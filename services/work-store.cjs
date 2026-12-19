@@ -98,12 +98,48 @@ async function publicIdentity(title, {fetch:fetcher=globalThis.fetch}={}) {
     if (!response.ok) return null;
     const {results,more} = await response.json();
     if (more || !Array.isArray(results)) return null;
-    const matches = results.filter(v => [v.title,v.alttitle,...(v.titles || []).map(t => t.title),...(v.aliases || [])]
+    /* two works of the same name stay unknown; with no exact name, the library's own matcher also takes the name followed by
+       its subtitle (白光のヴァルーシア ～What a beautiful hopes～) */
+    const exact = results.filter(v => [v.title,v.alttitle,...(v.titles || []).map(t => t.title),...(v.aliases || [])]
       .some(t => t && norm(t) === norm(title)));
-    return matches.length === 1 && /^v\d+$/.test(matches[0].id) ? {vndbId:matches[0].id} : null;
+    const vn = exact.length ? (exact.length === 1 ? exact[0] : null) : require('./game-enrichment.cjs').pickVn(results, title);
+    return /^v\d+$/.test(vn?.id || '') ? {vndbId:vn.id} : null;
   })().catch(() => null);
   publicWorks.set(title, { lookup, until:Date.now() + 60000 });
   return lookup;
 }
 
-module.exports={steamForWork,seedIdentity,rememberPublicWork,publicIdentity};
+/* 人气 for the online results (web/result-rank.js): how many people rated each work on VNDB. Only names the online results gave
+   (rememberPublicWork) are asked, 25 to a request, matched the way the library matches (pickVn); an answer is kept a day. */
+const popular = new Map(), DAY = 864e5;
+async function popularity(titles, {fetch:fetcher=globalThis.fetch}={}) {
+  const out = {}, ask = [];
+  for (const title of new Set(Array.isArray(titles) ? titles.slice(0, 200) : [])) {
+    if (typeof title !== 'string' || !publicWorks.has(title)) continue;
+    const hit = popular.get(title);
+    if (hit && hit.until > Date.now()) { if (hit.votes !== null) out[title] = hit.votes; }
+    else ask.push(title);
+  }
+  const { pickVn } = require('./game-enrichment.cjs');
+  for (let i = 0; i < ask.length; i += 25) {
+    const part = ask.slice(i, i + 25), search = part.map(title => ['search','=',title]);
+    let results = null;
+    try {
+      const response = await fetcher('https://api.vndb.org/kana/vn', {
+        method:'POST', redirect:'error', signal:AbortSignal.timeout(6000), headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({filters:search.length > 1 ? ['or',...search] : search[0],fields:'title,alttitle,titles.title,aliases,votecount',results:100,sort:'votecount',reverse:true})
+      });
+      if (response.ok) results = (await response.json())?.results;
+    } catch { /* asked again next time */ }
+    if (!Array.isArray(results)) continue;
+    for (const title of part) {
+      const vn = pickVn(results, title), votes = vn ? Math.max(0, Math.trunc(Number(vn.votecount) || 0)) : null;
+      if (popular.size >= 2000) popular.delete(popular.keys().next().value);
+      popular.set(title, { votes, until:Date.now() + DAY });
+      if (votes !== null) out[title] = votes;
+    }
+  }
+  return out;
+}
+
+module.exports={steamForWork,seedIdentity,rememberPublicWork,publicIdentity,popularity};

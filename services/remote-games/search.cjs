@@ -31,14 +31,15 @@ function describe(source,libraryId,row,lookup) {
   const kind=row.tags?.find(t=>t.kind)?.kind;
   /* 生肉 / 熟肉, year, platform and edition from the file name: release-name.cjs, the one set of rules */
   /* the site's own title names the work when it gives one; the file name still tells the labels */
-  const release=parse(row.name,{folder:String(row.path||'').split('/').at(-2)||undefined});
+  /* Native indexes already know their own language and may deliberately leave it unknown. Do not replace that with title inference. */
+  const release=parse(row.name,{folder:String(row.path||'').split('/').at(-2)||undefined,inferLanguage:false});
   if (row.title) Object.assign(release,{title:row.title,keys:parse(row.title).keys});
-  const language=release.language==='translated'?'zh':release.language==='raw'||/原版/.test(row.name)?'ja':
-    kind==='raw'?'ja':kind==='translated'?'zh':null;
-  if (!release.language && language) release.language=language==='zh'?'translated':'raw';
+  const language=row.language||(release.language==='translated'?'zh':release.language==='raw'||/原版/.test(row.name)?'ja':
+    kind==='raw'?'ja':kind==='translated'?'zh':null);
+  if (language==='zh'||language==='ja') release.language=language==='zh'?'translated':'raw';
   const v=volume(row.name);
   return {site:source.site,libraryId,path:row.path,title:name,version:row.version||version.join(' ') || row.name,
-    language:row.language||language,tags:row.tags||[],platform:row.platform||[],size:row.size,volumes:v&&!v.end?{type:v.type,index:v.index}:null,
+    language,tags:row.tags||[],platform:row.platform||[],size:row.size,volumes:v&&!v.end?{type:v.type,index:v.index}:null,
     cover:row.cover||null,sourceUrl:url,release,vndbId:null,workId:null,...(row.vndbId?{vndbId:row.vndbId,workId:row.vndbId}:lookup.get(norm(name)))};
 }
 async function detail(service,libraryId,key) {

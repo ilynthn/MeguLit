@@ -18,17 +18,18 @@ test('真实的长文件名：作品名干净，汉化组单独拿出来，日�
   assert.equal(title(LONG), 'STEINS;GATE', '安装目录名用同一套规则');
 });
 
-test('其他真实写法：读得出的标上，读不出的不标，名字里的别名留着', () => {
+/* 2026-12-19 店主：每条都要有生肉熟肉。没有任何标记的按名字的文字判断：中文写的名字是熟肉，其余是生肉 */
+test('其他真实写法：读得出的标上，没有标记的按名字判断生肉熟肉，名字里的别名留着', () => {
   assert.deepEqual(read('[5pb. & Nitroplus] 命运石之门0／Steins;Gate 0【Steam官方中文】.part1.rar'),
     { title:'命运石之门0／Steins;Gate 0', group:'', language:'translated', year:null, platforms:[], editions:['官中', 'Steam'], version:null }, '官方中文是官中');
   assert.deepEqual(read('[5pb. & Nitroplus] 命运石之门0／Steins;Gate 0【科学社】[V2.00(7.25)最终版].part2.rar'),
     { title:'命运石之门0／Steins;Gate 0', group:'科学社', language:'translated', year:null, platforms:[], editions:['最终版'], version:'v2.00' });
   assert.deepEqual(read('[AVG]命运石之门0 汉化免安装版'), { title:'命运石之门0', group:'', language:'translated', year:null, platforms:[], editions:['免安装版'], version:null });
-  assert.deepEqual(read('[100826][Nitro+] STEINS;GATE.rar'), { title:'STEINS;GATE', group:'', language:null, year:2010, platforms:[], editions:[], version:null }, '六位日期是年份');
+  assert.deepEqual(read('[100826][Nitro+] STEINS;GATE.rar'), { title:'STEINS;GATE', group:'', language:'raw', year:2010, platforms:[], editions:[], version:null }, '六位日期是年份');
   assert.deepEqual(read('千恋＊万花（生肉）'), { title:'千恋＊万花', group:'', language:'raw', year:null, platforms:[], editions:[], version:null });
-  assert.deepEqual(read('STEINS;GATE RE:BOOT（命运石之门：重启）'), { title:'STEINS;GATE RE:BOOT（命运石之门：重启）', group:'', language:null, year:null, platforms:[], editions:[], version:null },
-    '读不出标签的括号是别名，留着');
-  assert.deepEqual(read('STEINS;GATE 0'), { title:'STEINS;GATE 0', group:'', language:null, year:null, platforms:[], editions:[], version:null }, '名字里的数字不是标签');
+  assert.deepEqual(read('STEINS;GATE RE:BOOT（命运石之门：重启）'), { title:'STEINS;GATE RE:BOOT（命运石之门：重启）', group:'', language:'translated', year:null, platforms:[], editions:[], version:null },
+    '读不出标签的括号是别名，留着；别名是中文写的，算熟肉');
+  assert.deepEqual(read('STEINS;GATE 0'), { title:'STEINS;GATE 0', group:'', language:'raw', year:null, platforms:[], editions:[], version:null }, '名字里的数字不是标签');
   assert.deepEqual(parse('命运石之门 (STEINS;GATE)').keys, ['命运石之门steinsgate', '命运石之门', 'steinsgate'], '中文名和原名都能拿来认作品');
   assert.equal(title('[170803][KEMCO] レイジングループ.7z'), 'レイジングループ');
 });
@@ -53,4 +54,30 @@ test('searchgal 从链接里拿到文件夹，缺字的文件名在结果里已�
   const site = group({ name:'真红小站', tags:['NoReq'], items:[{ name:'运石之门(STEINS;GATE)(原版汉化).7z', url:url('运石之门(STEINS;GATE)(原版汉化).7z') }] });
   assert.equal(site.items[0].release.title, '命运石之门(STEINS;GATE)');
   assert.equal(site.items[0].name, '运石之门(STEINS;GATE)(原版汉化).7z', '原文件名照旧留着，悬停能看到');
+});
+
+/* 2026-12-19 店主截图（搜「魔女裁判」）：Galgamex、稻荷GAL、鲲Galgame、梓澪の妙妙屋、紫缘Gal、Nysoure 的条目一个标签都没有，
+   只有 shinnku 的有；shinnku 的 (iso+mds) 还留在名字里。每条都要有生肉熟肉，镜像、补丁、全 CG 存档、版本也要标出来 */
+test('截图里各站的条目都有标签：中文名是熟肉，日文名是生肉，iso+mds 是镜像', () => {
+  const { group } = require('../services/remote-games/searchgal.cjs');
+  const labels = (site, name) => {
+    const r = group({ name:site, tags:[], items:[{ name, url:'https://example.invalid/' + encodeURIComponent(name) }] }).items[0].release;
+    return [r.title, r.language, r.group, r.year, ...r.platforms, ...r.editions].filter(Boolean).join(' | ');
+  };
+  for (const site of ['Galgamex', '稻荷GAL', '鲲Galgame', '梓澪の妙妙屋', '紫缘Gal'])
+    assert.equal(labels(site, '魔法少女的魔女审判'), '魔法少女的魔女审判 | translated', site);
+  assert.equal(labels('Nysoure', '魔法少女ノ魔女裁判'), '魔法少女ノ魔女裁判 | raw');
+  assert.equal(labels('月谣', '【官中】魔法少女的魔女审判／魔法少女ノ魔女裁判 [win+mac]'), '魔法少女的魔女审判／魔法少女ノ魔女裁判 | translated | Windows | Mac | 官中');
+  assert.equal(labels('shinnku', '魔女こいにっき 初回限定版 (iso+mds)'), '魔女こいにっき | raw | 镜像 | 初回限定版');
+  assert.equal(labels('shinnku', 'いろは～秋の夕日に影ふみを～ (iso+mds)'), 'いろは～秋の夕日に影ふみを～ | raw | 镜像');
+  assert.equal(labels('shinnku', 'フォーチュンクッキー (iso+mds)'), 'フォーチュンクッキー | raw | 镜像');
+  assert.equal(labels('shinnku', '魔法少女メルル ～神々の至宝を求めて～ (ccd)'), '魔法少女メルル ～神々の至宝を求めて～ | raw | 镜像');
+  assert.equal(labels('shinnku', '黒魔法少女サディスティック妖子 (bin+cue)'), '黒魔法少女サディスティック妖子 | raw | 镜像');
+  /* the words the owner listed, outside brackets too */
+  assert.equal(labels('鲲Galgame', '白色相簿2 萌你妹汉化组'), '白色相簿2 | translated | 萌你妹汉化组');
+  assert.equal(labels('鲲Galgame', '魔法少女ノ魔女裁判 全CG存档'), '魔法少女ノ魔女裁判 | raw | 全CG存档');
+  assert.equal(labels('鲲Galgame', '魔法少女ノ魔女裁判 补丁'), '魔法少女ノ魔女裁判 | raw | 补丁');
+  assert.equal(labels('Galgamex', '[ゆずソフト] 千恋＊万花 [Switch][繁中]'), '千恋＊万花 | translated | Switch');
+  assert.equal(labels('Galgamex', 'Summer Pockets 通常版'), 'Summer Pockets | raw | 通常版');
+  assert.equal(labels('Galgamex', '魔女裁判.iso'), '魔女裁判 | raw | 镜像');
 });

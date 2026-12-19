@@ -105,7 +105,7 @@ export function mountLibraryOnline({ main, pod, api, invoke, locale, esc, toast,
   }
   function reset() { previews.reset(); books?.stop(); bookSites = 0; results.reset(); }
   /* 2026-12-18: one block per work, its download sources under it (remote-aggregate.js) */
-  const results = siteResults($('[data-lo-results]'), { locale, preview:previews.thumb, byWork:true, query:() => words, onChoose:(item, line) => openResult(item, { api, invoke, locale, line,
+  const results = siteResults($('[data-lo-results]'), { locale, preview:previews.thumb, byWork:true, query:() => words, popularity:titles => api('work_popularity', { titles }), onChoose:(item, line) => openResult(item, { api, invoke, locale, line,
     askConsent:async () => (await import('./downloads-panel.js')).ensureConsent({ api, locale }),
     /* the app's own 下载 page (it can start a finished game); a bare one only where the app has not mounted it */
     onDownload:async () => { const m = await import('./downloads-panel.js'); await (m.showDownloads() || m.openDownloads({ api, locale, invoke, onOpenGame })); },

@@ -1,0 +1,1 @@
+fuse.js 7.5.0 (https://github.com/krisk/Fuse), dist/fuse.basic.min.cjs from the npm package with only an SPDX line added.
