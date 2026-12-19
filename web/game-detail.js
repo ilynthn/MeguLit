@@ -129,6 +129,12 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
  main.querySelectorAll('[data-version]').forEach(button=>button.onclick=()=>{if(button.getAttribute('aria-checked')!=='true')onVersion?.(button.dataset.version);});
  main.querySelector('[data-edit]').onclick=()=>onEdit(id);
  if(relocate)main.querySelector('[data-relocate]').onclick=()=>onEdit(id);
+ /* 重新下载（2026-12-19 店主）：文件丢了、当初是从 MeguLit 下载的，就在「重新定位」旁边给一个按钮：用原来的下载来源再下一次，装回原来的文件夹（还在的文件不动） */
+ if(relocate)api('remote_game_library',{operation:'redownload',gameId:id,check:true}).then(r=>{const bar=main.querySelector('.dh [data-dh-actions]');if(!r?.possible||!bar||!(isCurrent?.()??true))return;
+  const rw=({zh:{label:'重新下载',busy:'已加入下载，下完放回原来的文件夹',failed:'没能开始重新下载'},en:{label:'Download again',busy:'Added to downloads; it goes back into the original folder',failed:'Could not start the download'},ja:{label:'再ダウンロード',busy:'ダウンロードに追加しました。終わったら元のフォルダーに戻します',failed:'再ダウンロードを開始できませんでした'}})[locale]||{};
+  const b=document.createElement('button');b.type='button';b.className='dh-secondary detail-redownload';b.dataset.redownload='';b.innerHTML=`${icon('download')}<span>${esc(rw.label)}</span>`;
+  b.onclick=()=>{b.disabled=true;api('remote_game_library',{operation:'redownload',gameId:id}).then(()=>{b.querySelector('span').textContent=rw.busy;toast?.(rw.busy);},()=>{b.disabled=false;toast?.(rw.failed);});};
+  bar.prepend(b);}).catch(()=>{});
  const originalButton=main.querySelector('[data-jp-restore]'),warning=main.querySelector('[data-warn-restore]');
  if(originalButton)originalButton.onclick=openOriginal;
  /* 2026-12-14 一键换成生肉 (japanese-fetch.js): offered only when the scan is sure this release has no Japanese script */
