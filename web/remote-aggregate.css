@@ -50,9 +50,9 @@
 
 /* the results: one even grid of site cards */
 .ag-results { display: grid; gap: 12px; }
-/* the module: 196px (4px rhythm) = 12 + head 20 + 8 + three 36px rows + 8 + the drawer button 32 + 8. Every card is one module, an open
+/* the module: 220px (4px rhythm) = 12 + head 20 + 8 + three 44px rows + 8 + the drawer button 32 + 8. Every card is one module, an open
    drawer two; dense flow lets the next cards fill in beside it */
-.ag-groups { --ag-module: 196px; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); grid-auto-rows: var(--ag-module); grid-auto-flow: row dense; gap: 12px; }
+.ag-groups { --ag-module: 220px; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); grid-auto-rows: var(--ag-module); grid-auto-flow: row dense; gap: 12px; }
 .ag-groups:empty { display: none; }
 .ag-group { position: relative; display: grid; grid-template-rows: 20px minmax(0, 1fr) auto; gap: 8px; min-width: 0; min-height: 0; padding: 12px 12px 8px; border-radius: 16px;
   border: 1px solid var(--mgc-line-soft); background: color-mix(in srgb, var(--mgc-ink) 3%, transparent); overflow: hidden; }
@@ -67,6 +67,10 @@
 .ag-tag-sep { flex: none; color: color-mix(in srgb, var(--mgc-ink-3) 70%, transparent); }
 .ag-body { min-height: 0; overflow: hidden; }
 .ag-group[data-expanded] .ag-body { overflow: auto; overscroll-behavior: contain; }
+:is(.remote-games-dialog, .lo-panel) .ag-group .ag-item { height: 44px !important; min-height: 44px !important; }
+:is(.remote-games-dialog, .lo-panel) .ag-group[data-expanded] .ag-item { height: auto !important; padding-block: 4px !important; }
+.ag-group[data-expanded] .ag-name { white-space: normal; overflow-wrap: anywhere; }
+.ag-group[data-expanded] .ag-labels { height: auto; flex-wrap: wrap; overflow: visible; }
 .ag-items { list-style: none; display: grid; gap: 0; margin: 0; padding: 0; }
 :is(.remote-games-dialog, .lo-panel) .ag-item { display: flex !important; align-items: center; gap: 8px; width: 100%; height: 36px !important; min-height: 36px !important; margin: 0 !important; padding: 0 8px !important;
   border: 0 !important; border-radius: 8px !important; background: transparent !important; box-shadow: none !important; color: var(--mgc-ink) !important;
@@ -172,6 +176,7 @@
 .lo-panel .ag-work .ag-item.ag-source { display: grid !important; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px;
   width: calc(100% + 16px) !important; height: 56px !important; min-height: 56px !important; margin: 0 -8px !important; padding: 0 8px !important; text-align: start; }
 .ag-source-main { display: grid; gap: 4px; min-width: 0; }
+.ag-group .ag-source-main { flex: 1; }
 .ag-work .ag-source .ag-name { display: block; font: 400 14px/20px var(--nav-sans, inherit); color: var(--mgc-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ag-labels { display: flex; gap: 4px; height: 20px; min-width: 0; overflow: hidden; }
 .ag-labels:empty { display: none; }

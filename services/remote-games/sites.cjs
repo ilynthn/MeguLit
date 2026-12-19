@@ -14,7 +14,7 @@ const HOST = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
 function load(file = LIST) {
   const { sites } = JSON.parse(fs.readFileSync(file, 'utf8'));
   return sites.filter(s => s && typeof s.id === 'string' && ['galgame','otome'].includes(s.group) && Array.isArray(s.hosts) && s.hosts.length && s.hosts.every(h => HOST.test(h)))
-    .map(s => ({ id:s.id, group:s.group, hosts:[...s.hosts], url:'https://' + s.hosts[0] + '/' }));
+    .map(s => ({ id:s.id, group:s.group, name:s.name, hosts:[...s.hosts], url:'https://' + s.hosts[0] + '/' }));
 }
 class Sites {
   constructor(root, { file = LIST, open } = {}) {
@@ -25,7 +25,11 @@ class Sites {
     try { return JSON.parse(fs.readFileSync(this.consentFile, 'utf8')).accepted === true; } catch { return false; }
   }
   state() {
-    return { sites:load(this.file).map(s => ({ ...s, connect:connections.siteSupported?.(s.url) === true })), accepted:this.accepted() };
+    const sites = load(this.file).map(s => {
+      const nativeHosts = s.hosts.filter(host => connections.siteSupported('https://' + host + '/'));
+      return { ...s, connect:nativeHosts.includes(s.hosts[0]), nativeHosts };
+    });
+    return { sites, accepted:this.accepted() };
   }
   consent(accepted) {
     fs.mkdirSync(path.dirname(this.consentFile), { recursive:true });
@@ -43,7 +47,7 @@ class Sites {
     await this.open('https://' + chosen + '/');
     return { opened:true, url:'https://' + chosen + '/' };
   }
-  async page(raw) {
+  async page(raw, { nativeOnly = false } = {}) {
     if (!this.accepted()) throw connections.error('CONSENT');
     let url;
     try { url = new URL(String(raw)); } catch { throw connections.error('ADDRESS'); }
@@ -51,6 +55,7 @@ class Sites {
     /* a work on a site read by rules is not a web page to MeguLit: the game library shows it as a folder */
     const route = require('./site-rules.cjs').route(url.href);
     if (route) return { route };
+    if (nativeOnly) throw connections.error('SITEINDEX');
     await this.open(url.href);
     return { opened:true, url:url.href };
   }

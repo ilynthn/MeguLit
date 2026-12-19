@@ -2,7 +2,9 @@
 /* 2026-12-05 (user: 太隐蔽了 外部链接好好做): the storage browser. Connections on the left, the folder on the right with a
    breadcrumb, downloads under both, the download folder as a picker card at the foot. Control tokens give dark and light. */
 dialog.remote-games-dialog { width: min(1040px, calc(100vw - 48px)); max-width: none; height: min(760px, calc(100vh - 48px)); max-height: none; padding: 0; overflow: hidden;
-  border-radius: 18px; border: 1px solid var(--mgc-line-soft); background: linear-gradient(180deg, var(--mgc-plate-2), var(--mgc-plate)); color: var(--mgc-ink); box-shadow: var(--mgc-shadow); }
+  --g-zh: var(--nav-sans, sans-serif); --mgc-serif: var(--nav-sans, sans-serif); font-family: var(--nav-sans, sans-serif);
+  border-radius: 18px; border: 1px solid var(--mgc-glass-line, var(--mgc-line-soft)); background: var(--mgc-glass, linear-gradient(180deg, var(--mgc-plate-2), var(--mgc-plate)));
+  backdrop-filter: blur(24px) saturate(1.4); color: var(--mgc-ink); box-shadow: var(--mgc-shadow); }
 dialog.remote-games-dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; }
 .remote-games-dialog [hidden] { display: none !important; }
 .rg-head { padding: 22px 28px 16px; background: radial-gradient(120% 160% at 0% 0%, color-mix(in srgb, var(--mgc-red) 20%, transparent), transparent 60%); border-bottom: 1px solid var(--mgc-line-soft); }
@@ -160,9 +162,9 @@ li[data-kind=file] { opacity: .72; }
 .rg-empty .rg-sites-slot { width: min(760px, 100%); margin: 0 0 24px; text-align: start; }
 .rg-sites { position: relative; display: grid; gap: 12px; padding: 16px 16px 16px; border-radius: 16px; border: 1px solid var(--mgc-line-soft); background: color-mix(in srgb, var(--mgc-ink) 3%, transparent); }
 .rg-sites-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
-.rg-sites-head .rg-label { margin: 0; font-size: 13px; letter-spacing: .06em; color: var(--mgc-ink); font-weight: 600; }
+.rg-sites-head .rg-label { margin: 0; font-size: 14px; line-height: 20px; letter-spacing: normal; color: var(--mgc-ink); font-weight: 600; }
 .rg-sites-head small { font-size: 12px; line-height: 1.5; color: var(--mgc-ink-3); }
-.rg-sites-group { display: flex; align-items: baseline; gap: 8px; margin: 4px 0 0; font-size: 12px; font-weight: 600; letter-spacing: .08em; color: var(--mgc-gold); }
+.rg-sites-group { display: flex; align-items: baseline; gap: 8px; margin: 4px 0 0; font-size: 12px; font-weight: 600; letter-spacing: normal; color: var(--mgc-gold); }
 .rg-sites-group small { font-weight: 400; color: var(--mgc-ink-3); font-variant-numeric: tabular-nums; }
 .rg-site-list { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(208px, 1fr)); gap: 8px; margin: 0; padding: 0; }
 .rg-site-card { position: relative; display: grid; grid-template-columns: 30px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 12px; align-items: center; min-width: 0; min-height: 56px;
@@ -170,7 +172,7 @@ li[data-kind=file] { opacity: .72; }
   transition: border-color var(--mgc-t), background-color var(--mgc-t); }
 .rg-site-card:hover, .rg-site-card:focus-within { border-color: color-mix(in srgb, var(--mgc-red) 45%, transparent); background: color-mix(in srgb, var(--mgc-red) 7%, transparent); }
 .remote-games-dialog .rg-site { position: static; display: block !important; grid-column: 2; min-width: 0; min-height: 0 !important; margin: 0 !important; padding: 0 24px 0 0 !important; border: 0 !important; border-radius: 0 !important;
-  background: none !important; box-shadow: none !important; color: var(--mgc-ink) !important; font: 600 13px/1.3 var(--mgc-ui) !important; text-align: start;
+  background: none !important; box-shadow: none !important; color: var(--mgc-ink) !important; font: 600 14px/20px var(--nav-sans, sans-serif) !important; text-align: start;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .remote-games-dialog .rg-site::after { content: ''; position: absolute; inset: 0; border-radius: 12px; }
 .remote-games-dialog .rg-site:focus-visible { outline: none; }
@@ -179,7 +181,6 @@ li[data-kind=file] { opacity: .72; }
   border-radius: 9px; background: hsl(var(--site-hue) 45% 45% / .22); color: hsl(var(--site-hue) 70% 78%); font: 700 14px/1 var(--mgc-ui); box-shadow: inset 0 0 0 1px hsl(var(--site-hue) 60% 60% / .3); }
 :root[data-theme=light] .remote-games-dialog .rg-site::before { color: hsl(var(--site-hue) 55% 32%); background: hsl(var(--site-hue) 60% 60% / .16); }
 .rg-site-line { grid-column: 2; min-width: 0; font-size: 12px; color: var(--mgc-ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rg-site-card[data-connect=true] .rg-site-line { color: color-mix(in srgb, var(--mgc-green) 80%, var(--mgc-ink)); }
 .remote-games-dialog .rg-site-more { position: absolute; z-index: 1; right: 8px; top: 8px; display: grid !important; place-items: center; width: 24px !important; height: 24px !important; min-height: 0 !important;
   margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 8px !important; background: transparent !important; box-shadow: none !important; color: var(--mgc-ink-3) !important; cursor: pointer; }
 .remote-games-dialog .rg-site-more:hover { background: var(--mgc-tint) !important; color: var(--mgc-ink) !important; }

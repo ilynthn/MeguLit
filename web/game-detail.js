@@ -51,7 +51,7 @@ function workTagsHTML(work,labels,locale,esc){
  return `<ul class="detail-work-tags" aria-label="${({zh:'类型和题材',ja:'ジャンルと題材',en:'Genres and themes'})[locale]||'类型和题材'}">${tags.map(tag=>`<li data-work-tag="${tag.group}">${esc(tag.name)}</li>`).join('')}${length?`<li data-work-tag="length">${esc(length)}</li>`:''}</ul>`;
 }
 export async function renderGamePage({main,id,tab:startTab='',api,locale,text,esc,icon,cover,duration,datetime,relativeTime,number,definitions,isCurrent,onLaunch,onEdit,
- onRemove,onOriginalChanged,onForum,onLookup,toast,invoke,onJapaneseRestore,modal,versions=[],onVersion}){
+ onRemove,onOriginalChanged,onForum,onLookup,toast,invoke,onJapaneseRestore,onRedownload,modal,versions=[],onVersion}){
  ensureStoryStyles();
  /* 2026-11-13 关联单词 / 收录句子 keep their selection, filter and paging across re-renders; GSAP is warmed now so the tab intros start with the markup */
  const collect={words:{},sentences:{},story:{}};let unmount=()=>{};loadGsap().catch(()=>{});
@@ -128,7 +128,18 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
  led.onclick=openZero;main.querySelectorAll('[data-language]').forEach(button=>button.onclick=openZero);
  main.querySelectorAll('[data-version]').forEach(button=>button.onclick=()=>{if(button.getAttribute('aria-checked')!=='true')onVersion?.(button.dataset.version);});
  main.querySelector('[data-edit]').onclick=()=>onEdit(id);
- if(relocate)main.querySelector('[data-relocate]').onclick=()=>onEdit(id);
+ if(relocate){
+  const locate=main.querySelector('[data-relocate]');
+  locate.onclick=()=>onEdit(id);
+  if(onRedownload){
+   const button=document.createElement('button');
+   button.type='button';button.className='detail-tool dh-secondary';
+   button.textContent=({zh:'重新下载',en:'Download again',ja:'再ダウンロード'})[locale]||'Download again';
+   button.setAttribute('aria-haspopup','dialog');
+   button.onclick=async()=>{button.disabled=true;try{await onRedownload(game.title);}catch{toast?.(({zh:'没能打开下载来源',en:'Could not open download sources',ja:'ダウンロード先を開けませんでした'})[locale]);}finally{button.disabled=false;}};
+   locate.closest('.dh-primary-group').after(button);
+  }
+ }
  const originalButton=main.querySelector('[data-jp-restore]'),warning=main.querySelector('[data-warn-restore]');
  if(originalButton)originalButton.onclick=openOriginal;
  /* 2026-12-14 一键换成生肉 (japanese-fetch.js): offered only when the scan is sure this release has no Japanese script */
