@@ -66,6 +66,7 @@ function boxes(shown, part, g) {
 }
 
 function clear(h,state,g) {
+ if (state.line) state.newPage=true;
  if (state.line) h.charRects(formatChars({engine:'nitroplus',line:state.line,sw:g.sw,sh:g.sh,hidden:false,rects:[],text:''}));
  state.line=0;
  state.last=null;
@@ -193,7 +194,7 @@ function receive(h, line, replay=false) {
  let state = h.nitroplusDraw;
  if(!state || state.pid!==pid || state.provider!==h.originalText || (m[3]==='line' && state.win && state.win!==win)){
   if(state)reset(h);
-  state=h.nitroplusDraw={pid,provider:h.originalText,seq:0};
+  state=h.nitroplusDraw={pid,provider:h.originalText,seq:0,newPage:true};
  }
  if(state.seq>=seq || state.held&&state.heldSeq>=seq)return;
  if(!replay){
@@ -272,6 +273,16 @@ function receive(h, line, replay=false) {
  }
  state.last=part.text; state.line=part.line; state.y=part.top; state.x=part.x;
  h.charRects(formatChars({engine:'nitroplus',line:part.line,sw:g.sw,sh:g.sh,hidden:true,rects,text:shown}));
+ // A full page keeps its earlier paragraphs: the reader's page (island-page.js) stacks each one where
+ // the game drew it, the same protocol KiriKiri and Ren'Py pages use, and starts over when the page clears.
+ // Drawn in the game picture (text-place.js), the page is the in-place drawing's.
+ if (rects.length && h.ownTextFn?.()!==true) {
+  const token=require('./island-source.js').token(shown),at=h.now(),same=!state.newPage;
+  state.newPage=false;
+  h.emit({type:'hookPage',engine:'nitroplus',line:part.line,same,token,at});
+  h.emit({type:'hookTextPos',engine:'nitroplus_screen_v1',line:part.line,token,x0:Math.min(...rects.map(r=>r[0])),y0:Math.min(...rects.map(r=>r[1])),
+   x1:Math.max(...rects.map(r=>r[0]+r[2]))-g.size,y1:Math.max(...rects.map(r=>r[1])),size:g.size,sw:g.sw,sh:g.sh,count:[...shown].length,at});
+ }
  h.emitSource(shown,'live','nitroplus',part.line);
 }
 module.exports={receive,ready,reset};

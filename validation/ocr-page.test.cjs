@@ -90,5 +90,5 @@ test('the native pieces stay wired: PageLocator in GalWindowBridge, its self-tes
  assert.match(bridge,/type=="pageLocate"/);assert.match(bridge,/locator=new PageLocator\(message=>\{\s*lock\(OutputLock\)\{if\(Object.ReferenceEquals\(PageLocate,locator\)\)Emit\(message\)/);assert.match(bridge,/PageLocate=locator;/);assert.match(bridge,/--page-locator-self-test/);assert.match(bridge,/--page-locator-ocr-test/);
  for(const name of ['OcrEngine.TryCreateFromLanguage(new Language("ja"))','EvidenceCapture.Read(target,image)','engine = "ocr"','public static Found Find','public static bool SelfTest','public static string OcrSelfTest'])assert.ok(locator.includes(name),name);
  assert.match(build,/'PageLocator\.cs'/);assert.match(build,/--page-locator-self-test/);
- for(const f of ['web/reader/modules/island-page.js','core/island-page.js'])assert.match(read(f),/\(\?:krkr\|renpy\|ocr\)_screen_v1/,f);
+ for(const f of ['web/reader/modules/island-page.js','core/island-page.js'])assert.match(read(f),/\(\?:krkr\|renpy\|ocr\|nitroplus\)_screen_v1/,f);
 });

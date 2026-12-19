@@ -4,7 +4,10 @@
  'use strict';
  // Engines that report per-line positions and pages: ISLAND (cs2), KiriKiri KAG message layers (krkr, E300) Ren'Py NVL pages (renpy, E301) and OCR-located pages of any other engine (ocr, E306).
  // E305 'nvl': full-screen games with no line positions or page turns (魔法使いの夜); lines stack in the text box (FLOW).
- const POSITIONED=new Set(['cs2','krkr','renpy','ocr']),FLOW=new Set(['nvl']),PAGED=new Set([...POSITIONED,...FLOW]);
+ const POSITIONED=new Set(['cs2','krkr','renpy','ocr','nitroplus']),FLOW=new Set(['nvl']),PAGED=new Set([...POSITIONED,...FLOW]);
+ /* 2026-12-19 an engine whose page MeguLit may instead draw in the game picture (text-place.js, Nitroplus engine rows) is a page here
+    only once its hook announced a page line: the hook does so for the reader window alone */
+ const ANNOUNCED=new Set(['nitroplus']),announced=new Set(),paged=e=>PAGED.has(e)&&(!ANNOUNCED.has(e)||announced.has(e));
  /* E351 (user: auto calibration put WoH's overlay mid-line, offset right, over the game's own text). A full-screen page
     game draws on a fixed grid, the same at every window size: measured on two screenshots (1378 and 1546 px wide
     clients) WITCH ON THE HOLY NIGHT's text column starts at 14.45 % of the width, the first row's centre at 17.4 % of
@@ -70,7 +73,7 @@
   // arrived, so a line younger than 1.5 s is that page's first line and stays; everything older goes.
   clearFlow(now=Date.now()){const keep=this.records.filter(r=>now-(r.at||0)<1500).slice(-1);if(!this.records.length)return false;this.records=keep;this.epoch++;return true;}
   position(m){
-   if(!m||!/^(?:cs2_screen_v[13]|(?:krkr|renpy|ocr)_screen_v1)$/.test(m.engine)||!Number.isSafeInteger(m.token)||!Number.isSafeInteger(m.line)||m.line<this.floor||![m.x0,m.y0,m.x1,m.y1,m.size].every(Number.isFinite)||m.x0< -2000||m.y0< -2000||m.x1>10000||m.y1>10000||m.x1<m.x0||m.y1<m.y0||m.size<6||m.size>160)return false;
+   if(!m||!/^(?:cs2_screen_v[13]|(?:krkr|renpy|ocr|nitroplus)_screen_v1)$/.test(m.engine)||!Number.isSafeInteger(m.token)||!Number.isSafeInteger(m.line)||m.line<this.floor||![m.x0,m.y0,m.x1,m.y1,m.size].every(Number.isFinite)||m.x0< -2000||m.y0< -2000||m.x1>10000||m.y1>10000||m.x1<m.x0||m.y1<m.y0||m.size<6||m.size>160)return false;
    const r=[...this.records].reverse().find(p=>p.token===m.token&&(p.line==null||p.line===m.line));
    if(r){if(m.replacementRequested===false&&r.position&&r.position.replacementRequested!==false)m={...m,replacementRequested:true};r.position=m;return true;}
    this.positions.set(m.line,m);if(this.positions.size>64)this.positions.delete(this.positions.keys().next().value);return false;
@@ -173,9 +176,9 @@
   b.updateStudyPage=line=>{if(!active)return false;const rec=model.records.findLast(r=>r.sourceSequence===line.hookSequence&&r.source===line.text);if(rec){rec.studyLine=line;synchronize();}return true;};
   b.refreshPageTranslations=()=>{if(!active)return false;revision++;for(const r of model.records){r.requested=false;r.translation='';r.state='pending';b.markTranslationSource?.(nodes.get(r)?.querySelector('.megulit-cn-output'),null);}requests.clear();synchronize();return true;};
   b.deliverPageTranslation=(id,text,error,message,context=null)=>{if(b.acceptTranslationTarget?.(context)===false)return true;const r=requests.get(id);if(!r)return false;requests.delete(id);if(!active||!model.records.includes(r))return true;/* E349: "Superseded sentence" showed under a line as its translation. */if(error&&/Superseded sentence|AbortError|aborted|已跳过过期/i.test(String(message||''))){r.requested=false;r.state='pending';scheduleRetry();return true;}r.translation=error?(message||''):String(text||'');b.markTranslationSource?.(nodes.get(r)?.querySelector('.megulit-cn-output'),error?null:context);b.refreshTranslationOrigin?.();r.state=error?'error':'ready';if(!error&&r.translation.trim())b.backlogTranslated?.(r.source,r.translation);b.lastTranslationError=error?message:'';synchronize();return true;};
-  b.islandPage={model,accept(m,dialogue){if(m.type==='gameClosed'||m.hookSource===null){flowGrid='';if(PAGED.has(engine)){active=false;engine='';reset();d.body.classList.remove('megulit-island-active','megulit-hook-reader-active');}return false;}
-    if(typeof m.hookSourceEngine==='string'&&m.hookSourceEngine!==engine){if(PAGED.has(engine)){active=false;reset();d.body.classList.remove('megulit-island-active');}engine=m.hookSourceEngine;}
-    if(!PAGED.has(engine))return false;
+  b.islandPage={model,/* the engine of the page now shown ('' when none): cover-frame.js lays its frame over a positioned page */pageEngine:()=>active?engine:'',accept(m,dialogue){if(m.type==='gameClosed'||m.hookSource===null){flowGrid='';if(m.type==='gameClosed')announced.clear();if(paged(engine)){active=false;engine='';reset();d.body.classList.remove('megulit-island-active','megulit-hook-reader-active');}return false;}
+    if(typeof m.hookSourceEngine==='string'&&m.hookSourceEngine!==engine){if(paged(engine)){active=false;reset();d.body.classList.remove('megulit-island-active');}engine=m.hookSourceEngine;}
+    if(!paged(engine))return false;
     // The coordinate page renderer already owns these rows and their translation.
     const spatial=!b.textPlaceEngineRowsActive?.()&&d.body.classList.contains('megulit-ui-translation')&&(b.isGalBound?.()??d.body.classList.contains('megulit-gal-bound'));
     if(active&&!spatial){active=false;for(const timer of timers.values())clearTimeout(timer);timers.clear();requests.clear();dropView();scope='';scopeCurrent=null;scopeRevision=0;send({type:'pageTranslationScope',key:''});d.body.classList.remove('megulit-island-active','megulit-hook-reader-active');if(typeof m.hookSource!=='string'){m.hookSource=source;m.hookSequence=sequence;}}
@@ -184,7 +187,7 @@
     if(m.hookSpeakerLate&&m.hookSpeaker){const rec=model.current();if(rec?.sourceSequence===m.hookSpeakerLate)rec.speaker=m.hookSpeaker;}
     else if(typeof m.hookSource!=='string'&&m.hookSourcePreview===false){const rec=model.current();if(rec)rec.preview=false;}
     if(!active)return false;
-    synchronize();return true;},page(m){if(!PAGED.has(m.engine))return false;if(FLOW.has(m.engine)){if(m.same===false&&model.clearFlow())synchronize();return true;}model.page(m);synchronize();return true;},position(m){if(!/^(?:cs2_screen_v[13]|(?:krkr|renpy|ocr)_screen_v1)$/.test(m?.engine))return false;model.position(m);if(active)pageScope();place();scheduleLayout();return true;},refresh:()=>{place();b.cardinalPair?.refresh();scheduleLayout();},status:()=>({active,sequence,chars:source.length,rendered:!!root?.isConnected,pairs:model.records.length,positioned:model.records.filter(r=>r.position).length,typing:null})};
+    synchronize();return true;},page(m){if(ANNOUNCED.has(m?.engine))announced.add(m.engine);if(!paged(m?.engine))return false;if(FLOW.has(m.engine)){if(m.same===false&&model.clearFlow())synchronize();return true;}model.page(m);synchronize();return true;},position(m){if(!/^(?:cs2_screen_v[13]|(?:krkr|renpy|ocr|nitroplus)_screen_v1)$/.test(m?.engine))return false;model.position(m);if(active)pageScope();place();scheduleLayout();return true;},refresh:()=>{place();b.cardinalPair?.refresh();scheduleLayout();},status:()=>({active,sequence,chars:source.length,rendered:!!root?.isConnected,pairs:model.records.length,positioned:model.records.filter(r=>r.position).length,typing:null})};
   const style=d.createElement('style');style.textContent=`
 body.megulit-gal-bound .sentence-window.megulit-island-page{left:0!important;top:0!important;width:0!important;height:0!important;min-width:0!important;margin:0!important;padding:0!important;overflow:visible!important}
 .megulit-island-pair[hidden]{display:none!important}

@@ -788,3 +788,51 @@ test('a line at a letter spacing keeps one advance from character to character, 
  assert.match(v.line,/部\*屋\*の温\*度\*は/,'the readings are there '+v.line);
  assert.ok(Math.max(...v.advances)-Math.min(...v.advances)<=1,'one advance (28 px and 6 px of spacing) after a word with a reading as after any other '+JSON.stringify(v));
 });
+
+/* 2026-12-19 (owner, 沙耶の唄 (沙耶之歌), a full-screen page: 「遮盖模式用不了这个 NVL 游戏」): on a page whose engine reports where each
+   line lies (a KiriKiri page as in ファタモルガーナの館 (海市蜃楼之馆), the Nitroplus rows of 沙耶の唄) the frame did not show at all.
+   Now it shows on the page's text area, every line of the page stays where the game drew it (as with the frame off), the frame
+   keeps its size when the page turns, and a game read line by line (ADV) is as before. */
+const pageLines=(page,engine,texts,first=0,turn=true)=>page.evaluate(async([engine,texts,first,turn])=>{const b=window.__megulitChinese,tok=v=>{v=v.replace(/[ 　\r\n]/g,'');let h=2166136261;for(let i=0;i<v.length;i++)h=Math.imul(h^v.charCodeAt(i),16777619);return h>>>0;};
+ for(const [i,text]of texts.entries()){const line=(first+i+1)*2,token=tok(text),y=120+i*80;
+  b.hookPage({type:'hookPage',engine,line,same:!(turn&&i===0),token,at:Date.now()});
+  b.textPosition({type:'hookTextPos',engine:engine+'_screen_v1',line,token,x0:80,y0:y,x1:80+(text.length-1)*28,y1:y,size:28,sw:800,sh:600,count:text.length});
+  b.galStatus({hookActive:true,dialogVisible:true,hookSequence:20+first+i,hookSourceOrigin:'live',hookSourceEngine:engine,hookSourceLine:line,hookSource:text});
+  await new Promise(r=>setTimeout(r,250));}},[engine,texts,first,turn]).then(()=>settle(page));
+const pageView=page=>page.evaluate(()=>{const f=document.querySelector('.megulit-cover-frame'),s=window.__megulitChinese.coverFrameState();
+ return {shown:s.shown&&!f.hidden,source:s.rect?.source,frame:f.hidden?null:f.getBoundingClientRect().toJSON(),
+  lines:[...document.querySelectorAll('.megulit-island-page .megulit-island-pair')].filter(n=>!n.hidden).map(n=>{const r=n.querySelector('.sentence-text').getBoundingClientRect();return {text:n.querySelector('.sentence-text').textContent,left:Math.round(r.left),top:Math.round(r.top),right:Math.round(r.right),bottom:Math.round(r.bottom)};}).sort((a,z)=>a.top-z.top)};});
+for(const engine of ['krkr','nitroplus'])test('cover mode on a page whose engine reports each line ('+engine+'): the frame lies on the page, every line keeps its place, a page turn keeps the frame',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t);
+ const L=['一行目の文章がここにある。','二行目の文章が続いている。','三行目でページが終わる。'];
+ await pageLines(page,engine,L);
+ const off=await pageView(page);
+ assert.equal(off.lines.length,3,'the page holds its three lines '+JSON.stringify(off.lines));
+ for(const look of ['panel','blur']){
+  await prefs(page,{coverFrame:true,coverFrameLook:look});
+  const on=await pageView(page);
+  assert.ok(on.shown,look+': the frame shows on the page '+JSON.stringify(on));
+  assert.equal(on.source,'page');
+  assert.deepEqual(on.lines,off.lines,look+': every line where the game drew it');
+  for(const l of on.lines)assert.ok(on.frame.left<=l.left&&on.frame.top<=l.top&&on.frame.right>=l.right&&on.frame.bottom>=l.bottom,look+': the frame takes in '+l.text+' '+JSON.stringify({frame:on.frame,l}));
+  await prefs(page,{coverFrame:false});
+ }
+ await prefs(page,{coverFrame:true,coverFrameLook:'panel'});
+ const before=(await pageView(page)).frame;
+ await pageLines(page,engine,['次のページの一行目。'],3);
+ const turned=await pageView(page);
+ assert.deepEqual(turned.lines.map(l=>l.text),['次のページの一行目。'],'the page turned');
+ assert.ok(turned.shown);
+ assert.deepEqual([turned.frame.left,turned.frame.top,turned.frame.right,turned.frame.bottom],[before.left,before.top,before.right,before.bottom],'the frame keeps its size on the next page');
+});
+test('cover mode on a game read line by line (ADV): the frame and the line are as before the page support',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t);
+ await prefs(page,{coverFrame:true,coverFrameLook:'panel'});
+ await page.evaluate(()=>window.__megulitChinese.coverPlate({type:'coverPlate',located:null,cw:1280,ch:720,reader:'ocr'}));await settle(page);
+ const v=await seen(page),s=await page.evaluate(()=>window.__megulitChinese.coverFrameState());
+ assert.ok(v.visible);
+ assert.equal(s.rect.source,'box','the reader text box, not a page');
+ assert.equal(s.rect.page,false);
+ assert.equal(await page.evaluate(()=>document.querySelectorAll('.megulit-island-page').length),0,'no page reader');
+ assert.ok(inside(v.hit,{x:v.lineBox.x,y:v.lineBox.y,width:v.lineBox.width,height:v.lineBox.height})||v.lineAbove,'the line lies in the frame');
+});

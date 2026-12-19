@@ -133,10 +133,25 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
  const chosen=()=>{const v=prefs().coverFrameLook;return LOOKS.includes(v)?v:gameLook();};
  const glyph=()=>{const v=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--megulit-gal-jp-size'));return v>0?v:Number(prefs().japaneseSize)||34;};
  /* the dialogue box on screen (CSS px), from the positioning the reader already has */
+ /* 2026-12-19 (owner, 沙耶の唄 (沙耶之歌), a full-screen page: 「遮盖模式用不了这个 NVL 游戏」): a page whose engine reports where each of its
+    lines lies (KiriKiri, Ren'Py and OCR-located pages, Nitroplus engine rows; island-page.js) stacks its lines where the game draws them,
+    and the frame did not show at all: it looked for the single-line reader. On such a page the frame is the page's text area, the
+    largest seen while the page reader is up (so it does not grow and shrink line by line or page by page), and each line keeps its own
+    place. A page with no line positions (the flow page) and the ADV-style pages (cs2) are as before. */
+ const PAGE_ENGINES=new Set(['krkr','renpy','ocr','nitroplus']);let pageArea=null;
+ function pagePairs(){if(!PAGE_ENGINES.has(b.islandPage?.pageEngine?.()||''))return null;
+  return [...document.querySelectorAll('.megulit-island-page .megulit-island-pair')].filter(n=>!n.hidden&&/\S/.test(n.querySelector('.sentence-text')?.textContent||''));}
+ function pageText(client){const pairs=pagePairs();if(!pairs){pageArea=null;return null;}
+  const boxes=pairs.flatMap(n=>[...n.querySelectorAll('.sentence-text,.megulit-cn-output')]).map(e=>e.getBoundingClientRect()).filter(r=>r.width>0&&r.height>0);
+  if(!boxes.length)return pageArea;const g=glyph()*.5;
+  let r={left:Math.min(...boxes.map(x=>x.left))-g,top:Math.min(...boxes.map(x=>x.top))-g,right:Math.max(...boxes.map(x=>x.right))+g,bottom:Math.max(...boxes.map(x=>x.bottom))+g,scale:1};
+  if(pageArea)r={...r,left:Math.min(r.left,pageArea.left),top:Math.min(r.top,pageArea.top),right:Math.max(r.right,pageArea.right),bottom:Math.max(r.bottom,pageArea.bottom)};
+  return pageArea={...r,left:Math.max(client.left,r.left),top:Math.max(client.top,r.top),right:Math.min(client.left+client.width,r.right),bottom:Math.min(client.top+client.height,r.bottom)};}
  function area(){
   const client=b.gameArea?.();if(!client)return null;
   const ref=region=>region?b.gameReferenceRect?.(region,client):null;
   let r=ref(prof('coverFrameArea')),source='area';
+  if(!r){const p=pageText(client);if(p){r=p;source='page';}}
   if(!r){const d=ref(prof('dialogueArea'));if(d){const px=Math.max(12,client.width*.02),py=Math.max(8,client.height*.03);r={left:d.left-px,top:d.top-py,right:d.right+px,bottom:d.bottom+py,scale:d.scale};source='dialogue';}}
   if(!r&&found){r={left:client.left+client.width*found.x/found.cw,top:client.top+client.height*found.y/found.ch,
    right:client.left+client.width*(found.x+found.width)/found.cw,bottom:client.top+client.height*(found.y+found.height)/found.ch,scale:1};source='found';}
@@ -148,7 +163,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   const left=Math.max(client.left,r.left),top=Math.max(client.top,r.top),right=Math.min(client.left+client.width,r.right);
   if(right-left<40||bottom-top<16)return null;
   const radius=prof('coverFrameRadius');
-  return {left:Math.round(left),top:Math.round(top),width:Math.round(right-left),height:Math.round(bottom-top),source,page:source==='found'&&found.page===true,perLine:source==='found'&&found.perLine===true,
+  return {left:Math.round(left),top:Math.round(top),width:Math.round(right-left),height:Math.round(bottom-top),source,page:source==='page'||source==='found'&&found.page===true,perLine:source==='found'&&found.perLine===true,
    radius:radius==null?null:radius*(r.scale||1),share:(right-left)*(bottom-top)/Math.max(1,client.width*client.height)};
  }
  /* Shown while there is a line of the reader's in the dialogue (the hook reader is visible and holds text); a short gap between two
@@ -159,6 +174,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   if(!body.classList.contains('megulit-gal-bound')||!body.classList.contains('megulit-ui-translation'))return false;
   if(body.matches('.megulit-cover-hidden,.megulit-dialog-hidden,.megulit-choice-only,.megulit-place-gone,.megulit-place-garbled,.megulit-line-unreadable'))return false;
   const host=document.querySelector('.sentence-window.megulit-hook-reader');
+  {const pairs=pagePairs();if(pairs)return pairs.length>0;}
   if(!host||host.closest('[hidden]')||typeof host.checkVisibility==='function'&&!host.checkVisibility({visibilityProperty:true}))return false;
   return /\S/.test(host.querySelector('.sentence-text:not(.megulit-old-line)')?.textContent||'')||/\S/.test(host.querySelector('.megulit-cn-output')?.textContent||'');
  }
@@ -202,7 +218,8 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
  function lines(){
   const host=document.querySelector('.sentence-window.megulit-hook-reader');if(!host)return [];
   const first=host.querySelector('.sentence-text'),vertical=!!first&&getComputedStyle(first).writingMode.startsWith('vertical'),out=[];
-  for(const el of host.querySelectorAll('.sentence-text')){const range=document.createRange();range.selectNodeContents(el);
+  const pairs=pagePairs(),els=pairs?pairs.flatMap(n=>[...n.querySelectorAll('.sentence-text,.megulit-cn-output')]):[...host.querySelectorAll('.sentence-text')];
+  for(const el of els){const range=document.createRange();range.selectNodeContents(el);
    for(const r of range.getClientRects()){if(r.width<1||r.height<1)continue;
     const same=out.find(x=>vertical?Math.min(x.r,r.right)-Math.max(x.l,r.left)>Math.min(x.r-x.l,r.width)*.5:Math.min(x.b,r.bottom)-Math.max(x.t,r.top)>Math.min(x.b-x.t,r.height)*.5);
     if(same){same.l=Math.min(same.l,r.left);same.t=Math.min(same.t,r.top);same.r=Math.max(same.r,r.right);same.b=Math.max(same.b,r.bottom);}else out.push({l:r.left,t:r.top,r:r.right,b:r.bottom});}}
@@ -406,7 +423,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   {const s=shift();if(s)rect={...rect,left:rect.left+s.x,top:rect.top+s.y};moved(s);}
   data('look',look);data('wanted',want2);data('note',note);
   place();paint();
-  follow(look==='inplace'?inplaceRows(next,answer):sized?boxOf(sized):next.source==='found'?next:null);if(want)show();plain(true);cardState();
+  follow(look==='inplace'?inplaceRows(next,answer):next.source==='page'?null:sized?boxOf(sized):next.source==='found'?next:null);if(want)show();plain(true);cardState();
  }
  /* 2026-12-19 (owner): the frame of 模糊背景 / 玻璃面板 goes where the user puts it (coverFrameX/Y, % of the game window: dragged
     while Alt+T is open, or its two sliders; both are the same two fields), and the reader's line goes with it. 原位换字 lies on the
