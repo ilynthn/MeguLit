@@ -67,7 +67,7 @@ body.megulit-cover-hidden .megulit-cover-frame{display:none}
 .megulit-cover-frame>b{position:absolute;inset:0;background-repeat:no-repeat;will-change:background-position}
 .megulit-cover-frame>i{position:absolute;inset:0;background:linear-gradient(180deg,var(--cf-tone-a),var(--cf-tone-b))}
 .megulit-cover-frame>span{position:absolute;left:var(--cf-fl);right:var(--cf-fr);bottom:var(--cf-fb);top:var(--cf-ft)}
-.megulit-cover-frame[data-grab]>span{pointer-events:auto;cursor:move;touch-action:none}
+.megulit-cover-frame[data-grab]>span{pointer-events:auto;cursor:var(--mg-cursor-move,move);touch-action:none}
 .megulit-cover-frame[data-dragging]{transition:none;will-change:translate}
 body.megulit-cover-moved #reader-host .sentence-window.megulit-hook-reader{will-change:translate}
 body.megulit-cover-moved #reader-host .sentence-window.megulit-hook-reader{translate:var(--megulit-cover-shift,0px 0px)}

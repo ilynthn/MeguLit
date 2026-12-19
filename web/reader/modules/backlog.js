@@ -110,7 +110,7 @@
  const style=document.createElement('style');style.textContent=String.raw`
  .megulit-backlog{--log-accent:var(--theme-primary,#e0495a);position:fixed;z-index:2147482500;inset:0;margin:auto;width:min(var(--log-w,800px),var(--log-max-w,calc(100vw - 32px)));height:min(var(--log-h,88vh),calc(100vh - 32px));display:flex;flex-direction:column;box-sizing:border-box;border-radius:18px;border:1px solid color-mix(in srgb,var(--theme-text,#eee) 10%,transparent);background:linear-gradient(180deg,color-mix(in srgb,color-mix(in srgb,var(--theme-surface,#18181b) 92%,var(--log-accent) 8%) var(--log-bg,97%),transparent) 0,color-mix(in srgb,var(--theme-surface,#18181b) var(--log-bg,97%),transparent) 140px);color:var(--theme-text,#e8e9ec);box-shadow:0 24px 70px rgba(0,0,0,.45);font:14px/1.6 "Microsoft YaHei UI","Yu Gothic UI",sans-serif;overflow:hidden;-webkit-app-region:no-drag;pointer-events:auto}
  body.megulit-ui-translation .megulit-backlog{box-shadow:none} .megulit-backlog:focus,.megulit-backlog:focus-visible{outline:none!important}
- .megulit-backlog header{cursor:move;touch-action:none;user-select:none}
+ .megulit-backlog header{cursor:var(--mg-cursor-move,move);touch-action:none;user-select:none}
  .megulit-backlog header :is(input,button){cursor:pointer} .megulit-backlog header input{cursor:text}
  .megulit-backlog.megulit-log-dragging{will-change:transform} .megulit-backlog.megulit-log-dragging header{cursor:grabbing}
  /* Frosted glass: the bridge's native glass window blurs the game and desktop, but MeguLit's own text is drawn in this

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* Static 24px cursors only: preserve selection, click handlers and OS resize/busy states */
+/* Static 24px cursors only: preserve selection, click handlers and the OS busy state. Moving and resizing a panel (2026-12-19, owner:
+   the drag and resize pointers drawn like the rest) use the family's own move and resize cursors */
 :root{
  --mg-cursor-arrow:url("assets/cursors/arrow.svg") 3 3, default;
  --mg-cursor-pointer:url("assets/cursors/pointer.svg") 3 3, pointer;
@@ -9,6 +10,11 @@
  --mg-cursor-grabbing:url("assets/cursors/grabbing.svg") 11 11, grabbing;
  --mg-cursor-zoom-in:url("assets/cursors/zoom-in.svg") 10 10, zoom-in;
  --mg-cursor-zoom-out:url("assets/cursors/zoom-out.svg") 10 10, zoom-out;
+ --mg-cursor-move:url("assets/cursors/move.svg") 12 12, move;
+ --mg-cursor-resize-ew:url("assets/cursors/resize-ew.svg") 12 12, ew-resize;
+ --mg-cursor-resize-ns:url("assets/cursors/resize-ns.svg") 12 12, ns-resize;
+ --mg-cursor-resize-nwse:url("assets/cursors/resize-nwse.svg") 12 12, nwse-resize;
+ --mg-cursor-resize-nesw:url("assets/cursors/resize-nesw.svg") 12 12, nesw-resize;
 }
 html,body{cursor:var(--mg-cursor-arrow,default)}
 html body :is(p,pre,code,.sentence-text,.megulit-log-src,.dialogue-source,[data-selectable]){cursor:var(--mg-cursor-text,text)}
@@ -23,6 +29,11 @@ html body :is([style*="cursor: grabbing;"],[style*="cursor:grabbing;"]){cursor:v
 html body.megulit-ui-translation.megulit-float-dragging .sentence-window,html body.megulit-float-dragging .sentence-window *,html body .megulit-cn-dialog.megulit-menu-dragging .megulit-menu-header{cursor:var(--mg-cursor-grabbing,grabbing)!important}
 html body :is([data-cursor=zoom-in],[style*="cursor: zoom-in"],[style*="cursor:zoom-in"]){cursor:var(--mg-cursor-zoom-in,zoom-in)!important}
 html body :is([data-cursor=zoom-out],[style*="cursor: zoom-out"],[style*="cursor:zoom-out"]){cursor:var(--mg-cursor-zoom-out,zoom-out)!important}
+html body [data-cursor=move]{cursor:var(--mg-cursor-move,move)!important}
+html body [data-cursor=resize-ew]{cursor:var(--mg-cursor-resize-ew,ew-resize)!important}
+html body [data-cursor=resize-ns]{cursor:var(--mg-cursor-resize-ns,ns-resize)!important}
+html body [data-cursor=resize-nwse]{cursor:var(--mg-cursor-resize-nwse,nwse-resize)!important}
+html body [data-cursor=resize-nesw]{cursor:var(--mg-cursor-resize-nesw,nesw-resize)!important}
 /* Input/edit intent wins over parent drag or lookup affordances; no selection suppression */
 html body :is(input:not([type]),input:is([type=text],[type=search],[type=email],[type=password],[type=url],[type=tel],[type=number]),textarea,[contenteditable=""],[contenteditable=true],[contenteditable=plaintext-only],[data-cursor=text]),html body :is([contenteditable=""],[contenteditable=true],[contenteditable=plaintext-only]):not([contenteditable=false]) *{cursor:var(--mg-cursor-text,text)!important}
 html body :is(button:disabled,input:disabled,select:disabled,[aria-disabled=true]){cursor:var(--mg-cursor-arrow,default)!important}
@@ -36,4 +47,9 @@ html body :is(button:disabled,input:disabled,select:disabled,[aria-disabled=true
  --mg-cursor-grabbing:grabbing;
  --mg-cursor-zoom-in:zoom-in;
  --mg-cursor-zoom-out:zoom-out;
+ --mg-cursor-move:move;
+ --mg-cursor-resize-ew:ew-resize;
+ --mg-cursor-resize-ns:ns-resize;
+ --mg-cursor-resize-nwse:nwse-resize;
+ --mg-cursor-resize-nesw:nesw-resize;
 }}
