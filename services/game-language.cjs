@@ -108,7 +108,8 @@ function originalExecutable(db,id,root,mode,executable){
   let entries;try{entries=fs.readdirSync(folder,{withFileTypes:true});}catch{return;}
   for(const entry of entries){
    const file=path.join(folder,entry.name);
-   if(entry.isFile()&&validOriginal(file))candidates.push(file);
+   /* 2026-12-19 a program that cannot start here (a file it loads at start is gone, core/launcher-imports.cjs) is no candidate */
+   if(entry.isFile()&&validOriginal(file)&&!require('../core/launcher-imports.cjs').missing(file).length)candidates.push(file);
    else if(depth&&entry.isDirectory()&&!entry.isSymbolicLink()&&!/(?:patch|backup|bak|beifen|补丁|補丁|备份|備份)/i.test(entry.name))scan(file,depth-1);
   }
  }
@@ -148,6 +149,9 @@ function originalExecutable(db,id,root,mode,executable){
    selected=matches.length===1?matches[0]:'';}
  }else if(mode!=='select')throw Error('INVALID_EXECUTABLE');
  if(!validOriginal(selected)||legacyBlocked&&key(selected)===key(row.executable))throw Error('JAPANESE_EXECUTABLE_REQUIRED');
+ /* 2026-12-19 (サノバウィッチ: the restore kept SabbatOfTheWitch_crack.exe, which loads the patch it had just moved aside, as the
+    Japanese program): a program that cannot start is never recorded as the one to start */
+ {const lack=require('../core/launcher-imports.cjs').missing(selected);if(lack.length)throw Object.assign(Error(lack.some(x=>x.backup)?'LAUNCHER_FILE_IN_BACKUP':'LAUNCHER_FILE_MISSING'),{detail:lack.map(x=>x.file).join(',')});}
  const steamProgram=lib.source==='steam'&&key(row.executable)===key(selected);
  const source=steamProgram?'steam':'folder';
  original.library={...lib,dir:key(selected).startsWith(key(dir)+path.sep)?dir:path.dirname(selected),exe:selected,source,executableSignature:require('./library.cjs').signature(selected),patchIssue:'',contentLanguage:'ja',originalExecutableVerified:true};

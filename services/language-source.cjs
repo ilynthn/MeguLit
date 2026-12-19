@@ -217,9 +217,30 @@ function companions(ctx,inventory,local){
  }
  return {source,tables};
 }
+// 2026-12-19 (owner, 沙耶の唄: the launch window said the folder had neither a Japanese nor a Chinese script while the
+// game page showed 内嵌已适配 and 零延迟翻译 on): launch-language only reads the script tracks of the engines it can
+// switch (RPG Maker, Siglus, Unity, Ren'Py), so every other engine came back empty and both languages were called
+// missing. With no engine track, the languages come from the owners the game page uses: japanese-presence for the
+// Japanese script, the zero-latency pairing (text-source-worker localPairs) for the learner's language. They only
+// say what can be read; no switchable track or edition is made up.
+async function shared(ctx,local){
+ if(local.edition||local.scriptLanguages.length)return local;
+ const {root,db,id}=ctx,add=tag=>{if(tag&&!local.scriptLanguages.includes(tag))local.scriptLanguages.push(tag);};
+ const exe=db.prepare('SELECT executable FROM games WHERE id=? AND removed_at IS NULL').get(id)?.executable;
+ if(!exe)return local;
+ const japanese=require('./japanese-presence.cjs').verdict(root,db,id,{executable:exe}).japanese;
+ const learner=language(new (require('./settings.cjs').Settings)(root).read('translation').learnerLanguage||'zh');
+ if(japanese===true){add('ja');local.current||='ja';}
+ else if(japanese===false&&learner!=='ja'){add(learner);local.current||=learner;}
+ if(japanese===true&&learner&&learner!=='ja'&&learner!=='en'){
+  const pairing=await require('./text-source-worker.cjs').run(root,'localPairs',[id]).catch(()=>null);
+  if(pairing?.hasPairs)add(learner);
+ }
+ return local;
+}
 async function inventory(ctx){
  const local=await launch.query(ctx);
- if(!local.edition)return local;
+ if(!local.edition)return shared(ctx,local);
  try{
   const set=companions(ctx,local);
   if(!set)return local;

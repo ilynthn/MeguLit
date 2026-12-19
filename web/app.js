@@ -518,7 +518,7 @@ async function startGame(id,button,force=false,retryChoice=null){
   const dialog=modal('<h2>'+title+'</h2><p>'+esc(reason)+'</p><div class="dialog-actions"><button class="secondary" data-launch-close>'+close+'</button></div>');
   dialog.querySelector('[data-launch-close]').onclick=()=>dialog.close();
   /* E-DRM: name the wrapped program, its licence check and the launcher used or to choose */
-  if(code==='GAME_DRM_WRAPPED'||code==='GAME_DRM_LAUNCHER_FAILED'||code==='GAME_STEAM_REQUIRED')api('launch_hint',{id,locale}).then(h=>{const p=dialog.querySelector('p');if(p&&h?.text)p.textContent=h.text+(code==='GAME_DRM_LAUNCHER_FAILED'?(({zh:'（90 秒内没等到游戏窗口）',ja:'（90 秒以内にゲーム画面が出ませんでした）',en:' (no game window within 90 seconds)'})[locale]||''):'');}).catch(()=>{});
+  if(code==='GAME_DRM_WRAPPED'||code==='GAME_DRM_LAUNCHER_FAILED'||code==='GAME_STEAM_REQUIRED'||code==='LAUNCHER_FILE_IN_BACKUP'||code==='LAUNCHER_FILE_MISSING')api('launch_hint',{id,locale}).then(h=>{const p=dialog.querySelector('p');if(p&&h?.text)p.textContent=h.text+(code==='GAME_DRM_LAUNCHER_FAILED'?(({zh:'（90 秒内没等到游戏窗口）',ja:'（90 秒以内にゲーム画面が出ませんでした）',en:' (no game window within 90 seconds)'})[locale]||''):'');}).catch(()=>{});
   /* 2026-11-12 the game imports DirectPlay and Windows has none: install it here (no restart), then launch again */
   if((code==='DIRECTPLAY_REQUIRED'||code==='WINDOWS_FEATURE_REQUIRED')&&dialog.open){const dp=code==='DIRECTPLAY_REQUIRED',words=({zh:[dp?'安装 DirectPlay':'安装所需组件',
    '正在安装…','没有装上（权限请求被取消，或安装失败）'],ja:[dp?'DirectPlay をインストール':'必要なコンポーネントをインストール','インストール中…','インストールできませんでした（許可が取り消されたか、失敗しました）'],en:[dp?'Install DirectPlay':'Install the component',
@@ -527,7 +527,8 @@ async function startGame(id,button,force=false,retryChoice=null){
    add.onclick=async()=>{add.disabled=true;add.textContent=words[1];try{await api('windows_feature_install',{id});dialog.close();startGame(id,button,false,choice);}catch{add.disabled=false;
     add.textContent=words[0];const p=dialog.querySelector('p');if(p)p.textContent=words[2];}};
    dialog.querySelector('.dialog-actions').append(add);}
-  if(code==='JAPANESE_EXECUTABLE_REQUIRED'&&dialog.open){
+  /* 2026-12-19 a file the program loads was moved aside by 换成日文: its window has 还原 and the program choice */
+  if((code==='JAPANESE_EXECUTABLE_REQUIRED'||code==='LAUNCHER_FILE_IN_BACKUP')&&dialog.open){
    const choose=document.createElement('button');choose.className='secondary';choose.textContent=originalLabel(locale);
    choose.onclick=()=>{dialog.close();japaneseRestore({id,title:model.games.find(game=>game.id===id)?.title,onChanged:async()=>{model=await api('home');renderRoute();}});};
    dialog.querySelector('.dialog-actions').append(choose);
@@ -994,6 +995,11 @@ const uninstallerWords={
   ja:{checking:'ゲームフォルダーに日本語のシナリオがあるか確認しています…',found:n=>'ゲームフォルダーに日本語のシナリオが見つかりました（'+n.toLocaleString('ja-JP')+' 行）。「日本語に戻す」で戻せます。いつでも元に戻せます',readOnly:n=>'ゲームフォルダーに日本語のシナリオ（'+n.toLocaleString('ja-JP')+' 行）がありますが、この形式はまだ自動では戻せません',seen:'MeguLit はこのゲームで日本語の本文を読み取っています。この版はもともと日本語表示のはずなので、切り替えは不要です',sep:'。'}})[locale]||null;
  const osw=originalScanWords(locale);
  t.st['steam-language-pack']=r=>steamLanguageHint(locale,r.current,r.steamJapanese);
+ /* 2026-12-19 one launcher and one archive set per language (core/language-file-sets.cjs): only the program that starts changes */
+ const setWords=(()=>{const b=p=>String(p||'').split(/[/\\]/).pop();return {
+  zh:{restorable:n=>'这个游戏每种语言各有一个启动程序和一组数据文件，现在用 '+b(n.executable)+' 启动。点「恢复日文」改用 '+b(n.japanese)+' 启动，游戏文件一个都不改，随时可以还原',applied:n=>'现在用日文版 '+b(n.japanese)+' 启动'+(n.translated?'，点「还原」换回 '+b(n.translated):''),done:r=>'之后用 '+r.launcher+' 启动',undone:r=>'已换回 '+r.launcher+' 启动'},
+  en:{restorable:n=>'Each language of this game has its own program and data files; it starts from '+b(n.executable)+' now. Restore Japanese starts it from '+b(n.japanese)+' instead. No game file changes, and you can undo any time',applied:n=>'Starts from the Japanese '+b(n.japanese)+(n.translated?'; Undo goes back to '+b(n.translated):''),done:r=>'The game now starts from '+r.launcher,undone:r=>'Back to starting from '+r.launcher},
+  ja:{restorable:n=>'このゲームは言語ごとに起動プログラムとデータファイルが分かれています。いまは '+b(n.executable)+' で起動します。「日本語に戻す」で '+b(n.japanese)+' から起動するようにします。ゲームのファイルは変更せず、いつでも元に戻せます',applied:n=>'日本語版の '+b(n.japanese)+' で起動します'+(n.translated?'。「元に戻す」で '+b(n.translated)+' に戻ります':''),done:r=>'これからは '+r.launcher+' で起動します',undone:r=>r.launcher+' での起動に戻しました'}};})();
  const d=modal(`<header class="jr-head">${only?'':`<span class="jr-eyebrow">${({zh:'工具',en:'Tool',ja:'ツール'})[locale]||'工具'}</span>`}<h2 id="jr-title">${only?originalLabel(locale):t.title}</h2>${only?`<p class="jr-game">${esc(only.title||'')}</p>`:`<p class="settings-help">${t.sub}</p>`}</header><p class="tool-key-note">${only?(({zh:'Steam 上只显示中文 / 英文的游戏，要先在这里恢复日文',en:'Steam games that only show Chinese or English need this first',ja:'Steam 版で中国語・英語しか出ないゲームは先にここで戻してください'})[locale]||''):(({zh:'在 Steam 买的、只显示中文 / 英文的游戏（比如 Key 社的 Summer Pockets），一定要先运行这个工具，否则 MeguLit 读到的是中文或英文，用不了',en:'Games bought on Steam that only show Chinese or English (such as Key’s Summer Pockets) must go through this tool first, otherwise MeguLit only gets the translated text',ja:'Steam 版で中国語・英語しか表示されないゲーム（Key の Summer Pockets など）は、先にこのツールを実行してください。実行しないと翻訳文しか取得できません'})[locale]||'')}</p><div data-jr-body><p class="muted">${t.check}</p></div><div class="dialog-actions"><button type="button" class="secondary jr-close" data-jr-close>${t.close}</button><button type="button" class="secondary" data-jr-undo hidden>${t.undo}</button><button type="button" class="primary" data-jr-import hidden>${t.import}</button><button type="button" class="secondary" data-jr-steam hidden>${(lsWords[locale]||lsWords.zh).open}</button><button type="button" class="primary" data-jr-apply hidden>${t.apply}</button></div>`);
  d.setAttribute('aria-labelledby','jr-title');
  d.classList.add('jr-dialog'); /* E271 (user: the window behind the tool card needs the same care) */
@@ -1086,7 +1092,7 @@ const uninstallerWords={
  const run=async(start,message)=>{if(scanFlow.busy()||legacyBusy)return;applyBtn.disabled=undoBtn.disabled=true;
   try{const r=await start();if(r)toast(message(r)+zeroNote(r));}catch(e){fail(e);}finally{refreshLocks();show();}};
  applyBtn.onclick=()=>{if(scanReady){if(scanFlow.requestRestore())run(()=>scanFlow.confirm(),t.done);return;}
-  run(()=>restoreApi('jp_restore_apply',{id}),r=>r?.mode?(lsWords[locale]||lsWords.zh).done(r):t.done(r));};
+  run(()=>restoreApi('jp_restore_apply',{id}),r=>r?.adapter==='language-file-set'?(setWords[locale]||setWords.zh).done(r):r?.mode?(lsWords[locale]||lsWords.zh).done(r):t.done(r));};
  steamBtn.onclick=()=>restoreApi('jp_restore_steam',{id}).catch(fail);
  /* E280: Chinese-only package, the user picks the Japanese original's program and its script archives are copied in */
  /* E327 import from a Japanese original the user already has: an archive (zip/7z/rar), its game program or its folder.
@@ -1146,6 +1152,10 @@ const uninstallerWords={
  Object.assign(t.st,{resources:()=>archiveWords.resources,'language-unverified':()=>archiveWords.unverified,'language-setting':()=>archiveWords.setting,'applied-unverified':()=>staleSetting,
   already:()=>archiveWords.setting,applied:r=>r.adapter==='language-switch'?archiveWords.saved:restoredFiles,importable:()=>IWD.lead,
   imported:r=>r.archive?r.verified?archiveWords.done+' · '+archiveWords.counts(r.coverage):archiveWords.stale:restoredFiles});
+ {const sw=setWords[locale]||setWords.zh,restorable=t.st.restorable,applied=t.st.applied;t.st.restorable=n=>n?.adapter==='language-file-set'?sw.restorable(n):restorable(n);t.st.applied=n=>n?.adapter==='language-file-set'?sw.applied(n):applied(n);}
+ /* 2026-12-19 the launcher loads the Chinese patch itself at start (core/launcher-imports.cjs): moving the patch aside would leave a program that cannot start */
+ {const b=p=>String(p||'').split(/[/\\]/).pop(),nw=({zh:{st:r=>b(r.executable)+' 启动时会加载汉化补丁 '+(r.files||[]).join('、')+'，移走补丁后它就打不开了，所以这个版本不能靠移走补丁换成日文。有日文原版的话，可以从日文原版导入',err:'启动程序启动时要加载这个汉化补丁，移走后游戏会打不开，没有做任何改动'},en:{st:r=>b(r.executable)+' loads the Chinese patch '+(r.files||[]).join(', ')+' when it starts and cannot start without it, so this release cannot switch to Japanese by moving the patch aside. If you have the Japanese release, import from it',err:'The program loads this Chinese patch when it starts and would not start without it. Nothing was changed'},ja:{st:r=>b(r.executable)+' は起動時に中国語パッチ '+(r.files||[]).join('、')+' を読み込むため、パッチを外すと起動できません。この版はパッチを外して日本語にすることはできません。日本語版があれば取り込んでください',err:'起動プログラムが起動時にこの中国語パッチを読み込むため、外すと起動できなくなります。何も変更していません'}})[locale]||{};
+  t.st['launcher-needs-patch']=nw.st;t.errs.RESTORE_LAUNCHER_NEEDS_FILE=nw.err;}
  const panel=()=>body.querySelector('[data-jr-import-panel]');
  const closePanel=()=>{const el=panel();if(el){el.hidden=true;el.innerHTML='';}};
  const previewFrom=async(source,discoverArchive=false)=>{if(!d.open||scanFlow.busy()||legacyBusy)return;const expected=id;const el=panel();if((!source&&!discoverArchive)||!el)return;if(source&&discImagePaths([source]).length){await installDisc([source],'japanese');return;}el.innerHTML=`<p class="settings-help">${IWD.reading}</p>`;
@@ -1190,7 +1200,7 @@ const uninstallerWords={
    };};
  /* a restore or undo started from a window closed earlier is followed here (its result refreshes the window) */
  const follow=async()=>{const job=await scanFlow.resume();if(!job){show();return;}job.done.catch(e=>{fail(e);show();});};
- undoBtn.onclick=()=>run(()=>restoreApi('jp_restore_undo',{id}),t.undone);
+ undoBtn.onclick=()=>run(()=>restoreApi('jp_restore_undo',{id}),r=>r?.adapter==='language-file-set'?(setWords[locale]||setWords.zh).undone(r):t.undone(r));
 
  /* detail page: this game only, no picker */
  if(only){d.classList.add('jr-single');body.innerHTML=`<p data-jr-status class="settings-help" role="status"></p><div class="jr-import" data-jr-import-panel hidden></div>`;id=String(only.id);scanFlow.selectGame(id);void follow();

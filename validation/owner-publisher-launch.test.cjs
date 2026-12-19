@@ -31,7 +31,7 @@ function harness(t,options={}){
   './locale-launch.cjs':{requiresAdministrator:x=>!!options.elevated&&x===f.launcher},'../core/locale-emulator.cjs':{x86:()=>false},
   './game-process.cjs':{gameProcess:async()=>options.running?'focused':'absent',gameProcesses:async(root,exe)=>{assert.equal(root,f.root);assert.equal(exe,f.exe);record('query',exe);return [{pid:42,started:'actual-child-fixture'}];}},
   './game-readiness.cjs':{startProcess:async(file,args,cwd)=>{record('start',file,[...args],cwd);return {pid:41,exit:null};},waitForVisibleGame:async(query,settings={})=>{record('wait',settings.timeout);await query();await options.waitHook?.();return options.unverified?{pid:null,unverified:true}:{pid:42};}},
-  '../core/japanese-auto.cjs':{launchResult(){}}
+  '../core/japanese-auto.cjs':{launchResult(){}},'../core/launcher-imports.cjs':require('../core/launcher-imports.cjs')
  };
  const req=name=>{if(name in modules)return modules[name];throw Error('FORBIDDEN_OR_UNEXPECTED '+name);};
  const launch=Function('require','fs','path','root','process','AbortController','markLaunch','neededFeature','console','return ('+launchSource+')')(req,fs,path,f.root,process,AbortController,()=>{},new Map(),console);

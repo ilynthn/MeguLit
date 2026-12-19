@@ -43,7 +43,7 @@ async function handle(db,root,request,runtime,{require,fs,path,spawn,importedExe
        const requestDb=db;
        const perform=async(report=()=>{},db=requestDb)=>{
        /* E525 Steam store languages (cached by the Chinese-build guide, fetched in the background when missing) */
-       const steamApp=require('../core/game-language-switch.cjs')._internal.steamApp(dir),lsOptions=require('./japanese-restore-options.cjs').forExecutable(row.executable);if(steamApp){try{const net=require('./cn-version-guide.cjs').online(root,{appid:steamApp.appid});if(net.state==='done'&&typeof net.steamJapanese==='boolean')lsOptions.steamJapanese=net.steamJapanese;}catch{}}
+       const steamApp=require('../core/game-language-switch.cjs')._internal.steamApp(dir),lsOptions={...require('./japanese-restore-options.cjs').forExecutable(row.executable),executable:row.executable};if(steamApp){try{const net=require('./cn-version-guide.cjs').online(root,{appid:steamApp.appid});if(net.state==='done'&&typeof net.steamJapanese==='boolean')lsOptions.steamJapanese=net.steamJapanese;}catch{}}
        if(request.action==='jp_restore_steam'){if(!steamApp)throw Error('NOT_STEAM');const child=spawn('explorer.exe',['steam://nav/games/details/'+steamApp.appid],{windowsHide:true,detached:true,stdio:'ignore'});child.on('error',()=>{});child.unref();return {ok:true,appid:steamApp.appid};}
        /* E280 Chinese-only packages: say so, and import the script archives from a Japanese original the user points at */
        const imported=ji.detect(dir,row.executable),jio=require('../core/japanese-import-original.cjs'),generic=jio.readManifest(dir)?.adapter===jio.ADAPTER;
@@ -82,6 +82,9 @@ async function handle(db,root,request,runtime,{require,fs,path,spawn,importedExe
        if(request.action==='jp_import_apply'){if(jr._internal.gameRunning(dir))throw Error('GAME_RUNNING');const r=ji.apply(dir,row.executable,request.source);importedExecutable(db,id,r.exe,'ja');try{r.sourceHidden=require('./import-source.cjs').link(db,id,String(request.source||'')).length;}catch{}return withPatch(r);}
        if(request.action==='jp_restore_undo'&&imported?.state==='imported'){if(jr._internal.gameRunning(dir))throw Error('GAME_RUNNING');const r=ji.restore(dir);if(!r.skipped.length)importedExecutable(db,id,r.exe,'zh');return r;}
        /* E595 a Chinese patch over the release: turned off by the import's backed-up remove step (undo = jp_restore_undo) */
+       /* 2026-12-19 one launcher per language (core/language-file-sets.cjs): only the library's program changes */
+       if(['jp_restore_apply','jp_restore_undo'].includes(request.action)&&jr.detect(dir,lsOptions).adapter==='language-file-set'){if(jr._internal.gameRunning(dir))throw Error('GAME_RUNNING');
+        const r=require('../core/language-file-sets.cjs').target(dir,row.executable,request.action==='jp_restore_apply');importedExecutable(db,id,r.exe,r.language==='ja'?'ja':'zh');return r.language==='ja'?withPatch(r):r;}
        if(request.action==='jp_restore_apply'&&jr.detect(dir,lsOptions).adapter==='overlay-patch'){if(jr._internal.gameRunning(dir))throw Error('GAME_RUNNING');return jio.apply(dir,dir,row.executable,{onProgress:report}).then(r=>{if(changedFiles(r))importedExecutable(db,id,r.exe||row.executable,'ja');return withPatch({...r,applied:r.imported,cells:0});});}
        return request.action==='jp_restore_apply'?withPatch(jr.apply(dir,lsOptions)):jr.restore(dir,lsOptions);
        };
