@@ -441,7 +441,7 @@ function card(game,library=false){
 let stopShelf=()=>{},homeSignature='';
 /* what the home page (web/home-discover.js) draws from; 设置 → 主页背景 draws its preview from the same (web/home-preview.js switches the actions off) */
 function homeContext(){
-  return {model,api,locale,esc,icon,number,duration,relativeTime,navigate,toast,onLaunch:(id,button)=>startGame(id,button),onDetail:id=>gameDetail(id),
+  return {model,games:()=>model.games,api,locale,esc,icon,number,duration,relativeTime,navigate,toast,onLaunch:(id,button)=>startGame(id,button),onDetail:id=>gameDetail(id),
    onAdd:()=>editGame(),onGame:g=>paintGlow(g.cover||''),savePreferences:values=>api('save_preferences',{values}).catch(error=>toast(errorMessage(error))),
    invoke,openBookPage,openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');},openRemoteStorage:words=>openRemoteStorage(words),
    openCharts:board=>{setLeaderboardView({tab:board});navigate('leaderboard');}};}

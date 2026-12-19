@@ -157,6 +157,41 @@ pub fn set_home_fullscreen(window:&tauri::WebviewWindow,on:bool)->Result<(),Stri
  drop(saved);
  window.set_focus().map_err(|e|e.to_string())
 }
+// 2026-12-19 (owner: 一打开 MeguLit 风扇就开始疯狂转) a hidden home window (tray, a game in front, the startup island not yet
+// showing it) kept a page that thought it was visible and focused: WebView2 is not told when its window is hidden, so the page's
+// decorations (web/idle-gate.js) went on drawing for nobody, about a fifth of a core with the GPU process. The window itself tells
+// the page: every show and hide passes WM_WINDOWPOSCHANGED, whoever asks for it (tao, ShowWindow here, the startup island's
+// SetWindowPos from its own process), and the page hears home-visibility true / false.
+pub const HOME_VISIBILITY_EVENT:&str="home-visibility";
+#[cfg(windows)]
+pub fn follow_home_visibility(home:&tauri::WebviewWindow){
+ if home.label()!="main"{return;}
+ let Ok(handle)=home.hwnd() else{return};
+ let raw=handle.0 as isize;let app=tauri::Manager::app_handle(home).clone();
+ let _=home.run_on_main_thread(move||unsafe{
+  use windows_sys::Win32::UI::Shell::SetWindowSubclass;
+  let data=Box::into_raw(Box::new(app));
+  if SetWindowSubclass(raw as _,Some(visibility_proc),VISIBILITY_SUBCLASS,data as usize)==0{drop(Box::from_raw(data));}
+ });
+}
+#[cfg(windows)]
+const VISIBILITY_SUBCLASS:usize=0x4D4C_5631;
+#[cfg(windows)]
+unsafe extern "system" fn visibility_proc(hwnd:windows_sys::Win32::Foundation::HWND,message:u32,wparam:usize,lparam:isize,id:usize,data:usize)->isize{
+ use tauri::Emitter;
+ use windows_sys::Win32::UI::Shell::{DefSubclassProc,RemoveWindowSubclass};
+ use windows_sys::Win32::UI::WindowsAndMessaging::{WINDOWPOS,WM_NCDESTROY,WM_WINDOWPOSCHANGED,SWP_HIDEWINDOW,SWP_SHOWWINDOW};
+ if message==WM_WINDOWPOSCHANGED&&lparam!=0{
+  let flags=(*(lparam as *const WINDOWPOS)).flags;
+  if let Some(visible)=visibility_change(flags&SWP_SHOWWINDOW!=0,flags&SWP_HIDEWINDOW!=0){
+   let _=(*(data as *const tauri::AppHandle)).emit_to("main",HOME_VISIBILITY_EVENT,visible);
+  }
+ }
+ if message==WM_NCDESTROY{RemoveWindowSubclass(hwnd,Some(visibility_proc),id);drop(Box::from_raw(data as *mut tauri::AppHandle));}
+ DefSubclassProc(hwnd,message,wparam,lparam)
+}
+/// What a WM_WINDOWPOSCHANGED tells the page: shown, hidden, or nothing (a move, a resize, a z-order change).
+pub fn visibility_change(shown:bool,hidden:bool)->Option<bool>{if shown{Some(true)}else if hidden{Some(false)}else{None}}
 // A page element entering full screen (requestFullscreen, Esc to leave) makes tauri-runtime-wry post tao's
 // set_fullscreen as it is, which left a maximized home window maximized under the full-screen styles: the 1.4.37 report
 // (style 0x15000000, WebView 1032 px high on a 1080 px screen). This handler runs on the window thread as soon as
