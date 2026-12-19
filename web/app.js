@@ -2,6 +2,7 @@ import {followElevationResume,elevationWords,bindElevationAction,bindSteamSteps}
 import {openPlayReader,standbyPlayReader} from './library-mode.js';
 import {chooseLaunch,mountLearningMode,showLearningMode} from './launch-options.js';
 import {mountTopQQ} from './qq-group.js';
+import {smoothImages} from './cover-smooth.js';
 import {MARK,stateKey,withOldNames} from './reader/storage-names.js';
 import './idle-gate.js';
 import {mountOriginalScan,originalScanPresentation,originalScanWords,restoreEstimate} from './original-scan.js';
@@ -328,6 +329,8 @@ function shell(){
     <div class="workspace"><div class="stage-cover" aria-hidden="true" hidden><div class="grimoire-glow" aria-hidden="true"></div><i class="dtv-glyph"></i><span class="stage-marks"><i></i><i></i><i></i><i></i></span></div><main class="main" id="main" tabindex="-1"></main></div></div>`;
   mountLearningMode({host:document.querySelector('.titlebar-end'),state:model.launchDefaults,locale,change:changeLearningMode});
   /* QQ 交流群：顶栏「学习模式」左边（2026-12-19 店主：首页正文里那块悬停会挤动整页），卡片浮在页面上层 */
+  /* 封面平滑：显示得比原图小很多的图片先按面积平均缩到显示尺寸（web/cover-smooth.js），库、首页、详情、搜索都走这一处 */
+  smoothImages(document);
   topQQ?.stop();topQQ=mountTopQQ(document.querySelector('.titlebar-end'),{api,locale,toast,esc,before:document.querySelector('.titlebar-end .learning-mode')});
   document.querySelectorAll('[data-window]').forEach(button=>button.addEventListener('click',async()=>{try{if(route==='settings')await flushSettings().catch(()=>{
    });if(button.dataset.window==='close'&&model.preferences.closeAsk!==false){const choice=await closeDialog(locale);if(!choice)return;const values={closeToTray:choice.tray};
