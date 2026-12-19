@@ -63,8 +63,11 @@ async function openLibrary(t) {
   const remote = async request => {
     const op = request.operation;
     if (op === 'aggregate_search' || op === 'search') calls.push([op, request.query ?? null, request.cursor ?? null, Date.now()]);
-    if (op === 'site_page') calls.push([op, request.url]);
     switch (op) {
+      case 'site_page':
+        calls.push([op, request.url, request.nativeOnly === true]);
+        if (request.nativeOnly === true) throw Error('HOSTED_SITEINDEX');
+        return { opened:true, url:request.url };
       case 'list': return { libraries: [] };
       case 'state': return { jobs: [], destination: 'Games' };
       case 'groups': return { groups: ['games'] };
@@ -186,7 +189,7 @@ test('游戏库主搜索框：本地立刻出、在线各路同时搜各自显�
   /* 点一条网页结果：走外部网站窗口原来的流程（这里已经同意过第三方提示），交给服务在 MeguLit 窗口里打开，不开系统浏览器 */
   await edge.evaluate(`[...${panel}.querySelectorAll('.lo-game[data-work="月影の譚"] .ag-source')].find(b=>b.querySelector('.ag-src-site').textContent==='鲲Galgame').click();1`);
   await until(`${panel}.querySelector('.lo-game[data-work="月影の譚"] .ag-line').textContent.includes('已在 MeguLit 窗口中打开')`, '在 MeguLit 窗口打开');
-  assert.equal(calls.filter(c => c[0] === 'site_page').length, 1, 'the page went to the service, not a desktop command');
+  assert.deepEqual(calls.filter(c => c[0] === 'site_page'), [['site_page', MANY[0].url, false]], 'the explicit web action went to the service, not the native-only download or a desktop command');
 
   /* 一路失败：只占一行，另一路和本地照常 */
   state.siteIndex = 'down';
