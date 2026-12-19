@@ -98,6 +98,22 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
   await until(`/六つの島/.test(document.querySelector('.hc-card.is-info .hc-syn')?.textContent||'')&&!!document.querySelector('.hc-card.is-info .hc-shot.in')`,'回首页后简介和截图都在');
   /* 无头 Edge 没有动画时不主动出帧，简介行数（ResizeObserver）要等下一帧才算：等两帧再往下量 */
   await evaluate(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(1))))`);}
+ /* QQ 交流群（2026-12-19 店主：首页正文里那块一悬停就把整页往上挤，移开又闪一下）：入口在顶栏「学习模式」左边，卡片浮在页面上层；
+    指上去、移开，首页主内容的位置和大小一点不变，首页正文里没有 QQ 那块 */
+ {const at=JSON.parse(await evaluate(`(()=>{const p=document.querySelector('.qq-top-pill')||document.querySelector('.qq-pill');p.scrollIntoView({block:'nearest'});const r=p.getBoundingClientRect();return JSON.stringify([r.left+r.width/2,r.top+r.height/2]);})()`));
+  await sleep(300);
+  const box=()=>evaluate(`JSON.stringify(['.hd','.hd-body','.hd-foot','#main'].map(s=>{const r=document.querySelector(s).getBoundingClientRect();return [s,Math.round(r.x*10)/10,Math.round(r.y*10)/10,Math.round(r.width*10)/10,Math.round(r.height*10)/10];}).concat([['scroll',document.querySelector('#main').scrollTop,document.querySelector('#main').scrollHeight]]))`);
+  const before=await box();
+  await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:at[0],y:at[1]});await sleep(500);
+  const during=await box(),open=await evaluate(`(()=>{const c=document.querySelector('#qq-top-card')||document.querySelector('.qq-card');const l=c.closest('.megulit-qq-pop');return {shown:!c.hidden,layer:!!l&&getComputedStyle(l).position==='fixed'&&l.parentNode===document.body};})()`);
+  await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:4,y:600});await sleep(700);
+  const after=await box();
+  t.diagnostic('QQ 悬停前后首页主内容 '+JSON.stringify({before,during,after}));
+  assert.deepEqual(open,{shown:true,layer:true},'指上去卡片出来，卡片在 body 下的 fixed 浮层里');
+  assert.equal(during,before,'指上 QQ 入口时首页主内容不动');assert.equal(after,before,'移开后首页主内容也不动');
+  assert.deepEqual(await evaluate(`(()=>{const q=document.querySelector('.titlebar-end .qq-top'),l=document.querySelector('.titlebar-end .learning-mode');return {inTop:!!q,leftOfLearning:!!q&&q.getBoundingClientRect().right<=l.getBoundingClientRect().left,height:q&&document.querySelector('.qq-top-pill').getBoundingClientRect().height===l.getBoundingClientRect().height,inHome:!!document.querySelector('.hd .qq-anchor,.hd .qq-pill')};})()`),
+   {inTop:true,leftOfLearning:true,height:true,inHome:false},'QQ 入口在顶栏学习模式左边、和它一样高，首页正文里没有');
+  await evaluate(`document.querySelector('#main').scrollTo({top:0})`);}
  /* 下半部分的卡片是普通封面卡（2026-12-19 店主：不要镭射卡的全息、虹彩、高光扫过），首屏的牌照旧 */
  assert.deepEqual(await evaluate(`(()=>{const L=document.querySelector('.hd-lower');return {holo:L.querySelectorAll('.tv-holo,.tv-foil,.tv-glare').length,plain:L.querySelectorAll('.hd-plain').length>0,top:document.querySelectorAll('.hc-card.tv-holo').length>0};})()`),{holo:0,plain:true,top:true},'下半部分没有镭射卡效果');
  const shot=async name=>{if(!SHOTS)return;fs.mkdirSync(SHOTS,{recursive:true});const r=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(SHOTS,name+'.png'),Buffer.from(r.data,'base64'));};

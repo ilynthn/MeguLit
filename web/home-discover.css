@@ -266,11 +266,6 @@ html .hd.hd [lang]{--g-zh:var(--nav-sans)}
 .hd-spot-card img{width:100%;height:100%;object-fit:cover}
 
 .hd-foot{display:flex;align-items:center;gap:24px;margin-top:40px}
-.hd-foot .qq-anchor{position:relative}
-.hd .hd-foot .qq-pill{height:auto!important;min-height:0!important;padding:0!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;
- -webkit-backdrop-filter:none!important;backdrop-filter:none!important;font-size:14px!important;line-height:20px!important;color:var(--hd-ink-3)!important;letter-spacing:0!important}
-.hd .hd-foot .qq-pill:hover{color:var(--hd-ink)!important}
-.hd .hd-foot .qq-pill .cap-ico{display:none}
 
 /* 搜索结果（2026-12-18 店主：窄条太丑）：库里的每部一行，中等大小的竖版封面、名字、中文名、几行简介和开始游玩，宽的时候两列；
    行和行之间一条细线，不套框。下面的在线结果是库页的同一个组件，样式也直接用库页的（.lm-online，library-manage.css），首页不另写 */

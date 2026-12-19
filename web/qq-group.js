@@ -33,6 +33,20 @@ export function qqPillHTML(locale,esc){
  return `<div class="qq-anchor"><button type="button" class="qq-pill tv-cap" data-qq-join title="${esc(t.numberTip)}" aria-label="${esc(t.aria)}" aria-expanded="false" aria-controls="qq-card"><svg class="cap-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 5h13A1.5 1.5 0 0 1 20 6.5v8a1.5 1.5 0 0 1-1.5 1.5H11l-4.4 3.5V16H5.5A1.5 1.5 0 0 1 4 14.5v-8A1.5 1.5 0 0 1 5.5 5z"/><path d="M9 10.5h.01M12 10.5h.01M15 10.5h.01" stroke-width="2.2"/></svg><span class="cap-txt">${esc(t.label)}</span></button>`+
   qqCardHTML(locale,esc)+`</div>`;
 }
+/* 2026-12-19 顶栏入口（店主：首页正文里那块一悬停就把整页往上挤，移开又闪一下）：右上角「学习模式」左边一枚和它同样大小的文字胶囊；
+   卡片放在 body 下的 fixed 浮层（.megulit-qq-pop.qq-top-pop）里，挂在胶囊下面、右边和胶囊对齐，不占文档流，开关都不让页面重排 */
+export function mountTopQQ(host,{api,locale,toast,esc,before=null,doc=host.ownerDocument}){
+ const t=qqWords(locale),anchor=doc.createElement('div'),layer=doc.createElement('div');
+ anchor.className='qq-anchor qq-top';
+ anchor.innerHTML=`<button type="button" class="qq-pill qq-top-pill" data-qq-join aria-label="${esc(t.aria)}" aria-expanded="false" aria-controls="qq-top-card">${esc(t.label)}</button>`;
+ anchor.onmousedown=anchor.ondblclick=event=>event.stopPropagation();
+ host.insertBefore(anchor,before&&before.parentNode===host?before:null);
+ layer.className='megulit-qq-pop qq-top-pop';layer.innerHTML=qqCardHTML(locale,esc,{id:'qq-top-card'});doc.body.append(layer);
+ const place=(card,pill)=>{const r=pill.getBoundingClientRect(),w=card.offsetWidth,view=doc.documentElement.clientWidth;
+  layer.style.left=Math.round(Math.max(8,Math.min(view-w-8,r.right-w)))+'px';layer.style.top=Math.round(r.bottom+8)+'px';};
+ const wired=wireQQCard(anchor,{api,locale,toast,doc,card:layer.querySelector('.qq-card'),place});
+ return {anchor,layer,show:wired.show,stop(){wired.stop();anchor.remove();layer.remove();}};
+}
 const clipboard=text=>navigator.clipboard.writeText(text);
 /* returns 'web' when the join page was opened, 'copied' when it could not be and the number was offered instead */
 export async function joinQQGroup({api,locale,toast,copy=clipboard}){
@@ -53,8 +67,9 @@ export function wireQQCard(anchor,{api,locale,toast,copy=clipboard,doc=anchor.ow
   if(on){card.hidden=false;place?.(card,pill);requestAnimationFrame?.(()=>{if(open)card.classList.add('qq-card-in');});return;}
   card.classList.remove('qq-card-in');pinned=false;
   Promise.all((card.getAnimations?.()||[]).map(a=>a.finished)).then(()=>{if(!open)card.hidden=true;},()=>{});};
- if(hover){anchor.addEventListener('pointerenter',()=>show(true));
-  anchor.addEventListener('pointerleave',()=>{if(!pinned){clearTimeout(timer);timer=setTimeout(()=>show(false),260);}});}
+ /* 卡片不在 anchor 里（顶栏的卡放在 body 下的浮层里）时，指着卡片也算没离开 */
+ const enter=()=>show(true),leave=()=>{if(!pinned){clearTimeout(timer);timer=setTimeout(()=>show(false),260);}};
+ if(hover)for(const el of anchor.contains(card)?[anchor]:[anchor,card]){el.addEventListener('pointerenter',enter);el.addEventListener('pointerleave',leave);}
  pill.addEventListener('click',()=>{if(!open||!pinned){pinned=true;show(true);}else show(false);});
  const copyButton=card.querySelector('[data-qq-copy]');
  copyButton.addEventListener('click',async()=>{try{await copy(QQ_GROUP);copyButton.textContent=t.copiedShort;setTimeout(()=>{copyButton.textContent=t.copy;},1600);}catch{toast?.(t.manual);}});

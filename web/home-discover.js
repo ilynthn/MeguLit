@@ -14,7 +14,6 @@
    下载复用聚合搜索（remote-aggregate.js），按日文原版和中文版分开列，进度汇进下载页，卡片上也显示。
    搜索复用库的在线搜索（library-online.js），库里的命中在它上面。
    去 AI 感：不要眉标、数字下面的说明、宽字距小标签、解释副标题；背景不垫封面模糊；不加常驻循环动画。 */
-import {qqPillHTML,wireQQCard} from './qq-group.js';
 import {openSeedDialog} from './the-seed.js';
 import {recentGames} from './home-library.js';
 import {recommend,tasteOf} from './home-recommend.js';
@@ -133,7 +132,7 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
      `<button type="button" class="hd-sw" role="tab" data-btab="${b}" aria-selected="${b==='hot'}">${esc(l)}</button>`).join('')}</div>${k==='novel'?`<button type="button" class="hd-all" data-charts="ln">${esc(t.more)}</button>`:''}</div>
      <div class="hd-items"></div></section></div>`).join('')}
    </div></div>
-   <footer class="hd-foot"><button type="button" class="hd-link" data-seed-about>${esc(t.seed)}</button>${qqPillHTML(locale,esc)}</footer>
+   <footer class="hd-foot"><button type="button" class="hd-link" data-seed-about>${esc(t.seed)}</button></footer>
   </div></div>
   <div class="hd-results" hidden><div class="hd-in"><section class="hd-hits" data-hits="local" hidden><h2 class="hd-hits-h">${esc(t.local)}<span class="hd-hits-n"></span></h2><div class="hd-hitlist"></div></section><div class="hd-online lm-online"></div></div></div></div>`;
  const root=main.querySelector('.hd'),$=s=>root.querySelector(s),G=s=>root.querySelector('.hd-part[data-part="game"] '+s),input=$('[data-hd-search]');
@@ -460,8 +459,7 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
   if(b.dataset.charts)return ctx.openCharts?.(b.dataset.charts);
   if('seedAbout' in b.dataset)return openSeedDialog({api,locale,esc,toast});
  });
- const qq=wireQQCard(root.querySelector('.qq-anchor'),{api,locale,toast});
 
- live={root,stop:()=>{cleanups.forEach(f=>{try{f();}catch{}});qq?.stop?.();main.classList.remove('hd-on');}};
+ live={root,stop:()=>{cleanups.forEach(f=>{try{f();}catch{}});main.classList.remove('hd-on');}};
  return stopHomeDiscover;
 }
