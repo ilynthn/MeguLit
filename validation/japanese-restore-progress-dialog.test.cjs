@@ -181,3 +181,17 @@ test('the new words are given in Chinese, English and Japanese', async () => {
   for (const row of words) for (const value of row) assert.ok(value && typeof value === 'string', JSON.stringify(row));
   assert.notEqual(words[0][0], words[1][0]); assert.notEqual(words[1][0], words[2][0]);
 });
+
+test('2026-12-19 a launcher per language (ファタモルガーナの館) says which one starts and 还原 goes back, not 暂不支持', async () => {
+  const set = { adapter: 'language-file-set', current: 'ja', executable: 'G:\\fata\\fata_jp.exe', japanese: 'G:\\fata\\fata_jp.exe', translated: 'G:\\fata\\fata_cn.exe',
+    launchers: { ja: 'fata_jp.exe', zh: 'fata_cn.exe', en: 'fata_en.exe' }, files: { ja: ['data_jp.xp3', 'dtjp.xp3'], zh: ['data_zh.xp3', 'dtcn.xp3'] }, cells: 0, pending: 0, bytes: 0 };
+  await open({ detect: { ...set, state: 'applied' } });
+  await page.waitForFunction(() => document.querySelector('dialog[open] [data-jr-status]')?.dataset.state === 'applied');
+  assert.equal(await status(), '现在用日文版 fata_jp.exe 启动，点「还原」换回 fata_cn.exe');
+  assert.equal(await page.locator('dialog[open] [data-jr-undo]').isVisible(), true, '还原 is offered');
+  await open({ detect: { ...set, current: 'zh', executable: 'G:\\fata\\fata_cn.exe', translated: 'G:\\fata\\fata_cn.exe', state: 'restorable', pending: 1 } });
+  await page.waitForFunction(() => document.querySelector('dialog[open] [data-jr-status]')?.dataset.state === 'restorable');
+  assert.match(await status(), /^这个游戏每种语言各有一个启动程序和一组数据文件，现在用 fata_cn\.exe 启动。点「恢复日文」改用 fata_jp\.exe 启动，游戏文件一个都不改，随时可以还原/);
+  assert.equal(await page.locator('dialog[open] [data-jr-apply]').isVisible(), true);
+  assert.deepEqual(errors, []);
+});

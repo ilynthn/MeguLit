@@ -5,5 +5,7 @@
    KiriKiri and broke each other while their fixes lived in the shared code). */
 module.exports={
  engine:'kirikiri',
+ /* 2026-12-19 a release may ship one .xp3 set per language beside one launcher per language (core/language-file-sets.cjs) */
+ languageFiles:['xp3'],
  settings:{source:{scriptSemantics:true},input:{keepPhysicalWheelOutsideLookup:true}},
 };

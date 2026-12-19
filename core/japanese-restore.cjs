@@ -221,6 +221,9 @@ function detect(gameDir,options={}){
  {const ls=langSwitch().detect(gameDir,options);if(ls.state!=='none')return noted(ls);}
  /* E591 Artemis multi-language: an added archive picks the Japanese text (core/artemis-language.cjs) */
  {const ar=artemis().detect(gameDir);if(ar.state!=='none')return noted(ar);}
+ /* 2026-12-19 KiriKiri releases with one launcher and one archive set per language (ファタモルガーナの館): the selected launcher
+    says which language starts; switching picks the other launcher and writes nothing (core/language-file-sets.cjs) */
+ if(options.executable){const set=require('./language-file-sets.cjs').detect(gameDir,options.executable);if(set)return noted(set);}
  const names=fs.readdirSync(gameDir);
  const localeSets=names.filter(n=>/^(scene|gameexe)(jp|ja|en|zh|cn|tw)?\.(pck|dat)$/i.test(n)||/_(jp|ja)\.(xp3|pck|arc|dat)$/i.test(n));
  if(localeSets.length)return noted({state:'unsupported',reason:'LOCALE_FILE_SET',files:localeSets});
