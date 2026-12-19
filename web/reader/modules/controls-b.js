@@ -154,7 +154,7 @@ ${K} .megulit-card-bar .megulit-host-action svg{stroke:currentColor;fill:none;st
 ${K} .mg-ai-btn[aria-pressed=true]{border-color:var(--mgc-glass-line-hot)!important;background:var(--mgc-glass-hot)!important;color:var(--mgc-ink)!important}
 ${K} .mg-ai-btn[data-loading] svg{animation:mg-spin .9s linear infinite!important}
 /* 收藏句子: the star drawn, not a font glyph; gold once kept (gold = saved, as in the Alt+T header) */
-${K} .megulit-save-sentence-button{font-size:0!important}
+${K} .megulit-save-sentence-button{font-size:0!important;gap:0!important}/* 文字缩成 0 号字仍是一个 flex 项目，按钮的 gap 会把星标往左挤 3px */
 ${K} .megulit-save-sentence-button::before{content:""!important;width:14px;height:14px;background:currentColor;-webkit-mask:var(--mgk-star) center/contain no-repeat;mask:var(--mgk-star) center/contain no-repeat}
 ${K} .megulit-save-sentence-button.megulit-sentence-saved{color:var(--mgk-gold)!important}
 ${K} .megulit-save-sentence-button.megulit-sentence-saved::before{-webkit-mask-image:var(--mgk-star-full);mask-image:var(--mgk-star-full)}

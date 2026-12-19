@@ -380,6 +380,8 @@ test('E422: the drag frame goes around the page lines, not the 0x0 text window',
 
 test('E422: dragging over a page selects only inside the sentence it began in; the native selection never starts on a line',()=>{
  const sel=read('web/reader/modules/selection.js');
- assert.match(sel,/document\.addEventListener\('selectstart',e=>\{if\(e\.target\?\.closest\?\.\('\.sentence-text'\)/);
+ /* the lines the native selection may not start on include the sentence (the 对话记录 rows joined them 12-19); a real drag on the page: backlog-lookup-layer.test.cjs */
+ const lookupText=/const LOOKUP_TEXT='([^']+)'/.exec(sel)?.[1].split(',');assert.ok(lookupText?.includes('.sentence-text'),'the sentence is lookup text');
+ assert.match(sel,/document\.addEventListener\('selectstart',e=>\{if\(e\.target\?\.closest\?\.\(LOOKUP_TEXT\)/);
  assert.match(sel,/if\(!root\|\|!end\|\|!root\.contains\(end\)\)\{if\(down\.drag\?\.anchor\)/);
 });

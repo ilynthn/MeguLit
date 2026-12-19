@@ -321,7 +321,7 @@ Object.assign(ZH,{"隐藏点击等待图标（绘制 Hook，仅支持已适配�
   '修饰':['Modifier','修飾'],'主题':['Topic','主題'],'主语':['Subject','主語'],'宾语':['Object','目的語'],'谓语':['Predicate','述語'],'接续':['Connective','接続'],'感叹':['Exclamation','感動'],
   '列举':['Listing','並列'],'比较':['Comparison','比較'],'范围':['Limit','範囲'],'方向':['Direction','方向'],'终点':['Goal','到達点'],'起点 / 原因':['Origin / cause','起点・原因'],
   '场所 / 手段':['Place / means','場所・手段'],'对象 / 时间':['Target / time','対象・時'],'对象（强调）':['Target (emphasis)','対象（強調）'],'同伴 / 引用':['Partner / quote','相手・引用'],
-  '引用 / 主题':['Quote / topic','引用・主題'],'也':['Also','も'],'选区翻译':['Selection translation','選択範囲の翻訳'],'本句译文来源':['Translation of this line','この文の訳'],'未知':['Unknown','不明'],
+  '引用 / 主题':['Quote / topic','引用・主題'],'也':['Also','も'],'选区翻译':['Selection translation','選択範囲の翻訳'],'本句译文来源':['Translation of this line','この文の訳'],'未知':['Unknown','不明'],'剧本':['Script','スクリプト'],'补丁':['Patch','パッチ'],'本地模型':['Local model','ローカルモデル'],'缓存':['Cached','キャッシュ'],'补译':['Filled in','補訳'],
   '词组':['Phrase','フレーズ'],'音调由语音引擎估计':['pitch estimated by the voice engine','アクセントは音声エンジンの推定'],'UniDic 无对应音调':['no UniDic pitch','UniDic にアクセントなし'],
   'UniDic 未匹配':['not in UniDic','UniDic に該当なし'],
   '显示 / 隐藏助词与助动词':['Show / hide particles and auxiliaries','助詞・助動詞の表示を切り替え'],'本地查询中…':['Looking up…','辞書を検索中…'],'翻译中…':['Translating…','翻訳中…'],

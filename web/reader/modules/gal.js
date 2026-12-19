@@ -231,7 +231,7 @@
     body.megulit-line-color .sentence-window:not(.megulit-island-page) { --megulit-gal-color:var(--megulit-gal-line-color); --megulit-gal-gradient:none; --megulit-gal-fill:currentColor; } /* E550 per-line colour (text-position.js paintLine) */
     /* A bound normal-mode reader also fills solid glyphs with currentColor. Use the same line colour as its ruby. */
     body.megulit-gal-bound:is(.megulit-line-read,.megulit-line-color) .sentence-window:not(.megulit-island-page) :is(.sentence-text .char-token,.megulit-cn-output) { color:var(--megulit-gal-color)!important; }
-    body.megulit-line-edge .sentence-window:not(.megulit-island-page) { --megulit-jp-stroke-color:var(--megulit-gal-line-edge); --megulit-ruby-stroke-color:var(--megulit-gal-line-edge); --megulit-cn-stroke-color:var(--megulit-gal-line-edge); } /* the outline the game drew this sentence with; furigana and the translation under it follow the line (they take its colour too) */
+    body.megulit-line-edge .sentence-window:not(.megulit-island-page) { --megulit-jp-stroke-color:color-mix(in srgb,var(--megulit-gal-line-edge) var(--megulit-jp-stroke-alpha,100%),transparent); --megulit-ruby-stroke-color:color-mix(in srgb,var(--megulit-gal-line-edge) var(--megulit-ruby-stroke-alpha,100%),transparent); --megulit-cn-stroke-color:color-mix(in srgb,var(--megulit-gal-line-edge) var(--megulit-cn-stroke-alpha,100%),transparent); } /* the outline the game drew this sentence with; furigana and the translation under it follow the line (they take its colour too) */
     body.megulit-surface-pending .sentence-window, body.megulit-surface-pending .megulit-native-mask, body.megulit-surface-pending .megulit-inline-wait { visibility:hidden!important; }
     .megulit-subtitle-drag-guide { position:fixed;box-sizing:border-box;border:2px dashed var(--theme-primary,#e0495a);background:transparent;pointer-events:auto;touch-action:none;cursor:move;z-index:2147481000; }
     .megulit-subtitle-drag-guide[hidden] { display:none!important; }
@@ -740,7 +740,11 @@
     const stroke=(name,on,width,color)=>{const dpr=Math.max(.5,Number(window.devicePixelRatio)||1),visible=on?width*gameScale:0,pixel=1/dpr;
      const safe=/^#[0-9a-f]{6}$/i.test(color)?color:'#ffffff',thin=visible>0&&visible<pixel;
      root.setProperty('--megulit-'+name+'-stroke',(thin?pixel*2:visible*2)+'px');
-     root.setProperty('--megulit-'+name+'-stroke-color',thin?safe+Math.round(Math.max(.2,visible/pixel)*255).toString(16).padStart(2,'0'):safe);};
+     root.setProperty('--megulit-'+name+'-stroke-color',thin?safe+Math.round(Math.max(.2,visible/pixel)*255).toString(16).padStart(2,'0'):safe);
+     /* 2026-12-19 (owner, 素晴らしき日々: the readings' outline was faint while the line typed and turned much heavier once it had): the
+        game's own edge colour (megulit-line-edge, measured from the drawn line) replaced this colour and its fading with it, so a
+        thin outline lost its fade the moment the line was measured. The fading is kept apart and goes with any colour. */
+     root.setProperty('--megulit-'+name+'-stroke-alpha',thin?Math.round(Math.max(.2,visible/pixel)*100)+'%':'100%');};
     /* 2026-11-19 (user, 素晴らしき日々: "汉字描边啥情况，为啥一下这么丑一下又正常了"): a dark text colour drawn with a dark outline is a blot, and a profile saved before the outline followed the measured colour still holds that pair (black on black). Whatever the source of the two colours, dark text gets a white outline; every other pair is drawn as set. */
     const luma=c=>{const m=/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(c||'');return m?(.2126*parseInt(m[1],16)+.7152*parseInt(m[2],16)+.0722*parseInt(m[3],16))/255:null;},fillDark=preferences.textGradient!==true&&luma(preferences.textColor)!==null&&luma(preferences.textColor)<.35,readable=color=>fillDark&&(luma(color)===null?false:luma(color)<.35)?'#ffffff':color;
     stroke('jp',preferences.japaneseOutline,preferences.japaneseOutlineWidth,readable(preferences.japaneseOutlineColor));

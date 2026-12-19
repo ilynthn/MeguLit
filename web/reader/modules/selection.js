@@ -272,10 +272,10 @@
   let looked=null;actions.append(button('上下文解释',()=>askAI('explain')),button('AI 归纳义项',()=>askAI('summary')));
   if(weblioBox){weblioBox.hidden=true;actions.append(button('Weblio',askWeblio));}
   body.append(status);
-  const anchorNode=at?.startContainer;const pair=(anchorNode?.parentElement||anchorNode)?.closest?.(".megulit-island-pair");
-  const origin=el('small','megulit-muted megulit-translation-origin');
-  b.refreshTranslationOrigin=()=>{const data=pair?.querySelector('.megulit-cn-output')?.dataset,r=b.returnedTranslation,hit=pair?{source:data?.translationOrigin,cached:data?.translationSource==='cache',provider:data?.translationProvider}:r&&r.id===b.serial&&r.target===b.translationTarget?.()&&r.line===args.text?r:null;
-   const names={script:'剧本',official:'官方译文',api:'API',unknown:'未知',patch:'补丁',machine:'机器翻译',mt:'机器翻译',local:'本地模型'};
+  const anchorNode=at?.startContainer,anchorEl=anchorNode?.nodeType===1?anchorNode:anchorNode?.parentElement;/* a range from setStartBefore(char) starts on the line element itself, not inside it */const pair=anchorEl?.closest?.(".megulit-island-pair");
+  const origin=el('small','megulit-muted megulit-translation-origin');/* a card opened on a 对话记录 row: that row's own translation and where it came from (backlog.js keeps it with the row) */const logLine=anchorEl?.closest?.('.megulit-log-src');
+  b.refreshTranslationOrigin=()=>{const data=pair?.querySelector('.megulit-cn-output')?.dataset,r=b.returnedTranslation,hit=pair?{source:data?.translationOrigin,cached:data?.translationSource==='cache',provider:data?.translationProvider}:logLine?{source:logLine.dataset.translationOrigin,cached:logLine.dataset.translationCached==='1',provider:logLine.dataset.translationProvider}:r&&r.id===b.serial&&r.target===b.translationTarget?.()&&r.line===args.text?r:null;
+   const names={script:'剧本',official:'官方译文',api:'API',unknown:'未知',patch:'补丁',machine:'机器翻译',mt:'机器翻译',local:'本地模型',filled:'补译'};
    origin.textContent='本句译文来源 · '+(hit?.cached?'缓存 · ':'')+(names[hit?.source]||'未知')+(hit?.provider?' · '+hit.provider:'');};
   b.refreshTranslationOrigin();card.append(top,actions,ai,translated,body,origin);if(weblioBox)translated.after(weblioBox);document.body.append(card);document.body.classList.add('megulit-selection-open');send({type:'galLookup',open:true});place();
   // The native grip and the visible header share the same box throughout the entrance.
@@ -380,7 +380,8 @@
  const inOwn=node=>node?.closest?.('.megulit-selection-card,.megulit-cn-dialog,.megulit-learning-panel,.mg-select-pop,.mg-tour');
  // E213: resolve the clicked character from geometry, not the event target. Ruby, padding or a drawing layer above the
  // line made the target the first token ("(" at the line start). Line breaks are covered by per-line client rects.
- function tokenAt(e){const x=e.clientX,y=e.clientY;/* an earlier line of the page is its own block of characters */{const line=e.target?.closest?.('.megulit-page-lines>div');if(line){let best=null,dist=Infinity;for(const t of line.querySelectorAll('.megulit-page-char'))for(const r of t.getClientRects()){if(!r.width||!r.height)continue;const dx=x<r.left?r.left-x:x>r.right?x-r.right:0,dy=y<r.top?r.top-y:y>r.bottom?y-r.bottom:0,d=dx*dx+dy*dy*4;if(d<dist){dist=d;best=t;}}if(best&&dist<=576)return best;}}let root=e.target?.closest?.('.sentence-text');if(!root)for(const n of document.elementsFromPoint(x,y)){root=n.closest?.('.sentence-text');
+ const LOOKUP_TEXT='.sentence-text,.megulit-log-src',SURFACES='.megulit-backlog';
+ function tokenAt(e){const x=e.clientX,y=e.clientY;/* an earlier line of the page is its own block of characters */{const line=e.target?.closest?.('.megulit-page-lines>div');if(line){let best=null,dist=Infinity;for(const t of line.querySelectorAll('.megulit-page-char'))for(const r of t.getClientRects()){if(!r.width||!r.height)continue;const dx=x<r.left?r.left-x:x>r.right?x-r.right:0,dy=y<r.top?r.top-y:y>r.bottom?y-r.bottom:0,d=dx*dx+dy*dy*4;if(d<dist){dist=d;best=t;}}if(best&&dist<=576)return best;}}/* 12-19 店主：对话记录里点选拖选都失效，点到的是记录下面那句台词。记录的字不在 .sentence-text 里，这里只认 .sentence-text，于是往下层找到了底下的台词（底下没有就什么都不查）。指针在记录面板上时只查记录自己的字，绝不穿到下面的层 */let root=e.target?.closest?.(LOOKUP_TEXT);if(!root&&e.target?.closest?.(SURFACES))return null;if(!root)for(const n of document.elementsFromPoint(x,y)){if(n.closest?.(SURFACES))return null;root=n.closest?.('.sentence-text');
   if(root)break;}if(!root)for(const n of document.querySelectorAll('.sentence-text')){const r=n.getBoundingClientRect();if(r.width&&r.height&&x>=r.left-4&&x<=r.right+4&&y>=r.top-4&&y<=r.bottom+4){
   root=n;break;}}if(!root)return null;
   let best=null,dist=Infinity;for(const t of root.querySelectorAll('.char-token:not(.megulit-typewriter-pending)')){for(const r of t.getClientRects()){if(!r.width||!r.height)continue;
@@ -415,8 +416,11 @@
     other lines and off the page, now and then). The browser's own drag selection ran alongside this one: on a page every
     sentence is its own positioned box, and once the pointer left the sentence the drag began in, the native selection
     kept growing in DOM order through the other boxes. The native selection never starts on a line; this drag owns it. */
- document.addEventListener('selectstart',e=>{if(e.target?.closest?.('.sentence-text')||e.target?.parentElement?.closest?.('.sentence-text'))e.preventDefault();},
+ /* 12-19 对话记录同理：原生选区和这里的拖选一起跑，移动第二下就变成原生拖放（dragstart → pointercancel），拖选整个失效 */
+ document.addEventListener('selectstart',e=>{if(e.target?.closest?.(LOOKUP_TEXT)||e.target?.parentElement?.closest?.(LOOKUP_TEXT))e.preventDefault();},
   true);
+ /* 这次按下归这里的拖选管：指针扫过自己刚设的选区时浏览器会当成拖动选中的文字，开始原生拖放并取消指针，拖选停在第一下 */
+ document.addEventListener('dragstart',e=>{if(down)e.preventDefault();},true);
  document.addEventListener('pointermove',e=>{
   if(!down||!(e.buttons&1)||Math.hypot(e.clientX-down.x,e.clientY-down.y)<=6)return;
   clearTimeout(hold);
