@@ -109,4 +109,37 @@ async function publicIdentity(title, {fetch:fetcher=globalThis.fetch}={}) {
   return lookup;
 }
 
-module.exports={steamForWork,seedIdentity,rememberPublicWork,publicIdentity};
+/* 人气 for the online results (web/result-rank.js): how many people rated each work on VNDB. Only names the online results gave
+   (rememberPublicWork) are asked, 25 to a request, matched the way the library matches (pickVn); an answer is kept a day. */
+const popular = new Map(), DAY = 864e5;
+async function popularity(titles, {fetch:fetcher=globalThis.fetch}={}) {
+  const out = {}, ask = [];
+  for (const title of new Set(Array.isArray(titles) ? titles.slice(0, 200) : [])) {
+    if (typeof title !== 'string' || !publicWorks.has(title)) continue;
+    const hit = popular.get(title);
+    if (hit && hit.until > Date.now()) { if (hit.votes !== null) out[title] = hit.votes; }
+    else ask.push(title);
+  }
+  const { pickVn } = require('./game-enrichment.cjs');
+  for (let i = 0; i < ask.length; i += 25) {
+    const part = ask.slice(i, i + 25), search = part.map(title => ['search','=',title]);
+    let results = null;
+    try {
+      const response = await fetcher('https://api.vndb.org/kana/vn', {
+        method:'POST', redirect:'error', signal:AbortSignal.timeout(6000), headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({filters:search.length > 1 ? ['or',...search] : search[0],fields:'title,alttitle,titles.title,aliases,votecount',results:100,sort:'votecount',reverse:true})
+      });
+      if (response.ok) results = (await response.json())?.results;
+    } catch { /* asked again next time */ }
+    if (!Array.isArray(results)) continue;
+    for (const title of part) {
+      const vn = pickVn(results, title), votes = vn ? Math.max(0, Math.trunc(Number(vn.votecount) || 0)) : null;
+      if (popular.size >= 2000) popular.delete(popular.keys().next().value);
+      popular.set(title, { votes, until:Date.now() + DAY });
+      if (votes !== null) out[title] = votes;
+    }
+  }
+  return out;
+}
+
+module.exports={steamForWork,seedIdentity,rememberPublicWork,publicIdentity,popularity};

@@ -119,7 +119,7 @@ async function syosetu(query, ctx, ranking) {
 function syosetuItems(books, ctx) {
   return { items: books.slice(0, LIMIT).map(item => ({
     source: 'syosetu', group: 'online', id: item.id, title: item.title, author: item.author || '', format: 'web', kind: 'novel',
-    language: 'ja', finished: typeof item.finished === 'boolean' ? item.finished : null, episodes: item.episodes || 0, short: Boolean(item.short),
+    language: 'ja', finished: typeof item.finished === 'boolean' ? item.finished : null, episodes: item.episodes || 0, short: Boolean(item.short), points: item.points || 0,
     detail: item.intro || '', url: item.url, coverFrom: { source: 'syosetu', title: item.title, author: item.author },
     shelfId: library.remoteBook(ctx.db, 'syosetu', item.id), ...shape(item.title),
     task: { kind: 'syosetu', id: item.id },
@@ -141,7 +141,7 @@ function catalogItems(result) {
   if (result.error) return { items: [], error: result.error, reason: result.reason };
   return { items: result.books.map(book => ({
     source: result.provider, group: 'online', id: book.id, title: book.title, author: book.author || '', cover: book.cover || '',
-    coverFrom: { source: result.provider }, format: 'catalog', kind: book.kind || 'novel', language: book.japanese ? 'ja' : '', finished: null, year: book.year || '',
+    coverFrom: { source: result.provider }, votes: book.votes || 0, format: 'catalog', kind: book.kind || 'novel', language: book.japanese ? 'ja' : '', finished: null, year: book.year || '',
     ...shape(book.title),
     detail: book.description || '', volumes: book.volumes || '', url: book.url,
     task: { kind: 'catalog', bookKind: book.kind || 'novel', provider: result.provider, id: book.id, title: book.title, author: book.author || '', alternate: book.alternate || '',
@@ -219,18 +219,24 @@ async function webSearch(request, ctx) {
 function annotate(item, terms) {
   const readable = !['wish', 'catalog'].includes(item.format);
   const titles = [item.title, item.task?.alternate, ...(item.task?.aliases || [])].filter(Boolean);
-  const relevance = Math.max(100, ...terms.flatMap(term => titles.map(name => aliases.relevance(name, term))))
-    + (readable ? 20 : 0) + (item.source === 'local' ? 5 : 0) - (item.short ? 10 : 0);
+  const best = Math.max(0, ...terms.flatMap(term => titles.map(name => aliases.relevance(name, term))));
+  const relevance = Math.max(100, best) + (readable ? 20 : 0) + (item.source === 'local' ? 5 : 0) - (item.short ? 10 : 0);
+  /* 匹配度 for web/result-rank.js, from title-aliases.cjs relevance (400 the same name, 300 starts with it, 200 holds it) */
+  const match = best >= 400 ? 'exact' : best >= 300 ? 'prefix' : best >= 200 ? 'partial' : 'loose';
   const volume = Number(/v(\d+)$/.exec(item.volumeKey)?.[1]) || null;
   /* variant：配双语用的语言（中文分简体、繁体，editions.variantOf）；书源只写了中文的按书名、作者、简介的字形判断 */
   const variant = item.variant || (item.language ? variantOf({ language: item.language, title: item.title, author: item.author, intro: item.detail || item.task?.intro }) : '');
   const translator = item.translator || translatorOf(item.author);
   return { ...item, variant, ...(translator ? { translator } : {}), author: /^none$/i.test(item.author) ? '' : item.author || '', cover: item.cover || '',
     kind: item.kind || 'novel', volume, volumes: item.volumes || '', detail: item.detail || item.task?.intro || '',
-    readable, relevance, access: !readable ? 'catalog' : item.access || 'direct',
+    readable, relevance, match, votes: Number(item.votes) || 0, points: Number(item.points) || 0, access: !readable ? 'catalog' : item.access || 'direct',
     ...(!readable ? { reason: 'no_content' } : {}) };
 }
-const compare = (a, b) => b.relevance - a.relevance || a.title.localeCompare(b.title, 'ja', { numeric: true });
+/* the order is web/result-rank.js's, the same the pages use; a book that can be read first when that does not decide */
+const { compareResults } = require('../../web/result-rank.js');
+const compare = (a, b) => compareResults({ ...a, sources: 1 }, { ...b, sources: 1 })
+  || Number(b.readable) - Number(a.readable) || Number(b.source === 'local') - Number(a.source === 'local') || Number(a.short) - Number(b.short)
+  || a.title.localeCompare(b.title, 'ja', { numeric: true });
 
 async function fetchSource(id, query, ctx, ranking, names = []) {
   if (id === 'local') return { items: local(query, ctx, names) };

@@ -1071,6 +1071,8 @@ async function dispatch(request,runtime=null) {
       case 'learning_album':return require('./learning-rewards.cjs').album(db);
       /* a work's page (web/detail-head.js): the Steam hero on this PC, and the user's own 收藏 */
       case 'detail_banner':return require('./detail-banner.cjs').banner(db,root,request);
+      /* 人气 of the works the online results name (web/result-rank.js) */
+      case 'work_popularity':return require('./work-store.cjs').popularity(request.titles);
       case 'library_favorite':return require('./library-marks.cjs').favorite(db,request);
       case 'library_favorite_set':return require('./library-marks.cjs').setFavorite(db,request);
       case 'library_marks':return require('./library-marks.cjs').marks(db,request);
