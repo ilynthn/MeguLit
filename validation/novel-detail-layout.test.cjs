@@ -132,9 +132,9 @@ test('书籍详情页：主按钮、本机路径和三档窗口宽度', { skip: 
     const layout = layouts[index], at = `${width}x${height}`;
     assert.deepEqual(layout.outside, [], at + ' 没有内容超出页面宽度');
     assert.equal(layout.scrolls, false, at + ' 页面不出现横向滚动');
-    /* 2026-12-17 详情页主按钮与库 v3 的「继续游玩」同高 36px（原断言不低于 44px） */
-    assert(Math.round(layout.readHeight) === 36, `${at} 开始阅读按钮高度 ${layout.readHeight}px，应为 36px`);
-    for (const other of layout.others.filter(other => other.width > other.height)) assert.equal(other.height, layout.readHeight, `${at} 「${other.name}」和开始阅读等高`);
+    /* 2026-12-19 店主要主按钮放大：详情页主按钮 48px（12-17 曾是和库 v3「继续游玩」同高的 36px） */
+    assert(Math.round(layout.readHeight) === 48, `${at} 开始阅读按钮高度 ${layout.readHeight}px，应为 48px`);
+    for (const other of layout.others.filter(other => other.width > other.height)) assert.equal(other.height, 36, `${at} 「${other.name}」是 36px 的次按钮，比开始阅读低一档`);
     for (const other of layout.others) assert(layout.readWidth > other.width, `${at} 开始阅读比「${other.name}」宽`);
     assert(layout.others.every(other => Math.abs(other.top + other.height / 2 - (layout.readTop + layout.readHeight / 2)) <= 1), at + ' 按钮排在同一行');
     assert.equal(layout.readFilled, true, at + ' 开始阅读是实底主按钮');

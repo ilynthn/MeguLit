@@ -191,7 +191,7 @@ test('the shared head: name, one action bar and the numbers fit every page width
      return {beyond,overflow:main.scrollWidth>main.clientWidth+1,name:box('.dh-name'),nameScroll:name.scrollHeight,nameHeight:name.clientHeight,main:r(main).toJSON(),grid:box('.dh-grid'),cover:box('.dh-cover'),bar:box('.dh-bar'),
       group:r(group).toJSON(),radius:parseFloat(getComputedStyle(group).borderTopLeftRadius),star:r(primary.querySelector('svg')).toJSON(),label:r(label).toJSON(),labelClip:label.scrollWidth>label.clientWidth+1,
       secondary:[...main.querySelectorAll('.dh-bar .dh-secondary')].map(e=>r(e).toJSON()),stats,icons:[...main.querySelectorAll('.dh-bar .dh-ico')].map(e=>r(e).toJSON()),
-      launchMenu:[pop('launch').querySelector('[data-locale]')&&'locale',main.querySelector('.dh-actions [data-jp-restore]')?.textContent,main.querySelector('.dh-actions [data-language]')?.textContent],
+      launchMenu:[!pop('launch')&&pop('settings').querySelector('[data-locale]')&&'locale',main.querySelector('.dh-actions [data-jp-restore]')?.textContent,main.querySelector('.dh-actions [data-language]')?.textContent],
       settings:pop('settings').querySelector('[data-edit]')?.textContent,sticky:[q('[data-dh-sticky]').inert,q('[data-dh-sticky]').getAttribute('aria-hidden')],sub:q('.dh-sub').textContent};
     });
     const tag=width+'/'+locale+'/'+title;
@@ -200,8 +200,8 @@ test('the shared head: name, one action bar and the numbers fit every page width
     assert.ok(result.bar.top>=result.name.bottom-1,tag+' the action bar sits under the name');
     assert.equal(result.sub,'海市蜃楼之馆 中文名',tag+' the Chinese name under the name');
     assert.ok(result.star.right+8<=result.label.left&&!result.labelClip&&result.label.right<=result.group.right,tag+' star and complete label inside the primary');
-    /* 2026-12-17 36px, as the library's 继续游玩 (owner: 启动按钮和库 v3 一样); was 48px */assert.ok(Math.round(result.group.height)===36&&result.radius>=result.group.height/2,tag+' the primary is a 36px capsule');
-    for(const button of result.secondary)assert.ok(Math.abs(button.height-result.group.height)<=1,tag+' secondary capsules have the primary\'s height');
+    /* 2026-12-19 owner (主按钮和次按钮一样大，看着优先级都低了): on the action bar the primary is one step above the 36px secondaries, 48px */assert.ok(Math.round(result.group.height)===48&&result.radius>=result.group.height/2,tag+' the primary is a 48px capsule');
+    for(const button of result.secondary)assert.ok(Math.round(button.height)===36,tag+' secondary capsules are 36px, one step under the primary');
     for(const s of result.stats)assert.ok(s.text.right<=s.box.right+1,tag+' a number stays in its column');
     /* 2026-12-16 the numbers stand in a column at the head's right, one under another (owner: 「去右边竖着放最好看」); on a narrow page they make one row under the bar */
     if(width>=1101)assert.ok(result.stats.every((s,i,all)=>Math.abs(s.box.left-all[0].box.left)<=1&&(!i||s.box.top>all[i-1].box.top)&&s.box.left>=result.bar.right),tag+' the numbers stand in a column right of the bar');
@@ -213,7 +213,7 @@ test('the shared head: name, one action bar and the numbers fit every page width
      assert.ok(result.name.left>=result.cover.right+12,tag+' the name sits right of the cover');
     }
     if(width<=800)assert.ok(Math.abs(result.bar.left-result.grid.left)<=1,tag+' on a narrow page the bar takes the whole row');
-    assert.deepEqual(result.launchMenu,['locale',({zh:'生肉切换',ja:'日本語版に切替',en:'Switch to Japanese'})[locale],zeroAction[locale]],tag+' locale stays in the menu and both script tools are directly accessible');
+    assert.deepEqual(result.launchMenu,['locale',({zh:'生肉切换',ja:'日本語版に切替',en:'Switch to Japanese'})[locale],zeroAction[locale]],tag+' locale sits in the gear menu (12-19 owner: launch options moved there; with one version there is no launch drop-down) and both script tools are directly accessible');
     assert.equal(result.settings?.trim(),edit[locale],tag+' settings hold 编辑作品');
     assert.deepEqual(result.sticky,[true,'true'],tag+' the compact bar is hidden until the bar scrolls away');
    }

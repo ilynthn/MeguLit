@@ -43,8 +43,10 @@ test('界面与常规: the preview is the real home page and follows the form',{
   set('themeMode','light');set('accent','#2e7d6b');set('fontFamily','Meiryo');await __sleep(400);const r=__frame().documentElement;
   return {theme:r.dataset.theme,accent:r.style.getPropertyValue('--accent'),font:r.style.getPropertyValue('--g-zh')};})()`);
  assert.deepEqual(follow,{theme:'light',accent:'#2e7d6b',font:'"Meiryo",sans-serif'},'the preview follows 明暗模式, 强调色 and 界面字体');
- /* 界面尺寸: at 特大 the page in the box is laid out for a window 1/1.3 as wide, then drawn into the same box */
- const zoom=await ev(`(async()=>{const frame=()=>document.querySelector('[data-ap-preview] iframe'),before=frame().offsetWidth;
-  document.querySelector('[data-ui-scale="1.3"]').click();await __sleep(400);return {before,after:frame().offsetWidth};})()`);
+ /* 界面尺寸: while 特大 is chosen and not yet applied, the page in the box is laid out for a window 1/1.3 as wide, then drawn into the
+    same box. Read in the same task as the input event: once the choice is saved the real window zooms itself (set_ui_zoom, which
+    headless Edge does not have), and the preview is back to the window's own width */
+ const zoom=await ev(`(()=>{const frame=document.querySelector('[data-ap-preview] iframe'),field=document.querySelector('[data-ap-preview]').closest('form').elements.homeFontScale,before=frame.offsetWidth;
+  field.value='1.3';field.dispatchEvent(new Event('input',{bubbles:true}));return {before,after:frame.offsetWidth};})()`);
  assert.ok(Math.abs(zoom.after-zoom.before/1.3)<=2,`界面尺寸 特大 narrows the page the preview lays out: ${JSON.stringify(zoom)}`);
 });
