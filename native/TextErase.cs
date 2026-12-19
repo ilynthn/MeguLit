@@ -10,7 +10,7 @@ using Windows.AI.MachineLearning;
 //    (to where the line will end when the game is still typing it out), filled by Telea's fast marching method (Telea 2004, as
 //    OpenCV's INPAINT_TELEA weighs its neighbours) in a few ms. The band is textured (a see-through box over a scene, a patterned
 //    box) when what lies round the glyphs is not the box's colour from its top to its bottom edge: that fill smears, and the
-//    patch is refined by the model when there is a GPU, else the reader keeps its blurred look for this line.
+//    patch is refined by the model when there is a GPU, else the fast fill stays.
 //  - Refine: AOT-GAN inpainting (manga-image-translator's AOT model, MIT; the ONNX export ogkalu/aot-inpainting, pinned by
 //    sha256 in tools/package-text-erase.ps1) on Windows ML, only on a hardware GPU (DirectML). The crop is fitted into one of a
 //    few fixed sizes, so DirectML compiles the model for each size once (when in-place cover is turned on: Warm), not per line.
@@ -372,7 +372,7 @@ public static class TextErase{
     // the share (%) of cells that changed by more than 12 grey levels
     public static double Changed(byte[] a,byte[] b){if(a.Length!=b.Length||a.Length==0)return 100;int n=0;for(int i=0;i<a.Length;i++)if(Math.Abs(a[i]-b[i])>12)n++;return n*100.0/a.Length;}
     // What follows the fast fill: nothing on a box of one colour or a gradient; on a textured one the model where there is a GPU,
-    // else the reader keeps its blurred look for this line (none / aot / blur).
+    // else the fast fill stays (none / aot / blur).
     public static string Plan(Patch patch,bool gpu){return !patch.Textured?"none":gpu?"aot":"blur";}
     // The patch as a PNG (straight alpha), base64.
     public static string Png(Patch patch){using(var b=Bitmap(patch.Pixels,patch.Area.Width,patch.Area.Height))using(var s=new MemoryStream()){b.Save(s,ImageFormat.Png);return Convert.ToBase64String(s.ToArray());}}

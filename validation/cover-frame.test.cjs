@@ -312,14 +312,14 @@ test('cover mode looks: each does what its name says, the game sets only the def
  assert.equal((await asked(page)).on,true,'the bridge keeps reading for the text to come back');
  await page.evaluate(()=>{document.body.classList.remove('megulit-dialog-hidden');dispatchEvent(new Event('resize'));});await settle(page);
  v=await seen(page);assert.deepEqual([v.visible,v.look],[true,'inplace'],'the same line back: its patch is back');
- /* a patterned box and no GPU: this line on the blurred look, and Alt+T says why */
+ /* a patterned box and no GPU: the fast fill stays (原位换字 is never blurred), and Alt+T says why */
  await patch(JP,{...answer,refine:'blur',texture:17});
  v=await seen(page);
- assert.deepEqual([v.look,v.note],['blur','cpuBlur'],'patterned and no GPU: blurred, not a smeared patch');
- assert.equal(await page.evaluate(()=>document.body.style.getPropertyValue('--megulit-gal-jp-size')),'','in the user\'s own size');
+ assert.deepEqual([v.look,v.note,v.visible,v.filter],['inplace','cpuFill',true,'none'],'patterned and no GPU: the patch, not a blurred plate');
  await page.evaluate(jp=>window.__megulitChinese.coverPlate({type:'coverPlate',source:jp,inplace:null,reason:'no rows'}),JP);await settle(page);
  v=await seen(page);
- assert.deepEqual([v.look,v.note],['blur','noRows'],'no rows of the line found: blurred');
+ assert.deepEqual([v.look,v.note,v.visible],['inplace','noRows',false],'no rows of the line found: not replaced, no plate');
+ assert.equal(await page.evaluate(()=>document.body.style.getPropertyValue('--megulit-gal-jp-size')),'','in the user\'s own size');
  await prefs(page,{coverFrameLook:'panel'});
  assert.equal((await asked(page)).on,false,'no more reads of the box once another look is picked');
  /* a page of text (NVL over a CG) is not erased in place this time: the empty box's picture, line by line, as before */
@@ -614,13 +614,13 @@ test('原位换字: on the next line the patch of the line before goes in the sa
   const f=document.querySelector('.megulit-cover-frame');return f.hidden||getComputedStyle(f).display==='none';},THIRD);
  assert.equal(gone,true,'not a tick later over the new line');
 });
-test('原位换字 on a patterned box without a GPU: the blurred look takes in every row the bridge found, its bottom fade under them',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+test('原位换字 on a patterned box without a GPU: the patch takes in every row the bridge found',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
  const {page,answer,line,patch}=await inPlace(t);
  await line(THIRD,6);
  await patch(THIRD,{...answer,height:116,rows:[...ROWS,{x:262,y:662,width:300,height:28}],refine:'blur',texture:17});
  const v=await seen(page);
- assert.deepEqual([v.look,v.note],['blur','cpuBlur']);
- assert.ok(v.box.top+v.box.height>=712,'the frame reaches past the last row (690) with its fade, not only the box asked for (670) '+JSON.stringify(v.box));
+ assert.deepEqual([v.look,v.note],['inplace','cpuFill']);
+ assert.ok(v.box.top+v.box.height>=690,'the patch reaches past the last row (690), not only the box asked for (670) '+JSON.stringify(v.box));
 });
 /* 2026-12-19 live test (owner, WHITE ALBUM2 (白色相簿2): 「为什么能这么丑」): the reader's line on the patch was wider and its rows closer
    than the game's (characters 28.4 px apart on the game's 26.5, rows 37 px apart on the game's 42), so from the second row on it
@@ -655,13 +655,12 @@ test('cover mode on a box found from the text: the frame covers the game\'s rows
  assert.ok(v.hit.bottom-fade>=668,'its bottom fade lies under the rows, not across the last '+JSON.stringify({hit:v.hit,fade}));
 });
 
-/* 2026-12-19 live test (owner, WHITE ALBUM2 (白色相簿2)): 原位换字 fell back to the blurred look for a line, and the frame began just
-   left of the text and ran to the window's right edge: it took its sides from the box asked for, here the reader's text box (Alt+T
-   文本框, from 22% of the window to its right edge; the game's box was not found). The game's rows of the line on the real frame
-   (281..680, as the bridge measured them): the frame lies as far left of them as right, to within a character, and never at the
-   window's edge. With no rows found the bridge does not know where the game's text is: the frame lies the same way around the
-   reader's own line, which the user's box puts on it */
-test('原位换字 on the blurred look: the frame lies around the game\'s text with the same room left and right, not out to the window\'s edge',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+/* 2026-12-19 live test (owner, WHITE ALBUM2 (白色相簿2)): 原位换字 picked, and a blurred plate lay over the game's box (out to the
+   window's edge): a line the bridge had no patch for (no rows found, no picture while Alt+T read the game) and a textured box without
+   a GPU went to 模糊背景. 原位换字 is the erased rows and MeguLit's line on them: in every case, no blurred or glass plate in the page
+   (no filter, no backdrop-filter, no tone) and none asked of the bridge (no glass read for the frame). The game's rows of the line as
+   the bridge measured them on the real frame, with the owner's text box (from 22% of the window to its right edge). */
+test('原位换字: only the erased rows and the line, never a blurred plate, in the page or from the bridge, whatever the bridge answers',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
  const {page,answer,line,patch}=await inPlace(t);
  await profile(page,{coverFrameLook:'blend',translationButtonRows:1.5});
  await prefs(page,{coverFrame:true,x:22,y:74.4,width:78,height:27});
@@ -669,16 +668,21 @@ test('原位换字 on the blurred look: the frame lies around the game\'s text w
  await page.evaluate(()=>window.__megulitChinese.coverPlate({type:'coverPlate',located:null,cw:1280,ch:720,reader:'model'}));
  const text='その騒がしさをかき消すように、\n空から降りてくる粉雪は、\nますますその数を増やしていく。';
  const rows=[{x:281,y:556,width:399,height:25},{x:281,y:598,width:315,height:25},{x:282,y:640,width:398,height:25}];
- const ink={left:281,right:680,top:556,bottom:665};
- for(const [i,m] of [[6,{...answer,x:270,y:545,width:420,height:131,rows,size:28.4,pitch:26.5,refine:'blur',texture:17}],[7,{none:true}]].entries()){
-  await line(text,m[0]);await patch(text,m[1].none?null:m[1]);
-  const v=await seen(page),own=await page.evaluate(()=>{const t=[...document.querySelectorAll('.megulit-hook-reader .sentence-text:not(.megulit-old-line) .char-token')].map(n=>n.getBoundingClientRect()).filter(r=>r.width>0);
-   return {size:parseFloat(getComputedStyle(document.querySelector('.megulit-hook-reader .char-token')).fontSize),left:Math.min(...t.map(r=>r.left)),right:Math.max(...t.map(r=>r.right))};});
-  const size=own.size,around=i?own:ink,left=around.left-v.hit.left,right=v.hit.right-around.right;
-  assert.equal(v.look,'blur',JSON.stringify(v.note));
-  assert.ok(left>=0&&right>=0&&v.hit.top<=ink.top&&v.hit.bottom>=ink.bottom,(i?'no rows found':'rows found')+': the frame takes in the game\'s text '+JSON.stringify({hit:v.hit,ink}));
-  assert.ok(Math.abs(left-right)<=Math.max(size,28),(i?'no rows found':'rows found')+': as much room left of the text as right, to within a character '+JSON.stringify({left,right,size,hit:v.hit}));
-  assert.ok(v.hit.right<=1280-size,'not out to the window\'s edge '+JSON.stringify(v.hit));
+ const plates=()=>page.evaluate(()=>{const f=document.querySelector('.megulit-cover-frame'),out=[];
+  for(const el of [f,...f.querySelectorAll('*'),...document.querySelectorAll('#reader-host *')]){const cs=getComputedStyle(el),shown=!el.closest('[hidden]')&&cs.display!=='none'&&cs.visibility!=='hidden';
+   if(!shown)continue;const bf=cs.backdropFilter||cs.webkitBackdropFilter||'none';
+   if(bf!=='none'||/blur/.test(cs.filter))out.push((el.className||el.tagName)+' '+bf+' '+cs.filter);}
+  const tone=f.querySelector('i');if(!f.hidden&&getComputedStyle(tone).display!=='none')out.push('tone');
+  return {plates:out,glass:window.__sent.filter(m=>m.type==='galGlass').flatMap(m=>m.rects||[]),state:window.__megulitChinese.coverFrameState()};});
+ await page.evaluate(()=>{window.__sent.length=0;});
+ const cases=[['patch',{...answer,x:270,y:545,width:420,height:131,rows,size:28.4,pitch:26.5}],['patterned, no GPU',{...answer,x:270,y:545,width:420,height:131,rows,size:28.4,pitch:26.5,refine:'blur',texture:17}],['no rows',null]];
+ for(const [i,[name,m]] of cases.entries()){
+  const say=[text,text.replace('いく。','いった。'),text.replace('ますます','どんどん')][i];await line(say,6+i);await patch(say,m);
+  const v=await plates(),s=await seen(page);
+  assert.notEqual(v.state.look,'blur',name+': not 模糊背景');
+  assert.deepEqual(v.plates,[],name+': no blurred plate or backdrop-filter in the page');
+  assert.deepEqual(v.glass,[],name+': no glass read of the game asked for the frame');
+  if(m)assert.match(s.picture,/^url\("data:image\/png/,name+': the frame is the erased rows');else assert.equal(s.visible,false,name+': nothing over the box');
  }
 });
 

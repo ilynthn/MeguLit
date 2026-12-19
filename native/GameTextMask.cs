@@ -475,7 +475,10 @@ public sealed class GameTextMask : IDisposable {
                     else output=CoverCheck(capture,box,strip);}
                 if(output!=null&&epoch==CoverEpoch)CoverOut.Enqueue(output);}
             /* no frame now (another capture holds the turn, the game is skipping): two more tries for this line, then the next line reads */
-            catch(OperationCanceledException){if(++CoverTries<3){CoverPending=true;CoverDue=DateTime.UtcNow.AddMilliseconds(160);}else if(epoch==CoverEpoch){if(locate)CoverOut.Enqueue(answer);if(inplace)CoverOut.Enqueue(new{type="coverPlate",source=source,inplace=(object)null,reason="no picture"});}}
+            /* 原位换字 keeps reading until it has the picture (2026-12-19, owner, WHITE ALBUM2: with Alt+T open its glass reads held the turn and the
+               line was given up as "no picture"): the line waits for its patch, it is never shown without one */
+            catch(OperationCanceledException){bool again=++CoverTries<3;if(!again&&CoverTries==3&&epoch==CoverEpoch&&locate)CoverOut.Enqueue(answer);
+                if(again||inplace&&epoch==CoverEpoch&&source==Source){CoverPending=true;CoverDue=DateTime.UtcNow.AddMilliseconds(160);}}
             catch(Exception error){if(epoch==CoverEpoch){CoverOut.Enqueue(new{type="coverPlate",x=box.X,y=box.Y,width=box.Width,height=box.Height,plate=false,stale=false,message=error is InvalidOperationException?error.Message:"游戏画面读取失败",source=source});
                 if(inplace)CoverOut.Enqueue(new{type="coverPlate",source=source,inplace=(object)null,reason="read failed"});}}
             finally{CoverBusy=false;}
@@ -486,7 +489,7 @@ public sealed class GameTextMask : IDisposable {
     // Windows OCR), the dialogue's rows among them (TextDetect.Dialogue: Backlog, Menu and the like are other rows), erased; the reader
     // gets {type:"coverPlate",source,inplace:{x,y,width,height (client px),png (straight alpha),rows,size,pitch,color,refine}} and puts
     // the patch under its line, there. refine: none (a box of one colour or a gradient), aot (textured, a GPU: the refined patch
-    // follows as stage 2), blur (textured, no GPU: the reader keeps its blurred look for this line). The rows are what CoverTextWatch
+    // follows as stage 2), blur (textured, no GPU: the fast fill stays, nothing refines it). The rows are what CoverTextWatch
     // follows. A read that finds no rows answers inplace:null.
     // box: the box on the capture; origin: the capture's place on the client.
     // The line is erased once the box stands still (TextErase.Settle: a line typed out or faded in by the game was read half drawn);

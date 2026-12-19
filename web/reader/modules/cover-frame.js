@@ -45,16 +45,16 @@
  const T={
   zh:{blend:'原位换字',blur:'模糊背景',panel:'玻璃面板',useDefault:'用本作默认',fromGame:'跟游戏框',
    blendDesc:'只抹掉游戏这一句的字，在原处换上 MeguLit 的字，对话框和按钮都不动',blurDesc:'把对话框一带模糊、压暗，字画在上面',panelDesc:'在对话框的位置放一块半透明面板，字画在上面',
-   noPlate:'还没取到空对话框的画面，先用模糊背景',stale:'背景和取到的空框对不上，先用模糊背景，空框出现时换回',
-   cpuBlur:'这个对话框有花纹，没有独立显卡补不平，这一句先用模糊背景',noRows:'没在对话框里找到这一句游戏的字，这一句先用模糊背景'},
+   noPlate:'还没取到空对话框的画面，这一页先不换',stale:'画面和取到的空框对不上，先不换，空框出现时再换',
+   cpuFill:'这个对话框有花纹，没有独立显卡精修，擦掉的地方可能看得出来',noRows:'没在对话框里找到这一句游戏的字，这一句没有换'},
   en:{blend:'Replace in place',blur:'Blurred backdrop',panel:'Glass panel',useDefault:"Use this game's default",fromGame:'Match the game',
    blendDesc:"Erases only this line's text from the game and draws MeguLit's in the same place; the box and its buttons stay as they are",blurDesc:'Blurs and darkens the area of the dialogue box and draws the text on it',panelDesc:'Puts a see-through panel where the dialogue box is and draws the text on it',
-   noPlate:'No picture of the empty box yet, so the backdrop is blurred for now',stale:"The picture no longer matches the empty box, so it is blurred until the box is empty again",
-   cpuBlur:'This box is patterned and there is no GPU to fill it in, so this line is shown on a blurred backdrop',noRows:"The game's text for this line was not found in the box, so this line is shown on a blurred backdrop"},
+   noPlate:'No picture of the empty box yet, so this page is not replaced for now',stale:'The picture no longer matches the empty box, so nothing is replaced until the box is empty again',
+   cpuFill:'This box is patterned and there is no GPU to refine the fill, so the erased part may show',noRows:"The game's text for this line was not found in the box, so this line is not replaced"},
   ja:{blend:'その場で差し替え',blur:'背景ぼかし',panel:'ガラスパネル',useDefault:'この作品の既定に戻す',fromGame:'枠の色に合わせる',
    blendDesc:'この台詞のゲームの文字だけを消し、同じ場所に MeguLit の文字を描きます。枠やボタンはそのままです',blurDesc:'台詞枠のあたりをぼかして暗くし、その上に文字を描きます',panelDesc:'台詞枠の位置に半透明のパネルを置き、その上に文字を描きます',
-   noPlate:'空の会話枠をまだ取れていないので、いまは背景ぼかしで表示しています',stale:'背景が空の枠と合わないので、枠が空になるまで背景ぼかしで表示します',
-   cpuBlur:'模様のある枠で、GPU がないため埋められません。この台詞は背景ぼかしで表示します',noRows:'この台詞のゲームの文字が枠の中に見つからないため、この台詞は背景ぼかしで表示します'}};
+   noPlate:'空の会話枠をまだ取れていないので、このページはまだ差し替えていません',stale:'画面が空の枠と合わないので、枠が空になるまで差し替えません',
+   cpuFill:'模様のある枠で、GPU がないため仕上げができません。消した跡が見えることがあります',noRows:'この台詞のゲームの文字が枠の中に見つからないため、この台詞は差し替えていません'}};
  const lang=()=>{const l=(document.documentElement.lang||'zh').slice(0,2);return T[l]?l:'zh';};
  const t=k=>T[lang()][k];
  const style=document.createElement('style');style.id='megulit-cover-frame-style';
@@ -366,28 +366,17 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   if(locate&&found===undefined&&!erase||hold){rect=next;ask(hold&&chosen()==='blend',true);hide();plain(false);cardState();return;}
   rect=next;const want2=chosen();
   if(erase){ask(false,locate,true);
-   /* no rows of the line found, or a textured box without a GPU to refine it: this line on the blurred look */
-   if(answer.none||answer.refine==='blur'){look='blur';note=answer.none?'noRows':'cpuBlur';gameText(null);
-    /* 2026-12-18 live test (WHITE ALBUM2 without a GPU): the box asked for ended in the line's second row and the blur fades inward at
-       its bottom, so the lower half of that row showed under the frame like a strikethrough. The blurred frame takes in the rows the
-       bridge found, with the room its bottom fade needs below them */
-    /* 2026-12-19 live test (owner, WHITE ALBUM2 (白色相簿2)): the frame took its sides from the box asked for: on a game whose box was
-       not found that is the reader's text box (Alt+T 文本框), here from the text's left to the window's right edge, so the frame began
-       just left of the text and ran to the window edge. Its sides come from the game's text (the rows this read found; none found:
-       the reader's own line): the same room left and right of it, a character at least and enough to take in the reader's line too. */
-    const client=b.gameArea?.(),k=dpr(),a=answer.patch;
-    if(client){const at=r=>({l:client.left+r.x/k,t:client.top+r.y/k,r:client.left+(r.x+r.width)/k,b:client.top+(r.y+r.height)/k});
-     const game=(Array.isArray(answer.rows)?answer.rows:[]).filter(r=>r&&r.width>0&&r.height>0).map(at),mine=lines(),text=[...game,...mine];
-     if(text.length){const ink=a?[...text,at(a)]:text,limit=client.top+client.height,own=game.length?game:mine;
-      const lo=Math.min(...own.map(x=>x.l)),hi=Math.max(...own.map(x=>x.r)),m=Math.max(glyph(),lo-Math.min(...text.map(x=>x.l))+glyph(),Math.max(...text.map(x=>x.r))-hi+glyph());
-      const left=Math.max(client.left,lo-m),right=Math.min(client.left+client.width,hi+m);
-      const top=Math.min(next.top,...ink.map(x=>x.t)),bottom=Math.max(...ink.map(x=>x.b));
-      rect={...next,left:Math.round(left),top:Math.round(top),width:Math.round(right-left),height:Math.round(Math.max(next.top+next.height,bottom)-top)};
-      const fade=fades().mb;if(fade>0&&bottom+fade>rect.top+rect.height)rect.height=Math.round(Math.min(limit,bottom+fade)-rect.top);}}}
-   else{look='inplace';note='';const client=b.gameArea?.(),k=dpr(),a=answer.patch;
+   /* 2026-12-19 live test (owner, WHITE ALBUM2 (白色相簿2)): 原位换字 showed a blurred plate over the box: a line the bridge had no
+      patch for (no rows found, or no picture while Alt+T read the game for its glass) and a textured box without a GPU went to the
+      blurred look. 原位换字 is the erased rows and MeguLit's line on them, nothing else, never 模糊背景's plate: with no rows found
+      the line is not replaced (the reader's line as with the frame off, and the card says why); without a GPU the fast fill stays */
+   if(answer.none){look='inplace';note='noRows';hideNow();plain(false);gameText(null);follow(null);data('look',look);data('wanted',want2);data('note',note);cardState();return;}
+   look='inplace';note=answer.refine==='blur'?'cpuFill':'';{const client=b.gameArea?.(),k=dpr(),a=answer.patch;
     if(client)rect={...next,left:client.left+a.x/k,top:client.top+a.y/k,width:a.width/k,height:a.height/k,radius:null,box:Math.max(next.top+next.height,client.top+(a.y+a.height)/k)};gameText(answer);}}
   else{ask(want2==='blend',locate);gameText(null);
-   look=want2==='blend'&&(!plate||stale)?'blur':want2;note=want2==='blend'&&look!=='blend'?(plate?'stale':'noPlate'):'';}
+   /* 原位换字 on a page: the game's empty box laid over it (像游戏原框), and while there is none (or it no longer matches) nothing */
+   if(want2==='blend'&&(!plate||stale)){look='blend';note=plate?'stale':'noPlate';hideNow();plain(false);follow(null);data('look',look);data('wanted',want2);data('note',note);cardState();return;}
+   look=want2;note='';}
   if(look==='panel'&&!page())rect=capsule(rect);
   {const s=shift();if(s)rect={...rect,left:rect.left+s.x,top:rect.top+s.y};moved(s);}
   data('look',look);data('wanted',want2);data('note',note);
@@ -518,7 +507,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   const back=card.querySelector('[data-cover-default]');if(back){back.hidden=!on||!LOOKS.includes(select?.value)||select.value===gameLook();if(back.textContent!==t('useDefault'))back.textContent=t('useDefault');}
   const match=card.querySelector('[data-cover-tint-game]');if(match&&match.textContent!==t('fromGame'))match.textContent=t('fromGame');
   const desc=card.querySelector('[data-cover-look-desc]'),about=on?t(current+'Desc'):'';if(desc&&desc.textContent!==about)desc.textContent=about;
-  const state=card.querySelector('[data-cover-frame-state]'),text=on&&note&&!frame.hidden?t(note):'';if(state&&state.textContent!==text)state.textContent=text;
+  const state=card.querySelector('[data-cover-frame-state]'),text=on&&note&&(!frame.hidden||current==='blend')?t(note):'';if(state&&state.textContent!==text)state.textContent=text;
  }
  addEventListener('megulit-menu-tab',onMenu);
  /* gal.js measureRuby: how far readings may reach sideways while the frame is on (its box, also before its first show) */
