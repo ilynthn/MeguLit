@@ -113,7 +113,9 @@ test('rescanning a merged installation updates its survivor without new rows or 
  dedupe.dedupe(db,root);
  const before=fs.readdirSync(path.join(root,'data/backups')).sort();
  db.close();
- for(let i=0;i<3;i++)assert.deepEqual(reconcile(root,[{key:'same',dir:path.dirname(exe),exe,title:'Same',source:'folder',vndbId:'v9'}]),{added:0,updated:1});
+ const passes=[0,1,2].map(()=>reconcile(root,[{key:'same',dir:path.dirname(exe),exe,title:'Same',source:'folder',vndbId:'v9'}]));
+ /* the first pass records the scan on the survivor; the same scan again changes nothing and says so */
+ assert.deepEqual(passes,[{added:0,updated:1},{added:0,updated:0},{added:0,updated:0}]);
  db=open();
  assert.equal(db.prepare('SELECT COUNT(*) n FROM games').get().n,2);
  assert.equal(active(db)[0].id,'keep');
