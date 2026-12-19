@@ -362,7 +362,9 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
   const {aggregateSearch,openResult,fetchable}=await import('./remote-aggregate.js');if(!alive()||mine!==opening)return;closePop();
   const box=document.createElement('div');box.className='hd-pop';box.setAttribute('role','dialog');box.setAttribute('aria-label',w.title);
   box.innerHTML=`<div class="hd-pop-list"></div><p class="hd-pop-line" role="status">${esc(t.finding)}</p><button type="button" class="hd-link" data-pop-sites>${esc(t.sites)}</button>`;
-  root.append(box);place(box,anchor);
+  /* 弹窗进顶层（popover）：以前是 .hd 里 z-index 20 的绝对定位层，和手牌（行内 z-index 10 起、一张比一张高）、翻页箭头（120）在同一个层叠上下文里，
+     后面的牌和箭头就压在下载源上面（12-19 店主截图）。顶层在所有层叠上下文之上，也不会被谁的 overflow 裁掉 */
+  box.popover='manual';root.append(box);box.showPopover();place(box,anchor);
   const search=aggregateSearch(api),list=box.querySelector('.hd-pop-list'),line=box.querySelector('.hd-pop-line'),groups=[];let total=0,done=0;
   const paint=finished=>{const g=sourceGroups(groups,w),n=g.ja.length+g.zh.length;
    list.innerHTML=[['ja',t.japanese],['zh',t.chineseEd]].filter(([k])=>g[k].length).map(([k,label])=>`<section><h3>${esc(label)}</h3>${g[k].slice(0,6).map(item=>
@@ -374,16 +376,17 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
     onDownload:async job=>{if(job?.id)remember(w.vndb,job.id);watchDownloads();closePop();},
     onBrowse:async route=>{closePop();const {openRemoteGames}=await import('./remote-games.js');await openRemoteGames({api,invoke,locale,route,onOpenGame:id=>onDetail(id)});}});};
   box.querySelector('[data-pop-sites]').onclick=()=>{closePop();ctx.openRemoteStorage?.(w.title);};
-  pop={box,search};
+  const follow=()=>{if(pop?.box===box&&anchor.isConnected)place(box,anchor);};main.addEventListener('scroll',follow,{passive:true});addEventListener('resize',follow);
+  pop={box,search,unfollow:()=>{main.removeEventListener('scroll',follow);removeEventListener('resize',follow);}};
   search.start(w.title,page=>{if(pop?.box!==box)return;groups.push(...(page.groups||[]));total=page.meta?.total||total;done=page.meta?.completed||done;paint(false);})
    .then(state=>{if(state==='done'&&pop?.box===box)paint(true);}).catch(()=>{if(pop?.box===box)paint(true);});
  }
- /* 弹窗挂在按钮下面；下面放不下就放到上面，高度不超出窗口 */
+ /* 弹窗挂在按钮下面；下面放不下就放到上面，高度不超出窗口。弹窗在顶层，按窗口坐标摆，页面滚动时跟着按钮 */
  function place(box,anchor){const r=root.getBoundingClientRect(),a=anchor.getBoundingClientRect(),view=main.getBoundingClientRect(),width=Math.min(480,r.width-48);
   const below=view.bottom-a.bottom-24,above=a.top-view.top-24,up=below<240&&above>below,room=Math.max(200,Math.min(480,up?above:below));
-  box.style.width=width+'px';box.style.maxHeight=room+'px';box.style.left=Math.max(24,Math.min(a.left-r.left,r.width-width-24))+'px';
-  if(up){box.style.top='';box.style.bottom=(r.bottom-a.top+8)+'px';}else{box.style.bottom='';box.style.top=(a.bottom-r.top+8)+'px';}}
- function closePop(){if(!pop)return;pop.search.cancel();pop.box.remove();pop=null;}
+  box.style.width=width+'px';box.style.maxHeight=room+'px';box.style.left=Math.max(r.left+24,Math.min(a.left,r.right-width-24))+'px';
+  if(up){box.style.top='';box.style.bottom=(innerHeight-a.top+8)+'px';}else{box.style.bottom='';box.style.top=(a.bottom+8)+'px';}}
+ function closePop(){if(!pop)return;pop.search.cancel();pop.unfollow?.();pop.box.remove();pop=null;}
  const outside=e=>{if(pop&&!pop.box.contains(e.target)&&!e.target.closest?.('[data-get]'))closePop();};
  const escape=e=>{if(e.key==='Escape'&&pop){e.stopPropagation();closePop();}};
  document.addEventListener('pointerdown',outside,true);document.addEventListener('keydown',escape,true);

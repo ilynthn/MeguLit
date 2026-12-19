@@ -306,6 +306,11 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  await until(`/找到/.test(document.querySelector('.hd-pop-line')?.textContent||'')`,'下载源找完');
  await shot('sources');
  assert.equal(await evaluate(`document.querySelectorAll('.hd-pop').length`),1,'连点两下只开一个弹窗');
+ /* 下载源不被牌盖住（12-19 店主截图：手牌和翻页箭头压在下载源上）：每个下载源链接的中心点上，命中的就是这个链接本身 */
+ {const hits=await evaluate(`[...document.querySelectorAll('.hd-pop .hd-src')].map(b=>{const r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,e=document.elementFromPoint(x,y);
+   return {link:b.querySelector('span').textContent,self:!!e&&b.contains(e),hit:e&&!b.contains(e)?String(e.className||e.tagName).slice(0,40):''};})`);
+  t.diagnostic('下载源命中 '+JSON.stringify(hits));
+  assert.ok(hits.length&&hits.every(h=>h.self),'下载源链接完整可见、在最上层：'+JSON.stringify(hits));}
  const pop=await evaluate(`(()=>[...document.querySelectorAll('.hd-pop section')].map(s=>[s.querySelector('h3').textContent,[...s.querySelectorAll('.hd-src')].map(b=>[b.querySelector('span').textContent,b.querySelector('em').textContent])]))()`);
  assert.deepEqual(pop,[['日文原版',[['真红小站','下载']]],['中文版',[['鲲Galgame','打开'],['鲲Galgame','下载']]]],'按发行版分开，对不上名字的不列；规则能读的站上的作品页也是「下载」');
  await evaluate(`document.querySelector('.hd-pop .hd-src').click()`);
