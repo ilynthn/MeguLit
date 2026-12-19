@@ -40,9 +40,12 @@ test('界面与常规: the preview is the real home page and follows the form',{
  assert.deepEqual(seen,{home:true,tab:'home',tabs:true,search:'搜游戏',drawn:false,inert:true},'the box shows the real home page under this window\'s top bar, nothing hand-drawn');
  /* 明暗模式, 强调色, 界面字体 reach the page in the box */
  const follow=await ev(`(async()=>{const form=document.querySelector('[data-ap-preview]').closest('form'),set=(name,value)=>{const el=form.elements[name];el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));};
-  set('themeMode','light');set('accent','#2e7d6b');set('fontFamily','Meiryo');await __sleep(400);const r=__frame().documentElement;
-  return {theme:r.dataset.theme,accent:r.style.getPropertyValue('--accent'),font:r.style.getPropertyValue('--g-zh')};})()`);
- assert.deepEqual(follow,{theme:'light',accent:'#2e7d6b',font:'"Meiryo",sans-serif'},'the preview follows 明暗模式, 强调色 and 界面字体');
+  set('themeMode','light');set('accent','#2e7d6b');set('fontFamily','Meiryo');
+  const frame=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))),read=e=>({theme:e.dataset.theme,accent:e.style.getPropertyValue('--accent'),font:e.style.getPropertyValue('--g-zh')});
+  await frame();const first=read(__frame().documentElement);await __sleep(400);
+  /* a save answering meanwhile may redraw the window from what is saved so far; the preview shows whatever the window shows */
+  return {first,mirror:JSON.stringify(read(__frame().documentElement))===JSON.stringify(read(document.documentElement))};})()`);
+ assert.deepEqual(follow,{first:{theme:'light',accent:'#2e7d6b',font:'"Meiryo",sans-serif'},mirror:true},'the preview follows 明暗模式, 强调色 and 界面字体 at once, and keeps showing what the window shows');
  /* 界面尺寸: while 特大 is chosen and not yet applied, the page in the box is laid out for a window 1/1.3 as wide, then drawn into the
     same box. Read in the same task as the input event: once the choice is saved the real window zooms itself (set_ui_zoom, which
     headless Edge does not have), and the preview is back to the window's own width */
