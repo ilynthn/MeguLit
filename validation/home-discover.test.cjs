@@ -122,7 +122,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  assert.ok(page.caps.length>=4&&page.caps.every(r=>r===1.78),'横版卡片都是 16:9：'+page.caps);
  assert.ok(page.capGround.every(a=>a>=.9),'卡片放在接近不透明的板上：'+page.capGround);
  assert.ok(page.portrait.length>=6&&page.portrait.every(p=>p==='card'),'竖版图都是牌：'+page.portrait);
- assert.deepEqual(page.heads,['精选推荐','新作与热门','因为你玩过 '+lastTitle,'按类型浏览'],'游戏分区里没有轻小说和漫画两栏，也没有今天的一句（2026-12-18 店主：整块删掉）');
+ assert.deepEqual(page.heads,['精选推荐','按类型浏览','因为你玩过 '+lastTitle,'新作与热门'],'游戏分区里没有轻小说和漫画两栏，也没有今天的一句（2026-12-18 店主：整块删掉）');
  assert.deepEqual(['charts_view','home_subject'].filter(a=>asked.has(a)),[],'没进小说、漫画分区就不去取它们的数据');
  assert.deepEqual(page.fonts,{title:[false,true],head:false,spot:false,item:false},'标题、区块标题、横幅都是无衬线（日文作品名用日文字形优先）');
  assert.deepEqual(page.gone,[],'没有最近七天的阅读那一行，也没有已适配的游戏那一排');
@@ -144,7 +144,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
    weights:['.hc-card.is-info .hc-title','.hd-lists .hd-h','.hd-item b','.hd-cap-body b','.hd-genres .hd-pc b','.hd-spot-title'].map(s=>cs(s).fontWeight),
    subs:[...new Set(['.hc-card.is-info .hc-sub','.hd-item small','.hd-cap-body>:nth-child(2)','.hd-genres .hd-pc small'].map(s=>cs(s).fontSize+' '+cs(s).color))].length,
    lines:Number(q('.hc-card.is-info .hc-syn').style.getPropertyValue('--hc-lines')),
-   gap:Math.round(box('.hd-lists .hd-head').top-Math.max(...[...document.querySelectorAll('.hc-card')].map(n=>n.getBoundingClientRect().bottom)))};})()`);
+   gap:Math.round(box('.hd-genres .hd-head').top-Math.max(...[...document.querySelectorAll('.hc-card')].map(n=>n.getBoundingClientRect().bottom)))};})()`);
  assert.equal(rhythm.parts,rhythm.tabs,'上面的分区切换和区块里的榜单切换是同一个样子');
  assert.deepEqual(rhythm.weights,['400','700','700','700','700','400'],'标题只用常规和粗两种，中文、日文标题一样粗（没有落到半粗的 600）');
  assert.equal(rhythm.subs,1,'副标题（中文名）全页同一个字号和颜色');
@@ -367,7 +367,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  assert.equal(novel.full,true,'抽屉拉开后和游戏的横牌一样宽');
  const novelArt=await art();t.diagnostic('小说首屏背景：'+JSON.stringify(novelArt));
  assert.deepEqual(novelArt,ART_OK,'小说的首屏背景图铺满、四边渐隐、没有模糊滤镜、裁切不拉伸');
- assert.deepEqual(novel.heads,['精选推荐','新作与热门','按类型浏览'],'下面换成小说的区块');
+ assert.deepEqual(novel.heads,['精选推荐','按类型浏览','新作与热门'],'下面换成小说的区块');
  assert.equal(novel.game,true,'游戏的区块收起来');
  /* 小说的主角牌用同一个按钮位置 */
  const npin=await evaluate(PIN('.hc-card.is-info'));

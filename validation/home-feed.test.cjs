@@ -186,3 +186,14 @@ test('首页小说和漫画分区的简介：直连 Bangumi 不通、中转可�
  assert.equal(slam.summary,'在国中时期创下五十次失恋纪录的著名坏学生。','直连不通时经中转找到不同版本的中文简介');
  assert.ok(asked.includes('https://relay.example/api/novel/bangumi/subjects/28462/subjects'),'同作其他版本也走中转');
 });
+
+test('首页预览：保留晚出现的单语版本，未标记和多语版本不猜截图语言',async t=>{
+ const root=tempRoot(),relay=process.env.MEGULIT_RELAY_BASE;process.env.MEGULIT_RELAY_BASE='https://relay.invalid';
+ t.after(()=>{if(relay===undefined)delete process.env.MEGULIT_RELAY_BASE;else process.env.MEGULIT_RELAY_BASE=relay;fs.rmSync(root,{recursive:true,force:true});});
+ const release=(...languages)=>({languages:languages.map(lang=>({lang}))});
+ const shots=[shot(1,{release:release('en','ja')}),shot(2,{release:release('ja')}),...Array.from({length:4},(_,i)=>shot(i+3)),shot(7,{release:release('zh-Hans')}),shot(8,{release:release('en')})];
+ const vn1=vn('v9921',{screenshots:shots}),requests=[];
+ const v=await feed(root,{fetch:fakeFetch([vn1],requests),wait:true});
+ const actual=v.spotlight[0].shots.map(x=>x.lang||null);
+ assert.deepEqual(actual,[null,'ja',null,null,null,null,'zh-Hans','en'],'新增语言不会挤掉已有六张，多语版本不被误标为单语');
+});

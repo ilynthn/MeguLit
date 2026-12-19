@@ -64,3 +64,13 @@ export function wireQQCard(anchor,{api,locale,toast,copy=clipboard,doc=anchor.ow
  doc.addEventListener('pointerdown',outside,true);doc.addEventListener('keydown',key);
  return {show,stop:()=>{doc.removeEventListener('pointerdown',outside,true);doc.removeEventListener('keydown',key);clearTimeout(timer);}};
 }
+
+/* An out-of-flow QR card leaves the title bar and page geometry alone. */
+export function mountTitlebarQQ(before,{api,locale,esc,toast}){
+ before.insertAdjacentHTML('beforebegin',qqPillHTML(locale,esc));
+ const anchor=before.previousElementSibling;
+ anchor.classList.add('qq-titlebar');
+ anchor.querySelector('.qq-pill').removeAttribute('title');
+ anchor.onmousedown=anchor.ondblclick=event=>event.stopPropagation();
+ return wireQQCard(anchor,{api,locale,toast});
+}

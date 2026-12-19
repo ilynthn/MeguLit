@@ -14,7 +14,6 @@
    下载复用聚合搜索（remote-aggregate.js），按日文原版和中文版分开列，进度汇进下载页，卡片上也显示。
    搜索复用库的在线搜索（library-online.js），库里的命中在它上面。
    去 AI 感：不要眉标、数字下面的说明、宽字距小标签、解释副标题；背景不垫封面模糊；不加常驻循环动画。 */
-import {qqPillHTML,wireQQCard} from './qq-group.js';
 import {openSeedDialog} from './the-seed.js';
 import {recentGames} from './home-library.js';
 import {recommend,tasteOf} from './home-recommend.js';
@@ -119,33 +118,43 @@ export function renderHomeDiscover(main,ctx){
    <p class="hd-offline" hidden>${esc(t.offline)}</p>
    <section class="hd-sec hd-feat" data-sec="feat" hidden><div class="hd-feat-in"><div class="hd-head"><h2 class="hd-h">${esc(t.feat)}</h2></div><div class="hc-stage"></div></div></section>
    <div class="hd-lower"><div class="hd-lower-in"><div class="hd-part" data-part="game"${part==='game'?'':' hidden'}>
+   <section class="hd-sec hd-genres" data-sec="genres" hidden><div class="hd-head"><h2 class="hd-h">${esc(t.genres)}</h2><div class="hd-switch" data-genres></div></div><div class="hd-spot" hidden></div><div class="hd-row" hidden></div></section>
+   <section class="hd-sec hd-because" hidden><div class="hd-head"><h2 class="hd-h"></h2></div><div class="hd-caps"></div></section>
    <section class="hd-sec hd-lists" data-sec="lists" hidden><div class="hd-head"><h2 class="hd-h">${esc(t.lists)}</h2><div class="hd-switch" role="tablist" aria-label="${esc(t.lists)}">${[['hot',t.hot],['fresh',t.fresh],['top',t.top]].map(([k,l])=>
     `<button type="button" class="hd-sw" role="tab" data-tab="${k}" aria-selected="${k===tab}">${esc(l)}</button>`).join('')}</div></div>
     <div class="hd-items"></div></section>
-   <section class="hd-sec hd-because" hidden><div class="hd-head"><h2 class="hd-h"></h2></div><div class="hd-caps"></div></section>
-   <section class="hd-sec hd-genres" data-sec="genres" hidden><div class="hd-head"><h2 class="hd-h">${esc(t.genres)}</h2><div class="hd-switch" data-genres></div></div><div class="hd-spot" hidden></div><div class="hd-row" hidden></div></section>
    </div>
 ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':' hidden'}>
+    <section class="hd-sec hd-genres" hidden><div class="hd-head"><h2 class="hd-h">${esc(t.genres)}</h2><div class="hd-switch" data-bgenres></div></div><div class="hd-spot is-book" hidden></div><div class="hd-row" hidden></div></section>
     <section class="hd-sec hd-lists" hidden><div class="hd-head"><h2 class="hd-h">${esc(t.lists)}</h2><div class="hd-switch" role="tablist" aria-label="${esc(t.lists)}">${[['hot',t.bhot],['fresh',t.bfresh],['top',t.btop]].map(([b,l])=>
      `<button type="button" class="hd-sw" role="tab" data-btab="${b}" aria-selected="${b==='hot'}">${esc(l)}</button>`).join('')}</div>${k==='novel'?`<button type="button" class="hd-all" data-charts="ln">${esc(t.more)}</button>`:''}</div>
      <div class="hd-items"></div></section>
-    <section class="hd-sec hd-genres" hidden><div class="hd-head"><h2 class="hd-h">${esc(t.genres)}</h2><div class="hd-switch" data-bgenres></div></div><div class="hd-spot is-book" hidden></div><div class="hd-row" hidden></div></section></div>`).join('')}
+</div>`).join('')}
    </div></div>
-   <footer class="hd-foot"><button type="button" class="hd-link" data-seed-about>${esc(t.seed)}</button>${qqPillHTML(locale,esc)}</footer>
+   <footer class="hd-foot"><button type="button" class="hd-link" data-seed-about>${esc(t.seed)}</button></footer>
   </div></div>
   <div class="hd-results" hidden><div class="hd-in"><section class="hd-hits" data-hits="local" hidden><h2 class="hd-hits-h">${esc(t.local)}<span class="hd-hits-n"></span></h2><div class="hd-hitlist"></div></section><div class="hd-online lm-online"></div></div></div></div>`;
  const root=main.querySelector('.hd'),$=s=>root.querySelector(s),G=s=>root.querySelector('.hd-part[data-part="game"] '+s),input=$('[data-hd-search]');
  const alive=()=>live?.root===root&&root.isConnected;
  const motion=()=>!matchMedia('(prefers-reduced-motion:reduce)').matches;
 
- /* 图片：一次最多取六张；看得到（或快看到）的才取 */
- const queue=[];let busy=0;
- const pump=()=>{while(busy<6&&queue.length){busy++;queue.shift()().finally(()=>{busy--;pump();});}};
- const fetchImage=url=>String(url).startsWith('data:')?Promise.resolve(url):images.has(url)?Promise.resolve(images.get(url)):new Promise(done=>{queue.push(()=>api('home_image',{url}).then(src=>{if(src)keep(url,src);done(src||'');},()=>done('')));pump();});
+ /* 合用同一个图片请求；正要显示的预览先于排队中的封面。 */
+ const queue=[],pending=new Map();let busy=0;
+ const pump=()=>{while(busy<6&&queue.length){busy++;const job=queue.shift();job.running=true;
+  Promise.resolve().then(()=>api('home_image',{url:job.url})).then(src=>{if(src)keep(job.url,src);job.done(src||'');},()=>job.done(''))
+   .finally(()=>{pending.delete(job.url);busy--;pump();});}};
+ function fetchImage(url,priority=false){
+  if(String(url).startsWith('data:'))return Promise.resolve(url);
+  if(images.has(url))return Promise.resolve(images.get(url));
+  let job=pending.get(url);
+  if(job){if(priority&&!job.running){const i=queue.indexOf(job);if(i>0){queue.splice(i,1);queue.unshift(job);}}return job.promise;}
+  job={url};job.promise=new Promise(done=>{job.done=done;});pending.set(url,job);
+  if(priority)queue.unshift(job);else queue.push(job);pump();return job.promise;
+ }
  const show=(img,url)=>{if(!url){img.removeAttribute('src');return;}img.dataset.url=url;fetchImage(url).then(src=>{if(src&&alive()&&img.dataset.url===url){img.src=src;img.classList.add('in');}});};
  const watcher=new IntersectionObserver(entries=>{for(const e of entries)if(e.isIntersecting){watcher.unobserve(e.target);show(e.target,e.target.dataset.lazy);}},{root:main,rootMargin:'600px 0px'});
  const lazy=box=>box.querySelectorAll('img[data-lazy]').forEach(img=>watcher.observe(img));
- cleanups.push(()=>{watcher.disconnect();queue.length=0;});
+ cleanups.push(()=>{watcher.disconnect();for(const job of queue.splice(0)){pending.delete(job.url);job.done('');}});
 
  const sub=w=>locale==='zh'?w.zh:locale==='en'&&w.latin!==w.title?w.latin:'';
  const kinds=(w,n=4)=>[...(w.genres||[]).map(k=>labels.genres?.[k]),...(w.themes||[]).map(k=>labels.themes?.[k])].filter(Boolean).slice(0,n).map(l=>l[locale]||l.zh);
@@ -162,7 +171,7 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
  const tilts=new Map();
  function holo(box){for(const [c,stop] of tilts)if(!c.isConnected){stop();tilts.delete(c);}box.querySelectorAll('.tv-holo').forEach(c=>{if(!tilts.has(c))tilts.set(c,cardify(c));});}
  cleanups.push(()=>{for(const stop of tilts.values())stop();tilts.clear();});
- const face=img=>`<span class="tv-face"><img alt="" ${img}><i class="tv-foil"></i><i class="tv-glare"></i></span>`;
+ const face=img=>`<span class="tv-face"><img alt="" ${img}></span>`;
  /* 竖版牌：封面，下面作品名和一行小字 */
  const pcard=(attrs,img,title,small='',cls='')=>`<div class="hd-pc ${cls}"><button type="button" class="hd-pc-card tv-card tv-holo" ${attrs} aria-label="${esc(title)}">${face(img)}</button><b>${esc(title)}</b>${small?`<small>${esc(small)}</small>`:''}</div>`;
 
@@ -180,7 +189,7 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
  /* 横版牌：截图，下面作品名、类型、评分和按钮 */
  const capsule=w=>`<div class="hd-cap tv-card tv-holo" data-card="${esc(w.vndb)}"><div class="tv-face"><span class="hd-cap-img"><img alt="" data-lazy="${esc(w.shots[0].url)}"><span class="hd-prog" hidden><span></span><i></i></span></span>
   <div class="hd-cap-body"><b lang="ja">${esc(w.title)}</b><span class="hd-cap-sub">${esc(sub(w)||kinds(w,3).join(t.list))}</span>
-   <div class="hd-cap-foot">${w.rating>0&&w.votes>=50?`<span class="hd-score">${w.rating.toFixed(1)}</span>`:''}${ok(w)}${primary(w,'hd-mini')}</div></div><i class="tv-foil"></i><i class="tv-glare"></i></div></div>`;
+   <div class="hd-cap-foot">${w.rating>0&&w.votes>=50?`<span class="hd-score">${w.rating.toFixed(1)}</span>`:''}${ok(w)}${primary(w,'hd-mini')}</div></div></div></div>`;
  function fillCaps(box,list){box.innerHTML=list.map(capsule).join('');box.hidden=!list.length;lazy(box);holo(box);paintStates();}
 
  /* 按类型浏览：标题旁几个类型；选中的类型一张大横幅（清楚的截图、简介、按钮），下面一排竖版牌，点哪张横幅换成哪张 */
@@ -206,7 +215,7 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
   box.innerHTML=`<img class="hd-spot-img" alt=""><div class="hd-spot-text"><h3 class="hd-spot-title" lang="ja">${esc(w.title)}</h3>${sub(w)?`<p class="hd-sub">${esc(sub(w))}</p>`:''}
    <p class="hd-spot-syn"></p><p class="hd-line">${esc([scoreLine(w,locale),date(w)].filter(Boolean).join(t.join))}</p><div class="hd-acts">${primary(w,'hd-mid')}${ok(w)}</div><p class="hd-state" data-state-for="${esc(w.vndb)}" hidden></p></div>`;
   root.querySelectorAll('.hd-genres [data-spot]').forEach(b=>b.setAttribute('aria-current',String(b.dataset.spot===w.vndb)));
-  cleanFirst(w,fetchImage).then(shots=>{if(alive()&&spotted===w.vndb&&shots[0])show(box.querySelector('.hd-spot-img'),shots[0].url);});
+  cleanFirst(w,fetchImage,locale).then(shots=>{if(alive()&&spotted===w.vndb&&shots[0])show(box.querySelector('.hd-spot-img'),shots[0].url);});
   api('home_synopsis',{vndb:w.vndb,title:w.title,latin:w.latin,locale}).then(s=>{const p=box.querySelector('.hd-spot-syn');if(p&&spotted===w.vndb&&s?.text){p.textContent=plot(s.text);p.lang=s.lang||'';}}).catch(()=>{});
   paintStates();
  }
@@ -459,8 +468,7 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
   if(b.dataset.charts)return ctx.openCharts?.(b.dataset.charts);
   if('seedAbout' in b.dataset)return openSeedDialog({api,locale,esc,toast});
  });
- const qq=wireQQCard(root.querySelector('.qq-anchor'),{api,locale,toast});
 
- live={root,stop:()=>{cleanups.forEach(f=>{try{f();}catch{}});qq?.stop?.();main.classList.remove('hd-on');}};
+ live={root,stop:()=>{cleanups.forEach(f=>{try{f();}catch{}});main.classList.remove('hd-on');}};
  return stopHomeDiscover;
 }
