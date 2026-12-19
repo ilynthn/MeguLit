@@ -119,7 +119,7 @@ html:not(#t1):not(#t2):not(#t3) body .td-scene,html:not(#t1):not(#t2):not(#t3) b
 .td-cap b{color:#fff}.td-cap b::first-letter{color:#c8323c}
 .td-cap kbd,.td-key kbd{font:600 10px/1 "IBM Plex Mono",Consolas,"Microsoft YaHei UI","Microsoft YaHei",monospace;padding:3px 5px;border-radius:4px;background:rgba(255,255,255,.08);color:#d8c8be}
 .td-titlecard{position:absolute;left:0;right:0;top:110px;display:flex;flex-direction:column;align-items:center;gap:12px}
-.td-titlecard b{font:600 30px/1.2 var(--nav-sans);letter-spacing:.12em;color:#fff;text-shadow:0 2px 12px rgba(80,20,50,.6)}
+.td-titlecard b{font:600 30px/1.2 "Yu Mincho","Noto Serif JP",serif;letter-spacing:.12em;color:#fff;text-shadow:0 2px 12px rgba(80,20,50,.6)}
 .td-titlecard span{padding:4px 22px;border-radius:999px;background:rgba(20,12,20,.55);font-size:14px;letter-spacing:.2em}
 .td-black{position:absolute;inset:26px 0 0;display:grid;place-items:center;align-content:center;gap:14px;background:#000}
 .td-gbar{position:absolute;left:0;right:0;top:0;height:26px;display:flex;align-items:center;gap:8px;padding:0 10px;background:linear-gradient(#3a2b31,#2a2026);color:#e8dcd6;font-size:11px}
@@ -198,11 +198,11 @@ html:not(#t1):not(#t2):not(#t3) body .td-scene,html:not(#t1):not(#t2):not(#t3) b
 .td-plus{background:linear-gradient(180deg,#b52d3a,#8d1f2c);color:#fff;font-size:16px}
 .td-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
 .td-cover{position:relative;aspect-ratio:3/4;border-radius:8px;background:linear-gradient(160deg,hsl(var(--td-h) 55% 62%),hsl(calc(var(--td-h) + 30) 45% 28%));box-shadow:0 8px 18px rgba(0,0,0,.4);overflow:hidden}
-.td-cover b{position:absolute;left:8px;right:8px;bottom:8px;font:600 11px/1.3 var(--nav-sans);color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.7)}
+.td-cover b{position:absolute;left:8px;right:8px;bottom:8px;font:600 11px/1.3 "Yu Mincho","Noto Serif JP",serif;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.7)}
 .td-cover[data-new]{outline:2px solid #edb56e;outline-offset:2px}
 .td-dim{position:absolute;inset:0;background:rgba(8,4,6,.55)}
 .td-dialog{position:absolute;left:50%;top:50%;z-index:4;display:flex;flex-direction:column;gap:9px;width:330px;padding:16px 18px;border-radius:16px;transform:translate(-50%,-50%);background:linear-gradient(160deg,rgba(44,30,34,.97),rgba(22,15,18,.98));box-shadow:0 0 0 1px rgba(255,220,210,.14),0 24px 50px rgba(0,0,0,.6)}
-.td-dialog h4{margin:0 0 2px;font:600 15px/1.3 var(--nav-sans);letter-spacing:.06em}
+.td-dialog h4{margin:0 0 2px;font:600 15px/1.3 "Yu Mincho","Noto Serif SC",serif;letter-spacing:.06em}
 .td-wide{width:470px}.td-small{position:relative;left:auto;top:auto;transform:none;width:260px}
 .td-exe{display:grid;grid-template-columns:1fr auto;gap:0 10px;padding:8px 12px;border-radius:10px;background:rgba(255,240,230,.05);box-shadow:inset 0 0 0 1px rgba(237,181,110,.14)}
 .td-exe b{font-size:12px}.td-exe small{grid-row:2;font-size:10px;color:#a8958b}.td-exe em{grid-row:1/3;grid-column:2;align-self:center;font-style:normal;color:#edb56e}
@@ -218,7 +218,7 @@ html:not(#t1):not(#t2):not(#t3) body .td-scene,html:not(#t1):not(#t2):not(#t3) b
 .td-detail{display:grid;grid-template-columns:150px 1fr;gap:22px;align-items:start;padding-top:4px}
 .td-big{aspect-ratio:3/4}
 .td-detail-side{display:flex;flex-direction:column;gap:12px;align-items:flex-start}
-.td-detail-side h4{margin:0;font:600 20px/1.2 var(--nav-sans);letter-spacing:.1em}
+.td-detail-side h4{margin:0;font:600 20px/1.2 "Yu Mincho","Noto Serif JP",serif;letter-spacing:.1em}
 .td-launch{height:32px;padding:0 20px;font-size:13px;background:linear-gradient(180deg,#b52d3a,#8d1f2c);box-shadow:0 0 18px rgba(200,50,60,.45);color:#fff}
 .td-jp{display:flex;flex-direction:column;gap:6px;width:100%;padding:10px 12px;border-radius:10px;background:rgba(255,240,230,.05);box-shadow:inset 0 0 0 1px rgba(237,181,110,.14)}
 .td-jp b{font-size:12px}.td-jp small{font-size:11px;color:#a8958b}.td-jp small[data-bad]{color:#ff9a8f}
@@ -228,7 +228,7 @@ html:not(#t1):not(#t2):not(#t3) body .td-scene,html:not(#t1):not(#t2):not(#t3) b
 .td-settings nav span{padding:3px 8px;border-radius:6px}
 .td-settings nav span[aria-current]{background:rgba(200,50,60,.25);color:#fff;font-weight:600}
 .td-panel{display:flex;flex-direction:column;gap:8px;min-width:0}
-.td-panel h4{margin:0;font:600 16px/1.3 var(--nav-sans);letter-spacing:.06em}
+.td-panel h4{margin:0;font:600 16px/1.3 "Yu Mincho","Noto Serif SC",serif;letter-spacing:.06em}
 .td-groups{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .td-group{display:flex;flex-direction:column;gap:3px;padding:8px 10px;border-radius:10px;background:rgba(255,240,230,.05);box-shadow:inset 0 0 0 1px rgba(237,181,110,.14)}
 .td-group b{font-size:11px}.td-group small{font-size:9.5px;color:#a8958b}
@@ -240,24 +240,24 @@ html:not(#t1):not(#t2):not(#t3) body .td-scene,html:not(#t1):not(#t2):not(#t3) b
 .td-tabs em{flex:1}
 .td-learn{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
 .td-kana{display:grid;grid-template-columns:repeat(5,36px);gap:6px}
-.td-kana span{display:grid;place-items:center;height:36px;border-radius:8px;background:rgba(255,240,230,.06);font:600 18px/1 var(--nav-sans)}
+.td-kana span{display:grid;place-items:center;height:36px;border-radius:8px;background:rgba(255,240,230,.06);font:600 18px/1 "Yu Mincho","Noto Serif JP",serif}
 .td-kana span[data-hot]{background:rgba(200,50,60,.3)}
 .td-chips{display:flex;gap:6px}.td-chips span{padding:3px 12px;border-radius:999px;background:rgba(255,240,230,.06);font-size:11px}.td-chips span[aria-current]{background:rgba(200,50,60,.3)}
 .td-gcards{display:grid;grid-template-columns:repeat(3,150px);gap:10px}
 .td-gcards div{display:flex;flex-direction:column;gap:4px;padding:10px;border-radius:10px;background:rgba(255,240,230,.05);box-shadow:inset 0 0 0 1px rgba(237,181,110,.14)}
-.td-gcards b{font:600 20px/1 var(--nav-sans)}.td-gcards small{font-size:11px;color:#cbb9ad}.td-gcards u{text-decoration-color:#c8323c;text-decoration-thickness:2px}
+.td-gcards b{font:600 20px/1 "Yu Mincho","Noto Serif JP",serif}.td-gcards small{font-size:11px;color:#cbb9ad}.td-gcards u{text-decoration-color:#c8323c;text-decoration-thickness:2px}
 .td-due{margin:0;font-size:12px;color:#edb56e}
 .td-flash{display:flex;flex-direction:column;align-items:center;gap:8px;width:300px;padding:18px;border-radius:12px;background:rgba(255,240,230,.06);box-shadow:inset 0 0 0 1px rgba(237,181,110,.16)}
-.td-flash b{font:600 28px/1 var(--nav-sans)}.td-flash small{font-size:12px;color:#cbb9ad}
+.td-flash b{font:600 28px/1 "Yu Mincho","Noto Serif JP",serif}.td-flash small{font-size:12px;color:#cbb9ad}
 .td-shot{width:120px;height:44px;border-radius:6px;background:linear-gradient(120deg,#f3a07a,#4b3460)}
 .td-levelbox{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:12px;background:rgba(255,240,230,.05)}
-.td-levelbox b{font:600 18px/1 var(--nav-sans);color:#edb56e}.td-levelbox i{position:relative;width:180px;height:5px;border-radius:3px;background:rgba(255,255,255,.1)}.td-levelbox i::after{content:"";position:absolute;inset:0 calc(100% - var(--v)) 0 0;border-radius:3px;background:linear-gradient(90deg,#c8323c,#edb56e)}
+.td-levelbox b{font:600 18px/1 "Yu Mincho",serif;color:#edb56e}.td-levelbox i{position:relative;width:180px;height:5px;border-radius:3px;background:rgba(255,255,255,.1)}.td-levelbox i::after{content:"";position:absolute;inset:0 calc(100% - var(--v)) 0 0;border-radius:3px;background:linear-gradient(90deg,#c8323c,#edb56e)}
 .td-levelbox small{font-size:11px;color:#a8958b}
 .td-chart{display:flex;align-items:flex-end;gap:10px;height:120px;padding:0 4px}.td-chart i{width:26px;height:var(--td-h);border-radius:5px 5px 2px 2px;background:linear-gradient(180deg,#edb56e,#c8323c)}
-.td-entry b{font:600 18px/1.2 var(--nav-sans)}.td-entry small{font-size:12px;color:#ffd7a8;margin-left:6px}.td-entry p{margin:4px 0 0;font-size:12px;color:#cbb9ad}
+.td-entry b{font:600 18px/1.2 "Yu Mincho",serif}.td-entry small{font-size:12px;color:#ffd7a8;margin-left:6px}.td-entry p{margin:4px 0 0;font-size:12px;color:#cbb9ad}
 .td-list{display:flex;flex-direction:column;gap:5px;width:100%}
 .td-list>div{display:flex;align-items:center;gap:12px;padding:6px 10px;border-radius:8px;background:rgba(255,240,230,.04)}
-.td-list b{font:600 15px/1 var(--nav-sans);min-width:56px}.td-list small{font-size:11px;color:#ffd7a8}.td-list em{margin-left:auto;font-style:normal;font-size:10px;color:#a8958b}
+.td-list b{font:600 15px/1 "Yu Mincho",serif;min-width:56px}.td-list small{font-size:11px;color:#ffd7a8}.td-list em{margin-left:auto;font-style:normal;font-size:10px;color:#a8958b}
 .td-list button{margin-left:auto;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:rgba(200,50,60,.35);font-size:10px}
 .td-books{grid-template-columns:repeat(5,1fr)}
 .td-results{display:flex;flex-direction:column;gap:6px}
@@ -355,3 +355,5 @@ html body .tut-ask .tut-ask-go{background:var(--mgc-glass-hot,rgba(200,50,60,.2)
 .guide-more-wrap[open]>summary::before{content:"▾ "}
 
 @media (max-width:860px){.tut-head{grid-template-columns:1fr}.tut-topic-grid{grid-template-columns:1fr}.tut-demo{position:relative}}
+/* 12-19 owner: the mock MeguLit screens in the tutorial use the interface sans like the app; the sample book page (.td-book) stays serif */
+:is(.td-titlecard b,.td-cover b,.td-dialog h4,.td-detail-side h4,.td-panel h4,.td-kana span,.td-gcards b,.td-flash b,.td-levelbox b,.td-entry b,.td-list b){font-family:var(--nav-sans)}

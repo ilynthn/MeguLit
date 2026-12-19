@@ -100,7 +100,8 @@ html:not(#u):not(#v):not(#w) body .main .game-detail-content .detail-aside .dev-
 .main[data-kids~="dtv-bg"] .dh-eyebrow > .detail-engine { font-family: var(--mgc-ui, inherit) !important; letter-spacing: 0 !important; }
 .dh-name {
   margin: 0;
-  font: 500 clamp(30px, 3.4cqi, 48px) / 1.17 var(--nav-sans, sans-serif);
+  /* 1.25: Microsoft YaHei UI draws its hanzi taller than 1.17 lines, so the name ran 2px past its own box (12-19) */
+  font: 500 clamp(30px, 3.4cqi, 48px) / 1.25 var(--nav-sans, sans-serif);
   letter-spacing: .02em;
   color: #fff6ee;
   overflow-wrap: anywhere;
