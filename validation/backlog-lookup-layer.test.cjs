@@ -72,3 +72,27 @@ test('对话记录里点字、拖选查的是记录里那一行；面板空白�
   const gap = await take();
   assert.deepEqual(gap, [], '点在记录面板的空白处，不穿到下面查游戏台词');
 });
+
+test('阅读层页面上拖选仍只在起点那一句里，原生选区不会从台词上开始（E422）', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
+  const temp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'megulit-page-drag-'));
+  const server = await serve(), cdp = await startEdge(path.join(temp, 'edge'));
+  t.after(async () => { try { await cdp.stop(); } finally { server.close(); await sleep(300); fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 }); } });
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+  await openAppPage(cdp, 'reader', `http://127.0.0.1:${server.address().port}/reader/index.html`);
+  const at = await cdp.evaluate(`(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');
+   const b=window.__megulitChinese;b.galStatus({bound:true,hookActive:true,dialogVisible:true,interfaceMode:'translation'});b.galStatus({hookActive:true,dialogVisible:true,hookSequence:3,hookSourceOrigin:'live',hookSource:${JSON.stringify(GAME)}});await w(900);
+   window.__lookups=[];const real=window.__megulitTranslateRequest;window.__megulitTranslateRequest=s=>{try{const m=JSON.parse(s);if(m.type==='learningRequest'&&m.command!=='tokenize_text')window.__lookups.push(m);}catch{}return real?.(s);};
+   setTimeout(()=>dispatchEvent(new CustomEvent('megulit-region-applied',{detail:{surfaceWidth:innerWidth,surfaceHeight:innerHeight}})),0);await w(300);
+   const line=document.querySelector('#reader-host .sentence-text'),chars=[...line.querySelectorAll('.char-token')],r=n=>n.getBoundingClientRect(),lr=r(line);
+   window.__inLine=()=>{const s=getSelection();if(!s||!s.rangeCount)return 'none';const g=s.getRangeAt(0);return line.contains(g.startContainer)&&line.contains(g.endContainer)?'inside':'outside';};
+   return {from:{x:r(chars[2]).left+r(chars[2]).width/2,y:r(chars[2]).top+r(chars[2]).height/2},out:{x:Math.min(innerWidth-4,lr.right+120),y:Math.min(innerHeight-4,lr.bottom+160)}};})()`);
+  const mouse = (type, x, y, buttons) => cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1 });
+  await mouse('mouseMoved', at.from.x, at.from.y, 0); await mouse('mousePressed', at.from.x, at.from.y, 1);
+  for (let i = 1; i <= 8; i++) await mouse('mouseMoved', at.from.x + (at.out.x - at.from.x) * i / 8, at.from.y + (at.out.y - at.from.y) * i / 8, 1);
+  const during = await cdp.evaluate(`window.__inLine()`);
+  await mouse('mouseReleased', at.out.x, at.out.y, 0); await sleep(900);
+  const drag = await cdp.evaluate(`(()=>window.__lookups.map(m=>({text:m.args?.text,start:m.args?.start,end:m.args?.end})))()`);
+  assert.notEqual(during, 'outside', '拖出这一句后，选区仍然只在起点那一句里（没有原生选区跨到别处）');
+  assert.ok(drag.length > 0, '拖选查了词（原生拖放没有把这次拖动取消）：' + JSON.stringify(drag));
+  for (const m of drag) assert.ok(m.text === GAME && m.start >= 0 && m.end > m.start && m.end <= [...GAME].length, '查的范围在起点那一句之内：' + JSON.stringify(m));
+});
