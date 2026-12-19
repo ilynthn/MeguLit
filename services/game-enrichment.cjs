@@ -101,7 +101,10 @@ class GameEnrichment{
   const cache=store.readJSON(this.file),savedCache=cache[id];
   const savedVn=savedCache?.matchedVnid??savedCache?.vndb?.url?.split('/').pop();
   const cached=(!appid&&!manualVnid&&!seedVnid)||(vnid&&savedVn===vnid)?savedCache:undefined;
-  if(!refresh&&Array.isArray(cached?.reviews?.[locale])&&Date.now()-cached.at<86400000&&coverPresent){
+  /* 2026-12-19 (owner: the fans spun on every start) a game with no cover is fetched again only when the last run found a
+     work to take one from (coverKey); one that matched nothing waited for no cover and ran every request again on each
+     startup and library pass */
+  if(!refresh&&Array.isArray(cached?.reviews?.[locale])&&Date.now()-cached.at<86400000&&(coverPresent||!cached.coverKey)){
    await this.synopses.get({mediaId:game.row.legacy_id??id,titles,vndbId:vnid,appid,lang:locale});
    if(this.closed)throw Error('RUNTIME_STOPPED');
    if(this.retitle(id,{key,vnid}))updated();
@@ -146,7 +149,13 @@ class GameEnrichment{
   if(this.closed)throw Error('RUNTIME_STOPPED');const value={...cached,matchedVnid:vnid,coverKey:coverKey||cached?.coverKey,at:Date.now(),vndb:vn?{rating:Number.isFinite(vn.rating)?vn.rating/10:null,votes:vn.votecount||0,url:`https://vndb.org/${vnid}`}:(corrected?null:cached?.vndb||null),steam:steamScore||cached?.steam||null,critic,reviews:{...cached?.reviews,[locale]:reviews.length?reviews:cached?.reviews?.[locale]||[]}};
   delete value.synopses;delete value.synopsisPolicy;
   // Preserve other games completed while this network request was in flight.
-  const latest=store.readJSON(this.file);latest[id]=value;fs.mkdirSync(path.dirname(this.file),{recursive:true});fs.writeFileSync(this.file+'.tmp',JSON.stringify(latest));fs.renameSync(this.file+'.tmp',this.file);updated();return this.result(id,locale,value);
+  const latest=store.readJSON(this.file);latest[id]=value;fs.mkdirSync(path.dirname(this.file),{recursive:true});fs.writeFileSync(this.file+'.tmp',JSON.stringify(latest));fs.renameSync(this.file+'.tmp',this.file);
+  /* a background run tells the library only when it changed what it shows: one that found the same as last time asked
+     every window to load the whole library again for nothing. A refresh someone asked for is always shown */
+  const saved=(v=>JSON.stringify({...v,at:0,synopses:undefined,synopsisPolicy:undefined}));
+  db=store.openStore(this.root);let now;try{now=db.prepare('SELECT title,cover,original FROM games WHERE id=?').get(id);}finally{db.close();}
+  if(refresh||!now||now.title!==game.row.title||now.cover!==game.row.cover||now.original!==game.row.original||saved(value)!==saved(savedCache))updated();
+  return this.result(id,locale,value);
  }
  /* the library title follows the work once the seed match or the VNDB match is known (core/library-title.cjs): a folder or
     program name, or a scan's name, becomes the work's name; a name the user typed stays. VNDB's name is remembered in
