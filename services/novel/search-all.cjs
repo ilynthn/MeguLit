@@ -25,6 +25,7 @@ const { searchTitle } = require('./discover-import.cjs');
 const { reasonOf } = require('./source/failure.cjs');
 const publicBooks = require('./source/public-books.cjs');
 const aliases = require('./title-aliases.cjs');
+const rank = require('../../web/result-rank.js');
 
 const LIMIT = 24;
 const clip = (value, size = 200) => String(value ?? '').normalize('NFKC').replace(/\s+/g, ' ').trim().slice(0, size);
@@ -221,20 +222,27 @@ function annotate(item, terms) {
   const titles = [item.title, item.task?.alternate, ...(item.task?.aliases || [])].filter(Boolean);
   const best = Math.max(0, ...terms.flatMap(term => titles.map(name => aliases.relevance(name, term))));
   const relevance = Math.max(100, best) + (readable ? 20 : 0) + (item.source === 'local' ? 5 : 0) - (item.short ? 10 : 0);
-  /* 匹配度 for web/result-rank.js, from title-aliases.cjs relevance (400 the same name, 300 starts with it, 200 holds it) */
-  const match = best >= 400 ? 'exact' : best >= 300 ? 'prefix' : best >= 200 ? 'partial' : 'loose';
+  /* the rule inputs of web/result-rank.js, folded by title-aliases.cjs key; its relevance also knows readings and romaji
+     (400 the same name, 300 starts with it, 200 holds it, 120 only a fuzzy spelling), so a match it saw counts */
+  const fuzzy = best > 0 && best < 200;
+  const features = rank.bestFeatures(terms.map(term => rank.features(titles, term, aliases.key, { fuzzy })));
+  if (features) {
+    const count = String(terms[0] || '').trim().split(/\s+/).length;
+    if (best >= 400) features.exact = true;
+    if (best >= 200 && !features.words) Object.assign(features, { words: count, proximity: true });
+    if (best >= 300) features.position = 0;
+  }
   const volume = Number(/v(\d+)$/.exec(item.volumeKey)?.[1]) || null;
   /* variant：配双语用的语言（中文分简体、繁体，editions.variantOf）；书源只写了中文的按书名、作者、简介的字形判断 */
   const variant = item.variant || (item.language ? variantOf({ language: item.language, title: item.title, author: item.author, intro: item.detail || item.task?.intro }) : '');
   const translator = item.translator || translatorOf(item.author);
   return { ...item, variant, ...(translator ? { translator } : {}), author: /^none$/i.test(item.author) ? '' : item.author || '', cover: item.cover || '',
     kind: item.kind || 'novel', volume, volumes: item.volumes || '', detail: item.detail || item.task?.intro || '',
-    readable, relevance, match, votes: Number(item.votes) || 0, points: Number(item.points) || 0, access: !readable ? 'catalog' : item.access || 'direct',
+    readable, relevance, features, votes: Number(item.votes) || 0, points: Number(item.points) || 0, access: !readable ? 'catalog' : item.access || 'direct',
     ...(!readable ? { reason: 'no_content' } : {}) };
 }
 /* the order is web/result-rank.js's, the same the pages use; a book that can be read first when that does not decide */
-const { compareResults } = require('../../web/result-rank.js');
-const compare = (a, b) => compareResults({ ...a, sources: 1 }, { ...b, sources: 1 })
+const compare = (a, b) => rank.compareResults({ ...a, sources: 1 }, { ...b, sources: 1 })
   || Number(b.readable) - Number(a.readable) || Number(b.source === 'local') - Number(a.source === 'local') || Number(a.short) - Number(b.short)
   || a.title.localeCompare(b.title, 'ja', { numeric: true });
 

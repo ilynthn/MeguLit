@@ -7,7 +7,7 @@
    search box (library-online.js): one card per site, ranked by how many results match the words; a card shows its first three
    results and keeps the rest in a drawer; sites that found nothing or failed fold into one line under the cards; a whole row
    is the button. aggregateSearch() runs one search at a time (a new one, or cancel(), stops the one before). */
-import { compareResults, matchOf } from './result-rank.js';
+import { compareResults, features } from './result-rank.js';
 const WORDS = {
   zh:{ entry:'聚合搜索', entryHelp:'一次搜多个 Galgame 资源站', title:'聚合搜索', back:'返回', placeholder:'游戏名，中文名、日文名都可以', go:'搜索', clear:'清除',
     creditBefore:'搜索结果来自 ', creditAfter:'（开源项目，与 MeguLit 无关）。MeguLit 只把搜索词发给它，结果里的网站都是第三方网站。',
@@ -261,7 +261,8 @@ export function siteResults(host, { locale, query, onChoose, preview, byWork = f
       const sources = list.slice().sort((a, b) => Number(!!(b.item.direct || b.item.libraryId)) - Number(!!(a.item.direct || a.item.libraryId)) || a.site.order - b.site.order);
       const cover = list.find(e => /^data:image\//.test(e.item.cover || ''))?.item.cover || list.find(e => e.item.cover)?.item.cover;
       /* 热度: how many sites carry it; 人气: its VNDB ratings; their weight against the words is web/result-rank.js's */
-      const rank = { match:matchOf([...keys], key), votes:votes.get(title), sources:new Set(list.map(e => e.site.name)).size, order };
+      const names = [title, ...list.flatMap(e => e.item.release?.names || [e.item.title || e.item.name]), ...keys];
+      const rank = { features:features(names, query(), fold), votes:votes.get(title), sources:new Set(list.map(e => e.site.name)).size, order };
       return { key:[...keys].sort()[0] || title, title, match, sources, cover, order, rank };
     }).sort((a, b) => compareResults(a.rank, b.rank));
   }
