@@ -491,6 +491,23 @@ test('cover mode on a box found from a short line: the frame spans the box as fa
  assert.deepEqual([column.left,column.right],[900,1100],'vertical text keeps its own box '+JSON.stringify(column));
 });
 
+/* 2026-12-19 (owner: the frame changed size with every line): in one scene (the same dialogue box) the box read again for a line of
+   one, three or two rows keeps the largest extent seen, in 模糊背景 and 玻璃面板 alike; a box elsewhere starts over */
+test('cover mode in one scene: lines of one, three and two rows keep one frame; the box moved, the frame follows it',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t);
+ const found=box=>page.evaluate(box=>window.__megulitChinese.coverPlate({type:'coverPlate',located:{page:false,lines:[],...box},cw:1280,ch:720,reader:'model'}),box).then(()=>settle(page));
+ for(const look of ['blur','panel']){
+  await prefs(page,{coverFrame:true,coverFrameLook:look});
+  const sizes=[];
+  for(const height of [44,128,86]){await found({x:150,y:470,width:980,height});const r=(await seen(page)).hit;sizes.push([r.left,r.top,r.right,r.bottom]);}
+  assert.deepEqual(sizes[1],sizes[2],look+': a line of two rows after one of three keeps the frame '+JSON.stringify(sizes));
+  assert.ok(sizes[1][3]>=sizes[0][3],look+': three rows do not cut the frame '+JSON.stringify(sizes));
+  await found({x:150,y:60,width:980,height:44});
+  const moved=(await seen(page)).hit;
+  assert.ok(moved.bottom<sizes[2][1],look+': the box at the top of the next scene is its own '+JSON.stringify(moved));
+ }
+});
+
 /* 2026-12-19 (owner): the frame of 模糊背景 / 玻璃面板 goes where the user puts it, dragged or with two sliders, the two in step; and
    (owner, the same test) the glass panel's drop shadow read as a dark band at its bottom, like a fault */
 test('cover mode position: a slider and a drag move the frame and its line together and show the same value; closed, the frame is the game\'s again',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{

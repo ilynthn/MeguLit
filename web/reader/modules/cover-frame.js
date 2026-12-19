@@ -292,7 +292,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   if(typeof m.source==='string'&&(m.source===line||m.source!==before))waiting=false;
   if(found!==undefined&&!('located' in m)&&!('plate' in m)&&!('message' in m)){tick();return;}
   /* where the bridge found the box (client device px of a picture cw x ch); its first answer, found or not, lets the frame show */
-  if('located' in m||found===undefined){const f=m.located;found=f&&f.width>0&&f.height>0?wide({...f,cw:m.cw,ch:m.ch}):null;if('located' in m){tick();return;}}
+  if('located' in m||found===undefined){const f=m.located;found=f&&f.width>0&&f.height>0?scene(found,wide({...f,cw:m.cw,ch:m.ch})):null;if('located' in m){tick();return;}}
   if(m.plate===false)plate=null;
   else if(m.jpeg)plate={url:'url("data:image/jpeg;base64,'+m.jpeg+'")',box:{x:m.x,y:m.y,w:m.width,h:m.height}};
   stale=m.stale===true;tick();
@@ -312,6 +312,13 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   const last=rows.length?Math.max(...rows.map(r=>r.y+r.height)):-1,size=rows.length?Math.max(...rows.map(r=>r.height)):0;
   const tight=rows.length>0&&last>=f.y+f.height-Math.max(4,size*.25),low=f.ch>0&&f.y+f.height/2>f.ch/2;
   return {...f,x:margin,width:f.cw-margin*2,...(tight&&low?{height:f.ch-f.y}:{})};}
+ /* 2026-12-19 (owner: the frame changed size from line to line): a box read again where the box before it was (the same dialogue box,
+    the same scene) keeps the largest extent seen on it, so a line with fewer rows does not shrink the frame; a box elsewhere (another
+    scene, the box moved), a page or a column of vertical text starts over */
+ function scene(old,f){const row=x=>x&&x.page!==true&&x.perLine!==true&&x.width>=x.height;
+  if(!row(old)||!row(f)||old.cw!==f.cw||old.ch!==f.ch||Math.abs(old.x-f.x)>f.cw*.02||Math.abs(old.y-f.y)>f.ch*.04)return f;
+  const x=Math.min(old.x,f.x),y=Math.min(old.y,f.y);
+  return {...f,x,y,width:Math.max(old.x+old.width,f.x+f.width)-x,height:Math.max(old.y+old.height,f.y+f.height)-y};}
  /* what the bridge reads (client device px): the box's picture for 像游戏原框, and where the box is on a game without its area; once
     the bridge has found the box, the box sent here is its own and a new one does not start its reads over */
  function ask(withPlate,locate,erase=false){
