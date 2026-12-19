@@ -70,7 +70,7 @@ test('the reader lays out renpy pages like ISLAND and KiriKiri ones',t=>{
   'ToMe_RENPY begin line=2 same=1 nvl=1 x0=120 y0=200 x1=316 y1=200 size=28 sw=1920 sh=1080 n=3','ToMe_RENPY end line=2 same=1 nvl=1 x0=120 y0=200 x1=316 y1=200 size=28 sw=1920 sh=1080 n=3 text=三つ目']);
  for(const m of f.events.splice(0)){if(m.type==='hookPage')model.page(m);else if(m.type==='hookTextPos')model.position(m);else if(typeof m.hookSource==='string'&&m.hookSource)model.source(IslandSource.spoken(m.hookSource),++seq,m.hookSourceLine);}
  assert.deepEqual(model.records.map(r=>[r.source,r.line,r.position?.engine,r.position?.y0,r.position?.sw]),[['一行目\n二行目',2,'renpy_screen_v1',80,1920],['三つ目',4,'renpy_screen_v1',200,1920]]);
- for(const f2 of ['web/reader/modules/island-page.js','core/island-page.js']){const s=read(f2);assert.match(s,/new Set\(\['cs2','krkr','renpy','ocr'\]\)/,f2);assert.match(s,/\(\?:krkr\|renpy\|ocr\)_screen_v1/,f2);}
+ for(const f2 of ['web/reader/modules/island-page.js','core/island-page.js']){const s=read(f2);assert.match(s,/new Set\(\['cs2','krkr','renpy','ocr','nitroplus'\]\)/,f2);assert.match(s,/\(\?:krkr\|renpy\|ocr\|nitroplus\)_screen_v1/,f2);}
  for(const f2 of ['web/reader/modules/hook-reader.js','core/hook-reader.js'])assert.equal((read(f2).match(/\^\(\?:cs2\|krkr\|renpy\|ocr\)\$/g)||[]).length,4,f2);
 });
 

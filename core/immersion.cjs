@@ -82,7 +82,10 @@ class Immersion{
   if(this.frozen())return this.refuse('cover',visible,why);
   if(!visible){if(this.engineLive())return;this.coverHidden=true;this.pending=null;this.set(false,why,'cover');return;}
   if(!this.coverHidden)return;this.coverHidden=false;
-  if(!this.sceneHidden&&!this.windowHidden&&this.skipAt==null)this.set(true,'','cover');
+  /* 2026-12-18 (euphoria, right click hide/show): the line's own text seen back under the frame is the text window back, so the
+     scene probe's window or scene hide it outlived goes with it (that probe watches a paused capture and never reports the return) */
+  this.windowHidden=false;this.sceneHidden=false;
+  if(this.skipAt==null)this.set(true,'','cover');
  }
  scene(visible,why='scene',recover=false){
   if(!this.enabled||typeof visible!=='boolean')return;

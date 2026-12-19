@@ -773,9 +773,10 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
                 try{Emit(new{type="mediaClip",id=id,voiced=voiced,wav=wav,jpeg=jpeg,recording=Audio.Active,audioError=Audio.Error});}catch{}});}
         else if(type=="markerSource"){if(WaitMarker!=null)WaitMarker.SetSource(Str(d,"text"));}
         else if(type=="markerHookDrawn"){if(WaitMarker!=null)WaitMarker.HookDrawn();}
-        else if(type=="coverPlate"){if(TextMask!=null)TextMask.Cover(Bool(d,"on"),(int)Num(d,"x",0),(int)Num(d,"y",0),(int)Num(d,"width",0),(int)Num(d,"height",0),Bool(d,"plate"),Bool(d,"locate"));
+        else if(type=="coverPlate"){if(TextMask!=null)TextMask.Cover(Bool(d,"on"),(int)Num(d,"x",0),(int)Num(d,"y",0),(int)Num(d,"width",0),(int)Num(d,"height",0),Bool(d,"plate"),Bool(d,"locate"),Bool(d,"inplace"));
             /* cover mode on: the game's text under the frame followed from the line up now (CoverTextWatch); off: a frame away
                because the text was gone gives the line back */
+            CoverText.Quick=Bool(d,"on")&&Bool(d,"inplace");
             if(Bool(d,"on"))CoverText.Wake(DateTime.UtcNow);else if(CoverText.Off())Emit(new{type="dialogCover",visible=true,reason="cover off"});}
         else if(type=="source"){if(TextMask!=null)TextMask.SetSource(Str(d,"text"));if(WaitMarker!=null)WaitMarker.SetSource(Str(d,"text"));}
         else if(type=="toggleCover")ToggleCover();
@@ -1035,8 +1036,9 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
     static void ObserveWindow(IntPtr window,int width,int height){
         var schedule=Schedule;if(schedule==null||schedule.ChoicesVisible)return;
         int epoch=schedule.Epoch;bool recovery=Recovering&&schedule.MayRecover;
-        /* paused: only the scene probe's look for the text window it hid itself, after the player's input */
-        if(schedule.Paused&&!recovery){ObserveBoxReturn(window,width,height,schedule,epoch);return;}
+        /* paused (the box hidden, a menu): the scene probe's look for the text window it hid itself, after the player's input; else
+           the cover text check, to see the line's text come back */
+        if(schedule.Paused&&!recovery){if(!ObserveBoxReturn(window,width,height,schedule,epoch)&&schedule.Allows(CaptureSchedule.Use.Presence)&&CoverDue()&&Interlocked.CompareExchange(ref ObservationBusy,1,0)==0)ObserveCover(window,width,height,schedule,epoch);return;}
         if(recovery&&!schedule.RecoveryDue)return;
         if(Interlocked.CompareExchange(ref ObservationBusy,1,0)!=0)return;
         CaptureSchedule.Use use;CaptureSchedule.FrameGroup group;bool first;
@@ -1103,9 +1105,10 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         return true;
     }
     // 2026-12-18 cover mode: the game's text under the frame (CoverTextWatch, ported from GameSentenceMiner's presence check), read
-    // every CoverTextWatch.IntervalMs while cover mode is on and a line is up, on a scene frame when one is taken anyway, else on
-    // its own capture of the frame's area (Use.Presence: one frame per check, any number per page, never while the page is paused
-    // or skipping; a 960 x 160 box of a 1280 x 720 game measured 1.8 ms against 3-5 ms for the whole client area).
+    // every CoverTextWatch.IntervalMs (QuickMs in place) while cover mode is on and a line is up, on a scene frame when one is taken
+    // anyway, else on its own capture of the frame's area (Use.Presence: one frame per check, any number per page, never while
+    // skipping; while the page is paused too, the box hidden, since only this check sees the line's text come back; a 960 x 160
+    // box of a 1280 x 720 game measured 1.8 ms against 3-5 ms for the whole client area).
     static CaptureSchedule.FrameGroup CoverFrames;
     static bool CoverDue(){var mask=TextMask;return mask!=null&&!MenuOpen&&!LookupOpen&&Target!=IntPtr.Zero&&!IsIconic(Target)&&CoverText.Due(DateTime.UtcNow,mask.CoverArea);}
     // picture: the game's client area from origin (all of it, or the frame's part)

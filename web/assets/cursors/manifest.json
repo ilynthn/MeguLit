@@ -72,6 +72,46 @@
         10
       ],
       "fallback": "zoom-out"
+    },
+    "move": {
+      "file": "move.svg",
+      "hotspot": [
+        12,
+        12
+      ],
+      "fallback": "move"
+    },
+    "resize-ew": {
+      "file": "resize-ew.svg",
+      "hotspot": [
+        12,
+        12
+      ],
+      "fallback": "ew-resize"
+    },
+    "resize-ns": {
+      "file": "resize-ns.svg",
+      "hotspot": [
+        12,
+        12
+      ],
+      "fallback": "ns-resize"
+    },
+    "resize-nwse": {
+      "file": "resize-nwse.svg",
+      "hotspot": [
+        12,
+        12
+      ],
+      "fallback": "nwse-resize"
+    },
+    "resize-nesw": {
+      "file": "resize-nesw.svg",
+      "hotspot": [
+        12,
+        12
+      ],
+      "fallback": "nesw-resize"
     }
   }
 }

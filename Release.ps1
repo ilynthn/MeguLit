@@ -322,6 +322,10 @@ $vcFiles = New-VcRuntimeReleaseFiles $work
 . (Join-Path $Root 'tools/package-text-detect.ps1')
 $detectFiles = New-TextDetectReleaseFiles $work
 foreach ($n in $detectFiles.Keys) { $vcFiles[$n] = $detectFiles[$n] }
+# 2026-12-18 cover mode in place, its text erase model (AOT): the same way
+. (Join-Path $Root 'tools/package-text-erase.ps1')
+$eraseFiles = New-TextEraseReleaseFiles $work
+foreach ($n in $eraseFiles.Keys) { $vcFiles[$n] = $eraseFiles[$n] }
 foreach($n in $prevNames){if($vcFiles.ContainsKey($n)){continue};if($dropped -contains $n){Write-Host "  dropped deleted $n"}else{[void]$names.Add($n)}}
 $noticeFeed = 'site/public/assets/updates.json'
 $noticeEntry = 'setup/site-updates.json'
@@ -333,7 +337,7 @@ foreach($f in (git ls-files --cached --others --exclude-standard core services w
 # Prebuilt native helpers added after the previous package (not tracked: *.dll is ignored); E293 scene capture.
 # E301 Ren'Py positions: the DLLs run native/MeguLitRenpy.py, which must ship next to them.
 # E297 cold run helpers (built by Build.ps1, *.exe is not tracked).
-foreach($f in 'native/MeguLitFontDot32.dll','native/MeguLitFontDot64.dll','native/ColdCapture32.exe','native/ColdCapture64.exe','native/ColdDesk.exe','native/MeguLitLaunch32.exe','native/MeguLitLaunch64.exe','native/RuntimeHarvest.exe','native/MeguLitScn32.dll','native/MeguLitScn64.dll','native/MeguLitDpDecline32.dll','native/MeguLitDpDecline64.dll','native/MeguLitKrkr32.dll','native/MeguLitKrkr64.dll','native/MeguLitRenpy32.dll','native/MeguLitRenpy64.dll','native/MeguLitRenpy.py','native/MeguLitFont32.dll','native/MeguLitFont64.dll','native/MeguLitGpu32.dll','native/MeguLitGpu64.dll','native/MeguLitBorderless32.dll','native/MeguLitBorderless64.dll','native/MeguLitBorderlessLaunch32.exe','native/MeguLitBorderlessLaunch64.exe','native/MeguLitCompositor.exe','native/megulithook/MeguLitHook32.dll','native/megulithook/MeguLitHook64.dll','native/text-detect/LICENSE','native/text-detect/NOTICE.md'){if(Test-Path -LiteralPath (Join-Path $Root $f)){[void]$names.Add($f)}}
+foreach($f in 'native/MeguLitFontDot32.dll','native/MeguLitFontDot64.dll','native/ColdCapture32.exe','native/ColdCapture64.exe','native/ColdDesk.exe','native/MeguLitLaunch32.exe','native/MeguLitLaunch64.exe','native/RuntimeHarvest.exe','native/MeguLitScn32.dll','native/MeguLitScn64.dll','native/MeguLitDpDecline32.dll','native/MeguLitDpDecline64.dll','native/MeguLitKrkr32.dll','native/MeguLitKrkr64.dll','native/MeguLitRenpy32.dll','native/MeguLitRenpy64.dll','native/MeguLitRenpy.py','native/MeguLitFont32.dll','native/MeguLitFont64.dll','native/MeguLitGpu32.dll','native/MeguLitGpu64.dll','native/MeguLitBorderless32.dll','native/MeguLitBorderless64.dll','native/MeguLitBorderlessLaunch32.exe','native/MeguLitBorderlessLaunch64.exe','native/MeguLitCompositor.exe','native/megulithook/MeguLitHook32.dll','native/megulithook/MeguLitHook64.dll','native/text-detect/LICENSE','native/text-detect/NOTICE.md','native/text-erase/LICENSE','native/text-erase/NOTICE.md'){if(Test-Path -LiteralPath (Join-Path $Root $f)){[void]$names.Add($f)}}
 $signable = @(Get-ReleaseSignablePaths $Root)
 foreach ($f in $signable) {
   if (-not (Test-Path -LiteralPath (Join-Path $Root $f))) { throw "Missing release binary: $f" }
@@ -405,7 +409,7 @@ try{
 }finally{$out.Dispose();$old.Dispose();Remove-Item -LiteralPath $seedIndex -Force -ErrorAction SilentlyContinue}
 $check=[IO.Compression.ZipFile]::OpenRead($zipPath)
 try {
- foreach ($required in 'Install MeguLit.cmd','setup/setup-vc-runtime.ps1','setup/setup-runtime.ps1','setup/vc-runtime.json','setup/vc_redist.x64.exe','native/text-detect/ch_PP-OCRv4_det_infer.onnx') {
+ foreach ($required in 'Install MeguLit.cmd','setup/setup-vc-runtime.ps1','setup/setup-runtime.ps1','setup/vc-runtime.json','setup/vc_redist.x64.exe','native/text-detect/ch_PP-OCRv4_det_infer.onnx','native/text-erase/aot.onnx') {
   if (-not $check.GetEntry("MeguLit/$required")) { throw "Package has no $required (setup prerequisite)" }
  }
 } catch { $check.Dispose(); throw }

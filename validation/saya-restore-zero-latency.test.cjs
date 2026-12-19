@@ -663,3 +663,22 @@ test('in the Chinese build the page read by OCR is shown as its Japanese line, w
   const paired = events.filter(e => e.type === 'hookPatchTranslation').map(e => [String(e.japanese).trim(), String(e.chinese).trim()]);
   assert.deepEqual(paired, [[ja.hold, zh.hold]], 'with the patch\'s Chinese as its translation');
 });
+
+/* 2026-12-19 (owner, 沙耶の唄 cover mode: 「遮盖模式用不了这个 NVL 游戏」): a hidden Nitroplus page tells the reader's page where each
+   paragraph lies and when the page starts over, as KiriKiri and Ren'Py pages do, so the reader window keeps the page's earlier
+   paragraphs in their places and the cover frame lies on the page's text area */
+test('hidden Nitroplus paragraphs join the reader page in their places; a cleared page starts over', async t => {
+  const {draw,events} = await drawing(t,true,'-page');
+  draw(ja.intro,0,120);
+  draw(ja.friend,0,156);
+  draw(ja.table,0,192);
+  const pages=()=>events.filter(m=>m.type==='hookPage'&&m.engine==='nitroplus'),spots=()=>events.filter(m=>m.type==='hookTextPos'&&m.engine==='nitroplus_screen_v1');
+  assert.deepEqual(pages().map(m=>m.same),[false,true,true],'three paragraphs on one page');
+  assert.deepEqual(spots().map(m=>[m.y0,m.sw,m.sh]),[[176,800,600],[212,800,600],[248,800,600]],'each where the game drew it');
+  const said=events.filter(m=>m.hookSource&&m.hookSourceEngine==='nitroplus');
+  assert.deepEqual(said.map(m=>m.hookSourceLine),pages().map(m=>m.line),'the page line is the line read');
+  assert.deepEqual(spots().map(m=>m.token),pages().map(m=>m.token));
+  draw(ja.hold,0,12);
+  assert.equal(pages().at(-1).same,false,'back at the top of the box: a new page');
+  assert.ok(pages().at(-1).line>pages().at(-2).line);
+});

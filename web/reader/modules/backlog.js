@@ -110,7 +110,7 @@
  const style=document.createElement('style');style.textContent=String.raw`
  .megulit-backlog{--log-accent:var(--theme-primary,#e0495a);position:fixed;z-index:2147482500;inset:0;margin:auto;width:min(var(--log-w,800px),var(--log-max-w,calc(100vw - 32px)));height:min(var(--log-h,88vh),calc(100vh - 32px));display:flex;flex-direction:column;box-sizing:border-box;border-radius:18px;border:1px solid color-mix(in srgb,var(--theme-text,#eee) 10%,transparent);background:linear-gradient(180deg,color-mix(in srgb,color-mix(in srgb,var(--theme-surface,#18181b) 92%,var(--log-accent) 8%) var(--log-bg,97%),transparent) 0,color-mix(in srgb,var(--theme-surface,#18181b) var(--log-bg,97%),transparent) 140px);color:var(--theme-text,#e8e9ec);box-shadow:0 24px 70px rgba(0,0,0,.45);font:14px/1.6 "Microsoft YaHei UI","Yu Gothic UI",sans-serif;overflow:hidden;-webkit-app-region:no-drag;pointer-events:auto}
  body.megulit-ui-translation .megulit-backlog{box-shadow:none} .megulit-backlog:focus,.megulit-backlog:focus-visible{outline:none!important}
- .megulit-backlog header{cursor:move;touch-action:none;user-select:none}
+ .megulit-backlog header{cursor:var(--mg-cursor-move,move);touch-action:none;user-select:none}
  .megulit-backlog header :is(input,button){cursor:pointer} .megulit-backlog header input{cursor:text}
  .megulit-backlog.megulit-log-dragging{will-change:transform} .megulit-backlog.megulit-log-dragging header{cursor:grabbing}
  /* Frosted glass: the bridge's native glass window blurs the game and desktop, but MeguLit's own text is drawn in this
@@ -138,12 +138,7 @@
  .megulit-backlog header button{all:unset;flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:9px;cursor:pointer;color:var(--theme-textSecondary,#aaa);transition:background .12s,color .12s}
  .megulit-backlog header button:hover{background:color-mix(in srgb,var(--theme-text,#eee) 8%,transparent);color:var(--theme-text,#eee)}
  .megulit-backlog svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
- .megulit-backlog .megulit-log-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 14px 18px;border-top:1px solid color-mix(in srgb,var(--theme-text,#eee) 7%,transparent);scrollbar-width:auto!important;scrollbar-color:auto!important;mask-image:linear-gradient(transparent 0,#000 14px)}
- .megulit-backlog .megulit-log-list::-webkit-scrollbar{display:block!important;width:10px!important;background:transparent!important}
- .megulit-backlog .megulit-log-list::-webkit-scrollbar-track,.megulit-backlog .megulit-log-list::-webkit-scrollbar-corner{background:transparent!important;border:0!important;box-shadow:none!important}
- .megulit-backlog .megulit-log-list::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--theme-text,#eee) 24%,transparent)!important;border:3px solid transparent!important;background-clip:padding-box!important;border-radius:12px!important;min-height:36px;box-shadow:none!important}
- .megulit-backlog .megulit-log-list::-webkit-scrollbar-thumb:hover{background-color:color-mix(in srgb,var(--log-accent) 65%,transparent)!important}
- .megulit-backlog .megulit-log-list::-webkit-scrollbar-button{display:none!important;width:0!important;height:0!important}
+ .megulit-backlog .megulit-log-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 14px 18px;border-top:1px solid color-mix(in srgb,var(--theme-text,#eee) 7%,transparent);mask-image:linear-gradient(transparent 0,#000 14px)}
  .megulit-log-item{position:relative;display:grid;grid-template-columns:var(--log-name-w,92px) 1fr;column-gap:16px;padding:14px 64px 14px 14px;border-radius:12px;transition:background .15s}
  :is(.megulit-backlog,.megulit-log-preview)[data-no-name] .megulit-log-item{grid-template-columns:1fr}
  :is(.megulit-backlog,.megulit-log-preview)[data-no-name] .megulit-log-name{display:none}

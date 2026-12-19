@@ -1,0 +1,4 @@
+# WHITE ALBUM2 (白色相簿2): the first line after a scene change, recorded at 30 fps in a live test (2026-12-18). Its box fades in, then
+# the game types the line out, each character fading in; only the pictures the bridge's reads land on are kept.
+# name|ms@frame,... (ms after the line arrived)|box x,y,w,h|characters
+wa2-scene|233.3@wa2-scene-08.jpg,266.7@wa2-scene-09.jpg,300.0@wa2-scene-10.jpg,400.0@wa2-scene-13.jpg,466.7@wa2-scene-15.jpg,566.7@wa2-scene-18.jpg,633.3@wa2-scene-20.jpg,700.0@wa2-scene-22.jpg,800.0@wa2-scene-25.jpg,866.7@wa2-scene-27.jpg,1000.0@wa2-scene-31.jpg|0,20,1080,190|54

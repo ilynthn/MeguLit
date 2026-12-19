@@ -153,7 +153,10 @@
   }
   // The pending translation reserves space using earlier lines. It is not the height of this translation.
   // Measure the actual output at its live width, with the Japanese already pinned in normal flow.
-  function fitTranslation(cn,limit,win,client,engineBox){
+  /* one row of the translation at its present size, with its padding (b.translationRows gives it back as one row) */
+  const oneRow=cn=>{const cs=w.getComputedStyle(cn);return (parseFloat(cs.lineHeight)||(parseFloat(cs.fontSize)||16)*1.4)+(parseFloat(cs.paddingTop)||0)+(parseFloat(cs.paddingBottom)||0)+.5;};
+  /* stay: the translation keeps its place under the line (cover mode in place, cover-frame.js): never moved above it */
+  function fitTranslation(cn,limit,win,client,engineBox,stay=false){
    let next=1,cap=0,offset=0;
    const cnRow=cn?.closest('.megulit-cn-row');
    const scrolledTo=cn?.scrollTop||0;
@@ -221,6 +224,10 @@
       next=min;
       const smallest=measureAt(min);
       cap=b.translationRows(cn,at-smallest.top);
+      /* 2026-12-18 live test (WHITE ALBUM2, cover mode in place, a line of three rows): with no room for a row under the line the
+         translation went above it, onto the scene with nothing under it. In place it stays in the box under the line: a row of it at
+         least, the rest scrolled with the wheel (the owner: 放不下就原位露一两行，下沿渐隐，可以滚轮看，不搬到上方，不挪到框外) */
+      if(!cap&&stay)cap=b.translationRows(cn,oneRow(cn));
       if(!cap){
        // Restore the user width, pitch and size when moving above. A compact trial
        // must not widen the next line or change the position of the Japanese.
@@ -315,8 +322,10 @@
     // translationLimit already clips to the client, viewport and button strip. Only a
     // measured box has its own padding. A decorative margin must not cost a full row.
     const inset=engineBox?parseFloat(w.getComputedStyle(win).paddingInlineStart)||0:0;
-    const limit=Math.min(edge,client.bottom-inset,w.innerHeight-inset,b.textPlaceDialogueBottom?.(win)??Infinity);
-    fitTranslation(cn,limit,win,client,engineBox);return;
+    /* cover mode in place (cover-frame.js): the translation lies in the game's dialogue box, under the line drawn on its rows */
+    const inPlace=b.coverFrameInPlace?.()||null;
+    const limit=Math.min(edge,client.bottom-inset,w.innerHeight-inset,b.textPlaceDialogueBottom?.(win)??Infinity,inPlace?.bottom??Infinity);
+    fitTranslation(cn,limit,win,client,engineBox,!!inPlace);return;
    }
    /* measured with the current shift taken out, so moving up is decided again from the real place */
    const m=measure(win);if(!m)return;const box={top:m.top-shift,bottom:m.bottom-shift};
