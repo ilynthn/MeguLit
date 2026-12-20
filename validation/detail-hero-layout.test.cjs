@@ -96,7 +96,7 @@ async function assertMemoriesScrollbars(page){
  for(const [index,thumb] of ['rgba(255, 255, 255, 0.42)','rgba(0, 0, 0, 0.38)'].entries()){
   assert.deepEqual(results[index][0],['auto','auto','12px','12px',thumb],'horizontal ending list');
   assert.deepEqual(results[index][1],['auto','auto','12px','12px',thumb],'vertical memories viewport');
-  assert.deepEqual(results[index][2].slice(0,4),['none','auto','0px','0px'],'selection overlay');
+  assert.deepEqual(results[index][2],['auto','auto','12px','12px',thumb],'selection overlay');
  }
 }
 
