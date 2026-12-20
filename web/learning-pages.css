@@ -219,6 +219,9 @@ html:not(#lp1):not(#lp2):not(#lp3):not(#lp4):not(#lp5):not(#lp6):not(#lp7):not(#
 & #learning-content h2.sp-big{--sp-base:clamp(30px,2.6vw,40px);margin:8px 0 0;font-weight:700!important;line-height:1.4!important;letter-spacing:.01em;text-shadow:none}
 & #learning-content .sp-big:not(.sp-big-long) :is(.sp-row,.sp-mask){display:inline;white-space:normal;padding-left:0}
 & #learning-content h2.sp-big:not(.sp-big-long){text-wrap:pretty;max-width:36em}
+/* Give single-kanji and multi-kanji readings the same inline baseline. */
+& #learning-content .sp-big:not(.sp-big-long) :is(.u,.sp-mask){display:inline;vertical-align:baseline;padding:0}
+& #learning-content h2.sp-big:not(.sp-big-long)[data-exr]{line-height:calc(1.2 + 2 * var(--exr-rt,.5))!important}
 & #learning-content .sp-big .u.em{background-size:100% 2px;background-image:linear-gradient(var(--mgc-gold),var(--mgc-gold))}
 & #learning-content .sp-meta{margin:16px 0 0;max-width:none}
 & #learning-content .sp-zh{font:400 var(--fs-sub)/var(--lh-sub) var(--nav-sans,sans-serif)!important;color:var(--mgc-ink)}
