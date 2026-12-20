@@ -108,6 +108,7 @@ async function httpFile(net, url, info, signal) {
 }
 
 async function provider(config, signal, transport) {
+  if (['website','searchgal'].includes(config.protocol)) throw error('ADDRESS');
   if (config.protocol === 'site-index') return require('./site-index.cjs').open(config,signal,httpFile,transport);
   if (config.protocol === 'smb') return smb(config);
   const net = transport || client(config);

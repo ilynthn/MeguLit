@@ -57,6 +57,7 @@ class Aggregate {
   host() { try { return new URL(this.address).host; } catch { return String(this.address); } }
   start(query) {
     const keyword = String(query || '').trim().slice(0, 100);
+    if (!this.address) throw connections.error('ADDRESS');
     if (!keyword) throw connections.error('FORMAT');
     for (const [id, s] of this.sessions) if (Date.now() - s.at > LIMIT.idle) this.cancel(id);
     if (this.sessions.size >= LIMIT.sessions) this.cancel(this.sessions.keys().next().value);
@@ -194,7 +195,18 @@ async function fetchWork(service, request) {
 }
 
 async function handle(service, request) {
-  const aggregate = service.aggregate ??= new Aggregate(service.searchgal);
+  if (!service.aggregate && request.operation==='aggregate_search' && !request.cursor) {
+    let options=service.searchgal;
+    if (!options) {
+      const [saved]=connections.list(service.root,['searchgal']);
+      if ((!saved && !service.sources?.search) || !service.sites.accepted()) return { groups:[], total:0, completed:0, done:true, cursor:null, error:null, configured:false };
+      options={address:saved ? service.config(saved.id).address : service.sources.search};
+    }
+    service.aggregate=new Aggregate(options);
+  }
+  const aggregate=service.aggregate;
+  if (!aggregate && request.operation==='aggregate_cancel') return {cancelled:false};
+  if (!aggregate && request.operation==='aggregate_search') throw connections.error('EXPIRED');
   const { operation } = request;
   if (operation === 'aggregate_search') {
     const cursor = request.cursor || aggregate.start(request.query);

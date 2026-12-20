@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-const sites = require('./site-index.json');
+const sites = require('../source-config.cjs').current.indexes;
 const { setTimeout: delay } = require('node:timers/promises');
 const { entry, remotePath, relativeURL } = require('./paths.cjs');
 const { error, client, refusal } = require('../remote-connections.cjs');

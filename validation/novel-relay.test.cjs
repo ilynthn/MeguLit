@@ -13,7 +13,7 @@ const route = url => 'https://api.megulit.com/novel/fetch?url=' + encodeURICompo
 test('relay 只放行搜索白名单、目录和章节，规范化键和三档有效期', async () => {
   const { target } = await import('../relay/src/novel-fetch.js');
   for (const url of [toc + '../', toc + '7/extra', toc + '?p=0', toc + '#a', toc + '%2F', toc.replace('https:', 'http:'),
-    'https://ncode.syosetu.com@invalid.test/n1234ab/', 'https://www.linovelib.com/novel/1/', api + '&out=json',
+    'https://ncode.syosetu.com@invalid.test/n1234ab/', 'https://www.linovelib.invalid/novel/1/', api + '&out=json',
     api + '&lim=21', api + '&st=2', api + '&of=bad', api + '&order=bad', api + '&callback=a', api + '&word=%00',
     api + '&ncode=n1234ab&word=bad', api.replace('json', 'yaml')]) assert.equal(target(url), null, url);
   assert.equal(target(toc + '?p=3').ttl, 3600);
