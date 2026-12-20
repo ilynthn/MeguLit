@@ -88,15 +88,26 @@ function open(config,signal,httpFile,transport) {
   const urlFor=key=>relativeURL(root,'/'+absolute(key)).href;
   const network=address=>transport || client({address,auth:'none',protocol:'site-index',publicOnly:true},s=>throttle(site,s||signal));
   const get=async (url,accept='text/html')=>(await network(root).request(url,{signal,accept})).bytes.toString('utf8');
-  // The site's own signing route answers with a redirect to a presigned storage link (shinnku: Backblaze B2, valid 4 hours).
+  // The current link uses a blob ID and names the file in f. Older mirrors still use B2.
   async function signedLink(rule,key,name,s) {
-    const res=await network(root).stream(new URL(rule.route+key.split('/').map(encodeURIComponent).join('/'),root).href,{credentials:false,follow:false,signal:s});
-    res.body.destroy();
+    const request=async path=>{
+      const res=await network(root).stream(new URL(path,root).href,{credentials:false,follow:false,signal:s});
+      res.body.destroy();
+      return res;
+    };
+    const encoded=key.split('/').map(encodeURIComponent).join('/');
+    let res=rule.fileRoute && await request(rule.fileRoute+encoded.slice(encoded.indexOf('/')+1));
+    const legacy=!res || res.status===404;
+    if (legacy) res=await request(rule.route+encoded);
     if (![301,302,303,307,308].includes(res.status)) throw error(res.ok?'FORMAT':refusal(res.status,true));
     let url;
     try { url=new URL(res.headers.get('location')); } catch { throw error('FORMAT'); }
-    if (url.protocol!=='https:' || url.username || url.password || url.hash || !url.searchParams.has('X-Amz-Signature') ||
-        !rule.hosts.some(h=>url.hostname===h || url.hostname.endsWith('.'+h)) || decodeURIComponent(url.pathname.split('/').pop())!==name) throw error('FORMAT');
+    if (url.protocol!=='https:' || url.port || url.username || url.password || url.hash) throw error('FORMAT');
+    if (legacy) {
+      if (!url.searchParams.get('X-Amz-Signature') || !rule.hosts.some(h=>url.hostname===h || url.hostname.endsWith('.'+h)) ||
+          decodeURIComponent(url.pathname.split('/').pop())!==name) throw error('FORMAT');
+    } else if (url.hostname!==rule.fileHost || !url.pathname.startsWith('/blobs/') ||
+        !url.searchParams.get('k') || !url.searchParams.get('e') || url.searchParams.get('f')!==name) throw error('FORMAT');
     return url.href;
   }
   if (site.id==='moyu') return require('./moyu.cjs').open({site,base,root,get,network,httpFile,signal});

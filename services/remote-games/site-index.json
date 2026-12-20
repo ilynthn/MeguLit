@@ -7,7 +7,7 @@
     "listing": {"field":"inode", "folder":"folder", "file":"file"},
     "search": {"route":"/search", "query":"q", "field":"answer", "paths":{"合集系列/浮士德galgame游戏合集/":"galgame0/", "0/":"shinnku/0/", "zd/":"shinnku/zd/"}},
     "downloads": {"shinnku/":"https://zd.shinnku.top/file/shinnku/"},
-    "signed": {"galgame0/": {"route":"/api/r2/download-url/", "hosts":["backblazeb2.com"]}},
+    "signed": {"galgame0/": {"fileRoute":"/api/download/faust/", "fileHost":"cdn.galgame.download", "route":"/api/r2/download-url/", "hosts":["backblazeb2.com"]}},
     "intervalMs": 1000
   },
   {

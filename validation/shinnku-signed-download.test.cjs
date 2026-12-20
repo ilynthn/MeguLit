@@ -29,7 +29,7 @@ const reply = (status,headers,body='') => ({ status,ok:status>=200&&status<300,h
 
 // The site as it answers today: the file page links galgamedownload.date with the placeholder X-Amz-Signature=1,
 // the firewall there answers 403 missing_sig, and /api/r2/download-url/<path> redirects to a presigned B2 link.
-function site({ payload, uses = Infinity, signing = 302, busy = new Set() }) {
+function site({ payload, uses = Infinity, signing = 302, current = false, busy = new Set() }) {
   const log = [], live = new Map();
   let issued = 0, asked = 0;
   const page = '<a class="text-primary" target="_blank" href="https://galgamedownload.date/%60%E3%80%90%E5%90%88%E9%9B%86%E7%B3%BB%E5%88%97%E3%80%91/'+
@@ -43,6 +43,14 @@ function site({ payload, uses = Infinity, signing = 302, busy = new Set() }) {
       const u = new URL(url), method = opts.method || 'GET';
       log.push(method+' '+u.hostname+u.pathname.slice(0,24)+(u.searchParams.has('X-Amz-Signature') ? '?sig='+u.searchParams.get('X-Amz-Signature') : ''));
       assert.equal(opts.credentials,false);
+      if (u.hostname === 'www.shinnku.com' && u.pathname.startsWith('/api/download/faust/')) {
+        assert.equal(opts.follow,false);
+        assert.equal(decodeURIComponent(u.pathname),'/api/download/faust/'+name);
+        if (!current) return reply(404,{});
+        const k = 's'+(++issued); live.set(k,uses);
+        return reply(302,{location:'https://cdn.galgame.download/blobs/80/sample?e=123&k='+k+'&f='+encodeURIComponent(name)});
+      }
+      if (current && u.hostname === 'www.shinnku.com') return reply(404,{});
       if (u.hostname === 'www.shinnku.com' && u.pathname.startsWith('/api/r2/download-url/')) {
         assert.equal(opts.follow,false);
         assert.equal(decodeURIComponent(u.pathname.slice('/api/r2/download-url/'.length)),'galgame0/'+name);
@@ -51,9 +59,9 @@ function site({ payload, uses = Infinity, signing = 302, busy = new Set() }) {
         return reply(302,{ location:'https://'+storage+'/%60%E3%80%90%E5%90%88%E9%9B%86%E7%B3%BB%E5%88%97%E3%80%91/'+
           encodeURIComponent(name).replace(/\(/g,'%28').replace(/\)/g,'%29')+'?X-Amz-Expires=14400&X-Amz-Signature='+sig });
       }
-      const sig = u.searchParams.get('X-Amz-Signature');
+      const sig = u.searchParams.get(current?'k':'X-Amz-Signature');
       if (u.hostname === 'galgamedownload.date') return reply(403,{'content-type':'text/plain','x-auth-reason':'missing_sig'},'missing_sig');
-      assert.equal(u.hostname,storage);
+      assert.equal(u.hostname,current?'cdn.galgame.download':storage);
       // B2 when the account every shinnku visitor shares is over its request rate
       if (busy.has(++asked)) return reply(503,{'content-type':'application/xml'},'<Error><Code>SlowDown</Code><Message>Your account has made too many requests; try again later.</Message></Error>');
       // A presigned GET does not cover HEAD; an expired signature is a 403 like a missing one.
@@ -141,7 +149,9 @@ test('storage that answers 503 SlowDown in runs is asked again, and one connecti
 });
 
 test('the signing route may only redirect to the configured storage host with a signature for the same file',async t=>{
-  for (const location of ['https://evil.example/'+encodeURIComponent(name)+'?X-Amz-Signature=a',
+  for (const location of [
+    'https://cdn.galgame.download/blobs/80/sample?e=123&k=a&f=other.zip',
+    'https://cdn.galgame.download/blobs/80/sample?e=123&f='+encodeURIComponent(name),'https://evil.example/'+encodeURIComponent(name)+'?X-Amz-Signature=a',
     'https://'+storage+'/'+encodeURIComponent(name),
     'https://'+storage+'/other.rar?X-Amz-Signature=a',
     'http://'+storage+'/'+encodeURIComponent(name)+'?X-Amz-Signature=a']) {
@@ -151,4 +161,10 @@ test('the signing route may only redirect to the configured storage host with a 
     });
     await assert.rejects(source.file({ path:'/'+name,name,size:10 }),/HOSTED_FORMAT/,location);
   }
+});
+
+test('真红当前文件入口能取得同名文件并在链接失效后继续传输',async t=>{
+  const {payload,job}=await install(t,{current:true,uses:1});
+  assert.equal(job.status,'done',job.reason);
+  assert.equal(job.received,payload.length);
 });
