@@ -92,7 +92,8 @@ async function openSettings(p){
  await p.locator('.megulit-cn-dialog[open] [data-menu-key=misc]').first().click();
  await p.waitForSelector('[data-menu-category=misc]>.megulit-look',{state:'attached'});
  const tab=p.locator('[data-ac-id=appearance] [data-ac-key=capsule]');
- if(await tab.count())await tab.click();
+ await tab.click();
+ await p.locator('[data-cap-size-value=l]').waitFor({state:'visible'});
 }
 
 reader('Alt+T previews the capsule, cancels edits and commits only the confirmed work on reload',async p=>{
