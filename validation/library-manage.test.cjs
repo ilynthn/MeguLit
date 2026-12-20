@@ -139,6 +139,7 @@ async function openLibrary(t, seed) {
   }
   const service = startService(root), real = service.call;
   service.call = (request, ms) => {
+    if (request.action === 'sentences') return Promise.resolve([{ id: 1, game_id: 'game-a', text: '朝が来た。', created_at: 123456789 }]);
     if (request.action === 'learning_level') return Promise.resolve({ level: 'N3' });
     if (request.action === 'learning_goal') return Promise.resolve({ goal: { goals: ['fun'] } });
     return request.action === 'game_enrich' ? real({ ...request, action: 'game_detail' }, ms) : real(request, ms);
@@ -713,4 +714,27 @@ test('左栏状态学 Bangumi：想玩 / 在玩 / 玩过 / 搁置 / 抛弃一直
   /* 点「在玩」照旧按它筛 */
   await edge.evaluate("document.querySelector('#library-results .lm-side [data-filter-facet=libraryStatus][data-filter-key=playing]').click();1");
   await until("document.querySelectorAll('#library-results .lm-grid [data-member-id]').length === 1", '按「在玩」筛出一部');
+});
+
+test('学习作品书架在当前库打开收录句子，前进后退保留书架位置和详情标签', async t => {
+  const {edge, until} = await openLibrary(t);
+  await edge.evaluate("window.__megulitGo('learning','sentences');1");
+  await until("!!document.querySelector('[data-sp-game]')", '作品书架');
+  const top = await edge.evaluate("(()=>{const m=document.querySelector('#main');m.scrollTop=180;return m.scrollTop})()");
+  const shelf = "document.querySelector('[data-sp-game]').click();1";
+  const selected = "document.querySelector('[data-detail-tab=sentences]')?.getAttribute('aria-selected')==='true'";
+  await edge.evaluate(shelf);
+  await until(selected, '收录句子');
+  assert.equal(await edge.evaluate("!!document.querySelector('.lm-side')"), true, '标准库应保留侧栏');
+  await edge.evaluate("document.querySelector('[data-nav-step=\"-1\"]').click();1");
+  await until("!!document.querySelector('[data-sp-game]')", '返回作品书架');
+  assert.equal(await edge.evaluate("document.querySelector('#main').scrollTop"),top);
+  await edge.evaluate("document.querySelector('[data-nav-step=\"1\"]').click();1");
+  await until(selected, '前进回到收录句子');
+  await edge.evaluate("localStorage.setItem('megulit-library-edition','old');window.__megulitGo('learning','sentences');1");
+  await until("!!document.querySelector('[data-sp-game]')", '原创库的书架');
+  await edge.evaluate(shelf);
+  await until(selected, '原创库的收录句子');
+  assert.ok(await edge.evaluate("parseFloat(getComputedStyle(document.querySelector('[data-detail-tab=sentences]')).paddingLeft)>=10"), '独立详情的每个标签应有内边距');
+  assert.equal(await edge.evaluate("!!document.querySelector('.lm-side')"),false);
 });

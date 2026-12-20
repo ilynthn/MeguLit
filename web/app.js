@@ -844,7 +844,7 @@ registerLibraryDetail({
         onReading:(id,open)=>{if(!isCurrent())return;const state=itemState({type:'book',id,reading:open});if(open)pageNav.push(state);else pageNav.replace(state);},
         onSelectBook:id=>{if(isCurrent()&&id!==item.id)openBookPage(id);},seriesOf:id=>comicSeries(libraryBooks,libraryStacks,readShelfLayout().standalone).series.find(group=>group.books.some(book=>book.bookId===id))||null,
       openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');}})
-   : renderGameDetail(box,item.id,'',isCurrent,back,refresh);
+   : renderGameDetail(box,item.id,item.tab||'',isCurrent,back,refresh);
   pending.then(cleanup=>{if(isCurrent())stop=cleanup;else cleanup?.();}).catch(error=>{
    if(isCurrent()){box.textContent=errorMessage(error);console.warn('library detail',error);}
   });
@@ -1264,7 +1264,7 @@ async function elevationPrompt(){
  bindElevationAction(dialog,api,state,w);
 }
 window.addEventListener('megulit:hook-permission',()=>{elevationPrompt().catch(()=>{});});
-function gameDetail(id){if(!model.games.some(game=>game.id===id))return;if(openInLibrary({type:'game',id}))return;gameOrigin=route==='home'?'home':route==='series'?'series':'library';selectedGameId=id;navigate('game');
+function gameDetail(id,{tab=''}={}){if(!model.games.some(game=>game.id===id))return;if(openInLibrary({type:'game',id,...(tab?{tab}:{})}))return;gameTab=tab;gameOrigin=route==='home'?'home':route==='series'?'series':'library';selectedGameId=id;navigate('game');
  }
 
 const libraryActions={
@@ -1488,11 +1488,13 @@ async function learning(token){
   /* 2026-11-14 a failing review (Anki HUD) shows its own retry inside the tab; it never takes the whole learning page down */
   if(subtab==='review'){try{await review(token,target);}catch(error){console.error('learning review',error);learningFailed(target,error,token);}
    if(token===pageToken){try{enhanceSelects(target);}catch(error){console.error('learning review selects',error);}commit();}return;}
-  if(subtab==='sentences'){try{const {mountSentences}=await import('./sentences-page.js');if(token!==pageToken)return;await mountSentences(target,{api,locale,esc,
+  if(subtab==='sentences'){const scroll=pageNav.take()?.state?.shelfScroll||0;
+   const rememberShelf=()=>pageNav.replace({shelfScroll:slot.closest('.main').scrollTop});
+   try{const {mountSentences}=await import('./sentences-page.js');if(token!==pageToken)return;await mountSentences(target,{api,locale,esc,
    toast,errorMessage,empty,emptyLabel:text.emptySentences,readTime,datetime,icon,isCurrent:()=>token===pageToken,rerender:()=>renderRoute(),lookup:word=>{pendingDictionaryQuery=word;
-   navigate('learning','dictionary');},openGame:(id,opts)=>{gameOrigin='library';selectedGameId=id;gameTab=opts?.tab||'';navigate('game');},
-   openBook:id=>openBookPage(id),games:model.games,cover});}catch(error){learningFailed(target,error,token);
-   }if(token===pageToken)commit();return;}
+   navigate('learning','dictionary');},openGame:(id,opts)=>{rememberShelf();gameDetail(id,opts);},
+   openBook:id=>{rememberShelf();openBookPage(id);},games:model.games,cover});}catch(error){learningFailed(target,error,token);
+   }if(token===pageToken){commit();if(scroll)slot.closest('.main').scrollTop=scroll;}return;}
   /* 2026-11-15 单词 = the game page's 关联单词 layout (detail-collect.js mountWords) over every game; status picker and delete live in the
      detail column, 常查单词 is one of the filters */
   if(subtab==='words'){let data;try{data=await api('study_words');}catch(error){learningFailed(target,error,token);if(token===pageToken)commit();return;}
@@ -1501,7 +1503,7 @@ async function learning(token){
     studyWordsUnmount=mountWords(target,{scope:'all',words:data.words||[],lookupOnly:data.lookupOnly||[],counts:data.counts,locale,esc,state:studyWordsState,animate:true,
      translateExample:id=>api('history_translate',{kind:'example',id}),
      onLookup:word=>{pendingDictionaryQuery=word;navigate('learning','dictionary');},
-     onGame:id=>{gameOrigin='library';selectedGameId=id;navigate('game');},
+     onGame:id=>gameDetail(id),
      onBook:id=>openBookPage(id),
      onStatus:async(word,status)=>{try{const r=await api('set_word_status',{id:word.id,status});if(r?.xp)import('./xp.js').then(m=>m.applyXp(r.xp,{locale,openProfile:()=>navigate('profile')})).catch(()=>{});}catch(error){toast(errorMessage(error));throw error;}},
      onDelete:(word,done)=>confirmDelete(word,{onDone:done}),enhance:enhanceSelects,canLaunch:false,
@@ -1520,7 +1522,7 @@ async function learning(token){
    select.value=String(word.status);toast(errorMessage(error));}finally{select.disabled=false;}};row.querySelector('.word-actions').prepend(select);});
   target.querySelectorAll('[data-word-sentence]').forEach(button=>button.addEventListener('click',async()=>{const word=items.find(w=>w.id===Number(button.dataset.wordSentence));
    if(!word)return;try{(await import('./sentences-page.js')).focusSentence(word.example_text);}catch{}navigate('learning','sentences');}));
-  target.querySelectorAll('[data-word-game]').forEach(button=>button.addEventListener('click',()=>{gameOrigin='library';selectedGameId=button.dataset.wordGame;navigate('game');
+  target.querySelectorAll('[data-word-game]').forEach(button=>button.addEventListener('click',()=>{gameDetail(button.dataset.wordGame);
    }));
   target.querySelectorAll('[data-sentence-delete]').forEach(button=>button.addEventListener('click',async()=>{button.disabled=true;try{await api('sentence_delete',
    {id:Number(button.dataset.sentenceDelete)});renderRoute();}catch(error){button.disabled=false;toast(errorMessage(error));}}));

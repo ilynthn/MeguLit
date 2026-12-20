@@ -524,13 +524,16 @@ html body .lm-detail .work-meta > [data-xp-work] { margin:0!important; }
 /* One edge-to-edge, evenly divided link row, shared by books, comics and games. */
 .lm-detail .dh-grid { padding-bottom:0; }
 /* the tabs: the library's segmented control (buttons.css .mg-seg; 2026-12-17, owner: 八个平铺标签改成库里的分段控件) */
-.main .lm-detail .dh ~ .detail-tabs.detail-tabs[role="tablist"] {
+.main .dh ~ .detail-tabs.detail-tabs.mg-seg[role="tablist"] {
   display:flex; flex-wrap:nowrap; align-items:center; overflow-x:auto; scrollbar-width:none;
-  width:max-content!important; max-width:100%!important; height:auto; min-height:0; margin:0 auto 24px 0!important; box-sizing:border-box;
+  width:max-content!important; max-width:100%!important; height:auto; min-height:0; margin:0 auto 24px!important; box-sizing:border-box;
+}
+.main .lm-detail .dh ~ .detail-tabs.detail-tabs.mg-seg[role="tablist"] {
+  margin-left:0!important;
 }
 /* the old sliding red bar under the chosen tab (game-detail.js) is not drawn on the segmented control */
 .main .detail-tabs.mg-seg > .detail-tab-bar { display: none !important; }
-.main .lm-detail .detail-tabs.detail-tabs[role="tablist"] > button {
+.main .detail-tabs.detail-tabs.mg-seg[role="tablist"] > button {
   flex:none; min-width:0; height:28px; min-height:28px; padding:0 12px!important; white-space:nowrap;
   font:500 14px/20px var(--nav-sans)!important; letter-spacing:0; text-align:center; justify-content:center;
 }
@@ -571,7 +574,7 @@ html:not(#u):not(#v):not(#w):not(#x):not(#y) body .main .lm-detail .detail-overv
 .lm-detail .work-card-faces img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
 .lm-detail .work-card-faces small { position:absolute; inset:auto 0 0; padding:8px 0 4px; font:500 12px/16px var(--nav-sans); color:white; background:linear-gradient(transparent,#100c14ed); }
 .lm-detail .work-card-faces > span::after { position:absolute; content:''; inset:2px; border:1px solid #ffebbd75; background:linear-gradient(120deg,transparent 38%,#fff3,transparent 65%); }
-.main .lm-detail .detail-tabs.detail-tabs[role="tablist"] > button::after { display:none!important; }
+.main .detail-tabs.detail-tabs.mg-seg[role="tablist"] > button::after { display:none!important; }
 @container dh (max-width:720px) {
   .lm-detail .dh-bar .dh-last { display:none; }
   .lm-detail .dh-bar .dh-secondary { padding-inline:12px!important; }

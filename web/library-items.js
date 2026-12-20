@@ -57,9 +57,10 @@ export function bookItem(book) {
 
 /* 选中项写进页内历史（‹ › 按选中历史走）：{ library: 'game:<id>' | 'book:<id>' }，null 是首页。
    书正开着阅读器时多一个 reading: true（12-19 店主：看到一半点进库再按返回，要回到那本书读到的那一页，不是详情页） */
-export const itemState = item => item ? { library: `${item.type}:${item.id}`, ...(item.reading ? { reading: true } : {}) } : null;
+export const itemState = item => item ? { library: `${item.type}:${item.id}`, ...(item.tab ? { tab: item.tab } : {}), ...(item.reading ? { reading: true } : {}) } : null;
 export function stateItem(state) {
   const match = /^(game|book):(.+)$/.exec(state?.library || '');
   if (!match) return null;
+  if (match[1] === 'game' && state.tab) return { type: 'game', id: match[2], tab: state.tab };
   return match[1] === 'book' && state.reading ? { type: 'book', id: match[2], reading: true } : { type: match[1], id: match[2] };
 }
