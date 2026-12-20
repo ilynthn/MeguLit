@@ -81,27 +81,27 @@ export const TOPICS = [
       '「保存」を押すと、ライブラリにゲームが並びます。',
       'ゲームが多いときは「設定 → ライブラリ」でゲームを置いたフォルダーを選び、「スキャン開始」でまとめて追加できます。']],
   }),
-  topic('add-remote', 'start', { seconds: 40, keys: '网盘 NAS 外部网站 网站 AList OpenList WebDAV SMB 下载 远程 云 cloud drive website download remote クラウド サイト ダウンロード' }, [
+  topic('add-remote', 'start', { seconds: 40, keys: '网盘 NAS 外部网站 网站 AList OpenList WebDAV SMB 远程 云 cloud drive website remote クラウド サイト' }, [
     { ...libraryAction('#remote-storage', 'remote'), demo: { scene: 'main', page: 'library', focus: 'remote' } },
     { at: ['dialog[open]', '.remote-games'], demo: { scene: 'main', page: 'remote', focus: 'paste' } },
-    { at: ['dialog[open]', '.remote-games'], demo: { scene: 'main', page: 'remote', focus: 'download', state: 'browse' } },
+    { at: ['dialog[open]', '.remote-games'], demo: { scene: 'main', page: 'remote', focus: 'connections', state: 'browse' } },
     { demo: { scene: 'main', page: 'library', focus: 'card', state: 'added' } },
   ], {
-    zh: ['从外部网站、NAS 或网盘添加', '游戏放在网盘、NAS 或网页文件列表上，不用先手动下载。', [
+    zh: ['连接自己的文件库', '用个人连接浏览自己保存在 NAS 或网盘里的文件。', [
       '在「库」左下角点「＋ 添加」，选择「外部网站 / NAS / 网盘」。旧版游戏库点工具栏的云朵图标。',
       '点「添加连接」，把网址、网盘分享链接或 NAS 地址粘贴进去，点「测试连接」，通过后点「添加连接」。要登录的填用户名和密码。',
-      '点进连接，找到游戏的压缩包或文件夹，点右边的「下载」。下面的「下载到」可以改保存位置。',
-      '下载、解压完会自动加入游戏库；中途可以暂停和继续。']],
-    en: ['Add from a website, NAS or cloud drive', 'For games on a cloud drive, a NAS or a web file list: no need to download them by hand first.', [
+      '打开刚添加的连接，检查能否看到自己的文件夹。',
+      '回到作品库，点作品封面打开详情。']],
+    en: ['Connect your storage', 'Use a personal connection to browse your own files on a NAS or cloud drive.', [
       'In Library, choose + Add → Websites / NAS / Cloud drive at the bottom left. In the old library, click the cloud icon on the toolbar.',
       'Click Add connection, paste the address, the share link or the NAS address, click Test connection and, once it passes, Add connection. Fill in user name and password if it asks you to sign in.',
-      'Open the connection, find the game’s archive or folder and click Download beside it. Download to below changes where it is saved.',
-      'Once downloaded and unpacked it joins the library by itself; a download can be paused and resumed.']],
-    ja: ['外部サイト・NAS・クラウドから追加', 'クラウドや NAS、Web のファイル一覧にあるゲームを、手でダウンロードせずに追加します。', [
+      'Open the new connection and check that you can see your folders.',
+      'Return to the library and select a cover to see its details.']],
+    ja: ['自分のストレージに接続', '自分の接続を設定して、NAS やクラウドに保存したファイルを確認します。', [
       '「ライブラリ」の左下で「＋ 追加」→「外部サイト / NAS / クラウド」を選びます。旧版ではツールバーの雲のアイコンを押します。',
       '「接続を追加」でアドレス、共有リンク、NAS のアドレスを貼り付け、「接続テスト」が通ったら「接続を追加」。ログインが必要ならユーザー名とパスワードを入れます。',
-      '接続を開き、ゲームの圧縮ファイルかフォルダーを見つけて右の「ダウンロード」をクリック。下の「保存先」で保存場所を変えられます。',
-      'ダウンロードと展開が終わると自動でライブラリに入ります。途中で一時停止・再開もできます。']],
+      '追加した接続を開き、自分のフォルダーが表示されるか確認します。',
+      'ライブラリに戻り、表紙を選んで作品の詳細を開きます。']],
   }),
   topic('add-sites', 'start', { seconds: 30, keys: '正版商店 购买 网站 official stores store links 公式ストア 購入' }, [
     { ...libraryAction('#remote-storage', 'remote'), demo: { scene: 'main', page: 'library', focus: 'remote' } },
@@ -743,31 +743,31 @@ export const TOPICS = [
   }),
 
   /* ---------- 缺日文数据 ---------- */
-  topic('no-japanese', 'japanese', { seconds: 30, keys: '没有日文 缺日文 生肉 日化 日文补丁 日文启动器 没有日文选项 恢复日文原版 汉化版 中文版 一键获取 no japanese chinese release original 日本語がない 原版 中国語版' }, [
+  topic('no-japanese', 'japanese', { seconds: 30, keys: '没有日文 缺日文 日化 日文补丁 日文启动器 没有日文选项 恢复日文原版 汉化版 中文版 Steam no japanese chinese release original 日本語がない 原版 中国語版' }, [
     { demo: { scene: 'main', page: 'detail', focus: 'japanese', state: 'missing' } },
-    { demo: { scene: 'main', page: 'detail', focus: 'fetch', state: 'missing' } },
+    { demo: { scene: 'main', page: 'detail', focus: 'japanese', state: 'missing' } },
     { demo: { scene: 'main', page: 'detail', focus: 'import', state: 'missing' } },
     { route: 'tools', at: ['main [data-tool="0"]', 'main .tool-card'], demo: { scene: 'main', page: 'tools', focus: 'tool' } },
     { demo: { scene: 'main', page: 'detail', focus: 'japanese' } },
   ], {
     zh: ['缺日文数据怎么办', '装的是汉化版或中文版，里面没有日文：MeguLit 要日文原文才能注音和查词。', [
       '作品页提示没有日文时，看「日文原版」那一块，它会写这部作品还缺什么、去哪找。',
-      '点「一键获取」：MeguLit 去找这部作品的日文原版或日文化补丁，下载后自动部署；原来的文件先备份，随时能还原。',
+      '如果是 Steam 版，先在游戏属性里查看支持的语言。有日文选项时，选择日文并等待 Steam 更新。',
       '手上已经有日文原版：点「从日文原版导入」，选原版的程序、压缩包或文件夹。',
       '汉化版里还留着日文数据：「工具 → 换成日文」。',
-      '实在找不到：QQ 群文件《反馈及游戏找寻用.docx》里有找资源的方法。']],
+      '没有日文选项时，请查看发行商列出的版本和支持语言。']],
     en: ['No Japanese text in the game', 'A translated or Chinese release has no Japanese inside, and MeguLit needs the Japanese to add furigana and look-ups.', [
       'When the game page says Japanese is missing, look at the Japanese original block: it says what is missing and where to find it.',
-      'Click the one-click fetch: MeguLit looks for the Japanese release or a Japanese patch for this work and puts it in place; your files are backed up first and can be restored.',
+      'For a Steam copy, check the language list in Properties. If Japanese is available, select it and let Steam finish updating.',
       'Already have the Japanese release? Import from the Japanese original and choose its program, archive or folder.',
       'A translated release that still holds the Japanese data: Tools → Switch to Japanese.',
-      'Still nothing: the QQ group files have a guide to finding releases.']],
+      'If Japanese is missing, check which editions and languages the publisher offers.']],
     ja: ['日本語データがないとき', '中国語版や翻訳版には日本語が入っていません。MeguLit がふりがなや辞書を付けるには日本語の原文が必要です。', [
       '作品ページに日本語がないと出たら「日本語版」の欄を見てください。何が足りないか、どこで探せるかが書いてあります。',
-      'ワンクリック取得を押すと、MeguLit がこの作品の日本語版や日本語化パッチを探して配置します。元のファイルは先にバックアップされ、いつでも戻せます。',
+      'Steam 版はプロパティで言語を確認し、日本語を選べる場合は変更して更新が終わるまで待ちます。',
       '日本語版を持っているなら「日本語版から取り込む」で、そのプログラム・圧縮ファイル・フォルダーを選びます。',
       '中国語版に日本語データが残っているなら「ツール → 日本語版へ」。',
-      'それでも見つからなければ、QQ グループのファイルに探し方の資料があります。']],
+      '日本語がない場合は、販売元の作品ページで対応言語と版を確認してください。']],
   }),
 
   /* ---------- 常见问题 ---------- */

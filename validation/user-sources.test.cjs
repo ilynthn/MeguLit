@@ -116,3 +116,31 @@ test('已有的可选索引缺少本机配置时保留原地址，可手动打�
   await app.handle({operation:'remove',libraryId});
   assert.deepEqual((await app.handle({operation:'list'})).libraries,[]);
 });
+
+test('三语入门说明按个人连接和已有译本引导阅读', async () => {
+  const { webMessages } = await import('../web/novel-web.js');
+  const { topicById, topicText } = await import('../web/tutorial-catalog.js');
+  for (const [locale, connection, edition] of [
+    ['zh', '个人连接', '配对译文'], ['en', 'personal connection', 'Paired translation'], ['ja', '自分の接続', '対訳']
+  ]) {
+    const words = webMessages(locale);
+    assert.ok(words.sourcesHelp.includes(connection), locale + ' 说明中文来源条件');
+    assert.equal(words.from.linovelib, edition);
+    assert.equal(words.prefs.linovelib, edition);
+    const help = topicText(topicById('add-remote'), locale);
+    assert.ok(help.summary.includes(connection), locale + ' 说明使用自己的连接');
+    assert.ok(topicText(topicById('no-japanese'), locale).steps.some(s => s.includes('Steam')));
+  }
+});
+
+test('个人连接的离线示例使用保留域名', () => {
+  const dir = path.join(__dirname, 'fixtures', 'remote-games');
+  for (const file of fs.readdirSync(dir, {withFileTypes:true})) {
+    if (!file.isFile() || !/\.(html|json|xml)$/i.test(file.name)) continue;
+    const text = fs.readFileSync(path.join(dir, file.name), 'utf8');
+    for (const [url] of text.matchAll(/https?:\/\/[^\s"'<>]+/gi)) {
+      const host = new URL(url).hostname;
+      assert.ok(host.endsWith('.invalid') || /(^|\.)example\.(org|com|net)$/.test(host), file.name);
+    }
+  }
+});

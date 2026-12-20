@@ -24,7 +24,7 @@
 [![Sponsor](https://img.shields.io/badge/%E2%99%A1-Sponsor-c8323c?style=flat-square)](https://github.com/sponsors/ilynthn)
 [![QQ 群](https://img.shields.io/badge/QQ%20%E7%BE%A4-1131267542-c8323c?style=flat-square)](https://qm.qq.com/q/C95LXYb5Sg)
 
-**[下载 v1.4.46](https://github.com/ilynthn/MeguLit/releases/latest)** &nbsp;·&nbsp; **[官网 megulit.com](https://megulit.com)** &nbsp;·&nbsp; [简体中文](#zh) &nbsp;·&nbsp; [English](#en) &nbsp;·&nbsp; [日本語](#ja) &nbsp;·&nbsp; [常见问题](#faq) &nbsp;·&nbsp; [The Seed](#zh-seed) &nbsp;·&nbsp; [QQ 群 1131267542](#zh-qq) &nbsp;·&nbsp; [更新日志](https://github.com/ilynthn/MeguLit/releases) &nbsp;·&nbsp; [♡ 赞赏](#support)
+**[查看发布版本](https://github.com/ilynthn/MeguLit/releases/latest)** &nbsp;·&nbsp; **[官网 megulit.com](https://megulit.com)** &nbsp;·&nbsp; [简体中文](#zh) &nbsp;·&nbsp; [English](#en) &nbsp;·&nbsp; [日本語](#ja) &nbsp;·&nbsp; [常见问题](#faq) &nbsp;·&nbsp; [The Seed](#zh-seed) &nbsp;·&nbsp; [QQ 群 1131267542](#zh-qq) &nbsp;·&nbsp; [更新日志](https://github.com/ilynthn/MeguLit/releases) &nbsp;·&nbsp; [♡ 赞赏](#support)
 
 <br>
 
@@ -42,13 +42,13 @@
 
 ## 快速开始
 
-1. 从 [Releases](https://github.com/ilynthn/MeguLit/releases/latest) 下载 Windows 安装程序，已有用户可在应用内更新
+1. 从 [Releases](https://github.com/ilynthn/MeguLit/releases/latest) 选择适合系统的 Windows 版本，安装包和使用说明以该版本页面为准
 2. 安装运行组件（下载约 565 MB，需约 1.8 GB 空间），选好游戏文件夹，等待扫描完成
 3. 在游戏库选一部作品，点「启动游戏」，用**窗口模式**游玩，按 <kbd>Alt</kbd> + <kbd>T</kbd> 打开阅读设置
 
 <a id="支持哪些游戏"></a><a id="zh-seed"></a>
 
-Windows 11 / 10 x64 需要 WebView2，安装程序按需安装 Visual C++ x64 运行库。macOS 支持 Apple 芯片和 Intel，见 [安装说明](tools/macos/MeguLit-macOS-Install.md) 和 [Wine 限制](docs/macos-wine.md)
+Windows 11 / 10 x64 需要 WebView2，安装程序按需安装 Visual C++ x64 运行库。如发布页提供 macOS 版本，请按芯片类型选择，见 [安装说明](tools/macos/MeguLit-macOS-Install.md) 和 [Wine 限制](docs/macos-wine.md)
 
 学日语请使用**剧情仍为日文**的版本，菜单汉化不影响阅读。KiriKiri、YU-RIS、Artemis、BGI、Siglus、Ren'Py、Unity 等引擎的支持程度因作品和版本而异，按 [The Seed](The%20Seed) 查适配，读不到台词可[反馈游戏名和发行版](https://github.com/ilynthn/MeguLit/issues)
 
@@ -80,7 +80,7 @@ Windows 11 / 10 x64 需要 WebView2，安装程序按需安装 Visual C++ x64 �
 
 Click a word in a Japanese visual novel to look it up, see furigana and translations beside the dialogue, and save voiced examples to Anki.
 
-[Download](https://github.com/ilynthn/MeguLit/releases/latest) for Windows 11 / 10 x64 with WebView2 or [install on macOS](tools/macos/MeguLit-macOS-Install.md) (Apple silicon or Intel). Select your game folder, launch a game with Japanese dialogue in **windowed mode**, then press <kbd>Alt</kbd> + <kbd>T</kbd>. Support varies by game and edition.
+[Download](https://github.com/ilynthn/MeguLit/releases/latest) for Windows 11 / 10 x64 with WebView2 or, when a Mac build is available, [install on macOS](tools/macos/MeguLit-macOS-Install.md) (Apple silicon or Intel). Select your game folder, launch a game with Japanese dialogue in **windowed mode**, then press <kbd>Alt</kbd> + <kbd>T</kbd>. Support varies by game and edition.
 
 [User guide](docs/guide-en.md) · [FAQ](docs/guide-en.md#faq) · [Compatibility](The%20Seed) · [Repository layout](docs/guide-en.md#repository-layout)
 
@@ -90,7 +90,7 @@ Click a word in a Japanese visual novel to look it up, see furigana and translat
 
 日本語のノベルゲームで単語をクリックすると、読み方と意味を調べられます。台詞の横にふりがなと訳文を表示し、音声付きの例文を Anki に保存できます
 
-[Windows 11 / 10 x64 版](https://github.com/ilynthn/MeguLit/releases/latest)（WebView2 が必要）または [macOS 版](tools/macos/MeguLit-macOS-Install.md)（Apple シリコン・Intel）をインストールし、ゲームフォルダーを選びます。日本語の作品を**ウィンドウモード**で起動し、<kbd>Alt</kbd> + <kbd>T</kbd> で設定を開きます。対応状況は作品やバージョンによって異なります
+[Windows 11 / 10 x64 版](https://github.com/ilynthn/MeguLit/releases/latest)（WebView2 が必要）または、リリースに含まれる場合は [macOS 版](tools/macos/MeguLit-macOS-Install.md)（Apple シリコン・Intel）をインストールし、ゲームフォルダーを選びます。日本語の作品を**ウィンドウモード**で起動し、<kbd>Alt</kbd> + <kbd>T</kbd> で設定を開きます。対応状況は作品やバージョンによって異なります
 
 [使い方](docs/guide-ja.md) · [よくある質問](docs/guide-ja.md#よくある質問) · [対応作品](The%20Seed) · [リポジトリ構成](docs/guide-ja.md#リポジトリ構成)
 
