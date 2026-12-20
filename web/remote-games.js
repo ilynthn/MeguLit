@@ -455,7 +455,9 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame, aggrega
     catch (e) { problem(e); }
   };
   $('[data-close]').onclick = () => d.close();
-  d.addEventListener('close',() => { clearTimeout(timer); ++view; ++poll; aggregate?.close(); d.remove(); },{ once:true });
+  const refreshJobs = () => updateJobs().catch(e => { if (d.open) say(reason(e)); });
+  document.addEventListener('megulit:game-downloads-changed', refreshJobs);
+  d.addEventListener('close',() => { document.removeEventListener('megulit:game-downloads-changed', refreshJobs); clearTimeout(timer); ++view; ++poll; aggregate?.close(); d.remove(); },{ once:true });
   $('[data-show-sites]').onclick = () => setMode('sites');
   for (const entry of d.querySelectorAll('[data-show-aggregate]')) entry.onclick = () => setMode('aggregate');
   /* a 聚合搜索 result the site file index downloads: its connection may be new, the job shows here and in the download panel */
