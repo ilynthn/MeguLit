@@ -232,7 +232,7 @@ html.anki-immersive,html.anki-immersive body{background:#0d0a0c}
 .anki-hud-progress .anki-hud-deck{max-width:18em;min-width:0}
 .anki-hud-progress b{flex:none;padding-inline-start:12px;border-inline-start:1px solid color-mix(in srgb,currentColor 28%,transparent)}
 .anki-hud-progress,.review-page .anki-hud .review-controls{font-family:var(--hud-zh-font,var(--nav-sans,sans-serif))}
-.review-page .anki-hud .review-controls:has(.anki-rating){display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px}
+.review-page .anki-hud .review-controls[data-controls]{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px}
 .review-page .anki-hud .review-controls button.anki-rating{
  display:grid;grid-template-columns:max-content max-content;grid-template-rows:auto auto;align-items:center;
  gap:4px 8px;padding:8px 16px 12px;border-radius:8px;white-space:nowrap;letter-spacing:normal

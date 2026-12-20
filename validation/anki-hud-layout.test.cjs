@@ -11,7 +11,7 @@ test('review intervals stay below their rating and long deck names leave room fo
     `<button class="anki-rating rating-${i+1}"><strong>${label}</strong><small>${i+1} 天</small><kbd>${i+1}</kbd></button>`).join('');
   await page.setContent(`<main class="main review-page"><section class="anki-hud">
    <div class="anki-hud-block" data-hud="progress"><div class="anki-hud-progress hud-content"><span class="anki-hud-deck">${'日本語の長いデッキ名'.repeat(12)}</span><b>已复习 26 张</b></div></div>
-   <div class="anki-hud-block" data-hud="controls"><div class="review-controls hud-content">${buttons}</div></div>
+   <div class="anki-hud-block" data-hud="controls"><div class="review-controls hud-content" data-controls>${buttons}</div></div>
   </section></main>`);
   await page.addStyleTag({path:path.resolve(__dirname,'../web/anki-layout.css')});
   await page.addStyleTag({content:'.anki-hud{height:620px;background:#231e22}.anki-hud-block{left:24px;top:28px}.anki-hud-block[data-hud=controls]{top:110px}'});
