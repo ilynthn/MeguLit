@@ -211,7 +211,7 @@ async function mirrorFixture(t) {
     writeHttpMetadata: headers => headers.set('content-type', metadata.get(key)?.httpMetadata.contentType),
    };
   },
-  head: async key => objects.has(key) ? { size: objects.get(key).length, customMetadata:metadata.get(key)?.customMetadata } : null,
+  head: async key => objects.has(key) ? { size: objects.get(key).length, httpEtag: '"file"', customMetadata:metadata.get(key)?.customMetadata } : null,
   put: async (key, value, options) => {
    if (typeof value !== 'string') {
     value = await new Response(value).text();
@@ -228,7 +228,11 @@ async function mirrorFixture(t) {
  const downloads = new Map([[r.assets[0].browser_download_url, zipBytes], [url, setupBytes]]);
  global.FixedLengthStream = class { constructor() { return new TransformStream(); } };
  const cached = new Map();
- global.caches = { default: { match: async req => cached.get(req.url), put: async (req,res) => cached.set(req.url,res) } };
+ global.caches = { default: {
+  match: async req => cached.get(req.url)?.clone(),
+  put: async (req,res) => cached.set(req.url,res),
+  delete: async req => cached.delete(req.url),
+ } };
  global.fetch = async (target,init) => {
   if (target.endsWith('/latest')) {
    const etag = sha(JSON.stringify(r));
@@ -245,6 +249,57 @@ async function mirrorFixture(t) {
  }), env, {});
  return {r, worker, env, sync, objects, downloads, cached, url, setupBytes, zipBytes, privateFile, name};
 }
+
+test('cached packages follow object availability for GET, HEAD and Range', async t => {
+ const {worker,env,sync,objects,cached,setupBytes,zipBytes} = await mirrorFixture(t);
+ assert.equal((await sync()).status,200);
+ const latest = JSON.parse(objects.get('latest.json'));
+ const macKey = 'files/' + SHA_A + '/' + macNames[0];
+ await env.BUCKET.put(macKey,'Mac ZIP',{customMetadata:{macosRelease:'1'},httpMetadata:{contentType:'application/zip'}});
+ for (const [key,bytes] of [[latest.key,zipBytes],[latest.setup.key,setupBytes],[macKey,'Mac ZIP']]) {
+  const url = 'https://mirror.invalid/' + key;
+  const read = init => worker.fetch(new Request(url,init),env,{waitUntil(){}});
+  assert.equal(await (await read()).text(),bytes);
+  assert.ok(cached.has(url));
+  const get = t.mock.method(env.BUCKET,'get');
+  assert.equal(await (await read()).text(),bytes);
+  assert.equal(get.mock.callCount(),0,'matching ETag reuses the cached body');
+  get.mock.restore();
+  await env.BUCKET.delete(key);
+  assert.equal((await read({method:'HEAD'})).status,404);
+  assert.equal((await read({headers:{range:'bytes=0-4'}})).status,404);
+  const missing = await read();
+  assert.equal(missing.status,404);
+  assert.match(missing.headers.get('cache-control'),/no-store/);
+  assert.equal(cached.has(url),false);
+ }
+});
+
+test('a stale ETag refreshes the cached response and private Mac files stay private', async t => {
+ const {worker,env,sync,objects,cached,zipBytes,privateFile} = await mirrorFixture(t);
+ assert.equal((await sync()).status,200);
+ const latest = JSON.parse(objects.get('latest.json'));
+ const read = async (key,etag) => {
+  const url = 'https://mirror.invalid/' + key;
+  cached.set(url,new Response('old',{headers:{etag}}));
+  return worker.fetch(new Request(url),env,{waitUntil(){}});
+ };
+ const fresh = await read(latest.key,'"stale"');
+ assert.equal(await fresh.text(),zipBytes);
+ assert.equal(await cached.get('https://mirror.invalid/'+latest.key).text(),zipBytes);
+ const privateResponse = await read(privateFile,'"file"');
+ assert.equal(privateResponse.headers.get('cache-control'),'private, no-store');
+ assert.equal(await privateResponse.text(),objects.get(privateFile));
+});
+
+test('manual components retain their direct cache path', async t => {
+ const {worker,env,cached} = await mirrorFixture(t);
+ const url = 'https://mirror.invalid/files/' + SHA_A + '/megulit-adapt.zip';
+ cached.set(url,new Response('component'));
+ const head = t.mock.method(env.BUCKET,'head');
+ assert.equal(await (await worker.fetch(new Request(url),env,{})).text(),'component');
+ assert.equal(head.mock.callCount(),0);
+});
 
 test('the mirror leaves latest.json alone when the EXE bytes do not match GitHub’s SHA-256', async t => {
  const {worker,env,sync,objects,downloads,url,setupBytes,zipBytes,privateFile,name} = await mirrorFixture(t);

@@ -79,7 +79,7 @@ export default {
   },
 };
 
-// Content-addressed files never change, so they cache forever at the edge. Range requests resume broken downloads.
+// Content-addressed packages can outlive their R2 objects at the edge. Range requests always go to R2.
 // E383 runtime packs and the llama.cpp build are mirrored by hand (Release / docs); prune never touches them.
 const INSTALLER = /^files\/[0-9a-f]{64}\/MeguLit-v[\d.]+-win-x64\.zip$/;
 const COMPONENT_FILE = /^files\/[0-9a-f]{64}\/megulit-adapt\.zip$/;
@@ -95,16 +95,28 @@ function isMacFile(key) {
   return name === 'SHA256SUMS.txt' || isMacName(name);
 }
 
+// Test uploads use the same Mac filenames. Only verified releases may reuse the public cache.
+function isPrivateFile(macos, obj) {
+  return macos && obj?.customMetadata?.macosRelease !== '1';
+}
+
 async function serveFile(request, env, ctx, key, macos) {
   const cache = caches.default;
   const ranged = request.headers.has('range');
   if (cache && !ranged && request.method === 'GET') {
     const hit = await cache.match(request);
-    if (hit) return hit;
+    if (hit) {
+      if (!macos && !INSTALLER.test(key) && !SETUP_EXE.test(key)) return hit;
+      const current = await env.BUCKET.head(key);
+      if (!current) {
+        ctx.waitUntil(cache.delete(request));
+        return new Response('not found', { status: 404, headers: { ...cors(), 'cache-control': 'no-store' } });
+      }
+      if (!isPrivateFile(macos, current) && current.httpEtag && current.httpEtag === hit.headers.get('etag')) return hit;
+    }
   }
   const obj = await env.BUCKET.get(key, { range: request.headers, onlyIf: request.headers });
-  // Testers' old R2 objects have the same names. Only GitHub-verified uploads may enter the public cache.
-  const privateFile = macos && obj?.customMetadata?.macosRelease !== '1';
+  const privateFile = isPrivateFile(macos, obj);
   const headers = new Headers(obj ? cors() : undefined);
   obj?.writeHttpMetadata(headers);
   if (privateFile) {
