@@ -49,7 +49,8 @@ test('the learning pages show an error with retry instead of the previous tab, a
  const app=require('./flat-source.cjs')(path.join(__dirname,'..','web','app.js'));
  assert.match(app,/function learningFailed\(target,error,token\)/);
  assert.match(app,/catch\(error\)\{learningFailed\(target,error,token\);if\(token===pageToken\)commit\(\);return;\}/,'单词 / 回收站');
- assert.match(app,/catch\(error\)\{learningFailed\(target,error,token\);\}if\(token===pageToken\)commit\(\);return;\}/,'句子');
+ const sentences=app.match(/await mountSentences\(target,[\s\S]*?catch\(error\)\{learningFailed\(target,error,token\);\}if\(token===pageToken\)\{commit\(\);[^}]*\}return;\}/);
+ assert.ok(sentences,'句子加载失败时只提交当前页的重试界面，允许提交后恢复滚动位置');
  assert.match(app,/catch\(error\)\{learningFailed\(main,error,token\);\}/,'学习统计');
  assert.match(app,/if\(slot\.dataset\.tab!==tab\)\{slot\.innerHTML=loading\(\);slot\.dataset\.tab=tab;\}/,'a new tab shows its own loading state at once');
  assert.match(app,/slowReads=new Set\(\['reading_insights','grammar_report'/);
