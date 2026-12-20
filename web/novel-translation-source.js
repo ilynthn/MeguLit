@@ -50,7 +50,7 @@ export const TRANSLATION_SETTINGS_SAVED = 'megulit:translation-settings-saved';
 
 /* 阅读器里和来源有关的文字（三语）。trGoogle 盖掉阅读器原来的「谷歌翻译」：免费机翻要标明是机翻 */
 export const sourceText = {
-  zh: { trGoogle: '机翻（谷歌）', trApi: 'API 翻译', trAuto: '自动', noTranslation: '这本书没有汉化，也还没有配置翻译 API，所以不显示译文。',
+  zh: { trGoogle: '机翻（谷歌）', trApi: 'API 翻译', trAuto: '自动', noTranslation: '这本书没有汉化，也还没有配置翻译 API，所以不显示译文。', noChapterTranslation: '这一话暂时没有可用译文，也还没有配置翻译 API。', savedOnly: '正在显示已保存的译文。翻译新段落需要配置翻译 API。',
     gap: '补译', gapChapter: '这一章大部分句子在对照版里找不到对应，没有逐句标出。', clearFix: '留空保存可撤销补译', fix: '校订译文', saveFix: '保存', cancelFix: '取消', fixFailed: '校订保存失败',
     screenOffer: '下载后可以检查漏译，正文仅在本机处理', screenInstall: '下载漏译检查模型（含依赖约 125–152 MiB）', screenCheck: '检查可能漏译的句子',
     screenCancel: '取消下载', screenRemove: '删除漏译检查模型', screenConfirm: '删除模型和它的专用依赖？再次检查时需要重新下载。', screenDependency: '正在下载依赖',
@@ -61,7 +61,7 @@ export const sourceText = {
     translationFailed: '翻译 API 这次没有返回译文：', retry: '这段没取到译文 · 点一下重试', prefetch: '预读下一章时顺带翻译', bookMemory: '书本档案',
     refusedKey: '翻译 API 拒绝了请求：API 密钥无效，或没有所选模型的权限，所以这里没有译文。请到翻译设置里检查密钥和模型。',
     refusedBalance: '翻译 API 拒绝了请求：账户余额不足，所以这里没有译文。请充值，或在翻译设置里换一个 API。' },
-  en: { trGoogle: 'Machine (Google)', trApi: 'API translation', trAuto: 'Auto', noTranslation: 'This book has no human translation and no translation API is set up, so no translation is shown.',
+  en: { trGoogle: 'Machine (Google)', trApi: 'API translation', trAuto: 'Auto', noTranslation: 'This book has no human translation and no translation API is set up, so no translation is shown.', noChapterTranslation: 'No translation is available for this chapter and no translation API is configured.', savedOnly: 'Showing saved translations. Set up a translation API for new paragraphs.',
     gap: 'Add translation', gapChapter: 'Most sentences in this chapter have no match in the other edition, so they are not marked one by one.', clearFix: 'Save an empty field to remove this translation', fix: 'Edit translation', saveFix: 'Save', cancelFix: 'Cancel', fixFailed: 'Could not save translation',
     screenOffer: 'Check for missing translations on this device', screenInstall: 'Download model (~125–152 MiB with dependencies)', screenCheck: 'Check for missing translations',
     screenCancel: 'Cancel download', screenRemove: 'Delete translation check model', screenConfirm: 'Delete the model and its private dependencies? Checking again will require a new download.', screenDependency: 'Downloading dependencies',
@@ -72,7 +72,7 @@ export const sourceText = {
     translationFailed: 'The translation API returned nothing this time: ', retry: 'No translation this time · tap to retry', prefetch: 'Translate the next chapter while preloading it', bookMemory: 'Book profile',
     refusedKey: 'The translation API refused the request: the API key is invalid or has no access to the chosen model, so no translation is shown. Check the key and model in the translation settings.',
     refusedBalance: 'The translation API refused the request: the account is out of balance, so no translation is shown. Top it up, or choose another API in the translation settings.' },
-  ja: { trGoogle: '機械翻訳（Google）', trApi: 'API 翻訳', trAuto: '自動', noTranslation: 'この本には翻訳版がなく、翻訳 API も未設定のため訳文を表示しません。',
+  ja: { trGoogle: '機械翻訳（Google）', trApi: 'API 翻訳', trAuto: '自動', noTranslation: 'この本には翻訳版がなく、翻訳 API も未設定のため訳文を表示しません。', noChapterTranslation: 'この話に利用できる訳文がなく、翻訳 API も未設定です。', savedOnly: '保存済みの訳文を表示しています。新しい段落の翻訳には翻訳 API の設定が必要です。',
     gap: '訳を追加', gapChapter: 'この章の大部分は対訳版に対応する文が見つからないため、一文ずつの印は付けていません。', clearFix: '空欄で保存すると追加した訳を削除します', fix: '訳文を修正', saveFix: '保存', cancelFix: 'キャンセル', fixFailed: '訳文を保存できませんでした',
     screenOffer: '端末内で訳抜けを確認できます', screenInstall: '訳抜けチェック用モデルをダウンロード（依存パッケージ込みで約125～152 MiB）', screenCheck: '訳抜けをチェック',
     screenCancel: 'ダウンロードをキャンセル', screenRemove: '訳抜けチェック用モデルを削除', screenConfirm: 'モデルと専用の依存パッケージを削除しますか？次回のチェックには再ダウンロードが必要です。', screenDependency: '依存パッケージをダウンロード中',

@@ -115,6 +115,7 @@ const api = async (action, args) => {
   if (action === 'novel_translate') {
     if (window.holdTranslate) await window.holdTranslate;
     if (window.failTranslate) throw Error('offline');
+    if (window.offlineBook && args.offlineCache) return {offline:true, texts:args.items.map((r,i)=> i ? '缓存译文' : '')};
     if (window.apiMissing) throw Error('NOVEL_TRANSLATION_API_NOT_CONFIGURED');
     if (window.refuseSecond && calls.filter(([action]) => action === 'novel_translate').length > 1) throw Error('NOVEL_TRANSLATION_FAILED_BALANCE');
     if (window.apiRefused) throw Error(window.apiRefused);
@@ -1928,7 +1929,11 @@ test('本书译文：哔哩汉化对齐的话用汉化、对不齐的话整话 A
     await ev('mount(0)');
     await waitFor(() => ev(`!!document.querySelector('.nwb .nw-api-notice')`), '未出现配置 API 的提示');
     assert.equal(await ev(`calls.filter(([a]) => a === 'daily_translate').length`), 0, '不退回免费机翻');
-    await ev('window.apiMissing = false; 1');
+    await ev('window.offlineBook = true; localStorage.clear(); calls.length = 0; mount(0)');
+    await waitFor(() => ev('document.querySelector(".nwb .nw-api-notice")?.textContent.includes("已保存")'), '没有显示已有译文的提示');
+    await shot('source-saved');
+    assert.ok(await ev('document.querySelector(".nwb .nw-zh[data-from=megulit]")?.textContent.includes("缓存译文")'));
+    await ev('window.offlineBook = false; window.apiMissing = false; 1');
     /* 6. 2026-12-14 無職転生（无职转生）第十二話：翻译 API 拒绝了密钥（DeepSeek 401）。原来每一段下面都是「这段没取到译文 · 点一下重试」、
        不说原因；现在整话一条提示写明是密钥的问题，不在段落下挂重试，也不再反复请求；汉化对不齐的这一话先显示汉化 */
     await ev(`localStorage.clear(); window.apiRefused = 'NOVEL_TRANSLATION_FAILED_KEY'; calls.length = 0; 1`);
