@@ -647,6 +647,24 @@ test('cover mode size: an edge or a corner sizes the frame, the far edge stays, 
  await profile(page,{coverFrameArea:{client:[1280,720],x:300,y:500,w:600,h:170}});await settle(page);
  v=await seen(page);
  assert.deepEqual([v.box.width,v.box.height],[sized.box.width,sized.box.height],'the size the user gave holds on another scene');
+ /* Dragging the size slider to zero previews this scene's own box before release. */
+ for(const axis of ['W','H']){
+  const preview=await page.evaluate(async key=>{
+   const field=document.querySelector('[name=galCoverFrame'+key+']');
+   const frame=document.querySelector('.megulit-cover-frame');
+   field.dispatchEvent(new PointerEvent('pointerdown',{button:0,pointerId:7,bubbles:true}));
+   field.value='0';field.dispatchEvent(new Event('input',{bubbles:true}));
+   await new Promise(requestAnimationFrame);
+   const dim=key==='W'?'width':'height';
+   const value=frame.getBoundingClientRect()[dim];
+   window.dispatchEvent(new PointerEvent('pointerup',{pointerId:7}));
+   return value;
+  },axis);
+  await settle(page);
+  const after=await page.evaluate(key=>[document.querySelector('.megulit-cover-frame').getBoundingClientRect()[key==='W'?'width':'height'],window.__megulitChinese.galPreferences()['coverFrame'+key]],axis);
+  assert.equal(after[1],0,'release selects automatic sizing');
+  assert.ok(after[0]>10&&Math.abs(preview-after[0])<=1,axis+' automatic preview matches release '+JSON.stringify({preview,after}));
+ }
  /* back to the scene's own size: both fields at 0 */
  await prefs(page,{coverFrameW:0,coverFrameH:0,coverFrameX:0,coverFrameY:0});
  v=await seen(page);

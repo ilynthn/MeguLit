@@ -190,7 +190,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   if(!host||host.closest('[hidden]')||typeof host.checkVisibility==='function'&&!host.checkVisibility({visibilityProperty:true}))return false;
   return /\S/.test(host.querySelector('.sentence-text:not(.megulit-old-line)')?.textContent||'')||/\S/.test(host.querySelector('.megulit-cn-output')?.textContent||'');
  }
- let drag=null,lastShift=null,found,rect=null,look='panel',lastWanted=0,leaving=0,live=null,plate=null,stale=false,tint=null,dark=null,sampleAt=0,sampling=false,note='',asked='';
+ let drag=null,lastShift=null,found,rect=null,sceneRect=null,look='panel',lastWanted=0,leaving=0,live=null,plate=null,stale=false,tint=null,dark=null,sampleAt=0,sampling=false,note='',asked='';
  /* 原位换字: the bridge's answer for a line (GameTextMask.InPlace): {for: the line it read, patch (client device px, png), rows, size,
     pitch, colour, refine} or {for, none} when it found no rows of the line */
  let inplace=null;
@@ -432,6 +432,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
    if(want2==='blend'&&(!plate||stale)){look='blend';note=plate?'stale':'noPlate';hideNow();plain(false);follow(null);data('look',look);data('wanted',want2);data('note',note);cardState();return;}
    look=want2;note='';}
   if(look==='panel'&&!page())rect=capsule(rect);
+  sceneRect=rect;
   const sized=look==='inplace'?null:size(rect);if(sized)rect=sized;
   {const s=shift();if(s)rect={...rect,left:rect.left+s.x,top:rect.top+s.y};moved(s);}
   data('look',look);data('wanted',want2);data('note',note);
@@ -447,9 +448,10 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
  /* the size the user gave the frame by its edges (coverFrameW/H, % of the game window, 0 = the scene's own): it wins over every
     scene's box, about the same middle, so a scene changes where the frame is and not how big; the line is laid in it as in a box
     the bridge found */
+ const dimension=(percent,span,automatic)=>percent?Math.round(span*percent/100):automatic;
  function size(r){const p=prefs(),c=b.gameArea?.();if(!c||!r||chosen()==='blend'||page())return null;
   const v=k=>Math.max(0,Math.min(100,Number(p[k])||0)),w=v('coverFrameW'),h=v('coverFrameH');if(!w&&!h)return null;
-  const W=w?Math.round(c.width*w/100):r.width,H=h?Math.round(c.height*h/100):r.height;
+  const W=dimension(w,c.width,r.width),H=dimension(h,c.height,r.height);
   return {...r,left:Math.round(r.left+(r.width-W)/2),top:Math.round(r.top+(r.height-H)/2),width:W,height:H};}
  function boxOf(r){const c=b.gameArea?.();return c?{x:r.left-c.left,y:r.top-c.top,width:r.width,height:r.height,cw:c.width,ch:c.height,lines:[]}:null;}
  function moved(s){lastShift=s;if(drag)s={x:(s?.x||0)+drag.dx,y:(s?.y||0)+drag.dy};const on=!!s&&(s.x!==0||s.y!==0);if(document.body.classList.contains('megulit-cover-moved')!==on)document.body.classList.toggle('megulit-cover-moved',on);
@@ -611,12 +613,14 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
    f.addEventListener('input',()=>{delete f.dataset.sceneSize;},o);
    f.addEventListener('pointerdown',ev=>{
     const c=b.gameArea?.();if(drag||!rect||frame.hidden||!c||ev.button!==0)return;
-    const initial=Number(f.value),box={...rect},wasAuto=f.dataset.sceneSize;
+    const initial=Number(f.value),box={...rect},scene=sceneRect||rect,wasAuto=f.dataset.sceneSize;
     const x=frame.offsetLeft,y=frame.offsetTop,w=frame.offsetWidth,h=frame.offsetHeight;
     const axis=f.name.slice(-1),scale=(axis==='W'||axis==='X'?c.width:c.height)/100;
     const listeners=new AbortController(),opts={signal:listeners.signal},id=ev.pointerId;
     const paint=()=>{
-     drag.frame=0;const delta=(Number(f.value)-initial)*scale;
+     drag.frame=0;const value=Number(f.value);
+     const delta=axis==='W'?dimension(value,c.width,scene.width)-box.width
+      :axis==='H'?dimension(value,c.height,scene.height)-box.height:(value-initial)*scale;
      const dw=axis==='W'?delta:0,dh=axis==='H'?delta:0;
      const dx=axis==='X'?delta:-dw/2,dy=axis==='Y'?delta:-dh/2;
      for(const [node,l,t,a,b] of [[frame,x,y,w,h],[grips,box.left,box.top,box.width,box.height]]){
