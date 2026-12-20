@@ -120,15 +120,25 @@ function fitBoard(){
  if(!board.isConnected)return;board.style.maxWidth='';board.classList.remove('fit');
  const cs=getComputedStyle(board),cols=cs.gridTemplateColumns.split(' ').filter(Boolean).length||1,rows=cs.gridTemplateRows.split(' ').filter(Boolean).length||1,gap=parseFloat(cs.rowGap)||4;
  const panel=board.closest('.mg-board-grid'),note=el.querySelector('[data-board-note]'),pad=panel?parseFloat(getComputedStyle(panel).paddingBottom)||0:0;
- const below=pad+(note&&!note.hidden?note.offsetHeight+12:0)+16,room=window.innerHeight-board.getBoundingClientRect().top-below;
+ // Use layout coordinates so a parent entrance transform or a scrolled lesson cannot resize the cells.
+ let top=0;for(let node=board;node;node=node.offsetParent)top+=node.offsetTop+(node.offsetParent?.clientTop||0);
+ const below=pad+(note&&!note.hidden?note.offsetHeight+12:0)+16,room=window.innerHeight-top-below;
  const byWidth=(board.clientWidth-gap*(cols-1))/cols,byHeight=(room-gap*(rows-1))/rows,cell=Math.max(28,Math.min(byWidth,byHeight));
  board.classList.add('fit');board.style.setProperty('--kana-font',Math.round(Math.min(32,Math.max(14,cell*.42)))+'px');
  if(byHeight<byWidth)board.style.maxWidth=Math.floor(cell*cols+gap*(cols-1))+'px';
 }
-let fitTimer=0;const refit=()=>{if(!board.isConnected){window.removeEventListener('resize',refit);return;}cancelAnimationFrame(fitTimer);fitTimer=requestAnimationFrame(fitBoard);};
-window.addEventListener('resize',refit);ctx.onLeave?.(()=>window.removeEventListener('resize',refit));
-new MutationObserver(refit).observe(board,{childList:true});new MutationObserver(refit).observe(stage,{childList:true});
-refit();setTimeout(refit,900);
+let fitTimer=0;
+const refit=()=>{cancelAnimationFrame(fitTimer);fitTimer=requestAnimationFrame(fitBoard);};
+const changes=new MutationObserver(refit);
+changes.observe(board,{childList:true});
+const stageSize=new ResizeObserver(refit);
+stageSize.observe(stage);
+window.addEventListener('resize',refit);
+ctx.onLeave?.(()=>{
+ window.removeEventListener('resize',refit);
+ changes.disconnect();stageSize.disconnect();cancelAnimationFrame(fitTimer);
+});
+fitBoard();
 const pickBoard=(n,sc)=>{drawStage(lessonFor(D.CATS[n],sc));drawBoard(n,sc);open='';card.hidden=true;empty.hidden=false;};
 el.querySelectorAll('[data-set]').forEach(b=>b.onclick=()=>pickBoard(+b.dataset.set,script));
 el.querySelectorAll('[data-script]').forEach(b=>b.onclick=()=>pickBoard(set,b.dataset.script));
@@ -147,9 +157,8 @@ function beat(b){if(calm||!b)return;b.animate([{filter:'invert(1)'},{filter:'inv
 if(!calm){
  el.querySelector('.mg-stage-kana b')?.animate([{filter:'blur(14px)',opacity:0,transform:'scale(1.4) rotate(-6deg)'},{filter:'none',opacity:1,transform:'none'}],{duration:760,easing:EXPO});
  el.querySelector('.mg-ghost')?.animate([{transform:'translate(-40px,0) scale(1.1)',opacity:0},{transform:'none',opacity:.08}],{duration:1100,easing:EXPO,fill:'backwards'});
- el.querySelectorAll('.mg-lesson,.mg-game,.mg-tile,.mg-board>*').forEach((c,i)=>c.animate([{opacity:0,transform:'translateY(18px)',filter:'blur(6px)'},{opacity:1,transform:'none',filter:'none'}],{duration:520,delay:160+Math.min(i,16)*40,easing:EXPO,fill:'backwards'}));
+ el.querySelectorAll('.mg-lesson,.mg-game,.mg-tile').forEach((c,i)=>c.animate([{opacity:0,transform:'translateY(18px)',filter:'blur(6px)'},{opacity:1,transform:'none',filter:'none'}],{duration:520,delay:160+Math.min(i,16)*40,easing:EXPO,fill:'backwards'}));
  el.querySelectorAll('.mg-barcode i').forEach((b,i)=>b.animate([{transform:'scaleY(0)'},{transform:'none'}],{duration:320,delay:420+i*14,easing:EXPO,fill:'backwards'}));
- el.querySelectorAll('.mastery button').forEach((b,i)=>b.animate([{opacity:0,transform:'scale(.6)'},{opacity:1,transform:'none'}],{duration:360,delay:300+i*10,easing:EXPO,fill:'backwards'}));
  const h=el.querySelector('[data-type]');if(h){const c=[...h.textContent];let n=0;h.textContent='▮';const tick=()=>{n++;h.textContent=c.slice(0,n).join('')+(n<c.length?'▮':'');if(n<c.length)setTimeout(tick,45);};setTimeout(tick,260);}
 }
 /* old 假名游戏 tab links land on the practice block */

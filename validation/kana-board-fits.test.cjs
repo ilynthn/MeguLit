@@ -26,8 +26,21 @@ test('学习 · 五十音: the whole board fits the window at 1366×768, 1920×1
  await ev("document.querySelector('[data-route=\"learning\"]').click(),1");
  const findBoard="(()=>{const walk=n=>{if(!n)return null;const b=n.querySelector?.('.v-index .mastery[data-board]');if(b)return b;for(const e of n.querySelectorAll?.('*')||[])if(e.shadowRoot){const x=walk(e.shadowRoot);if(x)return x;}return null;};return walk(document);})()";
  await until(`!!document.querySelector('[data-learn-tab=kana],[data-tab=kana],[data-study-tab=kana]')||${findBoard}!==null||[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='五十音')`,'学习 tabs');
+ await browser.send('Emulation.setDeviceMetricsOverride',{width:1366,height:768,deviceScaleFactor:1,mobile:false});
+ await browser.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+ await ev(`(()=>{window.boardFrames=[];function sample(){
+   const board=${findBoard},last=board?.querySelector('button:last-of-type');
+   if(last){const r=last.getBoundingClientRect();if(r.width)boardFrames.push([r.width,r.height]);}
+   if(boardFrames.length<90)requestAnimationFrame(sample);
+ };requestAnimationFrame(sample);return 1;})()`);
  await ev("([...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='五十音')?.click(),1)");
  await until(`(${findBoard})?.querySelectorAll('button').length>=46`,'五十音 board');
+ await until("boardFrames.length>=30",'initial kana frames');
+ const frames=JSON.parse(await ev('JSON.stringify(boardFrames)'));
+ const widths=frames.map(row=>row[0]);
+ const heights=frames.map(row=>row[1]);
+ assert.ok(Math.max(...heights)-Math.min(...heights)<=1,'last kana cell changes height on entry');
+ assert.ok(Math.max(...widths)-Math.min(...widths)<=1,'last kana cell changes size on entry: '+JSON.stringify([Math.min(...widths),Math.max(...widths)]));
  for(const [w,h] of [[1366,768],[1920,1080],[2560,1440]]){
   await browser.send('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:false});
   await new Promise(r=>setTimeout(r,1500));

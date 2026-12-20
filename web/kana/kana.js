@@ -110,9 +110,14 @@ export async function mountKana(target,{api,invoke,toast,start='index',openTab,f
  const shadow=host.attachShadow({mode:'open'});
  /* the switches of this page are the launcher's shared sub-navigation (subtabs.css), linked into the shadow root */
  shadow.innerHTML=`<link rel="stylesheet" href="${BASE}kana.css"><link rel="stylesheet" href="${BASE}../subtabs.css"><div class="kana-root"><div class="kn-view"></div></div>`;
+ // Shadow stylesheets do not block paint. Measure the grid only after both have settled.
+ const styles=Promise.all([...shadow.querySelectorAll('link[rel=stylesheet]')].map(link=>new Promise(resolve=>{
+  link.onload=link.onerror=()=>{link.onload=link.onerror=null;resolve();};
+ })));
  target.replaceChildren(host);
  const root=shadow.querySelector('.kana-root'),viewEl=shadow.querySelector('.kn-view');
  const data=await api('kana_progress').catch(()=>({mastery:{},boxes:{},runs:[],applied:[],lessons:{},prefs:{volume:0.4}}));
+ if(host.isConnected)await styles;
  const store=createStore(api,data),speech=createSpeech(api,store,(...a)=>(toast||(()=>{}))(...a),()=>host.isConnected);liveStore=store;
  let gameWordsCache=null;
  const gameWords=()=>gameWordsCache??=api('kana_game_words',{words:D.GAME_WORDS}).then(r=>r.words||{}).catch(()=>({}));
