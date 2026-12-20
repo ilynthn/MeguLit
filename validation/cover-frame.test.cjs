@@ -42,7 +42,7 @@ test('cover mode keys: off by default, the game only sets a default look, and a 
  assert.notDeepEqual(domains.clean({placement:{coverFrameLook:'v2'}}).rejected,[],'only the three looks');
 });
 
-async function reader(t){
+async function reader(t,{holdLineCheck=false}={}){
  const web=await startWeb({call(){}});
  t.after(()=>new Promise(resolve=>web.close(resolve)));
  const browser=await launch({viewport:CLIENT});
@@ -53,12 +53,20 @@ async function reader(t){
   if(cmd==='service'&&r.action==='home')return {preferences:{language:'zh',themeMode:'dark'},games:[]};
   if(cmd==='service'&&r.action==='reader_bootstrap')return {engines:[],native:{}};return {replies:[]};}};});
  await openAppPage(page,'reader','http://127.0.0.1:'+web.address().port+'/reader/index.html');
- await page.evaluate(([c,jp])=>{const b=window.__megulitChinese;window.__megulitMode.set('translation');window.__megulitReaderIntervals.setBound(true);
+ await page.evaluate(([c,jp,hold])=>{const b=window.__megulitChinese;window.__megulitMode.set('translation');window.__megulitReaderIntervals.setBound(true);
   const send=window.__megulitTranslateRequest;window.__megulitTranslateRequest=m=>{try{window.__sent.push(JSON.parse(m));}catch{}return send?.(m);};
   b.galLayout({readerX:c.width*.04,readerY:c.height*.7,readerWidth:c.width*.92,readerHeight:c.height*.27,clientX:0,clientY:0,clientWidth:c.width,clientHeight:c.height});
   b.galStatus({bound:true,hookActive:true,dialogVisible:true,interfaceMode:'translation'});
   b.applyGalPreferences({japaneseSize:30,translationSize:22,sizeSource:'user',autoScale:false,furigana:false,typewriter:false,display:'bilingual',x:4,y:70,width:92,height:27},{persist:false});
-  b.galStatus({hookActive:true,dialogVisible:true,hookSequence:5,hookSourceOrigin:'live',hookSource:jp});},[CLIENT,JP]);
+  // Release the one-shot line measurement in the middle of the drag, independent of the runner's speed.
+  const later=window.setTimeout;
+  if(hold)window.setTimeout=(fn,ms,...args)=>{
+   if(ms===2500){window.__checkLine=()=>fn(...args);return 0;}
+   return later(fn,ms,...args);
+  };
+  try{b.galStatus({hookActive:true,dialogVisible:true,hookSequence:5,hookSourceOrigin:'live',hookSource:jp});}
+  finally{window.setTimeout=later;}
+ },[CLIENT,JP,holdLineCheck]);
  await page.waitForFunction(text=>window.__megulitChinese.current===text&&document.querySelector('.megulit-hook-reader .char-token'),JP);
  await page.evaluate(([jp,zh])=>window.__megulitChinese.deliverBackfill(jp,zh,'better',{source:'machine',target:'zh'}),[JP,ZH]);
  await page.waitForFunction(zh=>document.querySelector('.megulit-hook-reader .megulit-cn-output')?.textContent===zh,ZH);
@@ -553,7 +561,7 @@ test('cover mode position: a slider and a drag move the frame and its line toget
    (the bridge read the game anew) and sent a new hit region (the overlay's window region, which clips drawing too: the panel was
    drawn in the region of a move before) */
 test('cover mode drag: a move only moves the frame and its line; the window region holds the frame all the way; one update on release',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
- const page=await reader(t);
+ const page=await reader(t,{holdLineCheck:true});
  await profile(page,{coverFrameArea:{client:[1280,720],x:228,y:540,w:796,h:130}});
  await prefs(page,{coverFrame:true,coverFrameLook:'panel'});
  await picture(page,{x:0,y:400,w:1280,h:320,edge:'#305a80',middle:'#ffffff'});await settle(page);
@@ -568,6 +576,7 @@ test('cover mode drag: a move only moves the frame and its line; the window regi
  await settle(page);
  const mark=await page.evaluate(()=>window.__sent.length);
  for(let i=1;i<=30;i++){await page.c.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:from.x+i*4,y:from.y-i*2,button:'left',buttons:1});
+  if(i===10)await page.evaluate(()=>window.__checkLine());
   if(i%5===0)await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>{window.__watch();r();}))));}
  const during=await page.evaluate(n=>({sent:window.__sent.slice(n).map(m=>m.type),steps:window.__steps,line:document.querySelector('.megulit-hook-reader .char-token').getBoundingClientRect().left}),mark);
  const heavy=during.sent.filter(type=>['galPreview','galGlass','galCoverPlate','galHitRegions','layoutDiagnostic'].includes(type));
@@ -577,6 +586,7 @@ test('cover mode drag: a move only moves the frame and its line; the window regi
  assert.ok(during.steps.every(s=>s.held),'the overlay\'s window region holds the whole frame at every step, so none of it is cut off '+JSON.stringify(during.steps));
  await page.c.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:from.x+120,y:from.y-60,button:'left',buttons:0,clickCount:1});
  await settle(page);
+ await page.waitForFunction(n=>window.__sent.slice(n).some(m=>m.type==='layoutDiagnostic'&&m.chars>0),mark);
  const after=await page.evaluate(n=>({sent:window.__sent.slice(n).map(m=>m.type),x:window.__megulitChinese.galPreferences().coverFrameX,y:window.__megulitChinese.galPreferences().coverFrameY}),mark);
  assert.deepEqual([after.x,after.y],[9.5,-8.5],'released: the place is kept');
  const previews=after.sent.filter(type=>type==='galPreview').length;
@@ -609,6 +619,10 @@ test('cover mode size: an edge or a corner sizes the frame, the far edge stays, 
  await profile(page,{coverFrameArea:{client:[1280,720],x:228,y:540,w:796,h:130}});
  await prefs(page,{coverFrame:true,coverFrameLook:'panel'});
  await openOnMask(page);
+ const auto=await page.evaluate(()=>['W','H'].map(k=>{const f=document.querySelector('[name=galCoverFrame'+k+']');return [Number(f.value),f.previousElementSibling.textContent,window.__megulitChinese.galPreferences()['coverFrame'+k]];}));
+ assert.ok(auto.every(([v,label,stored])=>v>0&&label.includes('%')&&stored===0),'自动尺寸显示实际百分比，仍跟随场景 '+JSON.stringify(auto));
+ assert.equal(await page.evaluate(()=>document.querySelectorAll('.megulit-cover-grips [data-edge] svg').length),8);
+ assert.equal(await page.evaluate(()=>!!document.querySelector('.megulit-cover-grips [data-move] svg')),true);
  const handles=await page.evaluate(()=>[...document.querySelectorAll('.megulit-cover-grips>[data-edge]')].map(u=>{const r=u.getBoundingClientRect();
   return {edge:u.dataset.edge,cursor:getComputedStyle(u).cursor,reached:document.elementFromPoint(r.width>24?r.left+24:r.left+r.width/2,r.height>24?r.top+24:r.top+r.height/2)===u,box:{x:r.left+r.width/2,y:r.top+r.height/2,w:r.width,h:r.height}};}));
  assert.deepEqual(handles.map(h=>h.edge).sort(),['e','n','ne','nw','s','se','sw','w'],'four edges and four corners');
@@ -643,6 +657,24 @@ test('cover mode size: an edge or a corner sizes the frame, the far edge stays, 
  await profile(page,{coverFrameArea:{client:[1280,720],x:300,y:500,w:600,h:170}});await settle(page);
  v=await seen(page);
  assert.deepEqual([v.box.width,v.box.height],[sized.box.width,sized.box.height],'the size the user gave holds on another scene');
+ /* Dragging the size slider to zero previews this scene's own box before release. */
+ for(const axis of ['W','H']){
+  const preview=await page.evaluate(async key=>{
+   const field=document.querySelector('[name=galCoverFrame'+key+']');
+   const frame=document.querySelector('.megulit-cover-frame');
+   field.dispatchEvent(new PointerEvent('pointerdown',{button:0,pointerId:7,bubbles:true}));
+   field.value='0';field.dispatchEvent(new Event('input',{bubbles:true}));
+   await new Promise(requestAnimationFrame);
+   const dim=key==='W'?'width':'height';
+   const value=frame.getBoundingClientRect()[dim];
+   window.dispatchEvent(new PointerEvent('pointerup',{pointerId:7}));
+   return value;
+  },axis);
+  await settle(page);
+  const after=await page.evaluate(key=>[document.querySelector('.megulit-cover-frame').getBoundingClientRect()[key==='W'?'width':'height'],window.__megulitChinese.galPreferences()['coverFrame'+key]],axis);
+  assert.equal(after[1],0,'release selects automatic sizing');
+  assert.ok(after[0]>10&&Math.abs(preview-after[0])<=1,axis+' automatic preview matches release '+JSON.stringify({preview,after}));
+ }
  /* back to the scene's own size: both fields at 0 */
  await prefs(page,{coverFrameW:0,coverFrameH:0,coverFrameX:0,coverFrameY:0});
  v=await seen(page);

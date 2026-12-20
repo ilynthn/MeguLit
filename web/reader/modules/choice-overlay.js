@@ -291,7 +291,19 @@
   }
   const statusBefore=b.galStatus;
   b.galStatus=m=>{statusBefore?.(m);if(!m||typeof m!=='object')return;if(typeof m.hookCheckState==='string')checkState=m.hookCheckState;
-   if(typeof m.hookSource==='string'&&m.hookSource.trim()&&m.hookSource!==lastLine){lastLine=m.hookSource;checkState='';clearTimeout(lineTimer);const t=m.hookSource;lineTimer=setTimeout(()=>{if(lastLine===t)lineDiagnostic(t);},2500);}};
+   if(m.type==='gameClosed'||m.bound===false||m.hookSource===null){clearTimeout(lineTimer);lastLine='';return;}
+   if(typeof m.hookSource==='string'&&m.hookSource.trim()&&m.hookSource!==lastLine){
+    lastLine=m.hookSource;checkState='';clearTimeout(lineTimer);
+    const text=m.hookSource;
+    function measure(){
+     if(lastLine!==text)return;
+     // A moving frame has transient coordinates. Keep the measurement off the drag path.
+     if(d.querySelector('.megulit-cover-frame[data-dragging]')){lineTimer=setTimeout(measure,200);return;}
+     lineDiagnostic(text);
+    }
+    lineTimer=setTimeout(measure,2500);
+   }
+  };
   w.addEventListener('resize',()=>{if(current)place();});
   /* a changed option setting (Alt+T 外观 → 选项, a work's saved settings) repaints the options that are up */
   for(const name of ['applyGalPreferences','restoreGalSettings','previewGalPosition']){const before=b[name];if(typeof before!=='function')continue;b[name]=function(...args){const out=before.apply(this,args);if(current)place();return out;};}
