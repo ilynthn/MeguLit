@@ -21,7 +21,7 @@
  const PANELS=['menu','log','card'],PANEL_KEYS=['blur','dim','saturate','alpha','radius','border','glassBlur','glassDim','glassSaturate'];
  const LOOK_PANELS=[['menu','menuSurface'],['log','logSurface'],['card','cardSurface']],LOOK_MODES=[['image','modeImage'],['glass','modeGlass'],['both','modeBoth'],['plain','modePlain']];
  /* 2026-12-14: the picture surface is opaque (reader-panels.js), so a picture at full strength must itself stay at or below 64: the muted ink on the tinted chips and glass controls (which lighten what is under them) keeps 4.5:1 */
- const pictureLimit=64,highlightStart=54,pictureInkTint=10;
+ const pictureLimit=64,pictureInkTint=10;
  {const old=gcfg.panels||{},next={};for(const p of PANELS){next[p]={};for(const k of PANEL_KEYS){const v=Number(old[p]?.[k]??gcfg[k]??gameDefaults[k]);next[p][k]=Number.isFinite(v)?v:gameDefaults[k];
   }}gcfg.panels=next;}
  const T={
@@ -290,27 +290,21 @@
  }
  const BAYER=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
  function preparePicture(pixels){
-  const {data}=pixels,histogram=new Uint32Array(256),brightness=new Uint8Array(data.length/4);
-  let peak=0;
-  for(let i=0,j=0;i<data.length;i+=4,j++){const value=pictureBrightness(data,i);brightness[j]=value;histogram[value]++;peak=Math.max(peak,value);}
-  let median=0,seen=histogram[0];while(seen<brightness.length/2)seen+=histogram[++median];
+  const {data}=pixels,histogram=new Uint32Array(256);
+  let peak=0,channelPeak=0;
+  for(let i=0;i<data.length;i+=4){const value=pictureBrightness(data,i);histogram[value]++;peak=Math.max(peak,value);channelPeak=Math.max(channelPeak,data[i],data[i+1],data[i+2]);}
+  let median=0,seen=histogram[0];while(seen<data.length/8)seen+=histogram[++median];
   // Near-black photos keep the ink tint. Darker midtones use a neutral grey backing nearer their own shade.
   // Return to the ink tint for daylight photos to keep their usual translucency.
   const tint=pictureInkTint+Math.round(35*Math.max(0,Math.min(1,(median-16)/12,(96-median)/48)));
   if(peak<=pictureLimit)return {peak,tint};
   /* the dither can round a channel up by one level: keep the bound the readability composite (reader-panels.js) relies on */
-  const slope=(pictureLimit-highlightStart)/(peak-highlightStart),width=pixels.width||1;
-  /* 2026-12-07 (owner: 「变成像油画一样的质感了 好多细节都没了」): the highlights are squeezed into a few levels, and rounding every
-     channel down drew them as flat bands with hard contours. An ordered dither (4x4 Bayer) spreads the rounding instead, so a
-     gradient stays a gradient; the result never rounds above the exact value plus one level, which the peak below allows for. */
-  for(let j=0,i=0;j<brightness.length;j++,i+=4){
-   const level=brightness[j];if(level<=highlightStart)continue;
-   const gain=(highlightStart+(level-highlightStart)*slope)/level,x=j%width,y=(j/width)|0,threshold=(BAYER[(y&3)*4+(x&3)]+.5)/16;
-   /* The glass mode mixes the picture with a neutral surface. In picture-only mode, a bright
-      saturated channel otherwise dominates after tone mapping. Mix only the compressed portion
-      towards an equal-luminance grey, leaving shadows and the original glass picture alone. */
-   const neutral=(1-gain)*.55;
-   for(let channel=i;channel<i+3;channel++){const exact=(data[channel]+(level-data[channel])*neutral)*gain,low=Math.floor(exact);data[channel]=exact-low>threshold?low+1:low;}
+  // Apply a single exposure to the entire picture. Per-pixel compression flattened all
+  // midtones and highlights into a narrow band and changed colours along object edges.
+  const gain=pictureLimit/channelPeak,width=pixels.width||1;
+  for(let j=0,i=0;i<data.length;j++,i+=4){
+   const x=j%width,y=(j/width)|0,threshold=(BAYER[(y&3)*4+(x&3)]+.5)/16;
+   for(let channel=i;channel<i+3;channel++){const exact=data[channel]*gain,low=Math.floor(exact);data[channel]=exact-low>threshold?low+1:low;}
   }
   return {peak:pictureLimit+1,tint,compressed:true};
  }
