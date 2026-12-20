@@ -272,10 +272,11 @@ test('游戏库页面：没选过视图时打开就是侧栏 + 主区，封面�
   await edge.evaluate("document.querySelector('.field-search .lf-toggle').click();1");
   await until("!!document.querySelector('#library-results .lm-filters [data-filter-facet=\"chinese\"][data-filter-key=\"yes\"]')", '筛选浮层打开，有中文版一项');
   assert.equal(await edge.evaluate("getComputedStyle(document.querySelector('.lf-panel')).display"), 'none', '管理视图里用浮层，不用旧面板');
-  await t.test('作品库字阶：左栏项 17（和设置左栏共用 --side-*），正文与按钮 14，辅助计数和筛选条件 12，筛选标题 17，页面标题 22', async () => {
+  await t.test('作品库字阶：左栏项 14、行高 26、图标 20，正文与按钮 14，辅助计数和筛选条件 12，筛选标题 17，页面标题 22', async () => {
     const scale = await edge.evaluate(`Object.fromEntries(['#game-search', '.lm-item', '.lm-title', '.lm-check', '.lm-total', '.lm-fhead h3', '.lm-row-head h2']
       .map(selector => [selector, getComputedStyle(document.querySelector(selector)).fontSize]))`);
-    assert.deepEqual(scale, { '#game-search': '14px', '.lm-item': '17px', '.lm-title': '14px', '.lm-check': '12px',
+    assert.deepEqual(await edge.evaluate("['.lm-group-head','.lm-side-row','.lm-item','.lm-thumb'].map(sel=>document.querySelector(sel).offsetHeight)"), [26,26,26,20]);
+    assert.deepEqual(scale, { '#game-search': '14px', '.lm-item': '14px', '.lm-title': '14px', '.lm-check': '12px',
       '.lm-total': '12px', '.lm-fhead h3': '17px', '.lm-row-head h2': '22px' });
   });
   await t.test('筛选浮层保留细分条件，不重复提供作品类型选择', async () => {

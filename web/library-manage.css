@@ -46,7 +46,10 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
 @keyframes lm-in { from { opacity: 0; transform: translateY(8px); } }
 
 /* ── 左栏：贴左边、通到底，没有圆角和外框；和主区之间一条细线 ── */
-.lm-side { grid-column: 1; grid-row: 1; position: relative; z-index: 2; min-height: 0; display: flex; flex-direction: column;
+.lm-side {
+  --side-head-size: var(--fs-body); --side-item-size: var(--fs-body); --side-head-weight: 600;
+  --side-line: 20px; --side-row: 26px;
+  grid-column: 1; grid-row: 1; position: relative; z-index: 2; min-height: 0; display: flex; flex-direction: column;
   background: color-mix(in srgb, var(--lm-side-bg) 54%, transparent); box-shadow: inset -1px 0 0 var(--mgc-line-soft, rgba(240,229,218,.07)); }
 .lm-side-hidden .lm-side { display: none; }
 /* 左栏 v3：主页一行（右边是收起左栏），下面类型下拉 + 两颗开关，再下面搜索，然后是可折叠的分组。
@@ -89,7 +92,7 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
 .lm-icon.lm-flat { border-color: transparent; background: transparent; color: var(--mgc-ink-3, #8f8178); }
 .lm-icon.lm-flat:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--mgc-ink, #f0e5da) 8%, transparent); color: var(--mgc-ink, #f0e5da); border-color: transparent; }
 .lm-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 16px; scrollbar-gutter: stable; scrollbar-width: thin; }
-.lm-group + .lm-group { margin-top: 8px; }
+.lm-group + .lm-group { margin-top: 4px; }
 /* 分组跟随列表滚动，保留自定义文件夹工具的定位基准。 */
 .lm-group-bar { position: relative; display: flex; align-items: center; gap: 4px; }
 /* 12-19 店主：分组标题比下面的项还小、还暗，看不出是上一层；字又小又难读。左栏和设置页左栏是同一套，字号字重只读 app.css 的 --side-* */
@@ -98,7 +101,7 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
   font: var(--side-head-weight) var(--side-head-size)/var(--side-line) var(--nav-sans); cursor: pointer; transition: color 140ms ease; }
 .lm-group-head .icon { flex: none; width: 14px; height: 14px; transition: transform 200ms var(--lm-ease); }
 .lm-group[data-closed] .lm-group-head .icon { transform: rotate(-90deg); }
-.lm-group-head span { flex: 1; min-width: 0; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lm-group-head span { flex: 0 1 auto; min-width: 0; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lm-group-head small { flex: none; font: 500 12px/16px var(--mgc-ui, inherit); letter-spacing: 0; color: color-mix(in srgb, var(--mgc-ink-3, #8f8178) 72%, transparent); font-variant-numeric: tabular-nums; }
 .lm-group-head:is(:hover, :focus-visible) { color: var(--mgc-ink, #f0e5da); }
 .lm-group[data-group^="dyn:"] .lm-group-head { color: var(--lm-gold); }
@@ -112,7 +115,7 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
 .lm-group[data-closed] > .lm-group-body { grid-template-rows: 0fr; opacity: 0; }
 .lm-group-body > .lm-items { min-height: 0; overflow: hidden; }
 .lm-group-body > .lm-items[hidden] { display: block; visibility: hidden; transition: visibility 0s 180ms; }
-.lm-side-row { appearance: none; display: flex; align-items: center; gap: 12px; width: 100%; height: var(--side-row); padding: 0 8px 0 12px; border: 0; border-radius: 8px;
+.lm-side-row { appearance: none; display: flex; align-items: center; gap: 8px; width: 100%; height: var(--side-row); padding: 0 8px 0 16px; border: 0; border-radius: 8px;
   background: transparent; color: var(--mgc-ink-2); font: var(--side-item-weight) var(--side-item-size)/var(--side-line) var(--nav-sans); text-align: start; cursor: pointer; }
 .lm-side-row .lm-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lm-side-row small { flex: none; font: 400 12px/16px var(--mgc-ui, inherit); color: var(--mgc-ink-3); font-variant-numeric: tabular-nums; }
@@ -129,7 +132,7 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
 @media (prefers-reduced-motion: reduce) { .lm-group-body, .lm-group-body > .lm-items[hidden] { transition: none; } }
 .lm-items > li { content-visibility: auto; contain-intrinsic-size: auto var(--side-row); }
 /* 一行 32：20 的小封面 + 名称（--side-item-*）；没装的灰一档，当前项金色 */
-.lm-item { appearance: none; display: flex; align-items: center; gap: 8px; width: 100%; height: var(--side-row); padding: 0 8px; border: 0; border-radius: 6px;
+.lm-item { appearance: none; display: flex; align-items: center; gap: 4px; width: 100%; height: var(--side-row); padding: 0 8px 0 16px; border: 0; border-radius: 6px;
   background: transparent; color: var(--mgc-ink, #f0e5da); font: var(--side-item-weight) var(--side-item-size)/var(--side-line) var(--nav-sans); text-align: left; cursor: pointer;
   transition: background-color 120ms ease, color 120ms ease; }
 .lm-item:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--mgc-ink, #f0e5da) 7%, transparent); }
