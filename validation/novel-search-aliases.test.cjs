@@ -16,7 +16,7 @@ const { dispatch } = require('../services/novel/index.cjs');
 const WIKI = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'novel-aliases', 'wikipedia.json'), 'utf8'));
 const TITLE = 'Re：ゼロから始める異世界生活';
 
-function fixture(t) {
+function fixture(t, { limited = false } = {}) {
   const root = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'megulit-search-aliases-'));
   const db = openStore(root);
   t.after(() => { db.close(); fs.rmSync(root, { recursive: true, force: true }); });
@@ -28,6 +28,13 @@ function fixture(t) {
   };
   const transport = async url => {
     requests.push(url);
+    if (limited && url.includes('.wikipedia.org/')) return { status: 429, body: 'Too many requests' };
+    if (limited && url.startsWith('https://api.syosetu.com/')) {
+      const query = new URL(url).searchParams.get('word');
+      words.push(query);
+      const row = query === 'Re:ゼロ' ? { title: TITLE, ncode: 'N1234AB', global_point: 50000 } : { title: 're0-x', ncode: 'N5555XY' };
+      return { status: 200, body: JSON.stringify([{ allcount: 1 }, row]) };
+    }
     if (url.includes('.wikipedia.org/')) return { status: 200, body: JSON.stringify(wiki(url)) };
     if (url.startsWith('https://api.syosetu.com/')) { words.push(new URL(url).searchParams.get('word')); return { status: 200, body: JSON.stringify([{ allcount: 0 }]) }; }
     return { status: 404, body: 'not found' };
@@ -47,7 +54,7 @@ test('搜索别名：re0、リゼロ、从零开始、罗马字、繁体、拼�
   assert.deepEqual(shelf.items.map(item => item.id), [id], '书名本身搜得到');
 
   const unprimed = await call('novel_search_all', { source: 'local', query: 're0' });
-  assert.deepEqual(unprimed.items, [], 'offline metadata does not know the unrecorded alias');
+  assert.deepEqual(unprimed.items.map(item => item.id), [id], '数字简称无需等待公共别名查询');
   await call('novel_search_all', { source: 'hosted:unconfigured', query: 'private-title-未公開' });
   assert.deepEqual(requests, [], 'local and private queries never invoke the public resolver');
 
@@ -67,4 +74,21 @@ test('搜索别名：re0、リゼロ、从零开始、罗马字、繁体、拼�
     assert.equal(online.alias, 'Re:ゼロから始める異世界生活', `「${query}」写出日文原名`);
     assert.equal(words[0], 'Re:ゼロから始める異世界生活', `「${query}」用日文原名问成为小说家吧`);
   }
+});
+
+test('别名接口限流时，保留原搜索结果，并用数字读法找到原作', async t => {
+  const { call, words } = fixture(t, { limited: true });
+  const online = await call('novel_search_all', { source: 'syosetu', query: 're0' });
+  assert.deepEqual(online.items.map(item => item.title), [TITLE, 're0-x']);
+  assert.ok(words.includes('Re:ゼロ'));
+  assert.ok(!online.alias, '推导出的搜索词并不是已经确认的原名');
+});
+
+test('统一库按数字简称匹配书名，零不能丢失，也不能串联多个字段', () => {
+  const { matchesBookSearch, searchTerms } = require('../web/book-search.js');
+  const matches = (title, query = 're0') => matchesBookSearch({ title, author: '零' }, searchTerms(query));
+  for (const title of [TITLE, 'Re:Zero', 'Re：从零开始的异世界生活', 'Re:從零開始的異世界生活']) assert.ok(matches(title), title);
+  assert.ok(matches('Project：ゼロ', 'ＰＲＯＪＥＣＴ０'));
+  assert.ok(matches('re0-x'));
+  for (const title of ['Rewrite', 're', 'Re:ゼルダ']) assert.equal(matches(title), false, title);
 });
