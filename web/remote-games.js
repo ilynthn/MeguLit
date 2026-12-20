@@ -504,7 +504,9 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame, aggrega
     catch (e) { problem(e); }
   };
   $('[data-close]').onclick = () => d.close();
-  d.addEventListener('close',() => { clearTimeout(timer); ++view; ++poll; aggregate?.close(); d.remove(); },{ once:true });
+  const refreshJobs = () => updateJobs().catch(e => { if (d.open) say(reason(e)); });
+  document.addEventListener('megulit:game-downloads-changed', refreshJobs);
+  d.addEventListener('close',() => { document.removeEventListener('megulit:game-downloads-changed', refreshJobs); clearTimeout(timer); ++view; ++poll; aggregate?.close(); d.remove(); },{ once:true });
   $('[data-show-sites]').onclick = () => setMode('sites');
   for (const entry of d.querySelectorAll('[data-show-aggregate]')) entry.onclick = () => {
     if (siteState?.configured === false && !libraries.some(s => s.protocol === 'searchgal')) setMode('add','searchgal');
