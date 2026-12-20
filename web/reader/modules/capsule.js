@@ -129,7 +129,7 @@
   const MOTION={open:{duration:.36,ease:'expo.out'},close:{duration:.22,ease:'power3.out'},idle:{duration:.4,ease:'power2.out'},
    show:{duration:.18,ease:'power2.out',stagger:.02},hide:{duration:.1,ease:'power1.in'},snap:{duration:.36,ease:'expo.out'},slip:{duration:.14,ease:'power1.out'}};
   const T={
-   zh:{brand:'MeguLit',menuTip:'打开 / 收起 Alt+T 菜单\n按住拖动换位置，拖到游戏窗口外即外置',menuTipOut:'打开 / 收起 Alt+T 菜单\n已外置；拖回游戏画面即收回',translate:'翻译',text:'文字',calibrate:'校准',log:'记录',look:'外观',hide:'收起',learn:'学习',voice:'语音',menuTipHost:'打开 / 收起点读设置\n按住拖动换位置',setHintHost:'阅读页上的 MeguLit 入口：点它打开点读设置（翻译、词典、语音），按住拖动换位置',rowLearn:'词典与学习',rowTranslate:'翻译设置',
+   zh:{brand:'MeguLit',menuTip:'打开 / 收起 Alt+T 菜单\n拖到游戏窗口外即外置',menuTipOut:'打开 / 收起 Alt+T 菜单\n已外置；拖回游戏画面即收回',translate:'翻译',text:'文字',calibrate:'校准',log:'记录',look:'外观',hide:'收起',learn:'学习',voice:'语音',menuTipHost:'打开 / 收起点读设置',setHintHost:'阅读页上的 MeguLit 入口：点它打开点读设置（翻译、词典、语音），按住拖动换位置',rowLearn:'词典与学习',rowTranslate:'翻译设置',
     logTip:'对话记录（L）',hideTip:'收起胶囊，只留一个半透明小把手；原文、注音、译文和点读照常工作。隐藏全部覆盖用 Alt+H',lookTip:'外观与胶囊设置',
     cardTitle:'快捷键',rowMenu:'打开设置菜单',rowHide:'显示 / 隐藏全部覆盖',rowLog:'对话记录',rowText:'文字设置',rowCal:'校准位置',pin:'常驻显示',
     pinOff:'已收起成小把手：指上去变清楚，点一下展开',handleTip:'MeguLit 胶囊已收起：点一下展开',
@@ -144,7 +144,7 @@
     clickHint:'点击展开快捷区，再点 MeguLit 打开菜单',setStyle:'样式',styleA:'顶部灵动岛',styleB:'侧边竖条',styleC:'角落圆点',
     descA:'平时缩成一条细线，可沿顶部左右拖动',descB:'沿侧边上下拖动，拖过画面中线可换边',
     descC:'角落半透明小圆点，几乎不挡画面；点开看快捷键和常驻开关，拖到四个角之一',reset:'位置复原'},
-   en:{brand:'MeguLit',menuTip:'Open / close the Alt+T menu\nDrag to move; drop it outside the game window to float it there',menuTipOut:'Open / close the Alt+T menu\nFloating; drag it back onto the game to dock it',translate:'Translate',text:'Text',calibrate:'Calibrate',log:'Log',look:'Look',hide:'Tuck',learn:'Study',voice:'Voice',menuTipHost:'Open / close the lookup settings\nDrag to move',setHintHost:'MeguLit’s handle on the reading page: click it for the lookup settings (translation, dictionaries, voice), drag it to move',rowLearn:'Dictionaries & study',rowTranslate:'Translation settings',
+   en:{brand:'MeguLit',menuTip:'Open / close the Alt+T menu\nDrop it outside the game window to float it there',menuTipOut:'Open / close the Alt+T menu\nFloating; drag it back onto the game to dock it',translate:'Translate',text:'Text',calibrate:'Calibrate',log:'Log',look:'Look',hide:'Tuck',learn:'Study',voice:'Voice',menuTipHost:'Open / close the lookup settings',setHintHost:'MeguLit’s handle on the reading page: click it for the lookup settings (translation, dictionaries, voice), drag it to move',rowLearn:'Dictionaries & study',rowTranslate:'Translation settings',
     logTip:'Dialogue log (L)',hideTip:'Tuck the capsule into a faint handle; text, readings, translation and lookup keep working. Alt+H hides every overlay',lookTip:'Appearance and capsule settings',
     cardTitle:'Shortcuts',rowMenu:'Open the settings menu',rowHide:'Show / hide all overlays',rowLog:'Dialogue log',rowText:'Text settings',rowCal:'Calibrate position',pin:'Always show',
     pinOff:'Tucked into a small handle: point at it to see it, click to open',handleTip:'MeguLit capsule tucked away: click to open',
@@ -159,7 +159,7 @@
     clickHint:'Click to expand, then click MeguLit to open the menu',setStyle:'Style',styleA:'Top island',styleB:'Side rail',styleC:'Corner dot',
     descA:'Shrinks to a line when idle. Drag along the top edge',descB:'Drag along the edge or across the middle to switch sides',
     descC:'A faint dot in a corner; click for the shortcuts and the always-show switch. Drops into any of the four corners',reset:'Reset position'},
-   ja:{brand:'MeguLit',menuTip:'Alt+T メニューを開く / 閉じる\nドラッグで移動。ゲーム画面の外に置くと独立表示',menuTipOut:'Alt+T メニューを開く / 閉じる\n独立表示中。ゲーム画面へ戻すと格納',translate:'翻訳',text:'文字',calibrate:'校正',log:'履歴',look:'外観',hide:'しまう',learn:'学習',voice:'音声',menuTipHost:'タップ辞書の設定を開く / 閉じる\nドラッグで移動',setHintHost:'読書画面上の MeguLit の入口。クリックでタップ辞書の設定（翻訳・辞書・音声）、ドラッグで移動',rowLearn:'辞書と学習',rowTranslate:'翻訳の設定',
+   ja:{brand:'MeguLit',menuTip:'Alt+T メニューを開く / 閉じる\nゲーム画面の外に置くと独立表示',menuTipOut:'Alt+T メニューを開く / 閉じる\n独立表示中。ゲーム画面へ戻すと格納',translate:'翻訳',text:'文字',calibrate:'校正',log:'履歴',look:'外観',hide:'しまう',learn:'学習',voice:'音声',menuTipHost:'タップ辞書の設定を開く / 閉じる',setHintHost:'読書画面上の MeguLit の入口。クリックでタップ辞書の設定（翻訳・辞書・音声）、ドラッグで移動',rowLearn:'辞書と学習',rowTranslate:'翻訳の設定',
     logTip:'バックログ（L）',hideTip:'カプセルを半透明の小さなつまみにしまいます。原文・ルビ・訳文・タップ辞書はそのまま使えます。全体を隠すのは Alt+H',lookTip:'外観とカプセルの設定',
     cardTitle:'ショートカット',rowMenu:'設定メニューを開く',rowHide:'表示 / 非表示を切り替え',rowLog:'バックログ',rowText:'文字の設定',rowCal:'位置の校正',pin:'常に表示',
     pinOff:'小さなつまみにしまいました。ポインタを合わせると表示、クリックで展開',handleTip:'MeguLit カプセル（しまい中）：クリックで展開',

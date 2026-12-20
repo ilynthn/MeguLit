@@ -22,7 +22,12 @@
     // One size per line (user: 一样大最好): any crowding shrinks every reading on the line by the same ratio.
     const group=live,next=Math.min(...group.map(it=>scale.get(it)))-step;
     if(group.every(it=>it.font*next>=Math.min(minFont,it.font)))for(const it of group)scale.set(it,next);
-    else hidden.add(group.slice().sort((p,q)=>(p.priority||0)-(q.priority||0)||q.width-p.width)[0]);
+    /* 2026-12-19 live test (owner, 素晴らしき日々～不連続存在～ (美好的每一天～不连续的存在～)): at the smallest size the reading
+       dropped was the lowest-priority one of the whole line, not one of those in the way: one reading past the edge (the line
+       ran past the cover frame) took every other reading of the line with it, one by one, until its own turn came. Only a
+       reading that leaves the line's room, or one of the two that overlap, is dropped. */
+    else{const it=live[bad],out=x[bad]<lo[bad]-.5||x[bad]+w[bad]>hi[bad]+.5,culprits=out?[it]:[live[bad-1],it];
+     hidden.add(culprits.sort((p,q)=>(p.priority||0)-(q.priority||0)||q.width-p.width)[0]);}
    }
    for(const it of list)if(!result.has(it))result.set(it,{...it,visible:false});
   }

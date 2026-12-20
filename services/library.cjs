@@ -52,7 +52,13 @@ function matchGame(db,item,{manual=false}={}){
  if(!item.exe)return null;
  const target=canonical(item.exe),exact=db.prepare("SELECT * FROM games WHERE lower(executable)=lower(?) AND executable!=''").all(item.exe).filter(row=>!JSON.parse(row.original||'{}').mergedInto);
  if(exact.length===1)return exact[0];
- if(exact.length>1)return null;
+ /* 2026-12-19 a Japanese original imported into another edition leaves two rows on one program (import-source.cjs): the
+    edition that now starts it, and the original's folder row. The scanned folder's own row (its scanner key and folder) is
+    the match; returning none added a new row on every scan, which the dedupe pass then folded away again */
+ if(exact.length>1){
+  const own=exact.filter(row=>{const lib=JSON.parse(row.original||'{}').library||{};return item.key&&lib.key===item.key&&canonical(lib.dir)===canonical(item.dir||path.dirname(item.exe));});
+  return own.find(row=>row.removed_at==null)||own[0]||null;
+ }
  const names=new Set([item.title,...item.names||[]].map(normalize).filter(Boolean));
  let sig;
  const matches=db.prepare('SELECT * FROM games').all().filter(row=>{
@@ -146,10 +152,15 @@ function* reconcileGames(db,root,items,{restoreRemoved=false,confirmedFolderMatc
  }
  const coverChanged=item.source==='steam'&&saved.vndbId!==item.vndbId&&!original.coverCustom&&!original.vndbManual;
  /* 2026-11-28 a game first listed by the quick pass under its folder name takes the VNDB name the network pass found, by the
-    library's title rule (core/library-title.cjs: a name the user typed stays) */
+    library's title rule (core/library-title.cjs: a name the user typed stays, a scan's name never replaces the work's, and a
+    folder name the scanner still holds, like 「1」 for <library>\1\<game>\game.exe, is no better than the folder) */
  let title=existing?.title||item.title;
- if(existing&&item.vndbId&&item.title&&item.source!=='steam'){const up=require('../core/library-title.cjs').upgrade({title,executable,original},item.title);if(up){title=up.title;Object.assign(original,up.original);}}
- if(existing){db.prepare("UPDATE games SET title=?,executable=?,cover=CASE WHEN ? THEN ? WHEN cover='' AND ?!='' THEN ? ELSE cover END,source=?,original=? WHERE id=?").run(title,executable,Number(coverChanged),cover,cover,cover,existing.source==='manual'?'manual':item.source||existing.source,JSON.stringify(original),existing.id);updated++;}
+ if(existing&&item.vndbId&&item.title&&item.source!=='steam'){const T=require('../core/library-title.cjs'),up=T.upgrade({title,executable,original},item.title,T.scanned(item.title,executable));if(up){title=up.title;Object.assign(original,up.original);}}
+ if(existing){db.prepare("UPDATE games SET title=?,executable=?,cover=CASE WHEN ? THEN ? WHEN cover='' AND ?!='' THEN ? ELSE cover END,source=?,original=? WHERE id=?").run(title,executable,Number(coverChanged),cover,cover,cover,existing.source==='manual'?'manual':item.source||existing.source,JSON.stringify(original),existing.id);
+  /* 2026-12-19 a rescan that found every game as it was counts none as updated: the network pass then queued every game's
+     online details again and asked each window to reload the library, on every start */
+  const now=db.prepare('SELECT title,executable,cover,source,original FROM games WHERE id=?').get(existing.id);
+  if(['title','executable','cover','source','original'].some(k=>now[k]!==existing[k]))updated++;}
  else if(!item.missing&&!require('./test-copies.cjs').refused(executable)){
   /* E370: a newly added game picks up a matching shared adaptation record (stream memory, locale mode; the layout waits for its first launch) */
   if(importedLocales?.has(item)){if(!original.library.localeMode)original.library.localeMode=importedLocales.get(item);}

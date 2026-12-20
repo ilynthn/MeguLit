@@ -42,13 +42,13 @@
  .megulit-cn-dialog footer button[type=submit] { background:var(--menu-accent)!important;border-color:var(--menu-accent)!important;color:var(--megulit-picture-on-accent,#fff)!important; }
  .megulit-cn-dialog [data-menu-category][hidden],.megulit-cn-dialog .megulit-gal-fields[hidden] { display:none!important; }
  .megulit-menu-resize { position:absolute; z-index:20; touch-action:none }
- .megulit-menu-resize[data-edge=n],.megulit-menu-resize[data-edge=s] { left:12px; right:12px; height:7px; cursor:ns-resize }
- .megulit-menu-resize[data-edge=e],.megulit-menu-resize[data-edge=w] { top:12px; bottom:12px; width:7px; cursor:ew-resize }
+ .megulit-menu-resize[data-edge=n],.megulit-menu-resize[data-edge=s] { left:12px; right:12px; height:7px; cursor:var(--mg-cursor-resize-ns,ns-resize) }
+ .megulit-menu-resize[data-edge=e],.megulit-menu-resize[data-edge=w] { top:12px; bottom:12px; width:7px; cursor:var(--mg-cursor-resize-ew,ew-resize) }
  .megulit-menu-resize[data-edge=n] { top:0 } .megulit-menu-resize[data-edge=s] { bottom:0 } .megulit-menu-resize[data-edge=e] { right:0 } .megulit-menu-resize[data-edge=w] { left:0 }
  .megulit-menu-resize[data-edge=nw],.megulit-menu-resize[data-edge=ne],.megulit-menu-resize[data-edge=sw],.megulit-menu-resize[data-edge=se] { width:14px; height:14px }
- .megulit-menu-resize[data-edge=nw] { top:0; left:0; cursor:nwse-resize } .megulit-menu-resize[data-edge=se] { bottom:0; right:0; cursor:nwse-resize }
- .megulit-menu-resize[data-edge=ne] { top:0; right:0; cursor:nesw-resize } .megulit-menu-resize[data-edge=sw] { bottom:0; left:0; cursor:nesw-resize }
- .megulit-menu-header { cursor:move;touch-action:none;user-select:none;-webkit-app-region:no-drag; }
+ .megulit-menu-resize[data-edge=nw] { top:0; left:0; cursor:var(--mg-cursor-resize-nwse,nwse-resize) } .megulit-menu-resize[data-edge=se] { bottom:0; right:0; cursor:var(--mg-cursor-resize-nwse,nwse-resize) }
+ .megulit-menu-resize[data-edge=ne] { top:0; right:0; cursor:var(--mg-cursor-resize-nesw,nesw-resize) } .megulit-menu-resize[data-edge=sw] { bottom:0; left:0; cursor:var(--mg-cursor-resize-nesw,nesw-resize) }
+ .megulit-menu-header { cursor:var(--mg-cursor-move,move);touch-action:none;user-select:none;-webkit-app-region:no-drag; }
  body.megulit-ui-translation .megulit-cn-dialog { box-shadow:none!important; }
  /* The window region is a plain rectangle a few px larger than each card, so a soft shadow shows up as a dark band around it. */
  body.megulit-ui-translation :is(.lookup-tooltip,.megulit-selection-card) { box-shadow:none!important; }

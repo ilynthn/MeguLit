@@ -126,7 +126,7 @@
  .megulit-color-drop[hidden]{display:none!important}
  .megulit-color-compare{flex:none;display:flex;width:34px;height:34px;border-radius:50%;overflow:hidden;box-shadow:0 0 0 1px color-mix(in srgb,var(--theme-text,var(--text,#eee)) 18%,transparent);transform:translateZ(0)}
  .megulit-color-panel .megulit-color-compare>*{flex:1;display:block;height:100%}
- .megulit-color-hue{position:relative;flex:1;height:12px;border-radius:6px;background:linear-gradient(to right,#f00 0%,#ff0 16.66%,#0f0 33.33%,#0ff 50%,#00f 66.66%,#f0f 83.33%,#f00 100%);cursor:ew-resize;touch-action:none;margin:0 8px}
+ .megulit-color-hue{position:relative;flex:1;height:12px;border-radius:6px;background:linear-gradient(to right,#f00 0%,#ff0 16.66%,#0f0 33.33%,#0ff 50%,#00f 66.66%,#f0f 83.33%,#f00 100%);cursor:var(--mg-cursor-resize-ew,ew-resize);touch-action:none;margin:0 8px}
  .megulit-color-hue i{position:absolute;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;box-sizing:border-box;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.3),0 2px 6px rgba(0,0,0,.35);pointer-events:none}
  .megulit-color-inputs{display:grid;grid-template-columns:1.9fr 1fr 1fr 1fr;gap:6px}
  .megulit-color-inputs label{display:flex!important;flex-direction:column;align-items:stretch;gap:5px;margin:0!important;min-width:0}

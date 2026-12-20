@@ -75,9 +75,9 @@ test('薄桜鬼異聞：方法名写在本作的差分里，经控制文件交�
   assert.doesNotMatch(read('native/megulithook/'+f),/TMPRuby|SetTextAndExpandRuby|0x01007FF023A0E000/,f+' names no single game');
  const engine=read('native/megulithook/YuzuEngine.cpp');
  assert.match(engine,/auto methods = GuestMethodsWanted\(CurrentTitle\(\)\);/,'each pass reads the methods the control file names');
- assert.match(engine,/if \(GuestEngineWanted\(\)\)\s*\{\s*auto setters = MeguLitGuestIl2cpp::TextSetters\(/,'the generic setters still need MEGULIT_GUEST_ENGINE=1');
- assert.match(engine,/if \(!missing && \(\(added < 0 && round >= 6\) \|\| !GuestEngineWanted\(\) \|\| round >= 119\)\)\s*break;/,'a named method is looked for until the record exists');
- assert.match(engine,/uint64_t component = YUZU::emu_arg\(context\)\.value\(0\);\s*\*split = GuestBoxStream\(context, hp, component\);/,'name box and text box are separate streams (one per component)');
+ assert.match(engine,/if \(GuestEngineWanted\(\)\)\s*for \(auto &setter : MeguLitGuestIl2cpp::TextSetters\(/,'the generic setters only when started for them (#yuzuunity, a title the table has no row for)');
+ assert.match(engine,/if \(guestWanting \|\| \(fresh && GuestEngineWanted\(\)\)\)\s*SetEvent\(guestWake\);/,'a named method is looked for until the record exists: while it is missing, every new JIT block wakes a pass');
+ assert.match(engine,/GuestRead\(context, hp, buffer, split\);[\s\S]{0,900}?u'\\x1e';[\s\S]{0,200}?return;\s*\}\s*\*split = GuestBoxStream\(context, hp, component\);/,'name box and text box are separate streams (one per component; the generic setters\' own split returns before it)');
  assert.match(read('native/megulithook/selftest/yuzuguest.cpp'),/#yuzumethod: the title's one method, namespace, class, name and register, once/);
  assert.match(read('native/megulithook/selftest/guestil2cpp.cpp'),/App\.TMPRuby\.SetTextAndExpandRuby and nothing else/);
 });
@@ -85,17 +85,20 @@ test('薄桜鬼異聞：方法名写在本作的差分里，经控制文件交�
 test('薄桜鬼異聞：找到方法后本次启动不再重扫，注册新的 JIT 块不会再起扫描线程',()=>{
  const engine=read('native/megulithook/YuzuEngine.cpp');
  const start=engine.slice(engine.indexOf('void GuestEngineStart('),engine.indexOf('void GuestEngineReset('));
- assert.match(start,/^void GuestEngineStart\(uint32_t em_address, uintptr_t entrypoint\)\s*\{\s*if \(guestScanDone \|\| guestScanning\)\s*return;/,'a finished search returns before anything else');
+ assert.match(start,/^void GuestEngineStart\(uint32_t em_address, uintptr_t entrypoint\)\s*\{\s*if \(guestScanning\)\s*return;/,'one scanner per boot: a running one returns before anything else');
  assert.match(start,/if \(at && now - at < 2000\)\s*return;/,'the control file is read at most every 2 s while nothing is named yet');
- assert.match(engine,/guestScanDone = base != 0;[^\n]*\n\s*guestScanning = false;/,'the scanner marks the boot done when it ends');
- assert.match(engine.slice(engine.indexOf('void GuestEngineReset(')),/^void GuestEngineReset\(\)\s*\{[\s\S]{0,300}?guestScanDone = false;/,'the next boot searches again');
- /* the search ends for good once it ends, so a pass that guest memory moved under (GuestScanGuarded's __except) must not end it:
-    it has not looked at every named method. Live: the pass broke on the load screen right after TMP_Text.set_text was found and
-    SetTextAndExpandRuby was never hooked that boot */
- const scan=engine.slice(engine.indexOf('int GuestScan(uintptr_t base, bool &missing)'),engine.indexOf('int GuestScanGuarded('));
- assert.match(scan,/^int GuestScan\(uintptr_t base, bool &missing\)\s*\{\s*auto methods = GuestMethodsWanted\(CurrentTitle\(\)\);\s*missing = !methods\.empty\(\);/,'until a pass reads to its end, every named method counts as missing');
- assert.equal((scan.match(/\bmissing = /g)||[]).length,2,'missing is set at the start and once more at the very end, never part-way');
- assert.match(scan,/missing = lack;\s*return added;\s*\}\s*$/,'only a finished pass clears missing');
+ /* the scanner waits for an event, with no timeout and no cap (docs/engine-emulator-embed.md). Once every named method is found
+    and the generic setters are off (the default), no JIT block wakes it again this boot */
+ const note=engine.slice(engine.indexOf('void GuestEngineNote('),engine.indexOf('DWORD WINAPI GuestScanner'));
+ assert.match(note,/if \(guestWanting \|\| \(fresh && GuestEngineWanted\(\)\)\)\s*SetEvent\(guestWake\);/,'with nothing missing and the generic scan off, nothing wakes a pass');
+ assert.match(engine.slice(engine.indexOf('void GuestEngineReset(')),/^void GuestEngineReset\(\)\s*\{[\s\S]{0,400}?guestGeneration\+\+;[\s\S]{0,600}?guestWanting = false;/,'the next boot starts a scanner of its own and searches again');
+ /* a pass that guest memory moved under (GuestScanGuarded's __except) has not looked at every named method, so it must not clear
+    guestWanting. Live: the pass broke on the load screen right after TMP_Text.set_text was found and SetTextAndExpandRuby was
+    never hooked that boot */
+ const scan=engine.slice(engine.indexOf('int GuestScan(uintptr_t base)'),engine.indexOf('int GuestScanGuarded('));
+ assert.match(scan,/^int GuestScan\(uintptr_t base\)\s*\{\s*auto methods = GuestMethodsWanted\(CurrentTitle\(\)\);\s*guestWanting = !methods\.empty\(\);/,'until a pass reads to its end, every named method counts as missing');
+ assert.equal((scan.match(/\bguestWanting = /g)||[]).length,2,'guestWanting is set at the start and once more at the very end, never part-way');
+ assert.match(scan,/guestWanting = lack;\s*return added;\s*\}\s*$/,'only a finished pass clears it');
 });
 
 test('薄桜鬼異聞：隐藏时游戏原文写空，阅读层按游戏的位置画：对话框逐格、居中句居中；不隐藏或关掉原位显示时不接管',()=>{

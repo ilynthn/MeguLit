@@ -500,6 +500,9 @@ class GalNative {
       }
     }
     if(m.choiceGroup){flags.dialogScene=false;flags.dialogBox=false;flags.hookDialog=false;}
+    /* 2026-12-18 cover mode (euphoria, right click hide/show): the line's own text seen back on the game's picture ends the scene
+       probe's box hide, so the captures it paused run again */
+    if(m.type==='dialogCover'&&m.visible===true){flags.dialogScene=false;flags.dialogBox=false;}
     if(typeof m.hookSourcePreview==='boolean')flags.burst=m.hookSourcePreview;
     // A fresh dialogue line also ends a scene hide on engines that never send
     // a separate 'visible' transition (Scene.Line resets the native probe).

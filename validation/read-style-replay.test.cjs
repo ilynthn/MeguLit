@@ -55,7 +55,10 @@ for(const f of fixtures)test('read-style replay: '+f,t=>{const rows=rowsOf(f),me
 test('the four cases are present: colour switch, no distinction, dimming, flag + pixels',()=>{for(const n of ['colour-read-to-unread','no-distinction','no-evidence','dim-read-to-unread','flag-and-pixels'])assert.ok(fixtures.includes(n+'.jsonl'),n);});
 test('furigana and the base text read the same per-line variables',()=>{const css=read('web/reader/modules/gal.js');
  assert.ok(css.includes('.megulit-ruby-base[data-megulit-reading]::before { -webkit-text-fill-color:var(--megulit-gal-color'));
- assert.ok(css.includes('body.megulit-line-edge .sentence-window:not(.megulit-island-page) { --megulit-jp-stroke-color:var(--megulit-gal-line-edge); --megulit-ruby-stroke-color:var(--megulit-gal-line-edge); --megulit-cn-stroke-color:var(--megulit-gal-line-edge); }'));});
+ /* the line's outline: base text, furigana and translation all take the one per-line edge colour; each keeps only its own thin-outline fade (100% at a normal width) */
+ const edge=/body\.megulit-line-edge \.sentence-window:not\(\.megulit-island-page\) \{([^}]*)\}/.exec(css);assert.ok(edge,'per-line outline rule');
+ for(const name of ['jp','ruby','cn']){const m=new RegExp('--megulit-'+name+'-stroke-color:([^;]+);').exec(edge[1]);assert.ok(m,name+' outline follows the line');
+  assert.equal(m[1].trim(),'color-mix(in srgb,var(--megulit-gal-line-edge) var(--megulit-'+name+'-stroke-alpha,100%),transparent)',name+' outline is the line edge at its own fade');}});
 test('a read sample never paints an unread sentence and the memory ends with the game session',t=>{const r=reader(t);
  r.play({t:'status',hookSourceRead:true,hookSourceReadOrigin:'engine',text:'既読の一行目の文章です。'});r.play({t:'sample',text:'既読の一行目の文章です。',style:{fill:'#b0e2ff',alpha:.5,edge:'#102030',edgeAlpha:1}});
  assert.deepEqual(r.paint(),{color:'#b0e2ff80',edge:'#102030'});

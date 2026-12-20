@@ -314,14 +314,14 @@ Object.assign(ZH,{"隐藏点击等待图标（绘制 Hook，仅支持已适配�
   "単語検索・読み・活用解析はオフラインで利用できます。AI は手動で実行した場合のみ使用し、辞書の原文とは分けて表示します。"]});
  /* 2026-12-15 点读卡: the card's own labels (its body is skipped as dictionary content, see UI_IN_SKIP below) */
  /* 2026-12-18 cover mode (Alt+T 内嵌 → 遮盖; the look names and state lines are cover-frame.js's own) */
- Object.assign(ZH,{'遮盖':['Cover','カバー'],'用阅读框盖住游戏对话框':['Cover the game\'s dialogue box','ゲームの会話枠を覆う'],'模糊':['Blur','ぼかし'],'压暗（%）':['Darken (%)','暗さ（%）'],'底色':['Colour','地の色'],'不透明度（%）':['Opacity (%)','不透明度（%）']});
+ Object.assign(ZH,{'遮盖':['Cover','カバー'],'用阅读框盖住游戏对话框':['Cover the game\'s dialogue box','ゲームの会話枠を覆う'],'模糊':['Blur','ぼかし'],'压暗（%）':['Darken (%)','暗さ（%）'],'底色':['Colour','地の色'],'不透明度（%）':['Opacity (%)','不透明度（%）'],'左右':['Left / right','左右'],'上下':['Up / down','上下'],'宽度':['Width','幅'],'高度':['Height','高さ'],'宽度、高度为 0 时随场景自动':['Width and height 0: sized to each scene','幅・高さが 0 のときはシーンに合わせます']});
  Object.assign(ZH,{'异表记':['Other spellings','異表記'],'其他同形词条':['Same spelling, other entries','同表記の別項目'],'其他词条':['Other entries','ほかの項目'],
   '未找到完整词条；可调整选区或查看上下文解释':['No full entry found. Adjust the selection or explain it in context.','見出し語が見つかりません。選択範囲を調整するか、文脈で解説してください。'],
   '按句子结构分段 · 点一个词展开完整释义':['Split by sentence structure · click a word for its full entry','文の構造で区切り表示 · 語をクリックで詳しい語釈'],
   '修饰':['Modifier','修飾'],'主题':['Topic','主題'],'主语':['Subject','主語'],'宾语':['Object','目的語'],'谓语':['Predicate','述語'],'接续':['Connective','接続'],'感叹':['Exclamation','感動'],
   '列举':['Listing','並列'],'比较':['Comparison','比較'],'范围':['Limit','範囲'],'方向':['Direction','方向'],'终点':['Goal','到達点'],'起点 / 原因':['Origin / cause','起点・原因'],
   '场所 / 手段':['Place / means','場所・手段'],'对象 / 时间':['Target / time','対象・時'],'对象（强调）':['Target (emphasis)','対象（強調）'],'同伴 / 引用':['Partner / quote','相手・引用'],
-  '引用 / 主题':['Quote / topic','引用・主題'],'也':['Also','も'],'选区翻译':['Selection translation','選択範囲の翻訳'],'本句译文来源':['Translation of this line','この文の訳'],'未知':['Unknown','不明'],
+  '引用 / 主题':['Quote / topic','引用・主題'],'也':['Also','も'],'选区翻译':['Selection translation','選択範囲の翻訳'],'本句译文来源':['Translation of this line','この文の訳'],'未知':['Unknown','不明'],'剧本':['Script','スクリプト'],'补丁':['Patch','パッチ'],'本地模型':['Local model','ローカルモデル'],'缓存':['Cached','キャッシュ'],'补译':['Filled in','補訳'],
   '词组':['Phrase','フレーズ'],'音调由语音引擎估计':['pitch estimated by the voice engine','アクセントは音声エンジンの推定'],'UniDic 无对应音调':['no UniDic pitch','UniDic にアクセントなし'],
   'UniDic 未匹配':['not in UniDic','UniDic に該当なし'],
   '显示 / 隐藏助词与助动词':['Show / hide particles and auxiliaries','助詞・助動詞の表示を切り替え'],'本地查询中…':['Looking up…','辞書を検索中…'],'翻译中…':['Translating…','翻訳中…'],

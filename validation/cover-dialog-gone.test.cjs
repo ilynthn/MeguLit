@@ -86,7 +86,7 @@ function replay(t){
   ...fs.readdirSync(meta).filter(f=>f.endsWith('.winmd')).map(f=>path.join(meta,f))];
  const exe=path.join(work,'replay.exe');
  execFileSync(csc,['/nologo','/optimize+','/langversion:5','/codepage:65001','/platform:x64','/out:'+exe,...refs.map(f=>'/reference:'+f),
-  ...['native/TextPresence.cs','native/TextDetect.cs','validation/helpers/CoverTextReplay.cs'].map(f=>path.join(ROOT,f))],{windowsHide:true,timeout:240000});
+  ...['native/TextPresence.cs','native/TextDetect.cs','native/CaptureSchedule.cs','validation/helpers/CoverTextReplay.cs'].map(f=>path.join(ROOT,f))],{windowsHide:true,timeout:240000});
  return exe;
 }
 const decisions=out=>Object.fromEntries(out.trim().split(/\r?\n/).filter(l=>/^[a-z-]+ /.test(l)&&!l.startsWith('TIMING')).map(l=>{const i=l.indexOf(' ');return [l.slice(0,i),l.slice(i+1)];}));
@@ -96,7 +96,7 @@ test('the bridge: the line\'s text under the frame followed on the game\'s pictu
   const bridge=fs.readFileSync(path.join(ROOT,'native','GalWindowBridge.cs'),'utf8');
   assert.match(bridge,/CoverText\.Step\([^;]*\);\s*if\(shown\.HasValue\)Emit\(new\{type="dialogCover"/,'the bridge tells the reader what the check decided');
   const out=decisions(execFileSync(replay(t),[],{windowsHide:true,encoding:'utf8',timeout:60000}));
-  /* a decision per check (500 ms apart, the first 600 ms after the line): - none, hide, show, . not checked */
+  /* a decision per check (250 ms apart, the first 600 ms after the line): - none, hide, show, . not checked */
   assert.equal(out['hide-window'],'- - - hide - show -','the text window hidden: two misses and no text there, hidden; back with the text');
   assert.equal(out.cg,'- - - hide - - - -','into a CG without a dialogue box: hidden; the next line starts over');
   assert.equal(out.menu,'- - hide - show','the game\'s menu over the page (its items elsewhere): hidden, back when it closes');
@@ -113,7 +113,40 @@ test('the bridge: the line\'s text under the frame followed on the game\'s pictu
   assert.equal(out.dimmed,'- - - - - -','text dimmed or blinking in place');
   assert.equal(out.shake,'- - - - - - - -','the screen shaking a few pixels');
   assert.equal(out.scenery,'- - - - - - -','the scene changing behind a see-through box that keeps its text');
+  /* 2026-12-18 live test (euphoria, right click hide): in place the frame is a picture of the line's box; it stayed on the empty
+     scene about 0.4 s as a black bar. In place one miss asks the detector, every 120 ms */
+  assert.equal(out['quick-hide-window'],'- - hide - show -','in place: hidden on the first check without the box, back with it');
+  assert.equal(out['quick-typewriter'],'- - - - - - - - - - - -','in place too, a line typed out hides nothing');
+  /* a white flash over the whole picture takes the game's box too: in place the frame (a picture of that box) goes with it and comes
+     back on the next check, where out of place the flash between two checks is not seen */
+  assert.equal(out['quick-flash'],'- - hide show -','in place, a white flash over the box: the frame goes with the box and is back the next check');
+  /* the same live test: the scene probe saw the box hidden and paused the captures (mode 3), the text check with them, so the
+     line and its frame came back only with the next line */
+  const paused=decisions(execFileSync(replay(t),['--paused'],{windowsHide:true,encoding:'utf8',timeout:60000}));
+  assert.deepEqual(paused,{running:'True True','box-hidden':'True False',paused:'True False',skip:'False False'},
+   'the text check runs while the box is hidden (it is what sees the text come back), never while skipping');
  });
+
+test('cover mode: the player hides the box (right click), the scene probe says so too, and the same text back brings the line back',()=>{
+ for(const config of [{immersion:false},{immersion:true,dialogDetection:'marker'}]){
+  const h=host(config);
+  h.line(JP);
+  h.bridge(gone);h.advance(200);
+  /* the scene probe's strip sees the box go a moment later (live: 0.44 s after the text check) */
+  h.bridge({type:'dialogScene',visible:false,box:true,reason:'text window hidden'});h.advance(200);
+  assert.equal(h.visible,false);
+  /* no capture runs while the box is hidden, so the probe never reports it back: the text check's word is the one */
+  h.bridge(back);h.advance(200);
+  assert.equal(h.visible,true,JSON.stringify(config)+': the line and its frame come back with the box, not with the next line');
+ }
+ /* and the bridge's captures the scene probe's hide paused run again (core/gal-native.cjs visualEvent -> CaptureSchedule.Activity) */
+ const {GalNative}=require('../core/gal-native.cjs');
+ const sent=[],gal={hooks:{},send:m=>sent.push(m),artScan(){}},bridge=m=>GalNative.prototype.visualEvent.call(gal,m);
+ bridge({type:'dialogScene',visible:false,box:true,reason:'text window hidden'});
+ assert.deepEqual(sent.filter(m=>m.type==='visualActivity').at(-1),{type:'visualActivity',paused:true,skip:false,hiddenBox:true});
+ bridge(back);
+ assert.deepEqual(sent.filter(m=>m.type==='visualActivity').at(-1),{type:'visualActivity',paused:false,skip:false},'the text back ends the pause');
+});
 
 const frames=process.env.MEGULIT_COVER_FRAMES,model=process.env.MEGULIT_TEXT_DETECT_MODEL||path.join(ROOT,'native','text-detect','ch_PP-OCRv4_det_infer.onnx');
 test('the bridge on real Fate/stay night pictures with the text detection model (local recording)',
@@ -158,18 +191,18 @@ test('cover mode: every look of the frame goes with the line when the box is gon
  const until=async(want,pick)=>{let v;for(const end=Date.now()+10000;Date.now()<end;await settle()){v=await seen();if(JSON.stringify(pick(v))===JSON.stringify(want))break;}return v;};
  for(const look of ['blend','blur','panel']){
   await page.evaluate(look=>window.__megulitChinese.applyGalPreferences({coverFrameLook:look},{persist:false}),look);await settle();
-  /* 像游戏原框: the bridge's picture of the empty box, sent when it is asked for */
-  const plate=()=>page.evaluate(()=>{const c=document.createElement('canvas');c.width=796;c.height=130;const g=c.getContext('2d');g.fillStyle='#2b2340';g.fillRect(0,0,796,130);
-   window.__megulitChinese.coverPlate({type:'coverPlate',x:228,y:540,width:796,height:130,plate:true,jpeg:c.toDataURL('image/jpeg',.9).split(',')[1]});}).then(settle);
-  if(look==='blend')await plate();
-  const up=v=>[v.frame,v.look,v.line];
-  let v=await until([true,look,true],up);assert.deepEqual(up(v),[true,look,true],look+': the frame and the line are up');
+  /* 原位换字: the bridge's patch of the line's own rows, erased (GameTextMask.InPlace), sent when it is asked for */
+  const patch=()=>page.evaluate(jp=>{const c=document.createElement('canvas');c.width=700;c.height=90;const g=c.getContext('2d');g.fillStyle='#2b2340';g.fillRect(0,0,700,90);
+   window.__megulitChinese.coverPlate({type:'coverPlate',source:jp,inplace:{x:260,y:556,width:700,height:90,png:c.toDataURL('image/png').split(',')[1],rows:[{x:270,y:566,width:660,height:32}],size:30,pitch:32,color:[240,240,240],refine:'none',stage:1}});},JP).then(settle);
+  if(look==='blend'){const ask=await page.evaluate(()=>window.__asks.at(-1));assert.deepEqual([ask.on,ask.inplace],[true,true],'the line\'s rows are asked for');await patch();}
+  const shown=look==='blend'?'inplace':look,up=v=>[v.frame,v.look,v.line];
+  let v=await until([true,shown,true],up);assert.deepEqual(up(v),[true,shown,true],look+': the frame and the line are up');
   await page.evaluate(()=>window.__readerEvent({type:'dialogVisibility',visible:false}));await settle();
   /* the line goes with the reader's surface (services/reader.cjs syncDialogSurface hides the overlay); the frame is the page's own */
   v=await until([false,true],v=>[v.frame,v.gone]);assert.deepEqual([v.frame,v.gone],[false,true],look+': the box gone, no frame on the picture');
   await page.evaluate(()=>window.__readerEvent({type:'dialogVisibility',visible:true}));await settle();
-  /* back: the frame asks the bridge for the box's picture again, and the bridge reads it at once (GameTextMask.Cover) */
-  if(look==='blend'){const ask=await page.evaluate(()=>window.__asks.at(-1));assert.deepEqual([ask.on,ask.plate],[true,true],'the empty box\'s picture is asked for again');await plate();}
-  v=await until([true,look,true],up);assert.deepEqual(up(v),[true,look,true],look+': back with the box');
+  /* back: 原位换字 kept its reads on while the text was gone (the text check follows it back) and the same line's patch lies again */
+  if(look==='blend'){const ask=await page.evaluate(()=>window.__asks.at(-1));assert.deepEqual([ask.on,ask.inplace],[true,true],'the bridge\'s reads were not turned off');}
+  v=await until([true,shown,true],up);assert.deepEqual(up(v),[true,shown,true],look+': back with the box');
  }
 });

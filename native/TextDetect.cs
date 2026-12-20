@@ -201,6 +201,20 @@ public static class TextDetect{
         Comparison<Rectangle> right=delegate(Rectangle a,Rectangle b){return b.Right.CompareTo(a.Right);};found.Lines.Sort(right);found.Fresh.Sort(right);
         return found;
     }
+    // 2026-12-18 cover mode in place (TextErase): the rows of the game's line on a picture of its box, Locate's choice of block (rows
+    // of one size aligned at their start, the length of the line picking between blocks) without the box around it; a row much
+    // lower than the block's own (a button's label beside it) left out. A line starts in the left half of its box (left-aligned or
+    // centred, also while it types out): rows only on the right are the box's own buttons and click-wait mark, as on a box drawn
+    // before the line's first character, and are not the line. Null without such rows.
+    public static List<Rectangle> Dialogue(List<Rectangle> all,int W,int H,int chars){
+        /* a row is wider than tall; 2026-12-18 live test (euphoria, cover mode in place): a line of two or three characters (っ！, あ。)
+           is about as wide as tall, and with the 1.5 the line had no row at all */
+        double glyph=Math.Max(8,H*.014),wide=chars>0&&chars<=4?.8:1.5;var rows=all.FindAll(r=>r.Height>=glyph&&r.Width>=r.Height*wide);double score;
+        var block=Block(rows,W,H,chars,false,null,out score);if(block==null)return null;
+        int tall=0;foreach(var r in block)tall=Math.Max(tall,r.Height);block.RemoveAll(r=>r.Height<tall*.7);
+        int left=W;foreach(var r in block)left=Math.Min(left,r.Left);if(left>W*.5)return null;
+        block.Sort((a,b)=>a.Top.CompareTo(b.Top));return block;
+    }
     // The lines of `now` that stand as they stood on `then` (both W x H, 32bpp): a line of `earlier` in the same place (top, bottom and
     // start within a fifth of a line) with the same pixels along what both show, the end of the line left out (the wait mark after
     // the last character goes when the next line comes; a line still typing out is shorter). Both turned for a column.

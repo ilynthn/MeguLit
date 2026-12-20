@@ -31,6 +31,8 @@ const DOMAINS={
  'source.utageMarkup':{bool:true},
  'source.artemisIetPages':{bool:true,layer:'version'},
  'source.emulatorGuestWrite':{bool:true},
+ 'source.yuzuUnitySetters':{bool:true,layer:'game'},
+ 'source.logStreamLines':{regexList:{max:8,chars:100},layer:'game'},
  'source.artemisDialogLayer':{number:[0,2147483647],nullable:true,int:true,layer:'version'},
  'source.bgiQuoteSpans':{bool:true,layer:'version'},
  'source.artemisQuoteSpans':{bool:true,layer:'version'},

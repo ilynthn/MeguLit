@@ -28,8 +28,8 @@
     hideWaitMarker:false,relocateWaitMarker:false,waitCoverStyle:'frame',
     /* 2026-12-18 cover mode (Alt+T 内嵌, cover-frame.js): off unless the user turns it on. coverFrameLook '' = this game's default look
        (profile placement.coverFrameLook), else 'blend' | 'blur' | 'panel'. Blur look: blur px and darkening %; panel look: colour
-       ('' = taken from the game's box) and opacity %. */
-    coverFrame:false,coverFrameLook:'',coverFrameBlur:24,coverFrameDim:60,coverFrameTint:'',coverFrameAlpha:80,
+       ('' = taken from the game's box) and opacity %. coverFrameX/Y: how far the user moved the frame of those two looks, % of the game window (dragged, or the sliders in Alt+T); coverFrameW/H: the size the user gave that frame by its edges, % of the game window, 0 = the size of the scene's box; 原位换字 lies on the game's own rows and does not move. */
+    coverFrame:false,coverFrameLook:'',coverFrameBlur:24,coverFrameDim:60,coverFrameTint:'',coverFrameAlpha:80,coverFrameX:0,coverFrameY:0,coverFrameW:0,coverFrameH:0,
     japaneseFont:'notoSansJP', japaneseFontSource:'game', chineseFont:'notoSansSC', rubyFont:'notoSansJP', englishFont:'inherit',
     englishEnabled:false, englishSize:34, englishSpacingPx:0, englishBold:false,
     englishOutline:true, englishOutlineColor:'#ffffff', englishOutlineWidth:1,
@@ -39,7 +39,7 @@
   const layerRanges=Object.fromEntries(Object.keys(textLayers).map(key=>[key,[0,key==='translationBlurRadius'?20:1]]));
   const ranges = {
     ...layerRanges,
-    menuCnScale:[50,200],menuCnX:[-200,200],menuCnY:[-120,120],choiceCnScale:[50,200],choiceRubyScale:[50,200],choiceCnX:[-200,200],choiceCnY:[-120,120],choiceRubyX:[-60,60],choiceRubyY:[-60,60], typewriterSpeed:[5,120], coverFrameBlur:[8,48], coverFrameDim:[0,80], coverFrameAlpha:[40,100], rubyFade:[0,1000], japaneseSize:[14,60], translationSize:[12,60], englishSize:[12,60], englishSpacingPx:[-15,25],englishOutlineWidth:[0,4],rubyScale:[.2,.85], rubyOffsetX:[-40,40],rubyOffsetY:[-100,100],
+    menuCnScale:[50,200],menuCnX:[-200,200],menuCnY:[-120,120],choiceCnScale:[50,200],choiceRubyScale:[50,200],choiceCnX:[-200,200],choiceCnY:[-120,120],choiceRubyX:[-60,60],choiceRubyY:[-60,60], typewriterSpeed:[5,120], coverFrameBlur:[8,48], coverFrameDim:[0,80], coverFrameAlpha:[40,100], coverFrameX:[-50,50], coverFrameY:[-50,50], coverFrameW:[0,100], coverFrameH:[0,100], rubyFade:[0,1000], japaneseSize:[14,60], translationSize:[12,60], englishSize:[12,60], englishSpacingPx:[-15,25],englishOutlineWidth:[0,4],rubyScale:[.2,.85], rubyOffsetX:[-40,40],rubyOffsetY:[-100,100],
     lineHeight:[-1.9,4], translationLineHeight:[-.8,3], japaneseSpacing:[-.05,.5],japaneseSpacingPx:[-15,25],chineseSpacingPx:[-15,25], gap:[-28,40], translationWidth:[0,100], paddingX:[-200,200], paddingY:[-40,60],
     x:[0,95], y:[0,95], width:[20,100], height:[10,90],
     scanX:[0,95], scanY:[0,95], scanWidth:[5,100], scanHeight:[5,100], blurRadius:[5,30], maskPadding:[0,10],japaneseOutlineWidth:[0,4],chineseOutlineWidth:[0,4],rubyOutlineWidth:[0,2] };

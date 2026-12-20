@@ -68,12 +68,16 @@ const ease=bezier(.4,0,.2,1),drifts=new Set();let driftTimer=0,driftAt=0;
 const state=el=>{const m=/translate\(-50%,\s*(-?[\d.]+)%\)\s*scale\((-?[\d.]+),\s*(-?[\d.]+)\)/.exec(el.style.transform||'');
  return {y:m?+m[1]:0,sx:m?+m[2]:1,sy:m?+m[3]:1,o:el.style.opacity===''?.6:+el.style.opacity};};
 const place=(el,{y,sx,sy,o})=>{el.style.transform=`translate(-50%,${y.toFixed(2)}%) scale(${sx.toFixed(3)},${sy.toFixed(3)})`;el.style.opacity=o.toFixed(3);};
+/* One timer for all drifts. A drift that finishes starts its blob's next drift (onfinish → pulse → play) while this step runs;
+   2026-12-19 (owner: 一打开 MeguLit 风扇就狂转) play() used to see no timer there and start a second chain, so every finished
+   drift added a chain for good: after a few minutes on the home page thousands of steps a second redrew the blurred blobs.
+   driftTimer stays set during the step, and the step ends by keeping exactly one timer. */
 function stepDrifts(){
- driftTimer=0;const now=performance.now(),dt=now-driftAt;driftAt=now;
+ const now=performance.now(),dt=now-driftAt;driftAt=now;
  for(const d of [...drifts]){d.elapsed=Math.min(d.duration,d.elapsed+dt);const k=ease(d.elapsed/d.duration);
   place(d.el,{y:d.from.y+(d.to.y-d.from.y)*k,sx:d.from.sx+(d.to.sx-d.from.sx)*k,sy:d.from.sy+(d.to.sy-d.from.sy)*k,o:d.from.o+(d.to.o-d.from.o)*k});
   if(d.elapsed>=d.duration){drifts.delete(d);d.onfinish?.();}}
- if(drifts.size)driftTimer=setTimeout(stepDrifts,1000/GLOW_FPS);
+ clearTimeout(driftTimer);driftTimer=drifts.size?setTimeout(stepDrifts,1000/GLOW_FPS):0;
 }
 class Drift{
  constructor(el,to,duration){this.el=el;this.from=state(el);this.to=to;this.duration=duration;this.elapsed=0;this.onfinish=null;this.play();}

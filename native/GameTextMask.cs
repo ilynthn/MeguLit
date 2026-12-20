@@ -412,7 +412,7 @@ public sealed class GameTextMask : IDisposable {
     sealed class CoverPlate{public byte[] Key,Pixels;public int Width,Height;}
     readonly List<CoverPlate> CoverPlates=new List<CoverPlate>();readonly List<byte[]> CoverSamples=new List<byte[]>();
     readonly ConcurrentQueue<object> CoverOut=new ConcurrentQueue<object>();
-    volatile bool CoverBusy;bool CoverOn,CoverPending,CoverOpaqueKnown,CoverOpaque,CoverWantPlate,CoverLocate;int CoverTries;Rectangle CoverBox,CoverAsked,CoverFound;
+    volatile bool CoverBusy;bool CoverOn,CoverPending,CoverOpaqueKnown,CoverOpaque,CoverWantPlate,CoverLocate,CoverInPlace;int CoverTries;Rectangle CoverBox,CoverAsked,CoverFound;
     volatile int CoverEpoch;byte[] CoverKey;Size CoverFoundSize;CoverPlate CoverShown;DateTime CoverDue;
     // the box the frame lies over (client px; empty while cover mode is off): GalWindowBridge's CoverTextWatch follows the game's
     // text in it, so the frame goes when the text does (a CG, the box hidden by the player) and comes back with it
@@ -423,15 +423,17 @@ public sealed class GameTextMask : IDisposable {
     // CoverTextWatch's confirmation: the lines of text on a picture of the frame's area, read as the cover read reads them (the model
     // while the box is found, warmed then; else Windows OCR, so a game with its box still loads no model). Throws when nothing reads.
     public List<Rectangle> CoverDetect(Bitmap picture){
-        List<Rectangle> lines=CoverLocate&&Locator!=null?Locator(picture):null;
+        List<Rectangle> lines=(CoverLocate||CoverInPlace)&&Locator!=null?Locator(picture):null;
         return lines??(TextDetector!=null?TextDetector(picture):TextLines(picture));
     }
-    public void Cover(bool on,int x,int y,int width,int height,bool plate,bool locate){
+    public void Cover(bool on,int x,int y,int width,int height,bool plate,bool locate){Cover(on,x,y,width,height,plate,locate,false);}
+    // inplace: 像游戏原框 off a page (cover-frame.js), the game's own rows of each line erased and sent (InPlace) instead of the plate
+    public void Cover(bool on,int x,int y,int width,int height,bool plate,bool locate,bool inplace){
         var box=new Rectangle(x,y,Math.Max(0,width),Math.Max(0,height));
         /* while the box is found here, the reader's box is the one it was told: it does not start the reads over */
-        if(on==CoverOn&&plate==CoverWantPlate&&locate==CoverLocate&&(locate&&!CoverFound.IsEmpty||box==CoverAsked))return;
+        if(on==CoverOn&&plate==CoverWantPlate&&locate==CoverLocate&&inplace==CoverInPlace&&(locate&&!CoverFound.IsEmpty||box==CoverAsked))return;
         if(locate!=CoverLocate)CoverForget();
-        bool finding=CoverOn&&CoverLocate,find=on&&locate;
+        bool finding=CoverOn&&(CoverLocate||CoverInPlace),find=on&&(locate||inplace),erasing=CoverOn&&CoverInPlace,erase=on&&inplace;CoverInPlace=inplace;
         CoverAsked=box;var next=locate&&!CoverFound.IsEmpty?CoverFound:box;
         if(next!=CoverBox)CoverReset();
         CoverOn=on;CoverWantPlate=plate;CoverLocate=locate;CoverBox=next;CoverEpoch++;CoverPending=on;CoverTries=0;CoverDue=DateTime.UtcNow;
@@ -439,37 +441,94 @@ public sealed class GameTextMask : IDisposable {
            also on a box that stays found here (#2573 review: 像游戏原框 left and taken again stayed frosted) */
         lock(CoverPlates)CoverShown=null;
         if(!on)Emit(new{type="coverPlate",clear=true});
-        if(find&&!finding)CoverWarm(LastWidth,LastHeight);
+        if(find&&!finding)CoverWarm(locate?LastWidth:box.Width,locate?LastHeight:box.Height);
         else if(finding&&!find)TextDetect.Release();
+        if(erase&&!erasing)EraseWarm();
+        else if(erasing&&!erase)TextErase.Release();
     }
     // The text detection model warmed when cover mode starts finding its box, off the bridge's thread, so the first line is read at
     // the speed of the lines after it. Only then: cover off, or a game with its box, loads nothing. Released when that stops
     // (cover off, the game's box given): see TextDetect.Release.
     System.Threading.Thread CoverWarming;
     void CoverWarm(int width,int height){
-        CoverWarming=new System.Threading.Thread(delegate(){TextDetect.Warm(width,height,()=>CoverOn&&CoverLocate);}){IsBackground=true,Priority=System.Threading.ThreadPriority.Lowest};
+        CoverWarming=new System.Threading.Thread(delegate(){TextDetect.Warm(width,height,()=>CoverOn&&(CoverLocate||CoverInPlace));}){IsBackground=true,Priority=System.Threading.ThreadPriority.Lowest};
         CoverWarming.Start();
     }
+    // The text erase model (AOT) loaded and run once at each of its fixed sizes when 像游戏原框 in place is turned on, off the bridge's
+    // thread, on a hardware GPU only (TextErase.Available); released when it is turned off.
+    void EraseWarm(){new System.Threading.Thread(delegate(){TextErase.Warm(()=>CoverOn&&CoverInPlace);}){IsBackground=true,Priority=System.Threading.ThreadPriority.Lowest}.Start();}
     void CoverReset(){lock(CoverPlates){CoverPlates.Clear();CoverSamples.Clear();CoverKey=null;CoverShown=null;CoverOpaqueKnown=false;}}
     void CoverRead(IntPtr target,int width,int height){
         var box=Rectangle.Intersect(new Rectangle(0,0,width,height),CoverBox);CoverPending=false;bool locate=CoverLocate;
         if(!locate&&(box.Width<16||box.Height<8))return;
         int strip=Math.Min(box.Top,Math.Max(16,box.Height/2));var region=locate?new Rectangle(0,0,width,height):new Rectangle(box.Left,box.Top-strip,box.Width,box.Height+strip);
-        string source=Source;int epoch=CoverEpoch,chars=0;foreach(char c in source)if(!Char.IsWhiteSpace(c))chars++;CoverBusy=true;
+        string source=Source;int epoch=CoverEpoch,chars=0;foreach(char c in source)if(!Char.IsWhiteSpace(c))chars++;CoverBusy=true;bool inplace=CoverInPlace;
         /* locating, the reader waits on a page for the answer to its line (source): every read answers, found or not */
         object answer=new{type="coverPlate",source=source};
         new System.Threading.Thread(delegate(){
             try{object output=null;using(Bitmap capture=Capture(target,width,height,region,false,CaptureSchedule.Use.Cover))lock(CoverPlates){
                     if(locate){var found=CoverFind(capture,chars,source);if(epoch==CoverEpoch)CoverOut.Enqueue(found??answer);
                         box=Rectangle.Intersect(new Rectangle(0,0,width,height),CoverBox);strip=Math.Min(box.Top,Math.Max(16,box.Height/2));
-                        if(CoverWantPlate&&box.Width>=16&&box.Height>=8)using(var part=capture.Clone(new Rectangle(box.Left,box.Top-strip,box.Width,box.Height+strip),PixelFormat.Format32bppArgb))output=CoverCheck(part,box,strip);}
+                        if(inplace&&box.Width>=16&&box.Height>=8)output=InPlaceWhenStill(capture,box,Point.Empty,source,chars,epoch);
+                        else if(CoverWantPlate&&box.Width>=16&&box.Height>=8)using(var part=capture.Clone(new Rectangle(box.Left,box.Top-strip,box.Width,box.Height+strip),PixelFormat.Format32bppArgb))output=CoverCheck(part,box,strip);}
+                    else if(inplace)output=InPlaceWhenStill(capture,new Rectangle(0,strip,box.Width,box.Height),new Point(box.Left,box.Top-strip),source,chars,epoch);
                     else output=CoverCheck(capture,box,strip);}
                 if(output!=null&&epoch==CoverEpoch)CoverOut.Enqueue(output);}
             /* no frame now (another capture holds the turn, the game is skipping): two more tries for this line, then the next line reads */
-            catch(OperationCanceledException){if(++CoverTries<3){CoverPending=true;CoverDue=DateTime.UtcNow.AddMilliseconds(160);}else if(locate&&epoch==CoverEpoch)CoverOut.Enqueue(answer);}
-            catch(Exception error){if(epoch==CoverEpoch)CoverOut.Enqueue(new{type="coverPlate",x=box.X,y=box.Y,width=box.Width,height=box.Height,plate=false,stale=false,message=error is InvalidOperationException?error.Message:"游戏画面读取失败",source=source});}
+            /* 原位换字 keeps reading until it has the picture (2026-12-19, owner, WHITE ALBUM2: with Alt+T open its glass reads held the turn and the
+               line was given up as "no picture"): the line waits for its patch, it is never shown without one */
+            catch(OperationCanceledException){bool again=++CoverTries<3;if(!again&&CoverTries==3&&epoch==CoverEpoch&&locate)CoverOut.Enqueue(answer);
+                if(again||inplace&&epoch==CoverEpoch&&source==Source){CoverPending=true;CoverDue=DateTime.UtcNow.AddMilliseconds(160);}}
+            catch(Exception error){if(epoch==CoverEpoch){CoverOut.Enqueue(new{type="coverPlate",x=box.X,y=box.Y,width=box.Width,height=box.Height,plate=false,stale=false,message=error is InvalidOperationException?error.Message:"游戏画面读取失败",source=source});
+                if(inplace)CoverOut.Enqueue(new{type="coverPlate",source=source,inplace=(object)null,reason="read failed"});}}
             finally{CoverBusy=false;}
         }){IsBackground=true,Priority=System.Threading.ThreadPriority.BelowNormal}.Start();
+    }
+    // 像游戏原框 in place (2026-12-18, owner: only the rows the game drew this line on, erased and filled from the picture of this
+    // moment, MeguLit's line drawn on them; TextErase). On each line's read: the lines on the box (the text detection model, else
+    // Windows OCR), the dialogue's rows among them (TextDetect.Dialogue: Backlog, Menu and the like are other rows), erased; the reader
+    // gets {type:"coverPlate",source,inplace:{x,y,width,height (client px),png (straight alpha),rows,size,pitch,color,refine}} and puts
+    // the patch under its line, there. refine: none (a box of one colour or a gradient), aot (textured, a GPU: the refined patch
+    // follows as stage 2), blur (textured, no GPU: the fast fill stays, nothing refines it). The rows are what CoverTextWatch
+    // follows. A read that finds no rows answers inplace:null.
+    // box: the box on the capture; origin: the capture's place on the client.
+    // The line is erased once the box stands still (TextErase.Settle: a line typed out or faded in by the game was read half drawn);
+    // until then the read comes again TextErase.Settle.StepMs later, on the bridge's own tick like every cover read.
+    readonly TextErase.Settle CoverStill=new TextErase.Settle();
+    object InPlaceWhenStill(Bitmap capture,Rectangle box,Point origin,string source,int chars,int epoch){
+        byte[] px=Bytes(capture);
+        if(!CoverStill.Still(px,capture.Width,capture.Height,box,epoch+"\n"+source)){
+            if(epoch==CoverEpoch&&source==Source){CoverTries=0;CoverDue=DateTime.UtcNow.AddMilliseconds(TextErase.Settle.StepMs);CoverPending=true;}
+            return null;
+        }
+        return InPlace(capture,px,box,origin,source,chars,epoch);
+    }
+    object InPlace(Bitmap capture,byte[] px,Rectangle box,Point origin,string source,int chars,int epoch){
+        var clock=System.Diagnostics.Stopwatch.StartNew();List<Rectangle> lines;
+        /* the rows read with a margin round the box: a row it cuts into is found whole (TextErase.Around) */
+        var read=TextErase.Around(box,capture.Width,capture.Height);
+        using(var only=capture.Clone(read,PixelFormat.Format32bppArgb))lines=TextDetector!=null?TextDetector(only):(Locator!=null?Locator(only):null)??TextLines(only);
+        double detectMs=Math.Round(clock.Elapsed.TotalMilliseconds,1);
+        var rows=TextDetect.Dialogue(lines,read.Width,read.Height,chars);
+        if(rows==null||rows.Count==0)return new{type="coverPlate",source=source,inplace=(object)null,reason="no rows",lines=lines.Count,detectMs=detectMs};
+        for(int i=0;i<rows.Count;i++){var r=rows[i];r.Offset(read.Location);rows[i]=r;}
+        int w=capture.Width,h=capture.Height;
+        var patch=TextErase.Erase(px,w,h,rows,chars,box);
+        if(patch==null)return new{type="coverPlate",source=source,inplace=(object)null,reason="no glyphs",lines=lines.Count,detectMs=detectMs};
+        var seen=new List<Rectangle>();foreach(var r in patch.Ink)seen.Add(new Rectangle(r.X+origin.X,r.Y+origin.Y,r.Width,r.Height));coverSeen=seen;
+        string plan=TextErase.Plan(patch,patch.Textured&&TextErase.Available);
+        var answer=InPlaceAnswer(patch,origin,source,plan,1,detectMs);
+        if(plan=="aot")new System.Threading.Thread(delegate(){
+            if(epoch!=CoverEpoch||source!=Source)return;
+            if(TextErase.Refine(patch,px,w,h)&&epoch==CoverEpoch&&source==Source)CoverOut.Enqueue(InPlaceAnswer(patch,origin,source,plan,2,detectMs));
+        }){IsBackground=true,Priority=System.Threading.ThreadPriority.BelowNormal}.Start();
+        return answer;
+    }
+    static object InPlaceAnswer(TextErase.Patch patch,Point origin,string source,string plan,int stage,double detectMs){
+        var rows=new List<object>();foreach(var r in patch.Ink)rows.Add(new{x=r.X+origin.X,y=r.Y+origin.Y,width=r.Width,height=r.Height});
+        return new{type="coverPlate",source=source,inplace=new{x=patch.Area.X+origin.X,y=patch.Area.Y+origin.Y,width=patch.Area.Width,height=patch.Area.Height,png=TextErase.Png(patch),
+            rows=rows,size=patch.Size,pitch=patch.Pitch,color=patch.Color,refine=plan,stage=stage,texture=patch.Texture,
+            ms=new{detect=detectMs,mask=patch.MaskMs,fill=patch.FillMs,refine=stage==2?Math.Round(TextErase.LastMs,1):0}}};
     }
     object CoverCheck(Bitmap capture,Rectangle box,int strip){
         int w=capture.Width,h=box.Height;byte[] all=Bytes(capture);

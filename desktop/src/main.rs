@@ -923,6 +923,7 @@ fn main() {
                 startup_mark(&state.root, "webview-built");
                 yui::watch_webview(&home);
                 window_policy::follow_page_fullscreen(&home);
+                window_policy::follow_home_visibility(&home);
             }
             Err(error) => {
                 let _ = std::fs::write(&stage, format!("WebView creation failed: {error}"));

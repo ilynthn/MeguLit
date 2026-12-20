@@ -52,6 +52,14 @@ namespace MeguLitYuzu
     return ReadControl(control) && control.find(L"\r\n#names\r\n") != std::wstring::npos;
   }
 
+  // The Switch layer's source.yuzuUnitySetters (core/profiles/engines/yuzu.cjs): the control file's "#yuzuunity" line. It asks for
+  // the generic Unity text setters (UnityTextSetters.h, GuestIl2cpp.h TextSetters); YuzuEngine.cpp looks for them only in a title
+  // the table has no row for and whose diff names no method of its own.
+  inline bool UnitySettersWanted(const std::wstring &control)
+  {
+    return control.find(L"\r\n#yuzuunity\r\n") != std::wstring::npos;
+  }
+
   // A Unity title whose dialogue goes through a method of its own instead of a TMPro / uGUI setter: the game's own diff names it
   // (draw.yuzuGuestMethods, one control-file line each: "#yuzumethod <title ID>:<namespace>.<class>.<method>@<x register>[/center]").
   // The method is found by name in the IL2CPP runtime's records (GuestIl2cpp.h Method), so a line holds for every version of the title.

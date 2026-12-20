@@ -140,6 +140,9 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   let stage='launch-preflight',featureWatch=null,drmPlan=null;const launchBegan=Date.now();if(!retried)markLaunch(id,'prepare');
   let launcherRun=null,launchLease=null,textPath=null,ownerSteam=null,ownerPending=null,ownerAbort=null,ownerPreparation=null,ownerPublisher=null,ownerPublisherGrant=null;/* the DRM launcher this start runs (services/launcher-cleanup.cjs) */try{
   if(!game.executable||!fs.existsSync(game.executable))throw Error('EXECUTABLE_MISSING');
+  /* 2026-12-19 a file the program loads at start is gone (core/launcher-imports.cjs): say which one instead of starting a
+     program Windows will stop at once (サノバウィッチ, patch4.xp3 moved aside by the Japanese restore: 0xC0000135) */
+  {const lack=require('../core/launcher-imports.cjs').missing(game.executable);if(lack.length)throw Object.assign(Error(lack.some(x=>x.backup)?'LAUNCHER_FILE_IN_BACKUP':'LAUNCHER_FILE_MISSING'),{detail:lack.map(x=>x.file).join(',')});}
   const studyExe=!disabled()&&runtime?.launchChoice?.id===id&&runtime.launchChoice.languages?game.executable:'';
   const restoreStudy=studyExe&&require('../core/launch-script-transaction.cjs').hasJournal(path.dirname(studyExe));
   launchLease=require('./embedded-japanese-jobs.cjs').reserveLaunch(path.dirname(game.executable),launchToken,!disabled());
@@ -1119,7 +1122,13 @@ async function dispatch(request,runtime=null) {
       }
       case 'launch':return await require('./launch-options.cjs').run(db,root,runtime,String(request.id),request,launch);
       /* E-DRM: the words for a DRM launch failure (which program, which licence check, what to choose instead) */
-      case 'launch_hint':{const row=db.prepare('SELECT executable,original FROM games WHERE id=?').get(String(request.id));if(!row?.executable)return {text:''};let lib={};try{lib=JSON.parse(row.original||'{}').library||{};}catch{}
+      case 'launch_hint':{const row=db.prepare('SELECT executable,original FROM games WHERE id=?').get(String(request.id));if(!row?.executable)return {text:''};
+       /* 2026-12-19 the program's own files that are gone, named (core/launcher-imports.cjs) */
+       {const lack=require('../core/launcher-imports.cjs').missing(row.executable);if(lack.length){const exe=path.basename(row.executable),files=lack.map(x=>x.file).join(', '),moved=lack.some(x=>x.backup),locale=String(request.locale||'zh');
+        const words={zh:moved?exe+' 启动时要加载 '+files+'，但它已被「换成日文」移进备份文件夹，所以游戏一启动就退出。到「工具 › 换成日文」点「还原」放回它，就能照常启动（这个版本没法只靠移走补丁换成日文，可以从日文原版导入）':exe+' 启动时要加载 '+files+'，但游戏文件夹里没有这个文件，所以游戏一启动就退出。请从游戏或补丁的原始压缩包里把它放回游戏文件夹',
+         en:moved?exe+' loads '+files+' when it starts, but Switch to Japanese moved it into a backup folder, so the game quits at once. Choose Undo in Tools › Switch to Japanese to put it back (this release cannot switch to Japanese by moving the patch aside; import the Japanese release instead)':exe+' loads '+files+' when it starts, but the file is not in the game folder, so the game quits at once. Put it back from the game or patch archive',
+         ja:moved?exe+' は起動時に '+files+' を読み込みますが、「日本語版へ」でバックアップに移されたため、すぐ終了します。「ツール › 日本語版へ」の「元に戻す」で戻すと起動できます（この版はパッチを外すだけでは日本語にできません。日本語版から取り込んでください）':exe+' は起動時に '+files+' を読み込みますが、ゲームフォルダーにないため、すぐ終了します。ゲームかパッチの元のアーカイブから戻してください'};
+        return {text:words[locale]||words.zh};}}let lib={};try{lib=JSON.parse(row.original||'{}').library||{};}catch{}
        const drm=require('../core/drm-wrap.cjs');let plan=null;try{plan=drm.plan(row.executable,{allowTranslated:true,source:require('../core/steam-owned.cjs').launchAppid(row.executable,lib)?'steam':lib.source});}catch{}return {text:drm.hint(plan,String(request.locale||'zh'))};}
       case 'migration_status':return store.readJSON(path.join(root,'migration','migration-report.json'));
       default:throw Error('UNKNOWN_ACTION');

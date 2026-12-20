@@ -69,7 +69,18 @@ export function sourceGroups(groups,work){
  for(const k of ['ja','zh'])out[k].sort((a,b)=>Number(!!b.direct)-Number(!!a.direct));
  return out;
 }
-export function homeDiscoverSignature(model){return JSON.stringify([model.games.map(g=>[g.id,g.title,g.cover?.length,g.lastPlayedAt,g.lastLaunchedAt,g.available,tagsOf(g.work).join()]),model.preferences?.username||'']);}
+/* 2026-12-19 (owner: 主页会莫名其妙地时不时重新加载) 首页整页重画（牌重新发、在线列表重取）只在它画出来的东西变了时做：
+   最近玩的那部（首屏、光晕、「因为你玩过」）、玩过的作品和它们的类型（推荐口味）、库里有哪些游戏（牌上开始游玩还是下载）、类型标签名、用户名。
+   原来签名里是每部游戏的封面、标签、可用状态，后台补资料（封面、VNDB 标签、改名）一改到任何一部就整页重画，
+   每次切回窗口取一次首页数据都可能撞上。搜索读当前的游戏列表（ctx.games），不靠重画更新。
+   服务每次给的游戏顺序不一定相同，签名里的列表按名字排好再比。 */
+export function homeDiscoverSignature(model){
+ const games=model.games||[],shown=games.filter(g=>g.available!==false&&!g.hidden),last=recentGames(games.filter(g=>g.available!==false))[0]||null;
+ const glow=last||shown.find(g=>g.cover)||shown[0]||null;
+ const played=games.filter(g=>g.readingSeconds>0||g.characters>0||g.lastPlayedAt).map(g=>(g.vndbId||g.id)+':'+tagsOf(g.work).join()).sort();
+ return JSON.stringify([last&&[last.id,last.title,last.cover?.length,tagsOf(last.work).join()],glow&&[glow.id,glow.cover?.length],played,
+  games.map(g=>g.id+(g.hidden?':hidden':'')).sort(),Object.keys(model.workLabels?.genres||{}).join(),model.preferences?.username||'']);
+}
 
 /* 分区：上次停在哪个记在本机（只是界面状态） */
 const PARTS=['game','novel','manga'],PART_KEY='megulit.homePart';
@@ -93,6 +104,8 @@ export function stopHomeDiscover(){if(!live)return;const l=live;live=null;l.stop
 export function renderHomeDiscover(main,ctx){
  stopHomeDiscover();
  const {model,api,invoke,locale,esc,onLaunch,onDetail,toast}=ctx,t=homeWords(locale),labels=model.workLabels||{};
+ /* 搜索用当前的游戏列表：数据刷新但首页没重画时也搜得到新名字 */
+ const games=()=>ctx.games?.()||model.games;
  /* 先去掉不在了的游戏再取最近玩的（recentGames 只留五部） */
  const last=recentGames(model.games.filter(g=>g.available!==false))[0]||null;
  const cleanups=[],byId=new Map(),pools={};let online=null,hub=null,stopHub=null,pop=null,tab='hot',part=readPart();
@@ -411,14 +424,14 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
   const words=text.trim(),key=fold(words),on=!!words;
   root.classList.toggle('is-searching',on);$('.hd-body').hidden=on;$('.hd-results').hidden=!on;closePop();
   if(!on){localHits=0;online?.query('');return;}
-  const local=part==='game'?model.games.filter(g=>!g.hidden&&[g.title,...(g.aliases||[])].some(n=>fold(n).includes(key))).slice(0,6):[],lh=$('[data-hits="local"]');
+  const local=part==='game'?games().filter(g=>!g.hidden&&[g.title,...(g.aliases||[])].some(n=>fold(n).includes(key))).slice(0,6):[],lh=$('[data-hits="local"]');
   localHits=local.length;lh.hidden=!local.length;lh.querySelector('.hd-hits-n').textContent=String(local.length);
   lh.querySelector('.hd-hitlist').innerHTML=local.map(g=>`<div class="hd-hit" data-hit="${esc(g.id)}"><button type="button" class="hd-hit-cover" data-detail="${esc(g.id)}" aria-label="${esc(g.title)}">${g.cover?`<img src="${esc(g.cover)}" alt="">`:''}</button>
    <div class="hd-hit-text"><b lang="ja">${esc(g.title)}</b>${zhName(g)?`<small>${esc(zhName(g))}</small>`:''}<p class="hd-hit-syn" hidden></p>
     <div class="dh-primary-group hd-primary hd-mini"><button type="button" class="dh-primary" data-play="${esc(g.id)}">${STAR_MARK}<span class="dh-label">${esc(t.play)}</span></button></div></div></div>`).join('');
   for(const g of local)synopsisOf(g).then(s=>{const p=[...lh.querySelectorAll('.hd-hit')].find(h=>h.dataset.hit===g.id)?.querySelector('.hd-hit-syn');if(p&&s){p.textContent=s.text;p.lang=s.lang;p.hidden=false;}});
   if(!online)import('./library-online.js').then(m=>{if(!alive()||online)return;
-   online=m.mountLibraryOnline({main:root,pod:$('.hd-search'),api,invoke,locale,esc,toast,onOpenBook:ctx.openBookPage,openSettings:ctx.openSettings,games:()=>model.games,kinds:['games','books'],
+   online=m.mountLibraryOnline({main:root,pod:$('.hd-search'),api,invoke,locale,esc,toast,onOpenBook:ctx.openBookPage,openSettings:ctx.openSettings,games,kinds:['games','books'],
     localCount:()=>localHits,onSeeAll:words=>ctx.openRemoteStorage?.(words),onOpenGame:id=>onDetail(id)});
    online.dock($('.hd-online'));online.query(input.value.trim());}).catch(error=>console.warn('home online',error));
   else online.query(words);

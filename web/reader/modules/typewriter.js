@@ -55,7 +55,7 @@
    update(count,total){
     for(let i=painted;i<count;i++){nodes[i].classList.remove('megulit-typewriter-pending');if(fadeIn){const node=nodes[i];node.classList.add('megulit-reveal-fade');node.addEventListener('animationend',e=>{if(e.target===node&&e.animationName==='megulit-reveal-fade')node.classList.remove('megulit-reveal-fade');});}}
     painted=count;element.dataset.megulitTyping=String(count<total);if(count===0||count===total)root.dispatchEvent?.(new root.CustomEvent('megulit-reveal-progress',{detail:{typing:count<total}}));element.dataset.megulitRevealed=String(count);
-    root.__megulitHitRegionsRefresh?.();
+    root.__megulitHitRegionsRefresh?.();root.__megulitRevealStep?.(element);
    },
    done(){delete element.dataset.megulitTyping;if(active.get(element)===state)active.delete(element);}
   });

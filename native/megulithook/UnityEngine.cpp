@@ -16,6 +16,7 @@
 extern ThreadParam MeguLitEmbedTp;
 #include "Il2cppUiHide.h"
 #include "UtageRead.h"
+#include "UnityTextSetters.h"
 namespace
 {
 
@@ -263,19 +264,30 @@ namespace
       {"mscorlib", "System", "String", "Substring", 2, 1, mscorlib_system_string_InternalSubString_hook_fun}, // 这个如果不加截断，对于部分游戏，会导致host.output内存占用爆炸多，直接爆内存。可能会影响部分游戏，待测试。
       {"mscorlib", "System", "String", "op_Inequality", 2, 1},
       {"mscorlib", "System", "String", "InternalSubString", 2, 1, mscorlib_system_string_InternalSubString_hook_fun},
-
-      {"Unity.TextMeshPro", "TMPro", "TMP_Text", "set_text", 1, 2, nullptr, true, true, nullptr, tmpfilter, tmpembed, 1},
-      {"Unity.TextMeshPro", "TMPro", "TextMeshPro", "set_text", 1, 2, nullptr, true, true, nullptr, tmpfilter, tmpembed, 1},
-      {"Unity.TextMeshPro", "TMPro", "TextMeshProUGUI", "SetText", 2, 2, nullptr, true, true, nullptr, tmpfilter, tmpembed, 1},
-      {"UnityEngine.UI", "UnityEngine.UI", "Text", "set_text", 1, 2, nullptr, true, true, nullptr, nullptr, uguiembed, 2},
-      {"UnityEngine.UIElementsModule", "UnityEngine.UIElements", "TextElement", "set_text", 1, 2, nullptr, true},
-      /* an input field's value is what the player typed (a name kept in the save): read, never written back */
-      {"UnityEngine.UIElementsModule", "UnityEngine.UIElements", "TextField", "set_value", 1, 2, nullptr, false},
-      {"UnityEngine.TextRenderingModule", "UnityEngine", "GUIText", "set_text", 1, 2, nullptr, true},
-      {"UnityEngine.TextRenderingModule", "UnityEngine", "TextMesh", "set_text", 1, 2, nullptr, true},
-      {"UGUI", "", "UILabel", "set_text", 1, 2, nullptr, true},
-      {"Assembly-CSharp", "FairyGUI", "TextField", "set_text", 1, 2, fairygui_text, false},
   };
+  /* the text setters of the UI libraries: UnityTextSetters.h, the list the Switch guest scan (GuestIl2cpp.h) hooks too */
+  functioninfo setterhook(const UnityTextSetters::Row &r)
+  {
+    switch (r.kind)
+    {
+    case UnityTextSetters::Tmp:
+      return {r.assembly, r.ns, r.klass, r.name, r.argc, 2, nullptr, true, true, nullptr, tmpfilter, tmpembed, 1};
+    case UnityTextSetters::Ugui:
+      return {r.assembly, r.ns, r.klass, r.name, r.argc, 2, nullptr, true, true, nullptr, nullptr, uguiembed, 2};
+    case UnityTextSetters::Input: /* what the player typed (a name kept in the save): read, never written back */
+      return {r.assembly, r.ns, r.klass, r.name, r.argc, 2, nullptr, false};
+    default:
+      return {r.assembly, r.ns, r.klass, r.name, r.argc, 2, nullptr, true};
+    }
+  }
+  std::vector<functioninfo> setterhooks()
+  {
+    std::vector<functioninfo> hooks;
+    for (const auto &r : UnityTextSetters::Rows)
+      hooks.push_back(setterhook(r));
+    hooks.push_back({"Assembly-CSharp", "FairyGUI", "TextField", "set_text", 1, 2, fairygui_text, false});
+    return hooks;
+  }
   functioninfo extrahooks[] = {
       // https://vndb.org/r37234 && https://vndb.org/r37235
       // Higurashi When They Cry Hou - Ch.2 Watanagashi && Higurashi When They Cry Hou - Ch.3 Tatarigoroshi
@@ -559,8 +571,9 @@ namespace
       }
       const bool higurashi = !il2cpp && hook_higurashi(module);
       bool succ = higurashi;
+      auto setters = setterhooks();
       using infos = std::tuple<functioninfo *, size_t, bool>;
-      for (auto &&[hooks, size, strict] : {infos{commonhooks, ARRAYSIZE(commonhooks), false}, infos{extrahooks, ARRAYSIZE(extrahooks), true}})
+      for (auto &&[hooks, size, strict] : {infos{commonhooks, ARRAYSIZE(commonhooks), false}, infos{setters.data(), setters.size(), false}, infos{extrahooks, ARRAYSIZE(extrahooks), true}})
       {
         for (auto i = 0; i < size; i++)
         {

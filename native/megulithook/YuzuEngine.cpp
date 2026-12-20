@@ -620,7 +620,8 @@ namespace
     uintptr_t GuestPointer(hook_context *context, HookParam *hp)
     {
         /* a text setter found in the IL2CPP runtime: its argument is a System.String object, whose characters start at +0x14 and
-           end with the zero the runtime puts after them. A read-only stream (write-back off, the default) reads them from here */
+           end with the zero the runtime puts after them. A read-only stream (write-back off, the default) reads them from here; the
+           object's start is its class pointer (ときめきメモリアル GS4 read 「䀀肙\u0011」 on every setter) */
         int setter = SetterArg(hp->emu_addr);
         if (setter >= 0)
             return YUZU::emu_arg(context)[setter] + MeguLitYuzu::CharsAt;
@@ -689,21 +690,29 @@ namespace
         auto &several = std::get<std::vector<uint64_t>>(op._id);
         return std::find(several.begin(), several.end(), title) != several.end();
     }
-    /* MeguLit: Unity titles the table does not list (GuestIl2cpp.h): the managed text setters are found in the IL2CPP runtime's
-       own records and hooked like a table row, one stream per text component. The generic setters run only when the emulator was
-       started with MEGULIT_GUEST_ENGINE=1 (docs/engine-emulator-embed.md); a title whose own diff names a method of its own
-       (draw.yuzuGuestMethods: the control file's #yuzumethod lines, YuzuGuestText.h GuestMethodsOf) gets that method, found the same
-       way, without it. One finished search per boot: guestScanDone holds until GuestEngineReset. */
+    /* MeguLit: Unity titles the table does not list (GuestIl2cpp.h): the managed text setters of UnityTextSetters.h (the list the
+       PC Unity hook uses) are found in the IL2CPP runtime's own records and hooked like a table row, one stream per text component
+       and caller. Each such hook is named "Unity:<class>.<method>", which tells the reader the stream is a Unity setter: it gets the
+       same clean-up as a PC Unity game's (rich text, ruby, typewriter; core/hook-native.cjs unityStream). These generic setters run
+       when the Switch layer asks for them (source.yuzuUnitySetters, the control file's #yuzuunity line) and the title has no row of
+       its own in the table and no method its diff names: a listed title keeps exactly the hooks it had (docs/engine-emulator-embed.md).
+       A title whose own diff names a method of its own (draw.yuzuGuestMethods: the control file's #yuzumethod lines, YuzuGuestText.h
+       GuestMethodsOf) gets that method, found the same way: under the title's hook name, one stream per text box. */
     std::atomic<uintptr_t> guestBase{0};  // host address of guest address 0 (r13 inside JIT code)
     std::atomic<uintptr_t> guestProbe{0}; // the one-shot hook that reads it
     std::atomic<bool> guestScanning{false};
-    std::atomic<bool> guestScanDone{false};       // this boot's search has finished: no JIT block starts another
     std::atomic<ULONGLONG> guestControlAt{0};     // when the control file was last read for #yuzumethod lines (at most every 2 s)
     std::mutex guestSetterLock;
     std::unordered_map<uint32_t, int> guestSetters; // guest address of a text setter -> the argument that holds its string
     std::unordered_set<uint32_t> guestCenters;      // named methods whose x0 is the TextMeshPro component the line goes into (#yuzumethod .../center)
     std::atomic<int> guestAlignAt{-1};              // where TMP_Text.m_HorizontalAlignment lies in a component, found by name (-1: not yet)
     std::atomic<uint64_t> guestStringClass{0};
+    std::unordered_set<uint32_t> guestGeneric;     // setters of UnityTextSetters.h (the generic scan), not a method the title's diff names
+    bool guestMetadata = false;       // a pass has seen the IL2CPP metadata (scanner thread only)
+    std::atomic<bool> guestWanting{false}; // a method the title's diff names (or the field its /center needs) is not found yet
+    std::vector<uint64_t> guestNames; // where the setters' names are in the metadata (scanner thread only)
+    std::mutex guestRepeatLock;
+    std::unordered_map<uint64_t, uint64_t> guestRepeat; // stream -> hash of the text it set last, for streams that only read
     /* a rebuilt dialogue box keeps the stream of the box it replaces (GuestIl2cpp.h Boxes): per hooked method, and where the fields
        that tell a destroyed box and a box's size lie, found by name (-1: not yet) */
     std::mutex guestBoxLock;
@@ -737,15 +746,35 @@ namespace
         std::lock_guard<std::mutex> g(guestBoxLock);
         guestBoxes[hp->emu_addr].Armed(component, stream, box);
     }
+    /* the generic setters this boot: set once, when the scanner starts (GuestEngineStart) */
+    std::atomic<bool> guestGenericOn{false};
     bool GuestEngineWanted()
     {
-        static int wanted = -1;
-        if (wanted < 0)
+        return guestGenericOn;
+    }
+    /* the table has a row for this title: its own hooks read it, the generic setters stay off (asked once per boot) */
+    std::atomic<uint64_t> guestRowsTitle{0};
+    std::atomic<bool> guestRows{false};
+    bool TitleHasRows(uint64_t title)
+    {
+        if (guestRowsTitle == title)
+            return guestRows;
+        bool rows = false;
+        for (auto &row : emfunctionhooks)
         {
-            wchar_t value[8];
-            wanted = GetEnvironmentVariableW(L"MEGULIT_GUEST_ENGINE", value, 8) == 1 && value[0] == L'1';
+            if (auto one = std::get_if<uint64_t>(&row.second._id))
+                rows = *one == title;
+            else
+            {
+                auto &several = std::get<std::vector<uint64_t>>(row.second._id);
+                rows = std::find(several.begin(), several.end(), title) != several.end();
+            }
+            if (rows)
+                break;
         }
-        return wanted == 1;
+        guestRows = rows;
+        guestRowsTitle = title;
+        return rows;
     }
     int SetterArg(uint32_t em_address)
     {
@@ -772,18 +801,64 @@ namespace
         guestStringClass = klass;
         return true;
     }
+    /* a stream the bridge has not switched to write-back that sets the very text it set last time (a box refreshed every frame):
+       nothing new for the reader. A written stream always goes on to GuestRead, which puts its blanks back each time */
+    bool SetterRepeat(HookParam *hp, uintptr_t split, const char16_t *chars, size_t n)
+    {
+        if (check_embed_able(ThreadParam{GetCurrentProcessId(), hp->address, 0, split}))
+            return false;
+        uint64_t h = 0xCBF29CE484222325ull;
+        for (size_t i = 0; i < n; i++)
+            h = (h ^ chars[i]) * 0x100000001B3ull;
+        std::lock_guard<std::mutex> g(guestRepeatLock);
+        if (guestRepeat.size() > 1024)
+            guestRepeat.clear();
+        auto &last = guestRepeat[GuestStream(hp, split)];
+        if (last == h)
+            return true;
+        last = h;
+        return false;
+    }
     void SetterRead(hook_context *context, HookParam *hp, TextBuffer *buffer, uintptr_t *split)
     {
         int arg = SetterArg(hp->emu_addr);
         if (arg < 0 || !GuestIsString(context, YUZU::emu_arg(context)[arg]))
             return;
         uint64_t component = YUZU::emu_arg(context).value(0);
-        *split = GuestBoxStream(context, hp, component); // each text component is its own stream; a rebuilt dialogue box keeps its stream
-        bool center;
+        bool generic, center;
         {
             std::lock_guard<std::mutex> g(guestSetterLock);
+            generic = guestGeneric.count(hp->emu_addr) > 0;
             center = guestCenters.count(hp->emu_addr) > 0;
         }
+        if (generic)
+        {
+            auto str = YUZU::emu_arg(context)[arg];
+            if (MeguLitGuest::Extent(str, MeguLitYuzu::CharsAt) < MeguLitYuzu::CharsAt)
+                return;
+            int32_t len = *(int32_t *)(str + MeguLitYuzu::LengthAt);
+            if (len < 0 || (size_t)len > MeguLitYuzu::MaxChars || MeguLitGuest::Extent(str + MeguLitYuzu::CharsAt, (size_t)len * 2) < (size_t)len * 2)
+                return;
+            auto chars = (const char16_t *)(str + MeguLitYuzu::CharsAt);
+            if (MeguLitGuestIl2cpp::Readout(chars, (size_t)len))
+                return;
+            // `this` and the caller (x30): each text component is a stream, and a component two places of the game set is two
+            *split = (uintptr_t)MeguLitGuestIl2cpp::StreamOf(component, YUZU::emu_arg(context).value(30));
+            if (SetterRepeat(hp, *split, chars, (size_t)len))
+                return;
+            GuestRead(context, hp, buffer, split);
+            /* one call, one text: LunaHost appends the calls of a stream that come within its flush delay into one output, and a
+               typewriter that sets the growing line each step (ときめきメモリアル Girl's Side 4th Heart: TextMesh.text = 「（わ」
+               「（わた」…) became 「（わ（わた（わたし…」. A record separator (U+001E, never in a game's text, unlike the line's own
+               line breaks) ends each call; HookBridge.cs SetterCalls splits the output there and keeps the last of a growing run */
+            if (guestPlain && buffer->size && buffer->size + sizeof(char16_t) <= TEXT_BUFFER_SIZE)
+            {
+                *(char16_t *)(buffer->data + buffer->size) = u'\x1e';
+                buffer->size += sizeof(char16_t);
+            }
+            return;
+        }
+        *split = GuestBoxStream(context, hp, component); // each text component is its own stream; a rebuilt dialogue box keeps its stream
         /* before the line itself, on the same pipe: the bridge reads it with the line's write-back (HookBridge.cs GuestInfo). Centred:
            HorizontalAlignmentOptions.Center (2) or Geometry (32); Left is 1 */
         int at = guestAlignAt;
@@ -834,8 +909,9 @@ namespace
             at = next;
         }
     }
-    /* hooks one managed method whose string is in register `arg`: 1 when it is new */
-    int GuestHook(const MeguLitGuestIl2cpp::Setter &setter, int arg, bool center = false)
+    /* hooks one managed method whose string is in register `arg`: 1 when it is new. `generic`: a setter of UnityTextSetters.h,
+       named "Unity:<class>.<method>"; a method the title's diff names goes under the title's own name */
+    int GuestHook(const MeguLitGuestIl2cpp::Setter &setter, int arg, bool center = false, bool generic = false)
     {
         uint32_t em_address = (uint32_t)(setter.method - game_info.eden_startup_addr_offset);
         if (emfunctionhooks.count(em_address))
@@ -846,6 +922,8 @@ namespace
                 return 0;
             if (center)
                 guestCenters.insert(em_address);
+            if (generic)
+                guestGeneric.insert(em_address);
         }
         HookParam hp;
         hp.emu_addr = em_address;
@@ -855,12 +933,11 @@ namespace
         hp.offset = arg;
         GuestArm(hp);
         hp.text_fun = SetterRead;
-        NewHook(hp, ull2hex(CurrentTitle()).c_str());
+        std::string name = generic ? "Unity:" + setter.klass + "." + setter.name : ull2hex(CurrentTitle());
+        NewHook(hp, name.c_str());
         Msg::Log("MeguLit guest il2cpp: %s.%s.%s at %X", setter.space.c_str(), setter.klass.c_str(), setter.name.c_str(), em_address);
         return 1;
     }
-    /* one pass: -1 when the game is not IL2CPP, else the number of methods hooked by this pass. `missing`: a method the title
-       table names for this title has not been found yet */
     /* the methods this title's diff names (draw.yuzuGuestMethods), from this process's control file */
     std::vector<MeguLitYuzu::GuestMethod> GuestMethodsWanted(uint64_t title)
     {
@@ -881,16 +958,26 @@ namespace
             guestHeightAt = MeguLitGuestIl2cpp::Field(memory, "TMPro", "TMP_Text", "m_marginHeight");
         Msg::Log("MeguLit guest il2cpp: box fields m_CachedPtr +%X, m_marginWidth +%X, m_marginHeight +%X", (int)guestLiveAt, (int)guestWidthAt, (int)guestHeightAt);
     }
-    int GuestScan(uintptr_t base, bool &missing)
+    /* one pass: -1 when the game is not IL2CPP, else the number of methods hooked by this pass. The metadata is looked for, and
+       the generic setters' names in it, once, on the first pass that sees it (it stays where it is); later passes only look for
+       records pointing at them. A method the diff names that is not found yet is looked for again by the next pass: its record
+       appears once the game first uses the class, and that use runs new code, which wakes a pass (GuestEngineNote) */
+    int GuestScan(uintptr_t base)
     {
         auto methods = GuestMethodsWanted(CurrentTitle());
-        missing = !methods.empty();
+        guestWanting = !methods.empty();
         MeguLitGuestIl2cpp::Memory memory;
         GuestRuns(base, memory.runs);
-        std::vector<uint64_t> marker;
-        MeguLitGuestIl2cpp::Names(memory, "global-metadata.dat", marker);
-        if (marker.empty())
-            return -1;
+        if (!guestMetadata)
+        {
+            std::vector<uint64_t> marker;
+            MeguLitGuestIl2cpp::Names(memory, "global-metadata.dat", marker);
+            if (marker.empty())
+                return -1;
+            guestMetadata = true;
+            if (GuestEngineWanted())
+                guestNames = MeguLitGuestIl2cpp::SetterNames(memory);
+        }
         uint64_t code = 0x80000000ull + game_info.eden_startup_addr_offset;
         int added = 0;
         bool lack = false;
@@ -903,80 +990,94 @@ namespace
             if (row.center && guestAlignAt < 0)
                 guestAlignAt = MeguLitGuestIl2cpp::Field(memory, "TMPro", "TMP_Text", "m_HorizontalAlignment");
             lack = lack || (row.center && guestAlignAt < 0);
-            if (!found.empty())
+            if (!found.empty() && (guestLiveAt < 0 || guestWidthAt < 0 || guestHeightAt < 0))
                 GuestBoxFields(memory);
         }
         if (GuestEngineWanted())
-        {
-            auto setters = MeguLitGuestIl2cpp::TextSetters(memory, code, code + 0x20000000ull);
-            for (auto &setter : setters)
-                added += GuestHook(setter, 1);
-            if (!setters.empty())
-                GuestBoxFields(memory);
-        }
+            for (auto &setter : MeguLitGuestIl2cpp::TextSetters(memory, code, code + 0x20000000ull, guestNames))
+                added += GuestHook(setter, 1, false, true);
         /* only a pass that read to its end clears it: one that guest memory moved under (GuestScanGuarded) has not looked at every
-           method, and the search must not end on it (2026-12-18: a pass broke on a load screen after it had found one named method,
-           the search ended and the game's dialogue method was never hooked that boot) */
-        missing = lack;
+           method (2026-12-18: a pass broke on a load screen after it had found one named method, and the game's dialogue method
+           was never hooked that boot) */
+        guestWanting = lack;
         return added;
     }
-    int GuestScanGuarded(uintptr_t base, bool &missing)
+    int GuestScanGuarded(uintptr_t base)
     {
         __try
         {
-            return GuestScan(base, missing);
+            return GuestScan(base);
         }
         __except (EXCEPTION_EXECUTE_HANDLER)
         {
             return 0; // guest memory was unmapped under the pass: the next pass reads the new layout
         }
     }
-    DWORD WINAPI GuestScanner(LPVOID)
+    /* a scan pass runs when the game has new code: a JIT block on a 4 KB page of the game's module that no block was on before.
+       A class's methods are set up before its code first runs, so a setter that comes in late (a scene, a menu loaded later) is
+       found by the pass its first block wakes; only the generic scan (source.yuzuUnitySetters) has setters to find at any time. A
+       method the title's diff names: while it is missing every new block wakes a pass, not only one on a new page (its own first
+       block may land on a page an earlier block was on); once found, nothing wakes the scanner again this boot. Nothing new, no
+       pass: the scanner waits without a timeout. */
+    std::atomic<uint64_t> guestPages[0x20000000 >> 12 >> 6]; // one bit per page of the game's module (em 0x80000000 + 512 MB)
+    HANDLE guestWake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    std::atomic<unsigned> guestGeneration{0};
+    void GuestEngineNote(uint32_t em_address)
     {
-        for (int i = 0; i < 300 && !guestBase; i++)
+        if (!guestScanning || em_address < 0x80000000u || em_address - 0x80000000u >= 0x20000000u)
+            return;
+        uint32_t page = (em_address - 0x80000000u) >> 12;
+        uint64_t bit = 1ull << (page & 63);
+        bool fresh = !(guestPages[page >> 6].fetch_or(bit) & bit);
+        if (guestWanting || (fresh && GuestEngineWanted()))
+            SetEvent(guestWake);
+    }
+    DWORD WINAPI GuestScanner(LPVOID generation)
+    {
+        const unsigned mine = (unsigned)(uintptr_t)generation;
+        for (int i = 0; i < 300 && !guestBase && guestGeneration == mine; i++)
             Sleep(200);
         if (auto probe = guestProbe.exchange(0))
             RemoveHook(probe, 0);
         uintptr_t base = guestBase;
-        /* every 5 s; gives up after 30 s on a game that is not IL2CPP, stops a minute after the last setter was found, 10 minutes at
-           most. A method the title table names is looked for until it is found: its record appears only once the game first uses
-           the class, which is when the player reaches the first line, however long they stay on the title screen before that */
-        for (int round = 0, found = 0, quiet = 0; base; round++)
+        /* a pass reads every resident guest page: new pages that come while a pass runs wake one more pass, not one each, and
+           passes are 2 s apart at least (a boot brings new code pages for a while) */
+        for (int round = 0; base && guestGeneration == mine; round++)
         {
-            bool missing = false;
-            int added = GuestScanGuarded(base, missing);
-            if (!missing && ((added < 0 && round >= 6) || !GuestEngineWanted() || round >= 119))
+            WaitForSingleObject(guestWake, INFINITE);
+            if (guestGeneration != mine)
                 break;
-            found += max(added, 0);
-            quiet = added > 0 ? 0 : found ? quiet + 1 : 0;
-            if (!missing && quiet >= 12)
-                break;
-            Sleep(5000);
+            DWORD t = GetTickCount();
+            int added = GuestScanGuarded(base);
+            if (added > 0 || round == 0 || (round % 10) == 0)
+                Msg::Log("MeguLit guest il2cpp: pass %d %s, %d new method(s), %u ms", round, added < 0 ? "no metadata" : "", max(added, 0), (unsigned)(GetTickCount() - t));
+            Sleep(2000);
         }
-        guestScanDone = base != 0; // P2: the search ran to its end; a later JIT block of this boot does not start it again
-        guestScanning = false;
         return 0;
     }
-    /* a JIT block of an identified title was registered: start looking, once per boot */
+    /* a JIT block of an identified title was registered: start the scanner, once per boot */
     void GuestEngineStart(uint32_t em_address, uintptr_t entrypoint)
     {
-        if (guestScanDone || guestScanning)
+        if (guestScanning)
             return;
         uint64_t title = CurrentTitle();
         if (!title)
             return;
-        if (!GuestEngineWanted())
-        {
-            /* the control file may come after the first JIT blocks (the bridge binds once the game runs): looked at every 2 s */
-            ULONGLONG now = GetTickCount64(), at = guestControlAt;
-            if (at && now - at < 2000)
-                return;
-            guestControlAt = now;
-            if (GuestMethodsWanted(title).empty())
-                return;
-        }
+        /* the control file may come after the first JIT blocks (the bridge binds once the game runs): looked at every 2 s */
+        ULONGLONG now = GetTickCount64(), at = guestControlAt;
+        if (at && now - at < 2000)
+            return;
+        guestControlAt = now;
+        std::wstring control;
+        if (!MeguLitYuzu::ReadControl(control))
+            return;
+        bool named = !MeguLitYuzu::GuestMethodsOf(control, title).empty();
+        bool generic = !named && MeguLitYuzu::UnitySettersWanted(control) && !TitleHasRows(title);
+        if (!named && !generic)
+            return;
         if (guestScanning.exchange(true))
             return;
+        guestGenericOn = generic;
         if (!guestBase && !emfunctionhooks.count(em_address))
         {
             HookParam probe;
@@ -989,24 +1090,37 @@ namespace
             guestProbe = entrypoint;
             NewHook(probe, "MeguLitGuestBase");
         }
-        CloseHandle(CreateThread(nullptr, 0, GuestScanner, nullptr, 0, nullptr));
+        SetEvent(guestWake); // the first pass: what is there at the start
+        CloseHandle(CreateThread(nullptr, 0, GuestScanner, (LPVOID)(uintptr_t)guestGeneration.load(), 0, nullptr));
     }
     void GuestEngineReset()
     {
         SetChoices({});
+        guestGeneration++; // the scanner of the last boot ends
+        SetEvent(guestWake);
+        guestScanning = false;
+        for (auto &w : guestPages)
+            w = 0;
         std::lock_guard<std::mutex> g(guestSetterLock);
         guestSetters.clear();
         guestCenters.clear();
         guestAlignAt = -1;
         guestStringClass = 0;
         guestBase = 0;
-        guestScanDone = false;
+        guestMetadata = false;
+        guestWanting = false;
+        guestGenericOn = false;
+        guestRowsTitle = 0;
+        guestNames.clear();
+        guestGeneric.clear();
         guestControlAt = 0;
         guestLiveAt = guestWidthAt = guestHeightAt = -1;
         {
             std::lock_guard<std::mutex> b(guestBoxLock);
             guestBoxes.clear();
         }
+        std::lock_guard<std::mutex> r(guestRepeatLock);
+        guestRepeat.clear();
     }
     void NS_CheckEmAddrHOOKable(uint32_t em_address, uintptr_t entrypoint)
     {
@@ -1170,6 +1284,7 @@ namespace
         NS_CheckEmAddrHOOKable(em_address, entrypoint);
         delayinsertNewHook(em_address);
         GuestEngineStart(em_address, entrypoint); /* MeguLit */
+        GuestEngineNote(em_address);
     }
     bool HookRegisterBlock(uintptr_t RegisterBlock, yuzu *self)
     {

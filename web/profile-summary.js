@@ -24,6 +24,8 @@ const settingNames = {
  'source.utageMarkup':'按宴的规则读文字标签（破折号、显示控制）',
  'source.artemisIetPages':'按 Artemis IET 剧本读取整页台词和选项',
  'source.emulatorGuestWrite':'模拟器游戏：把原文在游戏内存里换成空白（实验）',
+ 'source.yuzuUnitySetters':'Switch 上的 Unity 游戏：未适配的作品从 Unity 文本组件读台词',
+ 'source.logStreamLines':'出现这些行的文本流是调试日志，不当台词',
  'source.bgiQuoteSpans':'BGI 保留同句结尾的连续台词片段',
  'source.artemisQuoteSpans':'Artemis 跨片段引号台词合并',
  'source.artemisDialogLayer':'Artemis 对话框所在图层编号（对话框不在时收起台词）',

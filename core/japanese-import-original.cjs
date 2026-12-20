@@ -150,7 +150,12 @@ async function plan(gameDir,source,executable,{archiveOnly=false,dataOnly=false,
    for(const rel of walk(from)){const target=mine.get(rel.toLowerCase()),file=path.join(from,rel);
     if(target&&!taken.has(target.toLowerCase())&&!(await same(file,path.join(gameDir,target)))){taken.add(target.toLowerCase());replace.push({file:target,from:file,size:stat(file).size,staged:true});}}
    break;}
-  return {gameDir,root:gameDir,staged:false,replace,add:[],remove:info.overlay.overlays.map(o=>({file:o.file,size:o.size})),
+  const remove=info.overlay.overlays.map(o=>({file:o.file,size:o.size}));
+  /* 2026-12-19 a launcher that loads the patch at start (its import table names it, core/launcher-imports.cjs) cannot start
+     once the patch is moved aside (サノバウィッチ: SabbatOfTheWitch_crack.exe and patch4.xp3, 0xC0000135) */
+  const needed=require('./launcher-imports.cjs').needs(exe||executable,remove.map(r=>r.file));
+  if(needed.length)throw Object.assign(Error('RESTORE_LAUNCHER_NEEDS_FILE'),{detail:needed.join(',')});
+  return {gameDir,root:gameDir,staged:false,replace,add:[],remove,
    exe:exe?path.relative(gameDir,exe):'',overlay:true};}
  /* E409: Steam Saya + the 2003 Japanese script.pak: port the Japanese script into this build's script.npk instead */
  const saya=!dataOnly&&require('./saya-script-port.cjs').detect(gameDir,info.base);if(saya)return {gameDir,port:saya};

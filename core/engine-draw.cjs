@@ -81,6 +81,7 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...(profile?.draw?.yurisBacklog===true&&Profiles.loadEngine('yuris').logLayout(profile.draw)?{yurisBacklog:true}:{}),
  ...sourceHide(Profiles.get(profile,'draw.sourceHide',0)),/* SiglusEngine / RealLive: the engine leaves a role's glyphs undrawn (docs/engine-siglus-embed.md) */
  ...withTable(tableLine(Profiles.get(profile,'draw.engineTable',null))),
+ ...(profile?.engine==='yuzu'&&Profiles.get(profile,'source.yuzuUnitySetters',false)===true?{yuzuUnity:true}:{}),
  ...yuzuMethods(profile?.engine==='yuzu'?Profiles.get(profile,'draw.yuzuGuestMethods',[]):[]),
 };}
 const withTable=t=>t?{table:t}:{};
@@ -146,7 +147,8 @@ function krkrControlText(cfg){
     # lines at the first one they do not know */
  for(const r of cfg.layerRoles||[])lines.push('#layer '+r);
  if(cfg.names===true&&!cfg.cmvsChoiceOnly)lines.push('#names');
- /* yuzu/Eden alone reads it (YuzuGuestText.h); last, so no reader that stops at an unknown # line misses its own */
+ /* yuzu/Eden alone reads these (YuzuGuestText.h); last, so no reader that stops at an unknown # line misses its own */
+ if(cfg.yuzuUnity===true)lines.push('#yuzuunity');
  for(const m of cfg.yuzuMethods||[])lines.push('#yuzumethod '+m);
  return lines.join('\r\n')+'\r\n';
 }
@@ -234,6 +236,7 @@ class EngineDraw{
   ||this.cfg.realliveBacklog===true||this.cfg.sourceHide>0
   ||(this.cfg.layerRoles||[]).length>0
   ||(this.cfg.choiceFrames||[]).length>0
+  ||this.cfg.yuzuUnity===true
   ||(this.cfg.yuzuMethods||[]).length>0);}
  sync(){if(this.closed)return;if(this.active)this.transport.write(this.cfg);else this.transport.stop();}
  stop(){this.closed=true;return this.transport.stop({terminal:true});}

@@ -49,8 +49,13 @@ function request(reader,m,emit,lang){
 function follow(reader,m,emit,lang){
  const pending=reader.hotkeyBind;if(!pending)return;
  if(Date.now()-pending.at>8000){reader.hotkeyBind=null;return;}
- if(m.type==='bound'&&String(m.gameHwnd||'')===pending.hwnd){reader.hotkeyBind=null;const title=String(m.gameTitle||pending.title||'');const g=reader.gal;if(g&&pending.processName&&g.preferences?.gameProcess!==pending.processName)try{g.save({...g.preferences,gameProcess:pending.processName,gameExecutable:'',bindEnabled:true},false);}catch{}
-  emit({type:'bindHotkeyResult',ok:true,kind:'bound',title,message:message('bound',lang,title)});}
+ if(m.type==='bound'&&String(m.gameHwnd||'')===pending.hwnd){reader.hotkeyBind=null;const shown=String(m.gameTitle||pending.title||'');const g=reader.gal;if(g&&pending.processName&&g.preferences?.gameProcess!==pending.processName)try{g.save({...g.preferences,gameProcess:pending.processName,gameExecutable:'',bindEnabled:true},false);}catch{}
+  /* 2026-12-19 (owner: 「已绑定：懐咻徭惶傷揄头」): a non-Unicode game started under a Chinese system locale makes its window with a
+     Shift-JIS title that Windows already turned into wide characters through GBK, so GetWindowTextW reads the garbage itself.
+     The library's title for the bound program (Reader.libraryTitle) comes first; the window title only for a game not in the library. */
+  const say=named=>{const title=String(named||'').trim()||shown;emit({type:'bindHotkeyResult',ok:true,kind:'bound',title,message:message('bound',lang,title)});};
+  let named='';try{named=typeof reader.libraryTitle==='function'?reader.libraryTitle(m):'';}catch{}
+  if(named&&typeof named.then==='function')named.then(say,()=>say(''));else say(named);}
  else if(m.type==='error'){reader.hotkeyBind=null;emit({type:'bindHotkeyResult',ok:false,kind:'failed',title:pending.title,message:message('failed',lang,m.message)});}
 }
 /* Startup (same request): a library game already running when MeguLit starts is named with a hint to press Alt+M. The game

@@ -113,3 +113,40 @@ test('a folder scan names a new game by its folder until the match, then by the 
  assert.equal(shown(id),'OZMAFIA!!');
  assert.deepEqual(search('Ozmafia-scanned'),[id]);
 });
+
+/* 2026-12-19 (perf copy of the owner's library: a game in <library>\1\<game>\jirai.exe flipped between 「1」 and its work name on
+   every start, and each flip redrew the home page). The folder scanner names that copy by the folder above it, 「1」; once VNDB had
+   matched it, every scan handed 「1」 to the title rule as if it were the work's name and replaced 地雷を大学へ連れていく！, and the
+   next enrichment put the work name back. A scan's name now only replaces a title from a source no higher than its own. */
+test('a game named by its work keeps that name through later scans that still call it by its folder (no flipping)',async()=>{
+ const exe=exeIn(path.join('1','Ozmafia-nested'));
+ const scan=extra=>reconcile(root,[{source:'folder',title:'1',names:['Ozmafia-nested','1'],dir:path.dirname(exe),exe,key:'scan-nested',...extra}]);
+ scan();
+ const id=shelf().find(g=>g.executable===exe).id;
+ assert.equal(shown(id),'1','first listed by the folder name, as before');
+ await enrich(id);
+ assert.equal(shown(id),'OZMAFIA!!');
+ for(let start=0;start<3;start++){
+  scan({vndbId:'v7833'});
+  assert.equal(shown(id),'OZMAFIA!!','a scan that matched VNDB but still holds the folder name 「1」 does not rename the game');
+  await enrich(id);
+  assert.equal(shown(id),'OZMAFIA!!');
+ }
+ assert.deepEqual(search('1').includes(id),true,'the folder name still finds it');
+});
+
+test('a scan that found a real name still renames a game it had listed by its folder; never the work name or the user\'s',async()=>{
+ const exe=exeIn('Ozmafia-quick-pass');
+ const scan=extra=>reconcile(root,[{source:'folder',title:'Ozmafia-quick-pass',names:['Ozmafia-quick-pass'],dir:path.dirname(exe),exe,key:'scan-quick',...extra}]);
+ scan();
+ const id=shelf().find(g=>g.executable===exe).id;
+ assert.equal(shown(id),'Ozmafia-quick-pass');
+ // the network pass found the VNDB match and its name: the folder name gives way (the behaviour before this fix)
+ scan({vndbId:'v7833',title:'オズマフィア'});
+ assert.equal(shown(id),'オズマフィア');
+ // the work name from enrichment then wins, and a later scan with its own name does not take it back
+ await enrich(id);
+ assert.equal(shown(id),'OZMAFIA!!');
+ scan({vndbId:'v7833',title:'オズマフィア'});
+ assert.equal(shown(id),'OZMAFIA!!');
+});
