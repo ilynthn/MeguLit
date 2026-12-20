@@ -132,3 +132,15 @@ test('三语入门说明按个人连接和已有译本引导阅读', async () =>
     assert.ok(topicText(topicById('no-japanese'), locale).steps.some(s => s.includes('Steam')));
   }
 });
+
+test('个人连接的离线示例使用保留域名', () => {
+  const dir = path.join(__dirname, 'fixtures', 'remote-games');
+  for (const file of fs.readdirSync(dir, {withFileTypes:true})) {
+    if (!file.isFile() || !/\.(html|json|xml)$/i.test(file.name)) continue;
+    const text = fs.readFileSync(path.join(dir, file.name), 'utf8');
+    for (const [url] of text.matchAll(/https?:\/\/[^\s"'<>]+/gi)) {
+      const host = new URL(url).hostname;
+      assert.ok(host.endsWith('.invalid') || /(^|\.)example\.(org|com|net)$/.test(host), file.name);
+    }
+  }
+});
