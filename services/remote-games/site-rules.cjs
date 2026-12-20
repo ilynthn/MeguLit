@@ -162,7 +162,7 @@ const REVEAL_TTL = 20 * 60000;
 function open({ site, root, browser, signal }) {
   if (!browser) throw error('SITEINDEX');
   const rules = rulesOf(site);
-  /* a site may move to another domain (touchgal.us → touchgal.pro, path dropped); pages are read on the live one */
+  /* a site may move to another domain (path dropped); pages are read on the live one */
   let live = null;
   const origin = async () => live ??= await browser.read(root + '/', 'location.origin', signal);
   const page = async (route, fn, extra = {}) => {
@@ -256,7 +256,7 @@ function open({ site, root, browser, signal }) {
 function route(raw) {
   let url;
   try { url = new URL(raw); } catch { return null; }
-  const site = require('./site-index.json').find(s => s.driver === 'browser' && s.hosts.includes(url.hostname));
+  const site = require('../source-config.cjs').current.indexes.find(s => s.driver === 'browser' && s.hosts.includes(url.hostname));
   if (!site || url.protocol !== 'https:') return null;
   const rules = rulesOf(site), path = url.pathname.replace(/\/$/, '');
   const work = new RegExp(rules.work).exec(path);

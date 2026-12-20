@@ -83,7 +83,7 @@ async function openLibrary(t) {
       case 'search':
         if (state.siteIndex === 'down') throw Error('HOSTED_NETWORK');
         await sleep(60);
-        return { items: [{ site: 'shinnku.com', libraryId: 'l1', path: '/zd/x.7z', title: request.query, version: 'original' }], errors: [], done: true, cursor: null };
+        return { items: [{ site: 'shinnku.invalid', libraryId: 'l1', path: '/zd/x.7z', title: request.query, version: 'original' }], errors: [], done: true, cursor: null };
     }
     return {};
   };
@@ -182,7 +182,7 @@ test('游戏库主搜索框：本地立刻出、在线各路同时搜各自显�
   assert.equal(open.local, 0);
   assert.equal(open.open, true, '本地没有结果时在线部分自己展开');
   assert.deepEqual([open.first, open.rows], ['月影の譚', 4], '同名的归成一部、排在最前，一块四行');
-  assert.deepEqual(open.sites.sort(), ['shinnku.com', '真红小站', '鲲Galgame'], '三个站的下载源挂在同一部下面');
+  assert.deepEqual(open.sites.sort(), ['shinnku.invalid', '真红小站', '鲲Galgame'], '三个站的下载源挂在同一部下面');
   assert.equal(open.even, true, '作品块等高');
   assert.deepEqual([open.quiet, open.quietOpen], ['1 个站没有结果 · 1 个站出错', false], '没结果和出错的站收成一行');
 
@@ -197,7 +197,7 @@ test('游戏库主搜索框：本地立刻出、在线各路同时搜各自显�
   await until(`${panel}.dataset.state==='found' && !${panel}.querySelector('[data-lo-fails]').hidden`, '失败的那一路');
   const failed = await edge.evaluate(`(()=>({ fails: ${panel}.querySelector('[data-lo-fails]').textContent, sites: [...new Set([...${panel}.querySelectorAll('.ag-src-site')].map(n=>n.textContent))], local: ${cards} }))()`);
   assert.equal(failed.fails, '已接入的下载站 这次没搜成，其他来源照常显示');
-  assert.deepEqual([failed.sites.includes('真红小站'), failed.sites.includes('shinnku.com'), failed.local], [true, false, ['game-a']], 'SearchGal 和本地结果照常');
+  assert.deepEqual([failed.sites.includes('真红小站'), failed.sites.includes('shinnku.invalid'), failed.local], [true, false, ['game-a']], 'SearchGal 和本地结果照常');
 
   /* 看全部：外部网站窗口直接进聚合搜索，框里是同一个词，已经在搜 */
   await edge.evaluate(`${panel}.querySelector('[data-lo-all]').click();1`);
@@ -301,7 +301,7 @@ test('新版库搜索：库里没有时一行说清，不给排序分组；站�
   /* 2026-12-18 按作品分组以后：站点的提醒（需魔法、限速盘）跟在每条下载源的站名后面，还是一行字，不是胶囊 */
   const tags = await edge.evaluate(`[...new Map([...document.querySelectorAll('.lm-online .ag-source')].map(b=>{const t=b.querySelector('.ag-tags');
     return [b.querySelector('.ag-src-site').textContent,[t?.textContent||'',[...(t?.querySelectorAll('.ag-tag')||[])].map(p=>{const s=getComputedStyle(p);return s.borderTopLeftRadius==='0px'&&s.boxShadow==='none'&&s.backgroundColor==='rgba(0, 0, 0, 0)'})]];})).entries()].map(([k,v])=>[k,...v])`);
-  assert.deepEqual(tags.sort(), [['shinnku.com','',[]],['真红小站','需魔法，限速盘',[true,true]],['鲲Galgame','',[]]], '只写会影响下载的标签，连成一行字，不是胶囊；免登录和自建盘不写');
+  assert.deepEqual(tags.sort(), [['shinnku.invalid','',[]],['真红小站','需魔法，限速盘',[true,true]],['鲲Galgame','',[]]], '只写会影响下载的标签，连成一行字，不是胶囊；免登录和自建盘不写');
   /* 作品块的封面：有图的显示图，查不到图的不画格子，也不拿首字顶替 */
   await until("document.querySelector('.lm-online .lo-game[data-work=\"无图作品\"] .lo-thumb img')", '配图都回来了');
   /* 名字里没有搜索词的作品（这里是鲲Galgame 回的「月影の譚」一系列）收在最下面一行「其他 N 部作品」里，不和要找的那部抢位置 */

@@ -360,7 +360,7 @@ export function siteResults(host, { locale, query, onChoose, preview, byWork = f
 function readRecent() { try { const list = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); return Array.isArray(list) ? list.filter(x => typeof x === 'string').slice(0, 8) : []; } catch { return []; } }
 function saveRecent(list) { try { localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 8))); } catch { /* not remembered */ } }
 
-export function mountAggregate(pane, { api, locale, askConsent, onDownload, onBack, onSites, onBrowse, query:initial }) {
+export function mountAggregate(pane, { api, locale, askConsent, beforeSearch, onDownload, onBack, onSites, onBrowse, query:initial }) {
   const w = aggregateWords(locale), runner = aggregateSearch(api);
   pane.classList.add('ag-pane');
   pane.innerHTML = `<div class="ag-top"><button type="button" class="ag-back" data-ag-back></button>
@@ -405,6 +405,7 @@ export function mountAggregate(pane, { api, locale, askConsent, onDownload, onBa
     const query = input.value.trim();
     searched = query; results.reset(); problem(null); idle(); clear.hidden = !input.value;
     if (!query) { runner.cancel(); status.textContent = ''; return; }
+    if (beforeSearch && (!await beforeSearch() || query !== input.value.trim() || !pane.isConnected)) return;
     saveRecent([query, ...readRecent().filter(text => text !== query)]); recent();
     status.textContent = w.searching(0, 0);
     try {

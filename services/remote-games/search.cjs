@@ -70,7 +70,7 @@ async function search(service,request) {
     if (request.cursor) throw connections.error('EXPIRED');
     const query=String(request.query||'').trim().slice(0,300);
     if (!query) throw connections.error('FORMAT');
-    const libraries=connections.list(service.root,['site-index']);
+    const libraries=service.libraries().filter(entry=>entry.protocol==='site-index');
     if (!libraries.length) return {items:[],errors:[],done:true,cursor:null};
     if (service.sites?.accepted()!==true) throw connections.error('CONSENT');
     if (sessions.size>=8) throw connections.error('LIMIT');

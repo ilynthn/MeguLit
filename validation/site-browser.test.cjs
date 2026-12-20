@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/source-fixture.cjs');
 /* 2026-12-14 店主：「为啥点了乙女之后跳转到外部浏览器了」。常用下载站和聚合搜索的网页一律在 MeguLit 自己的窗口里打开（无地址栏的
    app 窗口，标题写站名），从不交给系统浏览器；能按规则读的站（site-rules.json）像 shinnku 一样在游戏库里逐级浏览，下载时由
    MeguLit 接管窗口里的下载、解压入库。
@@ -31,8 +32,8 @@ function service(t) {
 test('常用下载站：点规则读不了的站（乙女游戏 otoame 之外的站同理）在 MeguLit 的窗口里打开，不启动系统浏览器', async t => {
   const { games, edge, spawned } = service(t);
   await games.handle({ operation:'sites_consent', accepted:true });
-  const result = await games.handle({ operation:'site_open', site:'2dfan', host:'2dfan.com' });
-  assert.deepEqual(result, { opened:true, url:'https://2dfan.com/' });
+  const result = await games.handle({ operation:'site_open', site:'2dfan', host:'review.invalid' });
+  assert.deepEqual(result, { opened:true, url:'https://review.invalid/' });
   const system = spawned.filter(p => p.binary !== edge);
   assert.deepEqual(system.map(p => [path.basename(p.binary), ...p.args.filter(a => /^https?:/.test(a))]), [], 'the system browser was started');
   const windows = spawned.filter(p => p.binary === edge && !p.args.includes('--headless=new'));
@@ -40,8 +41,8 @@ test('常用下载站：点规则读不了的站（乙女游戏 otoame 之外的
   const [window] = windows;
   assert.ok(window.args.some(arg => arg.startsWith('--app=')), 'an app window: no address bar, no tabs');
   assert.ok(window.args.some(a => a.startsWith('--user-data-dir=') && a.includes(path.join('cache', 'remote-game-sites'))), 'MeguLit’s own profile, not the user’s browser');
-  assert.deepEqual(window.navigated, ['https://2dfan.com/']);
-  assert.deepEqual(window.titles, [JSON.stringify('2dfan.com · MeguLit')]);
+  assert.deepEqual(window.navigated, ['https://review.invalid/']);
+  assert.deepEqual(window.titles, [JSON.stringify('review.invalid · MeguLit')]);
   assert.equal(window.windowState, 'normal');
   assert.equal(window.downloads?.behavior, 'allowAndName', 'downloads in the window are MeguLit’s');
   assert.equal(path.basename(window.downloads.downloadPath), '.megulit-browser');
@@ -49,7 +50,7 @@ test('常用下载站：点规则读不了的站（乙女游戏 otoame 之外的
 
 test('聚合搜索结果的「打开网页」也在同一个 MeguLit 窗口里打开；没同意第三方说明前什么都不开', async t => {
   const { games, edge, spawned } = service(t);
-  await assert.rejects(games.handle({ operation:'site_page', url:'https://www.kungal.com/galgame/1' }), /HOSTED_CONSENT/);
+  await assert.rejects(games.handle({ operation:'site_page', url:'https://www.kungal.invalid/galgame/1' }), /HOSTED_CONSENT/);
   assert.equal(spawned.length, 0);
   await games.handle({ operation:'sites_consent', accepted:true });
   await assert.rejects(games.handle({ operation:'site_page', url:'file:///C:/Windows/win.ini' }), /HOSTED_ADDRESS/);
@@ -61,9 +62,9 @@ test('聚合搜索结果的「打开网页」也在同一个 MeguLit 窗口里�
 test('聚合搜索结果是能按规则读的站上的作品时，在游戏库里打开那部作品的目录，不开任何窗口', async t => {
   const { games, spawned } = service(t);
   await games.handle({ operation:'sites_consent', accepted:true });
-  assert.deepEqual(await games.handle({ operation:'site_page', url:'https://www.kungal.com/galgame/2949' }),
-    { route:{ address:'https://www.kungal.com/', name:'www.kungal.com', hosts:['www.kungal.com', 'kungal.com', 'www.kungal.org', 'kungal.org'], path:'/2949' } });
-  assert.equal((await games.handle({ operation:'site_page', url:'https://touchgal.us/467c8d09' })).route.path, '/467c8d09');
+  assert.deepEqual(await games.handle({ operation:'site_page', url:'https://www.kungal.invalid/galgame/2949' }),
+    { route:{ address:'https://www.kungal.invalid/', name:'www.kungal.invalid', hosts:['www.kungal.invalid', 'kungal.invalid', 'www.kungal-alt.invalid', 'kungal-alt.invalid'], path:'/2949' } });
+  assert.equal((await games.handle({ operation:'site_page', url:'https://touchgal.invalid/467c8d09' })).route.path, '/467c8d09');
   assert.equal(spawned.length, 0, 'no browser at all: the library reads the site in the background when it lists the folder');
 });
 

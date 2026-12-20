@@ -5,7 +5,7 @@
    调用方接着原来的配对或下载。外框和按钮同「导入书架」弹窗（web/novel-import-dialog.js）。 */
 import { importDialog } from './novel-import-dialog.js';
 
-export const isLinovelibChallenge = result => result?.error === 'WEBNOVEL_CHALLENGE' && /^https:\/\/(?:[\w-]+\.)?linovelib\.com\//.test(result.url || '');
+export const isLinovelibChallenge = result => result?.error === 'WEBNOVEL_CHALLENGE' && /^https:\/\/[\w.-]+\//.test(result.url || '');
 
 /* 后台是走书源代理碰到验证页的，隐藏窗口也走同一个代理（代理地址读书源设置，和设置页同一个接口） */
 async function proxyFor(api, failure) {

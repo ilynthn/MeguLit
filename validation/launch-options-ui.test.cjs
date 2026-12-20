@@ -167,8 +167,7 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   assert.ok(await page.locator('.dh-game-stats').isVisible());
   /* 2026-12-16 a game's page opens on 作品资料 (owner: 「动态不要优先于作品资料啊」) */
   assert.equal(await activeTab.getAttribute('data-detail-tab'),'overview');
-  await page.locator('[data-dh-menu=launch] summary').click();
-  assert.ok(await page.locator('[data-jp-restore]').first().isVisible());
+  assert.ok(await page.locator('.dh-actions [data-jp-restore]').first().isVisible());
   await learning.click();
   await page.locator('#learning-content').waitFor();
   await page.locator('[data-route=home]').click();
@@ -182,7 +181,7 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   assert.deepEqual(calls.filter(r=>r.action==='launch').map(r=>r.mode),['play']);
   assert.equal(calls.slice(then).includes('reader_open')||calls.slice(then).includes('reader_standby'),false);
   // Explicitly opening the launch menu still allows editing the remembered choice.
-  await page.locator('[data-dh-menu=launch] summary').click();
+  await gear.click();
   await page.locator('[data-launch-menu]').click();
   assert.equal(await options.locator('[name=mode]:checked').inputValue(),'play');
   assert.ok(await options.locator('[value=learn]').isDisabled());
@@ -238,7 +237,7 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   assert.ok(await page.locator('[data-route=learning]').isVisible());
   await page.setViewportSize({width:1120,height:700});
   assert.ok(await toggle.isVisible());
-  await page.locator('[data-dh-menu=launch] summary').click();
+  await gear.click();
   await page.locator('[data-launch-menu]').click();
   assert.equal(await options.locator('[name=mode]:checked').inputValue(),'learn');
   await study.selectOption('en');
@@ -256,7 +255,7 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   await options.locator('[type=submit]').click();
   await page.waitForFunction(()=>document.querySelector('[data-launch-settings] small').textContent.includes('韩'));
   assert.deepEqual(choices.resolve(db,root,'moon',{}),{mode:'learn',languages:['ko','zh-Hans']});
-  await page.locator('[data-dh-menu=launch] summary').click();
+  await gear.click();
   await page.locator('[data-launch-menu]').click();
   assert.equal(await study.inputValue(),'ko');
   assert.equal(await assist.inputValue(),'zh-Hans');

@@ -5,7 +5,7 @@ const {execFile}=require('node:child_process');
 const {promisify}=require('node:util');
 const exec=promisify(execFile);
 function archivePassword(site) {
-  return require('../services/remote-games/site-index.json').find(s=>s.id===site)?.archivePassword||'';
+  return require('../services/source-config.cjs').current.indexes.find(s=>s.id===site)?.archivePassword||'';
 }
 function archiveError(e) {
   // stdout contains member names from the listing or progress, never diagnostics.

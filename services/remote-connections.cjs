@@ -10,7 +10,7 @@ const { randomUUID } = require('node:crypto');
 const { SecretStore } = require('../core/secrets.cjs');
 
 const books = ['opds', 'komga', 'lanraragi'];
-const games = ['alist', 'webdav', 'smb', 'http-index', 'site-index'];
+const games = ['alist', 'webdav', 'smb', 'http-index', 'site-index', 'website', 'searchgal'];
 function siteSupported(address) {
   try { return !!require('./remote-games/site-index.cjs').resolve(address); } catch { return false; }
 }
@@ -31,6 +31,10 @@ function settings(value) {
     let url;
     try { url = new URL(address); } catch { throw error('ADDRESS'); }
     if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.hash) throw error('ADDRESS');
+    if (protocol === 'website' || protocol === 'searchgal') {
+      if (url.protocol !== 'https:' || (protocol === 'searchgal' && url.search)) throw error('ADDRESS');
+      if (auth !== 'none' || username || secret) throw error('AUTH');
+    }
     if (protocol === 'http-index' && siteSupported(url.href)) throw error('SITEINDEX');
     if (protocol === 'site-index') {
       if (auth !== 'none' || secret || username) throw error('AUTH');
@@ -41,7 +45,7 @@ function settings(value) {
   if (!['none', 'basic', 'key'].includes(auth) || [username, secret].some(s => typeof s !== 'string' || /[\r\n\0]/.test(s)) ||
       (auth === 'basic' && (!username || username.includes(':'))) || (auth !== 'none' && !secret) ||
       (auth === 'key' && ['webdav', 'http-index'].includes(protocol))) throw error('AUTH');
-  const label = { alist:'AList / OpenList', webdav:'WebDAV', smb:'SMB',
+  const label = { website:{zh:'网站',ja:'ウェブサイト',en:'Website'}[value.locale || 'zh'], searchgal:'SearchGal', alist:'AList / OpenList', webdav:'WebDAV', smb:'SMB',
     'http-index':{zh:'HTTP 目录列表',ja:'HTTP ディレクトリ一覧',en:'HTTP directory listing'}[value.locale || 'zh'],
     'site-index':{zh:'网站文件索引',ja:'ウェブサイトのファイル一覧',en:'Website file index'}[value.locale || 'zh'] }[protocol];
   const fallback = label ? label+' · '+(protocol==='smb'?address.slice(2).split('\\')[0]:new URL(address).hostname) : protocol;
@@ -82,7 +86,12 @@ function save(root, input, crypt) {
 function load(root, id, crypt) {
   const dir = folder(root, id);
   if (!fs.existsSync(path.join(dir, 'profile.json'))) throw error('LIBRARY');
-  try { return settings(JSON.parse(Object.fromEntries(vault(dir, root, crypt).entries()).connection)); }
+  try {
+    const saved = JSON.parse(Object.fromEntries(vault(dir, root, crypt).entries()).connection);
+    // A saved HTTPS bookmark remains removable even when its optional index is unavailable.
+    if (saved.protocol === 'site-index' && !siteSupported(saved.address)) return settings({ ...saved, protocol:'website' });
+    return settings(saved);
+  }
   catch { throw error('VAULT'); }
 }
 function remove(root, id) {

@@ -128,7 +128,7 @@ test('launch dialog: a missing study language, the download sites, two confirmat
     launch_options: async (req, real) => ({ ...(await real()), saved: { mode: 'learn', languages: ['en', 'ja'] }, ask: true, inventory }),
     language_source: async req => { calls.push(['language_source', req]); return st.source(req); },
     study_model: async req => { calls.push(['study_model', req]); return st.model(req); },
-    remote_game_library: async (req, real) => req.operation === 'sites' ? { accepted: true, sites: [{ id: 'shinnku', hosts: ['shinnku.com'] }] } : real()
+    remote_game_library: async (req, real) => req.operation === 'sites' ? { accepted: true, sites: [{ id: 'shinnku', hosts: ['shinnku.invalid'] }] } : real()
   };
   const d = await openDemo({ fixtures, keepDialogs: true });
   const until = async (js, ms = 20000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await d.evaluate(js).catch(() => false)) return; await sleep(150); } throw new Error('timed out waiting for ' + js); };
@@ -136,9 +136,9 @@ test('launch dialog: a missing study language, the download sites, two confirmat
   const region = () => d.evaluate(`(()=>{const r=document.querySelector('dialog[open] [data-study-source]');return r?{view:r.dataset.view,text:r.textContent,steps:[...r.querySelectorAll('.ss-steps li')].map(li=>[li.textContent,li.dataset.mark]),buttons:[...r.querySelectorAll('[data-ss]')].map(b=>b.textContent)}:null})()`);
   const ops = () => calls.filter(c => c[0] === 'language_source').map(c => c[1].operation);
   const open = async () => {
-    /* the dialog closes first: the launch button waits for its answer before it opens another */
-    await d.evaluate(`document.querySelectorAll('dialog').forEach(x=>{try{x.close()}catch{}x.remove()});1`);
-    await sleep(400);
+    /* The launch guard is released by the close event. Let the modal remove itself. */
+    await d.evaluate(`document.querySelector('dialog[open] [data-launch-form] [data-cancel]')?.click();1`);
+    await until(`!document.querySelector('dialog [data-launch-form]')`);
     await d.evaluate(`document.querySelector('[data-launch-menu]').click()`);
     await until(`!!document.querySelector('dialog[open] [data-study-source]')`);
   };
@@ -163,7 +163,7 @@ test('launch dialog: a missing study language, the download sites, two confirmat
     await click('[data-ss=search]');
     await until(`document.querySelector('[data-study-source]').dataset.view==='results'`);
     r = await region();
-    assert.match(r.text, /shinnku\.com/); assert.match(r.text, /补丁/); assert.match(r.text, /186 MB/); assert.match(r.text, /有的下载站没有连上/);
+    assert.match(r.text, /shinnku\.invalid/); assert.match(r.text, /补丁/); assert.match(r.text, /186 MB/); assert.match(r.text, /有的下载站没有连上/);
     await click('[data-ss=confirm]');
     r = await region();
     assert.equal(r.view, 'confirm');
@@ -233,7 +233,7 @@ test('launch dialog: a missing study language, the download sites, two confirmat
     st.model = () => { throw Error('MODEL_PROVIDER'); };
     await click('[data-ss=model]');
     await until(`!!document.querySelector('[data-study-source] .lm-panel')`);
-    assert.equal(await d.evaluate(`document.querySelector('dialog[open]').hasAttribute('data-source-wide')`), true);
+    assert.equal(await d.evaluate(`document.querySelector('dialog[open] [data-study-source]').closest('dialog').hasAttribute('data-source-wide')`), true);
 
     /* the contract of #2390, state by state */
     const view = () => d.evaluate(`document.querySelector('[data-study-source]').dataset.view`);

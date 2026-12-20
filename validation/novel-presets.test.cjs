@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/source-fixture.cjs');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -95,7 +96,7 @@ test('首次同意前不联网，目录不暴露下载地址，日文导入后�
 function serial(url) {
   if (url.hostname === 'api.syosetu.com') return [{}, { ncode: 'N1234AB', title: '星の夜', writer: '雪', general_all_no: 1 }];
   if (url.hostname === 'ncode.syosetu.com') return '<h1 class="p-novel__title">星の夜</h1><div class="js-novel-text p-novel__text"><p>星が見える。</p></div>';
-  if (url.hostname === 'n.novelia.cc') return url.pathname.endsWith('/chapter/1') ?
+  if (url.hostname === 'n.novelia.invalid') return url.pathname.endsWith('/chapter/1') ?
     { paragraphs: ['星が見える。'], gptParagraphs: ['能看见星星。'] } :
     { titleZh: '星夜', titleJp: '星の夜', gpt: 1, toc: [{ chapterId: '1', titleZh: '开头' }] };
   throw Error('WEBNOVEL_UNREACHABLE');
@@ -135,14 +136,14 @@ test('查找后读者另选的配对不被下载覆盖，禁用的连载站不�
   assert.equal(f.detail(done.bookId).book.title, '雪夜');
   await assert.rejects(presets.download(item.task.id, f.ctx, () => {}), /NOVEL_INVALID_PAIR/);
   assert.deepEqual(f.detail('ja').editions.map(b => b.id), ['ja', 'other']);
-  assert.ok(f.requests.every(url => !/syosetu\.com|novelia\.cc/.test(new URL(url).hostname)));
+  assert.ok(f.requests.every(url => !/syosetu\.com|novelia\.invalid/.test(new URL(url).hostname)));
 });
 
 test('短篇只允许约定的 default 章节，不接受任意路径', async t => {
   let chapterId = '../default';
   const f = fixture(t, url => {
     if (url.pathname.endsWith('/chapter/default')) return { paragraphs: ['月。'], sakuraParagraphs: ['月亮。'] };
-    if (url.hostname === 'n.novelia.cc') return { titleZh: '星夜', sakura: 1, toc: [{ chapterId, titleZh: '月' }] };
+    if (url.hostname === 'n.novelia.invalid') return { titleZh: '星夜', sakura: 1, toc: [{ chapterId, titleZh: '月' }] };
     return serial(url);
   });
   await f.call('accept');
@@ -176,14 +177,14 @@ function manga(url) {
       attributes: { volume: '1', chapter: n, translatedLanguage, pages: 1, externalUrl: n === '4' ? 'https://example.invalid/' : null },
       relationships: [{ type: 'manga', id: series, attributes: { originalLanguage: 'ja', title: { ja: '月の舟' }, altTitles: [{ zh: '月之船' }] } }] })) };
   }
-  if (url.pathname.startsWith('/at-home/')) return { baseUrl: 'https://img.mangadex.network', chapter: { hash: 'a'.repeat(32), data: ['1.png'] } };
-  if (url.hostname === 'img.mangadex.network') return Buffer.from('89504e470d0a1a0a01', 'hex').toString('base64');
+  if (url.pathname.startsWith('/at-home/')) return { baseUrl: 'https://img.mangadex.invalid', chapter: { hash: 'a'.repeat(32), data: ['1.png'] } };
+  if (url.hostname === 'img.mangadex.invalid') return Buffer.from('89504e470d0a1a0a01', 'hex').toString('base64');
   throw Error('unexpected request');
 }
 
 test('同作品同话才列为漫画候选，CBZ 沿用书架导入，逐页对照从日文版打开', async t => {
   let index = 0;
-  const f = fixture(t, url => url.hostname === 'img.mangadex.network' ?
+  const f = fixture(t, url => url.hostname === 'img.mangadex.invalid' ?
     Buffer.from('89504e470d0a1a0a0' + (++index), 'hex').toString('base64') : manga(url));
   await f.call('accept');
   const zh = await f.browse('mangadex-zh');
@@ -204,9 +205,9 @@ test('同作品同话才列为漫画候选，CBZ 沿用书架导入，逐页对�
 test('漫画拒绝跨域图片和非图片响应，不执行下载内容', async t => {
   let hostile = true;
   const f = fixture(t, url => {
-    if (url.hostname === 'img.mangadex.network') return Buffer.from('MZ').toString('base64');
+    if (url.hostname === 'img.mangadex.invalid') return Buffer.from('MZ').toString('base64');
     const value = manga(url);
-    if (hostile && value.baseUrl) value.baseUrl = 'https://img.mangadex.network.example.invalid';
+    if (hostile && value.baseUrl) value.baseUrl = 'https://img.mangadex.invalid.example.invalid';
     return value;
   });
   await f.call('accept');
@@ -226,7 +227,7 @@ test('本地漫画保留日文原名检索，漫画目录先选作品再看章�
   f.ctx.db.prepare('INSERT INTO novels(id,title,languages,local_path,added_at) VALUES(?,?,?,?,1)')
     .run('ja', '[日文] 月の舟 第1巻 第2話', 'ja', 'ja.cbz');
   const found = await f.find('ja');
-  assert.equal(new URL(f.requests[0]).searchParams.get('title'), '月の舟');
+  assert.equal(new URL(f.requests.find(url=>new URL(url).pathname==='/manga')).searchParams.get('title'), '月の舟');
   assert.deepEqual(found.items.map(b => b.title), ['月之船 第1巻 第2話']);
   const works = await f.browse('mangadex-zh', '月');
   assert.equal(works.items[0].series, series);
@@ -272,7 +273,7 @@ test('引号结尾的话名按原站分章，前五话只匹配同作品前五�
     if (url.hostname === 'ncode.syosetu.com' && url.pathname === '/n1234ab/') {
       return '<div class="p-eplist">' + numbers.map(i => '<div class="p-eplist__sublist"><a class="p-eplist__subtitle" href="/n1234ab/' + i + '/">「月」</a></div>').join('') + '</div>';
     }
-    if (url.hostname === 'n.novelia.cc') return url.pathname.includes('/chapter/') ?
+    if (url.hostname === 'n.novelia.invalid') return url.pathname.includes('/chapter/') ?
       { paragraphs: ['星が見える。'], gptParagraphs: ['能看见星星。'] } :
       { titleZh: '星夜', titleJp: '星の夜', gpt: 6, toc: numbers.map(i => ({ chapterId: String(i), titleZh: '「月」' })) };
     return serial(url);
@@ -304,7 +305,7 @@ test('可下载的中文分卷在公版前，忽略下架记录、错误卷号�
     { n: '../a', t: '雪夜', B: [{ v: [['第二卷']] }] }
   ] };
   const f = fixture(t, url => {
-    if (url.hostname === 'wenku.mojimoon.top') return '<script type="application/json" id="data">' + JSON.stringify(data) + '</script>';
+    if (url.hostname === 'wenku.mojimoon.invalid') return '<script type="application/json" id="data">' + JSON.stringify(data) + '</script>';
     if (url.hostname === 'zh.wikisource.org') return wiki(url);
     return '';
   });
@@ -345,7 +346,7 @@ function hidden(f, page, settled) {
         if (script.includes('#challenge-form')) return false;
         if (settled && script.includes('performance.timeOrigin')) return settled(new URL(url), script);
         if (settled && new URL(url).pathname === '/user/page_direct') {
-          assert.ok(script.includes('location.href === "https://www.twmanga.com/comic/chapter/boat/0_3.html"'));
+          assert.ok(script.includes('location.href === "https://www.twmanga.invalid/comic/chapter/boat/0_3.html"'));
           return page(new URL(url));
         }
         assert.ok(script.includes('location.href === ' + JSON.stringify(url)));
@@ -365,14 +366,14 @@ test('同版已有普通译本不请求机译站，只有无候选时才返回�
   await f.call('accept');
   f.ctx.db.prepare("INSERT INTO novels(id,title,languages,local_path,added_at) VALUES('ja','星の夜 (WEB版)','ja','a.txt',1)").run();
   assert.deepEqual((await f.find('ja')).items.map(i => i.source), ['Wikisource']);
-  assert.ok(!f.requests.some(url => url.includes('novelia.cc')));
+  assert.ok(!f.requests.some(url => url.includes('novelia.invalid')));
   available = false;
   assert.deepEqual((await f.find('ja')).items.map(i => [i.source, i.machine]), [['Novelia', true]]);
 });
 
 test('拷贝漫画允许作品分配的 CDN 子域导入整话，拒绝伪造后缀和非标准端口', async t => {
   const f = fixture(t, url => Buffer.from('RIFF0000WEBP' + url.pathname).toString('base64'));
-  let host = 'sd.mangafunb.fun';
+  let host = 'sd.mangafunb.invalid';
   hidden(f, url => {
     if (url.pathname === '/comic/boat') return { title: '星', aliases: [],
       links: [['/comic/boat/chapter/00000000-0000-0000-0000-000000000002', '第1话']] };
@@ -380,11 +381,11 @@ test('拷贝漫画允许作品分配的 CDN 子域导入整话，拒绝伪造后
   });
   await f.call('accept');
   const [hit] = (await f.call('browse', { site: 'mangacopy-zh', series: 'boat' })).items;
-  for (host of ['sd.mangafunb.fun.invalid', 'evilmangafunb.fun', 'sd.mangafunb.fun:8080']) {
+  for (host of ['sd.mangafunb.invalid.invalid', 'evilmangafunb.invalid', 'sd.mangafunb.invalid:8080']) {
     await assert.rejects(presets.download(hit.task.id, f.ctx, () => {}), /NOVEL_PARSE_FAILED/);
   }
   assert.deepEqual(f.requests, []);
-  host = 'sd.mangafunb.fun';
+  host = 'sd.mangafunb.invalid';
   const done = await f.download(hit);
   assert.equal(f.detail(done.bookId).book.format, 'comic');
   assert.equal(f.requests.length, 2);
@@ -399,7 +400,7 @@ test('后台漫画按作品浏览，拒绝站外图片和验证页，不弹出�
     if (url.pathname === '/manga/moon/') return { title: 'Moon', aliases: ['月の船'], links: [
       ['/manga/moon/chapter-2.121/', ''], ['/manga/moon/chapter-1.110/', ''], ['/manga/other/chapter-3.123/', ''],
     ] };
-    return ['https://cdn.rawkuma.com.invalid/m/moon/chapter-1/1.jpg'];
+    return ['https://cdn.rawkuma-cdn.invalid.invalid/m/moon/chapter-1/1.jpg'];
   });
   await f.call('accept');
   const [work] = (await f.browse('rawkuma-ja', 'Moon')).items;
@@ -415,7 +416,7 @@ test('后台漫画按作品浏览，拒绝站外图片和验证页，不弹出�
 
 test('按中文别名找同卷汉化，目录和正文均不走验证码搜索，字符串只作为 EPUB 正文', async t => {
   const f = fixture(t, url => {
-    if (url.hostname !== 'www.linovelib.com') throw Error('no other sources');
+    if (url.hostname !== 'www.linovelib.invalid') throw Error('no other sources');
     if (url.pathname === '/') return '<a href="/novel/23.html">月之舟</a>';
     if (url.pathname === '/novel/23.html') return '<meta property="og:novel:book_name" content="月之舟"><meta property="og:novel:author" content="雪">';
     if (url.pathname === '/novel/23/catalog') return [1, 2].map(i => '<div class="volume"><h2>月之舟 ' + i +
@@ -573,16 +574,16 @@ test('直链 EPUB 中断后 fast-download 只请求剩余区间，拒绝超限�
 
 test('包子漫画从主站等到阅读页稳定，按话号找繁中译本，重叠分页只取一次', async t => {
   const f = fixture(t, url => {
-    if (url.hostname !== 's1.bzcdn.net') throw Error('offline');
+    if (url.hostname !== 's1.bzcdn.invalid') throw Error('offline');
     return Buffer.from('RIFF0000WEBP' + url.pathname).toString('base64');
   });
-  const pages = n => 'https://s1.bzcdn.net/scomic/boat/0/4-ab/' + n + '.jpg';
+  const pages = n => 'https://s1.bzcdn.invalid/scomic/boat/0/4-ab/' + n + '.jpg';
   const link = id => '?comic_id=boat&section_slot=0&chapter_slot=' + id;
   const visited = [];
   let stamps = 0;
   const launches = hidden(f, url => {
     visited.push(url.hostname + url.pathname);
-    if (url.hostname === 'www.mangacopy.com') return [];
+    if (url.hostname === 'www.mangacopy.invalid') return [];
     if (url.pathname === '/search') {
       assert.equal(url.searchParams.get('q'), '星與舟');
       return [{ title: 'SITEMAP', series: 'index' }, { title: '星與舟', series: 'boat' }];
@@ -610,11 +611,11 @@ test('包子漫画从主站等到阅读页稳定，按话号找繁中译本，�
   const done = await f.download(hits.items[0]);
   assert.equal(done.readPair, 'ja');
   assert.ok(launches.every(visible => visible === false));
-  assert.deepEqual(visited.filter(v => !v.startsWith('www.mangacopy.com')), [
-    'www.baozimh.com/search', 'www.baozimh.com/comic/boat', 'www.baozimh.com/user/page_direct',
-    'www.twmanga.com/comic/chapter/boat/0_3_2.html',
+  assert.deepEqual(visited.filter(v => !v.startsWith('www.mangacopy.invalid')), [
+    'www.baozimh.invalid/search', 'www.baozimh.invalid/comic/boat', 'www.baozimh.invalid/user/page_direct',
+    'www.twmanga.invalid/comic/chapter/boat/0_3_2.html',
   ]);
-  assert.deepEqual(f.requests.filter(u => u.includes('bzcdn.net')), [pages(1), pages(2), pages(3)]);
+  assert.deepEqual(f.requests.filter(u => u.includes('bzcdn.invalid')), [pages(1), pages(2), pages(3)]);
   const pictures = require('../services/novel/picture-pages.cjs');
   assert.equal((await pictures.page(f.ctx, done.bookId)).count, 3);
   assert.equal((await pictures.page(f.ctx, done.bookId, 1)).mime, 'image/webp');
@@ -622,9 +623,9 @@ test('包子漫画从主站等到阅读页稳定，按话号找繁中译本，�
 
 test('包子漫画不接受断号图片、跨作品图片或冒充图床的域名', async t => {
   const f = fixture(t, () => { throw Error('不应下载'); });
-  const site = require('../services/novel/source/presets.json').find(s => s.id === 'baozimh');
+  const site = require('../services/source-config.cjs').current.books.find(s => s.id === 'baozimh');
   const adapter = require('../services/novel/source/baozimh.cjs');
-  const first = 'https://s1.bzcdn.net/scomic/boat/0/4-ab/1.jpg';
+  const first = 'https://s1.bzcdn.invalid/scomic/boat/0/4-ab/1.jpg';
   let next;
   hidden(f, () => ({ page: 1, total: 1, urls: [first, next] }), () => 'stable');
   const images = () => adapter.images(site, { series: 'boat', id: '3' }, f.ctx);
@@ -632,7 +633,7 @@ test('包子漫画不接受断号图片、跨作品图片或冒充图床的域�
   await assert.rejects(images(), /NOVEL_VOLUME_INCOMPLETE/);
   next = first.replace('boat', 'foreign');
   await assert.rejects(images(), /NOVEL_PARSE_FAILED/);
-  next = first.replace('bzcdn.net', 'bzcdn.net.invalid');
+  next = first.replace('bzcdn.invalid', 'bzcdn.invalid.invalid');
   await assert.rejects(images(), /NOVEL_PARSE_FAILED/);
   assert.deepEqual(f.requests, []);
 });

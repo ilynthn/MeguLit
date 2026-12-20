@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/source-fixture.cjs');
 /* 2026-12-14 一键换成生肉: for a release the scan is sure has no Japanese script, the download sites are searched for the work's
    Japanese original (a row the site files under its 生肉 section), downloaded, checked, the Japanese script and data swapped in
    after a backup, and the downloaded archive and its unpacked copy deleted. Undo puts the backup back and needs nothing else.
@@ -40,7 +41,7 @@ function setup(t, { consent = true, rows } = {}) {
   t.mock.method(providers, 'provider', async config => {
     if (!/shinnku/.test(config.address)) return { site:'moyu', patch:true, async *search() { throw Error('a patch site is not searched'); } };
     const item = r => ({ path:r.path, name:r.path.slice(r.path.lastIndexOf('/') + 1), dir:false, size:archives[r.path.slice(r.path.lastIndexOf('/') + 1)]?.length ?? 1, tags:r.tags });
-    return { site:'shinnku', singleFile:true, urlFor:key => 'https://www.shinnku.com/files' + key,
+    return { site:'shinnku', singleFile:true, urlFor:key => 'https://www.shinnku.invalid/files' + key,
       async *search(parent, query) { searches.push(query); for (const r of site) if (r.path.includes(query)) yield item(r); },
       async *list(folder) { for (const r of site) if (path.posix.dirname(r.path) === folder) yield item(r); },
       async file(r) {
@@ -70,7 +71,7 @@ test('a sure absence finds the raw release on the download sites, then download,
   assert.deepEqual(found.candidates.map(c => [c.source, c.name, c.trust]), [['sites', '[031226][Nitro+] 沙耶の唄.zip', 'unverified']],
     'only the single-file archive the site files under 生肉: not the 汉化 one, not a split volume');
   assert.equal(found.selectedId, found.candidates[0].candidateId, 'the one raw archive is preselected');
-  assert.equal(found.candidates[0].address, 'https://www.shinnku.com/files');
+  assert.equal(found.candidates[0].address, 'https://www.shinnku.invalid/files');
   await s.invoke('start', { candidateId:found.selectedId }); await s.jobs.jobs.get('1').running;
   const preview = await s.invoke('status');
   assert.equal(preview.status, 'preview', JSON.stringify(preview));

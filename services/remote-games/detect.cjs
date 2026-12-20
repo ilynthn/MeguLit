@@ -15,13 +15,19 @@ async function detect(service,request) {
     return config;
   };
   let address=String(request.address||'').trim();
+  if (request.protocol==='website' || request.protocol==='searchgal') {
+    if (/^[\w.-]+(?::\d+)?(?:\/|$)/.test(address)) address='https://'+address;
+    const config=settings({...request,address});
+    if (config.protocol==='searchgal' && !service.sites.accepted()) throw error('CONSENT');
+    return config;
+  }
   if (address.startsWith('\\\\')) return test('smb',address);
   if (!address.includes('://') && /^[\w.-]+(?:\:\d+)?(?:\/|$)/.test(address)) address='https://'+address;
   let url;
   try { url=new URL(address); } catch { throw error('ADDRESS'); }
   if (!/^https?:$/.test(url.protocol)||url.username||url.password) throw error('ADDRESS');
   // Never send a guessed login, a NAS password or even a probe to a third-party preset.
-  const known=require('./site-index.json').find(s=>s.hosts.includes(url.hostname));
+  const known=require('../source-config.cjs').current.indexes.find(s=>s.hosts.includes(url.hostname));
   if (known) {
     url.protocol='https:'; url.search=''; url.hash='';
     if (known.driver==='browser') url.pathname='/';

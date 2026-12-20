@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/source-fixture.cjs');
 const { lookupHostScript, waitForLookupHost } = require('./helpers/novel-reader-test.cjs');
 /* 2026-12-06 店主：网文日中对照阅读页是网页式长滚动（一行日文一行译文），「这他妈导入进来是书吗」。
    阅读页改成真实书本 / 瀑布流 / 普通文档三种读法，翻页方向、竖排横排、每种读法各自的版式、字体都能选。
@@ -50,9 +51,9 @@ const rowsFor = chapter => {
   const rows = [];
   for (let i = 0; i < 64; i++) {
     /* 插图是书源上的地址，阅读页经 novel_web_image 取来；第 30 段那张取不到 */
-    if (chapter === 0 && i === 18) { rows.push({ t: 'img', src: 'https://img3.readpai.com/test/plate.png', side: 'zh' }); continue; }
-    if (chapter === 0 && i === 30) { rows.push({ t: 'img', src: 'https://img3.readpai.com/test/missing.png', side: 'zh' }); continue; }
-    if (chapter === 0 && i === 40) { rows.push({ t: 'img', src: 'https://img3.readpai.com/test/spread.png', side: 'zh' }); continue; }
+    if (chapter === 0 && i === 18) { rows.push({ t: 'img', src: 'https://img3.readpai.invalid/test/plate.png', side: 'zh' }); continue; }
+    if (chapter === 0 && i === 30) { rows.push({ t: 'img', src: 'https://img3.readpai.invalid/test/missing.png', side: 'zh' }); continue; }
+    if (chapter === 0 && i === 40) { rows.push({ t: 'img', src: 'https://img3.readpai.invalid/test/spread.png', side: 'zh' }); continue; }
     if (i % 11 === 7) { rows.push({ t: 'br' }); continue; }
     /* 第一、二话第 12 段没有汉化：这两话对不齐，整话改用 API 翻译（不和哔哩汉化混排）；第三、四话整话对得上，只用哔哩汉化 */
     if (i === 12 && chapter < 2) { rows.push({ t: 'p', ja: { text: JA[2] }, zh: [], state: 'missing', conf: 0 }); continue; }
@@ -85,19 +86,19 @@ const api = async (action, args) => {
     if (window.alignFailed) return { error: window.alignFailed, side: 'align' };
     if (args.chapter === '2' && args.zhChapter === '103') rows.find(row => row.state === 'missing').ja.text = '別の版で補う一文。';
     /* 第二话：一张时有时无的图（第一次取失败） */
-    if (args.chapter === '2') rows.splice(3, 0, { t: 'img', src: 'https://img3.readpai.com/test/flaky.png', side: 'zh' });
+    if (args.chapter === '2') rows.splice(3, 0, { t: 'img', src: 'https://img3.readpai.invalid/test/flaky.png', side: 'zh' });
     /* 第三话：HTTP 只拿到前几段，要隐藏 WebView 取整章；取回来以后服务给完整的 */
     let browser;
     if (args.chapter === '3') {
       if (window.savedPages) rows.push(...window.savedPages.pages.map((_, i) => ({ t: 'p', ja: null, zh: ['完整的第' + (i + 1) + '页。'], state: 'extra', conf: 0 })));
-      else browser = [{ zh: '77', chapter: '102', url: 'https://www.linovelib.com/novel/77/102.html', viaProxy: false }];
+      else browser = [{ zh: '77', chapter: '102', url: 'https://www.linovelib.invalid/novel/77/102.html', viaProxy: false }];
     }
     const n = rows.filter(row => row.t === 'p').length;
     const missing = rows.filter(row => row.state === 'missing' && /\p{L}/u.test(row.ja?.text || '')).length;
     /* 和对齐器（services/novel/webnovel/align.cjs）一样给出这一话的判定：perfect / reason */
     const reason = browser ? 'truncated' : missing ? 'edition' : '';
     return { ja: { url: 'https://example.invalid/ja' }, zh: { complete: !browser, url: 'https://example.invalid/zh' }, ...(browser ? { browser } : {}),
-      volumePictures: args.chapter === '2' ? ['https://img3.readpai.com/test/plate.png'] : [],
+      volumePictures: args.chapter === '2' ? ['https://img3.readpai.invalid/test/plate.png'] : [],
       align: { rows, perfect: !reason, reason, stats: { ja: n, zh: n, ok: n - missing, missing, extra: 0, joined: 0, truncated: 0 } } };
   }
   if (action === 'novel_web_zh_pages') { window.savedPages = args; return { saved: true }; }
@@ -730,7 +731,7 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     await ev('window.invokes.length = 0; window.savedPages = null; 1');
     await openChapter(2);
     assert.deepEqual(await ev(`invokes.filter(([, args]) => args.operation === 'page').map(([, args]) => args.url)`),
-      ['https://www.linovelib.com/novel/77/102.html', 'https://www.linovelib.com/novel/77/102_2.html'], '取了这一章的两页，没跨到下一章');
+      ['https://www.linovelib.invalid/novel/77/102.html', 'https://www.linovelib.invalid/novel/77/102_2.html'], '取了这一章的两页，没跨到下一章');
     assert.equal(await ev(`invokes.at(-1)[1].operation`), 'close', '取完关掉隐藏窗口');
     assert.equal(await ev('savedPages.pages.length'), 2, '两页交给服务');
     assert.deepEqual([await ev('savedPages.zh'), await ev('savedPages.chapter')], ['77', '102']);
