@@ -906,8 +906,8 @@ html:not(#no1):not(#no2):not(#no3):not(#no4):not(#no5):not(#no6):not(#no7):not(#
 html:not(#no1):not(#no2):not(#no3):not(#no4):not(#no5):not(#no6):not(#no7):not(#no8):not(#no9) body .dev-notice-off>input[type=checkbox]:focus-visible{outline:none!important;box-shadow:none!important}
 html:not(#no1):not(#no2):not(#no3):not(#no4):not(#no5):not(#no6):not(#no7):not(#no8):not(#no9) body .dev-notice-off:hover>input[type=checkbox]{border-color:color-mix(in srgb,var(--mgc-ink) 70%,transparent)!important}
 html:not(#no1):not(#no2):not(#no3):not(#no4):not(#no5):not(#no6):not(#no7):not(#no8):not(#no9) body .dev-notice-off>input[type=checkbox]:checked{border-color:var(--mgc-red)!important;background:var(--mgc-red)!important}
-/* 11-27 (user: 文字位置错了): the CJK fallback glyphs of the Sitka Text stack sit about 2px above the line box centre, so the label text looked higher than the tick box; nudge the text down to the box centre */
-html:not(#u):not(#v):not(#w) body .dev-notice-off span{display:block;line-height:1;transform:translateY(1.5px)}
+/* The navigation sans stack centres the notice label without the old Sitka offset. */
+html:not(#u):not(#v):not(#w) body .dev-notice-off span{display:block;line-height:1}
 /* the request line as a single underlined field */
 html:not(#u):not(#v):not(#w) body dialog.game-dialog.dev-notice{background:var(--mgc-dlg-glow) 0 0/100% 180px no-repeat,var(--mgc-dlg-fill)!important}
 @media (max-width:900px){html:not(#u):not(#v):not(#w) body .dev-notice-page[data-page="1"]:not([hidden]){grid-template-columns:1fr;grid-template-areas:"top" "title" "sub" "text" "form" "rule" "status" "succ" "upd" "note" "more" "off" "act"}}
