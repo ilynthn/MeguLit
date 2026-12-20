@@ -32,10 +32,33 @@ test('sentence cards keep highlighted okurigana that belong to the reading witho
   const text='🌸露わになった月が明るい。';
   saved.save(db,{gameId:'g',text});
   add.run(1,'露','あらわ');example.run(1,text,1,3);
+  const entry={spellings:['露','露わ','顕','顕わ'],readings:['あらわ']};
+  db.prepare('UPDATE vocabulary SET original=? WHERE id=1').run(JSON.stringify({entry}));
   add.run(2,'月','つき');example.run(2,text,7,9);
   add.run(3,'明るい','あかるい');example.run(3,text,9,12);
   assert.deepEqual(saved.list(db)[0].words.map(w=>[w.spelling,w.reading]),[['露わ','あらわ'],['月','つき'],['明るい','あかるい']]);
+  db.prepare("UPDATE vocabulary SET original='{}' WHERE id=1").run();
+  t.mock.method(require('../core/jmdict-index.cjs'),'open',()=>({entries:new Map([[1,entry]])}));
+  assert.equal(saved.list(db)[0].words[0].spelling,'露わ');
   assert.equal(db.prepare('SELECT spelling FROM vocabulary WHERE id=1').get().spelling,'露');
+ }finally{db.close();}
+});
+
+test('a matching reading suffix does not turn the particle in 国に into part of the word',t=>{
+ const db=openStore(temp(t));
+ try{
+  const text='国に帰る。';
+  saved.save(db,{gameId:'g',text});
+  db.prepare("INSERT INTO vocabulary(id,spelling,reading,definitions,created_at,original) VALUES(1,'国','くに','[]',1,?)")
+   .run(JSON.stringify({entry:{spellings:['国','邦','國','故郷','郷里'],readings:['くに']}}));
+  db.prepare("INSERT INTO examples(word_id,game_id,text,highlight_start,highlight_end,original) VALUES(1,'g',?,0,2,'{}')").run(text);
+  const card=()=>saved.list(db)[0].words[0];
+  assert.deepEqual(card(),{id:1,spelling:'国',reading:'くに'});
+  t.mock.method(require('../core/jmdict-index.cjs'),'open',()=>null);
+  for(const data of ['{}','invalid',JSON.stringify({entry:{spellings:['国','国に'],readings:['くに'],re_restr:[['国']]}})]){
+   db.prepare('UPDATE vocabulary SET original=? WHERE id=1').run(data);
+   assert.equal(card().spelling,'国');
+  }
  }finally{db.close();}
 });
 
