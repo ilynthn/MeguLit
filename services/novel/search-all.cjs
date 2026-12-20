@@ -202,15 +202,34 @@ async function website(siteId, query, ctx) {
 // 搜索词说的是哪部作品、日文原名是什么，只问 title-aliases.cjs。私有书库、自定义书源和网站的搜索词不发出去查原名。
 const originalOf = async (query, ctx) => (await aliases.resolve(query, ctx)).original;
 
+/* 未查到原名时只向同一公开来源补查日文写法，合并原查询，避免丢掉字面命中 */
+async function searchSpelling(search, word, spelling) {
+  if (!spelling) return search(word);
+  const [literal, extra] = await Promise.allSettled([search(word), search(spelling)]);
+  const other = extra.value;
+  if (!other?.items?.length) {
+    if (literal.status === 'rejected') throw literal.reason;
+    return literal.value;
+  }
+  if (!literal.value?.items?.length) return other;
+  const items = new Map();
+  for (const item of [...literal.value.items, ...other.items]) {
+    const id = item.id || item.title;
+    if (!items.has(id)) items.set(id, item);
+  }
+  return { ...literal.value, items: [...items.values()] };
+}
+
 async function webSearch(request, ctx) {
   const keyword = clip(request.keyword, 160);
   const alias = request.source === 'linovelib' || request.ranking ? '' : await originalOf(keyword, ctx);
   const search = word => webnovel.search(ctx.root, { ...request, keyword: word }, ctx.web);
-  let result = await search(alias || keyword);
+  const spelling = !alias && !request.ranking && request.source === 'syosetu' && aliases.zeroTitleForms(keyword)[0];
+  let result = await searchSpelling(search, alias || keyword, spelling);
   if (alias && !result.error && !result.items.length) result = await search(keyword);
   if (alias) result.alias = alias;
   if (keyword && !request.ranking && !request.order && request.source !== 'linovelib') {
-    result.items = result.items.map(item => annotate({ ...item, detail: item.intro }, [keyword, alias].filter(Boolean))).sort(compare);
+    result.items = result.items.map(item => annotate({ ...item, detail: item.intro }, [keyword, alias, spelling].filter(Boolean))).sort(compare);
   }
   if (result.error) result.reason = reasonOf(result, ctx.runtime);
   else if (!result.items.length && !result.searchUrl) Object.assign(result, { empty: true, reason: 'no_content' });
@@ -284,9 +303,10 @@ async function search(request, ctx) {
     const { original, names } = source === 'local' ? aliases.cached(query, ctx)
       : translate && !ranking ? await aliases.resolve(query, ctx) : { original: '', names: [] };
     const alias = source === 'local' ? '' : original;
-    let result = await fetchSource(source, alias || query, ctx, ranking, names);
+    const spelling = !alias && !ranking && ['syosetu', 'bangumi'].includes(source) && aliases.zeroTitleForms(query)[0];
+    let result = await searchSpelling(word => fetchSource(source, word, ctx, ranking, names), alias || query, spelling);
     if (alias && !result.items.length && !result.error) result = await fetchSource(source, query, ctx);
-    const terms = [query, ...names];
+    const terms = [query, ...names, ...(spelling ? [spelling] : [])];
     let items = result.items.map(item => annotate(item, terms));
     if (!ranking) items.sort(compare);
     items = items.slice(0, source === 'local' ? 60 : LIMIT);

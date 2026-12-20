@@ -8,7 +8,7 @@ Keep MeguLit open while you play a Japanese visual novel. It reads the line on s
 
 Ask the AI about a sentence that doesn't make sense, replay a voiced line, and turn the words you looked up into Anki cards with a screenshot and the original voice clip. If you're starting from zero, there are kana and grammar lessons too.
 
-It finds your games on the PC and in Steam, and can download from your own NAS, cloud drive or the usual download sites. When you're not playing, there's a bookshelf of Japanese light novels, web novels and manga, and a daily news page for visual novels and light novels.
+It finds your games on the PC and in Steam. When you're not playing, there's a bookshelf of Japanese light novels, web novels and manga, and a daily news page for visual novels and light novels.
 
 ## Features
 
@@ -25,17 +25,7 @@ It finds your games on the PC and in Steam, and can download from your own NAS, 
 </tr>
 </table>
 
-**Getting games**: browse, search and download from your NAS, cloud drive or a download site; every download (games, Japanese data, books) in one panel, each going through queue · download · verify · extract · deploy; one-click fetch when a game has no Japanese data: MeguLit lists the sources it found, verifies the download (hash, safe extraction, really Japanese and the same release) before deploying, and backs up the original files
-
-<table>
-<tr>
-<td width="50%"><img src="images/readme/game-acquire.webp" alt="External sites / NAS / cloud"></td>
-<td width="50%"><img src="images/readme/downloads.webp" alt="Download panel"></td>
-</tr>
-<tr>
-<td colspan="2"><img src="images/readme/japanese-fetch.webp" alt="Chinese-build guide: the Japanese original found on this PC"></td>
-</tr>
-</table>
+**Launching a game** — Select an installed title in the library and click **Launch**. If you have multiple versions, you can choose the Japanese executable on the title’s details page.
 
 **Game detail**: synopsis, ratings and short reviews from several sites, reading history, words, saved lines and the game profile; launch, switch to Japanese and draw-in-place settings
 

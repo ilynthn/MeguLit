@@ -7,8 +7,17 @@ export function searchTerms(query) {
   return normalizeSearch(query).trim().split(/\s+/).filter(Boolean);
 }
 
+/* 数字简称也可以写作日文、英文或中文，原搜索词仍然参与匹配 */
+export function zeroTitleForms(value) {
+  const prefix = normalizeSearch(value).trim().match(/^([a-z]{2,})[\s:._-]*0$/)?.[1];
+  if (!prefix) return [];
+  return ['ゼロ', 'Zero', '零', '从零', '從零'].map(word => prefix[0].toUpperCase() + prefix.slice(1) + ':' + word);
+}
+
 export function matchesBookSearch(book, terms) {
   if (!terms.length) return true;
-  const text = normalizeSearch([book.title, book.author, ...(book.aliases || []), ...(book.editions || []).map(edition => edition.title)].join(' '));
-  return terms.every(term => text.includes(term));
+  const titles = [book.title, ...(book.aliases || []), ...(book.editions || []).map(edition => edition.title)];
+  const text = normalizeSearch([...titles, book.author].join(' '));
+  const fold = value => normalizeSearch(value).replace(/[\s:._-]+/g, '');
+  return terms.every(term => text.includes(term) || zeroTitleForms(term).some(form => titles.some(title => fold(title).includes(fold(form)))));
 }

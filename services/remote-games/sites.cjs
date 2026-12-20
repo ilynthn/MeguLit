@@ -12,24 +12,42 @@ const LIST = path.join(__dirname, 'download-sites.json');
 const HOST = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
 function load(file = LIST) {
-  const { sites } = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const { sites } = file === LIST ? require('../source-config.cjs').current : JSON.parse(fs.readFileSync(file, 'utf8'));
   return sites.filter(s => s && typeof s.id === 'string' && ['galgame','otome'].includes(s.group) && Array.isArray(s.hosts) && s.hosts.length && s.hosts.every(h => HOST.test(h)))
     .map(s => ({ id:s.id, group:s.group, name:s.name, hosts:[...s.hosts], url:'https://' + s.hosts[0] + '/' }));
 }
 class Sites {
   constructor(root, { file = LIST, open } = {}) {
     this.file = file; this.open = open;
+    this.hiddenFile = path.join(root,'data','config','hidden-sites.json');
     this.consentFile = path.join(root, 'data', 'remote-game-downloads', 'download-sites.json');
   }
   accepted() {
     try { return JSON.parse(fs.readFileSync(this.consentFile, 'utf8')).accepted === true; } catch { return false; }
   }
+  visible() {
+    let hidden = [];
+    try { hidden = JSON.parse(fs.readFileSync(this.hiddenFile, 'utf8')); } catch {}
+    return load(this.file).filter(s => !Array.isArray(hidden) || !hidden.includes(s.url));
+  }
+  hide(id) {
+    const visible=this.visible();
+    if (!visible.some(s=>s.id===id)) throw connections.error('ADDRESS');
+    const keep=new Set(visible.filter(s=>s.id!==id).map(s=>s.url));
+    const hidden=load(this.file).filter(s=>!keep.has(s.url)).map(s=>s.url);
+    fs.mkdirSync(path.dirname(this.hiddenFile), {recursive:true});
+    fs.writeFileSync(this.hiddenFile+'.tmp', JSON.stringify(hidden));
+    fs.renameSync(this.hiddenFile+'.tmp',this.hiddenFile);
+    return {removed:true};
+  }
   state() {
-    const sites = load(this.file).map(s => {
+    const stores = require('./download-sites.json').sites;
+    const sites = this.visible().map(s => {
       const nativeHosts = s.hosts.filter(host => connections.siteSupported('https://' + host + '/'));
-      return { ...s, connect:nativeHosts.includes(s.hosts[0]), nativeHosts };
+      const storefront = s.hosts.length === 1 && stores.some(store => s.id === store.id && s.hosts[0] === store.hosts[0]);
+      return { ...s, connect:nativeHosts.includes(s.hosts[0]), nativeHosts, storefront };
     });
-    return { sites, accepted:this.accepted() };
+    return { sites, accepted:this.accepted(), storefronts:sites.every(s => s.storefront) };
   }
   consent(accepted) {
     fs.mkdirSync(path.dirname(this.consentFile), { recursive:true });
@@ -40,7 +58,7 @@ class Sites {
   }
   async launch(id, host) {
     if (!this.accepted()) throw connections.error('CONSENT');
-    const site = load(this.file).find(s => s.id === id);
+    const site = this.visible().find(s => s.id === id);
     if (!site) throw connections.error('ADDRESS');
     const chosen = host == null ? site.hosts[0] : String(host);
     if (!site.hosts.includes(chosen)) throw connections.error('ADDRESS');

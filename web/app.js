@@ -1335,9 +1335,9 @@ async function installDisc(paths=[],context='library'){
 /* the remote storage browser (web/remote-games.js): the library toolbar and the add game dialog both open it */
 /* 2026-12-12 (user): 传火碑 moved from the top bar into the library toolbar, beside 统计; the route is unchanged */
 const torchLabel=()=>({zh:'传火碑',ja:'継火の碑',en:'Monument'})[locale]||'传火碑';
-const remoteStorageCopy=()=>{const all={zh:{label:'外部网站 / NAS / 网盘',tip:'外部网站 / NAS / 网盘：从下载站、网页目录、自己的 NAS、网盘或共享文件夹下载游戏',sub:'常用下载站、网页目录、AList / OpenList、WebDAV、Windows 共享',open:'打开'},
- en:{label:'Websites / NAS / Cloud drive',tip:'Websites / NAS / Cloud drive: download games from download sites, web directories, your own NAS, drive or shared folder',sub:'Download sites, web directories, AList / OpenList, WebDAV, Windows share',open:'Open'},
- ja:{label:'外部サイト / NAS / クラウド',tip:'外部サイト / NAS / クラウド：ダウンロードサイト、Web ディレクトリ、自分の NAS やストレージ、共有フォルダーからゲームをダウンロード',sub:'ダウンロードサイト、Web ディレクトリ、AList / OpenList、WebDAV、Windows 共有',open:'開く'}};return all[locale]||all.zh;};
+const remoteStorageCopy=()=>{const all={zh:{label:'外部网站 / NAS / 网盘',tip:'外部网站 / NAS / 网盘：管理正版商店和自己的存储连接',sub:'正版商店、网页目录、AList / OpenList、WebDAV、Windows 共享',open:'打开'},
+ en:{label:'Websites / NAS / Cloud drive',tip:'Websites / NAS / Cloud drive: manage store links and your storage connections',sub:'Official stores, web directories, AList / OpenList, WebDAV, Windows share',open:'Open'},
+ ja:{label:'外部サイト / NAS / クラウド',tip:'外部サイト / NAS / クラウド：公式ストアと自分のストレージの接続を管理',sub:'公式ストア、Web ディレクトリ、AList / OpenList、WebDAV、Windows 共有',open:'開く'}};return all[locale]||all.zh;};
 async function openRemoteStorage(aggregateQuery){const {openRemoteGames}=await import('./remote-games.js');return openRemoteGames({api,invoke,locale,aggregateQuery,onOpenGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');}});}
 function editGame(id){
   const game=model.games.find(g=>g.id===id);
@@ -1360,7 +1360,7 @@ function editGame(id){
     storage.onclick=()=>{dialog.close();openRemoteStorage();};
     /* 2026-12-12 G13: a third card for players who have no game yet: it opens the 下载 panel's search (download sites, the notice first) */
     const none=document.createElement('button');none.type='button';none.className='exe-card remote-card';none.id='no-game-yet';
-    const nw=({zh:['还没有游戏？','搜一部作品，或者打开常用下载站'],en:['No games yet?','Search for a work, or open a common download site'],ja:['まだゲームがない？','作品を検索するか、よく使うダウンロードサイトを開く']})[locale]||['还没有游戏？','搜一部作品，或者打开常用下载站'];
+    const nw=({zh:['还没有游戏？','搜索作品或浏览正版商店'],en:['No games yet?','Search for a title or browse official stores'],ja:['まだゲームがない？','作品を検索するか、公式ストアを開く']})[locale]||['还没有游戏？','搜索作品或浏览正版商店'];
     none.innerHTML=`<span class="exe-card-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13zM15.5 15.5 20 20"/></svg></span><span class="exe-card-text"><strong></strong><small></small></span>`;
     none.querySelector('strong').textContent=nw[0];none.querySelector('small').textContent=nw[1];
     storage.after(none);

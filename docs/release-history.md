@@ -23,9 +23,7 @@
 ### 1.4.43
 
 - 「换成日文」能认出汉化补丁留在游戏目录里的日文原版（备份文件夹、改名备份、还原包），一键放回，随时可以还原
-- 作品页确认没有日文时，一键找日文原版（生肉）换进游戏，换完删掉下载包
-- 外部网站窗口新增聚合搜索，下载站结果标出生肉 / 熟肉；作品页引擎可以点开看「引擎百科」
-- 修好真红小站生肉下载；游戏库合集和单个游戏封面统一大小
+- 作品页可查看引擎百科，游戏库合集和单个游戏封面统一大小
 
 ### 1.4.42
 
@@ -47,9 +45,7 @@
 
 - 同系列的作品按 VNDB 的关联自动归成一个合集，合集名就是系列名
 - 引擎识别改成看程序、封包头和剧本资源，网页外壳和补丁不会再被认错
-- 游戏库新增「外部网站 / NAS / 网盘」入口：粘贴网址、网盘分享链接或 NAS 地址，MeguLit 自己认是什么；常用下载站有现成的按钮
-- 所有下载集中在一个下载面板里，能看进度、暂停、继续、取消
-- 游戏里没有日文数据时，详情页写明该去哪找，并有「自动获取日文数据」按钮；还没适配的游戏会直接说明
+- 游戏库新增连接管理和统一任务面板，作品详情页显示日文支持情况
 
 **书架**
 
@@ -110,7 +106,7 @@
 **1.4.35**
 
 - 设置各页改成分组排法，常用的在前，次要的收进「高级」
-- 無職転生 - 異世界行ったら本気だす -（无职转生）等网文能配上哔哩轻小说的中文版，插图跟着显示
+- 無職転生 - 異世界行ったら本気だす -（无职转生）等网文能配上中文版，插图跟着显示
 
 **1.4.34**
 
@@ -184,9 +180,7 @@
 **1.4.43**
 
 - Switch to Japanese finds the Japanese originals a translation patch left in the game folder (backup folder, renamed copies, restore packs) and puts them back, with undo
-- When a game has no Japanese script, one click fetches the Japanese release and swaps it in, then deletes the download
-- Aggregate search in the external sites window, raw / translated tags on download results, and an engine wiki on the game page
-- shinnku raw downloads work again; collection and single-game covers are the same size
+- Added the engine wiki to the game page and unified cover sizes for collections and individual games
 
 **1.4.42**
 
@@ -205,7 +199,7 @@
 **1.4.40**
 
 - **Game library**: works in the same series are grouped into a collection named after the series (from VNDB relations). Engine detection looks at the program, archive headers and script resources, so web shells and patches are no longer misread
-- **Getting games**: a new "External sites / NAS / cloud" entry (paste a URL, share link or NAS address; common download sites have ready-made buttons) and one download panel with progress, pause, resume and cancel. When a game has no Japanese data, its detail page says where to find it and offers "Fetch Japanese data automatically"; games not adapted yet say so
+- **Library** — Manage connections, track tasks and check Japanese language support on a title’s details page
 - **Bookshelf**: one search for book sources and manga, public Japanese book sources and a web-novel relay, and archives read without unpacking
 - **Tutorial center and page tours**: the "?" in the top right of each page explains that page, and a new page offers a 30-second tour the first time
 - **One level track**: Home, Learning, Grammar and the profile show the same level, and every learning action earns experience
@@ -222,7 +216,7 @@
 - **1.4.38**: more engines let MeguLit draw name plates, choices and backlog in place (off by default, per game); yuzu Switch games in the library; web-novel pairing rebuilt, with your own translations importable; manga compared page by page with its translation; Home opens in 0.5 s with 2000 games
 - **1.4.37**: Settings redesigned and grouped by purpose, with live previews; translation engine cards with a test translation; the profile became its own page
 - **1.4.36**: fixes the home page failing to open on some PCs (WebView2 · 0x800700AA); the unpack cache is cleaned above 2 GB
-- **1.4.35**: Settings pages regrouped; web novels such as Mushoku Tensei pair with the Linovelib Chinese edition
+- **1.4.35**: Settings pages regrouped; web novels such as Mushoku Tensei pair with a Chinese edition
 - **1.4.34**: bookshelf rebuilt with unified search and a download manager; the novel reader became a book with three modes and 10 reading themes; book details with a holographic cover and CN/JP/EN ratings; glass dialogs everywhere; the reading layer follows the script's dialogue box
 - **1.4.33**: the profile card is edited in place; "My NAS / cloud" in the game library; a faster first Alt+T menu; Piofiore no Banshou -Ricordo- adapted
 - **1.4.32**: the profile became a card with your own banner; others' public cards can be viewed
@@ -255,9 +249,7 @@ Older updates: [Releases](https://github.com/ilynthn/MeguLit/releases)
 **1.4.43**
 
 - 「日本語版へ」が翻訳パッチの残した日本語の元ファイル（バックアップフォルダ・リネーム・復元パック）を見つけて戻せるように。元に戻すことも可能
-- 日本語シナリオがない作品は、ワンクリックで日本語版を取得して差し替え、ダウンロードは削除
-- 外部サイトの横断検索、ダウンロード結果の生 / 翻訳タグ、作品ページのエンジン百科を追加
-- shinnku の生データのダウンロードを修正。コレクションと単体の表紙サイズを統一
+- 作品ページにエンジン百科を追加。コレクションと単体の表紙サイズを統一
 
 **1.4.42**
 
@@ -276,7 +268,7 @@ Older updates: [Releases](https://github.com/ilynthn/MeguLit/releases)
 **1.4.40**
 
 - **ゲームライブラリ**：VNDB の関連から同じシリーズをまとめ、シリーズ名のコレクションに。エンジン判定はプログラム・アーカイブヘッダー・スクリプトを見るようになり、Web シェルやパッチを誤判定しません
-- **ゲームを手に入れる**：「外部サイト / NAS / クラウド」の入口（URL・共有リンク・NAS のアドレスを貼るだけ、よく使うダウンロードサイトはボタンで）と、進捗・一時停止・再開・キャンセルができる統一ダウンロードパネル。日本語データがないゲームは詳細ページに入手先と「日本語データを自動取得」ボタン。未対応のゲームはそう表示します
+- **ライブラリ**：接続管理とタスクの進捗表示を追加。作品ページに日本語版の対応状況を表示
 - **本棚**：書籍ソースと漫画を一括検索、公開の日本語書籍ソースと Web 小説中継に対応、圧縮ファイルを展開せずに読めます
 - **チュートリアルとページ案内**：各ページ右上の「?」でそのページの説明、初めてのページでは 30 秒の案内を提案
 - **レベルを 1 本に**：ホーム・学習・文法・プロフィールで同じレベル。すべての学習行動が経験値に
@@ -293,7 +285,7 @@ Older updates: [Releases](https://github.com/ilynthn/MeguLit/releases)
 - **1.4.38**：名前欄・選択肢・バックログも MeguLit が元の位置に描けるエンジンを追加（既定オフ、ゲームごとに有効化）。yuzu の Switch ゲームをライブラリに。Web 小説の日中対照を作り直し、自分の翻訳も取り込み可能。漫画は翻訳版とページ単位で対照。2000 作品でもホームが 0.5 秒で開く
 - **1.4.37**：設定を用途別に全面再設計し、リアルタイムプレビューを追加。翻訳エンジンをカード化し試し翻訳。プロフィールを独立ページに
 - **1.4.36**：一部の PC でホームが開けない問題（WebView2 · 0x800700AA）を修正。展開キャッシュは 2 GB を超えると自動整理
-- **1.4.35**：設定の各ページを整理。無職転生 - 異世界行ったら本気だす - などの Web 小説が哔哩轻小说の中国語版と対応
+- **1.4.35**：設定の各ページを整理。無職転生 - 異世界行ったら本気だす - などの Web 小説が中国語版と対応
 - **1.4.34**：本棚を刷新（統合検索・ダウンロード管理）。小説リーダーを本の形に（3 つの表示モード・10 種の読書テーマ）。書籍詳細にホロカバーと日中英の評価。ダイアログをガラス調に統一。読書レイヤーがスクリプトのメッセージ枠に追従
 - **1.4.33**：プロフィールカードをその場で編集。ゲームライブラリに「マイ NAS / クラウド」。Alt+T の初回表示を高速化。ピオフィオーレの晩鐘 -Ricordo- に対応
 - **1.4.32**：プロフィールを背景画像付きのカードに。他の人の公開カードを見られるように

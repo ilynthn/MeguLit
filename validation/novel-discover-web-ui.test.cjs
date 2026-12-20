@@ -65,7 +65,7 @@ const api = async (action, params = {}) => {
   if (action === 'novel_web_config' && params.operation === 'session') { window.challenge = false; return { saved: true }; }
   if (action === 'novel_web_work' && params.pair !== false && window.challenge) { const item = work(params.id);
     return { ja: { source: 'syosetu', id: item.id, title: item.title, author: item.author, chapters, url: '' }, zh: null, candidates: [], chapters: [], manual: false, shelfId: '',
-      zhError: { error: 'WEBNOVEL_CHALLENGE', attempts: [{ route: 'direct', state: 'failed', reason: 'timeout' }, { route: 'proxy', state: 'failed', reason: 'challenge' }], url: 'https://www.linovelib.com/authorarticle/x.html' } }; }
+      zhError: { error: 'WEBNOVEL_CHALLENGE', attempts: [{ route: 'direct', state: 'failed', reason: 'timeout' }, { route: 'proxy', state: 'failed', reason: 'challenge' }], url: 'https://www.linovelib.invalid/authorarticle/x.html' } }; }
   if (action === 'novel_source_config') return { proxy: 'http://127.0.0.1:7890', origin: '' };
   if (action === 'novel_web_work') {
     const gate = gates[params.pair === false ? 'toc' : 'zh'];
@@ -76,7 +76,7 @@ const api = async (action, params = {}) => {
     if (params.pair === false) return { ja, zh: null, candidates: [], chapters: [], manual: false, shelfId: '', pairing: true };
     if (item.id === 'n9669bk') return { ja, zh: { id: '2013', title: '无职转生 ～到了异世界就拿出真本事～', author: '理不尽な孙の手', chapters: zhChapters },
       candidates: [], chapters: [{ zh: 0, sure: true }, { zh: 1, sure: true }, { zh: 2, sure: false }, { zh: null }], manual: false, shelfId: '' };
-    return { ja, zh: null, chapters: [], manual: false, shelfId: '', searchUrl: 'https://www.linovelib.com/S6/?searchkey=x', candidates: [
+    return { ja, zh: null, chapters: [], manual: false, shelfId: '', searchUrl: 'https://www.linovelib.invalid/S6/?searchkey=x', candidates: [
       { id: '2981', title: '半兽人英雄物语 忖度列传', author: '理不尽な孙の手', match: { score: 0.5, author: 1, title: 0.12, sure: false } },
       { id: '4325', title: '无职转生 ～蛇足篇～', author: '理不尽な孙の手', match: { score: 0.52, author: 1, title: 0.31, sure: false } },
       { id: '2013', title: '无职转生 ～到了异世界就拿出真本事～', author: '理不尽な孙の手', match: { score: 0.55, author: 1, title: 0.33, sure: false } }] };
@@ -206,7 +206,7 @@ test('成为小说家吧作品：等待页有书名和两步进度、能取消�
       input: Boolean(dialog.querySelector('.nv-captcha-input')), refresh: dialog.querySelector('[data-captcha-refresh]').textContent,
       buttons: [...dialog.querySelectorAll('.nv-import-actions button')].map(button => button.textContent), iframes: dialog.querySelectorAll('iframe, webview').length };`),
   { kicker: '哔哩轻小说 · 验证', image: true, input: true, refresh: '换一张', buttons: ['取消', '确定'], iframes: 0 });
-  assert.deepEqual(await run('return verifyCalls;'), [{ operation: 'open', url: 'https://www.linovelib.com/authorarticle/x.html', proxy: 'http://127.0.0.1:7890' }],
+  assert.deepEqual(await run('return verifyCalls;'), [{ operation: 'open', url: 'https://www.linovelib.invalid/authorarticle/x.html', proxy: 'http://127.0.0.1:7890' }],
     '后台走书源代理碰到的验证页，隐藏窗口也走同一个代理');
   await shot('after-captcha');
   await run('document.querySelector("[data-captcha-refresh]").click(); return true;');

@@ -89,6 +89,11 @@ export function askSiteConsent({ api, locale }) {
 export async function openRemoteGames({ api, invoke, locale, onOpenGame, aggregateQuery, route }) {
   const t = labels[locale] || labels.zh, c = connectionWords(locale), aw = aggregateWords(locale);
   const call = (operation, params = {}) => api('remote_game_library', { operation, ...params });
+  const words = ({
+    zh:['正版商店','移除','导入配置','已保存，重启后生效','只导入你信任的配置。它会替换现有站点和搜索服务，搜索词可能发送到新地址。继续吗？','配置文件无效，原配置已保留'],
+    en:['Official stores','Remove','Import settings','Saved. Restart to apply.','Only import trusted settings. This replaces sites and search services. Queries may go to new addresses. Continue?','Invalid settings. Previous settings retained.'],
+    ja:['公式ストア','削除','設定を読み込む','保存しました。再起動後に反映されます','信頼できる設定のみ読み込んでください。サイトと検索サービスが置き換わり、検索語が新しいアドレスに送られる場合があります。続けますか？','無効な設定です。以前の設定を保持しました']
+  })[locale] || ['Official stores','Remove','Import settings','Restart to apply','Replace sources?','Invalid settings'];
   const d = document.createElement('dialog');
   const searchIcon = glyph('M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13zM15.5 15.5 20 20', 16);
   d.className = 'remote-games-dialog'; d.setAttribute('aria-label',c.games);
@@ -134,6 +139,7 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame, aggrega
     $('.rg-side').hidden = !side; $('.rg-body').toggleAttribute('data-no-side', !side);
     for (const entry of d.querySelectorAll('[data-show-aggregate]')) entry.setAttribute('aria-pressed', String(next === 'aggregate'));
     if (next === 'aggregate') { aggregate ??= mountAggregate($('[data-pane=aggregate]'), { api, locale, invoke, askConsent:() => siteState?.accepted || askConsent(),
+      beforeSearch:() => siteState?.configured !== true || siteState.accepted || askConsent(),
       onBack:() => setMode(libraries.length ? 'browse' : 'empty'), onDownload:aggregateStarted, onSites:() => setMode(libraries.length ? 'sites' : 'empty'), onBrowse:browseSite }); aggregate.focus(); }
     $('[data-show-sites]').hidden = !siteState?.sites.length; $('[data-show-sites]').setAttribute('aria-pressed', String(next === 'sites'));
     $('[data-manage]').setAttribute('aria-pressed', String(next === 'manage'));
@@ -143,7 +149,7 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame, aggrega
     if (next === 'add') {
       pane.append(connectionForm('games', { api, locale, protocol, cancelLabel:t.cancel, explain:siteHint, describe:siteName, onConsent:askConsent,
         onSites:() => setMode(libraries.length ? 'sites' : 'empty'),
-        onCancel:() => setMode(libraries.length ? 'browse' : 'empty'), onSaved:saved => sources(saved?.id) }));
+        onCancel:() => setMode(libraries.length ? 'browse' : 'empty'), onSaved:saved => connectionChanged(saved,saved?.id) }));
       pane.querySelector('.rc-actions [type=submit]')?.classList.replace('primary', 'rg-cta');
       pane.querySelector('[name=address]').focus();
     }
@@ -293,7 +299,23 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame, aggrega
     const ticket = ++view, id = current;
     if (!append) { rows.replaceChildren(); cursor = null; $('[data-folder-offer]').hidden = true; }
     crumbs(); more.hidden = true;
+    const source = libraries.find(s => s.id === id);
+    const shortcut = ['website','searchgal'].includes(source?.protocol);
+    $('form.rg-search').hidden = shortcut;
     if (!id) { say(t.noSource); return; }
+    if (shortcut) {
+      say('');
+      const row = document.createElement('li');
+      row.append(button(protocolBlurb(source.protocol,locale), async () => {
+        if (source.protocol === 'searchgal') return setMode('aggregate');
+        try {
+          if (!siteState?.accepted && !await askConsent()) return;
+          await call('open_website',{libraryId:id});
+        } catch (e) { problem(e); }
+      }));
+      rows.replaceChildren(row);
+      return;
+    }
     say(t.loading);
     if (health.get(id) !== 'ok') setHealth(id, 'busy');
     try {
@@ -351,7 +373,7 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame, aggrega
   function siteBlock() {
     const box = document.createElement('section'), head = document.createElement('div'), title = document.createElement('span'), note = document.createElement('small');
     box.className = 'rg-sites'; box.dataset.accepted = String(siteState.accepted); head.className = 'rg-sites-head';
-    title.className = 'rg-label'; title.textContent = t.sites; note.textContent = siteState.accepted ? t.sitesOn : t.sitesNote;
+    title.className = 'rg-label'; title.textContent = siteState.storefronts ? words[0] : t.sites; note.textContent = siteState.accepted ? t.sitesOn : t.sitesNote;
     head.append(title, note); box.append(head);
     for (const group of ['galgame','otome']) {
       const list = siteState.sites.filter(s => s.group === group);
@@ -365,6 +387,14 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame, aggrega
         main.textContent = displaySiteName(s);
         line.className = 'rg-site-line'; line.textContent = s.hosts[0];
         li.append(main, line);
+        if (s.hosts.length === 1) {
+          const remove=button('×', async () => {
+            try { await call('hide_site',{site:s.id}); await loadSites(); if (!siteState?.sites.length && mode==='sites') setMode(libraries.length?'browse':'empty'); }
+            catch (e) { siteStatus(reason(e)); }
+          },'rg-site-more');
+          remove.title=words[1]; remove.setAttribute('aria-label',words[1]+' '+displaySiteName(s));
+          li.append(remove);
+        }
         if (s.hosts.length > 1) {
           const more = document.createElement('button'), menu = document.createElement('div'), id = 'rg-mirrors-' + (++menus);
           more.type = 'button'; more.className = 'rg-site-more'; more.setAttribute('popovertarget', id);
@@ -393,6 +423,7 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame, aggrega
     return box;
   }
   function renderSites() {
+    $('[data-show-sites] span').textContent=siteState?.storefronts ? words[0] : t.sites;
     for (const slot of d.querySelectorAll('[data-sites-slot]')) slot.replaceChildren(...(siteState?.sites.length ? [siteBlock()] : []));
     $('[data-show-sites]').hidden = !siteState?.sites.length;
   }
@@ -406,10 +437,11 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame, aggrega
     if (!site) return;
     const address = host || site.hosts[0];
     const supported = Array.isArray(site.nativeHosts) ? site.nativeHosts.includes(address) : site.connect;
-    if (!supported) { siteStatus(t.siteUnavailable); return; }
+    if (!supported && !site.storefront) { siteStatus(t.siteUnavailable); return; }
     if (!siteState.accepted && !(await askConsent())) return;
     control.disabled = true;
     try {
+      if (site.storefront) { await call('site_open',{site:id,host:address}); return; }
       const url = 'https://' + address + '/';
       const known = libraries.find(l => l.protocol === 'site-index' && l.name === address);
       const saved = known || await call('save', { protocol:'site-index', address:url, name:address, auth:'none', locale });
@@ -427,6 +459,10 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame, aggrega
     const id = known?.id || (await call('save', { protocol:'site-index', address:route.address, name:route.name, auth:'none', locale }))?.id;
     await sources(id, route.path);
   }
+  async function connectionChanged(entry, select) {
+    if (entry?.protocol === 'searchgal') await loadSites();
+    return sources(select);
+  }
   async function sources(select, path = '/') {
     ({ libraries } = await call('list'));
     if (!d.open) return;
@@ -440,12 +476,25 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame, aggrega
   }
   $('form.rg-search').onsubmit = e => { e.preventDefault(); void list(); };
   more.onclick = () => list(true);
+  const picker=document.createElement('input');
+  picker.type='file'; picker.accept='.json'; picker.hidden=true;
+  picker.onchange=async () => {
+    const file=picker.files[0]; picker.value='';
+    if (!file || !window.confirm(words[4])) return;
+    try {
+      if (file.size>128*1024) throw Error('HOSTED_FORMAT');
+      await call('set_sources',{text:await file.text()});
+      window.alert(words[3]);
+    } catch { window.alert(words[5]); }
+  };
+  d.append(picker);
+  for (const node of [$('[data-start]'),$('[data-manage-add]')]) node.after(button(words[2],()=>picker.click(),'secondary rg-compact'));
   $('[data-start]').onclick = () => setMode('add');
   $('[data-add]').onclick = () => setMode('add');
   for (const kind of d.querySelectorAll('[data-kind-start]')) kind.onclick = () => setMode('add', kind.dataset.kindStart);
   /* 2026-12-14 (owner: 弹窗叠弹窗): 管理连接 is a view of this window, not a second dialog on top of it */
   const manager = connectionList('games', { api, locale, describe:entry => entry.protocol === 'site-index' && siteOf('https://' + entry.name + '/') ? protocolName('games', entry.protocol, locale) + t.preset : '',
-    onRemoved:() => sources(), onError:e => problem(e, null, $('[data-manage-notice]')) });
+    onRemoved:entry => connectionChanged(entry), onError:e => problem(e, null, $('[data-manage-notice]')) });
   $('[data-manage-list]').append(manager.list);
   $('[data-manage]').onclick = () => setMode('manage');
   $('[data-manage-add]').onclick = () => setMode('add');
@@ -455,9 +504,14 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame, aggrega
     catch (e) { problem(e); }
   };
   $('[data-close]').onclick = () => d.close();
-  d.addEventListener('close',() => { clearTimeout(timer); ++view; ++poll; aggregate?.close(); d.remove(); },{ once:true });
+  const refreshJobs = () => updateJobs().catch(e => { if (d.open) say(reason(e)); });
+  document.addEventListener('megulit:game-downloads-changed', refreshJobs);
+  d.addEventListener('close',() => { document.removeEventListener('megulit:game-downloads-changed', refreshJobs); clearTimeout(timer); ++view; ++poll; aggregate?.close(); d.remove(); },{ once:true });
   $('[data-show-sites]').onclick = () => setMode('sites');
-  for (const entry of d.querySelectorAll('[data-show-aggregate]')) entry.onclick = () => setMode('aggregate');
+  for (const entry of d.querySelectorAll('[data-show-aggregate]')) entry.onclick = () => {
+    if (siteState?.configured === false && !libraries.some(s => s.protocol === 'searchgal')) setMode('add','searchgal');
+    else setMode('aggregate');
+  };
   /* a 聚合搜索 result the site file index downloads: its connection may be new, the job shows here and in the download panel */
   async function aggregateStarted() {
     ({ libraries } = await call('list')); renderSources(); await updateJobs();
@@ -481,7 +535,10 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame, aggrega
   };
   await Promise.all([load(), loadSites(), updateJobs().catch(() => { if (d.open && $('[data-destination]').textContent === t.loading) $('[data-destination]').textContent = t.unset; })]);
   /* the library's main search box: 「在聚合搜索里看全部」 opens straight on the same words */
-  if (aggregateQuery && d.open) { setMode('aggregate'); aggregate.search(aggregateQuery); }
+  if (aggregateQuery && d.open) {
+    if (siteState?.configured === false && !libraries.some(s => s.protocol === 'searchgal')) setMode('add','searchgal');
+    else { setMode('aggregate'); aggregate.search(aggregateQuery); }
+  }
   /* a search result that is a work on a site read by rules: that work's folder */
   if (route && d.open) await browseSite(route);
   return d;

@@ -12,6 +12,7 @@
    搜索词只在问公开来源时才发出去（维基百科、Bangumi），书架上有什么不会发出去。 */
 const path = require('node:path'), { pathToFileURL } = require('node:url');
 const { romajiKana, kanaRomaji } = require('../../core/name-reading.cjs');
+const { zeroTitleForms } = require('../../web/book-search.js');
 const Fuse = require('../../web/vendor/fuse/fuse.basic.min.cjs');
 
 const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u, HAN = /\p{Script=Han}/u, LATIN = /^[a-z' -]+$/i;
@@ -42,9 +43,10 @@ function forms(value) {
 function relevance(name, query) {
   const names = forms(name), terms = forms(query);
   if (!names.length || !terms.length) return 0;
-  if (terms.some(term => names.includes(term))) return 400;
-  if (terms.some(term => names.some(text => text.startsWith(term)))) return 300;
-  if (terms.some(term => term.length > 1 && names.some(text => text.includes(term)))) return 200;
+  const variants = [...terms, ...zeroTitleForms(query).map(key)];
+  if (variants.some(term => names.includes(term))) return 400;
+  if (variants.some(term => names.some(text => text.startsWith(term)))) return 300;
+  if (variants.some(term => term.length > 1 && names.some(text => text.includes(term)))) return 200;
   const longest = Math.max(...terms.map(term => term.length));
   if (longest < 4) return 0;
   const fuse = new Fuse(names, { includeScore: true, threshold: .34, ignoreLocation: true, minMatchCharLength: 3 });
@@ -131,4 +133,4 @@ function resolve(query, ctx = {}) {
   return value;
 }
 
-module.exports = { resolve, cached, relevance, matches, key, forms, ready };
+module.exports = { resolve, cached, relevance, matches, key, forms, zeroTitleForms, ready };

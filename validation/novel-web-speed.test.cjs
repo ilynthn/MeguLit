@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/source-fixture.cjs');
 /* 2026-12-08 店主：书架里的网文（無職転生 - 異世界行ったら本気だす -（无职转生），286 话）「读取目录太慢了」「读取也是慢的不行」。
    实测（PR 正文有时间线）：目录过期后三页串行重取、找中文版排在目录全部读完之后（哔哩轻小说同站 3 秒一次）；
    一话要等中文版四五页、段落对齐 3～5 秒、468 段串行分词 1.8 秒都做完才显示。这里在服务端这一层检查：
@@ -26,10 +27,10 @@ const tempRoot = t => {
 const PAGES = {
   'https://ncode.syosetu.com/n4830bu/': 'syosetu-toc.html',
   'https://ncode.syosetu.com/n4830bu/1/': 'syosetu-chapter-1.html',
-  [`https://www.linovelib.com/authorarticle/${encodeURIComponent('香月美夜')}.html`]: 'linovelib-author.html',
-  'https://www.linovelib.com/novel/73.html': 'linovelib-book-73.html',
-  'https://www.linovelib.com/novel/73/catalog': 'linovelib-catalog-73.html',
-  'https://www.linovelib.com/novel/73/10686.html': 'linovelib-chapter-10686.html',
+  [`https://www.linovelib.invalid/authorarticle/${encodeURIComponent('香月美夜')}.html`]: 'linovelib-author.html',
+  'https://www.linovelib.invalid/novel/73.html': 'linovelib-book-73.html',
+  'https://www.linovelib.invalid/novel/73/catalog': 'linovelib-catalog-73.html',
+  'https://www.linovelib.invalid/novel/73/10686.html': 'linovelib-chapter-10686.html',
 };
 /* 录下来的两站页面；目录第 2–7 页用第 1 页去掉翻页代替 */
 const siteTransport = log => async url => {
@@ -82,7 +83,7 @@ test('第一次打开：目录只等第一页；后面几页和找中文版同�
   const full = await webnovel.work(root, { id: 'n4830bu' }, options(log, clock));
   assert.equal(full.ja.chapters.length, per * 7, '完整目录七页都在');
   assert.equal(full.zh?.id, '73');
-  const firstZh = log.findIndex(url => url.startsWith('https://www.linovelib.com/'));
+  const firstZh = log.findIndex(url => url.startsWith('https://www.linovelib.invalid/'));
   const lastToc = log.findLastIndex(url => /\?p=\d+$/.test(url));
   assert.ok(firstZh >= 0 && firstZh < lastToc, `找中文版不排在目录后几页后面（第 ${firstZh} 个请求 vs 目录最后一页第 ${lastToc} 个）`);
 });

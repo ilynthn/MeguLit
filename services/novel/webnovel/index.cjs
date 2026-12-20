@@ -14,7 +14,7 @@ const { glossary } = require('./gloss.cjs');
 const { readTranslation } = require('../translation-import.cjs');
 const { simplify } = require('../forms.cjs');
 
-const BUILTIN = ['syosetu', 'linovelib'];
+const BUILTIN = linovelib.origin ? ['syosetu','linovelib'] : ['syosetu'];
 const settingsFile = root => path.join(root, 'data', 'config', 'novel-web.json');
 const pairsFile = root => path.join(root, 'data', 'config', 'novel-web-pairs.json');
 /* 哔哩轻小说验证码通过后的会话 cookie（desktop/src/linovelib_verify.rs 交回）：放 cache，不进设置、日志和诊断 */
@@ -76,7 +76,7 @@ async function importedChapter(root, id, own, jaBlocks, request, candidates, sig
 }
 const sessionCookie = root => {
   const saved = readJson(sessionFile(root), {})?.linovelib;
-  return typeof saved?.cookie === 'string' ? saved.cookie : '';
+  return saved?.origin === linovelib.origin && typeof saved?.cookie === 'string' ? saved.cookie : '';
 };
 
 function readJson(file, fallback) {
@@ -131,7 +131,7 @@ function config(root, request) {
   if (request.operation === 'session') {
     const cookie = String(request.cookie ?? '');
     if (request.source !== 'linovelib' || cookie.length > 8192 || /[\r\n]/.test(cookie)) throw Error('WEBNOVEL_BAD_ID');
-    writeJson(sessionFile(root), { linovelib: { cookie, at: Date.now() } });
+    writeJson(sessionFile(root), { linovelib: { cookie, origin:linovelib.origin, at: Date.now() } });
     return { saved: true };
   }
   const current = readSettings(root);
@@ -142,7 +142,7 @@ function config(root, request) {
   const proxy = proxyOf(root);
   const routes = routeList(root, proxy);
   return {
-    sources: BUILTIN.map(id => ({ id, lang: id === 'syosetu' ? 'ja' : 'zh', origin: id === 'syosetu' ? 'https://syosetu.com/' : 'https://www.linovelib.com/',
+    sources: BUILTIN.map(id => ({ id, lang: id === 'syosetu' ? 'ja' : 'zh', origin: id === 'syosetu' ? 'https://syosetu.com/' : linovelib.origin + '/',
       enabled: current.enabled[id], routes: routes[id] })),
     proxy: Boolean(proxy),
   };
@@ -215,7 +215,7 @@ async function freshWork(root, request, options, saved, settings) {
   const result = { ja, zh: null, candidates: [], chapters: [], manual: false };
   if (!pairing) return { ...result, zhDisabled: true };
   Object.assign(result, await pairing);
-  result.searchUrl = src.linovelib.searchUrl(simplify(coreTitle(result.zh?.title || ja.title)));
+  result.searchUrl = linovelib.origin && src.linovelib.searchUrl(simplify(coreTitle(result.zh?.title || ja.title)));
   if (result.zh) {
     Object.assign(result, bookVerdict(root, ja.id, result.zh.id));
     const overrides = readPairs(root)[pairKey(ja.id)]?.chapters || {};
@@ -450,7 +450,7 @@ function browserChapter(root, book, cid) {
   if (!id || !/^\d{1,9}$/.test(String(cid))) return null;
   const saved = readJson(browserFile(root, id, cid), null);
   if (!saved || saved.v !== SHOWN || !Array.isArray(saved.blocks) || Date.now() - saved.at > BROWSER_TTL) return null;
-  return { title: saved.title || '', blocks: saved.blocks, url: `https://www.linovelib.com/novel/${id}/${cid}.html`, route: 'browser',
+  return { title: saved.title || '', blocks: saved.blocks, url: `${linovelib.origin}/novel/${id}/${cid}.html`, route: 'browser',
     complete: saved.complete !== false, imagesHidden: false, id: String(cid), browser: true };
 }
 /* 汉化的一章：有整章缓存（隐藏 WebView 取回、筛过的）就用缓存，没有走 HTTP */
@@ -503,7 +503,7 @@ async function volumePlates(root, src, book, chapterId, browser, index) {
 }
 
 /* 插图图片：只取两个书源和它们的图床，带上书源页面作 Referer；落盘缓存（抓取层的缓存，90 天），同一张图不重复下载 */
-const IMAGE_HOSTS = /^https:\/\/(?:[a-z0-9-]+\.)*(?:linovelib\.com|readpai\.com|mitemin\.net|syosetu\.com)\//i;
+const IMAGE_HOSTS = /^https:\/\/(?:[a-z0-9-]+\.)*(?:mitemin\.net|syosetu\.com)\//i;
 const IMAGE_SITE = { id: 'webnovel-image', routes: ['direct', 'proxy'], gap: 300 };
 const IMAGE_TTL = 90 * 24 * 60 * 60e3;
 function imageMime(bytes) {
@@ -515,9 +515,13 @@ function imageMime(bytes) {
 }
 async function image(root, request, options) {
   const url = String(request.url || '');
-  if (!IMAGE_HOSTS.test(url)) throw Error('URL_NOT_ALLOWED');
+  if (!IMAGE_HOSTS.test(url)) {
+    const u=URL.canParse(url) && new URL(url), h=linovelib.imageHost;
+    if (!u || u.username || u.password || u.protocol!=='https:' || u.port ||
+        !(u.origin===linovelib.origin || (h && (u.hostname===h || u.hostname.endsWith('.'+h))))) throw Error('URL_NOT_ALLOWED');
+  }
   const { fetcher } = sources(root, options);
-  const referer = /(?:^|\.)(?:mitemin\.net|syosetu\.com)$/i.test(new URL(url).hostname) ? 'https://ncode.syosetu.com/' : 'https://www.linovelib.com/';
+  const referer = /(?:^|\.)(?:mitemin\.net|syosetu\.com)$/i.test(new URL(url).hostname) ? 'https://ncode.syosetu.com/' : linovelib.origin + '/';
   try {
     const { body, cached } = await fetcher.get(url, {
       site: IMAGE_SITE, ttl: IMAGE_TTL, encoding: 'base64', headers: { Referer: referer, Accept: 'image/avif,image/webp,image/*,*/*;q=0.8' },

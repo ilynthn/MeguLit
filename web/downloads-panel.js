@@ -346,12 +346,15 @@ export function createTaskHub(api) {
   const listeners = new Set(), books = createDownloadStore(api), history = [];
   let tasks = [], timer = 0, bookTasks = [], stopBooks = null, info = { destination:'', free:null }, samples = 0;
   const emit = () => { for (const listener of listeners) listener(tasks); };
+  let revision = 0;
   async function refresh() {
+    const ticket = ++revision;
     const [games, japanese] = await Promise.all([
       /* the service lists jobs newest first and runs the oldest queued one next: the queue is shown in the order it runs */
-      api('remote_game_library', { operation:'state' }).then(s => { info = { destination:s?.destination || '', free:s?.free ?? null }; const all = (s?.jobs || []).map(fromGameJob); return [...all.filter(t => !t.queued), ...all.filter(t => t.queued).reverse()]; }).catch(() => []),
+      api('remote_game_library', { operation:'state' }).then(s => { if (ticket !== revision) return []; info = { destination:s?.destination || '', free:s?.free ?? null }; const all = (s?.jobs || []).map(fromGameJob); return [...all.filter(t => !t.queued), ...all.filter(t => t.queued).reverse()]; }).catch(() => []),
       Promise.all(trackedJapanese().map(([id, title]) => api('jp_fetch_status', { id }).then(s => s && s.status !== 'idle' && s.status !== 'cancelled' ? fromJapaneseJob({ ...s, id, gameId:id, title }) : null).catch(() => null)))
         .then(list => list.filter(Boolean))]);
+    if (ticket !== revision) return tasks;
     void books.refresh().catch(() => {});
     tasks = [...games, ...japanese, ...bookTasks];
     const sum = summarize(tasks);
@@ -473,6 +476,11 @@ export async function openDownloads({ api, locale = 'zh', invoke, hub = createTa
     else if (task.kind === 'jp') await api(op === 'pause' ? 'jp_fetch_pause' : op === 'cancel' || op === 'remove' ? 'jp_fetch_cancel' : 'jp_fetch_resume', { id:task.id });
     else if (['first','up','down'].includes(op)) await call('move', { id:task.id, to:op });
     else { if (op === 'cancel' && task.state === 'active') await call('pause', { id:task.id }); await call(op === 'cancel' || op === 'remove' ? 'dismiss' : op, { id:task.id }); }
+    if (task.kind === 'game') {
+      // The search dialog stops polling as soon as a job pauses. Dismiss may arrive later.
+      document.dispatchEvent(new Event('megulit:game-downloads-changed'));
+      if (mounted && mounted.hub !== hub) void mounted.hub.refresh().catch(() => {});
+    }
     await hub.refresh();
   }
   const art = libraryArt(api);

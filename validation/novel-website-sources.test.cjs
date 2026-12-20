@@ -20,6 +20,10 @@ test('多个网页书源独立保存，并自动导入专用目录里完成的�
   const destination = path.join(root, 'custom-books');
   fs.mkdirSync(destination);
   assert.deepEqual(await downloads('save', { directory: destination }), { directory: destination, custom: true });
+  const shops=(await web('list')).sites;
+  assert.deepEqual(shops.map(s=>s.url),['https://bookwalker.jp/','https://ebookjapan.yahoo.co.jp/']);
+  for(const shop of shops) await web('remove',{id:shop.id});
+  assert.deepEqual((await web('list')).sites,[]);
   const first = (await web('save', { name: '国内站', url: 'https://books.example.org/jp', mode: 'direct' })).site;
   const second = (await web('save', { name: '海外站', url: 'https://archive.example.org/?lang=ja' })).site;
   assert.notEqual(first.id, second.id);

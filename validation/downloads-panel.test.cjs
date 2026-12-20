@@ -397,3 +397,43 @@ test('a portrait without a header follows detail near either edge, preserving th
   assert.ok(results.every(([original, y]) => original && Number.isFinite(y)), JSON.stringify(results));
   assert.ok(results[0][1] < 30 && results[1][1] > 70, JSON.stringify(results));
 });
+
+test('下载中心取消后，聚合搜索不透出，也不留下暂停的任务', { skip:!edge }, async t => {
+  const browser = await page(t);
+  const result = await browser.evaluate(`(async () => {
+    const {openRemoteGames} = await import('/remote-games.js');
+    const jobs = [{id:'held',name:'sample.zip',status:'paused',received:2,total:10}];
+    const f = window.__fake({jobs});
+    const api = async (action, req = {}) => {
+      if (req.operation === 'list') return { libraries:[] };
+      if (req.operation === 'dismiss') jobs.length = 0;
+      return f.api(action,req);
+    };
+    const search = await openRemoteGames({api, locale:'zh', invoke:async()=>[]});
+    const panel = await window.__m.openDownloads({api,locale:'zh'});
+    const more = await window.__until(()=>panel.querySelector('[data-op=more]'),'menu');
+    const covered = getComputedStyle(search).visibility === 'hidden';
+    more.click();
+    (await window.__until(()=>panel.querySelector('[data-menu=cancel]'),'cancel')).click();
+    await window.__until(()=>!panel.querySelector('.dl-task'),'dismissed');
+    panel.close();
+    await window.__until(()=>!panel.isConnected,'closed');
+    const result = { covered, restored:getComputedStyle(search).visibility === 'visible', remaining:search.querySelectorAll('.rg-job').length };
+    search.close();
+    return result;
+  })()`);
+  assert.deepEqual(result, { covered:true, restored:true, remaining:0 });
+});
+
+test('迟到的任务快照不能让已取消的下载重回队列', async () => {
+  const {createTaskHub} = await import('../web/downloads-panel.js');
+  let release;
+  const stale = new Promise(resolve => { release = resolve; });
+  let calls = 0;
+  const hub = createTaskHub(async (action, req) => action === 'remote_game_library' && ++calls === 1 ? stale : { jobs:[],tasks:[] });
+  const pending = hub.refresh();
+  await hub.refresh();
+  release({jobs:[{id:'old',name:'old.zip',status:'paused'}]});
+  await pending;
+  assert.deepEqual(hub.tasks, []);
+});
