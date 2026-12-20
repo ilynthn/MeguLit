@@ -11,6 +11,7 @@
    say it) until the game or VNDB gives one. A name SudachiDict knows as one word (佐藤) keeps its reading. */
 const { defaultReadingResolver, SINGLE_KANJI } = require('./reading.cjs');
 const { kana: kanaOf, splitReading } = require('./furigana.js');
+const { extendsNameReading } = require('./name-reading.cjs');
 const KANJI = /[\p{Script=Han}々〆ヶ]/u, KANA = /^[\p{Script=Hiragana}\p{Script=Katakana}ー・]+$/u;
 const FIXED = new Set(['game', 'name', 'number']);
 
@@ -53,7 +54,10 @@ function readingsIn(text, { line = [], learned = {}, script = null } = {}, names
   const add = (base, reading, source) => { if (typeof base !== 'string' || typeof reading !== 'string' || !base || !reading || taken.has(base) || !KANJI.test(base) || !t.includes(base)) return;
     // A figurative gloss on a name belongs to its own line, even if it is the only ruby in the script.
     const known = names?.get(base);
-    if (source !== 'line' && known && kanaOf(known) !== kanaOf(reading)) return;
+    if (source !== 'line' && known) {
+      const name = kanaOf(known), said = kanaOf(reading);
+      if (said !== name && !extendsNameReading(said, name)) return;
+    }
     taken.add(base); out.push([base, reading, source]);
   };
   const longest = list => [...list].sort((a, b) => [...b[0]].length - [...a[0]].length);
