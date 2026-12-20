@@ -1166,14 +1166,28 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
      翻完，services/novel/book-translate.cjs），带书的信息和前文；服务端按书按话缓存。翻页 / 滚动后再接着翻 */
   const AHEAD = 24, BATCH = 12;
   function translationRequest(part, batch) {
+    const items = batch.map(({ row, i }) => ({ i, text: row.ja.text }));
+    const chapter = String(work.ja.chapters[part.index]?.id ?? part.index);
+    if (!apiConfigured) return { book: bookOf(), chapter, source: 'ja', lang: 'zh', items, offlineCache: true, cacheOnly: true };
     const rows = part.result.align.rows;
     const first = batch[0].i, before = [];
     for (let i = first - 1; i >= 0 && before.length < 12; i--) if (rows[i].ja?.text?.trim()) before.unshift({ i, text: rows[i].ja.text });
     return { book: bookOf(), title: work.ja.title || '', author: work.ja.author || '', intro: work.ja.intro || '', source: 'ja',
-      chapter: String(work.ja.chapters[part.index]?.id ?? part.index), order: part.index, lang: 'zh',
-      offlineCache: true, cacheOnly: !apiConfigured,
-      items: batch.map(({ row, i }) => ({ i, text: row.ja.text })), before,
+      chapter, order: part.index, lang: 'zh', offlineCache: true, items, before,
       samples: rows.filter(row => row.ja?.text).slice(0, 120).map(row => row.ja.text) };
+  }
+  // 仅中文模式下，没显示的译文没有块序号。直接按已打开章节的原文找缓存，不能把整章送给翻译服务。
+  function offlineRows() {
+    const wanted = new Map();
+    for (const part of reading.parts) {
+      if (!settled(part) || !wantsApiChapter(part.result)) continue;
+      const rows = [];
+      part.result.align.rows.forEach((row, i) => {
+        if (needsTranslation(row) && !checkedOffline.has(row) && !translations.has(row)) rows.push({ row, i });
+      });
+      if (rows.length) wanted.set(part, rows);
+    }
+    return wanted;
   }
   /* 从当前位置（书本 / 文档：这一页第一块；瀑布流：第一块可见的）往后要翻的段，按话分组 */
   function wantedRows() {
@@ -1205,15 +1219,21 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
     apiFilling = true;
     const ticket = request;
     try {
-      const { wanted, anchor } = wantedRows();
+      const scan = !apiConfigured && prefs.lang === 'zh';
+      const { wanted, anchor } = scan ? { wanted: offlineRows() } : wantedRows();
+      const size = scan ? 40 : BATCH; // 本地缓存接口的单次上限
       for (const [part, rows] of wanted) {
-        for (let start = 0; start < rows.length; start += BATCH) {
-          const batch = rows.slice(start, start + BATCH);
+        for (let start = 0; start < rows.length; start += size) {
+          if (scan && (apiConfigured || prefs.lang !== 'zh' || !wantsApiChapter(part.result))) return;
+          const batch = rows.slice(start, start + size);
           batch.forEach(({ row }) => translating.add(row));
           let texts = null;
           try {
-            const answer = await api('novel_translate', translationRequest(part, batch));
+            const payload = translationRequest(part, batch);
+            const answer = await api('novel_translate', payload);
+            if (payload.cacheOnly && apiConfigured) return;
             if (answer?.offline) {
+              if (apiConfigured && prefs.lang === 'zh') fillAgain = true;
               apiConfigured = false;
               batch.forEach(({ row }) => checkedOffline.add(row));
             }
@@ -1229,7 +1249,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
             const text = String(texts?.[n] || '');
             if (text) { translations.set(row, text); failedAt.delete(row); } else if (apiUsable()) failedAt.set(row, anchor);
           });
-          rerender();
+          if (!scan || start + size >= rows.length || !texts || ticket !== request) rerender();
           if (!texts || ticket !== request) return;
         }
       }

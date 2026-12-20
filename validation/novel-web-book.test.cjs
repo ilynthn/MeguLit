@@ -116,6 +116,7 @@ const api = async (action, args) => {
   if (action === 'novel_translate') {
     if (window.holdTranslate) await window.holdTranslate;
     if (window.failTranslate) throw Error('offline');
+    if (window.offlineTail && args.offlineCache) return { offline: true, texts: args.items.map(r => r.i >= 60 ? '章节缓存' + args.chapter : '') };
     if (window.offlineBook && args.offlineCache) return {offline:true, texts:args.items.map((r,i)=> i ? '缓存译文' : '')};
     if (window.apiMissing) throw Error('NOVEL_TRANSLATION_API_NOT_CONFIGURED');
     if (window.refuseSecond && calls.filter(([action]) => action === 'novel_translate').length > 1) throw Error('NOVEL_TRANSLATION_FAILED_BALANCE');
@@ -2077,5 +2078,19 @@ test('阅读设置（Aa）：一级一屏放下不用滚；原来的设置都还
       await ev('mount(2)');
       assert.equal((await ev('window.toasts')).filter(text => /一本书一种来源/.test(text)).length, told ? 1 : 0, '只说一次');
     }
+  });
+});
+
+test('纯中文离线阅读会恢复首屏之外和换章后的缓存段落', { skip: !edgeInstalled && 'Edge not installed', timeout: 60000 }, async () => {
+  await withReader('offline-tail', async ({ ev }) => {
+    await ev(`localStorage.setItem('megulit-novel-web', JSON.stringify({ lang: 'zh', bookSource: { n9999zz: 'megulit' } }));
+      window.offlineTail = true; calls.length = 0; mount(0)`);
+    const restored = chapter => ev(`book().pagesText().join('').includes('章节缓存${chapter}')`);
+    await waitFor(() => restored(1), '没有恢复第一话末尾的译文');
+    await ev(`book().openDrawer('toc'); document.querySelector('[data-nwb-go="1"]').click(); 1`);
+    await waitFor(() => restored(2), '换章后没有恢复第二话的译文');
+    const requests = await ev(`calls.filter(([a]) => a === 'novel_translate').map(([, p]) => p)`);
+    assert.ok(requests.slice(1).every(p => p.cacheOnly), '确定离线后只能查询本地缓存');
+    assert.ok(requests.length < 16, '未命中的段落不能重复请求');
   });
 });
