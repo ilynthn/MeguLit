@@ -486,14 +486,14 @@ test('the novel service and the desktop bridge route the new actions', async t =
   }
 });
 
-/* 店主 11-29：「是哔哩轻小说啊 为啥是哩哩」 */
-test('the Chinese source is called 哔哩轻小说 everywhere the reader sees it', async () => {
+/* Connection settings identify the source, while the reader labels the paired text. */
+test('reader distinguishes paired translations from the configured Chinese source', async () => {
   const { webMessages } = await import(require('node:url').pathToFileURL(path.join(ROOT, 'web', 'novel-web.js')).href);
   const zh = webMessages('zh');
-  assert.equal(zh.linovelib, '哔哩轻小说');
-  assert.equal(zh.from.linovelib, '哔哩汉化');
-  assert.equal(zh.prefs.linovelib, '哔哩汉化');
-  assert.equal(webMessages('ja').linovelib, '哔哩軽小説');
+  assert.equal(zh.linovelib, '中文书源');
+  assert.equal(zh.from.linovelib, '配对译文');
+  assert.equal(zh.prefs.linovelib, '配对译文');
+  assert.equal(webMessages('ja').linovelib, '中国語のソース');
   const credits = fs.readFileSync(path.join(ROOT, 'web', 'credits.json'), 'utf8');
   for (const [name, text] of [['zh', JSON.stringify(zh)], ['ja', JSON.stringify(webMessages('ja'))], ['en', JSON.stringify(webMessages('en'))], ['credits', credits]]) {
     assert.ok(!/(?<!哔)哩哩/.test(text), name + ': no 哩哩 without 哔');
