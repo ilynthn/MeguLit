@@ -1366,3 +1366,38 @@ button.m0,button.m1,button.m2,button.m3{border:0;padding:0;font:inherit;cursor:p
 /* 2026-12-19 the board fits the window (views/index.js fitBoard): the cell size it picked sets the type size */
 .v-index.mg .mastery.fit{margin-inline:auto}
 .v-index.mg .mastery.fit button{font-size:var(--kana-font,24px)!important}
+
+/* The chart lives in a shadow tree. Use the same theme and controls as the kana index. */
+:host .v-gojuon{
+ --t1:var(--mgc-ink);--t2:var(--mgc-ink-2);--t3:var(--mgc-ink-2);--gold:var(--mgc-gold);
+ --paper:color-mix(in srgb,var(--mgc-plate) 84%,transparent);
+ --paper-ink:var(--t1);--paper-2:var(--t2);--paper-3:var(--t2);--paper-label:var(--t2);
+ --rule:var(--mgc-line-soft);--rule-strong:var(--mgc-glass-line);
+ --paper-rule:var(--rule);--paper-line:var(--rule-strong);--raise:var(--mgc-tint);--raise-2:var(--mgc-tint-2);
+ --accent:var(--mgc-red);--ink-accent:var(--mgc-gold);--m1:var(--t2);--m2:var(--t1);--m3:var(--mgc-gold);
+ color:var(--t1);font-family:var(--mgc-ui);
+}
+:host .v-gojuon .wrap{padding-block-start:16px}
+:host .v-gojuon h1{font:600 var(--fs-title)/var(--lh-title) var(--nav-sans)}
+:host .v-gojuon :is(.detail,.table){
+ background:var(--paper);border:1px solid var(--rule);border-radius:12px;box-shadow:var(--mgc-glass-shadow);
+ backdrop-filter:blur(16px);
+}
+:host .v-gojuon .table{padding:8px;background-color:color-mix(in srgb,var(--mgc-plate) 60%,transparent)}
+:host .v-gojuon .rowhead{justify-content:center;padding:0}
+:host .v-gojuon .cell{margin:4px;height:72px;border-radius:12px;background:color-mix(in srgb,var(--t1) 4%,transparent)}
+:host .v-gojuon .cell:hover{background:var(--mgc-glass);border-color:var(--rule-strong)}
+:host .v-gojuon :is(.cell.sel,.confuse button.self,.levels button[aria-pressed=true]){
+ background:var(--mgc-glass-hot);border-color:var(--mgc-glass-line-hot);color:var(--t1)
+}
+:host .v-gojuon :is(.cell .r,.d-meta .rom,.progress b){font-family:var(--mgc-ui)}
+:host .v-gojuon :is(.back,.pill,.sound){
+ border-radius:999px;color:var(--t1);background:var(--mgc-glass);border:1px solid var(--rule-strong);
+ font:500 var(--fs-note)/var(--lh-note) var(--mgc-ui);letter-spacing:normal;
+}
+:host .v-gojuon .back{height:32px;margin-bottom:8px}
+:host .v-gojuon .sound{width:44px;height:44px;border-radius:50%;color:var(--mgc-gold)}
+:host .v-gojuon :is(.back,.pill,.sound):hover{background:var(--mgc-glass-hot);border-color:var(--mgc-glass-line-hot);color:var(--t1)}
+:host .v-gojuon kbd{border-radius:4px;color:var(--t2);background:var(--mgc-tint);border-color:var(--rule-strong);letter-spacing:normal}
+:host .v-gojuon .kbd-hint{font-family:var(--mgc-ui);letter-spacing:normal}
+:host .v-gojuon :is(button,.back):focus-visible{outline:var(--mgc-focus);outline-offset:2px}

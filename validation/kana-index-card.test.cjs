@@ -74,9 +74,21 @@ test('kana index familiarity card shows counterpart script without duplicate rea
   el.querySelector('[data-mk="ア"]').click();
   el.querySelector('[data-mk-lv="1"]').click();
   const reverted=progress();
-  el.remove();style.remove();
+  el.remove();
+  const host=document.createElement('div'),shadow=host.attachShadow({mode:'open'});
+  document.body.append(host);
+  const css=style.cloneNode();
+  await new Promise((resolve,reject)=>{css.onload=resolve;css.onerror=reject;shadow.append(css);});
+  shadow.append(el);
+  const chart=await import('/kana/views/gojuon.js');
+  chart.view(el,{...ctx,volumeHTML:()=>''});
+  const look=q=>getComputedStyle(el.querySelector(q));
+  const chartStyle={panel:look('.detail').backgroundColor,round:look('.cell.sel').borderRadius,sound:look('.sound').borderRadius};
+  host.style.setProperty('--mgc-ink','rgb(17, 28, 39)');
+  chartStyle.ink=look('.detail').color;
+  host.remove();style.remove();
   return {
-   placeholder,bars,reverted,hiraSmall,pureKanaSmall,kataSmall,kataWoSmall,
+   chartStyle,placeholder,bars,reverted,hiraSmall,pureKanaSmall,kataSmall,kataWoSmall,
    stageBefore,stageAfter,subBefore,subAfter,stageBigAfter,
    hasRowAfter,hasSelAfter,hasM2After,ariaAfter
   };
@@ -86,6 +98,10 @@ test('kana index familiarity card shows counterpart script without duplicate rea
  assert.match(out.bars[1][2],/1 \/ 46/);
  assert.deepEqual(out.reverted[1].slice(0,2),['0','0']);
  assert.match(out.reverted[1][2],/0 \/ 46/);
+ assert.notEqual(out.chartStyle.panel,'rgb(0, 0, 0)');
+ assert.equal(out.chartStyle.round,'12px');
+ assert.equal(out.chartStyle.sound,'50%');
+ assert.equal(out.chartStyle.ink,'rgb(17, 28, 39)');
  assert.equal(out.hiraSmall,'ア · 雨（あめ）');
  assert.equal(out.pureKanaSmall,'ズ · ずっと');
  assert.equal(out.kataSmall,'あ · アイス');
