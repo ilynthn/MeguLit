@@ -19,9 +19,11 @@ test('店主反馈：真实首页入口的精选、QQ 浮层和共用控件',{sk
  t.after(async()=>{release();await edge?.stop();web?.close();await service.stop();await wait(300);fs.rmSync(temp,{recursive:true,force:true,maxRetries:12,retryDelay:100});});
  const exe=path.join(temp,'fixture.exe');fs.writeFileSync(exe,'MZ');
  await service.call({action:'save_game',title:'已有游戏',executable:exe});
+ let releaseFeed;
+ const pendingFeed=new Promise(resolve=>{releaseFeed=()=>resolve(feed);});
  const call=service.call;
  service.call=(r,ms)=>{
-  if(r.action==='home_feed')return Promise.resolve(r.genres?.length?{genre:works,offline:false}:feed);
+  if(r.action==='home_feed')return r.genres?.length?Promise.resolve({genre:works,offline:false}):pendingFeed;
   if(r.action==='home_image')return r.url==='zh1'?full:Promise.resolve(r.url.startsWith('zt')?localThumb:other);
   if(r.action==='home_synopsis')return Promise.resolve({text:'同じ村で暮らす三人の物語。',lang:'ja'});
   return call(r,ms);
@@ -37,7 +39,20 @@ test('店主反馈：真实首页入口的精选、QQ 浮层和共用控件',{sk
  ].join('\n')});
  await openAppPage(edge,'home','http://127.0.0.1:'+web.address().port+'/#%7B%7D');
  const until=async js=>{const end=Date.now()+18000;while(Date.now()<end){if(await evaluate(js))return;await wait(60);}throw Error('页面状态未到：'+js);};
+ await until("!!document.querySelector('.hd-pending:not([hidden])')");
+ const pending=await evaluate(`(()=>{
+  const visible=()=>!document.querySelector('.hd-pending').hidden;
+  document.querySelector('.hd-sw[data-part=manga]').click();
+  const onManga=visible();
+  document.querySelector('.hd-sw[data-part=game]').click();
+  return [onManga,visible()];
+ })()`);
+ releaseFeed();
  await until("!!document.querySelector('.hc-card.is-info .hc-shot.in')");
+ await t.test('游戏推荐尚未载入时切到漫画再返回，提示保持到推荐就绪',async()=>{
+  assert.deepEqual(pending,[false,true]);
+  assert.equal(await evaluate("document.querySelector('.hd-pending').hidden"),true);
+ });
  await evaluate("document.querySelectorAll('dialog').forEach(d=>{try{d.close();}catch{}d.remove();});1");
 
  await t.test('A26 首页先按类型浏览；精选牌不叠镭射，发牌不拖过半秒',async()=>{

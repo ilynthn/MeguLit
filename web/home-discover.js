@@ -227,8 +227,8 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
 
  /* 游戏分区：推荐位和热门（首屏的牌），下面的榜、因为你玩过、按类型浏览；第一次进这个分区时才取 */
  let feedOnce=null;const feed=()=>feedOnce??=api('home_feed');
- let gameReady=null;
- const gameDeal=()=>gameReady??=(because(),feed()).then(r=>{
+ let gameRequest=null,gameSettled=false;
+ const gameDeal=()=>gameRequest??=(because(),feed()).then(r=>{
   if(!alive())return [];
   for(const k of ['hot','fresh','top'])pools[k]=known(r?.[k]);
   const feat=known(r?.spotlight).filter(w=>w.shots.length);
@@ -241,7 +241,7 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
   const taste=tasteOf(played.map(g=>({tags:[...(g.work?.genres||[]),...(g.work?.themes||[])],weight:1+Math.log1p((g.readingSeconds||0)/3600)+Math.log1p((g.characters||0)/1e4)})));
   const pool=[...new Set([...feat,...pools.hot,...pools.top,...pools.fresh])].filter(w=>w.cover&&w.shots.length);
   return recommend(pool,{key:w=>w.vndb,tags:w=>[...(w.genres||[]),...(w.themes||[])],score:w=>w.rating,votes:w=>w.votes,owned:w=>!!w.gameId,taste,done:new Set(played.map(g=>g.vndbId).filter(Boolean))});
- }).catch(()=>{$('.hd-offline').hidden=false;return [];});
+ }).catch(()=>{$('.hd-offline').hidden=false;return [];}).finally(()=>{gameSettled=true;});
  const gameCards=works=>({works,api,locale,esc,fetchImage,sub,kinds,ok,primary,date,scoreLine:w=>scoreLine(w,locale),paintStates});
 
  /* 因为你玩过 X：最近玩的那部的前两种类型 */
@@ -355,7 +355,7 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
   if(!first&&motion())$(`.hd-part[data-part="${next}"]`).animate([{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:320,easing:'cubic-bezier(.2,.7,.2,1)'});
   input.placeholder=t.search[next];input.setAttribute('aria-label',t.search[next]);
   if(input.value.trim())searchFor(input.value);
-  $('.hd-pending').hidden=next!=='game'||!!gameReady;
+  $('.hd-pending').hidden=next!=='game'||gameSettled;
   const mine=++dealing,works=next==='game'?gameDeal():partsOf[next].deal();
   if(cards){await cards.gather();if(mine!==dealing||!alive())return;cards.stop();cards=null;$('.hc-stage').innerHTML='';}
   const list=await works;if(mine!==dealing||!alive())return;
