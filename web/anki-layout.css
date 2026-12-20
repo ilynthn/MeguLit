@@ -227,3 +227,18 @@ html.anki-immersive :is(.app-frame,.workspace,.main,#learning-content,#learning-
 .anki-hud.immersive:fullscreen,.anki-hud.immersive:popover-open{position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;display:flex;flex-direction:column;overflow:hidden;background:#0d0a0c;color:var(--hud-text,#ece4dc)}
 .anki-hud.immersive::backdrop{background:#0d0a0c}
 html.anki-immersive,html.anki-immersive body{background:#0d0a0c}
+
+/* Reserve the counter before the movable progress block is measured and scaled. */
+.anki-hud-progress .anki-hud-deck{max-width:18em;min-width:0}
+.anki-hud-progress b{flex:none;padding-inline-start:12px;border-inline-start:1px solid color-mix(in srgb,currentColor 28%,transparent)}
+.anki-hud-progress,.review-page .anki-hud .review-controls{font-family:var(--hud-zh-font,var(--nav-sans,sans-serif))}
+.review-page .anki-hud .review-controls[data-controls]{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px}
+.review-page .anki-hud .review-controls button.anki-rating{
+ display:grid;grid-template-columns:max-content max-content;grid-template-rows:auto auto;align-items:center;
+ gap:4px 8px;padding:8px 16px 12px;border-radius:8px;white-space:nowrap;letter-spacing:normal
+}
+.review-page .anki-hud .review-controls .anki-rating strong{grid-area:1/1;font-weight:600;line-height:1.25}
+.review-page .anki-hud .review-controls .anki-rating small{grid-area:2/1/3/3;justify-self:center;line-height:1.25;font-size:.8em}
+.review-page .anki-hud .review-controls .anki-rating kbd{grid-area:1/2;align-self:center;top:0;font-size:.72em;color:var(--hud-text,#ece4dc)}
+.review-page .anki-hud .review-controls button.hud-primary{font-weight:600;background:color-mix(in srgb,var(--u) 14%,transparent)!important}
+
