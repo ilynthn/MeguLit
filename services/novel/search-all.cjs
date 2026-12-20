@@ -24,7 +24,8 @@ const { key } = require('./webnovel/match.cjs');
 const { searchTitle } = require('./discover-import.cjs');
 const { reasonOf } = require('./source/failure.cjs');
 const publicBooks = require('./source/public-books.cjs');
-const { searchKey } = require('./search-titles.cjs');
+const aliases = require('./title-aliases.cjs');
+const rank = require('../../web/result-rank.js');
 
 const LIMIT = 24;
 const clip = (value, size = 200) => String(value ?? '').normalize('NFKC').replace(/\s+/g, ' ').trim().slice(0, size);
@@ -97,12 +98,12 @@ async function sources(ctx) {
   return { sources: list };
 }
 
-function local(query, ctx) {
-  const terms = String(query).split(/\s+/).map(searchKey).filter(Boolean);
+/* 书名、作者、别名、各版本书名里有一个对得上搜索词或它的别名（title-aliases.cjs：简繁、假名罗马字、容错）就算 */
+function local(query, ctx, names = []) {
   const { books } = library.shelf(ctx.db, ctx.root);
   return books.filter(book => {
-    const text = searchKey([book.title, book.author, ...(book.aliases || []), ...(book.editions || []).map(edition => edition.title)].join(' '));
-    return terms.every(term => text.includes(term));
+    const own = [book.title, book.author, ...(book.aliases || []), ...(book.editions || []).map(edition => edition.title)].filter(Boolean);
+    return [query, ...names].some(term => own.some(name => aliases.matches(name, term)));
   }).map(book => ({
     source: 'local', group: 'local', id: book.id, title: book.title, author: book.author || '', cover: book.cover || '',
     format: book.format, kind: book.classification?.kind || '', language: language(String(book.languages || '').split(/[,\s]/)[0]), variant: book.variant,
@@ -119,7 +120,7 @@ async function syosetu(query, ctx, ranking) {
 function syosetuItems(books, ctx) {
   return { items: books.slice(0, LIMIT).map(item => ({
     source: 'syosetu', group: 'online', id: item.id, title: item.title, author: item.author || '', format: 'web', kind: 'novel',
-    language: 'ja', finished: typeof item.finished === 'boolean' ? item.finished : null, episodes: item.episodes || 0, short: Boolean(item.short),
+    language: 'ja', finished: typeof item.finished === 'boolean' ? item.finished : null, episodes: item.episodes || 0, short: Boolean(item.short), points: item.points || 0,
     detail: item.intro || '', url: item.url, coverFrom: { source: 'syosetu', title: item.title, author: item.author },
     shelfId: library.remoteBook(ctx.db, 'syosetu', item.id), ...shape(item.title),
     task: { kind: 'syosetu', id: item.id },
@@ -141,7 +142,7 @@ function catalogItems(result) {
   if (result.error) return { items: [], error: result.error, reason: result.reason };
   return { items: result.books.map(book => ({
     source: result.provider, group: 'online', id: book.id, title: book.title, author: book.author || '', cover: book.cover || '',
-    coverFrom: { source: result.provider }, format: 'catalog', kind: book.kind || 'novel', language: book.japanese ? 'ja' : '', finished: null, year: book.year || '',
+    coverFrom: { source: result.provider }, votes: book.votes || 0, format: 'catalog', kind: book.kind || 'novel', language: book.japanese ? 'ja' : '', finished: null, year: book.year || '',
     ...shape(book.title),
     detail: book.description || '', volumes: book.volumes || '', url: book.url,
     task: { kind: 'catalog', bookKind: book.kind || 'novel', provider: result.provider, id: book.id, title: book.title, author: book.author || '', alternate: book.alternate || '',
@@ -198,30 +199,18 @@ async function website(siteId, query, ctx) {
   })) };
 }
 
-// 只对有汉字、没有假名的公开检索词查原名。本地独立搜索不会把书架信息发到网上。
-async function originalTitle(query, ctx) {
-  if (!/\p{Script=Han}/u.test(query) || /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(query)) return '';
-  const term = searchKey(query);
-  if (term.length < 2) return '';
-  const result = await lookup(query, ctx);
-  for (const book of result.books) {
-    if (![book.alternate, ...(book.aliases || [])].some(alias => searchKey(alias) === term)) continue;
-    const title = volumeKey(book.title) ? searchTitle(book.title) : book.title;
-    if (title && title !== query) return title;
-  }
-  return '';
-}
+// 搜索词说的是哪部作品、日文原名是什么，只问 title-aliases.cjs。私有书库、自定义书源和网站的搜索词不发出去查原名。
+const originalOf = async (query, ctx) => (await aliases.resolve(query, ctx)).original;
 
 async function webSearch(request, ctx) {
   const keyword = clip(request.keyword, 160);
-  const alias = request.source === 'linovelib' || request.ranking ? '' : await originalTitle(keyword, ctx);
+  const alias = request.source === 'linovelib' || request.ranking ? '' : await originalOf(keyword, ctx);
   const search = word => webnovel.search(ctx.root, { ...request, keyword: word }, ctx.web);
   let result = await search(alias || keyword);
   if (alias && !result.error && !result.items.length) result = await search(keyword);
   if (alias) result.alias = alias;
   if (keyword && !request.ranking && !request.order && request.source !== 'linovelib') {
-    const terms = [keyword, alias].map(searchKey).filter(Boolean);
-    result.items = result.items.map(item => annotate({ ...item, detail: item.intro }, terms)).sort(compare);
+    result.items = result.items.map(item => annotate({ ...item, detail: item.intro }, [keyword, alias].filter(Boolean))).sort(compare);
   }
   if (result.error) result.reason = reasonOf(result, ctx.runtime);
   else if (!result.items.length && !result.searchUrl) Object.assign(result, { empty: true, reason: 'no_content' });
@@ -230,23 +219,35 @@ async function webSearch(request, ctx) {
 
 function annotate(item, terms) {
   const readable = !['wish', 'catalog'].includes(item.format);
-  const titles = [item.title, item.task?.alternate, ...(item.task?.aliases || [])].map(searchKey).filter(Boolean);
-  const relevance = Math.max(1, ...terms.map(term => titles.some(name => name === term) ? 400
-    : titles.some(name => name.startsWith(term)) ? 300 : titles.some(name => name.includes(term)) ? 200 : 100))
-    + (readable ? 20 : 0) + (item.source === 'local' ? 5 : 0) - (item.short ? 10 : 0);
+  const titles = [item.title, item.task?.alternate, ...(item.task?.aliases || [])].filter(Boolean);
+  const best = Math.max(0, ...terms.flatMap(term => titles.map(name => aliases.relevance(name, term))));
+  const relevance = Math.max(100, best) + (readable ? 20 : 0) + (item.source === 'local' ? 5 : 0) - (item.short ? 10 : 0);
+  /* the rule inputs of web/result-rank.js, folded by title-aliases.cjs key; its relevance also knows readings and romaji
+     (400 the same name, 300 starts with it, 200 holds it, 120 only a fuzzy spelling), so a match it saw counts */
+  const fuzzy = best > 0 && best < 200;
+  const features = rank.bestFeatures(terms.map(term => rank.features(titles, term, aliases.key, { fuzzy })));
+  if (features) {
+    const count = String(terms[0] || '').trim().split(/\s+/).length;
+    if (best >= 400) features.exact = true;
+    if (best >= 200 && !features.words) Object.assign(features, { words: count, proximity: true });
+    if (best >= 300) features.position = 0;
+  }
   const volume = Number(/v(\d+)$/.exec(item.volumeKey)?.[1]) || null;
   /* variant：配双语用的语言（中文分简体、繁体，editions.variantOf）；书源只写了中文的按书名、作者、简介的字形判断 */
   const variant = item.variant || (item.language ? variantOf({ language: item.language, title: item.title, author: item.author, intro: item.detail || item.task?.intro }) : '');
   const translator = item.translator || translatorOf(item.author);
   return { ...item, variant, ...(translator ? { translator } : {}), author: /^none$/i.test(item.author) ? '' : item.author || '', cover: item.cover || '',
     kind: item.kind || 'novel', volume, volumes: item.volumes || '', detail: item.detail || item.task?.intro || '',
-    readable, relevance, access: !readable ? 'catalog' : item.access || 'direct',
+    readable, relevance, features, votes: Number(item.votes) || 0, points: Number(item.points) || 0, access: !readable ? 'catalog' : item.access || 'direct',
     ...(!readable ? { reason: 'no_content' } : {}) };
 }
-const compare = (a, b) => b.relevance - a.relevance || a.title.localeCompare(b.title, 'ja', { numeric: true });
+/* the order is web/result-rank.js's, the same the pages use; a book that can be read first when that does not decide */
+const compare = (a, b) => rank.compareResults({ ...a, sources: 1 }, { ...b, sources: 1 })
+  || Number(b.readable) - Number(a.readable) || Number(b.source === 'local') - Number(a.source === 'local') || Number(a.short) - Number(b.short)
+  || a.title.localeCompare(b.title, 'ja', { numeric: true });
 
-async function fetchSource(id, query, ctx, ranking) {
-  if (id === 'local') return { items: local(query, ctx) };
+async function fetchSource(id, query, ctx, ranking, names = []) {
+  if (id === 'local') return { items: local(query, ctx, names) };
   if (id === 'syosetu') return syosetu(query, ctx, ranking);
   if (id === 'bangumi') return catalogItems(await lookup(query, ctx));
   if (id === 'book-site') return site(query, ctx);
@@ -269,6 +270,8 @@ async function search(request, ctx) {
   if (source === 'all') {
     const list = (await sources(ctx)).sources;
     const results = await Promise.all(list.map(entry => search({ query, source: entry.id }, ctx)));
+    const localIndex = results.findIndex(result => result.source === 'local');
+    if (localIndex >= 0 && aliases.cached(query, ctx).names.length) results[localIndex] = await search({ query, source: 'local' }, ctx);
     const items = results.flatMap(result => result.items).sort(compare);
     const failures = results.filter(r => r.error).map(({ source, error, reason }) => ({ source, error, reason }));
     const alias = results.find(result => result.alias)?.alias;
@@ -277,11 +280,13 @@ async function search(request, ctx) {
 
   try {
     /* 私有书库只在本机和用户自己的服务器之间搜，搜索词不发给 Bangumi 查原名 */
-    const translate = source === 'syosetu' || publicBooks.has(source);
-    const alias = translate ? await originalTitle(query, ctx) : '';
-    let result = await fetchSource(source, alias || query, ctx, ranking);
+    const translate = source === 'syosetu' || source === 'bangumi' || publicBooks.has(source);
+    const { original, names } = source === 'local' ? aliases.cached(query, ctx)
+      : translate && !ranking ? await aliases.resolve(query, ctx) : { original: '', names: [] };
+    const alias = source === 'local' ? '' : original;
+    let result = await fetchSource(source, alias || query, ctx, ranking, names);
     if (alias && !result.items.length && !result.error) result = await fetchSource(source, query, ctx);
-    const terms = [query, alias].map(searchKey).filter(Boolean);
+    const terms = [query, ...names];
     let items = result.items.map(item => annotate(item, terms));
     if (!ranking) items.sort(compare);
     items = items.slice(0, source === 'local' ? 60 : LIMIT);

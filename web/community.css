@@ -282,6 +282,61 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
 & .leaderboard-page .forum-field{display:grid;gap:8px;margin:0}
 & .leaderboard-page .forum-field>span{color:var(--mgc-ink-2);font:500 var(--fs-note)/var(--lh-note) var(--mgc-ui)}
 & .leaderboard-page .forum-field-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+ /* ================= 2026-12-19 阅读榜 and 关注, redone =================
+    Owner: 「设计灾难」「丑爆了」, 关注 「丑的没边，甚至全是 bug」. Element by element: the ranking is one list in one glass
+    panel (Steam 最常玩: rank, picture, name, figure at the right edge, hairlines between rows), the totals sit in a side
+    column like the library's right rail, 关注 and 同好 are rows of people (Steam 好友列表 / AniList following), not cards. */
+ & .leaderboard-page .cm-rank{display:grid;grid-template-columns:minmax(0,1fr) 360px;align-items:start;gap:32px}
+ & .leaderboard-page .cm-rank>.cm-readers{display:block;border:1px solid var(--cm-line);border-radius:var(--r-card,12px);background:var(--cm-card);-webkit-backdrop-filter:var(--cm-blur);backdrop-filter:var(--cm-blur);box-shadow:0 12px 32px -16px rgb(0 0 0 / .45);overflow:hidden}
+ & .leaderboard-page .cm-readers>.cm-reader{display:grid;grid-template-columns:40px minmax(0,1fr) minmax(96px,200px) 144px;grid-template-rows:none;align-items:center;gap:16px;min-height:72px;padding:12px 24px 12px 16px!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;-webkit-backdrop-filter:none;backdrop-filter:none;transition:background-color var(--mgc-t) var(--mgc-ease)}
+ & .leaderboard-page .cm-readers>.cm-reader+.cm-reader{border-top:1px solid var(--cm-row-line)!important}
+ & .leaderboard-page .cm-readers>.cm-reader:hover{background:var(--cm-hover)!important}
+ & .leaderboard-page .cm-readers>.cm-reader.is-me{background:linear-gradient(90deg,color-mix(in srgb,var(--mgc-gold) 14%,transparent),transparent 70%)!important}
+ & .leaderboard-page .cm-reader-rank{color:var(--mgc-ink-2);font:600 var(--fs-sub)/var(--lh-sub) var(--mgc-ui);font-variant-numeric:tabular-nums;text-align:center}
+ & .leaderboard-page .cm-reader.is-top .cm-reader-rank{color:var(--mgc-gold)}
+ & .leaderboard-page .cm-readers>.cm-reader>.lb-person{display:block;min-width:0}
+ & .leaderboard-page .cm-reader-who{gap:16px}
+ & .leaderboard-page .cm-readers .leaderboard-avatar{width:48px!important;height:48px!important}
+ & .leaderboard-page .cm-reader-text{display:grid;min-width:0}
+ & .leaderboard-page .cm-readers .cm-reader-name{display:flex;align-items:center;gap:8px;font-size:var(--fs-body)}
+ & .leaderboard-page .cm-readers .cm-reader .lb-rank-tag{padding:0}
+ & .leaderboard-page .cm-readers .cm-reader .lb-me-tag{position:static;flex:none;margin-left:4px;padding:0 8px;border-radius:999px;background:color-mix(in srgb,var(--mgc-gold) 18%,transparent);color:var(--mgc-gold);font:600 var(--fs-note)/var(--lh-note) var(--mgc-ui)}
+ & .leaderboard-page .cm-readers .cm-reader-bar{grid-column:3;grid-row:1;align-self:center}
+ & .leaderboard-page .cm-readers .cm-reader.is-me .cm-reader-bar::after{background:linear-gradient(90deg,color-mix(in srgb,var(--mgc-gold) 55%,transparent),var(--mgc-gold))}
+ & .leaderboard-page .cm-readers .cm-reader-value{grid-column:4;grid-row:1;align-self:center;padding:0;text-align:right;font:600 var(--fs-sub)/var(--lh-sub) var(--mgc-ui)}
+ & .leaderboard-page .cm-readers .cm-reader .leaderboard-report{right:4px;bottom:auto;top:calc(50% - 12px)}
+ & .leaderboard-page .cm-readers .cm-reader.is-invite{grid-template-columns:minmax(0,1fr) auto auto}
+ & .leaderboard-page .cm-readers .cm-reader.is-invite .cm-reader-note{margin:0;color:var(--mgc-ink-2);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)}
+ /* the side column: plain text and hairlines, no more panels */
+ & .leaderboard-page .cm-rank-side{position:sticky;top:16px;display:grid;gap:24px;min-width:0}
+ & .leaderboard-page .cm-rank-side .cm-hero{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:24px;margin:0}
+ & .leaderboard-page .cm-rank-side .cm-hero-num{font:700 var(--fs-display)/var(--lh-display) var(--mgc-ui)}
+ & .leaderboard-page .cm-rank-side .cm-feature{display:grid;grid-template-columns:96px minmax(0,1fr);align-items:end;gap:16px;min-height:0;padding:0!important;border:0!important;background:none!important;box-shadow:none!important;-webkit-backdrop-filter:none;backdrop-filter:none}
+ & .leaderboard-page .cm-rank-side .cm-feature-cover{width:96px;height:128px}
+ & .leaderboard-page .cm-rank-side .lb-feature-title{font:600 var(--fs-sub)/var(--lh-sub) var(--mgc-ui);white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+ & .leaderboard-page .cm-rank-side .cm-feature-word{font-family:var(--mgc-ui)}
+ & .leaderboard-page .cm-rank-side .cm-strip{margin:0!important;padding:16px 0 0!important;border:0!important;border-top:1px solid var(--cm-row-line)!important;border-radius:0!important;background:none!important;box-shadow:none!important;-webkit-backdrop-filter:none;backdrop-filter:none}
+ & .leaderboard-page .cm-rank-side .cm-figures{display:grid;grid-template-columns:minmax(0,1fr);gap:0;margin:0}
+ & .leaderboard-page .cm-rank-side .cm-figures>div{display:flex;align-items:baseline;justify-content:space-between;gap:16px;min-height:32px;padding:4px 0}
+ & .leaderboard-page .cm-rank-side .cm-figures dt{color:var(--mgc-ink-2);font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui)}
+ & .leaderboard-page .cm-rank-side .cm-figures dd{margin:0;color:var(--mgc-ink);font:600 var(--fs-body)/var(--lh-body) var(--mgc-ui);font-variant-numeric:tabular-nums}
+
+ /* 关注: who you follow and 同好 as rows of people in one panel each; 同好 two rows across on a wide window */
+ & .leaderboard-page .cm-social .lb-empty-state{display:flex!important;flex-direction:row!important;align-items:baseline!important;gap:16px!important;padding:8px 0 0!important;text-align:left!important}
+ & .leaderboard-page .cm-social .lb-empty-emblem{display:none}
+ & .leaderboard-page .cm-social .lb-empty-title{margin:0!important;color:var(--mgc-ink);font:600 var(--fs-body)/var(--lh-body) var(--mgc-ui)}
+ & .leaderboard-page .cm-social .lb-empty-hint{margin:0!important;color:var(--mgc-ink-2);font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui)}
+ & .leaderboard-page .cm-social>.cm-people{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(560px,100%),1fr));gap:0 32px;padding:0 24px!important;border:1px solid var(--cm-line);border-radius:var(--r-card,12px);background:var(--cm-card);-webkit-backdrop-filter:var(--cm-blur);backdrop-filter:var(--cm-blur);box-shadow:0 12px 32px -16px rgb(0 0 0 / .45)}
+ & .leaderboard-page .cm-social>.cm-people>.cm-person{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px;min-height:72px;padding:12px 0!important;border:0!important;border-top:1px solid var(--cm-row-line)!important;border-radius:0!important;background:none!important;box-shadow:none!important;-webkit-backdrop-filter:none;backdrop-filter:none}
+ & .leaderboard-page .cm-social>.cm-people>.cm-person:nth-child(-n+3){border-top-color:transparent!important}
+ /* name over the shared titles, both beside the picture (Steam 好友: name, then what they play) */
+ & .leaderboard-page .cm-social>.cm-people>.cm-person>.lb-person{display:flex;align-items:center;gap:16px;min-width:0}
+ & .leaderboard-page .cm-social>.cm-people>.cm-person>.lb-person .leaderboard-name{padding-bottom:20px}
+ & .leaderboard-page .cm-social>.cm-people .lb-people-recent{position:absolute;left:56px;right:96px;top:calc(50% + 0px);display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mgc-ink-2);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui);pointer-events:none}
+ & .leaderboard-page .cm-social>.cm-people .lb-people-recent>span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ & .leaderboard-page .cm-social>.cm-people :is(.lb-follow-button,.lb-chip){justify-self:end}
+ & .leaderboard-page .cm-social+.cm-social{margin-top:32px}
+
 }
 
 /* ================= the sign-in / join dialog (account-ui.js openLoginDialog, the 参加阅读榜 form) ================= */
@@ -304,6 +359,8 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
 
 @media (max-width:1099px){html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#cm8):not(#cm9):not(#cm10):not(#cm11):not(#cm12):not(#cm13):not(#cm14):not(#cm15):not(#cm16):not(#cm17) body{
  & .leaderboard-page .cm-hero{grid-template-columns:minmax(0,1fr)}
+ & .leaderboard-page .cm-rank{grid-template-columns:minmax(0,1fr)}
+ & .leaderboard-page .cm-rank-side{position:static}
  & .leaderboard-page .cm-trend-top{grid-template-columns:repeat(2,minmax(0,1fr))}
  & .leaderboard-page .cm-trend-top>li:first-child{grid-column:1/-1}
  & .leaderboard-page .cm-chart-top{grid-template-columns:minmax(0,1fr)}

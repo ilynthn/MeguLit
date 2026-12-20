@@ -40,7 +40,7 @@ async function bangumi(query, page, order, root) {
     id: String(book.subjectId), title: book.title || book.alternate, alternate: book.alternate, aliases: book.aliases, author: book.author, year: year(book.date),
     kind: platformKind(book.platform) || (book.artist || book.tags.some(tag => platformKind(tag) === 'comic') ? 'comic' : 'novel'),
     volumes: book.volumes, cover: book.coverUrl, japanese: /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(book.title),
-    url: 'https://bgm.tv/subject/' + book.subjectId, description: book.summary, publisher: book.publisher, isbn: book.isbn
+    url: 'https://bgm.tv/subject/' + book.subjectId, votes: book.votes || 0, description: book.summary, publisher: book.publisher, isbn: book.isbn
   }));
   return { books, more: Number(data.total) > page * limit, url: urls.bangumi };
 }

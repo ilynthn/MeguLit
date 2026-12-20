@@ -28,5 +28,5 @@ test("直接进入统计时，无图书籍显示书架布面封面，有图书�
   const cloth=panel.querySelector('.stg-cv .nv-spine'),title=cloth?.querySelector('span');
   return {text:title?.textContent,paint:cloth&&getComputedStyle(cloth).backgroundImage.includes('gradient'),direction:title&&getComputedStyle(title).writingMode,withImage:!!loaded()};
  })()`);
- assert.deepEqual(result,{text:'蜘蛛の糸',paint:true,direction:'vertical-rl',withImage:true});
+ assert.deepEqual(result,{text:'蜘蛛の糸',paint:true,direction:'horizontal-tb',withImage:true});
 });

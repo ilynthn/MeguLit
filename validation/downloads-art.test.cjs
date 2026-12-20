@@ -46,13 +46,15 @@ test('uninstalled downloads resolve a unique built-in title locally and a known 
   const art=await banner(null,root,{title:'STEINS;GATE',format:'download'},opts);
   assert.equal(Buffer.from(art.data,'base64').toString(),'local');
   assert.equal(await banner(null,root,{title:'STEINS;GATE special edition',format:'download'},opts),null);
-  assert.equal(urls.length,0);
+  /* an edition Steam does not list gets no store header (its work's VNDB cover may still be asked) */
+  const steam = () => urls.filter(u => u.includes('steamstatic'));
+  assert.equal(steam().length,0);
   const remote=await banner(db,root,{id:'work',format:'download'},opts);
   assert.equal(remote.mime,'image/jpeg');
-  assert.deepEqual(urls,['https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/324160/header.jpg']);
+  assert.deepEqual(steam(),['https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/324160/header.jpg']);
   assert.equal(await banner(db,root,{id:'work',format:'download'},{...opts,fetch:async()=>{throw Error('ambiguous')},request:async()=>({results:['123','456'].map(id=>({official:true,extlinks:[{url:'https://store.steampowered.com/app/'+id+'/'}]}))})}),null);
   assert.equal(await banner(db,root,{id:'work'},opts),null);
-  assert.equal(urls.length,1);
+  assert.equal(steam().length,1);
 });
 
 test('installed titles without a store listing use bundled title art, ignoring unrelated files and linked folders', async t => {

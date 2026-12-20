@@ -162,6 +162,14 @@ async function banner(db, root, request, options = {}) {
   let { appid } = identity;
   if (!download) return steamHero(executable, { ...options, format, appid });
   const withMark = art => fallback(marks.workKey(identity.vndbId),art);
+  /* a work with no Steam release (WHITE ALBUM2, 白光のヴァルーシア): the VNDB cover the Seed catalog keeps, safe-rated only */
+  const jacket = async () => {
+    if (format !== 'download' || !identity.vndbId) return null;
+    const id = String(identity.vndbId).replace(/^(\d+)$/,'v$1');
+    const url = await require('./seed-catalog.cjs').cover(root, id, { resolveMissing:true, ...(options.fetch ? { fetch:options.fetch } : {}) }).catch(() => null);
+    const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)/.exec(url || '');
+    return m ? { source:'vndb', mime:m[1], data:m[2] } : null;
+  };
   try {
     if (appid) {
       const cached = await steamHero(executable, { ...options, format, appid });
@@ -171,12 +179,12 @@ async function banner(db, root, request, options = {}) {
     if (local) return format === 'lead' ? withMark(local) : local;
     const known = appid;
     if (!appid) appid = await steamForWork({ ...identity, title:workTitle, releaseId }, options);
-    if (!/^\d+$/.test(appid)) return format === 'lead' ? withMark(null) : null;
+    if (!/^\d+$/.test(appid)) return format === 'lead' ? withMark(null) : jacket();
     const cached = !known && await steamHero(executable, { ...options, format, appid });
     const fetcher = options.fetch || globalThis.fetch;
     if (format === 'lead') return withMark(await leadArt(appid,cached,fetcher));
-    return cached || await storeArt(appid,fetcher,'header.jpg');
-  } catch { return format === 'lead' ? withMark(null) : null; }
+    return cached || await storeArt(appid,fetcher,'header.jpg').catch(() => null) || await jacket();
+  } catch { return format === 'lead' ? withMark(null) : jacket(); }
 }
 
 module.exports = { banner, steamHero, heroFiles };

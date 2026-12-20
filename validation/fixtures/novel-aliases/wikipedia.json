@@ -1,0 +1,176 @@
+{
+ "zh.wikipedia.org titles=re0": {
+  "batchcomplete": true,
+  "query": {
+   "normalized": [
+    {
+     "fromencoded": false,
+     "from": "re0",
+     "to": "Re0"
+    }
+   ],
+   "redirects": [
+    {
+     "from": "Re0",
+     "to": "Re:從零開始的異世界生活"
+    }
+   ],
+   "pages": [
+    {
+     "pageid": 4878520,
+     "ns": 0,
+     "title": "Re:從零開始的異世界生活",
+     "langlinks": [
+      {
+       "lang": "ja",
+       "title": "Re:ゼロから始める異世界生活"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "ja.wikipedia.org titles=リゼロ": {
+  "batchcomplete": true,
+  "query": {
+   "redirects": [
+    {
+     "from": "リゼロ",
+     "to": "Re:ゼロから始める異世界生活"
+    }
+   ],
+   "pages": [
+    {
+     "pageid": 3333726,
+     "ns": 0,
+     "title": "Re:ゼロから始める異世界生活",
+     "langlinks": [
+      {
+       "lang": "zh",
+       "title": "Re:從零開始的異世界生活"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "zh.wikipedia.org titles=从零开始": {
+  "batchcomplete": true,
+  "query": {
+   "pages": [
+    {
+     "pageid": 3154115,
+     "ns": 0,
+     "title": "从零开始"
+    }
+   ]
+  }
+ },
+ "zh.wikipedia.org search=从零开始": {
+  "batchcomplete": true,
+  "continue": {
+   "gsroffset": 5,
+   "continue": "gsroffset||"
+  },
+  "query": {
+   "pages": [
+    {
+     "pageid": 3034840,
+     "ns": 0,
+     "title": "太极1从零开始",
+     "index": 1
+    },
+    {
+     "pageid": 3154115,
+     "ns": 0,
+     "title": "从零开始",
+     "index": 2
+    },
+    {
+     "pageid": 4878520,
+     "ns": 0,
+     "title": "Re:從零開始的異世界生活",
+     "index": 3,
+     "langlinks": [
+      {
+       "lang": "ja",
+       "title": "Re:ゼロから始める異世界生活"
+      }
+     ]
+    },
+    {
+     "pageid": 5546980,
+     "ns": 0,
+     "title": "從零開始的編號",
+     "index": 4,
+     "langlinks": [
+      {
+       "lang": "ja",
+       "title": "オリジン"
+      }
+     ]
+    },
+    {
+     "pageid": 8393600,
+     "ns": 0,
+     "title": "从零开始 (电视剧)",
+     "index": 5
+    }
+   ]
+  }
+ },
+ "zh.wikipedia.org titles=rizero": {
+  "batchcomplete": true,
+  "query": {
+   "normalized": [
+    {
+     "fromencoded": false,
+     "from": "rizero",
+     "to": "Rizero"
+    }
+   ],
+   "pages": [
+    {
+     "ns": 0,
+     "title": "Rizero",
+     "missing": true
+    }
+   ]
+  }
+ },
+ "zh.wikipedia.org search=rizero": {
+  "batchcomplete": true
+ },
+ "ja.wikipedia.org titles=rizero": {
+  "batchcomplete": true,
+  "query": {
+   "normalized": [
+    {
+     "fromencoded": false,
+     "from": "rizero",
+     "to": "Rizero"
+    }
+   ],
+   "pages": [
+    {
+     "ns": 0,
+     "title": "Rizero",
+     "missing": true
+    }
+   ]
+  }
+ },
+ "ja.wikipedia.org search=rizero": {
+  "batchcomplete": true,
+  "query": {
+   "pages": [
+    {
+     "pageid": 4369904,
+     "ns": 0,
+     "title": "Nqrse",
+     "index": 1
+    }
+   ]
+  }
+ }
+}

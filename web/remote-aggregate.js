@@ -7,6 +7,7 @@
    search box (library-online.js): one card per site, ranked by how many results match the words; a card shows its first three
    results and keeps the rest in a drawer; sites that found nothing or failed fold into one line under the cards; a whole row
    is the button. aggregateSearch() runs one search at a time (a new one, or cancel(), stops the one before). */
+import { compareResults, features } from './result-rank.js';
 const WORDS = {
   zh:{ entry:'聚合搜索', entryHelp:'一次搜多个 Galgame 资源站', title:'聚合搜索', back:'返回', placeholder:'游戏名，中文名、日文名都可以', go:'搜索', clear:'清除',
     creditBefore:'搜索结果来自 ', creditAfter:'（开源项目，与 MeguLit 无关）。MeguLit 只把搜索词发给它，结果里的网站都是第三方网站。',
@@ -51,9 +52,9 @@ const WORK_WORDS = {
   zh:{ files:n => `${n} 个文件`, sources:n => `${n} 个下载源`, others:n => `其他 ${n} 部作品`, language:{ translated:'熟肉', raw:'生肉' }, editions:{ パッケージ版:'盒装版', 廉価版:'廉价版' } },
   en:{ files:n => `${n} files`, sources:n => n === 1 ? '1 source' : `${n} sources`, others:n => `${n} other ${n === 1 ? 'work' : 'works'}`, language:{ translated:'Translated', raw:'Japanese' },
     editions:{ 初回限定版:'First limited', 初回版:'First press', 通常版:'Regular', 限定版:'Limited', 豪华版:'Deluxe', 完全版:'Complete', 廉価版:'Budget', DL版:'Download', パッケージ版:'Boxed',
-      体验版:'Trial', 硬盘版:'Pre-installed', 免安装版:'No install', 重制版:'Remaster', 修正版:'Patched', 最终版:'Final', 官中:'Official Chinese', 原版:'Original release' } },
+      体验版:'Trial', 硬盘版:'Pre-installed', 免安装版:'No install', 重制版:'Remaster', 修正版:'Patched', 最终版:'Final', 官中:'Official Chinese', 原版:'Original release', 镜像:'Disc image', 补丁:'Patch', 全CG存档:'Full CG save' } },
   ja:{ files:n => `${n} ファイル`, sources:n => `ダウンロード元 ${n} 件`, others:n => `ほかの作品 ${n} 件`, language:{ translated:'中国語訳', raw:'日本語版' },
-    editions:{ 豪华版:'豪華版', 体验版:'体験版', 硬盘版:'インストール済み', 免安装版:'インストール不要', 重制版:'リマスター', 修正版:'修正版', 最终版:'最終版', 官中:'公式中国語版', 原版:'オリジナル版' } }
+    editions:{ 豪华版:'豪華版', 体验版:'体験版', 硬盘版:'インストール済み', 免安装版:'インストール不要', 重制版:'リマスター', 修正版:'修正版', 最终版:'最終版', 官中:'公式中国語版', 原版:'オリジナル版', 镜像:'ディスクイメージ', 补丁:'パッチ', 全CG存档:'CG 全開放セーブ' } }
 };
 const SOURCES_SHOWN = 4;
 const TONE = { NoReq:'good', NoSplDrive:'good', OnlinePlay:'good', magic:'warn', LoginPay:'warn', SplDrive:'warn' };
@@ -131,8 +132,20 @@ const rank = (group, words) => { const key = fold(words); return group.items.red
 
 /* The result cards, shared by the window's 聚合搜索 and the library's main search box. add(groups) as batches arrive, reset()
    for a new search; the cards re-rank as results come in, drawers that are open stay open. */
-export function siteResults(host, { locale, query, onChoose, preview, byWork = false, limit = 3 }) {
+export function siteResults(host, { locale, query, onChoose, preview, byWork = false, limit = 3, popularity }) {
   const w = aggregateWords(locale), ww = WORK_WORDS[locale] || WORK_WORDS.zh, groups = [], open = new Set(), lines = new Map(), shown = new Set();
+  /* 人气 per work name, asked once per name (popularity(names) answers { name: votes }); the blocks re-rank when it comes */
+  const votes = new Map(), asked = new Set();
+  function askVotes(works) {
+    const names = works.map(work => work.title).filter(name => !asked.has(name)).slice(0, 100);
+    if (!popularity || !names.length) return;
+    names.forEach(name => asked.add(name));
+    Promise.resolve(popularity(names)).then(found => {
+      const known = Object.entries(found || {}).filter(([name, n]) => asked.has(name) && Number.isFinite(n));
+      known.forEach(([name, n]) => votes.set(name, n));
+      if (known.length) paint();
+    }).catch(() => { /* ranked by the words and the sources alone */ });
+  }
   host.classList.add('ag-results');
   host.toggleAttribute('data-ag-by-work', byWork);
   host.innerHTML = '<div class="ag-groups" data-ag-groups></div><details class="ag-quiet" data-ag-quiet hidden><summary></summary><ul></ul></details>';
@@ -247,8 +260,11 @@ export function siteResults(host, { locale, query, onChoose, preview, byWork = f
       /* files you can download here first, then by site order */
       const sources = list.slice().sort((a, b) => Number(!!(b.item.direct || b.item.libraryId)) - Number(!!(a.item.direct || a.item.libraryId)) || a.site.order - b.site.order);
       const cover = list.find(e => /^data:image\//.test(e.item.cover || ''))?.item.cover || list.find(e => e.item.cover)?.item.cover;
-      return { key:[...keys].sort()[0] || title, title, match, sources, cover, order };
-    }).sort((a, b) => b.match - a.match || b.sources.length - a.sources.length || a.order - b.order);
+      /* 热度: how many sites carry it; 人气: its VNDB ratings; their weight against the words is web/result-rank.js's */
+      const names = [title, ...list.flatMap(e => e.item.release?.names || [e.item.title || e.item.name]), ...keys];
+      const rank = { features:features(names, query(), fold), votes:votes.get(title), sources:new Set(list.map(e => e.site.name)).size, order };
+      return { key:[...keys].sort()[0] || title, title, match, sources, cover, order, rank };
+    }).sort((a, b) => compareResults(a.rank, b.rank));
   }
   function workBlock(work) {
     const box = element('section', 'ag-work lo-game'), head = element('header', 'ag-work-head lo-title'), name = element('span', 'ag-work-name lo-name');
@@ -291,6 +307,7 @@ export function siteResults(host, { locale, query, onChoose, preview, byWork = f
   }
   function paintWorks(found) {
     const works = worksOf(found), related = works.filter(work => work.match);
+    askVotes(related.length ? related : works);
     /* works that do not hold the words wait in one fold under the rest (when nothing holds them, every work shows) */
     const main = related.length ? related : works, others = related.length ? works.filter(work => !work.match) : [];
     const blocks = element('div', 'ag-works'); blocks.append(...main.map(workBlock));
@@ -326,7 +343,7 @@ export function siteResults(host, { locale, query, onChoose, preview, byWork = f
   }
   return {
     add(list) { for (const group of list) groups.push({ ...group, items:group.items || [], order:groups.length }); paint(); },
-    reset() { groups.length = 0; open.clear(); lines.clear(); shown.clear(); paint(); },
+    reset() { groups.length = 0; open.clear(); lines.clear(); shown.clear(); votes.clear(); asked.clear(); paint(); },
     found:() => groups.filter(g => g.items.length).length,
     count:() => groups.length
   };

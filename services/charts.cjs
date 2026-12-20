@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 2026-11-28 排行榜 · 作品榜 (web/charts-view.js): Galgame / light novel / otome rankings, read only from the relay
-   (GET /api/charts?board=&source=, covers from GET /api/charts/img/<id>; relay/src/charts.js fetches VNDB, Bangumi and
-   AniList once a day). The app never calls those sites for the lists.
+/* 排行榜 · 作品榜 (web/charts-view.js): Galgame / light novel / otome rankings. VNDB and Bangumi use the relay
+   (GET /api/charts?board=&source=; covers from GET /api/charts/img/<id>). Only AniList uses the app's catalogue route.
    Every good answer is kept in data/cache/charts/<board>-<source>.json; when the relay cannot be reached (or has no list
    yet) that copy is shown with state 'stale'. Each row is matched against the game library (VNDB id first, then the
    title) so the page can open the game's own detail page; rows not in the library open the source site. */
@@ -77,18 +76,50 @@ function titleInfo(root,db,titles){
   const zh=chart&&chart.zh&&norm(chart.zh)!==k?chart.zh:'';
   return {gameId,zh,cover};});
 }
+/* ---- AniList straight from the app ------------------------------------------------------------------------------
+   2026-12-19 the relay's daily AniList request was refused, leaving the 轻小说 · AniList board pending indefinitely.
+   Use the app's own AniList integration for this source and keep each successful list for one day. The online guard
+   is unchanged, and failed requests are shown as errors (or stale if a previously saved list exists). Covers use
+   the existing chart-image cache; this provider does not request them through the relay. */
+const ANILIST_QUERY=`query($n:Int){Page(page:1,perPage:$n){media(type:MANGA,format:NOVEL,countryOfOrigin:"JP",isAdult:false,sort:SCORE_DESC,popularity_greater:1500){id title{native romaji} averageScore startDate{year} coverImage{medium} stats{scoreDistribution{amount}}}}}`;
+const DAY=864e5;
+function aniListItems(json){
+ const media=Array.isArray(json?.data?.Page?.media)?json.data.Page.media:[];
+ return media.map(m=>{const id=Number.isInteger(m?.id)?m.id:0,votes=(Array.isArray(m?.stats?.scoreDistribution)?m.stats.scoreDistribution:[]).reduce((n,d)=>n+num(d?.amount),0);
+  let cover='';try{const u=new URL(String(m?.coverImage?.medium||''));if(u.protocol==='https:'&&u.hostname.endsWith('.anilist.co'))cover=u.href;}catch{}
+  return {id:id?'al:'+id:'',title:str(m?.title?.native||m?.title?.romaji,160),zh:'',score:Math.min(10,Math.round(num(m?.averageScore))/10),votes,year:Number.isInteger(m?.startDate?.year)?m.startDate.year:0,cover,url:id?'https://anilist.co/manga/'+id:''};})
+  .filter(x=>x.id&&x.title&&x.score>0).slice(0,50).map((x,i)=>({rank:i+1,...x}));
+}
+async function aniListCover(root,url,fetcher){
+ const ref='/api/charts/img/'+require('node:crypto').createHash('sha256').update(url).digest('hex').slice(0,32),file=path.join(imgDir(root),ref.slice(16));
+ if(fs.existsSync(file))return ref;
+ try{const r=await fetcher(url,{method:'GET',headers:{'user-agent':'MeguLit',accept:'image/*'},signal:AbortSignal.timeout(TIMEOUT)});const type=String(r.headers?.get?.('content-type')||'').split(';')[0].trim();
+  if(!r.ok||!TYPES[type])return '';const bytes=Buffer.from(await r.arrayBuffer());if(!bytes.length||bytes.length>IMG_MAX)return '';
+  fs.mkdirSync(imgDir(root),{recursive:true});fs.writeFileSync(file,Buffer.concat([Buffer.from(type+'\n'),bytes]));return ref;}catch{return '';}
+}
+async function aniListDirect(root,fetcher){
+ const saved=readCache(root,'ln','anilist');if(saved?.origin==='anilist'&&Date.now()-Date.parse(saved.updatedAt||0)<DAY)return {data:saved};
+ try{const r=await fetcher('https://graphql.anilist.co',{method:'POST',redirect:'error',headers:{'content-type':'application/json',accept:'application/json','user-agent':'MeguLit'},body:JSON.stringify({query:ANILIST_QUERY,variables:{n:50}}),signal:AbortSignal.timeout(TIMEOUT)});
+  if(!r.ok)return {error:'HTTP_'+r.status};const payload=await r.json();
+  if(Array.isArray(payload?.errors)&&payload.errors.length)return {error:'SOURCE_ERROR'};
+  const items=aniListItems(payload);if(!items.length)return {error:'NO_CONTENT'};
+  let timer;await Promise.race([Promise.all(items.map(async x=>{const url=x.cover;x.cover='';if(url)x.cover=await aniListCover(root,url,fetcher);})),new Promise(res=>{timer=setTimeout(res,THUMB_BUDGET);timer.unref?.();})]);clearTimeout(timer);
+  const data={items:items.map(x=>({...x,cover:/^\/api\/charts\/img\//.test(x.cover)?x.cover:''})),updatedAt:new Date().toISOString(),origin:'anilist'};return {data};}
+ catch(e){return {error:e?.name==='TimeoutError'?'TIMEOUT':'NETWORK'};}
+}
 /* ---- the page -------------------------------------------------------------------------------------------------- */
 async function view(root,db,request={},options={}){
  const {board,source}=pick(String(request.board||''),String(request.source||''));
- const env=options.env||process.env,fetcher=options.fetch||fetch,base=relay.relayBase(root,env);
+ const env=options.env||process.env,fetcher=options.fetch||fetch,base=env.MEGULIT_OFFLINE==='1'?'':relay.relayBase(root,env);
  const head={board,source,sources:BOARDS[board].map(id=>SOURCES[id]),boards:Object.keys(BOARDS)};
  let fresh=null,error='';
- if(base){const r=await get(`${base}/api/charts?board=${board}&source=${source}`,fetcher);if(r.state==='ok'){const c=clean(r.data,source);if(c.items.length)fresh=c;else error='PENDING';}else error=r.error;}
- const data=fresh||readCache(root,board,source);
+ if(base&&source==='anilist'){const direct=await aniListDirect(root,fetcher);fresh=direct.data;error=direct.error||'';}
+ else if(base){const r=await get(`${base}/api/charts?board=${board}&source=${source}`,fetcher);if(r.state==='ok'){const c=clean(r.data,source);if(c.items.length)fresh=c;else error=r.data?.state==='error'?'SOURCE_'+str(r.data.error,40):'PENDING';}else error=r.error;}
  if(fresh)writeCache(root,board,source,fresh);
+ const data=fresh||readCache(root,board,source);
  if(!data)return {...head,state:!base?'not-configured':error==='PENDING'?'pending':'error',error:error||undefined,items:[],updatedAt:null};
  const items=matchLibrary(data.items.map(x=>({...x})),db,board);
- await thumbnails(root,base,items,fetcher);
+ await thumbnails(root,source==='anilist'?'':base,items,fetcher);
  return {...head,state:fresh?'ok':'stale',error:fresh?undefined:error||'NOT_CONFIGURED',items,updatedAt:data.updatedAt||null};
 }
 /* rows link only to their own source site */
