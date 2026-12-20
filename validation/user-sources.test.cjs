@@ -15,6 +15,7 @@ test('新用户只预填正版商店，未配置时搜索不外发',async t=>{
   const {start}=setup(t),app=start();
   const initial=await app.handle({operation:'sites'});
   assert.equal(initial.storefronts,true);
+  assert.equal(initial.configured,false);
   assert.deepEqual(initial.sites.map(s=>s.id),['steam','gog']);
   await assert.rejects(app.handle({operation:'site_open',site:'steam'}),/HOSTED_CONSENT/);
   assert.equal(require('../services/remote-games/searchgal.json').address,'');
@@ -50,10 +51,18 @@ test('手填索引通过原搜索接口返回结果，移除后停止请求',asy
   await app.handle({operation:'sites_consent',accepted:true});
   const {id}=await app.handle(save);
   const next=start(),query={operation:'aggregate_search',query:'Example'};
+  await next.handle({operation:'sites_consent',accepted:false});
+  const state=await next.handle({operation:'sites'});
+  assert.equal(state.accepted,false);
+  assert.equal(state.configured,true,'撤回同意后仍能识别已保存的连接');
+  assert.deepEqual((await next.handle(query)).groups,[]);
+  assert.equal(sent.length,0);
+  await next.handle({operation:'sites_consent',accepted:true});
   const page=await next.handle(query);
   assert.deepEqual(sent,[['https://catalog.invalid/sub/gal','game=Example']]);
   assert.equal(page.groups[0].items[0].name,'Example');
   await next.handle({operation:'remove',libraryId:id});
+  assert.equal((await next.handle({operation:'sites'})).configured,false);
   assert.deepEqual((await next.handle(query)).groups,[]);
   assert.equal(sent.length,1);
 });

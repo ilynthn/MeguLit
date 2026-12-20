@@ -149,7 +149,7 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame, aggrega
     if (next === 'add') {
       pane.append(connectionForm('games', { api, locale, protocol, cancelLabel:t.cancel, explain:siteHint, describe:siteName, onConsent:askConsent,
         onSites:() => setMode(libraries.length ? 'sites' : 'empty'),
-        onCancel:() => setMode(libraries.length ? 'browse' : 'empty'), onSaved:saved => sources(saved?.id) }));
+        onCancel:() => setMode(libraries.length ? 'browse' : 'empty'), onSaved:saved => connectionChanged(saved,saved?.id) }));
       pane.querySelector('.rc-actions [type=submit]')?.classList.replace('primary', 'rg-cta');
       pane.querySelector('[name=address]').focus();
     }
@@ -437,11 +437,11 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame, aggrega
     if (!site) return;
     const address = host || site.hosts[0];
     const supported = Array.isArray(site.nativeHosts) ? site.nativeHosts.includes(address) : site.connect;
-    if (!supported && !siteState.storefronts) { siteStatus(t.siteUnavailable); return; }
+    if (!supported && !site.storefront) { siteStatus(t.siteUnavailable); return; }
     if (!siteState.accepted && !(await askConsent())) return;
     control.disabled = true;
     try {
-      if (siteState.storefronts) { await call('site_open',{site:id,host:address}); return; }
+      if (site.storefront) { await call('site_open',{site:id,host:address}); return; }
       const url = 'https://' + address + '/';
       const known = libraries.find(l => l.protocol === 'site-index' && l.name === address);
       const saved = known || await call('save', { protocol:'site-index', address:url, name:address, auth:'none', locale });
@@ -458,6 +458,10 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame, aggrega
     const known = libraries.find(l => l.protocol === 'site-index' && route.hosts.includes(l.name));
     const id = known?.id || (await call('save', { protocol:'site-index', address:route.address, name:route.name, auth:'none', locale }))?.id;
     await sources(id, route.path);
+  }
+  async function connectionChanged(entry, select) {
+    if (entry?.protocol === 'searchgal') await loadSites();
+    return sources(select);
   }
   async function sources(select, path = '/') {
     ({ libraries } = await call('list'));
@@ -490,7 +494,7 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame, aggrega
   for (const kind of d.querySelectorAll('[data-kind-start]')) kind.onclick = () => setMode('add', kind.dataset.kindStart);
   /* 2026-12-14 (owner: 弹窗叠弹窗): 管理连接 is a view of this window, not a second dialog on top of it */
   const manager = connectionList('games', { api, locale, describe:entry => entry.protocol === 'site-index' && siteOf('https://' + entry.name + '/') ? protocolName('games', entry.protocol, locale) + t.preset : '',
-    onRemoved:() => sources(), onError:e => problem(e, null, $('[data-manage-notice]')) });
+    onRemoved:entry => connectionChanged(entry), onError:e => problem(e, null, $('[data-manage-notice]')) });
   $('[data-manage-list]').append(manager.list);
   $('[data-manage]').onclick = () => setMode('manage');
   $('[data-manage-add]').onclick = () => setMode('add');

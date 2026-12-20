@@ -136,9 +136,9 @@ test('launch dialog: a missing study language, the download sites, two confirmat
   const region = () => d.evaluate(`(()=>{const r=document.querySelector('dialog[open] [data-study-source]');return r?{view:r.dataset.view,text:r.textContent,steps:[...r.querySelectorAll('.ss-steps li')].map(li=>[li.textContent,li.dataset.mark]),buttons:[...r.querySelectorAll('[data-ss]')].map(b=>b.textContent)}:null})()`);
   const ops = () => calls.filter(c => c[0] === 'language_source').map(c => c[1].operation);
   const open = async () => {
-    /* the dialog closes first: the launch button waits for its answer before it opens another */
-    await d.evaluate(`document.querySelectorAll('dialog').forEach(x=>{try{x.close()}catch{}x.remove()});1`);
-    await sleep(400);
+    /* The launch guard is released by the close event. Let the modal remove itself. */
+    await d.evaluate(`document.querySelector('dialog[open] [data-launch-form] [data-cancel]')?.click();1`);
+    await until(`!document.querySelector('dialog [data-launch-form]')`);
     await d.evaluate(`document.querySelector('[data-launch-menu]').click()`);
     await until(`!!document.querySelector('dialog[open] [data-study-source]')`);
   };
@@ -233,7 +233,7 @@ test('launch dialog: a missing study language, the download sites, two confirmat
     st.model = () => { throw Error('MODEL_PROVIDER'); };
     await click('[data-ss=model]');
     await until(`!!document.querySelector('[data-study-source] .lm-panel')`);
-    assert.equal(await d.evaluate(`document.querySelector('dialog[open]').hasAttribute('data-source-wide')`), true);
+    assert.equal(await d.evaluate(`document.querySelector('dialog[open] [data-study-source]').closest('dialog').hasAttribute('data-source-wide')`), true);
 
     /* the contract of #2390, state by state */
     const view = () => d.evaluate(`document.querySelector('[data-study-source]').dataset.view`);

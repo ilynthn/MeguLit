@@ -41,11 +41,13 @@ class Sites {
     return {removed:true};
   }
   state() {
+    const stores = require('./download-sites.json').sites;
     const sites = this.visible().map(s => {
       const nativeHosts = s.hosts.filter(host => connections.siteSupported('https://' + host + '/'));
-      return { ...s, connect:nativeHosts.includes(s.hosts[0]), nativeHosts };
+      const storefront = s.hosts.length === 1 && stores.some(store => s.id === store.id && s.hosts[0] === store.hosts[0]);
+      return { ...s, connect:nativeHosts.includes(s.hosts[0]), nativeHosts, storefront };
     });
-    return { sites, accepted:this.accepted() };
+    return { sites, accepted:this.accepted(), storefronts:sites.every(s => s.storefront) };
   }
   consent(accepted) {
     fs.mkdirSync(path.dirname(this.consentFile), { recursive:true });

@@ -228,23 +228,70 @@ test('A31: home download links stay above the tilted cards and remain clickable'
   assert.deepEqual({visible,action,call,status},{visible:true,action:'查看文件',call:['site_page',true],status:'这个来源暂不支持站内下载'},JSON.stringify(result));
 });
 
-test('正版商店按钮打开选定商店，不创建文件索引连接', {skip:!hasEdge},async t=>{
+test('正版商店与个人索引并存时，各自使用对应的打开方式', {skip:!hasEdge},async t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'mixed-sites-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const {RemoteGames}=require('../services/remote-games/index.cjs');
+  const app=new RemoteGames(root);
+  const stores=require('../services/remote-games/download-sites.json').sites;
+  const native=load().find(s=>require('../services/remote-connections.cjs').siteSupported(s.url));
+  app.sites.visible=()=>stores;
+  await app.handle({operation:'sites_consent',accepted:true});
+  const defaults=await app.handle({operation:'sites'});
+  app.sites.visible=()=>[...stores,native];
+  const state=await app.handle({operation:'sites'});
+  assert.equal(state.storefronts,false);
   const evaluate=await page(t,['/app.css','/remote-connections.css','/remote-games.css']);
-  const actions=await evaluate(async sites=>{
+  const actions=state=>evaluate(async state=>{
     const { openRemoteGames }=await import('/remote-games.js');
     const calls=[];
     const api=async (_,r)=>{
       if(r.operation==='groups') return {groups:['games']};
       if(r.operation==='list') return {libraries:[]};
-      if(r.operation==='sites') return {sites,accepted:true,storefronts:true};
+      if(r.operation==='sites') return state;
       if(r.operation==='state') return {jobs:[],destination:'Games'};
-      calls.push([r.operation,r.site,r.host]);
+      calls.push(r.operation==='save'?[r.operation,r.protocol,r.name]:[r.operation,r.site,r.host]);
       return {};
     };
     const dialog=await openRemoteGames({api,locale:'zh',invoke:async()=>{}});
-    for(const item of sites) dialog.querySelector('[data-pane=empty] .rg-site[data-site='+item.id+']').click();
+    for(const item of state.sites) dialog.querySelector('[data-pane=empty] .rg-site[data-site='+item.id+']').click();
     dialog.close();
     return calls;
-  },require('../services/remote-games/download-sites.json').sites);
-  assert.deepEqual(actions,[['site_open','steam','store.steampowered.com'],['site_open','gog','www.gog.com']]);
+  },state);
+  const expected=[['site_open','steam','store.steampowered.com'],['site_open','gog','www.gog.com']];
+  assert.deepEqual(await actions(defaults),expected);
+  assert.deepEqual(await actions(state),[...expected,['save','site-index',native.hosts[0]]]);
+  app.sites.visible=()=>[{...stores[0],hosts:['other.invalid']}];
+  assert.deepEqual(await actions(await app.handle({operation:'sites'})),[],'同名的其他地址不当作官方商店');
+});
+
+test('撤回授权后，已保存的个人连接在重新搜索前先请求确认', {skip:!hasEdge},async t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'saved-search-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const {RemoteGames}=require('../services/remote-games/index.cjs');
+  const app=new RemoteGames(root,{crypt:()=> 'fixture'});
+  app.sources={...app.sources,search:''};
+  await app.handle({operation:'sites_consent',accepted:true});
+  await app.handle({operation:'save',protocol:'searchgal',address:'https://catalog.invalid/'});
+  await app.handle({operation:'sites_consent',accepted:false});
+  const evaluate=await page(t,['/app.css','/remote-connections.css','/remote-games.css']);
+  const result=await evaluate(async ({sites,list})=>{
+    const {openRemoteGames}=await import('/remote-games.js');
+    const calls=[];
+    const api=async (_,r)=>{
+      if(r.operation==='sites')return sites;
+      if(r.operation==='list')return list;
+      if(r.operation==='state')return {jobs:[],destination:'Games'};
+      if(r.operation==='groups')return {groups:['games']};
+      calls.push(r.operation);
+      return {done:true,groups:[]};
+    };
+    const dialog=await openRemoteGames({api,locale:'zh',invoke:async()=>{},aggregateQuery:'Example'});
+    const consent=document.querySelector('.rg-consent[open]'), before=calls.slice();
+    consent?.querySelector('[data-consent-accept]').click();
+    for(let i=0;consent&&i<100&&!calls.includes('aggregate_search');i++)await new Promise(resolve=>setTimeout(resolve,10));
+    dialog.close();
+    return {shown:!!consent,before,calls};
+  },{sites:await app.handle({operation:'sites'}),list:await app.handle({operation:'list'})});
+  assert.deepEqual(result,{shown:true,before:[],calls:['sites_consent','aggregate_search']});
 });

@@ -109,10 +109,8 @@ class RemoteGames {
       if (operation === 'hide_site') return this.sites.hide(request.site);
       if (operation === 'set_sources') return require('../source-config.cjs').save(this.root, request.text);
       if (operation === 'sites') {
-        const stores = require('./download-sites.json').sites;
-        const storefronts = this.sources.sites.every(s => s.hosts.length === 1 &&
-          stores.some(store => s.id === store.id && s.hosts[0] === store.hosts[0]));
-        return { ...this.sites.state(), configured:!!(this.searchgal || this.sources.search), storefronts };
+        const configured = !!(this.searchgal || this.sources.search || connections.list(this.root,['searchgal']).length);
+        return { ...this.sites.state(), configured };
       }
       if (operation === 'sites_consent') {
         if (!request.accepted) this.resetAggregate();
