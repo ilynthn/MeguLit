@@ -1,6 +1,7 @@
 'use strict';
 /* Readings the game itself gives, before any reading MeguLit works out (user, #1134/#1135 2026-11-23: 「人名/特殊名词等注音优先
-   扫描游戏文本+VNDB数据 不要靠自己猜」). Order: the ruby the game prints on this very line, then the ruby it printed on lines seen
+   扫描游戏文本+VNDB数据 不要靠自己猜」). Order: the ruby the game prints on this very line, then
+   a confirmed character name when a gloss elsewhere conflicts with it, then the ruby it printed on lines seen
    before (core/game-ruby.cjs), then the ruby its whole script gives a word (services/original-text.cjs scriptRuby: only a word the
    script always reads one way), then VNDB names (name-reading.cjs), then the dictionary. LocalLearning.tokenize applies them, so
    furigana, the speech button and lookup read the same.
@@ -47,9 +48,14 @@ function scriptReadings(rubyLines) {
 }
 
 /* The game readings that occur in text, in priority order and longest first within each source: [[base, reading, source], …]. */
-function readingsIn(text, { line = [], learned = {}, script = null } = {}) {
+function readingsIn(text, { line = [], learned = {}, script = null } = {}, names) {
   const t = String(text || ''), out = [], taken = new Set();
-  const add = (base, reading, source) => { if (typeof base !== 'string' || typeof reading !== 'string' || !base || !reading || taken.has(base) || !KANJI.test(base) || !t.includes(base)) return; taken.add(base); out.push([base, reading, source]); };
+  const add = (base, reading, source) => { if (typeof base !== 'string' || typeof reading !== 'string' || !base || !reading || taken.has(base) || !KANJI.test(base) || !t.includes(base)) return;
+    // A figurative gloss on a name belongs to its own line, even if it is the only ruby in the script.
+    const known = names?.get(base);
+    if (source !== 'line' && known && kanaOf(known) !== kanaOf(reading)) return;
+    taken.add(base); out.push([base, reading, source]);
+  };
   const longest = list => [...list].sort((a, b) => [...b[0]].length - [...a[0]].length);
   for (const [b, r] of longest((Array.isArray(line) ? line : []).filter(Array.isArray))) add(b, r, 'line');
   for (const [b, r] of longest(Object.entries(learned && typeof learned === 'object' ? learned : {}))) add(b, r, 'learned');
