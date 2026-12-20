@@ -28,12 +28,26 @@ export function shrinkImage(source, nw, nh, tw, th, doc = document) {
   return out;
 }
 
+const originals = new WeakMap(), loaders = new WeakMap();
+export function originalCoverSource(img) {
+  const src = img.getAttribute('src'), old = originals.get(img);
+  return old && old.small === src ? old.full : src;
+}
+
+// A detached Image can finish loading before a search result mounts it.
+export function observeCover(img) {
+  loaders.get(img.ownerDocument)?.(img);
+}
+
 export function smoothImages(doc = document) {
-  const originals = new WeakMap(), pending = new Set();
+  if (loaders.has(doc)) return;
+  const pending = new Set();
   let scheduled = false;
   function process(img) {
     if (!img.isConnected || !img.complete || !img.naturalWidth) return;
-    const src = img.currentSrc || img.src;
+    const src = img.getAttribute('src');
+    // The full tagged URL is also the per-image reveal key in nsfw.js.
+    if (!src || src.endsWith('#r18') || (img.currentSrc && img.currentSrc !== src)) return;
     const old = originals.get(img);
     const t = target(img);
     if (!t) return;
@@ -75,6 +89,7 @@ export function smoothImages(doc = document) {
     pending.add(img);
     schedule();
   }
+  loaders.set(doc, loaded);
   doc.addEventListener('load', e => loaded(e.target), true);
   doc.querySelectorAll('img').forEach(loaded);
 }

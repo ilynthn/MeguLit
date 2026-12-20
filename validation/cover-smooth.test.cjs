@@ -19,7 +19,13 @@ test('大图缩成小封面时按面积平均缩，画出来平滑；放大显�
 const c=document.createElement('canvas');c.width=1600;c.height=2000;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,1600,2000);
 x.fillStyle='#ddd';x.fillRect(0,0,1600,2000);x.strokeStyle='rgb(30,30,30)';x.lineWidth=3;let r=7;const rnd=()=>(r=(r*1103515245+12345)%2147483648)/2147483648;for(let i=0;i<400;i++){x.beginPath();x.moveTo(rnd()*1600,rnd()*2000);x.bezierCurveTo(rnd()*1600,rnd()*2000,rnd()*1600,rnd()*2000,rnd()*1600,rnd()*2000);x.stroke();}
 window.__ready=true;window.__src=c.toDataURL('image/png');
-{const {smoothImages}=await import('/web/cover-smooth.js');smoothImages(document);}
+const mod=await import('/web/cover-smooth.js');mod.smoothImages(document);
+window.__original=im=>mod.originalCoverSource?.(im)??im.getAttribute('src');
+const extra=document.createElement('div');extra.className='lo-thumb';document.body.append(extra);
+const adult=new Image();adult.width=100;adult.height=125;adult.id='adult';extra.append(adult);adult.src=window.__src+'#r18';
+const detached=new Image();detached.width=100;detached.height=125;detached.id='detached';
+detached.onload=()=>{detached.onload=null;extra.append(detached);mod.observeCover?.(detached);};
+detached.src=window.__src;
 document.querySelector('#cover').src=window.__src;window.__loaded=true;</script>`;
  try{
   server=await new Promise(r=>{const s=http.createServer((req,res)=>{const u=new URL(req.url,'http://x').pathname;if(u==='/'){res.writeHead(200,{'content-type':'text/html'});return res.end(page);}
@@ -39,6 +45,9 @@ document.querySelector('#cover').src=window.__src;window.__loaded=true;</script>
    const W=128,g=(i,j)=>{const k=(j*W+i)*4;return (d[k]+d[k+1]+d[k+2])/3;};let e=0,n=0;for(let j=1;j<167;j++)for(let i=1;i<W-1;i++){e+=Math.abs(4*g(i,j)-g(i-1,j)-g(i+1,j)-g(i,j-1)-g(i,j+1));n++;}
    const img=document.querySelector('#cover');return JSON.stringify({lap:Math.round(e/n*100)/100,natural:img.naturalWidth});})()`));
   t_diag(drawn);
+  assert.ok(await cdp.evaluate("document.querySelector('#adult').getAttribute('src')===window.__src+'#r18'"),'保留原有遮挡和揭示标识');
+  assert.ok(await cdp.evaluate("window.__original(document.querySelector('#cover'))===window.__src"),'刷新时仍能认出原图');
+  await until("document.querySelector('#detached')?.naturalWidth===100",'离线载入后才放入搜索页的缩略图也得到平滑处理');
   assert.ok(drawn.natural<=320,'换成显示尺寸附近的图：'+JSON.stringify(drawn));
   assert.ok(drawn.lap<=120,'画出来是平滑的，没有锯齿（高频能量不超过 120；直接交给浏览器缩是 257）：'+JSON.stringify(drawn));
   /* 放大显示（翻开、详情页大封面）：换回原图，不拿小图去放大 */

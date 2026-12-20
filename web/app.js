@@ -164,6 +164,7 @@ import {pageNav} from './page-nav.js';
 import {stageFor,applyVeil,veilSettingsHTML,veilPrefsFromForm,bindVeilSettings} from './page-veils.js';
 import {mountAppearancePreview} from './appearance-preview.js';
 import {installExampleRuby,exAttr} from './example-ruby.js';
+if(typeof document!=='undefined' && typeof ResizeObserver==='function') smoothImages(document);
 const quickActions=new Set(['settings_get','vocabulary','unknown_words','home','preferences','ui_state','history','dialogue','sentences','word_trash','statistics',
  'game_detail','study_words','reader_status']);
 /* E459: the learning pages' heavier reads get a longer limit, so a page never waits on them for good */
@@ -318,7 +319,6 @@ async function changeLearningMode(enabled){
   try{model=await api('home');showLearningMode(model.launchDefaults,locale);}catch{}
  }
 }
-smoothImages(document);
 function shell(){
   app.setAttribute('aria-busy','false');
   app.innerHTML=`${["nw","ne","sw","se"].map(c=>`<div class="window-corner corner-${c}" data-resize="${c}" aria-hidden="true"></div>`).join('')}<div class="app-backdrop" aria-hidden="true"></div><div class="app-frame">
