@@ -362,11 +362,11 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
   const search=aggregateSearch(api),list=box.querySelector('.hd-pop-list'),line=box.querySelector('.hd-pop-line'),groups=[];let total=0,done=0;
   const paint=finished=>{const g=sourceGroups(groups,w),n=g.ja.length+g.zh.length;
    list.innerHTML=[['ja',t.japanese],['zh',t.chineseEd]].filter(([k])=>g[k].length).map(([k,label])=>`<section><h3>${esc(label)}</h3>${g[k].slice(0,6).map(item=>
-    `<button type="button" class="hd-src" data-src="${esc(item.url)}"><span>${esc(item.site)}</span><small>${esc(item.name)}</small><em>${esc(item.direct||item.libraryId?t.get:t.open)}</em></button>`).join('')}</section>`).join('');
+    `<button type="button" class="hd-src" data-src="${esc(item.url)}"><span>${esc(item.site)}</span><small>${esc(item.name)}</small><em>${esc(item.direct||item.fetch||item.libraryId?t.get:t.open)}</em></button>`).join('')}</section>`).join('');
    list.querySelectorAll('[data-src]').forEach(b=>b.onclick=()=>{const item=[...g.ja,...g.zh].find(x=>x.url===b.dataset.src);if(item)choose(item);});
    line.textContent=finished?(n?t.found(n):t.none):total?t.progress(done,total):t.finding;place(box,anchor);};
   const choose=async item=>{const m=await import('./downloads-panel.js');
-   await openResult(item,{api,invoke,locale,line,nativeOnly:true,askConsent:()=>m.ensureConsent({api,locale}),
+   await openResult(item,{api,invoke,locale,line,translated:editionOf(item.name,w.title)==='zh',nativeOnly:true,askConsent:()=>m.ensureConsent({api,locale}),
     onDownload:async job=>{if(job?.id)remember(w.vndb,job.id);watchDownloads();closePop();},
     onBrowse:async route=>{closePop();const {openRemoteGames}=await import('./remote-games.js');await openRemoteGames({api,invoke,locale,route,onOpenGame:id=>onDetail(id)});}});};
   box.querySelector('[data-pop-sites]').onclick=()=>{closePop();ctx.openRemoteStorage?.(w.title);};

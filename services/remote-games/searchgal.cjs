@@ -9,6 +9,7 @@
 const { randomUUID } = require('node:crypto');
 const connections = require('../remote-connections.cjs');
 const siteIndex = require('./site-index.cjs');
+const siteRules = require('./site-rules.cjs');
 const release = require('./release-name.cjs');
 const { archive } = require('./paths.cjs');
 const CONFIG = require('./searchgal.json');
@@ -44,7 +45,7 @@ function group(result) {
     try { url = new URL(item?.url); } catch { return []; }
     if (!['https:','http:'].includes(url.protocol) || url.username || url.password || typeof item.name !== 'string' || !item.name.trim() || NOT_A_WORK.test(item.name.trim()) || SYNOPSIS(item.name.trim())) return [];
     const name = item.name.trim().slice(0, 300);
-    return [{ name, url:url.href, direct:!!direct(url.href), release:release.parse(name, { folder:folderOf(url, name) }) }];
+    return [{ name, url:url.href, direct:!!direct(url.href), ...(workPage(url.href) ? { fetch:true } : {}), release:release.parse(name, { folder:folderOf(url, name) }) }];
   }).slice(0, LIMIT.items);
   const error = typeof result.error === 'string' && result.error.trim() ? result.error.trim().slice(0, 300) : null;
   if (!items.length && !error) return null;
@@ -159,6 +160,39 @@ function download(service, href, locale) {
   return { libraryId, job };
 }
 
+/* a work on a site read by rules (site-rules.cjs route), not its front page */
+function workPage(href) { const route = siteRules.route(href); return route && route.path !== '/' ? route : null; }
+/* which of a work's resources a click downloads: the release the result was listed under (raw or translated; untagged ones next),
+   and of those the game rather than a patch, CG pack or save: the largest */
+const EXTRA = /补丁|補丁|存档|存檔|全cg|cg包|攻略|原声|原聲|壁纸|\b(?:patch|save|ost|fix)\b/i;
+function pickResource(resources, translated) {
+  const want = translated ? 'translated' : 'raw';
+  const rank = r => r.tags?.includes(want) ? 0 : 1;
+  return resources.filter(r => !EXTRA.test(r.name) && !r.tags?.includes(translated?'raw':'translated')).sort((a, b) => rank(a) - rank(b) || (b.size || 0) - (a.size || 0))[0] || null;
+}
+/* a work-page result (2026-12-19 店主：点了就在后台直接下载，不露网页、不跳浏览器): the site's connection is reused or added,
+   the work's resources are read in the background session, the one that fits is picked and its first file (split archives bring
+   their other parts) joins the download queue like any other job. A resource whose drive hands its files out only on its own
+   page (an account, a drive MeguLit does not read) is HOSTED_ACCOUNT: the caller says so instead of opening that page. */
+async function fetchWork(service, request) {
+  if (service.sites?.accepted() !== true) throw connections.error('CONSENT');
+  const route = workPage(String(request.url || ''));
+  if (!route) throw connections.error('ADDRESS');
+  const same = ({ id }) => {
+    try { return route.hosts.includes(new URL(connections.load(service.root, id, service.crypt).address).hostname); } catch { return false; }
+  };
+  const libraryId = connections.list(service.root, ['site-index']).find(same)?.id ||
+    connections.save(service.root, { protocol:'site-index', address:route.address, name:route.name, auth:'none', locale:request.locale }, service.crypt).id;
+  const source = await service.open(service.config(libraryId));
+  const rows = async key => { const out = []; for await (const row of source.list(key)) out.push(row); return out; };
+  const resource = pickResource((await rows(route.path)).filter(r => r.dir), request.translated === true);
+  if (!resource) throw connections.error('EMPTY');
+  const file = (await rows(resource.path)).find(r => !r.dir && r.kind !== 'page');
+  if (!file) throw connections.error('ACCOUNT');
+  const work = typeof request.work === 'string' && request.work.trim() ? request.work : resource.name;
+  return { libraryId, job:service.downloads.start(libraryId, file.path, { install:true, work, cover:request.cover }) };
+}
+
 async function handle(service, request) {
   const aggregate = service.aggregate ??= new Aggregate(service.searchgal);
   const { operation } = request;
@@ -168,6 +202,7 @@ async function handle(service, request) {
   }
   if (operation === 'aggregate_cancel') return aggregate.cancel(request.cursor);
   if (operation === 'aggregate_download') return download(service, request.url, request.locale);
+  if (operation === 'aggregate_fetch') return await fetchWork(service, request);
   throw connections.error('FORMAT');
 }
-module.exports = { Aggregate, handle, download, direct, group, TAGS, PAID, CONFIG };
+module.exports = { Aggregate, handle, download, fetchWork, pickResource, direct, group, TAGS, PAID, CONFIG };

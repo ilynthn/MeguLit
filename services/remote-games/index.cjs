@@ -62,6 +62,18 @@ class RemoteGames {
     } catch (e) { this.pages.delete(id); throw e; }
     finally { page.busy = false; }
   }
+  /* 重新下载 (2026-12-19 店主): a game whose files are gone, downloaded through MeguLit, whose program sat in the folder that download
+     made, and whose source connection is still there. check:true only answers whether the button applies */
+  redownload(gameId, check) {
+    const id = String(gameId || ''), origin = this.downloads.origin(id);
+    let exe = '';
+    if (origin) { const db = require('../store.cjs').openStore(this.root); try { exe = db.prepare('SELECT executable FROM games WHERE id=? AND removed_at IS NULL').get(id)?.executable || ''; } finally { db.close(); } }
+    const path = require('node:path'), inside = exe && origin && (rel => rel && !rel.startsWith('..') && !path.isAbsolute(rel))(path.relative(origin.final, exe));
+    const known = !!inside && !require('node:fs').existsSync(exe) && connections.list(this.root, connections.games).some(l => l.id === origin.source);
+    if (check) return { possible:known };
+    if (!known) throw connections.error('MISSING');
+    return { job:this.downloads.redownload(id,exe) };
+  }
   async handle(request) {
     const { operation = 'list', libraryId } = request;
     if (['zh','en','ja'].includes(request.locale)) this.locale = request.locale;
@@ -75,6 +87,7 @@ class RemoteGames {
       if (operation === 'local_archive') return this.downloads.local(request.path,request.password,request.site);
       if (operation === 'select_exe') return await this.downloads.select(request.id,request.executable);
       if (operation === 'state') return this.downloads.state();
+      if (operation === 'redownload') return this.redownload(request.gameId, request.check === true);
       if (operation === 'sites') return this.sites.state();
       if (operation === 'sites_consent') return this.sites.consent(request.accepted);
       if (operation === 'site_open') return await this.sites.launch(request.site, request.host);
@@ -88,7 +101,7 @@ class RemoteGames {
         return operation==='save'?connections.save(this.root,config,this.crypt):{connected:true,protocol:config.protocol};
       }
       if (operation==='search') return await require('./search.cjs').search(this,request);
-      if (/^aggregate_(search|cancel|download)$/.test(operation)) return await require('./searchgal.cjs').handle(this,request);
+      if (/^aggregate_(search|cancel|download|fetch)$/.test(operation)) return await require('./searchgal.cjs').handle(this,request);
       if (operation==='detail') return await require('./search.cjs').detail(this,libraryId,request.path);
       if (operation === 'browse') return await this.page(request);
       const config = operation==='remove'?connections.load(this.root,libraryId,this.crypt):this.config(libraryId);

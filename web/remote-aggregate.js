@@ -16,7 +16,7 @@ const WORDS = {
     searching:(done, total) => total ? `正在搜 ${done} / ${total} 个站…` : '正在连接 SearchGal…', finished:(total, n) => `搜了 ${total} 个站，${n} 个站有结果`,
     nothing:'没有找到。换个写法试试，中文名、日文名都可以。', count:n => `${n} 条`, download:'下载', open:'打开网页', siteError:'这个站这次没搜成：',
     more:n => `展开其余 ${n} 条`, less:'收起', quiet:(empty, failed) => [empty ? `${empty} 个站没有结果` : '', failed ? `${failed} 个站出错` : ''].filter(Boolean).join(' · '), noResult:'没有结果',
-    started:name => `已加入下载：${name}`, opened:name => `已在 MeguLit 窗口中打开：${name}`, noDirect:'这个来源暂不支持站内下载',
+    started:name => `已加入下载：${name}`, reading:name => `正在读取下载源：${name}…`, account:'这个下载源的网盘要登录才能下载，MeguLit 没法在后台替你下，换一个下载源试试', empty:'这部作品在这个站上还没有资源', siteDown:host => `连不上 ${host}：这个下载站现在打不开，过一会儿再试或换一个下载源`, opened:name => `已在 MeguLit 窗口中打开：${name}`, noDirect:'这个来源暂不支持站内下载',
     tagSep:'，', tags:{ NoReq:'免登录', Login:'需登录', LoginPay:'需付费', LoginRep:'需回复', SuDrive:'自建盘', SplDrive:'限速盘', NoSplDrive:'不限速盘', MixDrive:'混合盘', BTmag:'BT 磁力', magic:'需魔法', OnlinePlay:'在线游玩' },
     errors:{ NETWORK:['连不上 SearchGal（{host}）','检查网络和代理。服务本身也可能暂时停了，过一会儿再搜。'], CERT:['{host} 的证书不受信任','HTTPS 证书无效，搜索词没有发出去。'],
       RESPONSE:['SearchGal 返回的不是搜索结果','服务地址可能变了（{host}）。'], INTERRUPTED:['和 SearchGal 的连接中途断开','下面只有断开前收到的结果。'],
@@ -28,7 +28,7 @@ const WORDS = {
     searching:(done, total) => total ? `Searching ${done} of ${total} sites…` : 'Connecting to SearchGal…', finished:(total, n) => `Searched ${total} sites, ${n} with results`,
     nothing:'Nothing found. Try another spelling; Chinese and Japanese titles both work.', count:n => n === 1 ? '1 result' : `${n} results`, download:'Download', open:'Open page', siteError:'This site could not be searched: ',
     more:n => `Show ${n} more`, less:'Show less', quiet:(empty, failed) => [empty ? `${empty} ${empty === 1 ? 'site' : 'sites'} found nothing` : '', failed ? `${failed} ${failed === 1 ? 'site' : 'sites'} failed` : ''].filter(Boolean).join(' · '), noResult:'Nothing found',
-    started:name => `Added to downloads: ${name}`, opened:name => `Opened in a MeguLit window: ${name}`, noDirect:'This source does not support in-app downloads',
+    started:name => `Added to downloads: ${name}`, reading:name => `Reading the download source: ${name}…`, account:'This source\'s file host needs an account, so MeguLit cannot download it in the background. Try another source', empty:'This site has no files for this work yet', siteDown:host => `Cannot reach ${host}. The download site is not responding; try again later or pick another source`, opened:name => `Opened in a MeguLit window: ${name}`, noDirect:'This source does not support in-app downloads',
     tagSep:', ', tags:{ NoReq:'No login', Login:'Login', LoginPay:'Paid', LoginRep:'Reply to unlock', SuDrive:'Own storage', SplDrive:'Throttled drive', NoSplDrive:'Full-speed drive', MixDrive:'Mixed drives', BTmag:'BT / magnet', magic:'Needs proxy', OnlinePlay:'Play online' },
     errors:{ NETWORK:['Cannot reach SearchGal ({host})','Check your network and proxy. The service may also be down for a while; search again later.'], CERT:['The certificate of {host} is not trusted','The HTTPS certificate is invalid, so the search words were not sent.'],
       RESPONSE:['SearchGal did not answer with search results','Its address may have changed ({host}).'], INTERRUPTED:['The connection to SearchGal broke off','Only the results received before that are shown.'],
@@ -40,7 +40,7 @@ const WORDS = {
     searching:(done, total) => total ? `${total} サイト中 ${done} サイトを検索済み…` : 'SearchGal に接続中…', finished:(total, n) => `${total} サイトを検索、${n} サイトで見つかりました`,
     nothing:'見つかりませんでした。表記を変えてみてください。中国語名・日本語名どちらでも検索できます。', count:n => `${n} 件`, download:'ダウンロード', open:'ページを開く', siteError:'このサイトは検索できませんでした：',
     more:n => `残り ${n} 件を表示`, less:'閉じる', quiet:(empty, failed) => [empty ? `${empty} サイトは該当なし` : '', failed ? `${failed} サイトでエラー` : ''].filter(Boolean).join(' · '), noResult:'該当なし',
-    started:name => `ダウンロードに追加しました：${name}`, opened:name => `MeguLit のウィンドウで開きました：${name}`, noDirect:'この配布元はアプリ内ダウンロードに対応していません',
+    started:name => `ダウンロードに追加しました：${name}`, reading:name => `ダウンロード元を読み込んでいます：${name}…`, account:'このダウンロード元のストレージはログインが必要なため、MeguLit はバックグラウンドでダウンロードできません。別のダウンロード元を試してください', empty:'このサイトにはまだこの作品のファイルがありません', siteDown:host => `${host} に接続できません。ダウンロードサイトが応答していません。しばらくしてから試すか、別のダウンロード元を選んでください`, opened:name => `MeguLit のウィンドウで開きました：${name}`, noDirect:'この配布元はアプリ内ダウンロードに対応していません',
     tagSep:'、', tags:{ NoReq:'ログイン不要', Login:'要ログイン', LoginPay:'有料', LoginRep:'返信で解放', SuDrive:'自前ストレージ', SplDrive:'速度制限あり', NoSplDrive:'速度制限なし', MixDrive:'ストレージ混在', BTmag:'BT・マグネット', magic:'プロキシが必要', OnlinePlay:'オンラインで遊ぶ' },
     errors:{ NETWORK:['SearchGal（{host}）につながりません','ネットワークとプロキシを確認してください。サービスが一時的に止まっていることもあります。しばらくしてから検索し直してください。'], CERT:['{host} の証明書が信頼できません','HTTPS 証明書が無効なため、検索語は送信していません。'],
       RESPONSE:['SearchGal から検索結果が返ってきませんでした','サービスのアドレスが変わった可能性があります（{host}）。'], INTERRUPTED:['SearchGal との接続が途中で切れました','切れる前に届いた結果だけを表示しています。'],
@@ -106,12 +106,22 @@ export function aggregateSearch(api) {
 /* what a click on a result does: the third-party notice first, then a direct file joins the download queue (onDownload shows
    it and gets the queued job, so a caller can follow that job by its id), a work on a site read by rules opens as its folder
    (onBrowse), any other result in MeguLit's window */
-export async function openResult(item, { api, locale, askConsent, onDownload, onBrowse, line, nativeOnly = false }) {
+export async function openResult(item, { api, locale, askConsent, onDownload, onBrowse, line, nativeOnly = false, translated }) {
   const w = aggregateWords(locale), say = text => { if (line) line.textContent = text; };
   try {
     if (!(await askConsent())) return;
     if (item.libraryId) { const job = await api('remote_game_library', { operation:'download', libraryId:item.libraryId, path:item.path, cover:item.cover || undefined, work:item.title || item.name || undefined }); say(w.started(item.name)); await onDownload?.(job); }
     else if (item.direct) { const started = await api('remote_game_library', { operation:'aggregate_download', url:item.url, locale }); say(w.started(item.name)); await onDownload?.(started?.job); }
+    else if (item.fetch) {
+      say(w.reading(item.name));
+      try {
+        const started = await api('remote_game_library', { operation:'aggregate_fetch', url:item.url, locale, work:item.release?.title || item.name,
+          translated:typeof translated === 'boolean' ? translated : item.release?.language === 'translated' });
+        say(w.started(item.name)); await onDownload?.(started?.job);
+      } catch (e) { const code = String(e?.message || e).match(/HOSTED_([A-Z]+)/)?.[1]; if (code === 'ACCOUNT' || code === 'EMPTY') { say(code === 'ACCOUNT' ? w.account : w.empty); return; }
+        /* the site itself did not answer: name it, never 「服务器」 (that reads as MeguLit's own) */
+        if (['NETWORK', 'PROXY', 'TIMEOUT'].includes(code)) { say(w.siteDown(new URL(item.url).hostname)); return; } throw e; }
+    }
     else {
       const result = await api('remote_game_library', { operation:'site_page', url:item.url, locale, ...(nativeOnly ? { nativeOnly:true } : {}) });
       if (result?.route && onBrowse) await onBrowse(result.route);
@@ -142,13 +152,13 @@ export function siteResults(host, { locale, query, onChoose, preview, byWork = f
      nothing here points out of MeguLit (2026-12-18 店主：去掉外部跳转按钮). */
   function choose(b, item, line) { b.onclick = async () => { b.disabled = true; try { await onChoose(item, line); } finally { b.disabled = false; } }; }
   function downloadMark(item) {
-    if (!(item.direct || item.libraryId)) return [];
+    if (!(item.direct || item.fetch || item.libraryId)) return [];
     const mark = element('span', 'ag-action'); mark.innerHTML = icon(ICONS.download); mark.setAttribute('aria-label', w.download);
     return [mark];
   }
   function row(item, line) {
     const li = element('li'), b = element('button', 'ag-item');
-    b.type = 'button'; b.dataset.direct = String(!!(item.direct || item.libraryId)); b.title = item.name;
+    b.type = 'button'; b.dataset.direct = String(!!(item.direct || item.fetch || item.libraryId)); b.title = item.name;
     if (preview) b.append(preview(item));
     const main = element('span', 'ag-source-main');
     main.append(element('span', 'ag-name', item.name), labelsOf(item.release));
@@ -172,7 +182,7 @@ export function siteResults(host, { locale, query, onChoose, preview, byWork = f
   /* files: how many files of one site read the same (the row stands for them all); raw: an extra one of those, named by its file */
   function sourceRow(item, site, line, { files = [], raw = false } = {}) {
     const li = element('li'), b = element('button', 'ag-item ag-source'), release = item.release;
-    b.type = 'button'; b.dataset.direct = String(!!(item.direct || item.libraryId)); b.title = files.length > 1 ? files.map(f => f.name).join('\n') : item.name;
+    b.type = 'button'; b.dataset.direct = String(!!(item.direct || item.fetch || item.libraryId)); b.title = files.length > 1 ? files.map(f => f.name).join('\n') : item.name;
     const main = element('span', 'ag-source-main'), labels = labelsOf(release);
     if (files.length > 1) { const count = element('span', 'ag-label ag-src-tag', ww.files(files.length)); count.dataset.kind = 'files'; labels.append(count); b.dataset.files = String(files.length); }
     main.append(element('span', 'ag-name ag-src-name', raw ? item.name : cleanName(item)), labels);
@@ -243,7 +253,7 @@ export function siteResults(host, { locale, query, onChoose, preview, byWork = f
       const title = best ? [...best.spellings].sort((a, b) => b[1] - a[1] || a[0].length - b[0].length)[0][0] : (list[0].item.title || list[0].item.name);
       const match = !key ? 1 : keys.has(key) ? 2 : [...keys].some(k => k.includes(key)) ? 1 : 0;
       /* files you can download here first, then by site order */
-      const sources = list.slice().sort((a, b) => Number(!!(b.item.direct || b.item.libraryId)) - Number(!!(a.item.direct || a.item.libraryId)) || a.site.order - b.site.order);
+      const sources = list.slice().sort((a, b) => Number(!!(b.item.direct || b.item.fetch || b.item.libraryId)) - Number(!!(a.item.direct || a.item.fetch || a.item.libraryId)) || a.site.order - b.site.order);
       const cover = list.find(e => /^data:image\//.test(e.item.cover || ''))?.item.cover || list.find(e => e.item.cover)?.item.cover;
       return { key:[...keys].sort()[0] || title, title, match, sources, cover, order };
     }).sort((a, b) => b.match - a.match || b.sources.length - a.sources.length || a.order - b.order);

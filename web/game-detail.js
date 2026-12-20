@@ -135,8 +135,21 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
    const button=document.createElement('button');
    button.type='button';button.className='detail-tool dh-secondary';
    button.textContent=({zh:'重新下载',en:'Download again',ja:'再ダウンロード'})[locale]||'Download again';
+   button.dataset.redownload='';
    button.setAttribute('aria-haspopup','dialog');
-   button.onclick=async()=>{button.disabled=true;try{await onRedownload(game.title);}catch{toast?.(({zh:'没能打开下载来源',en:'Could not open download sources',ja:'ダウンロード先を開けませんでした'})[locale]);}finally{button.disabled=false;}};
+   button.onclick=async()=>{button.disabled=true;try{
+    const origin=await api('remote_game_library',{operation:'redownload',gameId:id,check:true}).catch(()=>null);
+    if (origin?.possible) {
+     const queued=await api('remote_game_library',{operation:'redownload',gameId:id});
+     if (queued?.job?.id) {
+      button.textContent=({zh:'已加入下载',en:'Queued',ja:'ダウンロード待ち'})[locale];
+      button.removeAttribute('aria-haspopup');
+      button.dataset.queued='true';
+      return;
+     }
+    }
+    await onRedownload(game.title);
+   }catch{toast?.(({zh:'没能打开下载来源',en:'Could not open download sources',ja:'ダウンロード先を開けませんでした'})[locale]);}finally{button.disabled=button.dataset.queued==='true';}};
    locate.closest('.dh-primary-group').after(button);
   }
  }
