@@ -70,11 +70,17 @@ body.megulit-cover-hidden .megulit-cover-frame{display:none}
 .megulit-cover-frame[data-grab]>span{pointer-events:auto;cursor:var(--mg-cursor-move,move);touch-action:none}
 .megulit-cover-grips{position:fixed;left:0;top:0;width:0;height:0;z-index:21;pointer-events:none;--cf-radius:0px}
 .megulit-cover-grips[hidden]{display:none}
-.megulit-cover-grips>u{position:absolute;touch-action:none;pointer-events:auto}
-.megulit-cover-grips>u[data-edge=n],.megulit-cover-grips>u[data-edge=s]{left:12px;right:12px;height:8px;cursor:var(--mg-cursor-resize-ns,ns-resize)}
-.megulit-cover-grips>u[data-edge=w],.megulit-cover-grips>u[data-edge=e]{top:12px;bottom:12px;width:8px;cursor:var(--mg-cursor-resize-ew,ew-resize)}
+.megulit-cover-grips>u,.megulit-cover-grips>[data-move]{position:absolute;touch-action:none;pointer-events:auto;display:grid;place-items:center}
+.megulit-cover-grips>[data-move]{left:18px;top:50%;margin-top:-12px;width:24px;height:24px;cursor:var(--mg-cursor-move,move)}
+.megulit-cover-grips svg{position:absolute;width:16px;height:16px;color:#fff1d5;background:#271e20dc;border-radius:50%;pointer-events:none;box-shadow:0 0 0 1px #f3ce8f88}
+.megulit-cover-grips>[data-move] svg{width:22px;height:22px}
+.megulit-cover-grips>:hover svg,.megulit-cover-grips>:active svg{background:#9d3143;color:white}
+.megulit-cover-grips>u[data-edge=n] svg{top:1px}.megulit-cover-grips>u[data-edge=s] svg{bottom:1px}
+.megulit-cover-grips>u[data-edge=w] svg{left:1px}.megulit-cover-grips>u[data-edge=e] svg{right:1px}
+.megulit-cover-grips>u[data-edge=n],.megulit-cover-grips>u[data-edge=s]{left:18px;right:18px;height:12px;cursor:var(--mg-cursor-resize-ns,ns-resize)}
+.megulit-cover-grips>u[data-edge=w],.megulit-cover-grips>u[data-edge=e]{top:18px;bottom:18px;width:12px;cursor:var(--mg-cursor-resize-ew,ew-resize)}
 .megulit-cover-grips>u[data-edge=n]{top:0}.megulit-cover-grips>u[data-edge=s]{bottom:0}.megulit-cover-grips>u[data-edge=w]{left:0}.megulit-cover-grips>u[data-edge=e]{right:0}
-.megulit-cover-grips>u[data-edge=nw],.megulit-cover-grips>u[data-edge=ne],.megulit-cover-grips>u[data-edge=sw],.megulit-cover-grips>u[data-edge=se]{width:12px;height:12px;--cf-in:calc(var(--cf-radius) * .29)}
+.megulit-cover-grips>u[data-edge=nw],.megulit-cover-grips>u[data-edge=ne],.megulit-cover-grips>u[data-edge=sw],.megulit-cover-grips>u[data-edge=se]{width:18px;height:18px;--cf-in:calc(var(--cf-radius) * .29)}
 .megulit-cover-grips>u[data-edge^=n]:not([data-edge=n]){top:var(--cf-in)}.megulit-cover-grips>u[data-edge^=s]:not([data-edge=s]){bottom:var(--cf-in)}
 .megulit-cover-grips>u[data-edge$=w]:not([data-edge=w]){left:var(--cf-in)}.megulit-cover-grips>u[data-edge$=e]:not([data-edge=e]){right:var(--cf-in)}
 .megulit-cover-grips>u[data-edge=nw],.megulit-cover-grips>u[data-edge=se]{cursor:var(--mg-cursor-resize-nwse,nwse-resize)}
@@ -124,6 +130,12 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
  /* 2026-12-19 (owner): the frame of 模糊背景 / 玻璃面板 is sized by its four edges and four corners while Alt+T is open */
  const edges=['n','s','w','e','nw','ne','sw','se'].map(k=>{const u=document.createElement('u');u.dataset.edge=k;return u;});
  frame.append(pic,tone,hit);const grips=document.createElement('div');grips.className='megulit-cover-grips';grips.setAttribute('aria-hidden','true');grips.hidden=true;grips.append(...edges);
+ const mover=document.createElement('i');mover.dataset.move='';grips.append(mover);
+ for(const el of [...edges,mover]){
+  const k=el.dataset.edge,angle=({n:90,s:90,nw:45,se:45,ne:-45,sw:-45})[k]||0;
+  const arrow='<path d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4"/>';
+  el.innerHTML='<svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><g transform="rotate('+angle+' 12 12)">'+arrow+'</g>'+(!k?'<g transform="rotate(90 12 12)">'+arrow+'</g>':'')+'</svg>';
+ }
  /* over the line (z 20): an edge under the line's first row is still taken; only the 8 px rims take the pointer */
  {const host=document.getElementById('reader-host')||document.body;host.prepend(frame);host.append(grips);}
 
@@ -392,6 +404,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
  function hide(){if(frame.hidden)return;if('shown' in frame.dataset){delete frame.dataset.shown;leaving=performance.now();window.__megulitHitRegionsRefresh?.(true);return;}
   if(performance.now()-leaving>=180){frame.hidden=true;rect=null;window.__megulitHitRegionsRefresh?.(true);}}
  function tick(){
+  if(drag)return;
   const now=performance.now(),want=wanted();if(want)lastWanted=now;else if(prefs().coverFrame!==true)lastWanted=0; /* turned off: at once, not after the gap between two lines */
   watch();
   const shown=look==='inplace'&&!frame.hidden;
@@ -446,7 +459,17 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   if(on!==('grab' in frame.dataset)){if(on)frame.dataset.grab='';else delete frame.dataset.grab;window.__megulitHitRegionsRefresh?.(true);}grip();}
  /* the edges lie on the frame's own box (without its fades), over the line */
  function grip(){if(drag?.size)return;const on='grab' in frame.dataset&&!frame.hidden&&!!rect;if(grips.hidden===on)grips.hidden=!on;if(!on)return;
-  for(const [k,v] of [['left',rect.left],['top',rect.top],['width',rect.width],['height',rect.height]])css(grips,k,Math.round(v)+'px');css(grips,'--cf-radius',frame.style.getPropertyValue('--cf-radius'));}
+  for(const [k,v] of [['left',rect.left],['top',rect.top],['width',rect.width],['height',rect.height]])css(grips,k,Math.round(v)+'px');css(grips,'--cf-radius',frame.style.getPropertyValue('--cf-radius'));
+  const c=b.gameArea?.();if(!c||drag)return;
+  for(const [k,dim] of [['W','width'],['H','height']]){
+   const f=bound?.card.querySelector('[name=galCoverFrame'+k+']');if(!f||!c[dim])continue;
+   if(prefs()['coverFrame'+k]){delete f.dataset.sceneSize;continue;}
+   const pct=String(Math.min(100,Math.round(rect[dim]*1000/c[dim])/10));
+   if(f.value!==pct)f.value=pct;
+   f.dataset.sceneSize=f.value;
+   const out=f.previousElementSibling;if(out&&out.value!==pct+'%')out.value=pct+'%';
+  }
+ }
  /* 2026-12-19 live test (owner, WHITE ALBUM2 (白色相簿2), 玻璃面板 dragged in Alt+T: 「卡爆了」, the game went black, the panel's
     edge in steps): every pointer move wrote both fields, and each of their input and change events ran Alt+T's whole preview
     (every setting read and applied again, sent to the host), the frame was laid out again, its glass read moved (the bridge read
@@ -454,7 +477,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
     drawn in the region of a move before). A drag now only moves: the frame by translate and the line by its shift, at most once
     a frame; the window region is the whole layer for the gesture (as for a dragged Alt+T) and the glass read stays where it was,
     its picture riding along. On release the fields are written once and the frame is laid out, read and reported once. */
-  hit.addEventListener('pointerdown',event=>{
+  for(const hit of [frame.querySelector('span'),mover])hit.addEventListener('pointerdown',event=>{
   const card=bound?.card,c=b.gameArea?.();if(!('grab' in frame.dataset)||event.button!==0||!card||!c||drag)return;
   const fx=card.querySelector('[name=galCoverFrameX]'),fy=card.querySelector('[name=galCoverFrameY]');if(!fx||!fy)return;
   event.preventDefault();event.stopPropagation();hit.setPointerCapture?.(event.pointerId);
@@ -579,6 +602,45 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   card.querySelector('[data-cover-default]')?.addEventListener('click',()=>put(select,''),o);
   picker?.addEventListener('input',event=>{event.stopPropagation();put(hidden,picker.value);},o);
   card.querySelector('[data-cover-tint-game]')?.addEventListener('click',()=>{if(tint&&picker)picker.value=hex(tint);put(hidden,'');},o);
+  const fields=[...card.querySelectorAll('[data-cover-move] input')];
+  const reset=card.querySelector('[data-cover-auto]');
+  reset?.addEventListener('click',()=>{for(const f of fields.slice(2)){delete f.dataset.sceneSize;f.value='0';}put(fields[2],'0');},o);
+  // During a slider gesture keep the sampled glass and only resize the painted rectangle.
+  // One input on release updates layout, text, hit regions and the native preview together.
+  for(const f of fields){
+   f.addEventListener('input',()=>{delete f.dataset.sceneSize;},o);
+   f.addEventListener('pointerdown',ev=>{
+    const c=b.gameArea?.();if(drag||!rect||frame.hidden||!c||ev.button!==0)return;
+    const initial=Number(f.value),box={...rect},wasAuto=f.dataset.sceneSize;
+    const x=frame.offsetLeft,y=frame.offsetTop,w=frame.offsetWidth,h=frame.offsetHeight;
+    const axis=f.name.slice(-1),scale=(axis==='W'||axis==='X'?c.width:c.height)/100;
+    const listeners=new AbortController(),opts={signal:listeners.signal},id=ev.pointerId;
+    const paint=()=>{
+     drag.frame=0;const delta=(Number(f.value)-initial)*scale;
+     const dw=axis==='W'?delta:0,dh=axis==='H'?delta:0;
+     const dx=axis==='X'?delta:-dw/2,dy=axis==='Y'?delta:-dh/2;
+     for(const [node,l,t,a,b] of [[frame,x,y,w,h],[grips,box.left,box.top,box.width,box.height]]){
+      css(node,'left',Math.round(l+dx)+'px');css(node,'top',Math.round(t+dy)+'px');
+      css(node,'width',Math.max(1,Math.round(a+dw))+'px');css(node,'height',Math.max(1,Math.round(b+dh))+'px');
+     }
+     drag.dx=dx;drag.dy=dy;moved(lastShift);
+    };
+    const end=e=>{
+     if(e.pointerId!=null&&e.pointerId!==id)return;
+     listeners.abort();if(drag.frame)cancelAnimationFrame(drag.frame);
+     drag=null;delete frame.dataset.dragging;
+     if(e.type==='pointercancel'||Number(f.value)===initial){f.value=String(initial);if(wasAuto)f.dataset.sceneSize=wasAuto;}
+     else f.dispatchEvent(new Event('input',{bubbles:true}));
+     tick();window.__megulitHitRegionsRefresh?.(true);
+    };
+    drag={size:true,glass:b.coverFrameGlass(),dx:0,dy:0,frame:0};frame.dataset.dragging='';
+    window.__megulitHitRegionsRefresh?.(true);
+    f.addEventListener('input',e=>{e.stopPropagation();if(!drag.frame)drag.frame=requestAnimationFrame(paint);},opts);
+    f.addEventListener('change',e=>e.stopPropagation(),opts);
+    for(const name of ['pointerup','pointercancel','blur'])window.addEventListener(name,end,{...opts,capture:true});
+    controller.signal.addEventListener('abort',()=>end({type:'pointercancel'}),opts);
+   },o);
+  }
   const later=()=>requestAnimationFrame(()=>{tick();paintCard();});
   card.addEventListener('input',later,o);card.addEventListener('change',later,o);
   addEventListener('megulit-language-change',paintCard,o);

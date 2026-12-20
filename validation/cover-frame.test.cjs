@@ -609,6 +609,10 @@ test('cover mode size: an edge or a corner sizes the frame, the far edge stays, 
  await profile(page,{coverFrameArea:{client:[1280,720],x:228,y:540,w:796,h:130}});
  await prefs(page,{coverFrame:true,coverFrameLook:'panel'});
  await openOnMask(page);
+ const auto=await page.evaluate(()=>['W','H'].map(k=>{const f=document.querySelector('[name=galCoverFrame'+k+']');return [Number(f.value),f.previousElementSibling.textContent,window.__megulitChinese.galPreferences()['coverFrame'+k]];}));
+ assert.ok(auto.every(([v,label,stored])=>v>0&&label.includes('%')&&stored===0),'自动尺寸显示实际百分比，仍跟随场景 '+JSON.stringify(auto));
+ assert.equal(await page.evaluate(()=>document.querySelectorAll('.megulit-cover-grips [data-edge] svg').length),8);
+ assert.equal(await page.evaluate(()=>!!document.querySelector('.megulit-cover-grips [data-move] svg')),true);
  const handles=await page.evaluate(()=>[...document.querySelectorAll('.megulit-cover-grips>[data-edge]')].map(u=>{const r=u.getBoundingClientRect();
   return {edge:u.dataset.edge,cursor:getComputedStyle(u).cursor,reached:document.elementFromPoint(r.width>24?r.left+24:r.left+r.width/2,r.height>24?r.top+24:r.top+r.height/2)===u,box:{x:r.left+r.width/2,y:r.top+r.height/2,w:r.width,h:r.height}};}));
  assert.deepEqual(handles.map(h=>h.edge).sort(),['e','n','ne','nw','s','se','sw','w'],'four edges and four corners');
