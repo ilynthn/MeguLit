@@ -284,9 +284,10 @@ html .hd.hd [lang]{--g-zh:var(--nav-sans)}
 .hd .hd-hit .hd-mini{margin:12px 0 0}
 
 /* 下载源 */
-.hd-pop{position:absolute;z-index:20;display:grid;grid-template-rows:minmax(0,1fr) auto auto;gap:12px;max-height:480px;padding:16px;border-radius:16px;border:1px solid color-mix(in srgb,var(--hd-ink) 16%,transparent);
+.hd-pop{position:fixed;inset:auto;margin:0;box-sizing:border-box;grid-template-rows:minmax(0,1fr) auto auto;gap:12px;max-height:480px;padding:16px;border-radius:16px;border:1px solid color-mix(in srgb,var(--hd-ink) 16%,transparent);
  background:color-mix(in srgb,var(--mgc-plate,#191315) 86%,transparent);-webkit-backdrop-filter:blur(24px) saturate(1.4);backdrop-filter:blur(24px) saturate(1.4);box-shadow:0 24px 64px rgb(0 0 0 / .45);
- animation:hd-pop .18s cubic-bezier(.2,.8,.2,1)}
+ color:var(--hd-ink);animation:hd-pop .18s cubic-bezier(.2,.8,.2,1)}
+.hd-pop:popover-open{display:grid}
 @keyframes hd-pop{from{opacity:0;transform:translateY(-4px)}}
 .hd-pop-list{min-height:0;overflow-y:auto;display:grid;gap:16px;scrollbar-width:thin}
 .hd-pop-list:empty{display:none}

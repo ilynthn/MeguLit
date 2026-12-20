@@ -5,9 +5,12 @@ const {relativeURL}=require('./paths.cjs');
 const {provider}=require('./providers.cjs');
 
 async function detect(service,request) {
-  const test=async (protocol,address,overrides={})=>{
+  /* a site read through the built-in browser gets no overall limit: its reads wait their turn in the one background session
+     (a 聚合搜索 just before keeps it busy for a while) and may pop a check window, and each read is already bounded
+     (site-browser.cjs). The old 20 s counted that wait, ran out before the site was even asked and read as 连不上服务器 (12-19 店主：kungal) */
+  const test=async (protocol,address,overrides={},{browser=false}={})=>{
     const config=service.authorize(settings({...request,protocol,address,...overrides}));
-    const source=await service.open(config,AbortSignal.timeout(20000));
+    const source=await service.open(config,browser?undefined:AbortSignal.timeout(20000));
     for await (const row of source.list('/')) break;
     return config;
   };
@@ -23,7 +26,7 @@ async function detect(service,request) {
     url.protocol='https:'; url.search=''; url.hash='';
     if (known.driver==='browser') url.pathname='/';
     if (!siteSupported(url.href)) throw error('ADDRESS');
-    return test('site-index',url.href,{auth:'none',username:'',secret:''});
+    return test('site-index',url.href,{auth:'none',username:'',secret:''},{browser:known.driver==='browser'});
   }
   if (service.sites?.state?.().sites.some(s=>s.hosts.includes(url.hostname.replace(/^www\./,'')))) throw error('SITEINDEX');
   const cfg=settings({protocol:'http-index',address,allowHttp:request.allowHttp});

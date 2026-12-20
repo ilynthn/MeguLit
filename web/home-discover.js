@@ -30,7 +30,7 @@ const W={
   ok:'已适配',okTip:'MeguLit 已经适配这部',score:(r,v)=>`VNDB ${r}，${v>=1e4?`${Math.round(v/1e3)/10} 万`:v}人评分`,list:'、',join:'，',
   offline:'连不上 VNDB，过一会儿再打开首页试试',local:'库里',seed:'The Seed 是什么',downloading:p=>`下载中 ${p}%`,queued:'排队中',done:'下载完成',failed:'下载失败',
   finding:'正在找下载源…',progress:(a,b)=>`正在找下载源，${a} / ${b} 个站`,found:n=>`找到 ${n} 个`,none:'下载站里没找到这部',japanese:'日文原版',chineseEd:'中文版',
-  get:'下载',open:'打开',sites:'去下载站里找',close:'关闭'},
+  get:'下载',open:'查看文件',sites:'去下载站里找',close:'关闭'},
  en:{parts:'Sections',part:{game:'Games',novel:'Novels',manga:'Manga'},search:{game:'Search games',novel:'Search novels',manga:'Search manga'},play:'Play',download:'Download',
   read:{novel:'Read online',manga:'Read online'},wish:'Add to library',inLib:'In library',wishFail:"Couldn't add it. Try again in a moment.",bhot:'Popular',bfresh:'Newest',btop:'Top rated',
   bscore:(r,v)=>`Bangumi ${r}${v?` from ${v.toLocaleString('en')} ratings`:''}`,bgenres:{romance:'Romance',fantasy:'Fantasy',school:'School',scifi:'Sci-fi',mystery:'Mystery',action:'Action',daily:'Slice of life'},
@@ -38,7 +38,7 @@ const W={
   ok:'Supported',okTip:'MeguLit supports this game',score:(r,v)=>`VNDB ${r} from ${v.toLocaleString('en')} ratings`,list:', ',join:'. ',
   offline:'Could not reach VNDB. Open the home page again in a moment.',local:'In your library',seed:'What is The Seed',downloading:p=>`Downloading ${p}%`,queued:'Queued',done:'Downloaded',failed:'Download failed',
   finding:'Looking for downloads…',progress:(a,b)=>`Looking for downloads, ${a} of ${b} sites`,found:n=>`${n} found`,none:'No download site has this one',japanese:'Japanese original',chineseEd:'Chinese',
-  get:'Download',open:'Open',sites:'Search the download sites',close:'Close'},
+  get:'Download',open:'Browse files',sites:'Search the download sites',close:'Close'},
  ja:{parts:'カテゴリ',part:{game:'ゲーム',novel:'小説',manga:'漫画'},search:{game:'ゲームを検索',novel:'小説を検索',manga:'漫画を検索'},play:'プレイ',download:'ダウンロード',
   read:{novel:'オンラインで読む',manga:'オンラインで読む'},wish:'ライブラリに追加',inLib:'ライブラリにあります',wishFail:'追加できませんでした。しばらくしてからもう一度お試しください',bhot:'人気',bfresh:'新作',btop:'高評価',
   bscore:(r,v)=>`Bangumi ${r}${v?`（${v}人）`:''}`,bgenres:{romance:'恋愛',fantasy:'ファンタジー',school:'学園',scifi:'SF',mystery:'ミステリー',action:'バトル',daily:'日常'},
@@ -46,7 +46,7 @@ const W={
   ok:'対応済み',okTip:'MeguLit が対応しています',score:(r,v)=>`VNDB ${r}（${v>=1e4?`${Math.round(v/1e3)/10}万`:v}人）`,list:'・',join:'、',
   offline:'VNDB につながりません。しばらくしてからもう一度開いてください',local:'ライブラリ',seed:'The Seed とは',downloading:p=>`ダウンロード中 ${p}%`,queued:'待機中',done:'ダウンロード完了',failed:'ダウンロード失敗',
   finding:'ダウンロード先を探しています…',progress:(a,b)=>`ダウンロード先を探しています（${a} / ${b} サイト）`,found:n=>`${n} 件`,none:'どのサイトにも見つかりません',japanese:'日本語版',chineseEd:'中国語版',
-  get:'ダウンロード',open:'開く',sites:'ダウンロードサイトで探す',close:'閉じる'}
+  get:'ダウンロード',open:'ファイルを見る',sites:'ダウンロードサイトで探す',close:'閉じる'}
 };
 export const homeWords=locale=>W[locale]||W.zh;
 /* 小说、漫画分区发牌前最多等前七部的作者、简介多久（毫秒）；测试把它调短，不用真等两秒半 */
@@ -359,40 +359,54 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
  cleanups.push(()=>{dealing++;cards?.stop();cards=null;asks.length=0;});
  showPart(part,true);
 
- /* 下载源：聚合搜索这部的名字，对得上的按发行版列出来；直链进下载队列，其余在 MeguLit 的窗口里打开 */
+ /* 下载源：直链进下载队列，原生目录列文件。下载按钮不打开普通网页。 */
  /* 连点两下「下载」：只有最后一次能打开弹窗 */
  let opening=0;
  async function openSources(anchor,w){
   closePop();const mine=++opening;
   const {aggregateSearch,openResult}=await import('./remote-aggregate.js');if(!alive()||mine!==opening)return;closePop();
-  const box=document.createElement('div');box.className='hd-pop';box.setAttribute('role','dialog');box.setAttribute('aria-label',w.title);
+  const box=document.createElement('div');box.className='hd-pop';box.popover='manual';box.setAttribute('role','dialog');box.setAttribute('aria-label',w.title);
   box.innerHTML=`<div class="hd-pop-list"></div><p class="hd-pop-line" role="status">${esc(t.finding)}</p><button type="button" class="hd-link" data-pop-sites>${esc(t.sites)}</button>`;
-  root.append(box);place(box,anchor);
+  root.append(box);box.showPopover();place(box,anchor);
   const search=aggregateSearch(api),list=box.querySelector('.hd-pop-list'),line=box.querySelector('.hd-pop-line'),groups=[];let total=0,done=0;
   const paint=finished=>{const g=sourceGroups(groups,w),n=g.ja.length+g.zh.length;
    list.innerHTML=[['ja',t.japanese],['zh',t.chineseEd]].filter(([k])=>g[k].length).map(([k,label])=>`<section><h3>${esc(label)}</h3>${g[k].slice(0,6).map(item=>
-    `<button type="button" class="hd-src" data-src="${esc(item.url)}"><span>${esc(item.site)}</span><small>${esc(item.name)}</small><em>${esc(item.direct||item.libraryId?t.get:t.open)}</em></button>`).join('')}</section>`).join('');
+    `<button type="button" class="hd-src" data-src="${esc(item.url)}"><span>${esc(item.site)}</span><small>${esc(item.name)}</small><em>${esc(item.direct||item.fetch||item.libraryId?t.get:t.open)}</em></button>`).join('')}</section>`).join('');
    list.querySelectorAll('[data-src]').forEach(b=>b.onclick=()=>{const item=[...g.ja,...g.zh].find(x=>x.url===b.dataset.src);if(item)choose(item);});
    line.textContent=finished?(n?t.found(n):t.none):total?t.progress(done,total):t.finding;place(box,anchor);};
   const choose=async item=>{const m=await import('./downloads-panel.js');
-   await openResult(item,{api,invoke,locale,line,askConsent:()=>m.ensureConsent({api,locale}),
+   await openResult(item,{api,invoke,locale,line,translated:editionOf(item.name,w.title)==='zh',nativeOnly:true,askConsent:()=>m.ensureConsent({api,locale}),
     onDownload:async job=>{if(job?.id)remember(w.vndb,job.id);watchDownloads();closePop();},
     onBrowse:async route=>{closePop();const {openRemoteGames}=await import('./remote-games.js');await openRemoteGames({api,invoke,locale,route,onOpenGame:id=>onDetail(id)});}});};
   box.querySelector('[data-pop-sites]').onclick=()=>{closePop();ctx.openRemoteStorage?.(w.title);};
-  pop={box,search};
+  pop={box,search,anchor};
   search.start(w.title,page=>{if(pop?.box!==box)return;groups.push(...(page.groups||[]));total=page.meta?.total||total;done=page.meta?.completed||done;paint(false);})
    .then(state=>{if(state==='done'&&pop?.box===box)paint(true);}).catch(()=>{if(pop?.box===box)paint(true);});
  }
- /* 弹窗挂在按钮下面；下面放不下就放到上面，高度不超出窗口 */
- function place(box,anchor){const r=root.getBoundingClientRect(),a=anchor.getBoundingClientRect(),view=main.getBoundingClientRect(),width=Math.min(480,r.width-48);
-  const below=view.bottom-a.bottom-24,above=a.top-view.top-24,up=below<240&&above>below,room=Math.max(200,Math.min(480,up?above:below));
-  box.style.width=width+'px';box.style.maxHeight=room+'px';box.style.left=Math.max(24,Math.min(a.left-r.left,r.width-width-24))+'px';
-  if(up){box.style.top='';box.style.bottom=(r.bottom-a.top+8)+'px';}else{box.style.bottom='';box.style.top=(a.bottom-r.top+8)+'px';}}
- function closePop(){if(!pop)return;pop.search.cancel();pop.box.remove();pop=null;}
+ /* The popover is in the top layer, outside the card transforms and stacking contexts, so it uses viewport coordinates. */
+ function place(box,anchor){
+  const a=anchor.getBoundingClientRect(),view=main.getBoundingClientRect();
+  const left=Math.max(0,view.left)+16,right=Math.min(innerWidth,view.right)-16;
+  const top=Math.max(0,view.top)+16,bottom=Math.min(innerHeight,view.bottom)-16;
+  const width=Math.max(0,Math.min(480,right-left)),below=bottom-a.bottom-8,above=a.top-top-8,up=below<240&&above>below;
+  box.style.width=width+'px';box.style.maxHeight=Math.max(0,Math.min(480,up?above:below))+'px';
+  box.style.left=Math.max(left,Math.min(a.left,right-width))+'px';
+  if(up){box.style.top='auto';box.style.bottom=(innerHeight-a.top+8)+'px';}
+  else{box.style.bottom='auto';box.style.top=(a.bottom+8)+'px';}
+ }
+ function closePop(){if(!pop)return;const {search,box}=pop;pop=null;search.cancel();box.hidePopover();box.remove();}
+ const reposition=()=>{
+  if(!pop)return;
+  const {box,anchor}=pop,r=anchor.getBoundingClientRect(),v=main.getBoundingClientRect();
+  if(!anchor.isConnected||r.bottom<=v.top||r.top>=v.bottom){closePop();return;}
+  place(box,anchor);
+ };
  const outside=e=>{if(pop&&!pop.box.contains(e.target)&&!e.target.closest?.('[data-get]'))closePop();};
  const escape=e=>{if(e.key==='Escape'&&pop){e.stopPropagation();closePop();}};
  document.addEventListener('pointerdown',outside,true);document.addEventListener('keydown',escape,true);
- cleanups.push(()=>{document.removeEventListener('pointerdown',outside,true);document.removeEventListener('keydown',escape,true);closePop();});
+ main.addEventListener('scroll',reposition,{passive:true});window.addEventListener('resize',reposition);
+ cleanups.push(()=>{document.removeEventListener('pointerdown',outside,true);document.removeEventListener('keydown',escape,true);
+  main.removeEventListener('scroll',reposition);window.removeEventListener('resize',reposition);closePop();});
 
  /* 从首页开始的下载（记着下载队列给的任务 id）：只在有这样的下载时才问下载页的任务，卡片和推荐上显示进度 */
  const states=new Map();

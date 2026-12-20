@@ -265,7 +265,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  await shot('sources');
  assert.equal(await evaluate(`document.querySelectorAll('.hd-pop').length`),1,'连点两下只开一个弹窗');
  const pop=await evaluate(`(()=>[...document.querySelectorAll('.hd-pop section')].map(s=>[s.querySelector('h3').textContent,[...s.querySelectorAll('.hd-src')].map(b=>[b.querySelector('span').textContent,b.querySelector('em').textContent])]))()`);
- assert.deepEqual(pop,[['日文原版',[['真红小站','下载']]],['中文版',[['鲲Galgame','打开']]]],'按发行版分开，对不上名字的不列');
+ assert.deepEqual(pop,[['日文原版',[['真红小站','下载']]],['中文版',[['鲲Galgame','查看文件']]]],'按发行版分开，对不上名字的不列');
  await evaluate(`document.querySelector('.hd-pop .hd-src').click()`);
  await until(`!document.querySelector('.hd-pop')&&/下载中 50%/.test(document.querySelector('.hc-card.is-info .hd-state')?.textContent||'')`,'按任务 id 认出这次下载（文件名和显示名不同）');
  assert.ok(requests.includes('aggregate_download'));
