@@ -137,14 +137,20 @@ republish the previous reviewed manifest. Clients can cache a successful respons
 ## 3. Website (Worker with static assets)
 
 Wrangler's `pages project create` now makes a Worker instead of a Pages project, so the site is deployed as a Worker
-that serves `site/public/` (`_headers` and `404.html` work the same). Refresh the generated data first, then deploy
+that serves `site/public/` (`_headers` and `404.html` work the same). Deploy from the repository root
 with the config named explicitly; without `-c`, Wrangler may generate a new config in the repository root and
 deploy the wrong folder:
 
 ```bash
-node site/tools/gen-data.mjs
 npx wrangler deploy -c site/wrangler.toml
 ```
+
+The Wrangler build hook also runs when deploying from `site/` with `npx wrangler deploy`. It regenerates
+`data/engines.json`, `data/latest.json` and `data/releases.json` before upload. Both release snapshots use the
+same public, stable app releases from GitHub. If a request fails or no valid current package is available,
+the build stops before upload. Retry the deployment once the issue is resolved. An optional `GITHUB_TOKEN`
+raises the API rate limit. For local engine data only, run `node site/tools/gen-data.mjs --offline`
+from the root. This does not bypass the deployment check.
 
 `site/wrangler.toml` declares `megulit.com` and `www.megulit.com` as custom domains, so Cloudflare creates the DNS
 records and issues and renews the HTTPS certificates. On Windows PowerShell use `npx.cmd` if `npx.ps1` is blocked.

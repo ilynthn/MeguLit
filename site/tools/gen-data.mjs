@@ -12,7 +12,6 @@ import { pickAsset, shapeSiteLatest, shapeReleases, REPO } from '../mirror/src/r
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const out = path.join(root, 'site', 'public', 'data');
-fs.mkdirSync(out, { recursive: true });
 
 // ---- engines ---------------------------------------------------------------------------------------------------------
 // The engine list lives in services/original-engines/registry.cjs (core/library.cjs only re-exports it).
@@ -60,21 +59,62 @@ const engines = {
   detected: detected.map(d => d.name),
   games: GAMES,
 };
-write('engines.json', engines);
+const files = { 'engines.json': engines };
 
 // ---- releases ----------------------------------------------------------------------------------------------------------
 if (!process.argv.includes('--offline')) {
   const headers = { 'user-agent': 'megulit-site-build', accept: 'application/vnd.github+json' };
   if (process.env.GITHUB_TOKEN) headers.authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
-  const list = await (await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=60`, { headers })).json();
-  if (!Array.isArray(list)) throw new Error('GitHub API: ' + JSON.stringify(list).slice(0, 200));
-  const latest = list.filter(r => !r.draft && !r.prerelease && pickAsset(r))
-    .sort((a, b) => String(b.published_at).localeCompare(String(a.published_at)))[0];
-  write('latest.json', shapeSiteLatest(latest, { syncedAt: new Date().toISOString() }));
-  write('releases.json', shapeReleases(list));
+  const list = [];
+  const signal = AbortSignal.timeout(60000);
+  // Drafts can fill a whole page when the build has a token. Never send it to a URL from a response.
+  for (let page = 1; ; page++) {
+    const response = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=100&page=${page}`, { headers, signal });
+    if (!response.ok) throw new Error(`GitHub releases request failed (HTTP ${response.status})`);
+    const rows = await response.json();
+    if (!Array.isArray(rows) || !rows.length) throw new Error('Expected a non-empty GitHub releases page');
+    for (const row of rows) {
+      if (row?.draft || row?.prerelease) continue;
+      if (row?.draft !== false || row.prerelease !== false || !Array.isArray(row.assets) ||
+          typeof row.tag_name !== 'string' || !row.tag_name.trim() || !Number.isFinite(Date.parse(row.published_at))) {
+        throw new Error('Invalid GitHub release metadata');
+      }
+      if (pickAsset(row)) list.push(row);
+    }
+    if (!response.headers.get('link')?.includes('rel="next"')) break;
+  }
+  const releases = shapeReleases(list);
+  const latest = list.find(row => row.tag_name === releases[0]?.tag);
+  const snapshot = shapeSiteLatest(latest, { syncedAt: new Date().toISOString() });
+  if (!snapshot.sha256 || !Number.isSafeInteger(snapshot.size) || snapshot.size <= 0 ||
+      latest.assets.some(a => a?.name?.startsWith('next-MeguLit-'))) {
+    throw new Error('Latest release package is incomplete');
+  }
+  files['latest.json'] = snapshot;
+  files['releases.json'] = releases;
 }
 
-function write(name, value) {
-  fs.writeFileSync(path.join(out, name), JSON.stringify(value, null, 1) + '\n');
-  console.log('wrote', path.relative(root, path.join(out, name)));
+// Stage every file before touching the current snapshots. A failed build must never proceed to upload.
+fs.mkdirSync(out, { recursive: true });
+const stage = fs.mkdtempSync(path.join(root, 'site', '.build-'));
+const replaced = new Map();
+try {
+  for (const [name, value] of Object.entries(files)) {
+    fs.writeFileSync(path.join(stage, name), JSON.stringify(value, null, 1) + '\n');
+  }
+  for (const name of Object.keys(files)) {
+    const target = path.join(out, name);
+    const previous = fs.existsSync(target) ? fs.readFileSync(target) : null;
+    fs.renameSync(path.join(stage, name), target);
+    replaced.set(target, previous);
+    console.log('wrote', path.relative(root, target));
+  }
+} catch (error) {
+  for (const [target, previous] of replaced) {
+    if (previous === null) fs.unlinkSync(target);
+    else fs.writeFileSync(target, previous);
+  }
+  throw error;
+} finally {
+  fs.rmSync(stage, { recursive: true, force: true });
 }
