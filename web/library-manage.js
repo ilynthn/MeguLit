@@ -3,6 +3,7 @@
    搜索沿用 app.js 的 #game-search，同一个输入同时驱动本地与在线结果。详情由 registerLibraryDetail 注册。
    筛选条件和动态收藏夹共用 library-filters.js，排序、分组与合并由 library-manage-model.js 负责。 */
 import { SCOPES, SORTS, GROUPINGS, COVER_SIZES, clampCoverSize, compareBy, groupByPlay, groupByKind, playGroupName, gridEntries, groupEntries, scopePasses, SIDE_SPANS, SIDE_WIDTH, clampSideWidth, savedSideWidth, nearestSpan } from './library-manage-model.js';
+import { originalCoverSource } from './cover-smooth.js';
 import { bindPaneResize } from './pane-resize.js';
 import { appliedFilters, removeFilter, clearFilters, toggleFilter, libraryFilterOptions, filterSnapshot, applyFilters, passesFilters, filterMessages, gameFacets, parseMonth, setReleaseRange } from './library-filters.js';
 import { embedStatus } from './embed-status.js';
@@ -245,7 +246,7 @@ function lazyCovers(root, scroller, coverOf, previous) {
   const io = new IntersectionObserver(items => { for (const item of items) if (item.isIntersecting) { io.unobserve(item.target); load(item.target); } }, { root: scroller, rootMargin: '480px 0px' });
   root.querySelectorAll('img[data-cover]').forEach(img => {
     const id = img.dataset.cover, old = previous.get(id)?.pop();
-    if (old && old.getAttribute('src') === coverOf(id)) {
+    if (old && originalCoverSource(old) === coverOf(id)) {
       img.replaceWith(old);
       fitCover(old);
     } else io.observe(img);

@@ -9,6 +9,7 @@
    registerLibraryProvider({ id, name, search(query, { api, signal, emit }) }), emit(groups) taking the same site groups
    ({ name, tags, items:[{ name, url, direct } | { name, libraryId, path }], error }). */
 import { aggregateWords, aggregateProblem, siteResults, openResult, aggregateIcon } from './remote-aggregate.js';
+import { observeCover } from './cover-smooth.js';
 import { libraryArt } from './library-art.js';
 import { createUnifiedSearch, searchBookSource } from './novel-search.js';
 import { createDownloadStore } from './novel-downloads.js';
@@ -56,7 +57,9 @@ function gamePreviews(api, games) {
         image.onload = () => {
           if (!target.isConnected || loadedArt) return;
           loadedArt = wide;
+          image.onload = null;
           target.replaceChildren(image);
+          observeCover(image);
         };
         image.src = src;
       };
