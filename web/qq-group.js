@@ -46,13 +46,14 @@ export async function joinQQGroup({api,locale,toast,copy=clipboard}){
    click elsewhere close a pinned card. The Alt+T 关于 page passes its own trigger, hover:false (click only), the card
    element it moved out of the panel (card) and place(card,trigger), which puts it inside the game window. */
 export function wireQQCard(anchor,{api,locale,toast,copy=clipboard,doc=anchor.ownerDocument,trigger='.qq-pill',hover=true,card=anchor.querySelector('.qq-card'),place=null}){
- const pill=anchor.querySelector(trigger),t=qqWords(locale);let pinned=false,timer=0,open=false;
+ const pill=anchor.querySelector(trigger),t=qqWords(locale),popover=card.hasAttribute('popover');let pinned=false,timer=0,open=false;
+ const hide=()=>{if(open)return;if(popover&&card.matches(':popover-open'))card.hidePopover();card.hidden=true;};
  /* closing plays the card's own transition back and hides it when that ends; opening again meanwhile turns the same
     transition round from where it is (2026-12-04 owner: 拿走就直接硬切消失) */
  const show=on=>{clearTimeout(timer);if(open===on)return;open=on;pill.setAttribute('aria-expanded',String(on));
-  if(on){card.hidden=false;place?.(card,pill);requestAnimationFrame?.(()=>{if(open)card.classList.add('qq-card-in');});return;}
+  if(on){card.hidden=false;if(popover&&!card.matches(':popover-open'))card.showPopover();place?.(card,pill);requestAnimationFrame?.(()=>{if(open)card.classList.add('qq-card-in');});return;}
   card.classList.remove('qq-card-in');pinned=false;
-  Promise.all((card.getAnimations?.()||[]).map(a=>a.finished)).then(()=>{if(!open)card.hidden=true;},()=>{});};
+  Promise.all((card.getAnimations?.()||[]).map(a=>a.finished)).then(hide,hide);};
  if(hover){anchor.addEventListener('pointerenter',()=>show(true));
   anchor.addEventListener('pointerleave',()=>{if(!pinned){clearTimeout(timer);timer=setTimeout(()=>show(false),260);}});}
  pill.addEventListener('click',()=>{if(!open||!pinned){pinned=true;show(true);}else show(false);});
@@ -63,4 +64,25 @@ export function wireQQCard(anchor,{api,locale,toast,copy=clipboard,doc=anchor.ow
  const key=e=>{if(e.key==='Escape'&&open){show(false);pill.focus();}};
  doc.addEventListener('pointerdown',outside,true);doc.addEventListener('keydown',key);
  return {show,stop:()=>{doc.removeEventListener('pointerdown',outside,true);doc.removeEventListener('keydown',key);clearTimeout(timer);}};
+}
+
+/* An out-of-flow QR card leaves the title bar and page geometry alone. */
+export function mountTitlebarQQ(before,{api,locale,esc,toast}){
+ before.insertAdjacentHTML('beforebegin',qqPillHTML(locale,esc));
+ const anchor=before.previousElementSibling;
+ anchor.classList.add('qq-titlebar');
+ const pill=anchor.querySelector('.qq-pill'),card=anchor.querySelector('.qq-card');
+ pill.removeAttribute('title');
+ card.popover='manual';
+ function place(){
+  const r=pill.getBoundingClientRect(),w=card.offsetWidth,h=card.offsetHeight,edge=8;
+  const left=Math.max(edge,Math.min(r.left+(r.width-w)/2,innerWidth-w-edge));
+  const top=Math.max(edge,Math.min(r.bottom+edge,innerHeight-h-edge));
+  card.style.left=left+'px';card.style.top=top+'px';
+ }
+ const resize=()=>{if(card.matches(':popover-open'))place();};
+ addEventListener('resize',resize);
+ anchor.onmousedown=anchor.ondblclick=event=>event.stopPropagation();
+ const wire=wireQQCard(anchor,{api,locale,toast,card,place});
+ return {stop(){removeEventListener('resize',resize);wire.stop();if(card.matches(':popover-open'))card.hidePopover();}};
 }

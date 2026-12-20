@@ -34,6 +34,12 @@ html body [data-cursor=resize-ew]{cursor:var(--mg-cursor-resize-ew,ew-resize)!im
 html body [data-cursor=resize-ns]{cursor:var(--mg-cursor-resize-ns,ns-resize)!important}
 html body [data-cursor=resize-nwse]{cursor:var(--mg-cursor-resize-nwse,nwse-resize)!important}
 html body [data-cursor=resize-nesw]{cursor:var(--mg-cursor-resize-nesw,nesw-resize)!important}
+/* Main-window resize handles use the same cursor family as clickable and draggable controls. */
+html body #app :is(.pos-rect,.anki-hud.editing .anki-hud-block){cursor:var(--mg-cursor-move)!important}
+html body #app :is(.lm-resize,.story-resize,.sc-grad-bar input[type=range],.pos-handle:is([data-handle=e],[data-handle=w]),.anki-hud .hud-handle:is([data-edge=e],[data-edge=w])){cursor:var(--mg-cursor-resize-ew)!important}
+html body #app :is(.pos-handle:is([data-handle=n],[data-handle=s]),.anki-hud .hud-handle:is([data-edge=n],[data-edge=s])){cursor:var(--mg-cursor-resize-ns)!important}
+html body #app :is(.window-corner:is(.corner-nw,.corner-se),.pos-handle:is([data-handle=nw],[data-handle=se]),.nv-comic-adjust button:is([data-corner=nw],[data-corner=se]),.anki-hud .hud-handle:is([data-edge=nw],[data-edge=se])){cursor:var(--mg-cursor-resize-nwse)!important}
+html body #app :is(.window-corner:is(.corner-ne,.corner-sw),.pos-handle:is([data-handle=ne],[data-handle=sw]),.nv-comic-adjust button:is([data-corner=ne],[data-corner=sw]),.anki-hud .hud-handle:is([data-edge=ne],[data-edge=sw])){cursor:var(--mg-cursor-resize-nesw)!important}
 /* Input/edit intent wins over parent drag or lookup affordances; no selection suppression */
 html body :is(input:not([type]),input:is([type=text],[type=search],[type=email],[type=password],[type=url],[type=tel],[type=number]),textarea,[contenteditable=""],[contenteditable=true],[contenteditable=plaintext-only],[data-cursor=text]),html body :is([contenteditable=""],[contenteditable=true],[contenteditable=plaintext-only]):not([contenteditable=false]) *{cursor:var(--mg-cursor-text,text)!important}
 html body :is(button:disabled,input:disabled,select:disabled,[aria-disabled=true]){cursor:var(--mg-cursor-arrow,default)!important}

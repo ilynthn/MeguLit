@@ -28,7 +28,7 @@ const EASE='cubic-bezier(.22,1.06,.36,1)';
    换一张：收抽屉 → 翻回（新牌在中途开始翻）→ 落定 → 拉开，一共约 1.3 秒 */
 const FLIP_MS=600,CLOSE_MS=460,GROW='cubic-bezier(.5,0,.2,1)';
 const PAUSE_MS=100,DRAWER_MS=300,DRAWER='cubic-bezier(.16,1.1,.3,1)',SHUT_MS=180,SHUT='cubic-bezier(.55,0,.75,.25)';
-const CARD={w:336,h:448},DEAL_MS=760,DEAL_GAP=70,GATHER_MS=520,GATHER_GAP=50;
+const CARD={w:336,h:448},DEAL_MS=400,DEAL_GAP=20,GATHER_MS=360,GATHER_GAP=16;
 /* 发牌、收牌的路线（2026-12-18 店主：动画生硬，要像实体卡牌的手感）。发牌：牌从牌堆滑出去，起步快、像在桌面上摩擦着慢慢停下，不回弹；
    路上微微离开桌面（稍大一点、略往上拱），角度比位置晚一点摆正；离开牌堆后才开始翻，落位之前已经翻好。
    收牌反过来：先轻轻拿起，越滑越快，进牌堆前收住；先翻回背面再滑走。返回 [{x,y,r,s,ry}]，q 从 0 到 1 */
@@ -46,12 +46,16 @@ const HAND_TOP=32,HAND_ROOM=24,HAND_MAX=17;
 
 /* 截图排序：没检测到对话框的在前（检测只用缩略图，结果记住） */
 const boxed=new Map();
-export async function cleanFirst(w,fetchImage){
- const list=await Promise.all(w.shots.slice(0,6).map(async s=>{
-  if(!boxed.has(s.thumb)){let hit=false;const src=await fetchImage(s.thumb);
-   if(src){const img=new Image();img.src=src;try{await img.decode();hit=imageHasTextBox(img);}catch{}}boxed.set(s.thumb,hit);}
-  return [s,boxed.get(s.thumb)];}));
- return [...list.filter(x=>!x[1]),...list.filter(x=>x[1])].map(x=>x[0]);
+const matchesLocale=(lang,locale)=>!!lang&&(locale==='zh'?/^zh(?:-|$)/i.test(lang):lang===locale);
+export async function cleanFirst(w,fetchImage,locale){
+ const rank=s=>matchesLocale(s.lang,locale)?0:s.lang?2:1;
+ const candidates=[...w.shots].sort((a,b)=>rank(a)-rank(b)).slice(0,6);
+ const list=await Promise.all(candidates.map(async s=>{
+  if(!boxed.has(s.thumb)){const p=fetchImage(s.thumb).then(async src=>{if(!src)return null;
+   const img=new Image();img.src=src;try{await img.decode();return imageHasTextBox(img);}catch{return null;}});
+   boxed.set(s.thumb,p);p.then(hit=>{if(hit===null)boxed.delete(s.thumb);});}
+  const hit=await boxed.get(s.thumb);return {shot:s,order:[hit===true?1:0,rank(s)]};}));
+ return list.sort((a,b)=>a.order[0]-b.order[0]||a.order[1]-b.order[1]).map(x=>x.shot);
 }
 
 export function mountHomeCards(stage,o){
@@ -77,6 +81,14 @@ export function mountHomeCards(stage,o){
  stage.innerHTML=`<div class="hc-bg${book?' is-book':''}" aria-hidden="true"><img alt=""><img alt=""></div><div class="hc-table${book?' is-book':''}">${works.map(cardHTML).join('')}<div class="hc-deck" aria-hidden="true">${BACK.repeat(4)}</div>
   <button type="button" class="hc-nav is-prev" data-hc-step="-1" aria-label="${esc(w8.prev)}"><svg viewBox="0 0 20 32" aria-hidden="true"><path d="M14 4 4 16l10 12"/></svg></button><button type="button" class="hc-nav is-next" data-hc-step="1" aria-label="${esc(w8.next)}"><svg viewBox="0 0 20 32" aria-hidden="true"><path d="m6 4 10 12L6 28"/></svg></button>
   <div class="hc-dots">${works.map(w=>`<button type="button" class="hc-dot" data-hc-dot="${esc(key(w))}" aria-label="${esc(w.title)}" aria-current="false"></button>`).join('')}</div></div>`;
+ const previews=new Map();
+ function prepare(w){
+  if(book||!w)return;
+  if(!previews.has(key(w)))previews.set(key(w),cleanFirst(w,url=>fetchImage(url,true),locale));
+  return previews.get(key(w));
+ }
+ function prewarm(w){prepare(w)?.then(shots=>{if(alive()&&shots[0])fetchImage(shots[0].url,true);});}
+ prewarm(works[0]);
  const table=stage.querySelector('.hc-table'),cards=[...table.querySelectorAll('.hc-card')],deck=table.querySelector('.hc-deck');
  cards.forEach(card=>{const w=byId.get(card.dataset.hc);fetchImage(w.big||w.cover).then(src=>{if(src&&alive())card.querySelector('.hc-cover').src=src;});});
 
@@ -110,13 +122,16 @@ export function mountHomeCards(stage,o){
   if(book){const img=box.querySelector('.hc-shot');fetchImage(w.big||w.cover).then(src=>{if(src&&box.dataset.for===key(w)){img.src=src;img.classList.add('in');}});o.fill?.(w,box);
    (o.art?o.art(w):Promise.resolve(w.big||w.cover)).then(url=>{if(!url||!alive()||box.dataset.for!==key(w))return;box._art=url;if(card===cards[current])backdrop(url);});return;}
   o.paintStates();
-  cleanFirst(w,fetchImage).then(shots=>{if(!alive()||box.dataset.for!==w.vndb)return;box._shots=shots;
-   box.querySelectorAll('.hc-thumb img').forEach((img,k)=>{const s=shots[k];if(s)fetchImage(s.thumb).then(src=>{if(src&&box._shots===shots)img.src=src;});});pick(box,0);});
+  prepare(w).then(shots=>{if(!alive()||box.dataset.for!==w.vndb)return;box._shots=shots;pick(box,box._k||0);
+   box.querySelectorAll('.hc-thumb img').forEach((img,k)=>{const s=shots[k];if(s)fetchImage(s.thumb).then(src=>{if(src&&box._shots===shots)img.src=src;});});});
   api('home_synopsis',{vndb:w.vndb,title:w.title,latin:w.latin,locale}).then(s=>{const p=box.querySelector('.hc-syn');if(p&&box.dataset.for===w.vndb&&s?.text){p.textContent=plot(s.text);p.lang=s.lang||'';}}).catch(()=>{});}
  const faces=(card,open)=>{card.setAttribute('aria-pressed',String(open));card.querySelector('.dtv-back').setAttribute('aria-hidden',String(!open));card.querySelector('.dtv-front').setAttribute('aria-hidden',String(open));};
  /* 点小图换大图；背景跟着换（只跟翻开的那张：别的牌的截图晚到时不动背景） */
- function pick(box,k){const shots=box._shots||byId.get(box.dataset.for)?.shots||[],s=shots[k];if(!s)return;box._k=k;
-  const img=box.querySelector('.hc-shot');img.dataset.url=s.url;fetchImage(s.url).then(src=>{if(src&&img.dataset.url===s.url){img.src=src;img.classList.add('in');}});
+ function pick(box,k){const s=box._shots?.[k];box._k=k;if(!s)return;
+  const img=box.querySelector('.hc-shot');img.dataset.url=s.url;let complete=false;
+   const paint=src=>{if(src&&alive()&&img.dataset.url===s.url){img.src=src;img.classList.add('in');}};
+   fetchImage(s.thumb,true).then(src=>{if(!complete)paint(src);});
+   fetchImage(s.url,true).then(src=>{if(src){complete=true;paint(src);}});
   box.querySelectorAll('.hc-thumb').forEach((b,j)=>b.setAttribute('aria-current',String(j===k)));if(box.closest('.hc-card')===cards[current])backdrop(s.url);}
  /* 首页换分区会在同一个 stage 上重新发牌：监听挂在 stage 上，停的时候摘掉，不然一次点击会被每一手牌各处理一遍（Codex #2531 P2） */
  /* 主角牌两边的翻页箭头和下面一排小圆点（2026-12-18 店主：照 Steam 商店的精选推荐）：前后翻一部、点哪个点翻哪部，翻牌还是 choose 那一套 */
@@ -137,9 +152,9 @@ export function mountHomeCards(stage,o){
     栏宽放得下几张就摆几张（相邻至少 0.85 张宽），放不下的收在牌堆那儿不露出来。没翻开时整手都在这一排 */
  function poses(openIdx){const W=table.clientWidth,s=wide.hand,cw=CARD.w*s,ch=CARD.h*s,top=16+wide.h+HAND_TOP,out=[];
   const deg=Math.PI/180,ext=r=>(cw*Math.cos(r*deg)+ch*Math.sin(Math.abs(r)*deg))/2;
-  const hand=list=>{const cap=Math.max(1,Math.floor((W-cw)/(cw*.85))+1),shown=list.slice(0,cap),n=shown.length,half=Math.max(1,(n-1)/2),tilt=j=>(j-(n-1)/2)*3/half;
+  const hand=list=>{const cap=Math.max(1,Math.floor((W-cw)/(cw*.85))+1),shown=list.slice(0,cap),n=shown.length,half=Math.max(1,(n-1)/2),tilt=j=>(j-(n-1)/2)*.9/half;
    const x0=ext(tilt(0)),x1=W-ext(tilt(n-1));
-   shown.forEach((i,j)=>{const off=j-(n-1)/2;out[i]={x:n>1?x0+(x1-x0)*j/(n-1):W/2,y:top+ch/2+off*off*12/(half*half),r:tilt(j),s,z:10+j,size:CARD};});
+   shown.forEach((i,j)=>{const off=j-(n-1)/2;out[i]={x:n>1?x0+(x1-x0)*j/(n-1):W/2,y:top+ch/2+off*off*3.6/(half*half),r:tilt(j),s,z:10+j,size:CARD};});
    list.slice(cap).forEach(i=>{out[i]={x:W-cw,y:top+ch/2,r:0,s,z:1,size:CARD,spare:true};});};
   if(openIdx<0){hand(cards.map((_,i)=>i));return out;}
   hand(cards.map((_,i)=>i).filter(i=>i!==openIdx));
@@ -184,11 +199,12 @@ export function mountHomeCards(stage,o){
   else{const jobs=[];cards.forEach((c,k)=>{if(k!==i&&k!==prev)move(c,ps[k]);});
    if(prev>=0){jobs.push(close(cards[prev],ps[prev]));await wait(SHUT_MS+140);}
    if(alive())jobs.push(open(cards[i],ps[i]));await Promise.all(jobs);}
+  prewarm(works[(i+1)%works.length]);prewarm(works[(i+works.length-1)%works.length]);
   busy=false;if(resized&&alive()){resized=false;measure();place(poses(current),0);}if(want>=0){const k=want;want=-1;choose(k);}}
  table.addEventListener('click',e=>{if(e.target.closest('button'))return;const c=e.target.closest('.hc-card');if(c)choose(cards.indexOf(c));});
  table.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList?.contains('hc-card')){e.preventDefault();choose(cards.indexOf(e.target));}});
  /* 牌随鼠标倾斜的角度是别处的 0.35（2026-12-18 店主：主角卡倾角减弱 65%） */
- cards.forEach(c=>cleanups.push(cardify(c,{tilt:.35})));
+ cards.forEach(c=>cleanups.push(cardify(c,{tilt:.3,plunge:.3})));
 
  /* 发牌：从右下的牌堆沿 cardPath 滑到位置，路上从背面翻到正面 */
  function dealIn(el,from,to,delay){
@@ -200,7 +216,7 @@ export function mountHomeCards(stage,o){
  place(start,0);cards.forEach((c,i)=>dealIn(c,from,start[i],i*DEAL_GAP));
  const dealt=calm()?240:(cards.length-1)*DEAL_GAP+DEAL_MS+60;
  deck.animate([{opacity:1},{opacity:1,offset:.85},{opacity:0}],{duration:dealt,fill:'forwards'});
- const timer=setTimeout(()=>choose(0),dealt);cleanups.push(()=>clearTimeout(timer));
+ const timer=setTimeout(()=>{if(current<0)choose(0);},dealt);cleanups.push(()=>clearTimeout(timer));
  /* 收牌：首屏背景淡掉；等手上这次翻牌做完；翻开的那张收抽屉、翻回竖牌，再和其余的一起沿发牌的路线倒着飞回牌堆，路上翻到背面（右边的先走） */
  async function gather(){
   if(leaving||!alive())return;leaving=true;want=-1;clearTimeout(timer);bgUrl='';stage.querySelectorAll('.hc-bg img').forEach(i=>i.classList.remove('on'));while(busy&&alive())await wait(40);if(!alive())return;

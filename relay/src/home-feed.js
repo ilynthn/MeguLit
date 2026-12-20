@@ -13,7 +13,7 @@ const UA='ilynthn/MeguLit-relay (+https://github.com/ilynthn/MeguLit)';
 const LIST_AGE=12*3600,IMG_AGE=7*86400,IMG_MAX=4*1024*1024,DAY=864e5;
 export const IMAGE_HOSTS=new Set(['t.vndb.org','lain.bgm.tv']);
 const FIELDS='title,alttitle,titles.lang,titles.title,released,rating,votecount,languages,developers.name,developers.original,'+
- 'image.url,image.sexual,image.violence,screenshots.url,screenshots.thumbnail,screenshots.sexual,screenshots.violence,screenshots.dims,'+
+ 'image.url,image.sexual,image.violence,screenshots.url,screenshots.thumbnail,screenshots.sexual,screenshots.violence,screenshots.dims,screenshots.release.languages.lang,'+
  'tags.id,tags.rating,tags.spoiler,tags.category';
 const ALL_AGES=['release','=',['minage','<',18]];
 const plain=v=>!!v&&typeof v==='object'&&!Array.isArray(v);

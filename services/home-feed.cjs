@@ -20,7 +20,7 @@ const HOUR=36e5,DAY=24*HOUR,FRESH=12*HOUR,RETRY=10*6e4,TIMEOUT=10000,MAX_IMAGE=4
 const BGM='https://api.bgm.tv/v0/subjects',BGM_AGENT='MeguLit/1.0 (+https://github.com/ilynthn/MeguLit)';
 const IMAGE_HOSTS=new Set(['t.vndb.org','lain.bgm.tv']);
 const FIELDS='title,alttitle,titles.lang,titles.title,released,rating,votecount,languages,developers.name,developers.original,'+
- 'image.url,image.sexual,image.violence,screenshots.url,screenshots.thumbnail,screenshots.sexual,screenshots.violence,screenshots.dims,'+
+ 'image.url,image.sexual,image.violence,screenshots.url,screenshots.thumbnail,screenshots.sexual,screenshots.violence,screenshots.dims,screenshots.release.languages.lang,'+
  'tags.id,tags.rating,tags.spoiler,tags.category';
 const cacheFile=root=>path.join(root,'data','cache','home-feed.json');
 const imageDir=root=>path.join(root,'data','cache','home-feed-img');
@@ -36,8 +36,13 @@ function work(x,{adultOk=false}={}){
  if(!plain(x)||!/^v\d+$/.test(String(x.id)))return null;
  const tags=(Array.isArray(x.tags)?x.tags:[]).filter(plain);
  if(!adultOk&&tags.some(t=>t.category==='ero'&&Number(t.rating)>=1))return null;
- const shots=(Array.isArray(x.screenshots)?x.screenshots:[]).filter(s=>clean0(s)&&Array.isArray(s.dims)&&s.dims[0]>s.dims[1]&&s.url)
-  .slice(0,6).map(s=>({url:s.url,thumb:s.thumbnail||s.url}));
+ const candidates=(Array.isArray(x.screenshots)?x.screenshots:[]).filter(s=>clean0(s)&&Array.isArray(s.dims)&&s.dims[0]>s.dims[1]&&s.url)
+  .map(s=>{const languages=s.release?.languages?.map(l=>l.lang).filter(Boolean)||[];
+   return {url:s.url,thumb:s.thumbnail||s.url,...(languages.length===1?{lang:languages[0]}:{})};});
+ const shots=candidates.slice(0,6);
+ /* Include a later single-language release when the default sample doesn't cover that UI language. */
+ for(const lang of ['zh','en','ja']){const match=s=>s.lang?.split('-')[0]===lang;
+  if(!shots.some(match)){const next=candidates.find(match);if(next)shots.push(next);}}
  const zh=(Array.isArray(x.titles)?x.titles:[]).find(t=>t?.lang==='zh-Hans')?.title||'';
  const dev=(Array.isArray(x.developers)?x.developers:[])[0]||{};
  const kinds=classify(tags.filter(t=>t.category!=='ero'&&/^g\d+$/.test(String(t.id))).map(t=>({id:Number(String(t.id).slice(1)),rating:Number(t.rating)||0,spoiler:Number(t.spoiler)||0,adult:false})));

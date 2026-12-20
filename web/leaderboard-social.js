@@ -107,8 +107,11 @@ export async function mountProfileCard(host,person,{api,locale,esc,toast,images=
    buttons in the 关注 tab toggle and re-render */
 export function bindSocial(main,{api,locale,esc,toast,images,openProfile,rerender}){
  const w=socialWords(locale);
- main.querySelectorAll('[data-lb-person]').forEach(b=>b.addEventListener('click',()=>openProfile({pid:b.dataset.pid,name:b.dataset.name,avatar:b.dataset.avatar||null,me:b.dataset.me==='1'},images())));
- main.querySelectorAll('[data-lb-follow]').forEach(b=>b.addEventListener('click',async()=>{b.disabled=true;
-  try{const r=await api('leaderboard_follow',{pid:b.dataset.lbFollow,on:b.dataset.on==='1'});if(r.state!=='ok'){toast(r.state==='login'?w.loginToFollow:w.offline);b.disabled=false;return;}rerender();}
-  catch{toast(w.offline);b.disabled=false;}}));
+ /* A quiet reload can keep the same buttons; replace bindings on those nodes rather than stacking them. */
+ main.querySelectorAll('[data-lb-person]').forEach(b=>{b.onclick=()=>openProfile({pid:b.dataset.pid,name:b.dataset.name,avatar:b.dataset.avatar||null,me:b.dataset.me==='1'},images());});
+ main.querySelectorAll('[data-lb-follow]').forEach(b=>{b.onclick=async()=>{
+  if(b.disabled)return;b.disabled=true;
+  try{const r=await api('leaderboard_follow',{pid:b.dataset.lbFollow,on:b.dataset.on==='1'});if(r.state!=='ok'){toast(r.state==='login'?w.loginToFollow:w.offline);return;}rerender();}
+  catch{toast(w.offline);}finally{b.disabled=false;}
+ };});
 }

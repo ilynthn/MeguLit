@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* Opt in so the home viewport, card interactions and reading overlays stay gutter-free.
+/* Opt in so card interactions and reading overlays stay gutter-free.
    Important declarations in this layer beat the older per-panel scrollbar settings in Chromium. */
 @layer megu-scrollbar {
  :is(
-  .workspace>.main:not(.home-page),
+  .workspace>.main:not(.home-page),.workspace>.main.home-page.hd-on,
   .adapt-list,.adapt-scroll,.cm-mine-row,.dev-notice-scroll,.dev-notice-updates,
   .esr-vp,.ent .esr-d,.first-run-list,.gl-lv,.gl-strip-list,.gm-stgs,.guide-panel,
   .jr-grid,.lg-form,.library-grid,.lv-dialog,.rd-pop,.rd-sheet,
@@ -50,10 +50,10 @@
 }
 :root{--megu-scrollbar-track:rgba(255,255,255,.08);--megu-scrollbar-thumb:rgba(255,255,255,.42)}
 :root[data-theme=light]{--megu-scrollbar-track:rgba(0,0,0,.1);--megu-scrollbar-thumb:rgba(0,0,0,.38)}
-.workspace>.main:not(.home-page){
+.workspace>.main:not(.home-page),.workspace>.main.home-page.hd-on{
  overflow-y:scroll;
  --megu-scrollbar-size:16px;
  --megu-scrollbar-inset:5px;
  --megu-scrollbar-min:56px;
 }
-.workspace>.main:not(.home-page)::-webkit-scrollbar-thumb:active{box-shadow:inset 0 2px 0 #fff,inset 0 -2px 0 #fff}
+:is(.workspace>.main:not(.home-page),.workspace>.main.home-page.hd-on)::-webkit-scrollbar-thumb:active{box-shadow:inset 0 2px 0 #fff,inset 0 -2px 0 #fff}

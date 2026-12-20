@@ -1,31 +1,31 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* QQ 交流群 capsule on the home page (web/qq-group.js): the capsule itself shares The Seed's look (.tv-cap in web/the-seed.css). Its card is the
    reader's tip look (web/reader/modules/tip.js): dark, rounded, soft shadow, a short fade and rise. */
-:is(.tv-home,.megulit-qq-pop) .qq-anchor{position:relative}
+:is(.tv-home,.megulit-qq-pop,.qq-titlebar) .qq-anchor{position:relative}
 /* --qq-u is one design pixel of the card. On the home page it follows the window like the rest of that page (1 at the default
    1280 px wide window, down to .8 in the smallest window and up to 1.3 full screen) and never lets the card run past the
    bottom edge; the Alt+T card keeps 1px, the reader sizes that layer itself. */
 .qq-card{--qq-u:1px}
 .tv-home .qq-card{--qq-u:clamp(.8px,min(100vw/1280,(100vh - 128px)/360),1.3px)}
 /* the card hangs under the pill, centred on it; a transparent band above it keeps the pointer inside while it moves down */
-:is(.tv-home,.megulit-qq-pop) .qq-card{position:absolute;top:calc(100% + 10px);left:50%;width:calc(var(--qq-u)*236);box-sizing:border-box;display:grid;justify-items:center;gap:calc(var(--qq-u)*6);padding:calc(var(--qq-u)*16) calc(var(--qq-u)*16) calc(var(--qq-u)*14);border-radius:calc(var(--qq-u)*14);
+:is(.tv-home,.megulit-qq-pop,.qq-titlebar) .qq-card{position:absolute;top:calc(100% + 10px);left:50%;width:calc(var(--qq-u)*236);box-sizing:border-box;display:grid;justify-items:center;gap:calc(var(--qq-u)*6);padding:calc(var(--qq-u)*16) calc(var(--qq-u)*16) calc(var(--qq-u)*14);border-radius:calc(var(--qq-u)*14);
  color:#f3e6da;background:rgba(22,14,16,.96);border:1px solid rgba(240,201,135,.16);box-shadow:0 14px 36px rgba(0,0,0,.42),0 2px 8px rgba(0,0,0,.3);
  opacity:0;transform:translate(-50%,-6px) scale(.97);transform-origin:50% 0;transition:opacity .14s ease-in,transform .14s ease-in;font:max(11px,calc(var(--qq-u)*13))/1.5 "Microsoft YaHei UI","Microsoft YaHei",sans-serif}
-:is(.tv-home,.megulit-qq-pop) .qq-card::before{content:"";position:absolute;left:0;right:0;top:-12px;height:12px}
-:is(.tv-home,.megulit-qq-pop) .qq-card.qq-card-in{opacity:1;transform:translate(-50%,0);transition:opacity .18s ease-out,transform .22s cubic-bezier(.16,1,.3,1)}
-:is(.tv-home,.megulit-qq-pop) .qq-card[hidden]{display:none}
+:is(.tv-home,.megulit-qq-pop,.qq-titlebar) .qq-card::before{content:"";position:absolute;left:0;right:0;top:-12px;height:12px}
+:is(.tv-home,.megulit-qq-pop,.qq-titlebar) .qq-card.qq-card-in{opacity:1;transform:translate(-50%,0);transition:opacity .18s ease-out,transform .22s cubic-bezier(.16,1,.3,1)}
+:is(.tv-home,.megulit-qq-pop,.qq-titlebar) .qq-card[hidden]{display:none}
 .qq-qr{display:block;width:calc(var(--qq-u)*176);height:calc(var(--qq-u)*176);border-radius:calc(var(--qq-u)*10)}
 .qq-card-title{margin-top:calc(var(--qq-u)*4);font-size:max(11px,calc(var(--qq-u)*14));font-weight:600;color:#f7e6bf}
 .qq-card small{font-size:max(11px,calc(var(--qq-u)*12));color:#c9b8a8}
 .qq-card-no{display:flex;align-items:center;gap:calc(var(--qq-u)*8);margin-top:calc(var(--qq-u)*4);padding:calc(var(--qq-u)*5) calc(var(--qq-u)*6) calc(var(--qq-u)*5) calc(var(--qq-u)*10);border-radius:calc(var(--qq-u)*9);background:rgba(243,230,218,.06);border:1px solid rgba(243,230,218,.1)}
 .qq-card-no span{font-size:max(11px,calc(var(--qq-u)*12));color:#c9b8a8}
 .qq-card-no code{font:600 max(11px,calc(var(--qq-u)*14))/1 "Cascadia Mono",Consolas,"Microsoft YaHei UI","Microsoft YaHei",monospace;letter-spacing:.04em;color:#f0c987;background:none;padding:0}
-:is(.tv-home,.megulit-qq-pop) .qq-card .qq-card-no button{padding:calc(var(--qq-u)*4) calc(var(--qq-u)*10);border-radius:calc(var(--qq-u)*7)!important;border:1px solid rgba(240,201,135,.3)!important;background:transparent!important;color:#f3e6da!important;font:inherit;font-size:max(11px,calc(var(--qq-u)*12));cursor:pointer}
-:is(.tv-home,.megulit-qq-pop) .qq-card .qq-card-no button:hover{border-color:rgba(240,201,135,.6)!important;background:rgba(240,201,135,.08)!important}
-:is(.tv-home,.megulit-qq-pop) .qq-card .qq-card-open{width:100%;margin-top:calc(var(--qq-u)*6);padding:calc(var(--qq-u)*8) 0;border-radius:calc(var(--qq-u)*9)!important;border:1px solid rgba(240,201,135,.45)!important;background:linear-gradient(180deg,rgba(240,201,135,.2),rgba(240,201,135,.1))!important;color:#fff2d4!important;font:600 max(11px,calc(var(--qq-u)*13))/1.2 inherit;cursor:pointer}
-:is(.tv-home,.megulit-qq-pop) .qq-card .qq-card-open:hover{box-shadow:0 0 18px rgba(240,201,135,.3)}
+:is(.tv-home,.megulit-qq-pop,.qq-titlebar) .qq-card .qq-card-no button{padding:calc(var(--qq-u)*4) calc(var(--qq-u)*10);border-radius:calc(var(--qq-u)*7)!important;border:1px solid rgba(240,201,135,.3)!important;background:transparent!important;color:#f3e6da!important;font:inherit;font-size:max(11px,calc(var(--qq-u)*12));cursor:pointer}
+:is(.tv-home,.megulit-qq-pop,.qq-titlebar) .qq-card .qq-card-no button:hover{border-color:rgba(240,201,135,.6)!important;background:rgba(240,201,135,.08)!important}
+:is(.tv-home,.megulit-qq-pop,.qq-titlebar) .qq-card .qq-card-open{width:100%;margin-top:calc(var(--qq-u)*6);padding:calc(var(--qq-u)*8) 0;border-radius:calc(var(--qq-u)*9)!important;border:1px solid rgba(240,201,135,.45)!important;background:linear-gradient(180deg,rgba(240,201,135,.2),rgba(240,201,135,.1))!important;color:#fff2d4!important;font:600 max(11px,calc(var(--qq-u)*13))/1.2 inherit;cursor:pointer}
+:is(.tv-home,.megulit-qq-pop,.qq-titlebar) .qq-card .qq-card-open:hover{box-shadow:0 0 18px rgba(240,201,135,.3)}
 .qq-card :is(button):focus-visible{outline:2px solid #f0c987;outline-offset:2px}
-@media (prefers-reduced-motion:reduce){:is(.tv-home,.megulit-qq-pop) :is(.qq-card,.qq-card.qq-card-in){transition:none}}
+@media (prefers-reduced-motion:reduce){:is(.tv-home,.megulit-qq-pop,.qq-titlebar) :is(.qq-card,.qq-card.qq-card-in){transition:none}}
 /* Alt+T 关于 (web/reader/modules/about.js): the same card, moved out of the panel into a fixed layer (.megulit-qq-pop) so the
    panel's scrolling cannot cut it; the reader places that layer inside the game window and shrinks it when the window is small */
 .megulit-qq-pop{position:fixed;left:0;top:0;z-index:2147483601;transform-origin:0 0}
@@ -33,3 +33,26 @@
 .megulit-qq-pop .qq-card{position:relative;top:auto;left:auto;transform:translateY(-6px) scale(.97)}
 .megulit-qq-pop .qq-card.qq-card-in{transform:none}
 .megulit-qq-pop .qq-card::before{display:none}
+
+.qq-titlebar{order:1;display:flex;align-items:center;flex:none;align-self:center;height:24px}
+.titlebar .qq-titlebar .qq-pill{
+ display:inline-flex;box-sizing:border-box;align-items:center;position:static;transform:none;
+ height:24px;min-height:24px;padding:0 8px!important;gap:4px;border-radius:12px;
+ color:var(--t2,#b39b8d)!important;background:transparent!important;border-color:transparent!important;
+ box-shadow:none!important;font:400 12px/24px var(--nav-sans,sans-serif)!important;
+}
+.titlebar .qq-titlebar .qq-pill:hover,.titlebar .qq-titlebar .qq-pill[aria-expanded=true]{
+ color:var(--t1,#f1e0d2)!important;background:var(--mgc-tint,rgba(255,255,255,.08))!important;
+}
+.qq-titlebar .qq-pill .cap-ico{display:block;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.qq-titlebar .qq-card{
+ position:fixed;inset:auto;margin:0;
+ max-height:calc(100dvh - 16px);overflow:auto;
+ background:color-mix(in srgb,var(--mgc-plate,#191315) 90%,transparent);
+ backdrop-filter:blur(18px) saturate(1.2);
+ transform:translateY(-6px) scale(.97);transform-origin:100% 0
+}
+.qq-titlebar .qq-card:not(:popover-open){display:none}
+.qq-titlebar .qq-card::before{display:none}
+.qq-titlebar .qq-card.qq-card-in{transform:none}
+@media(max-width:1120px){.titlebar .qq-titlebar .cap-txt{display:none}}
