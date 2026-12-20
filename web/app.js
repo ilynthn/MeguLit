@@ -162,7 +162,7 @@ const invoke=(command,args={})=>{
 };
 import {launchCopy,launchReason} from './launch-feedback.js';
 import {pageNav} from './page-nav.js';
-import {stageFor,applyVeil,veilSettingsHTML,veilPrefsFromForm,bindVeilSettings} from './page-veils.js';
+import {stageFor,applyVeil,veilSettingsHTML,veilPrefsFromForm,bindVeilSettings,veilOf} from './page-veils.js';
 import {mountAppearancePreview} from './appearance-preview.js';
 import {installExampleRuby,exAttr} from './example-ruby.js';
 if(typeof document!=='undefined' && typeof ResizeObserver==='function') smoothImages(document);
@@ -839,7 +839,9 @@ registerLibraryDetail({
   };
   box.innerHTML=loading();
   const pending=item.type==='book'
-   ? mountNovel(box,{api,invoke,locale,text,esc,toast,initialBookId:item.id,inLibrary:true,isCurrent,navigate,onRemoved:removed,
+   ? mountNovel(box,{api,invoke,locale,text,esc,toast,initialBookId:item.id,inLibrary:true,reading:!!item.reading,isCurrent,navigate,onRemoved:removed,
+        /* 开着阅读器是 ‹ › 里的一步：点进别的页再返回，回到这本书读到的地方（读到哪由书架的进度记着） */
+        onReading:(id,open)=>{if(!isCurrent())return;const state=itemState({type:'book',id,reading:open});if(open)pageNav.push(state);else pageNav.replace(state);},
         onSelectBook:id=>{if(isCurrent()&&id!==item.id)openBookPage(id);},seriesOf:id=>comicSeries(libraryBooks,libraryStacks,readShelfLayout().standalone).series.find(group=>group.books.some(book=>book.bookId===id))||null,
       openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');}})
    : renderGameDetail(box,item.id,'',isCurrent,back,refresh);
@@ -860,7 +862,10 @@ const openBookPage=id=>{if(!openInLibrary({type:'book',id}))navigate('novel','bo
    before any theme draws; when they arrive the library draws again, whichever theme it is */
 function prepareLibraryData(){
   const visit=pageToken;
-  const repaint=()=>{if(route==='library'&&document.querySelector('#library-results:is(.lib-manage,.lib-theme)'))renderGames({keepGame:true});};
+  /* 12-19 owner (录屏：点进库画面闪三次): each answer used to redraw the whole library. Now a reply redraws only when it differs from what the
+     page last drew (libraryDrawn), and navigate() waits a moment for both replies before the first draw, so a visit draws once */
+  const repaint=()=>{if(route==='library'&&document.querySelector('#library-results:is(.lib-manage,.lib-theme)')&&librarySignature()!==libraryDrawn)renderGames({keepGame:true});};
+  const waits=[];
   if(!libraryCollectionsReady){
     libraryCollectionsReady=loadLibraryCollections().then(state=>{
       if(visit!==pageToken)return;
@@ -868,13 +873,19 @@ function prepareLibraryData(){
       repaint();
     });
     libraryCollectionsReady.catch(error=>console.warn('library folders',error));
+    waits.push(libraryCollectionsReady);
   }
   if(!libraryBooksAsked){libraryBooksAsked=true;const request=++libraryShelfRequest;
-   api('novel_shelf',{locale}).then(shelf=>{
+   waits.push(api('novel_shelf',{locale}).then(shelf=>{
     if(request!==libraryShelfRequest||visit!==pageToken)return;
     libraryBooks=(shelf?.books||[]).map(bookItem);libraryBookLabels=shelf?.categoryLabels||{};libraryStacks=bookStacks(shelf,readShelfLayout());
-    repaint();}).catch(()=>{if(request===libraryShelfRequest)libraryBooksAsked=false;});}
+    repaint();}).catch(()=>{if(request===libraryShelfRequest)libraryBooksAsked=false;}));}
+  libraryDataReady=Promise.allSettled(waits);
+  return libraryDataReady;
 }
+/* what the library's books and folders were when it was last drawn */
+let libraryDrawn='',libraryDataReady=Promise.resolve();
+const librarySignature=()=>JSON.stringify([libraryCollections,libraryBooks,libraryBookLabels,libraryStacks]);
 function renderManage(host,options){
   prepareLibraryData();
   pageNav.listen(state=>{const box=document.querySelector('#library-results.lib-manage');if(route!=='library'||!box)return false;manageUI.select(box,stateItem(state),'history');return true;});
@@ -884,6 +895,7 @@ function renderManage(host,options){
   if(edition)edition.disabled=false;
   host.classList.remove('lib-field','lib-list','lib-selecting','bp-has','bp-layers');host.classList.add('lib-manage');
   main?.classList.remove('field-single','field-selecting');main?.classList.add('field-list','field-manage');
+  libraryDrawn=librarySignature();
   manageUI.render(host,options);
 }
 /* a theme with its own render() (library-themes.js) draws the whole results area; leaving it, its cleanup runs first */
@@ -895,6 +907,7 @@ function renderThemeView(host){
   host.classList.remove('lib-field','lib-list','lib-selecting','bp-has','bp-layers','lib-manage');host.classList.add('lib-theme');host.dataset.libraryTheme=theme.id;
   prepareLibraryData();
   main?.classList.remove('field-single','field-selecting','field-manage');main?.classList.add('field-list');
+  libraryDrawn=librarySignature();
   const stop=theme.render(host,libraryContext);
   stopThemeView=()=>{stopThemeView=()=>{};if(typeof stop==='function')stop();if(host.dataset.libraryTheme===theme.id){delete host.dataset.libraryTheme;host.classList.remove('lib-theme');}};
 }
@@ -1718,7 +1731,7 @@ function basicSettings(main=document.querySelector('#main')){
    if(box)api('elevation_status').then(r=>{if(!r?.available)return;box.checked=r.silent===true;row.hidden=false;}).catch(()=>{});
    box?.addEventListener('change',e=>{e.stopPropagation();box.disabled=true;api('elevation_silent',{on:box.checked}).then(r=>{box.checked=r.silent===true;}).catch(e=>{box.checked=!box.checked;toast(errorMessage(e));}).finally(()=>{box.disabled=false;});});}
   form.querySelectorAll('[name=username],[name=fontFamily],[name=themeMode]').forEach(input=>input.closest('.settings-row')?.classList.add('compact-setting'));
-  mountAppearancePreview(form,locale);
+  mountAppearancePreview(form,locale,{context:homeContext,veil:()=>veilOf({...model.preferences,...veilPrefsFromForm(form,model.preferences)},'home')||{a:.35,b:14,s:0},zoom:()=>(Number(form.elements.homeFontScale?.value)||1)/(appliedUiZoom||1)});
   const glassInput=form.elements.glassColor,glassReset=form.querySelector('[data-glass-reset]');
   glassInput.addEventListener('input',()=>{glassInput.dataset.empty='false';glassReset.hidden=false;});
   glassReset.onclick=()=>{glassInput.dataset.empty='true';glassReset.hidden=true;glassInput.value=prefs.themeMode==='light'?'#fff7f2':'#2a1c1b';glassInput.dispatchEvent(new Event('change',{bubbles:true}));};
@@ -1836,7 +1849,7 @@ async function renderRouteNow(){
   stopDetailPage=()=>{};
   stopHistoryView();stopHistoryView=()=>{};
   const token=++pageToken,main=document.querySelector('#main');document.documentElement.dataset.stage=stageFor(route);applyVeil(model.preferences);syncStage();{
-   // Start independent reads during the outgoing animation. Never wait for them to show the library.
+   // Start independent reads during the outgoing animation; the library waits for them at most 800 ms (prepareLibraryData) so a visit draws once.
    if(route==='library'){
     libraryBooksAsked=false;libraryCollectionsReady=null;
     if(libraryView()==='manage'||activeLibraryTheme().render)prepareLibraryData();
@@ -1871,7 +1884,7 @@ async function renderRouteNow(){
      stopDetailPage=torchMonument.leaveTorchMonument;
      const hall=await torchMonument.openTorchMonument({api,locale,esc,toast,mount:main,onContextLost:()=>showFailure(Error('Torch WebGL context lost'))});
      if(!hall||token!==pageToken)return;
-    }else if(route==='home')home();else if(route==='library'){library();}else if(route==='novel'){
+    }else if(route==='home')home();else if(route==='library'){if(!document.querySelector('#library-results:is(.lib-manage,.lib-theme)')){await Promise.race([libraryDataReady,new Promise(r=>setTimeout(r,800))]);if(token!==pageToken)return;}library();}else if(route==='novel'){
      const retained=parkedNovel,initialBookId=/^book:(novel-[a-f0-9]{16})$/.exec(subtab)?.[1],initialTab=['discover','local'].includes(subtab)?subtab:'';
      parkedNovel=null;
      if(!initialBookId&&retained?.resumeReader(main)) stopDetailPage=retained;

@@ -1363,3 +1363,6 @@ button.m0,button.m1,button.m2,button.m3{border:0;padding:0;font:inherit;cursor:p
 .v-index.mg.mg .kn-next .mg-tile b{grid-area:b;min-width:48px;text-align:center}
 .v-index.mg.mg .kn-next .mg-tile small{grid-area:small;color:var(--mgc-ink-2)!important;font-size:var(--fs-note,12px)!important}
 .v-index.mg.mg .kn-next .mg-tile b{font-size:30px!important;color:var(--mgc-ink)!important}
+/* 2026-12-19 the board fits the window (views/index.js fitBoard): the cell size it picked sets the type size */
+.v-index.mg .mastery.fit{margin-inline:auto}
+.v-index.mg .mastery.fit button{font-size:var(--kana-font,24px)!important}

@@ -8,7 +8,7 @@
    1536), the type keeps to the scale (12/20, 14/24, 17/28, figures 30/40) and rows are spaced, not ruled. */
 .ab{--ab-k:#050304;--ab-text:#f1e0d2;--ab-t2:#c9b2a3;--ab-t3:#a48e81;--ab-gold:#d9a54a;--ab-red:#c8323c;--ab-paper:#f0e6d6;
  --ab-rule:rgba(217,165,74,.16);--ab-rule2:rgba(241,224,210,.09);--ab-row:8px;
- --ab-serif:"Sitka Display","Sitka Text","Noto Serif SC","Noto Serif JP","Yu Mincho",SimSun,serif;--ab-mono:"Cascadia Mono","Consolas",monospace;
+ --ab-serif:var(--nav-sans);--ab-mono:"Cascadia Mono","Consolas",monospace;
  box-sizing:border-box;min-height:100%;max-width:none;margin:0;padding:24px 0 48px;color:var(--ab-text);font:14px/24px var(--ab-serif);
  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 var(--gutter);align-content:safe center}
 .ab-col{min-width:0;display:flex;flex-direction:column;gap:32px}

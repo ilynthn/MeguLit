@@ -22,6 +22,8 @@
  --fs-note:12px;--lh-note:20px;--fs-body:14px;--lh-body:24px;--fs-sub:17px;--lh-sub:28px;--fs-title:22px;--lh-title:32px;--fs-display:30px;--lh-display:40px;
  --r-pill:999px;--r-card:12px;--h-control:40px;--h-control-sm:32px;
  --page-margin:60px;--gutter:24px;--grid-cols:12;--page-top:24px;
+ /* side lists (the library's left column and the settings nav are one design): group heads never smaller than their rows, the step is weight and ink; both pages read only these */
+ --side-head-size:var(--fs-sub);--side-head-weight:700;--side-item-size:var(--fs-sub);--side-item-weight:400;--side-line:24px;--side-row:32px;
  --col:calc((100vw - 2 * var(--page-margin) - 11 * var(--gutter)) / 12);
  --span-10:calc(10 * var(--col) + 9 * var(--gutter));--span-8:calc(8 * var(--col) + 7 * var(--gutter))}
 @media (max-width:1439px){:root{--page-margin:48px}}

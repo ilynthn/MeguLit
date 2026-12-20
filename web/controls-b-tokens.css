@@ -17,7 +17,7 @@
  --mgc-shadow:0 18px 40px rgba(0,0,0,.5);
  --mgc-ui:"MeguLit Kana","Microsoft YaHei UI","Yu Gothic UI","Segoe UI",sans-serif;
  --mgc-mono:"Cascadia Mono","Consolas","Microsoft YaHei UI",monospace;
- --mgc-serif:"Noto Serif SC","Noto Serif JP","Microsoft YaHei UI",serif;
+ --mgc-serif:var(--nav-sans);
  --mgc-ease:cubic-bezier(.19,1,.22,1);--mgc-t:.24s;
  --mgc-focus:2px solid var(--mgc-gold);--mgc-focus-halo:0 0 0 3px color-mix(in srgb,var(--mgc-gold) 11%,transparent),0 0 20px -2px color-mix(in srgb,var(--mgc-gold) 50%,transparent);
  /* 2026-12-06 (user: 所有这种窗口 比如教程或者开屏公告 全部都用这种设计 红色的翻页按钮也是): every window is the 我的网盘 / NAS sheet —

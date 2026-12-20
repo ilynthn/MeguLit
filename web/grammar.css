@@ -499,7 +499,7 @@
 .rw-core{position:relative;display:grid;justify-items:center;gap:14px;text-align:center;padding:0 24px}
 .rw-no{font:500 12px/1 "IBM Plex Mono",ui-monospace,monospace;letter-spacing:.4em;color:rgba(255,255,255,.7)}
 .rw-big{font:800 clamp(52px,10vw,130px)/.9 "IBM Plex Mono",ui-monospace,monospace;letter-spacing:.06em;color:#fff}.rw-big em{font-style:normal;color:#c8323c}
-.rw-stamp{display:grid;place-items:center;width:140px;height:140px;border:6px solid #c8323c;color:#c8323c;font:900 42px/1 "Noto Serif JP","Yu Mincho",serif;transform:rotate(-14deg);background:rgba(0,0,0,.4)}
+.rw-stamp{display:grid;place-items:center;width:140px;height:140px;border:6px solid #c8323c;color:#c8323c;font:900 42px/1 var(--nav-sans);transform:rotate(-14deg);background:rgba(0,0,0,.4)}
 .rw-fx.big .rw-stamp{position:absolute;right:-50px;top:-40px}
 .rw-quote{max-width:600px;padding:16px 22px;background:#f4f4f2;color:#0b0b0b;font:600 20px/1.6 "Noto Serif JP","Yu Mincho",serif;border-left:6px solid #c8323c}
 .rw-quote small{display:block;margin-top:6px;font:11px "IBM Plex Mono",ui-monospace,monospace;letter-spacing:.15em;color:#666}

@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 2026-12-19 owner: the 五十音 board on 学习 was so big that its last rows sat below the window. At 1366×768 (and the
+   other common sizes) the whole board — every cell of the 清音 table — is inside the window without scrolling. Real app
+   page in headless Edge, service stubbed; nothing is read from or written to a user directory. */
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http');
+const hasEdge=[process.env.MEGULIT_EDGE,'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe','C:/Program Files/Microsoft/Edge/Application/msedge.exe'].some(p=>p&&fs.existsSync(p));
+const STUB={home:{games:[],stats:{readingSeconds:0,words:0,lookups:0},preferences:{language:'zh',accent:'#ad1539'}},update_required_status:null};
+
+test('学习 · 五十音: the whole board fits the window at 1366×768, 1920×1080 and 2560×1440',{skip:!hasEdge&&'Edge not installed',timeout:180000},async t=>{
+ const {startEdge}=require('./library-views-perf.cjs'),{openAppPage}=require('./helpers/edge-page-ready.cjs'),WEB=path.join(__dirname,'..','web');
+ const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.json':'application/json','.webp':'image/webp','.png':'image/png','.woff2':'font/woff2'};
+ const server=http.createServer((q,r)=>{const p=decodeURIComponent(new URL(q.url,'http://x').pathname);const file=path.resolve(WEB,p==='/'?'index.html':p.replace(/^\/+/,''));if(!file.startsWith(WEB+path.sep)||!fs.existsSync(file)||fs.statSync(file).isDirectory()){r.writeHead(404);return r.end();}r.writeHead(200,{'content-type':MIME[path.extname(file)]||'application/octet-stream'});fs.createReadStream(file).pipe(r);});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const root=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-kana-fit-'));let browser;
+ t.after(async()=>{await browser?.stop();server.close();await fs.promises.rm(root,{recursive:true,force:true,maxRetries:10,retryDelay:150});});
+ browser=await startEdge(path.join(root,'edge'));
+ await browser.send('Emulation.setDeviceMetricsOverride',{width:1366,height:768,deviceScaleFactor:1,mobile:false});
+ await browser.send('Page.addScriptToEvaluateOnNewDocument',{source:`const STUB=${JSON.stringify(STUB)};
+  window.__MEGULIT_TEST_TRANSPORT__=async(c,a)=>{if(c!=='service')return {};const q=a?.request||{};return q.action in STUB?structuredClone(STUB[q.action]):{};};`});
+ await openAppPage(browser,'home','http://127.0.0.1:'+server.address().port+'/');
+ const ev=expr=>browser.evaluate(expr);
+ const until=async(expr,label)=>{for(let i=0;i<300;i++){if(await ev(expr).catch(()=>false))return;await new Promise(r=>setTimeout(r,50));}throw Error('timed out: '+label);};
+ await ev("document.querySelectorAll('dialog').forEach(d=>{try{d.close()}catch{}d.remove()}),1");
+ await ev("document.querySelector('[data-route=\"learning\"]').click(),1");
+ const findBoard="(()=>{const walk=n=>{if(!n)return null;const b=n.querySelector?.('.v-index .mastery[data-board]');if(b)return b;for(const e of n.querySelectorAll?.('*')||[])if(e.shadowRoot){const x=walk(e.shadowRoot);if(x)return x;}return null;};return walk(document);})()";
+ await until(`!!document.querySelector('[data-learn-tab=kana],[data-tab=kana],[data-study-tab=kana]')||${findBoard}!==null||[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='五十音')`,'学习 tabs');
+ await ev("([...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='五十音')?.click(),1)");
+ await until(`(${findBoard})?.querySelectorAll('button').length>=46`,'五十音 board');
+ for(const [w,h] of [[1366,768],[1920,1080],[2560,1440]]){
+  await browser.send('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:false});
+  await new Promise(r=>setTimeout(r,1500));
+  const r=JSON.parse(await ev(`JSON.stringify((()=>{const b=${findBoard},cells=[...b.querySelectorAll('button')].map(c=>c.getBoundingClientRect());return {bottom:Math.max(...cells.map(c=>c.bottom)),right:Math.max(...cells.map(c=>c.right)),top:Math.min(...cells.map(c=>c.top)),cell:Math.round(cells[0].width),h:innerHeight,w:innerWidth};})())`));
+  assert.ok(r.top>=0&&r.bottom<=r.h,`${w}×${h}: the last row ends at ${Math.round(r.bottom)}px, inside the ${r.h}px window`);
+  assert.ok(r.right<=r.w,`${w}×${h}: no cell past the right edge`);
+  assert.ok(r.cell>=28,`${w}×${h}: cells stay readable (${r.cell}px)`);
+  if(process.env.MEGULIT_SHOT_DIR){const p=await browser.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(process.env.MEGULIT_SHOT_DIR,`kana-${w}x${h}.png`),Buffer.from(p.data,'base64'));}
+ }
+});

@@ -166,7 +166,12 @@ export function mountHomeCards(stage,o){
  function move(c,p,ms=520,easing=EASE,id=''){const cs=getComputedStyle(c),from={transform:cs.transform,width:cs.width,height:cs.height};
   c.getAnimations().forEach(a=>a.cancel());const to={transform:tf(p),width:p.size.w+'px',height:p.size.h+'px'};
   Object.assign(c.style,to);c.style.zIndex=String(p.z);c.classList.toggle('is-fan',p.s<1);c.classList.toggle('is-spare',!!p.spare);
-  if(ms&&!calm()&&from.transform!=='none')c.animate([from,to],{duration:ms,easing,id});}
+  /* 2026-12-19 (owner: the slow ends of a card's move step frame by frame) position and size are two animations: one animation that
+     also changes width and height runs on the main thread, where a card at rest angle and scale (a pure translation) is drawn at
+     whole pixels, so under a pixel a frame it jumps a pixel every few frames. On its own the transform runs on the compositor in
+     sub-pixel steps. */
+  if(ms&&!calm()&&from.transform!=='none'){c.animate([{transform:from.transform},{transform:to.transform}],{duration:ms,easing,id:id&&id+'-move'});
+   if(from.width!==to.width||from.height!==to.height)c.animate([{width:from.width,height:from.height},{width:to.width,height:to.height}],{duration:ms,easing,id});}}
  const place=(list,ms)=>cards.forEach((c,i)=>move(c,list[i],ms));
  const wait=ms=>new Promise(r=>setTimeout(r,ms));
  const flipOf=c=>c.querySelector('.dtv-flip');

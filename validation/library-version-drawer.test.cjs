@@ -93,7 +93,7 @@ test('筛选、动态收藏夹和侧栏范围看作品的每个版本：哪个�
   assert.equal(scopePasses(work, 'collections', new Set(['solo'])), false);
 });
 
-test('新版作品库：左栏同一作品一行带版本数，抽屉列出版本名并记住展开；网格一张卡在封面后叠出卡边；详情启动下拉换版本，启动的是选中的版本',
+test('新版作品库：左栏同一作品一行带版本数，抽屉列出版本名并记住展开；网格一张卡在封面后叠出卡边；详情主按钮不挂下拉（启动方式并进齿轮菜单），抽屉换版本，启动的是选中的版本',
   { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
   const { temp, root, stop } = fixture(t);
   const service = startService(root), call = service.call;
@@ -167,16 +167,17 @@ test('新版作品库：左栏同一作品一行带版本数，抽屉列出版�
   await library();
   assert.equal(await evaluate(`document.querySelector('${work}').hasAttribute('data-open')`), true);
 
-  /* 点作品：打开最近玩的那个版本；启动下拉里列出四个版本，换成中文版后启动的是中文版 */
+  /* 点作品：打开最近玩的那个版本。12-19 店主：左栏已经能换版本，主按钮旁不再挂下拉；
+     「选择启动方式」和「日文区域启动」并进齿轮菜单。换成中文版走左栏抽屉，启动的是中文版 */
   await click(`${work} .lm-work-bar > .lm-item`);
   await until(`document.querySelector('.detail-launch[data-play]')?.dataset.play==='steam-v'`, '默认版本的详情');
-  /* 机器忙时启动按钮先就位、版本下拉的四项随后才在页面里，等它们都在了再看 */
-  await until("document.querySelectorAll('[data-version]').length===4", '启动下拉列出四个版本');
-  assert.deepEqual(await evaluate(`[...document.querySelectorAll('[data-version]')].map(n=>[n.dataset.version, n.getAttribute('aria-checked'), n.querySelector('.dh-item-t').textContent])`),
-    [['steam-v', 'true', 'Steam 版'], ['zh-v', 'false', '中文版'], ['restored', 'false', '恢复日文后的原版'], ['seed-v', 'false', 'パッケージ版']]);
-  await click('[data-version="zh-v"]');
+  await until("!!document.querySelector('.lm-detail [data-dh-menu=\"settings\"] [data-launch-menu]')", '齿轮菜单里的选择启动方式');
+  assert.deepEqual(await evaluate(`(()=>{const head=document.querySelector('.lm-detail .dh');return [head.querySelectorAll('[data-version]').length, !!head.querySelector('[data-dh-menu="launch"], .dh-caret'),
+    head.querySelector('.dh-primary-group').classList.contains('has-menu'), !!head.querySelector('[data-dh-menu="settings"] [data-locale]'), head.querySelector('.detail-launch .dh-at')?.dataset.at||''];})()`),
+    [0, false, false, true, 'Steam 版'], '主按钮没有下拉，启动方式和日文区域启动在齿轮菜单里，主按钮仍写出当前版本');
+  await library();
+  await click(`${work} .lm-version[data-open-game="zh-v"]`);
   await until(`document.querySelector('.detail-launch[data-play]')?.dataset.play==='zh-v'`, '换到中文版');
-  assert.equal(await evaluate(`document.querySelector('[data-version="zh-v"]').getAttribute('aria-checked')`), 'true');
   assert.equal(await evaluate(`document.querySelector('.detail-launch .dh-at')?.dataset.at`), '中文版', '启动按钮写出当前版本');
   await click('.detail-launch[data-play]');
   await until('window.__launched.length===1', '启动');

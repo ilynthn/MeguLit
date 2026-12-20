@@ -113,6 +113,22 @@ function drawBoard(n,sc=script){set=n;script=sc;const cat=D.CATS[n],g=D.boardOf(
  const note=el.querySelector('[data-board-note]');if(note){note.hidden=!(cat==='special'&&sc==='h');note.textContent=GAIRAI_NOTE;}
  board.innerHTML=g.map(c=>!c?'<span class="gap"></span>':`<button type="button" class="m${lv(c)}${c.length>1?' w2':''}" data-mk="${c}" title="${c} · ${LV[lv(c)]}" aria-label="${c} ${D.romaOf(c)} ${LV[lv(c)]}">${c}</button>`).join('');markRow();}
 drawStage(next);drawBoard(Math.max(0,D.CATS.indexOf(catOf(next))),next.script);
+/* 2026-12-19 owner: the board was so big it ran off the bottom of the window. Whatever the window size, the whole board
+   fits under the stage without scrolling: the cell is the smaller of what the width and what the height left below the
+   board's top allow; refit when the window, the board set or the stage above it changes. */
+function fitBoard(){
+ if(!board.isConnected)return;board.style.maxWidth='';board.classList.remove('fit');
+ const cs=getComputedStyle(board),cols=cs.gridTemplateColumns.split(' ').filter(Boolean).length||1,rows=cs.gridTemplateRows.split(' ').filter(Boolean).length||1,gap=parseFloat(cs.rowGap)||4;
+ const panel=board.closest('.mg-board-grid'),note=el.querySelector('[data-board-note]'),pad=panel?parseFloat(getComputedStyle(panel).paddingBottom)||0:0;
+ const below=pad+(note&&!note.hidden?note.offsetHeight+12:0)+16,room=window.innerHeight-board.getBoundingClientRect().top-below;
+ const byWidth=(board.clientWidth-gap*(cols-1))/cols,byHeight=(room-gap*(rows-1))/rows,cell=Math.max(28,Math.min(byWidth,byHeight));
+ board.classList.add('fit');board.style.setProperty('--kana-font',Math.round(Math.min(32,Math.max(14,cell*.42)))+'px');
+ if(byHeight<byWidth)board.style.maxWidth=Math.floor(cell*cols+gap*(cols-1))+'px';
+}
+let fitTimer=0;const refit=()=>{if(!board.isConnected){window.removeEventListener('resize',refit);return;}cancelAnimationFrame(fitTimer);fitTimer=requestAnimationFrame(fitBoard);};
+window.addEventListener('resize',refit);ctx.onLeave?.(()=>window.removeEventListener('resize',refit));
+new MutationObserver(refit).observe(board,{childList:true});new MutationObserver(refit).observe(stage,{childList:true});
+refit();setTimeout(refit,900);
 const pickBoard=(n,sc)=>{drawStage(lessonFor(D.CATS[n],sc));drawBoard(n,sc);open='';card.hidden=true;empty.hidden=false;};
 el.querySelectorAll('[data-set]').forEach(b=>b.onclick=()=>pickBoard(+b.dataset.set,script));
 el.querySelectorAll('[data-script]').forEach(b=>b.onclick=()=>pickBoard(set,b.dataset.script));

@@ -172,8 +172,10 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 .nwb-edge[data-nwb-edge="left"] { left: 0; }
 .nwb-edge[data-nwb-edge="right"] { right: 0; }
 .nwb-edge span {
-  display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; color: var(--mgc-ink, #f0e5da); opacity: 0; transition: opacity .2s ease;
-  background: rgba(30, 22, 25, .55); backdrop-filter: blur(14px); box-shadow: inset 0 0 0 1px rgba(240, 229, 218, .14), 0 8px 20px -8px rgba(0, 0, 0, .6);
+  display: grid; place-items: center; width: 38px; height: 38px; box-sizing: border-box; border-radius: 50%; color: var(--mgc-ink, #f0e5da); opacity: 0; transition: opacity .2s ease;
+  /* 全站翻页按钮那套圆角毛玻璃：一道细边、一层柔和投影；不再叠内圈高光和外圈光晕两道亮边（12-19 店主：书里的两个高光有问题） */
+  border: 1px solid rgba(240, 229, 218, .16); background: linear-gradient(180deg, rgba(48, 36, 40, .72), rgba(26, 19, 22, .72));
+  -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); box-shadow: 0 6px 16px -8px rgba(0, 0, 0, .55);
 }
 .nwb-edge[data-chip]:hover span { opacity: 1; }
 .nwb-edge::after { content: ""; position: absolute; top: 6px; bottom: 6px; width: max(10px, calc(var(--nwb-edge-in, 24px) - 4px)); border-radius: 6px; pointer-events: none; }

@@ -8,13 +8,16 @@ const UA='MeguLit/1.0 (desktop galgame reader; on-demand review viewer)';
 const PLATFORMS=[
  {key:'bangumi',name:'Bangumi',region:'zh',home:'https://bgm.tv'},
  {key:'twodfan',name:'2DFan',region:'zh',home:'https://2dfan.com'},
- {key:'egs',name:'批評空間',region:'ja',home:'https://erogamescape.dyndns.org'},
+ {key:'egs',name:'批評空間',region:'ja',home:'https://erogamescape.org'},
  {key:'vndb',name:'VNDB',region:'en',home:'https://vndb.org'},
  {key:'steam',name:'Steam',region:'en',home:'https://store.steampowered.com'},
 ];
 const STEAM_DEPTH=1000;
 const LANGS=new Set(['auto','zh-CN','zh-TW','ja','en','ko']);
-const EGS_SQL='https://erogamescape.dyndns.org/~ap2/ero/toukei_kaiseki/sql_for_erogamer_form.php';
+/* 批評空間 moved from erogamescape.dyndns.org to erogamescape.org; the old host answers a POST with a 301, which fetch
+   follows as a GET and gets the empty form back. */
+const EGS='https://erogamescape.org/~ap2/ero/toukei_kaiseki/';
+const EGS_SQL=EGS+'sql_for_erogamer_form.php';
 const normalize=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu,'');
 function decode(s){return String(s||'').replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp|#39);/gi,(m,e)=>{e=e.toLowerCase();if(e[0]==='#')return String.fromCodePoint(e[1]==='x'?parseInt(e.slice(2),16):Number(e.slice(1)));return {amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' '}[e]??m;});}
 function htmlText(s){return decode(String(s||'').replace(/<br\s*\/?>/gi,'\n').replace(/<\/p>\s*<p[^>]*>/gi,'\n\n').replace(/<[^>]+>/g,'')).replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim();}
@@ -32,9 +35,13 @@ class GameReviews{
  stop(){this.closed=true;this.abort.abort();}
  async request(url,options={},type='text',fetcher=this.fetcher){
   if(this.closed)throw Error('RUNTIME_STOPPED');const host=new URL(url).host,previous=this.hosts.get(host)||Promise.resolve();let release;const slot=new Promise(r=>release=r);this.hosts.set(host,previous.then(()=>slot));await previous;
-  try{const r=await fetcher(url,{...options,redirect:options.redirect||'follow',headers:{'User-Agent':UA,'Accept-Language':'zh-CN,zh;q=0.9,ja;q=0.8,en;q=0.7',...(options.headers||{})},signal:AbortSignal.any([this.abort.signal,AbortSignal.timeout(15000)])});if(!r.ok)throw Error('REVIEW_HTTP_'+r.status);return type==='json'?await r.json():await r.text();}
+  try{const r=await fetcher(url,{...options,redirect:options.redirect||'follow',headers:{'User-Agent':UA,'Accept-Language':'zh-CN,zh;q=0.9,ja;q=0.8,en;q=0.7',...(options.headers||{})},signal:AbortSignal.any([this.abort.signal,AbortSignal.timeout(15000)])});if(!r.ok)throw Error('REVIEW_HTTP_'+r.status);
+   /* 2DFan now sends anonymous visitors to its login page; that page is not an empty search result. */
+   if(r.redirected&&/\/login\b/.test(new URL(r.url||url).pathname))throw Error('REVIEW_LOGIN_REQUIRED');return type==='json'?await r.json():await r.text();}
   finally{setTimeout(release,700);}
  }
+ /* A page without the result block (form only, an error page) is a failed query, not "no rows": an empty result still has the block. */
+ async egs(sql){const html=await this.request(EGS_SQL,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'sql='+encodeURIComponent(sql)});if(!html.includes('<div id="query_result_main">'))throw Error('REVIEW_EGS_NO_RESULT');return egsRows(html);}
  cached(key,ttl,load){const hit=this.cache.get(key);if(hit&&Date.now()-hit.at<ttl)return hit.value;const value=load().catch(error=>{this.cache.delete(key);throw error;});if(this.cache.size>200)for(const [k,v] of this.cache)if(Date.now()-v.at>=ttl)this.cache.delete(k);this.cache.set(key,{at:Date.now(),value});return value;}
  game(id){const store=require('./store.cjs'),db=store.openStore(this.root);try{const row=db.prepare('SELECT * FROM games WHERE id=? AND removed_at IS NULL').get(id);if(!row)throw Error('GAME_NOT_FOUND');const game={row,original:JSON.parse(row.original||'{}')};const lib=game.original.library||{};const titles=[...new Set([...require('./game-enrichment.cjs').candidates(game),...(lib.names||[])])].filter(t=>String(t).length>1).slice(0,10);return {id,titles,title:row.title,releaseId:lib.releaseId,vndb:String(game.original.vndbManual||lib.vndbId||''),vndbManual:String(game.original.vndbManual||''),appid:String(lib.appid||'')||require('../core/library.cjs').steamAppidFor(row.executable)};}finally{db.close();}}
  readSources(){try{return JSON.parse(fs.readFileSync(this.file,'utf8'))||{};}catch{return {};}}
@@ -50,9 +57,13 @@ class GameReviews{
    const found=await this['find_'+key](game);
    this.saveSource(game.id,key,{...(found||{id:null}),...(key==='vndb'&&game.appid?{appid:game.appid}:{}),...(key==='steam'?{v:3,product}:{}),at:Date.now()});return found;
   }
- async find_bangumi(game){for(const title of game.titles.slice(0,5)){const r=await this.request('https://api.bgm.tv/v0/search/subjects?limit=10',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({keyword:title,filter:{type:[4]}})},'json');const hit=bestMatch(r.data||[],game.titles,s=>[s.name,s.name_cn]);if(hit)return {id:String(hit.id),title:hit.name_cn||hit.name};}return null;}
+ /* Bangumi hides R18 works (most galgames, 月姫 among them) from anonymous v0 search and v0 subject requests; core/bangumi.cjs owns the
+    lookup through the legacy search, which still lists them with their score. That search can take 10-15 s for a common
+    name (CLANNAD, 2026-12-19); the 5 s default suits pages that fall back to another source, and reviews have none. */
+ async find_bangumi(game){if(this.closed)throw Error('RUNTIME_STOPPED');const hit=await require('../core/bangumi.cjs').work(game.titles,{fetcher:this.fetcher,signal:this.abort.signal,raise:true,timeout:20000});
+   return hit?{id:hit.id,title:hit.nameCn||hit.name,score:hit.score||null,votes:hit.votes||0}:null;}
  async find_twodfan(game){for(const title of game.titles.slice(0,4)){const html=await this.request('https://2dfan.com/subjects/search?keyword='+encodeURIComponent(title));const cards=[...html.matchAll(/<div class="subject-card" id="subject_card_(\d+)">([\s\S]*?)(?=<div class="subject-card" id=|<\/div>\s*<\/div>\s*<\/div>\s*<div id="subject-list-pagination"|$)/g)].map(m=>({id:m[1],title:htmlText(between(m[2],'class="subject-card-title">','</h3>')),score:Number(htmlText(between(m[2],'subject-card-score-value">','</span>'))),votes:Number((htmlText(between(m[2],'subject-card-score-count">','</span>')).match(/\d+/)||[0])[0])}));const hit=bestMatch(cards,game.titles,c=>[c.title]);if(hit)return hit;}return null;}
- async find_egs(game){const list=game.titles.slice(0,8).map(sqlString).join(',');let rows=egsRows(await this.request(EGS_SQL,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'sql='+encodeURIComponent(`select id,gamename,median,count2 from gamelist where gamename in (${list}) order by count2 desc nulls last limit 5`)}));if(!rows.length)for(const title of game.titles.slice(0,3)){rows=egsRows(await this.request(EGS_SQL,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'sql='+encodeURIComponent(`select id,gamename,median,count2 from gamelist where gamename ilike ${sqlString('%'+title.replace(/[%_]/g,'')+'%')} order by count2 desc nulls last limit 8`)}));const hit=bestMatch(rows,game.titles,r=>[r.gamename]);if(hit){rows=[hit];break;}rows=[];}const hit=rows[0];return hit?{id:hit.id,title:hit.gamename}:null;}
+ async find_egs(game){const list=game.titles.slice(0,8).map(sqlString).join(',');let rows=await this.egs(`select id,gamename,median,count2 from gamelist where gamename in (${list}) order by count2 desc nulls last limit 5`);if(!rows.length)for(const title of game.titles.slice(0,3)){rows=await this.egs(`select id,gamename,median,count2 from gamelist where gamename ilike ${sqlString('%'+title.replace(/[%_]/g,'')+'%')} order by count2 desc nulls last limit 8`);const hit=bestMatch(rows,game.titles,r=>[r.gamename]);if(hit){rows=[hit];break;}rows=[];}const hit=rows[0];return hit?{id:hit.id,title:hit.gamename}:null;}
   async find_vndb(game){
    if(game.appid&&!game.vndbManual){
     const r=await this.request('https://api.vndb.org/kana/release',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filters:['extlink','=',['steam',Number(game.appid)]],fields:'vns.id',results:5})},'json');
@@ -72,9 +83,9 @@ class GameReviews{
   return id?{id}:null;}
 
  async score(key,ident){
-  if(key==='bangumi'){const r=await this.request('https://api.bgm.tv/v0/subjects/'+ident.id,{},'json');return {value:r.rating?.score||null,scale:10,votes:r.rating?.total||0,url:'https://bgm.tv/subject/'+ident.id};}
+  if(key==='bangumi'){const url='https://bgm.tv/subject/'+ident.id;let r;try{r=await this.request('https://api.bgm.tv/v0/subjects/'+ident.id,{},'json');}catch(error){if(error.message!=='REVIEW_HTTP_404'||ident.score==null)throw error;return {value:ident.score,scale:10,votes:ident.votes||0,url};}return {value:r.rating?.score||null,scale:10,votes:r.rating?.total||0,url};}
   if(key==='twodfan')return {value:ident.score||null,scale:5,votes:ident.votes||0,url:'https://2dfan.com/subjects/'+ident.id};
-  if(key==='egs'){const [row]=egsRows(await this.request(EGS_SQL,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'sql='+encodeURIComponent(`select median,average2,count2 from gamelist where id=${Number(ident.id)}`)}));return {value:row?.median?Number(row.median):null,scale:100,votes:Number(row?.count2)||0,url:'https://erogamescape.dyndns.org/~ap2/ero/toukei_kaiseki/game.php?game='+Number(ident.id)};}
+  if(key==='egs'){const [row]=await this.egs(`select median,average2,count2 from gamelist where id=${Number(ident.id)}`);return {value:row?.median?Number(row.median):null,scale:100,votes:Number(row?.count2)||0,url:EGS+'game.php?game='+Number(ident.id)};}
   if(key==='vndb'){const r=await this.request('https://api.vndb.org/kana/vn',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filters:['id','=',ident.id],fields:'rating,votecount'})},'json');const v=r.results?.[0];return {value:Number.isFinite(v?.rating)?Math.round(v.rating)/10:null,scale:10,votes:v?.votecount||0,url:'https://vndb.org/'+ident.id};}
   if(key==='steam'){const r=await this.request(`https://store.steampowered.com/appreviewhistogram/${ident.id}?l=english&review_score_preference=0`,{},'json');const up=(r.results?.rollups||[]).reduce((n,x)=>n+(x.recommendations_up||0),0),down=(r.results?.rollups||[]).reduce((n,x)=>n+(x.recommendations_down||0),0);return {value:up+down?Math.round(up/(up+down)*100):null,scale:'%',votes:up+down,url:'https://store.steampowered.com/app/'+ident.id};}
  }
@@ -87,10 +98,10 @@ class GameReviews{
  async page_twodfan(ident,n){const html=await this.request(`https://2dfan.com/subjects/${ident.id}?page=${n}`),list=between(html,'id="comments-list"','id="load-more-container"')||html,meta=htmlText(between(html,'nexus-pagination-info">','</span>')),total=Number((meta.match(/(\d+)\s*条/)||[])[1])||0;
   const items=[...list.matchAll(/<div class="comment-item" id="comment-(\d+)">([\s\S]*?)(?=<div class="comment-item" id="comment-|$)/g)].map(([,cid,body])=>({id:'2df'+cid,author:htmlText(between(body,'comment-author-name">','</span>')),date:(body.match(/datetime="(\d{4}-\d{2}-\d{2})/)||[])[1]||'',spoiler:/data-spoiler="true"/.test(body),text:htmlText(between(body,'data-collapsible-content>','</div>')),likes:Number(htmlText(between(body,'comment-diggs-count">','</span>')))||0,url:'https://2dfan.com/comments/'+cid}));
   return {size:items.length||40,total:total||items.length,items};}
- async page_egs(ident,n){const size=50,game=Number(ident.id),post=sql=>this.request(EGS_SQL,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'sql='+encodeURIComponent(sql)});
-  const total=n===1?Number(egsRows(await post(`select count(*) as n from userreview where game=${game} and hitokoto is not null`))[0]?.n)||0:undefined;
-  const rows=egsRows(await post(`select uid,tokuten,hitokoto,netabare,timestamp,display_unique_count,(memo is not null) as has_memo from userreview where game=${game} and hitokoto is not null order by display_unique_count desc nulls last, timestamp desc limit ${size} offset ${(n-1)*size}`));
-  return {size,total,items:rows.map(r=>({id:'egs'+r.uid,author:r.uid,rating:r.tokuten?{value:Number(r.tokuten),scale:100}:null,date:String(r.timestamp||'').slice(0,10),spoiler:r.netabare==='t',text:r.hitokoto||'',views:Number(r.display_unique_count)||0,more:r.has_memo==='t',url:`https://erogamescape.dyndns.org/~ap2/ero/toukei_kaiseki/memo.php?game=${game}&uid=${encodeURIComponent(r.uid)}`}))};}
+ async page_egs(ident,n){const size=50,game=Number(ident.id),post=sql=>this.egs(sql);
+  const total=n===1?Number((await post(`select count(*) as n from userreview where game=${game} and hitokoto is not null`))[0]?.n)||0:undefined;
+  const rows=(await post(`select uid,tokuten,hitokoto,netabare,timestamp,display_unique_count,(memo is not null) as has_memo from userreview where game=${game} and hitokoto is not null order by display_unique_count desc nulls last, timestamp desc limit ${size} offset ${(n-1)*size}`));
+  return {size,total,items:rows.map(r=>({id:'egs'+r.uid,author:r.uid,rating:r.tokuten?{value:Number(r.tokuten),scale:100}:null,date:String(r.timestamp||'').slice(0,10),spoiler:r.netabare==='t',text:r.hitokoto||'',views:Number(r.display_unique_count)||0,more:r.has_memo==='t',url:`${EGS}memo.php?game=${game}&uid=${encodeURIComponent(r.uid)}`}))};}
  async page_vndb(ident){const html=await this.request(`https://vndb.org/${ident.id}/reviews`),list=between(html,'<div class="reviews">','</main>');
   const items=[...list.matchAll(/<article>([\s\S]*?)<\/article>/g)].map(([,a])=>{const head=a.match(/<span>(\w+) by <a [^>]*>([^<]*)<\/a> on (\d{4}-\d{2}-\d{2})<\/span>/)||[],wid=(a.match(/\/report\/(w\d+)/)||[])[1]||'',body=(a.match(/<\/span>&gt;<\/span>([\s\S]*?)<\/div><div><a href="\/w\d+#threadstart">/)||a.match(/report<\/a>><\/span>([\s\S]*?)<\/div><div>/)||[])[1]||'';return {id:'vndb'+wid,author:decode(head[2]||''),kind:head[1]||'',date:head[3]||'',rating:(a.match(/<span>(\d+(?:\.\d+)?)\/10<\/span>/)||[])[1]?{value:Number(a.match(/<span>(\d+(?:\.\d+)?)\/10<\/span>/)[1]),scale:10}:null,text:htmlText(body.replace(/<a href="\/w\d+#review">[\s\S]*$/,'')),more:/Read more/.test(body),replies:Number((a.match(/>(\d+) comments?<\/a>/)||[])[1])||0,likes:Number((a.match(/(-?\d+) points?<\/small>/)||[])[1])||0,url:'https://vndb.org/'+wid};}).filter(x=>x.text);
   return {size:Math.max(1,items.length),total:items.length,items};}
@@ -111,8 +122,8 @@ class GameReviews{
  // Full text of a review whose list entry is only a preview (VNDB, EGS memo), shown inside MeguLit.
  async full(platform,url){url=String(url||'');
   if(platform==='vndb'){const m=/^https:\/\/vndb\.org\/(w\d+)$/.exec(url);if(!m)throw Error('INVALID_REVIEW_URL');const html=await this.request('https://vndb.org/'+m[1]);const body=between(html,'<td>Review</td><td>','</td></tr>');return {text:htmlText(body)};}
-  if(platform==='egs'){const m=/^https:\/\/erogamescape\.dyndns\.org\/~ap2\/ero\/toukei_kaiseki\/memo\.php\?game=(\d+)&uid=([^&]+)$/.exec(url);if(!m)throw Error('INVALID_REVIEW_URL');const uid=decodeURIComponent(m[2]),sql=`select hitokoto,replace(replace(memo,chr(13),''),chr(10),'<br>') as memo from userreview where game=${Number(m[1])} and uid=${sqlString(uid)} limit 1`;
-   const row=egsRows(await this.request(EGS_SQL,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'sql='+encodeURIComponent(sql)}))[0]||{};return {text:[row.hitokoto,htmlText(String(row.memo||'').replace(/&lt;br&gt;|<br>/g,'\n'))].filter(Boolean).join('\n\n')};}
+  if(platform==='egs'){const m=/^https:\/\/erogamescape\.(?:dyndns\.)?org\/~ap2\/ero\/toukei_kaiseki\/memo\.php\?game=(\d+)&uid=([^&]+)$/.exec(url);if(!m)throw Error('INVALID_REVIEW_URL');const uid=decodeURIComponent(m[2]),sql=`select hitokoto,replace(replace(memo,chr(13),''),chr(10),'<br>') as memo from userreview where game=${Number(m[1])} and uid=${sqlString(uid)} limit 1`;
+   const row=await this.egs(sql)[0]||{};return {text:[row.hitokoto,htmlText(String(row.memo||'').replace(/&lt;br&gt;|<br>/g,'\n'))].filter(Boolean).join('\n\n')};}
   throw Error('INVALID_REVIEW_PLATFORM');}
  async translate(texts,target,source='auto'){if(!LANGS.has(target)||target==='auto'||!LANGS.has(source))throw Error('INVALID_LANGUAGE');const list=(Array.isArray(texts)?texts:[]).slice(0,60).map(t=>String(t||'').slice(0,4000));
   // The app's API / model engines translate into Chinese or English only; other targets use machine translation.

@@ -35,11 +35,12 @@ function buildShell(doc){const real=document,copy=(sel,deep)=>{const node=real.q
 /* the preview runs only while someone is looking: on screen, in a shown window, and touched in the last IDLE ms */
 const IDLE=12000,ACTIVITY=['pointermove','pointerdown','wheel','keydown','input'];
 
-export function mountHomePreview(box,{context,veil}){
+export function mountHomePreview(box,{context,veil,zoom}){
  const frame=document.createElement('iframe');frame.className='hp-frame';frame.src='home-preview.html';frame.tabIndex=-1;frame.inert=true;frame.setAttribute('aria-hidden','true');
  frame.setAttribute('scrolling','no');box.append(frame);
  let view=null,cover=null,painted='',watch=null,queued=0,onScreen=true,active=Date.now(),napTimer=0;
- const fit=()=>{const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight);box.style.aspectRatio=`${w} / ${h}`;frame.style.width=w+'px';frame.style.height=h+'px';
+ /* zoom (设置 → 界面与常规): the chosen 界面尺寸 over the window's own, so the page is laid out as the window would be at that size */
+ const fit=()=>{const z=Math.max(.25,Number(zoom?.())||1),w=Math.max(1,Math.round(innerWidth/z)),h=Math.max(1,Math.round(innerHeight/z));box.style.aspectRatio=`${w} / ${h}`;frame.style.width=w+'px';frame.style.height=h+'px';
   frame.style.transform=`scale(${box.clientWidth/w})`;};
  const awake=()=>onScreen&&!document.hidden&&Date.now()-active<IDLE;
  /* the glow is repainted only when its switch or the shown cover changes */
@@ -71,4 +72,4 @@ export function mountHomePreview(box,{context,veil}){
   home.renderHome(main,{...ctx,api,model:previewModel(ctx.model,ctx.locale),navigate:idle,toast:idle,onLaunch:idle,onDetail:idle,onAdd:idle,savePreferences:async()=>{},
    onGame:g=>{cover=g?.cover||'';glow();}});
   wake();box.dataset.ready='1';};
- return {sync:syncNow,frame};}
+ return {sync:syncNow,fit,frame};}

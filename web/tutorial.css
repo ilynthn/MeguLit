@@ -355,3 +355,5 @@ html body .tut-ask .tut-ask-go{background:var(--mgc-glass-hot,rgba(200,50,60,.2)
 .guide-more-wrap[open]>summary::before{content:"▾ "}
 
 @media (max-width:860px){.tut-head{grid-template-columns:1fr}.tut-topic-grid{grid-template-columns:1fr}.tut-demo{position:relative}}
+/* 12-19 owner: the mock MeguLit screens in the tutorial use the interface sans like the app; the sample book page (.td-book) stays serif */
+:is(.td-titlecard b,.td-cover b,.td-dialog h4,.td-detail-side h4,.td-panel h4,.td-kana span,.td-gcards b,.td-flash b,.td-levelbox b,.td-entry b,.td-list b){font-family:var(--nav-sans)}

@@ -505,3 +505,37 @@ test('news: stories are stored before slow pictures finish downloading',async()=
  release();await run;
  assert.match((await read()).items.find(n=>n.sourceId==='denfami').image,/^\/api\/news\/img\/[0-9a-f]{32}$/,'the picture follows once downloaded');
 });
+
+/* 2026-12-19 (owner: the 日报 had no thumbnails at all) the refresh behind the first answer of the day ran out of waitUntil time
+   before its picture downloads, and the day's stories had no pictures until the morning cron. The pictures left pending are
+   downloaded behind the next answer (and on the 30-minute cron), and the answer never carries the bookkeeping fields. */
+test('news: pictures a refresh had no time for are downloaded behind the next answer',async t=>{
+ const d=await load('daily.js');
+ const img={ok:true,headers:new Headers({'content-type':'image/jpeg'}),arrayBuffer:async()=>new Uint8Array(10).buffer};
+ const e={DB:d1(),BUCKET:r2()},t0=new Date('2026-11-11T00:00:00Z');
+ /* the picture host never answers inside the refresh: it is cut off with the stories stored and no picture */
+ d.refreshNews(e,t0,async url=>url==='https://news.denfaminicogamer.jp/x.jpg'?new Promise(()=>{}):fetcher(FEEDS)(url));
+ const read=async()=>{const row=await e.DB.prepare('SELECT payload,updated_at FROM daily_cache WHERE kind=?').bind('news').first();return row?{...JSON.parse(row.payload),at:row.updated_at}:null;};
+ let stored=null;for(let i=0;i<200&&!stored?.items?.length;i++){await new Promise(r=>setTimeout(r,10));stored=await read();}
+ assert.equal(stored.items.find(n=>n.sourceId==='denfami').image,'','cut off before the picture');
+ const real=globalThis.fetch;globalThis.fetch=async url=>url==='https://news.denfaminicogamer.jp/x.jpg'?img:fetcher(FEEDS)(url);t.after(()=>{globalThis.fetch=real;});
+ const later=[],ctx={waitUntil:p=>later.push(p)};
+ const news=await d.newsGet(e,{json:v=>v,ctx},new Date('2026-11-11T01:00:00Z'));
+ assert.ok(news.items.every(n=>!('src' in n)&&!('pending' in n)),'the answer carries no bookkeeping fields');
+ assert.ok(later.length>=1,'a download of the pending pictures follows the answer');await Promise.all(later);
+ const after=await read();
+ assert.match(after.items.find(n=>n.sourceId==='denfami').image,/^\/api\/news\/img\/[0-9a-f]{32}$/,'the picture is there for the next reader');
+ assert.equal(after.at,stored.at,'the store keeps its refresh time, so the next day still refreshes');
+});
+
+/* 2026-12-19 (owner: the 日报 轻小说 tab had nothing) ln-news.com answers 406 "Not Acceptable" unless the Accept header also takes
+   any type; the entry is the real one from its Atom feed on 2026-12-19 */
+test('news: the light-novel feed is read even though its site rejects an XML-only Accept header',async()=>{
+ const d=await load('daily.js'),e={DB:d1()};
+ const LN=`<?xml version='1.0' encoding='UTF-8'?><feed xmlns='http://www.w3.org/2005/Atom' xml:lang='ja'><title>ラノベニュースオンライン</title>
+<entry><title>週末はイベントに行こう！：「『劇場版 薬屋のひとりごと 亡妃の秘宝』カフェ」など</title><link rel="enclosure" type="image/jpeg" href="https://assets.ln-news.com/images/medias/b0314392244540678ab7d4893a9f398b.jpg" /><link href="https://ln-news.com/articles/127506" rel="alternate" /><id>tag:ln-news.com,2026:https%3A%2F%2Fln-news.com%2Farticles%2F127506</id><updated>2026-12-18T19:00:00+09:00</updated></entry></feed>`;
+ const base=fetcher(FEEDS);
+ await d.refreshNews(e,new Date('2026-12-18T12:00:00Z'),async(url,init)=>url.startsWith('https://ln-news.com')?(/\*\/\*/.test(init?.headers?.accept||'')?{ok:true,text:async()=>LN}:{ok:false,status:406,text:async()=>'Not Acceptable'}):base(url));
+ const news=await d.newsGet(e,{json:v=>v},new Date('2026-12-18T13:00:00Z'));
+ assert.deepEqual(news.items.filter(n=>n.cat==='ln').map(n=>n.link),['https://ln-news.com/articles/127506'],'the 轻小说 tab has the story');
+});

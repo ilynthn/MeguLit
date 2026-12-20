@@ -86,7 +86,7 @@ async function openLibrary(t, banner) {
   return { edge, until, measure };
 }
 
-test('库右栏的游戏详情：库 v3 外壳（清晰横图或清晰封面、36px 按钮、分段控件、数字在上、无字母方块、玻璃卡片、浅色对比度）', { skip: !hasEdge && 'Edge not installed', timeout: 180000 }, async t => {
+test('库右栏的游戏详情：库 v3 外壳（清晰横图或清晰封面、主按钮大一档、翻卡不被裁、分段控件、数字在上、无字母方块、玻璃卡片、浅色对比度）', { skip: !hasEdge && 'Edge not installed', timeout: 180000 }, async t => {
   let cg = null;
   const { edge, until, measure } = await openLibrary(t, request => request.format === 'cg' ? cg : null);
   const open = async id => {
@@ -108,14 +108,21 @@ test('库右栏的游戏详情：库 v3 外壳（清晰横图或清晰封面、3
   assert.ok(plain.coverWidth >= 120 && plain.coverLeftOfTitle && plain.coverAtLeft, `清晰封面在标题左边，不是右侧悬浮的小封面（宽 ${plain.coverWidth}px）`);
   assert.ok(plain.coverTop >= 16, `封面和顶栏之间留白（${plain.coverTop}px）`);
 
-  /* 按钮：主按钮和次按钮、图标同高 36px，主按钮是酒红渐变 */
+  /* 按钮：次按钮、图标同高 36px；主按钮大一档（48px、17px 字，12-19 店主：主按钮太小看着优先级低），酒红渐变 */
   const bar = await measure(`(()=>{const h=e=>Math.round(e.getBoundingClientRect().height),q=s=>[...document.querySelectorAll('.lm-detail .dh-bar '+s)];
     const group=q('.dh-primary-group')[0];return {primary:h(group),fill:getComputedStyle(group).backgroundImage,secondary:q('.dh-secondary').map(h),icons:q('.dh-ico').map(h),label:getComputedStyle(q('.dh-primary .dh-label')[0]).fontSize};})()`);
-  assert.equal(bar.primary, 36, '主按钮 36px，和库的「继续游玩」一样');
+  assert.ok(bar.primary >= 48, `主按钮明显比次按钮高（${bar.primary}px）`);
   assert.match(bar.fill, /gradient/, '主按钮是酒红渐变');
   assert.ok(bar.secondary.length >= 2 && bar.secondary.every(h => h === 36), `次按钮同高 36px（${bar.secondary}）`);
   assert.ok(bar.icons.every(h => h === 36), `图标按钮同高（${bar.icons}）`);
-  assert.equal(bar.label, '14px', '按钮字号 14px');
+  assert.equal(bar.label, '17px', '主按钮字号 17px');
+
+  /* 翻卡转起来会抬起、放大、斜过去（detail-flip.js）：库里卡外面那几层都不能裁它、也不画框（12-19 店主：翻卡被一个方框裁住了） */
+  const flip = await measure(`(()=>{const flip=document.querySelector('.lm-detail .dh-cover .dtv-flip'),clips=[];
+    for(let e=flip.parentElement;e&&!e.classList.contains('dh');e=e.parentElement){const s=getComputedStyle(e);if(s.overflow!=='visible'||s.clipPath!=='none')clips.push(e.className);}
+    const face=getComputedStyle(flip.parentElement);return {clips,shadow:face.boxShadow,preserve:face.transformStyle};})()`);
+  assert.deepEqual(flip.clips, [], `翻卡外面没有裁切的一层（${flip.clips}）`);
+  assert.deepEqual([flip.shadow, flip.preserve], ['none', 'preserve-3d'], '卡外面那层不画框、保留 3D');
 
   /* 标签：库的分段控件，不再铺满一行 */
   const tabs = await measure(`(()=>{const t=document.querySelector('.lm-detail .detail-tabs'),r=t.getBoundingClientRect(),on=t.querySelector('[aria-selected=true]'),s=getComputedStyle(on);

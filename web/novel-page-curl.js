@@ -60,6 +60,20 @@ function approach(state, key, target, dt, omega) {
   state['v' + key] = (push - omega * (offset + push * dt)) * decay;
 }
 
+/* 透字跟着纸落下去淡掉：翻过去六成五以前是满的，到翻完正好没了（平滑过渡，两头都不突变） */
+export function landing(advance) {
+  const t = clamp((1 - advance) / 0.35, 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+/* 自动翻时页角抬起的幅度：前八成是一道弧，最后两成已经放平，纸是正着落下去的，不斜着压到书页外面 */
+export function autoRise(e) {
+  return Math.sin(Math.PI * clamp(e / 0.8, 0, 1));
+}
+
+/* 跟手的弹簧：按住拖时纸几乎贴着指针（12-19 店主：同步很好，只是有点慢） */
+export const DRAG_OMEGA = 130;
+
 /* cubic-bezier(.3, .04, .2, 1)：先轻轻掀起，中段快，落下去慢 */
 function ease(t) {
   if (t <= 0) return 0;
@@ -172,7 +186,10 @@ export function openPageCurl({ slot, w, h, hinge, single, lay, outPage = null, i
     gloss.style.transform = `translate(${(w - fx).toFixed(2)}px,${fy.toFixed(2)}px) rotate(${(Math.PI - theta).toFixed(5)}rad) scaleX(${(glossWidth / 100).toFixed(4)})`;
     gloss.style.opacity = bend.toFixed(3);
     drop.style.opacity = (clamp(fold.lift / 60, 0, 1) * clamp(fold.fx / 60, 0, 1) * (0.6 + 0.4 * opened)).toFixed(3);
-    shade = { roll: fold.roll, castWidth, castOpacity, glossWidth };
+    /* 纸背上透过来的字：纸快落平时跟着淡掉，落定换成书页的那一刻已经没有了，不会一下子消失（12-19 店主） */
+    const through = landing(lay ? 1 - fold.advance : fold.advance);
+    seen.style.setProperty('--page-curl-land', through.toFixed(3));
+    shade = { roll: fold.roll, castWidth, castOpacity, glossWidth, through };
   }
 
   function finish() {
@@ -198,10 +215,10 @@ export function openPageCurl({ slot, w, h, hinge, single, lay, outPage = null, i
       paint();
       if (t >= 1) { finish(); return; }
     } else {
-      const omega = mode === 'drag' ? 60 : mode === 'peek' ? 16 : mode === 'turn' ? 18 : 20;
+      const omega = mode === 'drag' ? DRAG_OMEGA : mode === 'peek' ? 22 : mode === 'turn' ? 18 : 20;
       approach(state, 'x', target.x, dt, omega);
       approach(state, 'y', target.y, dt, omega);
-      approach(state, 'g', target.g, dt, mode === 'drag' ? 28 : 18);
+      approach(state, 'g', target.g, dt, mode === 'drag' ? 60 : 18);
       paint();
       const away = Math.hypot(state.x - target.x, state.y - target.y), speed = Math.hypot(state.vx, state.vy);
       /* 弹簧的尾巴很长：离落点只剩几像素、几乎不动了就算到了，不让书页多等半秒才能点 */
@@ -222,7 +239,7 @@ export function openPageCurl({ slot, w, h, hinge, single, lay, outPage = null, i
   function autoPath(e) {
     const corner = state.g > h / 2 ? 1 : -1;
     const rise = Math.min(h * 0.2, w * 0.32) * Math.abs(2 * state.g / h - 1);
-    return { x: rest + (goal - rest) * e, y: state.g - corner * rise * Math.sin(Math.PI * e) };
+    return { x: rest + (goal - rest) * e, y: state.g - corner * rise * autoRise(e) };
   }
   const advanceNow = () => lay ? 1 - fold.advance : fold.advance;
 
