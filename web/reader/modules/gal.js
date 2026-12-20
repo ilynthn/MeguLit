@@ -37,7 +37,7 @@
   // Story text that is not Japanese (a Chinese/English translation patch) cannot be read: furigana, lookups and
   // translation turn into garbage. Several Han-only lines in a row with no kana at all mean the story is translated;
   // a translated interface alone never trips this, because the dialogue still carries kana. (user, 2026-11-08)
-  let nonJapaneseRun=0,nonJapaneseDismissed=false,studyBlur=true,studyHint='';
+  let nonJapaneseRun=0,nonJapaneseDismissed=false,studyHint='';
   function checkStoryLanguage(text){
     if (bridge.studyLine) {nonJapaneseRun=0;document.querySelector('.megulit-language-warning')?.remove();return;}
     const t=String(text||''),kana=(t.match(/[ぁ-ゖァ-ヺ]/g)||[]).length,han=(t.match(/[一-鿿]/g)||[]).length,latin=(t.match(/[A-Za-z]/g)||[]).length;
@@ -792,7 +792,7 @@
         so the reveal of the last move stayed until the pointer came back over some MeguLit area (the top bar). Leaving the window ends it. */
      document.addEventListener('pointerout',e=>{if(e.relatedTarget)return;for(const n of document.querySelectorAll(T.join(',')))n.classList.remove('megulit-reveal');},true);}
     document.body.classList.toggle('megulit-legacy-blur',!bridge.studyLine && preferences.legacyTranslationBlur);
-    document.documentElement.classList.toggle('megulit-translation-blur',(bridge.studyLine ? studyBlur : preferences.translationBlur===true) && preferences.translationBlurRadius>0);
+    document.documentElement.classList.toggle('megulit-translation-blur',preferences.translationBlur===true && preferences.translationBlurRadius>0);
     const translated=document.querySelector('.megulit-cn-output');if(translated){translated.style.setProperty('font-weight',preferences.chineseBold?'700':'400','important');
      translated.style.setProperty('font-synthesis','weight','important');}
     root.setProperty('--megulit-gal-color', preferences.textColor);root.setProperty('--megulit-gal-read-color', preferences.readTextColor||preferences.textColor);
@@ -863,7 +863,7 @@
   // Interface mode and window binding are runtime state owned by the launcher: a saved profile, import or form snapshot
   // carrying stale values (interfaceMode normal, bindEnabled false) dropped game style, so colours and embedding stopped.
   const styleOnly = values => { const { interfaceMode, bindEnabled, gameProcess, ...rest } = values || {}; return rest; };
-  bridge.applyGalPreferences = (values = {}, options = {}) => { values = styleOnly(values); if (bridge.studyLine && typeof values.translationBlur === 'boolean') studyBlur=values.translationBlur;
+  bridge.applyGalPreferences = (values = {}, options = {}) => { values = styleOnly(values);
     preferences = appearance.clean({ ...preferences, ...values }); const applied = {
    }; for (const key of Object.keys(values)) if (preferences[key] !== undefined) applied[key] = preferences[key]; if (!options.preview&&commitSynchronizedStyle) commitSynchronizedStyle(applied);
    syncOpenForm(applied); if(!options.preview)localStorage.setItem('megulit-gal-settings', JSON.stringify({...preferences,translationPrompt:undefined,anchorDX:undefined,anchorDY:undefined})); if(options.preview)send({
@@ -882,7 +882,7 @@
     if(!translated.height||!original.height)return null;
     return Math.max(-28,Math.min(40,Math.round(preferences.gap+(original.bottom+2-translated.top)/gameScale)));
   };
-  bridge.galPreferences = () => bridge.studyLine ? {...preferences,display:'bilingual',translationInline:false,translationBlur:studyBlur} : {...preferences};
+  bridge.galPreferences = () => bridge.studyLine ? {...preferences,display:'bilingual',translationInline:false} : {...preferences};
   /* 2026-11-12 values the engine told us (its own font): applied and kept like a choice in the menu */
   bridge.enginePreferences=m=>{try{if(m&&m.values&&typeof m.values==='object')bridge.applyGalPreferences(m.values,{persist:true});}catch{}};
   /* the prompt for the bound game. 2026-11-29 one the host sends while the open Alt+T form holds typing in the prompt box that is not
@@ -963,7 +963,6 @@
       const before = bridge.studyLine?.languages.join();
       bridge.studyLine = message.studyLine || null;
       if (before !== bridge.studyLine?.languages.join()) {
-        studyBlur = true;
         studyHint = '';
         apply();
       }

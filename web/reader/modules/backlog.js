@@ -64,7 +64,18 @@
   }
   if(changed){persist();refreshLog();}
  }
- const source=b.onSourceText;b.onSourceText=text=>{source?.(text);record(text);};
+ // A matched study pair bypasses deliver(). Bind it to the current occurrence only.
+ function recordAssist(line){
+  const e=entries.at(-1),a=line?.assist;
+  if(!e||line!==b.studyLine||!a?.text?.trim()||norm(dialogueOf(e).text)!==norm(line.text))return;
+  if(e.tr===a.text&&e.origin?.source===a.source)return;
+  e.tr=a.text;
+  if(a.source)e.origin={source:String(a.source),provider:String(a.provider||''),cached:a.cached===true};
+  else delete e.origin;
+  persist();refreshLog();
+ }
+ b.backlogStudyAssist=recordAssist;
+ const source=b.onSourceText;b.onSourceText=text=>{source?.(text);record(text);if(text&&b.studyLine)recordAssist(b.studyLine);};
  /* the speaker drawn just after its line (core noteAuxName) names the newest row when that row is still the current line */
  const lateSpeaker=b.onLateSpeaker;b.onLateSpeaker=name=>{lateSpeaker?.(name);const e=entries.at(-1);if(!e||e.scriptReading||dialogueOf(e).name||typeof b.hookSourceText!=='string'||norm(split(b.hookSourceText).text)!==norm(dialogueOf(e).text))return;e.name=String(name).slice(0,24);persist();refreshLog();};
  if(b.sourceText)record(b.sourceText);

@@ -132,6 +132,7 @@
     const line = bridge.studyLine;
     if (!line || !text || line.text.trim() !== text || !ensureRow(sentence)) return;
     const assist = line.assist || {};
+    bridge.backlogStudyAssist?.(line);
     if (bridge.current !== text) { bridge.current = text; bridge.serial++; }
     sentence.lang = line.displayLanguage ?? line.languages[0];
     output.lang = line.languages[1];
@@ -146,6 +147,7 @@
     const line = bridge.studyLine;
     if (!line || line.hookSequence !== sequence || line.text !== text) return;
     line.assist = assist;
+    bridge.backlogStudyAssist?.(line);
     if (bridge.updateStudyPage?.(line)) return;
     const sentence = document.querySelector('.megulit-hook-reader .sentence-text');
     if (sentence && sentence.__megulitHookText === text) {
