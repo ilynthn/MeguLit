@@ -48,7 +48,9 @@ dialog.dl-panel { position: fixed; inset: var(--titlebar-height, 52px) 0 0 0; wi
   overflow: hidden; border: 0; border-radius: 0; background: var(--dl-ground); color: var(--mgc-ink); box-shadow: none; animation: dl-in .24s ease; }
 dialog.dl-panel, .dl-dock { --dl-ground: linear-gradient(to bottom, transparent 0, transparent 24%, color-mix(in srgb, var(--mgc-ground, #0f0b0d) 72%, transparent) 62%, color-mix(in srgb, var(--mgc-ground, #0f0b0d) 90%, transparent) 100%); }
 /* what the page covers is hidden while it is open, so no page shows through it; the bottom pill too, the page is where it leads */
-:root[data-downloads-page] #main { visibility: hidden; }
+:root[data-downloads-page] #main,
+:root[data-downloads-page] dialog.remote-games-dialog,
+:root[data-downloads-page] dialog.remote-games-dialog::backdrop { visibility: hidden; }
 :root[data-downloads-page] .dl-dock { display: none; }
 dialog.dl-panel:not([open]) { display: none; }
 dialog.dl-panel::backdrop { background: transparent; }

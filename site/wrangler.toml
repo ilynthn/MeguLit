@@ -8,6 +8,11 @@ routes = [
   { pattern = "www.megulit.com", custom_domain = true },
 ]
 
+# Wrangler runs the build in the caller's directory (repository root or site/).
+[build]
+command = '''node --input-type=module -e "import { existsSync } from 'node:fs'; await import(existsSync('site/wrangler.toml') ? './site/tools/gen-data.mjs' : './tools/gen-data.mjs')"'''
+watch_dir = ["tools", "mirror/src"]
+
 [assets]
 directory = "./public"
 not_found_handling = "404-page"
