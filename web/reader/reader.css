@@ -37,3 +37,11 @@ html:not(.megulit-ready) .megulit-cn-dialog{visibility:hidden!important}
 .megulit-cn-dialog [data-prompt-suggestion][hidden]{display:none}
 .megulit-cn-dialog [data-prompt-suggestion]>p{margin:0 0 6px;font-weight:600}
 .megulit-cn-dialog [data-prompt-suggestion]>pre{margin:0 0 6px;max-height:9em;overflow:auto;white-space:pre-wrap;font:inherit;font-size:.9em;opacity:.9}
+
+/* Chromium shadows native text decorations along with the glyph. Keep the status line
+   independent of the dialogue outline, including for absolutely placed character spans. */
+.sentence-text .char-token[data-word-status]{text-decoration-line:none!important}
+.sentence-text .char-token[data-word-status]::before{
+ content:"";position:absolute;pointer-events:none;inset-inline:0;inset-block-end:0;
+ block-size:var(--word-line-height,0px);background-color:var(--word-line-color,currentColor);
+}

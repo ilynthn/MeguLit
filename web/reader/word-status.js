@@ -17,12 +17,15 @@ async function paint(){const b=window.__megulitChinese;if(!b?.localTokenize)retu
  if(previous?.key===key&&previous.chars.length===chars.length&&chars.every((char,i)=>char===previous.chars[i]))continue;
  const entry={key,chars};painted.set(host,entry);
  try{const tokens=await b.localTokenize(text),rows=await api('word_states',{forms:tokens.map(token=>token.base_form||token.normalized||token.surface)});if(!host.isConnected||painted.get(host)!==entry)continue;const states=new Map();for(const row of rows){const list=states.get(row.spelling);if(list)list.push(row);else states.set(row.spelling,[row]);}
-  for(const char of chars){char.style.removeProperty('text-decoration');char.style.removeProperty('text-decoration-color');char.style.removeProperty('text-decoration-thickness');delete char.dataset.wordStatus;}
+  for(const char of chars){char.style.removeProperty('text-decoration');char.style.removeProperty('text-decoration-color');char.style.removeProperty('text-decoration-thickness');char.style.removeProperty('--word-line-color');char.style.removeProperty('--word-line-height');delete char.dataset.wordStatus;}
   const configured=Number(prefs.status_underline_width??1);
   const width=Number.isFinite(configured)?Math.max(0,Math.min(5,configured)):1;
   for(const token of tokens){const form=token.base_form||token.normalized||token.surface,status=statusOf(states.get(form),token,form);if(status===undefined||!prefs.word_highlight_enabled||!prefs.underline_mined_words)continue;const color=prefs.word_level_colors?.[status];
    for(const char of chars.slice(token.start,token.end)){
-    char.dataset.wordStatus=String(status);Object.assign(char.style,underlineStyle(width,/^#[a-f0-9]{6}$/i.test(color)?color:'',window.devicePixelRatio));
+    const line=underlineStyle(width,/^#[a-f0-9]{6}$/i.test(color)?color:'',window.devicePixelRatio);
+    char.dataset.wordStatus=String(status);Object.assign(char.style,line);
+    char.style.setProperty?.('--word-line-color',line.textDecorationColor||'currentColor');
+    char.style.setProperty?.('--word-line-height',line.textDecorationThickness);
    }}
  }catch{if(painted.get(host)===entry)painted.delete(host);}
 }}
