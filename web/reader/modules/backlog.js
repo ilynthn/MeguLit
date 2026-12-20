@@ -40,18 +40,22 @@
  // Keep only the resolved name and body. A confirmed empty name is narration,
  // including after a restart or a late name event from a different widget.
  function dialogueOf(e){return e.scriptReading||e.name?{name:e.name||'',text:e.src}:split(e.src);}
+ // Restored rows have no game or language identity. Only a row created by this
+ // reader can absorb a duplicate, a growing fragment, or a study translation.
+ let liveEntry=null;
  function record(src){
   const body=String(src||'').trim();if(!body)return;
   const live=b.hookActive&&typeof b.hookSourceText==='string'&&(b.hookScriptDialogue||split(b.hookSourceText));
   const current=live&&norm(live.text)===norm(body),script=current&&live.scriptReading;
-  const text=current?b.hookSourceText.trim():body,last=entries.at(-1);
+  const text=current?b.hookSourceText.trim():body,last=liveEntry;
   const speaker=script?live.name:text===b.hookSourceText&&!split(text).name&&typeof b.hookSpeaker==='string'?b.hookSpeaker:'';
   if(last&&norm(last.src)===norm(text)&&(!script||last.scriptReading&&(last.name||'')===speaker))return;
   // A legacy comma-ended fragment can grow. Distinct script instructions stay separate.
   if(last&&!script&&!last.scriptReading&&/[、，,]$/.test(String(last.src).trim())&&norm(text).startsWith(norm(last.src))){
    last.src=text;last.tr='';last.at=Date.now();persist();refreshLog();return;
   }
-  entries.push({src:text,tr:'',at:Date.now(),...(speaker&&{name:speaker}),...(script&&{scriptReading:true})});
+  liveEntry={src:text,tr:'',at:Date.now(),...(speaker&&{name:speaker}),...(script&&{scriptReading:true})};
+  entries.push(liveEntry);
   if(entries.length>cfg.max)entries.splice(0,entries.length-cfg.max);persist();refreshLog();scheduleAsk();
  }
  function translated(src,text,keep,origin){
@@ -66,7 +70,7 @@
  }
  // A matched study pair bypasses deliver(). Bind it to the current occurrence only.
  function recordAssist(line){
-  const e=entries.at(-1),a=line?.assist;
+  const e=liveEntry,a=line?.assist;
   if(!e||line!==b.studyLine||!a?.text?.trim()||norm(dialogueOf(e).text)!==norm(line.text))return;
   if(e.tr===a.text&&e.origin?.source===a.source)return;
   e.tr=a.text;
@@ -77,7 +81,7 @@
  b.backlogStudyAssist=recordAssist;
  const source=b.onSourceText;b.onSourceText=text=>{source?.(text);record(text);if(text&&b.studyLine)recordAssist(b.studyLine);};
  /* the speaker drawn just after its line (core noteAuxName) names the newest row when that row is still the current line */
- const lateSpeaker=b.onLateSpeaker;b.onLateSpeaker=name=>{lateSpeaker?.(name);const e=entries.at(-1);if(!e||e.scriptReading||dialogueOf(e).name||typeof b.hookSourceText!=='string'||norm(split(b.hookSourceText).text)!==norm(dialogueOf(e).text))return;e.name=String(name).slice(0,24);persist();refreshLog();};
+ const lateSpeaker=b.onLateSpeaker;b.onLateSpeaker=name=>{lateSpeaker?.(name);const e=liveEntry;if(!e||e.scriptReading||dialogueOf(e).name||typeof b.hookSourceText!=='string'||norm(split(b.hookSourceText).text)!==norm(dialogueOf(e).text))return;e.name=String(name).slice(0,24);persist();refreshLog();};
  if(b.sourceText)record(b.sourceText);
  // Page translation (ISLAND) delivers per sentence instead of through b.current.
  b.backlogTranslated=translated;const deliver=b.deliver;/* 2026-12-19 (owner: 「本句译文来源 · 未知」 for every line): pass the reply's context on; dropping it lost the source and provider of every translation */b.deliver=(id,text,error,message,context)=>{const src=b.current;deliver?.(id,text,error,message,context);if(!error&&id===b.serial&&src&&typeof text==='string'&&text.trim())translated(src,text,false,context);};
@@ -344,7 +348,7 @@
   const max=el('select');for(const n of [100,300,500,1000,2000])max.add(new Option(t('maxItem',{n}),String(n)));max.value=String(cfg.max);max.onchange=()=>{cfg.max=Number(max.value);if(entries.length>cfg.max){entries.splice(0,entries.length-cfg.max);persist();}changed();};
   const actions=el('div','megulit-log-actions-row'),copyAll=el('button',null,t('copyAll')),clear=el('button','megulit-log-clear',t('clear'));copyAll.type=clear.type='button';
   copyAll.onclick=()=>{const text=entries.map(e=>{const s=dialogueOf(e);return (s.name?s.name+'：':'')+s.text+(e.tr?'\n'+e.tr:'');}).join('\n\n');try{navigator.clipboard.writeText(text);copyAll.textContent=t('copied');setTimeout(()=>{copyAll.textContent=t('copyAll');},1400);}catch{}};
-  let armed=0;clear.onclick=()=>{if(Date.now()-armed>3000){armed=Date.now();clear.textContent=t('confirmClear');clear.dataset.armed='';setTimeout(()=>{clear.textContent=t('clear');delete clear.dataset.armed;},3000);return;}entries=[];persist();delete clear.dataset.armed;clear.textContent=t('cleared');if(panel)render();};
+  let armed=0;clear.onclick=()=>{if(Date.now()-armed>3000){armed=Date.now();clear.textContent=t('confirmClear');clear.dataset.armed='';setTimeout(()=>{clear.textContent=t('clear');delete clear.dataset.armed;},3000);return;}entries=[];liveEntry=null;persist();delete clear.dataset.armed;clear.textContent=t('cleared');if(panel)render();};
   actions.append(copyAll,clear);
   box.append(h,note,openBtn,el('h4',null,t('preview')),preview,
    el('h4',null,t('fonts')),row(t('jpFont'),fontSelect('jp')),row(t('cnFont'),fontSelect('cn')),row(t('jpSize'),jpSize,jpOut),row(t('trSize'),trSize,trOut),row(t('lineHeight'),lh,lhOut),

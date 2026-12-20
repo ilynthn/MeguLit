@@ -19,8 +19,28 @@ function loadLog(rows){
   setTimeout(fn){fn();return 1;},clearTimeout(){}
  });
  for(const file of ['hook-reader','backlog'])require('node:vm').runInContext(read('web/reader/modules/'+file+'.js'),context);
- return {sent,writes,entries:Array.from(bridge.backlogEntries()),ask:bridge.backlogAskMissing,translated:bridge.backlogTranslated};
+ return {bridge,sent,writes,entries:Array.from(bridge.backlogEntries()),ask:bridge.backlogAskMissing,translated:bridge.backlogTranslated};
 }
+test('a new study session keeps the restored translation, speaker, source and time on an identical line',()=>{
+ const text='またね。',saved={src:text,name:'葵',scriptReading:true,tr:'See you.',origin:{source:'model'},at:123};
+ const {bridge:b,writes}=loadLog([saved]);
+ b.hookActive=true;b.hookSourceText=text;b.hookScriptDialogue={name:saved.name,text,scriptReading:true};
+ b.studyLine={text,hookSequence:1,assist:{text:'下次见。',source:'patch'}};
+ // A pair may arrive before the reader has recorded this session's first dialogue.
+ b.backlogStudyAssist(b.studyLine);
+ assert.equal(writes.length,0);
+ b.onSourceText(text);
+ b.onSourceText(text);
+ b.backlogStudyAssist(b.studyLine);
+ const rows=writes.at(-1);
+ assert.equal(rows.length,2);
+ assert.deepEqual(rows[0],saved);
+ assert.equal(rows[1].tr,'下次见。');
+ assert.equal(rows[1].origin.source,'patch');
+ assert.equal(rows[1].name,saved.name);
+ assert.ok(rows[1].at>saved.at);
+});
+
 test('the log asks its missing lines detached with each saved speaker',()=>{
  const {sent,ask}=loadLog([{src:'また明日',name:'アカネ'},{src:'ハル\n「待って」'},{src:'今の台詞'}]);
  ask();
