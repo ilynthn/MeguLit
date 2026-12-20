@@ -652,6 +652,16 @@ if (require.main === module) {
   const [r,g,b]=await menuPixel(cdp);
   assert.ok(r>g&&g>b&&r-b<80&&r-b>30,'warm highlights should retain hue without a neon red cast: '+[r,g,b]);
  }));
+ test('高饱和背景跨过亮度阈值时颜色连续',options,()=>withReader(async(cdp,load)=>{
+  const state={[backgroundKey]:JSON.stringify({panels:{menu:{alpha:100,dim:0,blur:0,saturate:100}}})};
+  const blues=[];
+  for(const blue of [217,218]){
+   await load({home:[0,0,blue],backdrop:'#303030',state});
+   await openMenu(cdp);
+   blues.push((await menuPixel(cdp))[2]);
+  }
+  assert.ok(blues[0]>30&&Math.abs(blues[1]-blues[0])<=2,'单级输入变化不应使蓝色突变 '+blues);
+ }));
  test('背景图包含白色时仍保留中间色阶和原来的通道比例',options,()=>withReader(async(cdp,load)=>{
   const state={[backgroundKey]:JSON.stringify({panels:{menu:{alpha:100,dim:0,blur:0,saturate:100}}})};
   await load({home:[[64,64,64],[160,160,160],[255,255,255],[240,120,40]],backdrop:'#303030',state});

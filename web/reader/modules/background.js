@@ -297,11 +297,14 @@
   // Near-black photos keep the ink tint. Darker midtones use a neutral grey backing nearer their own shade.
   // Return to the ink tint for daylight photos to keep their usual translucency.
   const tint=pictureInkTint+Math.round(35*Math.max(0,Math.min(1,(median-16)/12,(96-median)/48)));
-  if(peak<=pictureLimit)return {peak,tint};
+  // Bound luminance and vivid channels together. Allow 25% headroom for colour
+  // (e.g. dark blue), using the same bound on both sides of the threshold.
+  const exposurePeak=Math.max(peak,channelPeak/1.25);
+  if(exposurePeak<=pictureLimit)return {peak,tint};
   /* the dither can round a channel up by one level: keep the bound the readability composite (reader-panels.js) relies on */
   // Apply a single exposure to the entire picture. Per-pixel compression flattened all
   // midtones and highlights into a narrow band and changed colours along object edges.
-  const gain=pictureLimit/channelPeak,width=pixels.width||1;
+  const gain=pictureLimit/exposurePeak,width=pixels.width||1;
   for(let j=0,i=0;i<data.length;j++,i+=4){
    const x=j%width,y=(j/width)|0,threshold=(BAYER[(y&3)*4+(x&3)]+.5)/16;
    for(let channel=i;channel<i+3;channel++){const exact=data[channel]*gain,low=Math.floor(exact);data[channel]=exact-low>threshold?low+1:low;}
