@@ -103,27 +103,27 @@ export const TOPICS = [
       '接続を開き、ゲームの圧縮ファイルかフォルダーを見つけて右の「ダウンロード」をクリック。下の「保存先」で保存場所を変えられます。',
       'ダウンロードと展開が終わると自動でライブラリに入ります。途中で一時停止・再開もできます。']],
   }),
-  topic('add-sites', 'start', { seconds: 30, keys: '下载站 资源站 网站 生肉 找游戏 去哪找 download site where to find games ダウンロードサイト 探す' }, [
+  topic('add-sites', 'start', { seconds: 30, keys: '正版商店 购买 网站 official stores store links 公式ストア 購入' }, [
     { ...libraryAction('#remote-storage', 'remote'), demo: { scene: 'main', page: 'library', focus: 'remote' } },
     { at: ['dialog[open]', '.remote-games'], demo: { scene: 'main', page: 'remote', focus: 'sites' } },
-    { at: ['dialog[open]', '.remote-games'], demo: { scene: 'main', page: 'remote', focus: 'download', state: 'browse' } },
+    { at: ['dialog[open]', '.remote-games'], demo: { scene: 'main', page: 'remote', focus: 'sites' } },
     { demo: { scene: 'main', page: 'detail', focus: 'japanese' } },
   ], {
-    zh: ['从常用下载站找游戏', '不知道去哪找日文原版？常用下载站在同一个窗口里。', [
-      '从「库」左下角「＋ 添加」或旧版游戏库的云朵图标打开「外部网站 / NAS / 网盘」。',
-      '点「常用下载站」里的一个站。第一次会说明：这些是第三方网站，与 MeguLit 无关，看完点「我已了解，开始使用」。',
-      '能直接浏览的站像网盘一样打开，找到游戏点「下载」；其他站在浏览器里打开，下好后用「添加本地游戏」加进来。',
-      '下回来的是汉化版、没有日文：看「缺日文数据怎么办」。']],
-    en: ['Find games on download sites', 'Not sure where to get the Japanese release? The usual download sites are in the same window.', [
-      'Open Websites / NAS / Cloud drive from + Add at the bottom left of Library, or the cloud icon in the old library.',
-      'Click one of the download sites. The first time it explains that these are third-party sites with no tie to MeguLit; read it and click the button to start using them.',
-      'A site that can be browsed opens like a cloud drive: find the game and click Download. Other sites open in your browser; add the game with Add a game from this PC once it is downloaded.',
-      'Got a translated release without Japanese? See No Japanese text.']],
-    ja: ['よく使うダウンロードサイトで探す', '日本語版がどこにあるか分からないときは、同じ画面にあるダウンロードサイトから。', [
-      '「ライブラリ」左下の「＋ 追加」か旧版の雲のアイコンから「外部サイト / NAS / クラウド」を開きます。',
-      'ダウンロードサイトを 1 つクリック。初回は、MeguLit とは無関係の第三者サイトだという説明が出ます。読んだら利用開始のボタンを。',
-      'そのまま見られるサイトはクラウドのように開くので、ゲームを見つけて「ダウンロード」。ほかのサイトはブラウザーで開きます。ダウンロードしたら「PC のゲームを追加」で入れてください。',
-      '中国語版で日本語が入っていないときは「日本語データがないとき」を見てください。']],
+    zh: ['浏览正版商店', '在游戏库里打开商店。', [
+      '在「库」左下角点「＋ 添加」，打开「外部网站 / NAS / 网盘」。',
+      '在「正版商店」里选择商店，第一次打开时请先阅读提示。',
+      '确认商店地址后，在商店里搜索作品，查看支持的语言和发行版本。',
+      '安装后将本机游戏添加到库，在详情页检查启动程序。']],
+    en: ['Browse official stores', 'Open a store from your library.', [
+      'Select + Add in Library, then Websites / NAS / Cloud drive.',
+      'Choose a store under Official stores and review the notice on first use.',
+      'Check the store address, search for the title and confirm the available languages and editions.',
+      'After installation, add the local game to your library and check the executable on its details page.']],
+    ja: ['公式ストアを見る', 'ライブラリからストアを開きます。', [
+      '「ライブラリ」左下の「＋ 追加」から「外部サイト / NAS / クラウド」を開きます。',
+      '「公式ストア」からストアを選び、初回は案内を確認します。',
+      'ストアのアドレスを確認して作品を検索し、対応言語とエディションを確認します。',
+      'インストール後に PC のゲームを追加し、作品ページで起動プログラムを確認します。']],
   }),
   topic('launch', 'start', { seconds: 30, keys: '启动 开游戏 打开游戏 起动 阅读层没反应 阅读层不出来 launch start play 起動 プレイ' }, [
     { route: 'library', at: ['#library-results .game-card', '#library-results [data-game-id]', '#library-results button', '#library-results'], demo: { scene: 'main', page: 'library', focus: 'card' } },
@@ -647,7 +647,7 @@ export const TOPICS = [
   }),
 
   /* ---------- 书架 ---------- */
-  topic('shelf-search', 'shelf', { seconds: 30, keys: '搜书 找书 小说 轻小说 网文 成为小说家吧 哔哩轻小说 发现 search books novel web novel discover 小説 なろう 発見' }, [
+  topic('shelf-search', 'shelf', { seconds: 30, keys: '搜书 找书 小说 轻小说 网文 成为小说家吧 发现 search books novel web novel discover 小説 なろう 発見' }, [
     { route: 'novel', at: ['main [data-nv-search]'], act: 'click', demo: { scene: 'main', page: 'novel', focus: 'discover' } },
     { demo: { scene: 'main', page: 'novel', focus: 'sources', state: 'discover' } },
     { demo: { scene: 'main', page: 'novel', focus: 'add', state: 'discover' } },
@@ -655,17 +655,17 @@ export const TOPICS = [
   ], {
     zh: ['搜书', '书架顶部的搜索框连在线书源一起搜，找到的书加进书架。', [
       '在书架顶部的搜索框输入书名或作者：书架里的书在前，在线书源的结果接在后面。搜索框空着时点它，下拉里能去「发现」逛。',
-      '「发现」上面一排是来源：「图书目录」按书名、作者或 ISBN 找书；「成为小说家吧」搜日文网络小说；「哔哩轻小说」用中文书名搜；「我的书库」是你自己的服务器。',
+      '「发现」上面一排是来源：「图书目录」按书名、作者或 ISBN 找书；「成为小说家吧」搜日文网络小说；「我的书库」是你自己的服务器。',
       '结果右边点「加入书架」，读到哪记到哪；两边都有的作品会配成日中对照。',
       '小说家吧连不上：点右上角「书源设置」填代理。']],
     en: ['Find books', 'The search box at the top of the shelf searches online sources too; add what you find to the shelf.', [
       'Type a title or author in the search box at the top of the shelf: your shelf comes first, then online sources. Click it while empty to browse in Discover.',
-      'In Discover the row at the top is the sources: Book catalog by title, author or ISBN; Syosetu for Japanese web novels; Linovelib by Chinese title; My libraries is your own server.',
+      'In Discover the row at the top is the sources: Book catalog by title, author or ISBN; Syosetu for Japanese web novels; My libraries is your own server.',
       'Add to shelf beside a result keeps it on your shelf and remembers where you stopped; a work found on both sides is paired Japanese–Chinese.',
       'Syosetu unreachable: set a proxy under Book source settings at the top right.']],
     ja: ['本を探す', '本棚の上の検索欄はオンラインの検索先もまとめて検索し、見つけた本を本棚に入れられます。', [
       '本棚の上の検索欄に書名か著者を入力すると、本棚の本のあとにオンラインの結果が続きます。空の検索欄をクリックすると「発見」へ行けます。',
-      '「発見」の上の列が検索先です。「書籍カタログ」は書名・著者・ISBN、「小説家になろう」は日本語の Web 小説、「哔哩軽小説」は中国語の書名、「マイライブラリ」は自分のサーバー。',
+      '「発見」の上の列が検索先です。「書籍カタログ」は書名・著者・ISBN、「小説家になろう」は日本語の Web 小説、「マイライブラリ」は自分のサーバー。',
       '結果の右の「本棚に追加」で本棚に入り、読んだ位置も記録されます。両方にある作品は日中対訳になります。',
       'なろうにつながらないときは、右上の「書籍ソース設定」でプロキシを。']],
   }),

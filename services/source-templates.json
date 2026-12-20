@@ -1,0 +1,161 @@
+{
+  "indexes": [
+    {
+      "id": "shinnku",
+      "root": "/files",
+      "directories": [
+        "shinnku/0/win",
+        "shinnku/zd",
+        "shinnku/0/apk",
+        "shinnku/0/ons",
+        "shinnku/0/krkr",
+        "shinnku/0/tools",
+        "galgame0"
+      ],
+      "listing": {
+        "field": "inode",
+        "folder": "folder",
+        "file": "file"
+      },
+      "search": {
+        "route": "/search",
+        "query": "q",
+        "field": "answer",
+        "paths": {
+          "合集系列/浮士德galgame游戏合集/": "galgame0/",
+          "0/": "shinnku/0/",
+          "zd/": "shinnku/zd/"
+        }
+      },
+      "signed": {
+        "galgame0/": {
+          "route": "/api/r2/download-url/",
+          "hosts": [
+            "backblazeb2.com"
+          ]
+        }
+      },
+      "intervalMs": 1000,
+      "downloads": {
+        "shinnku/": null
+      }
+    },
+    {
+      "id": "moyu",
+      "root": "/resource",
+      "listing": {
+        "storage": "s3"
+      },
+      "search": {
+        "route": "/api/v1/search",
+        "query": "keywords",
+        "params": {
+          "type": "resource",
+          "page": "1",
+          "limit": "20",
+          "content_limit": "sfw"
+        }
+      },
+      "intervalMs": 1000,
+      "cover": null,
+      "downloads": {
+        "prefix": null
+      }
+    },
+    {
+      "id": "touchgal",
+      "driver": "browser",
+      "rules": "kun-next"
+    },
+    {
+      "id": "kungal",
+      "driver": "browser",
+      "rules": "kungal"
+    },
+    {
+      "id": "otoame",
+      "driver": "browser",
+      "rules": "kun-next",
+      "overrides": {
+        "list": "/otomegame"
+      }
+    }
+  ],
+  "books": [
+    {
+      "id": "linovelib",
+      "kind": "novel",
+      "language": "zh",
+      "format": "epub"
+    },
+    {
+      "id": "mojimoon",
+      "kind": "novel",
+      "language": "zh",
+      "files": null,
+      "redirect": "release-assets.githubusercontent.com",
+      "format": "epub"
+    },
+    {
+      "id": "haodoo",
+      "kind": "novel",
+      "language": "zh",
+      "sections": [
+        "fiction",
+        "mystery",
+        "scifi",
+        "100",
+        "romance",
+        "martial",
+        "history",
+        "wisdom"
+      ],
+      "format": "epub"
+    },
+    {
+      "id": "novelia",
+      "kind": "novel",
+      "language": "zh",
+      "machine": true
+    },
+    {
+      "id": "mangadex",
+      "kind": "comic",
+      "languages": [
+        "ja",
+        "zh"
+      ],
+      "images": null
+    },
+    {
+      "id": "rawkuma",
+      "kind": "comic",
+      "language": "ja",
+      "images": null,
+      "rendered": true
+    },
+    {
+      "id": "mangacopy",
+      "kind": "comic",
+      "language": "zh",
+      "images": null,
+      "rendered": true
+    },
+    {
+      "id": "baozimh",
+      "kind": "comic",
+      "language": "zh",
+      "reader": null,
+      "images": null,
+      "rendered": true
+    },
+    {
+      "id": "bestdori",
+      "kind": "comic",
+      "languages": [
+        "ja",
+        "zh"
+      ]
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 哔哩轻小说（www.linovelib.com）：中文汉化，多为书籍版（文库本）的译文。
+/* 哔哩轻小说：中文汉化，多为书籍版（文库本）的译文。
    2026-11 实测（PR 正文有记录）：
      - 书页 /novel/{id}.html 的 og:novel:* meta 给书名、作者、目录地址；目录 /novel/{id}/catalog 按卷列章，
        个别章节链接是 javascript:cid(0)，要从上一章末页的「下一页」反推；
@@ -17,7 +17,8 @@
    选择器与 ZWolken/Light-Novel-Yuedu-Source（MIT）的「哔哩轻小说」阅读书源核对过（#TextContent、li.col-4、下一页）。 */
 const { attr, text, inner, meta } = require('./html.cjs');
 
-const ORIGIN = 'https://www.linovelib.com';
+const configured = require('../../source-config.cjs').current.books.find(s=>s.id==='linovelib');
+const ORIGIN = configured ? new URL(configured.api).origin : '';
 const SITE = { id: 'linovelib', routes: ['direct', 'proxy'], gap: 3000 };
 const TTL = { book: 6 * 60 * 60e3, toc: 60 * 60e3, chapter: 30 * 24 * 60 * 60e3, author: 6 * 60 * 60e3 };
 const TRUNCATED = /(?:……)?\s*（內容加載失敗！請刷新或更換瀏覽器）\s*$/;
@@ -29,7 +30,7 @@ const LANGUAGE = 'zh-TW,zh;q=0.9,ja;q=0.8,en;q=0.5';
 
 const bookIdOf = value => {
   const input = String(value || '').trim();
-  const found = /linovelib\.com\/novel\/(\d{1,7})(?:[/.]|$)/i.exec(input) || /^(\d{1,7})$/.exec(input);
+  const found = (ORIGIN && input.startsWith(ORIGIN + '/') && /^\/novel\/(\d{1,7})(?:[/.]|$)/i.exec(input.slice(ORIGIN.length))) || /^(\d{1,7})$/.exec(input);
   return found ? found[1] : '';
 };
 
@@ -142,12 +143,12 @@ function parseSearch(body) {
   const listed = parseAuthor(body);
   if (listed.length) return listed;
   const out = [];
-  for (const [, id, title] of String(body).matchAll(/<a\b[^>]*href="(?:https:\/\/www\.linovelib\.com)?\/novel\/(\d{1,9})\.html"[^>]*>([\s\S]{1,300}?)<\/a>/gi)) {
+  for (const [, id, title] of String(body).matchAll(/<a\b[^>]*href="(?:https:\/\/[\w.-]+)?\/novel\/(\d{1,9})\.html"[^>]*>([\s\S]{1,300}?)<\/a>/gi)) {
     const name = text(title);
     if (name && !/^\d+$/.test(name) && !out.some(item => item.id === id)) out.push({ source: 'linovelib', id, title: name, intro: '', url: `${ORIGIN}/novel/${id}.html` });
   }
   if (out.length) return out;
-  const single = /property="og:url"\s+content="https:\/\/www\.linovelib\.com\/novel\/(\d{1,9})\.html"/i.exec(body)?.[1];
+  const single = /property="og:url"\s+content="https:\/\/[\w.-]+\/novel\/(\d{1,9})\.html"/i.exec(body)?.[1];
   if (single && meta(body, 'og:novel:book_name')) return [parseBook(body, single)];
   return [];
 }
@@ -159,13 +160,16 @@ function create(fetcher, { cookie = () => '' } = {}) {
     return { Referer: referer, 'Accept-Language': LANGUAGE, ...(session ? { Cookie: session } : {}) };
   };
   /* 书页、目录、作者页变得慢：过期了先用缓存，后台换新（同站 3 秒一次，等它们会让配对和读一话多等十几秒） */
-  const get = (url, ttl, referer) => fetcher.get(url, { site: SITE, ttl, stale: ttl > 0, headers: headers(referer || ORIGIN + '/') });
-  const readPage = (id, cid, page, parse = parsePage) => fetcher.get(`${ORIGIN}/novel/${id}/${cid}${page > 1 ? '_' + page : ''}.html`, {
+  const get = (url, ttl, referer) => {
+    if (!ORIGIN || !url.startsWith(ORIGIN+'/')) throw Error('WEBNOVEL_BAD_ID');
+    return fetcher.get(url, { site: SITE, ttl, stale: ttl > 0, headers: headers(referer || ORIGIN + '/') });
+  };
+  const readPage = (id, cid, page, parse = parsePage) => !ORIGIN ? Promise.reject(Error('WEBNOVEL_BAD_ID')) : fetcher.get(`${ORIGIN}/novel/${id}/${cid}${page > 1 ? '_' + page : ''}.html`, {
     site: SITE, ttl: TTL.chapter, headers: headers(`${ORIGIN}/novel/${id}/catalog`),
     parse: body => parse(body, id, cid),
   });
   const api = {
-    id: 'linovelib', lang: 'zh', origin: 'https://www.linovelib.com/',
+    id: 'linovelib', lang: 'zh', origin: ORIGIN && ORIGIN + '/',
     bookIdOf,
     async test() {
       const started = Date.now();
@@ -249,4 +253,4 @@ function create(fetcher, { cookie = () => '' } = {}) {
   return api;
 }
 
-module.exports = { create, parseBook, parseCatalog, parsePage, parseAuthor, parseSearch, bookIdOf, imageSource, SITE, LANGUAGE };
+module.exports = { origin:ORIGIN, imageHost:configured?.images, create, parseBook, parseCatalog, parsePage, parseAuthor, parseSearch, bookIdOf, imageSource, SITE, LANGUAGE };

@@ -1,0 +1,163 @@
+{
+  "version": 1,
+  "sites": [
+    {
+      "id": "shinnku",
+      "name": {
+        "zh": "真红小站",
+        "en": "Shinnku",
+        "ja": "真紅小站"
+      },
+      "group": "galgame",
+      "hosts": [
+        "shinnku.invalid"
+      ]
+    },
+    {
+      "id": "touchgal",
+      "name": "TouchGal",
+      "group": "galgame",
+      "hosts": [
+        "touchgal.invalid",
+        "touchgal-alt.invalid",
+        "touchgal-files.invalid",
+        "pan.touchgal-files.invalid"
+      ]
+    },
+    {
+      "id": "kungal",
+      "name": {
+        "zh": "鲲 Galgame",
+        "en": "Kun Galgame",
+        "ja": "Kun Galgame"
+      },
+      "group": "galgame",
+      "hosts": [
+        "kungal-alt.invalid",
+        "kungal.invalid"
+      ]
+    },
+    {
+      "id": "2dfan",
+      "name": "2DFan",
+      "group": "galgame",
+      "hosts": [
+        "review.invalid"
+      ]
+    },
+    {
+      "id": "moyu",
+      "name": "Moyu",
+      "group": "galgame",
+      "hosts": [
+        "moyu.invalid"
+      ]
+    },
+    {
+      "id": "otoame",
+      "name": "Otoame",
+      "group": "otome",
+      "hosts": [
+        "otoame.invalid"
+      ]
+    }
+  ],
+  "indexes": [
+    {
+      "id": "shinnku",
+      "hosts": [
+        "www.shinnku.invalid",
+        "shinnku.invalid"
+      ],
+      "downloads": {
+        "shinnku/": "https://zd.shinnku-cdn.invalid/file/shinnku/"
+      }
+    },
+    {
+      "id": "moyu",
+      "hosts": [
+        "www.moyu.invalid",
+        "moyu.invalid"
+      ],
+      "cover": "https://image.kungal.iloveren.invalid/",
+      "downloads": {
+        "prefix": "https://dl.imoe.invalid/moyu/"
+      }
+    },
+    {
+      "id": "touchgal",
+      "hosts": [
+        "www.touchgal.invalid",
+        "touchgal.invalid",
+        "touchgal-alt.invalid",
+        "touchgal-files.invalid",
+        "www.touchgal-more.invalid",
+        "touchgal-more.invalid"
+      ]
+    },
+    {
+      "id": "kungal",
+      "hosts": [
+        "www.kungal.invalid",
+        "kungal.invalid",
+        "www.kungal-alt.invalid",
+        "kungal-alt.invalid"
+      ]
+    },
+    {
+      "id": "otoame",
+      "hosts": [
+        "www.otoame.invalid",
+        "otoame.invalid"
+      ]
+    }
+  ],
+  "books": [
+    {
+      "id": "linovelib",
+      "images": "readpai.invalid",
+      "api": "https://www.linovelib.invalid/"
+    },
+    {
+      "id": "mojimoon",
+      "api": "https://wenku.mojimoon.invalid/",
+      "files": "https://archive.invalid/volumes/",
+      "name": "Mojimoon EPUB"
+    },
+    {
+      "id": "haodoo",
+      "api": "https://www.haodoo.invalid/"
+    },
+    {
+      "id": "novelia",
+      "api": "https://n.novelia.invalid/api/novel/syosetu/",
+      "name": "Novelia"
+    },
+    {
+      "id": "mangadex",
+      "api": "https://api.mangadex.invalid",
+      "images": "mangadex.invalid"
+    },
+    {
+      "id": "rawkuma",
+      "api": "https://rawkuma.invalid/",
+      "images": "cdn.rawkuma-cdn.invalid"
+    },
+    {
+      "id": "mangacopy",
+      "api": "https://www.mangacopy.invalid/",
+      "images": "mangafunb.invalid"
+    },
+    {
+      "id": "baozimh",
+      "api": "https://www.baozimh.invalid/",
+      "images": "bzcdn.invalid",
+      "reader": "https://www.twmanga.invalid/"
+    },
+    {
+      "id": "bestdori",
+      "api": "https://bestdori.invalid"
+    }
+  ],
+  "search": ""
+}

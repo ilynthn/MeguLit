@@ -12,6 +12,7 @@ const { SiteBrowser } = require('../browser/site-browser.cjs');
 class RemoteGames {
   constructor(root, { crypt, onAdded, open = provider, openSite, searchgal, browser } = {}) {
     this.root = root; this.crypt = crypt; this.open = open; this.pages = new Map(); this.searchgal = searchgal;
+    this.sources = require('../source-config.cjs').current;
     /* the built-in browser every download site goes through (site-browser.cjs): never the system browser */
     this.browser = browser || new SiteBrowser(root, { folder:() => require('node:path').join(this.downloads.destination, '.megulit-browser'),
       onCapture:capture => this.downloads.adopt(capture), locale:() => this.locale || 'zh', fail:connections.error });
@@ -37,7 +38,9 @@ class RemoteGames {
     if (!page) {
       if (request.cursor) throw connections.error('EXPIRED');
       const parent = remotePath(request.path || '/'), query = String(request.query || '').trim().slice(0,300);
-      const source = await this.open(this.config(request.libraryId));
+      const config = this.config(request.libraryId);
+      if (['website','searchgal'].includes(config.protocol)) throw connections.error('ADDRESS');
+      const source = await this.open(config);
       page = { site:!!source.site, libraryId:request.libraryId, rows:browse(source,parent,query), at:Date.now() };
       if (this.pages.size >= 50) this.pages.delete(this.pages.keys().next().value);
       this.pages.set(id,page);
@@ -74,11 +77,26 @@ class RemoteGames {
     if (!known) throw connections.error('MISSING');
     return { job:this.downloads.redownload(id,exe) };
   }
+  resetAggregate() {
+    if (this.aggregate) for (const id of this.aggregate.sessions.keys()) this.aggregate.cancel(id);
+    this.aggregate = null;
+  }
+  libraries() {
+    const libraries = connections.list(this.root,connections.games);
+    for (const entry of libraries) {
+      if (entry.protocol !== 'site-index') continue;
+      if (!this.sources.indexes.length) entry.protocol='website';
+      else if (!connections.siteSupported('https://'+entry.name+'/')) {
+        try { entry.protocol=connections.load(this.root,entry.id,this.crypt).protocol; } catch {}
+      }
+    }
+    return libraries;
+  }
   async handle(request) {
     const { operation = 'list', libraryId } = request;
     if (['zh','en','ja'].includes(request.locale)) this.locale = request.locale;
     try {
-      if (operation === 'list') return { libraries:connections.list(this.root,connections.games) };
+      if (operation === 'list') return {libraries:this.libraries()};
       if (operation === 'groups') {
         const books = require('node:fs').existsSync(require('node:path').join(__dirname,'../novel/hosted/index.cjs'));
         return { groups:books ? ['books','games'] : ['games'] };
@@ -88,8 +106,25 @@ class RemoteGames {
       if (operation === 'select_exe') return await this.downloads.select(request.id,request.executable);
       if (operation === 'state') return this.downloads.state();
       if (operation === 'redownload') return this.redownload(request.gameId, request.check === true);
-      if (operation === 'sites') return this.sites.state();
-      if (operation === 'sites_consent') return this.sites.consent(request.accepted);
+      if (operation === 'hide_site') return this.sites.hide(request.site);
+      if (operation === 'set_sources') return require('../source-config.cjs').save(this.root, request.text);
+      if (operation === 'sites') {
+        const stores = require('./download-sites.json').sites;
+        const storefronts = this.sources.sites.every(s => s.hosts.length === 1 &&
+          stores.some(store => s.id === store.id && s.hosts[0] === store.hosts[0]));
+        return { ...this.sites.state(), configured:!!(this.searchgal || this.sources.search), storefronts };
+      }
+      if (operation === 'sites_consent') {
+        if (!request.accepted) this.resetAggregate();
+        return this.sites.consent(request.accepted);
+      }
+      if (operation === 'open_website') {
+        const config = this.config(libraryId);
+        if (config.protocol !== 'website') throw connections.error('LIBRARY');
+        if (!this.sites.accepted()) throw connections.error('CONSENT');
+        await this.sites.open(config.address);
+        return { opened:true };
+      }
       if (operation === 'site_open') return await this.sites.launch(request.site, request.host);
       /* 聚合搜索 results and the like: one page of a third-party site, in the same built-in window */
       if (operation === 'site_page') return await this.sites.page(request.url, { nativeOnly:request.nativeOnly === true });
@@ -98,6 +133,7 @@ class RemoteGames {
       if (['pause','resume','dismiss'].includes(operation)) return await this.downloads.action(request.id,operation,request.password);
       if (operation === 'test' || operation === 'save') {
         const config=await require('./detect.cjs').detect(this,request);
+        if (operation==='save' && config.protocol==='searchgal' && connections.list(this.root,['searchgal']).length) throw connections.error('DUPLICATE');
         return operation==='save'?connections.save(this.root,config,this.crypt):{connected:true,protocol:config.protocol};
       }
       if (operation==='search') return await require('./search.cjs').search(this,request);
@@ -106,6 +142,7 @@ class RemoteGames {
       if (operation === 'browse') return await this.page(request);
       const config = operation==='remove'?connections.load(this.root,libraryId,this.crypt):this.config(libraryId);
       if (!connections.games.includes(config.protocol)) throw connections.error('LIBRARY');
+      if (operation !== 'remove' && ['website','searchgal'].includes(config.protocol)) throw connections.error('ADDRESS');
       if (operation === 'http_origin' && config.protocol !== 'smb') return { origin:new URL(config.address).origin };
       if (operation === 'allow_http') {
         connections.allowHttp(this.root,libraryId,request.origin,this.crypt);
@@ -123,7 +160,8 @@ class RemoteGames {
           if (this.downloads.running?.j === job || job.status === 'queued') await this.downloads.action(job.id,'pause');
         }
         for (const [id,page] of this.pages) if (page.libraryId === libraryId) this.pages.delete(id);
-        connections.remove(this.root,libraryId); return { removed:true };
+        connections.remove(this.root,libraryId);
+        if (config.protocol==='searchgal') this.resetAggregate(); return { removed:true };
       }
       throw connections.error('FORMAT');
     } catch (e) { throw /^HOSTED_[A-Z]+$/.test(e.message) ? e : connections.error('NETWORK'); }

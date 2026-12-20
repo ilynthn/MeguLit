@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/source-fixture.cjs');
 /* 2026-12-04 实测：网文读过以后只进「最近读过」，加不进书架，书架仍是 0 本。
    这里走文库服务的真实动作：加入书架 → 书架列出这本书（来源、话数、分类）→ 存进度 → 连载更新后话数跟上 → 移出书架。
    书源页面用 fixtures/novel-web/ 里录下来的（本好きの下剋上，n4830bu），不连网。 */
@@ -20,9 +21,9 @@ const listed = JSON.parse(read('syosetu-api-search.json'));
 listed.splice(1, 0, { ncode: 'N4830BU', title: '本好きの下剋上　～司書になるためには手段を選んでいられません～', writer: '香月　美夜',
   story: '本がなければ作ればいい。', general_all_no: 677, end: 0, noveltype: 1 });
 const PAGES = {
-  [`https://www.linovelib.com/authorarticle/${encodeURIComponent('香月美夜')}.html`]: 'linovelib-author.html',
-  'https://www.linovelib.com/novel/73.html': 'linovelib-book-73.html',
-  'https://www.linovelib.com/novel/73/catalog': 'linovelib-catalog-73.html',
+  [`https://www.linovelib.invalid/authorarticle/${encodeURIComponent('香月美夜')}.html`]: 'linovelib-author.html',
+  'https://www.linovelib.invalid/novel/73.html': 'linovelib-book-73.html',
+  'https://www.linovelib.invalid/novel/73/catalog': 'linovelib-catalog-73.html',
 };
 
 function fixture(t) {

@@ -40,7 +40,11 @@ function readSites(root) {
   } catch (error) {
     if (error.code !== 'ENOENT') return [];
     const { origin, alternate } = bookSite.readConfig(root);
-    return [...new Set([origin, alternate].filter(Boolean))].map(url => originSite(url));
+    const saved = [...new Set([origin, alternate].filter(Boolean))].map(url => originSite(url));
+    return saved.length ? saved : [
+      { ...originSite('https://bookwalker.jp/'), name:'BOOK☆WALKER' },
+      { ...originSite('https://ebookjapan.yahoo.co.jp/'), name:'ebookjapan' }
+    ];
   }
 }
 

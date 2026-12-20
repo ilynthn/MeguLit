@@ -10,8 +10,7 @@ test('every site row has Copy and Open, and the disclaimer is lifted to one line
  const n='资源左下角会提示是生肉/熟肉，但有时候熟肉也会被判断成生肉；MeguLit 只分享平台，不承担任何法律责任',x=n.match(re);
  assert.ok(x);assert.equal(x[1].trim(),'MeguLit 只分享平台，不承担任何法律责任');
 });
-test('the shipped sites file is unchanged',()=>{
+test('the shipped guide contains no preset address',()=>{
  const t=fs.readFileSync(path.join(__dirname,'..','services','jp-original-sites.txt'),'utf8');
- assert.match(t,/www\.shinnku\.com（资源左下角会提示是生肉\/熟肉，但有时候熟肉也会被判断成生肉；MeguLit 只分享平台，不承担任何法律责任）/);
- assert.match(t,/^lzacg\.cc$/m);assert.match(t,/^www\.touchgal\.ink$/m);
+ assert.deepEqual(t.split(/\r?\n/).filter(line=>line.trim()&&!line.startsWith('#')),[]);
 });

@@ -19,9 +19,9 @@
  },
  {
   "date": "2026-12-14",
-  "text": "1.4.43：修复真红小站生肉下载失败；「换成日文」能认出汉化补丁留下的日文原版，一键放回；作品页可一键找生肉换进游戏；新增聚合搜索、生肉/熟肉标签、引擎百科；合集封面统一大小。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们",
-  "text_en": "1.4.43: fixes raw downloads from shinnku; Switch to Japanese finds the originals a translation patch left behind and puts them back; one click finds the Japanese release for a game; aggregate search, raw/translated tags and an engine wiki; same-size collection covers. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
-  "text_ja": "1.4.43：shinnku の生データのダウンロード失敗を修正；「日本語版へ」が翻訳パッチの残した日本語の元ファイルを見つけて戻せるように；作品ページからワンクリックで日本語版を取得；横断検索・生/翻訳タグ・エンジン百科を追加；コレクションの表紙サイズを統一。開発者の環境でのみテスト済みです。問題があれば「情報 → 問題を報告」からお知らせください"
+  "text": "1.4.43：「换成日文」能认出汉化补丁留下的日文原版，一键放回；新增引擎百科；合集封面统一大小。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们",
+  "text_en": "1.4.43: Switch to Japanese finds the originals a translation patch left behind and puts them back; added the engine wiki; same-size collection covers. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.43：「日本語版へ」が翻訳パッチの残した日本語の元ファイルを見つけて戻せるように；エンジン百科を追加；コレクションの表紙サイズを統一。開発者の環境でのみテスト済みです。問題があれば「情報 → 問題を報告」からお知らせください"
  },
  {
   "date": "2026-12-14",
@@ -37,9 +37,9 @@
  },
  {
   "date": "2026-12-13",
-  "text": "1.4.40：游戏库按系列归合集、引擎识别更准；新增外部网站/NAS/网盘入口和统一下载面板，缺日文可一键获取；书架统一书源和漫画搜索；新增教程中心和页面引导；浅色主题和设置页重做；Unity、Artemis、TyranoScript V4 选项回想原位显示；修复读档丢句和令牌轮换登出。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
-  "text_en": "1.4.40: the game library groups series into collections with better engine detection; new external site/NAS/cloud entry and one download panel, missing Japanese data fetched in one click; one search for book sources and manga; tutorial center and page tours; light theme and Settings reworked; Unity, Artemis and TyranoScript V4 choices and backlog drawn in place; fixes lost lines after loading and sign-outs during token rotation. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
-  "text_ja": "1.4.40：ゲームライブラリをシリーズごとにまとめ、エンジン判定を改善；外部サイト/NAS/クラウドの入口と統一ダウンロードパネルを追加、日本語データがなければワンクリックで取得；本棚の書籍ソースと漫画を一括検索；チュートリアルとページ案内を追加；ライトテーマと設定画面を作り直し；Unity・Artemis・TyranoScript V4 の選択肢とバックログを元の位置に表示；ロード後に台詞が抜ける問題とトークン更新時のログアウトを修正。開発者の環境でのみテスト済みです。問題があれば「情報 → 問題を報告」からお知らせください"
+  "text": "1.4.40：游戏库按系列归合集、引擎识别更准；新增连接管理和统一任务面板；书架统一书源和漫画搜索；新增教程中心和页面引导；浅色主题和设置页重做；Unity、Artemis、TyranoScript V4 选项回想原位显示；修复读档丢句和令牌轮换登出。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
+  "text_en": "1.4.40: the game library groups series into collections with better engine detection; new connection management and task panel; one search for book sources and manga; tutorial center and page tours; light theme and Settings reworked; Unity, Artemis and TyranoScript V4 choices and backlog drawn in place; fixes lost lines after loading and sign-outs during token rotation. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.40：ゲームライブラリをシリーズごとにまとめ、エンジン判定を改善；接続管理とタスクパネルを追加；本棚の書籍ソースと漫画を一括検索；チュートリアルとページ案内を追加；ライトテーマと設定画面を作り直し；Unity・Artemis・TyranoScript V4 の選択肢とバックログを元の位置に表示；ロード後に台詞が抜ける問題とトークン更新時のログアウトを修正。開発者の環境でのみテスト済みです。問題があれば「情報 → 問題を報告」からお知らせください"
  },
  {
   "date": "2026-12-11",
@@ -67,9 +67,9 @@
  },
  {
   "date": "2026-12-06",
-  "text": "1.4.35：设置各页按「常规与外观」重新整理；个人主页去掉空标题栏，账号页分清登录 ID 和昵称；网文阅读页的 ✦ 设置改进右侧侧栏；修复自定义图书源填成为小说家吧时报「要求浏览器验证」；無職転生 - 異世界行ったら本気だす -（无职转生）等网文配上哔哩轻小说中文版的人工译文和插图。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
-  "text_en": "1.4.35: settings pages reorganised like General & Appearance; no empty title bar on the profile drawer and a clearer login ID on the account page; the novel reader's ✦ settings move into the right sidebar; a syosetu.com custom book source no longer asks for browser verification; web novels such as Mushoku Tensei pair with the Linovelib Chinese edition for human translations and illustrations. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
-  "text_ja": "1.4.35：設定の各ページを「一般と外観」と同じ構成に整理、プロフィールの空のタイトルバーを削除しアカウントのログイン ID とニックネームを区別、小説リーダーの ✦ 設定を右サイドバーに統合、カスタム書籍ソースに syosetu.com を指定するとブラウザー認証を求められる問題を修正、無職転生 - 異世界行ったら本気だす - などの Web 小説がLinovelib（哔哩轻小说）の中国語版と対応し人手翻訳と挿絵を表示"
+  "text": "1.4.35：设置各页按「常规与外观」重新整理；个人主页去掉空标题栏，账号页分清登录 ID 和昵称；网文阅读页的 ✦ 设置改进右侧侧栏；修复自定义图书源填成为小说家吧时报「要求浏览器验证」；無職転生 - 異世界行ったら本気だす -（无职转生）等网文配上中文版的人工译文和插图。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
+  "text_en": "1.4.35: settings pages reorganised like General & Appearance; no empty title bar on the profile drawer and a clearer login ID on the account page; the novel reader's ✦ settings move into the right sidebar; a syosetu.com custom book source no longer asks for browser verification; web novels such as Mushoku Tensei pair with a Chinese edition for human translations and illustrations. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.35：設定の各ページを「一般と外観」と同じ構成に整理、プロフィールの空のタイトルバーを削除しアカウントのログイン ID とニックネームを区別、小説リーダーの ✦ 設定を右サイドバーに統合、カスタム書籍ソースに syosetu.com を指定するとブラウザー認証を求められる問題を修正、無職転生 - 異世界行ったら本気だす - などの Web 小説が中国語版と対応し人手翻訳と挿絵を表示"
  },
  {
   "date": "2026-12-06",
@@ -91,9 +91,9 @@
  },
  {
   "date": "2026-12-04",
-  "text": "1.4.31：新手引导加到 16 步、主界面教程分章配图；有新版时每次打开都提示更新；游戏库新增品牌、类型、题材、时长等筛选，卡片和详情页显示类型；游戏库和书架都能连接自己的 NAS、网站或自建书库（Alist、WebDAV、局域网共享、OPDS、Komga、LANraragi），搜索并下载回本地；书架「发现」成为统一入口，网文能加入书架；整个文件夹拖进来即可导入；隐藏游戏不再出现在学习页等修复。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
-  "text_en": "1.4.31: a 16-step in-game tour and a chaptered tutorial with screenshots; an update prompt at every start while a newer version exists; game library filters by brand, genre, theme, length and more, with genres on cards and the detail page; the game library and bookshelf connect to your own NAS, website or self-hosted library (Alist, WebDAV, LAN shares, OPDS, Komga, LANraragi) to search and download back; Discover is the single bookshelf entry and web novels can be added to the shelf; drag a folder in to import; hidden games no longer show in learning and other fixes. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
-  "text_ja": "1.4.31：ゲーム内ガイドを 16 ステップに拡充し、チュートリアルを章立てと実画面で刷新、新しい版があれば起動のたびに更新を案内、ゲームライブラリにブランド・ジャンル・テーマ・長さなどの絞り込みを追加し、カードと詳細にジャンルを表示、ゲームライブラリと本棚から自分の NAS・サイト・自前の書庫（Alist、WebDAV、LAN 共有、OPDS、Komga、LANraragi）を検索してダウンロード、本棚の「発見」を入口に統一しウェブ小説を本棚に追加、フォルダごとのドラッグで取り込み、非表示のゲームが学習画面などに出ないよう修正"
+  "text": "1.4.31：新手引导加到 16 步、主界面教程分章配图；有新版时每次打开都提示更新；游戏库新增品牌、类型、题材、时长等筛选，卡片和详情页显示类型；游戏库和书架都能连接自己的 NAS、网站或自建书库（Alist、WebDAV、局域网共享、OPDS、Komga、LANraragi）；书架「发现」成为统一入口，网文能加入书架；整个文件夹拖进来即可导入；隐藏游戏不再出现在学习页等修复。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
+  "text_en": "1.4.31: a 16-step in-game tour and a chaptered tutorial with screenshots; an update prompt at every start while a newer version exists; game library filters by brand, genre, theme, length and more, with genres on cards and the detail page; the game library and bookshelf connect to your own NAS, website or self-hosted library (Alist, WebDAV, LAN shares, OPDS, Komga, LANraragi); Discover is the single bookshelf entry and web novels can be added to the shelf; drag a folder in to import; hidden games no longer show in learning and other fixes. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.31：ゲーム内ガイドを 16 ステップに拡充し、チュートリアルを章立てと実画面で刷新、新しい版があれば起動のたびに更新を案内、ゲームライブラリにブランド・ジャンル・テーマ・長さなどの絞り込みを追加し、カードと詳細にジャンルを表示、ゲームライブラリと本棚から自分の NAS・サイト・自前の書庫（Alist、WebDAV、LAN 共有、OPDS、Komga、LANraragi）に接続、本棚の「発見」を入口に統一しウェブ小説を本棚に追加、フォルダごとのドラッグで取り込み、非表示のゲームが学習画面などに出ないよう修正"
  },
  {
   "date": "2026-12-04",

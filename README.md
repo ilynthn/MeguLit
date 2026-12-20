@@ -58,9 +58,9 @@ Windows 11 / 10 x64 需要 WebView2，安装程序按需安装 Visual C++ x64 �
 
 [图文指南](docs/guide-zh.md) · [功能一览](docs/guide-zh.md#现在能做什么) · [五十音](docs/guide-zh.md#zh-kana) · [常见问题](docs/guide-zh.md#faq) · [适配说明](docs/guide-zh.md#zh-seed) · [后续计划](docs/guide-zh.md#接下来)
 
-<a id="首页"></a><a id="游戏库"></a><a id="游戏获取"></a><a id="游戏详情"></a><a id="书架"></a><a id="发现书籍详情和小说阅读器"></a>
+<a id="首页"></a><a id="游戏库"></a><a id="游戏启动"></a><a id="游戏详情"></a><a id="书架"></a><a id="发现书籍详情和小说阅读器"></a>
 
-[首页](docs/guide-zh.md#首页) · [游戏库](docs/guide-zh.md#游戏库) · [游戏获取](docs/guide-zh.md#游戏获取) · [游戏详情](docs/guide-zh.md#游戏详情) · [书架](docs/guide-zh.md#书架) · [发现、书籍详情和小说阅读器](docs/guide-zh.md#发现书籍详情和小说阅读器)
+[首页](docs/guide-zh.md#首页) · [游戏库](docs/guide-zh.md#游戏库) · [游戏启动](docs/guide-zh.md#游戏启动) · [游戏详情](docs/guide-zh.md#游戏详情) · [书架](docs/guide-zh.md#书架) · [发现、书籍详情和小说阅读器](docs/guide-zh.md#发现书籍详情和小说阅读器)
 
 <a id="阅读层"></a><a id="altt-面板"></a><a id="学习"></a><a id="个人主页和等级"></a>
 

@@ -47,7 +47,7 @@ async function siteRows(root,row,original,signal) {
   const names=[...new Set([original.vndbTitle,row.title,...(Array.isArray(original.titleAliases)?original.titleAliases:[])]
     .map(s=>String(s||'').trim()).filter(s=>s.length>=2))].sort((a,b)=>japanese(b)-japanese(a)).slice(0,3);
   const rows=[];
-  for (const site of require('./remote-games/site-index.json').filter(s=>!s.driver)) {
+  for (const site of require('./source-config.cjs').current.indexes.filter(s=>!s.driver)) {
     const address='https://'+site.hosts[0]+site.root,source=await provider({protocol:'site-index',address,auth:'none'},signal);
     if (source.patch) continue;
     for (const name of names) {

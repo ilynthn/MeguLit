@@ -4,7 +4,7 @@ const path=require('node:path');
 const {language,base}=require('../core/study-languages.cjs');
 const {archive,remotePath}=require('./remote-games/paths.cjs');
 const volumes=require('./remote-games/volumes.cjs');
-const sites=require('./remote-games/site-index.json').filter(s=>!s.driver);
+const sites=require('./source-config.cjs').current.indexes.filter(s=>!s.driver);
 const tx=require('../core/launch-script-transaction.cjs');
 
 function work({root,db,id},local){

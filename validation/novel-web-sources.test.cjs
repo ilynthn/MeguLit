@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/source-fixture.cjs');
 /* 2026-11-28 文库内置书源（店主：默认内置 syosetu 和 linovelib，日中对照逐段对上，国内访问有回退）。
    fixtures/novel-web/ 是 2026-11-28 从两站录下来的页面，正文只留开头几段：
      syosetu-*：本好きの下剋上（小书痴的下克上）网络版 n4830bu；linovelib-*：同一作品的书籍版译文 /novel/73，
@@ -29,10 +30,10 @@ const tempRoot = t => {
 const PAGES = {
   'https://ncode.syosetu.com/n4830bu/': 'syosetu-toc.html',
   'https://ncode.syosetu.com/n4830bu/1/': 'syosetu-chapter-1.html',
-  [`https://www.linovelib.com/authorarticle/${encodeURIComponent('香月美夜')}.html`]: 'linovelib-author.html',
-  'https://www.linovelib.com/novel/73.html': 'linovelib-book-73.html',
-  'https://www.linovelib.com/novel/73/catalog': 'linovelib-catalog-73.html',
-  'https://www.linovelib.com/novel/73/10686.html': 'linovelib-chapter-10686.html',
+  [`https://www.linovelib.invalid/authorarticle/${encodeURIComponent('香月美夜')}.html`]: 'linovelib-author.html',
+  'https://www.linovelib.invalid/novel/73.html': 'linovelib-book-73.html',
+  'https://www.linovelib.invalid/novel/73/catalog': 'linovelib-catalog-73.html',
+  'https://www.linovelib.invalid/novel/73/10686.html': 'linovelib-chapter-10686.html',
 };
 /* 录下来的站点：目录第 2–7 页用第 1 页去掉翻页代替 */
 function siteTransport(log = []) {
@@ -92,7 +93,7 @@ test('linovelib: book meta, catalog with broken links and illustration pages, tr
   assert.deepEqual(works.map(item => item.id), ['2835', '4828', '73']);
   assert.equal(judge({ status: 200, body: read('linovelib-search-captcha.html') }), 'challenge', 'search captcha is reported, not bypassed');
   assert.equal(judge({ status: 200, body: read('linovelib-chapter-10686.html') }), null);
-  assert.equal(linovelib.bookIdOf('https://www.linovelib.com/novel/73/catalog'), '73');
+  assert.equal(linovelib.bookIdOf('https://www.linovelib.invalid/novel/73/catalog'), '73');
 });
 
 /* ---------------- 日中匹配 ---------------- */
@@ -199,7 +200,7 @@ test('alignment on the recorded chapter: real pairs found, rewritten paragraphs 
 // 1.4.30 实测 n9669bk / 2013 的序章。两份 12-04 录制的响应只保留第一段日文与书源的不可读提示。
 const prologue = { id: 'n9669bk', chapter: '1', zh: '2013', zhChapter: '72034' };
 const prologueJa = 'https://ncode.syosetu.com/n9669bk/1/';
-const prologueZh = 'https://www.linovelib.com/novel/2013/72034.html';
+const prologueZh = 'https://www.linovelib.invalid/novel/2013/72034.html';
 function prologueFetcher(root, chinesePage) {
   return createFetcher({ root, sleep: async () => {}, transport: async url => ({
     status: 200, body: url === prologueJa ? read('syosetu-prologue-excerpt.html') : chinesePage(url),
@@ -259,7 +260,7 @@ test('a restricted continuation keeps the readable first page and marks the chap
     .replace('/novel/73/10687.html', '/novel/2013/72034_2.html');
   const fetcher = prologueFetcher(root, url => {
     if (url === prologueZh) return first;
-    assert.equal(url, 'https://www.linovelib.com/novel/2013/72034_2.html');
+    assert.equal(url, 'https://www.linovelib.invalid/novel/2013/72034_2.html');
     return read('linovelib-unavailable.html');
   });
   const result = await webnovel.chapter(root, prologue, { fetcher });
@@ -270,12 +271,12 @@ test('a restricted continuation keeps the readable first page and marks the chap
 
 test('a catalog entry with no id can open through the next link of an unavailable predecessor', async t => {
   const root = tempRoot(t);
-  const previous = 'https://www.linovelib.com/novel/73/10685.html';
+  const previous = 'https://www.linovelib.invalid/novel/73/10685.html';
   const pager = '<div class="mlfy_page"><a href="/novel/73/10686.html">下一章</a></div>';
   let navigation = '';
   const fetcher = prologueFetcher(root, url => {
     if (url === previous) return read('linovelib-unavailable.html') + navigation;
-    assert.equal(url, 'https://www.linovelib.com/novel/73/10686.html');
+    assert.equal(url, 'https://www.linovelib.invalid/novel/73/10686.html');
     return read('linovelib-chapter-10686.html');
   });
   const book = linovelib.create(fetcher);
@@ -364,10 +365,10 @@ test('fetch: rate limits and challenges stop at once, a working route is remembe
   const site = { id: 'linovelib', routes: ['direct', 'proxy'], gap: 3000 };
   let tries = 0;
   const limited = createFetcher({ proxy: 'http://127.0.0.1:7890', sleep: async () => {}, transport: async () => { tries++; return { status: 429, body: '' }; } });
-  await assert.rejects(limited.get('https://www.linovelib.com/novel/73.html', { site }), /WEBNOVEL_RATE_LIMIT/);
+  await assert.rejects(limited.get('https://www.linovelib.invalid/novel/73.html', { site }), /WEBNOVEL_RATE_LIMIT/);
   assert.equal(tries, 1, 'no second route after the site says slow down');
   const captcha = createFetcher({ sleep: async () => {}, transport: async () => ({ status: 200, body: read('linovelib-search-captcha.html') }) });
-  await assert.rejects(captcha.get('https://www.linovelib.com/S6/', { site }), /WEBNOVEL_CHALLENGE/);
+  await assert.rejects(captcha.get('https://www.linovelib.invalid/S6/', { site }), /WEBNOVEL_CHALLENGE/);
 
   const order = [];
   const sleeps = [];
@@ -375,11 +376,11 @@ test('fetch: rate limits and challenges stop at once, a working route is remembe
   const root = tempRoot(t);
   const remember = createFetcher({ root, proxy: 'http://127.0.0.1:7890', now: () => clock, sleep: async ms => { sleeps.push(ms); clock += ms; },
     transport: async (url, options) => { order.push(options.proxy ? 'proxy' : 'direct'); if (!options.proxy) throw Error('ECONNRESET'); return { status: 200, body: url }; } });
-  await remember.get('https://www.linovelib.com/a.html', { site });
-  await remember.get('https://www.linovelib.com/b.html', { site, ttl: 60000 });
+  await remember.get('https://www.linovelib.invalid/a.html', { site });
+  await remember.get('https://www.linovelib.invalid/b.html', { site, ttl: 60000 });
   assert.deepEqual(order, ['direct', 'proxy', 'proxy'], 'the second request goes straight to the route that worked');
   assert.deepEqual(sleeps, [3000], 'requests to one site are spaced');
-  const cached = await remember.get('https://www.linovelib.com/b.html', { site, ttl: 60000 });
+  const cached = await remember.get('https://www.linovelib.invalid/b.html', { site, ttl: 60000 });
   assert.equal(cached.cached, true);
   assert.equal(order.length, 3, 'a cached page is not fetched again');
   assert.ok(fs.readdirSync(path.join(root, 'cache', 'novel-web')).length >= 1);
@@ -430,7 +431,7 @@ test('a Linovelib title search opens the source verification form with the typed
     const result = await search(term);
     assert.ok(result.searchUrl, 'a browser search is available independently of the Japanese source');
     const url = new URL(result.searchUrl);
-    assert.equal(url.origin + url.pathname, 'https://www.linovelib.com/S6/');
+    assert.equal(url.origin + url.pathname, 'https://www.linovelib.invalid/S6/');
     assert.equal(url.searchParams.get('searchkey'), term);
     assert.equal(require('../services/novel/pages.cjs').pageUrl(url.href).href, url.href, 'the shelf reads the search page itself');
   }
@@ -444,7 +445,7 @@ test('the pairing panel searches Linovelib with the main title in Chinese charac
   const root = tempRoot(t);
   const work = await webnovel.work(root, { id: 'n4830bu' }, offline([]));
   const url = new URL(work.searchUrl);
-  assert.equal(url.origin + url.pathname, 'https://www.linovelib.com/S6/');
+  assert.equal(url.origin + url.pathname, 'https://www.linovelib.invalid/S6/');
   assert.equal(url.searchParams.get('searchkey'), '小书痴的下克上');
   webnovel.pair(root, { id: 'n4830bu', zh: null });
   const unpaired = await webnovel.work(root, { id: 'n4830bu' }, offline([]));
@@ -489,10 +490,10 @@ test('the novel service and the desktop bridge route the new actions', async t =
 test('the Chinese source is called 哔哩轻小说 everywhere the reader sees it', async () => {
   const { webMessages } = await import(require('node:url').pathToFileURL(path.join(ROOT, 'web', 'novel-web.js')).href);
   const zh = webMessages('zh');
-  assert.equal(zh.linovelib, '哔哩轻小说（linovelib.com）');
+  assert.equal(zh.linovelib, '哔哩轻小说');
   assert.equal(zh.from.linovelib, '哔哩汉化');
   assert.equal(zh.prefs.linovelib, '哔哩汉化');
-  assert.equal(webMessages('ja').linovelib, '哔哩軽小説（linovelib.com）');
+  assert.equal(webMessages('ja').linovelib, '哔哩軽小説');
   const credits = fs.readFileSync(path.join(ROOT, 'web', 'credits.json'), 'utf8');
   for (const [name, text] of [['zh', JSON.stringify(zh)], ['ja', JSON.stringify(webMessages('ja'))], ['en', JSON.stringify(webMessages('en'))], ['credits', credits]]) {
     assert.ok(!/(?<!哔)哩哩/.test(text), name + ': no 哩哩 without 哔');

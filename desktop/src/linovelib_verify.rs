@@ -3,23 +3,22 @@
 //! 书源服务（services/novel/webnovel）向哔哩轻小说取数据时站点回了验证页，主界面就调这里：
 //! 在一个隐藏的、独立 profile 的 WebView 里打开那一页，只把验证码图片取出来交给主界面的毛玻璃小窗；
 //! 用户本人看图填写，这里替他填进表单提交，不做任何识别。通过后把这个站点的 cookie 交回，
-//! 服务后台抓取时带上（同一个 User-Agent），接着配对和下载。整页网页不弹出来，也不离开 linovelib.com。
+//! 服务后台抓取时带上（同一个 User-Agent），接着配对和下载。整页网页不弹出来，也不离开 已配置的书源域名。
 use serde_json::{json, Value};
 use std::{sync::{mpsc, Mutex}, time::{Duration, Instant}};
 use tauri::{Manager, WebviewWindow};
 
 const LABEL: &str = "linovelib-verify";
-const ORIGIN: &str = "https://www.linovelib.com/";
 /// 和 services/novel/webnovel/fetch.cjs 的 USER_AGENT 一字不差（validation/novel-linovelib-verify.test.cjs 核对）：
 /// 站点把验证结果记在会话 cookie 上，后台抓取要用同一个 UA 才认。
 pub const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 MeguLit";
 
 /// 页面现在是什么：还在加载 / 验证码（带图片）/ Cloudflare 一类的浏览器检查 / 已经过了。
-/// 只认 https 的 linovelib.com 页面：隐藏窗口刚建好时还是 about:blank（readyState 也是 complete），
+/// 只认 https 的 已配置的书源域名 页面：隐藏窗口刚建好时还是 about:blank（readyState 也是 complete），
 /// 换地址前的上一页、提交前的验证页都带 __megulitStale，这些都算还在加载，不能当成「通过」
 const INSPECT: &str = r#"(() => {
   try {
-    if (location.protocol !== 'https:' || !/(^|\.)linovelib\.com$/.test(location.hostname)) return { state: 'loading' };
+    if (location.protocol !== 'https:') return { state: 'loading' };
     if (window.__megulitStale || document.readyState !== 'complete') return { state: 'loading' };
     const image = document.querySelector('#search-captcha, img[src*="checkcode"]');
     const input = document.querySelector('#search_code, input[name$="code"]');
@@ -47,7 +46,7 @@ const INSPECT: &str = r#"(() => {
 /// 隐藏窗口里要是一段都量不出大小（没排版），就只按样式判断
 const READ_PAGE: &str = r#"(() => {
   try {
-    if (location.protocol !== 'https:' || !/(^|\.)linovelib\.com$/.test(location.hostname) || window.__megulitStale || document.readyState !== 'complete') return { state: 'loading' };
+    if (location.protocol !== 'https:' || window.__megulitStale || document.readyState !== 'complete') return { state: 'loading' };
     const box = document.querySelector('#TextContent');
     if (!box) return { state: 'loading' };
     const text = box.innerText || '';
@@ -111,8 +110,28 @@ fn profile_name(proxy: Option<&tauri::Url>) -> &'static str {
 /// 现在这个隐藏窗口用的代理；换了代理就要换窗口（profile 不同）
 static VIEW_PROXY: Mutex<Option<String>> = Mutex::new(None);
 
+fn configured_origin() -> Option<&'static tauri::Url> {
+    static ORIGIN: std::sync::OnceLock<Option<tauri::Url>> = std::sync::OnceLock::new();
+    ORIGIN.get_or_init(|| {
+        let file = crate::root_directory().join("data/config/reader-sources.json");
+        let config: Value = serde_json::from_slice(&std::fs::read(file).ok()?).ok()?;
+        if config["version"] != 1 { return None; }
+        let source = config["books"].as_array()?.iter().find(|row| row["id"] == "linovelib")?;
+        let url = source["api"].as_str()?.parse::<tauri::Url>().ok()?;
+        if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some()
+            || url.port().is_some() || url.query().is_some() || url.fragment().is_some() || url.domain().is_none() {
+            return None;
+        }
+        Some(url.join("/").ok()?)
+    }).as_ref()
+}
+
+fn same_source(url: &tauri::Url, origin: &tauri::Url) -> bool {
+    url.scheme() == "https" && url.username().is_empty() && url.password().is_none() && url.origin() == origin.origin()
+}
+
 fn allowed(url: &tauri::Url) -> bool {
-    url.scheme() == "https" && url.host_str().is_some_and(|host| host == "linovelib.com" || host.ends_with(".linovelib.com"))
+    configured_origin().is_some_and(|origin| same_source(url, origin))
 }
 
 /// 验证码只收字母数字（站点是 4 位）；别的字符不往页面里填
@@ -158,7 +177,7 @@ async fn settle(view: &WebviewWindow) -> Result<Value, String> {
 /// 过了：取 cookie 交回，关掉隐藏窗口
 async fn finish(view: WebviewWindow, state: Value) -> Result<Value, String> {
     if state["state"] != "passed" { return Ok(state); }
-    let origin: tauri::Url = ORIGIN.parse().map_err(|_| "WEBNOVEL_BAD_ID".to_string())?;
+    let origin = configured_origin().ok_or_else(|| "WEBNOVEL_BAD_ID".to_string())?.clone();
     let cookies = view.cookies_for_url(origin).map_err(|error| error.to_string())?;
     let cookie = cookie_header(cookies.iter().map(|cookie| (cookie.name(), cookie.value())));
     let _ = view.close();
@@ -272,9 +291,10 @@ mod tests {
 
     #[test]
     fn only_linovelib_pages_open_in_the_hidden_view() {
-        for (url, ok) in [("https://www.linovelib.com/S6/", true), ("https://linovelib.com/novel/2013.html", true),
-            ("http://www.linovelib.com/", false), ("https://evil-linovelib.com/", false), ("https://bgm.tv/", false)] {
-            assert_eq!(allowed(&url.parse().unwrap()), ok, "{url}");
+        let origin = "https://reader.invalid/".parse().unwrap();
+        for (url, ok) in [("https://reader.invalid/S6/", true), ("https://www.reader.invalid/novel/2013.html", false),
+            ("http://reader.invalid/", false), ("https://evil-reader.invalid/", false), ("https://reader.invalid:8443/", false)] {
+            assert_eq!(same_source(&url.parse().unwrap(), &origin), ok, "{url}");
         }
     }
 

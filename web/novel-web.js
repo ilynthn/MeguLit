@@ -58,7 +58,7 @@ const messages = {
   zh: {
     sources: '内置书源', sourcesHelp: '打开就能用。日文原文来自成为小说家吧，中文汉化来自哔哩轻小说，同一部作品会自动配成日中对照。',
     syosetu: '成为小说家吧（syosetu.com）', syosetuHelp: '日文网络小说原文。国内网络和部分海外地区连不上，需要在下方填 HTTP 代理，或开全局代理。',
-    linovelib: '哔哩轻小说（linovelib.com）', linovelibHelp: '中文汉化，多为书籍版译文，国内可直连。站点只给脚本每页前几段，汉化不完整的话，整话改用你在设置里配置的翻译 API，不和汉化混排。',
+    linovelib: '哔哩轻小说', linovelibHelp: '中文汉化，多为书籍版译文，国内可直连。站点只给脚本每页前几段，汉化不完整的话，整话改用你在设置里配置的翻译 API，不和汉化混排。',
     enabled: '启用', test: '测试连接', testing: '正在测试…', ok: (route, ms) => `可以连接 · ${route} · ${ms} 毫秒`,
     proxyHelp: '连不上成为小说家吧时再填：填你本机代理软件的 HTTP 端口，例如 http://127.0.0.1:7890（Clash 默认端口）。国内直连的哔哩轻小说不受影响。保存后点上面的「测试连接」确认。',
     siteHelp: '填写成为小说家吧、Bangumi、Open Library 或兼容 /eapi/book/search 的 HTTPS 站点首页。Calibre 的 OPDS 地址请添加到「我的书库」。',
@@ -99,7 +99,7 @@ const messages = {
   ja: {
     sources: '内蔵ソース', sourcesHelp: 'すぐ使えます。原文は小説家になろう、中国語訳は哔哩軽小説から取得し、同じ作品を日中対訳にします。',
     syosetu: '小説家になろう（syosetu.com）', syosetuHelp: '日本語の Web 小説原文。中国本土や一部の地域からは接続できないため、下の HTTP プロキシかシステム全体のプロキシが必要です。',
-    linovelib: '哔哩軽小説（linovelib.com）', linovelibHelp: '中国語訳（主に書籍版）。中国本土から直接接続できます。スクリプトには各ページの冒頭しか返さないため、訳が揃わない話は、設定した翻訳 API でその話全体を翻訳します（訳を混ぜません）。',
+    linovelib: '哔哩軽小説', linovelibHelp: '中国語訳（主に書籍版）。中国本土から直接接続できます。スクリプトには各ページの冒頭しか返さないため、訳が揃わない話は、設定した翻訳 API でその話全体を翻訳します（訳を混ぜません）。',
     enabled: '有効', test: '接続テスト', testing: 'テスト中…', ok: (route, ms) => `接続できます · ${route} · ${ms} ms`,
     proxyHelp: '小説家になろうに接続できないときだけ入力します。プロキシソフトの HTTP ポート（例: http://127.0.0.1:7890）を入れ、保存後に「接続テスト」で確認してください。',
     siteHelp: '小説家になろう、Bangumi、Open Library、または /eapi/book/search に対応するサイトの HTTPS トップページを入力してください。Calibre の OPDS URL は「マイライブラリ」に追加してください。',
@@ -140,7 +140,7 @@ const messages = {
   en: {
     sources: 'Built-in sources', sourcesHelp: 'Ready to use. Japanese originals come from Syosetu, Chinese translations from Linovelib, and the same work is paired for side-by-side reading.',
     syosetu: 'Syosetu (syosetu.com)', syosetuHelp: 'Japanese web novel originals. Not reachable from mainland China and some regions; set an HTTP proxy below or use a system-wide proxy.',
-    linovelib: 'Linovelib (linovelib.com)', linovelibHelp: 'Chinese translations, mostly of the published edition; reachable from China. The site only gives scripts the first paragraphs of each page, so an episode it cannot give in full is translated whole with the translation API you set up, never mixed.',
+    linovelib: 'Linovelib', linovelibHelp: 'Chinese translations, mostly of the published edition; reachable from China. The site only gives scripts the first paragraphs of each page, so an episode it cannot give in full is translated whole with the translation API you set up, never mixed.',
     enabled: 'Enabled', test: 'Test connection', testing: 'Testing…', ok: (route, ms) => `Reachable · ${route} · ${ms} ms`,
     proxyHelp: 'Only needed when Syosetu cannot be reached: enter your proxy app\'s HTTP port, e.g. http://127.0.0.1:7890, save, then use Test connection above.',
     siteHelp: 'Enter the HTTPS homepage of Syosetu, Bangumi, Open Library, or a site that supports /eapi/book/search. Add Calibre OPDS feeds under My libraries.',
@@ -904,7 +904,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
           pages.push(got.html);
           /* 同一章的下一页（{章}_{页}.html）；下一章不取 */
           const next = new RegExp(`href="(/novel/${job.zh}/${job.chapter}_\\d+\\.html)"[^>]*>\\s*下一页`).exec(got.html);
-          url = next ? 'https://www.linovelib.com' + next[1] : '';
+          url = next ? new URL(next[1],url).href : '';
         }
         if (pages.length) {
           const result = await api('novel_web_zh_pages', { zh: job.zh, chapter: job.chapter, pages }).catch(() => null);

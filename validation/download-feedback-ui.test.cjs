@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/source-fixture.cjs');
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -43,13 +44,13 @@ test('A29: native-only work targets resolve an in-app route without opening a we
   t.after(() => fs.rmSync(root, { recursive:true,force:true }));
   const pages = [];
   const sites = new Sites(root, { open:url => pages.push(url) });
-  await assert.rejects(sites.page('https://www.kungal.com/galgame/8', { nativeOnly:true }), /HOSTED_CONSENT/);
+  await assert.rejects(sites.page('https://www.kungal.invalid/galgame/8', { nativeOnly:true }), /HOSTED_CONSENT/);
   sites.consent(true);
-  assert.equal((await sites.page('https://www.kungal.com/galgame/8', { nativeOnly:true })).route.path, '/8');
-  await assert.rejects(sites.page('https://www.kungal.com/topic/8', { nativeOnly:true }), /HOSTED_SITEINDEX/);
+  assert.equal((await sites.page('https://www.kungal.invalid/galgame/8', { nativeOnly:true })).route.path, '/8');
+  await assert.rejects(sites.page('https://www.kungal.invalid/topic/8', { nativeOnly:true }), /HOSTED_SITEINDEX/);
   assert.deepEqual(pages, []);
-  await sites.page('https://www.kungal.com/topic/8');
-  assert.deepEqual(pages, ['https://www.kungal.com/topic/8'], 'the explicit website command still works');
+  await sites.page('https://www.kungal.invalid/topic/8');
+  assert.deepEqual(pages, ['https://www.kungal.invalid/topic/8'], 'the explicit website command still works');
 });
 
 test('A25: grouped download rows show the parsed local tags, not guesses', { skip:!hasEdge }, async t => {
@@ -85,7 +86,7 @@ test('A29: the site list shows names first; preconfigured native entries stay in
       throw Error('button not shown: '+selector);
     };
     const native = await wait('.rg-site[data-site=shinnku]');
-    const other = await wait('.rg-site[data-site=angelmoe]');
+    const other = await wait('.rg-site[data-site="2dfan"]');
     const visible = [native.textContent, native.nextElementSibling.textContent];
     other.click();
     await new Promise(resolve=>setTimeout(resolve,50));
@@ -96,9 +97,9 @@ test('A29: the site list shows names first; preconfigured native entries stay in
     dialog.close();
     return {visible,webWasOpened,saves:calls.filter(([op]) => op === 'save'),font:matches};
   }, load().map(s=>({...s,connect:s.id==='shinnku'})));
-  assert.deepEqual(actual.visible,['真红小站','shinnku.com']);
+  assert.deepEqual(actual.visible,['真红小站','shinnku.invalid']);
   assert.equal(actual.webWasOpened,false);
-  assert.deepEqual(actual.saves,[['save','shinnku.com']]);
+  assert.deepEqual(actual.saves,[['save','shinnku.invalid']]);
   assert.match(actual.font,/Segoe UI|sans-serif/i);
 });
 
@@ -225,4 +226,25 @@ test('A31: home download links stay above the tilted cards and remain clickable'
   });
   const {visible,action,call,status}=result;
   assert.deepEqual({visible,action,call,status},{visible:true,action:'查看文件',call:['site_page',true],status:'这个来源暂不支持站内下载'},JSON.stringify(result));
+});
+
+test('正版商店按钮打开选定商店，不创建文件索引连接', {skip:!hasEdge},async t=>{
+  const evaluate=await page(t,['/app.css','/remote-connections.css','/remote-games.css']);
+  const actions=await evaluate(async sites=>{
+    const { openRemoteGames }=await import('/remote-games.js');
+    const calls=[];
+    const api=async (_,r)=>{
+      if(r.operation==='groups') return {groups:['games']};
+      if(r.operation==='list') return {libraries:[]};
+      if(r.operation==='sites') return {sites,accepted:true,storefronts:true};
+      if(r.operation==='state') return {jobs:[],destination:'Games'};
+      calls.push([r.operation,r.site,r.host]);
+      return {};
+    };
+    const dialog=await openRemoteGames({api,locale:'zh',invoke:async()=>{}});
+    for(const item of sites) dialog.querySelector('[data-pane=empty] .rg-site[data-site='+item.id+']').click();
+    dialog.close();
+    return calls;
+  },require('../services/remote-games/download-sites.json').sites);
+  assert.deepEqual(actions,[['site_open','steam','store.steampowered.com'],['site_open','gog','www.gog.com']]);
 });

@@ -39,7 +39,7 @@ const words = {
 export const connectionWords = locale => words[locale] || words.zh;
 const actions = { books:'novel_hosted_library', games:'remote_game_library' };
 export const protocols = { books:{ opds:'OPDS', komga:'Komga', lanraragi:'LANraragi' },
-  games:{ alist:'AList / OpenList', webdav:'WebDAV', smb:'SMB', 'http-index':'HTTP' } };
+  games:{ alist:'AList / OpenList', webdav:'WebDAV', smb:'SMB', 'http-index':'HTTP', website:'Website', searchgal:'SearchGal' } };
 const examples = { alist:'http://192.168.1.10:5244', webdav:'http://192.168.1.10:5005', smb:'\\\\NAS\\Games', 'http-index':'https://example.com/games/',
   opds:'https://books.example.com/opds', komga:'https://komga.example.com', lanraragi:'http://192.168.1.10:3000' };
 const blurbs = { alist:'alist', webdav:'webdav', smb:'smb', 'http-index':'httpIndex', opds:'opds', komga:'komga', lanraragi:'lanraragi' };
@@ -53,9 +53,15 @@ const shapes = {
   komga:'M6 3.5h9l3 3v14H6zM15 3.5v3h3M9 11h6M9 14.5h6',
   lanraragi:'M4.5 5h15v14h-15zM4.5 15l4-4 4 4 3-3 4 4M15 8.5h.01'
 };
-export const protocolIcon = protocol => svg(shapes[protocol === 'site-index' ? 'http-index' : protocol] || shapes.webdav);
-export const protocolName = (group, protocol, locale) => protocol === 'http-index' ? connectionWords(locale).index : protocol === 'site-index' ? connectionWords(locale).siteIndexName : protocols[group]?.[protocol] || protocol;
-export const protocolBlurb = (protocol, locale) => connectionWords(locale)[blurbs[protocol]] || '';
+export const protocolIcon = protocol => svg(shapes[['site-index','website','searchgal'].includes(protocol) ? 'http-index' : protocol] || shapes.webdav);
+const siteLabels = {
+  zh:['网站','在内置窗口打开自己填写的网址','聚合搜索','使用自己配置的 SearchGal 服务搜索，搜索词会发送给该服务','已有聚合搜索连接，请在管理连接中移除后再更换','保存为网站','可以把这个地址保存为网站'],
+  ja:['ウェブサイト','入力したページを内蔵ブラウザーで開く','横断検索','指定した SearchGal サービスに検索語を送信します','接続の管理で既存の横断検索を削除してから追加してください','サイトとして保存','サイトとして保存できます'],
+  en:['Website','Open a page in the built-in browser','Combined search','Send searches to your own SearchGal service','Remove your previous search service in Manage connections first','Save as website','You can save this address as a website']
+};
+const siteText = locale => siteLabels[locale] || siteLabels.zh;
+export const protocolName = (group, protocol, locale) => protocol === 'website' ? siteText(locale)[0] : protocol === 'searchgal' ? siteText(locale)[2] : protocol === 'http-index' ? connectionWords(locale).index : protocol === 'site-index' ? connectionWords(locale).siteIndexName : protocols[group]?.[protocol] || protocol;
+export const protocolBlurb = (protocol, locale) => protocol === 'website' ? siteText(locale)[1] : protocol === 'searchgal' ? siteText(locale)[3] : connectionWords(locale)[blurbs[protocol]] || '';
 
 const reasons = { NETWORK:['network','fixNetwork'], AUTH:['auth_','fixAuth'], ADDRESS:['address_','fixAddress'], CERT:['cert','fixCert'], FORMAT:['format','fixFormat'],
   SITEINDEX:['siteOnly','fixSiteOnly'], WEBSITE:['website','fixWebsite'], ORIGIN:['origin','fixOrigin'], REDIRECT:['origin','fixOrigin'], RESPONSE:['response','fixResponse'], REFUSED:['refused','fixRefused'], BUSY:['busy','fixBusy'], INSECURE:['insecure',''], VAULT:['vault',''] };
@@ -180,12 +186,14 @@ export function connectionForm(group, { api = desktopCall, locale = 'zh', protoc
     types.box.hidden = !advanced;
     const toggle = form.querySelector('[data-advanced]');
     if (toggle) { toggle.textContent = advanced ? t.advancedHide : t.advanced; toggle.setAttribute('aria-expanded', String(advanced)); }
-    auths.set(p === 'smb' ? ['none'] : ['auto','webdav','http-index'].includes(p) ? ['none','basic'] : ['none','basic','key']);
-    auths.box.hidden = p === 'smb' || (p === 'auto' && !loginShown);
+    const site = p === 'website' || p === 'searchgal';
+    auths.set(site || p === 'smb' ? ['none'] : ['auto','webdav','http-index'].includes(p) ? ['none','basic'] : ['none','basic','key']);
+    auths.box.hidden = site || p === 'smb' || (p === 'auto' && !loginShown);
     form.querySelector('[data-smb-note]').hidden = p !== 'smb';
     form.querySelector('[data-address-label]').textContent = p === 'auto' ? t.pasteLabel : t.address;
     f.address.placeholder = p === 'auto' ? t.pastePh : examples[p] || 'https://…';
-    form.querySelector('[data-example-line]').hidden = p === 'auto';
+    form.querySelector('[data-example-line]').hidden = site || p === 'auto';
+    form.querySelector('[data-test]').hidden = site;
     form.querySelector('[data-example]').textContent = examples[p] || '';
     authFields();
     nameField();
@@ -202,6 +210,7 @@ export function connectionForm(group, { api = desktopCall, locale = 'zh', protoc
   async function submit(operation) {
     if (busy || !form.reportValidity()) return;
     const values = Object.fromEntries(new FormData(form));
+    if (['website','searchgal'].includes(values.protocol)) Object.assign(values,{auth:'none',username:'',secret:''});
     busy = true; consent.hidden = true; show('busy', t.working);
     for (const control of form.elements) control.disabled = true;
     try {
@@ -219,6 +228,13 @@ export function connectionForm(group, { api = desktopCall, locale = 'zh', protoc
         show('');
         busy = false; for (const control of form.elements) control.disabled = false;
         if (await onConsent()) return await submit(operation);
+        return;
+      }
+      if (why === 'DUPLICATE') { show('bad', siteText(locale)[4]); return; }
+      if (why === 'WEBSITE' && auto && !explain?.(e, values) && values.auth === 'none' && !values.secret && !values.username) {
+        show('bad', t.website, siteText(locale)[6], [[siteText(locale)[5], () => {
+          advanced=true; types.select('website'); protocolFields(); submit('save');
+        }]]);
         return;
       }
       const login = why === 'AUTH' && f.auth.value === 'none';
