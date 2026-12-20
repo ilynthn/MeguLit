@@ -92,7 +92,8 @@ async function openSettings(p){
  await p.locator('.megulit-cn-dialog[open] [data-menu-key=misc]').first().click();
  await p.waitForSelector('[data-menu-category=misc]>.megulit-look',{state:'attached'});
  const tab=p.locator('[data-ac-id=appearance] [data-ac-key=capsule]');
- if(await tab.count())await tab.click();
+ await tab.click();
+ await p.locator('[data-cap-size-value=l]').waitFor({state:'visible'});
 }
 
 reader('Alt+T previews the capsule, cancels edits and commits only the confirmed work on reload',async p=>{
@@ -207,6 +208,28 @@ reader('all three type sizes fit their clips at the right edge and the brand sta
  }
 });
 
+reader('the MeguLit capsule sits its letters in the middle of the pill at every size and style',async p=>{
+ /* owner 12-18: 「小胶囊排版有问题 下面太空」 - the brand letters sat high with empty room under them. Measured as the middle of
+    the capital letters (cap top to baseline) against the middle of the brand pill. */
+ const centre=()=>p.evaluate(()=>{
+  const b=document.querySelector('#mg-cap .mg-cap-brand'),label=[...b.querySelectorAll('span')].find(s=>s.textContent.trim()==='MeguLit');
+  const mark=document.createElement('i');mark.style.cssText='display:inline-block;width:0;height:0;vertical-align:baseline';label.append(mark);
+  const base=mark.getBoundingClientRect().top;mark.remove();
+  const ctx=document.createElement('canvas').getContext('2d'),css=getComputedStyle(label);
+  ctx.font=css.fontWeight+' '+css.fontSize+' '+css.fontFamily;
+  const cap=ctx.measureText('MLt').actualBoundingBoxAscent,r=b.getBoundingClientRect();
+  return Math.round(((base-cap/2)-(r.top+r.height/2))*10)/10;
+ });
+ for(const style of ['a','b'])for(const size of ['s','m','l']){
+  await p.evaluate(([style,size])=>window.__megulitCapsule.set({style,size},{rebuild:true}),[style,size]);
+  await p.evaluate(()=>window.__megulitCapsule.hold('open'));
+  await p.waitForFunction(size=>document.querySelector('#mg-cap').dataset.size===size&&
+   getComputedStyle(document.querySelector('.mg-cap-b')).opacity==='1',size);
+  const off=await centre();
+  assert.ok(Math.abs(off)<=.5,style+' '+size+': letters '+off+'px off the middle of the pill');
+ }
+});
+
 reader('the glass plate waits for an image covering the bar, drops partial frames and stops reading at idle',async p=>{
  await p.evaluate(()=>window.__megulitCapsule.hold('open'));
  await p.waitForFunction(()=>window.glass.at(-1)?.length&&getComputedStyle(document.querySelector('.mg-cap-b')).opacity==='1');
@@ -295,4 +318,26 @@ reader('growing only the game under a left-aligned bar reacquires its wider regi
  assert.ok(wide.width>narrow.width&&Math.abs(wide.x-narrow.x)<1,'the bar can grow without moving');
  assert.ok(await p.evaluate(()=>{const r=document.querySelector('.mg-cap-s').getBoundingClientRect(),d=devicePixelRatio;
   return window.regions.some(g=>g.x<=r.left*d&&g.y<=r.top*d&&g.x+g.width>=r.right*d&&g.y+g.height>=r.bottom*d);}));
+});
+
+reader('faint word markers do not inherit the white outline of dark dialogue',async p=>{
+ await p.evaluate(()=>{
+  const host=document.createElement('div');host.className='sentence-text';
+  host.style.cssText='position:fixed;top:200px;left:50px;font-size:32px;color:black;text-shadow:-1px 0 #fff,1px 0 #fff,0 -1px #fff,0 1px #fff';
+  document.body.append(host);
+  const c=document.createElement('span');c.className='char-token';c.textContent='分';host.append(c);
+  window.__megulitChinese={localTokenize:async()=>[{surface:'分',start:0,end:1}]};
+  window.__megulitInvoke=async cmd=>cmd==='get_settings'?{word_highlight_enabled:true,underline_mined_words:true,status_underline_width:.26,word_level_colors:['#6c7086']}:[{spelling:'分',status:0}];
+  window.dispatchEvent(new Event('megulit-word-status-changed'));
+ });
+ await p.waitForFunction(()=>document.querySelector('.char-token[data-word-status="0"]'));
+ const result=await p.evaluate(()=>{
+  const el=document.querySelector('.char-token[data-word-status="0"]'),line=getComputedStyle(el,'::before'),style=getComputedStyle(el);
+  return {decoration:style.textDecorationLine,outline:style.textShadow,colour:line.backgroundColor,height:parseFloat(line.height),hit:line.pointerEvents};
+ });
+ assert.notEqual(result.outline,'none');
+ assert.equal(result.decoration,'none');
+ assert.equal(result.hit,'none');
+ assert.ok(result.height>0&&result.height<=1);
+ assert.match(result.colour,/108, 112, 134|0.4235/);
 });

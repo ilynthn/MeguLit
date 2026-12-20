@@ -271,6 +271,8 @@
 #mg-cap[data-folded] .mg-cap-hit{cursor:var(--mg-cursor-pointer,pointer)}
 #mg-cap button[data-active]{color:var(--cap-red-ink)}
 #mg-cap .mg-cap-g>button[data-active]::before,#mg-cap[data-style=b] .mg-cap-s>button[data-active]::before{content:'';position:absolute;left:50%;bottom:3px;width:4px;height:4px;margin-left:-2px;background:var(--cap-red);transform:rotate(45deg)}
+/* Centre the Latin wordmark by its capitals, independent of the surrounding UI font's line gap. */
+#mg-cap .mg-cap-brand>span:not(.mg-cap-k){text-box:trim-both cap alphabetic}
 #mg-cap .mg-cap-brand[data-active]{background:rgba(200,50,60,.22);box-shadow:inset 0 0 0 1px rgba(200,50,60,.5);color:var(--cap-ink)}
 #mg-cap:is(.mg-cap-dragging,.mg-cap-outside,[data-out]) :is(.mg-cap-brand,.mg-cap-dot){box-shadow:inset 0 0 0 1px rgba(214,164,52,.6)}
 #mg-cap:not([data-state=open]) [data-show=open],#mg-cap[data-state=idle] [data-show]:not([data-show~=idle]){pointer-events:none}

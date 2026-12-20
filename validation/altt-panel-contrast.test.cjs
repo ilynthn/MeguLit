@@ -643,6 +643,14 @@ if (require.main === module) {
    if (alpha === 30) assert.ok(await opacity() <= brightOpacity + 1e-6, `dark picture ${home} must use the bright picture opacity cap`);
   }
  }));
+
+ test('picture-only panels soften vivid compressed highlights without removing colour',options,()=>withReader(async(cdp,load)=>{
+  const state={[backgroundKey]:JSON.stringify({panels:{menu:{alpha:100,dim:0,blur:0,saturate:100}}})};
+  await load({home:[255,80,40],backdrop:'#303030',state});
+  await openMenu(cdp);
+  const [r,g,b]=await menuPixel(cdp);
+  assert.ok(r>g&&g>b&&r-b<80&&r-b>30,'warm highlights should retain hue without a neon red cast: '+[r,g,b]);
+ }));
  test('clearing a picture restores the saved opacity and plain composite',options,() => withReader(async (cdp,load) => {
   const saved = JSON.stringify({panels:{menu:{alpha:30}}});
   await load({home:[255,255,255],backdrop:'#3c405e',state:{[backgroundKey]:saved}});

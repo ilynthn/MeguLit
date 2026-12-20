@@ -12,7 +12,7 @@
  // The Alt+T menu over the game: same picture, its own effect values.
  // Used by every panel over the game (Alt+T menu, backlog, lookup card). The picture follows the home picture unless
  // the user picks one for these panels on the home settings page (custom); the Alt+T menu no longer edits it.
- const GAME_KEY='megulit-menu-background',gameDefaults={blur:16,dim:40,saturate:110,alpha:62,custom:false,radius:18,border:8,glassBlur:18,glassDim:0,glassSaturate:100,
+ const GAME_KEY='megulit-menu-background',gameDefaults={blur:16,dim:40,saturate:100,alpha:62,custom:false,radius:18,border:8,glassBlur:18,glassDim:0,glassSaturate:100,
   surfaces:{menu:'image',log:'image',card:'image'}};
  let gameImage='';
  let gcfg={...gameDefaults};try{gcfg={...gameDefaults,...JSON.parse(localStorage.getItem(GAME_KEY)||'{}')};}catch{}
@@ -306,7 +306,11 @@
   for(let j=0,i=0;j<brightness.length;j++,i+=4){
    const level=brightness[j];if(level<=highlightStart)continue;
    const gain=(highlightStart+(level-highlightStart)*slope)/level,x=j%width,y=(j/width)|0,threshold=(BAYER[(y&3)*4+(x&3)]+.5)/16;
-   for(let channel=i;channel<i+3;channel++){const exact=data[channel]*gain,low=Math.floor(exact);data[channel]=exact-low>threshold?low+1:low;}
+   /* The glass mode mixes the picture with a neutral surface. In picture-only mode, a bright
+      saturated channel otherwise dominates after tone mapping. Mix only the compressed portion
+      towards an equal-luminance grey, leaving shadows and the original glass picture alone. */
+   const neutral=(1-gain)*.55;
+   for(let channel=i;channel<i+3;channel++){const exact=(data[channel]+(level-data[channel])*neutral)*gain,low=Math.floor(exact);data[channel]=exact-low>threshold?low+1:low;}
   }
   return {peak:pictureLimit+1,tint,compressed:true};
  }
