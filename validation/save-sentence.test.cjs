@@ -24,6 +24,21 @@ test('saving a line keeps one row per game and original text, and fills a missin
  }finally{db.close();}
 });
 
+test('sentence cards keep highlighted okurigana that belong to the reading without changing the saved vocabulary',t=>{
+ const db=openStore(temp(t));
+ try{
+  const add=db.prepare("INSERT INTO vocabulary(id,spelling,reading,definitions,created_at,original) VALUES(?,?,?,'[]',1,'{}')");
+  const example=db.prepare("INSERT INTO examples(word_id,game_id,text,highlight_start,highlight_end,original) VALUES(?,'g',?,?,?,'{}')");
+  const text='🌸露わになった月が明るい。';
+  saved.save(db,{gameId:'g',text});
+  add.run(1,'露','あらわ');example.run(1,text,1,3);
+  add.run(2,'月','つき');example.run(2,text,7,9);
+  add.run(3,'明るい','あかるい');example.run(3,text,9,12);
+  assert.deepEqual(saved.list(db)[0].words.map(w=>[w.spelling,w.reading]),[['露わ','あらわ'],['月','つき'],['明るい','あかるい']]);
+  assert.equal(db.prepare('SELECT spelling FROM vocabulary WHERE id=1').get().spelling,'露');
+ }finally{db.close();}
+});
+
 test('identical saved lines only list words collected from the same game',t=>{
  const db=openStore(temp(t)),line='明日は晴れる。';
  try{

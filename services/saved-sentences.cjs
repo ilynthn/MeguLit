@@ -97,22 +97,34 @@ function remove(db,{id,gameId,bookId,text}={},{root}={}){
  drop(found.id);return {deleted:true,saved:false,id:found.id};
 }
 function state(db,{gameId,bookId,text}={}){const found=find(db,gameId?String(gameId):null,text,bookId);return {saved:!!found,id:found?.id??null,source:found?.source||''};}
+// The selected span may include okurigana omitted from the saved headword.
+function sentenceSpelling(text,word,start,end){
+ const base=word.spelling;
+ if(!base||!Number.isInteger(start)||!Number.isInteger(end)||start<0||end<=start||!/[\p{Script=Han}々]$/u.test(base))return base;
+ const chars=[...text];if(end>chars.length)return base;
+ const surface=chars.slice(start,end).join('');
+ const tail=surface.slice(base.length);
+ return surface.startsWith(base)&&/^[ぁ-ゖ]+$/u.test(tail)&&word.reading?.length>tail.length&&word.reading.endsWith(tail)?surface:base;
+}
+
 /* 学习 → 句子: newest first, each with the words sent to Anki / the word list from that line (examples.text) */
 function list(db,{source}={}){
  const filter=SOURCES.includes(source)?' WHERE s.source=?':'';
  const rows=db.prepare(`SELECT s.id,s.game_id,s.text,s.translation,s.created_at,s.source,s.original,
    ${bookIdOf('s.')} book_id,COALESCE(n.title,${bookTitleOf('s.')},g.title) title,COALESCE(n.status='active',0) book_available,n.languages
    FROM visible_saved_sentences s LEFT JOIN games g ON s.game_id=g.id LEFT JOIN novels n ON n.id=${bookIdOf('s.')}`+filter+' ORDER BY s.created_at DESC,s.id DESC LIMIT 1000').all(...(filter?[source]:[]));
- const words=db.prepare(`SELECT v.id,v.spelling,v.reading,e.title FROM
-  (SELECT id,word_id,${pendingTitle} title FROM visible_examples WHERE text=? AND game_id IS ? AND ${bookIdOf('')} IS ?) e
+ const words=db.prepare(`SELECT v.id,v.spelling,v.reading,e.title,e.highlight_start,e.highlight_end FROM
+  (SELECT id,word_id,highlight_start,highlight_end,${pendingTitle} title FROM visible_examples WHERE text=? AND game_id IS ? AND ${bookIdOf('')} IS ?) e
   JOIN visible_vocabulary v ON v.id=e.word_id ORDER BY e.id`);
  /* 2026-11-13 scene {file,hash,at}|null and source, the same fields as game_detail's sentences (the 学习 › 句子 hero and strip show the frame) */
  const {sceneOf}=require('./sentence-scenes.cjs');
  return rows.map(({original,...r})=>{
   let title='';if(r.game_id==null)try{title=String(JSON.parse(original)?.game||'').trim().toLowerCase();}catch{}
   const matches=new Map();
-  for(const {title:game,...word} of words.all(r.text,r.game_id,r.book_id)){
-   if(String(game||'').trim().toLowerCase()===title)matches.set(word.id,word);
+  for(const {title:game,highlight_start:start,highlight_end:end,...word} of words.all(r.text,r.game_id,r.book_id)){
+   if(String(game||'').trim().toLowerCase()!==title)continue;
+   const spelling=sentenceSpelling(r.text,word,start,end);
+   if(!matches.has(word.id)||spelling!==word.spelling)matches.set(word.id,{...word,spelling});
   }
   return {...r,source:r.source||'manual',scene:sceneOf(original),words:[...matches.values()]};
  });
