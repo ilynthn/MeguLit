@@ -149,8 +149,19 @@ async function translate(ctx,request,{wait=WAIT_MS,log=()=>{}}={}){
  const key=book.keyOf(request?.book),lang=request?.lang==='en'?'en':'zh',source=SOURCE.test(request?.source)?request.source:'ja';
  const items=paragraphs(request?.items).slice(0,MAX_ITEMS),before=paragraphs(request?.before).slice(-MAX_BEFORE);
  if(!items.length)return {texts:[],engine:null,cached:0};
- const translator=service(ctx),found=engine(ctx,translator,lang);
- if(!found)throw Error('NOVEL_TRANSLATION_API_NOT_CONFIGURED');
+ const translator=request.cacheOnly===true?null:service(ctx),found=translator&&engine(ctx,translator,lang);
+ if(!found){
+  if(request.offlineCache!==true)throw Error('NOVEL_TRANSLATION_API_NOT_CONFIGURED');
+  // Reopen a previously read chapter without credentials. Never mix models within the chapter.
+  const entries=readCache(cacheFile(ctx.root,key,request.chapter)).entries;
+  const last=Object.keys(entries).reverse().find(k=>k.startsWith(lang+'|')&&typeof entries[k]==='string'&&entries[k].trim());
+  const prefix=last?.slice(0,last.lastIndexOf('|')+1);
+  const texts=items.map(x=>{
+   const value=prefix&&entries[prefix+hash(x.text)];
+   return typeof value==='string'?value:'';
+  });
+  return {offline:true,texts,engine:null,cached:texts.filter(Boolean).length};
+ }
  const file=cacheFile(ctx.root,key,request.chapter),cache=readCache(file).entries,id=t=>lang+'|'+found.by+'|'+hash(t);
  const texts=items.map(x=>cache[id(x.text)]??null),cached=texts.filter(t=>t!==null).length;
  const todo=[...new Map(items.filter((x,n)=>texts[n]===null).map(x=>[x.i,x])).values()].sort((a,b)=>a.i-b.i);

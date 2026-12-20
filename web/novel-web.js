@@ -364,6 +364,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
   /* 已在书架的作品：书源作品号 → 书架书号 */
   const shelved = new Map();
   const translations = new WeakMap();
+  const checkedOffline = new WeakSet();
   const translating = new WeakSet();
   /* 这个阅读页的号：服务按它把「又要了一话」时前一话没算完的对齐停掉，阅读页关掉时也停掉（novel_web_cancel） */
   const reader = 'nw-' + Math.random().toString(36).slice(2, 12);
@@ -1063,7 +1064,8 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
   const usable = result => !['none', 'truncated', 'unfiltered'].includes(result?.align?.reason);
   const sourceNotice = result => !apiUsable() && wantsApiChapter(result);
   const noticeText = result => apiRefused ? sourceWords[apiRefused === 'balance' ? 'refusedBalance' : 'refusedKey']
-    : result.zh ? sourceWords.partialEdition : sourceWords.noTranslation;
+    : result.align.rows.some(row => translations.has(row)) ? sourceWords.savedOnly
+    : result.zh ? sourceWords.partialEdition : sourceWords.noChapterTranslation;
   const needsTranslation = row => /[\p{L}\p{N}]/u.test(row.ja?.text || '');
   /* 这一行要不要送 API：这一话的来源是 API */
   const wantsApi = (row, source) => needsTranslation(row) && apiUsable() && source === 'megulit';
@@ -1164,13 +1166,28 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
      翻完，services/novel/book-translate.cjs），带书的信息和前文；服务端按书按话缓存。翻页 / 滚动后再接着翻 */
   const AHEAD = 24, BATCH = 12;
   function translationRequest(part, batch) {
+    const items = batch.map(({ row, i }) => ({ i, text: row.ja.text }));
+    const chapter = String(work.ja.chapters[part.index]?.id ?? part.index);
+    if (!apiConfigured) return { book: bookOf(), chapter, source: 'ja', lang: 'zh', items, offlineCache: true, cacheOnly: true };
     const rows = part.result.align.rows;
     const first = batch[0].i, before = [];
     for (let i = first - 1; i >= 0 && before.length < 12; i--) if (rows[i].ja?.text?.trim()) before.unshift({ i, text: rows[i].ja.text });
     return { book: bookOf(), title: work.ja.title || '', author: work.ja.author || '', intro: work.ja.intro || '', source: 'ja',
-      chapter: String(work.ja.chapters[part.index]?.id ?? part.index), order: part.index, lang: 'zh',
-      items: batch.map(({ row, i }) => ({ i, text: row.ja.text })), before,
+      chapter, order: part.index, lang: 'zh', offlineCache: true, items, before,
       samples: rows.filter(row => row.ja?.text).slice(0, 120).map(row => row.ja.text) };
+  }
+  // 仅中文模式下，没显示的译文没有块序号。直接按已打开章节的原文找缓存，不能把整章送给翻译服务。
+  function offlineRows() {
+    const wanted = new Map();
+    for (const part of reading.parts) {
+      if (!settled(part) || !wantsApiChapter(part.result)) continue;
+      const rows = [];
+      part.result.align.rows.forEach((row, i) => {
+        if (needsTranslation(row) && !checkedOffline.has(row) && !translations.has(row)) rows.push({ row, i });
+      });
+      if (rows.length) wanted.set(part, rows);
+    }
+    return wanted;
   }
   /* 从当前位置（书本 / 文档：这一页第一块；瀑布流：第一块可见的）往后要翻的段，按话分组 */
   function wantedRows() {
@@ -1182,10 +1199,11 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
       if (!keys[k]) continue;
       const [index, i] = keys[k].split(':').map(Number);
       const part = partAt(index), row = part?.result.align.rows[i];
-      if (!row || !settled(part) || !wantsApi(row, chapterSource(part.result))) continue;
+      if (!row || !settled(part)) continue;
+      if (apiConfigured ? !wantsApi(row, chapterSource(part.result)) : !needsTranslation(row) || !wantsApiChapter(part.result)) continue;
       count++;
       /* 失败过、而且位置还没变的段这次不重试（不然会一直撞同一个错误）；看到别处再回来就重试 */
-      if (translations.get(row) || translating.has(row) || failedAt.get(row) === anchor) continue;
+      if ((!apiConfigured && checkedOffline.has(row)) || translations.get(row) || translating.has(row) || failedAt.get(row) === anchor) continue;
       if (!wanted.has(part)) wanted.set(part, []);
       wanted.get(part).push({ row, i });
     }
@@ -1196,23 +1214,33 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
   let engine = null;
   function scheduleFill() { clearTimeout(fillTimer); fillTimer = setTimeout(fillMissing, 120); }
   async function fillMissing() {
-    if (prefs.lang === 'ja' || !apiUsable() || !reading?.parts.length || !book) return;
+    if (prefs.lang === 'ja' || apiRefused || !reading?.parts.length || !book) return;
     if (apiFilling) { fillAgain = true; return; }
     apiFilling = true;
     const ticket = request;
     try {
-      const { wanted, anchor } = wantedRows();
+      const scan = !apiConfigured && prefs.lang === 'zh';
+      const { wanted, anchor } = scan ? { wanted: offlineRows() } : wantedRows();
+      const size = scan ? 40 : BATCH; // 本地缓存接口的单次上限
       for (const [part, rows] of wanted) {
-        for (let start = 0; start < rows.length; start += BATCH) {
-          const batch = rows.slice(start, start + BATCH);
+        for (let start = 0; start < rows.length; start += size) {
+          if (scan && (apiConfigured || prefs.lang !== 'zh' || !wantsApiChapter(part.result))) return;
+          const batch = rows.slice(start, start + size);
           batch.forEach(({ row }) => translating.add(row));
           let texts = null;
           try {
-            const answer = await api('novel_translate', translationRequest(part, batch));
+            const payload = translationRequest(part, batch);
+            const answer = await api('novel_translate', payload);
+            if (payload.cacheOnly && apiConfigured) return;
+            if (answer?.offline) {
+              if (apiConfigured && prefs.lang === 'zh') fillAgain = true;
+              apiConfigured = false;
+              batch.forEach(({ row }) => checkedOffline.add(row));
+            }
             texts = answer?.texts || [];
             if (answer?.engine?.provider) engine = answer.engine;
           } catch (error) {
-            if (String(error?.message || error).includes('NOVEL_TRANSLATION_API_NOT_CONFIGURED')) apiConfigured = false;
+            if (String(error?.message || error).includes('NOVEL_TRANSLATION_API_NOT_CONFIGURED')) { apiConfigured = false; batch.forEach(({ row }) => checkedOffline.add(row)); }
             apiRefused ||= apiRefusal(error);
           } finally { batch.forEach(({ row }) => translating.delete(row)); }
           if (!alive || !reading?.parts.includes(part)) return;
@@ -1221,7 +1249,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
             const text = String(texts?.[n] || '');
             if (text) { translations.set(row, text); failedAt.delete(row); } else if (apiUsable()) failedAt.set(row, anchor);
           });
-          rerender();
+          if (!scan || start + size >= rows.length || !texts || ticket !== request) rerender();
           if (!texts || ticket !== request) return;
         }
       }

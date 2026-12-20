@@ -192,3 +192,20 @@ test('档案编辑器只换几条错误文案时，其余错误码照样有文�
   assert.equal(t.title,bookArchiveText[locale].archive.title);
  }
 });
+
+test('网文在没有密钥的副本中仍能读已译段落，不能串话或串语言',async()=>{
+ const fake=fakeService(),ctx=context(fake);
+ const rows=PARAGRAPHS.map((text,i)=>({i,text}));
+ await bookTranslate.translate(ctx,request(rows.slice(1)),{wait:1500});
+ const count=fake.requests.length;
+ ctx.keys=[];
+ const read=extra=>bookTranslate.translate(ctx,request(rows,{offlineCache:true,...extra}));
+ const result=await read({});
+ assert.equal(result.offline,true);
+ assert.deepEqual(result.texts,['',...PARAGRAPHS.slice(1).map(text=>ZH[text])]);
+ assert.equal(result.cached,3);
+ for(const extra of [{chapter:'ep2'},{lang:'en'},{book:{source:'syosetu',work:'n1235ab'}}]){
+   assert.deepEqual((await read(extra)).texts,['','','','']);
+ }
+ assert.equal(fake.requests.length,count);
+});
