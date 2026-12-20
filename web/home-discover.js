@@ -18,7 +18,7 @@ import {openSeedDialog} from './the-seed.js';
 import {recentGames} from './home-library.js';
 import {recommend,tasteOf} from './home-recommend.js';
 import {STAR_MARK} from './detail-head.js';
-import {mountHomeCards,cleanFirst,plot} from './home-cards.js';
+import {mountHomeCards,cleanFirst,localizedShots,plot} from './home-cards.js';
 import {cardify} from './holo-card.js';
 import {scriptConverter} from './novel-language-pair.js';
 
@@ -28,7 +28,7 @@ const W={
   bscore:(r,v)=>`Bangumi ${r}${v?`，${v} 人评分`:''}`,bgenres:{romance:'恋爱',fantasy:'奇幻',school:'校园',scifi:'科幻',mystery:'推理',action:'热血',daily:'日常'},
   feat:'精选推荐',lists:'新作与热门',hot:'热门新作',fresh:'新近发行',top:'好评如潮',because:t=>`因为你玩过 ${t}`,genres:'按类型浏览',more:'全部',
   ok:'已适配',okTip:'MeguLit 已经适配这部',score:(r,v)=>`VNDB ${r}，${v>=1e4?`${Math.round(v/1e3)/10} 万`:v}人评分`,list:'、',join:'，',
-  offline:'连不上 VNDB，过一会儿再打开首页试试',local:'库里',seed:'The Seed 是什么',downloading:p=>`下载中 ${p}%`,queued:'排队中',done:'下载完成',failed:'下载失败',
+  loadingGames:'正在加载游戏推荐…',offline:'连不上 VNDB，过一会儿再打开首页试试',local:'库里',seed:'The Seed 是什么',downloading:p=>`下载中 ${p}%`,queued:'排队中',done:'下载完成',failed:'下载失败',
   finding:'正在找下载源…',progress:(a,b)=>`正在找下载源，${a} / ${b} 个站`,found:n=>`找到 ${n} 个`,none:'下载站里没找到这部',japanese:'日文原版',chineseEd:'中文版',
   get:'下载',open:'查看文件',sites:'去下载站里找',close:'关闭'},
  en:{parts:'Sections',part:{game:'Games',novel:'Novels',manga:'Manga'},search:{game:'Search games',novel:'Search novels',manga:'Search manga'},play:'Play',download:'Download',
@@ -36,7 +36,7 @@ const W={
   bscore:(r,v)=>`Bangumi ${r}${v?` from ${v.toLocaleString('en')} ratings`:''}`,bgenres:{romance:'Romance',fantasy:'Fantasy',school:'School',scifi:'Sci-fi',mystery:'Mystery',action:'Action',daily:'Slice of life'},
   feat:'Featured & Recommended',lists:'New & Trending',hot:'Popular new releases',fresh:'New releases',top:'Top rated',because:t=>`Because you played ${t}`,genres:'Browse by genre',more:'See all',
   ok:'Supported',okTip:'MeguLit supports this game',score:(r,v)=>`VNDB ${r} from ${v.toLocaleString('en')} ratings`,list:', ',join:'. ',
-  offline:'Could not reach VNDB. Open the home page again in a moment.',local:'In your library',seed:'What is The Seed',downloading:p=>`Downloading ${p}%`,queued:'Queued',done:'Downloaded',failed:'Download failed',
+  loadingGames:'Loading game recommendations…',offline:'Could not reach VNDB. Open the home page again in a moment.',local:'In your library',seed:'What is The Seed',downloading:p=>`Downloading ${p}%`,queued:'Queued',done:'Downloaded',failed:'Download failed',
   finding:'Looking for downloads…',progress:(a,b)=>`Looking for downloads, ${a} of ${b} sites`,found:n=>`${n} found`,none:'No download site has this one',japanese:'Japanese original',chineseEd:'Chinese',
   get:'Download',open:'Browse files',sites:'Search the download sites',close:'Close'},
  ja:{parts:'カテゴリ',part:{game:'ゲーム',novel:'小説',manga:'漫画'},search:{game:'ゲームを検索',novel:'小説を検索',manga:'漫画を検索'},play:'プレイ',download:'ダウンロード',
@@ -44,7 +44,7 @@ const W={
   bscore:(r,v)=>`Bangumi ${r}${v?`（${v}人）`:''}`,bgenres:{romance:'恋愛',fantasy:'ファンタジー',school:'学園',scifi:'SF',mystery:'ミステリー',action:'バトル',daily:'日常'},
   feat:'注目のおすすめ',lists:'新作と人気作',hot:'人気の新作',fresh:'新着',top:'高評価',because:t=>`${t} をプレイしたあなたに`,genres:'ジャンルから探す',more:'すべて',
   ok:'対応済み',okTip:'MeguLit が対応しています',score:(r,v)=>`VNDB ${r}（${v>=1e4?`${Math.round(v/1e3)/10}万`:v}人）`,list:'・',join:'、',
-  offline:'VNDB につながりません。しばらくしてからもう一度開いてください',local:'ライブラリ',seed:'The Seed とは',downloading:p=>`ダウンロード中 ${p}%`,queued:'待機中',done:'ダウンロード完了',failed:'ダウンロード失敗',
+  loadingGames:'おすすめのゲームを読み込み中…',offline:'VNDB につながりません。しばらくしてからもう一度開いてください',local:'ライブラリ',seed:'The Seed とは',downloading:p=>`ダウンロード中 ${p}%`,queued:'待機中',done:'ダウンロード完了',failed:'ダウンロード失敗',
   finding:'ダウンロード先を探しています…',progress:(a,b)=>`ダウンロード先を探しています（${a} / ${b} サイト）`,found:n=>`${n} 件`,none:'どのサイトにも見つかりません',japanese:'日本語版',chineseEd:'中国語版',
   get:'ダウンロード',open:'ファイルを見る',sites:'ダウンロードサイトで探す',close:'閉じる'}
 };
@@ -115,6 +115,7 @@ export function renderHomeDiscover(main,ctx){
    <label class="hd-search"><input type="search" data-hd-search placeholder="${esc(t.search[part])}" aria-label="${esc(t.search[part])}" autocomplete="off" spellcheck="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></label>
   </div></div></header>
   <div class="hd-body"><div class="hd-in">
+   <p class="hd-pending" role="status" hidden>${esc(t.loadingGames)}</p>
    <p class="hd-offline" hidden>${esc(t.offline)}</p>
    <section class="hd-sec hd-feat" data-sec="feat" hidden><div class="hd-feat-in"><div class="hd-head"><h2 class="hd-h">${esc(t.feat)}</h2></div><div class="hc-stage"></div></div></section>
    <div class="hd-lower"><div class="hd-lower-in"><div class="hd-part" data-part="game"${part==='game'?'':' hidden'}>
@@ -162,7 +163,11 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
  const ok=w=>w.seed?`<span class="hd-ok" title="${esc(t.okTip)}">${esc(t.ok)}</span>`:'';
  /* 主按钮和库的一样（detail-head.js 的 dh-primary）：在库里的开始游玩，不在的下载 */
  const primary=(w,size='')=>`<div class="dh-primary-group hd-primary ${size}"><button type="button" class="dh-primary" ${w.gameId?`data-play="${esc(w.gameId)}"`:`data-get="${esc(w.vndb)}"`}>${STAR_MARK}<span class="dh-label">${esc(w.gameId?t.play:t.download)}</span></button></div>`;
- const known=list=>{for(const w of list||[])if(!byId.has(w.vndb))byId.set(w.vndb,w);return list||[];};
+ const known=list=>(list||[]).map(work=>{
+  const w={...work,shots:localizedShots(work.shots||[],locale)};
+  if(!byId.has(w.vndb))byId.set(w.vndb,w);
+  return w;
+ });
 
  /* 光晕跟着最近玩的那部；还没玩过就是库里的第一部 */
  {const shown=model.games.filter(g=>g.available!==false&&!g.hidden),glow=last||shown.find(g=>g.cover)||shown[0];if(glow)ctx.onGame?.(glow);}
@@ -350,9 +355,11 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
   if(!first&&motion())$(`.hd-part[data-part="${next}"]`).animate([{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:320,easing:'cubic-bezier(.2,.7,.2,1)'});
   input.placeholder=t.search[next];input.setAttribute('aria-label',t.search[next]);
   if(input.value.trim())searchFor(input.value);
+  $('.hd-pending').hidden=next!=='game'||!!gameReady;
   const mine=++dealing,works=next==='game'?gameDeal():partsOf[next].deal();
   if(cards){await cards.gather();if(mine!==dealing||!alive())return;cards.stop();cards=null;$('.hc-stage').innerHTML='';}
   const list=await works;if(mine!==dealing||!alive())return;
+  $('.hd-pending').hidden=true;
   cards=list.length>=3?mountHomeCards($('.hc-stage'),next==='game'?gameCards(list):partsOf[next].cards(list)):null;$('.hd-feat').hidden=!cards;
   glides.forEach(g=>g.release());
  }

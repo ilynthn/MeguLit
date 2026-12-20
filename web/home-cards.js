@@ -44,17 +44,21 @@ const pathFrames=path=>path.map(p=>({transform:`translate3d(${(p.x-CARD.w/2).toF
    最多发 HAND_MAX 张（含翻开的那张），按栏宽放得下几张就摆几张，其余的不露出来 */
 const HAND_TOP=32,HAND_ROOM=24,HAND_MAX=17;
 
-/* 截图排序：没检测到对话框的在前（检测只用缩略图，结果记住） */
+/* 截图排序：同语言内没检测到对话框的在前（检测只用缩略图，结果记住） */
 const boxed=new Map();
-const matchesLocale=(lang,locale)=>!!lang&&(locale==='zh'?/^zh(?:-|$)/i.test(lang):lang===locale);
+const language=tag=>String(tag||'').toLowerCase().split(/[-_]/)[0];
+function shotRank(shot,locale){
+ const lang=language(shot.lang);
+ return !lang?2:lang===language(locale)?0:lang==='ja'?1:3;
+}
+export const localizedShots=(shots,locale)=>[...shots].sort((a,b)=>shotRank(a,locale)-shotRank(b,locale));
 export async function cleanFirst(w,fetchImage,locale){
- const rank=s=>matchesLocale(s.lang,locale)?0:s.lang?2:1;
- const candidates=[...w.shots].sort((a,b)=>rank(a)-rank(b)).slice(0,6);
+ const candidates=localizedShots(w.shots,locale).slice(0,6);
  const list=await Promise.all(candidates.map(async s=>{
   if(!boxed.has(s.thumb)){const p=fetchImage(s.thumb).then(async src=>{if(!src)return null;
    const img=new Image();img.src=src;try{await img.decode();return imageHasTextBox(img);}catch{return null;}});
    boxed.set(s.thumb,p);p.then(hit=>{if(hit===null)boxed.delete(s.thumb);});}
-  const hit=await boxed.get(s.thumb);return {shot:s,order:[hit===true?1:0,rank(s)]};}));
+  const hit=await boxed.get(s.thumb);return {shot:s,order:[shotRank(s,locale),hit===true?1:0]};}));
  return list.sort((a,b)=>a.order[0]-b.order[0]||a.order[1]-b.order[1]).map(x=>x.shot);
 }
 

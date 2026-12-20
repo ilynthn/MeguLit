@@ -45,6 +45,14 @@ test('店主反馈：真实首页入口的精选、QQ 浮层和共用控件',{sk
   assert.deepEqual(out,{genresFirst:true,shines:0,panelLine:'none',lastDeal:440},'类型先出现、没有多余光层、三张牌 440ms 就位');
  });
 
+ await t.test('榜单和精选都按界面语言选图，没有对应版本时优先日语原版',async()=>{
+  const order=await evaluate(`(async()=>{const {cleanFirst}=await import('/home-cards.js');
+   const shots=['ru',null,'ja','en','zh-Hans'].map(lang=>({lang,thumb:'lang-'+lang}));
+   const list=async (rows,locale)=>(await cleanFirst({shots:rows},async()=>null,locale)).map(s=>s.lang);
+   return [await list(shots,'zh-CN'),await list(shots.slice(0,4),'zh'),await list(shots,'en')];})()`);
+  assert.deepEqual(order.map(row=>row[0]),['zh-Hans','ja','en']);
+  assert.equal(await evaluate("document.querySelector('.hd-item .hd-cap-img img').dataset.lazy||document.querySelector('.hd-item .hd-cap-img img').dataset.url"),'zt1');
+ });
  await t.test('A28 中文预览先露同语言的缩略图，大图晚到不盖过后点的图',async()=>{
   const current="document.querySelector('.hc-card.is-info .hc-shot')";
   assert.equal(await evaluate(current+'.dataset.url'),'zh1','先展示中文发行版的截图');
