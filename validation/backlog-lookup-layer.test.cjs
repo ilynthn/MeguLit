@@ -41,6 +41,8 @@ test('对话记录里点字、拖选查的是记录里那一行；面板空白�
    const b=window.__megulitChinese;b.hookActive=true;b.hookSourceText=${JSON.stringify(GAME)};b.onSourceText(b.hookSourceText);await w(800);
    window.__lookups=[];const real=window.__megulitTranslateRequest;window.__megulitTranslateRequest=s=>{try{const m=JSON.parse(s);if(m.type==='learningRequest'&&m.command!=='tokenize_text')window.__lookups.push(m);}catch{}return real?.(s);};
    setTimeout(()=>dispatchEvent(new CustomEvent('megulit-region-applied',{detail:{surfaceWidth:innerWidth,surfaceHeight:innerHeight}})),0);
+   const cap=document.querySelector('#mg-cap');
+   cap.dataset.style='a';cap.removeAttribute('data-out');cap.hidden=false;
    b.openBacklog();await w(1200);
    const row=[...document.querySelectorAll('.megulit-log-src')].find(n=>n.__logText===${JSON.stringify(OLD)});row.scrollIntoView({block:'center'});await w(300);
    const chars=[...row.querySelectorAll('.char-token')],mid=n=>{const r=n.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};};
@@ -71,6 +73,19 @@ test('对话记录里点字、拖选查的是记录里那一行；面板空白�
   await mouse('mouseMoved', at.gap.x, at.gap.y, 0); await mouse('mousePressed', at.gap.x, at.gap.y, 1); await mouse('mouseReleased', at.gap.x, at.gap.y, 0); await sleep(900);
   const gap = await take();
   assert.deepEqual(gap, [], '点在记录面板的空白处，不穿到下面查游戏台词');
+  const bounds=await cdp.evaluate(`(async()=>{
+    const b=window.__megulitChinese,log=document.querySelector('.megulit-backlog');
+    b.localLookup=async()=>({entries:[{spellings:['朝'],readings:['あさ'],definitions:['早晨']}]});
+    const range=document.createRange();
+    range.selectNode(log.querySelector('.megulit-log-src .char-token'));
+    b.openLocalSelection({text:'朝',start:0,end:1},range);
+    await new Promise(r=>setTimeout(r,450));
+    const box=log.getBoundingClientRect(),card=document.querySelector('.megulit-selection-card').getBoundingClientRect();
+    return {left:card.left-box.left,right:box.right-card.right,top:box.top};
+  })()`);
+  assert.ok(bounds.left>=0&&bounds.right>=0, '从首字打开点读卡，卡片两边不越出记录窗口 '+JSON.stringify(bounds));
+  assert.ok(bounds.top>=64, '保留顶部胶囊的位置'+JSON.stringify(bounds));
+
 });
 
 test('阅读层页面上拖选仍只在起点那一句里，原生选区不会从台词上开始（E422）', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
