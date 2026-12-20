@@ -1,3 +1,4 @@
+import {smoothImages} from './cover-smooth.js';
 import {followElevationResume,elevationWords,bindElevationAction,bindSteamSteps} from './elevation-prompt.js';
 import {openPlayReader,standbyPlayReader} from './library-mode.js';
 import {chooseLaunch,mountLearningMode,showLearningMode} from './launch-options.js';
@@ -317,6 +318,7 @@ async function changeLearningMode(enabled){
   try{model=await api('home');showLearningMode(model.launchDefaults,locale);}catch{}
  }
 }
+smoothImages(document);
 function shell(){
   app.setAttribute('aria-busy','false');
   app.innerHTML=`${["nw","ne","sw","se"].map(c=>`<div class="window-corner corner-${c}" data-resize="${c}" aria-hidden="true"></div>`).join('')}<div class="app-backdrop" aria-hidden="true"></div><div class="app-frame">
