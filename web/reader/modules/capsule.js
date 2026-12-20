@@ -497,7 +497,7 @@
   function obstacles(){
    const out=[],range=document.createRange();
    for(const n of document.querySelectorAll(OBST)){
-    if(rootEl.contains(n)||cur.style==='a'&&!prefs.out.on&&n.matches('.megulit-backlog'))continue;const st=window.getComputedStyle(n);if(st.display==='none'||st.visibility==='hidden'||Number(st.opacity)===0||n.closest('[hidden]'))continue;
+    if(rootEl.contains(n))continue;const st=window.getComputedStyle(n);if(st.display==='none'||st.visibility==='hidden'||Number(st.opacity)===0||n.closest('[hidden]'))continue;
     let r;if(n.matches('.sentence-text,.megulit-cn-output,.megulit-page-lines>div')){if(!n.textContent.trim())continue;range.selectNodeContents(n);r=range.getBoundingClientRect();}else r=n.getBoundingClientRect();
     if(r.width>2&&r.height>2)out.push({x:r.left-8,y:r.top-8,w:r.width+16,h:r.height+16});
    }
