@@ -25,6 +25,9 @@ import {activityHTML,mountActivity} from './detail-activity.js';
 import {mountProgress,progressWords} from './detail-progress.js';
 /* the work's Chinese title for the line under its name: a name with Han characters and no kana, other than the title */
 const chineseNameOf=(names,title)=>(Array.isArray(names)?names:[]).map(name=>String(name||'').trim()).find(name=>name&&name!==title&&/\p{Script=Han}/u.test(name)&&!/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(name))||'';
+/* the last zero-latency state each work answered: the page is drawn again whenever the library changes (enrichment, scans),
+   and every redraw started from "—" until text_source_activity answered, so the indicator flashed between "—" and "On" */
+const zeroSeen=new Map();
 const headWords={zh:{last:'上次'},en:{last:'Last'},ja:{last:'前回'}};
 const labels={zh:{back:'返回',launch:'启动游戏',edit:'编辑作品',japanese:'换成日文',adaptLine:'还没适配',adaptAsk:'申请适配',adaptAsked:'已申请 · ',overview:'作品资料',sessions:'阅读记录',words:'关联单词',sentences:'收录句子',reading:'累计阅读',characters:'已读字数',source:'收录来源',
  engine:'游戏引擎',hook:'Hook 适配记录',supported:'已适配',pending:'待实测',unsupported:'未适配',executable:'启动程序',status:'作品状态',aliases:'其他名称',developer:'开发商',released:'发行日期',synopsis:'作品简介',
@@ -97,7 +100,7 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
  let activity,activityRequest=0,discovery,disposed=false;
  function paintActivity(value){
   if(disposed||!isCurrent())return;
-  activity=value;
+  activity=value;if(value)zeroSeen.set(id,value);
   const active=value?.active===true,label=zeroActivityLabel(locale,value);
   led.dataset.active=String(active);led.title=label;
   led.setAttribute('aria-label',zeroLatencyLabel(locale)+'. '+label);
@@ -106,6 +109,7 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
   const row=main.querySelector('[data-detail-zero-status] span:last-child');
   if(row)row.textContent=label;
  }
+ if(zeroSeen.has(id))paintActivity(zeroSeen.get(id));
  async function refreshZero(discover=false){
   const serial=++activityRequest;
   try{
