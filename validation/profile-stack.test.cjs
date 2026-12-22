@@ -18,16 +18,16 @@ test('every kernel key has a value domain, at any depth; a bad key or value is l
 test('layers stack in one order, the local step-down last; a layer with a bad key is left out whole',()=>{
  const input={exe:'D:/g/Unknown.exe',engine:'kirikiri',exeSha256:HASH,shared:{page:{holdMs:1,flowPage:true}},auto:{page:{holdMs:2}},official:{page:{holdMs:3}},stepDown:{hide:{textEffectsRead:true}}};
  const p=Profiles.profileFor(input);
- assert.equal(p.layers,'core+engine+engine-uncalibrated+shared+auto+official+stepdown');assert.equal(p.page.holdMs,3);assert.equal(p.page.flowPage,true);assert.equal(p.hide.textEffectsRead,true);
- assert.match(Profiles.traceLine(p),/^profile auto-[0-9a-f]{10} match=engine exe=abababab layers=core\+engine\+engine-uncalibrated\+shared\+auto\+official\+stepdown engine=kirikiri/);
- const q=Profiles.profileFor({...input,official:{page:{holdMs:3,bogus:1}}});assert.equal(q.layers,'core+engine+engine-uncalibrated+shared+auto+stepdown');assert.equal(q.page.holdMs,2);assert.match(q.rejected,/official: page\.bogus/);
+ assert.equal(p.layers,'core+engine+shared+auto+official+stepdown');assert.equal(p.page.holdMs,3);assert.equal(p.page.flowPage,true);assert.equal(p.hide.textEffectsRead,true);
+ assert.match(Profiles.traceLine(p),/^profile auto-[0-9a-f]{10} match=engine exe=abababab layers=core\+engine\+shared\+auto\+official\+stepdown engine=kirikiri/);
+ const q=Profiles.profileFor({...input,official:{page:{holdMs:3,bogus:1}}});assert.equal(q.layers,'core+engine+shared+auto+stepdown');assert.equal(q.page.holdMs,2);assert.match(q.rejected,/official: page\.bogus/);
  assert.equal(Profiles.profileFor({}).exeSha256,'');assert.match(Profiles.traceLine(Profiles.profileFor({exe:'D:/x/a.exe'})),/ exe=- /);
  assert.ok(Profiles.matchScore({match:{exeSha256:[HASH]}},{exe:'D:/x/renamed.exe',exeSha256:HASH}).score>=10,'a repo game file may name its versions by hash');
 });
 
 /* 2026-12-22 `uncalibrated` in core/profiles/engines/<engine>.cjs: what the engine file advises for a game nobody calibrated. It is a
    layer of its own right over the engine diff, so a seed, a downloaded or local diff and the player's switches all win over it. */
-test('engine-uncalibrated: only a game no seed knows, or one with a skeleton seed, gets the advice; a game with its own seed and every other engine run as before',()=>{
+test('engine-uncalibrated: only a game nobody calibrated gets the advice; a game with a seed of any status, a seed version, a relay diff, and every other engine run as before',()=>{
  const D=require('../core/profiles/defaults.cjs'),advice=require('../core/profiles/engines/kirikiri.cjs').uncalibrated,keys=Domains.leaves(advice);
  const has=p=>p.layers.split('+').includes('engine-uncalibrated');
  assert.ok(keys.length>0);
@@ -39,10 +39,20 @@ test('engine-uncalibrated: only a game no seed knows, or one with a skeleton see
   const p=Profiles.profileFor({engine:'KiriKiri',exe});assert.match(p.seedStatus,/^(verified|owner-ok)$/,exe);assert.equal(has(p),false,exe+' '+p.layers);
   for(const k of keys)if(!Object.hasOwn(p.application.values,k))assert.equal(Profiles.get(p,k,null),false,exe+' '+k);
  }
- /* a skeleton seed is identity and pinned values only: the advice stands under it */
- const skeleton=Profiles.games().find(g=>g.seed&&g.status==='skeleton'&&Profiles.engineId(g.engine)==='kirikiri'&&g.match?.exeSha256?.[0]&&g.match?.exe?.[0]);
- assert.ok(skeleton,'a KiriKiri skeleton seed in The Seed');
- assert.match(Profiles.profileFor({engine:'kirikiri',exe:'D:/g/'+skeleton.match.exe[0],exeSha256:skeleton.match.exeSha256[0]}).layers,/^core\+engine\+engine-uncalibrated\+seed-skeleton(\+|$)/,skeleton.key);
+ /* a skeleton seed pins what its build was measured with: it is calibrated, the advice stays out */
+ const skeletons=Profiles.games().filter(g=>g.seed&&g.status==='skeleton'&&Profiles.engineId(g.engine)==='kirikiri'&&g.match?.exeSha256?.[0]&&g.match?.exe?.[0]);
+ assert.ok(skeletons.length,'KiriKiri skeleton seeds in The Seed');
+ for(const g of skeletons){const p=Profiles.profileFor({engine:'kirikiri',exe:'D:/g/'+g.match.exe[0],exeSha256:g.match.exeSha256[0]});assert.ok(p.seedStatus,g.key);assert.equal(has(p),false,g.key+' '+p.layers);}
+ /* a seed version file that names the exe, though no game file matched it */
+ const version=[...require('../core/profiles/seed.cjs').seeds().versions.keys()][0];assert.ok(version);
+ assert.equal(has(Profiles.profileFor({engine:'kirikiri',exe:'D:/g/renamed.exe',exeSha256:version,title:'x'})),false,'seed version');
+ /* a diff somebody made for this game, from the relay or verified here */
+ for(const field of ['sharedGame','shared','officialGame','official','verifiedLocal'])
+  assert.equal(has(Profiles.profileFor({engine:'kirikiri',exe:'D:/g/Unknown.exe',[field]:{page:{holdMs:5}}})),false,field);
+ /* a relay diff left out for a bad key says nothing about this game */
+ assert.equal(has(Profiles.profileFor({engine:'kirikiri',exe:'D:/g/Unknown.exe',official:{page:{bogus:1}}})),true,'rejected official');
+ /* this PC's first-play calibration and the player's switches are made over the advice and stay over it */
+ assert.equal(Profiles.profileFor({engine:'kirikiri',exe:'D:/g/Unknown.exe',auto:{page:{holdMs:5}}}).layers,'core+engine+engine-uncalibrated+auto');
  /* engines whose file gives no advice have no such layer */
  for(const file of fs.readdirSync(Profiles.ENGINE_DIR).filter(f=>f.endsWith('.cjs'))){const e=require(path.join(Profiles.ENGINE_DIR,file));assert.equal(has(Profiles.profileFor({engine:e.engine,exe:'D:/g/Unknown.exe'})),!!e.uncalibrated,e.engine);}
  assert.equal(has(Profiles.profileFor({})),false);

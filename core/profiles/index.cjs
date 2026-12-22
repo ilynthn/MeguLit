@@ -193,9 +193,16 @@ const OUTSIDE=[['sharedGame','shared-game'],['shared','shared'],['auto','auto'],
 function profileFor(input={}){input=input||{};const hit=findGame(input);const game=hit?.game||null;const {clean}=require('./domains.cjs');
  const engine=engineId(input.engine)||engineId(game?.engine)||(input.folder?lunaEngine(input.folder):'');const eng=loadEngine(engine);
   let s=clone(DEFAULTS);const layers=['core'],rejected=[];if(eng){s=merge(s,clone(eng.settings||{}));layers.push('engine');}
- /* `uncalibrated` = what an engine file recommends for a game no seed or game file knows; anything a player or a later diff sets wins.
-    An engine whose skeleton seeds carry per-build measurements of their own (NScripter) keeps them out with uncalibratedSkeletons:false */
- if(eng?.uncalibrated&&(!game||game.seed&&game.status==='skeleton'&&eng.uncalibratedSkeletons!==false)){s=merge(s,clone(eng.uncalibrated));layers.push('engine-uncalibrated');}
+ /* built-in seeds (The Seed/) stand where the downloaded official diff of their layer stands; a downloaded one with a higher rev
+    replaces them (input.officialGameRev / input.officialRev from services/self-check-live.cjs inputOf) */
+ const seedVersion=/^[0-9a-f]{64}$/.test(String(input.exeSha256||''))?require('./seed.cjs').versionOf(input.exeSha256):null;
+ /* `uncalibrated` = what an engine file recommends for a game nobody calibrated; anything a player or a later diff sets wins. A game is
+    calibrated when a repo game file or a seed of any status names it (skeletons too: they pin what their build was measured with), a
+    seed version file names its exe, or a diff somebody made for it comes in from the relay (shared, official) or was verified on this
+    PC. This PC's own first-play calibration (auto) and the player's switches (user) are made while the game runs with this layer and
+    stay over it. */
+ const relayDiff=['sharedGame','shared','officialGame','official','verifiedLocal'].some(f=>plain(input[f])&&!clean(input[f]).rejected.length);
+ if(eng?.uncalibrated&&!game&&!seedVersion&&!relayDiff){s=merge(s,clone(eng.uncalibrated));layers.push('engine-uncalibrated');}
  const family=eng?.families?.find(f=>f.matches(game?.key,exeName(input.exe)));
  if(family){s=merge(s,clone(family.settings));layers.push('engine-'+family.id);}
  // A Unity library entry can have a more specific scenario engine.
@@ -207,9 +214,6 @@ function profileFor(input={}){input=input||{};const hit=findGame(input);const ga
  const framework=frameworkFor(input.engine,engine,game?.ext?.framework);
  if(framework){s=merge(s,clone(framework.settings));layers.push('engine-'+framework.engine);}
  if(game&&(!game.seed||game.status==='skeleton')){s=merge(s,clone(game.settings||{}));layers.push(game.seed?'seed-skeleton':'game');}
- /* built-in seeds (The Seed/) stand where the downloaded official diff of their layer stands; a downloaded one with a higher rev
-    replaces them (input.officialGameRev / input.officialRev from services/self-check-live.cjs inputOf) */
- const seedVersion=/^[0-9a-f]{64}$/.test(String(input.exeSha256||''))?require('./seed.cjs').versionOf(input.exeSha256):null;
  /* 2026-11-27 MeguLit-Adapter: the exe hash missed, and this game's seed says source.versionMatch 'prints': the version layer its
     recorded prints name (a no-DVD / updated / renamed exe of the same build) is a candidate only, so it goes in low, where a skeleton
     seed goes (under this PC's calibration; the self-check gate decides), never in the official slot */

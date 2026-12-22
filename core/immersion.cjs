@@ -34,12 +34,13 @@ class Immersion{
     17.88, the key let go at 19.06, the next line delivered after the skip burst settled (20.07) and shown 0.7 s later (20.80): 1.6 s of
     "lost" samples had passed, the bridge gave the text back at 20.49 and the game drew 「観光に来たわけじゃないんだから…」 itself under the
     returning layer until 21.31. A layer away for a skip has nothing to give back either. */
- /* 2026-12-22 (TRUE REMEMBRANCE live): so does a layer with no line at all, before the first one or after a page was retired. The title
-    screen's marker went, 1.6 s of "lost" samples passed over a black screen, and the game drew the first line itself. */
+ /* 2026-12-22 (TRUE REMEMBRANCE live): so does a layer with no line at all, before the first one or after a page was retired, in a game
+    whose profile says so (hide.awayWithoutLine, awayWithoutLine() set by the reader service). The title screen's marker went, 1.6 s of
+    "lost" samples passed over a black screen, and the game drew the first line itself. */
  /* enginePage (reader service, core/overlay-placement.cjs): an engine that reports its cleared line knows better than the wait marker. While
     it says the line stands, a marker that blinks out after a click hides nothing (the page was hidden 1.2 s into a line still on screen,
     and the game drew the next one itself); once it says the line is gone, there is nothing to give back. */
- awayByDialog(){return this.visible===false&&(this.currentText===''||this.enginePage?.()===false||this.reason==='skip'||this.skipAt==null&&(this.windowHidden===true||this.sceneHidden===true||this.coverHidden===true));}
+ awayByDialog(){return this.visible===false&&(this.currentText===''&&this.awayWithoutLine?.()===true||this.enginePage?.()===false||this.reason==='skip'||this.skipAt==null&&(this.windowHidden===true||this.sceneHidden===true||this.coverHidden===true));}
  /* an inference that arrived while frozen: a hide is dropped, a "shown again" of the text window or the scene is kept for the thaw */
  refuse(source,visible,why=''){if(visible&&(source==='window'||source==='scene'||source==='cover'))this.deferred[source]=why;else delete this.deferred[source];this.onDecision?.({refused:true,source,visible,why,frozen:this.contextActive===false?'context':this.menuOpen?'menu':'settling'});return false;}
  /* the menu was opened or closed (reader service): frozen while it is open and for a while after, with or without a native context report */
