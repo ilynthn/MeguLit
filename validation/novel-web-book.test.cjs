@@ -4,7 +4,7 @@ require('./helpers/source-fixture.cjs');
 const { lookupHostScript, waitForLookupHost } = require('./helpers/novel-reader-test.cjs');
 /* 2026-12-06 店主：网文日中对照阅读页是网页式长滚动（一行日文一行译文），「这他妈导入进来是书吗」。
    阅读页改成真实书本 / 瀑布流 / 普通文档三种读法，翻页方向、竖排横排、每种读法各自的版式、字体都能选。
-   这里在无头 Edge 里跑真实的 novel-web.js + novel-web-book.js（书源换成替身），检查：
+   这里在无头 Edge 里跑真实的 novel-web.js + novel-web-book.js（来源换成替身），检查：
    分页不丢字、不溢出；翻页方向（键盘、页边、滚轮）；竖排；换字号 / 字体 / 窗口后停在原来那一段；
    每种读法各存一套版式；插图在原位置、书本里整页（横图跨双页）；点正文是点读；读到哪记住。
    MEGULIT_SHOTS=<目录> 时顺手存几张截图给 PR 用。 */
@@ -50,7 +50,7 @@ const tokens = text => text.split(/(\p{Script=Han}+)/u).filter(Boolean).map(s =>
 const rowsFor = chapter => {
   const rows = [];
   for (let i = 0; i < 64; i++) {
-    /* 插图是书源上的地址，阅读页经 novel_web_image 取来；第 30 段那张取不到 */
+    /* 插图是来源上的地址，阅读页经 novel_web_image 取来；第 30 段那张取不到 */
     if (chapter === 0 && i === 18) { rows.push({ t: 'img', src: 'https://img3.img-a.invalid/test/plate.png', side: 'zh' }); continue; }
     if (chapter === 0 && i === 30) { rows.push({ t: 'img', src: 'https://img3.img-a.invalid/test/missing.png', side: 'zh' }); continue; }
     if (chapter === 0 && i === 40) { rows.push({ t: 'img', src: 'https://img3.img-a.invalid/test/spread.png', side: 'zh' }); continue; }

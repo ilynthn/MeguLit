@@ -47,9 +47,9 @@ test('顶部导航和各页文字把书籍页叫作「小说 / Novels / 小説�
   assert.deepEqual([messages.zh.novel, messages.en.novel, messages.ja.novel], ['小说', 'Novels', '小説']);
   const { historyMessages } = await import('../web/history-i18n.js');
   assert.deepEqual(['zh', 'en', 'ja'].map(locale => historyMessages[locale]?.book), ['小说', 'Novels', '小説']);
-  /* 书源「轻小说文库」和「青空文库」是站名，不在改名范围 */
+  /* 来源「青空文库」是站名，不在改名范围 */
   for (const file of ['i18n.js', 'history-i18n.js', 'statistics-i18n.js', 'leaderboard-view.js', 'grammar.js', 'grammar-howto.js', 'app.js', 'credits.json']) {
-    const text = fs.readFileSync(path.join(web, file), 'utf8').replace(/轻小说文库|青空文库|青空文庫/g, '');
+    const text = fs.readFileSync(path.join(web, file), 'utf8').replace(/青空文库|青空文庫/g, '');
     assert(!/文库/.test(text), `${file} 里还有「文库」`);
   }
 });
@@ -67,6 +67,6 @@ test('界面文字只叫「库」和「来源」：没有「游戏库」「作�
   const { PAGES, navigation, WHERE } = require('../web/settings-layout.js');
   assert.deepEqual(navigation.find(group => group.ids.includes('novel-sources')).label, { zh: '库', en: 'Library', ja: 'ライブラリ' });
   assert.deepEqual(PAGES.library.name, { zh: '游戏', en: 'Games', ja: 'ゲーム' });
-  assert.deepEqual(PAGES['novel-sources'].name, { zh: '小说', en: 'Novels', ja: '小説' });
+  assert.deepEqual(PAGES['novel-sources'].name, { zh: '来源与书库', en: 'Sources and libraries', ja: '取得元と書庫' });
   assert.deepEqual(WHERE.shelf, { zh: '小说', en: 'Novels', ja: '小説' });
 });

@@ -45,7 +45,7 @@ const T = {
     model: 'ローカル翻訳モデル', rec: 'おすすめ', install: 'インストールして使う', mirror: 'ダウンロード元', check: 'Anki との接続を確認', connected: 'Anki に接続済み', deck: 'デッキ', row: '設定項目',
     learn: { review: '復習', kana: '五十音', grammar: '文法', words: '単語', sentences: '例文', readwords: '読んだ語彙', dictionary: '辞書', trash: 'ごみ箱', statistics: '学習統計' },
     levels: ['入門', 'N5', 'N4', 'N3'], due: '今日の期限 12', ankiSet: 'Anki 設定', show: '答えを表示', grade: ['もう一度', '難しい', '正解', '簡単'], level: 'レベル', exp: '経験値',
-    importBtn: 'ファイルを読み込む', discover: '書名・著者で検索（ライブラリとオンライン）', sources: ['書籍カタログ', '小説家になろう', 'マイライブラリ'], addShelf: 'ライブラリに追加', srcSet: '入手先の設定', drop: '本やフォルダーをここへ', watch: 'フォルダーを監視', manage: '接続を管理', online: 'オンラインで読む',
+    importBtn: 'ファイルを読み込む', discover: '書名・著者で検索（ライブラリとオンライン）', sources: ['書籍カタログ', '小説家になろう', 'マイライブラリ'], addShelf: 'ライブラリに追加', srcSet: '取得元の設定', drop: '本やフォルダーをここへ', watch: 'フォルダーを監視', manage: '接続を管理', online: 'オンラインで読む',
     comicMode: '原画で辞書引き', report: 'ヘルプ', extract: 'ログを取り出す', upload: '送信', problem: 'どんな問題がありましたか？', zip: 'MeguLitログ.zip', chat: ['2 章で文字が出ない', '[スクショ]', 'MeguLitログ.zip'], want: '遊びたいゲーム', submit: '送信',
     ankiDl: 'Anki をダウンロード', addon: 'アドオンを取得', code: 'コード', restart: 'Anki を再起動', study: '勉強する', tool: '日本語版へ', blackHint: '画面が真っ黒、音は鳴っている', mojibake: '縺薙ｓ縺ｫ縺｡縺ｯ', backTitle: 'タイトルに戻りますか？', ime: '全画面では IME 変換不可・貼り付けは可' },
 };

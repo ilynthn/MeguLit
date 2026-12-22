@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 书架首页的控件（店主：「这他妈要不是我知道右下角有个发现 谁能知道能搜索小说或者漫画导入啊」；12-14：「这个搜索功能就应该和游戏库一样
-   直接集成进这个搜索功能里啊」）：页顶只有一个搜索框，书架和在线书源一起搜，没有单独的「搜索小说漫画」红按钮，也没有「?」；
-   点进空搜索框，框下拉出「去逛逛」，点一个书源进发现页，发现页的工具栏有「返回书架」；空书架中间仍给出两条路。
+   直接集成进这个搜索功能里啊」）：页顶只有一个搜索框，书架和在线来源一起搜，没有单独的「搜索小说漫画」红按钮，也没有「?」；
+   点进空搜索框，框下拉出「去逛逛」，点一个来源进发现页，发现页的工具栏有「返回书架」；空书架中间仍给出两条路。
    真实的书架页和 novel.css 在无头 Edge 里量。 */
 'use strict';
 const assert = require('node:assert/strict');
@@ -94,7 +94,7 @@ test('库首页：一个搜索框搜库和在线来源，没有单独的发现�
     await run(`const input = document.querySelector('[data-nv-search]'); input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true })); return true;`);
     await waitForReader(browser, `!document.querySelector('[data-nv-browse]').hidden`);
 
-    /* 下拉里点一个书源进发现页；发现页的工具栏有「返回书架」，点它回来 */
+    /* 下拉里点一个来源进发现页；发现页的工具栏有「返回书架」，点它回来 */
     await run(`document.querySelector('[data-nv-browse-source]').dispatchEvent(new MouseEvent('click', { bubbles: true })); return true;`);
     await waitForReader(browser, `Boolean(document.querySelector('.nv-hub-sources'))`);
     assert.equal(await run(`const back = document.querySelector('[data-nv-shelf-back]'); return back.getBoundingClientRect().width > 0 ? label(back) : '';`), text.back);
@@ -110,7 +110,7 @@ test('库首页：一个搜索框搜库和在线来源，没有单独的发现�
   await run(`document.querySelector('[data-nv-go-discover]').click(); return true;`);
   await waitForReader(browser, `Boolean(document.querySelector('.nv-hub-sources'))`);
 
-  /* 拖入和监视目录只刷新本地书架，不能连带查询公开书源或弹出同意框。 */
+  /* 拖入和监视目录只刷新本地书架，不能连带查询公开来源或弹出同意框。 */
   await run("await openShelf('zh', true); return true;");
   await waitForReader(browser, "Boolean(document.querySelector('.nv-empty [data-nv-go-discover]')) && Boolean(window.events['tauri://drag-drop'])");
   await run("window.events['tauri://drag-drop']({ payload: { paths: ['one.txt','two.txt','three.txt'] } }); return true;");

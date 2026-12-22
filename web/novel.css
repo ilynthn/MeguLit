@@ -151,7 +151,7 @@
 .nv-toolbar[data-tab="discover"] { max-width: none; }
 .nv-toolbar:not([data-tab="discover"]) .nv-shelf-back { display: none; }
 .nv-toolbar[data-tab="discover"] [data-nv-sort] { order: 1; margin-inline-start: auto; }
-/* 2026-12-14 搜索框空着、有焦点：下面一张毛玻璃卡，说明这个框连在线书源一起搜，再给几个去「发现」逛的入口 */
+/* 2026-12-14 搜索框空着、有焦点：下面一张毛玻璃卡，说明这个框连在线来源一起搜，再给几个去「发现」逛的入口 */
 .nv-browse {
   position: absolute;
   z-index: 30;
@@ -1038,6 +1038,7 @@
 .nv-detail-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
 .nv-edition-picker { display: grid; gap: 5px; width: fit-content; max-width: 100%; margin: 12px 0; font-size: .88rem; }
 .nv-edition-picker > span { opacity: .75; }
+.nv-source-problems { margin: 0 0 8px; font-size: 12px; line-height: 16px; color: var(--g-t2, #a59ba1); }
 .nv-edition-picker select {
   min-width: 0;
   max-width: 100%;
@@ -3167,7 +3168,7 @@ dialog.nv-import-dialog { width: min(520px, calc(100vw - 32px)); }
 .nv-ch-idx { color: var(--g-gold, #edb56e); opacity: .8; }
 .nv-ch-more { grid-column: 1 / -1; }
 @media (max-width: 980px) { .nv-chapters { grid-template-columns: 1fr; } }
-/* 发现页和阅读器侧栏：和书源设置、详情页一致的暖色玻璃、金色小标 */
+/* 发现页和阅读器侧栏：和来源设置、详情页一致的暖色玻璃、金色小标 */
 .nv-discover-head { align-items: center; padding: 0 0 16px; border-bottom: 1px solid rgba(237, 181, 110, .16); margin-bottom: 28px; }
 .nv-discover-head p { display: inline-flex; align-items: center; gap: 8px; margin-top: 0; font: 600 11px/1 var(--ui-font, inherit); letter-spacing: .2em; color: var(--g-gold, #edb56e); }
 .nv-discover-head p::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; box-shadow: 0 0 10px currentColor; }

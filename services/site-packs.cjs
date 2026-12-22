@@ -14,8 +14,13 @@
      "indexes": [{ "id", "hosts", ...站点目录的读法 }],                 能像文件夹一样浏览的站
      "books":   [{ "id", "name", "kind", "api", ... }],               小说、漫画来源
      "rules":   { "<规则名>": { ...后台页面的选择器和正则 } },          indexes 里 driver 为 browser 的站引用
-     "search":  "https://..."                                         聚合搜索服务的地址
+     "search":  "https://...",                                        聚合搜索服务的地址
+     "labels":  { "title"|"note"|"entry": { "zh", "en", "ja" } },      界面上称呼这些入口的文字（三种语言都要有）
+     "marks":   { "original": [...], "translated": [...] }            名字里表示日文原版 / 中文版的词（release-marks.cjs）
    }
+   labels 和 marks 都是纯文字：只能有字母、数字、空格和常见标点，不能有尖括号、双引号、反引号、反斜杠、花括号、等号、& 这类能拼成
+   标签或脚本的字符，超长或类型不对同样整份不用。labels 的 title 是游戏库窗口里入口按钮上方的标题，note 是它下面的一行说明，
+   entry 是识别出的地址旁边的标记；没给的用界面自己的文字。
    indexes 的 driver 和 id 决定由哪一段读法处理（driver 为 browser 的由应用读，其余的由本机签名组件按 id 读），那段读法要用的字段必须有、
    用不到的字段不能有（site-index.cjs entryFields）。
    books 的 id 应用不认识的照样收下，小说漫画来源列表只列出有读法的（preset-catalog.cjs readable）。 */
@@ -72,6 +77,15 @@ const shape = (fields, required = []) => (v, where) => {
   for (const key of required) check(v[key] !== undefined, where + '.' + key);
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fields[k](x, where + '.' + k)]));
 };
+/* the words a list shows in the window or matches in names: letters, digits, spaces and plain punctuation only */
+const WORDS = /^[\p{L}\p{N}\p{M} \u3000·・、，。,.:：;；!！?？()（）「」『』【】\-–—…'’/／+＋_~～]+$/u;
+const words = max => (v, where) => { check(typeof v === 'string' && v.trim() !== '' && v.length <= max && WORDS.test(v), where); return v; };
+const languages = max => shape({ zh:words(max), en:words(max), ja:words(max) }, ['zh','en','ja']);
+const LABELS = shape({ title:languages(40), note:languages(120), entry:languages(40) });
+const MARKS = shape({ original:list(words(16), 16), translated:list(words(16), 16) });
+/* the list format's name for the section of Japanese originals: a key of rules.tags, and the tag kind index readers give
+   (site-index.cjs turns it into 'original' for everything past the reader) */
+const ORIGINAL_TAG = 'raw';
 const name = (v, where) => typeof v === 'string' ? text(100)(v, where) : shape({ zh:text(100), en:text(100), ja:text(100) }, ['zh','en','ja'])(v, where);
 
 const SITE = shape({ id, name, group:oneOf('galgame','otome'), hosts:list(host, 16) }, ['id','name','group','hosts']);
@@ -97,7 +111,7 @@ const RULE_FIELDS = {
   work:pattern, id:pattern, title:text(500), list:sitePath({ query:true }), detail:sitePath({ query:true }), card:text(500), name:text(500), label:text(500),
   reveal:text(200), redirect:text(100), size:pattern, code:pattern, password:pattern,
   search:shape({ path:sitePath({ query:true }), input:text(500), submit:text(100) }, ['path','input']),
-  tags:shape({ raw:pattern, translated:pattern })
+  tags:shape({ [ORIGINAL_TAG]:pattern, translated:pattern })
 };
 const RULE = shape(RULE_FIELDS, ['work','id','list','detail','card']);
 
@@ -109,7 +123,7 @@ const rows = (item, key) => (v, where) => {
 };
 const PACK = shape({
   version:oneOf(1), name:text(100), sites:rows(SITE, 'id'), indexes:rows(INDEX, 'id'), books:rows(BOOK, 'id'),
-  rules:map(RULE, 32), search:v => v === '' ? '' : address(v, 'search')
+  rules:map(RULE, 32), search:v => v === '' ? '' : address(v, 'search'), labels:LABELS, marks:MARKS
 }, ['version']);
 
 /* one pack: the parsed data, or a PackError naming the first field that is wrong. code: the loaded local signed component
@@ -147,4 +161,4 @@ function read(root, code = null) {
   return { packs, problems };
 }
 
-module.exports = { read, parse, folder };
+module.exports = { read, parse, folder, ORIGINAL_TAG };

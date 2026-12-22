@@ -18,7 +18,7 @@ test('新用户只预填正版商店，未配置时搜索不外发',async t=>{
   assert.equal(initial.configured,false);
   assert.deepEqual(initial.sites.map(s=>s.id),['steam','dlsite','fanza','gog']);
   await assert.rejects(app.handle({operation:'site_open',site:'steam'}),/HOSTED_CONSENT/);
-  assert.equal(require('../services/remote-games/searchgal.json').address,'');
+  assert.equal(require('../services/remote-games/aggregate.json').address,'');
   const own=require('../services/source-config.cjs').read(root);
   assert.deepEqual([own.indexes,own.books,own.rules,own.search],[[],[],{},'']);
   assert.equal(fs.readFileSync(path.join(__dirname,'../services/jp-original-sites.txt'),'utf8').split(/\r?\n/).filter(s=>s.trim()&&!s.startsWith('#')).length,0);
@@ -47,7 +47,7 @@ test('手填索引通过原搜索接口返回结果，移除后停止请求',asy
   t.mock.method(remote,'client',cfg=>({stream:async(url,opts)=>{
     sent.push([url,opts.payload]);return {ok:true,body:[Buffer.from('data: {"total":1}\ndata: {"result":{"name":"A","tags":[],"items":[{"name":"Example","url":"https://shelf.invalid/123"}]},"done":true}\n')]};
   }}));
-  const save={operation:'save',protocol:'searchgal',address:'https://catalog.invalid/sub/'};
+  const save={operation:'save',protocol:'aggregate',address:'https://catalog.invalid/sub/'};
   await assert.rejects(app.handle(save),/HOSTED_CONSENT/);
   await app.handle({operation:'sites_consent',accepted:true});
   const {id}=await app.handle(save);

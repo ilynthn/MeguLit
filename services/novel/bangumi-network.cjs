@@ -26,7 +26,7 @@ function backupPath(url, init, relaySearch) {
 
 async function routedFetch(root, fetcher, input, init = {}, { relaySearch = false } = {}) {
   const url = new URL(input);
-  // Resolve lazily because the book source imports the novel metadata service.
+  // Resolve lazily because the source imports the novel metadata service.
   const bookSite = require('./source/book-site.cjs');
   const proxies = bookSite.connectionRoutes(bookSite.readConfig(root), url.origin);
   const headers = { ...init.headers, 'User-Agent': userAgent };

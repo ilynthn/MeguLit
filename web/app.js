@@ -589,10 +589,10 @@ function library(){
   left.append(main.querySelector('#refresh-library'),main.querySelector('#library-settings'),main.querySelector('#adaptation-overview'),main.querySelector('#torch-entry'),editionButton,wallToggle);
   right.append(cardWallButton,main.querySelector('#select-games'),main.querySelector('#remote-storage'),main.querySelector('#add-game'));
   pod.append(left,input,right);main.append(pod);main.classList.add('field-page');
-  /* 2026-12-14 (owner: 主要搜索框可以同时调用在线搜索): the same box searches the combined search service and the connected download sites too (library-online.js) */
+  /* 2026-12-14 (owner: 主要搜索框可以同时调用在线搜索): the same box searches the combined search service and the connected list entries too (library-online.js) */
   const mountOnline=()=>{
   libraryOnline?.close();libraryOnline=null;
-  import('./library-online.js').then(m=>{if(!input.isConnected)return;/* the unified library (manage view) holds books too: their matches count as local results, and book sources (kind 'books' in search-all.js) search along */
+  import('./library-online.js').then(m=>{if(!input.isConnected)return;/* the unified library (manage view) holds books too: their matches count as local results, and the novel and comic sources (kind 'books' in search-all.js) search along */
    libraryOnline=m.mountLibraryOnline({main,pod,api,invoke,locale,esc,toast,onOpenBook:openBookPage,
    onShelfChange:()=>{libraryBooksAsked=false;if(route==='library'&&input.isConnected)renderGames();},
    openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');},games:()=>model.games,kinds:libraryView()==='manage'?['games','books']:'games',localCount:()=>{const manage=libraryView()==='manage',e=libraryEntries(librarySearchModel(),search,manage,libraryFilter);return e.games.length+e.series.length+(manage?libraryBooksMatching(true).length:0);},
@@ -1070,14 +1070,14 @@ const uninstallerWords={
  const fail=e=>{const c=typeof e==='string'?e:e?.message;toast(t.errs[c]||launchReason(c,locale)||errorMessage(e));};
  /* E328 the files moved aside were the translation patch: say when zero-latency translation now uses it */
  const zeroNote=r=>r?.patch?({zh:'；被换下的汉化补丁已用作零延迟翻译',en:'; the translation patch that was moved aside now gives zero-latency translation',ja:'。外した中国語パッチをゼロ遅延翻訳に使います'})[locale]||'':'';
- /* the card for a release with no Japanese script: the one-step switch to the raw Japanese release when the service is sure
-    (jp_fetch_absence absent true), the download sites, and the import of a Japanese original the user has; when MeguLit has
+ /* the card for a release with no Japanese script: the one-step switch to the Japanese original when the service is sure
+    (jp_fetch_absence absent true), the list entries, and the import of a Japanese original the user has; when MeguLit has
     already read Japanese from this game (absent false) it says so instead */
  const offerJapanese=(r,expected,status)=>import('./japanese-fetch.js').then(async m=>{const a=await api('jp_fetch_absence',{id}).catch(()=>null);if(!d.open||id!==expected||scanFlow.busy())return;body.querySelector('[data-jp-fetch-card]')?.remove();
   if(a?.absent===false){status.textContent=fw.seen;return;}
   const name=only?.title||model.games.find(game=>game.id===id)?.title||'',have=importBtn.hidden?null:()=>importBtn.click(),changed=async()=>{await restoreChanged();if(d.open)show();},launch=()=>{d.close();startGame(id);};
   status.after(m.japaneseFetchCard({locale,evidence:a?.evidence?.length?a.evidence:[r.reason,r.state].filter(Boolean),onHave:have,onAuto:()=>m.openJapaneseFetch({api,locale,id,title:name,onHave:have,onLaunch:launch,onChanged:changed}),
-   onRaw:a?.absent===true?()=>m.switchToRaw({api,locale,id,title:name,onLaunch:launch,onChanged:changed}):null,onSites:()=>{d.close();openRemoteStorage();}}));}).catch(()=>{});
+   onOriginal:a?.absent===true?()=>m.switchToOriginal({api,locale,id,title:name,onLaunch:launch,onChanged:changed}):null,onSites:()=>{d.close();openRemoteStorage();}}));}).catch(()=>{});
  /* the quick check found nothing: read the game folder (read-only, in the service's worker) once for this game */
  /* a result that cannot be restored is kept for this window; a restorable one is read again, since 恢复日文 needs its fresh token */
  const checkFolder=async(r,expected,status)=>{let preview=checked.get(expected);
@@ -1152,7 +1152,7 @@ const uninstallerWords={
  const archiveWords=({
   zh:{lead:'也可选择未加密的 Nitroplus .npa，或仅含这一个档案的 ZIP。必须与当前版本的脚本结构吻合',file:'选 NPA、压缩包或程序',title:'选择日文 NPA、压缩包或启动程序',
    counts:c=>'日文正文 '+c.japaneseLines+' 条，已配对 '+c.paired+' 条，未配对 '+c.missing+' 条',done:'已替换并校验剧本和本地译文索引，启动后的正文语言待确认',stale:'导入文件或译文索引未通过校验，请检查后使用「还原」',
-   resources:'找到日文资源，当前启动程序读取的正文语言尚未验证',setting:'语言设置显示为日文，游戏实际显示的正文语言尚未验证',unverified:'找到语言设置，暂未确认可以切换到日文正文',saved:'已写入语言设置，启动后的正文语言待确认',
+   resources:'找到日文数据，当前启动程序读取的正文语言尚未验证',setting:'语言设置显示为日文，游戏实际显示的正文语言尚未验证',unverified:'找到语言设置，暂未确认可以切换到日文正文',saved:'已写入语言设置，启动后的正文语言待确认',
    errors:{IMPORT_NPA_UNSUPPORTED:'此档案格式不支持单文件恢复。请选择完整的同版本日文游戏目录',IMPORT_NPA_ENCRYPTED:'NPA 或 ZIP 已加密，无法验证单文件替换，请选择完整的同版本日文游戏目录',IMPORT_NPA_ZIP:'ZIP 的文件名、压缩方式或校验值不受支持，请重新打包',IMPORT_NPA_ZIP_CONTENTS:'ZIP 必须只包含一个 NPA。完整的日文版请解压后选择游戏目录',IMPORT_NPA_TARGET:'未找到当前启动程序引用的同名档案，请核对游戏版本或选择完整日文版目录',IMPORT_NPA_IDENTITY:'现有脚本缺少可核对的游戏专用引用或中日正文。请选择完整的同版本日文游戏目录',IMPORT_NPA_MISMATCH:'档案条目、剧本指令或消息结构与当前版本不一致，未导入',IMPORT_NPA_NO_JAPANESE:'选中的档案未读到足量的日文正文',IMPORT_NPA_LIMIT:'档案超过单文件校验的资源上限，未导入',IMPORT_NPA_CORRUPT:'NPA 容器或条目损坏，未导入',IMPORT_NPA_CONFIRM:'预览已失效，请重新选择并确认',IMPORT_NPA_STALE:'档案或启动程序已变化，请重新预览',IMPORT_NPA_VERIFY:'写入内容未通过校验，导入失败',IMPORT_NPA_RECOVERY:'导入校验失败，已保留备份。请先使用「还原」检查恢复结果'}},
   en:{lead:'You can also choose an unencrypted Nitroplus .npa or a ZIP containing only that archive. Its script structure must match the installed build',file:'Choose NPA, archive or program',title:'Choose a Japanese NPA, archive or program',
    counts:c=>c.japaneseLines+' Japanese dialogue entries, '+c.paired+' paired, '+c.missing+' unpaired',done:'Script and local translation index verified on disk. Dialogue language is pending launch verification',stale:'The imported script or its index failed verification. Check the files and use Undo',
@@ -1362,7 +1362,7 @@ function editGame(id){
     storage.querySelector('small').textContent=remoteStorageCopy().sub;
     dialog.querySelector('#pick-exe').after(storage);
     storage.onclick=()=>{dialog.close();openRemoteStorage();};
-    /* 2026-12-12 G13: a third card for players who have no game yet: it opens the 下载 panel's search (download sites, the notice first) */
+    /* 2026-12-12 G13: a third card for players who have no game yet: it opens the 下载 panel's search (list entries, the notice first) */
     const none=document.createElement('button');none.type='button';none.className='exe-card remote-card';none.id='no-game-yet';
     const nw=({zh:['还没有游戏？','搜索作品或浏览正版商店'],en:['No games yet?','Search for a title or browse official stores'],ja:['まだゲームがない？','作品を検索するか、公式ストアを開く']})[locale]||['还没有游戏？','搜索作品或浏览正版商店'];
     none.innerHTML=`<span class="exe-card-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13zM15.5 15.5 20 20"/></svg></span><span class="exe-card-text"><strong></strong><small></small></span>`;

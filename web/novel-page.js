@@ -1716,7 +1716,7 @@ export async function mountNovel(main, ctx) {
     } finally { if (button.isConnected) button.disabled = false; }
   }
 
-  /* 书架上的网文：正文在书源上，从这本书直接进作品页（有进度就接着那一话读），返回时回到这本书 */
+  /* 书架上的网文：正文在来源上，从这本书直接进作品页（有进度就接着那一话读），返回时回到这本书 */
   function openWebBook(book, chapter) {
     hubSource = 'syosetu';
     ctx.onReading?.(book.id, true);

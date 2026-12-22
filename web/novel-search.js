@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-/* 书架统一搜索：书架顶部的搜索框输入后，本地书架、联网书源、自己设置的书源 / 书库 / 网站一起搜。
+/* 书架统一搜索：书架顶部的搜索框输入后，本地书架、联网来源、自己设置的来源 / 书库 / 网站一起搜。
    各来源分别请求 novel_search_all，到一个画一个；服务端给每条结果 workKey（哪部作品）、volumeKey（哪一部 / 卷）、
    access（direct 能直接读 / external 原站阅读 / catalog 只有书目）和 relevance。这里按作品分组、组内按卷分，
    能读的作品按相关度排前面，只有书目的作品收进最后一个折叠组；能读的作品里只有书目的那些卷也折起来。
@@ -600,7 +600,7 @@ export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenB
       filterBar.hidden = false;
       unsubscribe ||= downloads.subscribe(repaintStates);
       clearTimeout(timer);
-      /* 本地书架马上出；联网的等输入停一下再搜，免得每个字都打一遍书源 */
+      /* 本地书架马上出；联网的等输入停一下再搜，免得每个字都打一遍来源 */
       if (sources.length) {
         void searchSource(sources[0], run);
         timer = setTimeout(() => { if (run === generation) for (const source of sources.slice(1)) void searchSource(source, run); }, 350);

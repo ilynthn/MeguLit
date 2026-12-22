@@ -66,7 +66,7 @@ export async function renderSettings({main,api,invoke,text,locale,esc,toast,head
  const cacheKey=profile||'';const data=main.__settingsData?.key===cacheKey?main.__settingsData.data:await api('settings_get',{profile});main.__settingsData={key:cacheKey,
   data};if(!isCurrent()||renderId!==settingsRender)return;
  if(data.macHost)labels.keyHint=({zh:'密钥由 macOS 钥匙串保护，留空保留已有密钥',en:'Keys are protected by macOS Keychain. Leave this field empty to keep an existing key',ja:'キーは macOS キーチェーンで保護されます。空欄の場合は既存のキーを保持します'})[locale];
- /* 2026-12-07 pages folded into another (我的书库与网盘 → 书源与书库, 账号 → 账号与联网) open the new page at the old block */
+ /* 2026-12-07 pages folded into another (我的书库与网盘 → 来源与书库, 账号 → 账号与联网) open the new page at the old block */
  let block='';{const resolved=resolveSection(section);if(resolved.block){section=resolved.section;block=resolved.block;setSection(section);}}
  /* 个人主页 is a page of its own (2026-12-07): its row, an old link or a search hit goes there; settings keeps 联网服务 */
  if(section==='personal'){setSection('online');openProfile();return;}

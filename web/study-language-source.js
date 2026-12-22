@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 多语言学习 E: what the player sees when a chosen study language has no script in the game folder.
    One region, drawn inside whatever hosts it (the launch dialog, or the game page's right column), walks:
-   缺什么 → 去下载站找 (only when the player asks) → 候选版本 → 第一次确认（下载，写明占用）→ 下载 / 解压 / 提取 / 校验 / 写入
+   缺什么 → 去清单入口找 (only when the player asks) → 候选版本 → 第一次确认（下载，写明占用）→ 下载 / 解压 / 提取 / 校验 / 写入
    → 第二次确认（删除安装包，写明腾出多少）; or 用我的翻译设置试译 → the built-in samples → keep it, or deploy a local model with
    the shared picker (web/local-model-picker.js). services/language-source.cjs and services/study-model.cjs decide everything;
    this module only asks and draws. Their events (study-language-needed, language-source, study-model) land in one small store, so
@@ -10,15 +10,15 @@
 const WORDS = {
   zh: {
     missingKicker: '缺少剧本', missingTitle: n => `游戏文件夹里没有${n}剧本`,
-    missingText: n => `可以去下载站找${n}版，先找补丁再找整包；也可以用你的翻译设置先试译几句，看看效果。`,
-    seenText: (n, s) => `游戏里读到的是${s}台词，没有对应的${n}。可以去下载站找${n}版，或者用你的翻译设置试译。`,
-    search: '去下载站找', trial: '用我的翻译设置试译', back: '返回', retry: '重新查找', close: '完成',
+    missingText: n => `可以去清单入口找${n}版，先找补丁再找整包；也可以用你的翻译设置先试译几句，看看效果。`,
+    seenText: (n, s) => `游戏里读到的是${s}台词，没有对应的${n}。可以去清单入口找${n}版，或者用你的翻译设置试译。`,
+    search: '去清单入口找', trial: '用我的翻译设置试译', back: '返回', retry: '重新查找', close: '完成',
     noSource: '还没认出游戏原文是哪种语言，读到几句台词后就能试译。',
-    sitesKicker: '下载站', searching: n => `正在找${n}版…`, checkingLocal: '先核对本机已有的剧本，再查下载站目录。', searchingText: '只发送作品的公开信息（VNDB 或 Steam 编号），不发送游戏文件和台词。',
+    sitesKicker: '清单入口', searching: n => `正在找${n}版…`, checkingLocal: '先核对本机已有的剧本，再查清单入口的目录。', searchingText: '只发送作品的公开信息（VNDB 或 Steam 编号），不发送游戏文件和台词。',
     busyText: '等这次下载结束后再来查。',
-    found: n => `下载站 · 找到 ${n} 个`, pick: n => `选一个${n}版本`, patch: '补丁', edition: '整包', unknownSize: '大小未标注',
+    found: n => `清单入口 · 找到 ${n} 个`, pick: n => `选一个${n}版本`, patch: '补丁', edition: '整包', unknownSize: '大小未标注',
     editionNote: '没有找到补丁，下面是完整的游戏包；MeguLit 只从里面取剧本，不安装游戏。',
-    verifyNote: '下载后才核对是不是你的这个版本；对不上就不写入。', partial: '有的下载站没有连上，结果可能不全。',
+    verifyNote: '下载后才核对是不是你的这个版本；对不上就不写入。', partial: '有的入口没有连上，结果可能不全。',
     next: '下一步',
     confirmKicker: '确认下载', confirmTitle: t => `下载「${t}」？`,
     factSource: '来源', factSize: '占用', factWrite: '写入',
@@ -37,23 +37,23 @@ const WORDS = {
     where: '下载的文件在 MeguLit 数据目录的 data\\study-scripts\\downloads 里。',
     failKicker: '没有装上', failTitle: step => `在「${step}」这一步停下了`, untouched: '游戏文件夹没有改动。',
     failWhy: {
-      download: '下载中断了，可能是网络或下载站的问题。', disk: '磁盘空间不够，放不下安装包。',
+      download: '下载中断了，可能是网络或入口那边的问题。', disk: '磁盘空间不够，放不下安装包。',
       'archive-reader': '安装包打不开：可能要密码，或是还不支持的格式。', coverage: '下载的剧本和你的游戏版本对不上，这个候选以后不再列出。',
       changed: '游戏文件或候选在途中有变化。', busy: '这部作品已经有一个下载在进行。', cancelled: '你取消了下载。'
     },
     cancelledKicker: '已取消', cancelledTitle: '下载已取消',
-    noneKicker: '下载站', noneTitle: n => `没找到${n}版`,
-    noneText: n => `常用下载站上没有这部作品的${n}补丁或整包。可以先用你的翻译设置试译。`,
+    noneKicker: '清单入口', noneTitle: n => `没找到${n}版`,
+    noneText: n => `清单入口里没有这部作品的${n}补丁或整包。可以先用你的翻译设置试译。`,
     unsureTitle: '找到了条目，但对不上你的版本',
-    unsureText: '下载站上有这部作品的条目，但平台、版本或作品（外传、移植版）对不上你的发行版，为了不装错没有列出。可以先试译。',
-    offlineTitle: '下载站没有连上', offlineText: '网络或站点暂时访问不了。稍后再查，或者先试译。',
+    unsureText: '清单入口里有这部作品的条目，但平台、版本或作品（外传、移植版）对不上你的发行版，为了不装错没有列出。可以先试译。',
+    offlineTitle: '清单入口没有连上', offlineText: '网络或站点暂时访问不了。稍后再查，或者先试译。',
     lockedKicker: '暂时不能下载', lockedTitle: '还核对不了这部作品的剧本',
     locked: {
-      identity: '这部作品还没有公开编号（VNDB 或 Steam），没法按编号在下载站上找。可以在作品资料里补上，或者先试译。',
+      identity: '这部作品还没有公开编号（VNDB 或 Steam），没法按编号在清单入口里找。可以在作品资料里补上，或者先试译。',
       coverage: 'MeguLit 还核对不了这个引擎、这个版本的剧本，下载来的剧本没法确认每一句都对得上。可以先试译。',
       'read-only': '这个版本的剧本只能读取，没法确认写入后游戏能正常运行。可以先试译。',
       changed: '游戏文件在查找途中有变化，请重新查找。',
-      'not-local': '本机没有找到这种语言的剧本，可以去下载站找。'
+      'not-local': '本机没有找到这种语言的剧本，可以去清单入口找。'
     },
     installedKicker: '已就绪', installedTitle: n => `${n}剧本已经装好`,
     trialKicker: (s, t) => `试译 · ${s} → ${t}`, trialTitle: '先用几句内置样例看看效果',
@@ -84,15 +84,15 @@ const WORDS = {
   },
   en: {
     missingKicker: 'Script missing', missingTitle: n => `No ${n} script in the game folder`,
-    missingText: n => `Look for a ${n} release on the download sites, patches first, then full packages. Or try your translation settings on a few lines first.`,
-    seenText: (n, s) => `The game shows ${s} lines with no ${n} to match. Look for a ${n} release on the download sites, or try your translation settings.`,
-    search: 'Search download sites', trial: 'Try my translation settings', back: 'Back', retry: 'Search again', close: 'Done',
+    missingText: n => `Look for a ${n} release in your list entries, patches first, then full packages. Or try your translation settings on a few lines first.`,
+    seenText: (n, s) => `The game shows ${s} lines with no ${n} to match. Look for a ${n} release in your list entries, or try your translation settings.`,
+    search: 'Look in list entries', trial: 'Try my translation settings', back: 'Back', retry: 'Search again', close: 'Done',
     noSource: 'MeguLit has not yet worked out which language the game text is in. Once a few lines have been read, you can try a translation.',
     busyText: 'Search again once that download has finished.',
-    sitesKicker: 'Download sites', searching: n => `Looking for a ${n} release…`, checkingLocal: 'Checking the scripts already on this computer first, then the download site listings.', searchingText: 'Only the work’s public details (its VNDB or Steam ID) are sent. Your game files and lines are not.',
-    found: n => `Download sites · ${n} found`, pick: n => `Choose a ${n} release`, patch: 'Patch', edition: 'Full package', unknownSize: 'Size not listed',
+    sitesKicker: 'List entries', searching: n => `Looking for a ${n} release…`, checkingLocal: 'Checking the scripts already on this computer first, then the list entry catalogs.', searchingText: 'Only the work’s public details (its VNDB or Steam ID) are sent. Your game files and lines are not.',
+    found: n => `List entries · ${n} found`, pick: n => `Choose a ${n} release`, patch: 'Patch', edition: 'Full package', unknownSize: 'Size not listed',
     editionNote: 'No patch was found, so these are full game packages. MeguLit only takes the script out of them and installs nothing.',
-    verifyNote: 'Whether it matches your release is checked after the download. If it does not, nothing is written.', partial: 'Some download sites could not be reached, so this list may be incomplete.',
+    verifyNote: 'Whether it matches your release is checked after the download. If it does not, nothing is written.', partial: 'Some entries could not be reached, so this list may be incomplete.',
     next: 'Next',
     confirmKicker: 'Confirm download', confirmTitle: t => `Download “${t}”?`,
     factSource: 'From', factSize: 'Space', factWrite: 'Writes',
@@ -116,18 +116,18 @@ const WORDS = {
       changed: 'The game files or the candidate changed along the way.', busy: 'Another download for this work is already running.', cancelled: 'You cancelled the download.'
     },
     cancelledKicker: 'Cancelled', cancelledTitle: 'Download cancelled',
-    noneKicker: 'Download sites', noneTitle: n => `No ${n} release found`,
-    noneText: n => `The download sites have no ${n} patch or package for this work. You can try your translation settings first.`,
+    noneKicker: 'List entries', noneTitle: n => `No ${n} release found`,
+    noneText: n => `Your list entries have no ${n} patch or package for this work. You can try your translation settings first.`,
     unsureTitle: 'Listings found, but none match your release',
     unsureText: 'There are listings for this work, but their platform, version or title (a side story or a port) differs from your release, so they are left out to avoid a wrong install. You can try your translation settings.',
-    offlineTitle: 'The download sites could not be reached', offlineText: 'The network or the sites are unavailable right now. Search again later, or try your translation settings.',
+    offlineTitle: 'The list entries could not be reached', offlineText: 'The network or the sites are unavailable right now. Search again later, or try your translation settings.',
     lockedKicker: 'Download not available', lockedTitle: 'This work’s script cannot be checked yet',
     locked: {
       identity: 'This work has no public ID yet (VNDB or Steam), so the sites cannot be searched by it. Add one under the work’s details, or try your translation settings.',
       coverage: 'MeguLit cannot yet check scripts for this engine and release, so a downloaded script could not be matched line by line. Try your translation settings.',
       'read-only': 'This release’s script can only be read; MeguLit cannot confirm the game still runs with a new one. Try your translation settings.',
       changed: 'The game files changed during the search. Search again.',
-      'not-local': 'No script in this language was found on this computer. You can search the download sites.'
+      'not-local': 'No script in this language was found on this computer. You can look in your list entries.'
     },
     installedKicker: 'Ready', installedTitle: n => `${n} script installed`,
     trialKicker: (s, t) => `Trial · ${s} → ${t}`, trialTitle: 'Try a few built-in sample lines first',
@@ -158,15 +158,15 @@ const WORDS = {
   },
   ja: {
     missingKicker: '台本なし', missingTitle: n => `ゲームフォルダに${n}の台本がありません`,
-    missingText: n => `ダウンロードサイトで${n}版を探せます（パッチを先に、次に完全版）。翻訳設定で数行だけ試訳して確かめることもできます。`,
-    seenText: (n, s) => `ゲームには${s}の台詞があり、対応する${n}がありません。ダウンロードサイトで${n}版を探すか、翻訳設定で試訳できます。`,
-    search: 'ダウンロードサイトで探す', trial: '翻訳設定で試訳する', back: '戻る', retry: 'もう一度探す', close: '完了',
+    missingText: n => `リストの入口で${n}版を探せます（パッチを先に、次に完全版）。翻訳設定で数行だけ試訳して確かめることもできます。`,
+    seenText: (n, s) => `ゲームには${s}の台詞があり、対応する${n}がありません。リストの入口で${n}版を探すか、翻訳設定で試訳できます。`,
+    search: 'リストの入口で探す', trial: '翻訳設定で試訳する', back: '戻る', retry: 'もう一度探す', close: '完了',
     noSource: 'ゲームの原文が何語かまだ分かりません。台詞を何行か読み取ったあとで試訳できます。',
     busyText: 'そのダウンロードが終わってから、もう一度探してください。',
-    sitesKicker: 'ダウンロードサイト', searching: n => `${n}版を探しています…`, checkingLocal: 'まずこのパソコンにある台本を確認し、次にダウンロードサイトの目録を調べます。', searchingText: '送るのは作品の公開情報（VNDB か Steam の ID）だけで、ゲームファイルや台詞は送りません。',
-    found: n => `ダウンロードサイト · ${n} 件`, pick: n => `${n}版を選ぶ`, patch: 'パッチ', edition: '完全版', unknownSize: 'サイズ不明',
+    sitesKicker: 'リストの入口', searching: n => `${n}版を探しています…`, checkingLocal: 'まずこのパソコンにある台本を確認し、次にリストの入口の目録を調べます。', searchingText: '送るのは作品の公開情報（VNDB か Steam の ID）だけで、ゲームファイルや台詞は送りません。',
+    found: n => `リストの入口 · ${n} 件`, pick: n => `${n}版を選ぶ`, patch: 'パッチ', edition: '完全版', unknownSize: 'サイズ不明',
     editionNote: 'パッチが見つからなかったため、完全版のパッケージを表示しています。MeguLit は台本だけを取り出し、ゲームはインストールしません。',
-    verifyNote: 'お使いの版と一致するかはダウンロード後に確認し、一致しなければ書き込みません。', partial: '一部のダウンロードサイトに接続できなかったため、結果が欠けている可能性があります。',
+    verifyNote: 'お使いの版と一致するかはダウンロード後に確認し、一致しなければ書き込みません。', partial: '一部の入口に接続できなかったため、結果が欠けている可能性があります。',
     next: '次へ',
     confirmKicker: 'ダウンロードの確認', confirmTitle: t => `「${t}」をダウンロードしますか？`,
     factSource: '取得元', factSize: '使用容量', factWrite: '書き込み',
@@ -190,18 +190,18 @@ const WORDS = {
       changed: '途中でゲームファイルか候補が変わりました。', busy: 'この作品のダウンロードがすでに進行中です。', cancelled: 'ダウンロードを中止しました。'
     },
     cancelledKicker: '中止', cancelledTitle: 'ダウンロードを中止しました',
-    noneKicker: 'ダウンロードサイト', noneTitle: n => `${n}版は見つかりませんでした`,
-    noneText: n => `ダウンロードサイトにこの作品の${n}パッチや完全版はありません。まず翻訳設定で試訳できます。`,
+    noneKicker: 'リストの入口', noneTitle: n => `${n}版は見つかりませんでした`,
+    noneText: n => `リストの入口にはこの作品の${n}パッチや完全版はありません。まず翻訳設定で試訳できます。`,
     unsureTitle: '項目はありましたが、お使いの版と一致しません',
     unsureText: 'この作品の項目はありますが、プラットフォーム・バージョン・作品（外伝や移植版）がお使いの版と違うため、誤インストールを避けて表示していません。翻訳設定で試訳できます。',
-    offlineTitle: 'ダウンロードサイトに接続できません', offlineText: 'ネットワークかサイトに今つながりません。あとで探すか、翻訳設定で試訳してください。',
+    offlineTitle: 'リストの入口に接続できません', offlineText: 'ネットワークかサイトに今つながりません。あとで探すか、翻訳設定で試訳してください。',
     lockedKicker: 'まだダウンロードできません', lockedTitle: 'この作品の台本はまだ確認できません',
     locked: {
       identity: 'この作品にはまだ公開 ID（VNDB か Steam）がなく、サイトを ID で探せません。作品情報で追加するか、翻訳設定で試訳してください。',
       coverage: 'このエンジン・この版の台本は MeguLit がまだ確認できず、ダウンロードした台本が一行ずつ一致するか確かめられません。翻訳設定で試訳してください。',
       'read-only': 'この版の台本は読み取りだけで、書き込んでもゲームが動くか確認できません。翻訳設定で試訳してください。',
       changed: '検索中にゲームファイルが変わりました。もう一度探してください。',
-      'not-local': 'このパソコンにこの言語の台本は見つかりませんでした。ダウンロードサイトで探せます。'
+      'not-local': 'このパソコンにこの言語の台本は見つかりませんでした。リストの入口で探せます。'
     },
     installedKicker: '準備完了', installedTitle: n => `${n}の台本は導入済みです`,
     trialKicker: (s, t) => `試訳 · ${s} → ${t}`, trialTitle: 'まず内蔵の例文で試す',
@@ -283,7 +283,7 @@ export function mountLanguageSource({ host, id, api, locale = 'zh', esc = escTex
   box.className = 'study-source'; box.dataset.studySource = ''; box.setAttribute('aria-live', 'polite');
   host.append(box);
   let gone = false, timer = 0, picker = null, view = '', chosen = null, offered = [], sites = null, job = null, lastModelStep = 'checking', asked = 0;
-  /* the trial needs a known source language; until the game shows one, only the download sites are offered */
+  /* the trial needs a known source language; until the game shows one, only the list entries are offered */
   const trialButton = () => sourceLanguage ? button(w.trial, 'trial') : '';
   /* sentences of one message: a space between them in English only */
   const join = parts => parts.filter(Boolean).join(locale === 'en' ? ' ' : '');
@@ -313,7 +313,7 @@ export function mountLanguageSource({ host, id, api, locale = 'zh', esc = escTex
     });
   }
 
-  /* ---------- the download sites ---------- */
+  /* ---------- the list entries ---------- */
   function searchButtons() {
     if (targets.length < 2) return button(w.search, 'search');
     return targets.map(tag => button(w.search + ' · ' + name(tag), tag === lang ? 'search' : 'other')).join('');

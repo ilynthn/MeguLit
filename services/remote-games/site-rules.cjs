@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 浏览器驱动的入口（2026-12-14 店主：看起来要和文件索引一样能直接浏览目录）。作品来源清单（source-config.cjs）里 driver 为 browser 的站，
+/* 浏览器驱动的入口：看起来和文件索引一样能直接浏览目录。作品来源清单（source-config.cjs）里 driver 为 browser 的站，
    用清单里它那套规则（rules 字段）在后台浏览器会话（site-browser.cjs）里读页面，交给游戏库原有的目录界面：
      /            站点的作品列表（规则 list），搜索用站点自己的搜索页（规则 search）
-     /<作品>       这部作品的资源条目（规则 detail / card），名字、大小、生肉或汉化标签都是站点自己写的
+     /<作品>       这部作品的资源条目（规则 detail / card），名字、大小、日文原版或汉化标签都是站点自己写的
      /<作品>/<指纹> 一个资源（名字和大小的指纹，站点会调整资源顺序）：下载时在后台点开它的链接（规则 reveal），链接是网盘分享页时在 MeguLit 的下载窗口里打开，
                   用户在网盘页点下载，文件由 MeguLit 接管（downloads.cjs viaBrowser）；站点写的解压码交给解压。
-   所有站共用这一份代码，每站只是数据；规则读不了的站不在这里，常用下载站按钮在内置窗口里打开它（sites.cjs）。 */
+   所有站共用这一份代码，每站只是数据；规则读不了的站不在这里，清单入口按钮在内置窗口里打开它（sites.cjs）。 */
 const { error } = require('../remote-connections.cjs');
 const { driveOf, FILE } = require('./drives.cjs');
 const { remotePath, onSite } = require('./paths.cjs');
@@ -55,7 +55,7 @@ const LIST = async r => {
   return { rows:last === before ? [] : collect() };
 };
 /* a resource's box: from the nearest ancestor of its download button that has a title (rule name), up to two more levels
-   (where the sites put the resource's chips: 生肉, 日本語…) while it still holds no other resource's button */
+   (where the sites put the resource's chips: 日本語, 汉化…) while it still holds no other resource's button */
 const BOX = `const boxOf = (button, r) => {
   const single = el => el && el !== document.body && el.querySelectorAll(r.card).length === 1;
   let box = button.parentElement, widest = box;

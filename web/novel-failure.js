@@ -104,7 +104,7 @@ export async function extractLogs({ api, locale, esc, toast, version = '' }) {
   return result;
 }
 
-/* 按钮的通用去处。handlers 里给 retry / switch，其余有默认：检查网络 → 书源设置，清理空间 → 打开下载文件夹，提取日志 → 上面那个 */
+/* 按钮的通用去处。handlers 里给 retry / switch，其余有默认：检查网络 → 来源设置，清理空间 → 打开下载文件夹，提取日志 → 上面那个 */
 export function runFailureAction(action, context) {
   const { api, locale, esc, toast, openSettings, handlers = {} } = context;
   if (handlers[action]) return handlers[action](context);

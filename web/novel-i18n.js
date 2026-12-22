@@ -216,7 +216,7 @@ export const novelMessages = {
     removeConfirm: 'もう一度押して確定',
     removed: 'ライブラリから外しました',
     readerNext: 'リーダーは次のラウンドで接続します。今回はライブラリと目次まで',
-    discoverEmpty: '書源が未設定です',
+    discoverEmpty: '來源が未設定です',
     discoverSub: 'オンライン取得は次のラウンド。今回はローカルのみ',
     fileError: 'この本は読めませんでした',
     unknown: '不明',

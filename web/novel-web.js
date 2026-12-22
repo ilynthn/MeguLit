@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-/* 网文阅读与个人连接：书源设置、网文搜索与配对页、日中对照阅读器。
+/* 网文阅读与个人连接：来源设置、网文搜索与配对页、日中对照阅读器。
    服务端在 services/novel/webnovel/。阅读设置参考 Novelia（auto-novel，GPL-3.0）的 ReaderSetting / BuildParagraphs：
    语言 日 / 中 / 日中 / 中日，译文 优先 / 并列，折叠插图，缩进修正，数字键切译文。
    阅读页本身（真实书本 / 瀑布流 / 普通文档、翻页方向、竖横排、版式和字体、目录和设置抽屉）在 novel-web-book.js。 */
@@ -116,13 +116,13 @@ const messages = {
       WEBNOVEL_UNREACHABLE: 'ソースに接続できません。', WEBNOVEL_RATE_LIMIT: 'リクエストが多すぎます。しばらくしてからお試しください。', WEBNOVEL_CHALLENGE: 'サイトで認証が求められています。MeguLit は認証を代行しません。',
       WEBNOVEL_NOT_FOUND: '作品または話が見つかりません。', WEBNOVEL_BAD_ID: '作品番号またはリンクを認識できません。', WEBNOVEL_SOURCE_DISABLED: 'このソースは設定でオフになっています。',
       WEBNOVEL_RESPONSE: 'ページを読み取れません。サイトが変更された可能性があります。', WEBNOVEL_ALIGN_TIMEOUT: 'この話は長すぎて、文ごとの対照が終わりませんでした。もう一度開いてみてください。', WEBNOVEL_INTERNAL: '問題が発生しました。ログを送ってください。' },
-    unreachableHint: 'どの経路もつながりません。設定 → 入手先の設定で HTTP プロキシを入れるか、システムのプロキシを有効にしてください。',
+    unreachableHint: 'どの経路もつながりません。設定 → 取得元の設定で HTTP プロキシを入れるか、システムのプロキシを有効にしてください。',
     title: '日中対訳', go: '検索', back: '戻る', searching: '検索中…', empty: '作品が見つかりません',
     hub: { label: 'ソース', catalog: ['書籍カタログ', '書名・著者・ISBN で検索'], syosetu: ['小説家になろう', '原作を検索、中国語版を自動で対応付け'] },
     ask: { syosetu: '日本語の書名・作者・N コード（n0000aa）' },
     start: '日本語の書名で小説家になろうの原作を検索します。中国語のソースを設定していれば、中国語版と対照して読めます。',
     addShelf: 'ライブラリに追加', onShelf: 'ライブラリにあります', adding: '追加中…', added: 'ライブラリに追加しました', goRead: '読む', startRead: '第1話から読む', cancel: 'キャンセル', retry: '再試行',
-    steps: ['目次を読み込む', '中国語版を探す'], findingZh: '中国語のソースで中国語版を探しています…', failedNext: '再試行できます。つながらないときは 設定 → 入手先の設定 の「接続テスト」でどの経路が使えないか確認してください。',
+    steps: ['目次を読み込む', '中国語版を探す'], findingZh: '中国語のソースで中国語版を探しています…', failedNext: '再試行できます。つながらないときは 設定 → 取得元の設定 の「接続テスト」でどの経路が使えないか確認してください。',
     zhNoneFound: '中国語のソースでこの作品の中国語版が見つかりませんでした。手動で対応付けるか、日本語だけで読めます。', similarity: n => `類似度 ${n}%`, manual: '手動で対応付け', manualHelp: '中国語のソースでこの本のページを見つけたら、リンクか番号を貼り付けてください。',
     recent: '最近読んだ作品', episodes: n => `${n} 話`, finished: '完結', ongoing: '連載中', short: '短編',
     loadingWork: '目次を読み込んでいます…', zhFound: '中国語版', zhNone: '中国語版はまだ対応付けられていません', zhOff: '中国語のソースはオフです（日本語のみ）',
@@ -186,7 +186,7 @@ const messages = {
 };
 export const webMessages = locale => messages[locale] || messages.zh;
 
-/* 网文作品的封面：书源本身不给封面，借 Bangumi 上同一部作品的（services/novel/online.cjs workCoverUrl）。
+/* 网文作品的封面：来源本身不给封面，借 Bangumi 上同一部作品的（services/novel/online.cjs workCoverUrl）。
    按作品记住结果，搜索结果、发现页的图书目录和作品页共用，重画时不再请求；没配上就是 ''，留书名卡。 */
 const workCovers = new Map();
 const shownCovers = new Map();
@@ -287,7 +287,7 @@ export function explain(w, result) {
   return [base, attempts.join(' · '), unreachable ? w.unreachableHint : ''].filter(Boolean).join('\n');
 }
 
-/* ---------------- 书源设置 ---------------- */
+/* ---------------- 来源设置 ---------------- */
 
 export async function mountWebSourceSettings(host, { api, locale, esc, toast }) {
   ensureStyle();
@@ -371,7 +371,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
   let zhSearch = null;
   /* 从书架上的书直接进来时，作品页的「返回」回到那本书 */
   let leaveWork = null;
-  /* 已在书架的作品：书源作品号 → 书架书号 */
+  /* 已在书架的作品：来源作品号 → 书架书号 */
   const shelved = new Map();
   const translations = new WeakMap();
   const checkedOffline = new WeakSet();
@@ -944,7 +944,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
   async function localPictures(result) {
     const rows = result.align?.rows.filter(row => row.t === 'img' && /^https:\/\//.test(row.src || '')) || [];
     await Promise.all(rows.map(async row => { row.local = await picture(row.src); }));
-    /* 同一份结果可能取两次图（预取时一次、打开时一次）：书源地址留在 volumeSources，每次都从它换 */
+    /* 同一份结果可能取两次图（预取时一次、打开时一次）：来源地址留在 volumeSources，每次都从它换 */
     result.volumeSources ||= result.volumePictures || [];
     result.volumePictures = (await Promise.all(result.volumeSources.map(picture))).filter(Boolean);
   }
@@ -1150,7 +1150,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
     result.align.rows.forEach((row, i) => {
       if (row.t === 'br') { push('<div class="nw-br"></div>'); return; }
       if (row.t === 'img') {
-        /* 书源的图经服务端取来（带 Referer、有缓存），换成本地地址；取不到的图不显示 */
+        /* 来源的图经服务端取来（带 Referer、有缓存），换成本地地址；取不到的图不显示 */
         if (!row.local) return;
         const img = `<img src="${esc(row.local)}" alt="" data-from="${row.side === 'zh' ? 'zh' : 'ja'}"${row.plate ? ' data-plate' : ''}>`;
         push(`<div class="nw-img">${prefs.foldImages ? `<details><summary>${esc(w.foldImage)}</summary>${img}</details>` : img}</div>`);

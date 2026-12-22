@@ -255,7 +255,7 @@ test('an unknown release, catalog failure or unsupported language is never calle
  f.catalogs.push({id:'failure',open(){throw Error('connection unavailable');}});
  const result=await f.request('search');
  assert.deepEqual([result.status,result.reason],['failed','catalog']);
- assert.doesNotMatch(JSON.stringify(result),/raw|single.language|untranslated|生肉/i);
+ assert.doesNotMatch(JSON.stringify(result),/raw|single.language|untranslated|日文原版/i);
  f.db.prepare("UPDATE games SET original='{}' WHERE id=?").run(f.id);
  const searches=f.queries.length;
  assert.equal((await f.request('search')).reason,'identity');

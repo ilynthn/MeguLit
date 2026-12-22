@@ -5,7 +5,7 @@ const { openNovelWebPage } = require('./helpers/novel-web-page.cjs');
    页上没有选区，松开后要么什么都没有，要么按单击开了一个词的点读卡。
    原因：主界面 grimoire.css 给 body 设了 user-select:none（壳上的按钮、卡片不被橡皮筋选中），网文阅读页和日报的正文
    没有放开，浏览器根本不建选区；拖选查词（web/lookup-host.js 的 bindTextLookup）在 mouseup 时读的是原生选区，于是只剩单击。
-   这里在无头 Edge 里加载同一份 grimoire.css，跑真实的 novel-web.js + novel-web-book.js 和日报阅读页（书源、点读框换成替身），
+   这里在无头 Edge 里加载同一份 grimoire.css，跑真实的 novel-web.js + novel-web-book.js 和日报阅读页（来源、点读框换成替身），
    用真实的鼠标事件拖选，检查：三种读法、横排竖排都能拖出选区；跨注音只选正文；松开以短语开点读框；单击、几像素的小拖动仍是点读；
    中文译文能选（复制用）但不查词；Ctrl+C 复制不带注音；从上次的选区里按下能重新拖选；正文里拖动不翻页。 */
 const test = require('node:test');

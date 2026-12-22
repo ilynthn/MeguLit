@@ -7,12 +7,12 @@ require('./helpers/source-fixture.cjs');
    failed says why in its own card, a service that cannot be reached (refused, blocked, not the search service, cut off) says why, a
    files-a file goes to the download queue through the site file index and any other result opens in the web window. */
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path'), http = require('node:http');
-const { Aggregate, CONFIG } = require('../services/remote-games/searchgal.cjs');
+const { Aggregate, CONFIG } = require('../services/remote-games/aggregate.cjs');
 const { RemoteGames } = require('../services/remote-games/index.cjs');
 const connections = require('../services/remote-connections.cjs');
 const { startWeb, startEdge } = require('./library-views-perf.cjs');
 const edge = [process.env.MEGULIT_EDGE,...['ProgramFiles(x86)','ProgramFiles'].map(v => path.join(process.env[v] || '','Microsoft/Edge/Application/msedge.exe'))].some(p => p && fs.existsSync(p));
-const temp = t => { const dir = fs.mkdtempSync(path.join(os.tmpdir(),'searchgal-')); t.after(() => fs.rmSync(dir,{ recursive:true,force:true,maxRetries:10,retryDelay:200 })); return dir; };
+const temp = t => { const dir = fs.mkdtempSync(path.join(os.tmpdir(),'aggregate-')); t.after(() => fs.rmSync(dir,{ recursive:true,force:true,maxRetries:10,retryDelay:200 })); return dir; };
 
 const FILES_A = 'https://www.files-a.invalid/files/files-a/zd/千恋万花.7z';
 const RESULTS = [
@@ -96,7 +96,7 @@ test('the service answers through the storage window: no project link, consent, 
   const root = temp(t), { address } = await stub(t, { gap:0 });
   /* the download itself is not under test: the stub source refuses, so nothing reaches the network */
   const crypt = (action, value) => action === 'seal' ? Buffer.from(value).toString('base64') : Buffer.from(value,'base64').toString();
-  const service = new RemoteGames(root, { crypt, searchgal:{ address }, open:async () => { throw Error('HOSTED_NETWORK'); } });
+  const service = new RemoteGames(root, { crypt, combinedSearch:{ address }, open:async () => { throw Error('HOSTED_NETWORK'); } });
   let page = await service.handle({ operation:'aggregate_search', query:'千恋万花' });
   assert.equal(page.project, undefined, 'the answer names no third-party project');
   assert.equal(CONFIG.address, '');
@@ -119,12 +119,12 @@ test('the service answers through the storage window: no project link, consent, 
 });
 
 const PAGES = JSON.stringify([
-  { groups:[{ name:'示例站甲', tags:['NoReq','SuDrive'], items:[{ name:'千恋＊万花（生肉）', url:FILES_A, direct:true }], error:null }], total:5, completed:1, done:false, error:null, cursor:'c1' },
+  { groups:[{ name:'示例站甲', tags:['NoReq','SuDrive'], items:[{ name:'千恋＊万花（日文）', url:FILES_A, direct:true }], error:null }], total:5, completed:1, done:false, error:null, cursor:'c1' },
   { groups:[{ name:'示例站丙', tags:['NoReq','magic','SplDrive'], items:[{ name:'千恋＊万花', url:'https://www.board-c.invalid/topic/1', direct:false }, { name:'千恋＊万花（作品）', url:'https://www.board-c.invalid/galgame/1', direct:false }], error:null },
     { name:'示例站乙', tags:['Login','LoginRep'], items:[], error:'HTTP 503' }], total:5, completed:5, done:true, error:null, cursor:null }
 ]);
 test('window: 聚合搜索 entry, cards by site with tag capsules in three languages, quiet line for failed sites, download queue and web window', { skip:!edge }, async t => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(),'searchgal-ui-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'aggregate-ui-'));
   let browser, web;
   t.after(async () => { await browser?.stop(); web?.close(); await fs.promises.rm(root,{ recursive:true,force:true,maxRetries:10,retryDelay:200 }); });
   web = await startWeb(); browser = await startEdge(path.join(root,'edge'));

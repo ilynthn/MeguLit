@@ -155,7 +155,7 @@ li[data-kind=file] { opacity: .72; }
 @media (max-width: 760px) { .rg-body { grid-template-columns: minmax(0, 1fr); } .rg-side { border-right: 0; border-bottom: 1px solid var(--mgc-line-soft); max-height: 30vh; } }
 @media (prefers-reduced-motion: reduce) { .rg-source, .rg-kind, .rg-dest { transition: none; } }
 
-/* 常用下载站 (2026-12-14, owner: 这个设计也要好好调整): an even grid of site cards, grouped under clear headings. A card is a monogram,
+/* the list entries (2026-12-14, owner: 这个设计也要好好调整): an even grid of entry cards, grouped under clear headings. A card is a monogram,
    the host and one line on what it does; the whole card is the button (the host button stretches over it); mirrors sit in a
    small menu on the card. What happened after a click is a light notice that fades by itself. */
 .rg-sites-slot:empty { display: none; }
@@ -215,10 +215,10 @@ dialog.game-dialog .exe-card.remote-card .exe-card-text small { direction: ltr; 
 .rg-had { display: inline-block; align-self: flex-start; justify-self: start; width: max-content; margin: 2px 0 0; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--mgc-gold) 16%, transparent); color: var(--mgc-gold); font-size: 11.5px; vertical-align: 1px; }
 .rg-adding .rc-result { scroll-margin-bottom: 96px; } /* clears the sticky button row (G12) */
 .rg-job-actions .rg-cta { min-width: 0; padding: 0 18px !important; }
-/* site tags on a search or listing row: neutral capsules for the site's own words, raw (生肉) green and translated (熟肉) red so the two read apart at a glance */
+/* entry tags on a search or listing row: neutral capsules for the entry's own words, the Japanese original green and the Chinese edition red so the two read apart at a glance */
 .rg-tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 1px 0; }
 .rg-tag { display: inline-block; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--mgc-ink) 8%, transparent); color: var(--mgc-ink-2); font-size: 11.5px; line-height: 1.5; white-space: nowrap; }
-.rg-tag[data-kind=raw] { background: color-mix(in srgb, var(--mgc-green) 18%, transparent); color: var(--mgc-green); font-weight: 600; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mgc-green) 40%, transparent); }
+.rg-tag[data-kind=original] { background: color-mix(in srgb, var(--mgc-green) 18%, transparent); color: var(--mgc-green); font-weight: 600; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mgc-green) 40%, transparent); }
 .rg-tag[data-kind=translated] { background: color-mix(in srgb, var(--mgc-red) 16%, transparent); color: var(--mgc-red-ink); font-weight: 600; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mgc-red) 40%, transparent); }
 /* 2026-12-14 管理连接 as a view of the window (no dialog on top of it): the list, 完成 and 添加连接 in its head */
 .rg-manage-pane { display: flex; flex-direction: column; gap: 12px; }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { importDialog } from './novel-import-dialog.js';
+import { listProblems } from './list-problems.js';
 
 const labels = {
   zh: {
@@ -106,7 +107,8 @@ export function presetShelf({ api, esc, toast, locale, downloads, active }) {
       const status = await call('status');
       if (!active() || !await confirm(status)) return;
       const d = dialog(w.hint);
-      const body = d.body('<label class="nv-edition-picker"><select aria-label="' + esc(w.title) + '">' + status.sites.map(site =>
+      const problems = listProblems(status.problems, locale);
+      const body = d.body((problems ? '<p class="nv-source-problems" role="status">' + esc(problems) + '</p>' : '') + '<label class="nv-edition-picker"><select aria-label="' + esc(w.title) + '">' + status.sites.map(site =>
         '<option>' + esc([w[site.kind], w[site.language], site.name, site.machine && w.machine].filter(Boolean).join(' · ')) + '</option>').join('') +
         '</select></label><label hidden><input type="checkbox"> ' + esc(w.first) + '</label>' +
         '<form class="nv-pair-picker"><input type="search" autocomplete="off" placeholder="' + esc(w.query) + '" aria-label="' +

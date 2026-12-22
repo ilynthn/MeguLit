@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /* 读网站的内置浏览器（2026-12-14 店主：不跳系统浏览器，也不要让人觉得 MeguLit 里单开了个浏览器）。会话本身是
-   session.cjs；游戏库下载站（remote-games，cache/remote-game-sites）和书架的网页（novel/pages.cjs，cache/novel-pages）各用一份：
+   session.cjs；游戏库的清单入口（remote-games，cache/remote-game-sites）和书架的网页（novel/pages.cjs，cache/novel-pages）各用一份：
    - 后台会话（无窗口）打开页面，交给调用方的页面脚本读成 MeguLit 自己的界面（站点规则 site-rules.cjs、readable.cjs）；
    - 窗口只在站点要人机验证 / 登录时出现（完成后自动收回），以及游戏库里要用户在网盘页上点下载、规则读不了的站这两种退路，
      都是无地址栏的 app 窗口，标题写明为什么出现；
@@ -199,7 +199,7 @@ class SiteBrowser {
       await this.idle();
     }
   }
-  /* 常用下载站 a rule cannot read: the site in the window, its downloads still MeguLit's */
+  /* a list entry no rule can read: the site in the window, its downloads still MeguLit's */
   async browse(url) {
     const browser = await this.session('window');
     await browser.title(this.text('site', new URL(url).hostname));

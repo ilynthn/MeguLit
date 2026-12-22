@@ -263,7 +263,7 @@ test('B: secret values of any length are removed', () => {
     assert.equal(scrub(raw, { user: '', profile: '', names: [] }), kept);
 });
 
-test('C: only a public download site game-acquire knows, or a protocol, is named; anything else is private', () => {
+test('C: only a public site game-acquire knows, or a protocol, is named; anything else is private', () => {
   const Y = yui();
   for (const [raw, kept] of [['http://bob-pc:5005/files', 'private'], ['bob-pc', 'private'], ['https://mynas.myds.me/dav', 'private'], ['192.168.1.5', 'private'], ['https://alice:pw@nas.example.org', 'private'],
     ['https://evilfiles-a.invalid/x', 'private'], ['https://zd.files-a-cdn.invalid/file/a.7z', 'private'], ['www.files-a.invalid', 'private'], ['smb', 'smb'], ['webdav', 'webdav']])

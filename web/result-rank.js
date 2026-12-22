@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 在线搜索结果的先后只在这里定（12-19 店主：综合匹配度、热度、人气，冷门作品不能只凭字面匹配排到最前，只有完全同名的可以优先）。
-   游戏的作品块（remote-aggregate.js）、小说与漫画的作品组（novel-search.js）和服务端每个书源截断前的排序
+   游戏的作品块（remote-aggregate.js）、小说与漫画的作品组（novel-search.js）和服务端每个来源截断前的排序
    （services/novel/search-all.cjs）都调用这里，不各写一份。
 
    The method is Meilisearch's ranking rules (https://www.meilisearch.com/docs/learn/relevancy/ranking_rules, read 2026-12-19;
@@ -13,7 +13,7 @@
      proximity  the words found together, as one phrase
      attribute  found in the work's own name before an alias or another edition's name
      popularity custom rule, Meilisearch's popularity:desc: ratings on VNDB or Bangumi, or なろう points (人气)
-     heat       custom rule: how many download sites or book sources carry it (热度)
+     heat       custom rule: how many list entries or novel and comic sources carry it (热度)
      position   Meilisearch's wordPosition: the name starts with the words
    so two works that both hold the words are told apart by how well known they are, not by where the words sit.
    pin (a book already on the shelf) and order (first seen, so a filling list does not shuffle) bracket the rules. */

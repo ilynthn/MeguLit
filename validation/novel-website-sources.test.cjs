@@ -10,7 +10,7 @@ const { openStore } = require('../services/store.cjs');
 const { dispatch } = require('../services/novel/index.cjs');
 const { scan } = require('../services/novel/source/websites.cjs');
 
-test('多个网页书源独立保存，并自动导入专用目录里完成的下载', async t => {
+test('多个网站来源独立保存，并自动导入专用目录里完成的下载', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'novel-websites-test-'));
   const db = openStore(root);
   t.after(() => { db.close(); fs.rmSync(root, { recursive: true, force: true }); });

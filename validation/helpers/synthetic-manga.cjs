@@ -208,7 +208,7 @@ function split(image) {
   return [crop(image, 0, 0, 1 - half / image.width, 0), crop(image, half / image.width, 0, 0, 0)];
 }
 
-/* 灰度 PNG（交互测试的假书源用） */
+/* 灰度 PNG（交互测试的假来源用） */
 function png(image) {
   const raw = Buffer.alloc((image.width + 1) * image.height);
   for (let y = 0; y < image.height; y++) {

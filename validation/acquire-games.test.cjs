@@ -182,7 +182,7 @@ test('CLI lists without transfer and resolves all volumes before extracting to -
   fs.writeFileSync(path.join(root,'story.txt'),Buffer.alloc(5000,65));
   require('node:child_process').execFileSync(seven,['a','-v96b',zipFile,'story.txt'],{cwd:root,windowsHide:true});
   const parts=fs.readdirSync(root).filter(f=>f.startsWith('Story.7z.')).map(name=>({
-    name,path:'/pub0/'+name,size:fs.statSync(path.join(root,name)).size,tags:[{kind:'raw'},{text:'生肉硬盘集合'}]
+    name,path:'/pub0/'+name,size:fs.statSync(path.join(root,name)).size,tags:[{kind:'original'},{text:'日文硬盘集合'}]
   }));
   assert.ok(parts.length>1);
   const transferred=[];
@@ -197,9 +197,9 @@ test('CLI lists without transfer and resolves all volumes before extracting to -
       }};
     }
   });
-  const args=['Story','--raw','--out',out,'--accept-disclaimer'];
+  const args=['Story','--original','--out',out,'--accept-disclaimer'];
   const list=await run(args,open);
-  assert.equal(list.items.length,1);assert.equal(list.items[0].raw,true);assert.deepEqual(transferred,[]);
+  assert.equal(list.items.length,1);assert.equal(list.items[0].original,true);assert.deepEqual(transferred,[]);
   const result=await run([...args,'--pick','1'],open);
   assert.equal(result.ok,true,JSON.stringify(result));
   assert.deepEqual([...new Set(transferred)],parts.map(p=>p.name));

@@ -1229,7 +1229,7 @@ export function createManageView(env) {
       env.toast?.(words.deleted(name)); render(host); host.querySelector('[data-add]')?.focus();
     }, () => env.toast?.(words.failed));
   }
-  /* 添加：游戏、导入书、去书源找书（后两个是书架页面的导入和发现）；收藏夹表取到时多一项新建收藏夹 */
+  /* 添加：游戏、导入书、去来源找书（后两个是书架页面的导入和发现）；收藏夹表取到时多一项新建收藏夹 */
   function addMenu(host, anchor) {
     const words = manageWords(env.locale()), folders = !!(env.collectionCall && env.libraryCollections?.()), remote = document.querySelector('.main > .field-search #remote-storage');
     return openLibraryMenu({ anchor, returnTo: anchor, label: words.add, esc: env.esc, icon: name => name === 'remote' ? remote?.querySelector('svg')?.outerHTML || '' : name ? svg(ICON[name]) : '',

@@ -35,7 +35,7 @@ function diagnosticText(errors) {
   return errors.flatMap(e=>[e.code,e.status,e.error,e.message,typeof e==='string'?e:'']).filter(Boolean).join(' ');
 }
 const classify=text=>text && causes.find(([,re])=>re?.test(text))?.[0];
-// Shared with book sources. Classify before localizing or logging, without side effects.
+// Shared with sources. Classify before localizing or logging, without side effects.
 function reasonOf(e) {
   const errors=chain(e);
   if (errors.some(x=>x.name==='TimeoutError')) return 'network';

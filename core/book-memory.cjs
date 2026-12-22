@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /* 2026-12-08 the book profile: what a translator should know about one book read without a human translation (its characters,
-   their Chinese names, gender and way of speaking; its proper nouns; its style), and the per-book prompt written from it. Owner:
-   「没有汉化的，就用用户设置的 API……也要自动识别书本信息加上适配提示词，可修改，参考现在的 gal 生肉 API 翻译设计」.
+   their Chinese names, gender and way of speaking; its proper nouns; its style), and the per-book prompt written from it. Books without a
+   human translation go through the user's API, with the book's details recognized automatically and turned into an editable prompt,
+   the same way untranslated games are translated.
 
    Stored as a game profile (core/game-memory.cjs, data/game-memory/<key>.json): the same shape, the same merge (the user's own
    fields always win and a rebuild never touches them), the same editor (web/detail-archive.js over game_memory_get / _edit), the

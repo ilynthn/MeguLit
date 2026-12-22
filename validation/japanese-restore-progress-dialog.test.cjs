@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 2026-12-14 (owner: 「点了恢复日文之后 处理中需要有真实进度条 不要这样硬控 顺便说明一下大概要多久」「这个扫描文件夹功能直接整合进还原成日文
-   …如果没有扫描到日文剧本的话就建议去生肉网站下载导入」). The real 换成日文 window (japaneseRestore in web/app.js, with the real
+/* 2026-12-14 (owner: 「点了恢复日文之后 处理中需要有真实进度条 不要这样硬控 顺便说明一下大概要多久」；扫描文件夹并进还原成日文，没有扫到日文剧本时建议去找日文原版导入). The real 换成日文 window (japaneseRestore in web/app.js, with the real
    web/original-scan.js and CSS) runs in headless Edge against a scripted service:
    1. a release the quick check knows nothing about: the window checks the game folder by itself (no 扫描游戏文件夹 button or its
-      three-line explanation), then says in one sentence that there is no Japanese script and offers the raw Japanese release
-      (一键换成生肉, the download sites) and the import;
+      three-line explanation), then says in one sentence that there is no Japanese script and offers the Japanese original
+      (一键换成日文原版, the list entries) and the import;
    2. a folder check that finds the Japanese script: one 恢复日文 button, which restores;
    3. a patched release: the status says about how long the restore takes; after 恢复日文 the bar shows files, bytes and the time
       left, the window closes while the restore goes on, opening it again follows the same restore, and the result still arrives.
@@ -79,7 +78,7 @@ const status = () => page.locator('dialog[open] [data-jr-status]').textContent()
 const visible = selector => page.locator('dialog[open] ' + selector).isVisible();
 const calls = action => page.evaluate(a => window.calls.filter(c => c[0] === a).map(c => c[1]), action);
 
-test('nothing found by the quick check: the folder is checked by itself and the raw Japanese release is offered', async () => {
+test('nothing found by the quick check: the folder is checked by itself and the Japanese original is offered', async () => {
   await open({ detect: { state: 'none' }, absence: { absent: true, evidence: [] },
     scan: { state: 'no-japanese', adapter: 'folder-diagnostic', engine: 'Unity', canRestore: false, scanToken: '', partial: false, coverage: { japaneseLines: 0, localTranslations: 0, missingTranslations: 0 }, sources: [{ path: 'Data/resources.assets', bytes: 2048, sha256: 'a'.repeat(64) }] } });
   await page.waitForSelector('dialog[open] [data-jp-fetch-card]', { timeout: 8000 }).catch(() => {});
@@ -88,10 +87,10 @@ test('nothing found by the quick check: the folder is checked by itself and the 
   assert.equal(await page.locator('dialog[open] [data-os-scan]:visible, dialog[open] .jr-folder-scan-lead:visible').count(), 0, 'no separate 扫描游戏文件夹 button or its explanation');
   assert.equal(await status(), '这个版本的游戏文件里没有找到日文剧本，换不回日文');
   const card = page.locator('dialog[open] [data-jp-fetch-card]');
-  assert.match(await card.textContent(), /生肉/);
-  assert.match(await card.locator('[data-jf-auto]').textContent(), /一键换成生肉/);
+  assert.match(await card.textContent(), /日文原版/);
+  assert.match(await card.locator('[data-jf-auto]').textContent(), /一键换成日文原版/);
   await card.locator('[data-jf-sites]').click();
-  assert.equal(await page.evaluate(() => window.sitesOpened), 1, '去下载站搜 opens the download-site window');
+  assert.equal(await page.evaluate(() => window.sitesOpened), 1, '去清单入口找 opens the list entry window');
   assert.deepEqual(errors, []);
 });
 
@@ -168,7 +167,7 @@ test('#2301 review: a release called translated-only from its _chs program name 
   assert.equal((await calls('jp_restore_scan')).length, 1, 'the folder is checked');
   assert.match(await status(), /找到了日文剧本（36 句）/);
   assert.equal(await visible('[data-jr-apply]'), true, 'one 恢复日文 button');
-  assert.equal(await page.locator('dialog[open] [data-jp-fetch-card]').count(), 0, 'no 换生肉 card for a folder that has the Japanese script');
+  assert.equal(await page.locator('dialog[open] [data-jp-fetch-card]').count(), 0, 'no 换日文原版 card for a folder that has the Japanese script');
   await page.locator('dialog[open] [data-jr-apply]').click();
   await page.waitForFunction(() => window.notices.length > 0, null, { timeout: 15000 });
   const [apply] = await calls('jp_restore_apply');

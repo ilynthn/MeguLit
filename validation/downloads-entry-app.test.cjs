@@ -3,7 +3,7 @@
 /* 2026-12-16 (owner: 右上角下载不用了吧，下面不是有下载吗): the title bar has no download icon any more. While a game downloads, pages
    without the library's status bar show the bottom pill with the title and progress; on the library the status bar's 管理下载 carries
    the numbers instead and opens the same panel. The real service and web/ run in headless Edge (temporary data folder); the
-   download-site state is answered by the test, nothing is downloaded. Skipped without Edge. */
+   list entry state is answered by the test, nothing is downloaded. Skipped without Edge. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

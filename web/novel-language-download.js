@@ -4,8 +4,8 @@
    书架上已有的书缺哪种语言，也从这里去找（partner：下完连到那本书上）。
 
    - 搜索用现有的书架统一搜索（novel_search_sources / novel_search_all，services/novel/search-all.cjs），
-     读者同意过公开书源说明的，再按语言查公开书源（novel_presets，services/novel/source/presets.cjs）
-   - 结果的语言用服务端给的 item.variant（中文分简体、繁体），书源没写语言的照样列出，写明「语言未标明」，读者自己判断
+     读者同意过公开来源说明的，再按语言查公开来源（novel_presets，services/novel/source/presets.cjs）
+   - 结果的语言用服务端给的 item.variant（中文分简体、繁体），来源没写语言的照样列出，写明「语言未标明」，读者自己判断
    - 不替读者选：除了读者在搜索结果里点进来的那一条，列表默认都不选
    - 下载走现有队列（novel_downloads），任务带 pairing，配对由 services/novel/source/downloads.cjs 在下完后做
    弹窗外框和按钮用导入书架同一套毛玻璃（novel-import-dialog.js）。 */
@@ -141,17 +141,17 @@ export function languageDownload({ api, esc, locale = 'zh', downloads, kind = 'n
   const wanted = () => wantedLanguages({ ...choice, have: owned });
   const needsPair = () => canPairKind && (Boolean(partner) || (choice.bilingual && wanted().length > 1));
 
-  /* 统一搜索里的青空文庫本来就能下全文 TXT，公开书源的青空文庫不再重复查。
-     成为小说家吧在统一搜索里只是按需阅读的网文，公开书源那边能下全文 TXT 用来配对，两边都留 */
+  /* 统一搜索里的青空文庫本来就能下全文 TXT，公开来源的青空文庫不再重复查。
+     成为小说家吧在统一搜索里只是按需阅读的网文，公开来源那边能下全文 TXT 用来配对，两边都留 */
   const usable = site => site.kind === kind && wanted().some(lang => languageFamily(lang) === site.language) && site.key !== 'aozora-ja';
-  /* 公开书源：null 还没问过，false 读者没同意，否则是要查的站点 */
+  /* 公开来源：null 还没问过，false 读者没同意，否则是要查的站点 */
   let publicSites = null;
   async function search(words) {
     let list = [];
     try { list = (await api('novel_search_sources')).sources || []; } catch { list = []; }
     const terms = [...new Set([words, ...(words === title ? aliases : [])].map(value => String(value || '').trim()).filter(Boolean))].slice(0, 3);
     const sites = (publicSites || []).filter(usable);
-    /* 公开书源的条目没有 id，下载凭证 task.id 就是它的标识；要再选章节的系列条目不列 */
+    /* 公开来源的条目没有 id，下载凭证 task.id 就是它的标识；要再选章节的系列条目不列 */
     const browse = site => term => api('novel_presets', { operation: 'browse', site: site.key, query: term })
       .then(result => ({ items: (result.items || []).filter(item => item.task).map(item => ({ ...item, kind })) }), () => ({ items: [] }));
     const results = await Promise.all([...list.filter(source => source.id !== 'local').flatMap(source =>
@@ -165,14 +165,14 @@ export function languageDownload({ api, esc, locale = 'zh', downloads, kind = 'n
     }
   }
 
-  /* 第一次用公开书源先给说明，读者同意了才向那些站点发书名；不同意就只搜已有书源 */
+  /* 第一次用公开来源先给说明，读者同意了才向那些站点发书名；不同意就只搜已有来源 */
   async function askPublic() {
     let status = null;
     try { status = await api('novel_presets', { operation: 'status' }); } catch { status = null; }
     if (!dialog.open) return false;
     const sites = status?.sites || [];
     const names = [...new Set(sites.filter(usable).map(site => site.name))];
-    /* 这次要的语言没有公开书源时不必问 */
+    /* 这次要的语言没有公开来源时不必问 */
     if (!status || status.accepted || !names.length) {
       publicSites = status?.accepted ? sites : null;
       return true;

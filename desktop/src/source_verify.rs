@@ -139,7 +139,7 @@ fn submit_script(code: &str, rules: &Rules) -> String {
 /// 换地址前给当前页做个记号，新页面加载好之前 INSPECT 都当它在加载
 const MARK_STALE: &str = r#"(() => { window.__megulitStale = 1; return true; })()"#;
 
-/// 书源设置里的 HTTP 代理（只有后台在代理线路上碰到验证页时才传进来）：隐藏窗口走同一个代理。
+/// 来源设置里的 HTTP 代理（只有后台在代理线路上碰到验证页时才传进来）：隐藏窗口走同一个代理。
 /// WebView2 的代理按 profile 生效，走代理和直连各用一个 profile
 fn proxy_for(proxy: Option<&str>) -> Result<Option<tauri::Url>, String> {
     let Some(text) = proxy.map(str::trim).filter(|text| !text.is_empty()) else { return Ok(None) };
