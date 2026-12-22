@@ -200,7 +200,9 @@ async function work(root, request, options) {
   const saved = savedWork(root, id);
   /* 配对来源关着（或没装）、也没导入自己的汉化（#2064）：只读日文 */
   const zhOn = Boolean(settings.enabled[partner()?.id]) || Boolean(importedBook(root, id));
-  const zhOff = zhOn ? {} : { zhDisabled: true, zh: null, chapters: [], candidates: [] };
+  /* 存下来的记录里有当时配对来源的搜索地址；配对来源现在不在（组件没装），这个地址就不能再给界面，
+     否则界面照样画出「去配对来源搜」的按钮，点了却落到日文原站上 */
+  const zhOff = { ...(zhOn ? {} : { zhDisabled: true, zh: null, chapters: [], candidates: [] }), ...(partner()?.origin ? {} : { searchUrl: '' }) };
   if (request.pair === false) {
     /* 这本汉化能不能用（bookVerdict）按读过的话算，存下来之后又读过的话也要算进去：每次现算 */
     if (saved) return { ...saved, ...(saved.zh ? bookVerdict(root, id, saved.zh.id) : {}), ...zhOff, cached: true, refresh: true };

@@ -6,7 +6,7 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { key, install } = require('./helpers/site-code-pack.cjs');
+const { key, install, SOURCE } = require('./helpers/site-code-pack.cjs');
 const REPO = path.join(__dirname, '..');
 const STORES = ['steam', 'dlsite', 'fanza', 'gog'];
 const BUILT_IN_BOOKS = JSON.parse(fs.readFileSync(path.join(REPO, 'services', 'novel', 'source', 'presets.json'), 'utf8'))
@@ -47,7 +47,9 @@ function look(root) {
       await presets.dispatch({operation:'accept'},ctx);
       let found=null;
       try { found=(await presets.dispatch({operation:'browse',site:'comics-a-ja',query:'鬥'},ctx)).items.map(i=>i.title); } catch(e) { found=e.message; }
-      console.log(JSON.stringify({sites:sites.sites.map(s=>[s.id,s.connect]),problems:sites.packProblems,books:books.sites.map(s=>s.key),found}));
+      let web=null;
+      try { web=require('./services/novel/webnovel/index.cjs').config(process.env.MEGULIT_ROOT,{}).sources.map(s=>s.id); } catch(e) { web=String(e); }
+      console.log(JSON.stringify({sites:sites.sites.map(s=>[s.id,s.connect]),problems:sites.packProblems,books:books.sites.map(s=>s.key),found,web}));
     })().catch(e=>{console.error(e);process.exit(1);});`;
   const run = spawnSync(process.execPath, ['-e', code], { cwd:REPO, encoding:'utf8', windowsHide:true,
     env:{ ...process.env, MEGULIT_ROOT:root, TEST_SITE_CODE_KEYS:JSON.stringify(KEYS) } });
@@ -126,6 +128,31 @@ test('组件的读取器说明入口要带哪些字段：缺字段或带着用�
     const seen = look(root);
     assert.deepEqual(seen.sites, STORES.map(id => [id, false]), name);
     assert.deepEqual(seen.problems, [{ file:'a.json', error:'FORMAT pack.indexes[0].' + name }], name);
+  }
+});
+
+/* 配对译文来源：应用直接用的每一项都在启用前查一遍，缺一项整包不用，网文设置照常打开、只剩内置来源 */
+const PARTNER = `{ id: 'reader-a', origin: 'https://reader-a.invalid', SITE: { id: 'reader-a', routes: ['direct'] },
+  create() { return {}; }, bookIdOf() { return ''; }, chapterUrl() { return ''; }, nextPage() { return null; }, parsePage() { return {}; } }`;
+const withPartner = expr => ({ ...SOURCE, 'index.cjs': SOURCE['index.cjs'].replace('noise:', 'partner: ' + expr + ',\n    noise:') });
+test('配对来源齐全的组件启用，网文设置里多出这个来源', t => {
+  const root = home(t);
+  install(root, { signer, files:withPartner(PARTNER) });
+  const seen = look(root);
+  assert.deepEqual(seen.problems, []);
+  assert.deepEqual(seen.web, ['syosetu', 'reader-a']);
+});
+test('配对来源缺一项应用要用的东西的组件整包不用，网文设置照常打开', t => {
+  for (const [name, expr] of [
+    ['SITE.routes', `{ ...${PARTNER}, SITE: { id: 'reader-a' } }`], ['空的 routes', `{ ...${PARTNER}, SITE: { routes: [] } }`],
+    ['origin', `{ ...${PARTNER}, origin: undefined }`],
+    ...['create', 'bookIdOf', 'chapterUrl', 'nextPage', 'parsePage'].map(m => [m, `{ ...${PARTNER}, ${m}: undefined }`]),
+    ['verify', `{ ...${PARTNER}, verify: { title: 'Reader A' } }`]]) {
+    const root = home(t);
+    install(root, { signer, files:withPartner(expr) });
+    const seen = look(root);
+    refused(seen, 'ENTRY');
+    assert.deepEqual(seen.web, ['syosetu'], name);
   }
 });
 

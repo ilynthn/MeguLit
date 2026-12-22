@@ -23,7 +23,8 @@ const VERIFY = { title:'Reader A', profile:'reader-a', captcha:{ image:'#code-im
   page:{ box:'#text', loading:'loading failed', title:'h1', pager:'.pager', wrapper:'main' } };
 const PARTNER = { 'index.cjs': `'use strict';
 module.exports = { api: 1, activate() {
-  return { partner: { id: 'reader-a', origin: 'https://reader-a.invalid', verify: ${JSON.stringify(VERIFY)}, create() { return {}; } } };
+  return { partner: { id: 'reader-a', origin: 'https://reader-a.invalid', SITE: { id: 'reader-a', routes: ['direct'] }, verify: ${JSON.stringify(VERIFY)},
+    create() { return {}; }, bookIdOf() { return ''; }, chapterUrl() { return ''; }, nextPage() { return null; }, parsePage() { return {}; } } };
 } };
 ` };
 

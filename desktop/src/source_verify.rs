@@ -42,7 +42,8 @@ fn rules_from(value: &Value) -> Result<Rules, String> {
     Ok(Rules { origin: origin.join("/").map_err(|_| bad())?, profile: profile.to_string(), title: text("/title").unwrap_or("MeguLit").to_string(), page })
 }
 
-/// 每次操作都向本地服务要一次规则（组件装上、换掉后不用重开 MeguLit）
+/// 每次操作都向本地服务要一次规则，这里不存。本地服务和本机清单一样在启动时读一次组件，
+/// 所以组件装上、换掉后要重开 MeguLit 才用上新的规则
 async fn rules(app: &tauri::AppHandle) -> Result<Rules, String> {
     let root = app.state::<crate::DesktopState>().root.clone();
     let reply = tauri::async_runtime::spawn_blocking(move || crate::run_service(root, json!({ "action": "novel_web_verify_rules" })))
