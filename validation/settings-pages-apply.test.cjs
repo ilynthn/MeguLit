@@ -100,7 +100,7 @@ test('标记下划线宽度 under 1 draws a visibly lighter underline than 1',{s
  /* the word at width 0 and at the width, captured back to back at the same place. The settings page rises in (g-enter, boot-rise) and
     the page may scroll while settings save, so each capture waits until no animation moves the word and it sits still for two frames */
  const capture=async width=>{const shot=[];for(const value of [0,width]){const rect=await browser.evaluate(`(async()=>{__set('status_underline_width','${value}');
-   const w=document.querySelector('.settings-content .sc-stage .pv-w[data-level="1"]');w.scrollIntoView({block:'center'});
+   const w=document.querySelector('.settings-content .sc-stage .pv-w[data-level="1"]');w.scrollIntoView({block:'center',behavior:'instant'});
    const box=()=>{const b=w.getBoundingClientRect();return JSON.stringify({x:Math.floor(b.left),y:Math.floor(b.top),width:Math.ceil(b.width),height:Math.ceil(b.height)+12});};
    const frame=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));let last='';
    for(const end=Date.now()+30000;;){await frame();const moving=document.getAnimations().some(a=>a.playState!=='finished'&&a.effect?.target?.contains?.(w)),now=box();
