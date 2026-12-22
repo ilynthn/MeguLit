@@ -286,9 +286,25 @@ void *FindExporter(std::string &why) {
 const wchar_t *const ScriptParts[] = {
 #include "script.inc"
 };
+#ifdef MEGULIT_KRKR_STDCALL
+// The TJS of an engine before 2.25 has no argument collapse or expansion: this build evaluates script.inc with the pieces
+// that use them written the old way (script-old.inc says why and how).
+const wchar_t *const OldEngineForms[][2] = {
+#include "script-old.inc"
+};
+#endif
 std::wstring ScriptText;
 const wchar_t *Script() {
- if (ScriptText.empty()) for (const wchar_t *p : ScriptParts) ScriptText += p;
+ if (!ScriptText.empty()) return ScriptText.c_str();
+ for (const wchar_t *p : ScriptParts) ScriptText += p;
+#ifdef MEGULIT_KRKR_STDCALL
+ for (const auto &form : OldEngineForms) {
+  size_t at = ScriptText.find(form[0]);
+  // script.inc changed without script-old.inc: say so instead of handing the engine a script it cannot compile
+  if (at == std::wstring::npos) { ScriptText = L"'off: script-old.inc does not match script.inc'"; break; }
+  ScriptText.replace(at, wcslen(form[0]), form[1]);
+ }
+#endif
  return ScriptText.c_str();
 }
 struct EvalCall { const wchar_t *source; std::wstring *result; std::wstring *error; };
@@ -323,10 +339,14 @@ bool TJS_USERENTRY EvalCatch(void *data, const tTVPExceptionDesc &desc) {
  *c->error = L"exception " + std::wstring(desc.message.c_str());
  return false; // handled: never rethrown through the engine
 }
-bool Guarded(EvalCall *call) { __try { EvalTry(call); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+// Without the engine's try block the status names the exception: 0x0EEFFACE is one the engine threw itself (Borland C++: a
+// TJS error, its text is in the game's console log), anything else happened in native code.
+DWORD EvalFault;
+int NoteFault(DWORD code) { EvalFault = code; return EXCEPTION_EXECUTE_HANDLER; }
+bool Guarded(EvalCall *call) { __try { EvalTry(call); return true; } __except (NoteFault(GetExceptionCode())) { return false; } }
 void Evaluate(EvalCall *call) {
  if (HasTryBlock) TVPDoTryBlock(EvalTry, EvalCatch, NULL, call);
- else if (!Guarded(call)) *call->error = L"exception";
+ else if (!Guarded(call)) { wchar_t text[32]; swprintf(text, 32, L"exception 0x%08lX", EvalFault); *call->error = text; }
 }
 void Tick() {
  std::wstring result, error;
