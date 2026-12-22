@@ -67,7 +67,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 扫描出的日文游戏按库里显示的转区启动，建议不拦启动 | — | t3/locale-scan-launch | 12-22 | 已合并 #2669 |
 | 魚魚棟 · Claude | 网页类引擎（TyranoScript、RPG Maker MV/MZ）没有种子的游戏原位显示 | — | t3/web-engines-uncalibrated | 12-22 | 进行中 |
 | 魚魚棟 · Claude | 官网小问题：语言参数不生效、日文示例卡、更新日志重复句、手机宽度贴边、404 页三语 | — | t3/site-fixes-1222 | 12-22 | PR #2676 等 CI |
-| 魚魚棟 · Claude | 官网与文档措辞整理（第二轮），自动登记的 issue 标题改用中性分类名 | — | t3/public-wording-2 | 12-22 | PR #2674 等 CI |
+| 魚魚棟 · Claude | 官网与文档措辞整理（第二轮），自动登记的 issue 标题改用中性分类名 | — | t3/public-wording-2 | 12-22 | 已合并 #2674，官网已部署 |
 | 魚魚棟 · Claude | 内置入口只保留正版商店（Steam、DLsite、FANZA GAMES、GOG），入口清单数据由一处读取，支持本机清单文件 | — | t3/source-lists-local-packs | 12-22 | PR #2675 等 CI |
 | 魚魚棟 · Claude | 按入口写的读取代码移出仓库，改由本机签名组件提供（沿用适配组件的签名校验），叠在 #2675 上 | — | t3/local-signed-readers | 12-22 | 进行中 |
 | 魚魚棟 · Claude | 书架「登录或验证」「在浏览器打开」报无法连接：MeguLit 以管理员运行时 Edge 启动即退出；后台会话 UA 与验证窗口不一致；连不上时说明具体原因 | — | t3/website-source-elevated-browser | 12-07 | 等合并 #1959 |
@@ -154,7 +154,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 店主 12-19 实测反馈一批：小说卷页透字渐隐/跟手/落页放平，看书中途点进库再返回回到那一页，库里小说章节下拉去掉、全部章节原地展开，翻卡不被裁，详情主按钮放大，游戏启动下拉并进齿轮菜单 | — | t3/reader-ui-feedback-fixes | 12-19 | 等 CI |
 | 魚魚棟 · Claude | 店主 12-19：社区「阅读榜」「关注」重做（关注页同好卡片字挤成一列、按钮压字；轻小说 AniList 一直「整理中」） | — | t3/rank-follow-redo | 12-19 | 等店主定方向 |
 | 魚魚棟 · Claude | 启动时选显示方式：一部游戏第一次带学习启动时问一次用原文替换还是遮盖框，记到这部作品，详情页「启动选项」可改 | — | t3/launch-display-mode-choice | 12-22 | 在做 |
-| 魚魚棟 · Claude | 遮盖框改名「悬浮框」（全应用三语）、外观重做（玻璃默认，和纸、夜幕可选主题），加个性化（模糊、圆角、边缘光、恢复默认） | — | t3/floating-frame | 12-22 | PR #2672 等 CI（#2668 已合并，base 改为 main） |
+| 魚魚棟 · Claude | 遮盖框改名「悬浮框」（全应用三语）、外观重做（玻璃默认，和纸、夜幕可选主题），加个性化（模糊、圆角、边缘光、恢复默认） | — | t3/floating-frame | 12-22 | 已合并 #2672，修改前后截图待维护者补 |
 
 | 魚魚棟 · Claude | 引擎内嵌：YU-RIS 在 RETURNCODE 指令处读整句、隐藏在画字入口、译文由引擎的 WORD 代码写回，选项读取点（#2027 草稿，等实机截图）；YU-RIS 0.5xx 明文剧本和 YPF 0x1F4（#2063）；BGI 零售版语音例程和读码表（#2049 草稿） | — | t3/yuris-bgi-engine-embed、t3/yuris-text-scenario、t3/bgi-engine-embed | 12-08 | 等 CI #2063；#2027 #2049 在做 |
 | 魚魚棟 · Claude | 引擎内嵌：NScripter（原版 nscr.exe 各版本）在解释器把正文行送进文字缓冲、select / csel 选项、lookback 回想的指令处写回 MeguLit 文字（默认不挂，seed 打开）；读码表 docs/engine-nscripter-embed.md；样本 うみねこのなく頃に（海猫鸣泣之时）EP1、ほたるゆき -SnowSky Edition-；只动 NScripter 自己的钩子文件，不碰 #1919 / #1923 的剧本逐句窗口 | — | t3/nscripter-engine-embed | 12-08 | 在做 |
