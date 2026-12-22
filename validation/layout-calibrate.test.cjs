@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* core/layout-calibrate.cjs on recorded lines (validation/fixtures/layout-calibrate/samples.json): what the bridge sends
+   for a line the game shows (the rows the text detector found, the ink in them, the fill-colour column profile) with
+   the cells the engine itself reported for the same line as truth. Five are captures of running games (Fate/stay night,
+   千恋＊万花, an RPG Maker game, a web game), eight are text drawn onto game captures at known positions for the layouts
+   no paired capture exists for (three wrapped rows with outline and shadow, readings, a nine-row page, vertical columns,
+   a proportional font with letter spacing known and unknown, a see-through box over a busy scene, a two-glyph line). */
+const test = require('node:test'), assert = require('node:assert');
+const L = require('../core/layout-calibrate.cjs');
+const samples = require('./fixtures/layout-calibrate/samples.json');
+const byName = name => samples.find(s => s.name === name);
+const fit = s => L.calibrate({text: s.text, advances: s.advances, rows: s.rows, vertical: s.vertical});
+const along = (s, cell) => s.vertical ? cell.y : cell.x;
+const REJECTED = {'syn-adv-3lines-busy-shadow': 'gaps', 'syn-short': 'short'};
+
+for (const s of samples) {
+  if (REJECTED[s.name]) continue;
+  test(`every character of the line is placed within 2 px of where the engine drew it: ${s.name}`, () => {
+    const r = fit(s);
+    assert.equal(r.ok, true, `not calibrated: ${r.reason}`);
+    assert.deepEqual(r.cuts.slice(1), s.truth.breaks, 'the rows hold the characters the game put on them');
+    assert.equal(r.cells.length, s.truth.pens.length);
+    const off = r.cells.map((c, i) => Math.abs(along(s, c) - s.truth.pens[i]));
+    assert.ok(Math.max(...off) <= 2, `largest offset ${Math.max(...off).toFixed(2)} px`);
+    /* across the row the cell lies on the row the game drew: within a quarter of a glyph of the engine's cell */
+    const across = r.cells.map((c, i) => Math.abs((s.vertical ? c.x + c.w / 2 : c.y + c.h / 2) - s.truth.cross[i]));
+    assert.ok(Math.max(...across) <= r.em * .25, `across ${Math.max(...across).toFixed(2)} px of em ${r.em}`);
+  });
+}
+
+test('a line whose glyphs cannot be told from the scene behind them is not calibrated from', () => {
+  const r = fit(byName('syn-adv-3lines-busy-shadow'));
+  assert.equal(r.ok, false); assert.equal(r.reason, 'gaps');
+});
+
+test('a line of two glyphs is not calibrated from', () => {
+  const r = fit(byName('syn-short'));
+  assert.equal(r.ok, false); assert.equal(r.reason, 'short');
+});
+
+test('a line that is not the one on the picture (another length) is no evidence and teaches nothing', () => {
+  const s = byName('fate-nvl-3lines'), other = [...s.text].slice(0, s.text.length - 9).join('');
+  const r = L.calibrate({text: other, advances: s.advances.slice(0, [...other].length), rows: s.rows});
+  assert.equal(r.ok, false);
+  assert.equal(L.observe(null, r, {text: other, advances: s.advances, client: s.client}), null);
+});
+
+test('letter spacing the engine adds between glyphs is found, not assumed', () => {
+  const r = fit(byName('syn-unknown-spacing3'));
+  assert.ok(Math.abs(r.spacing - 3) <= .2, `spacing ${r.spacing}`);
+});
+
+const layoutOf = s => L.observe(null, fit(s), {text: s.text, advances: s.advances, client: s.client});
+
+test('the layout learned from a wrapped line puts the same line back where the game drew it', () => {
+  const s = byName('syn-adv-3lines-outline-shadow'), layout = layoutOf(s);
+  assert.ok(Math.abs(layout.linePitch - 44) <= 1, `line pitch ${layout.linePitch}`);
+  assert.ok(layout.width[1] > layout.width[0], 'a row was seen to break');
+  const placed = L.place(layout, s.text, s.advances);
+  assert.ok(placed.cells, placed.reason);
+  assert.deepEqual(placed.breaks.slice(1), s.truth.breaks.slice(0, -1));
+  const off = placed.cells.map((c, i) => Math.abs(c.x - s.truth.pens[i]));
+  assert.ok(Math.max(...off) <= 2, `largest offset ${Math.max(...off).toFixed(2)} px`);
+});
+
+test('a line longer than any row seen is not placed while no row was seen to break', () => {
+  const s = byName('fate-nvl-1line'), layout = layoutOf(s);
+  assert.equal(layout.width[1], null);
+  const short = [...s.text].slice(0, 10).join('');
+  assert.ok(L.place(layout, short, s.advances.slice(0, 10)).cells, 'a line that fits a row seen is placed');
+  const long = s.text + s.text, placed = L.place(layout, long, s.advances.concat(s.advances));
+  assert.equal(placed.cells, null); assert.equal(placed.reason, 'width unknown');
+});
+
+test('a row that would end between the widest row seen to fit and the narrowest seen to break is not placed', () => {
+  const layout = {client: [1280, 720], vertical: false, origin: [100, 600], em: 28, spacing: 0, linePitch: 44, width: [28 * 20, 28 * 24], startRule: null, seen: 2, wrapped: 1};
+  const text = 'あ'.repeat(22), placed = L.place(layout, text, L.estimateAdvances(text, 28));
+  assert.equal(placed.cells, null); assert.equal(placed.reason, 'width between');
+  const tight = Object.assign({}, layout, {width: [28 * 23, 28 * 24]});
+  const sure = 'あ'.repeat(30), ok = L.place(tight, sure, L.estimateAdvances(sure, 28));
+  assert.ok(ok.cells); assert.deepEqual(ok.breaks, [0, 23]);
+  assert.equal(ok.cells[23].x, 100); assert.equal(ok.cells[23].y, 600 + 44 - 14);
+});
+
+test('a row that would start with 。 is not placed until the game was seen to do it one way', () => {
+  const base = {client: [1280, 720], vertical: false, origin: [100, 600], em: 28, spacing: 0, linePitch: 44, width: [28 * 20, 28 * 21], seen: 2, wrapped: 1};
+  const text = 'あ'.repeat(20) + '。' + 'い'.repeat(5), adv = L.estimateAdvances(text, 28);
+  assert.equal(L.place(Object.assign({startRule: null}, base), text, adv).reason, 'row start');
+  assert.deepEqual(L.place(Object.assign({startRule: 'hang'}, base), text, adv).breaks, [0, 21]);
+  assert.deepEqual(L.place(Object.assign({startRule: 'pull'}, base), text, adv).breaks, [0, 19]);
+  assert.deepEqual(L.place(Object.assign({startRule: 'none'}, base), text, adv).breaks, [0, 20]);
+});
+
+test('a 。 the game hung past the row is learned as hanging and does not widen the row', () => {
+  const text = 'あ'.repeat(20) + '。' + 'い'.repeat(5), advances = L.estimateAdvances(text, 28);
+  const seen = {ok: true, em: 28, spacing: 0, vertical: false, lines: [{start: 0, end: 21, origin: 100, spacing: 0, across: [590, 610]}, {start: 21, end: 26, origin: 100, spacing: 0, across: [634, 654]}]};
+  const before = {client: [1280, 720], vertical: false, origin: [100, 600], em: 28, spacing: 0, linePitch: 44, width: [28 * 20, 28 * 21], startRule: null, seen: 2, wrapped: 1};
+  const layout = L.observe(before, seen, {text, advances, client: [1280, 720]});
+  assert.equal(layout.startRule, 'hang');
+  assert.deepEqual(layout.width, [28 * 20, 28 * 21]);
+  assert.deepEqual(L.place(layout, text, advances).breaks, [0, 21]);
+});
+
+test('the layout follows the game window to another size', () => {
+  const layout = layoutOf(byName('syn-adv-3lines-outline-shadow')), half = L.scaled(layout, [640, 360]);
+  assert.ok(Math.abs(half.origin[0] - layout.origin[0] / 2) < 1e-9); assert.ok(Math.abs(half.em - layout.em / 2) < 1e-9);
+  assert.ok(Math.abs(half.linePitch - layout.linePitch / 2) < 1e-9);
+  assert.equal(L.scaled(layout, layout.client), layout);
+});
+
+test('a check line the game drew elsewhere does not agree with the layout', () => {
+  const s = byName('syn-adv-3lines-outline-shadow'), r = fit(s), layout = layoutOf(s);
+  assert.equal(L.agrees(layout, r), true);
+  assert.equal(L.agrees(Object.assign({}, layout, {origin: [layout.origin[0] + 12, layout.origin[1]]}), r), false);
+});
