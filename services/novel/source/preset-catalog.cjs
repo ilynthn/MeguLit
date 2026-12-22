@@ -90,23 +90,33 @@ async function comicBytes(site, item, ctx, report) {
   return require('../../diagnostics.cjs').zip(files, new Date(2000, 0, 1));
 }
 
-/* 先问本机组件有没有这个来源的读取器；内置的公开来源在下面各有一段。两边都没有的来源不可用 */
-async function browse(site, ctx, query, page, anchor) {
-  const reader = siteCode.reader('books', site.id);
-  if (reader?.browse) return reader.browse(site, ctx, query, page, anchor);
-  const get = client(site, ctx);
-  if (site.id === 'gutenberg') return books.gutenberg(site, get, ctx, query, page, anchor);
-  if (['kakuyomu', 'archive', 'standardebooks'].includes(site.id)) return books[site.id](site, get, query, page, anchor);
-  if (['twi4', 'pepper'].includes(site.id)) return comicsArchive[site.id](site, get, query, page, anchor);
-  if (site.id === 'wikisource') return wiki(site, ctx, query, page, anchor);
-  if (site.id === 'aozora') {
+/* the reader of each source id: the one place that says whether the app can read a source (presets.cjs lists only those).
+   The local signed component (site-code.cjs) is asked first; the public sources built in here follow. */
+const archive = (shelf, id) => (site, ctx, query, page, anchor) => shelf[id](site, client(site, ctx), query, page, anchor);
+const READERS = {
+  gutenberg: (site, ctx, query, page, anchor) => books.gutenberg(site, client(site, ctx), ctx, query, page, anchor),
+  ...Object.fromEntries(['kakuyomu', 'archive', 'standardebooks'].map(id => [id, archive(books, id)])),
+  ...Object.fromEntries(['twi4', 'pepper'].map(id => [id, archive(comicsArchive, id)])),
+  wikisource: wiki,
+  async aozora(site, ctx, query, page) {
     const books = await require('./public-books.cjs').aozoraBooks(ctx);
     const key = searchKey(simplify(query));
     const matches = key ? books.filter(b => searchKey(simplify(b.title + b.author)).includes(key)) : books;
     return { more: matches.length > (page + 1) * PAGE, items: matches.slice(page * PAGE, (page + 1) * PAGE) };
-  }
-  if (site.id === 'syosetu') return serials(site, ctx, query, page);
-  throw Error('NOVEL_SOURCE_FAILED');
+  },
+  syosetu: (site, ctx, query, page) => serials(site, ctx, query, page),
+};
+function readerOf(site) {
+  const reader = siteCode.reader('books', site.id);
+  if (reader?.browse) return reader.browse;
+  return Object.hasOwn(READERS, site.id) ? READERS[site.id] : null;
+}
+const readable = site => !!readerOf(site);
+
+async function browse(site, ctx, query, page, anchor) {
+  const reader = readerOf(site);
+  if (!reader) throw Error('NOVEL_SOURCE_FAILED');
+  return reader(site, ctx, query, page, anchor);
 }
 
 async function bytes(site, item, ctx, report) {
@@ -131,4 +141,4 @@ async function quality(site, item, ctx) {
   return site.format === 'epub' && (item.file || site.id === 'archive') ? 1 : 0;
 }
 
-module.exports = { browse, bytes, quality, client };
+module.exports = { browse, bytes, quality, readable, client };

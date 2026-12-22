@@ -131,7 +131,8 @@ module.exports={
   /* 2026-12-18 cover mode (the user turns it on in Alt+T; the program never does): a reader frame over the game's dialogue box, with
      the reader's own text in it. coverFrameLook is only this game's default look; the user's pick in Alt+T wins. 'blend' = the box's
      own picture taken while it was empty (an opaque box), 'blur' = the game picture under the frame blurred (no box, or a translucent
-     gradient bar), 'panel' = MeguLit's glass in the box's shape and colour. null = the kernel's default ('panel').
+     gradient bar), 'panel' = MeguLit's glass in the box's shape and colour, 'paper' = milky paper with ink text (2026-12-22; the user-facing name
+     of cover mode is now 悬浮框, the keys keep their names). null = the kernel's default ('panel').
      coverFrameArea = the box in reference canvas pixels (null = dialogueArea, else the reader's text box); coverFrameRadius = its
      corner radius in the same pixels (null = the kernel's). None of the three changes anything while cover mode is off. */
   coverFrameLook:null,

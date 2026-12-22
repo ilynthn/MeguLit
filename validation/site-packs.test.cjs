@@ -12,7 +12,7 @@ const pack = (id, extra = {}) => ({
   version:1, name:'example ' + id,
   sites:[{ id:'files-' + id, name:{ zh:'示例站' + id, en:'Example ' + id, ja:'サンプル' + id }, group:'galgame', hosts:['files-' + id + '.invalid'] }],
   indexes:[{ id:'files-' + id, hosts:['files-' + id + '.invalid'], root:'/files', directories:['pub'],
-    listing:{ field:'inode', folder:'folder', file:'file' }, intervalMs:1000 }],
+    listing:{ field:'inode', folder:'folder', file:'file' }, downloads:{ pub:'https://files-' + id + '.invalid/' }, intervalMs:1000 }],
   books:[{ id:'comics-' + id, name:'Comics ' + id, kind:'comic', language:'ja', api:'https://comics-' + id + '.invalid/' }],
   ...extra
 });
@@ -38,7 +38,9 @@ function look(root, extra = '') {
       const sites=await app.handle({operation:'sites'});
       const list=await app.handle({operation:'list'});
       const books=await require('./services/novel/source/presets.cjs').dispatch({operation:'status'},{root:process.env.MEGULIT_ROOT});
-      console.log(JSON.stringify({sites:sites.sites.map(s=>[s.id,s.connect]),libraries:list.libraries.map(l=>[l.name,l.protocol]),books:books.sites.map(s=>s.key)}));
+      const config=require('./services/source-config.cjs').current;
+      console.log(JSON.stringify({sites:sites.sites.map(s=>[s.id,s.connect]),libraries:list.libraries.map(l=>[l.name,l.protocol]),books:books.sites.map(s=>s.key),
+        problems:sites.packProblems,pages:config.indexes.filter(s=>s.driver==='browser').map(s=>[s.id,config.rules[s.rules]?.list])}));
     })().catch(e=>{console.error(e);process.exit(1);});`;
   const run = spawnSync(process.execPath, ['-e', code], { cwd:REPO, env:{ ...process.env, MEGULIT_ROOT:root }, encoding:'utf8', windowsHide:true });
   assert.equal(run.status, 0, run.stderr);
@@ -94,4 +96,55 @@ test('升级前保存的连接和同意记录原样保留：没有扩展清单�
   assert.deepEqual(files(path.join(root, 'data')), before, '读取时不改写任何用户数据');
   put(root, 'a.json', pack('a'));
   assert.deepEqual(look(root).libraries, [['files-a.invalid', 'site-index']]);
+});
+
+const browserPack = (id, list) => ({
+  version:1, name:'example ' + id,
+  sites:[{ id:'board-' + id, name:'Board ' + id, group:'galgame', hosts:['board-' + id + '.invalid'] }],
+  indexes:[{ id:'board-' + id, hosts:['board-' + id + '.invalid'], driver:'browser', rules:'board' }],
+  rules:{ board:{ work:'^/work/(\\d+)$', id:'(\\d+)', list:list, detail:'/work/{id}', card:'.card' } }
+});
+
+test('两份清单用同一个规则名定义不同的规则：各站用自己清单里的那一套', t => {
+  const root = home(t);
+  put(root, 'a.json', browserPack('a', '/list-a'));
+  put(root, 'b.json', browserPack('b', '/list-b'));
+  assert.deepEqual(look(root).pages, [['board-a', '/list-a'], ['board-b', '/list-b']]);
+});
+
+test('应用里没有读法的小说来源不出现在来源列表里，漫画照常', t => {
+  const root = home(t);
+  put(root, 'a.json', pack('a', { books:[
+    { id:'novels-a', name:'Novels A', kind:'novel', language:'ja', api:'https://novels-a.invalid/' },
+    { id:'comics-a', name:'Comics A', kind:'comic', language:'ja', api:'https://comics-a.invalid/' }] }));
+  assert.deepEqual(look(root).books, [...BUILT_IN_BOOKS, 'comics-a-ja']);
+});
+
+test('缺读法要用的字段、或带着用不到的字段的站，整份清单不用', t => {
+  const root = home(t);
+  const base = pack('a').indexes[0];
+  put(root, 'a.json', pack('a', { indexes:[{ id:'files-a', hosts:['files-a.invalid'], driver:'browser' }] }));
+  put(root, 'b.json', pack('b', { indexes:[{ ...base, id:'files-b', hosts:['files-b.invalid'], directories:undefined }] }));
+  put(root, 'c.json', pack('c', { indexes:[{ ...base, id:'files-c', hosts:['files-c.invalid'], downloads:undefined }] }));
+  put(root, 'd.json', { ...pack('d', { indexes:[{ ...base, id:'files-d', hosts:['files-d.invalid'], rules:'board' }] }), rules:browserPack('d').rules });
+  put(root, 'e.json', pack('e'));
+  const seen = look(root);
+  assert.deepEqual(seen.sites, [...STORES.map(id => [id, false]), ['files-e', true]]);
+  assert.deepEqual(seen.problems.map(p => p.file), ['a.json', 'b.json', 'c.json', 'd.json']);
+});
+
+test('没写语言的小说漫画来源整份清单不用', t => {
+  const root = home(t);
+  put(root, 'a.json', pack('a', { books:[{ id:'comics-a', name:'A', kind:'comic', api:'https://comics-a.invalid/' }] }));
+  const seen = look(root);
+  assert.deepEqual(seen.books, BUILT_IN_BOOKS);
+  assert.deepEqual(seen.problems, [{ file:'a.json', error:'FORMAT pack.books[0].language' }]);
+});
+
+test('没载入的清单和原因交给游戏库窗口的站点列表显示', t => {
+  const root = home(t);
+  put(root, 'a.json', pack('a'));
+  put(root, 'b.json', '{ not json');
+  put(root, 'c.json', pack('c', { script:'alert(1)' }));
+  assert.deepEqual(look(root).problems, [{ file:'b.json', error:'JSON' }, { file:'c.json', error:'FORMAT pack.script' }]);
 });

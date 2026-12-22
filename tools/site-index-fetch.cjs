@@ -24,7 +24,8 @@ async function run(args,open=provider) {
   if (positionals.length!==1 || !query || query.length>300 || v.raw&&v.any ||
       v.pick!==undefined && (!/^[1-9]\d*$/.test(v.pick)||!v.out)) return {ok:false,reasonCode:'usage',detail:usage};
   if (!v['accept-disclaimer']&&!await consent()) return {ok:false,reasonCode:'consent',detail:'请先确认第三方站点声明，非交互模式请显式传入 --accept-disclaimer'};
-  const out=path.resolve(v.out||'.'),root=path.join(out,'.megulit-fetch');
+  // the state folder keeps the name it had before the tool was renamed, so a transfer interrupted then still resumes
+  const out=path.resolve(v.out||'.'),root=path.join(out,'.megulit-shinnku');
   const config={protocol:'site-index',address:process.env.MEGULIT_SOURCE_URL,auth:'none'};
   try {
     const source=await open(config,AbortSignal.timeout(20000));

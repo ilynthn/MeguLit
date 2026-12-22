@@ -19,6 +19,7 @@
      webnovel.ncodeOf(value)                       日文原文的作品号
      webnovel.createFetcher(options)               另开一个抓取器（自定义缓存目录和取页方式）
      remote.{error,refusal,entry,remotePath,relativeURL}  游戏库连接的错误码和路径工具（remote-connections.cjs、paths.cjs）
+     remote.browserFields   只有 driver 为 browser 的入口才用的清单字段（site-index.cjs），读取器的 fields.unused 用它
    组件交回的读取器格式见 site-code.cjs。 */
 const VERSIONS = [1];
 
@@ -56,7 +57,8 @@ function v1() {
       ncodeOf: value => require('./novel/webnovel/syosetu.cjs').ncodeOf(value),
       createFetcher: options => require('./novel/webnovel/fetch.cjs').createFetcher(options),
     },
-    remote: { error: remote('error'), refusal: remote('refusal'), entry: paths('entry'), remotePath: paths('remotePath'), relativeURL: paths('relativeURL') },
+    remote: { error: remote('error'), refusal: remote('refusal'), entry: paths('entry'), remotePath: paths('remotePath'), relativeURL: paths('relativeURL'),
+      browserFields: [...require('./remote-games/site-index.cjs').BROWSER] },
   };
 }
 

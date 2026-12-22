@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /* 作品来源清单的唯一归属：内置的正版商店（remote-games/download-sites.json）＋本地扩展清单（site-packs.cjs）＋用户在
-   游戏库里导入的本机配置（data/config/reader-sources.json）。合并结果 current 是所有使用方读的那一份；没有任何扩展清单时，
+   游戏库里导入的本机配置（data/config/reader-sources.json）。各来源的读取代码来自本机签名组件（site-code.cjs，结果在 current.code，
+   组件的问题并入 packProblems），扩展清单里入口要带哪些字段也由它的读取器决定。合并结果 current 是所有使用方读的那一份；没有任何扩展清单时，
    只有内置商店、没有可浏览的站、没有小说漫画来源、不配置聚合搜索。 */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -77,9 +78,12 @@ function compose({ packs = [], local = null, problems = [], code = null } = {}) 
   const out = { sites:[...stores], indexes:[], books:[], rules:{}, search:'', packs:packs.map(p => p.file || p.name || ''),
     packProblems:[...problems, ...(code?.problems || [])], code };
   const add = (rows, more) => { for (const row of more || []) if (!rows.some(r => r.id === row.id)) rows.push(row); };
-  for (const pack of packs) {
-    add(out.sites, pack.sites); add(out.indexes, pack.indexes); add(out.books, pack.books);
-    for (const [name, rule] of Object.entries(pack.rules || {})) if (!out.rules[name]) out.rules[name] = rule;
+  /* a rule name belongs to its pack: two packs may use the same name for different rules, so each is filed under its pack */
+  for (const [n, pack] of packs.entries()) {
+    const own = name => n + '/' + name;
+    add(out.sites, pack.sites); add(out.books, pack.books);
+    add(out.indexes, (pack.indexes || []).map(site => site.rules ? { ...site, rules:own(site.rules) } : site));
+    for (const [name, rule] of Object.entries(pack.rules || {})) out.rules[own(name)] = rule;
     out.search ||= pack.search || '';
   }
   if (!local) return out;
@@ -93,10 +97,10 @@ function compose({ packs = [], local = null, problems = [], code = null } = {}) 
 }
 /* options.keys: the signing keys site-code.cjs trusts (tests pass their own) */
 function read(root, options) {
-  const { packs, problems } = sitePacks.read(root);
+  const code = siteCode.read(root, options), { packs, problems } = sitePacks.read(root, code);
   let local = null;
   try { local = JSON.parse(fs.readFileSync(file(root),'utf8')); } catch {}
-  return compose({ packs, local, problems, code:siteCode.read(root, options) });
+  return compose({ packs, local, problems, code });
 }
 function save(root, text) {
   check(typeof text==='string' && Buffer.byteLength(text) <= 128*1024);

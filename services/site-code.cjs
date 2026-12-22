@@ -24,7 +24,14 @@
    校验用的是读进内存的那份字节，编译的也是同一份：校验之后再改磁盘上的文件不影响这次运行。
 
    组件代码只能 require 包内文件和下面几个不碰磁盘、不联网的 Node 内置模块；要用的能力（联网、后台浏览器、文字处理、
-   打包）一律从宿主接口拿（site-code-host.cjs，按版本号固定）。 */
+   打包）一律从宿主接口拿（site-code-host.cjs，按版本号固定）。
+
+   入口导出 { api, activate(host) }，activate 交回（键是数据清单 data/site-packs/*.json 里条目的 id）：
+     books:   { <id>: { browse?, bytes?, images?, link?, print?, sniffImages?, serial?, workId?, traditional?, volumes? } }
+              小说漫画来源（novel/source/preset-catalog.cjs 等按这些名字调用）
+     indexes: { <id>: { open, base?, fields?:{ needs:[字段], unused:[字段] } } }   可浏览的入口（remote-games/site-index.cjs）
+     partner: { id, create, ... }   网文的配对译文来源（novel/webnovel/index.cjs），只认一个
+     noise:   [正则源码]             导入译文时去掉的站点套话（novel/translation-import.cjs） */
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -149,6 +156,8 @@ function checkReaders(out) {
     if (!plain(out[kind])) refuse('ENTRY');
     for (const [id, reader] of Object.entries(out[kind])) {
       if (!/^[a-z0-9-]{1,64}$/.test(id) || !plain(reader) || !Object.values(reader).some(v => typeof v === 'function')) refuse('ENTRY');
+      if (reader.fields !== undefined && !(plain(reader.fields) && ['needs', 'unused'].every(k => Array.isArray(reader.fields[k]) &&
+        reader.fields[k].every(f => typeof f === 'string' && /^[A-Za-z]{1,32}$/.test(f))))) refuse('ENTRY');
     }
   }
   if (out.partner !== undefined && (!plain(out.partner) || !/^[a-z0-9-]{1,64}$/.test(out.partner.id) || typeof out.partner.create !== 'function')) refuse('ENTRY');

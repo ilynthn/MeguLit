@@ -6,7 +6,7 @@ const labels = {
     tags:{ label:'站点标签', kind:{ raw:'生肉', translated:'熟肉' }, kindTitle:{ raw:'站点标为日文原版（生肉）', translated:'站点标为中文翻译（熟肉）' },
       language:{ 'zh-Hans':'简体中文', 'zh-Hant':'繁体中文', ja:'日文', en:'英文' },
       type:{ manual:'人工翻译', ai:'AI 翻译', machine_polishing:'机翻润色', machine:'机翻', save:'存档', crack:'破解', fix:'修正', mod:'魔改', r18:'R18', decensor:'去码', image:'修图' } },
-    sites:'常用下载站', sitesNote:'第三方网站，与 MeguLit 无关 · 第一次使用前需要确认', sitesOn:'第三方网站，与 MeguLit 无关', siteUnavailable:'此站暂不支持站内下载', siteMirrors:n => `${n} 个备用地址`, siteMore:'更多地址', galgame:'Galgame', otome:'乙女游戏', mirrors:'备用地址',
+    sites:'常用下载站', sitesNote:'第三方网站，与 MeguLit 无关 · 第一次使用前需要确认', sitesOn:'第三方网站，与 MeguLit 无关', packsIgnored:'这些扩展清单没有载入：', packWhy:{ JSON:'JSON 写法有误', size:'文件超过 512 KB', LIMIT:'超过 64 份的上限', field:f => '这一项不符合要求：' + f, read:'读不出这个文件' }, siteUnavailable:'此站暂不支持站内下载', siteMirrors:n => `${n} 个备用地址`, siteMore:'更多地址', galgame:'Galgame', otome:'乙女游戏', mirrors:'备用地址',
     browserErrors:{ CHALLENGE:'这个站要求的验证没有完成，再点一次会重新弹出验证窗口', BROWSER:'需要电脑上装有 Edge 或 Chrome，MeguLit 用它在后台读下载站', CANCELLED:'窗口已关闭，没有开始下载', TIMEOUT:'等了太久没有开始下载，可以再点一次「下载」' },
     siteHint:'这是下载站 {site} 的网页，不是文件目录。请改用「常用下载站」里的「{site}」按钮。',
     consentKicker:'第三方网站', consentTitle:'使用常用下载站之前', consentPoints:['这些下载站都是第三方网站，和 MeguLit 没有任何关系。','MeguLit 不提供、不托管、也不审核其中的任何内容，只是帮你打开这些网站。','是否使用、下载什么，由你自己决定，并由你自己负责。'],
@@ -17,7 +17,7 @@ const labels = {
     tags:{ label:'Site tags', kind:{ raw:'Raw', translated:'Translated' }, kindTitle:{ raw:'The site marks this as the Japanese original (raw)', translated:'The site marks this as a Chinese translation' },
       language:{ 'zh-Hans':'Simplified Chinese', 'zh-Hant':'Traditional Chinese', ja:'Japanese', en:'English' },
       type:{ manual:'Human translation', ai:'AI translation', machine_polishing:'Edited MT', machine:'Machine translation', save:'Save data', crack:'Crack', fix:'Fix', mod:'Mod', r18:'R18', decensor:'Uncensor', image:'Image edit' } },
-    sites:'Download sites', sitesNote:'Third-party sites, not part of MeguLit · confirmed once before first use', sitesOn:'Third-party sites, not part of MeguLit', siteUnavailable:'In-app downloads are not available for this site', siteMirrors:n => n === 1 ? '1 mirror' : `${n} mirrors`, siteMore:'More addresses', galgame:'Galgame', otome:'Otome games', mirrors:'Mirrors',
+    sites:'Download sites', sitesNote:'Third-party sites, not part of MeguLit · confirmed once before first use', sitesOn:'Third-party sites, not part of MeguLit', packsIgnored:'These local lists were not loaded: ', packWhy:{ JSON:'not valid JSON', size:'larger than 512 KB', LIMIT:'more than the 64-file limit', field:f => 'this entry is not valid: ' + f, read:'the file could not be read' }, siteUnavailable:'In-app downloads are not available for this site', siteMirrors:n => n === 1 ? '1 mirror' : `${n} mirrors`, siteMore:'More addresses', galgame:'Galgame', otome:'Otome games', mirrors:'Mirrors',
     browserErrors:{ CHALLENGE:'The site check was not finished. Try again and the check window opens again', BROWSER:'MeguLit reads download sites with Edge or Chrome; install one of them', CANCELLED:'The window was closed before a download started', TIMEOUT:'No download started for a long time. Click Download again' },
     siteHint:'This is a page of the download site {site}, not a file directory. Use the {site} button under Download sites instead.',
     consentKicker:'Third-party sites', consentTitle:'Before you use download sites', consentPoints:['These download sites are third-party websites. They have nothing to do with MeguLit.','MeguLit does not provide, host or review anything on them; it only opens the sites for you.','Whether to use them and what to download is your own decision and your own responsibility.'],
@@ -28,7 +28,7 @@ const labels = {
     tags:{ label:'サイトのタグ', kind:{ raw:'日本語版', translated:'翻訳版' }, kindTitle:{ raw:'サイトが日本語の原版としています', translated:'サイトが中国語訳としています' },
       language:{ 'zh-Hans':'簡体字中国語', 'zh-Hant':'繁体字中国語', ja:'日本語', en:'英語' },
       type:{ manual:'人力翻訳', ai:'AI 翻訳', machine_polishing:'機械翻訳＋校正', machine:'機械翻訳', save:'セーブデータ', crack:'クラック', fix:'修正', mod:'改造', r18:'R18', decensor:'モザイク除去', image:'画像修正' } },
-    sites:'よく使うダウンロードサイト', sitesNote:'MeguLit とは無関係の外部サイト · 初回のみ確認があります', sitesOn:'MeguLit とは無関係の外部サイト', siteUnavailable:'このサイトはアプリ内ダウンロードに対応していません', siteMirrors:n => `予備アドレス ${n} 件`, siteMore:'ほかのアドレス', galgame:'ギャルゲー', otome:'乙女ゲーム', mirrors:'予備アドレス',
+    sites:'よく使うダウンロードサイト', sitesNote:'MeguLit とは無関係の外部サイト · 初回のみ確認があります', sitesOn:'MeguLit とは無関係の外部サイト', packsIgnored:'読み込まなかった拡張リスト：', packWhy:{ JSON:'JSON の書き方が正しくありません', size:'512 KB を超えています', LIMIT:'64 件の上限を超えています', field:f => 'この項目が正しくありません：' + f, read:'ファイルを読み込めません' }, siteUnavailable:'このサイトはアプリ内ダウンロードに対応していません', siteMirrors:n => `予備アドレス ${n} 件`, siteMore:'ほかのアドレス', galgame:'ギャルゲー', otome:'乙女ゲーム', mirrors:'予備アドレス',
     browserErrors:{ CHALLENGE:'サイトの認証が完了していません。もう一度押すと認証ウィンドウが開きます', BROWSER:'ダウンロードサイトの読み込みに Edge または Chrome が必要です', CANCELLED:'ダウンロードが始まる前にウィンドウが閉じられました', TIMEOUT:'ダウンロードが始まらないまま時間が経ちました。もう一度「ダウンロード」を押してください' },
     siteHint:'これはダウンロードサイト {site} のページで、ファイル一覧ではありません。「よく使うダウンロードサイト」の「{site}」ボタンを使ってください。',
     consentKicker:'外部サイト', consentTitle:'ダウンロードサイトを使う前に', consentPoints:['これらのダウンロードサイトは外部のサイトで、MeguLit とは一切関係がありません。','MeguLit はサイト上の内容を提供・ホスト・審査していません。サイトを開く手伝いをするだけです。','使うかどうか、何をダウンロードするかはご自身で判断し、ご自身の責任で行ってください。'],
@@ -375,6 +375,15 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame, aggrega
     box.className = 'rg-sites'; box.dataset.accepted = String(siteState.accepted); head.className = 'rg-sites-head';
     title.className = 'rg-label'; title.textContent = siteState.storefronts ? words[0] : t.sites; note.textContent = siteState.accepted ? t.sitesOn : t.sitesNote;
     head.append(title, note); box.append(head);
+    /* a local list the app left out (site-packs.cjs): which file and why, so its site does not just go missing */
+    if (siteState.packProblems?.length) {
+      const why = ({ error }) => error === 'JSON' || error === 'LIMIT' ? t.packWhy[error] : error === 'FORMAT size' ? t.packWhy.size
+        : error.startsWith('FORMAT ') ? t.packWhy.field(error.slice(7)) : t.packWhy.read;
+      const issue = document.createElement('small');
+      issue.className = 'rg-sites-problems'; issue.setAttribute('role', 'status');
+      issue.textContent = t.packsIgnored + siteState.packProblems.map(p => (p.file || 'data/site-packs') + (locale === 'en' ? ' (' + why(p) + ')' : '（' + why(p) + '）')).join(locale === 'en' ? '; ' : '；');
+      head.append(issue);
+    }
     for (const group of ['galgame','otome']) {
       const list = siteState.sites.filter(s => s.group === group);
       if (!list.length) continue;

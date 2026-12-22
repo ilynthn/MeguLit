@@ -16,7 +16,9 @@
      "rules":   { "<规则名>": { ...后台页面的选择器和正则 } },          indexes 里 driver 为 browser 的站引用
      "search":  "https://..."                                         聚合搜索服务的地址
    }
-   indexes 和 books 的 id 决定由应用里哪一段读法处理；应用不认识的 id 照样收下，只是没有读法可用。 */
+   indexes 的 driver 和 id 决定由哪一段读法处理（driver 为 browser 的由应用读，其余的由本机签名组件按 id 读），那段读法要用的字段必须有、
+   用不到的字段不能有（site-index.cjs entryFields）。
+   books 的 id 应用不认识的照样收下，小说漫画来源列表只列出有读法的（preset-catalog.cjs readable）。 */
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -97,18 +99,23 @@ const PACK = shape({
   rules:map(RULE, 32), search:v => v === '' ? '' : address(v, 'search')
 }, ['version']);
 
-/* one pack: the parsed data, or a PackError naming the first field that is wrong */
-function parse(input) {
+/* one pack: the parsed data, or a PackError naming the first field that is wrong. code: the loaded local signed component
+   (site-code.cjs read), whose readers say which fields their index entries need */
+function parse(input, code = null) {
   const pack = PACK(input, 'pack');
   for (const [i, site] of (pack.indexes || []).entries()) {
-    check(!site.rules || (site.driver === 'browser' && Object.hasOwn(pack.rules || {}, site.rules)), 'pack.indexes[' + i + '].rules');
-    check(site.driver === 'browser' || (site.root && (site.listing || site.search)), 'pack.indexes[' + i + ']');
+    const { needs, unused } = require('./remote-games/site-index.cjs').entryFields(site, code), where = 'pack.indexes[' + i + '].';
+    for (const key of needs) check(site[key] !== undefined, where + key);
+    for (const key of unused) check(site[key] === undefined, where + key);
+    check(!site.rules || Object.hasOwn(pack.rules || {}, site.rules), where + 'rules');
   }
+  // a source with no language never matches a book, so it would be listed and never used
+  for (const [i, book] of (pack.books || []).entries()) check(book.language || book.languages, 'pack.books[' + i + '].language');
   return pack;
 }
 
 /* every pack in the user's data folder, in file name order; a file that fails is left out whole and named in problems */
-function read(root) {
+function read(root, code = null) {
   const dir = folder(root), packs = [], problems = [];
   let names = [];
   try { names = fs.readdirSync(dir, { withFileTypes:true }).filter(e => e.isFile() && /\.json$/i.test(e.name)).map(e => e.name).sort(); }
@@ -117,7 +124,7 @@ function read(root) {
     try {
       const size = fs.statSync(path.join(dir, file)).size;
       check(size <= MAX_BYTES, 'size');
-      packs.push({ file, ...parse(JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8').replace(/^﻿/, ''))) });
+      packs.push({ file, ...parse(JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8').replace(/^﻿/, '')), code) });
     } catch (error) {
       problems.push({ file, error:error instanceof PackError ? 'FORMAT ' + error.message : error instanceof SyntaxError ? 'JSON' : error.code || 'READ' });
     }

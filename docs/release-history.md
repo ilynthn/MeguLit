@@ -164,8 +164,8 @@
 **1.4.45**
 
 - Preview both library layouts before choosing one. Switch again from More or Settings
-- Search games, novels and comics together, with covers and sources grouped by work. Use Home in the sidebar to return to recent items and the cover grid
-- Work details can fetch logos by public ID. Downloads show matched titles and banners. Full-page illustrations in book mode follow the paper and spine
+- Search games, novels and comics together, with covers grouped by work. Use Home in the sidebar to return to recent items and the cover grid
+- Work details match title logos by public ID. Full-page illustrations in book mode follow the paper and spine
 - Find your activity and level progress on your profile. Grammar stages now label the next lesson and learning goals
 
 **1.4.44**
@@ -233,8 +233,8 @@ Older updates: [Releases](https://github.com/ilynthn/MeguLit/releases)
 **1.4.45**
 
 - ライブラリを初めて開くと、新旧のレイアウトを見比べてから選べます。「その他」や設定からも切り替えられます
-- ゲーム・小説・マンガをまとめて検索し、作品ごとに表紙と入手先を表示。左上のホームから最近開いた作品と表紙一覧に戻れます
-- 公開作品 ID からタイトルロゴを取得し、ダウンロード画面には一致した正式名称とバナーを表示。本の見開きでは挿絵にも紙の色と綴じ目が反映されます
+- ゲーム・小説・マンガをまとめて検索し、作品ごとに表紙を表示。左上のホームから最近開いた作品と表紙一覧に戻れます
+- 詳細ページで公開作品 ID からタイトルロゴを照合。本の見開きでは挿絵にも紙の色と綴じ目が反映されます
 - 学習記録とレベルの推移をプロフィールに移し、文法の次のレッスンと目標を文字で表示します
 
 **1.4.44**

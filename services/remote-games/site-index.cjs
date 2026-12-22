@@ -2,15 +2,23 @@
 'use strict';
 /* 能像文件夹一样浏览的入口（作品来源清单 indexes）。这里只认地址、限速，再交给读取器：driver 为 browser 的按清单里的页面规则
    读（site-rules.cjs），其余的读法由本机签名组件提供（site-code.cjs reader('indexes', id)），没装组件的入口打不开。 */
-const sites = require('../source-config.cjs').current.indexes;
 const { setTimeout: delay } = require('node:timers/promises');
 const { remotePath } = require('./paths.cjs');
 const { error, client } = require('../remote-connections.cjs');
 const siteCode = require('../site-code.cjs');
 
+/* the fields the reader of an index entry reads from it: site-packs.cjs refuses an entry that lacks a field its reader needs or
+   carries one its reader does not use. A browser-driven entry is read by site-rules.cjs; the others by the reader the local
+   signed component gives for the id (its `fields`); an entry no reader takes only may not carry the browser fields. */
+const BROWSER = ['rules','overrides','archivePassword'];
+function entryFields(site, code) {
+  if (site.driver === 'browser') return { needs:['rules'], unused:['root','directories','listing','search','signed','downloads','cover'] };
+  return code?.registry?.indexes.get(site.id)?.fields || { needs:[], unused:BROWSER };
+}
+
 function resolve(address) {
   const url = new URL(address);
-  const site = sites.find(s => s.hosts.includes(url.hostname));
+  const site = require('../source-config.cjs').current.indexes.find(s => s.hosts.includes(url.hostname));
   if (!site || url.protocol !== 'https:' || url.port || url.search || url.hash || url.username || url.password) throw error('ADDRESS');
   url.hostname = site.hosts[0];
   /* a site read through the built-in browser (site-rules.cjs) is connected at its root */
@@ -52,4 +60,4 @@ function open(config,signal,httpFile,transport) {
   const get=async (url,accept='text/html')=>(await network(root).request(url,{signal,accept})).bytes.toString('utf8');
   return reader.open({site,base,root,get,network,httpFile,signal});
 }
-module.exports={open,resolve};
+module.exports={open,resolve,entryFields,BROWSER};
