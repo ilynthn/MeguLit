@@ -145,6 +145,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 1.4.47 前清积压草稿：Naninovel 三项并入 #2367、Spike 三项并入 #2365、月姫（月姬）四项并入 #2381、点读按下快照 #2374、本地书漏译提示 #2424（只限日→中），旧 PR 已关 | — | t3/naninovel-debate-reader、t3/spike-runtime-decoding、t3/tsukihime-full-adaptation、t3/click-input-conflict、t3/vecalign-labse-alignment | 12-18 | 已变基 ready，等 CI |
 | 魚魚棟 · Claude | 店主 12-19 实测反馈一批：小说卷页透字渐隐/跟手/落页放平，看书中途点进库再返回回到那一页，库里小说章节下拉去掉、全部章节原地展开，翻卡不被裁，详情主按钮放大，游戏启动下拉并进齿轮菜单 | — | t3/reader-ui-feedback-fixes | 12-19 | 等 CI |
 | 魚魚棟 · Claude | 店主 12-19：社区「阅读榜」「关注」重做（关注页同好卡片字挤成一列、按钮压字；轻小说 AniList 一直「整理中」） | — | t3/rank-follow-redo | 12-19 | 等店主定方向 |
+| 魚魚棟 · Claude | 启动时选显示方式：一部游戏第一次带学习启动时问一次用原文替换还是遮盖框，记到这部作品，详情页「启动选项」可改 | — | t3/launch-display-mode-choice | 12-22 | 在做 |
 
 | 魚魚棟 · Claude | 引擎内嵌：YU-RIS 在 RETURNCODE 指令处读整句、隐藏在画字入口、译文由引擎的 WORD 代码写回，选项读取点（#2027 草稿，等实机截图）；YU-RIS 0.5xx 明文剧本和 YPF 0x1F4（#2063）；BGI 零售版语音例程和读码表（#2049 草稿） | — | t3/yuris-bgi-engine-embed、t3/yuris-text-scenario、t3/bgi-engine-embed | 12-08 | 等 CI #2063；#2027 #2049 在做 |
 | 魚魚棟 · Claude | 引擎内嵌：NScripter（原版 nscr.exe 各版本）在解释器把正文行送进文字缓冲、select / csel 选项、lookback 回想的指令处写回 MeguLit 文字（默认不挂，seed 打开）；读码表 docs/engine-nscripter-embed.md；样本 うみねこのなく頃に（海猫鸣泣之时）EP1、ほたるゆき -SnowSky Edition-；只动 NScripter 自己的钩子文件，不碰 #1919 / #1923 的剧本逐句窗口 | — | t3/nscripter-engine-embed | 12-08 | 在做 |
