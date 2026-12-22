@@ -90,13 +90,18 @@ test('the stages follow the controls at once and light what a setting changes',{
 });
 
 /* 2026-12-08 owner: 「下划线到 1 以下还是不行，就是厚度没变化了」. Chromium draws text-decoration-thickness at no less than one device
-   pixel, so every width under 1 came out as thick as 1. The stage's underline is captured at 0.3, 0.6, 1 and 2 (glyphs hidden; the red line's
-   ink is how much redder than green each pixel got against the same word drawn at 0, which the grey background grain cancels out of) and must get heavier at every step. */
+   pixel, so every width under 1 came out as thick as 1. The stage's underline is captured at 0.3, 0.6, 1 and 2 (glyphs hidden, the stage given an opaque
+   background; the red line's ink is how much redder than green each pixel got against the same word drawn at 0) and must get heavier at every step. */
 test('标记下划线宽度 under 1 draws a visibly lighter underline than 1',{skip:!hasEdge,timeout:240000},async t=>{
  const {browser}=await openSettings(t);
  await browser.send('Emulation.setFocusEmulationEnabled',{enabled:true});
  await browser.evaluate(`(async()=>{await __open('lookup');__set('word_highlight_enabled',true);__set('underline_mined_words',true);__set('word_level_colors.1','#d03030');
-  document.querySelector('.settings-content .sc-stage .pv-w[data-level="1"]').style.webkitTextFillColor='transparent';return 1;})()`);
+  document.querySelector('.settings-content .sc-stage .pv-w[data-level="1"]').style.webkitTextFillColor='transparent';
+  /* The stage is translucent glass over the blurred home picture, and what headless Edge composites behind it is not the same in
+     every capture: with nothing animating and the width unchanged, the whole clip came out in two brightnesses (every pixel 2-3
+     levels apart, 5 switches in 60 captures), which the red-minus-green sum counts as ink. The CI failures were the first width's
+     two captures landing on different sides of that. An opaque stage leaves only the underline to differ (60 captures, one image). */
+  document.querySelector('.settings-content .sc-stage').style.background='#808080';return 1;})()`);
  /* the word at width 0 and at the width, captured back to back at the same place. The settings page rises in (g-enter, boot-rise) and
     the page may scroll while settings save, so each capture waits until no animation moves the word and it sits still for two frames */
  const capture=async width=>{const shot=[];for(const value of [0,width]){const rect=await browser.evaluate(`(async()=>{__set('status_underline_width','${value}');
