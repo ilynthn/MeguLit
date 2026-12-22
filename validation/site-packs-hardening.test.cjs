@@ -187,6 +187,52 @@ test('本机配置：写错的条目跳过并告诉用户，其余条目和聚�
   assert.deepEqual(fs.readFileSync(path.join(root, 'data', 'config', 'reader-sources.json')), before, 'the file is not rewritten');
 });
 
+test('本机配置：sites 写错时内置的正版商店还在；写了一份能用的 sites 才换掉它们', t => {
+  const root = home(t), stores = require('../services/remote-games/download-sites.json').sites.map(s => s.id);
+  put(root, 'a.json', folderPack({}, 'a'));
+  fs.mkdirSync(path.join(root, 'data', 'config'), { recursive:true });
+  const use = sites => { fs.writeFileSync(path.join(root, 'data', 'config', 'reader-sources.json'), JSON.stringify({ version:1, sites })); return config.read(root); };
+  const mine = { id:'mine', name:'Mine', group:'galgame', hosts:['mine.invalid'] };
+  for (const [wrong, named] of [['not a list', ['sites']], [[{ id:'BAD ID' }, { ...mine, hosts:['NOT A HOST'] }], ['sites[0]', 'sites[1]']]]) {
+    const got = use(wrong);
+    assert.deepEqual(got.sites.map(s => s.id), [...stores, 'files-a'], 'the stores and the pack entry stay: ' + JSON.stringify(wrong));
+    assert.deepEqual(got.configProblems, named);
+  }
+  assert.deepEqual(use([mine, { id:'BAD ID' }]).sites.map(s => s.id), ['mine', 'files-a'], 'a list with a right entry takes the place of the stores');
+  assert.deepEqual(use([]).sites.map(s => s.id), ['files-a'], 'so does an empty list the user wrote');
+});
+
+test('本机配置：整份读不出来和「多写了一个叫 file 的键」是两回事', async t => {
+  const root = home(t), dest = path.join(root, 'data', 'config', 'reader-sources.json');
+  put(root, 'a.json', folderPack({}, 'a'));
+  fs.mkdirSync(path.dirname(dest), { recursive:true });
+  const { RemoteGames } = require('../services/remote-games/index.cjs');
+  const shown = async text => { fs.writeFileSync(dest, text); config.current = config.read(root); return new RemoteGames(root, { openSite:() => {} }).handle({ operation:'sites' }); };
+  let state = await shown(JSON.stringify({ version:1, file:1, search:'https://search-mine.invalid/' }));
+  assert.deepEqual([state.configUnread, state.configProblems], [false, ['file']], 'the extra key is named, the file is not called unreadable');
+  assert.equal(config.current.search, 'https://search-mine.invalid/', 'and the rest of the file applies');
+  for (const text of ['{ not json', JSON.stringify({ version:2 }), JSON.stringify([])]) {
+    state = await shown(text);
+    assert.deepEqual([state.configUnread, state.configProblems], [true, []], text);
+  }
+});
+
+test('下载链接：只认下载地址自己的主机和目录，名字开头相同的别的主机、别的目录都不去', async () => {
+  const page = links => ({ request:async () => ({ bytes:Buffer.from(links.map(href => '<a href="' + href + '">a.7z</a>').join('')) }) });
+  const fetched = async (allowed, links) => {
+    unchecked({ indexes:[folderEntry({ downloads:{ pub:allowed } })] });
+    const got = [];
+    const source = siteIndex.open({ address:'https://files-a.invalid/' }, null, (_net, href) => { got.push(href); return {}; }, page(links));
+    await source.file({ path:'/pub/a.7z', name:'a.7z' }).catch(e => got.push(e.message));
+    return got;
+  };
+  for (const allowed of ['https://dl-a.invalid', 'https://dl-a.invalid/'])
+    assert.deepEqual(await fetched(allowed, ['https://dl-a.invalid.evil.example/pub/a.7z', 'https://dl-a.invalid:8443/pub/a.7z', 'https://dl-a.invalid/pub/a.7z']),
+      ['https://dl-a.invalid/pub/a.7z'], allowed);
+  assert.match((await fetched('https://dl-a.invalid', ['https://dl-a.invalid.evil.example/pub/a.7z']))[0], /FORMAT/);
+  assert.deepEqual(await fetched('https://dl-a.invalid/pub', ['https://dl-a.invalid/public/a.7z', 'https://dl-a.invalid/pub/a.7z']), ['https://dl-a.invalid/pub/a.7z']);
+});
+
 /* ---------- 6. failure records never name a host from a local pack ---------- */
 test('故障记录：本机清单里的主机一律记成 private，只有内置商店写原名', () => {
   unchecked(folderPack({ downloads:{ pub:'https://dl.files-a.invalid/' } }, 'a'));

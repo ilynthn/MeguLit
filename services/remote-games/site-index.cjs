@@ -96,6 +96,9 @@ function open(config,signal,httpFile,transport) {
   const {site,base,root}=resolve(config.address);
   if (site.driver==='browser') return require('./site-rules.cjs').open({site,root,browser:config.browser,signal});
   const absolute=key=>[base,remotePath(key).slice(1)].filter(Boolean).join('/');
+  /* a link is under a download address when it is on that address's own host and inside its folder: comparing the two as text
+     also let https://files.example.evil.test/ pass for https://files.example, and /public for /pub */
+  const under=(url,address)=>{const at=new URL(address),dir=at.pathname.endsWith('/')?at.pathname:at.pathname+'/';return url.origin===at.origin&&url.pathname.startsWith(dir);};
   const urlFor=key=>relativeURL(root,'/'+absolute(key)).href;
   const network=address=>transport || client({address,auth:'none',protocol:'site-index',publicOnly:true},s=>throttle(site,s||signal));
   const get=async (url,accept='text/html')=>(await network(root).request(url,{signal,accept})).bytes.toString('utf8');
@@ -173,7 +176,7 @@ function open(config,signal,httpFile,transport) {
         let url;
         try {
           url=new URL(m[1].replaceAll('&amp;','&'));
-          if (!allowed || !url.href.startsWith(allowed) || url.hash || decodeURIComponent(url.pathname.split('/').pop())!==row.name) continue;
+          if (!allowed || !under(url,allowed) || url.hash || decodeURIComponent(url.pathname.split('/').pop())!==row.name) continue;
         } catch { continue; }
         return httpFile(network(url.origin),url.href,{...row,website:true,credentials:false},signal);
       }

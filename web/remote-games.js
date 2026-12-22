@@ -378,7 +378,7 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame, aggrega
     /* a local list the app left out (site-packs.cjs): which file and why, so its site does not just go missing; and the entries
        of the imported settings it skipped (source-config.cjs configProblems), the rest of which still apply */
     const packProblems = siteState.packProblems || [], configProblems = siteState.configProblems || [];
-    if (packProblems.length || configProblems.length) {
+    if (packProblems.length || configProblems.length || siteState.configUnread) {
       const why = ({ error }) => error === 'JSON' || error === 'LIMIT' ? t.packWhy[error] : error === 'FORMAT size' ? t.packWhy.size
         : error.startsWith('FORMAT ') ? t.packWhy.field(error.slice(7)) : t.packWhy.read;
       const sep = locale === 'en' ? '; ' : '；';
@@ -386,7 +386,7 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame, aggrega
       issue.className = 'rg-sites-problems'; issue.setAttribute('role', 'status');
       issue.textContent = [
         packProblems.length && t.packsIgnored + packProblems.map(p => (p.file || 'data/site-packs') + (locale === 'en' ? ' (' + why(p) + ')' : '（' + why(p) + '）')).join(sep),
-        configProblems.includes('file') ? t.configUnread : configProblems.length && t.configSkipped + configProblems.join(locale === 'en' ? ', ' : '、')
+        siteState.configUnread ? t.configUnread : configProblems.length && t.configSkipped + configProblems.join(locale === 'en' ? ', ' : '、')
       ].filter(Boolean).join(locale === 'en' ? '. ' : '。');
       head.append(issue);
     }
