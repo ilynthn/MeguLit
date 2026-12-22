@@ -122,6 +122,22 @@ test('play-only service launch stops existing reading first, never injects or st
  runtime.autoAnki();
  assert.deepEqual(log.filter(([s])=>forbidden.includes(s)),[]);
  assert.deepEqual(fs.readdirSync(dir),['story.exe']);
+ // The library shows a scanned game as 转区 on. Its launch must start that way before the user ever touches the switch.
+ const scanned=store.openStore(root);
+ scanned.prepare('UPDATE games SET original=? WHERE id=?').run(JSON.stringify({library:{localeJapanese:true}}),'plain');
+ scanned.close();
+ {const shown=store.openStore(root);try{assert.equal(store.games(shown,root).find(g=>g.id==='plain').localeMode,'japanese');}finally{shown.close();}}
+ const before=started.length;
+ await launch();
+ assert.deepEqual(started.slice(before),[{file:exe,playOnly:true}],'a scanned Japanese game starts in the Japanese environment');
+ const direct=store.openStore(root);
+ direct.prepare('UPDATE games SET original=? WHERE id=?').run(JSON.stringify({library:{localeJapanese:true,localeMode:'off'}}),'plain');
+ direct.close();
+ await launch();
+ assert.deepEqual(started.at(-1),{file:exe,args:[],cwd:dir,env:null},'the user switched it off');
+ const again=store.openStore(root);
+ again.prepare('UPDATE games SET original=? WHERE id=?').run(JSON.stringify({library:{localeMode:'japanese'}}),'plain');
+ again.close();
  await dispatch({action:'launch_prepare',id:'plain',mode:'learn'},runtime);
  assert.equal(runtime.libraryOnly(),false);
  runtime.autoAnki();

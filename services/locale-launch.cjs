@@ -12,6 +12,10 @@ function useJapanese(profile,library,exe){
  if(require('../core/locale-policy.cjs').chineseSystem4Patch(exe))return false;
  return library.localeAutoJapanese!==false&&x86(exe);
 }
+// What the library shows as 转区 is what a launch does: the user's choice, else the scan's recommendation.
+function mode(library){
+ return library?.localeMode||(library?.localeJapanese===true?'japanese':'auto');
+}
 function requiresAdministrator(exe){
  const requested=/<requestedExecutionLevel\b[^>]*\blevel\s*=\s*['"]requireAdministrator['"]/i;
  try{
@@ -23,4 +27,4 @@ function requiresAdministrator(exe){
  }catch{}
  return false;
 }
-module.exports={useJapanese,requiresAdministrator,josouOriginal};
+module.exports={mode,useJapanese,requiresAdministrator,josouOriginal};
