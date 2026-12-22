@@ -5,17 +5,20 @@ const words={
  options:'启动选项',choose:'选择启动方式',learn:'带学习启动',play:'只玩游戏',ask:'每次询问',current:'跟随学习模式',default:'当前默认',
  reset:'改成「每次询问」后，下次启动会再问',
  learnHint:'读取台词，显示注音和译文',playHint:'仅启动游戏，关闭伴读和 Anki 联动',askHint:'每次启动前选择，默认跟随学习模式',
- remember:'记住这部作品的选择',edit:'之后可在作品详情右侧的「启动选项」中更改',start:'启动',cancel:'取消',save:'保存',failed:'无法保存启动选项，请重试'},
+ remember:'记住这部作品的选择',edit:'之后可在作品详情右侧的「启动选项」中更改',start:'启动',cancel:'取消',save:'保存',failed:'无法保存启动选项，请重试',
+ displayTitle:'这部游戏的台词怎么显示',embed:'替换游戏原文',cover:'用悬浮框盖住游戏对话框',untested:'这部游戏还没验证过替换原文，拿不准就先用悬浮框'},
  en:{toggle:'Learning mode',on:'On: starting a game reads its dialogue and shows furigana and translations beside it; games with their own launch setting follow it',off:'Off: every game starts as it is; no dialogue is read and nothing is shown',locked:'Turn off “Library only” in Settings first',
  options:'Launch options',choose:'Choose how to launch',learn:'Play and learn',play:'Play only',ask:'Ask every time',current:'Follow learning mode',default:'Current default',
  reset:'Choose “Ask every time” to be asked again at the next launch',
  learnHint:'Read dialogue with furigana and translations',playHint:'Start without the reader or Anki integration',askHint:'Ask at launch with the learning mode default selected',
- remember:'Remember my choice for this game',edit:'Change it later under Launch options on the game page',start:'Play',cancel:'Cancel',save:'Save',failed:'Could not save launch options. Please try again'},
+ remember:'Remember my choice for this game',edit:'Change it later under Launch options on the game page',start:'Play',cancel:'Cancel',save:'Save',failed:'Could not save launch options. Please try again',
+ displayTitle:'How should this game’s dialogue show?',embed:'Replace the game’s text',cover:'Show a floating box over the game’s dialogue box',untested:'Replacing the text hasn’t been checked for this game yet. If unsure, start with the floating box'},
  ja:{toggle:'学習モード',on:'オン：ゲームを起動するとセリフを読み取り、原文の横に振り仮名と訳を表示します。起動方法を個別に設定した作品はその設定に従います',off:'オフ：どのゲームもそのまま起動し、セリフの読み取りも表示もしません',locked:'設定で「ライブラリのみ」をオフにしてください',
  options:'起動オプション',choose:'起動方法を選択',learn:'学習モードで起動',play:'ゲームのみ起動',ask:'毎回確認',current:'学習モードに従う',default:'現在の既定値',
  reset:'「毎回確認」に戻すと、次回の起動時にもう一度選べます',
  learnHint:'台詞を読み取り、ふりがなと訳文を表示します',playHint:'読書レイヤーと Anki 連携を使わずに起動します',askHint:'学習モードの設定を初期値にして、起動時に選びます',
- remember:'この作品の選択を記憶する',edit:'作品の詳細画面右側の「起動オプション」で変更できます',start:'起動',cancel:'キャンセル',save:'保存',failed:'起動オプションを保存できませんでした'}
+ remember:'この作品の選択を記憶する',edit:'作品の詳細画面右側の「起動オプション」で変更できます',start:'起動',cancel:'キャンセル',save:'保存',failed:'起動オプションを保存できませんでした',
+ displayTitle:'この作品のセリフの出し方',embed:'ゲームの原文を置き換える',cover:'フローティング枠を会話枠に重ねる',untested:'この作品ではまだ原文の置き換えを確かめていません。迷ったらフローティング枠から'}
 };
 export function showLearningMode(state,locale){
  const b=document.querySelector('[data-learning-mode]'),w=words[locale],enabled=state?.learningMode!==false;
@@ -46,7 +49,39 @@ export function mountLearningMode({host,state,locale,change}){
   finally{b.removeAttribute('aria-busy');}
  };
 }
-function dialogChoice({modal,state,locale,esc,api,id,settings=false}){
+/* 2026-12-22 (owner: 「不如启动的时候给个选择是开遮盖框还是原文替换」) how this game's dialogue is shown: replace the game's text, or
+   cover its dialogue box with the reader frame (services/launch-display.cjs keeps it with the work, the same switch Alt+T turns).
+   Asked once, the first time the game starts with learning; 启动选项 on its page changes it. When the library says embedding is not
+   known to work here (embed-status.js), the frame goes first with one line saying why; nothing is picked for the user. */
+const embedReady=kind=>kind==='verified'||kind==='supported';
+function displayRows(w,display,embed){
+ const doubt=!!embed&&!embedReady(embed),order=doubt?['cover','embed']:['embed','cover'];
+ return `<fieldset data-launch-display aria-label="${w.displayTitle}">${order.map(v=>`<label class="launch-row">
+  <input type="radio" name="display" value="${v}" ${v===display.value?'checked':''}><span><strong>${w[v]}</strong></span></label>`).join('')}
+  ${doubt?`<p class="launch-hint">${w.untested}</p>`:''}</fieldset>`;
+}
+/* the question alone, when this launch needs no other choice */
+function displayChoice({modal,locale,esc,title,display,embed}){
+ const w=words[locale],dialog=modal(`<form data-launch-form data-launch-display-only method="dialog">
+  <header><p>${esc(title||'')}</p><h2 id="launch-display-title">${w.displayTitle}</h2></header>
+  ${displayRows(w,display,embed)}
+  <p class="launch-hint">${w.edit}</p>
+  <div class="dialog-actions"><button type="button" class="secondary" data-cancel>${w.cancel}</button>
+  <button type="submit" class="primary mg-btn-primary" disabled><span aria-hidden="true">✦</span>${w.start}</button></div>
+ </form>`);
+ dialog.classList.add('launch-options');
+ dialog.setAttribute('aria-labelledby','launch-display-title');
+ const form=dialog.querySelector('form'),submit=form.querySelector('[type=submit]');
+ for(const r of form.querySelectorAll('[name=display]'))r.onchange=()=>{submit.disabled=false;};
+ form.querySelector('[data-cancel]').onclick=()=>dialog.close();
+ form.querySelector('[name=display]')?.focus({preventScroll:true});
+ return new Promise(resolve=>{
+  let value=null;
+  dialog.addEventListener('close',()=>resolve(value),{once:true});
+  form.onsubmit=event=>{event.preventDefault();value=form.elements.display.value||null;dialog.close();};
+ });
+}
+function dialogChoice({modal,state,locale,esc,api,id,settings=false,display=null,embed=''}){
  const w=words[locale],selected=settings?state.saved?.mode||'ask':state.mode;
  const row=mode=>`<label class="launch-row">
   <input type="radio" name="mode" value="${mode}" ${mode===selected?'checked':''} ${mode==='learn'&&(state.locked||!settings&&!state.learningMode)?'disabled':''}>
@@ -55,6 +90,7 @@ function dialogChoice({modal,state,locale,esc,api,id,settings=false}){
  const dialog=modal(`<form data-launch-form method="dialog">
   <header><p>${esc(state.title)}</p><h2 id="launch-title">${settings?w.options:w.choose}</h2></header>
   <fieldset aria-labelledby="launch-title">${settings?row('ask'):''}${row('learn')}${row('play')}</fieldset>
+  ${display&&(settings?display.available:display.ask)?displayRows(w,display,embed):''}
   <div data-launch-languages hidden></div>
   ${settings?`<p class="launch-hint">${w.reset}</p>`:`<div class="launch-memory">
    <label><input type="checkbox" name="remember">${w.remember}</label><p class="launch-hint">${w.edit}</p></div>`}
@@ -71,8 +107,17 @@ function dialogChoice({modal,state,locale,esc,api,id,settings=false}){
   host.hidden=true;
   if(form.elements.mode.value==='learn')controls=mountLearningLanguages({host,state,locale,esc,api,id});
  }
- for(const mode of form.querySelectorAll('[name=mode]'))mode.onchange=mountLanguages;
- mountLanguages();
+ /* at a launch the display question belongs to learning only and has to be answered before 启动; in 启动选项 it stays to change
+    whatever the launch mode, since a play-only work may still be played with learning later */
+ const pick=form.querySelector('[data-launch-display]'),submit=form.querySelector('[type=submit]');
+ function syncDisplay(){
+  if(!pick)return;
+  pick.hidden=!settings&&form.elements.mode.value==='play';
+  submit.disabled=!settings&&!pick.hidden&&!form.elements.display.value;
+ }
+ for(const mode of form.querySelectorAll('[name=mode]'))mode.onchange=()=>{mountLanguages();syncDisplay();};
+ for(const r of form.querySelectorAll('[name=display]'))r.onchange=syncDisplay;
+ mountLanguages();syncDisplay();
  form.querySelector('[data-cancel]').onclick=()=>dialog.close();
  form.querySelector(':checked')?.focus({preventScroll:true});
  return new Promise(resolve=>{
@@ -80,27 +125,42 @@ function dialogChoice({modal,state,locale,esc,api,id,settings=false}){
   dialog.addEventListener('close',()=>{controls?.dispose();resolve(value);},{once:true});
   form.onsubmit=event=>{
    event.preventDefault();
-   value={mode:form.elements.mode.value,...controls?.read(),remember:settings||form.elements.remember.checked};
+   value={mode:form.elements.mode.value,...controls?.read(),remember:settings||form.elements.remember.checked,display:pick&&!pick.hidden&&form.elements.display.value||''};
    dialog.close();
   };
  });
 }
-export async function chooseLaunch({id,api,modal,locale,esc,force=false,settings=false}){
+/* embed: this game's embed-status kind (verified, supported, pending, …), '' when the caller does not know it */
+export async function chooseLaunch({id,api,modal,locale,esc,force=false,settings=false,embed=''}){
+ /* an unreadable answer stops the launch with its reason (launch-feedback.js): a first learning launch never goes on unasked */
+ const displayState=()=>api('launch_display',{id});
  if(!settings&&!force){
   const quick=await api('launch_options',{id});
-  if(!quick.ask)return quick.saved?.mode===quick.mode?quick.saved:{mode:quick.mode};
+  if(!quick.ask){
+   const choice=quick.saved?.mode===quick.mode?quick.saved:{mode:quick.mode};
+   if(choice.mode!=='learn')return choice;
+   const display=await displayState();
+   if(!display?.ask)return choice;
+   const picked=await displayChoice({modal,locale,esc,title:quick.title,display,embed});
+   if(!picked)return null;
+   await api('launch_display_save',{id,display:picked});
+   return choice;
+  }
  }
- const state=await api('launch_options',{id,includeScripts:true});
- const result=await dialogChoice({modal,state,locale,esc,api,id,settings});
+ /* only learning needs the display: an unreadable answer stops a learning start once the user picks it, never a play-only one */
+ const [state,display]=await Promise.all([api('launch_options',{id,includeScripts:true}),displayState().then(value=>({value}),error=>({error}))]);
+ const result=await dialogChoice({modal,state,locale,esc,api,id,settings,display:display.value,embed});
  if(!result)return null;
- const {remember,...choice}=result;
+ const {remember,display:picked,...choice}=result;
+ if(display.error&&!settings&&choice.mode==='learn')throw display.error;
+ if(picked&&picked!==display.value?.value)await api('launch_display_save',{id,display:picked});
  if(remember){
   const saved=await api('launch_options_save',{id,...choice});
   document.dispatchEvent(new CustomEvent('megulit-launch-options',{detail:{id,saved}}));
  }
  return choice;
 }
-export function mountLaunchSettings({host,id,api,modal,locale,esc,icon,toast}){
+export function mountLaunchSettings({host,id,api,modal,locale,esc,icon,toast,embed=''}){
  const w=words[locale],b=document.createElement('button');
  b.type='button';b.dataset.launchSettings='';b.setAttribute('aria-haspopup','dialog');
  b.innerHTML=`${icon('settings')}<span>${w.options}</span><small></small>`;
@@ -112,7 +172,7 @@ export function mountLaunchSettings({host,id,api,modal,locale,esc,icon,toast}){
  };
  api('launch_options',{id}).then(state=>{if(!revision)paint(state);}).catch(()=>{});
  b.onclick=async()=>{
-  try{await chooseLaunch({id,api,modal,locale,esc,settings:true});}
+  try{await chooseLaunch({id,api,modal,locale,esc,settings:true,embed});}
   catch{toast(w.failed);}
  };
  const changed=e=>{if(e.detail.id===id){revision++;paint(e.detail.saved);}};

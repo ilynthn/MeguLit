@@ -31,7 +31,7 @@
        ('' = taken from the game's box) and opacity %. coverFrameX/Y: how far the user moved the frame of those two looks, % of the game window (dragged, or the sliders in Alt+T); coverFrameW/H: the size the user gave that frame by its edges, % of the game window, 0 = the size of the scene's box; 原位换字 lies on the game's own rows and does not move. */
     /* 2026-12-22 悬浮框 looks: coverFrameFrost = how much the glass and paper looks blur the game under them (px, 20 as before),
        coverFrameCorner = their corner (px; 0 = the game box's shape or the rounded panel as before), coverFrameEdge = the light rim */
-    coverFrame:false,coverFrameLook:'',coverFrameBlur:24,coverFrameDim:60,coverFrameTint:'',coverFrameAlpha:80,coverFrameFrost:20,coverFrameCorner:0,coverFrameEdge:true,coverFrameX:0,coverFrameY:0,coverFrameW:0,coverFrameH:0,
+    coverFrame:false,coverFrameSource:'',coverFrameLook:'',coverFrameBlur:24,coverFrameDim:60,coverFrameTint:'',coverFrameAlpha:80,coverFrameFrost:20,coverFrameCorner:0,coverFrameEdge:true,coverFrameX:0,coverFrameY:0,coverFrameW:0,coverFrameH:0,
     japaneseFont:'notoSansJP', japaneseFontSource:'game', chineseFont:'notoSansSC', rubyFont:'notoSansJP', englishFont:'inherit',
     englishEnabled:false, englishSize:34, englishSpacingPx:0, englishBold:false,
     englishOutline:true, englishOutlineColor:'#ffffff', englishOutlineWidth:1,
@@ -99,7 +99,7 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
     result.rubyOutline=value.rubyOutline!==false;for(const key of ['japaneseOutlineColor','chineseOutlineColor','rubyOutlineColor','englishOutlineColor'])if(/^#[0-9a-f]{6}$/i.test(value[key]))result[key]=value[key];
     if(['blend','blur'].includes(value.maskStyle))result.maskStyle=value.maskStyle;
     if(['frame','blend'].includes(value.waitCoverStyle))result.waitCoverStyle=value.waitCoverStyle;
-    result.coverFrame=value.coverFrame===true;
+    result.coverFrame=value.coverFrame===true;result.coverFrameSource=value.coverFrameSource==='user'?'user':'';
     if(['blend','blur','panel','paper'].includes(value.coverFrameLook))result.coverFrameLook=value.coverFrameLook;
     result.coverFrameEdge=value.coverFrameEdge!==false;
     if(/^#[0-9a-f]{6}$/i.test(value.coverFrameTint))result.coverFrameTint=value.coverFrameTint;
