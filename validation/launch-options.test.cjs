@@ -112,7 +112,8 @@ test('play-only service launch stops existing reading first, never injects or st
  const edit=store.openStore(root);
  edit.prepare('UPDATE games SET original=? WHERE id=?').run(JSON.stringify({library:{localeMode:'japanese'}}),'plain');
  edit.close();
- runtime.library=()=>({locale:{async launch(file,settings){started.push({file,playOnly:settings.playOnly});return {gamePid:42};}}});
+ let helper=true;
+ runtime.library=()=>({locale:{async ensure(){if(!helper)throw Error('LOCALE_EMULATOR_DOWNLOAD_FAILED');},async launch(file,settings){started.push({file,playOnly:settings.playOnly});return {gamePid:42};}}});
  await dispatch({action:'launch_options_save',id:'plain',mode:'play'},runtime);
  await dispatch({action:'learning_mode',enabled:true},runtime);
  assert.equal(log.filter(([s])=>s==='anki').length,1);
@@ -122,6 +123,30 @@ test('play-only service launch stops existing reading first, never injects or st
  runtime.autoAnki();
  assert.deepEqual(log.filter(([s])=>forbidden.includes(s)),[]);
  assert.deepEqual(fs.readdirSync(dir),['story.exe']);
+ // The library shows a scanned game as 转区 on. Its launch must start that way before the user ever touches the switch.
+ const scanned=store.openStore(root);
+ scanned.prepare('UPDATE games SET original=? WHERE id=?').run(JSON.stringify({library:{localeJapanese:true}}),'plain');
+ scanned.close();
+ {const shown=store.openStore(root);try{assert.equal(store.games(shown,root).find(g=>g.id==='plain').localeMode,'japanese');}finally{shown.close();}}
+ const before=started.length;
+ await launch();
+ assert.deepEqual(started.slice(before),[{file:exe,playOnly:true}],'a scanned Japanese game starts in the Japanese environment');
+ // The recommendation never stops a launch: without the locale helper the game starts as it did before, and a copy
+ // switched to its Chinese version does not take the recommendation at all.
+ helper=false;await launch();helper=true;
+ assert.deepEqual(started.at(-1),{file:exe,args:[],cwd:dir,env:null},'no helper: the scanned game still starts');
+ {const zh=store.openStore(root);zh.prepare('UPDATE games SET original=? WHERE id=?').run(JSON.stringify({library:{localeJapanese:true,localeMode:'',contentLanguage:'zh'}}),'plain');
+  try{assert.equal(store.games(zh,root).find(g=>g.id==='plain').localeMode,'auto');}finally{zh.close();}}
+ await launch();
+ assert.deepEqual(started.at(-1),{file:exe,args:[],cwd:dir,env:null},'the Chinese version starts directly');
+ const direct=store.openStore(root);
+ direct.prepare('UPDATE games SET original=? WHERE id=?').run(JSON.stringify({library:{localeJapanese:true,localeMode:'off'}}),'plain');
+ direct.close();
+ await launch();
+ assert.deepEqual(started.at(-1),{file:exe,args:[],cwd:dir,env:null},'the user switched it off');
+ const again=store.openStore(root);
+ again.prepare('UPDATE games SET original=? WHERE id=?').run(JSON.stringify({library:{localeMode:'japanese'}}),'plain');
+ again.close();
  await dispatch({action:'launch_prepare',id:'plain',mode:'learn'},runtime);
  assert.equal(runtime.libraryOnly(),false);
  runtime.autoAnki();
