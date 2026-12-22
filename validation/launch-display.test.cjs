@@ -56,6 +56,23 @@ test('the display answer is the work’s own cover switch, kept beside its other
  assert.equal(fs.readFileSync(profilesFile(root),'utf8'),'{broken');
 });
 
+test('a new work answered only for its display still starts its text at the new-work place, not the built-in one',async t=>{
+ const {root,db,exe}=setup(t,'launch-display-place-');
+ const display=require('../services/launch-display.cjs'),key=await require('../core/auto-profile.cjs').exeKey(root,exe);
+ const {GameStyleSync}=require('../core/game-style-sync.cjs'),config=path.dirname(profilesFile(root));
+ const placeOf=()=>{const sync=new GameStyleSync({config},()=>{});sync.profileKey=key;const p=sync.effective(sync.profiles[key]);return {x:p.x,y:p.y,width:p.width};};
+ const fresh=placeOf();
+ assert.deepEqual(fresh,{x:20,y:76,width:60},'a work with no settings starts at the new-work place');
+ for(const pick of ['cover','embed']){
+  await display.save(db,root,'moon',pick);
+  assert.deepEqual(placeOf(),fresh,pick+': answering the display question does not count as a saved text place');
+ }
+ /* a work whose text the user did place keeps it */
+ const doc=readProfiles(root);doc.entries[key].prefs={...doc.entries[key].prefs,x:7,y:81,width:70};doc.entries[key].positionSavedAt=1;
+ fs.writeFileSync(profilesFile(root),JSON.stringify(doc));
+ assert.deepEqual(placeOf(),{x:7,y:81,width:70});
+});
+
 test('launching asks once how the dialogue is shown, play-only never asks, and 启动选项 changes it',async t=>{
  let chromium;
  try{({chromium}=require('./helpers/playwright.cjs'));}catch{return t.skip('playwright-core unavailable');}
@@ -67,7 +84,7 @@ test('launching asks once how the dialogue is shown, play-only never asks, and �
   cover:origin+'/assets/default-background-dark.webp',lastPlayedAt:Math.floor(Date.now()/1000)};
  const home=store.home(db,root);
  home.games=[game];
- const browser=await chromium.launch({channel:'msedge',headless:true});
+ const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
  try{
   const page=await browser.newPage({viewport:{width:1920,height:1080},reducedMotion:'reduce'});
   page.setDefaultTimeout(20000);
@@ -197,6 +214,33 @@ test('launching asks once how the dialogue is shown, play-only never asks, and �
   await options.waitFor({state:'detached'});
   assert.deepEqual(saves(),['cover','embed','cover']);
   assert.equal(readProfiles(root).entries[key].prefs.coverFrame,true);
+
+  /* a work kept to play-only: a launch never asks, but 启动选项 still shows the display choice and changes it */
+  choices.save(db,root,'moon',{mode:'play'});
+  if(!await page.locator('[data-launch-settings]').isVisible())await page.locator('[data-dh-menu=settings] summary').click();
+  await page.locator('[data-launch-settings]').click();
+  await options.waitFor();
+  assert.equal(await options.locator('[name=mode]:checked').inputValue(),'play');
+  assert.ok(await pick.isVisible(),'the display choice stays in 启动选项 for a play-only work');
+  assert.equal(await pick.locator('[name=display]:checked').inputValue(),'cover');
+  await pick.locator('[value=embed]').check();
+  await submit.click();
+  await options.waitFor({state:'detached'});
+  assert.deepEqual(saves(),['cover','embed','cover','embed']);
+  assert.deepEqual(await display.state(db,root,'moon'),{available:true,ask:false,value:'embed'});
+  assert.equal(choices.get(db,root,'moon').saved?.mode,'play','still play-only');
+
+  /* the answer cannot be read: the launch stops and says why, it does not go on unasked */
+  choices.save(db,root,'moon',{mode:'learn'});
+  fs.writeFileSync(profilesFile(root),'{broken');
+  const before=calls.filter(r=>r.action==='launch').length;
+  await page.evaluate(()=>{document.querySelector('#toast').textContent='';});
+  await play.click();
+  await page.waitForFunction(()=>document.querySelector('#toast')?.textContent);
+  assert.equal(await page.locator('#toast').innerText(),'读取这部游戏的台词显示方式失败，游戏没有启动。请检查设置文件后重试');
+  assert.equal(await options.count(),0);
+  assert.equal(calls.filter(r=>r.action==='launch').length,before,'nothing started');
+  assert.equal(await play.isDisabled(),false,'the button can be pressed again');
 
   /* the same words in English and Japanese */
   for(const [locale,rows,title] of [['en',['Show a floating box over the game’s dialogue box','Replace the game’s text'],'How should this game’s dialogue show?'],

@@ -4,7 +4,8 @@
    game is first started with learning on, and changed later under 启动选项 on its page. The pick is the work's own cover-mode
    switch, the one Alt+T turns (game-style-profiles.json, entries[<exe key>].prefs.coverFrame), so a change in either place is the
    same setting; coverFrameSource 'user' only records that the user answered, so the question is not asked again. A frame the user
-   turned on in Alt+T counts as answered too. The program never picks: nothing here runs without the user's click. */
+   turned on in Alt+T counts as answered too, and turning the switch there, on or off, marks it answered (gal.js currentForm).
+   A display-only entry is not a placed one: the work still starts at the new-work place (game-profile.js capsuleOnly). The program never picks: nothing here runs without the user's click. */
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const DISPLAYS=['embed','cover'];
 const file=root=>path.join(root,'data','config','game-style-profiles.json');

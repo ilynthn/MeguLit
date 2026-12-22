@@ -107,11 +107,12 @@ function dialogChoice({modal,state,locale,esc,api,id,settings=false,display=null
   host.hidden=true;
   if(form.elements.mode.value==='learn')controls=mountLearningLanguages({host,state,locale,esc,api,id});
  }
- /* the display question belongs to learning only; at a launch it has to be answered before 启动 */
+ /* at a launch the display question belongs to learning only and has to be answered before 启动; in 启动选项 it stays to change
+    whatever the launch mode, since a play-only work may still be played with learning later */
  const pick=form.querySelector('[data-launch-display]'),submit=form.querySelector('[type=submit]');
  function syncDisplay(){
   if(!pick)return;
-  pick.hidden=form.elements.mode.value==='play';
+  pick.hidden=!settings&&form.elements.mode.value==='play';
   submit.disabled=!settings&&!pick.hidden&&!form.elements.display.value;
  }
  for(const mode of form.querySelectorAll('[name=mode]'))mode.onchange=()=>{mountLanguages();syncDisplay();};
@@ -131,7 +132,8 @@ function dialogChoice({modal,state,locale,esc,api,id,settings=false,display=null
 }
 /* embed: this game's embed-status kind (verified, supported, pending, …), '' when the caller does not know it */
 export async function chooseLaunch({id,api,modal,locale,esc,force=false,settings=false,embed=''}){
- const displayState=()=>api('launch_display',{id}).catch(()=>null);
+ /* an unreadable answer stops the launch with its reason (launch-feedback.js): a first learning launch never goes on unasked */
+ const displayState=()=>api('launch_display',{id});
  if(!settings&&!force){
   const quick=await api('launch_options',{id});
   if(!quick.ask){

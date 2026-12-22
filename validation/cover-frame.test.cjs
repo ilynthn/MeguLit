@@ -472,6 +472,25 @@ test('Alt+T opened straight on 内嵌: the looks have their names and the picked
  assert.deepEqual(c.names,['その場で差し替え','背景ぼかし','ガラスパネル']);assert.match(c.desc,/ぼか/,'ja: '+c.desc);
 });
 
+/* 2026-12-22 the switch turned in Alt+T is the user's answer to how the work's dialogue is shown (services/launch-display.cjs): turned
+   off, the work was saved with only coverFrame false and the next learning launch asked again, as if never answered */
+test('Alt+T cover switch turned off or on is saved as the user\'s answer, so a learning launch does not ask again',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t);
+ await prefs(page,{coverFrame:true,coverFrameSource:''});
+ const saved=()=>page.evaluate(()=>{const s=window.__sent.filter(m=>m.type==='galConfigure').at(-1)?.settings;return s&&{coverFrame:s.coverFrame,coverFrameSource:s.coverFrameSource};});
+ const asks=async()=>require('../services/launch-display.cjs').displayOf(await saved())==='';
+ const turnAndSave=async()=>{
+  await page.evaluate(()=>document.querySelector('.megulit-cn-dialog[open] [name=galCoverFrame]').click());await settle(page);
+  await page.evaluate(()=>document.querySelector('.megulit-cn-dialog[open] footer button[type=submit]').click());await settle(page);
+ };
+ await openOnMask(page);
+ await turnAndSave();
+ assert.deepEqual(await saved(),{coverFrame:false,coverFrameSource:'user'},'turned off: saved as answered');
+ assert.equal(await asks(),false,'the next learning launch does not ask');
+ await turnAndSave();
+ assert.deepEqual(await saved(),{coverFrame:true,coverFrameSource:'user'},'turned on again: still answered');
+});
+
 /* 2026-12-19 live test (owner, 素晴らしき日々): on a game without its box the frame was as wide as the line on screen when the box was
    found: a short first line made a small block, the next longer line ran out of it, and it changed size from scene to scene */
 test('cover mode on a box found from a short line: the frame spans the box as far from the right edge as from the left, the same on every scene',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
