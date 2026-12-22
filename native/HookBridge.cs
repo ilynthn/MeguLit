@@ -2029,10 +2029,13 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
    write(0,false);File.WriteAllText(Path.Combine(dir,"data.xp3"),"");if(!KrkrPackage(exe))return false;File.Delete(Path.Combine(dir,"data.xp3"));Directory.CreateDirectory(Path.Combine(dir,"data"));File.WriteAllText(Path.Combine(dir,"data","startup.tjs"),"");return KrkrPackage(exe);}finally{try{Directory.Delete(dir,true);}catch{}}}
  // Loaded like the scene capture: only into games with a KiriKiri package (KrkrPackage); failures are only logged.
  static void KrkrText(string bit,string loader,string[] args){try{string dll=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"MeguLitKrkr"+bit+".dll");/* E321 (user, 2026-11-10: ライムライト never switched to page layout and nothing said why) *//* 64-bit KiriKiri Z games get MeguLitKrkr64.dll (same source, native/krkrtext/build.cmd). */if(!File.Exists(dll)){Diagnostic("krkr positions unavailable: "+Path.GetFileName(dll)+" missing");return;}string exe=BoundExe();
-  if(KrkrWaitForProfile(bit,loader,args))return;
-  /* draw.krkrAnyPackage: any KiriKiri package (KrkrPackage); else, as always, .xp3 archives next to the program */
-  if(ProfileKrkrAnyPackage){if(exe==""||!KrkrPackage(exe)){Diagnostic("krkr positions skipped: no KiriKiri package at "+(exe==""?"(unbound)":Path.GetFileName(exe)));return;}}
-  else if(exe==""||Directory.GetFiles(Path.GetDirectoryName(exe),"*.xp3").Length==0){Diagnostic("krkr positions skipped: no .xp3 next to "+(exe==""?"(unbound)":Path.GetFileName(exe)));return;}
+  /* no KiriKiri package by either rule below: not a KiriKiri game, nothing to choose and nothing to wait for */
+  if(exe==""||!KrkrPackage(exe)){Diagnostic("krkr positions skipped: no KiriKiri package at "+(exe==""?"(unbound)":Path.GetFileName(exe)));return;}
+  /* 2026-12-22 the package names the engine of a game the library had none for (core/hook-native.cjs hookEnginePackage): its profile,
+     remade for KiriKiri, can then settle. The engine's own name (ToMe_CHARS engine=krkr) only comes from the DLL loaded below. */
+  if(KrkrWaitForProfile(bit,loader,args)){Emit(new{type="hookEnginePackage",engine="krkr"});return;}
+  /* draw.krkrAnyPackage: any KiriKiri package (KrkrPackage, above); else, as always, .xp3 archives next to the program */
+  if(!ProfileKrkrAnyPackage&&Directory.GetFiles(Path.GetDirectoryName(exe),"*.xp3").Length==0){Diagnostic("krkr positions skipped: no .xp3 next to "+Path.GetFileName(exe));return;}
   KrkrStdEvent(bit);BindKrkrWheel();PageDll(dll,"MeguLitKrkr-","KRKR",loader,args);}catch(Exception e){Diagnostic("krkr positions skipped: "+e.Message);}}
  /* 2026-12-22 the package rule and the stdcall event are chosen once, for the game's life: only from a settled profile (MeguLit sends
     profileSettled once the profile is this game's and, for an uncalibrated one, made with the exe hash: core/hook-native.cjs

@@ -57,8 +57,8 @@ test('the native side: every new path stands behind its switch',()=>{
  assert.match(hb,/if\(ProfileLabelRecheck&&!wasSelected&&!chosenHere&&/,'a stream chosen on its own text: only with source.labelRecheck');
  assert.match(hb,/if\(!ProfileEngineResync\)try\{if\(want\)hide\.Set\(\);else hide\.Reset\(\);\}catch\{\}/,'main: the event follows the wanted state when it changes');
  assert.match(hb,/if\(ProfileEngineResync\)EngineHideKeep\(hide,want\);/,'hide.engineResync: at every sample');
- assert.match(hb,/if\(ProfileKrkrAnyPackage\)\{if\(exe==""\|\|!KrkrPackage\(exe\)\)/,'draw.krkrAnyPackage: any package');
- assert.match(hb,/else if\(exe==""\|\|Directory\.GetFiles\(Path\.GetDirectoryName\(exe\),"\*\.xp3"\)\.Length==0\)/,'main: .xp3 next to the program');
+ assert.match(hb,/if\(exe==""\|\|!KrkrPackage\(exe\)\)\{Diagnostic\("krkr positions skipped: no KiriKiri package at /,'draw.krkrAnyPackage: any package');
+ assert.match(hb,/if\(!ProfileKrkrAnyPackage&&Directory\.GetFiles\(Path\.GetDirectoryName\(exe\),"\*\.xp3"\)\.Length==0\)/,'main: .xp3 next to the program');
  assert.match(hb,/static void KrkrStdEvent\(string bit\)\{if\(!ProfileKrkrStdcall\|\|bit!="32"/,'draw.krkrStdcall: the event exists only when asked');
  assert.match(dll,/if \(!exporter && why == OtherInterface && HandOverWanted\(\) && HandOver\(\)\) return 0;/);
  assert.match(dll,/L"Local\\\\MeguLitKrkrStd-%lu"/);
