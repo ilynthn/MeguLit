@@ -164,7 +164,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   const ref=region=>region?b.gameReferenceRect?.(region,client):null;
   let r=ref(prof('coverFrameArea')),source='area';
   if(!r){const p=pageText(client);if(p){r=p;source='page';}}
-  if(!r){const d=ref(prof('dialogueArea'));if(d){const px=Math.max(12,client.width*.02),py=Math.max(8,client.height*.03);r={left:d.left-px,top:d.top-py,right:d.right+px,bottom:d.bottom+py,scale:d.scale};source='dialogue';}}
+  if(!r){const d=ref(b.textPlaceDialogueArea?.()||prof('dialogueArea'));if(d){const px=Math.max(12,client.width*.02),py=Math.max(8,client.height*.03);r={left:d.left-px,top:d.top-py,right:d.right+px,bottom:d.bottom+py,scale:d.scale};source='dialogue';}}
   if(!r&&found){r={left:client.left+client.width*found.x/found.cw,top:client.top+client.height*found.y/found.ch,
    right:client.left+client.width*(found.x+found.width)/found.cw,bottom:client.top+client.height*(found.y+found.height)/found.ch,scale:1};source='found';}
   if(!r){const p=prefs(),num=(v,d)=>Number.isFinite(Number(v))?Number(v):d,x=num(p.x,4),y=num(p.y,70),w=num(p.width,92),h=num(p.height,27);

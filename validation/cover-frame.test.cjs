@@ -868,3 +868,19 @@ test('cover mode on a game read line by line (ADV): the frame and the line are a
  assert.equal(await page.evaluate(()=>document.querySelectorAll('.megulit-island-page').length),0,'no page reader');
  assert.ok(inside(v.hit,{x:v.lineBox.x,y:v.lineBox.y,width:v.lineBox.width,height:v.lineBox.height})||v.lineAbove,'the line lies in the frame');
 });
+
+/* 2026-12-22 live test (ピオフィオーレの晩鐘 -Ricordo- (晚钟物语), Artemis: the engine hands over each line with where its box lies,
+   hookSourceLayout, and MeguLit hides the game's text): 玻璃面板 lay as a bar over the speaker's name plate, then on the reader's own
+   text box, while the reader's Japanese stood on the game's text in the box below. The frame took only the profile's dialogueArea and
+   else asked the bridge to find the box from the text on screen, which MeguLit had hidden. The frame lies where the reader lays its
+   line: the game's box for the line on screen. */
+test('cover mode on a game whose engine tells where its box is: the frame lies on that box, and the bridge is not asked to find it',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t);
+ const layout={client:[1280,720],x:355,y:541,w:815,h:150};
+ await page.evaluate(([jp,layout])=>window.__megulitChinese.galStatus({hookActive:true,dialogVisible:true,hookSequence:6,hookSourceOrigin:'live',hookSource:jp,hookSourceLayout:layout}),[JP,layout]);
+ await prefs(page,{coverFrame:true,coverFrameLook:'blur'});
+ const v=await seen(page),a=await asked(page);
+ assert.equal(v.visible,true,'the frame shows at once');
+ assert.ok(v.hit.left<=355&&v.hit.right>=1170&&v.hit.top<=541&&v.hit.top>=500&&v.hit.bottom>=691,'on the box the engine told '+JSON.stringify(v.hit));
+ assert.ok(!a||a.locate!==true,'the bridge is not asked to find a box from text MeguLit hides '+JSON.stringify(a));
+});
