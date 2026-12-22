@@ -83,6 +83,16 @@ test('release names: a mark a list adds tells the edition and leaves the work na
   assert.deepEqual([plain.title, plain.language ?? null], ['サンプル作品 原典', null]);
 });
 
+test('folder names compared when switching to Japanese: a mark written with capital letters is dropped like any other', t => {
+  const saved = config.current;
+  t.after(() => { config.current = saved; });
+  const { workName } = require('../services/cn-version-guide.cjs');
+  config.current = config.compose({ packs:[{ marks:{ original:['ORIG'], translated:['译制'] } }] });
+  assert.equal(workName('Sample Game ORIG'), workName('Sample Game'));
+  assert.equal(workName('サンプル作品 译制'), workName('サンプル作品'));
+  assert.notEqual(workName('Original Game'), workName('inal Game'), 'a word that only contains a mark stays');
+});
+
 /* 内置规则里没有的旧标记词由本机清单补上：这里用中性的假词。原版词在名字后面或开头的方括号里都读成原版，中文版词在尾部也一样
    拿掉；作品名和 keys 都和不带标记的同一部作品一致，在线结果不会被拆成两组 */
 const FAKE = { original:['原装', 'oldjp'], translated:['译制'] };

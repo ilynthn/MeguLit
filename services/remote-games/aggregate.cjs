@@ -167,9 +167,11 @@ function workPage(href) { const route = siteRules.route(href); return route && r
    and of those the game rather than a patch, CG pack or save: the largest */
 const EXTRA = /补丁|補丁|存档|存檔|全cg|cg包|攻略|原声|原聲|壁纸|\b(?:patch|save|ost|fix)\b/i;
 function pickResource(resources, translated) {
-  const want = translated ? 'translated' : 'original';
-  const rank = r => r.tags?.includes(want) ? 0 : 1;
-  return resources.filter(r => !EXTRA.test(r.name) && !r.tags?.includes(translated?'original':'translated')).sort((a, b) => rank(a) - rank(b) || (b.size || 0) - (a.size || 0))[0] || null;
+  /* a row's tags are the rules' [{ kind }] (site-rules.cjs fields) */
+  const has = (r, kind) => !!r.tags?.some(t => t.kind === kind);
+  const want = translated ? 'translated' : 'original', other = translated ? 'original' : 'translated';
+  const rank = r => has(r, want) ? 0 : 1;
+  return resources.filter(r => !EXTRA.test(r.name) && !has(r, other)).sort((a, b) => rank(a) - rank(b) || (b.size || 0) - (a.size || 0))[0] || null;
 }
 /* a work-page result (2026-12-19 店主：点了就在后台直接下载，不露网页、不跳浏览器): the site's connection is reused or added,
    the work's resources are read in the background session, the one that fits is picked and its first file (split archives bring
