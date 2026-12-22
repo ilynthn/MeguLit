@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 本机签名组件（services/site-code.cjs）：按入口写的读取代码不在仓库里，由用户数据目录 data/site-code/ 下签过名的组件提供，
+   沿用适配组件的签名校验。每个场景在独立的 MEGULIT_ROOT 里起一个新进程，走应用的真实入口（游戏库连接窗口的站点列表、
+   小说漫画来源列表和浏览）。组件用测试自己生成的密钥签名；进程里按测试密钥重新读一次来源配置。 */
+const test = require('node:test'), assert = require('node:assert/strict');
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const { key, install } = require('./helpers/site-code-pack.cjs');
+const REPO = path.join(__dirname, '..');
+const STORES = ['steam', 'dlsite', 'fanza', 'gog'];
+const BUILT_IN_BOOKS = JSON.parse(fs.readFileSync(path.join(REPO, 'services', 'novel', 'source', 'presets.json'), 'utf8'))
+  .flatMap(s => (s.languages || [s.language]).map(l => s.id + '-' + l));
+
+const signer = key('t1'), retired = key('t0');
+const KEYS = [signer.entry, { ...retired.entry, revoked: true }];
+const dataPack = (extra = {}) => ({
+  version:1, name:'example',
+  sites:[{ id:'files-a', name:{ zh:'示例站', en:'Example', ja:'サンプル' }, group:'galgame', hosts:['files-a.invalid'] }],
+  indexes:[{ id:'files-a', hosts:['files-a.invalid'], root:'/files', directories:['pub'],
+    listing:{ field:'inode', folder:'folder', file:'file' }, downloads:{ pub:'https://files-a.invalid/' }, intervalMs:1000 }],
+  books:[{ id:'comics-a', name:'Comics A', kind:'comic', language:'ja', api:'https://comics-a.invalid/' },
+    { id:'novels-a', name:'Novels A', kind:'novel', language:'ja', api:'https://novels-a.invalid/' }],
+  ...extra
+});
+function home(t, data = dataPack()) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'site-code-'));
+  t.after(() => fs.rmSync(root, { recursive:true, force:true }));
+  fs.mkdirSync(path.join(root, 'data', 'site-packs'), { recursive:true });
+  fs.writeFileSync(path.join(root, 'data', 'site-packs', 'a.json'), JSON.stringify(data));
+  return root;
+}
+/* what a fresh MeguLit process on this data folder shows: the game library's sites and the problems it lists under them, the
+   novel and comic sources, and what browsing the test comic source finds */
+function look(root) {
+  const code = `
+    const config=require('./services/source-config.cjs');
+    config.current=config.read(process.env.MEGULIT_ROOT,{keys:JSON.parse(process.env.TEST_SITE_CODE_KEYS)});
+    const crypt=(op,v)=>Buffer.from(v,op==='seal'?'utf8':'base64').toString(op==='seal'?'base64':'utf8');
+    const {RemoteGames}=require('./services/remote-games/index.cjs');
+    const presets=require('./services/novel/source/presets.cjs');
+    const app=new RemoteGames(process.env.MEGULIT_ROOT,{crypt,openSite:()=>{}});
+    (async()=>{
+      const sites=await app.handle({operation:'sites'});
+      const ctx={root:process.env.MEGULIT_ROOT};
+      const books=await presets.dispatch({operation:'status'},ctx);
+      await presets.dispatch({operation:'accept'},ctx);
+      let found=null;
+      try { found=(await presets.dispatch({operation:'browse',site:'comics-a-ja',query:'鬥'},ctx)).items.map(i=>i.title); } catch(e) { found=e.message; }
+      console.log(JSON.stringify({sites:sites.sites.map(s=>[s.id,s.connect]),problems:sites.packProblems,books:books.sites.map(s=>s.key),found}));
+    })().catch(e=>{console.error(e);process.exit(1);});`;
+  const run = spawnSync(process.execPath, ['-e', code], { cwd:REPO, encoding:'utf8', windowsHide:true,
+    env:{ ...process.env, MEGULIT_ROOT:root, TEST_SITE_CODE_KEYS:JSON.stringify(KEYS) } });
+  assert.equal(run.status, 0, run.stderr);
+  return { ...JSON.parse(run.stdout.trim().split('\n').at(-1)), stderr:run.stderr };
+}
+const SITES = [...STORES.map(id => [id, false]), ['files-a', true]];
+/* a refused component: the app keeps going with the built-in stores and the data list, and says which component and why */
+function refused(seen, reason, dir = 'test-readers') {
+  assert.deepEqual(seen.sites, SITES, '数据清单照常');
+  assert.deepEqual(seen.books, BUILT_IN_BOOKS, '没有组件的读取器，只有内置来源');
+  assert.equal(seen.found, 'NOVEL_SOURCE_FAILED');
+  assert.deepEqual(seen.problems, [{ file:'site-code/' + dir, error:'SITE_CODE ' + reason }]);
+  assert.match(seen.stderr, new RegExp('\\[site-code\\] ignored site-code/' + dir + ': SITE_CODE ' + reason));
+}
+
+test('签名有效的组件整包启用：它的来源出现在列表里并能浏览，没有读取器的来源不列出', t => {
+  const root = home(t);
+  install(root, { signer });
+  const seen = look(root);
+  assert.deepEqual(seen.problems, []);
+  assert.deepEqual(seen.sites, SITES);
+  assert.deepEqual(seen.books, [...BUILT_IN_BOOKS, 'comics-a-ja']);
+  assert.deepEqual(seen.found, ['示例作品 斗'], '组件经宿主接口调用文字工具，包内 require 可用');
+});
+
+test('没有签名的组件整包不用', t => {
+  const root = home(t);
+  install(root, { signer, sign:false });
+  refused(look(root), 'UNSIGNED');
+});
+
+test('签名后改动一个字节的组件整包不用', t => {
+  const root = home(t);
+  const dir = install(root, { signer });
+  const file = path.join(dir, 'lib', 'titles.cjs'), bytes = fs.readFileSync(file);
+  bytes[bytes.indexOf('示')] ^= 1;
+  fs.writeFileSync(file, bytes);
+  refused(look(root), 'FILE_CHANGED');
+});
+
+test('用已撤销的密钥签名的组件整包不用', t => {
+  const root = home(t);
+  install(root, { signer:retired });
+  refused(look(root), 'REVOKED_KEY');
+});
+
+test('要的宿主接口版本应用里没有的组件整包不用', t => {
+  const root = home(t);
+  install(root, { signer, change:m => ({ ...m, api:2 }) });
+  refused(look(root), 'API_VERSION');
+});
+
+test('实际位置在 data/site-code 之外的组件（联接点）整包不用', t => {
+  const root = home(t);
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'site-code-outside-'));
+  t.after(() => fs.rmSync(outside, { recursive:true, force:true }));
+  const real = install(outside, { signer });
+  fs.mkdirSync(path.join(root, 'data', 'site-code'), { recursive:true });
+  fs.symlinkSync(real, path.join(root, 'data', 'site-code', 'linked'), 'junction');
+  refused(look(root), 'OUTSIDE', 'linked');
+});
+
+test('文件名带 .. 的组件整包不用，也不去读包外的文件', t => {
+  const root = home(t);
+  fs.writeFileSync(path.join(root, 'data', 'escape.cjs'), 'throw Error("read outside")');
+  install(root, { signer, change:m => ({ ...m, files:{ ...m.files, '../escape.cjs':{ size:28, sha256:'0'.repeat(64) } } }) });
+  refused(look(root), 'BAD_PATH');
+});
+
+test('组件的读取器说明入口要带哪些字段：缺字段或带着用不到的字段的清单整份不用', t => {
+  const index = dataPack().indexes[0];
+  for (const [name, entry] of [['directories', { ...index, directories:undefined }], ['downloads', { ...index, downloads:undefined }], ['cover', { ...index, cover:'img.cover' }]]) {
+    const root = home(t, dataPack({ indexes:[entry] }));
+    install(root, { signer });
+    const seen = look(root);
+    assert.deepEqual(seen.sites, STORES.map(id => [id, false]), name);
+    assert.deepEqual(seen.problems, [{ file:'a.json', error:'FORMAT pack.indexes[0].' + name }], name);
+  }
+});
+
+test('宿主接口按版本固定、不可改', () => {
+  const host = require('../services/site-code-host.cjs');
+  assert.deepEqual(host.VERSIONS, [1]);
+  const v1 = host.create(1);
+  assert.deepEqual(Object.keys(v1).sort(), ['api', 'books', 'files', 'remote', 'text', 'webnovel']);
+  assert.ok(Object.isFrozen(v1) && Object.isFrozen(v1.text) && Object.isFrozen(v1.remote.browserFields));
+  assert.throws(() => { v1.text.simplify = () => ''; }, TypeError);
+  assert.equal(v1.text.simplify('鬥'), '斗');
+  assert.equal(v1.remote.error('ADDRESS').message, 'HOSTED_ADDRESS', '和应用自己的连接错误同一套错误码');
+  assert.throws(() => host.create(2));
+});

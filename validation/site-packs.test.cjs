@@ -56,12 +56,13 @@ test('没有扩展清单时只有正版商店入口，小说漫画只有内置�
   assert.deepEqual(seen.books, BUILT_IN_BOOKS);
 });
 
-test('放进扩展清单后，清单里的站接在正版商店后面，能像文件夹一样浏览，小说漫画来源也出现', t => {
+/* 来源的读取代码由本机签名组件提供（site-code.test.cjs）；这里没装组件，清单里的小说漫画来源没有读取器，不列出 */
+test('放进扩展清单后，清单里的站接在正版商店后面，连接能保存；没装读取组件时小说漫画只有内置来源', t => {
   const root = home(t);
   put(root, 'a.json', pack('a'));
   const seen = look(root);
   assert.deepEqual(seen.sites, [...STORES.map(id => [id, false]), ['files-a', true]]);
-  assert.deepEqual(seen.books, [...BUILT_IN_BOOKS, 'comics-a-ja']);
+  assert.deepEqual(seen.books, BUILT_IN_BOOKS);
   const saved = look(root, `await app.handle({operation:'sites_consent',accepted:true});
     require('./services/remote-connections.cjs').save(process.env.MEGULIT_ROOT,{protocol:'site-index',address:'https://files-a.invalid/',name:'files-a.invalid'},crypt);`);
   assert.deepEqual(saved.libraries, [['files-a.invalid', 'site-index']]);
@@ -77,7 +78,7 @@ test('坏的扩展清单整份不用并记下原因，其他清单照常', t => 
   put(root, 'f.json', pack('f', { sites:[{ id:'files-f', name:'F', group:'galgame', hosts:['C:\\Users'] }] }));
   const seen = look(root);
   assert.deepEqual(seen.sites, [...STORES.map(id => [id, false]), ['files-a', true]]);
-  assert.deepEqual(seen.books, [...BUILT_IN_BOOKS, 'comics-a-ja']);
+  assert.deepEqual(seen.books, BUILT_IN_BOOKS);
   for (const file of ['b.json', 'c.json', 'd.json', 'e.json', 'f.json']) assert.match(seen.stderr, new RegExp('ignored ' + file.replace('.', '\\.')), file);
   assert.doesNotMatch(seen.stderr, /ignored a\.json/);
 });
@@ -112,25 +113,24 @@ test('两份清单用同一个规则名定义不同的规则：各站用自己�
   assert.deepEqual(look(root).pages, [['board-a', '/list-a'], ['board-b', '/list-b']]);
 });
 
-test('应用里没有读法的小说来源不出现在来源列表里，漫画照常', t => {
+test('没有读取器的小说漫画来源不出现在来源列表里（有组件读取器的见 site-code.test.cjs）', t => {
   const root = home(t);
   put(root, 'a.json', pack('a', { books:[
     { id:'novels-a', name:'Novels A', kind:'novel', language:'ja', api:'https://novels-a.invalid/' },
     { id:'comics-a', name:'Comics A', kind:'comic', language:'ja', api:'https://comics-a.invalid/' }] }));
-  assert.deepEqual(look(root).books, [...BUILT_IN_BOOKS, 'comics-a-ja']);
+  assert.deepEqual(look(root).books, BUILT_IN_BOOKS);
 });
 
-test('缺读法要用的字段、或带着用不到的字段的站，整份清单不用', t => {
+/* 其余入口要带哪些字段由本机组件的读取器决定，见 site-code.test.cjs */
+test('浏览器入口缺规则、其他入口带着浏览器入口的字段，整份清单不用', t => {
   const root = home(t);
   const base = pack('a').indexes[0];
   put(root, 'a.json', pack('a', { indexes:[{ id:'files-a', hosts:['files-a.invalid'], driver:'browser' }] }));
-  put(root, 'b.json', pack('b', { indexes:[{ ...base, id:'files-b', hosts:['files-b.invalid'], directories:undefined }] }));
-  put(root, 'c.json', pack('c', { indexes:[{ ...base, id:'files-c', hosts:['files-c.invalid'], downloads:undefined }] }));
   put(root, 'd.json', { ...pack('d', { indexes:[{ ...base, id:'files-d', hosts:['files-d.invalid'], rules:'board' }] }), rules:browserPack('d').rules });
   put(root, 'e.json', pack('e'));
   const seen = look(root);
   assert.deepEqual(seen.sites, [...STORES.map(id => [id, false]), ['files-e', true]]);
-  assert.deepEqual(seen.problems.map(p => p.file), ['a.json', 'b.json', 'c.json', 'd.json']);
+  assert.deepEqual(seen.problems.map(p => p.file), ['a.json', 'd.json']);
 });
 
 test('没写语言的小说漫画来源整份清单不用', t => {
