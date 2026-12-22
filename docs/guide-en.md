@@ -31,7 +31,7 @@ It finds your games on the PC and in Steam. When you're not playing, there's a b
 
 <img src="images/readme/game-detail.webp" width="100%" alt="Game detail">
 
-**Bookshelf**: novels and manga together. One search covers local books, public Japanese sources, self-hosted libraries and manga, grouped by volume. EPUB, PDF, TXT and ZIP / CBZ / CBR / RAR / 7Z manga open directly, archives without unpacking
+**Bookshelf**: novels and manga together. One search covers local books, self-hosted libraries and manga, grouped by volume. EPUB, PDF, TXT and ZIP / CBZ / CBR / RAR / 7Z manga open directly, archives without unpacking
 
 <table>
 <tr>
@@ -40,7 +40,7 @@ It finds your games on the PC and in Steam. When you're not playing, there's a b
 </tr>
 </table>
 
-**Discover, book detail and the novel reader**: catalog search, rankings (Shousetsuka ni Narou, Aozora Bunko, official free manga chapters), Japanese originals found by Chinese title, and your own library, read at once or imported; book details show a holographic cover and CN/JP/EN community ratings. Web novels are paired with a Chinese line under each Japanese paragraph (an automatically paired human translation, your own TXT / EPUB / DOCX, or your translation API). Book, scroll and document modes, vertical or horizontal text, 10 reading themes
+**Discover, book detail and the novel reader**: catalog search, rankings (Shousetsuka ni Narou, Aozora Bunko, official free manga chapters), Japanese originals found by Chinese title, and your own library, read at once or imported; book details show a holographic cover and CN/JP/EN community ratings. Web novels are paired with a Chinese line under each Japanese paragraph (your own TXT / EPUB / DOCX, or your translation API). Book, scroll and document modes, vertical or horizontal text, 10 reading themes
 
 <table>
 <tr>

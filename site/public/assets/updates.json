@@ -7,9 +7,9 @@
  },
  {
   "date": "2026-12-16",
-  "text": "1.4.45：新旧版库可预览切换，游戏、小说和漫画一起搜。优化作品详情、下载横幅和书本插图，成长记录移入个人主页。Windows 与 macOS 同版更新",
-  "text_en": "1.4.45: Preview both library layouts, search games and books together, and see progress on your profile. Updated downloads and illustrations for Windows and macOS",
-  "text_ja": "1.4.45：新旧ライブラリの切り替えとゲーム・小説・マンガの一括検索に対応。作品詳細・ダウンロード・挿絵を改善し、成長記録をプロフィールに移しました。Windows・macOS 対応"
+  "text": "1.4.45：新旧版库可预览切换，游戏、小说和漫画一起搜。优化作品详情和书本插图，成长记录移入个人主页。Windows 与 macOS 同版更新",
+  "text_en": "1.4.45: Preview both library layouts, search games and books together, and see progress on your profile. Updated illustrations for Windows and macOS",
+  "text_ja": "1.4.45：新旧ライブラリの切り替えとゲーム・小説・マンガの一括検索に対応。作品詳細・挿絵を改善し、成長記録をプロフィールに移しました。Windows・macOS 対応"
  },
  {
   "date": "2026-12-16",
@@ -37,9 +37,9 @@
  },
  {
   "date": "2026-12-13",
-  "text": "1.4.40：游戏库按系列归合集、引擎识别更准；新增连接管理和统一任务面板；书架统一书源和漫画搜索；新增教程中心和页面引导；浅色主题和设置页重做；Unity、Artemis、TyranoScript V4 选项回想原位显示；修复读档丢句和令牌轮换登出。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
-  "text_en": "1.4.40: the game library groups series into collections with better engine detection; new connection management and task panel; one search for book sources and manga; tutorial center and page tours; light theme and Settings reworked; Unity, Artemis and TyranoScript V4 choices and backlog drawn in place; fixes lost lines after loading and sign-outs during token rotation. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
-  "text_ja": "1.4.40：ゲームライブラリをシリーズごとにまとめ、エンジン判定を改善；接続管理とタスクパネルを追加；本棚の書籍ソースと漫画を一括検索；チュートリアルとページ案内を追加；ライトテーマと設定画面を作り直し；Unity・Artemis・TyranoScript V4 の選択肢とバックログを元の位置に表示；ロード後に台詞が抜ける問題とトークン更新時のログアウトを修正。開発者の環境でのみテスト済みです。問題があれば「情報 → 問題を報告」からお知らせください"
+  "text": "1.4.40：游戏库按系列归合集、引擎识别更准；新增教程中心和页面引导；浅色主题和设置页重做；Unity、Artemis、TyranoScript V4 选项回想原位显示；修复读档丢句和令牌轮换登出。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
+  "text_en": "1.4.40: the game library groups series into collections with better engine detection; tutorial center and page tours; light theme and Settings reworked; Unity, Artemis and TyranoScript V4 choices and backlog drawn in place; fixes lost lines after loading and sign-outs during token rotation. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.40：ゲームライブラリをシリーズごとにまとめ、エンジン判定を改善；チュートリアルとページ案内を追加；ライトテーマと設定画面を作り直し；Unity・Artemis・TyranoScript V4 の選択肢とバックログを元の位置に表示；ロード後に台詞が抜ける問題とトークン更新時のログアウトを修正。開発者の環境でのみテスト済みです。問題があれば「情報 → 問題を報告」からお知らせください"
  },
  {
   "date": "2026-12-11",
@@ -55,9 +55,9 @@
  },
  {
   "date": "2026-12-07",
-  "text": "1.4.37：设置整体重新设计，按用途分组、每页说明管什么，看不出效果的设置都有即时预览；翻译页改成引擎卡片并能试译；个人主页改成独立页面；卡面墙随窗口自适应；Alt+T 外观背景不再「油画感」；修复背景变暗调不亮、网页书源连不上、素晴らしき日々 ～不連続存在～（素晴之日）片头没有译文。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
-  "text_en": "1.4.37: settings redesigned, grouped by purpose with live previews for settings you couldn't see; translation engine cards with a test-translate; the profile is its own page; the card wall fits the window; the Alt+T background no longer looks like an oil painting; fixes for the home background not brightening, website book sources failing to open, and Subarashiki Hibi's opening having no translation. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
-  "text_ja": "1.4.37：設定を全面的に再設計（用途別グループ、効果が見えない項目にリアルタイムプレビュー）、翻訳エンジンをカード化し試し翻訳を追加、プロフィールを独立ページに、カード壁がウィンドウ幅に追従、Alt+T 背景の「油絵のような」劣化を修正、背景の暗さを 0 にしても明るくならない問題・Web 書籍ソースに接続できない問題・素晴らしき日々 ～不連続存在～ の冒頭に訳文が出ない問題を修正"
+  "text": "1.4.37：设置整体重新设计，按用途分组、每页说明管什么，看不出效果的设置都有即时预览；翻译页改成引擎卡片并能试译；个人主页改成独立页面；卡面墙随窗口自适应；Alt+T 外观背景不再「油画感」；修复背景变暗调不亮、素晴らしき日々 ～不連続存在～（素晴之日）片头没有译文。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
+  "text_en": "1.4.37: settings redesigned, grouped by purpose with live previews for settings you couldn't see; translation engine cards with a test-translate; the profile is its own page; the card wall fits the window; the Alt+T background no longer looks like an oil painting; fixes for the home background not brightening, and Subarashiki Hibi's opening having no translation. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.37：設定を全面的に再設計（用途別グループ、効果が見えない項目にリアルタイムプレビュー）、翻訳エンジンをカード化し試し翻訳を追加、プロフィールを独立ページに、カード壁がウィンドウ幅に追従、Alt+T 背景の「油絵のような」劣化を修正、背景の暗さを 0 にしても明るくならない問題・素晴らしき日々 ～不連続存在～ の冒頭に訳文が出ない問題を修正"
  },
  {
   "date": "2026-12-06",
@@ -67,21 +67,21 @@
  },
  {
   "date": "2026-12-06",
-  "text": "1.4.35：设置各页按「常规与外观」重新整理；个人主页去掉空标题栏，账号页分清登录 ID 和昵称；网文阅读页的 ✦ 设置改进右侧侧栏；修复自定义图书源填成为小说家吧时报「要求浏览器验证」；無職転生 - 異世界行ったら本気だす -（无职转生）等网文配上中文版的人工译文和插图。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
-  "text_en": "1.4.35: settings pages reorganised like General & Appearance; no empty title bar on the profile drawer and a clearer login ID on the account page; the novel reader's ✦ settings move into the right sidebar; a syosetu.com custom book source no longer asks for browser verification; web novels such as Mushoku Tensei pair with a Chinese edition for human translations and illustrations. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
-  "text_ja": "1.4.35：設定の各ページを「一般と外観」と同じ構成に整理、プロフィールの空のタイトルバーを削除しアカウントのログイン ID とニックネームを区別、小説リーダーの ✦ 設定を右サイドバーに統合、カスタム書籍ソースに syosetu.com を指定するとブラウザー認証を求められる問題を修正、無職転生 - 異世界行ったら本気だす - などの Web 小説が中国語版と対応し人手翻訳と挿絵を表示"
+  "text": "1.4.35：设置各页按「常规与外观」重新整理；个人主页去掉空标题栏，账号页分清登录 ID 和昵称；网文阅读页的 ✦ 设置改进右侧侧栏。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
+  "text_en": "1.4.35: settings pages reorganised like General & Appearance; no empty title bar on the profile drawer and a clearer login ID on the account page; the novel reader's ✦ settings move into the right sidebar. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.35：設定の各ページを「一般と外観」と同じ構成に整理、プロフィールの空のタイトルバーを削除しアカウントのログイン ID とニックネームを区別、小説リーダーの ✦ 設定を右サイドバーに統合"
  },
  {
   "date": "2026-12-06",
-  "text": "1.4.34：书架重做（统一搜索、筛选面板、下载管理器）；「发现」直接导入书架、配对全自动；网文阅读页做成书，三种阅读模式、插图、10 套阅读主题；书籍详情加镭射封面和中日英社区评分；弹窗统一毛玻璃；阅读层按剧本对话框位置排版；修复 WHITE ALBUM2（白色相簿2）原文隐藏、ピオフィオーレの晩鐘 -Ricordo-（晚钟物语）Alt+T 回标题、只剩译文和黑框。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
-  "text_en": "1.4.34: a rebuilt bookshelf (unified search, filter panel, download manager); Discover imports straight to the shelf with automatic pairing; the novel reader is now a book with three modes, illustrations and 10 reading themes; book details get a holographic cover and CN/JP/EN community ratings; unified glass dialogs; the reading layer follows the script's dialogue box; fixes for WHITE ALBUM2 hiding, Piofiore no Banshou -Ricordo- Alt+T returning to title, and leftover translations / black boxes. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
-  "text_ja": "1.4.34：本棚を刷新（統合検索・絞り込み・ダウンロード管理）、「発見」から本棚へ直接取り込み・自動ペアリング、小説リーダーを本の形に（3 つの表示モード・挿絵・10 種の読書テーマ）、書籍詳細にホロカバーと日中英コミュニティ評価、ダイアログをガラス調に統一、読書レイヤーがスクリプトのメッセージ枠に追従、WHITE ALBUM2 の原文非表示・ピオフィオーレの晩鐘 -Ricordo- の Alt+T でタイトルに戻る問題・訳文だけ残る／黒い枠を修正"
+  "text": "1.4.34：书架重做（统一搜索、筛选面板）；「发现」直接导入书架、配对全自动；网文阅读页做成书，三种阅读模式、插图、10 套阅读主题；书籍详情加镭射封面和中日英社区评分；弹窗统一毛玻璃；阅读层按剧本对话框位置排版；修复 WHITE ALBUM2（白色相簿2）原文隐藏、ピオフィオーレの晩鐘 -Ricordo-（晚钟物语）Alt+T 回标题、只剩译文和黑框。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
+  "text_en": "1.4.34: a rebuilt bookshelf (unified search, filter panel); Discover imports straight to the shelf with automatic pairing; the novel reader is now a book with three modes, illustrations and 10 reading themes; book details get a holographic cover and CN/JP/EN community ratings; unified glass dialogs; the reading layer follows the script's dialogue box; fixes for WHITE ALBUM2 hiding, Piofiore no Banshou -Ricordo- Alt+T returning to title, and leftover translations / black boxes. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.34：本棚を刷新（統合検索・絞り込み）、「発見」から本棚へ直接取り込み・自動ペアリング、小説リーダーを本の形に（3 つの表示モード・挿絵・10 種の読書テーマ）、書籍詳細にホロカバーと日中英コミュニティ評価、ダイアログをガラス調に統一、読書レイヤーがスクリプトのメッセージ枠に追従、WHITE ALBUM2 の原文非表示・ピオフィオーレの晩鐘 -Ricordo- の Alt+T でタイトルに戻る問題・訳文だけ残る／黒い枠を修正"
  },
  {
   "date": "2026-12-05",
-  "text": "1.4.33：个人主页资料卡改成在卡片上直接改；游戏库工具栏加「我的网盘 / NAS」入口并重做连接界面；悬停提示换成统一样式；Alt+T 菜单首次打开更快；新适配晚钟物语 -Ricordo-；汉化版换回日文后零延迟不再丢失已配好的译文；游戏的「是 / 否」确认框不再被藏。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
-  "text_en": "1.4.33: the profile card is edited in place; a \"My NAS / cloud\" entry on the game library toolbar with a rebuilt connection window; unified hover hints; a faster first Alt+T menu; Piofiore no Banshou -Ricordo- adapted; zero-latency keeps paired translations after switching back to Japanese; in-game Yes / No boxes are no longer hidden. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
-  "text_ja": "1.4.33：プロフィールカードをその場で編集できるように、ゲームライブラリのツールバーに「マイ NAS / クラウド」を追加し接続画面を刷新、ホバーのヒントを統一、Alt+T メニューの初回表示を高速化、ピオフィオーレの晩鐘 -Ricordo- に対応、日本語に戻した後もゼロ遅延の訳文を保持、ゲーム内の「はい / いいえ」が隠れないよう修正"
+  "text": "1.4.33：个人主页资料卡改成在卡片上直接改；悬停提示换成统一样式；Alt+T 菜单首次打开更快；新适配晚钟物语 -Ricordo-；汉化版换回日文后零延迟不再丢失已配好的译文；游戏的「是 / 否」确认框不再被藏。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
+  "text_en": "1.4.33: the profile card is edited in place; unified hover hints; a faster first Alt+T menu; Piofiore no Banshou -Ricordo- adapted; zero-latency keeps paired translations after switching back to Japanese; in-game Yes / No boxes are no longer hidden. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.33：プロフィールカードをその場で編集できるように、ホバーのヒントを統一、Alt+T メニューの初回表示を高速化、ピオフィオーレの晩鐘 -Ricordo- に対応、日本語に戻した後もゼロ遅延の訳文を保持、ゲーム内の「はい / いいえ」が隠れないよう修正"
  },
  {
   "date": "2026-12-05",
@@ -91,9 +91,9 @@
  },
  {
   "date": "2026-12-04",
-  "text": "1.4.31：新手引导加到 16 步、主界面教程分章配图；有新版时每次打开都提示更新；游戏库新增品牌、类型、题材、时长等筛选，卡片和详情页显示类型；游戏库和书架都能连接自己的 NAS、网站或自建书库（Alist、WebDAV、局域网共享、OPDS、Komga、LANraragi）；书架「发现」成为统一入口，网文能加入书架；整个文件夹拖进来即可导入；隐藏游戏不再出现在学习页等修复。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
-  "text_en": "1.4.31: a 16-step in-game tour and a chaptered tutorial with screenshots; an update prompt at every start while a newer version exists; game library filters by brand, genre, theme, length and more, with genres on cards and the detail page; the game library and bookshelf connect to your own NAS, website or self-hosted library (Alist, WebDAV, LAN shares, OPDS, Komga, LANraragi); Discover is the single bookshelf entry and web novels can be added to the shelf; drag a folder in to import; hidden games no longer show in learning and other fixes. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
-  "text_ja": "1.4.31：ゲーム内ガイドを 16 ステップに拡充し、チュートリアルを章立てと実画面で刷新、新しい版があれば起動のたびに更新を案内、ゲームライブラリにブランド・ジャンル・テーマ・長さなどの絞り込みを追加し、カードと詳細にジャンルを表示、ゲームライブラリと本棚から自分の NAS・サイト・自前の書庫（Alist、WebDAV、LAN 共有、OPDS、Komga、LANraragi）に接続、本棚の「発見」を入口に統一しウェブ小説を本棚に追加、フォルダごとのドラッグで取り込み、非表示のゲームが学習画面などに出ないよう修正"
+  "text": "1.4.31：新手引导加到 16 步、主界面教程分章配图；有新版时每次打开都提示更新；游戏库新增品牌、类型、题材、时长等筛选，卡片和详情页显示类型；书架能连接自建书库（OPDS、Komga、LANraragi）；书架「发现」成为统一入口，网文能加入书架；整个文件夹拖进来即可导入；隐藏游戏不再出现在学习页等修复。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
+  "text_en": "1.4.31: a 16-step in-game tour and a chaptered tutorial with screenshots; an update prompt at every start while a newer version exists; game library filters by brand, genre, theme, length and more, with genres on cards and the detail page; the bookshelf connects to a self-hosted library (OPDS, Komga, LANraragi); Discover is the single bookshelf entry and web novels can be added to the shelf; drag a folder in to import; hidden games no longer show in learning and other fixes. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.31：ゲーム内ガイドを 16 ステップに拡充し、チュートリアルを章立てと実画面で刷新、新しい版があれば起動のたびに更新を案内、ゲームライブラリにブランド・ジャンル・テーマ・長さなどの絞り込みを追加し、カードと詳細にジャンルを表示、本棚から自前の書庫（OPDS、Komga、LANraragi）に接続、本棚の「発見」を入口に統一しウェブ小説を本棚に追加、フォルダごとのドラッグで取り込み、非表示のゲームが学習画面などに出ないよう修正"
  },
  {
   "date": "2026-12-04",
