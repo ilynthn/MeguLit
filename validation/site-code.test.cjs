@@ -129,6 +129,26 @@ test('组件的读取器说明入口要带哪些字段：缺字段或带着用�
   }
 });
 
+/* 旧数据不迁移：组件没装（或被拒）时，用户已存的网站文件索引连接照样列在连接里、读得出设置、能删掉，保存的文件不被改写 */
+test('组件不在时，已存的网站文件索引连接照样列出、能读出、能删掉，文件原样不动', t => {
+  const root = home(t), config = require('../services/source-config.cjs'), connections = require('../services/remote-connections.cjs');
+  const crypt = (op, v) => Buffer.from(v, op === 'seal' ? 'utf8' : 'base64').toString(op === 'seal' ? 'base64' : 'utf8');
+  const original = config.current;
+  t.after(() => { config.current = original; });
+  install(root, { signer });
+  config.current = config.read(root, { keys:KEYS });
+  const { id } = connections.save(root, { protocol:'site-index', address:'https://files-a.invalid/files/pub', auth:'none' }, crypt);
+  const folder = path.join(root, 'data', 'remote-connections', id);
+  const before = fs.readdirSync(folder).map(f => [f, fs.readFileSync(path.join(folder, f), 'utf8')]);
+  fs.rmSync(path.join(root, 'data', 'site-code'), { recursive:true, force:true });
+  config.current = config.read(root, { keys:KEYS });
+  assert.deepEqual(connections.list(root).map(c => [c.id, c.protocol]), [[id, 'site-index']], '还在连接列表里');
+  assert.equal(new URL(connections.load(root, id, crypt).address).hostname, 'files-a.invalid', '设置读得出来');
+  assert.deepEqual(fs.readdirSync(folder).map(f => [f, fs.readFileSync(path.join(folder, f), 'utf8')]), before, '没有改写');
+  connections.remove(root, id);
+  assert.deepEqual(connections.list(root), [], '能删掉');
+});
+
 test('宿主接口按版本固定、不可改', () => {
   const host = require('../services/site-code-host.cjs');
   assert.deepEqual(host.VERSIONS, [1]);
