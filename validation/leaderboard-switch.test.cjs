@@ -75,7 +75,7 @@ test('page: 按游戏 is a ranked list of cards; a game in the library opens its
  assert.equal((html.match(/<li/g)||[]).length,4);
  assert.match(html,/class="is-owned is-top is-top-1"[\s\S]*?data-lb-game-id="g1"/,'first place, in the library: opens the detail page');
  assert.match(html,/装甲悪鬼村正（装甲恶鬼村正）/);assert.match(html,/<img src="data:image\/jpeg;base64,AAAA"/);
- assert.match(html,/12 人在读 · 在游戏库中/);assert.match(html,/lb-game-top[\s\S]*?leaderboard-avatar[\s\S]*?めぐみん/,'the top reader with picture and name');
+ assert.match(html,/12 人在读 · 在库中/);assert.match(html,/lb-game-top[\s\S]*?leaderboard-avatar[\s\S]*?めぐみん/,'the top reader with picture and name');
  assert.match(html,/class="is-top is-top-2"[\s\S]*?data-lb-game="ATRI"/,'not in the library: opens its readers\' board');
  assert.match(html,/class="is-top is-top-3"/);assert.doesNotMatch(html,/is-top-4/);
  /* through the page: 阅读榜 → 按游戏 */

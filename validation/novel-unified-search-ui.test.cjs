@@ -179,11 +179,11 @@ test('书架统一搜索：多来源合并分组、筛选、本地直接打开�
   await run(filterToggle + '.click(); return true;');
   await until('document.querySelector(".nv-filter-panel:popover-open [data-nv-facet=source]")');
   assert.deepEqual(await run(`return [...document.querySelectorAll('.nv-filter-panel:popover-open [data-nv-facet=source]')].map(button => button.textContent);`),
-    ['本地书架1', '成为小说家吧1', '图书目录 Bangumi2', '家里的 NAS1', '我的书站 · 需登录0']);
+    ['本地库1', '成为小说家吧1', '图书目录 Bangumi2', '家里的 NAS1', '我的书站 · 需登录0']);
   await shot('after-search-filter');
   await run('document.querySelector(".nv-filter-panel:popover-open [data-nv-facet=source][data-nv-key=local]").click(); return true;');
   await until('document.querySelectorAll(".nv-us-version").length === 1');
-  assert.equal(await run('return document.querySelector(".nv-filter-picked:not([hidden]) .nv-chip-picked").textContent;'), '本地书架1×'.replace('1', ''), '已选条件排在工具栏下面');
+  assert.equal(await run('return document.querySelector(".nv-filter-picked:not([hidden]) .nv-chip-picked").textContent;'), '本地库1×'.replace('1', ''), '已选条件排在工具栏下面');
   await run('document.querySelector(".nv-filter-panel:popover-open [data-nv-facet=clear]").click(); document.querySelector(".nv-filter-panel:popover-open [data-nv-filter-done]").click(); return true;');
   await until('document.querySelectorAll(".nv-us-version").length === 5 && !document.querySelector(".nv-filter-panel:popover-open")');
 
