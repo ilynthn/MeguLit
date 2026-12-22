@@ -27,6 +27,8 @@ auto 层按顺序取第一个有的：
 | 3 | 本机校准 | `data/config/auto-profiles/<key>.json` |
 | 4 | 共享自动差分 | relay 下发，≥2 人一致，我们签名 |
 
+自动得出的「读模式」结论只是诊断：本机校准没有一组隐藏组合过线（`mode=read`）、共享自动差分的结论是读模式，都只留原因、在 Alt+T 显示提示，不作为设置层叠到游戏上，也不会被标成「本机已验证」。游戏照没有这条记录时的层运行（未校准游戏仍用引擎文件的 `uncalibrated` 建议，原位显示不变）。读模式只由玩家手动开关。旧版本存下的这类记录按同一规则读取，文件不改写；想重测就点「重新校准」。官方差分（维护者签名）和本机退档（保留退档前那份校准的设置）仍然叠层。
+
 有官方差分或共享结论是读模式时，本机不再录制校准。「重新校准」删掉本机差分，这一局不看 relay，只按本机重测。key 按路径+大小+修改时间记在 `data/config/exe-hashes.json`，首次算哈希是异步流式读。
 
 两个开关（`data/config/library.json`，默认都开，玩家可在设置里关；店主 2026-11-21：「这两个可以都开了 我已经和他们说了 全答应了」）：
@@ -61,7 +63,7 @@ selfCheck window=1 lines=20 hide=0.25 drop=0.231 repeat=0 choice=1 pos=- pair=0.
 
 以及 reader-host.log `{"type":"layoutDiagnostic","kind":"selfCheck","what":"window",...}`。`what` 还有 `stored` / `calibrated` / `stepDown`。
 
-任何一项超线：隐藏重画 → 读模式（`GalNative.textEffects(true, reason)`，原文留着，只显示译文），按游戏存下来，下次启动直接读模式。Alt+T 的「隐藏游戏原文」下面显示原因和「重新校准」按钮；点了会删掉存的差分，下一个窗口重新录制校准。
+任何一项超线：记下原因并显示提示（`GalNative.textEffects(true, reason)` 只显示「这部游戏可能有显示问题，可以手动切读模式」，不切换显示方式），按游戏存下来，下次启动再提示。Alt+T 的「隐藏游戏原文」下面显示原因和「重新校准」按钮；点了会删掉存的差分，下一个窗口重新录制校准。
 
 ## 首次游玩自动校准 `core/auto-profile.cjs`
 
@@ -81,7 +83,7 @@ selfCheck window=1 lines=20 hide=0.25 drop=0.231 repeat=0 choice=1 pos=- pair=0.
 - `choice.filters=[]`：被过滤的选项全显示；原始候选是特效帧时，显示的是乱码选项，仍算不一致
 - 录制里没测到的位置来源不能选
 
-所有隐藏组合里选「全部过线且代价最小、改动最少」的一组；没有一组过线就是读模式。全程被动测量，不弹窗、不额外闪原文。
+所有隐藏组合里选「全部过线且代价最小、改动最少」的一组；没有一组过线就记成 `mode=read`（诊断和提示，见上文，不切读模式）。全程被动测量，不弹窗、不额外闪原文。
 
 ## 存储格式 `data/config/auto-profiles/<key>.json`
 
