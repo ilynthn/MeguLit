@@ -305,6 +305,10 @@ module.exports={
      hidden from its first character (core/text-paths-web.cjs standing). false = the mark comes off with the text and is set again
      by the scan after the next sentence appeared. */
   webMarkStays:false,
+  /* 2026-12-23 (RPG Maker MV/MZ: Alt+H off and on again left the sentence on the page as the game's own text, under MeguLit's) the
+     sentence on the page is hidden again when the original is hidden again: the page's picture without its glyphs is kept while
+     the original is shown and put back (core/text-paths-rpgm.cjs rehide). false = a page that is shown stays shown until the next. */
+  webRehide:false,
   /* 2026-12-22 (TRUE REMEMBRANCE live, two launches in five): the engine-side hide event is brought back in line with what the bridge
      wants at every sample, so a give-way switched off and on inside one sample does not leave the game drawing its own text.
      false = the kernel: the event is set or cleared only when the wanted state changes */

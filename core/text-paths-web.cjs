@@ -297,7 +297,7 @@ class WebTextPath{
   const names=(legacy||cfg?.webNameHide===true)&&cfg?.names===true,choices=legacy||cfg?.webChoiceHide===true;
   const roles=cfg?.roles===true||names||choices||cfg?.rpgmBacklog===true;
   const c={roles,...(cfg?.textPath===true?{line:true}:{}),...(roles&&!cfg.roles?{uiOnly:true}:{}),...(cfg?.roles===true&&cfg?.rpgmMessageOnly===true?{windows:false}:{}),...(cfg?.tyranoBacklog===true?{log:true}:{}),
-   ...(cfg?.rpgmBacklog===true?{rpgmLog:true}:{}),...(choices?{uiHide:true}:{}),...(names?{names:true}:{}),...(cfg?.webMarkStays===true?{stay:true}:{})};
+   ...(cfg?.rpgmBacklog===true?{rpgmLog:true}:{}),...(choices?{uiHide:true}:{}),...(names?{names:true}:{}),...(cfg?.webMarkStays===true?{stay:true}:{}),...(cfg?.webRehide===true?{rehide:true}:{})};
   if(JSON.stringify(c)===JSON.stringify(this.drawCfg))return;this.drawCfg=c;for(const p of this.pages.values())await this.sync(p);}
  async hide(on){this.on=!!on;if(this.on&&this.canary&&!this.canary.allowed('web')){this.on=false;this.onStatus('web invisible drawing off for this game (crash canary)');}
   for(const c of this.pages.values())await this.sync(c);}

@@ -50,6 +50,23 @@ const RPGM_SCRIPT=String.raw`(function(){
   c.inkBytes=0;c.hidden=false;
  }
  function visible(c,reason){restore(c);if(reason)send({status:reason});}
+ /* cfg.rehide (hide.webRehide, 2026-12-23: Alt+H off and on again left the sentence on the page as the game's own text, under
+    MeguLit's): a page that is shown keeps its picture without the glyphs. It is taken when the original is shown (the glyphs are
+    still withheld then) or before the first glyph of a page that starts while the original is shown; face and icon blits made
+    after that go on it too, and every glyph run drawn meanwhile is noted. Hiding again puts that picture back and holds the runs as
+    withheld ink, so showing the original once more draws them as the game did. Anything else drawn on the page in between (a
+    fill, a partial clear) cannot be told from the glyphs: the picture is dropped and the page stays the game's, as before. */
+ function canvasOf(b){return b&&(b._canvas||b.canvas);}
+ function ctxOf(b){return b&&(b._context||b.context);}
+ function picture(c){if(!S.cfg.rehide||!c||c.pic||c.w.contents!==c.bmp)return;var cv=canvasOf(c.bmp);if(!cv||!(cv.width>0&&cv.height>0))return;
+  /* a canvas of the bitmap's own kind: drawn from another kind, the bitmap's later text came out with other edges */
+  var own=ctxOf(c.bmp),at=own&&typeof own.getContextAttributes==='function'?own.getContextAttributes():null;
+  var k=document.createElement('canvas');k.width=cv.width;k.height=cv.height;var kx=at&&at.willReadFrequently?k.getContext('2d',{willReadFrequently:true}):k.getContext('2d');kx.drawImage(cv,0,0);c.pic={canvas:k,ctx:kx,runs:c.ink.slice(),bytes:c.inkBytes};}
+ function noted(c,b,args){var p=c.pic,n=String(args[0]===undefined?'':args[0]).length,cx=ctxOf(b);if(p.runs.length>=4000||p.bytes+n>16000){c.pic=null;return;}p.runs.push({args:Array.prototype.slice.call(args),paint:paint(b),alpha:cx?cx.globalAlpha:undefined});p.bytes+=n;}
+ function rehide(c){if(!c||!c.pic||c.hidden||!S.cfg.roles||!S.cfg.rehide)return;var p=c.pic,cv=canvasOf(c.bmp),cx=ctxOf(c.bmp);c.pic=null;
+  if(c.w.contents!==c.bmp||!cv||!cx||cv.width!==p.canvas.width||cv.height!==p.canvas.height||typeof cx.drawImage!=='function')return;
+  cx.save();try{if(typeof cx.setTransform==='function')cx.setTransform(1,0,0,1,0,0);cx.globalAlpha=1;cx.globalCompositeOperation='copy';cx.drawImage(p.canvas,0,0);}finally{cx.restore();}
+  c.ink=p.runs;c.inkBytes=p.bytes;c.hidden=true;if(S.clearRect)S.clearRect.call(c.bmp,0,0,0,0);/* the bitmap's own way to say it changed: its texture is sent again */}
  function drawOriginal(b,args){var c=S.cur;
   if(!c||b!==c.bmp||b!==c.w.contents||!c.hidden||!S.hide||!S.cfg.roles)return OD.apply(b,args);
   if(c.sent){visible(c,'RPGM_HIDE_PAGE_REDRAW');return OD.apply(b,args);}
@@ -85,9 +102,13 @@ const RPGM_SCRIPT=String.raw`(function(){
   if(!required.every(function(f){return typeof f==='function';}))return false;
   S.patched=true;var WM=Window_Message.prototype,WB=Window_Base.prototype;
   OD=Bitmap.prototype.drawText;
-  var oClear=Bitmap.prototype.clear;if(oClear)Bitmap.prototype.clear=function(){var r=oClear.apply(this,arguments),c=S.cur;if(c&&c.bmp===this){c.ink=[];c.inkBytes=0;c.hidden=false;}if(this.__mgOwner)cut(this);return r;};
-  var oCR=Bitmap.prototype.clearRect;if(oCR)Bitmap.prototype.clearRect=function(x,y,w,h){if(S.cur&&S.cur.bmp===this)restore(S.cur);if(this.__mgOwner)cut(this,x,y,w,h);return oCR.apply(this,arguments);};
-  Bitmap.prototype.drawText=function(text,x,y,maxWidth,lineHeight,align){var o=S.owner,r=active()&&o&&o.contents===this&&uiRoot(o)?uiDraw(this,arguments,o):drawOriginal(this,arguments),self=this,c=S.cur;try{if(text!==undefined&&active()&&c&&c.w&&self===c.w.contents){
+  var oClear=Bitmap.prototype.clear;if(oClear)Bitmap.prototype.clear=function(){var r=oClear.apply(this,arguments),c=S.cur;if(c&&c.bmp===this){c.ink=[];c.inkBytes=0;c.hidden=false;c.pic=null;c.glyphs=false;}if(this.__mgOwner)cut(this);return r;};
+  var oCR=Bitmap.prototype.clearRect;S.clearRect=oCR;if(oCR)Bitmap.prototype.clearRect=function(x,y,w,h){if(S.cur&&S.cur.bmp===this){restore(S.cur);S.cur.pic=null;}if(this.__mgOwner)cut(this,x,y,w,h);return oCR.apply(this,arguments);};
+  var oBlt=Bitmap.prototype.blt;if(typeof oBlt==='function')Bitmap.prototype.blt=function(source,sx,sy,sw,sh,dx,dy,dw,dh){var r=oBlt.apply(this,arguments),c=S.cur;
+   if(c&&c.pic&&c.bmp===this){try{var p=c.pic.ctx;p.globalCompositeOperation='source-over';p.drawImage(source._canvas||source._image||source.canvas,sx,sy,sw,sh,dx,dy,dw||sw,dh||sh);}catch(e){c.pic=null;}}return r;};
+  ['fillRect','fillAll','strokeRect','gradientFillRect','drawCircle','bltImage','adjustTone','rotateHue','blur'].forEach(function(name){var o=Bitmap.prototype[name];if(typeof o==='function')Bitmap.prototype[name]=function(){var c=S.cur;if(c&&c.pic&&c.bmp===this)c.pic=null;return o.apply(this,arguments);};});
+  Bitmap.prototype.drawText=function(text,x,y,maxWidth,lineHeight,align){var c0=S.cur;if(c0&&c0.bmp===this&&this===c0.w.contents){if(S.cfg.rehide&&active()&&!c0.hidden&&!c0.glyphs)picture(c0);c0.glyphs=true;if(c0.pic&&!c0.hidden)noted(c0,this,arguments);}
+   var o=S.owner,r=active()&&o&&o.contents===this&&uiRoot(o)?uiDraw(this,arguments,o):drawOriginal(this,arguments),self=this,c=S.cur;try{if(text!==undefined&&active()&&c&&c.w&&self===c.w.contents){
    if(!c.sent)track(self,String(text),x,y,maxWidth,lineHeight,align);
   }}catch(e){visible(c,'RPGM_HIDE_TRACK_FAILED');}return r;};
   /* which window is drawing: names and choices keep a ledger of their runs (uiDraw) */
@@ -210,11 +231,11 @@ const RPGM_SCRIPT=String.raw`(function(){
   for(var k in S.wins)if(!seen[k]){send({ui:true,line:++S.ui,hidden:false,sw:s[0],sh:s[1],role:S.wins[k].role,id:'W'+k+':',box:[0,0,0,0],rects:[],text:''});delete S.wins[k];}
  }
  window.__megulitRpgm={
-  config:function(c){c=c||{};var next={roles:c.roles===true,uiHide:c.uiHide===true,names:c.names===true,rpgmLog:c.rpgmLog===true,uiOnly:c.uiOnly===true,windows:c.windows!==false};
+  config:function(c){c=c||{};var next={roles:c.roles===true,uiHide:c.uiHide===true,names:c.names===true,rpgmLog:c.rpgmLog===true,uiOnly:c.uiOnly===true,windows:c.windows!==false,rehide:c.rehide===true};
    if(!next.roles||next.uiOnly&&messageActive()){restore(S.cur);observe(function(){clearUi();clearLine();S.cur=null;S.msg=null;if(t){clearInterval(t);t=0;}});}
    var redraw=next.roles&&['uiHide','names','rpgmLog'].some(function(k){return next[k]&&!(S.cfg.roles&&S.cfg[k]);});
    S.cfg=next;observe(uiRestore);if(active())startInstaller();if(redraw&&S.patched)observe(uiRedraw);return S.cfg;},
-  hide:function(on){on=on===true;var was=S.hide;if(!on){restore(S.cur);S.hide=false;uiRestore();}S.hide=on;if(on&&!was&&S.patched)observe(uiRedraw);if(S.cur&&S.cur.sent)publish(S.cur);return {requested:on,hidden:!!(S.cur&&S.cur.hidden&&S.cur.ink.length)};},
+  hide:function(on){on=on===true;var was=S.hide;if(!on){if(S.cur&&S.cur.hidden&&S.cur.ink.length)observe(function(){picture(S.cur);});restore(S.cur);S.hide=false;uiRestore();}S.hide=on;if(on&&!was)observe(function(){rehide(S.cur);});if(on&&!was&&S.patched)observe(uiRedraw);if(S.cur&&S.cur.sent)publish(S.cur);return {requested:on,hidden:!!(S.cur&&S.cur.hidden&&S.cur.ink.length)};},
   state:function(){return {patched:S.patched,line:S.line,ui:S.ui,cfg:S.cfg};}
  };
  var tries=0,t=0;
