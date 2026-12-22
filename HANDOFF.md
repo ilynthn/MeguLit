@@ -76,7 +76,9 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 五十音各子页面（课程、五十音图、游戏、结果、记录、汉字）补英日文 | — | t3/kana-pages-i18n | 12-22 | PR #2681 已合并 |
 | 魚魚棟 · Claude | 没有种子的游戏通用层：屏幕上游戏没在画的字不显示也不翻译、阅读层不画出游戏窗口、渐变字风格下破折号画成两条、第一句缺失与选错流、TyranoScript 新句闪原文、RPG Maker 关开显示后原文不重新藏、自动校准自己降成读模式 | — | t3/generic-onscreen-rules | 12-23 | 草稿 PR #2686，已改为基于 main；破折号、屏幕上没有的字、不出窗口已做 |
 | 魚魚棟 · Claude | 没有种子的 YU-RIS 和 CatSystem2 游戏原位显示：位置取自引擎自己的画字调用和游戏数据里的窗口矩形，不再靠字形打点 | — | t3/uncalibrated-yuris-cs2 | 12-23 | 开工 |
-| 魚魚棟 · Claude | 装甲悪鬼村正（装甲恶鬼村正，N2System，竖排）、ランス全系列（兰斯系列，AliceSoft System4 / System 3.x）、レイジングループ（人狼村之谜，KEMCO Unity）按引擎族原位显示 | — | N2System 和 AliceSoft 各一个分支（开了 PR 再填），KEMCO 等样本 | 12-23 | 村正、Rance 03、戦国ランス样本已到，开工 |
+| 魚魚棟 · Claude | N2System 引擎族原位显示，含竖排：装甲悪鬼村正（装甲恶鬼村正） | — | t3/n2system-vertical-rendering | 12-23 | 开工 |
+| 魚魚棟 · Claude | AliceSoft System4 / System 3.x 引擎族原位显示：ランス全系列（兰斯系列） | — | t3/alicesoft-native-dialogue-rendering | 12-23 | 开工 |
+| 魚魚棟 · Claude | KEMCO 的 Unity 逐字精灵对白原位显示：レイジングループ（人狼村之谜） | — | t3/kemco-unity-sprites | 12-23 | 开工 |
 | 魚魚棟 · Claude | 清单条目的作品页按所在那一栏挑发行（日文原版那一栏不再挑成更大的中文版）；带大写字母的标记词在比较作品名时生效 | — | t3/pick-release-by-column | 12-23 | 已合并 #2685 |
 | 魚魚棟 · Claude | 书架「登录或验证」「在浏览器打开」报无法连接：MeguLit 以管理员运行时 Edge 启动即退出；后台会话 UA 与验证窗口不一致；连不上时说明具体原因 | — | t3/website-source-elevated-browser | 12-07 | 等合并 #1959 |
 | 魚魚棟 · Codex | 跟进原有实测反馈，处理原位换字等待、隐藏与记录同步、旧版分页和校准、例句注音长帧 | — | t3/desktop-retest-1221 | 12-21 | 实测中，补首次导入的引擎窗口识别与回归测试 |
