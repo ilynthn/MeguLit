@@ -941,7 +941,9 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             HitRegions.FindAll(h=>h.Menu).ConvertAll(h=>h.Bounds).ToArray(),
             /* #1136 the 对话记录 (relay) is a MeguLit panel over a polling game like the word card: its presses are relayed, never native */
             HitRegions.FindAll(h=>h.Lookup||h.Relay).ConvertAll(h=>h.Bounds).ToArray(),LookupGrip,
-            HitRegions.FindAll(h=>h.NativeSpot).ConvertAll(h=>h.Bounds).ToArray(),KeepPhysicalWheelOutsideLookup);
+            HitRegions.FindAll(h=>h.NativeSpot).ConvertAll(h=>h.Bounds).ToArray(),KeepPhysicalWheelOutsideLookup,
+            /* E533 painted, never MeguLit's pointer: a press only there is handed on to the game */
+            HitRegions.FindAll(h=>h.Pass).ConvertAll(h=>h.Bounds).ToArray());
     }
     static bool? LastReaderContext;
     /* 2026-11-19 one reading of the foreground per tick and one decision for the layer (native/ReaderLayerPolicy.cs):

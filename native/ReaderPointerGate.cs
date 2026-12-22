@@ -24,6 +24,7 @@ internal sealed class ReaderPointerGate {
     [DllImport("user32.dll")] static extern bool ScreenToClient(IntPtr window,ref Point point);
     [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr window,out GalWindowBridge.Rect rect);
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window,uint message,UIntPtr w,IntPtr l);
+    [DllImport("user32.dll")] static extern IntPtr ChildWindowFromPointEx(IntPtr window,Point point,uint flags);
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] static extern bool GetCursorPos(out Point point);
     [DllImport("user32.dll")] static extern bool PostThreadMessage(uint thread,uint message,UIntPtr w,IntPtr l);
@@ -48,10 +49,10 @@ internal sealed class ReaderPointerGate {
         internal readonly IntPtr Overlay,Game;
         internal readonly GalWindowBridge.Rect Client;
         internal readonly bool Lookup,KeepPhysicalWheelOutsideLookup;
-        internal readonly GalWindowBridge.Rect[] Hits,Menus,LookupPanels,NativeSpots;
+        internal readonly GalWindowBridge.Rect[] Hits,Menus,LookupPanels,NativeSpots,Passes;
         internal readonly LookupGrip Grip;
-        internal Context(IntPtr overlay,IntPtr game,GalWindowBridge.Rect client,bool lookup,GalWindowBridge.Rect[] hits,GalWindowBridge.Rect[] menus=null,GalWindowBridge.Rect[] lookupPanels=null,LookupGrip grip=null,GalWindowBridge.Rect[] nativeSpots=null,bool keepPhysicalWheelOutsideLookup=false){
-            Overlay=overlay;Game=game;Client=client;Lookup=lookup;Hits=hits;Menus=menus??new GalWindowBridge.Rect[0];
+        internal Context(IntPtr overlay,IntPtr game,GalWindowBridge.Rect client,bool lookup,GalWindowBridge.Rect[] hits,GalWindowBridge.Rect[] menus=null,GalWindowBridge.Rect[] lookupPanels=null,LookupGrip grip=null,GalWindowBridge.Rect[] nativeSpots=null,bool keepPhysicalWheelOutsideLookup=false,GalWindowBridge.Rect[] passes=null){
+            Overlay=overlay;Game=game;Client=client;Lookup=lookup;Hits=hits;Menus=menus??new GalWindowBridge.Rect[0];Passes=passes??new GalWindowBridge.Rect[0];
             LookupPanels=lookupPanels??new GalWindowBridge.Rect[0];
             Grip=grip;NativeSpots=nativeSpots??new GalWindowBridge.Rect[0];KeepPhysicalWheelOutsideLookup=keepPhysicalWheelOutsideLookup;
         }
@@ -73,6 +74,14 @@ internal sealed class ReaderPointerGate {
         internal bool Hit(int x,int y){
             if(!Contains(Client,x,y))return false;
             foreach(var rect in Hits)if(Contains(rect,x,y))return true;
+            return false;
+        }
+        /* E533 pass regions: painted by MeguLit, never its pointer (a choice's furigana and translation, the options it draws over
+           the game's hidden ones, art-text translations). A press there that no MeguLit region or panel takes is the game's. */
+        internal bool PassedOn(int x,int y){
+            if(!Contains(Client,x,y)||Hit(x,y)||InMenu(x,y))return false;
+            foreach(var rect in LookupPanels)if(Contains(rect,x,y))return false;
+            foreach(var rect in Passes)if(Contains(rect,x,y))return true;
             return false;
         }
     }
@@ -120,6 +129,22 @@ internal sealed class ReaderPointerGate {
     }
     readonly Gesture gesture=new Gesture();
     uint lastMove;
+    /* a press handed on to the game (PassedOn): its release goes to the same window */
+    sealed class Handed{internal IntPtr Window;internal int Button;}
+    Handed handed;
+    /* the game's own window under a screen point (KiriKiri and Chromium draw in a child) */
+    static IntPtr GameWindowAt(IntPtr game,Point screen){
+        var window=game;
+        for(int depth=0;depth<8;depth++){var local=screen;if(!ScreenToClient(window,ref local))return IntPtr.Zero;
+            var child=ChildWindowFromPointEx(window,local,1|4);if(child==IntPtr.Zero||child==window)break;window=child;}
+        return window;
+    }
+    static readonly uint[] ButtonFlags={1,2,0x10};
+    static void PostButton(IntPtr window,int message,Point screen,uint buttons){
+        var local=screen;if(!ScreenToClient(window,ref local))return;
+        var position=new IntPtr(unchecked((int)((uint)(ushort)local.X|((uint)(ushort)local.Y<<16))));
+        PostMessage(window,(uint)message,new UIntPtr(buttons),position);
+    }
 
     internal ReaderPointerGate(Action<object> emit){
         callback=Filter;
@@ -180,9 +205,16 @@ internal sealed class ReaderPointerGate {
         var context=Current;
         if(button<0||context==null||GetAncestor(GetForegroundWindow(),2)!=context.Game)return;
         if(GetAncestor(WindowFromPoint(mouse.Position),2)!=context.Game)return;
+        GameClick(context,message,mouse);
+    }
+    /* a press the game gets (Windows delivered it, or the gate handed it on): remembered for ReaderInputTick and told to the host */
+    void GameClick(Context context,int message,Mouse mouse){
+        int button=Array.IndexOf(Buttons,message);
+        bool down=button>=0;
+        if(!down)button=Array.IndexOf(Buttons,message-1);
         var point=mouse.Position;
         GalWindowBridge.Rect client;
-        if(!ScreenToClient(context.Game,ref point)||!GetClientRect(context.Game,out client)||
+        if(button<0||!ScreenToClient(context.Game,ref point)||!GetClientRect(context.Game,out client)||
            point.X<0||point.Y<0||point.X>=client.Right||point.Y>=client.Bottom)return;
         if(message==LeftDown&&!context.Lookup)GamePress.Remember(ref pendingPress,context.Game,GetTickCount());
         events.Add(new{type="hostFrame",pointer=down?"down":"up",isolated=false,button,gameX=point.X,gameY=point.Y,
@@ -290,6 +322,18 @@ internal sealed class ReaderPointerGate {
                 return true;
             }
         }
+        if(handed!=null&&up==handed.Button){var window=handed.Window;handed=null;PostButton(window,message,mouse.Position,0);GameClick(context,message,mouse);return true;}
+        /* 2026-12-22 (Tokyo Pandora Gate (RPG Maker MV) and 塩味の夢の中（在咸味的梦中） (TyranoScript), games nobody calibrated: a click on
+           an option MeguLit drew in place of the game's hidden one did nothing). The option is painted through a pass region, so
+           Windows delivers the press to the overlay, and the rule below (#133) made it MeguLit's: relayed to the page, which has
+           nothing there. A press only on pass regions is the game's: the gate hands it, and its release, to the game's window under
+           that point, as if MeguLit painted nothing there. */
+        if(gesture.Owner==null&&index>=0&&handed==null&&!context.Lookup&&context.Game!=IntPtr.Zero&&context.PassedOn(point.X,point.Y)&&
+           IsWindowVisible(context.Overlay)&&GetAncestor(WindowFromPoint(mouse.Position),2)==context.Overlay){
+            var window=GameWindowAt(context.Game,mouse.Position);
+            if(window!=IntPtr.Zero){handed=new Handed{Window=window,Button=index};
+                PostButton(window,Move,mouse.Position,0);PostButton(window,message,mouse.Position,ButtonFlags[index]);GameClick(context,message,mouse);return true;}
+        }
         if(gesture.Owner==null){
             /* (user, issue #133: the speaker button still advanced the game) a click Windows delivers to the overlay is
                MeguLit's, whether or not the page listed that control among its hit regions; it never reaches a game
@@ -327,6 +371,11 @@ internal sealed class ReaderPointerGate {
         /* a press on the panel is the panel's; a press on the reader's text outside it is the gate's */
         {var c=new Context(IntPtr.Zero,IntPtr.Zero,new GalWindowBridge.Rect(0,0,1920,1080),false,new[]{new GalWindowBridge.Rect(1300,0,1900,740),new GalWindowBridge.Rect(100,600,900,660)},new[]{new GalWindowBridge.Rect(1300,0,1900,740)});
          if(!c.InMenu(1500,400)||c.InMenu(300,620)||!c.Hit(300,620))return false;}
+        /* a press only on a pass region (an option MeguLit drew over the game's hidden one) is the game's; MeguLit's own text and panels keep theirs */
+        {var c=new Context(IntPtr.Zero,IntPtr.Zero,new GalWindowBridge.Rect(0,0,1920,1080),false,new[]{new GalWindowBridge.Rect(100,600,900,660)},new[]{new GalWindowBridge.Rect(1300,0,1900,740)},null,null,null,false,
+             new[]{new GalWindowBridge.Rect(800,300,1100,400),new GalWindowBridge.Rect(150,610,300,650),new GalWindowBridge.Rect(1350,100,1500,200)});
+         if(!c.PassedOn(900,350)||c.PassedOn(200,620)||c.PassedOn(1400,150)||c.PassedOn(500,100)||c.PassedOn(1950,350))return false;
+         var bare=new Context(IntPtr.Zero,IntPtr.Zero,new GalWindowBridge.Rect(0,0,1920,1080),false,new GalWindowBridge.Rect[0]);if(bare.PassedOn(900,350))return false;}
         /* an open (or pinned) menu keeps the gate on; no translation layer, no overlay or a hidden layer switch it off */
         if(!GalWindowBridge.PointerGateOn(true,true,true,true)||!GalWindowBridge.PointerGateOn(true,false,true,true)||GalWindowBridge.PointerGateOn(false,true,true,true)||GalWindowBridge.PointerGateOn(true,true,false,true)||GalWindowBridge.PointerGateOn(true,true,true,false))return false;
         /* hook guard: input after the hook went quiet for StaleMs means reinstall; input the hook saw, or old input, does not */
