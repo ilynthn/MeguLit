@@ -197,9 +197,9 @@ test('CLI lists without transfer and resolves all volumes before extracting to -
       }};
     }
   });
-  const args=['Story','--raw','--out',out,'--accept-disclaimer'];
+  const args=['Story','--original','--out',out,'--accept-disclaimer'];
   const list=await run(args,open);
-  assert.equal(list.items.length,1);assert.equal(list.items[0].raw,true);assert.deepEqual(transferred,[]);
+  assert.equal(list.items.length,1);assert.equal(list.items[0].original,true);assert.deepEqual(transferred,[]);
   const result=await run([...args,'--pick','1'],open);
   assert.equal(result.ok,true,JSON.stringify(result));
   assert.deepEqual([...new Set(transferred)],parts.map(p=>p.name));
