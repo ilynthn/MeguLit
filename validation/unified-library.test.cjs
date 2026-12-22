@@ -216,17 +216,23 @@ test('库里开着游戏详情时后台刷新库：详情原样留着，一帧�
   await until("document.querySelector('.lm-detail .dh')?.dataset.dhKind==='game'&&!!document.querySelector('.lm-detail .dh-title')",'游戏详情');
   const out = await edge.evaluate(`(async()=>{
     const dh=document.querySelector('.lm-detail .dh'),busy=()=>document.querySelector('#refresh-library')?.getAttribute('aria-busy')==='true';
-    let frames=0,blank=0,run=true;
-    const tick=()=>{if(!run)return;frames++;if(!document.querySelector('.lm-detail .dh-title'))blank++;requestAnimationFrame(tick);};tick();
+    /* checked after every DOM change, not once per animation frame: a frame can only show what one of these states left,
+       and CI throttles requestAnimationFrame under load (2c2e52e99 saw fewer than 10 frames in the whole refresh) */
+    const side=document.querySelector('.lm-side');let redrawn=0,blank=0;
+    const watch=new MutationObserver(records=>{
+      if(!document.querySelector('.lm-detail .dh-title'))blank++;
+      if(records.some(r=>r.type==='childList'&&!r.target.closest?.('.lm-detail')))redrawn++;
+    });
+    watch.observe(document.body,{childList:true,subtree:true});
     document.querySelector('#refresh-library').click();const started=busy();
     const end=Date.now()+30000;
     while(Date.now()<end&&busy())await new Promise(r=>setTimeout(r,50));
-    await new Promise(r=>setTimeout(r,500));run=false;
-    return {done:started&&!busy(),frames,blank,same:dh.isConnected};
+    await new Promise(r=>setTimeout(r,500));watch.disconnect();
+    return {done:started&&!busy(),redrawn:redrawn>0&&!side.isConnected,blank,same:dh.isConnected};
   })()`);
   assert.equal(out.done, true, '点了刷新库、等到它做完（按钮的 aria-busy）');
-  assert.ok(out.frames > 10, '刷新期间一直在看');
-  assert.equal(out.blank, 0, '刷新期间详情一帧都没有空白');
+  assert.equal(out.redrawn, true, '刷新回来时库真的整块重画了（侧栏换了一份），详情是在这次重画里被看着的');
+  assert.equal(out.blank, 0, '刷新期间详情一刻都没有空白');
   assert.equal(out.same, true, '还是原来那份详情，没有重新挂载');
 });
 
