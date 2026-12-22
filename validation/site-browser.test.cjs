@@ -105,7 +105,7 @@ function kunSite(t) {
         links.querySelector('button').onclick = () => { links.innerHTML += '<p>提取码 ' + code + ' 解压码 megu</p><a href="/redirect?url=' + encodeURIComponent(location.origin + (pan[0] === '/' ? pan : '/pan/' + pan)) + '">网盘</a>'; };
       };</script>`));
     if (/^\/pan\/s[12]$/.test(url.pathname)) return send(page('网盘', `<a id="dl" href="/files/game.zip">下载</a>`));
-    // a Cloudreve v3 share (TouchGal 资源盘 runs one): its files and their download links are a public API, behind the share's code
+    // a Cloudreve v3 share (one board site keeps its files on one): its files and their download links are a public API, behind the share's code
     const share = (code, data) => send(JSON.stringify({ code, data, msg:'' }), 'application/json');
     if (url.pathname === '/s/Kf3Share') return send(page('资源盘', '<div id="app"></div>'));
     if (url.pathname === '/api/v3/share/info/Kf3Share') return url.searchParams.get('password') === 'abcd'
