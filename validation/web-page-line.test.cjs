@@ -1,0 +1,210 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 2026-12-22 (塩味の夢の中（在咸味的梦中）, TyranoScript on NW.js, a game nobody calibrated): with the web path attached the dialogue was
+   hidden in the game, but the generic hook found no stream in the NW.js process, its heartbeat said hookActive:false every two seconds,
+   and the reader stayed empty; the only lines it ever got were the typewriter's prefixes, sent one by one by the placement fallback.
+   Without the owner's switch the web path was not even prepared, and the game fell back to reading the picture.
+   source.textPath (core/profiles/engines/tyrano.cjs and rpgmaker.cjs `uncalibrated`): the page is the line. Checked here as the
+   player sees it, through the real WebTextPath, text-paths-launch attach, HookNative, a HookBridge that only beats, and the reader's
+   hook-reader.js. */
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),vm=require('node:vm');
+const {EventEmitter}=require('node:events'),{PassThrough}=require('node:stream');
+const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-web-line-'));
+process.env.MEGULIT_WORK=process.env.MEGULIT_ROOT=root;
+process.env.MEGULIT_RELAY_BASE='off';
+test.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+const {HookNative}=require('../core/hook-native.cjs'),Profiles=require('../core/profiles/index.cjs'),{OverlayPlacement}=require('../core/overlay-placement.cjs');
+const W=require('../core/text-paths-web.cjs'),L=require('../core/text-paths-launch.cjs'),{RpgmSource}=require('../core/rpgm-source.cjs');
+const {seeded}=require('./helpers/engine-seeded.cjs');
+let chromium;try{({chromium}=require('./helpers/playwright.cjs'));}catch{}
+
+const LINE='「ふふ、僕だよ」';
+function rig(t,profile=Profiles.profileFor({engine:'tyrano'}),owned=false){
+ const dir=fs.mkdtempSync(path.join(root,'bridge-'));
+ for(const file of ['HookBridge.exe','LunaHost64.dll','LunaHook32.dll','LunaHook64.dll'])fs.writeFileSync(path.join(dir,file),'');
+ const events=[],children=[],page={galStatus(){}};
+ const document={documentElement:{},body:{classList:{toggle(){}}},head:{append(){}},createElement:()=>({}),querySelectorAll:()=>[],querySelector:()=>null};
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../web/reader/modules/hook-reader.js'),'utf8'),
+  {window:{__megulitChinese:page},document,Date,MutationObserver:class{observe(){}},setTimeout,clearTimeout,requestAnimationFrame(){}});
+ const spawn=()=>{const c=Object.assign(new EventEmitter(),{stdout:new PassThrough(),stdin:new PassThrough(),exitCode:null,say(m){c.stdout.write(JSON.stringify(m)+'\n');}});
+  c.stdin.on('data',()=>{});c.stdin.on('finish',()=>{if(c.exitCode===null){c.exitCode=0;c.emit('exit',0);c.emit('close',0);}});children.push(c);return c;};
+ /* the placement as gal-native wires it: placed extras out to the reader, their option boxes back to the choice list */
+ const sent=[],placement=new OverlayPlacement({send:m=>{sent.push(m);if(m.type==='placeChoiceBoxes'&&m.items.length)h.choiceBoxes(m);}});
+ placement.on=true;placement.client=[1280,720];
+ const h=new HookNative({native:dir,hook:dir,logs:dir},m=>{events.push(m);page.galStatus(m);if(m.type==='hookGlyphExtra')placement.extras(h.state.hookGlyphExtras);},spawn);
+ clearInterval(h.timer);h.trace=()=>{};t.after(()=>h.stop());
+ h.configure({hookAutoStart:true,bindEnabled:true,hookProfile:'embed',hookHide:true},{bound:true,gameProcessId:123,gameStarted:'639000000000000001',gameHwnd:'789',processName:'shioyume'});
+ h.setProfile(profile,{engine:profile.engine});
+ const web=new W.WebTextPath({port:1}),connection={rpgmSource:new RpgmSource('rpgm'),webSource:new RpgmSource('web')};
+ L.attach({path:'web',session:web,...(owned&&{owner:h.target})},h);
+ const flush=()=>new Promise(r=>setImmediate(r));
+ return {h,web,page,events,sent,
+  report:o=>web.report(JSON.stringify(o),connection),
+  /* the generic hook found nothing in the NW.js process: its heartbeat */
+  beat:async()=>{children.at(-1).say({type:'hookHeartbeat',processAttached:true,streamSelected:false,receivedText:false,hookActive:false});await flush();},
+  say:async m=>{children.at(-1).say(m);await flush();},
+  shown:()=>events.filter(m=>m.hookSource).map(m=>m.hookSource)};
+}
+const box=n=>Array.from({length:n},(_,i)=>[255+i*27,587,27,34]);
+const typed=(text,done)=>({line:1,hidden:true,sw:1280,sh:720,rects:box([...text].length),text,color:'ff859d',done});
+
+test('a TyranoScript line nobody calibrated: the reader shows the page\'s typed-out sentence once and keeps it through the idle heartbeat',async t=>{
+ const r=rig(t);
+ for(const n of [1,3,6])r.report(typed([...LINE].slice(0,n).join(''),false));
+ assert.deepEqual(r.shown(),[],'nothing is read while the line is still typing');
+ r.report(typed(LINE,true));
+ assert.deepEqual(r.shown(),[LINE],'the sentence is the reader\'s line, once, without the typewriter\'s prefixes');
+ assert.equal(r.page.hookReaderStatus().chars,[...LINE].length);
+ await r.beat();await r.beat();
+ const status=r.page.hookReaderStatus();
+ assert.equal(status.active,true,'the generic hook\'s idle heartbeat does not retire the page\'s line');
+ assert.equal(status.chars,[...LINE].length);
+ /* a font name the generic V8 hook picked up in the same process is not the line */
+ await r.say({type:'hookSource',text:'ＭＳ Ｐゴシック 明朝',origin:'live',sourceName:'V8',hookActive:true});
+ assert.equal(r.h.state.hookSource,LINE);
+ /* the game clears its message layer: the reader clears too */
+ r.report({line:1,hidden:false,sw:1280,sh:720,rects:[],text:''});
+ assert.equal(r.h.state.hookSource,'');
+ assert.equal(r.page.hookReaderStatus().chars,0);
+ r.report(typed('「まあ……先輩は」',true));
+ assert.equal(r.h.state.hookSource,'「まあ……先輩は」');
+});
+
+/* 2026-12-22 the game's light choice button showed MeguLit's option in near-white, and nothing under it: the page's hidden options were
+   never the choice list the reader's overlay annotates */
+test('a TyranoScript choice nobody calibrated: the option is drawn in the game\'s colour and is the choice overlay\'s option',async t=>{
+ const r=rig(t);
+ r.report(typed(LINE,true));
+ const opt='汐見くん……？',chosen={ui:true,line:1,hidden:true,sw:1280,sh:720,role:'choice',id:'Dchoice:0',box:[540,340,210,50],
+  rects:Array.from({length:[...opt].length},(_,i)=>[552+i*26,349,26,38]),text:opt,color:'5a3c2e'};
+ r.report({line:1,hidden:false,sw:1280,sh:720,rects:[],text:''});
+ r.report(chosen);
+ const drawn=r.sent.filter(m=>m.type==='textPlaceExtra').at(-1)?.items.find(i=>i.kind==='o');
+ assert.equal(drawn?.text,opt);
+ assert.equal(drawn.accent,'#5a3c2e','the option keeps the colour the game gives it');
+ assert.deepEqual(r.h.state.hookChoices?.items?.map(i=>[i.text,i.x0,i.y0]),[[opt,552,349]],'readings and translation go under the option, on its box');
+ r.report({ui:true,line:2,hidden:false,sw:1280,sh:720,role:'choice',id:'Dchoice:',box:[0,0,0,0],rects:[],text:''});
+ assert.equal(r.h.state.hookChoices,null,'the overlay goes with the options');
+ r.report(typed('「まあ……先輩は」',true));
+ assert.equal(r.h.state.hookSource,'「まあ……先輩は」');
+});
+
+/* 2026-12-22 every click showed the game's own sentence: the reader lowers its window when the page clears the line (the empty box
+   between two lines), and the page gave the game its text back, so the next sentence typed in the game's letters until the reader
+   rose for it */
+test('between two lines the reader only lowers its window: a page that owns the line keeps the game\'s text hidden; a seeded game gets it back',async t=>{
+ for(const [profile,kept] of [[undefined,true],[seeded({engine:'tyrano'}),false]]){
+  const r=rig(t,profile,true),hides=[];
+  r.web.pages.set('game',{});r.web.evaluate=(c,e)=>{hides.push(/__megulitText\.hide\(true\)/.test(e));return Promise.resolve();};
+  await r.web.hide(true);
+  const owner=r.h.target,reader={active:()=>true,gal:{hooks:r.h},visualIdentity:owner.pid+'|'+owner.started,logVisibility(){},emit(){},
+   runtime:{config:()=>({}),services:()=>({gameEvent:async()=>{}})},immersion:{bind(){}}};
+  const raise=ready=>require('../services/reader.cjs').Reader.prototype.event.call(reader,{type:'layerRaise',pid:owner.pid,started:owner.started,above:ready,ready});
+  raise(true);
+  assert.equal(hides.at(-1),true,'hidden under the reader');
+  r.report(typed(LINE,true));
+  r.report({line:1,hidden:true,sw:1280,sh:720,rects:[],text:''});
+  raise(false);
+  assert.equal(hides.at(-1),kept,kept?'the next sentence is typed hidden':'a page that does not own the line gives the game its text back');
+  raise(true);
+  assert.equal(hides.at(-1),true);
+ }
+});
+
+test('a TyranoScript game with a seed of its own keeps the kernel: the page does not take the line',t=>{
+ const r=rig(t,seeded({engine:'tyrano'}));
+ r.report(typed(LINE,true));
+ assert.deepEqual(r.shown(),[]);
+});
+
+test('the launch: an NW.js TyranoScript game nobody calibrated gets the loopback debugging switches without the owner switch; a seeded one does not',async t=>{
+ const dir=fs.mkdtempSync(path.join(root,'game-')),exe=path.join(dir,'shioyume.exe');
+ for(const file of ['shioyume.exe','icudtl.dat','nw.dll','package.nw'])fs.writeFileSync(path.join(dir,file),'');
+ const app=fs.mkdtempSync(path.join(root,'app-'));
+ const prepared=await L.prepare({root:app,exe,profile:{engine:'TyranoScript'},title:'塩味の夢の中',enabled:false});
+ t.after(()=>prepared?.session.stop());
+ assert.equal(prepared?.path,'web');
+ assert.ok(prepared.args.every(a=>/^--remote-(?:debugging-port=\d+|debugging-address=127\.0\.0\.1|allow-origins=http:\/\/127\.0\.0\.1:\d+)$/.test(a)),'only Chromium\'s loopback debugging switches');
+ const tyrano=Profiles.loadEngine('tyrano'),advice=tyrano.uncalibrated;delete tyrano.uncalibrated;
+ try{assert.equal(await L.prepare({root:app,exe,profile:{engine:'TyranoScript'},title:'塩味の夢の中',enabled:false}),null);}
+ finally{tyrano.uncalibrated=advice;}
+});
+
+test('the page script says when TyranoScript has typed the sentence out',{skip:!chromium&&'playwright-core unavailable'},async t=>{
+ const browser=await chromium.launch({channel:'msedge',headless:true});t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:1280,height:720}});
+ await page.setContent(`<!doctype html><style>body{margin:0}.message_inner{position:absolute;left:250px;top:580px;width:900px;font:27px/1.3 monospace;color:#ff859d}</style><div class="tyrano_base"><div class="message_inner" id="m"></div></div>`);
+ await page.evaluate(()=>{window.reports=[];window.__megulitReport=s=>reports.push(s);
+  window.TYRANO={kag:{stat:{is_adding_text:false},getMessageInnerLayer(){return [document.querySelector('#m')];},chara:{getCharaNameArea(){return [];}}}};});
+ await page.addScriptTag({content:W.PAGE_SCRIPT});
+ await page.evaluate(()=>__megulitText.hide(true));
+ const r=rig(t);
+ const conn={rpgmSource:new RpgmSource('rpgm'),webSource:new RpgmSource('web')},feed=async()=>{await page.evaluate(()=>new Promise(res=>setTimeout(res,450)));for(const s of await page.evaluate(()=>reports.splice(0)))r.web.report(s,conn);};
+ /* the engine types one character at a time, the last one with nothing after it */
+ await page.evaluate(()=>{TYRANO.kag.stat.is_adding_text=true;});
+ for(const c of [...LINE]){await page.evaluate(ch=>{document.querySelector('#m').textContent+=ch;},c);await feed();}
+ assert.deepEqual(r.shown(),[],'not read while typing');
+ await page.evaluate(()=>{TYRANO.kag.stat.is_adding_text=false;});await feed();
+ assert.deepEqual(r.shown(),[LINE]);
+ assert.equal(r.page.hookReaderStatus().chars,[...LINE].length);
+ assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('#m')).webkitTextFillColor),'rgba(0, 0, 0, 0)','the game\'s own text stays hidden');
+});
+
+/* 2026-12-22 (塩味の夢の中（在咸味的梦中）: 「……ああ、この空ですか？　別に夜になったわけじゃないですよ。[r]このあたりはいつもこうなんです」) TyranoScript's
+   [r] rewrites the message (current_span.html(html+'<br />')): the page took the new text nodes for a new sentence, the drawing in place
+   went and came back at the break, and the typewriter's halves went on as lines of their own */
+test('TyranoScript\'s [r] rewrites the message mid-sentence: the sentence stays one, drawn in place throughout, and read once',{skip:!chromium&&'playwright-core unavailable'},async t=>{
+ const browser=await chromium.launch({channel:'msedge',headless:true});t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:1280,height:720}});
+ await page.setContent(`<!doctype html><style>body{margin:0}.message_inner{position:absolute;left:250px;top:580px;width:900px;font:27px/1.3 monospace;color:#ff859d}</style><div class="tyrano_base"><div class="message_inner"><p><span class="current_span" id="m"></span></p></div></div>`);
+ await page.evaluate(()=>{window.reports=[];window.__megulitReport=s=>reports.push(s);
+  window.TYRANO={kag:{stat:{is_adding_text:false},getMessageInnerLayer(){return [document.querySelector('.message_inner')];},chara:{getCharaNameArea(){return [];}}}};});
+ await page.addScriptTag({content:W.PAGE_SCRIPT});
+ const r=rig(t),conn={rpgmSource:new RpgmSource('rpgm'),webSource:new RpgmSource('web')},sent=[];
+ assert.equal(r.web.drawCfg?.line,true,'the page is told it is the line');
+ await page.evaluate(c=>{__megulitText.config(c);__megulitText.hide(true);},r.web.drawCfg);
+ const feed=async()=>{await page.evaluate(()=>new Promise(res=>setTimeout(res,450)));for(const s of await page.evaluate(()=>reports.splice(0))){sent.push(JSON.parse(s));r.web.report(s,conn);}};
+ const A='「ああ、この空ですか？',B='このあたりはいつもこうです」';
+ const type=async text=>{for(const c of [...text]){await page.evaluate(ch=>{document.querySelector('#m').append(ch);},c);await feed();}};
+ await page.evaluate(()=>{TYRANO.kag.stat.is_adding_text=true;});
+ await type(A);
+ await page.evaluate(()=>{const m=document.querySelector('#m');m.innerHTML=m.innerHTML+'<br>';});await feed();
+ await type(B);
+ await page.evaluate(()=>{TYRANO.kag.stat.is_adding_text=false;});await feed();
+ const body=sent.filter(o=>!o.ui&&!o.role&&!o.status);
+ assert.deepEqual(body.filter(o=>!o.text).length,0,'the drawing in place never went at the break');
+ assert.deepEqual([...new Set(body.map(o=>o.line))].length,1,'one sentence');
+ assert.deepEqual(r.shown().map(s=>s.replace(/\n/g,'')),[A+B],'read once, whole');
+});
+
+/* the same game: while the page waits for the typewriter, the placement fallback took its halves for lines no source carried */
+test('while the page owns the line, the typewriter\'s halves drawn hidden are not delivered from the placement',async t=>{
+ const r=rig(t),calls=[];
+ r.report(typed(LINE,true));
+ r.h.deliverSource=(...a)=>calls.push(a);r.h.onHiddenChoices=items=>calls.push(items);
+ r.h.placedHidden('「このあたり',{rects:box(6)});r.h.placedHidden('「このあたりは',{rects:box(7)});
+ await new Promise(res=>setTimeout(res,800));
+ assert.deepEqual(calls,[]);
+});
+
+test('an RPG Maker MV game nobody calibrated: the message window\'s sentence is the reader\'s line and stays through the idle heartbeat; a seeded one keeps the kernel',async t=>{
+ const said='ここはどこだろう……',rpgm={engine:'rpgm',line:1,hidden:true,sw:816,sh:624,rects:box([...said].length),text:said};
+ const r=rig(t,Profiles.profileFor({engine:'RPG Maker MV'}));
+ assert.equal(r.web.drawCfg?.roles,true,'the message reader is granted to the page');
+ assert.equal(r.web.drawCfg?.uiOnly,undefined);
+ r.report(rpgm);
+ assert.deepEqual(r.shown(),[said]);
+ await r.beat();
+ assert.equal(r.page.hookReaderStatus().active,true);
+ assert.equal(r.page.hookReaderStatus().chars,[...said].length);
+ r.report({...rpgm,hidden:false,rects:[],text:''});
+ assert.equal(r.h.state.hookSource,'');
+ const s=rig(t,seeded({engine:'RPG Maker MV'}));
+ s.report(rpgm);
+ assert.deepEqual(s.shown(),[]);
+ const dir=fs.mkdtempSync(path.join(root,'rpgm-')),exe=path.join(dir,'Game.exe');
+ for(const file of ['Game.exe','icudtl.dat','nw.dll'])fs.writeFileSync(path.join(dir,file),'');
+ const prepared=await L.prepare({root:fs.mkdtempSync(path.join(root,'app-')),exe,profile:{engine:'RPG Maker MV'},title:'Tokyo Pandora Gate',enabled:false});
+ t.after(()=>prepared?.session.stop());
+ assert.equal(prepared?.path,'web');
+});

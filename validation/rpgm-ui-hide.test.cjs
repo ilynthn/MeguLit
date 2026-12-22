@@ -95,7 +95,7 @@ test('RPG Maker name without choices and switching to choices without the name',
 test('role-only profile grants go through HookNative and the page without taking the RPG Maker dialogue',()=>{
  const Profiles=require('../core/profiles/index.cjs'),r=rig(),path=new W.WebTextPath({port:1});
  const kernel=Object.assign(Object.create(HookNative.prototype),{enabled:true,preferences:{hookHideNames:false},
-  textPath:path,gamePid:()=>0,profile:Profiles.profileFor({engine:'rpgmaker',user:{draw:{webNameHide:true,webChoiceHide:true,rpgmBacklog:true}}})});
+  textPath:path,gamePid:()=>0,profile:require('./helpers/engine-seeded.cjs').seeded({engine:'rpgmaker',user:{draw:{webNameHide:true,webChoiceHide:true,rpgmBacklog:true}}})});
  kernel.drawSync();
  assert.deepEqual(path.drawCfg,{roles:true,uiOnly:true,uiHide:true,rpgmLog:true});
  r.api.config(path.drawCfg);r.api.hide(true);r.say('こんにちは');r.open();

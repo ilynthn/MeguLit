@@ -38,7 +38,7 @@ function launchArgs(port){return ['--remote-debugging-port='+port,'--remote-debu
 const PAGE_SCRIPT=String.raw`(function(){
  if(window.__megulitText)return;
  var KNOWN=['.message_inner','.tyrano_base .message_inner','#tyrano_base .message_inner','[data-content="dialog"]','text-box [data-content="text"]','#textBoxMain','[class*="TextBox_main"]','[class*="textbox_main"]','#story p:last-of-type','.story p:last-of-type','#dialogue','.dialogue-text','.textbox .text','#message','.message-text'];
- var S={on:false,wanted:'',el:null,line:0,last:'',live:false,first:null,timer:0,style:null,canvas:false,cfg:{roles:false,uiHide:false},ui:0,uiKey:{}};
+ var S={done:true,on:false,wanted:'',el:null,line:0,last:'',live:false,first:null,timer:0,style:null,canvas:false,cfg:{roles:false,uiHide:false},ui:0,uiKey:{}};
  function send(o){try{window.__megulitReport(JSON.stringify(o));}catch(e){}}
  function norm(s){return String(s||'').replace(/[\s　]+/g,'');}
  function kag(){var k=window.TYRANO&&window.TYRANO.kag;return k&&k.stat&&typeof k.getMessageInnerLayer==='function'?k:null;}
@@ -96,25 +96,39 @@ const PAGE_SCRIPT=String.raw`(function(){
     if(!/[\s　​﻿]/.test(ch)){var r=document.createRange();r.setStart(n,i);r.setEnd(n,i+len);var b=r.getClientRects();
      if(b.length&&b[0].width>0&&b[0].height>0){var q=b[0];if(prevTop!==null&&Math.abs(q.top-prevTop)>q.height/2)text+='\n';prevTop=q.top;text+=ch;rects.push([q.left*dpr,q.top*dpr,q.width*dpr,q.height*dpr]);}}
     i+=len;}}
-  return {rects:rects,text:text,hidden:hidden&&rects.length>0,sw:innerWidth*dpr,sh:innerHeight*dpr,color:gameColor(el)};}
+  return {rects:rects,text:text,hidden:hidden&&rects.length>0,sw:innerWidth*dpr,sh:innerHeight*dpr,color:gameColor(el,body)};}
  /* The colour the game gives this line (read / unread colours), also while MeguLit hides it: the hide rule is lifted for one
-    synchronous style read (nothing is painted in between) and put back. The first visible text node speaks for the line. */
+    synchronous style read (nothing is painted in between) and put back. The first visible text node speaks for the line.
+    2026-12-22 a name or a choice is read with the walk it is measured with (the dialogue's walk leaves their text out), and their
+    rule hangs on the page root (data-megulit-uihide*, data-megulit-uinames): lifted the same way.
+    A colour transition (塩味の夢の中（在咸味的梦中）'s choice buttons: transition all .4s) would give the read its start, transparent: the
+    page's transitions are off for the read (data-megulit-still), and the hidden style is settled again before they come back, so
+    none starts. */
  function hex(c){var m=/rgba?\(([^)]*)\)/.exec(c||'');if(!m)return '';var p=m[1].split(/[ ,\/]+/).filter(Boolean);if(p.length<3||p.length>=4&&+p[3]===0)return '';var s='';for(var i=0;i<3;i++){var v=Math.max(0,Math.min(255,Math.round(+p[i])));if(!(v>=0))return '';s+=(v<16?'0':'')+v.toString(16);}return s;}
- function gameColor(el){var on=el.hasAttribute('data-megulit-hide'),c='';try{if(on)el.removeAttribute('data-megulit-hide');
-   var w=walker(el,true),n;while((n=w.nextNode()))if(/\S/.test(n.data)&&painted(n.parentElement))break;
+ function gameColor(el,body){var on=el.hasAttribute('data-megulit-hide'),h=document.documentElement,root=['data-megulit-uihide','data-megulit-uihide-v4','data-megulit-uinames'].filter(function(a){return h.hasAttribute(a);}),c='';
+  if(on||root.length){ensureStyle();var st=S.style;if(st.textContent.indexOf('data-megulit-still')<0)st.textContent+='html[data-megulit-still] *{transition:none!important}';h.setAttribute('data-megulit-still','');}
+  try{if(on)el.removeAttribute('data-megulit-hide');root.forEach(function(a){h.removeAttribute(a);});
+   var w=walker(el,body!==false),n;while((n=w.nextNode()))if(/\S/.test(n.data)&&painted(n.parentElement))break;
    if(n){var cs=getComputedStyle(n.parentElement);c=hex(cs.webkitTextFillColor)||hex(cs.color);}}catch(e){}
-  try{if(on)el.setAttribute('data-megulit-hide','');}catch(e){}return c;}
- function clearBody(){if(S.live)send({line:S.line,hidden:false,sw:innerWidth*(window.devicePixelRatio||1),sh:innerHeight*(window.devicePixelRatio||1),rects:[],text:''});S.live=false;S.last='';S.key='';S.first=null;}
+  try{if(on)el.setAttribute('data-megulit-hide','');root.forEach(function(a){h.setAttribute(a,'');});if(on||root.length)getComputedStyle(el).color;}catch(e){}
+  h.removeAttribute('data-megulit-still');return c;}
+ function clearBody(){S.done=true;if(S.live)send({line:S.line,hidden:false,sw:innerWidth*(window.devicePixelRatio||1),sh:innerHeight*(window.devicePixelRatio||1),rects:[],text:''});S.live=false;S.last='';S.key='';S.first=null;}
  function scan(){S.timer=0;try{
   var el=pick();if(el!==S.el){clearBody();S.el=el;}apply();
   if(!el){if(!S.canvas&&document.querySelector('canvas')&&!document.querySelector(KNOWN.join(','))){S.canvas=true;send({status:'canvas'});}return;}
-  var first=firstOf(el);if(S.live&&first!==S.first){clearBody();}S.first=firstOf(el);
+  /* cfg.line (source.textPath: the page is the line): TyranoScript's [r] rewrites the message (current_span.html(html+'<br />')), so
+     every text node is new while the sentence goes on. A message that still begins with all of the sentence read so far is the
+     same sentence; otherwise it was cut in two and its first half read as a line of its own. */
+  var first=firstOf(el),same=S.cfg.line&&S.live&&!!S.last&&!!first&&norm(textOf(el)).indexOf(S.last)===0;
+  if(S.live&&first!==S.first&&!same){clearBody();}S.first=firstOf(el);
   var m=measure(el,true);if(!fits(m)){el.removeAttribute('data-megulit-hide');clearBody();return;}var flat=norm(m.text);
   if(S.last&&flat.length<S.last.length){clearBody();S.first=firstOf(el);}
   if(!(S.last&&(flat.indexOf(S.last)===0||S.last.indexOf(flat)===0)))S.line++;
-  var key=S.line+'|'+m.text+'|'+m.hidden+'|'+m.color+'|'+m.rects.map(function(q){return q.map(Math.round).join(',');}).join(';');
+  /* TyranoScript says when the sentence is typed out (stat.is_adding_text): MeguLit takes the line then (core/rpgm-source.cjs) */
+  var k=kag(),done=k?k.stat.is_adding_text!==true:undefined;S.done=done!==false;
+  var key=S.line+'|'+m.text+'|'+m.hidden+'|'+m.color+'|'+done+'|'+m.rects.map(function(q){return q.map(Math.round).join(',');}).join(';');
   if(key===S.key)return;S.key=key;S.last=flat;S.live=true;
-  send({line:S.line,hidden:m.hidden,sw:m.sw,sh:m.sh,rects:m.rects,text:m.text,color:m.color});
+  var o={line:S.line,hidden:m.hidden,sw:m.sw,sh:m.sh,rects:m.rects,text:m.text,color:m.color};if(done!==undefined)o.done=done;send(o);
  }catch(e){send({status:'error '+(e&&e.message)});}}
  function later(){if(!S.timer)S.timer=setTimeout(function(){scan();if(uiHiding()||uiNames()||S.cfg.log)uiScan();},40);}
  /* Engine-owned UI stays visible and clickable; glyph rects keep wrapped rows out of the space between them. */
@@ -145,21 +159,24 @@ const PAGE_SCRIPT=String.raw`(function(){
   keep.push(el);
   return m;
  }
- function uiScan(){try{if(!S.on||(!S.cfg.roles&&!S.cfg.log))return;
+ /* with the choice grant the choices are reported before hiding starts too (hidden=0): MeguLit keeps its reader up for them
+    (core/web-ui-text.cjs), and its surface then turns the hiding on; a game that clears its message for a choice hid the reader */
+ function uiScan(){try{var waiting=!S.on&&S.cfg.roles&&S.cfg.uiHide;if(!S.on&&!waiting||(!S.cfg.roles&&!S.cfg.log))return;
   var menu=menuOpen(),body=menu&&logBody(),keep=[],dpr=window.devicePixelRatio||1,sw=innerWidth*dpr,sh=innerHeight*dpr;
-  ROLE_SEL.forEach(function(rs){
+  ROLE_SEL.forEach(function(rs){if(waiting&&rs[0]!=='choice')return;
    var isLog=rs[0]==='log',list=isLog?(body?body.querySelectorAll(v4()?rs[1]:rs[1]+',.backlog_text_nameless'):[]):(menu||!S.cfg.roles?[]:document.querySelectorAll(rs[1])),items=[];
    list=Array.prototype.slice.call(list);if(rs[0]==='name'&&!menu&&S.cfg.roles)nameAreas().forEach(function(a){if(list.indexOf(a)<0)list.push(a);});
    for(var i=0;i<list.length&&items.length<40;i++){var el=list[i];if(!visible(el))continue;
     var m=isLog?logItem(el,body,keep):measure(el,false);if(!fits(m))continue;
-    var r=el.getBoundingClientRect();items.push({t:m.text,rects:m.rects,box:[r.left*dpr,r.top*dpr,r.width*dpr,r.height*dpr],hidden:m.hidden===true});}
+    var r=el.getBoundingClientRect();items.push({t:m.text,rects:m.rects,box:[r.left*dpr,r.top*dpr,r.width*dpr,r.height*dpr],hidden:m.hidden===true,color:m.color});}
    var key=JSON.stringify(items.map(function(it){return [it.t,it.box.map(Math.round),it.rects.map(function(q){return q.map(Math.round);}),it.hidden];})),had=S.uiKey[rs[0]];if(had===key||had===undefined&&!items.length)return;S.uiKey[rs[0]]=key;var line=++S.ui;
    if(!items.length){send({ui:true,line:line,hidden:false,sw:sw,sh:sh,role:rs[0],id:'D'+rs[0]+':',box:[0,0,0,0],rects:[],text:''});return;}
-   items.forEach(function(it,j){send({ui:true,line:line,hidden:it.hidden,sw:sw,sh:sh,role:rs[0],id:'D'+rs[0]+':'+j,box:it.box,rects:it.rects,text:it.t});});});restoreLog(keep);
+   items.forEach(function(it,j){send({ui:true,line:line,hidden:it.hidden,sw:sw,sh:sh,role:rs[0],id:'D'+rs[0]+':'+j,box:it.box,rects:it.rects,text:it.t,color:it.color});});});restoreLog(keep);
  }catch(e){}}
- setInterval(function(){uiScan();if(S.on)later();},300);
+ /* the last character of a typewriter changes nothing in the page: the end of typing is looked for while a sentence is still typing */
+ setInterval(function(){uiScan();if(S.on||S.live&&!S.done)later();},300);
  window.__megulitText={hide:function(on){on=!!on;if(S.on&&!on){clearBody();clearUi();}S.on=on;apply();S.key='';later();return S.on;},want:function(t){S.wanted=String(t||'');later();},scan:scan,
-  config:function(c){c=c||{};var cfg={roles:c.roles===true,uiHide:c.uiHide===true,names:c.names===true,log:c.log===true};if(S.cfg.roles&&!cfg.roles||S.cfg.log&&!cfg.log)clearUi();S.cfg=cfg;apply();S.key='';later();return S.cfg;},
+  config:function(c){c=c||{};var cfg={roles:c.roles===true,uiHide:c.uiHide===true,names:c.names===true,log:c.log===true,line:c.line===true};if(S.cfg.roles&&!cfg.roles||S.cfg.log&&!cfg.log)clearUi();S.cfg=cfg;apply();S.key='';later();return S.cfg;},
   stop:function(){this.config({});this.hide(false);}};
  function observe(){try{new MutationObserver(later).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','style']});}catch(e){}window.addEventListener('resize',later);window.addEventListener('scroll',function(){if(S.on&&S.cfg.log)uiScan();},true);later();}
  if(document.documentElement)observe();else document.addEventListener('DOMContentLoaded',observe);
@@ -229,7 +246,7 @@ class WebTextPath{
   c.handlers.add(m=>{if(m.method==='Runtime.bindingCalled'&&m.params?.name==='__megulitReport')this.report(m.params.payload,c);});
   await c.send('Runtime.enable');current();const bridge=require('./cdp-report.cjs'),channel=await bridge.reporter(c,{report:s=>this.report(s,c),active:()=>!this.stopped&&!c.isClosed,status:s=>this.onStatus(s)});current();
   await c.send('Page.enable').catch(error=>{if(!bridge.missingMethod(error))throw error;});current();c.scriptIds=[];let refresh=channel.legacy;for(const source of [PAGE_SCRIPT,RPGM_SCRIPT]){let result;try{result=await c.send('Page.addScriptToEvaluateOnNewDocument',{source});}catch(error){if(!bridge.missingMethod(error))throw error;refresh=true;}if(result?.identifier)c.scriptIds.push(result.identifier);current();}
-  const resetSource=()=>{const old=c.rpgmSource;if(old&&!old.cleared)this.onSource({engine:'rpgm',clear:true,line:old.line,owner:old.owner});c.rpgmSource=new(require('./rpgm-source.cjs').RpgmSource)();};const install=async()=>{current();resetSource();await channel.bootstrap();current();await bridge.evaluate(c,PAGE_SCRIPT);current();await bridge.evaluate(c,RPGM_SCRIPT);current();const ready=await bridge.evaluate(c,'!!(window.__megulitText&&window.__megulitRpgm)');if(ready?.result?.value!==true)throw Error('CDP_SCRIPT_REJECTED');current();await this.sync(c);current();await channel.drain();};
+  const resetSource=()=>{const {RpgmSource}=require('./rpgm-source.cjs');for(const [key,engine] of [['rpgmSource','rpgm'],['webSource','web']]){const old=c[key];if(old&&!old.cleared)this.onSource({engine,clear:true,line:old.line,owner:old.owner});c[key]=new RpgmSource(engine);}};const install=async()=>{current();resetSource();await channel.bootstrap();current();await bridge.evaluate(c,PAGE_SCRIPT);current();await bridge.evaluate(c,RPGM_SCRIPT);current();const ready=await bridge.evaluate(c,'!!(window.__megulitText&&window.__megulitRpgm)');if(ready?.result?.value!==true)throw Error('CDP_SCRIPT_REJECTED');current();await this.sync(c);current();await channel.drain();};
   c.installStarted=true;await install();current();clearTimeout(c.initTimer);this.pages.set(t.id,c);
   /* a reload or new document: the page script runs again; give it the current state */
   c.handlers.add(m=>{if(m.method==='Runtime.executionContextCreated')setTimeout(()=>{if(this.stopped)return;const p=refresh?install():(resetSource(),this.sync(c));this.attaching.add(p);p.finally(()=>this.attaching.delete(p)).catch(e=>this.onStatus('reload '+e.message));},300);});}catch(error){
@@ -242,11 +259,18 @@ class WebTextPath{
  evaluate(c,expression){return require('./cdp-report.cjs').evaluate(c,expression).catch(error=>{this.onStatus('web control failed: '+error.message);throw error;});}
  // Standalone probes have no overlay. A library launch must wait for the
  // matching reader window, even when the page attaches after the first raise.
- setSurface(surface){
+ /* lowered: the reader only took its window down (services/reader.cjs layerRaise), the window itself is still this game's */
+ setSurface(surface,lowered=false){
   // Process queries may all fail even when CDP attached. Without a PID
   // there is no matching surface event, so retain the user's hide setting.
   if(this.stopped||!Number.isSafeInteger(this.owner?.pid)||this.owner.pid<=0)return;
   const ready=!!surface&&surface.pid===this.owner.pid&&(!this.owner.started||surface.started===this.owner.started);
+  /* 2026-12-22 (塩味の夢の中（在咸味的梦中）: every click showed the game's own sentence) the reader lowers its window whenever the page
+     clears its line (the empty box between two lines, a choice), and the game's text came back for the next sentence, typed in the
+     game's own letters until the reader rose for it. With the page owning the line (source.textPath, core/rpgm-source.cjs) that is no
+     surface lost: once the reader's window has stood over this game the text stays hidden, and goes back to the game only when the
+     window is gone (unbound, closed, another game) or the user shows the original. */
+  if(!ready&&lowered&&this.surfaceReady===true&&this.holdLowered?.()===true)return;
   if(ready===this.surfaceReady)return;
   this.surfaceReady=ready;
   for(const page of this.pages.values())this.sync(page).catch(()=>{});
@@ -257,7 +281,7 @@ class WebTextPath{
   const legacy=cfg?.roles===true&&cfg?.webUiHide===true;
   const names=(legacy||cfg?.webNameHide===true)&&cfg?.names===true,choices=legacy||cfg?.webChoiceHide===true;
   const roles=cfg?.roles===true||names||choices||cfg?.rpgmBacklog===true;
-  const c={roles,...(roles&&!cfg.roles?{uiOnly:true}:{}),...(cfg?.tyranoBacklog===true?{log:true}:{}),
+  const c={roles,...(cfg?.textPath===true?{line:true}:{}),...(roles&&!cfg.roles?{uiOnly:true}:{}),...(cfg?.roles===true&&cfg?.rpgmMessageOnly===true?{windows:false}:{}),...(cfg?.tyranoBacklog===true?{log:true}:{}),
    ...(cfg?.rpgmBacklog===true?{rpgmLog:true}:{}),...(choices?{uiHide:true}:{}),...(names?{names:true}:{})};
   if(JSON.stringify(c)===JSON.stringify(this.drawCfg))return;this.drawCfg=c;for(const p of this.pages.values())await this.sync(p);}
  async hide(on){this.on=!!on;if(this.on&&this.canary&&!this.canary.allowed('web')){this.on=false;this.onStatus('web invisible drawing off for this game (crash canary)');}
@@ -266,7 +290,11 @@ class WebTextPath{
  report(payload,connection){if(this.stopped)return;let o;try{o=JSON.parse(payload);}catch{return;}if(o.status){this.onStatus(o.status);return;}
   if(!Array.isArray(o.rects))return;
   if(o.hidden&&this.canary){if(!this.armed){this.canary.arm('web');this.armed=true;}else this.canary.alive('web');}
-  const wire=formatChars({engine:o.engine==='rpgm'?'rpgm':'web',line:o.line,hidden:o.hidden,sw:o.sw,sh:o.sh,viewport:[0,0,o.sw,o.sh],rects:o.rects,text:o.text,color:o.color,role:o.role,id:o.id,box:o.box,sel:o.sel});this.onChars(wire);if(connection&&o.engine==='rpgm'){const rec=require('./text-paths.cjs').parseChars(wire),source=rec&&connection.rpgmSource?.feed(rec);if(source)this.onSource(source);}}
+  const wire=formatChars({engine:o.engine==='rpgm'?'rpgm':'web',line:o.line,hidden:o.hidden,sw:o.sw,sh:o.sh,viewport:[0,0,o.sw,o.sh],rects:o.rects,text:o.text,color:o.color,role:o.role,id:o.id,box:o.box,sel:o.sel});this.onChars(wire);
+  /* a page that knows its sentence (RPG Maker's message window, TyranoScript's typing state) reads the line itself */
+  const body=!o.role&&!o.ui;if(body&&(o.engine==='rpgm'&&o.text||typeof o.done==='boolean'))this.ownsLine=true;
+  const feed=connection&&body&&(o.engine==='rpgm'?connection.rpgmSource:connection.webSource);
+  if(feed){const rec=require('./text-paths.cjs').parseChars(wire);if(rec&&o.engine!=='rpgm')rec.done=o.done===true;const source=rec&&feed.feed(rec);if(source)this.onSource(source);}}
  exited(code){if(this.canary&&this.armed)this.canary.exited('web',code);}
  stop(){
   if(this.stopping)return this.stopping;
@@ -275,7 +303,7 @@ class WebTextPath{
   const work=(async()=>{
    await Promise.allSettled([...(this.attaching||[])]);
    const results=await Promise.allSettled([...all].map(restorePage));
-   if(results.some(r=>r.status==='rejected'))throw Error('READER_STOP_INCOMPLETE');this.onSource({engine:'rpgm',clear:true,terminal:true});
+   if(results.some(r=>r.status==='rejected'))throw Error('READER_STOP_INCOMPLETE');this.onSource({engine:'rpgm',clear:true,terminal:true});this.onSource({engine:'web',clear:true,terminal:true});
   })();
   this.stopping=Promise.race([work,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('READER_STOP_INCOMPLETE')),2000);})]).finally(()=>{clearTimeout(timer);for(const c of all)c.close();all.clear();this.pages.clear();});
   this.stopping.catch(()=>{});return this.stopping;

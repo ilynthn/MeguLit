@@ -17,11 +17,28 @@
 const ROLES={name:'n',choice:'o',log:'b'};
 const BASE=910000000;
 
-function state(h){return h.webUiText??={groups:new Map(),ids:new Map(),next:1};}
+function state(h){return h.webUiText??={groups:new Map(),ids:new Map(),next:1,choices:false,options:new Map(),offered:false};}
+/* 2026-12-22 (塩味の夢の中（在咸味的梦中）, TyranoScript: the game clears its message for a choice, the reader hid with the line and took
+   its surface away, so the page never hid the choices nor reported them) the page's choices are choices on screen, hidden yet or not:
+   the reader stays shown while they are (hookPlacedChoices, services/reader.cjs), as for options an engine placed on its canvas */
+function choicesOn(h){return h.webUiText?.choices===true;}
+function placed(h){const on=choicesOn(h)||Object.values(h.state?.hookGlyphExtras||{}).some(v=>v.kind==='o'&&Array.isArray(v.rects));
+ if(on!==(h.state?.hookPlacedChoices===true))h.notify?.({hookPlacedChoices:on});}
+const choiceGrant=h=>['draw.webChoiceHide','draw.webUiHide'].some(key=>require('./profiles/index.cjs').get(h.profile,key,false)===true);
 const groupOf=rec=>rec.role+':'+(String(rec.id||'').includes(':')?String(rec.id).split(':')[0]:'');
+/* 2026-12-22 (塩味の夢の中（在咸味的梦中）: the options were drawn in place without readings or translation) with the choice grant the
+   hidden options are the choice list of the reader's choice overlay (readings and translation under each), as Naninovel's measured
+   buttons are (core/naninovel-ui-source.cjs): the list is set before their boxes go out, which come back through OverlayPlacement's
+   placeChoiceBoxes (HookNative.choiceBoxes), and it goes with the snapshot. */
+function offer(h,S){
+ const texts=[...S.options.values()];
+ if(texts.length){h.naninovelOptions=texts;h.choiceOptions=texts;h.choiceDisplayOptions=texts;h.choiceScriptItems=null;h.choice??=h.newChoiceCapture?.();S.offered=true;}
+ else if(S.offered){S.offered=false;h.clearChoices?.('web choices gone');}
+}
 function idOf(S,key){let id=S.ids.get(key);if(!id){id=BASE+S.next++;S.ids.set(key,id);}return id;}
 
-/* one placeable entry, or null when a box is missing for any character (a guessed place is worse than none) */
+/* one placeable entry, or null when a box is missing for any character (a guessed place is worse than none). An option keeps the
+   colour the game gives it (accent): the reader draws it so on the game's own button */
 function entry(rec,id){
  const chars=[...String(rec.text||'')].filter(c=>c!=='\n'),rects=Array.isArray(rec.rects)?rec.rects:[];
  const sw=Math.round(Number(rec.sw)),sh=Math.round(Number(rec.sh));
@@ -29,7 +46,8 @@ function entry(rec,id){
  const space='m'+sw+'x'+sh,kind=ROLES[rec.role],dots=[];
  for(let i=0;i<chars.length;i++){const r=rects[i];if(!Array.isArray(r)||r.length<4||!r.every(Number.isFinite)||!(r[2]>0&&r[3]>0))return null;
   dots.push({i,ch:chars[i],h:Math.max(1,Math.round(r[3])),b:0,a:Math.max(1,Math.round(r[2])),x:0,y:0,s:0,k:kind,path:'web',at:{x:Math.round(r[0]),y:Math.round(r[1]),space}});}
- return kind==='b'?{id,kind,text:chars.join(''),rects,canvas:[sw,sh]}:{id,kind,text:chars.join(''),dots};
+ const accent=kind==='o'&&/^#[0-9a-f]{6}$/i.test(rec.color||'')?{accent:rec.color.toLowerCase()}:{};
+ return kind==='b'?{id,kind,text:chars.join(''),rects,canvas:[sw,sh]}:{id,kind,text:chars.join(''),dots,...accent};
 }
 
 function apply(h,change){
@@ -50,13 +68,17 @@ function receive(h,rec){
  const signal=log&&rec.engine!=='krkr';
  const S=state(h),group=groupOf(rec),line=Number(rec.line)||0;
  let g=S.groups.get(group);
- if(!g||g.line!==line){if(g)drop(h,S,group);g={line,ids:new Set()};S.groups.set(group,g);}
+ const choice=rec.role==='choice'&&choiceGrant(h);
+ if(!g||g.line!==line){if(g)drop(h,S,group);if(choice)S.options.clear();g={line,ids:new Set()};S.groups.set(group,g);}
+ if(rec.role==='choice'){S.choices=!!String(rec.text||'');placed(h);}
  if(rec.hidden!==true){
-  drop(h,S,group);
+  drop(h,S,group);if(choice){S.options.clear();offer(h,S);}
   if(signal)require('./engine-log.cjs').receive(h,'ToMe_ENGINE_LOG engine='+rec.engine+' ev=close');
-  return log;
+  /* with the choice grant a choice the game still draws is about to be hidden and drawn in place: never annotated beside */
+  return log||rec.role==='choice'&&choiceGrant(h);
  }
  const id=idOf(S,group+'|'+String(rec.id||'')),e=entry(rec,id);
+ if(choice){if(e)S.options.set(id,e.text);else S.options.delete(id);offer(h,S);}
  if(!e){if(g.ids.delete(id))apply(h,all=>{delete all[id];});return true;}
  g.ids.add(id);
  if(signal)require('./engine-log.cjs').receive(h,'ToMe_ENGINE_LOG engine='+rec.engine+' ev=open');
@@ -68,6 +90,8 @@ function receive(h,rec){
 function reset(h){
  const S=h.webUiText;if(!S)return;h.webUiText=null;
  const ids=[...S.groups.values()].flatMap(g=>[...g.ids]);if(ids.length)apply(h,all=>{for(const id of ids)delete all[id];});
+ if(S.choices)placed(h);
+ if(S.offered)h.clearChoices?.('web page gone');
 }
 
-module.exports={receive,reset,entry,ROLES};
+module.exports={receive,reset,entry,choicesOn,ROLES};

@@ -351,7 +351,9 @@ test('web and RenPy engines keep old combined grants and independently store spe
   const executable=path.join(root,engine+'.exe');fs.writeFileSync(executable,engine);
   const game={engine,executable},key=await auto.exeKey(root,executable);
   const flags=async()=>Object.fromEntries((await options.read(root,game)).options.map(o=>[o.id,o.on]));
-  assert.deepEqual(await flags(),{name:false,choice:false,log:false});
+  /* 2026-12-22 a web game nobody calibrated starts with its speaker and choices drawn in place (the engine's `uncalibrated` advice) */
+  const web=engine!=='renpy';
+  assert.deepEqual(await flags(),{name:web,choice:web,log:false});
   fs.mkdirSync(options.dir(root),{recursive:true});
   const draw=engine==='renpy'?{embedAll:true}:{roles:true,webUiHide:true};
   fs.writeFileSync(path.join(options.dir(root),key+'.json'),JSON.stringify({schema:1,engine,settings:{draw}}));

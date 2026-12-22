@@ -109,7 +109,8 @@ class Reader{
    }else if(message.type==='layerRaise'&&typeof message.ready==='boolean'&&target&&
             message.pid===target.pid&&message.started===target.started){
     hooks.readerSurface=message.ready&&message.above?{pid:target.pid,started:target.started}:null;
-    hooks.textPath?.setSurface?.(hooks.readerSurface);
+    /* lowered: the same game's window, only taken down (core/text-paths-web.cjs setSurface) */
+    hooks.textPath?.setSurface?.(hooks.readerSurface,!hooks.readerSurface);
    }
   }
   if(message.type==='firstGameFrame'||message.type==='layerState'||message.type==='layerRaise'){this.logVisibility(message);return;}

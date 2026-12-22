@@ -4,7 +4,7 @@
    rpg_core.js / rpg_windows.js it touches (Bitmap, Window_Base, Window_Message's text loop, command windows, a scene). No
    game, no browser. */
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
-const defaultDraw={roles:false,advhdInput:false,cmvsInput:false,majiroMessage:false,majiroName:false,majiroChoice:false,majiroBacklog:false,cmvsMessage:false,cmvsName:false,cmvsChoice:false,cmvsBacklog:false,cmvsChoiceText:null,softpalMessage:false,fvpInput:false,minoriInput:false,spikechunsoftInput:false,kemcoSprites:false,unityUiHide:false,unityNameHide:false,unityChoiceHide:false,unityBacklog:false,unityComponents:[],nscripterText:false,nscripterBody:false,nscripterChoice:false,nscripterBacklog:false,hideNames:false,krkrLinkHide:false,krkrBacklog:false,backlogSignal:false,engineWeight:false,webUiHide:false,webNameHide:false,webChoiceHide:false,rpgmBacklog:false,tyranoBacklog:false,embedAll:false,renpyNameHide:false,renpyChoiceHide:false,renpyBacklog:false,yurisMessage:false,yurisName:false,yurisChoice:false,yurisBacklog:false,realliveBacklog:false,yuzuTextTitles:[],yuzuNameTitles:[],yuzuChoiceTitles:[],yuzuGuestMethods:[],sourceHide:0,sourceHideProbe:false,engineTable:null,viaRoles:[],layerRoles:[],artemisBacklog:false,artRows:[],artPages:[],catalogFacingPages:false};
+const defaultDraw={roles:false,advhdInput:false,cmvsInput:false,majiroMessage:false,majiroName:false,majiroChoice:false,majiroBacklog:false,cmvsMessage:false,cmvsName:false,cmvsChoice:false,cmvsBacklog:false,cmvsChoiceText:null,softpalMessage:false,fvpInput:false,minoriInput:false,spikechunsoftInput:false,kemcoSprites:false,unityUiHide:false,unityNameHide:false,unityChoiceHide:false,unityBacklog:false,unityComponents:[],nscripterText:false,nscripterBody:false,nscripterChoice:false,nscripterBacklog:false,hideNames:false,krkrLinkHide:false,krkrBacklog:false,backlogSignal:false,engineWeight:false,webUiHide:false,webNameHide:false,webChoiceHide:false,rpgmBacklog:false,rpgmMessageOnly:false,tyranoBacklog:false,embedAll:false,renpyNameHide:false,renpyChoiceHide:false,renpyBacklog:false,yurisMessage:false,yurisName:false,yurisChoice:false,yurisBacklog:false,realliveBacklog:false,yuzuTextTitles:[],yuzuNameTitles:[],yuzuChoiceTitles:[],yuzuGuestMethods:[],sourceHide:0,sourceHideProbe:false,engineTable:null,viaRoles:[],layerRoles:[],artemisBacklog:false,artRows:[],artPages:[],catalogFacingPages:false};
 const {RPGM_SCRIPT}=require('../core/text-paths-rpgm.cjs'),W=require('../core/text-paths-web.cjs'),TP=require('../core/text-paths.cjs');
 
 const STANDIN=String.raw`
@@ -35,7 +35,10 @@ Window_Message.prototype.updateMessage=function(){var ts=this._textState;if(!ts)
   if(c==='\n'){ts.x=0;ts.y+=ts.height;ts.height=this.calcTextHeight(ts,false);continue;}
   if(c==='\x1b'){var m=/^[\$\.\|\^!><\{\}\\]|^[A-Z]+/i.exec(ts.text.slice(ts.index));var code=m?m[0]:'';ts.index+=code.length;var pm=/^\[\d*\]/.exec(ts.text.slice(ts.index));if(pm)ts.index+=pm[0].length;this.processEscapeCharacter(code.toUpperCase(),ts);continue;}
   var w=this.contents.measureTextWidth(c);this.contents.drawText(c,ts.x,ts.y,w*2,ts.height);ts.x+=w;}
- this.startPause();this._textState=null;return true;};
+ this._textState=null;this.onEndOfText();return true;};
+/* rpg_windows.js: a message that asks something (choices, a number, an item) starts its input, never its pause */
+Window_Message.prototype.onEndOfText=function(){if(!this.startInput())this.startPause();};
+Window_Message.prototype.startInput=function(){if(!$gameMessage.isChoice())return false;this.choiceStarted=true;return true;};
 Window_Message.prototype.startPause=function(){this.paused=true;};
 Window_Message.prototype.terminateMessage=function(){};
 function Window_Selectable(x,y,w,h){Window_Base.call(this,x,y,w,h);this._index=0;}
@@ -53,7 +56,7 @@ function Window_TitleCommand(list){Window_Command.call(this,300,400,240,108,list
 Window_TitleCommand.prototype=Object.create(Window_Command.prototype);
 function Window_NameBox(name){Window_Base.call(this,0,380,200,64);this._name=name;}
 Window_NameBox.prototype=Object.create(Window_Base.prototype);
-var $gameMessage={_t:'',allText:function(){return this._t;}};
+var $gameMessage={_t:'',_choices:[],allText:function(){return this._t;},isChoice:function(){return this._choices.length>0;}};
 var msg=new Window_Message(),layer={children:[msg]},SceneManager={_scene:null};
 `;
 function rig(beforePage=''){
@@ -103,6 +106,33 @@ test('roles: choice list, title command and name box are reported as UI snapshot
  r.say('台詞');assert.equal(recs(r).filter(x=>!x.role).length,1,'the message window itself is no UI item');
 });
 
+/* 2026-12-22 Tokyo Pandora Gate (東京パンドラゲート), a game nobody calibrated: draw.roles (the message reader) also reported
+   every other window, and the reader annotated the title menu and the save screen a plugin builds with Chinese laid over the
+   game's own words, out of place. The engine file's `uncalibrated` block keeps those windows the game's (draw.rpgmMessageOnly). */
+/* 2026-12-22 Tokyo Pandora Gate (東京パンドラゲート): 「どこへ行こうか？」 asked with two choices was hidden and never said, so the
+   message window stood empty over the choices: the sentence was reported at the pause, and a message that asks starts its input
+   instead (Window_Message.onEndOfText -> startInput) */
+test('a message that asks (choices follow it) is reported when its input starts, not only at a pause',()=>{
+ const r=rig();r.boot();r.api.hide(true);r.ctx.$gameMessage._choices=['はい','いいえ'];r.say('どこへ行こうか？');
+ assert.equal(r.ctx.msg.choiceStarted,true,'the stand-in asked, it did not pause');assert.notEqual(r.ctx.msg.paused,true);
+ const line=recs(r).filter(x=>!x.role).at(-1);
+ assert.equal(line?.text,'どこへ行こうか？','the question is said (hidden, the reader draws it in place)');
+});
+
+test('a game nobody calibrated: the message, choices and name box are read; the title menu and other windows stay the game\'s',async()=>{
+ const prof=require('../core/profiles/index.cjs').profileFor({engine:'RPG Maker MV/MZ'});
+ const p=new W.WebTextPath({port:1,onChars:()=>{}}),evals=[];p.pages.set('a',{});p.evaluate=(c,js)=>{evals.push(js);return Promise.resolve();};
+ await p.drawConfig({roles:prof.draw.roles===true,names:true,...Object.fromEntries(['webChoiceHide','webNameHide','rpgmMessageOnly'].filter(k=>prof.draw[k]===true).map(k=>[k,true]))});
+ const sent=[];for(const js of evals)vm.runInNewContext(js,{window:{__megulitRpgm:{config(v){sent.push({...v});},hide(){}}}});
+ const r=rig();r.boot(sent.at(-1));
+ const ch=new r.ctx.Window_ChoiceList(['はい','いいえ']),title=new r.ctx.Window_TitleCommand(['ニューゲーム','コンティニュー']);
+ r.ctx.layer.children.push(ch,title);r.ctx.timers.at(-1)();
+ assert.deepEqual(recs(r).filter(x=>x.role).map(x=>[x.role,x.text]),[['choice','はい'],['choice','いいえ']],'no menu annotation over the game\'s title');
+ r.say('台詞');assert.equal(recs(r).filter(x=>!x.role).at(-1).text,'台詞','the message is still read');
+ const seeded=rig();seeded.boot({roles:true});seeded.ctx.layer.children.push(new seeded.ctx.Window_TitleCommand(['ニューゲーム']));seeded.ctx.timers.at(-1)();
+ assert.deepEqual(recs(seeded).filter(x=>x.role).map(x=>[x.role,x.text]),[['menu','ニューゲーム']],'draw.roles alone (a calibrated game) keeps every window');
+});
+
 test('legacy embed settings and payload never paint ruby or Chinese in the game',()=>{
  for(const embed of [false,true]){
   const r=rig();r.boot({roles:true,embed,zh:true});
@@ -129,7 +159,8 @@ test('web path wiring: the RPG Maker reader rides along; an old draw.embed never
  for(const js of evals)vm.runInNewContext(js,{window:page});
  assert.deepEqual(received,[{roles:true}],'only roles reach the game page (embed / zh are never sent), once across reader layout changes');
  assert.equal(p.drawEmbed,undefined);
- const prof=require('../core/profiles/index.cjs');assert.deepEqual(prof.profileFor({engine:'RPG Maker MV/MZ'}).draw,defaultDraw,'RPG Maker canvas detection does not grant wrapper or embed permission');
+ const prof=require('../core/profiles/index.cjs');assert.deepEqual(require('./helpers/engine-seeded.cjs').seeded({engine:'RPG Maker MV/MZ'}).draw,defaultDraw,'RPG Maker canvas detection does not grant wrapper or embed permission');
+ assert.deepEqual(prof.profileFor({engine:'RPG Maker MV/MZ'}).draw,{...defaultDraw,roles:true,webChoiceHide:true,webNameHide:true,rpgmMessageOnly:true},'a game nobody calibrated: the engine file grants the message reader and in-place choices, no other window');
  assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seeded().draw,defaultDraw);
 });
 
@@ -243,12 +274,15 @@ test('engine profiles enable only their declared draw permissions, including Uta
  assert.ok(engines.includes('rpgmaker'));
  const utage={...expected,roles:true};
  /* KiriKiri: what the engine file advises for a game no seed knows (layer engine-uncalibrated); a game with a seed gets none of it */
- const declared={utage,kirikiri:{...expected,backlogSignal:true,engineWeight:true}};
+ const declared={utage,kirikiri:{...expected,backlogSignal:true,engineWeight:true},
+  /* web engines nobody calibrated: the page reads the line (source.textPath), choices and names drawn in place */
+  rpgmaker:{...expected,roles:true,webChoiceHide:true,webNameHide:true,rpgmMessageOnly:true},tyrano:{...expected,webChoiceHide:true,webNameHide:true}};
+ for(const engine of ['rpgmaker','tyrano'])assert.deepEqual(require('./helpers/engine-seeded.cjs').seeded({engine}).draw,expected,engine+' under a seed');
  assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seeded().draw,expected,'KiriKiri under a seed');
  for(const engine of engines)assert.deepEqual(P.profileFor({engine}).draw,declared[engine]||expected,engine);
  assert.deepEqual(P.profileFor({engine:'Unity (Utage)'}).draw,utage,'Utage enables role reporting only');
  for(const engine of ['Unity','Unity (Naninovel)'])assert.deepEqual(P.profileFor({engine}).draw,expected,engine+' must not inherit Utage role reporting');
  const on=P.profileFor({engine:'rpgmaker',official:{draw:{roles:true,embed:true}}});assert.equal(on.draw.roles,true);assert.equal(on.draw.embed,undefined,'an old draw.embed is dropped');assert.equal(on.draw.kemcoSprites,false);
- assert.deepEqual(P.profileFor({engine:'rpgmaker'}).draw,expected,'an opted-in profile does not change the engine default');
- const bad=P.profileFor({engine:'rpgmaker',official:{draw:{roles:'true',embed:1}}});assert.deepEqual(bad.draw,expected,'invalid permission values cannot enable observation or embedding');
+ assert.deepEqual(require('./helpers/engine-seeded.cjs').seeded({engine:'rpgmaker'}).draw,expected,'an opted-in profile does not change the engine default');
+ const bad=require('./helpers/engine-seeded.cjs').seeded({engine:'rpgmaker',official:{draw:{roles:'true',embed:1}}});assert.deepEqual(bad.draw,expected,'invalid permission values cannot enable observation or embedding');
 });

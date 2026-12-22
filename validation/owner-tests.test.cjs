@@ -3,7 +3,10 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');
 const O=require('../core/owner-tests.cjs'),P=require('../core/profiles/index.cjs');
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
+/* an owner-test grant is for a game whose seed grants nothing; a game nobody calibrated has its engine's advice instead
+   (core/profiles/engines/<engine>.cjs `uncalibrated`), so the fixture's games are built as a seed knows them */
 function fixture(t,engine='rpgmaker'){
+ for(const e of new Set([engine,'rpgmaker','kirikiri','unity']))require('./helpers/engine-seeded.cjs').asSeeded(t,e);
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-owner-tests-')),root=path.join(dir,'isolated'),game=path.join(dir,'game');
  for(const p of ['data/config','cache','logs'])fs.mkdirSync(path.join(root,p),{recursive:true});fs.mkdirSync(game);
  const exe=path.join(game,'Game.exe'),resource=path.join(game,'data.dat');fs.writeFileSync(exe,'neutral engine executable');fs.writeFileSync(resource,'neutral exact script');

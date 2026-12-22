@@ -1385,7 +1385,10 @@
   /* 2026-12-06 Elements over the page that move no line: the Alt+T dialog (its contents were already left out) and the
      layer interaction.js adds for a repaint whenever the window region changes. Each one placed the line again, a forced
      layout inside the task that opened the menu. */
-  const UNPLACED = '.megulit-cn-dialog,[data-megulit-repaint]';
+  /* 2026-12-22 (Tokyo Pandora Gate, RPG Maker MV: a two-row line never got its translation): the row breaks a pass takes out and puts
+     back (release, rowBreaks, cnRows) are this module's own; read as a layout change they placed the line again every frame, and
+     inject.js put off the line's translation request for good (validation/row-break-settles.test.cjs) */
+  const UNPLACED = '.megulit-cn-dialog,[data-megulit-repaint],br.megulit-row-br,br.megulit-cn-br';
   new MutationObserver(records => { if (on && (line || drawnByGame || page || bandWindow) && records.some(r => !(r.target.closest?.('.megulit-cn-dialog,#megulit-place-extras,#megulit-page-ahead,.megulit-old-line')) && !r.target.classList?.contains('megulit-old-line') && !(r.type === 'childList' && [...r.addedNodes, ...r.removedNodes].every(n => n.matches?.(UNPLACED))))) { /* page mode: at once, before the next paint, so a line that just stopped being the reader's own never misses a frame */ if (page && !busy) { busy = true; try { apply(); } finally { busy = false; } } else schedule(); } }).observe(document.documentElement, { subtree: true, childList: true, characterData: true });
   const markAll = root => { for (const t of (root.querySelectorAll ? root.querySelectorAll('.sentence-text .char-token:not(.megulit-dash)') : [])) markDash(t); };
   let dashRefreshQueued = false;

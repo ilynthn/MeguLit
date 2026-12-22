@@ -143,6 +143,20 @@ domTest('hidden original: the name area and the choices show no text from their 
  }finally{await r.close();}
 });
 
+/* 2026-12-22 (塩味の夢の中（在咸味的梦中）: its choice buttons fade every colour, transition all .4s) the colour read with the hide lifted
+   was the transition's start, transparent, and the reader drew the option in its default near-white on the game's light button */
+domTest('a choice whose colour the game transitions is drawn in the game\'s colour, and its own text never fades in',async()=>{
+ const r=await rig({roles:true,uiHide:true,names:true});
+ try{
+  await r.page.addStyleTag({content:'.tyrano_base .glink_button{transition:all .4s ease;color:rgb(206,166,222)}'});
+  await r.say();await r.choose();await r.settle();
+  const options=(r.sent.filter(m=>m.type==='textPlaceExtra').at(-1)?.items||[]).filter(i=>i.kind==='o');
+  assert.deepEqual(options.map(i=>[i.text,i.accent]),[['行く','#cea6de'],['残る','#cea6de']]);
+  /* sampled across the transition's length while the page keeps scanning: the game's text stays transparent */
+  for(let k=0;k<6;k++){assert.equal(await r.colour('.glink_button'),clear);await r.page.waitForTimeout(100);}
+ }finally{await r.close();}
+});
+
 domTest('the choices removed after a click take the reader\'s copies away; showing the original gives the game its colours back',async()=>{
  const r=await rig({roles:true,uiHide:true,names:true});
  try{
