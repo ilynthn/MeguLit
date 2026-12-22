@@ -171,7 +171,7 @@ test('TyranoScript\'s [r] rewrites the message mid-sentence: the sentence stays 
  await page.evaluate(()=>{const m=document.querySelector('#m');m.innerHTML=m.innerHTML+'<br>';});await feed();
  await type(B);
  await page.evaluate(()=>{TYRANO.kag.stat.is_adding_text=false;});await feed();
- const body=sent.filter(o=>!o.ui&&!o.role&&!o.status);
+ const body=sent.filter(o=>!o.ui&&!o.role&&!o.status&&!o.engineName);
  assert.deepEqual(body.filter(o=>!o.text).length,0,'the drawing in place never went at the break');
  assert.deepEqual([...new Set(body.map(o=>o.line))].length,1,'one sentence');
  assert.deepEqual(r.shown().map(s=>s.replace(/\n/g,'')),[A+B],'read once, whole');
