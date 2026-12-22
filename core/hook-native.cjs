@@ -52,6 +52,14 @@ const HOOK_BLOCKED_NOTICE={
 };
 const HOOK_RETRY_MAX=6,HOOK_ATTACH_GRACE_MS=45000,OCR_LINE_SETTLE_MS=500,OCR_LINE_MAX_BLOCKS=4,OCR_LINE_QUIET_MS=5000,OCR_LINE_REPEAT_MS=60000,OCR_LINE_STALE_MS=60000,OCR_LINE_HOLD_MS=6000,OCR_LINE_EMPTY_MS=1500;
 const OCR_NOTICE=Symbol('confirmed OCR notice');
+/* the game a profile was set for (setProfile): its process id and start time */
+const targetOf=t=>t?t.pid+'|'+t.started:'';
+/* the exe hash step of the game being played (exeHashed): its hash, or '' when it failed; null before it has a result or for another game */
+const hashOf=hook=>hook.exeHash&&hook.target&&hook.exeHash.target===targetOf(hook.target)?hook.exeHash.key:null;
+/* settled: set for this game, and one that carries an engine file's advice for an uncalibrated game was made with the exe hash, or the
+   hash step failed (no seed or calibration can know the game by its hash: nothing more will come) */
+function profileSettled(hook){const p=hook.profile;if(!p||!hook.target||hook.profileTarget!==targetOf(hook.target))return false;
+ return !!p.exeSha256||hashOf(hook)===''||!String(p.layers||'').split('+').includes('engine-uncalibrated');}
 const SKIP_BURST_GAP_MS=300,SKIP_BURST_SETTLE_MS=400,SKIP_BURST_MAX_HOLD_MS=800;
 const QUOTE_OPEN='「『（(',QUOTE_CLOSE='」』）)';
 function splitSpeaker(raw,known){const s=String(raw||'');const t=s.replace(/^[\s　]+/,'');if(!t)return {name:'',text:s};
@@ -149,7 +157,7 @@ class HookNative{
  trace(message){try{const file=path.join(this.logDir(),"hook-events.log");require("./log-sink.cjs").append(file,new Date().toISOString()+" "+message+"\n",{rotate:1048576});}catch{}/* 2026-11-21 the live self-check (services/self-check-live.cjs) reads every trace line */try{HookNative.traceTap?.(String(message));}catch{}}
  /* 2026-11-21 layered game profile (core/profiles): kernel <- engine diff <- game diff. Every per-engine / per-game branch of the
     kernel reads this.profile (never the program name); the reader gets the same object as hookState gameProfile. */
- setProfile(profile,input){if(!profile||typeof profile!=='object')return;const before=JSON.stringify(this.bridgeProfile());if(input!==undefined)this.profileInput=input&&typeof input==='object'?input:null;this.profile=require('./owner-tests.cjs').apply(profile,this.ownerTestGrant,{exe:this.profileInput?.exe,engine:profile.engine});this.sadisticPage=require('./sadistic-blood-layout.cjs').load(this.profileInput?.exe,this.profile.exeSha256);this.drawSync();this.trace(Profiles.traceLine(this.profile));
+ setProfile(profile,input){if(!profile||typeof profile!=='object')return;const before=JSON.stringify(this.bridgeProfile());if(input!==undefined)this.profileInput=input&&typeof input==='object'?input:null;this.profile=require('./owner-tests.cjs').apply(profile,this.ownerTestGrant,{exe:this.profileInput?.exe,engine:profile.engine});this.profileTarget=targetOf(this.target);this.sadisticPage=require('./sadistic-blood-layout.cjs').load(this.profileInput?.exe,this.profile.exeSha256);this.drawSync();this.trace(Profiles.traceLine(this.profile));
   // Script measurements belong to the current session. A new game replaces this evidence even when it has no metrics.
   const folder=this.profileInput?.folder, reader=folder && Profiles.loadEngine(Profiles.engineId(profile.engine))?.dialogueMetrics;
   /* an engine whose hook places text rows in canvas pixels without saying the canvas reads it from the game's files (core/engine-text-rows.cjs) */
@@ -174,6 +182,15 @@ class HookNative{
   /* 2026-12-06 (WHITE ALBUM2) this game's text never goes through Windows glyph calls: no pass-through trial line (native/HookBridge.cs GlyphAllOk) */
   if(this.profile?.hide?.glyphTrial===false)profile.glyphTrial=false;
   if(this.profile?.hide?.engineAlone===true)profile.engineAlone=true;
+  /* 2026-12-22 the bridge's own switches for a game nobody calibrated (core/profiles/defaults.cjs): off unless the profile turns them on */
+  if(this.profile?.hide?.engineResync===true)profile.engineResync=true;
+  if(this.profile?.source?.labelRecheck===true)profile.labelRecheck=true;
+  if(this.profile?.draw?.krkrAnyPackage===true)profile.krkrAnyPackage=true;
+  if(this.profile?.draw?.krkrStdcall===true)profile.krkrStdcall=true;
+  /* 2026-12-22 HookBridge makes its one-time KiriKiri choices (krkrAnyPackage, krkrStdcall: native/HookBridge.cs KrkrText) only once the
+     profile is settled: it was set for this game, and one that carries an engine file's advice for an uncalibrated game was made with
+     the exe hash (services/self-check-live.cjs bindKey), so a seed or a verified calibration that knows the game by that hash has had its say */
+  if(profileSettled(this))profile.profileSettled=true;
   /* 2026-12-06 (WHITE ALBUM2) a stream's history is not the line on screen right after a live line of the same click (native/HookBridge.cs HistoryCurrent) */
   if(this.profile?.source?.historyAfterLive===false)profile.historyAfterLive=false;
   /* 2026-12-08 emulator guest-string write-back (native/megulithook/GuestText.h), off unless the profile turns it on */
@@ -225,7 +242,13 @@ class HookNative{
   if(this.profile?.engine==='artemis'&&this.profile.source?.artemisIetPages){profile.artemisIetPages=true;if(this.originalText?.artemisIndex){profile.artemisIndex=this.originalText.artemisIndex;profile.artemisOriginalIndex=this.originalText.artemisOriginalIndex;}}
   return profile;}
  /* a game the library knows no engine for: the first page record of an engine text path (krkr -> kirikiri) adds that engine's diff */
- learnEngine(name){try{if(this.profile?.engine!=='unknown')return;const id=Profiles.engineId(name);if(!id||!Profiles.loadEngine(id))return;this.setProfile(Profiles.profileFor({...(this.profileInput||{}),engine:id}));}catch{}}
+ learnEngine(name){try{if(this.profile?.engine!=='unknown')return;const id=Profiles.engineId(name);if(!id||!Profiles.loadEngine(id))return;
+  /* with the exe hash this run already has (exeHashed), so the profile made here can be settled (profileSettled) */
+  const sha=hashOf(this);this.setProfile(Profiles.profileFor({...(this.profileInput||{}),...(sha?{exeSha256:sha}:{}),engine:id}));}catch{}}
+ /* 2026-12-22 the result of this run's exe hash step (services/self-check-live.cjs start): the hash, or '' when it could not be made.
+    A failed step settles a profile that waits for it (profileSettled), so HookBridge gets the message that starts KrkrText. */
+ exeHashed(key){const before=JSON.stringify(this.bridgeProfile());this.exeHash={target:targetOf(this.target),key:/^[0-9a-f]{64}$/.test(String(key||''))?String(key):''};
+  const now=this.bridgeProfile();if(this.process&&JSON.stringify(now)!==before)this.send({type:'profile',...now});}
  notify(v){
   // Clears and side streams can bypass emitSource. Metadata belongs to
   // this occurrence of the line, even when the next one has the same text.
@@ -1578,7 +1601,7 @@ class HookNative{
       while this line was drawn, its drawn text is the line (same-text dedupe in emitSource keeps a late hook copy out). */
    if(pieces&&m.phase==='end'&&pieces.end(m.text))return;
    if(engine!=='ocr'){if(m.phase==='begin')this.advBeginAt=now;else{const drawn=String(m.text||'').replace(/^\n+|\n+$/g,''),began=this.advBeginAt||now;
-    const heard=()=>this.lastSourceAt>=began&&this.lastSourceAt!==this.advOwnAt;if(drawn.trim()&&!heard()){clearTimeout(this.advTextTimer);this.advTextTimer=setTimeout(()=>{if(heard()||HookNative.flat(this.lastSource)===HookNative.flat(drawn))return;this.trace(engine+' adv line '+m.line+' from the engine draw (stream silent)');this.emitSource(this.originalTextFor(drawn),'live','',0,ENGINE_DRAW);this.advOwnAt=this.lastSourceAt;},400);this.advTextTimer.unref?.();}}}
+    const heard=()=>this.lastSourceAt>=began&&this.lastSourceAt!==this.advOwnAt;if(drawn.trim()&&!heard()){clearTimeout(this.advTextTimer);this.advTextTimer=setTimeout(()=>{if(heard()||HookNative.flat(this.lastSource)===HookNative.flat(drawn))return;this.trace(engine+' adv line '+m.line+' from the engine draw (stream silent)');this.emitSource(this.originalTextFor(drawn),'live','',0,pieces?ENGINE_DRAW:undefined);this.advOwnAt=this.lastSourceAt;},400);this.advTextTimer.unref?.();}}}
    return;}
   if(this.pageMode?.mode!=='nvl')this.trace(engine+' page mode on');this.pageMode={mode:'nvl',engine,at:now};
   const filtered=this.filterHookRedraws(K);
@@ -2054,7 +2077,7 @@ class HookNative{
     hidden that no source line carried within 450 ms is delivered as a source line itself (origin 'placement'), so it is read, given furigana and
     translated like any other; the recent sources are kept for the comparison */
  placedHidden(raw,info){const text=String(raw||'').replace(/\u001f/g,'\n').replace(/\n/g,''),f=HookNative.flat(text);if(!f||f.length<2)return;const seen=()=>(this.recentSources||[]).some(s=>s.includes(f)||f.includes(s));if(seen()){if(Array.isArray(info?.rects)&&info.rects.length)this.lastDialogRects=info.rects;return;}/* 2026-12-22 source.textPath: the page is the line and gives it once typed out; its typewriter's halves are no lines of their own */if(require('./rpgm-source.cjs').owns(this,this.textPath))return;if((this.placedWait||(this.placedWait=new Map())).has(f))return;
-  const serial=this.serial,t=setTimeout(()=>{this.placedWait.delete(f);if(serial!==this.serial||seen())return;const B=this.hiddenBatch||(this.hiddenBatch={items:[],timer:null});B.items.push({text,rects:info?.rects||null,drawn:String(info?.id||'').startsWith('krkr:')});clearTimeout(B.timer);B.timer=setTimeout(()=>{const items=B.items.splice(0);if(serial!==this.serial)return;const boxed=items.filter(i=>Array.isArray(i.rects)&&i.rects.length);if(items.length>=2&&boxed.length===items.length&&items.every(i=>!HookNative.interleaved?.(i.text,Profiles.get(this.profile,'choice.contentInterleave',false)===true))&&HookNative.choiceShape(items,this.lastDialogRects)){this.trace('placement lines without a source line, taken as '+items.length+' options');try{this.onHiddenChoices?.(items);}catch{}return;}for(const i of items){if(Array.isArray(i.rects)&&i.rects.length)this.lastDialogRects=i.rects;this.trace('placement line without a source line, delivered from the placement chars='+HookNative.flat(i.text).length);/* r34: 4 of the 8 misses were script lines delivered from the placement, which never went through the pairing (no patch-text); they do now */try{this.originalTextFor(i.text);}catch{}this.deliverSource(i.text,'placement','',0,i.drawn?ENGINE_DRAW:undefined);}},200);B.timer.unref?.();},450);t.unref?.();this.placedWait.set(f,t);if(this.placedWait.size>16){const k=this.placedWait.keys().next().value;clearTimeout(this.placedWait.get(k));this.placedWait.delete(k);}}
+  const serial=this.serial,t=setTimeout(()=>{this.placedWait.delete(f);if(serial!==this.serial||seen())return;const B=this.hiddenBatch||(this.hiddenBatch={items:[],timer:null});B.items.push({text,rects:info?.rects||null,drawn:String(info?.id||'').startsWith('krkr:')});clearTimeout(B.timer);B.timer=setTimeout(()=>{const items=B.items.splice(0);if(serial!==this.serial)return;const boxed=items.filter(i=>Array.isArray(i.rects)&&i.rects.length);if(items.length>=2&&boxed.length===items.length&&items.every(i=>!HookNative.interleaved?.(i.text,Profiles.get(this.profile,'choice.contentInterleave',false)===true))&&HookNative.choiceShape(items,this.lastDialogRects)){this.trace('placement lines without a source line, taken as '+items.length+' options');try{this.onHiddenChoices?.(items);}catch{}return;}for(const i of items){if(Array.isArray(i.rects)&&i.rects.length)this.lastDialogRects=i.rects;this.trace('placement line without a source line, delivered from the placement chars='+HookNative.flat(i.text).length);/* r34: 4 of the 8 misses were script lines delivered from the placement, which never went through the pairing (no patch-text); they do now */try{this.originalTextFor(i.text);}catch{}this.deliverSource(i.text,'placement','',0,i.drawn&&DrawnPieces.of(this,ENGINE_DRAW)?ENGINE_DRAW:undefined);}},200);B.timer.unref?.();},450);t.unref?.();this.placedWait.set(f,t);if(this.placedWait.size>16){const k=this.placedWait.keys().next().value;clearTimeout(this.placedWait.get(k));this.placedWait.delete(k);}}
  giveWay(ms){this.send({type:'engineGiveWay',ms:Math.max(0,Math.min(10000,Number(ms)||3000))});}
  setScriptModel(scripts){
   if(this.state?.hookScriptReading)this.notify({hookScriptReading:false,hookScriptFields:null});

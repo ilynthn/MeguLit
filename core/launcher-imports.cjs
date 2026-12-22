@@ -8,7 +8,9 @@
    - which files a launcher loads at start that are gone, named so the launch can say exactly what is missing.
    Only imports that are surely the game's own count as missing: a name with another extension than .dll (patch4.xp3), or
    one that sits in a MeguLit backup folder. A missing plain .dll may still come from Windows (WinSxS, PATH), so it never
-   blocks a launch. */
+   blocks a launch.
+   2026-12-22: nor does a file Windows itself supplies under another extension. Every NW.js and Electron program imports
+   WINSPOOL.DRV from the system folder, and each of those games was refused as LAUNCHER_FILE_MISSING. */
 const fs=require('node:fs'),path=require('node:path');
 const isFile=f=>{try{return fs.statSync(f).isFile();}catch{return false;}};
 /* the DLL names of a program's import table, as written there */
@@ -38,12 +40,13 @@ function backupOf(dir,name){
  return '';
 }
 /* the files the launcher loads at start that are surely the game's own and are gone: [{file, backup}] */
-function missing(exe){
+const systemFolders=()=>{const w=process.env.SystemRoot||process.env.windir;return w?[path.join(w,'System32'),path.join(w,'SysWOW64')]:[];};
+function missing(exe,system=systemFolders()){
  const dir=path.dirname(exe),out=[];
  for(const name of importNames(exe)){
   const file=fileName(name);if(isFile(path.join(dir,file)))continue;
   const backup=backupOf(dir,file);
-  if(backup||!/\.dll$/i.test(file))out.push({file,backup});
+  if(backup||!/\.dll$/i.test(file)&&!system.some(d=>isFile(path.join(d,file))))out.push({file,backup});
  }
  return out;
 }

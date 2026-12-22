@@ -166,7 +166,7 @@ function runInWorker(opts,deps={}){const snap=current?.snapshot;return require('
 async function reportResult(root,{game,key,scored,verdict,profile},{fetcher}={}){const auto=require('../core/auto-profile.cjs'),feed=require('./auto-profile-feed.cjs');
  let ver='';try{ver=require('./hook-verdict.cjs').appVersion(root);}catch{}
  const rec=auto.record({key,engine:profile?.engine||game.engine,exe:game.exe,version:ver,source:'cold',result:{mode:scored.mode,settings:scored.settings,reason:verdict.verdict==='fail'?verdict.why:'',
-  score:{metrics:scored.best.metrics,cost:scored.best.cost,lines:scored.lines},candidates:scored.candidates.slice(0,4)}});
+  score:{metrics:scored.best.metrics,cost:scored.best.cost,lines:scored.lines},candidates:scored.candidates.slice(0,4)},base:auto.baseOf(profile)});
  rec.cold={verdict:verdict.verdict,near:scored.near,measured:scored.measured,seed:scored.seed?{status:profile?.seedStatus||'',pass:scored.seed.pass,over:scored.seed.over}:null};
  /* this PC's own calibration, when it has none yet: the live gate still checks every window of the real play */
  const script=require('./original-text.cjs').contributionScript(root,game.exe,game.id);

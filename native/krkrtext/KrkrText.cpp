@@ -228,7 +228,11 @@ int ScanModule(HMODULE m, uintptr_t *out, int cap) {
  return n;
 }
 void *CallGuarded(void *(__stdcall *get)()) { __try { return get(); } __except (EXCEPTION_EXECUTE_HANDLER) { return NULL; } }
-const char *const OtherInterface = "engine interface of the other calling convention";
+#ifdef MEGULIT_KRKR_STDCALL
+const char *const OtherInterface = "cdecl engine interface is not this build's";
+#else
+const char *const OtherInterface = "stdcall engine interface (KiriKiri 2 before 2.25) is not supported";
+#endif
 // The program's own TVPGetFunctionExporter export, else the value most plug-ins keep (the way MeguLitScn finds it).
 void *FindExporter(std::string &why) {
  typedef void *(__stdcall * GetFn)();
@@ -262,7 +266,7 @@ void *FindExporter(std::string &why) {
   for (const char *name : Needed) {
    int r = Probe(e, name);
    if (r < 0) { why = OtherInterface; return NULL; }
-   if (r == 0) { all = false; missing += std::string(missing.empty() ? "" : "; ") + name; }
+   if (r == 0) { all = false; missing = name; break; }
   }
   if (all) {
    HasTryBlock = Probe(e, TryBlock) == 1;
@@ -390,7 +394,19 @@ DWORD WINAPI Writer(void *) {
  }
 }
 
-// An engine of the other calling convention: the sibling build next to this DLL takes over, this one stays idle.
+// An engine of the other calling convention: the sibling build next to this DLL takes over, this one stays idle. Only when MeguLit
+// asks for it (draw.krkrStdcall: native/HookBridge.cs holds the event Local\MeguLitKrkrStd-<pid> open); without it such an engine is
+// left to the text streams, as it always was.
+bool HandOverWanted() {
+#if defined(_M_IX86) && !defined(MEGULIT_KRKR_STDCALL)
+ wchar_t name[64]; swprintf(name, 64, L"Local\\MeguLitKrkrStd-%lu", GetCurrentProcessId());
+ HANDLE e = OpenEventW(SYNCHRONIZE, FALSE, name);
+ if (!e) return false;
+ CloseHandle(e); return true;
+#else
+ return false;
+#endif
+}
 bool HandOver() {
 #if defined(_M_IX86) && !defined(MEGULIT_KRKR_STDCALL)
  wchar_t path[MAX_PATH]; DWORD n = GetModuleFileNameW(Self, path, MAX_PATH);
@@ -404,14 +420,19 @@ bool HandOver() {
 DWORD WINAPI Run(void *) {
  std::string why;
  void *exporter = FindExporter(why);
- if (!exporter && why == OtherInterface && HandOver()) return 0;
+ if (!exporter && why == OtherInterface && HandOverWanted() && HandOver()) return 0;
  HANDLE writer = CreateThread(NULL, 0, Writer, NULL, 0, NULL);
  for (int tries = 0; tries < 30 && !exporter; tries++) {
   exporter = FindExporter(why);
   if (!exporter && why == OtherInterface) {
-   // Found only now that the plug-ins are loaded: the pipe has one place, so this build leaves it to the other one.
-   InterlockedExchange(&Leaving, 1); SetEvent(Wake); WaitForSingleObject(writer, 5000);
-   if (HandOver()) { CloseHandle(writer); return 0; }
+   if (HandOverWanted()) {
+    // Found only now that the plug-ins are loaded: the pipe has one place, so this build leaves it to the other one.
+    InterlockedExchange(&Leaving, 1); SetEvent(Wake); WaitForSingleObject(writer, 5000);
+    if (writer) CloseHandle(writer);
+    if (HandOver()) return 0;
+    // the other build did not load: this one says why, through a writer of its own again
+    InterlockedExchange(&Leaving, 0); writer = CreateThread(NULL, 0, Writer, NULL, 0, NULL);
+   }
    break;
   }
   if (!exporter) Sleep(2000);

@@ -5,11 +5,12 @@
    the kernel and the engine diff, and its seed pins what it needs. The tests of that kernel behaviour stand for such a game and take
    their profile here: the same input, built as core/profiles/index.cjs builds it for a game a seed knows. */
 const Profiles=require('../../core/profiles/index.cjs');
-const kirikiri=Profiles.loadEngine('kirikiri');
-function seeded(input={}){
- const advice=kirikiri.uncalibrated;delete kirikiri.uncalibrated;
- try{return Profiles.profileFor({engine:'kirikiri',...input});}finally{if(advice!==undefined)kirikiri.uncalibrated=advice;}
+/* the same for any engine file that advises uncalibrated games (NScripter: its own reader for the dialogue and the select menu) */
+function seededFor(engine,input={}){
+ const file=Profiles.loadEngine(engine),advice=file.uncalibrated;delete file.uncalibrated;
+ try{return Profiles.profileFor({engine,...input});}finally{if(advice!==undefined)file.uncalibrated=advice;}
 }
+const seeded=(input={})=>seededFor('kirikiri',input);
 /* a hook that would learn its engine from the first KiriKiri page record (core/hook-native.cjs learnEngine) */
 function seedHook(hook){hook.setProfile(seeded(hook.profileInput||{}));return hook;}
-module.exports={seeded,seedHook};
+module.exports={seeded,seededFor,seedHook};

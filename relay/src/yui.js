@@ -21,6 +21,12 @@ export function group(stage,previous){
  if(/^download-/.test(stage))return stage+':'+(/^download-(?:checking|downloading|extracting|importing)$/.test(previous)?previous:'download-other');
  return stage+':'+(faults.has(previous)?'after-fault':PHASE[previous]||'other');
 }
+/* 2026-12-22 the name a group goes by in public GitHub issues (title, body, tracker line): the game-acquire faults and steps
+   show as task-*, transfer for the step that moves the files. The group key in D1, the stage codes and the yui:<group>
+   tracker id stay as they were; issues opened under the group key itself are still found by that marker. */
+export function issueName(text){
+ return String(text||'').replace(/(^|:)download-/g,'$1task-').replace(/(^|:)task-downloading$/,'$1task-transfer');
+}
 export async function yuiPost(request,env,{readJSON,fail,json,hit},ip,now){
  /* its own bucket (worker.js RATE.yui): a burst of failure reports never uses up the logs upload's 'diag' quota */
  if(!await hit(env,'yui',ip,now.getTime()))return fail('RATE_LIMITED',429);
@@ -43,21 +49,22 @@ export async function syncYui(env){
   const lease=Date.now()+120000;
   const row=await env.DB.prepare('UPDATE yui_groups SET lease=? WHERE grp=? AND lease<? AND synced<count RETURNING *').bind(lease,grp,Date.now()).first();
   if(!row)continue;
-  const marker='<!-- megulit-yui:'+grp+' -->',body=marker+'\nFailure: '+row.stage+'\nGroup: '+grp+'\nOccurrences: '+row.count+'\nLatest previous stage: '+row.previous+'\nLatest elapsed time: '+row.ms+' ms';
+  const name=issueName(grp),markers=new Set(['<!-- megulit-yui:'+name+' -->','<!-- megulit-yui:'+grp+' -->']);
+  const body='<!-- megulit-yui:'+name+' -->\nFailure: '+issueName(row.stage)+'\nGroup: '+name+'\nOccurrences: '+row.count+'\nLatest previous stage: '+issueName(row.previous)+'\nLatest elapsed time: '+row.ms+' ms';
   let number=row.issue;
   if(!number){
    for(let page=1;!number;page++){
     const items=await gh('/issues?state=all&labels=yui-report&per_page=100&page='+page);
-    number=items.find(i=>!i.pull_request&&i.body?.startsWith(marker))?.number;
+    number=items.find(i=>!i.pull_request&&[...markers].some(m=>i.body?.startsWith(m)))?.number;
     if(items.length<100)break;
    }
   }
-  if(number)await gh('/issues/'+number,'PATCH',{body});
-  else number=(await gh('/issues','POST',{title:'[Yui] '+grp,body,labels:['yui-report','diagnostics']})).number;
+  if(number)await gh('/issues/'+number,'PATCH',{title:'[Yui] '+name,body});
+  else number=(await gh('/issues','POST',{title:'[Yui] '+name,body,labels:['yui-report','diagnostics']})).number;
   if(!Number.isSafeInteger(number))throw Error('YUI_ISSUE_NUMBER');
   await env.DB.prepare('UPDATE yui_groups SET issue=?,synced=?,lease=0 WHERE grp=? AND lease=?').bind(number,row.count,grp,lease).run();
   /* 2026-11-26 a new failure group: listed in the [Yui] 汇总 tracker, its own issue closed (issue-trackers.js); the
      counts above keep going to the closed issue */
-  if(!row.issue)await trackIssue(env,{id:'yui:'+grp,tracker:'yui-report',issue:number,name:grp});
+  if(!row.issue)await trackIssue(env,{id:'yui:'+grp,tracker:'yui-report',issue:number,name});
  }
 }

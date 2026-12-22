@@ -71,8 +71,10 @@ test('EP1 hides only the native dialogue and respects Show original and version 
  assert.equal(HookNative.prototype.bridgeProfile.call({profile:off}).nscripterBody, undefined);
  for (const key of ['', 'a'.repeat(64)]) {
   const other = profile(key);
-  assert.equal(control(other, true), '');
-  assert.equal(HookNative.prototype.bridgeProfile.call({profile:other}).autoSelectSkip, undefined);
+  /* 2026-12-22 a build no seed knows is not EP1's measured one: it gets the engine file's advice (dialogue and select menu from
+     the interpreter, found by structure), not EP1's dialogue-only grant */
+  assert.match(control(other, true), / nscripterRoles=3 nscripterHide=1\r?\n/);
+  assert.match(other.layers, /engine-uncalibrated/);
  }
 });
 

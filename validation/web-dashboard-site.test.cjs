@@ -160,25 +160,40 @@ test('service worker: every precached file exists, and the cache name changes wi
 });
 
 /* ---- the account button in the top bar, in a vm ----------------------------------------------------------------------- */
-function bar({chip,lang='zh',language='zh-CN'}={}){
+let entryRun=0;
+/* the module reads the page's globals (document, localStorage, location …) when it runs and when it repaints */
+const onPage=async(page,fn)=>{
+ const keys=['document','window','localStorage','navigator','location','addEventListener'],saved=keys.map(k=>Object.getOwnPropertyDescriptor(globalThis,k));
+ for(const k of keys)Object.defineProperty(globalThis,k,{value:page[k],configurable:true,writable:true});
+ try{return await fn();}finally{keys.forEach((k,i)=>saved[i]?Object.defineProperty(globalThis,k,saved[i]):delete globalThis[k]);}
+};
+const runEntry=page=>onPage(page,()=>import(pathToFileURL(path.join(js,'me-entry.mjs')).href+'?run='+(++entryRun)));
+async function bar({chip,lang='zh',language='zh-CN',search=''}={}){
  const el=tag=>{const e={tag,className:'',href:'',title:'',alt:'',src:'',children:[],attrs:{},_text:'',
   classList:{add(c){e.className=(e.className+' '+c).trim();}},setAttribute(k,v){e.attrs[k]=v;},removeAttribute(k){delete e.attrs[k];},appendChild(c){e.children.push(c);return c;},querySelector(){return null;}};
   Object.defineProperty(e,'textContent',{get:()=>e._text,set:v=>{e._text=v;e.children=[];}});return e;};
  const tools=el('div'),listeners={},store={'megulit-lang':lang};if(chip!==undefined)store['megulit-me-chip']=JSON.stringify(chip);
- vm.runInNewContext(fs.readFileSync(path.join(js,'me-entry.js'),'utf8'),{document:{querySelector:s=>s==='.top .tools'?tools:null,createElement:el},window:{addEventListener:(t,f)=>{listeners[t]=f;}},localStorage:{getItem:k=>store[k]??null},navigator:{language},JSON,String});
- return {tools,link:tools.children[0],listeners,store};
+ const win={addEventListener:(t,f)=>{listeners[t]=f;}},page={document:{querySelector:s=>s==='.top .tools'?tools:null,createElement:el},window:win,addEventListener:win.addEventListener,localStorage:{getItem:k=>store[k]??null},navigator:{language,languages:[language]},location:{search}};
+ await runEntry(page);
+ return {tools,link:tools.children[0],listeners,store,repaint:()=>onPage(page,listeners['megulit:lang'])};
 }
-test('top bar account button: 「登录」 when signed out, the avatar or an initial when signed in, always to /me/',()=>{
- let b=bar();assert.equal(b.link.href,'/me/');assert.equal(b.link._text,'登录');assert.equal(b.link.className,'me-chip');assert.match(b.tools.className,/has-chip/);
- b=bar({lang:'en'});assert.equal(b.link._text,'Sign in');b=bar({lang:'ja'});assert.equal(b.link._text,'ログイン');
- b=bar({chip:{n:'megumin',a:''}});assert.equal(b.link._text,'M');assert.match(b.link.className,/on/);assert.match(b.link.attrs['aria-label'],/megumin/);assert.equal(b.link.href,'/me/');
- b=bar({chip:{n:'めぐ',a:'data:image/png;base64,AAAA'}});assert.equal(b.link.children[0].tag,'img');assert.equal(b.link.children[0].src,'data:image/png;base64,AAAA');
+test('top bar account button: 「登录」 when signed out, the avatar or an initial when signed in, always to /me/',async()=>{
+ let b=await bar();assert.equal(b.link.href,'/me/');assert.equal(b.link._text,'登录');assert.equal(b.link.className,'me-chip');assert.match(b.tools.className,/has-chip/);
+ b=await bar({lang:'en'});assert.equal(b.link._text,'Sign in');b=await bar({lang:'ja'});assert.equal(b.link._text,'ログイン');
+ b=await bar({chip:{n:'megumin',a:''}});assert.equal(b.link._text,'M');assert.match(b.link.className,/on/);assert.match(b.link.attrs['aria-label'],/megumin/);assert.equal(b.link.href,'/me/');
+ b=await bar({chip:{n:'めぐ',a:'data:image/png;base64,AAAA'}});assert.equal(b.link.children[0].tag,'img');assert.equal(b.link.children[0].src,'data:image/png;base64,AAAA');
  for(const bad of ['javascript:alert(1)','https://evil.example/a.png','data:text/html;base64,AAAA','data:image/svg+xml;base64,AAAA'])
-  {b=bar({chip:{n:'x',a:bad}});assert.equal(b.link.children.length,0,'no image for '+bad);assert.equal(b.link._text,'X');}
+  {b=await bar({chip:{n:'x',a:bad}});assert.equal(b.link.children.length,0,'no image for '+bad);assert.equal(b.link._text,'X');}
  /* a language switch repaints it */
- b=bar();b.store['megulit-lang']='en';b.listeners['megulit:lang']();assert.equal(b.link._text,'Sign in');
+ b=await bar();b.store['megulit-lang']='en';await b.repaint();assert.equal(b.link._text,'Sign in');
  /* no top bar on the page: nothing happens */
- assert.doesNotThrow(()=>vm.runInNewContext(fs.readFileSync(path.join(js,'me-entry.js'),'utf8'),{document:{querySelector:()=>null},window:{},localStorage:{getItem:()=>null},navigator:{language:'zh'}}));
+ await assert.doesNotReject(runEntry({document:{querySelector:()=>null},window:{},localStorage:{getItem:()=>null},navigator:{language:'zh'},location:{search:''}}));
+ /* 2026-12-22 ?lang= wins over the saved choice and the browser, as everywhere else on the page (app.js): ?lang=zh showed
+    Sign in and ?lang=en showed ログイン */
+ b=await bar({lang:'ja',language:'en-US',search:'?lang=zh'});assert.equal(b.link._text,'登录');
+ b=await bar({lang:'ja',language:'zh-CN',search:'?lang=en'});assert.equal(b.link._text,'Sign in');
+ b=await bar({lang:'en',language:'en-US',search:'?lang=ja'});assert.equal(b.link._text,'ログイン');
+ b=await bar({lang:'',language:'ja-JP'});assert.equal(b.link._text,'ログイン','no ?lang and nothing saved: the browser language');
 });
 
 /* ---- the PWA files and the site's own headers ---------------------------------------------------------------------------- */
@@ -192,7 +207,7 @@ test('PWA: the manifest, the page and the headers fit together',()=>{
  const headers=fs.readFileSync(path.join(pub,'_headers'),'utf8');
  assert.match(headers,/connect-src [^\n]*https:\/\/api\.megulit\.com[^\n]*https:\/\/cn-api\.megulit\.com/);assert.doesNotMatch(headers,/unsafe-inline|unsafe-eval/);
  assert.match(headers,/\/me\/sw\.js\r?\n  Cache-Control: no-cache/);
- for(const f of ['index.html','changelog.html'])assert.match(fs.readFileSync(path.join(pub,f),'utf8'),/<script src="\/assets\/js\/me-entry\.js" defer><\/script>/,f+' loads the account button');
+ for(const f of ['index.html','changelog.html'])assert.match(fs.readFileSync(path.join(pub,f),'utf8'),/<script type="module" src="\/assets\/js\/me-entry\.mjs"><\/script>/,f+' loads the account button');
 });
 test('the three languages have the same text keys',async()=>{
  const {STRINGS,fill,pickLang,errorText}=await import(pathToFileURL(path.join(js,'me-i18n.mjs')).href);

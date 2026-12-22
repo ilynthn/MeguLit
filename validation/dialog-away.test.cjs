@@ -58,8 +58,16 @@ test('a layer that is simply shown, or hidden for no reason of the text window, 
   const { im } = rig(); assert.equal(im.awayByDialog(), false);
   im.visible = false; assert.equal(im.awayByDialog(), false, 'e.g. another program in front: the game\'s text is still there to read');
 });
-test('before the first line there is nothing to give back: a marker lost on the title screen keeps the hide', () => {
+/* hide.awayWithoutLine (2026-12-22, TRUE REMEMBRANCE live: the title screen's marker went, 1.6 s of "lost" samples passed over a black
+   screen and the game drew the first line itself) */
+test('hide.awayWithoutLine off (the kernel): a layer away before the first line gives the text back like any other absence', () => {
   let now = 1000; const im = new Immersion(() => {}, () => now); im.configure({ immersion: true, dialogDetection: 'marker' });
+  im.set(false, 'marker', 'marker'); assert.equal(im.visible, false); assert.equal(im.awayByDialog(), false, 'no profile switch');
+  im.awayWithoutLine = () => false; assert.equal(im.awayByDialog(), false, 'switch off');
+});
+test('hide.awayWithoutLine on: before the first line there is nothing to give back, a marker lost on the title screen keeps the hide', () => {
+  let now = 1000; const im = new Immersion(() => {}, () => now); im.configure({ immersion: true, dialogDetection: 'marker' });
+  im.awayWithoutLine = () => true;
   im.set(false, 'marker', 'marker'); assert.equal(im.visible, false); assert.equal(im.awayByDialog(), true, 'no line yet');
   im.source('街は、静かだった。', 'krkr', 'hook'); now += 800; im.tick();
   assert.equal(im.visible, true); assert.equal(im.awayByDialog(), false);
@@ -75,6 +83,7 @@ test('an engine that reports its cleared line: a lost marker hides nothing while
 });
 test('the front end tells the bridge, and the bridge keeps the hide for those samples only', () => {
   const svc = read('services/reader.cjs'), hb = read('native/HookBridge.cs');
+  assert.ok(svc.includes("this.immersion.awayWithoutLine=()=>require('../core/profiles/index.cjs').get(this.gal?.hooks?.profile,'hide.awayWithoutLine',false)===true;"), 'the game profile switch reaches the immersion');
   assert.ok(svc.includes("this.gal?.hooks?.send?.({type:'dialogAway',away});"));
   assert.ok(svc.includes('this.tick=setInterval(()=>{this.immersion.tick();this.syncDialogAway();},100);'));
   assert.ok(hb.includes('public static int Seen(int seen){return seen==0&&DialogAway?-1:seen;}'), 'unknown, not lost: the gate keeps its state');

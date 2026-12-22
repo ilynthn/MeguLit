@@ -280,11 +280,12 @@ function accountButton() {
   const name = displayName(state.profile, state.me), avatar = typeof state.profile?.avatar === 'string' && /^data:image\/(png|jpeg|webp|gif);base64,/.test(state.profile.avatar) ? state.profile.avatar : '';
   return h('button', { class: 'avatar', 'data-menu': '', 'aria-label': t('menu'), onclick: e => { if (pop && popOwner === 'menu') closePop(); else openMenu(e.currentTarget); } }, avatar ? h('img', { src: avatar, alt: '' }) : initialOf(name));
 }
+/* the page's own frame in the chosen language: tab title, top-bar links, dictionary credit (signed in or not) */
+function paintChrome() { document.title = `${t('title')} · MeguLit`; for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t); }
 function paintAccount() { const slot = $('#acct'); if (!slot) return; slot.replaceChildren(state.signedIn ? accountButton() : h('a', { class: 'acct', href: '/me/' }, t('signIn'))); }
 function render() {
-  paintAccount();
+  paintAccount(); paintChrome();
   const app = $('#app'); if (!app) return;
-  document.title = `${t('title')} · MeguLit`;
   if (!state.signedIn) return;
   const name = displayName(state.profile, state.me), views = { stats: viewStats, lines: viewLines, words: viewWords, route: viewRoute, account: viewAccount };
   const scroll = scrollY, offline = !state.online;
@@ -306,6 +307,7 @@ addEventListener('offline', () => { state.online = false; render(); });
 
 /* ---- sign in -------------------------------------------------------------------------------------------------- */
 function showLogin() {
+  paintChrome();
   $('.tabbar')?.remove(); closePop(); paintAccount();
   let mode = 'code', email = '', cooldown = 0, timer = 0;
   const app = $('#app'), msg = h('p', { class: 'msg', role: 'status' }), emailIn = h('input', { type: 'email', autocomplete: 'email', placeholder: t('emailPh'), 'aria-label': t('email') });

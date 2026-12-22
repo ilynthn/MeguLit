@@ -12,6 +12,9 @@
    - the native side: nothing hooked before the control file asks, the log and the lookback untouched. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const T=require('../tools/engine-sigs/nscripter-text.cjs'),ED=require('../core/engine-draw.cjs'),Profiles=require('../core/profiles/index.cjs');
+/* these tests pin the keys one by one: they start from an NScripter game whose seed decides (2026-12-22: a game no seed knows gets the
+   reader from the engine file, validation/nscripter-uncalibrated.test.cjs) */
+const seededNs=input=>require('./helpers/kirikiri-seeded.cjs').seededFor('nscripter',input);
 const root=path.join(__dirname,'..'),read=f=>fs.readFileSync(path.join(root,f),'utf8');
 const fixture=JSON.parse(read('validation/fixtures/engine-sigs/nscripter-text.json')).files;
 const image=(f,windows=f.windows)=>T.windowsImage(f.base,f.slots,windows);
@@ -82,7 +85,7 @@ test('JS 与原生是同一套：指令集、表长、注音例程范围', () =>
 
 test('NScripter logsp requires an explicit role and a usable sprite. The old grant never hides the backlog',()=>{
  const t={"engine":"nscripter","show":"29880","glyph":"2a4b6","ruby":"20e20","rubyGlyph":"2121e","logSprite":301};
- const cfg=(draw,engineTable=t)=>ED.settings(Profiles.profileFor({engine:'nscripter',official:{draw:{engineTable,...draw}}}));
+ const cfg=(draw,engineTable=t)=>ED.settings(seededNs({official:{draw:{engineTable,...draw}}}));
  assert.equal(require('../core/profiles/defaults.cjs').draw.nscripterBacklog,false);
  assert.equal(cfg({nscripterText:true}).nscripterRoles,undefined);
  assert.equal(cfg({nscripterText:true,nscripterBacklog:true}).nscripterRoles,7);
@@ -95,14 +98,14 @@ test('NScripter logsp requires an explicit role and a usable sprite. The old gra
 function recorder(){const t={writes:[],stops:0,write(cfg,entries){this.writes.push(ED.krkrControlText(cfg,entries));},stop(){this.stops++;}};return t;}
 /* not live-checked in the full app for every build yet: off in the kernel and in the NScripter engine layer; the owner switches it
    on per game (the game's diff: draw.nscripterText) for the live test */
-const nsOn=()=>Profiles.profileFor({engine:'nscripter',exe:'Neutral.exe',official:{draw:{nscripterText:true}}});
+const nsOn=()=>seededNs({exe:'Neutral.exe',official:{draw:{nscripterText:true}}});
 test('NScripter 阅读窗口只隐藏已接管的正文，切换绘制模式时选项和回想跟随原位绘制',t=>{
  const {HookNative}=require('../core/hook-native.cjs');
  const tmp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'ns-window-'));
  t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
  const h=new HookNative(tmp,()=>{}),wire=recorder();
  clearInterval(h.timer);
- const profile=draw=>Profiles.profileFor({engine:'nscripter',official:{draw}});
+ const profile=draw=>seededNs({official:{draw}});
  h.profile=nsOn();
  const state={gameProcessId:42,gameHwnd:'1',bound:true};
  Object.assign(h,{pid:42,started:'',drawPid:42,process:{},send(){},trace(){},ownTextFn:()=>h.preferences.textRenderer==='compositor'});
@@ -133,7 +136,7 @@ test('NScripter 阅读窗口只隐藏已接管的正文，切换绘制模式时�
 });
 test('NScripter 正文开启时菜单先到不抢正文，快进停下仍由阅读层显示。选项转码副本不当成一句正文',()=>{
  const {HookNative}=require('../core/hook-native.cjs');
- const settings=draw=>HookNative.prototype.bridgeProfile.call({profile:Profiles.profileFor({engine:'nscripter',user:{draw}})});
+ const settings=draw=>HookNative.prototype.bridgeProfile.call({profile:seededNs({user:{draw}})});
  const matches=(rules,name)=>rules?.some(rule=>new RegExp(rule).test(name))===true;
  // A real 2009-05 startup sends a window menu as the sole stream first,
  // then the text conversion calls, then NScripter's first dialogue piece.
@@ -155,7 +158,7 @@ test('NScripter 正文开启时菜单先到不抢正文，快进停下仍由阅�
  }
 });
 test('不开键时与 base 一致：NScripter 引擎层默认也关，不写控制文件、不装钩子', () => {
- const ns=Profiles.profileFor({engine:'nscripter',exe:'Neutral.exe'});
+ const ns=seededNs({exe:'Neutral.exe'});
  assert.equal(Profiles.get(ns,'draw.nscripterText',false),false);
  assert.equal('nscripterText' in ED.settings(ns),false);
  const t=recorder(),draw=new ED.EngineDraw({profile:ns,transport:t,hiding:true});

@@ -27,9 +27,11 @@
     maskVersion:26, maskStyle:'blend', japaneseBold:false, chineseBold:false, translationBlur:false,
     hideWaitMarker:false,relocateWaitMarker:false,waitCoverStyle:'frame',
     /* 2026-12-18 cover mode (Alt+T 内嵌, cover-frame.js): off unless the user turns it on. coverFrameLook '' = this game's default look
-       (profile placement.coverFrameLook), else 'blend' | 'blur' | 'panel'. Blur look: blur px and darkening %; panel look: colour
+       (profile placement.coverFrameLook), else 'blend' | 'blur' | 'panel' | 'paper' (2026-12-22, shown as 悬浮框: 原位换字 / 夜幕 / 玻璃 / 和纸). Blur look: blur px and darkening %; panel look: colour
        ('' = taken from the game's box) and opacity %. coverFrameX/Y: how far the user moved the frame of those two looks, % of the game window (dragged, or the sliders in Alt+T); coverFrameW/H: the size the user gave that frame by its edges, % of the game window, 0 = the size of the scene's box; 原位换字 lies on the game's own rows and does not move. */
-    coverFrame:false,coverFrameLook:'',coverFrameBlur:24,coverFrameDim:60,coverFrameTint:'',coverFrameAlpha:80,coverFrameX:0,coverFrameY:0,coverFrameW:0,coverFrameH:0,
+    /* 2026-12-22 悬浮框 looks: coverFrameFrost = how much the glass and paper looks blur the game under them (px, 20 as before),
+       coverFrameCorner = their corner (px; 0 = the game box's shape or the rounded panel as before), coverFrameEdge = the light rim */
+    coverFrame:false,coverFrameSource:'',coverFrameLook:'',coverFrameBlur:24,coverFrameDim:60,coverFrameTint:'',coverFrameAlpha:80,coverFrameFrost:20,coverFrameCorner:0,coverFrameEdge:true,coverFrameX:0,coverFrameY:0,coverFrameW:0,coverFrameH:0,
     japaneseFont:'notoSansJP', japaneseFontSource:'game', chineseFont:'notoSansSC', rubyFont:'notoSansJP', englishFont:'inherit',
     englishEnabled:false, englishSize:34, englishSpacingPx:0, englishBold:false,
     englishOutline:true, englishOutlineColor:'#ffffff', englishOutlineWidth:1,
@@ -39,7 +41,7 @@
   const layerRanges=Object.fromEntries(Object.keys(textLayers).map(key=>[key,[0,key==='translationBlurRadius'?20:1]]));
   const ranges = {
     ...layerRanges,
-    menuCnScale:[50,200],menuCnX:[-200,200],menuCnY:[-120,120],choiceCnScale:[50,200],choiceRubyScale:[50,200],choiceCnX:[-200,200],choiceCnY:[-120,120],choiceRubyX:[-60,60],choiceRubyY:[-60,60], typewriterSpeed:[5,120], coverFrameBlur:[8,48], coverFrameDim:[0,80], coverFrameAlpha:[40,100], coverFrameX:[-50,50], coverFrameY:[-50,50], coverFrameW:[0,100], coverFrameH:[0,100], rubyFade:[0,1000], japaneseSize:[14,60], translationSize:[12,60], englishSize:[12,60], englishSpacingPx:[-15,25],englishOutlineWidth:[0,4],rubyScale:[.2,.85], rubyOffsetX:[-40,40],rubyOffsetY:[-100,100],
+    menuCnScale:[50,200],menuCnX:[-200,200],menuCnY:[-120,120],choiceCnScale:[50,200],choiceRubyScale:[50,200],choiceCnX:[-200,200],choiceCnY:[-120,120],choiceRubyX:[-60,60],choiceRubyY:[-60,60], typewriterSpeed:[5,120], coverFrameBlur:[8,48], coverFrameDim:[0,80], coverFrameFrost:[0,48], coverFrameCorner:[0,48], coverFrameAlpha:[40,100], coverFrameX:[-50,50], coverFrameY:[-50,50], coverFrameW:[0,100], coverFrameH:[0,100], rubyFade:[0,1000], japaneseSize:[14,60], translationSize:[12,60], englishSize:[12,60], englishSpacingPx:[-15,25],englishOutlineWidth:[0,4],rubyScale:[.2,.85], rubyOffsetX:[-40,40],rubyOffsetY:[-100,100],
     lineHeight:[-1.9,4], translationLineHeight:[-.8,3], japaneseSpacing:[-.05,.5],japaneseSpacingPx:[-15,25],chineseSpacingPx:[-15,25], gap:[-28,40], translationWidth:[0,100], paddingX:[-200,200], paddingY:[-40,60],
     x:[0,95], y:[0,95], width:[20,100], height:[10,90],
     scanX:[0,95], scanY:[0,95], scanWidth:[5,100], scanHeight:[5,100], blurRadius:[5,30], maskPadding:[0,10],japaneseOutlineWidth:[0,4],chineseOutlineWidth:[0,4],rubyOutlineWidth:[0,2] };
@@ -97,8 +99,9 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
     result.rubyOutline=value.rubyOutline!==false;for(const key of ['japaneseOutlineColor','chineseOutlineColor','rubyOutlineColor','englishOutlineColor'])if(/^#[0-9a-f]{6}$/i.test(value[key]))result[key]=value[key];
     if(['blend','blur'].includes(value.maskStyle))result.maskStyle=value.maskStyle;
     if(['frame','blend'].includes(value.waitCoverStyle))result.waitCoverStyle=value.waitCoverStyle;
-    result.coverFrame=value.coverFrame===true;
-    if(['blend','blur','panel'].includes(value.coverFrameLook))result.coverFrameLook=value.coverFrameLook;
+    result.coverFrame=value.coverFrame===true;result.coverFrameSource=value.coverFrameSource==='user'?'user':'';
+    if(['blend','blur','panel','paper'].includes(value.coverFrameLook))result.coverFrameLook=value.coverFrameLook;
+    result.coverFrameEdge=value.coverFrameEdge!==false;
     if(/^#[0-9a-f]{6}$/i.test(value.coverFrameTint))result.coverFrameTint=value.coverFrameTint;
     if(value.maskVersion!==26)result.maskPadding=Math.max(6,result.maskPadding);
     if (['local','hook'].includes(value.maskMode)) result.maskMode = value.maskMode;

@@ -441,8 +441,8 @@
       }
       /* 2026-12-22 (TRUE REMEMBRANCE: 20 px text on 28 px rows, the readings of a row were printed over the row above): on the
          game's own places the rows cannot move, so a reading takes the room the game left between the two rows. The row above
-         can belong to an earlier sentence of the page. */
-      if (placed) {
+         can belong to an earlier sentence of the page. draw.placedRubyFit: only for a game whose profile asks for it. */
+      if (placed && window.MeguLitProfile?.get?.('draw.placedRubyFit', false) === true) {
         const own = previous ? previous.bottom : -Infinity, above = Math.max(own, bridge.placedRowAbove?.(glyph.top, glyph.height) ?? -Infinity);
         const slack = glyph.height * .04, low = above - slack + Math.max(1, strokeGap), high = glyph.top + slack;
         if (Number.isFinite(above) && boxTop - (lift + font) * scaleY < low) {
@@ -1108,13 +1108,13 @@
       <div data-gal-hook-options><label>对话文本流<select name="galHookThread"><option value="">先绑定游戏并推进一句</option></select></label><button type="button" data-gal-hook-select>使用这条对话流</button><div class="megulit-hook-state" role="status"></div><small>选择前请核对内容是完整对话。仅读取的流可以显示台词，不能清空游戏原文；可清空的流仅在覆盖模式启用替换。Alt+H 隐藏覆盖会关闭替换，台词读取继续。</small></div>
       <label><input name="galRelocateWaitMarker" type="checkbox">将原等待符移到 MeguLit 句末</label>
       <label><input name="galHideWaitMarker" type="checkbox">隐藏点击等待图标</label>
-      <div class="megulit-mask-card megulit-mask-cover" data-cover-frame-card><h4>遮盖</h4>
-        <label><input name="galCoverFrame" type="checkbox">用阅读框盖住游戏对话框</label>
-        <div class="megulit-cover-looks" role="tablist" data-no-i18n><button type="button" role="tab" data-cover-look="blend"><span class="megulit-cover-thumb" data-look="blend" aria-hidden="true"></span><span data-cover-look-name></span></button><button type="button" role="tab" data-cover-look="blur"><span class="megulit-cover-thumb" data-look="blur" aria-hidden="true"></span><span data-cover-look-name></span></button><button type="button" role="tab" data-cover-look="panel"><span class="megulit-cover-thumb" data-look="panel" aria-hidden="true"></span><span data-cover-look-name></span></button><button type="button" class="megulit-cm-link" data-cover-default hidden></button></div>
+      <div class="megulit-mask-card megulit-mask-cover" data-cover-frame-card><h4>悬浮框</h4>
+        <label><input name="galCoverFrame" type="checkbox">用悬浮框盖住游戏对话框</label>
+        <div class="megulit-cover-looks" role="tablist" data-no-i18n><button type="button" role="tab" data-cover-look="blend"><span class="megulit-cover-thumb" data-look="blend" aria-hidden="true"></span><span data-cover-look-name></span></button><button type="button" role="tab" data-cover-look="panel"><span class="megulit-cover-thumb" data-look="panel" aria-hidden="true"></span><span data-cover-look-name></span></button><button type="button" role="tab" data-cover-look="paper"><span class="megulit-cover-thumb" data-look="paper" aria-hidden="true"></span><span data-cover-look-name></span></button><button type="button" role="tab" data-cover-look="blur"><span class="megulit-cover-thumb" data-look="blur" aria-hidden="true"></span><span data-cover-look-name></span></button><button type="button" class="megulit-cm-link" data-cover-default hidden></button></div>
         <small data-cover-look-desc data-no-i18n></small>
-        <select name="galCoverFrameLook" hidden tabindex="-1" aria-hidden="true"><option value=""></option><option value="blend"></option><option value="blur"></option><option value="panel"></option></select>
+        <select name="galCoverFrameLook" hidden tabindex="-1" aria-hidden="true"><option value=""></option><option value="blend"></option><option value="blur"></option><option value="panel"></option><option value="paper"></option></select>
         <div data-cover-params="blur" hidden><label>模糊<input name="galCoverFrameBlur" type="number" min="8" max="48" step="1"></label><label>压暗（%）<input name="galCoverFrameDim" type="number" min="0" max="80" step="1"></label></div>
-        <div data-cover-params="panel" hidden><label>底色<input name="galCoverFrameTint" type="hidden"><input type="color" data-cover-tint-picker></label><button type="button" class="megulit-cm-link" data-cover-tint-game data-no-i18n></button><label>不透明度（%）<input name="galCoverFrameAlpha" type="number" min="40" max="100" step="1"></label></div>
+        <div data-cover-params="panel" hidden><label>底色<input name="galCoverFrameTint" type="hidden"><input type="color" data-cover-tint-picker></label><button type="button" class="megulit-cm-link" data-cover-tint-game data-no-i18n></button></div><div data-cover-params="panel paper" hidden><label>不透明度（%）<input name="galCoverFrameAlpha" type="number" min="40" max="100" step="1"></label><label>模糊<input name="galCoverFrameFrost" type="number" min="0" max="48" step="1"></label><label>圆角<input name="galCoverFrameCorner" type="number" min="0" max="48" step="1"></label><label><input name="galCoverFrameEdge" type="checkbox">边缘光</label></div>
         <div data-cover-move hidden><label>左右<input name="galCoverFrameX" type="number" min="-50" max="50" step="0.5"></label><label>上下<input name="galCoverFrameY" type="number" min="-50" max="50" step="0.5"></label><label>宽度<input name="galCoverFrameW" type="number" min="0" max="100" step="0.1"></label><label>高度<input name="galCoverFrameH" type="number" min="0" max="100" step="0.1"></label><button type="button" class="megulit-cm-link" data-cover-auto>恢复自动尺寸</button><small>拖动十字移动，拖动边角调整大小</small></div>
         <small data-cover-frame-state role="status" data-no-i18n></small>
       </div>
@@ -1261,7 +1261,7 @@
     const additional = { translationPrompt:'galTranslationPrompt',choiceFont:'galChoiceFont',choiceSelectedColor:'galChoiceSelectedColor',choiceUnselectedColor:'galChoiceUnselectedColor',
      textGradient:'galTextGradient',readTextGradient:'galReadTextGradient',textGradientTop:'galTextGradientTop',textGradientBottom:'galTextGradientBottom',readTextGradientTop:'galReadTextGradientTop',
      readTextGradientBottom:'galReadTextGradientBottom',textGradientStart:'galTextGradientStart',readTextGradientStart:'galReadTextGradientStart',typewriter:'galTypewriter',
-     coverFrame:'galCoverFrame',coverFrameLook:'galCoverFrameLook',coverFrameBlur:'galCoverFrameBlur',coverFrameDim:'galCoverFrameDim',coverFrameTint:'galCoverFrameTint',coverFrameAlpha:'galCoverFrameAlpha',coverFrameX:'galCoverFrameX',coverFrameY:'galCoverFrameY',coverFrameW:'galCoverFrameW',coverFrameH:'galCoverFrameH',
+     coverFrame:'galCoverFrame',coverFrameLook:'galCoverFrameLook',coverFrameBlur:'galCoverFrameBlur',coverFrameDim:'galCoverFrameDim',coverFrameTint:'galCoverFrameTint',coverFrameAlpha:'galCoverFrameAlpha',coverFrameFrost:'galCoverFrameFrost',coverFrameCorner:'galCoverFrameCorner',coverFrameEdge:'galCoverFrameEdge',coverFrameX:'galCoverFrameX',coverFrameY:'galCoverFrameY',coverFrameW:'galCoverFrameW',coverFrameH:'galCoverFrameH',
      typewriterSpeed:'galTypewriterSpeed', rubyFade:'galRubyFade', japaneseFont:'galJapaneseFont', chineseFont:'galChineseFont', rubyFont:'galRubyFont', japaneseOutline:'galJapaneseOutline',
      chineseOutline:'galChineseOutline', japaneseOutlineColor:'galJapaneseOutlineColor', chineseOutlineColor:'galChineseOutlineColor', japaneseOutlineWidth:'galJapaneseOutlineWidth',
      rubyOutline:'galRubyOutline', rubyOutlineColor:'galRubyOutlineColor', rubyOutlineWidth:'galRubyOutlineWidth', chineseOutlineWidth:'galChineseOutlineWidth',
@@ -1382,7 +1382,7 @@
       input.insertAdjacentElement('beforebegin',output);
       /* E270 (user: values like 30.597 are too exact to read): the slider keeps full precision, the label is rounded */
       const span=Math.abs(Number(input.max)-Number(input.min))||100,shown=v=>String(span>=10&&input.name!=='galTranslationBlurRadius'?Math.round(v):Math.round(v*100)/100);
-      const update=()=>{input.value=String(Number(Number(input.value).toFixed(2)));output.value=/^galCoverFrame[WH]$/.test(input.name)?(Number(input.value)?Number(Number(input.value).toFixed(1))+'%':({zh:'自动',ja:'自動',en:'Auto'}[document.documentElement.lang.slice(0,2)]||'自动')):shown(Number(input.value));output.textContent=output.value;};
+      const update=()=>{input.value=String(Number(Number(input.value).toFixed(2)));output.value=/^galCoverFrame(?:[WH]|Corner)$/.test(input.name)?(Number(input.value)&&input.name==='galCoverFrameCorner')?String(Math.round(Number(input.value))):(Number(input.value)?Number(Number(input.value).toFixed(1))+'%':({zh:'自动',ja:'自動',en:'Auto'}[document.documentElement.lang.slice(0,2)]||'自动')):shown(Number(input.value));output.textContent=output.value;};
       /* E270 (user: a slider stopped half way with a no-entry cursor): a drag that strayed over the label selected its text
          and turned into a native text drag; clear the selection and never start one from the settings. */
       input.addEventListener('pointerdown',()=>getSelection()?.removeAllRanges());
@@ -1450,6 +1450,9 @@
      furigana: f('galFurigana').checked, japaneseSize: Number(f('galJapaneseSize').value), sizeSource: Number(f('galJapaneseSize').value)!==preferences.japaneseSize||Number(f('galChineseSize')?.value??preferences.translationSize)!==preferences.translationSize?'user':preferences.sizeSource,
       ...(fieldsAreOffset ? { x: preferences.x, y: preferences.y, anchorDX: Number(f('galX').value) || 0, anchorDY: Number(f('galY').value) || 0 } : { x: Number(f('galX').value), y: Number(f('galY').value), anchorDX: Number(preferences.anchorDX) || 0, anchorDY: Number(preferences.anchorDY) || 0 }), width: Number(f('galWidth').value), height: Number(f('galHeight').value),
       ...Object.fromEntries(Object.entries(additional).map(([key,name]) => [key, typeof defaults[key] === 'boolean' ? f(name).checked : f(name).dataset.sceneSize===f(name).value ? 0 : f(name).value])),
+      /* 2026-12-22 the cover switch turned here, on or off, is the user's answer to how this work's dialogue is shown
+         (services/launch-display.cjs): the next learning launch does not ask again */
+      coverFrameSource: f('galCoverFrame').checked!==preferences.coverFrame?'user':preferences.coverFrameSource,
       /* 2026-12-03 (owner, 魔法少女ノ魔女裁判: the line was in the game's font and turned into the default font the moment the size was changed):
          while the game's font is followed the list shows 游戏原字体（自动）, whose value '@game' is not a font. Read as one, it was replaced by
          the default font on every change of any field, and the service then took that for a font picked by hand. It stands for the font
