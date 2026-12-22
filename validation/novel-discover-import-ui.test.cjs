@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 2026-12-06 店主反馈：「发现」里点进图书目录（Bangumi）的书，按钮只有「打开书页」「导入已下载文件」「书源设置」，
+/* 2026-12-06 店主反馈：「发现」里点进图书目录（Bangumi）的书，按钮只有「打开书页」「导入已下载文件」「来源设置」，
    点「打开书页」跳到浏览器的 bgm.tv：「我这里要的是点进去就可以再点一个确认导入书架的按钮再在 MeguLit 里阅读」。
    这里在无头 Edge 里挂真实的书架页（假的 api）：书页主按钮是「导入书架」，点了弹确认；
-   现有书源里找得到正文的，确认后进书架并直接开读；找不到的作为待读书进书架，书页上写明没有正文，能挂上已下载的文件。
+   现有来源里找得到正文的，确认后进书架并直接开读；找不到的作为待读书进书架，书页上写明没有正文，能挂上已下载的文件。
    MEGULIT_SHOTS=<目录> 时顺手存 PR 用的截图。 */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -154,7 +154,7 @@ test('发现书页：导入书架 → 确认 → 进书架在 MeguLit 里读；�
   await until('!document.querySelector(".nv-page-view")');
 
   /* 2026-12-15 店主：发现里的书页太丑（缩在左上角、小字、三个散落的小链接、一大段密排简介）。现在和书架、游戏的详情页同一套：
-     detail-head 的横幅 + 镭射封面卡 + 书名 + 按钮栏（主按钮「导入书架」，原站书页、导入已下载文件是同尺寸的次级胶囊，书源设置在齿轮菜单），
+     detail-head 的横幅 + 镭射封面卡 + 书名 + 按钮栏（主按钮「导入书架」，原站书页、导入已下载文件是同尺寸的次级胶囊，来源设置在齿轮菜单），
      下面是「作品资料」版面：简介（可展开）和资料栏。 */
   assert.deepEqual(await run(`const page = document.querySelector('.nv-source-detail');
     const box = node => node.getBoundingClientRect();
@@ -172,13 +172,13 @@ test('发现书页：导入书架 → 确认 → 进书架在 MeguLit 里读；�
       info: [...page.querySelectorAll('.detail-aside .detail-info-row')].map(row => [...row.children].map(cell => cell.textContent)),
       synopsis: page.querySelector('.synopsis-panel .game-synopsis').textContent,
     };`), {
-    shared: true, primary: '导入书架', download: true, secondary: ['原站书页', '导入已下载文件'], sameHeight: true, settings: ['书源设置'],
+    shared: true, primary: '导入书架', download: true, secondary: ['原站书页', '导入已下载文件'], sameHeight: true, settings: ['来源设置'],
     star: false, links: false, coverBeside: true, titleSize: true, facts: '日文 · TOブックス · 2015', author: '香月美夜',
     info: [['作者', '香月美夜'], ['出版社', 'TOブックス'], ['出版年份', '2015'], ['来源', 'Bangumi']], synopsis: '本がなければ作ればいい。',
   });
   await shot('after-book-page-head');
 
-  /* 确认弹窗：先在现有书源找正文，找到的可以选；确认后进书架，「在 MeguLit 里阅读」直接开读 */
+  /* 确认弹窗：先在现有来源找正文，找到的可以选；确认后进书架，「在 MeguLit 里阅读」直接开读 */
   await run('document.querySelector("[data-source-download]").click(); return true;');
   await until('document.querySelector(".nv-import-dialog")?.open && document.querySelectorAll(".nv-import-option").length === 2');
   assert.deepEqual(await calls('novel_text_find'), [{ title: '本好きの下剋上 第一部「兵士の娘I」', author: '香月美夜' }]);
@@ -198,13 +198,13 @@ test('发现书页：导入书架 → 确认 → 进书架在 MeguLit 里读；�
   await shot('after-confirm-added');
   await run('document.querySelector(".dh-bar [data-source-download]").click(); return true;');
   await until('calls.some(call => call[0] === "novel_web_work")');
-  assert.deepEqual(await calls('novel_web_work'), [{ id: 'n4830bu', pair: false }], '书架上的这本书直接打开读（先读目录；假书源没在找中文版，不再请求第二次）');
+  assert.deepEqual(await calls('novel_web_work'), [{ id: 'n4830bu', pair: false }], '书架上的这本书直接打开读（先读目录；假来源没在找中文版，不再请求第二次）');
 
-  /* 现有书源找不到：作为待读书进书架，书页写明没有正文，能挂上已下载的文件 */
+  /* 现有来源找不到：作为待读书进书架，书页写明没有正文，能挂上已下载的文件 */
   await openCatalogBook(1);
   await run('document.querySelector("[data-source-download]").click(); return true;');
   await until('document.querySelector(".nv-import-dialog [data-import-action=confirm]")?.textContent === "作为待读书加入"');
-  assert.match(await run('return document.querySelector(".nv-import-body").textContent;'), /现有书源里没有找到这本书的正文。[\s\S]*以后导入已下载的文件，就接在这本书上/);
+  assert.match(await run('return document.querySelector(".nv-import-body").textContent;'), /现有来源里没有找到这本书的正文。[\s\S]*以后导入已下载的文件，就接在这本书上/);
   await shot('after-confirm-none');
   await run('document.querySelector(".nv-import-dialog [data-import-action=confirm]").click(); return true;');
   await until('document.querySelector(".dh-bar [data-source-download] .dh-label")?.textContent === "去书架查看"');

@@ -7,7 +7,7 @@ test('every site row has Copy and Open, and the disclaimer is lifted to one line
  assert.match(src,/data-cn-copy=/);assert.match(src,/data-cn-open=/);assert.match(src,/navigator\.clipboard\.writeText/);
  assert.match(src,/class="cn-site-law"/);assert.match(src,/siteList\(v\.sites\.lines\)/);
  const m=src.match(/const DISCLAIM=(\/.*?\/i);/);assert.ok(m);const re=eval(m[1]);
- const n='资源左下角会提示是生肉/熟肉，但有时候熟肉也会被判断成生肉；MeguLit 只分享平台，不承担任何法律责任',x=n.match(re);
+ const n='条目左下角会提示是日文原版还是中文版，但有时候会判断错；MeguLit 只分享平台，不承担任何法律责任',x=n.match(re);
  assert.ok(x);assert.equal(x[1].trim(),'MeguLit 只分享平台，不承担任何法律责任');
 });
 test('the shipped guide contains no preset address',()=>{

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /* 内置浏览器用哪个程序、哪个配置目录、什么启动参数。配置目录都在 MeguLit 的 cache 下，登录状态只留在那里，不读也不写用户
-   自己浏览器的数据。书架书源和游戏库下载站共用（services/browser/session.cjs 的说明）。 */
+   自己浏览器的数据。书架来源和游戏库的清单入口共用（services/browser/session.cjs 的说明）。 */
 const fs = require('node:fs');
 const path = require('node:path');
 

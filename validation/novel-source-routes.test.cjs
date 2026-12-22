@@ -10,7 +10,7 @@ const { Readable } = require('node:stream');
 const test = require('node:test');
 const { dispatch } = require('../services/novel/index.cjs');
 
-test('自定义书源的直连、代理及备用地址与目录回退', async t => {
+test('自定义来源的直连、代理及备用地址与目录回退', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'novel-source-routes-'));
   t.after(() => fs.rmSync(root,{recursive:true,force:true}));
   const requests = [];

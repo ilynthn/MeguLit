@@ -15,10 +15,10 @@ async function detect(service,request) {
     return config;
   };
   let address=String(request.address||'').trim();
-  if (request.protocol==='website' || request.protocol==='searchgal') {
+  if (request.protocol==='website' || request.protocol==='aggregate') {
     if (/^[\w.-]+(?::\d+)?(?:\/|$)/.test(address)) address='https://'+address;
     const config=settings({...request,address});
-    if (config.protocol==='searchgal' && !service.sites.accepted()) throw error('CONSENT');
+    if (config.protocol==='aggregate' && !service.sites.accepted()) throw error('CONSENT');
     return config;
   }
   if (address.startsWith('\\\\')) return test('smb',address);

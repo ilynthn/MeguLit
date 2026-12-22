@@ -596,7 +596,7 @@ export async function openDownloads({ api, locale = 'zh', invoke, hub = createTa
   return d;
 }
 
-/* the first time download-site results would show, the third-party notice is asked once (the same one as the site buttons) */
+/* the first time list entry results would show, the local list notice is asked once (the same one as the entry buttons) */
 export async function ensureConsent({ api, locale }) {
   const state = await api('remote_game_library', { operation:'sites' }).catch(() => null);
   if (!state || state.accepted) return true;

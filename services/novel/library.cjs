@@ -331,7 +331,7 @@ function insertBook(db, root, file, book, hash, bytes, downloadDirectory, { id =
 }
 
 /* ---------------- 网文进书架 ----------------
-   书源上的连载没有本机文件：一行 novels（source 记书源、remote_id 记作品号）加目录，正文在阅读时向书源取。
+   来源上的连载没有本机文件：一行 novels（source 记来源、remote_id 记作品号）加目录，正文在阅读时向来源取。
    书号沿用 novel-<16 位十六进制>，封面、书目资料、分类、进度、移出书架都走本地书同一套。 */
 function formatOf(row) {
   if (row.source === WISH) return 'wish';
@@ -371,7 +371,7 @@ function addRemote(db, work) {
 }
 
 /* ---------------- 待读书 ----------------
-   「发现」里只有书目、现有书源都找不到正文的书：先作为待读书进书架（书名、作者、简介、封面），没有章节。
+   「发现」里只有书目、现有来源都找不到正文的书：先作为待读书进书架（书名、作者、简介、封面），没有章节。
    之后导入已下载的文件（importFiles 的 attach）就接在同一个书号上，分类和书架位置都不变。 */
 const WISH = 'wish';
 /* 这些书目里哪些已经作为待读书在书架上（首页小说、漫画分区的「加入库」按钮按它显示「在库里」）。
@@ -408,7 +408,7 @@ function addWish(db, root, entry) {
   return id;
 }
 
-/* 连载会更新：已在书架的作品，每次读到书源的目录就把话数和章名跟上。 */
+/* 连载会更新：已在书架的作品，每次读到来源的目录就把话数和章名跟上。 */
 function syncRemote(db, source, work) {
   const id = remoteBook(db, source, work.id);
   if (id) writeRemoteChapters(db, id, work.chapters);

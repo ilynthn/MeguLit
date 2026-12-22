@@ -40,7 +40,7 @@ function look(root, extra = '') {
       const books=await require('./services/novel/source/presets.cjs').dispatch({operation:'status'},{root:process.env.MEGULIT_ROOT});
       const config=require('./services/source-config.cjs').current;
       console.log(JSON.stringify({sites:sites.sites.map(s=>[s.id,s.connect]),libraries:list.libraries.map(l=>[l.name,l.protocol]),books:books.sites.map(s=>s.key),
-        problems:sites.packProblems,pages:config.indexes.filter(s=>s.driver==='browser').map(s=>[s.id,config.rules[s.rules]?.list])}));
+        problems:sites.packProblems,bookProblems:books.problems,pages:config.indexes.filter(s=>s.driver==='browser').map(s=>[s.id,config.rules[s.rules]?.list])}));
     })().catch(e=>{console.error(e);process.exit(1);});`;
   const run = spawnSync(process.execPath, ['-e', code], { cwd:REPO, env:{ ...process.env, MEGULIT_ROOT:root }, encoding:'utf8', windowsHide:true });
   assert.equal(run.status, 0, run.stderr);
@@ -81,6 +81,9 @@ test('坏的扩展清单整份不用并记下原因，其他清单照常', t => 
   assert.deepEqual(seen.books, BUILT_IN_BOOKS);
   for (const file of ['b.json', 'c.json', 'd.json', 'e.json', 'f.json']) assert.match(seen.stderr, new RegExp('ignored ' + file.replace('.', '\\.')), file);
   assert.doesNotMatch(seen.stderr, /ignored a\.json/);
+  /* 小说漫画来源一侧拿到同一份问题，和游戏库的连接窗口一样提示 */
+  assert.deepEqual(seen.bookProblems, seen.problems);
+  assert.deepEqual(seen.bookProblems.map(p => p.file), ['b.json', 'c.json', 'd.json', 'e.json', 'f.json']);
 });
 
 test('升级前保存的连接和同意记录原样保留：没有扩展清单时仍列出可移除，放回清单后照常浏览', t => {

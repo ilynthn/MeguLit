@@ -2,8 +2,8 @@
 'use strict';
 /* 2026-12-06 店主反馈：「发现」里点进图书目录（Bangumi）的一本书，按钮只有「打开书页」「导入已下载文件」，
    点了跳到浏览器的 bgm.tv，书进不了书架。
-   这里走文库服务的真实动作：只有书目的书先到现有书源（成为小说家吧）找正文，找到的能加入书架；
-   找不到就作为待读书进书架（书名、作者、简介），之后导入已下载的文件接在同一个书号上。书源页面用 fixtures/novel-web/ 录下来的，不连网。 */
+   这里走文库服务的真实动作：只有书目的书先到现有来源（成为小说家吧）找正文，找到的能加入书架；
+   找不到就作为待读书进书架（书名、作者、简介），之后导入已下载的文件接在同一个书号上。来源页面用 fixtures/novel-web/ 录下来的，不连网。 */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -52,7 +52,7 @@ test('只有书目的书：到成为小说家吧找同一部作品，不相关�
   assert.equal(again.items[0].shelfId, bookId, '已在书架的标出来，直接去读');
 });
 
-test('现有书源找不到正文：作为待读书进书架，导入已下载的文件后接在同一本书上', async t => {
+test('现有来源找不到正文：作为待读书进书架，导入已下载的文件后接在同一本书上', async t => {
   const { call, root } = fixture(t, { searchable: false });
   assert.deepEqual((await call('novel_text_find', catalogBook)).items, []);
 
@@ -102,8 +102,8 @@ test('adding the same catalog entry again after a file was attached keeps that b
   assert.equal((await call('novel_shelf')).books.length, 1);
 });
 
-/* 审查 #1889：显式选「自定义书源」时结果不带 provider，书页加待读书时 provider 是 undefined，被 addWish 拒绝 */
-test('an explicitly chosen custom book source reports its provider, like the automatic choice does', async t => {
+/* 审查 #1889：显式选「自定义来源」时结果不带 provider，书页加待读书时 provider 是 undefined，被 addWish 拒绝 */
+test('an explicitly chosen custom source reports its provider, like the automatic choice does', async t => {
   const { call } = fixture(t);
   for (const action of ['novel_discover', 'novel_search']) {
     assert.equal((await call(action, { source: 'book-site', query: 'x', page: 1 })).provider, 'book-site', action);

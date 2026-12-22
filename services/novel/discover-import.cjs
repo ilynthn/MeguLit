@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /* 「发现」里只有书目、没有正文的书（图书目录：Bangumi / Open Library）导入书架。
-   1. 到现有能拿正文的书源找同一本书：成为小说家吧（日文网文原作）、我的书库（自建书库）；
+   1. 到现有能拿正文的来源找同一本书：成为小说家吧（日文网文原作）、我的书库（自建书库）；
       同一本书怎么算，用网文配对同一套打分（webnovel/match.cjs 的 workScore），不另写一套。
    2. 读者选一个来源导入正文（成为小说家吧走 novel_web_shelf，我的书库走它自己的 download）。
    3. 都找不到就作为「待读」书进书架（library.addWish），之后导入已下载的文件接上同一个书号。
-   不新增书源站点。 */
+   不新增来源站点。 */
 const webnovel = require('./webnovel/index.cjs');
 const { workScore, coreTitle } = require('./webnovel/match.cjs');
 const library = require('./library.cjs');

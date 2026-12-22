@@ -120,7 +120,7 @@ test('study source decisions stay tied to the current language, search and trans
   } finally { await d.close(); }
 });
 
-test('launch dialog: a missing study language, the download sites, two confirmations, five steps and the trial', { skip: !hasEdge && 'Edge unavailable', timeout: 300000 }, async () => {
+test('launch dialog: a missing study language, the list entries, two confirmations, five steps and the trial', { skip: !hasEdge && 'Edge unavailable', timeout: 300000 }, async () => {
   const { openDemo, sleep } = require('../tools/readme-shots/lib.cjs');
   const calls = [], st = { source: null, model: null };
   const inventory = { languages: [], scriptLanguages: ['ja'], current: 'ja', edition: 'siglus:' + 'a'.repeat(64) };
@@ -152,7 +152,7 @@ test('launch dialog: a missing study language, the download sites, two confirmat
     let r = await region();
     assert.equal(r.view, 'notice');
     assert.match(r.text, /游戏文件夹里没有英语剧本/);
-    assert.deepEqual(r.buttons, ['去下载站找', '用我的翻译设置试译']);
+    assert.deepEqual(r.buttons, ['去清单入口找', '用我的翻译设置试译']);
     await sleep(800);
     assert.deepEqual(ops(), []);
 
@@ -163,7 +163,7 @@ test('launch dialog: a missing study language, the download sites, two confirmat
     await click('[data-ss=search]');
     await until(`document.querySelector('[data-study-source]').dataset.view==='results'`);
     r = await region();
-    assert.match(r.text, /files-a\.invalid/); assert.match(r.text, /补丁/); assert.match(r.text, /186 MB/); assert.match(r.text, /有的下载站没有连上/);
+    assert.match(r.text, /files-a\.invalid/); assert.match(r.text, /补丁/); assert.match(r.text, /186 MB/); assert.match(r.text, /有的入口没有连上/);
     await click('[data-ss=confirm]');
     r = await region();
     assert.equal(r.view, 'confirm');
@@ -293,14 +293,14 @@ test('launch dialog: a missing study language, the download sites, two confirmat
     Object.assign(inventory, { current: null, scriptLanguages: [] });
     await open();
     r = await region();
-    assert.deepEqual(r.buttons, ['去下载站找 · 英语','去下载站找 · 日语']);
+    assert.deepEqual(r.buttons, ['去清单入口找 · 英语','去清单入口找 · 日语']);
     assert.match(r.text, /还没认出游戏原文是哪种语言/);
     const requested = [];
     st.source = req => { requested.push([req.operation,req.language]); return {status:'local'}; };
     await click('[data-ss=other]');
     await until(`document.querySelector('[data-study-source]').dataset.view==='ready'`);
     await click('[data-ss=done]');
-    assert.deepEqual((await region()).buttons,['去下载站找']);
+    assert.deepEqual((await region()).buttons,['去清单入口找']);
     assert.deepEqual(requested,[['search','ja']]);
     await click('[data-ss=search]');
     await until(`document.querySelector('[data-study-source]').dataset.view==='ready'`);

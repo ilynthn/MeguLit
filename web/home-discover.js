@@ -4,7 +4,7 @@
    （2026-12-17 店主：问候、等级和继续玩那一行删了；板块导航那条横栏和牌桌割裂，也删了；「可以换成切换不同分区的首页展示 整体和游戏的一样」）。
    每个分区是一整套首页：牌桌发牌、主角牌和抽屉、下面的区块。换分区时牌收回牌堆，再发新分区的牌；记住上次停在哪个分区。
    小说用排行榜的轻小说榜（charts.cjs，Bangumi），漫画用 Bangumi 漫画（home-feed.cjs）；作者、简介、标签逐部问 Bangumi（home_subject），
-   主角牌左边是封面大图，抽屉里作者、简介、标签、在线读（拿日文名搜书源）和加入库（作为待读书，和发现页同一个 novel_wish_add）。
+   主角牌左边是封面大图，抽屉里作者、简介、标签、在线读（拿日文名搜小说漫画来源）和加入库（作为待读书，和发现页同一个 novel_wish_add）。
    外观照库：玻璃面板和圆角、酒红只给主按钮、金色做小强调、卡片悬停和库的封面一样上浮；背景压暗只听设置里的「背景变暗」。
    精选推荐是首屏的卡牌（home-cards.js）：竖版作品牌，翻开是信息牌（截图、简介、类型、评分、下载或开始游玩）。
    下半部分（2026-12-17 店主：「总感觉有点空洞」）：每段节奏不同，牌的样子和首屏一样（holo-card.js 的倾斜和反光），整页像一张桌子。
@@ -29,16 +29,16 @@ const W={
   feat:'精选推荐',lists:'新作与热门',hot:'热门新作',fresh:'新近发行',top:'好评如潮',because:t=>`因为你玩过 ${t}`,genres:'按类型浏览',more:'全部',
   ok:'已适配',okTip:'MeguLit 已经适配这部',score:(r,v)=>`VNDB ${r}，${v>=1e4?`${Math.round(v/1e3)/10} 万`:v}人评分`,list:'、',join:'，',
   loadingGames:'正在加载游戏推荐…',offline:'连不上 VNDB，过一会儿再打开首页试试',local:'库里',seed:'The Seed 是什么',downloading:p=>`下载中 ${p}%`,queued:'排队中',done:'下载完成',failed:'下载失败',
-  finding:'正在找下载源…',progress:(a,b)=>`正在找下载源，${a} / ${b} 个站`,found:n=>`找到 ${n} 个`,none:'下载站里没找到这部',japanese:'日文原版',chineseEd:'中文版',
-  get:'下载',open:'查看文件',sites:'去下载站里找',close:'关闭'},
+  finding:'正在找来源…',progress:(a,b)=>`正在找来源，${a} / ${b} 个站`,found:n=>`找到 ${n} 个`,none:'清单入口里没找到这部',japanese:'日文原版',chineseEd:'中文版',
+  get:'下载',open:'查看文件',sites:'去清单入口找',close:'关闭'},
  en:{parts:'Sections',part:{game:'Games',novel:'Novels',manga:'Manga'},search:{game:'Search games',novel:'Search novels',manga:'Search manga'},play:'Play',download:'Download',
   read:{novel:'Read online',manga:'Read online'},wish:'Add to library',inLib:'In library',wishFail:"Couldn't add it. Try again in a moment.",bhot:'Popular',bfresh:'Newest',btop:'Top rated',
   bscore:(r,v)=>`Bangumi ${r}${v?` from ${v.toLocaleString('en')} ratings`:''}`,bgenres:{romance:'Romance',fantasy:'Fantasy',school:'School',scifi:'Sci-fi',mystery:'Mystery',action:'Action',daily:'Slice of life'},
   feat:'Featured & Recommended',lists:'New & Trending',hot:'Popular new releases',fresh:'New releases',top:'Top rated',because:t=>`Because you played ${t}`,genres:'Browse by genre',more:'See all',
   ok:'Supported',okTip:'MeguLit supports this game',score:(r,v)=>`VNDB ${r} from ${v.toLocaleString('en')} ratings`,list:', ',join:'. ',
   loadingGames:'Loading game recommendations…',offline:'Could not reach VNDB. Open the home page again in a moment.',local:'In your library',seed:'What is The Seed',downloading:p=>`Downloading ${p}%`,queued:'Queued',done:'Downloaded',failed:'Download failed',
-  finding:'Looking for downloads…',progress:(a,b)=>`Looking for downloads, ${a} of ${b} sites`,found:n=>`${n} found`,none:'No download site has this one',japanese:'Japanese original',chineseEd:'Chinese',
-  get:'Download',open:'Browse files',sites:'Search the download sites',close:'Close'},
+  finding:'Looking for downloads…',progress:(a,b)=>`Looking for downloads, ${a} of ${b} sites`,found:n=>`${n} found`,none:'None of your list entries has this one',japanese:'Japanese original',chineseEd:'Chinese',
+  get:'Download',open:'Browse files',sites:'Look in list entries',close:'Close'},
  ja:{parts:'カテゴリ',part:{game:'ゲーム',novel:'小説',manga:'漫画'},search:{game:'ゲームを検索',novel:'小説を検索',manga:'漫画を検索'},play:'プレイ',download:'ダウンロード',
   read:{novel:'オンラインで読む',manga:'オンラインで読む'},wish:'ライブラリに追加',inLib:'ライブラリにあります',wishFail:'追加できませんでした。しばらくしてからもう一度お試しください',bhot:'人気',bfresh:'新作',btop:'高評価',
   bscore:(r,v)=>`Bangumi ${r}${v?`（${v}人）`:''}`,bgenres:{romance:'恋愛',fantasy:'ファンタジー',school:'学園',scifi:'SF',mystery:'ミステリー',action:'バトル',daily:'日常'},
@@ -46,7 +46,7 @@ const W={
   ok:'対応済み',okTip:'MeguLit が対応しています',score:(r,v)=>`VNDB ${r}（${v>=1e4?`${Math.round(v/1e3)/10}万`:v}人）`,list:'・',join:'、',
   loadingGames:'おすすめのゲームを読み込み中…',offline:'VNDB につながりません。しばらくしてからもう一度開いてください',local:'ライブラリ',seed:'The Seed とは',downloading:p=>`ダウンロード中 ${p}%`,queued:'待機中',done:'ダウンロード完了',failed:'ダウンロード失敗',
   finding:'ダウンロード先を探しています…',progress:(a,b)=>`ダウンロード先を探しています（${a} / ${b} サイト）`,found:n=>`${n} 件`,none:'どのサイトにも見つかりません',japanese:'日本語版',chineseEd:'中国語版',
-  get:'ダウンロード',open:'ファイルを見る',sites:'ダウンロードサイトで探す',close:'閉じる'}
+  get:'ダウンロード',open:'ファイルを見る',sites:'リストの入口で探す',close:'閉じる'}
 };
 export const homeWords=locale=>W[locale]||W.zh;
 /* 小说、漫画分区发牌前最多等前七部的作者、简介多久（毫秒）；测试把它调短，不用真等两秒半 */
@@ -57,13 +57,15 @@ const fold=text=>String(text||'').normalize('NFKC').toLowerCase().replace(/[\s�
 const tagsOf=work=>[...(work?.genres||[]),...(work?.themes||[])];
 /* 评分一句话：评分人数太少（新作）时不说 */
 export function scoreLine(w,locale){return w.rating>0&&w.votes>=50?homeWords(locale).score(w.rating.toFixed(2),w.votes):'';}
-const editionOf=(name,alt)=>/汉化|漢化|中文|简体|簡體|繁體|繁体|简中|繁中|官中|\bch[st]\b/i.test(name)?'zh':/生肉|日文|日语|日版|原版/.test(name)||(alt&&fold(name).includes(fold(alt)))?'ja':'zh';
+/* which release a result is: the service reads it from the name (release.language, services/remote-games/release-name.cjs); a result
+   without it is told by the words in its name */
+const editionOf=(name,alt,release)=>release?.language==='translated'?'zh':release?.language==='original'?'ja':/汉化|漢化|中文|简体|簡體|繁體|繁体|简中|繁中|官中|\bch[st]\b/i.test(name)?'zh':/日文|日语|日版|原版/.test(name)||(alt&&fold(name).includes(fold(alt)))?'ja':'zh';
 /* 聚合搜索的结果里，名字对得上这部作品的，按发行版分开 */
 export function sourceGroups(groups,work){
  const keys=[work.title,work.zh,work.latin].map(fold).filter(k=>k.length>1),seen=new Set(),out={ja:[],zh:[]};
  for(const g of groups||[])for(const item of g.items||[]){
   const name=fold(item.name);if(!item.url||seen.has(item.url)||!keys.some(k=>name.includes(k)))continue;seen.add(item.url);
-  out[editionOf(item.name,work.title)].push({...item,site:g.name});
+  out[editionOf(item.name,work.title,item.release)].push({...item,site:g.name});
  }
  for(const k of ['ja','zh'])out[k].sort((a,b)=>Number(!!b.direct)-Number(!!a.direct));
  return out;
@@ -270,7 +272,7 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
  const tagsFor=(w,n)=>(w.tags||[]).filter(x=>!NOISE.test(x)&&![w.author,w.publisher].some(p=>p&&p.includes(x))&&![w.title,w.zh].some(p=>p&&fold(p).includes(fold(x)))).slice(0,n);
  const bscore=w=>w.score>0?`<span class="hd-score" title="${esc(t.bscore(w.score.toFixed(1),w.votes))}">${w.score.toFixed(1)}</span>`:'';
  const byline=w=>[w.author,w.year||''].filter(Boolean).join(' · ');
- /* 在线读：拿日文名去搜书源（搜索框的范围就是这个分区）；加入库：作为待读书 */
+ /* 在线读：拿日文名去搜小说漫画来源（搜索框的范围就是这个分区）；加入库：作为待读书 */
  const readBtn=(w,kind,size)=>`<div class="dh-primary-group hd-primary ${size}"><button type="button" class="dh-primary" data-find="${esc(w.title)}">${STAR_MARK}<span class="dh-label">${esc(t.read[kind])}</span></button></div>`;
  /* 已经在库里的（之前加过，或这次刚加的，书号记在条目上）直接是「在库里」，点了打开那本书（Codex #2531 P2） */
  const wishBtn=(w,cls)=>w.bookId?`<button type="button" class="dh-secondary ${cls}" data-book="${esc(w.bookId)}">${esc(t.inLib)}</button>`:`<button type="button" class="dh-secondary ${cls}" data-wish="${esc(w.key)}">${esc(t.wish)}</button>`;
@@ -382,7 +384,7 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
    list.querySelectorAll('[data-src]').forEach(b=>b.onclick=()=>{const item=[...g.ja,...g.zh].find(x=>x.url===b.dataset.src);if(item)choose(item);});
    line.textContent=finished?(n?t.found(n):t.none):total?t.progress(done,total):t.finding;place(box,anchor);};
   const choose=async item=>{const m=await import('./downloads-panel.js');
-   await openResult(item,{api,invoke,locale,line,translated:editionOf(item.name,w.title)==='zh',nativeOnly:true,askConsent:()=>m.ensureConsent({api,locale}),
+   await openResult(item,{api,invoke,locale,line,translated:editionOf(item.name,w.title,item.release)==='zh',nativeOnly:true,askConsent:()=>m.ensureConsent({api,locale}),
     onDownload:async job=>{if(job?.id)remember(w.vndb,job.id);watchDownloads();closePop();},
     onBrowse:async route=>{closePop();const {openRemoteGames}=await import('./remote-games.js');await openRemoteGames({api,invoke,locale,route,onOpenGame:id=>onDetail(id)});}});};
   box.querySelector('[data-pop-sites]').onclick=()=>{closePop();ctx.openRemoteStorage?.(w.title);};
@@ -442,7 +444,7 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
  }
  cleanups.push(()=>{stopHub?.();stopHub=null;});
 
- /* 搜索：库里的先列出来，下面是库页的在线搜索，同一个组件、同一种搜法（library-online.js 统一库那套：游戏下载站和小说漫画书源一起搜，
+ /* 搜索：库里的先列出来，下面是库页的在线搜索，同一个组件、同一种搜法（library-online.js 统一库那套：游戏的清单入口和小说漫画来源一起搜，
     同名作品合成一条带封面和各个来源；样式是库的 .lm-online）。2026-12-18 店主：首页在线搜不出来、结果太丑，要和库里现在的在线搜索一样。
     库里的每部一行：中等大小的封面、名字、中文名、几行简介和开始游玩 */
  const HAN=/\p{Script=Han}/u,KANA=/[\p{Script=Hiragana}\p{Script=Katakana}]/u;

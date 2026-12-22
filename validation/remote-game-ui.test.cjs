@@ -122,10 +122,10 @@ test('storage browser: empty guide leads to the add form, breadcrumbs go back up
   const auth = { zh:'账号或密码不对', en:'Wrong username or password', ja:'ユーザー名またはパスワードが違います' };
   for (const r of records) {
     assert.equal(r.emptyGuide,true,'no connection: the guide shows, without an empty side list');
-    assert.deepEqual(r.guideKinds,['alist','webdav','smb','http-index','website','searchgal']);
+    assert.deepEqual(r.guideKinds,['alist','webdav','smb','http-index','website','aggregate']);
     assert.deepEqual([r.formType,r.checked],['webdav','webdav'],'a type card opens the form with that type');
     assert.equal(r.example,'http://192.168.1.10:5005'); assert.equal(r.smbExample,'\\\\NAS\\Games'); assert.equal(r.smbAuthHidden,true);
-    assert.deepEqual(r.typeCards,['alist','webdav','smb','http-index','website','searchgal']); assert.equal(r.nativeSelects,0,'no native drop-down');
+    assert.deepEqual(r.typeCards,['alist','webdav','smb','http-index','website','aggregate']); assert.equal(r.nativeSelects,0,'no native drop-down');
     assert.equal(r.insecureShown,true);
     assert.deepEqual(r.approvals,[false,true,false,true]);
     assert.deepEqual(r.source,['true','ok',true],'the saved connection is listed, selected and marked connected');

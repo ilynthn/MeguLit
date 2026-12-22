@@ -43,7 +43,7 @@ function fixture(t, { limited = false } = {}) {
   return { root, words, requests, call: (action, request = {}) => dispatch({ action, ...request }, ctx) };
 }
 
-test('搜索别名：re0、リゼロ、从零开始、罗马字、繁体、拼错都找到书架上的 Re:ゼロ；问联网书源时用日文原名', async t => {
+test('搜索别名：re0、リゼロ、从零开始、罗马字、繁体、拼错都找到书架上的 Re:ゼロ；问联网来源时用日文原名', async t => {
   const { root, words, requests, call } = fixture(t);
   const file = path.join(root, TITLE + '.txt');
   fs.writeFileSync(file, '第一章\n本文です。\n');

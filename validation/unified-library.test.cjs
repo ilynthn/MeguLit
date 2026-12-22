@@ -82,7 +82,7 @@ async function openLibrary(t, { webBook = false, banner } = {}) {
     return request?.action === 'novel_shelf' ? Promise.resolve({ books: shelfBooks, collections: [], totals: {}, categoryLabels: {} })
     : request?.action === 'novel_detail' ? Promise.resolve({book:{...BOOKS[0],languages:'ja', ...(webBook ? {format:'web',remoteId:'n1234aa'} : {})},chapters:[{idx:0,title:'序章'}],progress:BOOKS[0].progress})
     : request?.action === 'game_enrich' ? real({ ...request, action: 'game_detail' }, ms)
-    /* 主框的在线搜索（search-all.js）由测试代答，不联网：聚合搜索回一个站，已接入的下载站没有结果 */
+    /* 主框的在线搜索（search-all.js）由测试代答，不联网：聚合搜索回一个站，已接入的清单入口没有结果 */
     : request?.action === 'remote_game_library' ? Promise.resolve(request.operation === 'aggregate_search'
       ? { groups: [{ name: '示例站甲', tags: [], items: [{ name: request.query, url: 'https://example.invalid/a', direct: false }], error: null }], total: 1, completed: 1, done: true, error: null, cursor: null }
       : request.operation === 'search' ? { items: [], errors: [], done: true, cursor: null } : {})

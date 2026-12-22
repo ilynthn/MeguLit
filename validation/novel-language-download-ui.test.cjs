@@ -3,7 +3,7 @@
 /* 按语言下载和阅读时切换语言对（web/novel-language-download.js、novel-search.js、novel-reader.js），
    在无头 Edge 里用真实模块和一个假的 api 跑：
    1. 书架搜索里点「按语言下载」：先选语言，再选要不要双语，要就再选一种；然后每种语言列出全部下载源，
-      默认一个都不选，书源没写语言的也列出来并写明；第一次用公开书源先给说明，同意后才按语言查对应的站点；
+      默认一个都不选，来源没写语言的也列出来并写明；第一次用公开来源先给说明，同意后才按语言查对应的站点；
       下载的两个任务带同一个配对组，配好后能直接开始读
    2. 阅读器：同组有中日英三版时，菜单里列出全部语言对；选中日、中英时对照换成对应语言，
       换「对照在前」后对照排到原文前面，选日中时换成日文那一版打开
@@ -67,7 +67,7 @@ const server = http.createServer((request, response) => {
 const TITLE = '銀河鉄道の夜';
 const item = (source, id, title, language, format, extra = {}) => ({ source, group: 'online', id, title, author: '宮沢賢治', format, kind: 'novel', access: 'direct', readable: true,
   relevance: 400, workKey: 'ginga', workTitle: TITLE, volumeKey: '', language, task: { kind: source === 'aozora' ? 'aozora' : 'book-site', id, title }, ...extra });
-/* 成为小说家吧：统一搜索里是按需阅读的网文（配不了对），公开书源那边是全文 TXT */
+/* 成为小说家吧：统一搜索里是按需阅读的网文（配不了对），公开来源那边是全文 TXT */
 const SYOSETU_WEB = item('syosetu', 'n1234', TITLE + '（連載）', 'ja', 'web');
 const SYOSETU_TXT = { title: TITLE + '（連載）', author: '宮沢賢治', source: '小説家になろう', language: 'ja', sourceId: 'syosetu', format: 'txt',
   task: { kind: 'preset', id: 'ticket-syosetu' } };
@@ -145,7 +145,7 @@ test('按语言下载：选语言、选双语、每种语言列出全部下载�
   await page.click('label:has([name=nv-ld-second][value=zh-Hant])');
   await page.click('[data-import-action="next"]');
 
-  /* 公开书源：同意前不向那些站点发书名，只列这次要的语言和种类用得上的站 */
+  /* 公开来源：同意前不向那些站点发书名，只列这次要的语言和种类用得上的站 */
   await page.waitForSelector('dialog[data-nv-language-download="public"]');
   assert.deepEqual(await page.$$eval('.nv-ld-sites span', nodes => nodes.map(node => node.textContent)), ['Project Gutenberg', '小説家になろう'],
     '统一搜索已有的青空文庫不重复列');
@@ -166,7 +166,7 @@ test('按语言下载：选语言、选双语、每种语言列出全部下载�
     ['繁体中文', [['銀河鐵道之夜 宮沢賢治', ['books.example.org', 'EPUB', '林嘉 译', '台灣出版社']], ['銀河鉄道の夜（校訂版） 宮沢賢治', ['books.example.org', 'EPUB', '语言未标明']]]],
   ], '英文版和简体版不在这次要的语言里；没写语言的两边都列；同名的靠来源、格式、表记、译者分开');
   assert.deepEqual([...new Set(await browsed())].sort(), ['gutenberg-ja', 'syosetu-ja'],
-    '公开书源只查日文、中文的小说站；成为小说家吧的全文 TXT 照样查，按需阅读的网文版配不了对不列');
+    '公开来源只查日文、中文的小说站；成为小说家吧的全文 TXT 照样查，按需阅读的网文版配不了对不列');
   assert.equal(await page.$$eval('dialog input[type=radio]:checked', inputs => inputs.length), 0, '不替读者选');
   assert.equal(await page.$eval('[data-import-action="download"]', button => button.disabled), true);
   await page.click('[data-nv-ld-lang="ja"] .nv-import-option:first-child');

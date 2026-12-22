@@ -76,7 +76,7 @@ const js = `import { mountNovel } from '/novel-page.js';
 const book = ${JSON.stringify(book)};
 const found = [{ id: 'found-1', title: '走れメロス', author: '太宰治' }, { id: 'found-2', title: '斜陽', author: '太宰治' }];
 const api = async action => action === 'novel_shelf' ? { books: [book] } : action === 'novel_detail' ? { book, chapters: ${JSON.stringify(chapters)}, progress: { chapterIdx: 4, charOffset: 0, percent: .4, updatedAt: 1765000000 }, seconds: 5400 }
-  : action === 'novel_website_sources' ? { sites: [] } : action === 'novel_discover' ? { provider: 'annas', host: 'example.test', books: found } : {};
+  : action === 'novel_website_sources' ? { sites: [] } : action === 'novel_discover' ? { provider: 'catalog-a', host: 'example.test', books: found } : {};
 const context = extra => ({ api, invoke: async () => {}, esc: value => String(value ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]),
   locale: 'zh', toast: () => {}, isCurrent: () => true, ...extra });
 window.mountDetail = async () => { window.disposeNovel = await mountNovel(document.querySelector('#main'), context({ initialBookId: book.id })); };

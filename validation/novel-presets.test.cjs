@@ -287,7 +287,7 @@ test('直链 EPUB 中断后 fast-download 只请求剩余区间，拒绝超限�
   await assert.rejects(get(f.ctx), /BOOK_SITE_DOWNLOAD_LINK/);
 });
 
-test('英文、韩文公开书源：维基文库按书名搜整站，Standard Ebooks 只读公开检索页并用下载页给的令牌取 EPUB', async t => {
+test('英文、韩文公开来源：维基文库按书名搜整站，Standard Ebooks 只读公开检索页并用下载页给的令牌取 EPUB', async t => {
   const { Readable } = require('node:stream');
   const { checkText } = require('../services/novel/source/preset-quality.cjs');
   const searches = [];

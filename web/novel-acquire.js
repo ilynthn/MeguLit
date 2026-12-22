@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 书架搜索里点联网结果之后的那一步：先说清要导入的是哪一卷、哪个版本，读者点了确认才开始。
-   - 能直接读的（网文、青空文庫、书库、书源文件）：写明卷、来源、格式，确认后进下载队列（novel_downloads）
+   - 能直接读的（网文、青空文庫、书库、来源文件）：写明卷、来源、格式，确认后进下载队列（novel_downloads）
    - 只有书目的一卷（图书目录）：先找这一卷的正文（novel_text_find）。同一卷的书库文件可以直接选；
      整部网文（服务端标 requiresConfirmation）只作为候选列出并写明「这是整部网文，不是第 N 卷」，不默认选中，
      选了才单独按 { kind: 'syosetu' } 入队。以前这里默认选第一个，点哪一卷都导入同一部 677 话的网文
@@ -24,7 +24,7 @@ const labels = {
     external: (site, until) => `「${site}」的免费章节在原站阅读：点「在原站打开」会用浏览器打开这一话，MeguLit 不下载漫画图片。需要你的网络能打开这个网站。${until ? `免费期到 ${until}。` : ''}`,
     finding: volume => `正在找「${volume}」的正文…`,
     found: '找到了下面这些，选一个：',
-    none: volume => `现有书源里没有「${volume}」的正文。`,
+    none: volume => `现有来源里没有「${volume}」的正文。`,
     wishOption: '先作为待读书放进书架', wishHint: '封面、简介、作者都在；以后导入下载好的文件，就接在这本书上。',
     hosted: name => `我的书库 · ${name}`, syosetuName: '成为小说家吧', syosetu: '成为小说家吧 · 整部 Web 连载', episodes: n => `${n} 话`,
     notThisVolume: volume => `这是整部网文，不是「${volume}」，内容和文库版不完全一样。确定要的话再选它。`,

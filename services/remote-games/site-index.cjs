@@ -54,13 +54,22 @@ async function throttle(site,signal) {
   if (at>Date.now()) await delay(at-Date.now(),null,{signal});
   signal?.throwIfAborted();
 }
+/* rows the readers tag with the list format's section name for Japanese originals carry kind 'original' from here on */
+const { ORIGINAL_TAG } = require('../site-packs.cjs');
+const tagged = row => row?.tags?.some(t => t.kind === ORIGINAL_TAG) ? { ...row, tags:row.tags.map(t => t.kind === ORIGINAL_TAG ? { ...t, kind:'original' } : t) } : row;
+function named(source) {
+  const out = Object.create(source);
+  for (const key of ['list','search']) if (typeof source[key] === 'function')
+    out[key] = async function* (...args) { for await (const row of source[key](...args)) yield tagged(row); };
+  return out;
+}
 function open(config,signal,httpFile,transport) {
   const {site,base,root}=resolve(config.address);
-  if (site.driver==='browser') return require('./site-rules.cjs').open({site,root,browser:config.browser,signal});
+  if (site.driver==='browser') return named(require('./site-rules.cjs').open({site,root,browser:config.browser,signal}));
   const reader=siteCode.reader('indexes',site.id);
   if (!reader?.open) throw error('ADDRESS');
   const network=address=>transport || client({address,auth:'none',protocol:'site-index',publicOnly:true},s=>throttle(site,s||signal));
   const get=async (url,accept='text/html')=>(await network(root).request(url,{signal,accept})).bytes.toString('utf8');
-  return reader.open({site,base,root,get,network,httpFile,signal});
+  return named(reader.open({site,base,root,get,network,httpFile,signal}));
 }
 module.exports={open,resolve,entryFields,BROWSER};

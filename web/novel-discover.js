@@ -16,33 +16,33 @@ import { cardify } from './holo-card.js';
 const messages = {
   zh: {
     epubEncrypted:'该 EPUB 的正文已加密，无法导入。', epubPackage:'这个 EPUB 缺少可读取的书籍目录。', epubContent:'EPUB 中没有找到可读取的章节。', epubDamaged:'下载文件不是有效的 EPUB，或文件已损坏。',
-    authWebsite:'登录或验证', authWaiting:'请在弹出的验证窗口里完成登录或人机验证，完成后窗口自动关闭，书目接着加载。', loggedOut:'已清除该书源的登录会话', catalogUnavailable:'这个网址没有返回可用书目。可以点「打开网站」，直接在 MeguLit 里浏览这个网站。',
-    websiteTitle:'网页书源', websiteName:'名称（可选）', websiteUrl:'网站网址', websiteAdd:'添加网页书源', edit:'编辑', remove:'移除', cancel:'取消',
+    authWebsite:'登录或验证', authWaiting:'请在弹出的验证窗口里完成登录或人机验证，完成后窗口自动关闭，书目接着加载。', loggedOut:'已清除该来源的登录会话', catalogUnavailable:'这个网址没有返回可用书目。可以点「打开网站」，直接在 MeguLit 里浏览这个网站。',
+    websiteTitle:'网站来源', websiteName:'名称（可选）', websiteUrl:'网站网址', websiteAdd:'添加网站来源', edit:'编辑', remove:'移除', cancel:'取消',
     websiteModes:{system:'跟随系统网络',direct:'直连',proxy:'使用已配置的代理'}, websiteOpen:'打开网站', websiteGuide:'在 MeguLit 里直接浏览这个网站；需要登录或人机验证时才弹出验证窗口，完成后自动关闭。网页上的 EPUB 和 PDF 可以直接下载进书架。',
-    websiteBrowser:'需要安装 Edge 或 Chrome 才能打开网页书源。', websiteDns:'找不到这个网站（域名解析失败）。请检查网址；如果该站在当前网络被屏蔽，把连接方式改成「使用已配置的代理」。',
+    websiteBrowser:'需要安装 Edge 或 Chrome 才能打开网站来源。', websiteDns:'找不到这个网站（域名解析失败）。请检查网址；如果该站在当前网络被屏蔽，把连接方式改成「使用已配置的代理」。',
     websiteTimeout:'连接网站超时。这个站可能需要代理才能访问，可把连接方式改成「使用已配置的代理」。', websiteRefused:'网站拒绝或中断了连接。这个站可能需要代理才能访问，可把连接方式改成「使用已配置的代理」。',
-    websiteProxy:'代理连不上。请检查 HTTP 代理地址，并确认代理软件正在运行。', websiteBrowserClosed:'内置窗口刚启动就退出了。请关掉这个书源已打开的窗口后重试。', websiteBusy:'正在导入图书…', websiteDownloading:'正在下载…', websiteDone:'已加入书架', websiteFailed:'有文件导入失败，可重新下载后重试。',
-    alternate:'备用图书源网站', connection:'连接方式', connections:{auto:'自动（直连优先）',direct:'仅直连',proxy:'仅代理'},
-    providers:{auto:'自动选择', 'book-site':'自定义图书源', bangumi:'Bangumi', openlibrary:'Open Library'}, provider:'图书来源', catalogOnly:'可到原站查看阅读或借阅选项。', accountSite:'登录网站',
-    unsupportedCatalog:'此地址没有返回兼容的图书目录。', pendingCatalog:'地址已保存，打开目录时还需完成站点验证。', websiteFormats:'支持 OPDS 目录和含 Book 结构化数据的网页。其他网站在 MeguLit 里读成正文和目录浏览，网页上的 EPUB 和 PDF 可以下载进书架。', fallback:'自定义书源暂不可用，已切换到备用目录。',
+    websiteProxy:'代理连不上。请检查 HTTP 代理地址，并确认代理软件正在运行。', websiteBrowserClosed:'内置窗口刚启动就退出了。请关掉这个来源已打开的窗口后重试。', websiteBusy:'正在导入图书…', websiteDownloading:'正在下载…', websiteDone:'已加入书架', websiteFailed:'有文件导入失败，可重新下载后重试。',
+    alternate:'备用来源网站', connection:'连接方式', connections:{auto:'自动（直连优先）',direct:'仅直连',proxy:'仅代理'},
+    providers:{auto:'自动选择', 'book-site':'自定义来源', bangumi:'Bangumi', openlibrary:'Open Library'}, provider:'图书来源', catalogOnly:'可到原站查看阅读或借阅选项。', accountSite:'登录网站',
+    unsupportedCatalog:'此地址没有返回兼容的图书目录。', pendingCatalog:'地址已保存，打开目录时还需完成站点验证。', websiteFormats:'支持 OPDS 目录和含 Book 结构化数据的网页。其他网站在 MeguLit 里读成正文和目录浏览，网页上的 EPUB 和 PDF 可以下载进书架。', fallback:'自定义来源暂不可用，已切换到备用目录。',
     order: { match: '相关度', popular: '热门', date: '最新收录', year: '出版年份' },
-    search: '搜索书名、作者或 ISBN', loading: '正在读取书源…', empty: '没有找到图书', retry: '重试',
+    search: '搜索书名、作者或 ISBN', loading: '正在读取来源…', empty: '没有找到图书', retry: '重试',
     alias: title => '日文原名 · ' + title, original: '日文', open: '打开书页', source: '打开网站',
     local: '导入已下载文件', import: '下载并导入', added: '已加入书架', viewBook: '在书架中查看',
-    duplicate: '已在书架', back: '上一页', next: '下一页', settings: '书源设置',
-    unconfigured: '请先在书源设置中填写图书源网站。', lightNovels: '日文轻小说', site: '电子书下载站（可选）', proxy: 'HTTP 代理（可选）', save: '保存书源', saved: '书源已保存',
-    signIn: '登录书源', signOut: '退出登录', email: '邮箱', password: '密码',
+    duplicate: '已在书架', back: '上一页', next: '下一页', settings: '来源设置',
+    unconfigured: '请先在来源设置中填写来源网站。', lightNovels: '日文轻小说', site: '电子书网站（可选）', proxy: 'HTTP 代理（可选）', save: '保存来源', saved: '来源已保存',
+    signIn: '登录来源', signOut: '退出登录', email: '邮箱', password: '密码',
     signedIn: '登录已验证', signedOut: '登录后可直接下载并导入 PDF 或 EPUB',
-    check: '检查登录', verifying: '正在验证书源登录…', expired: '登录已失效，请重新登录',
+    check: '检查登录', verifying: '正在验证来源登录…', expired: '登录已失效，请重新登录',
     unverified: '本次无法验证登录，请检查网络后重试', quota: (used, limit) => `今日下载 ${used} / ${limit}`,
     invalidOrigin: '请输入有效的 HTTPS 网站地址',
     invalidProxy: '请输入有效的 HTTP 或 HTTPS 代理地址',
-    unavailable: '无法连接书源，请检查书源地址或网络设置',
-    auth: '书源要求重新登录。也可打开书页，下载后导入文件。',
+    unavailable: '无法连接来源，请检查来源地址或网络设置',
+    auth: '来源要求重新登录。也可打开书页，下载后导入文件。',
     loginFailed: '登录失败，请检查账号和密码，或打开网站登录。',
     loginBrowser: '站点要求先完成验证，可打开网站完成验证。',
-    limit: '书源暂未提供下载链接，请检查账号额度或打开书页查看',
-    rate: '书源请求过于频繁，请稍后再试',
+    limit: '来源暂未提供下载链接，请检查账号额度或打开书页查看',
+    rate: '来源请求过于频繁，请稍后再试',
     large: '文件太大，无法导入',
     importError: '导入失败，请打开书页下载文件后再导入',
     detailUnavailable: '暂时无法读取完整资料', synopsis: '内容简介',
@@ -53,10 +53,10 @@ const messages = {
     ready: '等待下载', finished: '下载完成', downloading: '正在下载',
     webRequired: '此书需要先在站点完成验证或下载。可打开原书页后导入文件。',
     transferError: '下载连接中断或文件未传完，可以重试。',
-    noLink: '书源没有返回可用的下载链接，可打开原书页查看。',
+    noLink: '来源没有返回可用的下载链接，可打开原书页查看。',
     flow: { importShelf: '导入书架', read: '在 MeguLit 里阅读', original: '原站书页', kicker: '导入书架', cancel: '取消', close: '关闭', confirm: '确认导入',
-      download: (format, size) => `下载这本书的 ${format}${size ? '（' + size + '）' : ''}放进书架，下完就能在 MeguLit 里读。`, website: '从这个网页书源下载这本书放进书架，下完就能在 MeguLit 里读。',
-      finding: '正在现有书源里找这本书的正文…', found: '在这些书源里找到了正文，选一个导入：', none: '现有书源里没有找到这本书的正文。',
+      download: (format, size) => `下载这本书的 ${format}${size ? '（' + size + '）' : ''}放进书架，下完就能在 MeguLit 里读。`, website: '从这个网站来源下载这本书放进书架，下完就能在 MeguLit 里读。',
+      finding: '正在现有来源里找这本书的正文…', found: '在这些来源里找到了正文，选一个导入：', none: '现有来源里没有找到这本书的正文。',
       wishOption: '都不是：先作为待读书放进书架', wishText: '可以先作为待读书放进书架（封面、简介、作者都在）。以后导入已下载的文件，就接在这本书上。', addWish: '作为待读书加入',
       adding: '正在加入书架…', readingToc: '正在读取目录…', added: '已加入书架', addedText: '已经放进书架，现在就能在 MeguLit 里读。',
       wishAdded: '已作为待读书放进书架。这本书还没有正文，可以导入已下载的文件。', attach: '导入已下载文件', shelf: '去书架查看', onShelf: '已在书架',
@@ -66,28 +66,28 @@ const messages = {
   ja: {
     epubEncrypted:'暗号化された EPUB 本文は取り込めません。', epubPackage:'EPUB の書籍情報を読み込めません。', epubContent:'EPUB に読み込める章がありません。', epubDamaged:'有効な EPUB ファイルを取得できませんでした。',
     authWebsite:'ログイン・認証', authWaiting:'表示された認証ウィンドウでログインまたは認証してください。完了するとウィンドウは自動で閉じ、カタログの読み込みを続けます。', loggedOut:'このソースのログイン情報を削除しました', catalogUnavailable:'この URL ではカタログを取得できません。「サイトを開く」から MeguLit の中でこのサイトを閲覧できます。',
-    websiteTitle:'ウェブ書籍ソース', websiteName:'名前（任意）', websiteUrl:'サイトの URL', websiteAdd:'ウェブソースを追加', edit:'編集', remove:'削除', cancel:'キャンセル',
+    websiteTitle:'ウェブの取得元', websiteName:'名前（任意）', websiteUrl:'サイトの URL', websiteAdd:'ウェブソースを追加', edit:'編集', remove:'削除', cancel:'キャンセル',
     websiteModes:{system:'システムの接続設定に従う',direct:'直接接続',proxy:'設定済みプロキシを使用'}, websiteOpen:'サイトを開く', websiteGuide:'このサイトを MeguLit の中で直接閲覧できます。ログインや認証が必要なときだけ認証ウィンドウが開き、完了すると自動で閉じます。ページ上の EPUB と PDF は本棚に直接ダウンロードできます。',
     websiteBrowser:'ウェブソースを開くには Edge または Chrome が必要です。', websiteDns:'サイトが見つかりません（名前解決に失敗）。URL を確認してください。このネットワークでブロックされている場合は、接続方法を「設定済みプロキシを使用」に変更してください。',
     websiteTimeout:'サイトへの接続がタイムアウトしました。プロキシが必要なサイトかもしれません。接続方法を「設定済みプロキシを使用」に変更してください。', websiteRefused:'サイトが接続を拒否または切断しました。プロキシが必要なサイトかもしれません。接続方法を「設定済みプロキシを使用」に変更してください。',
     websiteProxy:'プロキシに接続できません。HTTP プロキシのアドレスと、プロキシソフトが起動しているかを確認してください。', websiteBrowserClosed:'内蔵ウィンドウが起動直後に終了しました。このソースで開いているウィンドウを閉じてから再試行してください。', websiteBusy:'書籍を追加しています…', websiteDownloading:'ダウンロード中…', websiteDone:'本棚に追加しました', websiteFailed:'追加できないファイルがあります。再度ダウンロードしてください。',
     alternate:'予備の書籍サイト', connection:'接続方法', connections:{auto:'自動（直接接続を優先）',direct:'直接接続のみ',proxy:'プロキシのみ'},
-    providers:{auto:'自動選択', 'book-site':'カスタム書籍サイト', bangumi:'Bangumi', openlibrary:'Open Library'}, provider:'書籍ソース', catalogOnly:'閲覧や貸出については元のサイトをご確認ください。', accountSite:'ログイン先',
-    unsupportedCatalog:'このアドレスから対応する書籍カタログを取得できませんでした。', pendingCatalog:'アドレスを保存しました。カタログを開く際にサイトの認証が必要です。', websiteFormats:'OPDS カタログと Book 構造化データを含むページに対応しています。その他のサイトは MeguLit の中で本文と目次として閲覧でき、ページ上の EPUB と PDF は本棚にダウンロードできます。', fallback:'カスタム書籍ソースに接続できないため、予備のカタログを表示しています。',
+    providers:{auto:'自動選択', 'book-site':'カスタム書籍サイト', bangumi:'Bangumi', openlibrary:'Open Library'}, provider:'取得元', catalogOnly:'閲覧や貸出については元のサイトをご確認ください。', accountSite:'ログイン先',
+    unsupportedCatalog:'このアドレスから対応する書籍カタログを取得できませんでした。', pendingCatalog:'アドレスを保存しました。カタログを開く際にサイトの認証が必要です。', websiteFormats:'OPDS カタログと Book 構造化データを含むページに対応しています。その他のサイトは MeguLit の中で本文と目次として閲覧でき、ページ上の EPUB と PDF は本棚にダウンロードできます。', fallback:'カスタムの取得元に接続できないため、予備のカタログを表示しています。',
     order: { match: '関連度', popular: '人気順', date: '新着順', year: '出版年順' },
-    search: '書名・著者・ISBN を検索', loading: '書籍ソースを読み込んでいます…', empty: '本が見つかりません', retry: '再試行',
+    search: '書名・著者・ISBN を検索', loading: '取得元を読み込んでいます…', empty: '本が見つかりません', retry: '再試行',
     alias: title => '日本語原題 · ' + title, original: '日本語', open: '書籍ページ', source: 'サイトを開く',
     local: 'ダウンロード済みファイルを追加', import: 'ダウンロードして追加', added: '本棚に追加しました', viewBook: '本棚で開く',
-    duplicate: '本棚にあります', back: '前へ', next: '次へ', settings: '書籍ソース設定',
-    unconfigured: '書籍ソース設定でサイトを入力してください。', lightNovels: '日本語のライトノベル', site: '電子書籍サイト（任意）', proxy: 'HTTP プロキシ（任意）', save: '保存', saved: '設定を保存しました',
-    signIn: '書籍ソースにログイン', signOut: 'ログアウト', email: 'メールアドレス', password: 'パスワード',
+    duplicate: '本棚にあります', back: '前へ', next: '次へ', settings: '取得元の設定',
+    unconfigured: '取得元の設定でサイトを入力してください。', lightNovels: '日本語のライトノベル', site: '電子書籍サイト（任意）', proxy: 'HTTP プロキシ（任意）', save: '保存', saved: '設定を保存しました',
+    signIn: '取得元にログイン', signOut: 'ログアウト', email: 'メールアドレス', password: 'パスワード',
     signedIn: 'ログインを確認しました', signedOut: 'ログインすると PDF と EPUB を直接追加できます',
-    check: 'ログイン状態を確認', verifying: '書籍ソースのログイン状態を確認しています…', expired: 'セッションが切れました。再度ログインしてください',
+    check: 'ログイン状態を確認', verifying: '取得元のログイン状態を確認しています…', expired: 'セッションが切れました。再度ログインしてください',
     unverified: 'ログイン状態を確認できませんでした。ネットワークを確認してください', quota: (used, limit) => `今日のダウンロード ${used} / ${limit}`,
     invalidOrigin: '有効な HTTPS のサイトアドレスを入力してください',
     invalidProxy: '有効な HTTP または HTTPS のプロキシを入力してください',
-    unavailable: '書籍ソースに接続できません。サイトとネットワーク設定を確認してください',
-    auth: '書籍ソースにログインしてください。書籍ページを開いてダウンロードしてから追加することもできます。',
+    unavailable: '取得元に接続できません。サイトとネットワーク設定を確認してください',
+    auth: '取得元にログインしてください。書籍ページを開いてダウンロードしてから追加することもできます。',
     loginFailed: 'ログインできません。認証情報を確認するか、サイトを開いてログインしてください。',
     loginBrowser: 'サイトで認証が必要です。',
     limit: 'ダウンロードできません。アカウントの上限または書籍ページを確認してください',
@@ -119,26 +119,26 @@ const messages = {
     websiteBrowser:'Install Edge or Chrome to open website sources.', websiteDns:'The site could not be found (DNS lookup failed). Check the address. If the site is blocked on this network, set the connection to “Use configured proxy”.',
     websiteTimeout:'The connection to the site timed out. The site may need a proxy. Set the connection to “Use configured proxy”.', websiteRefused:'The site refused or reset the connection. The site may need a proxy. Set the connection to “Use configured proxy”.',
     websiteProxy:'Could not reach the proxy. Check the HTTP proxy address and make sure the proxy app is running.', websiteBrowserClosed:'The built-in window closed as soon as it started. Close any window already open for this source and try again.', websiteBusy:'Importing your book…', websiteDownloading:'Downloading…', websiteDone:'Added to your shelf', websiteFailed:'Some files could not be imported. Download them again and retry.',
-    alternate:'Backup book source website', connection:'Connection', connections:{auto:'Auto (direct first)',direct:'Direct only',proxy:'Proxy only'},
-    providers:{auto:'Automatic', 'book-site':'Custom book source', bangumi:'Bangumi', openlibrary:'Open Library'}, provider:'Book provider', catalogOnly:'Open the original site for reading or borrowing options.', accountSite:'Sign-in website',
+    alternate:'Backup source website', connection:'Connection', connections:{auto:'Auto (direct first)',direct:'Direct only',proxy:'Proxy only'},
+    providers:{auto:'Automatic', 'book-site':'Custom source', bangumi:'Bangumi', openlibrary:'Open Library'}, provider:'Book provider', catalogOnly:'Open the original site for reading or borrowing options.', accountSite:'Sign-in website',
     unsupportedCatalog:'This address did not return a compatible book catalog.', pendingCatalog:'Address saved. Open the catalog to complete site verification.', websiteFormats:'Supports OPDS catalogs and pages with Book structured data. Other sites are shown inside MeguLit as text and contents, and EPUB and PDF files on their pages can be downloaded to your shelf.', fallback:'The custom source is unavailable. Showing a backup catalog.',
     order: { match: 'Relevance', popular: 'Popular', date: 'Recently added', year: 'Publication year' },
-    search: 'Search title, author or ISBN', loading: 'Loading the book source…', empty: 'No books found', retry: 'Retry',
+    search: 'Search title, author or ISBN', loading: 'Loading the source…', empty: 'No books found', retry: 'Retry',
     alias: title => 'Japanese title · ' + title, original: 'Japanese', open: 'Book page', source: 'Open website',
     local: 'Import a downloaded file', import: 'Download and import', added: 'Added to your shelf', viewBook: 'View on shelf',
-    duplicate: 'Already on your shelf', back: 'Previous', next: 'Next', settings: 'Book source settings',
-    unconfigured: 'Enter a website in Book source settings to get started.', lightNovels: 'Japanese light novels', site: 'E-book site (optional)', proxy: 'HTTP proxy (optional)', save: 'Save source', saved: 'Source saved',
-    signIn: 'Sign in to the book source', signOut: 'Sign out', email: 'Email', password: 'Password',
+    duplicate: 'Already on your shelf', back: 'Previous', next: 'Next', settings: 'Source settings',
+    unconfigured: 'Enter a website in Source settings to get started.', lightNovels: 'Japanese light novels', site: 'E-book site (optional)', proxy: 'HTTP proxy (optional)', save: 'Save source', saved: 'Source saved',
+    signIn: 'Sign in to the source', signOut: 'Sign out', email: 'Email', password: 'Password',
     signedIn: 'Sign-in verified', signedOut: 'Sign in to download and import PDFs or EPUBs directly',
-    check: 'Check sign-in', verifying: 'Verifying sign-in with the book source…', expired: 'Session expired. Sign in again.',
+    check: 'Check sign-in', verifying: 'Verifying sign-in with the source…', expired: 'Session expired. Sign in again.',
     unverified: 'Could not verify sign-in. Check your connection and try again.', quota: (used, limit) => `Downloads today ${used} / ${limit}`,
     invalidOrigin: 'Enter a valid HTTPS website address',
     invalidProxy: 'Enter a valid HTTP or HTTPS proxy address',
-    unavailable: 'Could not reach the book source. Check the source and network settings.',
-    auth: 'The book source requires sign-in. You can also open the book page, download the file and import it.',
+    unavailable: 'Could not reach the source. Check the source and network settings.',
+    auth: 'The source requires sign-in. You can also open the book page, download the file and import it.',
     loginFailed: 'Could not sign in. Check your credentials or open the site to sign in.',
     loginBrowser: 'The site requires verification. Open the site to continue.',
-    limit: 'The book source did not provide a download link. Check your account quota or open the book page.',
+    limit: 'The source did not provide a download link. Check your account quota or open the book page.',
     rate: 'Too many requests. Try again in a moment.',
     large: 'This file is too large to import',
     importError: 'Import failed. Download the file from the book page and try importing it again.',
@@ -260,9 +260,9 @@ const activePhases = new Set(['queued', 'resolving', 'downloading', 'importing']
 
 /* 书页：和书架、游戏的详情页同一个头部（detail-head.js）：模糊封面的横幅、镭射封面卡、书名、一条按钮栏；下面是「作品资料」
    同一套版面（左边简介，右边资料栏，detail.css 的 detail-overview）。按钮学书架：主按钮「导入书架」，原站书页、导入已下载文件
-   是同尺寸的次级胶囊，书源设置收进齿轮菜单。加入书架后不再弹确认框：主按钮原地变成「在 MeguLit 里阅读」，按钮下面一行轻提示。
-   能直接下载的（自定义书源的 PDF / EPUB、网页书源）确认后照旧下载导入，进度在书页上；
-   只有书目的（图书目录），确认弹窗里先到现有书源找正文（novel_text_find），选一个导入；都没有就作为待读书进书架。 */
+   是同尺寸的次级胶囊，来源设置收进齿轮菜单。加入书架后不再弹确认框：主按钮原地变成「在 MeguLit 里阅读」，按钮下面一行轻提示。
+   能直接下载的（自定义来源的 PDF / EPUB、网站来源）确认后照旧下载导入，进度在书页上；
+   只有书目的（图书目录），确认弹窗里先到现有来源找正文（novel_text_find），选一个导入；都没有就作为待读书进书架。 */
 export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, signal, onLocal, onSettings, onImported, onRead, onWebNovel, toast }) {
   const { origin, catalog, provider, website, book: initialBook, preview, proxiedCovers } = selection;
   const f = w.flow;
@@ -319,7 +319,7 @@ export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, sig
   const size = bytes => bytes >= 1024 * 1024 ? number.format(bytes / (1024 * 1024)) + ' MB'
     : number.format(bytes / 1024) + ' KB';
   const supportsImport = () => book.downloadable && ['pdf', 'epub'].includes(book.extension);
-  /* 能直接下载正文的：网页书源、自定义书源的 PDF / EPUB；其余（图书目录、格式不支持）到现有书源找正文 */
+  /* 能直接下载正文的：网站来源、自定义来源的 PDF / EPUB；其余（图书目录、格式不支持）到现有来源找正文 */
   const downloads = () => Boolean(website) || supportsImport();
   const cleanups = [cardify(select('.nv-detail-cover')), bindDetailHead(select('.dh'), { locale, toast, sticky: select('[data-dh-sticky]'),
     onInfo: () => select('.nv-detail-side').scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' }) })];
@@ -558,7 +558,7 @@ export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, sig
     dialog.actions([{ label: f.close, dismiss: true }]);
   }
 
-  /* 原站的书页也在书架里看（novel-page-view.js）：网页书源用这个网站自己的会话 */
+  /* 原站的书页也在书架里看（novel-page-view.js）：网站来源用这个网站自己的会话 */
   select('[data-source-original]').onclick = () => openPageView({ esc, locale, url: book.url || website?.url,
     pages: website ? websitePages(api, website) : shelfPages(api), toast, onWebNovel });
   select('[data-source-file]').onclick = onLocal;

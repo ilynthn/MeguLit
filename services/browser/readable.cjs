@@ -97,7 +97,7 @@ const READ = `(() => {
   const prev = pick('prev', /^(?:前へ|前の?(?:話|ページ|章|エピソード)|上一[章页頁节節话話]|上[章页頁]|prev(?:ious)?(?: (?:chapter|page|episode))?|[«‹←]|<<)$|^[<«‹←]?\\s*(?:前へ|上一[章页頁])$/i);
   const toc = pick('contents', /^(?:目次|目录|目錄|章节目录|章節目錄|返回目录|返回目錄|contents|table of contents|index)$/i);
 
-  /* 电子书文件（EPUB / PDF）的链接：网页书源可以直接下载进书架 */
+  /* 电子书文件（EPUB / PDF）的链接：网站来源可以直接下载进书架 */
   const files = [];
   for (const a of document.querySelectorAll('a[href]')) {
     const href = absolute(a.getAttribute('href'));

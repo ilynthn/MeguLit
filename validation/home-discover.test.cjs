@@ -60,9 +60,9 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
   if(a==='novel_wish_add'){wishes.push(r);return Promise.resolve({bookId:'wish-'+r.id});}
   if(a==='remote_game_library'){requests.push(r.operation);
    if(r.operation==='sites')return Promise.resolve({accepted:true});
-   /* 服务给每条结果附上 release（searchgal.cjs 用 release-name.cjs 读出的名字和标签），这里照样附上 */
+   /* 服务给每条结果附上 release（aggregate.cjs 用 release-name.cjs 读出的名字和标签），这里照样附上 */
    if(r.operation==='aggregate_search')return sleep(300).then(()=>({cursor:'',done:true,meta:{total:2,completed:2},groups:[
-    {name:'示例站甲',items:[{name:'うみねこのなく頃に（生肉）',url:'https://example.invalid/Umineko.7z',direct:true}]},
+    {name:'示例站甲',items:[{name:'うみねこのなく頃に（日文）',url:'https://example.invalid/Umineko.7z',direct:true}]},
     {name:'示例站丙',items:[{name:'海猫鸣泣之时 汉化版',url:'https://example.invalid/zh'},{name:'别的作品',url:'https://example.invalid/other'}]}].map(g=>({...g,items:g.items.map(i=>({...i,release:parseRelease(i.name)}))}))}));
    if(r.operation==='aggregate_download'){state={jobs:[{id:'job-7',name:'Umineko.7z',work:'Umineko',status:'downloading',received:50,total:100}]};return Promise.resolve({libraryId:'site',job:{id:'job-7'}});}
    if(r.operation==='state')return Promise.resolve(state||{jobs:[]});
@@ -274,7 +274,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  await evaluate(`(()=>{const i=document.querySelector('[data-hd-search]');i.value='另一部';i.dispatchEvent(new Event('input'));})()`);
  await until(`!!document.querySelector('[data-hits="local"]:not([hidden]) .hd-hit')`,'搜索先列库里的');
  /* 搜索（2026-12-18 店主：输入时搜索框有黄框、结果太丑、在线搜不出来）：聚焦时和库的搜索框一样，只有胶囊自己的金边，里面的输入框不再画一圈黄框；
-    库里的每部一行：中等大小的竖版封面、名字、中文名、简介和开始游玩；在线结果是库页的同一个组件、同一种搜法（游戏下载站和小说漫画书源一起搜），放在库的 .lm-online 格子里 */
+    库里的每部一行：中等大小的竖版封面、名字、中文名、简介和开始游玩；在线结果是库页的同一个组件、同一种搜法（游戏的清单入口和小说漫画来源一起搜），放在库的 .lm-online 格子里 */
  await evaluate(`document.querySelector('[data-hd-search]').focus()`);await sleep(500);
  const ring=await evaluate(`(()=>{const i=getComputedStyle(document.querySelector('[data-hd-search]')),c=getComputedStyle(document.querySelector('.hd-search'));return {outline:i.outlineStyle,shadow:i.boxShadow,ring:/ 3px/.test(c.boxShadow),edge:(c.borderTopColor.match(/[\d.]+/g)||[]).slice(0,3).map(Number)};})()`);
  const tint=Math.max(...ring.edge)-Math.min(...ring.edge);
@@ -289,7 +289,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
   sites:[...new Set([...slot.querySelectorAll('.lo-game .ag-src-site')].map(n=>n.textContent))].sort(),shown:[...slot.querySelectorAll('.lo-game')].every(b=>b.getClientRects().length>0)};})()`);
  /* 2026-12-18 库页在线结果改成按作品分块（#2586）：首页用的是同一个组件，所以也是一部作品一块、下面挂各站的下载源 */
  assert.deepEqual(onlineBox,{slot:true,docked:true,works:['うみねこのなく頃に','别的作品','海猫鸣泣之时'],sites:['示例站丙','示例站甲'],shown:true},'在线结果是库页那一格（.lm-online）里的同一个组件，按作品分块，来源列着各站');
- assert.ok(asked.has('novel_search_sources'),'和库页一样，游戏下载站和小说漫画书源一起搜');
+ assert.ok(asked.has('novel_search_sources'),'和库页一样，游戏的清单入口和小说漫画来源一起搜');
  await evaluate(`(()=>{const i=document.querySelector('[data-hd-search]');i.value='';i.dispatchEvent(new Event('input'));})()`);
  await until(`!document.querySelector('.hd-body').hidden`,'清掉搜索回到首页');
 

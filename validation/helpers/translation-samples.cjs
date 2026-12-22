@@ -87,9 +87,9 @@ function utf16be(text, bom = true) {
   return Buffer.concat([bom ? Buffer.from([0xfe, 0xff]) : Buffer.alloc(0), body]);
 }
 
-/* 整本一个 TXT：下载站常见的样子，开头结尾带出处声明 */
+/* 整本一个 TXT：网上常见的样子，开头结尾带出处声明 */
 const wholeText = (chapters = CHAPTERS) => [
-  '《' + BOOK + '》', '作者：测试', '本书来自某下载站，仅供学习交流，请在24小时内删除', '更多精彩请访问 www.example.com', '',
+  '《' + BOOK + '》', '作者：测试', '本书来自某网站，仅供学习交流，请在24小时内删除', '更多精彩请访问 www.example.com', '',
   ...chapters.flatMap(chapter => [chapter.title, '', ...chapter.lines.map(line => '　　' + line), '']),
   '录入：某某',
 ].join('\r\n');
