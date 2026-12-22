@@ -13,8 +13,9 @@ function useJapanese(profile,library,exe){
  return library.localeAutoJapanese!==false&&x86(exe);
 }
 // What the library shows as 转区 is what a launch does: the user's choice, else the scan's recommendation.
+// The recommendation was made for the Japanese program: a copy switched to its Chinese version does not take it.
 function mode(library){
- return library?.localeMode||(library?.localeJapanese===true?'japanese':'auto');
+ return library?.localeMode||(library?.localeJapanese===true&&library?.contentLanguage!=='zh'?'japanese':'auto');
 }
 function requiresAdministrator(exe){
  const requested=/<requestedExecutionLevel\b[^>]*\blevel\s*=\s*['"]requireAdministrator['"]/i;
