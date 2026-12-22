@@ -820,14 +820,15 @@
     move.bounds = map.bounds;
     return move;
   }
-  /* bottom of the game's row right above a glyph on a page, or null: gal.js fits a reading between the two rows */
-  b.placedRowAbove = (top, height) => {
+  /* bottom of the game's row right above a glyph on a page, or null: gal.js fits a reading between the two rows; fill: the part of
+     a box its font takes (a box taller than its font leaves room the reading can take) */
+  b.placedRowAbove = (top, height, fill = 1) => {
     if (!page?.lines?.length) return null;
     const map = mapper(page.client);
     let bottom = null;
     for (const l of page.lines) for (const r of l.rects) {
       const m = r && map(r);
-      if (m && m[3] >= height * .7 && m[1] + m[3] / 2 < top && (bottom === null || m[1] + m[3] > bottom)) bottom = m[1] + m[3];
+      if (m && m[3] >= height * .7 && m[1] + m[3] / 2 < top && (bottom === null || m[1] + m[3] * (1 + fill) / 2 > bottom)) bottom = m[1] + m[3] * (1 + fill) / 2;
     }
     return bottom;
   };
