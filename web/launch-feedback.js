@@ -1,6 +1,7 @@
 const labels={zh:['游戏启动失败','关闭'],en:['Game could not start','Close'],ja:['ゲームを起動できませんでした','閉じる']};
 const reasons={
  LAUNCH_OPTIONS_UNAVAILABLE:['读取启动选项失败，请检查设置文件是否可用','Cannot read launch options. Check the settings file','起動オプションを読み取れません。設定ファイルを確認してください'],
+ LAUNCH_DISPLAY_UNAVAILABLE:['读取这部游戏的台词显示方式失败，游戏没有启动。请检查设置文件后重试','Cannot read how this game’s dialogue is shown, so the game did not start. Check the settings file and try again','この作品のセリフの表示方法を読み取れないため、起動しませんでした。設定ファイルを確認してからもう一度お試しください'],
  LAUNCH_BUSY:['游戏正在启动，请稍后再试','A game is starting. Try again later','ゲームを起動中です。しばらくしてからお試しください'],
  OWNER_PUBLISHER_PREPARE_FAILED:['发行方启动器或游戏资源未通过隔离测试身份检查，已暂停启动，请检查私测清单后重试','The publisher launcher or game resources did not pass the isolated test identity check. Launch is paused; check the private test catalog and retry','発売元の起動ファイルまたはゲーム資源を隔離テストの対象として確認できないため、起動を中止しました。テスト一覧を確認して再試行してください'],
  OWNER_PUBLISHER_ELEVATION_UNSUPPORTED:['本次私测入口不支持需要管理员权限的发行方启动器，已暂停启动，请保留日志供检查','This private test entry does not support a publisher launcher that requires administrator permission. Launch is paused; retain the logs for review','今回のテスト起動では管理者権限を必要とする発売元ランチャーに対応していないため、起動を中止しました。ログを保持してください'],

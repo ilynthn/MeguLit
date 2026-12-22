@@ -43,6 +43,10 @@ function launchTarget(executable){
   return encodings.length?{executable:target,bytes,encodings}:null;
  }catch{return null;}
 }
+/* the program whose process a start of `executable` runs and the reader binds to (services/bridge.cjs gameProcessExe): a language
+   launcher hands off to the shared engine program, any other program runs itself. Settings kept per program (game-style-profiles.json,
+   keyed by the running process's program hash in GalWindowBridge) belong to this one. */
+function gameProgram(executable){return launchTarget(executable)?.executable||executable;}
 // Plain text of one entry (UTF-16 or UTF-8 with BOM), else null.
 function entryText(file,entry){try{const t=xp3.decodeText(xp3.read(file,entry));return t&&typeof t.text==='string'?t.text:null;}catch{return null;}}
 function scripts(file){const t=list(file);if(!t)return [];return t.files.filter(e=>KS(e.name)&&e.size>0).map(e=>({name:e.name.replace(/\\/g,'/'),entry:e})).sort((a,b)=>a.name.localeCompare(b.name));}
@@ -114,4 +118,4 @@ function translationTag(archive){
  const suffix=archive&&LANG_TAIL.exec(path.basename(archive))?.[2];
  return suffix&&langOf(suffix)==='zt'?'zh-Hant':'zh-Hans';
 }
-module.exports={archives,launchTarget,scenes,parse,pages,pair,blocks,translationTag};
+module.exports={archives,launchTarget,gameProgram,scenes,parse,pages,pair,blocks,translationTag};
