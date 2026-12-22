@@ -178,4 +178,7 @@
  }}
  new MutationObserver(mount).observe(document.documentElement,{childList:true,subtree:true});mount();
  b.megulitHookStatus=()=>({...state});
+ /* the one reading of "MeguLit hides the game's own text of the line right now" (the embed hides it in the game; the self-check has
+    not seen it on screen): cover-frame.js neither looks for the game's text nor erases it then */
+ b.gameTextHidden=()=>state.hookHide!==false&&state.processAttached===true&&['embed','euphoria474'].includes(state.hookProfile)&&state.hookCheckState!=='visible';
 })();

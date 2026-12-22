@@ -150,6 +150,12 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
     and the frame did not show at all: it looked for the single-line reader. On such a page the frame is the page's text area, the
     largest seen while the page reader is up (so it does not grow and shrink line by line or page by page), and each line keeps its own
     place. A page with no line positions (the flow page) and the ADV-style pages (cs2) are as before. */
+ /* 2026-12-22 live test (ピオフィオーレの晩鐘 -Ricordo- (晚钟物语), あやかしびと (妖人) trial, うみねこのなく頃に (海猫鸣泣之时)):
+    with the embed hiding the game's text, the bridge looked for that text on screen to find the box (it found a name plate, a row
+    caught in the moment before the hiding took, or nothing) and 原位换字 had it erase text that was not there (about a second of
+    detection a line, then "not found"). While MeguLit hides the game's text itself (hook-panel.js gameTextHidden) the frame neither
+    looks for it nor erases it: it lies where the reader lays its line, and 原位换字 is the reader's line on the game's own place. */
+ const hidden=()=>b.gameTextHidden?.()===true;
  const PAGE_ENGINES=new Set(['krkr','renpy','ocr','nitroplus']);let pageArea=null;
  function pagePairs(){if(!PAGE_ENGINES.has(b.islandPage?.pageEngine?.()||''))return null;
   return [...document.querySelectorAll('.megulit-island-page .megulit-island-pair')].filter(n=>!n.hidden&&/\S/.test(n.querySelector('.sentence-text')?.textContent||''));}
@@ -165,7 +171,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   let r=ref(prof('coverFrameArea')),source='area';
   if(!r){const p=pageText(client);if(p){r=p;source='page';}}
   if(!r){const d=ref(b.textPlaceDialogueArea?.()||prof('dialogueArea'));if(d){const px=Math.max(12,client.width*.02),py=Math.max(8,client.height*.03);r={left:d.left-px,top:d.top-py,right:d.right+px,bottom:d.bottom+py,scale:d.scale};source='dialogue';}}
-  if(!r&&found){r={left:client.left+client.width*found.x/found.cw,top:client.top+client.height*found.y/found.ch,
+  if(!r&&found&&!hidden()){r={left:client.left+client.width*found.x/found.cw,top:client.top+client.height*found.y/found.ch,
    right:client.left+client.width*(found.x+found.width)/found.cw,bottom:client.top+client.height*(found.y+found.height)/found.ch,scale:1};source='found';}
   if(!r){const p=prefs(),num=(v,d)=>Number.isFinite(Number(v))?Number(v):d,x=num(p.x,4),y=num(p.y,70),w=num(p.width,92),h=num(p.height,27);
    r={left:client.left+client.width*x/100,top:client.top+client.height*y/100,right:client.left+client.width*Math.min(100,x+w)/100,bottom:client.top+client.height*Math.min(100,y+h)/100,scale:1};source='box';}
@@ -416,12 +422,14 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   const shown=look==='inplace'&&!frame.hidden;
   const next=want||!frame.hidden&&!shown&&now-lastWanted<HIDE_MS?area():null;
   /* 原位换字: blend off a page; the line waits for its own patch */
-  const erase=!!next&&chosen()==='blend'&&!(next.share>PAGE_SHARE||next.page===true),answer=erase&&inplace&&inplace.for===line?inplace:null;
+  const onPage=!!next&&(next.share>PAGE_SHARE||next.page===true),erase=!!next&&chosen()==='blend'&&!onPage&&!hidden(),answer=erase&&inplace&&inplace.for===line?inplace:null;
   const hold=!!next&&(next.perLine&&waiting&&!erase||erase&&!answer);
   document.body.classList.toggle('megulit-cover-wait',hold);
   if(!want&&(frame.hidden||shown||now-lastWanted>=HIDE_MS)){moved(null);if(shown)hideNow();else hide();if(!keepInPlace())ask(false,false);plain(false);gameText(null);if(prefs().coverFrame!==true)follow(null);cardState();return;}
   if(!next){moved(null);hide();ask(false,false);plain(false);gameText(null);follow(null);cardState();return;}
-  const locate=next.source==='found'||next.source==='box';
+  /* 原位换字 while MeguLit hides the game's text: nothing of the game's to erase, the reader's line is already in its place */
+  if(chosen()==='blend'&&!onPage&&hidden()){rect=next;look='inplace';note='';ask(false,false);hideNow();plain(false);gameText(null);follow(null);data('look',look);data('wanted','blend');data('note',note);cardState();return;}
+  const locate=(next.source==='found'||next.source==='box')&&!hidden();
   if(erase&&!answer){rect=next;ask(false,locate,true);hideNow();plain(false);gameText(null);follow(null);note='';data('wanted','blend');cardState();return;}
   if(locate&&found===undefined&&!erase||hold){rect=next;ask(hold&&chosen()==='blend',true);hide();plain(false);cardState();return;}
   rect=next;const want2=chosen();
@@ -430,9 +438,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
       patch for (no rows found, or no picture while Alt+T read the game for its glass) and a textured box without a GPU went to the
       blurred look. 原位换字 is the erased rows and MeguLit's line on them, nothing else, never 模糊背景's plate: with no rows found
       the line is not replaced (the reader's line as with the frame off, and the card says why); without a GPU the fast fill stays */
-   /* 2026-12-22 live test (ピオフィオーレの晩鐘 -Ricordo- (晚钟物语)): MeguLit hides the game's text there, so the bridge finds no rows
-       and the reader's line already lies on the game's own place: nothing went wrong and Alt+T says nothing */
-   if(answer.none){look='inplace';note=prefs().hookHide===false?'noRows':'';hideNow();plain(false);gameText(null);follow(null);data('look',look);data('wanted',want2);data('note',note);cardState();return;}
+   if(answer.none){look='inplace';note='noRows';hideNow();plain(false);gameText(null);follow(null);data('look',look);data('wanted',want2);data('note',note);cardState();return;}
    look='inplace';note=answer.refine==='blur'?'cpuFill':'';{const client=b.gameArea?.(),k=dpr(),a=answer.patch;
     if(client)rect={...next,left:client.left+a.x/k,top:client.top+a.y/k,width:a.width/k,height:a.height/k,radius:null,box:Math.max(next.top+next.height,client.top+(a.y+a.height)/k)};gameText(answer);}}
   else{ask(want2==='blend',locate);gameText(null);
