@@ -142,7 +142,8 @@ module.exports = { api: 1, activate(host) {
   return {
     indexes: { 'files-a': { open() { throw host.remote.error('ADDRESS'); },
       fields: { needs: ['root', 'directories', 'listing', 'downloads'], unused: [...host.remote.browserFields, 'cover'] } } },
-    partner: { id: 'reader-a', origin: 'https://reader-a.invalid', SITE: { id: 'reader-a', routes: ['direct'] }, create() { return {}; } },
+    partner: { id: 'reader-a', origin: 'https://reader-a.invalid', SITE: { id: 'reader-a', routes: ['direct'] },
+      create() { return {}; }, bookIdOf() { return ''; }, chapterUrl() { return ''; }, nextPage() { return null; }, parsePage() { return {}; } },
   };
 } };
 ` };
@@ -166,6 +167,23 @@ test('本机组件暂时不在时保存别的开关、隐藏别的入口，装�
   back();
   assert.deepEqual(switches(), [['syosetu', false], ['reader-a', false]], 'the switch turned off before the component went away is still off');
   assert.deepEqual(hidden(), ['files-a', 'files-b'], 'hidden before the component went away, still hidden');
+});
+
+/* 读过的作品存着当时配对来源的搜索地址；组件不在时界面不能再拿到它，否则照样画出去配对来源搜索的按钮，搜出来的却是日文原站的结果 */
+test('本机组件不在时，读过的作品不再带配对来源的搜索地址，装回后照旧', async t => {
+  const root = home(t), signer = key('t1'), w = require('../services/novel/webnovel/index.cjs');
+  const load = () => { config.current = config.read(root, { keys:[signer.entry] }); };
+  const file = path.join(root, 'cache', 'novel-web-work', 'syosetu-n1234ab.json');
+  fs.mkdirSync(path.dirname(file), { recursive:true });
+  fs.writeFileSync(file, JSON.stringify({ ja:{ id:'n1234ab', title:'示例作品', chapters:[] }, zh:null, candidates:[], chapters:[], manual:false,
+    searchUrl:'https://reader-a.invalid/search?searchkey=x' }));
+  const seen = async () => { const r = await w.work(root, { id:'n1234ab', pair:false }); return [r.cached, r.searchUrl]; };
+  install(root, { signer, files:COMPONENT }); load();
+  assert.deepEqual(await seen(), [true, 'https://reader-a.invalid/search?searchkey=x']);
+  fs.rmSync(path.join(root, 'data', 'site-code'), { recursive:true, force:true }); load();
+  assert.deepEqual(await seen(), [true, ''], 'no paired source, no address to search it');
+  install(root, { signer, files:COMPONENT }); load();
+  assert.deepEqual(await seen(), [true, 'https://reader-a.invalid/search?searchkey=x'], 'the saved record itself is untouched');
 });
 
 /* ---------- 5. the local configuration: a wrong entry is skipped and named ---------- */

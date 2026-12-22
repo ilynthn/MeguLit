@@ -30,8 +30,8 @@
      books:   { <id>: { browse?, bytes?, images?, link?, print?, sniffImages?, serial?, workId?, traditional?, volumes? } }
               小说漫画来源（novel/source/preset-catalog.cjs 等按这些名字调用）
      indexes: { <id>: { open, base?, fields?:{ needs:[字段], unused:[字段] } } }   可浏览的入口（remote-games/site-index.cjs）
-     partner: { id, origin, SITE:{ routes }, create, chapterUrl?, nextPage?, bookIdOf?, parsePage?, imageHost?, verify? }
-              网文的配对译文来源（novel/webnovel/index.cjs），只认一个
+     partner: { id, origin, SITE:{ routes }, create, bookIdOf, chapterUrl, nextPage, parsePage, imageHost?, verify? }
+              网文的配对译文来源（novel/webnovel/index.cjs），只认一个。不带问号的每一项应用都会直接用，缺一项整包拒收
      noise:   [正则源码]             导入译文时去掉的站点套话（novel/translation-import.cjs） */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -161,7 +161,15 @@ function checkReaders(out) {
         reader.fields[k].every(f => typeof f === 'string' && /^[A-Za-z]{1,32}$/.test(f))))) refuse('ENTRY');
     }
   }
-  if (out.partner !== undefined && (!plain(out.partner) || !/^[a-z0-9-]{1,64}$/.test(out.partner.id) || typeof out.partner.create !== 'function')) refuse('ENTRY');
+  /* the paired source: everything novel/webnovel/index.cjs calls without asking is checked here, once, so a component that
+     leaves one out is refused whole instead of failing in the middle of a page. origin may be '' until the user sets an address. */
+  if (out.partner !== undefined) {
+    const p = out.partner;
+    if (!plain(p) || !/^[a-z0-9-]{1,64}$/.test(p.id) || typeof p.origin !== 'string') refuse('ENTRY');
+    if (!plain(p.SITE) || !Array.isArray(p.SITE.routes) || !p.SITE.routes.length || p.SITE.routes.some(r => typeof r !== 'string' || !/^[a-z]{1,16}$/.test(r))) refuse('ENTRY');
+    if (['create', 'bookIdOf', 'chapterUrl', 'nextPage', 'parsePage'].some(name => typeof p[name] !== 'function')) refuse('ENTRY');
+    if (p.verify !== undefined && !(plain(p.verify) && ['profile', 'title'].every(k => typeof p.verify[k] === 'string'))) refuse('ENTRY');
+  }
   if (out.noise !== undefined && (!Array.isArray(out.noise) || out.noise.length > 32 || out.noise.some(s => typeof s !== 'string' || s.length > 500))) refuse('ENTRY');
   for (const source of out.noise || []) { try { new RegExp(source, 'i'); } catch { refuse('ENTRY'); } }
   return out;
