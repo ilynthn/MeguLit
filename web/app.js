@@ -1938,7 +1938,7 @@ window.__megulitOpenLookup=word=>{pendingDictionaryQuery=String(word||'').slice(
    (novel/local), discovery (novel/discover), a book's page and the reader keep their pages; the tours reach them directly (__megulitGo) */
 const libraryMerged=()=>!!activeLibraryTheme().merged;
 const libraryTabLabel={zh:'库',en:'Library',ja:'ライブラリ'};
-const librarySearchLabel=()=>libraryMerged()?({zh:'搜索游戏、小说和漫画',en:'Search games, novels and manga',ja:'ゲーム・小説・漫画を検索'})[locale]||'搜索游戏、小说和漫画':text.searchGames;
+const librarySearchLabel=()=>libraryMerged()?({zh:'在库中搜索',en:'Search library',ja:'ライブラリ検索'})[locale]||'在库中搜索':text.searchGames;
 function syncTopTabs(){const merged=libraryMerged(),shelf=document.querySelector('.top-tabs-main [data-route="novel"]'),lib=document.querySelector('.top-tabs-main [data-route="library"]');
   document.documentElement.toggleAttribute('data-library-merged',merged);
   if(shelf)shelf.hidden=merged;if(lib)lib.textContent=merged?libraryTabLabel[locale]||libraryTabLabel.zh:text.library;
