@@ -9,6 +9,22 @@
       ]
     },
     {
+      "id": "dlsite",
+      "name": "DLsite",
+      "group": "galgame",
+      "hosts": [
+        "www.dlsite.com"
+      ]
+    },
+    {
+      "id": "fanza",
+      "name": "FANZA GAMES",
+      "group": "galgame",
+      "hosts": [
+        "dlsoft.dmm.co.jp"
+      ]
+    },
+    {
       "id": "gog",
       "name": "GOG",
       "group": "galgame",

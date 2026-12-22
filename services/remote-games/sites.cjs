@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /* 常用下载站 (2026-12-12, approved by the maintainer): third-party sites the storage browser offers as buttons. The list is
-   download-sites.json; this module owns it, the user's consent and opening a site. A site the site file index supports
-   (connections.siteSupported: site-index.json, including the sites read through the built-in browser) is marked connect, and the
+   source-config.cjs (the built-in stores in download-sites.json plus the user's local packs); this module owns showing it, the user's consent and opening a site. A site the site file index supports
+   (connections.siteSupported: the indexes in source-config.cjs, including the sites read through the built-in browser) is marked connect, and the
    window adds it as a 'site-index' connection, browsed like a folder. Any other opens, at its root and only after the user has
    accepted that MeguLit has nothing to do with it, in MeguLit's built-in window (2026-12-14 店主: never the system browser;
    site-browser.cjs), whose downloads MeguLit takes over. accepted() is also what that backend checks before using a site. */

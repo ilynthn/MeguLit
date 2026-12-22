@@ -38,7 +38,7 @@ const api = async (action, params = {}) => {
   if (['novel_discover', 'novel_search'].includes(action) && params.source === 'book-site') return { provider: 'syosetu', catalog: true, books: works };
   if (action === 'novel_discover' || action === 'novel_search') return { provider: 'bangumi', catalog: true, books: [{ id: 'c1', title: 'キノの旅', author: '時雨沢恵一', japanese: true, year: 2000 }] };
   if (action === 'novel_web_search') return params.source === 'linovelib'
-    ? { items: [], searchUrl: 'https://www.linovelib.invalid/S6/?searchkey=' + encodeURIComponent(params.keyword) }
+    ? { items: [], searchUrl: 'https://www.novels-a.invalid/S6/?searchkey=' + encodeURIComponent(params.keyword) }
     : { items: works.map(item => ({ ...item, shelfId: onShelf.get(item.id) || '' })) };
   if (action === 'novel_web_work') { const item = works.find(entry => entry.id === params.id);
     return { ja: { source: 'syosetu', id: item.id, title: item.title, author: item.author, chapters, url: '' }, zh: null, candidates: [], chapters: [], manual: false, shelfId: onShelf.get(item.id) || '', ...(params.pair === false ? { pairing: true } : {}) }; }

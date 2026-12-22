@@ -90,7 +90,7 @@
     {"name": "JLPT Resources", "by": "Jonathan Waller", "match": ["JLPT Resources"]},
     {"name": "Galgame-Engine-Collect", "by": "2439905184", "note": {"zh": "引擎百科的资料（CC BY-NC-SA 4.0）", "en": "Engine encyclopedia data (CC BY-NC-SA 4.0)", "ja": "エンジン事典の資料（CC BY-NC-SA 4.0）"}, "match": ["Galgame-Engine-Collect"], "url": "https://github.com/2439905184/Galgame-Engine-Collect"},
     {"name": "Weblio · Jisho", "note": {"zh": "在线词典", "en": "Online dictionaries", "ja": "オンライン辞書"}},
-    {"name": {"zh": "成为小说家吧 · 哔哩轻小说", "en": "Syosetu · Linovelib", "ja": "小説家になろう · 哔哩軽小説"}, "note": {"zh": "日文原文与可选的中文书源适配", "en": "Japanese originals and optional Chinese source support", "ja": "日本語の原文と任意の中国語ソースへの対応"}, "match": ["Built-in web novel sources and optional adapters"]}
+    {"name": {"zh": "成为小说家吧", "en": "Syosetu", "ja": "小説家になろう"}, "note": {"zh": "日文原文；中文版只读用户自己配置的连接", "en": "Japanese originals; Chinese editions only from connections you set up", "ja": "日本語の原文。中国語版は自分で設定した接続からのみ"}, "match": ["Built-in web novel sources and optional adapters"]}
    ]
   },
   {
@@ -129,8 +129,8 @@
     {"name": "Craft Anything", "by": "storytold", "note": {"zh": "适配前对游戏程序做静态分析：认引擎和画字方式", "en": "Static analysis of the game program before adapting: engine and text drawing", "ja": "対応前のゲーム本体の静的解析：エンジンと文字描画の特定"}, "match": ["Craft Anything", "storytold/craft-anything"], "url": "https://github.com/storytold/craft-anything"},
     {"name": "漢字でGO!", "by": "Micelle", "note": {"zh": "学习 → 五十音里打开的官方页面", "en": "Opened from 学习 → 五十音", "ja": "学習 → 五十音から開く公式ページ"}, "match": ["漢字でGO!"], "url": "https://plicy.net/GamePlay/155561"},
     {"name": "Novelia (auto-novel)", "by": "FishHawk", "note": {"zh": "书架网文对照：syosetu 抓取方式与阅读设置的参照", "en": "Bookshelf bilingual web novels: how syosetu is read and the reading settings", "ja": "本棚の日中対訳：なろうの読み取り方と表示設定の手本"}, "match": ["Novelia", "auto-novel"], "url": "https://github.com/auto-novel/auto-novel"},
-    {"name": "Light-Novel-Yuedu-Source", "by": "ZWolken", "note": {"zh": "核对哔哩轻小说页面结构的阅读书源", "en": "Legado book source used to check Linovelib's page layout", "ja": "哔哩軽小説のページ構造を確かめた Legado ソース"}, "match": ["Light-Novel-Yuedu-Source"]},
-    {"name": "linovelib2epub", "by": "lightnovel-center", "note": {"zh": "哔哩轻小说的分页与限速经验", "en": "What Linovelib does with paging and rate limits", "ja": "哔哩軽小説のページ分割と速度制限の知見"}, "match": ["linovelib2epub"], "url": "https://github.com/lightnovel-center/linovelib2epub"},
+    {"name": "Light-Novel-Yuedu-Source", "by": "ZWolken", "note": {"zh": "核对中文网文页面结构的阅读书源", "en": "Legado book source used to check a Chinese web novel page layout", "ja": "中国語ウェブ小説のページ構造を確かめた Legado ソース"}, "match": ["Light-Novel-Yuedu-Source"]},
+    {"name": "linovelib2epub", "by": "lightnovel-center", "note": {"zh": "中文网文站的分页与限速经验", "en": "How a Chinese web novel site pages and rate-limits", "ja": "中国語ウェブ小説サイトのページ分割と速度制限の知見"}, "match": ["linovelib2epub"], "url": "https://github.com/lightnovel-center/linovelib2epub"},
     {"name": "Triacontane RPGMakerMV", "by": "Triacontane", "match": ["Triacontane RPGMakerMV"], "url": "https://github.com/triacontane/RPGMakerMV"},
     {"name": "KRD_Ruby", "by": "kuroudo", "match": ["KRD_Ruby"], "url": "https://github.com/kuroudo119/RPGMV-Plugin"},
     {"name": "MessagePosition", "by": "COBURA and Triacontane", "match": ["MessagePosition"]},

@@ -7,11 +7,11 @@ const {provider}=require('../services/remote-games/providers.cjs');
 const {searchSource}=require('../services/remote-games/search.cjs');
 const {Downloads}=require('../services/remote-games/downloads.cjs');
 const {failure}=require('../services/remote-games/failure.cjs');
-const usage='node tools/shinnku-fetch.cjs <关键词> [--pick N] [--raw|--any] --out <目录> [--accept-disclaimer]';
+const usage='node tools/site-index-fetch.cjs <关键词> [--pick N] [--raw|--any] --out <目录> [--accept-disclaimer]';
 async function consent() {
   if (!process.stdin.isTTY) return false;
   const rl=require('node:readline/promises').createInterface({input:process.stdin,output:process.stderr});
-  try { return (await rl.question('真红小站是第三方网站，与 MeguLit 无关。请确认有权下载所选内容。输入 YES 继续 > ')).trim()==='YES'; }
+  try { return (await rl.question('MEGULIT_SOURCE_URL 指向的是第三方网站，与 MeguLit 无关。请确认有权下载所选内容。输入 YES 继续 > ')).trim()==='YES'; }
   finally { rl.close(); }
 }
 async function run(args,open=provider) {
@@ -24,7 +24,7 @@ async function run(args,open=provider) {
   if (positionals.length!==1 || !query || query.length>300 || v.raw&&v.any ||
       v.pick!==undefined && (!/^[1-9]\d*$/.test(v.pick)||!v.out)) return {ok:false,reasonCode:'usage',detail:usage};
   if (!v['accept-disclaimer']&&!await consent()) return {ok:false,reasonCode:'consent',detail:'请先确认第三方站点声明，非交互模式请显式传入 --accept-disclaimer'};
-  const out=path.resolve(v.out||'.'),root=path.join(out,'.megulit-shinnku');
+  const out=path.resolve(v.out||'.'),root=path.join(out,'.megulit-fetch');
   const config={protocol:'site-index',address:process.env.MEGULIT_SOURCE_URL,auth:'none'};
   try {
     const source=await open(config,AbortSignal.timeout(20000));

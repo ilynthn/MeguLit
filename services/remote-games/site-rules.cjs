@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 浏览器驱动的下载站（2026-12-14 店主：看起来要和 shinnku 一样能直接浏览目录）。site-index.json 里 driver 为 browser 的站，
-   用 site-rules.json 里它那套规则（rules 字段）在后台浏览器会话（site-browser.cjs）里读页面，交给游戏库原有的目录界面：
+/* 浏览器驱动的下载站（2026-12-14 店主：看起来要和 shinnku 一样能直接浏览目录）。作品来源清单（source-config.cjs）里 driver 为 browser 的站，
+   用清单里它那套规则（rules 字段）在后台浏览器会话（site-browser.cjs）里读页面，交给游戏库原有的目录界面：
      /            站点的作品列表（规则 list），搜索用站点自己的搜索页（规则 search）
      /<作品>       这部作品的资源条目（规则 detail / card），名字、大小、生肉或汉化标签都是站点自己写的
      /<作品>/<指纹> 一个资源（名字和大小的指纹，站点会调整资源顺序）：下载时在后台点开它的链接（规则 reveal），链接是网盘分享页时在 MeguLit 的下载窗口里打开，
                   用户在网盘页点下载，文件由 MeguLit 接管（downloads.cjs viaBrowser）；站点写的解压码交给解压。
    所有站共用这一份代码，每站只是数据；规则读不了的站不在这里，常用下载站按钮在内置窗口里打开它（sites.cjs）。 */
-const presets = require('./site-rules.json');
 const { error } = require('../remote-connections.cjs');
 const { driveOf, FILE } = require('./drives.cjs');
 const { remotePath } = require('./paths.cjs');
@@ -139,7 +138,7 @@ const REVEAL = async r => {
 const script = (fn, rule) => '(() => { ' + BOX + NAME + CARDS_OF + ' return (' + fn.toString() + ')(' + JSON.stringify(rule) + '); })()';
 
 function rulesOf(site) {
-  const rules = { ...presets[site.rules], ...site.overrides };
+  const rules = { ...require('../source-config.cjs').current.rules[site.rules], ...site.overrides };
   if (!rules.work || !rules.id || !rules.detail || !rules.card) throw error('ADDRESS');
   return rules;
 }

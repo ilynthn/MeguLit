@@ -9,15 +9,19 @@ const { Sites, load } = require('../services/remote-games/sites.cjs');
 const { RemoteGames } = require('../services/remote-games/index.cjs');
 const { startWeb,startEdge } = require('./library-views-perf.cjs');
 const edge = [process.env.MEGULIT_EDGE,...['ProgramFiles(x86)','ProgramFiles'].map(v => path.join(process.env[v] || '','Microsoft/Edge/Application/msedge.exe'))].some(p=>p && fs.existsSync(p));
+/* the built-in stores come first; the sites below them are the neutral test pack (helpers/site-pack.json) */
+const STORES = require('../services/remote-games/download-sites.json').sites.map(s => s.id);
+const packSites = () => load().filter(s => !STORES.includes(s.id));
 const temp = t => { const dir = fs.mkdtempSync(path.join(os.tmpdir(),'download-sites-')); t.after(() => fs.rmSync(dir,{ recursive:true,force:true })); return dir; };
 
 test('the site list is one data file: every site has hosts, mirrors stay with their site', () => {
   const sites = load();
-  assert.equal(sites.length,6);
-  assert.deepEqual(sites.find(s => s.id === 'touchgal').hosts,['touchgal.invalid','touchgal-alt.invalid','touchgal-files.invalid','pan.touchgal-files.invalid']);
-  assert.deepEqual(sites.find(s => s.id === 'kungal').hosts,['kungal-alt.invalid','kungal.invalid']);
-  assert.deepEqual(sites.filter(s => s.group === 'otome').map(s => s.hosts[0]),['otoame.invalid']);
-  assert.equal(sites.find(s => s.id === 'shinnku').url,'https://shinnku.invalid/');
+  assert.deepEqual(sites.slice(0,STORES.length).map(s => s.id),STORES);
+  assert.equal(sites.length,STORES.length + 6);
+  assert.deepEqual(sites.find(s => s.id === 'touchgal').hosts,['board-b.invalid','board-b-alt.invalid','board-b-files.invalid','pan.board-b-files.invalid']);
+  assert.deepEqual(sites.find(s => s.id === 'kungal').hosts,['board-c-alt.invalid','board-c.invalid']);
+  assert.deepEqual(sites.filter(s => s.group === 'otome').map(s => s.hosts[0]),['board-e.invalid']);
+  assert.equal(sites.find(s => s.id === 'shinnku').url,'https://files-a.invalid/');
   const ui = fs.readFileSync(path.join(__dirname,'..','web','remote-games.js'),'utf8');
   assert.ok(!/shinnku|touchgal|otoame/.test(ui),'no site is written into the window code');
 });
@@ -32,10 +36,10 @@ test('a site opens only after consent, only on its own hosts; consent is remembe
   await assert.rejects(service.handle({ operation:'site_open',site:'shinnku' }),/HOSTED_CONSENT/);
   await service.handle({ operation:'sites_consent',accepted:true });
   assert.equal((await new RemoteGames(root).handle({ operation:'sites' })).accepted,true,'remembered across restarts');
-  assert.deepEqual(await service.handle({ operation:'site_open',site:'touchgal',host:'touchgal-alt.invalid' }),{ opened:true,url:'https://touchgal-alt.invalid/' });
+  assert.deepEqual(await service.handle({ operation:'site_open',site:'touchgal',host:'board-b-alt.invalid' }),{ opened:true,url:'https://board-b-alt.invalid/' });
   await assert.rejects(service.handle({ operation:'site_open',site:'touchgal',host:'example.com' }),/HOSTED_ADDRESS/);
   await assert.rejects(service.handle({ operation:'site_open',site:'nope' }),/HOSTED_ADDRESS/);
-  assert.deepEqual(opened,['https://touchgal-alt.invalid/']);
+  assert.deepEqual(opened,['https://board-b-alt.invalid/']);
   await service.handle({ operation:'sites_consent',accepted:false });
   await assert.rejects(service.handle({ operation:'site_open',site:'shinnku' }),/HOSTED_CONSENT/);
   assert.equal(new Sites(root).accepted(),false);
@@ -47,7 +51,7 @@ test('storage browser: site buttons, the consent dialog in three languages, mirr
   t.after(async () => { await browser?.stop(); web?.close(); await fs.promises.rm(root,{ recursive:true,force:true,maxRetries:10,retryDelay:200 }); });
   web = await startWeb(); browser = await startEdge(path.join(root,'edge'));
   await browser.send('Page.navigate',{ url:'http://127.0.0.1:'+web.address().port+'/remote-games.js' });
-  const sites = JSON.stringify(load().map(s => ({ ...s,connect:['shinnku','touchgal'].includes(s.id) })));
+  const sites = JSON.stringify(packSites().map(s => ({ ...s,connect:['shinnku','touchgal'].includes(s.id) })));
   const out = JSON.parse(await browser.evaluate(`(async () => {
     const { openRemoteGames,mountRemoteSettings } = await import('/remote-games.js');
     for (const href of ['/remote-connections.css','/remote-games.css']) { const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = href; await new Promise(done => { css.onload = css.onerror = done; document.head.append(css); }); }
@@ -89,13 +93,13 @@ test('storage browser: site buttons, the consent dialog in three languages, mirr
       await until(() => calls.some(c => c[0] === 'save'),'native connection requested');
       r.opened = calls.filter(c => c[0] === 'save').map(c => [c[1],c[2]]);
       await until(() => d.querySelector('[data-pane=empty] .rg-sites')?.dataset.accepted === 'true','accepted state');
-      d.querySelector('[data-pane=empty] [data-site=touchgal][data-host="touchgal-alt.invalid"]').click();
+      d.querySelector('[data-pane=empty] [data-site=touchgal][data-host="board-b-alt.invalid"]').click();
       await until(() => calls.filter(c => c[0] === 'save').length === 2,'native mirror requested');
       r.mirror = calls.filter(c => c[0] === 'save').at(-1).slice(1,3); r.askedAgain = !!document.querySelector('dialog.rg-consent');
       /* a shinnku page added as an HTTP listing */
       d.querySelector('[data-pane=empty] [data-kind-start="http-index"]').click();
       await until(() => d.querySelector('[data-pane=add] form'),'add form');
-      const form = d.querySelector('[data-pane=add] form'); form.elements.address.value = 'https://www.shinnku.invalid/files/galgame0';
+      const form = d.querySelector('[data-pane=add] form'); form.elements.address.value = 'https://www.files-a.invalid/files/galgame0';
       form.querySelector('[data-test]').click();
       await until(() => form.querySelector('.rc-result').dataset.state === 'bad','format error');
       r.hint = form.querySelector('.rc-result span').textContent;
@@ -110,18 +114,18 @@ test('storage browser: site buttons, the consent dialog in three languages, mirr
     return JSON.stringify(out);
   })()`));
   const words = {
-    zh:{ title:'使用常用下载站之前', accept:'我已了解，开始使用', unrelated:/第三方网站，和 MeguLit 没有任何关系/, nothing:/不提供、不托管、也不审核/, own:/自己决定，并由你自己负责/, shinnku:'真红小站', hint:/shinnku\.invalid[\s\S]*常用下载站[\s\S]*shinnku\.invalid/ },
-    en:{ title:'Before you use download sites', accept:'I understand, start using them', unrelated:/nothing to do with MeguLit/, nothing:/does not provide, host or review/, own:/your own decision and your own responsibility/, shinnku:'Shinnku', hint:/shinnku\.invalid[\s\S]*Download sites/ },
-    ja:{ title:'ダウンロードサイトを使う前に', accept:'理解しました。使い始める', unrelated:/MeguLit とは一切関係がありません/, nothing:/提供・ホスト・審査していません/, own:/ご自身の責任/, shinnku:'真紅小站', hint:/shinnku\.invalid[\s\S]*よく使うダウンロードサイト/ } };
+    zh:{ title:'使用常用下载站之前', accept:'我已了解，开始使用', unrelated:/第三方网站，和 MeguLit 没有任何关系/, nothing:/不提供、不托管、也不审核/, own:/自己决定，并由你自己负责/, shinnku:'甲站', hint:/files-a\.invalid[\s\S]*常用下载站[\s\S]*files-a\.invalid/ },
+    en:{ title:'Before you use download sites', accept:'I understand, start using them', unrelated:/nothing to do with MeguLit/, nothing:/does not provide, host or review/, own:/your own decision and your own responsibility/, shinnku:'Site A', hint:/files-a\.invalid[\s\S]*Download sites/ },
+    ja:{ title:'ダウンロードサイトを使う前に', accept:'理解しました。使い始める', unrelated:/MeguLit とは一切関係がありません/, nothing:/提供・ホスト・審査していません/, own:/ご自身の責任/, shinnku:'サイトA', hint:/files-a\.invalid[\s\S]*よく使うダウンロードサイト/ } };
   for (const [locale, r] of Object.entries(out)) {
     const w = words[locale];
-    assert.equal(r.buttons.length,6,locale); assert.equal(r.buttons[0],w.shinnku); assert.equal(r.buttons.at(-1),'Otoame');
-    assert.deepEqual(r.mirrors,['touchgal-alt.invalid','touchgal-files.invalid','pan.touchgal-files.invalid'],'mirrors sit under their site');
+    assert.equal(r.buttons.length,6,locale); assert.equal(r.buttons[0],w.shinnku); assert.equal(r.buttons.at(-1),'Site E');
+    assert.deepEqual(r.mirrors,['board-b-alt.invalid','board-b-files.invalid','pan.board-b-files.invalid'],'mirrors sit under their site');
     assert.equal(r.consent[0],w.title); assert.equal(r.consent[2],w.accept);
     for (const re of [w.unrelated,w.nothing,w.own]) assert.match(r.consent[1].join(' '),re,locale);
     assert.equal(r.openedBeforeConsent,false); assert.deepEqual(r.afterCancel,[false,false],'cancel opens nothing and remembers nothing');
-    assert.deepEqual(r.opened,[['https://shinnku.invalid/','shinnku.invalid']]);
-    assert.deepEqual(r.mirror,['https://touchgal-alt.invalid/','touchgal-alt.invalid']); assert.equal(r.askedAgain,false,'accepted once, not asked again');
+    assert.deepEqual(r.opened,[['https://files-a.invalid/','files-a.invalid']]);
+    assert.deepEqual(r.mirror,['https://board-b-alt.invalid/','board-b-alt.invalid']); assert.equal(r.askedAgain,false,'accepted once, not asked again');
     assert.match(r.hint,w.hint,'a download site page points at its button');
     assert.equal(r.row,true); assert.equal(r.withdrawn[0],false,'the settings row withdraws the consent');
   }
@@ -135,7 +139,7 @@ test('add form: one paste box, plain type cards under 高级, errors with a next
   t.after(async () => { await browser?.stop(); web?.close(); await fs.promises.rm(root,{ recursive:true,force:true,maxRetries:10,retryDelay:200 }); });
   web = await startWeb(); browser = await startEdge(path.join(root,'edge'));
   await browser.send('Page.navigate',{ url:'http://127.0.0.1:'+web.address().port+'/remote-games.js' });
-  const sites = JSON.stringify(load().map(s => ({ ...s,connect:s.id === 'shinnku' })));
+  const sites = JSON.stringify(packSites().map(s => ({ ...s,connect:s.id === 'shinnku' })));
   const r = JSON.parse(await browser.evaluate(`(async () => {
     const { openRemoteGames } = await import('/remote-games.js');
     for (const href of ['/remote-connections.css','/remote-games.css']) { const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = href; await new Promise(done => { css.onload = css.onerror = done; document.head.append(css); }); }
@@ -148,7 +152,7 @@ test('add form: one paste box, plain type cards under 高级, errors with a next
         case 'state': return { jobs:[],destination:'D:/Games' };
         case 'sites': return { sites:${sites},accepted };
         case 'sites_consent': accepted = req.accepted; return { accepted };
-        case 'test': { tests.push([req.protocol,req.auth]); const n = next.shift(); if (n) throw Error('HOSTED_'+n); return { connected:true,protocol:/shinnku/.test(req.address) ? 'site-index' : 'webdav' }; }
+        case 'test': { tests.push([req.protocol,req.auth]); const n = next.shift(); if (n) throw Error('HOSTED_'+n); return { connected:true,protocol:/files-a/.test(req.address) ? 'site-index' : 'webdav' }; }
       }
       return {};
     };
@@ -177,7 +181,7 @@ test('add form: one paste box, plain type cards under 高级, errors with a next
     result.querySelector('.rc-next').click(); out.loginShown = [f.auth.value, seen(f.username)];
     form.querySelector('.rc-seg [data-value=none]').click();
     out.consentTests = tests.length;
-    next = ['CONSENT']; f.address.value = 'https://www.shinnku.invalid/files/galgame0'; f.address.dispatchEvent(new Event('input',{ bubbles:true }));
+    next = ['CONSENT']; f.address.value = 'https://www.files-a.invalid/files/galgame0'; f.address.dispatchEvent(new Event('input',{ bubbles:true }));
     form.querySelector('[data-test]').click();
     await until(() => document.querySelector('dialog.rg-consent[open]'),'notice');
     document.querySelector('dialog.rg-consent [data-consent-accept]').click();
@@ -196,6 +200,6 @@ test('add form: one paste box, plain type cards under 高级, errors with a next
   assert.deepEqual([r.login.title,r.login.buttons],['这个地址需要登录',['切到用户名和密码']]);
   assert.deepEqual(r.loginShown,['basic',true]);
   for (const e of [r.website,r.network,r.login]) assert.doesNotMatch(e.title + e.fix,/服务器和所选类型不符/);
-  assert.deepEqual(r.afterConsent,[true,2,'识别为：shinnku.invalid（常用下载站）'],'the notice is asked, then the same test runs again and names the site');
+  assert.deepEqual(r.afterConsent,[true,2,'识别为：files-a.invalid（常用下载站）'],'the notice is asked, then the same test runs again and names the site');
   assert.equal(r.sitesButton,'add','saving a website stays in the form pending confirmation');
 });

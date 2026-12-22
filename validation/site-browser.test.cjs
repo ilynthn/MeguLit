@@ -2,7 +2,7 @@
 'use strict';
 require('./helpers/source-fixture.cjs');
 /* 2026-12-14 店主：「为啥点了乙女之后跳转到外部浏览器了」。常用下载站和聚合搜索的网页一律在 MeguLit 自己的窗口里打开（无地址栏的
-   app 窗口，标题写站名），从不交给系统浏览器；能按规则读的站（site-rules.json）像 shinnku 一样在游戏库里逐级浏览，下载时由
+   app 窗口，标题写站名），从不交给系统浏览器；能按规则读的站（作品来源清单里的规则）像 shinnku 一样在游戏库里逐级浏览，下载时由
    MeguLit 接管窗口里的下载、解压入库。
    第一部分用一个假 Chromium（走 CDP 管道）代替真浏览器，断言点按钮后谁被启动了；第二部分用真 Edge（无头）读一个本机的
    kun 系假站点，从列表一路走到下载解压。 */
@@ -50,7 +50,7 @@ test('常用下载站：点规则读不了的站（乙女游戏 otoame 之外的
 
 test('聚合搜索结果的「打开网页」也在同一个 MeguLit 窗口里打开；没同意第三方说明前什么都不开', async t => {
   const { games, edge, spawned } = service(t);
-  await assert.rejects(games.handle({ operation:'site_page', url:'https://www.kungal.invalid/galgame/1' }), /HOSTED_CONSENT/);
+  await assert.rejects(games.handle({ operation:'site_page', url:'https://www.board-c.invalid/galgame/1' }), /HOSTED_CONSENT/);
   assert.equal(spawned.length, 0);
   await games.handle({ operation:'sites_consent', accepted:true });
   await assert.rejects(games.handle({ operation:'site_page', url:'file:///C:/Windows/win.ini' }), /HOSTED_ADDRESS/);
@@ -62,9 +62,9 @@ test('聚合搜索结果的「打开网页」也在同一个 MeguLit 窗口里�
 test('聚合搜索结果是能按规则读的站上的作品时，在游戏库里打开那部作品的目录，不开任何窗口', async t => {
   const { games, spawned } = service(t);
   await games.handle({ operation:'sites_consent', accepted:true });
-  assert.deepEqual(await games.handle({ operation:'site_page', url:'https://www.kungal.invalid/galgame/2949' }),
-    { route:{ address:'https://www.kungal.invalid/', name:'www.kungal.invalid', hosts:['www.kungal.invalid', 'kungal.invalid', 'www.kungal-alt.invalid', 'kungal-alt.invalid'], path:'/2949' } });
-  assert.equal((await games.handle({ operation:'site_page', url:'https://touchgal.invalid/467c8d09' })).route.path, '/467c8d09');
+  assert.deepEqual(await games.handle({ operation:'site_page', url:'https://www.board-c.invalid/galgame/2949' }),
+    { route:{ address:'https://www.board-c.invalid/', name:'www.board-c.invalid', hosts:['www.board-c.invalid', 'board-c.invalid', 'www.board-c-alt.invalid', 'board-c-alt.invalid'], path:'/2949' } });
+  assert.equal((await games.handle({ operation:'site_page', url:'https://board-b.invalid/467c8d09' })).route.path, '/467c8d09');
   assert.equal(spawned.length, 0, 'no browser at all: the library reads the site in the background when it lists the folder');
 });
 

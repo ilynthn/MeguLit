@@ -5,7 +5,7 @@ require('./helpers/source-fixture.cjs');
    - 首页「下载」弹窗里点鲲 Galgame 的结果，弹出来的是网页一样的目录；要点了就在后台直接下载，用原生下载进度，不露网页、不跳浏览器。
      规则能读的站上的作品页（site-rules.cjs route）：服务在后台读这部的资源，挑所在那一栏（生肉 / 中文）的、本体而不是补丁的，第一个文件进下载队列；
      网盘只肯在自己页面上给文件的（要账号）报 HOSTED_ACCOUNT，不去开那个网页。
-   - 常用下载站里点 kungal-alt.invalid 显示「连不上服务器」。根因：后台浏览器一次只读一页，前面的聚合搜索还在读时，连接测试的 20 秒就在排队里耗完了，
+   - 常用下载站里点 board-c-alt.invalid 显示「连不上服务器」。根因：后台浏览器一次只读一页，前面的聚合搜索还在读时，连接测试的 20 秒就在排队里耗完了，
      站点根本没被问到就报成网络错误。浏览器读的站不再给整体 20 秒（每次读页本身有上限）。
    用真的 SiteBrowser 排队逻辑和一个假的浏览器会话（不联网、不启动浏览器）。 */
 const test = require('node:test'), assert = require('node:assert/strict');
@@ -37,7 +37,7 @@ test('常用下载站：前面的读页占着后台浏览器超过 20 秒，kung
   await games.handle({ operation:'sites_consent', accepted:true });
   const busy = browser.read('https://busy.example/', '1').catch(() => {});
   const started = Date.now();
-  const result = await games.handle({ operation:'test', address:'https://kungal-alt.invalid/' }).catch(e => ({ error:e.message }));
+  const result = await games.handle({ operation:'test', address:'https://board-c-alt.invalid/' }).catch(e => ({ error:e.message }));
   t.diagnostic(JSON.stringify({ result, ms:Date.now() - started }));
   assert.deepEqual(result, { connected:true, protocol:'site-index' }, '排在别的读页后面也连得上');
   await busy;
@@ -57,22 +57,22 @@ test('作品页结果：后台挑资源进下载队列，按所在那一栏挑�
   const games = new RemoteGames(root, { crypt, open });
   const started = [];
   games.downloads.start = (libraryId, key, options) => { started.push({ key, install:options.install, work:options.work }); return { id:'job-' + started.length }; };
-  await assert.rejects(games.handle({ operation:'aggregate_fetch', url:'https://www.kungal.invalid/galgame/39' }), /HOSTED_CONSENT/);
+  await assert.rejects(games.handle({ operation:'aggregate_fetch', url:'https://www.board-c.invalid/galgame/39' }), /HOSTED_CONSENT/);
   await games.handle({ operation:'sites_consent', accepted:true });
-  const zh = await games.handle({ operation:'aggregate_fetch', url:'https://www.kungal.invalid/galgame/39', translated:true, work:'近月少女的礼仪' });
+  const zh = await games.handle({ operation:'aggregate_fetch', url:'https://www.board-c.invalid/galgame/39', translated:true, work:'近月少女的礼仪' });
   assert.equal(zh.job.id, 'job-1');
   assert.deepEqual(started, [{ key:'/39/aaaaaaa2/f0', install:true, work:'近月少女的礼仪' }], '中文那一栏：本体（不是汉化补丁）的文件进下载队列');
-  await assert.rejects(games.handle({ operation:'aggregate_fetch', url:'https://www.kungal.invalid/galgame/39', translated:false }), /HOSTED_ACCOUNT/, '生肉的网盘要账号：说明，不开网页');
+  await assert.rejects(games.handle({ operation:'aggregate_fetch', url:'https://www.board-c.invalid/galgame/39', translated:false }), /HOSTED_ACCOUNT/, '生肉的网盘要账号：说明，不开网页');
   assert.equal(started.length, 1);
-  await assert.rejects(games.handle({ operation:'aggregate_fetch', url:'https://www.kungal.invalid/' }), /HOSTED_ADDRESS/, '站点首页不是作品');
+  await assert.rejects(games.handle({ operation:'aggregate_fetch', url:'https://www.board-c.invalid/' }), /HOSTED_ADDRESS/, '站点首页不是作品');
   /* 同一个站只建一个连接 */
   const { libraries } = await games.handle({ operation:'list' });
-  assert.deepEqual(libraries.map(l => [l.name, l.protocol]), [['www.kungal.invalid', 'site-index']]);
+  assert.deepEqual(libraries.map(l => [l.name, l.protocol]), [['www.board-c.invalid', 'site-index']]);
   assert.equal(pickResource([], true), null);
   assert.equal(pickResource([resources[0],resources[2],resources[3]], true), null, 'do not download a patch or the other language');
   const {openResult}=await import('../web/remote-aggregate.js');
   const events=[];
-  await openResult({fetch:true,name:'Example',url:'https://www.kungal.invalid/galgame/39'},{
+  await openResult({fetch:true,name:'Example',url:'https://www.board-c.invalid/galgame/39'},{
     api:async (_,request)=>{events.push([request.operation,request.translated]);return {job:{id:'next'}};},
     locale:'zh',translated:true,askConsent:async()=>true,onDownload:job=>events.push(job.id)
   });

@@ -23,7 +23,7 @@ test('card, six steps, preview before writing, result with start and undo; nothi
     let job = { status:'idle' }, calls = [];
     const api = async (action, req = {}) => {
       calls.push(action + (req.operation ? ':' + req.operation : ''));
-      if (action === 'remote_game_library') return req.operation === 'sites' ? { sites:[{ id:'shinnku', hosts:['shinnku.invalid'] }], accepted:true } : req.operation === 'list' ? { libraries:[] } : {};
+      if (action === 'remote_game_library') return req.operation === 'sites' ? { sites:[{ id:'shinnku', hosts:['files-a.invalid'] }], accepted:true } : req.operation === 'list' ? { libraries:[] } : {};
       if (action === 'jp_fetch_status') return job;
       if (action === 'jp_fetch_find') return r.empty ? { candidates:[], sources:[{ source:'local', count:0, reasonCode:'no_match' }, { source:'catalog', count:0, reasonCode:'no_match' }] }
         : { candidates:[{ candidateId:'c1', source:'catalog', trust:'high', name:'senren-ja-data.7z', size:3e8, release:'DL' }, { candidateId:'c2', source:'agent', trust:'unverified', name:'other.zip' }],
@@ -80,7 +80,7 @@ test('card, six steps, preview before writing, result with start and undo; nothi
   assert.match(out.result, /已换成日文，可以开始玩/);
   assert.match(out.result, /已从「MeguLit 资源清单」换成日文/);
   assert.deepEqual(out.resultButtons, ['还原成原来的版本', '启动游戏']);
-  assert.deepEqual(out.sites, ['shinnku.invalid']);
+  assert.deepEqual(out.sites, ['files-a.invalid']);
   assert.equal(out.request.kind, 'game');
   assert.match(out.request.text, /サノバウィッチ/);
 });
