@@ -17,7 +17,13 @@
     const tag=bridge.studyToolLanguage?.();
     if(tag!=null)return tokens.filter(t=>t.studyLanguage===tag&&t.reading&&t.reading!==t.surface)
       .map(({start,end,reading})=>({start,end,reading}));
-    const learned = bridge.gameRuby;
+    let learned = bridge.gameRuby;
+    // Do not reapply a past line's gloss over a resolved character name. Current-line ruby still wins below.
+    if (learned) for (const token of tokens) {
+      if (token.readingSource !== 'name' || !Object.hasOwn(learned, token.surface)) continue;
+      if (learned === bridge.gameRuby) learned = { ...learned };
+      delete learned[token.surface];
+    }
     const own = typeof bridge.hookSourceText === 'string' && rubyText(text) === rubyText(bridge.hookSourceText);
     const furigana = window.MeguLitFurigana;
     const annotations = furigana.withGameRuby(text, furigana.annotations(text, tokens), own && !lineReadings.length ? { ...learned, ...lineRuby } : learned);

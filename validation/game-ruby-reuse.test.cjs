@@ -102,6 +102,42 @@ test('current-line glosses, dictionary-attested alternatives, unknown spellings 
   assert.deepEqual(await readerRuby('島/トウ へ/ヘ', { script: scriptReadings([[['島へ', 'しまへ']]]) }), [[0, 1, 'しま']]);
 });
 
+test('a single special gloss in the script does not rename a known character in dialogue or the log', async () => {
+  const { text, tokens } = input('「/「 …/… 春希/ハルキ 」/」');
+  const learning = new LocalLearning(root);
+  learning.ready = async () => {};
+  learning.raw = async () => tokens;
+  learning.useNames(new Map([['春希', 'はるき']]));
+  const line = [['春希', 'もの']], script = scriptReadings([null, line]);
+  const read = async game => {
+    learning.useGameReadings(() => game);
+    const resolved = await learning.request('tokenize_text', { text }, 'zh', { names: true });
+    return spans(annotations(text, resolved));
+  };
+  assert.deepEqual(await read({ script }), [[2, 4, 'はるき']]);
+  assert.deepEqual(await read({ script, learned: Object.fromEntries(line) }), [[2, 4, 'はるき']]);
+  assert.deepEqual(await read({ script, line }), [[2, 4, 'もの']]);
+});
+
+test('script and learned ruby restore a long vowel omitted in a romanized name, never shorten it', async () => {
+  const { text, tokens } = input('瑛/エイ 三/サン');
+  const learning = new LocalLearning(root);
+  learning.ready = async () => {};
+  learning.raw = async () => tokens;
+  const read = async (known, game) => {
+    learning.useNames(new Map([['瑛三', known]]));
+    learning.useGameReadings(() => game);
+    const resolved = await learning.request('tokenize_text', { text }, 'zh', { names: true });
+    return spans(annotations(text, resolved));
+  };
+  const script = scriptReadings([[['瑛三', 'えいぞう']]]);
+  const full = [[0, 2, 'えいぞう']];
+  assert.deepEqual(await read('えいぞ', { script }), full);
+  assert.deepEqual(await read('えいぞ', { learned: { 瑛三: 'エイゾウ' } }), full);
+  assert.deepEqual(await read('えいぞう', { learned: { 瑛三: 'えいぞ' } }), full);
+  assert.deepEqual(await read('えいぞ', { script, line: [['瑛三', 'もの']] }), [[0, 2, 'もの']]);
+});
+
 test('reader markup shows the explicit gloss only on its own line', { skip: !chromium }, async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
@@ -111,12 +147,14 @@ test('reader markup shows the explicit gloss only on its own line', { skip: !chr
     await page.goto('http://reader.test/');
     const ordinary = input(rows[0][0]);
     const explicit = input('人/ヒト たち/タチ');
-    await page.evaluate(({ ordinary, explicit }) => {
-      const byText = new Map([ordinary, explicit].map(({ text, tokens }) =>
+    const name = input('春希/はるき');
+    name.tokens[0].readingSource = 'name';
+    await page.evaluate(({ ordinary, explicit, name }) => {
+      const byText = new Map([ordinary, explicit, name].map(({ text, tokens }) =>
         [text, tokens.map(token => ({ ...token, source: 'SudachiDict Full' }))]));
       window.__megulitChinese = { setTranslationVisible() {}, localTokenize: async text => byText.get(text) };
       window.__megulitTranslateRequest = () => {};
-    }, { ordinary, explicit });
+    }, { ordinary, explicit, name });
     for (const file of ['game-style.js', 'furigana.js', 'ruby-layout.js', 'gal.js'])
       await page.addScriptTag({ path: path.join(__dirname, '../web/reader/modules', file) });
     const store = new GameRuby(null);
@@ -136,6 +174,9 @@ test('reader markup shows the explicit gloss only on its own line', { skip: !chr
     }, { text, pairs, learned: store.learn(key, pairs) });
     assert.deepEqual(await show(explicit.text, [reportedPair]), ['にほんじん']);
     assert.deepEqual(await show(ordinary.text, []), ['はじ', 'す', 'ひと']);
+    assert.deepEqual(await show('春希', [['春希', 'もの']]), ['もの']);
+    await show(ordinary.text, []);
+    assert.deepEqual(spans(await page.evaluate(() => window.__megulitChinese.rubyAnnotations('春希'))), [[0, 2, 'はるき']]);
   } finally {
     await browser.close();
   }

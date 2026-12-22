@@ -174,7 +174,7 @@ class LocalLearning{
  async tokenize(text,{names=false,batch=false}={}){
   /* the game's own readings (core/game-reading.cjs) apply to the reader page only, like names; they can grow while the game
      runs, so the ones found in this text are part of the cache key */
-  const found=()=>names&&typeof this.gameReadings==='function'?readingsIn(text,this.gameReadings(text)||{}):[],keyOf=list=>(names?'names\u0000':'')+(list.length?JSON.stringify(list)+'\u0000':'')+text;
+  const found=()=>names&&typeof this.gameReadings==='function'?readingsIn(text,this.gameReadings(text)||{},this.names):[],keyOf=list=>(names?'names\u0000':'')+(list.length?JSON.stringify(list)+'\u0000':'')+text;
   const key=keyOf(found());
   if(this.cache.has(key))return this.cache.get(key);
   // The reader and another consumer can ask for the same line before the first reply.

@@ -90,6 +90,8 @@ function nameParts(surface,reading,names){
 /* A reading without the long vowels romaji without macrons drops: ou → o, uu → u, ei → e (えいぞう → えぞ, ゆうま → ゆま).
    Nothing wider: 青海 あおうみ and おうみ must stay different. */
 function withoutLong(s){return String(s||'').replace(/([おこそとのほもよろごぞどぼぽょうくすつぬふむゆるぐずづぶぷゅ])う/g,'$1').replace(/([えけせてねへめれげぜでべぺ])い/g,'$1');}
+// Both readings are kana. Only restore omitted long vowels, never shorten a known name.
+function extendsNameReading(said,known){return said.length>known.length&&withoutLong(said)===withoutLong(known);}
 const NAME=['名詞','固有名詞','人名','一般'];
 const TITLES=new Set(['様','君','殿','氏','嬢','先輩','先生','姉','兄','姉さん','兄さん','姉ちゃん','兄ちゃん','本人','自身','達','家','一人','姫','ちゃん','さん','くん']);
 /* Tokens that spell a known name (one token, or pieces the tokenizer cut 昂｜晴) read as the name. Tokens that keep their
@@ -112,7 +114,7 @@ function nameTokens(tokens,names){
    hit={part,surface,reading,stop:j};
    // VNDB romaji often drops long vowels (戸崎 瑛三 Tosaki Eizo, as the official site's thumb_eizo.jpg): when the tokenizer
    // reads the same sounds with the long vowel written out (えいぞう), its spelling is kept.
-   const said=kana(part.map(t=>t.reading||'').join(''));if(said.length>reading.length&&withoutLong(said)===withoutLong(reading))hit.reading=said;
+   const said=kana(part.map(t=>t.reading||'').join(''));if(extendsNameReading(said,reading))hit.reading=said;
   }
   if(!hit){out.push(tokens[i]);continue;}
   const first=hit.part[0],last=hit.part.at(-1),same=hit.part.length===1,parts=nameParts(hit.surface,hit.reading,names);
@@ -185,4 +187,4 @@ async function gameNames(vndbId,{folder,fetcher=fetch,lookup,now=Date.now(),titl
  }catch{return new Map(characterNames(cached?.characters||[],lookup));}
 }
 
-module.exports={romajiKana,kanaRomaji,characterNames,nameTokens,gameNames,vndbTitle,gameVndb,cachedCharacters};
+module.exports={romajiKana,kanaRomaji,characterNames,nameTokens,extendsNameReading,gameNames,vndbTitle,gameVndb,cachedCharacters};
