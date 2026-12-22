@@ -603,7 +603,7 @@
   }
   // One fit for pinned rows, native Japanese, NVL pages and individual glyphs.
   // A short translation stays at its natural position, including the configured gap.
-  function clipAt(row, bounds, upper, scrollTop, { gap = 4, shrink = [], others = [], align } = {}) {
+  function clipAt(row, bounds, upper, scrollTop, { gap = 4, shrink = [], others = [], align, floor } = {}) {
     const [left, top, right, bottom] = bounds;
     let rb = row.getBoundingClientRect();
     if (!rb.height || bottom <= top) return;
@@ -623,6 +623,8 @@
       rb = row.getBoundingClientRect();
     }
     let band = freeBand(row, Math.max(first, rb.top), last, others, gap, false);
+    // A full page has text above, never room: its translation takes the strip kept for the game's buttons first.
+    if (!band && floor > last) band = freeBand(row, Math.max(first, rb.top), Math.min(innerHeight, floor), others, gap, false);
     if (!band) {
       // No row below. Start at the user's size again above the original.
       if (before) {
@@ -765,7 +767,7 @@
      character: a page fills from the top, so the space under the newest sentence is the one place no game text is yet. Japanese is
      the game's own (not drawn again), and the same client and button bounds apply as for a hidden page. */
   function neighbours(cur, map) {
-    if (!page.retainedBitmap) return [];
+    if (!page.retainedBitmap && !page.engineRows) return [];
     return page.lines.filter(l => l !== cur).flatMap(l => l.rects).map(map).filter(Boolean).sort((a, b) => a[1] - b[1]);
   }
   function underGameLine(win, sentence) {
@@ -803,12 +805,25 @@
     move.bounds = map.bounds;
     return move;
   }
+  /* bottom of the game's row right above a glyph on a page, or null: gal.js fits a reading between the two rows */
+  b.placedRowAbove = (top, height) => {
+    if (!page?.lines?.length) return null;
+    const map = mapper(page.client);
+    let bottom = null;
+    for (const l of page.lines) for (const r of l.rects) {
+      const m = r && map(r);
+      if (m && m[3] >= height * .7 && m[1] + m[3] / 2 < top && (bottom === null || m[1] + m[3] > bottom)) bottom = m[1] + m[3];
+    }
+    return bottom;
+  };
   function applyPage() {
     const body = document.body, win = target(), sentence = win?.querySelector('.sentence-text:not(.megulit-old-line)');
     /* E610 (DDLC Plus live: the layer never armed for a Unity write-back stream, said awake=0, and the reader was hidden for good) only an armed layer's "no page" hides the reader */const asleep = on && page.armed === true && page.awake === false, live = on && page.awake && page.armed && page.lines.length > 0;
     if (body.classList.contains('megulit-place-asleep') !== asleep) { body.classList.toggle('megulit-place-asleep', asleep); window.__megulitHitRegionsRefresh?.(true); }
-    if (!live || !sentence) { document.getElementById('megulit-page-ahead')?.replaceChildren(); dropOld(null); clones.clear(); const p = page; page = null; release(); page = p; body.classList.remove('megulit-placed'); /* a page the layer does not hide (not armed, or no line has places yet): the game's own text is on screen, the reader's Japanese is never drawn at its own place over it; the translation stays */ const own = on && page.awake; if (body.classList.contains('megulit-place-game-drawn') !== own) { body.classList.toggle('megulit-place-game-drawn', own); window.__megulitHitRegionsRefresh?.(true); } /* only where the reader's line follows the game's place (anchor mode): in its own box elsewhere it stays, Japanese on top */ pageOwn = own === true && anchorMode === true; briefSync(false); if (own && sentence) underGameLine(win, sentence); return; }
+    if (!live || !sentence) { document.getElementById('megulit-page-ahead')?.replaceChildren(); dropOld(null); clones.clear(); const p = page; page = null; release(); page = p; body.classList.remove('megulit-placed'); /* a page the layer does not hide (not armed, or no line has places yet): the game's own text is on screen, the reader's Japanese is never drawn at its own place over it; the translation stays */ const own = on && page.awake; if (body.classList.contains('megulit-place-game-drawn') !== own) { body.classList.toggle('megulit-place-game-drawn', own); window.__megulitHitRegionsRefresh?.(true); } /* only where the reader's line follows the game's place (anchor mode): in its own box elsewhere it stays, Japanese on top */ pageOwn = own === true && anchorMode === true; briefSync(false); /* a page that is not awake says nothing about this line: the engine's own report does (it drew the line itself) */ if (!own) gameDrawn(); if (own && sentence) underGameLine(win, sentence); return; }
     if (pageOwn) { pageOwn = false; briefSync(false); }
+    /* the page has places of its own: a verdict on the line model's broken copy ends here (Alt+H off, a line, Alt+H on left the reader blank) */
+    body.classList.remove('megulit-place-garbled');
     /* 2026-11-21 (ファタ two-row page, page.engineRows): the line model's anchored pin (the window moved to the line's anchor) is undone
        before the page places its lines on their own boxes, or every row sits that far off */
     if (document.querySelector('.megulit-anchor-window')) { const p0 = page; page = null; release(false, false); page = p0; }
@@ -880,7 +895,7 @@
            .megulit-cn-output rule (!important) kept its own line height, so a spacing set here only moved the outer row */
         for (const o of row.querySelectorAll('*')) { set(o, 'font-size', 'inherit'); if (own.lineHeight) set(o, 'line-height', 'inherit'); else o.style.removeProperty('line-height'); }
         clipAt(row, [L, T, R, b.translationLimit(B, size)], y0 - gap, scrollTop, {
-          gap, shrink: only ? [] : [row], others: neighbours(cur, map)
+          gap, shrink: only ? [] : [row], others: neighbours(cur, map), floor: page.engineRows ? B : undefined
         });
       }
       const copy = sentence.cloneNode(true); copy.__megulitText = readerText; copy.__megulitAt = at; clones.set(cur.id, copy);

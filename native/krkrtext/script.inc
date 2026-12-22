@@ -141,6 +141,7 @@ LR"MGLT((function(){
     var prefix=head+(rec.role=='name'?((h && rec.color>=0)?' color='+this.hex(rec.color,6):'')+' role=name':'');var rubyField=this.rubyWire(rec.rb);
     if((prefix+rubyField+' text='+t).length>=28000) rubyField='';
     this.report(prefix+rubyField+' text='+t);
+    if(rec.role!='name' && this.cfg.giveBack && this.wires.count<64) this.wires.add([rec.target,rec.line,prefix.substring(prefix.indexOf(' sw='))+' text='+t]);
     if(rec.role!='name') rec.sentLine=rec.line; else if(this.cfg.hideName) {rec.nameSent=1;rec.nameOff=0;rec.nameTail=prefix.substring(prefix.indexOf(' hidden='))+' text='+t;}
    } incontextof st;
    /* draw.hideNames (owner 2026-12-08: nothing of the game's own text in the dialogue box): the name plate's text is drawn at opacity 0 like
@@ -253,14 +254,63 @@ LR"MGLT((function(){
        if(st.hideMsg() && ui=='') {
         var a=[];a.assign(args);
         while(a.count<7) a.add(a.count==4?255:(a.count==5?true:0));
+        if(st.cfg.giveBack) st.keep(self,a);
         a[4]=0;a[6]=0;st.hid++;
         return (old incontextof self)(a*);
        }
+       if(st.given!==void) st.given.dirty=1;
       } else st.art++;
      }
     } catch(e) {}
     return (old incontextof self)(args*);
    };
+   /* hide.giveBack (2026-12-22, TRUE REMEMBRANCE: Alt+H showed an empty box until the next click, because the glyphs drawn at opacity 0
+      were never drawn). The hidden draws of the page are kept until the game clears it. When MeguLit stops asking, they are drawn as the
+      game asked for them: on the line layer while it still stands on that row, on the message layer itself once KAG has laid the row down
+      there. The pictures from before are kept too and put back when MeguLit asks again. If the game drew in between, its text stays: the
+      sentences are reported once more as drawn by the game (hidden=0). */
+   st.kept=[];st.wires=[];st.given=void;
+   st.fontOf=function(f){return [''+f.face,+f.height,+f.bold,+f.italic,+f.strikeout,+f.underline,+f.angle];} incontextof st;
+   st.fontTo=function(f,a){f.face=a[0];f.height=a[1];f.bold=a[2];f.italic=a[3];f.strikeout=a[4];f.underline=a[5];f.angle=a[6];} incontextof st;
+   st.keep=function(ll,a){
+    try {
+     if(this.kept.count>=2000) return;
+     var d=[];d.assign(a);this.kept.add([ll,ll.parent,+ll.left,+ll.top,d,this.fontOf(ll.font)]);
+    } catch(e) {}
+   } incontextof st;
+   st.keepClear=function(P){
+    for(var i=this.kept.count-1;i>=0;i--) if(this.kept[i][1]===P) this.kept.erase(i);
+    for(var i=this.wires.count-1;i>=0;i--) if(this.wires[i][0]===P) this.wires.erase(i);
+    if(this.kept.count==0) this.giveEnd();
+   } incontextof st;
+   st.giveEnd=function(){
+    var g=this.given;this.given=void;if(g===void) return;
+    for(var i=0;i<g.pairs.count;i++) try {if(isvalid g.pairs[i][1]) invalidate g.pairs[i][1];} catch(e) {}
+   } incontextof st;
+   st.giveTick=function(){
+    var on=this.hideOn(),g=this.given;
+    if(!on && g===void && this.kept.count>0) {
+     g=%['pairs'=>[],'dirty'=>0];this.given=g;
+     for(var i=0;i<this.kept.count;i++) {
+      var k=this.kept[i],T=k[0],d=[];d.assign(k[4]);
+      if(!isvalid T || !isvalid k[1]) continue;
+      if(+T.left!=k[2] || +T.top!=k[3]) {T=k[1];d[0]=+d[0]+k[2];d[1]=+d[1]+k[3];}
+      var seen=0;for(var j=0;j<g.pairs.count;j++) if(g.pairs[j][0]===T) {seen=1;break;}
+      if(!seen) {var c=new global.Layer(this.kag,this.kag.primaryLayer);c.visible=false;c.assignImages(T);g.pairs.add([T,c]);}
+      var was=this.fontOf(T.font),face=T.face;
+      /* KAG leaves the message layer's drawing face on the link map (dfProvince) */
+      try {if(T!==k[0]) T.face=global.dfAuto;this.fontTo(T.font,k[5]);(global.Layer.drawText incontextof T)(d*);} catch(e) {this.charsErr='give '+e.message;}
+      this.fontTo(T.font,was);if(T!==k[0]) T.face=face;
+     }
+    } else if(on && g!==void) {
+     if(!g.dirty) for(var i=0;i<g.pairs.count;i++) {var p=g.pairs[i];if(isvalid p[0]) p[0].assignImages(p[1]);}
+     else {
+      for(var i=0;i<this.wires.count;i++) this.report('ToMe_CHARS engine=krkr line='+this.wires[i][1]+' hidden=0'+this.wires[i][2]);
+      this.kept=[];this.wires=[];
+     }
+     this.giveEnd();
+    }
+   } incontextof st;
    st.wrapAs=function(o,kind){
     try {
      if(o===void || o===null || !isvalid o || typeof o.drawText!='Object') return;
@@ -308,7 +358,7 @@ LR"MGLT((function(){
      return result;
     } incontextof rec;
     rec.clr=function(){
-     try {this.st.flush(this,true);this.st.clearSent(this);this.cleared=true;if(this.st.cfg.hideName) {this.st.nameGone(this);this.nameSent=0;}this.st.linkClear(this);} catch(e) {}
+     try {this.st.flush(this,true);this.st.clearSent(this);this.st.keepClear(this.target);this.cleared=true;if(this.st.cfg.hideName) {this.st.nameGone(this);this.nameSent=0;}this.st.linkClear(this);} catch(e) {}
      if(typeof this.oldClear!='Object') return (global.MessageLayer.clear incontextof this)(...);
      return (this.oldClear incontextof this.target)(...);
     } incontextof rec;
@@ -555,6 +605,7 @@ LR"MGLT((function(){
      if(t.indexOf('#cfg')==0) {this.ctlOff();return;}
      if(t.charAt(0)=='#') {
       if(t=='#clearline') c.clear=1;
+      else if(t=='#giveback') c.giveBack=1;
       else if(t=='#hidename') c.hideName=1;
       else if(t=='#krkrlinks') c.hideLinks=1;
       else if(t=='#backlog') c.backlog=1;
@@ -883,6 +934,7 @@ LR"MGLT((function(){
     try {for(var i=0;i<this.recs.count;i++) {var r=this.recs[i];if(r.lkDirty && ++r.lkQuiet>=2) this.sendLinks(r);}} catch(e) {}
     try {if(this.cfg.roles && this.ctlTick%10==3) this.btnScan();} catch(e) {}
     try {this.trHide();} catch(e) {}
+    try {this.giveTick();} catch(e) {this.kept=[];this.given=void;this.charsErr='give '+e.message;}
     try {this.fade();} catch(e) {}
     try {this.trSample();} catch(e) {this.trTry=99;}
     try {

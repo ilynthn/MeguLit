@@ -26,6 +26,9 @@ module.exports={
      capture while a scene hides the dialogue box */
   ocrScenePages:false,
   scriptSemantics:false,
+  /* KiriKiri: the message layer's own report of what it drew up to each click wait is the line; a text stream that hands over a whole
+     script row is cut there (core/drawn-pieces.cjs). false = the kernel: the stream's row is the line */
+  drawnPieces:false,
   // Use the matched instruction's name, options, voice and ruby in the reader.
   scriptReading:false,
   /* 2026-12-05 (ライムライト・レモネードジャム（聚光灯下的青柠恋曲）: 「お？　おかえり」→→走る／道／靴（男）【遅い】) sound captions that open with two
@@ -240,6 +243,13 @@ module.exports={
   scriptOptionsAfterLine:false,
  },
  hide:{
+  /* KiriKiri: text drawn hidden is drawn after all when the hiding stops (Alt+H, reading layer gone), on the sentence already on
+     screen, and taken back when it starts again. false = the kernel: the game shows its text from the next sentence on */
+  giveBack:false,
+  /* KiriKiri: while the engine side draws the line invisible itself, the font layer is not armed for the same line. The blanks it serves
+     stay in the engine's glyph cache, and the backlog the player opens later has holes where they were. The font layer comes back
+     when the engine side stops hiding or was not confirmed. A GPU page that is not up is no news about the engine's lines either. false = the kernel: both layers hide the line */
+  engineAlone:false,
   // A dedicated script reader can leave dialogue rendering to the existing Unity TMP setter.
   textTarget:null,
   legacyUnityDialogue:false,
@@ -410,6 +420,9 @@ module.exports={
      (ToMe_ENGINE_LOG ev=open / close) so the reader's line goes away under it. KiriKiri: KAG's historyShowing, control file '#backlog'.
      false = the kernel: no signal, the text LOG guess alone */
   backlogSignal:false,
+  /* KiriKiri reports the bold flag of its dialogue font with the face: the reader takes the weight too. A pre-rendered font has its own
+     glyphs and is left out. false = the kernel: only the face */
+  engineWeight:false,
   /* 2026-12-08 (owner: 「对话框里不要出现任何游戏原文」; web engines) while the original is hidden, the web engine layers hide the
      speaker's name and the choices too (TyranoScript's name area and glink buttons, RPG Maker MV/MZ's name box and choice
      list) and report their characters' boxes; the reader draws them in place (core/web-ui-text.cjs). The click areas stay the

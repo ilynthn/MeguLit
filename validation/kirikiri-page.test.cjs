@@ -9,6 +9,8 @@ const IslandSource=require('../core/island-source.js');
 const {Page}=require('../web/reader/modules/island-page.js');
 function fixture(t){t.mock.timers.enable({apis:['setTimeout']});let now=100000;const events=[];
  const hook=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},m=>events.push(m),()=>{},()=>now);hook.trace=()=>{};t.after(()=>hook.stop());
+ /* the page route of a game with its own seed; a game nobody calibrated reads the drawn pieces instead (source.drawnPieces) */
+ hook.learnEngine('krkr');hook.profile={...hook.profile,source:{...hook.profile?.source,drawnPieces:false}};
  const box={x0:120,y0:96,x1:1040,y1:96,size:30,sw:1280,sh:720,count:0};
  return {hook,events,
   hookLine(text){hook.source({text,sourceName:'KiriKiriZ',origin:'live'},'');},
@@ -109,6 +111,8 @@ test('the native pieces stay wired: DLL source, HookBridge protocol and injectio
  assert.match(bridge,/PageDll\(dll,"MeguLitKrkr-","KRKR",loader,args\)/);assert.match(bridge,/KrkrText\(bit,loader,args\);/);
  assert.match(read('native/HookInjector.cs'),/"MeguLitKrkr32\.dll"/);
  assert.match(read('Release.ps1'),/MeguLitKrkr32\.dll/);
+ /* an engine before 2.25 (stdcall interface) is handed to this one: without it in the package those games read only */
+ assert.match(read('Release.ps1'),/'native\/MeguLitKrkr32Std\.dll'/);assert.match(read('native/native-builds.json'),/MeguLitKrkr32Std\.dll/);
  // E321 (ライムライト on a friend's PC: no page layout at all): 64-bit KiriKiri Z gets its own build of the same DLL.
  assert.match(read('native/HookInjector.cs'),/"MeguLitKrkr64\.dll"/);assert.match(read('Release.ps1'),/MeguLitKrkr64\.dll/);
  assert.match(read('native/krkrtext/build.cmd'),/MeguLitKrkr64\.dll/);assert.doesNotMatch(bridge,/page DLL is 32-bit only/);
@@ -159,7 +163,7 @@ function fakeWindow(layout){
  class El{constructor(tag){this.tag=tag;this.className='';this.children=[];this.parent=null;this.dataset={};this.style=new Style();this.classList=new ClassList(this);this.hidden=false;this._text='';}
   get isConnected(){let e=this;while(e.parent)e=e.parent;return e===doc.documentElement;}
   set textContent(v){this.children=[];this._text=String(v);}get textContent(){return this._text+this.children.map(c=>c.textContent).join('');}
-  append(...c){for(const x of c){x.remove();x.parent=this;this.children.push(x);}}prepend(...c){for(const x of c.reverse()){x.remove();x.parent=this;this.children.unshift(x);}}
+  append(...c){for(const x of c){x.remove();x.parent=this;this.children.push(x);}}prepend(...c){for(const x of c.reverse()){x.remove();x.parent=this;this.children.unshift(x);}}
   remove(){if(this.parent){this.parent.children.splice(this.parent.children.indexOf(this),1);this.parent=null;}}
   get firstChild(){return this.children[0]||null;}
   matches(sel){return sel.split(',').some(s=>{const m=/^\.([^\[]+)(?:\[data-index="(\d+)"\])?$/.exec(s.trim());return !!m&&this.classList.contains(m[1])&&(m[2]===undefined||this.dataset.index===m[2]);});}

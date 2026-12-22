@@ -396,7 +396,35 @@ function listing(dir){let names=[];try{names=fs.readdirSync(dir);}catch{}const c
 // Both listing() and the bounded folder diagnostic supply an inventory. Rules
 // can query names, files, subdirectories and headers directly. Access paths only
 // inside probe/inspect callbacks, which the diagnostic disables to bound its scan.
-function identify(f){return ENGINES.find(e=>e.test(f))||null;}
+// A packaged TVP2 game can keep its archive inside the only executable.
+// The archive signature alone is also present in tools that read XP3 files.
+// Inspect a bounded portion past the PE sections and the program's own version
+// record. Never open game scripts or launch the file to identify a directory.
+const kiriFamily=ENGINES.find(e=>e.name==='KiriKiri');
+function packedKiri(f){
+ if(!f.has(/\.exe$/i))return null;
+ const programs=f.names.filter(n=>isGameProgram(n)&&f.isFile(n));
+ if(programs.length!==1)return null;
+ return f.inspect(dir=>{
+  try{
+   const file=path.join(dir,programs[0]),stat=fs.lstatSync(file);
+   if(!stat.isFile()||stat.size<20000)return null;
+   const kit=require('./kit.cjs'),pe=kit.peInfo(file);
+   if(!pe?.program||pe.bits!==32)return null;
+   const tail=kit.peOverlay(file);
+   if(!tail||tail.size<19)return null;
+   const marker=require('./xp3.cjs').MAGIC;
+   const offset=kit.readAt(file,tail.at,Math.min(tail.size,16384)).indexOf(marker);
+   if(offset<0||offset+19>tail.size)return null;
+   const data=kit.peResource(file,16);
+   if(!data||data.length<40||data.readUInt16LE(0)!==data.length)return null;
+   const record=data.toString('utf16le',6);
+   return record.startsWith('VS_VERSION_INFO\0')&&/FileDescription\0+TVP\(KIRIKIRI\) 2 core\b/i.test(record)&&
+    /InternalName\0+tvp2\/win32\0/i.test(record)?{file,offset:tail.at+offset}:null;
+  }catch{return null;}
+ })||null;
+}
+function identify(f){return ENGINES.find(e=>e.test(f))||(packedKiri(f)?kiriFamily:null);}
 function engineOf(dir){return identify(listing(dir));}
 /* the readers to try first for a folder: those of the engine the fingerprints name */
 function readersFor(dir){const e=engineOf(dir);return e?e.readers:[];}

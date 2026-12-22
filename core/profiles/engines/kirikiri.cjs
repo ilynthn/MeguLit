@@ -8,4 +8,7 @@ module.exports={
  /* 2026-12-19 a release may ship one .xp3 set per language beside one launcher per language (core/language-file-sets.cjs) */
  languageFiles:['xp3'],
  settings:{source:{scriptSemantics:true},input:{keepPhysicalWheelOutsideLookup:true}},
+ /* 2026-12-22 a game nobody calibrated (no seed of its own): the message layer reports every sentence with its boxes, so what it drew
+    is the line, and the lines still on screen are drawn together, each on its own rows */
+ uncalibrated:{page:{engineRows:true,reportClear:true},source:{drawnPieces:true},hide:{giveBack:true,engineAlone:true},draw:{backlogSignal:true,engineWeight:true}},
 };

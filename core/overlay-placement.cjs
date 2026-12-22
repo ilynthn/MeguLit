@@ -43,7 +43,10 @@ class OverlayPlacement {
        line at once and the engine hid the game's text 0.56 s later: two Japanese lines on each other in between). While MeguLit is
        hiding the game's text, a line the game draws itself is on screen only until the hide is back; the reader is told so and leaves
        the Japanese to the game for that time. Reading without hiding (the reader as a second text) is not touched. */
-    this.hiding = (preferences?.hookProfile === 'embed' || preferences?.hookProfile === 'euphoria474') && preferences?.hookHide !== false;
+    const wasHiding = this.hiding;
+    /* hide.engineAlone: the engine side hides whichever stream is read, so a read-only stream does not mean the game keeps its text */
+    this.hiding = (preferences?.hookProfile === 'embed' || preferences?.hookProfile === 'euphoria474' ||
+      preferences?.hookProfile === 'read' && state?.coverEnabled !== false && this.engineAlone()) && preferences?.hookHide !== false;
     /* 2026-11-21 (owner, STEINS;GATE right after 千恋＊万花 in one MeguLit run: its lines came with no place and were pinned at 千恋＊万花's place and rows):
        the reader is told which game the mode is for; another game starts with no place of its own */
     const game = String(state?.gameProcessId || state?.gameHwnd || '');
@@ -206,6 +209,8 @@ class OverlayPlacement {
       else this.engineHidden = true;
       this.visibleKey = ''; this.why('placed:' + id + ':' + rects.length, 'placed: line ' + (Number(m.line) || 0) + ', ' + rects.length + ' characters, first box ' + (rects[0] ? [].concat(rects[0]).map(v => Math.round(Number(v) || 0)).join(',') : '-') + ' in client ' + this.client.join('x'));
       this.emitLine({ id, engine: m.engine, text, rects, client: this.client.slice(), ...(m.currentOnly === true && { currentOnly: true }), ...style });
+      if (m.nameRow && Array.isArray(m.nameRow.rects))
+        this.rows({ id: id + '.name', text: m.nameRow.text, rects: rectsToClient({ ...m, rects: m.nameRow.rects }, this.client[0], this.client[1]) });
       if (m.engine !== 'gpu') this.rows({ id, text, rects: this.current && !this.current.fallback && this.current.id === id ? this.current.rects : null, canvas: m.reproject && m });
     }
   }
@@ -224,7 +229,11 @@ class OverlayPlacement {
     const at = P.findIndex(x => x.id === l.id);
     if (at >= 0) P[at] = entry;
     else { const bottom = P.length ? Math.max(...P.flatMap(x => x.rects.filter(ok).map(r => r[1] + r[3]))) : -Infinity;
-      if (P.length && (bitmap || top >= bottom - 2)) this.why('rows:' + l.id, 'page: ' + l.id + ' goes on the page under ' + P[P.length - 1].id + ' (no clear since, starts below its rows)');
+      /* A click wait inside a row (KAG [l]) ends one line and the next one goes on in the same row, right of it: its first character
+         sits on the page's last row past that row's end, and nothing of it is above that row. */
+      const last = P[P.length - 1]?.rects.filter(ok).at(-1), first = rs[0];
+      const follows = !!last && Math.abs(first[1] - last[1]) <= last[3] / 4 && first[0] >= last[0] + last[2] / 2 && top >= last[1] - last[3] / 4;
+      if (P.length && (bitmap || follows || top >= bottom - 2)) this.why('rows:' + l.id, 'page: ' + l.id + ' goes on the page under ' + P[P.length - 1].id + ' (no clear since, ' + (follows ? 'goes on in its last row)' : 'starts below its rows)'));
       else { if (P.length) this.why('rows:' + l.id, 'page: ' + l.id + ' starts a new page (' + (top < bottom - 2 ? 'not below the page' : 'cleared') + ')'); P.length = 0; }
       P.push(entry); if (P.length > 12) P.shift(); }
     if (mode === true || P.length >= 2) {
@@ -249,6 +258,14 @@ class OverlayPlacement {
   }
   /* auto (null): back to the line model once the page holds one line again */
   rowsUnpage() { if (!this.rowsPaged) return; this.rowsPaged = false; this.pageKey = ''; this.send({ type: 'textPlacePage', lines: null }); }
+  engineAlone() { return require('./profiles/index.cjs').get(this.profile, 'hide.engineAlone', false) === true; }
+  /* what the engine itself says about the line's place (core/immersion.cjs): true = it stands on the page, false = the engine cleared it,
+     null = this engine does not say */
+  enginePage() {
+    if (!this.current || this.current.engine === 'gpu' || !this.engineSeen || !this.engineAlone() ||
+      require('./profiles/index.cjs').get(this.profile, 'page.reportClear', false) !== true) return null;
+    return this.current.id !== this.goneId;
+  }
   ownsEngineRows() {
     return this.rowsPaged === true && require('./profiles/index.cjs').get(this.profile, 'page.engineRows', false) === true;
   }
@@ -533,6 +550,8 @@ class OverlayPlacement {
   page(m, o = {}) {
     if (!this.on || !m) return;
     if (m.type === 'hookGpuPage' && !m.armed && this.ownsEngineRows()) return;
+    /* the engine side hides and reports the lines itself (hide.engineAlone): a GPU page that is not up says nothing about them */
+    if (m.type === 'hookGpuPage' && !m.awake && this.engineSeen && this.engineAlone()) return;
     const [cw, ch] = this.client, kx = m.sw > 0 && cw ? cw / m.sw : 1, ky = m.sh > 0 && ch ? ch / m.sh : kx;
     const elsewhere = !m.armed && !!m.awake && o.replaced === true;
     const lines = m.awake && (m.armed || o.retainedBitmap) ? m.lines.map(l => ({ id: l.id, text: l.text, rects: l.rects.slice(0, [...l.text].length).map(r => r ? [Math.round(r[0] * kx), Math.round(r[1] * ky), Math.round(r[2] * kx), Math.round(r[3] * ky)] : null), ...(l.nativeCells ? { nativeCells: l.nativeCells } : {}) })) : [];

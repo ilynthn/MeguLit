@@ -47,6 +47,7 @@ function majiroRows(profile){
 /* one key per line: an engine PR adds its own line (and its own line in krkrControlText / active) */
 function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames',[]);return {
  clear:Profiles.get(profile,'page.reportClear',false)===true,
+ ...(profile?.engine==='kirikiri'&&Profiles.get(profile,'hide.giveBack',false)===true?{giveBack:true}:{}),
  choiceFrames:Array.isArray(frames)?frames.filter(f=>typeof f==='string'&&f&&!/[\r\n]/.test(f)).slice(0,20):[],
  roles:Profiles.get(profile,'draw.roles',false)===true,
  ...(Profiles.get(profile,'draw.advhdInput',false)===true?{advhdInput:true}:{}),
@@ -137,6 +138,7 @@ function krkrControlText(cfg){
  /* draw.hideNames: KiriKiri reads every '#' line; the BGI and MAGES readers stop at the first one they do not know, so a line
     of KiriKiri's alone goes after their #role lines (validation/engine-draw-control-order.test.cjs) */
  if(cfg.hideNames===true)lines.push('#hidename');
+ if(cfg.giveBack===true)lines.push('#giveback');
  if(cfg.krkrLinkHide===true)lines.push('#krkrlinks');
  /* draw.backlogSignal: KiriKiri reads every '#' line; the BGI and MAGES readers stop at the first one they do not know, so it
     goes after their #role lines */

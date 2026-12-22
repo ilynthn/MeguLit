@@ -28,6 +28,7 @@ HANDLE Wake;
 std::deque<std::string> Out;
 std::string Status;              // last install result, sent again after every (re)connection
 volatile LONG Connected;
+volatile LONG Leaving;           // the other build takes the engine and the pipe
 DWORD GameThread;
 HWND GameWindow;
 HHOOK MessageHook;
@@ -130,7 +131,14 @@ bool Executable(uintptr_t p) {
 bool ReadPtr(const void *at, uintptr_t *v) { return MeguLitSafe::ReadPtr(at, v); }
 #ifdef _M_IX86
 // Calls exporter->QueryFunctionsByNarrowString and measures who cleaned the stack: 16 bytes left for the caller is
-// the cdecl interface this DLL is built for (TJS2 2.4.14 and later, every KiriKiri Z); 0 is an old stdcall engine.
+// the cdecl interface (TJS2 2.4.14 and later, every KiriKiri Z); 0 is the stdcall one of KiriKiri 2 before 2.25.
+// The SDK names the convention in one macro (TJS_INTF_METHOD), so the same source is built twice: MeguLitKrkr32.dll
+// for cdecl and MeguLitKrkr32Std.dll (MEGULIT_KRKR_STDCALL) for stdcall. The first hands an old engine to the second.
+#ifdef MEGULIT_KRKR_STDCALL
+const unsigned OwnLeft = 0, OtherLeft = 16;
+#else
+const unsigned OwnLeft = 16, OtherLeft = 0;
+#endif
 __declspec(naked) unsigned __cdecl QueryMeasured(void *fn, void *self, const char **names, void **out, unsigned count, unsigned *ok) {
  __asm {
   push ebp
@@ -156,7 +164,7 @@ __declspec(naked) unsigned __cdecl QueryMeasured(void *fn, void *self, const cha
  }
 }
 #endif
-// 1: answers the name with a code pointer through a cdecl interface; 0: no; -1: answers, but stdcall (unsupported).
+// 1: answers the name with a code pointer through the interface this build uses; 0: no; -1: answers, but through the other one.
 int Probe(void *exporter, const char *name) {
  __try {
   uintptr_t vt, method;
@@ -166,16 +174,18 @@ int Probe(void *exporter, const char *name) {
 #ifdef _M_IX86
   unsigned ok = 0, left = QueryMeasured((void *)method, exporter, names, &fn, 1, &ok);
   if (!ok || !Executable((uintptr_t)fn)) return 0;
-  return left == 16 ? 1 : left == 0 ? -1 : 0;
+  return left == OwnLeft ? 1 : left == OtherLeft ? -1 : 0;
 #else
   typedef bool(__cdecl * QueryFn)(void *, const char **, void **, unsigned);
   return ((QueryFn)method)(exporter, names, &fn, 1) && Executable((uintptr_t)fn) ? 1 : 0;
 #endif
  } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
+// Engines before 2.25 have no such block; their exceptions (Borland C++, raised as Windows exceptions) are caught by Guarded.
+const char *const TryBlock = "void ::TVPDoTryBlock(tTVPTryBlockFunction,tTVPCatchBlockFunction,tTVPFinallyBlockFunction,void *)";
+bool HasTryBlock;
 const char *const Needed[] = {
  "iTJSDispatch2 * ::TVPGetScriptDispatch()",
- "void ::TVPDoTryBlock(tTVPTryBlockFunction,tTVPCatchBlockFunction,tTVPFinallyBlockFunction,void *)",
  "tTJSVariantString * ::TJSAllocVariantString(const tjs_char *)",
  "void tTJSVariantString::Release()",
  // Every SDK function this DLL reaches (listed by selftest\host.cpp with MEGULIT_TRACE=1): checked before anything runs
@@ -186,7 +196,10 @@ const char *const Needed[] = {
  "tTJSVariant::~ tTJSVariant()",
  "void tTJSVariant::Clear()",
  "tTJSVariantType tTJSVariant::Type()",
+#ifndef MEGULIT_KRKR_STDCALL
+ // The const overload came with a later engine; nothing here calls it on a const value.
  "tTJSVariantType tTJSVariant::Type() const",
+#endif
  "iTJSDispatch2 * tTJSVariant::AsObjectNoAddRef() const",
  "tTJSString::tTJSString(const tTJSVariant &)",
  "const tjs_char * tTJSString::c_str() const",
@@ -215,6 +228,7 @@ int ScanModule(HMODULE m, uintptr_t *out, int cap) {
  return n;
 }
 void *CallGuarded(void *(__stdcall *get)()) { __try { return get(); } __except (EXCEPTION_EXECUTE_HANDLER) { return NULL; } }
+const char *const OtherInterface = "engine interface of the other calling convention";
 // The program's own TVPGetFunctionExporter export, else the value most plug-ins keep (the way MeguLitScn finds it).
 void *FindExporter(std::string &why) {
  typedef void *(__stdcall * GetFn)();
@@ -242,16 +256,23 @@ void *FindExporter(std::string &why) {
    for (size_t i = 0; i < ranked.size() && i < 4; i++) candidates.push_back((void *)ranked[i].second);
   }
  }
+ std::string missing;
  for (void *e : candidates) {
   bool all = true;
   for (const char *name : Needed) {
    int r = Probe(e, name);
-   if (r < 0) { why = "stdcall engine interface (KiriKiri 2 before 2.25) is not supported"; return NULL; }
-   if (r == 0) { all = false; break; }
+   if (r < 0) { why = OtherInterface; return NULL; }
+   if (r == 0) { all = false; missing += std::string(missing.empty() ? "" : "; ") + name; }
+  }
+  if (all) {
+   HasTryBlock = Probe(e, TryBlock) == 1;
+#ifndef MEGULIT_KRKR_STDCALL
+   if (!HasTryBlock) { all = false; missing = TryBlock; }
+#endif
   }
   if (all) return e;
  }
- why = get ? "the exporter lacks a needed function" : "no KiriKiri function exporter";
+ why = !missing.empty() ? "the exporter lacks a needed function: " + missing.substr(0, 1000) : "no KiriKiri function exporter";
  return NULL;
 }
 
@@ -298,10 +319,15 @@ bool TJS_USERENTRY EvalCatch(void *data, const tTVPExceptionDesc &desc) {
  *c->error = L"exception " + std::wstring(desc.message.c_str());
  return false; // handled: never rethrown through the engine
 }
+bool Guarded(EvalCall *call) { __try { EvalTry(call); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+void Evaluate(EvalCall *call) {
+ if (HasTryBlock) TVPDoTryBlock(EvalTry, EvalCatch, NULL, call);
+ else if (!Guarded(call)) *call->error = L"exception";
+}
 void Tick() {
  std::wstring result, error;
  EvalCall call{Installed ? L"(typeof global.__megulitKrkrState=='Object'&&global.__megulitKrkrState!==void)?global.__megulitKrkrState.refresh():'lost'" : Script(), &result, &error};
- TVPDoTryBlock(EvalTry, EvalCatch, NULL, &call);
+ Evaluate(&call);
  std::string status = Utf8((error.empty() ? result : error).c_str());
  if (error.empty() && result.compare(0, 3, L"ok ") == 0) Installed = true;
  if (result == L"lost") Installed = false;
@@ -318,7 +344,7 @@ void Tick() {
   int wn = MultiByteToWideChar(CP_UTF8, 0, data.c_str(), (int)data.size(), NULL, 0);
   std::wstring src(wn, L'\0'); MultiByteToWideChar(CP_UTF8, 0, data.c_str(), (int)data.size(), &src[0], wn);
   std::wstring r2, e2; EvalCall dbg{src.c_str(), &r2, &e2};
-  TVPDoTryBlock(EvalTry, EvalCatch, NULL, &dbg);
+  Evaluate(&dbg);
   Push("ToMe_KRKR debug " + Utf8((e2.empty() ? r2 : e2).c_str()));
  }
 #endif
@@ -345,6 +371,7 @@ DWORD WINAPI Writer(void *) {
  HANDLE pipe = INVALID_HANDLE_VALUE;
  for (;;) {
   WaitForSingleObject(Wake, 1000);
+  if (Leaving) { if (pipe != INVALID_HANDLE_VALUE) CloseHandle(pipe); InterlockedExchange(&Connected, 0); return 0; }
   if (pipe == INVALID_HANDLE_VALUE) {
    pipe = CreateFileW(name, GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
    if (pipe == INVALID_HANDLE_VALUE) continue;
@@ -363,16 +390,33 @@ DWORD WINAPI Writer(void *) {
  }
 }
 
+// An engine of the other calling convention: the sibling build next to this DLL takes over, this one stays idle.
+bool HandOver() {
+#if defined(_M_IX86) && !defined(MEGULIT_KRKR_STDCALL)
+ wchar_t path[MAX_PATH]; DWORD n = GetModuleFileNameW(Self, path, MAX_PATH);
+ if (!n || n >= MAX_PATH) return false;
+ std::wstring file(path, n); file = file.substr(0, file.find_last_of(L"\\/") + 1) + L"MeguLitKrkr32Std.dll";
+ return LoadLibraryW(file.c_str()) != NULL;
+#else
+ return false;
+#endif
+}
 DWORD WINAPI Run(void *) {
- HANDLE writer = CreateThread(NULL, 0, Writer, NULL, 0, NULL);
- if (writer) CloseHandle(writer);
  std::string why;
- void *exporter = NULL;
+ void *exporter = FindExporter(why);
+ if (!exporter && why == OtherInterface && HandOver()) return 0;
+ HANDLE writer = CreateThread(NULL, 0, Writer, NULL, 0, NULL);
  for (int tries = 0; tries < 30 && !exporter; tries++) {
   exporter = FindExporter(why);
-  if (!exporter && why.find("stdcall") != std::string::npos) break;
+  if (!exporter && why == OtherInterface) {
+   // Found only now that the plug-ins are loaded: the pipe has one place, so this build leaves it to the other one.
+   InterlockedExchange(&Leaving, 1); SetEvent(Wake); WaitForSingleObject(writer, 5000);
+   if (HandOver()) { CloseHandle(writer); return 0; }
+   break;
+  }
   if (!exporter) Sleep(2000);
  }
+ if (writer) CloseHandle(writer);
  if (!exporter) { SetStatus("off: " + why); return 0; }
  if (!TVPInitImportStub((iTVPFunctionExporter *)exporter)) { SetStatus("off: stub"); return 0; }
  bool wheelChecked = InstallKrkrWheel();
