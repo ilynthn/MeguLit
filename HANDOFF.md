@@ -62,8 +62,8 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| 魚魚棟 · Claude | 吉里吉里（KiriKiri）没有种子的游戏按引擎的绘制记录原位显示，识别数据包内嵌在程序里的发行 | — | t3/uncalibrated-inplace（原 t3/krkr-live-1222） | 12-22 | 实机两部通过；共享改动收进配置键后与 NScripter 一起开 PR |
-| 魚魚棟 · Claude | NScripter 没有种子的游戏默认用引擎自己的读取显示正文和选项（叠在 t3/krkr-live-1222 上） | — | t3/uncalibrated-inplace（原 t3/nscripter-uncalibrated） | 12-22 | 实机通过；并入同一个 PR |
+| 魚魚棟 · Claude | 吉里吉里（KiriKiri）没有种子的游戏按引擎的绘制记录原位显示，识别数据包内嵌在程序里的发行 | — | t3/uncalibrated-inplace（原 t3/krkr-live-1222） | 12-22 | PR #2677 等 CI；门控后待再次实机 |
+| 魚魚棟 · Claude | NScripter 没有种子的游戏默认用引擎自己的读取显示正文和选项（叠在 t3/krkr-live-1222 上） | — | t3/uncalibrated-inplace（原 t3/nscripter-uncalibrated） | 12-22 | 并入 PR #2677 |
 | 魚魚棟 · Claude | 扫描出的日文游戏按库里显示的转区启动，建议不拦启动 | — | t3/locale-scan-launch | 12-22 | 已合并 #2669 |
 | 魚魚棟 · Claude | 网页类引擎（TyranoScript、RPG Maker MV/MZ）没有种子的游戏原位显示 | — | t3/web-engines-uncalibrated | 12-22 | 进行中 |
 | 魚魚棟 · Claude | 官网小问题：语言参数不生效、日文示例卡、更新日志重复句、手机宽度贴边、404 页三语 | — | t3/site-fixes-1222 | 12-22 | PR #2676 等 CI |
