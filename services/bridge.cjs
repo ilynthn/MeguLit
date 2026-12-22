@@ -147,7 +147,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   const restoreStudy=studyExe&&require('../core/launch-script-transaction.cjs').hasJournal(path.dirname(studyExe));
   launchLease=require('./embedded-japanese-jobs.cjs').reserveLaunch(path.dirname(game.executable),launchToken,!disabled());
   stage='background-stop';trace('background-stop');await require('./background-games.cjs').foreground();trace('background-stopped');if(disabled()&&(!playOnly||!runtime?.setLaunchMode))await runtime?.stopReading?.();
-  let original={};try{original=JSON.parse(game.original||'{}')||{};}catch{}const profile=original.library || {};
+  let original={};try{original=JSON.parse(game.original||'{}')||{};}catch{}const profile=original.library || {};let localeAdvice=true;const localeJapanese=()=>localeAdvice&&require('./locale-launch.cjs').mode(profile)==='japanese';
   /* 2026-12-08 a Switch game in yuzu (or a fork): the emulator starts it with -g <game file> (services/emulator-games.cjs) */
   const emulatorPlan=require('./emulator-games.cjs').launchPlan(game,profile);
   /* E-SteamOwned: a game Steam installed (appmanifest lists its folder) starts through Steam even when it was added by hand or by a folder scan (core/steam-owned.cjs) */
@@ -282,7 +282,13 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   if(rgssPath&&!launchVia&&!elevation&&!windowsLaunch){await prepareEnginePath();if(componentGame)require('./adapt-components.cjs').bindAlias(textPath?.exe,componentGame);}
   let state;
   // "Japanese system environment": non-Unicode Japanese games (WA2) show their own dialogs garbled under a Chinese locale.
-  if(wheelLaunch&&profile.localeMode==='japanese'&&require('../core/locale-emulator.cjs').x86(wheelLaunch.executable)){
+  /* The scan's recommendation is followed when the locale helper is there or can be set up now. Only the user's own choice stops a
+     launch over a missing helper: a scanned game started without it before, and many run fine that way. */
+  if(!profile.localeMode&&localeJapanese()&&require('../core/locale-emulator.cjs').x86(wheelLaunch?.executable||game.executable)){
+   try{await (runtime?.library?.()||new(require('../core/library.cjs').Library)(require('../core/layout.cjs'))).locale.ensure();}
+   catch(error){localeAdvice=false;trace('locale-advice-unavailable',{error:String(error?.message||error).slice(0,80)});}
+  }
+  if(wheelLaunch&&localeJapanese()&&require('../core/locale-emulator.cjs').x86(wheelLaunch.executable)){
    stage='locale-start';
    const lib=runtime?.library?.()||new(require('../core/library.cjs').Library)(require('../core/layout.cjs'));
    const options={trace,args:wheelLaunch.args};
@@ -318,14 +324,14 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
    /* 日文区域 with a launch script: Locale Emulator does not reach the programs cmd.exe starts (tested: the game a script started
       under LEProc still ran in code page 936), so the game program itself starts in the Japanese environment, with the
       arguments and variables the script gives it */
-   else if(scriptPlan&&profile.localeMode==='japanese'&&!steamAppid&&LE.x86(game.executable)&&!LE.steamApi(game.executable)){
+   else if(scriptPlan&&localeJapanese()&&!steamAppid&&LE.x86(game.executable)&&!LE.steamApi(game.executable)){
     stage='locale-start';const lib=runtime?.library?.()||new(require('../core/library.cjs').Library)(require('../core/layout.cjs'));
     const options={trace,args:scriptPlan.args,env:{...process.env,...scriptPlan.env},playOnly:disabled()};
     trace('launch-script-locale',{executable:path.basename(game.executable),args:scriptPlan.args.length,variables:Object.keys(scriptPlan.env).length,skipped:scriptPlan.skipped||0});
     let result=await lib.locale.launch(game.executable,options);
     if(result.needLocaleEmulator){await lib.locale.ensure();result=await lib.locale.launch(game.executable,options);if(result.needLocaleEmulator)throw Error('LOCALE_EMULATOR_REQUIRED');}
    }
-   else if(profile.localeMode==='japanese'&&require('../core/locale-emulator.cjs').x86(launchVia)){
+   else if(localeJapanese()&&require('../core/locale-emulator.cjs').x86(launchVia)){
     const lib=runtime?.library?.()||new(require('../core/library.cjs').Library)(require('../core/layout.cjs'));
     try{const result=await lib.locale.launch(launchVia,{trace,alsoExe:gameProcessExe,playOnly:disabled()});if(result.needLocaleEmulator){await lib.locale.ensure();const retry=await lib.locale.launch(launchVia,{trace,alsoExe:gameProcessExe,playOnly:disabled()});if(ownerPublisher&&retry.needLocaleEmulator)throw Error('LOCALE_EMULATOR_REQUIRED');}}catch(error){if(ownerPublisher)throw error;trace('launcher-locale-wait',{error:error.message});}
    }else if(require('./locale-launch.cjs').requiresAdministrator(launchVia))await require('./game-process.cjs').shellOpen(root,launchVia);
@@ -337,7 +343,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
     helper:true,helperError:'GAME_LAUNCH_FAILED',exit:()=>scriptPlan?null:child.exit,trace,
     ...(languageTarget?{}:{attempts:360,timeout:90000})
    });
-  }else if(!elevation&&!windowsLaunch&&profile.localeMode==='japanese'&&!steamAppid&&require('../core/locale-emulator.cjs').x86(game.executable)&&!(require('../core/locale-emulator.cjs').steamApi(game.executable)&&(trace('locale-skipped-steam',{}),true))){
+  }else if(!elevation&&!windowsLaunch&&localeJapanese()&&!steamAppid&&require('../core/locale-emulator.cjs').x86(game.executable)&&!(require('../core/locale-emulator.cjs').steamApi(game.executable)&&(trace('locale-skipped-steam',{}),true))){
    stage='locale-start';const lib=runtime?.library?.()||new(require('../core/library.cjs').Library)(require('../core/layout.cjs'));
    const localeExe=textPath?.path==='rgss'?textPath.exe:game.executable;let result=await lib.locale.launch(localeExe,{trace,playOnly:disabled()});
    if(result.needLocaleEmulator){trace('locale-emulator-install',{});await lib.locale.ensure();result=await lib.locale.launch(localeExe,{trace,playOnly:disabled()});if(result.needLocaleEmulator)throw Error('LOCALE_EMULATOR_REQUIRED');}
