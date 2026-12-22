@@ -114,3 +114,17 @@ test('a check line the game drew elsewhere does not agree with the layout', () =
   assert.equal(L.agrees(layout, r), true);
   assert.equal(L.agrees(Object.assign({}, layout, {origin: [layout.origin[0] + 12, layout.origin[1]]}), r), false);
 });
+
+/* a line whose font size nobody reported (a text stream without a glyph layer): the em is searched */
+test('without advances: monospace lines are fitted to within 2 px, a proportional font is not calibrated', () => {
+  const L = require('../core/layout-calibrate.cjs'), all = require('./fixtures/layout-calibrate/samples.json');
+  const list = Array.isArray(all) ? all : all.samples || Object.values(all), by = name => list.find(c => c.name === name);
+  for (const name of ['fate-nvl-3lines', 'fate-nvl-1line', 'senren-adv-1line-scaled', 'syn-adv-3lines-outline-shadow', 'syn-adv-ruby', 'syn-nvl-9lines', 'syn-vertical-3columns']) {
+    const c = by(name), r = L.fitLine({text: c.text, rows: c.rows, vertical: c.vertical});
+    assert.equal(r.ok, true, name + ': ' + r.reason);
+    assert.deepEqual(r.cuts.slice(1), c.truth.breaks, name);
+    const off = Math.max(...r.cells.map((cell, i) => Math.abs((c.vertical ? cell.y : cell.x) - c.truth.pens[i])));
+    assert.ok(off <= 2, `${name}: ${off.toFixed(2)} px`);
+  }
+  for (const name of ['rpgm-2lines-proportional', 'syn-proportional-spacing3', 'web-a', 'syn-adv-3lines-busy-shadow']) assert.equal(L.fitLine({text: by(name).text, rows: by(name).rows, vertical: by(name).vertical}).ok, false, name);
+});

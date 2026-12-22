@@ -780,7 +780,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
                 try{Emit(new{type="mediaClip",id=id,voiced=voiced,wav=wav,jpeg=jpeg,recording=Audio.Active,audioError=Audio.Error});}catch{}});}
         else if(type=="markerSource"){if(WaitMarker!=null)WaitMarker.SetSource(Str(d,"text"));}
         else if(type=="markerHookDrawn"){if(WaitMarker!=null)WaitMarker.HookDrawn();}
-        else if(type=="layoutCalibrate"){if(TextMask!=null)TextMask.Calibrate(Bool(d,"on"));}
+        else if(type=="layoutCalibrate"){if(TextMask!=null){TextMask.Calibrate(Bool(d,"on"));if(Bool(d,"on"))TextMask.CalibrateLine(Str(d,"text"));}}
         else if(type=="coverPlate"){if(TextMask!=null)TextMask.Cover(Bool(d,"on"),(int)Num(d,"x",0),(int)Num(d,"y",0),(int)Num(d,"width",0),(int)Num(d,"height",0),Bool(d,"plate"),Bool(d,"locate"),Bool(d,"inplace"));
             /* cover mode on: the game's text under the frame followed from the line up now (CoverTextWatch); off: a frame away
                because the text was gone gives the line back */

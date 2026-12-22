@@ -25,10 +25,12 @@ const START_LATE = {'「': .50, '『': .50, '（': .50, '【': .50};
 const LOOSE = new Set([...' 　、。，．…‥「」『』（）()―─ー・！？!?,.〜～ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮ：；【】']);
 /* 行頭禁則: characters a row does not start with */
 const NO_START = new Set([...'、。，．」』）】〕〉》！？!?,.…‥ー〜～ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮ・：；々']);
+const EST_HIT = .9;
 const MIN_CHARS = 8, MIN_HIT = .85, ROW_HIT = .7, MIN_GAPS = 6, SPACING = [-2, 6];
 
 const median = list => { const s = [...list].sort((a, b) => a - b); return s.length ? s[s.length >> 1] : 0; };
-const wide = ch => { const c = ch.codePointAt(0); return c >= 0x2e80 || (c >= 0xff01 && c <= 0xff60); };
+/* full-width in a Japanese font: CJK, the full-width forms, and the punctuation and symbols of U+2010–U+2BFF (… ― ※ → ○ ★ ♪) */
+const wide = ch => { const c = ch.codePointAt(0); return c >= 0x2e80 && !(c >= 0xff61 && c <= 0xff9f) || c >= 0x2010 && c <= 0x2bff; };
 
 /* Advances for a line the glyph layer did not measure: a full-width character is one em, the rest half. */
 function estimateAdvances(text, em) { return [...text].map(ch => wide(ch) ? em : em / 2); }
@@ -140,6 +142,29 @@ function calibrate(input) {
 /* How far the row's cells reach along it, from the row's origin: the room the characters [start,end) take. */
 function reach(adv, start, end, spacing) { let w = 0; for (let k = start; k < end; k++) w += adv[k] + spacing; return w - spacing; }
 
+/* A line whose font size nobody reported: the em is tried around the height of the rows' ink, and the fit whose
+   boundaries fall into the most gaps is the line's (of equal fits the one with the least letter spacing: an em one pixel
+   short with one pixel of spacing puts the cells at the same places). input: {text, rows, vertical, em?}; advances are
+   estimated (a full-width character one em, the rest half), so a proportional font does not fit and is not calibrated.
+   Returns calibrate()'s result with the advances used. */
+function fitLine(input) {
+  const rows = (input.rows || []).filter(r => r && Array.isArray(r.ink)), text = String(input.text || '');
+  if (!rows.length) return {ok: false, reason: 'rows'};
+  const guess = median(rows.map(r => input.vertical ? r.ink[2] : r.ink[3])) / .92;
+  const tries = input.em > 0 ? [input.em] : []; if (!tries.length) for (let em = Math.max(8, Math.round(guess * .9)); em <= Math.round(guess * 1.3); em++) tries.push(em);
+  let best = null, fail = null;
+  for (const em of tries) {
+    const advances = estimateAdvances(text, em), r = calibrate({text, advances, rows, vertical: input.vertical});
+    if (!r.ok) { fail = fail || r; continue; }
+    let sum = 0, n = 0; for (const l of r.lines) { const c = l.end - l.start; if (c >= 4) { sum += l.hit * (c - 1); n += c - 1; } }
+    r.hit = n ? sum / n : 0; r.advances = advances;
+    /* estimated advances: a font that is not quite monospace still fits loosely (measured: .87, 3.8 px off) */
+    if (!(input.em > 0) && r.hit < EST_HIT) { fail = fail || {ok: false, reason: 'gaps', hit: r.hit}; continue; }
+    if (!best || r.hit > best.hit + .02 || Math.abs(r.hit - best.hit) <= .02 && Math.abs(r.spacing) < Math.abs(best.spacing)) best = r;
+  }
+  return best || fail || {ok: false, reason: 'rows'};
+}
+
 /* What one fitted line says about the layout, added to what is known (layout may be null).
    layout: {client:[w,h], vertical, origin:[along, across], em, spacing, linePitch, width:[fits, breaks], startRule, seen, wrapped}
      width[0]   the widest run of cells a row was seen to hold
@@ -228,4 +253,4 @@ function agrees(layout, result, tolerance) {
   return Math.abs(first.origin - layout.origin[0]) <= t && Math.abs((first.across[0] + first.across[1]) / 2 - layout.origin[1]) <= t && Math.abs(result.em - layout.em) <= t;
 }
 
-module.exports = {calibrate, observe, place, scaled, agrees, estimateAdvances, MIN_CHARS, MIN_HIT};
+module.exports = {calibrate, fitLine, observe, place, scaled, agrees, estimateAdvances, MIN_CHARS, MIN_HIT};

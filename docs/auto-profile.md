@@ -36,6 +36,12 @@ auto 层按顺序取第一个有的：
 | `autoProfileShare` | 上传本机校准/退档结果（同时还要「共享适配」`sharedAdaptation` 开着；拉取下发的差分不算上传，一直开） |
 | `runtimeSampleShare` | 收集运行时样本（含游戏窗口截图），以及探针带上 / 单独补传样本 |
 
+## 版面校准 `<key>.layout.json`（只存本机）
+
+`placement.calibrateThenHide`（默认关）打开的游戏：前几句原文照常显示，窗口桥读出每句各行的墨迹，`core/layout-calibrate.cjs` 拟合出逐字位置，`core/layout-learn.cjs` 攒出这部游戏的版面（原点、字号、字距、行距、行宽上下界、行首禁则），之后藏原文、按版面在原位画字。
+
+版面存在 `data/config/auto-profiles/<key>.layout.json`，和校准记录分开放：校准记录每次校准整份替换，也是上报的内容；版面两样都不是。它不随 `autoProfileShare` 上传，是否共享待维护者决定。「重新校准」连它一起删。
+
 ## 自检闸门 `core/self-check.cjs`
 
 数据来源就是 MeguLit 本来写的日志：`HookNative.trace`（hook-events.log）和阅读层上报的条目（reader-host.log）。所以拿店主的日志回放，结果和他电脑上跑的一样。

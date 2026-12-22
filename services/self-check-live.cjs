@@ -141,6 +141,8 @@ function loadKey(s,key){const {reader}=s;s.key=key;s.user=require('./engine-opti
  s.shared=s.skipFeed?null:feed.layer(feed.cached(reader.root,key),key,{exe:s.exe,script,engine:copyEngine(s)});if(s.shared&&feed.rejected(reader.root,key,s.shared))s.shared=null;
  return admission;}
 function bindKey(s,key){const {reader}=s;const admission=loadKey(s,key),script=s.script;
+ /* calibrate, then hide: this exe's layout is kept on this PC only (core/auto-profile.cjs layoutStore) */
+ {const hooks=reader.gal?.hooks;if(hooks)hooks.layoutStorage={run:runOfSession(s),load:()=>auto.layoutLoad(reader.root,key),save:l=>auto.layoutStore(reader.root,key,l)};}
  if(!admission.eligible){hookTrace(reader,'selfCheck calibration pending key='+key+' missing='+admission.missing.join(','));reader.logVisibility?.({type:'layoutDiagnostic',kind:'selfCheck',what:'calibrationPending',key,reason:'观测不足，等待重新校准',missing:admission.missing});}
  s.calibrated=!!s.stored;if(s.stored)s.check.recording=null;
  if(s.reviewCandidate){

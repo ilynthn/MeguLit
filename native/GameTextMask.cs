@@ -45,7 +45,6 @@ public sealed class GameTextMask : IDisposable {
     public void SetSource(string source){
         source=source??"";if(source==Source)return;Source=source.Length>4000?source.Substring(0,4000):source;Generation++;SourceChanged=DateTime.UtcNow;Next=DateTime.UtcNow;
         coverSeen=null;if(CoverOn){CoverPending=true;CoverTries=0;CoverDue=DateTime.UtcNow.AddMilliseconds(250);}
-        if(LayoutOn){LayoutPending=!String.IsNullOrWhiteSpace(Source);LayoutTries=0;LayoutDue=DateTime.UtcNow.AddMilliseconds(250);}
         if(String.IsNullOrWhiteSpace(Source)){Hide();return;}
         if(Fast&&Active&&Cached!=null){
             try{var boxes=PredictBoxes(Source,Cached.Boxes,Cached.Advance,Cached.Region.Width,Cached.Region.Height);using(var pixels=RenderBackground(Cached.Background,Cached.Region.Width,Cached.Region.Height,boxes,Math.Max(3,(int)Math.Round(Padding*Cached.Width/1280))))SendPixels(pixels,Cached.Region,boxes.Count,true);}
@@ -613,31 +612,32 @@ public sealed class GameTextMask : IDisposable {
         return new{type="coverPlate",located=new{x=box.X,y=box.Y,width=box.Width,height=box.Height,page=CoverPage,perLine=perLine,vertical=found.Vertical,lines=sent},cw=w,ch=h,reader=reader,device=TextDetect.Device,ms=ms,source=source};
     }
     // 2026-12-23 calibrate, then hide (placement.calibrateThenHide, core/layout-calibrate.cjs; on only for a game without a profile of
-    // its own whose text has no screen position): while the reader's host asks for it, each line that arrives is read once on the
+    // its own whose text has no screen position): a line the reader's host asks for (CalibrateLine) is read once on the
     // settled picture of the whole game: the lines on it (the text detection model, else Windows OCR), the block that is the game's
     // text for a line of that many characters (TextDetect.Locate: the rows that are new against the picture of the line before,
     // so a page's earlier lines are not taken for this one), and for each of its rows the ink and the fill-colour profile along
     // it (LayoutInk). The host gets {type:"layoutRows",source,cw,ch,vertical,page,rows:[{box,ink,from,cols}],reader,ms}; rows is
     // null with a reason when there is nothing to read ("no text", "moving": the picture did not stand still, "read failed").
-    // Read only when a line arrives, never on a timer; the game's own text is on screen then (the hide has given way), and
+    // Read only when the host asks, never on a timer; the game's own text is on screen then (the hide has given way), and
     // MeguLit draws nothing over it. No pixels leave the bridge.
-    volatile bool LayoutBusy;bool LayoutOn,LayoutPending;int LayoutTries,LayoutEpoch;DateTime LayoutDue;
+    volatile bool LayoutBusy;bool LayoutOn,LayoutPending;string LayoutSource="";int LayoutTries,LayoutEpoch;DateTime LayoutDue;
     byte[] LayoutPrev;Size LayoutPrevSize;List<Rectangle> LayoutPrevLines,LayoutShown;
     readonly TextErase.Settle LayoutStill=new TextErase.Settle();
     public void Calibrate(bool on){
         if(on==LayoutOn)return;LayoutOn=on;LayoutEpoch++;LayoutPrev=null;LayoutPrevLines=null;LayoutShown=null;LayoutStill.Reset();
-        LayoutPending=on&&!String.IsNullOrWhiteSpace(Source);LayoutTries=0;LayoutDue=DateTime.UtcNow.AddMilliseconds(250);
+        LayoutPending=false;LayoutSource="";
         if(on)CoverWarm(LastWidth,LastHeight);else if(!(CoverOn&&(CoverLocate||CoverInPlace)))TextDetect.Release();
     }
+    public void CalibrateLine(string text){if(!LayoutOn||String.IsNullOrWhiteSpace(text))return;LayoutSource=text;LayoutEpoch++;LayoutStill.Reset();LayoutPending=true;LayoutTries=0;LayoutDue=DateTime.UtcNow.AddMilliseconds(250);}
     void LayoutRead(IntPtr target,int width,int height){
         LayoutPending=false;if(width<64||height<64)return;
-        string source=Source;int epoch=LayoutEpoch,chars=0;foreach(char c in source)if(!Char.IsWhiteSpace(c))chars++;LayoutBusy=true;
+        string source=LayoutSource;int epoch=LayoutEpoch,chars=0;foreach(char c in source)if(!Char.IsWhiteSpace(c))chars++;LayoutBusy=true;
         new System.Threading.Thread(delegate(){
             try{object answer=null;
                 using(Bitmap capture=Capture(target,width,height,new Rectangle(0,0,width,height),false,CaptureSchedule.Use.Cover))answer=LayoutRows(capture,source,chars,epoch);
                 if(answer!=null&&epoch==LayoutEpoch)CoverOut.Enqueue(answer);}
             /* no frame now (another capture holds the turn): a few more tries for this line, then it is given up as unread */
-            catch(OperationCanceledException){if(epoch==LayoutEpoch&&source==Source){if(++LayoutTries<6){LayoutPending=true;LayoutDue=DateTime.UtcNow.AddMilliseconds(160);}else CoverOut.Enqueue(new{type="layoutRows",source=source,rows=(object)null,reason="read failed"});}}
+            catch(OperationCanceledException){if(epoch==LayoutEpoch&&source==LayoutSource){if(++LayoutTries<6){LayoutPending=true;LayoutDue=DateTime.UtcNow.AddMilliseconds(160);}else CoverOut.Enqueue(new{type="layoutRows",source=source,rows=(object)null,reason="read failed"});}}
             catch(Exception error){if(epoch==LayoutEpoch)CoverOut.Enqueue(new{type="layoutRows",source=source,rows=(object)null,reason="read failed",message=error is InvalidOperationException?error.Message:""});}
             finally{LayoutBusy=false;}
         }){IsBackground=true,Priority=System.Threading.ThreadPriority.BelowNormal}.Start();
@@ -653,7 +653,7 @@ public sealed class GameTextMask : IDisposable {
         /* the line is read once it stands still (typed out or faded in by the game: TextErase.Settle, on the rows' own area) */
         var area=Rectangle.Intersect(new Rectangle(0,0,w,h),Rectangle.Inflate(TextUnion(rows),found.Size,found.Size));
         if(!LayoutStill.Still(px,w,h,area,epoch+"\n"+source)){
-            if(epoch==LayoutEpoch&&source==Source){LayoutDue=DateTime.UtcNow.AddMilliseconds(TextErase.Settle.StepMs);LayoutPending=true;}
+            if(epoch==LayoutEpoch&&source==LayoutSource){LayoutDue=DateTime.UtcNow.AddMilliseconds(TextErase.Settle.StepMs);LayoutPending=true;}
             return null;
         }
         bool moving=LayoutStill.Reads>=TextErase.Settle.MaxReads;
