@@ -383,19 +383,43 @@ export function paginate({ blocks, body, vertical, plates, spread, turn }) {
     return [];
   };
   let start = null;
-  /* 每块已经排出去多少字：长段落跨了好几页时，用「这一页从这块的第几个字开始」区分是哪一片 */
+  /* 每块已经排出去多少字：长段落跨了好几页时，用「这一页从这块的第几个字开始」区分是哪一片。
+     只数原文（有日文的块只数日文；只显示中文时数中文），不数注音和译文：返回阅读页时前面的译文、注音可能还没回来，
+     按原文数的同一处才落在同一句上（2026-12-22 A2：连译文一起数，返回后停在早一屏） */
   const placed = new Map();
+  const textIn = (el, jaOnly) => {
+    let n = 0;
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const parent = node.parentElement;
+      if (parent?.closest('rt,rp,[data-lookup-skip]') || (jaOnly && !parent?.closest('.nw-ja'))) continue;
+      n += node.data.length;
+    }
+    return n;
+  };
+  const jaBlocks = new Set(), totals = new Map();
+  for (const block of blocks) {
+    if (block.dataset?.ord == null) continue;
+    const ord = Number(block.dataset.ord);
+    if (block.querySelector?.('.nw-ja')) jaBlocks.add(ord);
+    totals.set(ord, textIn(block, jaBlocks.has(ord)));
+  }
   const flush = () => {
     if (!body.childNodes.length) return;
-    const offset = placed.get(start) || 0;
+    let first = start, offset = placed.get(start) || 0;
     for (const child of body.children) {
       if (child.dataset.ord == null) continue;
       const ord = Number(child.dataset.ord);
-      placed.set(ord, (placed.get(ord) || 0) + child.textContent.length);
+      placed.set(ord, (placed.get(ord) || 0) + textIn(child, jaBlocks.has(ord)));
+    }
+    /* 页首是上一段剩下的译文（那段原文全在上一页）：这一页记成页上第一句原文 */
+    if (offset > 0 && offset >= (totals.get(first) ?? Infinity)) {
+      const next = [...body.children].find(child => child.dataset.ord != null && Number(child.dataset.ord) !== first);
+      if (next) { first = Number(next.dataset.ord); offset = 0; }
     }
     const frag = document.createDocumentFragment();
     frag.append(...body.childNodes);
-    pages.push({ frag, start, offset });
+    pages.push({ frag, start: first, offset });
     start = null;
   };
   const ordOf = node => Number(node.dataset?.ord ?? -1);
