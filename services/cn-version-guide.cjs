@@ -15,10 +15,10 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {languageHint,launcherLanguage,isLauncher,family,preferJapaneseLauncher}=require('../core/launcher-language.cjs');
 
-const ZH_TAG=/汉化|漢化|中文|简体|簡體|繁体|繁體|简中|繁中|(?:^|[^a-z])(?:chs|cht|cn|sc|tc|zh|zh[-_]?(?:cn|tw|hans|hant)|chinese|schinese|tchinese)(?:[^a-z]|$)/i;
-/* \{marks\}: the words the local lists add (release-marks.cjs) */
+/* \{original\} \{translated\}: the words the local lists add (release-marks.cjs) */
 const marks=require('./release-marks.cjs');
-const JA_TOKEN={test:name=>marks.pattern('original',/\{marks\}|日文|日语|日語|日本語|原版|(?:^|[^a-z])(?:ja|jp|jpn|japanese|ja[-_]jp)(?:[^a-z]|$)/i).test(name)};
+const ZH_TAG={test:name=>marks.pattern(/\{translated\}|汉化|漢化|中文|简体|簡體|繁体|繁體|简中|繁中|(?:^|[^a-z])(?:chs|cht|cn|sc|tc|zh|zh[-_]?(?:cn|tw|hans|hant)|chinese|schinese|tchinese)(?:[^a-z]|$)/i).test(name)};
+const JA_TOKEN={test:name=>marks.pattern(/\{original\}|日文|日语|日語|日本語|原版|(?:^|[^a-z])(?:ja|jp|jpn|japanese|ja[-_]jp)(?:[^a-z]|$)/i).test(name)};
 const JA_VALUE=/^(?:ja|jp|jpn|ja[-_]jp|japanese|日本語|日文|日语|nihongo)$/i;
 const LANG_DIR=/^(?:ja|jp|jpn|ja[-_]jp|japanese|日本語|日文|日语)$/i, OTHER_LANG_DIR=/^(?:zh|cn|chs|cht|sc|tc|zh[-_]?(?:cn|tw|hans|hant)|chinese|schinese|tchinese|en|eng|english|中文|简体中文|繁體中文)$/i;
 const ENGINE_ARCHIVE=/\.(?:xp3|pck|arc|pak|dat|npa|ypf|bin|pac|int|cpk|rpa|mpk|pfs|bmp\.arc|dbs|ain|snr|cab)$/i;
@@ -48,7 +48,7 @@ function walk(dir,depth,visit){
 function workName(name){
  return String(name||'').normalize('NFKC').toLowerCase()
   .replace(/[\[［【(（][^\]］】)）]{0,40}[\]］】)）]/g,' ')
-  .replace(marks.pattern('original',/(?:汉化|漢化|中文|简体|簡體|繁体|繁體|硬盘版|硬碟版|完全|版|补丁|補丁|日文|日语|日本語|原版|\{marks\})/g),' ')
+  .replace(marks.pattern(/(?:汉化|漢化|中文|简体|簡體|繁体|繁體|硬盘版|硬碟版|完全|版|补丁|補丁|日文|日语|日本語|原版|\{original\}|\{translated\})/g),' ')
   .replace(/(?:^|[^a-z])(?:chs|cht|cn|sc|tc|zh|chinese|ja|jp|jpn|japanese|v?\d+(?:\.\d+)+[a-z]?)(?=[^a-z]|$)/g,' ')
   .replace(/[^\p{L}\p{N}]+/gu,'');
 }

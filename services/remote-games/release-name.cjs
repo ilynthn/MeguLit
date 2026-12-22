@@ -11,10 +11,10 @@ const volume = name => require('./volumes.cjs').volume(name);
 
 /* the method (bracket groups first, each matched against keyword lists, the rest is the title) is Anitomy's
    (github.com/erengy/anitomy, MPL-2.0; THIRD-PARTY.md); the lists are our own */
-/* \{marks\}: the words the local lists add (release-marks.cjs) */
+/* \{original\} \{translated\}: the words the local lists add (release-marks.cjs) */
 const marks = require('../release-marks.cjs');
-const TRANSLATED = () => marks.pattern('translated', /\{marks\}|汉化|漢化|中文|官中|简中|繁中|简体|簡體|繁体|繁體|简繁|中字|(?:^|[^a-z])(?:chs|cht|chn|zh|zh-hans|zh-hant)(?![a-z])/i);
-const ORIGINAL = () => marks.pattern('original', /\{marks\}|日文|日语|日語|日版|(?:^|[^a-z])(?:jp|jpn)(?![a-z])/i);
+const TRANSLATED = () => marks.pattern(/\{translated\}|汉化|漢化|中文|官中|简中|繁中|简体|簡體|繁体|繁體|简繁|中字|(?:^|[^a-z])(?:chs|cht|chn|zh|zh-hans|zh-hant)(?![a-z])/i);
+const ORIGINAL = () => marks.pattern(/\{original\}|日文|日语|日語|日版|(?:^|[^a-z])(?:jp|jpn)(?![a-z])/i);
 const PLATFORMS = [
   [/(?:^|[^a-z])(?:windows|win(?:dows)?\s?\d{0,2}|pc)(?![a-z])/i, 'Windows'], [/android|安卓|(?:^|[^a-z])apk(?![a-z])/i, 'Android'],
   [/(?:^|[^a-z])(?:mac\s?os|macos|mac|osx)(?![a-z])/i, 'Mac'], [/(?:^|[^a-z])ios(?![a-z])/i, 'iOS'], [/(?:^|[^a-z])linux(?![a-z])/i, 'Linux'],
@@ -37,7 +37,7 @@ const GROUP_ANYWHERE = /(?:字幕|翻译|翻譯)(?:组|組|社)/;
 const TAIL_WORDS = /\s+(\S+?(?:汉化|漢化|字幕|翻译|翻譯)(?:组|組|社)|全\s?cg\s?(?:存档|存檔)|cg\s?(?:存档|存檔)|补丁|補丁|パッチ|patch|(?:初回限定|初回|通常|限定|豪華|豪华|完全|廉価|パッケージ|DL)版)$/i;
 const DATE8 = /^(19|20)(\d{2})(0[1-9]|1[0-2])(\d{2})$/, DATE6 = /^(\d{2})(0[1-9]|1[0-2])(\d{2})$/, YEAR = /^(?:19|20)\d{2}$/;
 /* 作品名后面不带括号的说明：命运石之门0 汉化免安装版、STEINS;GATE「命运石之门」官方中文版 */
-const TAIL = () => marks.pattern('original', /(?:^|[\s_\-·・]|(?<=[」』】)）]))((?:官方)?(?:简繁|简体|繁体)?(?:中文|汉化|漢化|\{marks\}|日文)?(?:硬盘|硬碟|免安装|完整|绿色)?(?:版|中文)|官中|汉化|漢化|\{marks\}|v(?:er\.?)?\s?\d+(?:\.\d+)+[a-z]?)\s*$/i);
+const TAIL = () => marks.pattern(/(?:^|[\s_\-·・]|(?<=[」』】)）]))((?:官方)?(?:简繁|简体|繁体)?(?:中文|汉化|漢化|\{translated\}|\{original\}|日文)?(?:硬盘|硬碟|免安装|完整|绿色)?(?:版|中文)|官中|汉化|漢化|\{translated\}|\{original\}|v(?:er\.?)?\s?\d+(?:\.\d+)+[a-z]?)\s*$/i);
 const ALIAS = /[／/|｜]|[（(]|[)）]|「|」|『|』/;
 /* a note in brackets that is neither a label nor another name: an index's (files) folders, 認証回避済, 全年龄 */
 const NOTE = /^(?:files?|folder|認証回避済|破解版?|免dvd|全年龄|全年齢|r-?18|18\+|新汉化|新漢化)$/i;

@@ -83,6 +83,47 @@ test('release names: a mark a list adds tells the edition and leaves the work na
   assert.deepEqual([plain.title, plain.language ?? null], ['サンプル作品 原典', null]);
 });
 
+/* 内置规则里没有的旧标记词由本机清单补上：这里用中性的假词。原版词在名字后面或开头的方括号里都读成原版，中文版词在尾部也一样
+   拿掉；作品名和 keys 都和不带标记的同一部作品一致，在线结果不会被拆成两组 */
+const FAKE = { original:['原装', 'oldjp'], translated:['译制'] };
+test('release names: marks a list adds, original or translated, at the end or in a leading bracket, leave the title and keys alone', t => {
+  const saved = config.current;
+  t.after(() => { config.current = saved; });
+  const { parse } = require('../services/remote-games/release-name.cjs');
+  config.current = config.compose({ packs:[{ marks:FAKE }] });
+  const read = name => { const r = parse(name, { inferLanguage:false }); return [r.title, r.keys, r.language ?? null]; };
+  const plain = read('サンプル作品.7z');
+  assert.deepEqual(plain, ['サンプル作品', ['サンプル作品'], null]);
+  for (const name of ['サンプル作品 原装.7z', '[原装] サンプル作品.7z']) assert.deepEqual(read(name), [plain[0], plain[1], 'original'], name);
+  for (const name of ['Sample Game oldjp.7z', '[oldjp] Sample Game.7z']) assert.deepEqual(read(name), ['Sample Game', ['samplegame'], 'original'], name);
+  for (const name of ['サンプル作品 译制.7z', 'サンプル作品 译制版.7z', '[译制] サンプル作品.7z']) assert.deepEqual(read(name), [plain[0], plain[1], 'translated'], name);
+});
+
+test('switch to Japanese: a translated mark a list adds marks a Chinese build folder and drops out of the work name', t => {
+  const saved = config.current;
+  t.after(() => { config.current = saved; });
+  const guide = require('../services/cn-version-guide.cjs');
+  const signals = () => guide.chineseSignals({ exe:'D:/Games/サンプル作品 译制/game.exe', title:'サンプル作品' });
+  config.current = config.compose({});
+  assert.ok(!signals().includes('folder-name'), 'without the list the word means nothing');
+  config.current = config.compose({ packs:[{ marks:FAKE }] });
+  assert.ok(signals().includes('folder-name'), 'a translated mark in the folder name is a sign of a Chinese build');
+  assert.equal(guide.workName('サンプル作品 译制'), guide.workName('サンプル作品'));
+  assert.equal(guide.workName('サンプル作品 原装'), guide.workName('サンプル作品'));
+});
+
+test('comic pairing: a translated mark a list adds makes a Chinese edition and drops out of the pairing key', t => {
+  const saved = config.current;
+  t.after(() => { config.current = saved; });
+  const comics = require('../services/novel/comic-pair.cjs');
+  config.current = config.compose({});
+  assert.equal(comics.languageOf({ title:'サンプル漫画 译制 第1巻' }), '', 'without the list the word means nothing');
+  config.current = config.compose({ packs:[{ marks:FAKE }] });
+  assert.equal(comics.languageOf({ title:'サンプル漫画 译制 第1巻' }), 'zh');
+  assert.equal(comics.languageOf({ title:'サンプル漫画 原装 第1巻' }), 'ja');
+  assert.equal(comics.comicTitle('サンプル漫画 译制 第1巻').key, comics.comicTitle('サンプル漫画 第1巻').key);
+});
+
 test('game library window: the list title and note in each language, and the window\'s own words without them', { skip:!edge }, async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'list-labels-ui-'));
   let browser, web;

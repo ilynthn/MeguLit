@@ -6,6 +6,8 @@ const {archive,remotePath}=require('./paths.cjs');
 const {selection,title,volume,visible}=require('./volumes.cjs');
 const {failure}=require('./failure.cjs');
 const {parse}=require('./release-name.cjs');
+/* \{original\} \{translated\}: the words the local lists add (release-marks.cjs) */
+const marks=require('../release-marks.cjs');
 const {norm}=require('../../core/library.cjs');
 
 function identities(root) {
@@ -26,7 +28,7 @@ function identities(root) {
 }
 function describe(source,libraryId,row,lookup) {
   const name=row.title||title(row.name),url=source.urlFor(row.path);
-  const version=[...row.name.matchAll(/汉化|漢化|中文|原版|日文|Steam|(?:^|\W)DL\b|补丁|patch|HD版|v\d+(?:\.\d+)+/gi)].map(m=>m[0].replace(/^\W(?=DL)/i,''));
+  const version=[...row.name.matchAll(marks.pattern(/\{translated\}|\{original\}|汉化|漢化|中文|原版|日文|Steam|(?:^|\W)DL\b|补丁|patch|HD版|v\d+(?:\.\d+)+/gi))].map(m=>m[0].replace(/^\W(?=DL)/i,''));
   /* the section the site files this under (the index reader's tags: kind 'original' or 'translated', site-index.cjs) */
   const kind=row.tags?.find(t=>t.kind)?.kind;
   /* Japanese original or Chinese edition, year, platform and edition from the file name: release-name.cjs, the one set of rules */
