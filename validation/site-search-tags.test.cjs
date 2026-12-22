@@ -22,7 +22,7 @@ test('shinnku rows carry the name of the section the site files them under, and 
     return { bytes:fixture(String(url).includes('/search?') ? 'shinnku-tagged-results.html' : 'shinnku-sections.html') };
   } }) });
   s.sites = { accepted:() => true };
-  const { id:libraryId } = connections.save(root,{ protocol:'site-index',address:'https://www.shinnku.invalid/' },crypt);
+  const { id:libraryId } = connections.save(root,{ protocol:'site-index',address:'https://www.files-a.invalid/' },crypt);
   const { items } = await s.handle({ operation:'browse',libraryId,query:'沙耶' });
   const tags = Object.fromEntries(items.map(i => [i.path.split('/').slice(1,-1).join('/'),i.tags]));
   assert.deepEqual(tags['shinnku/zd/0001-0500'],[{ kind:'translated' },{ text:'新win汉化' }]);
@@ -32,7 +32,7 @@ test('shinnku rows carry the name of the section the site files them under, and 
   assert.equal(tags['shinnku/0/tools'],undefined,'a section the page does not name has no tag');
   /* the names are read once, not on every search */
   await s.handle({ operation:'browse',libraryId,query:'沙耶' });
-  assert.equal(calls.filter(u => u === 'https://www.shinnku.invalid/files').length,1);
+  assert.equal(calls.filter(u => u === 'https://www.files-a.invalid/files').length,1);
   assert.equal(calls.filter(u => u.includes('/search?')).length,2);
   /* the download panel's search reads the language from the same tags, not from the folder names */
   const batch = await s.handle({ operation:'search',query:'沙耶' });
@@ -52,7 +52,7 @@ test('moyu rows carry its own language and type fields; values the window has no
     return { bytes:u.pathname === '/' ? fixture('moyu-home.html') : Buffer.from(JSON.stringify(search)) };
   } }) });
   s.sites = { accepted:() => true };
-  const { id:libraryId } = connections.save(root,{ protocol:'site-index',address:'https://moyu.invalid/' },crypt);
+  const { id:libraryId } = connections.save(root,{ protocol:'site-index',address:'https://files-d.invalid/' },crypt);
   const expected = [{ group:'language',code:'zh-Hans',kind:'translated' },{ group:'type',code:'manual' }];
   const { items } = await s.handle({ operation:'browse',libraryId,query:'心跳文学部' });
   assert.deepEqual(items[0].tags,expected);
@@ -82,7 +82,7 @@ test('the storage browser shows site tags as capsules in three languages, raw an
       const api = async (action,req) => {
         switch (req.operation) {
           case 'groups': return { groups:['games'] };
-          case 'list': return { libraries:[{ id:'s1',name:'shinnku.invalid',protocol:'site-index' }] };
+          case 'list': return { libraries:[{ id:'s1',name:'files-a.invalid',protocol:'site-index' }] };
           case 'state': return { jobs:[],destination:'D:/Games' };
           case 'sites': return { sites:[],accepted:true };
           case 'browse': return req.query ? { items:rows,cursor:null } : { items:[],cursor:null };

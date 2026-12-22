@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 浏览器驱动的下载站（2026-12-14 店主：看起来要和 shinnku 一样能直接浏览目录）。site-index.json 里 driver 为 browser 的站，
-   用 site-rules.json 里它那套规则（rules 字段）在后台浏览器会话（site-browser.cjs）里读页面，交给游戏库原有的目录界面：
+/* 浏览器驱动的下载站（2026-12-14 店主：看起来要和 shinnku 一样能直接浏览目录）。作品来源清单（source-config.cjs）里 driver 为 browser 的站，
+   用清单里它那套规则（rules 字段）在后台浏览器会话（site-browser.cjs）里读页面，交给游戏库原有的目录界面：
      /            站点的作品列表（规则 list），搜索用站点自己的搜索页（规则 search）
      /<作品>       这部作品的资源条目（规则 detail / card），名字、大小、生肉或汉化标签都是站点自己写的
      /<作品>/<指纹> 一个资源（名字和大小的指纹，站点会调整资源顺序）：下载时在后台点开它的链接（规则 reveal），链接是网盘分享页时在 MeguLit 的下载窗口里打开，
                   用户在网盘页点下载，文件由 MeguLit 接管（downloads.cjs viaBrowser）；站点写的解压码交给解压。
    所有站共用这一份代码，每站只是数据；规则读不了的站不在这里，常用下载站按钮在内置窗口里打开它（sites.cjs）。 */
-const presets = require('./site-rules.json');
 const { error } = require('../remote-connections.cjs');
 const { driveOf, FILE } = require('./drives.cjs');
-const { remotePath } = require('./paths.cjs');
+const { remotePath, onSite } = require('./paths.cjs');
 
 const clean = s => String(s || '').replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 150);
 const UNITS = { KB:1024, MB:1024 ** 2, GB:1024 ** 3, TB:1024 ** 4 };
@@ -139,7 +138,7 @@ const REVEAL = async r => {
 const script = (fn, rule) => '(() => { ' + BOX + NAME + CARDS_OF + ' return (' + fn.toString() + ')(' + JSON.stringify(rule) + '); })()';
 
 function rulesOf(site) {
-  const rules = { ...presets[site.rules], ...site.overrides };
+  const rules = { ...require('../source-config.cjs').current.rules[site.rules], ...site.overrides };
   if (!rules.work || !rules.id || !rules.detail || !rules.card) throw error('ADDRESS');
   return rules;
 }
@@ -165,9 +164,10 @@ function open({ site, root, browser, signal }) {
   /* a site may move to another domain (path dropped); pages are read on the live one */
   let live = null;
   const origin = async () => live ??= await browser.read(root + '/', 'location.origin', signal);
+  /* a route of the rules (list, detail, search) is a path on the page's own origin, never text glued to it */
   const page = async (route, fn, extra = {}) => {
-    const base = await origin();
-    const result = await browser.read(base + route, script(fn, { ...rules, ...extra }), signal);
+    const url = onSite(await origin(), route);
+    const result = await browser.read(url.href, script(fn, { ...rules, ...extra }), signal);
     if (!result || result.error) throw error(result?.error || 'FORMAT');
     return result;
   };
@@ -217,7 +217,7 @@ function open({ site, root, browser, signal }) {
   }
   return {
     site:site.id, browser:true, singleFile:true,
-    urlFor:key => (live || root) + detail(work(key).id),
+    urlFor:key => onSite(live || root, detail(work(key).id)).href,
     async *list(key) {
       if (key === '/') { yield* works((await page(rules.list, LIST)).rows); return; }
       const { id, resource, item } = work(key);
@@ -246,7 +246,7 @@ function open({ site, root, browser, signal }) {
       onProgress?.({ received:0, total:0, name });
       const direct = file && await entry.drive.url(browser, entry.code, file, stop).catch(() => null);
       const capture = direct ? await browser.fetchFile(direct, { signal:stop, onProgress })
-        : await browser.download(entry.drive?.href || entry.link?.href || (await origin()) + detail(id), { title:browser.text('download', name, entry.code), signal:stop, onProgress });
+        : await browser.download(entry.drive?.href || entry.link?.href || onSite(await origin(), detail(id)).href, { title:browser.text('download', name, entry.code), signal:stop, onProgress });
       return { file:capture.file, name:capture.name, password:entry.password };
     }
   };

@@ -44,13 +44,13 @@ test('A29: native-only work targets resolve an in-app route without opening a we
   t.after(() => fs.rmSync(root, { recursive:true,force:true }));
   const pages = [];
   const sites = new Sites(root, { open:url => pages.push(url) });
-  await assert.rejects(sites.page('https://www.kungal.invalid/galgame/8', { nativeOnly:true }), /HOSTED_CONSENT/);
+  await assert.rejects(sites.page('https://www.board-c.invalid/galgame/8', { nativeOnly:true }), /HOSTED_CONSENT/);
   sites.consent(true);
-  assert.equal((await sites.page('https://www.kungal.invalid/galgame/8', { nativeOnly:true })).route.path, '/8');
-  await assert.rejects(sites.page('https://www.kungal.invalid/topic/8', { nativeOnly:true }), /HOSTED_SITEINDEX/);
+  assert.equal((await sites.page('https://www.board-c.invalid/galgame/8', { nativeOnly:true })).route.path, '/8');
+  await assert.rejects(sites.page('https://www.board-c.invalid/topic/8', { nativeOnly:true }), /HOSTED_SITEINDEX/);
   assert.deepEqual(pages, []);
-  await sites.page('https://www.kungal.invalid/topic/8');
-  assert.deepEqual(pages, ['https://www.kungal.invalid/topic/8'], 'the explicit website command still works');
+  await sites.page('https://www.board-c.invalid/topic/8');
+  assert.deepEqual(pages, ['https://www.board-c.invalid/topic/8'], 'the explicit website command still works');
 });
 
 test('A25: grouped download rows show the parsed local tags, not guesses', { skip:!hasEdge }, async t => {
@@ -97,9 +97,9 @@ test('A29: the site list shows names first; preconfigured native entries stay in
     dialog.close();
     return {visible,webWasOpened,saves:calls.filter(([op]) => op === 'save'),font:matches};
   }, load().map(s=>({...s,connect:s.id==='shinnku'})));
-  assert.deepEqual(actual.visible,['真红小站','shinnku.invalid']);
+  assert.deepEqual(actual.visible,['甲站','files-a.invalid']);
   assert.equal(actual.webWasOpened,false);
-  assert.deepEqual(actual.saves,[['save','shinnku.invalid']]);
+  assert.deepEqual(actual.saves,[['save','files-a.invalid']]);
   assert.match(actual.font,/Segoe UI|sans-serif/i);
 });
 
@@ -258,7 +258,8 @@ test('正版商店与个人索引并存时，各自使用对应的打开方式',
     dialog.close();
     return calls;
   },state);
-  const expected=[['site_open','steam','store.steampowered.com'],['site_open','gog','www.gog.com']];
+  const expected=stores.map(s=>['site_open',s.id,s.hosts[0]]);
+  assert.deepEqual(expected.map(e=>e[2]),['store.steampowered.com','www.dlsite.com','dlsoft.dmm.co.jp','www.gog.com']);
   assert.deepEqual(await actions(defaults),expected);
   assert.deepEqual(await actions(state),[...expected,['save','site-index',native.hosts[0]]]);
   app.sites.visible=()=>[{...stores[0],hosts:['other.invalid']}];

@@ -128,7 +128,7 @@ test('launch dialog: a missing study language, the download sites, two confirmat
     launch_options: async (req, real) => ({ ...(await real()), saved: { mode: 'learn', languages: ['en', 'ja'] }, ask: true, inventory }),
     language_source: async req => { calls.push(['language_source', req]); return st.source(req); },
     study_model: async req => { calls.push(['study_model', req]); return st.model(req); },
-    remote_game_library: async (req, real) => req.operation === 'sites' ? { accepted: true, sites: [{ id: 'shinnku', hosts: ['shinnku.invalid'] }] } : real()
+    remote_game_library: async (req, real) => req.operation === 'sites' ? { accepted: true, sites: [{ id: 'shinnku', hosts: ['files-a.invalid'] }] } : real()
   };
   const d = await openDemo({ fixtures, keepDialogs: true });
   const until = async (js, ms = 20000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await d.evaluate(js).catch(() => false)) return; await sleep(150); } throw new Error('timed out waiting for ' + js); };
@@ -163,7 +163,7 @@ test('launch dialog: a missing study language, the download sites, two confirmat
     await click('[data-ss=search]');
     await until(`document.querySelector('[data-study-source]').dataset.view==='results'`);
     r = await region();
-    assert.match(r.text, /shinnku\.invalid/); assert.match(r.text, /补丁/); assert.match(r.text, /186 MB/); assert.match(r.text, /有的下载站没有连上/);
+    assert.match(r.text, /files-a\.invalid/); assert.match(r.text, /补丁/); assert.match(r.text, /186 MB/); assert.match(r.text, /有的下载站没有连上/);
     await click('[data-ss=confirm]');
     r = await region();
     assert.equal(r.view, 'confirm');

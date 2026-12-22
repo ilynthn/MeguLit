@@ -79,7 +79,10 @@ test('lookup card: a page-sized sentence block (overlay placement) and a window 
   assert.ok(c.top>=0&&c.bottom<=c.h&&c.left>=0&&c.right<=c.w,'card inside the window: '+JSON.stringify(c));
   assert.ok(c.top>=c.gBottom,'card below the line that sits at the top: '+JSON.stringify(c));
   /* the monitor's work area is the window's left/top 600x420 part (the rest hangs off screen) */
-  await cdp.evaluate(`(()=>{for(const [k,v] of Object.entries({availLeft:0,availTop:0,availWidth:600,availHeight:420}))Object.defineProperty(screen,k,{get:()=>v,configurable:true});return 1})()`);
+  /* the window's own place on that monitor is part of the same picture: it starts at the monitor's corner. The test browser's
+     real window is kept far off the desktop, so its real position says nothing about this case. */
+  await cdp.evaluate(`(()=>{for(const [k,v] of Object.entries({availLeft:0,availTop:0,availWidth:600,availHeight:420}))Object.defineProperty(screen,k,{get:()=>v,configurable:true});
+   for(const k of ['screenX','screenY'])Object.defineProperty(window,k,{get:()=>0,configurable:true});return 1})()`);
   c=await cdp.evaluate(PLACE);
   assert.ok(c.top>=0&&c.bottom<=420&&c.left>=0&&c.right<=600,'card inside the work area: '+JSON.stringify(c));
  }finally{await cdp?.stop();server?.close();await sleep(400);try{fs.rmSync(temp,{recursive:true,force:true});}catch{}}

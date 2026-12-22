@@ -39,9 +39,9 @@ function setup(t, { consent = true, rows } = {}) {
     { path:'/shinnku/zd/0001-0500/沙耶之歌 汉化.zip', tags:[{ kind:'translated' },{ text:'新win汉化' }] },
     { path:'/galgame0/2/[031226][Nitro+] 沙耶の唄.part1.rar', tags:[{ kind:'raw' },{ text:'生肉硬盘集合' }] }];
   t.mock.method(providers, 'provider', async config => {
-    if (!/shinnku/.test(config.address)) return { site:'moyu', patch:true, async *search() { throw Error('a patch site is not searched'); } };
+    if (!/files-a/.test(config.address)) return { site:'moyu', patch:true, async *search() { throw Error('a patch site is not searched'); } };
     const item = r => ({ path:r.path, name:r.path.slice(r.path.lastIndexOf('/') + 1), dir:false, size:archives[r.path.slice(r.path.lastIndexOf('/') + 1)]?.length ?? 1, tags:r.tags });
-    return { site:'shinnku', singleFile:true, urlFor:key => 'https://www.shinnku.invalid/files' + key,
+    return { site:'shinnku', singleFile:true, urlFor:key => 'https://www.files-a.invalid/files' + key,
       async *search(parent, query) { searches.push(query); for (const r of site) if (r.path.includes(query)) yield item(r); },
       async *list(folder) { for (const r of site) if (path.posix.dirname(r.path) === folder) yield item(r); },
       async file(r) {
@@ -71,7 +71,7 @@ test('a sure absence finds the raw release on the download sites, then download,
   assert.deepEqual(found.candidates.map(c => [c.source, c.name, c.trust]), [['sites', '[031226][Nitro+] 沙耶の唄.zip', 'unverified']],
     'only the single-file archive the site files under 生肉: not the 汉化 one, not a split volume');
   assert.equal(found.selectedId, found.candidates[0].candidateId, 'the one raw archive is preselected');
-  assert.equal(found.candidates[0].address, 'https://www.shinnku.invalid/files');
+  assert.equal(found.candidates[0].address, 'https://www.files-a.invalid/files');
   await s.invoke('start', { candidateId:found.selectedId }); await s.jobs.jobs.get('1').running;
   const preview = await s.invoke('status');
   assert.equal(preview.status, 'preview', JSON.stringify(preview));

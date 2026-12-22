@@ -4,42 +4,42 @@
     {
       "id": "shinnku",
       "name": {
-        "zh": "真红小站",
-        "en": "Shinnku",
-        "ja": "真紅小站"
+        "zh": "甲站",
+        "en": "Site A",
+        "ja": "サイトA"
       },
       "group": "galgame",
       "hosts": [
-        "shinnku.invalid"
+        "files-a.invalid"
       ]
     },
     {
       "id": "touchgal",
-      "name": "TouchGal",
+      "name": "Site B",
       "group": "galgame",
       "hosts": [
-        "touchgal.invalid",
-        "touchgal-alt.invalid",
-        "touchgal-files.invalid",
-        "pan.touchgal-files.invalid"
+        "board-b.invalid",
+        "board-b-alt.invalid",
+        "board-b-files.invalid",
+        "pan.board-b-files.invalid"
       ]
     },
     {
       "id": "kungal",
       "name": {
-        "zh": "鲲 Galgame",
-        "en": "Kun Galgame",
-        "ja": "Kun Galgame"
+        "zh": "乙站",
+        "en": "Site C",
+        "ja": "サイトC"
       },
       "group": "galgame",
       "hosts": [
-        "kungal-alt.invalid",
-        "kungal.invalid"
+        "board-c-alt.invalid",
+        "board-c.invalid"
       ]
     },
     {
       "id": "2dfan",
-      "name": "2DFan",
+      "name": "Site R",
       "group": "galgame",
       "hosts": [
         "review.invalid"
@@ -47,18 +47,18 @@
     },
     {
       "id": "moyu",
-      "name": "Moyu",
+      "name": "Site D",
       "group": "galgame",
       "hosts": [
-        "moyu.invalid"
+        "files-d.invalid"
       ]
     },
     {
       "id": "otoame",
-      "name": "Otoame",
+      "name": "Site E",
       "group": "otome",
       "hosts": [
-        "otoame.invalid"
+        "board-e.invalid"
       ]
     }
   ],
@@ -66,97 +66,97 @@
     {
       "id": "shinnku",
       "hosts": [
-        "www.shinnku.invalid",
-        "shinnku.invalid"
+        "www.files-a.invalid",
+        "files-a.invalid"
       ],
       "downloads": {
-        "shinnku/": "https://zd.shinnku-cdn.invalid/file/shinnku/"
+        "shinnku/": "https://zd.files-a-cdn.invalid/file/shinnku/"
       }
     },
     {
       "id": "moyu",
       "hosts": [
-        "www.moyu.invalid",
-        "moyu.invalid"
+        "www.files-d.invalid",
+        "files-d.invalid"
       ],
-      "cover": "https://image.kungal.iloveren.invalid/",
+      "cover": "https://image.board-c.cover-d.invalid/",
       "downloads": {
-        "prefix": "https://dl.imoe.invalid/moyu/"
+        "prefix": "https://dl.cdn-d.invalid/moyu/"
       }
     },
     {
       "id": "touchgal",
       "hosts": [
-        "www.touchgal.invalid",
-        "touchgal.invalid",
-        "touchgal-alt.invalid",
-        "touchgal-files.invalid",
-        "www.touchgal-more.invalid",
-        "touchgal-more.invalid"
+        "www.board-b.invalid",
+        "board-b.invalid",
+        "board-b-alt.invalid",
+        "board-b-files.invalid",
+        "www.board-b-more.invalid",
+        "board-b-more.invalid"
       ]
     },
     {
       "id": "kungal",
       "hosts": [
-        "www.kungal.invalid",
-        "kungal.invalid",
-        "www.kungal-alt.invalid",
-        "kungal-alt.invalid"
+        "www.board-c.invalid",
+        "board-c.invalid",
+        "www.board-c-alt.invalid",
+        "board-c-alt.invalid"
       ]
     },
     {
       "id": "otoame",
       "hosts": [
-        "www.otoame.invalid",
-        "otoame.invalid"
+        "www.board-e.invalid",
+        "board-e.invalid"
       ]
     }
   ],
   "books": [
     {
       "id": "linovelib",
-      "images": "readpai.invalid",
-      "api": "https://www.linovelib.invalid/"
+      "images": "img-a.invalid",
+      "api": "https://www.novels-a.invalid/"
     },
     {
       "id": "mojimoon",
-      "api": "https://wenku.mojimoon.invalid/",
+      "api": "https://wenku.epub-b.invalid/",
       "files": "https://archive.invalid/volumes/",
-      "name": "Mojimoon EPUB"
+      "name": "EPUB B"
     },
     {
       "id": "haodoo",
-      "api": "https://www.haodoo.invalid/"
+      "api": "https://www.texts-c.invalid/"
     },
     {
       "id": "novelia",
-      "api": "https://n.novelia.invalid/api/novel/syosetu/",
-      "name": "Novelia"
+      "api": "https://n.mt-d.invalid/api/novel/syosetu/",
+      "name": "MT D"
     },
     {
       "id": "mangadex",
-      "api": "https://api.mangadex.invalid",
-      "images": "mangadex.invalid"
+      "api": "https://api.comics-a.invalid",
+      "images": "comics-a.invalid"
     },
     {
       "id": "rawkuma",
-      "api": "https://rawkuma.invalid/",
-      "images": "cdn.rawkuma-cdn.invalid"
+      "api": "https://comics-b.invalid/",
+      "images": "cdn.comics-b-cdn.invalid"
     },
     {
       "id": "mangacopy",
-      "api": "https://www.mangacopy.invalid/",
-      "images": "mangafunb.invalid"
+      "api": "https://www.comics-c.invalid/",
+      "images": "img-c.invalid"
     },
     {
       "id": "baozimh",
-      "api": "https://www.baozimh.invalid/",
-      "images": "bzcdn.invalid",
-      "reader": "https://www.twmanga.invalid/"
+      "api": "https://www.comics-d.invalid/",
+      "images": "img-d.invalid",
+      "reader": "https://www.reader-d.invalid/"
     },
     {
       "id": "bestdori",
-      "api": "https://bestdori.invalid"
+      "api": "https://comics-e.invalid"
     }
   ],
   "search": ""

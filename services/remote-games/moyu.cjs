@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 const {error}=require('../remote-connections.cjs');
-const {entry,remotePath}=require('./paths.cjs');
+const {entry,remotePath,onSite}=require('./paths.cjs');
 const clean=s=>String(s||'').replace(/&amp;/g,'&').replace(/[<>:"/\\|?*\x00-\x1f]/g,' ').trim().slice(0,150);
 /* the site's own resource fields, as its search API returns them: language (its list: zh-Hans zh-Hant ja en other) and type
    (manual ai machine_polishing machine save crack fix mod r18 decensor image other). Each known value becomes a tag the window
@@ -51,7 +51,7 @@ function open({site,base,root,get,network,httpFile,signal}) {
         for (const row of await files(parent)) if (row.name.toLowerCase().includes(query.toLowerCase())) yield row;
         return;
       }
-      const url=new URL(site.search.route,root);
+      const url=onSite(root,site.search.route);
       url.search=new URLSearchParams({[site.search.query]:query,...site.search.params});
       const data=JSON.parse(await get(url.href,'application/json'));
       if (data.code!==0||!Array.isArray(data.data?.items)) throw error('FORMAT');

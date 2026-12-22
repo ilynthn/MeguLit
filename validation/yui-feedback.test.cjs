@@ -179,7 +179,7 @@ test('the log package says reasonCode, site, stage and rawError where the QQ bot
   const db = new DatabaseSync(':memory:'); t.after(() => db.close());
   db.exec('CREATE TABLE games(id TEXT,title TEXT,library TEXT,original TEXT,last_launched_at INTEGER,removed_at INTEGER)');
   const user = process.env.USERNAME || os.userInfo().username;
-  Y.downloadFailure(root, { reasonCode: 'disk_full', stage: 'downloading', site: 'https://zd.shinnku-cdn.invalid/file/a/b.7z?token=secret', rawError: `ENOSPC: no space left, write C:\\Users\\${user}\\Downloads\\x.7z`, game: { title: 'Example' } });
+  Y.downloadFailure(root, { reasonCode: 'disk_full', stage: 'downloading', site: 'https://zd.files-a-cdn.invalid/file/a/b.7z?token=secret', rawError: `ENOSPC: no space left, write C:\\Users\\${user}\\Downloads\\x.7z`, game: { title: 'Example' } });
   Y.record(root, { type: 'game-crashed', previous: 'launch-window-wait', ms: 3000, reasonCode: 'GAME_PROCESS_EXITED', stage: 'window-wait', rawError: 'exit 3221225477' });
   const pack = diag.buildAll(root, db, { version: '9.9.9' });
   const entries = diag.zipEntries(fs.readFileSync(pack.path)).map(e => ({ name: e.name, text: e.data.toString('utf8') }));
@@ -266,7 +266,7 @@ test('B: secret values of any length are removed', () => {
 test('C: only a public download site game-acquire knows, or a protocol, is named; anything else is private', () => {
   const Y = yui();
   for (const [raw, kept] of [['http://bob-pc:5005/files', 'private'], ['bob-pc', 'private'], ['https://mynas.myds.me/dav', 'private'], ['192.168.1.5', 'private'], ['https://alice:pw@nas.example.org', 'private'],
-    ['https://evilshinnku.invalid/x', 'private'], ['https://zd.shinnku-cdn.invalid/file/a.7z', 'private'], ['www.shinnku.invalid', 'private'], ['smb', 'smb'], ['webdav', 'webdav']])
+    ['https://evilfiles-a.invalid/x', 'private'], ['https://zd.files-a-cdn.invalid/file/a.7z', 'private'], ['www.files-a.invalid', 'private'], ['smb', 'smb'], ['webdav', 'webdav']])
     assert.equal(Y.site(raw), kept, raw);
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'yui-site-'));
   try { assert.equal(Y.downloadFailure(root, { reasonCode: 'network', stage: 'downloading', site: 'http://bob-pc:5005' }).site, 'private'); } finally { fs.rmSync(root, { recursive: true, force: true }); }

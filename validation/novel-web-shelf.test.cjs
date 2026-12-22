@@ -21,9 +21,9 @@ const listed = JSON.parse(read('syosetu-api-search.json'));
 listed.splice(1, 0, { ncode: 'N4830BU', title: '本好きの下剋上　～司書になるためには手段を選んでいられません～', writer: '香月　美夜',
   story: '本がなければ作ればいい。', general_all_no: 677, end: 0, noveltype: 1 });
 const PAGES = {
-  [`https://www.linovelib.invalid/authorarticle/${encodeURIComponent('香月美夜')}.html`]: 'linovelib-author.html',
-  'https://www.linovelib.invalid/novel/73.html': 'linovelib-book-73.html',
-  'https://www.linovelib.invalid/novel/73/catalog': 'linovelib-catalog-73.html',
+  [`https://www.novels-a.invalid/authorarticle/${encodeURIComponent('香月美夜')}.html`]: 'linovelib-author.html',
+  'https://www.novels-a.invalid/novel/73.html': 'linovelib-book-73.html',
+  'https://www.novels-a.invalid/novel/73/catalog': 'linovelib-catalog-73.html',
 };
 
 function fixture(t) {
