@@ -1347,7 +1347,7 @@ function editGame(id){
   const game=model.games.find(g=>g.id===id);
   /* E281 (user: polish the add game dialog): the program comes first as one large card that shows the file name and its
      folder; picking it fills the name from the folder when the name is still empty. Paths can still be typed. */
-  const words=({zh:{kicker:'小说',sub:'选好游戏程序，名字会自动填上',pick:'选择游戏程序',pickSub:'游戏文件夹里的 .exe，或启动用的 .bat / 快捷方式',change:'更换',path:'或直接粘贴路径',name:'游戏名称',namePh:'选好程序后自动填写',finding:'正在查找作品名…'},
+  const words=({zh:{kicker:'库',sub:'选好游戏程序，名字会自动填上',pick:'选择游戏程序',pickSub:'游戏文件夹里的 .exe，或启动用的 .bat / 快捷方式',change:'更换',path:'或直接粘贴路径',name:'游戏名称',namePh:'选好程序后自动填写',finding:'正在查找作品名…'},
    en:{kicker:'Library',sub:'Pick the game program; the name fills itself in',pick:'Choose the game program',pickSub:'The .exe in the game folder, or the .bat / shortcut that starts it',change:'Change',
     path:'or paste a path',name:'Game name',namePh:'Filled in after picking the program',finding:'Looking up the title…'},
    ja:{kicker:'ライブラリ',sub:'実行ファイルを選ぶと名前が自動で入ります',pick:'実行ファイルを選択',pickSub:'ゲームフォルダ内の .exe、または起動用の .bat / ショートカット',change:'変更',path:'またはパスを貼り付け',name:'作品名',namePh:'実行ファイルを選ぶと自動入力',finding:'作品名を検索中…'}})[locale]||{

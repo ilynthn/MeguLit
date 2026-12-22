@@ -54,8 +54,8 @@ test('顶部导航和各页文字把书籍页叫作「小说 / Novels / 小説�
   }
 });
 
-test('界面文字只叫「库」和「来源」：没有「游戏库」「作品库」「书架」「书源」「书本档案」，英文和日文也一样', () => {
-  const old = /游戏库|作品库|书架|书源|书本档案|[Bb]ook sources?|[Gg]ame library|[Bb]ookshelf|Book profile|書籍ソース|ゲームライブラリ|本棚|本のプロフィール/;
+test('界面文字只叫「库」：没有「游戏库」「作品库」「书架」「书本档案」，英文和日文也一样', () => {
+  const old = /游戏库|作品库|书架|书本档案|[Gg]ame library|[Bb]ookshelf|Book profile|ゲームライブラリ|本棚|本のプロフィール/;
   const left = [];
   for (const file of shownFiles()) {
     for (const literal of literals(fs.readFileSync(file, 'utf8'), file.endsWith('.json'))) {

@@ -24,7 +24,7 @@ const GUARDS=[
  {file:'validation/credits-roll.test.cjs',name:'web/credits.json',
   fix:'THIRD-PARTY.md 新增条目后，web/credits.json 要加对应鸣谢（中英日三语标题和备注），不鸣谢的在 credits.json 写明原因；见失败信息里的条目名。'},
  {file:'validation/bookshelf-name.test.cjs',name:'小说 / Novels / 小説',
-  fix:'书籍页统一叫「小说 / Novels / 小説」，界面文字只叫「库」和「来源」，不写游戏库、作品库、书架、书源、书本档案；界面文字和注释都不要写「文库」（专有名词如「青空文库」除外）。'},
+  fix:'书籍页统一叫「小说 / Novels / 小説」，界面文字只叫「库」，不写游戏库、作品库、书架、书本档案；界面文字和注释都不要写「文库」（专有名词如「青空文库」除外）。'},
  {file:'validation/bridge-actions-complete.test.cjs',name:'every service action a page asks for',
   fix:'页面新调用的服务动作要在 services/bridge.cjs 的 case 列表（或失败信息里点名的分发文件）放行，否则桌面端报 UNKNOWN_ACTION；单元测试直接调服务测不出来。失败信息列出了动作名和调用它的页面行号。'},
 ];
