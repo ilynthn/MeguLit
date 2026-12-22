@@ -47,7 +47,9 @@ function entry(rec,id){
  for(let i=0;i<chars.length;i++){const r=rects[i];if(!Array.isArray(r)||r.length<4||!r.every(Number.isFinite)||!(r[2]>0&&r[3]>0))return null;
   dots.push({i,ch:chars[i],h:Math.max(1,Math.round(r[3])),b:0,a:Math.max(1,Math.round(r[2])),x:0,y:0,s:0,k:kind,path:'web',at:{x:Math.round(r[0]),y:Math.round(r[1]),space}});}
  const accent=kind==='o'&&/^#[0-9a-f]{6}$/i.test(rec.color||'')?{accent:rec.color.toLowerCase()}:{},em=require('./text-paths.cjs').emBox(rec);
- return kind==='b'?{id,kind,text:chars.join(''),rects,canvas:[sw,sh]}:{id,kind,text:chars.join(''),dots,...accent,...(em?{emBox:em}:{})};
+ /* an option's own box (the row the game lets the player pick: RPG Maker's item rect, Tyrano's button), in the page's pixels */
+ const own=kind==='o'&&Array.isArray(rec.box)&&rec.box.length===4&&rec.box.every(Number.isFinite)&&rec.box[2]>0&&rec.box[3]>0?{box:rec.box.slice(),boxSpace:[sw,sh]}:{};
+ return kind==='b'?{id,kind,text:chars.join(''),rects,canvas:[sw,sh]}:{id,kind,text:chars.join(''),dots,...accent,...(em?{emBox:em}:{}),...own};
 }
 
 function apply(h,change){
