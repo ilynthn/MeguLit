@@ -54,8 +54,12 @@ const HOOK_RETRY_MAX=6,HOOK_ATTACH_GRACE_MS=45000,OCR_LINE_SETTLE_MS=500,OCR_LIN
 const OCR_NOTICE=Symbol('confirmed OCR notice');
 /* the game a profile was set for (setProfile): its process id and start time */
 const targetOf=t=>t?t.pid+'|'+t.started:'';
+/* the exe hash step of the game being played (exeHashed): its hash, or '' when it failed; null before it has a result or for another game */
+const hashOf=hook=>hook.exeHash&&hook.target&&hook.exeHash.target===targetOf(hook.target)?hook.exeHash.key:null;
+/* settled: set for this game, and one that carries an engine file's advice for an uncalibrated game was made with the exe hash, or the
+   hash step failed (no seed or calibration can know the game by its hash: nothing more will come) */
 function profileSettled(hook){const p=hook.profile;if(!p||!hook.target||hook.profileTarget!==targetOf(hook.target))return false;
- return !!p.exeSha256||!String(p.layers||'').split('+').includes('engine-uncalibrated');}
+ return !!p.exeSha256||hashOf(hook)===''||!String(p.layers||'').split('+').includes('engine-uncalibrated');}
 const SKIP_BURST_GAP_MS=300,SKIP_BURST_SETTLE_MS=400,SKIP_BURST_MAX_HOLD_MS=800;
 const QUOTE_OPEN='「『（(',QUOTE_CLOSE='」』）)';
 function splitSpeaker(raw,known){const s=String(raw||'');const t=s.replace(/^[\s　]+/,'');if(!t)return {name:'',text:s};
@@ -238,7 +242,13 @@ class HookNative{
   if(this.profile?.engine==='artemis'&&this.profile.source?.artemisIetPages){profile.artemisIetPages=true;if(this.originalText?.artemisIndex){profile.artemisIndex=this.originalText.artemisIndex;profile.artemisOriginalIndex=this.originalText.artemisOriginalIndex;}}
   return profile;}
  /* a game the library knows no engine for: the first page record of an engine text path (krkr -> kirikiri) adds that engine's diff */
- learnEngine(name){try{if(this.profile?.engine!=='unknown')return;const id=Profiles.engineId(name);if(!id||!Profiles.loadEngine(id))return;this.setProfile(Profiles.profileFor({...(this.profileInput||{}),engine:id}));}catch{}}
+ learnEngine(name){try{if(this.profile?.engine!=='unknown')return;const id=Profiles.engineId(name);if(!id||!Profiles.loadEngine(id))return;
+  /* with the exe hash this run already has (exeHashed), so the profile made here can be settled (profileSettled) */
+  const sha=hashOf(this);this.setProfile(Profiles.profileFor({...(this.profileInput||{}),...(sha?{exeSha256:sha}:{}),engine:id}));}catch{}}
+ /* 2026-12-22 the result of this run's exe hash step (services/self-check-live.cjs start): the hash, or '' when it could not be made.
+    A failed step settles a profile that waits for it (profileSettled), so HookBridge gets the message that starts KrkrText. */
+ exeHashed(key){const before=JSON.stringify(this.bridgeProfile());this.exeHash={target:targetOf(this.target),key:/^[0-9a-f]{64}$/.test(String(key||''))?String(key):''};
+  const now=this.bridgeProfile();if(this.process&&JSON.stringify(now)!==before)this.send({type:'profile',...now});}
  notify(v){
   // Clears and side streams can bypass emitSource. Metadata belongs to
   // this occurrence of the line, even when the next one has the same text.

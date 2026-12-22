@@ -101,9 +101,10 @@ function start(reader,exe,profile=null,input=null,options={}){stop();profile=pro
  if(reader.gal?.hooks)reader.gal.hooks.beforeDialogue=message=>{if(live===s)seedBoundary(reader,message);};
  const known=options.key||auto.exeKeySync(reader.root,exe);
  if(known)bindKey(s,known);
- else auto.exeKey(reader.root,exe).then(k=>{if(live!==s||!k)return;bindKey(s,k);applyLayer(s);}).catch(()=>{});
+ else{/* a hash that cannot be made: the profile is settled as it is (core/hook-native.cjs exeHashed) */const failed=()=>{if(live===s)reader.gal?.hooks?.exeHashed?.('');};
+  auto.exeKey(reader.root,exe).then(k=>{if(live!==s)return;if(!k)return failed();bindKey(s,k);applyLayer(s);}).catch(failed);}
  return s;}
-function bindKey(s,key){const {reader}=s;s.key=key;s.user=require('./engine-options.cjs').layer(reader.root,key);const script=require('./original-text.cjs').contributionScript(reader.root,s.exe,reader.gameId);s.script=script;s.prints={exe:key,script};s.confirmedPresentation=require('./presentation.cjs').read(reader.root,key,script);s.stored=auto.load(reader.root,key,script);
+function bindKey(s,key){const {reader}=s;s.key=key;reader.gal?.hooks?.exeHashed?.(key);s.user=require('./engine-options.cjs').layer(reader.root,key);const script=require('./original-text.cjs').contributionScript(reader.root,s.exe,reader.gameId);s.script=script;s.prints={exe:key,script};s.confirmedPresentation=require('./presentation.cjs').read(reader.root,key,script);s.stored=auto.load(reader.root,key,script);
  const admission=auto.calibrationAdmission(s.stored,{thresholds:s.profile?.selfCheck||{}});
  if(!admission.eligible){s.stored=null;s.calibrationPending=admission.missing;hookTrace(reader,'selfCheck calibration pending key='+key+' missing='+admission.missing.join(','));reader.logVisibility?.({type:'layoutDiagnostic',kind:'selfCheck',what:'calibrationPending',key,reason:'观测不足，等待重新校准',missing:admission.missing});}
  s.calibrated=!!s.stored;if(s.stored)s.check.recording=null;
