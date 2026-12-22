@@ -1272,7 +1272,7 @@ class HookNative{
   this.trace('choice locate round='+round+' options='+JSON.stringify(this.choiceOptions));
   this.locateChoices(this.choiceDisplayOptions,!!group);
  }
- choiceBoxes(m){if(process.env.MEGULIT_HOOK_RECORD)try{fs.appendFileSync(process.env.MEGULIT_HOOK_RECORD,JSON.stringify({t:this.now(),m:{...m,type:'hookChoiceBoxes'}})+'\n');}catch{}const n=v=>Number.isFinite(Number(v))?Math.round(Number(v)):0,items=(Array.isArray(m.items)?m.items:[]).filter(i=>i&&typeof i.text==='string').slice(0,12).map(i=>({text:i.text.slice(0,320),x0:n(i.x0),y0:n(i.y0),x1:n(i.x1),y1:n(i.y1)}));
+ choiceBoxes(m){if(process.env.MEGULIT_HOOK_RECORD)try{fs.appendFileSync(process.env.MEGULIT_HOOK_RECORD,JSON.stringify({t:this.now(),m:{...m,type:'hookChoiceBoxes'}})+'\n');}catch{}const n=v=>Number.isFinite(Number(v))?Math.round(Number(v)):0,items=(Array.isArray(m.items)?m.items:[]).filter(i=>i&&typeof i.text==='string').slice(0,12).map(i=>({text:i.text.slice(0,320),x0:n(i.x0),y0:n(i.y0),x1:n(i.x1),y1:n(i.y1),/* the option's own box, when the engine said it (OverlayPlacement.ownRow) */...(Array.isArray(i.row)&&i.row.length===4&&i.row.every(Number.isFinite)?{row:i.row.map(n)}:{})}));
   this.trace('choice ocr '+String(m.status||'')+' found='+items.length+' boxes='+JSON.stringify(items.map(i=>[i.text,i.x0,i.y0,i.x1,i.y1]))+' missed='+JSON.stringify(m.missed||[])+' screen='+m.sw+'x'+m.sh+' rows='+JSON.stringify(m.rows||[]));
   if(!this.choiceOptions||this.state.hookChoices?.buttonGeometry)return;
   const scriptGroup=this.state.hookChoices?.scriptGroup===true;

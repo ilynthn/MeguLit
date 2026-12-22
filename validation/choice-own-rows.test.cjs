@@ -15,13 +15,17 @@ const RECORDS=['ToMe_CHARS engine=rpgm line=2 hidden=1 sw=1280 sh=720 vx=0 vy=0 
  'ToMe_CHARS engine=rpgm line=2 hidden=1 sw=1280 sh=720 vx=0 vy=0 vw=1280 vh=720 n=4 rects=1047.91,490,32,32;1079.91,490,21.56,32;1101.47,490,20.34,32;1121.81,490,20.34,32 role=choice id=W1:1 box=1041.91,486,220,36 sel=1 text=今はいい'];
 const ROWS=[[1042,450,1262,486],[1042,486,1262,522]];
 
+/* the kernel's way: the page's records -> web-ui-text (the options and their boxes) -> OverlayPlacement.extras -> placeChoiceBoxes ->
+   HookNative.choiceBoxes -> the reader's hookChoices */
 function choices(){
- const sent=[],placement=new OverlayPlacement({send:m=>sent.push(m)}),profile=Profiles.profileFor({engine:'rpgmaker'});
+ const sent=[],placement=new OverlayPlacement({send:m=>sent.push(m)}),profile=Profiles.profileFor({engine:'rpgmaker'});let shown=null;
  placement.on=true;placement.client=[1280,720];placement.profile=profile;
- const hook=Object.assign(Object.create(HookNative.prototype),{state:{},profile,gameProfile:profile,textPathActive:true,drawLog(){},engineDrawLine(){},nativeLineRuby(){},now:()=>1,
+ const hook=Object.assign(Object.create(HookNative.prototype),{state:{},profile,gameProfile:profile,textPathActive:true,drawLog(){},engineDrawLine(){},nativeLineRuby(){},trace(){},now:()=>1,
+  notify:o=>{if(o&&'hookChoices' in o){shown=o.hookChoices;hook.state={...hook.state,hookChoices:o.hookChoices};}},
   emit:m=>{if(m.type==='hookGlyphExtra')placement.extras(hook.state.hookGlyphExtras);else if(m.type!=='hookDrawUi')placement.hook(m);}});
+ placement.send=m=>{sent.push(m);if(m.type==='placeChoiceBoxes'&&m.items.length)HookNative.prototype.choiceBoxes.call(hook,m);};
  for(const l of RECORDS)HookNative.prototype.charRects.call(hook,l);
- return sent.filter(m=>m.type==='placeChoiceBoxes').at(-1);
+ return shown;
 }
 
 test('an option the page reports with its own box reaches the choice overlay with that box',()=>{
