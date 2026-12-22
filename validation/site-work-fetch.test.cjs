@@ -2,7 +2,7 @@
 'use strict';
 require('./helpers/source-fixture.cjs');
 /* 2026-12-19 店主实测（测试包 fb-3a8a89b73）：
-   - 首页「下载」弹窗里点鲲 Galgame 的结果，弹出来的是网页一样的目录；要点了就在后台直接下载，用原生下载进度，不露网页、不跳浏览器。
+   - 首页「下载」弹窗里点示例站丙的结果，弹出来的是网页一样的目录；要点了就在后台直接下载，用原生下载进度，不露网页、不跳浏览器。
      规则能读的站上的作品页（site-rules.cjs route）：服务在后台读这部的资源，挑所在那一栏（生肉 / 中文）的、本体而不是补丁的，第一个文件进下载队列；
      网盘只肯在自己页面上给文件的（要账号）报 HOSTED_ACCOUNT，不去开那个网页。
    - 常用下载站里点 board-c-alt.invalid 显示「连不上服务器」。根因：后台浏览器一次只读一页，前面的聚合搜索还在读时，连接测试的 20 秒就在排队里耗完了，
@@ -17,7 +17,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const crypt = (action, value) => action === 'seal' ? Buffer.from(value).toString('base64') : Buffer.from(value, 'base64').toString();
 const temp = t => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'site-work-fetch-')); t.after(() => fs.rmSync(dir, { recursive:true, force:true, maxRetries:10, retryDelay:200 })); return dir; };
 
-/* a background session that answers kungal's list page; a page on busy.example takes `busy` ms (another site's read in front) */
+/* a background session that answers board-c's list page; a page on busy.example takes `busy` ms (another site's read in front) */
 function fakeSession(busy) {
   let at = '';
   return { exited:() => false, onExit() {}, close:async () => {}, restoreCookies:async () => {},
@@ -30,7 +30,7 @@ function fakeSession(busy) {
     } };
 }
 
-test('常用下载站：前面的读页占着后台浏览器超过 20 秒，kungal 的连接测试照样连上，不报连不上服务器', { timeout:120000 }, async t => {
+test('常用下载站：前面的读页占着后台浏览器超过 20 秒，board-c 的连接测试照样连上，不报连不上服务器', { timeout:120000 }, async t => {
   const root = temp(t);
   const browser = new SiteBrowser(root, { start:async () => fakeSession(21000), binary:() => 'edge', downloads:false, fail:code => Error('HOSTED_' + code) });
   const games = new RemoteGames(root, { crypt, browser });
@@ -53,7 +53,7 @@ test('作品页结果：后台挑资源进下载队列，按所在那一栏挑�
   const contents = { '/39/aaaaaaa2':[{ path:'/39/aaaaaaa2/f0', name:'tsukiotsu.7z', dir:false, kind:'archive' }],
     '/39/aaaaaaa3':[{ path:'/39/aaaaaaa3/page', name:'pan.example', dir:false, kind:'page' }] };
   const listed = [];
-  const open = async () => ({ site:'kungal', browser:true, async *list(key) { listed.push(key); yield* key === '/39' ? resources : contents[key] || []; } });
+  const open = async () => ({ site:'board-c', browser:true, async *list(key) { listed.push(key); yield* key === '/39' ? resources : contents[key] || []; } });
   const games = new RemoteGames(root, { crypt, open });
   const started = [];
   games.downloads.start = (libraryId, key, options) => { started.push({ key, install:options.install, work:options.work }); return { id:'job-' + started.length }; };

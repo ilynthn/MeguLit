@@ -30,9 +30,9 @@ const PAGE = `(async () => {
         case 'sites': return { sites:[], accepted:ok };
         case 'sites_consent': ok = req.accepted; return { accepted:ok };
         case 'search': return req.query ? { cursor:'c2', items:[
-            { site:'shinnku', libraryId:'s1', path:'/g/a-ja.7z', title:'千恋＊万花', version:'original', language:'ja', size:6.2e9, volumes:3, workId:'v19073' },
-            { site:'moyu', libraryId:'s2', path:'/g/a-zh.7z', title:'千恋＊万花', version:'chinese', language:'zh', size:6.4e9, workId:'v19073' }], errors:[], done:false }
-          : { items:[{ site:'shinnku', libraryId:'s1', path:'/g/b.7z', title:'サノバウィッチ', version:'steam', language:'ja', size:4e9, workId:'v16044' }], errors:[{ site:'touchgal', code:'HOSTED_NETWORK' }], done:true };
+            { site:'files-a', libraryId:'s1', path:'/g/a-ja.7z', title:'千恋＊万花', version:'original', language:'ja', size:6.2e9, volumes:3, workId:'v19073' },
+            { site:'files-d', libraryId:'s2', path:'/g/a-zh.7z', title:'千恋＊万花', version:'chinese', language:'zh', size:6.4e9, workId:'v19073' }], errors:[], done:false }
+          : { items:[{ site:'files-a', libraryId:'s1', path:'/g/b.7z', title:'サノバウィッチ', version:'steam', language:'ja', size:4e9, workId:'v16044' }], errors:[{ site:'board-b', code:'HOSTED_NETWORK' }], done:true };
         case 'detail': return { description:'穂織の町に伝わる神刀を抜いてしまった少年の物語。', files:[{ name:'a-ja.part1.rar', size:2e9 }, { name:'a-ja.part2.rar', size:2e9 }] };
         case 'install': jobs.push({ id:'new', name:'a-ja.7z', libraryId:req.libraryId, path:req.path, status:'downloading', received:0, total:6.2e9 }); return { id:'new' };
       }

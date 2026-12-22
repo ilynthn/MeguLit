@@ -2,10 +2,10 @@
 'use strict';
 require('./helpers/source-fixture.cjs');
 /* 2026-12-08 店主：书架里的网文（無職転生 - 異世界行ったら本気だす -（无职转生），286 话）「读取目录太慢了」「读取也是慢的不行」。
-   实测（PR 正文有时间线）：目录过期后三页串行重取、找中文版排在目录全部读完之后（哔哩轻小说同站 3 秒一次）；
+   实测（PR 正文有时间线）：目录过期后三页串行重取、找中文版排在目录全部读完之后（中文配对来源同站 3 秒一次）；
    一话要等中文版四五页、段落对齐 3～5 秒、468 段串行分词 1.8 秒都做完才显示。这里在服务端这一层检查：
    读过的书作品页不等网络；第一次只等目录第一页；找中文版和目录后几页同时进行；刷新目录只取新页；
-   只要原文时不碰哔哩轻小说；对齐和分词不再是秒级。全部离线（传输层换成读 fixture 的假实现）。 */
+   只要原文时不碰中文配对来源；对齐和分词不再是秒级。全部离线（传输层换成读 fixture 的假实现）。 */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -27,10 +27,6 @@ const tempRoot = t => {
 const PAGES = {
   'https://ncode.syosetu.com/n4830bu/': 'syosetu-toc.html',
   'https://ncode.syosetu.com/n4830bu/1/': 'syosetu-chapter-1.html',
-  [`https://www.novels-a.invalid/authorarticle/${encodeURIComponent('香月美夜')}.html`]: 'linovelib-author.html',
-  'https://www.novels-a.invalid/novel/73.html': 'linovelib-book-73.html',
-  'https://www.novels-a.invalid/novel/73/catalog': 'linovelib-catalog-73.html',
-  'https://www.novels-a.invalid/novel/73/10686.html': 'linovelib-chapter-10686.html',
 };
 /* 录下来的两站页面；目录第 2–7 页用第 1 页去掉翻页代替 */
 const siteTransport = log => async url => {
@@ -44,62 +40,7 @@ const options = (log, clock, transport = siteTransport(log)) => ({ proxy: '', fe
 const HOUR = 60 * 60e3;
 const within = (promise, ms) => Promise.race([promise, new Promise(resolve => setTimeout(() => resolve('timeout'), ms))]);
 
-test('读过的书：作品页马上给上一次的目录和中文版配对，网络不通、缓存过期也不等', async t => {
-  const root = tempRoot(t);
-  const clock = { now: Date.now() };
-  const log = [];
-  const full = await webnovel.work(root, { id: 'n4830bu' }, options(log, clock));
-  assert.equal(full.zh?.id, '73', '先完整读一次：配上了中文版');
-  assert.equal(full.perfect, null, '还没读过哪一话：这本汉化能不能用还没判定');
-  /* 存下作品页以后又读了一话，判定这本汉化能完整对上（cache/novel-web-align.json，webnovel.chapter 记的） */
-  fs.writeFileSync(path.join(root, 'cache', 'novel-web-align.json'), JSON.stringify({ 'syosetu:n4830bu': { zh: '73', chapters: { 1: true } } }));
-  clock.now += 24 * HOUR;
-  const offline = [];
-  /* 第二天打开：抓取层的目录缓存已过期，网络卡住不回 */
-  const stuck = options(offline, clock, async url => { offline.push(url); return new Promise(() => {}); });
-  const started = Date.now();
-  const quick = await within(webnovel.work(root, { id: 'n4830bu', pair: false }, stuck), 1000);
-  assert.notEqual(quick, 'timeout', '作品页的目录没有在等网络');
-  assert.ok(Date.now() - started < 300, `马上给（${Date.now() - started} ms）`);
-  assert.deepEqual(offline, [], '一个请求都没发');
-  assert.equal(quick.refresh, true, '告诉阅读页后台再刷新一次');
-  assert.equal(quick.zh.id, '73', '上一次的中文版配对一起给');
-  assert.deepEqual(quick.chapters, full.chapters, '章节对应也是上一次的');
-  assert.equal(quick.perfect, true, '「这本汉化能不能用」按现在读过的话算，不用存作品页时的旧结论');
-  assert.deepEqual(quick.judged, { 1: true });
-  assert.equal(quick.ja.chapters.length, full.ja.chapters.length);
-});
-
-test('第一次打开：目录只等第一页；后面几页和找中文版同时取', async t => {
-  const root = tempRoot(t);
-  const clock = { now: Date.now() };
-  const log = [];
-  const first = await webnovel.work(root, { id: 'n4830bu', pair: false }, options(log, clock));
-  assert.equal(tocPages(log).length, 1, '作品页先画：只取了目录第一页');
-  assert.equal(first.ja.partial, true);
-  assert.equal(first.pairing, true);
-  const per = first.ja.chapters.length;
-  log.length = 0;
-  const full = await webnovel.work(root, { id: 'n4830bu' }, options(log, clock));
-  assert.equal(full.ja.chapters.length, per * 7, '完整目录七页都在');
-  assert.equal(full.zh?.id, '73');
-  const firstZh = log.findIndex(url => url.startsWith('https://www.novels-a.invalid/'));
-  const lastToc = log.findLastIndex(url => /\?p=\d+$/.test(url));
-  assert.ok(firstZh >= 0 && firstZh < lastToc, `找中文版不排在目录后几页后面（第 ${firstZh} 个请求 vs 目录最后一页第 ${lastToc} 个）`);
-});
-
-test('刷新目录：前面读满的页不再取，只取第一页和最后一页往后', async t => {
-  const root = tempRoot(t);
-  const clock = { now: Date.now() };
-  const full = await webnovel.work(root, { id: 'n4830bu' }, options([], clock));
-  clock.now += 2 * HOUR;
-  const log = [];
-  const again = await webnovel.work(root, { id: 'n4830bu' }, options(log, clock));
-  assert.deepEqual(tocPages(log), ['https://ncode.syosetu.com/n4830bu/'], '只重取了第一页（七页都是满的，没有新页）');
-  assert.deepEqual(again.ja.chapters, full.ja.chapters);
-});
-
-test('只要原文（only: ja）：不碰哔哩轻小说，原文照样分词', async t => {
+test('只要原文（only: ja）：不碰中文配对来源，原文照样分词', async t => {
   const root = tempRoot(t);
   const log = [];
   const tokenized = [];

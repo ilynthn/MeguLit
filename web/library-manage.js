@@ -554,7 +554,7 @@ export function createManageView(env) {
       + chipHTML + (searching && !entries.length ? `<h3 class="lm-section-head lm-local-head lm-local-none"><span>${esc(w.notInLibrary(query))}</span></h3>` : searching ? `<h3 class="lm-section-head lm-local-head"><span>${esc(w.inLibrary)}</span><small>${count}</small></h3><div class="lm-local-list">` : '') + (prefs.layout === 'rows' && entries.length ? head : '')
       + (kindView ? `<div class="lbv-host">${kindView.html(kindItems, { esc, locale, stacks, standalone: env.standalone?.() })}</div>` : entries.length ? body : searching ? '' : `<p class="lm-empty lm-empty-main">${esc(narrowed ? env.noResults() : w.empty)}</p>`)
       + (searching && entries.length ? '</div>' : '')
-      /* 在线结果（SearchGal、下载站、书源，library-online.js 并发搜）放在本地结果后面那一格 */
+      /* 在线结果（聚合搜索和其他在线来源，library-online.js 并发搜）放在本地结果后面那一格 */
       + '<div class="lm-online"></div>';
     /* 库里一部都没有（不是筛空了）：不画空货架和空工具条，给两个入口 */
     const emptyHTML = `<div class="lm-empty-lib"><h2>${esc(w.emptyLibrary)}</h2><p>${esc(w.emptyHint)}</p><span><button type="button" class="mg-btn-primary" data-add-kind="game">${svg(ICON.spark)}<span>${esc(w.addGameShort)}</span></button><button type="button" class="mg-btn" data-add-kind="book">${svg(ICON.down)}<span>${esc(w.addBookShort)}</span></button></span></div>`;

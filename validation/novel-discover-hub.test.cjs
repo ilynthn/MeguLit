@@ -37,8 +37,8 @@ const api = async (action, params = {}) => {
   if (action === 'novel_website_sources') return { sites: [] };
   if (['novel_discover', 'novel_search'].includes(action) && params.source === 'book-site') return { provider: 'syosetu', catalog: true, books: works };
   if (action === 'novel_discover' || action === 'novel_search') return { provider: 'bangumi', catalog: true, books: [{ id: 'c1', title: 'キノの旅', author: '時雨沢恵一', japanese: true, year: 2000 }] };
-  if (action === 'novel_web_search') return params.source === 'linovelib'
-    ? { items: [], searchUrl: 'https://www.novels-a.invalid/S6/?searchkey=' + encodeURIComponent(params.keyword) }
+  if (action === 'novel_web_search') return params.source === 'reader-a'
+    ? { items: [], searchUrl: 'https://www.novels-a.invalid/search?q=' + encodeURIComponent(params.keyword) }
     : { items: works.map(item => ({ ...item, shelfId: onShelf.get(item.id) || '' })) };
   if (action === 'novel_web_work') { const item = works.find(entry => entry.id === params.id);
     return { ja: { source: 'syosetu', id: item.id, title: item.title, author: item.author, chapters, url: '' }, zh: null, candidates: [], chapters: [], manual: false, shelfId: onShelf.get(item.id) || '', ...(params.pair === false ? { pairing: true } : {}) }; }
@@ -104,7 +104,7 @@ test('发现页列出各来源；网文能加入书架并记进度', { skip: !ed
     await openDiscover(locale);
     names[locale] = (await sources()).map(([, name, hint]) => [name, hint]);
   }
-  /* 2026-12-06 店主：哔哩轻小说是用来配对的，不是给用户搜的，不单独列来源 */
+  /* 2026-12-06 店主：中文配对来源是用来配对的，不是给用户搜的，不单独列来源 */
   assert.deepEqual(names.zh, [['图书目录', '搜书名、作者或 ISBN'], ['排行', '小说家吧榜单、青空文庫、少年ジャンプ＋'], ['成为小说家吧', '搜日文原作，自动配中文版'], ['我的书库', '浏览和搜索自建书库']]);
   assert.deepEqual(names.ja, [['書籍カタログ', '書名・著者・ISBN で検索'], ['ランキング', 'なろうのランキング、青空文庫、少年ジャンプ＋'], ['小説家になろう', '原作を検索、中国語版を自動で対応付け'], ['マイライブラリ', '自分の書庫を閲覧・検索']]);
   assert.deepEqual(names.en, [['Book catalog', 'Search title, author or ISBN'], ['Rankings', 'Syosetu charts, Aozora Bunko, Shōnen Jump+'], ['Syosetu', 'Japanese originals, Chinese paired for you'], ['My libraries', 'Browse your own libraries']]);
@@ -186,9 +186,9 @@ test('发现页列出各来源；网文能加入书架并记进度', { skip: !ed
   await openDiscover('zh');
   assert.deepEqual((await sources()).filter(([, , , checked]) => checked).map(([id]) => id), ['syosetu'], '上次选的来源还在');
 
-  /* 以前选过「哔哩轻小说」来源的人：回到第一个来源，不再出现哔哩搜索 */
-  await run('localStorage.setItem("megulit-novel-hub", "linovelib"); return true;');
+  /* 以前选过「中文配对来源」来源的人：回到第一个来源，不再出现配对来源搜索 */
+  await run('localStorage.setItem("megulit-novel-hub", "reader-a"); return true;');
   await openDiscover('zh');
   assert.deepEqual((await sources()).filter(([, , , checked]) => checked).map(([id]) => id), ['catalog']);
-  assert.equal(await run('return document.querySelector(".nv-hub-sources input[value=linovelib]");'), null);
+  assert.equal(await run('return document.querySelector(".nv-hub-sources input[value=reader-a]");'), null);
 });

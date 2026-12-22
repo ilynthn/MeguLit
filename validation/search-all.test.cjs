@@ -13,7 +13,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 test('search-all：同时开始、各自交结果、失败只报自己、只搜最后那次、后注册的来源加入、按种类筛', async () => {
   const { createSearchAll, registerSearchProvider, searchProviders } = await load();
-  assert.deepEqual(searchProviders('games').map(p => p.id), ['searchgal', 'site-index'], '内置：SearchGal 和已接入的下载站');
+  assert.deepEqual(searchProviders('games').map(p => p.id), ['searchgal', 'site-index'], '内置：聚合搜索和已接入的下载站');
   const started = [], log = [];
   const provider = (id, kind, ms, { fail = false } = {}) => ({ id, kind, name: id, search: async (query, { signal, emit }) => {
     started.push([id, query, Date.now()]);

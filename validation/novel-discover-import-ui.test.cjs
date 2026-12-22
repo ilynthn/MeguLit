@@ -130,7 +130,7 @@ test('发现书页：导入书架 → 确认 → 进书架在 MeguLit 里读；�
   await openCatalogBook(0);
   await shot('after-book-page');
 
-  /* 2026-12-15 店主：书架的网页也做成 shinnku 那样直接浏览，不显示网页。「原站书页」在书架里读成目录，点一话读成正文和上下页；
+  /* 2026-12-15 店主：书架的网页也做成 files-a 那样直接浏览，不显示网页。「原站书页」在书架里读成目录，点一话读成正文和上下页；
      既不开系统浏览器，也不开 MeguLit 的网页窗口（novel_page_open / novel_source_open / open_source 一次都没有） */
   await run('document.querySelector("[data-source-original]").click(); return true;');
   assert.deepEqual(await run('return calls.filter(([action]) => action === "open_source" || action === "novel_source_open").map(([action]) => action);'), [], '点原站书页应留在书架，不能交给外部浏览器');
