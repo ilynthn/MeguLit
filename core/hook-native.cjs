@@ -84,10 +84,12 @@ const SCRIPT_PAGE_ROW=Symbol('script page row');
 /* 2026-12-22 (TRUE REMEMBRANCE: 「…………」 and 「ガタン、」 stand in no row the offline script reader found, so the lines the game had just
    drawn in its own message layer were dropped and the box stayed empty). A script read offline is never complete; a line the engine
    reports drawing in its message layer is dialogue whether or not the script knows it. Text the script knows as a choice, a name or
-   a UI string is still refused. */
+   a UI string is still refused. Only where the engine's own report is the line (source.drawnPieces): in every other game a line the
+   script does not know is refused as before, unless the selected stream carried it (a system message drawn in the message layer,
+   「セーブしました。」, is not dialogue there). */
 const DrawnPieces=require('./drawn-pieces.cjs');
 const ENGINE_DRAW=Symbol('drawn by the engine message layer');
-const drawnBody=(engine,authority)=>authority===ENGINE_DRAW||engine==='krkr'||engine==='renpy';
+const drawnBody=(profile,authority)=>authority===ENGINE_DRAW&&Profiles.get(profile,'source.drawnPieces',false)===true;
 const MATCHED_WINDOW=Symbol('matched script window');
 /* E305 full-screen (NVL) games whose engine reports no line positions or page turns (魔法使いの夜 / WITCH ON THE HOLY NIGHT,
    HuneX, LunaHook typemoon): their lines go out as engine 'nvl', and the reader stacks each one under the last inside
@@ -2096,7 +2098,7 @@ class HookNative{
    const {accepts,isBody}=require('./script-line-sync.cjs');
    const observedOption=!isBody(row)&&this.semanticPartialLabels?.has(HookNative.flat(text));
    if(reading&&row?.kind==='choice')this.showScriptOptions([text]);
-   if(observedOption||!accepts(row,false,selected||drawnBody(engine,authority))){
+   if(observedOption||!accepts(row,false,selected||drawnBody(this.profile,authority))){
     this.notify({hookObservationKind:row?.kind||(observedOption?'choice':'unknown')});return;
    }
    if(row)text=row.text;

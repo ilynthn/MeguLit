@@ -443,6 +443,29 @@ async function detailPage(t,check){
  }finally{await browser.close();}
 }
 
+/* 2026-12-22 a KiriKiri game no seed knows runs with the engine file's advice (layer engine-uncalibrated), the backlog signal among it.
+   That signal is the key the old 回想 switch used; advice alone is not a switch the player turned on. */
+test('KiriKiri, a game nobody calibrated: the advised backlog signal does not show as the 回想 switch; once set, the row is the player\'s',async t=>{
+ const {root,games}=library();t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const ED=require('../core/engine-draw.cjs'),game=games.kirikiri,key=await auto.exeKey(root,game.executable);
+ const running=()=>Profiles.profileFor({engine:game.engine,exe:game.executable,exeSha256:key,user:options.layer(root,key)});
+ const wire=()=>ED.krkrControlText(ED.settings(running()));
+ assert.ok(running().layers.split('+').includes('engine-uncalibrated'));assert.match(wire(),/#backlog/);assert.doesNotMatch(wire(),/#krkrhistory/);
+ const rows=r=>r.options.map(o=>[o.id,o.on]);
+ assert.deepEqual(rows(await options.read(root,game)),[['name',false],['choice',false],['log',false]]);
+ assert.equal(options.load(root,key),null,'looking at the page stores nothing');
+ /* another row leaves the advice as it is */
+ assert.deepEqual(rows(await options.save(root,game,{name:true})),[['name',true],['choice',false],['log',false]]);assert.match(wire(),/#backlog/);
+ /* the row, as from an old switch: on = the rows and the signal, off = neither */
+ assert.deepEqual(rows(await options.save(root,game,{log:true})),[['name',true],['choice',false],['log',true]]);
+ assert.match(wire(),/#backlog/);assert.match(wire(),/#krkrhistory/);
+ assert.deepEqual(rows(await options.save(root,game,{log:false})),[['name',true],['choice',false],['log',false]]);
+ assert.doesNotMatch(wire(),/#backlog|#krkrhistory/);
+ /* the player's own old switch is still shown as on */
+ fs.writeFileSync(path.join(options.dir(root),key+'.json'),JSON.stringify({schema:1,engine:'kirikiri',settings:{draw:{backlogSignal:true}}}));
+ assert.deepEqual(rows(await options.read(root,game)),[['name',false],['choice',false],['log',true]]);
+});
+
 test('KiriKiri settings show an old backlog signal and allow turning it off without granting row hiding',t=>
  detailPage(t,async({page,games,root,ready,scroll,shot})=>{
   const ED=require('../core/engine-draw.cjs'),game=games.kirikiri,key=await auto.exeKey(root,game.executable);

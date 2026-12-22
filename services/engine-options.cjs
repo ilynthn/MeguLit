@@ -96,6 +96,15 @@ function optionsFor(game){
  return {engine,list:ENGINES[engine]||[]};
 }
 async function keyOf(root,game){return auto.exeKey(root,game.executable);}
+/* 2026-12-22 the engine file's advice for a game nobody calibrated (core/profiles/engines/kirikiri.cjs `uncalibrated`) asks KiriKiri for
+   its backlog signal. The old 回想 switch was that same key, set by the player or by a diff; advice alone is not a switch anybody
+   turned on, so the row shows off until the player turns it on. Once the player sets the row, it is the player's: saving goes on
+   from the running profile, as it does from an old switch (on = the rows and the signal, off = neither). */
+function unadvised(profile){
+ if(profile.draw?.backlogSignal!==true||!profile.layers.split('+').includes('engine-uncalibrated')||
+    Object.hasOwn(profile.application?.values||{},'draw.backlogSignal'))return profile;
+ return {...profile,draw:{...profile.draw,backlogSignal:false}};
+}
 /* the profile this game runs with as far as the library knows (engine layer, built-in Seed of this exe), the user layer on top */
 function effective(game,key,user){
  const profile=Profiles.profileFor({engine:game.engine,exe:game.executable,title:game.title,exeSha256:key,user:user||undefined});
@@ -106,7 +115,7 @@ function missingWindow(engine,game){return ['advhd','catsystem2'].includes(engin
 /* {engine, options:[{id, on, name}]}; an engine without switches has options [] */
 async function read(root,game){const {engine,list}=optionsFor(game);if(!list.length)return {engine,options:[]};
  if(missingWindow(engine,game))return {engine,options:[],missingWindow:true};
- const key=await keyOf(root,game),profile=effective(game,key,layer(root,key));
+ const key=await keyOf(root,game),profile=unadvised(effective(game,key,layer(root,key)));
  return {engine,options:list.filter(([, ,supported])=>!supported||supported(profile.draw)).map(([id,rule])=>({id,on:rule.read(profile[rule.group||'draw']),name:NAMED.has(id)}))};}
 
 /* values {id: bool}: only this engine's switches; the stored layer keeps its other keys */
