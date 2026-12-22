@@ -495,7 +495,7 @@ async function startGame(id,button,force=false,retryChoice=null){
  let choice=retryChoice;
  if(!choice){
   launchInFlight=true;
-  try{choice=await chooseLaunch({id,api,modal,locale,esc,force});}
+  try{const game=model.games.find(g=>g.id===id);choice=await chooseLaunch({id,api,modal,locale,esc,force,embed:game?embedStatus(game,locale).kind:''});}
   catch(error){toast(launchReason(error.message||error,locale)||errorMessage(error));return;}
   finally{launchInFlight=false;}
  }

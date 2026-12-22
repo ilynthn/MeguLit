@@ -173,7 +173,7 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
  window.addEventListener('focus',refreshZero);void refreshZero(true);
  const menu=kind=>main.querySelector('[data-dh-menu="'+kind+'"] .dh-pop');
  if(modal&&launchButton)mountLaunchMenu(menu('settings'),{button:launchButton,id,locale,onLaunch,icon});
- const offLaunch=modal&&mountLaunchSettings({host:menu('settings'),id,api,modal,locale,esc,icon,toast});
+ const offLaunch=modal&&mountLaunchSettings({host:menu('settings'),id,api,modal,locale,esc,icon,toast,embed:embed.kind});
  /* 多语言学习 E: the right column says when this game asked for a language its folder lacks, and shows that script's download */
  let offStudySource=null;import('./study-language-source.js').then(m=>{if(!disposed)offStudySource=m.mountStudySourceCard({main,id,api,locale,esc,toast});}).catch(()=>{});
  const target=main.querySelector('.game-detail-content'),row=(title,value)=>`<div class="detail-info-row"><span>${title}</span><span>${esc(Array.isArray(value)?value.join(' / '):value||'—')}</span></div>`;
