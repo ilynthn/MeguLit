@@ -54,12 +54,13 @@ const HOOK_RETRY_MAX=6,HOOK_ATTACH_GRACE_MS=45000,OCR_LINE_SETTLE_MS=500,OCR_LIN
 const OCR_NOTICE=Symbol('confirmed OCR notice');
 /* the game a profile was set for (setProfile): its process id and start time */
 const targetOf=t=>t?t.pid+'|'+t.started:'';
-/* the exe hash step of the game being played (exeHashed): its hash, or '' when it failed; null before it has a result or for another game */
-const hashOf=hook=>hook.exeHash&&hook.target&&hook.exeHash.target===targetOf(hook.target)?hook.exeHash.key:null;
-/* settled: set for this game, and one that carries an engine file's advice for an uncalibrated game was made with the exe hash, or the
-   hash step failed (no seed or calibration can know the game by its hash: nothing more will come) */
-function profileSettled(hook){const p=hook.profile;if(!p||!hook.target||hook.profileTarget!==targetOf(hook.target))return false;
- return !!p.exeSha256||hashOf(hook)===''||!String(p.layers||'').split('+').includes('engine-uncalibrated');}
+/* what this run has learned about the game being played (HookNative runFact): engine, the engine the hook named; hash, the exe hash
+   step's result ('' when it failed). Another game's facts do not count. */
+const factsOf=hook=>hook.runFacts&&hook.runFacts.target===targetOf(hook.target)?hook.runFacts:{};
+/* settled: set for this game, its engine known (the library's, or the one the hook named), and the exe hash step done: the profile was
+   made with its hash, or the step failed (no seed or calibration can know the game by its hash then). Nothing later can change it. */
+function profileSettled(hook){const p=hook.profile,{hash}=factsOf(hook);if(!p||!hook.target||hook.profileTarget!==targetOf(hook.target))return false;
+ return !!p.engine&&p.engine!=='unknown'&&(hash===''||!!hash&&p.exeSha256===hash);}
 const SKIP_BURST_GAP_MS=300,SKIP_BURST_SETTLE_MS=400,SKIP_BURST_MAX_HOLD_MS=800;
 const QUOTE_OPEN='「『（(',QUOTE_CLOSE='」』）)';
 function splitSpeaker(raw,known){const s=String(raw||'');const t=s.replace(/^[\s　]+/,'');if(!t)return {name:'',text:s};
@@ -188,8 +189,8 @@ class HookNative{
   if(this.profile?.draw?.krkrAnyPackage===true)profile.krkrAnyPackage=true;
   if(this.profile?.draw?.krkrStdcall===true)profile.krkrStdcall=true;
   /* 2026-12-22 HookBridge makes its one-time KiriKiri choices (krkrAnyPackage, krkrStdcall: native/HookBridge.cs KrkrText) only once the
-     profile is settled: it was set for this game, and one that carries an engine file's advice for an uncalibrated game was made with
-     the exe hash (services/self-check-live.cjs bindKey), so a seed or a verified calibration that knows the game by that hash has had its say */
+     profile is settled (profileSettled): this game's, its engine known and its exe hash step done, so a seed or a verified calibration
+     that knows the game by that hash has had its say */
   if(profileSettled(this))profile.profileSettled=true;
   /* 2026-12-06 (WHITE ALBUM2) a stream's history is not the line on screen right after a live line of the same click (native/HookBridge.cs HistoryCurrent) */
   if(this.profile?.source?.historyAfterLive===false)profile.historyAfterLive=false;
@@ -243,12 +244,17 @@ class HookNative{
   return profile;}
  /* a game the library knows no engine for: the first page record of an engine text path (krkr -> kirikiri) adds that engine's diff */
  learnEngine(name){try{if(this.profile?.engine!=='unknown')return;const id=Profiles.engineId(name);if(!id||!Profiles.loadEngine(id))return;
-  /* with the exe hash this run already has (exeHashed), so the profile made here can be settled (profileSettled) */
-  const sha=hashOf(this);this.setProfile(Profiles.profileFor({...(this.profileInput||{}),...(sha?{exeSha256:sha}:{}),engine:id}));}catch{}}
- /* 2026-12-22 the result of this run's exe hash step (services/self-check-live.cjs start): the hash, or '' when it could not be made.
-    A failed step settles a profile that waits for it (profileSettled), so HookBridge gets the message that starts KrkrText. */
- exeHashed(key){const before=JSON.stringify(this.bridgeProfile());this.exeHash={target:targetOf(this.target),key:/^[0-9a-f]{64}$/.test(String(key||''))?String(key):''};
-  const now=this.bridgeProfile();if(this.process&&JSON.stringify(now)!==before)this.send({type:'profile',...now});}
+  this.runFact('engine',id);
+  /* the live self-check remakes the profile with its layers (services/self-check-live.cjs reprofile); without one, from the input alone */
+  if(!this.reprofile?.())this.setProfile(Profiles.profileFor(this.runInput(this.profileInput)));}catch{}}
+ /* 2026-12-22 one place for what this run learned about the game (factsOf): every remade profile (learnEngine, the self-check's
+    layers, the exe hash arriving) takes its input through runInput, so none of them drops what another one learned */
+ runFact(key,value){const target=targetOf(this.target);if(this.runFacts?.target!==target)this.runFacts={target};const before=JSON.stringify(this.bridgeProfile());
+  this.runFacts[key]=value;const now=this.bridgeProfile();if(this.process&&JSON.stringify(now)!==before)this.send({type:'profile',...now});}
+ runInput(input){const f=factsOf(this),out={...(input||{})};if(!out.engine&&f.engine)out.engine=f.engine;if(f.hash)out.exeSha256=f.hash;return out;}
+ /* the result of this run's exe hash step (services/self-check-live.cjs start): the hash, or '' when it could not be made. A failed
+    step settles the profile as it is (profileSettled), so HookBridge gets the message that starts KrkrText. */
+ exeHashed(key){this.runFact('hash',/^[0-9a-f]{64}$/.test(String(key||''))?String(key):'');}
  notify(v){
   // Clears and side streams can bypass emitSource. Metadata belongs to
   // this occurrence of the line, even when the next one has the same text.
@@ -540,6 +546,8 @@ class HookNative{
    if(m.type==='hookGlyphDots'){this.glyphDots(m);this.glyphColorFlush();return;}
    if(m.type==='hookGlyphColor'){this.glyphColor(m);return;}
    /* the engine's own read flag for the sentence at its click wait: passed on as the read state of the current source */
+   /* 2026-12-22 HookBridge found a KiriKiri package (native/HookBridge.cs KrkrText): the engine, for a game the library had none for */
+   if(m.type==='hookEnginePackage'){this.learnEngine(String(m.engine||''));return;}
    if(m.type==='hookEngineRead'){if(typeof m.read==='boolean')this.emit({hookSourceRead:m.read,hookSourceReadOrigin:'engine'});return;}
    if(m.type==='hookGlyphExtra'){this.glyphExtra(m);return;}
    /* 2026-11-15 layer 4 glyph trace: where the GetGlyphOutline glyphs of the line were drawn (core/gpu-glyph-pos.cjs fills the

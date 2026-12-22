@@ -38,7 +38,8 @@ function readMode(reader,reason){try{const g=reader.gal;if(g&&!g.textEffectsHold
    gate step-down, always last so a game that broke here can always fall back). choose() still names the deciding one (reason,
    read mode, whether to calibrate). */
 function admittedStored(s){return auto.calibrationAdmission(s.stored,{thresholds:s.profile?.selfCheck||{}}).eligible?s.stored:null;}
-function profileInput(s,sh){const out={...(s.input||{})};for(const k of ['sharedGame','shared','auto','officialGame','official','officialGameRev','officialRev','sharedGameRev','sharedRev','stepDown','match','prints','verifiedLocal','verifiedLocalBase','verifiedTrialRevision','user'])delete out[k];
+/* the input with what this run learned about the game (core/hook-native.cjs runInput: the engine the hook named, the exe hash) */
+function profileInput(s,sh){const hooks=s.reader?.gal?.hooks,out=hooks?.runInput?hooks.runInput(s.input):{...(s.input||{})};for(const k of ['sharedGame','shared','auto','officialGame','official','officialGameRev','officialRev','sharedGameRev','sharedRev','stepDown','match','prints','verifiedLocal','verifiedLocalBase','verifiedTrialRevision','user'])delete out[k];
  if(/^[0-9a-f]{64}$/.test(String(s.key||'')))out.exeSha256=s.key;
  /* the relay's two layers, each official or agreed (services/auto-profile-feed.cjs layer) */
  if(sh){if(sh.torchBound && sh.capabilityStatus)out.verifiedTrialRevision=sh.version?.rev;const put=(p,field)=>{if(!p||!p.settings)return;const f=(p.source==='official'?'official':'shared')+field;out[f]=p.settings;
@@ -98,7 +99,9 @@ function start(reader,exe,profile=null,input=null,options={}){stop();profile=pro
  /* the runtime sample only with the player's consent (runtime-sample.cjs enabled, default off) */
  s.sample=require('./runtime-sample.cjs').enabled(reader.root)?new RuntimeSample({exe,engine:profile.engine,app:s.ver}):null;
  live=s;
- if(reader.gal?.hooks)reader.gal.hooks.beforeDialogue=message=>{if(live===s)seedBoundary(reader,message);};
+ if(reader.gal?.hooks){reader.gal.hooks.beforeDialogue=message=>{if(live===s)seedBoundary(reader,message);};
+  /* the hook learned the engine (core/hook-native.cjs learnEngine): the profile again, with this session's layers */
+  reader.gal.hooks.reprofile=()=>{if(live!==s)return false;applyLayer(s);return true;};}
  const known=options.key||auto.exeKeySync(reader.root,exe);
  if(known)bindKey(s,known);
  else{/* a hash that cannot be made: the profile is settled as it is (core/hook-native.cjs exeHashed) */const failed=()=>{if(live===s)reader.gal?.hooks?.exeHashed?.('');};

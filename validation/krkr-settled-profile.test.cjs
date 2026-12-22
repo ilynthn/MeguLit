@@ -21,32 +21,36 @@ test('a seed known only by the exe hash: the bridge gets no KiriKiri choice befo
  const early=Profiles.profileFor(input);assert.match(early.layers,/engine-uncalibrated/,'before the hash it looks uncalibrated');
  hook.setProfile(early,input);
  assert.deepEqual(krkr(hook.bridgeProfile()),{settled:false,anyPackage:true,stdcall:true},'not settled: HookBridge waits');
+ hook.exeHashed(version);assert.equal(hook.bridgeProfile().profileSettled,undefined,'the hash alone does not settle a profile made without it');
  const hashed=Profiles.profileFor({...input,exeSha256:version});assert.doesNotMatch(hashed.layers,/engine-uncalibrated/);
  hook.setProfile(hashed,input);
  assert.deepEqual(krkr(sent.at(-1)),{settled:true,anyPackage:false,stdcall:false},'the message that settles it carries main\'s choice');
 });
 
-test('a game no seed knows: settled with the advice once hashed; a seeded game is settled at once',t=>{
- const {hook}=rig(t),input={engine:'kirikiri',exe:EXE};
- hook.setProfile(Profiles.profileFor({...input,exeSha256:'12'.repeat(32)}),input);
- assert.deepEqual(krkr(hook.bridgeProfile()),{settled:true,anyPackage:true,stdcall:true});
- /* a seed found by its program name: no advice, nothing the hash could change */
- const senren={engine:'KiriKiri',exe:'D:/g/SenrenBanka.exe'};hook.setProfile(Profiles.profileFor(senren),senren);
- assert.deepEqual(krkr(hook.bridgeProfile()),{settled:true,anyPackage:false,stdcall:false});
+test('a game no seed knows: settled with the advice once hashed; a seed found by name also waits for the hash step',t=>{
+ {const {hook}=rig(t),input={engine:'kirikiri',exe:EXE};
+  hook.exeHashed('12'.repeat(32));hook.setProfile(Profiles.profileFor({...input,exeSha256:'12'.repeat(32)}),input);
+  assert.deepEqual(krkr(hook.bridgeProfile()),{settled:true,anyPackage:true,stdcall:true});}
+ /* a seed found by its program name: its keys are main's; a seed version the hash names could still differ, so it waits too */
+ {const {hook}=rig(t),senren={engine:'KiriKiri',exe:'D:/g/SenrenBanka.exe'};hook.setProfile(Profiles.profileFor(senren),senren);
+  assert.deepEqual(krkr(hook.bridgeProfile()),{settled:false,anyPackage:false,stdcall:false});
+  hook.exeHashed('');assert.deepEqual(krkr(hook.bridgeProfile()),{settled:true,anyPackage:false,stdcall:false});}
 });
 
 test('a profile set for the previous game does not settle the next one',t=>{
  const {hook}=rig(t),input={engine:'kirikiri',exe:EXE};
- hook.setProfile(Profiles.profileFor({...input,exeSha256:'12'.repeat(32)}),input);assert.equal(hook.bridgeProfile().profileSettled,true);
+ hook.exeHashed('12'.repeat(32));hook.setProfile(Profiles.profileFor({...input,exeSha256:'12'.repeat(32)}),input);assert.equal(hook.bridgeProfile().profileSettled,true);
  hook.target={...hook.target,pid:4343,started:'1234567890999'};
  assert.equal(hook.bridgeProfile().profileSettled,undefined);
  hook.target=null;assert.equal(hook.bridgeProfile().profileSettled,undefined);
 });
 
 /* HookBridge --self-test ProfileSelfTest runs the wait and the hand-over */
-test('HookBridge: KrkrText waits for a settled profile, and the profile message that settles it starts it',()=>{
- const hb=fs.readFileSync(path.join(__dirname,'..','native','HookBridge.cs'),'utf8');
- assert.match(hb,/string exe=BoundExe\(\);\s*if\(KrkrWaitForProfile\(bit,loader,args\)\)return;\s*\/\* draw\.krkrAnyPackage/,'the choice is made after the wait');
+test('HookBridge: only a game with a KiriKiri package waits; it names the engine, and the message that settles the profile starts KrkrText',()=>{
+ const hb=fs.readFileSync(path.join(__dirname,'..','native','HookBridge.cs'),'utf8'),hook=fs.readFileSync(path.join(__dirname,'..','core','hook-native.cjs'),'utf8');
+ /* a game that is not KiriKiri (no package by either rule) is skipped before the wait: it never depends on profileSettled */
+ assert.match(hb,/string exe=BoundExe\(\);\s*\/\*[^*]*\*\/\s*if\(exe==""\|\|!KrkrPackage\(exe\)\)\{[^}]*return;\}[\s\S]{0,400}?if\(KrkrWaitForProfile\(bit,loader,args\)\)\{Emit\(new\{type="hookEnginePackage",engine="krkr"\}\);return;\}\s*\/\* draw\.krkrAnyPackage/,'package check, then the wait that names the engine, then the choice');
+ assert.match(hook,/if\(m\.type==='hookEnginePackage'\)\{this\.learnEngine\(String\(m\.engine\|\|''\)\);return;\}/,'MeguLit learns the engine from it');
  assert.match(hb,/ProfileSettled=d!=null&&d\.TryGetValue\("profileSettled",out av\)&&true\.Equals\(av\);[^\n]*if\(ProfileSettled\)KrkrSettled\(\);/);
  assert.match(hb,/if\(ProfileSettled\|\|!KrkrWaitForProfile\("32"/,'self-test');
 });
@@ -94,3 +98,36 @@ test('learnEngine after the hash: the remade profile is settled (hash found, or 
   hook.setProfile(Profiles.profileFor(input),input);hook.exeHashed('');hook.target={...hook.target,pid:4343,started:'1234567890999'};
   hook.setProfile(Profiles.profileFor(input),input);hook.learnEngine('KiriKiri');assert.equal(hook.bridgeProfile().profileSettled,undefined);}
 });
+
+/* 2026-12-22 a library row without an engine, first launch: the self-check hashes the exe in the background while the hook names the
+   engine (HookBridge's package check, hookEnginePackage -> learnEngine). Whichever comes first, the profile the bridge is settled with
+   is KiriKiri's, with the advice for an uncalibrated game and the hash, and it is settled once: no remade profile drops what the other
+   path learned (core/hook-native.cjs runInput). */
+const KRKR={name:'krkr',id:'kirikiri',keys:p=>p.draw.krkrAnyPackage===true&&p.draw.krkrStdcall===true};
+async function firstLaunch(t,order,e=KRKR){
+ const os=require('node:os'),crypto=require('node:crypto'),root=fs.mkdtempSync(path.join(os.tmpdir(),'krkr-order-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const exe=path.join(root,'game','renamed.exe'),bytes=Buffer.from('MZ not a seeded program '+e.id+' '+order);fs.mkdirSync(path.dirname(exe));fs.writeFileSync(exe,bytes);
+ const sha=crypto.createHash('sha256').update(bytes).digest('hex');
+ const {hook,sent}=rig(t),live=require('../services/self-check-live.cjs'),input={engine:'',exe,title:'x',folder:path.dirname(exe)};t.after(()=>live.stop());
+ const reader={root,gamePid:4242,gameBirth:'1234567890123',gal:{hooks:hook,setGameProfile:(p,i)=>hook.setProfile(p,i)},logVisibility(){}};
+ /* services/reader.cjs applyGameProfile */
+ const s=live.start(reader,exe,Profiles.profileFor(input),input,{skipFeed:true});hook.setProfile(Profiles.profileFor(live.inputOf(s)),input);
+ assert.equal(hook.profile.engine,'unknown');assert.equal(hook.profile.exeSha256,'','the hash is still being made');
+ const hashed=async()=>{for(let i=0;i<200&&!s.key;i++)await new Promise(r=>setTimeout(r,10));assert.equal(s.key,sha);};
+ if(order==='engine first'){hook.learnEngine(e.name);assert.equal(hook.bridgeProfile().profileSettled,undefined,'engine known, hash not yet');await hashed();}
+ else{await hashed();assert.equal(hook.bridgeProfile().profileSettled,undefined,'hash known, engine not yet');hook.learnEngine(e.name);}
+ const p=hook.profile;
+ assert.equal(p.engine,e.id);assert.match(p.layers,/engine-uncalibrated/);assert.equal(p.exeSha256,sha);
+ assert.ok(e.keys(p),'the advice for an uncalibrated '+e.id+' game');
+ const settled=sent.filter(m=>m.profileSettled===true);
+ assert.equal(settled.length,1,'settled once');
+ assert.deepEqual(settled[0],{type:'profile',...hook.bridgeProfile()},'with this profile');
+ assert.equal(s.profile.engine,e.id,'the self-check measures over the same profile (calibration base)');
+}
+test('library without an engine: engine named first, then the hash arrives',t=>firstLaunch(t,'engine first'));
+test('library without an engine: the hash arrives first, then the engine is named',t=>firstLaunch(t,'hash first'));
+/* the same for every engine with advice for an uncalibrated game: NScripter's is read by MeguLit itself, not chosen once by the bridge,
+   but the hash arriving no longer takes the engine away from it either */
+const NSCR={name:'nscripter',id:'nscripter',keys:p=>p.draw.nscripterBody===true&&p.hide.drawsHidden===true};
+test('NScripter, library without an engine: engine named first, then the hash arrives',t=>firstLaunch(t,'engine first',NSCR));
+test('NScripter, library without an engine: the hash arrives first, then the engine is named',t=>firstLaunch(t,'hash first',NSCR));
