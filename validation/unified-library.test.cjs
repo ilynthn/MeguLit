@@ -206,6 +206,30 @@ test('库里从游戏切换到书和返回时，左栏常驻，操作行与资�
   await check('book');
 });
 
+/* 2026-12-22 后台刷新库（启动时那次、或「更多」里的刷新库）回来时库整块重画，开着的游戏详情被重新挂载，空白几帧再出来。
+   上面那条用例在 CI 上偶发 null.getBoundingClientRect 就是量到了这几帧。详情自己取数据，这部游戏的条目没变就不重新挂载 */
+test('库里开着游戏详情时后台刷新库：详情原样留着，一帧都不空白', {skip:!hasEdge,timeout:120000}, async t=>{
+  const {edge,until}=await openLibrary(t);
+  await edge.evaluate("localStorage.setItem('megulit-library-view','manage');window.__megulitTest.navigate('library');1");
+  await until("document.querySelectorAll('.lm-side .lm-item').length===4",'书与游戏就绪');
+  await edge.evaluate("document.querySelector('.lm-side [data-open-game=game-a]').click();1");
+  await until("document.querySelector('.lm-detail .dh')?.dataset.dhKind==='game'&&!!document.querySelector('.lm-detail .dh-title')",'游戏详情');
+  const out = await edge.evaluate(`(async()=>{
+    const dh=document.querySelector('.lm-detail .dh'),toast=document.querySelector('#toast'),before=toast?.textContent||'';
+    let frames=0,blank=0,run=true;
+    const tick=()=>{if(!run)return;frames++;if(!document.querySelector('.lm-detail .dh-title'))blank++;requestAnimationFrame(tick);};tick();
+    document.querySelector('#refresh-library').click();
+    const end=Date.now()+30000;
+    while(Date.now()<end&&(document.querySelector('#toast')?.textContent||'')===before)await new Promise(r=>setTimeout(r,50));
+    await new Promise(r=>setTimeout(r,500));run=false;
+    return {done:(document.querySelector('#toast')?.textContent||'')!==before,frames,blank,same:dh.isConnected};
+  })()`);
+  assert.equal(out.done, true, '刷新库做完了');
+  assert.ok(out.frames > 10, '刷新期间一直在看');
+  assert.equal(out.blank, 0, '刷新期间详情一帧都没有空白');
+  assert.equal(out.same, true, '还是原来那份详情，没有重新挂载');
+});
+
 test('库内网文在侧栏刷新时不中断，退出后前进后退仍指向同一本书，移除只影响选中书', { skip: !hasEdge, timeout:90000 }, async t => {
   const { edge, until } = await openLibrary(t, { webBook:true });
   const click = selector => edge.evaluate("document.querySelector("+JSON.stringify(selector)+").click();1");

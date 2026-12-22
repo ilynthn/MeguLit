@@ -91,7 +91,7 @@ const libraryCopy=()=>({zh:{refresh:'刷新游戏库',settings:'游戏库设置'
  done:'Library refreshed',added:n=>'Found '+n+' new games'},ja:{refresh:'ライブラリを更新',settings:'ライブラリ設定',done:'ライブラリを更新しました',added:n=>n+' 件の新しいゲームを追加'}}[locale]);
 function libraryBusyState(busy){libraryBusy=busy;const button=document.querySelector('#refresh-library');if(button){button.disabled=busy;button.setAttribute('aria-busy',
  String(busy));}}
-const refreshLibrary=createLibraryRefresh({api:(...args)=>api(...args),onBusy:libraryBusyState,onUpdated:next=>{model=next;if(route==='library')renderGames();else if(route==='home')home();
+const refreshLibrary=createLibraryRefresh({api:(...args)=>api(...args),onBusy:libraryBusyState,onUpdated:next=>{const kept=openGameUnchanged(model,next);model=next;if(route==='library')renderGames({keepGame:kept});else if(route==='home')home();
  }});
 
 let locale='zh',text=messages.zh;
@@ -824,6 +824,10 @@ const libraryContext={model:()=>model,locale:()=>locale,esc,icon,duration,number
  seriesLabel:()=>messages[locale].series.addTo,addToSeries:ids=>seriesUI.chooseCollection(ids),
  hideGames:async ids=>{try{for(const id of ids)await api('set_game_hidden',{id,hidden:true});model=await api('home');renderRoute();toast(libraryActions[locale][5]);}catch(error){toast(errorMessage(error));}}};
 const manageUI=createManageView(libraryContext);
+/* 2026-12-22 a background library refresh redrew the library and remounted the open game's detail, which blanked for a few frames
+   (the unified-library CI flake: the detail's parts were null mid-check). The detail loads its own data, so it is remounted only
+   when the refresh changed that game's own entry */
+const openGameUnchanged=(before,after)=>{const open=manageUI.current();if(open?.type!=='game')return false;const entry=m=>JSON.stringify((m?.games||[]).find(game=>game.id===open.id)||null);return entry(before)===entry(after);};
 // One selection belongs to one right pane. Late responses must not paint its successor.
 registerLibraryDetail({
  canShow:item=>!!item.id&&(item.type==='game'||item.type==='book'),
