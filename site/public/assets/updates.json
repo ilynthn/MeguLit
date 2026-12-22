@@ -37,9 +37,9 @@
  },
  {
   "date": "2026-12-13",
-  "text": "1.4.40：游戏库按系列归合集、引擎识别更准；新增教程中心和页面引导；浅色主题和设置页重做；Unity、Artemis、TyranoScript V4 选项回想原位显示；修复读档丢句和令牌轮换登出。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
-  "text_en": "1.4.40: the game library groups series into collections with better engine detection; tutorial center and page tours; light theme and Settings reworked; Unity, Artemis and TyranoScript V4 choices and backlog drawn in place; fixes lost lines after loading and sign-outs during token rotation. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
-  "text_ja": "1.4.40：ゲームライブラリをシリーズごとにまとめ、エンジン判定を改善；チュートリアルとページ案内を追加；ライトテーマと設定画面を作り直し；Unity・Artemis・TyranoScript V4 の選択肢とバックログを元の位置に表示；ロード後に台詞が抜ける問題とトークン更新時のログアウトを修正。開発者の環境でのみテスト済みです。問題があれば「情報 → 問題を報告」からお知らせください"
+  "text": "1.4.40：游戏库按系列归合集、引擎识别更准；书架小说和漫画统一搜索；新增教程中心和页面引导；浅色主题和设置页重做；Unity、Artemis、TyranoScript V4 选项回想原位显示；修复读档丢句和令牌轮换登出。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
+  "text_en": "1.4.40: the game library groups series into collections with better engine detection; one search for novels and manga; tutorial center and page tours; light theme and Settings reworked; Unity, Artemis and TyranoScript V4 choices and backlog drawn in place; fixes lost lines after loading and sign-outs during token rotation. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.40：ゲームライブラリをシリーズごとにまとめ、エンジン判定を改善；本棚の小説と漫画を一括検索；チュートリアルとページ案内を追加；ライトテーマと設定画面を作り直し；Unity・Artemis・TyranoScript V4 の選択肢とバックログを元の位置に表示；ロード後に台詞が抜ける問題とトークン更新時のログアウトを修正。開発者の環境でのみテスト済みです。問題があれば「情報 → 問題を報告」からお知らせください"
  },
  {
   "date": "2026-12-11",

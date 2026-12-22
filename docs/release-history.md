@@ -49,6 +49,7 @@
 
 **书架**
 
+- 小说和漫画放在一个搜索框里搜
 - 压缩包（ZIP、CBZ、RAR、7Z 等）不用解压直接读
 
 **教程、等级和工具**
@@ -197,7 +198,7 @@
 
 - **Game library**: works in the same series are grouped into a collection named after the series (from VNDB relations). Engine detection looks at the program, archive headers and script resources, so web shells and patches are no longer misread
 - **Library** — Check Japanese language support on a title’s details page
-- **Bookshelf**: archives read without unpacking
+- **Bookshelf**: one search for novels and manga, and archives read without unpacking
 - **Tutorial center and page tours**: the "?" in the top right of each page explains that page, and a new page offers a 30-second tour the first time
 - **One level track**: Home, Learning, Grammar and the profile show the same level, and every learning action earns experience
 - **Tools page** rebuilt and grouped by purpose, with a new cache cleaner; a rebuilt feedback window
@@ -266,7 +267,7 @@ Older updates: [Releases](https://github.com/ilynthn/MeguLit/releases)
 
 - **ゲームライブラリ**：VNDB の関連から同じシリーズをまとめ、シリーズ名のコレクションに。エンジン判定はプログラム・アーカイブヘッダー・スクリプトを見るようになり、Web シェルやパッチを誤判定しません
 - **ライブラリ**：作品ページに日本語版の対応状況を表示
-- **本棚**：圧縮ファイルを展開せずに読めます
+- **本棚**：小説と漫画を一括検索、圧縮ファイルを展開せずに読めます
 - **チュートリアルとページ案内**：各ページ右上の「?」でそのページの説明、初めてのページでは 30 秒の案内を提案
 - **レベルを 1 本に**：ホーム・学習・文法・プロフィールで同じレベル。すべての学習行動が経験値に
 - **ツール画面**を用途別に作り直し、キャッシュ削除を追加。フィードバック画面も刷新
