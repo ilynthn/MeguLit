@@ -1,11 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
    MeguLit kana module · view: play (ported from the approved prototype) */
+import {tr} from '../i18n.js';
 export function view(el,ctx){
 const go=ctx.go,params=ctx.params,KD=ctx.data;
 el.className='v-play';
+const tc=tr('common'),tp=tr('play');
 el.innerHTML=`<div class="wrap">
   <div class="hud">
-    <a class="exit" href="games.html">← 退出</a>
+    <a class="exit" href="games.html">${tp.exit}</a>
     <div class="title" id="title"></div>
     ${ctx.volumeHTML()}<div class="stats" id="stats"></div>
   </div>
@@ -13,7 +15,7 @@ el.innerHTML=`<div class="wrap">
   <div class="qline"><span id="qcount"></span><span id="tlabel"></span></div>
   <section class="sheet"><div class="ribbon"></div><div id="stage" style="width:100%;display:flex;flex-direction:column;align-items:center;flex:1"></div></section>
   <div class="vk" id="vk"></div>
-  <p class="note"><kbd>Esc</kbd> 退出</p>
+  <p class="note"><kbd>Esc</kbd> ${tp.escExit}</p>
 </div>`;
 
 /* ================= 基础数据 ================= */
@@ -37,23 +39,23 @@ const norm=s=>s.normalize("NFKC").normalize("NFC").replace(/[\s　、。・]/g,"
 
 /* ================= 配置（与入口页一致） ================= */
 const CFG={
- pos:{name:"行段识别",
+ pos:{name:tc.games.pos,
   intro:{n:10,t:0,hints:Infinity,pool:()=>{const p=LEARNED.filter(k=>k!=="ん");return p.length?p:ORDER.slice(0,5)}},
   std:{n:20,t:10,hints:3,pool:()=>SEION.filter(k=>k!=="ん")},
   adv:{n:25,t:8,hints:1,pool:()=>[...SEION.filter(k=>k!=="ん"),...DAKU],script:"m",daku:true},
   chal:{n:Infinity,total:90,lives:3,hints:0,pool:()=>[...SEION.filter(k=>k!=="ん"),...DAKU],script:"m",daku:true}},
- seq:{name:"前后假名",
+ seq:{name:tc.games.seq,
   intro:{n:10,t:0,hints:Infinity,pool:()=>LEARNED.slice(0,-1),mode:"next",input:false},
   std:{n:15,t:12,hints:3,pool:()=>ORDER,mode:"both",input:false},
   adv:{n:20,t:10,hints:1,pool:()=>ORDER,script:"m",mode:"both",input:true},
   chal:{n:Infinity,total:90,lives:3,hints:0,pool:()=>ORDER,script:"m",mode:"both",input:true}},
- conv:{name:"平片转换",
+ conv:{name:tc.games.conv,
   intro:{n:10,t:0,hints:Infinity,pool:()=>LEARNED,input:false},
   std:{n:20,t:10,hints:3,pool:()=>SEION,input:true},
   adv:{n:25,t:8,hints:1,pool:()=>[...SEION,...DAKU,...YOON],input:true,confuse:3},
   chal:{n:Infinity,total:90,lives:3,hints:0,pool:()=>[...SEION,...DAKU,...YOON],input:true,confuse:3}}
 };
-const DNAME={intro:"入门",std:"标准",adv:"进阶",chal:"挑战"};
+const DNAME=tc.diffs;
 
 const P={get:k=>params[k]??null};
 const G=P.get("g")||"pos",D=P.get("d")||"intro",S=P.get("s")||"h",SAY=P.get("say")!=="0";
@@ -77,21 +79,21 @@ const show=k=>script==="k"?toKata(k):script==="m"?(Math.random()<.5?toKata(k):k)
 
 /* ================= HUD 与计时 ================= */
 function hud(bump){
-  $("#title").innerHTML=`${CFG[G].name}<small>${DNAME[D]}${script==="m"?" · 平片混出":script==="k"?" · 片假名":""}</small>`;
+  $("#title").innerHTML=`${CFG[G].name}<small>${DNAME[D]}${script==="m"?tp.mixed:script==="k"?tp.kataOnly:""}</small>`;
   const hintTxt=st.hints===Infinity?"∞":st.hints;
-  $("#stats").innerHTML=`<div class="stat"><b class="num ${bump==="score"?"bump":""}">${st.log.length?KD.fmtPct(KD.achievement(st.log).pct):"—"}</b>达成率</div>
-   <div class="stat"><b class="num ${bump==="streak"?"bump":""}">${st.streak}</b>连对</div>
-   ${C.lives?`<div class="stat"><b class="lives">${[...Array(C.lives)].map((_,i)=>`<i class="${i>=st.lives?"off":""}"></i>`).join("")}</b>机会</div>`:`<div class="stat"><b class="num">${hintTxt}</b>提示</div>`}`;
-  $("#qcount").textContent=C.n===Infinity?`第 ${st.i+1} 题 · 错 3 次结束`:`${st.i+1} / ${C.n}`;
+  $("#stats").innerHTML=`<div class="stat"><b class="num ${bump==="score"?"bump":""}">${st.log.length?KD.fmtPct(KD.achievement(st.log).pct):"—"}</b>${tc.achieve}</div>
+   <div class="stat"><b class="num ${bump==="streak"?"bump":""}">${st.streak}</b>${tp.streak}</div>
+   ${C.lives?`<div class="stat"><b class="lives">${[...Array(C.lives)].map((_,i)=>`<i class="${i>=st.lives?"off":""}"></i>`).join("")}</b>${tp.lives}</div>`:`<div class="stat"><b class="num">${hintTxt}</b>${tc.hints}</div>`}`;
+  $("#qcount").textContent=C.n===Infinity?tp.qOpen(st.i+1):`${st.i+1} / ${C.n}`;
 }
 function tick(){
   cancelAnimationFrame(raf);const bar=$("#tbar");
-  if(!C.t&&!C.total){bar.style.transform="scaleX(0)";$("#tlabel").textContent="不限时";return}
+  if(!C.t&&!C.total){bar.style.transform="scaleX(0)";$("#tlabel").textContent=tp.noTimer;return}
   (function f(){if(st.over)return;let left,frac;
     if(C.total){left=C.total-(performance.now()-st.start)/1000;frac=left/C.total}
     else{left=C.t-(performance.now()-qStart)/1000;frac=left/C.t}
     bar.style.transform=`scaleX(${Math.max(0,frac)})`;bar.classList.toggle("low",frac<.25);
-    $("#tlabel").textContent=`${Math.max(0,left).toFixed(C.total?0:1)} 秒`;
+    $("#tlabel").textContent=tp.secs(Math.max(0,left).toFixed(C.total?0:1));
     if(left<=0){if(C.total)return finish();if(!locked)return timeout()}
     raf=requestAnimationFrame(f)})();
 }
@@ -116,8 +118,8 @@ function resolve(ok,why,detail){
   const jg=KD.judge(st.log[st.log.length-1]),brk=st.log[st.log.length-1].brk;
   hud(ok?"score":"");
   const fb=$("#fb");
-  fb.innerHTML=ok?`<span class="ok">正确</span>${detail?" · "+detail:""}<span class="pts judge j-${jg.split(" ").join("-").toLowerCase()}">${brk?"BREAK · ":""}${jg}</span>`:
-    `<b>${why==="超时"?"超时":"不对"}</b> · ${q.explain}<span class="pts judge j-miss">${brk?"BREAK · ":""}MISS</span>`;
+  fb.innerHTML=ok?`<span class="ok">${tc.correct}</span>${detail?" · "+detail:""}<span class="pts judge j-${jg.split(" ").join("-").toLowerCase()}">${brk?"BREAK · ":""}${jg}</span>`:
+    `<b>${why==="超时"?tp.timeout:tp.wrong}</b> · ${q.explain}<span class="pts judge j-miss">${brk?"BREAK · ":""}MISS</span>`;
   if(ok&&SAY&&q.speak)say(q.speak);
   clearTimeout(nextTimer);nextTimer=setTimeout(next,ok?700:1900);
 }
@@ -142,7 +144,7 @@ function ask(){
   hud();tick();
 }
 function frame(inner,{hint=true}={}){
-  stage.innerHTML=inner+`<div class="tools">${hint&&C.hints!==0?`<button class="pill" id="hintBtn" ${st.hints<=0?"disabled":""}>提示 <kbd>H</kbd></button>`:""}<button class="pill" id="sndBtn">听发音 <kbd>Space</kbd></button></div><div class="hintbox" id="hintbox"></div><div class="feedback" id="fb"></div>`;
+  stage.innerHTML=inner+`<div class="tools">${hint&&C.hints!==0?`<button class="pill" id="hintBtn" ${st.hints<=0?"disabled":""}>${tp.hint} <kbd>H</kbd></button>`:""}<button class="pill" id="sndBtn">${tp.listen} <kbd>Space</kbd></button></div><div class="hintbox" id="hintbox"></div><div class="feedback" id="fb"></div>`;
   const hb=$("#hintBtn");if(hb)hb.onclick=useHint;$("#sndBtn").onclick=()=>say(q.show);
 }
 function useHint(){if(locked||usedHint||st.hints<=0)return;usedHint=true;if(st.hints!==Infinity)st.hints--;$("#hintbox").innerHTML=q.hint;hud();const hb=$("#hintBtn");if(hb)hb.disabled=true}
@@ -152,18 +154,18 @@ function locate(h){for(const [r,s] of [...ROWS,...DROWS]){const i=s.indexOf(h);i
 function askPos(){
   const k=pickKana(),s=show(k),loc=locate(k),rows=C.daku?[...ROWS,...DROWS]:ROWS,kk=isKata(s);
   const lab=x=>kk?toKata(x):x;
-  q={k,show:s,speak:s,ans:loc,phase:0,picked:{},explain:`「${s}」在 ${lab(loc.row)}行 · ${lab(loc.dan)}段（${romaOf(k)}）`,
-     hint:`读音是 <b>${romaOf(k)}</b>，看辅音找行、看元音找段`};
-  frame(`<div class="ask">它在哪一行、哪一段？</div><div class="prompt enter">${s}</div>
-   <div class="phase"><span class="on" id="ph0">① 行</span><span id="ph1">② 段</span></div>
-   <div class="choices rows" id="rowc">${rows.map((r,i)=>`<button class="ch" data-row="${r[0]}"><kbd>${"aksthnmyrwgzdbp"[i]}</kbd>${lab(r[0])}行</button>`).join("")}</div>
-   <div class="choices c5" id="danc" style="opacity:.4;pointer-events:none">${[...DAN].map((d,i)=>`<button class="ch" data-dan="${d}"><kbd>${"aiueo"[i]}</kbd>${lab(d)}段</button>`).join("")}</div>`);
+  q={k,show:s,speak:s,ans:loc,phase:0,picked:{},explain:tp.posExplain(s,tc.row(lab(loc.row)),tc.dan(lab(loc.dan)),romaOf(k)),
+     hint:tp.posHint(romaOf(k))};
+  frame(`<div class="ask">${tp.posAsk}</div><div class="prompt enter">${s}</div>
+   <div class="phase"><span class="on" id="ph0">${tp.ph0}</span><span id="ph1">${tp.ph1}</span></div>
+   <div class="choices rows" id="rowc">${rows.map((r,i)=>`<button class="ch" data-row="${r[0]}"><kbd>${"aksthnmyrwgzdbp"[i]}</kbd>${tc.row(lab(r[0]))}</button>`).join("")}</div>
+   <div class="choices c5" id="danc" style="opacity:.4;pointer-events:none">${[...DAN].map((d,i)=>`<button class="ch" data-dan="${d}"><kbd>${"aiueo"[i]}</kbd>${tc.dan(lab(d))}</button>`).join("")}</div>`);
   stage.querySelectorAll("[data-row]").forEach(b=>b.onclick=()=>pickRow(b.dataset.row));
   stage.querySelectorAll("[data-dan]").forEach(b=>b.onclick=()=>pickDan(b.dataset.dan));
 }
 function pickRow(r){if(locked||q.phase!==0)return;q.picked.row=r;q.phase=1;
   stage.querySelectorAll("[data-row]").forEach(b=>b.classList.toggle("picked",b.dataset.row===r));
-  $("#ph0").className="done";$("#ph0").textContent="① "+(isKata(q.show)?toKata(r):r)+"行";$("#ph1").className="on";
+  $("#ph0").className="done";$("#ph0").textContent="① "+tc.row(isKata(q.show)?toKata(r):r);$("#ph1").className="on";
   const dc=$("#danc");dc.style.opacity=1;dc.style.pointerEvents="auto";}
 function pickDan(d){if(locked||q.phase!==1)return;locked=true;q.picked.dan=d;
   const okR=q.picked.row===q.ans.row,okD=d===q.ans.dan;
@@ -177,12 +179,12 @@ function askSeq(){
   const prev=i>0?ORDER[i-1]:null,nxt=i<ORDER.length-1?ORDER[i+1]:null;
   let need=C.mode==="next"?["next"]:[prev&&"prev",nxt&&"next"].filter(Boolean);
   q={k,show:s,speak:s,prev,next:nxt,need,slot:0,given:{},kk,
-     explain:`顺序是 ${prev?lab(prev)+" → ":""}<b style="color:var(--paper-ink)">${s}</b>${nxt?" → "+lab(nxt):""}`,
-     hint:`它在 ${lab(rowOf(k))}行：${[...rowStr(k)].map(c=>c==="_"?"·":lab(c)).join(" ")}${i%5===0&&i>0||ORDER[i-1]&&rowOf(ORDER[i-1])!==rowOf(k)?"（前一个在上一行末尾）":""}`};
-  const slot=(w)=>need.includes(w)?`<div class="slot ${need[0]===w?"active":""}" id="slot-${w}">？</div>`:`<div class="slot none">${w==="prev"?(prev?"":"（开头）"):(nxt?"":"（结尾）")}</div>`;
-  const askTxt=need.length===1?(need[0]==="next"?"它的后一个假名是？":"它的前一个假名是？"):"它的前一个和后一个假名是？";
+     explain:`${tp.seqOrder}${prev?lab(prev)+" → ":""}<b style="color:var(--paper-ink)">${s}</b>${nxt?" → "+lab(nxt):""}`,
+     hint:tp.seqHint(tc.row(lab(rowOf(k))),[...rowStr(k)].map(c=>c==="_"?"·":lab(c)).join(" "),i%5===0&&i>0||ORDER[i-1]&&rowOf(ORDER[i-1])!==rowOf(k))};
+  const slot=(w)=>need.includes(w)?`<div class="slot ${need[0]===w?"active":""}" id="slot-${w}">？</div>`:`<div class="slot none">${w==="prev"?(prev?"":tp.seqStart):(nxt?"":tp.seqEnd)}</div>`;
+  const askTxt=need.length===1?(need[0]==="next"?tp.askNext:tp.askPrev):tp.askBoth;
   let ans="";
-  if(C.input){ans=inputBox(`先填${need[0]==="prev"?"前":"后"}一个`)}
+  if(C.input){ans=inputBox(tp.fillFirst(need[0]==="prev"))}
   else ans=`<div class="choices c4" id="opts"></div>`;
   frame(`<div class="ask">${askTxt}</div><div class="seqline enter">${slot("prev")}<span class="arrow">→</span><span class="mid">${s}</span><span class="arrow">→</span>${slot("next")}</div>${ans}`);
   if(C.input)bindInput(submitSeq);else seqOptions();
@@ -207,7 +209,7 @@ function submitSeq(val,btn){
   if(!ok){locked=true;return resolve(false,w==="prev"?"前一个错":"后一个错")}
   q.slot++;
   if(q.slot<q.need.length){const nw=q.need[q.slot];locked=true;$("#slot-"+nw).classList.add("active");
-    clearTimeout(slotTimer);slotTimer=setTimeout(()=>{if(st.over)return;locked=false;if(C.input){const inp=$("#ans");inp.value="";inp.placeholder=`再填${nw==="prev"?"前":"后"}一个`;inp.classList.remove("right");inp.focus()}else seqOptions()},350);return}
+    clearTimeout(slotTimer);slotTimer=setTimeout(()=>{if(st.over)return;locked=false;if(C.input){const inp=$("#ans");inp.value="";inp.placeholder=tp.fillThen(nw==="prev");inp.classList.remove("right");inp.focus()}else seqOptions()},350);return}
   locked=true;resolve(true,"",q.explain);
 }
 
@@ -215,10 +217,10 @@ function submitSeq(val,btn){
 function askConv(){
   const k=pickKana(),toK=script==="k"?false:script==="h"?true:Math.random()<.5;
   const s=toK?k:toKata(k),target=toK?toKata(k):k;
-  q={k,show:s,speak:s,target,toK,explain:`「${s}」→「${target}」（${romaOf(k)}）`,hint:`读音 <b>${romaOf(k)}</b>`};
-  const askTxt=toK?"写出对应的<b style='color:var(--paper-ink)'>片假名</b>":"写出对应的<b style='color:var(--paper-ink)'>平假名</b>";
+  q={k,show:s,speak:s,target,toK,explain:`「${s}」→「${target}」（${romaOf(k)}）`,hint:tp.convHint(romaOf(k))};
+  const bold=x=>`<b style='color:var(--paper-ink)'>${x}</b>`,askTxt=toK?tp.askKata(bold):tp.askHira(bold);
   let ans;
-  if(C.input)ans=inputBox(toK?"输入片假名":"输入平假名");
+  if(C.input)ans=inputBox(toK?tp.typeKata:tp.typeHira);
   else{const pool=C.pool().filter(x=>x!==k&&!CONFUSE.has(toKata(x))&&!CONFUSE.has(x));const opts=fill4(k,pool,nearOf(k).filter(x=>!CONFUSE.has(toKata(x))&&!CONFUSE.has(x)),nearOf(k));q.opts=opts;
     ans=`<div class="choices c4" id="opts">${opts.map((o,j)=>`<button class="ch" data-o="${j}"><kbd>${j+1}</kbd>${toK?toKata(o):o}</button>`).join("")}</div>`}
   frame(`<div class="ask">${askTxt}</div><div class="prompt enter">${s}</div>${ans}`);
@@ -232,7 +234,7 @@ function submitConv(val,btn){
   const v=norm(val||"");if(!v)return;
   const inp=$("#ans");
   /* 写对了字但用错了文字系统：提醒一次，不算错 */
-  if(toHira(v)===q.k&&v!==q.target&&!formatWarned){formatWarned=true;$("#hintbox").innerHTML=q.toK?"这是平假名哦：输入法里按 <b>F7</b> 转成片假名，或用下方假名键盘":"这是片假名哦：输入法里按 <b>F6</b> 转成平假名";inp.select();return}
+  if(toHira(v)===q.k&&v!==q.target&&!formatWarned){formatWarned=true;$("#hintbox").innerHTML=q.toK?tp.warnHira:tp.warnKata;inp.select();return}
   locked=true;const ok=v===q.target;
   inp.classList.add(ok?"right":"wrong");if(!ok)inp.value=`${v} → ${q.target}`;
   resolve(ok,toHira(v)===q.k?"平片写反":"写错",q.explain);
@@ -240,8 +242,8 @@ function submitConv(val,btn){
 
 /* ---------- 输入框（IME 友好） ---------- */
 function inputBox(ph){
-  return `<div class="answer"><input id="ans" lang="ja" autocomplete="off" spellcheck="false" placeholder="${ph}"><button class="btn" id="submit">确定</button></div>
-   <div class="ime">日语输入法直接打 · 片假名按 <b>F7</b>、平假名按 <b>F6</b> · 也可以用 <button class="pill" id="vkBtn" style="height:22px;padding:0 8px">假名键盘 <kbd>K</kbd></button></div>`;
+  return `<div class="answer"><input id="ans" lang="ja" autocomplete="off" spellcheck="false" placeholder="${ph}"><button class="btn" id="submit">${tp.ok}</button></div>
+   <div class="ime">${tp.ime} <button class="pill" id="vkBtn" style="height:22px;padding:0 8px">${tp.kanaKb} <kbd>K</kbd></button></div>`;
 }
 let composing=false;
 function bindInput(fn){
@@ -262,8 +264,8 @@ function renderVK(){
   const cols=[...ROWS.map(r=>r[1]),"ん____"];
   let cells="";for(let r=0;r<5;r++)for(const c of cols)cells+=c[r]==="_"?`<button class="e"></button>`:`<button data-k="${lab(c[r])}">${lab(c[r])}</button>`;
   vk.innerHTML=`<div class="vk-grid">${cells}</div>
-   <div class="vk-row"><button data-k="゙">゛</button><button data-k="゚">゜</button>${["ゃ","ゅ","ょ","っ"].map(x=>`<button data-k="${lab(x)}">${lab(x)}</button>`).join("")}${kata?`<button data-k="ー">ー</button>`:""}<button class="wide" data-act="bs">⌫ 删除</button><button class="wide" data-act="ok" style="color:var(--gold)">确定</button></div>
-   <div class="vk-note"><span>从右往左按五十音排列 · ゛゜ 会和前一个字合成（か + ゛ = が）</span><span>${kata?"片假名":"平假名"}键盘</span></div>`;
+   <div class="vk-row"><button data-k="゙">゛</button><button data-k="゚">゜</button>${["ゃ","ゅ","ょ","っ"].map(x=>`<button data-k="${lab(x)}">${lab(x)}</button>`).join("")}${kata?`<button data-k="ー">ー</button>`:""}<button class="wide" data-act="bs">${tp.del}</button><button class="wide" data-act="ok" style="color:var(--gold)">${tp.ok}</button></div>
+   <div class="vk-note"><span>${tp.vkNote}</span><span>${tp.vkName(kata)}</span></div>`;
   vk.classList.toggle("show",vkOpen);
   vk.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{const inp=$("#ans");if(!inp||locked)return;inp.value=(inp.value+b.dataset.k).normalize("NFC");inp.focus()});
   vk.querySelector("[data-act=bs]").onclick=()=>{const inp=$("#ans");inp.value=[...inp.value].slice(0,-1).join("");inp.focus()};
@@ -299,7 +301,7 @@ ctx.onKey(e=>{
     return}
   if(/^[1-4]$/.test(e.key)){const b=stage.querySelectorAll("#opts .ch")[+e.key-1];if(b)b.click()}
 });
-function askPosReset(){stage.querySelectorAll("[data-row]").forEach(b=>b.classList.remove("picked"));$("#ph0").className="on";$("#ph0").textContent="① 行";$("#ph1").className="";const dc=$("#danc");dc.style.opacity=.4;dc.style.pointerEvents="none"}
+function askPosReset(){stage.querySelectorAll("[data-row]").forEach(b=>b.classList.remove("picked"));$("#ph0").className="on";$("#ph0").textContent=tp.ph0;$("#ph1").className="";const dc=$("#danc");dc.style.opacity=.4;dc.style.pointerEvents="none"}
 
 ask();
 ctx.speech.prefetch([...new Set(C.pool().flatMap(k=>[k,toKata(k)]))]);

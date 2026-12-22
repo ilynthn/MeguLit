@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 require('./helpers/source-fixture.cjs');
-// shinnku.invalid 生肉（galgame0）下载：网页上的链接只带占位签名，存储端回 403 missing_sig；
+// files-a.invalid 生肉（galgame0）下载：网页上的链接只带占位签名，存储端回 403 missing_sig；
 // 要先经站点的签名路由拿到 4 小时有效的预签名链接，过期后重新签。公开站被拒时不能说「账号或密码不对」。
 const test = require('node:test'), assert = require('node:assert/strict');
 const path = require('node:path'), fs = require('node:fs'), os = require('node:os');
@@ -12,7 +12,7 @@ const connections = require('../services/remote-connections.cjs');
 const { zip } = require('./helpers/engine-fixtures.cjs');
 
 const crypt = (op,x) => op === 'seal' ? Buffer.from(x).toString('base64') : Buffer.from(x,'base64').toString();
-const address = 'https://www.shinnku.invalid/files/galgame0';
+const address = 'https://www.files-a.invalid/files/galgame0';
 const name = '[031226][Nitro+] 沙耶の唄 (bin+cue).zip';
 const storage = 'galgame-1.s3.us-west-004.backblazeb2.com';
 const listing = fs.readFileSync(path.join(__dirname,'fixtures','remote-games','shinnku-root.html'),'utf8');
@@ -44,7 +44,7 @@ function site({ payload, uses = Infinity, signing = 302, busy = new Set() }) {
       const u = new URL(url), method = opts.method || 'GET';
       log.push(method+' '+u.hostname+u.pathname.slice(0,24)+(u.searchParams.has('X-Amz-Signature') ? '?sig='+u.searchParams.get('X-Amz-Signature') : ''));
       assert.equal(opts.credentials,false);
-      if (u.hostname === 'www.shinnku.invalid' && u.pathname.startsWith('/api/r2/download-url/')) {
+      if (u.hostname === 'www.files-a.invalid' && u.pathname.startsWith('/api/r2/download-url/')) {
         assert.equal(opts.follow,false);
         assert.equal(decodeURIComponent(u.pathname.slice('/api/r2/download-url/'.length)),'galgame0/'+name);
         if (signing !== 302) return reply(signing,{'content-type':'text/plain'},'Access denied');

@@ -68,12 +68,12 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 网页类引擎（TyranoScript、RPG Maker MV/MZ）没有种子的游戏原位显示 | — | t3/web-engines-uncalibrated | 12-22 | 进行中 |
 | 魚魚棟 · Claude | 官网小问题：语言参数不生效、日文示例卡、更新日志重复句、手机宽度贴边、404 页三语 | — | t3/site-fixes-1222 | 12-22 | 已合并 #2676，官网已部署 |
 | 魚魚棟 · Claude | 官网与文档措辞整理（第二轮），自动登记的 issue 标题改用中性分类名 | — | t3/public-wording-2 | 12-22 | 已合并 #2674，官网已部署 |
-| 魚魚棟 · Claude | 内置入口只保留正版商店（Steam、DLsite、FANZA GAMES、GOG），入口清单数据由一处读取，支持本机清单文件 | — | t3/source-lists-local-packs | 12-22 | PR #2675 等 CI |
-| 魚魚棟 · Claude | 按入口写的读取代码移出仓库，改由本机签名组件提供（沿用适配组件的签名校验），叠在 #2675 上 | — | t3/local-signed-readers | 12-22 | 进行中 |
-| 魚魚棟 · Claude | 两条主界面测试改为等设置真正生效再量（背景细线、标记下划线宽度），测试用浏览器窗口移出屏幕 | — | t3/ci-ui-test-waits | 12-22 | PR #2678 等 CI |
+| 魚魚棟 · Claude | 内置入口只保留正版商店（Steam、DLsite、FANZA GAMES、GOG），入口清单数据由一处读取，支持本机清单文件 | — | t3/source-lists-local-packs | 12-22 | 已合并 #2675 |
+| 魚魚棟 · Claude | 按入口写的读取代码移出仓库，改由本机签名组件提供（沿用适配组件的签名校验），叠在 #2675 上 | — | t3/local-signed-readers | 12-22 | PR #2682 独立复审的加固项已改完，等 CI |
+| 魚魚棟 · Claude | 界面文字和注释统一为管理说法（库、清单、条目、入口），三语一起；本机清单可带自己的显示文字；替换带版权正文的测试夹具 | — | t3/app-wording-neutral | 12-22 | 进行中 |
+| 魚魚棟 · Claude | 两条主界面测试改为等设置真正生效再量（背景细线、标记下划线宽度）；测试用的后台浏览器窗口都放到屏幕外（原 #2680 并入），点读卡测试把窗口位置一起给定 | — | t3/ci-ui-test-waits | 12-22 | 已合并 #2678 |
 | 魚魚棟 · Claude | 主界面反馈逐项复测后的修复：五十音小窗口一屏放下、发音切换三语、网文从库返回回到原页；第二批：界面尺寸选项被藏、致谢页英日夹中文、库搜索提示被截、学习目标弹窗、库标题与详情错位 | — | t3/ui-verify-1222 | 12-22 | PR #2679，第二批进行中 |
-| 魚魚棟 · Claude | 五十音各子页面（课程、五十音图、游戏、结果、记录、汉字）补英日文 | — | t3/kana-pages-i18n | 12-22 | 进行中 |
-| 魚魚棟 · Claude | 后台无头浏览器窗口放到屏幕外，不在桌面上闪出来（回放自检与后台读取网页两处启动） | — | t3/headless-offscreen | 12-22 | PR #2680 等 CI |
+| 魚魚棟 · Claude | 五十音各子页面（课程、五十音图、游戏、结果、记录、汉字）补英日文 | — | t3/kana-pages-i18n | 12-22 | PR #2681 已合并 |
 | 魚魚棟 · Claude | 书架「登录或验证」「在浏览器打开」报无法连接：MeguLit 以管理员运行时 Edge 启动即退出；后台会话 UA 与验证窗口不一致；连不上时说明具体原因 | — | t3/website-source-elevated-browser | 12-07 | 等合并 #1959 |
 | 魚魚棟 · Codex | 跟进原有实测反馈，处理原位换字等待、隐藏与记录同步、旧版分页和校准、例句注音长帧 | — | t3/desktop-retest-1221 | 12-21 | 实测中，补首次导入的引擎窗口识别与回归测试 |
 | 魚魚棟 · Codex | 接手 12-18/19 反馈，修主线选择浮层滚动条回归检查，核对 #2604、#2613、#2614、#2619 与原 #2609，补阅读层胶囊、下划线和背景 | — | t3/selection-scroll-1220、t3/reader-b6-b8、t3/owner-smooth-1220、t3/owner-hud-1220 | 12-20 | #2613、#2614、#2619、#2630–2633 已合，实测跟进 t3/owner-bars-1220（统一滚动条与库左栏）、t3/owner-shots-1220（首页加载与截图语言）、t3/owner-pair-1220（同目录双启动程序切换），#2604 已合。t3/owner-reader-1220 遮盖框手柄与滑动 #2642 已合并、t3/owner-study-1220 学习译文模糊与排版、t3/owner-voice-1220 点读计时和播放、t3/owner-visibility-1220 原位换字与隐藏同步、t3/owner-density-1220 库侧栏密度、t3/owner-shelf-1220 学习书架跳转、t3/owner-kana-1220 五十音主题、t3/owner-log-1220 记录点读窗和胶囊、t3/owner-tone-1220 面板色阶、t3/owner-ruby-1220 单句特殊注音不覆盖已知人名、t3/owner-word-1220 句子词卡送假名、t3/owner-launch-ui-1220 启动方式菜单回归检查、t3/owner-sentence-1220 句子页切句卡顿与注音错层、t3/owner-board-1220 五十音首屏布局、t3/owner-alias-1220 书架数字简称与别名服务限流回退 #2648 已合并、t3/owner-queue-1220 取消任务与双窗口同步 #2649 已合并、t3/owner-cachebook-1220 网文已有译文离线恢复 #2650 已合并、t3/owner-defaults-1220 启动器与阅读器来源配置 #2652 已合并、t3/owner-public-text-1220 启动器与阅读器三语使用说明 #2655 已合并、t3/mirror-cache-consistency 镜像缓存一致性校验 #2662 已合并、t3/site-build-snapshot 官网构建时更新版本清单 #2663 已合并、t3/titlebar-notice-check 顶栏阅读提示位置回归检查 #2664 已合并、t3/owner-saya-1220 v97 旧版校准与画字同步 |

@@ -2,6 +2,8 @@
    MeguLit kana module · shared data.
    Words carry a written form (kanji where usual) so the voice goes through MeguLit's dictionary reading
    and UniDic pitch accent instead of guessing prosody from bare hiragana. */
+import {tr,lang,gloss,romaLabel,lessonTitle,CONF_TIP_I18N,SOUND_NOTE_I18N} from './i18n.js';
+export {romaLabel,lessonTitle};
 
 export const COLS_H='あいうえお',COLS_K='アイウエオ';
 /* 清音：null 表示现代日语里没有的位置 */
@@ -81,7 +83,10 @@ export const WORD_K={ッ:['カップ','杯子'],ー:['ケーキ','蛋糕'],フ�
 export const CONF_GROUPS=[['あ','お','め'],['い','り'],['う','ら','つ'],['さ','き','ち'],['ぬ','め'],['ね','れ','わ'],['る','ろ'],['は','ほ','ま'],['こ','に'],['し','つ'],['そ','ろ'],['シ','ツ'],['ソ','ン'],['ク','ケ','タ'],['ウ','ワ','フ'],['ア','マ'],['ヌ','ス'],['ユ','コ'],['チ','テ'],['ナ','メ'],['ノ','ソ'],['ロ','コ']];
 export const CONF_TIP={'シ-ツ':'シ 的两点竖向排列、末笔从左下往右上挑；ツ 的三笔都向下，末笔从右上往左下撇','ソ-ン':'ソ 两笔都从上往下；ン 第二笔从左下往右上挑','ク-ケ-タ':'ク 只有两笔；タ 在 ク 里多一点；ケ 第三笔是长竖','ね-れ-わ':'三者左边都是「ノ+竖」，右边分别收成小圈、向上挑、圆弧','ぬ-め':'ぬ 末尾有小圈，め 没有','る-ろ':'る 末尾有小圈，ろ 没有','あ-お-め':'お 右上有一点，没有封闭的竖笔交叉；め 没有横线','さ-き-ち':'さ、き 都有横，き 多一横；ち 是 さ 的左右镜像','は-ほ-ま':'ほ 顶部封口；ま 没有左边的竖','い-り':'り 右笔更长；い 左笔更长','ウ-ワ-フ':'ウ 顶部有点；ワ 有左竖；フ 只有一笔','ア-マ':'ア 第二笔向下撇；マ 第二笔是短点','ヌ-ス':'ヌ 比 ス 多一个点','ユ-コ':'ユ 底横向右伸出；コ 是封闭的直角','チ-テ':'チ 顶部是撇；テ 顶部是短横','ナ-メ':'ナ 横＋撇；メ 两笔交叉成 X','こ-に':'に 左边多一竖','し-つ':'し 竖向弯；つ 横向弯','そ-ろ':'そ 顶部有折返','う-ら-つ':'う 顶部是点；ら 顶部是点且左侧有竖；つ 只有一笔','ノ-ソ':'ソ 比 ノ 多左上一点','ロ-コ':'ロ 四边封闭；コ 左边开口'};
 export const CONFUSE=new Set(CONF_GROUPS.flat());
-export function confusables(k){for(const g of CONF_GROUPS)if(g.includes(k))return {g,tip:CONF_TIP[g.join('-')]||''};return null;}
+/* the tip and the pronunciation note in the interface language (Chinese is the source above) */
+const tipOf=key=>{const l=lang();return (l==='zh'?CONF_TIP:CONF_TIP_I18N[l])[key]||'';};
+export const soundNote=k=>{const l=lang();return (l==='zh'?SOUND_NOTE:SOUND_NOTE_I18N[l])[k]||'';};
+export function confusables(k){for(const g of CONF_GROUPS)if(g.includes(k))return {g,tip:tipOf(g.join('-'))};return null;}
 export const SOUND_NOTE={し:'读 shi，不是 si',ち:'读 chi，不是 ti',つ:'读 tsu，不是 tu',ふ:'读 fu，介于 f 和 h 之间，双唇轻吹',ら:'ら行 的辅音介于 l 和 r 之间，舌尖轻弹一下',を:'读 o，与 お 同音；现代只作助词',ん:'唯一一个单独的鼻音，不能放在词首',じ:'与 ぢ 同音（ji）',ず:'与 づ 同音（zu）',ぢ:'与 じ 同音，只在少数词里出现',づ:'与 ず 同音，只在少数词里出现',は:'作助词时读 wa',へ:'作助词时读 e'};
 
 /* 课程：一行一课；わ行 与 ん 合成一课 */
@@ -122,24 +127,25 @@ export function boardOf(cat,script){
 }
 
 export function hintOf(k){
+ const t=tr('hint');
  const h=k.length===1&&/[゠-ヿ]/.test(k);
  const parts=[];const o=h?ORIGIN_K[k]:ORIGIN_H[k];
- if(o)parts.push(h?`取自「${o}」的一部分`:`由「${o}」的草书演变来`);
+ if(o)parts.push(h?t.originK(o):t.originH(o));
  const base=toHira(k);const daku='がぎぐげござじずぜぞだぢづでどばびぶべぼ'.indexOf(base),handa='ぱぴぷぺぽ'.indexOf(base);
- if(daku>=0)parts.push(`在清音右上加「゛」，读音变浊`);if(handa>=0)parts.push('在 は行 右上加「゜」，读 p 音');
+ if(daku>=0)parts.push(t.daku);if(handa>=0)parts.push(t.handa);
  const small={ゃ:'や',ゅ:'ゆ',ょ:'よ'};
- if(base.length===2&&small[base[1]])parts.push(`い段的「${k[0]}」加小写的「${k[1]}」，合成一个音节 ${romaOf(k)}，读一拍，不是 ${romaOf(k[0])} + ${ROMA[small[base[1]]]} 两拍`);
- if(GAIRAI_LIST.includes(k))parts.push(k==='ヴ'?'外来音：「ウ」加「゛」，表示 v 音，日常多读成 bu':`外来音：「${k[0]}」加小写的「${k[1]}」，拼出日语原本没有的 ${romaOf(k)} 音，只在片假名外来词里出现`);
- if(base==='っ')parts.push('促音：小写的「'+k+'」本身不出声，停顿一拍，再把下一个假名的辅音读得紧促（きって = kit-te，三拍）');
- if(k==='ー')parts.push('长音：把前一个假名的元音拉长一拍（ケーキ = ke-e-ki）；平假名的正式写法用元音假名表示长音（おかあさん、くうき），「ー」多见于口语和游戏台词（すごーい）');
+ if(base.length===2&&small[base[1]])parts.push(t.yoon(k[0],k[1],romaOf(k),romaOf(k[0]),ROMA[small[base[1]]]));
+ if(GAIRAI_LIST.includes(k))parts.push(k==='ヴ'?t.vu:t.gairai(k[0],k[1],romaOf(k)));
+ if(base==='っ')parts.push(t.sokuon(k));
+ if(k==='ー')parts.push(t.choon);
  const c=confusables(k);if(c&&c.tip)parts.push(c.tip);
- if(SOUND_NOTE[base])parts.push(SOUND_NOTE[base]);
- return parts.join('。');
+ if(SOUND_NOTE[base])parts.push(soundNote(base));
+ return parts.join(tr('common').sentence);
 }
-/* 一个假名的例词：[写法, 读音, 中文]（片假名例词用外来语，写法即读音） */
+/* 一个假名的例词：[写法, 读音, 释义]（片假名例词用外来语，写法即读音）；释义跟界面语言（日文界面不给） */
 export function wordOf(k){
- if(/[゠-ヿ]/.test(k)){const w=WORD_K[k];if(w&&w[0]!=='—')return [w[0],w[0],w[1]];return null;}
- const w=WORD_H[k];return w&&w[0]!=='—'?w:null;
+ if(/[゠-ヿ]/.test(k)){const w=WORD_K[k];if(w&&w[0]!=='—')return [w[0],w[0],gloss(w[1])];return null;}
+ const w=WORD_H[k];return w&&w[0]!=='—'?[w[0],w[1],gloss(w[2])]:null;
 }
 
 /* 游戏里常见的词，用来在你的游戏文本里找例句（只收常见的假名写法） */
