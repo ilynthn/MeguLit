@@ -30,6 +30,7 @@ function readerStub(fixture) {
    const ctx = canvas.getContext('2d');
    ctx.fillStyle = `rgb(${value.join(',')})`;
    ctx.fillRect(0, 0, 16, 16);
+   if (Array.isArray(value[0])) value.forEach((rgb,x)=>{ctx.fillStyle='rgb('+rgb.join(',')+')';ctx.fillRect(x*4,0,4,16);});
    return canvas.toDataURL();
   }
   window.__TAURI_INTERNALS__ = {transformCallback: () => 1, invoke: async (cmd, args) => {
@@ -650,6 +651,29 @@ if (require.main === module) {
   await openMenu(cdp);
   const [r,g,b]=await menuPixel(cdp);
   assert.ok(r>g&&g>b&&r-b<80&&r-b>30,'warm highlights should retain hue without a neon red cast: '+[r,g,b]);
+ }));
+ test('高饱和背景跨过亮度阈值时颜色连续',options,()=>withReader(async(cdp,load)=>{
+  const state={[backgroundKey]:JSON.stringify({panels:{menu:{alpha:100,dim:0,blur:0,saturate:100}}})};
+  const blues=[];
+  for(const blue of [217,218]){
+   await load({home:[0,0,blue],backdrop:'#303030',state});
+   await openMenu(cdp);
+   blues.push((await menuPixel(cdp))[2]);
+  }
+  assert.ok(blues[0]>30&&Math.abs(blues[1]-blues[0])<=2,'单级输入变化不应使蓝色突变 '+blues);
+ }));
+ test('背景图包含白色时仍保留中间色阶和原来的通道比例',options,()=>withReader(async(cdp,load)=>{
+  const state={[backgroundKey]:JSON.stringify({panels:{menu:{alpha:100,dim:0,blur:0,saturate:100}}})};
+  await load({home:[[64,64,64],[160,160,160],[255,255,255],[240,120,40]],backdrop:'#303030',state});
+  await openMenu(cdp);
+  const pixels=await cdp.evaluate(`(async()=>{
+   const img=new Image();img.src=document.documentElement.style.getPropertyValue('--megulit-menu-readable-image').slice(5,-2);await img.decode();
+   const ctx=document.createElement('canvas').getContext('2d');ctx.drawImage(img,0,0);
+   return [1,5,9,13].map(x=>Array.from(ctx.getImageData(x,1,1,1).data.slice(0,3)));
+  })()`);
+  const [[dark],[mid],[white],[r,g,b]]=pixels;
+  assert.ok(mid-dark>=16&&white-mid>=16&&white<=65,JSON.stringify(pixels));
+  assert.ok(Math.abs(r-2*g)<=2&&Math.abs(g-3*b)<=3,JSON.stringify(pixels));
  }));
  test('clearing a picture restores the saved opacity and plain composite',options,() => withReader(async (cdp,load) => {
   const saved = JSON.stringify({panels:{menu:{alpha:30}}});
