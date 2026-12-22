@@ -172,8 +172,9 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   const clientBottom=client.top+client.height;let bottom=Math.min(r.bottom,clientBottom);
   /* found from the text, not drawn for the box: keep the game's bottom button rows clear */
   /* 2026-12-22 live test (ピオフィオーレの晩鐘 -Ricordo- (晚钟物语)): the box's third row lies lower than that, and the frame's bottom
-     edge ran across it. The frame never ends above the line it carries. */
-  if(source!=='area'){const rows=Number(prof('translationButtonRows'));if(rows>0&&clientBottom-rows*glyph()<bottom)bottom=Math.max(clientBottom-rows*glyph(),Math.min(bottom,lineBottom()));}
+     edge ran across it. The frame never ends above the line it carries (原位换字 shows no frame of its own: there the box is only
+     where the bridge reads, and the line takes the game's size from the bridge's answer, so it never sizes what is read). */
+  if(source!=='area'){const rows=Number(prof('translationButtonRows'));if(rows>0&&clientBottom-rows*glyph()<bottom)bottom=Math.max(clientBottom-rows*glyph(),chosen()==='blend'?-Infinity:Math.min(bottom,lineBottom()));}
   const left=Math.max(client.left,r.left),top=Math.max(client.top,r.top),right=Math.min(client.left+client.width,r.right);
   if(right-left<40||bottom-top<16)return null;
   const radius=prof('coverFrameRadius');
