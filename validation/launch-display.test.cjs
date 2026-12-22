@@ -283,6 +283,10 @@ test('launching asks once how the dialogue is shown, play-only never asks, and �
   await submit.click();
   await launched(before+1);
   assert.deepEqual(calls.filter(r=>r.action==='launch').map(r=>r.mode).slice(-1),['play'],'play only starts');
+  /* that start says 游戏已启动: it is read and cleared here, so the toast waited for below belongs to the next start */
+  await page.waitForFunction(()=>document.querySelector('#toast')?.textContent);
+  assert.equal(await page.locator('#toast').innerText(),'游戏已启动');
+  await page.evaluate(()=>{document.querySelector('#toast').textContent='';});
   await play.click();
   await options.waitFor();
   assert.equal(await options.locator('[name=mode]:checked').inputValue(),'learn');
