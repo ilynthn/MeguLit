@@ -18,11 +18,37 @@ test('every kernel key has a value domain, at any depth; a bad key or value is l
 test('layers stack in one order, the local step-down last; a layer with a bad key is left out whole',()=>{
  const input={exe:'D:/g/Unknown.exe',engine:'kirikiri',exeSha256:HASH,shared:{page:{holdMs:1,flowPage:true}},auto:{page:{holdMs:2}},official:{page:{holdMs:3}},stepDown:{hide:{textEffectsRead:true}}};
  const p=Profiles.profileFor(input);
- assert.equal(p.layers,'core+engine+shared+auto+official+stepdown');assert.equal(p.page.holdMs,3);assert.equal(p.page.flowPage,true);assert.equal(p.hide.textEffectsRead,true);
- assert.match(Profiles.traceLine(p),/^profile auto-[0-9a-f]{10} match=engine exe=abababab layers=core\+engine\+shared\+auto\+official\+stepdown engine=kirikiri/);
- const q=Profiles.profileFor({...input,official:{page:{holdMs:3,bogus:1}}});assert.equal(q.layers,'core+engine+shared+auto+stepdown');assert.equal(q.page.holdMs,2);assert.match(q.rejected,/official: page\.bogus/);
+ assert.equal(p.layers,'core+engine+engine-uncalibrated+shared+auto+official+stepdown');assert.equal(p.page.holdMs,3);assert.equal(p.page.flowPage,true);assert.equal(p.hide.textEffectsRead,true);
+ assert.match(Profiles.traceLine(p),/^profile auto-[0-9a-f]{10} match=engine exe=abababab layers=core\+engine\+engine-uncalibrated\+shared\+auto\+official\+stepdown engine=kirikiri/);
+ const q=Profiles.profileFor({...input,official:{page:{holdMs:3,bogus:1}}});assert.equal(q.layers,'core+engine+engine-uncalibrated+shared+auto+stepdown');assert.equal(q.page.holdMs,2);assert.match(q.rejected,/official: page\.bogus/);
  assert.equal(Profiles.profileFor({}).exeSha256,'');assert.match(Profiles.traceLine(Profiles.profileFor({exe:'D:/x/a.exe'})),/ exe=- /);
  assert.ok(Profiles.matchScore({match:{exeSha256:[HASH]}},{exe:'D:/x/renamed.exe',exeSha256:HASH}).score>=10,'a repo game file may name its versions by hash');
+});
+
+/* 2026-12-22 `uncalibrated` in core/profiles/engines/<engine>.cjs: what the engine file advises for a game nobody calibrated. It is a
+   layer of its own right over the engine diff, so a seed, a downloaded or local diff and the player's switches all win over it. */
+test('engine-uncalibrated: only a game no seed knows, or one with a skeleton seed, gets the advice; a game with its own seed and every other engine run as before',()=>{
+ const D=require('../core/profiles/defaults.cjs'),advice=require('../core/profiles/engines/kirikiri.cjs').uncalibrated,keys=Domains.leaves(advice);
+ const has=p=>p.layers.split('+').includes('engine-uncalibrated');
+ assert.ok(keys.length>0);
+ for(const k of keys){assert.equal(Profiles.get(advice,k,null),true,k);assert.equal(Profiles.get(D,k,null),false,k+': left out, the kernel keeps the old behaviour');}
+ const bare=Profiles.profileFor({engine:'kirikiri',exe:'D:/g/Unknown.exe'});
+ assert.equal(bare.layers,'core+engine+engine-uncalibrated');for(const k of keys)assert.equal(Profiles.get(bare,k,null),true,k);
+ /* a seed of its own: none of it, unless that seed sets a key itself */
+ for(const exe of ['D:/g/SenrenBanka.exe','D:/g/fata_jp.exe']){
+  const p=Profiles.profileFor({engine:'KiriKiri',exe});assert.match(p.seedStatus,/^(verified|owner-ok)$/,exe);assert.equal(has(p),false,exe+' '+p.layers);
+  for(const k of keys)if(!Object.hasOwn(p.application.values,k))assert.equal(Profiles.get(p,k,null),false,exe+' '+k);
+ }
+ /* a skeleton seed is identity and pinned values only: the advice stands under it */
+ const skeleton=Profiles.games().find(g=>g.seed&&g.status==='skeleton'&&Profiles.engineId(g.engine)==='kirikiri'&&g.match?.exeSha256?.[0]&&g.match?.exe?.[0]);
+ assert.ok(skeleton,'a KiriKiri skeleton seed in The Seed');
+ assert.match(Profiles.profileFor({engine:'kirikiri',exe:'D:/g/'+skeleton.match.exe[0],exeSha256:skeleton.match.exeSha256[0]}).layers,/^core\+engine\+engine-uncalibrated\+seed-skeleton(\+|$)/,skeleton.key);
+ /* engines whose file gives no advice have no such layer */
+ for(const file of fs.readdirSync(Profiles.ENGINE_DIR).filter(f=>f.endsWith('.cjs'))){const e=require(path.join(Profiles.ENGINE_DIR,file));assert.equal(has(Profiles.profileFor({engine:e.engine,exe:'D:/g/Unknown.exe'})),!!e.uncalibrated,e.engine);}
+ assert.equal(has(Profiles.profileFor({})),false);
+ /* any later layer wins, key by key */
+ const mine=Profiles.profileFor({engine:'kirikiri',exe:'D:/g/Unknown.exe',user:{hide:{giveBack:false}}});
+ assert.equal(mine.layers,'core+engine+engine-uncalibrated+user');assert.equal(mine.hide.giveBack,false);assert.equal(mine.hide.engineAlone,true);
 });
 
 test('self-check-live hands the four outside layers to profileFor from the stored record and the relay answer',()=>{

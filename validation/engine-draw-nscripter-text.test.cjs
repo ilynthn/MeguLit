@@ -251,7 +251,7 @@ test('第一段也不画：读者在隐藏时控制文件带 nscripterHide=1，�
  assert.deepEqual(t.writes,['#cfg roles=0 embed=0 zh=1 nscripterText=1 nscripterHide=1\r\n'],'hiding from the first line of the process');
  draw.setHiding(false);draw.setHiding(false);draw.setHiding(true);
  assert.deepEqual(t.writes.slice(1),['#cfg roles=0 embed=0 zh=1 nscripterText=1\r\n','#cfg roles=0 embed=0 zh=1 nscripterText=1 nscripterHide=1\r\n'],'Alt+H off: the game draws again; on: undrawn again');
- for(const engine of ['kirikiri','unity','siglus']){const r=recorder(),d=new ED.EngineDraw({profile:Profiles.profileFor({engine,exe:'Neutral.exe'}),transport:r,hiding:true});assert.deepEqual(r.writes,[],engine);assert.equal(r.stops,1,engine);d.setHiding(false);}
+ for(const engine of ['kirikiri','unity','siglus']){const r=recorder(),d=new ED.EngineDraw({profile:engine==='kirikiri'?require('./helpers/kirikiri-seeded.cjs').seeded({exe:'Neutral.exe'}):Profiles.profileFor({engine,exe:'Neutral.exe'}),transport:r,hiding:true});assert.deepEqual(r.writes,[],engine);assert.equal(r.stops,1,engine);d.setHiding(false);}
  assert.equal(ED.krkrControlText({roles:false,embed:false,zh:true,nscripterHide:true},new Map()),'#cfg roles=0 embed=0 zh=1\r\n','never without nscripterText');
  /* the routine: hidden at entry when asked, before any answer of the bridge; a translation written back is drawn */
  const rt=read('native/megulithook/NScripterText.h');

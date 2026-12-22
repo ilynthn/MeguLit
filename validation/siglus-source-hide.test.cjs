@@ -10,7 +10,7 @@ const ED=require('../core/engine-draw.cjs'),Profiles=require('../core/profiles/i
 const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const siglus=(extra)=>{const p=Profiles.profileFor({engine:'siglus',exe:'SiglusEngine.exe'});return extra?Profiles.apply(p,extra,'test'):p;};
-const other=()=>Profiles.profileFor({engine:'kirikiri',exe:'Neutral.exe'});
+const other=()=>require('./helpers/kirikiri-seeded.cjs').seeded({exe:'Neutral.exe'});
 function recorder(){const t={writes:[],stops:0,write(cfg,entries){this.writes.push(ED.krkrControlText(cfg,entries));},stop(){this.stops++;}};return t;}
 /* a HookNative whose control file goes to a folder of this test (KrkrTransport reads os.tmpdir() when it is made) */
 /* names: the user's 名字牌也换成 MeguLit 的字 (gal preference hookHideNames, core/name-plate.cjs): only with it on does the name bit (2) reach the engine */

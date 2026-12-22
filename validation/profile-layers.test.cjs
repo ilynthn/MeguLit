@@ -32,7 +32,7 @@ test('reader bootstrap keeps a frozen window.MeguLitProfile with get()',()=>{
 
 test('a game without a library engine takes the engine diff from its first engine page record',()=>{
  const {h,log}=hook();const input={exe:'D:/g/Unknown.exe',title:'x'};h.setProfile(Profiles.profileFor(input),input);assert.equal(h.profile.layers,'core');
- h.learnEngine('krkr');assert.equal(h.profile.engine,'kirikiri');assert.equal(h.profile.layers,'core+engine');assert.match(log(),/layers=core\+engine engine=kirikiri/);
+ h.learnEngine('krkr');assert.equal(h.profile.engine,'kirikiri');assert.equal(h.profile.layers,'core+engine+engine-uncalibrated','no seed knows it: the engine file\'s advice with the engine diff');assert.match(log(),/layers=core\+engine\+engine-uncalibrated engine=kirikiri/);
  h.learnEngine('cs2');assert.equal(h.profile.engine,'kirikiri','a known engine is never replaced');
 });
 
@@ -47,11 +47,11 @@ test('page/hide knobs: null keeps the kernel rule, a diff value wins for that ga
 });
 
 test('auto layer (this PC measured) stacks over the game diff, a bad key leaves it out whole; apply() adds one layer',()=>{
- assert.equal(Profiles.profileFor({exe:'D:/g/Unknown.exe',engine:'kirikiri',auto:{selfCheck:{window:30},bogus:{x:1}}}).layers,'core+engine');
+ assert.equal(Profiles.profileFor({exe:'D:/g/Unknown.exe',engine:'kirikiri',auto:{selfCheck:{window:30},bogus:{x:1}}}).layers,'core+engine+engine-uncalibrated');
  const p=Profiles.profileFor({exe:'D:/g/Unknown.exe',engine:'kirikiri',auto:{calibrate:{hideMethod:'glyph',textBox:{x:1,y:2,w:3,h:4}},selfCheck:{window:30}}});
- assert.equal(p.layers,'core+engine+auto');assert.equal(p.calibrate.hideMethod,'glyph');assert.deepEqual({...p.calibrate.textBox},{x:1,y:2,w:3,h:4});assert.equal(p.selfCheck.window,30);assert.equal(p.selfCheck.minLines,8);assert.ok(!('bogus' in p));
+ assert.equal(p.layers,'core+engine+engine-uncalibrated+auto');assert.equal(p.calibrate.hideMethod,'glyph');assert.deepEqual({...p.calibrate.textBox},{x:1,y:2,w:3,h:4});assert.equal(p.selfCheck.window,30);assert.equal(p.selfCheck.minLines,8);assert.ok(!('bogus' in p));
  const q=Profiles.apply(Profiles.profileFor({exe:'D:/g/Unknown.exe',engine:'kirikiri'}),{page:{holdMs:900},nope:1},'auto');
- assert.equal(q.layers,'core+engine+auto');assert.equal(q.page.holdMs,900);assert.match(q.gameKey,/^auto-/);assert.ok(Object.isFrozen(q.page));
+ assert.equal(q.layers,'core+engine+engine-uncalibrated+auto');assert.equal(q.page.holdMs,900);assert.match(q.gameKey,/^auto-/);assert.ok(Object.isFrozen(q.page));
 });
 
 test('a local session can disable the GPU draw probe and report it in the reader',async t=>{

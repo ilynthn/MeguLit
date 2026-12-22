@@ -215,7 +215,9 @@ test('core read-mode judge: clean lines (千恋＊万花 22:53:50Z on: ADV lines
 
 /* the kernel (every other game, 千恋＊万花 among them) keeps its behaviour: a held hook line no page line takes is dropped as before */
 test('kernel profile: unchanged, the held line is dropped and the judge is off',t=>{
- const save=PROFILE;PROFILE=Profiles.profileFor({});try{const f=fixture(t);prologue(f);f.hookLine(S('2:26.115'),'…待っていて欲しい…');f.at(S('2:30.000'));
+ /* 2026-12-22 the kernel as a KiriKiri game with a seed of its own runs it: a game no seed knows gets the engine file's advice on top
+    (engine-uncalibrated: the drawn pieces are the line), which is not the kernel's page route */
+ const save=PROFILE;PROFILE=require('../../../helpers/kirikiri-seeded.cjs').seeded();try{const f=fixture(t);prologue(f);f.hookLine(S('2:26.115'),'…待っていて欲しい…');f.at(S('2:30.000'));
   assert.ok(!f.sources().map(HookNative.flat).includes('…待っていて欲しい…'));assert.ok(f.traces.some(s=>/drawn nowhere on the page, dropped/.test(s)));
   assert.equal(f.events.filter(m=>m.type==='hookTextEffects').length,0);assert.equal(HookNative.interleaved('……おはよう………………',false),true,'kernel counting unchanged');}finally{PROFILE=save;}
 });
