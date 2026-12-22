@@ -2096,11 +2096,12 @@ test('纯中文离线阅读会恢复首屏之外和换章后的缓存段落', { 
   });
 });
 
-/* 2026-12-22 店主 A2「库→返回不回到书页」：返回后总是早一屏（7–8 页回到 5–6 页）。那一页的页首是上一段的译文；
-   位置记成「上一段第 N 个字」，N 连注音和译文一起数。返回时前面几段的机器译文还没回来，版面比离开时短，
-   那一处落在上一页的页尾，于是停在上一屏，读者要看的下一句在下一屏。这里在真实阅读器上排两次：
-   离开时整话译文都在；返回时前面 K 段的译文还在等。返回后这一屏要看得到离开时那一页上第一句原文的开头。 */
-test('书本：页首是上一段译文时记住的位置，前面译文没回来重排后仍看得到那页第一句原文', { skip: !edgeInstalled && 'Edge not installed', timeout: 120000 }, async () => {
+/* 2026-12-22 店主 A2「库→返回不回到书页」：返回后页码一路往后跳（7–8 → 9–10 → 11–12）。离开时那一屏的页首是上一段的译文，
+   位置记成「上一段第 N 个字」（N 连译文一起数）。返回时前面几段的机器译文还在等，版面比离开时短；以前每次重排都从章首重新分页、
+   再找那一处落在第几页，前面的译文一段段回来，那一处就一页页往后挪。这里在真实阅读器上排：离开时整话译文都在；返回时前面
+   K 段的译文还在等，然后全部回来。两次这一屏上的正文都要和离开时一模一样（页码随前面的版面变，不算）。样文按字体自己找：哪种译文长度下有「页首是上一段译文」的屏就用哪种，
+   所以换什么字体前提都成立。 */
+test('书本：页首是上一段译文时记住的位置，前面译文没回来和回来之后这一屏都和离开时一样', { skip: !edgeInstalled && 'Edge not installed', timeout: 180000 }, async () => {
   await withReader('place-after-zh', async ({ ev }) => {
     await ev(`localStorage.setItem('megulit-novel-web', JSON.stringify({ lang: 'ja' })); mount(0)`);
     const result = await ev(`(async () => {
@@ -2111,45 +2112,45 @@ test('书本：页首是上一段译文时记住的位置，前面译文没回�
         '<ruby>雨<rt>あめ</rt></ruby>の音を聞きながら、地図の端に小さな印をつけた。'];
       const ZH = ['清晨的阳光从窗户照进来，静静地照亮了房间，屋里的一切都慢慢醒了过来。', '她小声地说了句“早上好”。',
         '推开图书馆的门，旧纸张的气味轻轻散开，像是很久没有人来过。', '听着雨声，我在地图边上做了个小记号。'];
+      const PAD = '后来的事情谁也说不清楚，只记得那天的风很轻。';
+      let pad = 0;
       const html = pending => '<section data-part="0">' + Array.from({ length: 90 }, (_, i) => '<div class="nw-row" data-key="0:' + i + '"><p class="nw-ja" lang="ja">' + JA[i % 4] + '</p>' +
-        (i < pending ? '<p class="nw-zh nwb-pending" lang="zh-CN" aria-busy="true" data-lookup-skip></p>' : '<p class="nw-zh" lang="zh-CN">' + ZH[(i * 3) % 4] + '</p>') + '</div>').join('') + '</section>';
+        (i < pending ? '<p class="nw-zh nwb-pending" lang="zh-CN" aria-busy="true" data-lookup-skip></p>' : '<p class="nw-zh" lang="zh-CN">' + ZH[(i * 3) % 4] + PAD.slice(0, (pad * (i % 3 + 1)) % PAD.length) + '</p>') + '</div>').join('') + '</section>';
       const frames = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
       const lay = async (pending, at) => { await b.setContent(html(pending), at); await b.ready(); await frames(); };
       const shown = () => [...document.querySelectorAll('.nwb-book > .nwb-sheet .nwb-slot > .nwb-page')];
-      /* 这一屏上开头可见的块（不是从上一页接过来的那一片） */
-      const startsShown = () => shown().flatMap(page => [...page.querySelectorAll('[data-ord]')].filter(row => !('cont' in row.dataset)).map(row => Number(row.dataset.ord)));
-      await lay(0, 'start');
+      const screen = () => shown().map(page => (page.querySelector('.nwb-body')?.textContent || '').replace(/\\s+/g, '')).join('|');
       const cases = [];
-      for (let p = 1; p < b.state().pages && cases.length < 4; p++) {
-        b.jumpTo(p); await frames();
-        if (b.state().cursor !== p) continue;
-        const first = shown()[0]?.querySelector('[data-ord]');
-        /* 页首是上一段接过来的译文（那一段的原文全在上一页） */
-        if (!first || !('cont' in first.dataset) || first.firstElementChild?.classList.contains('nw-zh') !== true || first.querySelector('.nw-ja')) continue;
-        const next = startsShown()[0];
-        if (next == null) continue;
-        cases.push({ page: p, ord: Number(first.dataset.ord), next, at: { ord: b.state().anchor, offset: b.state().offset } });
+      /* 页首是上一段接过来的译文（那一段的原文全在上一页）的屏；这种长度下没有就把译文加长几个字再排 */
+      for (pad = 0; pad < PAD.length && !cases.length; pad++) {
+        await lay(0, 'start');
+        for (let p = 1; p < b.state().pages && cases.length < 4; p++) {
+          b.jumpTo(p); await frames();
+          if (b.state().cursor !== p) continue;
+          const first = shown()[0]?.querySelector('[data-ord]');
+          if (!first || !('cont' in first.dataset) || first.firstElementChild?.classList.contains('nw-zh') !== true || first.querySelector('.nw-ja')) continue;
+          cases.push({ page: p, ord: Number(first.dataset.ord), at: { ord: b.state().anchor, offset: b.state().offset }, screen: screen() });
+        }
       }
+      pad--;
       const out = [];
       for (const c of cases) {
-        for (let pending = 1; pending < c.ord; pending++) {
+        for (const pending of [1, Math.ceil(c.ord / 2), c.ord - 1]) {
+          if (pending < 1 || pending >= c.ord) continue;
           await lay(pending, c.at);
-          const cursor = b.state().cursor, seen = startsShown().includes(c.next);
-          /* 只看换页正好落在两句之间、而且是一屏开头的情形：上一段整段（连译文）在上一屏，下一句是这一屏的页首 */
-          const q = b.pageStarts().findIndex((start, i) => start === c.next && b.pageOffsets()[i] === 0);
-          if (q < 0) continue;
-          b.jumpTo(q); await frames();
-          if (b.state().cursor === q && startsShown()[0] === c.next) out.push({ ...c, pending, cursor, seen });
+          const waiting = screen() === c.screen;
+          /* 译文回来：以当前记住的位置重排 */
+          await lay(0, { ord: b.state().anchor, offset: b.state().offset });
+          out.push({ page: c.page, ord: c.ord, pending, waiting, back: screen() === c.screen });
         }
-        await lay(0, 'start');
       }
-      return { cases: cases.length, out };
+      return { pad, cases: cases.length, out };
     })()`);
-    assert.ok(result.cases > 0, '样文里有页首是上一段译文的一页');
-    assert.ok(result.out.length > 0, '有前面译文没回来、下一句正好换到下一屏开头的排法');
-    const missed = result.out.filter(row => !row.seen);
-    assert.deepEqual(missed.map(row => `第 ${row.page + 1} 页（第 ${row.next} 段开头），前 ${row.pending} 段译文未回：停在第 ${row.cursor + 1} 页`), [],
-      '前面译文没回来时，回到的那一屏看得到离开时那页的第一句原文');
+    assert.ok(result.cases > 0, '样文里有页首是上一段译文的一屏');
+    assert.ok(result.out.length > 0, '有前面译文没回来的排法');
+    const missed = result.out.filter(row => !row.waiting || !row.back);
+    assert.deepEqual(missed.map(row => `第 ${row.page + 1} 页（页首是第 ${row.ord} 段的译文），前 ${row.pending} 段译文未回：${row.waiting ? '' : '等译文时这一屏变了'}${row.back ? '' : ' 译文回来后这一屏变了'}`), [],
+      '前面译文没回来和回来之后，这一屏都和离开时一样');
   });
 });
 
