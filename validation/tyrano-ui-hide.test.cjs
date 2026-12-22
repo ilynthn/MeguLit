@@ -160,7 +160,8 @@ domTest('a choice whose colour the game transitions is drawn in the game\'s colo
 /* 2026-12-22 (塩味の夢の中（在咸味的梦中）: the option 「……………………」 next to 「わからない」 drawn nearly invisible) two things the reader
    guessed from the boxes the page knows. Its font draws 「…」 about half as wide as the font size, and the reader sized the glyphs
    from the boxes' width: 17 px dots under a 30 px font. On hover the game's button text is transparent and only its text-shadow
-   shows; the colour read was transparent, so the reader drew its default near-white on the game's pale button. Monospace (Consolas)
+   shows; the colour read was transparent, so the reader drew its default near-white on the game's pale button. Drawn at the full
+   size, the reader's own 「…」 is wider than the game's box and is pressed into it. Monospace (Consolas)
    draws 「…」 at about half its size here as well; the kana fall back to a full-width font. */
 domTest('an option of nothing but dots is drawn at the game\'s font size, in the colour the player sees on hover',async()=>{
  const r=await rig({roles:true,uiHide:true,names:true});let reader;
@@ -176,8 +177,8 @@ domTest('an option of nothing but dots is drawn at the game\'s font size, in the
   await reader.setContent('<!doctype html><meta charset="utf-8"><body><script>window.__megulitChinese={};</script></body>');
   await reader.addScriptTag({content:require('node:fs').readFileSync(require('node:path').join(__dirname,'..','web','reader','modules','text-place.js'),'utf8')});
   const drawn=await reader.evaluate(items=>{const b=window.__megulitChinese;b.textPlaceMode({on:true});b.textPlaceExtra({client:[1200,720],items});
-   return new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done([...document.querySelectorAll('.megulit-place-choice')].map(g=>{const cs=getComputedStyle(g.querySelector('span'));return [g.textContent,Math.round(parseFloat(cs.fontSize)),cs.color];})))));},items);
-  assert.deepEqual(drawn,[['……………………',30,'rgb(255, 133, 157)'],['わからない',30,'rgb(255, 166, 184)']]);
+   return new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done([...document.querySelectorAll('.megulit-place-choice')].map(g=>{const cs=getComputedStyle(g.querySelector('span'));const fits=[...g.querySelectorAll('span')].every(s=>{const r=document.createRange();r.selectNodeContents(s);return r.getBoundingClientRect().width<=parseFloat(s.style.width)*1.05;});return [g.textContent,Math.round(parseFloat(cs.fontSize)),cs.color,fits];})))));},items);
+  assert.deepEqual(drawn,[['……………………',30,'rgb(255, 133, 157)',true],['わからない',30,'rgb(255, 166, 184)',true]],'each glyph stays inside its own box: dots do not run into each other');
  }finally{await reader?.close();await r.close();}
 });
 

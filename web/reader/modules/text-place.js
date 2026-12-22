@@ -575,6 +575,13 @@
       if (item.kind === 'n' || item.kind === 'b') extraLookup(group, chars.join(''));
       layer.append(group);
     }
+    /* a glyph the game sets narrower than the reader's font draws it (「…」 at about half its size in 塩味の夢の中（在咸味的梦中）'s font)
+       is pressed into its own box, as the game's is: at full width neighbouring glyphs run into each other */
+    for (const span of layer.querySelectorAll('span[data-megulit-char]')) {
+      const range = document.createRange(); range.selectNodeContents(span);
+      const w = range.getBoundingClientRect().width, box = parseFloat(span.style.width);
+      if (w > box * 1.05) { span.style.transform = 'scaleX(' + (box / w).toFixed(3) + ')'; span.style.transformOrigin = 'center'; }
+    }
     window.__megulitHitRegionsRefresh?.(true);
   }
   /* 2026-11-20 (CHAOS;CHILD two-row line: closed up to 1.45 the furigana of the second row sat on the first row's glyphs): the
