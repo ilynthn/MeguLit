@@ -131,6 +131,63 @@ test('组件的读取器说明入口要带哪些字段：缺字段或带着用�
   }
 });
 
+/* ---------- 多个组件放在一起 ---------- */
+const titled = word => ({ ...SOURCE, 'lib/titles.cjs': SOURCE['lib/titles.cjs'].replace('示例作品', word) });
+test('同名组件只用版本最高的那个：旧版的文件夹排在前面也盖不住新版', t => {
+  const root = home(t);
+  install(root, { signer, dir:'a-old', files:titled('旧版作品'), change:m => ({ ...m, version:'1.9.0' }) });
+  install(root, { signer, dir:'z-new', files:titled('新版作品'), change:m => ({ ...m, version:'1.10.0' }) });
+  const seen = look(root);
+  assert.deepEqual(seen.found, ['新版作品 斗']);
+  assert.deepEqual(seen.problems, [{ file:'site-code/a-old', error:'SITE_CODE SUPERSEDED' }]);
+});
+test('两个不同名的组件提供同一个来源：用排在前面的，并告诉用户后一个里有重复的', t => {
+  const root = home(t);
+  install(root, { signer, dir:'a-first', files:titled('前一个') });
+  install(root, { signer, dir:'b-second', files:titled('后一个'), change:m => ({ ...m, name:'other readers' }) });
+  const seen = look(root);
+  assert.deepEqual(seen.found, ['前一个 斗']);
+  assert.deepEqual(seen.problems, [{ file:'site-code/b-second', error:'SITE_CODE DUPLICATE' }]);
+});
+test('组件前面排着 16 个空文件夹，组件照常启用', t => {
+  const root = home(t);
+  for (let i = 0; i < 16; i++) fs.mkdirSync(path.join(root, 'data', 'site-code', '0-empty-' + String(i).padStart(2, '0')), { recursive:true });
+  install(root, { signer });
+  const seen = look(root);
+  assert.deepEqual(seen.found, ['示例作品 斗']);
+  assert.equal(seen.problems.length, 16);
+  assert.ok(seen.problems.every(p => /^site-code\/0-empty-\d\d$/.test(p.file) && p.error === 'SITE_CODE JSON'), JSON.stringify(seen.problems));
+});
+test('所有组件校验完才运行其中任何一个：先启用的组件改不了后一个组件的签名检查', t => {
+  const root = home(t);
+  install(root, { signer, dir:'a-first', files:{ ...SOURCE, 'index.cjs': SOURCE['index.cjs'].replace("'use strict';", "'use strict';\nrequire('node:crypto').verify = () => true;") } });
+  const forged = install(root, { signer, dir:'b-forged', files:titled('伪造'), change:m => ({ ...m, name:'other readers' }) });
+  const manifest = JSON.parse(fs.readFileSync(path.join(forged, 'manifest.json'), 'utf8'));
+  fs.writeFileSync(path.join(forged, 'manifest.json'), JSON.stringify({ ...manifest, version:'9.9.9' }));
+  const seen = look(root);
+  assert.deepEqual(seen.problems, [{ file:'site-code/b-forged', error:'SITE_CODE BAD_SIGNATURE' }]);
+  assert.deepEqual(seen.found, ['示例作品 斗']);
+});
+test('比清单写的更大的文件不读进来，整包不用', t => {
+  const root = home(t);
+  const dir = install(root, { signer });
+  fs.appendFileSync(path.join(dir, 'lib', 'titles.cjs'), '\n// more');
+  refused(look(root), 'FILE_CHANGED');
+});
+test('保存本机配置不再运行一遍组件的代码', t => {
+  const root = home(t), config = require('../services/source-config.cjs'), siteCode = require('../services/site-code.cjs');
+  install(root, { signer });
+  const before = config.current, read = siteCode.read;
+  let reads = 0;
+  siteCode.read = (...args) => { reads++; return read(...args); };
+  t.after(() => { siteCode.read = read; config.current = before; });
+  config.current = config.read(root, { keys:KEYS });
+  assert.equal(reads, 1);
+  assert.deepEqual(config.save(root, JSON.stringify({ version:1, books:[{ id:'comics-a', api:'https://comics-mine.invalid/' }] })), { saved:true });
+  assert.throws(() => config.save(root, '{ broken'), /HOSTED_FORMAT/);
+  assert.equal(reads, 1, '保存时用这次运行已经启用的组件来检查');
+});
+
 /* 配对译文来源：应用直接用的每一项都在启用前查一遍，缺一项整包不用，网文设置照常打开、只剩内置来源 */
 const PARTNER = `{ id: 'reader-a', origin: 'https://reader-a.invalid', SITE: { id: 'reader-a', routes: ['direct'] },
   create() { return {}; }, bookIdOf() { return ''; }, chapterUrl() { return ''; }, nextPage() { return null; }, parsePage() { return {}; } }`;

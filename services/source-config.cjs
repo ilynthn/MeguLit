@@ -114,9 +114,10 @@ function compose({ packs = [], local = null, problems = [], code = null } = {}) 
   return { ...out, sites:ownSites ? replace(out.sites.filter(s => !stores.some(b => b.id === s.id)), mine.sites) : out.sites,
     indexes:replace(out.indexes, mine.indexes), books:replace(out.books, mine.books), search:mine.search || out.search, configProblems };
 }
-/* options.keys: the signing keys site-code.cjs trusts (tests pass their own) */
+/* options.keys: the signing keys site-code.cjs trusts (tests pass their own). options.code: the components already loaded,
+   to read the lists again without running the components' code a second time. */
 function read(root, options) {
-  const code = siteCode.read(root, options), { packs, problems } = sitePacks.read(root, code);
+  const code = options?.code || siteCode.read(root, options), { packs, problems } = sitePacks.read(root, code);
   let local = null, unreadable = false;
   try { local = JSON.parse(fs.readFileSync(file(root),'utf8')); } catch (error) { unreadable = error.code !== 'ENOENT'; }
   const out = compose({ packs, local, problems, code });
@@ -124,7 +125,8 @@ function read(root, options) {
 }
 function save(root, text) {
   check(typeof text==='string' && Buffer.byteLength(text) <= 128*1024);
-  try { parse(JSON.parse(text), read(root)); } catch { throw Error('HOSTED_FORMAT'); }
+  /* checked against the lists as they are now and the components this run already loaded: saving runs no component code */
+  try { parse(JSON.parse(text), read(root, { code: current.code })); } catch { throw Error('HOSTED_FORMAT'); }
   const dest=file(root);
   fs.mkdirSync(path.dirname(dest),{recursive:true});
   fs.writeFileSync(dest+'.tmp',text,{mode:0o600});
