@@ -62,10 +62,12 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| 魚魚棟 · Claude | 吉里吉里（KiriKiri）没有种子的游戏按引擎的绘制记录原位显示，识别数据包内嵌在程序里的发行 | — | t3/krkr-live-1222 | 12-22 | 实机两部通过，补影响面核对后开 PR |
-| 魚魚棟 · Claude | NScripter 没有种子的游戏默认用引擎自己的读取显示正文和选项（叠在 t3/krkr-live-1222 上） | — | t3/nscripter-uncalibrated | 12-22 | 实机通过，等底座 PR |
-| 魚魚棟 · Claude | 扫描出的日文游戏按库里显示的转区启动，建议不拦启动 | — | t3/locale-scan-launch | 12-22 | PR #2669 等 CI |
+| 魚魚棟 · Claude | 吉里吉里（KiriKiri）没有种子的游戏按引擎的绘制记录原位显示，识别数据包内嵌在程序里的发行 | — | t3/uncalibrated-inplace（原 t3/krkr-live-1222） | 12-22 | 实机两部通过；共享改动收进配置键后与 NScripter 一起开 PR |
+| 魚魚棟 · Claude | NScripter 没有种子的游戏默认用引擎自己的读取显示正文和选项（叠在 t3/krkr-live-1222 上） | — | t3/uncalibrated-inplace（原 t3/nscripter-uncalibrated） | 12-22 | 实机通过；并入同一个 PR |
+| 魚魚棟 · Claude | 扫描出的日文游戏按库里显示的转区启动，建议不拦启动 | — | t3/locale-scan-launch | 12-22 | 已合并 #2669 |
 | 魚魚棟 · Claude | 网页类引擎（TyranoScript、RPG Maker MV/MZ）没有种子的游戏原位显示 | — | t3/web-engines-uncalibrated | 12-22 | 进行中 |
+| 魚魚棟 · Claude | 官网小问题：语言参数不生效、日文示例卡、更新日志重复句、手机宽度贴边、404 页三语 | — | t3/site-fixes-1222 | 12-22 | 进行中 |
+| 魚魚棟 · Claude | 官网与文档措辞整理（第二轮），自动登记的 issue 标题改用中性分类名 | — | t3/public-wording-2 | 12-22 | 进行中 |
 | 魚魚棟 · Claude | 书架「登录或验证」「在浏览器打开」报无法连接：MeguLit 以管理员运行时 Edge 启动即退出；后台会话 UA 与验证窗口不一致；连不上时说明具体原因 | — | t3/website-source-elevated-browser | 12-07 | 等合并 #1959 |
 | 魚魚棟 · Codex | 跟进原有实测反馈，处理原位换字等待、隐藏与记录同步、旧版分页和校准、例句注音长帧 | — | t3/desktop-retest-1221 | 12-21 | 实测中，补首次导入的引擎窗口识别与回归测试 |
 | 魚魚棟 · Codex | 接手 12-18/19 反馈，修主线选择浮层滚动条回归检查，核对 #2604、#2613、#2614、#2619 与原 #2609，补阅读层胶囊、下划线和背景 | — | t3/selection-scroll-1220、t3/reader-b6-b8、t3/owner-smooth-1220、t3/owner-hud-1220 | 12-20 | #2613、#2614、#2619、#2630–2633 已合，实测跟进 t3/owner-bars-1220（统一滚动条与库左栏）、t3/owner-shots-1220（首页加载与截图语言）、t3/owner-pair-1220（同目录双启动程序切换），#2604 已合。t3/owner-reader-1220 遮盖框手柄与滑动 #2642 已合并、t3/owner-study-1220 学习译文模糊与排版、t3/owner-voice-1220 点读计时和播放、t3/owner-visibility-1220 原位换字与隐藏同步、t3/owner-density-1220 库侧栏密度、t3/owner-shelf-1220 学习书架跳转、t3/owner-kana-1220 五十音主题、t3/owner-log-1220 记录点读窗和胶囊、t3/owner-tone-1220 面板色阶、t3/owner-ruby-1220 单句特殊注音不覆盖已知人名、t3/owner-word-1220 句子词卡送假名、t3/owner-launch-ui-1220 启动方式菜单回归检查、t3/owner-sentence-1220 句子页切句卡顿与注音错层、t3/owner-board-1220 五十音首屏布局、t3/owner-alias-1220 书架数字简称与别名服务限流回退 #2648 已合并、t3/owner-queue-1220 取消任务与双窗口同步 #2649 已合并、t3/owner-cachebook-1220 网文已有译文离线恢复 #2650 已合并、t3/owner-defaults-1220 启动器与阅读器来源配置 #2652 已合并、t3/owner-public-text-1220 启动器与阅读器三语使用说明 #2655 已合并、t3/mirror-cache-consistency 镜像缓存一致性校验 #2662 已合并、t3/site-build-snapshot 官网构建时更新版本清单 #2663 已合并、t3/titlebar-notice-check 顶栏阅读提示位置回归检查 #2664 已合并、t3/owner-saya-1220 v97 旧版校准与画字同步 |
@@ -150,7 +152,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 店主 12-19 实测反馈一批：小说卷页透字渐隐/跟手/落页放平，看书中途点进库再返回回到那一页，库里小说章节下拉去掉、全部章节原地展开，翻卡不被裁，详情主按钮放大，游戏启动下拉并进齿轮菜单 | — | t3/reader-ui-feedback-fixes | 12-19 | 等 CI |
 | 魚魚棟 · Claude | 店主 12-19：社区「阅读榜」「关注」重做（关注页同好卡片字挤成一列、按钮压字；轻小说 AniList 一直「整理中」） | — | t3/rank-follow-redo | 12-19 | 等店主定方向 |
 | 魚魚棟 · Claude | 启动时选显示方式：一部游戏第一次带学习启动时问一次用原文替换还是遮盖框，记到这部作品，详情页「启动选项」可改 | — | t3/launch-display-mode-choice | 12-22 | 在做 |
-| 魚魚棟 · Claude | 遮盖框改名「悬浮框」（全应用三语）、外观重做（玻璃默认，和纸、夜幕可选主题），加个性化（模糊、圆角、边缘光、恢复默认） | — | t3/floating-frame | 12-22 | PR #2672 等 CI（叠在 #2668 上） |
+| 魚魚棟 · Claude | 遮盖框改名「悬浮框」（全应用三语）、外观重做（玻璃默认，和纸、夜幕可选主题），加个性化（模糊、圆角、边缘光、恢复默认） | — | t3/floating-frame | 12-22 | PR #2672 等 CI（#2668 已合并，base 改为 main） |
 
 | 魚魚棟 · Claude | 引擎内嵌：YU-RIS 在 RETURNCODE 指令处读整句、隐藏在画字入口、译文由引擎的 WORD 代码写回，选项读取点（#2027 草稿，等实机截图）；YU-RIS 0.5xx 明文剧本和 YPF 0x1F4（#2063）；BGI 零售版语音例程和读码表（#2049 草稿） | — | t3/yuris-bgi-engine-embed、t3/yuris-text-scenario、t3/bgi-engine-embed | 12-08 | 等 CI #2063；#2027 #2049 在做 |
 | 魚魚棟 · Claude | 引擎内嵌：NScripter（原版 nscr.exe 各版本）在解释器把正文行送进文字缓冲、select / csel 选项、lookback 回想的指令处写回 MeguLit 文字（默认不挂，seed 打开）；读码表 docs/engine-nscripter-embed.md；样本 うみねこのなく頃に（海猫鸣泣之时）EP1、ほたるゆき -SnowSky Edition-；只动 NScripter 自己的钩子文件，不碰 #1919 / #1923 的剧本逐句窗口 | — | t3/nscripter-engine-embed | 12-08 | 在做 |
