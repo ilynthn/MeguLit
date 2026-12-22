@@ -65,7 +65,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 吉里吉里（KiriKiri）没有种子的游戏按引擎的绘制记录原位显示，识别数据包内嵌在程序里的发行 | — | t3/uncalibrated-inplace（原 t3/krkr-live-1222） | 12-22 | 已合并 #2677；全屏、选项、真实点击、读档、Alt+H 还原待实测 |
 | 魚魚棟 · Claude | NScripter 没有种子的游戏默认用引擎自己的读取显示正文和选项（叠在 t3/krkr-live-1222 上） | — | t3/uncalibrated-inplace（原 t3/nscripter-uncalibrated） | 12-22 | 已合并 #2677 |
 | 魚魚棟 · Claude | 扫描出的日文游戏按库里显示的转区启动，建议不拦启动 | — | t3/locale-scan-launch | 12-22 | 已合并 #2669 |
-| 魚魚棟 · Claude | 网页类引擎（TyranoScript、RPG Maker MV/MZ）没有种子的游戏原位显示 | — | t3/web-engines-uncalibrated | 12-22 | PR #2684 已并入 main（#2677 压缩合并后有冲突），等 CI；隐藏桌面验收通过（两句之间继续隐藏、Alt+H、最小化、被盖住、解绑），选项点击交接待实机 |
+| 魚魚棟 · Claude | 网页类引擎（TyranoScript、RPG Maker MV/MZ）没有种子的游戏原位显示 | — | t3/web-engines-uncalibrated | 12-22 | 已合并 #2684；隐藏桌面验收通过（两句之间继续隐藏、Alt+H、最小化、被盖住、解绑），选项点击交接待实机 |
 | 魚魚棟 · Claude | 官网小问题：语言参数不生效、日文示例卡、更新日志重复句、手机宽度贴边、404 页三语 | — | t3/site-fixes-1222 | 12-22 | 已合并 #2676，官网已部署 |
 | 魚魚棟 · Claude | 官网与文档措辞整理（第二轮），自动登记的 issue 标题改用中性分类名 | — | t3/public-wording-2 | 12-22 | 已合并 #2674，官网已部署 |
 | 魚魚棟 · Claude | 内置入口只保留正版商店（Steam、DLsite、FANZA GAMES、GOG），入口清单数据由一处读取，支持本机清单文件 | — | t3/source-lists-local-packs | 12-22 | 已合并 #2675 |
@@ -74,9 +74,9 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 两条主界面测试改为等设置真正生效再量（背景细线、标记下划线宽度）；测试用的后台浏览器窗口都放到屏幕外（原 #2680 并入），点读卡测试把窗口位置一起给定 | — | t3/ci-ui-test-waits | 12-22 | 已合并 #2678 |
 | 魚魚棟 · Claude | 主界面反馈逐项复测后的修复：五十音小窗口一屏放下、发音切换三语、网文从库返回回到原页；第二批：界面尺寸选项被藏、致谢页英日夹中文、库搜索提示被截、学习目标弹窗、库标题与详情错位 | — | t3/ui-verify-1222 | 12-22 | 已合并 #2679 |
 | 魚魚棟 · Claude | 五十音各子页面（课程、五十音图、游戏、结果、记录、汉字）补英日文 | — | t3/kana-pages-i18n | 12-22 | PR #2681 已合并 |
-| 魚魚棟 · Claude | 没有种子的游戏通用层：屏幕上游戏没在画的字不显示也不翻译、阅读层不画出游戏窗口、渐变字风格下破折号画成两条、第一句缺失与选错流、TyranoScript 新句闪原文、RPG Maker 关开显示后原文不重新藏、自动校准自己降成读模式 | — | t3/generic-onscreen-rules | 12-23 | 草稿 PR #2686，叠在 #2684 上；破折号、屏幕上没有的字、不出窗口已做 |
+| 魚魚棟 · Claude | 没有种子的游戏通用层：屏幕上游戏没在画的字不显示也不翻译、阅读层不画出游戏窗口、渐变字风格下破折号画成两条、第一句缺失与选错流、TyranoScript 新句闪原文、RPG Maker 关开显示后原文不重新藏、自动校准自己降成读模式 | — | t3/generic-onscreen-rules | 12-23 | 草稿 PR #2686，已改为基于 main；破折号、屏幕上没有的字、不出窗口已做 |
 | 魚魚棟 · Claude | 没有种子的 YU-RIS 和 CatSystem2 游戏原位显示：位置取自引擎自己的画字调用和游戏数据里的窗口矩形，不再靠字形打点 | — | t3/uncalibrated-yuris-cs2 | 12-23 | 开工 |
-| 魚魚棟 · Claude | 装甲悪鬼村正（装甲恶鬼村正，N2System，竖排）、ランス全系列（兰斯系列，AliceSoft System4 / System 3.x）、レイジングループ（人狼村之谜，KEMCO Unity）按引擎族原位显示 | — | （样本到了再开分支） | 12-23 | 等样本 |
+| 魚魚棟 · Claude | 装甲悪鬼村正（装甲恶鬼村正，N2System，竖排）、ランス全系列（兰斯系列，AliceSoft System4 / System 3.x）、レイジングループ（人狼村之谜，KEMCO Unity）按引擎族原位显示 | — | N2System 和 AliceSoft 各一个分支（开了 PR 再填），KEMCO 等样本 | 12-23 | 村正、Rance 03、戦国ランス样本已到，开工 |
 | 魚魚棟 · Claude | 清单条目的作品页按所在那一栏挑发行（日文原版那一栏不再挑成更大的中文版）；带大写字母的标记词在比较作品名时生效 | — | t3/pick-release-by-column | 12-23 | 已合并 #2685 |
 | 魚魚棟 · Claude | 书架「登录或验证」「在浏览器打开」报无法连接：MeguLit 以管理员运行时 Edge 启动即退出；后台会话 UA 与验证窗口不一致；连不上时说明具体原因 | — | t3/website-source-elevated-browser | 12-07 | 等合并 #1959 |
 | 魚魚棟 · Codex | 跟进原有实测反馈，处理原位换字等待、隐藏与记录同步、旧版分页和校准、例句注音长帧 | — | t3/desktop-retest-1221 | 12-21 | 实测中，补首次导入的引擎窗口识别与回归测试 |
