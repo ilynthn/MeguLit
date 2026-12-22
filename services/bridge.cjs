@@ -1116,6 +1116,9 @@ async function dispatch(request,runtime=null) {
         await require('./launch-options.cjs').details(db,root,runtime,String(request.id)):
         require('./launch-options.cjs').get(db,root,String(request.id));
       case 'launch_options_save':return require('./launch-options.cjs').save(db,root,String(request.id),request,runtime);
+      /* 2026-12-22 how the dialogue is shown (replace the game text or the cover frame): asked once per work, services/launch-display.cjs */
+      case 'launch_display':return await require('./launch-display.cjs').state(db,root,String(request.id));
+      case 'launch_display_save':return await require('./launch-display.cjs').save(db,root,String(request.id),request.display,runtime);
       case 'launch_prepare':{
         if(runtime?.launchBusy)throw Error('LAUNCH_BUSY');
         const choice=require('./launch-options.cjs').resolve(db,root,String(request.id),request);
