@@ -47,6 +47,15 @@ test('a file the program loads that the restore moved aside is named before laun
  assert.deepEqual(li.missing(path.join(game,'game.exe')),[{file:'patch.xp3',backup:path.join('.megulit-japanese-import','files','patch.xp3')}]);
 });
 
+/* 2026-12-22 every NW.js and Electron game (TyranoScript, RPG Maker MV/MZ) names WINSPOOL.DRV in its import table. It is not a
+   .dll and is not in the game folder, so each of them was refused with LAUNCHER_FILE_MISSING though Windows supplies it. */
+test('a file Windows supplies under another extension does not stop the launch, one nobody supplies still does',t=>{
+ const {root,game}=folder(t,{'game.exe':program(['KERNEL32.dll','WINSPOOL.DRV','patch.xp3'])});
+ const system=path.join(root,'System32');fs.mkdirSync(system);fs.writeFileSync(path.join(system,'winspool.drv'),'');
+ const li=require('../core/launcher-imports.cjs');
+ assert.deepEqual(li.missing(path.join(game,'game.exe'),[system]),[{file:'patch.xp3',backup:''}]);
+});
+
 test('the launch stops before starting the program and the page names the file and the way back',async t=>{
  const {root,game}=folder(t,{...RELEASE,'SabbatOfTheWitch_crack.exe':program(['KERNEL32.dll','patch4.xp3']),'.megulit-japanese-import/files/patch4.xp3':'PATCH'});
  process.env.MEGULIT_ROOT=root;process.env.MEGULIT_NO_PREWARM='1';

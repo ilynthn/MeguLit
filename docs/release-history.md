@@ -9,8 +9,8 @@
 ### 1.4.45
 
 - 第一次打开库可以来回预览新旧布局，选好再保存。以后也能在「更多」或设置里切换
-- 同时搜索游戏、小说和漫画，按作品查看封面和来源。点左上角「主页」回到最近打开的作品和封面墙
-- 详情页按公开作品号匹配标题标志，下载页显示匹配到的正式标题和横幅。书本模式下整页插图沿用纸色和书脊
+- 同时搜索游戏、小说和漫画，按作品查看封面。点左上角「主页」回到最近打开的作品和封面墙
+- 详情页按公开作品号匹配标题标志。书本模式下整页插图沿用纸色和书脊
 - 学习记录和等级成长移到个人主页，语法课程用文字标出下一课和学习目标
 
 ### 1.4.44
@@ -41,16 +41,16 @@
 
 ### 1.4.40
 
-**游戏库和找游戏**
+**游戏库**
 
 - 同系列的作品按 VNDB 的关联自动归成一个合集，合集名就是系列名
 - 引擎识别改成看程序、封包头和剧本资源，网页外壳和补丁不会再被认错
-- 游戏库新增连接管理和统一任务面板，作品详情页显示日文支持情况
+- 作品详情页显示日文支持情况
 
 **书架**
 
-- 书源和漫画放在一个搜索框里搜，搜到就能导入
-- 接入公开的日文书源和网文中转，压缩包（ZIP、CBZ、RAR、7Z 等）不用解压直接读
+- 小说和漫画放在一个搜索框里搜
+- 压缩包（ZIP、CBZ、RAR、7Z 等）不用解压直接读
 
 **教程、等级和工具**
 
@@ -106,11 +106,10 @@
 **1.4.35**
 
 - 设置各页改成分组排法，常用的在前，次要的收进「高级」
-- 無職転生 - 異世界行ったら本気だす -（无职转生）等网文能配上中文版，插图跟着显示
 
 **1.4.34**
 
-- 书架重做：「加书」「发现」入口和常驻搜索框；本地、联网和自建来源一起搜，同一部作品按卷归组；下载管理器集中暂停、继续、重试
+- 书架重做：「加书」「发现」入口和常驻搜索框；本地和自建书库一起搜，同一部作品按卷归组
 - 网文阅读页做成书：真实书本 / 瀑布流 / 普通文档三种模式，竖排横排，10 套阅读主题
 - 书籍详情页：镭射互动卡封面，中文、日文、英文读者社区的评分和短评
 - 所有弹窗统一成圆角毛玻璃；阅读层按剧本里对话框的位置和字号排版；新增「回到原文位置」（Alt+B）
@@ -119,7 +118,6 @@
 **1.4.33**
 
 - 个人主页资料卡直接在卡片上改：点背景换图、点签名写字、点「＋」加最喜欢的游戏
-- 游戏库工具栏加了「我的网盘 / NAS」，下载有进度条，可暂停继续
 - Alt+T 菜单第一次打开更快；新适配 ピオフィオーレの晩鐘 -Ricordo-（晚钟物语 -Ricordo-）
 
 **1.4.32**
@@ -130,7 +128,7 @@
 **1.4.31**
 
 - 游戏库筛选：品牌、类型、题材、时长、年代、游玩状态、是否已适配、引擎、有没有中文
-- 游戏库和书架能连自己的 NAS、网站和自建书库（Alist、WebDAV、局域网共享、OPDS、Komga、LANraragi），搜索、下载回本地
+- 书架能连自建书库（OPDS、Komga、LANraragi）
 - 进游戏的新手引导加到 16 步；主界面「教程」分成三章，配真实截图
 - 整个文件夹拖进书架就能导入
 
@@ -199,8 +197,8 @@
 **1.4.40**
 
 - **Game library**: works in the same series are grouped into a collection named after the series (from VNDB relations). Engine detection looks at the program, archive headers and script resources, so web shells and patches are no longer misread
-- **Library** — Manage connections, track tasks and check Japanese language support on a title’s details page
-- **Bookshelf**: one search for book sources and manga, public Japanese book sources and a web-novel relay, and archives read without unpacking
+- **Library** — Check Japanese language support on a title’s details page
+- **Bookshelf**: one search for novels and manga, and archives read without unpacking
 - **Tutorial center and page tours**: the "?" in the top right of each page explains that page, and a new page offers a 30-second tour the first time
 - **One level track**: Home, Learning, Grammar and the profile show the same level, and every learning action earns experience
 - **Tools page** rebuilt and grouped by purpose, with a new cache cleaner; a rebuilt feedback window
@@ -217,10 +215,10 @@
 - **1.4.37**: Settings redesigned and grouped by purpose, with live previews; translation engine cards with a test translation; the profile became its own page
 - **1.4.36**: fixes the home page failing to open on some PCs (WebView2 · 0x800700AA); the unpack cache is cleaned above 2 GB
 - **1.4.35**: Settings pages regrouped; web novels such as Mushoku Tensei pair with a Chinese edition
-- **1.4.34**: bookshelf rebuilt with unified search and a download manager; the novel reader became a book with three modes and 10 reading themes; book details with a holographic cover and CN/JP/EN ratings; glass dialogs everywhere; the reading layer follows the script's dialogue box
-- **1.4.33**: the profile card is edited in place; "My NAS / cloud" in the game library; a faster first Alt+T menu; Piofiore no Banshou -Ricordo- adapted
+- **1.4.34**: bookshelf rebuilt with unified search; the novel reader became a book with three modes and 10 reading themes; book details with a holographic cover and CN/JP/EN ratings; glass dialogs everywhere; the reading layer follows the script's dialogue box
+- **1.4.33**: the profile card is edited in place; a faster first Alt+T menu; Piofiore no Banshou -Ricordo- adapted
 - **1.4.32**: the profile became a card with your own banner; others' public cards can be viewed
-- **1.4.31**: game library filters (brand, genre, length, engine, Chinese available…); connect your own NAS, website or self-hosted library (Alist, WebDAV, OPDS, Komga, LANraragi); a 16-step in-game tour
+- **1.4.31**: game library filters (brand, genre, length, engine, Chinese available…); connect a self-hosted library (OPDS, Komga, LANraragi); a 16-step in-game tour
 - **1.4.30**: with the pointer over any reader panel, the wheel, clicks and keys no longer advance the game
 - **1.4.29**: "Library" became "Bookshelf" for novels and manga; the look-up card matches Alt+T everywhere; new open-source manga text recognition (278 MB instead of 606 MB)
 - **1.4.28**: Higurashi When They Cry Hou hides the game's own text again
@@ -268,8 +266,8 @@ Older updates: [Releases](https://github.com/ilynthn/MeguLit/releases)
 **1.4.40**
 
 - **ゲームライブラリ**：VNDB の関連から同じシリーズをまとめ、シリーズ名のコレクションに。エンジン判定はプログラム・アーカイブヘッダー・スクリプトを見るようになり、Web シェルやパッチを誤判定しません
-- **ライブラリ**：接続管理とタスクの進捗表示を追加。作品ページに日本語版の対応状況を表示
-- **本棚**：書籍ソースと漫画を一括検索、公開の日本語書籍ソースと Web 小説中継に対応、圧縮ファイルを展開せずに読めます
+- **ライブラリ**：作品ページに日本語版の対応状況を表示
+- **本棚**：小説と漫画を一括検索、圧縮ファイルを展開せずに読めます
 - **チュートリアルとページ案内**：各ページ右上の「?」でそのページの説明、初めてのページでは 30 秒の案内を提案
 - **レベルを 1 本に**：ホーム・学習・文法・プロフィールで同じレベル。すべての学習行動が経験値に
 - **ツール画面**を用途別に作り直し、キャッシュ削除を追加。フィードバック画面も刷新
@@ -286,10 +284,10 @@ Older updates: [Releases](https://github.com/ilynthn/MeguLit/releases)
 - **1.4.37**：設定を用途別に全面再設計し、リアルタイムプレビューを追加。翻訳エンジンをカード化し試し翻訳。プロフィールを独立ページに
 - **1.4.36**：一部の PC でホームが開けない問題（WebView2 · 0x800700AA）を修正。展開キャッシュは 2 GB を超えると自動整理
 - **1.4.35**：設定の各ページを整理。無職転生 - 異世界行ったら本気だす - などの Web 小説が中国語版と対応
-- **1.4.34**：本棚を刷新（統合検索・ダウンロード管理）。小説リーダーを本の形に（3 つの表示モード・10 種の読書テーマ）。書籍詳細にホロカバーと日中英の評価。ダイアログをガラス調に統一。読書レイヤーがスクリプトのメッセージ枠に追従
-- **1.4.33**：プロフィールカードをその場で編集。ゲームライブラリに「マイ NAS / クラウド」。Alt+T の初回表示を高速化。ピオフィオーレの晩鐘 -Ricordo- に対応
+- **1.4.34**：本棚を刷新（統合検索）。小説リーダーを本の形に（3 つの表示モード・10 種の読書テーマ）。書籍詳細にホロカバーと日中英の評価。ダイアログをガラス調に統一。読書レイヤーがスクリプトのメッセージ枠に追従
+- **1.4.33**：プロフィールカードをその場で編集。Alt+T の初回表示を高速化。ピオフィオーレの晩鐘 -Ricordo- に対応
 - **1.4.32**：プロフィールを背景画像付きのカードに。他の人の公開カードを見られるように
-- **1.4.31**：ゲームライブラリの絞り込み（ブランド・ジャンル・長さ・エンジン・中国語の有無など）。自分の NAS・サイト・書庫（Alist、WebDAV、OPDS、Komga、LANraragi）に接続。ゲーム内ガイドを 16 ステップに
+- **1.4.31**：ゲームライブラリの絞り込み（ブランド・ジャンル・長さ・エンジン・中国語の有無など）。自前の書庫（OPDS、Komga、LANraragi）に接続。ゲーム内ガイドを 16 ステップに
 - **1.4.30**：読書レイヤーの画面の上ではホイール・クリック・キーでゲームが進まないように
 - **1.4.29**：「文庫」を「本棚」に改名し小説と漫画を統合。タップ辞書を Alt+T と同じカードに。漫画の文字認識をオープンソースのモデルに（606 MB → 278 MB）
 - **1.4.28**：ひぐらしのなく頃に奉で原文が隠れない問題を修正
