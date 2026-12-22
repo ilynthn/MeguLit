@@ -27,6 +27,7 @@ const DOMAINS={
  'hide.giveBack':{bool:true,layer:'game'},
  'hide.engineAlone':{bool:true,layer:'game'},
  'hide.awayWithoutLine':{bool:true,layer:'game'},
+ 'hide.webMarkStays':{bool:true,layer:'game'},
  'hide.engineResync':{bool:true,layer:'game'},
  'source.labelRecheck':{bool:true,layer:'game'},
  'source.joinWraps':{bool:true,layer:'game'},

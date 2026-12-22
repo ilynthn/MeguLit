@@ -153,6 +153,7 @@ const settingNames = {
  'hide.giveBack':'关闭隐藏时把当前页还给游戏',
  'hide.engineAlone':'引擎隐藏原文时不再叠加字形隐藏',
  'hide.awayWithoutLine':'阅读层还没有句子时也保持隐藏原文',
+ 'hide.webMarkStays':'网页类游戏两句之间保持隐藏标记，新句一出现就是藏着的',
  'hide.engineResync':'每次采样都校正引擎隐藏开关',
  'source.labelRecheck':'历史和刚选中的文本流也过滤菜单和文件名',
  'source.joinWraps':'送去翻译前合并对话框自动换行',

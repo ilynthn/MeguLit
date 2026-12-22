@@ -8,5 +8,6 @@
    game's own text is; when it cannot tell, the game is left as it is. */
 module.exports={
  source:{drawnOnly:true,firstSentence:true},
+ hide:{webMarkStays:true},
  placement:{insideClient:true},
 };

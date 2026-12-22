@@ -300,6 +300,11 @@ module.exports={
      retired), the game's text stays hidden: a title screen's marker went, 1.6 s of "lost" samples passed and the game drew the first
      line itself. false = the kernel: a layer away with no line gives the text back to the game like any other absence */
   awayWithoutLine:false,
+  /* 2026-12-23 (TyranoScript: a new sentence showed the game's own text for one or two frames) a web page's hide mark stays where the
+     dialogue is drawn while the original is hidden, also while the message is empty between two sentences, so the next sentence is
+     hidden from its first character (core/text-paths-web.cjs standing). false = the mark comes off with the text and is set again
+     by the scan after the next sentence appeared. */
+  webMarkStays:false,
   /* 2026-12-22 (TRUE REMEMBRANCE live, two launches in five): the engine-side hide event is brought back in line with what the bridge
      wants at every sample, so a give-way switched off and on inside one sample does not leave the game drawing its own text.
      false = the kernel: the event is set or cleared only when the wanted state changes */
