@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 资源的文件名或标题读成人看的样子（2026-12-18 店主：长文件名要好读，每条下载源标出生肉熟肉、年份、平台、版本）。
-   这是唯一一份规则：安装目录名（volumes.title）、在线搜索每条结果（searchgal.cjs、search.cjs）都用它。
+/* 资源的文件名或标题读成人看的样子：长文件名要好读，每条结果标出日文原版还是中文版、年份、平台、版本。
+   这是唯一一份规则：安装目录名（volumes.title）、在线搜索每条结果（aggregate.cjs、search.cjs）都用它。
    [MAGES.×Nitroplus][20100826]STEINS;GATE[v2002][Windows][KFC特创组×无节操汉化组&V1.1＋修正][20120614][CHS].rar 读成
    { title:'STEINS;GATE', group:'KFC特创组×无节操汉化组', language:'translated', year:2010, platforms:['Windows'], editions:[], version:'v1.1', vndb:'v2002' }。
    方括号【】里的片段都不进作品名（开头那段通常是品牌，后面是标签）；圆括号只拿掉读得出的标签，读不出的留着（多半是别名）。
-   读不出来的就不标。keys 是作品名和别名的比较用写法，在线结果按它把同一部作品的各个下载源归到一起。 */
+   读不出来的就不标。keys 是作品名和别名的比较用写法，在线结果按它把同一部作品的各条结果归到一起。 */
 /* volumes.cjs uses parse for its title(); this side reads its volume() at call time */
 const volume = name => require('./volumes.cjs').volume(name);
 
 /* the method (bracket groups first, each matched against keyword lists, the rest is the title) is Anitomy's
    (github.com/erengy/anitomy, MPL-2.0; THIRD-PARTY.md); the lists are our own */
-const TRANSLATED = /汉化|漢化|中文|官中|简中|繁中|简体|簡體|繁体|繁體|简繁|中字|(?:^|[^a-z])(?:chs|cht|chn|zh|zh-hans|zh-hant)(?![a-z])/i;
-const RAW = /生肉|日文|日语|日語|日版|(?:^|[^a-z])(?:jp|jpn|raw)(?![a-z])/i;
+/* \{marks\}: the words the local lists add (release-marks.cjs) */
+const marks = require('../release-marks.cjs');
+const TRANSLATED = () => marks.pattern('translated', /\{marks\}|汉化|漢化|中文|官中|简中|繁中|简体|簡體|繁体|繁體|简繁|中字|(?:^|[^a-z])(?:chs|cht|chn|zh|zh-hans|zh-hant)(?![a-z])/i);
+const ORIGINAL = () => marks.pattern('original', /\{marks\}|日文|日语|日語|日版|(?:^|[^a-z])(?:jp|jpn)(?![a-z])/i);
 const PLATFORMS = [
   [/(?:^|[^a-z])(?:windows|win(?:dows)?\s?\d{0,2}|pc)(?![a-z])/i, 'Windows'], [/android|安卓|(?:^|[^a-z])apk(?![a-z])/i, 'Android'],
   [/(?:^|[^a-z])(?:mac\s?os|macos|mac|osx)(?![a-z])/i, 'Mac'], [/(?:^|[^a-z])ios(?![a-z])/i, 'iOS'], [/(?:^|[^a-z])linux(?![a-z])/i, 'Linux'],
@@ -35,7 +37,7 @@ const GROUP_ANYWHERE = /(?:字幕|翻译|翻譯)(?:组|組|社)/;
 const TAIL_WORDS = /\s+(\S+?(?:汉化|漢化|字幕|翻译|翻譯)(?:组|組|社)|全\s?cg\s?(?:存档|存檔)|cg\s?(?:存档|存檔)|补丁|補丁|パッチ|patch|(?:初回限定|初回|通常|限定|豪華|豪华|完全|廉価|パッケージ|DL)版)$/i;
 const DATE8 = /^(19|20)(\d{2})(0[1-9]|1[0-2])(\d{2})$/, DATE6 = /^(\d{2})(0[1-9]|1[0-2])(\d{2})$/, YEAR = /^(?:19|20)\d{2}$/;
 /* 作品名后面不带括号的说明：命运石之门0 汉化免安装版、STEINS;GATE「命运石之门」官方中文版 */
-const TAIL = /(?:^|[\s_\-·・]|(?<=[」』】)）]))((?:官方)?(?:简繁|简体|繁体)?(?:中文|汉化|漢化|生肉|日文)?(?:硬盘|硬碟|免安装|完整|绿色)?(?:版|中文)|官中|汉化|漢化|生肉|v(?:er\.?)?\s?\d+(?:\.\d+)+[a-z]?)\s*$/i;
+const TAIL = () => marks.pattern('original', /(?:^|[\s_\-·・]|(?<=[」』】)）]))((?:官方)?(?:简繁|简体|繁体)?(?:中文|汉化|漢化|\{marks\}|日文)?(?:硬盘|硬碟|免安装|完整|绿色)?(?:版|中文)|官中|汉化|漢化|\{marks\}|v(?:er\.?)?\s?\d+(?:\.\d+)+[a-z]?)\s*$/i);
 const ALIAS = /[／/|｜]|[（(]|[)）]|「|」|『|』/;
 /* a note in brackets that is neither a label nor another name: an index's (files) folders, 認証回避済, 全年龄 */
 const NOTE = /^(?:files?|folder|認証回避済|破解版?|免dvd|全年龄|全年齢|r-?18|18\+|新汉化|新漢化)$/i;
@@ -46,8 +48,8 @@ const fold = text => String(text || '').normalize('NFKC').toLowerCase().replace(
 
 function features(text, into, { group = true } = {}) {
   let known = false;
-  if (TRANSLATED.test(text)) { into.language = 'translated'; known = true; }
-  else if (RAW.test(text)) { into.language ??= 'raw'; known = true; }
+  if (TRANSLATED().test(text)) { into.language = 'translated'; known = true; }
+  else if (ORIGINAL().test(text)) { into.language ??= 'original'; known = true; }
   for (const [pattern, name] of PLATFORMS) {
     const m = pattern.exec(text);
     if (!m) continue;
@@ -112,7 +114,7 @@ function parse(name, { folder, inferLanguage = true } = {}) {
     if (cut.length >= 2 && full.length - cut.length >= 1 && full.length - cut.length <= 2 && full.endsWith(cut))
       Object.assign(out, { title:whole.title, names:whole.names, keys:whole.keys });
   }
-  if (!out.language && inferLanguage) out.language = out.names.some(writtenInChinese) ? 'translated' : 'raw';
+  if (!out.language && inferLanguage) out.language = out.names.some(writtenInChinese) ? 'translated' : 'original';
   return out;
 }
 function read(name) {
@@ -134,7 +136,7 @@ function read(name) {
     return ' ';
   });
   let clean = title.replace(/\s+/g, ' ').trim();
-  for (let m; ((m = TAIL.exec(clean)) && m[1].length < clean.length) || ((m = PACKING.exec(clean)) && m[0].trim().length < clean.length);) {
+  for (let m; ((m = TAIL().exec(clean)) && m[1].length < clean.length) || ((m = PACKING.exec(clean)) && m[0].trim().length < clean.length);) {
     features(m[1] ?? m[0], out, { group:false }); clean = clean.slice(0, m.index).trim();
   }
   /* words after the name, outside brackets: 白色相簿2 萌你妹汉化组, 魔女裁判 全CG存档, … 补丁 */
@@ -150,7 +152,7 @@ function read(name) {
   out.names = [...new Set(parts.length > 1 ? parts : [out.title])];
   out.keys = [...new Set([fold(out.title), ...out.names.map(fold)])].filter(Boolean);
   /* Outside brackets the explicit marker remains useful even when a title alone is not evidence. */
-  if (!out.language && (TRANSLATED.test(out.title) || GROUP_ANYWHERE.test(out.title))) out.language = 'translated';
+  if (!out.language && (TRANSLATED().test(out.title) || GROUP_ANYWHERE.test(out.title))) out.language = 'translated';
   return out;
 }
 

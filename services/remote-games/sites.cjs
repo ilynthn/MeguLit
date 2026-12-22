@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 常用下载站 (2026-12-12, approved by the maintainer): third-party sites the storage browser offers as buttons. The list is
-   source-config.cjs (the built-in stores in download-sites.json plus the user's local packs); this module owns showing it, the user's consent and opening a site. A site the site file index supports
+/* List entries: the sites of the user's local lists that the storage browser offers as buttons. The list is
+   source-config.cjs (the built-in stores in stores.json plus the user's local packs); this module owns showing it, the user's consent and opening a site. A site the site file index supports
    (connections.siteSupported: the indexes in source-config.cjs, including the sites read through the built-in browser) is marked connect, and the
    window adds it as a 'site-index' connection, browsed like a folder. Any other opens, at its root and only after the user has
-   accepted that MeguLit has nothing to do with it, in MeguLit's built-in window (2026-12-14 店主: never the system browser;
+   accepted that MeguLit has nothing to do with it, in MeguLit's built-in window (never the system browser;
    site-browser.cjs), whose downloads MeguLit takes over. accepted() is also what that backend checks before using a site. */
 const fs = require('node:fs'), path = require('node:path');
 const connections = require('../remote-connections.cjs');
-const LIST = path.join(__dirname, 'download-sites.json');
+const LIST = path.join(__dirname, 'stores.json');
+/* the file the user's answer to the local list notice is kept in; existing installs already have it under this name */
+const CONSENT_FILE = 'download-sites.json';
 const HOST = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
 function load(file = LIST) {
@@ -20,7 +22,7 @@ class Sites {
   constructor(root, { file = LIST, open } = {}) {
     this.file = file; this.open = open;
     this.hiddenFile = path.join(root,'data','config','hidden-sites.json');
-    this.consentFile = path.join(root, 'data', 'remote-game-downloads', 'download-sites.json');
+    this.consentFile = path.join(root, 'data', 'remote-game-downloads', CONSENT_FILE);
   }
   accepted() {
     try { return JSON.parse(fs.readFileSync(this.consentFile, 'utf8')).accepted === true; } catch { return false; }
@@ -43,15 +45,16 @@ class Sites {
     return {removed:true};
   }
   state() {
-    const stores = require('./download-sites.json').sites;
+    const stores = require('./stores.json').sites;
     const sites = this.visible().map(s => {
       const nativeHosts = s.hosts.filter(host => connections.siteSupported('https://' + host + '/'));
       const storefront = s.hosts.length === 1 && stores.some(store => s.id === store.id && s.hosts[0] === store.hosts[0]);
       return { ...s, connect:nativeHosts.includes(s.hosts[0]), nativeHosts, storefront };
     });
-    // local lists the app left out, with the reason, and the entries of the local configuration it skipped, shown above the site buttons
-    const { packProblems, configProblems, configUnread } = require('../source-config.cjs').current;
-    return { sites, accepted:this.accepted(), storefronts:sites.every(s => s.storefront),
+    // local lists the app left out, with the reason, and the entries of the local configuration it skipped, shown above the site buttons;
+    // labels: the words the local lists give for their own entries (site-packs.cjs), the window falls back to its own
+    const { packProblems, configProblems, configUnread, labels } = require('../source-config.cjs').current;
+    return { sites, accepted:this.accepted(), storefronts:sites.every(s => s.storefront), labels:labels || {},
       packProblems:packProblems.map(({ file, error }) => ({ file, error })), configProblems:[...configProblems || []], configUnread:configUnread === true };
   }
   consent(accepted) {

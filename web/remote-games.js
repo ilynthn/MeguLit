@@ -360,7 +360,9 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame, aggrega
     return siteState?.sites.find(s => s.hosts.some(h => host === h || host.endsWith('.' + h))) || null;
   };
   const displaySiteName = site => typeof site?.name === 'string' ? site.name : site?.name?.[locale] || site?.name?.zh || site?.hosts[0];
-  const siteName = (result, values) => { const site = result.protocol === 'site-index' && siteOf(values.address); return site ? site.hosts[0] + (siteState?.labels?.entry?.[locale] ? (locale === 'en' ? ' (' + siteState.labels.entry.en + ')' : '（' + siteState.labels.entry[locale] + '）') : t.preset) : ''; };
+  /* the mark after a recognised address: the list's own word for its entries when it gives one, in brackets */
+  const entryMark = () => { const own = listLabel(siteState, 'entry', locale, ''); return own ? (locale === 'en' ? ' (' + own + ')' : '（' + own + '）') : t.preset; };
+  const siteName = (result, values) => { const site = result.protocol === 'site-index' && siteOf(values.address); return site ? site.hosts[0] + entryMark() : ''; };
   /* 2026-12-14 (owner: 这个设计也要好好调整): what happened after a site button is a light notice that fades by itself */
   let statusTimer = 0;
   const siteStatus = text => {
@@ -515,7 +517,7 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame, aggrega
   $('[data-add]').onclick = () => setMode('add');
   for (const kind of d.querySelectorAll('[data-kind-start]')) kind.onclick = () => setMode('add', kind.dataset.kindStart);
   /* 2026-12-14 (owner: 弹窗叠弹窗): 管理连接 is a view of this window, not a second dialog on top of it */
-  const manager = connectionList('games', { api, locale, describe:entry => entry.protocol === 'site-index' && siteOf('https://' + entry.name + '/') ? protocolName('games', entry.protocol, locale) + t.preset : '',
+  const manager = connectionList('games', { api, locale, describe:entry => entry.protocol === 'site-index' && siteOf('https://' + entry.name + '/') ? protocolName('games', entry.protocol, locale) + entryMark() : '',
     onRemoved:entry => connectionChanged(entry), onError:e => problem(e, null, $('[data-manage-notice]')) });
   $('[data-manage-list]').append(manager.list);
   $('[data-manage]').onclick = () => setMode('manage');
