@@ -49,15 +49,18 @@ test('主页背景 → 背景细线 at 0 takes the lines off 社区 and 历史 t
  await openAppPage(browser,'home',`http://127.0.0.1:${server.address().port}/`);
  await browser.evaluate(`(async()=>{const deadline=Date.now()+60000;window.__sleep=ms=>new Promise(r=>setTimeout(r,ms));
   window.__wait=async(read,what)=>{let v;while(!(v=read())){if(Date.now()>deadline)throw Error('Timed out waiting for '+what);await __sleep(50);}return v;};
-  window.__lines=async route=>{await __megulitTest.navigate(route);await __sleep(300);return getComputedStyle(document.documentElement).getPropertyValue('--glass-s').trim();};return 1;})()`);
+  /* the saved value reaches the app once the save's refresh (web/app.js onSaved → api('home')) has replaced model.preferences, which can
+     land after the preferences file is written; wait for the page's own --glass-s to show it */
+  window.__lines=async(route,want)=>{await __megulitTest.navigate(route);const read=()=>getComputedStyle(document.documentElement).getPropertyValue('--glass-s').trim();
+   const end=Date.now()+30000;while(read()!==want){if(Date.now()>end)throw Error('Timed out waiting for --glass-s '+want+' on '+route+', still '+read());await __sleep(50);}return read();};return 1;})()`);
  const file=path.join(root,'data','preferences.json');
  const setLines=async value=>{await browser.evaluate(`(async()=>{await __megulitTest.navigate('settings');document.querySelectorAll('dialog:not(.profile-panel)').forEach(d=>{try{d.close();}catch{}d.remove();});
    (await __wait(()=>document.querySelector('.settings-nav [data-section="background"]'),'主页背景')).click();
    const range=await __wait(()=>document.querySelector('[data-search-key="homeLines"] input[type=range]'),'the line slider');await __sleep(400);
    range.value='${value}';range.dispatchEvent(new Event('input',{bubbles:true}));range.dispatchEvent(new Event('change',{bubbles:true}));return 1;})()`);
-  const want=value/100;for(const end=Date.now()+8000;Date.now()<end;await new Promise(r=>setTimeout(r,100))){const p=JSON.parse(fs.readFileSync(file,'utf8'));if((p.glassLines??p.pageVeils?.home?.s)===want)break;}
-  await new Promise(r=>setTimeout(r,500));
-  const seen={};for(const route of ['home','leaderboard','history'])seen[route]=await browser.evaluate(`__lines('${route}')`);return seen;};
+  const want=value/100;let stored;for(const end=Date.now()+30000;(stored=JSON.parse(fs.readFileSync(file,'utf8')).glassLines)!==want;await new Promise(r=>setTimeout(r,100)))
+   if(Date.now()>end)throw Error(`Timed out waiting for preferences.json glassLines ${want}, still ${stored}`);
+  const seen={};for(const route of ['home','leaderboard','history'])seen[route]=await browser.evaluate(`__lines('${route}','${want}')`);return seen;};
  assert.deepEqual(await setLines(0),{home:'0',leaderboard:'0',history:'0'},'背景细线 0: no page has lines');
  assert.deepEqual(await setLines(50),{home:'0.5',leaderboard:'0.5',history:'0.5'},'背景细线 50: every page has the same lines');
 });

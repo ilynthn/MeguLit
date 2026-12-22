@@ -97,11 +97,16 @@ test('标记下划线宽度 under 1 draws a visibly lighter underline than 1',{s
  await browser.send('Emulation.setFocusEmulationEnabled',{enabled:true});
  await browser.evaluate(`(async()=>{await __open('lookup');__set('word_highlight_enabled',true);__set('underline_mined_words',true);__set('word_level_colors.1','#d03030');
   document.querySelector('.settings-content .sc-stage .pv-w[data-level="1"]').style.webkitTextFillColor='transparent';return 1;})()`);
- /* the word at width 0 and at the width, captured back to back at the same place (the page may scroll while settings save) */
- const capture=async(width,tries=5)=>{const shot=[];for(const value of [0,width]){const rect=await browser.evaluate(`(async()=>{__set('status_underline_width','${value}');
-   const w=document.querySelector('.settings-content .sc-stage .pv-w[data-level="1"]');w.scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,300));await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
-   const b=w.getBoundingClientRect();return {x:Math.floor(b.left),y:Math.floor(b.top),width:Math.ceil(b.width),height:Math.ceil(b.height)+12};})()`);
-  if(shot[0]&&JSON.stringify(rect)!==JSON.stringify(shot[0].rect)&&tries)return capture(width,tries-1);
+ /* the word at width 0 and at the width, captured back to back at the same place. The settings page rises in (g-enter, boot-rise) and
+    the page may scroll while settings save, so each capture waits until no animation moves the word and it sits still for two frames */
+ const capture=async width=>{const shot=[];for(const value of [0,width]){const rect=await browser.evaluate(`(async()=>{__set('status_underline_width','${value}');
+   const w=document.querySelector('.settings-content .sc-stage .pv-w[data-level="1"]');w.scrollIntoView({block:'center'});
+   const box=()=>{const b=w.getBoundingClientRect();return JSON.stringify({x:Math.floor(b.left),y:Math.floor(b.top),width:Math.ceil(b.width),height:Math.ceil(b.height)+12});};
+   const frame=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));let last='';
+   for(const end=Date.now()+30000;;){await frame();const moving=document.getAnimations().some(a=>a.playState!=='finished'&&a.effect?.target?.contains?.(w)),now=box();
+    if(!moving&&now===last)break;last=now;if(Date.now()>end)throw Error('Timed out waiting for the underline stage to stop moving: '+now);}
+   return JSON.parse(last);})()`);
+  if(shot[0])assert.deepEqual(rect,shot[0].rect,`the word stayed in place between the width 0 and width ${width} captures`);
   shot.push({rect,data:(await browser.send('Page.captureScreenshot',{format:'png',clip:{...rect,scale:1}})).data});}
   return shot.map(s=>s.data);};
  const shots={};for(const width of [0.3,0.6,1,2])shots[width]=await capture(width);
