@@ -281,7 +281,8 @@ function accountButton() {
   return h('button', { class: 'avatar', 'data-menu': '', 'aria-label': t('menu'), onclick: e => { if (pop && popOwner === 'menu') closePop(); else openMenu(e.currentTarget); } }, avatar ? h('img', { src: avatar, alt: '' }) : initialOf(name));
 }
 /* the page's own frame in the chosen language: tab title, top-bar links, dictionary credit (signed in or not) */
-function paintChrome() { document.title = `${t('title')} · MeguLit`; for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t); }
+function paintChrome() { document.title = `${t('title')} · MeguLit`; for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
+  for (const el of document.querySelectorAll('[data-t-label]')) el.setAttribute('aria-label', t(el.dataset.tLabel)); }
 function paintAccount() { const slot = $('#acct'); if (!slot) return; slot.replaceChildren(state.signedIn ? accountButton() : h('a', { class: 'acct', href: '/me/' }, t('signIn'))); }
 function render() {
   paintAccount(); paintChrome();

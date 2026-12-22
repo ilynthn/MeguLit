@@ -16,7 +16,7 @@ export const MOVED={scriptColdRun:{from:'translation',to:'embedding',into:'autoG
  safe_examples:{from:'study',to:'general',title:FILTERS,note:FILTER_NOTE,fallback:false,
   short:T('学习页语法课里的例句和场景，不出现露骨的成人台词','Examples and scenes in the grammar lessons on the Study page never use explicit adult lines','学習ページの文法レッスンの例文と場面に、露骨な成人向けセリフを出しません')},
  safe_cg:{from:'study',to:'general',title:FILTERS,note:FILTER_NOTE,fallback:false,
-  short:T('游戏详情页卡背只放判定安全的 CG；游戏库和 The Seed 的成人向封面一律遮住','Game page card backs show only CGs rated safe; adult covers in the Library and The Seed stay hidden','詳細ページのカード裏は安全と判定した CG だけ。ライブラリと The Seed の成人向け表紙は常に隠します')}};
+  short:T('游戏详情页卡背只放判定安全的 CG；库和 The Seed 的成人向封面一律遮住','Game page card backs show only CGs rated safe; adult covers in the Library and The Seed stay hidden','詳細ページのカード裏は安全と判定した CG だけ。ライブラリと The Seed の成人向け表紙は常に隠します')}};
 export const movedFrom=(scope,key)=>MOVED[key]?.from===scope;
 /* the settings search sends a pick to the page the setting is shown on */
 /* settings nothing reads any more (web/settings-layout.js RETIRED) are left out */

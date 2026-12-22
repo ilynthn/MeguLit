@@ -144,7 +144,7 @@ bool('library','probeUpload','自动上传读不出的游戏的脱敏结构（�
 bool('library','adapterContrib','后台上传读不好的游戏的剧本和启动程序（只用于改进适配，用完即删，可随时关）','Upload scripts and program code of games that do not read well (for adaptation only, deleted after use)','うまく読めないゲームのスクリプトと実行ファイルを送信（適応の改善のみ・使用後に削除）');
 /* 2026-11-21 (owner: 闲时冷测试，默认开) the idle-time cold test for The Seed (services/cold-test.cjs, docs/cold-test.md): on unless the
    user turned it off; pictures only for a failed or borderline game, and never with coldTestShots off */
-bool('library','libraryOnly','仅使用游戏库（不启用伴读、翻译或自动切换日文）','Library only (no reading, translation or automatic Japanese switch)','ライブラリのみ（読書・翻訳・日本語への自動切替なし）');
+bool('library','libraryOnly','仅使用库（不启用伴读、翻译或自动切换日文）','Library only (no reading, translation or automatic Japanese switch)','ライブラリのみ（読書・翻訳・日本語への自動切替なし）');
 bool('library','coldTest','闲时帮 The Seed 测游戏（后台隐藏桌面，可关）','Test games for The Seed while the PC is idle (hidden desktop)','PC が空いているときに The Seed のためにゲームをテスト（非表示デスクトップ）');
 bool('library','coldTestShots','冷测试没过线时附带游戏画面（2 到 3 张，只截游戏窗口）','Send game pictures when a cold test fails (2-3, game window only)','コールドテスト不合格時にゲーム画面を添える（2〜3 枚、ゲームウィンドウのみ）');
 for(const engine of ['ollama','lmstudio'])fields.find(f=>f.scope==='translation'&&f.key==='provider').options.push(engine==='ollama'?option(engine,'Ollama（本地模型）',
@@ -169,7 +169,7 @@ bool('reader','history_enabled','保存阅读历史','Save reading history','読
 const groups=[['translation','翻译','Translation','翻訳'],['dictionary','辞典与解释','Dictionaries and explanations','辞書・解説'],['lookup','查词与高亮','Lookup and highlighting',
  '単語検索・色分け'],['study','学习与复习','Study and review','学習・復習'],['reader','阅读记录','Reading records','読書記録'],['text','文字与注音','Text and furigana','文字・ふりがな'],['embedding',
  '读取与显示','Capture and display','取得・表示'],['immersion','沉浸模式','Immersion','没入モード'],['position','阅读框位置','Reader position','字幕の位置'],['panels','游戏内面板','In-game panels',
- 'ゲーム内パネル'],['speech','语音','Speech','音声'],['anki','Anki','Anki','Anki'],['library','游戏库','Library','ライブラリ'],['background','主页背景','Home background','ホーム背景'],['online',
+ 'ゲーム内パネル'],['speech','语音','Speech','音声'],['anki','Anki','Anki','Anki'],['library','库','Library','ライブラリ'],['background','主页背景','Home background','ホーム背景'],['online',
  '联网服务','Online services','オンラインサービス']].map(([id,zh,en,ja])=>({id,label:{zh,en,ja}}));
 for(const field of fields)if(field.scope==='dictionary'&&/^lookupProfiles\.(deepseek|gemini)\.baseUrl$/.test(field.key))field.readOnly=true;
 field('reader','history_font_family','对话记录字体','Dialogue history font','会話履歴のフォント');

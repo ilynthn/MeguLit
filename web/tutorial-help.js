@@ -83,7 +83,7 @@ export async function firstVisit(route, tries = 0) {
   const s = tutorialState();
   if (s.quiet || s.asked[route] || isLearned(topic) || tourState()) return;
   changeTutorial({ op: 'asked', id: route });
-  const w = words(loc()), page = ({ zh: { library: '游戏库', novel: '书架', learning: '学习', settings: '设置', game: '作品页' }, en: { library: 'Library', novel: 'Bookshelf', learning: 'Learn', settings: 'Settings', game: 'the game page' }, ja: { library: 'ライブラリ', novel: '本棚', learning: '学習', settings: '設定', game: '作品ページ' } }[loc()] || {})[route] || '';
+  const w = words(loc()), page = ({ zh: { library: '库', novel: '小说', learning: '学习', settings: '设置', game: '作品页' }, en: { library: 'Library', novel: 'Novels', learning: 'Learn', settings: 'Settings', game: 'the game page' }, ja: { library: 'ライブラリ', novel: '小説', learning: '学習', settings: '設定', game: '作品ページ' } }[loc()] || {})[route] || '';
   const box = document.createElement('aside');
   box.className = 'tut-ask';
   box.setAttribute('role', 'status');

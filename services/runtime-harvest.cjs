@@ -50,7 +50,7 @@ const TEXT={
   reads:['游戏内存（只读：不注入、不写入、不暂停游戏，限时限量，随时可停）','游戏目录里的封包文件头和索引位置','运行时读出（runtime-dump）已在本机保存的解密片段'],
   uploads:['解密密钥和参数（Blowfish / Camellia / TEA 密钥、XOR 参数）','封包索引的数字：偏移、大小、字段布局','脚本的结构：操作码、长度字段、记录布局（所有文字已在本机替换成占位符）','这些东西在游戏模块里的位置和特征码'],
   never:['任何台词、文本、人名或文件名中的文字（在本机替换并逐项校验）','游戏文件本身、截图、存档、你的路径和用户名'],
-  consent:'读到的结构会在后台自动上传（只有上面列出的结构，不含文本）；同一个游戏服务器已有就不再上传。可在 设置 → 游戏库 关闭，也可以只对单个游戏关闭。'},
+  consent:'读到的结构会在后台自动上传（只有上面列出的结构，不含文本）；同一个游戏服务器已有就不再上传。可在 设置 → 库 关闭，也可以只对单个游戏关闭。'},
  en:{title:'Runtime structure harvest',why:'Some games encrypt their archives with keys only the game itself knows, so the offline probe cannot open them. While the game runs it has already decrypted them. With this on, MeguLit looks at the game\'s memory once, read-only, while you play such a game, and keeps the structure needed to read its scripts later without the game.',
   reads:['The game\'s memory (read-only: no injection, no writes, never pauses the game; time- and size-limited, stoppable)','Archive headers and index positions in the game folder','Decrypted pieces runtime-dump already saved on this PC'],
   uploads:['Decrypt keys and parameters (Blowfish / Camellia / TEA keys, XOR parameters)','Archive index numbers: offsets, sizes, field layout','Script structure: opcodes, length fields, record layout (all text replaced by placeholders on this PC)','Where those live in the game\'s modules, and byte patterns to find them again'],

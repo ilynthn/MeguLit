@@ -35,8 +35,8 @@ function sprite(ch, size, blur, color, { font = FONT, weight = 600, halo = '' } 
 // near: the foreground layer above the page (only near, large, out-of-focus glyphs, a few of them, all the way down)
 // deep: the bottom layer under the page content (far, small, soft glyphs, all the way down); it also shows the song's
 // lyric lines, which the pointer can push around and which settle back into place
-// quiet: a section the lyric lines keep out of (the download cards and buttons are see-through, and a line behind them
-// read as if drawn on them): the lines fade out as it takes the screen
+// quiet: a section the lyric lines and the floating glyphs keep out of (the download cards and buttons are see-through, and a
+// line or a glyph behind them read as if drawn on them): both fade out as it takes the screen
 export function kana(canvas, { audio, hero = null, until = null, near = false, deep = false, quiet = null } = {}) {
   const ctx = canvas.getContext('2d');
   canvas.width = canvas.height = 0;
@@ -340,10 +340,13 @@ export function kana(canvas, { audio, hero = null, until = null, near = false, d
     heroHeight = hero?.offsetHeight || H;
     untilY = until ? until.getBoundingClientRect().top + scrollY : Infinity;
   };
+  // how much of the quiet section is on screen: 1 (show everything) while it takes none of it, 0 once it takes a quarter
+  const hush = () => { const q = quiet?.getBoundingClientRect(); return q ? clamp(1 - (Math.max(0, Math.min(q.bottom, H) - Math.max(q.top, 0))) / (H * .25)) : 1; };
   const position = (y = scrollY) => {
     if (live()) return;
     // On the middle layer most kana fade at the hero and a few remain until the gallery.
-    if (!deep && !near) float.style.opacity = String(Math.max(clamp(1 - y / (heroHeight * .85)), .12 * clamp((untilY - y) / (H * .6))));
+    const base = !deep && !near ? Math.max(clamp(1 - y / (heroHeight * .85)), .12 * clamp((untilY - y) / (H * .6))) : 1;
+    float.style.opacity = quiet || (!deep && !near) ? String(base * hush()) : '';
     if (!still) float.style.translate = `0 ${-Math.atan(y / H) * (near ? 34 : deep ? 9 : 20)}px`;
   };
   const frame = now => {
@@ -356,7 +359,7 @@ export function kana(canvas, { audio, hero = null, until = null, near = false, d
     const heroVis = clamp(1 - scrollY / (heroHeight * .85));
     // followers stay with the reader until the `until` section scrolls up to the top of the screen, then fade
     const stop = untilY - scrollY;
-    const followVis = clamp(stop / (H * .6));
+    const followVis = clamp(stop / (H * .6)), quietVis = hush();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     for (const p of parts) {
@@ -376,7 +379,7 @@ export function kana(canvas, { audio, hero = null, until = null, near = false, d
       if (p.y < -m) { p.y = H + m * .5; p.x = Math.random() * W; }
       if (p.y > H + m) { p.y = -m * .5; p.x = Math.random() * W; }
       if (p.x < -m) p.x = W + m * .5; else if (p.x > W + m) p.x = -m * .5;
-      const a = p.alpha * vis;
+      const a = p.alpha * vis * quietVis;
       if (a < .005) continue;
       ctx.save();
       ctx.globalAlpha = a;
@@ -387,8 +390,7 @@ export function kana(canvas, { audio, hero = null, until = null, near = false, d
     }
     // lyric lines: on the hero they show on the sky layer (the hero covers the bottom one), below it on the bottom layer
     if (words.length) {
-      const q = quiet?.getBoundingClientRect(), shown = q ? Math.max(0, Math.min(q.bottom, H) - Math.max(q.top, 0)) : 0;
-      drawWords(now, dt, dy, (deep ? 1 - heroVis : near ? 0 : heroVis) * clamp(1 - shown / (H * .25)));
+      drawWords(now, dt, dy, (deep ? 1 - heroVis : near ? 0 : heroVis) * quietVis);
     }
     if (!resting) raf = requestAnimationFrame(frame);
   };

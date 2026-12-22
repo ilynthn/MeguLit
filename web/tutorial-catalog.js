@@ -14,7 +14,7 @@ export const GROUPS = ['start', 'reader', 'translate', 'lookup', 'anki', 'study'
 
 export const WORDS = {
   zh: {
-    groups: { start: '第一次使用', reader: '阅读层', translate: '翻译', lookup: '查词', anki: 'Anki', study: '学习', shelf: '书架', japanese: '缺日文数据', trouble: '常见问题', feedback: '反馈' },
+    groups: { start: '第一次使用', reader: '阅读层', translate: '翻译', lookup: '查词', anki: 'Anki', study: '学习', shelf: '小说', japanese: '缺日文数据', trouble: '常见问题', feedback: '反馈' },
     all: '全部', search: '搜教程，比如「没有字」「Anki」', none: '没找到。换个说法试试，比如「黑屏」「翻译」「导入」', progress: '已学会 {done} / {total}', back: '全部教程',
     tour: '带我做一遍', tourGame: '进游戏后带我走一遍', tourGameDone: '好的，下次进游戏会从这一步带你走', tourGameNow: '已在游戏里打开引导', learned: '我学会了', learnedDone: '已学会', reset: '重新学',
     prev: '上一步', next: '下一步', skip: '跳过', finish: '完成', missing: '这一步要找的按钮现在不在屏幕上（可能还没有游戏或连接）。看完说明点「下一步」。', doIt: '点亮着的地方继续',
@@ -22,7 +22,7 @@ export const WORDS = {
     demo: '演示', steps: '步骤', play: '播放演示', pause: '暂停演示', allDone: '全部学会了，厉害！',
   },
   en: {
-    groups: { start: 'First steps', reader: 'Reading overlay', translate: 'Translation', lookup: 'Look-up', anki: 'Anki', study: 'Study', shelf: 'Bookshelf', japanese: 'No Japanese text', trouble: 'Troubleshooting', feedback: 'Feedback' },
+    groups: { start: 'First steps', reader: 'Reading overlay', translate: 'Translation', lookup: 'Look-up', anki: 'Anki', study: 'Study', shelf: 'Novels', japanese: 'No Japanese text', trouble: 'Troubleshooting', feedback: 'Feedback' },
     all: 'All', search: 'Search, e.g. “no text” or “Anki”', none: 'Nothing found. Try other words, e.g. “black screen”, “translation”, “import”', progress: '{done} of {total} learned', back: 'All tutorials',
     tour: 'Show me how', tourGame: 'Walk me through it in the game', tourGameDone: 'Got it: the next game starts the walkthrough from this step', tourGameNow: 'The walkthrough is open in the game', learned: 'Got it', learnedDone: 'Learned', reset: 'Learn again',
     prev: 'Back', next: 'Next', skip: 'Skip', finish: 'Done', missing: 'The control for this step is not on screen right now (maybe there is no game or connection yet). Read the step, then click Next.', doIt: 'Click the lit control to go on',
@@ -30,7 +30,7 @@ export const WORDS = {
     demo: 'Demo', steps: 'Steps', play: 'Play demo', pause: 'Pause demo', allDone: 'All learned. Nicely done!',
   },
   ja: {
-    groups: { start: 'はじめに', reader: '読みレイヤー', translate: '翻訳', lookup: '辞書引き', anki: 'Anki', study: '学習', shelf: '本棚', japanese: '日本語データがない', trouble: 'よくある問題', feedback: '不具合報告' },
+    groups: { start: 'はじめに', reader: '読みレイヤー', translate: '翻訳', lookup: '辞書引き', anki: 'Anki', study: '学習', shelf: '小説', japanese: '日本語データがない', trouble: 'よくある問題', feedback: '不具合報告' },
     all: 'すべて', search: 'チュートリアルを検索（例：「文字が出ない」「Anki」）', none: '見つかりません。「黒い画面」「翻訳」「読み込み」など別の言葉で試してください', progress: '{total} 件中 {done} 件習得', back: 'すべてのチュートリアル',
     tour: '一緒にやってみる', tourGame: 'ゲーム内で案内してもらう', tourGameDone: '次にゲームを起動したとき、このステップから案内します', tourGameNow: 'ゲーム内でガイドを開きました', learned: '覚えた', learnedDone: '習得済み', reset: 'もう一度',
     prev: '戻る', next: '次へ', skip: 'スキップ', finish: '完了', missing: 'このステップのボタンは今の画面にありません（ゲームや接続がまだないのかもしれません）。説明を読んだら「次へ」を。', doIt: '光っている所をクリック',
@@ -62,12 +62,12 @@ export const TOPICS = [
     { at: ['dialog[open] .dialog-actions .primary'], demo: { scene: 'main', page: 'add', focus: 'save', state: 'filled' } },
     { ...SET('library'), demo: { scene: 'main', page: 'settings', section: 'library', focus: 'row' } },
   ], {
-    zh: ['添加本地游戏', '把电脑里的游戏放进游戏库，之后都从 MeguLit 启动。', [
-      '打开「库」，点左下角「＋ 添加」，选择「添加游戏」。旧版游戏库点工具栏右侧的「＋」。',
+    zh: ['添加本地游戏', '把电脑里的游戏放进库，之后都从 MeguLit 启动。', [
+      '打开「库」，点左下角「＋ 添加」，选择「添加游戏」。旧版库点工具栏右侧的「＋」。',
       '点「选择游戏程序」，选游戏文件夹里双击就能开游戏的那个 .exe。不要选安装程序（setup）或卸载程序。',
       '游戏名会自动填上。核对一下，最好是完整的日文原名，封面和资料按名字自动找。',
-      '点「保存」，游戏就出现在游戏库里了。',
-      '游戏很多：到「设置 → 游戏库」选放游戏的文件夹，点「开始扫描」一次全加进来。']],
+      '点「保存」，游戏就出现在库里了。',
+      '游戏很多：到「设置 → 库」选放游戏的文件夹，点「开始扫描」一次全加进来。']],
     en: ['Add a game from this PC', 'Put a game on this computer into the library and start it from MeguLit from then on.', [
       'Open Library and choose + Add → Add a game at the bottom left. In the old library, click + on the right of the toolbar.',
       'Click Choose the game program and pick the .exe in the game folder that starts the game when double-clicked. Not the installer (setup) or the uninstaller.',
@@ -88,10 +88,10 @@ export const TOPICS = [
     { demo: { scene: 'main', page: 'library', focus: 'card', state: 'added' } },
   ], {
     zh: ['连接自己的文件库', '用个人连接浏览自己保存在 NAS 或网盘里的文件。', [
-      '在「库」左下角点「＋ 添加」，选择「外部网站 / NAS / 网盘」。旧版游戏库点工具栏的云朵图标。',
+      '在「库」左下角点「＋ 添加」，选择「外部网站 / NAS / 网盘」。旧版库点工具栏的云朵图标。',
       '点「添加连接」，把网址、网盘分享链接或 NAS 地址粘贴进去，点「测试连接」，通过后点「添加连接」。要登录的填用户名和密码。',
       '打开刚添加的连接，检查能否看到自己的文件夹。',
-      '回到作品库，点作品封面打开详情。']],
+      '回到库，点作品封面打开详情。']],
     en: ['Connect your storage', 'Use a personal connection to browse your own files on a NAS or cloud drive.', [
       'In Library, choose + Add → Websites / NAS / Cloud drive at the bottom left. In the old library, click the cloud icon on the toolbar.',
       'Click Add connection, paste the address, the share link or the NAS address, click Test connection and, once it passes, Add connection. Fill in user name and password if it asks you to sign in.',
@@ -109,7 +109,7 @@ export const TOPICS = [
     { at: ['dialog[open]', '.remote-games'], demo: { scene: 'main', page: 'remote', focus: 'sites' } },
     { demo: { scene: 'main', page: 'detail', focus: 'japanese' } },
   ], {
-    zh: ['浏览正版商店', '在游戏库里打开商店。', [
+    zh: ['浏览正版商店', '在库里打开商店。', [
       '在「库」左下角点「＋ 添加」，打开「外部网站 / NAS / 网盘」。',
       '在「正版商店」里选择商店，第一次打开时请先阅读提示。',
       '确认商店地址后，在商店里搜索作品，查看支持的语言和发行版本。',
@@ -132,7 +132,7 @@ export const TOPICS = [
     { demo: { scene: 'game', focus: 'word' } },
   ], {
     zh: ['启动游戏', '一定要从 MeguLit 启动，阅读层才会接上。', [
-      '在游戏库点游戏封面，进入作品页。',
+      '在库点游戏封面，进入作品页。',
       '点「启动游戏」。直接双击游戏的 exe，阅读层不会出来。',
       '第一次玩这部作品：从「新游戏 / はじめから」开始，推进几句对话，MeguLit 会自动校准。标题画面和菜单里本来就没有台词。',
       '游戏原文藏起来、出来的字能点击查词，就是成功了。没出来看「没有字」。']],
@@ -393,17 +393,17 @@ export const TOPICS = [
       '在 MeguLit 的台词上点一个词，弹出点读卡片：读音、释义、词性。',
       '按住拖过几个字或一整句再松开，会整段翻译并拆成一个个词；点其中一个看完整释义。',
       '卡片上的喇叭听读音。点卡片外面或按 Esc 关掉。',
-      '书架里读书也一样能点读。']],
+      '库里读书也一样能点读。']],
     en: ['Click a word to look it up', 'A word you do not know: one click gives its reading and meaning.', [
       'Click a word in MeguLit’s line: the look-up card shows its reading, meaning and part of speech.',
       'Press and drag across a few characters or the whole line: the part is translated as a whole and split into words; click one for the full entry.',
       'The speaker on the card reads it aloud. Click outside the card or press Esc to close it.',
-      'Books on the bookshelf work the same way.']],
+      'Books in the library work the same way.']],
     ja: ['クリックで辞書を引く', 'わからない単語は、クリックひとつで読みと意味がわかります。', [
       'MeguLit の台詞の単語をクリックすると、読み・意味・品詞の辞書カードが出ます。',
       '数文字か一文を押したままドラッグして離すと、まとめて翻訳し単語に分けて表示します。単語を押すと詳しい項目が開きます。',
       'カードのスピーカーで読み上げ。カードの外を押すか Esc で閉じます。',
-      '本棚の本でも同じように辞書が引けます。']],
+      'ライブラリの本でも同じように辞書が引けます。']],
   }),
   topic('lookup-window', 'lookup', { seconds: 20, keys: '查词窗 查词窗口 点读卡片 词典 释义 例句 lookup window card dictionary 辞書カード 辞書' }, [
     { demo: { scene: 'game', focus: 'card', state: 'card' } },
@@ -653,20 +653,20 @@ export const TOPICS = [
     { demo: { scene: 'main', page: 'novel', focus: 'add', state: 'discover' } },
     { demo: { scene: 'main', page: 'novel', focus: 'settings', state: 'discover' } },
   ], {
-    zh: ['搜书', '书架顶部的搜索框连在线来源一起搜，找到的书加进书架。', [
-      '在书架顶部的搜索框输入书名或作者：书架里的书在前，在线来源的结果接在后面。搜索框空着时点它，下拉里能去「发现」逛。',
+    zh: ['搜书', '库顶部的搜索框连在线来源一起搜，找到的书加进库。', [
+      '在库顶部的搜索框输入书名或作者：库里的书在前，在线来源的结果接在后面。搜索框空着时点它，下拉里能去「发现」逛。',
       '「发现」上面一排是来源：「图书目录」按书名、作者或 ISBN 找书；「成为小说家吧」搜日文网络小说；「我的书库」是你自己的服务器。',
-      '结果右边点「加入书架」，读到哪记到哪；两边都有的作品会配成日中对照。',
+      '结果右边点「加入库」，读到哪记到哪；两边都有的作品会配成日中对照。',
       '小说家吧连不上：点右上角「来源设置」填代理。']],
-    en: ['Find books', 'The search box at the top of the shelf searches online sources too; add what you find to the shelf.', [
-      'Type a title or author in the search box at the top of the shelf: your shelf comes first, then online sources. Click it while empty to browse in Discover.',
+    en: ['Find books', 'The search box at the top of the library searches online sources too; add what you find to the library.', [
+      'Type a title or author in the search box at the top of the library: your library comes first, then online sources. Click it while empty to browse in Discover.',
       'In Discover the row at the top is the sources: Book catalog by title, author or ISBN; Syosetu for Japanese web novels; My libraries is your own server.',
-      'Add to shelf beside a result keeps it on your shelf and remembers where you stopped; a work found on both sides is paired Japanese–Chinese.',
+      'Add to library beside a result keeps it in your library and remembers where you stopped; a work found on both sides is paired Japanese–Chinese.',
       'Syosetu unreachable: set a proxy under Source settings at the top right.']],
-    ja: ['本を探す', '本棚の上の検索欄はオンラインの検索先もまとめて検索し、見つけた本を本棚に入れられます。', [
-      '本棚の上の検索欄に書名か著者を入力すると、本棚の本のあとにオンラインの結果が続きます。空の検索欄をクリックすると「発見」へ行けます。',
+    ja: ['本を探す', 'ライブラリの上の検索欄はオンラインの検索先もまとめて検索し、見つけた本をライブラリに入れられます。', [
+      'ライブラリの上の検索欄に書名か著者を入力すると、ライブラリの本のあとにオンラインの結果が続きます。空の検索欄をクリックすると「発見」へ行けます。',
       '「発見」の上の列が検索先です。「書籍カタログ」は書名・著者・ISBN、「小説家になろう」は日本語の Web 小説、「マイライブラリ」は自分のサーバー。',
-      '結果の右の「本棚に追加」で本棚に入り、読んだ位置も記録されます。両方にある作品は日中対訳になります。',
+      '結果の右の「ライブラリに追加」でライブラリに入り、読んだ位置も記録されます。両方にある作品は日中対訳になります。',
       'なろうにつながらないときは、右上の「取得元の設定」でプロキシを。']],
   }),
   topic('shelf-import', 'shelf', { seconds: 30, keys: '导入 加书 本地文件 EPUB PDF TXT CBZ ZIP 监视文件夹 import books files watch folder 読み込む 監視' }, [
@@ -675,16 +675,16 @@ export const TOPICS = [
     { demo: { scene: 'main', page: 'novel', focus: 'watch', state: 'import' } },
   ], {
     zh: ['导入书', '电脑里的电子书、漫画，拖进来就能读。', [
-      '书架顶部右边点「导入本地文件」。',
-      '把 EPUB、PDF、CBZ、ZIP、TXT 文件或整个文件夹拖进虚线框，直接拖到书架上也行；「选择文件夹」会连子文件夹一起找。列表出来后点「导入」。',
-      '同一页点「监视文件夹」选你放书的文件夹，以后放进去的新书会自己出现在书架上。']],
+      '库顶部右边点「导入本地文件」。',
+      '把 EPUB、PDF、CBZ、ZIP、TXT 文件或整个文件夹拖进虚线框，直接拖到库里也行；「选择文件夹」会连子文件夹一起找。列表出来后点「导入」。',
+      '同一页点「监视文件夹」选你放书的文件夹，以后放进去的新书会自己出现在库里。']],
     en: ['Import books', 'E-books and comics on your PC: drag them in and read.', [
-      'Click Import files at the top right of the shelf.',
-      'Drag EPUB, PDF, CBZ, ZIP or TXT files, or a whole folder, into the dashed box, or straight onto the shelf; Choose folder searches subfolders too. When the list is there, click Import.',
-      'Watch folder on the same page: books you later put in that folder appear on the shelf by themselves.']],
+      'Click Import files at the top right of the library.',
+      'Drag EPUB, PDF, CBZ, ZIP or TXT files, or a whole folder, into the dashed box, or straight into the library; Choose folder searches subfolders too. When the list is there, click Import.',
+      'Watch folder on the same page: books you later put in that folder appear in the library by themselves.']],
     ja: ['本を読み込む', 'PC の電子書籍や漫画は、ドラッグするだけで読めます。', [
-      '本棚の上、右の「ファイルを読み込む」をクリック。',
-      'EPUB・PDF・CBZ・ZIP・TXT やフォルダーを点線の枠へドラッグ。本棚に直接でも OK。「フォルダーを選ぶ」はサブフォルダーまで探します。一覧が出たら「読み込む」。',
+      'ライブラリの上、右の「ファイルを読み込む」をクリック。',
+      'EPUB・PDF・CBZ・ZIP・TXT やフォルダーを点線の枠へドラッグ。ライブラリに直接でも OK。「フォルダーを選ぶ」はサブフォルダーまで探します。一覧が出たら「読み込む」。',
       '同じページの「フォルダーを監視」で本のフォルダーを選ぶと、あとから入れた本も自動で並びます。']],
   }),
   topic('shelf-reader', 'shelf', { seconds: 20, keys: '阅读器 读书 点读 翻页 对照 reader read book page 読書 リーダー' }, [
@@ -693,15 +693,15 @@ export const TOPICS = [
     { demo: { scene: 'main', page: 'reader', focus: 'line', state: 'select' } },
   ], {
     zh: ['阅读器', '读书和游戏里一样能点读、收藏、制卡。', [
-      '点书架上的一本书打开。左右键或点页边翻页，读到哪自动记住。',
+      '点库里的一本书打开。左右键或点页边翻页，读到哪自动记住。',
       '点一个词弹出读音和释义；卡片上能收藏、加进 Anki。',
       '按住拖过一句看整句翻译和拆解。']],
     en: ['The reader', 'Reading works like the game: click to look up, save, make cards.', [
-      'Click a book on the shelf to open it. Turn pages with the arrow keys or a click on the margin; your place is kept.',
+      'Click a book in the library to open it. Turn pages with the arrow keys or a click on the margin; your place is kept.',
       'Click a word for its reading and meaning; the card saves it or sends it to Anki.',
       'Drag across a sentence for its translation and breakdown.']],
     ja: ['リーダー', '本でもゲームと同じく、クリックで辞書・保存・カード作成ができます。', [
-      '本棚の本をクリックして開きます。矢印キーか余白のクリックでページをめくり、読んだ位置は自動で記録されます。',
+      'ライブラリの本をクリックして開きます。矢印キーか余白のクリックでページをめくり、読んだ位置は自動で記録されます。',
       '単語をクリックすると読みと意味。カードから保存や Anki 追加ができます。',
       '一文をドラッグすると、その文の訳と分解が出ます。']],
   }),
@@ -729,17 +729,17 @@ export const TOPICS = [
     { demo: { scene: 'main', page: 'novel', focus: 'online', state: 'discover' } },
   ], {
     zh: ['连上自己的书库', '家里服务器上的书，不用拷也能读。', [
-      '点书架顶部的搜索框，在下拉里选「我的书库」，再点「管理连接」。',
+      '点库顶部的搜索框，在下拉里选「我的书库」，再点「管理连接」。',
       '协议选 OPDS、Komga 或 LANraragi，填服务器网址和账号，点「测试连接」，通了再点「添加连接」。',
-      '每本书有两个按钮：「在线阅读」不下载直接读；「加入书架」下载到本机，离线也能读。']],
+      '每本书有两个按钮：「在线阅读」不下载直接读；「加入库」下载到本机，离线也能读。']],
     en: ['Connect your own library', 'Books on your home server, readable without copying them.', [
-      'Click the search box at the top of the shelf, pick My libraries in the list, then click Manage connections.',
+      'Click the search box at the top of the library, pick My libraries in the list, then click Manage connections.',
       'Choose OPDS, Komga or LANraragi, enter the server address and account, click Test connection and then Add connection.',
-      'Each book has two buttons: Read online reads it without downloading; Add to shelf downloads it so it can be read offline.']],
+      'Each book has two buttons: Read online reads it without downloading; Add to library downloads it so it can be read offline.']],
     ja: ['自分の書庫につなぐ', '家のサーバーにある本を、コピーせずに読めます。', [
-      '本棚の上の検索欄をクリックし、一覧から「マイライブラリ」を選んで「接続を管理」をクリック。',
+      'ライブラリの上の検索欄をクリックし、一覧から「マイライブラリ」を選んで「接続を管理」をクリック。',
       'プロトコルは OPDS・Komga・LANraragi から選び、アドレスとアカウントを入れて「接続テスト」、通ったら「接続を追加」。',
-      '本ごとに 2 つのボタン。「オンラインで読む」はダウンロードせずに読み、「本棚に追加」はこの PC に入れてオフラインでも読めます。']],
+      '本ごとに 2 つのボタン。「オンラインで読む」はダウンロードせずに読み、「ライブラリに追加」はこの PC に入れてオフラインでも読めます。']],
   }),
 
   /* ---------- 缺日文数据 ---------- */

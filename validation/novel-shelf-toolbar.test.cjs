@@ -13,12 +13,12 @@ const web = path.resolve(__dirname, '../web');
 const edge = [process.env.MEGULIT_EDGE, 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].some(file => file && fs.existsSync(file));
 
 const words = {
-  zh: { find: '搜索小说漫画', files: '导入本地文件', back: '返回书架', search: '搜书名、作者，书架和在线来源一起找', browse: '不知道读什么？去逛逛' },
-  ja: { find: '小説・漫画を探す', files: 'ファイルを読み込む', back: '本棚へ戻る', search: '書名・著者で検索（本棚とオンラインの本）', browse: '何を読むか迷ったら' },
-  en: { find: 'Find novels & manga', files: 'Import files', back: 'Back to shelf', search: 'Search titles and authors, on your shelf and online', browse: 'Not sure what to read? Browse' }
+  zh: { find: '搜索小说漫画', files: '导入本地文件', back: '返回库', search: '搜书名、作者，库和在线来源一起找', browse: '不知道读什么？去逛逛' },
+  ja: { find: '小説・漫画を探す', files: 'ファイルを読み込む', back: 'ライブラリへ戻る', search: '書名・著者で検索（ライブラリとオンラインの本）', browse: '何を読むか迷ったら' },
+  en: { find: 'Find novels & manga', files: 'Import files', back: 'Back to library', search: 'Search titles and authors, in your library and online', browse: 'Not sure what to read? Browse' }
 };
 
-test('书架首页：一个搜索框搜书架和在线来源，没有单独的发现按钮和「?」，空搜索框下拉去逛逛，空书架有引导', { skip: !edge && 'Edge not installed', timeout: 90000 }, async t => {
+test('库首页：一个搜索框搜库和在线来源，没有单独的发现按钮和「?」，空搜索框下拉去逛逛，空库有引导', { skip: !edge && 'Edge not installed', timeout: 90000 }, async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'novel-shelf-toolbar-'));
   const books = ['猫の話', '雪の朝', '星の夜'].map((title, index) => ({ id: 'book-' + index, title, author: '作家', format: 'epub',
     classification: { kind: 'novel', sub: 'literature', genres: ['drama'], themes: [] } }));
@@ -71,11 +71,11 @@ test('书架首页：一个搜索框搜书架和在线来源，没有单独的�
         files: label(document.querySelector('[data-nv-add]')) };`);
     assert.equal(bar.discover, false, locale + '：没有单独的「搜索小说漫画」按钮');
     assert.ok(!bar.buttons.includes(text.find), locale + '：工具栏上看不到「搜索小说漫画」：' + JSON.stringify(bar.buttons));
-    assert.ok(!bar.buttons.includes(text.back), locale + '：书架上不显示「返回书架」');
+    assert.ok(!bar.buttons.includes(text.back), locale + '：库里不显示「返回库」');
     assert.equal(bar.help, 0, locale + '：工具栏没有「?」');
     assert.equal(bar.files, text.files, locale + '：加书入口写明导入本地文件');
     assert.ok(bar.search.width > 150, locale + '：不用先点放大镜，搜索框就在：' + JSON.stringify(bar.search));
-    assert.equal(bar.placeholder, text.search, locale + '：搜索框说明书架和在线来源一起找');
+    assert.equal(bar.placeholder, text.search, locale + '：搜索框说明库和在线来源一起找');
     assert.notEqual(bar.position, 'fixed', locale + '：工具栏不再悬在右下角');
     assert.ok(bar.toolbar.bottom <= bar.first.top, locale + '：工具栏在页顶，书在它下面：' + JSON.stringify(bar));
 
@@ -87,7 +87,7 @@ test('书架首页：一个搜索框搜书架和在线来源，没有单独的�
       return { label: box.querySelector('.nv-browse-label').textContent.trim(), items: items.length, onTop: box.contains(hit), below: r.top >= document.querySelector('[data-nv-search]').getBoundingClientRect().bottom };`);
     assert.equal(drop.label, text.browse, locale + '：下拉写明可以去逛逛');
     assert.ok(drop.items >= 1, locale + '：下拉列出发现页的来源');
-    assert.equal(drop.onTop, true, locale + '：下拉盖在书架封面上面，点得到：' + JSON.stringify(drop));
+    assert.equal(drop.onTop, true, locale + '：下拉盖在库封面上面，点得到：' + JSON.stringify(drop));
     assert.equal(drop.below, true, locale + '：下拉在搜索框下面');
     await run(`const input = document.querySelector('[data-nv-search]'); input.value = '猫'; input.dispatchEvent(new Event('input', { bubbles: true })); return true;`);
     await waitForReader(browser, `document.querySelector('[data-nv-browse]').hidden`);
@@ -120,10 +120,10 @@ test('书架首页：一个搜索框搜书架和在线来源，没有单独的�
   /* 空书架时监视文件夹加进了书（novel-shelf-updated）：书出来，收起的工具栏也回来 */
   await run(`await openShelf('zh', true); return true;`);
   await waitForReader(browser, `Boolean(document.querySelector('.nv-empty [data-nv-go-discover]')) && Boolean(window.events['novel-shelf-updated'])`);
-  assert.equal(await run(`return document.querySelector('[data-nv-toolbar]').hidden;`), true, '空书架时工具栏收起');
+  assert.equal(await run(`return document.querySelector('[data-nv-toolbar]').hidden;`), true, '空库时工具栏收起');
   await run(`window.empty = false; window.events['novel-shelf-updated']({ payload: {ids:['book-0']} }); return true;`);
   await waitForReader(browser, `document.querySelectorAll('[data-nv-book]').length === 3`);
   assert.equal(await run("return calls.includes('novel_presets');"), false);
   assert.deepEqual(await run(`const toolbar = document.querySelector('[data-nv-toolbar]'), r = toolbar.getBoundingClientRect();
-    return { hidden: toolbar.hidden, shown: r.width > 0 && r.height > 0 };`), { hidden: false, shown: true }, '书架有书后工具栏（导入、发现、搜索、排序、视图）回来');
+    return { hidden: toolbar.hidden, shown: r.width > 0 && r.height > 0 };`), { hidden: false, shown: true }, '库有书后工具栏（导入、发现、搜索、排序、视图）回来');
 });

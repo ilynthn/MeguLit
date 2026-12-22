@@ -10,7 +10,7 @@ import { KINDS, STATUS_KEYS, libraryStatusName } from './library-items.js';
 
 const messages = {
   zh: {
-    filter: '筛选', clear: '清空', total: count => `${count} 部`, pending: '作品资料更新中', hint: '选几个条件来筛选游戏库', find: facet => `在「${facet}」里找`, remove: name => `移除「${name}」`,
+    filter: '筛选', clear: '清空', total: count => `${count} 部`, pending: '作品资料更新中', hint: '选几个条件来筛选库', find: facet => `在「${facet}」里找`, remove: name => `移除「${name}」`,
     kind: { gal: 'Galgame', otome: '乙女游戏', novel: '小说', comic: '漫画' },
     facets: { kind: '作品类型', sub: '细分类别', genres: '类型', themes: '题材', brand: '品牌 / 社团', length: '时长', year: '年代', play: '打开记录', adapt: '适配', engine: '引擎', chinese: '中文', installed: '安装', source: '来源', time: '阅读时长',
       libraryStatus: '标记状态', releasedFrom: '发行年月', releasedTo: '发行年月', releaseYear: '发行 / 出版年份', language: '语言', author: '作者', publication: '连载状态', format: '文件格式', availability: '文件可用性' },

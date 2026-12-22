@@ -21,7 +21,7 @@ const web = file => import(pathToFileURL(path.join(__dirname, '..', 'web', file)
 const NOW = new Date(2026, 11, 14, 12).getTime() / 1000;
 const at = (year, month, day = 15) => new Date(year, month - 1, day, 12).getTime() / 1000;
 
-test('视图：默认新版作品库（存过旧版显示方式的人也是）；切到旧版时用存过的那种，1.0 的两档开关也算', async () => {
+test('视图：默认新版库（存过旧版显示方式的人也是）；切到旧版时用存过的那种，1.0 的两档开关也算', async () => {
   const { resolveLibraryView, libraryTheme } = await web('library-themes.js');
   const from = stored => key => stored[key] ?? null, old = more => from({ 'megulit-library-edition': 'old', ...more });
   assert.equal(resolveLibraryView(from({})), 'manage', '从没选过');
@@ -160,10 +160,10 @@ async function openLibrary(t, seed) {
   return { edge, until };
 }
 
-test('学习作品书架在当前库打开收录句子，前进后退保留书架位置和详情标签', { skip: !hasEdge, timeout: 90000 }, async t => {
+test('学习作品库在当前库打开收录句子，前进后退保留库位置和详情标签', { skip: !hasEdge, timeout: 90000 }, async t => {
   const {edge, until} = await openLibrary(t);
   await edge.evaluate("window.__megulitGo('learning','sentences');1");
-  await until("!!document.querySelector('[data-sp-game]')", '作品书架');
+  await until("!!document.querySelector('[data-sp-game]')", '作品库');
   const top = await edge.evaluate("(()=>{const m=document.querySelector('#main');m.scrollTop=180;return m.scrollTop})()");
   const shelf = "document.querySelector('[data-sp-game]').click();1";
   const selected = "document.querySelector('[data-detail-tab=sentences]')?.getAttribute('aria-selected')==='true'";
@@ -171,25 +171,25 @@ test('学习作品书架在当前库打开收录句子，前进后退保留书�
   await until(selected, '收录句子');
   assert.equal(await edge.evaluate("!!document.querySelector('.lm-side')"), true, '标准库应保留侧栏');
   await edge.evaluate("document.querySelector('[data-nav-step=\"-1\"]').click();1");
-  await until("!!document.querySelector('[data-sp-game]')", '返回作品书架');
+  await until("!!document.querySelector('[data-sp-game]')", '返回作品库');
   assert.equal(await edge.evaluate("document.querySelector('#main').scrollTop"),top);
   await edge.evaluate("document.querySelector('[data-nav-step=\"1\"]').click();1");
   await until(selected, '前进回到收录句子');
   await edge.evaluate("localStorage.setItem('megulit-library-edition','old');window.__megulitGo('learning','sentences');1");
-  await until("!!document.querySelector('[data-sp-game]')", '原创库的书架');
+  await until("!!document.querySelector('[data-sp-game]')", '原创库的库');
   await edge.evaluate(shelf);
   await until(selected, '原创库的收录句子');
   assert.ok(await edge.evaluate("parseFloat(getComputedStyle(document.querySelector('[data-detail-tab=sentences]')).paddingLeft)>=10"), '独立详情的每个标签应有内边距');
   assert.equal(await edge.evaluate("!!document.querySelector('.lm-side')"),false);
 });
 
-test('热修：离开作品库后书籍详情和学习子页还能用滚轮滚动', { skip: !hasEdge, timeout: 90000 }, async t => {
+test('热修：离开库后书籍详情和学习子页还能用滚轮滚动', { skip: !hasEdge, timeout: 90000 }, async t => {
   const { edge, until } = await openLibrary(t, db => {
     db.exec("INSERT INTO novels(id,title,languages,local_path,added_at) VALUES('novel-0123456789abcdef','Sample','ja','book.epub',1)");
   });
   const navigate = (route, tab = '') => edge.evaluate(`window.__megulitTest.navigate('${route}', '${tab}')`);
   await navigate('library');
-  await until('!!document.querySelector(".lm-item[data-open-book]")', '书架条目');
+  await until('!!document.querySelector(".lm-item[data-open-book]")', '库条目');
   await edge.evaluate('document.querySelector(".lm-item[data-open-book]").click()');
   await until('!!document.querySelector(".nv-book-detail")', '书籍详情');
   const stuck = [];
@@ -224,7 +224,7 @@ test('热修：离开作品库后书籍详情和学习子页还能用滚轮滚�
   assert.deepEqual(stuck, []);
 });
 
-test('热修：重画作品库时首帧仍有已加载的封面和缩略图', { skip: !hasEdge, timeout: 60000 }, async t => {
+test('热修：重画库时首帧仍有已加载的封面和缩略图', { skip: !hasEdge, timeout: 60000 }, async t => {
   const { edge, until } = await openLibrary(t, (db, root) => {
     const dir = path.join(root, 'data/assets/covers');
     fs.mkdirSync(dir, { recursive: true });
@@ -237,7 +237,7 @@ test('热修：重画作品库时首帧仍有已加载的封面和缩略图', { 
   assert.equal(await edge.evaluate(`document.querySelector('[data-side-recent]').click(); ${loaded}`), 2);
 });
 
-test('游戏库页面：没选过视图时打开就是侧栏 + 主区，封面一样大，排序、筛选和动态合集即时生效', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
+test('库页面：没选过视图时打开就是侧栏 + 主区，封面一样大，排序、筛选和动态合集即时生效', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
   const { edge, until } = await openLibrary(t);
   const cards = "[...document.querySelectorAll('#library-results .lm-grid [data-member-id]')].map(card=>card.dataset.memberId)";
   const side = "[...document.querySelectorAll('#library-results .lm-side .lm-item')].map(item=>item.dataset.openGame)";
@@ -296,7 +296,7 @@ test('游戏库页面：没选过视图时打开就是侧栏 + 主区，封面�
   await edge.evaluate("document.querySelector('.field-search .lf-toggle').click();1");
   await until("!!document.querySelector('#library-results .lm-filters [data-filter-facet=\"chinese\"][data-filter-key=\"yes\"]')", '筛选浮层打开，有中文版一项');
   assert.equal(await edge.evaluate("getComputedStyle(document.querySelector('.lf-panel')).display"), 'none', '管理视图里用浮层，不用旧面板');
-  await t.test('作品库字阶：左栏项 14、行高 26、图标 20，正文与按钮 14，辅助计数和筛选条件 12，筛选标题 17，页面标题 22', async () => {
+  await t.test('库字阶：左栏项 14、行高 26、图标 20，正文与按钮 14，辅助计数和筛选条件 12，筛选标题 17，页面标题 22', async () => {
     const scale = await edge.evaluate(`Object.fromEntries(['#game-search', '.lm-item', '.lm-title', '.lm-check', '.lm-total', '.lm-fhead h3', '.lm-row-head h2']
       .map(selector => [selector, getComputedStyle(document.querySelector(selector)).fontSize]))`);
     assert.deepEqual(await edge.evaluate("['.lm-group-head','.lm-side-row','.lm-item','.lm-thumb'].map(sel=>document.querySelector(sel).offsetHeight)"), [26,26,26,20]);
@@ -498,12 +498,12 @@ test('游戏库页面：没选过视图时打开就是侧栏 + 主区，封面�
     ['game-a', 'game-c'], '动态合集按存下的条件列，不跟当前筛选走');
 });
 
-test('主页常驻在类型筛选上方，从书籍详情回到作品库并保留焦点', { skip: !hasEdge, timeout: 90000 }, async t => {
+test('主页常驻在类型筛选上方，从书籍详情回到库并保留焦点', { skip: !hasEdge, timeout: 90000 }, async t => {
   const { edge, until } = await openLibrary(t, db => {
     db.exec("INSERT INTO novels(id,title,author,languages,local_path,added_at,last_opened_at) VALUES('novel-0123456789abcdef','Sample','試験用の長い著者名','ja','book.epub',1,1700000000)");
   });
   await edge.evaluate("window.__megulitTest.navigate('library')");
-  await until('!!document.querySelector(".lm-item[data-open-book]")', '书架条目');
+  await until('!!document.querySelector(".lm-item[data-open-book]")', '库条目');
   await until('!!document.querySelector(".lm-recent.is-book .lm-stat:nth-child(2) b")', '最近阅读的作者');
   assert.ok(await edge.evaluate(`(() => {
     const name = document.querySelector('.lm-recent.is-book .lm-stat:nth-child(2) b');
@@ -515,7 +515,7 @@ test('主页常驻在类型筛选上方，从书籍详情回到作品库并保�
   assert.ok(await edge.evaluate("document.querySelector('[data-library-home]').getBoundingClientRect().bottom <= document.querySelector('.lm-scope').getBoundingClientRect().top"));
   await edge.evaluate("document.querySelector('[data-notice-close]')?.click()");
   const focused = await edge.evaluate("document.querySelector('[data-library-home]').click();document.activeElement.matches('[data-library-home][aria-current=page]')");
-  await until('!document.querySelector(".nv-book-detail") && !!document.querySelector(".lm-grid")', '回到作品库');
+  await until('!document.querySelector(".nv-book-detail") && !!document.querySelector(".lm-grid")', '回到库');
   assert.ok(focused);
   const side = () => edge.evaluate(`(() => {
     const rail = document.querySelector('.lm-side'), home = rail.querySelector('[data-library-home]');
@@ -740,7 +740,7 @@ test('左栏状态学 Bangumi：想玩 / 在玩 / 玩过 / 搁置 / 抛弃一直
   await until("document.querySelectorAll('#library-results .lm-grid [data-member-id]').length === 1", '按「在玩」筛出一部');
 });
 
-test('库两栏使用统一滚动条，横向书架仍隐藏滚动条', { skip: !hasEdge && 'Edge not installed', timeout: 90000 }, async t => {
+test('库两栏使用统一滚动条，横向库仍隐藏滚动条', { skip: !hasEdge && 'Edge not installed', timeout: 90000 }, async t => {
   const {edge, until} = await openLibrary(t);
   await edge.evaluate("window.__megulitTest.navigate('library');1");
   await until("!!document.querySelector('.lm-main') && !!document.querySelector('.lm-list')", '库主页');

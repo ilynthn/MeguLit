@@ -9,17 +9,17 @@ import { failureCopy, runFailureAction } from './novel-failure.js';
 
 const labels = {
   zh: {
-    title: '下载', button: count => count ? `下载 · ${count} 个进行中` : '下载', empty: '还没有下载任务。在书架搜索里点联网的书就会出现在这里。',
+    title: '下载', button: count => count ? `下载 · ${count} 个进行中` : '下载', empty: '还没有下载任务。在库搜索里点联网的书就会出现在这里。',
     parallel: '同时下载', clear: '清除已完成', restored: '应用重启后继续', left: time => `剩余 ${time}`, perSecond: speed => `${speed}/秒`,
     minutes: n => `${n} 分钟`, seconds: n => `${n} 秒`, episodes: n => `共 ${n} 话`,
   },
   en: {
-    title: 'Downloads', button: count => count ? `Downloads · ${count} in progress` : 'Downloads', empty: 'No downloads yet. Online books you pick in shelf search show up here.',
+    title: 'Downloads', button: count => count ? `Downloads · ${count} in progress` : 'Downloads', empty: 'No downloads yet. Online books you pick in library search show up here.',
     parallel: 'At once', clear: 'Clear finished', restored: 'Resumed after restart', left: time => `${time} left`, perSecond: speed => `${speed}/s`,
     minutes: n => `${n} min`, seconds: n => `${n} s`, episodes: n => `${n} episodes`,
   },
   ja: {
-    title: 'ダウンロード', button: count => count ? `ダウンロード · ${count} 件進行中` : 'ダウンロード', empty: 'ダウンロードはまだありません。本棚検索でオンラインの本を選ぶとここに表示されます。',
+    title: 'ダウンロード', button: count => count ? `ダウンロード · ${count} 件進行中` : 'ダウンロード', empty: 'ダウンロードはまだありません。ライブラリ検索でオンラインの本を選ぶとここに表示されます。',
     parallel: '同時に', clear: '完了したものを消去', restored: '再起動後に再開', left: time => `残り ${time}`, perSecond: speed => `${speed}/秒`,
     minutes: n => `${n} 分`, seconds: n => `${n} 秒`, episodes: n => `全${n}話`,
   },

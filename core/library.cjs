@@ -389,7 +389,7 @@ class Library{
   const engine=engineOf(dir),key=crypto.createHash('sha1').update(dir.toLowerCase()).digest('hex').slice(0,16),old=this.state.games.find(g=>g.key===key)||{};
   const title=String(value.title||old.title||label(dir)).trim().slice(0,180);if(!title)throw Error('请填写游戏名称');
   const game={...old,key,source:'manual',title,names:[...new Set([title,...old.names||[]])],dir,exe,engine:engine?.name||'',hook:old.hook==='verified'?'verified':hookState(engine),variants:parts,missing:false};
-  const previous=this.state;this.state={...previous,games:previous.games.filter(g=>g.key!==key).concat(game),setupDone:true};if(!this.write()){this.state=previous;throw Error('游戏库保存失败');}return game;
+  const previous=this.state;this.state={...previous,games:previous.games.filter(g=>g.key!==key).concat(game),setupDone:true};if(!this.write()){this.state=previous;throw Error('库保存失败');}return game;
  }
  // Runs the patch's own restore tool for a folder the last scan reported (only those), then checks that the Japanese
  // program is back. The page asked the user first; the tool's own window is shown when it has one.

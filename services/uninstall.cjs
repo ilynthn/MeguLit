@@ -155,9 +155,9 @@ function undoGame(root,g,modules){
  return results;
 }
 function keepNote(file,root){
- const text=['MeguLit 已卸载，这里保留了你的本地数据（账户登录、游戏库、阅读记录、生词本、设置）',
+ const text=['MeguLit 已卸载，这里保留了你的本地数据（账户登录、库、阅读记录、生词本、设置）',
   '把新的 MeguLit 解压或安装到这个文件夹（'+root+'）就能接着用；不需要的话直接删除整个文件夹即可',
-  '  data\\      游戏库与阅读记录（megulit.sqlite）、生词本、设置与账户（data\\config，含 secrets.dpapi 登录令牌）、自定义封面',
+  '  data\\      库与阅读记录（megulit.sqlite）、生词本、设置与账户（data\\config，含 secrets.dpapi 登录令牌）、自定义封面',
   '  secrets\\   中继服务的本地密钥',
   '  Anki\\      Anki 程序','',
   'MeguLit was uninstalled. Your local data (account sign-in, library, reading history, vocabulary, settings) and the Anki program folder are kept here.',

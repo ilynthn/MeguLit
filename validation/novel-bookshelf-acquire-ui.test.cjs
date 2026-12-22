@@ -211,7 +211,7 @@ test('each failure reason shows its own explanation and next steps', async () =>
   assert.match(unknown.text, /「帮助」里点「提取日志」/);
   assert.match(unknown.text, /QQ 群 1131267542/);
   assert.match(unknown.text, /@lazydoll/);
-  assert.match(unknown.text, /书架导入失败/);
+  assert.match(unknown.text, /小说导入失败/);
   assert.deepEqual(unknown.actions.map(action => action.id), ['logs', 'retry']);
   assert.deepEqual(copies.zh.find(copy => copy.reason === 'needs_proxy').actions.map(action => action.id), ['network', 'switch']);
   assert.deepEqual(copies.zh.find(copy => copy.reason === 'disk_full').actions.map(action => action.id), ['space', 'retry']);
@@ -230,7 +230,7 @@ test('each failure reason shows its own explanation and next steps', async () =>
   assert.deepEqual(await page.evaluate(() => window.calls.filter(([action]) => action === 'settings')), [['settings', 'novel-sources']], 'check network opens the source settings');
   await page.click('[data-nv-fail="unknown"] [data-nv-fail-action="logs"]');
   await page.waitForSelector('dialog.feedback-export-ask[open]');
-  assert.equal(await page.$eval('dialog.feedback-export-ask [data-problem]', input => input.value), '书架导入失败', 'Export logs opens the export flow with the problem filled in');
+  assert.equal(await page.$eval('dialog.feedback-export-ask [data-problem]', input => input.value), '小说导入失败', 'Export logs opens the export flow with the problem filled in');
 });
 
 test('a catalog volume never silently becomes the whole web serial', async () => {

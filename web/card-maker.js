@@ -72,7 +72,7 @@ const list=r=>Array.isArray(r)?r:Array.isArray(r?.items)?r.items:Array.isArray(r
 
 /* ---------- words ---------- */
 const WORDS={
- zh:{title:'制作收藏卡',games:'选择作品',search:'搜索作品名（中文 / 日文 / 英文）',noGames:'还没有可以做卡的作品。玩一会儿游戏，或在游戏库添加带封面的作品后再来',noMatch:'没有匹配的作品',
+ zh:{title:'制作收藏卡',games:'选择作品',search:'搜索作品名（中文 / 日文 / 英文）',noGames:'还没有可以做卡的作品。玩一会儿游戏，或在库添加带封面的作品后再来',noMatch:'没有匹配的作品',
   count:'{n} 张可用',cgEmpty:'还没有解锁的 CG，玩到后会出现在这里；也可以用封面或截图做卡',groups:{cg:'游戏 CG',shot:'我的截图',cover:'封面'},src:{save:'存档已解锁',seen:'游戏中见过',shot:'MeguLit 截图',cover:'作品封面'},
   hover:'悬停预览：卡在卡套里静止显示这个取景，鼠标悬停时从这里开始缓慢移动',hoverShort:'悬停试试',frame:'取景',hint:'拖动平移 · 滚轮或双指缩放 · 双击复原',front:'正面',back:'卡背',make:'生成并放入卡套',only:'只做卡，放进「我的卡」',makeOnly:'生成卡',printing:'正在印卡…',fail:'没能生成这张卡：{e}',back_:'返回',close:'关闭',loading:'正在读取…',pendingNote:'正在后台解码存档 CG：还剩 {n} 张（共 {t} 张），解好一张出现一张',variants:'差分 {n}',fold:'收起 {n}',pausedNote:'游戏或全屏程序在前台，存档 CG 解码先暂停（还剩 {n} 张），回到这里会继续',reset:'复原',finish:'卡面',finishes:{plain:'普通',shine:'闪卡',holo:'镭射'},mine:'我的卡',full:'这个卡套里已经有卡了（卡面墙刚刚变过），已经刷新，请换一个空卡套',gone:'这张卡已经不在了，「我的卡」已刷新',madeLoose:'卡做好了，但没能放进卡套（{e}），它在「我的卡」里',insertFail:'没能放进卡套：{e}',mineHint:'取出来的卡在这里，点一下放进这个卡套'},
  ja:{title:'コレクションカードを作る',games:'作品を選ぶ',search:'作品名で検索（日本語 / 中国語 / 英語）',noGames:'カードにできる作品がまだありません。少し遊ぶか、カバー付きの作品をライブラリに追加してください',noMatch:'一致する作品がありません',

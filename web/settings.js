@@ -197,7 +197,7 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
   /* 2026-12-07 the rest of the page: 我的网盘 / NAS (moved here from 我的书库与网盘) and 已隐藏游戏 as entry rows under 更多 */
   {const more=document.createElement('section');more.className='sc-block';more.dataset.block='remote-games';more.innerHTML=`<h3 class="sc-title">${{zh:'更多',en:'More',ja:'その他'}[locale]}</h3>`;content.append(more);
    const hidden=mountHiddenGames({content:more,api,locale,esc,toast,onSaved,text});mountRemoteSettings(more,{api,locale,esc,heading:false},['games']).then(()=>more.append(hidden)).catch(()=>{});}
-  const tools=document.createElement('div');tools.className='review-controls';const words={zh:['自动查找 Steam','扫描游戏目录','已更新游戏库'],en:['Find Steam','Scan game folders',
+  const tools=document.createElement('div');tools.className='review-controls';const words={zh:['自动查找 Steam','扫描游戏目录','已更新库'],en:['Find Steam','Scan game folders',
    'Library updated'],ja:['Steam を探す','ゲームフォルダをスキャン','ライブラリを更新しました']}[locale];tools.innerHTML=`<button type="button" class="secondary" data-steam>${words[0]}</button><button type="button" class="secondary" data-scan>${words[1]}</button>`;
    /* each sits beside the field it fills: 自动查找 Steam by the Steam folder, 扫描游戏目录 by the game folders */
    const pickerOf=name=>form.elements.namedItem(name)?.closest('.settings-row')?.querySelector('.path-picker');
@@ -207,7 +207,7 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
    form.elements.namedItem('steamPath').value=value.path||'';form.elements.namedItem('steamPath').dispatchEvent(new Event('change',{bubbles:true}));}catch{toast(text.serviceFailed);
    }finally{button.disabled=false;}};
   scanButton.onclick=async event=>{const button=event.currentTarget;button.disabled=true;try{await flushSettings();const scanned=await api('library_scan');
-   await onSaved();const missed=scanned?.unconfirmed||[];if(missed.length){const names=missed.slice(0,3).map(m=>m.title).join(locale==='en'?', ':'、');toast(({zh:`已更新游戏库；有 ${missed.length} 个文件夹没认出是 galgame（${names}${missed.length>3?' 等':''}），可在游戏库点「${text.addGame}」手动加入`,
+   await onSaved();const missed=scanned?.unconfirmed||[];if(missed.length){const names=missed.slice(0,3).map(m=>m.title).join(locale==='en'?', ':'、');toast(({zh:`已更新库；有 ${missed.length} 个文件夹没认出是 galgame（${names}${missed.length>3?' 等':''}），可在库点「${text.addGame}」手动加入`,
    en:`Library updated; ${missed.length} folder(s) were not recognised as visual novels (${names}${missed.length>3?'…':''}). Use ${text.addGame} in the library to add them`,
    ja:`ライブラリを更新しました。${missed.length} 個のフォルダーをノベルゲームと判定できませんでした（${names}${missed.length>3?' など':''}）。ライブラリの「${text.addGame}」で追加できます`})[locale]||words[2]);}else toast(words[2]);
    }catch{toast(text.serviceFailed);}finally{button.disabled=false;}};
@@ -281,7 +281,7 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
 function mountHiddenGames({content,api,locale,esc,toast,onSaved,text}){
  const [title,empty,show,close]=({zh:['已隐藏游戏','没有隐藏的游戏','取消隐藏','关闭'],en:['Hidden games','No hidden games','Unhide','Close'],ja:['非表示のゲーム','非表示のゲームはありません','再表示',
   '閉じる']})[locale];
- const help={zh:'在游戏库里隐藏掉的游戏，在这里看到并取消隐藏',en:'Games you hid in the library; see and unhide them here',ja:'ライブラリで非表示にしたゲームを確認して再表示'}[locale]||'';
+ const help={zh:'在库里隐藏掉的游戏，在这里看到并取消隐藏',en:'Games you hid in the library; see and unhide them here',ja:'ライブラリで非表示にしたゲームを確認して再表示'}[locale]||'';
  const button=navRow({label:title,help,icon:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6zM4 4l16 16"/></svg>',onClick:()=>{}});content.append(button);
  button.onclick=async()=>{
   try{
