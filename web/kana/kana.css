@@ -1375,21 +1375,20 @@ button.m0,button.m1,button.m2,button.m3{border:0;padding:0;font:inherit;cursor:p
  .v-index.mg.mg .kn-hud .mg-hud-stats{display:none!important}
 }
 @media(max-height:760px){
- .mg-page{gap:8px;padding-top:10px}
- .v-index.mg.mg .kn-hud{gap:24px;padding:10px 20px!important}
+ .mg-page{gap:8px;padding-top:8px}
+ .v-index.mg.mg .kn-hud{gap:24px;padding:8px 24px!important}
  .v-index.mg .mg-stage{min-height:0;grid-template-columns:minmax(120px,22%) 1fr}
  .v-index.mg .mg-stage-kana{min-height:0}
  .v-index.mg .mg-stage-kana b{font-size:clamp(56px,11vh,96px)}
  .v-index.mg .mg-ghost{font-size:160px}
  .v-index.mg .mg-stage-copy{padding:12px 24px;gap:4px}
- .v-index.mg .mg-stage h1{font-size:26px}
- .v-index.mg .mg-row{margin-top:6px}
+ .v-index.mg .mg-stage h1{font-size:22px}
+ .v-index.mg .mg-row{margin-top:8px}
  :host .v-index.mg .mg-cta{height:36px!important}
- .v-index.mg .mg-board-grid{padding:10px 14px}
+ .v-index.mg .mg-board-grid{padding:8px 12px}
  .v-index.mg .mg-board-grid header{margin-bottom:8px}
 }
 @media(max-height:620px){
- .v-index.mg.mg .kn-hud{padding:8px 20px!important}
  .v-index.mg .mg-stage-copy{padding:8px 24px}
  .v-index.mg .mg-sub{display:none}
 }
