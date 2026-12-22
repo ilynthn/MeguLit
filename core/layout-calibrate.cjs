@@ -63,8 +63,9 @@ function cutRows(chars, adv, widths, s, em) {
 function fitRow(row, chars, adv, em) {
   const n = chars.length, cols = row.cols, L = cols.length, o = row.from;
   const cum = [0]; for (const a of adv) cum.push(cum[cum.length - 1] + a);
-  let first = cols.indexOf('1'); if (first < 0) return null;
-  const lo = o + first, lead = inkExtent(chars, adv, 0, n, 0).lead;
+  if (!cols.includes('1')) return null;
+  /* the row's ink starts where its outline does; a thin first glyph (「) may have no pixel of the pure fill colour at all */
+  const lo = Number.isFinite(row.start) ? row.start : o + cols.indexOf('1'), lead = inkExtent(chars, adv, 0, n, 0).lead;
   const blank = q => q >= 0 && q < L && cols.charCodeAt(q) === 48;
   const hitsOf = (x0, s) => { let h = 0; for (let i = 1; i < n; i++) if (blank(Math.floor(x0 + cum[i] + (i - .5) * s) - o)) h++; return h - Math.abs(s) * .02; };
   let best = -1e9; const tied = [];
@@ -104,7 +105,7 @@ function calibrate(input) {
   rows.sort(vertical ? (a, b) => (b.box[0] + b.box[2]) - (a.box[0] + a.box[2]) : (a, b) => a.box[1] - b.box[1]);
   const em = median(adv.filter((a, i) => wide(chars[i]))) || median(adv);
   const widths = rows.map(r => vertical ? r.ink[3] : r.ink[2]);
-  const fitAll = s => { const cuts = cutRows(chars, adv, widths, s, em); return {cuts, fits: rows.map((r, k) => cuts[k + 1] > cuts[k] ? fitRow(r, chars.slice(cuts[k], cuts[k + 1]), adv.slice(cuts[k], cuts[k + 1]), em) : null)}; };
+  const fitAll = s => { const cuts = cutRows(chars, adv, widths, s, em); return {cuts, fits: rows.map((r, k) => cuts[k + 1] > cuts[k] ? fitRow(Object.assign({start: vertical ? r.ink[1] : r.ink[0]}, r), chars.slice(cuts[k], cuts[k + 1]), adv.slice(cuts[k], cuts[k + 1]), em) : null)}; };
   let pass = fitAll(0);
   /* the spacing the sure rows show, then the rows cut again with it */
   const sure = pass.fits.filter((f, k) => f && pass.cuts[k + 1] - pass.cuts[k] >= MIN_CHARS && f.hit >= .9).map(f => f.spacing);
