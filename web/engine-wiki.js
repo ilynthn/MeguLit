@@ -12,7 +12,7 @@ const T={
   fields:{author:'作者或厂商',open:'是否开源',free:'能否免费使用',site:'官网',games:'代表作',unpack:'相关解包工具',names:'原表写法',note:'原表备注'},
   open:{yes:'开源',no:'闭源',unknown:'不明'},free:{yes:'可以免费使用',no:'不能免费使用',unknown:'不明'},
   chipFree:{yes:'免费',no:'不免费'},none:'原表没有写',
-  support:'MeguLit 支持',supportRows:{detected:'游戏库自动识别',reader:'离线读取剧本',layer:'引擎层设置',seeds:'The Seed 已适配'},
+  support:'MeguLit 支持',supportRows:{detected:'库自动识别',reader:'离线读取剧本',layer:'引擎层设置',seeds:'The Seed 已适配'},
   on:'已支持',off:'暂无',seeds:(n,v)=>n?n+' 部'+(v?'，其中 '+v+' 部已实测':''):'还没有',seedChip:n=>'MeguLit · Seed '+n+' 部',knownChip:'MeguLit 能识别',
   unmatched:'这个引擎还没和 MeguLit 的引擎名对上，不显示支持程度。',notInWiki:'Galgame-Engine-Collect 还没收录这个引擎，下面只有 MeguLit 自己的支持情况。',
   credit:'资料来自 Galgame-Engine-Collect（CC BY-NC-SA 4.0）',sourceLang:'',close:'关闭',tools:'相关开发 / 翻译工具',

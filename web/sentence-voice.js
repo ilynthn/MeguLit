@@ -11,7 +11,7 @@ const CSS='.cv-badge{display:inline-block;margin-left:6px;padding:0 5px;border-r
  '.cv-badge.cv-lost{background:transparent;color:var(--t-text-2,#8a8a8a);box-shadow:inset 0 0 0 1px currentColor;text-decoration:line-through}.is-voice-unavailable{opacity:.5;filter:grayscale(1)}';
 /* 2026-11-28 (owner: 点原声还是不发音) why a line's game voice cannot play (runtime sentence_voice_has / sentence_voice):
    the button says so before and after a click instead of staying silent */
-const LOST={zh:{GAME_VOICE_GONE:'这句的游戏原声找不到了：游戏已被删除或移动。重新安装、或在游戏库里重新导入这部游戏后会恢复',GAME_VOICE_STALE:'游戏原声索引已过期，正在后台重新扫描，稍后再点',
+const LOST={zh:{GAME_VOICE_GONE:'这句的游戏原声找不到了：游戏已被删除或移动。重新安装、或在库里重新导入这部游戏后会恢复',GAME_VOICE_STALE:'游戏原声索引已过期，正在后台重新扫描，稍后再点',
   GAME_VOICE_UNREADABLE:'这句的游戏原声文件读不出来（格式不支持或文件损坏）',badge:'原声',spoken:'已改用合成朗读',failed:'合成朗读也没能播放，请到「设置 → 语音」查看语音引擎'},
  en:{GAME_VOICE_GONE:'This line’s game voice is gone: the game was removed or moved. Reinstall it or import it again in the library to bring it back',GAME_VOICE_STALE:'The game voice index is out of date and is being rescanned; try again shortly',
   GAME_VOICE_UNREADABLE:'This line’s game voice file cannot be read (unsupported format or damaged file)',badge:'CV',spoken:'Reading it aloud instead',failed:'Reading aloud failed too; check the speech engine in Settings → Voice'},

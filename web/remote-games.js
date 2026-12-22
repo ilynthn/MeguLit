@@ -11,9 +11,9 @@ const labels = {
     browserErrors:{ CHALLENGE:'这个站要求的验证没有完成，再点一次会重新弹出验证窗口', BROWSER:'需要电脑上装有 Edge 或 Chrome，MeguLit 用它在后台读取入口', CANCELLED:'窗口已关闭，没有开始下载', TIMEOUT:'等了太久没有开始下载，可以再点一次「下载」' },
     siteHint:'这是 {site} 的网页，不是文件目录。请改用「{list}」里的「{site}」按钮。',
     consentKicker:'本机清单', consentTitle:'使用清单入口之前', consentPoints:['这些入口来自你自己安装的本机清单，不是 MeguLit 提供的，和 MeguLit 没有任何关系。','MeguLit 不提供、不托管、也不审核入口里的任何内容，只是按清单打开它们。','是否使用、取用什么，由你自己决定，并由你自己负责。'],
-    consentNote:'确认后不再询问。可以随时在 设置 → 游戏库 → 更多 里撤回。', accept:'我已了解，开始使用', sitesRowHelp:'已同意本机清单说明。点击撤回，下次使用会重新确认', sitesRevoked:'已撤回，下次使用清单入口时会重新确认',
-    settings:'我的书库与网盘', manage:'管理连接', manageDone:'完成', search:'搜索', query:'搜索当前目录及子目录', up:'上一级', more:'继续浏览', download:'下载', location:'下载到', change:'更改', empty:'此目录没有条目', noMatch:'没有找到匹配的游戏', noSource:'添加网页目录、NAS 或网盘后即可浏览', close:'关闭', loading:'正在读取…', folder:'文件夹', archive:'压缩包', drive:'网盘文件', page:'网盘要登录或验证：下载时弹出窗口，登录后点下载由 MeguLit 接管', program:'程序', file:'文件', pause:'暂停', resume:'继续', dismiss:'移除任务', queued:'排队中', checking:'正在检查文件与空间', downloading:'下载中', extracting:'正在解压', importing:'正在识别', paused:'已暂停', done:'下载完成，已加入游戏库', unrecognized:'已保存，未找到可识别的游戏程序', error:'下载失败', space:'磁盘空间不足', changed:'远端文件已变更，请重试', format:'无法读取此目录或压缩包格式', limit:'条目过多，请选择更小的目录', destination:'请选择本地磁盘上的文件夹', missing:'找不到文件或连接', size:'无法确定文件大小', path:'包含无法安全保存的文件名', expired:'目录已过期，请重新搜索', emptyGame:'这个文件夹里没有文件',
-    sources:'连接', add:'添加连接', emptyTitle:'还没有连接', emptyText:'连上放游戏的网页目录、NAS、自建网盘或共享文件夹，就能在这里浏览，一键下载入库。', supports:'支持的类型', crumbs:'路径', folderOffer:'这个文件夹里有游戏程序（.exe）', downloadFolder:'下载整个文件夹', retry:'重试', jobs:'下载', jobsHint:'下载完成后会自动解压并加入游戏库', cancel:'取消', remove:'从列表移除（不删文件）', openWork:'打开作品页', pickExe:'选择启动程序', downloaded:'已下载', left:x => '还剩 ' + x, ok:'已连接', bad:'连接失败', busy:'正在连接', idle:'未打开', added:'已加入游戏库：', results:'搜索结果' },
+    consentNote:'确认后不再询问。可以随时在 设置 → 库 → 更多 里撤回。', accept:'我已了解，开始使用', sitesRowHelp:'已同意本机清单说明。点击撤回，下次使用会重新确认', sitesRevoked:'已撤回，下次使用清单入口时会重新确认',
+    settings:'我的书库与网盘', manage:'管理连接', manageDone:'完成', search:'搜索', query:'搜索当前目录及子目录', up:'上一级', more:'继续浏览', download:'下载', location:'下载到', change:'更改', empty:'此目录没有条目', noMatch:'没有找到匹配的游戏', noSource:'添加网页目录、NAS 或网盘后即可浏览', close:'关闭', loading:'正在读取…', folder:'文件夹', archive:'压缩包', drive:'网盘文件', page:'网盘要登录或验证：下载时弹出窗口，登录后点下载由 MeguLit 接管', program:'程序', file:'文件', pause:'暂停', resume:'继续', dismiss:'移除任务', queued:'排队中', checking:'正在检查文件与空间', downloading:'下载中', extracting:'正在解压', importing:'正在识别', paused:'已暂停', done:'下载完成，已加入库', unrecognized:'已保存，未找到可识别的游戏程序', error:'下载失败', space:'磁盘空间不足', changed:'远端文件已变更，请重试', format:'无法读取此目录或压缩包格式', limit:'条目过多，请选择更小的目录', destination:'请选择本地磁盘上的文件夹', missing:'找不到文件或连接', size:'无法确定文件大小', path:'包含无法安全保存的文件名', expired:'目录已过期，请重新搜索', emptyGame:'这个文件夹里没有文件',
+    sources:'连接', add:'添加连接', emptyTitle:'还没有连接', emptyText:'连上放游戏的网页目录、NAS、自建网盘或共享文件夹，就能在这里浏览，一键下载入库。', supports:'支持的类型', crumbs:'路径', folderOffer:'这个文件夹里有游戏程序（.exe）', downloadFolder:'下载整个文件夹', retry:'重试', jobs:'下载', jobsHint:'下载完成后会自动解压并加入库', cancel:'取消', remove:'从列表移除（不删文件）', openWork:'打开作品页', pickExe:'选择启动程序', downloaded:'已下载', left:x => '还剩 ' + x, ok:'已连接', bad:'连接失败', busy:'正在连接', idle:'未打开', added:'已加入库：', results:'搜索结果' },
   en:{ unset:'Not set, click Change to choose', preset:' (list entry)',  loadFailed:'Could not read your connections',
     tags:{ label:'Entry tags', kind:{ original:'Japanese original', translated:'Chinese' }, kindTitle:{ original:'The entry marks this as the Japanese original', translated:'The entry marks this as the Chinese edition' },
       language:{ 'zh-Hans':'Simplified Chinese', 'zh-Hant':'Traditional Chinese', ja:'Japanese', en:'English' },
@@ -564,9 +564,9 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame, aggrega
 }
 /* 2026-12-07 settings: one entry row per kind of connection. 我的书库 sits on 来源与书库, 我的网盘 / NAS (games) on 游戏库 */
 const rowHelp = {
-  zh:{ books:'连上 OPDS、Komga、LANraragi 等自己的书库，书架里直接浏览和下载', games:'连上网页目录、NAS、网盘、共享文件夹或清单入口，浏览后一键下载进游戏库' },
-  en:{ books:'Connect your own OPDS, Komga or LANraragi server and browse it from the bookshelf', games:'Connect web directories, a NAS, drive, shared folder or list entries, then download games into the library' },
-  ja:{ books:'OPDS・Komga・LANraragi など自分の書庫をつなぎ、本棚から閲覧・ダウンロード', games:'Web ディレクトリ・NAS・ストレージ・共有フォルダー・リストの入口をつなぎ、ライブラリへダウンロード' }
+  zh:{ books:'连上 OPDS、Komga、LANraragi 等自己的书库，库里直接浏览和下载', games:'连上网页目录、NAS、网盘、共享文件夹或清单入口，浏览后一键下载进库' },
+  en:{ books:'Connect your own OPDS, Komga or LANraragi server and browse it from the library', games:'Connect web directories, a NAS, drive, shared folder or list entries, then download games into the library' },
+  ja:{ books:'OPDS・Komga・LANraragi など自分の書庫をつなぎ、ライブラリから閲覧・ダウンロード', games:'Web ディレクトリ・NAS・ストレージ・共有フォルダー・リストの入口をつなぎ、ライブラリへダウンロード' }
 };
 export async function mountRemoteSettings(target, context, only) {
   const { api,locale } = context, t = connectionWords(locale), help = rowHelp[locale] || rowHelp.zh;

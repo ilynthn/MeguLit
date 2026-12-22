@@ -17,7 +17,7 @@
    edit to a character shows in it at once; 「恢复自动生成」 drops the user's text. */
 const memory=require('./game-memory.cjs');
 const LIMITS={characters:24,terms:48,samples:60,sampleChars:220,total:7000,intro:800,tags:16,style:300,prompt:4000,maxTokens:3000};
-const MARK={zh:'【由书本档案自动生成，可直接修改】',en:'[Written from the book profile; edit freely]'};
+const MARK={zh:'【由小说档案自动生成，可直接修改】',en:'[Written from the novel profile; edit freely]'};
 /* sent before the per-book prompt with every paragraph, naming the book's language as the reader detected it (Japanese when not
    known): the general translation prompt speaks of Japanese game lines */
 const LANGUAGES={ja:['日文','Japanese'],en:['英文','English'],zh:['中文','Chinese'],ko:['韩文','Korean'],fr:['法文','French'],de:['德文','German'],es:['西班牙文','Spanish'],ru:['俄文','Russian']};
@@ -60,7 +60,7 @@ function messages(prep,{lang='zh',source='ja'}={}){
  const en=lang==='en';
  const system=en
   ?`You help a translator of a ${languageOf(source,true)} novel keep names, forms of address and terms consistent and match the book's style. From the book information and sample paragraphs given, answer only with JSON, no other text.`
-  :`你在帮${languageOf(source,false)}小说的译者建立「书本档案」：统一人名、称呼和专有名词，把握全书文体。根据给出的书籍信息和正文样本，只输出 JSON，不要任何其他文字。`;
+  :`你在帮${languageOf(source,false)}小说的译者建立「小说档案」：统一人名、称呼和专有名词，把握全书文体。根据给出的书籍信息和正文样本，只输出 JSON，不要任何其他文字。`;
  const instruction=en
   ?`characters: the named characters of the samples and the book information, main ones first, at most ${LIMITS.characters}: name = as written in the original text, reading = kana (empty if unsure), aliases = other ways the text names them, zh = leave empty, gender = "f", "m" or "", firstPerson = how they refer to themselves, style = at most 20 English words on how they talk. terms: proper nouns (places, groups, items, skills, coined words), at most ${LIMITS.terms}: ja, reading, zh = leave empty, kind = "place", "org", "item", "term" or "name". style: at most 40 English words on the narration (person, tone, register) for the translator. genre: a few words. Use only what the text supports. Shape: {"characters":[{"name":"","reading":"","aliases":[],"zh":"","gender":"","firstPerson":[],"style":""}],"terms":[{"ja":"","reading":"","zh":"","kind":""}],"style":"","genre":""}`
   :`characters：样本和书籍信息里有名字的人物，主要人物在前，最多 ${LIMITS.characters} 个：name＝原文写法，reading＝假名读音（不确定就留空），aliases＝正文里对他的其他叫法，zh＝中文译名（汉字名一般保持原样，有通行译名用通行译名，假名名给出音译），gender＝"f"、"m"，看不出就写 ""，firstPerson＝自称，style＝不超过 30 个字，概括说话方式。terms：专有名词（地名、组织、物品、招式、自造词），最多 ${LIMITS.terms} 个：ja、reading、zh＝中文译法、kind＝"place"、"org"、"item"、"term" 或 "name"。style：不超过 80 个字，概括叙述文体（人称、口吻、语体、时代感），写给译者看。genre：几个字的类型。只写正文支持的内容。格式：{"characters":[{"name":"","reading":"","aliases":[],"zh":"","gender":"","firstPerson":[],"style":""}],"terms":[{"ja":"","reading":"","zh":"","kind":""}],"style":"","genre":""}`;

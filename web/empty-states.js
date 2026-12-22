@@ -5,7 +5,7 @@
 const T={
  zh:{lang:'zh-CN',today:'今天还没有读过',sessionsLead:'打开一部作品读一会儿，阅读时间、字数和句数会记在这一天下面，同一部作品连着读会合成一行。',
   dialogueLead:'读游戏时，每一句原文会按时间排在这里，译文跟在下面，之后可以回来查。',
-  pick:'从游戏库接着读',never:'还没开始读',last:'上次 ',noGames:'游戏库还是空的，先添加一部游戏。',addGame:'添加第一部游戏',library:'打开游戏库',
+  pick:'从库接着读',never:'还没开始读',last:'上次 ',noGames:'库还是空的，先添加一部游戏。',addGame:'添加第一部游戏',library:'打开库',
   sTitle:'收藏的台词会留在这里',sLead:'在游戏里点一个词，查词卡底部有「收藏句子」。整句原文、译文和作品名会一起存下，以后能做成 Anki 卡片。',
   sAuto:'把词加入 Anki 时，它所在的句子也会自动收进来。',sContinue:'继续读《{t}》',sWords:'看看单词本',
   demoLine:['星が降る夜には、','願い','をひとつだけ'],demoWord:'願い',demoKana:'ねがい',demoDef:'愿望；心愿',demoAnki:'加入 Anki',demoSave:'收藏句子',demoCap:'游戏里的查词卡',

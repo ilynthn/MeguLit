@@ -618,8 +618,9 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     await ev('mount(0)');
     /* 整话译文齐了再量：译文回来会让后面的分页整体挪动 */
     await ev('translateAll()');
-    const docStarts = await ev('book().pageStarts()');
-    const middle = docStarts.findIndex((start, i) => start === docStarts[i + 1]);
+    const docStarts = await ev('book().pageStarts()'), docOffsets = await ev('book().pageOffsets()');
+    /* 这段从中间某个字开始的那一片（字偏移只数原文：页首是这段译文、原文还没开始的那页偏移是 0，不算） */
+    const middle = docStarts.findIndex((start, i) => i > 0 && start === docStarts[i - 1] && docOffsets[i] > 0);
     assert.ok(middle > 0, '样文里有一段跨了三页以上（两页都从这段开始）');
     await ev(`book().jumpTo(${middle})`);
     const remembered = await ev('book().state()');
@@ -2092,5 +2093,106 @@ test('纯中文离线阅读会恢复首屏之外和换章后的缓存段落', { 
     const requests = await ev(`calls.filter(([a]) => a === 'novel_translate').map(([, p]) => p)`);
     assert.ok(requests.slice(1).every(p => p.cacheOnly), '确定离线后只能查询本地缓存');
     assert.ok(requests.length < 16, '未命中的段落不能重复请求');
+  });
+});
+
+/* 2026-12-22 店主 A2「库→返回不回到书页」：返回后页码一路往后跳（7–8 → 9–10 → 11–12）。离开时那一屏的页首是上一段的译文，
+   位置记成「上一段第 N 个字」（N 连译文一起数）。返回时前面几段的机器译文还在等，版面比离开时短；以前每次重排都从章首重新分页、
+   再找那一处落在第几页，前面的译文一段段回来，那一处就一页页往后挪。这里在真实阅读器上排：离开时整话译文都在；返回时前面
+   K 段的译文还在等，然后全部回来。两次这一屏上的正文都要和离开时一模一样（页码随前面的版面变，不算）。样文按字体自己找：哪种译文长度下有「页首是上一段译文」的屏就用哪种，
+   所以换什么字体前提都成立。 */
+test('书本：页首是上一段译文时记住的位置，前面译文没回来和回来之后这一屏都和离开时一样', { skip: !edgeInstalled && 'Edge not installed', timeout: 180000 }, async () => {
+  await withReader('place-after-zh', async ({ ev }) => {
+    await ev(`localStorage.setItem('megulit-novel-web', JSON.stringify({ lang: 'ja' })); mount(0)`);
+    const result = await ev(`(async () => {
+      const b = book();
+      const JA = ['<ruby>朝<rt>あさ</rt></ruby>の<ruby>光<rt>ひかり</rt></ruby>が<ruby>窓<rt>まど</rt></ruby>から差し込んで、部屋の中を静かに照らしていた。',
+        '<ruby>彼女<rt>かのじょ</rt></ruby>は小さな声で「おはよう」と言った。',
+        '<ruby>図書館<rt>としょかん</rt></ruby>の扉を開けると、古い紙の匂いがふわりと広がる。',
+        '<ruby>雨<rt>あめ</rt></ruby>の音を聞きながら、地図の端に小さな印をつけた。'];
+      const ZH = ['清晨的阳光从窗户照进来，静静地照亮了房间，屋里的一切都慢慢醒了过来。', '她小声地说了句“早上好”。',
+        '推开图书馆的门，旧纸张的气味轻轻散开，像是很久没有人来过。', '听着雨声，我在地图边上做了个小记号。'];
+      const PAD = '后来的事情谁也说不清楚，只记得那天的风很轻。';
+      let pad = 0;
+      const html = pending => '<section data-part="0">' + Array.from({ length: 90 }, (_, i) => '<div class="nw-row" data-key="0:' + i + '"><p class="nw-ja" lang="ja">' + JA[i % 4] + '</p>' +
+        (i < pending ? '<p class="nw-zh nwb-pending" lang="zh-CN" aria-busy="true" data-lookup-skip></p>' : '<p class="nw-zh" lang="zh-CN">' + ZH[(i * 3) % 4] + PAD.slice(0, (pad * (i % 3 + 1)) % PAD.length) + '</p>') + '</div>').join('') + '</section>';
+      const frames = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const lay = async (pending, at) => { await b.setContent(html(pending), at); await b.ready(); await frames(); };
+      const shown = () => [...document.querySelectorAll('.nwb-book > .nwb-sheet .nwb-slot > .nwb-page')];
+      const screen = () => shown().map(page => (page.querySelector('.nwb-body')?.textContent || '').replace(/\\s+/g, '')).join('|');
+      const cases = [];
+      /* 页首是上一段接过来的译文（那一段的原文全在上一页）的屏；这种长度下没有就把译文加长几个字再排 */
+      for (pad = 0; pad < PAD.length && !cases.length; pad++) {
+        await lay(0, 'start');
+        for (let p = 1; p < b.state().pages && cases.length < 4; p++) {
+          b.jumpTo(p); await frames();
+          if (b.state().cursor !== p) continue;
+          const first = shown()[0]?.querySelector('[data-ord]');
+          if (!first || !('cont' in first.dataset) || first.firstElementChild?.classList.contains('nw-zh') !== true || first.querySelector('.nw-ja')) continue;
+          cases.push({ page: p, ord: Number(first.dataset.ord), at: { ord: b.state().anchor, offset: b.state().offset }, screen: screen() });
+        }
+      }
+      pad--;
+      const out = [];
+      for (const c of cases) {
+        for (const pending of [1, Math.ceil(c.ord / 2), c.ord - 1]) {
+          if (pending < 1 || pending >= c.ord) continue;
+          await lay(pending, c.at);
+          const waiting = screen() === c.screen;
+          /* 译文回来：以当前记住的位置重排 */
+          await lay(0, { ord: b.state().anchor, offset: b.state().offset });
+          out.push({ page: c.page, ord: c.ord, pending, waiting, back: screen() === c.screen });
+        }
+      }
+      return { pad, cases: cases.length, out };
+    })()`);
+    assert.ok(result.cases > 0, '样文里有页首是上一段译文的一屏');
+    assert.ok(result.out.length > 0, '有前面译文没回来的排法');
+    const missed = result.out.filter(row => !row.waiting || !row.back);
+    assert.deepEqual(missed.map(row => `第 ${row.page + 1} 页（页首是第 ${row.ord} 段的译文），前 ${row.pending} 段译文未回：${row.waiting ? '' : '等译文时这一屏变了'}${row.back ? '' : ' 译文回来后这一屏变了'}`), [],
+      '前面译文没回来和回来之后，这一屏都和离开时一样');
+  });
+});
+
+/* 2026-12-22 店主 A2（实机复现）：返回阅读页时译文要重新补。补译只从记住的那一段往后要，可前面的段还没有译文时版面更密，
+   记住的那一段落在这一屏的中间甚至右页，这一屏上它前面的段一直是占位、永远不补，版面也就一直停在早一屏。
+   这里在每一屏纯正文上关掉阅读页再打开（译文都得重新要）：这一屏上不该留着等译文的占位，停在离开时那一屏，记住的那段在屏上。 */
+test('网文：重开后这一屏上记住那段之前的段也补译，回到离开时那一屏', { skip: !edgeInstalled && 'Edge not installed', timeout: 240000 }, async () => {
+  await withReader('fill-whole-screen', async ({ ev }) => {
+    await ev('mount(0)');
+    await ev('translateAll()');
+    /* 一屏都是正文的几屏（整页插图那一摊记的是插图后面那句，回来停在下一屏，另当别论） */
+    const screens = await ev(`(() => {
+      const b = book(), text = b.pagesText(), found = [];
+      for (let p = 2; p < b.state().pages - 1; p++) {
+        b.jumpTo(p);
+        if (b.state().cursor === p && ![p, p + 1].some(i => !text[i] || text[i].startsWith('[img'))) found.push(p);
+      }
+      return found;
+    })()`);
+    assert.ok(screens.length >= 3, '样文有几屏纯正文');
+    const shownPages = `[...document.querySelectorAll('.nwb-book > .nwb-sheet .nwb-slot > .nwb-page')]`;
+    const missed = [];
+    for (const screen of screens) {
+      await ev('mount(0)');
+      await ev('translateAll()');
+      await ev(`book().jumpTo(${screen})`);
+      await new Promise(resolve => setTimeout(resolve, 400));
+      await ev('settle()');
+      const anchor = await ev('book().state().anchor');
+      /* 关掉再打开：内存里的译文都没了，要重新要 */
+      await ev('openReader(0)');
+      await ev('settle()');
+      const end = Date.now() + 8000;
+      let now;
+      do {
+        await new Promise(resolve => setTimeout(resolve, 200));
+        now = await ev(`(() => ({ cursor: book().state().cursor, pending: ${shownPages}.reduce((n, page) => n + page.querySelectorAll('.nwb-pending').length, 0) }))()`);
+      } while ((now.pending || now.cursor !== screen) && Date.now() < end);
+      /* 记住的那一段在屏上（前面几屏的译文按阅读位置懒补，换页处可能差几个字，但还是这一屏、这一段） */
+      const seen = await ev(`${shownPages}.some(page => page.querySelector('[data-ord="${anchor}"]'))`);
+      if (now.pending || now.cursor !== screen || !seen) missed.push(`第 ${screen + 1} 页（第 ${anchor} 段）：回到第 ${now.cursor + 1} 页，屏上还有 ${now.pending} 处等译文${seen ? '' : '，看不到那一段'}`);
+    }
+    assert.deepEqual(missed, [], '每一屏关掉重开都回到原处，屏上的译文都补上');
   });
 });

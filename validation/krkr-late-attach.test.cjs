@@ -15,7 +15,7 @@ function fixture(t,{textRender=true,launched=false}={}){let now=1e6;const notes=
  if(textRender){hook.source({text:'オ',sourceName:'TextRender',origin:'live'},'');now+=3000;}
  return {hook,notes,sent,lines(n){for(let i=0;i<n;i++){hook.source({text:'台詞の'+i+'番目です。よろしくお願いします。',sourceName:'EmbedKrkrZ',origin:'live'},'');now+=3000;}},
   disabled:()=>sent.filter(m=>m.type==='disable'&&m.reason==='no-positions').length,enabled:()=>sent.filter(m=>m.type==='enable').length};}
-const NOTICE=/从 MeguLit 游戏库启动/;
+const NOTICE=/从 MeguLit 的库启动/;
 test('late binding (no box in three lines): told once, hiding is left as it is',t=>{
  const f=fixture(t);f.lines(1);assert.equal(f.notes.filter(n=>NOTICE.test(n)).length,0);f.lines(2);assert.equal(f.notes.filter(n=>NOTICE.test(n)).length,1);
  f.lines(5);assert.equal(f.notes.filter(n=>NOTICE.test(n)).length,1,'told once');assert.equal(f.sent.filter(m=>m.type==='disable'||m.type==='enable').length,0,'hiding untouched');

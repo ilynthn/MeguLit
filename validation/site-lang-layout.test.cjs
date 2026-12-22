@@ -9,7 +9,9 @@
      script was refused by the CSP, so the saved theme never applied;
    - in English the welcome notice's buttons broke their labels over two lines;
    - the song's lyric lines showed through the see-through download cards and buttons;
-   - the Japanese /me/ page kept a Chinese tab title, Chinese top-bar links and an English footer. */
+   - the Japanese /me/ page kept a Chinese tab title, Chinese top-bar links and an English footer;
+   - (2026-12-22) /me/ named its language switch 「language」 and its theme button 「Theme」 in every language, and at 1280px the
+     floating kana showed through the see-through download cards on the home page. */
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), http = require('node:http');
 let chromium;
 try { ({ chromium } = require('./helpers/playwright.cjs')); } catch { console.log('SKIP site language and layout (no playwright-core)'); process.exit(0); }
@@ -175,11 +177,29 @@ test('megulit.com: language, phone layout, 404 page, changelog notes and the lyr
     assert.equal(seen.title, 'マイページ · MeguLit');
     assert.deepEqual(seen.nav, ['使い方', 'ダウンロード', 'よくある質問', '更新履歴']);
     assert.match(seen.foot, /^辞書データ：JMdict/);
+    const labels = () => page.evaluate(() => ['.nav', '.lang', '#theme'].map(q => document.querySelector(q).getAttribute('aria-label')));
+    assert.deepEqual(await labels(), ['メインナビゲーション', '言語', 'ライト / ダーク切り替え'], 'the top bar is named in Japanese for a screen reader too');
     /* switching the language there repaints the same frame */
     await page.evaluate(() => document.querySelector('[data-lang="en"]').click());
     const en = await page.evaluate(() => ({ title: document.title, nav: document.querySelector('.nav a').textContent, foot: document.querySelector('.me-foot').textContent }));
     assert.deepEqual([en.title, en.nav], ['My MeguLit · MeguLit', 'Features']);
     assert.match(en.foot, /^Dictionary data: JMdict/);
+    assert.deepEqual(await labels(), ['Main navigation', 'Language', 'Switch light / dark'], 'and in English after switching');
+  });
+
+  await t.test('the floating kana of every layer keep out of the download section at 1280px, and show again above it', async () => {
+    const page = await context({ width: 1280, height: 800, motion: 'no-preference', saved: { 'megulit-theme': 'light' } });
+    await page.goto(`${origin}/?lang=zh&nointro`);
+    await until(page, () => document.querySelectorAll('.kana-float').length === 3, null, 'the three kana layers');
+    const shown = () => page.evaluate(() => [...document.querySelectorAll('.kana-float')].map(e => e.hidden ? 0 : +getComputedStyle(e).opacity));
+    await page.evaluate(() => document.querySelector('#download').scrollIntoView({ block: 'start' }));
+    const quiet = await until(page, () => { const o = [...document.querySelectorAll('.kana-float')].map(e => e.hidden ? 0 : +getComputedStyle(e).opacity); return o.every(v => v < .05) && o; }, null, 'the layers fading out over the download cards').catch(() => null);
+    assert.ok(quiet, `over the download cards every layer fades out (opacity ${JSON.stringify(await shown())})`);
+    await page.evaluate(() => scrollTo(0, 0));
+    await until(page, () => scrollY === 0, null, 'back at the top');
+    await new Promise(r => setTimeout(r, 300));
+    const top = await shown();
+    assert.ok(top[0] > .5 && top[2] > .5, `at the top the bottom and near layers show again (opacity ${JSON.stringify(top)})`);
   });
 
   await t.test('lyric lines keep out of the download section while it is on screen, and show elsewhere', async () => {
@@ -206,5 +226,7 @@ test('megulit.com: language, phone layout, 404 page, changelog notes and the lyr
     /* the home page hands its download section to the bottom layer, the one that shows the lyrics under the page */
     const app = fs.readFileSync(path.join(root, 'assets', 'js', 'app.js'), 'utf8');
     assert.match(app, /kana\(\$\('\.kana-deep'\), \{[^}]*quiet: \$\('#download'\)/);
+    assert.match(app, /kana\(\$\('\.kana-sky'\), \{[^}]*quiet: \$\('#download'\)/);
+    assert.match(app, /kana\(\$\('\.kana-top'\), \{[^}]*quiet: \$\('#download'\)/);
   });
 });

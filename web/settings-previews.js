@@ -15,7 +15,7 @@ const W={
  log:T('「历史」里的对话记录','The dialogue log in History','「履歴」の会話ログ'),paused:T('不再保存新读的台词','New lines are not kept','新しい台詞は保存されません'),
  card:T('新做的一张卡','A new card','新しいカード'),front:T('正面','Front','表'),back:T('背面','Back','裏'),deck:T('存进单词本','Goes into word book','入れる単語帳'),
  voice:T('游戏原声','Game voice','ゲーム音声'),tts:T('朗读','Read aloud','読み上げ'),isolated:T('已去背景音乐','Music removed','BGM 除去済み'),shot:T('游戏截图','Game picture','ゲーム画像'),noAudio:T('不带语音','No audio','音声なし'),
- library:T('游戏库里的卡片','Cards in the library','ライブラリのカード'),adult:T('成人向封面已遮住','Adult cover hidden','成人向け表紙は隠しています'),spoiler:T('剧透','spoiler','ネタバレ'),
+ library:T('库里的卡片','Cards in the library','ライブラリのカード'),adult:T('成人向封面已遮住','Adult cover hidden','成人向け表紙は隠しています'),spoiler:T('剧透','spoiler','ネタバレ'),
  hiddenTags:T('+{n} 个剧透标签已藏','+{n} spoiler tags hidden','ネタバレタグ {n} 件を非表示'),series:T('系列 · 4 部','Series · 4','シリーズ · 4 作'),apart:T('4 部分开显示','4 shown apart','4 作を別々に表示'),
  shots:T('卡背：截下的场景','Card back: saved scenes','カード裏：保存した場面'),only:T('只管理和启动，不开伴读','Manage and launch only, no reader','管理と起動のみ（読書なし）'),
  card2:T('点一个词弹出的点读卡','The card a clicked word opens','単語をクリックで開くカード'),source:T('释义','Definition','語義'),context:T('这句里','In this line','この文では'),

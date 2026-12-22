@@ -43,7 +43,7 @@ test('the side nav is grouped by intent and every page says what it changes and 
  const nav=await browser.evaluate(`(()=>[...document.querySelectorAll('.settings-nav .settings-category')].map(c=>({group:c.querySelector('summary').textContent.trim(),
   pages:[...c.querySelectorAll('.settings-category-items>[data-section]')].map(b=>[b.dataset.section,b.textContent.trim()])})))()`);
  assert.deepEqual(nav,navigation.map(c=>({group:c.label.zh,pages:c.ids.map(id=>[id,PAGES[id].name.zh])})));
- assert.deepEqual(nav.map(c=>c.group),['外观','游戏中','翻译与查词','学习','书架与游戏库','账号与数据']);
+ assert.deepEqual(nav.map(c=>c.group),['外观','游戏中','翻译与查词','学习','库','账号与数据']);
  const ids=navigation.flatMap(c=>c.ids).filter(id=>id!=='personal');
  const heads=await browser.evaluate(`(async()=>{const out={};for(const id of ${JSON.stringify(ids)}){await __open(id);const h=document.querySelector('.settings-content [data-page-head="'+id+'"]');
   out[id]={title:h.querySelector('.sc-page-title').textContent,lede:h.querySelector('.sc-page-lede>span').textContent,where:[...h.querySelectorAll('.sc-where')].map(w=>w.textContent),

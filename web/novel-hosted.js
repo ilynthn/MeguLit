@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 const labels = {
-  zh: { title: '我的书库', manage: '管理连接', hint: '浏览和搜索自建书库', query: '搜索我的书库', back: '返回', next: '下一页', read: '在线阅读', add: '加入书架',
-    done: '已加入书架', empty: '没有找到书籍', loading: '正在读取书库…', connect: '添加书库连接', error: '无法读取书库，请检查连接', searchMissing: '书库未提供搜索接口',
+  zh: { title: '我的书库', manage: '管理连接', hint: '浏览和搜索自建书库', query: '搜索我的书库', back: '返回', next: '下一页', read: '在线阅读', add: '加入库',
+    done: '已加入库', empty: '没有找到书籍', loading: '正在读取书库…', connect: '添加书库连接', error: '无法读取书库，请检查连接', searchMissing: '书库未提供搜索接口',
     expired: '请重新打开书库后再试', folderError: '无法更新监视目录，请检查文件夹是否可访问', watch: '监视文件夹', unwatch: '停止监视', comic: '漫画', lastFolder: '上次导入', unavailable: '无法打开这本书的格式' },
-  en: { title: 'My libraries', manage: 'Manage connections', hint: 'Browse your own libraries', query: 'Search my libraries', back: 'Back', next: 'Next page', read: 'Read online', add: 'Add to shelf',
-    done: 'Added to shelf', empty: 'No books found', loading: 'Loading library…', connect: 'Connect a library', error: 'Could not read library. Check the connection', searchMissing: 'This library does not provide search',
+  en: { title: 'My libraries', manage: 'Manage connections', hint: 'Browse your own libraries', query: 'Search my libraries', back: 'Back', next: 'Next page', read: 'Read online', add: 'Add to library',
+    done: 'Added to library', empty: 'No books found', loading: 'Loading library…', connect: 'Connect a library', error: 'Could not read library. Check the connection', searchMissing: 'This library does not provide search',
     expired: 'Reopen the library and try again', folderError: 'Could not update the watched folder. Check that the folder is accessible', watch: 'Watch folder', unwatch: 'Stop watching', comic: 'Comic', lastFolder: 'Last import', unavailable: 'Unsupported book format' },
-  ja: { title: 'マイライブラリ', manage: '接続を管理', hint: '自分の書庫を閲覧・検索', query: 'マイライブラリを検索', back: '戻る', next: '次のページ', read: 'オンラインで読む', add: '本棚に追加',
-    done: '本棚に追加しました', empty: '本が見つかりません', loading: 'ライブラリを読み込み中…', connect: 'ライブラリに接続', error: 'ライブラリを読み込めません。接続を確認してください', searchMissing: 'このライブラリは検索に対応していません',
+  ja: { title: 'マイライブラリ', manage: '接続を管理', hint: '自分の書庫を閲覧・検索', query: 'マイライブラリを検索', back: '戻る', next: '次のページ', read: 'オンラインで読む', add: 'ライブラリに追加',
+    done: 'ライブラリに追加しました', empty: '本が見つかりません', loading: 'ライブラリを読み込み中…', connect: 'ライブラリに接続', error: 'ライブラリを読み込めません。接続を確認してください', searchMissing: 'このライブラリは検索に対応していません',
     expired: 'ライブラリを開き直してください', folderError: '監視フォルダーを更新できません。フォルダーにアクセスできるか確認してください', watch: 'フォルダーを監視', unwatch: '監視を停止', comic: '漫画', lastFolder: '前回の読み込み先', unavailable: 'この形式の本を開けません' }
 };
 export const hostedLabels = locale => labels[locale] || labels.zh;

@@ -6,11 +6,11 @@ import {fxPref} from './fx-prefs.js';
 // Everything here is presentation only; actions still go through app.js (launch, detail, navigate, preferences).
 
 export const words={
- zh:{kicker:'上次读到',recent:'最近游玩',all:'全部游戏',today:'今天',full:'完整统计',read:'今日阅读',words:'已收录单词',lookups:'今日查词',total:'累计阅读',chars:'已读字数',linked:'关联单词',min:'分钟',hour:'小时',unitWord:'个',unitTimes:'次',tools:'工具',settings:'设置',empty:'书架还是空的',emptySub:'添加游戏后，这里会接着你上次读到的地方',
+ zh:{kicker:'上次读到',recent:'最近游玩',all:'全部游戏',today:'今天',full:'完整统计',read:'今日阅读',words:'已收录单词',lookups:'今日查词',total:'累计阅读',chars:'已读字数',linked:'关联单词',min:'分钟',hour:'小时',unitWord:'个',unitTimes:'次',tools:'工具',settings:'设置',empty:'库还是空的',emptySub:'添加游戏后，这里会接着你上次读到的地方',
   closeTitle:'关闭 MeguLit',closeSub:'关闭窗口后，要让 MeguLit 留在托盘里吗',tray:'最小化到托盘',trayHint:'继续在后台运行，游戏内的阅读和查词不受影响',quit:'彻底退出',quitHint:'关闭 MeguLit 和阅读窗口',remember:'不再提醒',rememberHint:'之后可以在 设置 → 常规 里重新打开提醒',cancel:'取消',ok:'确定'},
- en:{kicker:'Last read',recent:'Recently played',all:'All games',today:'Today',full:'Full statistics',read:'Read today',words:'Saved words',lookups:'Lookups today',total:'Total reading',chars:'Characters read',linked:'Linked words',min:'min',hour:'h',unitWord:'',unitTimes:'',tools:'Tools',settings:'Settings',empty:'The shelf is empty',emptySub:'Add a game and this is where you pick up where you left off',
+ en:{kicker:'Last read',recent:'Recently played',all:'All games',today:'Today',full:'Full statistics',read:'Read today',words:'Saved words',lookups:'Lookups today',total:'Total reading',chars:'Characters read',linked:'Linked words',min:'min',hour:'h',unitWord:'',unitTimes:'',tools:'Tools',settings:'Settings',empty:'The library is empty',emptySub:'Add a game and this is where you pick up where you left off',
   closeTitle:'Close MeguLit',closeSub:'Keep MeguLit in the tray after closing the window?',tray:'Minimize to tray',trayHint:'Keeps running; in-game reading and lookups keep working',quit:'Quit',quitHint:'Close MeguLit and the reading window',remember:'Don\'t ask again',rememberHint:'You can turn this back on in Settings → General',cancel:'Cancel',ok:'OK'},
- ja:{kicker:'前回の続き',recent:'最近プレイ',all:'すべてのゲーム',today:'今日',full:'詳しい統計',read:'今日の読書',words:'収録した単語',lookups:'今日の辞書引き',total:'累計読書',chars:'読んだ文字数',linked:'関連単語',min:'分',hour:'時間',unitWord:'語',unitTimes:'回',tools:'ツール',settings:'設定',empty:'本棚はまだ空です',emptySub:'ゲームを追加すると、ここから続きを読めます',
+ ja:{kicker:'前回の続き',recent:'最近プレイ',all:'すべてのゲーム',today:'今日',full:'詳しい統計',read:'今日の読書',words:'収録した単語',lookups:'今日の辞書引き',total:'累計読書',chars:'読んだ文字数',linked:'関連単語',min:'分',hour:'時間',unitWord:'語',unitTimes:'回',tools:'ツール',settings:'設定',empty:'ライブラリはまだ空です',emptySub:'ゲームを追加すると、ここから続きを読めます',
   closeTitle:'MeguLit を閉じる',closeSub:'ウィンドウを閉じたあと、MeguLit をトレイに残しますか',tray:'トレイに格納',trayHint:'バックグラウンドで動き続け、ゲーム内の読書と辞書は使えます',quit:'終了',quitHint:'MeguLit と読書ウィンドウを閉じます',remember:'次回から確認しない',rememberHint:'設定 → 一般 でもう一度オンにできます',cancel:'キャンセル',ok:'OK'}
 };
 

@@ -137,14 +137,14 @@ async function openLibrary(t) {
   return { edge, until, calls, state };
 }
 
-test('游戏库主搜索框：本地立刻出、在线各路同时搜各自显示、失败一行、抽屉和收起的站、点结果走原流程、看全部带词进聚合搜索', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
+test('库主搜索框：本地立刻出、在线各路同时搜各自显示、失败一行、抽屉和收起的站、点结果走原流程、看全部带词进聚合搜索', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
   const { edge, until, calls, state } = await openLibrary(t);
   const type = text => edge.evaluate(`(()=>{const i=document.querySelector('#game-search');i.focus();i.value=${JSON.stringify(text)};i.dispatchEvent(new Event('input',{bubbles:true}));return 1;})()`);
   const panel = "document.querySelector('.main [data-library-online]')";
   const cards = "[...document.querySelectorAll('#library-results [data-member-id]')].map(c=>c.dataset.memberId)";
 
   await edge.evaluate("localStorage.setItem('megulit-library-edition','old');localStorage.setItem('megulit-library-view','list');window.__megulitTest.navigate('library');1");
-  await until("!!document.querySelector('#game-search')", '游戏库');
+  await until("!!document.querySelector('#game-search')", '库');
 
   /* 本地有结果：本地那张立刻在，在线还没发出去；停一下以后两路同时搜，只发搜索词 */
   await type('霧の館');

@@ -36,13 +36,19 @@ const KNOWN=[
 const KANA=/[ぁ-ゖァ-ヺ]/,CJK=/[一-鿿]/;
 const clean=s=>String(s||'').replace(/^(\s*\[[^\]]*\])+\s*/,'').replace(/\s*\((?:SD|iso)[^)]*\)\s*$/i,'').trim();
 const key=s=>clean(s).toLowerCase().replace(/\s+/g,' ');
-const known=names=>{const keys=names.map(key);return KNOWN.find(([k])=>k.some(x=>keys.some(n=>n===x||n.startsWith(x+' ')||n.startsWith(x+'～')||n.startsWith(x+' v'))))||null;};
+/* the table row for these names: a name equal to a row's key first, else the longest key the name starts with. A key
+   followed by a number is another work (STEINS;GATE 0 is not STEINS;GATE: its seed title was shortened to the first game's,
+   so the library listed two STEINS;GATE), and a row found by prefix gives only the Chinese name, never the original name */
+const known=names=>{const keys=names.map(key);
+ const exact=KNOWN.find(([k])=>k.some(x=>keys.includes(x)));if(exact)return {row:exact,exact:true};
+ let best=null,len=0;for(const row of KNOWN)for(const x of row[0])if(x.length>len&&keys.some(n=>(n.startsWith(x+' ')||n.startsWith(x+'～'))&&!/^[ ～]*\d/.test(n.slice(x.length)))){best=row;len=x.length;}
+ return best?{row:best,exact:false}:null;};
 /* {ja, zh, label}: label is 原名（译名） or just 原名 */
 function gameTitle(title,names=[]){
  const all=[title,...(Array.isArray(names)?names:[])].map(clean).filter(Boolean);if(!all.length)return {ja:'',zh:'',label:''};
- const k=known(all);
+ const hit=known(all),k=hit?.row;
  /* the Japanese name: one with kana and no Latin letters first (魔法少女ノ魔女裁判, not Magical Girl Witch Trials (魔法少女ノ魔女裁判)) */
- const ja=all.find(n=>KANA.test(n)&&!/[A-Za-z]/.test(n))||all.find(n=>KANA.test(n))||k?.[1]||all[0];
+ const ja=all.find(n=>KANA.test(n)&&!/[A-Za-z]/.test(n))||all.find(n=>KANA.test(n))||(hit?.exact?k[1]:'')||all[0];
  let zh=k?.[2]||all.find(n=>CJK.test(n)&&!KANA.test(n)&&n!==ja)||'';
  if(zh&&(zh===ja||ja.includes(zh)))zh='';
  return {ja,zh,label:zh?`${ja}（${zh}）`:ja};

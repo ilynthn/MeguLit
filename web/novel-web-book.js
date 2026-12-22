@@ -308,7 +308,7 @@ const NO_START = '、。，．,.！？!?」』）)】〕〉》ー…‥ぁぃぅ
 const NO_END = '「『（(【〔〈《';
 const SPLITTABLE = new Set(['P', 'DIV', 'H2', 'H3', 'SECTION', 'BLOCKQUOTE']);
 
-export function paginate({ blocks, body, vertical, plates, spread, turn }) {
+export function paginate({ blocks, body, vertical, plates, spread, turn, breakAt = null, group = 1 }) {
   const pages = [];
   const overflows = () => {
     const last = body.lastChild;
@@ -383,15 +383,24 @@ export function paginate({ blocks, body, vertical, plates, spread, turn }) {
     return [];
   };
   let start = null;
-  /* 每块已经排出去多少字：长段落跨了好几页时，用「这一页从这块的第几个字开始」区分是哪一片 */
+  /* 每块已经排出去多少字：长段落跨了好几页时，用「这一页从这块的第几个字开始」区分是哪一片。
+     数原文和已经回来的译文，不数注音、等译文的占位和重试按钮（data-lookup-skip）：原文在译文前面，页首在原文里时
+     这个数和译文回没回来无关；页首在译文里时是「原文字数 + 译文里第几个字」，译文没回来时就落在这一段后面 */
   const placed = new Map();
+  const counted = node => !node.parentElement?.closest('rt,rp,[data-lookup-skip]');
+  const textIn = el => {
+    let n = 0;
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) if (counted(node)) n += node.data.length;
+    return n;
+  };
   const flush = () => {
     if (!body.childNodes.length) return;
     const offset = placed.get(start) || 0;
     for (const child of body.children) {
       if (child.dataset.ord == null) continue;
       const ord = Number(child.dataset.ord);
-      placed.set(ord, (placed.get(ord) || 0) + child.textContent.length);
+      placed.set(ord, (placed.get(ord) || 0) + textIn(child));
     }
     const frag = document.createDocumentFragment();
     frag.append(...body.childNodes);
@@ -399,8 +408,65 @@ export function paginate({ blocks, body, vertical, plates, spread, turn }) {
     start = null;
   };
   const ordOf = node => Number(node.dataset?.ord ?? -1);
+  const lay = (block, kept = false) => {
+    /* 页首的空行不要（断页正好断在空行上时留着：那一页从记住的那一块开始） */
+    if (!kept && !body.childNodes.length && block.classList?.contains('nw-br')) return;
+    let rest = [block];
+    start ??= ordOf(block);
+    while (rest.length) {
+      rest = pour(body, rest);
+      if (!rest.length) break;
+      if (!body.childNodes.length) body.append(rest.shift());
+      flush();
+      if (rest.length) start = ordOf(rest[0]);
+    }
+  };
+  /* 2026-12-22 A2（库→返回，书页 7–8 → 9–10 → 11–12 一路跳）：返回时前面几段的译文还没回来，版面比离开时短，
+     原来每次重排都从书首排、再找记住的那句落在第几页，译文一补那句就往后挪一页。现在在记住的那一处断页：
+     这一屏从那句开始，前面的译文再怎么补只改前面的页。一屏几页时前面补空白页，让它落在一屏的第一页 */
+  const breakHere = () => {
+    /* 记住的位置在章首第一句（存位置时把章首那一页记成第一句）：话名和第一句照旧在同一页 */
+    if (body.childNodes.length && [...body.children].every(child => child.classList.contains('nwb-chapter-head'))) { pages.anchorPage = pages.length; return; }
+    flush();
+    while (group > 1 && pages.length % group) pages.push({ blank: true, start: breakAt.ord, offset: breakAt.offset || 0 });
+    pages.anchorPage = pages.length;
+  };
+  /* 把块在第 offset 个字（按 placed 的数法）处切成两片；注音整个跟着前一片，不把读音和字拆开 */
+  const splitAt = (block, offset) => {
+    const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+    let n = 0, hit = null;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!counted(node)) continue;
+      if (offset < n + node.data.length) { hit = { node, index: offset - n }; break; }
+      n += node.data.length;
+    }
+    if (!hit) return [block, null];
+    const range = document.createRange();
+    const ruby = hit.node.parentElement?.closest('ruby');
+    if (ruby && block.contains(ruby)) { if (hit.index === 0) range.setStartBefore(ruby); else range.setStartAfter(ruby); }
+    else if (hit.index === 0) {
+      let el = hit.node;
+      while (el.parentNode !== block && el.parentNode.firstChild === el) el = el.parentNode;
+      range.setStartBefore(el);
+    } else range.setStart(hit.node, hit.index);
+    range.setEnd(block, block.childNodes.length);
+    const inside = range.startContainer !== block;
+    for (let el = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement; el && el !== block; el = el.parentElement) el.dataset.cut = 'head';
+    const tail = block.cloneNode(false);
+    tail.removeAttribute('id');
+    delete tail.dataset.cut;
+    tail.dataset.cont = '';
+    tail.append(range.extractContents());
+    if (inside) for (let el = tail.firstElementChild; el && SPLITTABLE.has(el.tagName); el = el.firstElementChild) { delete el.dataset.cut; el.dataset.cont = ''; }
+    if (!textIn(tail) && !tail.querySelector('img')) return [block, null];
+    if (!textIn(block) && !block.querySelector('img')) return [null, tail];
+    block.dataset.cut = 'head';
+    return [block, tail];
+  };
   for (const block of blocks) {
     const plate = plates?.get(block);
+    const breaking = breakAt && pages.anchorPage == null && ordOf(block) === breakAt.ord;
+    if (breaking && (plate || !(breakAt.offset > 0))) { breakHere(); if (!plate) { lay(block, true); continue; } }
     if (plate) {
       flush();
       const wide = spread && plate.w > plate.h * 1.15;
@@ -411,17 +477,14 @@ export function paginate({ blocks, body, vertical, plates, spread, turn }) {
       } else pages.push({ plate, start: ordOf(block) });
       continue;
     }
-    /* 页首的空行不要 */
-    if (!body.childNodes.length && block.classList?.contains('nw-br')) continue;
-    let rest = [block];
-    start ??= ordOf(block);
-    while (rest.length) {
-      rest = pour(body, rest);
-      if (!rest.length) break;
-      if (!body.childNodes.length) body.append(rest.shift());
-      flush();
-      if (rest.length) start = ordOf(rest[0]);
+    if (breaking && breakAt.offset > 0) {
+      const [head, tail] = splitAt(block, breakAt.offset);
+      if (head) lay(head);
+      breakHere();
+      if (tail) lay(tail);
+      continue;
     }
+    lay(block);
   }
   flush();
   return pages;
@@ -776,15 +839,15 @@ export function createBookReader(ctx) {
     measure.replaceChildren();
     /* 排的这段时间里翻过页：按翻到的地方定页（同一份正文原样用；换了正文的沿 remaps 换算；换了话的不算数） */
     if (moves !== movesAtStart) at = convert({ ord: anchor, offset: anchorOffset }, anchorSource) || at;
-    pages = paginate({ blocks, body: measure, vertical: prefs.writing === 'v', plates, spread, turn: prefs.turn });
+    const place = typeof at === 'number' ? { ord: at, offset: 0 } : at && typeof at === 'object' ? { ord: at.ord, offset: at.offset || 0 } : null;
+    pages = paginate({ blocks, body: measure, vertical: prefs.writing === 'v', plates, spread, turn: prefs.turn, breakAt: place, group: stepOf() === 1 ? 1 : cols });
     pagesSource = shownSource = source;
     remaps = [];
     measure.replaceChildren();
     if (!pages.length) pages = [{ frag: document.createDocumentFragment(), start: 0 }];
     let target = at === 'end' ? pages.length - 1 : 0;
-    /* 重排（换字号、换窗口、换每屏页数）时锚点是原来那一句：那一页在这一屏里就行，不把锚点挪到这一屏的第一页，来回缩放不往前漂 */
-    const place = typeof at === 'number' ? { ord: at, offset: 0 } : at && typeof at === 'object' ? { ord: at.ord, offset: at.offset || 0 } : null;
-    if (place) target = pageOfPlace(place.ord, place.offset);
+    /* 重排（换字号、换窗口、换每屏页数、补来译文）时锚点是原来那一句：分页在那一处断开，这一屏从那句开始，来回缩放不往前漂 */
+    if (place) target = Math.min(pages.length - 1, pages.anchorPage ?? pageOfPlace(place.ord, place.offset));
     cursor = screenAt(target);
     const outgoing = swapFade ? bookEl.querySelector(':scope > .nwb-sheet:not(.nwb-sheet-leaving)') : null;
     swapFade = false;

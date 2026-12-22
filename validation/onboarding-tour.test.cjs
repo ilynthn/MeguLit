@@ -462,7 +462,7 @@ test('the top bar 教程 opens the tutorial center; 进游戏后带我走一遍 
   const ask=()=>cdp.evaluate(`(e=>e?e.querySelector('p').textContent:'')(document.querySelector('.tut-ask:not(.tut-ask-out)'))`);
   await cdp.evaluate(`window.__megulitGo('novel','')`);
   let line='';for(let i=0;i<40&&!line;i++){await sleep(150);line=await ask();}
-  assert.match(line,/第一次来「书架」[\s\S]*30 秒引导/,'the first visit to the bookshelf asks once: '+await cdp.evaluate(`JSON.stringify([location.hash.slice(0,40),[...document.querySelectorAll('dialog[open]')].map(d=>d.className+'#'+d.id)])`));
+  assert.match(line,/第一次来「小说」[\s\S]*30 秒引导/,'the first visit to the bookshelf asks once: '+await cdp.evaluate(`JSON.stringify([location.hash.slice(0,40),[...document.querySelectorAll('dialog[open]')].map(d=>d.className+'#'+d.id)])`));
   await cdp.evaluate(`document.querySelector('.tut-ask [data-ask="later"]').click()`);await sleep(400);
   await cdp.evaluate(`document.querySelector('.top-tab[data-route="home"]').click()`);await sleep(600);
   await cdp.evaluate(`window.__megulitGo('novel','')`);await sleep(1600);

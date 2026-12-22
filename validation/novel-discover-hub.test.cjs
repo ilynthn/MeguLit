@@ -60,7 +60,7 @@ window.mountShelf = async locale => {
       locale, toast: () => {}, isCurrent: () => true, openSettings: () => {} });
 };`;
 
-test('发现页列出各来源；网文能加入书架并记进度', { skip: !edge && 'Edge not installed', timeout: 120000 }, async t => {
+test('发现页列出各来源；网文能加入库并记进度', { skip: !edge && 'Edge not installed', timeout: 120000 }, async t => {
   const temp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'novel-discover-hub-'));
   const server = http.createServer((request, response) => {
     if (request.url === '/') return response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(html);
@@ -141,23 +141,23 @@ test('发现页列出各来源；网文能加入书架并记进度', { skip: !ed
   await search('Re:ゼロ');
   await until('document.querySelectorAll(".nw-item [data-nw-shelf]").length === 2');
   assert.deepEqual(await run('return calls.filter(call => call[0] === "novel_web_search").map(call => call[1]);'), [{ keyword: 'Re:ゼロ', source: 'syosetu' }]);
-  assert.deepEqual(await run('return [...document.querySelectorAll("[data-nw-shelf]")].map(button => button.textContent);'), ['加入书架', '加入书架']);
+  assert.deepEqual(await run('return [...document.querySelectorAll("[data-nw-shelf]")].map(button => button.textContent);'), ['加入库', '加入库']);
   await run('document.querySelector("[data-nw-shelf]").click(); return true;');
   await until('document.querySelector("[data-nw-shelf]").hasAttribute("data-on")');
-  assert.deepEqual(await run('return [...document.querySelectorAll("[data-nw-shelf]")].map(button => button.textContent);'), ['已在书架', '加入书架']);
+  assert.deepEqual(await run('return [...document.querySelectorAll("[data-nw-shelf]")].map(button => button.textContent);'), ['已在库', '加入库']);
 
   /* 作品页也有加入书架；读一话，已在书架的作品记下进度 */
   await run('document.querySelectorAll("[data-nw-work]")[1].click(); return true;');
   await until('Boolean(document.querySelector(".nw-hero [data-nw-shelf]"))');
-  assert.equal(await run('return document.querySelector(".nw-hero [data-nw-shelf]").textContent;'), '加入书架');
+  assert.equal(await run('return document.querySelector(".nw-hero [data-nw-shelf]").textContent;'), '加入库');
   assert.equal(await run('return getComputedStyle(document.querySelector(".nv-hub-chrome")).display;'), 'none', '作品页占满页面，来源栏收起');
   await run('document.querySelector(".nw-toc [data-nw-read=\\"1\\"]").click(); return true;');
   await until('Boolean(document.querySelector(".nwb-top [data-nwb-shelf-add]"))');
-  assert.deepEqual(await run('return calls.filter(call => call[0] === "novel_progress_save");'), [], '没加入书架的作品不记进度');
+  assert.deepEqual(await run('return calls.filter(call => call[0] === "novel_progress_save");'), [], '没加入库的作品不记进度');
   await run('document.querySelector(".nwb-top [data-nwb-shelf-add]").click(); return true;');
   await until('!document.querySelector(".nwb-top [data-nwb-shelf-add]")');
   assert.deepEqual(await run('return calls.filter(call => call[0] === "novel_progress_save").map(call => call[1]);'),
-    [{ id: 'novel-00000000000000b2', chapterIdx: 1, percent: 2 / 8 }], '在阅读页加入书架，当前这一话就是进度');
+    [{ id: 'novel-00000000000000b2', chapterIdx: 1, percent: 2 / 8 }], '在阅读页加入库，当前这一话就是进度');
   await run('document.querySelector("[data-nwb-chapter=\\"1\\"]").click(); return true;');
   await until('calls.filter(call => call[0] === "novel_progress_save").length === 2');
   assert.deepEqual(await run('return calls.filter(call => call[0] === "novel_progress_save")[1][1];'), { id: 'novel-00000000000000b2', chapterIdx: 2, percent: 3 / 8 });
@@ -171,7 +171,7 @@ test('发现页列出各来源；网文能加入书架并记进度', { skip: !ed
   await run('document.querySelector(".nv-toolbar [data-nv-shelf-back]").click(); return true;');
   await until('Boolean(document.querySelector("[data-nv-layout], .nv-flow-rail"))');
   const titles = await run('return [...document.querySelectorAll("[data-nv-book]")].map(card => card.getAttribute("aria-label") || card.textContent.trim());');
-  assert.equal(titles.filter(title => /転生したらスライムだった件|Ｒｅ：ゼロから始める異世界生活/.test(title)).length, 2, '书架上有加入的两本网文：' + JSON.stringify(titles));
+  assert.equal(titles.filter(title => /転生したらスライムだった件|Ｒｅ：ゼロから始める異世界生活/.test(title)).length, 2, '库里有加入的两本网文：' + JSON.stringify(titles));
 
   /* 书架上的网文：详情页写明话数和来源，「继续阅读」直接接着上次那一话 */
   await run('await mountShelf("zh"); return true;');

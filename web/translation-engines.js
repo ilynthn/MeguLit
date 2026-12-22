@@ -115,9 +115,9 @@ export function mountConnectionTest({conn,locale,api,esc,save,kind,hasSavedKeys=
 }
 
 /* what the page is for, above the engine cards (owner: 「什么东西到底是管什么的根本不知道」) */
-const INTRO=T('这里选的引擎负责整句翻译：游戏里字幕下方的译文、书架里的对照阅读都用它；作品页社区评价可在下面「高级」单独设置。',
- 'The engine chosen here translates whole lines: the translation under the game’s text and the side-by-side reading on the bookshelf. Community reviews on game pages can be set separately under Advanced.',
- 'ここで選んだエンジンが文全体を翻訳します。ゲームの字幕の下の訳と本棚の対訳表示に使います。作品ページのコミュニティレビューは下の「詳細」で個別に設定できます。');
+const INTRO=T('这里选的引擎负责整句翻译：游戏里字幕下方的译文、库里的对照阅读都用它；作品页社区评价可在下面「高级」单独设置。',
+ 'The engine chosen here translates whole lines: the translation under the game’s text and the side-by-side reading of novels. Community reviews on game pages can be set separately under Advanced.',
+ 'ここで選んだエンジンが文全体を翻訳します。ゲームの字幕の下の訳とライブラリの対訳表示に使います。作品ページのコミュニティレビューは下の「詳細」で個別に設定できます。');
 export function mountIntro({form,locale,esc}){const row=form.elements.namedItem('provider')?.closest('.settings-row');if(!row)return null;
  const p=document.createElement('p');p.className='tr-intro';p.innerHTML=esc(INTRO[locale]||INTRO.zh);row.before(p);return p;}
 /* 学习者语言 says at once what the translation will read like */
