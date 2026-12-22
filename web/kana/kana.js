@@ -2,6 +2,7 @@
    MeguLit kana module entry. Renders inside a shadow root under 学习 → 五十音 so its styles never touch
    the rest of the app. Views are ported one-to-one from the approved web prototype. */
 import * as D from './data.js';
+import {tr} from './i18n.js';
 
 const VIEWS=['index','lesson','gojuon','games','play','results','records','kanji'];
 const BASE=new URL('./',import.meta.url).href;
@@ -94,7 +95,7 @@ function createSpeech(api,store,toast=()=>{},active=()=>true){
   {const url=recorded(text);if(url){try{current=new Audio(url);current.volume=volume();await current.play();return;}catch{if(my!==seq)return;}}}
   /* v1.1.6 (user: the speaker button stayed silent until a voice preview in Settings had started the engine): a cold
      AivisSpeech refuses the first requests for a few seconds; keep retrying up to ~20 s instead of going offline at once */
-  if(!offline){for(let tries=0;tries<14&&my===seq;tries++){try{const url=await synth(text);if(my!==seq)return;current=new Audio(url);current.volume=volume();await current.play();return;}catch(error){const msg=String(error?.message||error||'');if(/[一-鿿]/.test(msg)&&!/尚未就绪/.test(msg)){if(my===seq)toast('AI 发音不可用：'+msg.replace(/^Error:\s*/,''));break;}await new Promise(r=>setTimeout(r,1500));}}
+  if(!offline){for(let tries=0;tries<14&&my===seq;tries++){try{const url=await synth(text);if(my!==seq)return;current=new Audio(url);current.volume=volume();await current.play();return;}catch(error){const msg=String(error?.message||error||'');if(/[一-鿿]/.test(msg)&&!/尚未就绪/.test(msg)){if(my===seq)toast(tr('common').aiVoiceDown+msg.replace(/^Error:\s*/,''));break;}await new Promise(r=>setTimeout(r,1500));}}
    if(my!==seq)return;offline=true;setTimeout(()=>{offline=false;},15000);}
   if(my===seq)system(text);
  }
@@ -143,7 +144,7 @@ export async function mountKana(target,{api,invoke,toast,start='index',openTab,f
   speech.stop();speech.cancelPrefetch();keyHandlers=[];current={name,params};
   const mod=await import(`./views/${name}.js`);
   const el=document.createElement('div');viewEl.replaceChildren(el);
-  try{mod.view(el,{...ctx,params});}catch(error){console.error('[kana]',error);el.textContent='加载失败：'+error.message;}
+  try{mod.view(el,{...ctx,params});}catch(error){console.error('[kana]',error);el.textContent=tr('common').loadFailed+error.message;}
   host.scrollIntoView?.({block:'start'});const scroller=host.closest('.main')||document.scrollingElement;if(scroller)scroller.scrollTop=0;
  }
  /* 视图里的 <a href="x.html"> 与 data-go 在模块内部切换，不离开 MeguLit */
@@ -171,7 +172,7 @@ export async function mountKana(target,{api,invoke,toast,start='index',openTab,f
  };
 /* 发音音量：标题行右侧的常驻细尺（方案 C）；只影响五十音学习，不改游戏朗读 */
  const curVol=()=>{const v=store.get(KEY.p,{}).volume;return Number.isFinite(v)?v:0.4;};
- ctx.volumeHTML=()=>{const pct=Math.round(curVol()*100);return `<div class="kn-vol" title="五十音发音音量，不影响游戏朗读"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg><span>发音</span><input class="kn-ruler" type="range" min="0" max="100" step="5" value="${pct}" style="--v:${pct}%" aria-label="发音音量"><output class="num">${pct}%</output></div>`;};
+ ctx.volumeHTML=()=>{const tc=tr('common'),pct=Math.round(curVol()*100);return `<div class="kn-vol" title="${tc.volumeTitle}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg><span>${tc.volume}</span><input class="kn-ruler" type="range" min="0" max="100" step="5" value="${pct}" style="--v:${pct}%" aria-label="${tc.volumeAria}"><output class="num">${pct}%</output></div>`;};
  root.addEventListener('input',event=>{const r=event.target;if(!r.classList?.contains('kn-ruler'))return;const val=Number(r.value)/100,p=store.get(KEY.p,{});p.volume=val;store.put(KEY.p,p);speech.setVolume(val);r.style.setProperty('--v',r.value+'%');const o=r.parentElement.querySelector('output');if(o)o.textContent=r.value+'%';});
  root.addEventListener('change',event=>{if(event.target.classList?.contains('kn-ruler'))speech.say('あ');});
  document.addEventListener('keydown',onKey,true);

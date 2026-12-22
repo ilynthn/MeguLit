@@ -320,7 +320,7 @@ h1 small{font-size:14px;color:var(--t3);margin-left:10px;font-family:var(--sans)
 .cell .dot{position:absolute;top:8px;right:8px;width:6px;height:6px;border-radius:50%;background:var(--m0)}
 .cell .dot.l1{background:var(--m1)}.cell .dot.l2{background:var(--m2)}.cell .dot.l3{background:var(--m3)}
 .cell.rare .k{color:var(--t3)}
-.cell.rare::after{content:"少用";position:absolute;bottom:4px;right:6px;font-size:9px;color:var(--t3)}
+.cell.rare::after{content:attr(data-rare);position:absolute;bottom:4px;right:6px;font-size:9px;color:var(--t3)}
 .gap{margin:3px;height:74px;border-radius:8px;border:1px dashed var(--rule);display:grid;place-items:center;color:var(--t3);font-size:11px;opacity:.55}
 .yoon .cell{height:68px}.yoon .cell .k{font-size:26px}
 .table-note{margin-top:14px;color:var(--t3);font-size:12px;display:flex;gap:18px;flex-wrap:wrap}
