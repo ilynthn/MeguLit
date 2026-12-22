@@ -7,7 +7,8 @@ const { startWeb, startEdge } = require('./library-views-perf.cjs');
 const edge = [process.env.MEGULIT_EDGE, ...['ProgramFiles(x86)', 'ProgramFiles'].map(v => path.join(process.env[v] || '', 'Microsoft/Edge/Application/msedge.exe'))].some(p => p && fs.existsSync(p));
 
 const problems = [{ file: 'b.json', error: 'JSON' }, { file: 'site-code/reader-a', error: 'SITE_CODE SUPERSEDED' },
-  { file: 'site-code/reader-b', error: 'SITE_CODE DUPLICATE' }, { file: 'site-code', error: 'SITE_CODE EACCES' }];
+  { file: 'site-code/reader-b', error: 'SITE_CODE DUPLICATE' }, { file: 'site-code', error: 'SITE_CODE EACCES' },
+  { file: 'site-code', error: 'SITE_CODE FOLDERS' }];
 
 test('小说漫画来源窗口：没有载入的清单和没有启用的读取组件用三种语言写明，没有问题时不显示', { skip: !edge }, async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'novel-source-problems-'));
@@ -35,13 +36,13 @@ test('小说漫画来源窗口：没有载入的清单和没有启用的读取�
     return JSON.stringify(out);
   })()`));
   const words = {
-    zh: '这些本机清单没有载入：b.json（JSON 写法有误）。这些读取组件没有启用：reader-a（有同名的更新版本，用的是新版）；读取组件文件夹（读不出来）。这些读取组件只用了一部分：reader-b（有的读取方式前面的组件已经有了，用的是前面那个）',
-    en: 'These local lists were not loaded: b.json (not valid JSON). These reader components were not enabled: reader-a (a newer version with the same name is used instead); the reader components folder (it could not be read). These reader components are only partly used: reader-b (a component listed earlier already reads some of the same sources, so that one is used)',
-    ja: '読み込まなかったローカルリスト：b.json（JSON の書き方が正しくありません）。有効にしなかった読み取りコンポーネント：reader-a（同じ名前の新しいバージョンを使っています）；読み取りコンポーネントのフォルダー（読み込めません）。一部だけ使っている読み取りコンポーネント：reader-b（同じ読み取り方法を前のコンポーネントがすでに持っているので、そちらを使っています）'
+    zh: '这些本机清单没有载入：b.json（JSON 写法有误）。这些读取组件没有启用：reader-a（有同名的更新版本，用的是新版）；读取组件文件夹（读不出来）。这些读取组件只用了一部分：reader-b（有的读取方式前面的组件已经有了，用的是前面那个）。读取组件文件夹里的文件夹超过 256 个，排在后面的没有看',
+    en: 'These local lists were not loaded: b.json (not valid JSON). These reader components were not enabled: reader-a (a newer version with the same name is used instead); the reader components folder (it could not be read). These reader components are only partly used: reader-b (a component listed earlier already reads some of the same sources, so that one is used). The reader components folder holds more than 256 folders; the ones after the first 256 were not looked at',
+    ja: '読み込まなかったローカルリスト：b.json（JSON の書き方が正しくありません）。有効にしなかった読み取りコンポーネント：reader-a（同じ名前の新しいバージョンを使っています）；読み取りコンポーネントのフォルダー（読み込めません）。一部だけ使っている読み取りコンポーネント：reader-b（同じ読み取り方法を前のコンポーネントがすでに持っているので、そちらを使っています）。読み取りコンポーネントのフォルダーに 256 個を超えるフォルダーがあるため、後ろのものは見ていません'
   };
   for (const locale of ['zh', 'en', 'ja']) {
     assert.deepEqual(out[locale], [words[locale], 'status'], locale + ': the browse dialog names what was left out and why');
-    assert.doesNotMatch(out[locale][0], /site-code|SITE_CODE|SUPERSEDED|DUPLICATE|EACCES/, locale + ': no internal path or reason code');
+    assert.doesNotMatch(out[locale][0], /site-code|SITE_CODE|SUPERSEDED|DUPLICATE|EACCES|FOLDERS/, locale + ': no internal path or reason code');
   }
   assert.equal(out.none, null, 'nothing left out, no notice');
 });
