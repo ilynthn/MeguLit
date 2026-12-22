@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 聚合搜索 (2026-12-14, approved by the maintainer): one search across the Galgame sites SearchGal indexes, through its public
-   search service (Moe-Sakura/SearchGal, AGPL-3.0; none of its code is used, see THIRD-PARTY.md). Only the keyword is sent.
-   The address lives in searchgal.json, so an instance MeguLit runs itself can replace the public one.
+/* 聚合搜索 (2026-12-14, approved by the maintainer): one search across the sites a combined search service indexes, through
+   the service the user configures (its protocol and where it comes from: THIRD-PARTY.md; none of its code is used). Only the
+   keyword is sent. The default address lives in aggregate.json (empty: the user's own connection or the local list gives it).
    The service answers one JSON object per line: {total}, then {progress, result?:{name, color, tags, items, error}} as each
    site finishes, then {done}. This module owns reading that stream into per-site groups, and deciding which results the site
-   file index downloads directly (site-index.cjs resolve: a shinnku file page); the window only asks and draws. */
+   file index downloads directly (site-index.cjs resolve: an index's file page); the window only asks and draws. */
 const { randomUUID } = require('node:crypto');
 const connections = require('../remote-connections.cjs');
 const siteIndex = require('./site-index.cjs');
 const siteRules = require('./site-rules.cjs');
 const release = require('./release-name.cjs');
 const { archive } = require('./paths.cjs');
-const CONFIG = require('./searchgal.json');
+const CONFIG = require('./aggregate.json');
 
 /* the README's tag table (标签说明) plus OnlinePlay, which its platform list uses; anything else is not shown */
 const TAGS = new Set(['NoReq','Login','LoginPay','LoginRep','SuDrive','NoSplDrive','SplDrive','MixDrive','BTmag','magic','OnlinePlay']);
-/* 2026-12-18 店主：要付费的站（FuFuACG 这类，SearchGal 标 LoginPay）从在线搜索里彻底去掉，展开也不显示 */
+/* 2026-12-18 店主：要付费的站（服务标 LoginPay 的）从在线搜索里彻底去掉，展开也不显示 */
 const PAID = 'LoginPay';
-/* a file beside the games that is not one (shinnku lists README.md next to every folder) */
+/* a file beside the games that is not one (an index may list README.md next to every folder) */
 const NOT_A_WORK = /\.(?:md|txt|url|html?|nfo|jpe?g|png)$/i;
 /* a synopsis a site put where the title goes: sentences, not a name */
 const SYNOPSIS = name => name.length > 40 && /[。！？]/.test(name);
@@ -72,7 +72,7 @@ class Aggregate {
     const timer = setTimeout(() => { s.error ??= { code:'TIMEOUT' }; s.controller.abort(); }, LIMIT.total);
     try {
       const base = this.address.replace(/\/?$/, '/');
-      const response = await connections.client({ address:base, auth:'none', protocol:'searchgal' }).stream(new URL('gal', base).href, {
+      const response = await connections.client({ address:base, auth:'none', protocol:'aggregate' }).stream(new URL('gal', base).href, {
         method:'POST', payload:new URLSearchParams({ game:keyword }).toString(), credentials:false, signal:s.controller.signal,
         headers:{ 'Content-Type':'application/x-www-form-urlencoded; charset=utf-8', Accept:'text/event-stream', 'User-Agent':'MeguLit (+https://github.com/ilynthn/MeguLit)' } });
       if (!response.ok) { response.body.destroy(); s.error = { code:'STATUS', status:response.status }; return; }
@@ -141,7 +141,7 @@ class Aggregate {
   }
 }
 
-/* a direct result is downloaded through the site file index: the site's connection is reused (or added, as its 常用下载站 button
+/* a direct result is downloaded through the site file index: the site's connection is reused (or added, as its list entry button
    would) and the job joins the existing download queue */
 function download(service, href, locale) {
   if (service.sites?.accepted() !== true) throw connections.error('CONSENT');
@@ -163,13 +163,15 @@ function download(service, href, locale) {
 
 /* a work on a site read by rules (site-rules.cjs route), not its front page */
 function workPage(href) { const route = siteRules.route(href); return route && route.path !== '/' ? route : null; }
-/* which of a work's resources a click downloads: the release the result was listed under (raw or translated; untagged ones next),
+/* which of a work's resources a click downloads: the release the result was listed under (Japanese original or translated; untagged ones next),
    and of those the game rather than a patch, CG pack or save: the largest */
 const EXTRA = /补丁|補丁|存档|存檔|全cg|cg包|攻略|原声|原聲|壁纸|\b(?:patch|save|ost|fix)\b/i;
 function pickResource(resources, translated) {
-  const want = translated ? 'translated' : 'raw';
-  const rank = r => r.tags?.includes(want) ? 0 : 1;
-  return resources.filter(r => !EXTRA.test(r.name) && !r.tags?.includes(translated?'raw':'translated')).sort((a, b) => rank(a) - rank(b) || (b.size || 0) - (a.size || 0))[0] || null;
+  /* a row's tags are the rules' [{ kind }] (site-rules.cjs fields) */
+  const has = (r, kind) => !!r.tags?.some(t => t.kind === kind);
+  const want = translated ? 'translated' : 'original', other = translated ? 'original' : 'translated';
+  const rank = r => has(r, want) ? 0 : 1;
+  return resources.filter(r => !EXTRA.test(r.name) && !has(r, other)).sort((a, b) => rank(a) - rank(b) || (b.size || 0) - (a.size || 0))[0] || null;
 }
 /* a work-page result (2026-12-19 店主：点了就在后台直接下载，不露网页、不跳浏览器): the site's connection is reused or added,
    the work's resources are read in the background session, the one that fits is picked and its first file (split archives bring
@@ -196,9 +198,9 @@ async function fetchWork(service, request) {
 
 async function handle(service, request) {
   if (!service.aggregate && request.operation==='aggregate_search' && !request.cursor) {
-    let options=service.searchgal;
+    let options=service.combinedSearch;
     if (!options) {
-      const [saved]=connections.list(service.root,['searchgal']);
+      const [saved]=connections.list(service.root,['aggregate']);
       if ((!saved && !service.sources?.search) || !service.sites.accepted()) return { groups:[], total:0, completed:0, done:true, cursor:null, error:null, configured:false };
       options={address:saved ? service.config(saved.id).address : service.sources.search};
     }
@@ -210,7 +212,7 @@ async function handle(service, request) {
   const { operation } = request;
   if (operation === 'aggregate_search') {
     const cursor = request.cursor || aggregate.start(request.query);
-    return { ...(await aggregate.next(cursor)), project:CONFIG.project };
+    return await aggregate.next(cursor);
   }
   if (operation === 'aggregate_cancel') return aggregate.cancel(request.cursor);
   if (operation === 'aggregate_download') return download(service, request.url, request.locale);

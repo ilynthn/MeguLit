@@ -15,7 +15,7 @@ const cn = '关于我转生变成史莱姆这档事';
 const subject = { id: 42, type: 1, name: title, name_cn: cn, platform: '小说' };
 const row = { title, ncode: 'N6316BN', writer: '伏瀬', general_all_no: 304 };
 function setup(t, transport = async () => ({ status: 200, body: '[{"allcount":0}]' }), subjects = [subject]) {
-  const root = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'book-sources-'));
+  const root = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'sources-'));
   const db = openStore(root);
   t.after(() => { downloads.forget(root); db.close(); fs.rmSync(root, { recursive: true, force: true }); });
   t.mock.method(global, 'fetch', async url => String(url).includes('/search/subjects')

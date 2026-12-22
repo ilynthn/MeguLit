@@ -48,7 +48,7 @@ export const bookArchiveText = {
   }
 };
 
-/* 书架上的书 → 档案键：网文用书源作品号（不管在不在书架上都是同一份档案），其余用书号 */
+/* 书架上的书 → 档案键：网文用来源作品号（不管在不在书架上都是同一份档案），其余用书号 */
 export function bookRef(book) {
   const work = String(book?.remoteId || '').toLowerCase();
   return book?.format === 'web' && /^[a-z]{2,20}$/.test(book.source || '') && /^[a-z0-9]{1,40}$/.test(work) ? { source: book.source, work } : { id: book?.id };

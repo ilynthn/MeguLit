@@ -4,7 +4,7 @@ require('./helpers/source-fixture.cjs');
 const { lookupHostScript, waitForLookupHost } = require('./helpers/novel-reader-test.cjs');
 /* 2026-12-06 店主：网文日中对照阅读页是网页式长滚动（一行日文一行译文），「这他妈导入进来是书吗」。
    阅读页改成真实书本 / 瀑布流 / 普通文档三种读法，翻页方向、竖排横排、每种读法各自的版式、字体都能选。
-   这里在无头 Edge 里跑真实的 novel-web.js + novel-web-book.js（书源换成替身），检查：
+   这里在无头 Edge 里跑真实的 novel-web.js + novel-web-book.js（来源换成替身），检查：
    分页不丢字、不溢出；翻页方向（键盘、页边、滚轮）；竖排；换字号 / 字体 / 窗口后停在原来那一段；
    每种读法各存一套版式；插图在原位置、书本里整页（横图跨双页）；点正文是点读；读到哪记住。
    MEGULIT_SHOTS=<目录> 时顺手存几张截图给 PR 用。 */
@@ -50,12 +50,12 @@ const tokens = text => text.split(/(\p{Script=Han}+)/u).filter(Boolean).map(s =>
 const rowsFor = chapter => {
   const rows = [];
   for (let i = 0; i < 64; i++) {
-    /* 插图是书源上的地址，阅读页经 novel_web_image 取来；第 30 段那张取不到 */
+    /* 插图是来源上的地址，阅读页经 novel_web_image 取来；第 30 段那张取不到 */
     if (chapter === 0 && i === 18) { rows.push({ t: 'img', src: 'https://img3.img-a.invalid/test/plate.png', side: 'zh' }); continue; }
     if (chapter === 0 && i === 30) { rows.push({ t: 'img', src: 'https://img3.img-a.invalid/test/missing.png', side: 'zh' }); continue; }
     if (chapter === 0 && i === 40) { rows.push({ t: 'img', src: 'https://img3.img-a.invalid/test/spread.png', side: 'zh' }); continue; }
     if (i % 11 === 7) { rows.push({ t: 'br' }); continue; }
-    /* 第一、二话第 12 段没有汉化：这两话对不齐，整话改用 API 翻译（不和哔哩汉化混排）；第三、四话整话对得上，只用哔哩汉化 */
+    /* 第一、二话第 12 段没有汉化：这两话对不齐，整话改用 API 翻译（不和配对汉化混排）；第三、四话整话对得上，只用配对汉化 */
     if (i === 12 && chapter < 2) { rows.push({ t: 'p', ja: { text: JA[2] }, zh: [], state: 'missing', conf: 0 }); continue; }
     if (i === 16) { rows.push({ t: 'p', ja: { text: '——・・——・・・' }, zh: [], state: 'missing', conf: 0 }); continue; }
     const k = (i + chapter * 3) % JA.length;
@@ -91,7 +91,7 @@ const api = async (action, args) => {
     let browser;
     if (args.chapter === '3') {
       if (window.savedPages) rows.push(...window.savedPages.pages.map((_, i) => ({ t: 'p', ja: null, zh: ['完整的第' + (i + 1) + '页。'], state: 'extra', conf: 0 })));
-      else browser = [{ zh: '77', chapter: '102', url: 'https://www.novels-a.invalid/novel/77/102.html', viaProxy: false }];
+      else browser = [{ zh: '77', chapter: '102', url: 'https://www.novels-a.invalid/novel/77/102.html', viaProxy: false, next: 'href="(/novel/77/102_\\d+\\.html)"[^>]*>\\s*下一页' }];
     }
     const n = rows.filter(row => row.t === 'p').length;
     const missing = rows.filter(row => row.state === 'missing' && /\p{L}/u.test(row.ja?.text || '')).length;
@@ -112,7 +112,7 @@ const api = async (action, args) => {
     for (const byte of bytes) binary += String.fromCharCode(byte);
     return { mime: 'image/png', data: btoa(binary), cached: false };
   }
-  /* 用户配置的翻译 API（services/novel/book-translate.cjs 的替身）：按原文回中文，第 3 句回一句和哔哩汉化不同的译法 */
+  /* 用户配置的翻译 API（services/novel/book-translate.cjs 的替身）：按原文回中文，第 3 句回一句和配对汉化不同的译法 */
   if (action === 'novel_translate') {
     if (window.holdTranslate) await window.holdTranslate;
     if (window.failTranslate) throw Error('offline');
@@ -129,13 +129,13 @@ const api = async (action, args) => {
   }
   return {};
 };
-/* 桌面端隐藏窗口（linovelib_verify）的替身：page 按地址回一页完整正文，第 1 页带「下一页」到 _2，第 2 页的下一页是下一章 */
+/* 桌面端隐藏窗口（source_verify）的替身：page 按地址回一页完整正文，第 1 页带「下一页」到 _2，第 2 页的下一页是下一章 */
 window.invokes = [];
-const fakePage = n => '<div id="mlfy_main_text"><h1>第二话</h1><div id="TextContent" class="TextContent"><p>完整的第' + n + '页。</p></div></div><div class="mlfy_page">'
+const fakePage = n => '<div id="main"><h1>第二话</h1><div id="text-body"><p>完整的第' + n + '页。</p></div></div><div class="pager">'
   + (n === '1' ? '<a href="/novel/77/102_2.html">下一页</a>' : '<a href="/novel/77/103.html">下一页</a>') + '</div>';
 const invoke = async (command, args) => {
   window.invokes.push([command, args]);
-  if (command === 'linovelib_verify' && args.operation === 'page') return { state: 'page', html: fakePage((/_(\d+)\.html$/.exec(args.url) || [])[1] || '1') };
+  if (command === 'source_verify' && args.operation === 'page') return { state: 'page', html: fakePage((/_(\d+)\.html$/.exec(args.url) || [])[1] || '1') };
   return { state: 'closed' };
 };
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -327,7 +327,7 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     await ev(`window.fillLines = () => { const found = []; const { pages } = book().state(); for (let i = 0; i < pages; i += 2) { book().jumpTo(i); for (const p of document.querySelectorAll('.nwb-book .nw-zh[data-from="megulit"]')) found.push({ text: p.textContent, busy: p.classList.contains('nwb-pending') }); } book().jumpTo(0); return found; }; 1`);
     const pending = await ev('fillLines()');
     assert.ok(pending.length > 1 && pending.every(line => line.text === '' && line.busy), '这一话对不齐：整话用 API 翻译，译文没回来时每段只有不带字的占位');
-    assert.equal(await ev(`(() => { let n = 0; const { pages } = book().state(); for (let i = 0; i < pages; i += 2) { book().jumpTo(i); n += document.querySelectorAll('.nwb-book .nw-zh[data-from="linovelib"]').length; } book().jumpTo(0); return n; })()`), 0, '不和哔哩汉化混排');
+    assert.equal(await ev(`(() => { let n = 0; const { pages } = book().state(); for (let i = 0; i < pages; i += 2) { book().jumpTo(i); n += document.querySelectorAll('.nwb-book .nw-zh[data-from="paired"]').length; } book().jumpTo(0); return n; })()`), 0, '不和配对汉化混排');
     assert.ok(!(await ev('book().pagesText().join("")')).includes('正在翻译'), '正文里没有「正在翻译」字样');
     await ev('releaseTranslate()');
     await new Promise(resolve => setTimeout(resolve, 300));
@@ -342,13 +342,13 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     assert.ok((await ev('book().pagesText().join("")')).includes('図書館の扉を開けると'), '日文原文照常在');
     await ev(`window.holdTranslate = null; window.failTranslate = false; 1`);
 
-    /* 「并列」只是两种语言一样大，不是混排：对不齐的这一话照样整话送 API（有哔哩汉化的段也送），正文里没有哔哩汉化 */
+    /* 「并列」只是两种语言一样大，不是混排：对不齐的这一话照样整话送 API（有配对汉化的段也送），正文里没有配对汉化 */
     await ev(`localStorage.setItem('megulit-novel-web', JSON.stringify({ mode: 'parallel' })); window.calls.length = 0; 1`);
     await ev('mount(0)');
     await waitFor(() => ev("calls.some(([a]) => a === 'novel_translate')"), '没有收到章节翻译请求');
     const sentRows = await ev(`(() => { const rows = nv._state().reading.parts[0].result.align.rows; return calls.filter(([a]) => a === 'novel_translate').flatMap(([, p]) => p.items.map(item => (rows[item.i].zh || []).length)); })()`);
-    assert.ok(sentRows.some(n => n > 0), '并列时也整话用 API，不把哔哩汉化和机翻混排：' + sentRows);
-    assert.equal(await ev(`document.querySelectorAll('.nwb-book .nw-zh[data-from="linovelib"]').length`), 0, '并列时这一话没有哔哩汉化');
+    assert.ok(sentRows.some(n => n > 0), '并列时也整话用 API，不把配对汉化和机翻混排：' + sentRows);
+    assert.equal(await ev(`document.querySelectorAll('.nwb-book .nw-zh[data-from="paired"]').length`), 0, '并列时这一话没有配对汉化');
     await ev(`localStorage.removeItem('megulit-novel-web'); 1`);
 
     /* 默认：真实书本、横排、从左往右、宽窗双页 */
@@ -365,27 +365,27 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     /* 译文前不带来源标签（出戏），悬停也不出；来源只在目录 / 阅读设置里，补译的句子只稍淡 */
     await waitFor(() => ev(`book().pagesText().join('').includes('推开门后，旧纸的气味淡淡散开。')`), '补译没有排入正文');
     const noLabels = async where => {
-      assert.equal(await ev(`[...document.querySelectorAll('.nwb .nw-zh')].filter(p => p.querySelector('.nw-from') || /^(哔哩汉化|MeguLit 翻译|API 翻译)/.test(p.textContent)).length`), 0, where + '：译文前没有来源标签');
+      assert.equal(await ev(`[...document.querySelectorAll('.nwb .nw-zh')].filter(p => p.querySelector('.nw-from') || /^(配对汉化|MeguLit 翻译|API 翻译)/.test(p.textContent)).length`), 0, where + '：译文前没有来源标签');
       assert.ok(await ev(`[...document.querySelectorAll('.nwb .nw-zh')].length > 0 && [...document.querySelectorAll('.nwb .nw-zh, .nwb .nw-zh *')].every(p => !p.title)`), where + '：悬停译文也不出来源');
     };
     await noLabels('书本');
-    assert.ok(!(await ev('book().pagesText().join("")')).includes('哔哩汉化'), '分页后的正文里没有来源字样');
+    assert.ok(!(await ev('book().pagesText().join("")')).includes('配对汉化'), '分页后的正文里没有来源字样');
     const pageOfFill = await ev(`book().pagesText().findIndex(text => text.includes('推开门后，旧纸的气味淡淡散开。'))`);
     assert.ok(pageOfFill >= 0, '对不齐的一话用 API 整话翻译了');
     await ev(`book().jumpTo(${pageOfFill})`);
-    assert.equal(await ev(`document.querySelectorAll('.nwb-book .nw-zh[data-from="linovelib"]').length`), 0, '同一页上没有混进哔哩汉化');
+    assert.equal(await ev(`document.querySelectorAll('.nwb-book .nw-zh[data-from="paired"]').length`), 0, '同一页上没有混进配对汉化');
     assert.ok(await ev(`document.querySelectorAll('.nwb-book .nw-zh[data-from="megulit"]').length`) > 0);
     /* 2026-12-08 店主：「可能不对应」永远不再显示；机翻句下面那条虚线下划线去掉；「原文无对应」这类小字不要出现在正文里；
        机器翻译只用一个特别小的状态灯提示，默认关 */
     assert.equal(await ev(`document.querySelectorAll('.nwb .nw-mark, .nwb .nw-mt').length`), 0, '正文里没有对齐标记，机器翻译的状态灯默认不出现');
-    assert.ok(!/可能不对应|原文无对应|无对应汉化|与上一段合并|哔哩未提供/.test(await ev('book().pagesText().join("")')), '正文里没有「对没对上」的字');
+    assert.ok(!/可能不对应|原文无对应|无对应汉化|与上一段合并|配对来源未提供/.test(await ev('book().pagesText().join("")')), '正文里没有「对没对上」的字');
     assert.equal(await ev(`[...document.querySelectorAll('.nwb .nw-zh')].filter(p => getComputedStyle(p).textDecorationLine !== 'none').length`), 0, '译文下面没有下划线');
     assert.deepEqual(await ev(`[...document.styleSheets].flatMap(sheet => { try { return [...sheet.cssRules]; } catch { return []; } }).filter(rule => /nw-(?:row|zh|mark)/.test(rule.selectorText || '') && /dotted|data-state="weak"/.test(rule.cssText)).map(rule => rule.cssText)`), [], '样式表里没有「可能不对应」的虚线下划线');
     await ev(`press('t')`);
     assert.equal(await ev(`document.querySelector('[data-nwb-sources]').textContent`), '本话译文：API 翻译', '目录里写本话译文来源：只有一种');
-    /* ✦ → 译文：本书选的是哔哩汉化，这一话对不齐所以整话 API */
+    /* ✦ → 译文：本书选的是配对汉化，这一话对不齐所以整话 API */
     await ev(`press('Escape'); book().openDrawer('megulit'); document.querySelector('[data-nwb-mg-tab="bilingual"]').click(); 1`);
-    assert.equal(await ev(`document.querySelector('[data-nwb-src] [aria-pressed="true"]').dataset.value`), 'linovelib', '本书译文：哔哩汉化');
+    assert.equal(await ev(`document.querySelector('[data-nwb-src] [aria-pressed="true"]').dataset.value`), 'paired', '本书译文：配对汉化');
     assert.match(await ev(`document.querySelector('[data-nwb-source-detail]').textContent`), /这一话：API 翻译/, '写出这一话实际用的是 API 翻译');
     /* 阅读设置里打开「机器翻译的句子末尾亮一个小点」：只有机器翻译的句子末尾多一个不超过 6px 的点，悬停才有「机器翻译」四个字 */
     assert.equal(await ev(`document.querySelector('[data-nwb-drawer] [data-nwb-bi-check="mtLight"]').checked`), false, '状态灯的开关默认关');
@@ -394,7 +394,7 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     await waitFor(() => ev(`!!document.querySelector('.nwb .nw-zh[data-from="megulit"] .nw-mt')`), '开启后未出现机翻状态灯');
     await ev(`book().jumpTo(${pageOfFill})`);
     const light = await ev(`(() => { const dot = document.querySelector('.nwb-book .nw-zh[data-from="megulit"] .nw-mt'), box = dot.getBoundingClientRect(), style = getComputedStyle(dot);
-      return { width: box.width, height: box.height, text: dot.textContent, title: dot.title, opacity: Number(style.opacity), human: document.querySelectorAll('.nwb .nw-zh[data-from="linovelib"] .nw-mt').length }; })()`);
+      return { width: box.width, height: box.height, text: dot.textContent, title: dot.title, opacity: Number(style.opacity), human: document.querySelectorAll('.nwb .nw-zh[data-from="paired"] .nw-mt').length }; })()`);
     assert.ok(light.width > 0 && light.width <= 6 && light.height > 0 && light.height <= 6, '状态灯不超过 6px ' + JSON.stringify(light));
     assert.deepEqual([light.text, light.title, light.human], ['', '机器翻译', 0], '灯上不写字，悬停提示「机器翻译」；人工汉化的句子没有灯');
     assert.ok(light.opacity <= 0.4, '状态灯颜色很淡 ' + light.opacity);
@@ -1811,7 +1811,7 @@ test('阅读设置（Aa）一级直接调正文、注音、译文：字体和大
 });
 
 /* 2026-12-08 店主录屏：选「中文」只显示中文时，中文还是小号灰色的译文样子；选「中日」时日文还是大号、中文还是小号。
-   应该是：排在前面的语言是正文（「排版」里的字号、正文颜色），后面的小一号、颜色淡一点。用第三话（哔哩汉化完美对齐）看。 */
+   应该是：排在前面的语言是正文（「排版」里的字号、正文颜色），后面的小一号、颜色淡一点。用第三话（配对汉化完美对齐）看。 */
 test('热修：配对章对齐失败后日文和注音仍可配上已配置的 API 译文', { skip: !edgeInstalled, timeout: 60000 }, async () => {
   await withReader('alignment-error', async ({ ev }) => {
     await ev("window.alignFailed = 'WEBNOVEL_ALIGN_TIMEOUT'; mount(0)");
@@ -1828,7 +1828,7 @@ test('热修：重新选择同一配对时超时可恢复汉化，永久错误�
       await ev('settle()');
       const retry = error === 'WEBNOVEL_ALIGN_TIMEOUT';
       assert.equal(await ev("calls.filter(([a,p]) => a === 'novel_web_chapter' && p.zhChapter === '103').length"), retry ? 2 : 1);
-      assert.equal(await source(), retry ? 'linovelib' : 'megulit', error);
+      assert.equal(await source(), retry ? 'paired' : 'megulit', error);
     }
   });
 });
@@ -1866,10 +1866,10 @@ test('语言显示：只看中文时中文是正文字号和颜色；中日是�
   });
 });
 
-/* 店主 12-08 / 维护者定：在「译文」页按书选来源（哔哩汉化 / API 翻译，数字键 1 / 2）；选了哔哩汉化时某一话对不齐就整话改走用户 API
+/* 店主 12-08 / 维护者定：在「译文」页按书选来源（配对汉化 / API 翻译，数字键 1 / 2）；选了配对汉化时某一话对不齐就整话改走用户 API
    （一话里不混排、也不留只有日文的空缺）；选了 API 时整本走 API。旧设置里本来就不要机翻的迁成「仅汉化」：对不齐的那一话只显示日文、
    不调任何翻译接口。夹具：第一、二话有一段没有汉化（对不齐），第三、四话整话对得上。 */
-test('本书译文：哔哩汉化对齐的话用汉化、对不齐的话整话 API、选 API 整本 API、仅汉化不调翻译', { skip: !edgeInstalled && 'Edge not installed', timeout: 180000 }, async () => {
+test('本书译文：配对汉化对齐的话用汉化、对不齐的话整话 API、选 API 整本 API、仅汉化不调翻译', { skip: !edgeInstalled && 'Edge not installed', timeout: 180000 }, async () => {
   await withReader('source', async ({ browser, ev, wait }) => {
     const shot = shotOf(browser, ev);
     const lines = `(async () => { await new Promise(r => setTimeout(r, 30)); const found = []; const { pages } = book().state(); for (let i = 0; i < pages; i += 2) { book().jumpTo(i); for (const p of document.querySelectorAll('.nwb-book .nw-zh[data-from]')) found.push(p.dataset.from); } book().jumpTo(0); return found; })()`;
@@ -1878,19 +1878,19 @@ test('本书译文：哔哩汉化对齐的话用汉化、对不齐的话整话 A
       await waitFor(() => ev(`book().pagesText().join('').includes('推开门后')`), 'API 译文没有排入正文');
       return ev('settle()');
     };
-    /* 1. 对得上的一话：只用哔哩汉化，不调 API */
+    /* 1. 对得上的一话：只用配对汉化，不调 API */
     await ev('calls.length = 0; 1');
     await ev('mount(2)');
     await wait(400);
     let found = await ev(lines);
-    assert.ok(found.length > 10 && found.every(id => id === 'linovelib'), '对齐的一话只有哔哩汉化：' + [...new Set(found)]);
+    assert.ok(found.length > 10 && found.every(id => id === 'paired'), '对齐的一话只有配对汉化：' + [...new Set(found)]);
     assert.equal(await asked('3'), 0, '对齐的一话不调翻译 API');
-    /* 2. 对不齐的一话：整话 API，没有一句哔哩汉化，也没有只有日文的空缺段 */
+    /* 2. 对不齐的一话：整话 API，没有一句配对汉化，也没有只有日文的空缺段 */
     await ev('mount(0)');
     await waitApi();
     found = await ev(lines);
     assert.ok(found.length > 10 && found.every(id => id === 'megulit'), '对不齐的一话整话 API：' + [...new Set(found)]);
-    /* 3. 这本书选 API 翻译（数字键 2）：对得上的那一话也走 API；按 1 换回哔哩汉化 */
+    /* 3. 这本书选 API 翻译（数字键 2）：对得上的那一话也走 API；按 1 换回配对汉化 */
     await ev('mount(2)');
     await ev(`press('2')`);
     await waitApi();
@@ -1900,13 +1900,13 @@ test('本书译文：哔哩汉化对齐的话用汉化、对不齐的话整话 A
     await ev(`press('1')`);
     await wait(300);
     await ev('settle()');
-    assert.equal(await ev('prefs().bookSource.n9999zz'), 'linovelib');
-    assert.ok((await ev(lines)).every(id => id === 'linovelib'), '换回哔哩汉化');
+    assert.equal(await ev('prefs().bookSource.n9999zz'), 'paired');
+    assert.ok((await ev(lines)).every(id => id === 'paired'), '换回配对汉化');
     /* ✦ → 译文 页上切换来源、关掉「对不齐整话用 API」 */
     await ev('mount(0)');
     await waitApi();
     await ev(`book().openDrawer('megulit'); document.querySelector('[data-nwb-mg-tab="bilingual"]').click(); drawerFinished()`);
-    assert.equal(await ev(`document.querySelector('[data-nwb-src] [aria-pressed="true"]').dataset.value`), 'linovelib');
+    assert.equal(await ev(`document.querySelector('[data-nwb-src] [aria-pressed="true"]').dataset.value`), 'paired');
     assert.match(await ev(`document.querySelector('[data-nwb-source-detail]').textContent`), /这一话：API 翻译.*引擎/);
     assert.equal(await ev(`document.querySelector('[data-nwb-fallback]').checked`), true, '默认：对不齐的话整话改用 API');
     assert.equal(await ev(`document.querySelectorAll('.nwb-drawer input[type="checkbox"]:not(.switch)').length`), 0, '译文页没有红色方勾选框');
@@ -1918,14 +1918,14 @@ test('本书译文：哔哩汉化对齐的话用汉化、对不齐的话整话 A
     assert.match(await ev(`document.querySelector('[data-nwb-source-detail]').textContent`), /只显示日文/);
     await ev(`press('Escape')`);
     /* 4. 仅汉化（从旧设置迁来）：对不齐的一话不调任何翻译接口，对得上的照常用汉化 */
-    await ev(`localStorage.setItem('megulit-novel-web', JSON.stringify({ translators: ['linovelib'], fill: true })); calls.length = 0; 1`);
+    await ev(`localStorage.setItem('megulit-novel-web', JSON.stringify({ translators: ['paired'], fill: true })); calls.length = 0; 1`);
     await ev('mount(0)');
     await wait(600);
     assert.equal(await ev(`calls.filter(([a]) => a === 'novel_translate' || a === 'daily_translate').length`), 0, '仅汉化：不调任何翻译接口');
     assert.deepEqual(await ev(lines), [], '仅汉化：对不齐的一话只有日文');
     await ev('mount(2)');
     await wait(400);
-    assert.ok((await ev(lines)).every(id => id === 'linovelib') && (await ev(lines)).length > 10, '仅汉化：对得上的一话照常用汉化');
+    assert.ok((await ev(lines)).every(id => id === 'paired') && (await ev(lines)).length > 10, '仅汉化：对得上的一话照常用汉化');
     /* 5. 没配翻译 API：按 #2008 提示去配置，不偷偷退回别的翻译 */
     await ev(`localStorage.clear(); window.apiMissing = true; calls.length = 0; 1`);
     await ev('mount(0)');
@@ -1949,7 +1949,7 @@ test('本书译文：哔哩汉化对齐的话用汉化、对不齐的话整话 A
     await wait(400);
     assert.equal(await asked('1'), 1, '被拒一次就不再请求');
     found = await ev(lines);
-    assert.ok(found.length > 10 && found.every(id => id === 'linovelib'), 'API 不能用时这一话先显示对不齐的汉化：' + [...new Set(found)]);
+    assert.ok(found.length > 10 && found.every(id => id === 'paired'), 'API 不能用时这一话先显示对不齐的汉化：' + [...new Set(found)]);
     /* 改好密钥（设置页保存翻译设置时发 megulit:translation-settings-saved）：阅读页停在后台没卸载，回来要重新请求、出现 API 译文 */
     await ev(`window.apiRefused = null; dispatchEvent(new CustomEvent('megulit:translation-settings-saved')); 1`);
     await waitApi();
@@ -2059,14 +2059,14 @@ test('阅读设置（Aa）：一级一屏放下不用滚；原来的设置都还
     assert.equal(await ev(`[...document.querySelectorAll('[data-nwb-bi="mode"] button')].every(b => b.disabled)`), true, '只显示一种语言时「主次」用不到，灰掉');
 
     /* 旧设置迁移：含机翻的混排 → auto（对不齐的话整话 API），第一次打开说明一次；只用 MeguLit 翻译 → API；
-       本来就不要机翻的（只勾哔哩汉化、一个都没勾、fill 关了）→ 仅汉化：auto + 对不齐时不调 API */
+       本来就不要机翻的（只勾配对汉化、一个都没勾、fill 关了）→ 仅汉化：auto + 对不齐时不调 API */
     for (const [old, source, fallback, told] of [
-      [{ translators: ['linovelib', 'megulit'], fill: true, showSource: true, mode: 'priority' }, 'auto', true, true],
-      [{ translators: ['megulit', 'linovelib'], fill: true, mode: 'priority' }, 'megulit', true, true],
+      [{ translators: ['paired', 'megulit'], fill: true, showSource: true, mode: 'priority' }, 'auto', true, true],
+      [{ translators: ['megulit', 'paired'], fill: true, mode: 'priority' }, 'megulit', true, true],
       [{ translators: ['megulit'], fill: true }, 'megulit', true, false],
-      [{ translators: ['linovelib'], fill: true }, 'auto', false, false],
+      [{ translators: ['paired'], fill: true }, 'auto', false, false],
       [{ translators: [], fill: true }, 'auto', false, false],
-      [{ translators: ['linovelib', 'megulit'], fill: false }, 'auto', false, false],
+      [{ translators: ['paired', 'megulit'], fill: false }, 'auto', false, false],
       [{ fill: false }, 'auto', false, false],
     ]) {
       await ev(`book()?.closeDrawer(); window.toasts = []; localStorage.setItem('megulit-novel-web', ${JSON.stringify(JSON.stringify(old))}); 1`);

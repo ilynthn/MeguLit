@@ -10,7 +10,11 @@ const { randomUUID } = require('node:crypto');
 const { SecretStore } = require('../core/secrets.cjs');
 
 const books = ['opds', 'komga', 'lanraragi'];
-const games = ['alist', 'webdav', 'smb', 'http-index', 'site-index', 'website', 'searchgal'];
+const games = ['alist', 'webdav', 'smb', 'http-index', 'site-index', 'website', 'aggregate'];
+/* saved combined search connections carry this protocol name in profile.json and the vault; only list, save and load see it */
+const STORED_AGGREGATE = 'searchgal';
+const stored = protocol => protocol === 'aggregate' ? STORED_AGGREGATE : protocol;
+const named = protocol => protocol === STORED_AGGREGATE ? 'aggregate' : protocol;
 function siteSupported(address) {
   try { return !!require('./remote-games/site-index.cjs').resolve(address); } catch { return false; }
 }
@@ -31,8 +35,8 @@ function settings(value) {
     let url;
     try { url = new URL(address); } catch { throw error('ADDRESS'); }
     if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.hash) throw error('ADDRESS');
-    if (protocol === 'website' || protocol === 'searchgal') {
-      if (url.protocol !== 'https:' || (protocol === 'searchgal' && url.search)) throw error('ADDRESS');
+    if (protocol === 'website' || protocol === 'aggregate') {
+      if (url.protocol !== 'https:' || (protocol === 'aggregate' && url.search)) throw error('ADDRESS');
       if (auth !== 'none' || username || secret) throw error('AUTH');
     }
     if (protocol === 'http-index' && siteSupported(url.href)) throw error('SITEINDEX');
@@ -45,7 +49,7 @@ function settings(value) {
   if (!['none', 'basic', 'key'].includes(auth) || [username, secret].some(s => typeof s !== 'string' || /[\r\n\0]/.test(s)) ||
       (auth === 'basic' && (!username || username.includes(':'))) || (auth !== 'none' && !secret) ||
       (auth === 'key' && ['webdav', 'http-index'].includes(protocol))) throw error('AUTH');
-  const label = { website:{zh:'网站',ja:'ウェブサイト',en:'Website'}[value.locale || 'zh'], searchgal:'SearchGal', alist:'AList / OpenList', webdav:'WebDAV', smb:'SMB',
+  const label = { website:{zh:'网站',ja:'ウェブサイト',en:'Website'}[value.locale || 'zh'], aggregate:{zh:'聚合搜索',ja:'横断検索',en:'Combined search'}[value.locale || 'zh'], alist:'AList / OpenList', webdav:'WebDAV', smb:'SMB',
     'http-index':{zh:'HTTP 目录列表',ja:'HTTP ディレクトリ一覧',en:'HTTP directory listing'}[value.locale || 'zh'],
     'site-index':{zh:'网站文件索引',ja:'ウェブサイトのファイル一覧',en:'Website file index'}[value.locale || 'zh'] }[protocol];
   const fallback = label ? label+' · '+(protocol==='smb'?address.slice(2).split('\\')[0]:new URL(address).hostname) : protocol;
@@ -66,7 +70,7 @@ function list(root, protocols) {
   catch (e) { if (e.code === 'ENOENT') return []; throw error('LIBRARY'); }
   return entries.filter(item => item.isDirectory() && validId(item.name)).flatMap(item => {
     try {
-      const { name, protocol } = JSON.parse(fs.readFileSync(path.join(folder(root, item.name), 'profile.json')));
+      const profile = JSON.parse(fs.readFileSync(path.join(folder(root, item.name), 'profile.json'))), name = profile.name, protocol = named(profile.protocol);
       return !protocols || protocols.includes(protocol) ? [{ id: item.name, name, protocol }] : [];
     } catch { return []; }
   });
@@ -76,8 +80,8 @@ function save(root, input, crypt) {
   fs.mkdirSync(dir, { recursive: true });
   try {
     // Even the address may contain an access token. Only the user-chosen label and protocol are public locally.
-    vault(dir, root, crypt).set('connection', JSON.stringify(config));
-    fs.writeFileSync(path.join(dir, 'profile.json'), JSON.stringify({ name: config.name, protocol: config.protocol }));
+    vault(dir, root, crypt).set('connection', JSON.stringify({ ...config, protocol: stored(config.protocol) }));
+    fs.writeFileSync(path.join(dir, 'profile.json'), JSON.stringify({ name: config.name, protocol: stored(config.protocol) }));
   } catch {
     fs.rmSync(dir, { recursive: true, force: true }); throw error('VAULT');
   }
@@ -87,7 +91,7 @@ function load(root, id, crypt) {
   const dir = folder(root, id);
   if (!fs.existsSync(path.join(dir, 'profile.json'))) throw error('LIBRARY');
   try {
-    const saved = JSON.parse(Object.fromEntries(vault(dir, root, crypt).entries()).connection);
+    const raw = JSON.parse(Object.fromEntries(vault(dir, root, crypt).entries()).connection), saved = { ...raw, protocol: named(raw.protocol) };
     // A saved HTTPS bookmark remains removable even when its optional index is unavailable.
     if (saved.protocol === 'site-index' && !siteSupported(saved.address)) return settings({ ...saved, protocol:'website' });
     return settings(saved);
@@ -130,7 +134,7 @@ function hasUrlCredential(url, protocol) {
   return /\/(?:api\/opds|opds\/v\d+\/key)\/[^/]+/i.test(pathname);
 }
 
-// A public download site has no account to get wrong: it refused the request, or it is busy.
+// A public site has no account to get wrong: it refused the request, or it is busy.
 function refusal(status, publicSite) {
   if (publicSite) return [401, 403].includes(status) ? 'REFUSED' : [429, 503].includes(status) ? 'BUSY' : 'RESPONSE';
   return [401, 403, 429].includes(status) ? 'AUTH' : 'RESPONSE';

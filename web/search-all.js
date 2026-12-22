@@ -8,7 +8,7 @@
    A provider: { id, kind:'games' | 'books', name, search(query, { api, invoke, locale, signal, emit, progress }) }
      emit(groups)            site groups as they arrive: [{ name, tags, items:[{ name, url, direct } | { name, libraryId, path }], error }]
      progress(done, total)   optional, for a source that knows how far it is
-     throw                   the source failed; an Error with .problem carries a SearchGal problem code
+     throw                   the source failed; an Error with .problem carries a combined-search problem code
    registerSearchProvider adds one (a module that offers a new source, e.g. sites driven in a background browser, calls it once
    when it loads); a runner made afterwards includes it. */
 import { aggregateSearch } from './remote-aggregate.js';
@@ -21,15 +21,15 @@ export function registerSearchProvider(provider) {
 }
 export const searchProviders = kinds => providers.filter(p => !kinds || [].concat(kinds).includes(p.kind));
 
-/* SearchGal: every site it indexes, batch by batch */
-registerSearchProvider({ id:'searchgal', kind:'games', name:'SearchGal', search:async (query, { api, signal, emit, progress }) => {
+/* the combined search service the user configured: every site it indexes, batch by batch */
+registerSearchProvider({ id:'aggregate', kind:'games', name:{ zh:'聚合搜索', en:'Combined search', ja:'横断検索' }, search:async (query, { api, signal, emit, progress }) => {
   const runner = aggregateSearch(api);
   signal.addEventListener('abort', () => runner.cancel(), { once:true });
   let error = null;
   await runner.start(query, page => { progress?.(page.completed || 0, page.total || 0); emit(page.groups || []); if (page.done && page.error) error = page.error; });
-  if (error) throw Object.assign(Error('SEARCHGAL'), { problem:error });
+  if (error) throw Object.assign(Error('AGGREGATE'), { problem:error });
 } });
-/* the download sites connected in the 外部网站 window (site file index); nothing to do before the third-party notice was accepted */
+/* the list entries connected in the 外部网站 window (site file index); nothing to do before the local list notice was accepted */
 registerSearchProvider({ id:'site-index', kind:'games', name:null, search:async (query, { api, signal, emit }) => {
   const call = params => api('remote_game_library', { operation:'search', ...params });
   let page;

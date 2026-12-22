@@ -12,13 +12,14 @@ const { simplify } = require('../forms.cjs');
 const storage = require('./storage.cjs');
 const bookSite = require('./book-site.cjs');
 const catalog = require('./preset-catalog.cjs');
+const siteCode = require('../../site-code.cjs');
 const consent = root => path.join(root, 'data', 'novel-preset-consent');
 const consentVersion = '4';
 const accepted = root => {
   try { return fs.readFileSync(consent(root), 'utf8') === consentVersion; } catch { return false; }
 };
 
-// 和下载站清单一起随应用更新。每次打开重读，站点撤下后已发出的目录引用也失效。
+// 内置清单随应用更新，其余来自作品来源清单（source-config.cjs）。每次打开重读，条目撤下后已发出的目录引用也失效。
 function sites() {
   return JSON.parse(fs.readFileSync(path.join(__dirname, 'presets.json'), 'utf8')).concat(require('../../source-config.cjs').current.books).flatMap(({ languages, ...site }) =>
     (languages || [site.language]).map(language => ({ ...site, language, key: site.id + '-' + language,
@@ -28,9 +29,12 @@ function sites() {
 const tickets = new Map();
 const verdicts = new Map();
 const identity = (root, site, item) => JSON.stringify([root, site.key, item.series, item.id, item.first]);
-const serial = site => ['syosetu', 'novelia'].includes(site.id);
+/* 本机组件的读取器可以声明：serial 按日文原文作品号取的连载、workId 按作品号对应的漫画、traditional 书名是繁体、
+   volumes 按卷列出 */
+const declared = (site, flag) => Boolean(siteCode.reader('books', site.id)?.[flag]);
+const serial = site => site.id === 'syosetu' || declared(site, 'serial');
 function provenance(site, item) {
-  return { source: site.id, series: item.series, workId: ['bestdori', 'pepper'].includes(site.id) ? item.id : undefined,
+  return { source: site.id, series: item.series, workId: site.id === 'pepper' || declared(site, 'workId') ? item.id : undefined,
     ncode: serial(site) ? item.id : undefined, first: item.first };
 }
 function offer(root, site, item, partner = '') {
@@ -38,7 +42,7 @@ function offer(root, site, item, partner = '') {
   const info = { title, author, episodes: item.first || episodes, pages, detail: item.detail, source: site.name, language: site.language,
     variant: editions.variantOf({ language: site.language, title, author, intro: item.detail }), first: item.first, release: editions.release({ title, preset: provenance(site, item) }),
     sourceId: site.id,
-    format: site.format || (site.kind === 'comic' ? 'cbz' : 'txt'), machine: site.machine };
+    format: site.format || (site.kind === 'comic' ? 'cbz' : 'txt'), machine: site.machine, ...declared(site, 'volumes') && { volumes: true } };
   if (!item.id && series) return { ...info, series };
   const id = randomUUID();
   tickets.set(id, { root, site, item, partner });
@@ -112,7 +116,7 @@ async function find(ctx, anchor) {
     // 检索保留原文（例如「の」），归一化后的 key 只用于本机核对
     const queries = serial(site) && book.preset?.ncode ? [book.preset.ncode] :
       [...new Set(names(book).map(n => kind === 'comic' ?
-        comic.comicTitle(n, { keepName: true, traditional: site.id === 'baozimh' }).name : editions.label(n).name).filter(Boolean))].slice(0, 3);
+        comic.comicTitle(n, { keepName: true, traditional: declared(site, 'traditional') }).name : editions.label(n).name).filter(Boolean))].slice(0, 3);
     const own = book.preset?.source === site.id ? book.preset : null;
     const ref = kind === 'comic' ? { ...comic.comicTitle(book.title), series: own?.series, workId: own?.workId } : { author: book.author };
     for (const query of ref.series || ref.workId ? [queries[0] || ''] : queries) {
@@ -154,8 +158,11 @@ async function dispatch(request, ctx) {
   }
   if (request.operation === 'status') {
     const anchor = request.id && local(ctx, request.id);
-    return { accepted: accepted(root), sites: sites().map(({ key, name, language, kind, machine }) =>
-      ({ key, name, language, kind, machine })), book: anchor ? { title: anchor.book.title, language: anchor.language, kind: anchor.kind } : null };
+    return { accepted: accepted(root), sites: sites().map(site =>
+      ({ key: site.key, name: site.name, language: site.language, kind: site.kind, machine: site.machine, ...declared(site, 'volumes') && { volumes: true } })),
+      /* the local lists and reader components left out (source-config.cjs): the browse dialog names them, as the game entries do */
+      problems: require('../../source-config.cjs').current.packProblems.map(({ file, error }) => ({ file, error })),
+      book: anchor ? { title: anchor.book.title, language: anchor.language, kind: anchor.kind } : null };
   }
   if (!accepted(root)) throw Error('NOVEL_CONSENT_REQUIRED');
   if (request.operation === 'find') {

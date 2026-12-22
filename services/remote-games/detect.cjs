@@ -7,7 +7,7 @@ const {provider}=require('./providers.cjs');
 async function detect(service,request) {
   /* a site read through the built-in browser gets no overall limit: its reads wait their turn in the one background session
      (a 聚合搜索 just before keeps it busy for a while) and may pop a check window, and each read is already bounded
-     (site-browser.cjs). The old 20 s counted that wait, ran out before the site was even asked and read as 连不上服务器 (12-19 店主：kungal) */
+     (site-browser.cjs). The old 20 s counted that wait, ran out before the site was even asked and read as 连不上服务器 (12-19 店主) */
   const test=async (protocol,address,overrides={},{browser=false}={})=>{
     const config=service.authorize(settings({...request,protocol,address,...overrides}));
     const source=await service.open(config,browser?undefined:AbortSignal.timeout(20000));
@@ -15,10 +15,10 @@ async function detect(service,request) {
     return config;
   };
   let address=String(request.address||'').trim();
-  if (request.protocol==='website' || request.protocol==='searchgal') {
+  if (request.protocol==='website' || request.protocol==='aggregate') {
     if (/^[\w.-]+(?::\d+)?(?:\/|$)/.test(address)) address='https://'+address;
     const config=settings({...request,address});
-    if (config.protocol==='searchgal' && !service.sites.accepted()) throw error('CONSENT');
+    if (config.protocol==='aggregate' && !service.sites.accepted()) throw error('CONSENT');
     return config;
   }
   if (address.startsWith('\\\\')) return test('smb',address);

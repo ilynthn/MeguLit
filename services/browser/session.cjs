@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* MeguLit 的内置浏览器会话：用户电脑上的 Edge / Chrome，带 MeguLit 自己的配置目录，经调试管道（CDP）驱动。书架的网页书源
-   （services/novel/source/website-catalog.cjs）和游戏库的下载站（services/browser/site-browser.cjs）都只经这里启动和
+/* MeguLit 的内置浏览器会话：用户电脑上的 Edge / Chrome，带 MeguLit 自己的配置目录，经调试管道（CDP）驱动。书架的网站来源
+   （services/novel/source/website-catalog.cjs）和游戏库的清单入口（services/browser/site-browser.cjs）都只经这里启动和
    操作它，不各自实现。默认在后台无窗口运行；visible 时是一个窗口，app 时窗口没有地址栏和标签栏，看起来是 MeguLit 的验证弹窗。
-   错误码沿用书源最早的 NOVEL_WEBSITE_BROWSER_*，书架界面按它们说明原因。 */
+   错误码是 NOVEL_WEBSITE_BROWSER_*，书架界面按它们说明原因。 */
 
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
 /* Cloudflare's checks run in their own frames, which a per-page override does not reach: a hidden session that says
-   HeadlessChrome anywhere is stopped (touchgal, 2026-12-14). The browser's real User-Agent, read once per program, goes on its
+   HeadlessChrome anywhere is stopped (seen 2026-12-14). The browser's real User-Agent, read once per program, goes on its
    command line instead. */
 const agents = new Map();
 async function headlessAgent(binary, args) {

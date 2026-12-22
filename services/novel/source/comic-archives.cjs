@@ -24,22 +24,6 @@ async function twi4(site, get, query, page, anchor) {
   return anchor.chapter != null ? { items: items.filter(r => r.chapter === anchor.chapter) } : filter(items, '', page);
 }
 
-async function bestdori(site, get, query, page, anchor) {
-  const data = await get(site.api + '/api/comics/all.5.json');
-  const rows = [];
-  for (const row of Object.values(data)) {
-    const id = row.assetBundleName;
-    if (!/^comic_(?:fourframe_)?\d+$/.test(id) || !row.title[0]) continue;
-    const lang = site.language === 'ja' ? 0 : 3;
-    if (!row.title[lang] || !row.publicStartAt[lang] || Number(row.publicStartAt[lang]) > Date.now()) continue;
-    const frame = id.startsWith('comic_fourframe') ? 'fourframe' : 'singleframe';
-    const title = row.title[lang];
-    rows.push({ id, title, aliases: row.title.filter(Boolean), pages: 1,
-      image: site.api + '/assets/' + (lang ? 'cn' : 'jp') + '/comic/comic_' + frame + '/' + id + '_rip/' + id + '.png' });
-  }
-  return filter(rows, query, page, anchor);
-}
-
 const locale = site => site.language === 'ja' ? 'ja' : 'cn';
 async function pepper(site, get, query, page, anchor) {
   const html = await get(site.api + '/' + locale(site) + '/webcomics/peppercarrot.html', 'text');
@@ -53,7 +37,6 @@ async function pepper(site, get, query, page, anchor) {
 }
 
 async function images(site, item, get) {
-  if (site.id === 'bestdori') return [item.image];
   if (site.id === 'twi4') {
     const html = await get(site.api + item.series + '/' + item.id + '.html', 'text');
     const rows = [...html.matchAll(/<img\b[^>]*src="\/comics\/twi4\/([\w-]+)\/works\/([\w.-]+\.(?:jpg|png|webp))"/gi)];
@@ -67,4 +50,4 @@ async function images(site, item, get) {
     site.api + '/0_sources/' + item.id + '/low-res/' + m[2]))];
 }
 
-module.exports = { twi4, bestdori, pepper, images };
+module.exports = { twi4, pepper, images };

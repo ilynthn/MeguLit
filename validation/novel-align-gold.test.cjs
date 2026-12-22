@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 网文日中对照的金标准：無職転生 - 異世界行ったら本気だす -（无职转生）第十一話、第十二話（成为小说家吧网络版 ↔ 哔哩轻小说书籍版译文），
+/* 网文日中对照的金标准：無職転生 - 異世界行ったら本気だす -（无职转生）第十一話、第十二話（成为小说家吧网络版 ↔ 中文配对来源书籍版译文），
    人工逐句标注的「日文第几句 ↔ 中文第几句」。夹具（validation/fixtures/novel-align）只存对齐用的线索，不存正文。
    评测脚本和指标的算法见 tools/novel-align-eval.cjs（node tools/novel-align-eval.cjs 直接出这里用的数字）。
 

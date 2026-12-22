@@ -57,7 +57,7 @@ export function bindNovelOnline(detail, { book, api, esc, locale, isCurrent, onC
     douban: t.douban, 'bilibili-manga': t.manga, weread: t.weread, local: t.local };
   const reviewId = 'book-' + book.id;
   const world = {};
-  /* 站名跟着界面语言写（和书源、发现页同一个叫法）；读書メーター等没有通行译名的照原名 */
+  /* 站名跟着界面语言写（和来源、发现页同一个叫法）；读書メーター等没有通行译名的照原名 */
   const worldNames = { syosetu: t.syosetu, bookmeter: '読書メーター', myanimelist: 'MyAnimeList', anilist: 'AniList' };
   let currentBook = book;
   const reviewApi = (action, args) => action === 'game_reviews' ?

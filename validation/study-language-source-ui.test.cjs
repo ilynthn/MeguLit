@@ -120,7 +120,7 @@ test('study source decisions stay tied to the current language, search and trans
   } finally { await d.close(); }
 });
 
-test('launch dialog: a missing study language, the download sites, two confirmations, five steps and the trial', { skip: !hasEdge && 'Edge unavailable', timeout: 300000 }, async () => {
+test('launch dialog: a missing study language, the list entries, two confirmations, five steps and the trial', { skip: !hasEdge && 'Edge unavailable', timeout: 300000 }, async () => {
   const { openDemo, sleep } = require('../tools/readme-shots/lib.cjs');
   const calls = [], st = { source: null, model: null };
   const inventory = { languages: [], scriptLanguages: ['ja'], current: 'ja', edition: 'siglus:' + 'a'.repeat(64) };
@@ -128,7 +128,7 @@ test('launch dialog: a missing study language, the download sites, two confirmat
     launch_options: async (req, real) => ({ ...(await real()), saved: { mode: 'learn', languages: ['en', 'ja'] }, ask: true, inventory }),
     language_source: async req => { calls.push(['language_source', req]); return st.source(req); },
     study_model: async req => { calls.push(['study_model', req]); return st.model(req); },
-    remote_game_library: async (req, real) => req.operation === 'sites' ? { accepted: true, sites: [{ id: 'shinnku', hosts: ['files-a.invalid'] }] } : real()
+    remote_game_library: async (req, real) => req.operation === 'sites' ? { accepted: true, sites: [{ id: 'files-a', hosts: ['files-a.invalid'] }] } : real()
   };
   const d = await openDemo({ fixtures, keepDialogs: true });
   const until = async (js, ms = 20000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await d.evaluate(js).catch(() => false)) return; await sleep(150); } throw new Error('timed out waiting for ' + js); };
@@ -152,18 +152,18 @@ test('launch dialog: a missing study language, the download sites, two confirmat
     let r = await region();
     assert.equal(r.view, 'notice');
     assert.match(r.text, /游戏文件夹里没有英语剧本/);
-    assert.deepEqual(r.buttons, ['去下载站找', '用我的翻译设置试译']);
+    assert.deepEqual(r.buttons, ['去清单入口找', '用我的翻译设置试译']);
     await sleep(800);
     assert.deepEqual(ops(), []);
 
     /* candidates: site, patch or package, size; the first confirmation says the space */
     let status = job({ status: 'downloading', step: 'download', received: 80 * MB });
-    st.source = req => req.operation === 'search' ? { status: 'available', partial: true, candidates: [{ title: 'English Patch v1.2', language: 'en', site: 'shinnku', size: 186 * MB, source: 'patch', token: 'c1', verified: false }] }
+    st.source = req => req.operation === 'search' ? { status: 'available', partial: true, candidates: [{ title: 'English Patch v1.2', language: 'en', site: 'files-a', size: 186 * MB, source: 'patch', token: 'c1', verified: false }] }
       : req.operation === 'download' ? job({ status: 'downloading', step: 'download' }) : req.operation === 'delete' ? { status: 'cleaned' } : status;
     await click('[data-ss=search]');
     await until(`document.querySelector('[data-study-source]').dataset.view==='results'`);
     r = await region();
-    assert.match(r.text, /files-a\.invalid/); assert.match(r.text, /补丁/); assert.match(r.text, /186 MB/); assert.match(r.text, /有的下载站没有连上/);
+    assert.match(r.text, /files-a\.invalid/); assert.match(r.text, /补丁/); assert.match(r.text, /186 MB/); assert.match(r.text, /有的入口没有连上/);
     await click('[data-ss=confirm]');
     r = await region();
     assert.equal(r.view, 'confirm');
@@ -194,7 +194,7 @@ test('launch dialog: a missing study language, the download sites, two confirmat
 
     /* a failure names the step it stopped at and where the files are */
     await open();
-    st.source = req => req.operation === 'search' ? { status: 'available', candidates: [{ title: 'Pack', language: 'en', site: 'shinnku', size: 3 * 1024 * MB, source: 'edition', token: 'c2' }] }
+    st.source = req => req.operation === 'search' ? { status: 'available', candidates: [{ title: 'Pack', language: 'en', site: 'files-a', size: 3 * 1024 * MB, source: 'edition', token: 'c2' }] }
       : req.operation === 'download' ? job({ status: 'downloading', step: 'download' }) : job({ status: 'failed', step: 'verify', reason: 'coverage', received: 3 * 1024 * MB });
     await click('[data-ss=search]');
     await until(`document.querySelector('[data-study-source]').dataset.view==='results'`);
@@ -237,7 +237,7 @@ test('launch dialog: a missing study language, the download sites, two confirmat
 
     /* the contract of #2390, state by state */
     const view = () => d.evaluate(`document.querySelector('[data-study-source]').dataset.view`);
-    const offer = { status: 'available', candidates: [{ title: 'English Patch', language: 'en', site: 'shinnku', size: 186 * MB, source: 'patch', token: 'c3' }] };
+    const offer = { status: 'available', candidates: [{ title: 'English Patch', language: 'en', site: 'files-a', size: 186 * MB, source: 'patch', token: 'c3' }] };
     const toConfirm = async () => { await click('[data-ss=search]'); await until(`document.querySelector('[data-study-source]').dataset.view==='results'`); await click('[data-ss=confirm]'); };
 
     /* checking arrives as an event while the search runs; a slower earlier reply never paints over a newer search */
@@ -293,14 +293,14 @@ test('launch dialog: a missing study language, the download sites, two confirmat
     Object.assign(inventory, { current: null, scriptLanguages: [] });
     await open();
     r = await region();
-    assert.deepEqual(r.buttons, ['去下载站找 · 英语','去下载站找 · 日语']);
+    assert.deepEqual(r.buttons, ['去清单入口找 · 英语','去清单入口找 · 日语']);
     assert.match(r.text, /还没认出游戏原文是哪种语言/);
     const requested = [];
     st.source = req => { requested.push([req.operation,req.language]); return {status:'local'}; };
     await click('[data-ss=other]');
     await until(`document.querySelector('[data-study-source]').dataset.view==='ready'`);
     await click('[data-ss=done]');
-    assert.deepEqual((await region()).buttons,['去下载站找']);
+    assert.deepEqual((await region()).buttons,['去清单入口找']);
     assert.deepEqual(requested,[['search','ja']]);
     await click('[data-ss=search]');
     await until(`document.querySelector('[data-study-source]').dataset.view==='ready'`);

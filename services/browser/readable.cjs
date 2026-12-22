@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 网页读成 MeguLit 自己的界面要的东西（2026-12-15 店主：书架的网页也做成 shinnku 那样直接浏览，不显示网页）。
+/* 网页读成 MeguLit 自己的界面要的东西（2026-12-15 店主：书架的网页也做成游戏库目录那样直接浏览，不显示网页）。
    在后台浏览器会话里对已经打开的页面运行（site-browser.cjs read），只读不改页面，返回：
    - text：正文段落（阅读模式式提取：正文最密、链接最少的那一块；<br> 分段的网文站也算）；
    - links：目录（同一块里链接地址形状相同、数量最多的那一组：章节目录、作品列表）；
@@ -97,7 +97,7 @@ const READ = `(() => {
   const prev = pick('prev', /^(?:前へ|前の?(?:話|ページ|章|エピソード)|上一[章页頁节節话話]|上[章页頁]|prev(?:ious)?(?: (?:chapter|page|episode))?|[«‹←]|<<)$|^[<«‹←]?\\s*(?:前へ|上一[章页頁])$/i);
   const toc = pick('contents', /^(?:目次|目录|目錄|章节目录|章節目錄|返回目录|返回目錄|contents|table of contents|index)$/i);
 
-  /* 电子书文件（EPUB / PDF）的链接：网页书源可以直接下载进书架 */
+  /* 电子书文件（EPUB / PDF）的链接：网站来源可以直接下载进书架 */
   const files = [];
   for (const a of document.querySelectorAll('a[href]')) {
     const href = absolute(a.getAttribute('href'));

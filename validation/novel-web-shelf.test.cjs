@@ -3,7 +3,7 @@
 require('./helpers/source-fixture.cjs');
 /* 2026-12-04 实测：网文读过以后只进「最近读过」，加不进书架，书架仍是 0 本。
    这里走文库服务的真实动作：加入书架 → 书架列出这本书（来源、话数、分类）→ 存进度 → 连载更新后话数跟上 → 移出书架。
-   书源页面用 fixtures/novel-web/ 里录下来的（本好きの下剋上，n4830bu），不连网。 */
+   来源页面用 fixtures/novel-web/ 里录下来的（本好きの下剋上，n4830bu），不连网。 */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -21,9 +21,6 @@ const listed = JSON.parse(read('syosetu-api-search.json'));
 listed.splice(1, 0, { ncode: 'N4830BU', title: '本好きの下剋上　～司書になるためには手段を選んでいられません～', writer: '香月　美夜',
   story: '本がなければ作ればいい。', general_all_no: 677, end: 0, noveltype: 1 });
 const PAGES = {
-  [`https://www.novels-a.invalid/authorarticle/${encodeURIComponent('香月美夜')}.html`]: 'linovelib-author.html',
-  'https://www.novels-a.invalid/novel/73.html': 'linovelib-book-73.html',
-  'https://www.novels-a.invalid/novel/73/catalog': 'linovelib-catalog-73.html',
 };
 
 function fixture(t) {
@@ -34,7 +31,7 @@ function fixture(t) {
   const transport = async url => url.startsWith('https://api.syosetu.com/') ? { status: 200, body: JSON.stringify(listed) }
     : url === 'https://ncode.syosetu.com/n4830bu/' ? { status: 200, body: site.toc }
     : PAGES[url] ? { status: 200, body: read(PAGES[url]) } : { status: 404, body: 'not found' };
-  /* ttl 0：每次都读「书源」，连载更新后的目录才看得到 */
+  /* ttl 0：每次都读「来源」，连载更新后的目录才看得到 */
   const fetcher = createFetcher({ transport, sleep: async () => {} });
   const get = fetcher.get;
   fetcher.get = (url, options) => get(url, { ...options, ttl: 0 });
@@ -83,7 +80,7 @@ test('书架上的网文记阅读进度；连载更新后话数跟上；可以�
   assert.equal(read.progress.chapterIdx, 2);
   assert.ok(Math.abs(read.progress.percent - 3 / before) < 1e-9);
 
-  /* 书源多了一话：下次读到目录时书架跟上，进度不丢 */
+  /* 来源多了一话：下次读到目录时书架跟上，进度不丢 */
   site.toc = toc.replace(/(<div class="p-eplist__sublist">)/, `<div class="p-eplist__sublist">
 <a href="/n4830bu/9999/" class="p-eplist__subtitle">新しく公開された話</a></div>$1`);
   const work = await call('novel_web_work', { id: 'n4830bu' });
@@ -122,14 +119,4 @@ test('桌面端的动作白名单放行加入书架', () => {
   assert.ok(bridge.includes("case 'novel_web_shelf':"));
 });
 
-/* 2026-12-06 作品页先画目录再找中文版：pair:false 只读成为小说家吧的目录，不去哔哩轻小说 */
-test('novel_web_work with pair:false returns the contents first and leaves the Chinese edition for the second call', async t => {
-  const { call } = fixture(t);
-  const first = await call('novel_web_work', { id: 'n4830bu', pair: false });
-  assert.equal(first.pairing, true);
-  assert.equal(first.zh, null);
-  assert.ok(first.ja.chapters.length > 0);
-  const full = await call('novel_web_work', { id: 'n4830bu' });
-  assert.equal(full.pairing, undefined);
-  assert.equal(full.zh?.id, '73', '第二次照常配上中文版');
-});
+/* 2026-12-06 作品页先画目录再找中文版：pair:false 只读成为小说家吧的目录，不去中文配对来源 */

@@ -3,7 +3,7 @@
 /* 2026-12-12 online-acquire audit U3 U4 U5 U7 (a player was told to click 日文恢复 and could not find it: the same action had three
    names). One name everywhere — 换成日文 / Switch to Japanese / 日本語版へ — on the game page button, the window title, the tool and the
    launch hints; the read-only pairing import and the locale launch no longer sound like it; the Steam note shows only for Steam
-   releases; the hard-coded site names are gone (the 自动获取日文数据 card lists the download sites as buttons). */
+   releases; the hard-coded site names are gone (the 自动获取日文数据 card lists the list entries as buttons). */
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
 const web = f => fs.readFileSync(path.join(__dirname, '..', 'web', f), 'utf8');
 

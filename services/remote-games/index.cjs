@@ -10,10 +10,10 @@ const { Sites } = require('./sites.cjs');
 const { SiteBrowser } = require('../browser/site-browser.cjs');
 
 class RemoteGames {
-  constructor(root, { crypt, onAdded, open = provider, openSite, searchgal, browser } = {}) {
-    this.root = root; this.crypt = crypt; this.open = open; this.pages = new Map(); this.searchgal = searchgal;
+  constructor(root, { crypt, onAdded, open = provider, openSite, combinedSearch, browser } = {}) {
+    this.root = root; this.crypt = crypt; this.open = open; this.pages = new Map(); this.combinedSearch = combinedSearch;
     this.sources = require('../source-config.cjs').current;
-    /* the built-in browser every download site goes through (site-browser.cjs): never the system browser */
+    /* the built-in browser every list entry opens in (site-browser.cjs): never the system browser */
     this.browser = browser || new SiteBrowser(root, { folder:() => require('node:path').join(this.downloads.destination, '.megulit-browser'),
       onCapture:capture => this.downloads.adopt(capture), locale:() => this.locale || 'zh', fail:connections.error });
     this.sites = new Sites(root, { open:openSite || (url => this.browser.browse(url)) });
@@ -39,7 +39,7 @@ class RemoteGames {
       if (request.cursor) throw connections.error('EXPIRED');
       const parent = remotePath(request.path || '/'), query = String(request.query || '').trim().slice(0,300);
       const config = this.config(request.libraryId);
-      if (['website','searchgal'].includes(config.protocol)) throw connections.error('ADDRESS');
+      if (['website','aggregate'].includes(config.protocol)) throw connections.error('ADDRESS');
       const source = await this.open(config);
       page = { site:!!source.site, libraryId:request.libraryId, rows:browse(source,parent,query), at:Date.now() };
       if (this.pages.size >= 50) this.pages.delete(this.pages.keys().next().value);
@@ -109,7 +109,7 @@ class RemoteGames {
       if (operation === 'hide_site') return this.sites.hide(request.site);
       if (operation === 'set_sources') return require('../source-config.cjs').save(this.root, request.text);
       if (operation === 'sites') {
-        const configured = !!(this.searchgal || this.sources.search || connections.list(this.root,['searchgal']).length);
+        const configured = !!(this.combinedSearch || this.sources.search || connections.list(this.root,['aggregate']).length);
         return { ...this.sites.state(), configured };
       }
       if (operation === 'sites_consent') {
@@ -131,16 +131,16 @@ class RemoteGames {
       if (['pause','resume','dismiss'].includes(operation)) return await this.downloads.action(request.id,operation,request.password);
       if (operation === 'test' || operation === 'save') {
         const config=await require('./detect.cjs').detect(this,request);
-        if (operation==='save' && config.protocol==='searchgal' && connections.list(this.root,['searchgal']).length) throw connections.error('DUPLICATE');
+        if (operation==='save' && config.protocol==='aggregate' && connections.list(this.root,['aggregate']).length) throw connections.error('DUPLICATE');
         return operation==='save'?connections.save(this.root,config,this.crypt):{connected:true,protocol:config.protocol};
       }
       if (operation==='search') return await require('./search.cjs').search(this,request);
-      if (/^aggregate_(search|cancel|download|fetch)$/.test(operation)) return await require('./searchgal.cjs').handle(this,request);
+      if (/^aggregate_(search|cancel|download|fetch)$/.test(operation)) return await require('./aggregate.cjs').handle(this,request);
       if (operation==='detail') return await require('./search.cjs').detail(this,libraryId,request.path);
       if (operation === 'browse') return await this.page(request);
       const config = operation==='remove'?connections.load(this.root,libraryId,this.crypt):this.config(libraryId);
       if (!connections.games.includes(config.protocol)) throw connections.error('LIBRARY');
-      if (operation !== 'remove' && ['website','searchgal'].includes(config.protocol)) throw connections.error('ADDRESS');
+      if (operation !== 'remove' && ['website','aggregate'].includes(config.protocol)) throw connections.error('ADDRESS');
       if (operation === 'http_origin' && config.protocol !== 'smb') return { origin:new URL(config.address).origin };
       if (operation === 'allow_http') {
         connections.allowHttp(this.root,libraryId,request.origin,this.crypt);
@@ -159,7 +159,7 @@ class RemoteGames {
         }
         for (const [id,page] of this.pages) if (page.libraryId === libraryId) this.pages.delete(id);
         connections.remove(this.root,libraryId);
-        if (config.protocol==='searchgal') this.resetAggregate(); return { removed:true };
+        if (config.protocol==='aggregate') this.resetAggregate(); return { removed:true };
       }
       throw connections.error('FORMAT');
     } catch (e) { throw /^HOSTED_[A-Z]+$/.test(e.message) ? e : connections.error('NETWORK'); }

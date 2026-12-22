@@ -37,12 +37,24 @@ const heading = (line, previousBlank, index) => {
   return ZH_HEADINGS.some(pattern => pattern.test(text)) || looksLikeHeading(line, previousBlank, index);
 };
 
-/* 下载站、录入组留在文件里的话：网址、出处声明、「请在 24 小时内删除」之类，不是正文。只看短行：正文里长长的一段碰巧带上这些词的不动 */
-const BOILERPLATE = /https?:\/\/|www\.[a-z0-9-]+\.[a-z]{2,}|本文来自|本书来自|更多精彩|TXT\s*(?:手机)?电子书|电子书下载|轻之国度|輕之國度|lightnovel\.(?:cn|us)|wenku8|轻小说文库|輕小說文庫|仅供.{0,10}(?:学习|试阅|交流)|僅供.{0,10}(?:學習|試閱|交流)|24\s*小时内删除|24\s*小時內刪除|禁[作止]商业|不负担任何责任|^(?:录入|錄入|图源|圖源|扫图|掃圖|修图|修圖|翻译|翻譯|校对|校對|润色|潤色|发布|發布|转自|轉自)\s*[:：]/i;
+/* 转载方、录入组留在文件里的话：网址、出处声明、「请在 24 小时内删除」之类，不是正文。只看短行：正文里长长的一段碰巧带上这些词的不动。
+   本机签名组件还可以补充它那些来源特有的出处声明（site-code.cjs noise()） */
+const BOILERPLATE = /https?:\/\/|www\.[a-z0-9-]+\.[a-z]{2,}|本文来自|本书来自|更多精彩|TXT\s*(?:手机)?电子书|电子书下载|仅供.{0,10}(?:学习|试阅|交流)|僅供.{0,10}(?:學習|試閱|交流)|24\s*小时内删除|24\s*小時內刪除|禁[作止]商业|不负担任何责任|^(?:录入|錄入|图源|圖源|扫图|掃圖|修图|修圖|翻译|翻譯|校对|校對|润色|潤色|发布|發布|转自|轉自)\s*[:：]/i;
 /* 网页另存带下来的翻页条：整行只有「上一章 目录 下一章」这类词 */
 const NAVIGATION = /^(?:(?:上一?[章页頁话話节節篇]|下一?[章页頁话話节節篇]|返回(?:目录|目錄|书页|書頁|首页|首頁|顶部|頂部)?|目录|目錄|首页|首頁|[+＋]?书签|[+＋]?書籤|加入书[签架]|加入書[籤架]|推荐本书|推薦本書|点赞|點贊|投票|举报|舉報)[\s　|｜·>＞<＜←→«»-]*)+$/;
 /* 零宽字符、BOM 之类看不见的格式符（Unicode Cf）去掉 */
-const clean = lines => lines.map(line => String(line).replace(/\p{Cf}/gu, '').trim()).filter(line => line && !(line.length <= 80 && BOILERPLATE.test(line)) && !NAVIGATION.test(line));
+const noiseCache = new Map();
+function packNoise() {
+  const list = require('../site-code.cjs').noise();
+  const key = list.join('\n');
+  if (!noiseCache.has(key)) noiseCache.set(key, list.length ? new RegExp(list.map(source => '(?:' + source + ')').join('|'), 'i') : null);
+  return noiseCache.get(key);
+}
+const clean = lines => {
+  const extra = packNoise();
+  return lines.map(line => String(line).replace(/\p{Cf}/gu, '').trim())
+    .filter(line => line && !(line.length <= 80 && (BOILERPLATE.test(line) || extra?.test(line))) && !NAVIGATION.test(line));
+};
 const SENTENCE = /[。！？!?…」』]/;
 const sizeOf = chapter => chapter.blocks.reduce((sum, block) => sum + block.text.length, 0);
 
@@ -140,8 +152,8 @@ function decodeHtml(bytes) {
   return decodeText(bytes);
 }
 const MARK = '\u0001';
-/* 页面上不显示的字不是正文。哔哩轻小说每页混着二十段藏起来的重复段落（和网文对照取页面时一样，见 webnovel/linovelib.cjs），
-   藏法是一条样式规则 #TextContent p[data-k…]{position:absolute;transform:scale(0)}；浏览器「另存为单个文件」会把这条规则一起存下来。
+/* 页面上不显示的字不是正文。有的网页每页混着二十来段藏起来的重复段落（和网文对照取页面时一样），
+   藏法是一条样式规则，例如 p[data-k…]{position:absolute;transform:scale(0)}；浏览器「另存为单个文件」会把这条规则一起存下来。
    这里只认写死的规则：不在 @media 之类条件里，选择器最后一节是 标签[属性] / 标签.类 / 标签#id，前面只有标签名和 #id（不看 :hover、祖先的类这些会变的状态） */
 const HIDES = /(?:^|[;{\s])(?:display\s*:\s*none|visibility\s*:\s*hidden|transform\s*:\s*scale\(\s*0(?:\s*,\s*0)?\s*\)|font-size\s*:\s*0(?:px|em|rem|%)?|opacity\s*:\s*0(?:\.0+)?)\s*(?:!important\s*)?(?:;|$)/i;
 /* 只动这几种装字的元素，先里后外（段落里藏着的一小截先去掉，再看段落本身） */
