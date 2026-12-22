@@ -1192,10 +1192,14 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
   /* 从当前位置（书本 / 文档：这一页第一块；瀑布流：第一块可见的）往后要翻的段，按话分组 */
   function wantedRows() {
     const keys = reading.parts.flatMap(part => blockKeys.get(part.index) || []);
-    const anchor = Math.max(0, Math.min(keys.length - 1, Number(book?.state().anchor) || 0));
+    const state = book?.state();
+    const anchor = Math.max(0, Math.min(keys.length - 1, Number(state?.anchor) || 0));
+    /* 从这一屏的第一块要起：前面的段还没译文时版面更密，记住的那一段可能在这一屏中间，它前面的段也在屏上（A2） */
+    const shown = state && state.view !== 'flow' ? Number(book.pageStarts()[state.cursor]) : NaN;
+    const from = Number.isFinite(shown) ? Math.max(0, Math.min(anchor, shown)) : anchor;
     const wanted = new Map();
     let count = 0;
-    for (let k = anchor; k < keys.length && count < AHEAD; k++) {
+    for (let k = from; k < keys.length && count < AHEAD; k++) {
       if (!keys[k]) continue;
       const [index, i] = keys[k].split(':').map(Number);
       const part = partAt(index), row = part?.result.align.rows[i];

@@ -2152,3 +2152,46 @@ test('书本：页首是上一段译文时记住的位置，前面译文没回�
       '前面译文没回来时，回到的那一屏看得到离开时那页的第一句原文');
   });
 });
+
+/* 2026-12-22 店主 A2（实机复现）：返回阅读页时译文要重新补。补译只从记住的那一段往后要，可前面的段还没有译文时版面更密，
+   记住的那一段落在这一屏的中间甚至右页，这一屏上它前面的段一直是占位、永远不补，版面也就一直停在早一屏。
+   这里在每一屏纯正文上关掉阅读页再打开（译文都得重新要）：这一屏上不该留着等译文的占位，停在离开时那一屏，记住的那段在屏上。 */
+test('网文：重开后这一屏上记住那段之前的段也补译，回到离开时那一屏', { skip: !edgeInstalled && 'Edge not installed', timeout: 240000 }, async () => {
+  await withReader('fill-whole-screen', async ({ ev }) => {
+    await ev('mount(0)');
+    await ev('translateAll()');
+    /* 一屏都是正文的几屏（整页插图那一摊记的是插图后面那句，回来停在下一屏，另当别论） */
+    const screens = await ev(`(() => {
+      const b = book(), text = b.pagesText(), found = [];
+      for (let p = 2; p < b.state().pages - 1; p++) {
+        b.jumpTo(p);
+        if (b.state().cursor === p && ![p, p + 1].some(i => !text[i] || text[i].startsWith('[img'))) found.push(p);
+      }
+      return found;
+    })()`);
+    assert.ok(screens.length >= 3, '样文有几屏纯正文');
+    const shownPages = `[...document.querySelectorAll('.nwb-book > .nwb-sheet .nwb-slot > .nwb-page')]`;
+    const missed = [];
+    for (const screen of screens) {
+      await ev('mount(0)');
+      await ev('translateAll()');
+      await ev(`book().jumpTo(${screen})`);
+      await new Promise(resolve => setTimeout(resolve, 400));
+      await ev('settle()');
+      const anchor = await ev('book().state().anchor');
+      /* 关掉再打开：内存里的译文都没了，要重新要 */
+      await ev('openReader(0)');
+      await ev('settle()');
+      const end = Date.now() + 8000;
+      let now;
+      do {
+        await new Promise(resolve => setTimeout(resolve, 200));
+        now = await ev(`(() => ({ cursor: book().state().cursor, pending: ${shownPages}.reduce((n, page) => n + page.querySelectorAll('.nwb-pending').length, 0) }))()`);
+      } while ((now.pending || now.cursor !== screen) && Date.now() < end);
+      /* 记住的那一段在屏上（前面几屏的译文按阅读位置懒补，换页处可能差几个字，但还是这一屏、这一段） */
+      const seen = await ev(`${shownPages}.some(page => page.querySelector('[data-ord="${anchor}"]'))`);
+      if (now.pending || now.cursor !== screen || !seen) missed.push(`第 ${screen + 1} 页（第 ${anchor} 段）：回到第 ${now.cursor + 1} 页，屏上还有 ${now.pending} 处等译文${seen ? '' : '，看不到那一段'}`);
+    }
+    assert.deepEqual(missed, [], '每一屏关掉重开都回到原处，屏上的译文都补上');
+  });
+});
