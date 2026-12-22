@@ -50,9 +50,9 @@ class Sites {
       return { ...s, connect:nativeHosts.includes(s.hosts[0]), nativeHosts, storefront };
     });
     // local lists the app left out, with the reason, and the entries of the local configuration it skipped, shown above the site buttons
-    const { packProblems, configProblems } = require('../source-config.cjs').current;
+    const { packProblems, configProblems, configUnread } = require('../source-config.cjs').current;
     return { sites, accepted:this.accepted(), storefronts:sites.every(s => s.storefront),
-      packProblems:packProblems.map(({ file, error }) => ({ file, error })), configProblems:[...configProblems || []] };
+      packProblems:packProblems.map(({ file, error }) => ({ file, error })), configProblems:[...configProblems || []], configUnread:configUnread === true };
   }
   consent(accepted) {
     fs.mkdirSync(path.dirname(this.consentFile), { recursive:true });

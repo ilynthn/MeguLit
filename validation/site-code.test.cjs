@@ -143,5 +143,9 @@ test('宿主接口按版本固定、不可改', () => {
   assert.equal(v1.remote.onSite('https://files-a.invalid/api/', 'book/1').href, 'https://files-a.invalid/api/book/1');
   for (const route of ['//other.example/x', 'https://other.example/x', '/\\other.example/x', '/x#y'])
     assert.throws(() => v1.remote.onSite('https://files-a.invalid/', route), /HOSTED_ADDRESS/, route);
+  /* 核对链接只经 remote.under：同一 origin、同一目录下才算；比字符串时前缀不带斜杠会放过另一台主机或旁边的目录 */
+  assert.equal(v1.remote.under(new URL('https://dl.files-a.invalid/pub/a.7z'), 'https://dl.files-a.invalid/pub'), true);
+  for (const link of ['https://dl.files-a.invalid-ab.zip/x', 'https://dl.files-a.invalid/public/a.7z', 'https://dl.files-a.invalid.evil.test/pub/a.7z'])
+    assert.equal(v1.remote.under(new URL(link), 'https://dl.files-a.invalid/pub'), false, link);
   assert.throws(() => host.create(2));
 });

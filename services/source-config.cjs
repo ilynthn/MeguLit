@@ -88,7 +88,7 @@ function parse(input, templates = current, problems = null) {
    whose entries replace the pack entries of the same id */
 function compose({ packs = [], local = null, problems = [], code = null } = {}) {
   const out = { sites:[...stores], indexes:[], books:[], rules:{}, search:'', packs:packs.map(p => p.file || p.name || ''),
-    packProblems:[...problems, ...(code?.problems || [])], configProblems:[], code };
+    packProblems:[...problems, ...(code?.problems || [])], configProblems:[], configUnread:false, code };
   const add = (rows, more) => { for (const row of more || []) if (!rows.some(r => r.id === row.id)) rows.push(row); };
   /* a rule name belongs to its pack: two packs may use the same name for different rules, so each is filed under its pack */
   for (const [n, pack] of packs.entries()) {
@@ -100,13 +100,18 @@ function compose({ packs = [], local = null, problems = [], code = null } = {}) 
   }
   if (!local) return out;
   /* a wrong entry is left out and named in configProblems (shown in the game library window), the rest of the file still
-     applies; a file that is not a version 1 object at all is named as 'file'. The file is never rewritten. */
+     applies; a file that is not a version 1 object at all sets configUnread instead (a flag of its own: any name in the list
+     could also be a key the user wrote). The file is never rewritten. */
   let mine;
   const configProblems = [];
   try { mine = parse(local, out, configProblems); }
-  catch { return { ...out, configProblems:['file'] }; }
+  catch { return { ...out, configUnread:true }; }
   const replace = (rows, more) => [...more, ...rows.filter(r => !more.some(m => m.id === r.id))];
-  return { ...out, sites:local.sites ? replace(out.sites.filter(s => !stores.some(b => b.id === s.id)), mine.sites) : out.sites,
+  /* the user's own site list takes the place of the built-in stores only when it is a list the app could use: an empty list they
+     wrote on purpose, or one with at least one right entry. A sites field that is not a list, or whose every entry is wrong,
+     is named in configProblems and the stores stay. */
+  const ownSites = Array.isArray(local.sites) && (!local.sites.length || mine.sites.length > 0);
+  return { ...out, sites:ownSites ? replace(out.sites.filter(s => !stores.some(b => b.id === s.id)), mine.sites) : out.sites,
     indexes:replace(out.indexes, mine.indexes), books:replace(out.books, mine.books), search:mine.search || out.search, configProblems };
 }
 /* options.keys: the signing keys site-code.cjs trusts (tests pass their own) */
@@ -115,7 +120,7 @@ function read(root, options) {
   let local = null, unreadable = false;
   try { local = JSON.parse(fs.readFileSync(file(root),'utf8')); } catch (error) { unreadable = error.code !== 'ENOENT'; }
   const out = compose({ packs, local, problems, code });
-  return unreadable ? { ...out, configProblems:['file'] } : out;
+  return unreadable ? { ...out, configUnread:true } : out;
 }
 function save(root, text) {
   check(typeof text==='string' && Buffer.byteLength(text) <= 128*1024);
