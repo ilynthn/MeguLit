@@ -39,7 +39,6 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 两行句译文字号 ≤25px 时留在 CHAOS;CHILD（混沌之子）AUTO/SKIP 按钮上：译文让开的按钮区高度改为配置键，CHAOS;CHILD 设 2 行 | — | t3/translation-row-height-boundary | 12-11 | 等合并 #2138 |
 | 魚魚棟 · Claude | 个人主页改成独立页面（去抽屉和顶部留空），共享与隐私开关即时预览别人看到的样子，社区页「我的主页 / 编辑个人主页」改毛玻璃胶囊 | — | t3/profile-page | 12-07 | PR #1964 |
 | Codex | 排查ライムライト・レモネードジャム（聚光灯下的青柠恋曲）校准后字幕消失及正文停在音效字幕 | — | t3/limelight-text-calibration | 12-06 | 等合并 #1884 |
-| 魚魚棟 · Claude | 书架「登录或验证」「在浏览器打开」报无法连接：MeguLit 以管理员运行时 Edge 启动即退出；后台会话 UA 与验证窗口不一致；连不上时说明具体原因 | — | t3/website-source-elevated-browser | 12-07 | 等合并 #1959 |
 | 魚魚棟 · Claude | 详情页简介：萌娘百科只认确认是这部作品的条目（ピオフィオーレの晩鐘（虔诚之花的晚钟）曾显示同名歌曲），没有就默认 Bangumi，没有收录的来源置灰不可选；来源下拉和「更新简介」改小圆角毛玻璃 | — | t3/fix-synopsis-matching | 12-06 | 等合并 #1891 |
 | 魚魚棟 · Claude | 新手引导和 Alt+T 菜单落到游戏所在显示器外（双屏/多显示器）：卡片、跳过教程、菜单都放进游戏显示器工作区，跳过教程居中放大 | #1649 | t3/onboarding-display-bounds | 12-03 | 在做 |
 | 千恋＊万花 | v19073 | 待补 | KiriKiri | verified | 魚魚棟 | kirikiri/senren-banka |
@@ -63,6 +62,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| 魚魚棟 · Claude | 书架「登录或验证」「在浏览器打开」报无法连接：MeguLit 以管理员运行时 Edge 启动即退出；后台会话 UA 与验证窗口不一致；连不上时说明具体原因 | — | t3/website-source-elevated-browser | 12-07 | 等合并 #1959 |
 | 魚魚棟 · Codex | 跟进原有实测反馈，处理原位换字等待、隐藏与记录同步、旧版分页和校准、例句注音长帧 | — | t3/desktop-retest-1221 | 12-21 | 实测中，补首次导入的引擎窗口识别与回归测试 |
 | 魚魚棟 · Codex | 接手 12-18/19 反馈，修主线选择浮层滚动条回归检查，核对 #2604、#2613、#2614、#2619 与原 #2609，补阅读层胶囊、下划线和背景 | — | t3/selection-scroll-1220、t3/reader-b6-b8、t3/owner-smooth-1220、t3/owner-hud-1220 | 12-20 | #2613、#2614、#2619、#2630–2633 已合，实测跟进 t3/owner-bars-1220（统一滚动条与库左栏）、t3/owner-shots-1220（首页加载与截图语言）、t3/owner-pair-1220（同目录双启动程序切换），#2604 已合。t3/owner-reader-1220 遮盖框手柄与滑动 #2642 已合并、t3/owner-study-1220 学习译文模糊与排版、t3/owner-voice-1220 点读计时和播放、t3/owner-visibility-1220 原位换字与隐藏同步、t3/owner-density-1220 库侧栏密度、t3/owner-shelf-1220 学习书架跳转、t3/owner-kana-1220 五十音主题、t3/owner-log-1220 记录点读窗和胶囊、t3/owner-tone-1220 面板色阶、t3/owner-ruby-1220 单句特殊注音不覆盖已知人名、t3/owner-word-1220 句子词卡送假名、t3/owner-launch-ui-1220 启动方式菜单回归检查、t3/owner-sentence-1220 句子页切句卡顿与注音错层、t3/owner-board-1220 五十音首屏布局、t3/owner-alias-1220 书架数字简称与别名服务限流回退 #2648 已合并、t3/owner-queue-1220 取消任务与双窗口同步 #2649 已合并、t3/owner-cachebook-1220 网文已有译文离线恢复 #2650 已合并、t3/owner-defaults-1220 启动器与阅读器来源配置 #2652 已合并、t3/owner-public-text-1220 启动器与阅读器三语使用说明 #2655 已合并、t3/mirror-cache-consistency 镜像缓存一致性校验 #2662 已合并、t3/site-build-snapshot 官网构建时更新版本清单 #2663 已合并、t3/titlebar-notice-check 顶栏阅读提示位置回归检查 #2664 已合并、t3/owner-saya-1220 v97 旧版校准与画字同步 |
 | 魚魚棟 · Claude | 适配组件包第二步：原生组件（剧本读取程序、钩子 DLL、Unity 插件）随签名包下发，验过的字节写到和安装文件同等保护的目录，启动游戏时取包里的版本；旧客户端按能力名整包跳过（#1628 设计的剩余部分） | #1628 | t3/adapt-native-components | 12-18 | PR #2599 待合（含测试组频道，按安全审查改完） |
