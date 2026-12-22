@@ -131,6 +131,38 @@ test('组件的读取器说明入口要带哪些字段：缺字段或带着用�
   }
 });
 
+/* ---------- 读取组件有自己的密钥 ---------- */
+test('读取组件只认自己那把密钥：签适配组件的密钥在这里是不认识的密钥，两份密钥表没有共用的', t => {
+  const root = home(t), packs = require('../services/adapter-packs.cjs');
+  const own = require('../services/site-code-keys.json').keys, adapt = require('../services/adapt-component-keys.json').keys;
+  assert.ok(own.some(k => !k.revoked && k.alg === 'ed25519'), '有一把在用的密钥');
+  assert.deepEqual(own.filter(k => adapt.some(a => a.id === k.id || a.publicKey === k.publicKey)), []);
+  /* 冒用适配组件密钥的编号：以前这把密钥这里也认，所以报的是签名不对；现在这里根本没有这把密钥 */
+  for (const { id } of adapt.filter(k => !k.revoked)) {
+    install(root, { signer:key(id), dir:'signed-as-' + id });
+    assert.equal(packs.verifySignature(JSON.parse(fs.readFileSync(path.join(root, 'data', 'site-code', 'signed-as-' + id, 'manifest.json'), 'utf8')), adapt).error, 'BAD_SIGNATURE');
+  }
+  const seen = require('../services/site-code.cjs').read(root);
+  assert.deepEqual(seen.loaded, []);
+  assert.deepEqual(seen.problems, adapt.filter(k => !k.revoked).map(k => ({ file:'site-code/signed-as-' + k.id, error:'SITE_CODE UNKNOWN_KEY' })));
+});
+
+/* ---------- 读取组件有自己的密钥 ---------- */
+test('读取组件只认自己那把密钥：签适配组件的密钥在这里是不认识的密钥，两份密钥表没有共用的', t => {
+  const root = home(t), packs = require('../services/adapter-packs.cjs');
+  const own = require('../services/site-code-keys.json').keys, adapt = require('../services/adapt-component-keys.json').keys;
+  assert.ok(own.some(k => !k.revoked && k.alg === 'ed25519'), '有一把在用的密钥');
+  assert.deepEqual(own.filter(k => adapt.some(a => a.id === k.id || a.publicKey === k.publicKey)), []);
+  /* 冒用适配组件密钥的编号：以前这把密钥这里也认，所以报的是签名不对；现在这里根本没有这把密钥 */
+  for (const { id } of adapt.filter(k => !k.revoked)) {
+    install(root, { signer:key(id), dir:'signed-as-' + id });
+    assert.equal(packs.verifySignature(JSON.parse(fs.readFileSync(path.join(root, 'data', 'site-code', 'signed-as-' + id, 'manifest.json'), 'utf8')), adapt).error, 'BAD_SIGNATURE');
+  }
+  const seen = require('../services/site-code.cjs').read(root);
+  assert.deepEqual(seen.loaded, []);
+  assert.deepEqual(seen.problems, adapt.filter(k => !k.revoked).map(k => ({ file:'site-code/signed-as-' + k.id, error:'SITE_CODE UNKNOWN_KEY' })));
+});
+
 /* ---------- 多个组件放在一起 ---------- */
 const titled = word => ({ ...SOURCE, 'lib/titles.cjs': SOURCE['lib/titles.cjs'].replace('示例作品', word) });
 test('同名组件只用版本最高的那个：旧版的文件夹排在前面也盖不住新版', t => {

@@ -10,7 +10,8 @@
      manifest.json  { schema:'megulit.site-code', format:1, api:<宿主接口版本>, name, version, main:'index.cjs',
                       files:{ '<相对路径>': { size, sha256 } }, signature:{ alg:'ed25519', keyId, value } }
      其余文件       manifest.files 里列出的每一个，不多不少
-   签名沿用适配组件的格式和密钥（adapter-packs.cjs 的 canonical / verifySignature，services/adapt-component-keys.json）：
+   签名沿用适配组件的格式（adapter-packs.cjs 的 canonical / verifySignature），密钥是另一把：只认 services/site-code-keys.json
+   里的，签适配组件的密钥签不了读取组件，这里的密钥也签不了适配组件，一把出事不连累另一类。
    对去掉 signature 的 manifest 的规范 JSON 签名，manifest 又写着每个文件的大小和 SHA-256，所以签名覆盖包内每个字节。
 
    整包拒收（原因写进 stderr 和 current.packProblems，应用照常只用内置商店）：
@@ -51,7 +52,7 @@ const MAX_PACKS = 16, MAX_FOLDERS = 256, MAX_FILES = 256, MAX_MANIFEST = 256 * 1
 const BUILTINS = new Set(['node:buffer', 'node:crypto', 'node:path', 'node:querystring', 'node:timers/promises', 'node:url', 'node:util', 'node:zlib']);
 const KINDS = ['books', 'indexes'];
 const folder = root => path.join(root, 'data', 'site-code');
-const defaultKeys = () => require('./adapt-component-keys.json').keys;
+const defaultKeys = () => require('./site-code-keys.json').keys;
 
 class Refused extends Error {}
 const refuse = reason => { throw new Refused(reason); };
