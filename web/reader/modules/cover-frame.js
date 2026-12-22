@@ -150,6 +150,12 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
     and the frame did not show at all: it looked for the single-line reader. On such a page the frame is the page's text area, the
     largest seen while the page reader is up (so it does not grow and shrink line by line or page by page), and each line keeps its own
     place. A page with no line positions (the flow page) and the ADV-style pages (cs2) are as before. */
+ /* 2026-12-22 live test (ピオフィオーレの晩鐘 -Ricordo- (晚钟物语), あやかしびと (妖人) trial, うみねこのなく頃に (海猫鸣泣之时)):
+    with the embed hiding the game's text, the bridge looked for that text on screen to find the box (it found a name plate, a row
+    caught in the moment before the hiding took, or nothing) and 原位换字 had it erase text that was not there (about a second of
+    detection a line, then "not found"). While MeguLit hides the game's text itself (hook-panel.js gameTextHidden) the frame neither
+    looks for it nor erases it: it lies where the reader lays its line, and 原位换字 is the reader's line on the game's own place. */
+ const hidden=()=>b.gameTextHidden?.()===true;
  const PAGE_ENGINES=new Set(['krkr','renpy','ocr','nitroplus']);let pageArea=null;
  function pagePairs(){if(!PAGE_ENGINES.has(b.islandPage?.pageEngine?.()||''))return null;
   return [...document.querySelectorAll('.megulit-island-page .megulit-island-pair')].filter(n=>!n.hidden&&/\S/.test(n.querySelector('.sentence-text')?.textContent||''));}
@@ -164,20 +170,27 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   const ref=region=>region?b.gameReferenceRect?.(region,client):null;
   let r=ref(prof('coverFrameArea')),source='area';
   if(!r){const p=pageText(client);if(p){r=p;source='page';}}
-  if(!r){const d=ref(prof('dialogueArea'));if(d){const px=Math.max(12,client.width*.02),py=Math.max(8,client.height*.03);r={left:d.left-px,top:d.top-py,right:d.right+px,bottom:d.bottom+py,scale:d.scale};source='dialogue';}}
-  if(!r&&found){r={left:client.left+client.width*found.x/found.cw,top:client.top+client.height*found.y/found.ch,
+  if(!r){const d=ref(b.textPlaceDialogueArea?.()||prof('dialogueArea'));if(d){const px=Math.max(12,client.width*.02),py=Math.max(8,client.height*.03);r={left:d.left-px,top:d.top-py,right:d.right+px,bottom:d.bottom+py,scale:d.scale};source='dialogue';}}
+  if(!r&&found&&!hidden()){r={left:client.left+client.width*found.x/found.cw,top:client.top+client.height*found.y/found.ch,
    right:client.left+client.width*(found.x+found.width)/found.cw,bottom:client.top+client.height*(found.y+found.height)/found.ch,scale:1};source='found';}
   if(!r){const p=prefs(),num=(v,d)=>Number.isFinite(Number(v))?Number(v):d,x=num(p.x,4),y=num(p.y,70),w=num(p.width,92),h=num(p.height,27);
    r={left:client.left+client.width*x/100,top:client.top+client.height*y/100,right:client.left+client.width*Math.min(100,x+w)/100,bottom:client.top+client.height*Math.min(100,y+h)/100,scale:1};source='box';}
   const clientBottom=client.top+client.height;let bottom=Math.min(r.bottom,clientBottom);
   /* found from the text, not drawn for the box: keep the game's bottom button rows clear */
-  if(source!=='area'){const rows=Number(prof('translationButtonRows'));if(rows>0&&clientBottom-rows*glyph()<bottom)bottom=clientBottom-rows*glyph();}
+  /* 2026-12-22 live test (ピオフィオーレの晩鐘 -Ricordo- (晚钟物语)): the box's third row lies lower than that, and the frame's bottom
+     edge ran across it. A box found or told shorter than the reader's line did the same with no button rows at all. The frame never ends above the line it carries (原位换字 shows no frame of its own: there the box is only
+     where the bridge reads, and the line takes the game's size from the bridge's answer, so it never sizes what is read). */
+  if(source!=='area'){const rows=Number(prof('translationButtonRows')),cut=rows>0?clientBottom-rows*glyph():Infinity;
+   bottom=Math.max(Math.min(bottom,cut),chosen()==='blend'?-Infinity:Math.min(clientBottom,lineBottom()));}
   const left=Math.max(client.left,r.left),top=Math.max(client.top,r.top),right=Math.min(client.left+client.width,r.right);
   if(right-left<40||bottom-top<16)return null;
   const radius=prof('coverFrameRadius');
   return {left:Math.round(left),top:Math.round(top),width:Math.round(right-left),height:Math.round(bottom-top),source,page:source==='page'||source==='found'&&found.page===true,perLine:source==='found'&&found.perLine===true,
    radius:radius==null?null:radius*(r.scale||1),share:(right-left)*(bottom-top)/Math.max(1,client.width*client.height)};
  }
+ /* the bottom of the reader's Japanese on screen, with a little room (the game's box keeps some under its last row) */
+ function lineBottom(){const r=document.querySelector('.sentence-window.megulit-hook-reader .sentence-text:not(.megulit-old-line)')?.getBoundingClientRect();
+  return r&&r.height>0?r.bottom+glyph()*.3:-Infinity;}
  /* Shown while there is a line of the reader's in the dialogue (the hook reader is visible and holds text); a short gap between two
     lines does not take it away, so it never flickers from line to line. */
  function wanted(){
@@ -410,12 +423,14 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   const shown=look==='inplace'&&!frame.hidden;
   const next=want||!frame.hidden&&!shown&&now-lastWanted<HIDE_MS?area():null;
   /* 原位换字: blend off a page; the line waits for its own patch */
-  const erase=!!next&&chosen()==='blend'&&!(next.share>PAGE_SHARE||next.page===true),answer=erase&&inplace&&inplace.for===line?inplace:null;
+  const onPage=!!next&&(next.share>PAGE_SHARE||next.page===true),erase=!!next&&chosen()==='blend'&&!onPage&&!hidden(),answer=erase&&inplace&&inplace.for===line?inplace:null;
   const hold=!!next&&(next.perLine&&waiting&&!erase||erase&&!answer);
   document.body.classList.toggle('megulit-cover-wait',hold);
   if(!want&&(frame.hidden||shown||now-lastWanted>=HIDE_MS)){moved(null);if(shown)hideNow();else hide();if(!keepInPlace())ask(false,false);plain(false);gameText(null);if(prefs().coverFrame!==true)follow(null);cardState();return;}
   if(!next){moved(null);hide();ask(false,false);plain(false);gameText(null);follow(null);cardState();return;}
-  const locate=next.source==='found'||next.source==='box';
+  /* 原位换字 while MeguLit hides the game's text: nothing of the game's to erase, the reader's line is already in its place */
+  if(chosen()==='blend'&&!onPage&&hidden()){rect=next;look='inplace';note='';ask(false,false);hideNow();plain(false);gameText(null);follow(null);data('look',look);data('wanted','blend');data('note',note);cardState();return;}
+  const locate=(next.source==='found'||next.source==='box')&&!hidden();
   if(erase&&!answer){rect=next;ask(false,locate,true);hideNow();plain(false);gameText(null);follow(null);note='';data('wanted','blend');cardState();return;}
   if(locate&&found===undefined&&!erase||hold){rect=next;ask(hold&&chosen()==='blend',true);hide();plain(false);cardState();return;}
   rect=next;const want2=chosen();
