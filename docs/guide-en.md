@@ -8,7 +8,7 @@ Keep MeguLit open while you play a Japanese visual novel. It reads the line on s
 
 Ask the AI about a sentence that doesn't make sense, replay a voiced line, and turn the words you looked up into Anki cards with a screenshot and the original voice clip. If you're starting from zero, there are kana and grammar lessons too.
 
-It finds your games on the PC and in Steam. When you're not playing, there's a bookshelf of Japanese light novels, web novels and manga, and a daily news page for visual novels and light novels.
+It is also a manager for your galgames, otome games, manga and novels: games on the PC and in Steam go into the library on their own, and the novels and manga you have go on the bookshelf. A daily news page covers visual novels and light novels.
 
 ## Features
 
@@ -31,7 +31,7 @@ It finds your games on the PC and in Steam. When you're not playing, there's a b
 
 <img src="images/readme/game-detail.webp" width="100%" alt="Game detail">
 
-**Bookshelf**: novels and manga together. One search covers local books, public Japanese sources, self-hosted libraries and manga, grouped by volume. EPUB, PDF, TXT and ZIP / CBZ / CBR / RAR / 7Z manga open directly, archives without unpacking
+**Bookshelf**: novels and manga together. One search covers your novels and manga, grouped by volume. EPUB, PDF, TXT and ZIP / CBZ / CBR / RAR / 7Z manga open directly, archives without unpacking
 
 <table>
 <tr>
@@ -40,7 +40,7 @@ It finds your games on the PC and in Steam. When you're not playing, there's a b
 </tr>
 </table>
 
-**Discover, book detail and the novel reader**: catalog search, rankings (Shousetsuka ni Narou, Aozora Bunko, official free manga chapters), Japanese originals found by Chinese title, and your own library, read at once or imported; book details show a holographic cover and CN/JP/EN community ratings. Web novels are paired with a Chinese line under each Japanese paragraph (an automatically paired human translation, your own TXT / EPUB / DOCX, or your translation API). Book, scroll and document modes, vertical or horizontal text, 10 reading themes
+**Discover, book detail and the novel reader**: catalog details by title, author or ISBN; book details show a holographic cover and CN/JP/EN community ratings. Web novels are paired with a Chinese line under each Japanese paragraph (your own TXT / EPUB / DOCX, or your translation API). Book, scroll and document modes, vertical or horizontal text, 10 reading themes
 
 <table>
 <tr>

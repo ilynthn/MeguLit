@@ -39,7 +39,6 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 两行句译文字号 ≤25px 时留在 CHAOS;CHILD（混沌之子）AUTO/SKIP 按钮上：译文让开的按钮区高度改为配置键，CHAOS;CHILD 设 2 行 | — | t3/translation-row-height-boundary | 12-11 | 等合并 #2138 |
 | 魚魚棟 · Claude | 个人主页改成独立页面（去抽屉和顶部留空），共享与隐私开关即时预览别人看到的样子，社区页「我的主页 / 编辑个人主页」改毛玻璃胶囊 | — | t3/profile-page | 12-07 | PR #1964 |
 | Codex | 排查ライムライト・レモネードジャム（聚光灯下的青柠恋曲）校准后字幕消失及正文停在音效字幕 | — | t3/limelight-text-calibration | 12-06 | 等合并 #1884 |
-| 魚魚棟 · Claude | 网页书源点「登录或验证」「在浏览器打开」报无法连接：MeguLit 以管理员运行时 Edge 启动即退出；后台会话 UA 与验证窗口不一致；连不上时说明具体原因 | — | t3/website-source-elevated-browser | 12-07 | 等合并 #1959 |
 | 魚魚棟 · Claude | 详情页简介：萌娘百科只认确认是这部作品的条目（ピオフィオーレの晩鐘（虔诚之花的晚钟）曾显示同名歌曲），没有就默认 Bangumi，没有收录的来源置灰不可选；来源下拉和「更新简介」改小圆角毛玻璃 | — | t3/fix-synopsis-matching | 12-06 | 等合并 #1891 |
 | 魚魚棟 · Claude | 新手引导和 Alt+T 菜单落到游戏所在显示器外（双屏/多显示器）：卡片、跳过教程、菜单都放进游戏显示器工作区，跳过教程居中放大 | #1649 | t3/onboarding-display-bounds | 12-03 | 在做 |
 | 千恋＊万花 | v19073 | 待补 | KiriKiri | verified | 魚魚棟 | kirikiri/senren-banka |
@@ -63,6 +62,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| 魚魚棟 · Claude | 书架「登录或验证」「在浏览器打开」报无法连接：MeguLit 以管理员运行时 Edge 启动即退出；后台会话 UA 与验证窗口不一致；连不上时说明具体原因 | — | t3/website-source-elevated-browser | 12-07 | 等合并 #1959 |
 | 魚魚棟 · Codex | 跟进原有实测反馈，处理原位换字等待、隐藏与记录同步、旧版分页和校准、例句注音长帧 | — | t3/desktop-retest-1221 | 12-21 | 实测中，补首次导入的引擎窗口识别与回归测试 |
 | 魚魚棟 · Codex | 接手 12-18/19 反馈，修主线选择浮层滚动条回归检查，核对 #2604、#2613、#2614、#2619 与原 #2609，补阅读层胶囊、下划线和背景 | — | t3/selection-scroll-1220、t3/reader-b6-b8、t3/owner-smooth-1220、t3/owner-hud-1220 | 12-20 | #2613、#2614、#2619、#2630–2633 已合，实测跟进 t3/owner-bars-1220（统一滚动条与库左栏）、t3/owner-shots-1220（首页加载与截图语言）、t3/owner-pair-1220（同目录双启动程序切换），#2604 已合。t3/owner-reader-1220 遮盖框手柄与滑动 #2642 已合并、t3/owner-study-1220 学习译文模糊与排版、t3/owner-voice-1220 点读计时和播放、t3/owner-visibility-1220 原位换字与隐藏同步、t3/owner-density-1220 库侧栏密度、t3/owner-shelf-1220 学习书架跳转、t3/owner-kana-1220 五十音主题、t3/owner-log-1220 记录点读窗和胶囊、t3/owner-tone-1220 面板色阶、t3/owner-ruby-1220 单句特殊注音不覆盖已知人名、t3/owner-word-1220 句子词卡送假名、t3/owner-launch-ui-1220 启动方式菜单回归检查、t3/owner-sentence-1220 句子页切句卡顿与注音错层、t3/owner-board-1220 五十音首屏布局、t3/owner-alias-1220 书架数字简称与别名服务限流回退 #2648 已合并、t3/owner-queue-1220 取消任务与双窗口同步 #2649 已合并、t3/owner-cachebook-1220 网文已有译文离线恢复 #2650 已合并、t3/owner-defaults-1220 启动器与阅读器来源配置 #2652 已合并、t3/owner-public-text-1220 启动器与阅读器三语使用说明 #2655 已合并、t3/mirror-cache-consistency 镜像缓存一致性校验 #2662 已合并、t3/site-build-snapshot 官网构建时更新版本清单 #2663 已合并、t3/titlebar-notice-check 顶栏阅读提示位置回归检查 #2664 已合并、t3/owner-saya-1220 v97 旧版校准与画字同步 |
 | 魚魚棟 · Claude | 适配组件包第二步：原生组件（剧本读取程序、钩子 DLL、Unity 插件）随签名包下发，验过的字节写到和安装文件同等保护的目录，启动游戏时取包里的版本；旧客户端按能力名整包跳过（#1628 设计的剩余部分） | #1628 | t3/adapt-native-components | 12-18 | PR #2599 待合（含测试组频道，按安全审查改完） |
@@ -95,7 +95,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | Codex | 整理内部命名，保留旧设置与鸣谢 | — | t3/internal-naming | 12-17 | 等 CI #2508 |
 | Codex | 作品库合集封面悬停测试等待叠卡过渡结束 | — | t3/collection-cover-transition-test | 12-17 | 等 CI #2506 |
 | Codex | 小说阅读器长章翻页、点读与开书性能排查（web/novel-reader.js） | — | t3/novel-reader-performance | 12-17 | 等 CI #2507 |
-| 魚魚棟 · Claude | 小说漫画下载先选语言版本，小说可选双语并列出各语言下载源，下完自动配对对齐；阅读器在任意两种已有语言间切换和换前后；缺的语言就地去找（接 #2412 #2416，并入 #2417 的详情页查找） | — | t3/multilingual-download-pairing | 12-17 | 待合 #2513 |
+| 魚魚棟 · Claude | 小说漫画导入先选语言版本，小说可选双语，导入后自动配对对齐；阅读器在任意两种已有语言间切换和换前后；缺的语言就地去找（接 #2412 #2416，并入 #2417 的详情页查找） | — | t3/multilingual-download-pairing | 12-17 | 待合 #2513 |
 | 魚魚棟 · Claude | 首页重做（方向 B 编辑推荐）：保留问候、等级和光晕，加搜索（search-all）、The Seed 推荐和按发行版选源下载、因为你在玩、小说/漫画/VNDB 高分、继续入口；去掉小装饰 | — | t3/home-discovery-design | 12-17 | 等 CI #2503 |
 | 魚魚棟 · Claude | 库主题系统（学 Playnite）：主题注册表、更多菜单和设置里带缩略预览的主题选择，现有新版/旧版整理成「标准」「原创」两个主题，沿用 megulit-library-edition 并兼容旧值 | — | t3/library-theme-system | 12-17 | 等 CI #2500；第三个主题静态稿在做 |
 | 魚魚棟 · Claude | 库里只筛小说/漫画时的视图（小说「翻开的书」、漫画「系列大格」）和小说、漫画详情页头部（清晰封面、章节、页带、这个系列）；读到处摘一段的只读接口；浅色主按钮对比度 | #2511 | t3/novel-manga-library-view | 12-17 | 等 CI |
@@ -120,8 +120,8 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 书架里外观设置不生效（点读框、Alt+T 一直实色）、语音页音量/语速滑条太短 | — | t3/reader-controls-appearance | 12-06 | 在做 |
 | 魚魚棟 · Claude | 书架阅读页控件合并：底部胶囊和右下角阅读菜单合成一套 | — | t3/shelf-reader-controls | 12-06 | 在做 |
 | 魚魚棟 · Claude | 书架网文阅读页 ✦ 点读与翻译设置做进右侧侧栏二级菜单，不再弹悬浮面板 | — | t3/reader-settings-submenu | 12-06 | 在做 |
-| 魚魚棟 · Claude | 「发现」书页导入书架 + 待读书（#1889）；哔哩轻小说正文「中文版没读到」修复（#1892）；去掉单独哔哩来源、作品等待页 / 作品页 / 配对卡 / 目录重排（#1900）；哔哩验证码后备（#1904） | — | t3/discover-book-import-flow、t3/linovelib-chapter-language、t3/discover-web-redesign、t3/linovelib-captcha | 12-06 | 在做 |
-| 魚魚棟 · Claude | 书架统一搜索 + 下载管理：书架搜索框同时搜本地、联网书源、自建书库，同一作品按来源/版本分组显示；点本地直接读、点联网直接导入，封面 iOS 式进度环，书架出现占位；工具栏下载管理器（并行、暂停/取消/重试、重启后恢复） | — | t3/unified-book-search（#1905 草稿，叠在 #1895 #1889 上）、t3/unified-book-downloads（#1906 草稿，叠在 #1905 上） | 12-06 | 等依赖合并 |
+| 魚魚棟 · Claude | 「发现」书页导入书架 + 待读书（#1889）；中文版「没读到」修复（#1892）；作品等待页 / 作品页 / 配对卡 / 目录重排（#1900）；验证码后备（#1904） | — | t3/discover-book-import-flow、t3/linovelib-chapter-language、t3/discover-web-redesign、t3/linovelib-captcha | 12-06 | 在做 |
+| 魚魚棟 · Claude | 书架统一搜索 + 任务管理：书架搜索框同时搜本地和自建书库，同一作品按版本分组显示；点本地直接读，封面 iOS 式进度环，书架出现占位；工具栏任务管理器（并行、暂停/取消/重试、重启后恢复） | — | t3/unified-book-search（#1905 草稿，叠在 #1895 #1889 上）、t3/unified-book-downloads（#1906 草稿，叠在 #1905 上） | 12-06 | 等依赖合并 |
 | Codex | 排查剧情中按 Alt+T 返回标题、阅读层保留旧句 | — | t3/alt-t-input-isolation | 12-06 | 暂停：隔离桌面无法确认剧情画面，待可验证的现场或日志 |
 | Codex | WHITE ALBUM2（白色相簿2）原文显示异常诊断与验收 | #1872 | t3/wa2-text-overlay-fix | 12-05 | 在做 |
 | Codex | 日文还原后的本地译文缓存、备份查找与配对状态 | — | t3/restore-translation-pairing | 12-05 | 在做 |
@@ -141,7 +141,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 引擎内嵌写空：hide.rawBlank（直接类钩子写空保留控制码）与 hide.glyphFontBlank（缓存字形引擎按对白字号整字号写空），内核默认都关；冷启动驱动隐藏桌面输入、无存档目录副本、竖排误读菜单 | #2425 #2426 | t3/shared-engine-embed-framework、t3/cold-driver-save-ocr | 12-15 | 已变基 ready，等 CI |
 | 魚魚棟 · Claude | 组件缺失时「游戏内功能未就绪」横幅太占位置：改成顶栏学习模式开关旁的小状态胶囊，点开毛玻璃浮层里重新连接、复制诊断 | — | t3/reader-notice-status-pill | 12-17 | 等 CI #2525 |
 | 魚魚棟 · Claude | 薄桜鬼異聞 ベレジンスキーの魔女（薄樱鬼异闻 贝雷津斯基的魔女）Switch：字典词红字（TMP <color>）带进阅读层颜色，差分开 source.inlineColors，yuzu 流读颜色 | — | t3/hakuouki-switch-colors | 12-18 | 进行中 |
-| 魚魚棟 · Claude | 库在线搜索按作品分块：每块四行等高、付费站不出现、来源读成名字加标签、去外链、网文封面、旧式 rar 分卷装完清理 | — | t3/library-online-search-rework | 12-18 | PR #2586 等 CI |
+| 魚魚棟 · Claude | 库搜索结果按作品分块：每块四行等高、名字加标签、去外链、网文封面、旧式 rar 分卷装完清理 | — | t3/library-online-search-rework | 12-18 | PR #2586 等 CI |
 | 魚魚棟 · Claude | 1.4.47 前清积压草稿：Naninovel 三项并入 #2367、Spike 三项并入 #2365、月姫（月姬）四项并入 #2381、点读按下快照 #2374、本地书漏译提示 #2424（只限日→中），旧 PR 已关 | — | t3/naninovel-debate-reader、t3/spike-runtime-decoding、t3/tsukihime-full-adaptation、t3/click-input-conflict、t3/vecalign-labse-alignment | 12-18 | 已变基 ready，等 CI |
 | 魚魚棟 · Claude | 店主 12-19 实测反馈一批：小说卷页透字渐隐/跟手/落页放平，看书中途点进库再返回回到那一页，库里小说章节下拉去掉、全部章节原地展开，翻卡不被裁，详情主按钮放大，游戏启动下拉并进齿轮菜单 | — | t3/reader-ui-feedback-fixes | 12-19 | 等 CI |
 | 魚魚棟 · Claude | 店主 12-19：社区「阅读榜」「关注」重做（关注页同好卡片字挤成一列、按钮压字；轻小说 AniList 一直「整理中」） | — | t3/rank-follow-redo | 12-19 | 等店主定方向 |

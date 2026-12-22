@@ -54,7 +54,7 @@
 | 编号 | 日期 | 现象 | 根因模块 | 修复提交 | 回归测试 |
 |---|---|---|---|---|---|
 | #2037 | 2026-12-08 | 设置：新装时文字设置每存一次注音下移 3px、译文间距减 8px（读预设时带上间距标记） | services/settings | 33465138f | 属性 prop-settings.test.cjs |
-| #2034 | 2026-12-08 | 网文中日对照重做：中文书源页面里藏着的重复段落不再混进汉化，逐句对上，正文里不再有「可能不对应」「原文无对应」 | desktop/src/linovelib_verify, services/novel/webnovel/align +6 | 55c460880 | 例子 novel-align-gold.test.cjs, novel-align.test.cjs 等 6 个 |
+| #2034 | 2026-12-08 | 网文中日对照重做：中文页面里藏着的重复段落不再混进汉化，逐句对上，正文里不再有「可能不对应」「原文无对应」 | desktop/src/linovelib_verify, services/novel/webnovel/align +6 | 55c460880 | 例子 novel-align-gold.test.cjs, novel-align.test.cjs 等 6 个 |
 | #2005 | 2026-12-08 | 测试：bug 台账、属性测试框架，hook 去重与翻译上下文预算的属性测试 | tools/bug-ledger | 8e04d894e | 例子 bug-ledger.test.cjs, prop-context-budget.test.cjs 等 3 个 |
 | #2090 | 2026-12-08 | Ren'Py：注入后存档崩溃（PicklingError）——不再改写 store.menu，包装函数按模块名可 pickle，剧本选项改从选项屏幕识别 | native/MeguLitRenpy, native/renpytext/selftest/host +1 | e0b1ff22a | 例子 renpy-save-pickle.test.cjs |
 | #2091 | 2026-12-08 | 设置搜索框测试：聚焦红光按 canvas 读出的颜色判断，CI 上 Edge 输出 oklab() 时不再误判 | — | 1baaf64b1 | 例子 settings-design.test.cjs |
@@ -69,7 +69,7 @@
 | #1921 | 2026-12-06 | 修复 NScripter 读取《海猫鸣泣之时》EP1 时整本场景为空 | engine/src/nscripter, engine/tests/nscripter_program | 0b7666805 | 无 |
 | #1890 | 2026-12-06 | 修复 WebView2 目录持续占用后首页打不开和托盘激活失效 | desktop/Cargo, desktop/src/main +5 | 5202aab1e | 例子 webview-startup-failure.test.cjs |
 | #1909 | 2026-12-06 | 同一本书同一个词的重复查词去重窗口保证满 2 秒，学习统计测试固定时钟 | services/unknown-words | 6e97f69d2 | 例子 novel-learning.test.cjs, lookup-dedupe-clock.test.cjs |
-| #1892 | 2026-12-06 | 中文书源请求不带 zh-CN 的 Accept-Language，修正已配对作品显示「中文版没读到」 | services/novel/webnovel/fetch, services/novel/webnovel/linovelib | 342d2d556 | 例子 novel-web-sources.test.cjs |
+| #1892 | 2026-12-06 | 中文请求不带 zh-CN 的 Accept-Language，修正已配对作品显示「中文版没读到」 | services/novel/webnovel/fetch, services/novel/webnovel/linovelib | 342d2d556 | 例子 novel-web-sources.test.cjs |
 | #1902 | 2026-12-06 | 修复 GPU 字框在高 DPI 客户区的显示和点读位置 | core/compositor-host, core/text-paths | 38a2238ed | 例子 gpu-dialogue-dpi.test.cjs |
 | #1884 | 2026-12-06 | 修复ライムライト・レモネードジャム（聚光灯下的青柠恋曲）练习室音效吞掉后续台词 | The Seed/kirikiri/limelight-lemonade-jam | 9e46b3b3a | 例子 limelight-inline-commands-replay.test.cjs |
 | #1867 | 2026-12-05 | 冷测试：游戏启动时的更新 / 修正补丁提示自动点「否」 | native/ColdDesk, services/cold-input +1 | ae448fcf7 | 例子 cold-update-dialog.test.cjs |
@@ -729,7 +729,7 @@
 | 42c269d18 | 2026-11-13 | 阅读器：游戏离开对话界面（对白流静默 12 秒且其他流出现 3 个以上菜单标签）时清空阅读器，修 DDLC Plus 开机提示残留；MEGULIT_SIDE_BY_SIDE=1 允许并行测试实例不退役主安装 | core/hook-native, desktop/src/main | 42c269d18 | 例子 e530-leave-dialogue.test.cjs, two-installations.test.cjs |
 | 3dd4b5d60 | 2026-11-13 | 字体探针：忽略 Segoe UI 等系统界面字体（实测ファタ/WA2 启动窗口误报） | core/engine-font, services/reader | 3dd4b5d60 | 例子 font-probe.test.cjs |
 | 3bb9258cb | 2026-11-13 | 开场双语实测修正：同一日文行在多张表里时按所有副本续接顺序、图片自有译法只在共享词时取下一行；简体特有字判外文；外文组一读即显示；艺术字样式内联 !important 防游戏样式覆盖、按游戏画面居中、同色柔光 | native/PageLocator, services/original-text +2 | 3bb9258cb | 例子 opening-art.test.cjs |
-| 0978b935a | 2026-11-13 | 汉化版向导推荐网站：每站一行，加复制和打开按钮（行内文字无法拖选）；免责声明从单个网站说明里提出来，在列表下方统一显示一次；网站数据文件不改 | web/cn-version-guide, web/detail | 0978b935a | 例子 cn-guide-sites.test.cjs |
+| 0978b935a | 2026-11-13 | 汉化版向导：每行加复制和打开按钮（行内文字无法拖选）；说明在列表下方统一显示一次 | web/cn-version-guide, web/detail | 0978b935a | 例子 cn-guide-sites.test.cjs |
 | f9832f058 | 2026-11-13 | 游戏字体自动导入：MeguLitFont 探针读游戏真正画字的字体与内存私有字体，游戏原字体优先（一次性迁移+恢复选项） | Release, core/engine-font +14 | f9832f058 | 属性 prop-settings.test.cjs |
 | 65b742367 | 2026-11-13 | 全站外观统一：新增 theme.css 共享变量与面板/标签/进度规则，清理重复补丁 CSS；公告弹窗按钮整理；设置页铺满与导航细滚动条；蓝宝书导入改次级按钮 | web/grammar, web/judge-r2 +2 | 65b742367 | 无 |
 | e16638486 | 2026-11-13 | 修复：整句重绘帧不再进阅读器，繁中轨粘在日文句后会被切掉，开机标签流不再吃掉第一句，窗口标题文字任何流都不显示 | core/hook-native, core/language-tracks +1 | e16638486 | 例子 e500-text-noise-grammar.test.cjs, foreign-source.test.cjs |
