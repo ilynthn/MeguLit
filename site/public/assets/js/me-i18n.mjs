@@ -2,7 +2,7 @@
 /* megulit.com /me/ text, zh / ja / en. The language is the site's own choice (localStorage megulit-lang). */
 export const STRINGS = {
   zh: {
-    title: '个人中心', navFeatures: '功能', navDownload: '下载', navFaq: '常见问题', navChangelog: '更新日志', dictCredit: '词典数据：JMdict，© Electronic Dictionary Research and Development Group，CC BY-SA 4.0 · ', signIn: '登录', signInHint: '用 MeguLit 账号登录，看你在桌面端同步上来的学习数据', typed: 'your grimoire, synced',
+    title: '个人中心', navLabel: '主导航', langLabel: '语言', themeLabel: '切换浅色 / 深色', navFeatures: '功能', navDownload: '下载', navFaq: '常见问题', navChangelog: '更新日志', dictCredit: '词典数据：JMdict，© Electronic Dictionary Research and Development Group，CC BY-SA 4.0 · ', signIn: '登录', signInHint: '用 MeguLit 账号登录，看你在桌面端同步上来的学习数据', typed: 'your grimoire, synced',
     email: '邮箱', emailPh: 'you@example.com', sendCode: '发送验证码', code: '验证码', codePh: '6 位数字', verify: '登录', sentTo: '验证码已发到 {email}，10 分钟内有效',
     loginId: '邮箱或用户名', password: '密码', modeCode: '验证码登录', modePassword: '密码登录',
     noAccount: '还没有账号？在 MeguLit 桌面端「设置 → 账号」里登录一次就会自动创建。网页不会改动你的学习数据',
@@ -25,7 +25,7 @@ export const STRINGS = {
     today: '今天', yesterday: '昨天'
   },
   ja: {
-    title: 'マイページ', navFeatures: '使い方', navDownload: 'ダウンロード', navFaq: 'よくある質問', navChangelog: '更新履歴', dictCredit: '辞書データ：JMdict、© Electronic Dictionary Research and Development Group、CC BY-SA 4.0 · ', signIn: 'ログイン', signInHint: 'MeguLit アカウントでログインして、デスクトップから同期した学習データを見ます', typed: 'your grimoire, synced',
+    title: 'マイページ', navLabel: 'メインナビゲーション', langLabel: '言語', themeLabel: 'ライト / ダーク切り替え', navFeatures: '使い方', navDownload: 'ダウンロード', navFaq: 'よくある質問', navChangelog: '更新履歴', dictCredit: '辞書データ：JMdict、© Electronic Dictionary Research and Development Group、CC BY-SA 4.0 · ', signIn: 'ログイン', signInHint: 'MeguLit アカウントでログインして、デスクトップから同期した学習データを見ます', typed: 'your grimoire, synced',
     email: 'メールアドレス', emailPh: 'you@example.com', sendCode: '確認コードを送信', code: '確認コード', codePh: '6 桁の数字', verify: 'ログイン', sentTo: '{email} に確認コードを送りました（10 分間有効）',
     loginId: 'メールまたはユーザー名', password: 'パスワード', modeCode: '確認コードでログイン', modePassword: 'パスワードでログイン',
     noAccount: 'アカウントがない場合は、MeguLit デスクトップの「設定 → アカウント」で一度ログインすると作られます。Web から学習データが変更されることはありません',
@@ -48,7 +48,7 @@ export const STRINGS = {
     today: '今日', yesterday: '昨日'
   },
   en: {
-    title: 'My MeguLit', navFeatures: 'Features', navDownload: 'Download', navFaq: 'FAQ', navChangelog: 'Changelog', dictCredit: 'Dictionary data: JMdict, © the Electronic Dictionary Research and Development Group, CC BY-SA 4.0 · ', signIn: 'Sign in', signInHint: 'Sign in with your MeguLit account to see the study data your desktop app synced', typed: 'your grimoire, synced',
+    title: 'My MeguLit', navLabel: 'Main navigation', langLabel: 'Language', themeLabel: 'Switch light / dark', navFeatures: 'Features', navDownload: 'Download', navFaq: 'FAQ', navChangelog: 'Changelog', dictCredit: 'Dictionary data: JMdict, © the Electronic Dictionary Research and Development Group, CC BY-SA 4.0 · ', signIn: 'Sign in', signInHint: 'Sign in with your MeguLit account to see the study data your desktop app synced', typed: 'your grimoire, synced',
     email: 'Email', emailPh: 'you@example.com', sendCode: 'Send code', code: 'Code', codePh: '6 digits', verify: 'Sign in', sentTo: 'Code sent to {email}, valid for 10 minutes',
     loginId: 'Email or user name', password: 'Password', modeCode: 'Sign in with a code', modePassword: 'Sign in with a password',
     noAccount: 'No account yet? Sign in once from MeguLit on your PC (Settings → Account) and it is created. The web never changes your study data',

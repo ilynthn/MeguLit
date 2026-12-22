@@ -350,8 +350,8 @@ if (video) {
   watchViewport(video, visible => { heroSeen = visible; syncVideo(); floatSound(); });
   reducedMotion.addEventListener('change', syncVideo);
 }
-if ($('.kana-sky')) skyLayer = kana($('.kana-sky'), { audio: bgm, hero: $('.hero'), until: $('.hp') });
-if ($('.kana-top')) topLayer = kana($('.kana-top'), { audio: bgm, hero: $('.hero'), near: true });
+if ($('.kana-sky')) skyLayer = kana($('.kana-sky'), { audio: bgm, hero: $('.hero'), until: $('.hp'), quiet: $('#download') });
+if ($('.kana-top')) topLayer = kana($('.kana-top'), { audio: bgm, hero: $('.hero'), near: true, quiet: $('#download') });
 // Drum hits: the song's kicks and snares (found offline by site/tools/beats.py) move every floating layer while it plays
 if (!reduce) {
   let beats = null, ki = 0, si = 0, lastT = 0, raf = 0;
