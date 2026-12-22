@@ -169,6 +169,9 @@ test('launching asks once how the dialogue is shown, play-only never asks, and �
   const pick=options.locator('[data-launch-display]'),submit=options.locator('[type=submit]');
   const launched=n=>page.waitForFunction(n=>window.completedLaunches>=n&&document.querySelector('[data-play="moon"]')?.disabled===false,n);
   const saves=()=>calls.filter(r=>r.action==='launch_display_save').map(r=>r.display);
+  /* 启动选项 closes its dialog first and saves after: its last request (the launch choice, sent once the display is saved) marks the end */
+  const optionSaves=()=>calls.filter(r=>r.action==='launch_options_save').length;
+  const settled=async n=>{for(let i=0;i<400&&optionSaves()<n;i++)await new Promise(r=>setTimeout(r,25));assert.ok(optionSaves()>=n,'启动选项 saved');};
 
   /* a new game: the launch picker carries the question, nothing picked, 启动 waits for an answer */
   await play.click();
@@ -234,8 +237,10 @@ test('launching asks once how the dialogue is shown, play-only never asks, and �
   assert.equal(await pick.locator('[name=display]:checked').inputValue(),'embed');
   await shot('launch-settings');
   await pick.locator('[value=cover]').check();
+  let savedBefore=optionSaves();
   await submit.click();
   await options.waitFor({state:'detached'});
+  await settled(savedBefore+1);
   assert.deepEqual(saves(),['cover','embed','cover']);
   assert.equal(readProfiles(root).entries[key].prefs.coverFrame,true);
 
@@ -248,8 +253,10 @@ test('launching asks once how the dialogue is shown, play-only never asks, and �
   assert.ok(await pick.isVisible(),'the display choice stays in 启动选项 for a play-only work');
   assert.equal(await pick.locator('[name=display]:checked').inputValue(),'cover');
   await pick.locator('[value=embed]').check();
+  savedBefore=optionSaves();
   await submit.click();
   await options.waitFor({state:'detached'});
+  await settled(savedBefore+1);
   assert.deepEqual(saves(),['cover','embed','cover','embed']);
   assert.deepEqual(await display.state(db,root,'moon'),{available:true,ask:false,value:'embed'});
   assert.equal(choices.get(db,root,'moon').saved?.mode,'play','still play-only');
