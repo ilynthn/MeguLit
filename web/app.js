@@ -87,7 +87,7 @@ const libraryView=()=>activeLibraryTheme().view(storedValue);
 let libraryBusy=false,navigationTicket=0;
 /* the library shows a narrowed set (a search word or a filter): the wall gives way to the orbit, the tracks keep only what matches */
 const libraryNarrowed=()=>!!search.trim()||libraryFilter.active();let libraryFilters=null;let libraryOnline=null;
-const libraryCopy=()=>({zh:{refresh:'刷新游戏库',settings:'游戏库设置',done:'游戏库已刷新',added:n=>'已发现 '+n+' 个新游戏'},en:{refresh:'Refresh library',settings:'Library settings',
+const libraryCopy=()=>({zh:{refresh:'刷新库',settings:'库设置',done:'库已刷新',added:n=>'已发现 '+n+' 个新游戏'},en:{refresh:'Refresh library',settings:'Library settings',
  done:'Library refreshed',added:n=>'Found '+n+' new games'},ja:{refresh:'ライブラリを更新',settings:'ライブラリ設定',done:'ライブラリを更新しました',added:n=>n+' 件の新しいゲームを追加'}}[locale]);
 function libraryBusyState(busy){libraryBusy=busy;const button=document.querySelector('#refresh-library');if(button){button.disabled=busy;button.setAttribute('aria-busy',
  String(busy));}}
@@ -209,7 +209,7 @@ function errorMessage(error){const code=typeof error==='string'?error:error?.mes
  ja:'Locale Emulator は32ビット専用です'}[locale]),INVALID_IMAGE:({zh:'无法读取图片，请重新选择 PNG、JPG、WebP、GIF 或 BMP 图片',en:'Cannot read this image. Choose a PNG, JPG, WebP, GIF or BMP file',
  ja:'画像を読み込めません。PNG・JPG・WebP・GIF・BMP を選び直してください'}[locale]),EXECUTABLE_MISSING:text.missingExe,LOCALE_ADAPTER_PENDING:text.localePending,GAME_WINDOW_NOT_READY:({
  zh:"未确认稳定的游戏窗口，主页已保留，请检查游戏启动方式或单独运行游戏",en:"No stable game window was confirmed. Home remains open; check the launch mode or run the game directly",ja:"安定したゲームウィンドウを確認できません。ホームは開いたままです。起動設定を確認してください"}[locale]),
- GAME_LAUNCH_FAILED:text.startFailed,INVALID_EXECUTABLE:text.invalidExe,TEST_COPY_NOT_ADDED:({zh:'这是开发用的测试副本，正式版不收进游戏库，请选游戏本身的 exe',en:'This is a test copy made for development. The released app does not add it to the library; choose the game\'s own exe',ja:'開発用のテストコピーのため、正式版ではライブラリに追加しません。ゲーム本体の exe を選んでください'}[locale]),INVALID_VNDB_ID:({zh:'VNDB 编号格式不对，例如 v12345 或 https://vndb.org/v12345',en:'Enter a VNDB ID such as v12345 or https://vndb.org/v12345',
+ GAME_LAUNCH_FAILED:text.startFailed,INVALID_EXECUTABLE:text.invalidExe,TEST_COPY_NOT_ADDED:({zh:'这是开发用的测试副本，正式版不收进库，请选游戏本身的 exe',en:'This is a test copy made for development. The released app does not add it to the library; choose the game\'s own exe',ja:'開発用のテストコピーのため、正式版ではライブラリに追加しません。ゲーム本体の exe を選んでください'}[locale]),INVALID_VNDB_ID:({zh:'VNDB 编号格式不对，例如 v12345 或 https://vndb.org/v12345',en:'Enter a VNDB ID such as v12345 or https://vndb.org/v12345',
  ja:'VNDB の ID は v12345 や https://vndb.org/v12345 の形で入力してください'}[locale]),INVALID_TITLE:text.invalidTitle,READER_HOTKEY_IN_USE:({zh:'游戏已启动，但 Alt+T 被其他程序占用，请关闭其他 MeguLit 实例后重新打开',
  en:'Game launched, but Alt+T is already in use. Close other MeguLit instances and reopen',ja:'ゲームは起動しましたが Alt+T は使用中です。ほかの MeguLit を閉じて開き直してください'}[locale]),READER_START_TIMEOUT:({
  zh:'游戏已启动，但游戏内功能未就绪，请重新打开 MeguLit 后再试',en:'Game launched, but the in-game bridge is not ready. Reopen MeguLit and retry',ja:'ゲームは起動しましたが、ゲーム内機能の準備ができていません。MeguLit を開き直してください'}[locale]),
@@ -403,18 +403,18 @@ function empty(label,symbol='library',sub=''){const kind={[text.emptyWords]:'wor
  }
 /* v1.0.5 空状态：说明这里会出现什么、怎么让它出现，并给出可以直接点的入口 */
 const BLANK={
- zh:{sentences:['句','句子','还没有收藏句子','在游戏里读到喜欢、想记住的台词，收藏下来，会连同作品名、时间和译文一起留在这里，也能做成 Anki 卡片',[['启动游戏','从游戏库打开一部作品'],['在游戏里拖动选取一段文字','用鼠标拖过台词里的几个字'],['点弹窗里的「收藏句子」',
-  '整句原文和译文会存到这里；再点一次取消。任何一次加 Anki 也会自动留下所在的句子']],[['library','去游戏库']]],
-  words:['詞','单词','生词本还是空的','在游戏里点一下不认识的词，在查词卡片上收录，它就会带着读音、释义和出处例句来到这里',[['点一下生词','阅读层里直接点'],['拖一段短语','可以查整句里的搭配'],['收录','之后可以同步到 Anki']],[['library','去游戏库'],['kana',
+ zh:{sentences:['句','句子','还没有收藏句子','在游戏里读到喜欢、想记住的台词，收藏下来，会连同作品名、时间和译文一起留在这里，也能做成 Anki 卡片',[['启动游戏','从库打开一部作品'],['在游戏里拖动选取一段文字','用鼠标拖过台词里的几个字'],['点弹窗里的「收藏句子」',
+  '整句原文和译文会存到这里；再点一次取消。任何一次加 Anki 也会自动留下所在的句子']],[['library','去库']]],
+  words:['詞','单词','生词本还是空的','在游戏里点一下不认识的词，在查词卡片上收录，它就会带着读音、释义和出处例句来到这里',[['点一下生词','阅读层里直接点'],['拖一段短语','可以查整句里的搭配'],['收录','之后可以同步到 Anki']],[['library','去库'],['kana',
    '先学五十音']]],
   trash:['屑','回收站','回收站是空的','从生词本删掉的词会先放在这里，不会马上消失。点「恢复」就能放回去，连同例句和掌握程度',[],[['words','← 回到单词本',1]]],
-  history:['頁','历史','还没有阅读记录','从游戏库或书架开始阅读，阅读时长和可用的原文、译文会自动记在这里',[['选一部作品','游戏库里点封面'],['启动游戏','阅读层会自动接上'],['开始读','记录自动生成']],[['library','去游戏库']]]},
+  history:['頁','历史','还没有阅读记录','从库里开始阅读，阅读时长和可用的原文、译文会自动记在这里',[['选一部作品','库里点封面'],['启动游戏','阅读层会自动接上'],['开始读','记录自动生成']],[['library','去库']]]},
  ja:{sentences:['句','文','保存した文はまだありません','気に入った台詞を保存すると、作品名・日時・訳文と一緒にここに残り、Anki カードにもできます',[['ゲームを起動','ライブラリから作品を開く'],['ゲーム内で文字をドラッグして選択','台詞の一部をマウスでなぞる'],['ポップアップの「文を保存」を押す',
   '文全体と訳文がここに入り、もう一度押すと解除。Anki に追加した語の文も自動で残ります']],[['library','ライブラリへ']]],
   words:['詞','単語','単語帳はまだ空です','ゲーム中にわからない語をクリックし、辞書カードで登録すると、読み・意味・出典の例文と一緒にここに入ります',[['語をクリック','読書レイヤーで直接'],['フレーズをドラッグ','組み合わせも調べられます'],['登録','Anki にも同期できます']],
    [['library','ライブラリへ'],['kana','五十音から始める']]],
   trash:['屑','ごみ箱','ごみ箱は空です','単語帳から削除した語はいったんここに入ります。「復元」で例文や習熟度ごと戻せます',[],[['words','← 単語帳へ',1]]],
-  history:['頁','履歴','読書の記録はまだありません','ゲームライブラリや本棚で読書を始めると、読書時間と利用できる原文や訳文が自動で記録されます',[['作品を選ぶ','ライブラリでカバーをクリック'],['ゲームを起動','読書レイヤーが自動で接続'],['読み始める','記録は自動で作られます']],
+  history:['頁','履歴','読書の記録はまだありません','ライブラリで読書を始めると、読書時間と利用できる原文や訳文が自動で記録されます',[['作品を選ぶ','ライブラリでカバーをクリック'],['ゲームを起動','読書レイヤーが自動で接続'],['読み始める','記録は自動で作られます']],
    [['library','ライブラリへ']]]},
  en:{sentences:['句','Sentences','No saved sentences yet','Save a line you like while reading. It stays here with the game, time and translation, and can become an Anki card',
   [['Launch a game','Open one from the library'],['Drag to select some text in the game','Sweep the mouse over part of a line'],['Click “Save sentence” in the popup',
@@ -424,7 +424,7 @@ const BLANK={
    'Start with kana']]],
   trash:['屑','Recycle bin','The recycle bin is empty','Words you delete wait here first. Restore brings them back with their examples and progress',[],[['words',
    '← Back to words',1]]],
-  history:['頁','History','No reading yet','Start reading a game or a book from the bookshelf to record reading time and available text and translations automatically',
+  history:['頁','History','No reading yet','Start reading a game or a book from the library to record reading time and available text and translations automatically',
    [['Pick a game','Click a cover in the library'],['Launch it','The overlay attaches by itself'],['Start reading','Records appear automatically']],[['library',
    'Go to library']]]}
 };
@@ -980,7 +980,7 @@ const uninstallerWords={
  zh:n=>'补丁带了卸载程序（'+keptSome(n.uninstallers,'、',c=>' 等 '+c+' 个')+'），MeguLit 不会运行它，也读不出里面的文件。要换回日文可以自己运行它，或者导入日文原版',
  en:n=>'The patch came with an uninstaller ('+keptSome(n.uninstallers,', ',c=>' and '+(c-4)+' more')+'). MeguLit will not run it and cannot read files out of it. To go back to Japanese, run it yourself or import the Japanese original',
  ja:n=>'パッチにアンインストーラー（'+keptSome(n.uninstallers,'、',c=>' など '+c+' 個')+'）が付いています。MeguLit はこれを実行せず、中のファイルも読み出せません。日本語に戻すには自分で実行するか、日本語の原版を取り込んでください'};
- const w={zh:{title:'换成日文',search:'搜索游戏',nomatch:'没有匹配的游戏',sub:'只给汉化版、英文版这类非日文版本用，日文原版不用点。游戏里还留着日文数据时，把显示的文字换回日文。会先备份，可以随时还原。请先关闭游戏',pick:'选择游戏',none:'游戏库里没有找到带日文数据的游戏',check:'检测中…',apply:'恢复日文',
+ const w={zh:{title:'换成日文',search:'搜索游戏',nomatch:'没有匹配的游戏',sub:'只给汉化版、英文版这类非日文版本用，日文原版不用点。游戏里还留着日文数据时，把显示的文字换回日文。会先备份，可以随时还原。请先关闭游戏',pick:'选择游戏',none:'库里没有找到带日文数据的游戏',check:'检测中…',apply:'恢复日文',
   undo:'还原',close:'关闭',working:'处理中…',
   st:{'steam-guide':n=>(lsWords[locale]||lsWords.zh).steam(n),'first-run':n=>(lsWords[locale]||lsWords.zh).firstRun(n),restorable:n=>n.adapter==='overlay-patch'?keptAny(n)?keptWords.zh(n):'这是汉化版（汉化补丁 '+(n.overlays||[]).join('、')+' 覆盖在原版上）。点「恢复日文」会先把汉化补丁移到 MeguLit 的备份文件夹，原版日文就会生效，随时可以还原':n.adapter==='language-switch'?(lsWords[locale]||lsWords.zh).restorable(n):n.adapter==='yuris-update'?'可以恢复：找到汉化补丁 '+n.files+' 个，会移到备份里，游戏改读自带的日文剧本':'可以恢复：'+n.files+' 个文件，'+n.cells.toLocaleString()+' 处文字',applied:n=>n?.adapter==='language-switch'?(lsWords[locale]||lsWords.zh).applied(n):'已经恢复为日文',
    translated:r=>'这是汉化版启动程序 '+String(r?.executable||'').split(/[/\\]/).pop()+(r?.original?'，日文原版就在同目录：直接启动 '+String(r.original||'').split(/[/\\]/).pop()+' 即可（游戏页的语言里可以切换）':'，同目录没找到日文原版程序；手上有日文原版的话，点「从日文原版导入」选它'),unsupported:()=>'这个游戏按语言分文件存放，暂不支持',none:r=>r?.reason==='NO_JAPANESE_TEXT'?'这份游戏文件里没有日文文本，换不回日文（Steam 版 CLANNAD 就是这样）':'这个版本的游戏文件里没有找到日文剧本，换不回日文',
@@ -1272,7 +1272,7 @@ function gameDetail(id,{tab=''}={}){if(!model.games.some(game=>game.id===id))ret
  }
 
 const libraryActions={
- zh:['移出游戏库','彻底删除本地记录','刷新游戏库后，仍安装的作品会重新出现。阅读和学习记录会保留','将清除此作品在 MeguLit 的阅读、关联例句和统计。游戏文件及存档会保留','隐藏作品','已隐藏。可在设置 → 学习与数据 → 游戏库恢复','请先关闭正在记录的游戏'],
+ zh:['移出库','彻底删除本地记录','刷新库后，仍安装的作品会重新出现。阅读和学习记录会保留','将清除此作品在 MeguLit 的阅读、关联例句和统计。游戏文件及存档会保留','隐藏作品','已隐藏。可在设置 → 学习与数据 → 库恢复','请先关闭正在记录的游戏'],
  en:['Remove from library','Delete local records','If the game is still installed, refreshing the library brings it back with its records.','This clears reading history, linked examples and statistics in MeguLit. Game files and saves are kept.',
   'Hide game','Hidden. Restore it in Settings → Study and data → Library.','Close the game before deleting its active reading records.'],
  ja:['ライブラリから除外','ローカル記録を完全に削除','ゲームが残っていれば、更新で記録と一緒に再表示されます','読書履歴、関連例文、統計を削除します。ゲームファイルとセーブは残ります','作品を非表示','非表示にしました。設定 → 学習・データ → ライブラリで復元できます','記録中のゲームを閉じてください']
@@ -1347,7 +1347,7 @@ function editGame(id){
   const game=model.games.find(g=>g.id===id);
   /* E281 (user: polish the add game dialog): the program comes first as one large card that shows the file name and its
      folder; picking it fills the name from the folder when the name is still empty. Paths can still be typed. */
-  const words=({zh:{kicker:'书架',sub:'选好游戏程序，名字会自动填上',pick:'选择游戏程序',pickSub:'游戏文件夹里的 .exe，或启动用的 .bat / 快捷方式',change:'更换',path:'或直接粘贴路径',name:'游戏名称',namePh:'选好程序后自动填写',finding:'正在查找作品名…'},
+  const words=({zh:{kicker:'小说',sub:'选好游戏程序，名字会自动填上',pick:'选择游戏程序',pickSub:'游戏文件夹里的 .exe，或启动用的 .bat / 快捷方式',change:'更换',path:'或直接粘贴路径',name:'游戏名称',namePh:'选好程序后自动填写',finding:'正在查找作品名…'},
    en:{kicker:'Library',sub:'Pick the game program; the name fills itself in',pick:'Choose the game program',pickSub:'The .exe in the game folder, or the .bat / shortcut that starts it',change:'Change',
     path:'or paste a path',name:'Game name',namePh:'Filled in after picking the program',finding:'Looking up the title…'},
    ja:{kicker:'ライブラリ',sub:'実行ファイルを選ぶと名前が自動で入ります',pick:'実行ファイルを選択',pickSub:'ゲームフォルダ内の .exe、または起動用の .bat / ショートカット',change:'変更',path:'またはパスを貼り付け',name:'作品名',namePh:'実行ファイルを選ぶと自動入力',finding:'作品名を検索中…'}})[locale]||{

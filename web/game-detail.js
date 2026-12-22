@@ -31,7 +31,7 @@ const zeroSeen=new Map();
 const headWords={zh:{last:'上次'},en:{last:'Last'},ja:{last:'前回'}};
 const labels={zh:{back:'返回',launch:'启动游戏',edit:'编辑作品',japanese:'换成日文',adaptLine:'还没适配',adaptAsk:'申请适配',adaptAsked:'已申请 · ',overview:'作品资料',sessions:'阅读记录',words:'关联单词',sentences:'收录句子',reading:'累计阅读',characters:'已读字数',source:'收录来源',
  engine:'游戏引擎',hook:'Hook 适配记录',supported:'已适配',pending:'待实测',unsupported:'未适配',executable:'启动程序',status:'作品状态',aliases:'其他名称',developer:'开发商',released:'发行日期',synopsis:'作品简介',
- refresh:'更新简介',noSynopsis:'暂无本地简介，可点击更新获取作品介绍',noItems:'还没有这项记录',last:'上次游玩',remove:'从游戏库移除',count:'次阅读',failed:'暂时无法更新简介',missing:'游戏文件不存在，请编辑启动路径'},en:{back:'Back',
+ refresh:'更新简介',noSynopsis:'暂无本地简介，可点击更新获取作品介绍',noItems:'还没有这项记录',last:'上次游玩',remove:'从库移除',count:'次阅读',failed:'暂时无法更新简介',missing:'游戏文件不存在，请编辑启动路径'},en:{back:'Back',
  launch:'Launch game',edit:'Edit game',japanese:'Switch to Japanese',adaptLine:'Not supported yet',adaptAsk:'Request support',adaptAsked:'Requested · ',zeroAction:'Zero latency',overview:'Game information',sessions:'Reading history',words:'Linked words',sentences:'Saved sentences',reading:'Total reading',
  characters:'Characters read',source:'Library source',engine:'Game engine',hook:'Hook compatibility record',supported:'Supported',pending:'Unverified',unsupported:'Unsupported',
  executable:'Executable',status:'Status',aliases:'Other titles',developer:'Developer',released:'Release date',synopsis:'Synopsis',refresh:'Update synopsis',noSynopsis:'No cached synopsis. Update to retrieve the game description',

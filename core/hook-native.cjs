@@ -2024,7 +2024,7 @@ class HookNative{
  positionsCheck(){const pid=this.gamePid();if(!pid||this.trSeen!==pid||this.launchedPid===pid)return;const P=this.posCheck&&this.posCheck.pid===pid?this.posCheck:(this.posCheck={pid,lines:0,said:false});
   if(P.said||(this.krkrChars?.pid===pid&&this.krkrChars.n>0))return;if(!/krkr|kirikiri|textrender/i.test(String(this.dialogueHook||'')))return;
   if(++P.lines<3)return;P.said=true;this.trace('positions: no character records from the TextRender game after '+P.lines+' lines (started before MeguLit)');
-  this.notify({hookNotice:'这款游戏要从 MeguLit 游戏库启动（或重启游戏）后，文字位置和隐藏才完整',hookNoticeAt:this.now()});}
+  this.notify({hookNotice:'这款游戏要从 MeguLit 的库启动（或重启游戏）后，文字位置和隐藏才完整',hookNoticeAt:this.now()});}
  /* 2026-11-21 (ファタモルガーナの館: its hook text garbled by the text effects or dropped while the game drew the line hidden): a line the game drew
     hidden that no source line carried within 450 ms is delivered as a source line itself (origin 'placement'), so it is read, given furigana and
     translated like any other; the recent sources are kept for the comparison */

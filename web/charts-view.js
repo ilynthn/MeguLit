@@ -8,7 +8,7 @@ export const SOURCE_LINKS={vndb:{name:'VNDB',url:'https://vndb.org'},bangumi:{na
 const CW={
  zh:{gal:'Gal',ln:'轻小说',otome:'乙游',galTitle:'Galgame 排行',lnTitle:'轻小说排行',otomeTitle:'乙女游戏排行',colRank:'名次',colWork:'作品',colScore:'评分',colVotes:'评价人数',votes:'{n} 人评价',
   credit:'排名数据来自 {src}，按其公开数据整理，与 MeguLit 无关，排名不代表 MeguLit 的立场',updated:'{date} 更新',stale:'暂时连不上联网服务，显示的是上次保存的排名（{date}）',
-  pending:'这份排名还在整理中，明天再来看看',offline:'暂时连不上联网服务',denied:'AniList 拒绝了请求（403）',limited:'AniList 请求过多，请稍后再试（429）',notReady:'联网服务还在准备中',retry:'重试',inLibrary:'在游戏库中',openSource:'在 {src} 查看',empty:'暂时没有数据'},
+  pending:'这份排名还在整理中，明天再来看看',offline:'暂时连不上联网服务',denied:'AniList 拒绝了请求（403）',limited:'AniList 请求过多，请稍后再试（429）',notReady:'联网服务还在准备中',retry:'重试',inLibrary:'在库中',openSource:'在 {src} 查看',empty:'暂时没有数据'},
  ja:{gal:'ギャルゲ',ln:'ラノベ',otome:'乙女ゲー',galTitle:'ギャルゲーランキング',lnTitle:'ライトノベルランキング',otomeTitle:'乙女ゲームランキング',colRank:'順位',colWork:'作品',colScore:'評価',colVotes:'評価数',votes:'{n} 件の評価',
   credit:'ランキングのデータは {src} の公開データをもとに整理したもので、MeguLit とは関係がなく、MeguLit の見解を示すものではありません',updated:'{date} 更新',stale:'オンラインサービスに接続できないため、前回保存したランキング（{date}）を表示しています',
   pending:'このランキングは準備中です。明日また見てみてください',offline:'オンラインサービスに接続できません',denied:'AniList にリクエストを拒否されました（403）',limited:'AniList へのリクエストが多すぎます。しばらくしてから再試行してください（429）',notReady:'オンラインサービスは準備中です',retry:'再試行',inLibrary:'ライブラリにあります',openSource:'{src} で見る',empty:'まだデータがありません'},

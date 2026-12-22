@@ -13,9 +13,9 @@
      stepLabel(step,locale)               the words for a probe step, for any row that shows one
    Uses the diagnostics dialog styles (web/diagnostics.css), plus a few rules of its own injected once. */
 const T={
- zh:{button:'本地检查',kicker:'适配检查',title:'检查游戏库的适配情况',hint:'在本机逐个读取每个游戏的封包和剧本，只统计能否读出、读出多少行、配对率。游戏文本不会离开这台电脑',scanning:'正在检查',of:'/',stop:'先停下（下次接着检查）',close:'关闭',finish:'完成',
+ zh:{button:'本地检查',kicker:'适配检查',title:'检查库的适配情况',hint:'在本机逐个读取每个游戏的封包和剧本，只统计能否读出、读出多少行、配对率。游戏文本不会离开这台电脑',scanning:'正在检查',of:'/',stop:'先停下（下次接着检查）',close:'关闭',finish:'完成',
   done:'检查完成',allGood:'所有游戏都能正常读取，没有需要上传的内容',found:n=>`有 ${n} 个游戏没能完美读取。下面是要上传的全部内容：只有结构和统计，所有日文、中文等文字都已在本机换成占位符并逐字校验过`,
-  autoSending:'正在后台自动上传脱敏结构…',autoNote:'读不出的游戏会在后台自动上传脱敏结构（不含文本）；服务器已有的游戏不再上传。可在 设置 → 游戏库 关闭',sentRecord:'已上传的内容（记录）',
+  autoSending:'正在后台自动上传脱敏结构…',autoNote:'读不出的游戏会在后台自动上传脱敏结构（不含文本）；服务器已有的游戏不再上传。可在 设置 → 库 关闭',sentRecord:'已上传的内容（记录）',
   outcome:{sent:'已上传',duplicate:'服务器已有，未重复上传',known:'服务器已有，未重复上传',nothing:'没有可上传的内容',failed:'上传失败，稍后自动重试',offline:'连不上服务器，稍后自动重试',skipped:'已上传过',busy:'后台正在上传，稍后再看',off:'自动上传已关闭'},
   preparing:'正在本机生成脱敏结构…',upload:'确认上传',uploading:'上传中…',uploaded:'已上传，感谢！适配好后会自动推送给你，不用更新软件',failed:'上传失败，可以稍后再试',manual:'上传通道暂时不可用，可以稍后再试',
   followUp:'以后作者需要时，自动补传这些游戏的脱敏结构（只含结构与统计，可随时在设置里关掉）',openIssue:'查看反馈',sentTotal:'实际发送',limit:l=>`上限 ${l}`,raw:'原始',parts:c=>`分 ${c} 段上传`,rawHint:'脱敏后再压缩：发送的是压缩后的大小，原始大小只作参考',limits:'每个游戏最多 8 个样本，每个压缩后不超过 2 MB；剧本整份（16 MB 内），封包整份或头尾各 8 MB；本机每个游戏最多读 64 MB、80 秒',dropped:'未通过校验，不上传',keys:n=>`${n} 组解密参数候选`,result:'读取统计',sample:'脱敏结构样本',cancelled:'已停下，下次打开会接着检查',
@@ -124,7 +124,7 @@ export function mountProbeHook(dialog,{api,locale,esc,toast}){if(!dialog||dialog
                                            is the automatic one (or, with it off, the confirm-first manifest)
    uploadCopy(locale)                      {short,long} what gets uploaded, for a tooltip / footnote */
 const ROW={zh:{adapted:'适配包已生效',ok:'本地检查正常','rolled-back':'适配包已回退',unchecked:'未检查',scan:'检查此游戏',
-  copyShort:'只上传结构和统计，不上传游戏文本',copyLong:'检查在本机进行。读不出的游戏会在后台自动上传：读取统计、封包结构样本（所有文字已在本机换成占位符并逐字校验）、解密参数候选；服务器已有的游戏不再上传。游戏文本、存档、路径和用户名都不会离开这台电脑。可在 设置 → 游戏库 关闭'},
+  copyShort:'只上传结构和统计，不上传游戏文本',copyLong:'检查在本机进行。读不出的游戏会在后台自动上传：读取统计、封包结构样本（所有文字已在本机换成占位符并逐字校验）、解密参数候选；服务器已有的游戏不再上传。游戏文本、存档、路径和用户名都不会离开这台电脑。可在 设置 → 库 关闭'},
  ja:{adapted:'適応パック適用中',ok:'ローカル検査は正常','rolled-back':'適応パックを戻しました',unchecked:'未検査',scan:'このゲームを検査',
   copyShort:'送るのは構造と統計だけ。ゲームの文章は送りません',copyLong:'検査はこのPCで行います。読めないゲームはバックグラウンドで自動送信します：読み取り統計、アーカイブ構造のサンプル（文字はすべてこのPCでプレースホルダーに置き換え、一文字ずつ確認済み）、復号パラメータ候補。サーバーにあるゲームは送りません。ゲームの文章・セーブ・パス・ユーザー名はこのPCから出ません。設定 → ライブラリでオフにできます'},
  en:{adapted:'Adapter pack active',ok:'Local check OK','rolled-back':'Adapter pack rolled back',unchecked:'Not checked',scan:'Check this game',

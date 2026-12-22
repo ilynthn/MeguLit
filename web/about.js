@@ -16,9 +16,9 @@ const REPO='https://github.com/ilynthn/MeguLit';
 const SPONSOR='https://github.com/sponsors/ilynthn';
 export const aboutLabel={zh:'关于',en:'About',ja:'について'};
 const w={
- zh:{reel:'MeguLit 封面短片',tag:'在 Galgame 里读日语的小魔导书',about:'关于',author:'作者',fVer:'版本',fAuthor:'作者',fLicense:'许可',fLicenseSub:'开源',fSystem:'系统',fData:'数据',fDataVal:'游戏库和学习记录存在这台电脑',links:'链接',linksSub:'都会在浏览器里打开',
+ zh:{reel:'MeguLit 封面短片',tag:'在 Galgame 里读日语的小魔导书',about:'关于',author:'作者',fVer:'版本',fAuthor:'作者',fLicense:'许可',fLicenseSub:'开源',fSystem:'系统',fData:'数据',fDataVal:'库和学习记录存在这台电脑',links:'链接',linksSub:'都会在浏览器里打开',
   site:'官网',faq:'常见问题',releases:'更新日志',source:'源码',report:'反馈问题',reportSub:'在本机打包日志后上传',
-  journey:'一起走过',journeySub:'只算这台电脑',jMin:'分钟',jHours:['小时','在游戏里读日语'],jChars:['字','读过的日文'],jLook:['次','查词'],jEmpty:'还没一起冒险过，去游戏库打开一部游戏吧',
+  journey:'一起走过',journeySub:'只算这台电脑',jMin:'分钟',jHours:['小时','在游戏里读日语'],jChars:['字','读过的日文'],jLook:['次','查词'],jEmpty:'还没一起冒险过，去库打开一部游戏吧',
   thanks:'致谢',rollLabel:'致谢名单，悬停暂停，滚轮翻看，点名字打开项目主页',
   support:'支持开发',eris:'和 Bug 魔王军的战斗还在继续，冒险经费倒是快见底了…… (´･ω･`)\n如果 MeguLit 帮你在日语上往前走了一点，欢迎赞助几枚厄里斯',
   ways:'赞助方式',alipay:'支付宝',wechat:'微信赞赏',sponsorAria:'GitHub Sponsors（在浏览器打开）',scanAli:'打开支付宝扫一扫',scanWx:'打开微信扫一扫',aliAlt:'支付宝收款码',wxAlt:'微信赞赏码',
@@ -92,7 +92,7 @@ export function aboutHTML(locale,esc){
 const UN={zh:{label:'卸载',button:'卸载 MeguLit',hint:'卸载前会先列出要删除的文件，可以保留本地账户数据',opened:'卸载程序已打开',failed:'没能打开卸载程序：'},
  ja:{label:'アンインストール',button:'MeguLit をアンインストール',hint:'削除するファイルを先に確認でき、アカウントデータは残せます',opened:'アンインストーラーを開きました',failed:'アンインストーラーを開けませんでした：'},
  en:{label:'Uninstall',button:'Uninstall MeguLit',hint:'The uninstaller lists every file first; you can keep your local account data',opened:'The uninstaller is open',failed:'Could not open the uninstaller: '}};
-const U={zh:{check:'检查更新',checking:'正在检查…',latest:'已经是最新版',found:v=>`有新版本 v${v}`,install:v=>`下载并更新到 v${v}`,downloading:'正在下载…',restart:'下载完成，MeguLit 即将关闭并自动更新，完成后会重新打开',failed:'更新失败：',keep:'只替换程序文件，你的游戏库、学习记录和设置都会保留'},
+const U={zh:{check:'检查更新',checking:'正在检查…',latest:'已经是最新版',found:v=>`有新版本 v${v}`,install:v=>`下载并更新到 v${v}`,downloading:'正在下载…',restart:'下载完成，MeguLit 即将关闭并自动更新，完成后会重新打开',failed:'更新失败：',keep:'只替换程序文件，你的库、学习记录和设置都会保留'},
  ja:{check:'アップデートを確認',checking:'確認中…',latest:'最新版です',found:v=>`新しいバージョン v${v}`,install:v=>`v${v} に更新`,downloading:'ダウンロード中…',restart:'ダウンロード完了。MeguLit を閉じて自動で更新し、再起動します',failed:'更新に失敗しました：',keep:'プログラムだけを置き換えます。ライブラリ・学習記録・設定はそのまま残ります'},
  en:{check:'Check for updates',checking:'Checking…',latest:'You are up to date',found:v=>`v${v} is available`,install:v=>`Update to v${v}`,downloading:'Downloading…',restart:'Downloaded. MeguLit will close, update itself and reopen',failed:'Update failed: ',keep:'Only program files are replaced. Your library, study records and settings stay'}};
 /* cut times (s) in cover-reel.*, from the encoder's cut detection; every third one fires the logo glitch, and the last

@@ -138,14 +138,14 @@ async function openLibrary(t) {
   return { edge, until, calls, state };
 }
 
-test('游戏库主搜索框：本地立刻出、在线各路同时搜各自显示、失败一行、抽屉和收起的站、点结果走原流程、看全部带词进聚合搜索', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
+test('库主搜索框：本地立刻出、在线各路同时搜各自显示、失败一行、抽屉和收起的站、点结果走原流程、看全部带词进聚合搜索', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
   const { edge, until, calls, state } = await openLibrary(t);
   const type = text => edge.evaluate(`(()=>{const i=document.querySelector('#game-search');i.focus();i.value=${JSON.stringify(text)};i.dispatchEvent(new Event('input',{bubbles:true}));return 1;})()`);
   const panel = "document.querySelector('.main [data-library-online]')";
   const cards = "[...document.querySelectorAll('#library-results [data-member-id]')].map(c=>c.dataset.memberId)";
 
   await edge.evaluate("localStorage.setItem('megulit-library-edition','old');localStorage.setItem('megulit-library-view','list');window.__megulitTest.navigate('library');1");
-  await until("!!document.querySelector('#game-search')", '游戏库');
+  await until("!!document.querySelector('#game-search')", '库');
 
   /* 本地有结果：本地那张立刻在，在线还没发出去；停一下以后两路同时搜，只发搜索词 */
   await type('霧の館');
@@ -321,11 +321,11 @@ async function searchBooks(t) {
   await edge.evaluate("window.__megulitTest.navigate('library');1");
   await until("!!document.querySelector('.lm-toolbar')", '新版库');
   await edge.evaluate("(()=>{const i=document.querySelector('#game-search');i.value='试读';i.dispatchEvent(new Event('input',{bubbles:true}));return 1})()");
-  await until("document.querySelector('.lm-online .lo-panel')?.dataset.state==='found' && document.querySelectorAll('.lo-work').length===2", '书源有结果');
+  await until("document.querySelector('.lm-online .lo-panel')?.dataset.state==='found' && document.querySelectorAll('.lo-work').length===2", '来源有结果');
   return app;
 }
 
-test('新版库保留失败书源的登录、HTTP 确认和重试入口，重试后更新站数', { skip: !hasEdge }, async t => {
+test('新版库保留失败来源的登录、HTTP 确认和重试入口，重试后更新站数', { skip: !hasEdge }, async t => {
   const { edge, until, state } = await searchBooks(t);
   const count = "document.querySelector('[data-lo-status]').textContent";
   assert.equal(await edge.evaluate(count), '5 个站有结果');
@@ -334,7 +334,7 @@ test('新版库保留失败书源的登录、HTTP 确认和重试入口，重试
   }
   state.retry = true;
   await edge.evaluate("document.querySelector('.lm-online [data-nv-fail-action=retry]').click();1");
-  await until(count + "==='6 个站有结果' && !document.querySelector('.lm-online [data-nv-fail-action=retry]')", '失败书源重试成功');
+  await until(count + "==='6 个站有结果' && !document.querySelector('.lm-online [data-nv-fail-action=retry]')", '失败来源重试成功');
   assert.equal(await edge.evaluate("document.querySelectorAll('.lo-work').length"), 2, '重试的同名小说合并，漫画独立');
 });
 

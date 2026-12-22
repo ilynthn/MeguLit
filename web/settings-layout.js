@@ -3,8 +3,8 @@ const words=(zh,en,ja)=>({zh,en,ja});
 /* 2026-12-07 settings by what the player wants to change (owner: 「太乱不知道到底在哪设置什么东西 什么东西到底是管什么的根本不知道」).
    docs/settings-design.md has the old → new table. Each page has one name, one sentence on what it changes and where that shows;
    this file owns them, every other place (nav, page head, search path) reads them from here. */
-export const WHERE={home:words('主界面','Main window','メイン画面'),game:words('游戏中','In game','ゲーム中'),shelf:words('书架','Bookshelf','本棚'),
- study:words('学习页','Study','学習'),history:words('历史页','History','履歴'),library:words('游戏库','Library','ライブラリ'),anki:words('Anki','Anki','Anki'),
+export const WHERE={home:words('主界面','Main window','メイン画面'),game:words('游戏中','In game','ゲーム中'),shelf:words('小说','Novels','小説'),
+ study:words('学习页','Study','学習'),history:words('历史页','History','履歴'),library:words('库','Library','ライブラリ'),anki:words('Anki','Anki','Anki'),
  all:words('全局','Everywhere','全体')};
 export const PAGES={
  general:{name:words('界面与常规','Interface and general','画面と全般'),where:['home'],
@@ -39,23 +39,23 @@ export const PAGES={
   desc:words('要不要保存读过的台词，以及「历史」页对话记录的样子','Whether the lines you read are kept, and how the dialogue log in History looks','読んだ台詞を残すかどうかと、「履歴」の会話ログの見た目')},
  anki:{name:words('Anki 制卡','Anki cards','Anki カード'),where:['anki'],
   desc:words('把查过的词做成 Anki 卡片：怎么连上 Anki、存进哪个单词本、卡片带什么','Turn the words you look up into Anki cards: connecting to Anki, which word book, and what each card carries','調べた単語を Anki カードに：Anki との接続、入れる単語帳、カードの中身')},
- library:{name:words('游戏库','Game library','ゲームライブラリ'),where:['library'],
+ library:{name:words('游戏','Games','ゲーム'),where:['library'],
   desc:words('去哪找游戏、库里显示什么，以及帮 MeguLit 改进游戏适配','Where games are found, what the library shows, and helping MeguLit support more games','ゲームを探す場所、ライブラリの表示、対応ゲームを増やす協力')},
- 'novel-sources':{name:words('书源与书库','Book sources and libraries','書籍ソースと書庫'),where:['shelf'],
-  desc:words('书架从哪找书、下到哪里：内置书源、网页书源、你自己的书库和网盘','Where the bookshelf finds and saves books: built-in and web sources, your own libraries and cloud drives','本棚が本を探して保存する場所：内蔵・ウェブのソース、自分の書庫とクラウド')},
+ 'novel-sources':{name:words('小说','Novels','小説'),where:['shelf'],
+  desc:words('库里的小说从哪找、下到哪里：内置来源、网页来源、你自己的书库和网盘','Where the library finds and saves novels: built-in and web sources, your own libraries and cloud drives','ライブラリの小説を探して保存する場所：内蔵・ウェブの入手先、自分の書庫とクラウド')},
  online:{name:words('账号与联网','Account and online','アカウントとオンライン'),where:['all'],
   desc:words('登录与云同步、联网服务地址，以及从服务器下载的游戏适配组件','Sign-in and sync, the online service address, and the game support packs it provides','ログインと同期、オンラインサービスの接続先、そこから入れるゲーム対応パック')},
  personal:{name:words('个人主页','Profile','プロフィール'),where:['all'],
   desc:words('你的资料卡、排行榜，以及别人能看到你的什么','Your profile card, the leaderboard, and what others can see','プロフィールカード、ランキング、他の人に見える内容')},
  data:{name:words('备份与重置','Backup and reset','バックアップとリセット'),where:['all'],
-  desc:words('把游戏库、单词、阅读记录和设置导出成备份、再导入，或全部恢复默认','Export your library, words, history and settings to a backup, restore it, or reset everything','ライブラリ・単語・履歴・設定のバックアップと復元、すべてを既定に戻す')}
+  desc:words('把库、单词、阅读记录和设置导出成备份、再导入，或全部恢复默认','Export your library, words, history and settings to a backup, restore it, or reset everything','ライブラリ・単語・履歴・設定のバックアップと復元、すべてを既定に戻す')}
 };
 export const navigation=[
  {label:words('外观','Appearance','外観'),ids:['general','background']},
  {label:words('游戏中','In game','ゲーム中'),ids:['text','embedding','position','panels','hotkeys']},
  {label:words('翻译与查词','Translation and lookup','翻訳と辞書'),ids:['translation','dictionary','lookup','speech']},
  {label:words('学习','Study','学習'),ids:['study','reader','anki']},
- {label:words('书架与游戏库','Library and bookshelf','ライブラリと本棚'),ids:['library','novel-sources']},
+ {label:words('库','Library','ライブラリ'),ids:['library','novel-sources']},
  {label:words('账号与数据','Account and data','アカウントとデータ'),ids:['online','personal','data']}
 ];
 /* pages folded into another one: the old id (a saved section, a deep link, a search hit) opens the new page at that block */

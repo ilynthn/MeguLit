@@ -10,7 +10,7 @@ import { KINDS, STATUS_KEYS, libraryStatusName } from './library-items.js';
 
 const messages = {
   zh: {
-    filter: '筛选', clear: '清空', total: count => `${count} 部`, pending: '作品资料更新中', hint: '选几个条件来筛选游戏库', find: facet => `在「${facet}」里找`, remove: name => `移除「${name}」`,
+    filter: '筛选', clear: '清空', total: count => `${count} 部`, pending: '作品资料更新中', hint: '选几个条件来筛选库', find: facet => `在「${facet}」里找`, remove: name => `移除「${name}」`,
     kind: { gal: 'Galgame', otome: '乙女游戏', novel: '小说', comic: '漫画' },
     facets: { kind: '作品类型', sub: '细分类别', genres: '类型', themes: '题材', brand: '品牌 / 社团', length: '时长', year: '年代', play: '打开记录', adapt: '适配', engine: '引擎', chinese: '中文', installed: '安装', source: '来源', time: '阅读时长',
       libraryStatus: '标记状态', releasedFrom: '发行年月', releasedTo: '发行年月', releaseYear: '发行 / 出版年份', language: '语言', author: '作者', publication: '连载状态', format: '文件格式', availability: '文件可用性' },
@@ -19,7 +19,7 @@ const messages = {
     play: { recent: '近 30 天打开过', earlier: '更早打开过', never: '没开过' },
     chinese: { yes: '有中文版', no: '没有中文版' },
     installed: { yes: '已安装', no: '未安装' },
-    source: { steam: 'Steam', folder: '游戏文件夹', scan: '自动发现', manual: '手动添加', local: '本地导入', hosted: '我的书库', wish: '待读书', syosetu: '成为小说家吧', aozora: '青空文库', 'jump-plus': '少年 Jump+', 'book-site': '自定义书源', website: '自定义网站' },
+    source: { steam: 'Steam', folder: '游戏文件夹', scan: '自动发现', manual: '手动添加', local: '本地导入', hosted: '我的书库', wish: '待读书', syosetu: '成为小说家吧', aozora: '青空文库', 'jump-plus': '少年 Jump+', 'book-site': '自定义来源', website: '自定义网站' },
     format: { epub: 'EPUB', pdf: 'PDF', txt: 'TXT', comic: '图片漫画', web: '网页版', wish: '仅书目' },
     availability: { local: '本地文件可用', missing: '本地文件缺失', web: '在线阅读', wish: '仅书目' },
     time: { 0: '还没读过', 1: '1 小时内', 2: '1–5 小时', 3: '5–20 小时', 4: '20 小时以上' }

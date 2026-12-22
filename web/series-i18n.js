@@ -1,6 +1,6 @@
 export const seriesMessages={
  zh:{collection:'系列合集',select:'多选',cancel:'取消多选',selected:n=>`已选 ${n} 部`,create:'创建合集',name:'合集名称',original:'英文／日文原名',developer:'开发商',aliases:'系列别名（一行一个）',count:n=>`${n} 部作品`,
-  back:'返回游戏库',manage:'管理合集',add:'添加／移除作品',cover:'更换代表封面',dissolve:'解散合集',dissolveTitle:'解散这个合集？',dissolveHint:'只解除组织关系，游戏、存档、Hook 和学习记录均保留',confirm:'解散',close:'关闭',
+  back:'返回库',manage:'管理合集',add:'添加／移除作品',cover:'更换代表封面',dissolve:'解散合集',dissolveTitle:'解散这个合集？',dissolveHint:'只解除组织关系，游戏、存档、Hook 和学习记录均保留',confirm:'解散',close:'关闭',
   addTo:'添加到合集',remove:'移出合集',empty:'合集暂时没有作品',installed:'已安装',missing:'未安装',sort:'排序',story:'故事推荐顺序',release:'发售时间顺序',nameSort:'游戏名称',recent:'最近游玩',custom:'自定义顺序',
   noStory:'尚无可靠的故事顺序，暂按自定义顺序展示；可在管理中手动填写',noRelease:'部分作品缺少可靠发售日期，排在已有日期的作品后面',orderEdit:'作品顺序与版本',storyNumber:'故事顺序',releaseNumber:'发售顺序（可手动指定）',releaseDate:'发售日期',
   edition:'版本说明',up:'上移',down:'下移',drag:'拖动作品调整顺序',suggest:'系列归类建议',accept:'加入',dismiss:'忽略',failed:'操作未完成，请重试',saved:'已更新合集',choose:'选择作品',noCollections:'暂无合集，可多选游戏创建',

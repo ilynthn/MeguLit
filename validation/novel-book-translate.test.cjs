@@ -14,7 +14,7 @@ const PROFILE_ANSWER=JSON.stringify({characters:[{name:'雪菜',reading:'せつ�
 
 /* 假翻译服务：记下每个请求的 body；档案请求回 PROFILE_ANSWER，翻译请求（几段一起）按原文回中文；
    fail(n,status)：之后第 n 个翻译请求回 HTTP status（默认 500） */
-const GENERATE=/建立「书本档案」/;
+const GENERATE=/建立「小说档案」/;
 function fakeService(){
  const requests=[];let failOn=0,seen=0,failStatus=500;
  const fetcher=async(url,init)=>{
@@ -62,7 +62,7 @@ test('没配 API：明确报 NOVEL_TRANSLATION_API_NOT_CONFIGURED，不发任何
  assert.deepEqual(bookTranslate.status(ctx),{api:false});
 });
 
-test('开读即生成书本档案；提示词和档案摘录随每段发送，带前文；翻过的段落命中缓存不再请求',async()=>{
+test('开读即生成小说档案；提示词和档案摘录随每段发送，带前文；翻过的段落命中缓存不再请求',async()=>{
  const fake=fakeService(),ctx=context(fake);
  assert.equal(bookTranslate.status(ctx).api,true);
  const items=PARAGRAPHS.slice(1,3).map((text,k)=>({i:k+1,text}));
@@ -77,7 +77,7 @@ test('开读即生成书本档案；提示词和档案摘录随每段发送，�
  assert.equal(sent.length,1,'两段合成一次请求');
  const system=sent[0].body.messages[0].content;
  assert.match(system,/这是一部日文小说的正文/,'小说文体说明');
- assert.match(system,/【由书本档案自动生成，可直接修改】/,'书本提示词随请求发送');
+ assert.match(system,/【由小说档案自动生成，可直接修改】/,'书本提示词随请求发送');
  assert.match(system,/文体：第三人称，轻小说口吻/);
  assert.match(system,/雪菜（せつな，女）/);
  const first=JSON.parse(sent[0].body.messages.at(-1).content);
@@ -124,7 +124,7 @@ test('用户改过的档案条目、文体和提示词不被重新生成覆盖�
  assert.match(restored.prompt,/雪菜（せつな，女）：译作「雪菜（Setsuna）」/,'自动提示词跟着用户改过的条目走');
 });
 
-test('书本档案的解析：代码块里的 JSON，名字去重，超长截断；看不懂的回答不算',()=>{
+test('小说档案的解析：代码块里的 JSON，名字去重，超长截断；看不懂的回答不算',()=>{
  const r=bookMemory.parse('好的：```json\n{"characters":[{"name":"雪菜"},{"name":"雪菜"},{"name":""}],"terms":[{"ja":"雪菜"},{"ja":"峰城","kind":"bad"}],"style":"'+'文'.repeat(500)+'"}\n```');
  assert.deepEqual(r.characters.map(c=>c.name),['雪菜']);
  assert.deepEqual(r.terms.map(t=>[t.ja,t.kind]),[['峰城','term']],'和人名重复的术语不要');

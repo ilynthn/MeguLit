@@ -132,7 +132,7 @@ test('chapter matching: titles pair in order, unsure ones are flagged, extras ar
   assert.equal(new Set(used).size, used.length);
 });
 
-test('书架网文从作者的正篇和同名续篇中选中正篇，译名同样含糊时仍待确认', () => {
+test('库网文从作者的正篇和同名续篇中选中正篇，译名同样含糊时仍待确认', () => {
   const ja = { title: '無職転生 - 異世界行ったら本気だす -', author: '理不尽な孫の手' };
   const rank = titles => rankWorks(ja, titles.map(title => ({ title, author: '理不尽な孙の手' })));
   const main = '无职转生 ～到了异世界就拿出真本事～';
@@ -490,7 +490,7 @@ test('the novel service and the desktop bridge route the new actions', async t =
 test('reader distinguishes paired translations from the configured Chinese source', async () => {
   const { webMessages } = await import(require('node:url').pathToFileURL(path.join(ROOT, 'web', 'novel-web.js')).href);
   const zh = webMessages('zh');
-  assert.equal(zh.linovelib, '中文书源');
+  assert.equal(zh.linovelib, '中文来源');
   assert.equal(zh.from.linovelib, '配对译文');
   assert.equal(zh.prefs.linovelib, '配对译文');
   assert.equal(webMessages('ja').linovelib, '中国語のソース');

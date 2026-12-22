@@ -9,7 +9,7 @@
  const T={
   zh:{zone:'危险区',title:'重置所有设置',hint:'把所有设置恢复为推荐默认值。重置前会自动备份当前设置',button:'重置所有设置…',
    dialog:'重置所有设置？',resets:'会重置：常规、外观、翻译、查词、朗读、Anki、阅读层文字与位置，以及每个作品单独保存的 Alt+T 设置（字体恢复为 Noto Sans 等默认值）',
-   keeps:'不会动：游戏库、阅读记录、单词、句子、账号登录、API 密钥和翻译接口地址、界面语言',cancel:'取消',confirm:'确认重置',done:'已重置所有设置',undo:'撤销',undone:'已撤销，设置已恢复',failed:'操作失败，请稍后重试'},
+   keeps:'不会动：库、阅读记录、单词、句子、账号登录、API 密钥和翻译接口地址、界面语言',cancel:'取消',confirm:'确认重置',done:'已重置所有设置',undo:'撤销',undone:'已撤销，设置已恢复',failed:'操作失败，请稍后重试'},
   en:{zone:'Danger zone',title:'Reset all settings',hint:'Restore every setting to the recommended defaults. Your current settings are backed up first',button:'Reset all settings…',
    dialog:'Reset all settings?',resets:'Resets: general, appearance, translation, lookup, speech, Anki, reader text and position, and every work’s own Alt+T settings (fonts go back to Noto Sans and the other defaults)',
    keeps:'Keeps: your library, reading history, words, sentences, account sign-in, API keys and translation endpoints, interface language',cancel:'Cancel',confirm:'Reset now',done:'All settings were reset',undo:'Undo',undone:'Undone; your settings are back',failed:'Something went wrong. Try again later'},

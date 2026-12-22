@@ -8,42 +8,42 @@ import { mountArchive } from './detail-archive.js';
 
 export const bookArchiveText = {
   zh: {
-    open: '书本档案', title: '书本档案', kicker: 'API 翻译 · 每段随请求发送',
+    open: '小说档案', title: '小说档案', kicker: 'API 翻译 · 每段随请求发送',
     lead: '没有汉化的书用你在 设置 → 翻译 里配置的 API 翻译。开读时自动读书籍信息和前几话，用你的翻译模型整理出人物译名、性别、说话方式、专有名词和文体，翻译时随每段一起发送。这里都可以改，改过的不会被自动生成覆盖。',
     generated: (by, at) => `由 ${by} 生成于 ${at}`, never: '还没有生成：开始用 API 翻译这本书时会自动生成，也可以现在生成。',
-    building: '正在用你的翻译模型生成…', generate: '生成', regenerate: '重新生成', regenerated: '书本档案已更新，你改过的内容都保留了。',
-    failed: '这次没有生成成功，稍后再试；翻译照常进行。', noSamples: '还没有正文可读：先打开这本书读一话（双语），再来生成。', needsModel: '书本档案要用大模型生成：现在的翻译 API 是机器翻译，只会带上你手动填的条目。',
+    building: '正在用你的翻译模型生成…', generate: '生成', regenerate: '重新生成', regenerated: '小说档案已更新，你改过的内容都保留了。',
+    failed: '这次没有生成成功，稍后再试；翻译照常进行。', noSamples: '还没有正文可读：先打开这本书读一话（双语），再来生成。', needsModel: '小说档案要用大模型生成：现在的翻译 API 是机器翻译，只会带上你手动填的条目。',
     notConfigured: '还没有配置翻译 API。', configure: '去配置翻译 API',
     style: '文体', styleHint: '叙述人称、口吻、语体，写给翻译模型看', prompt: '本书提示词', promptHint: '随每段一起发送，在通用规则之内使用',
     save: '保存', saved: '已保存', restore: '恢复自动生成版本', restoreStyle: '恢复自动', edited: '已改', auto: '自动生成',
     close: '关闭', cost: n => `生成一次约 ${n} token（按你的服务商计费）`,
-    archive: { title: '人物与术语', generating: '还没有条目', generatingSub: '生成书本档案后，人物和专有名词会出现在这里，也可以自己添加。', errors: { GAME_MEMORY_ID: '这本书没有档案' } },
+    archive: { title: '人物与术语', generating: '还没有条目', generatingSub: '生成小说档案后，人物和专有名词会出现在这里，也可以自己添加。', errors: { GAME_MEMORY_ID: '这本书没有档案' } },
     errors: { BOOK_MEMORY_VALUE: '内容太长了', GAME_MEMORY_UNREADABLE: '档案读不了：文件损坏或是更新版本写的，原文件不会被改动。', other: '保存失败，稍后再试' }
   },
   en: {
-    open: 'Book profile', title: 'Book profile', kicker: 'API translation · sent with every paragraph',
+    open: 'Novel profile', title: 'Novel profile', kicker: 'API translation · sent with every paragraph',
     lead: 'Books without a human translation are translated with the API you set up in Settings → Translation. When you start reading, your model reads the book information and the first chapters and notes the characters (names, gender, way of speaking), proper nouns and style; they go with every paragraph. Edit anything here: your edits are never overwritten.',
     generated: (by, at) => `Written by ${by} on ${at}`, never: 'Not written yet: it is written when you start translating this book with the API, or now.',
-    building: 'Writing it with your model…', generate: 'Write now', regenerate: 'Write again', regenerated: 'Book profile updated; your edits are kept.',
-    failed: 'It could not be written this time; try again later. Translation goes on as usual.', noSamples: 'There is no text to read yet: open the book and read a chapter (bilingual) first.', needsModel: 'A book profile is written by a language model: your translation API is a machine translator, so only entries you add are sent.',
+    building: 'Writing it with your model…', generate: 'Write now', regenerate: 'Write again', regenerated: 'Novel profile updated; your edits are kept.',
+    failed: 'It could not be written this time; try again later. Translation goes on as usual.', noSamples: 'There is no text to read yet: open the book and read a chapter (bilingual) first.', needsModel: 'A novel profile is written by a language model: your translation API is a machine translator, so only entries you add are sent.',
     notConfigured: 'No translation API is set up yet.', configure: 'Set up a translation API',
     style: 'Style', styleHint: 'Narration, tone and register, for the model', prompt: 'Book prompt', promptHint: 'Sent with every paragraph, within the general rules',
     save: 'Save', saved: 'Saved', restore: 'Restore the generated version', restoreStyle: 'Reset to auto', edited: 'edited', auto: 'generated',
     close: 'Close', cost: n => `About ${n} tokens per run (billed by your provider)`,
-    archive: { title: 'Characters and terms', generating: 'Nothing here yet', generatingSub: 'Characters and proper nouns appear here once the book profile is written; you can also add them yourself.', errors: { GAME_MEMORY_ID: 'This book has no profile' } },
+    archive: { title: 'Characters and terms', generating: 'Nothing here yet', generatingSub: 'Characters and proper nouns appear here once the novel profile is written; you can also add them yourself.', errors: { GAME_MEMORY_ID: 'This book has no profile' } },
     errors: { BOOK_MEMORY_VALUE: 'Too long', GAME_MEMORY_UNREADABLE: 'The profile cannot be read: the file is damaged or was written by a newer version. It is left untouched.', other: 'Could not save, try again later' }
   },
   ja: {
-    open: '本のプロフィール', title: '本のプロフィール', kicker: 'API 翻訳 · 段落ごとに送信',
+    open: '小説のプロフィール', title: '小説のプロフィール', kicker: 'API 翻訳 · 段落ごとに送信',
     lead: '翻訳版のない本は、設定 → 翻訳 で設定した API で翻訳します。読み始めると本の情報と最初の数話からあなたの翻訳モデルが人物の訳名・性別・話し方、固有名詞、文体をまとめ、段落ごとに一緒に送ります。ここで自由に直せます。直した内容は自動生成で上書きされません。',
     generated: (by, at) => `${by} が ${at} に作成`, never: 'まだ作成していません。API でこの本を翻訳し始めると自動で作成されます。今すぐ作成もできます。',
-    building: '翻訳モデルで作成中…', generate: '作成', regenerate: '作り直す', regenerated: '本のプロフィールを更新しました。直した内容はそのままです。',
+    building: '翻訳モデルで作成中…', generate: '作成', regenerate: '作り直す', regenerated: '小説のプロフィールを更新しました。直した内容はそのままです。',
     failed: '今回は作成できませんでした。後でもう一度お試しください。翻訳はそのまま続きます。', noSamples: '読める本文がまだありません。先に本を開いて 1 話（対訳）読んでから作成してください。', needsModel: 'プロフィールの作成には大規模言語モデルが必要です。現在の翻訳 API は機械翻訳のため、手で追加した項目だけを送ります。',
     notConfigured: '翻訳 API がまだ設定されていません。', configure: '翻訳 API を設定する',
     style: '文体', styleHint: '語りの人称・口調・文体（翻訳モデル向け）', prompt: 'この本のプロンプト', promptHint: '段落ごとに送信し、共通ルールの範囲内で使います',
     save: '保存', saved: '保存しました', restore: '自動生成版に戻す', restoreStyle: '自動に戻す', edited: '編集済み', auto: '自動生成',
     close: '閉じる', cost: n => `1 回あたり約 ${n} トークン（各サービスの料金）`,
-    archive: { title: '人物と用語', generating: 'まだ項目がありません', generatingSub: '本のプロフィールを作成すると人物と固有名詞がここに表示されます。自分で追加することもできます。', errors: { GAME_MEMORY_ID: 'この本にはプロフィールがありません' } },
+    archive: { title: '人物と用語', generating: 'まだ項目がありません', generatingSub: '小説のプロフィールを作成すると人物と固有名詞がここに表示されます。自分で追加することもできます。', errors: { GAME_MEMORY_ID: 'この本にはプロフィールがありません' } },
     errors: { BOOK_MEMORY_VALUE: '長すぎます', GAME_MEMORY_UNREADABLE: 'プロフィールを読めません。ファイルが壊れているか新しい版で書かれています。ファイルは変更しません。', other: '保存できませんでした。後でもう一度お試しください' }
   }
 };
