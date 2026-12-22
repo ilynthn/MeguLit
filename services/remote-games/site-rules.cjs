@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 浏览器驱动的下载站（2026-12-14 店主：看起来要和文件索引一样能直接浏览目录）。作品来源清单（source-config.cjs）里 driver 为 browser 的站，
+/* 浏览器驱动的入口（2026-12-14 店主：看起来要和文件索引一样能直接浏览目录）。作品来源清单（source-config.cjs）里 driver 为 browser 的站，
    用清单里它那套规则（rules 字段）在后台浏览器会话（site-browser.cjs）里读页面，交给游戏库原有的目录界面：
      /            站点的作品列表（规则 list），搜索用站点自己的搜索页（规则 search）
      /<作品>       这部作品的资源条目（规则 detail / card），名字、大小、生肉或汉化标签都是站点自己写的

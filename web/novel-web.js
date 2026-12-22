@@ -63,7 +63,7 @@ const messages = {
   zh: {
     sources: '网文书源', sourcesHelp: '在成为小说家吧阅读日文原作。设置个人连接后，可以为作品配对中文版。',
     syosetu: '成为小说家吧（syosetu.com）', syosetuHelp: '日文网络小说原文。国内网络和部分海外地区连不上，需要在下方填 HTTP 代理，或开全局代理。',
-    paired: '中文书源', pairedHelp: '使用你配置的中文书源。可以在阅读设置中选择译文不完整时是否改用 API 翻译整话。',
+    paired: '中文来源', pairedHelp: '使用你配置的中文来源。可以在阅读设置中选择译文不完整时是否改用 API 翻译整话。',
     enabled: '启用', test: '测试连接', testing: '正在测试…', ok: (route, ms) => `可以连接 · ${route} · ${ms} 毫秒`,
     proxyHelp: '连不上成为小说家吧时再填：填你本机代理软件的 HTTP 端口，例如 http://127.0.0.1:7890（Clash 默认端口）。保存后点上面的「测试连接」确认。',
     siteHelp: '填写成为小说家吧、Bangumi、Open Library 或兼容 /eapi/book/search 的 HTTPS 站点首页。Calibre 的 OPDS 地址请添加到「我的书库」。',

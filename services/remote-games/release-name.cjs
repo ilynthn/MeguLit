@@ -65,10 +65,10 @@ function features(text, into, { group = true } = {}) {
   }
   return known;
 }
-/* 2026-12-19 店主：每条下载源都要有生肉熟肉。有的站条目只有一个作品名，什么标记也没有。
+/* 2026-12-19 店主：每条结果都要标日文原版或汉化版。有的站条目只有一个作品名，什么标记也没有。
    A name written in Chinese is a Chinese release: no kana, and a function word only Chinese uses or a character Japanese
    does not write (审, 们 …; Japanese writes what Shift_JIS holds, read once from the decoder, a few ms). Anything else
-   with no mark is the Japanese original (生肉), as the owner put it. */
+   with no mark is the Japanese original, as the owner put it. */
 let jis = null;
 function japaneseKanji() {
   if (jis) return jis;
