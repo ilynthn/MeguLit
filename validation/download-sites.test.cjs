@@ -10,7 +10,7 @@ const { RemoteGames } = require('../services/remote-games/index.cjs');
 const { startWeb,startEdge } = require('./library-views-perf.cjs');
 const edge = [process.env.MEGULIT_EDGE,...['ProgramFiles(x86)','ProgramFiles'].map(v => path.join(process.env[v] || '','Microsoft/Edge/Application/msedge.exe'))].some(p=>p && fs.existsSync(p));
 /* the built-in stores come first; the sites below them are the neutral test pack (helpers/site-pack.json) */
-const STORES = require('../services/remote-games/download-sites.json').sites.map(s => s.id);
+const STORES = require('../services/remote-games/stores.json').sites.map(s => s.id);
 const packSites = () => load().filter(s => !STORES.includes(s.id));
 const temp = t => { const dir = fs.mkdtempSync(path.join(os.tmpdir(),'download-sites-')); t.after(() => fs.rmSync(dir,{ recursive:true,force:true })); return dir; };
 

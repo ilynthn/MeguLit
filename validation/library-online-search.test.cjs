@@ -21,8 +21,8 @@ const hasEdge = [process.env.MEGULIT_EDGE, 'C:/Program Files (x86)/Microsoft/Edg
 const MANY = ['', ' -After Story-', ' ファンディスク', ' OST', ' 設定資料集', ' HD', ' 体験版', ' ドラマCD', ' 特典', ' PSV', ' Switch', ' 英語版']
   .map((tail, i) => ({ name: '月影の譚' + tail, url: 'https://example.invalid/k/' + i, direct: false }));
 /* 聚合搜索服务分两批回：第一批一个站，第二批一个多结果的站、一个没结果的站、一个出错的站。每个站过一遍服务自己的 group()
-   （searchgal.cjs），和真的一样带上文件名读出来的作品名和标签 */
-const { group:serviceGroup } = require('../services/remote-games/searchgal.cjs');
+   （aggregate.cjs），和真的一样带上文件名读出来的作品名和标签 */
+const { group:serviceGroup } = require('../services/remote-games/aggregate.cjs');
 /* the service drops a paid site entirely; an empty site stays here so the quiet line under the blocks has something to fold */
 const served = page => ({ ...page, groups:page.groups.map(g => serviceGroup(g) || (g.tags.includes('LoginPay') ? null : { ...g, items:[] })).filter(Boolean) });
 const pages = query => [

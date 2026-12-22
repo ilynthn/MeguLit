@@ -187,7 +187,7 @@ test('本机配置：写错的条目跳过并告诉用户，其余条目和聚�
 });
 
 test('本机配置：sites 写错时内置的正版商店还在；写了一份能用的 sites 才换掉它们', t => {
-  const root = home(t), stores = require('../services/remote-games/download-sites.json').sites.map(s => s.id);
+  const root = home(t), stores = require('../services/remote-games/stores.json').sites.map(s => s.id);
   put(root, 'a.json', folderPack({}, 'a'));
   fs.mkdirSync(path.join(root, 'data', 'config'), { recursive:true });
   const use = sites => { fs.writeFileSync(path.join(root, 'data', 'config', 'reader-sources.json'), JSON.stringify({ version:1, sites })); return config.read(root); };
@@ -219,7 +219,7 @@ test('本机配置：整份读不出来和「多写了一个叫 file 的键」�
 /* ---------- 6. failure records never name a host from a local pack ---------- */
 test('故障记录：本机清单里的主机一律记成 private，只有内置商店写原名', () => {
   unchecked(folderPack({ downloads:{ pub:'https://dl.files-a.invalid/' } }, 'a'));
-  const Y = require('../services/yui.cjs'), store = require('../services/remote-games/download-sites.json').sites[0].hosts[0];
+  const Y = require('../services/yui.cjs'), store = require('../services/remote-games/stores.json').sites[0].hosts[0];
   for (const raw of ['https://files-a.invalid/x', 'files-a.invalid', 'https://dl.files-a.invalid/a.7z']) assert.equal(Y.site(raw), 'private', raw);
   assert.equal(Y.site('https://' + store + '/app/1'), store);
 });

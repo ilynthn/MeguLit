@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 文库服务入口：把 novel_* 动作路由到本地书库和联网书源。 */
+/* 文库服务入口：把 novel_* 动作路由到本地书库和联网来源。 */
 const library = require('./library.cjs');
 const flowSettings = require('./flow-settings.cjs');
 const online = require('./online.cjs');
@@ -238,7 +238,7 @@ async function invoke(request, ctx) {
       return annotate.lookup(root, db, ctx.runtime, request);
     case 'novel_save_word':
       return annotate.save(root, db, ctx.runtime, request);
-    /* 内置网文书源与日中对照（services/novel/webnovel/） */
+    /* 内置网文来源与日中对照（services/novel/webnovel/） */
     case 'novel_web_config':
       return webnovel.config(root, request);
     case 'novel_web_test':
@@ -259,7 +259,7 @@ async function invoke(request, ctx) {
       online.schedule(root, runtime, [bookId]);
       return { bookId };
     }
-    /* 发现里只有书目的书：到现有书源找正文，找不到就作为待读书进书架（services/novel/discover-import.cjs） */
+    /* 发现里只有书目的书：到现有来源找正文，找不到就作为待读书进书架（services/novel/discover-import.cjs） */
     case 'novel_text_find':
       return require('./discover-import.cjs').findText(request, ctx);
     case 'novel_wish_find':
@@ -302,7 +302,7 @@ async function invoke(request, ctx) {
     case 'novel_search': {
       if (request.source === 'syosetu') return require('./source/builtin-catalog.cjs').discover('syosetu', request, ctx);
       if (['bangumi', 'openlibrary'].includes(request.source)) return publicCatalog.discover(request.source, request, ctx);
-      /* 显式选了自定义书源也带上 provider（自动选择那一支本来就带）：书页导入待读书时要用 */
+      /* 显式选了自定义来源也带上 provider（自动选择那一支本来就带）：书页导入待读书时要用 */
       if (request.source !== 'auto') return { ...(request.source ? { provider: String(request.source) } : {}),
         ...await (request.action === 'novel_search' ? pick().search(request, ctx) : pick().discover(request, ctx)) };
       const targets = ['book-site', 'bangumi', 'openlibrary'];

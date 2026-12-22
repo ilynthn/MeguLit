@@ -7,7 +7,7 @@ require('./helpers/source-fixture.cjs');
    failed says why in its own card, a service that cannot be reached (refused, blocked, not the search service, cut off) says why, a
    files-a file goes to the download queue through the site file index and any other result opens in the web window. */
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path'), http = require('node:http');
-const { Aggregate, CONFIG } = require('../services/remote-games/searchgal.cjs');
+const { Aggregate, CONFIG } = require('../services/remote-games/aggregate.cjs');
 const { RemoteGames } = require('../services/remote-games/index.cjs');
 const connections = require('../services/remote-connections.cjs');
 const { startWeb, startEdge } = require('./library-views-perf.cjs');

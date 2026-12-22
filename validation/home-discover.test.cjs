@@ -60,7 +60,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
   if(a==='novel_wish_add'){wishes.push(r);return Promise.resolve({bookId:'wish-'+r.id});}
   if(a==='remote_game_library'){requests.push(r.operation);
    if(r.operation==='sites')return Promise.resolve({accepted:true});
-   /* 服务给每条结果附上 release（searchgal.cjs 用 release-name.cjs 读出的名字和标签），这里照样附上 */
+   /* 服务给每条结果附上 release（aggregate.cjs 用 release-name.cjs 读出的名字和标签），这里照样附上 */
    if(r.operation==='aggregate_search')return sleep(300).then(()=>({cursor:'',done:true,meta:{total:2,completed:2},groups:[
     {name:'示例站甲',items:[{name:'うみねこのなく頃に（生肉）',url:'https://example.invalid/Umineko.7z',direct:true}]},
     {name:'示例站丙',items:[{name:'海猫鸣泣之时 汉化版',url:'https://example.invalid/zh'},{name:'别的作品',url:'https://example.invalid/other'}]}].map(g=>({...g,items:g.items.map(i=>({...i,release:parseRelease(i.name)}))}))}));

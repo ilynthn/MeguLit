@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 本地书源：已导入的书本身就是"发现"和"搜索"的结果。
+/* 本地来源：已导入的书本身就是"发现"和"搜索"的结果。
    和联网源同签名，页面拿到的形状一致（items + state），所以下一轮换源时不用动 UI。 */
 const library = require('../library.cjs');
 

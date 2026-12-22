@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 网文抓取层：每个书源一条「线路」清单，按顺序试，第一条通的记下来下次先用。
-     proxy  用户在书源设置里填的 HTTP 代理
+/* 网文抓取层：每个来源一条「线路」清单，按顺序试，第一条通的记下来下次先用。
+     proxy  用户在来源设置里填的 HTTP 代理
      direct 本机直连（在日本或开了全局代理的机器上 syosetu 也能直连）
      relay  MeguLit 自家只读抓取代理（api.megulit.com/novel/fetch，见 docs/novel-relay-proxy.md）
      mirror 评估过、对方同意的第三方反代（目前一个都没有）

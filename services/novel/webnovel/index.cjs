@@ -591,7 +591,7 @@ async function search(root, request, options) {
   catch (error) { return { items: [], ...failure(error) }; }
 }
 
-/* 加入书架要存的一份：目录取书源的作品页，简介取搜索接口（作品页上没有） */
+/* 加入书架要存的一份：目录取来源的作品页，简介取搜索接口（作品页上没有） */
 async function shelfEntry(root, request, options) {
   const src = sources(root, options);
   const toc = await src.syosetu.toc(request.id);

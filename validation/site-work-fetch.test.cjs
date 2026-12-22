@@ -12,7 +12,7 @@ const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const { SiteBrowser } = require('../services/browser/site-browser.cjs');
 const { RemoteGames } = require('../services/remote-games/index.cjs');
-const { pickResource } = require('../services/remote-games/searchgal.cjs');
+const { pickResource } = require('../services/remote-games/aggregate.cjs');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const crypt = (action, value) => action === 'seal' ? Buffer.from(value).toString('base64') : Buffer.from(value, 'base64').toString();
 const temp = t => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'site-work-fetch-')); t.after(() => fs.rmSync(dir, { recursive:true, force:true, maxRetries:10, retryDelay:200 })); return dir; };

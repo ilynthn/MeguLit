@@ -206,7 +206,7 @@ function read(root, { keys = defaultKeys() } = {}) {
 
 const empty = { loaded: [], problems: [], registry: { books: new Map(), indexes: new Map(), partner: null, noise: [] } };
 const current = () => require('./source-config.cjs').current.code || empty;
-/* the reader a pack provides for a book source or a browsable index, or null */
+/* the reader a pack provides for a source or a browsable index, or null */
 const reader = (kind, id) => current().registry[kind]?.get(id) || null;
 /* the source that supplies a paired translation for web novels, or null */
 const partner = () => current().registry.partner;

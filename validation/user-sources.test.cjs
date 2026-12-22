@@ -18,7 +18,7 @@ test('新用户只预填正版商店，未配置时搜索不外发',async t=>{
   assert.equal(initial.configured,false);
   assert.deepEqual(initial.sites.map(s=>s.id),['steam','dlsite','fanza','gog']);
   await assert.rejects(app.handle({operation:'site_open',site:'steam'}),/HOSTED_CONSENT/);
-  assert.equal(require('../services/remote-games/searchgal.json').address,'');
+  assert.equal(require('../services/remote-games/aggregate.json').address,'');
   const own=require('../services/source-config.cjs').read(root);
   assert.deepEqual([own.indexes,own.books,own.rules,own.search],[[],[],{},'']);
   assert.equal(fs.readFileSync(path.join(__dirname,'../services/jp-original-sites.txt'),'utf8').split(/\r?\n/).filter(s=>s.trim()&&!s.startsWith('#')).length,0);

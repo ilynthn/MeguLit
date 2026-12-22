@@ -233,7 +233,7 @@ test('正版商店与个人索引并存时，各自使用对应的打开方式',
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const {RemoteGames}=require('../services/remote-games/index.cjs');
   const app=new RemoteGames(root);
-  const stores=require('../services/remote-games/download-sites.json').sites;
+  const stores=require('../services/remote-games/stores.json').sites;
   const native=load().find(s=>require('../services/remote-connections.cjs').siteSupported(s.url));
   app.sites.visible=()=>stores;
   await app.handle({operation:'sites_consent',accepted:true});

@@ -49,7 +49,7 @@ test('站点把文件名开头切掉了字：按所在文件夹补全；括号�
 });
 
 test('searchgal 从链接里拿到文件夹，缺字的文件名在结果里已经补全', () => {
-  const { group } = require('../services/remote-games/searchgal.cjs');
+  const { group } = require('../services/remote-games/aggregate.cjs');
   const url = name => 'https://example.invalid/files/' + encodeURIComponent('命运石之门(STEINS;GATE)') + '/' + encodeURIComponent(name);
   const site = group({ name:'示例站甲', tags:['NoReq'], items:[{ name:'运石之门(STEINS;GATE)(原版汉化).7z', url:url('运石之门(STEINS;GATE)(原版汉化).7z') }] });
   assert.equal(site.items[0].release.title, '命运石之门(STEINS;GATE)');
@@ -59,7 +59,7 @@ test('searchgal 从链接里拿到文件夹，缺字的文件名在结果里已�
 /* 2026-12-19 店主截图（搜「魔女裁判」）：示例站丁、示例站戊、示例站丙、示例站己、示例站庚、示例站辛 的条目一个标签都没有，
    只有 files-a 的有；files-a 的 (iso+mds) 还留在名字里。每条都要有生肉熟肉，镜像、补丁、全 CG 存档、版本也要标出来 */
 test('截图里各站的条目都有标签：中文名是熟肉，日文名是生肉，iso+mds 是镜像', () => {
-  const { group } = require('../services/remote-games/searchgal.cjs');
+  const { group } = require('../services/remote-games/aggregate.cjs');
   const labels = (site, name) => {
     const r = group({ name:site, tags:[], items:[{ name, url:'https://example.invalid/' + encodeURIComponent(name) }] }).items[0].release;
     return [r.title, r.language, r.group, r.year, ...r.platforms, ...r.editions].filter(Boolean).join(' | ');

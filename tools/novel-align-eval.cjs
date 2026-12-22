@@ -13,7 +13,7 @@
    用自己机器上的正文做评测、看对齐结果、或者做新夹具（正文文件自己准备，别提交）：
      node tools/novel-align-eval.cjs --text <日文.json> <中文.json> [--gloss <释义.json>] [--gold <金标准.json>] [--show] [--errors]
      node tools/novel-align-eval.cjs --text <日文.json> <中文.json> [--gloss <释义.json>] --gold <金标准.json> --make <夹具.json> --source "<出处>"
-   日文.json / 中文.json：书源服务给的 blocks（[{t:'p',text}|{t:'br'}|{t:'img'}]，中文须是页面上实际显示的段落）。
+   日文.json / 中文.json：来源服务给的 blocks（[{t:'p',text}|{t:'br'}|{t:'img'}]，中文须是页面上实际显示的段落）。
    释义.json：{ 日文句: [[词, [中文释义词…], 是不是实词]…] }，用 services/novel/webnovel/gloss.cjs 的 glossary() 生成（要装学习组件）。
    金标准.json：[[[日文句序号…], [中文句序号…]]…]，序号是 units() 切出来的句子序号（--show 会列出来）。
 
