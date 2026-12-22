@@ -2127,8 +2127,10 @@ class HookNative{
    text=packet.source;
   }
   const named=packet?.named;
-  const row=unidentified?{kind:'dialogue',text,colors:spansForLine(authority.colorSource,text)}
+  let row=unidentified?{kind:'dialogue',text,colors:spansForLine(authority.colorSource,text)}
    :this.scriptSync?.observe(text,selected,named,packet?.conflict);
+  /* 2026-12-22 a page that reads its own line (source.textPath) shows a message kept over a click wait whole: the script's rows on both sides, joined (ScriptLineSync.continued) */
+  if(!row&&!unidentified&&(origin==='web'||origin==='rpgm'))row=this.scriptSync?.continued(text)||row;
   if(this.scriptSync){
    const {accepts,isBody}=require('./script-line-sync.cjs');
    const observedOption=!isBody(row)&&this.semanticPartialLabels?.has(HookNative.flat(text));

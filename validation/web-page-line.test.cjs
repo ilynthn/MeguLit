@@ -187,6 +187,32 @@ test('while the page owns the line, the typewriter\'s halves drawn hidden are no
  assert.deepEqual(calls,[]);
 });
 
+/* 2026-12-22 (塩味の夢の中（在咸味的梦中）) 「え、僕？　[l] ……僕は先輩について行くから大丈夫だよ」: [l] waits for a click and keeps the
+   message, so the game shows the whole sentence in one window, while the game's script model holds the halves as two rows. The
+   reader got the first half, then the script knew no row for the whole message and dropped it: the reader stayed on 「え、僕？ with the
+   rest hidden in the game. */
+test('a message kept over a click wait is read whole: the reader moves from the first half to all of the message',async t=>{
+ const {ScriptLineSync}=require('../core/script-line-sync.cjs');
+ const r=rig(t),A='「え、僕？　',B='……僕は先輩について行くから大丈夫だよ」';
+ r.h.scriptSync=new ScriptLineSync([{records:[
+  {id:'honpen01.ks#655:70/speaker',kind:'speaker-name',text:'shiomi',index:0},
+  {id:'honpen01.ks#655:70',index:1,kind:'dialogue',speaker:'shiomi',text:A,controls:[{at:6,type:'wait'}]},
+  {id:'honpen01.ks#658:71/speaker',kind:'speaker-name',text:'shiomi',index:2},
+  {id:'honpen01.ks#658:71',index:3,kind:'dialogue',speaker:'shiomi',text:B,controls:[{at:20,type:'wait'}]},
+  {id:'honpen01.ks#661:72',index:4,kind:'dialogue',speaker:'shiomi',text:'「次の駅だよ」'}]}]);
+ /* the page leaves out the full-width space it draws no glyph for */
+ const first='「え、僕？',all='「え、僕？……僕は先輩について行くから大丈夫だよ」';
+ r.report(typed(first,false));r.report(typed(first,true));
+ assert.equal(r.h.state.hookSource,A);
+ r.report(typed(all.slice(0,9),false));r.report(typed(all,true));
+ assert.equal(r.h.state.hookSource,all,'the reader shows all of the message the game shows');
+ assert.equal(r.page.hookReaderStatus().chars,[...all].length);
+ /* the cursor is on the second row: the next message is read as the script's next line */
+ r.report({line:1,hidden:false,sw:1280,sh:720,rects:[],text:''});
+ r.report({...typed('「次の駅だよ」',true),line:2});
+ assert.equal(r.h.state.hookSource,'「次の駅だよ」');
+});
+
 test('an RPG Maker MV game nobody calibrated: the message window\'s sentence is the reader\'s line and stays through the idle heartbeat; a seeded one keeps the kernel',async t=>{
  const said='ここはどこだろう……',rpgm={engine:'rpgm',line:1,hidden:true,sw:816,sh:624,rects:box([...said].length),text:said};
  const r=rig(t,Profiles.profileFor({engine:'RPG Maker MV'}));
