@@ -59,7 +59,7 @@ export async function syncYui(env){
     if(items.length<100)break;
    }
   }
-  if(number)await gh('/issues/'+number,'PATCH',{body});
+  if(number)await gh('/issues/'+number,'PATCH',{title:'[Yui] '+name,body});
   else number=(await gh('/issues','POST',{title:'[Yui] '+name,body,labels:['yui-report','diagnostics']})).number;
   if(!Number.isSafeInteger(number))throw Error('YUI_ISSUE_NUMBER');
   await env.DB.prepare('UPDATE yui_groups SET issue=?,synced=?,lease=0 WHERE grp=? AND lease=?').bind(number,row.count,grp,lease).run();

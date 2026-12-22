@@ -134,6 +134,7 @@ test('an issue opened under the old group name is found again: counted there, ne
   await syncYui(env);
   assert.deepEqual(issues.filter(i => /^\[Yui\] /.test(i.title)).map(i => i.number), [42], 'no second issue for the same problem');
   assert.match(old.body, /^<!-- megulit-yui:task-network:task-transfer -->\nFailure: task-network\n/, 'the old issue gets the count, under the new name');
+  assert.equal(old.title, '[Yui] task-network:task-transfer', 'and its title reads the new way too');
   assert.equal(sql.prepare('SELECT issue FROM yui_groups WHERE grp=?').get('download-network:download-downloading').issue, 42, 'the D1 group key is unchanged');
   sql.close();
 });
