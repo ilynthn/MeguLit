@@ -37,7 +37,8 @@ async function startBrowser(binary, args, { visible, app = false, agent }) {
   if (visible) await warm(binary, args).catch(() => {});
   // MeguLit usually runs elevated; Chromium otherwise relaunches de-elevated and the debugging pipe closes at once.
   // headless also says navigator.webdriver, which the same checks read as a robot
-  const chrome = spawn(binary, [...args, ...(agent && agent !== 'probe' ? ['--user-agent=' + agent, '--disable-blink-features=AutomationControlled'] : []), '--do-not-de-elevate', '--remote-debugging-pipe', ...(visible ? [] : ['--headless=new']),
+  // on some PCs the new headless mode still puts its window on the desktop for a moment; far off-screen it is never seen
+  const chrome = spawn(binary, [...args, ...(agent && agent !== 'probe' ? ['--user-agent=' + agent, '--disable-blink-features=AutomationControlled'] : []), '--do-not-de-elevate', '--remote-debugging-pipe', ...(visible ? [] : ['--headless=new', '--window-position=-32000,-32000']),
     visible && app ? APP : 'about:blank'], {
     stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'], windowsHide: !visible
   });

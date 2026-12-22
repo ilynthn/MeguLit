@@ -151,6 +151,9 @@ for (const [identity, elevated] of [['管理员', true], ['普通', false]]) tes
   assert.equal(result.auth, undefined);
   const hidden = chromium.launches.at(-1);
   assert.equal(hidden.headless, true);
+  // 后台浏览的窗口不落在桌面上；给用户看的那个窗口不受影响。
+  assert(hidden.args.includes('--window-position=-32000,-32000'));
+  assert(!visible.args.includes('--window-position=-32000,-32000'));
   assert.equal(hidden.ua, UA);
   // 退出登录后不再带回这次会话。
   await call('logout', { id: site.id });
