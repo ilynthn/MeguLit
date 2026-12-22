@@ -43,6 +43,8 @@ function readDir(dir){try{return fs.readdirSync(dir).filter(f=>f.endsWith('.cjs'
 function loadEngine(id){if(!id)return null;const component=require('../../services/adapt-components.cjs').engineProfile(id);if(component!==undefined)return component;if(cache.engines.has(id))return cache.engines.get(id);let e=null;const file=path.join(ENGINE_DIR,id+'.cjs');if(fs.existsSync(file))e=require(file);cache.engines.set(id,e);return e;}
 // The scenario framework of a Unity program, from each framework's own matches(exe). load: the engine module loader of the caller.
 function unityFramework(exe,load=loadEngine){return ['utage','higurashi','naninovel'].find(id=>load(id).matches(exe))||'';}
+// A Unity program's own text component that no scenario framework covers (KEMCO's message glyphs): advice for an uncalibrated game only.
+function unityComponent(exe,load=loadEngine){return ['kemco'].find(id=>load(id).matches(exe))||'';}
 // The registry reports e.g. Unity (Utage). A matched Seed also names the framework
 // when only the parent engine or the executable is known at startup.
 function frameworkFor(label,parent,seedFramework){
@@ -204,7 +206,9 @@ function profileFor(input={}){input=input||{};const hit=findGame(input);const ga
     core/auto-profile.cjs record base). One verified by a build before this layer has no such mark: as before, it ends the advice. */
  const overAdvice=f=>f==='verifiedLocal'&&input.verifiedLocalBase==='engine-uncalibrated';
  const relayDiff=['sharedGame','shared','officialGame','official','verifiedLocal'].some(f=>plain(input[f])&&!clean(input[f]).rejected.length&&!overAdvice(f));
- if(eng?.uncalibrated&&!game&&!seedVersion&&!relayDiff){s=merge(s,clone(eng.uncalibrated));layers.push('engine-uncalibrated');}
+ const uncalibrated=!game&&!seedVersion&&!relayDiff;
+ if(eng?.uncalibrated&&uncalibrated){s=merge(s,clone(eng.uncalibrated));layers.push('engine-uncalibrated');}
+ if(uncalibrated&&(!engine||engine==='unity')&&input.exe){const id=unityComponent(input.exe);if(id){s=merge(s,clone(loadEngine(id).uncalibrated));layers.push('engine-'+id+'-uncalibrated');}}
  const family=eng?.families?.find(f=>f.matches(game?.key,exeName(input.exe)));
  if(family){s=merge(s,clone(family.settings));layers.push('engine-'+family.id);}
  // A Unity library entry can have a more specific scenario engine.
@@ -270,4 +274,4 @@ function lunaEngine(dir){if(!dir)return '';const owners=[];for(const f of readDi
  for(const h of hits){const e=owners.find(o=>o.lunaHook.includes(h.cls));if(e)return e.engine;}return '';}
 /* the RegExps of choice.filters (bad sources are skipped) */
 function choiceFilters(p){const out=[];for(const src of get(p,'choice.filters',[]))try{out.push(new RegExp(String(src),'u'));}catch{}return out;}
-module.exports={messageWindow,DEFAULTS,OPEN,forLang,profileFor,unityFramework,merge,apply,known,engineId,sameEngine,lunaEngine,matchScore,findGame,games,loadEngine,unknownKeys,traceLine,get,choiceFilters,reload,GENERIC_EXE,ENGINE_DIR,GAME_DIR};
+module.exports={messageWindow,DEFAULTS,OPEN,forLang,profileFor,unityFramework,unityComponent,merge,apply,known,engineId,sameEngine,lunaEngine,matchScore,findGame,games,loadEngine,unknownKeys,traceLine,get,choiceFilters,reload,GENERIC_EXE,ENGINE_DIR,GAME_DIR};

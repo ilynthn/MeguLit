@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 const {randomBytes}=require('node:crypto'),{performance}=require('node:perf_hooks');
-const SHA='c4d74235dc06d19630d8b826e49bd3d047c09bc03e8d8badeb0d60dd71dd7314';
+/* the Assembly-CSharp the text came from (the plugin knows the component by its classes, not by this hash); SHA: レイジングループ's */
+const SHA='c4d74235dc06d19630d8b826e49bd3d047c09bc03e8d8badeb0d60dd71dd7314',ASSEMBLY=/^[0-9a-f]{64}$/;
 const PREFIX='ToMe_UNITY kemco2 ',AUTH=Symbol('kemco-source-authority'),TTL=500,MAX_BYTES=8223;
 function validOwner(o){return !!o&&Number.isInteger(o.pid)&&o.pid>0&&o.pid<=2147483647&&typeof o.started==='string'&&/^[1-9]\d{9,18}$/.test(o.started)&&BigInt(o.started)<=3155378975999999999n;}
 function sameOwner(a,b){return validOwner(a)&&validOwner(b)&&a.pid===b.pid&&a.started===b.started;}
@@ -25,7 +26,7 @@ class UnityKemcoSource{
   const [scope,seqText,pageText,kind,sha,pidText,started,encoded]=fields,seq=Number(seqText),page=Number(pageText),at=this.now(),owner={pid:Number(pidText),started};
   if(!/^[1-9]\d{0,15}$/.test(seqText)||!Number.isSafeInteger(seq)||seq<=0||!Number.isFinite(at))return reject();
   if(seq<=this.seq)return true;
-  if(!/^-?\d{1,10}$/.test(pageText)||!Number.isInteger(page)||String(page)!==pageText||page< -2147483648||page>2147483647||sha!==SHA||!['full','pending','gone'].includes(kind))return reject();
+  if(!/^-?\d{1,10}$/.test(pageText)||!Number.isInteger(page)||String(page)!==pageText||page< -2147483648||page>2147483647||!ASSEMBLY.test(sha)||!['full','pending','gone'].includes(kind))return reject();
   if(!validOwner(owner)||String(owner.pid)!==pidText||this.peerOwner&&!sameOwner(this.peerOwner,owner))return reject();
   this.peerOwner=owner;
   this.seq=seq;
