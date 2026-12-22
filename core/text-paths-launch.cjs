@@ -80,6 +80,8 @@ async function prepare({root,exe,profile={},title='',enabled=false,ownerTestGran
 
 /* Connect a prepared session to the hook reader (core/hook-native.cjs): records in, replacement switch and lines out. */
 function attach(prepared,hook){if(!prepared?.session||!hook)return;const s=prepared.session;
+ /* the engine the page names (TyranoScript, RPG Maker MV/MZ) is learned like the engine a hook names: the run's one entry for it */
+ if(prepared.path==='web')s.onEngine=name=>hook.learnEngine?.(name);
  if(prepared.path==='web'&&prepared.owner){
   s.owner=prepared.owner;
   /* source.textPath: the page keeps the game's text hidden while the reader only lowers its window between lines (WebTextPath.setSurface) */

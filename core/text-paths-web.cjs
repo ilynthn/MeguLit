@@ -174,7 +174,9 @@ const PAGE_SCRIPT=String.raw`(function(){
    items.forEach(function(it,j){send({ui:true,line:line,hidden:it.hidden,sw:sw,sh:sh,role:rs[0],id:'D'+rs[0]+':'+j,box:it.box,rects:it.rects,text:it.t,color:it.color});});});restoreLog(keep);
  }catch(e){}}
  /* the last character of a typewriter changes nothing in the page: the end of typing is looked for while a sentence is still typing */
- setInterval(function(){uiScan();if(S.on||S.live&&!S.done)later();},300);
+ /* 2026-12-22 the engine the page runs, said once (WebTextPath.onEngine -> HookNative.learnEngine): a game the library names no engine for */
+ function named(){if(S.named)return;var n=kag()?'tyrano':window.Utils&&/^M[VZ]$/.test(String(Utils.RPGMAKER_NAME||''))&&window.Window_Message?'rpgmaker':'';if(n){S.named=n;send({engineName:n});}}
+ setInterval(function(){named();uiScan();if(S.on||S.live&&!S.done)later();},300);
  window.__megulitText={hide:function(on){on=!!on;if(S.on&&!on){clearBody();clearUi();}S.on=on;apply();S.key='';later();return S.on;},want:function(t){S.wanted=String(t||'');later();},scan:scan,
   config:function(c){c=c||{};var cfg={roles:c.roles===true,uiHide:c.uiHide===true,names:c.names===true,log:c.log===true,line:c.line===true};if(S.cfg.roles&&!cfg.roles||S.cfg.log&&!cfg.log)clearUi();S.cfg=cfg;apply();S.key='';later();return S.cfg;},
   stop:function(){this.config({});this.hide(false);}};
@@ -288,6 +290,7 @@ class WebTextPath{
   for(const c of this.pages.values())await this.sync(c);}
  async want(text){this.wanted=String(text||'');for(const c of this.pages.values())await this.sync(c);}
  report(payload,connection){if(this.stopped)return;let o;try{o=JSON.parse(payload);}catch{return;}if(o.status){this.onStatus(o.status);return;}
+  if(typeof o.engineName==='string'){this.onEngine?.(o.engineName);return;}
   if(!Array.isArray(o.rects))return;
   if(o.hidden&&this.canary){if(!this.armed){this.canary.arm('web');this.armed=true;}else this.canary.alive('web');}
   const wire=formatChars({engine:o.engine==='rpgm'?'rpgm':'web',line:o.line,hidden:o.hidden,sw:o.sw,sh:o.sh,viewport:[0,0,o.sw,o.sh],rects:o.rects,text:o.text,color:o.color,role:o.role,id:o.id,box:o.box,sel:o.sel});this.onChars(wire);

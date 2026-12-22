@@ -39,3 +39,45 @@ test('an NW.js game of no engine MeguLit knows is not given the web path by this
  const dir=fs.mkdtempSync(path.join(root,'other-'));for(const f of ['game.exe','nw.dll','icudtl.dat','package.json','index.html'])fs.writeFileSync(path.join(dir,f),'');
  assert.equal(await L.prepare({root:fs.mkdtempSync(path.join(root,'app-')),exe:path.join(dir,'game.exe'),profile:{engine:''},title:'',enabled:false}),null);
 });
+
+/* 2026-12-22 the page names the engine it runs (TyranoScript, RPG Maker MV/MZ); the run learns it through the one entry every engine
+   name takes (core/hook-native.cjs learnEngine, runFact), so a profile made before (no engine) reaches the uncalibrated layer, and the
+   exe hash arriving before or after does not take the engine away again (validation/krkr-settled-profile.test.cjs, the same two orders) */
+const W=require('../core/text-paths-web.cjs'),Profiles=require('../core/profiles/index.cjs');
+let chromium;try{({chromium}=require('./helpers/playwright.cjs'));}catch{}
+test('the page script names the engine it runs, once',{skip:!chromium&&'playwright-core unavailable'},async t=>{
+ const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});t.after(()=>browser.close());
+ const named=async setup=>{const page=await browser.newPage();await page.setContent('<!doctype html><div id="m"></div>');
+  await page.evaluate(setup);await page.evaluate(()=>{window.reports=[];window.__megulitReport=s=>reports.push(s);});
+  await page.addScriptTag({content:W.PAGE_SCRIPT});await page.evaluate(()=>new Promise(r=>setTimeout(r,800)));
+  return (await page.evaluate(()=>reports.map(s=>JSON.parse(s)).filter(o=>o.engineName).map(o=>o.engineName)));};
+ assert.deepEqual(await named(()=>{window.TYRANO={kag:{stat:{},getMessageInnerLayer(){return [];}}};}),['tyrano']);
+ assert.deepEqual(await named(()=>{window.Utils={RPGMAKER_NAME:'MZ'};window.Window_Message=function(){};}),['rpgmaker']);
+ assert.deepEqual(await named(()=>{}),[],'a page of no engine MeguLit knows says nothing');
+});
+
+function hookRig(t){
+ const hook=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},()=>{},()=>{},()=>0);hook.trace=()=>{};t.after(()=>{hook.process=null;hook.stop();});
+ const sent=[];hook.process={};hook.send=m=>sent.push(m);hook.target={pid:4242,hwnd:'1',name:'game.exe',started:'1234567890123'};
+ return {hook,sent};
+}
+async function pageNames(t,engine,order){
+ const crypto=require('node:crypto'),exe=game(engine),bytes=Buffer.from('MZ no seed '+engine+' '+order);fs.writeFileSync(exe,bytes);
+ const sha=crypto.createHash('sha256').update(bytes).digest('hex');
+ const {hook}=hookRig(t),live=require('../services/self-check-live.cjs'),input={engine:'',exe,title:'x'};t.after(()=>live.stop());
+ const reader={root,gamePid:4242,gameBirth:'1234567890123',gal:{hooks:hook,setGameProfile:(p,i)=>hook.setProfile(p,i)},logVisibility(){}};
+ const s=live.start(reader,exe,Profiles.profileFor(input),input,{skipFeed:true});hook.setProfile(Profiles.profileFor(live.inputOf(s)),input);
+ assert.equal(hook.profile.engine,'unknown');
+ const web=new W.WebTextPath({port:1});L.attach({path:'web',session:web},hook);hook.attachTextPath?.(web);
+ const name=()=>web.report(JSON.stringify({engineName:engine}),null);
+ const hashed=async()=>{for(let i=0;i<200&&!s.key;i++)await new Promise(r=>setTimeout(r,10));assert.equal(s.key,sha);};
+ if(order==='engine first'){name();assert.equal(hook.profile.engine,engine,'learned from the page');await hashed();}
+ else{await hashed();assert.equal(hook.profile.engine,'unknown');name();}
+ const p=hook.profile;
+ assert.equal(p.engine,engine,'the hash arriving does not take the engine back to unknown');
+ assert.match(p.layers,/engine-uncalibrated/);assert.equal(p.exeSha256,sha);assert.equal(p.source?.textPath,true);
+ assert.equal(web.drawCfg?.line,true,'the page is told to read the line');
+ assert.equal(s.profile.engine,engine,'the self-check measures over the same profile');
+}
+for(const engine of ['tyrano','rpgmaker'])for(const order of ['engine first','hash first'])
+ test(`${engine}, library without an engine: the page names the engine (${order})`,t=>pageNames(t,engine,order));
