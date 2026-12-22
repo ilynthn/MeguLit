@@ -135,8 +135,8 @@ test('launching asks once how the dialogue is shown, play-only never asks, and �
   assert.equal(await options.locator('[name=mode]:checked').inputValue(),'learn');
   assert.ok(await pick.isVisible());
   assert.deepEqual(await pick.locator('[name=display]').evaluateAll(list=>list.map(i=>i.value)),['cover','embed'],'embedding not known to work here: the frame goes first');
-  assert.deepEqual(await pick.locator('strong').allInnerTexts(),['用阅读框盖住游戏对话框','替换游戏原文']);
-  assert.equal(await pick.locator('.launch-hint').innerText(),'这部游戏还没验证过替换原文，拿不准就先用阅读框');
+  assert.deepEqual(await pick.locator('strong').allInnerTexts(),['用悬浮框盖住游戏对话框','替换游戏原文']);
+  assert.equal(await pick.locator('.launch-hint').innerText(),'这部游戏还没验证过替换原文，拿不准就先用悬浮框');
   assert.equal(await pick.locator('[name=display]:checked').count(),0,'the program does not choose for the user');
   assert.equal(await submit.isDisabled(),true);
   await shot('launch-new-game');
@@ -199,8 +199,8 @@ test('launching asks once how the dialogue is shown, play-only never asks, and �
   assert.equal(readProfiles(root).entries[key].prefs.coverFrame,true);
 
   /* the same words in English and Japanese */
-  for(const [locale,rows,title] of [['en',['Cover the game’s dialogue box','Replace the game’s text'],'How should this game’s dialogue show?'],
-   ['ja',['ゲームの会話枠を覆う','ゲームの原文を置き換える'],'この作品のセリフの出し方']]){
+  for(const [locale,rows,title] of [['en',['Show a floating box over the game’s dialogue box','Replace the game’s text'],'How should this game’s dialogue show?'],
+   ['ja',['フローティング枠を会話枠に重ねる','ゲームの原文を置き換える'],'この作品のセリフの出し方']]){
    language=locale;
    fs.writeFileSync(profilesFile(root),JSON.stringify({version:3,entries:{}}));
    await open();

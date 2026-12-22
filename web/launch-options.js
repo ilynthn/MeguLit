@@ -6,19 +6,19 @@ const words={
  reset:'改成「每次询问」后，下次启动会再问',
  learnHint:'读取台词，显示注音和译文',playHint:'仅启动游戏，关闭伴读和 Anki 联动',askHint:'每次启动前选择，默认跟随学习模式',
  remember:'记住这部作品的选择',edit:'之后可在作品详情右侧的「启动选项」中更改',start:'启动',cancel:'取消',save:'保存',failed:'无法保存启动选项，请重试',
- displayTitle:'这部游戏的台词怎么显示',embed:'替换游戏原文',cover:'用阅读框盖住游戏对话框',untested:'这部游戏还没验证过替换原文，拿不准就先用阅读框'},
+ displayTitle:'这部游戏的台词怎么显示',embed:'替换游戏原文',cover:'用悬浮框盖住游戏对话框',untested:'这部游戏还没验证过替换原文，拿不准就先用悬浮框'},
  en:{toggle:'Learning mode',on:'On: starting a game reads its dialogue and shows furigana and translations beside it; games with their own launch setting follow it',off:'Off: every game starts as it is; no dialogue is read and nothing is shown',locked:'Turn off “Library only” in Settings first',
  options:'Launch options',choose:'Choose how to launch',learn:'Play and learn',play:'Play only',ask:'Ask every time',current:'Follow learning mode',default:'Current default',
  reset:'Choose “Ask every time” to be asked again at the next launch',
  learnHint:'Read dialogue with furigana and translations',playHint:'Start without the reader or Anki integration',askHint:'Ask at launch with the learning mode default selected',
  remember:'Remember my choice for this game',edit:'Change it later under Launch options on the game page',start:'Play',cancel:'Cancel',save:'Save',failed:'Could not save launch options. Please try again',
- displayTitle:'How should this game’s dialogue show?',embed:'Replace the game’s text',cover:'Cover the game’s dialogue box',untested:'Replacing the text hasn’t been checked for this game yet. If unsure, cover the box first'},
+ displayTitle:'How should this game’s dialogue show?',embed:'Replace the game’s text',cover:'Show a floating box over the game’s dialogue box',untested:'Replacing the text hasn’t been checked for this game yet. If unsure, start with the floating box'},
  ja:{toggle:'学習モード',on:'オン：ゲームを起動するとセリフを読み取り、原文の横に振り仮名と訳を表示します。起動方法を個別に設定した作品はその設定に従います',off:'オフ：どのゲームもそのまま起動し、セリフの読み取りも表示もしません',locked:'設定で「ライブラリのみ」をオフにしてください',
  options:'起動オプション',choose:'起動方法を選択',learn:'学習モードで起動',play:'ゲームのみ起動',ask:'毎回確認',current:'学習モードに従う',default:'現在の既定値',
  reset:'「毎回確認」に戻すと、次回の起動時にもう一度選べます',
  learnHint:'台詞を読み取り、ふりがなと訳文を表示します',playHint:'読書レイヤーと Anki 連携を使わずに起動します',askHint:'学習モードの設定を初期値にして、起動時に選びます',
  remember:'この作品の選択を記憶する',edit:'作品の詳細画面右側の「起動オプション」で変更できます',start:'起動',cancel:'キャンセル',save:'保存',failed:'起動オプションを保存できませんでした',
- displayTitle:'この作品のセリフの出し方',embed:'ゲームの原文を置き換える',cover:'ゲームの会話枠を覆う',untested:'この作品ではまだ原文の置き換えを確かめていません。迷ったら会話枠を覆うほうから'}
+ displayTitle:'この作品のセリフの出し方',embed:'ゲームの原文を置き換える',cover:'フローティング枠を会話枠に重ねる',untested:'この作品ではまだ原文の置き換えを確かめていません。迷ったらフローティング枠から'}
 };
 export function showLearningMode(state,locale){
  const b=document.querySelector('[data-learning-mode]'),w=words[locale],enabled=state?.learningMode!==false;
