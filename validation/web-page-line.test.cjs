@@ -15,7 +15,7 @@ process.env.MEGULIT_RELAY_BASE='off';
 test.after(()=>fs.rmSync(root,{recursive:true,force:true}));
 const {HookNative}=require('../core/hook-native.cjs'),Profiles=require('../core/profiles/index.cjs'),{OverlayPlacement}=require('../core/overlay-placement.cjs');
 const W=require('../core/text-paths-web.cjs'),L=require('../core/text-paths-launch.cjs'),{RpgmSource}=require('../core/rpgm-source.cjs');
-const {seeded}=require('./helpers/engine-seeded.cjs');
+const {seededInput:seeded}=require('./helpers/kirikiri-seeded.cjs');
 let chromium;try{({chromium}=require('./helpers/playwright.cjs'));}catch{}
 
 const LINE='「ふふ、僕だよ」';

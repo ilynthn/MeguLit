@@ -159,7 +159,7 @@ test('web path wiring: the RPG Maker reader rides along; an old draw.embed never
  for(const js of evals)vm.runInNewContext(js,{window:page});
  assert.deepEqual(received,[{roles:true}],'only roles reach the game page (embed / zh are never sent), once across reader layout changes');
  assert.equal(p.drawEmbed,undefined);
- const prof=require('../core/profiles/index.cjs');assert.deepEqual(require('./helpers/engine-seeded.cjs').seeded({engine:'RPG Maker MV/MZ'}).draw,defaultDraw,'RPG Maker canvas detection does not grant wrapper or embed permission');
+ const prof=require('../core/profiles/index.cjs');assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seededInput({engine:'RPG Maker MV/MZ'}).draw,defaultDraw,'RPG Maker canvas detection does not grant wrapper or embed permission');
  assert.deepEqual(prof.profileFor({engine:'RPG Maker MV/MZ'}).draw,{...defaultDraw,roles:true,webChoiceHide:true,webNameHide:true,rpgmMessageOnly:true},'a game nobody calibrated: the engine file grants the message reader and in-place choices, no other window');
  assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seeded().draw,defaultDraw);
 });
@@ -277,12 +277,12 @@ test('engine profiles enable only their declared draw permissions, including Uta
  const declared={utage,kirikiri:{...expected,backlogSignal:true,engineWeight:true,placedRubyFit:true,krkrAnyPackage:true,krkrStdcall:true},nscripter:{...expected,nscripterBody:true,nscripterChoice:true,placedRubyFit:true},
   /* web engines nobody calibrated: the page reads the line (source.textPath), choices and names drawn in place */
   rpgmaker:{...expected,roles:true,webChoiceHide:true,webNameHide:true,rpgmMessageOnly:true},tyrano:{...expected,webChoiceHide:true,webNameHide:true}};
- for(const engine of ['rpgmaker','tyrano'])assert.deepEqual(require('./helpers/engine-seeded.cjs').seeded({engine}).draw,expected,engine+' under a seed');
+ for(const engine of ['rpgmaker','tyrano'])assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seededInput({engine}).draw,expected,engine+' under a seed');
  assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seeded().draw,expected,'KiriKiri under a seed');
  for(const engine of engines)assert.deepEqual(P.profileFor({engine}).draw,declared[engine]||expected,engine);
  assert.deepEqual(P.profileFor({engine:'Unity (Utage)'}).draw,utage,'Utage enables role reporting only');
  for(const engine of ['Unity','Unity (Naninovel)'])assert.deepEqual(P.profileFor({engine}).draw,expected,engine+' must not inherit Utage role reporting');
  const on=P.profileFor({engine:'rpgmaker',official:{draw:{roles:true,embed:true}}});assert.equal(on.draw.roles,true);assert.equal(on.draw.embed,undefined,'an old draw.embed is dropped');assert.equal(on.draw.kemcoSprites,false);
- assert.deepEqual(require('./helpers/engine-seeded.cjs').seeded({engine:'rpgmaker'}).draw,expected,'an opted-in profile does not change the engine default');
- const bad=require('./helpers/engine-seeded.cjs').seeded({engine:'rpgmaker',official:{draw:{roles:'true',embed:1}}});assert.deepEqual(bad.draw,expected,'invalid permission values cannot enable observation or embedding');
+ assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seededInput({engine:'rpgmaker'}).draw,expected,'an opted-in profile does not change the engine default');
+ const bad=require('./helpers/kirikiri-seeded.cjs').seededInput({engine:'rpgmaker',official:{draw:{roles:'true',embed:1}}});assert.deepEqual(bad.draw,expected,'invalid permission values cannot enable observation or embedding');
 });

@@ -31,7 +31,8 @@ async function prepare({root,exe,profile={},title='',enabled=false,ownerTestGran
  const legacyDialogue=!!pack&&unity==='mono'&&U.legacyDialogue(exe)&&Profiles.get(Profiles.profileFor({engine:'unity',exe,title,folder:path.dirname(exe)}),'hide.legacyUnityDialogue',false)===true;
  const privateSource=unity==='il2cpp'&&O.allowed(ownerTestGrant,{exe,engine:'unity',capability:'diagnostic-input'}),privateRgss=Profiles.engineId(profile.engine)==='rgss'&&O.allowed(ownerTestGrant,{exe,engine:'rgss',capability:'roles'});
  /* source.textPath (core/profiles/defaults.cjs): a web engine whose page is the line takes the web path without the owner switch */
- const pageLine=!enabled&&!!W.chromiumShell(exe)&&Profiles.get(Profiles.profileFor({engine:profile.engine,exe,title,folder:path.dirname(exe)}),'source.textPath',false)===true;
+ /* a library row with no engine: the engine the folder shows, as the game's profile takes it (services/reader.cjs applyGameProfile) */
+ const pageLine=!enabled&&!!W.chromiumShell(exe)&&Profiles.get(Profiles.profileFor({engine:profile.engine||require('./library.cjs').engineOf(path.dirname(exe))?.name||'',exe,title,folder:path.dirname(exe)}),'source.textPath',false)===true;
  if(!enabled&&!privateSource&&!privateRgss&&!legacyDialogue&&!pageLine)return null;
  const canary=new Canary(root,exe);const off=canary.settle();if(Object.keys(off||{}).length)trace('text-paths-canary',{off:Object.keys(off)});
  const steam=require('./steam-owned.cjs').launchAppid(exe,profile)||null; /* E-SteamOwned */
