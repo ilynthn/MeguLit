@@ -215,16 +215,16 @@ test('库里开着游戏详情时后台刷新库：详情原样留着，一帧�
   await edge.evaluate("document.querySelector('.lm-side [data-open-game=game-a]').click();1");
   await until("document.querySelector('.lm-detail .dh')?.dataset.dhKind==='game'&&!!document.querySelector('.lm-detail .dh-title')",'游戏详情');
   const out = await edge.evaluate(`(async()=>{
-    const dh=document.querySelector('.lm-detail .dh'),toast=document.querySelector('#toast'),before=toast?.textContent||'';
+    const dh=document.querySelector('.lm-detail .dh'),busy=()=>document.querySelector('#refresh-library')?.getAttribute('aria-busy')==='true';
     let frames=0,blank=0,run=true;
     const tick=()=>{if(!run)return;frames++;if(!document.querySelector('.lm-detail .dh-title'))blank++;requestAnimationFrame(tick);};tick();
-    document.querySelector('#refresh-library').click();
+    document.querySelector('#refresh-library').click();const started=busy();
     const end=Date.now()+30000;
-    while(Date.now()<end&&(document.querySelector('#toast')?.textContent||'')===before)await new Promise(r=>setTimeout(r,50));
+    while(Date.now()<end&&busy())await new Promise(r=>setTimeout(r,50));
     await new Promise(r=>setTimeout(r,500));run=false;
-    return {done:(document.querySelector('#toast')?.textContent||'')!==before,frames,blank,same:dh.isConnected};
+    return {done:started&&!busy(),frames,blank,same:dh.isConnected};
   })()`);
-  assert.equal(out.done, true, '刷新库做完了');
+  assert.equal(out.done, true, '点了刷新库、等到它做完（按钮的 aria-busy）');
   assert.ok(out.frames > 10, '刷新期间一直在看');
   assert.equal(out.blank, 0, '刷新期间详情一帧都没有空白');
   assert.equal(out.same, true, '还是原来那份详情，没有重新挂载');
