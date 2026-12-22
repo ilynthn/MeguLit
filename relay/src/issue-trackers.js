@@ -25,11 +25,11 @@ const PEOPLE = /^- \[[ xX]\] (.+)（(\d+) 人：(#\d+(?: #\d+)*)）\s*$/;
 
 export const TRACKERS = {
   'adapter-probe': {title: '[适配探针] 汇总', labels: ['adapter-probe'], style: 'dated',
-    intro: '所有适配探针汇总在这里，每部游戏一个勾选框：处理完一部就勾一部，不用再开关一堆 issue。原探针 issue 已关闭，详情、key、下载链接都还在原 issue 里（下载链接 30 天有效）。'},
+    intro: '所有适配探针汇总在这里，每部游戏一个勾选框：处理完一部就勾一部，不用再开关一堆 issue。原探针 issue 已关闭，详情和 key 都还在原 issue 里（附件链接 30 天有效）。'},
   'game-request': {title: '[想玩] 汇总', labels: ['game-request'], style: 'people',
     intro: '所有「想玩」请求汇总在这里，同一部游戏已合并，括号里是想玩的人数和原请求。适配好一部就勾一部。'},
   diagnostics: {title: '[诊断] 汇总', labels: ['diagnostics'], style: 'dated',
-    intro: '所有诊断包汇总在这里，每个包一个勾选框：看完一个就勾一个。原 issue 已关闭，详情和下载链接都还在原 issue 里（下载链接 30 天有效）。'},
+    intro: '所有诊断包汇总在这里，每个包一个勾选框：看完一个就勾一个。原 issue 已关闭，详情和附件链接都还在原 issue 里（附件链接 30 天有效）。'},
   'yui-report': {title: '[Yui] 汇总', labels: ['yui-report', 'diagnostics'], style: 'dated',
     intro: 'Yui 启动故障汇总在这里，每种故障一个勾选框：修好一种就勾一种。原 issue 已关闭，次数和最近一次的阶段还在原 issue 里持续更新。'}
 };
@@ -62,7 +62,8 @@ function joinLine(line, number, style) {
   const open = line.replace(CHECK, '- [ ] ');
   const people = style === 'people' && PEOPLE.exec(open);
   if (people) return `- [ ] ${people[1]}（${Number(people[2]) + 1} 人：#${number} ${people[3]}）`;
-  if (/详情和下载 #\d+/.test(open)) return open.replace(/详情和下载 #/, `详情和下载 #${number} #`);
+  /* 详情和下载 is how lines written before 2026-12-22 read; they keep it and still take the newer issues */
+  if (/详情(?:和下载)? #\d+/.test(open)) return open.replace(/(详情(?:和下载)? )#/, `$1#${number} #`);
   return `${open.trimEnd()} #${number}`;
 }
 
@@ -105,7 +106,7 @@ export function applyEntries(body, tracker, entries) {
     }
     if (at >= 0) { lines[at] = joinLine(lines[at], entry.issue, style); continue; }
     insertLine(lines, style === 'people' ? `- [ ] ${entry.name}（1 人：#${entry.issue}）`
-      : `- [ ] ${entry.name} · ${entry.day} · 详情和下载 #${entry.issue}`, entry.section, marker);
+      : `- [ ] ${entry.name} · ${entry.day} · 详情 #${entry.issue}`, entry.section, marker);
   }
   for (const entry of entries) {
     const at = entry.tick ? lineOf(entry.issue) : -1;

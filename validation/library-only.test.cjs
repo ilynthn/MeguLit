@@ -130,7 +130,7 @@ function launchHarness(mode,existing,{stopError=false}={}){
   './background-games.cjs':{foreground:async()=>calls.push('foreground'),unmute:async()=>calls.push('unmute')},
   './embedded-japanese-jobs.cjs':require('../services/embedded-japanese-jobs.cjs'),
   '../core/steam-owned.cjs':{launchAppid:()=>'',partOf:()=>null},'./patch-swap.cjs':{replacedProgram:()=>false},'./game-language.cjs':{originalExecutable:()=>{calls.push('jp-check');return {blocked:false};}},
-  '../core/drm-wrap.cjs':{plan:()=>null},'./locale-launch.cjs':{requiresAdministrator:()=>false},
+  '../core/drm-wrap.cjs':{plan:()=>null},'./locale-launch.cjs':{...require('../services/locale-launch.cjs'),requiresAdministrator:()=>false},
   './fata-wheel.cjs':require('../services/fata-wheel.cjs'),'./original-engines/krkr-lang.cjs':require('../services/original-engines/krkr-lang.cjs'),
   './shared-adaptation.cjs':{importFor(){}},'./japanese-restore-options.cjs':{forExecutable:()=>({})},
   '../core/japanese-restore.cjs':{repairNameColumns:()=>{calls.push('jp-repair');return {};},repairShared:()=>({}),_internal:{yurisPlan:()=>null}},

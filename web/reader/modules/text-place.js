@@ -286,6 +286,8 @@
   }
   const dialogueArea = () => window.__megulitTextPosition?.dialogueArea?.(readerLine()) || window.MeguLitProfile?.get?.('placement.dialogueArea');
   b.textPlaceUsesDialogueArea = () => on && anchorMode && !!dialogueArea();
+  /* the one reading of where the game's dialogue box is for the line on screen (cover-frame.js lays its frame on it too) */
+  b.textPlaceDialogueArea = dialogueArea;
   let fitBottom = null;
   b.textPlaceDialogueBottom = win => win === bandWindow ? fitBottom : null;
   function clearBandFit(win) {

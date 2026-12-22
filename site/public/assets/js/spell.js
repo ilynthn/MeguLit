@@ -35,7 +35,9 @@ function sprite(ch, size, blur, color, { font = FONT, weight = 600, halo = '' } 
 // near: the foreground layer above the page (only near, large, out-of-focus glyphs, a few of them, all the way down)
 // deep: the bottom layer under the page content (far, small, soft glyphs, all the way down); it also shows the song's
 // lyric lines, which the pointer can push around and which settle back into place
-export function kana(canvas, { audio, hero = null, until = null, near = false, deep = false } = {}) {
+// quiet: a section the lyric lines keep out of (the download cards and buttons are see-through, and a line behind them
+// read as if drawn on them): the lines fade out as it takes the screen
+export function kana(canvas, { audio, hero = null, until = null, near = false, deep = false, quiet = null } = {}) {
   const ctx = canvas.getContext('2d');
   canvas.width = canvas.height = 0;
   const pointer = { x: -1e4, y: -1e4 };
@@ -384,7 +386,10 @@ export function kana(canvas, { audio, hero = null, until = null, near = false, d
       ctx.restore();
     }
     // lyric lines: on the hero they show on the sky layer (the hero covers the bottom one), below it on the bottom layer
-    if (words.length) drawWords(now, dt, dy, deep ? 1 - heroVis : near ? 0 : heroVis);
+    if (words.length) {
+      const q = quiet?.getBoundingClientRect(), shown = q ? Math.max(0, Math.min(q.bottom, H) - Math.max(q.top, 0)) : 0;
+      drawWords(now, dt, dy, (deep ? 1 - heroVis : near ? 0 : heroVis) * clamp(1 - shown / (H * .25)));
+    }
     if (!resting) raf = requestAnimationFrame(frame);
   };
   const refresh = () => {
