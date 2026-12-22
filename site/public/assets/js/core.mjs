@@ -85,6 +85,15 @@ export function formatDate(iso, lang = 'zh') {
   return d.toLocaleDateString(locale, { year: 'numeric', month: lang === 'en' ? 'short' : 'long', day: 'numeric', timeZone: 'Asia/Shanghai' });
 }
 
+// The notes of one release as the site shows them (Markdown). The site adds its own 「only tested on the developer's machine」
+// line under every release, so the one many release bodies end with is left out, and so is a heading that only names the
+// language (「## 中文」 / 「## English」 at the top of the 1.4.9 and 1.4.10 bodies).
+const LANG_HEADING = /^#{1,6}[ \t]*(?:中文|简体中文|English|日本語)[ \t]*(?:\n+|$)/i;
+const CAVEAT = /(?:^|\n\n)[^\n]*(?:仅在开发者本地|tested only on the developer|only (?:been )?tested on the developer|開発者の手元)[^\n]*\s*$/i;
+export function releaseNotes(notes, which = 'zh') {
+  return String(notes?.[which] || notes?.zh || '').replace(/\r\n?/g, '\n').trim().replace(LANG_HEADING, '').replace(CAVEAT, '').trim();
+}
+
 // zh / ja / en from a saved choice or the browser languages. Simplified Chinese is the default.
 export function pickLang(saved, languages = []) {
   if (['zh', 'ja', 'en'].includes(saved)) return saved;
