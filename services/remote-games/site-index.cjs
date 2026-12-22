@@ -3,7 +3,7 @@
 /* 能像文件夹一样浏览的入口（作品来源清单 indexes）。这里只认地址、限速，再交给读取器：driver 为 browser 的按清单里的页面规则
    读（site-rules.cjs），其余的读法由本机签名组件提供（site-code.cjs reader('indexes', id)），没装组件的入口打不开。 */
 const { setTimeout: delay } = require('node:timers/promises');
-const { remotePath } = require('./paths.cjs');
+const { remotePath, onSite } = require('./paths.cjs');
 const { error, client } = require('../remote-connections.cjs');
 const siteCode = require('../site-code.cjs');
 
@@ -26,6 +26,9 @@ function resolve(address) {
     if (url.pathname.replace(/\/$/,'')) throw error('ADDRESS');
     return { site, base:'', root:url.origin };
   }
+  /* the folder root, read against the site's address: exactly that path on that origin */
+  const top = onSite(url.origin, site.root);
+  if (top.pathname !== site.root || top.search) throw error('ADDRESS');
   let base = '';
   try {
     const path = url.pathname.replace(/\/$/,'') || site.root;
@@ -40,7 +43,7 @@ function resolve(address) {
   // a reader may say which sub-paths it reads (reader.base); otherwise a sub-path must lie in one of the index's directories
   const reader=siteCode.reader('indexes',site.id);
   if (base && (reader?.base ? !reader.base(base) : !site.directories?.some(d=>d===base || base.startsWith(d+'/') || d.startsWith(base+'/')))) throw error('ADDRESS');
-  return { site, base, root:url.origin+site.root };
+  return { site, base, root:top.origin+top.pathname };
 }
 
 const next = new Map();

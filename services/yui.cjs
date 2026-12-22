@@ -96,14 +96,14 @@ const scrubUser=text=>{try{return require('./diagnostics.cjs').scrubUser(String(
 /* game-acquire's rule for a raw error (no URL, path, share, user@host or credentials): one rule for both */
 const redact=text=>{try{return require('./remote-games/failure.cjs').redact(text);}catch{return '';}};
 const code=v=>/^[A-Za-z0-9_.:-]{1,80}$/.test(String(v||''))?String(v):'';
-/* the site a download failed on, as it may go into a report: the host of a public download site game-acquire knows
-   (an index from source-config.cjs: the site and its download hosts) or a protocol name; anything else (a NAS, a PC
-   on the LAN, a personal DDNS name, an address the user typed) is 'private' */
+/* the site a download failed on, as it may go into a report: the host of a store built into the app (download-sites.json) or
+   a protocol name; anything else (a host from a local list in the user's data folder, a NAS, a PC on the LAN, a personal DDNS
+   name, an address the user typed) is 'private' */
 const PROTOCOLS=new Set(['smb','webdav','alist','http-index','opds','lanraragi','site-index','komga','ftp','sftp','local']);
 let publicHosts=null;
 function knownHosts(){
  if(publicHosts)return publicHosts;publicHosts=new Set();
- try{for(const s of require('./source-config.cjs').current.indexes)for(const h of [...(s.hosts||[]),...Object.values(s.downloads||{}).map(u=>{try{return new URL(u).hostname;}catch{return '';}})])if(h)publicHosts.add(h.toLowerCase().replace(/^www\./,''));}catch{}
+ try{for(const s of require('./remote-games/download-sites.json').sites)for(const h of s.hosts||[])publicHosts.add(h.toLowerCase().replace(/^www\./,''));}catch{}
  return publicHosts;
 }
 function site(value){

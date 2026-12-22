@@ -144,7 +144,11 @@ function config(root, request) {
   const current = readSettings(root);
   if (request.operation === 'save' && request.enabled && typeof request.enabled === 'object') {
     for (const id of builtin()) if (typeof request.enabled[id] === 'boolean') current.enabled[id] = request.enabled[id];
-    writeJson(settingsFile(root), current);
+    /* the switch of a source no list or local component provides right now stays in the file as it was, so it is still off when it comes back */
+    const saved = readJson(settingsFile(root), {});
+    const plain = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+    const kept = plain(saved?.enabled) ? Object.fromEntries(Object.entries(saved.enabled).filter(([, on]) => typeof on === 'boolean')) : {};
+    writeJson(settingsFile(root), { ...(plain(saved) ? saved : {}), enabled: { ...kept, ...current.enabled } });
   }
   const proxy = proxyOf(root);
   const routes = routeList(root, proxy);

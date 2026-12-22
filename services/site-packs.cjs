@@ -43,6 +43,17 @@ const address = (v, where) => {
   host(u.hostname, where);
   return v;
 };
+/* a place on the entry's own site, read against its address where it is used (paths.cjs onSite checks the result again):
+   an absolute path in printable ASCII. Nothing a URL parser would read as another host or port ('//', '\\', '@' or ':' right
+   after the address when a reader glues the two), no dot segment (also written %2e) and no fragment. A folder root has no
+   query and no trailing slash, because readers append to it; a page route may carry a query (?tab=…) and the {id} slot. */
+const DOTS = /(?:^|\/)(?:\.|%2e){1,2}(?=\/|$)/i;
+const sitePath = ({ query = false, slash = true } = {}) => (v, where) => {
+  text(200)(v, where);
+  const [route, search] = v.split(/\?(.*)/s);
+  check(/^\/(?![/\\])[!-~]*$/.test(v) && !/[\\#]/.test(v) && !DOTS.test(route) && (query || search === undefined) && (slash || !route.endsWith('/')), where);
+  return v;
+};
 const pattern = (v, where) => { text(500)(v, where); try { new RegExp(v); } catch { check(false, where); } return v; };
 const flag = (v, where) => { check(typeof v === 'boolean', where); return v; };
 const integer = (min, max) => (v, where) => { check(Number.isInteger(v) && v >= min && v <= max, where); return v; };
@@ -66,12 +77,12 @@ const name = (v, where) => typeof v === 'string' ? text(100)(v, where) : shape({
 const SITE = shape({ id, name, group:oneOf('galgame','otome'), hosts:list(host, 16) }, ['id','name','group','hosts']);
 
 const INDEX = shape({
-  id, hosts:list(host, 16), root:text(200), directories:list(text(200), 64), intervalMs:integer(0, 60000),
+  id, hosts:list(host, 16), root:sitePath({ slash:false }), directories:list(text(200), 64), intervalMs:integer(0, 60000),
   listing:map(text(100), 8),
-  search:shape({ route:text(200), query:text(100), field:text(100), paths:map(text(200), 32), params:map(text(200), 16) }, ['route','query']),
-  signed:map(shape({ route:text(200), hosts:list(host, 8) }, ['route','hosts']), 8),
+  search:shape({ route:sitePath(), query:text(100), field:text(100), paths:map(text(200), 32), params:map(text(200), 16) }, ['route','query']),
+  signed:map(shape({ route:sitePath(), hosts:list(host, 8) }, ['route','hosts']), 8),
   downloads:map(address, 8), cover:address, driver:oneOf('browser'), rules:text(64),
-  overrides:map(text(500), 16), archivePassword:text(100)
+  overrides:(v, where) => shape(RULE_FIELDS)(v, where), archivePassword:text(100)
 }, ['id','hosts']);
 
 const BOOK = shape({
@@ -81,12 +92,14 @@ const BOOK = shape({
 }, ['id','name','kind','api']);
 
 // the page rules a browser-read site uses (site-rules.cjs): selectors, paths, regular expressions and two small groups
-const RULE = shape({
-  work:pattern, id:pattern, title:text(500), list:text(200), detail:text(200), card:text(500), name:text(500), label:text(500),
+/* an entry's overrides replace single rules of the set it names, so they are checked by the same table (no other key) */
+const RULE_FIELDS = {
+  work:pattern, id:pattern, title:text(500), list:sitePath({ query:true }), detail:sitePath({ query:true }), card:text(500), name:text(500), label:text(500),
   reveal:text(200), redirect:text(100), size:pattern, code:pattern, password:pattern,
-  search:shape({ path:text(200), input:text(500), submit:text(100) }, ['path','input']),
+  search:shape({ path:sitePath({ query:true }), input:text(500), submit:text(100) }, ['path','input']),
   tags:shape({ raw:pattern, translated:pattern })
-}, ['work','id','list','detail','card']);
+};
+const RULE = shape(RULE_FIELDS, ['work','id','list','detail','card']);
 
 const rows = (item, key) => (v, where) => {
   check(Array.isArray(v) && v.length <= MAX_ROWS, where);

@@ -9,7 +9,7 @@
    所有站共用这一份代码，每站只是数据；规则读不了的站不在这里，常用下载站按钮在内置窗口里打开它（sites.cjs）。 */
 const { error } = require('../remote-connections.cjs');
 const { driveOf, FILE } = require('./drives.cjs');
-const { remotePath } = require('./paths.cjs');
+const { remotePath, onSite } = require('./paths.cjs');
 
 const clean = s => String(s || '').replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 150);
 const UNITS = { KB:1024, MB:1024 ** 2, GB:1024 ** 3, TB:1024 ** 4 };
@@ -164,9 +164,10 @@ function open({ site, root, browser, signal }) {
   /* a site may move to another domain (path dropped); pages are read on the live one */
   let live = null;
   const origin = async () => live ??= await browser.read(root + '/', 'location.origin', signal);
+  /* a route of the rules (list, detail, search) is a path on the page's own origin, never text glued to it */
   const page = async (route, fn, extra = {}) => {
-    const base = await origin();
-    const result = await browser.read(base + route, script(fn, { ...rules, ...extra }), signal);
+    const url = onSite(await origin(), route);
+    const result = await browser.read(url.href, script(fn, { ...rules, ...extra }), signal);
     if (!result || result.error) throw error(result?.error || 'FORMAT');
     return result;
   };
@@ -216,7 +217,7 @@ function open({ site, root, browser, signal }) {
   }
   return {
     site:site.id, browser:true, singleFile:true,
-    urlFor:key => (live || root) + detail(work(key).id),
+    urlFor:key => onSite(live || root, detail(work(key).id)).href,
     async *list(key) {
       if (key === '/') { yield* works((await page(rules.list, LIST)).rows); return; }
       const { id, resource, item } = work(key);
@@ -245,7 +246,7 @@ function open({ site, root, browser, signal }) {
       onProgress?.({ received:0, total:0, name });
       const direct = file && await entry.drive.url(browser, entry.code, file, stop).catch(() => null);
       const capture = direct ? await browser.fetchFile(direct, { signal:stop, onProgress })
-        : await browser.download(entry.drive?.href || entry.link?.href || (await origin()) + detail(id), { title:browser.text('download', name, entry.code), signal:stop, onProgress });
+        : await browser.download(entry.drive?.href || entry.link?.href || onSite(await origin(), detail(id)).href, { title:browser.text('download', name, entry.code), signal:stop, onProgress });
       return { file:capture.file, name:capture.name, password:entry.password };
     }
   };

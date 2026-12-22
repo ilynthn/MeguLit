@@ -138,5 +138,10 @@ test('宿主接口按版本固定、不可改', () => {
   assert.throws(() => { v1.text.simplify = () => ''; }, TypeError);
   assert.equal(v1.text.simplify('鬥'), '斗');
   assert.equal(v1.remote.error('ADDRESS').message, 'HOSTED_ADDRESS', '和应用自己的连接错误同一套错误码');
+  /* 组件拼请求地址只经 remote.onSite：清单给的路径按条目地址解析，结果仍在同一 origin，越出去报 HOSTED_ADDRESS */
+  assert.equal(v1.remote.onSite('https://files-a.invalid/files', '/search?q=1').href, 'https://files-a.invalid/search?q=1');
+  assert.equal(v1.remote.onSite('https://files-a.invalid/api/', 'book/1').href, 'https://files-a.invalid/api/book/1');
+  for (const route of ['//other.example/x', 'https://other.example/x', '/\\other.example/x', '/x#y'])
+    assert.throws(() => v1.remote.onSite('https://files-a.invalid/', route), /HOSTED_ADDRESS/, route);
   assert.throws(() => host.create(2));
 });

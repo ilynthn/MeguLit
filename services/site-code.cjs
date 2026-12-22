@@ -30,7 +30,8 @@
      books:   { <id>: { browse?, bytes?, images?, link?, print?, sniffImages?, serial?, workId?, traditional?, volumes? } }
               小说漫画来源（novel/source/preset-catalog.cjs 等按这些名字调用）
      indexes: { <id>: { open, base?, fields?:{ needs:[字段], unused:[字段] } } }   可浏览的入口（remote-games/site-index.cjs）
-     partner: { id, create, ... }   网文的配对译文来源（novel/webnovel/index.cjs），只认一个
+     partner: { id, origin, SITE:{ routes }, create, chapterUrl?, nextPage?, bookIdOf?, parsePage?, imageHost?, verify? }
+              网文的配对译文来源（novel/webnovel/index.cjs），只认一个
      noise:   [正则源码]             导入译文时去掉的站点套话（novel/translation-import.cjs） */
 const fs = require('node:fs');
 const path = require('node:path');
