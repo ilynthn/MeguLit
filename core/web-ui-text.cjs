@@ -38,7 +38,7 @@ function offer(h,S){
 function idOf(S,key){let id=S.ids.get(key);if(!id){id=BASE+S.next++;S.ids.set(key,id);}return id;}
 
 /* one placeable entry, or null when a box is missing for any character (a guessed place is worse than none). An option keeps the
-   colour the game gives it (accent): the reader draws it so on the game's own button */
+   colour the game gives it (accent): the reader draws it so on the game's own button, and the font size the page set (emBox) */
 function entry(rec,id){
  const chars=[...String(rec.text||'')].filter(c=>c!=='\n'),rects=Array.isArray(rec.rects)?rec.rects:[];
  const sw=Math.round(Number(rec.sw)),sh=Math.round(Number(rec.sh));
@@ -46,8 +46,8 @@ function entry(rec,id){
  const space='m'+sw+'x'+sh,kind=ROLES[rec.role],dots=[];
  for(let i=0;i<chars.length;i++){const r=rects[i];if(!Array.isArray(r)||r.length<4||!r.every(Number.isFinite)||!(r[2]>0&&r[3]>0))return null;
   dots.push({i,ch:chars[i],h:Math.max(1,Math.round(r[3])),b:0,a:Math.max(1,Math.round(r[2])),x:0,y:0,s:0,k:kind,path:'web',at:{x:Math.round(r[0]),y:Math.round(r[1]),space}});}
- const accent=kind==='o'&&/^#[0-9a-f]{6}$/i.test(rec.color||'')?{accent:rec.color.toLowerCase()}:{};
- return kind==='b'?{id,kind,text:chars.join(''),rects,canvas:[sw,sh]}:{id,kind,text:chars.join(''),dots,...accent};
+ const accent=kind==='o'&&/^#[0-9a-f]{6}$/i.test(rec.color||'')?{accent:rec.color.toLowerCase()}:{},em=require('./text-paths.cjs').emBox(rec);
+ return kind==='b'?{id,kind,text:chars.join(''),rects,canvas:[sw,sh]}:{id,kind,text:chars.join(''),dots,...accent,...(em?{emBox:em}:{})};
 }
 
 function apply(h,change){

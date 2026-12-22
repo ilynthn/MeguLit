@@ -89,27 +89,29 @@ const PAGE_SCRIPT=String.raw`(function(){
    if(cp>=0xd800&&cp<=0xdfff)return false;if(cp>0xffff)i++;count++;}
   return count===m.rects.length;}
  function measure(el,body){
-  if(!connected(el))return null;var dpr=window.devicePixelRatio||1,rects=[],text='',hidden=body?S.on&&el.hasAttribute('data-megulit-hide'):el.hasAttribute('data-megulit-logrow')||uiHiding()&&!!el.closest(CHOICES)||uiNames()&&!!el.closest('.chara_name_area'),prevTop=null,w=walker(el,body);
+  if(!connected(el))return null;var dpr=window.devicePixelRatio||1,rects=[],text='',hidden=body?S.on&&el.hasAttribute('data-megulit-hide'):el.hasAttribute('data-megulit-logrow')||uiHiding()&&!!el.closest(CHOICES)||uiNames()&&!!el.closest('.chara_name_area'),prevTop=null,em=0,w=walker(el,body);
   for(var n;(n=w.nextNode());){var p=n.parentElement,cs=getComputedStyle(p);if(!painted(p))continue;
    if(hidden&&!(transparent(cs.color)&&transparent(cs.webkitTextFillColor||cs.color)||transparent(cs.webkitTextFillColor)))hidden=false;
    var d=n.data;for(var i=0;i<d.length;){var cp=d.codePointAt(i),len=cp>0xffff?2:1,ch=d.substr(i,len);
     if(!/[\s　​﻿]/.test(ch)){var r=document.createRange();r.setStart(n,i);r.setEnd(n,i+len);var b=r.getClientRects();
-     if(b.length&&b[0].width>0&&b[0].height>0){var q=b[0];if(prevTop!==null&&Math.abs(q.top-prevTop)>q.height/2)text+='\n';prevTop=q.top;text+=ch;rects.push([q.left*dpr,q.top*dpr,q.width*dpr,q.height*dpr]);}}
+     if(b.length&&b[0].width>0&&b[0].height>0){var q=b[0];if(!em)em=(parseFloat(cs.fontSize)||0)*dpr;if(prevTop!==null&&Math.abs(q.top-prevTop)>q.height/2)text+='\n';prevTop=q.top;text+=ch;rects.push([q.left*dpr,q.top*dpr,q.width*dpr,q.height*dpr]);}}
     i+=len;}}
-  return {rects:rects,text:text,hidden:hidden&&rects.length>0,sw:innerWidth*dpr,sh:innerHeight*dpr,color:gameColor(el,body)};}
+  return {rects:rects,text:text,hidden:hidden&&rects.length>0,sw:innerWidth*dpr,sh:innerHeight*dpr,em:em,color:gameColor(el,body)};}
  /* The colour the game gives this line (read / unread colours), also while MeguLit hides it: the hide rule is lifted for one
     synchronous style read (nothing is painted in between) and put back. The first visible text node speaks for the line.
     2026-12-22 a name or a choice is read with the walk it is measured with (the dialogue's walk leaves their text out), and their
     rule hangs on the page root (data-megulit-uihide*, data-megulit-uinames): lifted the same way.
     A colour transition (塩味の夢の中（在咸味的梦中）'s choice buttons: transition all .4s) would give the read its start, transparent: the
     page's transitions are off for the read (data-megulit-still), and the hidden style is settled again before they come back, so
-    none starts. */
+    none starts.
+    A glyph whose fill is transparent and only its text-shadow shows (塩味の夢の中's choice buttons on hover: color:transparent,
+    text-shadow #ff859d) looks the shadow's colour; that is the colour the player sees. */
  function hex(c){var m=/rgba?\(([^)]*)\)/.exec(c||'');if(!m)return '';var p=m[1].split(/[ ,\/]+/).filter(Boolean);if(p.length<3||p.length>=4&&+p[3]===0)return '';var s='';for(var i=0;i<3;i++){var v=Math.max(0,Math.min(255,Math.round(+p[i])));if(!(v>=0))return '';s+=(v<16?'0':'')+v.toString(16);}return s;}
  function gameColor(el,body){var on=el.hasAttribute('data-megulit-hide'),h=document.documentElement,root=['data-megulit-uihide','data-megulit-uihide-v4','data-megulit-uinames'].filter(function(a){return h.hasAttribute(a);}),c='';
   if(on||root.length){ensureStyle();var st=S.style;if(st.textContent.indexOf('data-megulit-still')<0)st.textContent+='html[data-megulit-still] *{transition:none!important}';h.setAttribute('data-megulit-still','');}
   try{if(on)el.removeAttribute('data-megulit-hide');root.forEach(function(a){h.removeAttribute(a);});
    var w=walker(el,body!==false),n;while((n=w.nextNode()))if(/\S/.test(n.data)&&painted(n.parentElement))break;
-   if(n){var cs=getComputedStyle(n.parentElement);c=hex(cs.webkitTextFillColor)||hex(cs.color);}}catch(e){}
+   if(n){var cs=getComputedStyle(n.parentElement);c=hex(cs.webkitTextFillColor)||hex(cs.color)||hex(cs.textShadow);}}catch(e){}
   try{if(on)el.setAttribute('data-megulit-hide','');root.forEach(function(a){h.setAttribute(a,'');});if(on||root.length)getComputedStyle(el).color;}catch(e){}
   h.removeAttribute('data-megulit-still');return c;}
  function clearBody(){S.done=true;if(S.live)send({line:S.line,hidden:false,sw:innerWidth*(window.devicePixelRatio||1),sh:innerHeight*(window.devicePixelRatio||1),rects:[],text:''});S.live=false;S.last='';S.key='';S.first=null;}
@@ -128,7 +130,7 @@ const PAGE_SCRIPT=String.raw`(function(){
   var k=kag(),done=k?k.stat.is_adding_text!==true:undefined;S.done=done!==false;
   var key=S.line+'|'+m.text+'|'+m.hidden+'|'+m.color+'|'+done+'|'+m.rects.map(function(q){return q.map(Math.round).join(',');}).join(';');
   if(key===S.key)return;S.key=key;S.last=flat;S.live=true;
-  var o={line:S.line,hidden:m.hidden,sw:m.sw,sh:m.sh,rects:m.rects,text:m.text,color:m.color};if(done!==undefined)o.done=done;send(o);
+  var o={line:S.line,hidden:m.hidden,sw:m.sw,sh:m.sh,rects:m.rects,text:m.text,em:m.em,color:m.color};if(done!==undefined)o.done=done;send(o);
  }catch(e){send({status:'error '+(e&&e.message)});}}
  function later(){if(!S.timer)S.timer=setTimeout(function(){scan();if(uiHiding()||uiNames()||S.cfg.log)uiScan();},40);}
  /* Engine-owned UI stays visible and clickable; glyph rects keep wrapped rows out of the space between them. */
@@ -168,10 +170,10 @@ const PAGE_SCRIPT=String.raw`(function(){
    list=Array.prototype.slice.call(list);if(rs[0]==='name'&&!menu&&S.cfg.roles)nameAreas().forEach(function(a){if(list.indexOf(a)<0)list.push(a);});
    for(var i=0;i<list.length&&items.length<40;i++){var el=list[i];if(!visible(el))continue;
     var m=isLog?logItem(el,body,keep):measure(el,false);if(!fits(m))continue;
-    var r=el.getBoundingClientRect();items.push({t:m.text,rects:m.rects,box:[r.left*dpr,r.top*dpr,r.width*dpr,r.height*dpr],hidden:m.hidden===true,color:m.color});}
+    var r=el.getBoundingClientRect();items.push({t:m.text,rects:m.rects,box:[r.left*dpr,r.top*dpr,r.width*dpr,r.height*dpr],hidden:m.hidden===true,em:m.em,color:m.color});}
    var key=JSON.stringify(items.map(function(it){return [it.t,it.box.map(Math.round),it.rects.map(function(q){return q.map(Math.round);}),it.hidden];})),had=S.uiKey[rs[0]];if(had===key||had===undefined&&!items.length)return;S.uiKey[rs[0]]=key;var line=++S.ui;
    if(!items.length){send({ui:true,line:line,hidden:false,sw:sw,sh:sh,role:rs[0],id:'D'+rs[0]+':',box:[0,0,0,0],rects:[],text:''});return;}
-   items.forEach(function(it,j){send({ui:true,line:line,hidden:it.hidden,sw:sw,sh:sh,role:rs[0],id:'D'+rs[0]+':'+j,box:it.box,rects:it.rects,text:it.t,color:it.color});});});restoreLog(keep);
+   items.forEach(function(it,j){send({ui:true,line:line,hidden:it.hidden,sw:sw,sh:sh,role:rs[0],id:'D'+rs[0]+':'+j,box:it.box,rects:it.rects,text:it.t,em:it.em,color:it.color});});});restoreLog(keep);
  }catch(e){}}
  /* the last character of a typewriter changes nothing in the page: the end of typing is looked for while a sentence is still typing */
  /* 2026-12-22 the engine the page runs, said once (WebTextPath.onEngine -> HookNative.learnEngine): a game the library names no engine for */
@@ -293,7 +295,7 @@ class WebTextPath{
   if(typeof o.engineName==='string'){this.onEngine?.(o.engineName);return;}
   if(!Array.isArray(o.rects))return;
   if(o.hidden&&this.canary){if(!this.armed){this.canary.arm('web');this.armed=true;}else this.canary.alive('web');}
-  const wire=formatChars({engine:o.engine==='rpgm'?'rpgm':'web',line:o.line,hidden:o.hidden,sw:o.sw,sh:o.sh,viewport:[0,0,o.sw,o.sh],rects:o.rects,text:o.text,color:o.color,role:o.role,id:o.id,box:o.box,sel:o.sel});this.onChars(wire);
+  const wire=formatChars({engine:o.engine==='rpgm'?'rpgm':'web',line:o.line,hidden:o.hidden,sw:o.sw,sh:o.sh,viewport:[0,0,o.sw,o.sh],rects:o.rects,text:o.text,em:o.em,color:o.color,role:o.role,id:o.id,box:o.box,sel:o.sel});this.onChars(wire);
   /* a page that knows its sentence (RPG Maker's message window, TyranoScript's typing state) reads the line itself */
   const body=!o.role&&!o.ui;if(body&&(o.engine==='rpgm'&&o.text||typeof o.done==='boolean'))this.ownsLine=true;
   const feed=connection&&body&&(o.engine==='rpgm'?connection.rpgmSource:connection.webSource);

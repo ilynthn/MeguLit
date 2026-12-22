@@ -157,6 +157,30 @@ domTest('a choice whose colour the game transitions is drawn in the game\'s colo
  }finally{await r.close();}
 });
 
+/* 2026-12-22 (塩味の夢の中（在咸味的梦中）: the option 「……………………」 next to 「わからない」 drawn nearly invisible) two things the reader
+   guessed from the boxes the page knows. Its font draws 「…」 about half as wide as the font size, and the reader sized the glyphs
+   from the boxes' width: 17 px dots under a 30 px font. On hover the game's button text is transparent and only its text-shadow
+   shows; the colour read was transparent, so the reader drew its default near-white on the game's pale button. Monospace (Consolas)
+   draws 「…」 at about half its size here as well; the kana fall back to a full-width font. */
+domTest('an option of nothing but dots is drawn at the game\'s font size, in the colour the player sees on hover',async()=>{
+ const r=await rig({roles:true,uiHide:true,names:true});let reader;
+ try{
+  await r.page.addStyleTag({content:'.tyrano_base .glink_button{font:30px/48px monospace;color:rgb(255,166,184)}.tyrano_base .glink_button.hover{color:transparent;text-shadow:2px 2px 7px #ff859d}'});
+  await r.say();
+  await r.page.evaluate(()=>{const base=document.querySelector('.tyrano_base');[['……………………','hover'],['わからない','']].forEach(([t,c],i)=>{const b=document.createElement('div');b.className=('glink_button '+c).trim();b.style.top=(200+i*70)+'px';b.textContent=t;base.append(b);});});
+  await r.settle();
+  const items=(r.sent.filter(m=>m.type==='textPlaceExtra').at(-1)?.items||[]).filter(i=>i.kind==='o');
+  assert.deepEqual(items.map(i=>[i.text,i.accent]),[['……………………','#ff859d'],['わからない','#ffa6b8']]);
+  assert.ok(items[0].rects[0][2]<24,'the dots\' boxes are narrower than the font: '+items[0].rects[0][2]);
+  reader=await browser.newPage({viewport:{width:1200,height:720}});
+  await reader.setContent('<!doctype html><meta charset="utf-8"><body><script>window.__megulitChinese={};</script></body>');
+  await reader.addScriptTag({content:require('node:fs').readFileSync(require('node:path').join(__dirname,'..','web','reader','modules','text-place.js'),'utf8')});
+  const drawn=await reader.evaluate(items=>{const b=window.__megulitChinese;b.textPlaceMode({on:true});b.textPlaceExtra({client:[1200,720],items});
+   return new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done([...document.querySelectorAll('.megulit-place-choice')].map(g=>{const cs=getComputedStyle(g.querySelector('span'));return [g.textContent,Math.round(parseFloat(cs.fontSize)),cs.color];})))));},items);
+  assert.deepEqual(drawn,[['……………………',30,'rgb(255, 133, 157)'],['わからない',30,'rgb(255, 166, 184)']]);
+ }finally{await reader?.close();await r.close();}
+});
+
 domTest('the choices removed after a click take the reader\'s copies away; showing the original gives the game its colours back',async()=>{
  const r=await rig({roles:true,uiHide:true,names:true});
  try{
