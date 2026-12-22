@@ -46,9 +46,10 @@ test('清单入口：前面的读页占着后台浏览器超过 20 秒，board-c
 test('作品页结果：后台挑资源进下载队列，按所在那一栏挑日文原版或中文、挑本体不挑补丁；网盘要账号的不开网页', async t => {
   const root = temp(t);
   const resources = [
-    { path:'/39/aaaaaaa1', name:'近月少女的礼仪 汉化补丁', dir:true, size:300 * 2 ** 20, tags:['translated'] },
-    { path:'/39/aaaaaaa2', name:'近月少女的礼仪 简体中文版', dir:true, size:4 * 2 ** 30, tags:['translated'] },
-    { path:'/39/aaaaaaa3', name:'月に寄りそう乙女の作法', dir:true, size:3 * 2 ** 30, tags:['original'] },
+    /* tags in the shape the rules read them (site-rules.cjs fields): [{ kind }] */
+    { path:'/39/aaaaaaa1', name:'近月少女的礼仪 汉化补丁', dir:true, size:300 * 2 ** 20, tags:[{ kind:'translated' }] },
+    { path:'/39/aaaaaaa2', name:'近月少女的礼仪 简体中文版', dir:true, size:4 * 2 ** 30, tags:[{ kind:'translated' }] },
+    { path:'/39/aaaaaaa3', name:'月に寄りそう乙女の作法', dir:true, size:3 * 2 ** 30, tags:[{ kind:'original' }] },
     { path:'/39/aaaaaaa4', name:'全CG存档', dir:true, size:2 ** 20, tags:[] }];
   const contents = { '/39/aaaaaaa2':[{ path:'/39/aaaaaaa2/f0', name:'tsukiotsu.7z', dir:false, kind:'archive' }],
     '/39/aaaaaaa3':[{ path:'/39/aaaaaaa3/page', name:'pan.example', dir:false, kind:'page' }] };
@@ -70,6 +71,8 @@ test('作品页结果：后台挑资源进下载队列，按所在那一栏挑�
   assert.deepEqual(libraries.map(l => [l.name, l.protocol]), [['www.board-c.invalid', 'site-index']]);
   assert.equal(pickResource([], true), null);
   assert.equal(pickResource([resources[0],resources[2],resources[3]], true), null, 'do not download a patch or the other language');
+  assert.equal(pickResource(resources, false)?.path, '/39/aaaaaaa3', '日文原版那一栏挑日文原版，不挑更大的中文版');
+  assert.equal(pickResource(resources, true)?.path, '/39/aaaaaaa2');
   const {openResult}=await import('../web/remote-aggregate.js');
   const events=[];
   await openResult({fetch:true,name:'Example',url:'https://www.board-c.invalid/galgame/39'},{

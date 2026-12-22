@@ -48,7 +48,7 @@ function walk(dir,depth,visit){
 function workName(name){
  return String(name||'').normalize('NFKC').toLowerCase()
   .replace(/[\[［【(（][^\]］】)）]{0,40}[\]］】)）]/g,' ')
-  .replace(marks.pattern(/(?:汉化|漢化|中文|简体|簡體|繁体|繁體|硬盘版|硬碟版|完全|版|补丁|補丁|日文|日语|日本語|原版|\{original\}|\{translated\})/g),' ')
+  .replace(marks.pattern(/(?:汉化|漢化|中文|简体|簡體|繁体|繁體|硬盘版|硬碟版|完全|版|补丁|補丁|日文|日语|日本語|原版|\{original\}|\{translated\})/gi),' ')
   .replace(/(?:^|[^a-z])(?:chs|cht|cn|sc|tc|zh|chinese|ja|jp|jpn|japanese|v?\d+(?:\.\d+)+[a-z]?)(?=[^a-z]|$)/g,' ')
   .replace(/[^\p{L}\p{N}]+/gu,'');
 }
