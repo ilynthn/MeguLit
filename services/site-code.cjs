@@ -10,7 +10,8 @@
      manifest.json  { schema:'megulit.site-code', format:1, api:<宿主接口版本>, name, version, main:'index.cjs',
                       files:{ '<相对路径>': { size, sha256 } }, signature:{ alg:'ed25519', keyId, value } }
      其余文件       manifest.files 里列出的每一个，不多不少
-   签名沿用适配组件的格式和密钥（adapter-packs.cjs 的 canonical / verifySignature，services/adapt-component-keys.json）：
+   签名沿用适配组件的格式（adapter-packs.cjs 的 canonical / verifySignature），密钥是另一把：只认 services/site-code-keys.json
+   里的，签适配组件的密钥签不了读取组件，这里的密钥也签不了适配组件，一把出事不连累另一类。
    对去掉 signature 的 manifest 的规范 JSON 签名，manifest 又写着每个文件的大小和 SHA-256，所以签名覆盖包内每个字节。
 
    整包拒收（原因写进 stderr 和 current.packProblems，应用照常只用内置商店）：
@@ -21,10 +22,16 @@
      BAD_PATH       文件名不是包内的相对路径（..、盘符、反斜杠、绝对路径）
      MISSING_FILE / UNLISTED_FILE / FILE_CHANGED   文件缺了、多了、大小或哈希不符
      ENTRY          入口不按约定导出、启用时出错，或交回的读取器不合格式
+     SUPERSEDED     同名组件里版本不是最高的那几个（旧版放在前面也盖不住新版）
+     LIMIT          校验通过的组件超过 16 个，多出来的不用
+   另有不拒收的提示 DUPLICATE：这个组件的某个读取器，排在前面的组件已经提供了，用前面那个。
    校验用的是读进内存的那份字节，编译的也是同一份：校验之后再改磁盘上的文件不影响这次运行。
+   所有组件先全部校验完，才开始运行其中任何一个的代码。
 
-   组件代码只能 require 包内文件和下面几个不碰磁盘、不联网的 Node 内置模块；要用的能力（联网、后台浏览器、文字处理、
-   打包）一律从宿主接口拿（site-code-host.cjs，按版本号固定）。
+   签名是唯一的防线。签过名的组件和应用自己的代码在同一个进程、同一个环境里运行，权限相同，没有沙箱：
+   组件的 require 只给包内文件和下面几个 Node 内置模块，要用的能力（联网、后台浏览器、文字处理、打包）从宿主接口拿
+   （site-code-host.cjs，按版本号固定），这是给组件作者的约定和稳定接口，不是隔离。格式不合被拒收的组件，
+   它的入口代码也已经运行过。所以密钥只签维护者自己审过的代码。
 
    入口导出 { api, activate(host) }，activate 交回（键是数据清单 data/site-packs/*.json 里条目的 id）：
      books:   { <id>: { browse?, bytes?, images?, link?, print?, sniffImages?, serial?, workId?, traditional?, volumes? } }
@@ -41,11 +48,11 @@ const packs = require('./adapter-packs.cjs');
 const nodeRequire = require;
 
 const SCHEMA = 'megulit.site-code';
-const MAX_PACKS = 16, MAX_FILES = 256, MAX_MANIFEST = 256 * 1024, MAX_FILE = 4 * 1024 * 1024, MAX_TOTAL = 32 * 1024 * 1024;
+const MAX_PACKS = 16, MAX_FOLDERS = 256, MAX_FILES = 256, MAX_MANIFEST = 256 * 1024, MAX_FILE = 4 * 1024 * 1024, MAX_TOTAL = 32 * 1024 * 1024;
 const BUILTINS = new Set(['node:buffer', 'node:crypto', 'node:path', 'node:querystring', 'node:timers/promises', 'node:url', 'node:util', 'node:zlib']);
 const KINDS = ['books', 'indexes'];
 const folder = root => path.join(root, 'data', 'site-code');
-const defaultKeys = () => require('./adapt-component-keys.json').keys;
+const defaultKeys = () => require('./site-code-keys.json').keys;
 
 class Refused extends Error {}
 const refuse = reason => { throw new Refused(reason); };
@@ -55,6 +62,20 @@ const sha256 = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const SEGMENT = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;
 const validPath = rel => typeof rel === 'string' && rel.length <= 240 && rel.split('/').every(s => SEGMENT.test(s));
 const inside = (base, target) => target === base || target.startsWith(base + path.sep);
+/* a regular file's bytes when it is no longer than max, otherwise null: the size is known before anything is read, and no
+   more than max + 1 bytes are ever read */
+function readUpTo(file, max) {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile() || stat.size > max) return null;
+    const buffer = Buffer.alloc(max + 1);
+    let length = 0, got;
+    while (length <= max && (got = fs.readSync(fd, buffer, length, max + 1 - length, null)) > 0) length += got;
+    return length > max ? null : buffer.subarray(0, length);
+  } finally { fs.closeSync(fd); }
+}
+const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
 
 function checkManifest(manifest, keys) {
   if (!plain(manifest)) refuse('FORMAT');
@@ -104,9 +125,9 @@ function verify(dir, keys) {
   if (fs.lstatSync(dir).isSymbolicLink() || !inside(base, fs.realpathSync(dir))) refuse('OUTSIDE');
   let manifest;
   try {
-    const file = path.join(dir, 'manifest.json');
-    if (fs.statSync(file).size > MAX_MANIFEST) refuse('FORMAT');
-    manifest = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^﻿/, ''));
+    const bytes = readUpTo(path.join(dir, 'manifest.json'), MAX_MANIFEST);
+    if (!bytes) refuse('FORMAT');
+    manifest = JSON.parse(bytes.toString('utf8').replace(/^﻿/, ''));
   } catch (error) { if (error instanceof Refused) throw error; refuse('JSON'); }
   checkManifest(manifest, keys);
   const present = listFiles(dir, fs.realpathSync(dir)).filter(rel => rel !== 'manifest.json');
@@ -114,8 +135,8 @@ function verify(dir, keys) {
   const files = new Map();
   for (const [rel, entry] of Object.entries(manifest.files)) {
     if (!present.includes(rel)) refuse('MISSING_FILE');
-    const bytes = fs.readFileSync(path.join(dir, ...rel.split('/')));
-    if (bytes.length !== entry.size || sha256(bytes) !== entry.sha256) refuse('FILE_CHANGED');
+    const bytes = readUpTo(path.join(dir, ...rel.split('/')), entry.size);
+    if (!bytes || bytes.length !== entry.size || sha256(bytes) !== entry.sha256) refuse('FILE_CHANGED');
     files.set(rel, bytes);
   }
   return { manifest, files };
@@ -187,27 +208,42 @@ function activate(name, manifest, files) {
   }
 }
 
-/* every pack in the user's data folder, in folder name order. A pack that fails is left out whole and named in problems;
-   an id an earlier pack already provides is kept from the earlier one. */
+/* every pack in the user's data folder. All of them are verified before the code of any one runs, so nothing a pack does
+   can touch the check of another. Then, in folder name order: of packs with the same name only the highest version is
+   used, and an id an earlier pack already provides is kept from the earlier one and named in problems. A pack that fails
+   is left out whole and named in problems; a folder without a manifest takes no place among the MAX_PACKS. */
 function read(root, { keys = defaultKeys() } = {}) {
-  const dir = folder(root), loaded = [], problems = [];
+  const dir = folder(root), loaded = [], problems = [], verified = [];
   const registry = { books: new Map(), indexes: new Map(), partner: null, noise: [] };
+  const problem = (name, reason) => problems.push({ file: 'site-code/' + name, error: 'SITE_CODE ' + reason });
+  const failed = (name, error) => problem(name, error instanceof Refused ? error.message : error.code || 'READ');
   let names = [];
-  try { names = fs.readdirSync(dir, { withFileTypes: true }).filter(e => e.isDirectory() || e.isSymbolicLink()).map(e => e.name).sort(); }
+  try { names = fs.readdirSync(dir, { withFileTypes: true }).filter(e => e.isDirectory() || e.isSymbolicLink()).map(e => e.name).sort().slice(0, MAX_FOLDERS); }
   catch (error) { if (error.code !== 'ENOENT') problems.push({ file: 'site-code', error: 'SITE_CODE ' + (error.code || 'READ') }); }
-  for (const name of names.slice(0, MAX_PACKS)) {
+  for (const name of names) {
+    try { verified.push({ name, ...verify(path.join(dir, name), keys) }); } catch (error) { failed(name, error); }
+  }
+  const latest = new Map();
+  for (const pack of verified) {
+    const best = latest.get(pack.manifest.name);
+    if (!best || newer(pack.manifest.version, best.manifest.version) > 0) latest.set(pack.manifest.name, pack);
+  }
+  const chosen = verified.filter(pack => latest.get(pack.manifest.name) === pack || void problem(pack.name, 'SUPERSEDED'));
+  for (const pack of chosen.slice(MAX_PACKS)) problem(pack.name, 'LIMIT');
+  for (const { name, manifest, files } of chosen.slice(0, MAX_PACKS)) {
     try {
-      const { manifest, files } = verify(path.join(dir, name), keys);
       const readers = activate(name, manifest, files);
-      for (const kind of KINDS) for (const [id, reader] of Object.entries(readers[kind] || {})) if (!registry[kind].has(id)) registry[kind].set(id, reader);
+      let taken = Boolean(readers.partner && registry.partner);
+      for (const kind of KINDS) for (const [id, reader] of Object.entries(readers[kind] || {})) {
+        if (registry[kind].has(id)) taken = true; else registry[kind].set(id, reader);
+      }
       registry.partner ||= readers.partner || null;
       registry.noise.push(...(readers.noise || []));
       loaded.push({ name, title: manifest.name, version: manifest.version, api: manifest.api });
-    } catch (error) {
-      problems.push({ file: 'site-code/' + name, error: 'SITE_CODE ' + (error instanceof Refused ? error.message : error.code || 'READ') });
-    }
+      if (taken) problem(name, 'DUPLICATE');
+    } catch (error) { failed(name, error); }
   }
-  for (const name of names.slice(MAX_PACKS)) problems.push({ file: 'site-code/' + name, error: 'SITE_CODE LIMIT' });
+  problems.sort((a, b) => a.file < b.file ? -1 : a.file > b.file ? 1 : 0);
   for (const p of problems) console.warn('[site-code] ignored ' + p.file + ': ' + p.error);
   return { loaded, problems, registry };
 }
