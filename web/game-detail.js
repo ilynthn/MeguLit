@@ -67,7 +67,6 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
  const launchPrimary={label:relocate?locateLabel:w.launch,at:versionNow?.label||'',last:game.lastPlayedAt?{label:w.last,value:relativeTime(game.lastPlayedAt)}:null,className:'detail-launch',attrs:relocate?{'data-relocate':true,title:w.missing,'aria-label':locateLabel+' · '+w.missing}:{'data-play':game.id},disabled:!game.available&&!relocate};
  /* 2026-12-19 (owner) 库的左栏已经能换版本：库里主按钮不再挂下拉，「选择启动方式」和「日文区域启动」并进齿轮菜单；库外（没有左栏）照旧在下拉里换版本 */
  const launchMenu=inLibrary?'':versionMenu;
- const rawLabel=({zh:'生肉切换',ja:'日本語版に切替',en:'Switch to Japanese'})[locale]||'Switch to Japanese';
  const headSettings=`<button type="button" data-edit>${icon('edit')}${w.edit}</button><div class="dh-sep" role="separator"></div>${localeToggleHTML(locale,game.localeMode)}`;
  const headCover=`<div class="detail-cover tv-card tv-holo dtv-flipcard" role="button" tabindex="0" aria-pressed="false"><div class="tv-face dtv-tilt"><div class="dtv-flip"><div class="dtv-side dtv-front">${cover(game)}<i class="tv-foil"></i><i class="tv-glare"></i></div><div class="dtv-side dtv-back" aria-hidden="true"><div class="dtv-back-art"></div><i class="tv-foil"></i><i class="tv-glare"></i></div></div></div></div>`;
  const devLine=info.developer?(Array.isArray(info.developer)?info.developer.join(' / '):String(info.developer)):'',engineName=game.engine&&devLine.toLowerCase().includes(String(game.engine).toLowerCase())?'':game.engine||(devLine?'':'—'),headEyebrow=inLibrary?`<span class="detail-engine"><span>${esc(game.engine||w.engine)}</span><span class="embed-status embed-${embed.kind}" aria-describedby="embed-pop" tabindex="0">${esc(hook)}</span></span><button type="button" class="detail-zero-indicator" data-zero-indicator title="${esc(zeroActivityLabel(locale))}" aria-haspopup="dialog"><span>${esc(zeroLatencyLabel(locale))}</span><span data-zero-label>—</span></button>`:`${devLine?`<span class="dh-dev">${esc(devLine)}</span>`:''}<span class="detail-engine">${engineName?esc(engineName)+' ':''}<span class="embed-status embed-${embed.kind}" aria-describedby="embed-pop" tabindex="0">· ${esc(hook)}</span></span><button type="button" class="detail-zero-indicator" data-zero-indicator title="${esc(zeroActivityLabel(locale))}" aria-label="${esc(zeroLatencyLabel(locale)+'. '+zeroActivityLabel(locale))}" aria-haspopup="dialog"><span aria-hidden="true" class="detail-zero-dot"></span><span data-zero-label>${esc(zeroLatencyLabel(locale))}</span></button>`;
@@ -122,7 +121,7 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
  const absentAsk=game.available?api('jp_fetch_absence',{id}).catch(()=>null):Promise.resolve(null),guideHost=main.querySelector('[data-dh-guide]');let guideCn,guideAbsent,setGuide=null;
  const paintGuide=()=>{if(setGuide&&guideCn!==undefined&&guideAbsent!==undefined&&isCurrent?.()!==false)setGuide(guideCn,guideAbsent);};
  if(game.available&&guideHost)import('./detail-guide.js').then(m=>{setGuide=m.mountDetailGuide({host:guideHost,id,locale,esc,actions:{chinese:()=>openOriginal(),missing:()=>openOriginal(),
-  raw:()=>import('./japanese-fetch.js').then(f=>f.switchToRaw({api,locale,id,title:game.title,onLaunch:()=>onLaunch(id),onChanged:onOriginalChanged}))}});paintGuide();}).catch(()=>{});
+  original:()=>import('./japanese-fetch.js').then(f=>f.switchToOriginal({api,locale,id,title:game.title,onLaunch:()=>onLaunch(id),onChanged:onOriginalChanged}))}});paintGuide();}).catch(()=>{});
  absentAsk.then(a=>{guideAbsent=a?.absent??null;paintGuide();});
  mountCnGuide({host:main.querySelector('.dh'),id,api,locale,esc,toast,isCurrent,onChanged:onOriginalChanged,openLanguage:openOriginal,onState:g=>{guideCn=g||null;paintGuide();}});
  bindLocaleToggle(main,{id,api,locale});
@@ -156,11 +155,11 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
  }
  const originalButton=main.querySelector('[data-jp-restore]'),warning=main.querySelector('[data-warn-restore]');
  if(originalButton)originalButton.onclick=openOriginal;
- /* 2026-12-14 一键换成生肉 (japanese-fetch.js): offered only when the scan is sure this release has no Japanese script */
+ /* 2026-12-14 一键换成日文原版 (japanese-fetch.js): offered only when the scan is sure this release has no Japanese script */
  if(originalButton&&game.available&&!(inLibrary&&onJapaneseRestore))absentAsk.then(async a=>{if(a?.absent!==true||isCurrent?.()===false||!originalButton.isConnected)return;
-  const m=await import('./japanese-fetch.js'),r=m.rawSwitchWords(locale),b=document.createElement('button');
-  b.type='button';b.className='detail-tool detail-raw';b.dataset.jpRaw='';b.title=r.hint;b.setAttribute('aria-haspopup','dialog');b.textContent=r.button;
-  b.onclick=()=>m.switchToRaw({api,locale,id,title:game.title,onLaunch:()=>onLaunch(id),onChanged:onOriginalChanged});
+  const m=await import('./japanese-fetch.js'),r=m.originalSwitchWords(locale),b=document.createElement('button');
+  b.type='button';b.className='detail-tool detail-raw';b.dataset.jpOriginal='';b.title=r.hint;b.setAttribute('aria-haspopup','dialog');b.textContent=r.button;
+  b.onclick=()=>m.switchToOriginal({api,locale,id,title:game.title,onLaunch:()=>onLaunch(id),onChanged:onOriginalChanged});
   if(originalButton.isConnected)originalButton.after(b);}).catch(()=>{});
  if(warning)warning.onclick=event=>{event.preventDefault();openOriginal();};
  const launchButton=main.querySelector('.detail-launch[data-play]');

@@ -32,7 +32,7 @@ const CODES = [['ja', /^(?:ja|jpn)/i], ['zh-Hant', /^(?:zh|chi|zho|cmn)[-_](?:ha
   ['en', /^(?:en|eng)(?:[-_\s]|$)/i], ['ko', /^(?:ko|kor)(?:[-_\s]|$)/i]];
 export const editionLanguage = edition => edition?.variant ||
   CODES.find(([, pattern]) => pattern.test(String(edition?.language || edition?.languages || '').trim()))?.[0] || '';
-/* 简体、繁体都算中文：查书源、换字形时用 */
+/* 简体、繁体都算中文：查来源、换字形时用 */
 export const languageFamily = lang => String(lang || '').startsWith('zh') ? 'zh' : lang;
 export const chineseScript = lang => lang === 'zh-Hant' ? 'Hant' : lang === 'zh-Hans' ? 'Hans' : '';
 

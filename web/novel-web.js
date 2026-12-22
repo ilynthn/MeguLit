@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-/* 网文阅读与个人连接：书源设置、网文搜索与配对页、日中对照阅读器。
+/* 网文阅读与个人连接：来源设置、网文搜索与配对页、日中对照阅读器。
    服务端在 services/novel/webnovel/。阅读设置参考 Novelia（auto-novel，GPL-3.0）的 ReaderSetting / BuildParagraphs：
    语言 日 / 中 / 日中 / 中日，译文 优先 / 并列，折叠插图，缩进修正，数字键切译文。
    阅读页本身（真实书本 / 瀑布流 / 普通文档、翻页方向、竖横排、版式和字体、目录和设置抽屉）在 novel-web-book.js。 */
@@ -61,7 +61,7 @@ export function bookSourceOf(prefs, work) {
 
 const messages = {
   zh: {
-    sources: '网文书源', sourcesHelp: '在成为小说家吧阅读日文原作。设置个人连接后，可以为作品配对中文版。',
+    sources: '网文来源', sourcesHelp: '在成为小说家吧阅读日文原作。设置个人连接后，可以为作品配对中文版。',
     syosetu: '成为小说家吧（syosetu.com）', syosetuHelp: '日文网络小说原文。国内网络和部分海外地区连不上，需要在下方填 HTTP 代理，或开全局代理。',
     paired: '中文来源', pairedHelp: '使用你配置的中文来源。可以在阅读设置中选择译文不完整时是否改用 API 翻译整话。',
     enabled: '启用', test: '测试连接', testing: '正在测试…', ok: (route, ms) => `可以连接 · ${route} · ${ms} 毫秒`,
@@ -71,21 +71,21 @@ const messages = {
     reason: { unset: '未填写', 'not-deployed': '未开通', 'none-approved': '没有可用的', timeout: '超时', network: '连不上', blocked: '被拒绝',
       challenge: '要求人机验证', rate: '请求太频繁', server: '站点出错', missing: '不存在', http: '异常响应', redirect: '被重定向' },
     errors: {
-      WEBNOVEL_CHAPTER_UNAVAILABLE: '书源没有提供本话正文。站点提示内容可能未通过审核，或需要阅读权限。',
-      WEBNOVEL_UNREACHABLE: '连不上书源。', WEBNOVEL_RATE_LIMIT: '书源说请求太频繁，等一会儿再试。', WEBNOVEL_CHALLENGE: '书源要求先完成人机验证，MeguLit 不会替你过验证。',
-      WEBNOVEL_NOT_FOUND: '书源上没有这部作品或这一话。', WEBNOVEL_BAD_ID: '没认出这个作品号或链接。', WEBNOVEL_SOURCE_DISABLED: '这个书源在书源设置里关掉了。',
-      WEBNOVEL_RESPONSE: '书源返回的页面看不懂，站点可能改版了。', WEBNOVEL_ALIGN_TIMEOUT: '这一话太长，逐句对照没算完，再打开一次试试。', WEBNOVEL_INTERNAL: '出了点问题，请把日志发给我们。' },
-    unreachableHint: '所有线路都不通：可在 设置 → 书源设置 填 HTTP 代理，或开启系统全局代理后重试。',
+      WEBNOVEL_CHAPTER_UNAVAILABLE: '来源没有提供本话正文。站点提示内容可能未通过审核，或需要阅读权限。',
+      WEBNOVEL_UNREACHABLE: '连不上来源。', WEBNOVEL_RATE_LIMIT: '来源说请求太频繁，等一会儿再试。', WEBNOVEL_CHALLENGE: '来源要求先完成人机验证，MeguLit 不会替你过验证。',
+      WEBNOVEL_NOT_FOUND: '来源上没有这部作品或这一话。', WEBNOVEL_BAD_ID: '没认出这个作品号或链接。', WEBNOVEL_SOURCE_DISABLED: '这个来源在来源设置里关掉了。',
+      WEBNOVEL_RESPONSE: '来源返回的页面看不懂，站点可能改版了。', WEBNOVEL_ALIGN_TIMEOUT: '这一话太长，逐句对照没算完，再打开一次试试。', WEBNOVEL_INTERNAL: '出了点问题，请把日志发给我们。' },
+    unreachableHint: '所有线路都不通：可在 设置 → 来源设置 填 HTTP 代理，或开启系统全局代理后重试。',
     title: '网文对照', go: '搜索', back: '返回', searching: '正在搜索…', empty: '没有找到作品',
     hub: { label: '来源', catalog: ['图书目录', '搜书名、作者或 ISBN'], syosetu: ['成为小说家吧', '搜日文原作，自动配中文版'] },
     ask: { syosetu: '日文书名、作者或作品号（n0000aa）' },
-    start: '输入日文书名，在成为小说家吧找原作。已连接中文书源时，可以配对中文版进行日中对照阅读。',
+    start: '输入日文书名，在成为小说家吧找原作。已连接中文来源时，可以配对中文版进行日中对照阅读。',
     addShelf: '加入书架', onShelf: '已在书架', adding: '正在加入…', added: '已加入书架', goRead: '去阅读', startRead: '从第一话读', cancel: '取消', retry: '重试',
-    steps: ['读取目录', '找中文版'], findingZh: '正在中文书源找中文版…', failedNext: '可以重试；一直连不上时，到 设置 → 书源设置 点「测试连接」看是哪条线路不通。',
-    zhNoneFound: '没在中文书源找到这部作品的中文版，可以手动配对，或只读日文。', similarity: n => `相似度 ${n}%`, manual: '手动配对', manualHelp: '在中文书源找到这本书的书页后，把链接或书号贴进来。',
+    steps: ['读取目录', '找中文版'], findingZh: '正在中文来源找中文版…', failedNext: '可以重试；一直连不上时，到 设置 → 来源设置 点「测试连接」看是哪条线路不通。',
+    zhNoneFound: '没在中文来源找到这部作品的中文版，可以手动配对，或只读日文。', similarity: n => `相似度 ${n}%`, manual: '手动配对', manualHelp: '在中文来源找到这本书的书页后，把链接或书号贴进来。',
     recent: '最近读过', episodes: n => `${n} 话`, finished: '完结', ongoing: '连载中', short: '短篇',
-    loadingWork: '正在读取目录…', zhFound: '中文版', zhNone: '还没有配上中文版', zhOff: '中文书源已关闭，只读日文',
-    change: '更换', pick: '选这个', candidates: '可能是这些，点一个配对：', paste: '粘贴中文书源的书页链接或书号', confirm: '配对', browser: '在中文书源搜', zhSearching: '正在中文书源搜索…', zhSearchNone: '中文书源没有搜到这个书名。', zhSearchResults: '中文书源的搜索结果，点一个配对：',
+    loadingWork: '正在读取目录…', zhFound: '中文版', zhNone: '还没有配上中文版', zhOff: '中文来源已关闭，只读日文',
+    change: '更换', pick: '选这个', candidates: '可能是这些，点一个配对：', paste: '粘贴中文来源的书页链接或书号', confirm: '配对', browser: '在中文来源搜', zhSearching: '正在中文来源搜索…', zhSearchNone: '中文来源没有搜到这个书名。', zhSearchResults: '中文来源的搜索结果，点一个配对：',
     jaOnly: '只读日文', unpair: '解除配对', auto: '自动匹配', chapters: '目录', zhChapter: '中文章节', noZhChapter: '没有对应章节', unsure: '不确定',
     edition: '提示：中文多为书籍版译文，和网络连载版的章节、段落不一定一一对应，对不上的地方会标出来。',
     captcha: { kicker: '中文版 · 验证', title: '输入图片里的验证码', hint: '中文版的来源要先验证一下才给内容。验证码由你自己看图填写，MeguLit 只替你提交。',
@@ -94,7 +94,7 @@ const messages = {
     loadingChapter: '正在读取这一话…', prev: '上一话', next: '下一话', settings: '阅读设置', openJa: '打开原网页', openZh: '打开汉化网页',
     stats: s => `对上 ${s.ok} 句 · 只有原文有的 ${s.missing} 句 · 只有汉化有的 ${s.extra} 句`, machine: '机器翻译',
     from: { paired: '配对译文', megulit: 'API 翻译' }, noZhSource: '这本书还没有配上中文版，只能用 API 翻译',
-    sourceMoved: name => `译文改成一本书一种来源，不再把机翻补进汉化里：这本书用${name}。在 ✦ 点读与翻译设置 → 译文里可以换。`, translating: '正在翻译…', partial: '中文书源只给了这一话的前几段。',
+    sourceMoved: name => `译文改成一本书一种来源，不再把机翻补进汉化里：这本书用${name}。在 ✦ 点读与翻译设置 → 译文里可以换。`, translating: '正在翻译…', partial: '中文来源只给了这一话的前几段。',
     zhError: '中文版没读到：', foldImage: '插图（点击展开）',
     prefs: { lang: '语言', ja: '日文', zh: '中文', jazh: '日中', zhja: '中日', mode: '译文', priority: '优先', parallel: '并列',
       paired: '配对译文', megulit: 'API 翻译（你配置的）', page: '翻页', chapter: '章节', scroll: '滚动',
@@ -116,13 +116,13 @@ const messages = {
       WEBNOVEL_UNREACHABLE: 'ソースに接続できません。', WEBNOVEL_RATE_LIMIT: 'リクエストが多すぎます。しばらくしてからお試しください。', WEBNOVEL_CHALLENGE: 'サイトで認証が求められています。MeguLit は認証を代行しません。',
       WEBNOVEL_NOT_FOUND: '作品または話が見つかりません。', WEBNOVEL_BAD_ID: '作品番号またはリンクを認識できません。', WEBNOVEL_SOURCE_DISABLED: 'このソースは設定でオフになっています。',
       WEBNOVEL_RESPONSE: 'ページを読み取れません。サイトが変更された可能性があります。', WEBNOVEL_ALIGN_TIMEOUT: 'この話は長すぎて、文ごとの対照が終わりませんでした。もう一度開いてみてください。', WEBNOVEL_INTERNAL: '問題が発生しました。ログを送ってください。' },
-    unreachableHint: 'どの経路もつながりません。設定 → 書籍ソース設定で HTTP プロキシを入れるか、システムのプロキシを有効にしてください。',
+    unreachableHint: 'どの経路もつながりません。設定 → 取得元の設定で HTTP プロキシを入れるか、システムのプロキシを有効にしてください。',
     title: '日中対訳', go: '検索', back: '戻る', searching: '検索中…', empty: '作品が見つかりません',
     hub: { label: 'ソース', catalog: ['書籍カタログ', '書名・著者・ISBN で検索'], syosetu: ['小説家になろう', '原作を検索、中国語版を自動で対応付け'] },
     ask: { syosetu: '日本語の書名・作者・N コード（n0000aa）' },
     start: '日本語の書名で小説家になろうの原作を検索します。中国語のソースを設定していれば、中国語版と対照して読めます。',
     addShelf: '本棚に追加', onShelf: '本棚にあります', adding: '追加中…', added: '本棚に追加しました', goRead: '読む', startRead: '第1話から読む', cancel: 'キャンセル', retry: '再試行',
-    steps: ['目次を読み込む', '中国語版を探す'], findingZh: '中国語のソースで中国語版を探しています…', failedNext: '再試行できます。つながらないときは 設定 → 書籍ソース設定 の「接続テスト」でどの経路が使えないか確認してください。',
+    steps: ['目次を読み込む', '中国語版を探す'], findingZh: '中国語のソースで中国語版を探しています…', failedNext: '再試行できます。つながらないときは 設定 → 取得元の設定 の「接続テスト」でどの経路が使えないか確認してください。',
     zhNoneFound: '中国語のソースでこの作品の中国語版が見つかりませんでした。手動で対応付けるか、日本語だけで読めます。', similarity: n => `類似度 ${n}%`, manual: '手動で対応付け', manualHelp: '中国語のソースでこの本のページを見つけたら、リンクか番号を貼り付けてください。',
     recent: '最近読んだ作品', episodes: n => `${n} 話`, finished: '完結', ongoing: '連載中', short: '短編',
     loadingWork: '目次を読み込んでいます…', zhFound: '中国語版', zhNone: '中国語版はまだ対応付けられていません', zhOff: '中国語のソースはオフです（日本語のみ）',
@@ -157,13 +157,13 @@ const messages = {
       WEBNOVEL_UNREACHABLE: 'The source cannot be reached.', WEBNOVEL_RATE_LIMIT: 'The source says too many requests. Try again later.', WEBNOVEL_CHALLENGE: 'The source wants a human check first. MeguLit will not solve it for you.',
       WEBNOVEL_NOT_FOUND: 'The work or episode does not exist on the source.', WEBNOVEL_BAD_ID: 'That work ID or link was not recognised.', WEBNOVEL_SOURCE_DISABLED: 'This source is turned off in source settings.',
       WEBNOVEL_RESPONSE: 'The page could not be read. The site may have changed.', WEBNOVEL_ALIGN_TIMEOUT: 'This episode is too long; lining it up sentence by sentence did not finish. Try opening it again.', WEBNOVEL_INTERNAL: 'Something went wrong. Please send us the log.' },
-    unreachableHint: 'No route worked. Set an HTTP proxy in Settings → Book sources, or turn on a system-wide proxy, then try again.',
+    unreachableHint: 'No route worked. Set an HTTP proxy in Settings → Sources, or turn on a system-wide proxy, then try again.',
     title: 'Bilingual reading', go: 'Search', back: 'Back', searching: 'Searching…', empty: 'No works found',
     hub: { label: 'Sources', catalog: ['Book catalog', 'Search title, author or ISBN'], syosetu: ['Syosetu', 'Japanese originals, Chinese paired for you'] },
     ask: { syosetu: 'Japanese title, author or N-code (n0000aa)' },
     start: 'Search Syosetu by Japanese title. If you have configured a Chinese source, you can pair an edition for side-by-side reading.',
     addShelf: 'Add to shelf', onShelf: 'On your shelf', adding: 'Adding…', added: 'Added to your shelf', goRead: 'Read', startRead: 'Read from episode 1', cancel: 'Cancel', retry: 'Retry',
-    steps: ['Read contents', 'Find Chinese edition'], findingZh: 'Looking for the Chinese edition in your Chinese source…', failedNext: 'You can retry. If it keeps failing, use Test connection in Settings → Book sources to see which route is down.',
+    steps: ['Read contents', 'Find Chinese edition'], findingZh: 'Looking for the Chinese edition in your Chinese source…', failedNext: 'You can retry. If it keeps failing, use Test connection in Settings → Sources to see which route is down.',
     zhNoneFound: 'No Chinese edition of this work was found in your Chinese source. Pair one by hand, or read in Japanese only.', similarity: n => `${n}% match`, manual: 'Pair by hand', manualHelp: 'Find this book in your Chinese source, then paste its page link or number here.',
     recent: 'Recently read', episodes: n => `${n} episodes`, finished: 'Finished', ongoing: 'Ongoing', short: 'Short story',
     loadingWork: 'Reading the contents…', zhFound: 'Chinese edition', zhNone: 'No Chinese edition paired yet', zhOff: 'Chinese source disabled. Showing Japanese only.',
@@ -186,7 +186,7 @@ const messages = {
 };
 export const webMessages = locale => messages[locale] || messages.zh;
 
-/* 网文作品的封面：书源本身不给封面，借 Bangumi 上同一部作品的（services/novel/online.cjs workCoverUrl）。
+/* 网文作品的封面：来源本身不给封面，借 Bangumi 上同一部作品的（services/novel/online.cjs workCoverUrl）。
    按作品记住结果，搜索结果、发现页的图书目录和作品页共用，重画时不再请求；没配上就是 ''，留书名卡。 */
 const workCovers = new Map();
 const shownCovers = new Map();
@@ -287,7 +287,7 @@ export function explain(w, result) {
   return [base, attempts.join(' · '), unreachable ? w.unreachableHint : ''].filter(Boolean).join('\n');
 }
 
-/* ---------------- 书源设置 ---------------- */
+/* ---------------- 来源设置 ---------------- */
 
 export async function mountWebSourceSettings(host, { api, locale, esc, toast }) {
   ensureStyle();
@@ -371,7 +371,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
   let zhSearch = null;
   /* 从书架上的书直接进来时，作品页的「返回」回到那本书 */
   let leaveWork = null;
-  /* 已在书架的作品：书源作品号 → 书架书号 */
+  /* 已在书架的作品：来源作品号 → 书架书号 */
   const shelved = new Map();
   const translations = new WeakMap();
   const checkedOffline = new WeakSet();
@@ -944,7 +944,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
   async function localPictures(result) {
     const rows = result.align?.rows.filter(row => row.t === 'img' && /^https:\/\//.test(row.src || '')) || [];
     await Promise.all(rows.map(async row => { row.local = await picture(row.src); }));
-    /* 同一份结果可能取两次图（预取时一次、打开时一次）：书源地址留在 volumeSources，每次都从它换 */
+    /* 同一份结果可能取两次图（预取时一次、打开时一次）：来源地址留在 volumeSources，每次都从它换 */
     result.volumeSources ||= result.volumePictures || [];
     result.volumePictures = (await Promise.all(result.volumeSources.map(picture))).filter(Boolean);
   }
@@ -1150,7 +1150,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
     result.align.rows.forEach((row, i) => {
       if (row.t === 'br') { push('<div class="nw-br"></div>'); return; }
       if (row.t === 'img') {
-        /* 书源的图经服务端取来（带 Referer、有缓存），换成本地地址；取不到的图不显示 */
+        /* 来源的图经服务端取来（带 Referer、有缓存），换成本地地址；取不到的图不显示 */
         if (!row.local) return;
         const img = `<img src="${esc(row.local)}" alt="" data-from="${row.side === 'zh' ? 'zh' : 'ja'}"${row.plate ? ' data-plate' : ''}>`;
         push(`<div class="nw-img">${prefs.foldImages ? `<details><summary>${esc(w.foldImage)}</summary>${img}</details>` : img}</div>`);

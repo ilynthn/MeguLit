@@ -19,7 +19,7 @@ const messages = {
     play: { recent: '近 30 天打开过', earlier: '更早打开过', never: '没开过' },
     chinese: { yes: '有中文版', no: '没有中文版' },
     installed: { yes: '已安装', no: '未安装' },
-    source: { steam: 'Steam', folder: '游戏文件夹', scan: '自动发现', manual: '手动添加', local: '本地导入', hosted: '我的书库', wish: '待读书', syosetu: '成为小说家吧', aozora: '青空文库', 'jump-plus': '少年 Jump+', 'book-site': '自定义书源', website: '自定义网站' },
+    source: { steam: 'Steam', folder: '游戏文件夹', scan: '自动发现', manual: '手动添加', local: '本地导入', hosted: '我的书库', wish: '待读书', syosetu: '成为小说家吧', aozora: '青空文库', 'jump-plus': '少年 Jump+', 'book-site': '自定义来源', website: '自定义网站' },
     format: { epub: 'EPUB', pdf: 'PDF', txt: 'TXT', comic: '图片漫画', web: '网页版', wish: '仅书目' },
     availability: { local: '本地文件可用', missing: '本地文件缺失', web: '在线阅读', wish: '仅书目' },
     time: { 0: '还没读过', 1: '1 小时内', 2: '1–5 小时', 3: '5–20 小时', 4: '20 小时以上' }

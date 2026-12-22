@@ -22,11 +22,11 @@ const ACTIONS = {
 const labels = {
   zh: {
     reasons: {
-      network: ['连不上', '没连上网络或书源。检查一下网络，过一会儿再试。'],
-      needs_proxy: ['需要网络环境', '这个来源在你现在的网络下打不开（国内网络常见）。在书源设置里填上代理，或者换一个来源。'],
-      site_blocked: ['书源拒绝了访问', '书源这会儿在限流、要求验证或要登录。过一会儿再试，或者换一个来源。'],
+      network: ['连不上', '没连上网络或来源。检查一下网络，过一会儿再试。'],
+      needs_proxy: ['需要网络环境', '这个来源在你现在的网络下打不开（国内网络常见）。在来源设置里填上代理，或者换一个来源。'],
+      site_blocked: ['来源拒绝了访问', '来源这会儿在限流、要求验证或要登录。过一会儿再试，或者换一个来源。'],
       no_content: ['没有可读的正文', '这个来源只有书目信息，或者这一卷没有正文。换一个来源试试。'],
-      disk_full: ['磁盘空间不够', '下载位置所在的盘满了。清理一些空间，或者在书源设置里把下载位置换到别的盘。'],
+      disk_full: ['磁盘空间不够', '下载位置所在的盘满了。清理一些空间，或者在来源设置里把下载位置换到别的盘。'],
       corrupt: ['文件读不了', '下载到的文件损坏了，或者格式读不了。重新下载一次，或者换一个来源。'],
       too_large: ['文件太大', '文件太大或页数太多，MeguLit 读不了。分成几个小文件再导入，或者换一个来源。'],
       file_path: ['这个位置读不了', '文件名里有系统读不了的字，而且文件在网络位置或不支持链接的盘（如 U 盘）上。把文件改成英文名，或者先复制到本机硬盘再导入。'],
@@ -104,7 +104,7 @@ export async function extractLogs({ api, locale, esc, toast, version = '' }) {
   return result;
 }
 
-/* 按钮的通用去处。handlers 里给 retry / switch，其余有默认：检查网络 → 书源设置，清理空间 → 打开下载文件夹，提取日志 → 上面那个 */
+/* 按钮的通用去处。handlers 里给 retry / switch，其余有默认：检查网络 → 来源设置，清理空间 → 打开下载文件夹，提取日志 → 上面那个 */
 export function runFailureAction(action, context) {
   const { api, locale, esc, toast, openSettings, handlers = {} } = context;
   if (handlers[action]) return handlers[action](context);

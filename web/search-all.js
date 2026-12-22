@@ -22,14 +22,14 @@ export function registerSearchProvider(provider) {
 export const searchProviders = kinds => providers.filter(p => !kinds || [].concat(kinds).includes(p.kind));
 
 /* the combined search service the user configured: every site it indexes, batch by batch */
-registerSearchProvider({ id:'searchgal', kind:'games', name:{ zh:'聚合搜索', en:'Combined search', ja:'横断検索' }, search:async (query, { api, signal, emit, progress }) => {
+registerSearchProvider({ id:'aggregate', kind:'games', name:{ zh:'聚合搜索', en:'Combined search', ja:'横断検索' }, search:async (query, { api, signal, emit, progress }) => {
   const runner = aggregateSearch(api);
   signal.addEventListener('abort', () => runner.cancel(), { once:true });
   let error = null;
   await runner.start(query, page => { progress?.(page.completed || 0, page.total || 0); emit(page.groups || []); if (page.done && page.error) error = page.error; });
-  if (error) throw Object.assign(Error('SEARCHGAL'), { problem:error });
+  if (error) throw Object.assign(Error('AGGREGATE'), { problem:error });
 } });
-/* the download sites connected in the 外部网站 window (site file index); nothing to do before the third-party notice was accepted */
+/* the list entries connected in the 外部网站 window (site file index); nothing to do before the local list notice was accepted */
 registerSearchProvider({ id:'site-index', kind:'games', name:null, search:async (query, { api, signal, emit }) => {
   const call = params => api('remote_game_library', { operation:'search', ...params });
   let page;

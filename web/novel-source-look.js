@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-/* 书源设置页的外观：只加类、不改里面表单的字段名和 data 钩子。每个书源一张玻璃卡片，状态用小药丸。 */
+/* 来源设置页的外观：只加类、不改里面表单的字段名和 data 钩子。每个来源一张玻璃卡片，状态用小药丸。 */
 
 const STYLE = `
 .settings-content:has(.ns){max-width:1000px}

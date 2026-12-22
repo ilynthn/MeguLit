@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-/* 书架统一搜索：书架顶部的搜索框输入后，本地书架、联网书源、自己设置的书源 / 书库 / 网站一起搜。
+/* 书架统一搜索：书架顶部的搜索框输入后，本地书架、联网来源、自己设置的来源 / 书库 / 网站一起搜。
    各来源分别请求 novel_search_all，到一个画一个；服务端给每条结果 workKey（哪部作品）、volumeKey（哪一部 / 卷）、
    access（direct 能直接读 / external 原站阅读 / catalog 只有书目）和 relevance。这里按作品分组、组内按卷分，
    能读的作品按相关度排前面，只有书目的作品收进最后一个折叠组；能读的作品里只有书目的那些卷也折起来。
@@ -24,7 +24,7 @@ const labels = {
     local: '本地', none: '没有找到', searching: names => `还在搜：${names}`,
     insecure: name => `「${name}」用 HTTP，确认后才能搜`, confirm: '确认', login: name => `「${name}」登录后可搜索`, goLogin: '去登录',
     loading: '搜索中', failed: '出错', needLogin: '需登录', needConfirm: '需确认',
-    sources: { local: '本地书架', syosetu: '成为小说家吧', bangumi: '图书目录 Bangumi', aozora: '青空文庫', 'jump-plus': '少年ジャンプ＋', 'book-site': '自定义书源', hosted: '我的书库', website: '自定义网站' },
+    sources: { local: '本地书架', syosetu: '成为小说家吧', bangumi: '图书目录 Bangumi', aozora: '青空文庫', 'jump-plus': '少年ジャンプ＋', 'book-site': '自定义来源', hosted: '我的书库', website: '自定义网站' },
     facets: { kind: '类型', source: '来源', language: '语言', status: '状态' },
     kinds: { all: '全部', novel: '小说', comic: '漫画' }, languages: { ja: '日文', zh: '中文', en: '英文' }, statuses: { finished: '已完结', ongoing: '连载中' },
     filter: { filter: '筛选', done: '完成', clear: '清除筛选', updating: '还在搜', picked: '已选条件', remove: name => `移除「${name}」` },
@@ -600,7 +600,7 @@ export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenB
       filterBar.hidden = false;
       unsubscribe ||= downloads.subscribe(repaintStates);
       clearTimeout(timer);
-      /* 本地书架马上出；联网的等输入停一下再搜，免得每个字都打一遍书源 */
+      /* 本地书架马上出；联网的等输入停一下再搜，免得每个字都打一遍来源 */
       if (sources.length) {
         void searchSource(sources[0], run);
         timer = setTimeout(() => { if (run === generation) for (const source of sources.slice(1)) void searchSource(source, run); }, 350);

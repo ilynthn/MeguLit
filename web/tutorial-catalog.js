@@ -355,7 +355,7 @@ export const TOPICS = [
       'ダウンロードが遅いときは「ダウンロード元」を hf-mirror.com に。',
       '入れ終わると 1 文試訳し、以後はゲームを始めると自動で起動します。']],
   }),
-  topic('zero-latency', 'translate', { seconds: 30, keys: '零延迟 零延时 汉化 汉化组 汉化补丁 汉化脚本 熟肉 人工翻译 zero latency fan translation patch 翻訳パッチ 中国語パッチ' }, [
+  topic('zero-latency', 'translate', { seconds: 30, keys: '零延迟 零延时 汉化 汉化组 汉化补丁 汉化脚本 人工翻译 zero latency fan translation patch 翻訳パッチ 中国語パッチ' }, [
     { demo: { scene: 'game', focus: 'line', state: 'human' } },
     { route: 'settings', section: 'translation', at: ['main .settings-compact'], text: L('零延迟翻译', 'Zero-latency', 'ゼロ遅延'), demo: { scene: 'main', page: 'settings', section: 'translation', focus: 'zero' } },
     { demo: { scene: 'main', page: 'detail', focus: 'paired' } },
@@ -653,21 +653,21 @@ export const TOPICS = [
     { demo: { scene: 'main', page: 'novel', focus: 'add', state: 'discover' } },
     { demo: { scene: 'main', page: 'novel', focus: 'settings', state: 'discover' } },
   ], {
-    zh: ['搜书', '书架顶部的搜索框连在线书源一起搜，找到的书加进书架。', [
-      '在书架顶部的搜索框输入书名或作者：书架里的书在前，在线书源的结果接在后面。搜索框空着时点它，下拉里能去「发现」逛。',
+    zh: ['搜书', '书架顶部的搜索框连在线来源一起搜，找到的书加进书架。', [
+      '在书架顶部的搜索框输入书名或作者：书架里的书在前，在线来源的结果接在后面。搜索框空着时点它，下拉里能去「发现」逛。',
       '「发现」上面一排是来源：「图书目录」按书名、作者或 ISBN 找书；「成为小说家吧」搜日文网络小说；「我的书库」是你自己的服务器。',
       '结果右边点「加入书架」，读到哪记到哪；两边都有的作品会配成日中对照。',
-      '小说家吧连不上：点右上角「书源设置」填代理。']],
+      '小说家吧连不上：点右上角「来源设置」填代理。']],
     en: ['Find books', 'The search box at the top of the shelf searches online sources too; add what you find to the shelf.', [
       'Type a title or author in the search box at the top of the shelf: your shelf comes first, then online sources. Click it while empty to browse in Discover.',
       'In Discover the row at the top is the sources: Book catalog by title, author or ISBN; Syosetu for Japanese web novels; My libraries is your own server.',
       'Add to shelf beside a result keeps it on your shelf and remembers where you stopped; a work found on both sides is paired Japanese–Chinese.',
-      'Syosetu unreachable: set a proxy under Book source settings at the top right.']],
+      'Syosetu unreachable: set a proxy under Source settings at the top right.']],
     ja: ['本を探す', '本棚の上の検索欄はオンラインの検索先もまとめて検索し、見つけた本を本棚に入れられます。', [
       '本棚の上の検索欄に書名か著者を入力すると、本棚の本のあとにオンラインの結果が続きます。空の検索欄をクリックすると「発見」へ行けます。',
       '「発見」の上の列が検索先です。「書籍カタログ」は書名・著者・ISBN、「小説家になろう」は日本語の Web 小説、「マイライブラリ」は自分のサーバー。',
       '結果の右の「本棚に追加」で本棚に入り、読んだ位置も記録されます。両方にある作品は日中対訳になります。',
-      'なろうにつながらないときは、右上の「書籍ソース設定」でプロキシを。']],
+      'なろうにつながらないときは、右上の「取得元の設定」でプロキシを。']],
   }),
   topic('shelf-import', 'shelf', { seconds: 30, keys: '导入 加书 本地文件 EPUB PDF TXT CBZ ZIP 监视文件夹 import books files watch folder 読み込む 監視' }, [
     { route: 'novel', at: ['main [data-nv-add]'], act: 'click', demo: { scene: 'main', page: 'novel', focus: 'import' } },

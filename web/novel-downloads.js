@@ -14,8 +14,8 @@ const labels = {
       NOVEL_TEXT_QUALITY: '正文疑似扫描识别错误或乱码，未导入，请换一个版本',
       NOVEL_VOLUME_INCOMPLETE: '正文分页、章节或字数与目录不符，未导入',
       NOVEL_DOWNLOAD_INTERRUPTED: '下载中断，重试将复用可续传的部分',
-      BOOK_SITE_AUTH: '书源需要登录', BOOK_SITE_DOWNLOAD_LIMIT: '书源今天的下载次数用完了', NOVEL_UNSUPPORTED: '格式不支持',
-      NOVEL_FILE_TOO_LARGE: '文件太大', WEBNOVEL_SOURCE_DISABLED: '这个书源已关闭' },
+      BOOK_SITE_AUTH: '来源需要登录', BOOK_SITE_DOWNLOAD_LIMIT: '来源今天的下载次数用完了', NOVEL_UNSUPPORTED: '格式不支持',
+      NOVEL_FILE_TOO_LARGE: '文件太大', WEBNOVEL_SOURCE_DISABLED: '这个来源已关闭' },
   },
   en: {
     queued: 'Queued', resolving: 'Connecting', matching: 'Matching', downloading: 'Downloading', importing: 'Importing', paused: 'Paused',

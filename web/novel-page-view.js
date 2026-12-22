@@ -32,7 +32,7 @@ export const shelfPages = (api, { route = true } = {}) => ({
   fallback: url => api('novel_page_open', { url }),
 });
 
-/* 网页书源：用这个网站自己的会话（登录和验证都在里面），电子书链接直接下载进书架 */
+/* 网站来源：用这个网站自己的会话（登录和验证都在里面），电子书链接直接下载进书架 */
 export const websitePages = (api, site) => {
   const call = (operation, extra) => api('novel_website_sources', { operation, id: site.id, ...extra });
   return {
