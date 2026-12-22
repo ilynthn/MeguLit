@@ -69,8 +69,6 @@ export async function mountSentences(target,{api,locale,esc,toast,errorMessage,e
  const all=await api('sentences');if(!isCurrent())return;
  const want=focus;focus='';
  if(!all.length){target.innerHTML=empty(emptyLabel,'learning');if(want)toast(s.missing);return;}
- try{await Promise.race([loadGsap(),new Promise(r=>setTimeout(r,600))]);}catch{}
- if(!isCurrent())return;
  const gameOf=new Map((games||[]).map(g=>[String(g.id),g])),titleOf=item=>item.title||gameOf.get(String(item.game_id))?.title||'';
  const sourceLink=x=>x.book_id?(x.book_available?`data-sentence-book="${esc(x.book_id)}"`:'')
   : x.game_id?`data-sentence-game="${esc(String(x.game_id))}"`:'';
@@ -156,7 +154,8 @@ export async function mountSentences(target,{api,locale,esc,toast,errorMessage,e
     ${x.words?.length?`<div class="sentence-words sp-words"><span class="muted">${esc(s.words)}</span>${x.words.map(w=>`<button type="button" class="sentence-word" data-lookup="${esc(w.spelling)}" title="${esc(s.lookup+w.spelling)}">${esc(w.spelling)}${w.reading&&w.reading!==w.spelling?`<small>${esc(w.reading)}</small>`:''}</button>`).join('')}</div>`:''}</div>`;}
  function fit(){
   const big = heroIn.querySelector('.sp-big:not(.sp-big-long)');
-  if (!big?.clientWidth) return;
+  // The learning page wraps normally. Do not force an extra layout after every ruby insertion.
+  if (!big || big.closest('#learning-content') || !big.clientWidth) return;
   // Measure the same unwrapped layout each time, even after the narrow layout wraps.
   big.classList.remove('is-wrap');
   big.style.removeProperty('--sp-fit');
@@ -187,36 +186,29 @@ export async function mountSentences(target,{api,locale,esc,toast,errorMessage,e
   const gsap=motion();
   swapTl?.kill();
   revealTl?.kill();
-  gsap0?.killTweensOf(cg);
+  window.gsap?.killTweensOf(cg);
   if (!gsap) {
-    gsap0?.set(cg, { clearProps: 'opacity,visibility,transform' });
+    window.gsap?.set(cg, { clearProps: 'opacity,visibility,transform' });
     fillHero();
     return;
   }
-  add(()=>{
-   const outgoing=heroIn.querySelector('.sp-big-long');
-   const units=heroIn.querySelectorAll('.u');
-   swapTl=gsap.timeline({defaults:{ease:'power3.in'}})
-    .to(outgoing||units,outgoing
-      ?{autoAlpha:0,y:-12,duration:.22}
-      :{yPercent:-118,duration:.3,stagger:{amount:Math.min(.25,units.length*.01)}})
-    .to(heroIn.querySelectorAll('.sp-lede,.sp-meta'),{autoAlpha:0,duration:.2},0)
-    .to(cg,{autoAlpha:0,duration:.25},0)
-    .add(()=>{
+  function replaceLine(){
+   if(!alive||cur!==x)return;
+   const shown=fillHero();
+   // Replace the whole line together with its ruby. Never send individual
+   // characters through the surrounding controls while the text is changing.
+   add(()=>{revealTl=gsap.fromTo(heroIn.querySelector('.sp-big'),
+    {autoAlpha:0,y:8},{autoAlpha:1,y:0,duration:.2,ease:'power3.out',clearProps:'opacity,visibility,transform'});});
+   shown.then(ok=>{
     if(!alive||cur!==x)return;
-    const shown=fillHero();
-    const incoming=heroIn.querySelector('.sp-big-long');
-    const fresh=heroIn.querySelectorAll('.u');
-    add(()=>{revealTl=gsap.timeline({defaults:{ease:'power4.out'}})
-     .from(incoming||fresh,incoming
-       ?{autoAlpha:0,y:14,duration:.4}
-       :{yPercent:118,duration:.7,stagger:{amount:Math.min(.5,fresh.length*.025)}})
-     .from(heroIn.querySelectorAll('.sp-lede,.sp-meta'),{autoAlpha:0,y:10,duration:.45},'<.15');});
-    shown.then(ok=>{
-      if(!alive || cur !== x) return;
-      if(ok && motion()) add(()=>gsap.fromTo(cg,{autoAlpha:0,y:-26,rotation:-7},{autoAlpha:1,y:0,rotation:0,duration:.75,ease:'back.out(1.4)'}));
-      else gsap.set(cg,{autoAlpha:1});
-    });});});}
+    if(ok&&motion())add(()=>gsap.fromTo(cg,{autoAlpha:0},{autoAlpha:1,duration:.2}));
+    else gsap.set(cg,{autoAlpha:1});
+   });
+  }
+  const outgoing=heroIn.querySelector('.sp-big-long');
+  if(!outgoing){replaceLine();return;}
+  add(()=>{swapTl=gsap.to(outgoing,{autoAlpha:0,y:-12,duration:.22,ease:'power3.in',onComplete:replaceLine});});
+ }
  function bindHero(){heroIn.querySelectorAll('[data-sentence-play]').forEach(b=>b.addEventListener('click',()=>play(b)));
   /* 2026-11-15 原声 or 朗读 on each play button */labelVoices(api,[...heroIn.querySelectorAll('[data-sentence-play]')].map(b=>({button:b,id:Number(b.dataset.sentencePlay),text:byId.get(String(b.dataset.sentencePlay))?.text})));
   heroIn.querySelectorAll('[data-sentence-delete]').forEach(b=>b.addEventListener('click',()=>{if(!b.classList.contains('armed')){b.classList.add('armed');b.querySelector('span').textContent=s.confirm;
@@ -349,25 +341,36 @@ export async function mountSentences(target,{api,locale,esc,toast,errorMessage,e
 
  /* ---------- 全部句子: filter, search, rows ---------- */
  const count=k=>k==='all'?all.length:all.filter(x=>(x.source||'manual')===k).length;
- const row=item=>`<article class="record sentence-record sp-r${item.id===cur.id?' is-cur':''}" data-sentence-id="${item.id}"><div class="record-meta"><span>${sourceName(item)}${(item.source||'manual')==='auto'?` · <span class="sentence-source">${esc(s.autoTag)}</span>`:''}</span><span class="sentence-when">${esc(readTime(item.created_at,locale))||datetime(item.created_at)}</span><div class="word-actions sentence-actions"><button type="button" class="icon-button" data-sentence-play="${item.id}" aria-label="${esc(s.play)}" title="${esc(s.play)}">▶</button><button class="icon-button" data-sentence-delete="${item.id}" aria-label="${esc(s.remove)}" title="${esc(s.remove)}">${icon('trash')}</button></div></div><p class="sp-r-ja" lang="${esc(sourceLang(item))}" data-sp-pick="${item.id}"${sourceRuby(item)}>${esc(item.text)}</p>${item.translation?`<p class="muted">${esc(item.translation)}</p>`:''}${item.words?.length?`<div class="sentence-words"><span class="muted">${esc(s.words)}</span>${item.words.map(w=>`<button type="button" class="sentence-word" data-lookup="${esc(w.spelling)}" title="${esc(s.lookup+w.spelling)}">${esc(w.spelling)}${w.reading&&w.reading!==w.spelling?`<small>${esc(w.reading)}</small>`:''}</button>`).join('')}</div>`:''}</article>`;
+ // Only queue readings for records near the viewport. The hero and strip are ready immediately.
+ const listRuby=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+  for(const {target:p,isIntersecting} of entries){
+   if(!alive||!isIntersecting||!p.isConnected)continue;
+   listRuby.unobserve(p);
+   const item=byId.get(p.dataset.spPick);
+   if(item&&sourceLang(item)==='ja')p.dataset.exr=String(item.text||'');
+  }
+ },{rootMargin:'350px 0px'}):null;
+ offs.push(()=>listRuby?.disconnect());
+ const row=(item,index)=>`<article class="record sentence-record sp-r${item.id===cur.id?' is-cur':''}" data-sentence-id="${item.id}"><div class="record-meta"><span>${sourceName(item)}${(item.source||'manual')==='auto'?` · <span class="sentence-source">${esc(s.autoTag)}</span>`:''}</span><span class="sentence-when">${esc(readTime(item.created_at,locale))||datetime(item.created_at)}</span><div class="word-actions sentence-actions"><button type="button" class="icon-button" data-sentence-play="${item.id}" aria-label="${esc(s.play)}" title="${esc(s.play)}">▶</button><button class="icon-button" data-sentence-delete="${item.id}" aria-label="${esc(s.remove)}" title="${esc(s.remove)}">${icon('trash')}</button></div></div><p class="sp-r-ja" lang="${esc(sourceLang(item))}" data-sp-pick="${item.id}"${!listRuby||index<STRIP_CAP?sourceRuby(item):''}>${esc(item.text)}</p>${item.translation?`<p class="muted">${esc(item.translation)}</p>`:''}${item.words?.length?`<div class="sentence-words"><span class="muted">${esc(s.words)}</span>${item.words.map(w=>`<button type="button" class="sentence-word" data-lookup="${esc(w.spelling)}" title="${esc(s.lookup+w.spelling)}">${esc(w.spelling)}${w.reading&&w.reading!==w.spelling?`<small>${esc(w.reading)}</small>`:''}</button>`).join('')}</div>`:''}</article>`;
  function renderList(){filterEl.innerHTML=['all','manual','auto'].map(k=>`<button type="button" role="tab" class="tab${filter===k?' active':''}" aria-selected="${filter===k}" data-sentence-filter="${k}">${esc(s[k])} <small class="muted">${count(k)}</small></button>`).join('');
   const q=query.trim().toLowerCase(),items=(filter==='all'?all:all.filter(x=>(x.source||'manual')===filter)).filter(x=>!q||(String(x.text)+'\n'+String(x.translation||'')+'\n'+titleOf(x)).toLowerCase().includes(q));
+  listRuby?.disconnect();
   listEl.innerHTML=items.length?`<div class="record-list">${items.map(row).join('')}</div>`:`<div class="empty-state"><p>${esc(q?s.noQ(query.trim()):s.none)}</p>${filter==='manual'?/* #147 (user: 不知道怎么手动收藏) */`<p class="muted">${esc(s.howManual)}</p>`:''}</div>`;
   filterEl.querySelectorAll('[data-sentence-filter]').forEach(b=>b.addEventListener('click',()=>{filter=b.dataset.sentenceFilter;renderList();}));
   listEl.querySelectorAll('[data-sentence-play]').forEach(b=>b.addEventListener('click',()=>play(b)));
   listEl.querySelectorAll('[data-sentence-delete]').forEach(b=>b.addEventListener('click',()=>remove(b)));
   listEl.querySelectorAll('[data-lookup]').forEach(b=>b.addEventListener('click',()=>lookup(b.dataset.lookup)));
   bindSources(listEl);
-  listEl.querySelectorAll('.sp-r-ja[data-sp-pick]').forEach(p=>p.addEventListener('click',()=>setHero(byId.get(p.dataset.spPick))));}
+  listEl.querySelectorAll('.sp-r-ja[data-sp-pick]').forEach(p=>{
+   if(p.lang==='ja'&&!p.hasAttribute('data-exr'))listRuby?.observe(p);
+   p.addEventListener('click',()=>setHero(byId.get(p.dataset.spPick)));
+  });
+ }
  let qTimer=0;input.addEventListener('input',()=>{clearTimeout(qTimer);qTimer=setTimeout(()=>{if(!alive)return;query=input.value;renderList();},120);});offs.push(()=>clearTimeout(qTimer));
  renderList();
 
  fillHero();
  /* the serif face may land after the first measure: fit the rows again once fonts are in */
  const refit=()=>{if(alive)fit();};document.fonts?.ready?.then(refit);document.fonts?.addEventListener?.('loadingdone',refit);offs.push(()=>document.fonts?.removeEventListener?.('loadingdone',refit));
- const gsap=motion();
- if(gsap && !longLine(cur))add(()=>{gsap.timeline({defaults:{ease:'power4.out'}}).from(heroIn.querySelectorAll('.u'),{yPercent:118,duration:.8,stagger:{amount:.45}})
-  .from(heroIn.querySelectorAll('.sp-lede,.sp-meta'),{autoAlpha:0,y:12,duration:.5},'<.2')
-  .from(track.querySelectorAll('.sp-pair'),{autoAlpha:0,x:60,y:24,rotation:4,duration:.7,stagger:.05},'<.1');});
  if(want){const node=listEl.querySelector(`[data-sentence-id="${cur.id}"]`);node?.classList.add('sentence-focus');requestAnimationFrame(()=>hero.scrollIntoView({block:'start'}));}
 }

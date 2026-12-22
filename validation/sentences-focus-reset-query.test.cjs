@@ -270,6 +270,51 @@ test('focusSentence clears previous search query so focused sentence is visible 
       assert.deepEqual(flight,{lifted:true,landed:true,cleaned:true,opened:[[kind,'work',kind==='game'?'sentences':'']]});
     }
 
+    await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+    const transition = await cdp.evaluate(`(async () => {
+      const mount = document.getElementById('mount');
+      const {applySpans, installExampleRuby} = await import('/example-ruby.js');
+      const style = document.createElement('link');
+      style.rel='stylesheet';style.href='/learning-pages.css';
+      await new Promise(resolve=>{style.onload=resolve;document.head.append(style);});
+      mount.parentElement.id='learning-content';
+      mount.style.width='1150px';
+      const text='布団が少し下がって、身体が露わになった。';
+      const rows=[{id:11,text,words:[{spelling:'露わ',reading:'あらわ'}]},{id:12,text:'次の文。'},{id:13,text:'最後の文。'}];
+      for(let id=14;id<=60;id++) rows.push({id,text:'例文'+id+'。'});
+      const api=async action=>action==='sentences'?rows:[];
+      installExampleRuby({api});
+      await window.__mountSentences(mount,{api,locale:'zh',esc:window.__esc,icon:()=>'',datetime:()=>'',readTime:()=>'',isCurrent:()=>true});
+      const big=mount.querySelector('.sp-big');
+      const spans=[['布団','ふとん'],['少','すこ'],['下','さ'],['身体','からだ'],['露','あら']].map(([base,reading])=>{
+        const start=text.indexOf(base);return {start,end:start+base.length,reading};
+      });
+      const strip=mount.querySelector('.sp-strip');
+      const eager=mount.querySelectorAll('.sp-r-ja[data-exr]').length;
+      const clock=window.gsap.globalTimeline;
+      clock.time(clock.time()+2,false);
+      const before=strip.offsetTop;
+      applySpans(big,text,spans);
+      const tops=[...big.querySelectorAll('rt')].map(n=>Math.round(n.getBoundingClientRect().top));
+      const shift=Math.abs(strip.offsetTop-before);
+      clock.pause();
+      try{
+        mount.querySelector('[data-sp-pick="12"]').click();
+        mount.querySelector('[data-sp-pick="13"]').click();
+        const current=mount.querySelector('.sp-big').textContent;
+        clock.time(clock.time()+2,false);
+        return {tops,shift,eager,current,settled:mount.querySelector('.sp-big').textContent};
+      } finally {clock.resume();}
+    })()`);
+    assert.equal(transition.tops.length,5);
+    assert.ok(Math.max(...transition.tops)-Math.min(...transition.tops)<=1,JSON.stringify(transition));
+    assert.ok(transition.shift<=1,JSON.stringify(transition));
+    assert.equal(transition.current,'最後の文。');
+    assert.equal(transition.settled,transition.current);
+    assert.ok(transition.eager<=15, 'opening the page does not request readings for the entire offscreen list');
+    await cdp.evaluate("document.querySelector('.sp-list .sp-r:last-child .sp-r-ja').scrollIntoView();1");
+    await cdp.evaluate(`(async()=>{for(let i=0;i<40&&!document.querySelector('.sp-list .sp-r:last-child .sp-r-ja[data-exr]');i++)await new Promise(requestAnimationFrame);})()`);
+    assert.equal(await cdp.evaluate("document.querySelector('.sp-list .sp-r:last-child .sp-r-ja').dataset.exr"),'例文60。');
   } finally {
     await cdp?.stop();
     server?.close();
