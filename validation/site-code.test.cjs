@@ -147,22 +147,6 @@ test('读取组件只认自己那把密钥：签适配组件的密钥在这里�
   assert.deepEqual(seen.problems, adapt.filter(k => !k.revoked).map(k => ({ file:'site-code/signed-as-' + k.id, error:'SITE_CODE UNKNOWN_KEY' })));
 });
 
-/* ---------- 读取组件有自己的密钥 ---------- */
-test('读取组件只认自己那把密钥：签适配组件的密钥在这里是不认识的密钥，两份密钥表没有共用的', t => {
-  const root = home(t), packs = require('../services/adapter-packs.cjs');
-  const own = require('../services/site-code-keys.json').keys, adapt = require('../services/adapt-component-keys.json').keys;
-  assert.ok(own.some(k => !k.revoked && k.alg === 'ed25519'), '有一把在用的密钥');
-  assert.deepEqual(own.filter(k => adapt.some(a => a.id === k.id || a.publicKey === k.publicKey)), []);
-  /* 冒用适配组件密钥的编号：以前这把密钥这里也认，所以报的是签名不对；现在这里根本没有这把密钥 */
-  for (const { id } of adapt.filter(k => !k.revoked)) {
-    install(root, { signer:key(id), dir:'signed-as-' + id });
-    assert.equal(packs.verifySignature(JSON.parse(fs.readFileSync(path.join(root, 'data', 'site-code', 'signed-as-' + id, 'manifest.json'), 'utf8')), adapt).error, 'BAD_SIGNATURE');
-  }
-  const seen = require('../services/site-code.cjs').read(root);
-  assert.deepEqual(seen.loaded, []);
-  assert.deepEqual(seen.problems, adapt.filter(k => !k.revoked).map(k => ({ file:'site-code/signed-as-' + k.id, error:'SITE_CODE UNKNOWN_KEY' })));
-});
-
 /* ---------- 多个组件放在一起 ---------- */
 const titled = word => ({ ...SOURCE, 'lib/titles.cjs': SOURCE['lib/titles.cjs'].replace('示例作品', word) });
 test('同名组件只用版本最高的那个：旧版的文件夹排在前面也盖不住新版', t => {
@@ -172,6 +156,27 @@ test('同名组件只用版本最高的那个：旧版的文件夹排在前面�
   const seen = look(root);
   assert.deepEqual(seen.found, ['新版作品 斗']);
   assert.deepEqual(seen.problems, [{ file:'site-code/a-old', error:'SITE_CODE SUPERSEDED' }]);
+});
+test('同名的新版启用出错时用能用的旧版，并说出新版为什么没用', t => {
+  const root = home(t);
+  install(root, { signer, dir:'a-old', files:titled('旧版作品'), change:m => ({ ...m, version:'1.9.0' }) });
+  install(root, { signer, dir:'z-new', change:m => ({ ...m, version:'1.10.0' }),
+    files:{ ...SOURCE, 'index.cjs': SOURCE['index.cjs'].replace('return {', "throw Error('broken build'); return {") } });
+  const seen = look(root);
+  assert.deepEqual(seen.found, ['旧版作品 斗']);
+  assert.deepEqual(seen.problems, [{ file:'site-code/z-new', error:'SITE_CODE ENTRY' }]);
+});
+test('组件文件夹超过 256 个时只看排在前面的 256 个，并告诉用户', t => {
+  const root = home(t);
+  for (let i = 0; i < 256; i++) fs.mkdirSync(path.join(root, 'data', 'site-code', '0-empty-' + String(i).padStart(3, '0')), { recursive:true });
+  install(root, { signer });
+  const warn = console.warn;
+  console.warn = () => {};
+  t.after(() => { console.warn = warn; });
+  const seen = require('../services/site-code.cjs').read(root, { keys:KEYS });
+  assert.deepEqual(seen.loaded, []);
+  assert.equal(seen.problems.length, 257);
+  assert.deepEqual(seen.problems.filter(p => p.error !== 'SITE_CODE JSON'), [{ file:'site-code', error:'SITE_CODE FOLDERS' }]);
 });
 test('两个不同名的组件提供同一个来源：用排在前面的，并告诉用户后一个里有重复的', t => {
   const root = home(t);
