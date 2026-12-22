@@ -199,7 +199,7 @@ test('the game page offers the button only for a sure absence; the local list no
   assert.deepEqual(out.offline,[2,true,false,[['restore','g1'],['edit','g1']]],'可直接重新指定启动文件，经验随阅读统计显示');
   assert.deepEqual(out.installed,[2,true,false,[['restore','g1']]],'库内仅保留一个日文原版入口并打开原有恢复流程');
   const words = { zh:['一键换成日文原版', '换成日文原版之前', /不是 MeguLit 提供的，和 MeguLit 没有任何关系/, /你自己负责/, /删掉下载的压缩包/, '我已了解，同意并继续'],
-    en:['Switch to the Japanese original in one step', 'Before switching to the Japanese original', /nothing to do with MeguLit/, /your own responsibility/, /archive and its unpacked copy are deleted/, 'I understand, agree and continue'],
+    en:['Switch to the Japanese original in one step', 'Before switching to the Japanese original', /MeguLit does not provide them and has nothing to do with them/, /your own responsibility/, /archive and its unpacked copy are deleted/, 'I understand, agree and continue'],
     ja:['日本語原版に切り替える', '日本語原版に切り替える前に', /MeguLit とは一切関係がありません/, /ご自身の責任/, /一時ファイルを削除/, '理解しました。同意して続ける'] };
   for (const [locale, [button, title, unrelated, own, cleanup, accept]] of Object.entries(words)) {
     const r = out[locale];
