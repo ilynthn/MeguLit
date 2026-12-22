@@ -39,7 +39,11 @@ function parseTrace(line){let s=String(line||'');const ts=TS.exec(s);const at=ts
  if((m=/delivered from the hook text chars=(\d+)/.exec(s)))return {kind:'redrawn',at,chars:+m[1]};
  if(/already read, skipped/.test(s))return null;
  if((m=/hook line\b.*\bdropped\b(?:.*?chars=(\d+))?/.exec(s))&&!/menu|help|not a story line/.test(s))return {kind:'drop',at,chars:+(m[1]||0)};
- if((m=/^visual (\{.*\})\s*$/.exec(s))){try{const v=JSON.parse(m[1]);if(v.type==='hookVisual'&&v.stage==='hidden'&&v.valid===true)return {kind:'hide',at,seq:+v.sequence||0,visible:v.matched===true};}catch{}return null;}
+ if((m=/^visual (\{.*\})\s*$/.exec(s))){try{const v=JSON.parse(m[1]);if(v.type==='hookVisual'&&v.stage==='hidden'&&v.valid===true&&typeof v.matched==='boolean'){
+   // Legacy traces omit the counts. A modern ambiguous miss is not a clean sample.
+   if(!v.matched&&(('japaneseCharacters' in v&&v.japaneseCharacters!==0)||('sourceCharacters' in v&&!(v.sourceCharacters>=4))))return null;
+   return {kind:'hide',at,seq:+v.sequence||0,visible:v.matched};
+  }}catch{}return null;}
  if((m=/^choice options filtered (\d+) -> (\d+)/.exec(s)))return {kind:'choice',at,raw:+m[1],shown:+m[2]};
  if((m=/^choice aux .*? added=(\[.*?\]) text=/.exec(s))){let added=[];try{added=JSON.parse(m[1]);}catch{}return added.length?{kind:'aux',at,texts:added.map(String)}:null;}
  if((m=/^placement placed: line (\d+), (\d+) characters, first box (-?\d+),(-?\d+),(\d+),(\d+) in client (\d+)x(\d+)/.exec(s)))return {kind:'box',at,line:+m[1],x:+m[3],y:+m[4],w:+m[5],h:+m[6],cw:+m[7],ch:+m[8]};

@@ -54,7 +54,10 @@ assert.strictEqual(cf.mode,'read','no hide combination fixes Fata: '+JSON.string
 assert.ok(cf.reason.length>0);assert.strictEqual(cf.settings.hide.textEffectsRead,true);
 assert.ok(cf.candidates.some(c=>c.params.effectFrames===true&&c.over.includes('hideVisible')),'effect frames as one line still leave the game painting its original');
 assert.strictEqual(cs.mode,'read');assert.strictEqual(cs.settings.calibrate.hideMethod,'read');assert.strictEqual(cs.settings.calibrate.positionSource,null);
-assert.match(cs.reason,/观测不足：位置测量/);assert.strictEqual(senren.windows[0].metrics.positionPx,null);
+// OCR still read Japanese without matching the dialogue. Neither hiding nor placement was established.
+assert.match(cs.reason,/观测不足：隐藏检测、位置测量/);
+assert.strictEqual(senren.windows[0].metrics.hideVisible,null);
+assert.strictEqual(senren.windows[0].metrics.positionPx,null);
 assert.ok(cs.candidates.filter(c=>c.params.hideMethod==='hide').every(c=>!c.pass&&c.missing.includes('positionPx')));
 assert.strictEqual(cs.settings.page.effectFrames,null,'the least change wins among passing ones');assert.ok(!cs.settings.choice,'kernel choice filters kept');
 

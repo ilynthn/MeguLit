@@ -18,4 +18,30 @@ function area(p={},flow=flowExe(p.gameProcess),processName=p.gameProcess){
  return {scanX,scanY,scanWidth:clamp(Math.round(x+w+2)-scanX,5,100-scanX),scanHeight:clamp(Math.min(100,Math.round(y+h+2))-scanY,5,100-scanY)};
 }
 const apply=(p,flow,processName)=>({...p,...area(p,flow,processName)});
-module.exports={area,apply};
+// Only the original-text check follows the script. Markers and other scans
+// keep their own region. Never treat a window location as proof of hiding.
+function verification(host,text,lineId){
+ const {preferences:p,hooks,state}=host;
+ const flow=hooks.flowPage||host.flowPage||undefined;
+ const fallback=area(p,flow,state?.processName);
+ if(p.scanAuto===false)return fallback;
+ const special=hooks.sadisticPage?.scanArea(text);
+ if(special)return special;
+ const placement=hooks.profile?.placement, line=hooks.state;
+ if(!placement || fallback.scanWidth===100 && fallback.scanHeight===100 ||
+    !Number.isSafeInteger(lineId)||lineId<1||line?.hookSequence!==lineId||
+    line.hookActive!==true||line.hookSource!==text||line.hookSourcePreview||line.hookSourceOrigin==='history')return fallback;
+ const box=(placement.scriptLayout && line.hookSourceLayout) || (placement.messageWindow && placement.dialogueArea);
+ if(!Array.isArray(box?.client)||box.client.length!==2)return fallback;
+ const {x,y,w,h,client:[sw,sh]}=box;
+ const {clientWidth:cw,clientHeight:ch}=state.layout?.clientWidth?state.layout:state;
+ if(![x,y,w,h,sw,sh,cw,ch].every(Number.isFinite)||cw<=0||ch<=0||
+    x<0||y<0||w<=0||h<=0||x+w>sw||y+h>sh)return fallback;
+ const [[left,top,width,height]]=require('./text-paths.cjs').toClient({sw,sh,rects:[[x,y,w,h]]},cw,ch);
+ if(width<40||height<12)return fallback;
+ // Round outwards with a small margin for glyph outlines, not the name bar.
+ const scanX=Math.max(0,Math.floor(100*left/cw)-1),scanY=Math.max(0,Math.floor(100*top/ch)-1);
+ return {scanX,scanY,scanWidth:Math.min(100,Math.ceil(100*(left+width)/cw)+1)-scanX,
+  scanHeight:Math.min(100,Math.ceil(100*(top+height)/ch)+1)-scanY};
+}
+module.exports={area,apply,verification};
