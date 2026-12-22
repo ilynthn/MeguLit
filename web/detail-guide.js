@@ -37,7 +37,7 @@ export function guideState(cn, absent) {
   return 'japanese';
 }
 
-/* the state name in the key a closed line is saved under: 'original' was saved as 'raw' before it got its present name, and still is */
+/* the state name in the key a closed line is saved under; existing installs keep it, so 'original' is stored as below */
 const STORED = { original:'raw' };
 const key = (id, state) => `megulit.detailGuide.${id}.${STORED[state] || state}`;
 const closed = (id, state) => { try { return localStorage.getItem(key(id, state)) === '1'; } catch { return false; } };
