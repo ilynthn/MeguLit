@@ -152,7 +152,7 @@ test('PDF 导入保留文件副本并支持按区间读取，拒绝错误格式'
   await assert.rejects(call('novel_pdf', { id, begin: -1, end: 8 }), /NOVEL_INVALID_RANGE/);
 });
 
-test('书源首次配置留空，保存后默认发现日文轻小说', async t => {
+test('来源首次配置留空，保存后默认发现日文轻小说', async t => {
   const https = require('node:https');
   const { EventEmitter } = require('node:events');
   const { Readable } = require('node:stream');

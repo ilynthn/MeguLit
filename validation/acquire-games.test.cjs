@@ -182,7 +182,7 @@ test('CLI lists without transfer and resolves all volumes before extracting to -
   fs.writeFileSync(path.join(root,'story.txt'),Buffer.alloc(5000,65));
   require('node:child_process').execFileSync(seven,['a','-v96b',zipFile,'story.txt'],{cwd:root,windowsHide:true});
   const parts=fs.readdirSync(root).filter(f=>f.startsWith('Story.7z.')).map(name=>({
-    name,path:'/pub0/'+name,size:fs.statSync(path.join(root,name)).size,tags:[{kind:'raw'},{text:'生肉硬盘集合'}]
+    name,path:'/pub0/'+name,size:fs.statSync(path.join(root,name)).size,tags:[{kind:'original'},{text:'日文硬盘集合'}]
   }));
   assert.ok(parts.length>1);
   const transferred=[];

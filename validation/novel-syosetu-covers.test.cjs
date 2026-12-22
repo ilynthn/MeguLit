@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 店主 1.4.37：「为啥书本没封面了」。自定义图书源填 syosetu.com 以后，「图书目录」走小説家になろう的官方 API，它不给封面，
+/* 店主 1.4.37：「为啥书本没封面了」。自定义来源填 syosetu.com 以后，「图书目录」走小説家になろう的官方 API，它不给封面，
    发现页一整屏都是书名卡；「成为小说家吧」搜索结果也一张封面都没有。
    作品按书名和作者配 Bangumi 上的同一部作品（和书架配 Bangumi 同一套），借它的封面；配不上的仍是书名卡。
    MEGULIT_SHOTS=<目录> 时顺手存 PR 用的截图。 */
@@ -109,7 +109,7 @@ window.mountShelf = async hub => {
       locale: 'zh', toast: () => {}, isCurrent: () => true, openSettings: () => {} });
 };`;
 
-test('发现页：自定义书源是小说家吧时图书目录和「成为小说家吧」搜索结果都显示封面，配不上的留书名卡', { skip: !edge && 'Edge not installed', timeout: 120000 }, async t => {
+test('发现页：自定义来源是小说家吧时图书目录和「成为小说家吧」搜索结果都显示封面，配不上的留书名卡', { skip: !edge && 'Edge not installed', timeout: 120000 }, async t => {
   const temp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'novel-syosetu-covers-'));
   const server = http.createServer((request, response) => {
     if (request.url === '/') return response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(html);

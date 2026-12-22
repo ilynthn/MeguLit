@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 require('./helpers/source-fixture.cjs');
-/* 常用下载站 (2026-12-12): the storage browser offers third-party download sites as buttons. The list is one data file; nothing
-   opens before the user accepts, once, that the sites have nothing to do with MeguLit; the acceptance is remembered and can be
+/* List entries: the storage browser offers the sites of the user's local lists as buttons. The list is one data file; nothing
+   opens before the user accepts, once, that the entries have nothing to do with MeguLit; the acceptance is remembered and can be
    withdrawn in Settings; only hosts on the list open; a site page added as an HTTP listing points at its button. */
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const { Sites, load } = require('../services/remote-games/sites.cjs');
@@ -12,7 +12,7 @@ const edge = [process.env.MEGULIT_EDGE,...['ProgramFiles(x86)','ProgramFiles'].m
 /* the built-in stores come first; the sites below them are the neutral test pack (helpers/site-pack.json) */
 const STORES = require('../services/remote-games/stores.json').sites.map(s => s.id);
 const packSites = () => load().filter(s => !STORES.includes(s.id));
-const temp = t => { const dir = fs.mkdtempSync(path.join(os.tmpdir(),'download-sites-')); t.after(() => fs.rmSync(dir,{ recursive:true,force:true })); return dir; };
+const temp = t => { const dir = fs.mkdtempSync(path.join(os.tmpdir(),'list-entries-')); t.after(() => fs.rmSync(dir,{ recursive:true,force:true })); return dir; };
 
 test('the site list is one data file: every site has hosts, mirrors stay with their site', () => {
   const sites = load();
@@ -46,7 +46,7 @@ test('a site opens only after consent, only on its own hosts; consent is remembe
 });
 
 test('storage browser: site buttons, the consent dialog in three languages, mirrors, local lists left out, the settings row, the HTTP listing hint', { skip:!edge }, async t => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(),'download-sites-ui-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'list-entries-ui-'));
   let browser, web;
   t.after(async () => { await browser?.stop(); web?.close(); await fs.promises.rm(root,{ recursive:true,force:true,maxRetries:10,retryDelay:200 }); });
   web = await startWeb(); browser = await startEdge(path.join(root,'edge'));
@@ -107,7 +107,7 @@ test('storage browser: site buttons, the consent dialog in three languages, mirr
       d.querySelector('[data-close]').click();
       /* settings: the accepted notice can be withdrawn */
       await mountRemoteSettings(document.body,{ api,locale,heading:false },['games']);
-      const row = document.querySelector('[data-download-sites]');
+      const row = document.querySelector('[data-list-consent]');
       r.row = !!row; row.click(); await until(() => row.hasAttribute('data-withdrawn'),'withdrawn');
       r.withdrawn = [accepted, row.querySelector('small').textContent];
       out[locale] = r;
@@ -115,9 +115,9 @@ test('storage browser: site buttons, the consent dialog in three languages, mirr
     return JSON.stringify(out);
   })()`));
   const words = {
-    zh:{ problems:'这些扩展清单没有载入：b.json（JSON 写法有误）；c.json（这一项不符合要求：pack.script）。导入的配置里这些条目没有使用：indexes[0]、search', title:'使用常用下载站之前', accept:'我已了解，开始使用', unrelated:/第三方网站，和 MeguLit 没有任何关系/, nothing:/不提供、不托管、也不审核/, own:/自己决定，并由你自己负责/, siteA:'甲站', hint:/files-a\.invalid[\s\S]*常用下载站[\s\S]*files-a\.invalid/ },
-    en:{ problems:'These local lists were not loaded: b.json (not valid JSON); c.json (this entry is not valid: pack.script). These entries of the imported settings were not used: indexes[0], search', title:'Before you use download sites', accept:'I understand, start using them', unrelated:/nothing to do with MeguLit/, nothing:/does not provide, host or review/, own:/your own decision and your own responsibility/, siteA:'Site A', hint:/files-a\.invalid[\s\S]*Download sites/ },
-    ja:{ problems:'読み込まなかった拡張リスト：b.json（JSON の書き方が正しくありません）；c.json（この項目が正しくありません：pack.script）。読み込んだ設定のうち使わなかった項目：indexes[0]、search', title:'ダウンロードサイトを使う前に', accept:'理解しました。使い始める', unrelated:/MeguLit とは一切関係がありません/, nothing:/提供・ホスト・審査していません/, own:/ご自身の責任/, siteA:'サイトA', hint:/files-a\.invalid[\s\S]*よく使うダウンロードサイト/ } };
+    zh:{ problems:'这些扩展清单没有载入：b.json（JSON 写法有误）；c.json（这一项不符合要求：pack.script）。导入的配置里这些条目没有使用：indexes[0]、search', title:'使用清单入口之前', accept:'我已了解，开始使用', unrelated:/不是 MeguLit 提供的，和 MeguLit 没有任何关系/, nothing:/不提供、不托管、也不审核/, own:/自己决定，并由你自己负责/, siteA:'甲站', hint:/files-a\.invalid[\s\S]*清单入口[\s\S]*files-a\.invalid/ },
+    en:{ problems:'These local lists were not loaded: b.json (not valid JSON); c.json (this entry is not valid: pack.script). These entries of the imported settings were not used: indexes[0], search', title:'Before you use list entries', accept:'I understand, start using them', unrelated:/nothing to do with MeguLit/, nothing:/does not provide, host or review/, own:/your own decision and your own responsibility/, siteA:'Site A', hint:/files-a\.invalid[\s\S]*List entries/ },
+    ja:{ problems:'読み込まなかった拡張リスト：b.json（JSON の書き方が正しくありません）；c.json（この項目が正しくありません：pack.script）。読み込んだ設定のうち使わなかった項目：indexes[0]、search', title:'リストの入口を使う前に', accept:'理解しました。使い始める', unrelated:/MeguLit とは一切関係がありません/, nothing:/提供・ホスト・審査していません/, own:/ご自身の責任/, siteA:'サイトA', hint:/files-a\.invalid[\s\S]*リストの入口/ } };
   for (const [locale, r] of Object.entries(out)) {
     const w = words[locale];
     assert.equal(r.buttons.length,6,locale); assert.equal(r.buttons[0],w.siteA); assert.equal(r.buttons.at(-1),'Site E');
@@ -128,15 +128,15 @@ test('storage browser: site buttons, the consent dialog in three languages, mirr
     assert.equal(r.openedBeforeConsent,false); assert.deepEqual(r.afterCancel,[false,false],'cancel opens nothing and remembers nothing');
     assert.deepEqual(r.opened,[['https://files-a.invalid/','files-a.invalid']]);
     assert.deepEqual(r.mirror,['https://board-b-alt.invalid/','board-b-alt.invalid']); assert.equal(r.askedAgain,false,'accepted once, not asked again');
-    assert.match(r.hint,w.hint,'a download site page points at its button');
+    assert.match(r.hint,w.hint,'a list entry page points at its button');
     assert.equal(r.row,true); assert.equal(r.withdrawn[0],false,'the settings row withdraws the consent');
   }
 });
 
 /* 2026-12-12 (user: 说明要更清楚 好多人都不知道http是啥甚至): the games form opens on one paste box and lets the service detect the
    type; the type cards are folded under 高级 and say in plain words when to pick each; errors say what to do next with a button. */
-test('add form: one paste box, plain type cards under 高级, errors with a next step, a download site asks for the notice then retries', { skip:!edge }, async t => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(),'download-sites-form-'));
+test('add form: one paste box, plain type cards under 高级, errors with a next step, a list entry asks for the notice then retries', { skip:!edge }, async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'list-entries-form-'));
   let browser, web;
   t.after(async () => { await browser?.stop(); web?.close(); await fs.promises.rm(root,{ recursive:true,force:true,maxRetries:10,retryDelay:200 }); });
   web = await startWeb(); browser = await startEdge(path.join(root,'edge'));
@@ -195,13 +195,13 @@ test('add form: one paste box, plain type cards under 高级, errors with a next
   assert.doesNotMatch(r.kindText + r.advanced[2],/HTTP|nginx|Caddy|\/dav/,'type cards speak plainly');
   assert.match(r.kindText,/网页左下角一般写着 AList[\s\S]*坚果云[\s\S]*共享文件夹[\s\S]*一列文件名/);
   assert.deepEqual(r.first,{ label:'网址或地址',placeholder:'粘贴网址、网盘分享链接或 NAS 地址',protocol:'auto',cards:false,auth:false,help:true });
-  assert.match(r.helpText,/自己的 NAS[\s\S]*常用下载站/);
+  assert.match(r.helpText,/自己的 NAS[\s\S]*清单入口/);
   assert.equal(r.advanced[0],true); assert.equal(r.advanced[1],'alist'); assert.deepEqual(r.collapsed,[false,'auto']);
   assert.deepEqual([r.website.title,r.website.buttons],['这个网址是普通网页，没法直接列出文件',['保存为网站']]); assert.match(r.website.fix,/保存为网站/);
   assert.deepEqual([r.network.title,r.network.buttons],['连不上服务器',['重试']]); assert.match(r.network.fix,/检查网址或网络，或者稍后重试/);
   assert.deepEqual([r.login.title,r.login.buttons],['这个地址需要登录',['切到用户名和密码']]);
   assert.deepEqual(r.loginShown,['basic',true]);
   for (const e of [r.website,r.network,r.login]) assert.doesNotMatch(e.title + e.fix,/服务器和所选类型不符/);
-  assert.deepEqual(r.afterConsent,[true,2,'识别为：files-a.invalid（常用下载站）'],'the notice is asked, then the same test runs again and names the site');
+  assert.deepEqual(r.afterConsent,[true,2,'识别为：files-a.invalid（清单入口）'],'the notice is asked, then the same test runs again and names the site');
   assert.equal(r.sitesButton,'add','saving a website stays in the form pending confirmation');
 });

@@ -169,7 +169,7 @@ test('成为小说家吧作品：等待页有书名和两步进度、能取消�
   await run('document.querySelector(".nw-item [data-nw-work]").click(); return true;');
   await until('Boolean(document.querySelector("[data-nw-retry]"))');
   assert.deepEqual(await run(`return [...document.querySelectorAll('.nw-steps li')].map(step => step.dataset.state);`), ['failed', 'wait']);
-  assert.match(await run('return document.querySelector(".nw-hero").textContent;'), /连不上书源[\s\S]*测试连接/);
+  assert.match(await run('return document.querySelector(".nw-hero").textContent;'), /连不上来源[\s\S]*测试连接/);
   await shot('after-failed');
   await run('window.failToc = false; document.querySelector("[data-nw-retry]").click(); return true;');
   await until('Boolean(document.querySelector(".nw-pair[data-paired]"))');
@@ -208,7 +208,7 @@ test('成为小说家吧作品：等待页有书名和两步进度、能取消�
       buttons: [...dialog.querySelectorAll('.nv-import-actions button')].map(button => button.textContent), iframes: dialog.querySelectorAll('iframe, webview').length };`),
   { kicker: '中文版 · 验证', image: true, input: true, refresh: '换一张', buttons: ['取消', '确定'], iframes: 0 });
   assert.deepEqual(await run('return verifyCalls;'), [{ operation: 'open', url: 'https://www.novels-a.invalid/author/x.html', proxy: 'http://127.0.0.1:7890' }],
-    '后台走书源代理碰到的验证页，隐藏窗口也走同一个代理');
+    '后台走来源代理碰到的验证页，隐藏窗口也走同一个代理');
   await shot('after-captcha');
   await run('document.querySelector("[data-captcha-refresh]").click(); return true;');
   await until('verifyCalls.length === 2 && Boolean(document.querySelector(".nv-captcha-input"))');

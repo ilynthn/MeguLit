@@ -47,7 +47,7 @@ test('手填索引通过原搜索接口返回结果，移除后停止请求',asy
   t.mock.method(remote,'client',cfg=>({stream:async(url,opts)=>{
     sent.push([url,opts.payload]);return {ok:true,body:[Buffer.from('data: {"total":1}\ndata: {"result":{"name":"A","tags":[],"items":[{"name":"Example","url":"https://shelf.invalid/123"}]},"done":true}\n')]};
   }}));
-  const save={operation:'save',protocol:'searchgal',address:'https://catalog.invalid/sub/'};
+  const save={operation:'save',protocol:'aggregate',address:'https://catalog.invalid/sub/'};
   await assert.rejects(app.handle(save),/HOSTED_CONSENT/);
   await app.handle({operation:'sites_consent',accepted:true});
   const {id}=await app.handle(save);

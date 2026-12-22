@@ -61,7 +61,7 @@ test('各种格式的整本汉化读出来是同样的三话：TXT 的各种编�
   assert.equal((await readTranslation([path.join(dir, '整本.epub')])).title, '整本', '没写书名的用文件名');
 });
 
-test('下载站留在文件里的东西不算正文：出处声明、网址、录入署名、站点导航、翻页条', async t => {
+test('网站留在文件里的东西不算正文：出处声明、网址、录入署名、站点导航、翻页条', async t => {
   const dir = tempRoot(t);
   const book = await readTranslation([put(dir, 'book.txt', sample.gbk(sample.wholeText()))]);
   const all = book.chapters.flatMap(chapter => chapter.blocks.map(block => block.text)).join('\n');

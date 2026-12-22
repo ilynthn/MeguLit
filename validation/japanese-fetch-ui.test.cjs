@@ -3,7 +3,7 @@
 /* 自动获取日文数据 (2026-12-12): the 换成日文 window's card for a release without Japanese, and the six-step window behind it:
    找 lists every source with its own status, 选 preselects the only trusted candidate, 下载与校验 shows the shared progress row,
    预览 says what changes and that saves are not touched, nothing is written before 备份并换成日文, 结果 offers start and undo.
-   When nothing is found the download sites are buttons (third-party notice first) and the work can be requested. */
+   When nothing is found the list entries are buttons (local list notice first) and the work can be requested. */
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const { startWeb, startEdge } = require('./library-views-perf.cjs');
 const edge = [process.env.MEGULIT_EDGE, ...['ProgramFiles(x86)','ProgramFiles'].map(v => path.join(process.env[v] || '', 'Microsoft/Edge/Application/msedge.exe'))].some(p => p && fs.existsSync(p));

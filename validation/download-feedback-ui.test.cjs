@@ -62,7 +62,7 @@ test('A25: grouped download rows show the parsed local tags, not guesses', { ski
     siteResults(host, { locale:'zh', query:()=>'', onChoose:()=>{} }).add([{ name:'Source', items }]);
     return [...host.querySelectorAll('.ag-body > .ag-items .ag-item')].map(row => [...row.querySelectorAll('.ag-label')].map(tag => tag.textContent));
   }, files);
-  assert.deepEqual(tags, [['熟肉','2010','Windows','v1.1'],[],[]], 'the parsed release chips appear even in site-group view');
+  assert.deepEqual(tags, [['中文版','2010','Windows','v1.1'],[],[]], 'the parsed release chips appear even in site-group view');
 });
 
 test('A29: the site list shows names first; preconfigured native entries stay in the download browser', { skip:!hasEdge }, async t => {
@@ -273,7 +273,7 @@ test('撤回授权后，已保存的个人连接在重新搜索前先请求确�
   const app=new RemoteGames(root,{crypt:()=> 'fixture'});
   app.sources={...app.sources,search:''};
   await app.handle({operation:'sites_consent',accepted:true});
-  await app.handle({operation:'save',protocol:'searchgal',address:'https://catalog.invalid/'});
+  await app.handle({operation:'save',protocol:'aggregate',address:'https://catalog.invalid/'});
   await app.handle({operation:'sites_consent',accepted:false});
   const evaluate=await page(t,['/app.css','/remote-connections.css','/remote-games.css']);
   const result=await evaluate(async ({sites,list})=>{

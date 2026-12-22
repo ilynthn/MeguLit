@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 require('./helpers/source-fixture.cjs');
-/* 2026-12-14 店主：「为啥点了乙女之后跳转到外部浏览器了」。常用下载站和聚合搜索的网页一律在 MeguLit 自己的窗口里打开（无地址栏的
+/* 清单入口和聚合搜索的网页一律在 MeguLit 自己的窗口里打开（无地址栏的
    app 窗口，标题写站名），从不交给系统浏览器；能按规则读的站（作品来源清单里的规则）像 files-a 一样在游戏库里逐级浏览，下载时由
    MeguLit 接管窗口里的下载、解压入库。
    第一部分用一个假 Chromium（走 CDP 管道）代替真浏览器，断言点按钮后谁被启动了；第二部分用真 Edge（无头）读一个本机的
@@ -29,7 +29,7 @@ function service(t) {
   return { games, edge, spawned };
 }
 
-test('常用下载站：点规则读不了的站（乙女游戏 board-e 之外的站同理）在 MeguLit 的窗口里打开，不启动系统浏览器', async t => {
+test('清单入口：点规则读不了的站（乙女游戏 board-e 之外的站同理）在 MeguLit 的窗口里打开，不启动系统浏览器', async t => {
   const { games, edge, spawned } = service(t);
   await games.handle({ operation:'sites_consent', accepted:true });
   const result = await games.handle({ operation:'site_open', site:'review-r', host:'review.invalid' });
@@ -54,9 +54,9 @@ test('聚合搜索结果的「打开网页」也在同一个 MeguLit 窗口里�
   assert.equal(spawned.length, 0);
   await games.handle({ operation:'sites_consent', accepted:true });
   await assert.rejects(games.handle({ operation:'site_page', url:'file:///C:/Windows/win.ini' }), /HOSTED_ADDRESS/);
-  await games.handle({ operation:'site_page', url:'https://www.ymgal.games/GA1' });
+  await games.handle({ operation:'site_page', url:'https://www.catalog-g.invalid/GA1' });
   assert.ok(spawned.every(p => p.binary === edge), 'only MeguLit’s window');
-  assert.deepEqual(spawned.flatMap(p => p.navigated), ['https://www.ymgal.games/GA1']);
+  assert.deepEqual(spawned.flatMap(p => p.navigated), ['https://www.catalog-g.invalid/GA1']);
 });
 
 test('聚合搜索结果是能按规则读的站上的作品时，在游戏库里打开那部作品的目录，不开任何窗口', async t => {
@@ -83,9 +83,9 @@ function kunSite(t) {
   const works = [['0a1b2c3d', 'ペット探偵Y\u2019s'], ['1b2c3d4e', '海之声']];
   // like board-c, the site lists the most recently touched resource first: every visit shows them the other way round
   const cards = [
-    `<div class="card"><div><span>PC游戏</span><span>生肉</span><span>日本語</span></div>
-      <div><p>[PC-JP]ペット探偵Y's</p><div><span>发布者</span><div class="links" data-pan="/s/Kf3Share" data-code="abcd"></div><button aria-label="下载 Galgame 资源">↓</button></div></div></div>`,
-    `<div class="card"><div><span>简体中文</span></div><div><h3>【汉化】宠物侦探</h3><div class="links" data-pan="s2" data-code="wxyz"></div><button aria-label="下载 Galgame 资源">↓</button></div></div>`];
+    `<div class="card"><div><span>PC游戏</span><span>日文</span><span>日本語</span></div>
+      <div><p>[PC-JP]ペット探偵Y's</p><div><span>发布者</span><div class="links" data-pan="/s/Kf3Share" data-code="abcd"></div><button aria-label="下载这一条">↓</button></div></div></div>`,
+    `<div class="card"><div><span>简体中文</span></div><div><h3>【汉化】宠物侦探</h3><div class="links" data-pan="s2" data-code="wxyz"></div><button aria-label="下载这一条">↓</button></div></div>`];
   let visits = 0;
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
@@ -124,11 +124,11 @@ function kunSite(t) {
   }));
 }
 
-test('按规则读站：作品列表、资源条目（站点写的名字和生肉/汉化标签）、站内搜索；网盘文件原生列出、不开窗口直接下载，读不了的网盘才在窗口里下载，都由 MeguLit 接管并解压', { skip:!edgeBinary }, async t => {
+test('按规则读站：作品列表、资源条目（站点写的名字和日文原版/汉化标签）、站内搜索；网盘文件原生列出、不开窗口直接下载，读不了的网盘才在窗口里下载，都由 MeguLit 接管并解压', { skip:!edgeBinary }, async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'site-browser-live-')), origin = await kunSite(t);
   const { SiteBrowser } = require('../services/browser/site-browser.cjs');
   const { startBrowser } = require('../services/browser/session.cjs');
-  const rules = require('../services/remote-games/site-rules.cjs');
+  const rules = require('../services/remote-games/site-rules.cjs'), { ORIGINAL_TAG } = require('../services/site-packs.cjs');
   const { Downloads } = require('../services/remote-games/downloads.cjs');
   const destination = path.join(root, 'games');
   // the test never shows a window on the desktop: the "window" runs headless too, the user's click is a page script. A local
@@ -148,7 +148,7 @@ test('按规则读站：作品列表、资源条目（站点写的名字和生�
   assert.deepEqual((await all(source.list('/'))).map(r => [r.path, r.name, r.dir]), [['/0a1b2c3d', 'ペット探偵Y’s', true], ['/1b2c3d4e', '海之声', true]]);
   const resources = await all(source.list('/0a1b2c3d'));
   assert.deepEqual(resources.map(r => [r.name, r.tags, r.dir]),
-    [["[PC-JP]ペット探偵Y's", [{ kind:'raw' }], true], ['【汉化】宠物侦探', [{ kind:'translated' }], true]], 'a resource is a folder: what its drive holds');
+    [["[PC-JP]ペット探偵Y's", [{ kind:ORIGINAL_TAG }], true], ['【汉化】宠物侦探', [{ kind:'translated' }], true]], 'a resource is a folder: what its drive holds');
   for (const r of resources) assert.match(r.path, /^\/0a1b2c3d\/[0-9a-f]{8}$/, 'a resource is known by what it is, not where it sits');
   const again = await all(source.list('/0a1b2c3d'));
   assert.deepEqual(again.map(r => r.path), resources.map(r => r.path).reverse(), 'the site turned the list round; the keys went with the resources');
