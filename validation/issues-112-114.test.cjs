@@ -9,7 +9,10 @@ test('#112: a speech request that never answers fails with a clear message inste
  await assert.rejects(speakWithin(()=>{},()=>new Promise(()=>{}),{startMs:20,synthMs:20}),/语音合成超时/);
  const runtime=fs.readFileSync(path.join(root,'services/runtime.cjs'),'utf8');
  assert.match(runtime,/case 'kana_speak'[\s\S]*?SPEECH_SYNTH_MS/);assert.match(runtime,/case 'speech_preview'[^\n]*speakWithin/);
- assert.match(fs.readFileSync(path.join(root,'web/kana/kana.js'),'utf8'),/toast\('AI 发音不可用：'/);
+ /* the kana page says so in the interface language: the words come from web/kana/i18n.js since the sub-pages got English and Japanese */
+ assert.match(fs.readFileSync(path.join(root,'web/kana/kana.js'),'utf8'),/toast\(tr\('common'\)\.aiVoiceDown\+/);
+ const {STRINGS}=await import(require('node:url').pathToFileURL(path.join(root,'web/kana/i18n.js')).href);
+ assert.deepEqual(Object.fromEntries(Object.entries(STRINGS).map(([l,s])=>[l,s.common.aiVoiceDown])),{zh:'AI 发音不可用：',en:'AI voice unavailable: ',ja:'AI 音声を使えません：'});
 });
 test('#113: the bound game window is brought back on bind, unbind and exit',()=>{
  const cs=fs.readFileSync(path.join(root,'native/GalWindowBridge.cs'),'utf8');
