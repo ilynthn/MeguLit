@@ -22,8 +22,10 @@
      BAD_PATH       文件名不是包内的相对路径（..、盘符、反斜杠、绝对路径）
      MISSING_FILE / UNLISTED_FILE / FILE_CHANGED   文件缺了、多了、大小或哈希不符
      ENTRY          入口不按约定导出、启用时出错，或交回的读取器不合格式
-     SUPERSEDED     同名组件里版本不是最高的那几个（旧版放在前面也盖不住新版）
+     SUPERSEDED     同名组件里比启用的那个版本低的（旧版放在前面也盖不住新版）。同名的从最高版本试起，
+                    启用出错的记它自己的原因，再试低一版，所以新版坏了旧版照用
      LIMIT          校验通过的组件超过 16 个，多出来的不用
+     FOLDERS        data/site-code 下的文件夹超过 256 个，只看按名字排在前面的 256 个（记在文件夹本身名下，file 是 'site-code'）
    另有不拒收的提示 DUPLICATE：这个组件的某个读取器，排在前面的组件已经提供了，用前面那个。
    校验用的是读进内存的那份字节，编译的也是同一份：校验之后再改磁盘上的文件不影响这次运行。
    所有组件先全部校验完，才开始运行其中任何一个的代码。
@@ -209,39 +211,46 @@ function activate(name, manifest, files) {
 }
 
 /* every pack in the user's data folder. All of them are verified before the code of any one runs, so nothing a pack does
-   can touch the check of another. Then, in folder name order: of packs with the same name only the highest version is
-   used, and an id an earlier pack already provides is kept from the earlier one and named in problems. A pack that fails
-   is left out whole and named in problems; a folder without a manifest takes no place among the MAX_PACKS. */
+   can touch the check of another. Then, name by name in the folder order of each name's highest version: of packs with
+   the same name the highest version that starts is used (one that fails to start is named in problems and the next lower
+   one is tried), and an id an earlier pack already provides is kept from the earlier one and named in problems. A pack
+   that fails is left out whole and named in problems; a folder without a manifest takes no place among the MAX_PACKS.
+   Only the first MAX_FOLDERS folders are looked at; when there are more, problems says so under the folder itself. */
 function read(root, { keys = defaultKeys() } = {}) {
   const dir = folder(root), loaded = [], problems = [], verified = [];
   const registry = { books: new Map(), indexes: new Map(), partner: null, noise: [] };
   const problem = (name, reason) => problems.push({ file: 'site-code/' + name, error: 'SITE_CODE ' + reason });
   const failed = (name, error) => problem(name, error instanceof Refused ? error.message : error.code || 'READ');
   let names = [];
-  try { names = fs.readdirSync(dir, { withFileTypes: true }).filter(e => e.isDirectory() || e.isSymbolicLink()).map(e => e.name).sort().slice(0, MAX_FOLDERS); }
+  try { names = fs.readdirSync(dir, { withFileTypes: true }).filter(e => e.isDirectory() || e.isSymbolicLink()).map(e => e.name).sort(); }
   catch (error) { if (error.code !== 'ENOENT') problems.push({ file: 'site-code', error: 'SITE_CODE ' + (error.code || 'READ') }); }
+  if (names.length > MAX_FOLDERS) { problems.push({ file: 'site-code', error: 'SITE_CODE FOLDERS' }); names = names.slice(0, MAX_FOLDERS); }
   for (const name of names) {
     try { verified.push({ name, ...verify(path.join(dir, name), keys) }); } catch (error) { failed(name, error); }
   }
-  const latest = new Map();
-  for (const pack of verified) {
-    const best = latest.get(pack.manifest.name);
-    if (!best || newer(pack.manifest.version, best.manifest.version) > 0) latest.set(pack.manifest.name, pack);
-  }
-  const chosen = verified.filter(pack => latest.get(pack.manifest.name) === pack || void problem(pack.name, 'SUPERSEDED'));
-  for (const pack of chosen.slice(MAX_PACKS)) problem(pack.name, 'LIMIT');
-  for (const { name, manifest, files } of chosen.slice(0, MAX_PACKS)) {
-    try {
-      const readers = activate(name, manifest, files);
-      let taken = Boolean(readers.partner && registry.partner);
-      for (const kind of KINDS) for (const [id, reader] of Object.entries(readers[kind] || {})) {
-        if (registry[kind].has(id)) taken = true; else registry[kind].set(id, reader);
-      }
-      registry.partner ||= readers.partner || null;
-      registry.noise.push(...(readers.noise || []));
-      loaded.push({ name, title: manifest.name, version: manifest.version, api: manifest.api });
-      if (taken) problem(name, 'DUPLICATE');
-    } catch (error) { failed(name, error); }
+  /* the packs of one name, highest version first (the same version twice: folder order, the sort is stable) */
+  const sameName = new Map();
+  for (const pack of verified) sameName.set(pack.manifest.name, [...(sameName.get(pack.manifest.name) || []), pack]);
+  const lists = [...sameName.values()].map(list => list.sort((a, b) => newer(b.manifest.version, a.manifest.version)))
+    .sort((a, b) => a[0].name < b[0].name ? -1 : 1);
+  for (const [first, ...lower] of lists.slice(MAX_PACKS)) { problem(first.name, 'LIMIT'); for (const pack of lower) problem(pack.name, 'SUPERSEDED'); }
+  for (const list of lists.slice(0, MAX_PACKS)) {
+    let used = false;
+    for (const { name, manifest, files } of list) {
+      if (used) { problem(name, 'SUPERSEDED'); continue; }
+      try {
+        const readers = activate(name, manifest, files);
+        let taken = Boolean(readers.partner && registry.partner);
+        for (const kind of KINDS) for (const [id, reader] of Object.entries(readers[kind] || {})) {
+          if (registry[kind].has(id)) taken = true; else registry[kind].set(id, reader);
+        }
+        registry.partner ||= readers.partner || null;
+        registry.noise.push(...(readers.noise || []));
+        loaded.push({ name, title: manifest.name, version: manifest.version, api: manifest.api });
+        if (taken) problem(name, 'DUPLICATE');
+        used = true;
+      } catch (error) { failed(name, error); }
+    }
   }
   problems.sort((a, b) => a.file < b.file ? -1 : a.file > b.file ? 1 : 0);
   for (const p of problems) console.warn('[site-code] ignored ' + p.file + ': ' + p.error);
