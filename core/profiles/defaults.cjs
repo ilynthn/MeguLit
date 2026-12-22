@@ -131,6 +131,10 @@ module.exports={
      (native/HookBridge.cs FirstGlyphLine), and a short quoted first line (『ねえ』) can be auto-selected.
      false = the kernel: lines are handled at once, no sibling is preferred, the first line needs four kana or kanji */
   firstGlyphSiblings:false,
+  /* 2026-12-23 (euphoria, no seed: the opening line 「――…………………。」 has no kana, its stream was chosen at the second line and the
+     first stayed the game's): with no stream chosen yet, a line of a stream that writes back chooses it when it ends as a sentence
+     and holds no Latin letter, digit or sign, whatever else it is made of (HookBridge FirstSentence). false = a first line needs kana. */
+  firstSentence:false,
   /* 2026-12-14 (沙耶の唄 with its Japanese files back: the bridge picked the stream that carries only the font name 「ＭＳ Ｐゴシック」)
      true = a stream whose thread samples are two different lines of the running script takes the selection from one that never
      gave a script line (core/hook-native.cjs scriptStreamPick); a stream the player chose stays.

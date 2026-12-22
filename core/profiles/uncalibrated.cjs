@@ -7,6 +7,6 @@
    The rule these keys serve: the reader shows the sentence the game is drawing on its window right now, inside that window, where the
    game's own text is; when it cannot tell, the game is left as it is. */
 module.exports={
- source:{drawnOnly:true},
+ source:{drawnOnly:true,firstSentence:true},
  placement:{insideClient:true},
 };

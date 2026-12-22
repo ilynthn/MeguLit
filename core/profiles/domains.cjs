@@ -59,6 +59,7 @@ const DOMAINS={
  'source.stripCodes':{regexList:{max:16,chars:100}},
  'source.embedGlyphPieces':{regexList:{max:8,chars:100},layer:'game'},
  'source.firstGlyphSiblings':{bool:true},
+ 'source.firstSentence':{bool:true,layer:'game'},
  'source.scriptStreamPick':{bool:true,layer:'game'},
  'source.siglusDbsNameColumn':{number:[0,2147483647],nullable:true,int:true,layer:'version'},
  'source.versionMatch':{enum:['exe','prints']},

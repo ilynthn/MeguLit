@@ -364,7 +364,7 @@
    else if(Object.hasOwn(m,'hookDialogueMetrics'))dialogueMetrics=m.hookDialogueMetrics;
    if(m.type==='gameClosed'||m.hookSource===null){notice=false;tall=false;line='';reset();}
    /* a new line starts its translation at the top */
-   if(typeof m.hookSource==='string'&&m.hookSource!==line){line=m.hookSource;tall=false;reset();notice=false;for(const n of d.querySelectorAll('.sentence-window .megulit-cn-output,.sentence-window .megulit-cn-row'))if(n.scrollTop)n.scrollTop=0;}
+   if(typeof m.hookSource==='string'&&m.hookSource!==line){line=m.hookSource;reset();notice=false;tall=false;for(const n of d.querySelectorAll('.sentence-window .megulit-cn-output,.sentence-window .megulit-cn-row'))if(n.scrollTop)n.scrollTop=0;}
    if(typeof m.hookSource==='string'&&typeof m.hookSourceOrigin==='string'){
     const next=m.hookSourceOrigin==='ocr'&&line.includes('\n');
     if(next!==notice){notice=next;reset();}
