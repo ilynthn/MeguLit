@@ -8,6 +8,8 @@
    stand-in KAG message layer and name layer: no game, no DLL. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),Module=require('node:module'),vm=require('node:vm');
 const TP=require('../core/text-paths.cjs'),ED=require('../core/engine-draw.cjs'),Profiles=require('../core/profiles/index.cjs');
+/* a game with a seed of its own: the kernel and the engine diff, without the engine file's advice for a game nobody calibrated */
+const {seeded}=require('./helpers/kirikiri-seeded.cjs');
 const file=path.join(__dirname,'engine-draw-krkr.test.cjs'),source=fs.readFileSync(file,'utf8'),rig=new Module(file,module);
 rig.filename=file;rig.paths=Module._nodeModulePaths(path.dirname(file));rig._compile(source.slice(0,source.indexOf("test('"))+'\nmodule.exports={harness,toJs,script};',file);
 const {harness,toJs,script}=rig.exports;
@@ -41,13 +43,13 @@ function stage({ctl}){
 }
 
 test('the key reaches the control file as #hidename; the default profile writes nothing of it',()=>{
- const on=ED.settings(Profiles.apply(Profiles.profileFor({engine:'kirikiri'}),{draw:{hideNames:true}},'test'));
+ const on=ED.settings(Profiles.apply(seeded(),{draw:{hideNames:true}},'test'));
  assert.equal(on.hideNames,true);assert.match(ED.krkrControlText(on,new Map()),/\r\n#hidename\r\n/);
- const off=ED.settings(Profiles.profileFor({engine:'kirikiri'}));
- assert.equal(Profiles.get(Profiles.profileFor({engine:'kirikiri'}),'draw.hideNames',null),false,'kernel default: the game keeps drawing the name');
+ const off=ED.settings(seeded());
+ assert.equal(Profiles.get(seeded(),'draw.hideNames',null),false,'kernel default: the game keeps drawing the name');
  assert.ok(!('hideNames' in off));assert.doesNotMatch(ED.krkrControlText(off,new Map()),/hidename/);
  /* a game that only hides its names still gets its control file */
- const writes=[];new ED.EngineDraw({profile:Profiles.apply(Profiles.profileFor({engine:'kirikiri'}),{draw:{hideNames:true}},'test'),transport:{write:c=>writes.push(c),stop(){writes.push('stop');}}});
+ const writes=[];new ED.EngineDraw({profile:Profiles.apply(seeded(),{draw:{hideNames:true}},'test'),transport:{write:c=>writes.push(c),stop(){writes.push('stop');}}});
  assert.equal(writes.length,1);assert.equal(writes[0].hideNames,true);
 });
 

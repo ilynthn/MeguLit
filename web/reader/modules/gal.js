@@ -439,6 +439,17 @@
         const bottom = Math.min(high, Math.max(low + font * scaleY, boxTop - lift * scaleY));
         lift = (boxTop - bottom) / scaleY;
       }
+      /* 2026-12-22 (TRUE REMEMBRANCE: 20 px text on 28 px rows, the readings of a row were printed over the row above): on the
+         game's own places the rows cannot move, so a reading takes the room the game left between the two rows. The row above
+         can belong to an earlier sentence of the page. draw.placedRubyFit: only for a game whose profile asks for it. */
+      if (placed && window.MeguLitProfile?.get?.('draw.placedRubyFit', false) === true) {
+        const own = previous ? previous.bottom : -Infinity, above = Math.max(own, bridge.placedRowAbove?.(glyph.top, glyph.height) ?? -Infinity);
+        const slack = glyph.height * .04, low = above - slack + Math.max(1, strokeGap), high = glyph.top + slack;
+        if (Number.isFinite(above) && boxTop - (lift + font) * scaleY < low) {
+          font = Math.max(6, Math.min(font, (high - low) / scaleY));
+          lift = (boxTop - Math.min(high, low + font * scaleY)) / scaleY;
+        }
+      }
       /* E396 (群友: 按行微调 X) this row's own horizontal offset, added to the global X */
       const rowX=(Number(String(preferences.rubyRowOffsetsX||'').split(',')[rowIndex])||0)*(parseFloat(root.getPropertyValue('--megulit-ruby-unit'))||1);
       node.style.setProperty('--megulit-ruby-row-x',rowX+'px');

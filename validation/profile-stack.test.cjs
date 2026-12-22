@@ -25,6 +25,45 @@ test('layers stack in one order, the local step-down last; a layer with a bad ke
  assert.ok(Profiles.matchScore({match:{exeSha256:[HASH]}},{exe:'D:/x/renamed.exe',exeSha256:HASH}).score>=10,'a repo game file may name its versions by hash');
 });
 
+/* 2026-12-22 `uncalibrated` in core/profiles/engines/<engine>.cjs: what the engine file advises for a game nobody calibrated. It is a
+   layer of its own right over the engine diff, so a seed, a downloaded or local diff and the player's switches all win over it. */
+test('engine-uncalibrated: only a game nobody calibrated gets the advice; a game with a seed of any status, a seed version, a relay diff, and every other engine run as before',()=>{
+ const D=require('../core/profiles/defaults.cjs'),advice=require('../core/profiles/engines/kirikiri.cjs').uncalibrated,keys=Domains.leaves(advice);
+ const has=p=>p.layers.split('+').includes('engine-uncalibrated');
+ assert.ok(keys.length>0);
+ for(const k of keys){assert.equal(Profiles.get(advice,k,null),true,k);assert.equal(Profiles.get(D,k,null),false,k+': left out, the kernel keeps the old behaviour');}
+ const bare=Profiles.profileFor({engine:'kirikiri',exe:'D:/g/Unknown.exe'});
+ assert.equal(bare.layers,'core+engine+engine-uncalibrated');for(const k of keys)assert.equal(Profiles.get(bare,k,null),true,k);
+ /* a seed of its own: none of it, unless that seed sets a key itself */
+ for(const exe of ['D:/g/SenrenBanka.exe','D:/g/fata_jp.exe']){
+  const p=Profiles.profileFor({engine:'KiriKiri',exe});assert.match(p.seedStatus,/^(verified|owner-ok)$/,exe);assert.equal(has(p),false,exe+' '+p.layers);
+  for(const k of keys)if(!Object.hasOwn(p.application.values,k))assert.equal(Profiles.get(p,k,null),false,exe+' '+k);
+ }
+ /* a skeleton seed pins what its build was measured with: it is calibrated, the advice stays out */
+ const skeletons=Profiles.games().filter(g=>g.seed&&g.status==='skeleton'&&Profiles.engineId(g.engine)==='kirikiri'&&g.match?.exeSha256?.[0]&&g.match?.exe?.[0]);
+ assert.ok(skeletons.length,'KiriKiri skeleton seeds in The Seed');
+ for(const g of skeletons){const p=Profiles.profileFor({engine:'kirikiri',exe:'D:/g/'+g.match.exe[0],exeSha256:g.match.exeSha256[0]});assert.ok(p.seedStatus,g.key);assert.equal(has(p),false,g.key+' '+p.layers);}
+ /* a seed version file that names the exe, though no game file matched it */
+ const version=[...require('../core/profiles/seed.cjs').seeds().versions.keys()][0];assert.ok(version);
+ assert.equal(has(Profiles.profileFor({engine:'kirikiri',exe:'D:/g/renamed.exe',exeSha256:version,title:'x'})),false,'seed version');
+ /* a diff somebody made for this game, from the relay or verified here by a build before the advice */
+ for(const field of ['sharedGame','shared','officialGame','official','verifiedLocal'])
+  assert.equal(has(Profiles.profileFor({engine:'kirikiri',exe:'D:/g/Unknown.exe',[field]:{page:{holdMs:5}}})),false,field);
+ /* a calibration verified here that was measured over the advice (its record's base) stays over it: else the second play of a game
+    no seed knows lost its in-place display (validation/uncalibrated-calibration.test.cjs) */
+ assert.equal(Profiles.profileFor({engine:'kirikiri',exe:'D:/g/Unknown.exe',verifiedLocal:{page:{holdMs:5}},verifiedLocalBase:'engine-uncalibrated'}).layers,'core+engine+engine-uncalibrated+verified-local');
+ /* a relay diff left out for a bad key says nothing about this game */
+ assert.equal(has(Profiles.profileFor({engine:'kirikiri',exe:'D:/g/Unknown.exe',official:{page:{bogus:1}}})),true,'rejected official');
+ /* this PC's first-play calibration and the player's switches are made over the advice and stay over it */
+ assert.equal(Profiles.profileFor({engine:'kirikiri',exe:'D:/g/Unknown.exe',auto:{page:{holdMs:5}}}).layers,'core+engine+engine-uncalibrated+auto');
+ /* engines whose file gives no advice have no such layer */
+ for(const file of fs.readdirSync(Profiles.ENGINE_DIR).filter(f=>f.endsWith('.cjs'))){const e=require(path.join(Profiles.ENGINE_DIR,file));assert.equal(has(Profiles.profileFor({engine:e.engine,exe:'D:/g/Unknown.exe'})),!!e.uncalibrated,e.engine);}
+ assert.equal(has(Profiles.profileFor({})),false);
+ /* any later layer wins, key by key */
+ const mine=Profiles.profileFor({engine:'kirikiri',exe:'D:/g/Unknown.exe',user:{hide:{giveBack:false}}});
+ assert.equal(mine.layers,'core+engine+engine-uncalibrated+user');assert.equal(mine.hide.giveBack,false);assert.equal(mine.hide.engineAlone,true);
+});
+
 test('self-check-live hands the four outside layers to profileFor from the stored record and the relay answer',()=>{
  const {inputOf}=require('../services/self-check-live.cjs');const K=HASH;
  const a=inputOf({key:K,input:{exe:'a.exe'},stored:{source:'calibration',settings:{page:{holdMs:2}}},shared:{version:{source:'official',settings:{page:{holdMs:3}}},game:null}});

@@ -4,7 +4,7 @@
    rpg_core.js / rpg_windows.js it touches (Bitmap, Window_Base, Window_Message's text loop, command windows, a scene). No
    game, no browser. */
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
-const defaultDraw={roles:false,advhdInput:false,cmvsInput:false,majiroMessage:false,majiroName:false,majiroChoice:false,majiroBacklog:false,cmvsMessage:false,cmvsName:false,cmvsChoice:false,cmvsBacklog:false,cmvsChoiceText:null,softpalMessage:false,fvpInput:false,minoriInput:false,spikechunsoftInput:false,kemcoSprites:false,unityUiHide:false,unityNameHide:false,unityChoiceHide:false,unityBacklog:false,unityComponents:[],nscripterText:false,nscripterBody:false,nscripterChoice:false,nscripterBacklog:false,hideNames:false,krkrLinkHide:false,krkrBacklog:false,backlogSignal:false,webUiHide:false,webNameHide:false,webChoiceHide:false,rpgmBacklog:false,tyranoBacklog:false,embedAll:false,renpyNameHide:false,renpyChoiceHide:false,renpyBacklog:false,yurisMessage:false,yurisName:false,yurisChoice:false,yurisBacklog:false,realliveBacklog:false,yuzuTextTitles:[],yuzuNameTitles:[],yuzuChoiceTitles:[],yuzuGuestMethods:[],sourceHide:0,sourceHideProbe:false,engineTable:null,viaRoles:[],layerRoles:[],artemisBacklog:false,artRows:[],artPages:[],catalogFacingPages:false};
+const defaultDraw={roles:false,advhdInput:false,cmvsInput:false,majiroMessage:false,majiroName:false,majiroChoice:false,majiroBacklog:false,cmvsMessage:false,cmvsName:false,cmvsChoice:false,cmvsBacklog:false,cmvsChoiceText:null,softpalMessage:false,fvpInput:false,minoriInput:false,spikechunsoftInput:false,kemcoSprites:false,unityUiHide:false,unityNameHide:false,unityChoiceHide:false,unityBacklog:false,unityComponents:[],nscripterText:false,nscripterBody:false,nscripterChoice:false,nscripterBacklog:false,hideNames:false,krkrLinkHide:false,krkrBacklog:false,backlogSignal:false,engineWeight:false,placedRubyFit:false,krkrAnyPackage:false,krkrStdcall:false,webUiHide:false,webNameHide:false,webChoiceHide:false,rpgmBacklog:false,tyranoBacklog:false,embedAll:false,renpyNameHide:false,renpyChoiceHide:false,renpyBacklog:false,yurisMessage:false,yurisName:false,yurisChoice:false,yurisBacklog:false,realliveBacklog:false,yuzuTextTitles:[],yuzuNameTitles:[],yuzuChoiceTitles:[],yuzuGuestMethods:[],sourceHide:0,sourceHideProbe:false,engineTable:null,viaRoles:[],layerRoles:[],artemisBacklog:false,artRows:[],artPages:[],catalogFacingPages:false};
 const {RPGM_SCRIPT}=require('../core/text-paths-rpgm.cjs'),W=require('../core/text-paths-web.cjs'),TP=require('../core/text-paths.cjs');
 
 const STANDIN=String.raw`
@@ -130,7 +130,7 @@ test('web path wiring: the RPG Maker reader rides along; an old draw.embed never
  assert.deepEqual(received,[{roles:true}],'only roles reach the game page (embed / zh are never sent), once across reader layout changes');
  assert.equal(p.drawEmbed,undefined);
  const prof=require('../core/profiles/index.cjs');assert.deepEqual(prof.profileFor({engine:'RPG Maker MV/MZ'}).draw,defaultDraw,'RPG Maker canvas detection does not grant wrapper or embed permission');
- assert.deepEqual(prof.profileFor({engine:'KiriKiri'}).draw,defaultDraw);
+ assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seeded().draw,defaultDraw);
 });
 
 test('MZ: text drawn in buffered runs (flushTextState) still gives one box per character; rows use the window line height',()=>{
@@ -242,7 +242,9 @@ test('engine profiles enable only their declared draw permissions, including Uta
  const engines=fs.readdirSync(P.ENGINE_DIR).filter(f=>f.endsWith('.cjs')).map(f=>require(path.join(P.ENGINE_DIR,f)).engine);
  assert.ok(engines.includes('rpgmaker'));
  const utage={...expected,roles:true};
- const declared={utage};
+ /* KiriKiri: what the engine file advises for a game no seed knows (layer engine-uncalibrated); a game with a seed gets none of it */
+ const declared={utage,kirikiri:{...expected,backlogSignal:true,engineWeight:true,placedRubyFit:true,krkrAnyPackage:true,krkrStdcall:true},nscripter:{...expected,nscripterBody:true,nscripterChoice:true,placedRubyFit:true}};
+ assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seeded().draw,expected,'KiriKiri under a seed');
  for(const engine of engines)assert.deepEqual(P.profileFor({engine}).draw,declared[engine]||expected,engine);
  assert.deepEqual(P.profileFor({engine:'Unity (Utage)'}).draw,utage,'Utage enables role reporting only');
  for(const engine of ['Unity','Unity (Naninovel)'])assert.deepEqual(P.profileFor({engine}).draw,expected,engine+' must not inherit Utage role reporting');

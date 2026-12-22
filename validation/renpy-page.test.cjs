@@ -58,6 +58,8 @@ test('a hook line for the sentence (LunaHook\'s Python hook) is preferred and re
 test('switching engines resets the page state; unknown engines are not page engines',t=>{
  const f=fixture(t);
  assert.deepEqual([...PAGE_ENGINES].sort(),['krkr','ocr','renpy']);
+ /* the page route of a KiriKiri game with its own seed; a game nobody calibrated reads the drawn pieces instead (source.drawnPieces) */
+ require('./helpers/kirikiri-seeded.cjs').seedHook(f.hook);
  f.hook.pageLine({type:'hookEngineLine',engine:'krkr',phase:'begin',line:1,same:false,nvl:true,x0:0,y0:0,x1:0,y1:0,size:20,sw:1280,sh:720,count:0,text:''});
  f.feed(['ToMe_RENPY begin line=1 same=0 nvl=1 x0=10 y0=10 x1=10 y1=10 size=20 sw=1280 sh=720 n=0','ToMe_RENPY end line=1 same=0 nvl=1 x0=10 y0=10 x1=10 y1=10 size=20 sw=1280 sh=720 n=2 text=新頁']);
  assert.deepEqual(f.of('hookPage').map(p=>[p.engine,p.line]),[['krkr',1],['renpy',1],['renpy',2]],'line 1 of the new engine is not mistaken for the old engine\'s line 1');

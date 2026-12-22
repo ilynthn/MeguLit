@@ -110,8 +110,13 @@ function calibrate(recording,{thresholds={}}={}){const t={...DEFAULTS};for(const
 const changes=p=>(p.effectFrames!==null)+(p.filters!=='kernel');
 
 /* the stored record (also the upload payload, see docs/auto-profile.md) */
-function record({key,engine='',exe='',version='',source='calibration',result,gate=null}){return {schema:SCHEMA,key,engine:String(engine||''),exe:path.win32.basename(String(exe||'')).toLowerCase(),
- version:String(version||''),at:new Date().toISOString(),source,mode:result.mode,reason:result.reason||'',settings:cleanSettings(result.settings),score:result.score,candidates:result.candidates||[],gate};}
+/* base: the layer the measured run stood on (baseOf). Only 'engine-uncalibrated' is written: a calibration made over an engine file's
+   advice for an uncalibrated game (core/profiles/index.cjs) stays over that advice; a record without it (every record of a build before
+   the advice) keeps the old rule. Local only: the upload (diagnostic().profile) does not carry it. */
+function record({key,engine='',exe='',version='',source='calibration',result,gate=null,base=''}){return {schema:SCHEMA,key,engine:String(engine||''),exe:path.win32.basename(String(exe||'')).toLowerCase(),
+ version:String(version||''),at:new Date().toISOString(),source,mode:result.mode,reason:result.reason||'',settings:cleanSettings(result.settings),score:result.score,candidates:result.candidates||[],gate,...(base===UNCALIBRATED?{base}:{})};}
+const UNCALIBRATED='engine-uncalibrated';
+const baseOf=profile=>String(profile?.layers||'').split('+').includes(UNCALIBRATED)?UNCALIBRATED:'';
 /* a gate trip on a stored hide profile: the same record, stepped down to read mode, with the window that tripped */
 function stepDown(prev,{key,engine,exe,version,trip,window}){const base=prev||{settings:{}};return {schema:SCHEMA,key,engine:String(engine||base.engine||''),exe:path.win32.basename(String(exe||base.exe||'')).toLowerCase(),version:String(version||''),
  at:new Date().toISOString(),source:'gate',mode:'read',reason:trip.reason,settings:cleanSettings({...base.settings,calibrate:{...(base.settings?.calibrate||{}),hideMethod:'read'},hide:{...(base.settings?.hide||{}),textEffectsRead:true}}),
@@ -120,4 +125,4 @@ function stepDown(prev,{key,engine,exe,version,trip,window}){const base=prev||{s
 function diagnostic(rec,windows=[],pendingLines=null){if(!rec&&!windows.length&&pendingLines===null)return null;return {schema:SCHEMA,windowState:windows.length?'scored':pendingLines===null?'noWindowEvidence':'noClosedWindow',pendingLines,gameplayAcceptance:'unverified',profile:rec?{key:rec.key,engine:rec.engine,exe:rec.exe,version:rec.version,at:rec.at,source:rec.source,mode:rec.mode,reason:rec.reason,settings:rec.settings,score:rec.score,gate:rec.gate||null,candidates:(rec.candidates||[]).slice(0,4),...(rec.cold?{cold:rec.cold}:{})}:null,
  windows:windows.slice(-10).map(w=>({window:w.window,lines:w.lines,metrics:w.metrics,over:w.over,pass:w.pass,evidence:windowEvidence(w)}))};}
 function list(root){try{return fs.readdirSync(dir(root)).filter(f=>f.endsWith('.json')).map(f=>load(root,f.slice(0,-5))).filter(Boolean);}catch{return [];}}
-module.exports={SCHEMA,KEY,dir,keyFor,exeKey,exeKeySync,load,store,clear,list,candidates,predict,calibrate,calibrationAdmission,record,stepDown,diagnostic};
+module.exports={SCHEMA,KEY,dir,keyFor,exeKey,exeKeySync,load,store,clear,list,candidates,predict,calibrate,calibrationAdmission,record,baseOf,stepDown,diagnostic};

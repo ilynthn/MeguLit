@@ -52,6 +52,18 @@ const HOOK_BLOCKED_NOTICE={
 };
 const HOOK_RETRY_MAX=6,HOOK_ATTACH_GRACE_MS=45000,OCR_LINE_SETTLE_MS=500,OCR_LINE_MAX_BLOCKS=4,OCR_LINE_QUIET_MS=5000,OCR_LINE_REPEAT_MS=60000,OCR_LINE_STALE_MS=60000,OCR_LINE_HOLD_MS=6000,OCR_LINE_EMPTY_MS=1500;
 const OCR_NOTICE=Symbol('confirmed OCR notice');
+/* a run: one game process, its id and start time. Every fact and every profile is kept with the run its producer saw (the bridge's
+   for the engine it names, the reader's for the exe hash and the profiles it sets), so they meet whatever the order, and one run's
+   never counts for another. */
+const runOf=(pid,started)=>Number(pid)+'|'+String(started||'');
+const targetOf=t=>t?runOf(t.pid,t.started):'';
+/* what a run has learned about its game (HookNative runFact): engine, the engine the hook named; hash, the exe hash step's result
+   ('' when it failed) */
+const factsOf=(hook,run)=>hook.runFacts?.get(run)||{};
+/* settled: the bound game's profile, its engine known (the library's, or the one the hook named), and its exe hash step done: the
+   profile was made with its hash, or the step failed (no seed or calibration can know the game by its hash then) */
+function profileSettled(hook){const p=hook.profile,run=targetOf(hook.target),{hash}=factsOf(hook,run);if(!p||!run||hook.profileRun!==run)return false;
+ return !!p.engine&&p.engine!=='unknown'&&(hash===''||!!hash&&p.exeSha256===hash);}
 const SKIP_BURST_GAP_MS=300,SKIP_BURST_SETTLE_MS=400,SKIP_BURST_MAX_HOLD_MS=800;
 const QUOTE_OPEN='「『（(',QUOTE_CLOSE='」』）)';
 function splitSpeaker(raw,known){const s=String(raw||'');const t=s.replace(/^[\s　]+/,'');if(!t)return {name:'',text:s};
@@ -81,6 +93,15 @@ const PAGE_ENGINES=new Set(['krkr','renpy','ocr']);
 // The native hookSource event carries selected-thread dialogue and its history.
 const selectedHook = m => m?.type==='hookSource' && (!m.origin||m.origin==='live'||m.origin==='history');
 const SCRIPT_PAGE_ROW=Symbol('script page row');
+/* 2026-12-22 (TRUE REMEMBRANCE: 「…………」 and 「ガタン、」 stand in no row the offline script reader found, so the lines the game had just
+   drawn in its own message layer were dropped and the box stayed empty). A script read offline is never complete; a line the engine
+   reports drawing in its message layer is dialogue whether or not the script knows it. Text the script knows as a choice, a name or
+   a UI string is still refused. Only where the engine's own report is the line (source.drawnPieces): in every other game a line the
+   script does not know is refused as before, unless the selected stream carried it (a system message drawn in the message layer,
+   「セーブしました。」, is not dialogue there). */
+const DrawnPieces=require('./drawn-pieces.cjs');
+const ENGINE_DRAW=Symbol('drawn by the engine message layer');
+const drawnBody=(profile,authority)=>authority===ENGINE_DRAW&&Profiles.get(profile,'source.drawnPieces',false)===true;
 const MATCHED_WINDOW=Symbol('matched script window');
 /* E305 full-screen (NVL) games whose engine reports no line positions or page turns (魔法使いの夜 / WITCH ON THE HOLY NIGHT,
    HuneX, LunaHook typemoon): their lines go out as engine 'nvl', and the reader stacks each one under the last inside
@@ -140,7 +161,8 @@ class HookNative{
  trace(message){try{const file=path.join(this.logDir(),"hook-events.log");require("./log-sink.cjs").append(file,new Date().toISOString()+" "+message+"\n",{rotate:1048576});}catch{}/* 2026-11-21 the live self-check (services/self-check-live.cjs) reads every trace line */try{HookNative.traceTap?.(String(message));}catch{}}
  /* 2026-11-21 layered game profile (core/profiles): kernel <- engine diff <- game diff. Every per-engine / per-game branch of the
     kernel reads this.profile (never the program name); the reader gets the same object as hookState gameProfile. */
- setProfile(profile,input){if(!profile||typeof profile!=='object')return;const before=JSON.stringify(this.bridgeProfile());if(input!==undefined)this.profileInput=input&&typeof input==='object'?input:null;this.profile=require('./owner-tests.cjs').apply(profile,this.ownerTestGrant,{exe:this.profileInput?.exe,engine:profile.engine});this.sadisticPage=require('./sadistic-blood-layout.cjs').load(this.profileInput?.exe,this.profile.exeSha256);this.drawSync();this.trace(Profiles.traceLine(this.profile));
+ /* run: the game run it is for (runOf), from whoever made it; else the bound game's */
+ setProfile(profile,input,run){if(!profile||typeof profile!=='object')return;const before=JSON.stringify(this.bridgeProfile());if(input!==undefined)this.profileInput=input&&typeof input==='object'?input:null;this.profile=require('./owner-tests.cjs').apply(profile,this.ownerTestGrant,{exe:this.profileInput?.exe,engine:profile.engine});this.profileRun=run===undefined?targetOf(this.target):String(run);this.sadisticPage=require('./sadistic-blood-layout.cjs').load(this.profileInput?.exe,this.profile.exeSha256);this.drawSync();this.trace(Profiles.traceLine(this.profile));
   // Script measurements belong to the current session. A new game replaces this evidence even when it has no metrics.
   const folder=this.profileInput?.folder, reader=folder && Profiles.loadEngine(Profiles.engineId(profile.engine))?.dialogueMetrics;
   /* an engine whose hook places text rows in canvas pixels without saying the canvas reads it from the game's files (core/engine-text-rows.cjs) */
@@ -151,7 +173,8 @@ class HookNative{
   }
   this.notify({gameProfile:this.profile,hookDialogueMetrics:this.dialogueMetrics||null});
   /* HookBridge reads its profile at spawn from MEGULIT_PROFILE, then as a message (native/HookBridge.cs ApplyProfile). */
-  const now=this.bridgeProfile();if(this.process&&JSON.stringify(now)!==before)this.send({type:'profile',...now});}
+  const now=this.bridgeProfile();if(this.process&&JSON.stringify(now)!==before)this.send({type:'profile',...now});
+  this.catchUp(this.profileRun);}
  setOwnerTestGrant(token){const O=require('./owner-tests.cjs');if(token&&!O.identity(token,this.profileInput?.exe))return false;if(this.ownerTestGrant===token)return;require('./danganronpa-pc-source.cjs').clear(this);this.ownerTestCleanup?.();if(this.ownerTestGrant)O.revoke(this.ownerTestGrant);this.ownerTestGrant=token||null;if(!token)return;const target=this.target;if(!target||!O.bind(token,{pid:target.pid,birth:target.started})){O.revoke(token);this.ownerTestGrant=null;return;}this.ownerTestCleanup=O.onRevoke(token,()=>{this.ownerTestGrant=null;require('./danganronpa-pc-source.cjs').clear(this);this.profile=O.apply(this.profile,null,{});this.enabled=false;this.send({type:'disable',reason:'owner-test-revoked'});this.drawSync();});this.drawSync();}
  /* the part of the profile the bridge reads; keys left at null (kernel rule) are not sent */
  bridgeProfile(){const t=this.profile?.hide?.engineTrial||{},out={};for(const k of ['enabled','unconfirmedLines','clickMs','skipAside'])if(t[k]!==null&&t[k]!==undefined)out[k]=t[k];const profile={engineTrial:out};if(this.profile?.diagnostics?.gpuDrawProbe===false)profile.gpuDrawProbe=false;
@@ -164,6 +187,16 @@ class HookNative{
   if(this.profile?.engine==='cmvs'&&this.profile.hide?.gpuBodyRecheck===true)profile.gpuBodyRecheck=true;
   /* 2026-12-06 (WHITE ALBUM2) this game's text never goes through Windows glyph calls: no pass-through trial line (native/HookBridge.cs GlyphAllOk) */
   if(this.profile?.hide?.glyphTrial===false)profile.glyphTrial=false;
+  if(this.profile?.hide?.engineAlone===true)profile.engineAlone=true;
+  /* 2026-12-22 the bridge's own switches for a game nobody calibrated (core/profiles/defaults.cjs): off unless the profile turns them on */
+  if(this.profile?.hide?.engineResync===true)profile.engineResync=true;
+  if(this.profile?.source?.labelRecheck===true)profile.labelRecheck=true;
+  if(this.profile?.draw?.krkrAnyPackage===true)profile.krkrAnyPackage=true;
+  if(this.profile?.draw?.krkrStdcall===true)profile.krkrStdcall=true;
+  /* 2026-12-22 HookBridge makes its one-time KiriKiri choices (krkrAnyPackage, krkrStdcall: native/HookBridge.cs KrkrText) only once the
+     profile is settled (profileSettled): this game's, its engine known and its exe hash step done, so a seed or a verified calibration
+     that knows the game by that hash has had its say */
+  if(profileSettled(this))profile.profileSettled=true;
   /* 2026-12-06 (WHITE ALBUM2) a stream's history is not the line on screen right after a live line of the same click (native/HookBridge.cs HistoryCurrent) */
   if(this.profile?.source?.historyAfterLive===false)profile.historyAfterLive=false;
   /* 2026-12-08 emulator guest-string write-back (native/megulithook/GuestText.h), off unless the profile turns it on */
@@ -215,7 +248,26 @@ class HookNative{
   if(this.profile?.engine==='artemis'&&this.profile.source?.artemisIetPages){profile.artemisIetPages=true;if(this.originalText?.artemisIndex){profile.artemisIndex=this.originalText.artemisIndex;profile.artemisOriginalIndex=this.originalText.artemisOriginalIndex;}}
   return profile;}
  /* a game the library knows no engine for: the first page record of an engine text path (krkr -> kirikiri) adds that engine's diff */
- learnEngine(name){try{if(this.profile?.engine!=='unknown')return;const id=Profiles.engineId(name);if(!id||!Profiles.loadEngine(id))return;this.setProfile(Profiles.profileFor({...(this.profileInput||{}),engine:id}));}catch{}}
+ /* run: the bridge's (its messages name the engine), kept as a fact of that run whatever profile is on now. A profile already set for
+    the run without an engine is made again; one set later takes the engine from runInput. */
+ learnEngine(name,run=this.identity||targetOf(this.target)){try{const id=Profiles.engineId(name);if(!id||!Profiles.loadEngine(id)||factsOf(this,run).engine)return;
+  this.runFact(run,'engine',id);}catch{}}
+ /* 2026-12-22 one place for what a run learned about its game (factsOf): every profile made for it (the reader's, the self-check's
+    layers, the one made here) takes its input through runInput, so none of them drops what another one learned. A fact the run's
+    profile does not carry yet makes it again: the live self-check with its layers (services/self-check-live.cjs reprofile), else
+    from the profile's input alone. */
+ runFact(run,key,value){const before=JSON.stringify(this.bridgeProfile());this.runFacts=this.runFacts||new Map();
+  const facts={...factsOf(this,run),[key]:value};this.runFacts.delete(run);this.runFacts.set(run,facts);for(const old of [...this.runFacts.keys()].slice(0,-8))this.runFacts.delete(old);
+  if(this.catchUp(run))return;
+  const now=this.bridgeProfile();if(this.process&&JSON.stringify(now)!==before)this.send({type:'profile',...now});}
+ /* the run's profile made again when it does not carry a fact of the run yet (one set without runInput, or before the fact came) */
+ catchUp(run){const p=this.profile,f=factsOf(this,run);if(this.catching||(this.profileRun??'')!==run||!(f.engine&&p?.engine==='unknown'||f.hash&&p?.exeSha256!==f.hash))return false;
+  this.catching=true;try{if(!this.reprofile?.(run))this.setProfile(Profiles.profileFor(this.runInput(this.profileInput,run)),undefined,run);}finally{this.catching=false;}return true;}
+ runInput(input,run){const f=factsOf(this,run),out={...(input||{})};if(f.engine&&!Profiles.loadEngine(Profiles.engineId(out.engine||'')))out.engine=f.engine;if(f.hash)out.exeSha256=f.hash;return out;}
+ /* the result of a run's exe hash step (services/self-check-live.cjs hashStep): the hash, or '' when it could not be made. A failed
+    step settles the profile as it is (profileSettled), so HookBridge gets the message that starts KrkrText. */
+ exeHashed(key,run){this.runFact(String(run),'hash',/^[0-9a-f]{64}$/.test(String(key||''))?String(key):'');}
+ static runOf(pid,started){return runOf(pid,started);}
  notify(v){
   // Clears and side streams can bypass emitSource. Metadata belongs to
   // this occurrence of the line, even when the next one has the same text.
@@ -507,6 +559,8 @@ class HookNative{
    if(m.type==='hookGlyphDots'){this.glyphDots(m);this.glyphColorFlush();return;}
    if(m.type==='hookGlyphColor'){this.glyphColor(m);return;}
    /* the engine's own read flag for the sentence at its click wait: passed on as the read state of the current source */
+   /* 2026-12-22 HookBridge found a KiriKiri package (native/HookBridge.cs KrkrText): the engine, for a game the library had none for */
+   if(m.type==='hookEnginePackage'){this.learnEngine(String(m.engine||''));return;}
    if(m.type==='hookEngineRead'){if(typeof m.read==='boolean')this.emit({hookSourceRead:m.read,hookSourceReadOrigin:'engine'});return;}
    if(m.type==='hookGlyphExtra'){this.glyphExtra(m);return;}
    /* 2026-11-15 layer 4 glyph trace: where the GetGlyphOutline glyphs of the line were drawn (core/gpu-glyph-pos.cjs fills the
@@ -655,9 +709,15 @@ class HookNative{
   const sp=splitSpeaker(rec.text,this.knownSpeakers);
   if(sp.name&&sp.text){
    const start=[...rec.text.slice(0,rec.text.indexOf(sp.text)).replace(/\n/g,'')].length;
+   /* 2026-12-22 (TRUE REMEMBRANCE: 「＜黒目＞」 stands on the row above its line and was hidden with it): on a page of engine rows the name is a
+      row of its own, at the boxes the game drew it on */
+   const named=rec.text.slice(0,rec.text.indexOf(sp.text)).replace(/\n/g,'').trim();
+   if(rec.hidden&&pid&&named&&rec.rects.length>=start&&Profiles.get(this.profile,'page.engineRows',false)===true&&
+      Profiles.get(this.profile,'hide.engineAlone',false)===true)
+    rec.nameRow={text:named,rects:rec.rects.slice(0,start).slice(-[...named].length)};
+   else if(rec.hidden&&pid)run.inline={line:rec.line,name:sp.name,text:HookNative.flat(sp.text)};
    rec.rects=rec.rects.slice(start);rec.text=sp.text;
    if(rec.ruby)rec.ruby=rec.ruby.filter(([i])=>i>=start).map(([i,n,r])=>[i-start,n,r]);
-   if(rec.hidden&&pid)run.inline={line:rec.line,name:sp.name,text:HookNative.flat(sp.text)};
   }
   if((prev||run.inline)&&this.state.hookSpeaker){
    const plate=this.speakerPlate(this.state.hookSpeaker);
@@ -1529,7 +1589,7 @@ class HookNative{
     KiriKiri games read exactly as before.
     E301: the same protocol carries Ren'Py (MeguLitRenpy32/64.dll + native/MeguLitRenpy.py, NVL pages); every name
     here takes the engine from the report (PAGE_ENGINES), positions go out as <engine>_screen_v1. */
- pageReset(){this.sentencePieces?.reset();if(this.pageState)clearTimeout(this.pageState.timer);this.pageState=null;this.pageMode=null;this.flowMarkerAt=null;RenpyAdvSource.reset(this);}
+ pageReset(){this.sentencePieces?.reset();this.drawnPieces?.reset();if(this.pageState)clearTimeout(this.pageState.timer);this.pageState=null;this.pageMode=null;this.flowMarkerAt=null;RenpyAdvSource.reset(this);}
  pageNvl(){return this.pageMode?.mode==='nvl'&&this.now()-this.pageMode.at<120000;}
  drawSourceToken(raw){
   let text=require('./language-tracks.cjs').japaneseTrack(scriptSource(cleanSource(String(raw||''))));if(!text.trim())return null;
@@ -1547,15 +1607,18 @@ class HookNative{
   // explicit page boundary or active skip retires a pending draw here.
   if(m.phase==='begin'&&(this.skipKey||m.nvl&&m.same===false))clearTimeout(this.advTextTimer);
   RenpyAdvSource.begin(this,m);
-  if(!m.nvl){if(this.pageMode?.mode==='nvl')this.trace(engine+' page mode off');this.pageMode={mode:'adv',engine,at:now};this.releasePageHeld();
+  const pieces=engine==='krkr'?DrawnPieces.of(this,ENGINE_DRAW):null;
+  if(pieces&&m.phase==='begin')pieces.begin();
+  if(!m.nvl||pieces){if(this.pageMode?.mode==='nvl')this.trace(engine+' page mode off');this.pageMode={mode:'adv',engine,at:now};this.releasePageHeld();
    /* E550 ADV sentence: where the engine draws it (canvas pixels, with the canvas size) and its colour, so the reader places and
       paints each line like the game without calibration (web text-position.js, <engine>_adv_v1). */
    if(engine!=='ocr'&&m.sw>0&&m.sh>0){const sourceToken=m.phase==='end'?this.drawSourceToken(m.text):null;this.emit({type:'hookTextPos',engine:engine+'_adv_v1',line:m.line,token:m.line,phase:m.phase,x0:m.x0,y0:m.y0,x1:m.x1,y1:m.y1,size:m.size,sw:m.sw,sh:m.sh,count:m.count,...(sourceToken!==null?{sourceToken}:{}),...(typeof m.color==='string'&&/^#[0-9a-f]{6}$/i.test(m.color)?{color:m.color}:{}),...HookNative.paintField(m.paint),at:now});}
    /* 2026-11-13 (adapt/krkr-bgi, live 女王蜂の王房 めのう編): the engine line carries the whole sentence it drew, but the text stream
       the hook picked (a name-entry label) said nothing for it, so the reader stayed on 「めのう輝夜」. When no hook source arrived
       while this line was drawn, its drawn text is the line (same-text dedupe in emitSource keeps a late hook copy out). */
+   if(pieces&&m.phase==='end'&&pieces.end(m.text))return;
    if(engine!=='ocr'){if(m.phase==='begin')this.advBeginAt=now;else{const drawn=String(m.text||'').replace(/^\n+|\n+$/g,''),began=this.advBeginAt||now;
-    const heard=()=>this.lastSourceAt>=began&&this.lastSourceAt!==this.advOwnAt;if(drawn.trim()&&!heard()){clearTimeout(this.advTextTimer);this.advTextTimer=setTimeout(()=>{if(heard()||HookNative.flat(this.lastSource)===HookNative.flat(drawn))return;this.trace(engine+' adv line '+m.line+' from the engine draw (stream silent)');this.emitSource(this.originalTextFor(drawn),'live');this.advOwnAt=this.lastSourceAt;},400);this.advTextTimer.unref?.();}}}
+    const heard=()=>this.lastSourceAt>=began&&this.lastSourceAt!==this.advOwnAt;if(drawn.trim()&&!heard()){clearTimeout(this.advTextTimer);this.advTextTimer=setTimeout(()=>{if(heard()||HookNative.flat(this.lastSource)===HookNative.flat(drawn))return;this.trace(engine+' adv line '+m.line+' from the engine draw (stream silent)');this.emitSource(this.originalTextFor(drawn),'live','',0,pieces?ENGINE_DRAW:undefined);this.advOwnAt=this.lastSourceAt;},400);this.advTextTimer.unref?.();}}}
    return;}
   if(this.pageMode?.mode!=='nvl')this.trace(engine+' page mode on');this.pageMode={mode:'nvl',engine,at:now};
   const filtered=this.filterHookRedraws(K);
@@ -1954,6 +2017,8 @@ class HookNative{
  }
  deliverSource(text,origin,engine='',nativeLine=0,authority){if(require('./source-gates.cjs').blocks(this,authority,origin,require))return;
   /* #1248 last guard: every path into the reader (native line, page route, history, OCR) carries no rich-text markup */if(typeof text==='string'&&text.includes('<')){const bare=require('./rich-text.cjs').stripRichTextInJapanese(text);if(bare!==text){if(!bare.trim())return;text=bare;}}
+  if(!engine&&!nativeLine&&(origin||'live')==='live'&&selectedHook(authority)&&this.krkrChars?.n>0&&this.krkrChars.pid===this.gamePid()&&
+     DrawnPieces.of(this,ENGINE_DRAW)?.stream(text,origin,authority))return;
   const now=this.now(),live=!engine&&!nativeLine&&(origin||'live')==='live',S=this.skipBurst||(this.skipBurst={last:0,held:null,settle:null,cap:null,count:0});
   if(!live||this.stashFlush){if(this.stashFlush)S.last=now;this.emitSource(text,origin,engine,nativeLine,authority);return;}
   if(!authority?.higurashiLine){const last=this.lastOfMerged(text);if(last!==text){this.trace('merged skip text: kept the last line of '+text.length+' chars');text=last;/* 2026-11-19 (素晴らしき日々: 「それか、…とか言ってるヤツだ。」 untranslated) the script translation was looked up for the merged text; the kept line is looked up itself */try{this.originalTextFor(text,authority);}catch{}}}
@@ -2029,7 +2094,7 @@ class HookNative{
     hidden that no source line carried within 450 ms is delivered as a source line itself (origin 'placement'), so it is read, given furigana and
     translated like any other; the recent sources are kept for the comparison */
  placedHidden(raw,info){const text=String(raw||'').replace(/\u001f/g,'\n').replace(/\n/g,''),f=HookNative.flat(text);if(!f||f.length<2)return;const seen=()=>(this.recentSources||[]).some(s=>s.includes(f)||f.includes(s));if(seen()){if(Array.isArray(info?.rects)&&info.rects.length)this.lastDialogRects=info.rects;return;}if((this.placedWait||(this.placedWait=new Map())).has(f))return;
-  const serial=this.serial,t=setTimeout(()=>{this.placedWait.delete(f);if(serial!==this.serial||seen())return;const B=this.hiddenBatch||(this.hiddenBatch={items:[],timer:null});B.items.push({text,rects:info?.rects||null});clearTimeout(B.timer);B.timer=setTimeout(()=>{const items=B.items.splice(0);if(serial!==this.serial)return;const boxed=items.filter(i=>Array.isArray(i.rects)&&i.rects.length);if(items.length>=2&&boxed.length===items.length&&items.every(i=>!HookNative.interleaved?.(i.text,Profiles.get(this.profile,'choice.contentInterleave',false)===true))&&HookNative.choiceShape(items,this.lastDialogRects)){this.trace('placement lines without a source line, taken as '+items.length+' options');try{this.onHiddenChoices?.(items);}catch{}return;}for(const i of items){if(Array.isArray(i.rects)&&i.rects.length)this.lastDialogRects=i.rects;this.trace('placement line without a source line, delivered from the placement chars='+HookNative.flat(i.text).length);/* r34: 4 of the 8 misses were script lines delivered from the placement, which never went through the pairing (no patch-text); they do now */try{this.originalTextFor(i.text);}catch{}this.deliverSource(i.text,'placement');}},200);B.timer.unref?.();},450);t.unref?.();this.placedWait.set(f,t);if(this.placedWait.size>16){const k=this.placedWait.keys().next().value;clearTimeout(this.placedWait.get(k));this.placedWait.delete(k);}}
+  const serial=this.serial,t=setTimeout(()=>{this.placedWait.delete(f);if(serial!==this.serial||seen())return;const B=this.hiddenBatch||(this.hiddenBatch={items:[],timer:null});B.items.push({text,rects:info?.rects||null,drawn:String(info?.id||'').startsWith('krkr:')});clearTimeout(B.timer);B.timer=setTimeout(()=>{const items=B.items.splice(0);if(serial!==this.serial)return;const boxed=items.filter(i=>Array.isArray(i.rects)&&i.rects.length);if(items.length>=2&&boxed.length===items.length&&items.every(i=>!HookNative.interleaved?.(i.text,Profiles.get(this.profile,'choice.contentInterleave',false)===true))&&HookNative.choiceShape(items,this.lastDialogRects)){this.trace('placement lines without a source line, taken as '+items.length+' options');try{this.onHiddenChoices?.(items);}catch{}return;}for(const i of items){if(Array.isArray(i.rects)&&i.rects.length)this.lastDialogRects=i.rects;this.trace('placement line without a source line, delivered from the placement chars='+HookNative.flat(i.text).length);/* r34: 4 of the 8 misses were script lines delivered from the placement, which never went through the pairing (no patch-text); they do now */try{this.originalTextFor(i.text);}catch{}this.deliverSource(i.text,'placement','',0,i.drawn&&DrawnPieces.of(this,ENGINE_DRAW)?ENGINE_DRAW:undefined);}},200);B.timer.unref?.();},450);t.unref?.();this.placedWait.set(f,t);if(this.placedWait.size>16){const k=this.placedWait.keys().next().value;clearTimeout(this.placedWait.get(k));this.placedWait.delete(k);}}
  giveWay(ms){this.send({type:'engineGiveWay',ms:Math.max(0,Math.min(10000,Number(ms)||3000))});}
  setScriptModel(scripts){
   if(this.state?.hookScriptReading)this.notify({hookScriptReading:false,hookScriptFields:null});
@@ -2077,7 +2142,7 @@ class HookNative{
    const {accepts,isBody}=require('./script-line-sync.cjs');
    const observedOption=!isBody(row)&&this.semanticPartialLabels?.has(HookNative.flat(text));
    if(reading&&row?.kind==='choice')this.showScriptOptions([text]);
-   if(observedOption||!accepts(row,false,selected)){
+   if(observedOption||!accepts(row,false,selected||drawnBody(this.profile,authority))){
     this.notify({hookObservationKind:row?.kind||(observedOption?'choice':'unknown')});return;
    }
    if(row)text=row.text;

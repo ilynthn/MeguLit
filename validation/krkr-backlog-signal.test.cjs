@@ -9,6 +9,8 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),Module=require('node:module'),vm=require('node:vm');
 const {PassThrough}=require('node:stream'),{EventEmitter}=require('node:events');
 const ED=require('../core/engine-draw.cjs'),Profiles=require('../core/profiles/index.cjs'),{HookNative}=require('../core/hook-native.cjs');
+/* a game with a seed of its own: the kernel and the engine diff, without the engine file's advice for a game nobody calibrated */
+const {seeded}=require('./helpers/kirikiri-seeded.cjs');
 const file=path.join(__dirname,'engine-draw-krkr.test.cjs'),source=fs.readFileSync(file,'utf8'),rig=new Module(file,module);
 rig.filename=file;rig.paths=Module._nodeModulePaths(path.dirname(file));rig._compile(source.slice(0,source.indexOf("test('"))+'\nmodule.exports={harness,toJs,script};',file);
 const {harness,toJs,script}=rig.exports;
@@ -24,13 +26,15 @@ function producer(ctl){
 }
 
 test('the key reaches the control file as #backlog; the default profile writes nothing of it',()=>{
- const on=ED.settings(Profiles.apply(Profiles.profileFor({engine:'kirikiri'}),{draw:{backlogSignal:true}},'test'));
+ const on=ED.settings(Profiles.apply(seeded(),{draw:{backlogSignal:true}},'test'));
  assert.equal(on.backlogSignal,true);assert.match(ED.krkrControlText(on,new Map()),/\r\n#backlog\r\n/);
- const off=ED.settings(Profiles.profileFor({engine:'kirikiri'}));
- assert.equal(Profiles.get(Profiles.profileFor({engine:'kirikiri'}),'draw.backlogSignal',null),false);
+ const off=ED.settings(seeded());
+ assert.equal(Profiles.get(seeded(),'draw.backlogSignal',null),false);
  assert.ok(!('backlogSignal' in off));assert.doesNotMatch(ED.krkrControlText(off,new Map()),/backlog/);
- const writes=[];new ED.EngineDraw({profile:Profiles.apply(Profiles.profileFor({engine:'kirikiri'}),{draw:{backlogSignal:true}},'test'),transport:{write:c=>writes.push(c),stop(){}}});
+ const writes=[];new ED.EngineDraw({profile:Profiles.apply(seeded(),{draw:{backlogSignal:true}},'test'),transport:{write:c=>writes.push(c),stop(){}}});
  assert.equal(writes.length,1,'a game that only wants the signal still gets its control file');
+ /* 2026-12-22 a game no seed knows: the engine file advises the signal (core/profiles/engines/kirikiri.cjs uncalibrated) */
+ assert.match(ED.krkrControlText(ED.settings(Profiles.profileFor({engine:'kirikiri'})),new Map()),/\r\n#backlog\r\n/);
 });
 
 test('KAG: the history page opened and closed is said once each, paging inside it says nothing; without the key nothing is said',()=>{

@@ -45,6 +45,6 @@ test('#115: the lookup card picture is taken before the card shows, and its back
 test('#115: a new thread context of the selected hook takes over and the new choice is remembered',()=>{
  const cs=read('native/HookBridge.cs');
  assert.match(cs,/static bool SameHookNewContext\(Candidate cur,Candidate sib\)/);
- assert.match(cs,/follow new context of the selected hook[^\n]*MemorySaved=false;Select\(tp\.Key\(\)\)/);
+ assert.match(cs,/follow new context of the selected hook[^\n]*MemorySaved=false;(?:chosenHere=true;)?Select\(tp\.Key\(\)\)/);
  assert.match(cs,/if\(chosen!=Selected\)MemorySaved=false;/);
 });

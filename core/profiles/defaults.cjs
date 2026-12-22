@@ -26,6 +26,9 @@ module.exports={
      capture while a scene hides the dialogue box */
   ocrScenePages:false,
   scriptSemantics:false,
+  /* KiriKiri: the message layer's own report of what it drew up to each click wait is the line; a text stream that hands over a whole
+     script row is cut there (core/drawn-pieces.cjs). false = the kernel: the stream's row is the line */
+  drawnPieces:false,
   // Use the matched instruction's name, options, voice and ruby in the reader.
   scriptReading:false,
   /* 2026-12-05 (ライムライト・レモネードジャム（聚光灯下的青柠恋曲）: 「お？　おかえり」→→走る／道／靴（男）【遅い】) sound captions that open with two
@@ -75,6 +78,13 @@ module.exports={
      right after a live line of the same click (native/HookBridge.cs HistoryCurrent). null = the kernel: the history is sent whenever
      the newly selected stream has not spoken yet */
   historyAfterLive:null,
+  /* 2026-12-22 (TRUE REMEMBRANCE: the stream picked on another thread handed over the sound file name 「水滴」 as it was chosen): a menu,
+     file or resource name is refused also from a stream's history and when the stream was chosen on that very text
+     (native/HookBridge.cs UnshownLabel). false = the kernel: only a live text of a stream already selected is checked */
+  labelRecheck:false,
+  /* 2026-12-22 (TRUE REMEMBRANCE: 「…尋ね／る。」 came back as two rows): a Japanese row the game's box wrapped is joined before it goes to
+     the translator (core/translation-format.cjs joinWraps). false = the kernel: the line goes out with its breaks */
+  joinWraps:false,
   /* 2026-12-06 (#1872 WHITE ALBUM2（白色相簿2）: the opening monologue is eight cards inside the video mv01, no script line carries
      them) subtitle tracks of videos whose text is part of the picture: [{cue, skip?, lines:[{start, end, ja, zh?}]}]. cue = the
      script string that plays the video, as the hook reports it; start / end = milliseconds from the video's first frame; ja = the
@@ -188,6 +198,18 @@ module.exports={
      (core/overlay-placement.cjs rows). true = every line goes through the page (ファタモルガーナの館); null = only when a line has stacked
      under one still on screen; false (the kernel default: a game's fix never changes another game) = never */
   engineRows:false,
+  /* 2026-12-22 (TRUE REMEMBRANCE, KAG [l] inside a row): a line whose first character sits on the page's last row, right of that row's
+     end, goes on the same page (the game went on in that row after a click wait). false = the kernel: only a line that starts below
+     the page's rows goes on the page */
+  rowContinues:false,
+  /* 2026-12-22 on a page of engine rows (engineRows) the translation of a line keeps off the page's other lines, and when the page is
+     full it takes the strip down to the dialogue box's bottom before it shrinks. false = the kernel: only the line's own rows count,
+     the translation stays inside the band above the game's buttons */
+  engineRowsFit:false,
+  /* 2026-12-22 (TRUE REMEMBRANCE: Alt+H off, a line, Alt+H on left the reader blank) a page that is not up leaves the line to what the
+     engine reported for it (web/reader/modules/text-place.js gameDrawn), and a page with places of its own ends the line model's
+     "broken copy" verdict. false = the kernel: a page that is not up keeps the last verdict, the broken-copy verdict stays */
+  pageVerdict:false,
   /* the game draws one line over several frames (fade, wipe, per-character effects): null = kernel heuristics; true = every
      repaint of the same line is one line (never a new line, never a skip); false = frames are not effects */
   effectFrames:null,
@@ -241,6 +263,21 @@ module.exports={
   scriptOptionsAfterLine:false,
  },
  hide:{
+  /* KiriKiri: text drawn hidden is drawn after all when the hiding stops (Alt+H, reading layer gone), on the sentence already on
+     screen, and taken back when it starts again. false = the kernel: the game shows its text from the next sentence on */
+  giveBack:false,
+  /* KiriKiri: while the engine side draws the line invisible itself, the font layer is not armed for the same line. The blanks it serves
+     stay in the engine's glyph cache, and the backlog the player opens later has holes where they were. The font layer comes back
+     when the engine side stops hiding or was not confirmed. A GPU page that is not up is no news about the engine's lines either. false = the kernel: both layers hide the line */
+  engineAlone:false,
+  /* 2026-12-22 (TRUE REMEMBRANCE live): while the reading layer is away and has no line at all (before the first one, after a page was
+     retired), the game's text stays hidden: a title screen's marker went, 1.6 s of "lost" samples passed and the game drew the first
+     line itself. false = the kernel: a layer away with no line gives the text back to the game like any other absence */
+  awayWithoutLine:false,
+  /* 2026-12-22 (TRUE REMEMBRANCE live, two launches in five): the engine-side hide event is brought back in line with what the bridge
+     wants at every sample, so a give-way switched off and on inside one sample does not leave the game drawing its own text.
+     false = the kernel: the event is set or cleared only when the wanted state changes */
+  engineResync:false,
   // A dedicated script reader can leave dialogue rendering to the existing Unity TMP setter.
   textTarget:null,
   legacyUnityDialogue:false,
@@ -411,6 +448,19 @@ module.exports={
      (ToMe_ENGINE_LOG ev=open / close) so the reader's line goes away under it. KiriKiri: KAG's historyShowing, control file '#backlog'.
      false = the kernel: no signal, the text LOG guess alone */
   backlogSignal:false,
+  /* KiriKiri reports the bold flag of its dialogue font with the face: the reader takes the weight too. A pre-rendered font has its own
+     glyphs and is left out. false = the kernel: only the face */
+  engineWeight:false,
+  /* 2026-12-22 (TRUE REMEMBRANCE: 20 px text on 28 px rows): on the game's own places a reading that does not fit above its row takes the
+     room the game left between the two rows and gets smaller (down to 6 px), over the player's ruby offsets for that row.
+     false = the kernel: the reading keeps its size and the player's offsets */
+  placedRubyFit:false,
+  /* KiriKiri: the engine layer goes in also when no .xp3 sits next to the program: an archive appended to the program itself or a plain
+     data folder with startup.tjs (native/HookBridge.cs KrkrPackage). false = the kernel: only with .xp3 archives next to the program */
+  krkrAnyPackage:false,
+  /* KiriKiri 2 before TJS2 2.25 (stdcall engine interface): the engine layer goes on through MeguLitKrkr32Std.dll, built from the
+     same source. false = the kernel: such an engine is left to the text streams */
+  krkrStdcall:false,
   /* 2026-12-08 (owner: 「对话框里不要出现任何游戏原文」; web engines) while the original is hidden, the web engine layers hide the
      speaker's name and the choices too (TyranoScript's name area and glink buttons, RPG Maker MV/MZ's name box and choice
      list) and report their characters' boxes; the reader draws them in place (core/web-ui-text.cjs). The click areas stay the

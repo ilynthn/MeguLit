@@ -28,12 +28,12 @@ function toJs(src){
  }
  return out
   .replace(/\} incontextof (\w+);/g,'}.bind($1);')
-  .replace(/function\(args\*\)/g,'function(...args)').replace(/\(args\*\)/g,'(...args)')
+  .replace(/function\(args\*\)/g,'function(...args)').replace(/\((\w+)\*\)/g,'(...$1)')
   .replace(/\(([\w.]+) incontextof ([\w.]+)\)/g,'($1).bind($2)')
   .replace(/\(global\.Layer\.drawText\)\.bind/g,'(global.Layer.drawText).bind')
   .replace(/typeof ([\w.$]+(?:\[\w+\])?)/g,'__t($1)')
-  .replace(/!isvalid ([\w.]+)/g,'!__v($1)').replace(/isvalid ([\w.]+)/g,'__v($1)')
-  .replace(/invalidate ([\w.]+);/g,'__inv($1);')
+  .replace(/!isvalid ([\w.]+(?:\[\w+\])*)/g,'!__v($1)').replace(/isvalid ([\w.]+(?:\[\w+\])*)/g,'__v($1)')
+  .replace(/invalidate ([\w.]+(?:\[\w+\])*);/g,'__inv($1);')
   .replace(/\((\w+) instanceof "(\w+)"\)/g,'__io($1,"$2")')
   .replace(/#t==0xfeff/g,'t.charCodeAt(0)==0xfeff')
   .replace(/#(c|next|prev)\b/g,'$1.charCodeAt(0)')

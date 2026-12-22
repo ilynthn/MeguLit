@@ -23,7 +23,8 @@ function kirikiriEvents(){const rows=fs.readFileSync(FIX,'utf8').split(/\r?\n/).
 function rig(engine,hiding,settings){let clock=0;const out=[];const h=Object.create(HookNative.prototype);
  Object.assign(h,{state:{hookSequence:0},now:()=>clock,trace(){},clearChoices(){},emit(){},palFlush(){},artCandidate(){},textEffectsFrame(){},recoverPageAside(){return false;},requestChoices(){},
   notify(p){h.state={...h.state,...p};out.push(p);}});
- const base=Profiles.profileFor({engine});h.profile=settings?{...base,hide:{...base.hide,...settings.hide}}:base;h.enabled=hiding;
+ /* KiriKiri: a game with a seed of its own (the engine file's advice for a game nobody calibrated is not part of the kernel rule) */
+ const base=engine==='kirikiri'?require('./helpers/kirikiri-seeded.cjs').seeded():Profiles.profileFor({engine});h.profile=settings?{...base,hide:{...base.hide,...settings.hide}}:base;h.enabled=hiding;
  const settle=t=>{if(h.nameLateTimer&&t-h.lateArmedAt>=60){clearTimeout(h.nameLateTimer);h.nameLateTimer=null;h.resolveLateName();}};
  const step=e=>{settle(e.t);clock=e.t;const armed=!!h.nameLateTimer;if(e.aux)h.auxText(e.aux);else h.emitSource(e.line,'live');if(!armed&&h.nameLateTimer)h.lateArmedAt=e.t;};
  /* what the reader ends up with per line: its speaker and whether it draws the plate (on the line, or with the late name) */

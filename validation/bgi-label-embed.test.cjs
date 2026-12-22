@@ -11,7 +11,8 @@ const bridge=fs.readFileSync(path.join(__dirname,'../native/HookBridge.cs'),'utf
 const policy=fs.readFileSync(path.join(__dirname,'../native/EmbedTextPolicy.cs'),'utf8');
 
 test('a label on the selected stream switches the embed off only for a probe stream',()=>{
- const label=/if\(selected&&EmbedTextPolicy\.Label\(text\)&&!SpokenPiece\(text\)\)\{([\s\S]*?)Diagnostic\("label not shown/.exec(bridge);
+ assert.ok(bridge.includes('static bool UnshownLabel(string text){return EmbedTextPolicy.Label(text)&&!SpokenPiece(text);}'),'the label rule, one place');
+ const label=/if\(selected&&UnshownLabel\(text\)\)\{([\s\S]*?)Diagnostic\("label not shown/.exec(bridge);
  assert.ok(label,'label branch');
  assert.match(label[1],/probeOnly=LabelStopsEmbed\(lc\)/);
  assert.match(label[1],/if\(probeOnly\)\{MarkEmbedDirty\(tp\.Key\(\)\);FlushEmbedSync\(\);\}/);
@@ -24,6 +25,18 @@ test('a label on the selected stream switches the embed off only for a probe str
  assert.equal(stops({embed:false}),true);
  assert.equal(stops(null),true);
  assert.match(bridge,/if\(!LabelEmbedSelfTest\(\)\)\{Console\.Error\.WriteLine/,'native self-test wired');
+});
+
+/* 2026-12-22 (TRUE REMEMBRANCE: the reader chose the stream on another thread while it handed over the sound name 「水滴」) the label is
+   asked again where the line goes out, but only for a stream chosen from outside this call. A line that chooses its own stream here
+   (lone stream, auto-select, a followed context, a rival that took over) is shown as before: old BGI's first story line
+   「《特別被災地区》──」 reads as a label and chose its stream by the lone-stream rule (validation/bgi-backlog.test.cjs replays it). */
+test('a label is asked again only for a stream chosen from outside while it was read; the line that chooses its own stream is shown',()=>{
+ const from=bridge.indexOf('bool wasSelected,chosenHere=false;'),again=bridge.indexOf('if(ProfileLabelRecheck&&!wasSelected&&!chosenHere&&Enabled&&tp.Key()==Selected&&UnshownLabel(text)){');
+ assert.ok(from>0&&again>from,'asked again after the selection rules');
+ const between=bridge.slice(from,again),choices=between.split('Select(tp.Key())').length-1;
+ assert.ok(choices>=7,'the selection rules of one output: '+choices);
+ assert.equal(between.split('chosenHere=true;Select(tp.Key())').length-1,choices,'every choice made here is marked');
 });
 
 test('the reader and the hide use one rule for short pieces: all-hiragana, or inside an open quotation',()=>{

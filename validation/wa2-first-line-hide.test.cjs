@@ -79,7 +79,7 @@ test('WHITE ALBUM2 does not take a stream\'s history for the line on screen righ
   assert.equal(okValue(DOMAINS['source.historyAfterLive'], false), true);
   assert.equal(okValue(DOMAINS['source.historyAfterLive'], true), false);
   assert.ok(bridge.includes('static bool HistoryCurrent(DateTime lastLive,DateTime now){return (now-lastLive).TotalMilliseconds>=EngineBatchMs;}'));
-  assert.match(bridge, /!ReceivedText&&!String\.IsNullOrWhiteSpace\(s\)\)\{if\(!ProfileHistoryAfterLive&&!HistoryCurrent\(LastLiveSourceAt,DateTime\.UtcNow\)\)\{Diagnostic\("history not sent "/, 'only on that profile, asked before the history line is emitted');
+  assert.match(bridge, /!ReceivedText&&!String\.IsNullOrWhiteSpace\(s\)&&!\(ProfileLabelRecheck&&UnshownLabel\(s\)\)\)\{if\(!ProfileHistoryAfterLive&&!HistoryCurrent\(LastLiveSourceAt,DateTime\.UtcNow\)\)\{Diagnostic\("history not sent "/, 'only on that profile, asked before the history line is emitted');
   assert.ok(bridge.includes('static volatile bool ProfileHistoryAfterLive=true;'), 'left out = the kernel rule');
   assert.ok(bridge.includes('ReceivedText=true;LastSourceAt=DateTime.UtcNow;LastLiveSourceAt=LastSourceAt;Diagnostic("source id="'), 'only a live line of the selected stream counts');
   assert.ok(bridge.includes('LastSourceAt=DateTime.UtcNow;LastLiveSourceAt=DateTime.MinValue;Interlocked.Exchange(ref StreamProbe,0);'), 'a new game session starts without one: a remembered stream still shows the line on screen');

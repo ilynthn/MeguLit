@@ -51,7 +51,8 @@ test('script: the cleared line is reported once, empty and not hidden, and only 
 });
 
 test('wiring: the clear follows the flush in the wrapped MessageLayer.clear; the seed switches it on for ファタ only', () => {
-  assert.ok(script.includes('try {this.st.flush(this,true);this.st.clearSent(this);this.cleared=true;'));
+  /* hide.giveBack's kept draws of the page go with the same clear, after the report (nothing is kept without the key) */
+  assert.ok(script.includes('try {this.st.flush(this,true);this.st.clearSent(this);this.st.keepClear(this.target);this.cleared=true;'));
   assert.ok(script.includes("if(rec.role!='name') rec.sentLine=rec.line;"));
   const P = require('../core/profiles/index.cjs'), E = require('../core/engine-draw.cjs');
   const fata = P.profileFor({ exe: 'E:/GAL/海市蜃楼之馆/fata_jp.exe', engine: 'KiriKiri' }), senren = P.profileFor({ exe: 'D:/Games/SenrenBanka/SenrenBanka.exe', engine: 'KiriKiri' });

@@ -58,8 +58,32 @@ test('a layer that is simply shown, or hidden for no reason of the text window, 
   const { im } = rig(); assert.equal(im.awayByDialog(), false);
   im.visible = false; assert.equal(im.awayByDialog(), false, 'e.g. another program in front: the game\'s text is still there to read');
 });
+/* hide.awayWithoutLine (2026-12-22, TRUE REMEMBRANCE live: the title screen's marker went, 1.6 s of "lost" samples passed over a black
+   screen and the game drew the first line itself) */
+test('hide.awayWithoutLine off (the kernel): a layer away before the first line gives the text back like any other absence', () => {
+  let now = 1000; const im = new Immersion(() => {}, () => now); im.configure({ immersion: true, dialogDetection: 'marker' });
+  im.set(false, 'marker', 'marker'); assert.equal(im.visible, false); assert.equal(im.awayByDialog(), false, 'no profile switch');
+  im.awayWithoutLine = () => false; assert.equal(im.awayByDialog(), false, 'switch off');
+});
+test('hide.awayWithoutLine on: before the first line there is nothing to give back, a marker lost on the title screen keeps the hide', () => {
+  let now = 1000; const im = new Immersion(() => {}, () => now); im.configure({ immersion: true, dialogDetection: 'marker' });
+  im.awayWithoutLine = () => true;
+  im.set(false, 'marker', 'marker'); assert.equal(im.visible, false); assert.equal(im.awayByDialog(), true, 'no line yet');
+  im.source('街は、静かだった。', 'krkr', 'hook'); now += 800; im.tick();
+  assert.equal(im.visible, true); assert.equal(im.awayByDialog(), false);
+  im.set(false, 'marker', 'marker'); assert.equal(im.awayByDialog(), false, 'a marker lost on a line: that line can still be on screen');
+});
+test('an engine that reports its cleared line: a lost marker hides nothing while the line stands, and nothing is given back once it is cleared', () => {
+  let now = 1000, stands = true; const im = new Immersion(() => {}, () => now); im.configure({ immersion: true, dialogDetection: 'marker' });
+  im.enginePage = () => stands; const run = ms => { for (let t = 0; t < ms; t += 100) { now += 100; im.tick(); } };
+  im.input(); im.source('きちんと背筋を伸ばして、', 'krkr', 'hook'); run(800); im.marker(true); run(300); im.marker(false); run(1500);
+  assert.equal(im.visible, true, 'recorded 2026-12-22 05:42:16.792: the line was still on screen');
+  stands = null; run(100); assert.equal(im.visible, false, 'an engine that does not say: the marker decides as before'); assert.equal(im.awayByDialog(), false);
+  stands = false; assert.equal(im.awayByDialog(), true, 'cleared by the engine: the hide stays for the next line');
+});
 test('the front end tells the bridge, and the bridge keeps the hide for those samples only', () => {
   const svc = read('services/reader.cjs'), hb = read('native/HookBridge.cs');
+  assert.ok(svc.includes("this.immersion.awayWithoutLine=()=>require('../core/profiles/index.cjs').get(this.gal?.hooks?.profile,'hide.awayWithoutLine',false)===true;"), 'the game profile switch reaches the immersion');
   assert.ok(svc.includes("this.gal?.hooks?.send?.({type:'dialogAway',away});"));
   assert.ok(svc.includes('this.tick=setInterval(()=>{this.immersion.tick();this.syncDialogAway();},100);'));
   assert.ok(hb.includes('public static int Seen(int seen){return seen==0&&DialogAway?-1:seen;}'), 'unknown, not lost: the gate keeps its state');

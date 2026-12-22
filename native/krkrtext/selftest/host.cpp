@@ -115,6 +115,8 @@ extern "C" iTVPFunctionExporter *__stdcall TVPGetFunctionExporter() { return &Th
 
 // ---- the pipe ------------------------------------------------------------------------------------------------------
 static HWND Window;
+// --stdcall-off: a stdcall engine with nobody asking for the other build (draw.krkrStdcall off): the DLL says so and stays idle
+static bool ExpectOff;
 static DWORD WINAPI Listen(void *) {
  wchar_t name[64]; swprintf_s(name, L"\\\\.\\pipe\\MeguLitKrkr-%lu", GetCurrentProcessId());
  HANDLE p = CreateNamedPipeW(name, PIPE_ACCESS_INBOUND, PIPE_TYPE_BYTE | PIPE_WAIT, 1, 0, 65536, 0, NULL);
@@ -127,6 +129,8 @@ static DWORD WINAPI Listen(void *) {
   while ((at = all.find('\n')) != std::string::npos) {
    std::string line = all.substr(0, at); all.erase(0, at + 1);
    printf("  pipe: %s\n", line.c_str());
+   if (ExpectOff && line.rfind("ToMe_KRKR status off: stdcall engine interface", 0) == 0) { printf("PASS a stdcall engine is left alone when MeguLit does not ask for the other build\n"); fflush(stdout); ExitProcess(0); }
+   if (ExpectOff && line.rfind("ToMe_KRKR status ok", 0) == 0) { printf("FAIL the other build took over without being asked\n"); fflush(stdout); ExitProcess(3); }
    if (line.rfind("ToMe_KRKR status ok layers=2", 0) == 0) status = true;
    if (line.rfind("ToMe_KRKR begin line=1 same=0 nvl=1 x0=60", 0) == 0) begin = true;
    if (line.rfind("ToMe_KRKR end line=1", 0) == 0 && line.find("text=\xe4\xb8\x80\xe8\xa1\x8c\xe7\x9b\xae\xe3\x81\xae\xe6\x96\x87\x1f\xe4\xba\x8c") != std::string::npos) end = true;
@@ -141,7 +145,11 @@ static DWORD WINAPI Listen(void *) {
 int TestKrkrWheel(const wchar_t *pluginPath);
 int wmain(int argc, wchar_t **argv) {
  bool wheel = argc == 3 && wcscmp(argv[2], L"--wheel") == 0;
- if (argc != 2 && !wheel) { printf("usage: host <MeguLitKrkr.dll> [--wheel]\n"); return 1; }
+ // --stdcall-handover: MeguLit asks for the other build (native/HookBridge.cs KrkrStdEvent); --stdcall-off: it does not
+ bool handover = argc == 3 && wcscmp(argv[2], L"--stdcall-handover") == 0;
+ ExpectOff = argc == 3 && wcscmp(argv[2], L"--stdcall-off") == 0;
+ if (argc != 2 && !wheel && !handover && !ExpectOff) { printf("usage: host <MeguLitKrkr.dll> [--wheel | --stdcall-handover | --stdcall-off]\n"); return 1; }
+ if (handover) { wchar_t name[64]; swprintf_s(name, L"Local\\MeguLitKrkrStd-%lu", GetCurrentProcessId()); CreateEventW(NULL, TRUE, FALSE, name); }
  Table["iTJSDispatch2 * ::TVPGetScriptDispatch()"] = (void *)&F_Global;
  Table["void ::TVPDoTryBlock(tTVPTryBlockFunction,tTVPCatchBlockFunction,tTVPFinallyBlockFunction,void *)"] = (void *)&F_Try;
  Table["tTJSVariantString * ::TJSAllocVariantString(const tjs_char *)"] = (void *)&F_Alloc;
