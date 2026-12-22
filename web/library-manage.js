@@ -293,6 +293,13 @@ export function createManageView(env) {
      菜单跟着新按钮重新打开、菜单项按新数据重算，不在用户眼前消失 */
   let menuAgain = null;
   const anchoredMenu = (selector, open, anchor) => { menuAgain = { selector, open, menu: open(anchor) }; };
+  /* 从开着的菜单里再打开下一级（标记状态、加入收藏夹）：记下从哪一项进去的（path）。重画后先在原处重开上一级、再走同一项，
+     下一级按新数据在原处重开；不记的话 menuAgain 还指着已经换掉的上一级，重画就把开着的下一级关了 */
+  const down = (parent, id, open) => {
+    const from = menuAgain?.menu === parent ? menuAgain : null;
+    const menu = open();
+    if (from && menu) menuAgain = { ...from, path: [...(from.path || []), id], menu };
+  };
   let itemsByKey = new Map(), savingStatus = false;
   const cleanup = (scope = null, keepDetail = false) => {
     heroSlot = null;
@@ -672,6 +679,7 @@ export function createManageView(env) {
     const anchor = again && host.querySelector(again.selector);
     if (anchor && !kindMenu) {
       anchoredMenu(again.selector, again.open, anchor);
+      for (const id of again.path || []) menuAgain.menu?.querySelector(`.lm-menu-item[data-menu="${CSS.escape(id)}"]:not([disabled])`)?.click();
       if (againItem) menuAgain.menu.querySelector(`.lm-menu-item[data-menu="${CSS.escape(againItem)}"]:not([disabled])`)?.focus({ preventScroll: true });
     }
   }
@@ -838,8 +846,9 @@ export function createManageView(env) {
       const data = target.dataset;
       if (data.drag && (event.ctrlKey || event.metaKey || event.shiftKey)) { event.preventDefault(); pick(host, target, event.shiftKey); return; }
       if (data.drag && picked.size) { picked.clear(); markPicked(host); }
-      if ('pickedAdd' in data) { chooseFolder(host, [...picked], { anchor: target }); return; }
-      if ('pickedStatus' in data) { chooseStatus(host, [...picked], { anchor: target }); return; }
+      /* 操作栏的两个菜单也接进 menuAgain：重画后跟着新按钮、按还选着的那些重开；一项都没选了就不再开 */
+      if ('pickedAdd' in data) { anchoredMenu('[data-picked-add]', anchor => picked.size ? chooseFolder(host, [...picked], { anchor }) : null, target); return; }
+      if ('pickedStatus' in data) { anchoredMenu('[data-picked-status]', anchor => picked.size ? chooseStatus(host, [...picked], { anchor }) : null, target); return; }
       if ('pickedRemove' in data) { removeFromFolder(host, opened.id, [...picked]); return; }
       if ('pickedHide' in data) { hideGames([...picked]); return; }
       if ('pickedClear' in data) { picked.clear(); markPicked(host); return; }
@@ -1152,7 +1161,7 @@ export function createManageView(env) {
   function chooseFolder(host, keys, place) {
     const words = manageWords(env.locale()), table = env.libraryCollections?.()?.collections || [];
     const manual = table.filter(one => !one.dynamic);
-    openLibraryMenu({ ...place, drop: !!place.anchor, label: words.pickFolder, esc: env.esc, icon: key => key ? svg(ICON[key]) : '',
+    return openLibraryMenu({ ...place, drop: !!place.anchor, label: words.pickFolder, esc: env.esc, icon: key => key ? svg(ICON[key]) : '',
       items: [...manual.map(one => ({ id: one.id, label: one.name, icon: 'folder' })), ...(manual.length ? ['sep'] : []), { id: '', label: words.newFolderWith, icon: 'plus' }],
       onPick: id => {
         if (id) { addToFolder(host, id, keys); return; }
@@ -1164,7 +1173,7 @@ export function createManageView(env) {
     const type = keys.every(key => key.startsWith('game:')) ? 'game' : keys.every(key => key.startsWith('book:')) ? 'book' : 'mixed';
     const name = status => libraryStatusName(status, locale, type);
     const common = new Set(keys.map(key => itemsByKey.get(key)?.libraryStatus));
-    openLibraryMenu({ ...place, label: words.markStatus, esc: env.esc, icon: key => svg(ICON[key] || ''),
+    return openLibraryMenu({ ...place, label: words.markStatus, esc: env.esc, icon: key => svg(ICON[key] || ''),
       items: STATUS_KEYS.map(id => {
         const checked = common.size === 1 && common.has(id);
         return { id, label: name(id), checked, icon: checked ? 'check' : '' };
@@ -1199,8 +1208,8 @@ export function createManageView(env) {
     ] : [];
     const games = keys.every(key => key.startsWith('game:'));
     const sort = [
-      ...(env.setStatus ? [entry('status', words.markStatus, 'check', () => chooseStatus(host, keys, place))] : []),
-      ...(env.collectionCall ? [entry('folder', words.addToFolder, 'folder', () => chooseFolder(host, keys, place))] : []),
+      ...(env.setStatus ? [entry('status', words.markStatus, 'check', () => down(menu, 'status', () => chooseStatus(host, keys, place)))] : []),
+      ...(env.collectionCall ? [entry('folder', words.addToFolder, 'folder', () => down(menu, 'folder', () => chooseFolder(host, keys, place)))] : []),
       ...(games && env.addToSeries ? [entry('series', env.seriesLabel(), 'layers', () => env.addToSeries(keys.map(key => key.slice(5))))] : []),
       ...(folder ? [entry('remove', words.removeFrom(folder.name), 'close', () => removeFromFolder(host, folder.id, keys))] : [])
     ];
@@ -1210,7 +1219,8 @@ export function createManageView(env) {
       ...(one ? [] : [entry('clear', words.clearPicked, 'close', () => { picked.clear(); markPicked(host); })])
     ];
     const items = [head, sort, tail].filter(list => list.length).flatMap((list, index) => index ? ['sep', ...list] : list);
-    return openLibraryMenu({ ...place, label: one ? '' : words.picked(keys.length), esc: env.esc, icon: key => ICON[key] ? svg(ICON[key]) : key ? env.icon(key) : '', items, onPick: key => runs.get(key)?.() });
+    const menu = openLibraryMenu({ ...place, label: one ? '' : words.picked(keys.length), esc: env.esc, icon: key => ICON[key] ? svg(ICON[key]) : key ? env.icon(key) : '', items, onPick: key => runs.get(key)?.() });
+    return menu;
   }
   function deleteFolder(host, id) {
     const words = manageWords(env.locale()), name = folderName(id);

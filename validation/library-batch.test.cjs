@@ -202,6 +202,62 @@ test('作品库：右键菜单开着时书架才回来，重画后菜单还在�
   await until("!document.querySelector('.lm-menu') && !!document.querySelector('#library-results .lm-detail')", '重开的菜单照样能用');
 });
 
+/* 2026-12-22 右键 →「标记状态…」打开的下一级菜单开着时书架才回来，库整块重画。下一级菜单没接进 menuAgain（它还指着已经换掉的上一级），
+   重画把它关了、什么都不重开：状态菜单刚出来就消失（library-manage.test.cjs「左栏状态学 Bangumi」在 CI 上等不到状态菜单的根因）。
+   下一级要在原处按新数据重开，勾和键盘停在的那一项不变 */
+test('作品库：右键「标记状态」的下一级开着时书架才回来，重画后状态菜单还在原处，勾和键盘焦点不变', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
+  const gate = Promise.withResolvers();
+  const { edge, until } = await openLibrary(t, { shelfGate: gate.promise });
+  const box = "(()=>{const m=document.querySelector('.lm-menu');return m&&[m.style.left,m.style.top].join()})()";
+  const checked = "document.querySelector('.lm-menu [role=menuitemradio][aria-checked=true]')?.dataset.menu || ''";
+  const right = `(()=>{${calm}const n=${card('game:game-b')},r=n.getBoundingClientRect();n.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+20,clientY:r.top+20}));return 1;})()`;
+  const statusMenu = async what => {
+    await edge.evaluate(right);
+    await until(`${menuItems}.includes('标记状态…')`, what + '：右键菜单');
+    await edge.evaluate("document.querySelector('.lm-menu [data-menu=status]').click();1");
+    await until(`${menuItems}==='想玩|在玩|玩过|搁置|抛弃'`, what + '：状态菜单');
+  };
+  let place;
+  try {
+    await until(`${grid}==='game-a,game-b,game-c'`, '书架还没回来，主区只有三部游戏');
+    await statusMenu('第一次');
+    await edge.evaluate("document.querySelector('.lm-menu [data-menu=playing]').click();1");
+    await until("document.querySelector('#toast').textContent==='已将 1 项标记为「在玩」'", '先标成在玩');
+    await statusMenu('第二次');
+    assert.equal(await edge.evaluate(checked), 'playing');
+    await edge.evaluate("document.querySelector('.lm-menu').dataset.before='1';for(let i=0;i<2;i++)document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));1");
+    assert.equal(await edge.evaluate('document.activeElement.dataset.menu'), 'finished');
+    place = await edge.evaluate(box);
+  } finally { gate.resolve(); }
+  await until(`${grid}==='game-a,game-b,game-c,novel-solo'`, '书架回来，库重画');
+  assert.equal(await edge.evaluate("document.querySelectorAll('.lm-menu').length+':'+!!document.querySelector('.lm-menu[data-before]')"), '1:false', '重画后是按新数据重开的那一个菜单');
+  assert.equal(await edge.evaluate(menuItems), '想玩|在玩|玩过|搁置|抛弃', '重开的还是状态菜单，五个状态都在');
+  assert.equal(await edge.evaluate(checked), 'playing', '当前状态的勾还在');
+  assert.equal(await edge.evaluate(box), place, '状态菜单还在原来的右键处');
+  assert.equal(await edge.evaluate('document.activeElement.dataset.menu'), 'finished', '键盘停在的那一项不变');
+  await edge.evaluate("document.querySelector('.lm-menu [data-menu=finished]').click();1");
+  await until("document.querySelector('#toast').textContent==='已将 1 项标记为「玩过」'", '重开的状态菜单照样能用');
+});
+
+/* 同一类：多选操作栏的「标记状态…」菜单开着时书架才回来，重画后跟着新按钮、按还选着的那些重开 */
+test('作品库：多选操作栏的「标记状态」菜单开着时书架才回来，重画后菜单还开着', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
+  const gate = Promise.withResolvers();
+  const { edge, until } = await openLibrary(t, { shelfGate: gate.promise });
+  const ctrl = key => `${card(key)}.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,ctrlKey:true}));`;
+  try {
+    await until(`${grid}==='game-a,game-b,game-c'`, '书架还没回来');
+    await edge.evaluate(`${calm}${ctrl('game:game-a')}${ctrl('game:game-b')}1`);
+    await until(`${picked}==='game:game-a,game:game-b'`, '选中两部');
+    await edge.evaluate("document.querySelector('#library-results [data-picked-status]').click();1");
+    await until(`${menuItems}==='想玩|在玩|玩过|搁置|抛弃'`, '操作栏的状态菜单');
+    await edge.evaluate("document.querySelector('.lm-menu').dataset.before='1';1");
+  } finally { gate.resolve(); }
+  await until(`${grid}==='game-a,game-b,game-c,novel-solo'`, '书架回来，库重画');
+  assert.equal(await edge.evaluate("document.querySelectorAll('.lm-menu').length+':'+!!document.querySelector('.lm-menu[data-before]')"), '1:false', '重画后菜单是跟着新按钮重开的那一个');
+  assert.equal(await edge.evaluate(menuItems), '想玩|在玩|玩过|搁置|抛弃', '重画以后状态菜单还开着');
+  assert.equal(await edge.evaluate(picked), 'game:game-a,game:game-b', '还选着原来那两部');
+});
+
 test('作品库：右键分别标记游戏和书，批量失败不丢选择，重试后重载仍显示共同状态；打开目录只传成员键', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
   const { edge, until, actions } = await openLibrary(t, { local: true });
   const game = 'game:game-a', book = 'book:novel-solo';
