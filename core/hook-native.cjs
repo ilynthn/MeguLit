@@ -52,14 +52,17 @@ const HOOK_BLOCKED_NOTICE={
 };
 const HOOK_RETRY_MAX=6,HOOK_ATTACH_GRACE_MS=45000,OCR_LINE_SETTLE_MS=500,OCR_LINE_MAX_BLOCKS=4,OCR_LINE_QUIET_MS=5000,OCR_LINE_REPEAT_MS=60000,OCR_LINE_STALE_MS=60000,OCR_LINE_HOLD_MS=6000,OCR_LINE_EMPTY_MS=1500;
 const OCR_NOTICE=Symbol('confirmed OCR notice');
-/* the game a profile was set for (setProfile): its process id and start time */
-const targetOf=t=>t?t.pid+'|'+t.started:'';
-/* what this run has learned about the game being played (HookNative runFact): engine, the engine the hook named; hash, the exe hash
-   step's result ('' when it failed). Another game's facts do not count. */
-const factsOf=hook=>hook.runFacts&&hook.runFacts.target===targetOf(hook.target)?hook.runFacts:{};
-/* settled: set for this game, its engine known (the library's, or the one the hook named), and the exe hash step done: the profile was
-   made with its hash, or the step failed (no seed or calibration can know the game by its hash then). Nothing later can change it. */
-function profileSettled(hook){const p=hook.profile,{hash}=factsOf(hook);if(!p||!hook.target||hook.profileTarget!==targetOf(hook.target))return false;
+/* a run: one game process, its id and start time. Every fact and every profile is kept with the run its producer saw (the bridge's
+   for the engine it names, the reader's for the exe hash and the profiles it sets), so they meet whatever the order, and one run's
+   never counts for another. */
+const runOf=(pid,started)=>Number(pid)+'|'+String(started||'');
+const targetOf=t=>t?runOf(t.pid,t.started):'';
+/* what a run has learned about its game (HookNative runFact): engine, the engine the hook named; hash, the exe hash step's result
+   ('' when it failed) */
+const factsOf=(hook,run)=>hook.runFacts?.get(run)||{};
+/* settled: the bound game's profile, its engine known (the library's, or the one the hook named), and its exe hash step done: the
+   profile was made with its hash, or the step failed (no seed or calibration can know the game by its hash then) */
+function profileSettled(hook){const p=hook.profile,run=targetOf(hook.target),{hash}=factsOf(hook,run);if(!p||!run||hook.profileRun!==run)return false;
  return !!p.engine&&p.engine!=='unknown'&&(hash===''||!!hash&&p.exeSha256===hash);}
 const SKIP_BURST_GAP_MS=300,SKIP_BURST_SETTLE_MS=400,SKIP_BURST_MAX_HOLD_MS=800;
 const QUOTE_OPEN='「『（(',QUOTE_CLOSE='」』）)';
@@ -158,7 +161,8 @@ class HookNative{
  trace(message){try{const file=path.join(this.logDir(),"hook-events.log");require("./log-sink.cjs").append(file,new Date().toISOString()+" "+message+"\n",{rotate:1048576});}catch{}/* 2026-11-21 the live self-check (services/self-check-live.cjs) reads every trace line */try{HookNative.traceTap?.(String(message));}catch{}}
  /* 2026-11-21 layered game profile (core/profiles): kernel <- engine diff <- game diff. Every per-engine / per-game branch of the
     kernel reads this.profile (never the program name); the reader gets the same object as hookState gameProfile. */
- setProfile(profile,input){if(!profile||typeof profile!=='object')return;const before=JSON.stringify(this.bridgeProfile());if(input!==undefined)this.profileInput=input&&typeof input==='object'?input:null;this.profile=require('./owner-tests.cjs').apply(profile,this.ownerTestGrant,{exe:this.profileInput?.exe,engine:profile.engine});this.profileTarget=targetOf(this.target);this.sadisticPage=require('./sadistic-blood-layout.cjs').load(this.profileInput?.exe,this.profile.exeSha256);this.drawSync();this.trace(Profiles.traceLine(this.profile));
+ /* run: the game run it is for (runOf), from whoever made it; else the bound game's */
+ setProfile(profile,input,run){if(!profile||typeof profile!=='object')return;const before=JSON.stringify(this.bridgeProfile());if(input!==undefined)this.profileInput=input&&typeof input==='object'?input:null;this.profile=require('./owner-tests.cjs').apply(profile,this.ownerTestGrant,{exe:this.profileInput?.exe,engine:profile.engine});this.profileRun=run===undefined?targetOf(this.target):String(run);this.sadisticPage=require('./sadistic-blood-layout.cjs').load(this.profileInput?.exe,this.profile.exeSha256);this.drawSync();this.trace(Profiles.traceLine(this.profile));
   // Script measurements belong to the current session. A new game replaces this evidence even when it has no metrics.
   const folder=this.profileInput?.folder, reader=folder && Profiles.loadEngine(Profiles.engineId(profile.engine))?.dialogueMetrics;
   /* an engine whose hook places text rows in canvas pixels without saying the canvas reads it from the game's files (core/engine-text-rows.cjs) */
@@ -169,7 +173,8 @@ class HookNative{
   }
   this.notify({gameProfile:this.profile,hookDialogueMetrics:this.dialogueMetrics||null});
   /* HookBridge reads its profile at spawn from MEGULIT_PROFILE, then as a message (native/HookBridge.cs ApplyProfile). */
-  const now=this.bridgeProfile();if(this.process&&JSON.stringify(now)!==before)this.send({type:'profile',...now});}
+  const now=this.bridgeProfile();if(this.process&&JSON.stringify(now)!==before)this.send({type:'profile',...now});
+  this.catchUp(this.profileRun);}
  setOwnerTestGrant(token){const O=require('./owner-tests.cjs');if(token&&!O.identity(token,this.profileInput?.exe))return false;if(this.ownerTestGrant===token)return;require('./danganronpa-pc-source.cjs').clear(this);this.ownerTestCleanup?.();if(this.ownerTestGrant)O.revoke(this.ownerTestGrant);this.ownerTestGrant=token||null;if(!token)return;const target=this.target;if(!target||!O.bind(token,{pid:target.pid,birth:target.started})){O.revoke(token);this.ownerTestGrant=null;return;}this.ownerTestCleanup=O.onRevoke(token,()=>{this.ownerTestGrant=null;require('./danganronpa-pc-source.cjs').clear(this);this.profile=O.apply(this.profile,null,{});this.enabled=false;this.send({type:'disable',reason:'owner-test-revoked'});this.drawSync();});this.drawSync();}
  /* the part of the profile the bridge reads; keys left at null (kernel rule) are not sent */
  bridgeProfile(){const t=this.profile?.hide?.engineTrial||{},out={};for(const k of ['enabled','unconfirmedLines','clickMs','skipAside'])if(t[k]!==null&&t[k]!==undefined)out[k]=t[k];const profile={engineTrial:out};if(this.profile?.diagnostics?.gpuDrawProbe===false)profile.gpuDrawProbe=false;
@@ -243,18 +248,26 @@ class HookNative{
   if(this.profile?.engine==='artemis'&&this.profile.source?.artemisIetPages){profile.artemisIetPages=true;if(this.originalText?.artemisIndex){profile.artemisIndex=this.originalText.artemisIndex;profile.artemisOriginalIndex=this.originalText.artemisOriginalIndex;}}
   return profile;}
  /* a game the library knows no engine for: the first page record of an engine text path (krkr -> kirikiri) adds that engine's diff */
- learnEngine(name){try{if(this.profile?.engine!=='unknown')return;const id=Profiles.engineId(name);if(!id||!Profiles.loadEngine(id))return;
-  this.runFact('engine',id);
-  /* the live self-check remakes the profile with its layers (services/self-check-live.cjs reprofile); without one, from the input alone */
-  if(!this.reprofile?.())this.setProfile(Profiles.profileFor(this.runInput(this.profileInput)));}catch{}}
- /* 2026-12-22 one place for what this run learned about the game (factsOf): every remade profile (learnEngine, the self-check's
-    layers, the exe hash arriving) takes its input through runInput, so none of them drops what another one learned */
- runFact(key,value){const target=targetOf(this.target);if(this.runFacts?.target!==target)this.runFacts={target};const before=JSON.stringify(this.bridgeProfile());
-  this.runFacts[key]=value;const now=this.bridgeProfile();if(this.process&&JSON.stringify(now)!==before)this.send({type:'profile',...now});}
- runInput(input){const f=factsOf(this),out={...(input||{})};if(!out.engine&&f.engine)out.engine=f.engine;if(f.hash)out.exeSha256=f.hash;return out;}
- /* the result of this run's exe hash step (services/self-check-live.cjs start): the hash, or '' when it could not be made. A failed
+ /* run: the bridge's (its messages name the engine), kept as a fact of that run whatever profile is on now. A profile already set for
+    the run without an engine is made again; one set later takes the engine from runInput. */
+ learnEngine(name,run=this.identity||targetOf(this.target)){try{const id=Profiles.engineId(name);if(!id||!Profiles.loadEngine(id)||factsOf(this,run).engine)return;
+  this.runFact(run,'engine',id);}catch{}}
+ /* 2026-12-22 one place for what a run learned about its game (factsOf): every profile made for it (the reader's, the self-check's
+    layers, the one made here) takes its input through runInput, so none of them drops what another one learned. A fact the run's
+    profile does not carry yet makes it again: the live self-check with its layers (services/self-check-live.cjs reprofile), else
+    from the profile's input alone. */
+ runFact(run,key,value){const before=JSON.stringify(this.bridgeProfile());this.runFacts=this.runFacts||new Map();
+  const facts={...factsOf(this,run),[key]:value};this.runFacts.delete(run);this.runFacts.set(run,facts);for(const old of [...this.runFacts.keys()].slice(0,-8))this.runFacts.delete(old);
+  if(this.catchUp(run))return;
+  const now=this.bridgeProfile();if(this.process&&JSON.stringify(now)!==before)this.send({type:'profile',...now});}
+ /* the run's profile made again when it does not carry a fact of the run yet (one set without runInput, or before the fact came) */
+ catchUp(run){const p=this.profile,f=factsOf(this,run);if(this.catching||(this.profileRun??'')!==run||!(f.engine&&p?.engine==='unknown'||f.hash&&p?.exeSha256!==f.hash))return false;
+  this.catching=true;try{if(!this.reprofile?.(run))this.setProfile(Profiles.profileFor(this.runInput(this.profileInput,run)),undefined,run);}finally{this.catching=false;}return true;}
+ runInput(input,run){const f=factsOf(this,run),out={...(input||{})};if(f.engine&&!Profiles.loadEngine(Profiles.engineId(out.engine||'')))out.engine=f.engine;if(f.hash)out.exeSha256=f.hash;return out;}
+ /* the result of a run's exe hash step (services/self-check-live.cjs hashStep): the hash, or '' when it could not be made. A failed
     step settles the profile as it is (profileSettled), so HookBridge gets the message that starts KrkrText. */
- exeHashed(key){this.runFact('hash',/^[0-9a-f]{64}$/.test(String(key||''))?String(key):'');}
+ exeHashed(key,run){this.runFact(String(run),'hash',/^[0-9a-f]{64}$/.test(String(key||''))?String(key):'');}
+ static runOf(pid,started){return runOf(pid,started);}
  notify(v){
   // Clears and side streams can bypass emitSource. Metadata belongs to
   // this occurrence of the line, even when the next one has the same text.

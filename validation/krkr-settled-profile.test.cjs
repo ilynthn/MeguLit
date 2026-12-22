@@ -7,7 +7,7 @@
    made with the exe hash (core/hook-native.cjs profileSettled). */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const Profiles=require('../core/profiles/index.cjs'),{HookNative}=require('../core/hook-native.cjs');
-const EXE='D:/g/renamed.exe';
+const EXE='D:/g/renamed.exe',RUN='4242|1234567890123';
 function rig(t){
  const hook=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},()=>{},()=>{},()=>0);hook.trace=()=>{};t.after(()=>{hook.process=null;hook.stop();});
  const sent=[];hook.process={};hook.send=m=>sent.push(m);hook.target={pid:4242,hwnd:'1',name:'renamed.exe',started:'1234567890123'};
@@ -21,25 +21,25 @@ test('a seed known only by the exe hash: the bridge gets no KiriKiri choice befo
  const early=Profiles.profileFor(input);assert.match(early.layers,/engine-uncalibrated/,'before the hash it looks uncalibrated');
  hook.setProfile(early,input);
  assert.deepEqual(krkr(hook.bridgeProfile()),{settled:false,anyPackage:true,stdcall:true},'not settled: HookBridge waits');
- hook.exeHashed(version);assert.equal(hook.bridgeProfile().profileSettled,undefined,'the hash alone does not settle a profile made without it');
- const hashed=Profiles.profileFor({...input,exeSha256:version});assert.doesNotMatch(hashed.layers,/engine-uncalibrated/);
- hook.setProfile(hashed,input);
+ /* the hash arrives: the profile set without it is made again with it (core/hook-native.cjs catchUp) */
+ hook.exeHashed(version,RUN);assert.doesNotMatch(hook.profile.layers,/engine-uncalibrated/);assert.equal(hook.profile.exeSha256,version);
  assert.deepEqual(krkr(sent.at(-1)),{settled:true,anyPackage:false,stdcall:false},'the message that settles it carries main\'s choice');
+ assert.equal(sent.filter(m=>m.profileSettled===true).length,1);
 });
 
 test('a game no seed knows: settled with the advice once hashed; a seed found by name also waits for the hash step',t=>{
  {const {hook}=rig(t),input={engine:'kirikiri',exe:EXE};
-  hook.exeHashed('12'.repeat(32));hook.setProfile(Profiles.profileFor({...input,exeSha256:'12'.repeat(32)}),input);
+  hook.exeHashed('12'.repeat(32),RUN);hook.setProfile(Profiles.profileFor({...input,exeSha256:'12'.repeat(32)}),input);
   assert.deepEqual(krkr(hook.bridgeProfile()),{settled:true,anyPackage:true,stdcall:true});}
  /* a seed found by its program name: its keys are main's; a seed version the hash names could still differ, so it waits too */
  {const {hook}=rig(t),senren={engine:'KiriKiri',exe:'D:/g/SenrenBanka.exe'};hook.setProfile(Profiles.profileFor(senren),senren);
   assert.deepEqual(krkr(hook.bridgeProfile()),{settled:false,anyPackage:false,stdcall:false});
-  hook.exeHashed('');assert.deepEqual(krkr(hook.bridgeProfile()),{settled:true,anyPackage:false,stdcall:false});}
+  hook.exeHashed('',RUN);assert.deepEqual(krkr(hook.bridgeProfile()),{settled:true,anyPackage:false,stdcall:false});}
 });
 
 test('a profile set for the previous game does not settle the next one',t=>{
  const {hook}=rig(t),input={engine:'kirikiri',exe:EXE};
- hook.exeHashed('12'.repeat(32));hook.setProfile(Profiles.profileFor({...input,exeSha256:'12'.repeat(32)}),input);assert.equal(hook.bridgeProfile().profileSettled,true);
+ hook.exeHashed('12'.repeat(32),RUN);hook.setProfile(Profiles.profileFor({...input,exeSha256:'12'.repeat(32)}),input);assert.equal(hook.bridgeProfile().profileSettled,true);
  hook.target={...hook.target,pid:4343,started:'1234567890999'};
  assert.equal(hook.bridgeProfile().profileSettled,undefined);
  hook.target=null;assert.equal(hook.bridgeProfile().profileSettled,undefined);
@@ -85,17 +85,17 @@ test('learnEngine after the hash: the remade profile is settled (hash found, or 
   assert.equal(hook.bridgeProfile().profileSettled,true,'settled after the engine is learned');}
  {const {hook}=rig(t),input={engine:'',exe:EXE,title:'x'};
   hook.setProfile(Profiles.profileFor(input),input);assert.equal(hook.profile.engine,'unknown');
-  hook.exeHashed('12'.repeat(32));hook.learnEngine('KiriKiri');
+  hook.exeHashed('12'.repeat(32),RUN);hook.learnEngine('KiriKiri');
   assert.match(hook.profile.layers,/engine-uncalibrated/);assert.deepEqual(krkr(hook.bridgeProfile()),{settled:true,anyPackage:true,stdcall:true});}
  {const {hook}=rig(t),input={engine:'',exe:EXE,title:'x'};
-  hook.setProfile(Profiles.profileFor(input),input);hook.exeHashed(version);hook.learnEngine('KiriKiri');
+  hook.setProfile(Profiles.profileFor(input),input);hook.exeHashed(version,RUN);hook.learnEngine('KiriKiri');
   assert.deepEqual(krkr(hook.bridgeProfile()),{settled:true,anyPackage:false,stdcall:false},'the seed the hash names');}
  {const {hook}=rig(t),input={engine:'',exe:EXE,title:'x'};
-  hook.setProfile(Profiles.profileFor(input),input);hook.exeHashed('');hook.learnEngine('KiriKiri');
+  hook.setProfile(Profiles.profileFor(input),input);hook.exeHashed('',RUN);hook.learnEngine('KiriKiri');
   assert.match(hook.profile.layers,/engine-uncalibrated/);assert.deepEqual(krkr(hook.bridgeProfile()),{settled:true,anyPackage:true,stdcall:true},'hash failed');}
  /* a hash result of the previous game does not count */
  {const {hook}=rig(t),input={engine:'',exe:EXE,title:'x'};
-  hook.setProfile(Profiles.profileFor(input),input);hook.exeHashed('');hook.target={...hook.target,pid:4343,started:'1234567890999'};
+  hook.setProfile(Profiles.profileFor(input),input);hook.exeHashed('',RUN);hook.target={...hook.target,pid:4343,started:'1234567890999'};
   hook.setProfile(Profiles.profileFor(input),input);hook.learnEngine('KiriKiri');assert.equal(hook.bridgeProfile().profileSettled,undefined);}
 });
 
@@ -131,3 +131,62 @@ test('library without an engine: the hash arrives first, then the engine is name
 const NSCR={name:'nscripter',id:'nscripter',keys:p=>p.draw.nscripterBody===true&&p.hide.drawsHidden===true};
 test('NScripter, library without an engine: engine named first, then the hash arrives',t=>firstLaunch(t,'engine first',NSCR));
 test('NScripter, library without an engine: the hash arrives first, then the engine is named',t=>firstLaunch(t,'hash first',NSCR));
+
+/* 2026-12-22 review of #2677: any order, any step that fails, the run's profile still settles. A fact belongs to the run (pid + start
+   time) its producer saw: the bridge's run for the engine it names, the reader's run for the exe hash and the profile it sets. */
+const RUN_B={pid:4343,hwnd:'2',name:'renamed.exe',started:'1234567890999'};
+function readerFor(hook,root,run){return {root,gamePid:run.pid,gameBirth:run.started,gal:{hooks:hook,setGameProfile:(p,i,r)=>hook.setProfile(p,i,r)},logVisibility(){}};}
+function exeIn(t,tag){const os=require('node:os'),crypto=require('node:crypto'),root=fs.mkdtempSync(path.join(os.tmpdir(),'krkr-run-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const exe=path.join(root,'game','renamed.exe'),bytes=Buffer.from('MZ not a seeded program '+tag);fs.mkdirSync(path.dirname(exe));fs.writeFileSync(exe,bytes);
+ return {root,exe,sha:crypto.createHash('sha256').update(bytes).digest('hex')};}
+const until=async(ok)=>{for(let i=0;i<300&&!ok();i++)await new Promise(r=>setTimeout(r,10));};
+/* services/reader.cjs applyGameProfile, as it runs for a run */
+function applyGameProfile(live,reader,exe,input){let profile=Profiles.profileFor(input);try{const s=live.start(reader,exe,profile,input,{skipFeed:true});if(s)profile=Profiles.profileFor(live.inputOf(s));}catch{}
+ reader.gal.setGameProfile(profile,input,reader.gamePid+'|'+reader.gameBirth);}
+
+test('review 1: the bridge names KiriKiri before the reader sets the new game\'s profile (the last game\'s still on): it settles',async t=>{
+ const {hook,sent}=rig(t),live=require('../services/self-check-live.cjs');t.after(()=>live.stop());
+ /* the last game of this MeguLit run: engine known, settled */
+ hook.exeHashed('12'.repeat(32),'4242|1234567890123');hook.setProfile(Profiles.profileFor({engine:'kirikiri',exe:EXE,exeSha256:'12'.repeat(32)}),{engine:'kirikiri',exe:EXE});
+ assert.equal(hook.bridgeProfile().profileSettled,true);
+ /* the next game: the bridge for it starts and names the engine at once (hookEnginePackage -> learnEngine), before the reader's profile */
+ const {root,exe,sha}=exeIn(t,'review 1');hook.target=RUN_B;hook.identity=RUN_B.pid+'|'+RUN_B.started;sent.length=0;
+ hook.learnEngine('krkr');
+ applyGameProfile(live,readerFor(hook,root,RUN_B),exe,{engine:'',exe,title:'x',folder:path.dirname(exe)});
+ await until(()=>hook.profile.exeSha256===sha);
+ assert.equal(hook.profile.engine,'kirikiri');assert.match(hook.profile.layers,/engine-uncalibrated/);assert.equal(hook.profile.exeSha256,sha);
+ assert.equal(sent.filter(m=>m.profileSettled===true).length,1,'settled once');
+});
+
+test('review 2: the self-check fails to start (thrown and swallowed by the reader): the hash step still ends, the run settles',async t=>{
+ const {hook,sent}=rig(t),live=require('../services/self-check-live.cjs');t.after(()=>live.stop());
+ const {root,exe,sha}=exeIn(t,'review 2'),reader=readerFor(hook,root,{pid:4242,started:'1234567890123'}),input={engine:'kirikiri',exe,title:'x'};
+ const boom=Object.defineProperty({...Profiles.profileFor(input)},'selfCheck',{get(){throw Error('self-check cannot start');}});
+ assert.throws(()=>live.start(reader,exe,boom,input,{skipFeed:true}),/cannot start/);
+ reader.gal.setGameProfile(Profiles.profileFor(input),input,'4242|1234567890123');
+ await until(()=>sent.some(m=>m.profileSettled===true));
+ assert.equal(sent.filter(m=>m.profileSettled===true).length,1,'the hash step ended: settled once');
+ assert.equal(sha.length,64);
+});
+
+test('review 2b: the session is replaced before its hash returns: the hash is still this run\'s',async t=>{
+ const {hook,sent}=rig(t),live=require('../services/self-check-live.cjs');t.after(()=>live.stop());
+ const {root,exe}=exeIn(t,'review 2b'),reader=readerFor(hook,root,{pid:4242,started:'1234567890123'}),input={engine:'kirikiri',exe,title:'x'};
+ live.start(reader,exe,Profiles.profileFor(input),input,{skipFeed:true});reader.gal.setGameProfile(Profiles.profileFor(input),input,'4242|1234567890123');
+ live.stop();
+ await until(()=>sent.some(m=>m.profileSettled===true));
+ assert.equal(sent.filter(m=>m.profileSettled===true).length,1);
+});
+
+test('review 3: the hash and the profile come before the hook has bound the game window: they are the run\'s once it binds',async t=>{
+ const {hook}=rig(t),live=require('../services/self-check-live.cjs');t.after(()=>live.stop());
+ hook.target=null;
+ const {root,exe,sha}=exeIn(t,'review 3'),reader=readerFor(hook,root,{pid:4242,started:'1234567890123'});
+ applyGameProfile(live,reader,exe,{engine:'kirikiri',exe,title:'x'});
+ await until(()=>hook.profile.exeSha256===sha);assert.equal(hook.profile.exeSha256,sha);
+ assert.equal(hook.bridgeProfile().profileSettled,undefined,'no game window bound: nothing to settle');
+ hook.target={pid:4242,hwnd:'1',name:'renamed.exe',started:'1234567890123'};
+ assert.equal(hook.bridgeProfile().profileSettled,true,'bound: the run\'s facts and profile count');
+ /* the previous run's facts never count for the next one */
+ hook.target=RUN_B;assert.equal(hook.bridgeProfile().profileSettled,undefined);
+});
