@@ -76,9 +76,21 @@
     span.innerHTML=rubyHtml(part.text,rubyOn()?part.ruby:[]);node.append(span);
    }
   }
+  /* 2026-12-23 (Tokyo Pandora Gate（东京潘多拉之门）: the question 「どの場所にワープしますか？」 at y 562 went while the options stood at
+     y 378-522, the message window was empty) what the options are judged against is the line as drawn. On the game's own place the
+     reader's window is only the carrier of the line, with room for readings and the translation around it, far larger than the text:
+     there it is the glyphs and the translation's own rows. In the reader's own box it is that box, as before. */
+  function lineRects(win){
+   const whole=win.getBoundingClientRect();
+   if(!d.body.matches('.megulit-placed,.megulit-anchored'))return [whole];
+   const out=[...win.querySelectorAll('.sentence-text .char-token')].map(n=>n.getBoundingClientRect());
+   for(const cn of win.querySelectorAll('.megulit-cn-output')){const range=d.createRange();range.selectNodeContents(cn);out.push(...range.getClientRects());}
+   const drawn=out.filter(r=>r.width>0&&r.height>0);
+   return drawn.length?drawn:[whole];
+  }
   function coverLine(boxes){
-   const win=d.querySelector('.sentence-window:not(.megulit-island-page)'),r=win?.getBoundingClientRect();
-   const overlap=r&&r.width>0&&boxes.some(q=>q.x<r.right&&q.x+q.width>r.left&&q.y<r.bottom&&q.y+q.height>r.top);
+   const win=d.querySelector('.sentence-window:not(.megulit-island-page)'),rects=win?lineRects(win):[];
+   const overlap=rects.some(r=>r.width>0&&boxes.some(q=>q.x<r.right&&q.x+q.width>r.left&&q.y<r.bottom&&q.y+q.height>r.top));
    d.body.classList.toggle('megulit-choice-covers-line',!!overlap);
   }
   // The choice scale is relative to the game's caption, not the dialogue font.
