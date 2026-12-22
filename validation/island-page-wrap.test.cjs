@@ -76,3 +76,24 @@ test('ISLAND: a one-row line stays one row and keeps its translation width; noth
     assert.ok(m.charRight <= 1280 && m.right <= 1281, 'nothing past the game client: ' + JSON.stringify(m));
   } finally { await browser.close(); }
 });
+
+/* 2026-12-21 retest, 沙耶の唄 (Saya no Uta): a long paragraph near the bottom of the page and its translation ran below the
+   game's text grid (textBox 60,56 672x480 on an 800x600 canvas) onto the picture. The pair now fits inside the grid. */
+test('a translated page paragraph respects the bottom of the native text grid', { skip: !chromium }, async () => {
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
+    await page.setContent(html); await page.addScriptTag({ content: code });
+    await page.evaluate(text => {
+      const b = window.__megulitChinese, token = new window.MeguLitIslandPage.Page().source(text, 1, 0).token;
+      b.galLayoutInfo = () => ({ clientX: 0, clientY: 0, clientWidth: 800, clientHeight: 600 });
+      window.MeguLitProfile = { get: () => ({ engine: 'nitroplus', textBox: [60, 56, 672, 480, 24, 36, 0, 12] }) };
+      b.islandPage.page({ engine: 'nitroplus', token, line: 1, same: false });
+      b.islandPage.accept({ hookSourceEngine: 'nitroplus', hookSource: text, hookSequence: 1, hookSourceLine: 1 });
+      b.islandPage.position({ engine: 'nitroplus_screen_v1', token, line: 1, x0: 60, x1: 780, y0: 428, y1: 500, size: 24, sw: 800, sh: 600 });
+    }, LONG.repeat(2));
+    await translate(page, LONG.repeat(2), '文字'.repeat(35));
+    const box = await page.locator('.megulit-island-pair').boundingBox();
+    assert.ok(box.height > 0 && box.y + box.height <= 537 && box.x + box.width <= 733, JSON.stringify(box));
+  } finally { await browser.close(); }
+});

@@ -150,9 +150,31 @@
     const h=node.getBoundingClientRect().height||0;last={r,bottom:y+h};y+=h;}
    if(last&&last.bottom>limit&&last.r===current&&model.turn()){synchronize();return;}
    w.__megulitHitRegionsRefresh?.();}
+  /* 2026-12-21 retest (沙耶の唄): the text grid the engine table gives (draw.engineTable.textBox: x, y, width, height, glyph size,
+     row pitch); a page paragraph and its translation stay inside it instead of running below it onto the picture. */
+  function nativeGrid(){
+   if(!active||!model.current()?.position)return null;
+   const table=w.MeguLitProfile?.get?.('draw.engineTable',null),box=table?.textBox;
+   if(table?.engine!==engine||!Array.isArray(box)||box.length!==8||!box.every(Number.isFinite))return null;
+   const [x,y,width,height,size,step]=box;
+   return width>0&&height>0&&size>0&&step>=size?{right:x+width,bottom:y+height,step,size}:null;
+  }
+  function fitGrid(node,room,height){
+   if(room<=0||height<=0)return;
+   // Ruby, translation and hit targets scale together. A paragraph first reflows at the scaled width so it can use the whole row.
+   const fit=()=>Math.min(1,room/Math.max(1,node.scrollWidth),height/Math.max(1,node.scrollHeight));
+   let scale=fit();
+   if(scale<1&&node.scrollHeight>height){
+    const width=room/Math.sqrt(scale);
+    node.style.width=width+'px';
+    node.style.setProperty('--megulit-island-cn-width',width+'px');
+    scale=fit();
+   }
+   node.style.transform='scale('+scale+')';
+  }
   function place(){if(!active||!root)return;if(FLOW.has(engine)){placeFlow();return;}const info=b.galLayoutInfo?.(),p=b.galPreferences?.()||{},dpr=w.devicePixelRatio||1,cw=(info?.clientWidth||1280)/dpr,ch=(info?.clientHeight||720)/dpr,ox=(info?.clientX??((info?.readerX||0)-(p.x||0)*(info?.clientWidth||1280)/100))/dpr,oy=(info?.clientY??((info?.readerY||0)-(p.y||0)*(info?.clientHeight||720)/100))/dpr,ref=model.records.find(r=>r.position)?.position,bw=ref?.sw>0?ref.sw:1280,bh=ref?.sh>0?ref.sh:720,k=Math.min(cw/bw,ch/bh),left=ox+(cw-bw*k)/2,top=oy+(ch-bh*k)/2;
    /* NVL pages (every paged engine but ISLAND's ADV-style pages) dim earlier sentences unless the engine reports each line's own colour (then that colour already is the game's read/unread look) or the user turned it off. */const dim=engine!=='cs2'&&p.pageDimPast!==false&&!model.records.some(r=>r.position?.color);
-   const readOnly=p.hookHide===false;for(const r of model.records){const node=nodes.get(r);if(!node)continue;const pos=r.position;node.hidden=!pos;if(!pos)continue;let x,y,width,size;
+   const readOnly=p.hookHide===false,grid=nativeGrid();for(const r of model.records){const node=nodes.get(r);if(!node)continue;const pos=r.position;node.hidden=!pos;if(!pos)continue;let x,y,width,size;
     if(pos){const mapped=w.__megulitTextPosition?.mapExtent?.(pos);if(mapped){x=mapped.x/dpr+ox;y=mapped.y/dpr+oy;width=mapped.width/dpr;size=mapped.size/dpr;}else{x=left+pos.x0*k;y=top+pos.y0*k;width=(pos.x1-pos.x0+pos.size)*k;size=pos.size*k;}}
     width=Math.max(size*2,width+size*.6);const centered=model.records.filter(r=>r.position).length===1&&pos.y1===pos.y0&&Math.abs((pos.x0+pos.x1+pos.size)/2-bw/2)<=Math.max(12,pos.size*.75);
     x+=(Number(p.paddingX)||0)*k;{const tp=w.__megulitTextPosition,m0=tp?.getMap?.();/* One base for the whole life of the map (user: saving the work settings made the page jump, because the base switched from the session's first values to the map's). A map without one gets the current values written into it and saved. */if(m0&&!Number.isFinite(m0.px)){const fixed={...m0,px:Number(p.x)||0,py:Number(p.y)||0,pw:Number(p.width)||100};tp.setMap?.(fixed);try{w.__megulitTranslateRequest?.(JSON.stringify({type:'textPosMapSave',map:fixed,key:b.gameProfileKey?.()}));}catch{}}const m1=tp?.getMap?.(),base=Number.isFinite(m1?.px)?{x:m1.px,y:m1.py,w:m1.pw}:(w.__megulitPageBase||(w.__megulitPageBase={x:Number(p.x)||0,y:Number(p.y)||0,w:Number(p.width)||100}));x+=((Number(p.x)||0)-base.x)*cw/100;y+=((Number(p.y)||0)-base.y)*ch/100;if(base.w>0&&Number(p.width)>0)width*=Number(p.width)/base.w;node.classList.toggle('megulit-island-wrap',(base.w>0&&Number(p.width)<base.w-.05)||(!r.source.includes('\n')&&pos.y1>pos.y0));}y+=(Number(p.paddingY)||0)*k;width=Math.max(size*2,width-2*(Number(p.paddingX)||0)*k);/* ISLAND 2026-11-28 (owner: 「现在为啥老超出去会话框啊 原文我记得是两行啊」, a quoted line the game drew on two rows ran on one row over the SKIP/AUTO buttons): a line the game drew on more rows than its text has breaks wraps at its drawn width (megulit-island-wrap above, ISLAND included), and no line runs past the game's client on the right */{const room=ox+cw-x;if(room>=size*2)width=Math.min(width,room);}
@@ -170,7 +192,12 @@
     // Read-only capture keeps the original Japanese visible; the overlay owns only its Chinese in that mode. Decided by
     // the user's hide setting, not by each report's hidden flag: that flag is 0 for lines laid out before the stream
     // was selected and during skip bursts, and the game then still erases the original, leaving no Japanese at all.
-    node.classList.toggle('megulit-island-past',dim&&model.past(r));node.classList.toggle('megulit-island-original-visible',readOnly);const jp=node.querySelector('.sentence-text');if(!r.revealed){r.revealed=true;revealWithRuby(jp);}const cn=node.querySelector('.megulit-cn-output');if(!cn.hidden&&r.state==='ready'&&r.translation&&cn.dataset.revealValue!==r.translation){cn.dataset.revealValue=r.translation;w.MeguLitTypewriter?.text(cn,r.translation);}jp.style.minHeight=readOnly?((pos.y1-pos.y0+pos.size)*k)+'px':'0px';}
+    node.classList.toggle('megulit-island-past',dim&&model.past(r));node.classList.toggle('megulit-island-original-visible',readOnly);const jp=node.querySelector('.sentence-text');if(!r.revealed){r.revealed=true;revealWithRuby(jp);}const cn=node.querySelector('.megulit-cn-output');if(!cn.hidden&&r.state==='ready'&&r.translation&&cn.dataset.revealValue!==r.translation){cn.dataset.revealValue=r.translation;w.MeguLitTypewriter?.text(cn,r.translation);}jp.style.minHeight=readOnly?((pos.y1-pos.y0+pos.size)*k)+'px':'0px';
+    if(grid&&!readOnly){
+     node.style.setProperty('--megulit-ruby-line',String(Math.max(1.6,grid.step/grid.size)));
+     const next=Math.min(grid.bottom,...model.records.map(other=>other.position?.y0).filter(v=>v>pos.y0));
+     fitGrid(node,left+Math.min(bw,grid.right)*k-x,top+Math.min(bh,next)*k-y);
+    }}
    w.__megulitHitRegionsRefresh?.();}
   b.pageTranslationActive=()=>active;
   b.updateStudyPage=line=>{if(!active)return false;const rec=model.records.findLast(r=>r.sourceSequence===line.hookSequence&&r.source===line.text);if(rec){rec.studyLine=line;synchronize();}return true;};

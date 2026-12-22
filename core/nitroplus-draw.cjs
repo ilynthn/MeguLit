@@ -6,9 +6,14 @@ const {formatChars} = require('./text-paths.cjs');
 const RUN = /^ToMe_DRAWRUN engine=nitroplus run=(\d{1,10}) site=([a-f0-9]{1,8}) role=(line|log|-) win=([a-f0-9]{1,8}) n=(\d{1,2}) x0=(\d{1,4}) y0=(\d{1,4}) x1=(\d{1,4}) y1=(\d{1,4})( hid=1)? raw=([a-f0-9]{4,320})$/;
 const sjis = new TextDecoder('shift_jis'), gbk = new TextDecoder('gbk');
 function decode(raw, cp) {
- // The engine consumes pairs even for deliberate mojibake (two
- // half-width characters in one call). Only the padding byte is absent.
- const bytes = Buffer.from(raw,'hex').filter(b=>b!==0);
+ // One pen position is one character. The hook samples two bytes at
+ // that address, so a narrow glyph can include the next glyph's lead.
+ const bytes = Buffer.from(raw,'hex').filter((b,i,rawBytes)=>{
+  if (!b || !(i&1)) return !!b;
+  const lead=rawBytes[i-1];
+  return cp===936 ? lead>=0x81 && lead<=0xfe :
+   (lead>=0x81 && lead<=0x9f) || (lead>=0xe0 && lead<=0xfc);
+ });
  return (cp === 936 ? gbk : sjis).decode(bytes);
 }
 
@@ -45,8 +50,12 @@ function boxes(shown, part, g) {
  if (shown === part.text.trim()) {
   for (const run of part.runs) {
    let x=run.x;
+   // The pen can use a proportional font. Its last origin is measured,
+   // not the right edge of the last glyph.
+   const span=width(run.text.slice(0,-1),g.size);
+   const scale=span && run.end>x ? (run.end-x)/span : 1;
    for (const ch of run.text) {
-    const w=advance(ch,g.size);
+    const w=advance(ch,g.size)*scale;
     cells.push([g.left+x,g.top+run.y,w,g.size]);
     x+=w;
    }
@@ -213,13 +222,13 @@ function receive(h, line, replay=false) {
  }
  if(m[3]==='log'){
   state.seq=seq;
-  backlog(h,state,g,{text,x,y});
+  backlog(h,state,g,{text,x,y,end});
   return;
  }
  if (!text.trim() || !m[10]) return;
  state.win=win;
  if(state.buttons){h.clearChoices('Nitroplus dialogue');state.buttons=null;}
- const last=state.pending, run={text,x,y};
+ const last=state.pending, run={text,x,y,end};
  // A pause can fall on a complete shorter script line. Keep its row id
  // while the following glyphs still extend a literal script prefix.
  const next=last && state.seq+1===seq && last.text.length<512 &&
@@ -281,7 +290,7 @@ function receive(h, line, replay=false) {
   state.newPage=false;
   h.emit({type:'hookPage',engine:'nitroplus',line:part.line,same,token,at});
   h.emit({type:'hookTextPos',engine:'nitroplus_screen_v1',line:part.line,token,x0:Math.min(...rects.map(r=>r[0])),y0:Math.min(...rects.map(r=>r[1])),
-   x1:Math.max(...rects.map(r=>r[0]+r[2]))-g.size,y1:Math.max(...rects.map(r=>r[1])),size:g.size,sw:g.sw,sh:g.sh,count:[...shown].length,at});
+   x1:Math.max(...rects.map(r=>r[0])),y1:Math.max(...rects.map(r=>r[1])),size:g.size,sw:g.sw,sh:g.sh,count:[...shown].length,at});
  }
  h.emitSource(shown,'live','nitroplus',part.line);
 }

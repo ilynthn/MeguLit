@@ -435,7 +435,13 @@ class OverlayPlacement {
      is worse than the game's blank); the reader draws them click-through, so a click on an option reaches the game's
      own (blank) button. */
   extras(all) {
-    if (!this.on) return;
+    /* 2026-12-21 retest (沙耶の唄): a backlog page the engine hides (kind b) is drawn by the reader even when this placement is
+       off (a paged engine lays its dialogue out in island-page.js); names and choices stay with the placement. */
+    if (!this.on) {
+      all = Object.values(all || {}).filter(t => t?.kind === 'b' && Array.isArray(t.rects));
+      if (!all.length && !this.readerHistory) return;
+    }
+    this.readerHistory = !this.on && all.length > 0;
     this.centeredRows = Object.values(all || {}).some(t => t?.center) ? all : null;
     const items = [];
     for (const t of Object.values(all || {}).sort((p, q) => p.id - q.id)) {

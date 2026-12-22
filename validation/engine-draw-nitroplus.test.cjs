@@ -90,3 +90,35 @@ test('the Nitroplus fixture is valid UTF-8',()=>{
  const fixture=fs.readFileSync(path.join(root,'native/megulithook/selftest/nitrodraw-snippets.h'));
  new TextDecoder('utf-8',{fatal:true}).decode(fixture);
 });
+
+/* 2026-12-21 retest, 沙耶の唄 (Saya no Uta): the hook reads two bytes at every pen position. After a half-width character the
+   second byte is the lead byte of the next glyph, so a line with a Latin letter or half-width kana decoded to other
+   characters, no longer matched its script line and the reader showed nothing for it. The last glyph's box was also measured
+   from a fixed cell width, which a proportional font does not use. */
+test('one glyph per pen position even when the second byte is a peek into the next glyph',()=>{
+ const {receive}=require('../core/nitroplus-draw.cjs');
+ for(const [scriptCodepage,raw,want] of [[932,'4182b18282a0','Aｱあ'],[936,'41d6d6d0','A中'],[932,'410082a0','Aあ']]){
+  const shown=[],events=[];
+  const h={sourceHideWanted:()=>1,gamePid:()=>1,scriptCodepage,now:()=>1,
+   profile:{engine:'nitroplus',draw:{engineTable:{engine:'nitroplus',canvas:[800,600],surface:[722,488],textBox:[60,56,672,480,24,36,0,12]}}},
+   originalText:{kind:'patch',drawLine:text=>text===want?text:null},resolveSource(){},originalTextFor(){},
+   emitSource:text=>shown.push(text),charRects(){},emit:m=>events.push(m)};
+  receive(h,'ToMe_DRAWRUN engine=nitroplus run=1 site=345cf role=line win=1 n='+raw.length/4+' x0=0 y0=12 x1=21 y1=12 hid=1 raw='+raw);
+  assert.deepEqual(shown,[want]);
+  assert.equal(events.at(-1).x1,81,'the last glyph starts where the pen last stood');
+ }
+});
+
+/* The same retest: with the game's backlog hidden by its engine rule, the history page showed nothing whenever the in-place
+   placement was off (a paged engine such as Nitroplus draws its dialogue in island-page.js): the backlog rows were dropped
+   together with the placement's own rows. */
+test('hidden native history stays readable and clears in the separate reader',()=>{
+ const {OverlayPlacement}=require('../core/overlay-placement.cjs'),events=[];
+ const p=new OverlayPlacement({send:m=>events.push(m)});
+ p.configure({textRenderer:'overlay'},{bound:true,clientWidth:800,clientHeight:600});
+ const row={id:1,text:'文字',kind:'b',canvas:[800,600],rects:[[37,56,24,24],[61,56,24,24]]};
+ p.extras({1:row,2:{...row,id:2,kind:'n'}});
+ assert.deepEqual((events.at(-1)?.items||[]).map(i=>i.text),['文字'],'only the history row; a name plate stays with the placement');
+ p.extras({});
+ assert.deepEqual(events.at(-1)?.items,[],'closing the history clears it');
+});
