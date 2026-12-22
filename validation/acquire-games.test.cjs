@@ -9,7 +9,7 @@ const connections = require('../services/remote-connections.cjs');
 const { zip } = require('./helpers/engine-fixtures.cjs');
 const crypt = (op,x) => op === 'seal' ? Buffer.from(x).toString('base64') : Buffer.from(x,'base64').toString();
 const fixture = key => fs.readFileSync(path.join(__dirname,'fixtures','remote-games','shinnku-'+key+'.html'));
-const address = 'https://www.shinnku.invalid/files/galgame0';
+const address = 'https://www.files-a.invalid/files/galgame0';
 const config = { protocol:'site-index',address };
 function offline(t,read) {
   t.mock.method(require('node:https'),'request',(url,options,reply)=>{
@@ -95,12 +95,12 @@ test('home and file SSR links use only the configured download origin',async()=>
       seen.push([url,opts.credentials]);
       return {status:200,ok:true,headers:new Headers({'content-length':'313'}),body:{destroy(){}}};
     }};
-  const source=await provider({...config,address:'https://shinnku.invalid/'},null,net);
+  const source=await provider({...config,address:'https://files-a.invalid/'},null,net);
   const rows=await Array.fromAsync(source.list('/'));
   assert.deepEqual(rows.map(r=>r.name),['shinnku','galgame0']);
   const item={name:'README.md',path:'/shinnku/0/win/VenusBlood FRONTIER/README.md',size:313};
   assert.equal((await source.file(item)).size,313);
-  assert.deepEqual(seen,[['https://zd.shinnku-cdn.invalid/file/shinnku/0/win/VenusBlood%20FRONTIER/README.md',false]]);
+  assert.deepEqual(seen,[['https://zd.files-a-cdn.invalid/file/shinnku/0/win/VenusBlood%20FRONTIER/README.md',false]]);
   net.request=async()=>({bytes:Buffer.from('<a href="https://other.invalid/README.md">')});
   await assert.rejects(source.file(item),/HOSTED_FORMAT/);
 });
@@ -209,16 +209,16 @@ test('Moyu homepage, public resource search, patch details and allowlisted ZIP a
     }
   })});
   s.sites={accepted:()=>true};
-  const {id:libraryId}=await s.handle({operation:'save',protocol:'http-index',address:'https://moyu.invalid/'});
+  const {id:libraryId}=await s.handle({operation:'save',protocol:'http-index',address:'https://files-d.invalid/'});
   assert.equal((await s.handle({operation:'browse',libraryId})).items[0].path,'/35838');
   const result=await s.handle({operation:'search',query:'心跳文学部'});
   assert.equal(result.items[0].vndbId,'v21905'); assert.equal(result.items[0].language,'zh-Hans');
-  assert.match(result.items[0].version,/patch/); assert.ok(result.items[0].cover.startsWith('https://image.kungal.iloveren.invalid/'));
+  assert.match(result.items[0].version,/patch/); assert.ok(result.items[0].cover.startsWith('https://image.board-c.cover-d.invalid/'));
   assert.equal(requests.at(-1).searchParams.get('content_limit'),'sfw');
   const info=await s.handle({operation:'detail',libraryId,path:result.items[0].path});
-  assert.equal(info.sourceUrl,'https://www.moyu.invalid/resource/6824');
+  assert.equal(info.sourceUrl,'https://www.files-d.invalid/resource/6824');
   assert.match(info.files[0].name,/\.zip$/);
-  assert.ok(!JSON.stringify(info).includes('dl.imoe.invalid'));
+  assert.ok(!JSON.stringify(info).includes('dl.cdn-d.invalid'));
 });
 
 test('website installation transfers the selected archive only, cleans up and remembers a dismissed success',async t=>{
@@ -230,7 +230,7 @@ test('website installation transfers the selected archive only, cleans up and re
     async request(url) { return {bytes:Buffer.from(url===address?html:'<a href="'+link+'">Download</a>')}; },
     async stream(url,opts) {
       assert.equal(opts.credentials,false);
-      if (url==='https://www.shinnku.invalid/api/r2/download-url/galgame0/Example.zip') return {status:302,ok:false,headers:new Headers({location:link}),body:{destroy(){}}};
+      if (url==='https://www.files-a.invalid/api/r2/download-url/galgame0/Example.zip') return {status:302,ok:false,headers:new Headers({location:link}),body:{destroy(){}}};
       assert.equal(url,link);
       if (opts.method!=='HEAD') requests++;
       const range=/bytes=(\d+)-(\d*)/.exec(opts.headers?.Range);
@@ -284,10 +284,10 @@ test('raw file signs its link again once and stops at a second 403',async t=>{
     assert.equal(require('../services/remote-games/failure.cjs').failure(temp(t),err).reasonCode,'site_blocked');
     return true;
   });
-  assert.deepEqual(called,['www.shinnku.invalid','galgame-1.s3.us-west-004.backblazeb2.com','www.shinnku.invalid','galgame-1.s3.us-west-004.backblazeb2.com']);
+  assert.deepEqual(called,['www.files-a.invalid','galgame-1.s3.us-west-004.backblazeb2.com','www.files-a.invalid','galgame-1.s3.us-west-004.backblazeb2.com']);
 });
 test('CLI lists without transfer and resolves all volumes before extracting to --out with 7-Zip',async t=>{
-  const {run}=require('../tools/shinnku-fetch.cjs'),seven=require('../core/seven-zip.cjs').sevenZip();
+  const {run}=require('../tools/site-index-fetch.cjs'),seven=require('../core/seven-zip.cjs').sevenZip();
   if (!seven) return t.skip('requires local 7-Zip');
   const root=temp(t),out=path.join(root,'out'),zipFile=path.join(root,'Story.7z');
   fs.writeFileSync(path.join(root,'story.txt'),Buffer.alloc(5000,65));
@@ -383,7 +383,7 @@ test('blocked job keeps the public source page without exposing a download URL',
   assert.equal(new RemoteGames(root).downloads.state().jobs[0].sourceUrl,job.sourceUrl);
 });
 test('CLI extracts a plain ZIP with no 7-Zip installation',async t=>{
-  const {run}=require('../tools/shinnku-fetch.cjs');
+  const {run}=require('../tools/site-index-fetch.cjs');
   t.mock.method(require('../core/seven-zip.cjs'),'sevenZip',()=>'');
   const out=temp(t),data=zip({'story.txt':'plain'}),row={name:'Example.zip',path:'/galgame0/Example.zip',size:data.length};
   const open=async()=>({site:'shinnku',singleFile:true,urlFor:key=>address+key,
@@ -395,12 +395,35 @@ test('CLI extracts a plain ZIP with no 7-Zip installation',async t=>{
   assert.equal(result.ok,true,JSON.stringify(result));
   assert.equal(fs.readFileSync(path.join(result.directory,'story.txt'),'utf8'),'plain');
 });
+test('CLI resumes a transfer that was interrupted before the tool was renamed',async t=>{
+  const {run}=require('../tools/site-index-fetch.cjs'),{Downloads}=require('../services/remote-games/downloads.cjs');
+  t.mock.method(require('../core/seven-zip.cjs'),'sevenZip',()=>'');
+  const out=temp(t),data=zip({'story.txt':'plain'}),row={name:'Example.zip',path:'/galgame0/Example.zip',size:data.length};
+  let offline=true;
+  const open=async()=>({site:'shinnku',singleFile:true,urlFor:key=>address+key,
+    async *search(){yield row;},async *list(){yield row;},
+    async file(){ if (offline) throw Error('HOSTED_AUTH');
+      return {size:data.length,url:'https://example.org/Example.zip',version:'v1',
+        fetch:async()=>new Response(data,{headers:{'Content-Length':String(data.length)}})}; }
+  });
+  /* the earlier tool's run: same --out, its state folder, stopped by a failure */
+  const earlier=new Downloads(path.join(out,'.megulit-shinnku'),(_,signal)=>open(),undefined,{extractOnly:true});
+  earlier.setDestination(out);
+  const job=earlier.start('shinnku',row.path);
+  while (earlier.running) await earlier.running.done;
+  assert.equal(earlier.state().jobs[0].status,'error');
+  offline=false;
+  const result=await run(['Example','--out',out,'--pick','1','--accept-disclaimer'],open);
+  assert.equal(result.ok,true,JSON.stringify(result));
+  assert.equal(result.id,job.id,'the interrupted transfer is picked up, not started over beside it');
+  assert.equal(fs.readFileSync(path.join(result.directory,'story.txt'),'utf8'),'plain');
+});
 
 test('archive password is scoped to its site and sent over stdin without enabling an adapter',t=>{
   const {archivePassword}=require('../core/seven-zip.cjs');
   const password=archivePassword('otoame');
   assert.ok(password);assert.equal(archivePassword('shinnku'),'');assert.equal(archivePassword(undefined),'');
-  assert.equal(connections.siteSupported('https://otoame.invalid/'),true,'otoame is browsed through the browser-driven provider');
+  assert.equal(connections.siteSupported('https://board-e.invalid/'),true,'otoame is browsed through the browser-driven provider');
   const {unpack}=require('../tools/megulit-adapter/auto-install.cjs');
   const result=unpack('fixture.7z',temp(t),{site:'otoame',seven:'7z',run:(_,args,opts)=>{
     assert.ok(!args.some(arg=>arg.startsWith('-p')||arg.includes(password)));

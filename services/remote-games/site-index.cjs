@@ -1,13 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-const sites = require('../source-config.cjs').current.indexes;
 const { setTimeout: delay } = require('node:timers/promises');
-const { entry, remotePath, relativeURL } = require('./paths.cjs');
+const { entry, remotePath, relativeURL, onSite } = require('./paths.cjs');
 const { error, client, refusal } = require('../remote-connections.cjs');
+
+/* what the reader open() picks for an index entry reads from it: site-packs.cjs refuses an entry that lacks a field its reader
+   needs or carries one its reader does not use */
+const BROWSER = ['rules','overrides','archivePassword'];
+function entryFields(site) {
+  if (site.driver === 'browser') return { needs:['rules'], unused:['root','directories','listing','search','signed','downloads','cover'] };
+  if (site.id === 'moyu') return { needs:['root','listing','search','downloads'], unused:[...BROWSER,'directories','signed'] };
+  return { needs:['root','directories','listing','downloads'], unused:[...BROWSER,'cover'] };
+}
 
 function resolve(address) {
   const url = new URL(address);
-  const site = sites.find(s => s.hosts.includes(url.hostname));
+  const site = require('../source-config.cjs').current.indexes.find(s => s.hosts.includes(url.hostname));
   if (!site || url.protocol !== 'https:' || url.port || url.search || url.hash || url.username || url.password) throw error('ADDRESS');
   url.hostname = site.hosts[0];
   /* a site read through the built-in browser (site-rules.cjs) is connected at its root */
@@ -15,6 +23,9 @@ function resolve(address) {
     if (url.pathname.replace(/\/$/,'')) throw error('ADDRESS');
     return { site, base:'', root:url.origin };
   }
+  /* the folder root, read against the site's address: exactly that path on that origin */
+  const top = onSite(url.origin, site.root);
+  if (top.pathname !== site.root || top.search) throw error('ADDRESS');
   let base = '';
   try {
     const path = url.pathname.replace(/\/$/,'') || site.root;
@@ -29,7 +40,7 @@ function resolve(address) {
   if (site.id==='moyu') {
     if (base && !/^\d{1,10}$/.test(base)) throw error('ADDRESS');
   } else if (base && !site.directories.some(d=>d===base || base.startsWith(d+'/') || d.startsWith(base+'/'))) throw error('ADDRESS');
-  return { site, base, root:url.origin+site.root };
+  return { site, base, root:top.origin+top.pathname };
 }
 
 // Decode only the public JSON records embedded in SSR HTML. The link list itself is paged client-side.
@@ -85,12 +96,15 @@ function open(config,signal,httpFile,transport) {
   const {site,base,root}=resolve(config.address);
   if (site.driver==='browser') return require('./site-rules.cjs').open({site,root,browser:config.browser,signal});
   const absolute=key=>[base,remotePath(key).slice(1)].filter(Boolean).join('/');
+  /* a link is under a download address when it is on that address's own host and inside its folder: comparing the two as text
+     also let https://files.example.evil.test/ pass for https://files.example, and /public for /pub */
+  const under=(url,address)=>{const at=new URL(address),dir=at.pathname.endsWith('/')?at.pathname:at.pathname+'/';return url.origin===at.origin&&url.pathname.startsWith(dir);};
   const urlFor=key=>relativeURL(root,'/'+absolute(key)).href;
   const network=address=>transport || client({address,auth:'none',protocol:'site-index',publicOnly:true},s=>throttle(site,s||signal));
   const get=async (url,accept='text/html')=>(await network(root).request(url,{signal,accept})).bytes.toString('utf8');
   // The site's own signing route answers with a redirect to a presigned storage link (shinnku: Backblaze B2, valid 4 hours).
   async function signedLink(rule,key,name,s) {
-    const res=await network(root).stream(new URL(rule.route+key.split('/').map(encodeURIComponent).join('/'),root).href,{credentials:false,follow:false,signal:s});
+    const res=await network(root).stream(onSite(root,rule.route+key.split('/').map(encodeURIComponent).join('/')).href,{credentials:false,follow:false,signal:s});
     res.body.destroy();
     if (![301,302,303,307,308].includes(res.status)) throw error(res.ok?'FORMAT':refusal(res.status,true));
     let url;
@@ -106,6 +120,7 @@ function open(config,signal,httpFile,transport) {
     const row=entry(key,name,dir,info?.file_size,info?.upload_timestamp,info?.upload_timestamp);
     return row && {...row,tags:sectionTags(names,absolute(row.path))};
   };
+  /* an entry with no search of its own is searched folder by folder (providers.cjs browse), like any listing without an index */
   return {
     site:site.id, urlFor, singleFile:true,
     async *list(key) {
@@ -131,8 +146,8 @@ function open(config,signal,httpFile,transport) {
         if (value) yield value;
       }
     },
-    async *search(parent,query) {
-      const rule=site.search,url=new URL(rule.route,root);
+    ...site.search && { async *search(parent,query) {
+      const rule=site.search,url=onSite(root,rule.route);
       url.searchParams.set(rule.query,query);
       const folder=absolute(parent), prefix=folder?folder+'/':'', sectioned=await names();
       for (const row of records(await get(url.href),rule.field).rows) {
@@ -147,7 +162,7 @@ function open(config,signal,httpFile,transport) {
         const i=key.lastIndexOf('/');
         yield item(key.slice(0,i)||'/',key.slice(i+1),false,row.info,sectioned);
       }
-    },
+    } },
     async file(row) {
       const full=absolute(row.path), rule=Object.entries(site.signed||{}).find(([dir])=>full.startsWith(dir))?.[1];
       if (rule) {
@@ -161,7 +176,7 @@ function open(config,signal,httpFile,transport) {
         let url;
         try {
           url=new URL(m[1].replaceAll('&amp;','&'));
-          if (!allowed || !url.href.startsWith(allowed) || url.hash || decodeURIComponent(url.pathname.split('/').pop())!==row.name) continue;
+          if (!allowed || !under(url,allowed) || url.hash || decodeURIComponent(url.pathname.split('/').pop())!==row.name) continue;
         } catch { continue; }
         return httpFile(network(url.origin),url.href,{...row,website:true,credentials:false},signal);
       }
@@ -169,4 +184,4 @@ function open(config,signal,httpFile,transport) {
     }
   };
 }
-module.exports={open,resolve};
+module.exports={open,resolve,entryFields};
