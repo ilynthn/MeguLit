@@ -39,7 +39,7 @@ function readMode(reader,reason){try{const g=reader.gal;if(g&&!g.textEffectsHold
    read mode, whether to calibrate). */
 function admittedStored(s){return auto.calibrationAdmission(s.stored,{thresholds:s.profile?.selfCheck||{}}).eligible?s.stored:null;}
 /* the input with what this run learned about the game (core/hook-native.cjs runInput: the engine the hook named, the exe hash) */
-function profileInput(s,sh){const hooks=s.reader.gal?.hooks,out=hooks?.runInput?hooks.runInput(s.input):{...(s.input||{})};for(const k of ['sharedGame','shared','auto','officialGame','official','officialGameRev','officialRev','sharedGameRev','sharedRev','stepDown','match','prints','verifiedLocal','verifiedLocalBase','verifiedTrialRevision','user'])delete out[k];
+function profileInput(s,sh){const hooks=s.reader?.gal?.hooks,out=hooks?.runInput?hooks.runInput(s.input):{...(s.input||{})};for(const k of ['sharedGame','shared','auto','officialGame','official','officialGameRev','officialRev','sharedGameRev','sharedRev','stepDown','match','prints','verifiedLocal','verifiedLocalBase','verifiedTrialRevision','user'])delete out[k];
  if(/^[0-9a-f]{64}$/.test(String(s.key||'')))out.exeSha256=s.key;
  /* the relay's two layers, each official or agreed (services/auto-profile-feed.cjs layer) */
  if(sh){if(sh.torchBound && sh.capabilityStatus)out.verifiedTrialRevision=sh.version?.rev;const put=(p,field)=>{if(!p||!p.settings)return;const f=(p.source==='official'?'official':'shared')+field;out[f]=p.settings;

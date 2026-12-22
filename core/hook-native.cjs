@@ -56,7 +56,7 @@ const OCR_NOTICE=Symbol('confirmed OCR notice');
 const targetOf=t=>t?t.pid+'|'+t.started:'';
 /* what this run has learned about the game being played (HookNative runFact): engine, the engine the hook named; hash, the exe hash
    step's result ('' when it failed). Another game's facts do not count. */
-const factsOf=hook=>hook.runFacts&&hook.target&&hook.runFacts.target===targetOf(hook.target)?hook.runFacts:{};
+const factsOf=hook=>hook.runFacts&&hook.runFacts.target===targetOf(hook.target)?hook.runFacts:{};
 /* settled: set for this game, its engine known (the library's, or the one the hook named), and the exe hash step done: the profile was
    made with its hash, or the step failed (no seed or calibration can know the game by its hash then). Nothing later can change it. */
 function profileSettled(hook){const p=hook.profile,{hash}=factsOf(hook);if(!p||!hook.target||hook.profileTarget!==targetOf(hook.target))return false;
