@@ -200,8 +200,10 @@ function profileFor(input={}){input=input||{};const hit=findGame(input);const ga
     calibrated when a repo game file or a seed of any status names it (skeletons too: they pin what their build was measured with), a
     seed version file names its exe, or a diff somebody made for it comes in from the relay (shared, official) or was verified on this
     PC. This PC's own first-play calibration (auto) and the player's switches (user) are made while the game runs with this layer and
-    stay over it. */
- const relayDiff=['sharedGame','shared','officialGame','official','verifiedLocal'].some(f=>plain(input[f])&&!clean(input[f]).rejected.length);
+    stay over it; so does a calibration verified here whose record says it was measured over it (input.verifiedLocalBase, from
+    core/auto-profile.cjs record base). One verified by a build before this layer has no such mark: as before, it ends the advice. */
+ const overAdvice=f=>f==='verifiedLocal'&&input.verifiedLocalBase==='engine-uncalibrated';
+ const relayDiff=['sharedGame','shared','officialGame','official','verifiedLocal'].some(f=>plain(input[f])&&!clean(input[f]).rejected.length&&!overAdvice(f));
  if(eng?.uncalibrated&&!game&&!seedVersion&&!relayDiff){s=merge(s,clone(eng.uncalibrated));layers.push('engine-uncalibrated');}
  const family=eng?.families?.find(f=>f.matches(game?.key,exeName(input.exe)));
  if(family){s=merge(s,clone(family.settings));layers.push('engine-'+family.id);}

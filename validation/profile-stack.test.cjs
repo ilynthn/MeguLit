@@ -46,9 +46,12 @@ test('engine-uncalibrated: only a game nobody calibrated gets the advice; a game
  /* a seed version file that names the exe, though no game file matched it */
  const version=[...require('../core/profiles/seed.cjs').seeds().versions.keys()][0];assert.ok(version);
  assert.equal(has(Profiles.profileFor({engine:'kirikiri',exe:'D:/g/renamed.exe',exeSha256:version,title:'x'})),false,'seed version');
- /* a diff somebody made for this game, from the relay or verified here */
+ /* a diff somebody made for this game, from the relay or verified here by a build before the advice */
  for(const field of ['sharedGame','shared','officialGame','official','verifiedLocal'])
   assert.equal(has(Profiles.profileFor({engine:'kirikiri',exe:'D:/g/Unknown.exe',[field]:{page:{holdMs:5}}})),false,field);
+ /* a calibration verified here that was measured over the advice (its record's base) stays over it: else the second play of a game
+    no seed knows lost its in-place display (validation/uncalibrated-calibration.test.cjs) */
+ assert.equal(Profiles.profileFor({engine:'kirikiri',exe:'D:/g/Unknown.exe',verifiedLocal:{page:{holdMs:5}},verifiedLocalBase:'engine-uncalibrated'}).layers,'core+engine+engine-uncalibrated+verified-local');
  /* a relay diff left out for a bad key says nothing about this game */
  assert.equal(has(Profiles.profileFor({engine:'kirikiri',exe:'D:/g/Unknown.exe',official:{page:{bogus:1}}})),true,'rejected official');
  /* this PC's first-play calibration and the player's switches are made over the advice and stay over it */

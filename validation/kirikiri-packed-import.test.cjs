@@ -59,6 +59,16 @@ test('independent engine evidence takes precedence',t=>{
  fs.writeFileSync(path.join(dir,'nscript.dat'),'');
  assert.equal(library.findGame(root).engine.name,'NScripter');
 });
+/* 2026-12-22 the packed rule has no profile key: it runs before any profile. Its reach is the folders no engine rule names; a folder any
+   rule names keeps that engine, whichever rule it is, even when its only program is a packed TVP2 one */
+test('every engine rule wins over the packed rule; the packed rule only names a folder no rule names',t=>{
+ const {dir}=sample(t),f=registry.listing(dir),kiri=registry.ENGINES.find(e=>e.name==='KiriKiri');
+ assert.equal(registry.ENGINES.find(e=>e.test(f)),undefined,'no rule names the sample itself');
+ assert.equal(registry.identify(f),kiri);
+ for(const e of registry.ENGINES){const own=e.test;e.test=()=>true;
+  try{assert.equal(registry.identify(f),e,e.name);}finally{e.test=own;}}
+ assert.equal(registry.identify(f),kiri);
+});
 test('side-by-side candidates must not assign the engine to a different executable',t=>{
  const {dir}=sample(t);
  fs.writeFileSync(path.join(dir,'game.exe'),record({stamp:false}));
