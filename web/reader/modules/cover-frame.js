@@ -41,18 +41,18 @@
  const b=window.__megulitChinese;
  if(!b||!document.body){document.addEventListener('DOMContentLoaded',installCoverFrame,{once:true});return;}
  if(b.coverFrameInstalled)return;b.coverFrameInstalled=true;
- const LOOKS=['blend','blur','panel'],HIDE_MS=320,PANEL_BLUR=20,PANEL_RADIUS=16,PAGE_SHARE=.55;
+ const LOOKS=['blend','blur','panel','paper'],HIDE_MS=320,PANEL_BLUR=20,PANEL_RADIUS=16,PAGE_SHARE=.55;
  const T={
-  zh:{blend:'原位换字',blur:'模糊背景',panel:'玻璃面板',useDefault:'用本作默认',fromGame:'跟游戏框',
-   blendDesc:'只抹掉游戏这一句的字，在原处换上 MeguLit 的字，对话框和按钮都不动',blurDesc:'把对话框一带模糊、压暗，字画在上面',panelDesc:'在对话框的位置放一块半透明面板，字画在上面',
+  zh:{blend:'原位换字',blur:'夜幕',panel:'玻璃',paper:'和纸',useDefault:'恢复默认',fromGame:'跟游戏框',
+   blendDesc:'只抹掉游戏这一句的字，在原处换上 MeguLit 的字，对话框和按钮都不动',blurDesc:'没有边框，把对话框一带模糊、压暗，四周淡进画面',panelDesc:'圆角毛玻璃面板，底色跟游戏的对话框走，也可以自己选色',paperDesc:'乳白的纸面，墨色的字，暗的场景里也好认',
    noPlate:'还没取到空对话框的画面，这一页先不换',stale:'画面和取到的空框对不上，先不换，空框出现时再换',
    cpuFill:'这个对话框有花纹，没有独立显卡精修，擦掉的地方可能看得出来',noRows:'没在对话框里找到这一句游戏的字，这一句没有换'},
-  en:{blend:'Replace in place',blur:'Blurred backdrop',panel:'Glass panel',useDefault:"Use this game's default",fromGame:'Match the game',
-   blendDesc:"Erases only this line's text from the game and draws MeguLit's in the same place; the box and its buttons stay as they are",blurDesc:'Blurs and darkens the area of the dialogue box and draws the text on it',panelDesc:'Puts a see-through panel where the dialogue box is and draws the text on it',
+  en:{blend:'Replace in place',blur:'Veil',panel:'Glass',paper:'Paper',useDefault:'Reset to default',fromGame:'Match the game',
+   blendDesc:"Erases only this line's text from the game and draws MeguLit's in the same place; the box and its buttons stay as they are",blurDesc:'No edges: the area of the dialogue box is blurred and darkened, and fades into the picture',panelDesc:"Rounded frosted glass in the colour of the game's dialogue box, or a colour you pick",paperDesc:'Milky paper with ink-coloured text, easy to read in dark scenes too',
    noPlate:'No picture of the empty box yet, so this page is not replaced for now',stale:'The picture no longer matches the empty box, so nothing is replaced until the box is empty again',
    cpuFill:'This box is patterned and there is no GPU to refine the fill, so the erased part may show',noRows:"The game's text for this line was not found in the box, so this line is not replaced"},
-  ja:{blend:'その場で差し替え',blur:'背景ぼかし',panel:'ガラスパネル',useDefault:'この作品の既定に戻す',fromGame:'枠の色に合わせる',
-   blendDesc:'この台詞のゲームの文字だけを消し、同じ場所に MeguLit の文字を描きます。枠やボタンはそのままです',blurDesc:'台詞枠のあたりをぼかして暗くし、その上に文字を描きます',panelDesc:'台詞枠の位置に半透明のパネルを置き、その上に文字を描きます',
+  ja:{blend:'その場で差し替え',blur:'ベール',panel:'ガラス',paper:'和紙',useDefault:'既定に戻す',fromGame:'枠の色に合わせる',
+   blendDesc:'この台詞のゲームの文字だけを消し、同じ場所に MeguLit の文字を描きます。枠やボタンはそのままです',blurDesc:'枠なしで、台詞枠のあたりをすりガラスのように暗くぼかし、周りは画面に溶け込みます',panelDesc:'角の丸いすりガラス。色は台詞枠に合わせるか、好きな色を選べます',paperDesc:'乳白色の紙に墨色の文字。暗い場面でも読みやすい',
    noPlate:'空の会話枠をまだ取れていないので、このページはまだ差し替えていません',stale:'画面が空の枠と合わないので、枠が空になるまで差し替えません',
    cpuFill:'模様のある枠で、GPU がないため仕上げができません。消した跡が見えることがあります',noRows:'この台詞のゲームの文字が枠の中に見つからないため、この台詞は差し替えていません'}};
  const lang=()=>{const l=(document.documentElement.lang||'zh').slice(0,2);return T[l]?l:'zh';};
@@ -98,10 +98,24 @@ body.megulit-cover-moved #reader-host .sentence-window.megulit-hook-reader{trans
 .megulit-cover-frame[data-look=blur]{-webkit-mask-image:linear-gradient(180deg,transparent,#000 var(--cf-ft),#000 calc(100% - var(--cf-mb)),transparent),linear-gradient(90deg,transparent,#000 var(--cf-fl),#000 calc(100% - var(--cf-fr)),transparent);
  -webkit-mask-composite:source-in;mask-composite:intersect}
 /* 2026-12-19 (owner): a drop shadow under the panel read as a dark band at its bottom, like a fault; the glass keeps only its own edge */
-.megulit-cover-frame[data-look=panel]{border-radius:var(--cf-radius)}
-.megulit-cover-frame[data-look=panel]>b{filter:blur(var(--cf-blur)) saturate(1.35)}
-.megulit-cover-frame[data-look=panel]>i{border-radius:inherit;background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,0) 42%),linear-gradient(180deg,var(--cf-tone-a),var(--cf-tone-b));
- box-shadow:inset 0 1px 0 rgba(255,255,255,.34),inset 0 0 0 1px rgba(255,255,255,.16),inset 0 -1px 0 rgba(0,0,0,.18)}
+/* 2026-12-22 (owner: 悬浮框, 「把这个框做好看」, and unlike LunaTranslator's square dark band): 玻璃 is the frosted game picture in the
+   box's colour with a warm light from its top-left and a rim that is light at the top and fades down; 和纸 is milky paper with a
+   fine grain and ink-coloured text. No drop shadow (2026-12-19: one read as a dark band at the bottom, like a fault). */
+.megulit-cover-frame:is([data-look=panel],[data-look=paper]){border-radius:var(--cf-radius)}
+.megulit-cover-frame[data-look=panel]>b{filter:blur(var(--cf-blur)) saturate(1.45) brightness(.86)}
+.megulit-cover-frame[data-look=panel]>i{border-radius:inherit;background:radial-gradient(90% 120% at 0 0,rgba(255,220,170,.1),transparent 60%),linear-gradient(180deg,rgba(255,255,255,.08),rgba(255,255,255,0) 38%),linear-gradient(180deg,var(--cf-tone-a),var(--cf-tone-b))}
+.megulit-cover-frame[data-look=paper]>b{filter:blur(var(--cf-blur)) saturate(1.05) brightness(1.3)}
+.megulit-cover-frame[data-look=paper]>i{border-radius:inherit;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .36 0 0 0 0 .28 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)' opacity='.22'/%3E%3C/svg%3E"),linear-gradient(180deg,var(--cf-tone-a),var(--cf-tone-b))}
+.megulit-cover-frame:is([data-look=panel],[data-look=paper])::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;
+ background:linear-gradient(180deg,var(--cf-rim-a),var(--cf-rim-b) 45%,var(--cf-rim-c));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+.megulit-cover-frame[data-look=panel]{--cf-rim-a:rgba(255,232,196,.42);--cf-rim-b:rgba(255,232,196,.1);--cf-rim-c:rgba(255,232,196,.16)}
+.megulit-cover-frame[data-look=paper]{--cf-rim-a:rgba(255,255,255,.95);--cf-rim-b:rgba(255,255,255,.5);--cf-rim-c:rgba(150,120,90,.3)}
+.megulit-cover-frame[data-edge=off]::after{display:none}
+/* 和纸: the line in ink on the paper, its readings in vermilion; a word's own colour (data-inline-color) keeps its own */
+body[data-cover-ink] #reader-host .megulit-hook-reader{--megulit-gal-color:#241d1a}
+body[data-cover-ink] #reader-host .megulit-hook-reader .megulit-cn-output{--megulit-gal-color:#5b4a40}
+body[data-cover-ink] #reader-host .megulit-hook-reader :is(.sentence-text,.sentence-text .char-token,.megulit-cn-output){-webkit-text-stroke-width:0!important;text-shadow:none!important}
+body[data-cover-ink] #reader-host .megulit-hook-reader .megulit-ruby-base[data-megulit-reading]::before{-webkit-text-fill-color:#a24c38!important;-webkit-text-stroke-width:0!important;text-shadow:none!important}
 body.megulit-cover-wait #reader-host .megulit-hook-reader :is(.sentence-text:not(.megulit-old-line),.megulit-cn-output){visibility:hidden!important}
 body[data-cover-plain~=jp] #reader-host .megulit-hook-reader .sentence-text,body[data-cover-plain~=jp] #reader-host .megulit-hook-reader .sentence-text .char-token:not([data-inline-edge]){-webkit-text-stroke-width:0!important}
 body[data-cover-plain~=cn] #reader-host .megulit-hook-reader .megulit-cn-output{-webkit-text-stroke-width:0!important}
@@ -119,6 +133,8 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
 [data-cover-frame-card] .megulit-cover-thumb::after{content:"";position:absolute;left:12px;bottom:12px;width:36px;height:2px;background:#f3efe6;box-shadow:0 4px 0 rgba(243,239,230,.7)}
 [data-cover-frame-card] .megulit-cover-thumb[data-look=blur]::before{left:0;right:0;bottom:0;height:24px;border-radius:0;box-shadow:none;
  background:linear-gradient(180deg,transparent,rgba(40,28,48,.85) 40%,rgba(30,20,36,.92))}
+[data-cover-frame-card] .megulit-cover-thumb[data-look=paper]::before{border-radius:6px;background:linear-gradient(180deg,#fcf9f3,#efe7da);box-shadow:inset 0 0 0 1px rgba(255,255,255,.8)}
+[data-cover-frame-card] .megulit-cover-thumb[data-look=paper]::after{background:#3a2e28;box-shadow:0 4px 0 rgba(90,70,60,.7)}
 [data-cover-frame-card] .megulit-cover-thumb[data-look=panel]::before{border-radius:8px;background:linear-gradient(180deg,rgba(60,130,160,.9),rgba(30,90,120,.95));
  box-shadow:inset 0 0 0 1px rgba(200,240,255,.35)}
 [data-cover-frame-card] [data-cover-frame-state]:empty,[data-cover-frame-card] [data-cover-look-desc]:empty{display:none}
@@ -233,7 +249,11 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   const bottom=Math.min(r.top+r.height,c.top+c.height*.975),height=Math.round(bottom-r.top);
   return {...r,left:Math.round(left),width:Math.round(right-left),height,radius:Math.max(14,Math.min(height/2,height*.24))};
  }
- const blurPx=()=>look==='blur'?Math.max(8,Math.min(48,Number(prefs().coverFrameBlur)||24)):look==='panel'?PANEL_BLUR:0;
+ const glassy=v=>v==='panel'||v==='paper';
+ const frost=()=>{const v=Number(prefs().coverFrameFrost);return Number.isFinite(v)?Math.max(0,Math.min(48,v)):PANEL_BLUR;};
+ const blurPx=()=>look==='blur'?Math.max(8,Math.min(48,Number(prefs().coverFrameBlur)||24)):glassy(look)?frost():0;
+ /* the user's corner (coverFrameCorner, px) over the game box's shape or the rounded panel; 0 = those */
+ const corner=()=>{const v=Number(prefs().coverFrameCorner);return glassy(look)&&v>0?Math.min(48,v):rect?.radius??PANEL_RADIUS;};
  const pad=()=>Math.ceil(blurPx()*2);
  /* writes only what changed: the hit-region reporter and the glass observer watch style and class mutations */
  const css=(el,k,v)=>{if(el.style.getPropertyValue(k)!==v){if(v)el.style.setProperty(k,v);else el.style.removeProperty(k);}};
@@ -284,7 +304,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   const e=fades(),p=pad();
   css(frame,'left',(rect.left-e.l)+'px');css(frame,'top',(rect.top-e.t)+'px');css(frame,'width',(rect.width+e.l+e.r)+'px');css(frame,'height',(rect.height+e.t+e.b)+'px');
   for(const k of ['l','t','r','b','mb'])css(frame,'--cf-'+(k==='mb'?'mb':'f'+k),e[k]+'px');css(frame,'--cf-blur',blurPx()+'px');
-  css(frame,'--cf-radius',Math.round(Math.max(0,Math.min(rect.height/2,rect.radius??PANEL_RADIUS)))+'px');
+  css(frame,'--cf-radius',Math.round(Math.max(0,Math.min(rect.height/2,corner())))+'px');data('edge',prefs().coverFrameEdge===false?'off':'on');
   css(pic,'inset',(-p)+'px');css(frame,'clip-path',clip());data('page',String(page()));grip();
  }
  const rgba=(c,a)=>'rgba('+c.map(v=>Math.round(Math.max(0,Math.min(255,v)))).join(',')+','+a.toFixed(3)+')';
@@ -303,7 +323,9 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
    css(frame,'--cf-tone-a',rgba(c,Math.min(.95,d*.72+.08)));css(frame,'--cf-tone-b',rgba(c,Math.min(.97,d+.12)));}
   else if(look==='panel'){const c=fromHex(pr.coverFrameTint)||tint||[34,46,60],a=Math.max(40,Math.min(100,Number(pr.coverFrameAlpha)||80))/100;
    /* without a picture under it the glass would show the game's text: the colour alone then covers fully */
-   const full=src?a:1;css(frame,'--cf-tone-a',rgba(c,full*.9));css(frame,'--cf-tone-b',rgba(c.map(v=>v*.82),full));}
+   const full=src?a:1;css(frame,'--cf-tone-a',rgba(c,full*.78));css(frame,'--cf-tone-b',rgba(c.map(v=>v*.82),full*.94));}
+  else if(look==='paper'){const a=Math.max(40,Math.min(100,Number(pr.coverFrameAlpha)||80))/100,full=src?a:1;
+   css(frame,'--cf-tone-a',rgba([253,250,244],full));css(frame,'--cf-tone-b',rgba([246,240,229],Math.min(1,full*1.05)));}
  }
  /* the colour of the box: the mean of the picture inside the frame, the bright pixels (the game's text) left out */
  function decode(url){return new Promise(resolve=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>resolve(null);img.src=url.slice(5,-2);});}
@@ -378,7 +400,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   if(drag)return drag.glass;
   if(frame.hidden||!rect||look==='blend'||look==='inplace')return [];const k=dpr(),x=Math.round(rect.left*k),y=Math.round(rect.top*k),width=Math.round(rect.width*k),height=Math.round(rect.height*k);
   const e=fades(),[l,t,r,bt]=[e.l,e.t,e.r,e.b].map(v=>Math.round(v*k)),p=Math.round(pad()*k);
-  return [{x:x-l,y:y-t,width:width+l+r,height:height+t+bt,fx:x-l-p,fy:y-t-p,fw:width+l+r+p*2,fh:height+t+bt+p*2,radius:Math.round((rect.radius??PANEL_RADIUS)*k),blur:Math.round(blurPx()*k),dim:0,saturate:100,alpha:100,every:66}];
+  return [{x:x-l,y:y-t,width:width+l+r,height:height+t+bt,fx:x-l-p,fy:y-t-p,fw:width+l+r+p*2,fh:height+t+bt+p*2,radius:Math.round(Math.min(rect.height/2,corner())*k),blur:Math.round(blurPx()*k),dim:0,saturate:100,alpha:100,every:66}];
  };
  /* A light outline round light text is there to read it over the game's picture; on the frame there is a box under it and it only
     makes the glyphs heavier than the game's own (12-18 side by side with the game). Dropped while the frame is up; a dark outline,
@@ -389,6 +411,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   const p=prefs(),light=h=>(luma(h)??0)>.6,text=on&&p.textGradient!==true&&light(p.textColor)&&!document.body.classList.contains('megulit-line-edge');
   const v=text?[['jp',p.japaneseOutlineColor],['cn',p.chineseOutlineColor],['ruby',p.rubyOutlineColor]].filter(([,c])=>light(c)).map(([k])=>k).join(' '):'';
   if((document.body.dataset.coverPlain||'')!==v){if(v)document.body.dataset.coverPlain=v;else delete document.body.dataset.coverPlain;}
+  const ink=on&&look==='paper'&&p.textGradient!==true;if(ink!==('coverInk' in document.body.dataset)){if(ink)document.body.dataset.coverInk='';else delete document.body.dataset.coverInk;}
  }
  /* a patch is a picture of one moment: it goes at once, without the fade */
  function hideNow(){if(frame.hidden)return;delete frame.dataset.shown;frame.hidden=true;rect=null;window.__megulitHitRegionsRefresh?.(true);}
@@ -445,7 +468,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
    /* 原位换字 on a page: the game's empty box laid over it (像游戏原框), and while there is none (or it no longer matches) nothing */
    if(want2==='blend'&&(!plate||stale)){look='blend';note=plate?'stale':'noPlate';hideNow();plain(false);follow(null);data('look',look);data('wanted',want2);data('note',note);cardState();return;}
    look=want2;note='';}
-  if(look==='panel'&&!page())rect=capsule(rect);
+  if(glassy(look)&&!page())rect=capsule(rect);
   sceneRect=rect;
   const sized=look==='inplace'?null:size(rect);if(sized)rect=sized;
   {const s=shift();if(s)rect={...rect,left:rect.left+s.x,top:rect.top+s.y};moved(s);}
@@ -601,6 +624,9 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
     shows each look's own settings and the one-line state; it binds when the menu opens (megulit-menu-tab comes on every open and
     tab change) and every listener on the card goes when the menu closes. */
  let bound=null;
+ /* what 恢复默认 puts back (core/game-style.js defaults); a size slider showing the scene's own size (sceneSize) is automatic */
+ const RESET={Look:'',Blur:'24',Dim:'60',Tint:'',Alpha:'80',Frost:'20',Corner:'0',Edge:true,X:'0',Y:'0',W:'0',H:'0'};
+ const changed=card=>Object.entries(RESET).some(([k,v])=>{const f=card.querySelector('[name=galCoverFrame'+k+']');return !!f&&!('sceneSize' in f.dataset)&&(f.type==='checkbox'?f.checked!==v:Number.isFinite(Number(v))&&v!==''?Number(f.value)!==Number(v):f.value!==v);});
  const openCard=()=>document.querySelector('.megulit-cn-dialog[open] [data-cover-frame-card]');
  /* 2026-12-19 live test (owner): Alt+T opens on the tab used last; on 内嵌 its event came while the menu was being built, before the
     dialog was open, so the card was never bound: the looks had no names, a tile did nothing and none was marked. The card is the
@@ -615,7 +641,9 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   bound?.abort();const controller=new AbortController(),o={signal:controller.signal};bound={card,abort:()=>controller.abort()};
   const select=card.querySelector('[name=galCoverFrameLook]'),hidden=card.querySelector('[name=galCoverFrameTint]'),picker=card.querySelector('[data-cover-tint-picker]');
   for(const tile of card.querySelectorAll('[data-cover-look]'))tile.addEventListener('click',()=>put(select,tile.dataset.coverLook),o);
-  card.querySelector('[data-cover-default]')?.addEventListener('click',()=>put(select,''),o);
+  /* 恢复默认: the look of this game's default and every setting of the frame as it comes, its size and place automatic again */
+  card.querySelector('[data-cover-default]')?.addEventListener('click',()=>{for(const [k,v] of Object.entries(RESET)){const f=card.querySelector('[name=galCoverFrame'+k+']');if(!f)continue;delete f.dataset.sceneSize;if(f.type==='checkbox'){f.checked=v;f.dispatchEvent(new Event('input',{bubbles:true}));f.dispatchEvent(new Event('change',{bubbles:true}));}else put(f,v);}
+   if(picker&&tint)picker.value=hex(tint);},o);
   picker?.addEventListener('input',event=>{event.stopPropagation();put(hidden,picker.value);},o);
   card.querySelector('[data-cover-tint-game]')?.addEventListener('click',()=>{if(tint&&picker)picker.value=hex(tint);put(hidden,'');},o);
   const fields=[...card.querySelectorAll('[data-cover-move] input')];
@@ -670,10 +698,10 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   const current=LOOKS.includes(select?.value)?select.value:gameLook();
   for(const tile of card.querySelectorAll('[data-cover-look]')){const v=tile.dataset.coverLook,sel=String(v===current),name=tile.querySelector('[data-cover-look-name]');
    if(tile.getAttribute('aria-selected')!==sel)tile.setAttribute('aria-selected',sel);if(name&&name.textContent!==t(v))name.textContent=t(v);}
-  for(const box of card.querySelectorAll('[data-cover-params]'))box.hidden=!on||box.dataset.coverParams!==current;
+  for(const box of card.querySelectorAll('[data-cover-params]'))box.hidden=!on||!box.dataset.coverParams.split(' ').includes(current);
   const move=card.querySelector('[data-cover-move]');if(move)move.hidden=!on||current==='blend';
   const looks=card.querySelector('.megulit-cover-looks');if(looks)looks.hidden=!on;
-  const back=card.querySelector('[data-cover-default]');if(back){back.hidden=!on||!LOOKS.includes(select?.value)||select.value===gameLook();if(back.textContent!==t('useDefault'))back.textContent=t('useDefault');}
+  const back=card.querySelector('[data-cover-default]');if(back){back.hidden=!on||!changed(card);if(back.textContent!==t('useDefault'))back.textContent=t('useDefault');}
   const match=card.querySelector('[data-cover-tint-game]');if(match&&match.textContent!==t('fromGame'))match.textContent=t('fromGame');
   const desc=card.querySelector('[data-cover-look-desc]'),about=on?t(current+'Desc'):'';if(desc&&desc.textContent!==about)desc.textContent=about;
   const state=card.querySelector('[data-cover-frame-state]'),text=on&&note&&(!frame.hidden||current==='blend')?t(note):'';if(state&&state.textContent!==text)state.textContent=text;
