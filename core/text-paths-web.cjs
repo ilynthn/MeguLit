@@ -128,7 +128,7 @@ const PAGE_SCRIPT=String.raw`(function(){
   if(!(S.last&&(flat.indexOf(S.last)===0||S.last.indexOf(flat)===0)))S.line++;
   /* TyranoScript says when the sentence is typed out (stat.is_adding_text): MeguLit takes the line then (core/rpgm-source.cjs) */
   var k=kag(),done=k?k.stat.is_adding_text!==true:undefined;S.done=done!==false;
-  var key=S.line+'|'+m.text+'|'+m.hidden+'|'+m.color+'|'+done+'|'+m.rects.map(function(q){return q.map(Math.round).join(',');}).join(';');
+  var key=S.line+'|'+m.text+'|'+m.hidden+'|'+m.color+'|'+m.em+'|'+done+'|'+m.rects.map(function(q){return q.map(Math.round).join(',');}).join(';');
   if(key===S.key)return;S.key=key;S.last=flat;S.live=true;
   var o={line:S.line,hidden:m.hidden,sw:m.sw,sh:m.sh,rects:m.rects,text:m.text,em:m.em,color:m.color};if(done!==undefined)o.done=done;send(o);
  }catch(e){send({status:'error '+(e&&e.message)});}}
@@ -171,7 +171,8 @@ const PAGE_SCRIPT=String.raw`(function(){
    for(var i=0;i<list.length&&items.length<40;i++){var el=list[i];if(!visible(el))continue;
     var m=isLog?logItem(el,body,keep):measure(el,false);if(!fits(m))continue;
     var r=el.getBoundingClientRect();items.push({t:m.text,rects:m.rects,box:[r.left*dpr,r.top*dpr,r.width*dpr,r.height*dpr],hidden:m.hidden===true,em:m.em,color:m.color});}
-   var key=JSON.stringify(items.map(function(it){return [it.t,it.box.map(Math.round),it.rects.map(function(q){return q.map(Math.round);}),it.hidden];})),had=S.uiKey[rs[0]];if(had===key||had===undefined&&!items.length)return;S.uiKey[rs[0]]=key;var line=++S.ui;
+   /* the style the reader draws with goes in the key: a choice that only changes its colour on hover (review of #2684) is reported again */
+   var key=JSON.stringify(items.map(function(it){return [it.t,it.box.map(Math.round),it.rects.map(function(q){return q.map(Math.round);}),it.hidden,it.color,it.em];})),had=S.uiKey[rs[0]];if(had===key||had===undefined&&!items.length)return;S.uiKey[rs[0]]=key;var line=++S.ui;
    if(!items.length){send({ui:true,line:line,hidden:false,sw:sw,sh:sh,role:rs[0],id:'D'+rs[0]+':',box:[0,0,0,0],rects:[],text:''});return;}
    items.forEach(function(it,j){send({ui:true,line:line,hidden:it.hidden,sw:sw,sh:sh,role:rs[0],id:'D'+rs[0]+':'+j,box:it.box,rects:it.rects,text:it.t,em:it.em,color:it.color});});});restoreLog(keep);
  }catch(e){}}
@@ -179,7 +180,9 @@ const PAGE_SCRIPT=String.raw`(function(){
  /* 2026-12-22 the engine the page runs, said once (WebTextPath.onEngine -> HookNative.learnEngine): a game the library names no engine for */
  function named(){if(S.named)return;var n=kag()?'tyrano':window.Utils&&/^M[VZ]$/.test(String(Utils.RPGMAKER_NAME||''))&&window.Window_Message?'rpgmaker':'';if(n){S.named=n;send({engineName:n});}}
  setInterval(function(){named();uiScan();if(S.on||S.live&&!S.done)later();},300);
- window.__megulitText={hide:function(on){on=!!on;if(S.on&&!on){clearBody();clearUi();}S.on=on;apply();S.key='';later();return S.on;},want:function(t){S.wanted=String(t||'');later();},scan:scan,
+ /* cfg.line (the page is the line): showing the original is no new sentence; the line stays and is reported again, shown by the game
+    (review of #2684: cleared and read again under a new number, the reader took it for a new line) */
+ window.__megulitText={hide:function(on){on=!!on;if(S.on&&!on){if(!S.cfg.line)clearBody();clearUi();}S.on=on;apply();S.key='';later();return S.on;},want:function(t){S.wanted=String(t||'');later();},scan:scan,
   config:function(c){c=c||{};var cfg={roles:c.roles===true,uiHide:c.uiHide===true,names:c.names===true,log:c.log===true,line:c.line===true};if(S.cfg.roles&&!cfg.roles||S.cfg.log&&!cfg.log)clearUi();S.cfg=cfg;apply();S.key='';later();return S.cfg;},
   stop:function(){this.config({});this.hide(false);}};
  function observe(){try{new MutationObserver(later).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','style']});}catch(e){}window.addEventListener('resize',later);window.addEventListener('scroll',function(){if(S.on&&S.cfg.log)uiScan();},true);later();}
@@ -263,8 +266,9 @@ class WebTextPath{
  evaluate(c,expression){return require('./cdp-report.cjs').evaluate(c,expression).catch(error=>{this.onStatus('web control failed: '+error.message);throw error;});}
  // Standalone probes have no overlay. A library launch must wait for the
  // matching reader window, even when the page attaches after the first raise.
- /* lowered: the reader only took its window down (services/reader.cjs layerRaise), the window itself is still this game's */
- setSurface(surface,lowered=false){
+ /* between: the reader's window is down only because no line is on show, and comes back with the next (services/reader.cjs
+    layerRaise, the bridge's own word: native/GalWindowBridge.cs LoweredBetweenLines) */
+ setSurface(surface,between=false){
   // Process queries may all fail even when CDP attached. Without a PID
   // there is no matching surface event, so retain the user's hide setting.
   if(this.stopped||!Number.isSafeInteger(this.owner?.pid)||this.owner.pid<=0)return;
@@ -272,9 +276,10 @@ class WebTextPath{
   /* 2026-12-22 (塩味の夢の中（在咸味的梦中）: every click showed the game's own sentence) the reader lowers its window whenever the page
      clears its line (the empty box between two lines, a choice), and the game's text came back for the next sentence, typed in the
      game's own letters until the reader rose for it. With the page owning the line (source.textPath, core/rpgm-source.cjs) that is no
-     surface lost: once the reader's window has stood over this game the text stays hidden, and goes back to the game only when the
-     window is gone (unbound, closed, another game) or the user shows the original. */
-  if(!ready&&lowered&&this.surfaceReady===true&&this.holdLowered?.()===true)return;
+     surface lost: once the reader's window has stood over this game the text stays hidden. Any other way the reader goes (the
+     player's cover switch, minimised, the game over it, unbound, closed, another game) or the user showing the original gives the
+     game its text back: with no reader on show, a hidden line would leave nothing to read (product rule: the game first). */
+  if(!ready&&between&&this.surfaceReady===true&&this.holdLowered?.()===true)return;
   if(ready===this.surfaceReady)return;
   this.surfaceReady=ready;
   for(const page of this.pages.values())this.sync(page).catch(()=>{});

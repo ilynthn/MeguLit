@@ -165,7 +165,7 @@ public class GalWindowBridge {
     // the input thread calls it directly, so a dragged panel's glass does not wait for the next bridge loop (E139).
     static void GlassCommand(Dictionary<string,object> d){var boxes=new List<GlassLayer.Box>();object rects;if(d.TryGetValue("rects",out rects)&&rects is System.Collections.ArrayList){foreach(object item in (System.Collections.ArrayList)rects){var rect=item as Dictionary<string,object>;if(rect==null||boxes.Count>=16)continue;double x=Num(rect,"x",0),y=Num(rect,"y",0),w=Num(rect,"width",0),h=Num(rect,"height",0);if(w>0&&h>0&&w<=16384&&h<=16384&&Math.Abs(x)<32768&&Math.Abs(y)<32768){var box=new GlassLayer.Box((int)x,(int)y,(int)w,(int)h,(int)Num(rect,"radius",Num(d,"radius",0)),(int)Math.Max(0,Math.Min(60,Num(rect,"blur",18))),(int)Math.Max(0,Math.Min(95,Num(rect,"dim",0))),(int)Math.Max(0,Math.Min(300,Num(rect,"saturate",100))),(int)Math.Max(0,Math.Min(100,Num(rect,"alpha",100))),(int)Num(rect,"fx",x),(int)Num(rect,"fy",y),(int)Math.Max(0,Math.Min(16384,Num(rect,"fw",w))),(int)Math.Max(0,Math.Min(16384,Num(rect,"fh",h))));box.Every=(int)Math.Max(0,Math.Min(1000,Num(rect,"every",0)));boxes.Add(box);}}}
         Glass.Set(boxes,(int)Num(d,"radius",0));}
-    /* E533: Pass = painted (inside the window region) but never takes the pointer: art-text translations over game buttons */sealed class HitRegion{public Rect Bounds;public bool Pass;public bool Menu;public bool Lookup;public bool Relay;public bool NativeSpot;}
+    /* E533: Pass = painted (inside the window region) but never takes the pointer: art-text translations over game buttons */sealed class HitRegion{public Rect Bounds;public bool Pass;public bool ToGame;public bool Menu;public bool Lookup;public bool Relay;public bool NativeSpot;}
     static readonly List<HitRegion> HitRegions=new List<HitRegion>();static string RegionKey="";static int LookupDragRegion;
     static bool KeepPhysicalWheelOutsideLookup;
     static ReaderPointerGate.LookupGrip LookupGrip;
@@ -498,12 +498,17 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         if(!HasLastRect)return;
         Surface(SurfaceVisible(Layer,above,IsShown&&IsWindowVisible(Overlay)&&!IsIconic(Overlay),CoverEnabled));
     }
-    static bool SurfaceReady;
+    static bool SurfaceReady,SurfaceBetween;
     static long FirstSceneStarted;
-    static void Surface(bool ready){
-        if(ready==SurfaceReady||TrackedGame==null)return;
-        SurfaceReady=ready;
-        Emit(new{type="layerRaise",how="surface",above=ready,ready=ready,at=DateTime.UtcNow.ToString("o"),pid=TrackedGame.Id,started=TrackedGameStarted.ToString()});
+    /* between: the reader is down only because no line is on show (LoweredBetweenLines) and comes back with the next one. Every
+       other way down (the cover switch, a minimised reader or game, the game over the reader, another program, unbound) is not.
+       Said with the surface, and again when only the reason changes, so a text path that keeps the game's text hidden between two
+       lines (core/text-paths-web.cjs setSurface) never guesses why the window went down. */
+    static void Surface(bool ready,bool between=false){
+        between=between&&!ready;
+        if(ready==SurfaceReady&&between==SurfaceBetween||TrackedGame==null)return;
+        SurfaceReady=ready;SurfaceBetween=between;
+        Emit(new{type="layerRaise",how="surface",above=ready,ready=ready,between=between,at=DateTime.UtcNow.ToString("o"),pid=TrackedGame.Id,started=TrackedGameStarted.ToString()});
     }
     [DllImport("user32.dll")]static extern bool AttachThreadInput(uint attach,uint to,bool on);
     [DllImport("kernel32.dll")]static extern uint GetCurrentThreadId();
@@ -537,6 +542,8 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
     public static bool OverlayMayActivate(bool fullscreenGame,bool bound,bool menu){return !(bound&&fullscreenGame)&&menu;}
     static bool FullscreenTarget(){try{if(Target==IntPtr.Zero||!IsWindow(Target))return false;IntPtr root=GetAncestor(Target,2);Rect w;if(root==IntPtr.Zero||!GetWindowRect(root,out w))return false;var m=System.Windows.Forms.Screen.FromHandle(root).Bounds;return CoversMonitor(w.Left,w.Top,w.Right,w.Bottom,m.Left,m.Top,m.Right,m.Bottom);}catch{return false;}}
     public static bool ReadingVisible(bool context,bool gameMinimized,bool overlayMinimized,bool cover,bool dialogue,bool menu){return context&&!gameMinimized&&!overlayMinimized&&(menu||(cover&&dialogue));}
+    /* the reader is not visible for one reason only: no line is on show (the host's dialogVisibility); everything else would show it */
+    public static bool LoweredBetweenLines(bool context,bool gameMinimized,bool overlayMinimized,bool cover,bool dialogue,bool menu){return context&&!gameMinimized&&!overlayMinimized&&cover&&!dialogue&&!menu;}
     static void FocusMenuOnce(){
         if(!MenuOpen||!MenuRegionReady||!MenuFocusPending)return;
         if(TranslationMode&&FullscreenTarget()){MenuFocusPending=false;return;}
@@ -823,7 +830,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             // hide and reappear once (with the Windows open animation) on the first menu after start.
             bool keepGame=FullscreenTarget()&&GetAncestor(GetForegroundWindow(),3)==GetAncestor(Target,3);if(!IsWindowVisible(Overlay))ShowWindow(Overlay,keepGame?4:5);if(!keepGame&&GetAncestor(GetForegroundWindow(),3)!=GetAncestor(Overlay,3))SetForegroundWindow(Overlay);IsShown=true;MenuFocusPending=false;}}}
         else if(type=="typing")ReaderTyping(Bool(d,"active"));
-        else if(type=="hitRegions"){MenuRegionReady=Bool(d,"menuOpen");KeepPhysicalWheelOutsideLookup=Bool(d,"keepPhysicalWheelOutsideLookup");HitRegions.Clear();object regions;if(d.TryGetValue("regions",out regions)&&regions is System.Collections.ArrayList){foreach(object item in (System.Collections.ArrayList)regions){var rect=item as Dictionary<string,object>;Rect bounds;if(HitRegions.Count>=256)break;if(ReadHitBounds(rect,out bounds))HitRegions.Add(new HitRegion{Bounds=bounds,Pass=Bool(rect,"pass"),Menu=Bool(rect,"menu"),Lookup=Bool(rect,"lookup"),Relay=Bool(rect,"relay"),NativeSpot=Bool(rect,"nativeSpot")});}}
+        else if(type=="hitRegions"){MenuRegionReady=Bool(d,"menuOpen");KeepPhysicalWheelOutsideLookup=Bool(d,"keepPhysicalWheelOutsideLookup");HitRegions.Clear();object regions;if(d.TryGetValue("regions",out regions)&&regions is System.Collections.ArrayList){foreach(object item in (System.Collections.ArrayList)regions){var rect=item as Dictionary<string,object>;Rect bounds;if(HitRegions.Count>=256)break;if(ReadHitBounds(rect,out bounds))HitRegions.Add(new HitRegion{Bounds=bounds,Pass=Bool(rect,"pass"),ToGame=Bool(rect,"toGame"),Menu=Bool(rect,"menu"),Lookup=Bool(rect,"lookup"),Relay=Bool(rect,"relay"),NativeSpot=Bool(rect,"nativeSpot")});}}
             LookupGrip=ReadLookupGrip(d);
             LookupDragRegion=TranslationMode&&HitRegions.Exists(h=>h.Lookup)?(int)Math.Max(0,Math.Min(Int32.MaxValue,Num(d,"lookupDrag",0))):0;
             RegionAckPending=MenuRegionReady;long seq=(long)Math.Max(0,Math.Min(1e15,Num(d,"seq",0)));if(seq!=0&&seq==RegionSeqShown)RegionSeqShown=0;RegionSeq=seq;
@@ -942,8 +949,9 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             /* #1136 the 对话记录 (relay) is a MeguLit panel over a polling game like the word card: its presses are relayed, never native */
             HitRegions.FindAll(h=>h.Lookup||h.Relay).ConvertAll(h=>h.Bounds).ToArray(),LookupGrip,
             HitRegions.FindAll(h=>h.NativeSpot).ConvertAll(h=>h.Bounds).ToArray(),KeepPhysicalWheelOutsideLookup,
-            /* E533 painted, never MeguLit's pointer: a press only there is handed on to the game */
-            HitRegions.FindAll(h=>h.Pass).ConvertAll(h=>h.Bounds).ToArray());
+            /* a pass region the reader hands to the game (input.choicesToGame, web/reader/modules/interaction.js toGame): a press only
+               there goes on to the game's window. None with the key off: every press is decided as before */
+            HitRegions.FindAll(h=>h.Pass&&h.ToGame).ConvertAll(h=>h.Bounds).ToArray());
     }
     static bool? LastReaderContext;
     /* 2026-11-19 one reading of the foreground per tick and one decision for the layer (native/ReaderLayerPolicy.cs):
@@ -1220,9 +1228,10 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         uint fgPid=0,gamePid=0;GetWindowThreadProcessId(GetForegroundWindow(),out fgPid);GetWindowThreadProcessId(Target,out gamePid);bool gameOwned=Layer.Front==ReaderLayerPolicy.Game;
         bool contextActive=gameOwned||Layer.Front==ReaderLayerPolicy.OwnLayer;
         if(gameOwned&&Layer.Float)RestoreFullscreenLayer(false);
-        bool visible=ReadingVisible(Layer.Context,IsIconic(Target),IsIconic(Overlay),CoverEnabled,DialogVisible||(PageLocate!=null&&PageLocate.PictureVisible),MenuOpen);
+        bool dialogueShown=DialogVisible||(PageLocate!=null&&PageLocate.PictureVisible),gameIconic=IsIconic(Target),overlayIconic=IsIconic(Overlay);
+        bool visible=ReadingVisible(Layer.Context,gameIconic,overlayIconic,CoverEnabled,dialogueShown,MenuOpen);
         if(!contextActive)MenuFocusPending=false;
-        if(!visible){Surface(false);if(IsShown){EndReaderTyping();HideReason("menu="+MenuOpen+"/"+MenuRegionReady+" cover="+CoverEnabled+" dialog="+DialogVisible+" iconic="+IsIconic(Target)+" fg="+(fg==gameRoot?"game":fg==overlayRoot?"overlay":"other"));ShowWindow(Overlay,0);}IsShown=false;if(TextMask!=null)TextMask.Hide();
+        if(!visible){Surface(false,LoweredBetweenLines(Layer.Context,gameIconic,overlayIconic,CoverEnabled,dialogueShown,MenuOpen));if(IsShown){EndReaderTyping();HideReason("menu="+MenuOpen+"/"+MenuRegionReady+" cover="+CoverEnabled+" dialog="+DialogVisible+" iconic="+IsIconic(Target)+" fg="+(fg==gameRoot?"game":fg==overlayRoot?"overlay":"other"));ShowWindow(Overlay,0);}IsShown=false;if(TextMask!=null)TextMask.Hide();
             // Hidden only because no dialogue was detected: keep looking for the wait marker, so its return brings the layer back.
             Rect probeClient;Point probeOrigin=new Point();
             if(contextActive&&WaitMarker!=null&&WaitMarker.PresenceWanted&&!DialogVisible&&CoverEnabled&&!IsIconic(Target)&&GetClientRect(Target,out probeClient)&&ClientToScreen(Target,ref probeOrigin)){WaitMarker.ProbeOnly=true;WaitMarker.ScreenX=probeOrigin.X;WaitMarker.ScreenY=probeOrigin.Y;MarkerTick(probeClient.Right,probeClient.Bottom,true,0,0);}
@@ -1349,6 +1358,7 @@ if(args.Length==2&&args[0]=="--art-scan-file"){Console.OutputEncoding=Encoding.U
         }
         if(args.Length>0&&args[0]=="--focus-self-test"){
             if(!ReadingVisible(true,false,false,true,true,false)||!ReadingVisible(true,false,false,false,false,true)||ReadingVisible(false,false,false,true,true,true)||ReadingVisible(true,true,false,true,true,true)||ReadingVisible(true,false,true,true,true,true)||ReadingVisible(true,false,false,false,true,false))return 5;
+            if(!LoweredBetweenLines(true,false,false,true,false,false)||LoweredBetweenLines(true,false,false,false,false,false)||LoweredBetweenLines(false,false,false,true,false,false)||LoweredBetweenLines(true,true,false,true,false,false)||LoweredBetweenLines(true,false,true,true,false,false)||LoweredBetweenLines(true,false,false,true,true,false)||LoweredBetweenLines(true,false,false,true,false,true))return 8;
             if(!CoversMonitor(0,0,1920,1080,0,0,1920,1080)||CoversMonitor(0,0,1280,720,0,0,1920,1080)||!CoversMonitor(-8,-8,1928,1088,0,0,1920,1080)||OverlayMayActivate(true,true,true)||!OverlayMayActivate(false,true,true)||OverlayMayActivate(false,true,false))return 6;
             if(CursorStep(true,true,false)!=1||CursorStep(true,true,true)!=0||CursorStep(false,true,true)!=2||CursorStep(false,true,false)!=0||CursorStep(true,false,true)!=3||CursorStep(true,false,false)!=0||CursorStep(false,false,true)!=3)return 9;
             if(!ClipIsTight(new Rect(960,540,961,541),new Rect(0,0,1920,1080))||ClipIsTight(new Rect(0,0,1920,1080),new Rect(0,0,1920,1080))||!ClipIsTight(new Rect(0,0,1280,720),new Rect(0,0,1920,1080)))return 9;

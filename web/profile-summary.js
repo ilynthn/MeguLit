@@ -9,6 +9,7 @@ const layerNames = {
 
 const settingNames = {
  'input.keepPhysicalWheelOutsideLookup':'点读框外的游戏区域接收原始滚轮输入',
+ 'input.choicesToGame':'原位显示的选项把点击交给游戏自己的选项',
  'diagnostics.gpuDrawProbe':'GPU 绘制探针',
  'source.ocrDialogue':'将 OCR 识别的文字用作台词',
  'source.textPath':'网页游戏的台词取自页面本身',

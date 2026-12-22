@@ -8,7 +8,11 @@
    Arrays replace, they never merge: a game that sets choice.filters owns the whole list. */
 module.exports={
  // Engines that poll a mouse device need the physical wheel over the game beside a lookup card.
- input:{keepPhysicalWheelOutsideLookup:false},
+ /* 2026-12-22 (Tokyo Pandora Gate (RPG Maker MV), 塩味の夢の中（在咸味的梦中） (TyranoScript), games nobody calibrated: a click on an
+    option MeguLit drew over the game's hidden one did nothing) true = the options MeguLit draws in place of the game's hidden ones,
+    with their furigana and translation, hand a press only on them, and its release, to the game's window (web/reader/modules/
+    interaction.js toGame, native/ReaderPointerGate.cs PassedOn). false = the kernel: a press on what MeguLit paints is MeguLit's (#133) */
+ input:{keepPhysicalWheelOutsideLookup:false,choicesToGame:false},
  diagnostics:{
   gpuDrawProbe:true,
  },

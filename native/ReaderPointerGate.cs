@@ -76,8 +76,9 @@ internal sealed class ReaderPointerGate {
             foreach(var rect in Hits)if(Contains(rect,x,y))return true;
             return false;
         }
-        /* E533 pass regions: painted by MeguLit, never its pointer (a choice's furigana and translation, the options it draws over
-           the game's hidden ones, art-text translations). A press there that no MeguLit region or panel takes is the game's. */
+        /* the pass regions the reader hands to the game (input.choicesToGame: the options MeguLit draws over the game's hidden ones,
+           their furigana and translation). A press there that no MeguLit region or panel takes is the game's. The bridge gives none
+           while the key is off. */
         internal bool PassedOn(int x,int y){
             if(!Contains(Client,x,y)||Hit(x,y)||InMenu(x,y))return false;
             foreach(var rect in LookupPanels)if(Contains(rect,x,y))return false;
@@ -130,7 +131,7 @@ internal sealed class ReaderPointerGate {
     readonly Gesture gesture=new Gesture();
     uint lastMove;
     /* a press handed on to the game (PassedOn): its release goes to the same window */
-    sealed class Handed{internal IntPtr Window;internal int Button;}
+    sealed class Handed{internal IntPtr Window;internal int Button;internal Context Context;}
     Handed handed;
     /* the game's own window under a screen point (KiriKiri and Chromium draw in a child) */
     static IntPtr GameWindowAt(IntPtr game,Point screen){
@@ -295,6 +296,13 @@ internal sealed class ReaderPointerGate {
         int index=Array.IndexOf(Buttons,message),up=Array.IndexOf(Buttons,message-1);
         bool moving=message==Move;
         if(index<0&&up<0&&!moving)return false;
+        /* a press handed to the game set no gesture: its release is looked for before anything that needs one, and goes to the same
+           window. The same button pressed again means that release never reached the hook (Windows drops a late hook without a
+           word, see Guard): the handing is over, and this press is decided like any other. */
+        if(handed!=null){
+            if(up==handed.Button){var h=handed;handed=null;PostButton(h.Window,message,mouse.Position,0);GameClick(h.Context,message,mouse);return true;}
+            if(index==handed.Button)handed=null;
+        }
         if(gesture.Owner==null&&index<0)return false;
         var context=gesture.Owner??Current;
         if(context==null)return false;
@@ -322,7 +330,6 @@ internal sealed class ReaderPointerGate {
                 return true;
             }
         }
-        if(handed!=null&&up==handed.Button){var window=handed.Window;handed=null;PostButton(window,message,mouse.Position,0);GameClick(context,message,mouse);return true;}
         /* 2026-12-22 (Tokyo Pandora Gate (RPG Maker MV) and 塩味の夢の中（在咸味的梦中） (TyranoScript), games nobody calibrated: a click on
            an option MeguLit drew in place of the game's hidden one did nothing). The option is painted through a pass region, so
            Windows delivers the press to the overlay, and the rule below (#133) made it MeguLit's: relayed to the page, which has
@@ -331,7 +338,7 @@ internal sealed class ReaderPointerGate {
         if(gesture.Owner==null&&index>=0&&handed==null&&!context.Lookup&&context.Game!=IntPtr.Zero&&context.PassedOn(point.X,point.Y)&&
            IsWindowVisible(context.Overlay)&&GetAncestor(WindowFromPoint(mouse.Position),2)==context.Overlay){
             var window=GameWindowAt(context.Game,mouse.Position);
-            if(window!=IntPtr.Zero){handed=new Handed{Window=window,Button=index};
+            if(window!=IntPtr.Zero){handed=new Handed{Window=window,Button=index,Context=context};
                 PostButton(window,Move,mouse.Position,0);PostButton(window,message,mouse.Position,ButtonFlags[index]);GameClick(context,message,mouse);return true;}
         }
         if(gesture.Owner==null){

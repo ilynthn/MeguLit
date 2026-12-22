@@ -12,6 +12,7 @@ const UNITY_COMPONENTS=['ngui','fairygui','imgui','utage'];
 const LAYER_ROLE=/^(?:auto(?:-name|-choice|-log)?|[0-9A-Za-z._*-]{1,23}=(?:name|choice|log|probe))$/;
 const DOMAINS={
  'input.keepPhysicalWheelOutsideLookup':{bool:true},
+ 'input.choicesToGame':{bool:true},
  'diagnostics.gpuDrawProbe':{enum:[true]}, // Only the local session may disable the draw probe.
  'page.probeDialogRecovery':{bool:true},
  'page.sceneAspectReturn':{bool:true},

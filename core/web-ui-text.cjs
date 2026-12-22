@@ -31,6 +31,9 @@ const groupOf=rec=>rec.role+':'+(String(rec.id||'').includes(':')?String(rec.id)
    buttons are (core/naninovel-ui-source.cjs): the list is set before their boxes go out, which come back through OverlayPlacement's
    placeChoiceBoxes (HookNative.choiceBoxes), and it goes with the snapshot. */
 function offer(h,S){
+ /* review of #2684: a choice the game's script matched (its group, jump targets: HookNative.requestChoices) is the script's: the
+    page's boxes reach it through choiceBoxes, matched by text; its lists are not rebuilt from the page */
+ if(!S.offered&&(h.choiceScriptItems?.length||h.state?.hookChoices?.scriptGroup===true))return;
  const texts=[...S.options.values()];
  if(texts.length){h.naninovelOptions=texts;h.choiceOptions=texts;h.choiceDisplayOptions=texts;h.choiceScriptItems=null;h.choice??=h.newChoiceCapture?.();S.offered=true;}
  else if(S.offered){S.offered=false;h.clearChoices?.('web choices gone');}

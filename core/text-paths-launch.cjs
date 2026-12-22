@@ -20,7 +20,7 @@ const W=require('./text-paths-web.cjs'),U=require('./text-paths-unity.cjs');
    the program in setup/unity-text (pack.json lists its files); a pack a test build stages into runtime/unity-text comes first. */
 function unityPack(root){const fs=require('node:fs');for(const dir of [path.join(root,'runtime','unity-text'),path.join(root,'setup','unity-text')]){try{if(fs.existsSync(path.join(dir,'MeguLitUnityText.dll')))return dir;}catch{}}return null;}
 
-async function prepare({root,exe,profile={},title='',enabled=false,ownerTestGrant=null,shadowRoot=null,unityPlugin=null,trace=()=>{}}){
+async function prepare({root,exe,profile={},original=null,gameId=null,title='',enabled=false,ownerTestGrant=null,shadowRoot=null,unityPlugin=null,trace=()=>{}}){
  if(!exe||require('./library-mode.cjs').libraryOnly(root))return null;
  /* An opaque, locally validated test grant is independent of compositor/roles. The session rechecks both the
     authority and the exact executable/effective Lua members before creating any private launch files. */
@@ -30,9 +30,10 @@ async function prepare({root,exe,profile={},title='',enabled=false,ownerTestGran
  const O=require('./owner-tests.cjs'),Profiles=require('./profiles/index.cjs'),unity=U.unityGame(exe),pack=unityPack(root);
  const legacyDialogue=!!pack&&unity==='mono'&&U.legacyDialogue(exe)&&Profiles.get(Profiles.profileFor({engine:'unity',exe,title,folder:path.dirname(exe)}),'hide.legacyUnityDialogue',false)===true;
  const privateSource=unity==='il2cpp'&&O.allowed(ownerTestGrant,{exe,engine:'unity',capability:'diagnostic-input'}),privateRgss=Profiles.engineId(profile.engine)==='rgss'&&O.allowed(ownerTestGrant,{exe,engine:'rgss',capability:'roles'});
- /* source.textPath (core/profiles/defaults.cjs): a web engine whose page is the line takes the web path without the owner switch */
- /* a library row with no engine: the engine the folder shows, as the game's profile takes it (services/reader.cjs applyGameProfile) */
- const pageLine=!enabled&&!!W.chromiumShell(exe)&&Profiles.get(Profiles.profileFor({engine:profile.engine||require('./library.cjs').engineOf(path.dirname(exe))?.name||'',exe,title,folder:path.dirname(exe)}),'source.textPath',false)===true;
+ /* source.textPath (core/profiles/defaults.cjs): a web engine whose page is the line takes the web path without the owner switch.
+    The profile is the one the game will run with (services/self-check-live.cjs launchProfile: the reader's input, the exe's hash and
+    the diffs this PC holds for it), so a game calibrated by its exe starts as it did before this layer */
+ const pageLine=!enabled&&!!W.chromiumShell(exe)&&Profiles.get(await require('../services/self-check-live.cjs').launchProfile(root,exe,{original:original||{library:profile},title,gameId}),'source.textPath',false)===true;
  if(!enabled&&!privateSource&&!privateRgss&&!legacyDialogue&&!pageLine)return null;
  const canary=new Canary(root,exe);const off=canary.settle();if(Object.keys(off||{}).length)trace('text-paths-canary',{off:Object.keys(off)});
  const steam=require('./steam-owned.cjs').launchAppid(exe,profile)||null; /* E-SteamOwned */
