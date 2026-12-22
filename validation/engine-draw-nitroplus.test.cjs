@@ -122,3 +122,28 @@ test('hidden native history stays readable and clears in the separate reader',()
  p.extras({});
  assert.deepEqual(events.at(-1)?.items,[],'closing the history clears it');
 });
+
+/* Review of the fix above: with the history page open, switching 文字显示 away from the game's own place cleared the history
+   rows together with the placement's own, and the engine sends them again only when the page is redrawn: the page stayed
+   blank until the player scrolled it. */
+test('hidden native history stays on screen when the placement is switched off while it is open',()=>{
+ const {OverlayPlacement}=require('../core/overlay-placement.cjs'),events=[];
+ const p=new OverlayPlacement({send:m=>events.push(m)});
+ const state={bound:true,clientWidth:800,clientHeight:600,gameProcessId:7,gameStarted:1};
+ p.configure({},state);
+ const row={id:1,text:'文字',kind:'b',canvas:[800,600],rects:[[37,56,24,24],[61,56,24,24]]};
+ p.extras({1:row,2:{...row,id:2,kind:'n'}});
+ assert.equal(events.filter(m=>m.type==='textPlaceExtra').at(-1).items.length,2,'placed: the history row and the name plate');
+ p.configure({textRenderer:'overlay'},state);
+ const extras=()=>events.filter(m=>m.type==='textPlaceExtra').at(-1);
+ assert.deepEqual(extras().items.map(i=>i.text+':'+i.kind),['文字:b'],'the history row is given again; the name plate went with the placement');
+ assert.ok(events.indexOf(extras())>events.findLastIndex(m=>m.type==='textPlaceMode'),'after the reader was told the placement is off');
+ p.configure({textRenderer:'overlay'},{...state,gameProcessId:8,gameStarted:2});
+ assert.deepEqual(extras().items,[],'another game starts with none of the last game\'s rows');
+ // placed again, then the window is lost: there is no page left to draw the rows on
+ p.configure({},state);
+ p.extras({1:row});
+ assert.deepEqual(extras().items.map(i=>i.text),['文字']);
+ p.configure({},{...state,bound:false});
+ assert.deepEqual(extras().items,[],'nothing is given again without a bound window');
+});

@@ -60,9 +60,15 @@ class OverlayPlacement {
           this.rowPage.every(row => row.canvas)) this.reprojectRows();
       return;
     }
+    const sameGame = game === this.game && birth === this.birth;
     if (this.on) {
       this.stop();
       if (on) this.send({ type: 'textPlaceMode', on: false });
+    }
+    /* another game: the rows in hand are the last game's, and so is a history page still drawn with the placement off */
+    if (!sameGame) {
+      this.extraRows = null;
+      if (this.readerHistory) { this.readerHistory = false; this.extraKey = ''; this.send({ type: 'textPlaceExtra', items: [] }); }
     }
     this.on = on;
     this.game = game;
@@ -70,6 +76,10 @@ class OverlayPlacement {
     this.shownLine = '';
     this.shownSent = '';
     this.send(game ? { type: 'textPlaceMode', on, game } : { type: 'textPlaceMode', on });
+    /* The placement went off while the game's backlog page is open: stop() cleared its rows with the placement's own, and the
+       engine sends them again only when the page is redrawn. The rows in hand are still on screen, so they are given again
+       (the window still bound: without one there is no page to draw them on). */
+    if (!on && state?.bound === true && this.extraRows) this.extras(this.extraRows);
   }
   clear() { if (this.current) { this.current = null; this.send({ type: 'textPlace', clear: true }); } }
   /* 2026-12-18 (魔法少女ノ魔女裁判, hook attached mid-game: the game's line and MeguLit's Japanese of it on top of each other) a live
@@ -437,6 +447,7 @@ class OverlayPlacement {
   extras(all) {
     /* 2026-12-21 retest (沙耶の唄): a backlog page the engine hides (kind b) is drawn by the reader even when this placement is
        off (a paged engine lays its dialogue out in island-page.js); names and choices stay with the placement. */
+    this.extraRows = all;
     if (!this.on) {
       all = Object.values(all || {}).filter(t => t?.kind === 'b' && Array.isArray(t.rects));
       if (!all.length && !this.readerHistory) return;
