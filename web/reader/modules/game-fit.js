@@ -101,7 +101,7 @@
   }
   const moreAll=()=>{for(const n of d.querySelectorAll('.sentence-window .megulit-cn-output,.sentence-window .megulit-cn-row,.sentence-window.megulit-ocr-notice'))refreshScroll(n);};
   let fit=1,shift=0,room=0,cnOffset=0,line='',frame=0,clientGeometry='',tight=false,wide=false;
-  let notice=false,noticeWindow=null,noticeShift=0,blockRow=null;
+  let notice=false,noticeWindow=null,noticeShift=0,blockRow=null,tall=false;
   const main=()=>{
    const windows=[...d.querySelectorAll('.sentence-window:not(.megulit-island-page):not([hidden])')];
    return windows.find(n=>n.classList.contains('megulit-hook-reader'))||windows[0];
@@ -122,7 +122,9 @@
   function reset(){clearNotice();clearBlock();relax(false,false);if(fit===1&&shift===0&&room===0&&cnOffset===0)return;fit=1;shift=0;room=0;cnOffset=0;set();}
   function relax(t,wd){tight=t;wide=wd;d.body.classList.toggle('megulit-fit-tight',t);d.body.classList.toggle('megulit-fit-wide',wd);}
   // OCR joins the paragraphs of an opening notice into one screen. Place the whole clickable block inside the client.
-  function fitNotice(win,client){
+  /* stay (placement.insideClient: a line whose Japanese alone runs past the client): the block keeps its place and shows the rows that
+     fit under it, the rest on the wheel; it moves up only as far as two rows of the Japanese need. */
+  function fitNotice(win,client,stay=false){
    if(noticeWindow!==win){clearNotice();noticeWindow=win;}
    win.classList.add('megulit-ocr-notice');
    const left=Math.max(0,client.left),right=Math.min(w.innerWidth,client.right);
@@ -135,7 +137,9 @@
    const jpHeight=source.getBoundingClientRect().bottom-box.top+win.scrollTop+padding;
    const cn=win.querySelector('.megulit-cn-output[data-state=ready]:not([hidden])');
    const content=cn?Math.max(jpHeight,cn.getBoundingClientRect().bottom-box.top+win.scrollTop+padding):jpHeight;
-   const top=Math.max(client.top+MARGIN,Math.min(naturalTop,client.bottom-MARGIN-content));
+   const rowHeight=parseFloat(w.getComputedStyle(source).lineHeight)||(parseFloat(w.getComputedStyle(source).fontSize)||16)*1.5;
+   const need=stay?Math.min(content,source.getBoundingClientRect().top-box.top+win.scrollTop+2*rowHeight):content;
+   const top=Math.max(client.top+MARGIN,Math.min(naturalTop,client.bottom-MARGIN-need));
    const room=Math.max(1,client.bottom-MARGIN-top);
    // Tall notices have one scroll surface for the Japanese and the translation.
    // End its first view at a whole line of whichever paragraph reaches the edge.
@@ -317,6 +321,13 @@
     const glyph=parseFloat(w.getComputedStyle(jp).fontSize)||0;
     const edge=b.translationLimit(client.bottom,glyph);
     if(notice){fitNotice(win,{...client,bottom:edge});return;}
+    /* 2026-12-23 (モノクローム・エンパイア: a text of fourteen rows ran from the reader's box down over the desktop and the taskbar): the
+       Japanese alone does not end inside the game client, so the whole block becomes one scroll surface inside it, where it stands */
+    if(w.MeguLitProfile?.get?.('placement.insideClient',false)===true){
+     const r=jp.getBoundingClientRect();
+     if(!tall&&r.height>0&&r.bottom>Math.min(client.bottom,w.innerHeight)+.5){tall=true;reset();}
+     if(tall){fitNotice(win,{...client,bottom:edge},true);return;}
+    }
     wrapWidth(win,info,dpr);
     const engineBox=win.matches(measured);
     // translationLimit already clips to the client, viewport and button strip. Only a
@@ -351,9 +362,9 @@
   b.galStatus=m=>{before?.(m);if(!m||typeof m!=='object')return;
    if(m.type==='gameClosed'||m.bound===false)dialogueMetrics=null;
    else if(Object.hasOwn(m,'hookDialogueMetrics'))dialogueMetrics=m.hookDialogueMetrics;
-   if(m.type==='gameClosed'||m.hookSource===null){notice=false;line='';reset();}
+   if(m.type==='gameClosed'||m.hookSource===null){notice=false;tall=false;line='';reset();}
    /* a new line starts its translation at the top */
-   if(typeof m.hookSource==='string'&&m.hookSource!==line){line=m.hookSource;reset();notice=false;for(const n of d.querySelectorAll('.sentence-window .megulit-cn-output,.sentence-window .megulit-cn-row'))if(n.scrollTop)n.scrollTop=0;}
+   if(typeof m.hookSource==='string'&&m.hookSource!==line){line=m.hookSource;tall=false;reset();notice=false;for(const n of d.querySelectorAll('.sentence-window .megulit-cn-output,.sentence-window .megulit-cn-row'))if(n.scrollTop)n.scrollTop=0;}
    if(typeof m.hookSource==='string'&&typeof m.hookSourceOrigin==='string'){
     const next=m.hookSourceOrigin==='ocr'&&line.includes('\n');
     if(next!==notice){notice=next;reset();}

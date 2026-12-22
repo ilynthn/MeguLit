@@ -92,6 +92,13 @@ module.exports={
      file or resource name is refused also from a stream's history and when the stream was chosen on that very text
      (native/HookBridge.cs UnshownLabel). false = the kernel: only a live text of a stream already selected is checked */
   labelRecheck:false,
+  /* 2026-12-23 (モノクローム・エンパイア, YU-RIS, on its title page: a read-only string stream handed over 149 characters the script
+     had only loaded — file names, place names, the name-entry prompts — and the reader showed them with a translation, down past
+     the game window) true = a line of a text stream that cannot write back is shown, and translated, only once a layer says the
+     game is drawing it: the glyph layer rasterised characters of it, an engine or the GPU layer reported its draw, or the page
+     locator found it on the window (core/drawn-proof.cjs). A line no layer saw is not shown; the reader steps aside until the
+     next line that is. false = the kernel: every line of the selected stream is shown */
+  drawnOnly:false,
   /* 2026-12-22 (TRUE REMEMBRANCE: 「…尋ね／る。」 came back as two rows): a Japanese row the game's box wrapped is joined before it goes to
      the translator (core/translation-format.cjs joinWraps). false = the kernel: the line goes out with its breaks */
   joinWraps:false,
@@ -182,6 +189,11 @@ module.exports={
      past the box's right edge (2026-12-06, たいせつなきみのために、ぼくにできるいちばんのこと: it ran onto the game's menu right of the box);
      true = it may run on to the client's right edge, past a box narrower than the game's text rows (ピオフィオーレの晩鐘 -Ricordo-, #1888) */
   translationPastBox:false,
+  /* 2026-12-23 (モノクローム・エンパイア: a text of fourteen rows ran from the reader's own box down over the desktop and the taskbar)
+     true = a line whose Japanese alone does not end inside the game client stays where it is and becomes one scroll surface inside
+     the client: the rows that fit, a fade at the lower edge, the rest on the wheel (web/reader/modules/game-fit.js). false = the
+     kernel: only the translation gives way, the Japanese wraps downwards as far as it goes */
+  insideClient:false,
  },
  page:{
   // Paint a complete source box in one frame when the game already delivered the whole sentence.

@@ -30,6 +30,8 @@ const DOMAINS={
  'hide.engineResync':{bool:true,layer:'game'},
  'source.labelRecheck':{bool:true,layer:'game'},
  'source.joinWraps':{bool:true,layer:'game'},
+ 'source.drawnOnly':{bool:true,layer:'game'},
+ 'placement.insideClient':{bool:true,layer:'game'},
  'page.rowContinues':{bool:true,layer:'game'},
  'page.engineRowsFit':{bool:true,layer:'game'},
  'page.pageVerdict':{bool:true,layer:'game'},
