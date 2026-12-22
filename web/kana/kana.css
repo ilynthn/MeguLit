@@ -692,7 +692,9 @@ h1 small{font-size:14px;color:var(--t3);margin-left:10px;font-family:var(--sans)
 .act a{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--rule);border-radius:10px;transition:border-color .2s,transform .15s}
 .act a:hover{border-color:var(--rule-strong)}.act a:active{transform:scale(.98)}
 .act a.primary{border-color:var(--accent);background:rgba(173,21,57,.1)}
-.act .ks{font-family:"MJP Serif",serif;font-size:17px;letter-spacing:.06em;flex:none;max-width:96px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 2026-12-22 the kana to practise next were cut to 「る へ つ …」 at 96px: the list wraps between kana (a yōon such as きゃ stays whole) and takes
+   at most 40% of the row, so every kana is in sight however many were missed */
+.act .ks{font-family:"MJP Serif",serif;font-size:17px;line-height:24px;letter-spacing:.06em;flex:0 0 auto;max-width:40%;white-space:normal;word-break:keep-all;overflow-wrap:normal}
 .act span{font-size:13px}
 .act small{display:block;color:var(--t3);font-size:12px}
 .act em{margin-left:auto;font-style:normal;color:var(--gold);font-size:12px;white-space:nowrap}
