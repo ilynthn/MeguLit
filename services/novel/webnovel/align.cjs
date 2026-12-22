@@ -221,7 +221,7 @@ function featuresOf(text, lang) {
 
 /* blocks → 句子单位。
    日文（网络连载）一行一个 <p>，一句话常被换行断开：以读点结尾的行和下一行算同一句（pieces 记下每一行，排版时各占一行）。
-   中文一段里的每一句是一个单位；gap（哔哩轻小说没给全的地方）单独占一个单位。
+   中文一段里的每一句是一个单位；gap（配对来源没给全的地方）单独占一个单位。
    glossOf(日文的一句) → [[词的原形, [中文释义词…], 是不是实词]…]，装了本地辞书时由调用方给 */
 function units(blocks, lang, { glossOf } = {}) {
   const out = [];
@@ -982,7 +982,7 @@ const PERFECT = { ja: 0.8, zh: 0.6, same: 0.35 };
 
 /* jaBlocks / zhBlocks：[{t:'p', text, ruby?} | {t:'br'} | {t:'img', src} | {t:'gap'}]
    options.glossOf：见 units()。没有就只靠汉字和内置词表
-   options.unfiltered：这份汉化是没筛过的页面（见 linovelib.cjs parsePage 的 unfiltered），对齐照做，但不下「能不能用」的结论 */
+   options.unfiltered：这份汉化是没筛过的页面（配对来源解析页面时标的 unfiltered），对齐照做，但不下「能不能用」的结论 */
 function alignChapter(jaBlocks = [], zhBlocks = [], options = {}) {
   const ja = units(jaBlocks, 'ja', options);
   const zh = units(zhBlocks, 'zh');

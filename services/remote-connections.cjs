@@ -45,7 +45,7 @@ function settings(value) {
   if (!['none', 'basic', 'key'].includes(auth) || [username, secret].some(s => typeof s !== 'string' || /[\r\n\0]/.test(s)) ||
       (auth === 'basic' && (!username || username.includes(':'))) || (auth !== 'none' && !secret) ||
       (auth === 'key' && ['webdav', 'http-index'].includes(protocol))) throw error('AUTH');
-  const label = { website:{zh:'网站',ja:'ウェブサイト',en:'Website'}[value.locale || 'zh'], searchgal:'SearchGal', alist:'AList / OpenList', webdav:'WebDAV', smb:'SMB',
+  const label = { website:{zh:'网站',ja:'ウェブサイト',en:'Website'}[value.locale || 'zh'], searchgal:{zh:'聚合搜索',ja:'横断検索',en:'Combined search'}[value.locale || 'zh'], alist:'AList / OpenList', webdav:'WebDAV', smb:'SMB',
     'http-index':{zh:'HTTP 目录列表',ja:'HTTP ディレクトリ一覧',en:'HTTP directory listing'}[value.locale || 'zh'],
     'site-index':{zh:'网站文件索引',ja:'ウェブサイトのファイル一覧',en:'Website file index'}[value.locale || 'zh'] }[protocol];
   const fallback = label ? label+' · '+(protocol==='smb'?address.slice(2).split('\\')[0]:new URL(address).hostname) : protocol;

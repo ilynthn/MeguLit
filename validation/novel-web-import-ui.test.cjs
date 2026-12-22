@@ -33,13 +33,13 @@ window.calls = []; window.invokes = []; window.toasts = [];
 const titles = ['第一話　雨の日の古本屋', '第二話　借りた傘', '第三話　晴れた朝', '第四話　図書館の夜'];
 const zhTitles = ['第一话 雨天的旧书店', '第二话 借来的伞', '第三话 放晴的早晨'];
 const ja = { id: 'n0000aa', title: '雨の日の古本屋', author: '試験', chapters: titles.map((title, i) => ({ id: String(i + 1), title, volume: '' })) };
-/* 服务的替身：一开始配的是哔哩轻小说；导入以后是导入的汉化（三话，原文第四话没有） */
+/* 服务的替身：一开始配的是中文配对来源；导入以后是导入的汉化（三话，原文第四话没有） */
 window.imported = false;
 const workNow = () => window.imported
   ? { ja, zh: { source: 'import', id: 'import', title: '雨天的旧书店', author: '', url: '', files: [{ name: '雨天的旧书店.txt', format: 'txt', chapters: 3 }], chapters: zhTitles.map((title, i) => ({ id: String(i + 1), title, volume: '' })) },
       candidates: [], manual: true, chapters: [{ zh: 0, score: .6, sure: true }, { zh: 1, score: .7, sure: true }, { zh: 1, score: .3, sure: false, candidates: [1, 2] }, { zh: null, score: 0, sure: false }],
       perfect: null, judged: {}, coverage: {} }
-  : { ja, zh: { source: 'linovelib', id: '77', title: '雨天的旧书店（书籍版）', author: '試験', url: 'https://example.invalid/77', chapters: zhTitles.map((title, i) => ({ id: String(100 + i), title, volume: '' })) },
+  : { ja, zh: { source: 'reader-a', id: '77', title: '雨天的旧书店（书籍版）', author: '試験', url: 'https://example.invalid/77', chapters: zhTitles.map((title, i) => ({ id: String(100 + i), title, volume: '' })) },
       candidates: [], manual: false, chapters: titles.map((_, i) => i < 3 ? { zh: i, score: 1, sure: true } : { zh: null, score: 0, sure: false }), perfect: null, judged: {}, coverage: {} };
 /* 检查的结果：第一话对上；第二话对不上；第三话话名配错了，凭正文找到的是第三个；第四话汉化里没有 */
 const verdicts = { 1: { perfect: true, reason: '', coverage: { ja: 1, zh: .98 }, zhIndex: 0 }, 2: { perfect: false, reason: 'edition', coverage: { ja: .59, zh: .36 }, zhIndex: 1 },
@@ -124,7 +124,7 @@ test('网文对照的「导入汉化」：入口、导入结果、检查全部�
     await openNovelWebPage(browser, `http://127.0.0.1:${server.address().port}/`);
     await ev('localStorage.clear()');
 
-    /* 已经配了哔哩轻小说：配对卡上有「导入汉化」，展开是说明和两个按钮 */
+    /* 已经配了中文配对来源：配对卡上有「导入汉化」，展开是说明和两个按钮 */
     await ev('mount()');
     assert.equal(await ev("text('.nw-pair-title b')"), '雨天的旧书店（书籍版）');
     assert.equal(await ev("text('.nw-pair .nw-import summary')"), '导入汉化');
@@ -155,7 +155,7 @@ test('网文对照的「导入汉化」：入口、导入结果、检查全部�
     assert.equal(await ev("text('.nw-pair-title small')"), '3 话 · 1 个文件 · 原文 4 话，按话名配上 3 话；其余的读到时按正文找');
     assert.equal(await ev("text('[data-nw-import-status]')"), '还没有检查过');
     assert.deepEqual(await ev('tocCells()'), ['第一话 雨天的旧书店', '第二话 借来的伞', '第二话 借来的伞不确定', '—']);
-    assert.equal(await ev("document.querySelector('[data-nw-change]')"), null, '导入的汉化没有「更换」哔哩轻小说那个按钮');
+    assert.equal(await ev("document.querySelector('[data-nw-change]')"), null, '导入的汉化没有「更换」中文配对来源那个按钮');
 
     /* 检查全部：一话一话问，进度在卡上；可以停，停了再点接着查剩下的 */
     await ev(`window.holdCheck = new Promise(resolve => { window.releaseCheck = resolve; }); document.querySelector('[data-nw-check]').click();

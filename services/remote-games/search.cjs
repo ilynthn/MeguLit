@@ -27,7 +27,7 @@ function identities(root) {
 function describe(source,libraryId,row,lookup) {
   const name=row.title||title(row.name),url=source.urlFor(row.path);
   const version=[...row.name.matchAll(/汉化|漢化|中文|原版|日文|Steam|(?:^|\W)DL\b|补丁|patch|HD版|v\d+(?:\.\d+)+/gi)].map(m=>m[0].replace(/^\W(?=DL)/i,''));
-  /* the section the site files this under (site-index.cjs tags: 生肉硬盘集合 is raw, 前win汉化 translated) */
+  /* the section the site files this under (the index reader's tags: a section named raw or translated) */
   const kind=row.tags?.find(t=>t.kind)?.kind;
   /* 生肉 / 熟肉, year, platform and edition from the file name: release-name.cjs, the one set of rules */
   /* the site's own title names the work when it gives one; the file name still tells the labels */

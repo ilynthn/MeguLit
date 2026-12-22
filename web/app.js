@@ -589,7 +589,7 @@ function library(){
   left.append(main.querySelector('#refresh-library'),main.querySelector('#library-settings'),main.querySelector('#adaptation-overview'),main.querySelector('#torch-entry'),editionButton,wallToggle);
   right.append(cardWallButton,main.querySelector('#select-games'),main.querySelector('#remote-storage'),main.querySelector('#add-game'));
   pod.append(left,input,right);main.append(pod);main.classList.add('field-page');
-  /* 2026-12-14 (owner: 主要搜索框可以同时调用在线搜索): the same box searches SearchGal and the connected download sites too (library-online.js) */
+  /* 2026-12-14 (owner: 主要搜索框可以同时调用在线搜索): the same box searches the combined search service and the connected download sites too (library-online.js) */
   const mountOnline=()=>{
   libraryOnline?.close();libraryOnline=null;
   import('./library-online.js').then(m=>{if(!input.isConnected)return;/* the unified library (manage view) holds books too: their matches count as local results, and book sources (kind 'books' in search-all.js) search along */

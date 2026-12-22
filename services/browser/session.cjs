@@ -10,7 +10,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 /* Cloudflare's checks run in their own frames, which a per-page override does not reach: a hidden session that says
-   HeadlessChrome anywhere is stopped (touchgal, 2026-12-14). The browser's real User-Agent, read once per program, goes on its
+   HeadlessChrome anywhere is stopped (seen 2026-12-14). The browser's real User-Agent, read once per program, goes on its
    command line instead. */
 const agents = new Map();
 async function headlessAgent(binary, args) {

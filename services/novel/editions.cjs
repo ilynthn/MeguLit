@@ -127,7 +127,7 @@ function release(book) {
   if (book.preset?.ncode || book.preset?.source === 'kakuyomu') return 'web';
   const title = String(book.declaredTitle || book.title || '').normalize('NFKC');
   if (/web\s*(?:版|novel|[)\]】])|なろう版|网[络路文]版|網[絡路文]版|小説家になろう|カクヨム版/iu.test(title)) return 'web';
-  if (['mojimoon', 'linovelib'].includes(book.preset?.source) || /文[庫库]|書籍版|书籍版|出版[版物]|MF\s*ブックス/iu.test(title) || book.isbn || book.sourceIsbn) return 'print';
+  if (require('../site-code.cjs').reader('books', book.preset?.source)?.print || /文[庫库]|書籍版|书籍版|出版[版物]|MF\s*ブックス/iu.test(title) || book.isbn || book.sourceIsbn) return 'print';
   return '';
 }
 

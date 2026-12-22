@@ -8,7 +8,7 @@
    A provider: { id, kind:'games' | 'books', name, search(query, { api, invoke, locale, signal, emit, progress }) }
      emit(groups)            site groups as they arrive: [{ name, tags, items:[{ name, url, direct } | { name, libraryId, path }], error }]
      progress(done, total)   optional, for a source that knows how far it is
-     throw                   the source failed; an Error with .problem carries a SearchGal problem code
+     throw                   the source failed; an Error with .problem carries a combined-search problem code
    registerSearchProvider adds one (a module that offers a new source, e.g. sites driven in a background browser, calls it once
    when it loads); a runner made afterwards includes it. */
 import { aggregateSearch } from './remote-aggregate.js';
@@ -21,8 +21,8 @@ export function registerSearchProvider(provider) {
 }
 export const searchProviders = kinds => providers.filter(p => !kinds || [].concat(kinds).includes(p.kind));
 
-/* SearchGal: every site it indexes, batch by batch */
-registerSearchProvider({ id:'searchgal', kind:'games', name:'SearchGal', search:async (query, { api, signal, emit, progress }) => {
+/* the combined search service the user configured: every site it indexes, batch by batch */
+registerSearchProvider({ id:'searchgal', kind:'games', name:{ zh:'聚合搜索', en:'Combined search', ja:'横断検索' }, search:async (query, { api, signal, emit, progress }) => {
   const runner = aggregateSearch(api);
   signal.addEventListener('abort', () => runner.cancel(), { once:true });
   let error = null;

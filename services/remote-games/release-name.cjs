@@ -37,7 +37,7 @@ const DATE8 = /^(19|20)(\d{2})(0[1-9]|1[0-2])(\d{2})$/, DATE6 = /^(\d{2})(0[1-9]
 /* 作品名后面不带括号的说明：命运石之门0 汉化免安装版、STEINS;GATE「命运石之门」官方中文版 */
 const TAIL = /(?:^|[\s_\-·・]|(?<=[」』】)）]))((?:官方)?(?:简繁|简体|繁体)?(?:中文|汉化|漢化|生肉|日文)?(?:硬盘|硬碟|免安装|完整|绿色)?(?:版|中文)|官中|汉化|漢化|生肉|v(?:er\.?)?\s?\d+(?:\.\d+)+[a-z]?)\s*$/i;
 const ALIAS = /[／/|｜]|[（(]|[)）]|「|」|『|』/;
-/* a note in brackets that is neither a label nor another name: shinnku's (files) folders, 認証回避済, 全年龄 */
+/* a note in brackets that is neither a label nor another name: an index's (files) folders, 認証回避済, 全年龄 */
 const NOTE = /^(?:files?|folder|認証回避済|破解版?|免dvd|全年龄|全年齢|r-?18|18\+|新汉化|新漢化)$/i;
 /* bare words after the name that say how it is packed, not what it is: STEINS;GATE steam版, … for Windows PC DL版 */
 const PACKING = /(?:^|\s)(?:(?:steam|dl|dmm|dlsite|pc|win(?:dows)?)版?|for)$/i;
@@ -65,10 +65,10 @@ function features(text, into, { group = true } = {}) {
   }
   return known;
 }
-/* 2026-12-19 店主：每条下载源都要有生肉熟肉。Galgamex、鲲Galgame 这类站的条目只有一个作品名，什么标记也没有。
+/* 2026-12-19 店主：每条结果都要标日文原版或汉化版。有的站条目只有一个作品名，什么标记也没有。
    A name written in Chinese is a Chinese release: no kana, and a function word only Chinese uses or a character Japanese
    does not write (审, 们 …; Japanese writes what Shift_JIS holds, read once from the decoder, a few ms). Anything else
-   with no mark is the Japanese original (生肉), as the owner put it. */
+   with no mark is the Japanese original, as the owner put it. */
 let jis = null;
 function japaneseKanji() {
   if (jis) return jis;
@@ -103,7 +103,7 @@ function dated(text, into) {
 
 /* name: a file name or a page title. Returns the parts above; title is never empty (falls back to the stem).
    folder: the folder the file sits in, when known. Some sites cut the first characters off a file name
-   (shinnku: 命运石之门(STEINS;GATE)/运石之门(STEINS;GATE)(Steam官中).7z); when the folder's title is the file's title
+   (e.g. 命运石之门(STEINS;GATE)/运石之门(STEINS;GATE)(Steam官中).7z); when the folder's title is the file's title
    with one or two characters more in front, the folder's title is the right one. */
 function parse(name, { folder, inferLanguage = true } = {}) {
   const out = read(name);

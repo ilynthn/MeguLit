@@ -2,7 +2,7 @@
 'use strict';
 /* 游戏库的主搜索框一个框搜所有（店主 2026-12-14：「我们的主要搜索框就可以直接集成searchgal啊或者我们的在线搜索啊 搜索可以同时调用这些才对
    而且本地有的话也会在下面被同步搜」）。真实的服务和 web/ 在无头 Edge 里（临时数据目录，作品是虚构的）；外部网站那一路
-   （remote_game_library）由测试代答，不联网。查的是用户看得到的：本地结果立刻出来，停一下以后 SearchGal 和已接入的下载站
+   （remote_game_library）由测试代答，不联网。查的是用户看得到的：本地结果立刻出来，停一下以后 聚合搜索和已接入的下载站
    同时搜、各自一到就显示在胶囊下面，一路失败只占一行不打断别的；连续打字只搜最后那次；本地有结果时在线部分收成一行，本地
    没有时自己展开；每个站一张卡只放三条，其余在抽屉里；没结果、出错的站收成底部一行；点结果走外部网站窗口原有的流程；
    「在聚合搜索里看全部」带着同一个词打开聚合搜索。 */
@@ -20,34 +20,34 @@ const hasEdge = [process.env.MEGULIT_EDGE, 'C:/Program Files (x86)/Microsoft/Edg
 
 const MANY = ['', ' -After Story-', ' ファンディスク', ' OST', ' 設定資料集', ' HD', ' 体験版', ' ドラマCD', ' 特典', ' PSV', ' Switch', ' 英語版']
   .map((tail, i) => ({ name: '月影の譚' + tail, url: 'https://example.invalid/k/' + i, direct: false }));
-/* SearchGal 分两批回：第一批一个站，第二批一个多结果的站、一个没结果的站、一个出错的站。每个站过一遍服务自己的 group()
+/* 聚合搜索服务分两批回：第一批一个站，第二批一个多结果的站、一个没结果的站、一个出错的站。每个站过一遍服务自己的 group()
    （searchgal.cjs），和真的一样带上文件名读出来的作品名和标签 */
 const { group:serviceGroup } = require('../services/remote-games/searchgal.cjs');
 /* the service drops a paid site entirely; an empty site stays here so the quiet line under the blocks has something to fold */
 const served = page => ({ ...page, groups:page.groups.map(g => serviceGroup(g) || (g.tags.includes('LoginPay') ? null : { ...g, items:[] })).filter(Boolean) });
 const pages = query => [
-  { groups: [{ name: '真红小站', tags: ['NoReq', 'SuDrive', 'magic', 'SplDrive'], items: [{ name: query + '（生肉）', url: 'https://example.invalid/a.7z', direct: true }], error: null }],
+  { groups: [{ name: '示例站甲', tags: ['NoReq', 'SuDrive', 'magic', 'SplDrive'], items: [{ name: query + '（生肉）', url: 'https://example.invalid/a.7z', direct: true }], error: null }],
     total: 4, completed: 1, done: false, error: null, cursor: 'c1' },
-  { groups: [{ name: '鲲Galgame', tags: ['NoReq'], items: MANY, error: null }, { name: '月幕Galgame', tags: ['Login'], items: [], error: null },
-    { name: '量子ACG', tags: [], items: [], error: 'HTTP 503' }], total: 4, completed: 4, done: true, error: null, cursor: null }
+  { groups: [{ name: '示例站丙', tags: ['NoReq'], items: MANY, error: null }, { name: '月幕Galgame', tags: ['Login'], items: [], error: null },
+    { name: '示例站乙', tags: [], items: [], error: 'HTTP 503' }], total: 4, completed: 4, done: true, error: null, cursor: null }
 ];
 
 /* 2026-12-18 店主搜 STEINS;GATE 时各站回的样子（真实的站名和标题，挑了几条）：同系列四部作品散在各站，一个真实的长文件名，一个要付费的站 */
 const LONG = '[MAGES.×Nitroplus（ニトロプラス）][20100826]STEINS;GATE[v2002][Windows][KFC特创组×无节操汉化组&V1.1＋修正][20120614][CHS].rar';
 const page = (name, tags, names) => ({ name, tags, error:null, items:names.map((n, i) => ({ name:n, url:'https://example.invalid/' + encodeURIComponent(name) + '/' + i })) });
-/* 真红小站的真实样子：文件放在「命运石之门(STEINS;GATE)」文件夹里，文件名却少了开头的「命」；同一版本另有一份 zip，补全后和 Steam官中 那份读起来一模一样 */
+/* 示例站甲的真实样子：文件放在「命运石之门(STEINS;GATE)」文件夹里，文件名却少了开头的「命」；同一版本另有一份 zip，补全后和 Steam官中 那份读起来一模一样 */
 const CUT = ['运石之门(STEINS;GATE)(Steam汉化版).7z', '运石之门(STEINS;GATE)(Steam官中).7z', '运石之门(STEINS;GATE)(原版汉化).7z'];
 const TWIN = '命运石之门(STEINS;GATE)(Steam官中).zip';
 const filed = name => ({ name, url:'https://example.invalid/files/' + encodeURIComponent('命运石之门(STEINS;GATE)') + '/' + encodeURIComponent(name) });
 const STEINS = { total:9, completed:9, done:true, error:null, cursor:null, groups:[
-  { name:'真红小站', tags:['NoReq'], error:null, items:[...CUT, TWIN].map(filed) },
+  { name:'示例站甲', tags:['NoReq'], error:null, items:[...CUT, TWIN].map(filed) },
   page('猫猫网盘', ['NoReq'], [LONG, '[MAGES.] STEINS;GATE RE BOOT 命运石之门:重启 汉化硬盘版 [全年龄] [官方简繁中日英文].rar']),
-  page('FuFuACG', ['LoginPay'], ['命运石之门 (STEINS;GATE)', 'STEINS;GATE 0']),
-  page('鲲Galgame', ['NoReq', 'magic'], ['命运石之门', '命运石之门 0', 'STEINS;GATE RE:BOOT（命运石之门：重启）', 'Steins;Gate：变移空间的八重奏']),
-  page('紫缘Gal', ['NoReq'], ['命运石之门', '命运石之门 0']),
+  page('示例站壬', ['LoginPay'], ['命运石之门 (STEINS;GATE)', 'STEINS;GATE 0']),
+  page('示例站丙', ['NoReq', 'magic'], ['命运石之门', '命运石之门 0', 'STEINS;GATE RE:BOOT（命运石之门：重启）', 'Steins;Gate：变移空间的八重奏']),
+  page('示例站庚', ['NoReq'], ['命运石之门', '命运石之门 0']),
   page('忧郁的loli', ['NoReq'], ['STEINS;GATE', 'STEINS;GATE 0']),
   page('月谣', ['NoReq'], ['【官中】【汉化】STEINS;GATE／命运石之门', '【官中】【汉化】STEINS;GATE 0／命运石之门0']),
-  page('稻荷GAL', ['NoReq'], ['命运石之门'])] };
+  page('示例站戊', ['NoReq'], ['命运石之门'])] };
 
 async function openLibrary(t) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-library-online-')), root = path.join(temp, 'root');
@@ -154,7 +154,7 @@ test('游戏库主搜索框：本地立刻出、在线各路同时搜各自显�
   assert.equal(await edge.evaluate(`${panel}.dataset.state`), 'searching', '本地已经出来时在线还在等，不挡本地');
   await until(`${panel}.dataset.state==='found'`, '在线结果到了');
   const started = calls.filter(c => c[2] === null);
-  assert.deepEqual(started.map(c => [c[0], c[1]]).sort(), [['aggregate_search', '霧の館'], ['search', '霧の館']], 'SearchGal 和已接入的下载站同时搜，只发搜索词');
+  assert.deepEqual(started.map(c => [c[0], c[1]]).sort(), [['aggregate_search', '霧の館'], ['search', '霧の館']], '聚合搜索和已接入的下载站同时搜，只发搜索词');
   assert.ok(Math.abs(started[0][3] - started[1][3]) < 400, '两路是一起发出的，不是一路等另一路');
   const folded = await edge.evaluate(`(()=>{const p=${panel},r=p.getBoundingClientRect(),pod=document.querySelector('.field-search').getBoundingClientRect();
     return { open: p.hasAttribute('data-open'), below: r.top >= pod.bottom, status: p.querySelector('[data-lo-status]').textContent, local: ${cards} };})()`);
@@ -182,12 +182,12 @@ test('游戏库主搜索框：本地立刻出、在线各路同时搜各自显�
   assert.equal(open.local, 0);
   assert.equal(open.open, true, '本地没有结果时在线部分自己展开');
   assert.deepEqual([open.first, open.rows], ['月影の譚', 4], '同名的归成一部、排在最前，一块四行');
-  assert.deepEqual(open.sites.sort(), ['files-a.invalid', '真红小站', '鲲Galgame'], '三个站的下载源挂在同一部下面');
+  assert.deepEqual(open.sites.sort(), ['files-a.invalid', '示例站丙', '示例站甲'], '三个站的下载源挂在同一部下面');
   assert.equal(open.even, true, '作品块等高');
   assert.deepEqual([open.quiet, open.quietOpen], ['1 个站没有结果 · 1 个站出错', false], '没结果和出错的站收成一行');
 
   /* 点一条网页结果：走外部网站窗口原来的流程（这里已经同意过第三方提示），交给服务在 MeguLit 窗口里打开，不开系统浏览器 */
-  await edge.evaluate(`[...${panel}.querySelectorAll('.lo-game[data-work="月影の譚"] .ag-source')].find(b=>b.querySelector('.ag-src-site').textContent==='鲲Galgame').click();1`);
+  await edge.evaluate(`[...${panel}.querySelectorAll('.lo-game[data-work="月影の譚"] .ag-source')].find(b=>b.querySelector('.ag-src-site').textContent==='示例站丙').click();1`);
   await until(`${panel}.querySelector('.lo-game[data-work="月影の譚"] .ag-line').textContent.includes('已在 MeguLit 窗口中打开')`, '在 MeguLit 窗口打开');
   assert.deepEqual(calls.filter(c => c[0] === 'site_page'), [['site_page', MANY[0].url, false]], 'the explicit web action went to the service, not the native-only download or a desktop command');
 
@@ -197,7 +197,7 @@ test('游戏库主搜索框：本地立刻出、在线各路同时搜各自显�
   await until(`${panel}.dataset.state==='found' && !${panel}.querySelector('[data-lo-fails]').hidden`, '失败的那一路');
   const failed = await edge.evaluate(`(()=>({ fails: ${panel}.querySelector('[data-lo-fails]').textContent, sites: [...new Set([...${panel}.querySelectorAll('.ag-src-site')].map(n=>n.textContent))], local: ${cards} }))()`);
   assert.equal(failed.fails, '已接入的下载站 这次没搜成，其他来源照常显示');
-  assert.deepEqual([failed.sites.includes('真红小站'), failed.sites.includes('files-a.invalid'), failed.local], [true, false, ['game-a']], 'SearchGal 和本地结果照常');
+  assert.deepEqual([failed.sites.includes('示例站甲'), failed.sites.includes('files-a.invalid'), failed.local], [true, false, ['game-a']], '聚合搜索和本地结果照常');
 
   /* 看全部：外部网站窗口直接进聚合搜索，框里是同一个词，已经在搜 */
   await edge.evaluate(`${panel}.querySelector('[data-lo-all]').click();1`);
@@ -293,7 +293,7 @@ test('新版库搜索：库里没有时一行说清，不给排序分组；站�
   await edge.evaluate("window.__megulitTest.navigate('library');1");
   await until("!!document.querySelector('.lm-toolbar')", '新版库');
   await edge.evaluate("(()=>{const i=document.querySelector('#game-search');i.value='无图作品';i.dispatchEvent(new Event('input',{bubbles:true}));return 1})()");
-  await until("document.querySelector('.lm-online .lo-panel')?.dataset.state==='found' && [...document.querySelectorAll('.lm-online .ag-src-site')].some(n=>n.textContent==='鲲Galgame')", '两个站有结果');
+  await until("document.querySelector('.lm-online .lo-panel')?.dataset.state==='found' && [...document.querySelectorAll('.lm-online .ag-src-site')].some(n=>n.textContent==='示例站丙')", '两个站有结果');
   const page = await edge.evaluate(`(()=>{const shown=e=>!!e&&e.getClientRects().length>0;
     return { head:[...document.querySelectorAll('.lm-local-head')].map(e=>e.textContent.trim()), list:!!document.querySelector('.lm-local-list'),
       empty:!!document.querySelector('.lm-empty-main'), tools:shown(document.querySelector('#library-results .lm-tools')) };})()`);
@@ -301,10 +301,10 @@ test('新版库搜索：库里没有时一行说清，不给排序分组；站�
   /* 2026-12-18 按作品分组以后：站点的提醒（需魔法、限速盘）跟在每条下载源的站名后面，还是一行字，不是胶囊 */
   const tags = await edge.evaluate(`[...new Map([...document.querySelectorAll('.lm-online .ag-source')].map(b=>{const t=b.querySelector('.ag-tags');
     return [b.querySelector('.ag-src-site').textContent,[t?.textContent||'',[...(t?.querySelectorAll('.ag-tag')||[])].map(p=>{const s=getComputedStyle(p);return s.borderTopLeftRadius==='0px'&&s.boxShadow==='none'&&s.backgroundColor==='rgba(0, 0, 0, 0)'})]];})).entries()].map(([k,v])=>[k,...v])`);
-  assert.deepEqual(tags.sort(), [['files-a.invalid','',[]],['真红小站','需魔法，限速盘',[true,true]],['鲲Galgame','',[]]], '只写会影响下载的标签，连成一行字，不是胶囊；免登录和自建盘不写');
+  assert.deepEqual(tags.sort(), [['files-a.invalid','',[]],['示例站丙','',[]],['示例站甲','需魔法，限速盘',[true,true]]], '只写会影响下载的标签，连成一行字，不是胶囊；免登录和自建盘不写');
   /* 作品块的封面：有图的显示图，查不到图的不画格子，也不拿首字顶替 */
   await until("document.querySelector('.lm-online .lo-game[data-work=\"无图作品\"] .lo-thumb img')", '配图都回来了');
-  /* 名字里没有搜索词的作品（这里是鲲Galgame 回的「月影の譚」一系列）收在最下面一行「其他 N 部作品」里，不和要找的那部抢位置 */
+  /* 名字里没有搜索词的作品（这里是示例站丙 回的「月影の譚」一系列）收在最下面一行「其他 N 部作品」里，不和要找的那部抢位置 */
   assert.deepEqual(await edge.evaluate("[...document.querySelectorAll('.lm-online .lo-game')].filter(b=>!b.closest('.ag-other-works')).map(b=>b.dataset.work)"), ['无图作品']);
   assert.equal(await edge.evaluate("document.querySelector('.lm-online .ag-other-works').open"), false, '其他作品默认收起');
   const thumbs = await edge.evaluate(`[...document.querySelectorAll('.lm-online .lo-game .lo-thumb')].map(b=>({ work:b.closest('.lo-game').dataset.work,
@@ -376,10 +376,10 @@ test('在线结果按作品分块：每块四行一样高、展开看其余、�
   assert.deepEqual(blocks.slice(2).map(b => b.shown).sort(), [1, 2], 'RE:BOOT 两个站、変移空間一个站，也各自一块');
   assert.equal(new Set(blocks.map(b => b.height)).size, 1, '作品块一样高');
   const sites = () => edge.evaluate("[...new Set([...document.querySelectorAll('.lm-online .ag-src-site, .lm-online .ag-quiet-site .ag-site')].map(n=>n.textContent))]");
-  assert.ok(!(await sites()).includes('FuFuACG'), '付费站默认不出现');
+  assert.ok(!(await sites()).includes('示例站壬'), '付费站默认不出现');
   await edge.evaluate("document.querySelector('.lm-online .lo-game [data-ag-more]').click();1");
   await until("!document.querySelector('.lm-online .lo-game .ag-drawer').inert", '展开');
-  assert.ok(!(await sites()).includes('FuFuACG'), '展开后付费站也不出现');
+  assert.ok(!(await sites()).includes('示例站壬'), '展开后付费站也不出现');
   assert.equal(await edge.evaluate("[...document.querySelectorAll('.lm-online .lo-game')][0].querySelectorAll('.ag-source').length"), blocks[0].all);
   /* 点一条就在 MeguLit 里打开或下载：网页结果整行是按钮，没有指向外面的图标或链接 */
   assert.deepEqual(await edge.evaluate(`({ marks:document.querySelectorAll('.lm-online .ag-source[data-direct=false] .ag-action').length,
@@ -394,7 +394,7 @@ test('在线结果按作品分块：每块四行一样高、展开看其余、�
   assert.ok(!/20100826|20120614|CHS|v2002|MAGES|\.rar/.test(long.text), '主文字里没有已经变成标签的片段');
 });
 
-/* 2026-12-18 审图：真红小站的文件名少了开头的「命」，三条显示成「运石之门(STEINS;GATE)」；Steam汉化版、Steam官中、原版汉化读成一样的两行。
+/* 2026-12-18 审图：示例站甲的文件名少了开头的「命」，三条显示成「运石之门(STEINS;GATE)」；Steam汉化版、Steam官中、原版汉化读成一样的两行。
    作品名按所在文件夹补全；读起来完全一样的文件合成一行写「N 个文件」，展开后按各自文件名列出 */
 test('来源名字不缺字、不同版本标签分得开、一样的文件合成一行写几个文件', { skip: !hasEdge, timeout: 90000 }, async t => {
   const { edge, until } = await openLibrary(t);
@@ -402,7 +402,7 @@ test('来源名字不缺字、不同版本标签分得开、一样的文件合�
   await until("!!document.querySelector('.lm-toolbar')", '新版库');
   await edge.evaluate("(()=>{const i=document.querySelector('#game-search');i.value='STEINS;GATE';i.dispatchEvent(new Event('input',{bubbles:true}));return 1})()");
   await until("document.querySelectorAll('.lm-online .lo-game').length>=4", '作品块');
-  const rows = () => edge.evaluate(`[...document.querySelector('.lm-online .lo-game').querySelectorAll('.ag-source')].filter(b=>b.querySelector('.ag-src-site').textContent==='真红小站')
+  const rows = () => edge.evaluate(`[...document.querySelector('.lm-online .lo-game').querySelectorAll('.ag-source')].filter(b=>b.querySelector('.ag-src-site').textContent==='示例站甲')
     .map(b=>({ name:b.querySelector('.ag-src-name').textContent, tags:[...b.querySelectorAll('.ag-src-tag')].map(t=>t.textContent).join(' '), shown:!!b.closest('.lo-slots') }))`);
   const first = await rows();
   t.diagnostic(JSON.stringify(first));

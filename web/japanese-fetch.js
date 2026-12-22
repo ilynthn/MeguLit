@@ -63,11 +63,11 @@ const sourceName = (t, s, libraries = []) => t.source[s] || t.source.remote(libr
 
 /* 2026-12-14 (owner: when no Japanese script is found, point to the raw Japanese release): the card says where to get it.
    onRaw (only when the service is sure: jp_fetch_absence absent true) takes the place of the automatic search with the
-   download sites included, the same 一键换成生肉 as the game page; onSites opens the 外部网站 / NAS / 网盘 window (SearchGal). */
+   download sites included, the same 一键换成生肉 as the game page; onSites opens the 外部网站 / NAS / 网盘 window (combined search). */
 const GUIDE = {
-  zh:{ guide:'可以换成这部作品的日文原版（生肉）：一键从常用下载站换，或者自己去下载站 / SearchGal 搜，下好后选「我手上有日文原版」导入。', sites:'去下载站搜' },
-  en:{ guide:'Switch to this work’s Japanese original instead: in one step from the download sites, or search the sites / SearchGal yourself and import it with I have the Japanese original.', sites:'Search download sites' },
-  ja:{ guide:'この作品の日本語原版に切り替えられます。ダウンロードサイトからワンステップで入れ替えるか、サイトや SearchGal で探してダウンロードし、「日本語版を持っている」で取り込んでください。', sites:'ダウンロードサイトで探す' }
+  zh:{ guide:'可以换成这部作品的日文原版（生肉）：一键从常用下载站换，或者自己用聚合搜索找，下好后选「我手上有日文原版」导入。', sites:'去下载站搜' },
+  en:{ guide:'Switch to this work’s Japanese original instead: in one step from the download sites, or search them yourself with combined search and import it with I have the Japanese original.', sites:'Search download sites' },
+  ja:{ guide:'この作品の日本語原版に切り替えられます。ダウンロードサイトからワンステップで入れ替えるか、横断検索で探してダウンロードし、「日本語版を持っている」で取り込んでください。', sites:'ダウンロードサイトで探す' }
 };
 export const japaneseGuideWords = locale => GUIDE[locale] || GUIDE.zh;
 /* the card the 换成日文 window shows when this release has no Japanese script */

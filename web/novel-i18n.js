@@ -107,7 +107,7 @@ export const novelMessages = {
     removed: '已移出书架',
     readerNext: '阅读器在下一轮接入，这一轮先把书库和章节目录做好',
     discoverEmpty: '书源未配置',
-    discoverSub: '联网取书（轻小说文库）在下一轮接入，本轮只有本地书库',
+    discoverSub: '联网取书在下一轮接入，本轮只有本地书库',
     fileError: '这本没能读出来',
     unknown: '未知',
     byAuthor: '作者',

@@ -85,8 +85,8 @@ test('A29: the site list shows names first; preconfigured native entries stay in
       for (let i=0;i<150;i++) { const item=dialog.querySelector(selector); if(item) return item; await new Promise(resolve=>setTimeout(resolve,10)); }
       throw Error('button not shown: '+selector);
     };
-    const native = await wait('.rg-site[data-site=shinnku]');
-    const other = await wait('.rg-site[data-site="2dfan"]');
+    const native = await wait('.rg-site[data-site=files-a]');
+    const other = await wait('.rg-site[data-site="review-r"]');
     const visible = [native.textContent, native.nextElementSibling.textContent];
     other.click();
     await new Promise(resolve=>setTimeout(resolve,50));
@@ -96,7 +96,7 @@ test('A29: the site list shows names first; preconfigured native entries stay in
     await wait('.rg-source[data-source=l]');
     dialog.close();
     return {visible,webWasOpened,saves:calls.filter(([op]) => op === 'save'),font:matches};
-  }, load().map(s=>({...s,connect:s.id==='shinnku'})));
+  }, load().map(s=>({...s,connect:s.id==='files-a'})));
   assert.deepEqual(actual.visible,['甲站','files-a.invalid']);
   assert.equal(actual.webWasOpened,false);
   assert.deepEqual(actual.saves,[['save','files-a.invalid']]);

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-/* 2026-12-14 (owner: 主要搜索框就可以直接集成 searchgal 或者我们的在线搜索 搜索可以同时调用这些 本地有的话也会在下面被同步搜):
+/* 2026-12-14 (owner: 主要搜索框就可以直接集成聚合搜索或者我们的在线搜索 搜索可以同时调用这些 本地有的话也会在下面被同步搜):
    the library's main search box searches online too. Typing filters the library at once, as before (app.js); after a short pause
    the same words go to every online provider at the same time, and each one's results show as soon as it answers, under the
    search capsule, in the site cards the 外部网站 window uses (remote-aggregate.js siteResults). With games in the library the
    online part starts folded to one line; with none it opens by itself. A provider that fails says so in one line and the others
    carry on. Clicking a result runs the window's own flow (notice, download queue or web window).
-   Providers: SearchGal and the connected download sites (site file index) are built in; another module adds its own with
+   Providers: the combined search service and the connected download sites (site file index) are built in; another module adds its own with
    registerLibraryProvider({ id, name, search(query, { api, signal, emit }) }), emit(groups) taking the same site groups
    ({ name, tags, items:[{ name, url, direct } | { name, libraryId, path }], error }). */
 import { aggregateWords, aggregateProblem, siteResults, openResult, aggregateIcon } from './remote-aggregate.js';
@@ -18,11 +18,11 @@ import { registerSearchProvider, createSearchAll } from './search-all.js';
 
 const WORDS = {
   zh:{ online:'在线', searching:'正在在线搜…', none:'在线也没有找到', found:n => `${n} 个站有结果`, seeAll:'在聚合搜索里看全部', show:'展开在线结果', hide:'收起在线结果',
-    failed:name => `${name} 这次没搜成，其他来源照常显示`, sites:'已接入的下载站', credit:'在线结果来自 SearchGal 和第三方网站，与 MeguLit 无关；只发送搜索词' },
+    failed:name => `${name} 这次没搜成，其他来源照常显示`, sites:'已接入的下载站', credit:'在线结果来自聚合搜索服务和第三方网站，与 MeguLit 无关；只发送搜索词' },
   en:{ online:'Online', searching:'Searching online…', none:'Nothing online either', found:n => `${n} ${n === 1 ? 'site has' : 'sites have'} results`, seeAll:'See all in Search all sites', show:'Show online results', hide:'Hide online results',
-    failed:name => `${name} could not be searched; other sources still show`, sites:'Connected download sites', credit:'Online results come from SearchGal and third-party sites, not MeguLit; only your search words are sent' },
+    failed:name => `${name} could not be searched; other sources still show`, sites:'Connected download sites', credit:'Online results come from the search service and third-party sites, not MeguLit; only your search words are sent' },
   ja:{ online:'オンライン', searching:'オンラインで検索中…', none:'オンラインでも見つかりません', found:n => `${n} サイトで見つかりました`, seeAll:'まとめて検索ですべて見る', show:'オンラインの結果を表示', hide:'オンラインの結果を閉じる',
-    failed:name => `${name} は検索できませんでした。ほかの結果はそのまま表示します`, sites:'接続済みのダウンロードサイト', credit:'オンラインの結果は SearchGal と外部サイトのもので、MeguLit とは無関係です。送るのは検索語だけです' }
+    failed:name => `${name} は検索できませんでした。ほかの結果はそのまま表示します`, sites:'接続済みのダウンロードサイト', credit:'オンラインの結果は横断検索サービスと外部サイトのもので、MeguLit とは無関係です。送るのは検索語だけです' }
 };
 export const libraryOnlineWords = locale => WORDS[locale] || WORDS.zh;
 /* the providers and the concurrent runner live in search-all.js, which has no page of its own; registerLibraryProvider stays as the
@@ -166,7 +166,7 @@ export function mountLibraryOnline({ main, pod, api, invoke, locale, esc, toast,
       paintState();
     },
     onProgress:(done, total) => { progress = [done, total]; paintState(); },
-    onFail:(e, provider) => failLine(e?.problem ? aggregateProblem(e.problem, locale).title : w.failed(provider.id === 'book-sources' ? bookHost.dataset.label : provider.name || w.sites)),
+    onFail:(e, provider) => failLine(e?.problem ? aggregateProblem(e.problem, locale).title : w.failed(provider.id === 'book-sources' ? bookHost.dataset.label : (provider.name?.[locale] || provider.name?.en || (typeof provider.name === 'string' ? provider.name : '')) || w.sites)),
     onSettled:(provider, left) => { pending = left; paintState(); },
     onClear:() => { words = ''; pending = 0; panel.hidden = true; main.classList.remove('lo-on'); reset(); } });
   return {

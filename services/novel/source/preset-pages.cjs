@@ -6,15 +6,16 @@ const path = require('node:path');
 const { setTimeout: pause } = require('node:timers/promises');
 const { SiteBrowser } = require('../../browser/site-browser.cjs');
 
-// 下载站的 read 会在需要验证时请求打开窗口。书架不允许进入窗口、登录或接管下载。
+// 游戏库的后台浏览器在需要验证时会请求打开窗口。书架不允许进入窗口、登录或接管下载。
 class BookBrowser extends SiteBrowser {
   async session(kind) {
     if (kind !== 'hidden') throw Error('BOOK_SITE_WEB_REQUIRED');
     return super.session(kind);
   }
 
-  // 包子漫画会在首屏加载完毕后替换整份文档。等待放在宿主进程，页面跳转时不用保留脚本上下文。
-  async readSettled(start, url, command, signal) {
+  /* 首屏加载完毕后还会整份替换文档的页面：先开 start，再在宿主进程里等 url 稳定下来（页面跳转时不用保留脚本上下文）。
+     settle 是一段页面表达式，和导航时刻、链接数一起连续两次相同才算稳定 */
+  async readSettled(start, url, command, signal, settle) {
     await this.read(start, 'true', signal);
     const session = await this.session('hidden');
     let previous;
@@ -22,7 +23,7 @@ class BookBrowser extends SiteBrowser {
       await pause(350, undefined, { signal });
       const stamp = await session.evaluate('location.href === ' + JSON.stringify(url) +
         ' && document.readyState !== "loading" && performance.getEntriesByType("navigation")[0]?.responseStatus === 200 && ' +
-        '[performance.timeOrigin, document.links.length, document.querySelectorAll(\'amp-img[id^="chapter-img-"]\').length].join("/")')
+        '[performance.timeOrigin, document.links.length, (' + settle + ')].join("/")')
         .catch(error => {
           if (!/context was destroyed/i.test(error.message)) throw error;
           return null;
@@ -34,7 +35,8 @@ class BookBrowser extends SiteBrowser {
   }
 }
 
-async function withPages(site, ctx, action) {
+/* options.settle：见 readSettled，读取器给了它就每一页都等稳定 */
+async function withPages(site, ctx, action, { settle } = {}) {
   const base = path.join(ctx.root, 'cache', 'novel-acquisitions');
   await fs.mkdir(base, { recursive: true });
   const dir = await fs.mkdtemp(path.join(base, 'pages-'));
@@ -51,7 +53,7 @@ async function withPages(site, ctx, action) {
     ctx.signal?.throwIfAborted();
     const command = 'location.href === ' + JSON.stringify(url.href) +
       ' && performance.getEntriesByType("navigation")[0]?.responseStatus < 400 ? (' + fn + ')() : null';
-    const result = site.id === 'baozimh' ? await browser.readSettled(start.href, url.href, command, ctx.signal) :
+    const result = settle ? await browser.readSettled(start.href, url.href, command, ctx.signal, settle) :
       await browser.read(url.href, command, ctx.signal);
     ctx.signal?.throwIfAborted();
     if (result == null) throw Error('BOOK_SITE_WEB_REQUIRED');
