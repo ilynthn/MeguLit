@@ -65,7 +65,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 吉里吉里（KiriKiri）没有种子的游戏按引擎的绘制记录原位显示，识别数据包内嵌在程序里的发行 | — | t3/uncalibrated-inplace（原 t3/krkr-live-1222） | 12-22 | 已合并 #2677；全屏、选项、真实点击、读档、Alt+H 还原待实测 |
 | 魚魚棟 · Claude | NScripter 没有种子的游戏默认用引擎自己的读取显示正文和选项（叠在 t3/krkr-live-1222 上） | — | t3/uncalibrated-inplace（原 t3/nscripter-uncalibrated） | 12-22 | 已合并 #2677 |
 | 魚魚棟 · Claude | 扫描出的日文游戏按库里显示的转区启动，建议不拦启动 | — | t3/locale-scan-launch | 12-22 | 已合并 #2669 |
-| 魚魚棟 · Claude | 网页类引擎（TyranoScript、RPG Maker MV/MZ）没有种子的游戏原位显示 | — | t3/web-engines-uncalibrated | 12-22 | 已合并 #2684；隐藏桌面验收通过（两句之间继续隐藏、Alt+H、最小化、被盖住、解绑），选项点击交接待实机 |
+| 魚魚棟 · Claude | 网页类引擎（TyranoScript、RPG Maker MV/MZ）没有种子的游戏原位显示 | — | t3/web-engines-uncalibrated | 12-22 | 已合并 #2684；隐藏桌面验收通过（两句之间继续隐藏、Alt+H、最小化、被盖住、解绑）；12-23 可见桌面实测通过（选项点击交给游戏、点词、Alt+H 关开），测出的两个 RPG Maker 选项画面问题并入 #2686 |
 | 魚魚棟 · Claude | 官网小问题：语言参数不生效、日文示例卡、更新日志重复句、手机宽度贴边、404 页三语 | — | t3/site-fixes-1222 | 12-22 | 已合并 #2676，官网已部署 |
 | 魚魚棟 · Claude | 官网与文档措辞整理（第二轮），自动登记的 issue 标题改用中性分类名 | — | t3/public-wording-2 | 12-22 | 已合并 #2674，官网已部署 |
 | 魚魚棟 · Claude | 内置入口只保留正版商店（Steam、DLsite、FANZA GAMES、GOG），入口清单数据由一处读取，支持本机清单文件 | — | t3/source-lists-local-packs | 12-22 | 已合并 #2675 |
@@ -80,7 +80,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | AliceSoft System4 / System 3.x 引擎族原位显示：ランス全系列（兰斯系列） | — | t3/alicesoft-native-dialogue-rendering | 12-23 | 开工 |
 | 魚魚棟 · Claude | KEMCO 的 Unity 逐字精灵对白原位显示：レイジングループ（人狼村之谜） | — | t3/kemco-unity-sprites | 12-23 | 开工 |
 | 魚魚棟 · Claude | 没有画字观察器的引擎：前一两句原文照常显示并用来校准位置，校准通过后藏原文、原位画字（校准结果只存本机） | — | t3/calibrate-then-hide | 12-23 | 开工 |
-| 魚魚棟 · Claude | 12-21 复测时改好但没提交的修复补进 main（接手 t3/desktop-retest-1221 留在本机的改动，逐项对照现在的 main 后移植） | — | t3/retest-1221-salvage | 12-23 | 开工 |
+| 魚魚棟 · Claude | 12-21 复测时改好但没提交的修复补进 main（接手 t3/desktop-retest-1221 留在本机的改动，逐项对照现在的 main 后移植） | — | t3/retest-1221-salvage | 12-23 | 草稿 PR #2688：原位换字等待、沙耶の唄（沙耶之歌）半角字和回想页、分页段落出网格、例句注音长帧、DAI_SYSTEM 识别 |
 | 魚魚棟 · Claude | 清单条目的作品页按所在那一栏挑发行（日文原版那一栏不再挑成更大的中文版）；带大写字母的标记词在比较作品名时生效 | — | t3/pick-release-by-column | 12-23 | 已合并 #2685 |
 | 魚魚棟 · Claude | 书架「登录或验证」「在浏览器打开」报无法连接：MeguLit 以管理员运行时 Edge 启动即退出；后台会话 UA 与验证窗口不一致；连不上时说明具体原因 | — | t3/website-source-elevated-browser | 12-07 | 等合并 #1959 |
 | 魚魚棟 · Codex | 跟进原有实测反馈，处理原位换字等待、隐藏与记录同步、旧版分页和校准、例句注音长帧 | — | t3/desktop-retest-1221 | 12-21 | 实测中，补首次导入的引擎窗口识别与回归测试 |
@@ -92,7 +92,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 后台空转：每次启动白白重补资料两次、扫描每次报新增一部（日文原版导入后同程序两行致扫描判不明；扫描把没变的作品也算已更新；无封面作品绕过缓存） | #2610 后续 | t3/idle-rework-scan | 12-19 | 等 CI #2615 |
 | 魚魚棟 · Claude | 性能第三轮：打开 MeguLit 风扇狂转（独立副本分进程测冷启动/首页/库/托盘的 CPU 和 GPU，去掉看不见还在耗资源的东西）；首页时不时无故重载查根因 | #2593 后续 | t3/perf-idle-cpu-home-reload | 12-19 | 等 CI #2610 |
 | 魚魚棟 · Claude | 冷启动、空闲内存和空闲 CPU 各减半（对比 main）：进度读取共用一个工作线程，宿主提早启动服务等，按发版基准前后实测；另列可删远程分支清单给店主批 | #2591 | t3/perf-startup-idle-memory-cpu | 12-18 | 待合（冷启动 −31%、空闲 CPU −68~77%，内存未减半，见 PR） |
-| 魚魚棟 · Claude | 遮盖模式改行级原位换字：只抹游戏这一句画了字的几行（TextDetect 找行、Telea 快补，GPU 上 AOT 精修，只有 CPU 时半透明框退回模糊），阅读层在原位画；字消失即撤（叠在 #2588 TextPresence 上） | — | t3/cover-inplace-row-replace | 12-18 | 在做 |
+| 魚魚棟 · Claude | 遮盖模式改行级原位换字：只抹游戏这一句画了字的几行（TextDetect 找行、Telea 快补，GPU 上 AOT 精修，只有 CPU 时半透明框退回模糊），阅读层在原位画；字消失即撤（叠在 #2588 TextPresence 上） | — | t3/cover-inplace-row-replace | 12-18 | 已合并 #2590 |
 | 魚魚棟 · Claude | 遮盖模式：游戏对话框不在了（进 CG、右键隐藏）阅读框跟着收起，对话框回来或来新句再出现 | — | t3/cover-mode-dialog-hide | 12-18 | 等 CI #2588 |
 | 魚魚棟 · Claude | 库和详情页：库左栏和分支图无极拖宽（共用 pane-resize.js），回想 CG 大小可调，CG 右键制卡（卡片墙制卡流程） | — | t3/library-left-pane-free-resize | 12-18 | PR #2580 等 CI |
 | 魚魚棟 · Claude | 教程测试偶发 ENOENT：书架问一次引导后读 tutorial-progress.json 早于服务保存完成，改为等这次保存的服务应答再读 | — | t3/tutorial-progress-write-race | 12-18 | PR 等 CI |
