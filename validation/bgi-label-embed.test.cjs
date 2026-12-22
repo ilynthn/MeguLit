@@ -32,7 +32,7 @@ test('a label on the selected stream switches the embed off only for a probe str
    (lone stream, auto-select, a followed context, a rival that took over) is shown as before: old BGI's first story line
    「《特別被災地区》──」 reads as a label and chose its stream by the lone-stream rule (validation/bgi-backlog.test.cjs replays it). */
 test('a label is asked again only for a stream chosen from outside while it was read; the line that chooses its own stream is shown',()=>{
- const from=bridge.indexOf('bool wasSelected,chosenHere=false;'),again=bridge.indexOf('if(!wasSelected&&!chosenHere&&Enabled&&tp.Key()==Selected&&UnshownLabel(text)){');
+ const from=bridge.indexOf('bool wasSelected,chosenHere=false;'),again=bridge.indexOf('if(ProfileLabelRecheck&&!wasSelected&&!chosenHere&&Enabled&&tp.Key()==Selected&&UnshownLabel(text)){');
  assert.ok(from>0&&again>from,'asked again after the selection rules');
  const between=bridge.slice(from,again),choices=between.split('Select(tp.Key())').length-1;
  assert.ok(choices>=7,'the selection rules of one output: '+choices);
