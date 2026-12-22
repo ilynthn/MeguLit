@@ -107,9 +107,7 @@ Both should return 200 with the sizes reported by GitHub.
 | `/releases.json` | the last 40 app releases for the changelog page (CORS `*`) |
 | `POST /sync` | runs a sync now; needs `Authorization: Bearer <SYNC_TOKEN>` |
 
-### Japanese package catalog
-
-Neither cron nor `POST /sync` publishes this catalog. From the repository root, c## 3. Website (Worker with static assets)
+## 3. Website (Worker with static assets)
 
 Wrangler's `pages project create` now makes a Worker instead of a Pages project, so the site is deployed as a Worker
 that serves `site/public/` (`_headers` and `404.html` work the same). Deploy from the repository root
