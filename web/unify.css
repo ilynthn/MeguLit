@@ -1701,9 +1701,16 @@ html:not(#u):not(#v):not(#w):not(#x) body .lv-dialog.lg-dialog .lg-goal b{font-s
 html:not(#u):not(#v):not(#w):not(#x) body .lv-dialog.lg-dialog .lg-goal small{margin-top:6px!important;font-size:12.5px!important}
 html:not(#u):not(#v):not(#w):not(#x) body .lv-dialog.lg-dialog .lg-goal.active b{color:#fff3df}
 /* 2026-12-22 at 1280×720 two rows of square cards (216px each) were taller than the space under the heading, so the second row
-   showed only half and had to be scrolled inside the dialog. A card is as tall as the window leaves room for and square again
-   from about 870px high */
-html:not(#u):not(#v):not(#w):not(#x) body .lv-dialog.lg-dialog .lg-goal{aspect-ratio:auto!important;height:clamp(120px,calc((100vh - 440px) / 2),216px)}
+   showed only half and had to be scrolled inside the dialog. The two rows share whatever height the dialog has left under its heading
+   (120–216px each, about square once the window is tall enough), measured by layout rather than guessed: a guess at the heading's
+   height broke as soon as a wider fallback font wrapped the heading onto one more line. Once a goal is picked and its questions open
+   below, the cards keep at least 120px and the form scrolls as before. 88vh alone ignored the backdrop's room under the title bar
+   (unify.css pads it by the title bar's height), so a dialog that used all of it ran past the bottom of the window */
+html:not(#u):not(#v):not(#w):not(#x) body .lv-dialog.lg-dialog{max-height:min(88vh,980px,100%)!important}
+html:not(#u):not(#v):not(#w):not(#x) body .lv-dialog.lg-dialog .lg-form{display:flex!important;flex-direction:column!important}
+html:not(#u):not(#v):not(#w):not(#x) body .lv-dialog.lg-dialog .lg-goals{flex:0 1 auto!important;min-height:0!important;grid-template-rows:repeat(2,minmax(120px,216px))!important}
+html:not(#u):not(#v):not(#w):not(#x) body .lv-dialog.lg-dialog .lg-more{flex:none!important}
+html:not(#u):not(#v):not(#w):not(#x) body .lv-dialog.lg-dialog .lg-goal{aspect-ratio:auto!important;height:auto!important}
 /* (user: the full-marks control is ugly) a small toggle in the chips' family: a check square and the words; on = the
    square filled gold with a dark tick, the chip framed gold */
 html:not(#u):not(#v):not(#w):not(#x) body .lv-dialog.lg-dialog .lg-row:has(input[name=jlpt-score]) .lg-chip span{display:inline-flex!important;align-items:center;gap:8px;height:32px!important;padding:0 12px 0 10px!important;border-radius:8px!important;background:rgba(255,255,255,.04)!important;box-shadow:inset 0 0 0 1px rgba(255,236,220,.14)!important;color:rgba(246,236,224,.82)!important;text-decoration:none!important;font-size:13px!important}

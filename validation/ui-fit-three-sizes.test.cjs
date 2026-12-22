@@ -4,7 +4,9 @@
    - 设置 → 界面与常规 → 界面尺寸: beside its help text the switch shrank and hid 特大 / Extra large behind a sideways scroll.
    - the library search box cut its hint to 「Search games, novels and mar」.
    - the first 学习目标 dialog showed half of its second row of cards; the rest had to be scrolled inside the dialog.
-   Each is checked whole at 1280×720, 1920×1080 and 2560×1440, in Chinese, English and Japanese. */
+   Each is checked whole at 1280×720, 1920×1080 and 2560×1440, in Chinese, English and Japanese, with the page's own fonts and with two
+   wider fallbacks forced on every element: a user's PC (and the CI runner) may lack the fonts this desk has, so passing on one set of
+   glyph widths proves nothing. */
 const {openAppPage}=require('./helpers/edge-page-ready.cjs');
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
@@ -13,6 +15,9 @@ const {startEdge,startService,startWeb}=require('./library-views-perf.cjs');
 const hasEdge=[process.env.MEGULIT_EDGE,'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
  'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].some(file=>file&&fs.existsSync(file));
 const SIZES=[[1280,720],[1920,1080],[2560,1440]];
+const FONTS=[['page fonts',''],['Verdana + MS Gothic','Verdana,"MS Gothic",sans-serif'],['Courier New + SimSun','"Courier New",SimSun,monospace']];
+const forceFont=family=>`(()=>{let s=document.getElementById('fit-font');if(!s){s=document.createElement('style');s.id='fit-font';document.head.append(s);}
+ s.textContent=${JSON.stringify(family?`html:not(#a):not(#b):not(#c):not(#d) body *{font-family:${family}!important}`:'')};return 1;})()`;
 const WAIT=`window.__wait=async(read,what)=>{const deadline=Date.now()+30000;let v;while(!(v=read())){if(Date.now()>deadline)throw Error('Timed out waiting for '+what);await new Promise(r=>setTimeout(r,50));}return v;};`;
 /* a rect inside another, to the pixel */
 const INSIDE=`window.__inside=(a,b)=>a.left>=b.left-1&&a.right<=b.right+1&&a.top>=b.top-1&&a.bottom<=b.bottom+1;`;
@@ -30,10 +35,10 @@ async function open(t,language){
 }
 const size=(browser,[width,height])=>browser.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
 
-for(const language of ['zh','en','ja'])test(`${language}: the size switch, the library search hint and the goal cards show whole at every window size`,{skip:!hasEdge,timeout:240000},async t=>{
+for(const language of ['zh','en','ja'])test(`${language}: the size switch, the library search hint and the goal cards show whole at every window size`,{skip:!hasEdge,timeout:600000},async t=>{
  const browser=await open(t,language);
- for(const view of SIZES){
-  await size(browser,view);const at=language+' '+view.join('×');
+ for(const view of SIZES)for(const [fontName,family] of FONTS){
+  await size(browser,view);await browser.evaluate(forceFont(family));const at=language+' '+view.join('×')+' '+fontName;
 
   const scale=await browser.evaluate(`(async()=>{await window.__megulitTest.navigate('settings');
    const seg=await __wait(()=>document.querySelector('#settings-form .ui-scale-row [role=radiogroup]'),'the size switch');seg.scrollIntoView({block:'center'});
