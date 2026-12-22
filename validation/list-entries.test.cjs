@@ -67,7 +67,7 @@ test('storage browser: site buttons, the consent dialog in three languages, mirr
           case 'groups': return { groups:['games'] };
           case 'list': return { libraries:[] };
           case 'state': return { jobs:[],destination:'D:/Games' };
-          case 'sites': return { sites:${sites},accepted,packProblems:[{ file:'b.json',error:'JSON' },{ file:'c.json',error:'FORMAT pack.script' }],configProblems:['indexes[0]','search'] };
+          case 'sites': return { sites:${sites},accepted,packProblems:[{ file:'b.json',error:'JSON' },{ file:'c.json',error:'FORMAT pack.script' },{ file:'site-code/reader-a',error:'SITE_CODE SUPERSEDED' },{ file:'site-code/reader-b',error:'SITE_CODE DUPLICATE' },{ file:'site-code/reader-c',error:'SITE_CODE UNKNOWN_KEY' }],configProblems:['indexes[0]','search'] };
           case 'sites_consent': accepted = req.accepted; return { accepted };
           case 'save': return {};
           case 'test': throw Error('HOSTED_FORMAT');
@@ -115,14 +115,15 @@ test('storage browser: site buttons, the consent dialog in three languages, mirr
     return JSON.stringify(out);
   })()`));
   const words = {
-    zh:{ problems:'这些扩展清单没有载入：b.json（JSON 写法有误）；c.json（这一项不符合要求：pack.script）。导入的配置里这些条目没有使用：indexes[0]、search', title:'使用清单入口之前', accept:'我已了解，开始使用', unrelated:/不是 MeguLit 提供的，和 MeguLit 没有任何关系/, nothing:/不提供、不托管、也不审核/, own:/自己决定，并由你自己负责/, siteA:'甲站', hint:/files-a\.invalid[\s\S]*清单入口[\s\S]*files-a\.invalid/ },
-    en:{ problems:'These local lists were not loaded: b.json (not valid JSON); c.json (this entry is not valid: pack.script). These entries of the imported settings were not used: indexes[0], search', title:'Before you use list entries', accept:'I understand, start using them', unrelated:/MeguLit does not provide them and has nothing to do with them/, nothing:/does not provide, host or review/, own:/your own decision and your own responsibility/, siteA:'Site A', hint:/files-a\.invalid[\s\S]*List entries/ },
-    ja:{ problems:'読み込まなかった拡張リスト：b.json（JSON の書き方が正しくありません）；c.json（この項目が正しくありません：pack.script）。読み込んだ設定のうち使わなかった項目：indexes[0]、search', title:'リストの入口を使う前に', accept:'理解しました。使い始める', unrelated:/MeguLit が提供するものではなく、一切関係がありません/, nothing:/提供・ホスト・審査していません/, own:/ご自身の責任/, siteA:'サイトA', hint:/files-a\.invalid[\s\S]*リストの入口/ } };
+    zh:{ problems:'这些本机清单没有载入：b.json（JSON 写法有误）；c.json（这一项不符合要求：pack.script）。这些读取组件没有启用：reader-a（有同名的更新版本，用的是新版）；reader-c（没有有效的签名）。这些读取组件只用了一部分：reader-b（有的读取方式前面的组件已经有了，用的是前面那个）。导入的配置里这些条目没有使用：indexes[0]、search', title:'使用清单入口之前', accept:'我已了解，开始使用', unrelated:/不是 MeguLit 提供的，和 MeguLit 没有任何关系/, nothing:/不提供、不托管、也不审核/, own:/自己决定，并由你自己负责/, siteA:'甲站', hint:/files-a\.invalid[\s\S]*清单入口[\s\S]*files-a\.invalid/ },
+    en:{ problems:'These local lists were not loaded: b.json (not valid JSON); c.json (this entry is not valid: pack.script). These reader components were not enabled: reader-a (a newer version with the same name is used instead); reader-c (no valid signature). These reader components are only partly used: reader-b (a component listed earlier already reads some of the same sources, so that one is used). These entries of the imported settings were not used: indexes[0], search', title:'Before you use list entries', accept:'I understand, start using them', unrelated:/MeguLit does not provide them and has nothing to do with them/, nothing:/does not provide, host or review/, own:/your own decision and your own responsibility/, siteA:'Site A', hint:/files-a\.invalid[\s\S]*List entries/ },
+    ja:{ problems:'読み込まなかったローカルリスト：b.json（JSON の書き方が正しくありません）；c.json（この項目が正しくありません：pack.script）。有効にしなかった読み取りコンポーネント：reader-a（同じ名前の新しいバージョンを使っています）；reader-c（有効な署名がありません）。一部だけ使っている読み取りコンポーネント：reader-b（同じ読み取り方法を前のコンポーネントがすでに持っているので、そちらを使っています）。読み込んだ設定のうち使わなかった項目：indexes[0]、search', title:'リストの入口を使う前に', accept:'理解しました。使い始める', unrelated:/MeguLit が提供するものではなく、一切関係がありません/, nothing:/提供・ホスト・審査していません/, own:/ご自身の責任/, siteA:'サイトA', hint:/files-a\.invalid[\s\S]*リストの入口/ } };
   for (const [locale, r] of Object.entries(out)) {
     const w = words[locale];
     assert.equal(r.buttons.length,6,locale); assert.equal(r.buttons[0],w.siteA); assert.equal(r.buttons.at(-1),'Site E');
     assert.deepEqual(r.mirrors,['board-b-alt.invalid','board-b-files.invalid','pan.board-b-files.invalid'],'mirrors sit under their site');
-    assert.equal(r.problems,w.problems,locale+': a local list left out is named with its reason, and the skipped entries of the imported settings');
+    assert.equal(r.problems,w.problems,locale+': a local list or reader component left out is named with its reason, and the skipped entries of the imported settings');
+    assert.doesNotMatch(r.problems,/site-code|SITE_CODE|SUPERSEDED|DUPLICATE/,locale+': no internal path or reason code');
     assert.equal(r.consent[0],w.title); assert.equal(r.consent[2],w.accept);
     for (const re of [w.unrelated,w.nothing,w.own]) assert.match(r.consent[1].join(' '),re,locale);
     assert.equal(r.openedBeforeConsent,false); assert.deepEqual(r.afterCancel,[false,false],'cancel opens nothing and remembers nothing');

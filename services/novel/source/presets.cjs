@@ -159,7 +159,10 @@ async function dispatch(request, ctx) {
   if (request.operation === 'status') {
     const anchor = request.id && local(ctx, request.id);
     return { accepted: accepted(root), sites: sites().map(site =>
-      ({ key: site.key, name: site.name, language: site.language, kind: site.kind, machine: site.machine, ...declared(site, 'volumes') && { volumes: true } })), book: anchor ? { title: anchor.book.title, language: anchor.language, kind: anchor.kind } : null };
+      ({ key: site.key, name: site.name, language: site.language, kind: site.kind, machine: site.machine, ...declared(site, 'volumes') && { volumes: true } })),
+      /* the local lists and reader components left out (source-config.cjs): the browse dialog names them, as the game entries do */
+      problems: require('../../source-config.cjs').current.packProblems.map(({ file, error }) => ({ file, error })),
+      book: anchor ? { title: anchor.book.title, language: anchor.language, kind: anchor.kind } : null };
   }
   if (!accepted(root)) throw Error('NOVEL_CONSENT_REQUIRED');
   if (request.operation === 'find') {

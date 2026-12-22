@@ -1038,6 +1038,7 @@
 .nv-detail-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
 .nv-edition-picker { display: grid; gap: 5px; width: fit-content; max-width: 100%; margin: 12px 0; font-size: .88rem; }
 .nv-edition-picker > span { opacity: .75; }
+.nv-source-problems { margin: 0 0 8px; font-size: 12px; line-height: 16px; color: var(--g-t2, #a59ba1); }
 .nv-edition-picker select {
   min-width: 0;
   max-width: 100%;
