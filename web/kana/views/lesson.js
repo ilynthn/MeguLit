@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
    MeguLit kana module · view: lesson (ported from the approved prototype) */
+import {tr,gloss} from '../i18n.js';
 export function exampleHTML(example,word,esc){
  if(!example)return `<mark>${esc(word)}</mark>`;
  let html='',end=0;
@@ -12,27 +13,28 @@ export function exampleHTML(example,word,esc){
 export function view(el,ctx){
 const go=ctx.go,params=ctx.params,D=ctx.data,S=ctx.store;
 const lesson=D.LESSONS.find(l=>l.id===params.id)||D.LESSONS[0],li=D.LESSONS.indexOf(lesson),nextLesson=D.LESSONS[li+1];
+const tc=tr('common'),tl=tr('lesson');
 const isK=lesson.script==='k',cat=lesson.cat||(lesson.id.startsWith('d')?'daku':'seion'),
- scriptName=(isK?'片假名':'平假名')+({seion:'',daku:' · 浊音',yoon:' · 拗音',special:' · 特殊音'}[cat]||''),pairs=lesson.pairs||null;
+ scriptName=(isK?tc.kata:tc.hira)+(tl.cat[cat]?' · '+tl.cat[cat]:''),pairs=lesson.pairs||null;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 el.className='v-lesson';
 el.innerHTML=`<div class="wrap">
   <div class="lesson-head">
-    <div><a class="back" href="index.html">← 学习</a><h1>第 ${li+1} 课 · ${esc(lesson.title)}<small>${scriptName} · ${pairs?pairs.length+' 个词':lesson.kana.length+' 个'}</small></h1></div>
+    <div><a class="back" href="index.html">${tc.back}</a><h1>${tl.title(li+1,esc(D.lessonTitle(lesson.title)))}<small>${scriptName} · ${pairs?tl.nWords(pairs.length):tl.nKana(lesson.kana.length)}</small></h1></div>
     <div class="head-right">${ctx.volumeHTML()}<nav class="steps" id="steps"></nav></div>
   </div>
   <section class="sheet" id="sheet"><div class="ribbon" aria-hidden="true"></div><div id="stage"></div></section>
-  <p class="note">笔顺数据：KanjiVG（© Ulrich Apel，CC BY-SA 3.0）</p>
+  <p class="note">${tc.strokeCredit}</p>
 </div>`;
 
 /* ---------- 课程数据（来自 data.js） ---------- */
 /* 2026-11-28 促音・长音 lessons drill minimal pairs (きって / きて): each item is a word, its contrast word and their romaji */
 const markOf=w=>[...lesson.kana].find(c=>w.includes(c))||[...w].find((c,i)=>i&&'あいうえおアイウエオ'.includes(c)&&D.toRomaji(w[i-1]).endsWith(D.toRomaji(c)))||'';
 const K=pairs?pairs.map(([w,p,zh])=>{const mk=markOf(w);return {k:w,kata:p,r:D.toRomaji(w),partner:p,pr:D.toRomaji(p),src:'',pair:true,
-  hint:(mk?D.hintOf(mk==='ー'||mk==='っ'||mk==='ッ'?mk:'ー'):'')+`。「${w}」${D.toRomaji(w)}，和「${p}」${D.toRomaji(p)} 只差这一拍`,words:[[w,w,zh]],game:null};}):
+  hint:[mk?D.hintOf(mk==='ー'||mk==='っ'||mk==='ッ'?mk:'ー'):'',tr('hint').pair(w,D.toRomaji(w),p,D.toRomaji(p))].filter(Boolean).join(tc.sentence),words:[[w,w,gloss(zh)]],game:null};}):
  lesson.kana.map(k=>{const h=D.toHira(k),w=D.wordOf(k);return {k,kata:isK?h:D.toKata(k),r:D.romaOf(k),src:(isK?D.ORIGIN_K:D.ORIGIN_H)[k]||'',hint:D.hintOf(k),words:w?[w]:[],game:null};});
 let gameHits={};
-const STEPS=[["一","认识"],["二","辨认"],["三","回忆"],["四","混合"]];
+const STEPS=tl.steps.map((l,i)=>[tl.stepNo[i],l]);
 const confuseR=k=>{const c=D.confusables(k);return c?c.g.filter(x=>x!==k).map(D.romaOf):[];};
 let step=0,idx=0,seen=new Set([0]),queue=[],qi=0,stats={};K.forEach(x=>stats[x.k]={ok:0,bad:0});
 
@@ -51,7 +53,7 @@ async function drawStrokes(x){
   if(x.pair)return;
   const tok=++animToken,chars=[...x.k],all=await Promise.all(chars.map(c=>D.strokesOf(c,ctx.base)));if(left||tok!==animToken)return;
   const boxes=[...stage.querySelectorAll(".strokes")];if(!boxes.length)return;
-  $("#scount").textContent=all.map(ds=>ds.length).join(" + ")+" 画";
+  $("#scount").textContent=tc.strokes(all.map(ds=>ds.length).join(" + "));
   const paths=[],nums=[];
   boxes.forEach((box,b)=>{const ds=all[b]||[];
     box.innerHTML=ds.map(d=>`<path d="${d}" class="gh"/>`).join("")+ds.map(d=>`<path d="${d}" class="st"/>`).join("")+
@@ -69,20 +71,20 @@ function renderLearn(){
    <div class="stroke-col">
      ${x.pair?`<div class="pair-box"><span class="ja">${esc(x.k)}</span><small>${esc(x.r)}</small><i>≠</i><span class="ja">${esc(x.partner)}</span><small>${esc(x.pr)}</small><button class="pill" data-say="${esc(x.partner)}">♪ ${esc(x.partner)}</button></div>`:
      `<div class="grid-box${[...x.k].length>1?' multi':''}">${[...x.k].map(()=>'<svg viewBox="0 0 109 109" class="strokes"></svg>').join('')}</div>
-     <div class="stroke-ctl"><button class="pill" id="replay">重播笔顺</button><span id="scount"></span></div>`}
-     ${x.src?`<div class="origin"><b>${x.src}</b>字源 · 「${x.src}」→ <span>${x.k}</span></div>`:""}
+     <div class="stroke-ctl"><button class="pill" id="replay">${tc.replay}</button><span id="scount"></span></div>`}
+     ${x.src?`<div class="origin"><b>${x.src}</b>${tl.origin} · 「${x.src}」→ <span>${x.k}</span></div>`:""}
    </div>
    <div class="info-col">
      <div class="kana-line${x.pair||[...x.k].length>2?' long':''}"><span class="ja">${x.k}</span>${x.pair?'':`<span class="ja kata">${x.kata}</span>`}<span class="romaji">${x.r}</span>
-       <button class="sound" id="snd" aria-label="播放发音" title="播放发音 (空格)">${speaker}</button></div>
+       <button class="sound" id="snd" aria-label="${tc.playSound}" title="${tc.playSound} (${tl.space})">${speaker}</button></div>
      <p class="hint">${x.hint}</p>
-     ${x.words.length?`<div class="label">例词</div>
+     ${x.words.length?`<div class="label">${tl.examples}</div>
      <div class="words">${x.words.map(([w,rd,zh])=>`<div class="word">${w===rd?`<span class="ja" style="font-size:22px;color:var(--paper-ink)">${esc(w).split(x.k).join(`<mark>${x.k}</mark>`)}</span>`:`<ruby>${esc(w)}<rt>${esc(rd).split(D.toHira(x.k)).join(`<mark>${D.toHira(x.k)}</mark>`)}</rt></ruby>`}<span>${esc(zh)}</span><button class="pill" style="height:24px;padding:0 8px;margin-left:auto" data-say="${esc(w)}">♪</button></div>`).join("")}</div>`:""}
-     <div class="label">在你的游戏里</div>
+     <div class="label">${tl.inGames}</div>
      <div class="found-slot">${foundHTML(x)}</div>
      <div class="learn-foot">
        <div class="dots">${K.map((y,i)=>`<button class="${i===idx?'on':seen.has(i)?'seen':''}" data-idx="${i}">${y.k}</button>`).join("")}</div>
-       <button class="btn" id="nx">${last?'开始辨认':'下一个'} <kbd>Enter</kbd></button>
+       <button class="btn" id="nx">${last?tl.toQuiz:tl.next} <kbd>Enter</kbd></button>
      </div>
    </div></div>`;
   drawStrokes(x);
@@ -95,11 +97,11 @@ function renderLearn(){
 function foundHTML(x){
   const h=D.toHira(x.k);let best=null;
   for(const [w,v] of Object.entries(gameHits))if(w.includes(h)&&(!best||v.count>best[1].count))best=[w,v];
-  if(!best)return `<p class="found-empty">${gameLoaded?`你读过的游戏文本里还没遇到含「${esc(x.k)}」的常用词`:'正在查找你读过的游戏文本…'}</p>`;
+  if(!best)return `<p class="found-empty">${gameLoaded?tl.foundNone(esc(x.k)):tl.foundLoading}</p>`;
   const [w,v]=best,ex=v.example;
   const line=exampleHTML(ex,w,esc);
-  const when=ex&&ex.read_at?new Date(ex.read_at*1000).toLocaleDateString('zh-CN',{month:'long',day:'numeric'}):'';
-  return `<div class="found"><q>${line}</q><small><span>${esc(ex?.title||'')}</span>${when?`<span>·</span><span>${when}</span>`:''}<span>·</span><span>「${esc(w)}」共出现 ${v.count} 次</span></small></div>`;
+  const when=ex&&ex.read_at?new Date(ex.read_at*1000).toLocaleDateString(tc.locale,{month:'long',day:'numeric'}):'';
+  return `<div class="found"><q>${line}</q><small><span>${esc(ex?.title||'')}</span>${when?`<span>·</span><span>${when}</span>`:''}<span>·</span><span>${tl.foundCount(esc(w),v.count)}</span></small></div>`;
 }
 let gameLoaded=false;
 ctx.gameWords().then(r=>{if(left)return;gameHits=r||{};gameLoaded=true;const slot=el.querySelector(".found-slot");if(slot&&step===0)slot.innerHTML=foundHTML(K[idx]);});
@@ -122,10 +124,10 @@ function options(q){
 let locked=false,cur=null,opts=[],total=0;
 function renderQuiz(){
   cur=queue[qi];opts=options(cur);locked=false;
-  const ask={k2r:"这个假名读作？",r2k:"哪个假名读作这个音？",snd2k:"听发音，选出假名"}[cur.mode];
-  let big=cur.mode==="k2r"?`<div class="big${[...cur.x.k].length>2?' word':''}">${cur.x.k}</div>`:cur.mode==="r2k"?`<div class="big latin">${cur.x.r}</div>`:`<button class="sound" id="qs" aria-label="再听一次">${speaker}</button><div class="ask" style="margin-top:8px"><kbd>空格</kbd> 再听一次</div>`;
+  const ask=tl.ask[cur.mode];
+  let big=cur.mode==="k2r"?`<div class="big${[...cur.x.k].length>2?' word':''}">${cur.x.k}</div>`:cur.mode==="r2k"?`<div class="big latin">${cur.x.r}</div>`:`<button class="sound" id="qs" aria-label="${tl.again}">${speaker}</button><div class="ask" style="margin-top:8px"><kbd>${tl.space}</kbd> ${tl.again}</div>`;
   stage.innerHTML=`<div class="quiz">
-    <div class="q-meta"><span>${STEPS[step][1]} · ${step===3?'本课 + 已学假名混合，答错的稍后会再出现':step===1?'看假名选读音':'看罗马音或听音选假名'}</span><span class="num">${qi+1} / ${queue.length}</span></div>
+    <div class="q-meta"><span>${STEPS[step][1]} · ${step===3?tl.meta.mix:step===1?tl.meta.k2r:tl.meta.r2k}</span><span class="num">${qi+1} / ${queue.length}</span></div>
     <div class="q-bar"><i style="width:${qi/queue.length*100}%"></i></div>
     <div class="prompt"><div class="ask">${ask}</div>${big}</div>
     <div class="choices">${opts.map((o,i)=>`<button class="choice ${cur.mode==='k2r'?'latin':'kana'}" data-i="${i}"><kbd>${i+1}</kbd>${o}</button>`).join("")}</div>
@@ -139,10 +141,10 @@ function answer(i){
   const correct=cur.mode==="k2r"?cur.x.r:cur.x.k,ok=opts[i]===correct,btns=stage.querySelectorAll(".choice");
   btns.forEach((b,j)=>{if(opts[j]===correct)b.classList.add("right")});
   const fb=$("#fb");
-  if(ok){stats[cur.x.k].ok++;fb.innerHTML=`<span class="okt">正确</span> · ${cur.x.k} = ${cur.x.r}`;if(cur.mode!=="k2r")say(cur.x.k)}
+  if(ok){stats[cur.x.k].ok++;fb.innerHTML=`<span class="okt">${tc.correct}</span> · ${cur.x.k} = ${cur.x.r}`;if(cur.mode!=="k2r")say(cur.x.k)}
   else{stats[cur.x.k].bad++;btns[i].classList.add("wrong");
-    const tip=cur.mode==="k2r"&&confuseR(cur.x.k).includes(opts[i])?`「${cur.x.k}」和读作 ${opts[i]} 的假名形近：${cur.x.hint.split("。").pop()||cur.x.hint}`:cur.x.hint;
-    fb.innerHTML=`<b>是「${cur.x.k}」(${cur.x.r})</b><br>${tip}`+(step===3?`<br><span class="requeue">这一题会在稍后再出现</span>`:"");
+    const tip=cur.mode==="k2r"&&confuseR(cur.x.k).includes(opts[i])?tl.lookAlike(cur.x.k,opts[i],cur.x.hint.split(tc.sentence).pop()||cur.x.hint):cur.x.hint;
+    fb.innerHTML=`<b>${tl.wrongIs(cur.x.k,cur.x.r)}</b><br>${tip}`+(step===3?`<br><span class="requeue">${tl.requeue}</span>`:"");
     if(step===3)queue.push({x:cur.x,mode:cur.mode});}
   clearTimeout(nextTimer);
   nextTimer=setTimeout(()=>{if(left)return;qi++;if(qi<queue.length)renderQuiz();else if(step<3)goStep(step+1);else renderDone()},ok?650:1700);
@@ -161,13 +163,13 @@ function renderDone(){
   const mine=new Set(K.map(x=>D.toHira(x.k)));
   const readable=Object.entries(gameHits).filter(([w])=>[...w].every(c=>learned.has(c))&&[...w].some(c=>mine.has(c))).sort((a,b)=>b[1].count-a[1].count).slice(0,6);
   stage.innerHTML=`<div class="finish">
-   <div><h2>${esc(lesson.title)} · 学完了</h2><p>${K.length} 个${pairs?'词':'假名'}都已「见过」，答题全对的升为「熟悉」。明天复习一次全对就会成为「掌握」</p>
-    <div class="mastery-change">${K.map(x=>{const s=stats[x.k],l=s.bad===0?2:1;return `<div class="mc"><b>${x.k}</b><div class="lv">${[0,1,2].map(j=>`<i class="${j<l?'f':''}"></i>`).join("")}</div><small>${l===2?'熟悉':'见过'} · 错 ${s.bad} 次</small></div>`}).join("")}</div>
-    <p class="next-review">下次复习：<b>明天</b>（复习间隔 1 天，之后 3 天 → 7 天 → 21 天）</p></div>
-   <div class="game-words"><h3>你的游戏里，现在能读出来的词</h3>
-    ${readable.length?readable.map(([w,v])=>`<div class="gw"><span class="w">${[...w].map(c=>mine.has(c)?`<mark>${c}</mark>`:c).join("")}</span><small>${esc(v.example?.title||'')} · 出现 ${v.count} 次 · 红色是本课学过的假名</small></div>`).join(""):`<p class="found-empty">${isK?'游戏文本里的片假名词多是外来语，学完更多行就能读出来了':'再学几行，就能读出游戏里的常用词了'}</p>`}
+   <div><h2>${tl.doneTitle(esc(D.lessonTitle(lesson.title)))}</h2><p>${tl.doneBody(K.length,!!pairs)}</p>
+    <div class="mastery-change">${K.map(x=>{const s=stats[x.k],l=s.bad===0?2:1;return `<div class="mc"><b>${x.k}</b><div class="lv">${[0,1,2].map(j=>`<i class="${j<l?'f':''}"></i>`).join("")}</div><small>${tc.lv[l]} · ${tl.mcWrong(s.bad)}</small></div>`}).join("")}</div>
+    <p class="next-review">${tl.nextReview}</p></div>
+   <div class="game-words"><h3>${tl.readable}</h3>
+    ${readable.length?readable.map(([w,v])=>`<div class="gw"><span class="w">${[...w].map(c=>mine.has(c)?`<mark>${c}</mark>`:c).join("")}</span><small>${tl.readableMeta(esc(v.example?.title||''),v.count)}</small></div>`).join(""):`<p class="found-empty">${isK?tl.readableNoneK:tl.readableNoneH}</p>`}
    </div>
-   <div class="done-actions"><button class="pill" data-go="@reload">重学本课</button>${nextLesson?`<button class="btn" data-go="lesson.html?id=${nextLesson.id}">下一课 · ${esc(nextLesson.title)} →</button>`:`<button class="btn" data-go="games.html">去练习 →</button>`}</div></div>`;
+   <div class="done-actions"><button class="pill" data-go="@reload">${tl.relearn}</button>${nextLesson?`<button class="btn" data-go="lesson.html?id=${nextLesson.id}">${tl.nextLesson(esc(D.lessonTitle(nextLesson.title)))}</button>`:`<button class="btn" data-go="games.html">${tl.toPractice}</button>`}</div></div>`;
 }
 
 function goStep(s){step=s;renderSteps();if(s===0){renderLearn();return}queue=buildQueue();qi=0;renderQuiz()}
