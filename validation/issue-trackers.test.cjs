@@ -51,13 +51,14 @@ const tracked=(db,issue)=>db.raw.prepare('SELECT * FROM issue_tracker_entries WH
 const itemLines=body=>body.split('\n').filter(l=>/^- \[[ x]\] /.test(l));
 
 test('the body rules: dated lines, people lines joined by name, sections, counts and ticks',async()=>{
- const {applyEntries,retitle,trackerMarker,trackerName}=await import('../relay/src/issue-trackers.js');
+ const {applyEntries,retitle,trackerMarker,trackerName,TRACKERS}=await import('../relay/src/issue-trackers.js');
+ for(const [kind,conf] of Object.entries(TRACKERS))assert.doesNotMatch(conf.title+conf.intro,/下载/,kind);
  const probe=`intro\n\n### 解析失败（1）\n- [ ] A · 2026-11-25 · 详情和下载 #10\n\n${trackerMarker('adapter-probe')}`;
  let body=applyEntries(probe,'adapter-probe',[
   {issue:11,name:'B',day:'2026-11-26',section:'解析失败',list:true},
   {issue:12,name:'C',day:'2026-11-26',section:'not-japanese',list:true},
   {issue:13,name:'A',day:'2026-11-26',section:'解析失败',candidates:[10],list:true}]);
- assert.equal(body,`intro\n\n### 解析失败（2）\n- [ ] A · 2026-11-25 · 详情和下载 #13 #10\n- [ ] B · 2026-11-26 · 详情和下载 #11\n\n### not-japanese（1）\n- [ ] C · 2026-11-26 · 详情和下载 #12\n\n${trackerMarker('adapter-probe')}`);
+ assert.equal(body,`intro\n\n### 解析失败（2）\n- [ ] A · 2026-11-25 · 详情和下载 #13 #10\n- [ ] B · 2026-11-26 · 详情 #11\n\n### not-japanese（1）\n- [ ] C · 2026-11-26 · 详情 #12\n\n${trackerMarker('adapter-probe')}`);
  assert.equal(applyEntries(body,'adapter-probe',[{issue:11,name:'B',day:'x',section:'解析失败',list:true}]),body,'listing twice changes nothing');
  assert.equal(retitle('[适配探针] 汇总（27 条，逐条勾选）',body,'adapter-probe'),'[适配探针] 汇总（3 条，逐条勾选）');
  const game=`intro\n\n- [x] 海猫鸣泣之时（3 人：#1087 #690 #675）\n- [ ] ATRI（1 人：#5）\n\n${trackerMarker('game-request')}`;
@@ -66,7 +67,7 @@ test('the body rules: dated lines, people lines joined by name, sections, counts
  assert.equal(retitle('[想玩] 汇总（92 部游戏 / 104 条请求）',body,'game-request'),'[想玩] 汇总（3 部游戏 / 7 条请求）');
  assert.equal(trackerName('x\n#12 <!-- @me'),'x ＃12 ＜!-- @‍me');
  const bare=applyEntries('',`diagnostics`,[{issue:3,name:'D · v1',day:'2026-11-26',list:true}]);
- assert.deepEqual(bare.split('\n'),['','- [ ] D · v1 · 2026-11-26 · 详情和下载 #3','',trackerMarker('diagnostics')]);
+ assert.deepEqual(bare.split('\n'),['','- [ ] D · v1 · 2026-11-26 · 详情 #3','',trackerMarker('diagnostics')]);
 });
 
 test('diagnostics: detail issue closed with a note, line appended to the open tracker; missing tracker is opened and pinned',async t=>{
@@ -79,22 +80,22 @@ test('diagnostics: detail issue closed with a note, line appended to the open tr
   assert.equal(r.status,201);return Number((await r.json()).issueUrl.split('/').pop());};
  const first=await upload('ATRI');
  const tracker=gh.open('diagnostics');assert.equal(tracker.length,1,'only the tracker stays open');
- const T=tracker[0];assert.match(T.body,/<!-- tracker:diagnostics -->$/);assert.equal(T.title,'[诊断] 汇总（1 条，逐条勾选）');
+ const T=tracker[0];assert.match(T.body,/<!-- tracker:diagnostics -->$/);assert.doesNotMatch(T.body,/下载/,'the public tracker text');assert.equal(T.title,'[诊断] 汇总（1 条，逐条勾选）');
  assert.deepEqual(gh.pins,[T.node_id],'a new tracker is pinned');
- assert.deepEqual(itemLines(T.body),[`- [ ] ATRI · v1.4.25 · 2026-11-26 · 详情和下载 #${first}`]);
+ assert.deepEqual(itemLines(T.body),[`- [ ] ATRI · v1.4.25 · 2026-11-26 · 详情 #${first}`]);
  const detail=gh.issues.get(first);assert.equal(detail.state,'closed');assert.equal(detail.state_reason,'not_planned');
  assert.match(detail.body,/Download \(expires in 30 days\)/,'the detail issue keeps its link');
  assert.deepEqual(gh.comments,[{issue:first,body:`已登记到汇总 #${T.number}，在汇总里逐条勾选处理。`}]);
  assert.ok(tracked(db,first).closed_at);
  const second=await upload('Sugar @someone #3');
  assert.equal(gh.open('diagnostics').length,1,'the same tracker is reused');
- assert.deepEqual(itemLines(gh.issues.get(T.number).body).slice(1),[`- [ ] Sugar @‍someone ＃3 · v1.4.25 · 2026-11-26 · 详情和下载 #${second}`]);
+ assert.deepEqual(itemLines(gh.issues.get(T.number).body).slice(1),[`- [ ] Sugar @‍someone ＃3 · v1.4.25 · 2026-11-26 · 详情 #${second}`]);
  assert.equal(gh.pins.length,1);
  /* the tracker closed by hand: the next package opens a new one */
  gh.issues.get(T.number).state='closed';
  const third=await upload('Third');
  const fresh=gh.open('diagnostics');assert.equal(fresh.length,1);assert.notEqual(fresh[0].number,T.number);
- assert.deepEqual(itemLines(fresh[0].body),[`- [ ] Third · v1.4.25 · 2026-11-26 · 详情和下载 #${third}`]);
+ assert.deepEqual(itemLines(fresh[0].body),[`- [ ] Third · v1.4.25 · 2026-11-26 · 详情 #${third}`]);
 });
 
 test('game requests: same game joins its line (people +1), new game gets a line, title counts follow',async t=>{
@@ -156,11 +157,11 @@ test('probes: closed detail issue (key, link, SHA-256) under its reason, a bette
  assert.equal(detail.state,'closed');assert.equal(detail.title,'[适配探针] Nurse Love · parse-failed');
  assert.ok(detail.body.includes(`- SHA-256: \`${digest}\``)&&detail.body.includes(`- key: \`${identity}\``));
  assert.match(detail.body,/Download \(expires in 30 days\): https:\/\/relay\.test\/api\/probe\/download\/[0-9a-f-]{36}\?exp=\d+&sig=[0-9a-f]{64}/);
- assert.deepEqual(tracker().split('\n').slice(2,5),['### 解析失败（2）','- [ ] Old · 2026-11-23 · 详情和下载 #800',`- [ ] Nurse Love · 2026-11-26 · 详情和下载 #${detail.number}`]);
+ assert.deepEqual(tracker().split('\n').slice(2,5),['### 解析失败（2）','- [ ] Old · 2026-11-23 · 详情和下载 #800',`- [ ] Nurse Love · 2026-11-26 · 详情 #${detail.number}`]);
  assert.equal(gh.issues.get(T.number).title,'[适配探针] 汇总（2 条，逐条勾选）');
  assert.equal(db.raw.prepare("SELECT count(*) n FROM seed_admin_items WHERE kind='probe-skeleton'").get().n,1,'Seed drafts still queued by the intake');
  await upload({identity:other,title:'Katawa',key:other,step:'not-japanese',state:'complete',items:3});
- assert.match(tracker(),/\n### not-japanese（1）\n- \[ \] Katawa · 2026-11-26 · 详情和下载 #\d+\n\n<!-- tracker:adapter-probe -->$/,'a new reason gets its own section');
+ assert.match(tracker(),/\n### not-japanese（1）\n- \[ \] Katawa · 2026-11-26 · 详情 #\d+\n\n<!-- tracker:adapter-probe -->$/,'a new reason gets its own section');
  db.raw.prepare(`UPDATE issue_tracker_entries SET created_at='2026-11-25T00:00:00.000Z'`).run();
  await upload({identity,title:'Nurse Love',key:identity,step:'parse-failed',state:'complete',items:4});
  const latest=Math.max(...gh.issues.keys());
@@ -168,7 +169,7 @@ test('probes: closed detail issue (key, link, SHA-256) under its reason, a bette
  const kept=db.raw.prepare('SELECT object_key FROM probe_bundles WHERE id=?').get(firstBundle);
  assert.ok(kept&&await env.BUCKET.get(kept.object_key),'the replaced probe keeps the download its detail issue advertises');
  assert.notEqual(db.raw.prepare('SELECT bundle_id FROM probe_games WHERE identity=?').get(identity).bundle_id,firstBundle,'the better probe is the current one');
- assert.match(tracker(),new RegExp(`^- \\[ \\] Nurse Love · 2026-11-26 · 详情和下载 #${latest} #${detail.number}$`,'m'),'same game: joins its line');
+ assert.match(tracker(),new RegExp(`^- \\[ \\] Nurse Love · 2026-11-26 · 详情 #${latest} #${detail.number}$`,'m'),'same game: joins its line');
  assert.equal(itemLines(tracker()).length,3);
  /* GitHub delivers "opened" for the detail issue: it is not a legacy probe issue, so nothing is processed or closed twice */
  const body=JSON.stringify({repository:{full_name:repo},action:'opened',issue:gh.issues.get(latest)});
@@ -206,7 +207,7 @@ test('concurrency: entries queued at the same moment all land, a busy lease leav
  await trackIssue(env,{id:'yui:race',tracker:'yui-report',issue:race,name:'stage-race'},now);
  const final=gh.issues.get(T).body;
  assert.match(final,/^- \[x\] stage-0 /m,'the maintainer tick survives');
- assert.match(final,new RegExp(`^- \\[ \\] stage-race · 2026-11-26 · 详情和下载 #${race}$`,'m'),'our line is written again');
+ assert.match(final,new RegExp(`^- \\[ \\] stage-race · 2026-11-26 · 详情 #${race}$`,'m'),'our line is written again');
  assert.equal(itemLines(final).length,8);
 });
 
@@ -233,7 +234,7 @@ test('a box ticked by a maintainer after the relay read the tracker survives the
  const n=gh.add({title:'[诊断] B · v1',labels:['diagnostics'],body:'x'}).number;
  await trackIssue(env,{id:'d:b',tracker:'diagnostics',issue:n,name:'B · v1'},now);
  assert.ok(ticked);
- assert.deepEqual(itemLines(gh.issues.get(T.number).body),['- [x] A · v1 · 2026-11-25 · 详情和下载 #50',`- [ ] B · v1 · 2026-11-26 · 详情和下载 #${n}`]);
+ assert.deepEqual(itemLines(gh.issues.get(T.number).body),['- [x] A · v1 · 2026-11-25 · 详情和下载 #50',`- [ ] B · v1 · 2026-11-26 · 详情 #${n}`]);
 });
 
 test('a request listed in a tracker that was closed since is ticked in that tracker, not the new one',async t=>{

@@ -1,12 +1,11 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>找不到页面 · MeguLit</title>
 <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180"><link rel="stylesheet" href="/assets/css/site.css">
-<script>/* theme before paint, so the page never flashes the wrong colours; the grimoire intro once per visit */
-document.documentElement.classList.add('js');try{var t=localStorage.getItem('megulit-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;if(!sessionStorage.getItem('megulit-intro')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/[?&]nointro/.test(location.search))document.documentElement.classList.add('intro-on');}catch(e){}
-</script></head>
-<body class="not-found"><main class="wrap narrow page-head" >
+<script src="/assets/js/theme-boot.js"></script>
+<script type="module" src="/assets/js/not-found.mjs"></script></head>
+<body class="not-found"><main class="wrap narrow page-head">
 <a href="/"><img src="/assets/img/logo-360.webp" width="240" height="93" alt="MeguLit"></a>
-<h1 class="display">这一页不在魔导书里</h1>
-<p class="lede">Page not found · ページが見つかりません</p>
-<div class="cta"><a class="btn btn-primary" href="/">回到首页</a><a class="btn btn-quiet" href="/#download">下载 MeguLit</a></div>
+<h1 class="display" data-i="nf.title">这一页不在魔导书里</h1>
+<p class="lede" data-i="nf.lede">地址可能写错了，或者这一页已经搬走了</p>
+<div class="cta"><a class="btn btn-primary" href="/" data-i="nf.home">回到首页</a><a class="btn btn-quiet" href="/#download" data-i="nf.dl">下载 MeguLit</a></div>
 </main></body></html>
