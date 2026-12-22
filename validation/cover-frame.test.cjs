@@ -274,7 +274,7 @@ test('cover mode looks: each does what its name says, the game sets only the def
  await prefs(page,{coverFrameLook:'panel',coverFrameTint:'#204060',coverFrameAlpha:90});
  v=await seen(page);
  assert.equal(v.look,'panel','the user\'s pick wins over the game\'s default');
- assert.match(v.tone,/rgba\(32, 64, 96, 0\.81\)/,'玻璃面板: the user\'s colour');
+ assert.match(v.tone,/rgba\(32, 64, 96, 0\.7\)/,'玻璃面板: the user\'s colour');
  assert.match(v.filter,/blur\(20px\)/,'over the blurred game picture');
  await profile(page,{coverFrameArea:{client:[1280,720],x:228,y:540,w:796,h:130},coverFrameRadius:65});
  v=await seen(page);
@@ -404,7 +404,7 @@ test('cover mode: every reading stays, a word keeps the game\'s colour and edge 
  }
 });
 
-test('Alt+T 内嵌 has the cover card: a switch and three looks with names that say what they do, in three languages',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+test('Alt+T 内嵌 has the floating box card (悬浮框): a switch and four looks with names that say what they do, in three languages',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
  const page=await reader(t);
  await page.evaluate(()=>window.__megulitChinese.toggleGalMenu());
  await page.waitForFunction(()=>document.querySelector('.megulit-cn-dialog[open] [data-menu-key=mask]'));
@@ -418,12 +418,12 @@ test('Alt+T 内嵌 has the cover card: a switch and three looks with names that 
  await page.evaluate(()=>document.querySelector('.megulit-cn-dialog[open] [name=galCoverFrame]').click());await settle(page);
  assert.equal(await page.evaluate(()=>window.__megulitChinese.galPreferences().coverFrame),true,'the switch turns cover mode on');
  c=await card();
- assert.deepEqual(c.names,['原位换字','模糊背景','玻璃面板']);assert.equal(c.selected,'panel','the game\'s default is marked');
+ assert.deepEqual(c.names,['原位换字','玻璃','和纸','夜幕']);assert.equal(c.selected,'panel','the game\'s default is marked');
  assert.doesNotMatch(c.text,/v[123]\b/i,'no code names');
  await page.evaluate(()=>document.querySelector('.megulit-cn-dialog[open] [data-cover-look=blur]').click());await settle(page);
  assert.equal(await page.evaluate(()=>window.__megulitChinese.galPreferences().coverFrameLook),'blur','a tile picks its look');
  c=await card();assert.equal(c.selected,'blur');assert.match(c.text,/模糊/,'with its own settings');
- for(const [lang,names] of [['en',['Replace in place','Blurred backdrop','Glass panel']],['ja',['その場で差し替え','背景ぼかし','ガラスパネル']]]){
+ for(const [lang,names] of [['en',['Replace in place','Glass','Paper','Veil']],['ja',['その場で差し替え','ガラス','和紙','ベール']]]){
   await page.evaluate(l=>window.__megulitI18n.set(l),lang);await settle(page);
   assert.deepEqual((await card()).names,names,lang);
  }
@@ -454,7 +454,7 @@ test('Alt+T opened straight on 内嵌: the looks have their names and the picked
  assert.equal((await seen(page)).look,'panel');
  await openOnMask(page);
  let c=await looksCard(page);
- assert.deepEqual(c.names,['原位换字','模糊背景','玻璃面板'],'each look has its name');
+ assert.deepEqual(c.names,['原位换字','玻璃','和纸','夜幕'],'each look has its name');
  assert.equal(c.selected,'panel','the look in use is marked');
  assert.match(c.desc,/面板/,'and says what it looks like: '+c.desc);
  for(const look of ['blur','panel','blur']){
@@ -466,10 +466,10 @@ test('Alt+T opened straight on 内嵌: the looks have their names and the picked
  assert.match(c.desc,/模糊/,'the blurred look says what it is: '+c.desc);
  await page.evaluate(l=>window.__megulitI18n.set(l),'en');await settle(page);
  c=await looksCard(page);
- assert.deepEqual(c.names,['Replace in place','Blurred backdrop','Glass panel']);assert.match(c.desc,/[Bb]lur/,'en: '+c.desc);
+ assert.deepEqual(c.names,['Replace in place','Glass','Paper','Veil']);assert.match(c.desc,/[Bb]lur/,'en: '+c.desc);
  await page.evaluate(l=>window.__megulitI18n.set(l),'ja');await settle(page);
  c=await looksCard(page);
- assert.deepEqual(c.names,['その場で差し替え','背景ぼかし','ガラスパネル']);assert.match(c.desc,/ぼか/,'ja: '+c.desc);
+ assert.deepEqual(c.names,['その場で差し替え','ガラス','和紙','ベール']);assert.match(c.desc,/ぼか/,'ja: '+c.desc);
 });
 
 /* 2026-12-19 live test (owner, 素晴らしき日々): on a game without its box the frame was as wide as the line on screen when the box was
@@ -944,4 +944,82 @@ test('cover mode while MeguLit hides the game\'s text: no box looked for from th
  await prefs(page,{coverFrameLook:'blur'});
  a=await asked(page);
  assert.equal(a&&a.locate,true,'with the game\'s text on screen the box is found from it again');
+});
+
+/* 2026-12-22 (owner: 「比起遮盖框 我觉得更该叫悬浮框对吧 把这个框做好看 然后个性化多加点功能」): the frame is called 悬浮框, it has a
+   fourth look (和纸: milky paper with ink text), and the user sets how much the glass blurs, its corner and its light rim. Settings
+   saved before these keys read as the frame looked until now (blur 20, the box's own corner, the rim on). */
+test('悬浮框 settings: the paper look, blur, corner and rim are kept per work and older settings look as before',()=>{
+ for(const file of ['core/game-style.js','web/reader/modules/game-style.js']){
+  const style=require(path.join(ROOT,file)),old=style.clean({coverFrame:true,coverFrameLook:'panel'});
+  assert.deepEqual([old.coverFrameFrost,old.coverFrameCorner,old.coverFrameEdge],[20,0,true],file+': saved before 12-22, as it looked');
+  assert.equal(style.clean({coverFrameLook:'paper'}).coverFrameLook,'paper',file+': the paper look');
+  assert.deepEqual([style.clean({coverFrameFrost:999}).coverFrameFrost,style.clean({coverFrameCorner:-5}).coverFrameCorner],[48,0],file+': clamped');
+  assert.equal(style.clean({coverFrameEdge:false}).coverFrameEdge,false,file+': the rim turned off stays off');
+ }
+ for(const file of ['core/game-profile.js','web/reader/modules/game-profile.js']){
+  const profile=require(path.join(ROOT,file)),mine={coverFrameLook:'paper',coverFrameFrost:12,coverFrameCorner:6,coverFrameEdge:false};
+  assert.deepEqual(profile.pick(mine,'embed'),mine,file+': remembered with the work');
+ }
+ const domains=require(path.join(ROOT,'core/profiles/domains.cjs'));
+ assert.deepEqual(domains.clean({placement:{coverFrameLook:'paper'}}).rejected,[],'a game may default to the paper look');
+});
+
+test('悬浮框 looks: blur, corner and rim change what the glass looks like; paper is light with ink text, and back on glass the text is as before',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t);
+ await prefs(page,{coverFrame:true,coverFrameLook:'panel'});
+ await page.evaluate(()=>window.__megulitChinese.coverPlate({type:'coverPlate',located:null,cw:1280,ch:720,reader:'ocr'}));await settle(page);
+ const look=()=>page.evaluate(()=>{const f=document.querySelector('.megulit-cover-frame'),rim=getComputedStyle(f,'::after'),line=document.querySelector('.megulit-hook-reader .sentence-text .char-token'),cn=document.querySelector('.megulit-hook-reader .megulit-cn-output');
+  return {look:window.__megulitChinese.coverFrameState().look,radius:getComputedStyle(f).borderTopLeftRadius,filter:getComputedStyle(f.querySelector('b')).filter,rim:rim.display!=='none'&&rim.content!=='none',
+   tone:getComputedStyle(f.querySelector('i')).backgroundImage,jp:getComputedStyle(line).color,cn:getComputedStyle(cn).color,glass:(window.__sent.filter(m=>m.type==='galGlass').at(-1)||{}).rects||[]};});
+ let v=await look();
+ assert.equal(v.look,'panel');
+ assert.match(v.filter,/blur\(20px\)/,'glass blurs the game under it as before');
+ assert.ok(parseFloat(v.radius)>=14,'rounded as before '+v.radius);
+ assert.equal(v.rim,true,'with its light rim');
+ const light=v.jp;
+ await prefs(page,{coverFrameFrost:8,coverFrameCorner:6,coverFrameEdge:false});
+ v=await look();
+ assert.match(v.filter,/blur\(8px\)/,'the user\'s blur');
+ assert.equal(v.radius,'6px','the user\'s corner');
+ assert.equal(v.rim,false,'the rim turned off');
+ const read=v.glass.find(r=>r.every);assert.ok(read&&Math.abs(read.radius-6)<=1&&Math.abs(read.blur-8)<=1,'the glass read from the game follows the same corner and blur '+JSON.stringify(read));
+ await prefs(page,{coverFrameLook:'paper',coverFrameEdge:true});
+ v=await look();
+ assert.equal(v.look,'paper','the paper look');
+ assert.match(v.tone,/rgba?\(253, 250, 244/,'light paper '+v.tone);
+ assert.equal(v.rim,true);
+ assert.equal(v.jp,'rgb(36, 29, 26)','the line in ink on the paper');
+ assert.equal(v.cn,'rgb(91, 74, 64)','the translation a softer ink');
+ await prefs(page,{coverFrameLook:'panel'});
+ v=await look();
+ assert.equal(v.jp,light,'back on glass the line has its own colour again');
+ await prefs(page,{coverFrame:false});
+ assert.equal(await page.evaluate(()=>'coverInk' in document.body.dataset),false,'off: no ink left on the line');
+});
+
+test('Alt+T 悬浮框: the glass and paper settings show for their looks, and 恢复默认 puts every frame setting back',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t);
+ await prefs(page,{coverFrame:true,coverFrameLook:'paper',coverFrameFrost:6,coverFrameCorner:30,coverFrameEdge:false,coverFrameAlpha:60,coverFrameX:5});
+ await page.evaluate(()=>window.__megulitChinese.coverPlate({type:'coverPlate',located:null,cw:1280,ch:720,reader:'ocr'}));await settle(page);
+ await openOnMask(page);
+ const card=()=>page.evaluate(()=>{const c=document.querySelector('.megulit-cn-dialog[open] [data-cover-frame-card]'),shown=n=>!!c.querySelector('[name='+n+']')?.closest('[data-cover-params]:not([hidden])');
+  return {title:c.querySelector('h4').textContent,frost:shown('galCoverFrameFrost'),corner:shown('galCoverFrameCorner'),edge:shown('galCoverFrameEdge'),tint:shown('galCoverFrameTint'),dim:shown('galCoverFrameDim'),
+   reset:!c.querySelector('[data-cover-default]').hidden,resetText:c.querySelector('[data-cover-default]').textContent,text:c.innerText};});
+ let c=await card();
+ assert.equal(c.title,'悬浮框','the card is called 悬浮框');
+ assert.doesNotMatch(c.text,/遮盖/,'nothing in it says 遮盖');
+ assert.deepEqual([c.frost,c.corner,c.edge,c.tint,c.dim],[true,true,true,false,false],'paper: blur, corner, rim');
+ assert.equal(c.reset,true,'changed settings: 恢复默认 is offered');assert.equal(c.resetText,'恢复默认');
+ await page.evaluate(()=>document.querySelector('.megulit-cn-dialog[open] [data-cover-look=panel]').click());await settle(page);
+ c=await card();
+ assert.deepEqual([c.frost,c.corner,c.edge,c.tint,c.dim],[true,true,true,true,false],'glass: its colour too');
+ await page.evaluate(()=>document.querySelector('.megulit-cn-dialog[open] [data-cover-default]').click());await settle(page);
+ const p=await page.evaluate(()=>window.__megulitChinese.galPreferences());
+ assert.deepEqual([p.coverFrame,p.coverFrameLook,p.coverFrameFrost,p.coverFrameCorner,p.coverFrameEdge,p.coverFrameAlpha,p.coverFrameX],[true,'',20,0,true,80,0],'every frame setting back, the frame still on');
+ assert.equal((await card()).reset,false,'nothing left to put back');
+ for(const [lang,title] of [['en','Floating box'],['ja','フローティング枠']]){
+  await page.evaluate(l=>window.__megulitI18n.set(l),lang);await settle(page);
+  assert.equal((await card()).title,title,lang);
+ }
 });
