@@ -73,6 +73,30 @@ test('a new work answered only for its display still starts its text at the new-
  assert.deepEqual(placeOf(),{x:7,y:81,width:70});
 });
 
+test('a work started through a language launcher keeps its display answer on the program the reader binds to',async t=>{
+ const {root,db}=setup(t,'launch-display-fata-');
+ /* a multilingual KiriKiri release: the library holds fata_jp.exe, which starts the shared fata.exe and exits */
+ const dir=path.join(root,'fata'),launcher=path.join(dir,'fata_jp.exe'),engine=path.join(dir,'fata.exe');
+ fs.mkdirSync(dir,{recursive:true});
+ fs.writeFileSync(engine,'shared engine program');
+ for(const file of ['data.xp3','data_jp.xp3'])fs.writeFileSync(path.join(dir,file),'fixture');
+ fs.writeFileSync(launcher,Buffer.concat([Buffer.from('MZ'),Buffer.from('fata.exe\0-language=jp\0','utf16le')]));
+ db.prepare('INSERT INTO games(id,title,executable) VALUES(?,?,?)').run('fata','ファタモルガーナの館',launcher);
+ const display=require('../services/launch-display.cjs');
+ /* the key the reader reads: the SHA-256 of the running process's program (GalWindowBridge ExecutableHash) */
+ const bound=require('node:crypto').createHash('sha256').update(fs.readFileSync(engine)).digest('hex');
+ const {GameStyleSync}=require('../core/game-style-sync.cjs');
+ const readerPrefs=()=>{const sync=new GameStyleSync({config:path.dirname(profilesFile(root))},()=>{});sync.profileKey=bound;return sync.profile?.prefs||{};};
+ assert.deepEqual(await display.state(db,root,'fata'),{available:true,ask:true,value:''});
+ await display.save(db,root,'fata','cover');
+ assert.equal(readerPrefs().coverFrame,true,'the floating box the user picked is on when the game runs');
+ assert.deepEqual(await display.state(db,root,'fata'),{available:true,ask:false,value:'cover'});
+ /* the reader's own Alt+T switch on that program is the same answer */
+ const doc=readProfiles(root);doc.entries={[bound]:{name:'fata',prefs:{coverFrame:false,coverFrameSource:'user'}}};
+ fs.writeFileSync(profilesFile(root),JSON.stringify(doc));
+ assert.deepEqual(await display.state(db,root,'fata'),{available:true,ask:false,value:'embed'});
+});
+
 test('launching asks once how the dialogue is shown, play-only never asks, and 启动选项 changes it',async t=>{
  let chromium;
  try{({chromium}=require('./helpers/playwright.cjs'));}catch{return t.skip('playwright-core unavailable');}
@@ -241,6 +265,26 @@ test('launching asks once how the dialogue is shown, play-only never asks, and �
   assert.equal(await options.count(),0);
   assert.equal(calls.filter(r=>r.action==='launch').length,before,'nothing started');
   assert.equal(await play.isDisabled(),false,'the button can be pressed again');
+
+  /* a work asked about every start: an unreadable answer does not stop playing only, and still stops learning */
+  choices.save(db,root,'moon',{mode:'ask'});
+  await page.evaluate(()=>{document.querySelector('#toast').textContent='';});
+  await play.click();
+  await options.waitFor();
+  assert.equal(await pick.count(),0,'no display question without a readable answer');
+  await options.locator('[value=play]').check();
+  await submit.click();
+  await launched(before+1);
+  assert.deepEqual(calls.filter(r=>r.action==='launch').map(r=>r.mode).slice(-1),['play'],'play only starts');
+  await play.click();
+  await options.waitFor();
+  assert.equal(await options.locator('[name=mode]:checked').inputValue(),'learn');
+  await submit.click();
+  await page.waitForFunction(()=>document.querySelector('#toast')?.textContent);
+  assert.equal(await page.locator('#toast').innerText(),'读取这部游戏的台词显示方式失败，游戏没有启动。请检查设置文件后重试');
+  assert.equal(calls.filter(r=>r.action==='launch').length,before+1,'learning does not start');
+  assert.equal(await play.isDisabled(),false);
+  choices.save(db,root,'moon',{mode:'learn'});
 
   /* the same words in English and Japanese */
   for(const [locale,rows,title] of [['en',['Show a floating box over the game’s dialogue box','Replace the game’s text'],'How should this game’s dialogue show?'],

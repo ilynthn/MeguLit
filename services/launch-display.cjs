@@ -31,8 +31,9 @@ function game(db,id){
  if(!row)throw Error('GAME_NOT_FOUND');
  return row;
 }
-/* the work's key: the SHA-256 of its program (core/auto-profile.cjs), hashed once and remembered */
-const keyOf=(root,row)=>row.executable?require('../core/auto-profile.cjs').exeKey(root,row.executable):Promise.resolve('');
+/* the work's key: the SHA-256 (core/auto-profile.cjs) of the program its start runs, the one the reader hashes when it binds
+   (a language launcher such as fata_jp.exe hands off to fata.exe: krkr-lang.cjs gameProgram, the same answer the launch uses) */
+const keyOf=(root,row)=>row.executable?require('../core/auto-profile.cjs').exeKey(root,require('./original-engines/krkr-lang.cjs').gameProgram(row.executable)):Promise.resolve('');
 function displayOf(prefs){
  if(prefs?.coverFrame===true)return 'cover';
  return prefs?.coverFrameSource==='user'?'embed':'';

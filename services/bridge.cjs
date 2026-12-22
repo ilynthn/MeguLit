@@ -210,7 +210,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   if(wheelLaunch&&require('./locale-launch.cjs').requiresAdministrator(wheelLaunch.executable))wheelLaunch=null;
   const languageTarget=canUseLanguageLauncher&&!wheelLaunch
    ?require('./original-engines/krkr-lang.cjs').launchTarget(game.executable)?.executable:null;
-  const gameProcessExe=wheelLaunch?.executable||languageTarget||game.executable;
+  const gameProcessExe=canUseLanguageLauncher?require('./original-engines/krkr-lang.cjs').gameProgram(game.executable):game.executable;
   if(languageTarget){
    launchVia=game.executable;
    trace('language-launcher-target',{launcher:path.basename(launchVia),executable:path.basename(languageTarget)});

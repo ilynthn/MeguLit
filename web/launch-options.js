@@ -147,11 +147,13 @@ export async function chooseLaunch({id,api,modal,locale,esc,force=false,settings
    return choice;
   }
  }
- const [state,display]=await Promise.all([api('launch_options',{id,includeScripts:true}),displayState()]);
- const result=await dialogChoice({modal,state,locale,esc,api,id,settings,display,embed});
+ /* only learning needs the display: an unreadable answer stops a learning start once the user picks it, never a play-only one */
+ const [state,display]=await Promise.all([api('launch_options',{id,includeScripts:true}),displayState().then(value=>({value}),error=>({error}))]);
+ const result=await dialogChoice({modal,state,locale,esc,api,id,settings,display:display.value,embed});
  if(!result)return null;
  const {remember,display:picked,...choice}=result;
- if(picked&&picked!==display?.value)await api('launch_display_save',{id,display:picked});
+ if(display.error&&!settings&&choice.mode==='learn')throw display.error;
+ if(picked&&picked!==display.value?.value)await api('launch_display_save',{id,display:picked});
  if(remember){
   const saved=await api('launch_options_save',{id,...choice});
   document.dispatchEvent(new CustomEvent('megulit-launch-options',{detail:{id,saved}}));
