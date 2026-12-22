@@ -77,6 +77,7 @@ test('reader keeps the default Japanese DOM and draws a clear clickable study li
   const shots = process.env.MEGULIT_STUDY_SHOTS;
   const shot = name => shots && page.screenshot({path:require('node:path').join(shots,name+'.png'),clip:{x:0,y:320,width:1088,height:320}});
   await shot('study-before');
+  await page.evaluate(()=>window.__megulitChinese.restoreGalSettings({translationBlur:true}));
   const previous = calls.filter(c=>c.text && c.id && !c.type).length;
   for (let index=0;index<20;index++) {
     const sequence = index+2;
@@ -100,8 +101,43 @@ test('reader keeps the default Japanese DOM and draws a clear clickable study li
     }
   }
   assert.equal(calls.filter(c=>c.text && c.id && !c.type).length,previous);
+  await page.evaluate(()=>window.__megulitChinese.restoreGalSettings({translationBlur:false}));
   await send({...source,hookSequence:30,hookRecovering:true});
   await page.waitForFunction(()=>!document.documentElement.classList.contains('megulit-translation-blur'));
   assert.equal((await view()).blurred,false);
   assert.deepEqual(errors,[]);
+});
+
+test('学习模式实时预览译文模糊开关，下一句继续使用所选状态',async t=>{
+ const rig=await openReader(t);if(!rig)return;
+ const {page,send}=rig;
+ await page.evaluate(()=>window.__megulitChinese.restoreGalSettings({translationBlur:true}));
+ const next=async (text,n)=>send({hookSource:text,hookActive:true,hookSequence:n,hookSourceOrigin:'hook',
+  studyLine:{original:text,text,languages:['ja','zh'],hookSequence:n,assist:{text:'明天见',source:'patch'}}});
+ await next(original,1);
+ await page.waitForFunction(()=>document.documentElement.classList.contains('megulit-translation-blur'));
+ await page.evaluate(()=>window.__megulitChinese.toggleGalMenu());
+ await page.waitForFunction(()=>document.querySelector('[name=galTranslationBlur]'));
+ await page.evaluate(()=>document.querySelector('[name=galTranslationBlur]').click());
+ assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('megulit-translation-blur')),false);
+ await next('またね。',2);
+ await page.waitForFunction(()=>window.__megulitChinese.studyLine?.hookSequence===2);
+ assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('megulit-translation-blur')),false);
+});
+
+test('学习模式对话记录保留配对译文和来源，迟到的配对只更新同一句',async t=>{
+ const rig=await openReader(t);if(!rig)return;
+ const {page,send}=rig;
+ for(const [n,text,tr] of [[1,original,'明天也在这里见吧。'],[2,'またね。','']]){
+  await send({hookSource:text,hookActive:true,hookSequence:n,hookSourceOrigin:'hook',
+   studyLine:{original:text,text,languages:['ja','zh'],hookSequence:n,assist:{text:tr,source:'patch'}}});
+  await page.waitForFunction(v=>window.__megulitChinese.sourceText===v,text);
+ }
+ await page.evaluate(()=>{const b=window.__megulitChinese;
+  b.studyAssist(2,'またね。',{text:'下次见。',source:'patch'});
+  b.studyAssist(1,'またね。',{text:'错句',source:'patch'});b.openBacklog();});
+ await page.waitForFunction(()=>document.querySelectorAll('.megulit-log-tr').length>=2);
+ assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('.megulit-log-tr')].map(n=>n.textContent)),['明天也在这里见吧。','下次见。']);
+ await page.waitForFunction(()=>localStorage.getItem('megulit-backlog-session'));
+ assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('megulit-backlog-session')).map(e=>e.origin?.source)),['patch','patch']);
 });
