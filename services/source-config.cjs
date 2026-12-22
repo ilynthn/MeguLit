@@ -24,17 +24,30 @@ function fields(value, allowed) {
   check(value && typeof value === 'object' && !Array.isArray(value));
   check(Object.keys(value).every(key => allowed.includes(key)));
 }
-function unique(rows) {
-  check(Array.isArray(rows) && rows.length <= 128 && new Set(rows.map(x => x.id)).size === rows.length);
-  return rows;
-}
 const byId = rows => new Map(rows.map(row => [row.id, row]));
 /* The local configuration carries addresses only. What an entry is (paths, selectors, which reader handles it) comes from the
-   index or book of the same id in an installed pack; an id no pack provides is refused. */
-function parse(input, templates = current) {
-  fields(input,['version','sites','indexes','books','search']);
-  check(input.version === 1);
-  const sites = unique(input.sites ?? stores).map(entry => {
+   index or book of the same id in an installed pack; an id no pack provides is refused.
+   Saving (no problems list) refuses the whole file for any wrong entry. Reading (a problems list) leaves out only what is wrong
+   and names it there ('indexes[1]', 'search'), so the rest of the user's file still applies; an index or book whose pack is not
+   installed (any more) is left out without a word, it is not wrong. */
+function parse(input, templates = current, problems = null) {
+  check(input && typeof input === 'object' && !Array.isArray(input) && input.version === 1);
+  const skip = (where, run, fallback) => {
+    try { return run(); } catch (error) { if (!problems) throw error; problems.push(where); return fallback; }
+  };
+  for (const key of Object.keys(input)) skip(key, () => check(['version','sites','indexes','books','search'].includes(key)));
+  const indexBases = byId(templates.indexes), bookBases = byId(templates.books);
+  const each = (key, rows, one, known = () => true) => skip(key, () => {
+    check(Array.isArray(rows) && rows.length <= 128);
+    const seen = new Set(), out = [];
+    for (const [i, entry] of rows.entries()) {
+      if (problems && !known(entry?.id)) continue;
+      const row = skip(key + '[' + i + ']', () => { check(!seen.has(entry?.id)); return one(entry); }, null);
+      if (row) { seen.add(row.id); out.push(row); }
+    }
+    return out;
+  }, []);
+  const sites = each('sites', input.sites ?? stores, entry => {
     fields(entry,['id','name','group','hosts']);
     const {id,name,group,hosts}=entry;
     if (typeof name !== 'string') fields(name,['zh','en','ja']);
@@ -43,8 +56,7 @@ function parse(input, templates = current) {
     check(typeof name === 'string' || (name && ['zh','en','ja'].every(k=>typeof name[k]==='string')));
     return {id,name,group,hosts:hosts.map(host)};
   });
-  const indexBases = byId(templates.indexes), bookBases = byId(templates.books);
-  const indexes = unique(input.indexes ?? []).map(entry => {
+  const indexes = each('indexes', input.indexes ?? [], entry => {
     fields(entry,['id','hosts','downloads','cover']);
     const base = indexBases.get(entry.id);
     check(base && Array.isArray(entry.hosts) && entry.hosts.length && entry.hosts.length <= 16);
@@ -54,8 +66,8 @@ function parse(input, templates = current) {
     if (base.downloads) site.downloads = Object.fromEntries(Object.keys(base.downloads).map(key=>[key,address(entry.downloads?.[key] ?? base.downloads[key])]));
     if ('cover' in base) site.cover = address(entry.cover ?? base.cover);
     return site;
-  });
-  const books = unique(input.books ?? []).map(entry => {
+  }, id => indexBases.has(id));
+  const books = each('books', input.books ?? [], entry => {
     fields(entry,['id','api','images','files','reader','name']);
     if (entry.name !== undefined) check(typeof entry.name === 'string' && entry.name.trim() && entry.name.length <= 100);
     const base = bookBases.get(entry.id);
@@ -66,14 +78,14 @@ function parse(input, templates = current) {
     if (entry.images !== undefined || 'images' in base) site.images = host(entry.images ?? base.images);
     for (const key of ['files','reader']) if (key in base) site[key] = address(entry[key] ?? base[key]);
     return site;
-  });
-  const search = input.search ?? '';
-  return { sites, indexes, books, search:search === '' ? '' : address(search) };
+  }, id => bookBases.has(id));
+  const search = skip('search', () => input.search === undefined || input.search === '' ? '' : address(input.search), '');
+  return { sites, indexes, books, search };
 }
 /* built-in stores, then each pack in turn (an id an earlier pack already used is skipped), then the local configuration,
    whose entries replace the pack entries of the same id */
 function compose({ packs = [], local = null, problems = [] } = {}) {
-  const out = { sites:[...stores], indexes:[], books:[], rules:{}, search:'', packs:packs.map(p => p.file || p.name || ''), packProblems:problems };
+  const out = { sites:[...stores], indexes:[], books:[], rules:{}, search:'', packs:packs.map(p => p.file || p.name || ''), packProblems:problems, configProblems:[] };
   const add = (rows, more) => { for (const row of more || []) if (!rows.some(r => r.id === row.id)) rows.push(row); };
   /* a rule name belongs to its pack: two packs may use the same name for different rules, so each is filed under its pack */
   for (const [n, pack] of packs.entries()) {
@@ -84,19 +96,22 @@ function compose({ packs = [], local = null, problems = [] } = {}) {
     out.search ||= pack.search || '';
   }
   if (!local) return out;
+  /* a wrong entry is left out and named in configProblems (shown in the game library window), the rest of the file still
+     applies; a file that is not a version 1 object at all is named as 'file'. The file is never rewritten. */
   let mine;
-  // an entry whose pack is not installed (any more) is left out, the rest of the file still applies; the file is not rewritten
-  try { mine = parse({...local, indexes:local.indexes?.filter(e => out.indexes.some(s => s.id === e?.id)), books:local.books?.filter(e => out.books.some(s => s.id === e?.id))}, out); }
-  catch { return out; }
+  const configProblems = [];
+  try { mine = parse(local, out, configProblems); }
+  catch { return { ...out, configProblems:['file'] }; }
   const replace = (rows, more) => [...more, ...rows.filter(r => !more.some(m => m.id === r.id))];
   return { ...out, sites:local.sites ? replace(out.sites.filter(s => !stores.some(b => b.id === s.id)), mine.sites) : out.sites,
-    indexes:replace(out.indexes, mine.indexes), books:replace(out.books, mine.books), search:mine.search || out.search };
+    indexes:replace(out.indexes, mine.indexes), books:replace(out.books, mine.books), search:mine.search || out.search, configProblems };
 }
 function read(root) {
   const { packs, problems } = sitePacks.read(root);
-  let local = null;
-  try { local = JSON.parse(fs.readFileSync(file(root),'utf8')); } catch {}
-  return compose({ packs, local, problems });
+  let local = null, unreadable = false;
+  try { local = JSON.parse(fs.readFileSync(file(root),'utf8')); } catch (error) { unreadable = error.code !== 'ENOENT'; }
+  const out = compose({ packs, local, problems });
+  return unreadable ? { ...out, configProblems:['file'] } : out;
 }
 function save(root, text) {
   check(typeof text==='string' && Buffer.byteLength(text) <= 128*1024);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 const { setTimeout: delay } = require('node:timers/promises');
-const { entry, remotePath, relativeURL } = require('./paths.cjs');
+const { entry, remotePath, relativeURL, onSite } = require('./paths.cjs');
 const { error, client, refusal } = require('../remote-connections.cjs');
 
 /* what the reader open() picks for an index entry reads from it: site-packs.cjs refuses an entry that lacks a field its reader
@@ -23,6 +23,9 @@ function resolve(address) {
     if (url.pathname.replace(/\/$/,'')) throw error('ADDRESS');
     return { site, base:'', root:url.origin };
   }
+  /* the folder root, read against the site's address: exactly that path on that origin */
+  const top = onSite(url.origin, site.root);
+  if (top.pathname !== site.root || top.search) throw error('ADDRESS');
   let base = '';
   try {
     const path = url.pathname.replace(/\/$/,'') || site.root;
@@ -37,7 +40,7 @@ function resolve(address) {
   if (site.id==='moyu') {
     if (base && !/^\d{1,10}$/.test(base)) throw error('ADDRESS');
   } else if (base && !site.directories.some(d=>d===base || base.startsWith(d+'/') || d.startsWith(base+'/'))) throw error('ADDRESS');
-  return { site, base, root:url.origin+site.root };
+  return { site, base, root:top.origin+top.pathname };
 }
 
 // Decode only the public JSON records embedded in SSR HTML. The link list itself is paged client-side.
@@ -98,7 +101,7 @@ function open(config,signal,httpFile,transport) {
   const get=async (url,accept='text/html')=>(await network(root).request(url,{signal,accept})).bytes.toString('utf8');
   // The site's own signing route answers with a redirect to a presigned storage link (shinnku: Backblaze B2, valid 4 hours).
   async function signedLink(rule,key,name,s) {
-    const res=await network(root).stream(new URL(rule.route+key.split('/').map(encodeURIComponent).join('/'),root).href,{credentials:false,follow:false,signal:s});
+    const res=await network(root).stream(onSite(root,rule.route+key.split('/').map(encodeURIComponent).join('/')).href,{credentials:false,follow:false,signal:s});
     res.body.destroy();
     if (![301,302,303,307,308].includes(res.status)) throw error(res.ok?'FORMAT':refusal(res.status,true));
     let url;
@@ -114,6 +117,7 @@ function open(config,signal,httpFile,transport) {
     const row=entry(key,name,dir,info?.file_size,info?.upload_timestamp,info?.upload_timestamp);
     return row && {...row,tags:sectionTags(names,absolute(row.path))};
   };
+  /* an entry with no search of its own is searched folder by folder (providers.cjs browse), like any listing without an index */
   return {
     site:site.id, urlFor, singleFile:true,
     async *list(key) {
@@ -139,8 +143,8 @@ function open(config,signal,httpFile,transport) {
         if (value) yield value;
       }
     },
-    async *search(parent,query) {
-      const rule=site.search,url=new URL(rule.route,root);
+    ...site.search && { async *search(parent,query) {
+      const rule=site.search,url=onSite(root,rule.route);
       url.searchParams.set(rule.query,query);
       const folder=absolute(parent), prefix=folder?folder+'/':'', sectioned=await names();
       for (const row of records(await get(url.href),rule.field).rows) {
@@ -155,7 +159,7 @@ function open(config,signal,httpFile,transport) {
         const i=key.lastIndexOf('/');
         yield item(key.slice(0,i)||'/',key.slice(i+1),false,row.info,sectioned);
       }
-    },
+    } },
     async file(row) {
       const full=absolute(row.path), rule=Object.entries(site.signed||{}).find(([dir])=>full.startsWith(dir))?.[1];
       if (rule) {
