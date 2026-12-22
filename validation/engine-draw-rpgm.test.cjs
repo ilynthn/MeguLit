@@ -243,7 +243,7 @@ test('engine profiles enable only their declared draw permissions, including Uta
  assert.ok(engines.includes('rpgmaker'));
  const utage={...expected,roles:true};
  /* KiriKiri: what the engine file advises for a game no seed knows (layer engine-uncalibrated); a game with a seed gets none of it */
- const declared={utage,kirikiri:{...expected,backlogSignal:true,engineWeight:true}};
+ const declared={utage,kirikiri:{...expected,backlogSignal:true,engineWeight:true},nscripter:{...expected,nscripterBody:true,nscripterChoice:true}};
  assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seeded().draw,expected,'KiriKiri under a seed');
  for(const engine of engines)assert.deepEqual(P.profileFor({engine}).draw,declared[engine]||expected,engine);
  assert.deepEqual(P.profileFor({engine:'Unity (Utage)'}).draw,utage,'Utage enables role reporting only');

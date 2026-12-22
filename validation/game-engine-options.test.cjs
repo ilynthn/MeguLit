@@ -168,9 +168,11 @@ test('NScripter logsp only on measured builds, independent of the two legacy rol
  fs.writeFileSync(game.executable,'adjacent build');
  const read=async()=>Object.fromEntries((await options.read(root,game)).options.map(o=>[o.id,o.on]));
  await options.save(root,game,{log:true});
- assert.deepEqual(await read(),{text:false,choice:false});
+ /* 2026-12-22 a game no seed has calibrated reads the dialogue and the select menu from the interpreter (engine file, uncalibrated) */
+ assert.deepEqual(await read(),{text:true,choice:true});
  const key=nscripterVersion;
  t.mock.method(auto,'exeKey',async()=>key);
+ await options.save(root,game,{text:false,choice:false});
  assert.deepEqual(await read(),{text:false,choice:false,log:false});
  const ED=require('../core/engine-draw.cjs'),{HookNative}=require('../core/hook-native.cjs');
  const profile=()=>Profiles.profileFor({engine:game.engine,exe:game.executable,exeSha256:key,user:options.layer(root,key)});
@@ -328,8 +330,8 @@ test('NScripter grants the selected role only and keeps old combined profiles un
   const d=new ED.EngineDraw({profile,hiding:hide,transport:{write:c=>lines.push(ED.krkrControlText(c)),stop(){}}});
   d.stop();return lines[0]||'';
  };
- assert.deepEqual(await switches(),{text:false,choice:false});
- assert.equal(control(true),'');
+ assert.deepEqual(await switches(),{text:true,choice:true});
+ assert.match(control(true),/ nscripterRoles=3 nscripterHide=1/);
  fs.mkdirSync(options.dir(root),{recursive:true});
  fs.writeFileSync(path.join(options.dir(root),key+'.json'),JSON.stringify({schema:1,engine:game.engine,settings:{draw:{nscripterText:true}}}));
  assert.deepEqual(await switches(),{text:true,choice:true});

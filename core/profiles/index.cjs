@@ -193,8 +193,9 @@ const OUTSIDE=[['sharedGame','shared-game'],['shared','shared'],['auto','auto'],
 function profileFor(input={}){input=input||{};const hit=findGame(input);const game=hit?.game||null;const {clean}=require('./domains.cjs');
  const engine=engineId(input.engine)||engineId(game?.engine)||(input.folder?lunaEngine(input.folder):'');const eng=loadEngine(engine);
   let s=clone(DEFAULTS);const layers=['core'],rejected=[];if(eng){s=merge(s,clone(eng.settings||{}));layers.push('engine');}
- /* `uncalibrated` = what an engine file recommends for a game no seed or game file knows; anything a player or a later diff sets wins */
- if(eng?.uncalibrated&&(!game||game.seed&&game.status==='skeleton')){s=merge(s,clone(eng.uncalibrated));layers.push('engine-uncalibrated');}
+ /* `uncalibrated` = what an engine file recommends for a game no seed or game file knows; anything a player or a later diff sets wins.
+    An engine whose skeleton seeds carry per-build measurements of their own (NScripter) keeps them out with uncalibratedSkeletons:false */
+ if(eng?.uncalibrated&&(!game||game.seed&&game.status==='skeleton'&&eng.uncalibratedSkeletons!==false)){s=merge(s,clone(eng.uncalibrated));layers.push('engine-uncalibrated');}
  const family=eng?.families?.find(f=>f.matches(game?.key,exeName(input.exe)));
  if(family){s=merge(s,clone(family.settings));layers.push('engine-'+family.id);}
  // A Unity library entry can have a more specific scenario engine.
