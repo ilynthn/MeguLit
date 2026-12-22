@@ -110,9 +110,32 @@ test('the relay opens one issue per group and keeps different groups apart', asy
   assert.equal(await post({ id: id(4), stage: 'download-network', previous: 'download-downloading', ms: 4 }), true, 'a resend is accepted and not counted');
   assert.equal(await post({ id: id(5), stage: 'download-network', previous: 'not-a-stage', ms: 5 }), false);
   await syncYui(env); await syncYui(env);
-  assert.deepEqual(issues.map(i => i.title).sort(), ['[Yui] download-network:download-downloading', '[Yui] frontend-error:page', '[Yui] frontend-error:webview']);
+  assert.deepEqual(issues.map(i => i.title).sort(), ['[Yui] frontend-error:page', '[Yui] frontend-error:webview', '[Yui] task-network:task-transfer']);
   assert.match(issues.find(i => i.title.endsWith('frontend-error:page')).body, /Occurrences: 2/);
-  assert.match(issues.find(i => i.title.endsWith('download-network:download-downloading')).body, /Occurrences: 1/);
+  const task = issues.find(i => i.title.endsWith('task-network:task-transfer'));
+  assert.match(task.body, /Failure: task-network\nGroup: task-network:task-transfer\nOccurrences: 1\nLatest previous stage: task-transfer\n/);
+  for (const issue of issues) assert.doesNotMatch(issue.title + issue.body, /download/i, 'public issue text: ' + issue.title);
+  sql.close();
+});
+
+test('an issue opened under the old group name is found again: counted there, never opened twice', async () => {
+  const { yuiPost, syncYui } = await import('../relay/src/yui.js');
+  const sql = new DatabaseSync(':memory:');
+  for (const name of ['0032_yui.sql', '0048_yui_groups.sql']) sql.exec(fs.readFileSync(path.join(__dirname, '../relay/migrations', name), 'utf8'));
+  const old = { number: 42, title: '[Yui] download-network:download-downloading', labels: ['yui-report', 'diagnostics'], body: '<!-- megulit-yui:download-network:download-downloading -->\r\nFailure: download-network\r\nOccurrences: 3' };
+  const issues = [old], posts = [], env = { GITHUB_TOKEN: 'mock', DB: { prepare: q => ({ bind: (...v) => ({ run: () => sql.prepare(q).run(...v), first: () => sql.prepare(q).get(...v), all: () => ({ results: sql.prepare(q).all(...v) }) }) }) },
+    fetch: async (url, { method, body }) => {
+      if (method === 'GET') return { ok: true, json: async () => /labels=yui-report/.test(url) ? issues : [] };
+      if (method === 'POST') { const issue = { ...JSON.parse(body), number: 100 + issues.length }; posts.push(issue); if (/\/issues$/.test(url)) issues.push(issue); return { ok: true, json: async () => issue }; }
+      const n = Number(/\/issues\/(\d+)$/.exec(url)?.[1]), issue = issues.find(i => i.number === n) || {}; Object.assign(issue, JSON.parse(body)); return { ok: true, json: async () => issue };
+    } };
+  const post = v => yuiPost({}, env, { readJSON: async () => ({ value: v }), fail: () => false, json: v => v.ok, hit: async () => true }, 'mock', new Date());
+  assert.equal(await post({ id: '7'.repeat(64), stage: 'download-network', previous: 'download-downloading', ms: 9 }), true);
+  await syncYui(env);
+  assert.deepEqual(issues.filter(i => /^\[Yui\] /.test(i.title)).map(i => i.number), [42], 'no second issue for the same problem');
+  assert.match(old.body, /^<!-- megulit-yui:task-network:task-transfer -->\nFailure: task-network\n/, 'the old issue gets the count, under the new name');
+  assert.equal(old.title, '[Yui] task-network:task-transfer', 'and its title reads the new way too');
+  assert.equal(sql.prepare('SELECT issue FROM yui_groups WHERE grp=?').get('download-network:download-downloading').issue, 42, 'the D1 group key is unchanged');
   sql.close();
 });
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // megulit.com page script: language and theme, the release data behind the download buttons, engine list, changelog.
 import { I18N } from './i18n.js';
-import { MIRROR, downloadSources, formatSize, formatDate, installerDownload, mergeGithub, pickLang, renderMarkdown } from './core.mjs';
+import { MIRROR, downloadSources, formatSize, formatDate, installerDownload, mergeGithub, pickLang, releaseNotes, renderMarkdown } from './core.mjs';
 import { atRest, onRest, oneVideoAtATime, onScrollY, phone, prepareDecorations, reducedMotion, watchViewport } from './motion.js';
 import { kana } from './spell.js';
 import { playIntro, introShown } from './intro.js';
@@ -145,7 +145,7 @@ function setNotes(which) {
   notesLang = which;
   for (const b of $$('[data-notes]')) b.setAttribute('aria-pressed', String(b.dataset.notes === which));
   const box = $('.js-notes');
-  if (box && release?.notes) { box.innerHTML = renderMarkdown(release.notes[which] || release.notes.zh); box.append(caveat(lang === 'ja' ? 'ja' : which)); }
+  if (box && release?.notes) { box.innerHTML = renderMarkdown(releaseNotes(release.notes, which)); box.append(caveat(lang === 'ja' ? 'ja' : which)); }
 }
 for (const b of $$('[data-notes]')) b.addEventListener('click', () => setNotes(b.dataset.notes));
 
@@ -214,7 +214,7 @@ function fillReleases() {
     $('.js-d', li).textContent = formatDate(r.published, lang);
     $('.js-s', li).textContent = `${d('size')} ${formatSize(r.size, lang)}`;
     const a = $('a', li); a.href = r.page; a.textContent = d('github_page');
-    $('.rel-body', li).innerHTML = renderMarkdown(r.notes[notesLangFor] || r.notes.zh);
+    $('.rel-body', li).innerHTML = renderMarkdown(releaseNotes(r.notes, notesLangFor));
     $('.rel-body', li).append(caveat(lang));
     return li;
   }));
@@ -283,7 +283,7 @@ let heroSeen = false;
 // SoundCloud everywhere except mainland China, where it does not load: there the songs come from NetEase Cloud Music
 const bgm = inChina() ? neAudio() : new ScAudio();
 // the bottom layer: a few far kana all the way down the page, and the song's lyric lines while it plays
-const deepLayer = $('.kana-deep') ? kana($('.kana-deep'), { audio: bgm, deep: true, hero: $('.hero') }) : null;
+const deepLayer = $('.kana-deep') ? kana($('.kana-deep'), { audio: bgm, deep: true, hero: $('.hero'), quiet: $('#download') }) : null;
 // lyric lines go to the bottom layer and to the sky layer (built further down); each shows them where it is visible
 let skyLayer = null;
 let topLayer = null;
