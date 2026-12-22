@@ -22,7 +22,7 @@ const accepted = root => {
 function sites() {
   return JSON.parse(fs.readFileSync(path.join(__dirname, 'presets.json'), 'utf8')).concat(require('../../source-config.cjs').current.books).flatMap(({ languages, ...site }) =>
     (languages || [site.language]).map(language => ({ ...site, language, key: site.id + '-' + language,
-      ...site.api && { api: site.api.replace('{language}', language) } })));
+      ...site.api && { api: site.api.replace('{language}', language) } }))).filter(catalog.readable);
 }
 
 const tickets = new Map();

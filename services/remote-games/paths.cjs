@@ -26,6 +26,15 @@ function relativeURL(base, key, dir = false) {
   url.pathname = url.pathname.replace(/\/$/, '') + remotePath(key).split('/').map(encodeURIComponent).join('/') + (dir && key !== '/' ? '/' : '');
   return url;
 }
+/* a path a local pack gives (a folder root, a search or page route) read against the address of its entry: the result must
+   stay on that address's origin. site-packs.cjs already refuses such a path when it reads the pack; this is the check where the
+   address is built, so no reader glues an address and a path together as text. */
+function onSite(base, route) {
+  let url, origin;
+  try { origin = new URL(base).origin; url = new URL(route, base); } catch { throw error('ADDRESS'); }
+  if (typeof route !== 'string' || origin === 'null' || url.origin !== origin || url.username || url.password || url.hash) throw error('ADDRESS');
+  return url;
+}
 function childLink(base, parent, href) {
   try {
     const url = new URL(href, base);
@@ -34,4 +43,4 @@ function childLink(base, parent, href) {
     return entry(parent, decodeURIComponent(tail), url.pathname.endsWith('/'));
   } catch { return null; }
 }
-module.exports = { nameOK, remotePath, entry, childLink, relativeURL, archive };
+module.exports = { nameOK, remotePath, entry, childLink, relativeURL, archive, onSite };

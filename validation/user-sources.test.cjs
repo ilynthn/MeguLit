@@ -12,14 +12,15 @@ function setup(t){
   return {start,root,opened};
 }
 test('新用户只预填正版商店，未配置时搜索不外发',async t=>{
-  const {start}=setup(t),app=start();
+  const {start,root}=setup(t),app=start();
   const initial=await app.handle({operation:'sites'});
   assert.equal(initial.storefronts,true);
   assert.equal(initial.configured,false);
-  assert.deepEqual(initial.sites.map(s=>s.id),['steam','gog']);
+  assert.deepEqual(initial.sites.map(s=>s.id),['steam','dlsite','fanza','gog']);
   await assert.rejects(app.handle({operation:'site_open',site:'steam'}),/HOSTED_CONSENT/);
   assert.equal(require('../services/remote-games/searchgal.json').address,'');
-  assert.deepEqual(require('../services/remote-games/site-index.json'),[]);
+  const own=require('../services/source-config.cjs').read(root);
+  assert.deepEqual([own.indexes,own.books,own.rules,own.search],[[],[],{},'']);
   assert.equal(fs.readFileSync(path.join(__dirname,'../services/jp-original-sites.txt'),'utf8').split(/\r?\n/).filter(s=>s.trim()&&!s.startsWith('#')).length,0);
   const page=await app.handle({operation:'aggregate_search',query:'abc'});
   assert.equal(page.done,true);assert.deepEqual(page.groups,[]);assert.equal(page.error,null);
@@ -70,17 +71,21 @@ test('隐藏商店后重启仍生效，未知条目不能改写列表',async t=>
   const {start}=setup(t),app=start();
   await app.handle({operation:'hide_site',site:'steam'});
   await assert.rejects(app.handle({operation:'hide_site',site:'missing'}),/HOSTED_ADDRESS/);
-  assert.deepEqual((await start().handle({operation:'sites'})).sites.map(s=>s.id),['gog']);
+  assert.deepEqual((await start().handle({operation:'sites'})).sites.map(s=>s.id),['dlsite','fanza','gog']);
 });
 test('本机配置跨进程加载，错误导入不覆盖原配置',async t=>{
   const {start,root}=setup(t),app=start(),cfg=require('./helpers/reader-sources.json');
   const save=data=>app.handle({operation:'set_sources',text:JSON.stringify(data)});
-  const {parse}=require('../services/source-config.cjs');
-  const parsed=parse(cfg);
-  assert.ok(parsed.indexes.every(row=>!row.archivePassword));
+  const {parse,read}=require('../services/source-config.cjs');
+  // the local configuration only addresses what an installed pack describes
+  await assert.rejects(save(cfg),/HOSTED_FORMAT/);
+  fs.mkdirSync(path.join(root,'data','site-packs'),{recursive:true});
+  fs.copyFileSync(path.join(__dirname,'helpers','site-pack.json'),path.join(root,'data','site-packs','test.json'));
+  const parsed=parse(cfg,read(root));
   assert.equal(parsed.books[0].name,new URL(cfg.books[0].api).hostname);
-  assert.equal(parsed.books.find(row=>row.id==='novelia').name,'Novelia');
+  assert.equal(parsed.books.find(row=>row.id==='novelia').name,'MT D');
   await save(cfg);
+  await assert.rejects(save({version:1,indexes:[{id:'otoame',hosts:['board-e.invalid'],archivePassword:'x'}]}),/HOSTED_FORMAT/);
   await assert.rejects(save({version:1,token:'example'}),/HOSTED_FORMAT/);
   await assert.rejects(save({version:1,books:[{...cfg.books[0],script:'invalid'}]}),/HOSTED_FORMAT/);
   for(const search of ['javascript:alert(1)','http://catalog.invalid','https://user:pw@catalog.invalid']){
@@ -89,7 +94,7 @@ test('本机配置跨进程加载，错误导入不覆盖原配置',async t=>{
   const child=require('node:child_process').spawnSync(process.execPath,['-e',[
     "const cfg=require('./services/source-config.cjs').current;",
     "const connections=require('./services/remote-connections.cjs');",
-    "console.log(JSON.stringify([cfg.books.length, cfg.sites.length, connections.siteSupported('https://www.shinnku.invalid/')]))"
+    "console.log(JSON.stringify([cfg.books.length, cfg.sites.length, connections.siteSupported('https://www.files-a.invalid/')]))"
   ].join('')],{cwd:path.join(__dirname,'..'),env:{...process.env,MEGULIT_ROOT:root},windowsHide:true,encoding:'utf8'});
   assert.equal(child.status,0,child.stderr);
   assert.deepEqual(JSON.parse(child.stdout),[cfg.books.length,cfg.sites.length,true]);
@@ -100,7 +105,7 @@ test('已有的可选索引缺少本机配置时保留原地址，可手动打�
   const old=require('node:child_process').spawnSync(process.execPath,['-e',[
     "require('./validation/helpers/source-fixture.cjs');",
     "const c=require('./services/remote-connections.cjs');",
-    "const saved=c.save(process.env.MEGULIT_ROOT,{protocol:'site-index',address:'https://shinnku.invalid/',name:'old'},",
+    "const saved=c.save(process.env.MEGULIT_ROOT,{protocol:'site-index',address:'https://files-a.invalid/',name:'old'},",
     "(op,v)=>Buffer.from(v,op==='seal'?'utf8':'base64').toString(op==='seal'?'base64':'utf8'));",
     "console.log(saved.id);"
   ].join('')],{cwd:path.join(__dirname,'..'),env:{...process.env,MEGULIT_ROOT:root},windowsHide:true,encoding:'utf8'});
@@ -112,7 +117,7 @@ test('已有的可选索引缺少本机配置时保留原地址，可手动打�
   assert.deepEqual(opened,[]);
   await app.handle({operation:'sites_consent',accepted:true});
   await app.handle({operation:'open_website',libraryId});
-  assert.deepEqual(opened,['https://shinnku.invalid/']);
+  assert.deepEqual(opened,['https://files-a.invalid/']);
   await app.handle({operation:'remove',libraryId});
   assert.deepEqual((await app.handle({operation:'list'})).libraries,[]);
 });

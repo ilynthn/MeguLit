@@ -1,0 +1,317 @@
+{
+  "version": 1,
+  "name": "test pack",
+  "sites": [
+    {
+      "id": "shinnku",
+      "name": {
+        "zh": "甲站",
+        "en": "Site A",
+        "ja": "サイトA"
+      },
+      "group": "galgame",
+      "hosts": [
+        "files-a.invalid"
+      ]
+    },
+    {
+      "id": "touchgal",
+      "name": "Site B",
+      "group": "galgame",
+      "hosts": [
+        "board-b.invalid",
+        "board-b-alt.invalid",
+        "board-b-files.invalid",
+        "pan.board-b-files.invalid"
+      ]
+    },
+    {
+      "id": "kungal",
+      "name": {
+        "zh": "乙站",
+        "en": "Site C",
+        "ja": "サイトC"
+      },
+      "group": "galgame",
+      "hosts": [
+        "board-c-alt.invalid",
+        "board-c.invalid"
+      ]
+    },
+    {
+      "id": "2dfan",
+      "name": "Site R",
+      "group": "galgame",
+      "hosts": [
+        "review.invalid"
+      ]
+    },
+    {
+      "id": "moyu",
+      "name": "Site D",
+      "group": "galgame",
+      "hosts": [
+        "files-d.invalid"
+      ]
+    },
+    {
+      "id": "otoame",
+      "name": "Site E",
+      "group": "otome",
+      "hosts": [
+        "board-e.invalid"
+      ]
+    }
+  ],
+  "indexes": [
+    {
+      "id": "shinnku",
+      "root": "/files",
+      "directories": [
+        "shinnku/0/win",
+        "shinnku/zd",
+        "shinnku/0/apk",
+        "shinnku/0/ons",
+        "shinnku/0/krkr",
+        "shinnku/0/tools",
+        "galgame0"
+      ],
+      "listing": {
+        "field": "inode",
+        "folder": "folder",
+        "file": "file"
+      },
+      "search": {
+        "route": "/search",
+        "query": "q",
+        "field": "answer",
+        "paths": {
+          "合集系列/浮士德galgame游戏合集/": "galgame0/",
+          "0/": "shinnku/0/",
+          "zd/": "shinnku/zd/"
+        }
+      },
+      "signed": {
+        "galgame0/": {
+          "route": "/api/r2/download-url/",
+          "hosts": [
+            "backblazeb2.com"
+          ]
+        }
+      },
+      "intervalMs": 1000,
+      "downloads": {
+        "shinnku/": "https://zd.files-a-cdn.invalid/file/shinnku/"
+      },
+      "hosts": [
+        "www.files-a.invalid",
+        "files-a.invalid"
+      ]
+    },
+    {
+      "id": "moyu",
+      "root": "/resource",
+      "listing": {
+        "storage": "s3"
+      },
+      "search": {
+        "route": "/api/v1/search",
+        "query": "keywords",
+        "params": {
+          "type": "resource",
+          "page": "1",
+          "limit": "20",
+          "content_limit": "sfw"
+        }
+      },
+      "intervalMs": 1000,
+      "cover": "https://image.board-c.cover-d.invalid/",
+      "downloads": {
+        "prefix": "https://dl.cdn-d.invalid/moyu/"
+      },
+      "hosts": [
+        "www.files-d.invalid",
+        "files-d.invalid"
+      ]
+    },
+    {
+      "id": "touchgal",
+      "driver": "browser",
+      "rules": "kun-next",
+      "hosts": [
+        "www.board-b.invalid",
+        "board-b.invalid",
+        "board-b-alt.invalid",
+        "board-b-files.invalid",
+        "www.board-b-more.invalid",
+        "board-b-more.invalid"
+      ]
+    },
+    {
+      "id": "kungal",
+      "driver": "browser",
+      "rules": "kungal",
+      "hosts": [
+        "www.board-c.invalid",
+        "board-c.invalid",
+        "www.board-c-alt.invalid",
+        "board-c-alt.invalid"
+      ]
+    },
+    {
+      "id": "otoame",
+      "driver": "browser",
+      "rules": "kun-next",
+      "overrides": {
+        "list": "/otomegame"
+      },
+      "hosts": [
+        "www.board-e.invalid",
+        "board-e.invalid"
+      ],
+      "archivePassword": "test-only-archive"
+    }
+  ],
+  "books": [
+    {
+      "id": "linovelib",
+      "kind": "novel",
+      "language": "zh",
+      "format": "epub",
+      "images": "img-a.invalid",
+      "api": "https://www.novels-a.invalid/",
+      "name": "Novels A"
+    },
+    {
+      "id": "mojimoon",
+      "kind": "novel",
+      "language": "zh",
+      "files": "https://archive.invalid/volumes/",
+      "redirect": "release-assets.githubusercontent.com",
+      "format": "epub",
+      "api": "https://wenku.epub-b.invalid/",
+      "name": "EPUB B"
+    },
+    {
+      "id": "haodoo",
+      "kind": "novel",
+      "language": "zh",
+      "sections": [
+        "fiction",
+        "mystery",
+        "scifi",
+        "100",
+        "romance",
+        "martial",
+        "history",
+        "wisdom"
+      ],
+      "format": "epub",
+      "api": "https://www.texts-c.invalid/",
+      "name": "Texts C"
+    },
+    {
+      "id": "novelia",
+      "kind": "novel",
+      "language": "zh",
+      "machine": true,
+      "api": "https://n.mt-d.invalid/api/novel/syosetu/",
+      "name": "MT D"
+    },
+    {
+      "id": "mangadex",
+      "kind": "comic",
+      "languages": [
+        "ja",
+        "zh"
+      ],
+      "images": "comics-a.invalid",
+      "api": "https://api.comics-a.invalid",
+      "name": "Comics A"
+    },
+    {
+      "id": "rawkuma",
+      "kind": "comic",
+      "language": "ja",
+      "images": "cdn.comics-b-cdn.invalid",
+      "rendered": true,
+      "api": "https://comics-b.invalid/",
+      "name": "Comics B"
+    },
+    {
+      "id": "mangacopy",
+      "kind": "comic",
+      "language": "zh",
+      "images": "img-c.invalid",
+      "rendered": true,
+      "api": "https://www.comics-c.invalid/",
+      "name": "Comics C"
+    },
+    {
+      "id": "baozimh",
+      "kind": "comic",
+      "language": "zh",
+      "reader": "https://www.reader-d.invalid/",
+      "images": "img-d.invalid",
+      "rendered": true,
+      "api": "https://www.comics-d.invalid/",
+      "name": "Comics D"
+    },
+    {
+      "id": "bestdori",
+      "kind": "comic",
+      "languages": [
+        "ja",
+        "zh"
+      ],
+      "api": "https://comics-e.invalid",
+      "name": "Comics E"
+    }
+  ],
+  "rules": {
+    "kun-next": {
+      "work": "^/([0-9a-f]{8})$",
+      "id": "^[0-9a-f]{8}$",
+      "title": "h2,h3,h4",
+      "list": "/galgame",
+      "search": {
+        "path": "/search",
+        "input": "input",
+        "submit": "搜索"
+      },
+      "detail": "/{id}?tab=resources",
+      "card": "button[aria-label^='下载']",
+      "name": "h3, p",
+      "reveal": "获取下载链接",
+      "redirect": "url",
+      "size": "(\\d+(?:\\.\\d+)?)\\s*(KB|MB|GB|TB)\\b",
+      "code": "(?:提取码|访问码)\\s*[:：]?\\s*([^\\s,，]+)",
+      "password": "解压(?:码|密码)\\s*[:：]?\\s*([^\\s,，]+)",
+      "tags": {
+        "raw": "生肉|日本語|日语",
+        "translated": "简体中文|繁體中文|繁体中文|汉化|官中|机翻"
+      }
+    },
+    "kungal": {
+      "work": "^/galgame/(\\d+)$",
+      "id": "^\\d+$",
+      "title": "h2",
+      "list": "/galgame",
+      "search": {
+        "path": "/search",
+        "input": "input[type=text]"
+      },
+      "detail": "/galgame/{id}?tab=resource",
+      "card": "button[aria-label='获取资源']",
+      "name": "p.font-medium",
+      "label": "div.flex-wrap.gap-1\\.5 > span",
+      "size": "(\\d+(?:\\.\\d+)?)\\s*(KB|MB|GB|TB)\\b",
+      "code": "(?:提取码|访问码)\\s*[:：]?\\s*([^\\s,，]+)",
+      "password": "解压(?:码|密码)\\s*[:：]?\\s*([^\\s,，]+)",
+      "tags": {
+        "raw": "生肉|日本語|日语",
+        "translated": "简体中文|繁體中文|繁体中文|汉化|官中|机翻"
+      }
+    }
+  }
+}

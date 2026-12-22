@@ -35,7 +35,7 @@ async function validateSource(row,source,candidate) {
   const {root:unused,...summary}=preview;
   return {root,summary,stamp:digest(JSON.stringify([summary,checks]))};
 }
-/* 2026-12-14 一键换成生肉: the download sites the site file index reads (remote-games/site-index.json). A game site (a patch site
+/* 2026-12-14 一键换成生肉: the sites the site file index reads (source-config.cjs: indexes from the user's local packs). A game site (a patch site
    such as moyu is not one) is searched with the work's names, Japanese-script names first; a row counts only when the site files it
    under a section it names 生肉 (the row's tags, site-index.cjs), and only a single-file archive, since one file is downloaded.
    Searched only when the user asked for this in the window (request.sites) after the third-party notice; whether the archive

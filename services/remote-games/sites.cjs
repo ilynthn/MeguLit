@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /* 常用下载站 (2026-12-12, approved by the maintainer): third-party sites the storage browser offers as buttons. The list is
-   download-sites.json; this module owns it, the user's consent and opening a site. A site the site file index supports
-   (connections.siteSupported: site-index.json, including the sites read through the built-in browser) is marked connect, and the
+   source-config.cjs (the built-in stores in download-sites.json plus the user's local packs); this module owns showing it, the user's consent and opening a site. A site the site file index supports
+   (connections.siteSupported: the indexes in source-config.cjs, including the sites read through the built-in browser) is marked connect, and the
    window adds it as a 'site-index' connection, browsed like a folder. Any other opens, at its root and only after the user has
    accepted that MeguLit has nothing to do with it, in MeguLit's built-in window (2026-12-14 店主: never the system browser;
    site-browser.cjs), whose downloads MeguLit takes over. accepted() is also what that backend checks before using a site. */
@@ -30,11 +30,13 @@ class Sites {
     try { hidden = JSON.parse(fs.readFileSync(this.hiddenFile, 'utf8')); } catch {}
     return load(this.file).filter(s => !Array.isArray(hidden) || !hidden.includes(s.url));
   }
+  /* adds one entry to what the file already holds: an entry hidden earlier whose list is not loaded right now stays hidden */
   hide(id) {
-    const visible=this.visible();
-    if (!visible.some(s=>s.id===id)) throw connections.error('ADDRESS');
-    const keep=new Set(visible.filter(s=>s.id!==id).map(s=>s.url));
-    const hidden=load(this.file).filter(s=>!keep.has(s.url)).map(s=>s.url);
+    const site=this.visible().find(s=>s.id===id);
+    if (!site) throw connections.error('ADDRESS');
+    let saved = [];
+    try { saved = JSON.parse(fs.readFileSync(this.hiddenFile, 'utf8')); } catch {}
+    const hidden=[...new Set([...(Array.isArray(saved) ? saved : []), site.url])];
     fs.mkdirSync(path.dirname(this.hiddenFile), {recursive:true});
     fs.writeFileSync(this.hiddenFile+'.tmp', JSON.stringify(hidden));
     fs.renameSync(this.hiddenFile+'.tmp',this.hiddenFile);
@@ -47,7 +49,10 @@ class Sites {
       const storefront = s.hosts.length === 1 && stores.some(store => s.id === store.id && s.hosts[0] === store.hosts[0]);
       return { ...s, connect:nativeHosts.includes(s.hosts[0]), nativeHosts, storefront };
     });
-    return { sites, accepted:this.accepted(), storefronts:sites.every(s => s.storefront) };
+    // local lists the app left out, with the reason, and the entries of the local configuration it skipped, shown above the site buttons
+    const { packProblems, configProblems, configUnread } = require('../source-config.cjs').current;
+    return { sites, accepted:this.accepted(), storefronts:sites.every(s => s.storefront),
+      packProblems:packProblems.map(({ file, error }) => ({ file, error })), configProblems:[...configProblems || []], configUnread:configUnread === true };
   }
   consent(accepted) {
     fs.mkdirSync(path.dirname(this.consentFile), { recursive:true });

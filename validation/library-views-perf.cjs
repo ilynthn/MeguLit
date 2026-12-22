@@ -78,7 +78,7 @@ function edgePath(){for(const p of [process.env.MEGULIT_EDGE,'C:\\Program Files 
 const {launchLayoutBrowser,stopLayoutBrowser,stopLayoutProcess,checkLayoutProfile}=require('./helpers/stop-layout-browser.cjs');
 function launchEdge(profile){
  checkLayoutProfile(profile);
- return launchLayoutBrowser(edgePath(),['--headless=new','--remote-debugging-port=0','--user-data-dir='+profile,'--window-size='+String(arg('size','1920x1080')).replace('x',','),'--hide-scrollbars','--force-device-scale-factor=1',
+ return launchLayoutBrowser(edgePath(),['--headless=new','--remote-debugging-port=0','--user-data-dir='+profile,'--window-size='+String(arg('size','1920x1080')).replace('x',','),'--hide-scrollbars','--force-device-scale-factor=1','--window-position=-32000,-32000',
   '--no-first-run','--no-default-browser-check','--disable-extensions','--disable-background-networking','--disable-component-update','--disable-sync','--disable-default-apps','--mute-audio',
   /* the GitHub Windows runner has animation effects off (Edge: prefers-reduced-motion: reduce); every test sees the same motion as a
      developer desk, and one that wants reduce sets it with Emulation.setEmulatedMedia */

@@ -25,9 +25,9 @@ const edge = [process.env.MEGULIT_EDGE, 'C:/Program Files (x86)/Microsoft/Edge/A
 
 const PAGES = {
   'https://ncode.syosetu.com/n4830bu/': 'syosetu-toc.html',
-  [`https://www.linovelib.invalid/authorarticle/${encodeURIComponent('香月美夜')}.html`]: 'linovelib-author.html',
-  'https://www.linovelib.invalid/novel/73.html': 'linovelib-book-73.html',
-  'https://www.linovelib.invalid/novel/73/catalog': 'linovelib-catalog-73.html',
+  [`https://www.novels-a.invalid/authorarticle/${encodeURIComponent('香月美夜')}.html`]: 'linovelib-author.html',
+  'https://www.novels-a.invalid/novel/73.html': 'linovelib-book-73.html',
+  'https://www.novels-a.invalid/novel/73/catalog': 'linovelib-catalog-73.html',
 };
 
 test('a linovelib captcha page stops pairing with its address; after the verified session is handed over, the same work pairs', async t => {
@@ -37,7 +37,7 @@ test('a linovelib captcha page stops pairing with its address; after the verifie
   const transport = async (url, options) => {
     if (url.startsWith('https://api.syosetu.com/')) return { status: 200, body: read('syosetu-api-search.json') };
     if (/^https:\/\/ncode\.syosetu\.com\/n4830bu\/\?p=\d+$/.test(url)) return { status: 200, body: read('syosetu-toc.html').replace(/<a [^>]*c-pager__item--last[^>]*>[^<]*<\/a>/, '') };
-    if (url.startsWith('https://www.linovelib.invalid/')) {
+    if (url.startsWith('https://www.novels-a.invalid/')) {
       cookies.push(options.headers?.Cookie || '');
       if (options.headers?.Cookie !== 'PHPSESSID=verified') return { status: 200, body: read('linovelib-search-captcha.html') };
     }
@@ -48,7 +48,7 @@ test('a linovelib captcha page stops pairing with its address; after the verifie
   const blocked = await webnovel.work(root, { id: 'n4830bu' }, options);
   assert.equal(blocked.zh, null);
   assert.equal(blocked.zhError?.error, 'WEBNOVEL_CHALLENGE');
-  assert.match(blocked.zhError.url, /^https:\/\/www\.linovelib\.invalid\//, '验证页的地址交给桌面端去开');
+  assert.match(blocked.zhError.url, /^https:\/\/www\.novels-a\.invalid\//, '验证页的地址交给桌面端去开');
 
   assert.throws(() => webnovel.config(root, { operation: 'session', source: 'linovelib', cookie: 'a=b\r\nX-Evil: 1' }), /WEBNOVEL_BAD_ID/);
   assert.throws(() => webnovel.config(root, { operation: 'session', source: 'syosetu', cookie: 'a=b' }), /WEBNOVEL_BAD_ID/);
@@ -73,7 +73,7 @@ const script = name => rust.match(new RegExp(`const ${name}: &str = r#"([\\s\\S]
 const submitScript = code => rust.match(/format!\(r#"([\s\S]*?)"#, json!\(code\)\)/)[1]
   .replace(/\{\{/g, '{').replace(/\}\}/g, '}').replace('{}', JSON.stringify(code));
 
-/* 假验证码站点挂在 https://www.linovelib.invalid/ 上（CDP 拦请求，本地出页面），页面检查只认这个站点的 https 页面 */
+/* 假验证码站点挂在 https://www.novels-a.invalid/ 上（CDP 拦请求，本地出页面），页面检查只认这个站点的 https 页面 */
 test('the hidden-view page scripts read the captcha, refresh it, and see a wrong and a right code on a local captcha site', { skip: !edge && 'Edge not installed', timeout: 60000 }, async t => {
   const { startEdge } = require('./library-views-perf.cjs');
   /* 1×1 的 PNG，当验证码图片 */
@@ -96,7 +96,7 @@ test('the hidden-view page scripts read the captcha, refresh it, and see a wrong
     finally { await fs.promises.rm(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }
   });
   browser = await startEdge(path.join(temp, 'edge'));
-  await browser.send('Fetch.enable', { patterns: [{ urlPattern: 'https://www.linovelib.invalid/*' }] });
+  await browser.send('Fetch.enable', { patterns: [{ urlPattern: 'https://www.novels-a.invalid/*' }] });
   browser.on('Fetch.requestPaused', ({ requestId, request }) => {
     const { type, body } = site(request);
     void browser.send('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: type }], body: body.toString('base64') }).catch(() => {});
@@ -115,7 +115,7 @@ test('the hidden-view page scripts read the captcha, refresh it, and see a wrong
   await browser.send('Page.navigate', { url: 'about:blank' });
   assert.equal((await browser.evaluate(script('INSPECT'))).state, 'loading', 'about:blank 不算通过');
 
-  await browser.send('Page.navigate', { url: 'https://www.linovelib.invalid/S6/?searchkey=x' });
+  await browser.send('Page.navigate', { url: 'https://www.novels-a.invalid/S6/?searchkey=x' });
   const first = await settle();
   assert.equal(first.state, 'captcha');
   assert.match(first.image, /^data:image\/png;base64,/, '只取验证码图片');
@@ -128,7 +128,7 @@ test('the hidden-view page scripts read the captcha, refresh it, and see a wrong
   /* 换地址前做了记号的上一页，在新页面加载好之前也不算通过 */
   assert.equal(await browser.evaluate(script('MARK_STALE')), true);
   assert.equal((await browser.evaluate(script('INSPECT'))).state, 'loading', '上一页不算');
-  await browser.send('Page.navigate', { url: 'https://www.linovelib.invalid/S6/?searchkey=y' });
+  await browser.send('Page.navigate', { url: 'https://www.novels-a.invalid/S6/?searchkey=y' });
 
   assert.equal((await settle()).state, 'captcha', '新页面加载好了才认');
   assert.equal(await browser.evaluate(submitScript('zz99')), true);
@@ -148,7 +148,7 @@ test('reading a chapter page hands back only the paragraphs the page displays, n
   const chapterPage = `<!doctype html><meta charset="utf-8"><title>第一话</title><style>#TextContent p{margin:.5em 0}</style>
     <div id="mlfy_main_text"><h1>第一话</h1><div id="TextContent" class="TextContent">
     <p data-k2678692681>我们在黄昏时分到达。</p><p data-k336559983>马车停下。</p><p data-k41>「你知道那是什么吗？」</p>
-    <p data-k42><img src="https://www.linovelib.invalid/files/a.png"></p><p data-k43>我们在黄昏时分到达。</p><p data-k44>马车停下。</p><p data-k45>进入宅邸。</p></div></div>
+    <p data-k42><img src="https://www.novels-a.invalid/files/a.png"></p><p data-k43>我们在黄昏时分到达。</p><p data-k44>马车停下。</p><p data-k45>进入宅邸。</p></div></div>
     <div class="mlfy_page"><a href="/novel/2013/72050_2.html">下一页</a></div>
     <script>
       /* 站点的做法：规则插进样式表（<style> 的文字是空的），被选中的段落不占位置、缩成零 */
@@ -162,14 +162,14 @@ test('reading a chapter page hands back only the paragraphs the page displays, n
     finally { await fs.promises.rm(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }
   });
   browser = await startEdge(path.join(temp, 'edge'));
-  await browser.send('Fetch.enable', { patterns: [{ urlPattern: 'https://www.linovelib.invalid/*' }] });
+  await browser.send('Fetch.enable', { patterns: [{ urlPattern: 'https://www.novels-a.invalid/*' }] });
   browser.on('Fetch.requestPaused', ({ requestId, request }) => {
     const image = request.url.endsWith('.png');
     void browser.send('Fetch.fulfillRequest', { requestId, responseCode: 200,
       responseHeaders: [{ name: 'Content-Type', value: image ? 'image/png' : 'text/html; charset=utf-8' }],
       body: (image ? png : Buffer.from(chapterPage)).toString('base64') }).catch(() => {});
   });
-  await browser.send('Page.navigate', { url: 'https://www.linovelib.invalid/novel/2013/72050.html' });
+  await browser.send('Page.navigate', { url: 'https://www.novels-a.invalid/novel/2013/72050.html' });
   let got = { state: 'loading' };
   for (let i = 0; i < 60 && got.state !== 'page'; i++) {
     got = await browser.evaluate(script('READ_PAGE')).catch(() => ({ state: 'loading' }));
