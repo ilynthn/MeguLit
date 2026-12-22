@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 2026-12-22 (Tokyo Pandora Gate (RPG Maker MV), 塩味の夢の中（在咸味的梦中） (TyranoScript), games nobody calibrated): the options were
+   drawn in place of the game's hidden ones, with furigana and translation, and a click on one did nothing. MeguLit paints them
+   through pass regions (E533: painted, never MeguLit's pointer); the window region holds them so they can be painted, Windows
+   delivers the press to the overlay, and the pointer gate took every press the overlay gets as MeguLit's (#133) and relayed it to a
+   page with nothing there. Live, on the hidden test desktop, WindowFromPoint at the option's centre was the reader's WebView2 and the
+   option's regions were all pass:true.
+   The gate (native/ReaderPointerGate.cs) is the one owner of who a press belongs to. Only the regions the reader marks as handed to
+   the game (input.choicesToGame: options MeguLit draws over the game's hidden ones) give a press, and its release, to the game's
+   window under that point; with the key off the gate has none and every press goes as before.
+   Checked on the gate's own code, compiled here with the Windows calls it makes answered by a fake desktop: an overlay over the game,
+   the reader's line, an option drawn over the game's hidden one. Who gets each press and release is what the test reads. */
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{spawnSync}=require('node:child_process');
+const root=path.join(__dirname,'..');
+const csc=['Framework64','Framework'].map(d=>path.join(process.env.WINDIR||'C:\\Windows','Microsoft.NET',d,'v4.0.30319','csc.exe')).find(f=>fs.existsSync(f));
+
+/* the Windows calls of the gate, answered by the fake desktop (Desk): no hook is installed, no window is touched */
+const FAKE={
+ SetWindowsHookEx:'return IntPtr.Zero;',CallNextHookEx:'return IntPtr.Zero;',UnhookWindowsHookEx:'return true;',GetMessage:'message=new Message();return 0;',
+ GetModuleHandle:'return IntPtr.Zero;',GetForegroundWindow:'return Desk.Foreground;',GetAncestor:'return window;',WindowFromPoint:'return Desk.Under;',
+ IsWindowVisible:'return window==Desk.Overlay||window==Desk.Game;',ScreenToClient:'return window!=IntPtr.Zero;',
+ GetClientRect:'rect=new GalWindowBridge.Rect(0,0,1280,720);return window!=IntPtr.Zero;',
+ PostMessage:'Desk.Posted.Add(window.ToInt64()+":"+message.ToString("x"));return true;',ChildWindowFromPointEx:'return window;',
+ GetAsyncKeyState:'return 0;',GetCursorPos:'point=new Point();return true;',PostThreadMessage:'return true;',GetCurrentThreadId:'return 1;',
+ GetTickCount:'return (uint)Environment.TickCount;'};
+function fakeGate(){
+ let src=fs.readFileSync(path.join(root,'native','ReaderPointerGate.cs'),'utf8');
+ src=src.replace('internal sealed class ReaderPointerGate {','internal sealed partial class ReaderPointerGate {');
+ src=src.replace(/\[DllImport\([^\]]*\)\]\s*static extern ([\w.]+) (\w+)\(([^)]*)\);/g,(all,type,name,params)=>{
+  if(!FAKE[name])throw Error('the fake desktop has no answer for '+name+': add one');
+  return 'static '+type+' '+name+'('+params+'){'+FAKE[name]+'}';});
+ return src;
+}
+const PROBE=`using System;using System.Collections.Generic;using System.Collections.Concurrent;using System.Runtime.InteropServices;
+static class GalWindowBridge{[StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; public Rect(int l,int t,int r,int b){Left=l;Top=t;Right=r;Bottom=b;} }
+ internal static int MenuScrollPending;internal static bool PointerGateOn(bool translation,bool menuOpen,bool overlay,bool shown){return translation&&overlay&&shown;}}
+static class Desk{internal static IntPtr Overlay=new IntPtr(5),Game=new IntPtr(7),Foreground=Game,Under=Overlay;internal static readonly List<string> Posted=new List<string>();}
+internal sealed partial class ReaderPointerGate{
+ internal bool Send(int message,int x,int y){var m=new Mouse();m.Position.X=x;m.Position.Y=y;m.Time=(uint)Environment.TickCount;return Route(message,m);}
+}
+static class Probe{static GalWindowBridge.Rect R(int l,int t,int r,int b){return new GalWindowBridge.Rect(l,t,r,b);}
+ static int Main(string[] args){
+  var page=new ConcurrentQueue<string>();
+  var gate=new ReaderPointerGate(o=>{var s=o.ToString();if(s.Contains("type = readerPointer")&&!s.Contains("mouseMoved"))page.Enqueue(s.Contains("mousePressed")?"down":"up");});
+  /* 1280x720 client: the line MeguLit reads (a hit region), and an option drawn over the game's hidden one: handed to the game when
+     the key is on (args[0]=="on"), else the gate is given no such region (what the bridge does with the key off) */
+  bool on=args.Length>0&&args[0]=="on";
+  gate.Current=new ReaderPointerGate.Context(Desk.Overlay,Desk.Game,R(0,0,1280,720),false,new[]{R(250,580,1150,640)},null,null,null,null,false,
+   on?new[]{R(544,338,744,393)}:null);
+  var log=new List<string>();
+  System.Action<string,int,int,int> step=(what,message,x,y)=>{Desk.Posted.Clear();bool kept=gate.Send(message,x,y);
+   System.Threading.Thread.Sleep(60);var got=new List<string>();string e;while(page.TryDequeue(out e))got.Add(e);
+   log.Add(what+" kept="+kept+" game="+string.Join("+",Desk.Posted.FindAll(p=>!p.EndsWith(":200")))+" page="+string.Join("+",got));};
+  /* the scenario: args[1] */
+  string scenario=args.Length>1?args[1]:"";
+  if(scenario=="click"){step("option-down",0x201,640,368);step("option-up",0x202,640,368);}
+  if(scenario=="lost"){step("option-down",0x201,640,368);/* its release never reached the hook (Windows removed it for a while) */}
+  step("word-down",0x201,600,610);step("word-up",0x202,600,610);
+  Console.WriteLine(string.Join("\\n",log));return 0;}}`;
+
+let built=null;
+function build(t){
+ if(built)return built;
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-gate-'));process.on('exit',()=>{try{fs.rmSync(dir,{recursive:true,force:true});}catch{}});
+ fs.writeFileSync(path.join(dir,'gate.cs'),fakeGate());fs.writeFileSync(path.join(dir,'probe.cs'),PROBE);
+ const exe=path.join(dir,'probe.exe');
+ const r=spawnSync(csc,['/nologo','/target:exe','/codepage:65001','/out:'+exe,path.join(dir,'gate.cs'),path.join(dir,'probe.cs')],{encoding:'utf8',windowsHide:true});
+ assert.equal(r.status,0,'the gate compiles on the fake desktop: '+String(r.stdout).split('\n').filter(l=>/error/.test(l)).slice(0,3).join(' | '));
+ return built=exe;
+}
+const run=(exe,...args)=>{const r=spawnSync(exe,args,{encoding:'utf8',windowsHide:true,timeout:20000});assert.equal(r.status,0,r.stderr);return r.stdout.trim().split(/\r?\n/);};
+const SKIP={skip:!csc&&'no .NET Framework C# compiler'};
+
+test('key on: a press on an option MeguLit drew over the game\'s hidden one, and its release, go to the game; a click on MeguLit\'s word after it is all the page\'s',SKIP,t=>{
+ assert.deepEqual(run(build(t),'on','click'),[
+  'option-down kept=True game=7:201 page=',
+  'option-up kept=True game=7:202 page=',
+  'word-down kept=True game= page=down',
+  'word-up kept=True game= page=up']);
+});
+
+test('key on: a release the hook never saw does not take the next click on MeguLit\'s word from the page',SKIP,t=>{
+ assert.deepEqual(run(build(t),'on','lost'),[
+  'option-down kept=True game=7:201 page=',
+  'word-down kept=True game= page=down',
+  'word-up kept=True game= page=up']);
+});
+
+test('key off: the same presses go as before the key: the option is MeguLit\'s (#133), nothing is posted to the game',SKIP,t=>{
+ assert.deepEqual(run(build(t),'off','click'),[
+  'option-down kept=True game= page=down',
+  'option-up kept=True game= page=up',
+  'word-down kept=True game= page=down',
+  'word-up kept=True game= page=up']);
+});
+
+/* the reader page marks which painted regions the gate may hand to the game: only a choice's, and only with input.choicesToGame.
+   Real reader page in headless Edge (off screen). */
+const http=require('node:http'),WEB=path.join(root,'web'),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const hasEdge=[process.env.MEGULIT_EDGE,'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe','C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'].some(p=>p&&fs.existsSync(p));
+const STUB=`<script>window.__sent=[];window.__TAURI_INTERNALS__={transformCallback:()=>1,invoke:async(cmd,args)=>{const r=args&&args.request||{};
+ if(cmd==='service'){if(r.action==='home')return {preferences:{language:'zh',themeMode:'dark'},games:[]};if(r.action==='ui_state')return {};
+  if(r.action==='reader_bootstrap')return {engines:[],native:{}};if(r.action==='reader_message'){window.__sent.push(r.message);return {replies:[]};}return {};}return null;}};</script>`;
+const TYPES={'.js':'text/javascript','.css':'text/css','.html':'text/html; charset=utf-8','.svg':'image/svg+xml','.woff2':'font/woff2','.json':'application/json'};
+function serve(){const server=http.createServer((req,res)=>{const rel=decodeURIComponent(new URL(req.url,'http://x').pathname),file=path.join(WEB,rel);
+ if(!file.startsWith(WEB)||!fs.existsSync(file)||!fs.statSync(file).isFile()){if(/^\/reader\/modules\/[a-z0-9-]+\.js$/.test(rel)){res.writeHead(200,{'content-type':'text/javascript'});return res.end('');}res.writeHead(404);return res.end();}
+ let data=fs.readFileSync(file);if(rel==='/reader/index.html')data=Buffer.from(String(data).replace('<head>','<head>'+STUB));
+ res.writeHead(200,{'content-type':TYPES[path.extname(file)]||'application/octet-stream'});res.end(data);});
+ return new Promise(r=>server.listen(0,'127.0.0.1',()=>r(server)));}
+
+test('the reader hands only a choice\'s painted regions to the game, and only with input.choicesToGame',{skip:!hasEdge&&'Edge not installed',timeout:180000},async()=>{
+ const {openAppPage}=require('./helpers/edge-page-ready.cjs'),{startEdge}=require('./library-views-perf.cjs');
+ const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-choice-to-game-'));let server,cdp;
+ try{
+  server=await serve();cdp=await startEdge(path.join(temp,'edge'));
+  await cdp.send('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});
+  await openAppPage(cdp,'reader',`http://127.0.0.1:${server.address().port}/reader/index.html`);
+  await cdp.evaluate(`(()=>{const b=window.__megulitChinese;window.__megulitMode.set('translation');b.galStatus({bound:true,interfaceMode:'translation'});
+   b.galLayout({clientX:0,clientY:0,clientWidth:1280,clientHeight:720,readerX:25,readerY:432,readerWidth:1228,readerHeight:280,surfaceWidth:1280,surfaceHeight:720});
+   b.galStatus({hookChoices:{sw:1280,sh:720,items:[{text:'帰る',x0:639,y0:290,x1:708,y1:313},{text:'残る',x0:639,y0:420,x1:708,y1:443}]}});})()`);
+  await sleep(100);
+  await cdp.evaluate(`(()=>{const b=window.__megulitChinese,m=window.__sent.filter(x=>x.type==='choiceTranslations').at(-1);b.deliverChoiceTranslations(m.request,{target:b.translationTarget(),rows:[{text:'回去'},{text:'留下'}]});})()`);
+  for(let i=0;i<40&&!(await cdp.evaluate(`!!document.querySelector('.megulit-choice-cn:not([hidden])')`));i++)await sleep(100);
+  const regions=async on=>{await cdp.evaluate(`(()=>{window.MeguLitProfile=${on?`{get:(k,f)=>k==='input.choicesToGame'?true:f}`:'undefined'};window.__sent.length=0;window.__megulitHitRegionsRefresh(true);})()`);
+   let r=null;for(let i=0;i<30&&!r;i++){await sleep(100);r=await cdp.evaluate(`window.__sent.filter(m=>m.type==='galHitRegions').at(-1)?.regions||null`);}return r;};
+  const cn=await cdp.evaluate(`(()=>{const r=document.querySelector('.megulit-choice-cn:not([hidden])').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()`);
+  const at=(list,[x,y])=>list.filter(r=>x>=r.x&&x<r.x+r.width&&y>=r.y&&y<r.y+r.height);
+  const off=await regions(false);
+  assert.ok(at(off,cn).some(r=>r.pass),'the translation is painted through a pass region');
+  assert.equal(off.some(r=>r.toGame),false,'key off: no region is handed to the game');
+  const on=await regions(true);
+  assert.ok(at(on,cn).some(r=>r.pass&&r.toGame),'key on: the option\'s translation is handed to the game');
+  assert.equal(on.some(r=>r.toGame&&!r.pass),false,'only painted regions');
+ }finally{await cdp?.stop();server?.close();await sleep(400);try{fs.rmSync(temp,{recursive:true,force:true});}catch{}}
+});

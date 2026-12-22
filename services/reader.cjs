@@ -109,7 +109,8 @@ class Reader{
    }else if(message.type==='layerRaise'&&typeof message.ready==='boolean'&&target&&
             message.pid===target.pid&&message.started===target.started){
     hooks.readerSurface=message.ready&&message.above?{pid:target.pid,started:target.started}:null;
-    hooks.textPath?.setSurface?.(hooks.readerSurface);
+    /* between: down only because no line is on show, the bridge's own word (native/GalWindowBridge.cs LoweredBetweenLines) */
+    hooks.textPath?.setSurface?.(hooks.readerSurface,message.between===true);
    }
   }
   if(message.type==='firstGameFrame'||message.type==='layerState'||message.type==='layerRaise'){this.logVisibility(message);return;}
@@ -438,13 +439,8 @@ class Reader{
  /* E545 the game process binds: a provider built at launch for this same program is kept (no reading-position reset) */
  /* 2026-11-21 layered game profile (core/profiles): which game diff and engine diff this run uses, from the program path, the
     library row (title, detected engine) and the folder (Steam app id, fingerprint files); handed to gal-native setGameProfile */
- applyGameProfile(exe,game){try{const P=components;let o={};try{o=JSON.parse(game?.original||'{}')||{};}catch{}const folder=exe?path.dirname(exe):'';
-  let engine=String(o.library?.engine||o.engine||'');if(folder&&(!engine||/^unity$/i.test(engine)))try{
-   const detected=require('../core/library.cjs').engineOf(folder)?.name||'';
-   if(!engine||/^Unity \(/i.test(detected))engine=detected;
-  }catch{}
-  let steamAppId='';if(folder)try{steamAppId=fs.readFileSync(path.join(folder,'steam_appid.txt'),'utf8').trim().slice(0,12);}catch{}
-  const title=String(game?.title||this.gal?.state?.gameTitle||'');const vndb=String(o.vndbManual||o.library?.vndbId||'');const input={engine,exe,title,folder,steamAppId,vndb,vndbLayoutKey:o.library?.presentation?.key,vndbLayout:vndb&&o.library?.presentation?.vnid===vndb?o.library.presentation.mode:null};let profile=P.profileFor(input);/* 2026-11-21 self-check gate + first-play calibration (services/self-check-live.cjs): this PC's stored auto layer goes on top */try{const live=require('./self-check-live.cjs');require('../core/hook-native.cjs').HookNative.traceTap=live.feedTrace;const s=live.start(this,exe,profile,input);if(s)profile=P.profileFor(live.inputOf(s));}catch{}/* for this game run (core/hook-native.cjs runOf) */this.gal?.setGameProfile?.(profile,input,require('../core/hook-native.cjs').HookNative.runOf(this.gamePid,this.gameBirth));const pid=this.gamePid,birth=String(this.gal?.state?.gameStarted||'');require('../core/owner-tests.cjs').resolve(this.root,{exe,engine:profile.engine}).then(token=>{const h=this.gal?.hooks;if(!token||!h||!require('../core/owner-tests.cjs').identity(token,exe))return;if(this.gamePid!==pid||String(this.gal?.state?.gameStarted||'')!==birth||this.gameExe!==exe){require('../core/owner-tests.cjs').revoke(token);return;}h.setOwnerTestGrant?.(token);const live=require('./self-check-live.cjs').current(),p=live?.reader===this?P.profileFor(require('./self-check-live.cjs').inputOf(live)):profile;this.gal?.setGameProfile?.(p,input);}).catch(()=>{});}catch(error){this.gal?.hooks?.trace?.('profile error '+(error?.message||error));}}
+ applyGameProfile(exe,game){try{const P=components;let o={};try{o=JSON.parse(game?.original||'{}')||{};}catch{}
+  /* the input the launch takes too (services/self-check-live.cjs gameInput) */const input=require('./self-check-live.cjs').gameInput(exe,o,game?.title||this.gal?.state?.gameTitle||'');let profile=P.profileFor(input);/* 2026-11-21 self-check gate + first-play calibration (services/self-check-live.cjs): this PC's stored auto layer goes on top */try{const live=require('./self-check-live.cjs');require('../core/hook-native.cjs').HookNative.traceTap=live.feedTrace;const s=live.start(this,exe,profile,input);if(s)profile=P.profileFor(live.inputOf(s));}catch{}/* for this game run (core/hook-native.cjs runOf) */this.gal?.setGameProfile?.(profile,input,require('../core/hook-native.cjs').HookNative.runOf(this.gamePid,this.gameBirth));const pid=this.gamePid,birth=String(this.gal?.state?.gameStarted||'');require('../core/owner-tests.cjs').resolve(this.root,{exe,engine:profile.engine}).then(token=>{const h=this.gal?.hooks;if(!token||!h||!require('../core/owner-tests.cjs').identity(token,exe))return;if(this.gamePid!==pid||String(this.gal?.state?.gameStarted||'')!==birth||this.gameExe!==exe){require('../core/owner-tests.cjs').revoke(token);return;}h.setOwnerTestGrant?.(token);const live=require('./self-check-live.cjs').current(),p=live?.reader===this?P.profileFor(require('./self-check-live.cjs').inputOf(live)):profile;this.gal?.setGameProfile?.(p,input);}).catch(()=>{});}catch(error){this.gal?.hooks?.trace?.('profile error '+(error?.message||error));}}
  /* 2026-11-21 (owner, 1.4.22 test v2, ファタモルガーナの館: 「为啥不替换文本了啊」, 02:45:51Z the reader's text-effect count sent it to
     read mode) a game whose built-in seed is verified / owner-ok in hide mode is never switched to read mode by a text-effect
     judgement (the reader's pairing count, core's effect judge, an older remembered verdict): it is only logged */

@@ -230,7 +230,8 @@
     /* 2026-11-13 the drawn text never runs past the game's own row (ファタ: 35 px text over a 168 px row spilled out) */const fit=()=>{/* measured with the furigana at its default size and font: a furigana set larger in 选项 must not shrink the copy off the game glyphs */const st=layer.style,keep=['--mg-choice-ruby-scale','--mg-choice-ruby-font'].map(k=>[k,st.getPropertyValue(k)]);for(const [k] of keep)st.removeProperty(k);const wide=jp.scrollWidth;for(const [k,v] of keep)if(v)st.setProperty(k,v);if(wide>0&&Math.abs(wide-box.width)>box.width*.04)node.style.fontSize=Math.max(10,Math.min(size*1.4,size*box.width/wide))+'px';};/* the invisible copy spans the game's row, so the ruby lands on the game's glyphs */if(original)node.style.fontSize=size+'px';else fit();
     const cn=node.querySelector('.megulit-choice-cn'),row=translations[i];cn.style.fontSize=Math.max(9,Math.max(12,size*.8)*cnScale(p))+'px';if(current.studyMenu)supplement(cn,row);else{cn.textContent=row?.text||'';cn.hidden=!translationOn()||!row?.text||original&&row.text.trim()===item.displayText.trim();}b.markTranslationSource?.(cn,row);cn.title=row?.provider||row?.source||'';
     resetFit(cn);
-    if(!cn.hidden){
+    /* an option with its own box is laid out by ownRows, at the player's size */
+    if(!cn.hidden&&!Array.isArray(item.row)){
      const game=mapBox({x0:0,y0:0,x1:current.sw,y1:current.sh},current.sw,current.sh,info,dpr),right=game.x+game.width-4;
      const side=node.classList.contains('megulit-choice-side');
      if(side&&cn.getBoundingClientRect().right>right){
@@ -241,8 +242,31 @@
      if(p.translationAutoShrink===false)keepSize(cn,game,box,side&&!node.classList.contains('megulit-choice-side'));
     }
    });
+   ownRows(info,dpr,p);
    for(const extra of nodes.slice(current.items.length))extra.remove();
    w.__megulitHitRegionsRefresh?.();
+  }
+  /* 2026-12-22 (Tokyo Pandora Gate（东京潘多拉之门）, RPG Maker MV: options on 36 px rows of 32 px glyphs) options that come with their own
+     box (the row the game lets the player pick) keep their translations in that box: under the option when the box has the room, else
+     after it on its row. When no option's box holds its translation, all of them go beside the options' column, each on its own row, on
+     the side of the game with more room, inside the game. Guessed from the glyphs alone, the first option's translation was shrunk to
+     11 px between the rows and the last one fell under the game's choice window. The size stays the player's: 译文自动缩小 off keeps it. */
+  function ownRows(info,dpr,p){
+   const nodes=[...layer.children].slice(0,current.items.length);
+   if(!nodes.length||!current.items.every(i=>Array.isArray(i.row)))return;
+   const rows=current.items.map(i=>mapBox({x0:i.row[0],y0:i.row[1],x1:i.row[2],y1:i.row[3]},current.sw,current.sh,info,dpr));
+   const game=mapBox({x0:0,y0:0,x1:current.sw,y1:current.sh},current.sw,current.sh,info,dpr);
+   const shown=nodes.map(n=>n.querySelector('.megulit-choice-cn')).map(cn=>cn&&!cn.hidden?cn:null);
+   for(const [i,n] of nodes.entries()){n.classList.remove('megulit-choice-side','megulit-choice-beside');if(shown[i])Object.assign(shown[i].style,{left:'',top:'',transform:'',width:'',maxWidth:'',whiteSpace:''});}
+   const fits=side=>nodes.every((n,i)=>{const cn=shown[i];if(!cn)return true;n.classList.toggle('megulit-choice-side',side);const r=cn.getBoundingClientRect(),row=rows[i];
+    return r.left>=row.x-1&&r.right<=row.x+row.width+1&&r.top>=row.y-1&&r.bottom<=row.y+row.height+1;});
+   if(fits(false)||fits(true))return;
+   for(const n of nodes)n.classList.remove('megulit-choice-side');
+   const x0=Math.min(...rows.map(r=>r.x)),x1=Math.max(...rows.map(r=>r.x+r.width)),before=x0-game.x,after=game.x+game.width-x1,left=before>after,room=Math.max(1,(left?before:after)-12);
+   nodes.forEach((n,i)=>{const cn=shown[i];if(!cn)return;n.classList.add('megulit-choice-beside');const box=n.getBoundingClientRect(),row=rows[i];
+    Object.assign(cn.style,{width:'max-content',maxWidth:room+'px',whiteSpace:'normal',transform:'none'});const r=cn.getBoundingClientRect();
+    const x=left?x0-8-r.width:x1+8,y=Math.max(game.y,Math.min(game.y+game.height-r.height,row.y+(row.height-r.height)/2));
+    Object.assign(cn.style,{left:(x-box.left)+'px',top:(y-box.top)+'px'});});
   }
   function accept(value,refresh=false){
    const geometryPending=value?.geometryPending===true;

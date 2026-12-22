@@ -12,6 +12,7 @@ const UNITY_COMPONENTS=['ngui','fairygui','imgui','utage'];
 const LAYER_ROLE=/^(?:auto(?:-name|-choice|-log)?|[0-9A-Za-z._*-]{1,23}=(?:name|choice|log|probe))$/;
 const DOMAINS={
  'input.keepPhysicalWheelOutsideLookup':{bool:true},
+ 'input.choicesToGame':{bool:true},
  'diagnostics.gpuDrawProbe':{enum:[true]}, // Only the local session may disable the draw probe.
  'page.probeDialogRecovery':{bool:true},
  'page.sceneAspectReturn':{bool:true},
@@ -22,6 +23,7 @@ const DOMAINS={
  'source.inlineColors':{bool:true},
  'source.scriptSemantics':{bool:true,layer:'game'},
  'source.drawnPieces':{bool:true,layer:'game'},
+ 'source.textPath':{bool:true,layer:'game'},
  'hide.giveBack':{bool:true,layer:'game'},
  'hide.engineAlone':{bool:true,layer:'game'},
  'hide.awayWithoutLine':{bool:true,layer:'game'},
@@ -169,6 +171,7 @@ const DOMAINS={
  'draw.webNameHide':{bool:true},
  'draw.webChoiceHide':{bool:true},
  'draw.rpgmBacklog':{bool:true},
+ 'draw.rpgmMessageOnly':{bool:true},
  'draw.yurisMessage':{bool:true,layer:'version'},
  'draw.yurisName':{bool:true,layer:'version'},
  'draw.yurisChoice':{bool:true,layer:'version'},
