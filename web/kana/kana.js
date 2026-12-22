@@ -10,9 +10,16 @@ import {RECORDED} from './audio/index.js';
    kana/audio (Wikimedia Commons, see kana/audio/CREDITS.md); anything without a recording, and 'ai', use the synthesis. */
 const toHira=t=>String(t||'').replace(/[\u30a1-\u30f6]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60));
 export const VOICES=[['female','女声'],['male','男声'],['ai','AI 合成']];
+/* 2026-12-22 the voice switch speaks the interface language, like the kana index (it stayed Chinese in en / ja) */
+const VOICE_WORDS={
+ zh:{label:'发音',female:'女声',male:'男声',ai:'AI 合成',note:'清音、浊音播放母语者真人录音（来自 Wikimedia Commons）；拗音暂无真人录音，统一用 AI 合成'},
+ ja:{label:'発音',female:'女性',male:'男性',ai:'AI 音声',note:'清音・濁音はネイティブの録音（Wikimedia Commons）を再生します。拗音はまだ録音がないため AI 音声です'},
+ en:{label:'Voice',female:'Female',male:'Male',ai:'AI voice',note:'Plain and voiced kana play native speaker recordings (Wikimedia Commons). Contracted kana have no recording yet and use the AI voice'}
+};
+const voiceWords=()=>{const l=String(globalThis.document?.documentElement?.lang||'zh');return VOICE_WORDS[l.startsWith('ja')?'ja':l.startsWith('en')?'en':'zh'];};
 export function voicePicker(ctx,{note=true}={}){
  const box=document.createElement('div');box.className='kn-voice';
- const draw=()=>{const cur=(ctx.store.get(KEY.p,{}).voice)||'female';box.innerHTML='<span class="kn-voice-label">发音</span><div class="kn-voice-seg mg-subnav-track is-minor" role="radiogroup" aria-label="发音">'+VOICES.map(([v,l])=>'<button type="button" role="radio" data-voice="'+v+'" aria-checked="'+(v===cur)+'">'+l+'</button>').join('')+'</div>'+(note?'<small class="kn-voice-note">清音、浊音播放母语者真人录音（来自 Wikimedia Commons）；拗音暂无真人录音，统一用 AI 合成</small>':'');
+ const draw=()=>{const cur=(ctx.store.get(KEY.p,{}).voice)||'female',w=voiceWords();box.innerHTML='<span class="kn-voice-label">'+w.label+'</span><div class="kn-voice-seg mg-subnav-track is-minor" role="radiogroup" aria-label="'+w.label+'">'+VOICES.map(([v])=>'<button type="button" role="radio" data-voice="'+v+'" aria-checked="'+(v===cur)+'">'+w[v]+'</button>').join('')+'</div>'+(note?'<small class="kn-voice-note">'+w.note+'</small>':'');
   box.querySelectorAll('[data-voice]').forEach(b=>b.onclick=()=>{const p=ctx.store.get(KEY.p,{});ctx.store.put(KEY.p,{...p,voice:b.dataset.voice});draw();ctx.speech.say(b.dataset.voice==='male'?'お':'あ');});};
  draw();return box;
 }
