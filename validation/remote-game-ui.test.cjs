@@ -130,7 +130,7 @@ test('storage browser: empty guide leads to the add form, breadcrumbs go back up
     assert.deepEqual(r.approvals,[false,true,false,true]);
     assert.deepEqual(r.source,['true','ok',true],'the saved connection is listed, selected and marked connected');
     assert.deepEqual(r.crumbs,[['Fixture NAS','BUTTON',false],['Games','SPAN',true]]);
-    // 2026-12-14 owner: shinnku's top folders (shinnku, galgame0) each had a 下载 button; a folder is opened, not downloaded
+    // 2026-12-14 owner: files-a's top folders (files-a, pub0) each had a 下载 button; a folder is opened, not downloaded
     assert.deepEqual(r.folderRow,[['folder',false]]);
     assert.deepEqual(r.kinds,[['archive',true,true],['program',true,true],['file',true,false]]);
     assert.match(r.meta,/3(\.00)? GiB · 2026[/.]11[/.]30|11\/30\/2026/);

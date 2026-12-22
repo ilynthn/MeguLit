@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 内置网文书源：syosetu（日文原文）+ linovelib（中文汉化），以及两边的作品配对和对照阅读。
-   设置：data/config/novel-web.json（开关）；手动配对：data/config/novel-web-pairs.json。代理沿用书源设置里的 HTTP 代理。 */
+/* 网文：syosetu（日文原文）＋配对来源（中文译文，由本机签名组件提供，site-code.cjs partner()），以及两边的作品配对和对照阅读。
+   没装提供配对来源的组件时只有日文原文和用户自己导入的译文。
+   设置：data/config/novel-web.json（开关）；手动配对：data/config/novel-web-pairs.json。代理沿用书架设置里的 HTTP 代理。 */
 const fs = require('node:fs');
 const path = require('node:path');
 const { createFetcher, RELAY, MIRRORS } = require('./fetch.cjs');
 const syosetu = require('./syosetu.cjs');
-const linovelib = require('./linovelib.cjs');
+const siteCode = require('../../site-code.cjs');
 const { coreTitle, rankWorks, matchChapters } = require('./match.cjs');
 /* 逐句对齐在工作线程里算（align-worker.cjs），服务进程不被一话的对齐卡住 */
 const aligner = require('./align-worker.cjs');
@@ -14,10 +15,12 @@ const { glossary } = require('./gloss.cjs');
 const { readTranslation } = require('../translation-import.cjs');
 const { simplify } = require('../forms.cjs');
 
-const BUILTIN = linovelib.origin ? ['syosetu','linovelib'] : ['syosetu'];
+/* the paired-translation source a local signed pack provides, or null: { id, origin, imageHost, SITE, create, bookIdOf, parsePage, verify } */
+const partner = () => siteCode.partner();
+const builtin = () => { const p = partner(); return p?.origin ? ['syosetu', p.id] : ['syosetu']; };
 const settingsFile = root => path.join(root, 'data', 'config', 'novel-web.json');
 const pairsFile = root => path.join(root, 'data', 'config', 'novel-web-pairs.json');
-/* 哔哩轻小说验证码通过后的会话 cookie（desktop/src/linovelib_verify.rs 交回）：放 cache，不进设置、日志和诊断 */
+/* 配对来源验证码通过后的会话 cookie（desktop/src/source_verify.rs 交回）：放 cache，不进设置、日志和诊断。按来源 id 存 */
 const sessionFile = root => path.join(root, 'cache', 'novel-web-session.json');
 /* 每一话的汉化能不能完整对上（alignChapter 的 perfect）：读过的话记在这里，作品页据此说这本书的汉化能不能用 */
 const verdictFile = root => path.join(root, 'cache', 'novel-web-align.json');
@@ -41,7 +44,7 @@ const importedToc = saved => ({ source: IMPORTED, id: IMPORTED, title: saved.tit
 
 /* 每一话开头的前 HEAD 段：拿来在整本导入的汉化里粗筛「哪几话像这一话」（用了哪些词在工作线程里算） */
 const HEAD = 40;
-/* 导入的汉化里哪一话是这一话。整本都在本机，可以拿正文比（哔哩轻小说那边每比一话都要取一次页面，只比得起目录上相邻的三话）：
+/* 导入的汉化里哪一话是这一话。整本都在本机，可以拿正文比（配对来源那边每比一话都要取一次页面，只比得起目录上相邻的三话）：
    用户手动配的照用；按话名配上的先看正文开头对不对得上，对得上就是它；
    对不上、或者话名没配上的，在整本里挑开头用词最像的几话比正文，有一话明显对得上才换过去；都对不上就留着话名配的那一话，交给逐句对齐去判定 */
 async function importedChapter(root, id, own, jaBlocks, request, candidates, signal) {
@@ -75,8 +78,9 @@ async function importedChapter(root, id, own, jaBlocks, request, candidates, sig
   return at(named);
 }
 const sessionCookie = root => {
-  const saved = readJson(sessionFile(root), {})?.linovelib;
-  return saved?.origin === linovelib.origin && typeof saved?.cookie === 'string' ? saved.cookie : '';
+  const p = partner();
+  const saved = p && readJson(sessionFile(root), {})?.[p.id];
+  return p && saved?.origin === p.origin && typeof saved?.cookie === 'string' ? saved.cookie : '';
 };
 
 function readJson(file, fallback) {
@@ -91,7 +95,7 @@ function writeJson(file, value) {
 function readSettings(root) {
   const saved = readJson(settingsFile(root), {});
   const enabled = {};
-  for (const id of BUILTIN) enabled[id] = saved?.enabled?.[id] !== false;
+  for (const id of builtin()) enabled[id] = saved?.enabled?.[id] !== false;
   return { enabled };
 }
 
@@ -109,7 +113,8 @@ function sources(root, options = {}) {
     fetcher = createFetcher({ root, proxy });
     fetchers.set(cacheKey, fetcher);
   }
-  return { syosetu: syosetu.create(fetcher), linovelib: linovelib.create(fetcher, { cookie: () => sessionCookie(root) }), fetcher, proxy };
+  const p = partner();
+  return { syosetu: syosetu.create(fetcher), partner: p ? p.create(fetcher, { cookie: () => sessionCookie(root) }) : null, fetcher, proxy };
 }
 
 const failure = error => ({ error: /^WEBNOVEL_[A-Z_]+$/.test(error?.message) ? error.message : 'WEBNOVEL_INTERNAL',
@@ -121,23 +126,25 @@ function routeList(root, proxy) {
     state: name === 'proxy' ? (proxy ? 'ready' : 'unset') : name === 'direct' ? 'ready'
       : name === 'relay' ? (RELAY.enabled ? 'ready' : 'not-deployed') : (MIRRORS.some(entry => entry.site === site) ? 'ready' : 'none-approved'),
   });
+  const p = partner();
   return {
     syosetu: syosetu.SITE.routes.map(name => describe(name, 'syosetu')),
-    linovelib: linovelib.SITE.routes.map(name => describe(name, 'linovelib')),
+    ...p && { [p.id]: p.SITE.routes.map(name => describe(name, p.id)) },
   };
 }
 
 function config(root, request) {
   if (request.operation === 'session') {
     const cookie = String(request.cookie ?? '');
-    if (request.source !== 'linovelib' || cookie.length > 8192 || /[\r\n]/.test(cookie)) throw Error('WEBNOVEL_BAD_ID');
-    writeJson(sessionFile(root), { linovelib: { cookie, origin:linovelib.origin, at: Date.now() } });
+    const p = partner();
+    if (!p || request.source !== p.id || cookie.length > 8192 || /[\r\n]/.test(cookie)) throw Error('WEBNOVEL_BAD_ID');
+    writeJson(sessionFile(root), { [p.id]: { cookie, origin:p.origin, at: Date.now() } });
     return { saved: true };
   }
   const current = readSettings(root);
   if (request.operation === 'save' && request.enabled && typeof request.enabled === 'object') {
-    for (const id of BUILTIN) if (typeof request.enabled[id] === 'boolean') current.enabled[id] = request.enabled[id];
-    /* the switch of a source no list provides right now stays in the file as it was, so it is still off when the source comes back */
+    for (const id of builtin()) if (typeof request.enabled[id] === 'boolean') current.enabled[id] = request.enabled[id];
+    /* the switch of a source no list or local component provides right now stays in the file as it was, so it is still off when it comes back */
     const saved = readJson(settingsFile(root), {});
     const plain = v => v !== null && typeof v === 'object' && !Array.isArray(v);
     const kept = plain(saved?.enabled) ? Object.fromEntries(Object.entries(saved.enabled).filter(([, on]) => typeof on === 'boolean')) : {};
@@ -146,7 +153,7 @@ function config(root, request) {
   const proxy = proxyOf(root);
   const routes = routeList(root, proxy);
   return {
-    sources: BUILTIN.map(id => ({ id, lang: id === 'syosetu' ? 'ja' : 'zh', origin: id === 'syosetu' ? 'https://syosetu.com/' : linovelib.origin + '/',
+    sources: builtin().map(id => ({ id, lang: id === 'syosetu' ? 'ja' : 'zh', origin: id === 'syosetu' ? 'https://syosetu.com/' : partner().origin + '/',
       enabled: current.enabled[id], routes: routes[id] })),
     proxy: Boolean(proxy),
   };
@@ -157,21 +164,21 @@ function readPairs(root) { return readJson(pairsFile(root), {}) || {}; }
 
 /* 找中文版：手动配过的优先；否则按作者作品页打分，够把握才自动选 */
 async function counterpart(root, src, work) {
-  /* 用户导入了自己的汉化：就用它，不去哔哩轻小说找 */
+  /* 用户导入了自己的汉化：就用它，不去配对来源找 */
   const own = importedBook(root, work.id);
   if (own) return { zh: importedToc(own), candidates: [], manual: true };
   const saved = readPairs(root)[pairKey(work.id)];
   if (saved?.zh === null) return { zh: null, candidates: [], manual: true };
-  if (saved?.zh) return { zh: await src.linovelib.toc(saved.zh), candidates: [], manual: true };
+  if (saved?.zh) return { zh: await src.partner.toc(saved.zh), candidates: [], manual: true };
   const authors = [...new Set([work.author, simplify(work.author)].map(name => String(name || '').replace(/[\s　]+/g, '')).filter(Boolean))];
   const found = [];
   for (const author of authors) {
-    for (const item of await src.linovelib.byAuthor(author)) if (!found.some(entry => entry.id === item.id)) found.push({ ...item, author });
+    for (const item of await src.partner.byAuthor(author)) if (!found.some(entry => entry.id === item.id)) found.push({ ...item, author });
     if (found.length) break;
   }
   const ranked = rankWorks(work, found);
   const best = ranked.find(item => item.match.sure);
-  return { zh: best ? await src.linovelib.toc(best.id) : null, candidates: ranked.slice(0, 8), manual: false };
+  return { zh: best ? await src.partner.toc(best.id) : null, candidates: ranked.slice(0, 8), manual: false };
 }
 
 /* 作品页（目录 + 中文版配对）的上一次结果：cache/novel-web-work/，读过的书点开就画，后台再刷新。
@@ -191,9 +198,11 @@ async function work(root, request, options) {
   if (!settings.enabled.syosetu) return { error: 'WEBNOVEL_SOURCE_DISABLED', source: 'syosetu' };
   const id = syosetu.ncodeOf(request.id);
   const saved = savedWork(root, id);
-  /* 哔哩轻小说关着、也没导入自己的汉化（#2064）：只读日文 */
-  const zhOn = settings.enabled.linovelib || Boolean(importedBook(root, id));
-  const zhOff = zhOn ? {} : { zhDisabled: true, zh: null, chapters: [], candidates: [] };
+  /* 配对来源关着（或没装）、也没导入自己的汉化（#2064）：只读日文 */
+  const zhOn = Boolean(settings.enabled[partner()?.id]) || Boolean(importedBook(root, id));
+  /* 存下来的记录里有当时配对来源的搜索地址；配对来源现在不在（组件没装），这个地址就不能再给界面，
+     否则界面照样画出「去配对来源搜」的按钮，点了却落到日文原站上 */
+  const zhOff = { ...(zhOn ? {} : { zhDisabled: true, zh: null, chapters: [], candidates: [] }), ...(partner()?.origin ? {} : { searchUrl: '' }) };
   if (request.pair === false) {
     /* 这本汉化能不能用（bookVerdict）按读过的话算，存下来之后又读过的话也要算进去：每次现算 */
     if (saved) return { ...saved, ...(saved.zh ? bookVerdict(root, id, saved.zh.id) : {}), ...zhOff, cached: true, refresh: true };
@@ -213,13 +222,13 @@ async function freshWork(root, request, options, saved, settings) {
   /* 找中文版只要书名和作者：目录第一页（上一次的结果、或刚取过的缓存）一到就开始，不等后面几页 */
   let head;
   try { head = saved?.ja || await src.syosetu.toc(request.id, { pages: 1 }); } catch (error) { return { ...failure(error), side: 'ja' }; }
-  const pairing = settings.enabled.linovelib || importedBook(root, head.id) ? counterpart(root, src, head).catch(error => ({ zhError: failure(error) })) : null;
+  const pairing = settings.enabled[partner()?.id] || importedBook(root, head.id) ? counterpart(root, src, head).catch(error => ({ zhError: failure(error) })) : null;
   let ja;
   try { ja = await src.syosetu.toc(request.id, { known: saved?.ja.chapters }); } catch (error) { return { ...failure(error), side: 'ja' }; }
   const result = { ja, zh: null, candidates: [], chapters: [], manual: false };
   if (!pairing) return { ...result, zhDisabled: true };
   Object.assign(result, await pairing);
-  result.searchUrl = linovelib.origin && src.linovelib.searchUrl(simplify(coreTitle(result.zh?.title || ja.title)));
+  result.searchUrl = partner()?.origin ? src.partner.searchUrl(simplify(coreTitle(result.zh?.title || ja.title))) : '';
   if (result.zh) {
     Object.assign(result, bookVerdict(root, ja.id, result.zh.id));
     const overrides = readPairs(root)[pairKey(ja.id)]?.chapters || {};
@@ -246,7 +255,7 @@ function pair(root, request) {
   const pairs = readPairs(root);
   const entry = pairs[pairKey(id)] || {};
   if ('zh' in request) {
-    const zh = request.zh === null ? null : request.zh === '' ? undefined : linovelib.bookIdOf(request.zh);
+    const zh = request.zh === null ? null : request.zh === '' ? undefined : (partner()?.bookIdOf(request.zh) || '');
     if (zh === '') throw Error('WEBNOVEL_BAD_ID');
     if (entry.zh !== zh) delete entry.chapters;
     entry.zh = zh;
@@ -287,7 +296,7 @@ function rememberVerdict(root, id, zh, chapterId, align) {
 }
 
 /* 一话对照：request { id, chapter, zh?, zhChapter?, zhIndex?, reader?, only?, tokens? }。
-   only: 'ja' 只给原文：阅读页先画原文，中文版（哔哩轻小说同站 3 秒一页，一话常要四五页）再用完整请求后补；
+   only: 'ja' 只给原文：阅读页先画原文，中文版（配对来源同站常是几秒一页，一话要好几页）再用完整请求后补；
    tokens: false 不分词（plain: true）：一话四五百段分词要 3～4 秒，先出带作者注音的原文，分好词的再换上。
    reader 是阅读页这一个实例的号：同一个阅读页又要了一话（翻到下一话、换了话），前一话还没算完的对齐就不要了——
    排着队的拿掉，正在算的停掉（align-worker.cjs）；阅读页关掉时发 novel_web_cancel。对齐的 30 秒时限只是最后的保护 */
@@ -328,7 +337,7 @@ async function chapterOnce(root, request, options) {
     const browser = [];
     try {
       if (candidates.length) {
-        const { chapters } = await src.linovelib.toc(request.zh);
+        const { chapters } = await src.partner.toc(request.zh);
         const ranked = [];
         let failed;
         for (const index of candidates) {
@@ -345,7 +354,7 @@ async function chapterOnce(root, request, options) {
           result.zhIndex = ranked[0].index;
         }
       } else {
-        const toc = Number.isInteger(request.zhIndex) && !request.zhChapter ? (await src.linovelib.toc(request.zh)).chapters : [];
+        const toc = Number.isInteger(request.zhIndex) && !request.zhChapter ? (await src.partner.toc(request.zh)).chapters : [];
         result.zh = await zhChapter(root, src, request.zh, request.zhChapter || '', { chapters: toc, index: request.zhIndex });
       }
       if (result.zh) needsBrowser(result.zh, request.zh, browser);
@@ -355,7 +364,7 @@ async function chapterOnce(root, request, options) {
       result.volumePictures = volume.pictures;
       if (volume.opening) result.plates = volume.pictures;
     }
-    /* 纯 HTTP 拿不全的章（正文被截断、插图块没给）：交给阅读页用隐藏 WebView 取整章（desktop/src/linovelib_verify.rs 的 page），
+    /* 纯 HTTP 拿不全的章（正文被截断、插图块没给）：交给阅读页用隐藏 WebView 取整章（desktop/src/source_verify.rs 的 page），
        取回来经 novel_web_zh_pages 存进按章缓存，下次直接读缓存 */
     if (browser.length) result.browser = browser;
   }
@@ -367,7 +376,7 @@ async function chapterOnce(root, request, options) {
   try {
     result.align = await aligner.alignChapter(ja.blocks, zhBlocks, { glosses, unfiltered: Boolean(result.zh?.unfiltered), signal: options?.signal });
   } catch (error) { return { ...failure(error), side: 'align' }; }
-  if (result.zh && request.zh) rememberVerdict(root, syosetu.ncodeOf(request.id), request.zh === IMPORTED ? IMPORTED : linovelib.bookIdOf(request.zh), request.chapter ?? '', result.align);
+  if (result.zh && request.zh) rememberVerdict(root, syosetu.ncodeOf(request.id), request.zh === IMPORTED ? IMPORTED : partner()?.bookIdOf(request.zh), request.chapter ?? '', result.align);
   /* 只要判定（check）：到这儿就够了 */
   if (request.verdict) return result;
   /* 日文段落的分词和注音走日报同一套（services/daily.cjs paragraphTokens），点读卡片也复用日报的 */
@@ -444,44 +453,48 @@ async function tokensOf(runtime, texts) {
 }
 
 /* 隐藏 WebView 取回的整章：按章存在 cache 里，30 天。
-   SHOWN：只收「页面上实际显示的段落」。哔哩轻小说的页面里混着藏起来不显示的重复段落（每页二十来段），
+   SHOWN：只收「页面上实际显示的段落」。配对来源的页面里可能混着藏起来不显示的重复段落，
    早先的缓存把它们也存进去了，对照里就成了重复、错位的汉化；没有这个记号的旧缓存不再用，重新取 */
 const BROWSER_TTL = 30 * 24 * 60 * 60e3;
 const SHOWN = 2;
-const browserFile = (root, book, cid) => path.join(root, 'cache', 'novel-web-browser', `linovelib-${book}-${cid}.json`);
+const browserFile = (root, source, book, cid) => path.join(root, 'cache', 'novel-web-browser', `${source}-${book}-${cid}.json`);
 function browserChapter(root, book, cid) {
-  const id = linovelib.bookIdOf(book);
+  const p = partner();
+  const id = p?.bookIdOf(book);
   if (!id || !/^\d{1,9}$/.test(String(cid))) return null;
-  const saved = readJson(browserFile(root, id, cid), null);
+  const saved = readJson(browserFile(root, p.id, id, cid), null);
   if (!saved || saved.v !== SHOWN || !Array.isArray(saved.blocks) || Date.now() - saved.at > BROWSER_TTL) return null;
-  return { title: saved.title || '', blocks: saved.blocks, url: `${linovelib.origin}/novel/${id}/${cid}.html`, route: 'browser',
+  return { title: saved.title || '', blocks: saved.blocks, url: p.chapterUrl(id, cid), route: 'browser',
     complete: saved.complete !== false, imagesHidden: false, id: String(cid), browser: true };
 }
 /* 汉化的一章：有整章缓存（隐藏 WebView 取回、筛过的）就用缓存，没有走 HTTP */
 async function zhChapter(root, src, book, cid, options) {
-  if (!cid) cid = await src.linovelib.resolve(book, options.chapters, options.index);
-  return browserChapter(root, book, cid) || src.linovelib.chapter(book, cid);
+  if (!cid) cid = await src.partner.resolve(book, options.chapters, options.index);
+  return browserChapter(root, book, cid) || src.partner.chapter(book, cid);
 }
 /* HTTP 拿到的不够用的章要隐藏 WebView 重取：正文被截断、插图块没给，或者正文没筛过（可能混着不显示的重复段落） */
 function needsBrowser(zh, book, list) {
   if (zh.browser || (zh.complete && !zh.imagesHidden && !zh.unfiltered)) return;
-  list.push({ zh: linovelib.bookIdOf(book), chapter: zh.id, url: zh.url, viaProxy: zh.route === 'proxy' });
+  const p = partner(), id = p.bookIdOf(book);
+  /* next：同一章下一页链接的正则（第一组是地址），阅读页一页一页取时用 */
+  list.push({ zh: id, chapter: zh.id, url: zh.url, viaProxy: zh.route === 'proxy', next: p.nextPage?.(id, zh.id) || '' });
 }
 
-/* 隐藏 WebView 取回的各页 HTML：用同一个解析器解析，整章存进缓存。只收哔哩轻小说的章节页结构 */
+/* 隐藏 WebView 取回的各页 HTML：用配对来源自己的解析器解析，整章存进缓存 */
 function savePages(root, request) {
-  const book = linovelib.bookIdOf(request.zh);
+  const p = partner();
+  const book = p?.bookIdOf(request.zh);
   const cid = String(request.chapter || '');
   const pages = Array.isArray(request.pages) ? request.pages.slice(0, 12).map(String) : [];
   if (!book || !/^\d{1,9}$/.test(cid) || !pages.length || pages.some(html => html.length > 2e6)) throw Error('WEBNOVEL_BAD_ID');
   let parsed;
-  try { parsed = pages.map(html => linovelib.parsePage(html, book, cid)); } catch { throw Error('WEBNOVEL_RESPONSE'); }
-  /* 桌面端交来的必须是筛过的页面：只留显示出来的段落（desktop/src/linovelib_verify.rs 的 READ_PAGE 打上记号） */
+  try { parsed = pages.map(html => p.parsePage(html, book, cid)); } catch { throw Error('WEBNOVEL_RESPONSE'); }
+  /* 桌面端交来的必须是筛过的页面：只留显示出来的段落（desktop/src/source_verify.rs 的 READ_PAGE 打上记号） */
   if (!parsed.every(page => page.shown)) throw Error('WEBNOVEL_RESPONSE');
   const blocks = parsed.flatMap(page => page.blocks);
   if (!blocks.length) throw Error('WEBNOVEL_RESPONSE');
   const complete = parsed.every(page => !page.truncated);
-  writeJson(browserFile(root, book, cid), { v: SHOWN, at: Date.now(), title: parsed[0].title, blocks, complete });
+  writeJson(browserFile(root, p.id, book, cid), { v: SHOWN, at: Date.now(), title: parsed[0].title, blocks, complete });
   return { saved: true, complete, paragraphs: blocks.filter(block => block.t === 'p').length, images: blocks.filter(block => block.t === 'img').length };
 }
 
@@ -490,7 +503,7 @@ async function volumePlates(root, src, book, chapterId, browser, index) {
   const pictures = new Set();
   let opening = false;
   try {
-    const { chapters } = await src.linovelib.toc(book);
+    const { chapters } = await src.partner.toc(book);
     const at = Number.isInteger(index) ? index : chapters.findIndex(chapter => chapter.id === chapterId);
     if (!chapters[at]) return { pictures: [], opening };
     let first = at;
@@ -506,7 +519,7 @@ async function volumePlates(root, src, book, chapterId, browser, index) {
   return { pictures: [...pictures], opening };
 }
 
-/* 插图图片：只取两个书源和它们的图床，带上书源页面作 Referer；落盘缓存（抓取层的缓存，90 天），同一张图不重复下载 */
+/* 插图图片：只取原文来源、配对来源和它们的图床，带上来源页面作 Referer；落盘缓存（抓取层的缓存，90 天），同一张图不重复下载 */
 const IMAGE_HOSTS = /^https:\/\/(?:[a-z0-9-]+\.)*(?:mitemin\.net|syosetu\.com)\//i;
 const IMAGE_SITE = { id: 'webnovel-image', routes: ['direct', 'proxy'], gap: 300 };
 const IMAGE_TTL = 90 * 24 * 60 * 60e3;
@@ -520,12 +533,12 @@ function imageMime(bytes) {
 async function image(root, request, options) {
   const url = String(request.url || '');
   if (!IMAGE_HOSTS.test(url)) {
-    const u=URL.canParse(url) && new URL(url), h=linovelib.imageHost;
-    if (!u || u.username || u.password || u.protocol!=='https:' || u.port ||
-        !(u.origin===linovelib.origin || (h && (u.hostname===h || u.hostname.endsWith('.'+h))))) throw Error('URL_NOT_ALLOWED');
+    const u=URL.canParse(url) && new URL(url), p=partner(), h=p?.imageHost;
+    if (!u || !p?.origin || u.username || u.password || u.protocol!=='https:' || u.port ||
+        !(u.origin===p.origin || (h && (u.hostname===h || u.hostname.endsWith('.'+h))))) throw Error('URL_NOT_ALLOWED');
   }
   const { fetcher } = sources(root, options);
-  const referer = /(?:^|\.)(?:mitemin\.net|syosetu\.com)$/i.test(new URL(url).hostname) ? 'https://ncode.syosetu.com/' : linovelib.origin + '/';
+  const referer = /(?:^|\.)(?:mitemin\.net|syosetu\.com)$/i.test(new URL(url).hostname) ? 'https://ncode.syosetu.com/' : partner().origin + '/';
   try {
     const { body, cached } = await fetcher.get(url, {
       site: IMAGE_SITE, ttl: IMAGE_TTL, encoding: 'base64', headers: { Referer: referer, Accept: 'image/avif,image/webp,image/*,*/*;q=0.8' },
@@ -544,24 +557,33 @@ function open(request, root) {
   return require('../pages.cjs').open(root, url, request.locale);
 }
 
+/* 桌面端验证码后备窗口和整章读取（desktop/src/source_verify.rs）要的规则：配对来源的根地址、profile 名和页面选择器。
+   桌面端不写任何来源的信息，每次都来这里要；没有配对来源时回 WEBNOVEL_SOURCE_DISABLED */
+function verifyRules() {
+  const p = partner();
+  if (!p?.origin || !p.verify) return { error: 'WEBNOVEL_SOURCE_DISABLED' };
+  return { origin: p.origin + '/', profile: p.verify.profile, title: p.verify.title, captcha: p.verify.captcha, page: p.verify.page };
+}
+
 async function test(root, request, options) {
   const src = sources(root, options);
-  const id = BUILTIN.includes(request.source) ? request.source : 'syosetu';
-  try { return { source: id, ...(await src[id].test()) }; }
+  const id = builtin().includes(request.source) ? request.source : 'syosetu';
+  try { return { source: id, ...(await (id === 'syosetu' ? src.syosetu : src.partner).test()) }; }
   catch (error) { return { source: id, ok: false, ...failure(error) }; }
 }
 
 async function search(root, request, options) {
-  const source = request.source === 'linovelib' ? 'linovelib' : 'syosetu';
+  const p = partner();
+  const source = p && request.source === p.id ? p.id : 'syosetu';
   if (!readSettings(root).enabled[source]) return { error: 'WEBNOVEL_SOURCE_DISABLED', items: [] };
   const src = sources(root, options);
-  if (source === 'linovelib') {
+  if (source !== 'syosetu') {
     const keyword = String(request.keyword || '').trim();
     if (!keyword) return { items: [] };
-    const searchUrl = src.linovelib.searchUrl(keyword);
-    /* native:true：书架自己列结果（配对面板的「在哔哩轻小说搜」）；要验证码时回 WEBNOVEL_CHALLENGE，书架弹验证码小窗后重搜 */
+    const searchUrl = src.partner.searchUrl(keyword);
+    /* native:true：书架自己列结果（配对面板里在配对来源搜）；要验证码时回 WEBNOVEL_CHALLENGE，书架弹验证码小窗后重搜 */
     if (!request.native) return { items: [], searchUrl };
-    try { return { items: (await src.linovelib.search(keyword)).slice(0, 30), searchUrl }; }
+    try { return { items: (await src.partner.search(keyword)).slice(0, 30), searchUrl }; }
     catch (error) { return { items: [], searchUrl, ...failure(error) }; }
   }
   try {
@@ -581,4 +603,4 @@ async function shelfEntry(root, request, options) {
     intro: listed.find(item => item.id === toc.id)?.intro || '', chapters: toc.chapters };
 }
 
-module.exports = { shelfEntry, config, work, pair, chapter, cancel, image, savePages, importTranslation, removeTranslation, check, test, search, open, readSettings, sources, IMAGE_HOSTS };
+module.exports = { verifyRules, shelfEntry, config, work, pair, chapter, cancel, image, savePages, importTranslation, removeTranslation, check, test, search, open, readSettings, sources, IMAGE_HOSTS };

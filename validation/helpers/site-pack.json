@@ -3,7 +3,7 @@
   "name": "test pack",
   "sites": [
     {
-      "id": "shinnku",
+      "id": "files-a",
       "name": {
         "zh": "甲站",
         "en": "Site A",
@@ -15,7 +15,7 @@
       ]
     },
     {
-      "id": "touchgal",
+      "id": "board-b",
       "name": "Site B",
       "group": "galgame",
       "hosts": [
@@ -26,7 +26,7 @@
       ]
     },
     {
-      "id": "kungal",
+      "id": "board-c",
       "name": {
         "zh": "乙站",
         "en": "Site C",
@@ -39,7 +39,7 @@
       ]
     },
     {
-      "id": "2dfan",
+      "id": "review-r",
       "name": "Site R",
       "group": "galgame",
       "hosts": [
@@ -47,7 +47,7 @@
       ]
     },
     {
-      "id": "moyu",
+      "id": "files-d",
       "name": "Site D",
       "group": "galgame",
       "hosts": [
@@ -55,7 +55,7 @@
       ]
     },
     {
-      "id": "otoame",
+      "id": "board-e",
       "name": "Site E",
       "group": "otome",
       "hosts": [
@@ -65,16 +65,16 @@
   ],
   "indexes": [
     {
-      "id": "shinnku",
+      "id": "files-a",
       "root": "/files",
       "directories": [
-        "shinnku/0/win",
-        "shinnku/zd",
-        "shinnku/0/apk",
-        "shinnku/0/ons",
-        "shinnku/0/krkr",
-        "shinnku/0/tools",
-        "galgame0"
+        "files-a/0/win",
+        "files-a/zd",
+        "files-a/0/apk",
+        "files-a/0/ons",
+        "files-a/0/krkr",
+        "files-a/0/tools",
+        "pub0"
       ],
       "listing": {
         "field": "inode",
@@ -86,13 +86,13 @@
         "query": "q",
         "field": "answer",
         "paths": {
-          "合集系列/浮士德galgame游戏合集/": "galgame0/",
-          "0/": "shinnku/0/",
-          "zd/": "shinnku/zd/"
+          "合集系列/浮士德galgame游戏合集/": "pub0/",
+          "0/": "files-a/0/",
+          "zd/": "files-a/zd/"
         }
       },
       "signed": {
-        "galgame0/": {
+        "pub0/": {
           "route": "/api/r2/download-url/",
           "hosts": [
             "backblazeb2.com"
@@ -101,7 +101,7 @@
       },
       "intervalMs": 1000,
       "downloads": {
-        "shinnku/": "https://zd.files-a-cdn.invalid/file/shinnku/"
+        "files-a/": "https://zd.files-a-cdn.invalid/file/files-a/"
       },
       "hosts": [
         "www.files-a.invalid",
@@ -109,7 +109,7 @@
       ]
     },
     {
-      "id": "moyu",
+      "id": "files-d",
       "root": "/resource",
       "listing": {
         "storage": "s3"
@@ -127,7 +127,7 @@
       "intervalMs": 1000,
       "cover": "https://image.board-c.cover-d.invalid/",
       "downloads": {
-        "prefix": "https://dl.cdn-d.invalid/moyu/"
+        "prefix": "https://dl.cdn-d.invalid/files-d/"
       },
       "hosts": [
         "www.files-d.invalid",
@@ -135,9 +135,9 @@
       ]
     },
     {
-      "id": "touchgal",
+      "id": "board-b",
       "driver": "browser",
-      "rules": "kun-next",
+      "rules": "board-next",
       "hosts": [
         "www.board-b.invalid",
         "board-b.invalid",
@@ -148,9 +148,9 @@
       ]
     },
     {
-      "id": "kungal",
+      "id": "board-c",
       "driver": "browser",
-      "rules": "kungal",
+      "rules": "board-c",
       "hosts": [
         "www.board-c.invalid",
         "board-c.invalid",
@@ -159,9 +159,9 @@
       ]
     },
     {
-      "id": "otoame",
+      "id": "board-e",
       "driver": "browser",
-      "rules": "kun-next",
+      "rules": "board-next",
       "overrides": {
         "list": "/otomegame"
       },
@@ -174,7 +174,7 @@
   ],
   "books": [
     {
-      "id": "linovelib",
+      "id": "novels-a",
       "kind": "novel",
       "language": "zh",
       "format": "epub",
@@ -183,7 +183,7 @@
       "name": "Novels A"
     },
     {
-      "id": "mojimoon",
+      "id": "epub-b",
       "kind": "novel",
       "language": "zh",
       "files": "https://archive.invalid/volumes/",
@@ -193,7 +193,7 @@
       "name": "EPUB B"
     },
     {
-      "id": "haodoo",
+      "id": "texts-c",
       "kind": "novel",
       "language": "zh",
       "sections": [
@@ -211,7 +211,7 @@
       "name": "Texts C"
     },
     {
-      "id": "novelia",
+      "id": "mt-d",
       "kind": "novel",
       "language": "zh",
       "machine": true,
@@ -219,7 +219,7 @@
       "name": "MT D"
     },
     {
-      "id": "mangadex",
+      "id": "comics-a",
       "kind": "comic",
       "languages": [
         "ja",
@@ -230,7 +230,7 @@
       "name": "Comics A"
     },
     {
-      "id": "rawkuma",
+      "id": "comics-b",
       "kind": "comic",
       "language": "ja",
       "images": "cdn.comics-b-cdn.invalid",
@@ -239,7 +239,7 @@
       "name": "Comics B"
     },
     {
-      "id": "mangacopy",
+      "id": "comics-c",
       "kind": "comic",
       "language": "zh",
       "images": "img-c.invalid",
@@ -248,7 +248,7 @@
       "name": "Comics C"
     },
     {
-      "id": "baozimh",
+      "id": "comics-d",
       "kind": "comic",
       "language": "zh",
       "reader": "https://www.reader-d.invalid/",
@@ -258,7 +258,7 @@
       "name": "Comics D"
     },
     {
-      "id": "bestdori",
+      "id": "comics-e",
       "kind": "comic",
       "languages": [
         "ja",
@@ -269,7 +269,7 @@
     }
   ],
   "rules": {
-    "kun-next": {
+    "board-next": {
       "work": "^/([0-9a-f]{8})$",
       "id": "^[0-9a-f]{8}$",
       "title": "h2,h3,h4",
@@ -292,7 +292,7 @@
         "translated": "简体中文|繁體中文|繁体中文|汉化|官中|机翻"
       }
     },
-    "kungal": {
+    "board-c": {
       "work": "^/galgame/(\\d+)$",
       "id": "^\\d+$",
       "title": "h2",

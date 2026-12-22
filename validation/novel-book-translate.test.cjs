@@ -50,7 +50,7 @@ test('来源规则：能完美对齐的汉化优先；否则用户配置的 API�
  assert.equal(chooseSource({human:false,api:true,japanese:false}).source,'google','英文书等自动时不送付费 API，照旧免费机翻');
  assert.equal(chooseSource({human:true,api:true,japanese:false}).source,'edition');
  assert.equal(humanAligned({available:true,complete:true,stats:{missing:3,extra:0}}),false,'有「无对应汉化」的段落：对不齐');
- assert.equal(humanAligned({available:true,complete:false}),false,'哔哩只给了前几段：对不齐');
+ assert.equal(humanAligned({available:true,complete:false}),false,'配对来源只给了前几段：对不齐');
  assert.equal(humanAligned({available:true,perfect:false}),false,'对齐那边给了 perfect 时以它为准');
  assert.equal(humanAligned({available:false}),false);
 });

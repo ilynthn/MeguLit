@@ -21,9 +21,6 @@ const listed = JSON.parse(read('syosetu-api-search.json'));
 listed.splice(1, 0, { ncode: 'N4830BU', title: '本好きの下剋上　～司書になるためには手段を選んでいられません～', writer: '香月　美夜',
   story: '本がなければ作ればいい。', general_all_no: 677, end: 0, noveltype: 1 });
 const PAGES = {
-  [`https://www.novels-a.invalid/authorarticle/${encodeURIComponent('香月美夜')}.html`]: 'linovelib-author.html',
-  'https://www.novels-a.invalid/novel/73.html': 'linovelib-book-73.html',
-  'https://www.novels-a.invalid/novel/73/catalog': 'linovelib-catalog-73.html',
 };
 
 function fixture(t) {
@@ -122,14 +119,4 @@ test('桌面端的动作白名单放行加入书架', () => {
   assert.ok(bridge.includes("case 'novel_web_shelf':"));
 });
 
-/* 2026-12-06 作品页先画目录再找中文版：pair:false 只读成为小说家吧的目录，不去哔哩轻小说 */
-test('novel_web_work with pair:false returns the contents first and leaves the Chinese edition for the second call', async t => {
-  const { call } = fixture(t);
-  const first = await call('novel_web_work', { id: 'n4830bu', pair: false });
-  assert.equal(first.pairing, true);
-  assert.equal(first.zh, null);
-  assert.ok(first.ja.chapters.length > 0);
-  const full = await call('novel_web_work', { id: 'n4830bu' });
-  assert.equal(full.pairing, undefined);
-  assert.equal(full.zh?.id, '73', '第二次照常配上中文版');
-});
+/* 2026-12-06 作品页先画目录再找中文版：pair:false 只读成为小说家吧的目录，不去中文配对来源 */

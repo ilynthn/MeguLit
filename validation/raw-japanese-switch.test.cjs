@@ -35,13 +35,13 @@ function setup(t, { consent = true, rows } = {}) {
     '[031226][Nitro+] 沙耶の唄 (中文).zip':zip({ '0.txt':cn }) };
   const searches = [], transfers = [];
   const site = rows || [
-    { path:'/galgame0/2/2003年12月/[031226][Nitro+] 沙耶の唄.zip', tags:[{ kind:'raw' },{ text:'生肉硬盘集合' }] },
-    { path:'/shinnku/zd/0001-0500/沙耶之歌 汉化.zip', tags:[{ kind:'translated' },{ text:'新win汉化' }] },
-    { path:'/galgame0/2/[031226][Nitro+] 沙耶の唄.part1.rar', tags:[{ kind:'raw' },{ text:'生肉硬盘集合' }] }];
+    { path:'/pub0/2/2003年12月/[031226][Nitro+] 沙耶の唄.zip', tags:[{ kind:'raw' },{ text:'生肉硬盘集合' }] },
+    { path:'/files-a/zd/0001-0500/沙耶之歌 汉化.zip', tags:[{ kind:'translated' },{ text:'新win汉化' }] },
+    { path:'/pub0/2/[031226][Nitro+] 沙耶の唄.part1.rar', tags:[{ kind:'raw' },{ text:'生肉硬盘集合' }] }];
   t.mock.method(providers, 'provider', async config => {
-    if (!/files-a/.test(config.address)) return { site:'moyu', patch:true, async *search() { throw Error('a patch site is not searched'); } };
+    if (!/files-a/.test(config.address)) return { site:'files-d', patch:true, async *search() { throw Error('a patch site is not searched'); } };
     const item = r => ({ path:r.path, name:r.path.slice(r.path.lastIndexOf('/') + 1), dir:false, size:archives[r.path.slice(r.path.lastIndexOf('/') + 1)]?.length ?? 1, tags:r.tags });
-    return { site:'shinnku', singleFile:true, urlFor:key => 'https://www.files-a.invalid/files' + key,
+    return { site:'files-a', singleFile:true, urlFor:key => 'https://www.files-a.invalid/files' + key,
       async *search(parent, query) { searches.push(query); for (const r of site) if (r.path.includes(query)) yield item(r); },
       async *list(folder) { for (const r of site) if (path.posix.dirname(r.path) === folder) yield item(r); },
       async file(r) {
@@ -95,7 +95,7 @@ test('a sure absence finds the raw release on the download sites, then download,
 
 test('a download that fails the check says why and leaves neither the archive nor its unpacked copy behind', async t => {
   /* the site files a Chinese build under 生肉: the check after the download finds no Japanese script */
-  const s = setup(t, { rows:[{ path:'/galgame0/2/[031226][Nitro+] 沙耶の唄 (中文).zip', tags:[{ kind:'raw' },{ text:'生肉硬盘集合' }] }] });
+  const s = setup(t, { rows:[{ path:'/pub0/2/[031226][Nitro+] 沙耶の唄 (中文).zip', tags:[{ kind:'raw' },{ text:'生肉硬盘集合' }] }] });
   const found = await s.invoke('find', { sites:true });
   await s.invoke('start', { candidateId:found.selectedId }); await s.jobs.jobs.get('1').running;
   const failed = await s.invoke('status');
@@ -118,7 +118,7 @@ test('the same holds for any source: a catalog download that fails the check is 
 });
 
 test('nothing raw on the sites, or no third-party consent: the sites line says so and nothing is downloaded', async t => {
-  const none = setup(t, { rows:[{ path:'/shinnku/zd/0001-0500/沙耶之歌 汉化.zip', tags:[{ kind:'translated' },{ text:'新win汉化' }] }] });
+  const none = setup(t, { rows:[{ path:'/files-a/zd/0001-0500/沙耶之歌 汉化.zip', tags:[{ kind:'translated' },{ text:'新win汉化' }] }] });
   const empty = await none.invoke('find', { sites:true });
   assert.deepEqual(empty.candidates, []);
   assert.deepEqual(empty.sources.find(x => x.source === 'sites'), { source:'sites', count:0, reasonCode:'no_match' });

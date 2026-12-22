@@ -4,7 +4,7 @@
    页面按 sources() 列出的来源各发一次 search()，先到先显示；这里只负责把各来源已有的搜索结果
    整理成同一个形状，不另写搜索：
    - 本地：library.shelf()
-   - 成为小说家吧：webnovel.search()；哔哩轻小说只在导入时配对中文，不单独作为结果来源
+   - 成为小说家吧：webnovel.search()；配对来源只在阅读时配对中文，不单独作为结果来源
    - 图书目录（Bangumi）：source/catalogs.cjs，只有书目，点了以后到现有书源找正文（discover-import.cjs）
    - 自定义书源：source/book-site.cjs
    - 我的书库（OPDS / Komga / LANraragi）：hosted/index.cjs
@@ -222,13 +222,15 @@ async function searchSpelling(search, word, spelling) {
 
 async function webSearch(request, ctx) {
   const keyword = clip(request.keyword, 160);
-  const alias = request.source === 'linovelib' || request.ranking ? '' : await originalOf(keyword, ctx);
+  // the paired-translation source (a local signed pack) is searched by its own Chinese titles, not by the Japanese original
+  const paired = Boolean(request.source) && request.source === require('../site-code.cjs').partner()?.id;
+  const alias = paired || request.ranking ? '' : await originalOf(keyword, ctx);
   const search = word => webnovel.search(ctx.root, { ...request, keyword: word }, ctx.web);
   const spelling = !alias && !request.ranking && request.source === 'syosetu' && aliases.zeroTitleForms(keyword)[0];
   let result = await searchSpelling(search, alias || keyword, spelling);
   if (alias && !result.error && !result.items.length) result = await search(keyword);
   if (alias) result.alias = alias;
-  if (keyword && !request.ranking && !request.order && request.source !== 'linovelib') {
+  if (keyword && !request.ranking && !request.order && !paired) {
     result.items = result.items.map(item => annotate({ ...item, detail: item.intro }, [keyword, alias, spelling].filter(Boolean))).sort(compare);
   }
   if (result.error) result.reason = reasonOf(result, ctx.runtime);

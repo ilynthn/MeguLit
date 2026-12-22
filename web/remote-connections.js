@@ -39,7 +39,7 @@ const words = {
 export const connectionWords = locale => words[locale] || words.zh;
 const actions = { books:'novel_hosted_library', games:'remote_game_library' };
 export const protocols = { books:{ opds:'OPDS', komga:'Komga', lanraragi:'LANraragi' },
-  games:{ alist:'AList / OpenList', webdav:'WebDAV', smb:'SMB', 'http-index':'HTTP', website:'Website', searchgal:'SearchGal' } };
+  games:{ alist:'AList / OpenList', webdav:'WebDAV', smb:'SMB', 'http-index':'HTTP', website:'Website', searchgal:'Combined search' } };
 const examples = { alist:'http://192.168.1.10:5244', webdav:'http://192.168.1.10:5005', smb:'\\\\NAS\\Games', 'http-index':'https://example.com/games/',
   opds:'https://books.example.com/opds', komga:'https://komga.example.com', lanraragi:'http://192.168.1.10:3000' };
 const blurbs = { alist:'alist', webdav:'webdav', smb:'smb', 'http-index':'httpIndex', opds:'opds', komga:'komga', lanraragi:'lanraragi' };
@@ -55,9 +55,9 @@ const shapes = {
 };
 export const protocolIcon = protocol => svg(shapes[['site-index','website','searchgal'].includes(protocol) ? 'http-index' : protocol] || shapes.webdav);
 const siteLabels = {
-  zh:['网站','在内置窗口打开自己填写的网址','聚合搜索','使用自己配置的 SearchGal 服务搜索，搜索词会发送给该服务','已有聚合搜索连接，请在管理连接中移除后再更换','保存为网站','可以把这个地址保存为网站'],
-  ja:['ウェブサイト','入力したページを内蔵ブラウザーで開く','横断検索','指定した SearchGal サービスに検索語を送信します','接続の管理で既存の横断検索を削除してから追加してください','サイトとして保存','サイトとして保存できます'],
-  en:['Website','Open a page in the built-in browser','Combined search','Send searches to your own SearchGal service','Remove your previous search service in Manage connections first','Save as website','You can save this address as a website']
+  zh:['网站','在内置窗口打开自己填写的网址','聚合搜索','使用自己配置的聚合搜索服务搜索，搜索词会发送给该服务','已有聚合搜索连接，请在管理连接中移除后再更换','保存为网站','可以把这个地址保存为网站'],
+  ja:['ウェブサイト','入力したページを内蔵ブラウザーで開く','横断検索','指定した横断検索サービスに検索語を送信します','接続の管理で既存の横断検索を削除してから追加してください','サイトとして保存','サイトとして保存できます'],
+  en:['Website','Open a page in the built-in browser','Combined search','Send searches to your own combined search service','Remove your previous search service in Manage connections first','Save as website','You can save this address as a website']
 };
 const siteText = locale => siteLabels[locale] || siteLabels.zh;
 export const protocolName = (group, protocol, locale) => protocol === 'website' ? siteText(locale)[0] : protocol === 'searchgal' ? siteText(locale)[2] : protocol === 'http-index' ? connectionWords(locale).index : protocol === 'site-index' ? connectionWords(locale).siteIndexName : protocols[group]?.[protocol] || protocol;

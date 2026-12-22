@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /* 作品来源清单的唯一归属：内置的正版商店（remote-games/download-sites.json）＋本地扩展清单（site-packs.cjs）＋用户在
-   游戏库里导入的本机配置（data/config/reader-sources.json）。合并结果 current 是所有使用方读的那一份；没有任何扩展清单时，
+   游戏库里导入的本机配置（data/config/reader-sources.json）。各来源的读取代码来自本机签名组件（site-code.cjs，结果在 current.code，
+   组件的问题并入 packProblems），扩展清单里入口要带哪些字段也由它的读取器决定。合并结果 current 是所有使用方读的那一份；没有任何扩展清单时，
    只有内置商店、没有可浏览的站、没有小说漫画来源、不配置聚合搜索。 */
 const fs = require('node:fs');
 const path = require('node:path');
 const sitePacks = require('./site-packs.cjs');
+const siteCode = require('./site-code.cjs');
 const stores = require('./remote-games/download-sites.json').sites;
 const file = root => path.join(root, 'data', 'config', 'reader-sources.json');
 function check(condition) { if (!condition) throw Error('HOSTED_FORMAT'); }
@@ -84,8 +86,9 @@ function parse(input, templates = current, problems = null) {
 }
 /* built-in stores, then each pack in turn (an id an earlier pack already used is skipped), then the local configuration,
    whose entries replace the pack entries of the same id */
-function compose({ packs = [], local = null, problems = [] } = {}) {
-  const out = { sites:[...stores], indexes:[], books:[], rules:{}, search:'', packs:packs.map(p => p.file || p.name || ''), packProblems:problems, configProblems:[], configUnread:false };
+function compose({ packs = [], local = null, problems = [], code = null } = {}) {
+  const out = { sites:[...stores], indexes:[], books:[], rules:{}, search:'', packs:packs.map(p => p.file || p.name || ''),
+    packProblems:[...problems, ...(code?.problems || [])], configProblems:[], configUnread:false, code };
   const add = (rows, more) => { for (const row of more || []) if (!rows.some(r => r.id === row.id)) rows.push(row); };
   /* a rule name belongs to its pack: two packs may use the same name for different rules, so each is filed under its pack */
   for (const [n, pack] of packs.entries()) {
@@ -111,16 +114,19 @@ function compose({ packs = [], local = null, problems = [] } = {}) {
   return { ...out, sites:ownSites ? replace(out.sites.filter(s => !stores.some(b => b.id === s.id)), mine.sites) : out.sites,
     indexes:replace(out.indexes, mine.indexes), books:replace(out.books, mine.books), search:mine.search || out.search, configProblems };
 }
-function read(root) {
-  const { packs, problems } = sitePacks.read(root);
+/* options.keys: the signing keys site-code.cjs trusts (tests pass their own). options.code: the components already loaded,
+   to read the lists again without running the components' code a second time. */
+function read(root, options) {
+  const code = options?.code || siteCode.read(root, options), { packs, problems } = sitePacks.read(root, code);
   let local = null, unreadable = false;
   try { local = JSON.parse(fs.readFileSync(file(root),'utf8')); } catch (error) { unreadable = error.code !== 'ENOENT'; }
-  const out = compose({ packs, local, problems });
+  const out = compose({ packs, local, problems, code });
   return unreadable ? { ...out, configUnread:true } : out;
 }
 function save(root, text) {
   check(typeof text==='string' && Buffer.byteLength(text) <= 128*1024);
-  try { parse(JSON.parse(text), read(root)); } catch { throw Error('HOSTED_FORMAT'); }
+  /* checked against the lists as they are now and the components this run already loaded: saving runs no component code */
+  try { parse(JSON.parse(text), read(root, { code: current.code })); } catch { throw Error('HOSTED_FORMAT'); }
   const dest=file(root);
   fs.mkdirSync(path.dirname(dest),{recursive:true});
   fs.writeFileSync(dest+'.tmp',text,{mode:0o600});

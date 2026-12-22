@@ -1,0 +1,10 @@
+{
+  "note": "Key s1 signs local site-code components (services/site-code.cjs) and nothing else; adapt components have their own key list. Its private key stays on the maintainer signing PC, never in the repository.",
+  "keys": [
+    {
+      "id": "s1",
+      "alg": "ed25519",
+      "publicKey": "MCowBQYDK2VwAyEA8w83XUxK6eCrMGXhIyfZaF3ENmtCXaUFrm06BqiHeJk="
+    }
+  ]
+}

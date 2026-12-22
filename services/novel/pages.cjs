@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 书架打开网页的唯一出口（2026-12-15 店主：书架的网页也做成 shinnku 那样直接浏览，不跳系统浏览器，也不让人觉得 MeguLit 里单开了
+/* 书架打开网页的唯一出口（2026-12-15 店主：书架的网页也做成游戏库目录那样直接浏览，不跳系统浏览器，也不让人觉得 MeguLit 里单开了
    个浏览器）。书源书页、目录结果、书籍资料里的来源链接、网页书源的书都经这里：
    - read：后台浏览器会话（services/browser/site-browser.cjs，配置目录 cache/novel-pages）打开网页，readable.cjs 读成正文 / 目录 /
      上一页下一页，书架用自己的界面画（web/novel-page-view.js）。成为小说家吧的作品页不读网页，交给书架自己的网文阅读器；

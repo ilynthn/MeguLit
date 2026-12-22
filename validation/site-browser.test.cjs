@@ -2,7 +2,7 @@
 'use strict';
 require('./helpers/source-fixture.cjs');
 /* 2026-12-14 店主：「为啥点了乙女之后跳转到外部浏览器了」。常用下载站和聚合搜索的网页一律在 MeguLit 自己的窗口里打开（无地址栏的
-   app 窗口，标题写站名），从不交给系统浏览器；能按规则读的站（作品来源清单里的规则）像 shinnku 一样在游戏库里逐级浏览，下载时由
+   app 窗口，标题写站名），从不交给系统浏览器；能按规则读的站（作品来源清单里的规则）像 files-a 一样在游戏库里逐级浏览，下载时由
    MeguLit 接管窗口里的下载、解压入库。
    第一部分用一个假 Chromium（走 CDP 管道）代替真浏览器，断言点按钮后谁被启动了；第二部分用真 Edge（无头）读一个本机的
    kun 系假站点，从列表一路走到下载解压。 */
@@ -29,10 +29,10 @@ function service(t) {
   return { games, edge, spawned };
 }
 
-test('常用下载站：点规则读不了的站（乙女游戏 otoame 之外的站同理）在 MeguLit 的窗口里打开，不启动系统浏览器', async t => {
+test('常用下载站：点规则读不了的站（乙女游戏 board-e 之外的站同理）在 MeguLit 的窗口里打开，不启动系统浏览器', async t => {
   const { games, edge, spawned } = service(t);
   await games.handle({ operation:'sites_consent', accepted:true });
-  const result = await games.handle({ operation:'site_open', site:'2dfan', host:'review.invalid' });
+  const result = await games.handle({ operation:'site_open', site:'review-r', host:'review.invalid' });
   assert.deepEqual(result, { opened:true, url:'https://review.invalid/' });
   const system = spawned.filter(p => p.binary !== edge);
   assert.deepEqual(system.map(p => [path.basename(p.binary), ...p.args.filter(a => /^https?:/.test(a))]), [], 'the system browser was started');
@@ -68,12 +68,12 @@ test('聚合搜索结果是能按规则读的站上的作品时，在游戏库�
   assert.equal(spawned.length, 0, 'no browser at all: the library reads the site in the background when it lists the folder');
 });
 
-test('能按规则读的站（touchgal、kungal、otoame）标成可连接，加成网站文件索引在游戏库里浏览，而不是打开网页', async t => {
+test('能按规则读的站（board-b、board-c、board-e）标成可连接，加成网站文件索引在游戏库里浏览，而不是打开网页', async t => {
   const { games } = service(t);
   const { sites } = await games.handle({ operation:'sites' });
   const connect = sites.filter(s => s.connect).map(s => s.id);
-  for (const id of ['shinnku', 'touchgal', 'kungal', 'otoame']) assert.ok(connect.includes(id), id);
-  assert.ok(!connect.includes('2dfan'), 'a site without rules stays a button that opens the MeguLit window');
+  for (const id of ['files-a', 'board-b', 'board-c', 'board-e']) assert.ok(connect.includes(id), id);
+  assert.ok(!connect.includes('review-r'), 'a site without rules stays a button that opens the MeguLit window');
 });
 
 /* ---- a kun-style site on this machine, read by real Edge ---- */
@@ -81,7 +81,7 @@ function kunSite(t) {
   const archive = zip({ 'Fixture/game.exe':Buffer.alloc(4096, 1), 'Fixture/data.xp3':'fixture' });
   const page = (title, body) => `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${body}</body>`;
   const works = [['0a1b2c3d', 'ペット探偵Y\u2019s'], ['1b2c3d4e', '海之声']];
-  // like kungal, the site lists the most recently touched resource first: every visit shows them the other way round
+  // like board-c, the site lists the most recently touched resource first: every visit shows them the other way round
   const cards = [
     `<div class="card"><div><span>PC游戏</span><span>生肉</span><span>日本語</span></div>
       <div><p>[PC-JP]ペット探偵Y's</p><div><span>发布者</span><div class="links" data-pan="/s/Kf3Share" data-code="abcd"></div><button aria-label="下载 Galgame 资源">↓</button></div></div></div>`,
@@ -105,7 +105,7 @@ function kunSite(t) {
         links.querySelector('button').onclick = () => { links.innerHTML += '<p>提取码 ' + code + ' 解压码 megu</p><a href="/redirect?url=' + encodeURIComponent(location.origin + (pan[0] === '/' ? pan : '/pan/' + pan)) + '">网盘</a>'; };
       };</script>`));
     if (/^\/pan\/s[12]$/.test(url.pathname)) return send(page('网盘', `<a id="dl" href="/files/game.zip">下载</a>`));
-    // a Cloudreve v3 share (TouchGal 资源盘 runs one): its files and their download links are a public API, behind the share's code
+    // a Cloudreve v3 share (one board site keeps its files on one): its files and their download links are a public API, behind the share's code
     const share = (code, data) => send(JSON.stringify({ code, data, msg:'' }), 'application/json');
     if (url.pathname === '/s/Kf3Share') return send(page('资源盘', '<div id="app"></div>'));
     if (url.pathname === '/api/v3/share/info/Kf3Share') return url.searchParams.get('password') === 'abcd'
@@ -140,8 +140,8 @@ test('按规则读站：作品列表、资源条目（站点写的名字和生�
   }, folder:() => path.join(destination, '.megulit-browser') });
   // the browsers first: they hold their profiles until they exit
   t.after(async () => { await browser.close(); fs.rmSync(root, { recursive:true, force:true, maxRetries:20, retryDelay:250 }); });
-  // the page rules of an installed list's browser-read site (the test list's kun-next, filed under its list)
-  const site = { id:'fixture', rules:require('../services/source-config.cjs').current.indexes.find(s => s.id === 'touchgal').rules, archivePassword:'' };
+  // the page rules of an installed list's browser-read site (the test list's board-next, filed under its list)
+  const site = { id:'fixture', rules:require('../services/source-config.cjs').current.indexes.find(s => s.id === 'board-b').rules, archivePassword:'' };
   const source = rules.open({ site, root:origin, browser });
   const all = async iterable => { const out = []; for await (const row of iterable) out.push(row); return out; };
 

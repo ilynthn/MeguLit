@@ -24,12 +24,12 @@ async function run(args,open=provider) {
   if (positionals.length!==1 || !query || query.length>300 || v.raw&&v.any ||
       v.pick!==undefined && (!/^[1-9]\d*$/.test(v.pick)||!v.out)) return {ok:false,reasonCode:'usage',detail:usage};
   if (!v['accept-disclaimer']&&!await consent()) return {ok:false,reasonCode:'consent',detail:'请先确认第三方站点声明，非交互模式请显式传入 --accept-disclaimer'};
-  // the state folder keeps the name it had before the tool was renamed, so a transfer interrupted then still resumes
-  const out=path.resolve(v.out||'.'),root=path.join(out,'.megulit-shinnku');
+  // the state folder of this tool's transfers: repeating --pick with the same --out resumes from it
+  const out=path.resolve(v.out||'.'),root=path.join(out,'.megulit-site-index');
   const config={protocol:'site-index',address:process.env.MEGULIT_SOURCE_URL,auth:'none'};
   try {
     const source=await open(config,AbortSignal.timeout(20000));
-    // raw = the site files it under a section it names 生肉 (site-index.cjs tags)
+    // raw = the reader tags the row as the Japanese original (site-index.cjs tags)
     const raw=row=>row.tags.some(t=>t.kind==='raw');
     const items=(await searchSource(source,source.site,query))
       .filter(row=>!v.raw||raw(row))

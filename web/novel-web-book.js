@@ -121,7 +121,7 @@ const text = {
     textFont: name => `${name}字体`, textSize: name => `${name}大小`, trHidden: '只显示一种语言，没有译文',
     themeAll: '全部主题', themeAllHelp: n => `亮色 5 套、暗色 5 套${n ? `、我的 ${n} 套` : ''}，可以新建和导入`,
     bilingualMoved: '译文与对照在 ✦ → 译文', indentNote: '日文段首统一空一格，不管原文怎么空',
-    bookSource: '本书译文', sourceNames: { linovelib: '配对译文', megulit: 'API 翻译' }, chapterNow: name => `这一话：${name}`, jaOnly: '只显示日文',
+    bookSource: '本书译文', sourceNames: { paired: '配对译文', megulit: 'API 翻译' }, chapterNow: name => `这一话：${name}`, jaOnly: '只显示日文',
     sourceRule: '一本书只用一种译文，一话里从不把机翻和汉化混排。', noZhYet: '这本书还没有配上中文版，只能用 API 翻译。',
     fallback: '汉化对不齐的话，这一话整话改用 API 翻译', fallbackNote: '关掉就是「仅汉化」：对不齐的那一话只显示日文，不调任何翻译接口。',
     engineOf: name => `引擎：${name}`, engineUser: '你在「翻译」里配置的 API', noApi: '还没有配置翻译 API', engineSettings: '换翻译引擎',
@@ -168,7 +168,7 @@ const text = {
     textFont: name => `${name} font`, textSize: name => `${name} size`, trHidden: 'Only one language is shown, so there is no translation',
     themeAll: 'All themes', themeAllHelp: n => `5 light, 5 dark${n ? `, ${n} of yours` : ''}; create or import your own`,
     bilingualMoved: 'Translation display is under ✦ → Translation text', indentNote: 'Indent every Japanese paragraph by one space, whatever the source does',
-    bookSource: 'Translation for this book', sourceNames: { linovelib: 'Paired translation', megulit: 'API translation' }, chapterNow: name => `This episode: ${name}`, jaOnly: 'Japanese only',
+    bookSource: 'Translation for this book', sourceNames: { paired: 'Paired translation', megulit: 'API translation' }, chapterNow: name => `This episode: ${name}`, jaOnly: 'Japanese only',
     sourceRule: 'A book uses one translation source; an episode never mixes machine and human translation.', noZhYet: 'No Chinese edition is paired with this book yet, so only API translation is available.',
     fallback: 'When the paired translation does not line up, translate that whole episode with the API', fallbackNote: 'Off means the paired translation only: an episode that does not line up shows Japanese only and no translation service is called.',
     engineOf: name => `Engine: ${name}`, engineUser: 'the API set up under Translation', noApi: 'No translation API set up yet', engineSettings: 'Change translation engine',
@@ -215,7 +215,7 @@ const text = {
     textFont: name => `${name}のフォント`, textSize: name => `${name}の大きさ`, trHidden: '表示している言語が一つなので訳文はありません',
     themeAll: 'すべてのテーマ', themeAllHelp: n => `ライト 5・ダーク 5${n ? `・マイテーマ ${n}` : ''}。作成と読み込みも`,
     bilingualMoved: '訳文と対訳の表示は ✦ → 訳文', indentNote: '原文の字下げにかかわらず、日本語の段落の頭を一字下げる',
-    bookSource: 'この作品の訳文', sourceNames: { linovelib: '対訳', megulit: 'API 翻訳' }, chapterNow: name => `この話：${name}`, jaOnly: '日本語のみ',
+    bookSource: 'この作品の訳文', sourceNames: { paired: '対訳', megulit: 'API 翻訳' }, chapterNow: name => `この話：${name}`, jaOnly: '日本語のみ',
     sourceRule: '一つの作品には一種類の訳文だけを使い、一話の中で機械翻訳と対訳を混ぜません。', noZhYet: 'この作品はまだ中国語版と対応付けられていないため、API 翻訳のみ使えます。',
     fallback: '対訳がそろわない話は、その話全体を API で翻訳する', fallbackNote: 'オフにすると「対訳のみ」：そろわない話は日本語だけを表示し、翻訳サービスは呼びません。',
     engineOf: name => `エンジン：${name}`, engineUser: '「翻訳」で設定した API', noApi: '翻訳 API がまだ設定されていません', engineSettings: '翻訳エンジンを変える',
@@ -1840,12 +1840,12 @@ export function createBookReader(ctx) {
   /* ✦ → 译文：这本书用哪种译文（一本书一种），这一话实际用的，汉化对不齐时怎么办，日中怎么排 */
   const engineName = engine => engine?.provider ? [engine.provider, engine.model].filter(Boolean).join(' · ') : t.engineUser;
   function sourceDetail(source) {
-    const chapter = source.chapter === 'linovelib' || source.chapter === 'megulit' ? (source.name && source.chapter === 'linovelib' ? source.name : t.sourceNames[source.chapter])
+    const chapter = source.chapter === 'paired' || source.chapter === 'megulit' ? (source.name && source.chapter === 'paired' ? source.name : t.sourceNames[source.chapter])
       : source.chapter === 'none' && prefs.lang !== 'ja' ? t.jaOnly : '';
     const parts = [chapter ? t.chapterNow(chapter) : ''];
-    if (source.id === 'megulit' || source.chapter === 'megulit' || (source.fallback && source.chapter !== 'linovelib')) parts.push(source.configured ? t.engineOf(engineName(source.engine)) : t.noApi);
+    if (source.id === 'megulit' || source.chapter === 'megulit' || (source.fallback && source.chapter !== 'paired')) parts.push(source.configured ? t.engineOf(engineName(source.engine)) : t.noApi);
     if (!source.zh) parts.push(t.noZhYet);
-    else if (source.id === 'linovelib' && source.chapter === 'linovelib') parts.push(ctx.pairedEdition());
+    else if (source.id === 'paired' && source.chapter === 'paired') parts.push(ctx.pairedEdition());
     return parts.filter(Boolean).join(' · ');
   }
   function bilingualPage() {
@@ -1854,9 +1854,9 @@ export function createBookReader(ctx) {
     const one = prefs.lang === 'ja' || prefs.lang === 'zh';
     const bi = (name, values, labels) => segHtml({ esc, attrs: `data-nwb-bi="${name}"`, value: prefs[name], label: name === 'lang' ? bp.lang : t.weight, items: values.map(value => ({ value, label: labels[value], disabled: name === 'mode' && one })) });
     return `<section><h3>${esc(t.bookSource)}</h3>
-        ${segHtml({ esc, attrs: 'data-nwb-src', value: source.id, label: t.bookSource, items: ['linovelib', 'megulit'].map(id => ({ value: id, label: (id === 'linovelib' && source.name) || t.sourceNames[id], disabled: id === 'linovelib' && !source.zh, title: id === 'linovelib' && !source.zh ? t.noZhYet : '' })) })}
+        ${segHtml({ esc, attrs: 'data-nwb-src', value: source.id, label: t.bookSource, items: ['paired', 'megulit'].map(id => ({ value: id, label: (id === 'paired' && source.name) || t.sourceNames[id], disabled: id === 'paired' && !source.zh, title: id === 'paired' && !source.zh ? t.noZhYet : '' })) })}
         <p class="nwb-source-detail" data-nwb-source-detail>${esc(sourceDetail(source))}</p>
-        <div data-nwb-fallback-row ${source.id === 'linovelib' ? '' : 'hidden'}>${switchRow('data-nwb-fallback', source.fallback, t.fallback, t.fallbackNote)}</div>
+        <div data-nwb-fallback-row ${source.id === 'paired' ? '' : 'hidden'}>${switchRow('data-nwb-fallback', source.fallback, t.fallback, t.fallbackNote)}</div>
         <p class="nwb-note">${esc(t.sourceRule)}</p>
         <div class="nwb-bi-links"><button type="button" class="nwb-link" data-nwb-mg-tab="translate">${ICONS.mg_translate}<span>${esc(t.engineSettings)}</span></button>
           ${ctx.bookMemory ? `<button type="button" class="nwb-link" data-nw-book-memory>${ICONS.mg_learn}<span>${esc(ctx.bookMemory())}</span></button>` : ''}</div></section>
@@ -1886,7 +1886,7 @@ export function createBookReader(ctx) {
       const source = ctx.source();
       pressSeg(src, source.id);
       set('[data-nwb-source-detail]', sourceDetail(source));
-      drawer.querySelector('[data-nwb-fallback-row]').hidden = source.id !== 'linovelib';
+      drawer.querySelector('[data-nwb-fallback-row]').hidden = source.id !== 'paired';
       const toggle = drawer.querySelector('[data-nwb-fallback]');
       if (toggle) toggle.checked = source.fallback;
     }

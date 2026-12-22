@@ -84,7 +84,7 @@ const RESULTS = {
 };
 const PUBLIC_SITES = [{ key: 'gutenberg-ja', name: 'Project Gutenberg', language: 'ja', kind: 'novel' },
   { key: 'aozora-ja', name: '青空文庫', language: 'ja', kind: 'novel' }, { key: 'syosetu-ja', name: '小説家になろう', language: 'ja', kind: 'novel' },
-  { key: 'standardebooks-en', name: 'Standard Ebooks', language: 'en', kind: 'novel' }, { key: 'mangadex-ja', name: 'MangaDex', language: 'ja', kind: 'comic' }];
+  { key: 'standardebooks-en', name: 'Standard Ebooks', language: 'en', kind: 'novel' }, { key: 'comics-a-ja', name: '漫画来源甲', language: 'ja', kind: 'comic' }];
 const GUTENBERG = { title: TITLE, author: '宮沢賢治', source: 'Project Gutenberg', language: 'ja', sourceId: 'gutenberg', format: 'epub',
   task: { kind: 'preset', id: 'ticket-ginga' } };
 const SOURCES = [{ id: 'syosetu', group: 'online' }, { id: 'local', group: 'local' }, { id: 'aozora', group: 'online', name: '青空文庫' }, { id: 'book-site', group: 'custom', name: 'books.example.org' }];

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 聚合搜索 (2026-12-14, approved by the maintainer): one search across the Galgame sites SearchGal indexes, through its public
-   search service (Moe-Sakura/SearchGal, AGPL-3.0; none of its code is used, see THIRD-PARTY.md). Only the keyword is sent.
-   The address lives in searchgal.json, so an instance MeguLit runs itself can replace the public one.
+/* 聚合搜索 (2026-12-14, approved by the maintainer): one search across the sites a combined search service indexes, through
+   the service the user configures (its protocol and where it comes from: THIRD-PARTY.md; none of its code is used). Only the
+   keyword is sent. The default address lives in searchgal.json (empty: the user's own connection or the local list gives it).
    The service answers one JSON object per line: {total}, then {progress, result?:{name, color, tags, items, error}} as each
    site finishes, then {done}. This module owns reading that stream into per-site groups, and deciding which results the site
-   file index downloads directly (site-index.cjs resolve: a shinnku file page); the window only asks and draws. */
+   file index downloads directly (site-index.cjs resolve: an index's file page); the window only asks and draws. */
 const { randomUUID } = require('node:crypto');
 const connections = require('../remote-connections.cjs');
 const siteIndex = require('./site-index.cjs');
@@ -16,9 +16,9 @@ const CONFIG = require('./searchgal.json');
 
 /* the README's tag table (标签说明) plus OnlinePlay, which its platform list uses; anything else is not shown */
 const TAGS = new Set(['NoReq','Login','LoginPay','LoginRep','SuDrive','NoSplDrive','SplDrive','MixDrive','BTmag','magic','OnlinePlay']);
-/* 2026-12-18 店主：要付费的站（FuFuACG 这类，SearchGal 标 LoginPay）从在线搜索里彻底去掉，展开也不显示 */
+/* 2026-12-18 店主：要付费的站（服务标 LoginPay 的）从在线搜索里彻底去掉，展开也不显示 */
 const PAID = 'LoginPay';
-/* a file beside the games that is not one (shinnku lists README.md next to every folder) */
+/* a file beside the games that is not one (an index may list README.md next to every folder) */
 const NOT_A_WORK = /\.(?:md|txt|url|html?|nfo|jpe?g|png)$/i;
 /* a synopsis a site put where the title goes: sentences, not a name */
 const SYNOPSIS = name => name.length > 40 && /[。！？]/.test(name);
@@ -210,7 +210,7 @@ async function handle(service, request) {
   const { operation } = request;
   if (operation === 'aggregate_search') {
     const cursor = request.cursor || aggregate.start(request.query);
-    return { ...(await aggregate.next(cursor)), project:CONFIG.project };
+    return await aggregate.next(cursor);
   }
   if (operation === 'aggregate_cancel') return aggregate.cancel(request.cursor);
   if (operation === 'aggregate_download') return download(service, request.url, request.locale);
