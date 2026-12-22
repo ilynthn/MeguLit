@@ -16,7 +16,8 @@
      "rules":   { "<规则名>": { ...后台页面的选择器和正则 } },          indexes 里 driver 为 browser 的站引用
      "search":  "https://..."                                         聚合搜索服务的地址
    }
-   indexes 和 books 的 id 决定由应用里哪一段读法处理；应用不认识的 id 照样收下，只是没有读法可用。 */
+   indexes 的 driver 和 id 决定由应用里哪一段读法处理，那段读法要用的字段必须有、用不到的字段不能有（site-index.cjs entryFields）。
+   books 的 id 应用不认识的照样收下，小说漫画来源列表只列出有读法的（preset-catalog.cjs readable）。 */
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -101,9 +102,13 @@ const PACK = shape({
 function parse(input) {
   const pack = PACK(input, 'pack');
   for (const [i, site] of (pack.indexes || []).entries()) {
-    check(!site.rules || (site.driver === 'browser' && Object.hasOwn(pack.rules || {}, site.rules)), 'pack.indexes[' + i + '].rules');
-    check(site.driver === 'browser' || (site.root && (site.listing || site.search)), 'pack.indexes[' + i + ']');
+    const { needs, unused } = require('./remote-games/site-index.cjs').entryFields(site), where = 'pack.indexes[' + i + '].';
+    for (const key of needs) check(site[key] !== undefined, where + key);
+    for (const key of unused) check(site[key] === undefined, where + key);
+    check(!site.rules || Object.hasOwn(pack.rules || {}, site.rules), where + 'rules');
   }
+  // a source with no language never matches a book, so it would be listed and never used
+  for (const [i, book] of (pack.books || []).entries()) check(book.language || book.languages, 'pack.books[' + i + '].language');
   return pack;
 }
 

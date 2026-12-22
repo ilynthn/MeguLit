@@ -315,7 +315,7 @@ test('CLI lists without transfer and resolves all volumes before extracting to -
   assert.equal(result.ok,true,JSON.stringify(result));
   assert.deepEqual([...new Set(transferred)],parts.map(p=>p.name));
   assert.deepEqual(fs.readdirSync(result.directory),['story.txt']);
-  assert.deepEqual(fs.readdirSync(out).sort(),['.megulit-fetch','Story']);
+  assert.deepEqual(fs.readdirSync(out).sort(),['.megulit-shinnku','Story']);
 });
 
 for (const [code,reason] of Object.entries({
@@ -393,6 +393,29 @@ test('CLI extracts a plain ZIP with no 7-Zip installation',async t=>{
   });
   const result=await run(['Example','--out',out,'--pick','1','--accept-disclaimer'],open);
   assert.equal(result.ok,true,JSON.stringify(result));
+  assert.equal(fs.readFileSync(path.join(result.directory,'story.txt'),'utf8'),'plain');
+});
+test('CLI resumes a transfer that was interrupted before the tool was renamed',async t=>{
+  const {run}=require('../tools/site-index-fetch.cjs'),{Downloads}=require('../services/remote-games/downloads.cjs');
+  t.mock.method(require('../core/seven-zip.cjs'),'sevenZip',()=>'');
+  const out=temp(t),data=zip({'story.txt':'plain'}),row={name:'Example.zip',path:'/galgame0/Example.zip',size:data.length};
+  let offline=true;
+  const open=async()=>({site:'shinnku',singleFile:true,urlFor:key=>address+key,
+    async *search(){yield row;},async *list(){yield row;},
+    async file(){ if (offline) throw Error('HOSTED_AUTH');
+      return {size:data.length,url:'https://example.org/Example.zip',version:'v1',
+        fetch:async()=>new Response(data,{headers:{'Content-Length':String(data.length)}})}; }
+  });
+  /* the earlier tool's run: same --out, its state folder, stopped by a failure */
+  const earlier=new Downloads(path.join(out,'.megulit-shinnku'),(_,signal)=>open(),undefined,{extractOnly:true});
+  earlier.setDestination(out);
+  const job=earlier.start('shinnku',row.path);
+  while (earlier.running) await earlier.running.done;
+  assert.equal(earlier.state().jobs[0].status,'error');
+  offline=false;
+  const result=await run(['Example','--out',out,'--pick','1','--accept-disclaimer'],open);
+  assert.equal(result.ok,true,JSON.stringify(result));
+  assert.equal(result.id,job.id,'the interrupted transfer is picked up, not started over beside it');
   assert.equal(fs.readFileSync(path.join(result.directory,'story.txt'),'utf8'),'plain');
 });
 

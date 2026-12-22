@@ -47,7 +47,9 @@ class Sites {
       const storefront = s.hosts.length === 1 && stores.some(store => s.id === store.id && s.hosts[0] === store.hosts[0]);
       return { ...s, connect:nativeHosts.includes(s.hosts[0]), nativeHosts, storefront };
     });
-    return { sites, accepted:this.accepted(), storefronts:sites.every(s => s.storefront) };
+    // local lists the app left out, with the reason, shown above the site buttons
+    const packProblems = require('../source-config.cjs').current.packProblems.map(({ file, error }) => ({ file, error }));
+    return { sites, accepted:this.accepted(), storefronts:sites.every(s => s.storefront), packProblems };
   }
   consent(accepted) {
     fs.mkdirSync(path.dirname(this.consentFile), { recursive:true });

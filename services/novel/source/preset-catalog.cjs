@@ -172,22 +172,33 @@ async function comicBytes(site, item, ctx, report) {
   return require('../../diagnostics.cjs').zip(files, new Date(2000, 0, 1));
 }
 
-async function browse(site, ctx, query, page, anchor) {
-  if (site.rendered) return require('./preset-manga.cjs').browse(site, ctx, query, page, anchor);
-  if (site.id === 'linovelib') return require('./linovelib-volumes.cjs').browse(site, ctx, query, page, anchor);
-  const get = client(site, ctx);
-  if (site.id === 'gutenberg') return books.gutenberg(site, get, ctx, query, page, anchor);
-  if (['kakuyomu', 'mojimoon', 'haodoo', 'archive', 'standardebooks'].includes(site.id)) return books[site.id](site, get, query, page, anchor);
-  if (['bestdori', 'twi4', 'pepper'].includes(site.id)) return comicsArchive[site.id](site, get, query, page, anchor);
-  if (site.kind === 'comic') return comics(site, ctx, query, page, anchor);
-  if (site.id === 'wikisource') return wiki(site, ctx, query, page, anchor);
-  if (site.id === 'aozora') {
+/* the reader of each source id: the one place that says whether the app can read a source (presets.cjs lists only those) */
+const archive = (shelf, id) => (site, ctx, query, page, anchor) => shelf[id](site, client(site, ctx), query, page, anchor);
+const READERS = {
+  linovelib: (...args) => require('./linovelib-volumes.cjs').browse(...args),
+  gutenberg: (site, ctx, query, page, anchor) => books.gutenberg(site, client(site, ctx), ctx, query, page, anchor),
+  ...Object.fromEntries(['kakuyomu', 'mojimoon', 'haodoo', 'archive', 'standardebooks'].map(id => [id, archive(books, id)])),
+  ...Object.fromEntries(['bestdori', 'twi4', 'pepper'].map(id => [id, archive(comicsArchive, id)])),
+  wikisource: wiki,
+  async aozora(site, ctx, query, page) {
     const books = await require('./public-books.cjs').aozoraBooks(ctx);
     const key = searchKey(simplify(query));
     const matches = key ? books.filter(b => searchKey(simplify(b.title + b.author)).includes(key)) : books;
     return { more: matches.length > (page + 1) * PAGE, items: matches.slice(page * PAGE, (page + 1) * PAGE) };
-  }
-  return serials(site, ctx, query, page, !!anchor);
+  },
+  ...Object.fromEntries(['syosetu', 'novelia'].map(id => [id, (site, ctx, query, page, anchor) => serials(site, ctx, query, page, !!anchor)])),
+};
+function readerOf(site) {
+  if (site.rendered) return (...args) => require('./preset-manga.cjs').browse(...args);
+  if (Object.hasOwn(READERS, site.id)) return READERS[site.id];
+  return site.kind === 'comic' ? comics : null;
+}
+const readable = site => !!readerOf(site);
+
+async function browse(site, ctx, query, page, anchor) {
+  const reader = readerOf(site);
+  if (!reader) throw Error('NOVEL_SOURCE_FAILED');
+  return reader(site, ctx, query, page, anchor);
 }
 
 async function bytes(site, item, ctx, report) {
@@ -210,4 +221,4 @@ async function quality(site, item, ctx) {
   return site.format === 'epub' && (item.file || site.id === 'archive') ? 1 : 0;
 }
 
-module.exports = { browse, bytes, quality };
+module.exports = { browse, bytes, quality, readable };

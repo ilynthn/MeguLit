@@ -140,7 +140,8 @@ test('按规则读站：作品列表、资源条目（站点写的名字和生�
   }, folder:() => path.join(destination, '.megulit-browser') });
   // the browsers first: they hold their profiles until they exit
   t.after(async () => { await browser.close(); fs.rmSync(root, { recursive:true, force:true, maxRetries:20, retryDelay:250 }); });
-  const site = { id:'fixture', rules:'kun-next', archivePassword:'' };
+  // the page rules of an installed list's browser-read site (the test list's kun-next, filed under its list)
+  const site = { id:'fixture', rules:require('../services/source-config.cjs').current.indexes.find(s => s.id === 'touchgal').rules, archivePassword:'' };
   const source = rules.open({ site, root:origin, browser });
   const all = async iterable => { const out = []; for await (const row of iterable) out.push(row); return out; };
 

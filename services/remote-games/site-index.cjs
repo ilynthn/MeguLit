@@ -1,13 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-const sites = require('../source-config.cjs').current.indexes;
 const { setTimeout: delay } = require('node:timers/promises');
 const { entry, remotePath, relativeURL } = require('./paths.cjs');
 const { error, client, refusal } = require('../remote-connections.cjs');
 
+/* what the reader open() picks for an index entry reads from it: site-packs.cjs refuses an entry that lacks a field its reader
+   needs or carries one its reader does not use */
+const BROWSER = ['rules','overrides','archivePassword'];
+function entryFields(site) {
+  if (site.driver === 'browser') return { needs:['rules'], unused:['root','directories','listing','search','signed','downloads','cover'] };
+  if (site.id === 'moyu') return { needs:['root','listing','search','downloads'], unused:[...BROWSER,'directories','signed'] };
+  return { needs:['root','directories','listing','downloads'], unused:[...BROWSER,'cover'] };
+}
+
 function resolve(address) {
   const url = new URL(address);
-  const site = sites.find(s => s.hosts.includes(url.hostname));
+  const site = require('../source-config.cjs').current.indexes.find(s => s.hosts.includes(url.hostname));
   if (!site || url.protocol !== 'https:' || url.port || url.search || url.hash || url.username || url.password) throw error('ADDRESS');
   url.hostname = site.hosts[0];
   /* a site read through the built-in browser (site-rules.cjs) is connected at its root */
@@ -169,4 +177,4 @@ function open(config,signal,httpFile,transport) {
     }
   };
 }
-module.exports={open,resolve};
+module.exports={open,resolve,entryFields};

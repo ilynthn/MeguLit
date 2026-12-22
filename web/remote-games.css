@@ -164,6 +164,7 @@ li[data-kind=file] { opacity: .72; }
 .rg-sites-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
 .rg-sites-head .rg-label { margin: 0; font-size: 14px; line-height: 20px; letter-spacing: normal; color: var(--mgc-ink); font-weight: 600; }
 .rg-sites-head small { font-size: 12px; line-height: 1.5; color: var(--mgc-ink-3); }
+.rg-sites-head .rg-sites-problems { flex-basis: 100%; color: var(--mgc-ink-2); }
 .rg-sites-group { display: flex; align-items: baseline; gap: 8px; margin: 4px 0 0; font-size: 12px; font-weight: 600; letter-spacing: normal; color: var(--mgc-gold); }
 .rg-sites-group small { font-weight: 400; color: var(--mgc-ink-3); font-variant-numeric: tabular-nums; }
 .rg-site-list { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(208px, 1fr)); gap: 8px; margin: 0; padding: 0; }

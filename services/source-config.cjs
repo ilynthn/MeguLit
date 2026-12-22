@@ -75,9 +75,12 @@ function parse(input, templates = current) {
 function compose({ packs = [], local = null, problems = [] } = {}) {
   const out = { sites:[...stores], indexes:[], books:[], rules:{}, search:'', packs:packs.map(p => p.file || p.name || ''), packProblems:problems };
   const add = (rows, more) => { for (const row of more || []) if (!rows.some(r => r.id === row.id)) rows.push(row); };
-  for (const pack of packs) {
-    add(out.sites, pack.sites); add(out.indexes, pack.indexes); add(out.books, pack.books);
-    for (const [name, rule] of Object.entries(pack.rules || {})) if (!out.rules[name]) out.rules[name] = rule;
+  /* a rule name belongs to its pack: two packs may use the same name for different rules, so each is filed under its pack */
+  for (const [n, pack] of packs.entries()) {
+    const own = name => n + '/' + name;
+    add(out.sites, pack.sites); add(out.books, pack.books);
+    add(out.indexes, (pack.indexes || []).map(site => site.rules ? { ...site, rules:own(site.rules) } : site));
+    for (const [name, rule] of Object.entries(pack.rules || {})) out.rules[own(name)] = rule;
     out.search ||= pack.search || '';
   }
   if (!local) return out;
