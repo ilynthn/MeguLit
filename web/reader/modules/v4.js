@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 (function installV4(){
  'use strict';if(!document.documentElement||!window.__megulitChinese){document.addEventListener('DOMContentLoaded',installV4,{once:true});return;}const b=window.__megulitChinese;
-  if(b.v4)return;b.v4=true;let serial=0,config={},configVersion=0,currentAudio;const pending=new Map(),panelSyncs=new Set();
+  if(b.v4)return;b.v4=true;let serial=0,config={},configVersion=0,currentAudio,speechTurn=0;const pending=new Map(),panelSyncs=new Set();
  function applyConfig(next){config={...config,...next};
   if(currentAudio&&typeof config.aivisVolume==='number'&&Number.isFinite(config.aivisVolume))currentAudio.volume=Math.max(0,Math.min(1,config.aivisVolume));
   for(const sync of [...panelSyncs])sync();}
@@ -32,7 +32,7 @@
  }
  b.decorateWordActions=(card,args,result,opts={})=>{if(!card||!args)return;card.querySelector('.megulit-v4-actions')?.remove();const box=el('div'),status=el('small'),
   pitch=el('div'),audio=button('🔊',()=>act('speak')),anki=button('＋ Anki',()=>{if(!ankiBusy&&!minedKeys.has(minedKey()))act('anki');});box.className='megulit-v4-actions';
-  let ankiBusy=false;const minedKey=()=>[args.studyLanguage||'',args.text,args.start,args.end,result?.entries?.[0]?.id||args.entryId||''].join('|'),markMined=()=>{anki.dataset.state='done';anki.dataset.mgIcon='1';anki.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>已加入</span>';anki.title='这个词已从这句加入 Anki';
+  let ankiBusy=false,speaking=false;const minedKey=()=>[args.studyLanguage||'',args.text,args.start,args.end,result?.entries?.[0]?.id||args.entryId||''].join('|'),markMined=()=>{anki.dataset.state='done';anki.dataset.mgIcon='1';anki.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>已加入</span>';anki.title='这个词已从这句加入 Anki';
   };if(minedKeys.has(minedKey())){anki.disabled=true;markMined();}audio.setAttribute('aria-label','朗读当前词');audio.title='使用 AivisSpeech 朗读当前词';pitch.hidden=true;
   pitch.className='megulit-pitch-choices';pitch.setAttribute('role','radiogroup');pitch.setAttribute('aria-label','选择音调');let pitchValue;anki.className='megulit-anki-button';
   audio.className='megulit-speak-button';box.append(audio,pitch,anki);const keep=b.savedSentences;let keepButton=null;if(keep){/* 收藏句子 on every lookup card (user 2026-11-13: a click-lookup card had no button): the whole line the word sits in */keepButton=button('',
@@ -73,14 +73,19 @@
    at:now};setTimeout(()=>{if(alive()&&!audio.disabled)act('speak');},0);}}
   else{let seen=0;try{seen=Number(localStorage.getItem('megulit-autospeak-hint'))||0;}catch{}if(seen<3){try{localStorage.setItem('megulit-autospeak-hint',String(seen+1));
    }catch{}const hint=el('small','Alt+T → 语音 可开启自动朗读');hint.className='megulit-autospeak-hint';card.querySelector('.megulit-card-meta')?.append(hint);}}
-  async function act(action){if(action==='anki'){if(ankiBusy)return;ankiBusy=true;anki.dataset.state='busy';}audio.disabled=anki.disabled=true;status.textContent=action==='speak'?'合成读音中…':'同步 Anki 中…';
-   const started=Date.now(),ticker=action==='speak'?setInterval(()=>{if(!alive())return;const s=Math.round((Date.now()-started)/1000);status.textContent='合成读音中… '+s+' 秒'+(s>=5?'（语音引擎首次启动或加载模型会慢一些）':'');
+  async function act(action){
+   if(speaking||ankiBusy)return;
+   const turn=action==='speak'?++speechTurn:0;
+   const current=()=>alive()&&(!turn||turn===speechTurn);
+   speaking=!!turn;
+   if(action==='anki'){ankiBusy=true;anki.dataset.state='busy';}audio.disabled=anki.disabled=true;status.textContent=action==='speak'?'合成读音中…':'同步 Anki 中…';
+   const started=performance.now(),ticker=action==='speak'?setInterval(()=>{if(!current())return;const s=Math.floor((performance.now()-started)/1000);status.textContent='合成读音中… '+s+' 秒'+(s>=5?'（语音引擎首次启动或加载模型会慢一些）':'');
    },1000):0;try{
    // Expiry and game ownership of the original handle belong to the service.
    const shot=action==='anki'?await card.__megulitShot:null;
    if(!alive())return;
    const value=await request(action,{...scope,pitchChoice:pitch.hidden?undefined:pitchValue,...(action==='anki'?{aiNote:card.__megulitAi||undefined,
-   translation:currentTranslation(scope.text),screenshotId:config.ankiGameMedia===false?undefined:shot?.id}:{})});if(!alive())return;if(action==='speak'){currentAudio?.pause();const bytes=Uint8Array.from(atob(value.data),
+   translation:currentTranslation(scope.text),screenshotId:config.ankiGameMedia===false?undefined:shot?.id}:{})});if(!current())return;if(action==='speak'){currentAudio?.pause();const bytes=Uint8Array.from(atob(value.data),
    c=>c.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'})),player=currentAudio=new Audio(url);player.volume=Number.isFinite(config.aivisVolume)?config.aivisVolume:.9;
    clearInterval(ticker);
    const playback=el('span');
@@ -93,21 +98,27 @@
    };
    player.onended=player.onerror=player.onpause=finish;
    try{await player.play();playback.textContent='播放中…';}
-   catch(error){if(player.onerror)finish();throw error;}
+   catch(error){
+    const stopped=!player.onerror;
+    if(!stopped)finish();
+    if(error.name==='AbortError'&&stopped)return;
+    const lang=document.documentElement.lang;
+    if(current())status.textContent=lang.startsWith('ja')?'音声を再生できませんでした':lang.startsWith('en')?'Could not play audio':'读音播放失败';
+   }
    }else{minedKeys.add(minedKey());status.textContent=value.updated?'已更新 Anki 词条':'已加入 Anki';/* the service keeps every Anki card's line in 学习 → 句子 (auto) */if(value.sentenceSaved&&keep){
    keep.markSaved(args.text);status.textContent+=' · '+keep.t().also;paintKeep();}if(value.mediaWarning==='SCREENSHOT_UNAVAILABLE')status.textContent+=' · '+(document.documentElement.lang.startsWith('ja')?'ゲーム画像を取得できませんでした':document.documentElement.lang.startsWith('en')?'Game screenshot unavailable':'未获取到游戏截图');
    if(value.sentenceAudioSource){const labels={game:['例句：游戏原声','Example: game voice','例文：ゲーム音声'],synthesized:['例句：合成语音','Example: synthesized voice','例文：合成音声']};
    const lang=document.documentElement.lang;status.textContent+=' · '+labels[value.sentenceAudioSource][lang.startsWith('ja')?2:lang.startsWith('en')?1:0];}try{
-   window.__megulitAnkiMined?.({entry:result?.entries?.find(e=>e.id===entryId)||result?.entries?.[0],args,noteId:value.id,word,wordMined:value.wordMined});}catch{}}}catch(e){if(alive())status.textContent=e.message;
-   }finally{clearInterval(ticker);if(action==='anki'){ankiBusy=false;if(anki.dataset.state==='busy')delete anki.dataset.state;}if(alive()){audio.disabled=false;anki.disabled=minedKeys.has(minedKey());if(anki.disabled)markMined();
+   window.__megulitAnkiMined?.({entry:result?.entries?.find(e=>e.id===entryId)||result?.entries?.[0],args,noteId:value.id,word,wordMined:value.wordMined});}catch{}}}catch(e){if(current())status.textContent=e.message;
+   }finally{clearInterval(ticker);if(speaking&&!current()&&alive())status.textContent='';speaking=false;if(action==='anki'){ankiBusy=false;if(anki.dataset.state==='busy')delete anki.dataset.state;}if(alive()){audio.disabled=!!word&&!word.reading&&!word.surface;anki.disabled=minedKeys.has(minedKey());if(anki.disabled)markMined();
    }}}
-  request('word',scope).then(value=>{if(!alive())return;word=value;status.textContent=(value.pronunciationForm==='lemma'?'原形朗读：':'')+(value.reading||value.surface)+(value.pitch?.length?' · 音调 '+value.pitch.join(' / '):'')+' · '+value.pitchSource;
+  request('word',scope).then(value=>{if(!alive())return;word=value;if(!speaking&&!ankiBusy)status.textContent=(value.pronunciationForm==='lemma'?'原形朗读：':'')+(value.reading||value.surface)+(value.pitch?.length?' · 音调 '+value.pitch.join(' / '):'')+' · '+value.pitchSource;
    if(value.pitch?.length>1){pitch.hidden=false;const morae=(value.reading.match(/[ぁ-ゖァ-ヺー][ぁぃぅぇぉゃゅょゎァィゥェォャュョヮ]?/g)||[]);const pick=p=>{pitchValue=p;for(const c of pitch.children)c.setAttribute('aria-checked',
    String(Number(c.dataset.pitch)===p));};for(const p of value.pitch){const chip=el('button');chip.type='button';chip.dataset.pitch=String(p);chip.setAttribute('role',
    'radio');chip.title=p+' 型';chip.append(pitchCurve(morae,p),el('span',p+' · '+pitchName(p,morae.length)));chip.onclick=()=>{pick(p);/* #1114: a chip is heard at once, not only on the next 🔊 */if(!audio.disabled)act('speak');};pitch.append(chip);}pick(value.pitch[0]);
-   }audio.disabled=!value.reading&&!value.surface;audio.title=audio.disabled?'没有可朗读的读音':'朗读 '+(value.reading||value.surface);
+   }audio.disabled=speaking||ankiBusy||(!value.reading&&!value.surface);audio.title=!value.reading&&!value.surface?'没有可朗读的读音':'朗读 '+(value.reading||value.surface);
    // Prepare the audio while the reader looks at the card; it only plays on click.
-   if(!audio.disabled&&(value.pitch?.length||0)<=1)request('prefetch',scope).catch(()=>{});}).catch(e=>{if(alive())status.textContent=e.message;});
+   if(!audio.disabled&&(value.pitch?.length||0)<=1)request('prefetch',scope).catch(()=>{});}).catch(e=>{if(alive()&&!speaking&&!ankiBusy)status.textContent=e.message;});
  };
  const oldStatus=b.galStatus;b.galStatus=m=>{oldStatus?.(m);if(m.hookSource!==undefined&&typeof m.hookSource==='string'){b.hookSourceText=m.hookSource;/* 2026-11-20 core/page-text.cjs: characters of the shown sentence the game drew before this line */b.hookSourceContinues=Number(m.hookSourceContinues)||0;}if(m.type==='dialogCalibration')for(const node of document.querySelectorAll('[data-v4-calibration]'))node.textContent=m.message;
   if(typeof m.hookSequence==='number')b.hookSequence=m.hookSequence;for(const k of ['processAttached','streamSelected','receivedText','replacementState','hookRecovering'])if(m[k]!==undefined)b[k]=m[k];

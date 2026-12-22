@@ -15,12 +15,14 @@ test("点读发音结束、失败或被替换时释放状态，保留后续操�
   document.body.replaceChildren();
   document.documentElement.lang='zh';
   window.__megulitChinese={};
-  let player,cached=false;
+  let player,cached=false,lateWord,defer=false,syntheses=0,hold;
   window.Audio=class {constructor(){player=this;} async play(){} pause(){this.onpause?.();}};
   window.__megulitTranslateRequest=raw=>{
    const m=JSON.parse(raw);if(m.type!=='v4')return;
    const value=m.action==='word'?{surface:'朝',reading:'あさ',pitch:[],pitchSource:'辞書'}:
     m.action==='speak'?{data:'AA==',cached}:{};
+   if(defer&&m.action==='word'){lateWord=()=>window.__megulitChinese.v4Deliver(m.id,value,'');return;}
+   if(defer&&m.action==='speak'){syntheses++;hold=()=>window.__megulitChinese.v4Deliver(m.id,value,'');return;}
    queueMicrotask(()=>window.__megulitChinese.v4Deliver(m.id,value,''));
   };
   document.body.innerHTML='<article class="megulit-selection-card"><header>词典</header><div class="megulit-word-heading"><strong>朝</strong></div><p>あさ　清晨</p><div class="megulit-card-meta"></div><footer></footer></article>';
@@ -36,8 +38,23 @@ test("点读发音结束、失败或被替换时释放状态，保留后续操�
   await play();player.pause();const paused=label.textContent;
   await play();label.textContent='已加入 Anki';player.onended();const afterOther=label.textContent;
   cached=false;await play();player.onended();
-  return {playing,ended,error,paused,afterOther};
+  defer=true;
+  const next=document.createElement('article');
+  next.className='megulit-selection-card';next.innerHTML='<header>词典</header><div class="megulit-word-heading"><strong>空</strong></div><div class="megulit-card-meta"></div><footer></footer>';
+  document.body.append(next);
+  window.__megulitChinese.decorateWordActions(next,{text:'空',start:0,end:1},{entries:[{id:2}]});
+  const trigger=next.querySelector('.megulit-speak-button'),progress=next.querySelector('.megulit-v4-status');
+  trigger.click();await tick();lateWord();await tick();
+  const busy=trigger.disabled,waiting=progress.textContent;
+  trigger.click();await tick();
+  window.Audio=class { async play(){this.onpause?.();throw new DOMException('interrupted by pause','AbortError');} };
+  hold();await tick();
+  return {playing,ended,error,paused,afterOther,busy,waiting,syntheses,interrupted:progress.textContent};
  })()`);
+ assert.equal(result.busy,true,'迟到的词典数据不能在合成中解锁朗读按钮');
+ assert.match(result.waiting,/合成/);
+ assert.equal(result.syntheses,1);
+ assert.equal(result.interrupted,'');
  assert.match(result.playing,/播放/);
  assert.deepEqual([result.ended,result.error,result.paused,result.afterOther],['','','','已加入 Anki']);
 });
