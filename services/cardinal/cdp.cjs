@@ -100,7 +100,10 @@ async function launch({executable=findBrowser(),viewport={width:1920,height:1080
  /* Under node --test the host's Windows "animation effects" must not decide what a page shows: the GitHub Windows runner has them
     off, so Edge reported prefers-reduced-motion: reduce there and animations that play on every desk never started (12-03..12-07,
     13 CI failures). A test that wants reduce still sets it with Emulation.setEmulatedMedia. Cardinal on a player's PC follows the OS. */
- if(process.env.NODE_TEST_CONTEXT)args.splice(-1,0,'--force-prefers-no-reduced-motion');
+ /* Also under node --test only: the window is placed far off the desktop. On a developer's PC the new headless mode was seen to
+    paint its windows on the real screen, a run of browser tests one after another over whatever the person was doing. A player's
+    replay keeps Edge's own position, so what a page reads from window.screenX is unchanged there. */
+ if(process.env.NODE_TEST_CONTEXT)args.splice(-1,0,'--force-prefers-no-reduced-motion','--window-position=-32000,-32000');
  let child=null,conn=null,port=0,browserPath='',ended=false,spawnError=null,disposal=null;let finishExit;const exited=new Promise(resolve=>finishExit=resolve);
  const connect=url=>new Conn(url,{WebSocketCtor:io.WebSocket||globalThis.WebSocket,connectMs:limits.connect,commandMs:limits.command});
  const noteExit=()=>{ended=true;finishExit();};
