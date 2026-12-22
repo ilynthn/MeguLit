@@ -4,6 +4,11 @@
 @layer megu-scrollbar {
  :is(
   .workspace>.main:not(.home-page),.workspace>.main.home-page.hd-on,
+  .lm-list,.lm-main,.lm-local-list,.lm-fbody,.lm-picklist,.lf-pane,.lf-options,.hd-pop-list,.dh-pop,.lo-body,
+  .ag-group[data-expanded] .ag-body,.lm-online .lo-work .nv-us-work-volumes,.lm-online .lo-body[data-books] .ag-results,
+  .rg-side,.rg-pane,.rg-jobs,dialog.remote-connections-dialog,dialog.ew-dialog,.nv-dl-panel,.nv-chapters,.nv-list,
+  .nr-panel-list,.nr-panel-body,.nr-menu-list,.nv-pdf [data-reader-menu],.nwb-drawer-body,.nwb-font-list,.nwb-swatches,
+  .nwb[data-view="flow"] .nwb-flow,.tm-rank-list,.ssc-list,.adp-list,.sp-preview,
   .adapt-list,.adapt-scroll,.cm-mine-row,.dev-notice-scroll,.dev-notice-updates,
   .esr-vp,.ent .esr-d,.first-run-list,.gl-lv,.gl-strip-list,.gm-stgs,.guide-panel,
   .jr-grid,.lg-form,.library-grid,.lv-dialog,.rd-pop,.rd-sheet,

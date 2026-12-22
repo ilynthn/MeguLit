@@ -739,3 +739,15 @@ test('左栏状态学 Bangumi：想玩 / 在玩 / 玩过 / 搁置 / 抛弃一直
   await edge.evaluate("document.querySelector('#library-results .lm-side [data-filter-facet=libraryStatus][data-filter-key=playing]').click();1");
   await until("document.querySelectorAll('#library-results .lm-grid [data-member-id]').length === 1", '按「在玩」筛出一部');
 });
+
+test('库两栏使用统一滚动条，横向书架仍隐藏滚动条', { skip: !hasEdge && 'Edge not installed', timeout: 90000 }, async t => {
+  const {edge, until} = await openLibrary(t);
+  await edge.evaluate("window.__megulitTest.navigate('library');1");
+  await until("!!document.querySelector('.lm-main') && !!document.querySelector('.lm-list')", '库主页');
+  const bars = await edge.evaluate("['.lm-list','.lm-main'].map(sel=>{const el=document.querySelector(sel);return [getComputedStyle(el).scrollbarWidth,getComputedStyle(el,'::-webkit-scrollbar').width,getComputedStyle(el,'::-webkit-scrollbar-button').display,getComputedStyle(el,'::-webkit-scrollbar-thumb').boxShadow]})");
+  for (const [width,size,buttons,thumb] of bars) {
+    assert.deepEqual([width,size,buttons],['auto','12px','none']);
+    assert.match(thumb,/200, 50, 60/);
+  }
+  assert.equal(await edge.evaluate("(()=>{const el=document.createElement('div');el.className='lm-shelf-row';document.querySelector('.lm-main').append(el);return getComputedStyle(el).scrollbarWidth})()"),'none');
+});

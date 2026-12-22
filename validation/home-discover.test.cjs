@@ -264,6 +264,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  await until(`/找到/.test(document.querySelector('.hd-pop-line')?.textContent||'')`,'下载源找完');
  await shot('sources');
  assert.equal(await evaluate(`document.querySelectorAll('.hd-pop').length`),1,'连点两下只开一个弹窗');
+ assert.deepEqual(await evaluate("(()=>{const el=document.querySelector('.hd-pop-list');return [getComputedStyle(el).scrollbarWidth,getComputedStyle(el,'::-webkit-scrollbar').width,getComputedStyle(el,'::-webkit-scrollbar-button').display]})()"),['auto','12px','none'],'首页下载浮层沿用应用滚动条');
  const pop=await evaluate(`(()=>[...document.querySelectorAll('.hd-pop section')].map(s=>[s.querySelector('h3').textContent,[...s.querySelectorAll('.hd-src')].map(b=>[b.querySelector('span').textContent,b.querySelector('em').textContent])]))()`);
  assert.deepEqual(pop,[['日文原版',[['真红小站','下载']]],['中文版',[['鲲Galgame','查看文件']]]],'按发行版分开，对不上名字的不列');
  await evaluate(`document.querySelector('.hd-pop .hd-src').click()`);
