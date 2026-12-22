@@ -171,13 +171,18 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
    r={left:client.left+client.width*x/100,top:client.top+client.height*y/100,right:client.left+client.width*Math.min(100,x+w)/100,bottom:client.top+client.height*Math.min(100,y+h)/100,scale:1};source='box';}
   const clientBottom=client.top+client.height;let bottom=Math.min(r.bottom,clientBottom);
   /* found from the text, not drawn for the box: keep the game's bottom button rows clear */
-  if(source!=='area'){const rows=Number(prof('translationButtonRows'));if(rows>0&&clientBottom-rows*glyph()<bottom)bottom=clientBottom-rows*glyph();}
+  /* 2026-12-22 live test (ピオフィオーレの晩鐘 -Ricordo- (晚钟物语)): the box's third row lies lower than that, and the frame's bottom
+     edge ran across it. The frame never ends above the line it carries. */
+  if(source!=='area'){const rows=Number(prof('translationButtonRows'));if(rows>0&&clientBottom-rows*glyph()<bottom)bottom=Math.max(clientBottom-rows*glyph(),Math.min(bottom,lineBottom()));}
   const left=Math.max(client.left,r.left),top=Math.max(client.top,r.top),right=Math.min(client.left+client.width,r.right);
   if(right-left<40||bottom-top<16)return null;
   const radius=prof('coverFrameRadius');
   return {left:Math.round(left),top:Math.round(top),width:Math.round(right-left),height:Math.round(bottom-top),source,page:source==='page'||source==='found'&&found.page===true,perLine:source==='found'&&found.perLine===true,
    radius:radius==null?null:radius*(r.scale||1),share:(right-left)*(bottom-top)/Math.max(1,client.width*client.height)};
  }
+ /* the bottom of the reader's Japanese on screen, with a little room (the game's box keeps some under its last row) */
+ function lineBottom(){const r=document.querySelector('.sentence-window.megulit-hook-reader .sentence-text:not(.megulit-old-line)')?.getBoundingClientRect();
+  return r&&r.height>0?r.bottom+glyph()*.3:-Infinity;}
  /* Shown while there is a line of the reader's in the dialogue (the hook reader is visible and holds text); a short gap between two
     lines does not take it away, so it never flickers from line to line. */
  function wanted(){
@@ -424,7 +429,9 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
       patch for (no rows found, or no picture while Alt+T read the game for its glass) and a textured box without a GPU went to the
       blurred look. 原位换字 is the erased rows and MeguLit's line on them, nothing else, never 模糊背景's plate: with no rows found
       the line is not replaced (the reader's line as with the frame off, and the card says why); without a GPU the fast fill stays */
-   if(answer.none){look='inplace';note='noRows';hideNow();plain(false);gameText(null);follow(null);data('look',look);data('wanted',want2);data('note',note);cardState();return;}
+   /* 2026-12-22 live test (ピオフィオーレの晩鐘 -Ricordo- (晚钟物语)): MeguLit hides the game's text there, so the bridge finds no rows
+       and the reader's line already lies on the game's own place: nothing went wrong and Alt+T says nothing */
+   if(answer.none){look='inplace';note=prefs().hookHide===false?'noRows':'';hideNow();plain(false);gameText(null);follow(null);data('look',look);data('wanted',want2);data('note',note);cardState();return;}
    look='inplace';note=answer.refine==='blur'?'cpuFill':'';{const client=b.gameArea?.(),k=dpr(),a=answer.patch;
     if(client)rect={...next,left:client.left+a.x/k,top:client.top+a.y/k,width:a.width/k,height:a.height/k,radius:null,box:Math.max(next.top+next.height,client.top+(a.y+a.height)/k)};gameText(answer);}}
   else{ask(want2==='blend',locate);gameText(null);

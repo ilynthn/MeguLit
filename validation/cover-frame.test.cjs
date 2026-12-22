@@ -326,7 +326,12 @@ test('cover mode looks: each does what its name says, the game sets only the def
  assert.deepEqual([v.look,v.note,v.visible,v.filter],['inplace','cpuFill',true,'none'],'patterned and no GPU: the patch, not a blurred plate');
  await page.evaluate(jp=>window.__megulitChinese.coverPlate({type:'coverPlate',source:jp,inplace:null,reason:'no rows'}),JP);await settle(page);
  v=await seen(page);
- assert.deepEqual([v.look,v.note,v.visible],['inplace','noRows',false],'no rows of the line found: not replaced, no plate');
+ /* 2026-12-22 live test (ピオフィオーレの晩鐘 -Ricordo- (晚钟物语)): with 隐藏游戏原文 on, MeguLit has hidden the game's text itself and
+    the reader's line is already on the game's place: no rows is what it should find, and Alt+T does not call it a failure */
+ assert.deepEqual([v.look,v.note,v.visible],['inplace','',false],'no rows while MeguLit hides the game\'s text: not replaced, no plate, nothing to explain');
+ await prefs(page,{hookHide:false});
+ v=await seen(page);
+ assert.deepEqual([v.look,v.note,v.visible],['inplace','noRows',false],'no rows of the line found on the game\'s own text: not replaced, no plate, Alt+T says why');
  assert.equal(await page.evaluate(()=>document.body.style.getPropertyValue('--megulit-gal-jp-size')),'','in the user\'s own size');
  await prefs(page,{coverFrameLook:'panel'});
  assert.equal((await asked(page)).on,false,'no more reads of the box once another look is picked');
@@ -883,4 +888,22 @@ test('cover mode on a game whose engine tells where its box is: the frame lies o
  assert.equal(v.visible,true,'the frame shows at once');
  assert.ok(v.hit.left<=355&&v.hit.right>=1170&&v.hit.top<=541&&v.hit.top>=500&&v.hit.bottom>=691,'on the box the engine told '+JSON.stringify(v.hit));
  assert.ok(!a||a.locate!==true,'the bridge is not asked to find a box from text MeguLit hides '+JSON.stringify(a));
+});
+
+/* 2026-12-22 live test (ピオフィオーレの晩鐘 -Ricordo- (晚钟物语), 玻璃面板 and 模糊背景): the frame keeps the game's bottom button rows
+   clear (placement.translationButtonRows), and its bottom edge ran across the third row of a line the game's box holds lower than
+   that. Whatever the rows, the frame holds the line it carries. */
+test('cover mode: the frame\'s bottom edge never runs across the reader\'s line, the game\'s button rows or not',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t);
+ await profile(page,{dialogueArea:{client:[1280,720],x:60,y:560,w:1160,h:150},translationButtonRows:1.5});
+ await prefs(page,{coverFrame:true,coverFrameLook:'panel',y:86,height:14});
+ await page.evaluate(c=>window.__megulitChinese.galLayout({readerX:c.width*.04,readerY:c.height*.86,readerWidth:c.width*.92,readerHeight:c.height*.14,clientX:0,clientY:0,clientWidth:c.width,clientHeight:c.height}),CLIENT);
+ await settle(page);
+ for(const look of ['panel','blur']){
+  await prefs(page,{coverFrameLook:look});
+  const v=await seen(page),line=await page.evaluate(()=>document.querySelector('.megulit-hook-reader .sentence-text:not(.megulit-old-line)').getBoundingClientRect().bottom);
+  assert.equal(v.visible,true,look+': shown');
+  assert.ok(line>720-1.5*30,look+': the line reaches into the button rows here ('+line+')');
+  assert.ok(v.hit.bottom>=line,look+': the frame\'s bottom '+v.hit.bottom+' under the line\'s '+line);
+ }
 });
