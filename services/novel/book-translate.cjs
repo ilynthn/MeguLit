@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /* 2026-12-08 translating a book with the user's own translation API (novel_translate), and its book profile (core/book-memory.cjs).
-   Owner: 「不要再这种了（机翻和对不上的哔哩汉化混在一起）……那种确实没有汉化的，就用用户设置的 API」.
+   Owner: 「不要再这种了（机翻和对不上的汉化混在一起）……那种确实没有汉化的，就用用户设置的 API」.
 
    Which translation a book shows is web/novel-translation-source.js (one source per book or episode, never mixed). This file is
    the API side: the engine is one the user configured in Settings → Translation (a language model first, then a translation API

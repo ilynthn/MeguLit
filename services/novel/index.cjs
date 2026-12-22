@@ -286,6 +286,9 @@ async function invoke(request, ctx) {
       return webnovel.savePages(root, request);
     case 'novel_web_open':
       return webnovel.open(request, root);
+    /* 桌面端验证窗口要的配对来源规则（desktop/src/source_verify.rs） */
+    case 'novel_web_verify_rules':
+      return webnovel.verifyRules();
     /* 书架里的网页读成书架自己的界面（pages.cjs）：read 读一页，verify 弹验证窗口，open 是读不出来时的窗口退路 */
     case 'novel_page_read':
       return require('./pages.cjs').read(root, request);

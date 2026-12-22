@@ -2,11 +2,11 @@
 'use strict';
 /* 下载站资源链到的网盘（2026-12-15：能原生接管的网盘做成原生文件列表 + 下载，只有要登录或验证时才弹窗）。
    站点规则（site-rules.cjs）点出资源的链接后交给这里：
-   - files：网盘分享里有哪些文件（名字、大小），游戏库像 shinnku 一样列出来；
+   - files：网盘分享里有哪些文件（名字、大小），游戏库像目录一样列出来；
    - url：某个文件的直接下载地址，后台会话直接下载（site-browser.cjs fetchFile），不开窗口；
      给不出（夸克要登录账号才能下载）就是 null，调用方在无地址栏的窗口里打开分享页，用户登录后点下载，下载仍由 MeguLit 接管。
    认得的网盘：
-   - Cloudreve v3（TouchGal 自己的资源盘 等）：分享信息、目录、下载地址都是公开接口，访客可下；
+   - Cloudreve v3（一些站点自建的网盘）：分享信息、目录、下载地址都是公开接口，访客可下；
    - 夸克网盘：分享的文件列表是公开接口；下载要登录，走窗口；
    - 直链：地址本身就是压缩包或安装程序。
    其他网盘（百度等）返回 null，调用方用窗口打开分享页。所有请求都在后台浏览器会话里、在网盘自己的页面上发出（带它的 cookie 和
@@ -77,7 +77,7 @@ const drives = [
       return result.files;
     },
     url: async () => null },
-  /* any other /s/<key> share that answers the Cloudreve v3 share API (TouchGal 资源盘 and other sites running Cloudreve) */
+  /* any other /s/<key> share that answers the Cloudreve v3 share API (sites running their own Cloudreve) */
   { id: 'cloudreve', match: url => Boolean(shareKey(url)) && !OTHERS.test(url.hostname),
     async files(browser, url, code, signal) {
       const result = await browser.read(url.origin + url.pathname, script(CLOUDREVE, { key: shareKey(url), code }), signal);

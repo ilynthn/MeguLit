@@ -7,7 +7,7 @@
 import { paragraphHTML } from './daily-view.js';
 import { lookupHost } from './lookup-host.js';
 import { cleanBookPrefs, createBookReader } from './novel-web-book.js';
-import { isLinovelibChallenge, solveLinovelibChallenge } from './novel-captcha.js';
+import { isChallenge, solveChallenge, pairedSource } from './novel-captcha.js';
 import { createImporter, importMessages, isImported } from './novel-web-import.js';
 import { TRANSLATION_SETTINGS_SAVED, apiRefusal, chooseSource, humanAligned, sourceText } from './novel-translation-source.js';
 import { openBookArchive } from './book-archive.js';
@@ -18,47 +18,52 @@ const RECENT_KEY = 'megulit-novel-web-recent';
 /* 每部作品读到哪：{ 作品号: { chapter, ord } }，ord 是那一页第一块的序号 */
 const PLACE_KEY = 'megulit-novel-web-place';
 const DEFAULTS = { lang: 'jazh', mode: 'priority', source: 'auto', apiFallback: true, page: 'chapter', foldImages: false, indent: true, mtLight: false };
-export const SOURCES = ['linovelib', 'megulit'];
+/* 一本书的译文只有两种：配对来源的译文（PAIRED，配对来源由本机签名组件提供）和 API 翻译 */
+export const PAIRED = 'paired';
+export const SOURCES = [PAIRED, 'megulit'];
+const SOURCE_ID = /^[a-z0-9-]{1,64}$/;
+/* 存下来的选择：'megulit' 是 API 翻译；其他 id 都是配对译文（早先存的是配对来源自己的 id，原样留着，读的时候认成 PAIRED） */
+export const sourceKind = value => value === 'megulit' ? 'megulit' : typeof value === 'string' && SOURCE_ID.test(value) ? PAIRED : '';
 
 /* 译文来源（2026-12-08 店主：一本书只用一种译文，不把机翻补进汉化里混排）：
-   - 按书选：prefs.bookSource[作品号] 是在 ✦ → 译文（或数字键 1 / 2）里给这本书选的哔哩汉化 / API 翻译；没选过的用 prefs.source
-     （auto：有哔哩汉化用汉化，没有用 API 翻译；megulit：都用 API 翻译）
-   - 选了哔哩汉化时按话看：这一话汉化完美对齐就用汉化；对不齐时 apiFallback 开着（默认）整话改用 API 翻译，关着整话只显示日文、
+   - 按书选：prefs.bookSource[作品号] 是在 ✦ → 译文（或数字键 1 / 2）里给这本书选的配对译文 / API 翻译；没选过的用 prefs.source
+     （auto：有配对译文用配对译文，没有用 API 翻译；megulit：都用 API 翻译）
+   - 选了配对译文时按话看：这一话汉化完美对齐就用汉化；对不齐时 apiFallback 开着（默认）整话改用 API 翻译，关着整话只显示日文、
      不调任何翻译接口（「仅汉化」）。同一话里从不两种混排
    旧版存的是多选的 translators、「汉化缺失时用 MeguLit 翻译补」fill、「标出没对上汉化的段落」showSource，读到时按新规则迁过来：
    含机翻的（translators 有 megulit 且 fill 没关）→ 只勾了 MeguLit 翻译、或「优先」排第一的是它 → megulit，其余 → auto；
-   不含机翻的（只勾哔哩汉化、一个都没勾、fill 关了）→ auto + apiFallback 关（仅汉化），用户本来就不要机翻。
+   不含机翻的（只勾配对译文、一个都没勾、fill 关了）→ auto + apiFallback 关（仅汉化），用户本来就不要机翻。
    原来两种都开着混排的记 sourceMoved，阅读页第一次打开时说一次改成了什么。 */
 export function cleanSource(prefs, saved = {}) {
   if (Array.isArray(saved.translators) || 'fill' in saved) {
-    const old = Array.isArray(saved.translators) ? saved.translators.filter(id => SOURCES.includes(id)) : SOURCES.slice();
+    const old = Array.isArray(saved.translators) ? saved.translators.map(sourceKind).filter(Boolean) : SOURCES.slice();
     const machine = old.includes('megulit') && saved.fill !== false;
-    prefs.source = machine && (!old.includes('linovelib') || (saved.mode !== 'parallel' && old[0] === 'megulit')) ? 'megulit' : 'auto';
+    prefs.source = machine && (!old.includes(PAIRED) || (saved.mode !== 'parallel' && old[0] === 'megulit')) ? 'megulit' : 'auto';
     prefs.apiFallback = machine;
-    if (machine && old.includes('linovelib')) prefs.sourceMoved = true;
+    if (machine && old.includes(PAIRED)) prefs.sourceMoved = true;
   }
   if (!['auto', 'megulit'].includes(prefs.source)) prefs.source = 'auto';
   prefs.apiFallback = prefs.apiFallback !== false;
   if (prefs.sourceMoved !== true) delete prefs.sourceMoved;
   const books = prefs.bookSource && typeof prefs.bookSource === 'object' && !Array.isArray(prefs.bookSource) ? prefs.bookSource : {};
-  prefs.bookSource = Object.fromEntries(Object.entries(books).filter(([id, value]) => id && SOURCES.includes(value)).slice(-300));
+  prefs.bookSource = Object.fromEntries(Object.entries(books).filter(([id, value]) => id && sourceKind(value)).slice(-300));
   delete prefs.translators;
   delete prefs.fill;
   delete prefs.showSource;
   return prefs;
 }
-/* 这本书选的是哪种（选了哔哩汉化但这本书没有配上中文版时退回 API 翻译） */
+/* 这本书选的是哪种（选了配对译文但这本书没有配上中文版时退回 API 翻译） */
 export function bookSourceOf(prefs, work) {
-  const chosen = prefs.bookSource?.[work?.ja?.id];
-  if (chosen === 'megulit' || (chosen === 'linovelib' && work?.zh)) return chosen;
-  return prefs.source !== 'megulit' && work?.zh ? 'linovelib' : 'megulit';
+  const chosen = sourceKind(prefs.bookSource?.[work?.ja?.id]);
+  if (chosen === 'megulit' || (chosen === PAIRED && work?.zh)) return chosen;
+  return prefs.source !== 'megulit' && work?.zh ? PAIRED : 'megulit';
 }
 
 const messages = {
   zh: {
     sources: '网文书源', sourcesHelp: '在成为小说家吧阅读日文原作。设置个人连接后，可以为作品配对中文版。',
     syosetu: '成为小说家吧（syosetu.com）', syosetuHelp: '日文网络小说原文。国内网络和部分海外地区连不上，需要在下方填 HTTP 代理，或开全局代理。',
-    linovelib: '中文书源', linovelibHelp: '使用你配置的中文书源。可以在阅读设置中选择译文不完整时是否改用 API 翻译整话。',
+    paired: '中文书源', pairedHelp: '使用你配置的中文书源。可以在阅读设置中选择译文不完整时是否改用 API 翻译整话。',
     enabled: '启用', test: '测试连接', testing: '正在测试…', ok: (route, ms) => `可以连接 · ${route} · ${ms} 毫秒`,
     proxyHelp: '连不上成为小说家吧时再填：填你本机代理软件的 HTTP 端口，例如 http://127.0.0.1:7890（Clash 默认端口）。保存后点上面的「测试连接」确认。',
     siteHelp: '填写成为小说家吧、Bangumi、Open Library 或兼容 /eapi/book/search 的 HTTPS 站点首页。Calibre 的 OPDS 地址请添加到「我的书库」。',
@@ -83,23 +88,23 @@ const messages = {
     change: '更换', pick: '选这个', candidates: '可能是这些，点一个配对：', paste: '粘贴中文书源的书页链接或书号', confirm: '配对', browser: '在中文书源搜', zhSearching: '正在中文书源搜索…', zhSearchNone: '中文书源没有搜到这个书名。', zhSearchResults: '中文书源的搜索结果，点一个配对：',
     jaOnly: '只读日文', unpair: '解除配对', auto: '自动匹配', chapters: '目录', zhChapter: '中文章节', noZhChapter: '没有对应章节', unsure: '不确定',
     edition: '提示：中文多为书籍版译文，和网络连载版的章节、段落不一定一一对应，对不上的地方会标出来。',
-    captcha: { kicker: '哔哩轻小说 · 验证', title: '输入图片里的验证码', hint: '哔哩轻小说要先验证一下才给中文版。验证码由你自己看图填写，MeguLit 只替你提交。',
+    captcha: { kicker: '中文版 · 验证', title: '输入图片里的验证码', hint: '中文版的来源要先验证一下才给内容。验证码由你自己看图填写，MeguLit 只替你提交。',
       image: '验证码图片', input: '验证码', refresh: '换一张', confirm: '确定', cancel: '取消', close: '关闭', loading: '正在打开验证…', checking: '正在提交…', saving: '验证通过，接着找中文版…',
       wrong: '验证码不对，再看一次', invalid: '验证码只有字母和数字', blocked: '站点这次要的不是图片验证码，没法在这里填。可以稍后再试。', failed: '验证没有完成：' },
     loadingChapter: '正在读取这一话…', prev: '上一话', next: '下一话', settings: '阅读设置', openJa: '打开原网页', openZh: '打开汉化网页',
     stats: s => `对上 ${s.ok} 句 · 只有原文有的 ${s.missing} 句 · 只有汉化有的 ${s.extra} 句`, machine: '机器翻译',
-    from: { linovelib: '配对译文', megulit: 'API 翻译' }, noZhSource: '这本书还没有配上中文版，只能用 API 翻译',
+    from: { paired: '配对译文', megulit: 'API 翻译' }, noZhSource: '这本书还没有配上中文版，只能用 API 翻译',
     sourceMoved: name => `译文改成一本书一种来源，不再把机翻补进汉化里：这本书用${name}。在 ✦ 点读与翻译设置 → 译文里可以换。`, translating: '正在翻译…', partial: '中文书源只给了这一话的前几段。',
     zhError: '中文版没读到：', foldImage: '插图（点击展开）',
     prefs: { lang: '语言', ja: '日文', zh: '中文', jazh: '日中', zhja: '中日', mode: '译文', priority: '优先', parallel: '并列',
-      linovelib: '配对译文', megulit: 'API 翻译（你配置的）', page: '翻页', chapter: '章节', scroll: '滚动',
+      paired: '配对译文', megulit: 'API 翻译（你配置的）', page: '翻页', chapter: '章节', scroll: '滚动',
       foldImages: '折叠插图', indent: '缩进修正', mtLight: '机器翻译的句子末尾亮一个小点',
       keys: '← → 切换上一话 / 下一话，1 / 2 切换本书译文（配对译文 / API 翻译）' },
   },
   ja: {
     sources: 'ウェブ小説のソース', sourcesHelp: '小説家になろうで日本語の原作を読めます。自分の接続を設定すると、中国語版を対応付けられます。',
     syosetu: '小説家になろう（syosetu.com）', syosetuHelp: '日本語の Web 小説原文。中国本土や一部の地域からは接続できないため、下の HTTP プロキシかシステム全体のプロキシが必要です。',
-    linovelib: '中国語のソース', linovelibHelp: '設定した中国語のソースを使います。訳がそろわない話を API で翻訳するかどうかは読書設定で選べます。',
+    paired: '中国語のソース', pairedHelp: '設定した中国語のソースを使います。訳がそろわない話を API で翻訳するかどうかは読書設定で選べます。',
     enabled: '有効', test: '接続テスト', testing: 'テスト中…', ok: (route, ms) => `接続できます · ${route} · ${ms} ms`,
     proxyHelp: '小説家になろうに接続できないときだけ入力します。プロキシソフトの HTTP ポート（例: http://127.0.0.1:7890）を入れ、保存後に「接続テスト」で確認してください。',
     siteHelp: '小説家になろう、Bangumi、Open Library、または /eapi/book/search に対応するサイトの HTTPS トップページを入力してください。Calibre の OPDS URL は「マイライブラリ」に追加してください。',
@@ -124,23 +129,23 @@ const messages = {
     change: '変更', pick: 'これにする', candidates: '候補をクリックして対応付け：', paste: '中国語のソースの作品ページのリンクか番号を貼り付け', confirm: '対応付け', browser: '中国語のソースで検索', zhSearching: '中国語のソースで検索しています…', zhSearchNone: '中国語のソースでこの書名は見つかりませんでした。', zhSearchResults: '中国語のソースの検索結果です。クリックして対応付け：',
     jaOnly: '日本語だけ読む', unpair: '対応を解除', auto: '自動で探す', chapters: '目次', zhChapter: '中国語の章', noZhChapter: '対応する章なし', unsure: '不確か',
     edition: '注意：中国語訳の多くは書籍版で、Web 版と章や段落が一致しないことがあります。一致しない箇所は表示で区別します。',
-    captcha: { kicker: '哔哩軽小説 · 認証', title: '画像の認証コードを入力', hint: '哔哩軽小説が中国語版を表示する前に認証を求めています。コードはご自身で入力してください。MeguLit は送信だけを行います。',
+    captcha: { kicker: '中国語版 · 認証', title: '画像の認証コードを入力', hint: '中国語版の取得元が表示する前に認証を求めています。コードはご自身で入力してください。MeguLit は送信だけを行います。',
       image: '認証コード画像', input: '認証コード', refresh: '別の画像', confirm: '送信', cancel: 'キャンセル', close: '閉じる', loading: '認証ページを開いています…', checking: '送信しています…', saving: '認証できました。中国語版の検索を続けます…',
       wrong: 'コードが違います。もう一度確認してください', invalid: 'コードは英数字だけです', blocked: '今回は画像認証ではないため、ここでは入力できません。しばらくしてからお試しください。', failed: '認証が完了しませんでした：' },
     loadingChapter: 'この話を読み込んでいます…', prev: '前の話', next: '次の話', settings: '表示設定', openJa: '原文ページ', openZh: '訳文ページ',
     stats: s => `対応 ${s.ok} 文 · 原文だけ ${s.missing} 文 · 訳だけ ${s.extra} 文`, machine: '機械翻訳',
-    from: { linovelib: '対訳', megulit: 'API 翻訳' }, noZhSource: 'この作品はまだ中国語版と対応付けられていないため、API 翻訳のみ使えます',
+    from: { paired: '対訳', megulit: 'API 翻訳' }, noZhSource: 'この作品はまだ中国語版と対応付けられていないため、API 翻訳のみ使えます',
     sourceMoved: name => `訳文は一作品につき一種類になり、機械翻訳で対訳を補うことはなくなりました。この作品は${name}です。✦ 辞書と翻訳の設定 → 訳文 で変更できます。`, translating: '翻訳中…', partial: '中国語のソースはこの話の冒頭しか返しませんでした。',
     zhError: '中国語版を読み込めません：', foldImage: '挿絵（クリックで表示）',
     prefs: { lang: '言語', ja: '日本語', zh: '中国語', jazh: '日中', zhja: '中日', mode: '訳文', priority: '優先', parallel: '並列',
-      linovelib: '対訳', megulit: 'API 翻訳（設定したもの）', page: 'ページ送り', chapter: '話ごと', scroll: 'スクロール',
+      paired: '対訳', megulit: 'API 翻訳（設定したもの）', page: 'ページ送り', chapter: '話ごと', scroll: 'スクロール',
       foldImages: '挿絵をたたむ', indent: '字下げをそろえる', mtLight: '機械翻訳の文末に小さな点を付ける',
       keys: '← → で前後の話、1 / 2 でこの作品の訳文（対訳 / API 翻訳）を切り替え' },
   },
   en: {
     sources: 'Web novel sources', sourcesHelp: 'Read Japanese originals on Syosetu. Set up a personal connection to pair a Chinese edition with a book.',
     syosetu: 'Syosetu (syosetu.com)', syosetuHelp: 'Japanese web novel originals. Not reachable from mainland China and some regions; set an HTTP proxy below or use a system-wide proxy.',
-    linovelib: 'Chinese source', linovelibHelp: 'Use your configured Chinese source. In reading settings, choose whether to translate the whole episode via API if the paired text is incomplete.',
+    paired: 'Chinese source', pairedHelp: 'Use your configured Chinese source. In reading settings, choose whether to translate the whole episode via API if the paired text is incomplete.',
     enabled: 'Enabled', test: 'Test connection', testing: 'Testing…', ok: (route, ms) => `Reachable · ${route} · ${ms} ms`,
     proxyHelp: 'Only needed when Syosetu cannot be reached: enter your proxy app\'s HTTP port, e.g. http://127.0.0.1:7890, save, then use Test connection above.',
     siteHelp: 'Enter the HTTPS homepage of Syosetu, Bangumi, Open Library, or a site that supports /eapi/book/search. Add Calibre OPDS feeds under My libraries.',
@@ -165,16 +170,16 @@ const messages = {
     change: 'Change', pick: 'Use this', candidates: 'It may be one of these. Click to pair:', paste: 'Paste the book URL or ID from your Chinese source', confirm: 'Pair', browser: 'Search your Chinese source', zhSearching: 'Searching your Chinese source…', zhSearchNone: 'No matching title found.', zhSearchResults: 'Chinese source results. Click one to pair:',
     jaOnly: 'Japanese only', unpair: 'Unpair', auto: 'Find automatically', chapters: 'Contents', zhChapter: 'Chinese chapter', noZhChapter: 'No matching chapter', unsure: 'unsure',
     edition: 'Note: the Chinese text is usually the published edition, so chapters and paragraphs may not line up with the web version. Places that do not line up are marked.',
-    captcha: { kicker: 'Linovelib · Verification', title: 'Enter the code in the picture', hint: 'Linovelib asks for a check before it shows the Chinese edition. You type the code yourself; MeguLit only submits it.',
+    captcha: { kicker: 'Chinese edition · Verification', title: 'Enter the code in the picture', hint: 'The source of the Chinese edition asks for a check before it shows it. You type the code yourself; MeguLit only submits it.',
       image: 'Verification code image', input: 'Code', refresh: 'New picture', confirm: 'Submit', cancel: 'Cancel', close: 'Close', loading: 'Opening the check…', checking: 'Submitting…', saving: 'Verified. Continuing to look for the Chinese edition…',
       wrong: 'That code was wrong. Look again', invalid: 'The code has only letters and digits', blocked: 'The site wants a different kind of check this time, which cannot be done here. Try again later.', failed: 'The check did not finish: ' },
     loadingChapter: 'Loading this episode…', prev: 'Previous', next: 'Next', settings: 'Reading settings', openJa: 'Original page', openZh: 'Translation page',
     stats: s => `${s.ok} sentences matched · ${s.missing} only in the original · ${s.extra} only in the translation`, machine: 'Machine translation',
-    from: { linovelib: 'Paired translation', megulit: 'API translation' }, noZhSource: 'This book has no paired Chinese edition yet, so only API translation is available',
+    from: { paired: 'Paired translation', megulit: 'API translation' }, noZhSource: 'This book has no paired Chinese edition yet, so only API translation is available',
     sourceMoved: name => `Each book now uses one translation source; machine translation no longer fills gaps in the paired edition. This book uses ${name}. Change it under ✦ Lookup & translation → Translation text.`, translating: 'Translating…', partial: 'Only the first few paragraphs of this episode were available.',
     zhError: 'Chinese edition not loaded: ', foldImage: 'Illustration (click to show)',
     prefs: { lang: 'Language', ja: 'Japanese', zh: 'Chinese', jazh: 'JA + ZH', zhja: 'ZH + JA', mode: 'Translations', priority: 'Preferred', parallel: 'Side by side',
-      linovelib: 'Paired translation', megulit: 'API translation (yours)', page: 'Paging', chapter: 'By episode', scroll: 'Scroll',
+      paired: 'Paired translation', megulit: 'API translation (yours)', page: 'Paging', chapter: 'By episode', scroll: 'Scroll',
       foldImages: 'Fold illustrations', indent: 'Even indentation', mtLight: 'Small dot after machine-translated sentences',
       keys: '← → previous / next episode, 1 / 2 switch this book between the paired translation and API translation' },
   },
@@ -223,7 +228,7 @@ function showWorkCovers(host, api, items) {
 
 export function pairedEdition(work, w, locale) {
   if (isImported(work)) return [importMessages(locale).imported, work.zh.title].join(' · ');
-  if (work?.zh) return [w.linovelib, work.zh.title].join(' · ');
+  if (work?.zh) return [w.paired, work.zh.title].join(' · ');
   if (work?.zhDisabled) return w.zhOff;
   if (work?.zhError || work?.error) return w.zhError + explain(w, work.zhError || work);
   return work?.pairing ? w.findingZh : w.zhNone;
@@ -290,7 +295,7 @@ export async function mountWebSourceSettings(host, { api, locale, esc, toast }) 
   host.innerHTML = `<form class="ns-card" data-web-sources>
       <h3 class="ns-card-title">${esc(w.sources)}</h3>
       <p class="nw-hint">${esc(w.sourcesHelp)}</p>
-      ${['syosetu', 'linovelib'].map(id => `<div class="ns-row nw-source" data-source="${id}">
+      ${['syosetu', PAIRED].map(id => `<div class="ns-row nw-source" data-source="${id}"${id === PAIRED ? ' hidden' : ''}>
         <span class="nw-badge" aria-hidden="true">${esc([...w[id]][0])}</span>
         <div class="nw-source-text"><span class="ns-label">${esc(w[id])}</span>
           <p class="ns-help">${esc(w[id + 'Help'])}</p><div class="nw-chips" data-chips></div><p class="nw-status" data-status role="status"></p></div>
@@ -300,10 +305,15 @@ export async function mountWebSourceSettings(host, { api, locale, esc, toast }) 
     </form>`;
   const form = host.querySelector('[data-web-sources]');
   const statusOf = id => form.querySelector(`[data-source="${id}"] [data-status]`);
+  /* 中文那一行是配对来源（服务端给的 id 由本机组件定），没有配对来源时不显示 */
+  const row = source => source.id === 'syosetu' ? 'syosetu' : PAIRED;
+  let paired = '';
+  const realId = id => id === PAIRED ? paired : id;
   const show = state => {
     for (const source of state.sources || []) {
-      form.elements[source.id].checked = source.enabled;
-      const chips = form.querySelector(`[data-source="${source.id}"] [data-chips]`);
+      if (row(source) === PAIRED) { paired = source.id; form.querySelector(`[data-source="${PAIRED}"]`).hidden = false; }
+      form.elements[row(source)].checked = source.enabled;
+      const chips = form.querySelector(`[data-source="${row(source)}"] [data-chips]`);
       chips.replaceChildren(...source.routes.map(route => {
         const chip = document.createElement('span');
         chip.className = 'nw-chip';
@@ -315,7 +325,7 @@ export async function mountWebSourceSettings(host, { api, locale, esc, toast }) 
   };
   form.onchange = async event => {
     if (event.target.type !== 'checkbox') return;
-    try { show(await api('novel_web_config', { operation: 'save', enabled: { [event.target.name]: event.target.checked } })); }
+    try { show(await api('novel_web_config', { operation: 'save', enabled: { [realId(event.target.name)]: event.target.checked } })); }
     catch { toast(w.errors.WEBNOVEL_INTERNAL); }
   };
   form.onclick = async event => {
@@ -327,7 +337,7 @@ export async function mountWebSourceSettings(host, { api, locale, esc, toast }) 
     status.dataset.state = 'busy';
     status.textContent = w.testing;
     try {
-      const result = await api('novel_web_test', { source: id });
+      const result = await api('novel_web_test', { source: realId(id) });
       status.dataset.state = result.ok ? 'ok' : 'fail';
       status.textContent = result.ok ? w.ok(w.route[result.route] || result.route, result.ms) : explain(w, result);
     } catch {
@@ -341,9 +351,9 @@ export async function mountWebSourceSettings(host, { api, locale, esc, toast }) 
 /* ---------------- 网文页 ---------------- */
 
 /* 挂在书架「发现」里：来源和搜索框由发现页给（web/novel-page.js），这里画成为小说家吧的搜索结果、作品页和对照阅读。
-   中文版不单独搜：打开作品时自动到哔哩轻小说找（services/novel/webnovel 的 counterpart），找不到再手动配对。 */
+   中文版不单独搜：打开作品时自动到配对来源找（services/novel/webnovel 的 counterpart），找不到再手动配对。 */
 /* plainCover：书架的无封面书脊（web/novel-shelf.js），由书架页传进来；这里不直接引那个模块，服务端测试也要能加载本文件 */
-/* invoke：桌面端命令，哔哩轻小说要验证码时用（linovelib_verify） */
+/* invoke：桌面端命令，配对来源要验证码、取整章时用（source_verify） */
 export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, onView, onShelfChange, onOpenBook, lookup, plainCover, openSettings }) {
   ensureStyle();
   const w = webMessages(locale);
@@ -357,7 +367,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
   let workRequest = 0;
   /* 搜索结果留着：从作品页返回还在。{ note } | { error } | { items } */
   let results = null;
-  /* 配对面板里「在哔哩轻小说搜」的结果：{ busy } / { items } / { error }，换作品时清空 */
+  /* 配对面板里在配对来源搜的结果：{ busy } / { items } / { error }，换作品时清空 */
   let zhSearch = null;
   /* 从书架上的书直接进来时，作品页的「返回」回到那本书 */
   let leaveWork = null;
@@ -408,11 +418,12 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
       <span class="nw-item-cover" data-nw-cover="${i}">${coverHtml(item, plainCover, esc)}</span><span class="nw-item-text"><b>${esc(item.title)}</b><small>${esc([item.author, item.short ? w.short : w.episodes(item.episodes), item.finished === true ? w.finished : item.finished === false ? w.ongoing : ''].filter(Boolean).join(' · '))}</small>
       ${item.intro ? `<small>${esc(item.intro.slice(0, 120))}</small>` : ''}</span></button>${shelfButton(item.id)}</li>`).join('')}</ul>` : `<p class="nw-muted">${esc(w.empty)}</p>`;
 
-  /* 配对面板的「在哔哩轻小说搜」：书架自己搜、自己列结果（点一个就配对），不开网页；站点要验证码就弹验证码小窗，填完再搜一次 */
+  /* 配对面板里在配对来源搜：书架自己搜、自己列结果（点一个就配对），不开网页；对方要验证码就弹验证码小窗，填完再搜一次 */
   async function searchZh() {
     const id = work.ja.id;
     const keyword = new URL(work.searchUrl).searchParams.get('searchkey') || work.ja.title;
-    const ask = () => api('novel_web_search', { source: 'linovelib', keyword, native: true }).catch(() => ({ items: [], error: 'WEBNOVEL_INTERNAL' }));
+    const source = await pairedSource(api);
+    const ask = () => api('novel_web_search', { source, keyword, native: true }).catch(() => ({ items: [], error: 'WEBNOVEL_INTERNAL' }));
     /* 只换配对卡，作品页不重画（不跳回页首） */
     const repaint = () => { const panel = host.querySelector('section.nw-pair'); if (view === 'work' && panel) panel.outerHTML = pairPanel(); };
     zhSearch = { busy: true };
@@ -437,8 +448,8 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
     if (view === 'read' && reading && book) { for (const part of reading.parts) { part.zh = part.want = null; fillZh(part); } book.chrome(); }
     else if (view === 'work') paintWork();
   }
-  /* 哔哩轻小说回了验证页：弹验证码小窗，用户填完返回 true，调用方重试一次 */
-  const verified = failure => Boolean(invoke && isLinovelibChallenge(failure)) && solveLinovelibChallenge({ api, invoke, esc, w, failure });
+  /* 配对来源回了验证页：弹验证码小窗，用户填完返回 true，调用方重试一次 */
+  const verified = failure => Boolean(invoke && isChallenge(failure)) && solveChallenge({ api, invoke, esc, w, failure });
 
   async function searchFor(keyword) {
     const ticket = ++request;
@@ -640,7 +651,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
   /* ---------------- 对照阅读 ---------------- */
 
   /* 一话分三步到：原文（plain：作者注音，还没分词）→ 分好词的原文（ja：注音、点读）→ 带中文版的完整一话（full）。
-     手上先有哪一步就先画哪一步，后面的回来再原地换上（一话四五百段分词要 3～4 秒，哔哩轻小说同站 3 秒一页） */
+     手上先有哪一步就先画哪一步，后面的回来再原地换上（一话四五百段分词要 3～4 秒，配对来源同站常是几秒一页） */
   const stageOf = result => result.only ? (result.plain ? 1 : 2) : 3;
   function chapterParams(index, stage) {
     const chapter = work.ja.chapters[index];
@@ -817,7 +828,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
       result = await fetchChapter(params, { fresh: true, current: true });
       if (!still()) return;
     }
-    /* 哔哩轻小说对 HTTP 只给前几段、不给插图块：用隐藏 WebView 取整章存进缓存，再取一次就是完整的 */
+    /* 有的配对来源对 HTTP 只给前几段、不给插图块：用隐藏 WebView 取整章存进缓存，再取一次就是完整的 */
     if (result.browser?.length && await wholeChapters(result.browser)) {
       if (!still()) return;
       result = await fetchChapter(params, { fresh: true, current: true });
@@ -881,14 +892,14 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
     return texts.findIndex(entry => same(entry) && (entry.text.startsWith(place.text) || place.text.startsWith(entry.text)));
   }
 
-  /* 隐藏 WebView 取整章（desktop/src/linovelib_verify.rs 的 page，和验证码共用一个窗口、profile、UA、代理）：
+  /* 隐藏 WebView 取整章（desktop/src/source_verify.rs 的 page，和验证码共用一个窗口、profile、UA、代理）：
      一页一页取，页与页之间停一下；要验证码时走验证小窗；取到的各页交给服务解析并按章缓存。返回是否存进了新内容 */
   const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
   async function wholeChapters(jobs) {
     if (!invoke) return false;
     let saved = false;
     const proxy = jobs.some(job => job.viaProxy) ? (await api('novel_source_config', { operation: 'get' }).catch(() => ({}))).proxy || '' : '';
-    const page = url => invoke('linovelib_verify', { operation: 'page', url, proxy }).catch(() => null);
+    const page = url => invoke('source_verify', { operation: 'page', url, proxy }).catch(() => null);
     try {
       for (const job of jobs) {
         const pages = [];
@@ -898,13 +909,13 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
           let got = await page(url);
           if (got?.state === 'captcha') {
             const failure = { error: 'WEBNOVEL_CHALLENGE', url, attempts: job.viaProxy ? [{ route: 'proxy', reason: 'challenge' }] : [] };
-            if (!(await solveLinovelibChallenge({ api, invoke, esc, w, failure }))) return saved;
+            if (!(await solveChallenge({ api, invoke, esc, w, failure }))) return saved;
             got = await page(url);
           }
           if (got?.state !== 'page' || !got.html) break;
           pages.push(got.html);
-          /* 同一章的下一页（{章}_{页}.html）；下一章不取 */
-          const next = new RegExp(`href="(/novel/${job.zh}/${job.chapter}_\\d+\\.html)"[^>]*>\\s*下一页`).exec(got.html);
+          /* 同一章的下一页（服务端按配对来源给的规则 job.next）；下一章不取 */
+          const next = job.next ? new RegExp(job.next).exec(got.html) : null;
           url = next ? new URL(next[1],url).href : '';
         }
         if (pages.length) {
@@ -912,7 +923,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
           saved ||= Boolean(result?.saved);
         }
       }
-    } finally { invoke('linovelib_verify', { operation: 'close' }).catch(() => {}); }
+    } finally { invoke('source_verify', { operation: 'close' }).catch(() => {}); }
     return saved;
   }
 
@@ -984,7 +995,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
         const part = reading.parts.find(entry => entry.index === reading.index);
         if (!part || prefs.lang === 'ja') return [];
         const id = chapterSource(part.result);
-        return SOURCES.includes(id) ? [id === 'linovelib' && isImported(work) ? importer.m.imported : w.from[id]] : [];
+        return SOURCES.includes(id) ? [id === PAIRED && isImported(work) ? importer.m.imported : w.from[id]] : [];
       },
       /* ✦ → 译文：这本书选的、这一话实际用的、汉化对不齐时要不要整话改用 API、API 配了没有 */
       source: () => {
@@ -1030,7 +1041,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
     const match = work.chapters?.[index];
     return work.zh && match && match.zh !== null ? work.zh.chapters[match.zh]?.title || '' : '';
   };
-  /* 汉化那一话所在的卷（去掉卷名前面重复的书名）。哔哩多是书籍版，每卷从第一话重新数：网络版「第十二話」就是书籍版第 2 卷的
+  /* 汉化那一话所在的卷（去掉卷名前面重复的书名）。配对译文多是书籍版，每卷从第一话重新数：网络版「第十二話」就是书籍版第 2 卷的
      「第一话」。章首只写「第一话」看着像配错了（2026-12-14 無職転生），和日文一侧一样把卷名写在上面 */
   const zhVolumeOf = index => {
     const match = work.chapters?.[index];
@@ -1040,22 +1051,22 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
   };
 
   /* 这一话用哪种译文（一话只用一种，不混排；web/novel-translation-source.js）：
-     这本书选了 API 翻译 → 整话 API；选了哔哩汉化 → 这一话汉化完美对齐就用汉化，对不齐时 apiFallback 开着整话改用 API
+     这本书选了 API 翻译 → 整话 API；选了配对译文 → 这一话汉化完美对齐就用汉化，对不齐时 apiFallback 开着整话改用 API
      （只翻正在看的和往后预取的段，见 fillMissing），关着（仅汉化）整话只显示日文、不调翻译接口。
      要用 API 但没配：有对不齐的汉化就先显示汉化（缺的段落空着）、没有就不显示，并提示去配置（#2008）。
-     返回 'linovelib' | 'megulit' | 'none' */
+     返回 PAIRED | 'megulit' | 'none' */
   function chapterSource(result) {
     if (prefs.lang === 'ja' || !result?.align) return 'none';
     if (bookSourceOf(prefs, work) === 'megulit') return 'megulit';
     const hasZh = Boolean(result.zh);
-    if (hasZh && aligned(result)) return 'linovelib';
+    if (hasZh && aligned(result)) return PAIRED;
     if (!prefs.apiFallback) return 'none';
     // 后续批次被拒不能抹掉已译的正文，也不能把半话 API 和半话汉化混在一起
     if (!apiUsable() && result.align.rows.some(row => translations.has(row))) return 'megulit';
     const { source } = chooseSource({ human: false, humanAvailable: hasZh && usable(result), api: apiUsable() });
-    return source === 'edition' ? 'linovelib' : source === 'api' ? 'megulit' : 'none';
+    return source === 'edition' ? PAIRED : source === 'api' ? 'megulit' : 'none';
   }
-  /* 这一话本该走 API：书选了 API，或哔哩汉化对不齐且没关「整话改用 API」 */
+  /* 这一话本该走 API：书选了 API，或配对译文对不齐且没关「整话改用 API」 */
   const wantsApiChapter = result => prefs.lang !== 'ja' && Boolean(result?.align)
     && (bookSourceOf(prefs, work) === 'megulit' || (prefs.apiFallback && !(result.zh && aligned(result))));
   /* 对齐（services/novel/webnovel/align.cjs，#2034）给出这一话的判定：perfect 为真才算能用这份汉化；reason 是 none（没有可比的）/
@@ -1078,14 +1089,14 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
   };
 
   function zhLines(row, source) {
-    if (source === 'linovelib') { const text = (row.zh || []).join(''); return text ? [{ id: 'linovelib', text }] : []; }
+    if (source === PAIRED) { const text = (row.zh || []).join(''); return text ? [{ id: PAIRED, text }] : []; }
     if (source === 'megulit') return translations.has(row) || wantsApi(row, source) ? apiLine(row) : [];
     return [];
   }
   /* 换这本书的译文来源（✦ → 译文，或数字键 1 / 2） */
   function setSource(id) {
     if (!work || !SOURCES.includes(id)) return;
-    if (id === 'linovelib' && !work.zh) { toast(w.noZhSource); return; }
+    if (id === PAIRED && !work.zh) { toast(w.noZhSource); return; }
     if (bookSourceOf(prefs, work) === id) return;
     prefs.bookSource[work.ja.id] = id;
     savePrefs(prefs);

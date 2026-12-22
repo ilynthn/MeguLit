@@ -6,6 +6,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const sitePacks = require('./site-packs.cjs');
+const siteCode = require('./site-code.cjs');
 const stores = require('./remote-games/download-sites.json').sites;
 const file = root => path.join(root, 'data', 'config', 'reader-sources.json');
 function check(condition) { if (!condition) throw Error('HOSTED_FORMAT'); }
@@ -72,8 +73,9 @@ function parse(input, templates = current) {
 }
 /* built-in stores, then each pack in turn (an id an earlier pack already used is skipped), then the local configuration,
    whose entries replace the pack entries of the same id */
-function compose({ packs = [], local = null, problems = [] } = {}) {
-  const out = { sites:[...stores], indexes:[], books:[], rules:{}, search:'', packs:packs.map(p => p.file || p.name || ''), packProblems:problems };
+function compose({ packs = [], local = null, problems = [], code = null } = {}) {
+  const out = { sites:[...stores], indexes:[], books:[], rules:{}, search:'', packs:packs.map(p => p.file || p.name || ''),
+    packProblems:[...problems, ...(code?.problems || [])], code };
   const add = (rows, more) => { for (const row of more || []) if (!rows.some(r => r.id === row.id)) rows.push(row); };
   for (const pack of packs) {
     add(out.sites, pack.sites); add(out.indexes, pack.indexes); add(out.books, pack.books);
@@ -89,11 +91,12 @@ function compose({ packs = [], local = null, problems = [] } = {}) {
   return { ...out, sites:local.sites ? replace(out.sites.filter(s => !stores.some(b => b.id === s.id)), mine.sites) : out.sites,
     indexes:replace(out.indexes, mine.indexes), books:replace(out.books, mine.books), search:mine.search || out.search };
 }
-function read(root) {
+/* options.keys: the signing keys site-code.cjs trusts (tests pass their own) */
+function read(root, options) {
   const { packs, problems } = sitePacks.read(root);
   let local = null;
   try { local = JSON.parse(fs.readFileSync(file(root),'utf8')); } catch {}
-  return compose({ packs, local, problems });
+  return compose({ packs, local, problems, code:siteCode.read(root, options) });
 }
 function save(root, text) {
   check(typeof text==='string' && Buffer.byteLength(text) <= 128*1024);

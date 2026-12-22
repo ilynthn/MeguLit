@@ -421,7 +421,7 @@ class Downloads {
         else {
           const since=Date.now(), offset=fast.savedBytes(file.part,remote.size);
           /* a site that takes one connection gets the rest of the file in one request, not one per 4 MiB piece: each request
-             is another chance at the shared storage's 503 SlowDown (shinnku galgame0 on Backblaze B2, 2026-12-14) */
+             is another chance at the shared storage's 503 SlowDown (storage shared by every visitor, 2026-12-14) */
           await fast.download({ ...(source.singleFile?{connections:1,maxConnections:1,endgame:false,segment:Infinity}:{}), urls:[remote.url], dest:file.dest, part:file.part, size:remote.size,
           sha256:remote.sha256, fetch:remote.fetch, signal, china:false,
           onVerify:()=>{ j.step='verify'; },

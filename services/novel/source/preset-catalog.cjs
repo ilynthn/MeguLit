@@ -5,10 +5,10 @@ const web = require('../webnovel/index.cjs');
 const books = require('./book-archives.cjs');
 const comicsArchive = require('./comic-archives.cjs');
 const { ncodeOf } = require('../webnovel/syosetu.cjs');
+const siteCode = require('../../site-code.cjs');
 const { searchKey } = require('../search-titles.cjs');
 const { simplify } = require('../forms.cjs');
 const PAGE = 20;
-const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
 function client(site, ctx) {
   const { fetcher } = web.sources(ctx.root, ctx.web);
@@ -34,56 +34,29 @@ async function wiki(site, ctx, query, page, anchor) {
     .map(row => ({ id: String(row.pageid), title: row.title })) };
 }
 
-// Novelia 的站内搜索要求登录。只用成为小说家吧的公开作品号查可匿名阅读的已翻译章节。
-async function serials(site, ctx, query, page, exact) {
+// 日文原文的连载：只列公开作品号能直接读的作品
+async function serials(site, ctx, query, page) {
   if (!web.readSettings(ctx.root).enabled.syosetu) return { items: [] };
   const { syosetu } = web.sources(ctx.root, ctx.web);
-  const works = await syosetu.search(query, { page: (site.machine ? Math.floor(page / 4) : page) + 1 });
-  const items = works.filter(row => ncodeOf(row.id) === row.id && row.id);
-  if (site.id === 'syosetu') return { items, more: works.length === PAGE };
-  const translated = [];
-  const get = client(site, ctx);
-  // 每次只查 5 部，不为一页搜索结果并发请求整站
-  for (const work of items.slice(exact ? 0 : page % 4 * 5, exact ? 3 : page % 4 * 5 + 5)) {
-    let book;
-    try { book = await get(site.api + work.id); }
-    catch (e) { if (e.message === 'WEBNOVEL_NOT_FOUND') continue; throw e; }
-    const episodes = book.toc?.filter(row => row.chapterId).length;
-    if (!episodes || !book.titleZh || Math.max(...engines.map(key => book[key] || 0)) < episodes) continue;
-    translated.push({ id: work.id, title: book.titleZh, aliases: [work.title, book.titleJp], author: work.author, episodes });
-  }
-  return { items: translated, more: items.length > (page % 4 + 1) * 5 || works.length === PAGE };
+  const works = await syosetu.search(query, { page: page + 1 });
+  return { items: works.filter(row => ncodeOf(row.id) === row.id && row.id), more: works.length === PAGE };
 }
 
-const engines = ['gpt', 'sakura', 'youdao', 'baidu'];
 async function serialText(site, item, ctx, report) {
   if (!web.readSettings(ctx.root).enabled.syosetu) throw Error('WEBNOVEL_SOURCE_DISABLED');
   const { syosetu } = web.sources(ctx.root, ctx.web);
-  const get = client(site, ctx);
-  const ja = site.language === 'ja';
-  const book = ja ? await syosetu.toc(item.id) : await get(site.api + item.id);
-  const all = ja ? book.chapters : book.toc.filter(row => row.chapterId);
+  const book = await syosetu.toc(item.id);
+  const all = book.chapters;
   const chapters = item.first ? all.slice(0, item.first) : all;
-  const engine = !ja && engines.find(key => book[key] >= chapters.length);
-  if (!chapters.length || book.truncatedToc || (!ja && !engine) || all.length < item.episodes || chapters.length < item.first) throw Error('NOVEL_EMPTY');
+  if (!chapters.length || book.truncatedToc || all.length < item.episodes || chapters.length < item.first) throw Error('NOVEL_EMPTY');
   const parts = [];
   let bytes = 0;
   for (const chapter of chapters) {
     ctx.signal.throwIfAborted();
-    let lines;
-    if (ja) {
-      const data = await syosetu.chapter(item.id, chapter.id);
-      lines = data.blocks.filter(block => block.t === 'p').map(block => block.text);
-    } else {
-      const short = all.length === 1 && chapter.chapterId === 'default';
-      if (!short && !/^\d+$/.test(chapter.chapterId)) throw Error('NOVEL_PARSE_FAILED');
-      const data = await get(site.api + item.id + '/chapter/' + chapter.chapterId);
-      lines = data[engine + 'Paragraphs'];
-      if (!Array.isArray(lines) || lines.length !== data.paragraphs?.length ||
-          data.paragraphs.some((p, i) => p.trim() && !lines[i]?.trim())) throw Error('NOVEL_EMPTY');
-    }
+    const data = await syosetu.chapter(item.id, chapter.id);
+    const lines = data.blocks.filter(block => block.t === 'p').map(block => block.text);
     if (!lines.join('').trim()) throw Error('NOVEL_EMPTY');
-    const title = '第' + (parts.length + 1) + '章 ' + (ja ? chapter.title : chapter.titleZh || chapter.titleJp);
+    const title = '第' + (parts.length + 1) + '章 ' + chapter.title;
     const text = lines.join('\n');
     bytes += Buffer.byteLength(title) + Buffer.byteLength(text) + 3;
     if (bytes > 24 * 1024 ** 2) throw Error('NOVEL_FILE_TOO_LARGE');
@@ -93,66 +66,11 @@ async function serialText(site, item, ctx, report) {
   return parts;
 }
 
-async function comics(site, ctx, query, page, anchor) {
-  const get = client(site, ctx);
-  const language = site.language;
-  const params = new URLSearchParams({ 'translatedLanguage[]': language, 'originalLanguage[]': 'ja',
-    'includes[]': 'manga', includeExternalUrl: '0', limit: PAGE, offset: page * PAGE,
-    ['order[' + (query ? 'chapter' : 'publishAt') + ']']: query ? 'asc' : 'desc' });
-  if (language === 'zh') params.append('translatedLanguage[]', 'zh-hk');
-  if (anchor?.chapter != null) params.set('chapter', anchor.chapter);
-  if (anchor?.series && uuid.test(anchor.series)) params.set('manga', anchor.series);
-  else if (query) {
-    const search = new URLSearchParams({ title: query, 'originalLanguage[]': 'ja', 'availableTranslatedLanguage[]': language,
-      limit: PAGE, offset: page * PAGE });
-    if (language === 'zh') search.append('availableTranslatedLanguage[]', 'zh-hk');
-    const titles = await get(site.api + '/manga?' + search);
-    const works = titles.data.filter(row => uuid.test(row.id)).map(row => {
-      const names = [row.attributes.title, ...row.attributes.altTitles];
-      return { series: row.id, title: names.find(n => n[language])?.[language] || names.find(n => n.ja)?.ja ||
-        Object.values(row.attributes.title)[0], aliases: names.flatMap(n => Object.values(n)) };
-    });
-    if (!anchor) return { items: works, more: (page + 1) * PAGE < Math.min(10000, titles.total) };
-    const exact = works.find(work => work.aliases.some(n => searchKey(simplify(n)) === searchKey(simplify(query))));
-    if (!exact) return { items: [] };
-    params.set('manga', exact.series);
-  }
-  const data = await get(site.api + '/chapter?' + params);
-  const items = [];
-  for (const row of data.data) {
-    const a = row.attributes;
-    const manga = row.relationships.find(r => r.type === 'manga');
-    const m = manga?.attributes;
-    if (!m || m.originalLanguage !== 'ja' || !uuid.test(row.id) || !uuid.test(manga.id) ||
-        a.externalUrl || a.isUnavailable || !a.pages || a.translatedLanguage.split('-')[0] !== language) continue;
-    const names = [m.title, ...m.altTitles];
-    const title = names.find(n => n[language])?.[language] || names.find(n => n.ja)?.ja || Object.values(m.title)[0];
-    const chapter = a.chapter == null ? null : Number(a.chapter);
-    const volume = a.volume == null ? null : Number(a.volume);
-    if (![chapter, volume].every(n => n == null || Number.isFinite(n))) continue;
-    const suffix = (volume == null ? '' : ' 第' + volume + '巻') + (chapter == null ? '' : ' 第' + chapter + '話');
-    items.push({ id: row.id, title: title + suffix, work: title, series: manga.id, volume, chapter,
-      aliases: names.flatMap(n => Object.values(n)).map(name => name + suffix), pages: a.pages });
-  }
-  return { items, more: (page + 1) * PAGE < Math.min(10000, data.total) };
-}
-
-async function mangaImages(site, item, get) {
-  const { baseUrl, chapter } = await get(site.api + '/at-home/server/' + item.id + '?forcePort443=true');
-  const url = new URL(baseUrl);
-  if (url.protocol !== 'https:' || url.username || url.password || url.port || !url.hostname.endsWith('.' + site.images) ||
-      !/^[a-f0-9]{32,64}$/i.test(chapter.hash) || !chapter.data?.length || chapter.data.length !== item.pages ||
-      chapter.data.length > 500) throw Error('NOVEL_PARSE_FAILED');
-  return chapter.data.map(name => {
-    if (!/^[\w.-]+\.(jpg|jpeg|png|webp)$/i.test(name)) throw Error('NOVEL_PARSE_FAILED');
-    return url.origin + '/data/' + chapter.hash + '/' + name;
-  });
-}
-
+/* 一话漫画打成 CBZ。图片地址由本机组件的读取器给（reader.images），内置的公开漫画由 comic-archives.cjs 给 */
 async function comicBytes(site, item, ctx, report) {
   const get = client(site, ctx);
-  const urls = site.rendered ? await require('./preset-manga.cjs').images(site, item, ctx) :
-    await (site.id === 'mangadex' ? mangaImages : comicsArchive.images)(site, item, get);
+  const reader = siteCode.reader('books', site.id);
+  const urls = reader?.images ? await reader.images(site, item, ctx) : await comicsArchive.images(site, item, get);
   if (!urls.length || urls.length > 500 || (item.pages && urls.length !== item.pages)) throw Error('NOVEL_EMPTY');
   const files = [];
   let received = 0;
@@ -163,8 +81,8 @@ async function comicBytes(site, item, ctx, report) {
         !(data.toString('ascii', 0, 4) === 'RIFF' && data.toString('ascii', 8, 12) === 'WEBP')) throw Error('NOVEL_PARSE_FAILED');
     received += data.length;
     if (received > 96 * 1024 ** 2) throw Error('NOVEL_FILE_TOO_LARGE');
-    // 包子漫画的 jpg 地址也会提供 WebP。其它书源保留原文件名，避免旧 CBZ 的去重哈希改变。
-    const ext = site.id === 'baozimh' ? require('../library.cjs').imageExt(data).slice(1) : image.split('.').pop();
+    // 地址后缀和实际格式不一致的来源（读取器声明 sniffImages）按内容定扩展名；其他保留原文件名，避免旧 CBZ 的去重哈希改变。
+    const ext = reader?.sniffImages ? require('../library.cjs').imageExt(data).slice(1) : image.split('.').pop();
     files.push({ name: String(files.length + 1).padStart(4, '0') + '.' + ext, data });
     report({ phase: 'downloading', received, step: files.length + '/' + urls.length });
   }
@@ -172,14 +90,14 @@ async function comicBytes(site, item, ctx, report) {
   return require('../../diagnostics.cjs').zip(files, new Date(2000, 0, 1));
 }
 
+/* 先问本机组件有没有这个来源的读取器；内置的公开来源在下面各有一段。两边都没有的来源不可用 */
 async function browse(site, ctx, query, page, anchor) {
-  if (site.rendered) return require('./preset-manga.cjs').browse(site, ctx, query, page, anchor);
-  if (site.id === 'linovelib') return require('./linovelib-volumes.cjs').browse(site, ctx, query, page, anchor);
+  const reader = siteCode.reader('books', site.id);
+  if (reader?.browse) return reader.browse(site, ctx, query, page, anchor);
   const get = client(site, ctx);
   if (site.id === 'gutenberg') return books.gutenberg(site, get, ctx, query, page, anchor);
-  if (['kakuyomu', 'mojimoon', 'haodoo', 'archive', 'standardebooks'].includes(site.id)) return books[site.id](site, get, query, page, anchor);
-  if (['bestdori', 'twi4', 'pepper'].includes(site.id)) return comicsArchive[site.id](site, get, query, page, anchor);
-  if (site.kind === 'comic') return comics(site, ctx, query, page, anchor);
+  if (['kakuyomu', 'archive', 'standardebooks'].includes(site.id)) return books[site.id](site, get, query, page, anchor);
+  if (['twi4', 'pepper'].includes(site.id)) return comicsArchive[site.id](site, get, query, page, anchor);
   if (site.id === 'wikisource') return wiki(site, ctx, query, page, anchor);
   if (site.id === 'aozora') {
     const books = await require('./public-books.cjs').aozoraBooks(ctx);
@@ -187,11 +105,13 @@ async function browse(site, ctx, query, page, anchor) {
     const matches = key ? books.filter(b => searchKey(simplify(b.title + b.author)).includes(key)) : books;
     return { more: matches.length > (page + 1) * PAGE, items: matches.slice(page * PAGE, (page + 1) * PAGE) };
   }
-  return serials(site, ctx, query, page, !!anchor);
+  if (site.id === 'syosetu') return serials(site, ctx, query, page);
+  throw Error('NOVEL_SOURCE_FAILED');
 }
 
 async function bytes(site, item, ctx, report) {
-  if (site.id === 'linovelib') return require('./linovelib-volumes.cjs').download(site, item, ctx, report);
+  const reader = siteCode.reader('books', site.id);
+  if (reader?.bytes) return reader.bytes(site, item, ctx, report);
   if (site.format === 'epub') return books.epub(site, item, client(site, ctx), ctx, report);
   if (site.id === 'kakuyomu') return books.kakuyomuText(site, item, client(site, ctx), report);
   if (site.kind === 'comic') return comicBytes(site, item, ctx, report);
@@ -201,7 +121,8 @@ async function bytes(site, item, ctx, report) {
     if (page?.title !== item.title || !page.extract?.trim()) throw Error('NOVEL_EMPTY');
     return page.extract;
   }
-  return serialText(site, item, ctx, report);
+  if (site.id === 'syosetu') return serialText(site, item, ctx, report);
+  throw Error('NOVEL_SOURCE_FAILED');
 }
 
 // 只读已匹配书目的公开元数据。读者确认前不下载正文。
@@ -210,4 +131,4 @@ async function quality(site, item, ctx) {
   return site.format === 'epub' && (item.file || site.id === 'archive') ? 1 : 0;
 }
 
-module.exports = { browse, bytes, quality };
+module.exports = { browse, bytes, quality, client };
