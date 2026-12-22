@@ -256,8 +256,10 @@
  const fit=(x,y,w,h)=>({x:Math.round(Math.max(4,Math.min(Math.max(4,innerWidth-w-4),x))),y:Math.round(Math.max(4,Math.min(Math.max(4,innerHeight-h-4),y)))});
  function placePanel(node=panel){if(!node||node.classList.contains('megulit-log-dragging'))return null;const a=gameArea(),s=node.style;
   // Height is a share of the game window (the setting says "of window"), not of the desktop-wide overlay.
-  s.setProperty('--log-h',Math.round(a.height*cfg.height/100)+'px');s.setProperty('--log-max-w',Math.max(320,Math.min(a.width,innerWidth)-32)+'px');
-  const w=node.offsetWidth,h=node.offsetHeight,p=fit(a.x+a.width/2+offset.x-w/2,a.y+a.height/2+offset.y-h/2,w,h);
+  // Keep the top capsule in place. A manually moved log retains the user's offset.
+  const top=!offset.x&&!offset.y&&a.height>=320&&document.querySelector('#mg-cap[data-style=a]:not([data-out],[hidden])')?72:0;
+  s.setProperty('--log-h',Math.round(Math.min(a.height*cfg.height/100,a.height-top-8))+'px');s.setProperty('--log-max-w',Math.max(320,Math.min(a.width,innerWidth)-32)+'px');
+  const w=node.offsetWidth,h=node.offsetHeight,p=fit(a.x+a.width/2+offset.x-w/2,a.y+Math.max(top||-Infinity,a.height/2+offset.y-h/2),w,h);
   for(const [k,v] of [['left',p.x+'px'],['top',p.y+'px'],['right','auto'],['bottom','auto'],['margin','0']])s.setProperty(k,v);return p;}
  // Dragged by its header like the Alt+T menu: a GPU transform while the pointer is down (no relayout and no window
  // region per event; "megulit-menu-dragging" makes interaction.js hold one whole-surface region), the place on release.

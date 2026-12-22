@@ -78,9 +78,16 @@
   const s=card.getBoundingClientRect();if(s.top<V.top+margin||s.bottom>V.bottom-margin){card.style.bottom='';card.style.top=Math.round(Math.max(V.top+margin,Math.min(V.bottom-margin-s.height,s.top)))+'px';}
   if(s.left<V.left+margin||s.right>V.right-margin)card.style.left=Math.round(Math.max(V.left+margin,Math.min(V.right-margin-s.width,s.left)))+'px';}
  function more(){if(!card)return;const left=card.scrollHeight-card.clientHeight-card.scrollTop;card.toggleAttribute('data-more',left>4);}
- function place(){if(!card||stopDrag)return;const width=cardWidth();card.style.width=width+'px';card.classList.toggle('megulit-card-compact',width<400);for(const x of card.querySelectorAll('.mg-ai-btn,.megulit-save-sentence-button'))if(!x.title)x.title=x.textContent.replace(/^\s*☆\s*/,'').trim();
+ function place(){if(!card||stopDrag)return;const V=view();
+  // A log lookup shares the log's native visible area, including when its contents reflow.
+  const node=anchor?.startContainer||anchor;
+  const panel=(node?.nodeType===1?node:node?.parentElement)?.closest?.('.megulit-backlog[data-open]')?.getBoundingClientRect();
+  if(panel&&panel.width>48&&panel.height>48){
+   V.left=Math.max(V.left,panel.left);V.right=Math.min(V.right,panel.right);
+   V.top=Math.max(V.top,panel.top);V.bottom=Math.min(V.bottom,panel.bottom);
+  }
+  const width=Math.min(cardWidth(),Math.max(1,V.right-V.left-24));card.style.width=width+'px';card.classList.toggle('megulit-card-compact',width<400);for(const x of card.querySelectorAll('.mg-ai-btn,.megulit-save-sentence-button'))if(!x.title)x.title=x.textContent.replace(/^\s*☆\s*/,'').trim();
   if(!card.__megulitMore){card.__megulitMore=true;card.addEventListener('scroll',more,{passive:true});new ResizeObserver(more).observe(card);let queued=0;new MutationObserver(()=>{if(!queued)queued=requestAnimationFrame(()=>{queued=0;more();});}).observe(card,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['open','hidden']});}
-  const V=view();
   if(card.__megulitMoved){keepInside(V,12);window.__megulitHitRegionsRefresh?.();return;}
   const rects=hitRects(),u=rects.length?{left:Math.min(...rects.map(r=>r.left)),right:Math.max(...rects.map(r=>r.right)),top:Math.min(...rects.map(r=>r.top)),bottom:Math.max(...rects.map(r=>r.bottom))}:{
    left:innerWidth/2,right:innerWidth/2,top:innerHeight/2,bottom:innerHeight/2};

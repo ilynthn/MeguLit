@@ -142,6 +142,30 @@ page('style C sits in a corner, unfolds into the shortcut card and snaps to the 
  assert.equal(JSON.parse(await p.evaluate(()=>localStorage.getItem('megulit-capsule'))).c.corner,'br');
 });
 
+page('the capsule stays centred above the default log, but avoids a dragged or restored log at the top',async p=>{
+ await p.setViewportSize({width:1920,height:1080});
+ await p.evaluate(()=>{
+  const log=document.createElement('div');
+  log.className='megulit-backlog';log.dataset.open='';
+  log.style.cssText='position:fixed;top:72px;left:560px;width:800px;height:600px;z-index:2147482500';
+  document.body.append(log);
+ });
+ const centred=()=>{const r=window.__megulitCapsule.rect();return Math.abs(r.x+r.w/2-innerWidth/2)<2;};
+ const clear=()=>{
+  const r=window.__megulitCapsule.rect(),box=document.querySelector('.megulit-backlog').getBoundingClientRect();
+  return r.x+r.w<=box.left||r.x>=box.right;
+ };
+ await p.waitForFunction(centred);
+ await p.waitForTimeout(650);
+ assert.ok(await p.evaluate(centred),'the default log leaves the top centre clear');
+ await p.evaluate(()=>{document.querySelector('.megulit-backlog').style.top='4px';});
+ await p.waitForFunction(clear,null,{timeout:4000});
+ await p.evaluate(()=>{window.savedLog=document.querySelector('.megulit-backlog');window.savedLog.remove();});
+ await p.waitForFunction(centred,null,{timeout:4500});
+ await p.evaluate(()=>{document.body.append(window.savedLog);});
+ await p.waitForFunction(clear,null,{timeout:4000});
+});
+
 page('a line drawn where the capsule sits pushes it aside; turning 常驻 off tucks it into a handle',async p=>{
  await p.evaluate(()=>{const w=document.createElement('div');w.className='megulit-cn-output';w.textContent='今天天气真好呢。今天天气真好呢。';w.style.cssText='position:fixed;left:440px;top:4px;width:400px;font:24px sans-serif;color:#fff';document.body.append(w);});
  await p.waitForTimeout(800);const r=await p.evaluate(()=>window.__megulitCapsule.rect());
