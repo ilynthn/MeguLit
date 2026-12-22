@@ -172,10 +172,11 @@ const RPGM_SCRIPT=String.raw`(function(){
  function uiRestore(){S.uiWins.forEach(function(w){var u=uiRoot(w);if(!u||!uiHiding(u.role))restoreRuns(w);});}
  function liveRuns(w){return (w.__mgRuns||[]).filter(function(run){return run.bmp===w.contents;});}
  /* one item: the glyphs of some runs ([[window, runs], ...]) in drawing order; a new row where the glyphs step down */
- function uiItem(parts,box,sel){var text='',rects=[],lastY=null,hidden=false,n=0;
+ /* em: the font size of the item's glyphs on the screen (a glyph's box is as tall as its font), said with the record when cfg.uiSize */
+ function uiItem(parts,box,sel){var text='',rects=[],lastY=null,hidden=false,n=0,em=0;
   parts.forEach(function(part){part[1].forEach(function(run){n++;hidden=n===1?!run.shown&&!!run.q:hidden&&!run.shown&&!!run.q;
-   run.glyphs.forEach(function(g){if(lastY!==null&&Math.abs(g.r[1]-lastY)>g.r[3]/2)text+='\n';lastY=g.r[1];text+=g.ch;rects.push(rectOut(part[0],g.r[0],g.r[1],g.r[2],g.r[3]));});});});
-  return {text:text,rects:rects,box:box||(rects.length?boxOf(rects.map(function(r){return {r:r};})):[0,0,0,0]),sel:sel===true,hidden:hidden};}
+   run.glyphs.forEach(function(g){if(lastY!==null&&Math.abs(g.r[1]-lastY)>g.r[3]/2)text+='\n';lastY=g.r[1];text+=g.ch;var q=rectOut(part[0],g.r[0],g.r[1],g.r[2],g.r[3]);if(q[3]>em)em=q[3];rects.push(q);});});});
+  return {em:em,text:text,rects:rects,box:box||(rects.length?boxOf(rects.map(function(r){return {r:r};})):[0,0,0,0]),sel:sel===true,hidden:hidden};}
  /* item windows a plugin adds to the choice list (TKM_ChoiceList draws each option in one, the list's own contents transparent) */
  function uiSubs(w){return (w.children||[]).filter(function(c){return window.Window_Base&&c instanceof Window_Base&&c!==w&&c.visible!==false&&c.openness!==0&&c.contentsOpacity!==0&&liveRuns(c).length;});}
  function logItems(w){
@@ -223,15 +224,15 @@ const RPGM_SCRIPT=String.raw`(function(){
  function collect(node,d,out){if(!node||d>8||node.visible===false||!rendered(node)||node.alpha===0)return;var ch=node.children||[];for(var i=0;i<ch.length;i++){var c=ch[i];if(window.Window_Base&&c instanceof Window_Base){if(c!==S.msg&&c.visible&&rendered(c)&&c.alpha!==0&&(c.contentsOpacity!==0||uiSubs(c).length)&&(typeof c.isOpen!=='function'||c.isOpen()))out.push(c);}else collect(c,d+1,out);}}
  function clearUi(){var s=scr();for(var k in S.wins){send({ui:true,line:++S.ui,hidden:false,sw:s[0],sh:s[1],role:S.wins[k].role,id:'W'+k+':',box:[0,0,0,0],rects:[],text:''});delete S.wins[k];}}
  function scanWindow(w,seen,s){var snap=uiItems(w)||(!S.cfg.uiOnly&&itemsOf(w));if(!snap||!snap.items.length||S.cfg.windows===false&&['choice','name','log'].indexOf(snap.role)<0)return;var id=w.__mgId||(w.__mgId=++S.seq);seen[id]=1;
-  var sig=JSON.stringify([snap.role,s,snap.items.map(function(it){return [it.text,it.box.map(Math.round),it.sel,it.hidden===true,(it.rects||[]).map(function(r){return r.map(Math.round);})];})]);if(S.wins[id]&&S.wins[id].sig===sig)return;S.wins[id]={sig:sig,role:snap.role};var line=++S.ui;
-  snap.items.forEach(function(it,j){send({ui:true,line:line,hidden:it.hidden===true,sw:s[0],sh:s[1],role:snap.role,id:'W'+id+':'+j,box:it.box,rects:it.rects||[],text:it.text,sel:it.sel===true});});}
+  var sig=JSON.stringify([snap.role,s,S.cfg.uiSize,snap.items.map(function(it){return [it.text,it.box.map(Math.round),it.sel,it.hidden===true,(it.rects||[]).map(function(r){return r.map(Math.round);})];})]);if(S.wins[id]&&S.wins[id].sig===sig)return;S.wins[id]={sig:sig,role:snap.role};var line=++S.ui;
+  snap.items.forEach(function(it,j){var o={ui:true,line:line,hidden:it.hidden===true,sw:s[0],sh:s[1],role:snap.role,id:'W'+id+':'+j,box:it.box,rects:it.rects||[],text:it.text,sel:it.sel===true};if(S.cfg.uiSize&&it.em>0)o.em=it.em;send(o);});}
  function scan(){
   if(!S.cfg.roles||!window.SceneManager)return;var list=[],seen={},s=scr();collect(SceneManager._scene,0,list);
   list.forEach(function(w){observe(function(){scanWindow(w,seen,s);});});
   for(var k in S.wins)if(!seen[k]){send({ui:true,line:++S.ui,hidden:false,sw:s[0],sh:s[1],role:S.wins[k].role,id:'W'+k+':',box:[0,0,0,0],rects:[],text:''});delete S.wins[k];}
  }
  window.__megulitRpgm={
-  config:function(c){c=c||{};var next={roles:c.roles===true,uiHide:c.uiHide===true,names:c.names===true,rpgmLog:c.rpgmLog===true,uiOnly:c.uiOnly===true,windows:c.windows!==false,rehide:c.rehide===true};
+  config:function(c){c=c||{};var next={roles:c.roles===true,uiHide:c.uiHide===true,names:c.names===true,rpgmLog:c.rpgmLog===true,uiOnly:c.uiOnly===true,windows:c.windows!==false,rehide:c.rehide===true,uiSize:c.uiSize===true};
    if(!next.roles||next.uiOnly&&messageActive()){restore(S.cur);observe(function(){clearUi();clearLine();S.cur=null;S.msg=null;if(t){clearInterval(t);t=0;}});}
    var redraw=next.roles&&['uiHide','names','rpgmLog'].some(function(k){return next[k]&&!(S.cfg.roles&&S.cfg[k]);});
    S.cfg=next;observe(uiRestore);if(active())startInstaller();if(redraw&&S.patched)observe(uiRedraw);return S.cfg;},

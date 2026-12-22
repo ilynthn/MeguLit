@@ -169,6 +169,7 @@ const settingNames = {
  'draw.tyranoBacklog':'TyranoScript V4 / V5 阅读层原位显示回想',
  'draw.rpgmBacklog':'RPG Maker 阅读层原位显示回想',
  'draw.rpgmMessageOnly':'RPG Maker 只读正文、名字和选项，其他窗口保持游戏原样',
+ 'draw.rpgmUiSize':'RPG Maker 的名字和选项按游戏的字号画',
  'draw.webNameHide':'网页引擎原位显示名字牌',
  'draw.webChoiceHide':'网页引擎原位显示选项',
  'draw.webUiHide':'网页引擎名字和选项一起隐藏',

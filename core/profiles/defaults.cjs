@@ -510,6 +510,11 @@ module.exports={
      box and the choices; true = no other window (title, menus, help, a plugin's scenes) is reported, they stay the game's.
      false = the kernel: draw.roles reports every window */
   rpgmMessageOnly:false,
+  /* 2026-12-23 (Tokyo Pandora Gate, a game nobody calibrated: of four options drawn in place, 「第二監獄島」 stood at 32 px and the
+     three with kana at 20 px) RPG Maker's page says the font size of a name box's and an option's glyphs with their record (em), as
+     the DOM engines' page does; the reader draws them at that size. false = the kernel: no size is said, and the reader takes the
+     middle one of the glyph widths, which a font with narrow kana makes smaller than the font */
+  rpgmUiSize:false,
   tyranoBacklog:false,
   /* 2026-12-08 (YU-RIS, every build whose WORD and RETURNCODE handlers are found: 0.450 / 0.474 / 0.500 seen): the dialogue is read
      and written back where the script ends a message (the RETURNCODE instruction), and the engine's own WORD code rebuilds the

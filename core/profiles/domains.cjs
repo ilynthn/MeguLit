@@ -177,6 +177,7 @@ const DOMAINS={
  'draw.webChoiceHide':{bool:true},
  'draw.rpgmBacklog':{bool:true},
  'draw.rpgmMessageOnly':{bool:true},
+ 'draw.rpgmUiSize':{bool:true,layer:'game'},
  'draw.yurisMessage':{bool:true,layer:'version'},
  'draw.yurisName':{bool:true,layer:'version'},
  'draw.yurisChoice':{bool:true,layer:'version'},
