@@ -213,7 +213,7 @@ test('the shared head: name, one action bar and the numbers fit every page width
      assert.ok(result.name.left>=result.cover.right+12,tag+' the name sits right of the cover');
     }
     if(width<=800)assert.ok(Math.abs(result.bar.left-result.grid.left)<=1,tag+' on a narrow page the bar takes the whole row');
-    assert.deepEqual(result.launchMenu,['locale',({zh:'生肉切换',ja:'日本語版に切替',en:'Switch to Japanese'})[locale],zeroAction[locale]],tag+' locale sits in the gear menu (12-19 owner: launch options moved there; with one version there is no launch drop-down) and both script tools are directly accessible');
+    assert.deepEqual(result.launchMenu,['locale',({zh:'日文原版切换',ja:'日本語版に切替',en:'Switch to Japanese'})[locale],zeroAction[locale]],tag+' locale sits in the gear menu (12-19 owner: launch options moved there; with one version there is no launch drop-down) and both script tools are directly accessible');
     assert.equal(result.settings?.trim(),edit[locale],tag+' settings hold 编辑作品');
     assert.deepEqual(result.sticky,[true,'true'],tag+' the compact bar is hidden until the bar scrolls away');
    }

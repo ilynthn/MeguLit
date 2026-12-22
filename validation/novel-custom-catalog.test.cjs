@@ -43,7 +43,7 @@ function fixture(t) {
   return { call, config, id, root };
 }
 
-test('旧版小说家吧主站配置在自定义图书源中列出作品并按书名搜索', async t => {
+test('旧版小说家吧主站配置在自定义来源中列出作品并按书名搜索', async t => {
   const { call } = fixture(t);
   for (const source of ['book-site', 'auto']) {
     const list = await call('novel_discover', { source });
@@ -53,7 +53,7 @@ test('旧版小说家吧主站配置在自定义图书源中列出作品并按�
   }
 });
 
-test('网页登录列表里的小说家吧也使用内置目录，恢复内置书源开关、分页和作品号', async t => {
+test('网页登录列表里的小说家吧也使用内置目录，恢复内置来源开关、分页和作品号', async t => {
   const { call, id } = fixture(t);
   const browse = () => call('novel_website_sources', { operation: 'browse', id, page: 2 });
   const list = await browse();
@@ -62,7 +62,7 @@ test('网页登录列表里的小说家吧也使用内置目录，恢复内置�
   assert.equal((await browse()).error, 'WEBNOVEL_SOURCE_DISABLED');
 });
 
-test('受保护的自定义图书源使用隔离的浏览器会话，完成验证后原查询可以列出书目', async t => {
+test('受保护的自定义来源使用隔离的浏览器会话，完成验证后原查询可以列出书目', async t => {
   const { call, root } = fixture(t);
   const origin = 'https://verified.example.org';
   const saved = await call('novel_source_config', { operation: 'save', origin });
@@ -87,7 +87,7 @@ test('受保护的自定义图书源使用隔离的浏览器会话，完成验�
   assert.equal((await search()).books[0]?.title, '空の旅');
 });
 
-test('新增书源保存时拒绝普通网页及伪装的内置域名，保留之前的配置，接受空的兼容目录', async t => {
+test('新增来源保存时拒绝普通网页及伪装的内置域名，保留之前的配置，接受空的兼容目录', async t => {
   const { call, config } = fixture(t);
   const before = fs.readFileSync(config, 'utf8');
   const save = fields => call('novel_source_config', { operation: 'save', ...fields });

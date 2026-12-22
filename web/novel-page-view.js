@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-/* 书架里的网页用书架自己的界面看（2026-12-15 店主：做成 shinnku 那样直接浏览，不跳系统浏览器，也不让人觉得 MeguLit 里单开了个
+/* 书架里的网页用书架自己的界面看（2026-12-15 店主：做成游戏库目录那样直接浏览，不跳系统浏览器，也不让人觉得 MeguLit 里单开了个
    浏览器）。网页由后台浏览器会话读成正文、目录和上下页（services/browser/readable.cjs），这里只画：标题、正文段落、目录列表、
    EPUB / PDF 链接、上一页 / 目录 / 下一页。链接在这里面一页页往下走，「返回」回到上一页。
    站点要人机验证时先说明，验证窗口（标题「需要在 xxx 完成验证」）过了自动关窗，这里接着读。读不出正文也读不出目录的网页才给
@@ -32,7 +32,7 @@ export const shelfPages = (api, { route = true } = {}) => ({
   fallback: url => api('novel_page_open', { url }),
 });
 
-/* 网页书源：用这个网站自己的会话（登录和验证都在里面），电子书链接直接下载进书架 */
+/* 网站来源：用这个网站自己的会话（登录和验证都在里面），电子书链接直接下载进书架 */
 export const websitePages = (api, site) => {
   const call = (operation, extra) => api('novel_website_sources', { operation, id: site.id, ...extra });
   return {

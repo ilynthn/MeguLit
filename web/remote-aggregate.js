@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { connectionError, connectionWords } from './remote-connections.js';
 
-/* 2026-12-14 聚合搜索 (approved by the maintainer): the 外部网站 / NAS / 网盘 window searches every Galgame site SearchGal
-   indexes at once. services/remote-games/searchgal.cjs talks to the service and groups the answer by site; this module only
+/* 2026-12-14 聚合搜索 (approved by the maintainer): the 外部网站 / NAS / 网盘 window searches every site the configured search
+   service indexes at once. services/remote-games/aggregate.cjs talks to the service and groups the answer by site; this module only
    asks and draws. A result the site file index downloads (direct) joins the download queue; a work on a site MeguLit reads by rules opens as
    its folder in the game library; any other page opens in MeguLit's own window, never the system browser.
    2026-12-14 (owner: 超长的就做成抽屉形式; 一个框搜所有): the results are drawn by siteResults(), shared with the library's main
@@ -11,51 +11,51 @@ import { connectionError, connectionWords } from './remote-connections.js';
    is the button. aggregateSearch() runs one search at a time (a new one, or cancel(), stops the one before). */
 import { compareResults, features } from './result-rank.js';
 const WORDS = {
-  zh:{ entry:'聚合搜索', entryHelp:'一次搜多个 Galgame 资源站', title:'聚合搜索', back:'返回', placeholder:'游戏名，中文名、日文名都可以', go:'搜索', clear:'清除',
-    creditBefore:'搜索结果来自 ', creditAfter:'（开源项目，与 MeguLit 无关）。MeguLit 只把搜索词发给它，结果里的网站都是第三方网站。',
-    emptyTitle:'一次搜遍 Galgame 资源站', emptyText:'中文名、日文名、简称都可以。能直接下载的结果带下载标记，其余的在 MeguLit 里打开。', recent:'最近搜过', clearRecent:'清除记录', sitesLink:'看常用下载站',
-    searching:(done, total) => total ? `正在搜 ${done} / ${total} 个站…` : '正在连接 SearchGal…', finished:(total, n) => `搜了 ${total} 个站，${n} 个站有结果`,
+  zh:{ entry:'聚合搜索', entryHelp:'一次搜遍搜索服务收录的站', title:'聚合搜索', back:'返回', placeholder:'游戏名，中文名、日文名都可以', go:'搜索', clear:'清除',
+    credit:'搜索结果来自你配置的聚合搜索服务，与 MeguLit 无关。MeguLit 只把搜索词发给它，结果里的站都不是 MeguLit 的。',
+    emptyTitle:'一次搜遍收录的站', emptyText:'中文名、日文名、简称都可以。能直接下载的结果带下载标记，其余的在 MeguLit 里打开。', recent:'最近搜过', clearRecent:'清除记录', sitesLink:'看清单入口',
+    searching:(done, total) => total ? `正在搜 ${done} / ${total} 个站…` : '正在连接聚合搜索服务…', finished:(total, n) => `搜了 ${total} 个站，${n} 个站有结果`,
     nothing:'没有找到。换个写法试试，中文名、日文名都可以。', count:n => `${n} 条`, download:'下载', open:'打开网页', siteError:'这个站这次没搜成：',
     more:n => `展开其余 ${n} 条`, less:'收起', quiet:(empty, failed) => [empty ? `${empty} 个站没有结果` : '', failed ? `${failed} 个站出错` : ''].filter(Boolean).join(' · '), noResult:'没有结果',
-    started:name => `已加入下载：${name}`, reading:name => `正在读取下载源：${name}…`, account:'这个下载源的网盘要登录才能下载，MeguLit 没法在后台替你下，换一个下载源试试', empty:'这部作品在这个站上还没有资源', siteDown:host => `连不上 ${host}：这个下载站现在打不开，过一会儿再试或换一个下载源`, opened:name => `已在 MeguLit 窗口中打开：${name}`, noDirect:'这个来源暂不支持站内下载',
+    started:name => `已加入下载：${name}`, reading:name => `正在读取来源：${name}…`, account:'这个来源的网盘要登录才能下载，MeguLit 没法在后台替你下，换一个来源试试', empty:'这个站上还没有这部作品的条目', siteDown:host => `连不上 ${host}：这个站现在打不开，过一会儿再试或换一个来源`, opened:name => `已在 MeguLit 窗口中打开：${name}`, noDirect:'这个来源暂不支持站内下载',
     tagSep:'，', tags:{ NoReq:'免登录', Login:'需登录', LoginPay:'需付费', LoginRep:'需回复', SuDrive:'自建盘', SplDrive:'限速盘', NoSplDrive:'不限速盘', MixDrive:'混合盘', BTmag:'BT 磁力', magic:'需魔法', OnlinePlay:'在线游玩' },
-    errors:{ NETWORK:['连不上 SearchGal（{host}）','检查网络和代理。服务本身也可能暂时停了，过一会儿再搜。'], CERT:['{host} 的证书不受信任','HTTPS 证书无效，搜索词没有发出去。'],
-      RESPONSE:['SearchGal 返回的不是搜索结果','服务地址可能变了（{host}）。'], INTERRUPTED:['和 SearchGal 的连接中途断开','下面只有断开前收到的结果。'],
-      TIMEOUT:['SearchGal 两分钟内没有搜完','下面只有已经收到的结果。'], STATUS:['SearchGal 拒绝了这次搜索（HTTP {status}）','服务（{host}）没有接受来自 MeguLit 的请求。'],
+    errors:{ NETWORK:['连不上聚合搜索服务（{host}）','检查网络和代理。服务本身也可能暂时停了，过一会儿再搜。'], CERT:['{host} 的证书不受信任','HTTPS 证书无效，搜索词没有发出去。'],
+      RESPONSE:['聚合搜索服务返回的不是搜索结果','服务地址可能变了（{host}）。'], INTERRUPTED:['和聚合搜索服务的连接中途断开','下面只有断开前收到的结果。'],
+      TIMEOUT:['聚合搜索服务两分钟内没有搜完','下面只有已经收到的结果。'], STATUS:['聚合搜索服务拒绝了这次搜索（HTTP {status}）','服务（{host}）没有接受来自 MeguLit 的请求。'],
       403:'服务的防护拦下了这次请求。', 429:'搜得太频繁了，等一会儿再搜。', 500:'服务出错了，等一会儿再搜。', OTHER:['搜索没能完成',''] } },
-  en:{ entry:'Search all sites', entryHelp:'Search many Galgame download sites at once', title:'Search all sites', back:'Back', placeholder:'Game title, in Chinese or Japanese', go:'Search', clear:'Clear',
-    creditBefore:'Results come from ', creditAfter:' (an open-source project, not part of MeguLit). MeguLit sends it only your search words; the sites in the results are third-party sites.',
-    emptyTitle:'Search every Galgame site at once', emptyText:'Chinese, Japanese and short titles all work. Results you can download here are marked; the rest open in MeguLit.', recent:'Recent searches', clearRecent:'Clear', sitesLink:'Download sites',
-    searching:(done, total) => total ? `Searching ${done} of ${total} sites…` : 'Connecting to SearchGal…', finished:(total, n) => `Searched ${total} sites, ${n} with results`,
+  en:{ entry:'Search all sites', entryHelp:'Search every site the search service covers at once', title:'Search all sites', back:'Back', placeholder:'Game title, in Chinese or Japanese', go:'Search', clear:'Clear',
+    credit:'Results come from the search service you configured, which is not part of MeguLit. MeguLit sends it only your search words; none of the sites in the results belong to MeguLit.',
+    emptyTitle:'Search every covered site at once', emptyText:'Chinese, Japanese and short titles all work. Results you can download here are marked; the rest open in MeguLit.', recent:'Recent searches', clearRecent:'Clear', sitesLink:'List entries',
+    searching:(done, total) => total ? `Searching ${done} of ${total} sites…` : 'Connecting to the search service…', finished:(total, n) => `Searched ${total} sites, ${n} with results`,
     nothing:'Nothing found. Try another spelling; Chinese and Japanese titles both work.', count:n => n === 1 ? '1 result' : `${n} results`, download:'Download', open:'Open page', siteError:'This site could not be searched: ',
     more:n => `Show ${n} more`, less:'Show less', quiet:(empty, failed) => [empty ? `${empty} ${empty === 1 ? 'site' : 'sites'} found nothing` : '', failed ? `${failed} ${failed === 1 ? 'site' : 'sites'} failed` : ''].filter(Boolean).join(' · '), noResult:'Nothing found',
-    started:name => `Added to downloads: ${name}`, reading:name => `Reading the download source: ${name}…`, account:'This source\'s file host needs an account, so MeguLit cannot download it in the background. Try another source', empty:'This site has no files for this work yet', siteDown:host => `Cannot reach ${host}. The download site is not responding; try again later or pick another source`, opened:name => `Opened in a MeguLit window: ${name}`, noDirect:'This source does not support in-app downloads',
+    started:name => `Added to downloads: ${name}`, reading:name => `Reading the source: ${name}…`, account:'This source\'s file host needs an account, so MeguLit cannot download it in the background. Try another source', empty:'This site has no files for this work yet', siteDown:host => `Cannot reach ${host}. The site is not responding; try again later or pick another source`, opened:name => `Opened in a MeguLit window: ${name}`, noDirect:'This source does not support in-app downloads',
     tagSep:', ', tags:{ NoReq:'No login', Login:'Login', LoginPay:'Paid', LoginRep:'Reply to unlock', SuDrive:'Own storage', SplDrive:'Throttled drive', NoSplDrive:'Full-speed drive', MixDrive:'Mixed drives', BTmag:'BT / magnet', magic:'Needs proxy', OnlinePlay:'Play online' },
-    errors:{ NETWORK:['Cannot reach SearchGal ({host})','Check your network and proxy. The service may also be down for a while; search again later.'], CERT:['The certificate of {host} is not trusted','The HTTPS certificate is invalid, so the search words were not sent.'],
-      RESPONSE:['SearchGal did not answer with search results','Its address may have changed ({host}).'], INTERRUPTED:['The connection to SearchGal broke off','Only the results received before that are shown.'],
-      TIMEOUT:['SearchGal did not finish within two minutes','Only the results received so far are shown.'], STATUS:['SearchGal refused the search (HTTP {status})','The service ({host}) did not accept the request from MeguLit.'],
+    errors:{ NETWORK:['Cannot reach the search service ({host})','Check your network and proxy. The service may also be down for a while; search again later.'], CERT:['The certificate of {host} is not trusted','The HTTPS certificate is invalid, so the search words were not sent.'],
+      RESPONSE:['The search service did not answer with search results','Its address may have changed ({host}).'], INTERRUPTED:['The connection to the search service broke off','Only the results received before that are shown.'],
+      TIMEOUT:['The search service did not finish within two minutes','Only the results received so far are shown.'], STATUS:['The search service refused the search (HTTP {status})','The service ({host}) did not accept the request from MeguLit.'],
       403:'Its protection blocked the request.', 429:'Too many searches. Wait a moment and search again.', 500:'The service failed. Search again later.', OTHER:['The search could not finish',''] } },
-  ja:{ entry:'まとめて検索', entryHelp:'複数の Galgame 配布サイトを一度に検索', title:'まとめて検索', back:'戻る', placeholder:'ゲーム名（中国語名・日本語名どちらでも）', go:'検索', clear:'クリア',
-    creditBefore:'検索結果は ', creditAfter:' によるものです（オープンソースのプロジェクトで、MeguLit とは無関係です）。MeguLit が送るのは検索語だけです。結果のサイトはすべて第三者のサイトです。',
-    emptyTitle:'Galgame サイトをまとめて検索', emptyText:'中国語名・日本語名・略称どれでも検索できます。ここでダウンロードできる結果には印が付き、それ以外は MeguLit 内で開きます。', recent:'最近の検索', clearRecent:'履歴を消す', sitesLink:'よく使うダウンロードサイト',
-    searching:(done, total) => total ? `${total} サイト中 ${done} サイトを検索済み…` : 'SearchGal に接続中…', finished:(total, n) => `${total} サイトを検索、${n} サイトで見つかりました`,
+  ja:{ entry:'まとめて検索', entryHelp:'検索サービスが収録するサイトをまとめて検索', title:'まとめて検索', back:'戻る', placeholder:'ゲーム名（中国語名・日本語名どちらでも）', go:'検索', clear:'クリア',
+    credit:'検索結果は設定した横断検索サービスによるもので、MeguLit とは無関係です。MeguLit が送るのは検索語だけです。結果のサイトはどれも MeguLit のものではありません。',
+    emptyTitle:'収録サイトをまとめて検索', emptyText:'中国語名・日本語名・略称どれでも検索できます。ここでダウンロードできる結果には印が付き、それ以外は MeguLit 内で開きます。', recent:'最近の検索', clearRecent:'履歴を消す', sitesLink:'リストの入口',
+    searching:(done, total) => total ? `${total} サイト中 ${done} サイトを検索済み…` : '検索サービスに接続中…', finished:(total, n) => `${total} サイトを検索、${n} サイトで見つかりました`,
     nothing:'見つかりませんでした。表記を変えてみてください。中国語名・日本語名どちらでも検索できます。', count:n => `${n} 件`, download:'ダウンロード', open:'ページを開く', siteError:'このサイトは検索できませんでした：',
     more:n => `残り ${n} 件を表示`, less:'閉じる', quiet:(empty, failed) => [empty ? `${empty} サイトは該当なし` : '', failed ? `${failed} サイトでエラー` : ''].filter(Boolean).join(' · '), noResult:'該当なし',
-    started:name => `ダウンロードに追加しました：${name}`, reading:name => `ダウンロード元を読み込んでいます：${name}…`, account:'このダウンロード元のストレージはログインが必要なため、MeguLit はバックグラウンドでダウンロードできません。別のダウンロード元を試してください', empty:'このサイトにはまだこの作品のファイルがありません', siteDown:host => `${host} に接続できません。ダウンロードサイトが応答していません。しばらくしてから試すか、別のダウンロード元を選んでください`, opened:name => `MeguLit のウィンドウで開きました：${name}`, noDirect:'この配布元はアプリ内ダウンロードに対応していません',
+    started:name => `ダウンロードに追加しました：${name}`, reading:name => `取得元を読み込んでいます：${name}…`, account:'この取得元のストレージはログインが必要なため、MeguLit はバックグラウンドでダウンロードできません。別の取得元を試してください', empty:'このサイトにはまだこの作品の項目がありません', siteDown:host => `${host} に接続できません。サイトが応答していません。しばらくしてから試すか、別の取得元を選んでください`, opened:name => `MeguLit のウィンドウで開きました：${name}`, noDirect:'この配布元はアプリ内ダウンロードに対応していません',
     tagSep:'、', tags:{ NoReq:'ログイン不要', Login:'要ログイン', LoginPay:'有料', LoginRep:'返信で解放', SuDrive:'自前ストレージ', SplDrive:'速度制限あり', NoSplDrive:'速度制限なし', MixDrive:'ストレージ混在', BTmag:'BT・マグネット', magic:'プロキシが必要', OnlinePlay:'オンラインで遊ぶ' },
-    errors:{ NETWORK:['SearchGal（{host}）につながりません','ネットワークとプロキシを確認してください。サービスが一時的に止まっていることもあります。しばらくしてから検索し直してください。'], CERT:['{host} の証明書が信頼できません','HTTPS 証明書が無効なため、検索語は送信していません。'],
-      RESPONSE:['SearchGal から検索結果が返ってきませんでした','サービスのアドレスが変わった可能性があります（{host}）。'], INTERRUPTED:['SearchGal との接続が途中で切れました','切れる前に届いた結果だけを表示しています。'],
-      TIMEOUT:['SearchGal の検索が 2 分以内に終わりませんでした','届いた結果だけを表示しています。'], STATUS:['SearchGal が検索を拒否しました（HTTP {status}）','サービス（{host}）が MeguLit からのリクエストを受け付けませんでした。'],
+    errors:{ NETWORK:['検索サービス（{host}）につながりません','ネットワークとプロキシを確認してください。サービスが一時的に止まっていることもあります。しばらくしてから検索し直してください。'], CERT:['{host} の証明書が信頼できません','HTTPS 証明書が無効なため、検索語は送信していません。'],
+      RESPONSE:['検索サービスから検索結果が返ってきませんでした','サービスのアドレスが変わった可能性があります（{host}）。'], INTERRUPTED:['検索サービスとの接続が途中で切れました','切れる前に届いた結果だけを表示しています。'],
+      TIMEOUT:['検索サービスの検索が 2 分以内に終わりませんでした','届いた結果だけを表示しています。'], STATUS:['検索サービスが検索を拒否しました（HTTP {status}）','サービス（{host}）が MeguLit からのリクエストを受け付けませんでした。'],
       403:'サービスの保護機能がリクエストを止めました。', 429:'検索が多すぎます。少し待ってから検索し直してください。', 500:'サービスでエラーが起きました。しばらくしてから検索し直してください。', OTHER:['検索を完了できませんでした',''] } }
 };
 export const aggregateWords = locale => WORDS[locale] || WORDS.zh;
-/* 2026-12-18 在线结果按作品分开，每条下载源带生肉熟肉、年份、平台、版本（services/remote-games/release-name.cjs 读出来的） */
+/* 2026-12-18 在线结果按作品分开，每个来源带日文原版或中文版、年份、平台、版本（services/remote-games/release-name.cjs 读出来的） */
 const WORK_WORDS = {
-  zh:{ files:n => `${n} 个文件`, sources:n => `${n} 个下载源`, others:n => `其他 ${n} 部作品`, language:{ translated:'熟肉', raw:'生肉' }, editions:{ パッケージ版:'盒装版', 廉価版:'廉价版' } },
-  en:{ files:n => `${n} files`, sources:n => n === 1 ? '1 source' : `${n} sources`, others:n => `${n} other ${n === 1 ? 'work' : 'works'}`, language:{ translated:'Translated', raw:'Japanese' },
+  zh:{ files:n => `${n} 个文件`, sources:n => `${n} 个来源`, others:n => `其他 ${n} 部作品`, language:{ translated:'中文版', original:'日文原版' }, editions:{ パッケージ版:'盒装版', 廉価版:'廉价版' } },
+  en:{ files:n => `${n} files`, sources:n => n === 1 ? '1 source' : `${n} sources`, others:n => `${n} other ${n === 1 ? 'work' : 'works'}`, language:{ translated:'Translated', original:'Japanese' },
     editions:{ 初回限定版:'First limited', 初回版:'First press', 通常版:'Regular', 限定版:'Limited', 豪华版:'Deluxe', 完全版:'Complete', 廉価版:'Budget', DL版:'Download', パッケージ版:'Boxed',
       体验版:'Trial', 硬盘版:'Pre-installed', 免安装版:'No install', 重制版:'Remaster', 修正版:'Patched', 最终版:'Final', 官中:'Official Chinese', 原版:'Original release', 镜像:'Disc image', 补丁:'Patch', 全CG存档:'Full CG save' } },
-  ja:{ files:n => `${n} ファイル`, sources:n => `ダウンロード元 ${n} 件`, others:n => `ほかの作品 ${n} 件`, language:{ translated:'中国語訳', raw:'日本語版' },
+  ja:{ files:n => `${n} ファイル`, sources:n => `取得元 ${n} 件`, others:n => `ほかの作品 ${n} 件`, language:{ translated:'中国語訳', original:'日本語版' },
     editions:{ 豪华版:'豪華版', 体验版:'体験版', 硬盘版:'インストール済み', 免安装版:'インストール不要', 重制版:'リマスター', 修正版:'修正版', 最终版:'最終版', 官中:'公式中国語版', 原版:'オリジナル版', 镜像:'ディスクイメージ', 补丁:'パッチ', 全CG存档:'CG 全開放セーブ' } }
 };
 const SOURCES_SHOWN = 4;
@@ -377,15 +377,10 @@ export function mountAggregate(pane, { api, locale, askConsent, beforeSearch, on
   empty.querySelector('h3').textContent = w.emptyTitle; empty.querySelector('p').textContent = w.emptyText;
   $('.ag-recent-label').textContent = w.recent; $('[data-ag-recent-clear]').textContent = w.clearRecent;
   if (onSites) { const link = $('[data-ag-sites]'); link.hidden = false; link.innerHTML = icon(ICONS.globe) + `<span>${w.sitesLink}</span>`; link.onclick = () => onSites(); }
-  let project = 'https://github.com/Moe-Sakura/SearchGal', searched = '';
+  let searched = '';
   const results = siteResults($('[data-ag-groups-host]'), { locale, query:() => searched,
     onChoose:(item, line) => openResult(item, { api, locale, askConsent, onDownload, onBrowse, line }) });
-  const credit = () => {
-    const link = element('button', 'ag-link', 'SearchGal'); link.type = 'button'; link.dataset.agProject = '';
-    link.onclick = async () => { await openResult({ url:project, name:'SearchGal' }, { api, locale, askConsent, line:status }); };
-    $('[data-ag-credit]').replaceChildren(w.creditBefore, link, w.creditAfter);
-  };
-  credit();
+  $('[data-ag-credit]').textContent = w.credit;
   function recent() {
     const list = readRecent(), box = $('[data-ag-recent]');
     box.hidden = !list.length;
@@ -410,7 +405,6 @@ export function mountAggregate(pane, { api, locale, askConsent, beforeSearch, on
     status.textContent = w.searching(0, 0);
     try {
       const end = await runner.start(query, page => {
-        if (page.project && page.project !== project) { project = page.project; credit(); }
         results.add(page.groups || []);
         const found = results.found();
         status.textContent = !page.done ? w.searching(page.completed || 0, page.total || 0)

@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { importDialog } from './novel-import-dialog.js';
+import { listProblems } from './list-problems.js';
 
 const labels = {
   zh: {
-    title: '公开书源', hint: '浏览各语言的公开小说、漫画，下载到书架', accept: '同意并继续', cancel: '取消',
+    title: '公开来源', hint: '浏览各语言的公开小说、漫画，下载到书架', accept: '同意并继续', cancel: '取消',
     notice: '这些第三方网站与 MeguLit 无关，内容版权归原作者或相应权利人所有。请确认你有权下载，遵守各站规则并自行承担使用责任。点击「查找对应版本」时，会向第三方站点发送书名、作者及可用的别名或作品号。下载和配对前会请你确认。',
     novel: '小说', comic: '漫画', ja: '日文', zh: '中文', en: '英文', ko: '韩文', machine: '机译', search: '搜索', query: '输入书名', next: '下一页', prev: '上一页',
     loading: '正在读取目录…', empty: '本页没有可导入的内容', add: '下载并导入', started: '已加入书架下载队列', chapters: '选择章节',
     find: '正在找另一语言版本…', pair: '下载并配对', question: '选择同一作品、同一卷或同一话，下载后配对',
     quality: '已排除疑似扫描识别错误或乱码的版本', incomplete: '已排除缺页或字数不符的版本',
-    offline: '部分书源无法访问，未找到可用版本', missing: '未找到同一作品、同一卷或同一话的另一语言版本',
+    offline: '部分来源无法访问，未找到可用版本', missing: '未找到同一作品、同一卷或同一话的另一语言版本',
     unknown: '无法判断这本书的语言', findEdition: '查找对应版本', unavailable: '这本书已有配对或不支持查找对应版本', episodes: n => n + ' 话', pages: n => n + ' 页',
     web: 'WEB 版', print: '出版版', first: '只下载前 5 话',
-    archive: '部分 EPUB 来自扫描识别，可能有乱码或缺页', linovelib: '按卷保存纯文字 EPUB，不含插图',
+    archive: '部分 EPUB 来自扫描识别，可能有乱码或缺页', volumeText: '按卷保存纯文字 EPUB，不含插图',
     shelf: '在首页目录中搜索书名，或输入作品号', volumes: '选择卷', alias: '分卷书还会通过 Bangumi 和维基百科查找另一语言的书名。',
-    serial: '按日文原名或 N 码检索，默认下载整部连载的纯文字', error: '书源请求失败，请稍后重试',
+    serial: '按日文原名或 N 码检索，默认下载整部连载的纯文字', error: '来源请求失败，请稍后重试',
   },
   ja: {
     title: '公開書籍サイト', hint: '各言語の公開されている小説・漫画を探して本棚へ', accept: '同意して続ける', cancel: 'キャンセル',
@@ -26,7 +27,7 @@ const labels = {
     offline: '一部のサイトに接続できず、別の版が見つかりませんでした', missing: '同じ作品・巻・話の別言語版が見つかりません',
     unknown: 'この本の言語を判定できません', findEdition: '対訳版を探す', unavailable: 'すでに紐付け済みか、対訳版の検索に対応していません', episodes: n => n + ' 話', pages: n => n + ' ページ',
     web: 'WEB 版', print: '書籍版', first: '最初の 5 話のみダウンロード',
-    archive: 'スキャン由来の EPUB は文字化けや欠落がある場合があります', linovelib: '巻ごとに挿絵を除いた本文を EPUB で保存',
+    archive: 'スキャン由来の EPUB は文字化けや欠落がある場合があります', volumeText: '巻ごとに挿絵を除いた本文を EPUB で保存',
     shelf: 'トップページの書名を検索するか作品番号を入力', volumes: '巻を選ぶ', alias: '巻数のある本は Bangumi とウィキペディアでも別言語の書名を調べます。',
     serial: '日本語の原題または N コードで検索します。通常は連載の全文を保存します', error: '接続に失敗しました。後でもう一度お試しください',
   },
@@ -40,7 +41,7 @@ const labels = {
     offline: 'Some sites were unavailable and no edition was found', missing: 'No matching work, volume or chapter in the other language',
     unknown: 'Could not identify this book’s language', findEdition: 'Find matching edition', unavailable: 'This book is already paired or does not support edition search', episodes: n => n + ' episodes', pages: n => n + ' pages',
     web: 'Web edition', print: 'Published edition', first: 'Download only the first 5 episodes',
-    archive: 'Scanned EPUBs may contain garbled text or missing pages', linovelib: 'Text-only EPUB per volume, without illustrations',
+    archive: 'Scanned EPUBs may contain garbled text or missing pages', volumeText: 'Text-only EPUB per volume, without illustrations',
     shelf: 'Search titles on the home page or enter a work ID', volumes: 'Choose volume', alias: 'For numbered volumes, Bangumi and Wikipedia are also queried for translated titles.',
     serial: 'Search by Japanese title or N code. Downloads the whole serial as plain text by default.', error: 'Source request failed. Try again later',
   },
@@ -82,8 +83,8 @@ export function presetShelf({ api, esc, toast, locale, downloads, active }) {
     node.innerHTML = items.map((item, i) => {
       const line = [item.source, w[item.language], w[item.release], item.machine && w.machine, item.author, item.detail, item.format?.toUpperCase(),
         item.episodes && w.episodes(item.episodes), item.pages && w.pages(item.pages),
-        item.sourceId === 'archive' && w.archive, item.sourceId === 'linovelib' && !item.series && w.linovelib,
-        item.series ? (item.sourceId === 'linovelib' ? w.volumes : w.chapters) : paired ? w.pair : w.add].filter(Boolean).join(' · ');
+        item.sourceId === 'archive' && w.archive, item.volumes && !item.series && w.volumeText,
+        item.series ? (item.volumes ? w.volumes : w.chapters) : paired ? w.pair : w.add].filter(Boolean).join(' · ');
       return '<button type="button" data-nv-partner="' + i + '"><strong>' + esc(item.title) + '</strong><small>' + esc(line) + '</small></button>';
     }).join('');
     node.onclick = async event => {
@@ -106,7 +107,8 @@ export function presetShelf({ api, esc, toast, locale, downloads, active }) {
       const status = await call('status');
       if (!active() || !await confirm(status)) return;
       const d = dialog(w.hint);
-      const body = d.body('<label class="nv-edition-picker"><select aria-label="' + esc(w.title) + '">' + status.sites.map(site =>
+      const problems = listProblems(status.problems, locale);
+      const body = d.body((problems ? '<p class="nv-source-problems" role="status">' + esc(problems) + '</p>' : '') + '<label class="nv-edition-picker"><select aria-label="' + esc(w.title) + '">' + status.sites.map(site =>
         '<option>' + esc([w[site.kind], w[site.language], site.name, site.machine && w.machine].filter(Boolean).join(' · ')) + '</option>').join('') +
         '</select></label><label hidden><input type="checkbox"> ' + esc(w.first) + '</label>' +
         '<form class="nv-pair-picker"><input type="search" autocomplete="off" placeholder="' + esc(w.query) + '" aria-label="' +
@@ -120,7 +122,7 @@ export function presetShelf({ api, esc, toast, locale, downloads, active }) {
         const run = ++revision;
         const serial = site.machine || site.key === 'syosetu-ja';
         first.parentElement.hidden = !serial;
-        body.querySelector('small').textContent = series?.title || (serial ? w.serial : site.key === 'linovelib-zh' ? w.shelf : site.name);
+        body.querySelector('small').textContent = series?.title || (serial ? w.serial : site.volumes ? w.shelf : site.name);
         d.actions([cancel]);
         output.textContent = w.loading;
         try {

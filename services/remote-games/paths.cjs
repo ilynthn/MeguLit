@@ -35,6 +35,12 @@ function onSite(base, route) {
   if (typeof route !== 'string' || origin === 'null' || url.origin !== origin || url.username || url.password || url.hash) throw error('ADDRESS');
   return url;
 }
+/* a link is under a download address when it is on that address's own host and inside its folder: comparing the two as text
+   also let https://files.example.evil.test/ pass for https://files.example, and /public for /pub */
+function under(url, address) {
+  const at = new URL(address), dir = at.pathname.endsWith('/') ? at.pathname : at.pathname + '/';
+  return url.origin === at.origin && url.pathname.startsWith(dir);
+}
 function childLink(base, parent, href) {
   try {
     const url = new URL(href, base);
@@ -43,4 +49,4 @@ function childLink(base, parent, href) {
     return entry(parent, decodeURIComponent(tail), url.pathname.endsWith('/'));
   } catch { return null; }
 }
-module.exports = { nameOK, remotePath, entry, childLink, relativeURL, archive, onSite };
+module.exports = { nameOK, remotePath, entry, childLink, relativeURL, archive, onSite, under };

@@ -44,11 +44,11 @@ window.calls = [];
 window.verifyCalls = [];
 const captchaImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 window.invokeMock = async (command, args) => {
-  if (command !== 'linovelib_verify') return null;
+  if (command !== 'source_verify') return null;
   window.verifyCalls.push(args);
-  /* 和 linovelib_verify.rs 一样：字母数字以外的验证码不填，只回 captcha-invalid（不带图片） */
+  /* 和 source_verify.rs 一样：字母数字以外的验证码不填，只回 captcha-invalid（不带图片） */
   if (args.operation === 'submit' && !/^[A-Za-z0-9]{1,8}$/.test(args.code)) return { state: 'captcha-invalid' };
-  if (args.operation === 'submit') return args.code === 'ab12' ? { state: 'passed', cookie: 'PHPSESSID=verified' } : { state: 'captcha', image: captchaImage };
+  if (args.operation === 'submit') return args.code === 'ab12' ? { state: 'passed', cookie: 'session=verified' } : { state: 'captcha', image: captchaImage };
   return args.operation === 'close' ? { state: 'closed' } : { state: 'captcha', image: captchaImage };
 };
 const work = id => works.find(entry => entry.id === id);
@@ -63,9 +63,10 @@ const api = async (action, params = {}) => {
     return { ja: { title: 'プロローグ', url: '' }, zh: zh ? { complete: true, url: '' } : null, ...(params.only ? { only: params.only } : {}),
       align: { stats: { ok: 1, weak: 0, missing: 0, extra: 0 }, rows: [{ t: 'p', state: 'ok', ja: { text: '本文。' }, zh: zh ? ['正文。'] : [] }] } }; }
   if (action === 'novel_web_config' && params.operation === 'session') { window.challenge = false; return { saved: true }; }
+  if (action === 'novel_web_config' && params.operation === 'get') return { sources: [{ id: 'syosetu', lang: 'ja' }, { id: 'reader-a', lang: 'zh' }] };
   if (action === 'novel_web_work' && params.pair !== false && window.challenge) { const item = work(params.id);
     return { ja: { source: 'syosetu', id: item.id, title: item.title, author: item.author, chapters, url: '' }, zh: null, candidates: [], chapters: [], manual: false, shelfId: '',
-      zhError: { error: 'WEBNOVEL_CHALLENGE', attempts: [{ route: 'direct', state: 'failed', reason: 'timeout' }, { route: 'proxy', state: 'failed', reason: 'challenge' }], url: 'https://www.novels-a.invalid/authorarticle/x.html' } }; }
+      zhError: { error: 'WEBNOVEL_CHALLENGE', attempts: [{ route: 'direct', state: 'failed', reason: 'timeout' }, { route: 'proxy', state: 'failed', reason: 'challenge' }], url: 'https://www.novels-a.invalid/author/x.html' } }; }
   if (action === 'novel_source_config') return { proxy: 'http://127.0.0.1:7890', origin: '' };
   if (action === 'novel_web_work') {
     const gate = gates[params.pair === false ? 'toc' : 'zh'];
@@ -76,7 +77,7 @@ const api = async (action, params = {}) => {
     if (params.pair === false) return { ja, zh: null, candidates: [], chapters: [], manual: false, shelfId: '', pairing: true };
     if (item.id === 'n9669bk') return { ja, zh: { id: '2013', title: '无职转生 ～到了异世界就拿出真本事～', author: '理不尽な孙の手', chapters: zhChapters },
       candidates: [], chapters: [{ zh: 0, sure: true }, { zh: 1, sure: true }, { zh: 2, sure: false }, { zh: null }], manual: false, shelfId: '' };
-    return { ja, zh: null, chapters: [], manual: false, shelfId: '', searchUrl: 'https://www.novels-a.invalid/S6/?searchkey=x', candidates: [
+    return { ja, zh: null, chapters: [], manual: false, shelfId: '', searchUrl: 'https://www.novels-a.invalid/search?q=x', candidates: [
       { id: '2981', title: '半兽人英雄物语 忖度列传', author: '理不尽な孙の手', match: { score: 0.5, author: 1, title: 0.12, sure: false } },
       { id: '4325', title: '无职转生 ～蛇足篇～', author: '理不尽な孙の手', match: { score: 0.52, author: 1, title: 0.31, sure: false } },
       { id: '2013', title: '无职转生 ～到了异世界就拿出真本事～', author: '理不尽な孙の手', match: { score: 0.55, author: 1, title: 0.33, sure: false } }] };
@@ -91,7 +92,7 @@ window.mountShelf = async locale => {
       locale, toast: () => {}, isCurrent: () => true, openSettings: () => {} });
 };`;
 
-test('成为小说家吧作品：等待页有书名和两步进度、能取消能重试；配对卡候选按相似度；目录日中两列；哔哩要验证码时弹小窗', { skip: !edge && 'Edge not installed', timeout: 120000 }, async t => {
+test('成为小说家吧作品：等待页有书名和两步进度、能取消能重试；配对卡候选按相似度；目录日中两列；配对来源要验证码时弹小窗', { skip: !edge && 'Edge not installed', timeout: 120000 }, async t => {
   const temp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'novel-discover-web-'));
   const server = http.createServer((request, response) => {
     if (request.url === '/') return response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(html);
@@ -168,7 +169,7 @@ test('成为小说家吧作品：等待页有书名和两步进度、能取消�
   await run('document.querySelector(".nw-item [data-nw-work]").click(); return true;');
   await until('Boolean(document.querySelector("[data-nw-retry]"))');
   assert.deepEqual(await run(`return [...document.querySelectorAll('.nw-steps li')].map(step => step.dataset.state);`), ['failed', 'wait']);
-  assert.match(await run('return document.querySelector(".nw-hero").textContent;'), /连不上书源[\s\S]*测试连接/);
+  assert.match(await run('return document.querySelector(".nw-hero").textContent;'), /连不上来源[\s\S]*测试连接/);
   await shot('after-failed');
   await run('window.failToc = false; document.querySelector("[data-nw-retry]").click(); return true;');
   await until('Boolean(document.querySelector(".nw-pair[data-paired]"))');
@@ -196,7 +197,7 @@ test('成为小说家吧作品：等待页有书名和两步进度、能取消�
   await run('document.querySelector("[data-nwb-back]").click(); return true;');
   await until('Boolean(document.querySelector(".nw-pair[data-paired]"))');
 
-  /* 哔哩轻小说要验证码：只弹毛玻璃小窗（图片 + 输入框 + 换一张 + 确定），用户填对后存会话、接着配上中文版 */
+  /* 中文配对来源要验证码：只弹毛玻璃小窗（图片 + 输入框 + 换一张 + 确定），用户填对后存会话、接着配上中文版 */
   await run('document.querySelector("[data-nw-back]").click(); window.challenge = true; return true;');
   await until('document.querySelectorAll(".nw-item").length === 2');
   await run('document.querySelector(".nw-item [data-nw-work]").click(); return true;');
@@ -205,9 +206,9 @@ test('成为小说家吧作品：等待页有书名和两步进度、能取消�
     return { kicker: dialog.querySelector('.rc-kicker').textContent, image: dialog.querySelector('.nv-captcha-image').src.startsWith('data:image/png'),
       input: Boolean(dialog.querySelector('.nv-captcha-input')), refresh: dialog.querySelector('[data-captcha-refresh]').textContent,
       buttons: [...dialog.querySelectorAll('.nv-import-actions button')].map(button => button.textContent), iframes: dialog.querySelectorAll('iframe, webview').length };`),
-  { kicker: '哔哩轻小说 · 验证', image: true, input: true, refresh: '换一张', buttons: ['取消', '确定'], iframes: 0 });
-  assert.deepEqual(await run('return verifyCalls;'), [{ operation: 'open', url: 'https://www.novels-a.invalid/authorarticle/x.html', proxy: 'http://127.0.0.1:7890' }],
-    '后台走书源代理碰到的验证页，隐藏窗口也走同一个代理');
+  { kicker: '中文版 · 验证', image: true, input: true, refresh: '换一张', buttons: ['取消', '确定'], iframes: 0 });
+  assert.deepEqual(await run('return verifyCalls;'), [{ operation: 'open', url: 'https://www.novels-a.invalid/author/x.html', proxy: 'http://127.0.0.1:7890' }],
+    '后台走来源代理碰到的验证页，隐藏窗口也走同一个代理');
   await shot('after-captcha');
   await run('document.querySelector("[data-captcha-refresh]").click(); return true;');
   await until('verifyCalls.length === 2 && Boolean(document.querySelector(".nv-captcha-input"))');
@@ -219,6 +220,6 @@ test('成为小说家吧作品：等待页有书名和两步进度、能取消�
   await until('document.querySelector(".nv-import-dialog .rc-result")?.textContent === "验证码不对，再看一次"');
   await run(`document.querySelector('.nv-captcha-input').value = 'ab12'; document.querySelector('.nv-import-dialog [data-import-action=confirm]').click(); return true;`);
   await until('Boolean(document.querySelector(".nw-pair[data-paired]")) && !document.querySelector(".nv-import-dialog")');
-  assert.deepEqual(await calls('novel_web_config'), [{ operation: 'session', source: 'linovelib', cookie: 'PHPSESSID=verified' }]);
+  assert.deepEqual((await calls('novel_web_config')).filter(call => call.operation === 'session'), [{ operation: 'session', source: 'reader-a', cookie: 'session=verified' }], '会话交给服务里配置的那个中文来源');
   assert.deepEqual((await run('return verifyCalls;')).map(call => [call.operation, call.code]), [['open', undefined], ['refresh', undefined], ['submit', 'zz99'], ['submit', 'ab12'], ['close', undefined]]);
 });

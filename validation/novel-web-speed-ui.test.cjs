@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /* 2026-12-08 店主：书架里的网文点一话「整页空白，中间只有『正在读取本话…』，等很久」；补充截图里正文和插图都出来了，
-   屏幕中央的「正在读取本话…」还挂着盖在书页上。原因是阅读页等带中文版的完整一话（哔哩轻小说同站 3 秒一页）、
+   屏幕中央的「正在读取本话…」还挂着盖在书页上。原因是阅读页等带中文版的完整一话（中文配对来源同站 3 秒一页）、
    插图、分词全部回来才排版，后补中文版时又把这个提示重新打开。
-   这里在无头 Edge 里跑真实的 novel-web.js + novel-web-book.js（书源换成替身，带中文版的请求一直不回）：
+   这里在无头 Edge 里跑真实的 novel-web.js + novel-web-book.js（来源换成替身，带中文版的请求一直不回）：
    书架上读过的书点开直接进那一话、原文在 1 秒内排出来、提示撤掉；中文版回来后原地补上、提示不再出现；
    读当前话时预取了前后话，翻到下一话不再等请求。 */
 const test = require('node:test');
@@ -79,7 +79,7 @@ const api = async (action, args) => {
       return { only: 'ja', ...(plain ? { plain: true } : {}), ja: { url: 'https://example.invalid/ja' }, zh: null, volumePictures: [],
         align: { rows: rows(args.chapter, false, plain), stats: { ja: window.rowCount, zh: 0, ok: 0, weak: 0, missing: window.rowCount, extra: 0, merged: 0, truncated: 0 } } };
     }
-    /* 带中文版的完整一话：哔哩轻小说同站 3 秒一页，这里一直等到测试放行 */
+    /* 带中文版的完整一话：中文配对来源同站 3 秒一页，这里一直等到测试放行 */
     await window.zhGate;
     return { ja: { url: 'https://example.invalid/ja' }, zh: { complete: true, url: 'https://example.invalid/zh' }, volumePictures: [],
       align: { rows: rows(args.chapter, true), stats: { ja: window.rowCount, zh: window.rowCount, ok: window.rowCount, weak: 0, missing: 0, extra: 0, merged: 0, truncated: 0 } } };

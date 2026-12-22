@@ -111,7 +111,7 @@
 .ag-credit { margin: 4px 0 0; padding-top: 12px; border-top: 1px solid var(--mgc-line-soft); font-size: 12px; line-height: 1.6; color: var(--mgc-ink-3); text-align: center; }
 :is(.remote-games-dialog, .lo-panel) .ag-link { display: inline !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important;
   color: var(--mgc-ink-2) !important; font: inherit !important; font-weight: 600 !important; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-/* the entry on the empty window, above the 常用下载站 block */
+/* the entry on the empty window, above the list entries block */
 .remote-games-dialog .ag-entry { display: flex !important; align-items: center; gap: 12px; width: min(720px, 100%); min-height: 56px; margin: 0 0 16px !important; padding: 12px 16px !important;
   border-radius: 14px !important; border: 1px solid var(--mgc-glass-line, var(--mgc-line-soft)) !important; background: var(--mgc-glass, transparent) !important; color: var(--mgc-ink) !important;
   font: inherit !important; text-align: start; cursor: pointer; transition: border-color var(--mgc-t, .15s), background-color var(--mgc-t, .15s); }

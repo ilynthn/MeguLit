@@ -44,7 +44,7 @@ const DISCOVER_SOURCE_KEY = 'megulit-novel-discover-source';
 const HUB_KEY = 'megulit-novel-hub';
 /* 「发现」里列出来的来源。新来源（如自建书库）在这里加一项、在 syncHub 里接上内容，不另开入口。
    第一项「排行」是新读者进发现时默认看到的（novel-ranking.js）：小说家吧积分榜、青空文庫、少年ジャンプ＋ */
-/* 哔哩轻小说不单独列：它是给成为小说家吧的作品配中文版用的（web/novel-web.js 打开作品时自动找） */
+/* 配对来源不单独列：它是给成为小说家吧的作品配中文版用的（web/novel-web.js 打开作品时自动找） */
 const hubSources = ['catalog', 'ranking', 'syosetu', 'hosted'];
 const paged = book => book.format === 'pdf' || book.format === 'comic';
 const sortKeys = ['recent', 'added', 'title', 'author', 'progress'];
@@ -1716,7 +1716,7 @@ export async function mountNovel(main, ctx) {
     } finally { if (button.isConnected) button.disabled = false; }
   }
 
-  /* 书架上的网文：正文在书源上，从这本书直接进作品页（有进度就接着那一话读），返回时回到这本书 */
+  /* 书架上的网文：正文在来源上，从这本书直接进作品页（有进度就接着那一话读），返回时回到这本书 */
   function openWebBook(book, chapter) {
     hubSource = 'syosetu';
     ctx.onReading?.(book.id, true);

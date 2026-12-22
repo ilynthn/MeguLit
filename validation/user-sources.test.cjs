@@ -18,7 +18,7 @@ test('新用户只预填正版商店，未配置时搜索不外发',async t=>{
   assert.equal(initial.configured,false);
   assert.deepEqual(initial.sites.map(s=>s.id),['steam','dlsite','fanza','gog']);
   await assert.rejects(app.handle({operation:'site_open',site:'steam'}),/HOSTED_CONSENT/);
-  assert.equal(require('../services/remote-games/searchgal.json').address,'');
+  assert.equal(require('../services/remote-games/aggregate.json').address,'');
   const own=require('../services/source-config.cjs').read(root);
   assert.deepEqual([own.indexes,own.books,own.rules,own.search],[[],[],{},'']);
   assert.equal(fs.readFileSync(path.join(__dirname,'../services/jp-original-sites.txt'),'utf8').split(/\r?\n/).filter(s=>s.trim()&&!s.startsWith('#')).length,0);
@@ -47,7 +47,7 @@ test('手填索引通过原搜索接口返回结果，移除后停止请求',asy
   t.mock.method(remote,'client',cfg=>({stream:async(url,opts)=>{
     sent.push([url,opts.payload]);return {ok:true,body:[Buffer.from('data: {"total":1}\ndata: {"result":{"name":"A","tags":[],"items":[{"name":"Example","url":"https://shelf.invalid/123"}]},"done":true}\n')]};
   }}));
-  const save={operation:'save',protocol:'searchgal',address:'https://catalog.invalid/sub/'};
+  const save={operation:'save',protocol:'aggregate',address:'https://catalog.invalid/sub/'};
   await assert.rejects(app.handle(save),/HOSTED_CONSENT/);
   await app.handle({operation:'sites_consent',accepted:true});
   const {id}=await app.handle(save);
@@ -83,9 +83,9 @@ test('本机配置跨进程加载，错误导入不覆盖原配置',async t=>{
   fs.copyFileSync(path.join(__dirname,'helpers','site-pack.json'),path.join(root,'data','site-packs','test.json'));
   const parsed=parse(cfg,read(root));
   assert.equal(parsed.books[0].name,new URL(cfg.books[0].api).hostname);
-  assert.equal(parsed.books.find(row=>row.id==='novelia').name,'MT D');
+  assert.equal(parsed.books.find(row=>row.id==='mt-d').name,'MT D');
   await save(cfg);
-  await assert.rejects(save({version:1,indexes:[{id:'otoame',hosts:['board-e.invalid'],archivePassword:'x'}]}),/HOSTED_FORMAT/);
+  await assert.rejects(save({version:1,indexes:[{id:'board-e',hosts:['board-e.invalid'],archivePassword:'x'}]}),/HOSTED_FORMAT/);
   await assert.rejects(save({version:1,token:'example'}),/HOSTED_FORMAT/);
   await assert.rejects(save({version:1,books:[{...cfg.books[0],script:'invalid'}]}),/HOSTED_FORMAT/);
   for(const search of ['javascript:alert(1)','http://catalog.invalid','https://user:pw@catalog.invalid']){
@@ -130,8 +130,8 @@ test('三语入门说明按个人连接和已有译本引导阅读', async () =>
   ]) {
     const words = webMessages(locale);
     assert.ok(words.sourcesHelp.includes(connection), locale + ' 说明中文来源条件');
-    assert.equal(words.from.linovelib, edition);
-    assert.equal(words.prefs.linovelib, edition);
+    assert.equal(words.from.paired, edition);
+    assert.equal(words.prefs.paired, edition);
     const help = topicText(topicById('add-remote'), locale);
     assert.ok(help.summary.includes(connection), locale + ' 说明使用自己的连接');
     assert.ok(topicText(topicById('no-japanese'), locale).steps.some(s => s.includes('Steam')));

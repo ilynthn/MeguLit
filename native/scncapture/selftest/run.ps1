@@ -11,15 +11,17 @@ $work=Join-Path $env:TEMP 'megulit-scn-selftest';if(Test-Path $work){Remove-Item
 Add-Type -Namespace MeguLitScnTest -Name Path -MemberDefinition '[DllImport("kernel32.dll",CharSet=CharSet.Unicode)] public static extern uint GetLongPathNameW(string s,System.Text.StringBuilder l,uint n);'
 $long=New-Object System.Text.StringBuilder 32768;if([MeguLitScnTest.Path]::GetLongPathNameW($work,$long,32768)){$work=$long.ToString()}
 function Key($dir){$h=[uint64]2166136261;foreach($c in $dir.ToCharArray()){$v=[uint32][char]$c;if($v -ge 65 -and $v -le 90){$v+=32};$h=(($h -bxor $v)*16777619)%4294967296};'{0:x8}' -f $h}
-foreach($bit in '32','64'){
- $root=Join-Path $work "root$bit";$game=Join-Path $root "game$bit";New-Item -ItemType Directory (Join-Path $root native),$game | Out-Null
+# 32std: a KiriKiri 2 engine before 2.25, whose interface methods are stdcall. The one 32-bit DLL serves both engines.
+foreach($case in '32','32std','64'){
+ $bit=$case.Substring(0,2);$method=if($case -eq '32std'){'/DHOST_METHOD=__stdcall'}else{''}
+ $root=Join-Path $work "root$case";$game=Join-Path $root "game$case";New-Item -ItemType Directory (Join-Path $root native),$game | Out-Null
  Copy-Item (Join-Path $PSScriptRoot "..\..\MeguLitScn$bit.dll") (Join-Path $root native)
  $env_=if($bit -eq '32'){"`"$vs86`""}else{"`"$vs`" -arch=x64 -host_arch=x64 -no_logo"}
- $build="call $env_ >nul && cd /d `"$PSScriptRoot`" && cl /nologo /O2 /MT /EHsc /LD /Fo`"$root/`" plugin.cpp /Fe:`"$game\plugin1.dll`" >nul && cl /nologo /O2 /MT /EHsc /DUNICODE /Fo`"$root/`" host.cpp /Fe:`"$game\host.exe`" /link shlwapi.lib user32.lib >nul"
- cmd /c $build;if($LASTEXITCODE){throw "build $bit failed"}
+ $build="call $env_ >nul && cd /d `"$PSScriptRoot`" && cl /nologo /O2 /MT /EHsc /LD /Fo`"$root/`" plugin.cpp /Fe:`"$game\plugin1.dll`" >nul && cl /nologo /O2 /MT /EHsc /DUNICODE $method /Fo`"$root/`" host.cpp /Fe:`"$game\host.exe`" /link shlwapi.lib user32.lib >nul"
+ cmd /c $build;if($LASTEXITCODE){throw "build $case failed"}
  Copy-Item (Join-Path $game plugin1.dll) (Join-Path $game plugin2.dll)
  $out=Join-Path $root ("cache\kirikiri-scn\"+(Key $game)+'\')
  Push-Location $game;try{& .\host.exe (Join-Path $root "native\MeguLitScn$bit.dll") $out;$code=$LASTEXITCODE}finally{Pop-Location}
- Get-Content (Join-Path $out capture.log) -ErrorAction SilentlyContinue | ForEach-Object {"  [$bit] $_"}
- if($code){throw "x$bit self-test failed ($code)"}
+ Get-Content (Join-Path $out capture.log) -ErrorAction SilentlyContinue | ForEach-Object {"  [$case] $_"}
+ if($code){throw "$case self-test failed ($code)"}
 }

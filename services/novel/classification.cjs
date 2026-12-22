@@ -112,7 +112,7 @@ function ndcClass(value) {
 const formatKind = format => format === 'NOVEL' ? 'novel' : ['MANGA', 'ONE_SHOT'].includes(format) ? 'comic' : '';
 const platformKind = platform => /^(?:漫画|漫畫|マンガ|manga)$/i.test(platform || '') ? 'comic'
   : /小说|小說|小説|novel/i.test(platform || '') ? 'novel' : '';
-/* 轻小说文库レーベル：书目里写着这些名字的小说算轻小说。 */
+/* 轻小说レーベル：书目里写着这些名字的小说算轻小说。 */
 const lightNovelLabel = /電撃文庫|ファンタジア文庫|MF文庫J|GA文庫|スニーカー文庫|ガガガ文庫|ダッシュエックス文庫|スーパーダッシュ文庫|HJ文庫|オーバーラップ|ファミ通文庫|講談社ラノベ文庫|電撃の新文芸|ヒーロー文庫|アース・スターノベル|GCノベルズ|カドカワBOOKS|MFブックス|TOブックス|ビーズログ文庫|一迅社文庫/;
 const aniListStatus = { RELEASING: 'releasing', FINISHED: 'finished', HIATUS: 'hiatus', CANCELLED: 'cancelled', NOT_YET_RELEASED: 'upcoming' };
 

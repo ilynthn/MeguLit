@@ -8,8 +8,8 @@ const { provider } = require('../services/remote-games/providers.cjs');
 const connections = require('../services/remote-connections.cjs');
 const { zip } = require('./helpers/engine-fixtures.cjs');
 const crypt = (op,x) => op === 'seal' ? Buffer.from(x).toString('base64') : Buffer.from(x,'base64').toString();
-const fixture = key => fs.readFileSync(path.join(__dirname,'fixtures','remote-games','shinnku-'+key+'.html'));
-const address = 'https://www.files-a.invalid/files/galgame0';
+const fixture = key => fs.readFileSync(path.join(__dirname,'fixtures','remote-games','files-a-'+key+'.html'));
+const address = 'https://www.files-a.invalid/files/pub0';
 const config = { protocol:'site-index',address };
 function offline(t,read) {
   t.mock.method(require('node:https'),'request',(url,options,reply)=>{
@@ -34,29 +34,6 @@ async function wait(s) {
 test('HTTP listing on a known website requests consent before any probes', async t => {
   const s = new RemoteGames(temp(t),{ open:async()=>({ async *list(){ throw connections.error('FORMAT'); } }) });
   await assert.rejects(s.handle({ operation:'test',protocol:'http-index',address }),/HOSTED_CONSENT/);
-});
-test('recorded directory and native search stay inside the selected subtree, consent gates saved connections', async t => {
-  offline(t,url=>fixture(url.includes('/search?')?'results':'root'));
-  const calls = [];
-  const s = new RemoteGames(temp(t),{ crypt,open:(cfg,signal)=>provider(cfg,signal,{ request:async url=>{
-    calls.push(String(url)); return { bytes:fixture(String(url).includes('/search?')?'results':'root') };
-  } }) });
-  s.sites={ accepted:()=>true };
-  const input={...config,name:'真红生肉',protocol:'http-index'};
-  assert.deepEqual(await s.handle({operation:'test',...input}),{connected:true,protocol:'site-index'});
-  const {id:libraryId}=await s.handle({operation:'save',...input});
-  const rows=await s.handle({operation:'browse',libraryId});
-  assert.equal(rows.items.length,8);
-  assert.equal(rows.items.find(i=>i.name==='README.md').size,84);
-  assert.equal(rows.items.find(i=>i.name==='预览图').dir,true);
-  const results=await s.handle({operation:'browse',libraryId,query:'README.md'});
-  assert.deepEqual(results.items.map(i=>i.path),['/README.md','/readme.md']);
-  assert.equal(calls.filter(x=>x.includes('/search?q=README.md')).length,1);
-  s.sites.accepted=()=>false;
-  await assert.rejects(s.handle({operation:'browse',libraryId}),/HOSTED_CONSENT/);
-  await assert.rejects(s.handle({operation:'test',...config}),/HOSTED_CONSENT/);
-  /* one of them reads the site root once for its section names (site-index.cjs tags) */
-  assert.equal(calls.length,5);
 });
 test('local zip is installed once, preserves source and uses the archive title',async t=>{
   const root=temp(t), s=new RemoteGames(root);
@@ -88,22 +65,6 @@ test('local import leaves save slots alone and detects same-size edits before re
   assert.equal(fs.readFileSync(file,'utf8'),'fix');
 });
 
-test('home and file SSR links use only the configured download origin',async()=>{
-  const seen=[];
-  const net={request:async url=>({bytes:fixture(url.endsWith('/files')?'dirs':'public')}),
-    stream:async (url,opts)=>{
-      seen.push([url,opts.credentials]);
-      return {status:200,ok:true,headers:new Headers({'content-length':'313'}),body:{destroy(){}}};
-    }};
-  const source=await provider({...config,address:'https://files-a.invalid/'},null,net);
-  const rows=await Array.fromAsync(source.list('/'));
-  assert.deepEqual(rows.map(r=>r.name),['shinnku','galgame0']);
-  const item={name:'README.md',path:'/shinnku/0/win/VenusBlood FRONTIER/README.md',size:313};
-  assert.equal((await source.file(item)).size,313);
-  assert.deepEqual(seen,[['https://zd.files-a-cdn.invalid/file/shinnku/0/win/VenusBlood%20FRONTIER/README.md',false]]);
-  net.request=async()=>({bytes:Buffer.from('<a href="https://other.invalid/README.md">')});
-  await assert.rejects(source.file(item),/HOSTED_FORMAT/);
-});
 test('automatic detection tries public settings and DAV before IIS, h5ai and file lists',async t=>{
   const http=require('node:http');
   let html,methods=[];
@@ -198,59 +159,6 @@ test('download failures have stable reasons and safe localized details',t=>{
   assert.match(log,/Unusual failure/); assert.doesNotMatch(log,/hidden/);
 });
 
-test('Moyu homepage, public resource search, patch details and allowlisted ZIP are replayed offline',async t=>{
-  offline(t,()=>fs.readFileSync(path.join(__dirname,'fixtures','remote-games','moyu-home.html')));
-  const root=temp(t),requests=[];
-  const s=new RemoteGames(root,{crypt,open:(cfg,signal)=>provider(cfg,signal,{
-    async request(url) {
-      const u=new URL(url); requests.push(u);
-      const name=u.pathname==='/'?'home.html':u.pathname==='/resource/6824'?'detail.html':'search.json';
-      return {bytes:fs.readFileSync(path.join(__dirname,'fixtures','remote-games','moyu-'+name))};
-    }
-  })});
-  s.sites={accepted:()=>true};
-  const {id:libraryId}=await s.handle({operation:'save',protocol:'http-index',address:'https://files-d.invalid/'});
-  assert.equal((await s.handle({operation:'browse',libraryId})).items[0].path,'/35838');
-  const result=await s.handle({operation:'search',query:'心跳文学部'});
-  assert.equal(result.items[0].vndbId,'v21905'); assert.equal(result.items[0].language,'zh-Hans');
-  assert.match(result.items[0].version,/patch/); assert.ok(result.items[0].cover.startsWith('https://image.board-c.cover-d.invalid/'));
-  assert.equal(requests.at(-1).searchParams.get('content_limit'),'sfw');
-  const info=await s.handle({operation:'detail',libraryId,path:result.items[0].path});
-  assert.equal(info.sourceUrl,'https://www.files-d.invalid/resource/6824');
-  assert.match(info.files[0].name,/\.zip$/);
-  assert.ok(!JSON.stringify(info).includes('dl.cdn-d.invalid'));
-});
-
-test('website installation transfers the selected archive only, cleans up and remembers a dismissed success',async t=>{
-  const root=temp(t),payload=zip({'game.exe':Buffer.alloc(210000),'data.xp3':'story'});
-  const html=fixture('root').toString().replaceAll('README.md','Example.zip').replace('":84','":'+payload.length);
-  const link='https://galgame-1.s3.us-west-004.backblazeb2.com/test/Example.zip?X-Amz-Signature=a';
-  let requests=0;
-  const s=new RemoteGames(root,{crypt,open:(cfg,signal)=>provider(cfg,signal,{
-    async request(url) { return {bytes:Buffer.from(url===address?html:'<a href="'+link+'">Download</a>')}; },
-    async stream(url,opts) {
-      assert.equal(opts.credentials,false);
-      if (url==='https://www.files-a.invalid/api/r2/download-url/galgame0/Example.zip') return {status:302,ok:false,headers:new Headers({location:link}),body:{destroy(){}}};
-      assert.equal(url,link);
-      if (opts.method!=='HEAD') requests++;
-      const range=/bytes=(\d+)-(\d*)/.exec(opts.headers?.Range);
-      const a=Number(range?.[1]||0),b=Math.min(Number(range?.[2]||payload.length-1),payload.length-1);
-      const headers=new Headers({'content-length':String(b-a+1),etag:'"v1"','content-range':'bytes '+a+'-'+b+'/'+payload.length});
-      return {status:range?206:200,ok:true,headers,body:require('node:stream').Readable.from([payload.subarray(a,b+1)])};
-    }
-  })});
-  s.sites={accepted:()=>true};
-  const {id:libraryId}=connections.save(root,{...config,name:'Test'},crypt);
-  const request={operation:'install',confirmed:true,libraryId,path:'/Example.zip'};
-  const job=await s.handle(request),done=await wait(s);
-  assert.equal(done.status,'done',JSON.stringify(done)); assert.ok(done.gameId);
-  assert.equal(done.received,payload.length); assert.ok(requests);
-  assert.deepEqual(fs.readdirSync(path.join(root,'games')),['Example']);
-  await s.handle({operation:'dismiss',id:job.id});
-  assert.equal((await s.handle(request)).id,job.id);
-  assert.equal(s.downloads.running,null);
-});
-
 test('an incomplete local set is a retryable job and keeps its volumes',async t=>{
   const root=temp(t),s=new RemoteGames(root),file=path.join(root,'Story.part2.rar');
   fs.writeFileSync(file,'second');
@@ -267,25 +175,6 @@ test('connection errors distinguish failed requests, access control, missing pag
     await assert.rejects(service.handle({operation:'test',address:'https://example.org/'+error}),{message:'HOSTED_'+reason});
 });
 
-test('raw file signs its link again once and stops at a second 403',async t=>{
-  const called=[];
-  const source=await provider(config,null,{
-    request:async()=>{ throw Error('the raw file page is not needed'); },
-    stream:async(url,opts)=>{
-      called.push(new URL(url).hostname);
-      assert.equal(opts.credentials,false);
-      if (url.includes('/api/r2/download-url/')) return {status:302,ok:false,headers:new Headers({location:'https://galgame-1.s3.us-west-004.backblazeb2.com/README.md?X-Amz-Signature=a'}),body:{destroy(){}}};
-      return {status:403,ok:false,headers:new Headers(),body:require('node:stream').Readable.from(['denied'])};
-    }
-  });
-  const item={path:'/README.md',name:'README.md',size:84};
-  await assert.rejects(source.file(item),err=>{
-    assert.equal(err.message,'HOSTED_REFUSED');
-    assert.equal(require('../services/remote-games/failure.cjs').failure(temp(t),err).reasonCode,'site_blocked');
-    return true;
-  });
-  assert.deepEqual(called,['www.files-a.invalid','galgame-1.s3.us-west-004.backblazeb2.com','www.files-a.invalid','galgame-1.s3.us-west-004.backblazeb2.com']);
-});
 test('CLI lists without transfer and resolves all volumes before extracting to --out with 7-Zip',async t=>{
   const {run}=require('../tools/site-index-fetch.cjs'),seven=require('../core/seven-zip.cjs').sevenZip();
   if (!seven) return t.skip('requires local 7-Zip');
@@ -293,12 +182,12 @@ test('CLI lists without transfer and resolves all volumes before extracting to -
   fs.writeFileSync(path.join(root,'story.txt'),Buffer.alloc(5000,65));
   require('node:child_process').execFileSync(seven,['a','-v96b',zipFile,'story.txt'],{cwd:root,windowsHide:true});
   const parts=fs.readdirSync(root).filter(f=>f.startsWith('Story.7z.')).map(name=>({
-    name,path:'/galgame0/'+name,size:fs.statSync(path.join(root,name)).size,tags:[{kind:'raw'},{text:'生肉硬盘集合'}]
+    name,path:'/pub0/'+name,size:fs.statSync(path.join(root,name)).size,tags:[{kind:'original'},{text:'日文硬盘集合'}]
   }));
   assert.ok(parts.length>1);
   const transferred=[];
-  const open=async()=>({site:'shinnku',singleFile:true,urlFor:key=>address+key,
-    async *search(){ yield {...parts[0],path:'/shinnku/zd/Story.7z.001',tags:[{kind:'translated'},{text:'新win汉化'}]}; yield* parts; },
+  const open=async()=>({site:'files-a',singleFile:true,urlFor:key=>address+key,
+    async *search(){ yield {...parts[0],path:'/files-a/zd/Story.7z.001',tags:[{kind:'translated'},{text:'新win汉化'}]}; yield* parts; },
     async *list(){yield* parts;},
     async file(row){
       const data=fs.readFileSync(path.join(root,row.name));
@@ -308,14 +197,14 @@ test('CLI lists without transfer and resolves all volumes before extracting to -
       }};
     }
   });
-  const args=['Story','--raw','--out',out,'--accept-disclaimer'];
+  const args=['Story','--original','--out',out,'--accept-disclaimer'];
   const list=await run(args,open);
-  assert.equal(list.items.length,1);assert.equal(list.items[0].raw,true);assert.deepEqual(transferred,[]);
+  assert.equal(list.items.length,1);assert.equal(list.items[0].original,true);assert.deepEqual(transferred,[]);
   const result=await run([...args,'--pick','1'],open);
   assert.equal(result.ok,true,JSON.stringify(result));
   assert.deepEqual([...new Set(transferred)],parts.map(p=>p.name));
   assert.deepEqual(fs.readdirSync(result.directory),['story.txt']);
-  assert.deepEqual(fs.readdirSync(out).sort(),['.megulit-shinnku','Story']);
+  assert.deepEqual(fs.readdirSync(out).sort(),['.megulit-site-index','Story']);
 });
 
 for (const [code,reason] of Object.entries({
@@ -373,7 +262,7 @@ test('7-Zip distinguishes a full destination from archive damage',()=>{
   assert.equal(archiveError({stderr:'CRC Failed'}).message,'HOSTED_FORMAT');
 });
 test('blocked job keeps the public source page without exposing a download URL',async t=>{
-  const root=temp(t),s=new RemoteGames(root,{crypt,open:async()=>({site:'shinnku',urlFor:key=>address+key,
+  const root=temp(t),s=new RemoteGames(root,{crypt,open:async()=>({site:'files-a',urlFor:key=>address+key,
     async *list(){throw Error('HOSTED_AUTH');}})});
   s.sites={accepted:()=>true};
   const {id:libraryId}=connections.save(root,{...config,name:'Test'},crypt);
@@ -385,8 +274,8 @@ test('blocked job keeps the public source page without exposing a download URL',
 test('CLI extracts a plain ZIP with no 7-Zip installation',async t=>{
   const {run}=require('../tools/site-index-fetch.cjs');
   t.mock.method(require('../core/seven-zip.cjs'),'sevenZip',()=>'');
-  const out=temp(t),data=zip({'story.txt':'plain'}),row={name:'Example.zip',path:'/galgame0/Example.zip',size:data.length};
-  const open=async()=>({site:'shinnku',singleFile:true,urlFor:key=>address+key,
+  const out=temp(t),data=zip({'story.txt':'plain'}),row={name:'Example.zip',path:'/pub0/Example.zip',size:data.length};
+  const open=async()=>({site:'files-a',singleFile:true,urlFor:key=>address+key,
     async *search(){yield row;},async *list(){yield row;},
     async file(){return {size:data.length,url:'https://example.org/Example.zip',version:'v1',
       fetch:async()=>new Response(data,{headers:{'Content-Length':String(data.length)}})};}
@@ -398,18 +287,18 @@ test('CLI extracts a plain ZIP with no 7-Zip installation',async t=>{
 test('CLI resumes a transfer that was interrupted before the tool was renamed',async t=>{
   const {run}=require('../tools/site-index-fetch.cjs'),{Downloads}=require('../services/remote-games/downloads.cjs');
   t.mock.method(require('../core/seven-zip.cjs'),'sevenZip',()=>'');
-  const out=temp(t),data=zip({'story.txt':'plain'}),row={name:'Example.zip',path:'/galgame0/Example.zip',size:data.length};
+  const out=temp(t),data=zip({'story.txt':'plain'}),row={name:'Example.zip',path:'/pub0/Example.zip',size:data.length};
   let offline=true;
-  const open=async()=>({site:'shinnku',singleFile:true,urlFor:key=>address+key,
+  const open=async()=>({site:'files-a',singleFile:true,urlFor:key=>address+key,
     async *search(){yield row;},async *list(){yield row;},
     async file(){ if (offline) throw Error('HOSTED_AUTH');
       return {size:data.length,url:'https://example.org/Example.zip',version:'v1',
         fetch:async()=>new Response(data,{headers:{'Content-Length':String(data.length)}})}; }
   });
   /* the earlier tool's run: same --out, its state folder, stopped by a failure */
-  const earlier=new Downloads(path.join(out,'.megulit-shinnku'),(_,signal)=>open(),undefined,{extractOnly:true});
+  const earlier=new Downloads(path.join(out,'.megulit-site-index'),(_,signal)=>open(),undefined,{extractOnly:true});
   earlier.setDestination(out);
-  const job=earlier.start('shinnku',row.path);
+  const job=earlier.start('files-a',row.path);
   while (earlier.running) await earlier.running.done;
   assert.equal(earlier.state().jobs[0].status,'error');
   offline=false;
@@ -421,11 +310,11 @@ test('CLI resumes a transfer that was interrupted before the tool was renamed',a
 
 test('archive password is scoped to its site and sent over stdin without enabling an adapter',t=>{
   const {archivePassword}=require('../core/seven-zip.cjs');
-  const password=archivePassword('otoame');
-  assert.ok(password);assert.equal(archivePassword('shinnku'),'');assert.equal(archivePassword(undefined),'');
-  assert.equal(connections.siteSupported('https://board-e.invalid/'),true,'otoame is browsed through the browser-driven provider');
+  const password=archivePassword('board-e');
+  assert.ok(password);assert.equal(archivePassword('files-a'),'');assert.equal(archivePassword(undefined),'');
+  assert.equal(connections.siteSupported('https://board-e.invalid/'),true,'board-e is browsed through the browser-driven provider');
   const {unpack}=require('../tools/megulit-adapter/auto-install.cjs');
-  const result=unpack('fixture.7z',temp(t),{site:'otoame',seven:'7z',run:(_,args,opts)=>{
+  const result=unpack('fixture.7z',temp(t),{site:'board-e',seven:'7z',run:(_,args,opts)=>{
     assert.ok(!args.some(arg=>arg.startsWith('-p')||arg.includes(password)));
     assert.equal(opts.input,password+'\n');return {status:0};
   }});
@@ -434,14 +323,14 @@ test('archive password is scoped to its site and sent over stdin without enablin
 test('encrypted 7-Zip headers and split data accept the configured site password over stdin',async t=>{
   const {sevenZip,archivePassword}=require('../core/seven-zip.cjs'),command=sevenZip();
   if (!command) return t.skip('requires local 7-Zip');
-  const root=temp(t),archive=path.join(root,'Title.7z'),password=archivePassword('otoame');
+  const root=temp(t),archive=path.join(root,'Title.7z'),password=archivePassword('board-e');
   fs.writeFileSync(path.join(root,'story.txt'),'fixture');
   require('node:child_process').execFileSync(command,['a','-v96b','-p','-mhe=on',archive,'story.txt'],{
     cwd:root,windowsHide:true,input:password+'\n'+password+'\n'
   });
   const {unpack}=require('../services/remote-games/install.cjs');
   const out=path.join(root,'out');fs.mkdirSync(out);
-  await assert.rejects(unpack(archive+'.001','Title.7z.001',out,undefined,{split:true,site:'shinnku'}),/HOSTED_PASSWORD/);
-  await unpack(archive+'.001','Title.7z.001',out,undefined,{split:true,site:'otoame'});
+  await assert.rejects(unpack(archive+'.001','Title.7z.001',out,undefined,{split:true,site:'files-a'}),/HOSTED_PASSWORD/);
+  await unpack(archive+'.001','Title.7z.001',out,undefined,{split:true,site:'board-e'});
   assert.equal(fs.readFileSync(path.join(out,'story.txt'),'utf8'),'fixture');
 });

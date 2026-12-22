@@ -26,15 +26,20 @@ static IStream *__stdcall CreateIStream(const void *name, unsigned flags) {
 static const wchar_t Script[] = L"*start\r\n「魔法使いの夜」\r\n@p\r\n";
 static bool IsScript(const wchar_t *n) { return !_wcsicmp(n, L"c.ks"); }
 static bool __stdcall Exists(const void *name) { const char *d; unsigned n; return Find(Str(name), &d, &n) || IsScript(Str(name)); }
-// iTJSTextReadStream: Read(target, 0) hands over the whole text, Destruct frees the stream (both cdecl, this on the stack).
+// The engine's interface methods (this on the stack): cdecl since KiriKiri 2.25 and in every KiriKiri Z, stdcall before
+// 2.25. selftest\run.ps1 builds the 32-bit host both ways (HOST_METHOD); the same capture DLL has to serve both.
+#ifndef HOST_METHOD
+#define HOST_METHOD __cdecl
+#endif
+// iTJSTextReadStream: Read(target, 0) hands over the whole text, Destruct frees the stream.
 struct TextStream {
- virtual unsigned __cdecl Read(VariantString **target, unsigned size) { *target = Make(Script); return (unsigned)wcslen(Script); }
- virtual void __cdecl Destruct() { delete this; }
+ virtual unsigned HOST_METHOD Read(VariantString **target, unsigned size) { *target = Make(Script); return (unsigned)wcslen(Script); }
+ virtual void HOST_METHOD Destruct() { delete this; }
 };
 static void *__stdcall CreateTextStream(const void *name, const void *mode) { if (!IsScript(Str(name)) || *(void *const *)mode) throw 2; return new TextStream(); }
 struct Exporter {
- virtual bool __cdecl QueryFunctions(const wchar_t **, void **, unsigned) { return false; }
- virtual bool __cdecl QueryFunctionsByNarrowString(const char **names, void **fn, unsigned count) {
+ virtual bool HOST_METHOD QueryFunctions(const wchar_t **, void **, unsigned) { return false; }
+ virtual bool HOST_METHOD QueryFunctionsByNarrowString(const char **names, void **fn, unsigned count) {
   for (unsigned i = 0; i < count; i++) {
    if (!strcmp(names[i], "IStream * ::TVPCreateIStream(const ttstr &,tjs_uint32)")) fn[i] = (void *)&CreateIStream;
    else if (!strcmp(names[i], "bool ::TVPIsExistentStorage(const ttstr &)")) fn[i] = (void *)&Exists;

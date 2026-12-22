@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 书架统一搜索：书架顶部的搜索框同时搜本地书架、联网书源、读者自己设置的书源和书库。
+/* 书架统一搜索：书架顶部的搜索框同时搜本地书架、联网来源、读者自己设置的来源和书库。
    页面按 sources() 列出的来源各发一次 search()，先到先显示；这里只负责把各来源已有的搜索结果
    整理成同一个形状，不另写搜索：
    - 本地：library.shelf()
-   - 成为小说家吧：webnovel.search()；哔哩轻小说只在导入时配对中文，不单独作为结果来源
-   - 图书目录（Bangumi）：source/catalogs.cjs，只有书目，点了以后到现有书源找正文（discover-import.cjs）
-   - 自定义书源：source/book-site.cjs
+   - 成为小说家吧：webnovel.search()；配对来源只在阅读时配对中文，不单独作为结果来源
+   - 图书目录（Bangumi）：source/catalogs.cjs，只有书目，点了以后到现有来源找正文（discover-import.cjs）
+   - 自定义来源：source/book-site.cjs
    - 我的书库（OPDS / Komga / LANraragi）：hosted/index.cjs
    - 自定义网站：source/websites.cjs。要浏览器会话，只在会话已建立（登录过、或这次运行里打开过）时搜，
      否则返回 NOVEL_WEBSITE_LOGIN，页面写「登录后可搜索」并给去登录的按钮
@@ -199,7 +199,7 @@ async function website(siteId, query, ctx) {
   })) };
 }
 
-// 搜索词说的是哪部作品、日文原名是什么，只问 title-aliases.cjs。私有书库、自定义书源和网站的搜索词不发出去查原名。
+// 搜索词说的是哪部作品、日文原名是什么，只问 title-aliases.cjs。私有书库、自定义来源和网站的搜索词不发出去查原名。
 const originalOf = async (query, ctx) => (await aliases.resolve(query, ctx)).original;
 
 /* 未查到原名时只向同一公开来源补查日文写法，合并原查询，避免丢掉字面命中 */
@@ -222,13 +222,15 @@ async function searchSpelling(search, word, spelling) {
 
 async function webSearch(request, ctx) {
   const keyword = clip(request.keyword, 160);
-  const alias = request.source === 'linovelib' || request.ranking ? '' : await originalOf(keyword, ctx);
+  // the paired-translation source (a local signed pack) is searched by its own Chinese titles, not by the Japanese original
+  const paired = Boolean(request.source) && request.source === require('../site-code.cjs').partner()?.id;
+  const alias = paired || request.ranking ? '' : await originalOf(keyword, ctx);
   const search = word => webnovel.search(ctx.root, { ...request, keyword: word }, ctx.web);
   const spelling = !alias && !request.ranking && request.source === 'syosetu' && aliases.zeroTitleForms(keyword)[0];
   let result = await searchSpelling(search, alias || keyword, spelling);
   if (alias && !result.error && !result.items.length) result = await search(keyword);
   if (alias) result.alias = alias;
-  if (keyword && !request.ranking && !request.order && request.source !== 'linovelib') {
+  if (keyword && !request.ranking && !request.order && !paired) {
     result.items = result.items.map(item => annotate({ ...item, detail: item.intro }, [keyword, alias, spelling].filter(Boolean))).sort(compare);
   }
   if (result.error) result.reason = reasonOf(result, ctx.runtime);
@@ -252,7 +254,7 @@ function annotate(item, terms) {
     if (best >= 300) features.position = 0;
   }
   const volume = Number(/v(\d+)$/.exec(item.volumeKey)?.[1]) || null;
-  /* variant：配双语用的语言（中文分简体、繁体，editions.variantOf）；书源只写了中文的按书名、作者、简介的字形判断 */
+  /* variant：配双语用的语言（中文分简体、繁体，editions.variantOf）；来源只写了中文的按书名、作者、简介的字形判断 */
   const variant = item.variant || (item.language ? variantOf({ language: item.language, title: item.title, author: item.author, intro: item.detail || item.task?.intro }) : '');
   const translator = item.translator || translatorOf(item.author);
   return { ...item, variant, ...(translator ? { translator } : {}), author: /^none$/i.test(item.author) ? '' : item.author || '', cover: item.cover || '',
@@ -282,7 +284,7 @@ async function fetchSource(id, query, ctx, ranking, names = []) {
 async function search(request, ctx) {
   const query = clip(request.query, 160);
   const source = String(request.source || '');
-  // 小说家吧按日、周、月积分排序；公开书源只有 latest（少年ジャンプ＋ 近期开放的免费章节），给发现页的入口用。
+  // 小说家吧按日、周、月积分排序；公开来源只有 latest（少年ジャンプ＋ 近期开放的免费章节），给发现页的入口用。
   const ranking = query ? '' : source === 'syosetu' && ['day', 'week', 'month'].includes(request.ranking) ? request.ranking
     : publicBooks.has(source) && request.ranking === 'latest' ? 'latest' : '';
   if (!query && !ranking) return { source, items: [], empty: true, reason: 'no_content' };

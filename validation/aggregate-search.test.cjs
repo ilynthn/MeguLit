@@ -1,28 +1,28 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 require('./helpers/source-fixture.cjs');
-/* 聚合搜索 (2026-12-14): the 外部网站 / NAS / 网盘 window searches the sites SearchGal indexes through its public service.
-   A stub service answers in SearchGal's line format; the window is drawn in headless Edge from stub data. Checked: results
+/* 聚合搜索 (2026-12-14): the 外部网站 / NAS / 网盘 window searches the sites a combined search service indexes, through the
+   service the user configured. A stub service answers in the service's line format; the window is drawn in headless Edge from stub data. Checked: results
    arrive grouped by site while the search runs, only the keyword is sent, tags read as one line of words in three languages, a site that
-   failed says why in its own card, a service that cannot be reached (refused, blocked, not SearchGal, cut off) says why, a
-   shinnku file goes to the download queue through the site file index and any other result opens in the web window. */
+   failed says why in its own card, a service that cannot be reached (refused, blocked, not the search service, cut off) says why, a
+   files-a file goes to the download queue through the site file index and any other result opens in the web window. */
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path'), http = require('node:http');
-const { Aggregate, CONFIG } = require('../services/remote-games/searchgal.cjs');
+const { Aggregate, CONFIG } = require('../services/remote-games/aggregate.cjs');
 const { RemoteGames } = require('../services/remote-games/index.cjs');
 const connections = require('../services/remote-connections.cjs');
 const { startWeb, startEdge } = require('./library-views-perf.cjs');
 const edge = [process.env.MEGULIT_EDGE,...['ProgramFiles(x86)','ProgramFiles'].map(v => path.join(process.env[v] || '','Microsoft/Edge/Application/msedge.exe'))].some(p => p && fs.existsSync(p));
-const temp = t => { const dir = fs.mkdtempSync(path.join(os.tmpdir(),'searchgal-')); t.after(() => fs.rmSync(dir,{ recursive:true,force:true,maxRetries:10,retryDelay:200 })); return dir; };
+const temp = t => { const dir = fs.mkdtempSync(path.join(os.tmpdir(),'aggregate-')); t.after(() => fs.rmSync(dir,{ recursive:true,force:true,maxRetries:10,retryDelay:200 })); return dir; };
 
-const SHINNKU = 'https://www.files-a.invalid/files/shinnku/zd/千恋万花.7z';
+const FILES_A = 'https://www.files-a.invalid/files/files-a/zd/千恋万花.7z';
 const RESULTS = [
-  { name:'真红小站', color:'lime', tags:['NoReq','SuDrive','Unknown'], items:[{ name:'千恋万花', url:SHINNKU }, { name:'目录', url:'https://www.files-a.invalid/files/shinnku/zd' }] },
-  { name:'鲲Galgame', color:'lime', tags:['NoReq','SuDrive'], items:[{ name:'千恋＊万花', url:'https://www.board-c.invalid/galgame/1' }, { name:'bad', url:'javascript:alert(1)' }] },
-  { name:'量子ACG', color:'red', tags:['Login','LoginRep'], items:[], error:'HTTP 503' },
+  { name:'示例站甲', color:'lime', tags:['NoReq','SuDrive','Unknown'], items:[{ name:'千恋万花', url:FILES_A }, { name:'目录', url:'https://www.files-a.invalid/files/files-a/zd' }] },
+  { name:'示例站丙', color:'lime', tags:['NoReq','SuDrive'], items:[{ name:'千恋＊万花', url:'https://www.board-c.invalid/galgame/1' }, { name:'bad', url:'javascript:alert(1)' }] },
+  { name:'示例站乙', color:'red', tags:['Login','LoginRep'], items:[], error:'HTTP 503' },
   /* 2026-12-18 店主：要付费的站从在线搜索里彻底去掉 */
-  { name:'FuFuACG', color:'red', tags:['Login','LoginPay'], items:[{ name:'千恋＊万花', url:'https://www.fufugal.com/game/1' }] }
+  { name:'示例站壬', color:'red', tags:['Login','LoginPay'], items:[{ name:'千恋＊万花', url:'https://www.paid-a.invalid/game/1' }] }
 ];
-/* a stub SearchGal: the first site's line comes at once, the rest after `gap` ms; `mode` breaks it the ways a real service can */
+/* a stub search service: the first site's line comes at once, the rest after `gap` ms; `mode` breaks it the ways a real service can */
 async function stub(t, { mode = 'ok', gap = 300 } = {}) {
   const seen = [];
   const server = http.createServer((req, res) => {
@@ -61,14 +61,14 @@ test('results arrive grouped by site while the search runs; only the keyword is 
   const { address, seen } = await stub(t);
   const pages = await drain(new Aggregate({ address }), '  千恋万花 ');
   assert.equal(pages[0].done, false, 'the first site shows before the others finish');
-  assert.deepEqual(pages[0].groups.map(g => g.name), ['真红小站']);
+  assert.deepEqual(pages[0].groups.map(g => g.name), ['示例站甲']);
   const groups = pages.flatMap(p => p.groups), last = pages.at(-1);
-  assert.deepEqual(groups.map(g => g.name), ['真红小站','鲲Galgame','量子ACG'], 'a paid site never reaches the results');
+  assert.deepEqual(groups.map(g => g.name), ['示例站甲','示例站丙','示例站乙'], 'a paid site never reaches the results');
   assert.deepEqual([last.done, last.total, last.completed, last.error, last.cursor], [true, 5, 5, null, null]);
-  const [shinnku, kungal, failed] = groups;
-  assert.deepEqual(shinnku.tags, ['NoReq','SuDrive'], 'a tag outside SearchGal\'s table is not shown');
-  assert.deepEqual(shinnku.items.map(i => [i.name, i.direct]), [['千恋万花', true], ['目录', false]], 'a shinnku file downloads directly, a folder does not');
-  assert.deepEqual(kungal.items.map(i => [i.name, i.direct]), [['千恋＊万花', false]], 'other sites open as pages; a non-web link is dropped');
+  const [siteA, siteC, failed] = groups;
+  assert.deepEqual(siteA.tags, ['NoReq','SuDrive'], 'a tag outside the service\'s tag table is not shown');
+  assert.deepEqual(siteA.items.map(i => [i.name, i.direct]), [['千恋万花', true], ['目录', false]], 'a files-a file downloads directly, a folder does not');
+  assert.deepEqual(siteC.items.map(i => [i.name, i.direct]), [['千恋＊万花', false]], 'other sites open as pages; a non-web link is dropped');
   assert.deepEqual([failed.error, failed.items], ['HTTP 503', []], 'a site that failed keeps its own reason');
   assert.equal(seen.length, 1);
   assert.deepEqual([seen[0].method, seen[0].url, seen[0].cookie], ['POST', '/gal', null]);
@@ -76,7 +76,7 @@ test('results arrive grouped by site while the search runs; only the keyword is 
   assert.deepEqual([...new URLSearchParams(seen[0].body)], [['game','千恋万花']], 'the trimmed keyword is all that is sent');
 });
 
-test('a service that cannot be used says why: unreachable, blocked, not SearchGal, cut off', async t => {
+test('a service that cannot be used says why: unreachable, blocked, not the search service, cut off', async t => {
   const closed = http.createServer(); await new Promise(r => closed.listen(0,'127.0.0.1',r));
   const port = closed.address().port; await new Promise(r => closed.close(r));
   const unreachable = await drain(new Aggregate({ address:'http://127.0.0.1:' + port }), 'x');
@@ -88,23 +88,23 @@ test('a service that cannot be used says why: unreachable, blocked, not SearchGa
   const cut = await stub(t, { mode:'cut', gap:50 });
   const pages = await drain(new Aggregate({ address:cut.address }), 'x');
   assert.equal(pages.at(-1).error.code, 'INTERRUPTED');
-  assert.deepEqual(pages.flatMap(p => p.groups).map(g => g.name), ['真红小站'], 'what arrived before the cut stays');
+  assert.deepEqual(pages.flatMap(p => p.groups).map(g => g.name), ['示例站甲'], 'what arrived before the cut stays');
   assert.throws(() => new Aggregate({ address:cut.address }).start('   '), /HOSTED_FORMAT/);
 });
 
-test('the service answers through the storage window: project link, consent, a direct result joins the download queue', async t => {
+test('the service answers through the storage window: no project link, consent, a direct result joins the download queue', async t => {
   const root = temp(t), { address } = await stub(t, { gap:0 });
   /* the download itself is not under test: the stub source refuses, so nothing reaches the network */
   const crypt = (action, value) => action === 'seal' ? Buffer.from(value).toString('base64') : Buffer.from(value,'base64').toString();
-  const service = new RemoteGames(root, { crypt, searchgal:{ address }, open:async () => { throw Error('HOSTED_NETWORK'); } });
+  const service = new RemoteGames(root, { crypt, combinedSearch:{ address }, open:async () => { throw Error('HOSTED_NETWORK'); } });
   let page = await service.handle({ operation:'aggregate_search', query:'千恋万花' });
-  assert.equal(page.project, 'https://github.com/Moe-Sakura/SearchGal');
+  assert.equal(page.project, undefined, 'the answer names no third-party project');
   assert.equal(CONFIG.address, '');
   while (!page.done) page = await service.handle({ operation:'aggregate_search', cursor:page.cursor });
-  await assert.rejects(service.handle({ operation:'aggregate_download', url:SHINNKU }), /HOSTED_CONSENT/, 'nothing third-party is touched before the notice');
+  await assert.rejects(service.handle({ operation:'aggregate_download', url:FILES_A }), /HOSTED_CONSENT/, 'nothing third-party is touched before the notice');
   await service.handle({ operation:'sites_consent', accepted:true });
   await assert.rejects(service.handle({ operation:'aggregate_download', url:'https://www.board-c.invalid/galgame/1' }), /HOSTED_ADDRESS/);
-  const tagged = SHINNKU.replace('千恋万花', '[170803][KEMCO] レイジングループ');
+  const tagged = FILES_A.replace('千恋万花', '[170803][KEMCO] レイジングループ');
   const first = await service.handle({ operation:'aggregate_download', url:tagged, locale:'zh' });
   assert.equal(first.job.work, 'レイジングループ');
   assert.equal(first.job.name, '[170803][KEMCO] レイジングループ.7z');
@@ -119,12 +119,12 @@ test('the service answers through the storage window: project link, consent, a d
 });
 
 const PAGES = JSON.stringify([
-  { groups:[{ name:'真红小站', tags:['NoReq','SuDrive'], items:[{ name:'千恋＊万花（生肉）', url:SHINNKU, direct:true }], error:null }], total:5, completed:1, done:false, error:null, cursor:'c1', project:'https://github.com/Moe-Sakura/SearchGal' },
-  { groups:[{ name:'鲲Galgame', tags:['NoReq','magic','SplDrive'], items:[{ name:'千恋＊万花', url:'https://www.board-c.invalid/topic/1', direct:false }, { name:'千恋＊万花（作品）', url:'https://www.board-c.invalid/galgame/1', direct:false }], error:null },
-    { name:'量子ACG', tags:['Login','LoginRep'], items:[], error:'HTTP 503' }], total:5, completed:5, done:true, error:null, cursor:null, project:'https://github.com/Moe-Sakura/SearchGal' }
+  { groups:[{ name:'示例站甲', tags:['NoReq','SuDrive'], items:[{ name:'千恋＊万花（日文）', url:FILES_A, direct:true }], error:null }], total:5, completed:1, done:false, error:null, cursor:'c1' },
+  { groups:[{ name:'示例站丙', tags:['NoReq','magic','SplDrive'], items:[{ name:'千恋＊万花', url:'https://www.board-c.invalid/topic/1', direct:false }, { name:'千恋＊万花（作品）', url:'https://www.board-c.invalid/galgame/1', direct:false }], error:null },
+    { name:'示例站乙', tags:['Login','LoginRep'], items:[], error:'HTTP 503' }], total:5, completed:5, done:true, error:null, cursor:null }
 ]);
 test('window: 聚合搜索 entry, cards by site with tag capsules in three languages, quiet line for failed sites, download queue and web window', { skip:!edge }, async t => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(),'searchgal-ui-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'aggregate-ui-'));
   let browser, web;
   t.after(async () => { await browser?.stop(); web?.close(); await fs.promises.rm(root,{ recursive:true,force:true,maxRetries:10,retryDelay:200 }); });
   web = await startWeb(); browser = await startEdge(path.join(root,'edge'));
@@ -180,17 +180,17 @@ test('window: 聚合搜索 entry, cards by site with tag capsules in three langu
       r.status = d.querySelector('[data-ag-status]').textContent;
       r.wide = Math.round(d.querySelector('.ag-groups').getBoundingClientRect().width) >= Math.round(d.querySelector('.rg-body').getBoundingClientRect().width) - 60;
       /* a page result asks the third-party notice first, then opens in MeguLit's built-in window (the service), never a desktop web view */
-      const [kungal, kungalWork] = d.querySelectorAll('.ag-group[data-site="鲲Galgame"] .ag-item');
-      kungal.click();
+      const [siteC, boardWork] = d.querySelectorAll('.ag-group[data-site="示例站丙"] .ag-item');
+      siteC.click();
       await until(() => document.querySelector('dialog.rg-consent[open]'), 'consent');
       r.beforeConsent = calls.filter(c => c[0] === 'site_page').length;
       document.querySelector('dialog.rg-consent [data-consent-accept]').click();
       await until(() => calls.some(c => c[0] === 'site_page'), 'MeguLit window');
       r.opened = calls.filter(c => c[0] === 'site_page');
       r.invoked = invoked.filter(c => /site_page|open/.test(c[0]));
-      r.openedLine = d.querySelector('.ag-group[data-site="鲲Galgame"] .ag-line').textContent;
+      r.openedLine = d.querySelector('.ag-group[data-site="示例站丙"] .ag-line').textContent;
       /* a direct result joins the queue and the download panel opens */
-      d.querySelector('.ag-group[data-site="真红小站"] .ag-item').click();
+      d.querySelector('.ag-group[data-site="示例站甲"] .ag-item').click();
       await until(() => document.querySelector('dialog.dl-panel[open]'), 'download panel');
       r.download = calls.filter(c => c[0] === 'aggregate_download');
       r.askedAgain = !!document.querySelector('dialog.rg-consent');
@@ -202,8 +202,8 @@ test('window: 聚合搜索 entry, cards by site with tag capsules in three langu
       r.problem = [d.querySelector('.ag-problem strong').textContent, d.querySelector('.ag-problem p').textContent, d.querySelectorAll('.ag-group').length];
       d.querySelector('[data-ag-back]').click();
       await until(() => d.dataset.mode === 'empty', 'back');
-      /* a work on kungal: the game library shows it as a folder, no window */
-      kungalWork.click();
+      /* a work on board-c: the game library shows it as a folder, no window */
+      boardWork.click();
       await until(() => d.dataset.mode === 'browse' && calls.some(c => c[0] === 'browse'), 'the work as a folder');
       r.routed = calls.filter(c => ['site_page', 'save', 'browse'].includes(c[0])).slice(1);
       r.invokedAfter = invoked.filter(c => /site_page|open/.test(c[0]));
@@ -214,11 +214,11 @@ test('window: 聚合搜索 entry, cards by site with tag capsules in three langu
   })()`));
   const words = {
     zh:{ entry:'聚合搜索', tags:[['需魔法','warn'],['限速盘','warn']], tagLine:'需魔法，限速盘', login:[['需登录','plain'],['需回复','plain']], actions:['下载','打开网页'], status:'搜了 5 个站，2 个站有结果', quiet:'1 个站出错',
-      error:'这个站这次没搜成：HTTP 503', credit:/搜索结果来自 SearchGal[\s\S]*只把搜索词发给它/, opened:'已在 MeguLit 窗口中打开：千恋＊万花', problem:'连不上 SearchGal（cf.api.search-a.invalid）' },
+      error:'这个站这次没搜成：HTTP 503', credit:/^搜索结果来自你配置的聚合搜索服务，与 MeguLit 无关。MeguLit 只把搜索词发给它/, opened:'已在 MeguLit 窗口中打开：千恋＊万花', problem:'连不上聚合搜索服务（cf.api.search-a.invalid）' },
     en:{ entry:'Search all sites', tags:[['Needs proxy','warn'],['Throttled drive','warn']], tagLine:'Needs proxy, Throttled drive', login:[['Login','plain'],['Reply to unlock','plain']], actions:['Download','Open page'], status:'Searched 5 sites, 2 with results', quiet:'1 site failed',
-      error:'This site could not be searched: HTTP 503', credit:/Results come from SearchGal[\s\S]*only your search words/, opened:'Opened in a MeguLit window: 千恋＊万花', problem:'Cannot reach SearchGal (cf.api.search-a.invalid)' },
+      error:'This site could not be searched: HTTP 503', credit:/^Results come from the search service you configured, which is not part of MeguLit\.[\s\S]*only your search words/, opened:'Opened in a MeguLit window: 千恋＊万花', problem:'Cannot reach the search service (cf.api.search-a.invalid)' },
     ja:{ entry:'まとめて検索', tags:[['プロキシが必要','warn'],['速度制限あり','warn']], tagLine:'プロキシが必要、速度制限あり', login:[['要ログイン','plain'],['返信で解放','plain']], actions:['ダウンロード','ページを開く'], status:'5 サイトを検索、2 サイトで見つかりました', quiet:'1 サイトでエラー',
-      error:'このサイトは検索できませんでした：HTTP 503', credit:/検索結果は SearchGal[\s\S]*検索語だけ/, opened:'MeguLit のウィンドウで開きました：千恋＊万花', problem:'SearchGal（cf.api.search-a.invalid）につながりません' } };
+      error:'このサイトは検索できませんでした：HTTP 503', credit:/^検索結果は設定した横断検索サービスによるもので[\s\S]*検索語だけ/, opened:'MeguLit のウィンドウで開きました：千恋＊万花', problem:'検索サービス（cf.api.search-a.invalid）につながりません' } };
   for (const [locale, r] of Object.entries(out)) {
     const w = words[locale];
     assert.equal(r.entry, w.entry, locale);
@@ -226,13 +226,13 @@ test('window: 聚合搜索 entry, cards by site with tag capsules in three langu
     assert.equal(r.wide, true, 'the results span the window');
     assert.match(r.credit, w.credit);
     assert.deepEqual(r.searches, [['aggregate_search','千恋万花',null],['aggregate_search',null,'c1']]);
-    assert.deepEqual(r.groups.map(g => [g.site, g.state]), [['鲲Galgame','found'],['真红小站','found']], 'only sites with results get a card, the one with more results first');
+    assert.deepEqual(r.groups.map(g => [g.site, g.state]), [['示例站丙','found'],['示例站甲','found']], 'only sites with results get a card, the one with more results first');
     assert.deepEqual(r.groups[0].tags, w.tags, locale + ': only the tags that change what you do; no login and full speed go unsaid');
     assert.equal(r.groups[0].tagLine, w.tagLine, locale + ': the tags read as one line of words');
     assert.deepEqual(r.groups[1].tags, [], locale + ': a site with only no-login and its own storage shows no tags');
     assert.deepEqual([r.groups[1].items[0].slice(1), r.groups[0].items[0].slice(1)], [[w.actions[0], ''], [null, null]], 'a file says download by its icon; a page has no mark pointing out of MeguLit (2026-12-18 店主：去掉外部跳转按钮), the whole row opens it inside');
     assert.deepEqual(r.quiet, [w.quiet, false], 'the failed site is one folded line, closed until asked');
-    assert.deepEqual(r.quietSites, [['量子ACG', 'failed', w.login, w.error]], 'opened, the line says why');
+    assert.deepEqual(r.quietSites, [['示例站乙', 'failed', w.login, w.error]], 'opened, the line says why');
     assert.equal(r.groups[0].error, null);
     assert.equal(r.status, w.status);
     assert.equal(r.beforeConsent, 0, 'nothing opens before the notice');
@@ -241,7 +241,7 @@ test('window: 聚合搜索 entry, cards by site with tag capsules in three langu
     assert.deepEqual(r.invokedAfter, []);
     assert.deepEqual(r.invoked, [], 'no desktop window or system browser');
     assert.equal(r.openedLine, w.opened);
-    assert.deepEqual(r.download, [['aggregate_download', SHINNKU]]);
+    assert.deepEqual(r.download, [['aggregate_download', FILES_A]]);
     assert.equal(r.askedAgain, false);
     assert.deepEqual(r.problem.slice(0, 1), [w.problem]);
     assert.equal(r.problem[2], 0);

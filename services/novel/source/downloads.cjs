@@ -2,10 +2,10 @@
 'use strict';
 /* 书架的下载 / 导入任务：发现页的「导入书架」、书架统一搜索点的联网书、下载管理器都用这一个队列。
    每个任务一种来源：
-   - book-site  自定义书源的 PDF / EPUB 下载（有字节进度，可暂停：暂停即中断，继续时重新下载）
-   - syosetu    成为小说家吧加入书架（读目录，哔哩轻小说配对在阅读时做）
+   - book-site  自定义来源的 PDF / EPUB 下载（有字节进度，可暂停：暂停即中断，继续时重新下载）
+   - syosetu    成为小说家吧加入书架（读目录，中文版配对在阅读时做）
    - hosted     我的书库下载（链接只在本次运行有效，重启后要重新搜索）
-   - catalog    只有书目的书：到现有书源找正文（discover-import.cjs），找到就导入，找不到作为待读书进书架
+   - catalog    只有书目的书：到现有来源找正文（discover-import.cjs），找到就导入，找不到作为待读书进书架
    - website    自定义网站：在它的浏览器会话里下载，导入由 websites.cjs 的下载目录监视完成（书号只在本次运行有效）
    选了双语或补一种语言时，任务带 pairing：{ group } 同一次选的几种语言，{ partner } 书架上已有的那本。
    同组的都结束后，把下成的书和 partner 连成一个语言组（library.linkLanguages），结果写在 pairing.state：paired / failed。
@@ -413,7 +413,7 @@ async function websiteDownload(request, ctx, report) {
   throw Error('BOOK_SITE_FILE_NETWORK');
 }
 
-/* 发现页书页沿用的两个动作：按书号查自定义书源下载的任务 */
+/* 发现页书页沿用的两个动作：按书号查自定义来源下载的任务 */
 function status(request, ctx) {
   const queue = queueFor(ctx.root);
   const task = queue.tasks.get(idOf(keyOf({ ...request, kind: 'book-site' }, ctx.root)));

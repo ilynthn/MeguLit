@@ -10,19 +10,19 @@ const WORDS = {
   zh: {
     chinese: ['这是汉化版，换回日文原版才能读原文', '换成日文'],
     missing: ['这一版可能缺日文文本', '找日文数据'],
-    raw: ['这一版没有日文剧本', '一键换成生肉'],
+    original: ['这一版没有日文剧本', '一键换成日文原版'],
     close: '不再提示'
   },
   en: {
     chinese: ['This is a Chinese build; switch back to the Japanese release to read the original', 'Switch to Japanese'],
     missing: ['This release may be missing its Japanese text', 'Find Japanese data'],
-    raw: ['This release has no Japanese script', 'Switch to the raw release'],
+    original: ['This release has no Japanese script', 'Switch to the Japanese original'],
     close: 'Don’t show again'
   },
   ja: {
     chinese: ['中国語版です。原文を読むには日本語版に戻してください', '日本語版へ'],
     missing: ['この版には日本語テキストがないかもしれません', '日本語データを探す'],
-    raw: ['この版には日本語のシナリオがありません', '日本語版に切り替える'],
+    original: ['この版には日本語のシナリオがありません', '日本語版に切り替える'],
     close: '今後表示しない'
   }
 };
@@ -32,15 +32,17 @@ export const detailGuideWords = locale => WORDS[locale] || WORDS.zh;
 export function guideState(cn, absent) {
   if (!cn) return '';
   if (cn.chinese) return 'chinese';
-  if (absent === true) return 'raw';
+  if (absent === true) return 'original';
   if (cn.japaneseData?.status === 'missing') return 'missing';
   return 'japanese';
 }
 
-const key = (id, state) => `megulit.detailGuide.${id}.${state}`;
+/* the state name in the key a closed line is saved under; existing installs keep it, so 'original' is stored as below */
+const STORED = { original:'raw' };
+const key = (id, state) => `megulit.detailGuide.${id}.${STORED[state] || state}`;
 const closed = (id, state) => { try { return localStorage.getItem(key(id, state)) === '1'; } catch { return false; } };
 
-/* host: the line's place in the head. actions: { chinese, missing, raw } → what the button runs. Returns set(cn, absent). */
+/* host: the line's place in the head. actions: { chinese, missing, original } → what the button runs. Returns set(cn, absent). */
 export function mountDetailGuide({ host, id, locale, esc, actions }) {
   const w = detailGuideWords(locale);
   let shown = '';

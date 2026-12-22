@@ -6,6 +6,8 @@ const {archive,remotePath}=require('./paths.cjs');
 const {selection,title,volume,visible}=require('./volumes.cjs');
 const {failure}=require('./failure.cjs');
 const {parse}=require('./release-name.cjs');
+/* \{original\} \{translated\}: the words the local lists add (release-marks.cjs) */
+const marks=require('../release-marks.cjs');
 const {norm}=require('../../core/library.cjs');
 
 function identities(root) {
@@ -26,17 +28,17 @@ function identities(root) {
 }
 function describe(source,libraryId,row,lookup) {
   const name=row.title||title(row.name),url=source.urlFor(row.path);
-  const version=[...row.name.matchAll(/汉化|漢化|中文|原版|日文|Steam|(?:^|\W)DL\b|补丁|patch|HD版|v\d+(?:\.\d+)+/gi)].map(m=>m[0].replace(/^\W(?=DL)/i,''));
-  /* the section the site files this under (site-index.cjs tags: 生肉硬盘集合 is raw, 前win汉化 translated) */
+  const version=[...row.name.matchAll(marks.pattern(/\{translated\}|\{original\}|汉化|漢化|中文|原版|日文|Steam|(?:^|\W)DL\b|补丁|patch|HD版|v\d+(?:\.\d+)+/gi))].map(m=>m[0].replace(/^\W(?=DL)/i,''));
+  /* the section the site files this under (the index reader's tags: kind 'original' or 'translated', site-index.cjs) */
   const kind=row.tags?.find(t=>t.kind)?.kind;
-  /* 生肉 / 熟肉, year, platform and edition from the file name: release-name.cjs, the one set of rules */
+  /* Japanese original or Chinese edition, year, platform and edition from the file name: release-name.cjs, the one set of rules */
   /* the site's own title names the work when it gives one; the file name still tells the labels */
   /* Native indexes already know their own language and may deliberately leave it unknown. Do not replace that with title inference. */
   const release=parse(row.name,{folder:String(row.path||'').split('/').at(-2)||undefined,inferLanguage:false});
   if (row.title) Object.assign(release,{title:row.title,keys:parse(row.title).keys});
-  const language=row.language||(release.language==='translated'?'zh':release.language==='raw'||/原版/.test(row.name)?'ja':
-    kind==='raw'?'ja':kind==='translated'?'zh':null);
-  if (language==='zh'||language==='ja') release.language=language==='zh'?'translated':'raw';
+  const language=row.language||(release.language==='translated'?'zh':release.language==='original'||/原版/.test(row.name)?'ja':
+    kind==='original'?'ja':kind==='translated'?'zh':null);
+  if (language==='zh'||language==='ja') release.language=language==='zh'?'translated':'original';
   const v=volume(row.name);
   return {site:source.site,libraryId,path:row.path,title:name,version:row.version||version.join(' ') || row.name,
     language,tags:row.tags||[],platform:row.platform||[],size:row.size,volumes:v&&!v.end?{type:v.type,index:v.index}:null,

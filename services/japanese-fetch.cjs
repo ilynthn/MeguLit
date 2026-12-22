@@ -35,9 +35,9 @@ async function validateSource(row,source,candidate) {
   const {root:unused,...summary}=preview;
   return {root,summary,stamp:digest(JSON.stringify([summary,checks]))};
 }
-/* 2026-12-14 一键换成生肉: the sites the site file index reads (source-config.cjs: indexes from the user's local packs). A game site (a patch site
-   such as moyu is not one) is searched with the work's names, Japanese-script names first; a row counts only when the site files it
-   under a section it names 生肉 (the row's tags, site-index.cjs), and only a single-file archive, since one file is downloaded.
+/* 2026-12-14 一键换成日文原版: the sites the site file index reads (source-config.cjs: indexes from the user's local packs). A game site (a patch
+   site is not one) is searched with the work's names, Japanese-script names first; a row counts only when the site files it
+   under a section it marks as the Japanese original (the row's tags, from the index reader), and only a single-file archive, since one file is downloaded.
    Searched only when the user asked for this in the window (request.sites) after the third-party notice; whether the archive
    really is this release in Japanese is decided by validateSource after the download, as for every other source. */
 async function siteRows(root,row,original,signal) {
@@ -53,7 +53,7 @@ async function siteRows(root,row,original,signal) {
     for (const name of names) {
       const found=(await searchSource(source,site.id,name)).filter(r=>{
         const file=r.path.slice(r.path.lastIndexOf('/')+1),v=volume(file);
-        return r.tags.some(t=>t.kind==='raw') && (!v||v.end);
+        return r.tags.some(t=>t.kind==='original') && (!v||v.end);
       });
       for (const r of found.slice(0,10)) rows.push({site:site.id,address,path:r.path,name:r.path.slice(r.path.lastIndexOf('/')+1),size:r.size,release:r.version});
       if (found.length) break;
@@ -97,7 +97,7 @@ async function find(root,row,db,options={}) {
   }
   if (options.sites) pending.push(collect('sites',()=>siteRows(root,row,original,AbortSignal.timeout(30000))));
   await Promise.all(pending);
-  /* a trusted source wins; with none, a single raw archive from the download sites is preselected (checked after the download) */
+  /* a trusted source wins; with none, a single Japanese original archive from the list entries is preselected (checked after the download) */
   const trusted=candidates.filter(c=>c.trust==='high'),pick=trusted.length?trusted:candidates.filter(c=>c.source==='sites');
   return {candidates,sources,info,local,selectedId:pick.length===1?pick[0].candidateId:null};
 }

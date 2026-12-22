@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 
-// 网页书源的内置浏览器：MeguLit 以管理员身份运行时启动 Edge、验证后的会话被后台读取沿用、连不上时给出具体原因。
+// 网站来源的内置浏览器：MeguLit 以管理员身份运行时启动 Edge、验证后的会话被后台读取沿用、连不上时给出具体原因。
 // 用一个假 Chromium（走 CDP 管道）和一个假站点代替真实浏览器与网络。
 const assert = require('node:assert/strict');
 const childProcess = require('node:child_process');
@@ -132,7 +132,7 @@ async function until(check) {
 
 for (const [identity, elevated] of [['管理员', true], ['普通', false]]) test(identity + '身份运行时点「登录或验证」能打开浏览器；验证后关掉窗口，后台浏览沿用同一会话和 User-Agent', async t => {
   const { call, chromium } = fixture(t, { elevated });
-  const { site } = await call('save', { name: '用户添加的网页书源', url: SITE, mode: 'system' });
+  const { site } = await call('save', { name: '用户添加的网站来源', url: SITE, mode: 'system' });
   // 「跟随系统网络」不给 Chromium 任何代理参数，由它读取系统代理设置。
   assert.deepEqual(await call('authenticate', { id: site.id, reason: 'manual' }), { authStatus: 'pending' });
   const visible = chromium.launches.at(-1);

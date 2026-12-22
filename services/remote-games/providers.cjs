@@ -45,7 +45,7 @@ function smb(config) {
 
 // Learn the actual byte length and validator before reserving storage or reopening any .part file.
 // info.sign: the link is a presigned GET that expires. HEAD is not signed, and a refused request gets a fresh link once.
-/* 2026-12-14: shinnku's galgame0 files sit in one Backblaze B2 account that every visitor shares, and B2 answers a share of
+/* 2026-12-14: some index files sit in one Backblaze B2 account that every visitor shares, and B2 answers a share of
    all requests with 503 SlowDown ("Your account has made too many requests; try again later") in runs of up to six. A
    public site's 429/503 is asked again after a growing wait (or the wait it names), as B2 and S3 ask clients to do, so one
    busy answer to the size probe or to any piece no longer ends the download. */
@@ -108,7 +108,7 @@ async function httpFile(net, url, info, signal) {
 }
 
 async function provider(config, signal, transport) {
-  if (['website','searchgal'].includes(config.protocol)) throw error('ADDRESS');
+  if (['website','aggregate'].includes(config.protocol)) throw error('ADDRESS');
   if (config.protocol === 'site-index') return require('./site-index.cjs').open(config,signal,httpFile,transport);
   if (config.protocol === 'smb') return smb(config);
   const net = transport || client(config);

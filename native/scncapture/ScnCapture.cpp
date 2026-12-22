@@ -29,10 +29,7 @@ namespace {
 struct VariantString { int RefCount; wchar_t *LongString; wchar_t ShortString[22]; int Length; unsigned HeapFlag; unsigned Hint; };
 typedef IStream *(__stdcall *CreateIStreamFn)(const void *name, unsigned flags);
 typedef bool(__stdcall *ExistsFn)(const void *name);
-typedef bool(__cdecl *QueryNarrowFn)(void *self, const char **names, void **functions, unsigned count);
 typedef void *(__stdcall *TextStreamFn)(const void *name, const void *mode);
-typedef unsigned(__cdecl *TextReadFn)(void *self, void *target, unsigned size);
-typedef void(__cdecl *TextDestructFn)(void *self);
 
 HMODULE Self;
 wchar_t Out[1024];
@@ -92,6 +89,41 @@ bool WriteWhole(const std::wstring &path, const void *data, DWORD size) {
  return true;
 }
 
+// ---- calling the engine's interface methods ---------------------------------------------------------------------
+// The engine's interface methods (TJS_INTF_METHOD: the exporter's queries, the text stream) are cdecl since KiriKiri 2.25
+// and in every KiriKiri Z, and stdcall before 2.25. CallMethod pushes the arguments (the object first) and puts the stack
+// pointer back itself after the call, which is right for both. 2026-12-22 (Fate/stay night, engine 2.19.15): called as
+// cdecl, the stdcall query left the stack 16 bytes off, the registers saved around it came back from the wrong slots and
+// the exporter search read through a wild index; the game ended as soon as its plug-ins were loaded.
+#if defined(_M_IX86)
+__declspec(naked) uintptr_t __cdecl CallMethod(void *fn, unsigned count, const uintptr_t *args) {
+ __asm {
+  push ebp
+  mov ebp, esp
+  mov ecx, dword ptr [ebp + 12]
+  mov edx, dword ptr [ebp + 16]
+ next:
+  test ecx, ecx
+  jz go
+  dec ecx
+  push dword ptr [edx + ecx * 4]
+  jmp next
+ go:
+  call dword ptr [ebp + 8]
+  mov esp, ebp
+  pop ebp
+  ret
+ }
+}
+#else
+uintptr_t CallMethod(void *fn, unsigned count, const uintptr_t *args) {
+ typedef uintptr_t (*Fn)(uintptr_t, uintptr_t, uintptr_t, uintptr_t);
+ uintptr_t a[4] = {0, 0, 0, 0};
+ for (unsigned i = 0; i < count && i < 4; i++) a[i] = args[i];
+ return ((Fn)fn)(a[0], a[1], a[2], a[3]);
+}
+#endif
+
 // ---- reading engine data, every access guarded ----------------------------------------------------------------
 bool NameOf(const void *ref, wchar_t *out, int cap, bool *layout) {
  __try {
@@ -141,13 +173,14 @@ bool ReadTextGuarded(const void *ref, wchar_t **out, int *length) {
   stream = TextStream(ref, &mode);
   if (!stream) return false;
   void **vt = *(void ***)stream;
-  ((TextReadFn)vt[0])(stream, &target, 0);
+  const uintptr_t read[3] = {(uintptr_t)stream, (uintptr_t)&target, 0}, self[1] = {(uintptr_t)stream};
+  CallMethod(vt[0], 3, read);
   if (target) {
    const wchar_t *t = target->LongString ? target->LongString : target->ShortString;
    int n = target->Length;
    if (n > 0 && n < (64 << 20)) { *out = (wchar_t *)malloc(((size_t)n + 1) * sizeof(wchar_t)); if (*out) { memcpy(*out, t, (size_t)n * sizeof(wchar_t)); (*out)[n] = 0; *length = n; } }
   }
-  ((TextDestructFn)vt[1])(stream);
+  CallMethod(vt[1], 1, self);
   return *out != NULL;
  } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
@@ -160,7 +193,8 @@ bool QueryGuarded(void *exporter, const char *name, void **fn) {
   void **vt = *(void ***)exporter;
   const char *names[1] = {name};
   *fn = NULL;
-  return ((QueryNarrowFn)vt[1])(exporter, names, fn, 1) && *fn;
+  const uintptr_t args[4] = {(uintptr_t)exporter, (uintptr_t)names, (uintptr_t)fn, 1};
+  return (CallMethod(vt[1], 4, args) & 0xff) && *fn; // a bool comes back in the low byte only
  } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 /* P0 2026-11-20: never __try-read a guessed pointer blind (stack guard pages), see ../shared/MeguLitSafeRead.h */

@@ -67,40 +67,6 @@ async function kakuyomuText(site, item, get, report) {
   return parts;
 }
 
-// 只读公开清单内有分卷文件的数据。下载地址用固定发布仓库、书号和卷号组成，不执行网页脚本。
-async function mojimoon(site, get, query, page, anchor) {
-  const html = await get(site.api, 'text');
-  const data = JSON.parse(/<script type="application\/json" id="data">([\s\S]+?)<\/script>/.exec(html)?.[1]);
-  const rows = [];
-  for (const book of data.items) {
-    if (book.k || !/^\d+$/.test(book.n) || !book.t || !Array.isArray(book.B)) continue;
-    const edition = book.B.find(b => !b.d) || book.B[0];
-    if (!edition || (edition.d && !/^[\w-]+$/.test(edition.d))) continue;
-    edition.v.forEach(([volume], index) => {
-      const id = book.n + '-' + (edition.d ? edition.d + '-' : '') + 'v' + String(index + 1).padStart(2, '0');
-      const label = /^第[一二三四五六七八九十百〇零\d]+卷/u.exec(volume)?.[0];
-      rows.push({ id, title: book.t + ' ' + (label || volume), detail: volume, author: book.au, aliases: book.a ? [book.a] : [],
-        file: site.files + 'book-' + book.n + '/' + id + '.epub' });
-    });
-  }
-  return filter(rows, query, page, anchor);
-}
-
-async function haodoo(site, get, query, page, anchor) {
-  const rows = new Map();
-  for (const section of site.sections) {
-    const html = await get(site.api + '?M=hd&P=' + section, 'text');
-    let author = '';
-    for (const m of html.matchAll(/<font color="CC0000">([^<]+)<\/font>|<a\b[^>]*href="\?M=(book|Share)&P=([a-z\d]+)"[^>]*>([^<]+)<\/a>/gi)) {
-      if (m[1]) { author = text(m[1]); continue; }
-      const title = text(m[4]).replace(/^[【《]|[】》]$/gu, '');
-      if (title) rows.set(m[3], { id: m[3], title, author, section: m[2] });
-    }
-    if (!query && rows.size > (page + 1) * PAGE) break;
-  }
-  return filter([...rows.values()], query, page, anchor);
-}
-
 // 只用 Project Gutenberg 供机器读取的目录，不抓取网页搜索结果
 const indexes = new WeakMap();
 async function gutenberg(site, get, ctx, query, page, anchor) {
@@ -166,12 +132,9 @@ async function archiveFile(site, item, get) {
 async function epub(site, item, get, ctx, report) {
   let link = item.file;
   if (site.id === 'archive') link = await archiveFile(site, item, get);
-  if (site.id === 'haodoo') {
-    const detail = await get(site.api + '?M=' + item.section + '&P=' + item.id, 'text');
-    const code = /DownloadEpub\('([A-Z][A-Za-z0-9]+)'\)/.exec(detail)?.[1];
-    if (!code || code.slice(1) !== item.id) throw Error('NOVEL_EMPTY');
-    link = site.api + 'PDB/' + code[0] + '/' + code.slice(1) + '.epub';
-  }
+  // 下载地址要另读一页才知道的来源，由本机组件的读取器给（reader.link）
+  const reader = require('../../site-code.cjs').reader('books', site.id);
+  if (reader?.link) link = await reader.link(site, item, get);
   if (site.id === 'standardebooks') {
     // 下载页先给出带一次性令牌的跳转地址，令牌之外的路径必须和条目一致。
     const file = 'ebooks/' + item.id + '/downloads/' + item.id.replaceAll('/', '_') + '.epub';
@@ -241,4 +204,4 @@ async function epub(site, item, get, ctx, report) {
 }
 
 const active = new Set();
-module.exports = { kakuyomu, kakuyomuText, mojimoon, haodoo, gutenberg, standardebooks, archive, archiveFile, epub, filter };
+module.exports = { kakuyomu, kakuyomuText, gutenberg, standardebooks, archive, archiveFile, epub, filter };

@@ -12,7 +12,7 @@ test('the next step: what states the guide takes', async () => {
   const { guideState } = await import(require('node:url').pathToFileURL(path.join(__dirname, '..', 'web', 'detail-guide.js')).href);
   assert.equal(guideState(null, null), '', 'nothing said before the checks answer');
   assert.equal(guideState({ chinese: true }, true), 'chinese');
-  assert.equal(guideState({ chinese: false }, true), 'raw', 'a release surely without Japanese script');
+  assert.equal(guideState({ chinese: false }, true), 'original', 'a release surely without Japanese script');
   assert.equal(guideState({ chinese: false, japaneseData: { status: 'missing' } }, null), 'missing');
   assert.equal(guideState({ chinese: false }, false), 'japanese');
 });

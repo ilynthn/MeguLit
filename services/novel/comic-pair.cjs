@@ -11,15 +11,17 @@ const editions = require('./editions.cjs');
 const pairFile = root => path.join(root, 'data', 'novel-comic-pairs.json');
 const comicFormats = new Set(['comic', 'pdf']);
 
-const zhMark = /汉化|漢化|中文|中国翻訳|中國翻譯|中国语|中國語|中译|中譯|翻译|翻譯|简体|簡體|繁体|繁體|chinese|\b(?:chs|cht|cn|zh)\b/iu;
-const jaMark = /日文|日語|日语|日本語|生肉|\braw\b|\bjp\b|\bjpn\b/iu;
+/* \{original\} \{translated\}: the words the local lists add (release-marks.cjs) */
+const marks = require('../release-marks.cjs');
+const zhMark = () => marks.pattern(/\{translated\}|汉化|漢化|中文|中国翻訳|中國翻譯|中国语|中國語|中译|中譯|翻译|翻譯|简体|簡體|繁体|繁體|chinese|\b(?:chs|cht|cn|zh)\b/iu);
+const jaMark = () => marks.pattern(/\{original\}|日文|日語|日语|日本語|\bjp\b|\bjpn\b/iu);
 
 function languageOf(record) {
   const declared = editions.languageOf(record);
   if (declared === 'ja' || declared === 'zh') return declared;
   const title = String(record.declaredTitle || record.title || '');
-  if (zhMark.test(title)) return 'zh';
-  if (jaMark.test(title)) return 'ja';
+  if (zhMark().test(title)) return 'zh';
+  if (jaMark().test(title)) return 'ja';
   return '';
 }
 
@@ -49,7 +51,7 @@ function comicTitle(value, { keepName = false, traditional = false } = {}) {
     const tail = /^(.*?\S)\s*[-–]?\s*(\d{1,3})\s*$/u.exec(text);
     if (tail) { volume = Number(tail[2]); text = tail[1]; }
   }
-  text = text.replace(zhMark, ' ').replace(jaMark, ' ');
+  text = text.replace(zhMark(), ' ').replace(jaMark(), ' ');
   // 只替换两个汉字词之间的并列助词，保留假名词中的「と」。
   const joined = text.replace(/(\p{Script=Han})と(?=\p{Script=Han})/gu, '$1與');
   const key = simplify(joined).toLowerCase().replace(/の/g, '的').replace(/[^\p{L}\p{N}]/gu, '');

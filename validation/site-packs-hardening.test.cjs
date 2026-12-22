@@ -2,14 +2,14 @@
 'use strict';
 /* 本机清单的边界（#2675 复审）：清单里的路径只能指向条目自己的主机，校验时拦一次、用的地方按 URL 解析再核对一次；
    覆盖规则按规则表校验；清单暂时不可用时，用户隐藏的入口和关掉的开关不会被写丢；本机配置只跳过写错的条目并告诉用户；
-   故障记录不写出本机清单里的主机名；没写搜索的目录型条目照常能搜。 */
+   故障记录不写出本机清单里的主机名。按入口写的读法（目录型条目的搜索、签名下载）由本机签名组件提供，它们拼地址都经
+   宿主接口的 remote.onSite（site-code.test.cjs 测接口本身）。 */
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const { spawnSync } = require('node:child_process');
-const REPO = path.join(__dirname, '..');
 const sitePacks = require('../services/site-packs.cjs');
 const config = require('../services/source-config.cjs');
 const siteIndex = require('../services/remote-games/site-index.cjs');
+const { key, install } = require('./helpers/site-code-pack.cjs');
 
 const home = t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'site-packs-hardening-'));
@@ -83,20 +83,6 @@ test('使用处：目录型条目的 root 指向别的主机或端口时不发�
   }
 });
 
-test('使用处：目录型条目的搜索和签名路由指向别的主机时不发请求', async () => {
-  for (const route of ['//other.example/x', 'https://other.example/x', '/\\other.example/x']) {
-    unchecked({ indexes:[folderEntry({ search:{ route, query:'q', field:'inode', paths:{} } })] });
-    let { asked, transport } = recorder();
-    let source = siteIndex.open({ address:'https://files-a.invalid/' }, null, null, transport);
-    await assert.rejects(async () => { for await (const _ of source.search('/', 'q')) {} }, /HOSTED_ADDRESS/, route); // eslint-disable-line no-unused-vars
-    assert.deepEqual(offHost(asked, 'files-a.invalid'), [], route);
-    unchecked({ indexes:[folderEntry({ signed:{ pub:{ route, hosts:['files-a.invalid'] } } })] });
-    ({ asked, transport } = recorder());
-    source = siteIndex.open({ address:'https://files-a.invalid/' }, null, null, transport);
-    await assert.rejects(source.file({ path:'/pub/a.7z', name:'a.7z' }), /HOSTED_ADDRESS/, route);
-    assert.deepEqual(offHost(asked, 'files-a.invalid'), [], route);
-  }
-});
 
 test('使用处：浏览器读法的条目，规则或覆盖里的 list、detail、search.path 指向别的主机时后台浏览器不打开它', async () => {
   const cases = [
@@ -150,23 +136,54 @@ test('隐藏的入口：所在清单暂时不可用时隐藏别的入口，清�
   assert.ok(!now.includes('files-b'));
 });
 
-/* ---------- 4. switches survive an entry that is away ---------- */
-test('网文来源开关：条目暂时不在时保存别的开关，装回后原来关掉的仍然关着', t => {
-  const root = home(t);
-  const linked = { version:1, name:'novels', books:[{ id:'linovelib', kind:'novel', language:'zh', format:'epub', images:'img-a.invalid', api:'https://www.novels-a.invalid/', name:'Novels A' }] };
-  const run = code => {
-    const r = spawnSync(process.execPath, ['-e', `const w=require('./services/novel/webnovel/index.cjs');const root=process.env.MEGULIT_ROOT;${code}`],
-      { cwd:REPO, env:{ ...process.env, MEGULIT_ROOT:root }, encoding:'utf8', windowsHide:true });
-    assert.equal(r.status, 0, r.stderr);
-    return r.stdout.trim() ? JSON.parse(r.stdout.trim().split('\n').at(-1)) : null;
+/* ---------- 4. switches and hidden entries survive a local component that is away ---------- */
+const COMPONENT = { 'index.cjs': `'use strict';
+module.exports = { api: 1, activate(host) {
+  return {
+    indexes: { 'files-a': { open() { throw host.remote.error('ADDRESS'); },
+      fields: { needs: ['root', 'directories', 'listing', 'downloads'], unused: [...host.remote.browserFields, 'cover'] } } },
+    partner: { id: 'reader-a', origin: 'https://reader-a.invalid', SITE: { id: 'reader-a', routes: ['direct'] },
+      create() { return {}; }, bookIdOf() { return ''; }, chapterUrl() { return ''; }, nextPage() { return null; }, parsePage() { return {}; } },
   };
-  put(root, 'novels.json', linked);
-  run(`w.config(root,{operation:'save',enabled:{linovelib:false}})`);
-  fs.rmSync(path.join(root, 'data', 'site-packs', 'novels.json'));
-  run(`w.config(root,{operation:'save',enabled:{syosetu:false}})`);
-  put(root, 'novels.json', linked);
-  const shown = run(`console.log(JSON.stringify(w.config(root,{}).sources.map(s=>[s.id,s.enabled])))`);
-  assert.deepEqual(shown, [['syosetu', false], ['linovelib', false]]);
+} };
+` };
+test('本机组件暂时不在时保存别的开关、隐藏别的入口，装回后原来关掉的仍然关着、原先隐藏的仍然隐藏', t => {
+  const root = home(t), signer = key('t1');
+  const w = require('../services/novel/webnovel/index.cjs'), { Sites } = require('../services/remote-games/sites.cjs');
+  const load = () => { config.current = config.read(root, { keys:[signer.entry] }); };
+  const away = () => { fs.rmSync(path.join(root, 'data', 'site-code'), { recursive:true, force:true }); load(); };
+  const back = () => { install(root, { signer, files:COMPONENT }); load(); };
+  const switches = () => w.config(root, {}).sources.map(s => [s.id, s.enabled]);
+  const hidden = () => { const shown = new Sites(root).visible().map(s => s.id); return ['files-a', 'files-b'].filter(id => !shown.includes(id)); };
+  put(root, 'a.json', folderPack({}, 'a')); put(root, 'b.json', folderPack({}, 'b'));
+  back();
+  assert.deepEqual(switches(), [['syosetu', true], ['reader-a', true]]);
+  w.config(root, { operation:'save', enabled:{ 'reader-a':false } });
+  new Sites(root).hide('files-a');
+  away();
+  assert.deepEqual(switches(), [['syosetu', true]], 'without the component its source is not offered');
+  w.config(root, { operation:'save', enabled:{ syosetu:false } });
+  new Sites(root).hide('files-b');
+  back();
+  assert.deepEqual(switches(), [['syosetu', false], ['reader-a', false]], 'the switch turned off before the component went away is still off');
+  assert.deepEqual(hidden(), ['files-a', 'files-b'], 'hidden before the component went away, still hidden');
+});
+
+/* 读过的作品存着当时配对来源的搜索地址；组件不在时界面不能再拿到它，否则照样画出去配对来源搜索的按钮，搜出来的却是日文原站的结果 */
+test('本机组件不在时，读过的作品不再带配对来源的搜索地址，装回后照旧', async t => {
+  const root = home(t), signer = key('t1'), w = require('../services/novel/webnovel/index.cjs');
+  const load = () => { config.current = config.read(root, { keys:[signer.entry] }); };
+  const file = path.join(root, 'cache', 'novel-web-work', 'syosetu-n1234ab.json');
+  fs.mkdirSync(path.dirname(file), { recursive:true });
+  fs.writeFileSync(file, JSON.stringify({ ja:{ id:'n1234ab', title:'示例作品', chapters:[] }, zh:null, candidates:[], chapters:[], manual:false,
+    searchUrl:'https://reader-a.invalid/search?searchkey=x' }));
+  const seen = async () => { const r = await w.work(root, { id:'n1234ab', pair:false }); return [r.cached, r.searchUrl]; };
+  install(root, { signer, files:COMPONENT }); load();
+  assert.deepEqual(await seen(), [true, 'https://reader-a.invalid/search?searchkey=x']);
+  fs.rmSync(path.join(root, 'data', 'site-code'), { recursive:true, force:true }); load();
+  assert.deepEqual(await seen(), [true, ''], 'no paired source, no address to search it');
+  install(root, { signer, files:COMPONENT }); load();
+  assert.deepEqual(await seen(), [true, 'https://reader-a.invalid/search?searchkey=x'], 'the saved record itself is untouched');
 });
 
 /* ---------- 5. the local configuration: a wrong entry is skipped and named ---------- */
@@ -188,7 +205,7 @@ test('本机配置：写错的条目跳过并告诉用户，其余条目和聚�
 });
 
 test('本机配置：sites 写错时内置的正版商店还在；写了一份能用的 sites 才换掉它们', t => {
-  const root = home(t), stores = require('../services/remote-games/download-sites.json').sites.map(s => s.id);
+  const root = home(t), stores = require('../services/remote-games/stores.json').sites.map(s => s.id);
   put(root, 'a.json', folderPack({}, 'a'));
   fs.mkdirSync(path.join(root, 'data', 'config'), { recursive:true });
   const use = sites => { fs.writeFileSync(path.join(root, 'data', 'config', 'reader-sources.json'), JSON.stringify({ version:1, sites })); return config.read(root); };
@@ -217,37 +234,11 @@ test('本机配置：整份读不出来和「多写了一个叫 file 的键」�
   }
 });
 
-test('下载链接：只认下载地址自己的主机和目录，名字开头相同的别的主机、别的目录都不去', async () => {
-  const page = links => ({ request:async () => ({ bytes:Buffer.from(links.map(href => '<a href="' + href + '">a.7z</a>').join('')) }) });
-  const fetched = async (allowed, links) => {
-    unchecked({ indexes:[folderEntry({ downloads:{ pub:allowed } })] });
-    const got = [];
-    const source = siteIndex.open({ address:'https://files-a.invalid/' }, null, (_net, href) => { got.push(href); return {}; }, page(links));
-    await source.file({ path:'/pub/a.7z', name:'a.7z' }).catch(e => got.push(e.message));
-    return got;
-  };
-  for (const allowed of ['https://dl-a.invalid', 'https://dl-a.invalid/'])
-    assert.deepEqual(await fetched(allowed, ['https://dl-a.invalid.evil.example/pub/a.7z', 'https://dl-a.invalid:8443/pub/a.7z', 'https://dl-a.invalid/pub/a.7z']),
-      ['https://dl-a.invalid/pub/a.7z'], allowed);
-  assert.match((await fetched('https://dl-a.invalid', ['https://dl-a.invalid.evil.example/pub/a.7z']))[0], /FORMAT/);
-  assert.deepEqual(await fetched('https://dl-a.invalid/pub', ['https://dl-a.invalid/public/a.7z', 'https://dl-a.invalid/pub/a.7z']), ['https://dl-a.invalid/pub/a.7z']);
-});
-
 /* ---------- 6. failure records never name a host from a local pack ---------- */
 test('故障记录：本机清单里的主机一律记成 private，只有内置商店写原名', () => {
   unchecked(folderPack({ downloads:{ pub:'https://dl.files-a.invalid/' } }, 'a'));
-  const Y = require('../services/yui.cjs'), store = require('../services/remote-games/download-sites.json').sites[0].hosts[0];
+  const Y = require('../services/yui.cjs'), store = require('../services/remote-games/stores.json').sites[0].hosts[0];
   for (const raw of ['https://files-a.invalid/x', 'files-a.invalid', 'https://dl.files-a.invalid/a.7z']) assert.equal(Y.site(raw), 'private', raw);
   assert.equal(Y.site('https://' + store + '/app/1'), store);
 });
 
-/* ---------- 7. a folder entry without search is searched folder by folder ---------- */
-test('没写 search 的目录型条目：搜索逐个目录查找，不报内部错误', async () => {
-  unchecked({ indexes:[folderEntry()] });
-  const asked = [];
-  const transport = { request:async url => { asked.push(String(url)); return { bytes:Buffer.from('<a href="/files/pub">Pub</a>') }; } };
-  const source = siteIndex.open({ address:'https://files-a.invalid/' }, null, null, transport);
-  const found = [];
-  for await (const item of require('../services/remote-games/providers.cjs').browse(source, '/', 'pu')) { if (item) { found.push(item.name); break; } }
-  assert.deepEqual(found, ['pub']);
-});
