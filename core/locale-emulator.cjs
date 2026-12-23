@@ -24,11 +24,17 @@ function leArgument(arg){
  return '"'+s.replace(/(\\*)"/g,'$1$1\\"').replace(/\\+$/,slashes=>slashes+slashes)+'"';
 }
 const GUID='b56f4ea1-f9ac-418a-add7-653dc2302e91';
-const XML=`<?xml version="1.0" encoding="utf-8"?><LEConfig><Profiles><Profile Name="Run in Japanese" Guid="${GUID}" MainMenu="false"><Parameter></Parameter><Location>ja-JP</Location><Timezone>Tokyo Standard Time</Timezone><RunAsAdmin>false</RunAsAdmin><RedirectRegistry>true</RedirectRegistry><IsAdvancedRedirection>false</IsAdvancedRedirection><RunWithSuspend>false</RunWithSuspend></Profile></Profiles></LEConfig>`;
+/* 2026-12-24 (RealLive 1.6.5.6: 「This Game is Japan Only」 under the profile above): the program compares the locale, the time zone and
+   the language of Windows' own kernel32.dll with Japanese. The last follows the UI language, which Locale Emulator changes only with
+   its advanced redirection. Kept apart: the other games have run without it so far. */
+const FULL_GUID='6f0c1f0e-3f6b-4b0b-9a53-2d7f3b8f4c11';
+const profileXml=(name,guid,advanced)=>`<Profile Name="${name}" Guid="${guid}" MainMenu="false"><Parameter></Parameter><Location>ja-JP</Location><Timezone>Tokyo Standard Time</Timezone><RunAsAdmin>false</RunAsAdmin><RedirectRegistry>true</RedirectRegistry><IsAdvancedRedirection>${advanced}</IsAdvancedRedirection><RunWithSuspend>false</RunWithSuspend></Profile>`;
+const FULL_PROFILE=profileXml('Run in Japanese (Windows language too)',FULL_GUID,true);
+const XML=`<?xml version="1.0" encoding="utf-8"?><LEConfig><Profiles>${profileXml('Run in Japanese',GUID,false)}${FULL_PROFILE}</Profiles></LEConfig>`;
 const run=(file,args,timeout=30000)=>new Promise((resolve,reject)=>execFile(file,args,{windowsHide:true,timeout,encoding:'utf8'},(e,out)=>e?reject(e):resolve(out)));
-function profile(dir){try{const xml=fs.readFileSync(path.join(dir,'LEConfig.xml'),'utf8');
+function profile(dir,full=false){try{const xml=fs.readFileSync(path.join(dir,'LEConfig.xml'),'utf8');
  for(const m of xml.matchAll(/<Profile\b([^>]*)>([\s\S]*?)<\/Profile>/g)){const a=m[1],body=m[2],guid=/\bGuid="([0-9a-f-]{36})"/i.exec(a)?.[1];
-  if(guid&&/<Location>\s*ja-JP\s*<\/Location>/i.test(body)&&!/<RunAsAdmin>\s*true\s*</i.test(body)&&!/<RunWithSuspend>\s*true\s*</i.test(body)&&!/<Parameter>\s*[^<\s]/i.test(body))return guid;}
+  if(guid&&/<Location>\s*ja-JP\s*<\/Location>/i.test(body)&&!/<RunAsAdmin>\s*true\s*</i.test(body)&&!/<RunWithSuspend>\s*true\s*</i.test(body)&&!/<Parameter>\s*[^<\s]/i.test(body)&&(!full||/<IsAdvancedRedirection>\s*true\s*</i.test(body)))return guid;}
  }catch{}return '';}
 function complete(dir){return REQUIRED.every(n=>{try{return fs.statSync(path.join(dir,n)).isFile();}catch{return false;}});}
 function peInfo(file){try{const fd=fs.openSync(file,'r');try{
@@ -36,6 +42,9 @@ function peInfo(file){try{const fd=fs.openSync(file,'r');try{
  const pe=Buffer.alloc(24);if(fs.readSync(fd,pe,0,24,head.readUInt32LE(60))!==24||pe.readUInt32LE(0)!==0x4550)return {};
  return {machine:pe.readUInt16LE(4),dll:(pe.readUInt16LE(22)&0x2000)!==0};
 }finally{fs.closeSync(fd);}}catch{return {};}}
+/* The program itself says it runs on Japanese Windows only (the message it shows when its check fails). */
+const JAPANESE_WINDOWS=[Buffer.from('93fa967b8cea94c557696e646f7773','hex'),Buffer.from('日本語版Windows','utf16le')];
+function needsJapaneseWindows(exe){try{if(fs.statSync(exe).size>64<<20)return false;const bytes=fs.readFileSync(exe);return JAPANESE_WINDOWS.some(text=>bytes.includes(text));}catch{return false;}}
 function x86(exe){return peInfo(exe).machine===0x14c;}
 // Siglus is Unicode internally and needs no Japanese locale; under the emulator it could not see fonts installed
 // for the current user only (CLANNAD HD: "未发现字体 Noto Sans Mono CJK SC", E215.2), so it is not recommended there.
@@ -116,8 +125,20 @@ class LocaleEmulator{
    fs.mkdirSync(path.dirname(this.dir),{recursive:true});if(fs.existsSync(this.dir))fs.renameSync(this.dir,this.dir+'.backup-'+Date.now());fs.renameSync(stage,this.dir);
   }finally{if(path.dirname(stage)===path.dirname(this.dir)&&stage.startsWith(this.dir+'.stage-'))try{fs.rmSync(stage,{recursive:true,force:true});}catch{}}
  }
+ // The profile that also gives Windows' language as Japanese: the player's own helper when it has one, else MeguLit's private copy.
+ async fullProfile(status){
+  const own=dir=>{const guid=profile(dir,true);return guid&&{...status,dir,path:path.join(dir,'LEProc.exe'),profile:guid,full:true};};
+  const chosen=own(status.dir);if(chosen)return chosen;
+  if(!complete(this.dir)){await this.install();await this.installing;}
+  if(!complete(this.dir))throw Error(this.job?.error||'LE_INSTALL_FAILED');
+  if(!profile(this.dir,true)){ // a copy set up before this profile existed
+   const file=path.join(this.dir,'LEConfig.xml'),xml=fs.readFileSync(file,'utf8'),next=xml.replace('</Profiles>',()=>FULL_PROFILE+'</Profiles>');
+   fs.writeFileSync(file+'.new',next,'utf8');fs.renameSync(file+'.new',file);
+  }
+  const ready=own(this.dir);if(!ready)throw Error('LE_PROFILE_MISSING');return ready;
+ }
  async processes(exe){const output=await new Promise((resolve,reject)=>execFile(path.join(this.root,'native','GalWindowBridge.exe'),['--process-status',exe],{windowsHide:true,timeout:2500,encoding:'utf8'},(error,out)=>error?reject(Error('LE_PROCESS_CHECK_FAILED')):resolve(out)));const result=JSON.parse(output.trim());if(result.type!=='gameProcesses'||!Array.isArray(result.processes))throw Error('LE_PROCESS_CHECK_FAILED');return result.processes;}
- async launch(exe,{trace=()=>{},alsoExe='',args=[],env=null,playOnly=false}={}){
+ async launch(exe,{trace=()=>{},alsoExe='',args=[],env=null,playOnly=false,cancelled=()=>false,follow=null}={}){
   /* env: the variables a launch script sets for the game (services/launch-script.cjs); the helper passes its own on */
   /* 2026-11-16 (user: 启动游戏后很久才绑定窗口): a DRM/launcher program started in the Japanese environment may never show a
      window of its own (2DJGAME 打开游戏.exe starts the engine and idles hidden), so waiting for the launcher alone sat out
@@ -125,37 +146,47 @@ class LocaleEmulator{
   const also=alsoExe&&alsoExe.toLowerCase()!==exe.toLowerCase()?alsoExe:'';
   const withAlso=async found=>{if(!also)return found;const game=await this.processes(also).catch(()=>[]);return game.some(p=>p.visible)?game:found.length?found:game;};
   if(!x86(exe))throw Error('LE_X86_ONLY');
-  const s=await this.status();if(!s.installed)return {needLocaleEmulator:true,...s};
+  let s=await this.status();if(!s.installed)return {needLocaleEmulator:true,...s};
+  if(needsJapaneseWindows(exe))try{s=await this.fullProfile(s);trace('locale-japanese-windows',{});}catch(error){trace('locale-japanese-windows-failed',{error:error.message});}
   const launchExe=require('../services/launch-path.cjs').compatiblePath(this.root,exe);
   const {startProcess,waitForVisibleGame}=require('../services/game-readiness.cjs');
   /* E333 (user 2026-11-10, 女装山脈): LEProc sometimes crashes on start (0xC0000005) before the game appears; the next
      try works. A crash with no game process is retried twice before it is reported. */
   let result;
+  /* Still starting while the helper works or the game runs; a launcher that idles hidden (alsoExe) says nothing about the game.
+     Cancelled before the game appeared: the helper goes too, so no game opens afterwards. */
+  const wait=async(child,since)=>{
+   /* follow (core/game-handoff.cjs): the program may only start the real one and end. LEProc says nothing about the program's own
+      exit and ends a moment after it, so a program that was there and is gone has ended. */
+   let seen=false;const handoff=follow?.({pid:child.pid,since,exit:()=>child.exit||(seen?{code:0,signal:null}:null)});
+   try{return await waitForVisibleGame(async()=>{
+     const matches=await this.processes(launchExe),own=matches.length||launchExe===exe?matches:await this.processes(exe);
+     if(own.length)seen=true;return handoff?handoff(own):withAlso(own);
+    },{exit:()=>child.exit,helper:true,trace,cancelled,alive:rows=>!child.exit||!also&&rows.length>0});}
+   catch(error){if(error.message==='LAUNCH_CANCELLED'&&!child.exit&&!(await this.processes(launchExe).catch(()=>[])).length)try{process.kill(child.pid);}catch{}throw error;}
+  };
   /* Text architecture ①: with 文字显示 = compositor the game is created through LE's loader by MeguLitLaunch32 (dots before
      the first glyph, core/glyph-dots.cjs); any failure falls back to LEProc below with the late attach */
-  const early=playOnly?null:require('./glyph-dots.cjs').earlyLocale(this.root,s.dir,launchExe,env||process.env,args);
+  const early=playOnly||s.full?null:require('./glyph-dots.cjs').earlyLocale(this.root,s.dir,launchExe,env||process.env,args);
   /* ③ dot font rides along the same launcher (MEGULIT_LAUNCH_EXTRA, crash canary keyed on the launched program) */
   const fontDot=early?require('./text-paths-launch.cjs').fontDot(this.root,launchExe,early,trace):null;
-  if(early){try{const child=await startProcess(early.file,early.args,path.dirname(launchExe),'LE_SPAWN_FAILED',spawn,early.env);trace('locale-early-started',{pid:child.pid});
-    result=await waitForVisibleGame(async()=>{const matches=await this.processes(launchExe);return withAlso(matches.length||launchExe===exe?matches:await this.processes(exe));},{exit:()=>child.exit,helper:true,trace});
+  if(early){try{const since=Date.now(),child=await startProcess(early.file,early.args,path.dirname(launchExe),'LE_SPAWN_FAILED',spawn,early.env);trace('locale-early-started',{pid:child.pid});
+    result=await wait(child,since);
     if(fontDot)fontDot.watch(result.pid);
     return {localeJapanese:true,localePath:s.path,gamePid:result.pid,...(result.started?{started:result.started}:{}),early:true};}
-   catch(error){trace('locale-early-failed',{error:error.message});if(fontDot)fontDot.canary.exited('fontdot',0);
+   catch(error){if(error.message==='LAUNCH_CANCELLED')throw error;trace('locale-early-failed',{error:error.message});if(fontDot)fontDot.canary.exited('fontdot',0);
     /* the game did start through the launcher, its window just took longer than the wait: LEProc would start a second copy */
     if(error.message==='GAME_WINDOW_NOT_READY'){let running=[];try{running=await this.processes(launchExe);if(!running.length&&launchExe!==exe)running=await this.processes(exe);}catch{}
      running=await withAlso(running);
      if(running.length){trace('locale-early-slow-window',{pid:running[0].pid});throw error;}}}}
   for(let attempt=0;;attempt++){
-   const child=await startProcess(s.path,['-runas',s.profile,launchExe,...args.map(leArgument)],path.dirname(launchExe),'LE_SPAWN_FAILED',spawn,env);
+   const since=Date.now(),child=await startProcess(s.path,['-runas',s.profile,launchExe,...args.map(leArgument)],path.dirname(launchExe),'LE_SPAWN_FAILED',spawn,env);
    trace('locale-helper-started',{pid:child.pid,alias:launchExe!==exe,...(attempt?{retry:attempt}:{})});
-   try{result=await waitForVisibleGame(async()=>{
-     const matches=await this.processes(launchExe);
-     return withAlso(matches.length||launchExe===exe?matches:await this.processes(exe));
-    },{exit:()=>child.exit,helper:true,trace});break;}
+   try{result=await wait(child,since);break;}
    catch(error){const code=child.exit?.code;if(error.message!=='LE_HELPER_FAILED'||attempt>=2||!(code===3221225477||code===-1073741819))throw error;
     trace('locale-helper-retry',{code,attempt:attempt+1});await new Promise(r=>setTimeout(r,400));}
   }
   return {localeJapanese:true,localePath:s.path,gamePid:result.pid,...(result.started?{started:result.started}:{})};
  }
 }
-module.exports={LocaleEmulator,profile,complete,x86,steamApi,recommended,RELEASE,URL};
+module.exports={LocaleEmulator,needsJapaneseWindows,profile,complete,x86,steamApi,recommended,RELEASE,URL};

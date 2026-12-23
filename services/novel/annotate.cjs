@@ -9,7 +9,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { exampleSpans } = require('../../core/example-ruby.cjs');
 
-const VERSION = 2;
+const VERSION = 3;
 const CHUNK = 3000;           // tokenize 的上限是 4000，留余量
 const PARALLEL = 8;           // 同时在分词的段落数
 const SURROGATE = /[\uD800-\uDFFF]/;

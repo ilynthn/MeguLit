@@ -111,12 +111,17 @@ async function refreshStudy(db,root,runtime,id){
   sources.attach({root,db,id},selected);
  }
 }
+/* the last start and how it ended, for a main window that was loaded again while the start still waits */
+const starts=new Map();
+const running=runtime=>({...starts.get(runtime)||{id:'',mode:'',running:false,action:'',error:''}});
 async function run(db,root,runtime,id,request,launch){
  if(runtime?.launchBusy)throw Error('LAUNCH_BUSY');
- if(runtime)runtime.launchBusy=true;
+ if(runtime){runtime.launchBusy=true;runtime.launchCancelled=false;}
+ const start={id,mode:'play',running:true,action:'',error:''};starts.set(runtime,start);
  let transaction;
  try{
   const selected=resolve(db,root,id,request);
+  start.mode=selected.mode;
   await runtime?.setLaunchMode?.(selected.mode);
   const last=inspected.get(runtime),playOnly=selected.mode==='play';
   let inventory=last?.id===id?last.inventory:null;
@@ -132,11 +137,13 @@ async function run(db,root,runtime,id,request,launch){
    transaction.commit();
    if(runtime?.launchChoice)runtime.launchChoice.inventory=transaction.inventory;
   }else transaction?.rollback();
+  start.action=result?.action||'';
   return result;
  }catch(error){
   if(runtime)runtime.launchChoice=null;
   transaction?.rollback();
+  start.error=error.message;
   throw error;
- }finally{if(runtime){inspected.delete(runtime);runtime.launchBusy=false;}}
+ }finally{start.running=false;if(runtime){inspected.delete(runtime);runtime.launchBusy=false;}}
 }
-module.exports={read,defaults,mayStudy,normalizeLanguage,get,details,save,setDefault,resolve,refreshStudy,run};
+module.exports={read,defaults,mayStudy,normalizeLanguage,get,details,save,setDefault,resolve,refreshStudy,run,running};

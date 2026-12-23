@@ -204,7 +204,14 @@ test('one launch, a saved launch, a legacy launch and an error each replace the 
    {id:'order',mode:'play',languages:['zh-Hans']});
   assert.deepEqual(await options.run(db,root,runtime,'order',{},launch),{id:'order',mode:'learn',languages:['ko','en']});
   assert.deepEqual(await options.run(db,root,runtime,'order',{mode:'learn'},launch),{id:'order',mode:'learn'});
+  /* what a main window loaded again asks: which start is on, and how it ended */
+  let open;const held=options.run(db,root,runtime,'order',{mode:'play'},()=>new Promise(resolve=>{open=resolve;}));
+  while(!open)await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(options.running(runtime),{id:'order',mode:'play',running:true,action:'',error:''});
+  open({action:'launched'});await held;
+  assert.deepEqual(options.running(runtime),{id:'order',mode:'play',running:false,action:'launched',error:''});
   await assert.rejects(options.run(db,root,runtime,'order',{},()=>{throw Error('FAILED');}),/FAILED/);
+  assert.equal(options.running(runtime).running,false);assert.equal(options.running(runtime).error,'FAILED');
   assert.equal(runtime.launchChoice,null);
   assert.throws(()=>options.save(db,root,'order',{mode:'play',languages:['en','ko']}),/LAUNCH_MODE_INVALID/);
  }finally{db.close();}

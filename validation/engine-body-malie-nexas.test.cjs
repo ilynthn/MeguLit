@@ -11,7 +11,7 @@ const {live,throughBridge}=require('./helpers/engine-body-live.cjs');
 const {seededInput}=require('./helpers/kirikiri-seeded.cjs');
 const row=(n,x,y)=>Array.from({length:n},(_,i)=>`${x+i*24},${y},24`).join(';');
 const body=(id,pen,text,at=0)=>`body=${id} at=${at} canvas=1280,720 size=24 color=ffffffff pen=${pen} text=${text}`;
-for(const [engine,exe,stream] of [['malie','malie.exe','MalieBody'],['nexas','game.exe','NexasBody']]){
+for(const [engine,exe,stream] of [['malie','malie.exe','MeguLitBody'],['nexas','game.exe','MeguLitBody']]){
  const profile=Profiles.profileFor({engine,exe}),P=`ToMe_DRAWRUN engine=${engine} `;
  const feed=(g,...lines)=>{for(const l of lines)B.receive(g.hook,P+l);};
  test(engine+'：控制文件只要求藏正文并上报位置，消息窗自己的文字流从第一句起就是台词',()=>{
@@ -20,7 +20,7 @@ for(const [engine,exe,stream] of [['malie','malie.exe','MalieBody'],['nexas','ga
   const h=Object.create(HookNative.prototype);h.profile=profile;h.profileInput={};h.state={};
   assert.equal(h.bridgeProfile().bodyStream,stream);
   const header=fs.readFileSync(path.join(__dirname,'..','native','megulithook',(engine==='malie'?'Malie':'Nexas')+'Body.h'),'utf8');
-  assert.ok(header.includes(`"${stream}"`),'the native hook has this name');
+  assert.ok(header.includes('BodyStream::Name'),'the native hook has this name');
  });
  test(engine+'：有种子的游戏不打开',()=>{
   const p=seededInput({engine});
