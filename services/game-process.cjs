@@ -24,6 +24,13 @@ async function gameProcesses(root,exe){
  if(result.type!=='gameProcesses'||!Array.isArray(result.processes))throw Error('PROCESS_QUERY_FAILED');
  return result.processes;
 }
+/* every process: {pid, ppid, started (ms), image}; the parent id stays after the parent has ended (core/game-handoff.cjs) */
+function processList(root){
+ return new Promise((resolve,reject)=>execFile(path.join(root,'native','GameProcess.exe'),['--list'],{windowsHide:true,encoding:'utf8',timeout:8000,maxBuffer:8<<20},(error,out)=>{
+  if(error)return reject(Error('PROCESS_QUERY_FAILED'));
+  resolve(String(out).split(/\r?\n/).filter(Boolean).map(line=>{const [pid,ppid,started,image]=line.split('\t');return {pid:Number(pid),ppid:Number(ppid),started:Number(started),image:image||''};}));
+ }));
+}
 /* Cold runs check the image name even when the executable path differs. */
 function imageRunning(exe){
  const helper=path.join(__dirname,'..','native','GameProcess.exe');
@@ -31,4 +38,4 @@ function imageRunning(exe){
   return execFileSync(helper,['--image-running',path.basename(exe)],{windowsHide:true,encoding:'utf8',timeout:8000}).trim()==='running';
  }catch{return false;}
 }
-module.exports={gameProcess,gameProcesses,shellOpen,imageRunning};
+module.exports={gameProcess,gameProcesses,processList,shellOpen,imageRunning};

@@ -86,6 +86,8 @@ class GalNative {
       if(this.stopped||this.process!==child)return;
       let message;try{message=JSON.parse(line);}catch{return;}
       if(!message||!this.acceptWindowMessage(message))return;
+      /* a program the one on record started (core/game-handoff.cjs): the game's settings are kept by the program on record */
+      if(message.type==='bound'&&message.gameExecutable){const key=require('./game-handoff.cjs').recordHash(this.layout.root,message.gameExecutable);if(key)message.gameStyleKey=key;}
       /* Cardinal's tape: the session's bridge records, in memory, for the replay after the session (core/cardinal/tape.cjs) */
       cardinalTape.record('gwb',message);
       if(message.type==='dialogScene'&&this.backlogObserver?.staleScene?.(message))return;
@@ -277,7 +279,7 @@ class GalNative {
           message.hookSequence, confirm => this.scriptReplacement() ? this.rawFrame(confirm) : null);
       } else this.placement?.endScriptRow();
     }
-    if(typeof message.hookSource==='string'&&message.hookSource&&!message.hookSource.trim()){message={...message};delete message.hookSource;}if(message.type==='lineStyleSample'){this.styleSync?.evidence();this.onEvent(message);return;}if(message.type==='hookTextEffects'){/* core's count of lines the text effect broke (hook-native textEffectsJudge): read mode as galTextEffects */this.onEvent(message);return;}if(message.type==='hookTextPos'||message.type==='hookPage'||message.type==='hookDialog'||message.type==='hookFont'||message.type==='hookGameUi'||message.type==='hookDrawUi'||message.type==='artText'||message.type==='hookPatchTranslation'){this.onEvent(message);return;}if(message.hookActive===false){message={...message,hookVisualVerified:false,hookCheckState:this.controller?.running?'waiting':'stopped'};this.send({type:'hookVerifyCancel'});}
+    if(typeof message.hookSource==='string'&&message.hookSource&&!message.hookSource.trim()){message={...message};delete message.hookSource;}if(message.type==='lineStyleSample'){this.styleSync?.evidence();this.onEvent(message);return;}if(message.type==='hookTextEffects'){/* core's count of lines the text effect broke (hook-native textEffectsJudge): read mode as galTextEffects */this.onEvent(message);return;}if(message.type==='hookTextPos'||message.type==='hookPageLine'||message.type==='hookPage'||message.type==='hookDialog'||message.type==='hookFont'||message.type==='hookGameUi'||message.type==='hookDrawUi'||message.type==='artText'||message.type==='hookPatchTranslation'){this.onEvent(message);return;}if(message.hookActive===false){message={...message,hookVisualVerified:false,hookCheckState:this.controller?.running?'waiting':'stopped'};this.send({type:'hookVerifyCancel'});}
     if(message.hookSourceColors?.length)message={...message,hookSourceColors:this.styleSync.inlineColors(message.hookSourceColors,message.hookSource)};
     // Tag each live line read/unread (shown before in this game) so the reader can use the game's read-text colour.
     if(message.hookActive!==false&&typeof message.hookSource==='string'&&message.hookSource.trim()&&message.hookSourceOrigin!=='history'){const read=this.styleSync.readLine(message.hookSource);if(typeof message.hookSourceRead==='boolean')message={...message,hookSourceReadOrigin:'engine'};else if(typeof read==='boolean')message={...message,hookSourceRead:false,hookSourceReadOrigin:read?'megulit-history-ignored':'megulit-history'};} /* E407: MeguLit's own cross-run history is not the game's read flag (user: new game, unread lines in the read colour); only an engine-reported flag paints read, unknown = unread */
@@ -410,6 +412,7 @@ class GalNative {
     this.hooks.configure(prefs,this.state);
     this.compositor?.configure(prefs,this.state);
     this.placement?.configure(prefs,this.state);
+    {const size=this.state.layout?.clientWidth?this.state.layout:this.state;this.hooks.textPath?.setClient?.(size.clientWidth,size.clientHeight);}
     if(resized&&this.state.bound&&this.hooks.choiceOptions?.length&&!this.state.hookChoices?.buttonGeometry){
       this.captureChoices=null;
       this.hooks.locateChoices(this.hooks.choiceOptions,!!this.state.hookChoices?.scriptGroup);
