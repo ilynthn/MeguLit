@@ -140,6 +140,18 @@ internal sealed class ReaderPointerGate {
             var child=ChildWindowFromPointEx(window,local,1|4);if(child==IntPtr.Zero||child==window)break;window=child;}
         return window;
     }
+    /* 2026-12-24 (games nobody calibrated whose text stands high on the screen: a click in the middle of the picture did nothing).
+       The page keeps room in the window's region before a text arrives in it (the rest of a line being typed, the translation's row).
+       Nothing is painted there, but the window took the mouse there, and a game that polls the mouse never saw the click. Where the
+       pointer rests on such room the region is left open around it: the game's own window is under the pointer and Windows gives it
+       the real press. The opening stays while the pointer moves inside its middle, so the region does not change on every tick. */
+    const int OpeningHalf=32,OpeningKeep=16;
+    internal static GalWindowBridge.Rect Opening(System.Collections.Generic.List<GalWindowBridge.Rect> empty,int x,int y,GalWindowBridge.Rect now){
+        bool on=false;foreach(var rect in empty)if(Contains(rect,x,y)){on=true;break;}
+        if(!on)return new GalWindowBridge.Rect(0,0,0,0);
+        if(now.Right>now.Left&&Math.Abs(x-(now.Left+now.Right)/2)<=OpeningKeep&&Math.Abs(y-(now.Top+now.Bottom)/2)<=OpeningKeep)return now;
+        return new GalWindowBridge.Rect(x-OpeningHalf,y-OpeningHalf,x+OpeningHalf,y+OpeningHalf);
+    }
     static readonly uint[] ButtonFlags={1,2,0x10};
     static void PostButton(IntPtr window,int message,Point screen,uint buttons){
         var local=screen;if(!ScreenToClient(window,ref local))return;
