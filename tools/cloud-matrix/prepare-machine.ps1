@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Turns a fresh hosted Windows machine into a player's PC with MeguLit installed: runtimes old games need, Japanese fonts,
-# 1920x1080, MeguLit's runtime packs, no network for MeguLit.  prepare-machine.ps1 -App <MeguLit folder> [-OwnText]
-param([Parameter(Mandatory)][string]$App, [switch]$OwnText)
+# 1920x1080, MeguLit's runtime packs, no network for MeguLit.  prepare-machine.ps1 -App <MeguLit folder> [-OwnText] [-Fonts]
+param([Parameter(Mandatory)][string]$App, [switch]$OwnText, [switch]$Fonts)
 $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
 $App = (Resolve-Path $App).Path
 $tmp = New-Item -ItemType Directory -Force (Join-Path $env:RUNNER_TEMP 'prep')
@@ -51,10 +51,17 @@ foreach ($id in 'base', 'reading', 'archives', 'runtime-dump') {
   & "$env:SystemRoot\System32\tar.exe" -xf $zip -C $to; if ($LASTEXITCODE) { throw "$id was not unpacked" }
   Remove-Item $zip
 }
-Step 'Japanese fonts'
-$cap = 'Language.Fonts.Jpan~~~und-JPAN~0.0.1.0'
-try { if ((Get-WindowsCapability -Online -Name $cap).State -ne 'Installed') { Add-WindowsCapability -Online -Name $cap | Out-Null } } catch { Step "fonts: $($_.Exception.Message)" }
-Step "fonts: $((Get-WindowsCapability -Online -Name $cap).State)"
+if ($Fonts) { # MS Mincho, Meiryo and the rest: Windows takes nine minutes to add them, MS Gothic and Yu Gothic are there already
+  Step 'Japanese fonts'
+  $cap = 'Language.Fonts.Jpan~~~und-JPAN~0.0.1.0'
+  if ((Get-WindowsCapability -Online -Name $cap).State -ne 'Installed') { Add-WindowsCapability -Online -Name $cap | Out-Null }
+  Step "fonts: $((Get-WindowsCapability -Online -Name $cap).State)"
+}
+# The hosted account is the built-in Administrator, so MeguLit runs elevated (as an installed one does). WebView2 then takes
+# its test arguments from this machine policy only, never from the environment.
+$policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+New-Item -Force $policy | Out-Null
+New-ItemProperty -Force $policy -Name 'MeguLit.exe' -Value '--mute-audio --remote-debugging-port=9341 --autoplay-policy=no-user-gesture-required --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection' | Out-Null
 Step 'offline copy'
 $env:MVM_APP = $App; $env:MVM_OWN_TEXT = if ($OwnText) { '1' } else { '0' }
 & (Join-Path $PSScriptRoot 'guest\prep-megulit.ps1')

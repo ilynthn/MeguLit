@@ -97,6 +97,6 @@ static class Desk {
   }
   static void Main() {
     SetProcessDPIAware(); Console.InputEncoding = new UTF8Encoding(false); var o = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true }; var js = new JavaScriptSerializer { MaxJsonLength = 1 << 26 };
-    for (string l; (l = Console.In.ReadLine()) != null; ) { object r; try { r = new { ok = Run(l.Split('\t')) }; } catch (Exception e) { r = new { error = e.Message }; } o.WriteLine(js.Serialize(r)); }
+    for (string l; (l = Console.In.ReadLine()) != null; ) { object r; try { r = new { ok = Run(l.TrimStart('\uFEFF').Split('\t')) }; } catch (Exception e) { r = new { error = e.Message }; } o.WriteLine(js.Serialize(r)); }
   }
 }

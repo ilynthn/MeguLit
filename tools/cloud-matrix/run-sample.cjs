@@ -111,8 +111,8 @@ function unpack(file) {
   if (!x) throw new Stop('no-program'); log('program', path.relative(GAMES, x.f)); return x.f;
 }
 
-/* ---- MeguLit starts as an ordinary user, in this desktop session ---- */
-function asUser(args) {
+/* ---- MeguLit starts from a one-shot task: this desktop session, a clean environment, no secrets ---- */
+function startTask(args) {
   const task = 'cloud-matrix-up', file = path.join(APP, '..', 'up.cmd'), out = path.join(APP, '..', 'up.txt');
   fs.writeFileSync(file, `@echo off\r\n"${process.execPath}" "${path.join(__dirname, 'guest', 'mrig.cjs')}" ${args.map(a => `"${a}"`).join(' ')} > "${out}" 2>&1\r\n`);
   const ps = `$ErrorActionPreference='Stop'; $a=New-ScheduledTaskAction -Execute cmd.exe -Argument '/c "${file}"'; $p=New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\\$env:USERNAME" -LogonType Interactive -RunLevel Limited; $s=New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries; Register-ScheduledTask -TaskName ${task} -Action $a -Principal $p -Settings $s -Force | Out-Null; Start-ScheduledTask -TaskName ${task}; Start-Sleep 1; $n=0; while ((Get-ScheduledTask -TaskName ${task}).State -eq 'Running' -and $n++ -lt 240) { Start-Sleep -Milliseconds 500 }`;
@@ -196,7 +196,7 @@ const EARLY = new Set(['download', 'unpack', 'no-program', 'no-window', 'game-ex
   deskStart(); await desk('minimize');
   try {
     say('download'); const file = fetchSample(); say('unpack'); const exe = unpack(file); fs.rmSync(file, { force: true });
-    say('megulit'); if (!asUser(['up', APP])) throw new Stop('megulit-start'); await sleep(5000);
+    say('megulit'); if (!startTask(['up', APP])) throw new Stop('megulit-start', 'no debugging port'); await sleep(5000);
     const title = path.basename(path.dirname(exe)); const saved = await call('save_game', { title, executable: exe, titleAuto: true }); await sleep(4000);
     const home = JSON.parse(String(await svc('home', {}))); const rec = home.games?.find(g => g.id === saved.id); R.found = rec && { engine: rec.engine, title: rec.title }; log('library', rec || 'not listed'); await shot('library', { max: 1280 });
     await call('launch_display_save', { id: saved.id, display: 'embed' }).catch(e => log('display', e.detail));
