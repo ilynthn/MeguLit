@@ -223,3 +223,24 @@ test('a game whose engine reports where its characters are is not calibrated fro
   assert.equal(r.hook.layoutWaits, false); assert.equal(r.switches().at(-1).type, 'enable', 'the hide is back as before');
   assert.equal(r.game(LINES[1]).hidden, true); assert.deepEqual(r.placed(), []);
 });
+
+/* euphoria (YU-RIS), live 2026-12-23: every glyph is rasterised on a 128x128 surface of its own */
+const dots = (text, seq, space) => ({state: 'dots', seq, path: 'text', dots: [...text].map((ch, i) => ({i, ch, h: 28, b: 24, a: 28, x: 4, y: 4, s: 0, k: 'd', at: {x: 4, y: 4, space}}))});
+test('glyphs drawn on small surfaces of their own are no screen position: the lines are calibrated, and stay on the game\'s cells', () => {
+  const r = rig(), sent = [], place = new OverlayPlacement({send: m => sent.push(m)});
+  place.configure({textRenderer: 'compositor', hookProfile: 'embed', hookHide: true}, {bound: true, gameProcessId: 123, layout: {clientWidth: GAME.client[0], clientHeight: GAME.client[1]}});
+  LINES.forEach((text, k) => {
+    const n = r.placed().length; r.game(text); for (const m of r.placed().slice(n)) place.hook(m);
+    r.hook.glyphDots({state: 'line', seq: k + 1, text}); r.hook.glyphDots(dots(text, k + 1, 'm128x128')); place.glyph(r.hook.state.hookGlyphDots);
+    if (k < 2) return;
+    const last = sent.filter(m => m.type === 'textPlace' && m.text === text).at(-1), want = cellsOf(text);
+    assert.ok(last?.rects, text + ' is placed'); want.forEach(([x, y], i) => assert.ok(Math.abs(last.rects[i][0] - x) <= 2 && Math.abs(last.rects[i][1] - y) <= 2, text + ' character ' + i));
+  });
+  assert.equal(r.hook.layoutOther || '', '');
+});
+
+test('glyphs drawn on the frame are a screen position: the picture is not calibrated', () => {
+  const r = rig(); r.game(LINES[0]);
+  r.hook.glyphDots({state: 'line', seq: 1, text: LINES[0]}); r.hook.glyphDots(dots(LINES[0], 1, 'm1280x720'));
+  assert.equal(r.game(LINES[1]).hidden, true); assert.deepEqual(r.placed(), []);
+});
