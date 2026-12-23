@@ -1,6 +1,6 @@
 # 云端并行实测
 
-`.github/workflows/cloud-matrix.yml` 用托管的 Windows 机器实测一个分支：先编一次 MeguLit，再每台机器跑一部样本，最后汇总成一张表。只能手动发起，需要仓库写权限；只接受本仓库分支上的提交，来自 fork 的代码拿不到密钥。
+`.github/workflows/cloud-matrix.yml` 用托管的 Windows 机器实测一个分支：先编一次 MeguLit，再每台机器跑一部样本。汇总在本地解密后出，不占排队的机器。只能手动发起，需要仓库写权限；只接受本仓库分支上的提交，来自 fork 的代码拿不到密钥。
 
     gh workflow run cloud-matrix.yml -f ref=<分支或提交> -f samples=S01-S04,S09 -f parallel=12
 
@@ -10,9 +10,9 @@
 | `prepare-machine.ps1` | 把新机器变成玩家的电脑：老游戏的运行库、虚拟声卡、1920×1080、MeguLit 的运行时包、断网 |
 | `run-sample.cjs` | 跑一部：下载、加进库、学习模式启动、推进到正文、逐句截图、点词、选项、Alt+H、关掉 MeguLit |
 | `guest/` | 起 MeguLit、调服务接口、读阅读层、截图和输入 |
-| `samples.cjs` `seal.cjs` `summary.cjs` | 取样本清单、加密结果、出汇总表 |
+| `samples.cjs` `seal.cjs` | 取样本清单、加密结果 |
 
-样本清单（`CLOUD_MATRIX_SAMPLES`）和口令（`CLOUD_MATRIX_KEY`）在仓库的 Actions 密钥里。日志和汇总表只有样本编号、结论和原因代码；截图和日志加密后才上传，保留 3 天。样本只用作者或发行方自己公开的免费作品、体验版，以及官方免费引擎包加自写剧本，由机器直接从原地址下载，不进仓库、缓存和产物。
+样本清单（`CLOUD_MATRIX_SAMPLES`）和口令（`CLOUD_MATRIX_KEY`）在仓库的 Actions 密钥里。日志只有样本编号、结论和原因代码；截图和日志加密后才上传，保留 3 天。样本只用作者或发行方自己公开的免费作品、体验版，以及官方免费引擎包加自写剧本，由机器直接从原地址下载，不进仓库、缓存和产物。
 
 机器结论是按截图里字框位置的笔画多少判的，只用来分拣，最后以截图为准。
 

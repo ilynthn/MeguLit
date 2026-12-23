@@ -134,7 +134,8 @@ const call = async (action, p) => { const v = String(await svc(action, p)); log(
 /* Did not start: the same program without MeguLit tells the machine's fault from MeguLit's */
 async function alone(exe) {
   if ((await desk('wins')).some(w => inside(w.path))) return; let code = 'running'; const p = cp.spawn(exe, [], { cwd: path.dirname(exe), stdio: 'ignore' }); p.on('exit', c => code = c); p.on('error', e => code = e.message);
-  await sleep(12000); R.alone = { exit: code, windows: (await desk('wins')).filter(w => inside(w.path)).map(w => [w.title, w.cls, w.client]) }; log('alone', R.alone); await shot('alone', { max: 1280 }); p.kill();
+  let seen = []; for (let i = 0; i < 24 && code === 'running'; i++) { await desk('grab', 'alone'); const w = (await desk('wins')).filter(w => inside(w.path)); if (w.length) seen = w.map(w => [w.title, w.cls, w.client]); await sleep(500); }
+  R.alone = { exit: code, windows: seen }; log('alone', R.alone); await shot('alone', { max: 1280, frame: 'alone' }); p.kill();
 }
 
 /* ---- playing ---- */
