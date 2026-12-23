@@ -2446,8 +2446,10 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
     before the glyph hide, the reader and translation see it; a pattern's first capture group is kept (ruby base) */
  static System.Text.RegularExpressions.Regex[] ProfileStripCodes=new System.Text.RegularExpressions.Regex[0];
  static string StripCodes(string t){if(String.IsNullOrEmpty(t))return t;foreach(var r in ProfileStripCodes){try{t=r.Replace(t,m=>m.Groups.Count>1?m.Groups[1].Value:"");}catch{}}return t;}
- static volatile bool EngineLayoutReady,ProfileEngineBody;
+ static volatile bool EngineLayoutReady,ProfileEngineBody,ProfileTypedStream;
  static int ReaderFlushDelay(Candidate selected,bool glyphAll,bool gpuPage){
+  /* source.typedStream: each character comes as the game types it, a shorter wait would cut the line up */
+  if(ProfileTypedStream)return 180;
   /* the engine's own text layout reports the line it left undrawn at once (`ToMe_DRAWRUN engine=<e> ready`): the reader has its place and
      waits for its text; the engine's write-back hook hands the message over in one go */
   if(selected!=null&&EngineLayoutReady&&ProfileEngineBody&&selected.embed&&!ReaderTypewriters.Contains(ReaderStreamKey(selected)))return 30;
@@ -2494,6 +2496,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
    var engineLine=new Candidate{embed=true};bool body=ProfileEngineBody,layout=EngineLayoutReady,fast;
    try{ProfileEngineBody=true;EngineLayoutReady=false;fast=ReaderFlushDelay(engineLine,false,false)==180;EngineLayoutReady=true;fast=fast&&ReaderFlushDelay(engineLine,false,false)==30;ProfileEngineBody=false;fast=fast&&ReaderFlushDelay(engineLine,false,false)==180;}
    finally{ProfileEngineBody=body;EngineLayoutReady=layout;}
+   bool typed=ProfileTypedStream;try{ProfileTypedStream=true;fast=fast&&ReaderFlushDelay(engineLine,true,false)==180&&ReaderFlushDelay(otherContext,true,true)==180;}finally{ProfileTypedStream=typed;}
    if(!fast)return false;
    return ReaderFlushDelay(unknown,true,false)==180&&ReaderFlushDelay(unknown,false,true)==180&&
     ReaderFlushDelay(otherContext,true,false)==30&&ReaderFlushDelay(wholeLine,false,true)==30&&
@@ -2873,7 +2876,7 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
   ProfileCs2Plane=d!=null&&d.TryGetValue("cs2Plane",out av)&&true.Equals(av);
   ApplyGuestProfile(d);
   ProfileBgiQuoteSpans=d!=null&&d.TryGetValue("bgiQuoteSpans",out av)&&true.Equals(av);
-  {bool body=d!=null&&d.TryGetValue("engineBody",out av)&&true.Equals(av);if(body!=ProfileEngineBody){ProfileEngineBody=body;FlushFit();}}
+  {bool body=d!=null&&d.TryGetValue("engineBody",out av)&&true.Equals(av);bool typed=d!=null&&d.TryGetValue("typedStream",out av)&&true.Equals(av);if(body!=ProfileEngineBody||typed!=ProfileTypedStream){ProfileEngineBody=body;ProfileTypedStream=typed;FlushFit();}}
   {var hides=new List<string>();var list=d!=null&&d.TryGetValue("unityPluginHides",out av)?av as System.Collections.IList:null;if(list!=null)foreach(object f in list){string n=Convert.ToString(f);if(n=="ngui"&&!hides.Contains(n))hides.Add(n);}ProfileUnityPluginHides=hides.ToArray();}
   ProfileArtemisIet=d!=null&&d.TryGetValue("artemisIetPages",out av)&&true.Equals(av);
   string ietPath=ProfileArtemisIet&&d.TryGetValue("artemisIndex",out av)?Convert.ToString(av):"";

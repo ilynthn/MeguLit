@@ -105,6 +105,11 @@ module.exports={
   /* 2026-12-22 (TRUE REMEMBRANCE: 「…尋ね／る。」 came back as two rows): a Japanese row the game's box wrapped is joined before it goes to
      the translator (core/translation-format.cjs joinWraps). false = the kernel: the line goes out with its breaks */
   joinWraps:false,
+  /* 2026-12-24 (a RealLive game nobody calibrated: 「灰色の雲に覆われている空が、…」 came as 「てい」「空が、目の」「た。」, so no line was the
+     one the engine's layout reported and the box stayed empty) true = the text stream hands over each character as the game types it,
+     so the bridge waits its usual rest for the whole line, also where it would cut that short (native/HookBridge.cs ReaderFlushDelay).
+     false = the kernel */
+  typedStream:false,
   /* 2026-12-06 (#1872 WHITE ALBUM2（白色相簿2）: the opening monologue is eight cards inside the video mv01, no script line carries
      them) subtitle tracks of videos whose text is part of the picture: [{cue, skip?, lines:[{start, end, ja, zh?}]}]. cue = the
      script string that plays the video, as the hook reports it; start / end = milliseconds from the video's first frame; ja = the
