@@ -24,11 +24,14 @@
 //    channel, "ToMe_ENGINE_TEXT engine=nscripter ev=text role=choice id=s<menu>.<index> x= y= size= canvas=WxH hidden= text=",
 //    and "ev=gone" for each when the routine returns (core/engine-text-rows.cjs draws them). An option the game drew itself is
 //    reported hidden=0 and never drawn a second time.
-// Switched off again (key gone, control file gone), the hooks stay and pass everything through.
+// Switched off again (key gone, control file gone), the hooks stay and pass everything through. What was left out of the page on
+// screen is given back within a quarter second for a game nobody calibrated (NScripterGive.h). The host gone removes every hook
+// (main.cc): the page is given back the same way, and the next host gets the hooks again.
 #pragma once
 #include "NScripterTextSig.h"
 #ifndef _WIN64
 #include "NScripterLog.h"
+#include "NScripterGive.h"
 #endif
 namespace NScripterText
 {
@@ -57,7 +60,46 @@ namespace NScripterText
   inline long MenuSeq = 0;
   inline const char *ChoiceWhy = "";
 
-  inline BOOL WINAPI NoTextOut(HDC, int, int, LPCSTR, int) { return TRUE; }
+  // ---- the page on screen that was left out ----
+  inline SRWLOCK PageLock = SRWLOCK_INIT;
+  inline NScripterGive::Page Page;     // under PageLock
+  inline HWND PageWindow = nullptr;    // under PageLock
+  inline COLORREF Ink = RGB(255, 255, 255), Inks[MaxPiece / 2]; // the game's thread only, as InkCount and InkAt
+  inline int InkCount = 0, InkAt = 0;
+  inline int Int(uint32_t a) { return *(volatile const int *)(uintptr_t)a; }
+  inline bool Place(int *x, int *y)
+  {
+    const auto &p = F.pen;
+    __try
+    {
+      *x = Int(p.col) * Int(p.pitchX) + Int(p.originX);
+      *y = Int(p.row) * Int(p.pitchY) + Int(p.originY);
+      return true;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+  }
+  // the interpreter puts column and row back to 0 when it clears the text
+  inline bool PageStart()
+  {
+    __try { return !Int(F.pen.col) && !Int(F.pen.row); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return true; }
+  }
+  // one character of a hidden piece the game would have drawn now, at the pen
+  inline void Keep(HDC dc, LPCSTR text, int n)
+  {
+    if (!InterlockedCompareExchange(&PlacedOnly, 0, 0) || !Placed || !text) return;
+    int x, y;
+    if (!Place(&x, &y)) return;
+    AcquireSRWLockExclusive(&PageLock);
+    Page.Font(dc);
+    const int before = Page.count;
+    Page.Add(text, n, x, y, InkAt < InkCount ? Inks[InkAt] : Ink);
+    if (Page.count > before) InkAt++;
+    ReleaseSRWLockExclusive(&PageLock);
+  }
+
+  // the TextOutA the glyph draws of a hidden piece get
+  inline BOOL WINAPI NoTextOut(HDC dc, int, int, LPCSTR text, int n) { Keep(dc, text, n); return TRUE; }
 
   // the piece at the text routine's entry, copied: on the stack after the return address, in ecx in a link-time optimized build
   inline size_t PieceOf(hook_context *s, uint8_t (&copy)[MaxPiece])
@@ -75,7 +117,6 @@ namespace NScripterText
   // Where this piece starts on the game's canvas, before its text goes out (core/hook-native.cjs makes it the reader's place
   // for the line: nscripter_adv_v1, canvas pixels with the canvas size). Horizontal text only; anything implausible says nothing.
   inline long PosLine = 0;
-  inline int Int(uint32_t a) { return *(volatile const int *)(uintptr_t)a; }
   inline int CanvasHeight(int w, int h)
   {
     HWND window = GetActiveWindow();
@@ -95,6 +136,16 @@ namespace NScripterText
       if (w < 320 || w > 8192 || h < 240 || h > 8192 || px <= 0 || py <= 0 || size <= 0 || size > 256 || x < 0 || y < 0 || x >= w || y >= h) return false;
       const long right = x + chars * px;
       Msg::Log("ToMe_NSCRIPTER_POS line=%ld x0=%d y0=%d x1=%ld y1=%d size=%d n=%ld canvas=%dx%d", ++PosLine, x, y, right < w ? right : (long)w, y + py, size, chars, w, h);
+      if (InterlockedCompareExchange(&PlacedOnly, 0, 0))
+      {
+        HWND window = GetActiveWindow();
+        if (!window) window = NScripterGive::WindowOfThread();
+        AcquireSRWLockExclusive(&PageLock);
+        if (PageStart()) Page.Drop(false);
+        Page.w = w; Page.h = Int(p.canvasH); Page.cell = size;
+        PageWindow = window;
+        ReleaseSRWLockExclusive(&PageLock);
+      }
       return true;
     }
     __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
@@ -107,7 +158,7 @@ namespace NScripterText
   }
   // the piece may be left undrawn: the reader has its place, or the profile lets it go without one (a calibrated game, whose
   // place is the player's or the seed's)
-  inline bool MayHide() { return Placed || !InterlockedCompareExchange(&PlacedOnly, 0, 0); }
+  inline bool MayHide() { return (Placed && host_connected) || !InterlockedCompareExchange(&PlacedOnly, 0, 0); }
   // entry of show(this, piece, noWait)
   inline void Show(hook_context *s, HookParam *, TextBuffer *buffer, uintptr_t *role)
   {
@@ -127,6 +178,9 @@ namespace NScripterText
     if (body)
     {
       Placed = Position((long)(t / 2));
+      NScripterTextSig::Tok tok[1024];
+      InkCount = NScripterGive::Inks(piece, tok, NScripterTextSig::Tokens(piece, n, tok, 1024, F.command), &Ink, Inks, MaxPiece / 2);
+      InkAt = 0;
       if (InterlockedCompareExchange(&SourceHide, 0, 0) && MayHide()) { InterlockedExchange(&Hidden, 1); Count((long)(t / 2)); }
     }
     buffer->from(std::string((const char *)text, t));
@@ -162,7 +216,7 @@ namespace NScripterText
     const uintptr_t stub = (uintptr_t)&NoTextOut;
     switch (F.draw[I].reg)
     {
-    case -1: s->stack[4] = 0; break;
+    case -1: Keep((HDC)s->stack[0], (LPCSTR)s->stack[3], (int)s->stack[4]); s->stack[4] = 0; break;
     case 0: s->eax = stub; break;
     case 1: s->ecx = stub; break;
     case 2: s->edx = stub; break;
@@ -316,6 +370,17 @@ namespace NScripterText
     }
     __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
   }
+  inline void KeepOption(int i, const char *text, int bytes, const NScripterTextSig::Box &b, int w)
+  {
+    if (!InterlockedCompareExchange(&PlacedOnly, 0, 0)) return;
+    HWND window = NScripterGive::WindowOfThread();
+    AcquireSRWLockExclusive(&PageLock);
+    if (!Page.w && F.pen.fontH) { Page.w = w; Page.h = Int(C.screenH); Page.cell = Int(F.pen.fontH); PageWindow = window; } // a menu before any text
+    bool has = false;
+    for (int k = 0; k < Page.count && !has; k++) has = Page.marks[k].id == i + 1;
+    if (!has) for (int k = 0; k + 1 < bytes; k += 2) Page.Add(text + k, 2, b.x + b.w * k / bytes, b.y, RGB(255, 255, 255), i + 1);
+    ReleaseSRWLockExclusive(&PageLock);
+  }
   // entry of cell(this, text, int *x, int *y, colour), called by select for an option (first draw and every highlight)
   inline void CellEnter(hook_context *s, HookParam *, TextBuffer *, uintptr_t *)
   {
@@ -350,13 +415,16 @@ namespace NScripterText
       // one character a cell: the row's size is the grid's horizontal pitch, so the reader's boxes cover the option's cells
       Msg::Log("ToMe_ENGINE_TEXT engine=nscripter ev=text role=choice id=s%ld.%d x=%d y=%d size=%d canvas=%dx%d hidden=%d text=%s", M.id % 100000, i, b.x, b.y, b.w / (bytes / 2), w, h, hide ? 1 : 0, label.c_str());
     }
-    if (hide) s->stack[1] = (uintptr_t)M.blank[i];
+    if (hide) { KeepOption(i, text, bytes, b, w); s->stack[1] = (uintptr_t)M.blank[i]; }
   }
   // select returned (through SelectLeave): the options are gone
   inline void __cdecl SelectLeft()
   {
     if (M.open) for (int i = 0; i < M.n; i++) if (M.rows[i].shown) Msg::Log("ToMe_ENGINE_TEXT engine=nscripter ev=gone id=s%ld.%d", M.id % 100000, i);
     M.open = false;
+    AcquireSRWLockExclusive(&PageLock);
+    Page.Drop(true);
+    ReleaseSRWLockExclusive(&PageLock);
   }
   static __declspec(naked) void SelectLeave()
   {
@@ -434,6 +502,35 @@ namespace NScripterText
     draw.text_fun = LogDraw;
     return NewHook(clear, "NScripterCsp") && NewHook(visible, "NScripterVsp") && NewHook(draw, "NScripterLogsp");
   }
+  // the watcher, four times a second: `back` = the game's text is to be seen
+  inline void GiveBack(bool back)
+  {
+    static bool given = false;
+    static NScripterGive::Seen seen;
+    static int drawn = 0;
+    AcquireSRWLockShared(&PageLock);
+    HWND window = PageWindow;
+    // the page was turned since: nothing of it is on screen any more
+    const int count = back && window && Page.count && (!PageStart() || Page.marks[Page.count - 1].id) ? Page.count : 0;
+    RECT client;
+    if (count && GetClientRect(window, &client))
+      if (HDC dc = GetDC(window))
+      {
+        if (!given || drawn != count || NScripterGive::Gone(dc, seen))
+        {
+          NScripterGive::Draw(Page, dc, client.right, client.bottom);
+          NScripterGive::Look(Page, dc, client.right, client.bottom, &seen);
+          if (!given) Msg::Log("ToMe_NSCRIPTER gave the page back: %d characters", count);
+        }
+        ReleaseDC(window, dc);
+      }
+    ReleaseSRWLockShared(&PageLock);
+    // hidden again: the game's window paints itself without what was drawn here
+    if (!count && given && window) InvalidateRect(window, nullptr, FALSE);
+    given = count != 0;
+    drawn = count;
+  }
+  inline volatile LONG Again = 0; // a new host after the last one removed every hook (main.cc)
   inline DWORD WINAPI Watch(void *)
   {
     bool installed = false, failed = false, differs = false, logInstalled = false, logTried = false;
@@ -443,6 +540,8 @@ namespace NScripterText
       NScripterTextSig::Pin pin;
       unsigned roles = 0;
       bool want = ReadControl(&on, &pin, &hide, &roles, &placed) && on;
+      if (InterlockedExchange(&Again, 0)) installed = failed = logInstalled = logTried = false;
+      if (!host_connected) want = false;
       if (want && !NScripterTextSig::Agrees(pin, F, Base))
       {
         if (!differs) Msg::Log("ToMe_NSCRIPTER off: the version table differs from this build (show=%x glyph=%x ruby=%x rubyGlyph=%x)", F.show - Base, F.glyph - Base, Rva(F.ruby), Rva(F.rubyGlyph));
@@ -466,11 +565,12 @@ namespace NScripterText
       InterlockedExchange(&LogGrant, observe && logInstalled ? ((pin.logSprite + 1) | log) : 0);
       const bool body = want && installed && (roles & NScripterTextSig::Body);
       InterlockedExchange(&LogRead, observe && logInstalled && (roles & NScripterTextSig::Backlog));
-      InterlockedExchange(&PlacedOnly, placed);
+      if (want) InterlockedExchange(&PlacedOnly, placed); // the page kept is still given back when the control file goes
       InterlockedExchange(&On, body);
       InterlockedExchange(&ChoiceOn, want && installed && (roles & NScripterTextSig::Options));
       InterlockedExchange(&SourceHide, want && installed && hide);
       if (!body || !hide) { InterlockedExchange(&Hidden, 0); InterlockedExchange(&RubyHidden, 0); }
+      GiveBack(!(want && installed && hide));
       Sleep(250); // the user's hide switch reaches the game within a quarter second
     }
   }
@@ -518,7 +618,7 @@ namespace NScripterText
   // enginecontrol.cpp checkengine, for every game: a game without this text routine costs one pass over its code
   inline void Arm()
   {
-    if (InterlockedExchange(&Started, 1)) return;
+    if (InterlockedExchange(&Started, 1)) { InterlockedExchange(&Again, 1); return; }
     const char *why = nullptr;
     if (!Scan(&why))
     {

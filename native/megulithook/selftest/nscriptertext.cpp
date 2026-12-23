@@ -3,6 +3,9 @@
 // offsets, near misses are refused; the grammar of a text piece; the control file.
 #include "../NScripterTextSig.h"
 #include "../NScripterLog.h"
+#include "../NScripterGive.h"
+#pragma comment(lib, "gdi32")
+#pragma comment(lib, "user32")
 #include "nscriptertext-snippets.h"
 #include <cstdio>
 #include <string>
@@ -252,6 +255,37 @@ int main()
     Check(!Fits(OptionBox(-1, 2, 6, 0x1000000, 0, 26, 0), 800, 600), "reject bad grid pitch before coordinate multiplication");
     Check(VisibleHeight(640, 480, 640, 461, 20) == 461 && VisibleHeight(640, 480, 640, 460, 20) == 460, "window menu clips the canvas without zoom");
     Check(VisibleHeight(640, 480, 640, 461, 0) == 480 && VisibleHeight(640, 480, 800, 461, 20) == 480 && VisibleHeight(640, 480, 640, 360, 20) == 480, "preserve the native canvas for a resized client or no menu");
+  }
+  {
+    // the page left out is given back: the game's characters, each in the script's colour, at its own place, once
+    const uint8_t piece[] = "\x82\xa0#ff0000\x82\xa2(\x8a\xbf/\x82\xa9)#0000ff@";
+    Tok t[64]; COLORREF ink = RGB(255, 255, 255), inks[8];
+    const int n = NScripterGive::Inks(piece, t, Tokens(piece, sizeof piece - 1, t, 64), &ink, inks, 8);
+    Check(n == 3 && inks[0] == RGB(255, 255, 255) && inks[1] == RGB(255, 0, 0) && inks[2] == RGB(255, 0, 0) && ink == RGB(0, 0, 255),
+          "colours: one for each drawn character, none for a reading, carried on to the next piece");
+    static NScripterGive::Page page; page.w = 640; page.h = 480; page.cell = 24;
+    HDC dc = CreateCompatibleDC(nullptr);
+    BITMAPINFO bi = {}; bi.bmiHeader = {sizeof(BITMAPINFOHEADER), 1280, -960, 1, 32, BI_RGB};
+    void *bits = nullptr; HBITMAP bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0); HGDIOBJ was = SelectObject(dc, bmp);
+    HFONT big = CreateFontA(-72, 36, 0, 0, FW_BOLD, 0, 0, 0, SHIFTJIS_CHARSET, 0, 0, ANTIALIASED_QUALITY, FIXED_PITCH, "");
+    HGDIOBJ stock = SelectObject(dc, big); page.Font(dc); SelectObject(dc, stock); DeleteObject(big);
+    const char bar[] = "\x81\xa1"; // a filled square
+    page.Add(bar, 2, 100, 200, RGB(255, 0, 0)); page.Add(bar, 2, 100, 200, RGB(255, 0, 0)); page.Add(bar, 2, 126, 200, RGB(0, 255, 0)); page.Add(bar, 2, 60, 300, RGB(255, 255, 255), 1);
+    Check(page.count == 3 && page.font.lfHeight == -72, "the second, bold draw of a character is the same mark; the font is the game's");
+    auto box = [&](int x0, int y0, int x1, int y1, COLORREF c) { GdiFlush(); int k = 0; for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) k += GetPixel(dc, x, y) == c; return k; };
+    NScripterGive::Draw(page, dc, 640, 461);
+    Check(box(100, 200, 126, 226, RGB(255, 0, 0)) > 60 && box(126, 200, 152, 226, RGB(0, 255, 0)) > 60 && !box(130, 200, 640, 480, RGB(255, 0, 0)) && !box(0, 230, 640, 290, RGB(255, 255, 255)),
+          "drawn at the canvas place, unscaled under a window menu, in the size of the canvas");
+    NScripterGive::Seen seen; NScripterGive::Look(page, dc, 640, 461, &seen);
+    const bool kept = !NScripterGive::Gone(dc, seen);
+    RECT all = {0, 0, 1280, 960}; FillRect(dc, &all, (HBRUSH)GetStockObject(BLACK_BRUSH));
+    Check(seen.n == 3 && kept && NScripterGive::Gone(dc, seen), "the game painting over it is noticed");
+    NScripterGive::Draw(page, dc, 1280, 960);
+    Check(box(200, 400, 252, 452, RGB(255, 0, 0)) > 240, "a client twice the canvas: twice the place and the size");
+    page.Drop(true); const bool noMenu = page.count == 2 && !page.marks[0].id;
+    page.Drop(false);
+    Check(noMenu && !page.count, "a closed menu leaves the dialogue; a turned page leaves nothing");
+    SelectObject(dc, was); DeleteObject(bmp); DeleteDC(dc);
   }
   printf("NScripter text: %d failure(s)\n", Failures);
   return Failures;
