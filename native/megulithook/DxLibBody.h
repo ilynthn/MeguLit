@@ -13,6 +13,7 @@ namespace DxLibBody {
 static SRWLOCK Lock = SRWLOCK_INIT;
 static BodyPage::Page Page("dxlib", BodyStream::Speak); static DxTextLane::Lane Lane(Page);
 static volatile LONG Hide = 0; static bool Installed = false; static volatile LONG Named = 0;
+static std::map<unsigned, DxText::Later> Kept; static unsigned Serial = 0; static DWORD Drawer = 0; // held calls by the piece's id; the thread the game draws on
 static HWND Window = nullptr; static bool Odd = false;
 template <class F> static int Alone(F f) { AcquireSRWLockExclusive(&Lock); int r = 0; __try { r = f(); } __except (EXCEPTION_EXECUTE_HANDLER) {} ReleaseSRWLockExclusive(&Lock); return r; }
 
@@ -28,12 +29,22 @@ static bool OnScreen(int width, int height) {
   const double a = (double)width / height, b = (double)r.right / r.bottom; return a / b < 1.03 && b / a < 1.03;
 }
 static bool TakePiece(const DxText::Piece &p) {
-  DxTextLane::Piece q{p.font, p.x, p.y, p.size, p.rgb, p.width, p.height, false, DxText::Cells(p)};
+  DxTextLane::Piece q{p.font, p.x, p.y, p.size, p.rgb, p.width, p.height, false, DxText::Cells(p), ++Serial}; Drawer = GetCurrentThreadId();
   for (const DxText::Char &c : p.chars) q.odd |= c.odd;
-  return Lane.draw(q, Hide && host_connected && OnScreen(p.width, p.height), GetTickCount());
+  const bool taken = Lane.draw(q, Hide && host_connected && OnScreen(p.width, p.height), GetTickCount());
+  if (taken && !Lane.known) Kept[q.id] = DxText::Keep(p);
+  return taken;
 }
 static bool Take(const DxText::Piece &p) { return Alone([&] { return (int)TakePiece(p); }) != 0; }
-static void OnFrame() { Alone([] { if (!Lane.now.empty() || Lane.known) Lane.settle(Hide && host_connected, GetTickCount()); return 0; }); }
+static void OnFrame() {
+  if (GetCurrentThreadId() != Drawer) return;
+  Alone([] {
+    if (!Lane.now.empty() || Lane.known || !Lane.held.empty()) Lane.settle(Hide && host_connected, GetTickCount());
+    for (const DxTextLane::Piece &p : Lane.lost) { const auto k = Kept.find(p.id); if (k != Kept.end()) DxText::Draw(k->second); }
+    Lane.lost.clear(); if (Lane.held.empty()) Kept.clear();
+    return 0;
+  });
+}
 
 static bool Locate() {
   const CodePattern::Image m = CodePattern::Loaded(); unsigned say;

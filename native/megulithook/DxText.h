@@ -14,7 +14,8 @@
 #include "EngineBodyRows.h"
 namespace DxText {
 struct Char { std::string text; std::string raw; long x, w; int row; bool odd; }; // odd: no letter the reader has
-struct Piece { DWORD font; long x, y, size; unsigned rgb; int width, height; std::vector<Char> chars; long line; };
+struct Call { DWORD *regs, *args; const BYTE *xmm3; }; // regs as pushad left them: edi esi ebp esp ebx edx ecx eax
+struct Piece { DWORD font; long x, y, size; unsigned rgb; int width, height; std::vector<Char> chars; long line; const Call *call; };
 static DxTextSig::Hit Hit; static void *Original = nullptr;
 static bool (*Take)(const Piece &) = nullptr;   // true: this call draws nothing
 
@@ -47,7 +48,6 @@ static __declspec(naked) int __cdecl Invoke(const DWORD *, int, DWORD, DWORD, co
     ret
   }
 }
-struct Call { DWORD *regs, *args; const BYTE *xmm3; }; // regs as pushad left them: edi esi ebp esp ebx edx ecx eax
 static bool Measure(const Call &c, const std::string &raw, SIZE *size) {
   const DxTextSig::Abi &a = *Hit.abi; const int n = (int)a.clean / 4; DWORD args[40]; wchar_t text[512];
   if (raw.size() + 2 > sizeof text) return false;
@@ -101,7 +101,7 @@ static bool Read(const Call &c, Piece *p) {
 static bool SeenIn(const Call &c) {
   const DxTextSig::Abi &a = *Hit.abi; DWORD *flag = a.regs ? &c.regs[6] : &c.args[a.flag];
   if (!*flag || !Take) return false;
-  Piece p; if (!Read(c, &p) || !Take(p)) return false;
+  Piece p; p.call = &c; if (!Read(c, &p) || !Take(p)) return false;
   *flag = 0; return true;
 }
 static void __cdecl Seen(DWORD *regs, const BYTE *fx) { __try { SeenIn({regs, regs + 10, fx + 208}); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
@@ -127,6 +127,20 @@ static __declspec(naked) void Gate() {
     popfd
     jmp dword ptr [Original]
   }
+}
+// a call kept to be made later after all, on the game's own thread
+struct Later { DWORD args[40]; DWORD ecx, edx; BYTE xmm3[16]; std::string raw; RECT clip; };
+static Later Keep(const Piece &p) {
+  Later l; memcpy(l.args, p.call->args, Hit.abi->clean); l.ecx = p.call->regs[6]; l.edx = p.call->regs[5]; memcpy(l.xmm3, p.call->xmm3, 16);
+  for (const Char &c : p.chars) l.raw += c.raw;
+  l.clip = *(const RECT *)(uintptr_t)l.args[Hit.abi->clip]; return l;
+}
+static void Draw(Later &l) {
+  const DxTextSig::Abi &a = *Hit.abi; wchar_t text[512] = {}; SIZE size; if (l.raw.size() + 2 > sizeof text) return;
+  memcpy(text, l.raw.data(), l.raw.size());
+  l.args[a.str] = (DWORD)(uintptr_t)text; l.args[a.len] = (DWORD)(l.raw.size() / (a.wide ? 2 : 1)); l.args[a.clip] = (DWORD)(uintptr_t)&l.clip;
+  if (l.args[a.size]) l.args[a.size] = (DWORD)(uintptr_t)&size;
+  Invoke(l.args, (int)a.clean / 4, l.ecx, l.edx, l.xmm3);
 }
 // where the characters of a piece stand on the canvas
 static std::vector<EngineBody::Cell> Cells(const Piece &p) {

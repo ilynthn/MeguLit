@@ -558,4 +558,45 @@ struct RasterVerdict
   }
   bool Rerasterises(bool cached) const { return !cached && chances >= 10 && hits * 10 >= chances * 9; }
 };
+// Would blanking glyphs hide this game's lines, seen while the game draws them itself (WATCH: nothing is blanked). A glyph blanked
+// for an engine that keeps its bitmaps stays blank in every later line, also in one the game is to show again: it cannot be tried
+// first and taken back. Per finished line in which something was rasterised: its characters no earlier line had (fresh), those of
+// them the engine did not rasterise after the line was known (late: they were drawn before, blanking would miss them), the
+// characters earlier lines had (repeat) and those of them not rasterised again (kept: the engine shows the bitmap it has).
+struct RasterWatch
+{
+  std::set<wchar_t> seen, asked;
+  std::wstring line;
+  long seq = 0;
+  void Asked(wchar_t c) { if (c && !Blank(c)) asked.insert(c); }
+  // the next line; the report of the finished one, empty when it says nothing
+  std::string Next(const std::wstring &text)
+  {
+    std::wstring next = Squeeze(text);
+    if (next == line)
+      return "";
+    std::string out;
+    if (!line.empty())
+    {
+      int fresh = 0, late = 0, repeat = 0, kept = 0;
+      for (wchar_t c : std::set<wchar_t>(line.begin(), line.end()))
+      {
+        bool drawn = asked.count(c) != 0;
+        if (seen.count(c))
+          repeat++, kept += !drawn;
+        else
+          fresh++, late += !drawn;
+      }
+      if (!asked.empty())
+        out = "ToMe_GLYPHHIDE watch seq=" + std::to_string(seq) + " fresh=" + std::to_string(fresh) + " late=" + std::to_string(late) + " repeat=" + std::to_string(repeat) + " kept=" + std::to_string(kept);
+      seen.insert(line.begin(), line.end());
+      if (seen.size() > 8192)
+        seen.clear();
+    }
+    line = next;
+    asked.clear();
+    seq++;
+    return out;
+  }
+};
 } // namespace GlyphHide

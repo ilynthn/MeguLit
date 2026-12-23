@@ -323,7 +323,7 @@
     .megulit-cn-dialog [data-gal-line-spacing-default] { color:var(--theme-textSecondary,#aaa); font-size:10px; }
     .megulit-cn-dialog [data-gal-line-spacing-reset] { min-width:22px!important; min-height:22px!important; padding:0 4px!important; margin:0!important; font-size:13px; line-height:1; }
     .megulit-cn-dialog [data-gal-line-spacing-reset][hidden] { display:none!important; }
-    body.megulit-game-style .sentence-text,body.megulit-gal-bound .sentence-text { font-family:var(--megulit-gal-jp-font)!important; }
+    body.megulit-game-style .sentence-text,body.megulit-gal-bound .sentence-text { font-family:var(--megulit-gal-jp-font)!important; transform:var(--megulit-gal-jp-outlines,none); }
     body.megulit-game-style .megulit-cn-output,body.megulit-gal-bound .megulit-cn-output { font-family:var(--megulit-gal-cn-font)!important; }
     .sentence-text .megulit-ruby-base[data-megulit-reading]::before { font-family:var(--megulit-ruby-font,"Meiryo",sans-serif)!important; font-synthesis:none; text-rendering:optimizeLegibility; -webkit-font-smoothing:antialiased; font-weight:400!important; }
   `;
@@ -838,6 +838,10 @@
     root.setProperty('--megulit-gal-read-gradient',readPaint.gradient);root.setProperty('--megulit-gal-read-fill',readPaint.fill);
     root.setProperty('--megulit-gal-shadow', appearance.shadowFor(preferences.textColor, preferences.shadow));
     root.setProperty('--megulit-gal-jp-font',appearance.japaneseFonts[preferences.japaneseFont]||(/^engine:/.test(preferences.japaneseFont||'')?(/ゴシック|gothic|sans|meiryo|メイリオ/i.test(preferences.japaneseFont)?'"'+preferences.japaneseFont.slice(7)+'","MS Gothic","ＭＳ ゴシック",sans-serif':'"'+preferences.japaneseFont.slice(7)+'","MS Mincho","ＭＳ 明朝",serif'):appearance.japaneseFonts[appearance.defaults.japaneseFont]));
+    /* 2026-12-24 MS Gothic and MS Mincho carry a hand-made bitmap for every size up to 22 px, one pixel wide; the browser takes it, the games
+       draw the outlines. A skew of a thousandth (half a pixel over a whole screen) is enough for the browser to draw the outlines too;
+       from 23 px on it changes nothing */
+    root.setProperty('--megulit-gal-jp-outlines',/"(?:MS|ＭＳ)[ 　]/.test(root.getPropertyValue('--megulit-gal-jp-font'))?'matrix(1,0,.001,1,0,0)':'none');
     root.setProperty('--megulit-gal-cn-font',appearance.chineseFonts[preferences.chineseFont]);
     root.setProperty('--megulit-ruby-font',appearance.japaneseFonts[preferences.rubyFont]|| (preferences.rubyFont==='round'?'Meiryo,\"Yu Gothic UI\",sans-serif':preferences.rubyFont==='inherit'?appearance.japaneseFonts[preferences.japaneseFont]:appearance.japaneseFonts[preferences.rubyFont==='mincho'?'originalMincho':'originalGothic']));
     document.body.classList.toggle('megulit-game-style', preferences.interfaceMode==='translation' && preferences.style !== 'custom');

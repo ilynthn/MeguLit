@@ -36,7 +36,7 @@ const DOMAINS={
  'source.labelRecheck':{bool:true,layer:'game'},
  'source.joinWraps':{bool:true,layer:'game'},
  'source.drawnOnly':{bool:true,layer:'game'},
- 'placement.insideClient':{bool:true,layer:'game'},
+ 'placement.insideClient':{bool:true,layer:'game'},'placement.translationAboveFirst':{bool:true,layer:'game'},
  'placement.webPageBottom':{bool:true,layer:'game'},
  'page.rowContinues':{bool:true,layer:'game'},
  'page.newestWaits':{bool:true,layer:'game'},

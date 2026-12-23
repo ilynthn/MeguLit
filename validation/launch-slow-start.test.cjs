@@ -59,6 +59,19 @@ test('a quick start works as before',async t=>{
  assert.equal((await f.go()).action,'launched');assert.ok(f.clock()<5000);
 });
 
+/* 2026-12-24, a 32-bit Light.vn game with 日文区域 on: Light.exe starts Dlls\\Light-I2.exe, the game, and ends. The helper ended with
+   code 0 after 3 s, nothing but Light.exe was looked for, and the start failed while the game was opening. */
+for(const [name,seenAt] of [['seen by MeguLit',2500],['gone between two looks',Infinity]])test('a program that starts the real one is followed with 日文区域 on too ('+name+')',async t=>{
+ const f=replay(t,{helper:[3300,0],game:()=>[]}),engine=path.join(f.dir,'Dlls','Light-I2.exe');fs.mkdirSync(path.dirname(engine));fs.writeFileSync(engine,'x');
+ const base=Date.now(),processes=require('../services/game-process.cjs'),list=processes.processList;t.after(()=>{processes.processList=list;});
+ const table=()=>{const ms=f.clock();return [...(ms>=seenAt&&ms<3000?[{pid:700,ppid:6336,started:base+2400,image:f.exe}]:[]),...(ms>=2900?[{pid:701,ppid:700,started:base+2900,image:engine,visible:ms>=9000}]:[])];};
+ const rows=async exe=>{t.mock.timers.tick(550);return table().filter(p=>p.image===exe).map(p=>({pid:p.pid,visible:!!p.visible,started:String(p.started)}));};
+ f.runtime.library().locale.processes=rows;f.mock('services/game-process','gameProcesses',(_root,exe)=>rows(exe));processes.processList=async()=>table();
+ const kept=f.mock('core/game-handoff','remember',()=>{});
+ assert.equal((await f.go()).action,'launched');assert.deepEqual(f.runtime.bound,[701]);assert.equal(f.started.length,1);
+ assert.deepEqual(kept.mock.calls[0].arguments.slice(1),[engine,f.exe],'it stays the work on record');
+});
+
 test('the start fails once the game has ended',async t=>{
  const f=replay(t,{helper:[14000,0],game:ms=>ms>=13170&&ms<30000?seen(false):[]});
  await assert.rejects(f.go(),/GAME_PROCESS_EXITED/);
