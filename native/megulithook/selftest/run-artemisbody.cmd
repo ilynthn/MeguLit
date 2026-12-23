@@ -8,10 +8,21 @@ if not defined MEGULIT_VS (
   exit /b 1
 )
 set "OUT=%TEMP%\megulit-artemisbody"
-for %%A in (x86 x64) do (
-  if not exist "%OUT%\%%A" mkdir "%OUT%\%%A"
-  cmd /c "call "%MEGULIT_VS%" -arch=%%A -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHa /std:c++17 /utf-8 artemisbody.cpp /Fe:"%OUT%\%%A\artemisbody.exe" /Fo"%OUT%\%%A\\" /link user32.lib" || exit /b 1
-  "%OUT%\%%A\artemisbody.exe" || exit /b 1
-)
-cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 artemistags.cpp /Fe:"%OUT%\x86\artemistags.exe" /Fo"%OUT%\x86\\"" || exit /b 1
-"%OUT%\x86\artemistags.exe" || exit /b 1
+call :run x86 artemisbody /EHa
+if errorlevel 1 exit /b 1
+call :run x64 artemisbody /EHa
+if errorlevel 1 exit /b 1
+call :run x86 artemistags /EHsc
+if errorlevel 1 exit /b 1
+exit /b 0
+
+:run
+setlocal
+if not exist "%OUT%\%1" mkdir "%OUT%\%1"
+if exist "%OUT%\%1\%2.exe" del "%OUT%\%1\%2.exe"
+call "%MEGULIT_VS%" -arch=%1 -host_arch=x64 -no_logo
+cl /nologo /O2 %3 /std:c++17 /utf-8 %2.cpp /Fe:"%OUT%\%1\%2.exe" /Fo"%OUT%\%1\\" /link user32.lib
+if errorlevel 1 exit /b 1
+"%OUT%\%1\%2.exe"
+if errorlevel 1 exit /b 1
+exit /b 0

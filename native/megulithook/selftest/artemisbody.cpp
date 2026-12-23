@@ -29,7 +29,7 @@ static void __fastcall Engine(uintptr_t, uintptr_t, uintptr_t tag, int quiet)
   if (attrs.count("alpha")) layers[id] = attrs["alpha"];
   if (!(char)quiet) recorded++;
 }
-static void Lyprop(const char *id, const char *alpha)
+static void GameSets(const char *id, const char *alpha)
 {
   GameTag tag = {}; tag.attrs["id"] = id; tag.attrs["alpha"] = alpha;
   ArtemisBody::Prop(1, (uintptr_t)&tag);
@@ -58,7 +58,7 @@ int main()
   using namespace ArtemisBody;
   Window = CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 1, 1, HWND_MESSAGE, nullptr, nullptr, nullptr);
   ArtemisBody::Lyprop = (Handler)(void *)&Engine;
-  Lyprop("900.1", "255");
+  GameSets("900.1", "255");
   Check(!Piece("900.1", Blanks) && layers["900.1"] == "255", "not asked for: the blanks are written as before");
   Asked = true;
   Check(!Piece("900.1", Blanks), "asked for, but the thread was never seen to take our message: the blanks are written");
@@ -69,7 +69,7 @@ int main()
   Check(layers["900.1"] == "255", "Alt+H, or MeguLit gone: the sentence on screen is drawn again, with no new line");
   on = true; Frames();
   Check(layers["900.1"] == "0", "Alt+H back: hidden again");
-  Lyprop("900.1", "128"); Frames();
+  GameSets("900.1", "128"); Frames();
   Check(layers["900.1"] == "0", "the game sets its own alpha: hidden again in the next frame");
   on = false; Frames();
   Check(layers["900.1"] == "128", "what the game set is what it gets back");
