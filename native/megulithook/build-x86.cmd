@@ -33,7 +33,7 @@ copy /y "%~dp0..\shared\MeguLitSafeUnhook.h" "%MEGULIT_HOOK_TREE%\src\src\Native
 rem the crash witness (native\shared\MeguLitCrashWitness.h), armed by main.cc
 copy /y "%~dp0..\shared\MeguLitCrashWitness.h" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\MeguLitCrashWitness.h" >nul || exit /b 1
 rem the changed engine files go to engine32 (copied by hand before; the YU-RIS in-place marks need Yuris.cpp built)
-for %%F in (Artemis.cpp ArtemisTags.h BGI.cpp Ciel.cpp Reallive.cpp RealliveDraw.h RealliveDrawSig.h RealliveRows.h Siglus.cpp SiglusDraw.h SiglusDrawSig.h Yuris.cpp YurisDraw.h YurisDrawSig.h YurisMessage.h YurisMessageSig.h YurisMessageHide.h YurisNamePlate.h YurisBacklog.h YurisLogRows.h YurisChoices.h Pal.cpp ToMeIslandDraw.h ToMeIslandFlow.h ToMeTextPos.h MeguLitSg.cpp EuphoriaHD474Draw.h EuphoriaDrawFlow.h CatSystem.cpp CS2Draw.h CS2DrawSig.h BgiDraw.h BgiDrawSig.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engine32\%%F" >nul || exit /b 1
+for %%F in (Artemis.cpp ArtemisTags.h BGI.cpp Ciel.cpp Reallive.cpp RealliveDraw.h RealliveDrawSig.h RealliveRows.h Siglus.cpp SiglusDraw.h SiglusDrawSig.h Yuris.cpp YurisDraw.h YurisDrawSig.h YurisMessage.h YurisMessageSig.h YurisMessageHide.h YurisNamePlate.h YurisBacklog.h YurisLogRows.h YurisChoices.h Pal.cpp ToMeIslandDraw.h ToMeIslandFlow.h ToMeTextPos.h MeguLitSg.cpp EuphoriaHD474Draw.h EuphoriaDrawFlow.h CatSystem.cpp CS2Draw.h CS2DrawSig.h BgiDraw.h BgiDrawSig.h BgiBody.h BgiBodySig.h EngineBodyControl.h MajiroBody.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engine32\%%F" >nul || exit /b 1
 rem old Majiro message blanking (MajiroMessage.h) next to the upstream-derived Majiro engine file
 for %%F in (Majiro.cpp MajiroMessage.h MajiroMessageSig.h MajiroRows.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engine32\%%F" >nul || exit /b 1
 rem CMVS script-command roles (CmvsMessage.h) next to the upstream-derived CMVS engine file
@@ -48,7 +48,7 @@ for %%F in (IgaText.h IgaTextPin.h IgaTextSig.h) do copy /y "%~dp0%%F" "%MEGULIT
 for %%F in (DanganronpaPc.h DanganronpaPcSig.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\%%F" >nul || exit /b 1
 copy /y "%~dp0DanganronpaDraw.h" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\DanganronpaDraw.h" >nul || exit /b 1
 rem engine-draw MAGES (MagesDraw.h, MagesDrawSig.h) next to MeguLitEngines.h, whose STEINS;GATE adapter arms it
-for %%F in (MagesDraw.h MagesDrawSig.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\%%F" >nul || exit /b 1
+for %%F in (MagesDraw.h MagesDrawSig.h EngineBodyControl.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\%%F" >nul || exit /b 1
 copy /y "%~dp0..\mages\readString.cpp" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engine32\MeguLitSg_readString.inc" >nul || exit /b 1
 copy /y "%~dp0..\mages\mages.cpp" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engine32\MeguLitSg_mages.inc" >nul || exit /b 1
 copy /y "%~dp0..\mages\sgBlank.h" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engines\mages\sgBlank.h" >nul || exit /b 1
@@ -58,7 +58,7 @@ for %%F in (hde32.h pstdint.h) do copy /y "%~dp0..\shared\minhook\src\hde\%%F" "
 rem the upstream MAGES engine (5pb games: CHAOS;CHILD, STEINS;GATE 0, ...) with the same instruction-aligned register scan
 copy /y "%~dp0MagesEngine.cpp" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engines\mages\mages.cpp" >nul || exit /b 1
 rem engine-draw MAGES (MagesDraw.h) next to the upstream MAGES engine that arms it
-for %%F in (MagesDraw.h MagesDrawSig.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engines\mages\%%F" >nul || exit /b 1
+for %%F in (MagesDraw.h MagesDrawSig.h EngineBodyControl.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engines\mages\%%F" >nul || exit /b 1
 rem engine-draw Unity IL2CPP: LunaHook's Unity engine with the text setters observed (UnityEngine.cpp) and its roles reader
 copy /y "%~dp0UnityEngine.cpp" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engines\unity\unity.cpp" >nul || exit /b 1
 for %%F in (Il2cppDraw.h Il2cppDrawRoles.h Il2cppUiHide.h UnityRoles.h UnityChoiceText.h UtageRead.h UnityTextSetters.h NaninovelChoices.h NaninovelChoiceGeometry.h NaninovelCatalogGeometry.h NaninovelBacklogGeometry.h HigurashiTmp.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engines\unity\%%F" >nul || exit /b 1

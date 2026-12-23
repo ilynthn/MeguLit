@@ -193,6 +193,7 @@ const settingNames = {
  "draw.renpyBacklog":"Ren'Py 阅读层原位显示回想",
  'draw.embedAll':'名字、选项、回想也不显示游戏原文（阅读层原位画）',
  'draw.sourceHide':'引擎画字处按角色隐藏原文',
+ 'draw.engineBody':'引擎上报隐藏正文的位置，阅读层原位显示',
  'draw.sourceHideProbe':'只读文本流由引擎画字处隐藏并回报',
  'draw.engineTable':'引擎绘制参数',
  'draw.viaRoles':'按调用链识别文字角色',
@@ -239,6 +240,7 @@ export const foreignNames = {
  'placement.insideClient':['Keep long lines inside the game window and scroll them in place','長い文はゲーム画面内に収め、その場でスクロールする'],
  'placement.calibrateThenHide':['Leave the first lines visible to measure the text layout, then hide the original and draw in its place','最初の数文は原文のまま表示して文字位置を測り、合ってから原文を隠して同じ位置に描く'],
  'page.lineWithoutWait':['Place a question that goes straight into its options','クリック待ちなしで選択肢が続く質問文も元の位置に表示する'],
+ 'draw.engineBody':['The engine reports where its hidden dialogue goes; the reader draws it there','エンジンが隠した台詞の位置を知らせ、その場所に描く'],
  'draw.rpgmUiSize':['RPG Maker: draw names and options at the game\'s own text size','RPG ツクールの名前と選択肢をゲームの文字サイズで描く'],
 };
 /* null: this key has no name here */

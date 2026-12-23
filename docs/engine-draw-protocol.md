@@ -23,6 +23,24 @@ ToMe_CHARS engine=<e> line=N hidden=0|1 sw=W sh=H vx= vy= vw= vh= n=K rects=x,y,
 
 **UI 快照**：同一组 UI 项（组 = `role` + `id` 里 `:` 前的部分，没有 `:` 就只按 `role`）一次一起报，共用一个 `line` 号；更大的 `line` 号替换这一组旧的项；空快照（`text=` 为空、`box=0,0,0,0`、`id=<组>:`）清空这一组。KiriKiri：`L<层>:<link>` 是选项、`B<n>` 是按钮
 
+## 没校准过的游戏：引擎藏正文并报位置（`draw.engineBody`，2026-12-23）
+
+Siglus、BGI、旧版 Majiro、MAGES 的引擎文件在 `uncalibrated` 块里打开 `draw.sourceHide`（正文位）和 `draw.engineBody`。控制文件第一行多出 `srcHide=<位> body=1`，只在 MeguLit 正在隐藏原文时写。引擎一侧把正文画成看不见的，同时说每个字在游戏画面的哪里；`core/engine-body.cjs` 把一句（到点击等待为止）拼成一条 `ToMe_CHARS hidden=1`，引擎清页时同一行再报一次空的。一页有几段时几句同时留在页上。
+
+BGI 和 Majiro 用同一种记录（一条不超过 500 字节，长句分几条）：
+
+```
+ToMe_DRAWRUN engine=<bgi|majiro> ruby=<句号> at=<第几个字> n=<字数> text=<读音>
+ToMe_DRAWRUN engine=<bgi|majiro> body=<句号> at=<这条之前已报的字数> canvas=<宽>,<高> size=<字高> color=<aarrggbb> pen=<x,y,宽;…> text=<一字一个 pen>
+ToMe_DRAWRUN engine=<bgi|majiro> cleared=<句号>
+```
+
+引擎一侧认出这一版的排版函数后说一声 `ToMe_DRAWRUN engine=<引擎> ready`，每次连上桥说一次（`native/megulithook/EngineBodyControl.h` 的 `Ready`；任何引擎都用这一行，HookBridge 原样转发）。内核收到后（`HookNative.layoutNotNeeded`）在这一局的配置上再叠引擎文件的 `uncalibratedReady` 块：不先看游戏自己的画面（`hide.preflight:false`）、不试藏一句（`hide.glyphTrial:false`）、认定字已经由引擎藏好（`hide.drawsHidden:true`）。没说 `ready` 的版本没有这一层，和别的游戏一样先看、先校准再藏。Siglus 还要读到画面尺寸，MAGES 还要字码表和文本流核对过，才算数。
+
+`at` 接不上前一条时，这一句停在断开之前，读音不会错位。Siglus 用原有的 run / origin / clear 记录（多了 `msg=<第几次排版>`），MAGES 用原有的对话页记录（多了 `hid=1`）。
+
+只藏报得出来的：构建认不出来、画面尺寸读不到时，引擎一侧什么都不藏；MeguLit 断开（正常退出或崩溃）后也不藏，控制文件还在也一样。BGI 和 Majiro 的一句里有阅读层画不出的字（外字、坏码）、或长得报不完时，整句留给游戏画；Siglus 和 MAGES 只把那个字留给游戏画，阅读层在原处空一格（MAGES 哪些字码没有对应文字写在控制文件的 `unread=<范围>`）。MAGES 的页上有没报过的字时整页留给游戏。选项、名字、回想、菜单不走这条路。有种子的游戏不进这一层。
+
 ## 角色怎么用（阅读层）
 
 | role | 替换 | 阅读层做什么 |

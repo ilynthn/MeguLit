@@ -10,6 +10,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const root=path.join(__dirname,'..'),read=p=>fs.readFileSync(path.join(root,p),'utf8');
 const Profiles=require('../core/profiles/index.cjs'),ED=require('../core/engine-draw.cjs'),{HookNative}=require('../core/hook-native.cjs');
+const {seededFor}=require('./helpers/kirikiri-seeded.cjs');
 const SAYA='d3c47ed8b085fbfb51390d37a0a3f5a476364d13de7a852c20aee0ec4b81c8a1';/* The Seed/nitropak/saya-no-uta-jp/versions */
 
 test('沙耶の唄 asks its engine layer to leave the dialogue undrawn; the kernel default stays off',()=>{
@@ -23,7 +24,7 @@ test('沙耶の唄 asks its engine layer to leave the dialogue undrawn; the kern
   assert.equal(p.draw.sourceHide,0);
   assert.doesNotMatch(ED.krkrControlText(ED.settings(p)),/ srcHide=1\b/);
  }
- for(const engine of ['siglus','reallive','kirikiri','nscripter'])assert.equal(Profiles.profileFor({engine}).draw.sourceHide,0,engine);
+ for(const engine of ['siglus','reallive','kirikiri','nscripter'])assert.equal(seededFor(engine).draw.sourceHide,0,engine);
 });
 
 test('the mask reaches the game only while MeguLit hides the game text',()=>{

@@ -1950,15 +1950,21 @@ bool Siglus::attach_function()
   }
   bool b1 = InsertSiglusHook();
   bool b2 = InsertSiglusHookZ();
+  bool lines = false;
   bool ok = [&]()
   {
     auto b = false;
     for (auto hp : hps)
-      b |= NewHook(hp, hp.name);
+    {
+      if (!NewHook(hp, hp.name))
+        continue;
+      b = true;
+      lines |= ScenarioHook::Private::type_ == ScenarioHook::Private::Type2 && !strcmp(hp.name, "EmbedSiglus");
+    }
     return b;
   }() || b1 ||
          b2 || h3();
   if (ok)
-    SiglusDraw::Arm(processStartAddress);
+    SiglusDraw::Arm(processStartAddress, lines);
   return ok;
 }

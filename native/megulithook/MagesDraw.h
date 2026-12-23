@@ -28,7 +28,10 @@
 // The kernel side (tools/engine-sigs/mages-draw.cjs parse + PageTracker) decodes the codes and assembles the pages.
 // Opt-in: nothing is hooked until MeguLit's control file %TEMP%\MeguLit\draw\<pid>.txt says roles=1 (draw.roles of this
 // game's diff); when the version layer has this exe's address table (draw.engineTable, a "#table mages ..." line) it must
-// agree with the signature or nothing is hooked. Every hook calls the game's own function and changes nothing it sees.
+// agree with the signature or nothing is hooked. Every hook calls the game's own function and changes nothing it sees, except:
+// while the control file also asks for the hidden dialogue (srcHide with the line bit, body=1: draw.engineBody), drawDialogue's
+// glyphs of a dialogue page are drawn with opacity 0 (its ev=add says hid=1). The speaker's characters keep their opacity, and
+// the choice pages, menus, the phone and the backlog are never touched. A page is hidden from its first commit or not at all.
 #pragma once
 #ifdef _WIN64
 // This dialogue-page implementation covers the five x86 fixtures only; MAGES64 draw signatures are not implemented
@@ -41,6 +44,7 @@ namespace MagesDraw { inline void Arm(uintptr_t) {} }
 #include <string>
 #include "MinHook.h"
 #include "MagesDrawSig.h"
+#include "EngineBodyControl.h"
 #pragma comment(lib, "user32.lib") // the game window's client size (ev=view)
 namespace MagesDraw {
 static const int MaxPages = 10, SelPage = 7, SysSelPage = 5;
@@ -56,6 +60,26 @@ static LONG Ticket(){return InterlockedCompareExchange(&Permission,0,0);}
 static bool Allowed(LONG ticket){return (ticket&1)&&Ticket()==ticket;}
 static void ResetPending();
 static unsigned Seq[MaxPages] = {}; static bool Shown[MaxPages] = {};
+static volatile LONG HideBody = 0; static bool HiddenPage[MaxPages] = {}; static int DrawingPage = -1;
+// what stays the game's on a hidden page: the speaker, and the characters the game's list has no letter for (unread=, core/mages-draw.cjs)
+struct KeptBox { int x, y, w, h; }; static KeptBox Kept[MaxPages][200]; static int KeptCount[MaxPages] = {};
+static int Reported[MaxPages] = {};                      // the characters of the page the records gave; the page has more = it is not hidden
+static struct { int lo, hi; } Unread[32]; static int UnreadCount = 0;
+static bool ReadUnread(const std::string &line) {        // " unread=100-126,268,2880- " -> the ranges; false = not all of them
+  UnreadCount = 0; size_t at = line.find(" unread="); if (at == std::string::npos) return true;
+  for (at += 8; at < line.size() && line[at] != ' ';) {
+    if (UnreadCount == 32) return false;
+    int v[2] = {0, 0}, n = 0; const size_t was = at;
+    while (line[at] >= '0' && line[at] <= '9' && at - was < 5) v[0] = v[0] * 10 + (line[at++] - '0');
+    if (at == was) return false;
+    v[1] = v[0];
+    if (line[at] == '-') { for (at++, v[1] = 0; line[at] >= '0' && line[at] <= '9' && n < 5; n++) v[1] = v[1] * 10 + (line[at++] - '0'); if (!n) v[1] = 0x7fff; }
+    Unread[UnreadCount].lo = v[0]; Unread[UnreadCount++].hi = v[1];
+    if (line[at] == ',') at++; else if (line[at] != ' ') return false;
+  }
+  return true;
+}
+static bool CannotRead(int code) { for (int i = 0; i < UnreadCount; i++) if (code >= Unread[i].lo && code <= Unread[i].hi) return true; return false; }
 static uintptr_t Backbuffer = 0; // u16 width, u16 at +4 height (0 = not found: the kernel takes the client size)
 static HWND GameWindow = nullptr; static int ViewSent[4] = {-1, -1, -1, -1};
 static BOOL CALLBACK FindWindowOfProcess(HWND h, LPARAM out) {
@@ -116,12 +140,23 @@ static bool ReadAdded(int page,const ReturnFrame &frame) {
 }
 static void OnCommitLeave(const ReturnFrame &frame) {
   LONG ticket=frame.ticket;int page=frame.page;if(!Allowed(ticket)||page<0||!ReadAdded(page,frame))return;
-  if (Add.from == 0) { Seq[page]++; Shown[page] = false; }
+  if (Add.from == 0) { Seq[page]++; Shown[page] = false; HiddenPage[page] = HideBody && page < SysSelPage; KeptCount[page] = 0; }
+  { bool name = false; int j = 0; // the speaker's characters stand between the 0x8001 and 0x8002 markers
+    for (int i = 0; i < Add.nCodes; i++) {
+      if (Add.codes[i] & 0x8000) { if (Add.codes[i] == 0x8001) name = true; else if (Add.codes[i] == 0x8002) name = false; continue; }
+      if ((name || CannotRead(Add.codes[i])) && j < Add.to - Add.from) {
+        if (KeptCount[page] == 200) HiddenPage[page] = false;
+        else Kept[page][KeptCount[page]++] = {Add.rect[j][0], Add.rect[j][1], Add.rect[j][2], Add.rect[j][3]};
+      }
+      j++;
+    }
+    if (j != Add.to - Add.from || Add.to != PageLength(page)) HiddenPage[page] = false; // not everything of it goes out
+    Reported[page] = Add.to; }
   // codes: the layout's markers and the page's glyph codes in order, 80 a line (MESSAGE_SIZE 500)
   for (int i = 0, line = 0; i < Add.nCodes || (i == 0 && line == 0); line++) {
     if(!Allowed(ticket))return;
     std::string codes; for (int k = 0; k < 80 && i < Add.nCodes; k++, i++) { char h[8]; snprintf(h, sizeof h, "%04x", Add.codes[i]); codes += h; }
-    if (!line) Msg::Log("ToMe_DRAWRUN engine=mages ev=add page=%d seq=%u role=%s from=%d n=%d scale=%.3g codes=%s", page, Seq[page], RoleOf(page), Add.from, Add.to - Add.from, Add.scale, codes.c_str());
+    if (!line) Msg::Log("ToMe_DRAWRUN engine=mages ev=add page=%d seq=%u role=%s from=%d n=%d scale=%.3g%s codes=%s", page, Seq[page], RoleOf(page), Add.from, Add.to - Add.from, Add.scale, HiddenPage[page] ? " hid=1" : "", codes.c_str());
     else Msg::Log("ToMe_DRAWRUN engine=mages ev=more page=%d seq=%u codes=%s", page, Seq[page], codes.c_str());
     if(!Allowed(ticket))return;
     if (!Add.nCodes) break;
@@ -205,8 +240,15 @@ static void ObservePre(int kind,const std::uint32_t *esp){
  LONG ticket=Ticket();if(!(ticket&1)||InObserver)return;InObserver=true;
  __try{PreLocked(kind,esp,ticket);}__finally{InObserver=false;}
 }
-static void __cdecl OnDialogue(const std::uint32_t *esp){ObservePre(1,esp);}
-static void __cdecl OnGlyph(const std::uint32_t *esp){ObservePre(2,esp);}
+static void __cdecl OnDialogue(const std::uint32_t *esp){DrawingPage=(int)esp[2];ObservePre(1,esp);}
+// one glyph drawDialogue puts on the screen (its outline too): the dialogue of a hidden page gets opacity 0
+static bool Undrawn(const std::uint32_t *esp){
+ const int page=DrawingPage;if(!HideBody||page<0||page>=MaxPages||!HiddenPage[page]||PageLength(page)!=Reported[page]||!InDialogue(esp[0]))return false;
+ const float *to=(const float *)(esp+6);const float x=(to[0]+to[2])/2,y=(to[1]+to[3])/2;
+ for(int i=0;i<KeptCount[page];i++){const KeptBox &n=Kept[page][i];if(x>=n.x&&x<n.x+n.w&&y>=n.y&&y<n.y+n.h)return false;}
+ return true;
+}
+static void __cdecl OnGlyph(std::uint32_t *esp){if(Undrawn(esp))esp[11]=0;ObservePre(2,esp);}
 static void FlushRun(){ObservePre(3,nullptr);}
 // ---- call/return gates: never hold Lock across the original, never pop another frame's return ----
 static bool PrepareSafe(ReturnFrame &f,std::uint32_t *esp,int slot){
@@ -396,14 +438,17 @@ static void RefreshLocked(unsigned __int64 request){
 }
 static void RefreshControl(){
  EnterCriticalSection(&Lock);
- __try{RefreshLocked(++RefreshRequest);}__finally{LeaveCriticalSection(&Lock);}
+ try{std::string line;RefreshLocked(++RefreshRequest);InterlockedExchange(&HideBody,(Ticket()&1)&&EngineBody::Control(&line)&&ReadUnread(line)?1:0);}catch(...){InterlockedExchange(&HideBody,0);}
+ EngineBody::Ready("mages",Installed!=0);
+ LeaveCriticalSection(&Lock);
 }
 static DWORD WINAPI Watch(void *stop){
- for(;;){RefreshControl();if(stop){if(WaitForSingleObject((HANDLE)stop,2000)==WAIT_OBJECT_0)return 0;}else Sleep(2000);}
+ for(;;){RefreshControl();if(stop){if(WaitForSingleObject((HANDLE)stop,2000)==WAIT_OBJECT_0)return 0;}else Sleep(Installed?250:2000);}
 }
 // called from the MAGES engines' attach (the STEINS;GATE adapter and upstream MAGES); never fails the engine. One per
 // process even though two translation units carry this header: the first Arm takes a named per-process mutex.
 static void Arm(uintptr_t imageBase) {
+  EngineBody::Renew();
   if (InterlockedExchange(&Armed, 1)) return;
   wchar_t name[64]; swprintf_s(name, L"Local\\MeguLitMagesDraw-%lu", GetCurrentProcessId());
   HANDLE m = CreateMutexW(nullptr, TRUE, name); if (!m || GetLastError() == ERROR_ALREADY_EXISTS) return;

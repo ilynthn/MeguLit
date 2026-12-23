@@ -77,7 +77,7 @@ test('原生自检的头文件和夹具同步',()=>{
 /* 2026-12-08 转正合并（统筹）：完整 MeguLit 实机没全过之前，引擎层不默认打开，版本差分手动开 */
 const ON={draw:{sourceHide:3,sourceHideProbe:true}};
 test('引擎层默认不开：RealLive 的键都是默认值，所有引擎的 draw 设置与 base 相同',()=>{
- for(const p of [reallive(),Profiles.profileFor({}),Profiles.profileFor({engine:'siglus',exe:'SiglusEngine.exe'}),require('./helpers/kirikiri-seeded.cjs').seeded({exe:'Neutral.exe'})]){
+ for(const p of [reallive(),Profiles.profileFor({}),require('./helpers/kirikiri-seeded.cjs').seededFor('siglus',{exe:'SiglusEngine.exe'}),require('./helpers/kirikiri-seeded.cjs').seeded({exe:'Neutral.exe'})]){
   assert.equal(Profiles.get(p,'draw.sourceHide',null),0);assert.equal(Profiles.get(p,'draw.sourceHideProbe',null),false);
   assert.deepEqual(ED.settings(p),{clear:false,choiceFrames:[],roles:false});
  }
