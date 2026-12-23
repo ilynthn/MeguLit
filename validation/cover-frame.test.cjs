@@ -1207,3 +1207,20 @@ test('a line the game draws itself (a game being calibrated): nothing of the rea
  await host({type:'hookStatus',hookGameDraws:false});
  assert.equal((await seen(page)).lineVisible,true);
 });
+
+test('a calibrated game, line by line as the core sends it: while the game draws a line nothing of ours is seen, the translation neither; the first hidden line stands on its place',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t),send=m=>page.evaluate(m=>window.__host(m),m).then(()=>settle(page)),cn=(jp,zh)=>page.evaluate(([jp,zh])=>window.__megulitChinese.deliverBackfill(jp,zh,'better',{source:'machine',target:'zh'}),[jp,zh]).then(()=>settle(page));
+ await prefs(page,{x:20,y:76,width:60,height:24});
+ const at=()=>page.evaluate(()=>{const show=q=>{const e=document.querySelector('.megulit-hook-reader '+q);return !!e&&e.checkVisibility({visibilityProperty:true,opacityProperty:true});},r=document.querySelector('.megulit-hook-reader .char-token')?.getBoundingClientRect();
+  return {jp:show('.char-token'),cn:show('.megulit-cn-output'),x:r&&Math.round(r.x),y:r&&Math.round(r.y),cls:document.body.className,win:document.querySelector('.megulit-hook-reader').getAttribute('style')};});
+ const drawn='昨日の豪雨が嘘のように晴れ渡り、',hidden='最初の尋問対象は、警備員だった。';
+ await send({type:'textPlaceMode',on:true,game:'test'});
+ await send({type:'hookStatus',hookGameDraws:true});
+ await send({hookSource:drawn,hookSequence:21,hookSourceOrigin:'live',hookActive:true});
+ await send({type:'textPlace',visible:true,text:drawn,hiding:true});await cn(drawn,'昨天的暴雨像假的一样放晴了，');
+ let v=await at();console.log(v);assert.deepEqual([v.jp,v.cn],[false,false],'the original alone');
+ await send({hookSource:hidden,hookSequence:22,hookSourceOrigin:'live',hookActive:true});
+ await send({type:'hookStatus',hookGameDraws:false});
+ await send({type:'textPlace',id:'layout:22',engine:'layout',text:hidden,client:[1280,720],rects:[...hidden].map((c,i)=>[80+i*24,447,24,24])});await cn(hidden,'第一个讯问的对象是警卫。');
+ v=await at();console.log(v);assert.equal(v.jp,true);assert.ok(Math.abs(v.x-80)<=2&&Math.abs(v.y-447)<=8,JSON.stringify(v));
+});

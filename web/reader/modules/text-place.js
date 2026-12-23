@@ -79,7 +79,9 @@
     /* 2026-11-16 (1.4.16 live: the game's own line and MeguLit's 20 px above it while the game was not hidden yet): whenever the game draws its line itself, MeguLit draws only the translation, placed or not */
     'body.megulit-place-game-drawn.megulit-anchored .sentence-window.megulit-hook-reader .sentence-text:not(.megulit-old-line),body.megulit-place-game-drawn.megulit-placed .sentence-window.megulit-hook-reader .sentence-text:not(.megulit-old-line){visibility:hidden!important}',
     'body.megulit-place-game-drawn.megulit-game-line-brief .sentence-window.megulit-hook-reader .sentence-text:not(.megulit-old-line){visibility:hidden!important}',
-    'body.megulit-place-game-drawn .sentence-window.megulit-hook-reader .megulit-cn-row{visibility:visible!important}',
+    /* not while the game's text is learned from its picture (host-surface.css megulit-game-draws): nobody knows yet where that text is,
+       and the translation stood across it (あやかしびと（妖人） trial, 2026-12-24) */
+    'body.megulit-place-game-drawn:not(.megulit-game-draws) .sentence-window.megulit-hook-reader .megulit-cn-row{visibility:visible!important}',
     'body.megulit-place-game-drawn.megulit-game-embedded .sentence-window.megulit-hook-reader .megulit-cn-row{visibility:hidden!important}',
     /* layer 4 page model: older lines of the page (their own .sentence-text, placed like the current one) */
     'body.megulit-cleared-translation .megulit-hook-reader .megulit-cn-row{display:none!important}',

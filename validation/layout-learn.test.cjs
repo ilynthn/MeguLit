@@ -395,3 +395,19 @@ test('the screen locator taking the line for its own does not end the calibratio
   r.game(LINES[1]); const g = r.game(LINES[2]);
   assert.equal(g.hidden, true); assert.equal(g.placed.text, LINES[2]);
 });
+
+test('the indent of a paragraph that is missing from some lines (あやかしびと（妖人） trial): every character still stands where the game draws it, and rows break where the game breaks them', () => {
+  const narration = LINES.filter(l => l[0] !== '「'), r = rig(), whole = l => '　' + l;
+  /* the game draws every paragraph with its indent; the line that comes in has lost it */
+  for (const l of narration) r.game(l, [0, 0], GAME, {...reading(whole(l)), source: l});
+  r.game('そして朝になっても、誰ひとりとして部屋から出てくる者はいなかった。', [0, 0]); /* settles the two lines watched after the hide came on */
+  const next = '彼を含む十数名の警備員は、監視カメラの映像を何度も見返していたが、手がかりは見つからなかった。';
+  for (const text of [next, whole(next)]) {
+    for (let i = 0; i < 2; i++) r.game('問う' + 'かどうか'.repeat(i + 1), [0, 0]);
+    const {placed} = r.game(text), drawn = cellsOf(whole(next)).slice(text === next ? 1 : 0);
+    assert.equal(placed?.text, text, r.traces.join('\n'));
+    placed.rects.forEach((c, i) => assert.ok(Math.abs(c[0] - drawn[i][0]) <= 2 && Math.abs(c[1] - drawn[i][1]) <= 3, [text[i], c, drawn[i]].join(' ')));
+  }
+  /* a spoken line opens at the edge of the box */
+  assert.ok(Math.abs(r.game('「問う」').placed.rects[0][0] - GAME.x0) <= 2);
+});

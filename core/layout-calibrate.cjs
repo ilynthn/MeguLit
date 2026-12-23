@@ -139,6 +139,26 @@ function calibrate(input) {
   return {ok: true, cuts, lines, cells, em, spacing: median(lines.filter(l => l.end - l.start >= 4).map(l => l.spacing)), vertical};
 }
 
+/* The indent of a paragraph. The game writes it as blanks at the start of the text, and the text that comes in has lost them on some
+   lines and kept them on others (あやかしびと（妖人） trial, 2026-12-24: 「昨日の…」 is drawn one character right of its second row,
+   「　飯塚薫が…」 brings the blank along). A line with its blanks, or one that opens with a bracket, starts at the left edge of the
+   box; any other line starts the indent further in. */
+function indentOf(layout, text) { const c = [...String(text || '')][0]; return c === undefined || BLANK.test(c) || START_LATE[c] !== undefined ? 0 : layout && layout.indent || 0; }
+/* {left, indent}: the left edge of the box a fitted line shows. A later row that starts one or two characters left of the first row
+   shows it at once; of one row alone it is told from the lines before */
+function edges(layout, result, text) {
+  const first = result.lines[0], step = result.em + result.spacing, c = [...String(text || '')][0], known = layout && layout.indent || 0;
+  const whole = d => { const n = Math.round(d / step); return (n === 1 || n === 2) && Math.abs(d - n * step) <= 3 ? d : 0; };
+  if (c === undefined) return {left: first.origin, indent: known};
+  const later = result.lines.slice(1).find(l => l.end - l.start >= 4), bare = !BLANK.test(c) && START_LATE[c] === undefined;
+  if (later) { const d = whole(first.origin - later.origin); return d && !BLANK.test(c) ? {left: later.origin, indent: bare ? d : known} : {left: first.origin, indent: known}; }
+  if (!layout) return {left: first.origin, indent: 0};
+  const off = first.origin - layout.origin[0];
+  if (!bare || Math.abs(off) <= 2) return known || !whole(-off) ? {left: first.origin, indent: known} : {left: first.origin, indent: whole(-off)};
+  if (known) return {left: first.origin - known, indent: known};
+  return whole(off) ? {left: layout.origin[0], indent: whole(off)} : {left: first.origin, indent: 0};
+}
+
 /* How far the row's cells reach along it, from the row's origin: the room the characters [start,end) take. */
 function reach(adv, start, end, spacing) { let w = 0; for (let k = start; k < end; k++) w += adv[k] + spacing; return w - spacing; }
 
@@ -177,16 +197,20 @@ function observe(layout, result, context) {
   const chars = [...context.text], adv = context.advances.map(Number), forced = new Set(context.forced || []);
   const first = result.lines[0], next = layout ? JSON.parse(JSON.stringify(layout)) : {client: context.client.slice(0, 2), vertical: !!result.vertical, origin: [first.origin, (first.across[0] + first.across[1]) / 2], em: result.em, spacing: result.spacing, linePitch: null, width: [0, null], startRule: null, seen: 0, wrapped: 0};
   next.seen++;
+  const edge = edges(layout, result, context.text);
+  /* found out only now: the first rows measured before reached that much further, and how wide a row may get is seen again */
+  if (layout && edge.indent !== (layout.indent || 0)) next.width[1] = null;
+  if (!layout || edge.indent !== (layout.indent || 0)) { next.origin[0] = edge.left; if (edge.indent) next.indent = edge.indent; }
   if (result.lines.length > 1) {
     const pitches = []; for (let k = 1; k < result.lines.length; k++) { const a = result.lines[k - 1].across, b = result.lines[k].across; pitches.push(Math.abs((b[0] + b[1]) / 2 - (a[0] + a[1]) / 2)); }
     next.linePitch = median(pitches);
   }
   result.lines.forEach((line, k) => {
-    const w = reach(adv, line.start, line.end, line.spacing);
+    const lead = k === 0 ? Math.max(0, line.origin - edge.left) : 0, w = lead + reach(adv, line.start, line.end, line.spacing);
     const last = k === result.lines.length - 1, breaksHere = !last && !forced.has(line.end);
     /* a character hung past the row's width says nothing about the width */
     const hung = breaksHere && NO_START.has(chars[line.end - 1]) && line.end - line.start > 1 && !NO_START.has(chars[line.end - 2]);
-    const held = hung ? reach(adv, line.start, line.end - 1, line.spacing) : w;
+    const held = hung ? lead + reach(adv, line.start, line.end - 1, line.spacing) : w;
     if (held > next.width[0]) next.width[0] = held;
     if (!breaksHere) return;
     next.wrapped++;
@@ -209,7 +233,7 @@ function place(layout, text, advances, forced) {
   const chars = [...String(text || '')], adv = (advances || []).map(Number);
   if (!chars.length || adv.length !== chars.length) return {cells: null, reason: 'advances'};
   const s = layout.spacing || 0, [fits, over] = layout.width || [0, null], must = new Set(forced || []);
-  const breaks = [0]; let start = 0, w = 0;
+  const lead = indentOf(layout, text), breaks = [0]; let start = 0, w = lead;
   for (let i = 0; i < chars.length; i++) {
     const add = (i > start ? s : 0) + adv[i];
     if (must.has(i) && i > start) { breaks.push(i); start = i; w = adv[i]; continue; }
@@ -228,7 +252,7 @@ function place(layout, text, advances, forced) {
   const cells = [];
   for (let k = 0; k < breaks.length; k++) {
     const end = k + 1 < breaks.length ? breaks[k + 1] : chars.length, across = layout.origin[1] + (layout.vertical ? -1 : 1) * k * (layout.linePitch || 0);
-    for (let j = breaks[k], at = layout.origin[0]; j < end; j++) {
+    for (let j = breaks[k], at = layout.origin[0] + (k ? 0 : lead); j < end; j++) {
       cells.push(layout.vertical ? {x: across - layout.em / 2, y: at, w: layout.em, h: adv[j]} : {x: at, y: across - layout.em / 2, w: adv[j], h: layout.em});
       at += adv[j] + s;
     }
@@ -242,15 +266,16 @@ function scaled(layout, client) {
   const kx = client[0] / layout.client[0], ky = client[1] / layout.client[1];
   if (Math.abs(kx - 1) < 1e-6 && Math.abs(ky - 1) < 1e-6) return layout;
   const along = layout.vertical ? ky : kx, across = layout.vertical ? kx : ky;
-  return Object.assign({}, layout, {client: client.slice(0, 2), origin: [layout.origin[0] * along, layout.origin[1] * across], em: layout.em * across, spacing: layout.spacing * along,
+  return Object.assign({}, layout, {client: client.slice(0, 2), origin: [layout.origin[0] * along, layout.origin[1] * across], em: layout.em * across, spacing: layout.spacing * along, ...(layout.indent ? {indent: layout.indent * along} : {}),
     linePitch: layout.linePitch === null ? null : layout.linePitch * across, width: [layout.width[0] * along, layout.width[1] === null ? null : layout.width[1] * along]});
 }
 
 /* Does a fitted line agree with the layout it was hidden by? (a check line the game drew itself) */
-function agrees(layout, result, tolerance) {
+function agrees(layout, result, tolerance, text) {
   if (!layout || !result || !result.ok) return false;
   const t = tolerance || 2, first = result.lines[0];
-  return Math.abs(first.origin - layout.origin[0]) <= t && Math.abs((first.across[0] + first.across[1]) / 2 - layout.origin[1]) <= t && Math.abs(result.em - layout.em) <= t &&
+  const edge = edges(layout, result, text), news = edge.indent !== (layout.indent || 0);
+  return Math.abs(edge.left - layout.origin[0]) <= (news ? layout.em * 2.3 : t) && Math.abs((first.across[0] + first.across[1]) / 2 - layout.origin[1]) <= t && Math.abs(result.em - layout.em) <= t &&
     drift(layout, result, Math.max(...result.lines.map(l => l.end - l.start))) <= t;
 }
 /* how far apart the last characters of a row of n are. The em and the letter spacing are only known together, as the step from one
