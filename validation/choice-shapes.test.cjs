@@ -53,6 +53,15 @@ test('choices: the reader stays up for the options but drops the old line when t
  im.choices(false);assert.deepStrictEqual(out.pop(),{dialogVisible:true,choiceOnly:false});
  const src=fs.readFileSync(path.join(__dirname,'..','web/reader/bootstrap.js'),'utf8');assert.match(src,/megulit-choice-only/);
 });
+test('choices: a question that comes just before its options stays on screen with them',()=>{
+ const {Immersion}=require('../core/immersion.cjs');
+ const play=asks=>{let now=1000;const out=[],im=new Immersion(m=>out.push(m),()=>now);im.configure({immersion:true,dialogDetection:'hook'});
+  im.source('前の台詞だ。','rpgm');now+=3000;im.window(false,'window text window hidden');now+=5000;out.length=0;
+  if(asks){im.source('どこへ行こうか？','rpgm');now+=640;}
+  im.choices(true);now+=900;im.tick();return out;};
+ assert.deepStrictEqual(play(true),[{dialogVisible:true}],'the question is shown, not only its options');
+ assert.deepStrictEqual(play(false).pop(),{dialogVisible:true,choiceOnly:true},'no new line: the old one stays away as before');
+});
 test('multi-language row: a Chinese tail glued after the Japanese sentence goes (ATRI)',()=>{
  const {japaneseTrack}=require('../core/language-tracks.cjs');
  assert.strictEqual(japaneseTrack('アトリが助けを求めるように俺を見た。足になります！成为你的右腿！成為你的右腿！'),'アトリが助けを求めるように俺を見た。足になります！');

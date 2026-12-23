@@ -61,9 +61,15 @@ class OverlayPlacement {
           this.rowPage.every(row => row.canvas)) this.reprojectRows();
       return;
     }
+    const sameGame = game === this.game && birth === this.birth;
     if (this.on) {
       this.stop();
       if (on) this.send({ type: 'textPlaceMode', on: false });
+    }
+    /* another game: the rows in hand are the last game's, and so is a history page still drawn with the placement off */
+    if (!sameGame) {
+      this.extraRows = null;
+      if (this.readerHistory) { this.readerHistory = false; this.extraKey = ''; this.send({ type: 'textPlaceExtra', items: [] }); }
     }
     this.on = on;
     this.game = game;
@@ -71,6 +77,10 @@ class OverlayPlacement {
     this.shownLine = '';
     this.shownSent = '';
     this.send(game ? { type: 'textPlaceMode', on, game } : { type: 'textPlaceMode', on });
+    /* The placement went off while the game's backlog page is open: stop() cleared its rows with the placement's own, and the
+       engine sends them again only when the page is redrawn. The rows in hand are still on screen, so they are given again
+       (the window still bound: without one there is no page to draw them on). */
+    if (!on && state?.bound === true && this.extraRows) this.extras(this.extraRows);
   }
   clear() { if (this.current) { this.current = null; this.send({ type: 'textPlace', clear: true }); } }
   /* 2026-12-18 (魔法少女ノ魔女裁判, hook attached mid-game: the game's line and MeguLit's Japanese of it on top of each other) a live
@@ -101,6 +111,7 @@ class OverlayPlacement {
     if (!this.on || !m) return;
     /* engine position hooks (hookTextPos: line box in game-screen px) anchor lines that come without device positions */
     if (m.type === 'hookTextPos') { const k = m.sw > 0 && this.client[0] ? this.client[0] / m.sw : 1, ky = m.sh > 0 && this.client[1] ? this.client[1] / m.sh : k; if ([m.x0, m.y0, m.x1, m.size].every(Number.isFinite) && m.size > 0) this.anchor({ x: m.x0 * k, y: m.y0 * ky, size: m.size * ky, width: Math.max((m.x1 - m.x0) * k, m.size * ky * 16) }); return; }
+    if (m.type === 'hookOptionRow') return this.optionRow(m);
     if (m.type === 'hookCharRects') {
       if (m.engine === 'gpu' && m.hidden !== true && this.ownsEngineRows()) return;
       if (m.engine !== 'gpu' && m.engine !== 'layout') this.engineSeen = true; /* an engine reports this game's lines with their places (krkr, renpy, …) */
@@ -242,6 +253,18 @@ class OverlayPlacement {
       const armed = !retainedBitmap || P.some(row => !row.nativeCells || row.nativeCells.some(cell => !cell));
       this.page({ awake: true, armed, sw: this.client[0], sh: this.client[1], lines: P }, { engineRows: mode === true, retainedBitmap });
     } else this.rowsUnpage();
+  }
+  /* page.lineWithoutWait: an option the game draws itself (KAG [link]) under the sentence of a page of engine rows. It is a row of the page
+     with nothing for the reader to draw: the translation keeps off it (page.engineRowsFit). An empty record: the layer's options are gone */
+  optionRow(m) {
+    if (!this.rowsPaged || !this.rowPage?.length) return;
+    const id = 'option:' + String(m.id || ''), P = this.rowPage;
+    const rects = m.text ? OverlayPlacement.sane(rectsToClient(m, this.client[0], this.client[1]), this.client) : null;
+    if (rects) {
+      const row = { id, text: String(m.text).replace(/[\r\n\u001f]/g, ''), rects, nativeCells: rects.map(() => true), canvas: m }, at = P.findIndex(l => l.id === id);
+      if (at >= 0) P[at] = row; else P.push(row);
+    } else this.rowPage = P.filter(l => !String(l.id).startsWith(id));
+    this.page({ awake: true, armed: true, sw: this.client[0], sh: this.client[1], lines: this.rowPage }, { engineRows: true });
   }
   // Fit the original canvas again. Scaling already letterboxed client pixels
   // would stretch the page, and emitting another source line would replay it.
@@ -437,7 +460,14 @@ class OverlayPlacement {
      is worse than the game's blank); the reader draws them click-through, so a click on an option reaches the game's
      own (blank) button. */
   extras(all) {
-    if (!this.on) return;
+    /* 2026-12-21 retest (沙耶の唄): a backlog page the engine hides (kind b) is drawn by the reader even when this placement is
+       off (a paged engine lays its dialogue out in island-page.js); names and choices stay with the placement. */
+    this.extraRows = all;
+    if (!this.on) {
+      all = Object.values(all || {}).filter(t => t?.kind === 'b' && Array.isArray(t.rects));
+      if (!all.length && !this.readerHistory) return;
+    }
+    this.readerHistory = !this.on && all.length > 0;
     this.centeredRows = Object.values(all || {}).some(t => t?.center) ? all : null;
     const items = [];
     for (const t of Object.values(all || {}).sort((p, q) => p.id - q.id)) {
