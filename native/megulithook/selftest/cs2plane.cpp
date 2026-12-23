@@ -54,7 +54,7 @@ static void Signature(const CS2PlaneSnippet &s) {
   const auto &k = CS2PlaneSig::Classes[s.cls]; std::string n = std::string(s.build) + " " + k.name; Program m = Build(s); CS2PlaneSig::Hit h, none;
   Check(CS2PlaneSig::Find(m.image(), k, &h) && h.vtable == m.vtable && h.message == s.routine && h.first == s.first, n + ": vtable, message routine and first message");
   for (int i = 0; i < CS2PlaneSig::Count; i++) if (i != s.cls) Check(!CS2PlaneSig::Find(m.image(), CS2PlaneSig::Classes[i], &none), n + ": is not taken for " + CS2PlaneSig::Classes[i].name);
-  for (const auto &c : m.cases) if (c.first == k.clear || c.first == CS2PlaneSig::Text || c.first == k.show) {
+  for (const auto &c : m.cases) if (c.first == k.clear || c.first == CS2PlaneSig::Text || c.first == k.show || c.first == k.draw) {
     Program other = m; unsigned char ret[] = {0x33, 0xc0, 0xc2, 0x18, 0}; other.put(c.second, ret, sizeof ret);
     Check(!CS2PlaneSig::Find(other.image(), k, &none), n + ": message +" + std::to_string(c.first) + " that does something else is not taken");
   }
@@ -97,9 +97,10 @@ static void Text() {
 
 #ifdef _M_IX86
 // ---- a plane of the first kind, as the engine drives it ----
-enum { First = 0x1b0, Setup = First, AddText = First + 2, Clear = First + 3, ShowAll = First + 5, Disp = 0x2c };
+enum { First = 0x1b0, Setup = First, AddText = First + 2, Clear = First + 3, ShowAll = First + 5, Draw = First + 7, Disp = 0x2c };
 enum Answer { Hides, Silent, Rejects }; // the host: writes blanks, has not taken the stream, does not take the line
-struct Window { uintptr_t *vtable; std::string shown; int all; };
+struct Window { uintptr_t *vtable; std::string shown; int all; uintptr_t pause; };
+static DWORD Slow = 0; // a replay takes the engine this long to set
 static Answer Host = Silent; static std::string Heard; static HookParam Hook; static int Heards = 0;
 static int __fastcall Take(Window *w, void *, uintptr_t id, unsigned message, uintptr_t width, uintptr_t l, uintptr_t x, uintptr_t y) {
   unsigned char room[0x2000]; TextBuffer b = {room, 0}; hook_context c = {(uintptr_t)w, {0, id, message, width, l, x, y, 0}};
@@ -110,7 +111,9 @@ static int __fastcall Take(Window *w, void *, uintptr_t id, unsigned message, ui
     if (Host == Rejects) MeguLitEmbedRefused(&Hook);
   }
   l = c.stack[4];
-  if (message == Setup || message == Clear) { w->shown.clear(); w->all = 0; }
+  if (Slow && CS2Plane::Replaying) Sleep(Slow);
+  if (message == Setup || message == Clear) { w->shown.clear(); w->all = 0; w->pause = 0; }
+  if (message == Draw) w->pause = l;
   if (message == AddText) { w->shown += (const char *)l; w->all = 0; }
   if (message == ShowAll) w->all++;
   return 0;
@@ -118,6 +121,13 @@ static int __fastcall Take(Window *w, void *, uintptr_t id, unsigned message, ui
 static int __fastcall Every(Window *, void *, uintptr_t a, uintptr_t b) { return (int)(a + b); }
 static uintptr_t Table[9];
 static int Send(Window &w, unsigned message, const char *text = nullptr) { return Take(&w, nullptr, 7, message, 0, (uintptr_t)text, 0, 0); }
+// what the player sees of it: the engine stops at the pause it was told, each piece ends with a mark
+static std::string Seen(const Window &w) {
+  std::string out; uintptr_t marks = 0;
+  for (char c : w.shown) if (c != '\xff') out += c; else if (++marks > w.pause) break;
+  return out;
+}
+static int DrawTo(Window &w, uintptr_t pause) { return Take(&w, nullptr, 7, Draw, 0, pause, 0, 0); }
 static int Shows(Window &w, int on) { return Take(&w, nullptr, 7, Disp, 0, on, 1, 0); }
 static int Draws(Window &w) { return ((int(__fastcall *)(Window *, void *, uintptr_t, uintptr_t))w.vtable[2])(&w, nullptr, 2, 3); }
 static bool Logged(const char *what) { for (const auto &l : Logs) if (l == what) return true; return false; }
@@ -133,10 +143,13 @@ static void Fresh() {
 #define LINE2 I I A MARU
 #define BLANK1 SP SP SP SP SP
 #define BLANK2 SP SP SP SP
-static DWORD WINAPI Frames(void *w) { for (int i = 0; i < 60; i++) { Draws(*(Window *)w); Sleep(5); } return 0; }
+static DWORD WINAPI Frames(void *w) {
+  __try { for (int i = 0; i < 60; i++) { Draws(*(Window *)w); Sleep(5); } } __except (EXCEPTION_EXECUTE_HANDLER) { CS2Plane::Inside = 0; return 1; } // the game is gone: BeforeDetach is not to wait for it
+  return 0;
+}
 static void Layer() {
   using namespace CS2Plane;
-  Armed = 1; Window w = {Table, "", 0}, name = {Table, "", 0};
+  Armed = 1; Window w = {Table, "", 0, 0}, name = {Table, "", 0, 0};
   Fresh();
   Check(Table[2] != (uintptr_t)Every && Draws(w) == 5, "the frame routine still answers what the engine's did");
   Check(Scenario(LINE1, true, false) && Scenario(LINE2, false, false), "the script's lines are this layer's, in either role");
@@ -154,6 +167,10 @@ static void Layer() {
   Keep = 1; Draws(w);
   Check(w.shown == LINE2 LINE1 && w.all == 1, "hide switched off: the page is back at the next frame, all of it");
   { int all = w.all; Draws(w); Check(w.all == all, "and is drawn again once"); }
+  Keep = 0; Send(w, Clear); Send(w, AddText, LINE2); Send(w, AddText, "\xff"); DrawTo(w, 0); Send(w, AddText, "\\n" LINE1); Send(w, AddText, "\xff"); DrawTo(w, 1);
+  Keep = 1; Draws(w); Check(Seen(w) == LINE2 "\\n" LINE1 && w.all == 1, "a page given line by line comes back whole, not only its first line");
+  Send(w, Clear); Send(w, AddText, LINE2); Send(w, AddText, "\xff"); DrawTo(w, 0); Send(w, AddText, LINE1); Send(w, AddText, "\xff"); Keep = 0; Draws(w); Keep = 1; Draws(w);
+  Check(Seen(w) == LINE2, "a line the game has not drawn yet does not come ahead of it");
   Send(w, Clear); Send(w, AddText, LINE1); Check(w.shown == LINE1 && Heard == LINE1, "hide off: the next line is read and stays");
   Keep = 0; Draws(w); Check(w.shown == BLANK1, "hide switched on: the line on screen goes at the next frame");
   On = 0; Draws(w); Check(w.shown == LINE1, "the layer switched off: back at the next frame"); On = 1; Draws(w);
@@ -169,8 +186,11 @@ static void Layer() {
   { HANDLE t = CreateThread(nullptr, 0, Frames, &w, 0, nullptr); BeforeDetach(); std::string left = w.shown; WaitForSingleObject(t, INFINITE); CloseHandle(t);
     Check(left == LINE1 && Table[2] == (uintptr_t)Every, "MeguLit leaves: the line is the game's again and so is its frame routine"); }
   Send(w, Clear); Send(w, AddText, LINE2); Check(w.shown == LINE2, "nothing is hidden while it leaves");
+  Fresh(); Host = Hides; Scenario(LINE1, true, false); Send(w, Setup); Send(w, AddText, LINE1);
+  { Slow = 40; HANDLE t = CreateThread(nullptr, 0, Frames, &w, 0, nullptr); BeforeDetach(); std::string left = w.shown; DWORD code = 1; WaitForSingleObject(t, INFINITE); GetExitCodeThread(t, &code); CloseHandle(t); Slow = 0;
+    Check(left == LINE1 && !code, "the line takes the engine a while to set again: MeguLit waits for it and the game goes on"); }
 
-  Fresh(); Window title = {Table, "", 0}; Scenario(LINE1, true, false); Scenario(LINE2, true, false); Host = Hides;
+  Fresh(); Window title = {Table, "", 0, 0}; Scenario(LINE1, true, false); Scenario(LINE2, true, false); Host = Hides;
   Send(title, Setup); Shows(title, 0); Send(title, AddText, LINE1); Shows(title, 1);
   Check(Heards == 1 && Heard == LINE1, "a line given before its window opens in the same frame is read");
   Send(title, Clear); Shows(title, 0); Send(title, AddText, LINE2); Send(title, AddText, "\xff");
@@ -184,7 +204,7 @@ static void Layer() {
   Check(title.shown == LINE1, "a line refused when its window opens is the game's own at the next frame");
   BeforeDetach();
 
-  Fresh(); Window later = {Table, "", 0};
+  Fresh(); Window later = {Table, "", 0, 0};
   Scenario(LINE2, true, false); Host = Hides; Send(later, Setup); Send(later, AddText, LINE1);
   Check(later.shown == LINE1 && !Heards, "a sentence the script has not given is left (a tutorial, the backlog)");
   bool left = false; for (int i = 0; i < 40 && !left; i++) left = !Scenario(LINE1, true, false);

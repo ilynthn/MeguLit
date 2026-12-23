@@ -57,7 +57,7 @@ function loadPrefs() {
     prefs.type = cleanType(prefs.type);
     if (prefs.translationSource === 'local') prefs.translationSource = 'edition';
     if (prefs.translationSource === 'software') prefs.translationSource = 'api';
-    if (prefs.dir === 's' || prefs.turn === 'scroll') { prefs.dir = 's'; prefs.turn = 'scroll'; }
+    if (prefs.dir === 's' || (prefs.dir !== 'v' && prefs.turn === 'scroll')) { prefs.dir = 's'; prefs.turn = 'scroll'; }
     else if (!pageTurns.includes(prefs.turn)) prefs.turn = DEFAULTS.turn;
     return prefs;
   } catch {
@@ -290,7 +290,8 @@ export async function openReader(host, ctx) {
     if (vertical) {
       /* 竖排首版走横向滚动：vertical-rl 的多栏在"页↔栏"映射上不稳，
          滚动容器天然保持右→左的阅读顺序，翻页键滚一屏就是下一页 */
-      stage.style.padding = '26px 30px';
+      /* 右边让出退出和菜单两个按钮的位置 */
+      stage.style.padding = '28px 88px 28px 48px';
       const W = viewport.clientWidth;
       const H = viewport.clientHeight;
       setTranslationCapacity(H);
@@ -302,8 +303,9 @@ export async function openReader(host, ctx) {
       body.style.columnGap = '0';
       paras = [...body.querySelectorAll('[data-off]')];
       columns = [];
-      stride = W;
-      pages = Math.max(1, Math.round(body.scrollWidth / Math.max(1, W)));
+      /* 一屏翻过去留一列重叠：压在边上只露半个字的那一列，下一屏是完整的 */
+      stride = Math.max(1, W - Math.ceil((parseFloat(getComputedStyle(body).lineHeight) || 0) * 1.5));
+      pages = 1 + Math.ceil(Math.max(0, body.scrollWidth - W - 1) / stride);
       delete root.dataset.spread;
       observeFigures(viewport);
       return;
@@ -553,10 +555,13 @@ export async function openReader(host, ctx) {
       return;
     }
     const right = viewport.getBoundingClientRect().right;
-    viewport.scrollLeft += right - el.getBoundingClientRect().right;
-    page = Math.max(0, Math.min(pages - 1, Math.round(Math.abs(viewport.scrollLeft) / Math.max(1, stride))));
+    viewport.scrollLeft -= right - el.getBoundingClientRect().right;
+    page = verticalPage();
     scheduleTranslation();
   }
+
+  const verticalEnd = () => Math.abs(viewport.scrollLeft) >= viewport.scrollWidth - viewport.clientWidth - 2;
+  const verticalPage = () => verticalEnd() ? pages - 1 : Math.max(0, Math.min(pages - 1, Math.round(Math.abs(viewport.scrollLeft) / Math.max(1, stride))));
 
   function pageOfOffset(offset) {
     if (prefs.dir === 'v') {
@@ -2347,6 +2352,18 @@ export async function openReader(host, ctx) {
     close.onclick = () => closePanel();
     panelEl.querySelector('.nr-panel-head').append(close);
     if (!refresh) glass.openPanel(panelEl);
+    makeRoom();
+  }
+
+  /* 面板开着时把版心往左让，最多让到左边只剩一条窄边；关了就移回来。只平移，不重排，页码和进度都不动 */
+  function makeRoom() {
+    let shift = 0;
+    if (panel && chapter && prefs.dir === 'h') {
+      const pad = getComputedStyle(stage);
+      const left = parseFloat(pad.paddingLeft) || 0, right = stage.clientWidth - (parseFloat(pad.paddingRight) || 0);
+      shift = Math.round(Math.max(0, Math.min(right + 24 - panelEl.offsetLeft, left - 24)));
+    }
+    stage.style.translate = shift ? `${-shift}px 0` : '';
   }
 
   /* ---------------- 点读 ---------------- */
@@ -2526,6 +2543,7 @@ export async function openReader(host, ctx) {
     clearTimeout(queryTimer);
     const version = ++panelVersion;
     panel = '';
+    makeRoom();
     glass.closePanel(panelEl, () => {
       if (version !== panelVersion) return;
       panelEl.replaceChildren();
@@ -2675,16 +2693,19 @@ export async function openReader(host, ctx) {
         if (setting === 'typography') { drawer('typography'); return; }
         applySize();
         const changesMetrics = (setting === 'turn' && prefs.dir !== (value === 'scroll' ? 's' : 'h')) ||
-          setting === 'spread' || (setting === 'paper' && (prefs.paper === 'bold') !== (value === 'bold'));
+          setting === 'spread' || setting === 'writing' || (setting === 'paper' && (prefs.paper === 'bold') !== (value === 'bold'));
         const anchor = changesMetrics ? offsetOfPage() : 0;
-        if (setting === 'paper' || setting === 'turn') { readerCurl.finish(); stopReaderTurn(root); }
-        prefs[setting] = value;
+        if (setting === 'paper' || setting === 'turn' || setting === 'writing') { readerCurl.finish(); stopReaderTurn(root); }
+        /* 竖排永远是从右往左滚着看，翻页方式留着不动，换回横排时还是原来那种 */
+        if (setting === 'writing') prefs.dir = value === 'v' ? 'v' : prefs.turn === 'scroll' ? 's' : 'h';
+        else prefs[setting] = value;
         if (setting === 'turn') prefs.dir = value === 'scroll' ? 's' : 'h';
         for (const option of panelEl.querySelectorAll(`[data-setting="${setting}"]`)) {
           option.setAttribute('aria-pressed', String(option === button));
         }
         button.closest('details')?.removeAttribute('open');
-        panelEl.querySelector('.nr-layout-choice').hidden = prefs.dir !== 'h';
+        panelEl.querySelector('.nr-spread-choice').hidden = prefs.dir !== 'h';
+        panelEl.querySelector('.nr-setting-pop-group').hidden = prefs.dir === 'v';
         applyPrefs();
         if (changesMetrics) relayout(anchor);
       };
@@ -2697,6 +2718,7 @@ export async function openReader(host, ctx) {
     layout();
     if (prefs.dir !== 'h') scrollToOffset(anchor);
     else goTo(pageOfOffset(anchor), { silent: true });
+    makeRoom();
     refreshSelection();
     queueProgress();
   }
@@ -2803,7 +2825,7 @@ export async function openReader(host, ctx) {
       return;
     }
     event.preventDefault();
-    if (prefs.dir === 'v' && ((event.deltaY > 0 && page < pages - 1) || (event.deltaY < 0 && page > 0))) {
+    if (prefs.dir === 'v' && ((event.deltaY > 0 && !verticalEnd()) || (event.deltaY < 0 && viewport.scrollLeft < -2))) {
       viewport.scrollLeft -= event.deltaY;
       return;
     }
@@ -2953,7 +2975,7 @@ export async function openReader(host, ctx) {
     if (exiting || prefs.dir !== 'v') return;
     resetHover();
     lastTurnAt = performance.now();
-    page = Math.max(0, Math.min(pages - 1, Math.round(Math.abs(viewport.scrollLeft) / Math.max(1, stride))));
+    page = verticalPage();
     queueProgress();
     scheduleRuby();
     scheduleTranslation();
@@ -2979,8 +3001,10 @@ export async function openReader(host, ctx) {
       return;
     }
     if (panel || glass.menuOpen || event.ctrlKey || event.altKey || event.metaKey) return;
-    const nextKeys = ['ArrowRight', 'ArrowDown', 'PageDown', ' '];
-    const prevKeys = ['ArrowLeft', 'ArrowUp', 'PageUp'];
+    /* 竖排往左读：左箭头是下一屏 */
+    const vertical = prefs.dir === 'v';
+    const nextKeys = [vertical ? 'ArrowLeft' : 'ArrowRight', 'ArrowDown', 'PageDown', ' '];
+    const prevKeys = [vertical ? 'ArrowRight' : 'ArrowLeft', 'ArrowUp', 'PageUp'];
     if (nextKeys.includes(event.key) || prevKeys.includes(event.key)) {
       event.preventDefault();
       if (!event.repeat) stepPage(nextKeys.includes(event.key));

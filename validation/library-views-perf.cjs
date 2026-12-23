@@ -75,7 +75,7 @@ async function startWeb(service){await service?.warm?.();const server=http.creat
 /* ---------- headless Edge over CDP ---------- */
 const CDP_MS=Number(process.env.MEGULIT_CDP_TIMEOUT)||(SLOW_RUNNER?150000:60000);
 function edgePath(){for(const p of [process.env.MEGULIT_EDGE,'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe','C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'])if(p&&fs.existsSync(p))return p;throw Error('EDGE_NOT_FOUND');}
-const {launchLayoutBrowser,stopLayoutBrowser,stopLayoutProcess,checkLayoutProfile}=require('./helpers/stop-layout-browser.cjs');
+const {launchLayoutBrowser,stopLayoutBrowser,stopLayoutProcess,checkLayoutProfile,profileReleased}=require('./helpers/stop-layout-browser.cjs');
 function launchEdge(profile){
  checkLayoutProfile(profile);
  return launchLayoutBrowser(edgePath(),['--headless=new','--remote-debugging-port=0','--user-data-dir='+profile,'--window-size='+String(arg('size','1920x1080')).replace('x',','),'--hide-scrollbars','--force-device-scale-factor=1','--window-position=-32000,-32000',
@@ -135,7 +135,7 @@ async function connect(child,profile){
  const pageErrors=[];events.on('Log.entryAdded',({entry})=>{if(entry.level==='error'&&!/\/favicon\.ico$/.test(entry.url||''))pageErrors.push((entry.url?entry.url+' ':'')+entry.text);});
  const evaluate=async(expression)=>{const from=pageErrors.length;const r=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});
   if(r.exceptionDetails){const logged=pageErrors.slice(from);throw Error('EVAL: '+(r.exceptionDetails.exception?.description||r.exceptionDetails.text)+(logged.length?' | page errors: '+logged.join(' ; '):''));}return r.result.value;};
- const stop=stopLayoutBrowser(ws,child);
+ const close=stopLayoutBrowser(ws,child);let stopping;const stop=()=>stopping??=close().finally(()=>profileReleased(profile));
  try{await send('Page.enable');await send('Runtime.enable');await send('Log.enable');await send('Emulation.setDeviceMetricsOverride',{width:Number(String(arg('size','1920x1080')).split('x')[0]),height:Number(String(arg('size','1920x1080')).split('x')[1]),deviceScaleFactor:1,mobile:false});}catch(error){await stop();throw error;}
  /* the calls still unanswered, oldest first, with how long each has waited: a test about to run out of time can say where */
  const pending=()=>[...waits.values()].map(w=>({method:w[2],ms:Date.now()-w[3]}));

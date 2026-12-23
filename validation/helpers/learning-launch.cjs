@@ -3,7 +3,7 @@
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 
 // Exercise the actual bridge and glyph launcher selection, stopping at the process boundary.
-module.exports=function learningLaunch(t){
+module.exports=function learningLaunch(t,{library}={}){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'learning-launch-')),dir=path.join(root,'game'),exe=path.join(dir,'Game.exe');
  const keys=['MEGULIT_ROOT','MEGULIT_WORK','MEGULIT_RELAY_BASE','MEGULIT_GLYPH_MODE'],previous=keys.map(k=>process.env[k]);
  t.after(()=>{
@@ -22,7 +22,7 @@ module.exports=function learningLaunch(t){
  const prefs=path.join(root,'data','config','gal-preferences.json');
  fs.writeFileSync(prefs,JSON.stringify({textRenderer:'placed'}));
  const {launch}=require('../../services/bridge.cjs');
- const game={id:'test',title:'Test',executable:exe,original:'{}'};
+ const game={id:'test',title:'Test',executable:exe,original:JSON.stringify(library?{library}:{})};
  const db={prepare:sql=>({get:()=>sql.startsWith('SELECT * FROM games')?{...game}:undefined,all:()=>[],run(){}})};
  const mock=(file,name,fn)=>t.mock.method(require('../../'+file+'.cjs'),name,fn);
  mock('services/background-games','foreground',async()=>{});
@@ -46,5 +46,5 @@ module.exports=function learningLaunch(t){
  for(const name of methods)t.mock.method(glyphs,name);
  return {root,dir,exe,launcher,dll,prefs,mock,prepare,start,wait,appid,
   glyphCalls:()=>Object.fromEntries(methods.map(name=>[name,glyphs[name].mock.callCount()])),
-  run:playOnly=>launch(db,game.id,null,false,{playOnly})};
+  run:(playOnly,runtime=null)=>launch(db,game.id,runtime,false,{playOnly})};
 };

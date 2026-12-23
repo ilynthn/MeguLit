@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cwchar>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -29,6 +30,45 @@ namespace UnityLineCells
     std::nth_element(v.begin(), v.begin() + v.size() / 2, v.end());
     return v[v.size() / 2];
   }
+
+  // The size the characters really have. A font may draw them smaller than the font size asked for (a 30 pixel font whose kanji stand
+  // 25 pixels apart): cells of the full size would overlap. What tells is how far apart full-width characters stand, kanji before
+  // kana, as long as their ink has room in that. 0: too few of them in this text to say.
+  inline float Body(const std::vector<Ink> &inks, float em)
+  {
+    std::vector<float> kanji, full, face;
+    auto han = [](wchar_t c) { return c >= 0x4e00 && c <= 0x9fff; };
+    auto whole = [](const Ink &k) { return k.drawn && !k.reading && !Narrow(k.c) && !Aside(k.c) && !Blank(k.c); };
+    for (size_t i = 1; i < inks.size(); i++)
+    {
+      const Ink &a = inks[i - 1], &b = inks[i];
+      if (!whole(a) || !whole(b)) continue;
+      const float step = (b.x0 + b.x1 - a.x0 - a.x1) / 2;
+      if (step < em * .5f || step > em * 1.5f || std::fabs(b.y0 + b.y1 - a.y0 - a.y1) > em) continue;
+      full.push_back(step);
+      if (han(a.c) && han(b.c)) kanji.push_back(step);
+      face.push_back((std::max)(b.x1 - b.x0, b.y1 - b.y0));
+    }
+    auto &steps = kanji.size() >= 2 ? kanji : full;
+    if (steps.size() < 2 || (kanji.size() < 2 && steps.size() < 4)) return 0;
+    const float step = Middle(steps);
+    return step > em * .96f || Middle(face) > step ? em : step;
+  }
+  // One size per text component and font size: a line too short to tell has the size of the ones before it
+  struct BodySizes
+  {
+    std::map<std::pair<const void *, int>, float> known;
+    float Of(const void *component, const std::vector<Ink> &inks, float em)
+    {
+      const auto key = std::make_pair(component, (int)std::lround(em));
+      const float now = Body(inks, em);
+      auto was = known.find(key);
+      if (now <= 0) return was == known.end() ? em : was->second;
+      if (was != known.end() && std::fabs(was->second - now) < em * .06f) return was->second;
+      if (known.size() > 64) known.clear();
+      return known[key] = now;
+    }
+  };
 
   // Glyph ink in reading order (blanks with drawn=false) -> cells. em: the font size in the same units. A row nothing was drawn in
   // (text cut off below the box) gives no cells.

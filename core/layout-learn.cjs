@@ -110,7 +110,7 @@ class LayoutLearn {
     this.pending = null;
     const client = m.cw > 0 && m.ch > 0 ? [m.cw, m.ch] : p.client;
     /* the glyph layer's font size is the em when the game draws at that size; a game that scales its picture does not */
-    let fit = {ok: false, reason: m.reason || 'no rows'};
+    let fit = {ok: false, reason: [m.reason || 'no rows', m.message].filter(Boolean).join(': ')};
     if (Array.isArray(m.rows)) { fit = context.font > 0 ? L.fitLine({text: p.text, rows: m.rows, vertical: m.vertical === true, em: context.font}) : fit; if (!fit.ok) fit = L.fitLine({text: p.text, rows: m.rows, vertical: m.vertical === true}); }
     if (!fit.ok) return this.missed(fit.reason, p);
     const checking = this.state === 'ready' || this.state === 'next-launch';
