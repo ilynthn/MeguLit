@@ -81,6 +81,7 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...(profile?.engine==='reallive'&&profile.draw?.realliveBacklog===true&&Profiles.loadEngine('reallive').logLayout(profile.draw)?{realliveBacklog:true}:{}),
  ...(profile?.draw?.yurisBacklog===true&&Profiles.loadEngine('yuris').logLayout(profile.draw)?{yurisBacklog:true}:{}),
  ...sourceHide(Profiles.get(profile,'draw.sourceHide',0)),/* SiglusEngine / RealLive: the engine leaves a role's glyphs undrawn (docs/engine-siglus-embed.md) */
+ ...(require('./engine-body.cjs').asked(profile)?{engineBody:true}:{}),
  ...withTable(tableLine(Profiles.get(profile,'draw.engineTable',null))),
  ...(profile?.engine==='yuzu'&&Profiles.get(profile,'source.yuzuUnitySetters',false)===true?{yuzuUnity:true}:{}),
  ...yuzuMethods(profile?.engine==='yuzu'?Profiles.get(profile,'draw.yuzuGuestMethods',[]):[]),
@@ -130,6 +131,7 @@ function krkrControlText(cfg){
   +(cfg.yurisBacklog===true?' yurisBacklog=1'+(cfg.yurisLogHide===true?' yurisLogHide=1':''):'')
   +(cfg.realliveLogHide===true?' realliveLogHide=1':'')
   +(cfg.sourceHide>0?' srcHide='+cfg.sourceHide:'')
+  +(cfg.engineBody===true&&cfg.sourceHide&1?' body=1':'')
  ];
  if(cfg.table)lines.push(cfg.table);
  if(cfg.clear)lines.push('#clearline');

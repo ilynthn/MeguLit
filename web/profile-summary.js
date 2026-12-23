@@ -185,6 +185,7 @@ const settingNames = {
  "draw.renpyBacklog":"Ren'Py 阅读层原位显示回想",
  'draw.embedAll':'名字、选项、回想也不显示游戏原文（阅读层原位画）',
  'draw.sourceHide':'引擎画字处按角色隐藏原文',
+ 'draw.engineBody':'引擎上报隐藏正文的位置，阅读层原位显示',
  'draw.sourceHideProbe':'只读文本流由引擎画字处隐藏并回报',
  'draw.engineTable':'引擎绘制参数',
  'draw.viaRoles':'按调用链识别文字角色',

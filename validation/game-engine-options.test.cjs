@@ -244,7 +244,7 @@ test('RealLive backlog and name have independent grants on both measured builds'
  const game={engine:'reallive',executable:path.join(root,'RealLive.exe')};
  fs.writeFileSync(game.executable,'unknown build');
  const flags=async()=>Object.fromEntries((await options.read(root,game)).options.map(o=>[o.id,o.on]));
- assert.deepEqual(await flags(),{text:false,name:false});
+ assert.deepEqual(await flags(),{text:true,name:true},'nobody measured it: the engine file hides both at the engine\'s own places, and each can be turned off');
  let key;
  t.mock.method(auto,'exeKey',async()=>key);
  const ED=require('../core/engine-draw.cjs'),{HookNative}=require('../core/hook-native.cjs');
