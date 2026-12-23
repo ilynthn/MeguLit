@@ -5,7 +5,7 @@
 ## 记录：ToMe_CHARS（向后兼容的扩展）
 
 ```
-ToMe_CHARS engine=<e> line=N hidden=0|1 sw=W sh=H vx= vy= vw= vh= n=K rects=x,y,w,h;... [color=rrggbb] [read=0|1] [role=R] [id=I] [box=x,y,w,h] [sel=0|1] [emb=0|1|2] text=...
+ToMe_CHARS engine=<e> line=N hidden=0|1 sw=W sh=H vx= vy= vw= vh= n=K rects=x,y,w,h;... [color=rrggbb] [read=0|1] [role=R] [id=I] [box=x,y,w,h] [sel=0|1] [emb=0|1|2] [dir=v] text=...
 ```
 
 旧字段不变（见 `core/text-paths.cjs` 头注释）。新字段都可选，顺序固定，缺省 = 旧行为：
@@ -17,8 +17,9 @@ ToMe_CHARS engine=<e> line=N hidden=0|1 sw=W sh=H vx= vy= vw= vh= n=K rects=x,y,
 | `box` | `x,y,w,h` | 这一项的整块区域（按钮的点击区、选项的整行），游戏屏幕像素。UI 项可以只有 box、没有逐字 rects（`n=0 rects=`） |
 | `sel` | `0` `1` | 光标当前在这一项上 |
 | `emb` | `0` `1` `2` | 游戏自己画了 MeguLit 的替换：0 没有；1 画了日文 + 注音（中文还要阅读层画）；2 日文 + 注音 + 中文都画了 |
+| `dir` | `v` | 这一行是竖排：`rects` 仍是每个字在屏幕上的格子，字从上往下、列从右往左。阅读层按竖排画字，注音放在字的右侧，译文竖排放在这一行左边（`web/reader/modules/text-place.js`）。缺省为横排 |
 
-`engine` 新增 `rpgm`（RPG Maker MV/MZ 的 JS 层）
+`engine` 新增 `rpgm`（RPG Maker MV/MZ 的 JS 层）、`n2system`（Nitroplus N2System 的文字块，见 [engine-n2system.md](engine-n2system.md)）
 
 **UI 快照**：同一组 UI 项（组 = `role` + `id` 里 `:` 前的部分，没有 `:` 就只按 `role`）一次一起报，共用一个 `line` 号；更大的 `line` 号替换这一组旧的项；空快照（`text=` 为空、`box=0,0,0,0`、`id=<组>:`）清空这一组。KiriKiri：`L<层>:<link>` 是选项、`B<n>` 是按钮
 
