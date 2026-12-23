@@ -18,7 +18,7 @@ using System.Windows.Forms;
 //  NONE  a picture without text
 // --window: SHOT  the same line in a real window (this process's own, not activated), read the way the bridge reads a game:
 //  picture after picture of one page until the line stands still; TYPED  the line is typed out while it is read. searched: how often
-//  the text detector ran
+//  the text detector ran; MOVING, MOVINGTYPED  the same two over a picture that moves behind the text
 static class LayoutRowsReplay {
  const BindingFlags Flags=BindingFlags.NonPublic|BindingFlags.Instance|BindingFlags.Static|BindingFlags.Public;
  const int W=1280,H=720,Em=28;
@@ -53,16 +53,20 @@ static class LayoutRowsReplay {
  static void Print(string name,Dictionary<string,object> sent,Drawn d){
   Console.WriteLine(name+" "+Json.Serialize(new{sent=sent,text=d==null?"":d.Text,advances=d==null?null:d.Advances,truth=d==null?null:new{pens=d.Pens,cross=d.Cross,breaks=d.Breaks}}));
  }
- class Quiet:Form{protected override bool ShowWithoutActivation{get{return true;}}}
- static void Shot(string name,string[] line,string[] start){
+ class Quiet:Form{public Quiet(){DoubleBuffered=true;}protected override bool ShowWithoutActivation{get{return true;}}}
+ /* the picture behind the text moves from frame to frame, as the sea does behind a box one can see through */
+ static void Sea(Bitmap picture,int step){using(var g=Graphics.FromImage(picture)){using(var b=new SolidBrush(Color.FromArgb(22,70,120)))g.FillRectangle(b,90,500,1100,200);using(var b=new SolidBrush(Color.FromArgb(45,95,147)))for(int i=0;i<40;i++)g.FillEllipse(b,90+(i*137+step*29)%1060,500+(i*61+step*17)%185,44,12);}}
+ static void Shot(string name,string[] line,string[] start,bool moving=false){
   using(var picture=Scene(false))using(var form=new Quiet{ClientSize=new Size(W,H),FormBorderStyle=FormBorderStyle.None,ShowInTaskbar=false}){
-   int searched=0;GameTextMask.Locator=delegate(Bitmap shot){searched++;return new List<Rectangle>(boxes);};
-   boxes.Clear();var d=Draw(picture,start??line,170,545,44);form.Paint+=delegate(object s,PaintEventArgs e){e.Graphics.DrawImageUnscaled(picture,0,0);};
+   int searched=0,step=0;var turn=DateTime.MinValue;var shown=new List<Rectangle>();GameTextMask.Locator=delegate(Bitmap shot){searched++;return shown;};
+   boxes.Clear();var d=Draw(picture,start??line,170,545,44);shown=new List<Rectangle>(boxes);form.Paint+=delegate(object s,PaintEventArgs e){e.Graphics.DrawImageUnscaled(picture,0,0);};
    form.Show();form.Update();for(int i=0;i<10;i++){Application.DoEvents();Thread.Sleep(20);}
    CaptureSchedule.For(form.Handle).Bind();
    Dictionary<string,object> sent=null;var mask=new GameTextMask(o=>{var m=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(o));if("layoutRows".Equals(m["type"]))sent=m;});
-   mask.Calibrate(true);mask.CalibrateLine(String.Concat(line));var typed=DateTime.UtcNow.AddMilliseconds(start==null?1e6:420);
-   for(var end=DateTime.UtcNow.AddSeconds(15);sent==null&&DateTime.UtcNow<end;Thread.Sleep(16)){if(DateTime.UtcNow>=typed){typed=DateTime.MaxValue;boxes.Clear();d=Draw(picture,line,170,545,44);form.Refresh();}mask.Tick(form.Handle,0,0,W,H,true,0,0);Application.DoEvents();}
+   mask.Calibrate(true);mask.CalibrateLine(String.Concat(line));var typed=DateTime.UtcNow.AddMilliseconds(start==null?1e6:300);
+   for(var end=DateTime.UtcNow.AddSeconds(15);sent==null&&DateTime.UtcNow<end;Thread.Sleep(16)){if(DateTime.UtcNow>=typed){typed=DateTime.MaxValue;boxes.Clear();d=Draw(picture,line,170,545,44);shown=new List<Rectangle>(boxes);form.Refresh();}
+    if(moving&&DateTime.UtcNow>=turn){turn=DateTime.UtcNow.AddMilliseconds(60);var now=typed==DateTime.MaxValue||start==null?line:start;Sea(picture,++step);boxes.Clear();d=Draw(picture,now,170,545,44);shown=new List<Rectangle>(boxes);form.Refresh();}
+    mask.Tick(form.Handle,0,0,W,H,true,0,0);Application.DoEvents();}
    if(sent!=null)sent["searched"]=searched;Print(name,sent,d);}
  }
  [STAThread] static int Main(string[] args){
@@ -70,7 +74,7 @@ static class LayoutRowsReplay {
   try{
    GameTextMask.Locator=delegate(Bitmap shot){return new List<Rectangle>(boxes);};
    string[] one={"「昨日の夜、駅前の本屋で偶然先生に会ったんだけ","ど、なんだか様子がおかしくて声をかけたんだ」"};
-   if(args.Length>0&&args[0]=="--window"){Shot("SHOT",one,null);Shot("TYPED",one,new[]{one[0]});return 0;}
+   if(args.Length>0&&args[0]=="--window"){Shot("SHOT",one,null);Shot("TYPED",one,new[]{one[0]});Shot("MOVING",one,null,true);Shot("MOVINGTYPED",one,new[]{one[0]},true);return 0;}
    {var mask=new GameTextMask(o=>{});boxes.Clear();using(var picture=Scene(false)){var d=Draw(picture,one,170,545,44);Print("LINE",Read(mask,picture,d.Text),d);}}
    {var mask=new GameTextMask(o=>{});boxes.Clear();
     using(var picture=Scene(true)){

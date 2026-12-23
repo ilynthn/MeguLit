@@ -55,6 +55,11 @@ test('a line in a window is read once it stands still: one page may take the pic
   fitted(typed);
 });
 
+test('a line in a box one can see a moving picture through is read too, and only when all of it is there', { skip: !windows, timeout: 400000 }, t => {
+  const { MOVING, MOVINGTYPED } = replay(t);
+  for (const c of [MOVING, MOVINGTYPED]) { assert.equal(c.sent?.rows?.length, 2, JSON.stringify(c.sent)); fitted(c); }
+});
+
 test('on a page the line before stays on screen: only the new line\'s rows are sent', { skip: !windows, timeout: 400000 }, t => {
   const c = replay(t).PAGE;
   assert.equal(c.sent.rows.length, 1, JSON.stringify(c.sent));
