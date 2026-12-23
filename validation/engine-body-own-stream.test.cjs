@@ -29,6 +29,16 @@ for(const engine of ENGINES){
   for(const other of ['Wolf RPG','LiveMaker','GetGlyphOutlineA','TextOutA','Malie5','malie_6','NeXAS5'])assert.equal(skip.test(other),true,other);
  });
 
+ test(`${engine}：有种子的游戏照旧用原来的文本流，不会自动换到引擎侧自己的那条`,()=>{
+  const seeded=Profiles.profileFor({engine,exe:'D:/g/Known.exe',officialGame:{source:{scriptReading:true}}});
+  assert.doesNotMatch(seeded.layers,/engine-uncalibrated/);
+  const p=bridge(seeded).bridgeProfile();
+  assert.equal(p.bodyStream,undefined);
+  const skip=new RegExp(p.autoSelectSkip.join('|'));
+  assert.equal(skip.test('MeguLitBody'),true);
+  for(const other of ['Wolf RPG','LiveMaker','GetGlyphOutlineA','TextOutA','Malie5','malie_6','NeXAS5'])assert.equal(skip.test(other),false,other);
+ });
+
  test(`${engine}：第一句起就藏；悬浮框（不藏）时、按着快进键时都不藏`,()=>{
   const p=unseeded(engine,true),h=extra=>bridge(p,{enabled:false,preflight:false,probing:false,...extra});
   assert.equal(h({hidingWanted:true}).sourceHideWanted(),1);
