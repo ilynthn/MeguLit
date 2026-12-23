@@ -77,3 +77,20 @@ test('reader wiring: scan after the folder font scan, scanned hookFont carries f
  /* 2026-11-19: one pass (confirmGameFont) runs the folder scan first, then the engine scan */const pass=src.slice(src.indexOf('async confirmGameFont('),src.indexOf(' probeFonts(){'));assert.ok(pass.indexOf('this.fonts.detect(pid,force)')>=0&&pass.indexOf('this.fonts.detect(pid,force)')<pass.indexOf('this.engineFontScan(pid,{force})'));assert.match(src,/scanned:true/);assert.match(src,/family:message\.family/);
  assert.match(fs.readFileSync(path.join(root,'core','engine-font-scan.cjs'),'utf8'),/new Worker\(__filename/);
 });
+
+/* A hidden game draws only blanks, so the probe names no font and the first lines stood in another one until the text was shown once */
+test('CatSystem2: the first face of the game\'s own list that this PC has, and the probe may still correct it',()=>{
+ const game=tmp('cs2'),dir=path.join(game,'cache');fs.mkdirSync(path.join(game,'config'));
+ const write=(...faces)=>fs.writeFileSync(path.join(game,'config','startup.xml'),'<?xml version="1.0"?>\n<DOCUMENT>\n<FONT>\n<face>\n'+faces.map((f,i)=>'<f0'+i+'>'+f+'</f0'+i+'>').join('\n')+'\n</face>\n<faceruby><f00>Ruby</f00></faceruby></FONT></DOCUMENT>');
+ write('Meiryo','MS Gothic');
+ assert.equal(scanner.engineOf(game),'catsystem2');
+ const scan=(...have)=>scanner.scan(game,dir,{installed:()=>new Set(have)});
+ assert.equal(scan('msgothic').face,'MS Gothic');assert.equal(scan('meiryo','msgothic').face,'Meiryo');
+ assert.equal(scan('arial').face,'ＭＳ ゴシック','none of them: the engine\'s own default');
+ const r=scan('msgothic');assert.equal(r.listed,true);assert.deepEqual(r.files,[]);
+ assert.ok(ef.rank({scanned:true,listed:r.listed})<=ef.rank({probe:true}),'a font the player picks in the game wins');
+ write('MS Mincho','MS Mincho');assert.equal(scanner.scan(game,dir,{installed:()=>{throw new Error('asked');}}).face,'MS Mincho','one face: nothing to look up');
+ // the real files are Shift-JIS
+ fs.writeFileSync(path.join(game,'config','startup.xml'),Buffer.concat([Buffer.from('<FONT><face><f00>'),Buffer.from([0x82,0x6c,0x82,0x72,0x20,0x96,0xbe,0x92,0xa9]),Buffer.from('</f00></face></FONT>')]));
+ assert.equal(scanner.scan(game,dir).face,'ＭＳ 明朝');
+});
