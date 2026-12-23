@@ -428,6 +428,12 @@ module.exports={
      instead of having its text written back, and gets its own value back when switched off (native/megulithook/Il2cppUiHide.h, control file '#cfg ... unityUiHide=1'); false = the kernel:
      the write-back as before */
   unityUiHide:false,
+  /* 2026-12-23 (Unity, a game nobody calibrated): the hook finds the dialogue component of the scene (a component of the message window's
+     framework, else the text of the stream MeguLit reads), reports each character it laid out with its place on screen
+     (ToMe_UNITYLINE, core/unity-lines.cjs) and covers that component while the original is hidden; the game's string is never
+     rewritten (native/megulithook/UnityLines.h, control file '#cfg ... unityLines=1' reports, '=2' also hides). false = the kernel:
+     the write-back, or unityUiHide */
+  unityLines:false,
   /* 2026-12-08 (Unity, every framework): the name plate of the message window whose dialogue line the bridge has written back
      draws nothing (TextMeshPro: its own alpha; uGUI: its CanvasRenderer) and gets its value back when the hide is switched off or
      the game draws a line the bridge left alone (native/megulithook/Il2cppUiHide.h Written, control file '#cfg ... unityNameHide=1';

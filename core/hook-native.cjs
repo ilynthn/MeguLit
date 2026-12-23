@@ -524,6 +524,7 @@ class HookNative{
    /* Text architecture ③ (core/text-paths.cjs): a char-rect record from an engine path; hidden only once the game side confirmed it */
    if(m.type==='hookGuestPlace'){require('./yuzu-placement.cjs').receive(this,m);return;}
    if(m.type==='hookChars'){this.charRects(m.line);return;}
+   if(m.type==='hookEngineDraw'&&m.engine==='unity'){require('./unity-lines.cjs').receive(this,m.line);return;}
    if(m.type==='hookEngineDraw'&&m.engine==='nitroplus'){require('./nitroplus-draw.cjs').receive(this,m.line);return;}
    if(m.type==='hookEngineDraw'&&m.engine==='spikechunsoft'){require('./spike-draw.cjs').receive(this,m.line);return;}
    if(m.type==='hookEngineDraw'&&m.engine==='reallive'){require('./reallive-draw.cjs').receive(this,m.line);return;}
@@ -2324,7 +2325,7 @@ class HookNative{
   if(!replace&&!hiddenInline&&!Profiles.loadEngine(this.profile?.engine)?.combinedMessage?.(draw,this.dialogueHook))return false;
   if(this.route==='embed'&&(!this.sourceHidesName()||this.namePlaced()))return false;
   // These paths deliver the name at its own coordinates (art-text).
-  return draw?.hideNames!==true&&draw?.embedAll!==true&&!(replace&&draw?.renpyNameHide===true);
+  return draw?.hideNames!==true&&draw?.embedAll!==true&&!(replace&&(draw?.renpyNameHide===true||draw?.unityLines===true));
  }
  /* the engine layer said where the game's own name stands and the reader draws it there (glyphExtra 'placed', kind n): the plate above the line would be a second name */
  /* the engine layer really leaves the game's name undrawn: the name bit of draw.sourceHide as it reaches the engine, i.e. only while the user's
@@ -2473,7 +2474,7 @@ class HookNative{
    if(this.process)this.send({type:'profile',...this.bridgeProfile()});
   }
   /* a game whose diff turns draw.* on gets its control file at once (YU-RIS arms its glyph loop hook from it before any line) */
-  try{const pid=this.gamePid();if(pid&&(cfg.roles||cfg.clear||cfg.guestNames===true||cfg.embedAll===true||cfg.renpyNameHide||cfg.renpyChoiceHide||cfg.renpyBacklog||cfg.spikechunsoftInput===true||cfg.advhdInput===true||cfg.cmvsInput===true||cfg.majiroMessage===true||cfg.majiroRows>0||cfg.cmvsMessage===true||cfg.cmvsBacklog===true||cfg.softpalMessage===true||cfg.fvpInput===true||cfg.minoriInput===true||cfg.unityUiHide===true||cfg.unityBacklog===true||cfg.unityChoiceHide===true||cfg.unityNameHide===true||(cfg.unityComponents||[]).length>0||cfg.nscripterText===true||cfg.hideNames===true||cfg.krkrLinkHide===true||cfg.backlogSignal===true||cfg.yurisMessage===true||cfg.yurisName===true||cfg.yurisChoice===true||cfg.yurisBacklog===true||cfg.realliveBacklog===true||cfg.sourceHide>0||(cfg.layerRoles||[]).length||(cfg.choiceFrames||[]).length||cfg.yuzuUnity===true||(cfg.yuzuMethods||[]).length))this.ensureEngineDraw(pid);else this.engineDraw?.setProfile(drawProfile);}catch{}}
+  try{const pid=this.gamePid();if(pid&&(cfg.roles||cfg.clear||cfg.guestNames===true||cfg.embedAll===true||cfg.renpyNameHide||cfg.renpyChoiceHide||cfg.renpyBacklog||cfg.spikechunsoftInput===true||cfg.advhdInput===true||cfg.cmvsInput===true||cfg.majiroMessage===true||cfg.majiroRows>0||cfg.cmvsMessage===true||cfg.cmvsBacklog===true||cfg.softpalMessage===true||cfg.fvpInput===true||cfg.minoriInput===true||cfg.unityUiHide===true||cfg.unityLines===true||cfg.unityBacklog===true||cfg.unityChoiceHide===true||cfg.unityNameHide===true||(cfg.unityComponents||[]).length>0||cfg.nscripterText===true||cfg.hideNames===true||cfg.krkrLinkHide===true||cfg.backlogSignal===true||cfg.yurisMessage===true||cfg.yurisName===true||cfg.yurisChoice===true||cfg.yurisBacklog===true||cfg.realliveBacklog===true||cfg.sourceHide>0||(cfg.layerRoles||[]).length||(cfg.choiceFrames||[]).length||cfg.yuzuUnity===true||(cfg.yuzuMethods||[]).length))this.ensureEngineDraw(pid);else this.engineDraw?.setProfile(drawProfile);}catch{}}
  send(v){if(v?.type==='enable'&&this.textPath?.formActive)v={type:'disable',reason:'interface-form'};if(v&&(v.type==='enable'||v.type==='disable'))try{this.textPath?.hide(v.type==='enable');}catch{}if(this.process?.stdin.writable)this.process.stdin.write(JSON.stringify(v)+'\n');}
  /* engine-draw: one control file per game process (KiriKiri, Ren'Py and the native readers) */
  /* the control file of this game process (every engine DLL that reads draw.* reads it: KiriKiri, Ren'Py, YU-RIS) */

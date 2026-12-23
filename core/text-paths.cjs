@@ -152,4 +152,4 @@ class Canary{
  reset(p){const d=this.read();if(d.off)delete d.off[p];if(d.armed)delete d.armed[p];this.write(d);}
 }
 
-module.exports={ENGINES,ROLES,formatChars,parseChars,emBox,formatRuby,parseRuby,rubyPairs,viewportOf,toClient,HiddenGate,Canary,gameKey,SAFE_AFTER,crash};
+module.exports={ENGINES,ROLES,formatChars,parseChars,emBox,formatRuby,parseRuby,validRuby,rubyPairs,viewportOf,toClient,HiddenGate,Canary,gameKey,SAFE_AFTER,crash};

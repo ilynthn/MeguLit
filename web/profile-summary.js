@@ -139,6 +139,7 @@ const settingNames = {
  'draw.spikechunsoftInput':'采集 Spike Chunsoft 原始文字',
  'draw.kemcoSprites':'采集 KEMCO 文字精灵',
  'draw.unityUiHide':'Unity 正文改为渲染层隐藏',
+ 'draw.unityLines':'Unity 按文字组件读取正文位置并隐藏',
  'draw.unityBacklog':'Unity 阅读层原位显示回想',
  'draw.unityComponents':'Unity 阅读层接管的文字组件（NGUI、FairyGUI、IMGUI、Utage）',
  'draw.unityChoiceHide':'Unity 隐藏游戏自带的选项文字',

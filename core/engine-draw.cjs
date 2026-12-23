@@ -60,6 +60,7 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...(Profiles.get(profile,'draw.minoriInput',false)===true?{minoriInput:true}:{}),
  ...(Profiles.get(profile,'draw.spikechunsoftInput',false)===true?{spikechunsoftInput:true}:{}),
  ...(Profiles.get(profile,'draw.unityUiHide',false)===true?{unityUiHide:true}:{}),
+ ...(Profiles.get(profile,'draw.unityLines',false)===true?{unityLines:true}:{}),
  ...(Profiles.get(profile,'draw.unityBacklog',false)===true?{unityBacklog:true}:{}),
  ...unityComponents(Profiles.get(profile,'draw.unityComponents',[])),
  ...(Profiles.get(profile,'draw.unityChoiceHide',false)===true?{unityChoiceHide:true}:{}),
@@ -114,6 +115,7 @@ function krkrControlText(cfg){
   +(cfg.minoriInput===true?' minoriInput=1':'')
   +(cfg.spikechunsoftInput===true?' spikechunsoftInput=1':'')
   +(cfg.unityUiHide===true?' unityUiHide=1':'')
+  +(cfg.unityLines===true?' unityLines='+(cfg.unityLinesHide===true?2:1):'')
   +(cfg.unityBacklog===true?' unityBacklog=1':'')
   +((cfg.unityComponents||[]).length?' unityComponents='+cfg.unityComponents.join(','):'')
   +(cfg.unityChoiceHide===true?' unityChoiceHide=1':cfg.unityChoiceBoxes===true?' unityChoiceBoxes=1':'')
@@ -198,6 +200,7 @@ class EngineDraw{
  /* the reader's hiding state rides along for an engine DLL that leaves the line undrawn at its source (NScripter): from the first
     line of a process, before the bridge has selected any stream; off again at once when the user shows the game's text */
  make(profile){this.profile=profile;const c=settings(profile);if(!this.hiding)delete c.unityBacklog;
+  if(c.unityLines===true&&this.hiding)c.unityLinesHide=true;
   if(c.unityChoiceHide&&!this.hiding){delete c.unityChoiceHide;c.unityChoiceBoxes=true;}
   if(!this.hiding&&(c.yurisMessage||c.yurisName||c.yurisChoice))c.yurisKeep=true;
   if(c.yurisBacklog===true&&this.hiding)c.yurisLogHide=true;
@@ -224,7 +227,7 @@ class EngineDraw{
   ||this.cfg.cmvsMessage===true||this.cfg.cmvsBacklog===true
   ||this.cfg.fvpInput===true
   ||this.cfg.minoriInput===true
-  ||this.cfg.unityUiHide===true
+  ||this.cfg.unityUiHide===true||this.cfg.unityLines===true
   ||this.cfg.unityBacklog===true||this.cfg.unityChoiceHide===true||this.cfg.unityChoiceBoxes===true
   ||this.cfg.unityNameHide===true
   ||(this.cfg.unityComponents||[]).length>0

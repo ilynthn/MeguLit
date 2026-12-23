@@ -139,7 +139,7 @@ namespace UnityLineCells
   // quiet for a while, any other one as soon as it stood still for two looks.
   struct Pace
   {
-    std::wstring text;       // what the component showed at the last look
+    std::wstring text;       // what the component showed at the last look, without its line breaks (a typewriter's last word can still move to the next row)
     std::wstring last;       // the last look's text and places
     bool typed = false;      // it grew by a character or two at a time
     unsigned page = 0;       // a new number whenever the text is not the last one going on
@@ -151,8 +151,9 @@ namespace UnityLineCells
       return e != std::wstring::npos && marks.find(s[e]) != std::wstring::npos;
     }
     // true: tell it now
-    bool Look(const std::wstring &shown, const std::wstring &signature, unsigned long long now, unsigned &pages)
+    bool Look(std::wstring shown, const std::wstring &signature, unsigned long long now, unsigned &pages)
     {
+      shown.erase(std::remove(shown.begin(), shown.end(), L'\n'), shown.end());
       if (shown != text)
       {
         const bool grows = !text.empty() && shown.size() > text.size() && !shown.compare(0, text.size(), text);

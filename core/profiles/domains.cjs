@@ -155,6 +155,7 @@ const DOMAINS={
  'draw.spikechunsoftInput':{bool:true,layer:'version'},
  'draw.kemcoSprites':{bool:true,layer:'version'},
  'draw.unityUiHide':{bool:true},
+ 'draw.unityLines':{bool:true},
  'draw.unityNameHide':{bool:true},
  'draw.yuzuTextTitles':{titleIds:true},
  'draw.yuzuNameTitles':{titleIds:true},

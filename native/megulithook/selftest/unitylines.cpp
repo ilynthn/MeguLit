@@ -390,6 +390,13 @@ int main()
   Check(line->alpha == 0, "hidden before the switch");
   LinesOn = 0; Frames(1);
   Check(line->alpha == .5f && line->renderer->alpha == 1 && wire.back() == L"ToMe_UNITYLINE off", "switched off: everything given back as the game last had it");
+  {
+    /* a typewriter whose last word moves down a row when the next character comes: still the same page */
+    UnityLineCells::Pace pace; unsigned pages = 0; const wchar_t *steps[] = {L"あ", L"あい", L"あいう", L"あい\nうえ", L"あい\nうえお。"};
+    unsigned long long now = 1000; bool early = false;
+    for (auto s : steps) { early = pace.Look(s, s, now, pages) || pace.Look(s, s, now + 16, pages) || early; now += 40; }
+    Check(pages == 1 && !early && pace.Look(steps[4], steps[4], now + 200, pages), "a word that wraps while it is typed does not start a page");
+  }
   printf("%d failures\n", failures);
   return failures;
 }
