@@ -85,9 +85,9 @@ static class Desk {
       case "hold": Key(n(1), false); Thread.Sleep(n(2)); Key(n(1), true); return true;
       case "grab": { Bitmap old; if (Frames.TryGetValue(a[1], out old)) old.Dispose(); var b = Screen(); Frames[a[1]] = b; return new[] { b.Width, b.Height }; }
       case "save": {
-        var b = Frames[a[1]]; var r = a.Length > 6 ? Rectangle.Intersect(new Rectangle(0, 0, b.Width, b.Height), new Rectangle(n(3), n(4), n(5), n(6))) : new Rectangle(0, 0, b.Width, b.Height);
+        var b = Frames[a[1]]; var r = a.Length > 6 ? Rectangle.Intersect(new Rectangle(0, 0, b.Width, b.Height), new Rectangle(n(3), n(4), n(5), n(6))) : Rectangle.Empty; if (r.Width < 2 || r.Height < 2) r = new Rectangle(0, 0, b.Width, b.Height); // a window that is just opening has no size yet
         int max = a.Length == 4 ? n(3) : a.Length > 7 ? n(7) : 0; double k = max > 0 && r.Width > max ? (double)max / r.Width : 1;
-        using (var o = new Bitmap((int)(r.Width * k), (int)(r.Height * k), PixelFormat.Format24bppRgb)) using (var g = Graphics.FromImage(o)) {
+        using (var o = new Bitmap((int)(r.Width * k), Math.Max(1, (int)(r.Height * k)), PixelFormat.Format24bppRgb)) using (var g = Graphics.FromImage(o)) {
           g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic; g.DrawImage(b, new Rectangle(0, 0, o.Width, o.Height), r, GraphicsUnit.Pixel);
           var p = new EncoderParameters(1); p.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 88L); foreach (var c in ImageCodecInfo.GetImageEncoders()) if (c.MimeType == "image/jpeg") o.Save(a[2], c, p); }
         return true; }

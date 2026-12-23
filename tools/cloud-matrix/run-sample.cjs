@@ -81,7 +81,11 @@ function fetchSample() {
 }
 const seven = 'C:\\Program Files\\7-Zip\\7z.exe';
 const extract = (file, to) => { const head = Buffer.alloc(2), d = fs.openSync(file, 'r'); fs.readSync(d, head, 0, 2, 0); fs.closeSync(d); const zip = head.toString() === 'PK'; // only a zip has names in a code page
-  const r = cp.spawnSync(seven, ['x', '-y', '-bso0', '-bsp0', ...(zip ? ['-mcp=932'] : []), '-o' + to, file], { encoding: 'utf8', windowsHide: true }); log('7z', r.status, (r.stderr || '').slice(0, 400)); return r.status === 0 || r.status === 1; };
+  const r = cp.spawnSync(seven, ['x', '-y', '-bso0', '-bsp0', ...(zip ? ['-mcp=932'] : []), '-o' + to, file], { encoding: 'utf8', windowsHide: true }); log('7z', r.status, (r.stderr || '').slice(0, 400)); if (!zip) japanese(to); return r.status === 0 || r.status === 1; };
+// An LZH (also inside a self-extractor) keeps its names in the author's code page, 7-Zip reads them in this machine's: "ƒJƒmƒ“" is カノン
+const western = new Map([...Array(256).keys()].map(i => [new TextDecoder('windows-1252').decode(Uint8Array.of(i)), i]));
+function japanName(n) { const b = [...n].map(c => western.get(c)); if (!/[^\0-\x7f]/.test(n) || b.includes(undefined)) return n; try { return new TextDecoder('shift_jis', { fatal: true }).decode(Uint8Array.from(b)); } catch { return n; } }
+function japanese(d) { for (const e of fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }) : []) { const f = path.join(d, e.name), n = japanName(e.name); if (e.isDirectory()) japanese(f); if (n !== e.name && !/[\\/]/.test(n)) fs.renameSync(f, path.join(d, n)); } }
 function walk(d, out = [], depth = 0) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) { if (depth < 8) walk(f, out, depth + 1); } else out.push({ f, size: fs.statSync(f).size, depth }); } return out; }
 const wild = p => new RegExp('^' + p.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$', 'i');
 // not fs.cpSync: Node 22 crashes in it on Japanese paths
@@ -132,9 +136,9 @@ function runtimes() {
 async function wizard(file) {
   const old = new Set((await desk('wins')).map(w => w.hwnd)), s = S.wizard === true ? { f: file } : find(walk(GAMES), S.wizard); if (!s) throw new Stop('unpack', 'no ' + S.wizard);
   const name = path.basename(S.exe), look = (d, depth) => { try { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isFile() && wild(name).test(e.name)) return path.join(d, e.name); if (e.isDirectory() && depth && !/^(Windows|\$.*|ProgramData|hostedtoolcache|Microsoft.*|a)$/i.test(e.name)) { const f = look(path.join(d, e.name), depth - 1); if (f) return f; } } } catch { } return null; };
-  cp.spawn(s.f, [], { cwd: path.dirname(s.f), stdio: 'ignore', detached: true }).unref(); let quiet = 0, last = '', size = -1;
-  for (let i = 0, k = 0; i < 100 && quiet < 5; i++) {
-    await sleep(3000); const w = (await desk('wins')).filter(w => !old.has(w.hwnd) && !w.min && w.client[2] > 120 && w.client[3] > 40 && !/\\(explorer|MeguLit|msedgewebview2)\.exe$/i.test(w.path)); if (!w.length) { quiet++; continue; } quiet = 0;
+  cp.spawn(s.f, [], { cwd: path.dirname(s.f), stdio: 'ignore', detached: true }).on('exit', c => log('setup exit', c)).on('error', e => log('setup error', e.message)).unref(); let quiet = 0, seen = false, last = '';
+  for (let i = 0, k = 0; i < 100 && quiet < (seen ? 5 : 20); i++) {
+    await sleep(3000); const w = (await desk('wins')).filter(w => !old.has(w.hwnd) && !w.min && w.client[2] > 120 && w.client[3] > 40 && !/\\(explorer|MeguLit|msedgewebview2)\.exe$/i.test(w.path)); if (!w.length) { quiet++; continue; } quiet = 0; seen = true;
     const g = w.find(x => x.cls === '#32770') || w[0], key = g.hwnd + g.title; await desk('front', g.hwnd); await desk('grab', 'setup');
     const same = key === last && await desk('diff', 'setup', 'setup-old', ...g.client) < .003; await desk('grab', 'setup-old'); last = key; if (!same) { k = 0; if (i < 60) await shot('setup', { box: g.rect, max: 700, frame: 'setup' }); }
     const step = (S.wizardSteps || [])[0]; if (step) { S.wizardSteps.shift(); log('setup step', step); const [c, a, b] = step.split(' '); if (c === 'c') await desk('click', Math.round(g.client[0] + g.client[2] * a), Math.round(g.client[1] + g.client[3] * b)); else if (c === 'k') await desk('key', VK[a]); continue; }
