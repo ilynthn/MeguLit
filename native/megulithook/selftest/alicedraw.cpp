@@ -120,13 +120,12 @@ static int SprFrame() { return 1; }
 static int SprLog(int, void *) { return 1; }
 static Sprite *Drawing;
 static int AsksMore = 0;   // 1: this build also asks the font's second function; 2: it fails halfway through a string
-static BOOL WINAPI SprInk(HDC, int, int, LPCSTR s, int n) { Drawing->ink.append(s, n); return TRUE; }
 static int SprDraw(int sp, void *text, void *font)
 {
   const char *s = AliceDraw::Str(text); const int *v = AliceDraw::Sact::FontValues(font);
   Drawing = &Sprites[sp]; Drawing->font.assign(v, v + 13);
   if (AsksMore == 1) ((FontValues *)font)->B();
-  for (int n = 0; *s; s += 2) { if (AsksMore == 2 && n++) RaiseException(0xE0000001, 0, 0, nullptr); AliceDraw::Sact::OnTextOut(PenDc, Drawing->x, Drawing->y, s, 2); Drawing->x += v[1]; }
+  for (int n = 0; *s; s += 2) { if (AsksMore == 2 && n++) RaiseException(0xE0000001, 0, 0, nullptr); Drawing->ink.append(s, 2); Drawing->x += v[1]; }   // glyphs kept from before: no GDI call to be seen
   return 1;
 }
 
@@ -426,7 +425,7 @@ int main()
   {
     namespace S = AliceDraw::Sact;
     S::TextDraw = SprDraw; S::AddString = SprLog; S::SetTextPos = SprPos; S::FrameUpdate = SprFrame; S::TextClear = SprClear;
-    S::TextPosX = SprX; S::TextPosY = SprY; S::PosX = SprLeft; S::PosY = SprTop; S::RealTextOut = SprInk;
+    S::TextPosX = SprX; S::TextPosY = SprY; S::PosX = SprLeft; S::PosY = SprTop;
     PenDc = CreateCompatibleDC(nullptr);
     const std::string first = "\x82\xa0\x82\xa2", second = "\x82\xa4\x82\xa6", blank = "\x81\x40\x81\x40";
     FontValues font; for (int i = 0; i < 13; i++) font.v[i] = i == 1 ? 24 : 100 + i;

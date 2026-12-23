@@ -73,10 +73,11 @@ function controlLines(exe){
  if(parts&&log)return [parts,log];
  const sact=dllOf('sact',libs,SACT,path.dirname(exe)),said=dllOf('sactlog',libs,SACTLOG,path.dirname(exe));
  if(sact&&said)return [sact,said];
- /* no log library: the messages are what the script machine is told to say */
- if(sact&&scriptMachine(path.dirname(exe))&&require('../services/original-engines/system4-hll.cjs').messagesOf(path.dirname(exe)))return [sact];
  const sprite=dllOf('sprite',libs,SPRITE,path.dirname(exe));
  if(sprite&&scriptMachine(path.dirname(exe)))return [sprite];
+ /* neither: the messages are what the script machine is told to say. The 2007 to 2010 library has SP_TextDraw as well and its
+    messages do not go through it, so it is asked before */
+ if(sact&&scriptMachine(path.dirname(exe))&&require('../services/original-engines/system4-hll.cjs').messagesOf(path.dirname(exe)))return [sact];
  const view=lineOf('view',libs,VIEW);
  return view?[view]:[];
 }
