@@ -1,0 +1,79 @@
+name: tmp native check
+on:
+  push:
+    branches: ['tmp/script-runtimes-native']
+permissions:
+  contents: read
+jobs:
+  native:
+    name: Native helpers (cached by source)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: C# helpers (.NET Framework csc)
+        shell: pwsh
+        run: |
+          $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+          & $csc /nologo /target:exe /optimize+ /out:native\GameProcess.exe native\GameProcess.cs; if ($LASTEXITCODE) { throw 'GameProcess' }
+          & $csc /nologo /target:exe /optimize+ /platform:x86 /out:native\HookInjector32.exe native\HookInjector.cs native\HookTarget.cs; if ($LASTEXITCODE) { throw 'HookInjector32' }
+          & $csc /nologo /target:exe /optimize+ /platform:x64 /out:native\HookInjector64.exe native\HookInjector.cs native\HookTarget.cs; if ($LASTEXITCODE) { throw 'HookInjector64' }
+          & $csc /nologo /target:exe /optimize+ /reference:System.Security.dll /out:native\KeyVault.exe native\KeyVault.cs; if ($LASTEXITCODE) { throw 'KeyVault' }
+
+      - name: Native DLLs from native/native-builds.json (MSVC) with self-tests and staleness check
+        shell: pwsh
+        run: |
+          # E667: the shipped native DLLs are untracked; beta37/38 packaged MeguLitFont/MeguLitHook32 builds older than their
+          # sources. Every entry marked "ci" is built and self-tested here (the font DLL test only checks its version export
+          # when the runner has no Japanese font); entries needing a tree that is not in the repository (the LunaHook source
+          # of MeguLitHook32, GalWindowBridge's WinRT metadata) are built by Build.ps1 and checked by tools/native-stale.cjs.
+          # The DirectPlay decline DLLs that validation/directplay.test.cjs reads are one of the "ci" entries.
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path $vswhere)) { throw "vswhere not found at $vswhere" }
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw 'No Visual Studio with the C++ toolset on this runner' }
+          $env:MEGULIT_VS = Join-Path $vs 'Common7\Tools\VsDevCmd.bat'
+          $env:MEGULIT_VS_X86 = 'none'
+          foreach ($nb in (Get-Content native\native-builds.json -Raw | ConvertFrom-Json)) {
+            if (-not $nb.ci) { continue }
+            & cmd /c ($nb.build -replace '/', '\')
+            if ($LASTEXITCODE) { throw "native build failed: $($nb.name)" }
+            foreach ($o in $nb.outputs) { if (-not (Test-Path $o)) { throw "$($nb.build) did not produce $o" } }
+            foreach ($t in @($nb.selftests)) {
+              if (-not $t) { continue }
+              if ($t -like '*.ps1') { & pwsh -NoProfile -File $t } else { & cmd /c ($t -replace '/', '\') }
+              if ($LASTEXITCODE) { throw "native self-test failed: $($nb.name) ($t)" }
+            }
+          }
+          node tools/native-stale.cjs --ci
+          if ($LASTEXITCODE) { throw 'a native binary is older than its sources' }
+
+      - name: Hook bridge (Roslyn) with self-test
+        shell: pwsh
+        if: always()
+        run: ./native/Build-HookBridge.ps1 -OutputPath native/HookBridge.exe
+
+      - name: playwright-core for the browser tests
+        working-directory: tools/playwright
+        shell: pwsh
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE) { throw 'npm ci in tools/playwright failed' }
+          $pw = (Resolve-Path node_modules/playwright-core).Path
+          "MEGULIT_PLAYWRIGHT=$pw" >> $env:GITHUB_ENV
+          $edge = Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe'
+          if (-not (Test-Path -LiteralPath $edge)) { throw "Microsoft Edge not found at $edge" }
+          Write-Host "playwright-core $((Get-Content node_modules/playwright-core/package.json -Raw | ConvertFrom-Json).version), Edge $((Get-Item -LiteralPath $edge).VersionInfo.ProductVersion)"
+      - name: Ren'Py DLL self-test
+        if: always()
+        shell: cmd
+        run: native\renpytext\selftest\run.cmd
+      - name: Tests
+        if: always()
+        shell: pwsh
+        run: node --test --test-concurrency=2 validation/uncalibrated-gates.test.cjs validation/renpy-uncalibrated.test.cjs validation/unity-uncalibrated.test.cjs validation/artemis-uncalibrated.test.cjs validation/rgss-uncalibrated.test.cjs validation/engine-draw-rgss.test.cjs validation/engine-draw-rpgm.test.cjs validation/profile-snapshot.test.cjs
