@@ -79,7 +79,8 @@ function fetchSample() {
     if (!tok || !up) throw new Stop('download', 'the file is not on the page');
     url = JSON.parse(curl(['-b', jar, '-c', jar, '-e', S.itch.page, '--data-urlencode', 'csrf_token=' + un(tok[1]), `${S.itch.page}/file/${up[1]}?source=view_game&as_props=1`]).toString('utf8')).url;
   }
-  curl(['-b', jar, '-c', jar, '-e', S.page || S.from || url, '-o', file, url]);
+  for (let i = 0; ; i++) try { curl(['-b', jar, '-c', jar, '-e', S.page || S.from || url, ...(i ? ['-C', '-'] : []), '-o', file, url]); break; } catch (e) { // a broken connection goes on where it stopped
+    log('curl', e.status, String(e.stderr || '').trim().slice(0, 160)); if (i > 4 || ![18, 28, 52, 55, 56, 92].includes(e.status)) throw new Stop('download', 'curl ' + e.status); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20000); }
   const h = crypto.createHash('sha256'), fd = fs.openSync(file, 'r'), b = Buffer.alloc(1 << 22); for (let k; (k = fs.readSync(fd, b, 0, b.length, null)) > 0;) h.update(b.subarray(0, k)); fs.closeSync(fd);
   R.file = { sha256: h.digest('hex'), size: fs.statSync(file).size }; log('file', R.file);
   if (S.sha256 && S.sha256 !== R.file.sha256) throw new Stop('download', 'the file is not the listed one any more');
@@ -141,16 +142,22 @@ function runtimes() {
     const p = cp.spawnSync(x, b.args || ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-'], { cwd: path.dirname(x), timeout: 300000, windowsVerbatimArguments: true }); log('runtime', p.status, String(p.error || ''));
   });
 }
+/* An old setup program that only works on a Japanese Windows: MeguLit's own copy of Locale Emulator starts it, from a path without Japanese in it */
+function japaneseStart(file) {
+  const dir = path.join(APP, '..', 'dl', 'le'); if (!extract(path.join(APP, 'cache', 'Locale.Emulator.2.5.0.1.zip'), dir)) throw new Stop('unpack', 'locale helper'); const le = walk(dir).find(x => /^LEProc\.exe$/i.test(path.basename(x.f))).f, id = '6f2b0a52-7d11-4b7e-9d0a-1c5f0c7a9e21';
+  fs.writeFileSync(path.join(path.dirname(le), 'LEConfig.xml'), `<?xml version="1.0" encoding="utf-8"?><LEConfig><Profiles><Profile Name="Japanese" Guid="${id}" MainMenu="false"><Parameter></Parameter><Location>ja-JP</Location><Timezone>Tokyo Standard Time</Timezone><RunAsAdmin>false</RunAsAdmin><RedirectRegistry>true</RedirectRegistry><IsAdvancedRedirection>false</IsAdvancedRedirection><RunWithSuspend>false</RunWithSuspend></Profile></Profiles></LEConfig>`);
+  const plain = path.join(GAMES, 'setup'); fs.renameSync(path.dirname(file), plain); return [le, ['-runas', id, path.join(plain, path.basename(file))], plain];
+}
 /* A setup program with its own pictures and no silent switch: its windows are answered like a player does, Enter first, then its buttons */
 async function wizard(file) {
   const old = new Set((await desk('wins')).map(w => w.hwnd)), s = S.wizard === true ? { f: file } : find(walk(GAMES), S.wizard); if (!s) throw new Stop('unpack', 'no ' + S.wizard);
   const name = path.basename(S.exe), look = (d, depth) => { try { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isFile() && wild(name).test(e.name)) return path.join(d, e.name); if (e.isDirectory() && depth && !/^(Windows|\$.*|ProgramData|hostedtoolcache|Microsoft.*|a)$/i.test(e.name)) { const f = look(path.join(d, e.name), depth - 1); if (f) return f; } } } catch { } return null; };
-  cp.spawn(s.f, [], { cwd: path.dirname(s.f), stdio: 'ignore', detached: true }).on('exit', c => log('setup exit', c)).on('error', e => log('setup error', e.message)).unref(); let quiet = 0, seen = false, last = '';
+  const [run, args, cwd] = S.wizardJapanese ? japaneseStart(s.f) : [s.f, [], path.dirname(s.f)]; cp.spawn(run, args, { cwd, stdio: 'ignore', detached: true }).on('exit', c => log('setup exit', c)).on('error', e => log('setup error', e.message)).unref(); let quiet = 0, seen = false, last = '';
   for (let i = 0, k = 0; i < 100 && quiet < (seen ? 5 : 20); i++) {
-    await sleep(3000); const w = (await desk('wins')).filter(w => !old.has(w.hwnd) && !w.min && w.client[2] > 120 && w.client[3] > 40 && !/\\(explorer|MeguLit|msedgewebview2)\.exe$/i.test(w.path)); if (!w.length) { quiet++; continue; } quiet = 0; seen = true;
+    await sleep(3000); const w = (await desk('wins')).filter(w => !old.has(w.hwnd) && !w.min && w.client[2] > 120 && w.client[3] > 40 && !/\\(explorer|MeguLit|msedgewebview2)\.exe$/i.test(w.path)); if (!w.length) { if (!quiet++) log('setup: no window', (await desk('wins')).filter(w => !old.has(w.hwnd)).map(w => [w.title, w.cls, w.client, w.min, w.path])); continue; } quiet = 0; seen = true;
     const g = w.find(x => x.cls === '#32770') || w[0], key = g.hwnd + g.title; await desk('front', g.hwnd); await desk('grab', 'setup');
     const same = key === last && await desk('diff', 'setup', 'setup-old', ...g.client) < .003; await desk('grab', 'setup-old'); last = key; if (!same) { k = 0; if (i < 60) await shot('setup', { box: g.rect, max: 700, frame: 'setup' }); }
-    const step = (S.wizardSteps || [])[0]; if (step) { S.wizardSteps.shift(); log('setup step', step); const [c, a, b] = step.split(' '); if (c === 'c') await desk('click', Math.round(g.client[0] + g.client[2] * a), Math.round(g.client[1] + g.client[3] * b)); else if (c === 'k') await desk('key', VK[a]); continue; }
+    const step = (S.wizardSteps || [])[0]; if (step) { S.wizardSteps.shift(); log('setup step', step); const [c, a, b] = step.split(' '); if (c === 'c') await desk('click', Math.round(g.client[0] + g.client[2] * a), Math.round(g.client[1] + g.client[3] * b)); else if (c === 'k') await desk('key', VK[a]); else if (c === 'w') await sleep(a * 1000); continue; }
     if (++k % 3 === 2) await desk('key', VK.enter); else if (k % 9 === 0) { scans = 0; await pressButton(g); }
   }
   const x = ['C:\\', 'D:\\'].map(d => look(d, 5)).find(Boolean); log('installed', x || 'nothing'); if (!x) throw new Stop('unpack', 'setup'); roots.push(path.dirname(x)); return x;
@@ -224,11 +231,13 @@ async function reachText() {
   if (seen) return probe();
   throw new Stop('no-text', `the picture changed ${changed} times`);
 }
+const TRANSLATED = s => !!s && !/翻译暂不可用|暂时无法翻译/.test(s);
 async function inspect(i, prev) {
   const p = await settle(prev), g = await game(), o = await origin(), L = { i, text: p.text, n: p.rects.length, cls: p.cls }; R.lines.push(L);
   if (!g) throw new Stop('game-exited');
   if (!p.text) { L.bad = 'no line'; await shot(`line${i}-none`, { box: g.client }); return p; }
   await desk('move', g.client[0] + g.client[2] - 6, g.client[1] + 6); await sleep(250);
+  for (let t = 0, q = p; ; t++) { L.cn = q.cn; if (TRANSLATED(q.cn) || t > 9) break; await sleep(600); q = await probe(); if (q.text !== p.text) break; } // the translation comes from the network
   await desk('grab', 'on'); await readerVisible(false); await sleep(350); await desk('grab', 'bare'); await readerVisible(true);
   await shot(`line${i}-on`, { box: g.client, frame: 'on' }); await shot(`line${i}-reader-hidden`, { box: g.client, frame: 'bare' });
   const [on, bare] = [await ink('on', p.rects, o), await ink('bare', p.rects, o)]; L.on = median(on); L.bare = median(bare);
@@ -249,25 +258,40 @@ async function clickWord(p) {
 async function choice(p) {
   const g = await game(), o = await origin(), c = p.extras.filter(e => /choice/.test(e.c) && e.r.length); await shot('choice', { box: g.client });
   await readerVisible(false); await sleep(350); await shot('choice-reader-hidden', { box: g.client }); await readerVisible(true);
-  const C = { items: c.map(e => e.t), cls: p.cls }; R.choices.push(C); if (!c.length) return;
+  const C = { items: c.map(e => e.t), cls: p.cls, cn: p.cn }; R.choices.push(C); if (!c.length) return;
   const r = c[0].r[c[0].r.length >> 1]; await desk('click', r[0] + o[0] + (r[2] >> 1), r[1] + o[1] + (r[3] >> 1)); await sleep(1800); const q = await probe(); C.taken = !isChoice(q); await shot('choice-after', { box: g.client });
 }
+/* The game's own log: wheel up over the window, then back */
+async function backlog(p) {
+  const g = await game(); if (!g) return; await front(g); await desk('move', g.client[0] + (g.client[2] >> 1), g.client[1] + (g.client[3] >> 1)); await sleep(300); await desk('grab', 'nolog');
+  for (let k = 0; k < 3; k++) { await desk('wheel', 1); await sleep(300); } await sleep(900); await desk('grab', 'log'); const d = await desk('diff', 'nolog', 'log', ...g.client), q = await probe(); await shot('backlog', { box: g.client, frame: 'log' });
+  R.backlog = { changed: d, text: q.text.slice(0, 40), chars: q.rects.length }; if (d < .02) return;
+  await at(g, .5, .35, 'right'); await sleep(1500); const b = await probe(); R.backlog.back = b.text === p.text; await shot('backlog-closed', { box: g.client });
+}
+/* What is left of a game after MeguLit went: its processes and windows, and what Windows wrote down about a crash */
+function processes() { try { return cp.execFileSync('powershell', ['-NoProfile', '-Command', "Get-Process | Where-Object Path | ForEach-Object { \"$($_.Id)|$($_.Path)\" }"], { encoding: 'utf8' }).split(/\r?\n/).filter(x => inside(x.split('|')[1])).map(x => x.split('|')[0] + ' ' + path.basename(x)); } catch { return ['?']; } }
+function crashes() { try { return cp.execFileSync('powershell', ['-NoProfile', '-Command', "Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='Application Error','Windows Error Reporting','Application Hang';StartTime=(Get-Date).AddMinutes(-3)} -ErrorAction SilentlyContinue | Select-Object -First 4 | ForEach-Object { ($_.TimeCreated.ToString('HH:mm:ss') + ' ' + $_.Message) -replace '\\s+',' ' }"], { encoding: 'utf8' }).split(/\r?\n/).filter(Boolean).map(x => x.slice(0, 500)); } catch { return []; } }
+/* Closed on the line on screen. "Came back" is judged by two pictures of that very line: the game's own after Alt+H, and the one with the original hidden */
 async function leaveMeguLit(p) {
-  const g = await game(), o = await origin(); await cdp('main', 'window.__TAURI_INTERNALS__.invoke("window_action",{action:"exit"})', 5000).catch(() => 0);
-  let up = true; for (let t = 0; t < 20 && up; t++) { await sleep(1000); up = (await desk('wins')).some(w => /\\MeguLit\.exe$/i.test(w.path)); }
-  await sleep(1500); const h = await game(); R.exit = { megulitGone: !up, gameAlive: !!h }; if (!h) return;
-  await desk('grab', 'left'); await shot('megulit-closed', { box: h.client, frame: 'left' }); R.exit.ink = median(await ink('left', p.rects, o));
+  const g = await game(); if (!g) throw new Stop('game-exited', 'before closing MeguLit'); await front(g);
+  await readerVisible(false); await sleep(350); await desk('grab', 'hidden'); await readerVisible(true); await desk('key', VK.h, 'alt'); await sleep(1500); await desk('grab', 'own'); await shot('before-close-alt-h', { box: g.client, frame: 'own' }); await desk('key', VK.h, 'alt'); await sleep(1500); await shot('before-close', { box: g.client });
+  const X = R.exit = { altH: await desk('diff', 'own', 'hidden', ...g.client), before: processes(), trace: [] }, t0 = Date.now(); await cdp('main', 'window.__TAURI_INTERNALS__.invoke("window_action",{action:"exit"})', 5000).catch(() => 0);
+  let up = true, seen = ''; for (let t = 0; t < 40 && (up || t < 8); t++) { const w = await desk('wins'); up = w.some(w => /\\MeguLit\.exe$/i.test(w.path)); const s = JSON.stringify([up ? 'MeguLit' : '', w.filter(w => inside(w.path)).map(w => [w.title, w.cls, w.min])]); if (s !== seen) { X.trace.push([Date.now() - t0, s]); seen = s; } await sleep(500); }
+  await sleep(1500); const h = await game(); X.megulitGone = !up; X.gameAlive = !!h; X.after = processes(); if (!h) { X.crash = crashes(); await shot('megulit-closed-no-game'); log('exit', X); return; }
+  await desk('grab', 'left'); await shot('megulit-closed', { box: h.client, frame: 'left' }); X.toOwn = await desk('diff', 'left', 'own', ...h.client); X.toHidden = await desk('diff', 'left', 'hidden', ...h.client);
   for (let i = 0; i < 2; i++) { if (S.advance && S.advance !== 'click') { await front(h); await desk('key', VK[S.advance]); } else await at(h, ...(S.at || [.5, .35])); await sleep(2200); await shot('megulit-closed-next', { box: h.client }); }
 }
 function judge() {
   const L = R.lines.filter(l => l.text), part = (f, k) => L.filter(f).length > L.length * k;
   if (!L.length) return why('no-text'); if (R.lines.length > L.length) why('lost-line', R.lines.length - L.length);
   if (part(l => l.on < .03, .3)) why('not-drawn'); if (part(l => l.on >= .03 && l.bare > l.on * .4, .3)) why('original-visible');
+  if (part(l => !TRANSLATED(l.cn), .3)) why('no-translation', L.filter(l => !TRANSLATED(l.cn)).length + '/' + L.length);
   if (part(l => l.outside, 0)) why('outside'); if (part(l => l.stale.length, 0)) why('ghost', L.find(l => l.stale.length).stale[0]);
   if (R.off) { if (R.off.diff < .001) why('hotkey-dead'); else if (R.off.ink < .03 || R.off.ink < median(L.map(l => l.on)) * .3) why('offset', R.off.ink); if (!R.off.back) why('not-back-after-off'); }
   if (R.word && !R.word.popup) why('word-dead'); if (R.word && !R.word.sameLine) why('word-click-advanced'); if (R.stuck) why('stuck');
   if (R.choices.some(c => c.items.length && !c.taken)) why('choice-dead');
-  if (R.exit && (!R.exit.megulitGone || !R.exit.gameAlive)) why('exit', JSON.stringify(R.exit)); else if (R.exit && R.exit.ink < .02) why('not-restored', R.exit.ink);
+  if (R.exit && (!R.exit.megulitGone || !R.exit.gameAlive)) why('exit', JSON.stringify({ megulitGone: R.exit.megulitGone, gameAlive: R.exit.gameAlive, after: R.exit.after }));
+  else if (R.exit && !R.reasons.some(r => r.code === 'original-visible')) { if (R.exit.altH < .0008) why('not-back-alt-h', R.exit.altH); else if (R.exit.toOwn > R.exit.toHidden) why('not-restored', R.exit.toOwn + ' > ' + R.exit.toHidden); }
 }
 const EARLY = new Set(['dialog', 'hung', 'download', 'unpack', 'no-program', 'no-window', 'game-exited']);
 
@@ -296,10 +320,13 @@ function finish() {
     let g = null; for (let t = 0; t < 40 && !g; t++) { await sleep(1500); await dialogs(); g = await game(); } await shot('window', { max: 1280 });
     if (!g) throw new Stop(alive() ? 'no-window' : 'game-exited', JSON.stringify((await desk('wins')).filter(w => w.client[2] > 60).map(w => [w.title, w.cls, w.client]))); R.window = g.client; save();
     say('to the dialogue'); await sleep(3000); let p = await reachText(); R.steps.text = Math.round((Date.now() - started) / 1000); save();
-    say('lines'); let prev = '';
+    say('lines'); let prev = '', back = 0; const met = new Map();
+    const round = () => { if (p.text === prev) return false; const n = (met.get(p.text) || 0) + 1; met.set(p.text, n); return p.text && n > 2 && met.size < 5; }; // the same few sentences again and again: a settings screen's sample text, not the story
+    const leaveSettings = async () => { why('settings-screen', p.text.slice(0, 30)); if (back++ > 1) throw new Stop('settings-stuck'); await shot('settings'); R.lines.length = 0; met.clear(); const g = await game(); await at(g, .5, .5, 'right'); await sleep(2500); p = await reachText(); prev = ''; };
     for (let i = 0; i < 8 && left() > 4 * 60000; i++) {
       if (isChoice(p)) await choice(p); p = await inspect(i, prev); save();
       if (i === 2 && p.text) await learningOff(p); if (i === 3 && p.text) { await clickWord(p); p = await probe(); }
+      if (round()) { await leaveSettings(); i = -1; continue; }
       prev = p.text; await advance(p); await sleep(900);
     }
     say('pages'); let stuck = 0;
@@ -310,7 +337,7 @@ function finish() {
       } if (stuck > 5) { R.stuck = true; break; } } else stuck = 0;
       if (i % 10 === 5) p = await inspect(100 + i, prev); prev = p.text; const gone = !(await advance(p)); if (gone) throw new Stop('game-exited', 'while turning pages'); await sleep(500);
     }
-    p = await settle('', 2500); say('close MeguLit'); await leaveMeguLit(p);
+    p = await settle('', 2500); say('log'); await backlog(p); p = await probe(); say('close MeguLit'); await leaveMeguLit(p);
   } catch (e) { if (!(e instanceof Stop)) log(e.stack); why(e.code && e instanceof Stop ? e.code : 'harness', e.detail || e.message); await shot('stopped').catch(() => 0); R.early = EARLY.has(e.code) || /^megulit/.test(e.code) || !(e instanceof Stop);
     if (exe && ['no-window', 'game-exited', 'megulit-launch'].includes(e.code) && !R.lines.length) await alone(exe).catch(x => log('alone', x.message)); }
   finish();

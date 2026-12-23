@@ -14,6 +14,8 @@
 
 样本清单（`CLOUD_MATRIX_SAMPLES`）和口令（`CLOUD_MATRIX_KEY`）在仓库的 Actions 密钥里。日志只有样本编号、结论和原因代码；截图和日志加密后才上传，保留 3 天。样本只用作者或发行方自己公开的免费作品、体验版，以及官方免费引擎包加自写剧本，由机器直接从原地址下载，不进仓库、缓存和产物。
 
+译文用机翻：只放行服务进程出网，中转和上传都关着，其余程序仍然断网。
+
 机器结论是按截图里字框位置的笔画多少判的，只用来分拣，最后以截图为准。
 
 | 代码 | 意思 |
@@ -22,7 +24,10 @@
 | `not-drawn` / `original-visible` | 没画字 / 隐掉阅读层后原文还在 |
 | `offset` / `outside` / `ghost` | 位置和原文对不上 / 字出窗口 / 上一句残留 |
 | `word-dead` / `choice-dead` / `hotkey-dead` | 点词没反应 / 选项点不动 / Alt+H 没反应 |
-| `not-restored` / `exit` | 关掉 MeguLit 后没恢复 / 退出时出问题 |
+| `not-restored` / `exit` | 关掉 MeguLit 后，画面更像藏着原文那张，不像 Alt+H 后的原画面 / MeguLit 没退掉，或游戏跟着没了（结果里的 `exit` 记着进程、窗口和系统的崩溃记录） |
+| `no-translation` | 没有译文，或写着「翻译暂不可用」 |
+| `not-back-alt-h` | 关掉 MeguLit 前，在当前句按 Alt+H，画面和藏着原文时一样：原文没回来 |
+| `settings-screen` / `settings-stuck` | 点进了设置页（几句示例文字反复出现），退回去重来 / 退不出去 |
 | `choice-unread` | 选项能点，但 MeguLit 没认出来是选项 |
 | `megulit-panel-open` | MeguLit 的菜单或对话记录开着，脚本点关闭也没关掉 |
 | `stuck` / `lost-line` | 推不动了 / 有几句没画 |
