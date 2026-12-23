@@ -291,7 +291,9 @@ function finish() {
     say('pages'); let stuck = 0;
     for (let i = 0; i < 40 && left() > 2.5 * 60000; i++) {
       p = await settle(prev, 3500); if (isChoice(p)) { await choice(p); if (R.choices.length >= 3) break; prev = ''; stuck = 0; continue; }
-      if (p.text === prev || !p.text) { if (++stuck === 3) await shot('stuck'); if (stuck > 5) { R.stuck = true; break; } } else stuck = 0;
+      if (p.text === prev || !p.text) { if (++stuck === 3) { // maybe options MeguLit did not see as options: the player's way, point at one and click
+        await shot('stuck'); scans = 0; tried.length = 0; const g = await game(), was = p.text; if (g && await pressButton(g)) { p = await settle(was, 4000); const taken = !!p.text && p.text !== was; R.choices.push({ items: [], unread: true, taken }); await shot('stuck-clicked', { box: g.client }); if (taken) { why('choice-unread'); stuck = 0; prev = ''; continue; } }
+      } if (stuck > 5) { R.stuck = true; break; } } else stuck = 0;
       if (i % 10 === 5) p = await inspect(100 + i, prev); prev = p.text; const gone = !(await advance(p)); if (gone) throw new Stop('game-exited', 'while turning pages'); await sleep(500);
     }
     p = await settle('', 2500); say('close MeguLit'); await leaveMeguLit(p);
