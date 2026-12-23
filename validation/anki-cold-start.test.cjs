@@ -119,7 +119,7 @@ test('both reader launch handlers use the service launcher', () => {
  const fs = require('node:fs'), path = require('node:path');
  for (const [file, start, source] of [
   ['services/reader.cjs', "action==='ankiLaunch'", 'reader'],
-  ['preserved/app/launch.cjs', "case 'ankiLaunch':", 'legacy-reader']
+  ['vendor/app/launch.cjs', "case 'ankiLaunch':", 'legacy-reader']
  ]) {
   const code = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
   const handler = code.slice(code.indexOf(start), code.indexOf(start) + 420);

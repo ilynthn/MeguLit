@@ -85,5 +85,5 @@ test('the native pieces stay wired: DLL, script, HookBridge protocol, injection 
  assert.match(bridge,/\^ToMe_\(KRKR\|RENPY\) \(begin\|end\)/);
  assert.match(bridge,/PageDll\(dll,"MeguLitRenpy-","RENPY",loader,args\)/);assert.match(bridge,/RenpyText\(bit,loader,args\);/);assert.match(bridge,/PageSelfTest\(\)/);
  const inj=read('native/HookInjector.cs');assert.match(inj,/"MeguLitRenpy64\.dll"/);assert.match(inj,/"MeguLitRenpy32\.dll"/);
- const rel=read('Release.ps1');for(const f of ['MeguLitRenpy32.dll','MeguLitRenpy64.dll','MeguLitRenpy.py'])assert.ok(rel.includes('native/'+f),f);
+ const rel=read('tools/Release.ps1');for(const f of ['MeguLitRenpy32.dll','MeguLitRenpy64.dll','MeguLitRenpy.py'])assert.ok(rel.includes('native/'+f),f);
 });

@@ -4,7 +4,7 @@
 
 细则拆在 [docs/architecture.md](docs/architecture.md)（项目组成、目录归属、修复放哪一层）和 [docs/dev-rules.md](docs/dev-rules.md)（隐私、构建、测试、CI、许可证、不得提交的文件），同样有约束力；其他文档与本文件冲突时，以本文件为准。别的文档按 [docs/README.md](docs/README.md) 只读和任务相关的一两篇。
 
-MeguLit 是 Windows 上用日文原版视觉小说学日语的工具：注入游戏读取正在显示的台词，在原文旁画注音和译文。产品定位见 [PRODUCT.md](PRODUCT.md)，本项目以 GPL-3.0-or-later 发布。
+MeguLit 是 Windows 上用日文原版视觉小说学日语的工具：注入游戏读取正在显示的台词，在原文旁画注音和译文。产品定位见 [PRODUCT.md](docs/PRODUCT.md)，本项目以 GPL-3.0-or-later 发布。
 
 ## 产品原则与权限
 
@@ -19,7 +19,7 @@ MeguLit 是 Windows 上用日文原版视觉小说学日语的工具：注入游
 
 ## 协作与认领
 
-- 开工前运行 `node tools/claim-check.cjs <关键词> <要改的文件>` 查重，不必通读 [HANDOFF.md](HANDOFF.md)。它只列出撞车的条目：改同样文件的 open PR、HANDOFF.md「进行中」、HANDOFF-done.md 和已合并的 PR。已被他人认领且未完成的事项不得重复处理。
+- 开工前运行 `node tools/claim-check.cjs <关键词> <要改的文件>` 查重，不必通读 [HANDOFF.md](HANDOFF.md)。它只列出撞车的条目：改同样文件的 open PR、HANDOFF.md「进行中」、docs/HANDOFF-done.md 和已合并的 PR。已被他人认领且未完成的事项不得重复处理。
 - 按 HANDOFF.md 的规则认领、登记和更新状态，只改自己那一行。开工即登记，并推送分支或开 draft PR，别人的查重才看得到你改了哪些文件。
 - 适配游戏前须用 `node tools/claim-check.cjs v<VNDB 作品号>` 查 HANDOFF.md 的「已适配的游戏」表。去重以 VNDB 作品号加发行版本为准，不以 exe 哈希为准。
 - 代码不得直接推送到 `main`。须推送到独立分支并开 PR，CI 全部完成且通过后以 squash 方式合并。唯一例外是 HANDOFF.md，可直接推送到 `main`，且不得夹带其他文件。
@@ -34,7 +34,7 @@ MeguLit 是 Windows 上用日文原版视觉小说学日语的工具：注入游
 
 - 每个缺陷修复都须附带回归测试：在 PR 的 base 提交上因同一缺陷失败，在最终提交上通过，断言用户可见的行为，并在 PR 正文记录失败和通过的结果。完整要求和无法自动化时的替代验证见 [docs/dev-rules.md](docs/dev-rules.md)。
 - 开 PR 前必须运行 `node tools/pre-pr-check.cjs` 并全部通过：它跑 CI 上常因漏改失败的守卫测试（windowsHide、配置项中文标签、鸣谢与 THIRD-PARTY、书架命名），检查新文件的 SPDX 头和 HANDOFF.md 新增行的位置，并运行改动相关的测试；失败时照提示修。
-- 本地只运行与改动相关的测试（`.\Build.ps1 -TestsChanged` 或 `node --test validation/<文件>.test.cjs`）。PR 上 CI 只跑改动相关的测试（`tools/changed-tests.cjs`），合入 `main` 后跑全量；`main` 全量失败须立即修复。测试不得读写真实用户目录，不得在用户桌面上启动游戏、主程序或安装器。
+- 本地只运行与改动相关的测试（`.\tools\Build.ps1 -TestsChanged` 或 `node --test validation/<文件>.test.cjs`）。PR 上 CI 只跑改动相关的测试（`tools/changed-tests.cjs`），合入 `main` 后跑全量；`main` 全量失败须立即修复。测试不得读写真实用户目录，不得在用户桌面上启动游戏、主程序或安装器。
 - 仓库未设置必需检查。合并前须确认全部检查已完成且通过，不得使用自动合并。
 
 ## 提交与拉取请求

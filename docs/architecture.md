@@ -15,7 +15,7 @@ MeguLit 是一款运行在 Windows 10/11 x64 上的日语学习工具，面向�
 - **适配数据**：`The Seed/` 存放每部游戏、每个发行版本的差分数据。数据只含配置，不含代码。
 - **在线服务**：`relay/` 是 Cloudflare Worker，负责诊断回传、共享适配和适配包分发；`site/` 是官网与下载镜像。
 
-产品定位与设计约束见 [PRODUCT.md](../PRODUCT.md)，用户说明见 [README.md](../README.md)。本项目以 GPL-3.0-or-later 发布。
+产品定位与设计约束见 [PRODUCT.md](PRODUCT.md)，用户说明见 [README.md](../README.md)。本项目以 GPL-3.0-or-later 发布。
 
 ## 分层与修复位置
 
@@ -50,7 +50,7 @@ MeguLit 是一款运行在 Windows 10/11 x64 上的日语学习工具，面向�
 | `The Seed/` | 游戏差分数据 |
 | `engine/` | Rust 离线剧本读取器（解包、解密、解析各引擎剧本） |
 | `docs/` | 设计、接口和会话笔记，索引见 [docs/README.md](README.md) |
-| `preserved/` | 保留的历史代码：LunaHook 改编源码（原生自测和测试按路径引用）与旧版应用，不在此开发新功能 |
+| `vendor/` | 留作参考的旧代码：改编过的 LunaHook 源码（原生自测和测试按路径引用）与旧版应用，不在此开发新功能 |
 
 - 每一种解释和每一项资源须有唯一的归属方，其他使用者调用归属方的结果，不得各自重新解析原始数据。例如游戏指纹只由 `core/game-print.cjs` 计算，应用、探针、差分工具和 relay 共用同一实现。
 - 阅读层中的生成模块只能通过 `tools/*.cjs` 修改，不得手工编辑生成结果。
