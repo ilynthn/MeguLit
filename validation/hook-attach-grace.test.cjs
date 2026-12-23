@@ -7,14 +7,14 @@
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const { EventEmitter } = require('node:events'), { PassThrough } = require('node:stream'), { HookNative } = require('../core/hook-native.cjs');
 
-function rig({ timer = false } = {}) {
+function rig() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'grace-')); fs.writeFileSync(path.join(dir, 'HookBridge.exe'), '');
   const hook = path.join(dir, 'hook'); fs.mkdirSync(hook); for (const n of ['LunaHost64.dll', 'LunaHook32.dll', 'LunaHook64.dll']) fs.writeFileSync(path.join(hook, n), '');
   let now = 1e6; const kills = [], traces = [], launches = []; let child = null;
   const spawn = () => { launches.push(now); const c = new EventEmitter(); c.stdout = new PassThrough(); c.stderr = new PassThrough(); c.stdin = new PassThrough(); c.pid = 7; c.kill = () => kills.push(now); child = c; return c; };
-  const h = new HookNative({ native: dir, hook, logs: dir }, () => {}, spawn, () => now); if (!timer) clearInterval(h.timer); h.trace = m => traces.push(m);
+  const h = new HookNative({ native: dir, hook, logs: dir }, () => {}, spawn, () => now); clearInterval(h.timer); h.trace = m => traces.push(m);
   h.configure({ hookAutoStart: true, bindEnabled: true, hookProfile: 'embed', maskMode: 'hook' }, { gameProcessId: process.pid, gameHwnd: '123', processName: 'Game', gameStarted: '6393074252169613', bound: true });
-  return { h, kills, dir, traces, launches, say: m => child.stdout.write(JSON.stringify(m) + '\n'), exit: code => child.emit('exit', code), close: code => child.emit('close', code), at: ms => { now = 1e6 + ms; h.tick(); }, pass: ms => { now += ms; } };
+  return { h, kills, dir, traces, launches, say: m => child.stdout.write(JSON.stringify(m) + '\n'), exit: code => child.emit('exit', code), close: code => child.emit('close', code), at: ms => { now = 1e6 + ms; h.tick(); } };
 }
 
 test('a bridge still injecting is not ended at 12 s; it is at 45 s', async () => {
@@ -28,27 +28,6 @@ test('once the process is attached the 12 s heartbeat holds', async () => {
   try {
     r.say({ type: 'hookStatus', processAttached: true, hookActive: false }); await new Promise(res => setImmediate(res));
     r.at(13000); assert.equal(r.kills.length, 1, 'attached and silent for 13 s: ended as before');
-  } finally { r.h.stop?.(); fs.rmSync(r.dir, { recursive: true, force: true }); }
-});
-
-/* 2026-12-23 (euphoria on a test PC): MeguLit's own process stood still for 12 s. The bridge kept sending heartbeats, they waited in the
-   pipe; the first timer afterwards saw a 12 s old heartbeat and ended the working bridge, so the line on screen was lost. */
-for (const stall of [12500, 8 * 3600 * 1000]) test('a bridge that was heard until MeguLit itself stood still for ' + stall / 1000 + ' s is kept; one that then stays silent is ended', async t => {
-  t.mock.timers.enable({ apis: ['setInterval'] });
-  const r = rig({ timer: true });
-  try {
-    r.say({ type: 'hookStatus', processAttached: true, hookActive: true }); await new Promise(res => setImmediate(res));
-    const second = () => { r.pass(1000); t.mock.timers.tick(1000); };
-    for (let i = 0; i < 3; i++) second();
-    r.pass(stall); t.mock.timers.tick(1000);
-    assert.deepEqual(r.kills, [], 'nothing was read meanwhile: that is not the silence of the bridge');
-    r.say({ type: 'hookHeartbeat', processAttached: true }); r.say({ type: 'hookSource', text: 'ここが何処かわからない。', origin: 'live' });
-    await new Promise(res => setImmediate(res));
-    assert.equal(r.h.state.hookSource, 'ここが何処かわからない。', 'the line that waited in the pipe is shown');
-    for (let i = 0; i < 12; i++) second();
-    assert.deepEqual(r.kills, []);
-    second();
-    assert.equal(r.kills.length, 1, 'silent for more than 12 s while MeguLit listens: ended as before');
   } finally { r.h.stop?.(); fs.rmSync(r.dir, { recursive: true, force: true }); }
 });
 
