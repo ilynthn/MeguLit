@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /* draw.engineBody: the dialogue an engine's own text layout left undrawn, drawn by the reader where the engine put it, for a game
-   nobody calibrated. The engine side (native/megulithook/SiglusDraw.h, BgiDraw.h, MajiroDraw.h, MagesDraw.h) knows each character
+   nobody calibrated. The engine side (native/megulithook/SiglusDraw.h, BgiDraw.h, MajiroDraw.h, MagesDraw.h, MalieBody.h, NexasBody.h) knows each character
    and its place on the game's canvas; this module makes one ToMe_CHARS record a message of it and reports the page's end:
      - one message (what the game shows up to a click wait) is one line; its rows may come one record after another,
      - a page keeps its messages until the engine clears it (a full screen text page shows several paragraphs together), then the
        last line is sent once more, empty and not hidden (page.reportClear).
    Nothing here touches the game, and nothing goes out while MeguLit does not hide the game's text.
-   BGI, Majiro and MAGES say it in one record format (HookBridge EngineInfo 'hookEngineDraw'; the readings of a message come first):
+   BGI, Majiro, MAGES, Malie and NeXAS say it in one record format (HookBridge EngineInfo 'hookEngineDraw'; the readings of a message come first):
      ToMe_DRAWRUN engine=<e> ruby=<message> at=<first character> n=<characters> text=<reading>
      ToMe_DRAWRUN engine=<e> body=<message> at=<characters before this record> canvas=<w>,<h> size=<h> color=<aarrggbb|-: not known>
        pen=<x,y,w;...> text=<one character a pen>
@@ -15,7 +15,7 @@
      ToMe_DRAWRUN engine=<e> cleared=<message>
      ToMe_DRAWRUN engine=<e> ready                      the text layout of this build was found, said once a connection */
 const {formatChars}=require('./text-paths.cjs');
-const ENGINES=new Set(['siglus','bgi','majiro','mages','reallive','softpal']);
+const ENGINES=new Set(['siglus','bgi','majiro','mages','reallive','softpal','malie','nexas']);
 const MAX_CELLS=2000;/* of one record; a longer message goes on as another line of the page */
 /* the profile asks for it: the engine's dialogue left undrawn at the source, its places reported */
 function asked(profile){const d=profile?.draw;return ENGINES.has(profile?.engine)&&d?.engineBody===true&&(d.sourceHide&1)===1;}
