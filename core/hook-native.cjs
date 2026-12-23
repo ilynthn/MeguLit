@@ -218,6 +218,11 @@ class HookNative{
     include('keepStream','^EmbedYURIS(?:Message|6)$',8);
    }
   }
+  /* draw.engineBody: the stream of the engine's own text layout is the dialogue from its first line (native/HookBridge.cs FirstDialoguePiece) */
+  if(require('./engine-body.cjs').asked(this.profile)){
+   const stream=Profiles.loadEngine(this.profile.engine).bodyStream;
+   if(stream)profile.bodyStream=stream;
+  }
   if(this.profile?.engine==='reallive'){
    const d=this.profile.draw;
    if((d?.realliveBacklog===true||d?.sourceHide&3)&&Profiles.loadEngine('reallive').logLayout(d)){
@@ -695,7 +700,7 @@ class HookNative{
  magesDraw(line){if(line.length>1000)return;const pid=this.gamePid?.()||0;if(!this.magesLive||this.magesLive.pid!==pid){const D=require('./mages-draw.cjs'),t=Profiles.get(this.profile,'draw.engineTable',null);this.magesLive=new D.MagesLive({table:t&&t.engine==='mages'?t:{}});this.magesLive.pid=pid;}for(const rec of this.magesLive.feed(line))this.charRects(rec);}
  clearNativeRuby(){const own=this.nativeRuby;if(own)for(const key of own.keys)if(this.sourceRuby?.get(key)===own.pairs)this.sourceRuby.delete(key);this.nativeRuby=null;}
  nativeLineRuby(rec){
-  if(rec.engine!=='krkr'&&rec.engine!=='renpy')return;
+  if(rec.engine!=='krkr'&&rec.engine!=='renpy'&&!require('./engine-body.cjs').asked(this.profile))return;
   this.clearNativeRuby();const pid=this.gamePid();if(!(pid>0)||!rec.text||!rec.ruby?.length)return;
   const pairs=require('./text-paths.cjs').rubyPairs(rec);if(!pairs.length)return;
   const keys=[...new Set([rec.text,rec.text.replace(/\s+/g,''),...(rec.engine==='renpy'?[RenpyAdvSource.textOf(rec)]:[])])],map=this.sourceRuby||(this.sourceRuby=new Map());

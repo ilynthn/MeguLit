@@ -6,6 +6,7 @@
      ToMe_DRAWRUN engine=siglus run=N role=line|name|choice|system id=<layout>:<text area> n= x0= y0= x1= y1= size= color=
                                 [rgb=] [ox= oy=] [hid=1] [gw=<px>x<count>,…] [ruby=…] text=
      ToMe_DRAWRUN engine=siglus clear id=<text area>                    a text area cleared for a new page
+                                (a hidden dialogue run also says msg=<add_msg call> while the control file has body=1)
      ToMe_DRAWRUN engine=siglus origin id=<text area> ox= oy=           where a text area sits on the game's screen
      ToMe_DRAWRUN engine=siglus origin gone id=<text area>              the name window left the screen with its name still in it
      ToMe_DRAWRUN engine=siglus sel id=<item> n= box=l,t,r,b ox= oy=    a choice item on screen (its click rect, its glyph origin)
@@ -20,8 +21,11 @@
               while any row is placed the backlog is open ('ToMe_ENGINE_LOG engine=siglus ev=open|close', core/engine-log.cjs)
    A run the engine drew itself (no hid) is never drawn a second time. Nothing here touches the game. */
 const fs=require('node:fs'),path=require('node:path');
+const Body=require('./engine-body.cjs');
 const HEAD='ToMe_DRAWRUN engine=siglus ';
 const num=(s,k)=>{const m=new RegExp('(?:^| )'+k+'=(-?\\d{1,7})(?= |$)').exec(s);return m?Number(m[1]):null;};
+/* ruby=<first glyph>:<glyphs>:<reading>|… of a run */
+function readings(f){const m=/(?:^| )ruby=([^ ]+)(?= |$)/.exec(f);return m?m[1].split('|').map(p=>/^(\d{1,3}):(\d{1,2}):(.+)$/u.exec(p)).filter(Boolean).map(p=>[Number(p[1]),Number(p[2]),p[3]]):[];}
 function parse(line){
  const s=String(line||'');if(!s.startsWith(HEAD)||s.length>1000)return null;
  const b=s.slice(HEAD.length);let m;
@@ -36,6 +40,7 @@ function parse(line){
   if([n,x0,y0,x1,y1,size].some(v=>v===null)||n<1||size<1)return null;
   const gw=/(?:^| )gw=((?:-?\d{1,5}x\d{1,4})(?:,-?\d{1,5}x\d{1,4}){0,40})(?= |$)/.exec(f),ox=num(f,'ox'),oy=num(f,'oy'),rgb=/(?:^| )rgb=([0-9a-f]{6})(?= |$)/.exec(f);
   return {ev:'run',run:Number(m[1]),role:m[2],layout:m[3],area:m[4],n,x0,y0,x1,y1,size,hidden:/(?:^| )hid=1(?= |$)/.test(f),
+   ...(Number(/(?:^| )msg=(\d{1,10})(?= |$)/.exec(f)?.[1])>0?{msg:Number(/(?:^| )msg=(\d{1,10})(?= |$)/.exec(f)[1])}:{}),ruby:readings(f),
    steps:gw?gw[1].split(',').flatMap(g=>{const [px,count]=g.split('x').map(Number);return Array(Math.min(count,400)).fill(px);}):[],
    ...(ox!==null&&oy!==null?{ox,oy}:{}),...(rgb?{color:rgb[1]}:{}),text:m[6]};
  }
@@ -153,18 +158,36 @@ function state(h){
 /* whether a text left undrawn can be drawn in place for this game: its canvas (Gameexe #SCREEN_SIZE) was read */
 function canPlace(h){return !!state(h).tracker.canvas;}
 const send=(h,e)=>e.engineText?require('./engine-text-rows.cjs').receive(h,e.engineText):e.engineLog?require('./engine-log.cjs').receive(h,e.engineLog):h.glyphExtra(e);
+/* draw.engineBody: the dialogue left undrawn, one line of the reader an add_msg call (msg=), at the text area's place on the game's
+   screen. Its first run can come before the area's place is known (a window that is still opening): it waits for that record. */
+function body(h,s,m){
+ const canvas=s.tracker.canvas;
+ if(!canvas||!Body.allowed(h))return;
+ const place=(r,o)=>{const rects=shift(boxes(r),o.ox,o.oy);return [...r.text].slice(0,r.n).map((ch,i)=>({ch,rect:rects[i]}));};
+ const put=(r,o)=>Body.add(h,{engine:'siglus',message:r.msg,canvas,cells:place(r,o),color:r.color,ruby:r.ruby});
+ if(m.ev==='run'&&m.role==='line'&&m.layout==='print'&&m.hidden&&m.msg){
+  if(s.bodyRuns?.msg!==m.msg)s.bodyRuns={msg:m.msg,area:m.area,runs:[]};
+  s.bodyRuns.runs.push(m);
+  const o=s.tracker.origins.get(m.area)||(m.ox!==undefined?m:null);
+  if(o)put(m,o);
+ }else if(m.ev==='origin'&&s.bodyRuns?.area===m.area){
+  if(h.engineBody?.message?.key===s.bodyRuns.msg)Body.move(h,s.bodyRuns.runs.flatMap(r=>place(r,m)));
+  else for(const r of s.bodyRuns.runs)put(r,m);
+ }
+}
 function receive(h,line){
  const m=parse(line);if(!m)return;
  const s=state(h);
  // A replayed save can show the penultimate displayed line immediately
  // after a skip. Only a clear of the actual message buffer ends that page.
  if(m.role==='line'&&m.layout==='print')s.messageArea=m.area;
- if(m.ev==='clear'&&s.messageArea===m.area){s.messageArea=null;h.pageText?.reset();}
+ if(m.ev==='clear'&&s.messageArea===m.area){s.messageArea=null;s.bodyRuns=null;Body.clear(h);h.pageText?.reset();}
  for(const e of s.tracker.feed(m))send(h,e);
+ body(h,s,m);
 }
 function retain(h,mask){
  if(!h.siglusDraw)return;
  for(const e of h.siglusDraw.tracker.retain(mask))send(h,e);
 }
-function reset(h){if(!h.siglusDraw)return;for(const e of h.siglusDraw.tracker.reset())send(h,e);h.siglusDraw=null;}
+function reset(h){Body.reset(h);if(!h.siglusDraw)return;for(const e of h.siglusDraw.tracker.reset())send(h,e);h.siglusDraw=null;}
 module.exports={parse,boxes,canvasOf,SiglusTracker,receive,retain,reset,canPlace};
