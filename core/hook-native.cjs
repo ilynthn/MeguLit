@@ -60,6 +60,8 @@ const runOf=(pid,started)=>Number(pid)+'|'+String(started||'');
 const targetOf=t=>t?runOf(t.pid,t.started):'';
 /* what a run has learned about its game (HookNative runFact): engine, the engine the hook named; hash, the exe hash step's result
    ('' when it failed) */
+/* placesDue: lines, and how long after the last of them */
+const NO_PLACES=3,PLACES_LATE_MS=1200;
 const factsOf=(hook,run)=>hook.runFacts?.get(run)||{};
 const readyMissing=(p,f)=>{if(!f.ready||p?.engine!==f.ready||!Profiles.loadEngine(f.ready)?.uncalibratedReady)return false;const on=String(p.layers||'').split('+');return on.includes('engine-uncalibrated')&&!on.includes('engine-uncalibrated-ready');};
 /* settled: the bound game's profile, its engine known (the library's, or the one the hook named), and its exe hash step done: the
@@ -159,7 +161,7 @@ class HookNative{
  set preflight(v){this._preflight=v===true;}
  /* E410: where a flow line sits on the page, from the game's own scripts (null when unknown). */
  flowLayout(text){try{const provider=this.originalText;if(!provider?.flowLayout)return null;const r=this.resolveSource(text);if(!r||r.method==='same-text'/* E520: the place of a repeated line is unknown */||!(r.status==='exact'||r.status==='high'||r.method==='untranslated'))return null;return provider.flowLayout(r.indices)||null;}catch{return null;}}
- constructor(layout,onEvent,spawnHelper=spawn,now=Date.now){this.profile=Profiles.profileFor({});this.layout=typeof layout==='string'?{native:layout,hook:path.join(layout,'hook-runtime')}:layout;this.folder=this.layout.native;this.emit=onEvent;require('./text-sanity.cjs').warmUp();this.spawn=spawnHelper;this.now=now;this.state={hookActive:false,hookAvailable:false,hookThreads:[],processAttached:false,streamSelected:false,receivedText:false,replacementState:'unverified',hookMessage:'Hook 未启用'};this.islandSources=new Map();this.islandDraw=null;this.islandDraws=[];this.islandDelivered=0;this.lastSource="";this.identity="";this.serial=0;this.enabled=false;this.attempt=0;this.retryAt=0;this.watchedAt=now();this.timer=setInterval(()=>this.watch(),1000);this.timer.unref?.();}
+ constructor(layout,onEvent,spawnHelper=spawn,now=Date.now){this.profile=Profiles.profileFor({});this.layout=typeof layout==='string'?{native:layout,hook:path.join(layout,'hook-runtime')}:layout;this.folder=this.layout.native;this.emit=m=>{this.placesSeen(m);return onEvent(m);};require('./text-sanity.cjs').warmUp();this.spawn=spawnHelper;this.now=now;this.state={hookActive:false,hookAvailable:false,hookThreads:[],processAttached:false,streamSelected:false,receivedText:false,replacementState:'unverified',hookMessage:'Hook 未启用'};this.islandSources=new Map();this.islandDraw=null;this.islandDraws=[];this.islandDelivered=0;this.lastSource="";this.identity="";this.serial=0;this.enabled=false;this.attempt=0;this.retryAt=0;this.watchedAt=now();this.timer=setInterval(()=>this.watch(),1000);this.timer.unref?.();}
  /* 2026-12-23 (euphoria on a test PC: this process stood still for 12 s while a line was drawn; its first tick afterwards found the last
     heartbeat 12 s old and ended a bridge that was working, its heartbeats still unread in the pipe; the line was lost and the original
     came back. A PC that wakes from sleep does the same). Silence only counts while this process listens: by how much its own timer is
@@ -306,9 +308,9 @@ class HookNative{
   if(this.catchUp(run))return;
   const now=this.bridgeProfile();if(this.process&&JSON.stringify(now)!==before)this.send({type:'profile',...now});}
  /* the run's profile made again when it does not carry a fact of the run yet (one set without runInput, or before the fact came) */
- catchUp(run){const p=this.profile,f=factsOf(this,run);if(this.catching||(this.profileRun??'')!==run||!(f.engine&&p?.engine==='unknown'||f.hash&&p?.exeSha256!==f.hash||readyMissing(p,f)||f.advice===false&&/engine-uncalibrated(?!\+advice-off)/.test(p?.layers||'')||f.n2systemOff&&p?.draw?.n2systemText===true))return false;
+ catchUp(run){const p=this.profile,f=factsOf(this,run);if(this.catching||(this.profileRun??'')!==run||!(f.engine&&p?.engine==='unknown'||f.hash&&p?.exeSha256!==f.hash||readyMissing(p,f)||f.advice===false&&/engine-uncalibrated(?!\+advice-off)/.test(p?.layers||'')||f.noPlaces===true&&!Profiles.placesGivenUp(p)&&Profiles.placesExpected(p)||f.n2systemOff&&p?.draw?.n2systemText===true))return false;
   this.catching=true;try{if(!this.reprofile?.(run))this.setProfile(Profiles.profileFor(this.runInput(this.profileInput,run)),undefined,run);}finally{this.catching=false;}return true;}
- runInput(input,run){const f=factsOf(this,run),out={...(input||{})};if(f.engine&&!Profiles.loadEngine(Profiles.engineId(out.engine||'')))out.engine=f.engine;if(f.hash)out.exeSha256=f.hash;if(f.ready)out.layoutReady=f.ready;if(f.advice===false)out.advice=false;if(f.n2systemOff)out.n2systemOff=true;return out;}
+ runInput(input,run){const f=factsOf(this,run),out={...(input||{})};if(f.engine&&!Profiles.loadEngine(Profiles.engineId(out.engine||'')))out.engine=f.engine;if(f.hash)out.exeSha256=f.hash;if(f.ready)out.layoutReady=f.ready;if(f.advice===false)out.advice=false;if(f.noPlaces===true)out.noPlaces=true;if(f.n2systemOff)out.n2systemOff=true;return out;}
  /* the engine side found this build's own text layout (`ToMe_DRAWRUN engine=<e> ready`, core/engine-body.cjs): for a game nobody
     calibrated nothing has to be measured before the hide (the engine file's uncalibratedReady) */
  layoutFound(engine,run=this.identity||targetOf(this.target)){const id=Profiles.engineId(engine);if(!id||factsOf(this,run).ready===id)return;
@@ -2159,7 +2161,32 @@ class HookNative{
   /* the place of a hidden line, as an engine reports one (core/overlay-placement.cjs hookCharRects): one cell per character, client px */
   this.emit({type:'hookCharRects',engine:'layout',line:this.state.hookSequence|0,text:placed.text,rects:placed.cells.map(c=>[c.x,c.y,c.w,c.h]),sw:client[0],sh:client[1],viewport:[0,0,0,0],hidden:true,at:this.now()});
  }
+ /* 2026-12-24 (an FVP game in the cloud run: its text layout said `ready`, its original was hidden, and not one of 29 lines came with a
+    place, so the reader drew them all in its default box). What an engine side or an engine file promises is not a place. NO_PLACES lines
+    of dialogue in a row hidden without one place of a character from any layer: this run is a build nobody knows. The game shows its
+    text again and is calibrated from its picture (layoutFor). One place seen in the run, and this never happens. */
+ placesSeen(m){
+  if(!m||this.placed===this.identity)return;
+  const at=m.type==='hookCharRects'?m.engine!=='layout'&&m.rects?.length>0&&require('./engine-draw.cjs').routeOf(m)!=='ui':
+   m.type==='hookGlyphDots'&&(this.state?.hookGlyphDots?.dots||[]).some(d=>d.at&&require('./glyph-place.cjs').frameScale(d.at.space,this.layoutClient()));
+  if(at)this.placed=this.identity;
+ }
+ placesDue(text){
+  const w=this.placeless?.run===this.identity?this.placeless:this.placeless={run:this.identity,lines:0,last:''};
+  if(this.placed===this.identity||w.done||!this.enabled||this.preflight||this.textPathActive||!Profiles.placesExpected(this.profile))return;
+  const bare=HookNative.flat(text);if(bare===w.last||bare.length<2||!/[\u3041-\u30fa\u4e00-\u9fff]/.test(bare))return;
+  w.last=bare;if(++w.lines<NO_PLACES)return;
+  /* the places of a line may come just after its text */
+  clearTimeout(this.placeTimer);this.placeTimer=setTimeout(()=>this.placesMissing(w),PLACES_LATE_MS);this.placeTimer.unref?.();
+ }
+ placesMissing(w){
+  if(this.placeless!==w||w.done||w.run!==this.identity||this.placed===w.run||!this.enabled)return;
+  w.done=true;const layer=this.layoutOther;this.layoutOther='';
+  this.trace('places: '+w.lines+' lines hidden and no layer said where a character is'+(factsOf(this,w.run).ready?' ('+factsOf(this,w.run).ready+' had said ready)':layer?' ('+layer+')':'')+'; the game shows its text again and is calibrated from its picture');
+  this.runFact(w.run,'advice',false);this.runFact(w.run,'noPlaces',true);this.reapplyConfig();
+ }
  layoutLine(text){
+  this.placesDue(text);
   const learn=this.layoutFor(),client=this.layoutClient();if(!learn||!client){this.layoutHold(false);return;}
   const before=learn.waits,placed=learn.line(text,{client,hidden:this.enabled===true&&!this.preflight});
   learn.gameDrew=!(this.enabled===true&&!this.preflight);
