@@ -147,6 +147,7 @@ namespace Il2cppUiHide
     }
     return ink.x1 > ink.x0 && ink.y1 > ink.y0;
   }
+  static UnityLineCells::BodySizes Sizes; // main thread only
   static bool TextCells(void *component, const std::wstring &text, Layout &out)
   {
     void *generator = FieldRef(component, "m_TextCache"), *list = generator ? FieldRef(generator, "m_Verts") : nullptr;
@@ -181,6 +182,7 @@ namespace Il2cppUiHide
     out.em = (float)points;
     /* a text that shrinks to its box (best fit) is smaller than its font size says */
     if (!faces.empty()) { const float face = UnityLineCells::Middle(faces); if (out.em > face * 1.45f) out.em = face / .92f; }
+    out.em = Sizes.Of(component, inks, out.em);
     out.cells = UnityLineCells::FromInk(inks, out.em);
     return !out.cells.empty();
   }
@@ -227,6 +229,9 @@ namespace Il2cppUiHide
       UtageRow(FieldRef(line, "rubyCharacters"), true, out, readings[i], out.em);
     }
     if (!(out.em > 0)) return false;
+    std::vector<UnityLineCells::Ink> all;
+    for (auto &row : rows) { all.insert(all.end(), row.begin(), row.end()); all.push_back({0, 0, 0, 0, L'\n', false, false}); }
+    out.em = Sizes.Of(generator, all, out.em);
     for (int i = 0; i < size; i++)
     {
       for (auto &c : UnityLineCells::FromInk(rows[i], out.em)) out.cells.push_back(c);
