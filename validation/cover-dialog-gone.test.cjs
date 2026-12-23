@@ -89,7 +89,7 @@ function replay(t){
   ...['native/TextPresence.cs','native/TextDetect.cs','native/CaptureSchedule.cs','validation/helpers/CoverTextReplay.cs'].map(f=>path.join(ROOT,f))],{windowsHide:true,timeout:240000});
  return exe;
 }
-const decisions=out=>Object.fromEntries(out.trim().split(/\r?\n/).filter(l=>/^[a-z-]+ /.test(l)&&!l.startsWith('TIMING')).map(l=>{const i=l.indexOf(' ');return [l.slice(0,i),l.slice(i+1)];}));
+const decisions=out=>Object.fromEntries(out.trim().split(/\r?\n/).filter(l=>/^[a-z0-9-]+ /.test(l)&&!l.startsWith('TIMING')).map(l=>{const i=l.indexOf(' ');return [l.slice(0,i),l.slice(i+1)];}));
 test('the bridge: the line\'s text under the frame followed on the game\'s picture, hidden once it is gone, back when it is back',
  {skip:!fs.existsSync(csc)&&'requires the Windows .NET Framework compiler',timeout:300000},t=>{
   for(const f of ['native/Build-GalWindowBridge.ps1','native/native-builds.json','tools/build-reader-bridge.ps1'])assert.match(fs.readFileSync(path.join(ROOT,f),'utf8'),/TextPresence\.cs/,f+' builds the text check into the bridge');
@@ -100,6 +100,12 @@ test('the bridge: the line\'s text under the frame followed on the game\'s pictu
   assert.equal(out['hide-window'],'- - - hide - show -','the text window hidden: two misses and no text there, hidden; back with the text');
   assert.equal(out.cg,'- - - hide - - - -','into a CG without a dialogue box: hidden; the next line starts over');
   assert.equal(out.menu,'- - hide - show','the game\'s menu over the page (its items elsewhere): hidden, back when it closes');
+  /* 2026-12-23: with a line in a wide box any page of text has a row in its place, and the frame stayed over the save page */
+  for(const at of 'abcde')assert.equal(out['save-page-'+at],'- - - hide - show','the game\'s save page over the box ('+at+'): the frame goes, and is back when the page closes');
+  /* #2702 review: rows the text check has to take for the line's own, and rows it must not */
+  for(const [name,own] of [['up-16',true],['up-19',true],['down-19-aside',true],['column-first-character',true],['dash-first',true],['typed-on',true],['another-row',false],['a-page-row',false]])
+   assert.equal(out['row-'+name],own?'same':'other',name);
+  assert.equal(out['shake-far'],'- - - - - - - -','the screen shaking by more than half a row: nothing hides');
   assert.equal(out['box-emptied'],'- - - hide -','the box left without its text: hidden');
   assert.equal(out.off,'- - hide show','cover mode off while away: the line comes back');
   assert.equal(out['next-line'],'- - hide - - -','a new line while away: the watch starts over');

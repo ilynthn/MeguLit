@@ -15,6 +15,8 @@ using System.Windows.Forms;
 //             and the bridge's read goes on (#2573 review: the reader had dropped it and stayed frosted)
 //  --capture  the plate read has its own frame per page: the partial mask's frame on the same page does not starve it, and a
 //             page whose frame is spent is tried a few times, not for ever
+//  --resize   the game switched to another size on the same line: the box is read again before the next line, with the new client's size
+//  --shown    the page's box under Magpie on the game's own client; exclusive full screen told on two answers alike, once
 // Prints one JSON line per check; exit 0 when all hold.
 static class CoverPlateReplay {
  const BindingFlags Flags=BindingFlags.NonPublic|BindingFlags.Instance|BindingFlags.Static|BindingFlags.Public;
@@ -110,9 +112,50 @@ static class CoverPlateReplay {
    return ok?0:1;
   }
  }
+ static int Resize(){
+  GameTextMask.TextDetector=delegate(Bitmap b){return new List<Rectangle>();};
+  using(var form=new Form{ClientSize=new Size(640,360),BackColor=Color.DarkSlateBlue,FormBorderStyle=FormBorderStyle.None}){
+   form.Paint+=delegate(object x,PaintEventArgs e){e.Graphics.FillRectangle(Brushes.Black,40,form.ClientSize.Height*2/3,form.ClientSize.Width-80,form.ClientSize.Height/4);};form.Resize+=delegate{form.Invalidate();};
+   form.Show();form.Update();Application.DoEvents();
+   for(int i=0;i<20;i++){Application.DoEvents();Thread.Sleep(20);}
+   CaptureSchedule.For(form.Handle).Bind();
+   var said=new List<object>();var mask=new GameTextMask(o=>{lock(said)said.Add(o);});
+   mask.SetSource("去っていく馬車を見送りながら");mask.Cover(true,40,240,560,100,true,false,false,new Size(640,360));
+   Func<int,Dictionary<string,object>> plate=wait=>{var end=DateTime.UtcNow.AddMilliseconds(wait);
+    while(DateTime.UtcNow<end){mask.Tick(form.Handle,0,0,form.ClientSize.Width,form.ClientSize.Height,true,0,0);Application.DoEvents();Thread.Sleep(16);
+     lock(said){foreach(var o in said){var d=Read(o);if("coverPlate".Equals(d["type"])&&d.ContainsKey("plate")){said.Clear();return d;}}said.Clear();}}
+    return null;};
+   var first=plate(8000);
+   /* in place, the frames the still picture was waited for on the old size are not the new size's */
+   var settle=typeof(GameTextMask).GetField("settleFrames",Flags);settle.SetValue(mask,new CaptureSchedule.FrameGroup(CaptureSchedule.For(form.Handle).Epoch,1));
+   form.ClientSize=new Size(960,540);form.Update();Application.DoEvents();
+   /* nothing is read at the place the box had on the old size; the reader sends the one for the new */
+   bool early=plate(1500)!=null,anew=settle.GetValue(mask)==null;mask.Cover(true,60,360,840,150,true,false,false,new Size(960,540));
+   var again=plate(8000);
+   bool ok=!early&&anew&&first!=null&&again!=null&&(int)again["x"]==60&&(int)again["y"]==360&&again.ContainsKey("cw")&&(int)again["cw"]==960&&(int)again["ch"]==540&&again["jpeg"]!=null;
+   Console.WriteLine("RESIZE "+Json.Serialize(new{ok,early,anew,first=first!=null,again=again!=null,sent=again!=null&&again["jpeg"]!=null}));
+   return ok?0:1;
+  }
+ }
+ static int Shown(){
+  var type=typeof(GalWindowBridge);var box=type.GetMethod("CoverBoxOnClient",Flags);var change=type.GetMethod("ExclusiveChange",Flags);
+  if(box==null||change==null){Console.WriteLine("SHOWN {\"ok\":false}");return 1;}
+  /* a 1280 x 720 game shown 1920 x 1080 */
+  var on=(Rectangle)box.Invoke(null,new object[]{342.0,810.0,1194.0,195.0,1280/1920.0,720/1080.0});
+  bool told=false;int seen=0;var said=new List<string>();
+  foreach(bool now in new[]{true,false,true,true,true,false,true,false,false}){var a=new object[]{now,told,seen};if((bool)change.Invoke(null,a)){told=now;said.Add(now?"on":"off");}seen=(int)a[2];}
+  /* black at the sides: a 4:3 picture in a wide window, one that fills it, a scene all black */
+  var bars=typeof(GameTextMask).GetMethod("CoverBars",Flags);
+  Func<Rectangle,string> dark=lit=>{var p=new byte[160*90*4];for(int y=lit.Top;y<lit.Bottom;y++)for(int x=lit.Left;x<lit.Right;x++)p[(y*160+x)*4]=200;
+   var o=bars.Invoke(null,new object[]{p,160,90});if(o==null)return "none";var d=Read(o);return d["x"]+","+d["y"];};
+  string edges=String.Join(" ",new[]{dark(new Rectangle(20,0,120,90)),dark(new Rectangle(0,0,160,90)),dark(new Rectangle(0,10,160,70)),dark(Rectangle.Empty)});
+  bool ok=edges=="20,0 0,0 0,10 none"&&on==new Rectangle(228,540,796,130)&&String.Join(" ",said)=="on off";
+  Console.WriteLine("SHOWN "+Json.Serialize(new{ok,box=on.ToString(),said,edges}));
+  return ok?0:1;
+ }
  [STAThread] static int Main(string[] args){
   Console.OutputEncoding=new System.Text.UTF8Encoding(false);
-  try{return args.Length>0&&args[0]=="--capture"?CaptureTurns():args.Length>0&&args[0]=="--relook"?Relook():Plates();}
+  try{return args.Length>0&&args[0]=="--capture"?CaptureTurns():args.Length>0&&args[0]=="--resize"?Resize():args.Length>0&&args[0]=="--shown"?Shown():args.Length>0&&args[0]=="--relook"?Relook():Plates();}
   catch(Exception e){Console.WriteLine("ERROR "+e);return 2;}
  }
 }
