@@ -277,7 +277,7 @@ async function choice(p) {
 async function backlog(p) {
   const g = await game(); if (!g) return; await front(g); await desk('move', g.client[0] + (g.client[2] >> 1), g.client[1] + (g.client[3] >> 1)); await sleep(300); await desk('grab', 'nolog');
   for (let k = 0; k < 3; k++) { await desk('wheel', 1); await sleep(300); } await sleep(900); await desk('grab', 'log'); const d = await desk('diff', 'nolog', 'log', ...g.client), q = await probe(); await shot('backlog', { box: g.client, frame: 'log' });
-  R.backlog = { changed: d, text: q.text.slice(0, 40), chars: q.rects.length }; if (d < .02) return;
+  R.backlog = { changed: d, text: q.text.slice(0, 40), chars: q.rects.length }; if (d < .05) return; /* no log on the wheel: nothing to leave, and a right click would open the menu */
   if (MENU) for (let k = 0; k < 6; k++) { await desk('wheel', -1); await sleep(300); } else await at(g, .5, .35, 'right'); await sleep(1500); const b = await probe(); R.backlog.back = b.text === p.text; await shot('backlog-closed', { box: g.client });
 }
 /* What is left of a game after MeguLit went: its processes and windows, and what Windows wrote down about a crash */
