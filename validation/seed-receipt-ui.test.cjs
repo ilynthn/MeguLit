@@ -206,3 +206,12 @@ test('WHITE ALBUM2 settings read as words in English and Japanese, not as config
   if(locale==='ja')assert.match(row,/Windows のグリフ非表示を試す = false.*履歴行を送る = false.*台詞として自動選択しないテキストストリーム/);
  }
 });
+
+test('the calibrate-then-hide setting is named in the language of the card',async t=>{
+ const {application}=require('../core/profiles/index.cjs').profileFor({engine:'yuris',official:{placement:{calibrateThenHide:true}},officialRev:2});
+ const show=await receiptPage(t);if(!show)return;
+ for(const [locale,name] of [['zh','前几句原文照常显示并用来校准版面'],['en','Leave the first lines visible to measure the text layout'],['ja','最初の数文は原文のまま表示して文字位置を測り']]){
+  const receipt=await (await show(locale,{state:'applied',application})).locator('p').first().innerText();
+  assert.ok(receipt.includes(name),receipt);assert.ok(!receipt.includes('calibrateThenHide'),receipt);
+ }
+});
