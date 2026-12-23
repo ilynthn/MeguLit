@@ -67,6 +67,12 @@ function fetchSample() {
   const dir = path.join(APP, '..', 'dl'); fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, id + (S.ext || '.bin')), jar = path.join(dir, 'jar'); let url = S.url;
   if (S.page) { const m = new RegExp(S.link).exec(curl(['-b', jar, '-c', jar, S.page]).toString('utf8')); if (!m) throw new Stop('download', 'no link on the page'); url = new URL(m[1].replace(/&amp;/g, '&'), S.page).href; }
+  if (S.itch) { // the store page's own free download: its token, then a link that lives a minute
+    const h = curl(['-b', jar, '-c', jar, S.itch.page]).toString('utf8'), un = t => t.replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#0?39;/g, "'").replace(/&#43;/g, '+');
+    const tok = /csrf_token" value="([^"]*)"/.exec(h), up = [...h.matchAll(/data-upload_id="(\d+)"/g)].find(m => { const t = /title="([^"]+)"/.exec(h.slice(m.index, m.index + 900)); return t && un(t[1]) === S.itch.file; });
+    if (!tok || !up) throw new Stop('download', 'the file is not on the page');
+    url = JSON.parse(curl(['-b', jar, '-c', jar, '-e', S.itch.page, '--data-urlencode', 'csrf_token=' + un(tok[1]), `${S.itch.page}/file/${up[1]}?source=view_game&as_props=1`]).toString('utf8')).url;
+  }
   curl(['-b', jar, '-c', jar, '-e', S.page || S.from || url, '-o', file, url]);
   const h = crypto.createHash('sha256'), fd = fs.openSync(file, 'r'), b = Buffer.alloc(1 << 22); for (let k; (k = fs.readSync(fd, b, 0, b.length, null)) > 0;) h.update(b.subarray(0, k)); fs.closeSync(fd);
   R.file = { sha256: h.digest('hex'), size: fs.statSync(file).size }; log('file', R.file);
@@ -89,6 +95,10 @@ function unpack(file) {
     else if (!extract(x.f, path.join(GAMES, 'installed'))) throw new Stop('unpack', 'inner');
     files = walk(GAMES);
   }
+  for (const w of S.files || []) { // an engine's own free package plus a short script written for the test
+    const f = path.join(GAMES, w.path); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, w.base64 ? Buffer.from(w.base64, 'base64') : w.text);
+  }
+  if (S.files) files = walk(GAMES);
   fs.writeFileSync(path.join(OUT, 'files.txt'), files.map(x => x.size + '\t' + path.relative(GAMES, x.f)).join('\n'));
   const x = S.exe ? find(files, S.exe) : files.filter(x => /\.exe$/i.test(x.f) && !/unins|setup|install|config|conf\.|設定|update|crash|notification_helper|redist|patch|readme|dxweb|python|pythonw|zsync|oggdec|elevate/i.test(path.basename(x.f))).sort((a, b) => a.depth - b.depth || b.size - a.size)[0];
   if (!x) throw new Stop('no-program'); log('program', path.relative(GAMES, x.f)); return x.f;

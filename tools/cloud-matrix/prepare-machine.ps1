@@ -30,6 +30,18 @@ $dx = Join-Path $tmp 'dx'
 Start-Process (Get-Checked "$ms/8/4/A/84A35BF1-DAFE-4AE8-82AF-AD2AE20B6B14/directx_Jun2010_redist.exe" '053f76dcbb28802e23341b6a787e3b0791c0fa5c8d4d011b1044172dbf89c73b' 'dx.exe') "/Q /T:$dx" -Wait
 $p = Start-Process "$dx\DXSETUP.exe" '/silent' -Wait -PassThru; Step "DirectX $($p.ExitCode)"
 
+Step 'a sound device (the machine has none, and some games do not start without one)'
+$vb = Join-Path $tmp 'sound'; New-Item -ItemType Directory -Force $vb | Out-Null
+$zip = Get-Checked 'https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack45.zip' 'b950e39f01af1d04ea623c8f6d8eb9b6ea5c477c637295fabf20631c85116bfb' 'sound.zip'
+& "$env:SystemRoot\System32\tar.exe" -xf $zip -C $vb
+$cer = Join-Path $tmp 'sound.cer'
+[IO.File]::WriteAllBytes($cer, (Get-AuthenticodeSignature "$vb\vbaudio_cable64_win10.cat").SignerCertificate.Export('Cert'))
+Import-Certificate $cer -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
+$p = Start-Process "$vb\VBCABLE_Setup_x64.exe" '-i -h' -PassThru -WorkingDirectory $vb
+if (-not $p.WaitForExit(90000)) { $p.Kill() }
+Set-Service Audiosrv -StartupType Automatic; Start-Service Audiosrv
+Step "sound devices: $(@(Get-CimInstance Win32_SoundDevice).Count)"
+
 Step 'MeguLit runtime packs'
 $packs = (Get-Content (Join-Path $App 'setup\runtime.json') -Raw -Encoding UTF8 | ConvertFrom-Json).packs
 foreach ($id in 'base', 'reading', 'archives', 'runtime-dump') {
