@@ -21,6 +21,8 @@
 //     #alice window x=<n> y=<n> w=<n> h=<n> site=<8 hex digits>
 // The games of 2018 on (Rance X) lay the message window's text out inside the engine; there one line only asks for it:
 //     #alice view <library> n=<functions> text=<i>
+// The games of 2007 to 2010 give every character a sprite of its own, through functions a DLL exports by name:
+//     #alice sprite <library> n=<functions>
 #pragma once
 #include <cstdint>
 #include <cstdlib>
@@ -30,7 +32,7 @@ namespace AliceDrawSig
   struct Seg { uint32_t va; const uint8_t *b; uint32_t n; };
   enum Role { R_TEXT, R_ALPHA, R_GETALPHA, R_RELEASE, R_X, R_Y, R_W, R_H, R_ADD, R_COUNT };
   inline const char *const RoleName[R_COUNT] = {"text", "alpha", "getalpha", "release", "x", "y", "w", "h", "add"};
-  enum Kind { K_PARTS, K_LOG, K_SACT, K_SACTLOG, K_GDI, K_VIEW, K_COUNT };
+  enum Kind { K_PARTS, K_LOG, K_SACT, K_SACTLOG, K_GDI, K_VIEW, K_SPRITE, K_COUNT };
   struct Lib { bool set; char name[40]; int count; int fn[R_COUNT]; bool real[R_COUNT]; };
   struct Win { int x, y, w, h; uint32_t site; };
   enum { MaxWins = 8 };
@@ -53,7 +55,7 @@ namespace AliceDrawSig
   inline bool Complete(const Lib &l, Kind k)
   {
     if (!l.set || l.count < 1) return false;
-    static const int need[K_COUNT][R_COUNT] = {{R_TEXT, R_ALPHA, R_GETALPHA, R_RELEASE, R_X, R_Y, R_W, R_H, -1}, {R_ADD, -1}, {-1}, {-1}, {-1}, {R_TEXT, -1}};
+    static const int need[K_COUNT][R_COUNT] = {{R_TEXT, R_ALPHA, R_GETALPHA, R_RELEASE, R_X, R_Y, R_W, R_H, -1}, {R_ADD, -1}, {-1}, {-1}, {-1}, {R_TEXT, -1}, {-1}};
     for (int i = 0; i < R_COUNT && need[k][i] >= 0; i++)
       if (l.fn[need[k][i]] < 0 || l.fn[need[k][i]] >= l.count) return false;
     return true;
@@ -69,6 +71,7 @@ namespace AliceDrawSig
     else if (Word(p, end, "#alice sactlog ", &q)) k = K_SACTLOG;
     else if (Word(p, end, "#alice gdi ", &q)) k = K_GDI;
     else if (Word(p, end, "#alice view ", &q)) k = K_VIEW;
+    else if (Word(p, end, "#alice sprite ", &q)) k = K_SPRITE;
     else return;
     Lib l = {};
     for (int i = 0; i < R_COUNT; i++) l.fn[i] = -1;

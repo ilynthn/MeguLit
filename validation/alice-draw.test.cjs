@@ -72,6 +72,21 @@ test('the games of 2018 on: the message window lays its text out inside the engi
  assert.match(ED.krkrControlText(ED.settings({...p,aliceCalls:calls})),/ aliceText=1\r\n(?:.*\n)*#alice view PartsEngine n=5 text=4/);
 });
 
+test('the games of 2007 to 2010: a sprite a character, asked for with the DLL and the script machine beside the game',t=>{
+ /* cloud sample S49: characters the engine had kept from before never went through GDI again, so the generic hide left them
+    standing and MeguLit's line lay over half a sentence */
+ const one=name=>[name,10,[10]],lib=['StoatSpriteEngine',[['Update',10,[]],one('SP_Delete'),['SP_DeleteAll',47,[]],['SP_SetBlendRate',10,[10,10]],one('SP_GetBlendRate'),
+  one('SP_GetPosX'),one('SP_GetPosY'),one('SP_GetWidth'),one('SP_GetHeight'),['SP_SetTextSprite',47,[10,12]]]];
+ const exe=game(t,'Stoat',HLL.mtBytes(sections(4,[lib]),0x5D3E3),'System40.ini'),dll=path.join(path.dirname(exe),'DLL');
+ assert.deepEqual(A.controlLines(exe),[]);
+ fs.mkdirSync(dll);fs.writeFileSync(path.join(dll,'StoatSpriteEngine.dll'),'');
+ assert.deepEqual(A.controlLines(exe),[],'nothing would say what the message is');
+ fs.writeFileSync(path.join(dll,'Sys42VM.dll'),'');
+ const calls=A.controlLines(exe);
+ assert.deepEqual(calls,['#alice sprite StoatSpriteEngine n=10']);
+ assert.match(ED.krkrControlText(ED.settings({...Profiles.profileFor({engine:'system4'}),aliceCalls:calls})),/ aliceText=1\r\n(?:.*\n)*#alice sprite StoatSpriteEngine n=10/);
+});
+
 test('a game whose .ain does not carry both libraries asks for nothing',t=>{
  /* the 2006 games draw through SACT2.dll: no parts library */
  assert.deepEqual(A.controlLines(game(t,'Sengoku',HLL.mtBytes(sections(5,[['SACT2',[['SP_TextDraw',0,[10,12,10]]]],['MsgLogManager',[['AddString',0,[10,12]]]]]),0x5D3E3),'System40.ini')),[]);

@@ -43,6 +43,11 @@ function lineOf(kind,libs,wanted){
 const SACT=[['SP_TextDraw',f=>f.args.length===3&&whole(f.args[0])],['SP_TextClear',f=>f.args.length===1],['SP_Delete',f=>f.args.length===1],
  ['SP_GetTextPosX',f=>f.args.length===1],['SP_GetTextPosY',f=>f.args.length===1],['SP_GetPosX',f=>f.args.length===1],['SP_GetPosY',f=>f.args.length===1]];
 const SACTLOG=[['AddString',f=>f.args.length===2&&whole(f.args[0])]];
+/* the games of 2007 to 2010: a sprite a character (native/megulithook/AliceDraw.h, namespace Stoat); the message comes from the
+   script machine, so its DLL has to be there too */
+const SPRITE=[['SP_SetTextSprite',f=>f.args.length===2&&whole(f.args[0])&&string(f.args[1])],['SP_SetBlendRate',f=>f.args.length===2],['SP_GetBlendRate',f=>f.args.length===1],
+ ['SP_Delete',f=>f.args.length===1],['SP_DeleteAll',f=>f.args.length===0],['Update',f=>f.args.length===0],
+ ...['SP_GetPosX','SP_GetPosY','SP_GetWidth','SP_GetHeight'].map(name=>[name,f=>f.args.length===1])];
 function dllOf(kind,libs,wanted,dir){
  const fs=require('node:fs');
  for(const [name,fns] of libs){
@@ -66,6 +71,8 @@ function controlLines(exe){
  if(parts&&log)return [parts,log];
  const sact=dllOf('sact',libs,SACT,path.dirname(exe)),said=dllOf('sactlog',libs,SACTLOG,path.dirname(exe));
  if(sact&&said)return [sact,said];
+ const sprite=dllOf('sprite',libs,SPRITE,path.dirname(exe));
+ if(sprite&&require('node:fs').existsSync(path.join(path.dirname(exe),'DLL','Sys42VM.dll')))return [sprite];
  const view=lineOf('view',libs,VIEW);
  return view?[view]:[];
 }

@@ -24,6 +24,9 @@
 // call was given. MeguLit has the line: it stays held. It does not come within a moment, or the user switches hiding off:
 // the held strings are drawn into their sprites as the game asked. A library that cannot draw from what was kept shows that
 // on the first string: the game's own call is made then and there, and nothing is held any more. Switching it on again applies from the next string on.
+// The games of 2007 to 2010 (StoatSpriteEngine.dll) give each character of the message a sprite: the parts again, as functions
+// the DLL exports by name (namespace Stoat). They have no log library; the message is what the script machine's message
+// instruction carries, which LunaHook's own System42 hook reads on the game's thread (MeguLitVmMessage, texthook.cc).
 // Opt-in: nothing is hooked until the control file %TEMP%\MeguLit\draw\<pid>.txt says aliceText=1 and names the libraries.
 #pragma once
 #ifndef _WIN64
@@ -34,6 +37,7 @@
 #include <cmath>
 #include "MinHook.h"
 #include "AliceDrawSig.h"
+extern void (*MeguLitVmMessage)(const char *text, size_t size);   // texthook.cc
 namespace AliceDraw
 {
   using namespace AliceDrawSig;
@@ -118,6 +122,7 @@ namespace AliceDraw
         i = k;
       }
       else if (e.kind == 'h') { Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=hid v=%d", e.id); i++; }
+      else if (e.kind == 'o') { Msg::Log("ToMe_DRAWRUN engine=alicesoft on: a sprite a character"); i++; }
       else if (e.kind == 'b') { Msg::Log("ToMe_ALICE a kept string could not be drawn, the game's text stays"); i++; }
       else if (e.kind == 'r') { Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=reset"); i++; }
       else if (e.kind == 't')
@@ -260,7 +265,7 @@ namespace AliceDraw
     if (!p)
     {
       if (NP == MaxParts) return;
-      p = &P[NP++]; *p = Part{}; p->id = id; p->want = 255;
+      p = &P[NP++]; *p = Part{}; p->id = id; p->want = AskInt(R_GETALPHA, id, 0);
     }
     p->state = (int)(intptr_t)argv[2]; p->m = m; p->index = index; p->len = len; memcpy(p->text, s, (size_t)len);
     p->chars = 0;
@@ -294,6 +299,123 @@ namespace AliceDraw
     return r;
   }
 
+  // ---- the games of 2007 to 2010: a sprite a character, through functions StoatSpriteEngine.dll exports ----
+  namespace Stoat
+  {
+    typedef int(__cdecl *F0)();
+    typedef int(__cdecl *F1)(int);
+    typedef int(__cdecl *F2)(int, int);
+    typedef int(__cdecl *FT)(int, void *);
+    static F0 Frame = nullptr, DeleteAll = nullptr;
+    static F1 Rate = nullptr, Delete = nullptr, PosX = nullptr, PosY = nullptr, Width = nullptr, Height = nullptr;
+    static F2 SetRate = nullptr;
+    static FT SetText = nullptr;
+    static volatile LONG Ready = 0;
+    static bool Proven = false;   // a sprite was given a character of a message: this game draws its messages this way
+    static int Tries = 0;
+    // the parts library's routine, with the roles as its function numbers
+    static bool __cdecl Named(int role, void **argv, void *ret)
+    {
+      const int sp = (int)(intptr_t)argv[0];
+      int r = 0;
+      switch (role)
+      {
+      case R_ALPHA: r = SetRate(sp, (int)(intptr_t)argv[1]); break;
+      case R_GETALPHA: r = Rate(sp); break;
+      case R_X: r = PosX(sp); break;
+      case R_Y: r = PosY(sp); break;
+      case R_W: r = Width(sp); break;
+      case R_H: r = Height(sp); break;
+      }
+      *(int *)ret = r;
+      return true;
+    }
+    static void Tell(const Piece &p)
+    {
+      Ev e = {}; e.kind = 'm'; e.id = p.win; e.m = p.seq; e.len = p.len; memcpy(e.text, p.text, (size_t)p.len);
+      Put(e);
+    }
+    static void Said(const char *text, size_t size)
+    {
+      if (!On || !size) return;
+      if (Push(Q, (const uint8_t *)text, size > MaxPiece ? MaxPiece : (int)size, 0) && Proven) Tell(Q.q[Q.n - 1]);
+    }
+    static int __cdecl OnSetText(int sp, void *text)
+    {
+      const int r = SetText(sp, text);
+      if (!On) return r;
+      void *argv[4] = {(void *)(intptr_t)sp, text, nullptr, nullptr};
+      int unused = r;
+      AfterSafe(K_PARTS, R_TEXT, argv, &unused);
+      const AliceDraw::Part *p = Proven ? nullptr : Find(sp);
+      if (p)
+      {
+        Proven = true; PutSimple('o');
+        for (int i = 0; i < Q.n; i++) if (Q.q[i].seq >= p->m) Tell(Q.q[i]);
+      }
+      return r;
+    }
+    static int __cdecl OnSetRate(int sp, int rate)
+    {
+      void *argv[4] = {(void *)(intptr_t)sp, (void *)(intptr_t)rate, nullptr, nullptr};
+      return On && BeforeSafe(K_PARTS, R_ALPHA, argv) ? 1 : SetRate(sp, rate);
+    }
+    static int __cdecl OnRate(int sp)
+    {
+      int r = Rate(sp);
+      void *argv[4] = {(void *)(intptr_t)sp, nullptr, nullptr, nullptr};
+      if (On) AfterSafe(K_PARTS, R_GETALPHA, argv, &r);
+      return r;
+    }
+    static int __cdecl OnDelete(int sp)
+    {
+      void *argv[4] = {(void *)(intptr_t)sp, nullptr, nullptr, nullptr};
+      if (On) BeforeSafe(K_PARTS, R_RELEASE, argv);
+      return Delete(sp);
+    }
+    static int __cdecl OnDeleteAll()
+    {
+      for (int i = 0; i < NP; i++) PutSimple('x', P[i].id);
+      NP = 0;
+      return DeleteAll();
+    }
+    static int __cdecl OnFrame()
+    {
+      void *argv[4] = {};
+      if (On) BeforeSafe(K_PARTS, -1, argv); else if (NP || Applied) GiveBackSafe();
+      return Frame();
+    }
+    static bool Install(const Control &c)
+    {
+      if (Ready) return true;
+      if (Failed) return false;
+      const char *name = c.lib[K_SPRITE].name;
+      char file[48]; sprintf_s(file, "%s.dll", name);
+      HMODULE m = GetModuleHandleA(file);
+      if (!m) { if (++Tries >= 240) { Failed = true; Msg::Log("ToMe_DRAWRUN engine=alicesoft off: %s is not loaded", file); } return false; }
+      PosX = (F1)GetProcAddress(m, "SP_GetPosX"); PosY = (F1)GetProcAddress(m, "SP_GetPosY");
+      Width = (F1)GetProcAddress(m, "SP_GetWidth"); Height = (F1)GetProcAddress(m, "SP_GetHeight");
+      const struct { const char *name; void *gate; void **orig; } hooks[] = {
+        {"SP_SetBlendRate", (void *)&OnSetRate, (void **)&SetRate}, {"SP_GetBlendRate", (void *)&OnRate, (void **)&Rate},
+        {"SP_Delete", (void *)&OnDelete, (void **)&Delete}, {"SP_DeleteAll", (void *)&OnDeleteAll, (void **)&DeleteAll},
+        {"Update", (void *)&OnFrame, (void **)&Frame}, {"SP_SetTextSprite", (void *)&OnSetText, (void **)&SetText}};
+      bool ok = PosX && PosY && Width && Height;
+      for (const auto &h : hooks) ok = ok && GetProcAddress(m, h.name);
+      if (ok)
+      {
+        for (int r = 0; r < R_COUNT; r++) H[K_PARTS].lib.fn[r] = r;
+        H[K_PARTS].orig = Named;
+        for (const auto &h : hooks) { void *at = (void *)GetProcAddress(m, h.name); ok = ok && MH_CreateHook(at, h.gate, h.orig) == MH_OK && MH_EnableHook(at) == MH_OK; }
+      }
+      if (!ok) { Failed = true; Msg::Log("ToMe_DRAWRUN engine=alicesoft off: %s does not export the sprite calls", file); return false; }
+      MeguLitVmMessage = Said;
+      InterlockedExchange(&Ready, 1);
+      InterlockedExchange(&Installed, 1);
+      // `on:` is told with the first character that is a message's: a game that draws its messages another way keeps its text streams
+      Msg::Log("ToMe_ALICE sprites=%s waiting for a message", name);
+      return true;
+    }
+  }
 
   // every module that came with the game (its exe and the DLLs under its folder) calls gdi32's <api> through <gate> from
   // now on; the number of import slots changed
@@ -931,7 +1053,7 @@ namespace AliceDraw
         last = now;
         Control c;
         const bool asked = LoadControl(c) && c.on;
-        const bool on = asked && (c.lib[K_PARTS].set && c.lib[K_LOG].set ? Install(c) : c.lib[K_SACT].set && c.lib[K_SACTLOG].set ? Sact::Install(c) : c.lib[K_VIEW].set ? View::Install(c) : c.lib[K_GDI].set && Gdi::Install(c));
+        const bool on = asked && (c.lib[K_PARTS].set && c.lib[K_LOG].set ? Install(c) : c.lib[K_SACT].set && c.lib[K_SACTLOG].set ? Sact::Install(c) : c.lib[K_VIEW].set ? View::Install(c) : c.lib[K_SPRITE].set ? Stoat::Install(c) : c.lib[K_GDI].set && Gdi::Install(c));
         InterlockedExchange(&Trace, on && c.trace);
         InterlockedExchange(&Hold, on && c.hold);
         InterlockedExchange(&Hide, on && c.hide);

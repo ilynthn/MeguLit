@@ -127,6 +127,20 @@ static int SprDraw(int sp, void *text, void *font)
   return 1;
 }
 
+// ---- 7. a stand-in sprite library of 2007 to 2010 (section 4's sprites, by name) ----
+void (*MeguLitVmMessage)(const char *, size_t) = nullptr;
+static int Role2(int fn, int a, int b = 0) { void *argv[4] = {(void *)(intptr_t)a, (void *)(intptr_t)b, nullptr, nullptr}; union { int i; float f; } r; r.i = 0; FakeParts(fn, argv, &r); return fn == 90 || fn == 91 ? (int)r.f : r.i; }
+static int S7Text(int sp, void *t) { return Role2(409, sp, (int)(intptr_t)t); }
+static int S7SetRate(int sp, int v) { Role2(106, sp, v); return 1; }
+static int S7Rate(int sp) { return Role2(107, sp); }
+static int S7Delete(int sp) { Role2(0, sp); return 1; }
+static int S7All() { Alpha.clear(); Shown.clear(); return 1; }
+static int S7X(int sp) { return Role2(90, sp); }
+static int S7Y(int sp) { return Role2(91, sp); }
+static int S7W(int sp) { return Role2(100, sp); }
+static int S7H(int sp) { return Role2(101, sp); }
+static int S7Frame() { return 1; }
+
 // ---- 6. a stand-in message window of the 2018 generation ----
 struct Raw { uint8_t b[0x220] = {}; void Set(size_t at, const void *p) { memcpy(b + at, &p, 4); } void Int(size_t at, int v) { memcpy(b + at, &v, 4); } };
 struct Run2 { Raw r; std::vector<Raw *> glyphs; std::string text; };
@@ -476,6 +490,35 @@ int main()
     Text2.Int(0, 0x9999); SetRuns({a}); Logs.clear(); frame(2);
     Check(!Logged("ev=g "), "a window that does not lead to a text sprite tells nothing");
     InterlockedExchange(&AliceDraw::On, 0); InterlockedExchange(&AliceDraw::Hold, 0); V::Tick(); V::Ready = 0;
+  }
+  /* 7. a sprite a character (2007 to 2010) */
+  {
+    namespace S = AliceDraw::Stoat;
+    S::SetText = S7Text; S::SetRate = S7SetRate; S::Rate = S7Rate; S::Delete = S7Delete; S::DeleteAll = S7All; S::Frame = S7Frame;
+    S::PosX = S7X; S::PosY = S7Y; S::Width = S7W; S::Height = S7H;
+    for (int r = 0; r < R_COUNT; r++) AliceDraw::H[K_PARTS].lib.fn[r] = r;
+    for (int r = 0; r < R_COUNT; r++) AliceDraw::H[K_PARTS].lib.real[r] = false;
+    AliceDraw::H[K_PARTS].orig = S::Named;
+    AliceDraw::NP = 0; AliceDraw::Applied = 0; AliceDraw::Hide = 0; AliceDraw::Q = Queue{}; Alpha.clear(); PlaceX = 100;
+    InterlockedExchange(&AliceDraw::On, 1); AliceDraw::Drain(); Logs.clear();
+    auto text = [](int sp, const char *s) { Text t; t.p = s; return S::OnSetText(sp, &t); };
+    auto frames = [](int n) { for (int i = 0; i < n; i++) { Sleep(20); S::OnFrame(); } AliceDraw::Drain(); };
+    const char *a = "\x82\xa0", *i = "\x82\xa2", *line = "\x82\xa0\n\x82\xa2";
+    S::Said("\x81\x79\x82\xa0\x81\x7a\n", 7);
+    text(5100, i); frames(3);
+    Check(Logs.empty(), "no message's character has a sprite yet: nothing is told, the game keeps its text streams");
+    S::Said(line, 5); text(5000, a); text(5001, i); frames(3);
+    Check(Logged("on: a sprite a character") && Logged("ev=msg m=2") && !Logged("ev=msg m=1") && Logged("5000:0:1:100:560:28:30") && Logged("5001:1:1:128:560:28:30"), "the message and its characters are told, the speaker's plate is not taken for them");
+    Logs.clear(); InterlockedExchange(&AliceDraw::Hide, 1); frames(2);
+    Check(Alpha[5000] == 0 && Alpha[5001] == 0 && Alpha[5100] == 255, "hidden: only the message's sprites");
+    Check(S::OnSetRate(5000, 128) == 1 && Alpha[5000] == 0 && S::OnRate(5000) == 128, "the script is answered what it set");
+    InterlockedExchange(&AliceDraw::Hide, 0); frames(2);
+    Check(Alpha[5000] == 128 && Alpha[5001] == 255, "shown again as the script wants them");
+    Logs.clear(); S::OnDelete(5000); S::OnDeleteAll(); AliceDraw::Drain();
+    Check(Logged("ev=gone ids=5000,5001") && AliceDraw::NP == 0, "sprites that are deleted are gone");
+    Logs.clear(); InterlockedExchange(&AliceDraw::Hide, 1); S::Said(a, 2); text(5000, a); InterlockedExchange(&AliceDraw::On, 0); S::OnFrame();
+    Check(Alpha[5000] == 255 && AliceDraw::NP == 0, "MeguLit is gone: the sprites are given back with the next frame");
+    AliceDraw::Hide = 0;
   }
   printf("%d checks, %d failures\n", Checks, Failures);
   return Failures;

@@ -10,6 +10,7 @@
 int MeguLitEmbedArm(HookParam &hp, TextBuffer &buff, const ThreadParam &tp);
 void ObserveNaninovelDrop(hook_context *context, const HookParam &hp, const ThreadParam &tp, const TextBuffer &buffer);
 ThreadParam MeguLitEmbedTp{};
+void (*MeguLitVmMessage)(const char *text, size_t size) = nullptr; // AliceDraw.h: the message AliceSoft's script machine hands over, on the game's thread
 extern WinMutex viewMutex;
 
 // - Unnamed helpers -
@@ -375,6 +376,8 @@ void TextHook::Send(hook_context *context)
 			if (buff.size <= 0)
 				__leave;
 		}
+		if (MeguLitVmMessage && !strcmp(hp.name, "System42"))
+			MeguLitVmMessage((const char *)buff.data, buff.size);
 
 		static BYTE ZeroCheckBuffer[TEXT_BUFFER_SIZE] = {0};
 		if (memcmp(ZeroCheckBuffer, buff.data, buff.size) == 0)
