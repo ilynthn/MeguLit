@@ -141,6 +141,8 @@ function loadKey(s,key){const {reader}=s;s.key=key;s.user=require('./engine-opti
  s.shared=s.skipFeed?null:feed.layer(feed.cached(reader.root,key),key,{exe:s.exe,script,engine:copyEngine(s)});if(s.shared&&feed.rejected(reader.root,key,s.shared))s.shared=null;
  return admission;}
 function bindKey(s,key){const {reader}=s;const admission=loadKey(s,key),script=s.script;
+ /* calibrate, then hide: this exe's layout is kept on this PC only (core/auto-profile.cjs layoutStore) */
+ {const hooks=reader.gal?.hooks;if(hooks)hooks.layoutStorage={run:runOfSession(s),load:()=>auto.layoutLoad(reader.root,key),save:l=>auto.layoutStore(reader.root,key,l)};}
  if(!admission.eligible){hookTrace(reader,'selfCheck calibration pending key='+key+' missing='+admission.missing.join(','));reader.logVisibility?.({type:'layoutDiagnostic',kind:'selfCheck',what:'calibrationPending',key,reason:'观测不足，等待重新校准',missing:admission.missing});}
  s.calibrated=!!s.stored;if(s.stored)s.check.recording=null;
  if(s.reviewCandidate){
@@ -208,7 +210,7 @@ function stop(){const s=live;live=null;if(!s)return null;
  try{s.check.flush();}catch{}return s;}
 /* 重新校准: forget this PC's diff, ignore the relay for this run, record the next window again */
 function recalibrate(reader){const s=live;const exe=s?.exe||reader.gameExe;if(!exe)return false;const input=s?.input||{exe};const base=Profiles.profileFor(input);const key=s?.key||auto.exeKeySync(reader.root,exe);
- if(key)auto.clear(reader.root,key,s?.script);hookTrace(reader,'selfCheck recalibrate key='+(key||'?'));live=null;const n=start(reader,exe,base,input,{skipFeed:true,key});if(n){n.layer=null;applyLayer(n);}return true;}
+ if(key)auto.clear(reader.root,key,s?.script);hookTrace(reader,'selfCheck recalibrate key='+(key||'?'));live=null;const n=start(reader,exe,base,input,{skipFeed:true,key});if(n){n.layer=null;applyLayer(n);}reader.gal?.hooks?.layoutRecheck?.();return true;}
 const speakerOf=()=>{try{return String(live?.reader?.gal?.hooks?.state?.hookSpeaker||'');}catch{return '';}};
 function sampleEvent(s,e){if(!e||!s.sample||s.sample.done)return;const want=s.sample.event(e,speakerOf());if(want==='shot'){try{const g=s.reader.gal;/* the whole client area: full size for this PC, a small copy that may be uploaded (runtime-sample.cjs) */if(g?.clientShot)g.clientShot().then(m=>{if(m?.full)s.sample.shot(m.full,m.small);}).catch(()=>{});else g?.sceneShot?.().then(m=>{if(m?.jpeg)s.sample.shot(m.jpeg);}).catch(()=>{});}catch{}}}
 /* the sample sees each event before the check, so the line that closes the first window is in it */
