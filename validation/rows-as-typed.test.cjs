@@ -21,18 +21,20 @@ function profileOf(engine){
 const LINES=[['「ようこそ。','　ノベルアドベンチャーゲームの世界へ」'],['「わたくしは……単なる。取るに足らない','　いんたーふぇいす的きゃらくたーです。','　そうですね。りかことでもお呼び下さい」']];
 /* one record per 100 ms, three characters each, as the component is read; the sentence's source before its row is typed or after it */
 function script(engine){
- const kemco=engine==='kemco',profile=profileOf(engine),steps=[],placement=new OverlayPlacement({send:m=>now.push(m)});let now=[];
+ const pieces=engine==='unity'/* source.engineLines: the row is the sentence, so it arrives as far as it was typed when the engine paused */,kemco=engine==='kemco'||pieces,profile=profileOf(engine),steps=[],placement=new OverlayPlacement({send:m=>now.push(m)});let now=[],sequence=1;
  const [sw,sh,w,h,pitch,x,y]=kemco?[1600,900,54,75.4,75.4,256,607.5]:[1280,720,27,34,39,255,587];
  placement.profile=profile;placement.configure({},{bound:true,clientWidth:sw,clientHeight:sh});
  const hook=wire=>{const record=parseChars(wire);assert.ok(record,wire);placement.hook({...record,type:'hookCharRects'});};
  LINES.forEach((rows,i)=>{
   const id=(kemco?1000001:1)+i,cells=rows.flatMap((row,r)=>[...row].map((c,k)=>({c,box:[x+k*w,+(y+r*pitch).toFixed(1),w,h]}))).filter(cell=>!kemco||cell.c!=='　');
   const wire=n=>formatChars({engine:kemco?'unity':'web',line:id,hidden:n>0,sw,sh,viewport:[0,0,sw,sh],rects:cells.slice(0,n).map(cell=>cell.box),text:cells.slice(0,n).map(cell=>cell.c).join(''),...(kemco?{}:{em:27})});
-  const source={hookActive:true,hookSource:rows.join('\n'),hookSequence:2+i,hookSourceOrigin:kemco?'unity-kemco':'web',hookSourceEngine:kemco?'unity':'web',hookSourceLine:id};
+  const source={hookActive:true,hookSource:rows.join('\n'),hookSequence:pieces?0:2+i,hookSourceOrigin:kemco?'unity-kemco':'web',hookSourceEngine:kemco?'unity':'web',hookSourceLine:id};
   const step=(after,run,line=i)=>{now=[];run();steps.push({after,line,messages:now.filter(m=>/^textPlace/.test(m.type)||m.hookSource)});};
   if(i)step(1500,()=>hook(wire(0).replace(/line=\d+/,'line='+(id-1))),-1);
   for(let n=1;;n=Math.min(cells.length,n+3)){
-   step(n===1?16:100,()=>{hook(wire(n));if(kemco&&n===1||!kemco&&n===cells.length)now.push(source);});
+   step(n===1?16:100,()=>{hook(wire(n));if(kemco&&!pieces?n===1:!kemco&&n===cells.length)now.push(source);});
+   /* the piece comes a moment after its row */
+   if(pieces&&[1,rows[0].length+3,cells.length].includes(n))step(20,()=>now.push({...source,hookSource:cells.slice(0,n).map(c=>c.c).join(''),hookSequence:++sequence,hookSourceContinues:n>1?n-3:0}));
    if(n===cells.length)break;
   }
   steps.at(-1).cells=cells.filter(cell=>cell.c!=='　');
@@ -81,7 +83,7 @@ async function play(engine){
  }finally{await browser.close();}
 }
 
-for(const [engine,name] of [['kemco','KEMCO (Unity): the sentence is known before its row is typed'],['tyrano','TyranoScript: the sentence is known once its row is typed']])
+for(const [engine,name] of [['kemco','KEMCO (Unity): the sentence is known before its row is typed'],['unity','Unity: the sentence arrives in pieces while its rows are typed'],['tyrano','TyranoScript: the sentence is known once its row is typed']])
  test(name+': each character stands on the game\'s place at one size from its first frame, none goes away, the translation comes once and stays',{skip:!chromium&&'playwright-core unavailable',timeout:90000},async()=>{
   const {steps,frames,looks}=await play(engine);
   assert.match(looks[0],/Noto Sans JP/);assert.equal(looks[1],looks[0],'an option without a line on screen keeps the line\'s look');

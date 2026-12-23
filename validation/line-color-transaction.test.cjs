@@ -5,6 +5,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const {HookNative}=require('../core/hook-native.cjs');
 const root=path.join(__dirname,'..'),read=f=>fs.readFileSync(path.join(root,f),'utf8');
 
+const f_=(classes,name,value)=>classes.has(name)?value:undefined;
 function fixture(t,prefs={}){
  t.mock.timers.enable({apis:['setTimeout']});
  const classes=new Set(),vars=new Map(),preferences={textColor:'#ffffff',readTextColor:'#ffff00',autoGameStyle:true,...prefs};
@@ -25,7 +26,7 @@ function fixture(t,prefs={}){
  return {b,hook,window,preferences,events,classes,vars,
   source(text){now+=1000;hook.source({text,sourceName:'KiriKiriZ',origin:'live'},'');},
   draw(line,color,phase='begin',engine='krkr',text=''){hook.pageLine({type:'hookEngineLine',engine,line,phase,...box,...(color?{color}:{}),text});},
-  status:m=>b.galStatus(m),color:()=>vars.get('--megulit-gal-line-color'),
+  status:m=>b.galStatus(m),color:()=>vars.get('--megulit-gal-line-color'),edge:()=>f_(classes,'megulit-line-edge',vars.get('--megulit-gal-line-edge')),glow:()=>f_(classes,'megulit-line-shadow',vars.get('--megulit-gal-line-shadow')),profile:p=>{ctx.MeguLitProfile={get:(k,d)=>k in p?p[k]:d};},
   tick(ms){now+=ms;t.mock.timers.tick(ms);}};
 }
 
@@ -52,6 +53,18 @@ test('an engine that told the whole look of its glyphs gets no outline of the re
  f.source('何も分からない次の文章ですよ。');assert.equal(on(),false);assert.equal(copies(),undefined);
  send('縁も影もない文字だけの行です。',[]);f.source('縁も影もない文字だけの行です。');assert.equal(copies(),'none');
  f.preferences.colorSource='user';f.preferences.textColor='#ff8800';f.b.lineColorRepaint();assert.equal(on(),false,'the user picked the look');
+});
+
+test('dark text the engine drew without an outline gets neither the reader\'s outline nor its glow; light text and other engines keep them',t=>{
+ const f=fixture(t);f.profile({'draw.inkIsText':true});
+ f.source('紙の上に黒い字で書かれた文章です。');f.draw(1,'#000000');
+ assert.deepEqual([f.color(),f.edge(),f.glow()],['#000000','transparent','none']);
+ f.source('濃い紺色の字で書かれた文章です。');f.draw(2,'#22304e');
+ assert.deepEqual([f.color(),f.edge(),f.glow()],['#22304e','transparent','none']);
+ f.source('暗い窓に白い字で書かれた文章です。');f.draw(3,'#ffffff');
+ assert.deepEqual([f.color(),f.edge(),f.glow()],['#ffffff',undefined,undefined]);
+ f.profile({});f.source('別のエンジンの濃い紺色の文章です。');f.draw(4,'#3c4a6a');
+ assert.deepEqual([f.color(),f.edge(),f.glow()],['#3c4a6a',undefined,undefined]);
 });
 
 test('begin-before-source and source-before-begin both pair their own colour',t=>{

@@ -155,11 +155,11 @@
   // current read palette through, keeping individual coloured words intact.
   const readSpeaker=readState==='read'&&(readFirst||fromScript)&&useSpeakerColors&&lineInk&&lineInk.start===0&&lineInk.end===String(text||'').length;
   document.body.classList.toggle('megulit-inline-off',mineAll||speakerOverride||readSpeaker||p.autoGameStyle===false);
-  const on=!!paint?.color,edge=on&&!!paint.edge;document.body.classList.toggle('megulit-line-color',on);document.body.classList.toggle('megulit-line-edge',edge);
-  const shadow=on&&typeof paint.shadow==='string'?paint.shadow:'';document.body.classList.toggle('megulit-line-shadow',!!shadow);if(shadow)root.setProperty('--megulit-gal-line-shadow',shadow);else root.removeProperty('--megulit-gal-line-shadow');
+  const on=!!paint?.color,bare=on&&paint.bare===true,lineEdge=bare?'transparent':on&&paint.edge||'',edge=!!lineEdge;document.body.classList.toggle('megulit-line-color',on);document.body.classList.toggle('megulit-line-edge',edge);
+  const shadow=bare?'none':on&&typeof paint.shadow==='string'?paint.shadow:'';document.body.classList.toggle('megulit-line-shadow',!!shadow);if(shadow)root.setProperty('--megulit-gal-line-shadow',shadow);else root.removeProperty('--megulit-gal-line-shadow');
   /* the engine told every copy under its glyphs: the line and its readings look like the game's own text, without the reader's stroke */const copies=on&&paint.copies||'';document.body.classList.toggle('megulit-line-copies',!!copies);if(copies)root.setProperty('--megulit-gal-line-copies',copies);else root.removeProperty('--megulit-gal-line-copies');
   if(on)root.setProperty('--megulit-gal-line-color',paint.color);else root.removeProperty('--megulit-gal-line-color');
-  if(edge)root.setProperty('--megulit-gal-line-edge',paint.edge);else root.removeProperty('--megulit-gal-line-edge');};
+  if(edge)root.setProperty('--megulit-gal-line-edge',lineEdge);else root.removeProperty('--megulit-gal-line-edge');};
  api.lineStyleState=()=>({readState,states:Object.fromEntries(stateStyle),pixel:pixelPaint});
  api.paintLine=paintLine;
  /* The game's own pixels for a sentence, one slot for both ways of seeing them: the engine side reading the glyphs it just drew

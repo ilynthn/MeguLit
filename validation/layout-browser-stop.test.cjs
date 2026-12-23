@@ -34,6 +34,7 @@ async function layoutBrowser(t,{refuseClose=false,launcherExited=false,ports=[12
  const cdp=fakeCdp(t,refuseClose);
  const file=require.resolve('./library-views-perf.cjs');delete require.cache[file];
  const browser=await require(file).startEdge(profile);
+ browser.profile=profile;
  return {browser,child:children.at(-1),methods:cdp.methods,socket:cdp.socket};
 }
 
@@ -101,6 +102,17 @@ test('the launcher may exit normally after the browser disconnects',async t=>{
  const {browser,child,socket}=await layoutBrowser(t);t.mock.timers.enable({apis:['setTimeout']});
  const done=browser.stop();socket.close();t.mock.timers.tick(100);
  child.exitCode=0;child.emit('exit',0);await done;assert.equal(child.killed,false);
+});
+
+test('stopping waits for a file of the profile that another program still has open',{skip:process.platform!=='win32',timeout:30000},async t=>{
+ const {browser,socket}=await layoutBrowser(t,{launcherExited:true}),profile=browser.profile;
+ const file=path.join(profile,'History');fs.writeFileSync(file,'x');
+ const held=fs.openSync(file,'r');
+ let released=false;setTimeout(()=>{released=true;fs.closeSync(held);},600);
+ const done=browser.stop();socket.close();await done;
+ assert.equal(released,true,'stop() returned while the file was still open');
+ assert.equal(fs.readFileSync(file,'utf8'),'x','the profile keeps its name and its files');
+ fs.rmSync(profile,{recursive:true});
 });
 
 test('the profile can be removed after a disconnected browser leaves a worker holding a file',

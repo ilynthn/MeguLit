@@ -26,7 +26,7 @@ LR"MGLT((function(){
      KiriKiri builds; typeof does not */
   var st=(typeof global.__megulitKrkrState=='Object')?global.__megulitKrkrState:void;
   if(st===void) {
-   st=%['winOff'=>0,'skipped'=>0,'drawArgs'=>void,'drawOp'=>0,'drawLo'=>256,'drawQuiet'=>0,'lastEnd'=>void,'charsSent'=>0,'charsErr'=>'','trWrapped'=>0,'trLine'=>0,'trText'=>'','trKey'=>'','trOp'=>void,'trT'=>void,'trOwner'=>void,'trRec'=>void,'skippedCls'=>'','lastFont'=>'','pfontName'=>void,'art'=>0,'artText'=>'','artSeen'=>[],'calls'=>0,'hid'=>0,'link'=>0,'choiceDraws'=>0,'clears'=>0,'wrapped'=>[],'recs'=>[],'active'=>void,'lastVis'=>-1,'timer'=>void,'line'=>0,'report'=>global.__megulitKrkrReport,'kag'=>k,'hooked'=>0,'oldLB'=>void,'oldPB'=>void,'oldPBC'=>void];
+   st=%['stopped'=>0,'stopFor'=>0,'runFor'=>0,'skipped'=>0,'drawArgs'=>void,'drawOp'=>0,'drawLo'=>256,'drawQuiet'=>0,'lastEnd'=>void,'charsSent'=>0,'charsErr'=>'','trWrapped'=>0,'trLine'=>0,'trText'=>'','trKey'=>'','trOp'=>void,'trT'=>void,'trOwner'=>void,'trRec'=>void,'skippedCls'=>'','lastFont'=>'','pfontName'=>void,'art'=>0,'artText'=>'','artSeen'=>[],'calls'=>0,'hid'=>0,'link'=>0,'choiceDraws'=>0,'clears'=>0,'wrapped'=>[],'recs'=>[],'active'=>void,'lastVis'=>-1,'timer'=>void,'line'=>0,'report'=>global.__megulitKrkrReport,'kag'=>k,'hooked'=>0,'oldLB'=>void,'oldPB'=>void,'oldPBC'=>void];
    st.screen=function(){
     var sw=+this.kag.scWidth,sh=+this.kag.scHeight;
     if(!(sw>0) || !(sh>0)) {sw=+this.kag.primaryLayer.width;sh=+this.kag.primaryLayer.height;}
@@ -84,7 +84,7 @@ LR"MGLT((function(){
     var link=il>=0 && this.cfg.lineNoWait,choice=il>=0 || this.choicePage(L);if(choice && !this.cfg.roles && !link) return;
     /* #linenowait: the options begin, so the sentence above them is complete; no click wait will say so */
     if(link && rec.n>0) this.flush(rec);
-    if(!choice && this.nameLayer(L,sh)) {if(!this.cfg.roles && !this.cfg.hideName) return;role='name';}
+    if(!choice && this.nameLayer(L,sh)) {if(this.cfg.nameRows) this.plateLow(rec,lm,oy);if(!this.cfg.roles && !this.cfg.hideName) return;role='name';}
     var size=+L.fontSize;
     if(!(size>0)) {size=+L.font.height;if(size<0) size=-size;} /* no Math here: in a function bound to the state dictionary a bare global name reads as void */
     if(!(size>0)) return;
@@ -146,6 +146,7 @@ LR"MGLT((function(){
     var head='ToMe_CHARS engine=krkr line='+rec.line+' hidden='+h+' sw='+int(rec.sw)+' sh='+int(rec.sh)+' vx=0 vy=0 vw=0 vh=0 n='+rec.cn+' rects='+rec.rs;
     var prefix=head+(rec.role=='name'?((h && rec.color>=0)?' color='+this.hex(rec.color,6):'')+' role=name':'');var rubyField=this.rubyWire(rec.rb);
     if((prefix+rubyField+' text='+t).length>=28000) rubyField='';
+    if(rec.role!='name' && this.cfg.nameRows) {var low=this.lowOver(rec);if(low>0) rubyField+=' over='+int(low);}
     this.report(prefix+rubyField+' text='+t);
     if(rec.role!='name' && this.cfg.giveBack && this.wires.count<64) this.wires.add([rec.target,rec.line,prefix.substring(prefix.indexOf(' sw='))+' text='+t]);
     if(rec.role!='name') rec.sentLine=rec.line; else if(this.cfg.hideName) {rec.nameSent=1;rec.nameOff=0;rec.nameTail=prefix.substring(prefix.indexOf(' hidden='))+' text='+t;}
@@ -247,7 +248,7 @@ LR"MGLT((function(){
      var st=global.__megulitKrkrState;
      if(typeof st=='Object' && st!==void) {
       if(self.__mgKind=='msg') {
-       st.calls++;
+       st.calls++;if(st.cfg.window) st.goOn();
        {var d=[];d.assign(args);st.drawArgs=d;var o=d.count>4?+d[4]:255;if(o>st.drawOp) st.drawOp=o;if(o<st.drawLo) st.drawLo=o;st.drawQuiet=0;}
        /* 2026-11-21 (ファタモルガーナの館 incr11 23:33:41Z: the option 「……おはよう………………」 was drawn at opacity 0 with the dialogue and
           nothing drew it back: link text has no click wait, so no sentence end, no box). Text drawn while the message layer is
@@ -353,7 +354,7 @@ LR"MGLT((function(){
     try {if(typeof L.lineLayer=='Object') this.wrapDraw(L.lineLayer);} catch(e) {}
     for(var i=0;i<this.recs.count;i++) if(this.recs[i].target===L) return;
     if(typeof L.processCh!='Object') return;
-    var rec=%['target'=>L,'st'=>this,'oldCh'=>L.processCh,'oldClear'=>void,'n'=>0,'text'=>'','line'=>0,'same'=>0,'cleared'=>true,'nvl'=>0,'x0'=>0,'y0'=>0,'x1'=>0,'y1'=>0,'size'=>0,'sw'=>0,'sh'=>0,'ly'=>0,'color'=>-1,'paint'=>'','role'=>'line','ra'=>[],'args'=>void,'lk'=>void,'lkDirty'=>0,'lkQuiet'=>0,'lkSw'=>0,'lkSh'=>0,'head'=>'','tt'=>'','sentLine'=>0,'nameSent'=>0,'nameOff'=>0,'nameTail'=>'','nq'=>0,'nh'=>0];
+    var rec=%['target'=>L,'st'=>this,'oldCh'=>L.processCh,'oldClear'=>void,'n'=>0,'text'=>'','line'=>0,'same'=>0,'cleared'=>true,'nvl'=>0,'x0'=>0,'y0'=>0,'x1'=>0,'y1'=>0,'size'=>0,'sw'=>0,'sh'=>0,'ly'=>0,'color'=>-1,'paint'=>'','role'=>'line','ra'=>[],'args'=>void,'lk'=>void,'lkDirty'=>0,'lkQuiet'=>0,'lkSw'=>0,'lkSh'=>0,'head'=>'','tt'=>'','sentLine'=>0,'nameSent'=>0,'nameOff'=>0,'nameTail'=>'','nq'=>0,'nh'=>0,'low'=>0];
     rec.ch=function(ch){
      /* engine-draw: the Chinese drawn under the last sentence goes when the next sentence of the same page starts */
      var L=this.target,lm=false,p0=0,oy=0,nativeRuby='';
@@ -491,7 +492,7 @@ LR"MGLT((function(){
      else if(flat.length>this.trText.length+1 && flat.indexOf(this.trText)==0) {from=this.trText.length;this.trCol=void;this.trTry=0;}
      for(var i=from;i<all.count && pts.count<6;i++) pts.add(all[i]);
      var T=L.textLayer,h=(this.hideOn() && T.opacity==0)?1:0,scr=this.screen();
-     var key=this.trLine+'|'+h+'|'+rs+'|'+t;if(key==this.trKey) return;this.trKey=key;this.trText=flat;this.charsSent++;
+     var key=this.trLine+'|'+h+'|'+rs+'|'+t;if(key==this.trKey) return;this.trKey=key;this.trText=flat;this.charsSent++;if(this.cfg.window) this.goOn();
      this.trPts=pts;this.trAbsL=a;this.trTailA=' sw='+int(scr[0])+' sh='+int(scr[1])+' vx=0 vy=0 vw=0 vh=0 n='+n+' rects='+rs;this.trTailB=' text='+t;
      var tail=this.trTailA+(this.trCol!==void?' color='+this.trCol:'')+this.trTailB;
       var record='ToMe_CHARS engine=krkr line='+(100000+this.trLine)+' hidden='+h+tail;
@@ -596,8 +597,15 @@ LR"MGLT((function(){
      this.plates.add(r.target);
      var ps=[this.kag.fore.messages,this.kag.back.messages];
      for(var p=0;p<2;p++) for(var j=0;j<ps[p].count;j++) if(ps[p][j]===r.target && j<ps[1-p].count) this.plates.add(ps[1-p][j]);
-     r.n=0;r.text='';r.rs='';r.cn=0;r.hc=0;if(!this.nameHide()) this.giveLayer(r.target);
+     r.low=r.y1+r.size;r.n=0;r.text='';r.rs='';r.cn=0;r.hc=0;if(!this.nameHide()) this.giveLayer(r.target);
     }
+   } incontextof st;
+   /* the lower edge of the name the game draws right over a sentence (over=): a reading of the first row takes the room between the two */
+   st.plateLow=function(rec,lm,oy){var L=rec.target;rec.low=this.abs(L)[1]+(lm?L.lineLayer.top+(+L.lineLayerBase):oy+(+L.fontSize));rec.cleared=false;} incontextof st;
+   st.lowOver=function(rec){
+    var low=0;
+    for(var i=0;i<this.recs.count;i++) {var r=this.recs[i];if(r!==rec && r.low>low && !r.cleared && r.low<=rec.y0+rec.size*0.4 && r.low>rec.y0-rec.size*2 && isvalid r.target && this.shown(r.target)) low=r.low;}
+    return low;
    } incontextof st;
    st.plateWait=function(){
     var c=this.kag.current;if(!this.plates.count || !this.isPlate(c)) return;
@@ -976,11 +984,16 @@ LR"MGLT((function(){
     try {if(on && this.cfg.historyRows && this.hideOn() && this.historyScan()) return;} catch(e) {}
     if(this.historyPaint!==void || this.historyKey!='') this.historyRestore();
    } incontextof st;
-   st.noWindow=function(){
-    if(!this.kag.inSleep) return 0;
-    var ms=this.kag.fore.messages;for(var i=0;i<ms.count;i++) if(this.shown(ms[i])) return 0;
-    return 1;
+   /* #window (2026-12-23/24, a settings page's own text preview was read, hidden and drawn as the dialogue): the script has stopped ([s],
+      KAGWindow.inSleep) for a second and the message layers got nothing in that time: what is drawn from now on is no sentence of the
+      story. A sentence or options already up stay as they are. Over at the first character of the message path, or when the script has
+      run for a second (a click on a menu runs a moment and stops again) */
+   st.stopSay=function(on,ran){this.stopped=on;this.stopFor=this.runFor=0;this.report('ToMe_SCRIPT engine=krkr stopped='+on+' ran='+ran);} incontextof st;
+   st.stopTick=function(){
+    if(this.kag.inSleep) {this.runFor=0;if(!this.stopped && ++this.stopFor>=10) this.stopSay(1,0);}
+    else {this.stopFor=0;if(this.stopped && ++this.runFor>=10) this.stopSay(0,1);}
    } incontextof st;
+   st.goOn=function(){this.stopFor=0;if(this.stopped) this.stopSay(0,0);} incontextof st;
    st.vis=function(){
     try {if(this.cfg.backlog || this.logOpen) this.logTick();} catch(e) {}
     try {if(this.ctlTick%5==2) {if(this.cfg.roles || this.cfg.hideName) this.nameScan();if(this.cfg.roles || this.cfg.hideLinks) this.trLinkScan();if(this.cfg.hideName) this.nameTick();}} catch(e) {this.linkRestore();}
@@ -989,18 +1002,17 @@ LR"MGLT((function(){
     try {if(this.cfg.hideName || this.nmAny) this.nameWatch();} catch(e) {}
     try {for(var i=0;i<this.recs.count;i++) {var r=this.recs[i];if(r.lkDirty && ++r.lkQuiet>=2) this.sendLinks(r);}} catch(e) {}
     try {if(this.cfg.roles && this.ctlTick%10==3) this.btnScan();} catch(e) {}
-    /* #linenowait: the script has stopped ([s], KAGWindow.inSleep): what the message layer holds is the whole sentence */
-    try {if(this.cfg.lineNoWait && this.kag.inSleep) {var q=this.active;if(q!==void && q!==null && q.n>0) this.flush(q);}} catch(e) {}
+    /* #linenowait: the script has stopped ([s], KAGWindow.inSleep): what the message layer holds is the whole sentence. So it is when the
+       game drew its page again by itself and stands at the click wait it was at (KAGWindow.inStable; back from a settings page) */
+    try {if(this.cfg.lineNoWait && (this.kag.inSleep || typeof this.kag.inStable!='undefined' && this.kag.inStable)) {var q=this.active;if(q!==void && q!==null && q.n>0) this.flush(q);}} catch(e) {}
+    try {if(this.cfg.window) this.stopTick();} catch(e) {}
     try {this.trHide();} catch(e) {}
     try {this.giveTick();} catch(e) {this.kept=[];this.given=void;this.charsErr='give '+e.message;}
     try {this.fade();} catch(e) {}
     try {this.trSample();} catch(e) {this.trTry=99;}
     try {
-     var r=this.active,own=r!==void && r!==null && isvalid r.target;if(!own && !this.cfg.window) return;
-     var v=own?this.shown(r.target):1;
-     /* #window (2026-12-23, a settings page's own text preview was read, hidden and drawn as the dialogue, before any line of the story):
-        the script has stopped ([s]) and no message layer is on the front page, so what is drawn now is no sentence of the story */
-     if(this.cfg.window) {if(this.noWindow()) v=0;else if(!own && !this.winOff) return;this.winOff=v?0:1;}
+     var r=this.active;if(r===void || r===null || !isvalid r.target) return;
+     var v=this.shown(r.target);
      if(v!=this.lastVis) {this.lastVis=v;this.report('ToMe_DIALOG engine=krkr visible='+v);}
     } catch(e) {}
    } incontextof st;
@@ -1037,7 +1049,7 @@ LR"MGLT((function(){
       if(typeof ms!='Object' || ms===void || ms===null) continue;
       for(var j=0;j<ms.count && j<32;j++) this.install(ms[j]);
      }
-     return 'ok layers='+this.recs.count+' lines='+this.line+' wait='+(this.oldLB!==void?1:0)+(this.oldPB!==void?1:0)+' wrapped='+this.wrapped.count+' tr='+(this.trWrapped?1:0)+(typeof this.trWhy=='Object' && this.trWhy!==void?'/layer'+(+this.trWhy.layer)+'/own'+(+this.trWhy.own)+'/scr'+(+this.trWhy.scr)+'/small'+(+this.trWhy.small)+'/hid'+(+this.trWhy.hid)+'/empty'+(+this.trWhy.empty)+'/blank'+(+this.trWhy.blank):'')+'/sent'+(+this.charsSent)+(this.charsErr!==void?'/err:'+this.charsErr:'')+' draws='+this.calls+' hidden='+this.hid+' link='+this.link+' choice='+(+this.choiceDraws)+' clr='+(+this.clears)+' art='+this.art+' artLayers='+this.artSeen.count+' font='+this.fontNow()+' chars='+this.charsSent+(this.charsErr!=''?' charsErr='+this.charsErr:'')+' stop='+(this.kag.inSleep?1:0)+(this.noWindow()?'/nowindow':'')+' plates='+this.plates.count+' skipped='+this.skipped+(this.skippedCls!=''?'('+this.skippedCls+')':'');
+     return 'ok layers='+this.recs.count+' lines='+this.line+' wait='+(this.oldLB!==void?1:0)+(this.oldPB!==void?1:0)+' wrapped='+this.wrapped.count+' tr='+(this.trWrapped?1:0)+(typeof this.trWhy=='Object' && this.trWhy!==void?'/layer'+(+this.trWhy.layer)+'/own'+(+this.trWhy.own)+'/scr'+(+this.trWhy.scr)+'/small'+(+this.trWhy.small)+'/hid'+(+this.trWhy.hid)+'/empty'+(+this.trWhy.empty)+'/blank'+(+this.trWhy.blank):'')+'/sent'+(+this.charsSent)+(this.charsErr!==void?'/err:'+this.charsErr:'')+' draws='+this.calls+' hidden='+this.hid+' link='+this.link+' choice='+(+this.choiceDraws)+' clr='+(+this.clears)+' art='+this.art+' artLayers='+this.artSeen.count+' font='+this.fontNow()+' chars='+this.charsSent+(this.charsErr!=''?' charsErr='+this.charsErr:'')+' stop='+(this.kag.inSleep?1:0)+(this.stopped?'/held':'')+' plates='+this.plates.count+' skipped='+this.skipped+(this.skippedCls!=''?'('+this.skippedCls+')':'');
     } catch(e) {return 'error '+e.message;}
    } incontextof st;
    global.__megulitKrkrState=st;

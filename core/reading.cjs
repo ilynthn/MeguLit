@@ -51,14 +51,15 @@ function createReadingResolver(file){
     for(let i=0;i<tokens.length;i++){
       const token=tokens[i];if(!token||typeof token.surface!=='string')continue;
       if(token.readingSource==='game'||token.readingSource==='context'){result.push(token);continue;}
-      let surface=token.surface,expected=token.reading||'',best,stop=i;
+      /* modern: the word in modern kana when the line is written in historical kana (core/old-kana.cjs) */
+      let surface=token.modern||token.surface,expected=token.reading||'',best,stop=i;
       if(hasKanji(surface)){
-        let merged=surface,pron=expected;
+        let merged=surface,shown=token.surface,pron=expected;
         // Compound words such as 月曜日 must not become 月曜 + 日(ひ).
         for(let j=i+1;j<Math.min(tokens.length,i+6);j++){
           const next=tokens[j]?.surface;if(!next||tokens[j].readingSource==='game'||/[\s。、！？「」『』]/u.test(next)||merged.length+next.length>16)break;
-          merged+=next;pron+=tokens[j].reading||'';
-          const reading=choose(merged,pron,true);if(reading){best={surface:merged,reading};stop=j;}
+          merged+=tokens[j].modern||next;shown+=next;pron+=tokens[j].reading||'';
+          const reading=choose(merged,pron,true);if(reading){best={surface:shown,reading};stop=j;}
         }
       }
       if(best){result.push({...token,...best,readingSource:'dictionary'});i=stop;continue;}

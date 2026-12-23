@@ -195,6 +195,11 @@ module.exports={
      false enables the engine's compact layout trials (55 % Japanese-size floor, tighter pitch,
      wider measure) before scrolling. Both settings keep the translation in the game client. */
   translationAbove:true,
+  /* 2026-12-24 (レイジングループ（人狼村之谜）: under a box of three rows and a button bar the translation had half a sentence right of the last
+     row, on the game's page mark) a line alone on the screen whose translation has no whole row under it: above it first, over the name;
+     right of its last row only for one that shows whole there. false = the kernel: right of the last row first, as many rows as fit
+     (web/reader/modules/text-place.js clipAt) */
+  translationAboveFirst:false,
   /* the user's 译文换行宽度 (% of the game client) in the reader's own box (game-fit.js): false = the kernel: the translation never runs
      past the box's right edge (2026-12-06, たいせつなきみのために、ぼくにできるいちばんのこと: it ran onto the game's menu right of the box);
      true = it may run on to the client's right edge, past a box narrower than the game's text rows (ピオフィオーレの晩鐘 -Ricordo-, #1888) */
@@ -244,8 +249,8 @@ module.exports={
      it stood in neither until an option was picked. true = the sentence is reported when its options begin or the script stops, and the
      options' places with it (core/overlay-placement.cjs optionRow). false = the kernel: a sentence ends at a click wait or a clear */
   lineWithoutWait:false,
-  /* 2026-12-23 KiriKiri: while the script has stopped and no message layer is on the screen (a settings page, the title), what the game
-     draws is not a line of the story: not read, not hidden. false = the kernel: only the layer of the last sentence is watched */
+  /* 2026-12-23 KiriKiri: while the script has stopped ([s]) and the message layers get no character (a settings page, the title), what the
+     game draws is not a line of the story: not read, not hidden. A question and its options already up stay. false = the kernel */
   scriptWindow:false,
   /* 2026-12-23 (塩味の夢の中（在咸味的梦中）, TyranoScript) an engine that reports its line hidden while it is typed, before the text
      arrives as a source: the first characters drawn keep the reader up over the clear before them (Immersion.lineDrawn) and have the

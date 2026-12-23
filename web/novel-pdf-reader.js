@@ -7,7 +7,7 @@ import { bindReaderGlass } from './novel-reader-glass.js';
 import { bindPdfFilmstrip } from './novel-pdf-filmstrip.js';
 import { bookStorageError } from './novel-i18n.js';
 import { defaults as pdfDefaults, pdfSettingsLabels, pdfSettingsState, pdfSettingsMenu, bindPdfSettings,
-  pdfMode, pdfStrip, pdfStripPage, pdfImageFilter, pdfFavorites } from './novel-pdf-settings.js';
+  pdfMode, pdfSpread, pdfStrip, pdfStripPage, pdfImageFilter, pdfFavorites } from './novel-pdf-settings.js';
 
 import { openPictureDocument } from './novel-picture-document.js';
 import { bindComicPair, comicPairMenu, HOLD_DELAY } from './comic-pair.js';
@@ -135,15 +135,15 @@ export function renderPdfPages(api, id, indices, height) {
 }
 
 const labels = {
-  zh: { back: '返回书籍', previous: '上一页', next: '下一页', page: '页码', smaller: '缩小', larger: '放大',
+  zh: { back: '返回详情', previous: '上一页', next: '下一页', page: '页码', smaller: '缩小', larger: '放大',
     fit: '适合页面', loading: '正在打开 PDF…', error: '无法打开 PDF', password: '输入 PDF 密码', unlock: '打开' },
-  ja: { back: '本に戻る', previous: '前のページ', next: '次のページ', page: 'ページ番号', smaller: '縮小', larger: '拡大',
+  ja: { back: '詳細に戻る', previous: '前のページ', next: '次のページ', page: 'ページ番号', smaller: '縮小', larger: '拡大',
     fit: '全体を表示', loading: 'PDF を開いています…', error: 'PDF を開けません', password: 'PDF のパスワード', unlock: '開く' },
-  en: { back: 'Back to book', previous: 'Previous page', next: 'Next page', page: 'Page number', smaller: 'Zoom out', larger: 'Zoom in',
+  en: { back: 'Back to details', previous: 'Previous page', next: 'Next page', page: 'Page number', smaller: 'Zoom out', larger: 'Zoom in',
     fit: 'Fit page', loading: 'Opening PDF…', error: 'Could not open PDF', password: 'PDF password', unlock: 'Open' },
 };
 
-export function openPdfReader(host, { api, esc, locale, id, title, format, toast, lookup, windowAction, startPage = 0, cover, hasCover, beginExit, beforeExit, onExit, onOpeningPage }) {
+export function openPdfReader(host, { api, esc, locale, id, title, format, toast, lookup, windowAction, startPage = 0, cover, hasCover, detail, beginExit, beforeExit, onExit, onOpeningPage }) {
   const base = labels[locale] || labels.zh;
   const comicText = { zh: ['正在打开漫画…', '无法打开漫画'], ja: ['漫画を開いています…', '漫画を開けません'], en: ['Opening comic…', 'Could not open comic'] }[locale] || [];
   const w = format === 'comic' ? { ...base, loading: comicText[0], error: comicText[1] } : base;
@@ -217,7 +217,8 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
   const pair = bindComicPair({ api, shell, readerUI, glass, locale, esc, id, signal: cancellation.signal,
     active: () => alive && !closing && !host.inert,
     openDocument: (book, bookFormat) => bookFormat === 'comic' ? openPictureDocument(api, book, locale) : loadPdf(api, book, () => alive) });
-  const settings=pdfSettingsState(id), prefs=()=>settings.values;
+  const book=detail?.book, japaneseComic=(book?.classification?.kind||format)==='comic'&&/^(?:ja|jpn)/i.test(book?.languages||'');
+  const settings=pdfSettingsState(id,japaneseComic?'page-rtl':undefined), prefs=()=>settings.values;
   const mode=()=>pdfMode(prefs().mode);
   const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
   const motion = () => prefs().animation && !motionPreference.matches;
@@ -246,7 +247,7 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
   const sampler = createPassageSampler();
   let historyReads;
   let historyBuffer;
-  let nativeHistoryPage;
+  const nativeHistory = new Map();
   let direction = 1;
   let zoom = 1;
   let strip, typical=.70, shown=0, wanted=[], positionFrame=0, resizeFrame=0, wheelTarget, wheelFrame=0;
@@ -295,7 +296,7 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
   async function readThumbnail(number, signal) {
     let sample;
     try {
-      sample = await renderSample(number, signal, 100, true);
+      sample = await renderSample(number, signal, 192, true);
       return sample?.toDataURL('image/jpeg', .76) ?? null;
     } catch {
       return signal.aborted ? null : '';
@@ -317,7 +318,7 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
     clearTimeout(scrubTimer);
     scrubRender?.abort();
     scrubRender = null;
-    indicator.textContent = doc ? `${number ?? activePage} / ${doc.numPages}` : '';
+    indicator.textContent = number && doc ? `${number} / ${doc.numPages}` : pageLabel();
     if (!number) {
       scrubStarted = -Infinity;
       // Keep the final preview visible until the full page replaces it.
@@ -360,7 +361,7 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
 
   function save() {
     if (!doc) return;
-    return api('novel_progress_save', { id, chapterIdx: 0, page: activePage - 1, percent: activePage / doc.numPages }).catch(() => {});
+    return api('novel_progress_save', { id, chapterIdx: 0, page: activePage - 1, percent: lastShown() / doc.numPages }).catch(() => {});
   }
 
   function fail(error) {
@@ -390,7 +391,7 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
   }
 
   function pdfHistoryPosition() {
-    return doc && { chapterIdx: 0, charOffset: 0, page: activePage - 1, percent: activePage / doc.numPages };
+    return doc && { chapterIdx: 0, charOffset: 0, page: activePage - 1, percent: lastShown() / doc.numPages };
   }
 
   function pdfHistoryView() {
@@ -421,19 +422,26 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
   function recordPdfHistory(history) {
     const view = pdfHistoryView(), number = activePage;
     if (view == null || !sampler.observe(view)) return;
-    const recognized = comic.historyPassages(number);
-    const source = recognized?.length ? recognized : nativeHistoryPage?.number === number && nativeHistoryPage.passages;
-    if (source) {
-      if (historyBuffer?.view !== view || historyBuffer.source !== source) {
+    const pages = strip ? [number] : pagesAt(number);
+    for (const page of nativeHistory.keys()) if (!pages.includes(page)) nativeHistory.delete(page);
+    const sources = pages.map(page => {
+      const recognized = comic.historyPassages(page);
+      return recognized?.length ? recognized : nativeHistory.get(page);
+    });
+    const unread = pages[sources.findIndex(source => !source)];
+    if (!unread) {
+      if (historyBuffer?.view !== view || sources.some((source, i) => source !== historyBuffer.sources[i])) {
         sampler.restartIterator();
-        historyBuffer = {view, source, parts: visiblePdfSentences(number, source)};
+        historyBuffer = {view, sources, parts: (function* () {
+          for (const [i, source] of sources.entries()) yield* visiblePdfSentences(pages[i], source);
+        })()};
       }
       sampler.drain(history, historyBuffer.parts);
     } else if (!historyReads) {
-      historyReads = studyPage(number, true).then(result => {
+      historyReads = studyPage(unread, true).then(result => {
         if (!result || activePage !== number || !alive || closing) return;
         const lines = repairNativeColumns(result.native, [], result.aspect);
-        nativeHistoryPage = {number, passages: comicPassages(lines, result.aspect, {withWords:false})};
+        nativeHistory.set(unread, comicPassages(lines, result.aspect, {withWords:false}));
       }).catch(() => {}).finally(() => { historyReads = undefined; });
     }
   }
@@ -497,13 +505,20 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
     previous.task?.cancel();
   }
 
+  const isWide = page => (sizes.get(page)?.aspect||typical)>1.15;
+  /* the pages on screen in a paged mode: one, or two side by side */
+  const pageLabel = () => doc ? `${activePage}${lastShown()>activePage?'–'+lastShown():''} / ${doc.numPages}` : '';
+  function pagesAt(page) {
+    return mode().double&&doc?pdfSpread(page,doc.numPages,{cover:prefs().cover,wide:isWide}):[page];
+  }
+
   const pageInset = () => host.classList.contains('nr-fullscreen') ? 0 : 16;
 
   function pageSize(number) {
-    const aspect=sizes.get(number)?.aspect||typical;
+    const aspectOf=page=>sizes.get(page)?.aspect||typical, aspect=aspectOf(number);
     if (strip) return strip.sizes[number];
-    const padding=2*pageInset();
-    const height=Math.max(1,Math.min(stage.clientHeight-padding,(stage.clientWidth-padding)/aspect))*zoom;
+    const padding=2*pageInset(), across=pagesAt(number).reduce((sum,page)=>sum+aspectOf(page),0);
+    const height=Math.max(1,Math.min(stage.clientHeight-padding,(stage.clientWidth-padding)/across))*zoom;
     return {width:height*aspect,height};
   }
 
@@ -555,6 +570,14 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
     if (strip) {
       if (mode().vertical) top=strip.offsets[page];
       else left=mode().reverse?strip.extent-strip.offsets[page]-width:strip.offsets[page];
+    } else {
+      const spread=pagesAt(page);
+      if (spread.length>1) {
+        /* the two pages meet in the middle of the pair, whichever is wider */
+        const other=pageSize(spread.find(n=>n!==page)).width;
+        const isLeft=(page===spread[0])!==mode().reverse;
+        left=(railWidth-width-other)/2+(isLeft?0:other);
+      }
     }
     slot.style.left=`${left}px`;
     slot.style.top=`${top}px`;
@@ -579,8 +602,8 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
     const anchor=length?Math.max(0,Math.min(1,(old+scrollAxis().viewport/2-start)/length)):.5;
     const inset=pageInset();
     strip=axis.continuous?pdfStrip(sizes,stage.clientWidth,stage.clientHeight,zoom,prefs().widthLimit,axis.vertical,doc.numPages,typical,inset):null;
-    const size=pageSize(activePage);
-    const totalWidth=strip?(axis.vertical?strip.cross:strip.extent):size.width+2*inset;
+    const size=pageSize(activePage), across=strip?0:pagesAt(activePage).reduce((sum,page)=>sum+pageSize(page).width,0);
+    const totalWidth=strip?(axis.vertical?strip.cross:strip.extent):across+2*inset;
     const totalHeight=strip?(axis.vertical?strip.extent:strip.cross):size.height+2*inset;
     rail.style.width=`${Math.ceil(Math.max(stage.clientWidth,totalWidth))}px`;
     rail.style.height=`${Math.ceil(Math.max(stage.clientHeight,totalHeight))}px`;
@@ -611,16 +634,16 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
             reset: () => { sampler.reset(); historyBuffer = undefined; } });
       }
     }
-    if (!strip&&shown&&shown!==page&&motion()) {
+    if (!strip&&shown&&!pagesAt(page).includes(shown)&&motion()) {
       const offset=(mode().reverse?-1:1)*direction*12;
       const translate=mode().vertical?`0 ${offset}px`:`${offset}px 0`;
       slot.animate([{opacity:.55,translate},{opacity:1,translate:'0 0'}],{id:'nr-pdf-turn',duration:160,easing:'ease-out'});
     }
-    if (!strip) shown=page;
+    if (!strip&&page===pagesAt(page).at(-1)) shown=page;
   }
 
   function visiblePages() {
-    if (!strip) return [activePage];
+    if (!strip) return pagesAt(activePage);
     const start=position(), first=pdfStripPage(strip,start), last=pdfStripPage(strip,start+scrollAxis().viewport);
     return Array.from({length:last-first+1},(_,i)=>first+i);
   }
@@ -632,7 +655,7 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
       if (rendered.has(page)) display(page,rendered.get(page));
       else if (strip&&!slots.has(page)) makeSlot(page);
     }
-    if (!strip&&slots.has(activePage)) placeSlot(activePage);
+    if (!strip) for (const page of visible) if (slots.has(page)) placeSlot(page);
     glass.refreshBackdrop();
     return visible;
   }
@@ -662,7 +685,7 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
       if (!sizes.has(number)) {
         const aspect=original.width/original.height;
         sizes.set(number,{aspect});
-        if (strip?Math.abs(aspect-typical)>.0001:number===activePage) updateRail();
+        if (strip?Math.abs(aspect-typical)>.0001:visiblePages().includes(number)) updateRail();
       }
       const size=pageSize(number);
       const viewport=page.getViewport({scale:size.width/original.width});
@@ -694,7 +717,8 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
     const visible=paint();
     filmstrip.sync(activePage, doc.numPages, mode());
     wanted=[activePage,...visible.filter(page=>page!==activePage)];
-    for (let offset=1;offset<=prefs().preload;offset++) {
+    /* two pages are turned at a time: keep the next pair ready even with a small preload */
+    for (let offset=1;offset<=prefs().preload+(mode().double&&prefs().preload?2:0);offset++) {
       for (const page of [activePage+offset*direction,activePage-offset*direction]) {
         if (page>=1&&page<=doc.numPages&&!wanted.includes(page)) wanted.push(page);
       }
@@ -715,14 +739,14 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
     pageField.value=activePage;
     pageField.disabled=!doc;
     button('previous').disabled=!doc||activePage<=1;
-    button('next').disabled=!doc||activePage>=doc.numPages;
+    button('next').disabled=!doc||lastShown()>=doc.numPages;
     button('fit').textContent=Math.round(zoom*100)+'%';
     button('smaller').disabled=!doc||zoom<=.5;
     button('larger').disabled=!doc||zoom>=3;
     button('fit').disabled=!doc;
     button('favorite').disabled=!rendered.has(activePage);
     indicator.hidden=!doc||!prefs().pageNumber;
-    indicator.textContent=doc?`${activePage} / ${doc.numPages}`:'';
+    indicator.textContent=pageLabel();
     const horizontalReverse=mode().reverse;
     button('previous').textContent=mode().vertical?'⌃':horizontalReverse?'›':'‹';
     button('next').textContent=mode().vertical?'⌄':horizontalReverse?'‹':'›';
@@ -735,9 +759,9 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
 
   function autoAdvance() {
     clearTimeout(autoTimer);
-    if (!alive||host.inert||!doc||!prefs().auto||activePage>=doc.numPages||glass.menuOpen||document.hidden) return;
+    if (!alive||host.inert||!doc||!prefs().auto||lastShown()>=doc.numPages||glass.menuOpen||document.hidden) return;
     autoTimer=setTimeout(()=>{
-      if (!gesture&&!filmstrip.scrubbing&&!host.querySelector('.nv-comic-study:not([hidden])')) go(activePage+1);
+      if (!gesture&&!filmstrip.scrubbing&&!host.querySelector('.nv-comic-study:not([hidden])')) turn(1);
       else autoAdvance();
     },prefs().interval*1000);
   }
@@ -754,10 +778,14 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
     autoAdvance();
   }
 
+  const lastShown=()=>strip||!doc?activePage:pagesAt(activePage).at(-1);
+  /* one page forward or back; a pair turns as one */
+  function turn(step) { if (doc) go(step>0?lastShown()+1:activePage-1); }
+
   function go(next) {
     if (!doc) return;
     stopWheel();
-    const target=Math.max(1,Math.min(doc.numPages,Math.trunc(Number(next)||activePage)));
+    const target=pagesAt(Math.max(1,Math.min(doc.numPages,Math.trunc(Number(next)||activePage))))[0];
     if (target!==activePage) filmstrip.cancelPending();
     selectPage(target);
     failed.delete(activePage);
@@ -792,7 +820,7 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
     releaseJob();
     updateRail(true);
     if (edge&&strip) setPosition(edge==='start'?0:scrollAxis().max);
-    else if (anchor&&(strip||anchor.page===activePage)) {
+    else if (anchor&&(strip||pagesAt(activePage).includes(anchor.page))) {
       const size=pageSize(anchor.page);
       const anchorSlot=makeSlot(anchor.page);
       const left=parseFloat(anchorSlot.style.left), top=parseFloat(anchorSlot.style.top);
@@ -858,7 +886,7 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
     const step=Math.sign(wheelSum);
     wheelSum=0;
     wheelTurn=now;
-    go(activePage+step);
+    turn(step);
   }
 
   function clockText() {
@@ -1006,7 +1034,7 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
     shell.style.setProperty('--nv-pdf-filter',pdfImageFilter(next));
     glass.refreshBackdrop();
     comic.setPreload(next.preload);
-    if (before.mode!==next.mode||(strip&&before.widthLimit!==next.widthLimit)) {
+    if (before.mode!==next.mode||(mode().double&&before.cover!==next.cover)||(strip&&before.widthLimit!==next.widthLimit)) {
       stopWheel();
       clearCache();
       releaseJob();
@@ -1073,8 +1101,8 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
   const refreshSettings=bindPdfSettings(host,settings,settingsLabels,onSettings,signal);
   button('exit').onclick=exit;
   host.querySelector('[data-reader-action="exit"]').onclick=exit;
-  button('previous').onclick=()=>go(activePage-1);
-  button('next').onclick=()=>go(activePage+1);
+  button('previous').onclick=()=>turn(-1);
+  button('next').onclick=()=>turn(1);
   button('smaller').onclick=()=>resize(zoom/1.25);
   button('larger').onclick=()=>resize(zoom*1.25);
   button('fit').onclick=()=>resize(1);
@@ -1156,8 +1184,8 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
       return;
     }
     const step=side*(mode().reverse?-1:1)*(prefs().reverse?-1:1);
-    if (prefs().doubleZoom) clickTimer=setTimeout(()=>go(activePage+step),320);
-    else go(activePage+step);
+    if (prefs().doubleZoom) clickTimer=setTimeout(()=>turn(step),320);
+    else turn(step);
   },{signal});
   stage.addEventListener('dblclick',event=>{
     if (!doc||!prefs().doubleZoom||event.target.closest('.nv-comic-line-hit,input,button,form')) return;
@@ -1206,7 +1234,7 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
     }
     if (event.target.closest?.('input,select,textarea,[contenteditable=true]')||event.ctrlKey||event.metaKey||event.altKey) return;
     const step={PageDown:1,PageUp:-1,ArrowRight:mode().reverse?-1:1,ArrowLeft:mode().reverse?1:-1,ArrowDown:1,ArrowUp:-1}[event.key];
-    if (step) {event.preventDefault();go(activePage+step);}
+    if (step) {event.preventDefault();turn(step);}
     else if (event.key==='Home'||event.key==='End') {event.preventDefault();go(event.key==='Home'?1:doc?.numPages);}
   },{signal});
   onSettings(pdfDefaults);

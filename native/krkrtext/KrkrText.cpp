@@ -111,7 +111,8 @@ public:
    // ToMe_CHARS: text architecture ③, one record per sentence with every character's box (up to 28000 characters)
    size_t len = text ? wcslen(text) : 0;
    // ToMe_ENGINE_LOG: the backlog channel (docs/hide-layers.md), one short line; HookBridge hands it to its EngineInfo parser
-   if (text && ((wcsncmp(text, L"ToMe_KRKR ", 10) == 0 && len < 8192) || (wcsncmp(text, L"ToMe_CHARS ", 11) == 0 && len < 28000) || (wcsncmp(text, L"ToMe_ENGINE_LOG ", 16) == 0 && len < 64))) {
+   // ToMe_SCRIPT: #window, the script stands or goes on again (script.inc st.stopSay)
+   if (text && ((wcsncmp(text, L"ToMe_KRKR ", 10) == 0 && len < 8192) || (wcsncmp(text, L"ToMe_CHARS ", 11) == 0 && len < 28000) || (wcsncmp(text, L"ToMe_ENGINE_LOG ", 16) == 0 && len < 64) || (wcsncmp(text, L"ToMe_SCRIPT ", 12) == 0 && len < 64))) {
     std::string line = Utf8(text);
     for (char &c : line) if (c == '\n') c = '\x1f'; else if (c == '\r') c = ' '; // one protocol line; HookBridge restores the breaks
     Push(line);

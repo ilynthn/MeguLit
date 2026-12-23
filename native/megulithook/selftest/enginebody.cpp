@@ -34,7 +34,7 @@ static std::vector<unsigned char> Load(const Program &p) {
 }
 static void Matchers() {
   static const MalieBodySig::Hit malie[] = {{0x65a740, 0x65abc0, 0x65a700, 0x50841e, 0x7e0608}, {0x6502a0, 0x650720, 0x650260, 0x5039f5, 0x7ce208}};
-  static const NexasBodySig::Hit nexas[] = {{0x698af0, 0x698ed0, 0x6a03b0, 0x9d66d0}, {0x6c2f30, 0x6c3310, 0x6caa90, 0xa90f90}};
+  static const NexasBodySig::Hit nexas[] = {{0x698af0, 0x698ed0, 0x6a03b0, 0x9d66d0, 0x69e9d0}, {0x6c2f30, 0x6c3310, 0x6caa90, 0xa90f90, 0x6c8e10}};
   int i = 0;
   for (const Program &p : MaliePrograms) {
     auto m = Load(p); MalieBodySig::Hit h{}; NexasBodySig::Hit x{}; const MalieBodySig::Image im = {m.data(), p.base, m.size(), p.lo, p.hi};
@@ -60,14 +60,14 @@ struct Scene { // a node, its text and its place in the scene
   template <class T> T &T_(int o) { return *(T *)(text + o); }
   Scene() { memset(node, 0, sizeof node); memset(text, 0, sizeof text); memset(place, 0, sizeof place); *(void **)(node + 0x1c) = text; float *m = (float *)place; m[0] = m[5] = m[10] = m[15] = 1; m[12] = 100; m[13] = 500; *(float *)(place + 0x40) = 1; }
   void Put(const wchar_t *s, int x, int y, int size = 24, bool reading = false) { for (; *s; s++, x += size) { MalieBody::Item i = {}; i.code = *s; i.cell[0] = x; i.cell[1] = y; i.cell[2] = x + size; i.cell[3] = y + size; i.color[0] = 0x11; i.color[1] = 0x22; i.color[2] = 0x33; i.reading = reading; items.push_back(i); } }
-  void Shows(int from, int to) { T_<void *>(0x84) = items.data(); T_<int>(0x88) = (int)items.size(); T_<int>(0xa4) = from; T_<int>(0xa8) = to; }
+  void Shows(int from, int to) { T_<void *>(0x84) = items.data(); T_<int>(0x88) = (int)items.size(); T_<int>(0xa4) = from; T_<int>(0xa8) = to; T_<float>(0xa0) = 1; }
   void Say(int from, int to) { Shows(from, to); Call("MalieBodyRange", {0, {0, (std::uintptr_t)node, (std::uintptr_t)from, (std::uintptr_t)to}}, 1); }
-  bool Seen() { const std::uintptr_t p = Call("MalieBody", {0, {0, (std::uintptr_t)node, (std::uintptr_t)place}}, 2); return *(const float *)(p + 0x40) > 0; } // one draw; true = the player sees the game's own text
+  bool Seen() { const std::uintptr_t p = Call("MeguLitBody", {0, {0, (std::uintptr_t)node, (std::uintptr_t)place}}, 2); return *(const float *)(p + 0x40) > 0; } // one draw; true = the player sees the game's own text
 };
 static void MalieChecks() {
   static void *table[0x40]; table[0xb4 / 4] = (void *)&GetTransform; table[0xc0 / 4] = (void *)&GetViewport; static void **device = table; static void *global = &device;
   MalieBody::Found = MalieBody::Watching = true; MalieBody::Sig = {1, 2, 3, 4, (std::uintptr_t)&global};
-  Check(MalieBody::Attach(0) && Hooks.count("MalieBody") && Hooks.count("MalieBodyRange") && Hooks.count("MalieBodyEnd") && Hooks.count("MalieBodyScene"), "Malie: the hooks go in");
+  Check(MalieBody::Attach(0) && Hooks.count("MeguLitBody") && Hooks.count("MalieBodyRange") && Hooks.count("MalieBodyEnd") && Hooks.count("MalieBodyScene"), "Malie: the hooks go in");
   Scene page; page.Put(L"朝だ。", 0, 0); page.Put(L"空", 0, 40); page.Put(L"そら", 0, 28, 12, true); page.Put(L"が青い。", 24, 40);
   Logs.clear(); page.Say(0, 3); Check(page.Seen() && Logs.empty() && Line == "朝だ。", "a page MeguLit does not hide stays the game's, and its words are read");
   InterlockedExchange(&MalieBody::Hide, 1);
@@ -85,7 +85,9 @@ static void MalieChecks() {
   ((float *)page.place)[12] = 300; Logs.clear(); Check(!page.Seen() && Count("cleared=") == 1 && !Count("body="), "a moving window: the old places go"); Check(!page.Seen() && Count("pen=300,500,24;") == 1, "and the new ones are said once it stands");
   *(float *)(page.place + 0x40) = 0; Check(!page.Seen(), "a page faded out is left as it is"); *(float *)(page.place + 0x40) = 1;
   page.items.clear(); page.Put(L"夜。", 0, 0); page.Say(0, 2); Logs.clear(); Check(!page.Seen() && Count("cleared=2") == 1 && Count(" body=3 at=0 ") == 1, "a new page: the old one goes, the new one is said");
-  Call("MalieBodyEnd", {0, {0, (std::uintptr_t)page.node}}, 1); Check(Count("cleared=3") == 1, "the node is gone, so is its page"); Check(page.Seen(), "its memory used for another text: not taken");
+  page.items.clear(); page.Put(L"星。雨。", 0, 0); page.Shows(0, 4); page.T_<float>(0xa0) = 0; Logs.clear(); Line.clear(); page.Seen(); page.Seen(); Check(!Count("body=") && Line.empty(), "a page laid out whole, nothing of it on the screen yet: not said");
+  page.Say(0, 2); Check(!page.Seen() && Count(" body=4 at=0 ") == 1 && Count(" text=星。") == 1 && Line == "星。", "only the stretch the window brings up is the line");
+  Call("MalieBodyEnd", {0, {0, (std::uintptr_t)page.node}}, 1); Check(Count("cleared=4") == 1, "the node is gone, so is its page"); Check(page.Seen(), "its memory used for another text: not taken");
   Scene odd; odd.Put(L"\xe001絵", 0, 0); odd.Say(0, 2); Logs.clear(); Check(odd.Seen() && !Count("body="), "a page with one of the game's own characters stays the game's");
 }
 
@@ -101,13 +103,13 @@ struct Words { // a CString with its characters
     list.push_back(c); At<void *>(0xa0) = list.data(); At<void *>(0xa4) = list.data() + list.size(); return c;
   }
   bool Seen(int dx = 0, int dy = 0) { static float graphics[0x20 + 4]; graphics[0x5c / 4 + 2] = 1280; graphics[0x5c / 4 + 3] = 720; Call("NexasBodyUpdate", {(std::uintptr_t)raw, {}}, 0);
-    return (int)Call("NexasBody", {(std::uintptr_t)raw, {0, (std::uintptr_t)graphics, (std::uintptr_t)dx, (std::uintptr_t)dy}}, 2) == dx; }
+    return (int)Call("MeguLitBody", {(std::uintptr_t)raw, {0, (std::uintptr_t)graphics, (std::uintptr_t)dx, (std::uintptr_t)dy}}, 2) == dx; }
   void Delete() { Call("NexasBodyEnd", {(std::uintptr_t)raw, {}}, 0); }
 };
 static void NexasChecks() {
   static std::uintptr_t current = 0;
-  NexasBody::Found = NexasBody::Watching = true; NexasBody::Sig = {1, 2, 3, (std::uintptr_t)&current}; Hooks.clear();
-  Check(NexasBody::Attach(0) && Hooks.count("NexasBody") && Hooks.count("NexasBodyUpdate") && Hooks.count("NexasBodyEnd"), "NeXAS: the hooks go in");
+  NexasBody::Found = NexasBody::Watching = true; NexasBody::Sig = {1, 2, 3, (std::uintptr_t)&current, 77}; Hooks.clear();
+  Check(NexasBody::Attach(0) && Hooks.count("MeguLitBody") && Hooks.count("NexasBodyUpdate") && Hooks.count("NexasBodyEnd"), "NeXAS: the hooks go in");
   Words a(1); Letter *p = a.Put("空", 200, 560); a.Put("そ", 200, 548, 13); a.Put("ら", 213, 548, 13, a.list.back()); a.Put("。", 227, 560, 27, p); current = (std::uintptr_t)a.raw;
   Logs.clear(); Line.clear(); Check(a.Seen() && Logs.empty() && Line == "空。", "a line MeguLit does not hide stays the game's, and its words are read");
   InterlockedExchange(&NexasBody::Hide, 1); Check(!a.Seen() && Count("engine=nexas body=1 at=0 canvas=1280,720 size=27 color=ffffffff pen=200,560,27;227,560,27 text=空。") == 1 && Count(" ruby=1 at=0 n=1 text=そら") == 1, "hidden in the next draw, each character and the reading said");
@@ -119,8 +121,13 @@ static void NexasChecks() {
   Words b(1); b.Put("夜", 200, 560); current = (std::uintptr_t)b.raw; Logs.clear(); Line.clear(); Check(!b.Seen() && Count("cleared=1") == 1 && Count(" body=2 ") == 1 && Line == "夜", "the next line in the same place: the old one goes");
   Logs.clear(); Check(!a.Seen() && !b.Seen() && Logs.empty(), "the old one fading out is neither seen nor said again"); a.Delete(); Check(Logs.empty(), "and its end does not take the new line away");
   Words c(1); c.Put("朝", 200, 600); current = (std::uintptr_t)c.raw; Logs.clear(); Check(!c.Seen() && !b.Seen() && !Count("cleared") && Count(" body=3 ") == 1, "a paragraph under it (a full screen page): both stay");
-  for (int i = 0; i < 4; i++) { Call("NexasBodyUpdate", {(std::uintptr_t)b.raw, {}}, 0); Call("NexasBodyUpdate", {(std::uintptr_t)c.raw, {}}, 0); } Check(Count("cleared=") == 1, "updated and not drawn (the window is off): the page leaves the reader");
+  LARGE_INTEGER start; QueryPerformanceCounter(&start); LONGLONG clock = start.QuadPart + 1000000000; // ms
+  const auto frames = [&](int n, int wait) { for (int i = 0; i < n; i++) { clock += wait; NexasBody::Update((std::uintptr_t)b.raw, clock, 1000); NexasBody::Update((std::uintptr_t)c.raw, clock, 1000); } };
+  frames(1, 0); b.Seen(); c.Seen(); Logs.clear(); frames(60, 0); Check(Logs.empty() && !b.Seen() && !c.Seen() && Logs.empty(), "a late game updates many times in a row before it draws: the page stays");
+  frames(6, 8); Check(Count("cleared=") == 1, "updated and not drawn (the window is off): the page leaves the reader");
   Logs.clear(); Check(!b.Seen() && !c.Seen() && Count(" body=2 ") == 1 && Count(" body=3 ") == 1, "and comes back with it");
-  Words odd(1); odd.Put("絵", 200, 640)->raw[0xf4] = 1; current = (std::uintptr_t)odd.raw; Check(odd.Seen(), "a line with one of the game's own pictures stays the game's");
+  Words t(1); t.Put("昼", 200, 560); t.At<int>(0x10c) = 6; t.At<int>(0x11c) = 0x100; current = (std::uintptr_t)t.raw; Logs.clear(); t.Seen(); Check(Logs.empty(), "a text not faded in yet is left as it is");
+  t.At<int>(0x9c) = 77; Check(!t.Seen() && Count(" text=昼") == 1, "a line being typed (its characters fade in one by one) is hidden from its first draw");
+  Words odd(1); odd.Put("絵", 200, 680)->raw[0xf4] = 1; current = (std::uintptr_t)odd.raw; Check(odd.Seen(), "a line with one of the game's own pictures stays the game's");
 }
 int main() { SetConsoleOutputCP(CP_UTF8); Matchers(); MalieChecks(); NexasChecks(); printf("%d checks, %d failed\n", Checks, Failures); return Failures; }
