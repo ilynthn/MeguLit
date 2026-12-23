@@ -163,6 +163,7 @@ const settingNames = {
  'placement.insideClient':'过长的句子留在游戏窗口内原位滚动',
  'page.lineWithoutWait':'提问后直接出选项时也按位置显示提问句',
  'page.rowContinues':'同一行内接着写的句子留在当前页',
+ 'page.newestWaits':'最新一句等到读音和译文就绪再逐字出现',
  'page.engineRowsFit':'整页译文避开其他句子并可用到对话框底部',
  'page.pageVerdict':'页面未就绪时按引擎上报判断原文是否由游戏画出',
  'draw.placedRubyFit':'原位注音放不下时缩小到两行之间',
@@ -240,6 +241,8 @@ export const foreignNames = {
  'placement.insideClient':['Keep long lines inside the game window and scroll them in place','長い文はゲーム画面内に収め、その場でスクロールする'],
  'placement.calibrateThenHide':['Leave the first lines visible to measure the text layout, then hide the original and draw in its place','最初の数文は原文のまま表示して文字位置を測り、合ってから原文を隠して同じ位置に描く'],
  'page.lineWithoutWait':['Place a question that goes straight into its options','クリック待ちなしで選択肢が続く質問文も元の位置に表示する'],
+ 'draw.engineBody':['The engine reports where its hidden dialogue stands; the reader draws it in place','非表示にした本文の位置をエンジンが報告し、同じ位置に描く'],
+ 'page.newestWaits':['Let the newest line wait for its readings, then type it in once','最新の文は読みが付くのを待ってから一度だけ表示する'],
  'draw.rpgmUiSize':['RPG Maker: draw names and options at the game\'s own text size','RPG ツクールの名前と選択肢をゲームの文字サイズで描く'],
 };
 /* null: this key has no name here */

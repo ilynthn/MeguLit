@@ -189,6 +189,8 @@ class HookNative{
   /* 2026-12-06 (WHITE ALBUM2) this game's text never goes through Windows glyph calls: no pass-through trial line (native/HookBridge.cs GlyphAllOk) */
   if(this.profile?.hide?.glyphTrial===false)profile.glyphTrial=false;
   if(this.profile?.hide?.engineAlone===true)profile.engineAlone=true;
+  /* the engine reports each line it left undrawn at once: the selected stream's text need not wait 180 ms (native/HookBridge.cs ReaderFlushDelay) */
+  if(this.profile?.draw?.engineBody===true)profile.engineBody=true;
   /* 2026-12-22 the bridge's own switches for a game nobody calibrated (core/profiles/defaults.cjs): off unless the profile turns them on */
   if(this.profile?.hide?.engineResync===true)profile.engineResync=true;
   if(this.profile?.source?.labelRecheck===true)profile.labelRecheck=true;

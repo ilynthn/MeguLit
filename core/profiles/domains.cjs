@@ -35,6 +35,7 @@ const DOMAINS={
  'source.drawnOnly':{bool:true,layer:'game'},
  'placement.insideClient':{bool:true,layer:'game'},
  'page.rowContinues':{bool:true,layer:'game'},
+ 'page.newestWaits':{bool:true,layer:'game'},
  'page.lineWithoutWait':{bool:true,layer:'game'},
  'page.engineRowsFit':{bool:true,layer:'game'},
  'page.pageVerdict':{bool:true,layer:'game'},

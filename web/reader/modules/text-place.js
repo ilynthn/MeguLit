@@ -837,6 +837,36 @@
     }
     return bottom;
   };
+  /* the engine gives a place to every character, the blanks too; the reader's line and its tokens are matched without them: a line that
+     starts with an ideographic space stood one cell to the left until its source came (素晴らしき日々, 2026-12-23) */
+  function solid(l) {
+    const chars = [...l.text], at = chars.flatMap((c, i) => blank(c) ? [] : [i]); if (at.length === chars.length) return l;
+    const drawn = at.filter(i => i < l.rects.length);
+    return { ...l, text: at.map(i => chars[i]).join(''), rects: drawn.map(i => l.rects[i]), ...(Array.isArray(l.nativeCells) ? { nativeCells: drawn.map(i => l.nativeCells[i]) } : {}) };
+  }
+  /* page.rowContinues: the reader's line may be a sentence the game added to its page piece by piece (core/sentence-pieces.cjs). The page's
+     lines it runs over are one line of the page from then on; joined: id of the first -> ids of all of them */
+  function joinRows(text) {
+    const L = page.lines, ids = l => l.ids || [l.id];
+    const join = (at, n) => { const part = L.slice(at, at + n); L.splice(at, n, { ...part[0], ids: part.flatMap(ids), text: part.map(l => l.text).join(''), rects: part.flatMap((l, k) => k === n - 1 ? l.rects : [...l.text].map((c, i) => l.rects[i] || null)) }); return L[at]; };
+    for (const [id, all] of joined) {
+      const at = L.findIndex(l => l.id === id); if (at < 0) { joined.delete(id); continue; }
+      if (!L[at].ids && all.every((x, k) => L[at + k]?.id === x)) join(at, all.length);
+    }
+    if (!text || L.some(l => l.text.includes(text))) return;
+    for (let end = L.length; end > 1; end--) for (let at = end - 2; at >= 0; at--) {
+      if (L.slice(at, end).some(l => l.nativeCells)) break;
+      if (L.slice(at, end).map(l => l.text).join('').includes(text)) { const l = join(at, end - at); joined.set(l.id, l.ids); return; }
+    }
+  }
+  /* page.newestWaits: the newest line of the page is the one whose source is on its way: it comes in with the reader's own typewriter and
+     furigana, not first bare and whole and then typed again. A line no source came for within UNMATCHED_MS is drawn as it is */
+  function waitsForSource(l) {
+    if (l !== page.lines.at(-1) || clones.has(l.id) || !profileOn('page.newestWaits')) return false;
+    if (newest?.id !== l.id) { newest = { id: l.id, at: performance.now() }; setTimeout(schedule, UNMATCHED_MS + 20); }
+    return performance.now() - newest.at < UNMATCHED_MS;
+  }
+  const joined = new Map(); let newest = null;
   function applyPage() {
     const body = document.body, win = target(), sentence = win?.querySelector('.sentence-text:not(.megulit-old-line)');
     /* E610 (DDLC Plus live: the layer never armed for a Unity write-back stream, said awake=0, and the reader was hidden for good) only an armed layer's "no page" hides the reader */const asleep = on && page.armed === true && page.awake === false, live = on && page.awake && page.armed && page.lines.length > 0;
@@ -848,7 +878,8 @@
     /* 2026-11-21 (ファタ two-row page, page.engineRows): the line model's anchored pin (the window moved to the line's anchor) is undone
        before the page places its lines on their own boxes, or every row sits that far off */
     if (document.querySelector('.megulit-anchor-window')) { const p0 = page; page = null; release(false, false); page = p0; }
-    const map = pageMap(), readerText = readerLine(), geom = [];
+    const readerText = readerLine(); if (page.engineRows && profileOn('page.rowContinues')) joinRows(readerText);
+    const map = pageMap(), geom = [];
     body.classList.toggle('megulit-native-cells', page.lines.some(l => Array.isArray(l.nativeCells)));
     let cur = null; if (readerText) for (let i = page.lines.length - 1; i >= 0; i--) if (page.lines[i].text.includes(readerText)) { cur = page.lines[i]; break; }
     if (cur && !page.retainedBitmap && anchorMode && document.body.classList.contains('megulit-inline-translation')) {
@@ -953,6 +984,7 @@
     for (const id of [...clones.keys()]) if (!ids.has(id)) clones.delete(id);
     for (const l of page.lines) {
       if (l === cur || !l.rects.length || l.nativeCells?.every(Boolean)) continue;
+      if (waitsForSource(l)) continue;
       let src = clones.get(l.id);
       if (!src) { src = plain(l.text); src.__megulitText = l.text; src.__megulitAt = 0; clones.set(l.id, src); }
       /* the kept copy stays out of the document; what is shown is a copy of it, made again when the reader's own passes
@@ -1374,7 +1406,7 @@
     }
     page = Array.isArray(m?.lines) ? {
       awake: m.awake === true, armed: m.armed === true, engineRows: m.engineRows === true, retainedBitmap: m.retainedBitmap === true,
-      lines: m.lines.filter(l => l && typeof l.text === 'string' && Array.isArray(l.rects)),
+      lines: m.lines.filter(l => l && typeof l.text === 'string' && Array.isArray(l.rects)).map(solid),
       client: Array.isArray(m.client) ? m.client : [innerWidth, innerHeight]
     } : null;
     if (page) {

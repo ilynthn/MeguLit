@@ -244,10 +244,12 @@ class OverlayPlacement {
       /* page.rowContinues: a click wait inside a row (KAG [l]) ends one line and the next one goes on in the same row, right of it: its
          first character sits on the page's last row past that row's end, and nothing of it is above that row. */
       const last = P[P.length - 1]?.rects.filter(ok).at(-1), first = rs[0];
-      const follows = !!last && require('./profiles/index.cjs').get(this.profile, 'page.rowContinues', false) === true && Math.abs(first[1] - last[1]) <= last[3] / 4 && first[0] >= last[0] + last[2] / 2 && top >= last[1] - last[3] / 4;
-      if (P.length && (bitmap || follows || top >= bottom - 2)) this.why('rows:' + l.id, 'page: ' + l.id + ' goes on the page under ' + P[P.length - 1].id + ' (no clear since, ' + (follows ? 'goes on in its last row)' : 'starts below its rows)'));
-      else { if (P.length) this.why('rows:' + l.id, 'page: ' + l.id + ' starts a new page (' + (top < bottom - 2 ? 'not below the page' : 'cleared') + ')'); P.length = 0; }
-      P.push(entry); if (P.length > 12) P.shift(); }
+      const goesOn = require('./profiles/index.cjs').get(this.profile, 'page.rowContinues', false) === true, follows = !!last && goesOn && Math.abs(first[1] - last[1]) <= last[3] / 4 && first[0] >= last[0] + last[2] / 2 && top >= last[1] - last[3] / 4;
+      /* a glyph's box can be higher than the page's row step (an outline, a shadow: 素晴らしき日々 51 px on rows 45 px apart) */
+      const below = top >= bottom - 2 || !!last && goesOn && top >= last[1] + last[3] / 2;
+      if (P.length && (bitmap || follows || below)) this.why('rows:' + l.id, 'page: ' + l.id + ' goes on the page under ' + P[P.length - 1].id + ' (no clear since, ' + (follows ? 'goes on in its last row)' : 'starts below its rows)'));
+      else { if (P.length) this.why('rows:' + l.id, 'page: ' + l.id + ' starts a new page (' + (below ? 'cleared' : 'not below the page') + ')'); P.length = 0; }
+      P.push(entry); if (P.length > (goesOn ? 48 : 12)) P.shift(); }
     if (mode === true || P.length >= 2) {
       this.rowsPaged = true;
       const armed = !retainedBitmap || P.some(row => !row.nativeCells || row.nativeCells.some(cell => !cell));
