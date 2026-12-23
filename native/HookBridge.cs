@@ -760,11 +760,13 @@ static volatile bool ProfileEmulatorGuestWrite;
  /* E609: caller holds Gate; the stream is switched to embedding outside the lock *//* 2026-11-21 (user, Aokana: the game's own line stayed under MeguLit's). Aokana sets the line twice through TMP_Text.set_text from two contexts: the selected one is written back, the second about 0.5 s later puts the line back on screen. That second context only ever reached OnOutput (aux), so ManyUnityContexts, which looks at embed callbacks, never saw it. A context of the selected Unity text setter itself (same hook, same name) that repeats the selected line is a twin too, at its first repeat, so the opening lines are hidden as well. The repeat must be the line itself or a typewriter buffer of it (SameLine), never a page that merely holds it, so a backlog page is no twin; a lone backlog row or save preview that shows the line within 1.5 s of it is (and is veiled while it shows that line); with embedding on, it asks OnEmbedAnswer for every line itself: the hook caches answers per stream (MeguLitEmbedWait.h Key), so no other context is written back from the selected stream's answer and TwinCrowd sees every twin (#696 review). Repeats are compared without tags: a read line comes back wrapped in a grey <color>. The typewriter context that draws the line while it is typed is handled in OnOutput and OnEmbedAnswer (SameLine). */static void JaTwinHit(string key,List<ThreadParam> on){Candidate c;if(!Candidates.TryGetValue(key,out c)||!c.embed||c.role==2||c.role==3)return;int n;JaTwinHits.TryGetValue(key,out n);JaTwinHits[key]=++n;Candidate sel;if(!Candidates.TryGetValue(Selected,out sel)||!sel.embed)return;/* #696 review: no twin is switched on while the selected stream does not write back (cover mode) */string code=c.code??"";bool own=code==(sel.code??"");if(own&&!(UnitySetter(code)&&c.name==sel.name))return;if(n>=(own?1:2)&&JaTwins.Add(key)){on.Add(c.tp);MarkEmbedDirty(key);Diagnostic("japanese twin embedding on "+c.name+" id="+key+" (repeats the selected line)");}}/* 2026-11-19 (千恋＊万花, back from the settings page: the selection followed KiriKiriZ's per-character context and the reader got 「「「「「「「「……「…): a sibling context whose new line only grows (or shrinks to) its previous one is typing glyph by glyph, which is no dialogue evidence */
 static bool Typing(string before,string now){if(String.IsNullOrEmpty(before)||String.IsNullOrEmpty(now))return false;string a=before.TrimEnd('…'),b=now.TrimEnd('…');return a.Length>0&&b.Length>0&&a!=b&&(b.StartsWith(a)||a.StartsWith(b));}
 static bool DialogueLike(string text){return text!=null&&text.Length<=600&&System.Text.RegularExpressions.Regex.IsMatch(text,"[぀-ヿ]")&&System.Text.RegularExpressions.Regex.Matches(text,"[぀-ヿ一-鿿]").Count>=8;}
+ // the profile's names for it, "|" between them: "RealLive", or with the role the engine gives it, "EmbedFVP:1"
+ static bool BodyStream(string name,int role){foreach(string s in ProfileBodyStream.Split('|'))if(s==name||s==name+":"+role)return true;return false;}
  static bool FirstDialoguePiece(Candidate c,string text){
   // NScripterText.Show can hide even the short piece before the first click wait.
   // Only the explicitly enabled scenario stream has that guarantee.
   if(ProfileNscripterBody&&Selected==""&&c.name=="NScripter"&&c.embed&&c.role==1)return true;
-  if(ProfileBodyStream!=""&&Selected==""&&c.role!=2&&(c.name!="RealLive"||RealLiveDialogue!=0&&c.tp.ctx==RealLiveDialogue)&&(c.name==ProfileBodyStream||c.name+":"+c.role==ProfileBodyStream))return true;
+  if(ProfileBodyStream!=""&&Selected==""&&c.role!=2&&(c.name!="RealLive"||RealLiveDialogue!=0&&c.tp.ctx==RealLiveDialogue)&&BodyStream(c.name,c.role))return true;
   return Regex.IsMatch(text,"[぀-ヿ]")&&(Regex.Matches(text,"[぀-ヿ一-鿿]").Count>=4||ProfileFirstGlyphSiblings&&Selected==""&&QuotedLine(text));
  }
  /* glyph dots (all): the remembered stream must stay selected from the first line on (caching engines), so a
@@ -1345,6 +1347,8 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
   int role=EmbedTextPolicy.Role(embed,tp.ctx2);
   // GuestNameSplit is a read-only side stream, so it has no EMBED_ABLE role.
   if(liveGuest&&tp.ctx2==0x4E414D45&&code.EndsWith(":JIT:YUZU",StringComparison.Ordinal))role=2;
+  // AVG32's streams cannot write back; what each character is comes from the engine (native/megulithook/Avg32Body.h).
+  if((name=="avg3216d"||name=="avg3217d")&&tp.ctx2>=1&&tp.ctx2<=3)role=(int)tp.ctx2;
   if(embed&&!EmbedTextPolicy.Writable(role)){embed=false;Diagnostic("role "+role+" "+name+" read-only: the engine marks it as name/other text, not the displayed dialogue");}if(embed&&Unsafe(name,role)){embed=false;Diagnostic("embed unsafe (learned) "+name+" role "+role+": read-only");}if(IsSharedResourceStream(name)){bool first=!SharedResourceStream;SharedResourceStream=true;Diagnostic("shared stream "+name+": dialogue-only embed");if(first&&Connected)ApplySettings();}if(tp.processId!=Pid)return;if((code??"").Contains(":Naninovel.UI:RevealableText:SetTextValue:"))name="Naninovel:RevealableText.SetTextValue";
   lock(Gate){
    bool guestWriter=liveGuest&&embed;
@@ -1423,7 +1427,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
  static readonly HashSet<string> SourceHideEarly=new HashSet<string>();
  /* a RealLive game nobody measured (draw.engineBody): the hidden character names its caller, the typewriter. From then on only that stream is
     the dialogue, as with a measured build's realliveDialogue */
- static void LearnRealLiveDialogue(string line,string key){uint site;if(ProfileBodyStream!="RealLive"||RealLiveDialogue!=0||!line.StartsWith("MeguLit_SRCHIDE hit engine=reallive ",StringComparison.Ordinal)||!UInt32.TryParse(key.Split(':')[1],System.Globalization.NumberStyles.HexNumber,null,out site))return;RealLiveDialogue=RealLiveLearned=site;DropSkippedSelection();}
+ static void LearnRealLiveDialogue(string line,string key){uint site;if(!BodyStream("RealLive",0)||RealLiveDialogue!=0||!line.StartsWith("MeguLit_SRCHIDE hit engine=reallive ",StringComparison.Ordinal)||!UInt32.TryParse(key.Split(':')[1],System.Globalization.NumberStyles.HexNumber,null,out site))return;RealLiveDialogue=RealLiveLearned=site;DropSkippedSelection();}
  static void SourceHideHit(string line){string key=SourceHideStream(line);if(key=="")return;LearnRealLiveDialogue(line,key);Candidate c;bool first,selected;
   lock(Gate){if(!Candidates.TryGetValue(key,out c)){SourceHideEarly.Add(key);return;}first=SourceHideApply(c);selected=key==Selected;if(first){if(selected)MarkEmbedDirty(key);List();}}
   if(!first)return;if(selected)GlyphOff();FlushEmbedSync();Diagnostic("source hide confirmed for "+c.name+" "+key+": hide-only (the engine leaves the dialogue undrawn)");}
@@ -2597,8 +2601,8 @@ static bool KeepStreamSelfTest(){var saved=ProfileKeepStream;try{ProfileKeepStre
  // FVP marks its dialogue only once the reader asks for the places (native/megulithook/FvpBody.h Kind). A stream of that hook chosen
  // before, without a role, says nothing from then on: the marked one takes its place when it first speaks.
  static volatile string BodyStreamSpoke="";
- static bool BodyStreamUnmarked(Candidate c){string body=BodyStreamSpoke;return body!=""&&body==ProfileBodyStream&&c.role==0&&body.StartsWith(c.name+":",StringComparison.Ordinal);}
- static void NoteBodyStream(ThreadParam tp){string body=ProfileBodyStream;if(body==""||body==BodyStreamSpoke)return;lock(Gate){Candidate c;if(!Candidates.TryGetValue(tp.Key(),out c)||c.role==0||c.name+":"+c.role!=body)return;}BodyStreamSpoke=body;DropSkippedSelection();}
+ static bool BodyStreamUnmarked(Candidate c){string body=BodyStreamSpoke;return body!=""&&c.role==0&&body.StartsWith(c.name+":",StringComparison.Ordinal);}
+ static void NoteBodyStream(ThreadParam tp){if(ProfileBodyStream=="")return;lock(Gate){Candidate c;if(!Candidates.TryGetValue(tp.Key(),out c)||c.role==0||c.name+":"+c.role==BodyStreamSpoke||!BodyStream(c.name,c.role))return;BodyStreamSpoke=c.name+":"+c.role;}DropSkippedSelection();}
  static bool AutoSelectSkipped(string name){foreach(var r in ProfileAutoSelectSkip)if(r.IsMatch(name??""))return true;return false;}
  /* 2026-12-01 制服カノジョ3（制服女友3）, test pack 1201a: the game profile reached HookBridge 0.3 s after the lone-stream shortcut had
     taken the mscorlib String stream (spawned before the reader resolved the game), so its float vectors stayed the dialogue up to the
@@ -2767,7 +2771,7 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
   ProfileKeepGameDialogue=d!=null&&d.TryGetValue("keepGameDialogue",out av)&&true.Equals(av);
   ProfileNscripterBody=d!=null&&d.TryGetValue("nscripterBody",out av)&&true.Equals(av);
   BodyStreamSpoke="";ProfileBodyStream=d!=null&&d.TryGetValue("bodyStream",out av)&&av is string&&((string)av).Length<=40?(string)av:"";
-  if(RealLiveDialogue==0&&ProfileBodyStream=="RealLive")RealLiveDialogue=RealLiveLearned;
+  if(RealLiveDialogue==0&&BodyStream("RealLive",0))RealLiveDialogue=RealLiveLearned;
   ApplyGuestProfile(d);
   ProfileBgiQuoteSpans=d!=null&&d.TryGetValue("bgiQuoteSpans",out av)&&true.Equals(av);
   {var hides=new List<string>();var list=d!=null&&d.TryGetValue("unityPluginHides",out av)?av as System.Collections.IList:null;if(list!=null)foreach(object f in list){string n=Convert.ToString(f);if(n=="ngui"&&!hides.Contains(n))hides.Add(n);}ProfileUnityPluginHides=hides.ToArray();}
@@ -3224,6 +3228,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
   {string was=ProfileBodyStream,sel=Selected;try{Selected="";var body=new Candidate{name="EmbedBGI",embed=true,role=1};
    ProfileBodyStream="";if(FirstDialoguePiece(body,"……。"))return false;
    ProfileBodyStream="EmbedBGI:1";if(!FirstDialoguePiece(body,"……。")||FirstDialoguePiece(new Candidate{name="EmbedBGI",embed=true,role=0},"……。")||FirstDialoguePiece(new Candidate{name="BGI",embed=true,role=1},"……。"))return false;
+   ProfileBodyStream="RealLive|avg3217d:1";if(!FirstDialoguePiece(new Candidate{name="avg3217d",role=1},"……。")||FirstDialoguePiece(new Candidate{name="avg3217d",role=3},"……。")||FirstDialoguePiece(new Candidate{name="avg3217d",role=0},"……。"))return false;
    ProfileBodyStream="EmbedBGI";if(!FirstDialoguePiece(body,"……。")||FirstDialoguePiece(new Candidate{name="EmbedBGI",embed=true,role=2},"……。"))return false;
    Selected="x";if(FirstDialoguePiece(body,"……。"))return false;
    /* RealLive: every caller has the same name; the first hidden character says which one is the dialogue */

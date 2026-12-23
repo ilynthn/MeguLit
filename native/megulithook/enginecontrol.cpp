@@ -80,6 +80,7 @@ bool safeattach(ENGINE *m, const char *enginename)
 #include "MinoriInput.h"
 #include "AdvhdBody.h" /* draw.engineBody: the message layer of an AdvHD game nobody calibrated */
 #include "FvpBody.h" /* draw.engineBody: the dialogue slot of an FVP game nobody calibrated */
+#include "Avg32Body.h" /* draw.engineBody: the message window of an AVG32 game nobody calibrated */
 #include "AdvhdDraw.h" /* version-pinned diagnostic only, independent advhdInput opt-in */
 #include "CmvsDraw.h" /* both pinned full-input draw entries, diagnostics only */
 #ifdef _WIN64
@@ -95,6 +96,7 @@ bool checkengine()
     AdvhdDraw::Arm();
     AdvhdBody::Arm();
     FvpBody::Arm();
+    Avg32Body::Arm();
     CmvsDraw::Arm();
     FvpDraw::Arm();
     MinoriInput::Arm();

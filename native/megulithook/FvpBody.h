@@ -181,7 +181,7 @@ static uintptr_t Seen(int x, int y, uintptr_t node, uintptr_t picture) {
 }
 static void __fastcall OnSprite(uintptr_t screen, void *edx, int x, int y, uintptr_t node, uintptr_t picture) { if (const uintptr_t slot = Seen(x, y, node, picture)) Again_(slot); Sprite_(screen, edx, x, y, node, picture); }
 // the text stream of the engine's print call: the dialogue apart from everything else that is printed
-static uintptr_t Kind(const char *s) { __try { return State.kind(s); } __except (EXCEPTION_EXECUTE_HANDLER) { return 3; } }
+static uintptr_t Kind(uintptr_t, const char *s) { __try { return State.kind(s); } __except (EXCEPTION_EXECUTE_HANDLER) { return 3; } }
 static bool Locate() {
   Image m = Loaded(); if (!m.text || !String(m, "TextPrint") || !String(m, "HistorySet")) return false; // another engine: nothing to say
   Sig = FindAll(m); if (!Sig.ok) Msg::Log("ToMe_DRAWRUN engine=fvp body off: %s", Sig.why.c_str());

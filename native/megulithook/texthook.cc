@@ -327,7 +327,7 @@ void TextHook::Send(hook_context *context)
 		}
 
 		if (EngineBody::Kind && EngineBody::Keeps(hp.name))
-			lpSplit = EngineBody::Kind((const char *)lpDataIn); /* MeguLit (EngineBodyControl.h) */
+			lpSplit = EngineBody::Kind(hp.address, (const char *)lpDataIn); /* MeguLit (EngineBodyControl.h) */
 		if (buff.size <= 0)
 			__leave;
 		if (buff.size > TEXT_BUFFER_SIZE)

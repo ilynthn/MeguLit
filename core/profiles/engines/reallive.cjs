@@ -121,11 +121,12 @@ function menuObserver(gal,profile){
 /* 2026-12-23: a RealLive game without a diff and without a calibration. The engine's one character routine leaves the dialogue and the
    live name undrawn, and its own text window says where each character stands (native/megulithook/RealliveBodySig.h finds the window in
    each build; RealliveBody.h, core/engine-body.cjs), so nothing is measured per game. The backlog and the menus stay the game's. The
-   text stream cannot write back: the hide is asked for from the start (sourceHideProbe). */
+   text stream cannot write back: the hide is asked for from the start (sourceHideProbe). AVG32, the engine before it, has the same
+   profile and its own observer (Avg32BodySig.h, Avg32Body.h). */
 const uncalibrated={
  draw:{sourceHide:3,sourceHideProbe:true,engineBody:true,placedRubyFit:true},
  hide:{preflight:false,drawsHidden:true,glyphTrial:false,awayWithoutLine:true},
  page:{engineRows:true,reportClear:true,rowContinues:true,engineRowsFit:true,pageVerdict:true},
  source:{labelRecheck:true,joinWraps:true}
 };
-module.exports = {engine:'reallive',logLayout,menuObserver,bodyStream:'RealLive',settings:{source:{scriptSemantics:true}},uncalibrated};
+module.exports = {engine:'reallive',logLayout,menuObserver,bodyStream:'RealLive|avg3216d:1|avg3217d:1',settings:{source:{scriptSemantics:true}},uncalibrated};

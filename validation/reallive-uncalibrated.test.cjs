@@ -21,7 +21,7 @@ test('没有种子的 RealLive 游戏：第一句之前就要求引擎不画正�
  assert.equal(g.hook.enabled===true,false,'文字流只读，还没有可写回的流');
  assert.equal(g.hook.sourceHideWanted(),3);
  assert.match(ED.krkrControlText(ED.settings(UNSEEDED)),/^#cfg [^\r\n]*srcHide=3 body=1\r\n/);
- assert.equal(g.hook.bridgeProfile().bodyStream,'RealLive');
+ assert.equal(g.hook.bridgeProfile().bodyStream,'RealLive|avg3216d:1|avg3217d:1');
  g.hook.hidingWanted=false;assert.equal(g.hook.sourceHideWanted(),0,'隐藏关着就由游戏画');
 });
 
@@ -78,4 +78,15 @@ test('签名：两个版本都认出消息窗的字段；差一个字节就不�
   for(const va of [r.composeAt,r.visibleAt]){const off=segs(),s=off.find(s=>va>=s.va&&va<s.va+s.code.length);s.code[va-s.va]^=1;assert.equal(S.find(off).ok,false,name);}
  }
  assert.equal(fs.readFileSync(S.HEADER,'utf8').replace(/\r\n/g,'\n'),S.header(fx).replace(/\r\n/g,'\n'));
+});
+
+test('AVG32（RealLive 之前的引擎）：从代码认出消息窗、打字和重画；差一个字节、换过代码页的版本都不认，不藏不画',()=>{
+ const A=require('../tools/engine-sigs/avg32-body.cjs'),fx=JSON.parse(fs.readFileSync(A.JSON_FILE,'utf8'));
+ assert.ok(Object.keys(fx.games).length);
+ for(const [name,g] of Object.entries(fx.games)){
+  assert.deepEqual(A.describe(A.find(A.image(g))),g.expect,name);
+  for(const k of ['emit','put','draw','redraw']){const m=A.image(g);m.mem[g.expect.fields[k]-m.va]^=0x55;assert.equal(A.find(m).ok,false,name+' '+k);}
+  const gbk=A.image(g),at=gbk.mem.indexOf(0xfc,g.expect.fields.put-gbk.va);gbk.mem[at]=0xfe;assert.equal(A.find(gbk).ok,false,name+' 的汉化版');
+ }
+ assert.equal(fs.readFileSync(A.HEADER,'utf8').replace(/\r\n/g,'\n'),A.header(fx).replace(/\r\n/g,'\n'));
 });
