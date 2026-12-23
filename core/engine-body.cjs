@@ -6,7 +6,12 @@
      - one message (what the game shows up to a click wait) is one line; its rows may come one record after another,
      - a page keeps its messages until the engine clears it (a full screen text page shows several paragraphs together), then the
        last line is sent once more, empty and not hidden (page.reportClear).
-   Nothing here touches the game, and nothing goes out while MeguLit does not hide the game's text. */
+   Nothing here touches the game, and nothing goes out while MeguLit does not hide the game's text.
+   BGI, Majiro and MAGES say it in one record format (HookBridge EngineInfo 'hookEngineDraw'; the readings of a message come first):
+     ToMe_DRAWRUN engine=<e> ruby=<message> at=<first character> n=<characters> text=<reading>
+     ToMe_DRAWRUN engine=<e> body=<message> at=<characters before this record> canvas=<w>,<h> size=<h> color=<aarrggbb>
+       pen=<x,y,w;...> text=<one character a pen>
+     ToMe_DRAWRUN engine=<e> cleared=<message> */
 const {formatChars}=require('./text-paths.cjs');
 const ENGINES=new Set(['siglus','bgi','majiro','mages']);
 const MAX_CELLS=2000;
@@ -44,4 +49,29 @@ function clear(h){
  if(shown)h.charRects(formatChars(shown));
 }
 function reset(h){h.engineBody=null;}
-module.exports={ENGINES,asked,allowed,add,move,clear,reset};
+/* -> {ruby|body|cleared: <message>, ...}, null for anything else */
+function parse(line){
+ const s=String(line||'');let m;
+ if(s.length>1000)return null;
+ if((m=/^ToMe_DRAWRUN engine=([a-z]+) cleared=(\d{1,10})$/.exec(s)))return {engine:m[1],cleared:Number(m[2])};
+ if((m=/^ToMe_DRAWRUN engine=([a-z]+) ruby=(\d{1,10}) at=(\d{1,4}) n=(\d{1,2}) text=(.+)$/u.exec(s)))return {engine:m[1],ruby:Number(m[2]),at:Number(m[3]),n:Number(m[4]),text:m[5]};
+ m=/^ToMe_DRAWRUN engine=([a-z]+) body=(\d{1,10}) at=(\d{1,4}) canvas=(\d{3,4}),(\d{3,4}) size=(\d{1,3}) color=[0-9a-f]{2}([0-9a-f]{6}) pen=([-\d,;]+) text=(.*)$/u.exec(s);
+ if(!m)return null;
+ const pens=m[8].split(';').map(p=>p.split(',').map(Number)),chars=[...m[9]],size=Number(m[6]);
+ if(pens.length!==chars.length||!size||pens.some(p=>p.length!==3||!p.every(Number.isFinite)||p[2]<0))return null;
+ /* a glyph's picture can be wider than its step (an outline, a shadow): the next character on the row starts where the engine put it */
+ const cells=pens.map(([x,y,w],i)=>{const next=pens[i+1],step=next&&next[1]===y&&next[0]>x?next[0]-x:w;return {ch:chars[i],rect:[x,y,Math.max(1,Math.min(w||step,step)),size]};});
+ return {engine:m[1],body:Number(m[2]),at:Number(m[3]),canvas:[Number(m[4]),Number(m[5])],color:m[7],cells};
+}
+function receive(h,line){
+ const m=parse(line);if(!m||m.engine!==h.profile?.engine)return;
+ if(m.cleared!==undefined){clear(h);return;}
+ if(!allowed(h))return;
+ const s=state(h);
+ if(m.ruby!==undefined){if(s.readings?.message!==m.ruby)s.readings={message:m.ruby,list:[]};if(s.readings.list.length<200)s.readings.list.push([m.at,m.n,m.text]);return;}
+ /* a record that was lost would shift every reading after it: the message goes on only where the last record ended */
+ if(m.at!==(s.message?.key===m.body?s.message.cells.length:0))return;
+ const list=s.readings?.message===m.body?s.readings.list:[];
+ add(h,{engine:m.engine,message:m.body,canvas:m.canvas,cells:m.cells,color:m.color,ruby:list.filter(r=>r[0]>=m.at&&r[0]<m.at+m.cells.length).map(r=>[r[0]-m.at,r[1],r[2]])});
+}
+module.exports={parse,receive,ENGINES,asked,allowed,add,move,clear,reset};

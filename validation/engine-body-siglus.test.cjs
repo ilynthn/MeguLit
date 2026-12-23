@@ -4,24 +4,16 @@
    引擎文件的未校准层打开 draw.sourceHide（正文、名字、选项）和 draw.engineBody：引擎排版时就不画正文，并逐行上报每个字的位置，
    阅读层从第一句起画在引擎排的位置上，清页时整页收走。
    这里走真实的 HookNative → OverlayPlacement，断言阅读层收到的内容；记录行的格式见 native/megulithook/SiglusDraw.h。 */
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const test=require('node:test'),assert=require('node:assert/strict');
 const Profiles=require('../core/profiles/index.cjs'),ED=require('../core/engine-draw.cjs'),S=require('../core/siglus-draw.cjs');
-const {OverlayPlacement}=require('../core/overlay-placement.cjs');
+const body=require('./helpers/engine-body-live.cjs');
 const P='ToMe_DRAWRUN engine=siglus ';
 const UNSEEDED=Profiles.profileFor({engine:'siglus',exe:'SiglusEngine.exe'});
 
-/* a bound, hiding HookNative of this profile and the reader's placement host behind it */
-function live(t,profile,{hiding=true,canvas=[1280,720],client=[1280,720]}={}){
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-engine-body-')),keep={TEMP:process.env.TEMP,TMP:process.env.TMP};
- process.env.TEMP=process.env.TMP=dir;
- const sent=[],place=new OverlayPlacement({send:m=>sent.push(m)});
- const {HookNative}=require('../core/hook-native.cjs'),hook=new HookNative({native:dir,hook:dir,logs:dir},m=>place.hook(m),()=>{throw Error('native helper forbidden in replay');});
- t.after(()=>{try{hook.engineDraw?.stop();}catch{}for(const k of ['TEMP','TMP'])if(keep[k]===undefined)delete process.env[k];else process.env[k]=keep[k];fs.rmSync(dir,{recursive:true,force:true});});
- hook.trace=()=>{};hook.target={pid:424243,started:'1'};hook.profile=profile;hook.profileInput={folder:null};hook.hidingWanted=hiding;
- hook.siglusDraw={pid:hook.gamePid(),folder:null,tracker:new S.SiglusTracker({canvas})};
- place.profile=profile;place.on=true;place.hiding=true;place.client=client;
- const page=()=>sent.filter(m=>m.type==='textPlacePage').at(-1);
- return {hook,sent,page,feed:(...lines)=>{for(const l of lines)S.receive(hook,P+l);}};
+function live(t,profile,{canvas=[1280,720],...rest}={}){
+ const g=body.live(t,profile,rest);
+ g.hook.siglusDraw={pid:g.hook.gamePid(),folder:null,tracker:new S.SiglusTracker({canvas})};
+ return {...g,feed:(...lines)=>{for(const l of lines)S.receive(g.hook,P+l);}};
 }
 
 test('没有种子的 Siglus 游戏：控制文件要求源头隐藏并上报正文位置，正文流从第一句起就是台词',()=>{

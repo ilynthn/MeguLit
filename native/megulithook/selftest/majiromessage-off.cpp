@@ -8,6 +8,8 @@
 #include <cstdio>
 #include <cstring>
 #include <initializer_list>
+#include <string>
+#include <vector>
 // ---- the LunaHook pieces MajiroMessage.h uses ----
 struct hook_context { uintptr_t _eflags, edi, esi, ebp, esp, ebx, edx, ecx, eax, eflags; union { uintptr_t stack[16]; uintptr_t retaddr; }; };
 struct TextBuffer { BYTE *const data; size_t size; };
@@ -23,8 +25,9 @@ bool host_connected = true;
 bool isPauseKeyPressed() { return false; }
 static int Logged = 0;
 static char Last[1024]{};
+static std::vector<std::string> *Keep = nullptr;
 namespace Msg { inline void Log(const char *fmt, ...) {
- va_list ap;va_start(ap,fmt);vsnprintf(Last,sizeof(Last),fmt,ap);va_end(ap);Logged++;
+ va_list ap;va_start(ap,fmt);vsnprintf(Last,sizeof(Last),fmt,ap);va_end(ap);Logged++;if(Keep)Keep->push_back(Last);
 } }
 uintptr_t processStartAddress = 0x400000;
 #include "../MajiroMessage.h"
@@ -95,6 +98,49 @@ static void SurfaceRows() {
  Check(Place(&ctx,log,word,0) && ctx.stack[3]==(uintptr_t)word && !used,"read mode leaves the game text intact");
  OnEvent(Recover);Apply({});
 }
+// draw.engineBody (MajiroBody.h): the message's pieces are drawn as blanks and each character's place is told
+static std::vector<std::string> Lines;
+static int Screen[17] = {1024, 768}, Small[17] = {600, 40}, Font[32]{};
+static bool Draw(const char *piece, int x, int y, int *dest = Screen, uintptr_t ret = 0) {
+ Font[18] = x; Font[19] = y; Font[10] = 24; Font[11] = 12; Font[13] = 0xffeedd;
+ hook_context c{}; c.stack[0] = ret ? ret : processStartAddress + 0x1a2a0; c.stack[1] = (uintptr_t)Font; c.stack[2] = (uintptr_t)dest; c.stack[3] = (uintptr_t)piece; c.stack[5] = 1;
+ MajiroMessage::Piece(&c); return c.stack[3] != (uintptr_t)piece;
+}
+static void Body() {
+ static int *root = Screen; const uintptr_t proc = processStartAddress + 0x1f559;
+ InterlockedExchange(&MajiroMessage::On, 0); MajiroBody::Root = (uintptr_t)&root; Keep = &Lines;
+ // 美里　「春の風。」
+ const char *said = "\x94\xfc\x97\xa2\x81\x40\x81\x75\x8f\x74\x82\xcc\x95\x97\x81\x42\x81\x76", *name = "\x94\xfc\x97\xa2", *line = "\x81\x75\x8f\x74\x82\xcc", *rest = "\x95\x97\x81\x42\x81\x76";
+ MajiroBody::Message(said);
+ Check(!Draw(line, 100, 600) && Lines.empty(), "not asked for: the game draws its text");
+ InterlockedExchange(&MajiroBody::Hide, 1);
+ Check(!Draw(line, 100, 600), "asked for in the middle of a message: it stays whole");
+ MajiroBody::Message(said);
+ Check(!Draw(name, 100, 560), "the speaker stays the game's");
+ Check(Draw(line, 100, 600) && Lines.size() == 1 && Lines[0].find("at=0 canvas=1024,768 size=24 color=ffddeeff pen=100,600,24;124,600,24;148,600,24 text=\xe3\x80\x8c\xe6\x98\xa5\xe3\x81\xae") != std::string::npos, "a piece is blank for the game and said with its places");
+ Check(Draw(rest, 100, 640) && Lines.size() == 2 && Lines[1].find("at=3 ") != std::string::npos, "the next row goes on where the last one ended");
+ Check(Draw(line, 100, 600) && Lines.size() == 2, "a row painted again stays blank and is not said twice");
+ Check(!Draw("\x82\xcd\x82\xa2", 400, 300) && Lines.size() == 2, "a caption that is no part of the message is the game's");
+ MajiroBody::Message("\x8a\x43\x81\x42");
+ for (int i = 0; i < 2; i++) { const char *one[] = {"\x8a\x43", "\x81\x42"}; Check(Draw(one[i], 100 + 24 * i, 680, Screen, proc), "proc's own call, one character at a time"); }
+ Check(Lines.size() == 4 && Lines[3].find("at=1 ") != std::string::npos && Lines[3].find("cleared") == std::string::npos, "a page keeps its earlier message while the next one goes below it");
+ hook_context event{}; event.stack[1] = MajiroRows::ConsoleClear; MajiroRows::Event(&event, nullptr, nullptr, nullptr);
+ Check(Lines.size() == 5 && Lines[4].find("cleared=") != std::string::npos, "the script's clear ends the page");
+ MajiroRows::Event(&event, nullptr, nullptr, nullptr); Check(Lines.size() == 5, "an empty page is not ended again");
+ Check(Draw("\x8a\x43\x81\x42", 100, 600) && Lines.size() == 6 && Lines[5].find("at=0 ") != std::string::npos, "the same message painted after a clear is said again");
+ MajiroBody::Message("\x89\xc4\x81\x42");
+ Check(Draw("\x89\xc4\x81\x42", 100, 600) && Lines.size() == 8 && Lines[6].find("cleared=") != std::string::npos, "another message in the same place: the old one leaves first");
+ Lines.clear(); MajiroBody::Message("\x89\xc4\x81\x42");
+ Check(!Draw("\x89\xc4\x81\x42", 0, 0, Small) && Lines.size() == 1 && Lines[0].find("600x40") != std::string::npos, "a surface with no known place on the screen: the game draws, the size is noted");
+ root = nullptr; MajiroBody::Message("\x89\xc4\x81\x42"); Check(!Draw("\x89\xc4\x81\x42", 100, 600), "no screen to measure against: nothing is hidden");
+ InterlockedExchange(&MajiroBody::Hide, 0); Keep = nullptr;
+ // call root() ; mov [ebp+44h],eax   and   root: mov eax,[43000c] ; ret
+ std::vector<unsigned char> code(0x200, 0xcc); const unsigned char call[] = {0xe8, 0x3b, 0, 0, 0, 0x89, 0x45, 0x44}, get[] = {0xa1, 0x0c, 0x01, 0x40, 0, 0xc3};
+ memcpy(&code[0x20], call, sizeof call); memcpy(&code[0x60], get, sizeof get);
+ Check(MajiroBody::FindRoot(code.data(), 0x400000, 0, code.size(), code.size()) == 0x40010c, "the screen's surface is found by the font object's own setup");
+ memcpy(&code[0xa0], call, sizeof call); memcpy(&code[0xe0], get, sizeof get); code[0xe1] = 0x10;
+ Check(!MajiroBody::FindRoot(code.data(), 0x400000, 0, code.size(), code.size()), "two candidates: off");
+}
 int main() {
  Shared.embedtps[0].use = true; // the host hides this game's dialogue
  All("not armed");
@@ -116,6 +162,7 @@ int main() {
   MajiroMessage::Piece(&e); Check(e.stack[3] == (uintptr_t)trail, "on: a match that starts inside a character is no match");
  }
  SurfaceRows();
+ Body();
  printf("Majiro message and surfaces: %d checks, %d failures\n", Checks, Failures);
  return Failures;
 }

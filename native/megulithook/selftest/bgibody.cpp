@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// draw.engineBody on BGI (BgiBody.h): the real MinHook detours on a stand-in Draw and a stand-in "clear the text layer", fed with
+// glyph chains laid out the way the engine lays them. What the checks look at is what the player would see: which glyphs the
+// game still draws, and which places the reader is told. Exit code = failures.
+#include <windows.h>
+#include <cstdio>
+#include <cstdarg>
+#include <string>
+#include <vector>
+static std::vector<std::string> Logs;
+namespace Msg{static void Log(const char *f,...){char b[1200];va_list a;va_start(a,f);vsnprintf(b,sizeof b,f,a);va_end(a);Logs.push_back(b);}}
+#include "../BgiBody.h"
+#include "bgibody-snippets.h"
+static int Failures=0,Checks=0;
+static void Check(bool ok,const char *s){Checks++;printf("%s %s\n",ok?"PASS":"FAIL",s);if(!ok)Failures++;}
+// the engine's text window: Draw puts a picture on its text layer and says where on the screen it went
+static const long LayerX=140,LayerY=520;
+struct Drawn{std::uintptr_t image;int mode,fade;};static std::vector<Drawn> Drew;static int DrawFails=0;
+static __declspec(noinline) int __stdcall Draw(std::uintptr_t,long *out,long x,long y,std::uintptr_t image,int mode,int fade){
+ Drew.push_back({image,mode,fade});if(DrawFails)return 1;out[0]=x+LayerX;out[1]=y+LayerY;out[2]=out[0]+24;out[3]=out[1]+24;return 0;}
+static volatile BgiBody::DrawFn DrawCall=&Draw;
+static int Cleared=0;static __declspec(noinline) void __cdecl Wipe(){Cleared++;}
+static __declspec(naked) void Clear(){__asm{
+ push esi
+ mov esi,[esp+8]
+ lea eax,[esi+194h]
+ xor edx,edx
+ call Wipe
+ pop esi
+ ret
+}}
+static void(__cdecl *volatile ClearCall)()=&Clear;
+static void ClearWindow(std::uintptr_t w){((void(__cdecl *)(std::uintptr_t))ClearCall)(w);}
+struct Node{unsigned char raw[0x48];};
+static DWORD &At(Node &n,int o){return *(DWORD *)(n.raw+o);}
+static std::uintptr_t Ptr(Node &n){return (std::uintptr_t)&n;}
+static const std::uintptr_t Window=0x700000;
+// a chain as the layout makes it: each node linked and reported before the next one exists
+struct Chain{Node n[64];int count=0;
+ Chain(){memset(n,0,sizeof n);}
+ Node &Add(unsigned code,long x,long y,long w=24,long h=24,bool say=true){Node &m=n[count];At(m,0x10)=x;At(m,0x14)=y;At(m,0x28)=w;At(m,0x2c)=h;
+  std::uintptr_t prev=count?Ptr(n[count-1]):0;if(say)BgiBody::OnLink(Ptr(m),prev,code,0xffffff,x,y);if(prev)At(n[count-1],0x44)=(DWORD)Ptr(m);count++;return m;}
+ int Type(int from=0,int to=-1){long out[4]={};int r=0;for(int i=from;i<(to<0?count:to);i++){if(At(n[i],0x40)&0x80000000)continue;for(int fade=0xc0;fade>=0;fade-=0xc0)r|=DrawCall(Window,out,At(n[i],0x10),At(n[i],0x14),Ptr(n[i])+0x20,1,fade);}return r;}
+ void Free(){BgiBody::OnFree(Ptr(n[0]));memset(n,0xdd,sizeof n);count=0;}
+};
+static bool AllHidden(){for(auto &d:Drew)if(d.mode==1&&d.fade!=0x100)return false;return !Drew.empty();}
+static bool NoneHidden(){for(auto &d:Drew)if(d.fade==0x100)return false;return !Drew.empty();}
+static int Count(const char *what){int n=0;for(auto &l:Logs)if(l.find(what)!=std::string::npos)n++;return n;}
+int main(){
+ // the engine's display chain: [[[display]+14h]+54h]+18h is the screen rectangle
+ static DWORD Screen[16]={},Updates[32]={},Display[8]={},Global=0;Screen[6]=0;Screen[7]=0;Screen[8]=1279;Screen[9]=719;Updates[0x54/4]=(DWORD)Screen;Display[0x14/4]=(DWORD)Updates;Global=(DWORD)Display;
+ const unsigned char *c=(const unsigned char *)&Clear;while(!(c[0]==0x8d&&c[6]==0x33))c++;
+ BgiBody::Text=0;BgiBody::Sig.draw=(std::ptrdiff_t)&Draw;BgiBody::Sig.clear[0]=(std::ptrdiff_t)c;BgiBody::Sig.clears=1;BgiBody::Sig.layer=0x194;BgiBody::Sig.display=(DWORD)&Global;BgiBody::Found=true;
+ Check(MH_Initialize()==MH_OK&&BgiBody::Install(),"both hooks go in");Logs.clear();
+ {Chain m;m.Add(0x82a0,0,0);m.Add(0x82a2,24,0);m.Type();Check(NoneHidden()&&Logs.empty(),"nothing is hidden or said while MeguLit does not hide");m.Free();}
+ InterlockedExchange(&BgiBody::Hide,1);
+ {Drew.clear();Logs.clear();Chain m;Node &a=m.Add(0x89c4,0,10);m.Add(0x82aa,24,10);m.Add(0x8142,0,50);At(a,0x38)=(DWORD)"\x82\xc8\x82\xc2";At(a,0x3c)=24;
+  m.Type(0,1);Check(Logs.size()==2,"the whole message is said with its first glyph");
+  Check(Logs.size()==2&&Logs[0]=="ToMe_DRAWRUN engine=bgi ruby=1 at=0 n=1 text=\xe3\x81\xaa\xe3\x81\xa4","the reading comes first, over its own character");
+  Check(Logs.size()==2&&Logs[1]=="ToMe_DRAWRUN engine=bgi body=1 at=0 canvas=1280,720 size=24 color=ffffffff pen=140,530,24;164,530,24;140,570,24 text=\xe5\xa4\x8f\xe3\x81\x8c\xe3\x80\x82","each character has its place on the screen");
+  m.Type(1);Check(AllHidden()&&Logs.size()==2,"every glyph of the message stays invisible and nothing is said twice");m.Free();}
+ {// a page that keeps its paragraphs: the next message goes below, the clear is one for both
+  Logs.clear();Drew.clear();Chain m;m.Add(0x8ae7,0,90);m.Type();Check(Count("body=2 ")==1&&!Count("cleared=")&&AllHidden(),"the next paragraph of the page is said without a clear in between");m.Free();
+  ClearWindow(0x123456);Check(!Count("cleared="),"another window's clear is not the page's");int before=Cleared;ClearWindow(Window);
+  Check(Count("cleared=2")==1&&Cleared==before+1,"clearing the text layer ends the page, and the engine's own clear still runs");ClearWindow(Window);Check(Count("cleared=")==1,"a page is ended once");}
+ {// names, options and the backlog are laid out by the same function and drawn in one go through another path
+  Logs.clear();Drew.clear();Chain name;name.Add(0x8ae7,0,0);name.Free();Chain m;m.Add(0x82a0,0,0);m.Type();Check(Count("text=\xe3\x81\x82")==1&&Logs.size()==1&&AllHidden(),"a chain nobody typed leaves nothing behind");m.Free();
+  long out[4];Drew.clear();Chain other;other.Add(0x82a0,0,0,24,24,false);DrawCall(Window,out,0,0,Ptr(other.n[0])+0x20,1,0);Check(NoneHidden(),"a picture that is no message glyph (the click-wait mark) is drawn as it is");}
+ {// mark nodes and reading glyphs stand between the characters
+  Logs.clear();Drew.clear();Chain m;m.Add(0x82a0,0,0);At(m.Add(0,0,0,0,0,false),0x40)=0x80000000;m.Add(0,4,-12,10,10,false);m.Add(0x82a2,24,0);m.Type();
+  Check(Count("text=\xe3\x81\x82\xe3\x81\x84")==1&&AllHidden(),"nodes between two characters keep the line whole, reading glyphs are hidden with it");m.Free();}
+ {Logs.clear();Drew.clear();Chain m;for(int i=0;i<40;i++)m.Add(0x82a0,i%20*24,i/20*32);m.Type();size_t longest=0;for(auto &l:Logs)longest=max(longest,l.size());
+  Check(Logs.size()==3&&Count(" at=0 ")==1&&Count(" at=16 ")==1&&Count(" at=32 ")==1&&longest<500,"a long message goes out in records that fit the pipe");m.Free();}
+ {Logs.clear();Drew.clear();Chain m;m.Add(0x82a0,0,0);m.Add(0x82a2,24,0);m.Type(0,1);InterlockedExchange(&BgiBody::Hide,0);m.Type(1);Check(AllHidden(),"a message is hidden as a whole: switching off shows the game's text from the next one");m.Free();
+  Drew.clear();Chain n;n.Add(0x82a0,0,0);n.Type();Check(NoneHidden(),"off: the game draws its own text again");n.Free();InterlockedExchange(&BgiBody::Hide,1);}
+ {Logs.clear();Drew.clear();Global=0;Chain m;m.Add(0x82a0,0,0);m.Type();Check(NoneHidden()&&Logs.empty(),"without the screen's size nothing is hidden");m.Free();Global=(DWORD)Display;}
+ {Logs.clear();Drew.clear();DrawFails=1;Chain m;m.Add(0x82a0,0,0);m.Add(0x82a2,24,0);m.Type(0,1);bool quiet=Logs.empty();DrawFails=0;m.Type(1);Check(quiet&&Count("body=")==1&&Count("pen=140,520,24;164,520,24")==1,"the place is taken from the first glyph the engine could draw");m.Free();}
+ Check(BgiBody::Keeps()&&BgiBody::Blank("\x81\x40\r\n ")&&BgiBody::Blank("")&&!BgiBody::Blank("\x82\xa0"),"a blank answer is told from a text");
+ {unsigned char none[0x400];memset(none,0x90,sizeof none);BgiBodySig::Hit h;Check(!BgiBodySig::Find(none,sizeof none,&h),"no typewriter in the code: nothing is found");}
+ {// the real bytes of 素晴らしき日々 HD, each piece at its own address
+  const unsigned base=0x431000;std::vector<unsigned char> code(0xe000,0xcc);
+  for(auto &p:Subahibi)for(size_t i=0;p.hex[2*i];i++){unsigned v=0;sscanf_s(p.hex+2*i,"%2x",&v);code[p.va-base+i]=(unsigned char)v;}
+  BgiBodySig::Hit h;Check(BgiBodySig::Find(code.data(),code.size(),&h)&&h.draw+base==0x431b60&&h.layer==0x194&&h.display==0x5722bc&&h.clears==1&&h.clear[0]+base==0x431f63,"the message window of a real build is found where the reference finds it");
+  code[0x431b60-base]=0x90;Check(!BgiBodySig::Find(code.data(),code.size(),&h),"a call that goes to no function is not it");}
+ MH_DisableHook(MH_ALL_HOOKS);MH_Uninitialize();
+ printf("BGI body: %d checks, %d failures\n",Checks,Failures);return Failures;
+}

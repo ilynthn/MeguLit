@@ -27,9 +27,11 @@ function charsetScores(buf){const out={};if(buf.length<12||buf.toString('latin1'
 const bestOf=sc=>{const base=sc.sghd||0;let best='sghd',score=base;for(const id of CHARSETS)if(id!=='sghd'&&(sc[id]||0)>score&&(sc[id]||0)>=base*1.2+3){score=sc[id];best=id;}return best;};
 /* a game uses one list: decided once per script.mpk over a sample of scenes (a short menu scene alone can mislead) */
 const gameMemo=new Map();
-function gameCharset(file){const key=file+'|'+stat(file);if(gameMemo.has(key))return gameMemo.get(key);const sum={};
+function gameCharset(file){return measured(file).id;}
+/* the list and how many common words it read: none = the scripts say nothing about it */
+function measured(file){const key=file+'|'+stat(file);if(gameMemo.has(key))return gameMemo.get(key);const sum={};
  try{const list=mpkList(file).filter(e=>SCX(e.name)&&e.size>4000);for(const e of list.filter((_,k)=>k%Math.max(1,Math.floor(list.length/12))===0).slice(0,12)){const sc=charsetScores(mpkRead(file,e));for(const id in sc)sum[id]=(sum[id]||0)+sc[id];}}catch{}
- const id=bestOf(sum);gameMemo.set(key,id);return id;}
+ const id=bestOf(sum),out={id,hits:sum[id]||0};gameMemo.set(key,out);return out;}
 const tagged=(file,e)=>{const b=mpkRead(file,e);b.magesCharset=gameCharset(file);return b;};
 function pickCharset(buf){return charset(buf&&CHARSETS.includes(buf.magesCharset)?buf.magesCharset:bestOf(charsetScores(buf)));}
 // MPK v2: "MPK\0", version 2.0, entry count (u64), index at 0x40 of 256-byte entries (compression, id, offset, size,
@@ -129,7 +131,7 @@ const mages={
  audio,
  test:()=>false,
  patchLines:()=>null,
- _internal:{mpkList,mpkRead,decodeString,parseSc3:parse,charset,pickCharset,charsetScores,gameCharset,CHARSETS,expr,mesVoices},
+ _internal:{mpkList,mpkRead,decodeString,parseSc3:parse,charset,pickCharset,charsetScores,gameCharset,measured,CHARSETS,expr,mesVoices},
 };
 Object.assign(mages,require('./scenario-events.cjs').semanticReader(mages,semanticScript),{semanticVersion:'sc3-instructions-1'});
 mages._internal.semanticScript=semanticScript;

@@ -189,6 +189,8 @@ OnPush 的快照读取与 Handle、Clear、Frame、FlushIdle 都受观察权限�
   5. 配对：commit 记录里报 `emb=1/2`（MagesLive 带上），阅读层按协议少画；回放测试照 KiriKiri 的做法加「替换后整句只画一次」
   6. 风险：现有 SG 的 `EmbedMAGES_SteinsGate`（sgBlank）已经在同一解析器入口改串，两者必须二选一（按 seed 的 draw.embed 互斥），否则会重复改
 
+- **没有种子的游戏（2026-12-23）**：`core/profiles/engines/mages.cjs` 的 `uncalibrated` 块打开 `draw.roles`、`draw.sourceHide: 1`、`draw.engineBody`。签名命中时，对话页的字形照样走引擎的画字函数，只是不透明度改成 0，打字节奏不变；说话人名框（排版缓冲里 0x8001 到 0x8002 之间）不藏。`ev=add` 多一个 `hid=1`，阅读层据此在原位画字。字码表从游戏自己的剧本量出来；剧本读不出时不藏，游戏照常显示。测试 `validation/engine-body-mages.test.cjs`、`magesgate.cpp`。没有找到不带种子的样本，实机未验证
+
 #### 店主测试清单（MAGES）
 1. 在 The Seed 里给 STEINS;GATE（或 CHAOS;CHILD / STEINS;GATE 0 / 两部外传）的游戏差分设 `"draw":{"roles":true}`（版本层的 engineTable 已经有了），或临时写 `%TEMP%\MeguLit\draw\<游戏pid>.txt`（UTF-16LE，内容 `#cfg roles=1`）
 2. 开游戏，新游戏推 5 句（有名字的句子至少 1 句），出一次选项，开一次系统菜单

@@ -93,6 +93,10 @@ ToMe_DRAWRUN engine=siglus sel gone id=<选项项>               选项项 400 m
 
 内核只在正在隐藏原文时写 `srcHide`（`core/hook-native.cjs engineDrawProfile`）：「隐藏游戏原文」关着、校准要看原文、游戏没绑定时控制文件里没有这个键。
 
+### 没有种子的游戏（2026-12-23）
+
+`core/profiles/engines/siglus.cjs` 的 `uncalibrated` 块对没有种子、没校准过的游戏打开 `sourceHide: 7` 和 `draw.engineBody`，控制文件第一行是 `… srcHide=7 body=1`。带 `body=1` 时，被藏的正文也按行上报（多一个 `msg=<第几次排版>`），阅读层用它在原位画字，不再等写回的答复。有种子的游戏没有这一层，行为不变。格式和共同规则见 [engine-draw-protocol.md](engine-draw-protocol.md)。
+
 ## 已验证的游戏
 
 | 游戏 | 版本 | Seed | `draw.sourceHide` | 实机 |
@@ -102,6 +106,7 @@ ToMe_DRAWRUN engine=siglus sel gone id=<选项项>               选项项 400 m
 ## 回归
 
 - `node --test validation/siglus-source-hide.test.cjs`：键、控制文件、随隐藏开关写和撤、名牌、选项和回想只在画得出来时隐藏
+- `node --test validation/engine-body-siglus.test.cjs`：没有种子的游戏，正文从第一句起画在引擎排的位置上，一页多段、清页
 - `node --test validation/siglus-draw-channel.test.cjs`：记录行 → 名字 / 选项（引擎文字行）→ 真实 HookNative 和 OverlayPlacement → 阅读层；回想行不进通道
 - `node --test validation/engine-draw-sig-siglus.test.cjs`：三个版本的签名
 - `native\megulithook\selftest\run-siglus-permission.cmd`：真实 gate + MinHook，`siglusdraw-hide.cpp` 回放每个角色的隐藏、返回后还原、寄存器

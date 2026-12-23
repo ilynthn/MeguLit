@@ -77,6 +77,13 @@ for(const file of RUNTIMES){
     assert.match(raw,/if\s*\(\s*m\s*>\s*15\s*\)\s*return\s+false\s*;\s*c\.hide\s*=\s*m\s*;/,'srcHide is 0..15, else the line is refused');
     for(const m2 of src.matchAll(/InterlockedExchange\s*\(\s*&HideMask\s*,\s*([^)]+)\)/g))assert.ok(['hide','0'].includes(m2[1].trim()),'HideMask is only ever the control value or 0');
     continue;}
+   /* BgiDraw.h (2026-12-23): the hidden dialogue's places (draw.engineBody) are a grant of their own beside roles=1: srcHide with the
+      line bit and body=1 on the complete first #cfg line (EngineBodyControl.h; selftest/bgibody.cpp and siglusdraw-hide.cpp run it) */
+   if(file==='BgiDraw.h'&&/&BgiBody::Hide,body&&Install\(\)/.test(line)){
+    assert.match(raw,/const bool body=BgiBody::Found&&FreeAt&&EngineBody::Control\(\);/);
+    const control=fs.readFileSync(path.join(hook,'EngineBodyControl.h'),'utf8');
+    assert.match(control,/line\.find\(" body=1 "\) == std::string::npos\) return false;/);assert.match(control,/mask <= 15 && \(mask & 1\);/);
+    continue;}
    assert.ok(/RolesAsked\s*\(\s*\)|ReadControl\s*\(\s*\)\s*&&|&&\s*roles\b|\broles\s*\)/.test(line),file+': Install() called without the roles=1 check: '+line.trim());
    /* ReadControl() as the guard (BGI): it must return the roles=1 flag of the #cfg line */
    if(/ReadControl\s*\(\s*\)\s*&&/.test(line)){const rc=fns.find(f=>f.name==='ReadControl');assert.ok(rc,file+': ReadControl()');const body=raw.slice(rc.start,rc.end);
