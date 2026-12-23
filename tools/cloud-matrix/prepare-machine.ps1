@@ -51,6 +51,8 @@ foreach ($id in 'base', 'reading', 'archives', 'runtime-dump') {
   & "$env:SystemRoot\System32\tar.exe" -xf $zip -C $to; if ($LASTEXITCODE) { throw "$id was not unpacked" }
   Remove-Item $zip
 }
+New-Item -ItemType Directory -Force "$App\cache" | Out-Null # MeguLit unpacks the Japanese locale helper itself, from this file
+Copy-Item (Get-Checked 'https://github.com/xupefei/Locale-Emulator/releases/download/v2.5.0.1/Locale.Emulator.2.5.0.1.zip' '808ff584426d52cc775ad6406da00622f454be95bd4c8fbca42eef4b7235ad5c' 'le.zip') "$App\cache\Locale.Emulator.2.5.0.1.zip"
 if ($Fonts) { # MS Mincho, Meiryo and the rest: Windows takes nine minutes to add them, MS Gothic and Yu Gothic are there already
   Step 'Japanese fonts'
   $cap = 'Language.Fonts.Jpan~~~und-JPAN~0.0.1.0'
