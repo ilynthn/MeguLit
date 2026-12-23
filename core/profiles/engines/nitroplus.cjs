@@ -29,5 +29,8 @@ function n2system(input){
  const exe=String(input?.exe||''),dir=String(input?.folder||(path.isAbsolute(exe)?path.dirname(exe):''));
  try{return !!dir&&fs.existsSync(path.join(dir,'nss.npa'));}catch{return false;}
 }
-const N2SYSTEM={draw:{n2systemText:true,placedRubyFit:true},page:{engineRows:true,rowContinues:true,engineRowsFit:true,pageVerdict:true,oldLineRuby:true}};
-module.exports={engine:'nitroplus',settings:{},menuObserver,n2system,uncalibrated:input=>input?.n2systemOff!==true&&n2system(input)?N2SYSTEM:null};
+const N2SYSTEM={draw:{n2systemText:true,placedRubyFit:true},page:{engineRows:true,rowContinues:true,engineRowsFit:true,oldLineRuby:true}};
+// A whole page is placed row by row. When 文字显示 (or Alt+H) goes off and on again,
+// the first new line is briefly compared with the old one and called a broken copy;
+// the page that follows ends that verdict, or every later line stays invisible.
+module.exports={engine:'nitroplus',settings:{page:{pageVerdict:true}},menuObserver,n2system,uncalibrated:input=>input?.n2systemOff!==true&&n2system(input)?N2SYSTEM:null};

@@ -205,9 +205,11 @@ function profileFor(input={}){input=input||{};const hit=findGame(input);const ga
  const overAdvice=f=>f==='verifiedLocal'&&input.verifiedLocalBase==='engine-uncalibrated';
  const relayDiff=['sharedGame','shared','officialGame','official','verifiedLocal'].some(f=>plain(input[f])&&!clean(input[f]).rejected.length&&!overAdvice(f));
  /* an engine file whose advice holds for one family of its games only gives it as a function of the input (Nitroplus: the games
-    whose folder holds N2System's script archive) and returns nothing for the others */
- const advice=typeof eng?.uncalibrated==='function'?eng.uncalibrated(input):eng?.uncalibrated;
- if(advice&&!game&&!seedVersion&&!relayDiff){s=merge(s,clone(advice));layers.push('engine-uncalibrated');}
+    whose folder holds N2System's script archive) and returns nothing for the others.
+    2026-12-23 the same layer carries what holds for every engine (./uncalibrated.cjs), under the engine file's own block: a game of an
+    engine with no block, and a running program whose engine nobody knows (input.exe), get that part alone. */
+ const advice=!game&&!seedVersion&&!relayDiff&&(eng||input.exe)?[require('./uncalibrated.cjs'),typeof eng?.uncalibrated==='function'?eng.uncalibrated(input):eng?.uncalibrated].filter(part=>plain(part)&&Object.keys(part).length):[];
+ if(advice.length){for(const part of advice)s=merge(s,clone(part));layers.push('engine-uncalibrated');}
  const family=eng?.families?.find(f=>f.matches(game?.key,exeName(input.exe)));
  if(family){s=merge(s,clone(family.settings));layers.push('engine-'+family.id);}
  // A Unity library entry can have a more specific scenario engine.

@@ -56,10 +56,14 @@ test('engine-uncalibrated: only a game nobody calibrated gets the advice; a game
  assert.equal(has(Profiles.profileFor({engine:'kirikiri',exe:'D:/g/Unknown.exe',official:{page:{bogus:1}}})),true,'rejected official');
  /* this PC's first-play calibration and the player's switches are made over the advice and stay over it */
  assert.equal(Profiles.profileFor({engine:'kirikiri',exe:'D:/g/Unknown.exe',auto:{page:{holdMs:5}}}).layers,'core+engine+engine-uncalibrated+auto');
- /* engines whose file gives no advice have no such layer */
- for(const file of fs.readdirSync(Profiles.ENGINE_DIR).filter(f=>f.endsWith('.cjs'))){const e=require(path.join(Profiles.ENGINE_DIR,file)),input={engine:e.engine,exe:'D:/g/Unknown.exe'};
-  /* advice for one family of an engine's games is a function of the input (nitroplus: a folder with nss.npa, validation/n2system-draw.test.cjs) */
-  assert.equal(has(Profiles.profileFor(input)),!!(typeof e.uncalibrated==='function'?e.uncalibrated(input):e.uncalibrated),e.engine);}
+ /* 2026-12-23 an engine whose file gives no advice gets the part every engine gets (core/profiles/uncalibrated.cjs) and nothing else */
+ const generic=Domains.leaves(require('../core/profiles/uncalibrated.cjs'));assert.ok(generic.length>0);
+ for(const k of generic)assert.equal(Profiles.get(D,k,null),false,k+': left out, the kernel keeps the old behaviour');
+ for(const file of fs.readdirSync(Profiles.ENGINE_DIR).filter(f=>f.endsWith('.cjs'))){
+  const e=require(path.join(Profiles.ENGINE_DIR,file)),p=Profiles.profileFor({engine:e.engine,exe:'D:/g/Unknown.exe'});assert.equal(has(p),true,e.engine);
+  for(const k of generic)assert.equal(Profiles.get(p,k,null),true,e.engine+' '+k);
+  if(!e.uncalibrated){const known=require('./helpers/kirikiri-seeded.cjs').seededFor(e.engine,{exe:'D:/g/Unknown.exe'});for(const k of Domains.leaves(D))if(!generic.includes(k))assert.deepEqual(Profiles.get(p,k,null),Profiles.get(known,k,null),e.engine+' '+k);}
+ }
  assert.equal(has(Profiles.profileFor({})),false);
  /* any later layer wins, key by key */
  const mine=Profiles.profileFor({engine:'kirikiri',exe:'D:/g/Unknown.exe',user:{hide:{giveBack:false}}});

@@ -49,7 +49,7 @@ test('配置键默认关，只有带 nss.npa 且没人校准过的游戏由引�
  assert.equal(Profiles.profileFor({engine:'Nitroplus (NPA)',exe:path.join(n2,'Game.exe')}).draw.n2systemText,true);
  for(const input of [{engine:'Nitroplus (NPA)',exe:path.join(pak,'Game.exe'),folder:pak},{engine:'Nitroplus (NPA)',exe:'Game.exe'},{engine:'nitropak',exe:path.join(pak,'Game.exe'),folder:pak}]){
   const off=Profiles.profileFor(input);
-  assert.doesNotMatch(off.layers,/engine-uncalibrated/);assert.equal(off.draw.n2systemText,false);assert.equal(off.page.engineRows,false);
+  assert.equal(off.draw.n2systemText,false);assert.equal(off.page.engineRows,false);
  }
  /* somebody's diff for this game ends the advice, as for every engine */
  const calibrated=Profiles.profileFor({engine:'Nitroplus (NPA)',exe:path.join(n2,'Game.exe'),folder:n2,official:{placement:{lineOffsetY:0}}});
@@ -253,11 +253,13 @@ test('不认识的版本：观察器报 off 后整套建议撤回，页面和注
  const n2=folder(t,'nss.npa','Game.exe'),input={engine:'Nitroplus (NPA)',exe:path.join(n2,'Game.exe'),folder:n2};
  const h=new HookNative(tmp,()=>{});clearInterval(h.timer);Object.assign(h,{pid:42,process:null,send(){},trace(){},drawSync(){}});h.gamePid=()=>42;
  h.setProfile(Profiles.profileFor(input),input,'42|');
- const keys=['draw.n2systemText','draw.placedRubyFit','page.engineRows','page.rowContinues','page.engineRowsFit','page.pageVerdict'],now=()=>keys.map(k=>Profiles.get(h.profile,k,null));
+ const keys=['draw.n2systemText','draw.placedRubyFit','page.engineRows','page.rowContinues','page.engineRowsFit','page.oldLineRuby'],now=()=>keys.map(k=>Profiles.get(h.profile,k,null));
  assert.deepEqual(now(),keys.map(()=>true));
  D.receive(h,P+'off: no typewriter routine');
  const kernel=Profiles.profileFor({});
- assert.deepEqual(now(),keys.map(k=>Profiles.get(kernel,k,null)));assert.doesNotMatch(h.profile.layers,/engine-uncalibrated/);
+ assert.deepEqual(now(),keys.map(k=>Profiles.get(kernel,k,null)));
+ /* what every uncalibrated game gets (core/profiles/uncalibrated.cjs) stays: the run goes on as such a game */
+ assert.match(h.profile.layers,/engine-uncalibrated/);assert.equal(Profiles.get(h.profile,'source.drawnOnly',null),true);
  /* a profile made again later in the same run (the self-check with its layers) keeps it so; another run of the game asks again */
  h.setProfile(Profiles.profileFor(input),input,'42|');assert.equal(Profiles.get(h.profile,'page.engineRows',null),false);
  h.setProfile(Profiles.profileFor(input),input,'43|');assert.equal(Profiles.get(h.profile,'page.engineRows',null),true);

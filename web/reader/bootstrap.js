@@ -9,6 +9,7 @@ import {installLearningNotice} from './learning-notice.js';
 import {installLookupDismiss} from './lookup-dismiss.js';
 import {installGameUiScan} from './game-ui.js';
 import {warmFonts} from './font-warmup.js';
+import {NOTICE as coverExclusiveNotice} from '../cover-exclusive-notice.js';
 const internal=window.__TAURI_INTERNALS__,native=internal.invoke.bind(internal),api=(action,params={})=>native('service',{request:{action,...params}});
 window.__megulitPickExecutable=()=>native('pick_executable');
 const status=document.querySelector('#reader-status');let phase='bootstrap',loaded=false,uiState={};const queued=[];
@@ -65,7 +66,7 @@ function event(message){
  if(message.type==='bindHotkeyResult'){b.bindHotkeyResult?.(message);return;}
  /* 2026-11-27 再带我走一遍 from the main window (services/bridge.cjs onboarding_replay) */
  if(message.type==='onboarding'){if(message.action==='replay')b.onboardingReplay?.(message.step);return;}
- const method={workPromptSuggestion:'workPromptSuggestion',glassFrame:'glassFrame',coverPlate:'coverPlate',gameStyleStatus:'gameStyleStatus',hookTextPos:'textPosition',lineStyleSample:'lineStyleSample',textPlace:'textPlace',textPlaceMode:'textPlaceMode',textPlaceExtra:'textPlaceExtra',textPlacePage:'textPlacePage',artText:'artText',enginePreferences:'enginePreferences',hookPage:'hookPage',waitMarkerFrame:'waitMarkerFrame',maskFrame:'galMaskFrame',typingEnded:'typingEnded',typingExclusive:'typingExclusive'}[message.type];
+ const method={workPromptSuggestion:'workPromptSuggestion',glassFrame:'glassFrame',coverPlate:'coverPlate',coverExclusive:'coverExclusive',gameStyleStatus:'gameStyleStatus',hookTextPos:'textPosition',lineStyleSample:'lineStyleSample',textPlace:'textPlace',textPlaceMode:'textPlaceMode',textPlaceExtra:'textPlaceExtra',textPlacePage:'textPlacePage',artText:'artText',enginePreferences:'enginePreferences',hookPage:'hookPage',waitMarkerFrame:'waitMarkerFrame',maskFrame:'galMaskFrame',typingEnded:'typingEnded',typingExclusive:'typingExclusive'}[message.type];
  if(method){b[method]?.(message);return;}
  if(message.type==='workTranslationPrompt'){b.workTranslationPrompt?.(message.key,message.prompt);return;}
  if(typeof message.hookNativeLog==='boolean'){document.body.classList.toggle('megulit-native-log',message.hookNativeLog);window.__megulitHitRegionsRefresh?.(true);}
@@ -92,6 +93,7 @@ try{
  window.__megulitUiState=snapshot();localStorage.setItem('megulit-ui-language',home.preferences.language);appearance(home.preferences);
  const callback=internal.transformCallback(response=>event(response.payload));await native('plugin:event|listen',{event:'reader-event',target:{kind:'Any'},handler:callback});
  phase='native-attach';const connected=await native('reader_connect');if(connected?.libraryOnly)throw Error('READER_DISABLED');
+ window.__megulitCoverExclusiveNotice=coverExclusiveNotice;
  for(const name of modules){
   await health('loading:'+name);
   phase='module:'+name;

@@ -287,6 +287,9 @@
       background-image:var(--megulit-gal-gradient,none)!important;background-clip:text!important;-webkit-background-clip:text!important;
       -webkit-text-fill-color:var(--megulit-gal-fill,currentColor)!important;
     }
+    /* A dash is a drawn stroke, not a glyph (text-place.js markDash): it takes the paint its neighbours have. The stroke is 7 % of the size
+       thick, so the gradient is laid out over one em around it and the stroke shows the gradient's middle, where the glyph's line would be. */
+    body.megulit-game-style .sentence-text .char-token.megulit-dash::after,body.megulit-gal-bound .sentence-text .char-token.megulit-dash::after { background-image:var(--megulit-gal-gradient,none)!important;background-size:100% 1428.6%!important;background-position:50% 50%!important;background-repeat:no-repeat!important; }
     /* E409 (user: 一开渐变注音直接变全黑): the gradient outline is an SVG dilate filter at the Japanese outline width; on the whole line it also swelled the small ruby (::before of the ruby base) into blobs of the outline colour. It now goes on the characters only; ruby keeps its own fill and stroke. */
     body.megulit-game-style .sentence-text .char-token,body.megulit-gal-bound .sentence-text .char-token { filter:var(--megulit-gal-jp-filter,none)!important; }
     body.megulit-game-style .megulit-cn-output,body.megulit-gal-bound .megulit-cn-output { filter:var(--megulit-gal-cn-filter,none)!important;background-size:100% calc((1.65 + var(--megulit-translation-line-offset,0)) * 1em)!important;background-repeat:repeat-y!important; }
@@ -294,6 +297,7 @@
     /* E578 (live beta38, ダストマニア: the game's line and MeguLit's copy a few px apart looked doubled and smeared): where the hook cannot hide the game's
        text (megulit-readonly-hook) the Japanese line stays laid out on the game's own text for lookups and ruby, but its glyphs are not painted. */
     body.megulit-gal-bound.megulit-readonly-hook .sentence-window:not(.megulit-island-page) .sentence-text .char-token { -webkit-text-fill-color:transparent!important;background-image:none!important;filter:none!important;-webkit-text-stroke:0!important;text-shadow:none!important; }
+    body.megulit-gal-bound.megulit-readonly-hook .sentence-window:not(.megulit-island-page) .sentence-text .char-token.megulit-dash::after { background:none!important; }
     .megulit-gal-fields { border:1px solid #505465; border-radius:8px; padding:10px 12px; margin:14px 0; }
     .megulit-gal-fields legend { padding:0 5px; }
     .megulit-gal-fields button { background:#343847; color:var(--megulit-picture-text,#eef1fa); border:1px solid #505465; border-radius:5px; padding:5px 8px; margin:6px 6px 0 0; cursor:pointer; }
@@ -1125,7 +1129,7 @@
         <select name="galCoverFrameLook" hidden tabindex="-1" aria-hidden="true"><option value=""></option><option value="blend"></option><option value="blur"></option><option value="panel"></option><option value="paper"></option></select>
         <div data-cover-params="blur" hidden><label>模糊<input name="galCoverFrameBlur" type="number" min="8" max="48" step="1"></label><label>压暗（%）<input name="galCoverFrameDim" type="number" min="0" max="80" step="1"></label></div>
         <div data-cover-params="panel" hidden><label>底色<input name="galCoverFrameTint" type="hidden"><input type="color" data-cover-tint-picker></label><button type="button" class="megulit-cm-link" data-cover-tint-game data-no-i18n></button></div><div data-cover-params="panel paper" hidden><label>不透明度（%）<input name="galCoverFrameAlpha" type="number" min="40" max="100" step="1"></label><label>模糊<input name="galCoverFrameFrost" type="number" min="0" max="48" step="1"></label><label>圆角<input name="galCoverFrameCorner" type="number" min="0" max="48" step="1"></label><label><input name="galCoverFrameEdge" type="checkbox">边缘光</label></div>
-        <div data-cover-move hidden><label>左右<input name="galCoverFrameX" type="number" min="-50" max="50" step="0.5"></label><label>上下<input name="galCoverFrameY" type="number" min="-50" max="50" step="0.5"></label><label>宽度<input name="galCoverFrameW" type="number" min="0" max="100" step="0.1"></label><label>高度<input name="galCoverFrameH" type="number" min="0" max="100" step="0.1"></label><button type="button" class="megulit-cm-link" data-cover-auto>恢复自动尺寸</button><small>拖动十字移动，拖动边角调整大小</small></div>
+        <input name="galCoverFramePlace" type="hidden"><div data-cover-move hidden><label>左右<input name="galCoverFrameX" type="number" min="-50" max="50" step="0.5"></label><label>上下<input name="galCoverFrameY" type="number" min="-50" max="50" step="0.5"></label><label>宽度<input name="galCoverFrameW" type="number" min="0" max="100" step="0.1"></label><label>高度<input name="galCoverFrameH" type="number" min="0" max="100" step="0.1"></label><button type="button" class="megulit-cm-link" data-cover-auto>恢复自动尺寸</button><small>拖动十字移动，拖动边角调整大小</small></div>
         <small data-cover-frame-state role="status" data-no-i18n></small>
       </div>
       <details><summary>局部模糊与原文字扫描范围</summary>
@@ -1271,7 +1275,7 @@
     const additional = { translationPrompt:'galTranslationPrompt',choiceFont:'galChoiceFont',choiceSelectedColor:'galChoiceSelectedColor',choiceUnselectedColor:'galChoiceUnselectedColor',
      textGradient:'galTextGradient',readTextGradient:'galReadTextGradient',textGradientTop:'galTextGradientTop',textGradientBottom:'galTextGradientBottom',readTextGradientTop:'galReadTextGradientTop',
      readTextGradientBottom:'galReadTextGradientBottom',textGradientStart:'galTextGradientStart',readTextGradientStart:'galReadTextGradientStart',typewriter:'galTypewriter',
-     coverFrame:'galCoverFrame',coverFrameLook:'galCoverFrameLook',coverFrameBlur:'galCoverFrameBlur',coverFrameDim:'galCoverFrameDim',coverFrameTint:'galCoverFrameTint',coverFrameAlpha:'galCoverFrameAlpha',coverFrameFrost:'galCoverFrameFrost',coverFrameCorner:'galCoverFrameCorner',coverFrameEdge:'galCoverFrameEdge',coverFrameX:'galCoverFrameX',coverFrameY:'galCoverFrameY',coverFrameW:'galCoverFrameW',coverFrameH:'galCoverFrameH',
+     coverFrame:'galCoverFrame',coverFrameLook:'galCoverFrameLook',coverFrameBlur:'galCoverFrameBlur',coverFrameDim:'galCoverFrameDim',coverFrameTint:'galCoverFrameTint',coverFrameAlpha:'galCoverFrameAlpha',coverFrameFrost:'galCoverFrameFrost',coverFrameCorner:'galCoverFrameCorner',coverFrameEdge:'galCoverFrameEdge',coverFrameX:'galCoverFrameX',coverFrameY:'galCoverFrameY',coverFrameW:'galCoverFrameW',coverFrameH:'galCoverFrameH',coverFramePlace:'galCoverFramePlace',
      typewriterSpeed:'galTypewriterSpeed', rubyFade:'galRubyFade', japaneseFont:'galJapaneseFont', chineseFont:'galChineseFont', rubyFont:'galRubyFont', japaneseOutline:'galJapaneseOutline',
      chineseOutline:'galChineseOutline', japaneseOutlineColor:'galJapaneseOutlineColor', chineseOutlineColor:'galChineseOutlineColor', japaneseOutlineWidth:'galJapaneseOutlineWidth',
      rubyOutline:'galRubyOutline', rubyOutlineColor:'galRubyOutlineColor', rubyOutlineWidth:'galRubyOutlineWidth', chineseOutlineWidth:'galChineseOutlineWidth',

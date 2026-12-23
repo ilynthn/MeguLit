@@ -12,7 +12,7 @@ module.exports={
     translation keeps off them (page.engineRowsFit) and the readings take the room between them (draw.placedRubyFit), as on the
     KiriKiri layer. Without them a two-row line had the reader's own row pitch and was pushed up out of the window (Tokyo Pandora Gate
     (东京潘多拉之门): 56.78 px rows against the game's 40). The options drawn in place hand their clicks to the game's hidden ones
-    (input.choicesToGame) */
+    (input.choicesToGame), and are drawn at the size the page says (draw.rpgmUiSize) */
  uncalibrated:{source:{textPath:true,ocrDialogue:false},page:{engineRows:true,engineRowsFit:true},input:{choicesToGame:true},
-  draw:{roles:true,webChoiceHide:true,webNameHide:true,rpgmMessageOnly:true,placedRubyFit:true}},
+  draw:{roles:true,webChoiceHide:true,webNameHide:true,rpgmMessageOnly:true,rpgmUiSize:true,placedRubyFit:true}},
 };
