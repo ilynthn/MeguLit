@@ -97,13 +97,13 @@ test('the Nitroplus fixture is valid UTF-8',()=>{
    from a fixed cell width, which a proportional font does not use. */
 test('one glyph per pen position even when the second byte is a peek into the next glyph',()=>{
  const {receive}=require('../core/nitroplus-draw.cjs');
- for(const [scriptCodepage,raw,want] of [[932,'4182b18282a0','Aｱあ'],[936,'41d6d6d0','A中'],[932,'410082a0','Aあ']]){
+ for(const [scriptCodepage,acp,raw,want] of [[932,932,'4182b18282a0','Aｱあ'],[936,936,'41d6d6d0','A中'],[932,932,'410082a0','Aあ']]){
   const shown=[],events=[];
   const h={sourceHideWanted:()=>1,gamePid:()=>1,scriptCodepage,now:()=>1,
    profile:{engine:'nitroplus',draw:{engineTable:{engine:'nitroplus',canvas:[800,600],surface:[722,488],textBox:[60,56,672,480,24,36,0,12]}}},
    originalText:{kind:'patch',drawLine:text=>text===want?text:null},resolveSource(){},originalTextFor(){},
    emitSource:text=>shown.push(text),charRects(){},emit:m=>events.push(m)};
-  receive(h,'ToMe_DRAWRUN engine=nitroplus run=1 site=345cf role=line win=1 n='+raw.length/4+' x0=0 y0=12 x1=21 y1=12 hid=1 raw='+raw);
+  receive(h,'ToMe_DRAWRUN engine=nitroplus run=1 site=345cf role=line win=1 n='+raw.length/4+' x0=0 y0=12 x1=21 y1=12 hid=1 acp='+acp+' raw='+raw);
   assert.deepEqual(shown,[want]);
   assert.equal(events.at(-1).x1,81,'the last glyph starts where the pen last stood');
  }
@@ -146,4 +146,33 @@ test('hidden native history stays on screen when the placement is switched off w
  assert.deepEqual(extras().items.map(i=>i.text),['文字']);
  p.configure({},{...state,bound:false});
  assert.deepEqual(extras().items,[],'nothing is given again without a bound window');
+});
+
+/* 2026-12-23, review of the fix above: system.dll steps with _ismbblead, so the code page of the game process decides whether
+   two half-width kana are one pen position (936, a Chinese Windows without a Japanese locale) or two (932). Dropping every
+   second byte lost a character in 27 of the 130 lines recorded in 936, and those lines never reached the reader. Both
+   recordings are of the same scene; the first line of the game holds ｾｾ.
+   One 932 line also ends in a hanging 』 whose pen stands at 680 in a box 672 wide: it was refused as outside the box. */
+const recorded=JSON.parse(read('validation/fixtures/nitroplus-code-pages.json'));
+const replay=(line,want)=>{
+ const {receive}=require('../core/nitroplus-draw.cjs'),shown=[],placed=[];
+ receive({sourceHideWanted:()=>1,gamePid:()=>1,scriptCodepage:932,now:()=>1,trace(){},
+  profile:Profiles.profileFor({exeSha256:SAYA,exe:'saya.exe'}),
+  originalText:{kind:'patch',drawLine:text=>text.trim()===want?want:null,drawHistory:text=>text.trim()===want?want:null},
+  resolveSource(){},originalTextFor(){},emit(){},notify(){},charRects(){},
+  emitSource:text=>shown.push(text),glyphExtra:m=>{if(m.state==='placed'){shown.push(m.text);placed.push(m);}}},line);
+ return {shown,placed};
+};
+for(const [name,acp,report] of [['936',936,true],['936, recorded before the hook reported the code page',936,false],['932',932,true]])
+ test('every recorded line reaches the reader with its half-width characters: '+name,()=>{
+  const rows=recorded[acp].filter(r=>r.text);
+  assert.equal(rows.length,acp===936?130:13);
+  const lost=rows.filter(r=>replay(report?r.line.replace(' raw=',` acp=${acp} raw=`):r.line,r.text).shown[0]!==r.text);
+  assert.deepEqual(lost.map(r=>r.text),[],lost.length+' of '+rows.length+' lines lost');
+ });
+
+test('a line that ends in two half-width kana on one position keeps the cell width of the game',()=>{
+ // あｾｾ in 936 on the backlog page: two positions 24 px apart, the last one covers both kana
+ const {placed}=replay('ToMe_DRAWRUN engine=nitroplus run=1 site=347c0 role=log win=1 n=2 x0=0 y0=12 x1=24 y1=12 hid=1 acp=936 raw=82a0bebe','あｾｾ');
+ assert.deepEqual(placed[0].rects.map(r=>[r[0],r[2]]),[[37,24],[61,12],[73,12]]);
 });

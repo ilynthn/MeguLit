@@ -3,18 +3,25 @@
 // Nitroplus system.dll draws into a window-local bitmap. Its paragraphs
 // arrive as runs, split both at wraps and at pauses in the typewriter.
 const {formatChars} = require('./text-paths.cjs');
-const RUN = /^ToMe_DRAWRUN engine=nitroplus run=(\d{1,10}) site=([a-f0-9]{1,8}) role=(line|log|-) win=([a-f0-9]{1,8}) n=(\d{1,2}) x0=(\d{1,4}) y0=(\d{1,4}) x1=(\d{1,4}) y1=(\d{1,4})( hid=1)? raw=([a-f0-9]{4,320})$/;
+const RUN = /^ToMe_DRAWRUN engine=nitroplus run=(\d{1,10}) site=([a-f0-9]{1,8}) role=(line|log|-) win=([a-f0-9]{1,8}) n=(\d{1,2}) x0=(\d{1,4}) y0=(\d{1,4}) x1=(\d{1,4}) y1=(\d{1,4})( hid=1)?(?: acp=(\d{1,5}))? raw=([a-f0-9]{4,320})$/;
 const sjis = new TextDecoder('shift_jis'), gbk = new TextDecoder('gbk');
-function decode(raw, cp) {
- // One pen position is one character. The hook samples two bytes at
- // that address, so a narrow glyph can include the next glyph's lead.
- const bytes = Buffer.from(raw,'hex').filter((b,i,rawBytes)=>{
-  if (!b || !(i&1)) return !!b;
-  const lead=rawBytes[i-1];
-  return cp===936 ? lead>=0x81 && lead<=0xfe :
-   (lead>=0x81 && lead<=0x9f) || (lead>=0xe0 && lead<=0xfc);
- });
- return (cp === 936 ? gbk : sjis).decode(bytes);
+// system.dll steps with the C runtime's _ismbblead, so the ANSI code page of
+// the game process decides how many bytes one pen position covers. In 936 every
+// byte from 81 is a lead byte and two half-width kana share one position. In 932
+// they are not, one kana is one position, and the second byte the hook copied
+// already belongs to the next glyph.
+const lead = (byte,acp) => acp===932 ? (byte>=0x81 && byte<=0x9f) || (byte>=0xe0 && byte<=0xfc) :
+ [936,949,950].includes(acp) && byte>=0x81 && byte<=0xfe;
+// tail = how many characters the last pen position covers
+function decode(raw, cp, acp) {
+ const bytes = Buffer.from(raw,'hex'), pens = [];
+ for (let i=0;i<bytes.length;i+=2) {
+  // Runs recorded before the hook reported acp= were all read as pairs.
+  const pair=bytes[i+1] && (!acp || lead(bytes[i],acp));
+  pens.push(bytes.subarray(i,i+(pair?2:1)));
+ }
+ const text=b=>(cp === 936 ? gbk : sjis).decode(b);
+ return {text:text(Buffer.concat(pens)),tail:Math.max(1,text(pens.at(-1)).length)};
 }
 
 function grid(profile,log=false) {
@@ -51,8 +58,8 @@ function boxes(shown, part, g) {
   for (const run of part.runs) {
    let x=run.x;
    // The pen can use a proportional font. Its last origin is measured,
-   // not the right edge of the last glyph.
-   const span=width(run.text.slice(0,-1),g.size);
+   // not the right edge of the last glyph (two half-width ones in 936).
+   const span=width(run.text.slice(0,-run.tail),g.size);
    const scale=span && run.end>x ? (run.end-x)/span : 1;
    for (const ch of run.text) {
     const w=advance(ch,g.size)*scale;
@@ -191,8 +198,10 @@ function receive(h, line, replay=false) {
  const m = RUN.exec(line), g = grid(h.profile,m?.[3]==='log');
  if (!g || !m) return;
  const seq=+m[1], win=m[4], count=+m[5], x=+m[6], y=+m[7], end=+m[8];
- if (!seq || seq>0x7fffffff || !count || count>80 || m[11].length!==4*count) return;
- if (m[3]!=='-' && (end<x || end>g.w || y!==+m[9] || y<g.firstY || (y-g.firstY)%g.step || y+g.size>g.h)) {
+ if (!seq || seq>0x7fffffff || !count || count>80 || m[12].length!==4*count) return;
+ // A closing bracket hangs past the edge. With a proportional font the pen
+ // can already stand beyond the box when it does, by less than one cell.
+ if (m[3]!=='-' && (end<x || end>=g.w+g.size || y!==+m[9] || y<g.firstY || (y-g.firstY)%g.step || y+g.size>g.h)) {
   if (m[10]) {
    h.nitroplusRejected=(h.nitroplusRejected||0)+1;
    h.trace?.('nitroplus geometry rejected='+h.nitroplusRejected+' run='+seq+' x='+x+'..'+end+' y='+y+'..'+m[9]);
@@ -211,7 +220,7 @@ function receive(h, line, replay=false) {
   else if(m[2]===g.choiceSite)cancelTurns(state);
   else if(m[3]==='line'&&skipPage(h,state,g,line,x,y,seq))return;
  }
- const text=decode(m[11],h.scriptCodepage);
+ const {text,tail}=decode(m[12],h.scriptCodepage,+m[11]);
  if(m[3]==='-'){
   if(m[2]===g.choiceSite){
    clear(h,state,g);
@@ -222,13 +231,13 @@ function receive(h, line, replay=false) {
  }
  if(m[3]==='log'){
   state.seq=seq;
-  backlog(h,state,g,{text,x,y,end});
+  backlog(h,state,g,{text,x,y,end,tail});
   return;
  }
  if (!text.trim() || !m[10]) return;
  state.win=win;
  if(state.buttons){h.clearChoices('Nitroplus dialogue');state.buttons=null;}
- const last=state.pending, run={text,x,y,end};
+ const last=state.pending, run={text,x,y,end,tail};
  // A pause can fall on a complete shorter script line. Keep its row id
  // while the following glyphs still extend a literal script prefix.
  const next=last && state.seq+1===seq && last.text.length<512 &&
