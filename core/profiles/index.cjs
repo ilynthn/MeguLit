@@ -208,9 +208,9 @@ function profileFor(input={}){input=input||{};const hit=findGame(input);const ga
     engine with no block, and a running program whose engine nobody knows (input.exe), get that part alone. */
  const advice=!game&&!seedVersion&&!relayDiff&&(eng||input.exe)?[require('./uncalibrated.cjs'),eng?.uncalibrated].filter(part=>plain(part)&&Object.keys(part).length):[];
  if(advice.length){for(const part of advice)s=merge(s,clone(part));layers.push('engine-uncalibrated');}
-  /* what holds only while the engine's own text layout hides the dialogue (hide.preflight, drawsHidden, glyphTrial): a build whose layout
-     was not found is measured and calibrated like any other game. input.layoutReady: the engine that said it found it (HookNative layoutNotNeeded) */
-  if(advice.length&&eng?.uncalibratedReady&&input.layoutReady===engine){s=merge(s,clone(eng.uncalibratedReady));layers.push('engine-uncalibrated-ready');}
+ /* what holds only while the engine's own text layout hides the dialogue (hide.preflight, drawsHidden, glyphTrial): a build whose layout
+  was not found is measured and calibrated like any other game. input.layoutReady: the engine that said it found it (HookNative engineLayoutReady) */
+ if(advice.length&&eng?.uncalibratedReady&&input.layoutReady===engine){s=merge(s,clone(eng.uncalibratedReady));layers.push('engine-uncalibrated-ready');}
  const family=eng?.families?.find(f=>f.matches(game?.key,exeName(input.exe)));
  if(family){s=merge(s,clone(family.settings));layers.push('engine-'+family.id);}
  // A Unity library entry can have a more specific scenario engine.

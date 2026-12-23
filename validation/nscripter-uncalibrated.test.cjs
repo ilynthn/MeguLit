@@ -56,7 +56,7 @@ test('上一版没验证过的自动校准记录：隐藏方式和没有记录�
  const plain=Profiles.profileFor({engine:'nscripter',exe:EXE});
  for(const read of [false,true]){
   const p=Profiles.profileFor(withRecord(old(read)));
-  assert.match(p.layers,/engine-uncalibrated\+auto$/);
+  assert.match(p.layers,read?/engine-uncalibrated$/:/engine-uncalibrated\+auto$/,'an automatic read verdict is a diagnosis, no layer');
   assert.equal(wire(p),wire(plain));assert.match(wire(p),/ nscripterRoles=3 nscripterHide=1 nscripterPlaced=1/);
   for(const k of ['preflight','drawsHidden','glyphTrial','awayWithoutLine'])assert.equal(p.hide[k],plain.hide[k],k);
   assert.deepEqual(HookNative.prototype.bridgeProfile.call({profile:p}),HookNative.prototype.bridgeProfile.call({profile:plain}),'the bridge reads and hides the same stream');
