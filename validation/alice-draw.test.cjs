@@ -427,3 +427,43 @@ test('System 3.x without a scenario that can be read gives up, and the text stre
  p.feed(drawn({id:1},'0000aaaa',16,400,'あい').line);p.feed(drawn({id:3},'0000aaaa',16,400,'あい').line);assert.equal(none,1);
 });
 
+
+/* 2026-12-23 ランス03（兰斯03）, the second line of the prologue, 1024×768: the reader stood 29 px above the game's rows, over the name
+   plate, and its characters 27 px apart against the game's 25: only the first character's place was the game's, and a two-row line in
+   a low message box was pushed up to leave room under it. The boxes below are the engine's own records of that line. */
+test('a two-row line stands on the game\'s own characters, in System4 and System 3.x alike',{timeout:90000},async t=>{
+ let chromium=null;try{({chromium}=require('./helpers/playwright.cjs'));}catch{return t.skip('playwright-core unavailable');}
+ const {OverlayPlacement}=require('../core/overlay-placement.cjs'),root=path.join(__dirname,'..');
+ const ROWS=['「……リア様。駄目です、','城内はもう、ヘルマン兵で……」'],LINE=ROWS.join('');
+ const rects=[...ROWS[0]].map((c,i)=>[27+i*25,630,26,36]).concat([...ROWS[1]].map((c,i)=>[52+i*25,671,26,36]));
+ const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
+ t.after(()=>browser.close());
+ for(const engine of ['system4','system3']){
+  const profile=Profiles.profileFor({engine}),sent=[];
+  const placement=new OverlayPlacement({send:m=>sent.push(m)});
+  placement.profile=profile;placement.configure({},{bound:true,clientWidth:1024,clientHeight:768});
+  placement.hook({type:'hookCharRects',engine:'alicesoft',line:2,hidden:true,sw:1024,sh:768,viewport:[0,0,0,0],rects,text:ROWS.join('\n')});
+  const page=await browser.newPage({viewport:{width:1024,height:768}});
+  await page.route('http://reader.test/**',route=>{const asset=path.join(root,'web',new URL(route.request().url()).pathname);return fs.existsSync(asset)?route.fulfill({path:asset}):route.fulfill({status:404});});
+  await page.addInitScript(()=>{let handler;window.__TAURI_INTERNALS__={transformCallback(fn){handler=fn;return 1;},async invoke(cmd,args){if(args?.event==='reader-event'){const l=handler;window.readerEvent=m=>l({payload:m});}
+   switch(args?.request?.action){case 'home':return {preferences:{language:'zh',themeMode:'dark'},games:[]};case 'reader_bootstrap':return {engines:[],native:{}};case 'reader_message':return {replies:[]};default:return {};}}};});
+  await require('./helpers/edge-page-ready.cjs').openAppPage(page,'reader','http://reader.test/reader/index.html');
+  const boxes=await page.evaluate(async({LINE,profile,sent})=>{const b=window.__megulitChinese,send=window.readerEvent;
+   b.localTokenize=async text=>[...text].map(c=>({surface:c,reading:'',pos:'名詞',source:'SudachiDict Full'}));
+   window.__megulitMode.set('translation');send({bound:true});send({gameProfile:profile});
+   b.galLayout({clientX:0,clientY:0,clientWidth:1024,clientHeight:768,readerX:20,readerY:570,readerWidth:980,readerHeight:180});
+   b.galStatus?.({bound:true,interfaceMode:'translation',dialogVisible:true,hookActive:true});
+   b.applyGalPreferences({furigana:true,japaneseSize:27,typewriterSpeed:0},{persist:false});
+   b.textPlaceMode({on:true,game:'1'});
+   send({hookActive:true,hookSource:LINE,hookSequence:2,hookSourceOrigin:'web',hookSourceEngine:'alicesoft',hookSourceLine:2});
+   await new Promise(r=>setTimeout(r,300));
+   for(const m of sent)send(m);
+   await new Promise(r=>setTimeout(r,1200));
+   return [...document.querySelectorAll('.megulit-hook-reader .sentence-text:not(.megulit-old-line) .char-token')].map(n=>{const r=n.getBoundingClientRect();return [n.textContent,r.left+r.width/2,r.top+r.height/2];});
+  },{LINE,profile,sent:sent.filter(m=>/^textPlace/.test(m.type))});
+  await page.close();
+  assert.equal(boxes.map(b=>b[0]).join(''),LINE,engine);
+  boxes.forEach(([c,x,y],i)=>{const [l,top,w,h]=rects[i];
+   assert.ok(Math.abs(x-(l+w/2))<=2&&Math.abs(y-(top+h/2))<=2,engine+' '+i+' '+c+' at '+x.toFixed(1)+','+y.toFixed(1)+', the game drew it at '+(l+w/2)+','+(top+h/2));});
+ }
+});
