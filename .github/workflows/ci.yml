@@ -1,18 +1,18 @@
 name: CI
 
 on:
-  # HANDOFF.md / HANDOFF-done.md are the claim board, pushed straight to main many times a day; no test reads them, and a
+  # HANDOFF.md / docs/HANDOFF-done.md are the claim board, pushed straight to main many times a day; no test reads them, and a
   # full run for each push kept the Windows runners queued (main runs waited about 84 minutes). Tag pushes ignore paths.
   push:
     branches: [main]
     tags: ['v*']
-    paths-ignore: [HANDOFF.md, HANDOFF-done.md]
+    paths-ignore: [HANDOFF.md, docs/HANDOFF-done.md]
   pull_request:
-    paths-ignore: [HANDOFF.md, HANDOFF-done.md]
+    paths-ignore: [HANDOFF.md, docs/HANDOFF-done.md]
   workflow_dispatch:
     inputs:
       full_build:
-        description: Also run the full Build.ps1 -Check (Rust release build, ~10 min)
+        description: Also run the full tools/Build.ps1 -Check (Rust release build, ~10 min)
         type: boolean
         default: false
 
@@ -513,7 +513,7 @@ jobs:
         run: ./tools/check-env.ps1
       - name: Build and test
         shell: pwsh
-        run: ./Build.ps1 -Check
+        run: ./tools/Build.ps1 -Check
       - uses: actions/upload-artifact@v4
         with:
           name: MeguLit-exe

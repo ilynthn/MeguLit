@@ -81,7 +81,7 @@ const SUITES = {
     'tools/wine-smoke/build-bridge.ps1',
     'native/macos/**',
     'core/macos-reading.cjs',
-    'preserved/app/reading-requirements.lock.txt',
+    'vendor/app/reading-requirements.lock.txt',
     'docs/macos-wine.md',
   ],
   // Anki, translation and secrets on native Node, and the Keychain vault.

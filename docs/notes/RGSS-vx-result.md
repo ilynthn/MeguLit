@@ -14,7 +14,7 @@
 2. VNR实际镜像Dangetsu/vnr d2b9bad6af9577f639ce47171d506c9fbf401984，License.txt GPL3；实际读Frameworks/Sakura/cpp/plugins/vnragent/engine/model/rgss.cc 494-730及attach实现，blob0dbf2fd257ab73200fad59a0655d297597469eff；也是UTF8 HookArgument、行拆分、名字启发、临时替换/恢复。vnrhook的match.cc忽略rgss3a不等于整个VNR无RGSS，实现位于vnragent。仅参考概念，不复制
 3. Textractor本机df5b830d1757a66aa162f8081e99d42c9bd50488，GPL3；实际读texthook/engine/match32.cc721-725：RGSS3归ignore；engine.cc8950-8989的VX/TRGSSX说明位于WolfRPG注释内，不能当可靠RGSS内部角色/坐标实现。match.cc为通用入口。没有可直接移植的可靠内部坐标代码，仅参考覆盖边界
 4. RPGMakerTrans实际仓库dreamsavior/rpgmakertrans 796aa941d14131093d92b389d2ce627e55f4e027，README声明GPL3；实际读rpgmakertrans/README.txt（XP/VX/Ace静态patch、UTF8与titlebar区别）和librpgmakertrans/workers/rbpatcher/rubyscripts/matcher.rb（blob27209aef9a034d144133c6c53b21089debf59284，事件页/common/troop与terms/name字段schema）。它是离线数据翻译，并未解决实际绘制窗口/坐标。仅参考数据来源，不复制
-5. 本仓库preserved/source/lunahoook-adapted/NativeImpl/LunaHook/LunaHook/resource/lunajspatch.js69-150及210-225：Utils.RPGMAKER_NAME触发JS Window_Message/Bitmap包装，是MV/MZ NW.js；不用于RGSS1-3 Ruby运行时，不能拿此脚本假接线
+5. 本仓库vendor/source/lunahoook-adapted/NativeImpl/LunaHook/LunaHook/resource/lunajspatch.js69-150及210-225：Utils.RPGMAKER_NAME触发JS Window_Message/Bitmap包装，是MV/MZ NW.js；不用于RGSS1-3 Ruby运行时，不能拿此脚本假接线
 
 ## 本机样本与当前接线
 

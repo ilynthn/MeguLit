@@ -5,7 +5,7 @@ const repo=path.join(__dirname,'..');
 /* 2026-12-04 (player, v1.4.27, ひぐらしのなく頃に奉 綿流し編: the game's line stayed under the reader's): the package had no Unity
    text plugin and Release.ps1 published it. The package check now refuses such a package. */
 test('Release.ps1 refuses a package without the Unity text plugin pack',{skip:process.platform!=='win32'},()=>{
- const release=fs.readFileSync(path.join(repo,'Release.ps1'),'utf8');
+ const release=fs.readFileSync(path.join(repo,'tools','Release.ps1'),'utf8');
  const made=release.indexOf('[IO.Compression.ZipFile]::Open($zipPath,\'Create\')'),checked=release.indexOf('Assert-ReleaseUnityTextPack $Root $zipPath'),hashed=release.indexOf('$hash=(Get-FileHash $zipPath');
  assert.ok(made>0&&checked>made&&hashed>checked,'the finished package is checked before it is hashed, packaged into the installer or published');
  const dir=fs.mkdtempSync(path.join(process.env.MEGULIT_TEST_TMP||os.tmpdir(),'megulit-release-unity-'));
