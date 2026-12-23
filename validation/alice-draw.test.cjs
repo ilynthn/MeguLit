@@ -466,7 +466,7 @@ test('a two-row line stands on the game\'s own characters, in System4 and System
   await page.addInitScript(()=>{let handler;window.__TAURI_INTERNALS__={transformCallback(fn){handler=fn;return 1;},async invoke(cmd,args){if(args?.event==='reader-event'){const l=handler;window.readerEvent=m=>l({payload:m});}
    switch(args?.request?.action){case 'home':return {preferences:{language:'zh',themeMode:'dark'},games:[]};case 'reader_bootstrap':return {engines:[],native:{}};case 'reader_message':return {replies:[]};default:return {};}}};});
   await require('./helpers/edge-page-ready.cjs').openAppPage(page,'reader','http://reader.test/reader/index.html');
-  const boxes=await page.evaluate(async({LINE,profile,sent})=>{const b=window.__megulitChinese,send=window.readerEvent;
+  const {boxes,zh}=await page.evaluate(async({LINE,profile,sent})=>{const b=window.__megulitChinese,send=window.readerEvent;
    b.localTokenize=async text=>[...text].map(c=>({surface:c,reading:'',pos:'名詞',source:'SudachiDict Full'}));
    window.__megulitMode.set('translation');send({bound:true});send({gameProfile:profile});
    b.galLayout({clientX:0,clientY:0,clientWidth:1024,clientHeight:768,readerX:20,readerY:570,readerWidth:980,readerHeight:180});
@@ -476,12 +476,17 @@ test('a two-row line stands on the game\'s own characters, in System4 and System
    send({hookActive:true,hookSource:LINE,hookSequence:2,hookSourceOrigin:'web',hookSourceEngine:'alicesoft',hookSourceLine:2});
    await new Promise(r=>setTimeout(r,300));
    for(const m of sent)send(m);
+   b.deliverBackfill(LINE,'“……莉娅大人。不行，城里已经被赫尔曼士兵……”','better',{source:'machine',target:'zh'});
    await new Promise(r=>setTimeout(r,1200));
-   return [...document.querySelectorAll('.megulit-hook-reader .sentence-text:not(.megulit-old-line) .char-token')].map(n=>{const r=n.getBoundingClientRect();return [n.textContent,r.left+r.width/2,r.top+r.height/2];});
+   const range=document.createRange();range.selectNodeContents(document.querySelector('.megulit-hook-reader .megulit-cn-output'));const zh=range.getBoundingClientRect();
+   return {zh:[zh.left,zh.top,zh.right,zh.bottom],
+    boxes:[...document.querySelectorAll('.megulit-hook-reader .sentence-text:not(.megulit-old-line) .char-token')].map(n=>{const r=n.getBoundingClientRect();return [n.textContent,r.left+r.width/2,r.top+r.height/2];})};
   },{LINE,profile,sent:sent.filter(m=>/^textPlace/.test(m.type))});
   await page.close();
   assert.equal(boxes.map(b=>b[0]).join(''),LINE,engine);
   boxes.forEach(([c,x,y],i)=>{const [l,top,w,h]=rects[i];
    assert.ok(Math.abs(x-(l+w/2))<=2&&Math.abs(y-(top+h/2))<=2,engine+' '+i+' '+c+' at '+x.toFixed(1)+','+y.toFixed(1)+', the game drew it at '+(l+w/2)+','+(top+h/2));});
+  /* the message window reaches the window's edge: the row under the line is the translation's, not the picture right of the box */
+  assert.ok(zh[0]<60&&zh[2]<660&&zh[1]>=700&&zh[3]<=768,engine+': the translation stands at '+zh.map(Math.round));
  }
 });
