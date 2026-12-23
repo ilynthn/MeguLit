@@ -1,6 +1,6 @@
 # Nitroplus N2System：按引擎自己的文字块读取、定位和隐藏
 
-装甲悪鬼村正（装甲恶鬼村正）用 Nitroplus 的 N2System：剧本是 `nss.npa` 里的 nss 脚本，画面由引擎自己在内存里合成（软件合成后整帧送显）。正文不经过 Windows 的画字调用，村正的正文还是竖排，通用的字形钩子拿不到一个字的位置。
+装甲悪鬼村正（装甲恶鬼村正）和 CHAOS;HEAD（混沌之脑）用 Nitroplus 的 N2System：剧本是 `nss.npa` 里的 nss 脚本，画面由引擎自己在内存里合成（软件合成后整帧送显）。正文不经过 Windows 的画字调用，村正的正文还是竖排（CHAOS;HEAD 是横排），通用的字形钩子拿不到一个字的位置。
 
 相关代码：`native/megulithook/N2TextSig.h`（按结构找例程，纯字节）、`native/megulithook/N2Text.h`（运行时观察和隐藏）、`core/n2system-draw.cjs`（记录换算成屏幕位置）、`native/megulithook/selftest/n2text.cpp`（签名自测）、`n2text-run.cpp`（用模拟的引擎例程跑观察器本身：抖动、异常、线程、隐藏），`validation/n2system-draw.test.cjs`（记录回放）、`validation/text-place-vertical.test.cjs`（竖排画法）。
 
@@ -39,13 +39,31 @@ block 从「对象绘制例程里，对象带排版对象时转去的那一处�
 | 作品 | reveal | step | block | draw | dirty | clear | destroy | 记录步长 / 容量 |
 |---|---|---|---|---|---|---|---|---|
 | 装甲悪鬼村正（装甲恶鬼村正）1.0 | 0x87510 | 0x83930 | 0x54d50 | 0x15da0 | 0x8a8e0 | 0x87fd0 | 0x87400 | 0x54 / 0x800 |
+| 同上，体验版 2.0 | 0x86540 | 0x82a20 | 0x54630 | 0x15b60 | 0x89850 | 0x86f40 | 0x86430 | 0x54 / 0x800 |
+| CHAOS;HEAD（混沌之脑）Web 体验版 | 0x6f440 | 0x6beb0 | 0x44fb0 | 0x13200 | 0x72200 | 无 | 0x6f350 | 0x54 / 0x800 |
+
+体验版 2.0 的排版对象比 1.0 少一个字，后面的偏移都差 4；步进例程和写回想前的判断用了另一组寄存器，两种写法都认。
+
+### 2008 年一代
+
+CHAOS;HEAD 的引擎早一年，排版对象、记录和各张表的结构一样，偏移不同。`N2TextSig::Find` 找不到 reveal 时再按这一代的形状找（`Result.flat`），找全了才挂：
+
+| 不同处 | 2008 年一代 | 观察器怎么做 |
+|---|---|---|
+| reveal | 对象在 `eax` 里 | 单独的入口 `FlatRevealGate` |
+| 换页 | 没有单独的例程，写在 step 里：当前记录有换页标记（`PB`），或者排版对象要求清页（`[layout+ASK]` 不为负）时擦掉块图，再把要求改成 -1；换页标记只有不马上接着打字时才清零 | 不挂；进 step 和 reveal 时比较这两个标志，变了就报 `clear` |
+| 文字块的绘制 | 没有，和图片一样走对象绘制例程（cdecl），由它调 `[object+BLIT]` | 挂对象绘制例程，只有上报过的块才换指针，其余对象原样通过 |
+| 竖排 | 没有这个标志 | `v` 固定为 0 |
+| 屏幕 | 800×600，从 dirty 例程末尾读出 | 同 1.0 |
+
+CHAOS;HEAD 2008 年零售版的主程序带壳，静态对不上；签名在运行时扫描已经解开的内存，能否命中待实测。
 
 ## 上报的记录
 
 观察器只报引擎里的事实，不做解释（`ToMe_DRAWRUN engine=n2system …`，每条不超过 490 字节）：
 
 ```
-on: reveal=<rva> step=<rva> draw=<rva> clear=<rva> destroy=<rva>          例程已找到并挂上（draw 是文字块的绘制例程）
+on: reveal=<rva> step=<rva> draw=<rva> clear=<rva> destroy=<rva>          例程已找到并挂上（draw 是文字块的绘制例程；2008 年一代 clear=0）
 off: <原因>                                                     这个版本不认识，不挂
 xf id=<块> v=<0|1> a=<0|1> log=<0|1> talk=<0|1> run=<0|1> img=<宽>x<高> pos=<x>,<y> scr=<宽>x<高> q=<四角 8 个数>
 par id=<块> line=<段号> at=<k> n=<字数> hid=<0|1> cells=<x>,<y>,<宽>,<高>;… raw=<每字 6 位十六进制>
