@@ -177,7 +177,7 @@ test('KiriKiri %n; codes are removed and doubled lines kept once',()=>{
 
 // E297: release notes are bilingual collapsible blocks; the update card still shows the reader's language.
 test('release body uses language blocks; update card reads them',()=>{
- const rel=fs.readFileSync(path.join(root,'Release.ps1'),'utf8');
+ const rel=fs.readFileSync(path.join(root,'tools','Release.ps1'),'utf8');
  const publish=fs.readFileSync(path.join(root,'tools/publish-signed-release.ps1'),'utf8');
  assert.match(rel,/function LangBlocks/);assert.match(rel,/Publish-SignedRelease/);
  assert.match(publish,/v\$Label Hotfix[\s\S]*?\(LangBlocks \$Zh \$En \$false\)/);

@@ -79,7 +79,7 @@ CMVS 本机版本同样确认字形、度量与节点缓存会绕过旧点；双
 | `native/megulithook`（MeguLitHook32，LunaHook 改） | 字符串钩子 + LunaHook 内嵌（Siglus / BGI / YU-RIS / Pal / MAGES 等写回字符串，游戏自己画）；ctx2 报流角色 1 台词 / 2 名字 / 3 其他（`native/EmbedTextPolicy.cs`）；ISLAND（ToMeIslandDraw.h）、STEINS;GATE（MeguLitSg.cpp）、Euphoria HD 474 是按 exe 精确匹配的画字钩子 | 外（流）/ 内（三个精确匹配） |
 | `native/fontprobe`、`native/gpuhide` | ① GDI 字形点、层 4 假 GPU 字形四边形，给不走以上路径的引擎找位置和隐藏 | 外（API） |
 | `native/runtimedump` | 运行中读出解密后的剧本、语音、CG（KiriKiri TVPCreateStream 等），给离线配对和差分制作 | 内（文件，不是画字） |
-| `preserved/source/lunahoook-adapted` | LunaHook 原始源码（含 `lunajspatch.js`：NW.js 游戏的 V8 注入，RPG Maker MV 的 Window_Message / drawText 包装、Tyrano） | 参考 |
+| `vendor/source/lunahoook-adapted` | LunaHook 原始源码（含 `lunajspatch.js`：NW.js 游戏的 V8 注入，RPG Maker MV 的 Window_Message / drawText 包装、Tyrano） | 参考 |
 
 ## 矩阵
 

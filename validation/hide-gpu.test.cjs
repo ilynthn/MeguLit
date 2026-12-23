@@ -63,7 +63,7 @@ test('built, self-tested and shipped like every native binary',()=>{
  const nb=JSON.parse(read('native/native-builds.json')).find(e=>e.name==='gpuhide');
  assert.ok(nb,'native-builds.json entry');assert.deepStrictEqual(nb.outputs,['native/MeguLitGpu32.dll','native/MeguLitGpu64.dll']);
  assert.equal(nb.marker,'MeguLitGpu version=1');assert.equal(nb.ci,true);assert.deepStrictEqual(nb.selftests,['native/gpuhide/selftest/run.cmd']);
- const r=read('Release.ps1');assert.match(r,/'native\/MeguLitGpu32\.dll','native\/MeguLitGpu64\.dll'/);assert.match(r,/'native\/MeguLitGpu64\.dll','MeguLitGpu version=1'/);
+ const r=read('tools/Release.ps1');assert.match(r,/'native\/MeguLitGpu32\.dll','native\/MeguLitGpu64\.dll'/);assert.match(r,/'native\/MeguLitGpu64\.dll','MeguLitGpu version=1'/);
  const h=read('native/gpuhide/selftest/host.cpp');
  for(const m of ['d3d9-up','d3d9-vb','d3d9-ivb','d3d9-decl','d3d11','gl','gl-ff','gdi'])assert.ok(read('native/gpuhide/selftest/run.cmd').includes(m),'self-test mode '+m);
  assert.match(h,/dialogue glyphs %s \(%d\/8 white\), name kept \(%d\/3\), scene and box frame kept/,'pixels: line gone, name and scene kept');

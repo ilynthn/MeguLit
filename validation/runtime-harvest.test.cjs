@@ -205,7 +205,7 @@ test('native reader: read-only by construction (no write, allocate, thread or su
  const src=fs.readFileSync(path.join(__dirname,'..','native','RuntimeHarvest.cs'),'utf8');
  assert.match(src,/READ_ONLY_RIGHTS=0x0400\|0x0010\|0x00100000/);assert.equal((src.match(/OpenProcess\(/g)||[]).length,2,'declared once, called once');
  for(const bad of ['WriteProcessMemory','VirtualAllocEx','CreateRemoteThread','SuspendThread','NtSuspendProcess','VirtualProtectEx','DebugActiveProcess'])assert.ok(!src.includes(bad),bad);
- const build=fs.readFileSync(path.join(__dirname,'..','Build.ps1'),'utf8'),rel=fs.readFileSync(path.join(__dirname,'..','Release.ps1'),'utf8');
+ const build=fs.readFileSync(path.join(__dirname,'..','tools','Build.ps1'),'utf8'),rel=fs.readFileSync(path.join(__dirname,'..','tools','Release.ps1'),'utf8');
  assert.match(build,/'RuntimeHarvest\.exe','\/platform:x64','RuntimeHarvest\.cs'/);assert.match(rel,/'native\/RuntimeHarvest\.exe'/);
 });
 test('native reader: a live stand-in process — keys, index and script layout found; nothing of its text in the result',{skip:process.platform!=='win32'||!fs.existsSync(NATIVE)?'needs Windows and native/RuntimeHarvest.exe':false,timeout:120000},async()=>{

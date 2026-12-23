@@ -51,6 +51,13 @@ export function mountFirstPlayer({host,id,api,locale,esc,isCurrent=()=>true,plac
     key=locale==='ja'?'単語カード外のゲーム領域に元のホイール入力を渡す':'Pass original wheel input to the game outside the lookup card';
     if(typeof value==='boolean')value=locale==='ja'?(value?'オン':'オフ'):(value?'On':'Off');
    }
+   /* 2026-12-22 the uncalibrated web-engine layer (core/profiles/engines/tyrano.cjs, rpgmaker.cjs): the same names as profile-summary.js */
+   if(key==='source.textPath'||key==='draw.rpgmMessageOnly'||key==='input.choicesToGame'){
+    key=({'source.textPath':locale==='ja'?'Web 系エンジンのゲームは台詞をページ自体から読む':'Web-engine games: read dialogue from the game page itself',
+     'draw.rpgmMessageOnly':locale==='ja'?'RPG ツクールは本文・名前・選択肢だけを読み、ほかのウィンドウはゲームのまま':'RPG Maker: read only the message, name and choices; other windows stay the game\'s own',
+     'input.choicesToGame':locale==='ja'?'その場に描いた選択肢のクリックをゲーム自身の選択肢に渡す':'Clicks on options drawn in place go to the game\'s own options'})[key];
+    if(typeof value==='boolean')value=locale==='ja'?(value?'オン':'オフ'):(value?'On':'Off');
+   }
    if(key==='diagnostics.gpuDrawProbe')key=locale==='ja'?'GPU 描画プローブ':'GPU draw probe';
    if(key==='hide.glyphTrial')key=locale==='ja'?'原文を一行残して Windows のグリフ非表示を試す':'Try Windows glyph hiding on one original line first';
    if(key==='source.historyAfterLive')key=locale==='ja'?'同じクリックで台詞を受け取った後もテキストストリームの履歴行を送る':'Send a text stream\'s history line after a live line of the same click';

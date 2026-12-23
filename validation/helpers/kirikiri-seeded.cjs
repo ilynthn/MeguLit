@@ -11,6 +11,13 @@ function seededFor(engine,input={}){
  try{return Profiles.profileFor({engine,...input});}finally{if(advice!==undefined)file.uncalibrated=advice;}
 }
 const seeded=(input={})=>seededFor('kirikiri',input);
+/* any engine, named as the library names it (input.engine); an engine with no file builds the profile as it is */
+function seededInput(input={}){const id=Profiles.engineId(input.engine);return id&&Profiles.loadEngine(id)?seededFor(id,input):Profiles.profileFor(input);}
+/* for one test: every profile of this engine is built as for a game a seed knows, also where the code under test builds it itself */
+function asSeeded(t,name){
+ const file=Profiles.loadEngine(Profiles.engineId(name));if(!file||!('uncalibrated' in file))return;
+ const advice=file.uncalibrated;delete file.uncalibrated;t.after(()=>{file.uncalibrated=advice;});
+}
 /* a hook that would learn its engine from the first KiriKiri page record (core/hook-native.cjs learnEngine) */
 function seedHook(hook){hook.setProfile(seeded(hook.profileInput||{}));return hook;}
-module.exports={seeded,seededFor,seedHook};
+module.exports={seeded,seededFor,seededInput,asSeeded,seedHook};
