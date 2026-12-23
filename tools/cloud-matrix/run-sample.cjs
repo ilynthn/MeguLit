@@ -80,7 +80,8 @@ function fetchSample() {
   return file;
 }
 const seven = 'C:\\Program Files\\7-Zip\\7z.exe';
-const extract = (file, to) => { const r = cp.spawnSync(seven, ['x', '-y', '-bso0', '-bsp0', ...(S.utf8 ? [] : ['-mcp=932']), '-o' + to, file], { encoding: 'utf8', windowsHide: true }); log('7z', r.status, (r.stderr || '').slice(0, 400)); return r.status === 0 || r.status === 1; };
+const extract = (file, to) => { const head = Buffer.alloc(2), d = fs.openSync(file, 'r'); fs.readSync(d, head, 0, 2, 0); fs.closeSync(d); const zip = head.toString() === 'PK'; // only a zip has names in a code page
+  const r = cp.spawnSync(seven, ['x', '-y', '-bso0', '-bsp0', ...(zip ? ['-mcp=932'] : []), '-o' + to, file], { encoding: 'utf8', windowsHide: true }); log('7z', r.status, (r.stderr || '').slice(0, 400)); return r.status === 0 || r.status === 1; };
 function walk(d, out = [], depth = 0) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) { if (depth < 8) walk(f, out, depth + 1); } else out.push({ f, size: fs.statSync(f).size, depth }); } return out; }
 const wild = p => new RegExp('^' + p.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$', 'i');
 // not fs.cpSync: Node 22 crashes in it on Japanese paths
