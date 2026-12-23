@@ -477,6 +477,12 @@ module.exports={
      backlog never hold the original (native/megulithook/YurisMessage.h, control file '#cfg ... yurisMessage=1', stream
      EmbedYURISMessage; docs/engine-yuris-embed.md); false = the kernel: the register streams (YU-RIS6 / EmbedYURIS6) as before */
   yurisMessage:false,
+  /* 2026-12-23 (a YU-RIS game nobody calibrated: euphoria's line stood 25-30 px right of the game's, 女装山脈 likewise) with
+     draw.yurisMessage, the glyph loop also reports where it puts each character it draws blank: the layer's origin on the canvas
+     + the pen inside the layer (native/megulithook/YurisBody.h, control file '... yurisBody=1' and the table's cg / cgX / cgY /
+     canvas, read from the game's own ysbin by core/yuris-draw.cjs). The reader draws the line at those places from the first
+     line; false = the kernel: the line is placed by calibration or the glyph search */
+  yurisBody:false,
   // ERIS picture name plate and SET button labels each need a known version layout.
   yurisName:false,yurisChoice:false,
   // ERIS log layers only, with the version's canvas, layer and label table. Does not grant dialogue write-back.

@@ -165,6 +165,7 @@ const settingNames = {
  'draw.webChoiceHide':'网页引擎原位显示选项',
  'draw.webUiHide':'网页引擎名字和选项一起隐藏',
  'draw.yurisMessage':'YU-RIS 在一句结束的指令处写回正文',
+ 'draw.yurisBody':'YU-RIS 正文按引擎画每个字的位置原位显示',
  'draw.yurisName':'YU-RIS 名字按名字牌位置显示',
  'draw.yurisChoice':'YU-RIS 选项按按钮文字位置显示',
  'draw.yuzuTextTitles':'Switch 原位显示正文的游戏 ID',

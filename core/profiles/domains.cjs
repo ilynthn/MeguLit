@@ -170,6 +170,7 @@ const DOMAINS={
  'draw.webChoiceHide':{bool:true},
  'draw.rpgmBacklog':{bool:true},
  'draw.yurisMessage':{bool:true,layer:'version'},
+ 'draw.yurisBody':{bool:true},
  'draw.yurisName':{bool:true,layer:'version'},
  'draw.yurisChoice':{bool:true,layer:'version'},
  'draw.yurisBacklog':{bool:true,layer:'version'},

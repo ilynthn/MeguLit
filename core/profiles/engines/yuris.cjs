@@ -34,6 +34,11 @@ module.exports={
    &&Number.isInteger(t.nameSize)&&t.nameSize>=8&&t.nameSize<=200&&Array.isArray(t.nameAt)&&t.nameAt.length===2
    &&t.nameAt.every((n,i)=>Number.isInteger(n)&&n>=0&&n<t.canvas[i]);
  },
+ /* draw.yurisBody: the build's CG instruction and its X / Y arguments, with the canvas (core/yuris-draw.cjs reads them from the game) */
+ bodyLayout(draw){
+  const t=draw?.engineTable,arg=n=>Number.isInteger(n)&&n>=0&&n<=255;
+  return canvas(t)&&arg(t.cg)&&arg(t.cgX)&&arg(t.cgY)&&t.cgX!==t.cgY;
+ },
  choiceLayout(draw){
   const t=draw?.engineTable;
   return canvas(t)&&label(t.choiceLayer,32)&&label(t.choiceTarget,24);
@@ -43,6 +48,14 @@ module.exports={
   if(!canvas(t)||!Number.isInteger(t.logCg)||t.logCg<0||t.logCg>255)return false;
   const labels=[t.logOpen,t.logClose,t.logDraw,t.logReady];
   return label(t.logLayer,24)&&labels.every(s=>label(s,48))&&new Set(labels.map(s=>s.toUpperCase())).size===4;
+ },
+ /* a game nobody calibrated (core/profiles/index.cjs engine-uncalibrated): the message is read and hidden at the script instruction
+    that ends it (draw.yurisMessage), from the instruction on, and every character goes where the glyph loop puts it
+    (draw.yurisBody). Nothing is shown first to be checked, and no line is passed back unchanged to try the font layer: the
+    engine itself draws the line blank. A build whose handlers or whose CG arguments are not found keeps the kernel's behaviour */
+ uncalibrated:{
+  draw:{yurisMessage:true,yurisBody:true},
+  hide:{preflight:false,drawsHidden:true,glyphTrial:false,awayWithoutLine:true},
  },
  settings:{
   source:{scriptSemantics:true},

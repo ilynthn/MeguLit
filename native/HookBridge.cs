@@ -764,6 +764,7 @@ static bool DialogueLike(string text){return text!=null&&text.Length<=600&&Syste
   // NScripterText.Show can hide even the short piece before the first click wait.
   // Only the explicitly enabled scenario stream has that guarantee.
   if(ProfileNscripterBody&&Selected==""&&c.name=="NScripter"&&c.embed&&c.role==1)return true;
+  if(ProfileYurisBody&&Selected==""&&c.name=="EmbedYURISMessage"&&c.embed)return true;
   return Regex.IsMatch(text,"[぀-ヿ]")&&(Regex.Matches(text,"[぀-ヿ一-鿿]").Count>=4||ProfileFirstGlyphSiblings&&Selected==""&&QuotedLine(text));
  }
  /* glyph dots (all): the remembered stream must stay selected from the first line on (caching engines), so a
@@ -2520,6 +2521,9 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
  static volatile int ProfileTrial=-1,ProfileUnconfirmed=2,ProfileClickMs=EngineBatchMs;static volatile bool ProfileSkipAside=true;
  static volatile bool ProfileArtemisQuoteSpans,ProfileArtemisIet,ProfileBgiQuoteSpans;static volatile string[] ProfileUnityPluginHides=new string[0];
  static volatile bool ProfileNscripterBody;
+ /* draw.yurisBody (core/yuris-draw.cjs): the engine hides its message from the script instruction on and reports where each character
+    goes, so the message stream is the dialogue from its first line, whatever that line looks like (euphoria opens with 「――…………。」) */
+ static volatile bool ProfileYurisBody;
  static volatile ArtemisIetPages ArtemisPages;
  /* page pieces the IET printer drew since its last source packet: 0 means the packet is the game's own UI (a dialog's question and buttons) */
  static int IetPagePieces;
@@ -2739,6 +2743,7 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
   RealLiveDialogue=d!=null&&d.TryGetValue("realliveDialogue",out av)&&UInt32.TryParse(Convert.ToString(av),out liveSite)?liveSite:0;
   ProfileKeepGameDialogue=d!=null&&d.TryGetValue("keepGameDialogue",out av)&&true.Equals(av);
   ProfileNscripterBody=d!=null&&d.TryGetValue("nscripterBody",out av)&&true.Equals(av);
+  ProfileYurisBody=d!=null&&d.TryGetValue("yurisBody",out av)&&true.Equals(av);
   ApplyGuestProfile(d);
   ProfileBgiQuoteSpans=d!=null&&d.TryGetValue("bgiQuoteSpans",out av)&&true.Equals(av);
   {var hides=new List<string>();var list=d!=null&&d.TryGetValue("unityPluginHides",out av)?av as System.Collections.IList:null;if(list!=null)foreach(object f in list){string n=Convert.ToString(f);if(n=="ngui"&&!hides.Contains(n))hides.Add(n);}ProfileUnityPluginHides=hides.ToArray();}
@@ -3119,6 +3124,9 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
     if((s??"").StartsWith("ToMe_DRAWRUN engine=mages ",StringComparison.Ordinal)||(s??"").StartsWith("ToMe_DRAWBOX engine=mages ",StringComparison.Ordinal))return s.Length<=1000?new{type="hookEngineDraw",engine="mages",line=s}:null;
     if(s!=null && s.Length<=490 && s.StartsWith("ToMe_DRAWRUN engine=nitroplus run=",StringComparison.Ordinal))
         return new{type="hookEngineDraw",engine="nitroplus",line=s};
+    // engine-draw YU-RIS (native/megulithook/YurisBody.h): the hidden message's characters at the engine's pens; the observation runs (run=) stay diagnostics
+    if(s!=null && s.Length<=490 && s.StartsWith("ToMe_DRAWRUN engine=yuris body=",StringComparison.Ordinal))
+      return new{type="hookEngineDraw",engine="yuris",line=s};
     if(s!=null && s.Length<=420 && s.StartsWith("ToMe_DRAWRUN engine=reallive line=",StringComparison.Ordinal))
       return new{type="hookEngineDraw",engine="reallive",line=s};
     if(s!=null && s.Length<=420 && s.StartsWith("ToMe_DRAWRUN engine=spikechunsoft ",StringComparison.Ordinal))
@@ -3186,6 +3194,13 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
      EngineInfo("ToMe_DRAWRUN engine=siglus run=1 role=line "+new string('a',1000))!=null)return false;
   var mages=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_DRAWRUN engine=mages ev=clear page=0 seq=1")));
   if(Convert.ToString(mages["type"])!="hookEngineDraw"||Convert.ToString(mages["line"])!="ToMe_DRAWRUN engine=mages ev=clear page=0 seq=1"||EngineInfo("ToMe_DRAWRUN engine=yuris run=1")!=null)return false;
+  string yurisBody="ToMe_DRAWRUN engine=yuris body=3 at=0 layer=1a2b3c size=20,21 canvas=800,600 pen=62,484;83,484 text=ドア";
+  var yurisRun=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo(yurisBody)));
+  if(Convert.ToString(yurisRun["type"])!="hookEngineDraw"||Convert.ToString(yurisRun["engine"])!="yuris"||Convert.ToString(yurisRun["line"])!=yurisBody||EngineInfo(yurisBody+new string('0',490))!=null)return false;
+  {bool was=ProfileYurisBody;string sel=Selected;try{Selected="";var message=new Candidate{name="EmbedYURISMessage",embed=true};
+   ProfileYurisBody=false;if(FirstDialoguePiece(message,"――…………。"))return false;
+   ProfileYurisBody=true;if(!FirstDialoguePiece(message,"――…………。")||FirstDialoguePiece(new Candidate{name="YU-RIS2",embed=true},"――…………。")||FirstDialoguePiece(new Candidate{name="EmbedYURISMessage"},"――…………。"))return false;
+   Selected="x";if(FirstDialoguePiece(message,"――…………。"))return false;}finally{ProfileYurisBody=was;Selected=sel;}}
   var layout=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_CS2_LAYOUT line=3 token=11 x0=230 y0=160 x1=800 y1=190 size=28 n=30 hidden=1 color=ffffe2b0")));
   var p=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_TEXTPOS engine=cs2_screen_v1 line=2 x0=28 y0=43 x1=306 y1=74 size=28 n=20 token=4294967295")));
   var page=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_PAGE engine=cs2 line=2 same=1 token=4294967295")));

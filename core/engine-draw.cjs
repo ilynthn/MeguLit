@@ -76,6 +76,7 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...Object.fromEntries(RENPY_ROLES.filter(key=>Profiles.get(profile,'draw.'+key,false)===true).map(key=>[key,true])),
  ...(Profiles.get(profile,'draw.embedAll',false)===true?{embedAll:true}:{}),
  ...(Profiles.get(profile,'draw.yurisMessage',false)===true?{yurisMessage:true}:{}),
+ ...(profile?.engine==='yuris'&&profile.draw?.yurisBody===true&&profile.draw.yurisMessage===true&&Profiles.loadEngine('yuris').bodyLayout(profile.draw)?{yurisBody:true}:{}),
  ...(profile?.draw?.yurisName===true&&profile.draw.namePlates===true&&Profiles.loadEngine('yuris').nameLayout(profile.draw)?{yurisName:true}:{}),
  ...(profile?.draw?.yurisChoice===true&&Profiles.loadEngine('yuris').choiceLayout(profile.draw)?{yurisChoice:true}:{}),
  ...(profile?.engine==='reallive'&&profile.draw?.realliveBacklog===true&&Profiles.loadEngine('reallive').logLayout(profile.draw)?{realliveBacklog:true}:{}),
@@ -124,6 +125,7 @@ function krkrControlText(cfg){
   +(cfg.embedAll===true?' embedAll=1':'')
   +RENPY_ROLES.filter(k=>cfg[k]===true).map(k=>' '+k+'=1').join('')
   +(cfg.yurisMessage===true?' yurisMessage=1':'')
+  +(cfg.yurisBody===true?' yurisBody=1':'')
   +(cfg.yurisName===true?' yurisName=1':'')
   +(cfg.yurisChoice===true?' yurisChoice=1':'')
   +(cfg.yurisKeep===true?' yurisKeep=1':'')

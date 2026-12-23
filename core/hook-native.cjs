@@ -210,6 +210,13 @@ class HookNative{
    const d=this.profile.draw;
    // A secondary role must never let generic GDI streams blank the ADV box.
    const yr=Profiles.loadEngine('yuris');
+   /* draw.yurisBody: the message stream is hidden by the engine from its first line and placed at the engine's pens (core/yuris-draw.cjs):
+      the bridge takes it as the dialogue at that line, and the font streams (each outline pass, save previews) never are */
+   if(d?.yurisMessage===true&&require('./yuris-draw.cjs').profile(this,this.profile).draw.yurisBody===true){
+    profile.yurisBody=true;
+    include('autoSelectSkip','^YU-RIS2?$',16);
+    include('keepStream','^EmbedYURIS(?:Message|6)$',8);
+   }
    if(d?.yurisBacklog===true&&yr.logLayout(d)||d?.yurisName===true&&yr.nameLayout(d)||
       (d?.yurisChoice===true||d?.yurisMessage===true)&&yr.choiceLayout(d)){
     if(d.yurisMessage!==true)profile.keepGameDialogue=true;
@@ -525,6 +532,8 @@ class HookNative{
    if(m.type==='hookEngineDraw'&&m.engine==='nitroplus'){require('./nitroplus-draw.cjs').receive(this,m.line);return;}
    if(m.type==='hookEngineDraw'&&m.engine==='spikechunsoft'){require('./spike-draw.cjs').receive(this,m.line);return;}
    if(m.type==='hookEngineDraw'&&m.engine==='reallive'){require('./reallive-draw.cjs').receive(this,m.line);return;}
+   /* engine-draw YU-RIS (native/megulithook/YurisBody.h): the hidden message's characters at the engine's own pens (core/yuris-draw.cjs) */
+   if(m.type==='hookEngineDraw'&&m.engine==='yuris'){require('./yuris-draw.cjs').receive(this,m.line);return;}
    /* engine-draw MAGES (native/megulithook/MagesDraw.h, HookBridge EngineInfo): the engine's dialogue pages -> ToMe_CHARS, one line per page unit */if(m.type==='hookEngineDraw'&&m.engine==='mages'){this.magesDraw(String(m.line||''));return;}
    /* engine-draw SiglusEngine (native/megulithook/SiglusDraw.h): the runs the engine left undrawn (draw.sourceHide) become placed names, options and backlog rows (core/siglus-draw.cjs) */if(m.type==='hookEngineDraw'&&m.engine==='siglus'){require('./siglus-draw.cjs').receive(this,String(m.line||''));return;}
    if(m.type==='hookGpuPage'){const page=require('./overlay-placement.cjs').parsePage(m.line);/* #299/#307/#311 (Strawberry Nauts, FSN REMASTERED, ライムライト・レモネードジャム): a page the layer never located (gh=0, nothing awake, no places: the game draws its text another way) says nothing about the text window; taking it for 'window gone' hid the reader's line 0.1 s after each line came, so the box and the game's text were both gone */if(page&&!page.awake&&!(page.glyphHeight>0)&&!page.lines.some(l=>l.rects.length)){if(!this.unseenPageNoted){this.unseenPageNoted=true;this.trace?.('gpu page not located (gh=0): window state ignored');}return;}if(page){this.emit(page);/* the page on screen is the engine's own word on whether its text is shown (a wait marker leaving must not hide the reader's page; no page = text window gone, title) */if(page.armed&&(page.lines.some(l=>l.rects.length)||!page.awake)){/* only the reader's layer follows it: engineDialog stays untouched, or the first line of a page, handed over while the old page fades out, was taken for art text (2026-11-15: every page lost its first line) */this.emit({type:'hookDialog',visible:page.awake,engine:'gpupage'});}}return;}
@@ -2266,7 +2275,7 @@ class HookNative{
    this.attempt=0;
    if(this.state.hookRecovering&&!this.streamProbe){this.recoveryUntil=0;this.notify({hookReselectState:'recovered'});}
   }
-  this.lastSource=text;this.lastSourceAt=this.now();/* #468 the lines the game's own text gave (never an OCR line): an OCR reading of the same page is refused (ocrLineRefused) */if(origin!=='ocr'){const R=this.hookRecent||(this.hookRecent=[]);R.push({key:HookNative.flat(text),at:this.now()});if(R.length>24)R.shift();}if(!sideBody)this.notePastLine(text,origin);this.palFlush?.();this.lastSourceStream=this.sourceStream||'';this.trace('source chars='+text.length+' sequence='+((this.state.hookSequence||0)+1));this.textEffectsLine(text,this.fxNext===true||origin==='placement');if(paged){/* the reader keeps the page's earlier lines above this one while the page stays (web hook-reader.js); never for an engine that declares its text box holds one sentence (page.textPages false; 2026-11-29 Ciel: the scene buffer sent again made the page rules stack six lines) */if(!continues&&this.pageText.pages&&Profiles.get(this.profile,'page.textPages',true)!==false){const same=this.pageText.samePage(this.now());this.pageSaidSame=same;this.emit({type:'hookPage',engine:'text',line:(this.state.hookSequence||0)+1,same,at:this.now()});}this.pageText.shown(part,text,this.now());}this.notify({...(this.lineUnreadable?(this.lineUnreadable=false,{hookLineUnreadable:false}):{}),hookActive:true,...(origin==='ocr'||engine==='saya-page-ocr'?{}:{processAttached:true,streamSelected:true,hookRecovering:false}),hookSource:text,hookSourceLayout:sourceLayout,
+  this.lastSource=text;this.lastSourceAt=this.now();/* YU-RIS draws that came before their line (core/yuris-draw.cjs) */if(this.yurisBody)queueMicrotask(()=>require('./yuris-draw.cjs').source(this));/* #468 the lines the game's own text gave (never an OCR line): an OCR reading of the same page is refused (ocrLineRefused) */if(origin!=='ocr'){const R=this.hookRecent||(this.hookRecent=[]);R.push({key:HookNative.flat(text),at:this.now()});if(R.length>24)R.shift();}if(!sideBody)this.notePastLine(text,origin);this.palFlush?.();this.lastSourceStream=this.sourceStream||'';this.trace('source chars='+text.length+' sequence='+((this.state.hookSequence||0)+1));this.textEffectsLine(text,this.fxNext===true||origin==='placement');if(paged){/* the reader keeps the page's earlier lines above this one while the page stays (web hook-reader.js); never for an engine that declares its text box holds one sentence (page.textPages false; 2026-11-29 Ciel: the scene buffer sent again made the page rules stack six lines) */if(!continues&&this.pageText.pages&&Profiles.get(this.profile,'page.textPages',true)!==false){const same=this.pageText.samePage(this.now());this.pageSaidSame=same;this.emit({type:'hookPage',engine:'text',line:(this.state.hookSequence||0)+1,same,at:this.now()});}this.pageText.shown(part,text,this.now());}this.notify({...(this.lineUnreadable?(this.lineUnreadable=false,{hookLineUnreadable:false}):{}),hookActive:true,...(origin==='ocr'||engine==='saya-page-ocr'?{}:{processAttached:true,streamSelected:true,hookRecovering:false}),hookSource:text,hookSourceLayout:sourceLayout,
    ...(colorSpeaker&&{hookColorSpeaker:colorSpeaker}),
    ...(this.scriptSync||this.state.hookScriptFields?{hookScriptFields:fields}:{}),
    ...(matched||this.state.hookScriptReading?{hookScriptReading:!!matched}:{}),
@@ -2499,7 +2508,7 @@ class HookNative{
     this game's scripts (none when it reads nothing), and name / choice entries go out only while the reader is hiding the game's text:
     the hook blanks whatever layer it is given a role for, so the lines are the switch. probe entries blank nothing and always go out. */
  /* what the engine paths are handed: engineDrawProfile() (the user's name switch applied) with draw.layerRoles resolved below */
- hookDrawProfile(){const p=this.layerRoleProfile(this.engineDrawProfile());return p?.engine==='spikechunsoft'?require('./spike-draw.cjs').profile(this,p):p;}
+ hookDrawProfile(){const p=this.layerRoleProfile(this.engineDrawProfile());return p?.engine==='spikechunsoft'?require('./spike-draw.cjs').profile(this,p):p?.engine==='yuris'?require('./yuris-draw.cjs').profile(this,p):p;}
  layerRolesHiding(){return this.enabled===true&&this.preferences?.hookHide!==false;}
  layerRoleProfile(profile){const roles=profile?.draw?.layerRoles,backlog=profile?.draw?.artemisBacklog===true;
   if(!Array.isArray(roles)||(!roles.length&&!backlog))return profile;

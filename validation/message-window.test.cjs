@@ -13,6 +13,39 @@ function profile(engine,dir,on=true,extra={}){
  return profileFor({engine,folder:dir,user:{...extra,placement:{messageWindow:on,...extra.placement}}});
 }
 const {cs2,legacy}=require('./helpers/message-window-fixtures.cjs');
+/* 2026-12-23 a CatSystem2 game nobody calibrated: the engine file's advice (layer engine-uncalibrated) turns the authored windows on,
+   so the first line already sits in the game's own message window; a game a seed knows (ISLAND) keeps what its seed says */
+test('an uncalibrated CatSystem2 game takes both authored windows from its data on the first launch',t=>{
+ const dir=folder(t);cs2(dir);
+ const input={engine:'catsystem2',folder:dir,exe:path.join(dir,'first.exe')};
+ const p=profileFor(input);
+ assert.match(p.layers,/engine-uncalibrated/);
+ assert.deepEqual(p.placement.dialogueArea,{client:[1600,900],x:360,y:670,w:950,h:155});
+ assert.deepEqual(p.placement.speakerArea,{client:[1600,900],x:410,y:610,w:300,h:48});
+ assert.equal(HookNative.prototype.bridgeProfile.call({profile:p}).glyphTrial,false);
+ assert.equal(profileFor({...input,user:{placement:{messageWindow:false}}}).placement.dialogueArea,null,'the player switched it off');
+ const custom={client:[1280,720],x:10,y:40,w:320,h:80};
+ assert.deepEqual(profileFor({...input,auto:{placement:{dialogueArea:custom}}}).placement.dialogueArea,custom,'a calibrated box wins');
+ const empty=folder(t);
+ const none=profileFor({...input,folder:empty,exe:path.join(empty,'other.exe')});
+ assert.equal(none.placement.dialogueArea,null);assert.equal(none.hide.glyphTrial,null,'data that does not parse changes nothing');
+ const seeded=profileFor({engine:'catsystem2',folder:dir,exe:path.join(dir,'ISLAND.exe'),title:'ISLAND'});
+ assert.equal(seeded.gameKey,'island');assert.doesNotMatch(seeded.layers,/engine-uncalibrated/);
+ assert.equal(seeded.placement.messageWindow,false);assert.equal(seeded.placement.dialogueArea,null);
+});
+/* 2026-12-21 (アマカノ2+): the window list is meswnd01.xml and the window's script moves its plane with `pl_base pos PX PY` */
+test('a numbered CS2 window whose script positions its parent plane directly',t=>{
+ const dir=folder(t);cs2(dir,'550',true);
+ const p=profile('catsystem2',dir);
+ assert.deepEqual(p.placement.dialogueArea,{client:[1600,900],x:360,y:670,w:950,h:155});
+ assert.deepEqual(p.placement.speakerArea,{client:[1600,900],x:410,y:610,w:300,h:48});
+});
+test('the default CS2 window list is preferred and one of several numbered lists is never guessed',t=>{
+ const areaOf=names=>{const dir=folder(t);cs2(dir,'550',true,names);return profile('catsystem2',dir).placement.dialogueArea;};
+ assert.equal(areaOf(['meswnd01.xml','meswnd02.xml']),null);
+ assert.ok(areaOf(['meswnd.xml','meswnd01.xml']));
+ assert.equal(areaOf(['meswnd.xml','MESWND.xml']),null);
+});
 test('CatSystem2 maps each HG-3 text surface through the FES window plane before blanking dialogue',t=>{
  const dir=folder(t);cs2(dir);
  assert.equal(profile('catsystem2',dir,false).placement.dialogueArea,null);

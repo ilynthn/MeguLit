@@ -90,7 +90,10 @@ test('untested in-place options start off and can be enabled per game',async t=>
   if(engine==='advhd')legacy(root);
   const read=async()=>Object.fromEntries((await options.read(root,game)).options.filter(o=>ids.includes(o.id)).map(o=>[o.id,o.on]));
   const values=on=>Object.fromEntries(ids.map(id=>[id,on]));
-  assert.deepEqual(await read(),values(false),title+' before opting in');
+  /* 2026-12-23 a CatSystem2 game no seed knows takes its authored message window from the engine file's advice (uncalibrated):
+     the row shows it on, and the player's switch still decides */
+  const advised=engine==='catsystem2';
+  assert.deepEqual(await read(),values(advised),title+' before opting in');
   await options.save(root,game,values(true));assert.deepEqual(await read(),values(true),title+' after opting in');
   await options.save(root,game,values(false));assert.deepEqual(await read(),values(false),title+' after switching off');
  }
@@ -205,7 +208,7 @@ test('YU-RIS plate and SET choices need their own switches, version layout and p
  const game={engine:'yuris',executable:path.join(root,'game.exe')};
  fs.writeFileSync(game.executable,'another build');
  const read=async()=>Object.fromEntries((await options.read(root,game)).options.map(o=>[o.id,o.on]));
- assert.deepEqual(await read(),{text:false});
+ assert.deepEqual(await read(),{text:true});/* 2026-12-23 a build no seed knows: the engine file's advice reads the message at its instruction */
  t.mock.method(auto,'exeKey',async()=>yurisVersion);
  assert.deepEqual(await read(),{text:false,name:false,choice:false,log:false});
  const ED=require('../core/engine-draw.cjs'),names=require('../core/name-plate.cjs'),{HookNative}=require('../core/hook-native.cjs');
@@ -287,7 +290,7 @@ test('YU-RIS offers rows only for a known layout and grants backlog independentl
  const game={engine:'yuris',executable:path.join(root,'game.exe')};
  fs.writeFileSync(game.executable,'unknown build');
  const flags=async()=>Object.fromEntries((await options.read(root,game)).options.map(o=>[o.id,o.on]));
- assert.deepEqual(await flags(),{text:false});
+ assert.deepEqual(await flags(),{text:true});/* a build no seed knows: the engine file's advice (uncalibrated) */
  const key=yurisVersion;
  t.mock.method(auto,'exeKey',async()=>key);
  assert.deepEqual(await flags(),{text:false,name:false,choice:false,log:false});

@@ -17,4 +17,10 @@ module.exports={
      choice (core/select-records.cjs), never dialogue */
   choice:{selectRecords:true},
  },
+ /* a game nobody calibrated (core/profiles/index.cjs engine-uncalibrated): the message window and the name window its own data
+    describe (meswnd.xml, the window's FES script, its HG-3 frames) are where the line and the speaker go from the first line.
+    A game whose data does not parse keeps the kernel's behaviour: no area, the glyph trial as before */
+ uncalibrated:{
+  placement:{messageWindow:true},
+ },
 };

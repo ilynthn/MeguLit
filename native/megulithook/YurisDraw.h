@@ -16,6 +16,7 @@
 #include <string>
 #include "MinHook.h"
 #include "YurisDrawSig.h"
+#include "YurisBody.h"
 namespace YurisDraw {
 static void *Original = nullptr;
 static uintptr_t CallAt = 0;
@@ -65,6 +66,18 @@ static void OnGlyphUnsafe(const unsigned char *ch,const unsigned char *callerEsp
 static void OnGlyphSafe(const unsigned char *ch,const unsigned char *callerEsp){
  __try{OnGlyphUnsafe(ch,callerEsp);}__except(GetExceptionCode()==0xe06d7363?EXCEPTION_CONTINUE_SEARCH:EXCEPTION_EXECUTE_HANDLER){ResetPending();}
 }
+// The pen of the character the loop is about to draw, for YurisBody.h: inside its layer, with the font's cell (FONT SX / SY) and
+// the layer's node. The slots sit at fixed distances from the pen in every build the signature matches (YurisDrawSig.h).
+static void ReadPen(const unsigned char *callerEsp){
+ YurisBody::PenAt &Pen=YurisBody::Pen;
+ Pen.ok=false;
+ __try{
+  Pen.x=*(const long *)(callerEsp+XSlot);Pen.y=*(const long *)(callerEsp+YSlot);
+  Pen.sx=*(const long *)(callerEsp+XSlot-0x14);Pen.sy=*(const long *)(callerEsp+XSlot-0x10);
+  Pen.node=*(const uintptr_t *)(callerEsp+XSlot+12);
+  Pen.ok=YSlot==XSlot+4&&Pen.sx>=4&&Pen.sx<=400&&Pen.sy>=4&&Pen.sy<=400&&Pen.node>0x10000;
+ }__except(EXCEPTION_EXECUTE_HANDLER){Pen.ok=false;}
+}
 static const unsigned char *HideSafe(const unsigned char *ch){
  const unsigned char *instead=nullptr;
  __try{instead=HideHook(ch);}__except(EXCEPTION_EXECUTE_HANDLER){instead=nullptr;}
@@ -73,7 +86,9 @@ static const unsigned char *HideSafe(const unsigned char *ch){
 // returns the character the blitter is to draw instead of `ch`, or null to draw `ch`
 static const unsigned char *__cdecl OnGlyph(const unsigned char *ch,const unsigned char *callerEsp){
  EnterCriticalSection(&Lock);try{if(Observing)OnGlyphSafe(ch,callerEsp);}catch(...){ResetPending();}LeaveCriticalSection(&Lock);
- return HideWanted&&HideHook?HideSafe(ch):nullptr;
+ if(!HideWanted||!HideHook)return nullptr;
+ ReadPen(callerEsp);
+ return HideSafe(ch);
 }
 static const DWORD ObserverMxcsr=0x1f80;
 static __declspec(naked) void Gate() {
