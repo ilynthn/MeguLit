@@ -23,7 +23,7 @@ test('the room kept for a translation that has not arrived is reported empty and
   await page.evaluate(([t,h])=>{const b=window.__megulitChinese;b.textPlaceAnchor(false);b.textPlaceMode({on:true});b.textPlaceAnchor(true);
    const s=document.querySelector('.sentence-text');s.dataset.sequence='1';s.innerHTML=h;
    b.textPlacePage({engineRows:true,awake:true,armed:true,client:[1280,720],lines:[{id:1,text:t,rects:Array.from({length:t.length},(_,i)=>[60+i*30,300,30,34])}]});},[text,tokens]);
-  await page.waitForFunction(()=>document.querySelector('#megulit-page-ahead>i')&&window.__regions.some(r=>r.pass),null,{timeout:10000});
+  await page.waitForFunction(()=>document.querySelector('#megulit-page-ahead>i')&&window.__regions.some(r=>r.pass)&&window.__regions.some(r=>!r.pass),null,{timeout:10000});
   const seen=await page.evaluate(()=>{const at=(x,y)=>window.__regions.filter(r=>x>=r.x&&x<r.x+r.width&&y>=r.y&&y<r.y+r.height);
    const r=[...document.querySelectorAll('#megulit-page-ahead>i')].at(-1).getBoundingClientRect(),c=document.querySelector('.char-token').getBoundingClientRect();
    return {room:at(r.right-10,r.bottom-10),line:at(c.left+c.width/2,c.top+c.height/2)};});

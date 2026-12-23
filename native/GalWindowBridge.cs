@@ -851,7 +851,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         // The page passes where the button went down, so the strip stays under the same spot of the cursor even though
         // the drag only starts after a few pixels of movement.
         else if(type=="floatDrag"){if(TranslationMode&&Target==IntPtr.Zero&&Overlay!=IntPtr.Zero&&GetCursorPos(out DragStart)&&GetWindowRect(Overlay,out DragRect)){if(d.ContainsKey("x")&&d.ContainsKey("y")){DragStart.X=(int)Num(d,"x",DragStart.X);DragStart.Y=(int)Num(d,"y",DragStart.Y);}Dragging=true;}}
-        else if(type=="menu"){LastReaderContext=null;ReaderLayerPolicy.Unsettle();bool open=Bool(d,"open");if(open!=MenuOpen)RegionAckPending=false;if(open&&!MenuOpen){MenuFocusPending=true;FindOverlay();if(Overlay!=IntPtr.Zero&&IsIconic(Overlay))ShowWindow(Overlay,4);}bool returning=MenuOpen&&!open&&TranslationMode&&Target!=IntPtr.Zero&&TypingGame==IntPtr.Zero;MenuOpen=open;if(!open)EndReaderTyping();ReaderActivationPolicy();RefreshReaderPointer();if(returning)HandKeyboard(Overlay,GetAncestor(Target,2));if(!open){MenuRegionReady=false;MenuFocusPending=false;}if(open&&!TranslationMode&&PreferredOverlay==IntPtr.Zero){FindOverlay();if(Overlay!=IntPtr.Zero){
+        else if(type=="menu"){LastReaderContext=null;ReaderLayerPolicy.Unsettle();bool open=Bool(d,"open");if(open!=MenuOpen)RegionAckPending=false;if(open&&!MenuOpen){MenuFocusPending=true;FindOverlay();if(Overlay!=IntPtr.Zero&&IsIconic(Overlay))ShowWindow(Overlay,4);}bool returning=MenuOpen&&!open&&TranslationMode&&Target!=IntPtr.Zero&&TypingGame==IntPtr.Zero;MenuOpen=open;if(!open)EndReaderTyping();ReaderActivationPolicy();RefreshReaderPointer();if(PointerGate!=null)ShowPassed();if(returning)HandKeyboard(Overlay,GetAncestor(Target,2));if(!open){MenuRegionReady=false;MenuFocusPending=false;}if(open&&!TranslationMode&&PreferredOverlay==IntPtr.Zero){FindOverlay();if(Overlay!=IntPtr.Zero){
             // Only when needed: re-showing and re-activating the already visible, already active main window made it
             // hide and reappear once (with the Windows open animation) on the first menu after start.
             bool keepGame=FullscreenTarget()&&GetAncestor(GetForegroundWindow(),3)==GetAncestor(Target,3);if(!IsWindowVisible(Overlay))ShowWindow(Overlay,keepGame?4:5);if(!keepGame&&GetAncestor(GetForegroundWindow(),3)!=GetAncestor(Overlay,3))SetForegroundWindow(Overlay);IsShown=true;MenuFocusPending=false;}}}
@@ -960,6 +960,18 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
        click on the reader's text went to the game. The gate stays on while the menu is open: the panel and the text regions
        are both MeguLit's (HitRegions carries both), everything else still reaches the game. */
     internal static bool PointerGateOn(bool translation,bool menuOpen,bool overlay,bool shown){return translation&&overlay&&shown;}
+    /* A game that reads its mouse through DirectInput gets the press whatever the gate does; its own side keeps a press over the reader's
+       window from it (native/megulithook/DirectMouse.h). This window property says the place under the pointer is one whose presses are
+       handed to the game. */
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern bool SetProp(IntPtr window,string name,IntPtr value);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern IntPtr RemoveProp(IntPtr window,string name);
+    static bool PassedShown;
+    static void ShowPassed(){
+        var gate=PointerGate.Current;Point p;bool on=gate!=null&&Overlay!=IntPtr.Zero&&GetCursorPos(out p)&&ClientPoint(ref p)&&gate.PassedOn(p.X,p.Y);
+        if(on==PassedShown||Overlay==IntPtr.Zero)return;
+        PassedShown=on;if(on)SetProp(Overlay,"MeguLitPassed",new IntPtr(1));else RemoveProp(Overlay,"MeguLitPassed");
+    }
+    static bool ClientPoint(ref Point p){var o=new Point();if(!ClientToScreen(Overlay,ref o))return false;p.X-=o.X;p.Y-=o.Y;return true;}
     static void RefreshReaderPointer(){
         if(PointerGate==null)return;
         Rect client;
@@ -1006,7 +1018,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         return s;}
     static void ReaderInputTick(bool foregroundGame){
         if(Interlocked.Exchange(ref MenuScrollPending,0)!=0&&foregroundGame&&PageLocate!=null)PageLocate.RelocateMenu(Target);
-        ReaderActivationPolicy();RefreshReaderPointer();
+        ReaderActivationPolicy();RefreshReaderPointer();if(PointerGate!=null)ShowPassed();
         // Never turn the relay back on after a borrowed edit lost focus. The
         // existing layer classification keeps IME candidate windows in context.
         if(BridgeHotkeys.PageTypingOn){
