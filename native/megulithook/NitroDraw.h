@@ -3,7 +3,12 @@
 // window goes through one routine of system.dll (NitroDrawSig.h), called once for the shadow and once for the glyph.
 // The hook sits on its first instruction; there the stack holds the caller's return address and the seven arguments.
 // One record a run (the glyphs one window draws on one row, the shadow pass left out):
-//   ToMe_DRAWRUN engine=nitroplus run=N site=<rva> role=<line|log|-> win=<window> n= x0= y0= x1= y1= [hid=1] raw=<two bytes per glyph, hex>
+//   ToMe_DRAWRUN engine=nitroplus run=N site=<rva> role=<line|log|-> win=<window> n= x0= y0= x1= y1= [hid=1] acp=<code page> raw=<two bytes per glyph, hex>
+// acp = GetACP() of the game. system.dll advances with _ismbblead, so the process code page decides what one pen position is:
+//   936 (started without a Japanese locale): A1..DF are lead bytes, the engine takes two bytes and two half-width kana share
+//       one position; both bytes of the record belong to it;
+//   932: a half-width kana is one byte and one position; the second byte of the record is only a look at the next glyph.
+// The reader (core/nitroplus-draw.cjs) drops that second byte by the code page reported here.
 // Source hide (draw.sourceHide, control file srcHide=<mask>: 1 line): a glyph of the dialogue is drawn as the full-width
 // space: the character pointer on the stack is swapped for a static 81 40 before the routine reads it, for the shadow and
 // for the glyph, so the routine only measures it (its own blank path). The game's script, its layout, its pen and its
@@ -40,8 +45,8 @@ static void Finish() { if (Cur.n && NDone < MaxDone) Done[NDone++] = Cur; Cur.n 
 static void Observe(DWORD site, DWORD win, int role, const unsigned char *ch, long x, long y, bool hid) {
   bool same = Cur.n && win == Cur.win && site == Cur.site && role == Cur.role && y == Cur.y0 && x >= Cur.last;
   if (!same) { Finish(); Cur.site = site; Cur.win = win; Cur.hid = hid; Cur.x0 = Cur.x1 = x; Cur.y0 = y; Cur.role = role; }
-  // An indent is not hidden, the following text is. The engine consumes
-  // two bytes even when a pair contains a half-width kana.
+  // An indent is not hidden, the following text is. The second byte is
+  // copied either way; acp= says whether the engine consumed it.
   Cur.hid |= hid;
   Cur.bytes[2 * Cur.n] = ch[0];
   Cur.bytes[2 * Cur.n + 1] = ch[0] >= 0x80 ? ch[1] : 0;
@@ -67,8 +72,8 @@ static void Drain(bool all) {
       raw[2*j] = hex[r.bytes[j] >> 4]; raw[2*j+1] = hex[r.bytes[j] & 15];
     }
     raw[4*r.n] = 0;
-    Msg::Log("ToMe_DRAWRUN engine=nitroplus run=%u site=%x role=%s win=%x n=%d x0=%ld y0=%ld x1=%ld y1=%ld%s raw=%s", ++Run, (unsigned)(r.site - (DWORD)Base),
-             r.role == NitroDrawSig::S_LINE ? "line" : r.role == Backlog ? "log" : "-", (unsigned)r.win, r.n, r.x0, r.y0, r.x1, r.y0, r.hid ? " hid=1" : "", raw);
+    Msg::Log("ToMe_DRAWRUN engine=nitroplus run=%u site=%x role=%s win=%x n=%d x0=%ld y0=%ld x1=%ld y1=%ld%s acp=%u raw=%s", ++Run, (unsigned)(r.site - (DWORD)Base),
+             r.role == NitroDrawSig::S_LINE ? "line" : r.role == Backlog ? "log" : "-", (unsigned)r.win, r.n, r.x0, r.y0, r.x1, r.y0, r.hid ? " hid=1" : "", (unsigned)GetACP(), raw);
   }
   if (closed) Msg::Log("ToMe_DRAWRUN engine=nitroplus run=%u log=closed", ++Run);
 }

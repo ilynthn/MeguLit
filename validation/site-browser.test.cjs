@@ -199,3 +199,74 @@ test('按规则读站：作品列表、资源条目（站点写的名字和日�
   assert.ok(fs.existsSync(path.join(done.directory, 'Fixture', 'game.exe')), 'extracted into the download folder');
   assert.deepEqual(fs.readdirSync(path.join(destination, '.megulit-browser')), [], 'the browser’s copy was taken, not left behind');
 });
+
+/* CI 2026-12-23：268/268 字节收完、Edge 也报了 completed，任务却一直停在 downloading：接管要等下载窗口的 Edge 进程退出才放行，
+   而忙的机器上 Edge 退出可以很久。这里的假会话把退出时机交给测试控制。 */
+function slowClosing(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'site-browser-closing-')), destination = path.join(root, 'games'), folder = path.join(destination, '.megulit-browser');
+  fs.mkdirSync(destination, { recursive:true });
+  const { SiteBrowser } = require('../services/browser/site-browser.cjs');
+  const { Downloads } = require('../services/remote-games/downloads.cjs');
+  const archive = zip({ 'Fixture/game.exe':Buffer.alloc(64, 1), 'Fixture/data.xp3':'fixture' }), sessions = [];
+  const start = async (binary, args, { visible }) => {
+    const handlers = {}, exits = [];
+    let exited = false, left;
+    const gone = new Promise(resolve => { left = resolve; });
+    const emit = (method, params) => { for (const handler of handlers[method] || []) handler(params); };
+    const session = { visible, closing:false,
+      /* the browser's side of one download, in the order Edge reports it */
+      begin(guid) { emit('Browser.downloadWillBegin', { guid, url:'http://127.0.0.1/files/game.zip', suggestedFilename:'game.zip' }); },
+      finish(guid) {
+        fs.writeFileSync(path.join(folder, guid), archive);
+        for (const state of ['inProgress', 'completed']) emit('Browser.downloadProgress', { guid, receivedBytes:archive.length, totalBytes:archive.length, state });
+      },
+      exit() { if (!exited) { exited = true; for (const handler of exits) handler(); left(); } } };
+    sessions.push(session);
+    return { exited:() => exited, on:(method, handler) => (handlers[method] ||= []).push(handler), onExit:handler => exits.push(handler),
+      title:async () => {}, show:async () => {}, hide:async () => {}, takeDownloads:async () => {}, cancelDownload:async () => {}, cookies:async () => [], restoreCookies:async () => {},
+      navigate:async url => { session.at = url; return {}; }, close:() => { session.closing = true; return gone; } };
+  };
+  const browser = new SiteBrowser(root, { binary:() => 'edge', start, folder:() => folder });
+  const source = { browser:true, site:'fixture', fetch:(key, options) => browser[key.startsWith('/direct') ? 'fetchFile' : 'download']('http://127.0.0.1' + key, options) };
+  const downloads = new Downloads(root, async () => source, () => {}, { extractOnly:true, follow:(capture, options) => browser.follow(capture, options) });
+  downloads.setDestination(destination);
+  // a job still saves its list after it says done: its folder goes last
+  t.after(async () => { for (const s of sessions) s.exit(); await downloads.stop(); await browser.close(); fs.rmSync(root, { recursive:true, force:true, maxRetries:10, retryDelay:200 }); });
+  const until = async (what, ok) => {
+    for (let i = 0; i < 200 && !ok(); i++) await new Promise(r => setTimeout(r, 25));
+    assert.ok(ok(), what + '：' + JSON.stringify(downloads.state().jobs));
+  };
+  return { downloads, sessions, until, job:id => downloads.state().jobs.find(j => j.id === id) };
+}
+
+test('文件收完就进入解压和完成，不等下载窗口的浏览器进程退出；下一个下载等它退出后再开新窗口', async t => {
+  const { downloads, sessions, until, job } = slowClosing(t);
+  const first = downloads.start('fixture', '/one').id;
+  await until('第一个窗口打开了页面', () => sessions[0]?.at);
+  sessions[0].begin('g1'); sessions[0].finish('g1');
+  await until('浏览器还没退出，任务已经完成', () => job(first).status === 'done');
+  assert.ok(fs.existsSync(path.join(job(first).directory, 'Fixture', 'game.exe')), '已经解压');
+  assert.equal(sessions[0].closing, true, '窗口已经在关');
+
+  const second = downloads.start('fixture', '/two').id;
+  await new Promise(r => setTimeout(r, 200));
+  assert.equal(sessions.length, 1, '同一个配置目录不能同时开两个浏览器');
+  assert.equal(sessions[0].at, 'http://127.0.0.1/one', '也不把页面交给正在关的窗口');
+  sessions[0].exit();
+  await until('旧窗口退出后开了新窗口', () => sessions[1]?.at === 'http://127.0.0.1/two');
+  sessions[1].begin('g2'); sessions[1].finish('g2'); sessions[1].exit();
+  await until('第二个也完成', () => job(second).status === 'done');
+});
+
+test('下载窗口慢慢退出时，后台会话正在收的文件不受影响', async t => {
+  const { downloads, sessions, until, job } = slowClosing(t);
+  downloads.start('fixture', '/one');
+  await until('窗口打开了页面', () => sessions[0]?.at);
+  sessions[0].begin('g1'); sessions[0].finish('g1');
+  const direct = downloads.start('fixture', '/direct').id;
+  await until('后台会话开始下载', () => sessions[1]?.at);
+  assert.equal(sessions[1].visible, false);
+  sessions[0].exit(); // before the file begins: the claim stays
+  sessions[1].begin('g2'); sessions[1].finish('g2');
+  await until('后台下载完成', () => job(direct).status === 'done');
+});
