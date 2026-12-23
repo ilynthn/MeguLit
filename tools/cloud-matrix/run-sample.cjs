@@ -132,15 +132,31 @@ async function step(line) { // the sample's own way to the dialogue: "c .5 .6" c
   await shot('step-' + k, { max: 800 });
 }
 async function dialogs() { for (const w of (await desk('wins')).filter(w => inside(w.path) && w.cls === '#32770')) { log('dialog', w.title); await shot('dialog', { box: w.rect }); R.dialogs = (R.dialogs || 0) + 1; await desk('front', w.hwnd); await desk('key', VK.enter); await sleep(800); } }
+/* A title screen that stands still: hover over the window, what lights up under the pointer is a button. "Start" is the first
+   one, top to bottom and left to right, so they are tried in that order; the ones tried before are left alone. */
+const tried = [];
+async function pressButton(g) {
+  await front(g); const [X, Y, W, H] = g.client, cols = 14, rows = 14, hot = [];
+  await desk('move', X + 3, Y + 3); await sleep(400); await desk('grab', 'still'); await sleep(300); await desk('grab', 'still2');
+  const box = (fx, fy) => { const w = Math.round(W * .16), h = Math.round(H * .08); return [Math.max(X, Math.round(X + W * fx - w / 2)), Math.max(Y, Math.round(Y + H * fy - h / 2)), w, h]; };
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const fx = (c + .5) / cols, fy = (r + .5) / rows, b = box(fx, fy); await desk('move', Math.round(X + W * fx), Math.round(Y + H * fy)); await sleep(90); await desk('grab', 'hover');
+    const d = await desk('diff', 'still', 'hover', ...b) - await desk('diff', 'still', 'still2', ...b); if (d > .02 && !hot.some(q => Math.abs(q[0] - fx) < .13 && Math.abs(q[1] - fy) < .05)) hot.push([fx, fy, d]);
+  }
+  log('buttons', hot); const next = hot.find(q => !tried.some(t => Math.abs(t[0] - q[0]) < .05 && Math.abs(t[1] - q[1]) < .04)); if (!next) return false;
+  tried.push(next); await shot('button', { box: g.client, max: 800, frame: 'still' }); await at(g, next[0], next[1]); await sleep(2500); return true;
+}
 async function reachText() {
   for (const s of S.steps || []) await step(s);
-  let last = '', seen = 0, gone = 0;
+  let last = '', seen = 0, gone = 0, still = 0;
   for (let i = 0; i < (S.tries || 70) && left() > 6 * 60000; i++) {
     await dialogs(); const g = await game();
     if (!g) { if (!alive() && ++gone >= 3) throw new Stop('game-exited'); await sleep(1500); continue; } gone = 0;
     const p = await probe();
     if (body(p) && p.text !== last) { log('text', p.text); last = p.text; if (++seen >= 2) return p; }
-    if (i < 12 || i % 4 === 0) await shot('way', { box: g.client, max: 800 });
+    await desk('grab', 'now'); still = i && await desk('diff', 'now', 'before', ...g.client) < .004 ? still + 1 : 0; await desk('grab', 'before');
+    if (still < 2 || i % 6 === 0) await shot('way', { box: g.client, max: 800, frame: 'now' });
+    if (still >= 3 && !seen) { still = 0; if (await pressButton(g)) continue; await at(g, .5, .5, 'right'); await sleep(1500); }
     if (seen) await advance(p); else if (i % 3 === 2) { await front(g); await desk('key', VK.enter); } else await at(g, ...(S.at || [.5, .5]));
     await sleep(2000);
   }
