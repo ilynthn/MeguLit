@@ -1145,6 +1145,7 @@ async function dispatch(request,runtime=null) {
       case 'owner_test_status':return require('../core/owner-tests.cjs').status(root);
       /* 「启动中，点击取消」: the running start stops waiting (services/game-readiness.cjs); a game that already opened is left alone */
       case 'launch_cancel':if(runtime?.launchBusy)runtime.launchCancelled=true;return {cancelled:runtime?.launchBusy===true};
+      case 'launch_running':return require('./launch-options.cjs').running(runtime);
       case 'launch_progress':return launchProgress.get(String(request.id))||{p:0,state:'idle',next:.08};
       case 'learning_mode':return await require('./launch-options.cjs').setDefault(root,runtime,request.enabled,db);
       case 'language_source':return require('./language-source.cjs').handle(root,db,runtime,request);
