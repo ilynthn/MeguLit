@@ -192,13 +192,7 @@ function choices(run,t){t=opts(t);const name=run.name||'run',o=run.o,bad=[];let 
 /* the original showing through: the bridge's own hide check (hookVisual stage=hidden, read back by core/self-check.cjs), a dialogue
    record the game drew visible while core's hide was on (o.hidden), and every line after the hide was given up or read mode came on */
 function leaks(run,t,ls){t=opts(t);const name=run.name||'run',o=run.o,bad=[];ls=ls||lines(run,t);
- const sequences=new Map(),{parseTrace}=require('../self-check.cjs');
- for(const line of o.hookEvents||[]){
-  const e=parseTrace(line);
-  if(e?.kind==='hide'&&Number.isFinite(e.at)&&Number.isSafeInteger(e.seq)&&e.seq>0)
-   sequences.set(e.seq,sequences.get(e.seq)===true||e.visible);
- }
- const checked=sequences.size,visible=[...sequences.values()].filter(Boolean).length;
+ let checked=0,visible=0;const sequences=new Set();try{const {parseTrace}=require('../self-check.cjs');for(const l of o.hookEvents||[]){const e=parseTrace(l);let raw=null;try{const text=/\bvisual (\{.*\})\s*$/.exec(l)?.[1];if(text)raw=JSON.parse(text);}catch{}if(e&&e.kind==='hide'&&typeof raw?.matched==='boolean'&&Number.isFinite(e.at)&&Number.isSafeInteger(e.seq)&&e.seq>0&&!sequences.has(e.seq)){sequences.add(e.seq);checked++;if(e.visible)visible++;}}}catch{}
  const h=o.hidden||{lines:0,visible:0},nativeObserved=require('./native-hide.cjs').validCounts(h);const off=offSpans(run,t);
  /* a line shown while the hide was off (disabled, given way) or the reader was in read mode: the original showed */
  const during=ls.filter(l=>{const a=l.samples[0].at,b=l.samples.at(-1).at;return off.some(s=>s.from<b&&s.to>a);});

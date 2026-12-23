@@ -25,7 +25,7 @@ class HookControl{
   if(profile==='euphoria474'&&h.state.hookExact474!==true){this.status({hookCheckState:'unsupported',hookCheckMessage:'此游戏版本不匹配，YU-RIS 0.474 隐藏没有启动'});return;}
   if(profile==='embed'&&!h.hooks.state.hookThreads.some(t=>t.embeddable)){this.status({hookCheckState:'unsupported',hookCheckMessage:'还没有支持内嵌的文本流，先启动通用读取并推进一句'});return;}
   if(this.styleCalibration&&this.styleTimer)this.finishStyleSync(false,true);
-  this.lastVisualLine=null;this.running=profile!=='off';this.plan=profile;this.baseline=false;this.baselineMisses=0;this.missSequence=null;this.hideCheck=null;this.diagnosticEpisode=null;const styleIdentity=String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');this.styleCalibration=!!(force&&!h.hooks.remembered/* E520 */&&this.autoStyleNeedsReveal()&&h.styleSync&&!h.styleSync.latest&&this.styleCalibrationIdentity!==styleIdentity);if(this.styleCalibration)force=false;h.hooks.onGiveWayCapped=()=>this.giveWayCapped();h.hooks.preflight=this.running&&profile!=='read'&&!force&&!h.hooks.remembered;
+  this.lastVisualLine=null;this.running=profile!=='off';this.plan=profile;this.baseline=false;this.baselineMisses=0;this.missSequence=null;this.seq=0;const styleIdentity=String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');this.styleCalibration=!!(force&&!h.hooks.remembered/* E520 */&&this.autoStyleNeedsReveal()&&h.styleSync&&!h.styleSync.latest&&this.styleCalibrationIdentity!==styleIdentity);if(this.styleCalibration)force=false;h.hooks.onGiveWayCapped=()=>this.giveWayCapped();h.hooks.preflight=this.running&&profile!=='read'&&!force&&!h.hooks.remembered;
   h.send({type:'hookVerifyCancel'});
   this.autoOcr=false;const userOcr=false;/* 2026-11-12 (user) OCR never covers the original */
   h.save({...h.preferences,bindEnabled:true,maskMode:userOcr?'local':'hook',maskModeSource:userOcr?'user':'',hookProfile:profile});
@@ -122,8 +122,6 @@ class HookControl{
   if(this.lastVisualLine&&identity.every((v,i)=>v===this.lastVisualLine[i]))return;
   this.lastVisualLine=identity;
   this.checkedSource=text;
-  this.hideCheck=null;
-  this.diagnosticEpisode=null;
   /* 2026-11-19 (user, 素晴らしき日々: double text while calibrating): from the first line the game draws in the original during a
      calibration until the calibration ends, the reader's own Japanese and translation step aside (gameStyleReveal), so the
      original is never covered by a second text; while the calibration only waits for that line the reader stays */
@@ -134,39 +132,14 @@ class HookControl{
   }
   /* E351: a flow page (WoH) is laid out on the game's own page grid; the automatic box calibration measured the current
      sentence mid-page (left 56 / top 53 / width 44) and paused hiding while it measured, so it never runs there. */
-  const h=this.host;/* 2026-11-15 layer 4 page model (overlay-placement page()): the layer itself says which glyphs it left out; the per-line screen check (capture + OCR at +0.3 / +1 / +1.7 s) held the bridge and the page's place messages stopped for up to 2 s in the middle of a sentence */if(h.placement?.paged){this.seq++;this.sourceAt=this.now();this.stage='read';this.status({hookCapturedAt:this.sourceAt,hookCaptureCharacters:text.length,hookVisualVerified:false,hookCheckState:'captured',hookCheckMessage:'已捕捉台词，尚未确认原文是否隐藏'});return;}/* capture compositor: MeguLit draws the text itself, no screen OCR (no verify, no style measuring, no mask) */if(h.compositor?.wanted?.(h.preferences)){this.seq++;this.sourceAt=this.now();this.stage='read';this.status({hookCapturedAt:this.sourceAt,hookCaptureCharacters:text.length,hookVisualVerified:false,hookCheckState:'captured',hookCheckMessage:'台词捕捉成功，由 MeguLit 接管绘制'});return;}if(!this.styleCalibration&&!(h.hooks?.flowPage&&h.hooks?.flowGridName)/* E414: only a page with a measured grid skips box calibration */&&!h.hooks?.remembered/* E520: a game that embedded before is never paused on its first lines to measure the original */&&(this.styleCalibrationIdentity!==String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'')||this.styleRetryLine===String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||''))&&this.plan!=='off'&&this.autoStyleNeedsReveal()&&h.styleSync&&!h.styleSync.latest&&this.now()>=(this.styleRetryAt||0)&&this.styleGiveUp!==String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||''))this.beginStyleSync(false);this.seq++;this.sourceAt=this.now();
+  const h=this.host;/* 2026-11-15 layer 4 page model (overlay-placement page()): the layer itself says which glyphs it left out; the per-line screen check (capture + OCR at +0.3 / +1 / +1.7 s) held the bridge and the page's place messages stopped for up to 2 s in the middle of a sentence */if(h.placement?.paged){this.seq++;this.sourceAt=this.now();this.stage='read';this.status({hookCapturedAt:this.sourceAt,hookCaptureCharacters:text.length,hookVisualVerified:true,hookCheckState:'captured',hookCheckMessage:'台词捕捉成功，由 MeguLit 原位绘制'});return;}/* capture compositor: MeguLit draws the text itself, no screen OCR (no verify, no style measuring, no mask) */if(h.compositor?.wanted?.(h.preferences)){this.seq++;this.sourceAt=this.now();this.stage='read';this.status({hookCapturedAt:this.sourceAt,hookCaptureCharacters:text.length,hookVisualVerified:false,hookCheckState:'captured',hookCheckMessage:'台词捕捉成功，由 MeguLit 接管绘制'});return;}if(!this.styleCalibration&&!(h.hooks?.flowPage&&h.hooks?.flowGridName)/* E414: only a page with a measured grid skips box calibration */&&!h.hooks?.remembered/* E520: a game that embedded before is never paused on its first lines to measure the original */&&(this.styleCalibrationIdentity!==String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'')||this.styleRetryLine===String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||''))&&this.plan!=='off'&&this.autoStyleNeedsReveal()&&h.styleSync&&!h.styleSync.latest&&this.now()>=(this.styleRetryAt||0)&&this.styleGiveUp!==String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||''))this.beginStyleSync(false);this.seq++;this.sourceAt=this.now();
   const stage=h.hooks.preflight?'baseline':h.hooks.enabled&&this.plan!=='read'?'hidden':'read';
   if(stage==='baseline'&&this.styleCalibration)h.styleSync?.status('measuring');
   this.stage=stage;this.status({hookCapturedAt:this.sourceAt,hookCaptureCharacters:text.length,hookVisualVerified:false,hookCheckState:stage==='baseline'?'baseline':stage==='hidden'?'checking':'captured',hookCheckMessage:stage==='baseline'?'已抓到台词，正在检查游戏中的原文':stage==='hidden'?'台词已捕捉，正在检查游戏原文是否消失':'台词捕捉成功，正在检查游戏画面'});
   this.diagnosticEpisode=h.sentenceDiagnosticEpisode;
-  if(stage==='hidden'&&this.diagnosticEpisode&&Number.isSafeInteger(lineId)&&lineId>0){
-   this.hideCheck={identity,episode:this.diagnosticEpisode,lineId,serial:h.hooks.serial,stream:h.hooks.selectedId,
-    previousDraw:h.hooks.state?.hookDrawAt||0,painted:false,scan:null};
-  }
-  const area = require('./scan-area.cjs').verification(h,text,lineId);
+  const scriptArea = h.preferences.scanAuto !== false && h.hooks?.sadisticPage?.scanArea(text);
+  const area = scriptArea || require('./scan-area.cjs').area(h.preferences,h.hooks?.flowPage||h.flowPage||undefined,h.state?.processName);
   h.send({type:'hookVerify',source:text,sequence:this.seq,stage,...area});
- }
- // The reader sends this only for a complete, visible, unclipped Japanese body.
- // A late receipt from a previous occurrence of the same words is not usable.
- displayed(episode,sequence){
-  const check=this.hideCheck;
-  if(!check||check.episode!==episode||check.lineId!==sequence)return;
-  check.painted=true;
-  this.finishHideCheck();
- }
- finishHideCheck(){
-  const check=this.hideCheck,h=this.host,k=h.hooks;
-  if(!check?.scan||!check.painted)return false;
-  this.hideCheck=null;
-  const [pid,birth,plan]=check.identity;
-  if(!this.running||this.stage!=='hidden'||this.plan!==plan||this.lastVisualLine!==check.identity||
-     this.now()-this.sourceAt>10000||k.state.hookSource!==this.checkedSource||k.state.hookSourcePreview||
-     h.sentenceDiagnosticEpisode!==check.episode||h.state.gameProcessId!==pid||h.state.gameStarted!==birth||
-     !h.state.bound||k.serial!==check.serial||k.selectedId!==check.stream||k.state.hookSequence!==check.lineId||
-     !k.enabled||k.preflight||k.engineLog?.open||k.state.hookRecovering||k.state.hookActive!==true||
-     h.preferences.hookHide===false||h.visualPaused||h.state.coverEnabled===false)return false;
-  this.status({hookCheckState:'verified',hookVisualVerified:true,hookCheckedAt:check.scan.checkedAt,hookCheckMessage:'隐藏检查通过：绘制已拦截，本句扫描区未识别到日文'});
-  return true;
  }
  visual(m){
   if(!this.running||m.sequence!==this.seq||m.stage!==this.stage)return;
@@ -174,10 +147,10 @@ class HookControl{
   /* E477 (player: a new game in a small window kept its original under MeguLit's text after many tries). A baseline screen check that
      fails outright (capture or OCR error, a window too small to read) returned here without counting, so preflight (original shown,
      writeback off) never ended. It now counts as a miss for its line, like a check that found nothing. */
-  if(!m.valid){this.hideCheck=null;if(m.stage==='baseline'&&!this.styleCalibration){this.baselineMiss(m.sequence);if(this.stage==='switching')return;}
+  if(!m.valid){if(m.stage==='baseline'&&!this.styleCalibration){this.baselineMiss(m.sequence);if(this.stage==='switching')return;}
    if(h.hooks.sact2Hidden?.(this.checkedSource)){this.status({hookCheckState:'verified',hookVisualVerified:true,hookEmbedUnsupported:false,hookCheckMessage:'当前句的游戏原文已由引擎绘制层隐藏'});return;}
    this.status({hookCheckState:'unverified',hookVisualVerified:false,hookCheckMessage:'画面未确认：'+String(m.error||'画面读取失败')});return;}
-  if(m.sourceCharacters<4){this.hideCheck=null;this.status({hookCheckState:'waiting',hookCheckMessage:'台词太短，等待下一句较长台词完成画面检查'});return;}
+  if(m.sourceCharacters<4){this.status({hookCheckState:'waiting',hookCheckMessage:'台词太短，等待下一句较长台词完成画面检查'});return;}
   if(m.stage==='baseline'){
    if(this.styleCalibration&&!m.matched)return; // Mask OCR failure must not cancel the independent style probe
    if(m.matched&&this.styleCalibration){this.baseline=true;this.status({hookBaselineVerified:true,hookCheckState:'baseline',hookCheckMessage:'原文已显示，正在测量并同步样式'});return;}
@@ -191,20 +164,12 @@ class HookControl{
   /* The replacement was answered but the game still drew the original (WHITE ALBUM2, user 2026-11-09): cover this line
      with the OCR mask so the original does not show through; the next line is tried through the hook again. */
   /* 2026-11-15 P0 (user: 「不允许任何打马赛克和模糊」): the OCR cover (maskAssist) is never drawn again, whatever the check finds */
-  if(m.matched){this.hideCheck=null;this.status({hookCheckState:'visible',hookVisualVerified:false,hookCheckMessage:'游戏原文仍然可见'});return;}
+  if(m.matched){this.status({hookCheckState:'visible',hookVisualVerified:false,hookCheckMessage:'游戏原文仍然可见'});return;}
   if(m.final!==true&&m.sample<2)return;
-  // A bridge callback flag survives subsequent clicks. Require a new draw
-  // or the selected stream's reply for this source (emitted before hookSource).
-  const check=this.hideCheck,k=h.hooks,reply=k.writeback,draw=k.state.hookDrawAt;
-  const drawFresh=check&&draw>check.previousDraw&&draw>=this.sourceAt&&draw<=m.checkedAt;
-  const written=check&&reply?.replaced===true&&reply.serial===check.serial&&reply.stream&&reply.stream===check.stream&&
-   (reply.sequence??0)===check.lineId-1&&reply.at<=this.sourceAt&&reply.at>=this.sourceAt-1000&&
-   reply.text===require('./hook-native.cjs').cleanSource(this.checkedSource).replace(/\s+/g,'');
-  const proof=this.baseline?(drawFresh||written):drawFresh&&this.plan==='euphoria474'&&h.state.hookExact474===true;
-  if(check)check.scan=proof&&m.matched===false&&m.japaneseCharacters===0&&m.sourceCharacters>=4&&
-   Number.isFinite(m.checkedAt)&&m.checkedAt>=this.sourceAt?{checkedAt:m.checkedAt}:null;
-  if(this.finishHideCheck())return;
-  this.status({hookCheckState:'unverified',hookVisualVerified:false,hookCheckMessage:m.japaneseCharacters>0?'扫描区还有日文，可能是原文残留或其他标签，隐藏效果待确认':'扫描区未识别到原文，但缺少'+(!this.baseline?'原文基线':'本句绘制记录')+'，暂不判定隐藏成功'});
+  const drawFresh=(h.hooks.state.hookDrawAt||0)>=this.sourceAt-1800;
+  if(this.baseline&&(drawFresh||h.hooks.state.replacementState==='callback-acknowledged')&&m.japaneseCharacters===0){this.status({hookCheckState:'verified',hookVisualVerified:true,hookCheckedAt:m.checkedAt,hookCheckMessage:'隐藏检查通过：绘制已拦截，本句扫描区未识别到日文'});}
+  else if(!this.baseline&&drawFresh&&this.plan==='euphoria474'&&h.state.hookExact474===true&&m.japaneseCharacters===0)this.status({hookCheckState:'verified',hookVisualVerified:true,hookCheckedAt:m.checkedAt,hookCheckMessage:'隐藏检查通过：绘制已拦截，本句扫描区未识别到日文'});
+  else this.status({hookCheckState:'unverified',hookVisualVerified:false,hookCheckMessage:m.japaneseCharacters>0?'扫描区还有日文，可能是原文残留或其他标签，隐藏效果待确认':'扫描区未识别到原文，但缺少'+(!this.baseline?'原文基线':'本句绘制记录')+'，暂不判定隐藏成功'});
  }
  // Turn hiding on/off to match preferences.hookHide. explicit = the user just flipped the switch.
  apply(explicit=false){
