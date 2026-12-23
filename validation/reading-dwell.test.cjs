@@ -46,6 +46,7 @@ test('a rejected or rolled-back line preserves pending characters and can be ret
   now+=901000;
   assert.equal(line('a',7,'別の回'),true);
   assert.equal(db.prepare('SELECT COUNT(*) n FROM reading_sessions').get().n,4);
+  stats.reset();
  }finally{db.close();}
 });
 test('skipped lines are not credited as read characters (#79)',t=>{const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-dwell-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));const db=openStore(root);db.prepare('INSERT INTO games(id,title) VALUES(?,?)').run('a','A');db.close();let now=1e12;const stats=new ReadingStatistics(root,()=>now);
@@ -53,15 +54,26 @@ test('skipped lines are not credited as read characters (#79)',t=>{const root=fs
  assert.equal(chars(root),0);
  stats.line({gameId:'a',text:'ゆっくり読む文です',sequence:100});now+=10000;stats.line({gameId:'a',text:'次の文',sequence:101});
  assert.equal(chars(root),9);now+=5000;stats.reset();assert.equal(chars(root),12);});
-/* 2026-12-23 (euphoria on a busy drive): one line's full commit held the thread that reads the game's lines for 1.7 s. */
-test('recording a line does not wait for the drive to flush the commit',t=>{
- const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-dwell-'));
- const db=openStore(root);t.after(()=>{db.close();fs.rmSync(root,{recursive:true,force:true});});db.exec("INSERT INTO games(id,title) VALUES('a','A')");
- const stats=new ReadingStatistics(root,()=>1e12);
- assert.equal(stats.line({gameId:'a',sequence:1,text:'一つ目の文'}),true,'the first line also opens the library: its own tidying commits');
- const proto=Object.getPrototypeOf(db),exec=proto.exec,levels=[];
- t.mock.method(proto,'exec',function(sql){if(sql==='COMMIT')levels.push(this.prepare('PRAGMA synchronous').get().synchronous);return exec.call(this,sql);});
+/* 2026-12-23 (euphoria on a busy drive): recording a line waited for the disk, 1.7 s once, on the thread that reads the game's lines.
+   The last connection to close writes the log back into the database, so one a line meant a full write a line. */
+test('recording a line does not write the database back; leaving the game does and lets go of the folder',t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-dwell-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const setup=openStore(root);setup.exec("INSERT INTO games(id,title) VALUES('a','A')");setup.close();
+ const data=path.join(root,'data'),away=path.join(root,'data-away'),find=dir=>fs.readdirSync(dir,{recursive:true}).map(String).find(n=>path.basename(n)==='megulit.sqlite-wal');
+ const movable=()=>{fs.renameSync(data,away);fs.renameSync(away,data);};
+ let now=1e12;const stats=new ReadingStatistics(root,()=>now);
+ assert.equal(stats.line({gameId:'a',sequence:1,text:'一つ目の文'}),true);now+=5000;
  assert.equal(stats.line({gameId:'a',sequence:2,text:'二つ目の文'}),true);
- assert.deepEqual(levels,[1],'1 = NORMAL: the log is flushed at the next checkpoint, not at this commit');
- assert.equal(db.prepare('SELECT COUNT(*) n FROM reading_events').get().n,2);
+ assert.ok(find(data),'the lines are still in the write-ahead log');
+ now+=5000;stats.reset();
+ assert.equal(find(data),undefined,'leaving the game writes them back');
+ movable();
+ // the translation of the last line can arrive after the game was left (a backup is restored by renaming this folder)
+ stats.translation('a','二つ目の文','第二句');
+ movable();
+ const db=openStore(root);
+ try{
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM reading_events').get().n,2);
+  assert.equal(JSON.parse(db.prepare("SELECT original FROM reading_events WHERE text='二つ目の文'").get().original).translation,'第二句');
+ }finally{db.close();}
 });
