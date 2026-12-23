@@ -61,7 +61,25 @@ static bool Allowed(LONG ticket){return (ticket&1)&&Ticket()==ticket;}
 static void ResetPending();
 static unsigned Seq[MaxPages] = {}; static bool Shown[MaxPages] = {};
 static volatile LONG HideBody = 0; static bool HiddenPage[MaxPages] = {}; static int DrawingPage = -1;
-struct NameBox { int x, y, w, h; }; static NameBox Names[MaxPages][40]; static int NameCount[MaxPages] = {};
+// what stays the game's on a hidden page: the speaker, and the characters the game's list has no letter for (unread=, core/mages-draw.cjs)
+struct KeptBox { int x, y, w, h; }; static KeptBox Kept[MaxPages][200]; static int KeptCount[MaxPages] = {};
+static int Reported[MaxPages] = {};                      // the characters of the page the records gave; the page has more = it is not hidden
+static struct { int lo, hi; } Unread[32]; static int UnreadCount = 0;
+static bool ReadUnread(const std::string &line) {        // " unread=100-126,268,2880- " -> the ranges; false = not all of them
+  UnreadCount = 0; size_t at = line.find(" unread="); if (at == std::string::npos) return true;
+  for (at += 8; at < line.size() && line[at] != ' ';) {
+    if (UnreadCount == 32) return false;
+    int v[2] = {0, 0}, n = 0; const size_t was = at;
+    while (line[at] >= '0' && line[at] <= '9' && at - was < 5) v[0] = v[0] * 10 + (line[at++] - '0');
+    if (at == was) return false;
+    v[1] = v[0];
+    if (line[at] == '-') { for (at++, v[1] = 0; line[at] >= '0' && line[at] <= '9' && n < 5; n++) v[1] = v[1] * 10 + (line[at++] - '0'); if (!n) v[1] = 0x7fff; }
+    Unread[UnreadCount].lo = v[0]; Unread[UnreadCount++].hi = v[1];
+    if (line[at] == ',') at++; else if (line[at] != ' ') return false;
+  }
+  return true;
+}
+static bool CannotRead(int code) { for (int i = 0; i < UnreadCount; i++) if (code >= Unread[i].lo && code <= Unread[i].hi) return true; return false; }
 static uintptr_t Backbuffer = 0; // u16 width, u16 at +4 height (0 = not found: the kernel takes the client size)
 static HWND GameWindow = nullptr; static int ViewSent[4] = {-1, -1, -1, -1};
 static BOOL CALLBACK FindWindowOfProcess(HWND h, LPARAM out) {
@@ -122,13 +140,18 @@ static bool ReadAdded(int page,const ReturnFrame &frame) {
 }
 static void OnCommitLeave(const ReturnFrame &frame) {
   LONG ticket=frame.ticket;int page=frame.page;if(!Allowed(ticket)||page<0||!ReadAdded(page,frame))return;
-  if (Add.from == 0) { Seq[page]++; Shown[page] = false; HiddenPage[page] = HideBody && page < SysSelPage; NameCount[page] = 0; }
+  if (Add.from == 0) { Seq[page]++; Shown[page] = false; HiddenPage[page] = HideBody && page < SysSelPage; KeptCount[page] = 0; }
   { bool name = false; int j = 0; // the speaker's characters stand between the 0x8001 and 0x8002 markers
     for (int i = 0; i < Add.nCodes; i++) {
       if (Add.codes[i] & 0x8000) { if (Add.codes[i] == 0x8001) name = true; else if (Add.codes[i] == 0x8002) name = false; continue; }
-      if (name && j < Add.to - Add.from && NameCount[page] < 40) Names[page][NameCount[page]++] = {Add.rect[j][0], Add.rect[j][1], Add.rect[j][2], Add.rect[j][3]};
+      if ((name || CannotRead(Add.codes[i])) && j < Add.to - Add.from) {
+        if (KeptCount[page] == 200) HiddenPage[page] = false;
+        else Kept[page][KeptCount[page]++] = {Add.rect[j][0], Add.rect[j][1], Add.rect[j][2], Add.rect[j][3]};
+      }
       j++;
-    } }
+    }
+    if (j != Add.to - Add.from || Add.to != PageLength(page)) HiddenPage[page] = false; // not everything of it goes out
+    Reported[page] = Add.to; }
   // codes: the layout's markers and the page's glyph codes in order, 80 a line (MESSAGE_SIZE 500)
   for (int i = 0, line = 0; i < Add.nCodes || (i == 0 && line == 0); line++) {
     if(!Allowed(ticket))return;
@@ -220,9 +243,9 @@ static void ObservePre(int kind,const std::uint32_t *esp){
 static void __cdecl OnDialogue(const std::uint32_t *esp){DrawingPage=(int)esp[2];ObservePre(1,esp);}
 // one glyph drawDialogue puts on the screen (its outline too): the dialogue of a hidden page gets opacity 0
 static bool Undrawn(const std::uint32_t *esp){
- const int page=DrawingPage;if(!HideBody||page<0||page>=MaxPages||!HiddenPage[page]||!InDialogue(esp[0]))return false;
+ const int page=DrawingPage;if(!HideBody||page<0||page>=MaxPages||!HiddenPage[page]||PageLength(page)!=Reported[page]||!InDialogue(esp[0]))return false;
  const float *to=(const float *)(esp+6);const float x=(to[0]+to[2])/2,y=(to[1]+to[3])/2;
- for(int i=0;i<NameCount[page];i++){const NameBox &n=Names[page][i];if(x>=n.x&&x<n.x+n.w&&y>=n.y&&y<n.y+n.h)return false;}
+ for(int i=0;i<KeptCount[page];i++){const KeptBox &n=Kept[page][i];if(x>=n.x&&x<n.x+n.w&&y>=n.y&&y<n.y+n.h)return false;}
  return true;
 }
 static void __cdecl OnGlyph(std::uint32_t *esp){if(Undrawn(esp))esp[11]=0;ObservePre(2,esp);}
@@ -415,7 +438,8 @@ static void RefreshLocked(unsigned __int64 request){
 }
 static void RefreshControl(){
  EnterCriticalSection(&Lock);
- __try{RefreshLocked(++RefreshRequest);InterlockedExchange(&HideBody,(Ticket()&1)&&EngineBody::Control()?1:0);}__finally{LeaveCriticalSection(&Lock);}
+ try{std::string line;RefreshLocked(++RefreshRequest);InterlockedExchange(&HideBody,(Ticket()&1)&&EngineBody::Control(&line)&&ReadUnread(line)?1:0);}catch(...){InterlockedExchange(&HideBody,0);}
+ LeaveCriticalSection(&Lock);
 }
 static DWORD WINAPI Watch(void *stop){
  for(;;){RefreshControl();if(stop){if(WaitForSingleObject((HANDLE)stop,2000)==WAIT_OBJECT_0)return 0;}else Sleep(Installed?250:2000);}

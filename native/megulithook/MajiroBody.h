@@ -60,19 +60,29 @@ inline size_t NameOf(const std::string &s) {
   }
   return 0;
 }
+// every character of it can be drawn by the reader, and it fits a page
+inline bool Whole(const std::string &s) {
+  size_t n = 0;
+  for (size_t i = 0; i < s.size(); n++) {
+    const int bytes = Lead(s[i]) ? 2 : 1;
+    if ((unsigned char)s[i] >= 0x20 && (i + bytes > s.size() || !EngineBody::Readable(s.data() + i, bytes))) return false;
+    i += bytes;
+  }
+  return n < 2000;
+}
 // `proc` took a message
 static void Message(const char *text) {
   AcquireSRWLockExclusive(&Lock);
   int w, h;
   Text = text; NameEnd = NameOf(Text); Cursor = Count = 0; Serial++;
-  Hidden = Hide && Root && Screen(&w, &h);
+  Hidden = Hide && Root && Whole(Text) && Screen(&w, &h);
   ReleaseSRWLockExclusive(&Lock);
 }
-// where in the message this piece stands: after the last one, or from the start when the page is painted again
+// where in the message this piece stands: after the last one. An option or a log row that repeats some of its words comes when the
+// message is through, so it is not found here and stays the game's
 inline size_t Where(const char *piece, size_t n) {
-  for (int pass = 0; pass < 2; pass++)
-    for (size_t i = pass ? 0 : Cursor; i + n <= Text.size(); i += Lead(Text[i]) ? 2 : 1)
-      if (!std::memcmp(Text.data() + i, piece, n)) return i;
+  for (size_t i = Cursor; i + n <= Text.size(); i += Lead(Text[i]) ? 2 : 1)
+    if (!std::memcmp(Text.data() + i, piece, n)) return i;
   return std::string::npos;
 }
 struct Pen { int x, y, size, half, ink, w, h; };
@@ -105,15 +115,18 @@ static void Leave() {
   if (!Page.empty()) Msg::Log("ToMe_DRAWRUN engine=majiro cleared=%u", Page.back().message);
   Page.clear(); Count = 0;
 }
-// is this piece already on the page? Something else standing in its place means the page was turned without a word
-static bool Known(const char *piece, const Pen &p) {
-  for (const Cell &c : Page) {
-    if (c.x != p.x || c.y != p.y) continue;
-    if (c.message == Serial && c.ch[0] == piece[0] && c.ch[1] == (Lead(piece[0]) ? piece[1] : 0)) return true;
-    Leave(); return false;
+// the same characters in the same place: the page is painted again
+static bool Again(const char *piece, const Pen &p) {
+  for (size_t c = 0; c < Page.size(); c++) {
+    if (Page[c].x != p.x || Page[c].y != p.y) continue;
+    size_t i = 0;
+    for (; piece[i] && c < Page.size() && Page[c].y == p.y && Page[c].ch[0] == piece[i] && Page[c].ch[1] == (Lead(piece[i]) ? piece[i + 1] : 0); c++) i += Lead(piece[i]) ? 2 : 1;
+    return !piece[i];
   }
   return false;
 }
+// something else standing in its place means the page was turned without a word
+static bool Taken(const Pen &p) { for (const Cell &c : Page) if (c.x == p.x && c.y == p.y) return true; return false; }
 // one call of the string draw, its stack as the hook sees it; `own` = the call inside proc. true = the piece is not drawn
 static bool Take(std::uintptr_t *stack, bool own) {
   Pen p; char piece[384];
@@ -122,13 +135,14 @@ static bool Take(std::uintptr_t *stack, bool own) {
   if (!own && n < 2) return false;
   bool taken = false; int w, h;
   AcquireSRWLockExclusive(&Lock);
-  const size_t at = Hidden ? Where(piece, n) : std::string::npos;
-  if (at != std::string::npos) {
-    Cursor = at + n;
+  const bool again = Hidden && Again(piece, p);
+  const size_t at = Hidden && !again ? Where(piece, n) : std::string::npos;
+  if (again || at != std::string::npos) {
+    if (!again) Cursor = at + n;
     char *blank = Blanks[NextBlank % 16]; const bool screen = Screen(&w, &h) && p.w == w && p.h == h;
     if (!screen && !Odd) { Odd = true; Msg::Log("ToMe_DRAWRUN engine=majiro body off: the message is drawn on a %dx%d surface", p.w, p.h); }
-    if (at + n > NameEnd && screen && p.size >= 8 && p.size <= 200 && Page.size() + n < 2000 && MajiroMessageSig::Blank(piece, blank, sizeof Blanks[0])) {
-      if (!Known(piece, p)) Say(piece, p);
+    if ((again || at + n > NameEnd) && screen && p.size >= 8 && p.size <= 200 && Page.size() + n < 2000 && MajiroMessageSig::Blank(piece, blank, sizeof Blanks[0])) {
+      if (!again) { if (Taken(p)) Leave(); Say(piece, p); }
       NextBlank++; stack[3] = (std::uintptr_t)blank; taken = true;
     }
   }

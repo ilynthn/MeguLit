@@ -163,7 +163,7 @@ const send=(h,e)=>e.engineText?require('./engine-text-rows.cjs').receive(h,e.eng
 function body(h,s,m){
  const canvas=s.tracker.canvas;
  if(!canvas||!Body.allowed(h))return;
- const place=(r,o)=>{const rects=shift(boxes(r),o.ox,o.oy);return [...r.text].slice(0,r.n).map((ch,i)=>({ch,rect:rects[i]}));};
+ const place=(r,o)=>{const rects=shift(boxes(r),o.ox,o.oy);return [...r.text].slice(0,r.n).map((ch,i)=>({ch:ch>='\ue000'&&ch<'\uf900'||ch==='\ufffc'?'　':ch,rect:rects[i]}));};/* a picture character stays the game's */
  const put=(r,o)=>Body.add(h,{engine:'siglus',message:r.msg,canvas,cells:place(r,o),color:r.color,ruby:r.ruby});
  if(m.ev==='run'&&m.role==='line'&&m.layout==='print'&&m.hidden&&m.msg){
   if(s.bodyRuns?.msg!==m.msg)s.bodyRuns={msg:m.msg,area:m.area,runs:[]};

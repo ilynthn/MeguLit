@@ -113,7 +113,23 @@ function viewport({bb=[0,0],client=[0,0]}={}){
 /* the charset of a game no version table names: its own script says (services/original-engines/mages.cjs), 'sghd' when it has none to read */
 function charsetOf(folder){try{const m=require('../services/original-engines/mages.cjs'),f=folder?m.sources(folder)[0]:null,c=f?m._internal.measured(f):null;return c?.hits>=10?c.id:null;}catch{return null;}}
 /* its characters would come out as other characters: the game keeps drawing its dialogue */
-function profile(h,p){return p?.draw?.engineBody===true&&!p.draw.engineTable&&!charsetOf(h.profileInput?.folder)?{...p,draw:{...p.draw,sourceHide:0,engineBody:false}}:p;}
+function profile(h,p){
+ if(p?.draw?.engineBody!==true||p.draw.engineTable)return p;
+ const id=charsetOf(h.profileInput?.folder);
+ return {...p,draw:{...p.draw,...(id?{unread:unreadOf(id)}:{sourceHide:0,engineBody:false})}};
+}
+/* a glyph the list has no letter for (a heart, a button picture, a code past its end): the game keeps drawing it on a hidden page
+   (native/megulithook/MagesDraw.h Kept) and the reader leaves its place empty */
+const unreadable=ch=>{const c=ch.codePointAt(0);return c>=0xe000&&c<0xf900||c===0xfffd;};
+const unreadMemo=new Map();
+function unreadOf(id){
+ if(!unreadMemo.has(id)){
+  const out=[],cs=[...require('../services/original-engines/mages.cjs')._internal.charset(id)];
+  cs.forEach((ch,i)=>{if(!unreadable(ch))return;const last=out.at(-1);if(last&&last[1]===i-1)last[1]=i;else out.push([i,i]);});
+  unreadMemo.set(id,[...out.map(([a,b])=>a===b?a:a+'-'+b),cs.length+'-'].join(','));
+ }
+ return unreadMemo.get(id);
+}
 class MagesLive{
  constructor({table={},charset=null}={}){
   const cs=charset!=null?charset:require('../services/original-engines/mages.cjs')._internal.charset(['sghd','default','sglbp','sgmde'].includes(table.charset)?table.charset:'sghd');
@@ -151,7 +167,7 @@ class MagesLive{
     emit(v.key+'/'+c.id,this.rec({line,rects:rs,text:c.text,role,id:c.id,box:[x0,y0,x1-x0,y1-y0],color:c.glyphs[0].color}));}return out;}
   if(v.nameGlyphs.length){const rs=v.nameGlyphs.map(g=>g.rect);const x0=Math.min(...rs.map(q=>q[0])),y0=Math.min(...rs.map(q=>q[1])),x1=Math.max(...rs.map(q=>q[0]+q[2])),y1=Math.max(...rs.map(q=>q[1]+q[3]));
    emit(v.key+'/name',this.rec({line,rects:rs,text:v.name,role:'name',id:'N:'+r.page,box:[x0,y0,x1-x0,y1-y0],color:v.nameGlyphs[0].color}));}
-  if(v.glyphs.length)emit(v.key,this.rec({line,rects:v.glyphs.map(g=>g.rect),text:v.text,color:v.glyphs[0].color,/* left undrawn by the engine (draw.engineBody), with the readings it set over it */...(v.hidden?{hidden:true,ruby:v.ruby.map(([from,to,reading])=>[from,to-from,reading])}:{})}));
+  if(v.glyphs.length)emit(v.key,this.rec({line,rects:v.glyphs.map(g=>g.rect),text:v.hidden?[...v.text].map(ch=>unreadable(ch)?'　':ch).join(''):v.text,color:v.glyphs[0].color,/* left undrawn by the engine (draw.engineBody), with the readings it set over it */...(v.hidden?{hidden:true,ruby:v.ruby.map(([from,to,reading])=>[from,to-from,reading])}:{})}));
   return out;}
 }
 

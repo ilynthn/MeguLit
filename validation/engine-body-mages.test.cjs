@@ -49,6 +49,11 @@ test('游戏自己画的页不重画',t=>{
  assert.equal(g.sent.filter(m=>m.type==='textPlacePage'&&m.lines.length).length,0);
 });
 
+test('字表里没有对应文字的图形字留给游戏画，阅读层在它的位置空一格',t=>{
+ const g=live(t,UNSEEDED,{client:[1280,720]}),at=cs.findIndex(c=>c>='\ue000'&&c<'\uf900');assert.ok(at>0);
+ commit(g,1,0,'の'+cs[at]+'声',150,900);assert.deepEqual(g.page().lines.map(l=>l.text),['の　声']);
+});
+
 test('字码表从游戏自己的剧本量出来；剧本读不出时引擎照常画字，不藏',t=>{
  const {mpk}=require('./helpers/scenario-containers.cjs'),M=require('../services/original-engines/mages.cjs')._internal,list=[...M.charset('sgmde')];
  const text=[...'俺は大きな声で言った。前に出て、上を見て、下を見た。'],body=Buffer.alloc(text.length*2+1,0xff);text.forEach((c,i)=>body.writeUInt16BE(0x8000|list.indexOf(c),i*2));
@@ -57,5 +62,6 @@ test('字码表从游戏自己的剧本量出来；剧本读不出时引擎照�
  const g=live(t,UNSEEDED),first=()=>ED.krkrControlText(ED.settings(g.hook.hookDrawProfile())).split('\r\n')[0];
  g.hook.enabled=true;g.hook.profileInput={folder:dir};assert.equal(first(),'#cfg roles=1 embed=0 zh=1');
  fs.mkdirSync(path.join(dir,'USRDIR'));fs.writeFileSync(path.join(dir,'USRDIR','script.mpk'),mpk([['STORY.SCX',Buffer.concat([head,...Array(n).fill(body)])]]));
- assert.equal(D.charsetOf(dir),'sgmde');assert.equal(first(),'#cfg roles=1 embed=0 zh=1 srcHide=1 body=1');
+ assert.equal(D.charsetOf(dir),'sgmde');const unread=/^#cfg roles=1 embed=0 zh=1 srcHide=1 body=1 unread=([\d,-]+)$/.exec(first())?.[1];
+ const last=list.length;assert.ok(unread?.startsWith('102-127,')&&unread.endsWith(','+last+'-'),'没有文字的图形字和字表以外的字由游戏画：'+unread);
 });

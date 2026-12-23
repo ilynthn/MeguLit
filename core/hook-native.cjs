@@ -2507,6 +2507,8 @@ class HookNative{
     return this.hidingWanted===true&&p?.engine==='reallive'&&Profiles.loadEngine('reallive').logLayout(p.draw)?mask&2:0;
    mask&=3;
   }
+  /* draw.engineBody: the reader places the dialogue by the game's canvas; not read = the game keeps drawing it */
+  if(mask&1&&p?.engine==='siglus'&&p.draw?.engineBody===true&&!require('./siglus-draw.cjs').canPlace(this))return 0;
   if(mask&12&&!(this.ownTextFn?.()===true&&p?.engine==='siglus'&&require('./siglus-draw.cjs').canPlace(this)))mask&=3;return mask;}
  /* the hide switched, or what can be placed changed, since the control file was written (configure, a game start that set enabled after its first drawSync) */
  syncSourceHide(){if(this.nitroplusDraw&&!this.sourceHideWanted())require('./nitroplus-draw.cjs').reset(this);if(this.disposed||!(Profiles.get(this.profile,'draw.sourceHide',0)>0)||this.sourceHideWanted()===this.sourceHideSent)return;this.drawSync();}

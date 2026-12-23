@@ -9,11 +9,13 @@
    Nothing here touches the game, and nothing goes out while MeguLit does not hide the game's text.
    BGI, Majiro and MAGES say it in one record format (HookBridge EngineInfo 'hookEngineDraw'; the readings of a message come first):
      ToMe_DRAWRUN engine=<e> ruby=<message> at=<first character> n=<characters> text=<reading>
-     ToMe_DRAWRUN engine=<e> body=<message> at=<characters before this record> canvas=<w>,<h> size=<h> color=<aarrggbb>
+     ToMe_DRAWRUN engine=<e> body=<message> at=<characters before this record> canvas=<w>,<h> size=<h> color=<aarrggbb|-: not known>
        pen=<x,y,w;...> text=<one character a pen>
-     ToMe_DRAWRUN engine=<e> cleared=<message> */
+     ToMe_DRAWRUN engine=<e> typing=<message> at= ...   like body=, for characters still being typed: painted, never read as a line
+     ToMe_DRAWRUN engine=<e> cleared=<message>
+     ToMe_DRAWRUN engine=<e> ready                      the text layout of this build was found: the places come from the engine */
 const {formatChars}=require('./text-paths.cjs');
-const ENGINES=new Set(['siglus','bgi','majiro','mages']);
+const ENGINES=new Set(['siglus','bgi','majiro','mages','reallive','softpal']);
 const MAX_CELLS=2000;
 /* the profile asks for it: the engine's dialogue left undrawn at the source, its places reported */
 function asked(profile){const d=profile?.draw;return ENGINES.has(profile?.engine)&&d?.engineBody===true&&(d.sourceHide&1)===1;}
@@ -30,6 +32,16 @@ function add(h,{engine,message,canvas,cells,color,ruby=[]}){
  m.ruby.push(...ruby.map(([at,n,reading])=>[at+m.cells.length,n,reading]));
  m.cells.push(...cells);m.canvas=canvas;m.color=color||m.color;
  publish(h);
+}
+/* characters of a message the game is still typing: a prefix for painting only, under the number the whole line will have. It must never
+   enter recognition, translation or history */
+function typing(h,m){
+ const s=state(h);
+ if(!m.at)s.typing={key:m.typing,cells:[]};
+ const t=s.typing;
+ if(!t||t.key!==m.typing||t.cells.length!==m.at||m.at+m.cells.length>MAX_CELLS)return;
+ t.cells.push(...m.cells);
+ h.emit({type:'hookCharRects',engine:m.engine,line:s.message?.key===m.typing?s.message.line:s.line+1,hidden:true,typing:true,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:t.cells.map(c=>c.rect),color:m.color,text:t.cells.map(c=>c.ch).join('')});
 }
 /* the message's places are said again (its text window moved) */
 function move(h,cells){const m=h.engineBody?.message;if(!m||!allowed(h)||cells.length!==m.cells.length)return;m.cells=cells;publish(h);}
@@ -55,18 +67,21 @@ function parse(line){
  if(s.length>1000)return null;
  if((m=/^ToMe_DRAWRUN engine=([a-z]+) cleared=(\d{1,10})$/.exec(s)))return {engine:m[1],cleared:Number(m[2])};
  if((m=/^ToMe_DRAWRUN engine=([a-z]+) ruby=(\d{1,10}) at=(\d{1,4}) n=(\d{1,2}) text=(.+)$/u.exec(s)))return {engine:m[1],ruby:Number(m[2]),at:Number(m[3]),n:Number(m[4]),text:m[5]};
- m=/^ToMe_DRAWRUN engine=([a-z]+) body=(\d{1,10}) at=(\d{1,4}) canvas=(\d{3,4}),(\d{3,4}) size=(\d{1,3}) color=[0-9a-f]{2}([0-9a-f]{6}) pen=([-\d,;]+) text=(.*)$/u.exec(s);
+ if((m=/^ToMe_DRAWRUN engine=([a-z]+) ready$/.exec(s)))return {engine:m[1],ready:true};
+ m=/^ToMe_DRAWRUN engine=([a-z]+) (body|typing)=(\d{1,10}) at=(\d{1,4}) canvas=(\d{3,4}),(\d{3,4}) size=(\d{1,3}) color=(?:-|[0-9a-f]{2}([0-9a-f]{6})) pen=([-\d,;]+) text=(.*)$/u.exec(s);
  if(!m)return null;
- const pens=m[8].split(';').map(p=>p.split(',').map(Number)),chars=[...m[9]],size=Number(m[6]);
+ const pens=m[9].split(';').map(p=>p.split(',').map(Number)),chars=[...m[10]],size=Number(m[7]);
  if(pens.length!==chars.length||!size||pens.some(p=>p.length!==3||!p.every(Number.isFinite)||p[2]<0))return null;
  /* a glyph's picture can be wider than its step (an outline, a shadow): the next character on the row starts where the engine put it */
  const cells=pens.map(([x,y,w],i)=>{const next=pens[i+1],step=next&&next[1]===y&&next[0]>x?next[0]-x:w;return {ch:chars[i],rect:[x,y,Math.max(1,Math.min(w||step,step)),size]};});
- return {engine:m[1],body:Number(m[2]),at:Number(m[3]),canvas:[Number(m[4]),Number(m[5])],color:m[7],cells};
+ return {engine:m[1],[m[2]]:Number(m[3]),at:Number(m[4]),canvas:[Number(m[5]),Number(m[6])],color:m[8],cells};
 }
 function receive(h,line){
  const m=parse(line);if(!m||m.engine!==h.profile?.engine)return;
+ if(m.ready){h.layoutNotNeeded?.('engine');return;}/* nothing to calibrate before the hide (core/hook-native.cjs, a game without a place of its own) */
  if(m.cleared!==undefined){clear(h);return;}
  if(!allowed(h))return;
+ if(m.typing!==undefined){typing(h,m);return;}
  const s=state(h);
  if(m.ruby!==undefined){if(s.readings?.message!==m.ruby)s.readings={message:m.ruby,list:[]};if(s.readings.list.length<200)s.readings.list.push([m.at,m.n,m.text]);return;}
  /* a record that was lost would shift every reading after it: the message goes on only where the last record ended */

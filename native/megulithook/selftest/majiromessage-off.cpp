@@ -121,6 +121,7 @@ static void Body() {
  Check(Draw(rest, 100, 640) && Lines.size() == 2 && Lines[1].find("at=3 ") != std::string::npos, "the next row goes on where the last one ended");
  Check(Draw(line, 100, 600) && Lines.size() == 2, "a row painted again stays blank and is not said twice");
  Check(!Draw("\x82\xcd\x82\xa2", 400, 300) && Lines.size() == 2, "a caption that is no part of the message is the game's");
+ Check(!Draw("\x8f\x74\x82\xcc", 300, 200) && !Draw(line, 100, 100) && Lines.size() == 2, "an option or a log row with words of the message is the game's");
  MajiroBody::Message("\x8a\x43\x81\x42");
  for (int i = 0; i < 2; i++) { const char *one[] = {"\x8a\x43", "\x81\x42"}; Check(Draw(one[i], 100 + 24 * i, 680, Screen, proc), "proc's own call, one character at a time"); }
  Check(Lines.size() == 4 && Lines[3].find("at=1 ") != std::string::npos && Lines[3].find("cleared") == std::string::npos, "a page keeps its earlier message while the next one goes below it");
@@ -130,7 +131,8 @@ static void Body() {
  Check(Draw("\x8a\x43\x81\x42", 100, 600) && Lines.size() == 6 && Lines[5].find("at=0 ") != std::string::npos, "the same message painted after a clear is said again");
  MajiroBody::Message("\x89\xc4\x81\x42");
  Check(Draw("\x89\xc4\x81\x42", 100, 600) && Lines.size() == 8 && Lines[6].find("cleared=") != std::string::npos, "another message in the same place: the old one leaves first");
- Lines.clear(); MajiroBody::Message("\x89\xc4\x81\x42");
+ Lines.clear(); MajiroBody::Message("\x89\xc4\xf0\x40"); Check(!Draw("\x89\xc4\xf0\x40", 100, 640) && Lines.empty(), "a message with a character only the game's font has stays the game's");
+ MajiroBody::Message("\x89\xc4\x81\x42");
  Check(!Draw("\x89\xc4\x81\x42", 0, 0, Small) && Lines.size() == 1 && Lines[0].find("600x40") != std::string::npos, "a surface with no known place on the screen: the game draws, the size is noted");
  root = nullptr; MajiroBody::Message("\x89\xc4\x81\x42"); Check(!Draw("\x89\xc4\x81\x42", 100, 600), "no screen to measure against: nothing is hidden");
  InterlockedExchange(&MajiroBody::Hide, 0); Keep = nullptr;

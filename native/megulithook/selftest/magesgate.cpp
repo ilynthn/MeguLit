@@ -120,6 +120,13 @@ int main(int argc, char **argv) {
     Check(Has("role=line from=0 n=4 scale=1.5 hid=1 codes=8001"), "and the record says so");
     SetLayout({0x24e}); LayoutInfo[0].x = 300; FakeCommit(0, 0, 0); GlyphOps.clear(); FakeDialogue2(0, 0, 200);
     Check(GlyphOps == std::vector<unsigned>({200, 200, 0, 0, 0}), "a second piece on the same page is undrawn too");
+    Reported[0]--; GlyphOps.clear(); FakeDialogue(0, 0, 200);
+    Check(GlyphOps == std::vector<unsigned>({200, 200, 200, 200, 200}), "a page with a character nobody reported is the game's"); Reported[0]++;
+    Check(ReadUnread(" srcHide=1 body=1 unread=100-126,596,2880- ") && CannotRead(100) && CannotRead(126) && !CannotRead(127) && CannotRead(596) && !CannotRead(2879) && CannotRead(2880) && CannotRead(7000), "the characters the list has no letter for");
+    SetLayout({0x8001, 0x3b0, 0x3b1, 0x8002, 0x254, 0xf4}); FakeClear(0); FakeCommit(0, 0, 0); GlyphOps.clear(); FakeDialogue(0, 0, 255);
+    Check(GlyphOps == std::vector<unsigned>({255, 255, 255, 0}), "a character without a letter stays the game's, the rest of the line is undrawn");
+    Check(ReadUnread(" body=1 ") && !CannotRead(596) && !ReadUnread(" unread=x "), "no list, a broken list");
+    SetLayout({0x8001, 0x3b0, 0x3b1, 0x8002, 0x254, 0xf4}); FakeClear(0); FakeCommit(0, 0, 0); SetLayout({0x24e}); LayoutInfo[0].x = 300; FakeCommit(0, 0, 0);
     FakeClear(7); SetLayout({0x205, 0x1de}); FakeCommit(7, 8, 0); GlyphOps.clear(); FakeDialogue(0, 7, 255); FakeMenu(0);
     Check(GlyphOps == std::vector<unsigned>({255, 255, 255, 255, 255, 255}), "choices and menus are the game's");
     InterlockedExchange(&HideBody, 0); GlyphOps.clear(); FakeDialogue(0, 0, 255);

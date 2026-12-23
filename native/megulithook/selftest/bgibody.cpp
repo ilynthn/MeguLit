@@ -75,6 +75,8 @@ int main(){
   Drew.clear();Chain n;n.Add(0x82a0,0,0);n.Type();Check(NoneHidden(),"off: the game draws its own text again");n.Free();InterlockedExchange(&BgiBody::Hide,1);}
  {Logs.clear();Drew.clear();Global=0;Chain m;m.Add(0x82a0,0,0);m.Type();Check(NoneHidden()&&Logs.empty(),"without the screen's size nothing is hidden");m.Free();Global=(DWORD)Display;}
  {Logs.clear();Drew.clear();DrawFails=1;Chain m;m.Add(0x82a0,0,0);m.Add(0x82a2,24,0);m.Type(0,1);bool quiet=Logs.empty();DrawFails=0;m.Type(1);Check(quiet&&Count("body=")==1&&Count("pen=140,520,24;164,520,24")==1,"the place is taken from the first glyph the engine could draw");m.Free();}
+ {Logs.clear();Drew.clear();Chain m;m.Add(0x82a0,0,0);m.Add(0xf040,24,0);m.Type();Check(NoneHidden()&&Logs.empty(),"a message with a character only the game's font has stays the game's");m.Free();
+  Chain n;n.Add(0x82a0,0,0,24,0);n.Type();Check(NoneHidden()&&Logs.empty(),"so does one whose size cannot be told");n.Free();Drew.clear();Chain o;o.Add(0x82a0,0,0);o.Type();Check(AllHidden(),"the next message is hidden again");o.Free();}
  Check(BgiBody::Keeps()&&BgiBody::Blank("\x81\x40\r\n ")&&BgiBody::Blank("")&&!BgiBody::Blank("\x82\xa0"),"a blank answer is told from a text");
  {unsigned char none[0x400];memset(none,0x90,sizeof none);BgiBodySig::Hit h;Check(!BgiBodySig::Find(none,sizeof none,&h),"no typewriter in the code: nothing is found");}
  {// the real bytes of 素晴らしき日々 HD, each piece at its own address

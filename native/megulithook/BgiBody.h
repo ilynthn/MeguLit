@@ -27,7 +27,7 @@ static const size_t MaxCells = 2000, MaxNodes = 6000;
 static BgiBodySig::Hit Sig; static std::uintptr_t Text = 0; // the code section
 static bool Found = false; static volatile LONG Installed = 0, Hide = 0;
 static void *DrawOriginal = nullptr; void *ClearOriginal = nullptr;
-static std::vector<Cell> Open; static unsigned OpenColor = 0;    // the chain being laid out (or finished, and not drawn yet)
+static std::vector<Cell> Open; static unsigned OpenColor = 0; static bool Over = false;    // the chain being laid out (or finished, and not drawn yet)
 static std::vector<std::uintptr_t> Shown;                       // every node of the message being typed, readings included
 static bool Hidden = false; static unsigned Serial = 0; static std::uintptr_t Window = 0; static bool Said = false;
 
@@ -44,8 +44,8 @@ static bool Follows(std::uintptr_t prev) {
   return false;
 }
 static void OnLink(std::uintptr_t node, std::uintptr_t prev, unsigned code, unsigned color, long x, long y) {
-  if (Open.empty() || !Follows(prev)) { Open.clear(); OpenColor = color | 0xff000000u; }
-  if (Open.size() < MaxCells) Open.push_back({node, x, y, code});
+  if (Open.empty() || !Follows(prev)) { Open.clear(); Over = false; OpenColor = color | 0xff000000u; }
+  if (Open.size() < MaxCells) Open.push_back({node, x, y, code}); else Over = true;
 }
 static bool Reaches(std::uintptr_t head, std::uintptr_t node) {
   std::uintptr_t at = head;
@@ -72,6 +72,17 @@ static bool Take(std::uintptr_t node, std::vector<Cell> *cells) {
   for (size_t i = 0; i < MaxNodes && at; i++) { all.push_back(at); if (at == node) mine = true; at = Next(at); }
   if (!mine) return false;
   Shown.swap(all); cells->swap(Open); Open.clear(); return true;
+}
+// everything the reader needs to draw the message is there: every character can be read, its picture has a size, none was left out
+static bool Whole(const std::vector<Cell> &cells) {
+  if (Over) return false;
+  long size = 0;
+  for (const Cell &c : cells) {
+    unsigned char b[2]; const int n = BgiDrawSig::CharBytes(c.code & 0xffff, b);
+    if (!EngineBody::Readable((const char *)b, n)) return false;
+    const long high = *(const long *)(c.node + 0x2c); if (high > size) size = high;
+  }
+  return size > 0 && size < 1000;
 }
 static void Say(const std::vector<Cell> &cells, long dx, long dy, int w, int h) {
   long size = 0;
@@ -101,7 +112,7 @@ static bool Before(std::uintptr_t window, std::uintptr_t image) {
   if (!ours) {
     std::vector<Cell> cells;
     if (!Take(node, &cells)) return false;
-    Hidden = Hide && ScreenSafe(&Width, &Height); // the whole message is hidden, or none of it
+    Hidden = Hide && Whole(cells) && ScreenSafe(&Width, &Height); // the whole message is hidden, or none of it
     if (Hidden) { Serial++; Waiting.swap(cells); } else Waiting.clear();
     if (Hidden) Window = window;
   }

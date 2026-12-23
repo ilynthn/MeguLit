@@ -66,6 +66,17 @@ test('窗口还在打开：位置没报之前不画，报了以后画在那里�
  assert.deepEqual(g.page().lines.map(l=>l.rects[0].slice(0,2)),[[300,520]]);
 });
 
+test('只有游戏字体里有的图形字留给游戏画，阅读层在它的位置空一格',t=>{
+ const g=live(t,UNSEEDED);
+ g.feed('origin id=9 ox=300 oy=500','run=1 role=line id=print:9 n=3 x0=0 y0=0 x1=78 y1=26 size=26 color=0 msg=1 hid=1 gw=26x2 text=好\ue010。');
+ assert.deepEqual(g.page().lines.map(l=>[l.text,l.rects.length]),[['好　。',3]]);
+});
+
+test('读不到画面尺寸：引擎一侧不藏，游戏照常显示',t=>{
+ const first=canvas=>{const g=live(t,UNSEEDED,{canvas});g.hook.enabled=true;return ED.krkrControlText(ED.settings(g.hook.hookDrawProfile())).split('\r\n')[0];};
+ assert.doesNotMatch(first(null),/srcHide|body=/);assert.match(first([1280,720]),/ srcHide=\d+ body=1$/);
+});
+
 test('游戏自己画的正文、没在隐藏原文、读不到画面尺寸：都不画',t=>{
  const shown='run=1 role=line id=print:9 n=2 x0=0 y0=0 x1=52 y1=26 size=26 color=0 msg=1 gw=26x1 text=雪。',hidden=shown.replace(' gw=',' hid=1 gw=');
  const a=live(t,UNSEEDED);a.feed('origin id=9 ox=300 oy=500',shown);assert.deepEqual(a.sent,[]);

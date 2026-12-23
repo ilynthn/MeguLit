@@ -331,6 +331,7 @@ static int HideUnsafe(DWORD ret,unsigned char *moji,uintptr_t vec,const unsigned
   if(role==R_LINE&&ReplyArea&&vec==ReplyArea)return 0; /* this call lays out MeguLit's own write-back */
   unsigned short code=*(const unsigned short *)(moji+4);
   if(code==0x3000||code==0x20||code==0x0a||code==0x0d||code==0)return 0;
+  if(Body&&role==R_LINE&&code>=0xe000&&code<0xf900)return 0; /* a picture character only the game's font has: it stays the game's (core/siglus-draw.cjs leaves its place empty) */
   HideSlot *slot=(HideSlot *)TlsGetValue(HideTls);
   if(!slot){slot=(HideSlot *)HeapAlloc(GetProcessHeap(),HEAP_ZERO_MEMORY,sizeof(HideSlot));if(!slot||!TlsSetValue(HideTls,slot)){if(slot)HeapFree(GetProcessHeap(),0,slot);return 0;}}
   if(slot->held)return 0;
