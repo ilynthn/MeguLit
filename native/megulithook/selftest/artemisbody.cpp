@@ -35,7 +35,8 @@ static void GameSets(const char *id, const char *alpha)
   ArtemisBody::Prop(1, (uintptr_t)&tag);
   layers[id] = alpha;
 }
-static void Lydel(const char *id) { GameTag tag = {}; tag.attrs["id"] = id; ArtemisBody::Gone((uintptr_t)&tag); layers.erase(id); }
+static void Lydel(const char *id) { GameTag tag = {}; tag.attrs["id"] = id; ArtemisBody::Gone((uintptr_t)&tag);
+  for (auto i = layers.begin(); i != layers.end();) if (ArtemisTags::Places::Under(i->first.c_str(), id)) i = layers.erase(i); else ++i; }
 static void Tween(const char *id) { GameTag tag = {}; tag.attrs["id"] = id; tag.attrs["param"] = "alpha"; tag.attrs["to"] = "255"; ArtemisBody::Tween((uintptr_t)&tag); }
 static const char *Blanks = "\xe3\x80\x80\xe3\x80\x80";
 static bool Piece(const char *layer, const char *answer) // the layout call: true = the engine keeps its own words
