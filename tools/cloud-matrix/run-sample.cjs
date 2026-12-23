@@ -101,9 +101,12 @@ function install(exe, dir) {
   const b = Buffer.alloc(3 << 20), d = fs.openSync(exe, 'r'), n = fs.readSync(d, b, 0, b.length, 0), s = b.toString('latin1', 0, n); fs.closeSync(d);
   const kind = /Inno Setup/.test(s) ? 'inno' : /NullsoftInst|Nullsoft Install/.test(s) ? 'nsis' : /InstallShield/.test(s) ? 'installshield' : '';
   const args = S.silent ? S.silent.map(a => a.replace('{dir}', dir)) : { inno: ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', `/DIR="${dir}"`], nsis: ['/S', '/D=' + dir], installshield: ['/s', `/v"/qn INSTALLDIR=\\"${dir}\\""`] }[kind];
-  log('installer', path.basename(exe), kind || 'unknown'); if (!args) return false;
-  const r = cp.spawnSync(exe, args, { cwd: path.dirname(exe), timeout: 600000, windowsVerbatimArguments: true }); log('installer', r.status, String(r.error || '')); return fs.existsSync(dir);
+  log('installer', path.basename(exe), kind || 'unknown'); if (!args) return false; const old = new Set(programs());
+  const r = cp.spawnSync(exe, args, { cwd: path.dirname(exe), timeout: 600000, windowsVerbatimArguments: true }); log('installer', r.status, String(r.error || '')); if (fs.existsSync(dir)) return true;
+  // some keep to their own folder whatever they are told: brought here, where the rest looks for it
+  const own = programs().filter(p => !old.has(p)).filter((p, _, all) => !all.some(q => p.startsWith(q + path.sep))); log('installer went to', own); own.forEach(p => copy(p, path.join(dir, path.basename(p)))); return own.length > 0;
 }
+const programs = () => { const dirs = d => { try { return fs.readdirSync(d, { withFileTypes: true }).filter(e => e.isDirectory()).map(e => path.join(d, e.name)); } catch { return []; } }; return ['C:\\Program Files (x86)', 'C:\\Program Files'].flatMap(dirs).flatMap(d => [d, ...dirs(d)]); };
 const find = (files, p) => files.find(x => wild(p).test(path.relative(GAMES, x.f)) || wild(p).test(path.basename(x.f)));
 function unpack(file) {
   fs.mkdirSync(GAMES, { recursive: true });
