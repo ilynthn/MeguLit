@@ -26,6 +26,8 @@ struct Hit {
   unsigned opacity = 0, clip = 0;                                  // slot of a character's opacity; where its picture's rectangle is
   unsigned shown = 0, parent = 0;                                  // in every component: visible, the one it stands in
   unsigned decor = 0, ruby = 0, link = 0, linkText = 0;            // in a character: its style, the reading in it; its link, the text in that
+  unsigned size = 0, border = 0, shadow = 0;                       // in a style: the letter's height, its outline, its shadow
+  unsigned baseSize = 0, baseBorder = 0, baseShadow = 0;           // the same in what all characters share, for a style that says nothing
   const char *why = "no TLiveMes / TWdChar";
 };
 inline unsigned Slot(const Image &m, unsigned table, unsigned slot) { return m.has(table + slot, 4) ? U32(m.at(table + slot)) : 0; }
@@ -65,6 +67,12 @@ inline Hit Find(const Image &m) {
   if (Is(m, link, "53 56 8bf2 8bd8 8bc6 8b53?? 8b52?? e8", &none)) { h.link = Byte(m, link + 10); h.linkText = Byte(m, link + 13); }
   else if (Is(m, link, "53 56 8bf2 8bd8 8bc6 8b53?? e8", &none)) { h.link = Byte(m, link + 10); h.linkText = 0; }
   else return h;
+  // a character's box: the letter, half of it more for a reading, the outline twice, the shadow
+  h.why = "no character size"; unsigned size = 0, border = 0, shadow = 0;
+  if (!Find(m, "85db 74?? 8b43?? 89??04 eb?? 33c0 89??04 83??0400 75?? 8b??10 8b40?? 89??04", &none, &size)) return h;
+  if (!Find(m, "837b??00 7d?? 8b??10 8b80???????? 03c0 01??", &none, &border) || !Find(m, "837b??00 7d?? 8b??10 8b80???????? 01??", &none, &shadow)) return h;
+  h.size = Byte(m, size + 6); h.baseSize = Byte(m, size + 0x1c); h.border = Byte(m, border + 2); h.shadow = Byte(m, shadow + 2);
+  h.baseBorder = U32(m.at(border + 11)); h.baseShadow = U32(m.at(shadow + 11));
   h.why = ""; return h;
 }
 }

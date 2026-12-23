@@ -96,7 +96,7 @@ Face FaceOf(HDC dc) {
 // DotMode: per-character records are reported (every MODE since spec 3). PaintDots: matched glyphs become dots (MODE dot*);
 // otherwise (MODE blank*, alias place*) blank glyphs (same metrics, no coverage) plus records with the cell origin on
 // screen, for the reader overlay that draws MeguLit's text where the game's would be (docs/text-architecture.md, "Placement").
-SRWLOCK HideLock = SRWLOCK_INIT; GlyphHide::Matcher Hide; GlyphHide::RasterVerdict Raster; volatile LONG MarkArmed = 0; volatile LONG HideOn = 0, DotMode = 0, PaintDots = 0, CtlConnected = 0, MarkOn = 0; long MarkLast = 0;
+SRWLOCK HideLock = SRWLOCK_INIT; GlyphHide::Matcher Hide; GlyphHide::RasterVerdict Raster; volatile LONG MarkArmed = 0; GlyphHide::RasterWatch Look; volatile LONG WatchOn = 0; volatile LONG HideOn = 0, DotMode = 0, PaintDots = 0, CtlConnected = 0, MarkOn = 0; long MarkLast = 0;
 struct IndexMap { HFONT font = NULL; long seq = -1; std::map<WORD, wchar_t> map; } Indexes;
 GlyphHide::Key KeyOf(const Face &f) { GlyphHide::Key k; k.face = f.name; k.size = f.size; return k; }
 // 2026-12-16 (どすこい！女雪相撲 体験版, Liar-soft CodeX: the engine keeps every glyph it has rasterised, so a glyph first drawn
@@ -130,8 +130,10 @@ void Command(std::string l) {
  while (!l.empty() && (l.back() == '\r' || l.back() == '\n')) l.pop_back();
  AcquireSRWLockExclusive(&HideLock);
  long announce = -1; std::wstring text; std::string extra;
- if (l.rfind("LINE ", 0) == 0) { long before = Hide.Sequence(); Hide.SetLine(Wide(l.substr(5)), GetTickCount()); if (Hide.Sequence() != before) Raster.NextLine(Hide.Current()); InterlockedExchange(&HideOn, Hide.Cached() ? 0 : 1); if (DotMode && Hide.Sequence() != before) { announce = Hide.Sequence(); text = Hide.Current(); } }
- else if (l == "OFF") { Hide.Off(); Extras.clear(); InterlockedExchange(&HideOn, 0); }
+ // WATCH: the game draws this line itself, nothing is blanked; what it rasterises for the line is counted (GlyphMatch.h RasterWatch)
+ if (l.rfind("WATCH ", 0) == 0) { extra = Look.Next(Wide(l.substr(6))); InterlockedExchange(&WatchOn, 1); InterlockedExchange(&HideOn, 1); }
+ else if (l.rfind("LINE ", 0) == 0) { InterlockedExchange(&WatchOn, 0); long before = Hide.Sequence(); Hide.SetLine(Wide(l.substr(5)), GetTickCount()); if (Hide.Sequence() != before) Raster.NextLine(Hide.Current()); InterlockedExchange(&HideOn, Hide.Cached() ? 0 : 1); if (DotMode && Hide.Sequence() != before) { announce = Hide.Sequence(); text = Hide.Current(); } }
+ else if (l == "OFF") { if (WatchOn) { extra = Look.Next(L""); InterlockedExchange(&WatchOn, 0); } Hide.Off(); Extras.clear(); InterlockedExchange(&HideOn, 0); }
  else if (l == "MODE dot" || l == "MODE blank" || l == "MODE dot-blind" || l == "MODE blank-blind" || l == "MODE place" || l == "MODE place-blind") {
   bool report = true, paint = l.rfind("MODE dot", 0) == 0;
   Hide.StopOnCache = !report; InterlockedExchange(&PaintDots, paint ? 1 : 0); InterlockedExchange(&DotMode, report ? 1 : 0); }
@@ -165,9 +167,10 @@ DWORD WINAPI Control(void *) {
 // Glyph index -> character of the current or previous line under the font selected in dc. Called under HideLock.
 wchar_t FromIndex(HDC dc, UINT g) {
  HFONT font = (HFONT)GetCurrentObject(dc, OBJ_FONT);
- if (font != Indexes.font || Hide.Sequence() != Indexes.seq) {
-  Indexes.font = font; Indexes.seq = Hide.Sequence(); Indexes.map.clear();
-  std::wstring text = Hide.Current() + Hide.Previous(); std::vector<WORD> out(text.size() + 1);
+ long seq = WatchOn ? -Look.seq : Hide.Sequence();
+ if (font != Indexes.font || seq != Indexes.seq) {
+  Indexes.font = font; Indexes.seq = seq; Indexes.map.clear();
+  std::wstring text = WatchOn ? Look.line : Hide.Current() + Hide.Previous(); std::vector<WORD> out(text.size() + 1);
   if (!text.empty() && GetGlyphIndicesW(dc, text.c_str(), (int)text.size(), out.data(), GGI_MARK_NONEXISTING_GLYPHS) != GDI_ERROR)
    for (size_t i = 0; i < text.size(); i++) if (out[i] != 0xffff) Indexes.map.emplace(out[i], text[i]);
  }
@@ -178,6 +181,7 @@ void AfterDecision() { if (Hide.Cached()) InterlockedExchange(&HideOn, 0); }
 // One glyph; dc may be NULL when c is already a character. sv/seq/ch (optional): what was served, for the dot report.
 bool DotsBlocked();
 bool HideGlyph(HDC dc, UINT c, bool index, const Face &f, bool render, GlyphHide::Served *sv = NULL, long *seq = NULL, wchar_t *chOut = NULL) {
+ if (WatchOn) { AcquireSRWLockExclusive(&HideLock); if (render) Look.Asked(index ? FromIndex(dc, c) : (wchar_t)c); ReleaseSRWLockExclusive(&HideLock); return false; }
  if (DotsBlocked()) return false;
  AcquireSRWLockExclusive(&HideLock);
  wchar_t ch = index ? FromIndex(dc, c) : (wchar_t)c;
@@ -188,6 +192,7 @@ bool HideGlyph(HDC dc, UINT c, bool index, const Face &f, bool render, GlyphHide
  ReleaseSRWLockExclusive(&HideLock); if (!trace.empty()) Send(trace, 4096); return r;
 }
 bool HideText(const std::wstring &s, const Face &f, const char *path, std::vector<GlyphHide::Served> *sv = NULL, long *seq = NULL) {
+ if (WatchOn) { AcquireSRWLockExclusive(&HideLock); for (wchar_t c : s) Look.Asked(c); ReleaseSRWLockExclusive(&HideLock); return false; }
  if (s.empty() || DotsBlocked()) return false;
  AcquireSRWLockExclusive(&HideLock); bool r = Hide.Text(s, KeyOf(f), GetTickCount(), path, sv); AfterDecision(); long xid = 0;
  if (!r && DotMode && !Extras.empty() && ExtraMatch(s, sv, &xid)) { if (seq) *seq = xid; ReleaseSRWLockExclusive(&HideLock); return true; }

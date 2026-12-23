@@ -280,7 +280,7 @@ test('engine profiles enable only their declared draw permissions, including Uta
   /* the engine's own text layout leaves the dialogue undrawn and says where each character goes (core/engine-body.cjs) */
   siglus:{...expected,sourceHide:7,engineBody:true,placedRubyFit:true},bgi:{...expected,sourceHide:1,engineBody:true,placedRubyFit:true},
   majiro:{...expected,sourceHide:1,engineBody:true,placedRubyFit:true},mages:{...expected,roles:true,sourceHide:1,engineBody:true,placedRubyFit:true},
-  malie:{...expected,sourceHide:1,engineBody:true,placedRubyFit:true},nexas:{...expected,sourceHide:1,engineBody:true,placedRubyFit:true},
+  malie:{...expected,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true},nexas:{...expected,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true},
   /* YU-RIS: the same, for the message instruction and the engine's own pens (validation/yuris-uncalibrated.test.cjs) */
   yuris:{...expected,yurisMessage:true,yurisBody:true,placedRubyFit:true},
   /* CatSystem2: the message window's text plane (validation/cs2-uncalibrated.test.cjs) */

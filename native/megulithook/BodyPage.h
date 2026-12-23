@@ -38,12 +38,17 @@ struct Page {
     return true;
   }
   bool follows(const Frame &f) const { long dx, dy; return Same(page, f, &dx, &dy); }
+  // on one row: a small letter beside a large one stands lower or higher, and still beside it
+  static bool Beside(const Glyph &a, const Glyph &b) {
+    const long top = a.at.y > b.at.y ? a.at.y : b.at.y, bottom = a.at.y + a.size < b.at.y + b.size ? a.at.y + a.size : b.at.y + b.size;
+    return (bottom - top) * 2 >= (a.size < b.size ? a.size : b.size);
+  }
   // the characters from..to, a line break where the next row begins
   std::string text(size_t from, size_t to) const {
     std::string s;
     for (size_t i = from; i < to; i++) {
       const Glyph &g = page.glyphs[i];
-      if (i > from && std::labs(g.at.y - page.glyphs[i - 1].at.y) > g.size / 2) s += '\n';
+      if (i > from && !Beside(page.glyphs[i - 1], g)) s += '\n';
       s += g.at.text;
     }
     return s;
