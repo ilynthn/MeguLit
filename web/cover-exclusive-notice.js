@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // 2026-12-23 悬浮框: a game in exclusive full screen draws over every window, MeguLit's reading layer with it, so the notice there
-// (web/reader/modules/cover-frame.js) may not be seen. The service says so (event cover-exclusive); the main window tells it once
+// (web/reader/modules/cover-frame.js, the same words: web/reader/bootstrap.js hands them over) may not be seen. The service says so (event cover-exclusive); the main window tells it once
 // the player is back at it, once per run of MeguLit. A notice only: the game's mode and the way the text is shown stay the user's.
 export const NOTICE={
  zh:'这个游戏全屏时可能盖住悬浮框。看不到时按 Alt+Enter，或在游戏设置里换成窗口模式',

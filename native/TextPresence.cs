@@ -217,14 +217,17 @@ public sealed class CoverTextWatch {
  }
  // the bridge's rows (client px) on the frame, in the frame's own pixels
  static List<Rectangle> Within(List<Rectangle> rows,Rectangle frame){var list=new List<Rectangle>();if(rows!=null)foreach(var r in rows)if(r.IntersectsWith(frame)){var i=Rectangle.Intersect(r,frame);i.Offset(-frame.X,-frame.Y);list.Add(i);}return list;}
- // A detected row that is an old one: on the same line of the box (at most half a row off it), of about its height, and beginning or
- // ending where it did (a typewriter adds to one end, a shaking screen moves both a little). Columns of vertical text alike, turned.
- // 2026-12-23: a third of the smaller of the two in common was enough before, and with a line in a box across the screen any page
- // of text the game opens has a row there: its save, load or backlog page was "the text moved", and the frame stayed on it.
+ // A detected row that is an old one: a third of the smaller of the two in common, and beginning or ending where it did (a typewriter
+ // adds to one end, a shaking screen moves both a little). Of about its height too, once it is longer than a character or two: the
+ // first of a line may be a dash or a dot. Columns of vertical text alike, turned; a column's first character is not a column yet.
+ // 2026-12-23: the part in common alone was enough before, and with a line in a box across the screen any page of text the game
+ // opens has a row there: its save, load or backlog page was "the text moved", and the frame stayed on it.
  internal static bool SameRow(Rectangle a,Rectangle b){
-  if(b.Height>b.Width*3/2){a=new Rectangle(a.Y,a.X,a.Height,a.Width);b=new Rectangle(b.Y,b.X,b.Height,b.Width);}
-  int small=Math.Min(a.Height,b.Height),large=Math.Max(a.Height,b.Height);if(small<1||large*3>small*5)return false;
-  if(Math.Abs((a.Top+a.Bottom)-(b.Top+b.Bottom))>small||a.Left>=b.Right||b.Left>=a.Right)return false;
+  var i=Rectangle.Intersect(a,b);if(i.IsEmpty)return false;
+  if((long)i.Width*i.Height*3<Math.Min((long)a.Width*a.Height,(long)b.Width*b.Height))return false;
+  if(a.Height>a.Width*3/2||b.Height>b.Width*3/2){a=new Rectangle(a.Y,a.X,a.Height,a.Width);b=new Rectangle(b.Y,b.X,b.Height,b.Width);}
+  int small=Math.Min(a.Height,b.Height),large=Math.Max(a.Height,b.Height);
+  if(large*3>small*5&&Math.Min(a.Width,b.Width)>large*2)return false;
   return Math.Min(Math.Abs(a.Left-b.Left),Math.Abs(a.Right-b.Right))*2<=large*3;
  }
 }

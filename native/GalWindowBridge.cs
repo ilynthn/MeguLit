@@ -542,7 +542,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
     public static bool OverlayMayActivate(bool fullscreenGame,bool bound,bool menu){return !(bound&&fullscreenGame)&&menu;}
     /* the reader's frame is on the game as it is shown; under Magpie that is not the size of the game's own window, which is what the
        cover reads (GameTextMask) and the text check look at */
-    static double CoverScaleX=1,CoverScaleY=1;
+    static double CoverScaleX=1,CoverScaleY=1;static int LayoutGameW,LayoutGameH;
     internal static System.Drawing.Rectangle CoverBoxOnClient(double x,double y,double width,double height,double sx,double sy){return System.Drawing.Rectangle.FromLTRB((int)Math.Round(x*sx),(int)Math.Round(y*sy),(int)Math.Round((x+width)*sx),(int)Math.Round((y+height)*sy));}
     /* 2026-12-23: a game in Direct3D exclusive full screen draws over every window, MeguLit's included, and nothing said so. Windows
        knows (SHQueryUserNotificationState: 3); asked once a second while the game is in front and covers its screen, told on two
@@ -798,7 +798,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
                 try{Emit(new{type="mediaClip",id=id,voiced=voiced,wav=wav,jpeg=jpeg,recording=Audio.Active,audioError=Audio.Error});}catch{}});}
         else if(type=="markerSource"){if(WaitMarker!=null)WaitMarker.SetSource(Str(d,"text"));}
         else if(type=="markerHookDrawn"){if(WaitMarker!=null)WaitMarker.HookDrawn();}
-        else if(type=="coverPlate"){if(TextMask!=null){var box=CoverBoxOnClient(Num(d,"x",0),Num(d,"y",0),Num(d,"width",0),Num(d,"height",0),CoverScaleX,CoverScaleY);TextMask.Cover(Bool(d,"on"),box.X,box.Y,box.Width,box.Height,Bool(d,"plate"),Bool(d,"locate"),Bool(d,"inplace"));}
+        else if(type=="coverPlate"){if(TextMask!=null){var box=CoverBoxOnClient(Num(d,"x",0),Num(d,"y",0),Num(d,"width",0),Num(d,"height",0),CoverScaleX,CoverScaleY);TextMask.Cover(Bool(d,"on"),box.X,box.Y,box.Width,box.Height,Bool(d,"plate"),Bool(d,"locate"),Bool(d,"inplace"),new System.Drawing.Size((int)Math.Round(Num(d,"cw",0)*CoverScaleX),(int)Math.Round(Num(d,"ch",0)*CoverScaleY)));}
             /* cover mode on: the game's text under the frame followed from the line up now (CoverTextWatch); off: a frame away
                because the text was gone gives the line back */
             CoverText.Quick=Bool(d,"on")&&Bool(d,"inplace");
@@ -1273,7 +1273,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         // One pixel short of the desktop: a monitor-sized window that becomes foreground (Alt+T, a selection) is treated as a
         // fullscreen game by Wallpaper Engine and similar tools, which then pause or black out the wallpaper.
         Rect localReader=new Rect(reader.Left-box.Left,reader.Top-box.Top,reader.Right-box.Left,reader.Bottom-box.Top);
-        if(!HasLastRect||localReader.Left!=LastReaderRect.Left||localReader.Top!=LastReaderRect.Top||localReader.Right!=LastReaderRect.Right||localReader.Bottom!=LastReaderRect.Bottom||box.Right-box.Left!=LastRect.Right-LastRect.Left||box.Bottom-box.Top!=LastRect.Bottom-LastRect.Top){var scan=TextMask!=null?TextMask.SurfaceRegion(client.Right,client.Bottom):System.Drawing.Rectangle.Empty;var work=WorkArea(area);Emit(new{type="layout",clientWidth=layoutW,clientHeight=layoutH,clientX=layoutX-box.Left,clientY=layoutY-box.Top,magpie=magpie,readerX=localReader.Left,readerY=localReader.Top,readerWidth=localReader.Right-localReader.Left,readerHeight=localReader.Bottom-localReader.Top,workBottom=WorkBottom(area)-box.Top,workX=work.Left-box.Left,workY=work.Top-box.Top,workWidth=work.Width,workHeight=work.Height,surfaceWidth=box.Right-box.Left,surfaceHeight=box.Bottom-box.Top,maskX=scan.X-(box.Left-origin.X),maskY=scan.Y-(box.Top-origin.Y)});LastReaderRect=localReader;}
+        if(!HasLastRect||client.Right!=LayoutGameW||client.Bottom!=LayoutGameH||localReader.Left!=LastReaderRect.Left||localReader.Top!=LastReaderRect.Top||localReader.Right!=LastReaderRect.Right||localReader.Bottom!=LastReaderRect.Bottom||box.Right-box.Left!=LastRect.Right-LastRect.Left||box.Bottom-box.Top!=LastRect.Bottom-LastRect.Top){var scan=TextMask!=null?TextMask.SurfaceRegion(client.Right,client.Bottom):System.Drawing.Rectangle.Empty;var work=WorkArea(area);LayoutGameW=client.Right;LayoutGameH=client.Bottom;Emit(new{type="layout",gameWidth=client.Right,gameHeight=client.Bottom,clientWidth=layoutW,clientHeight=layoutH,clientX=layoutX-box.Left,clientY=layoutY-box.Top,magpie=magpie,readerX=localReader.Left,readerY=localReader.Top,readerWidth=localReader.Right-localReader.Left,readerHeight=localReader.Bottom-localReader.Top,workBottom=WorkBottom(area)-box.Top,workX=work.Left-box.Left,workY=work.Top-box.Top,workWidth=work.Width,workHeight=work.Height,surfaceWidth=box.Right-box.Left,surfaceHeight=box.Bottom-box.Top,maskX=scan.X-(box.Left-origin.X),maskY=scan.Y-(box.Top-origin.Y)});LastReaderRect=localReader;}
         ApplyRegion(box.Right-box.Left,box.Bottom-box.Top);
         /* 2026-11-13 (live test, game relaunched while bound: the reader stayed at the floating 160x28 spot at the screen bottom and
            the opening and first lines never showed, while the game hid its own text): the cached LastRect said the window

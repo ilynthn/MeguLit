@@ -46,18 +46,17 @@
   zh:{blend:'原位换字',blur:'夜幕',panel:'玻璃',paper:'和纸',useDefault:'恢复默认',fromGame:'跟游戏框',
    blendDesc:'只抹掉游戏这一句的字，在原处换上 MeguLit 的字，对话框和按钮都不动',blurDesc:'没有边框，把对话框一带模糊、压暗，四周淡进画面',panelDesc:'圆角毛玻璃面板，底色跟游戏的对话框走，也可以自己选色',paperDesc:'乳白的纸面，墨色的字，暗的场景里也好认',
    noPlate:'还没取到空对话框的画面，这一页先不换',stale:'画面和取到的空框对不上，先不换，空框出现时再换',
-   exclusive:'这个游戏全屏时可能盖住悬浮框。看不到时按 Alt+Enter，或在游戏设置里换成窗口模式',
    cpuFill:'这个对话框有花纹，没有独立显卡精修，擦掉的地方可能看得出来',noRows:'没在对话框里找到这一句游戏的字，这一句没有换'},
   en:{blend:'Replace in place',blur:'Veil',panel:'Glass',paper:'Paper',useDefault:'Reset to default',fromGame:'Match the game',
    blendDesc:"Erases only this line's text from the game and draws MeguLit's in the same place; the box and its buttons stay as they are",blurDesc:'No edges: the area of the dialogue box is blurred and darkened, and fades into the picture',panelDesc:"Rounded frosted glass in the colour of the game's dialogue box, or a colour you pick",paperDesc:'Milky paper with ink-coloured text, easy to read in dark scenes too',
    noPlate:'No picture of the empty box yet, so this page is not replaced for now',stale:'The picture no longer matches the empty box, so nothing is replaced until the box is empty again',
-   exclusive:"This game's full screen can cover the floating box. If you cannot see it, press Alt+Enter or choose windowed mode in the game settings",
    cpuFill:'This box is patterned and there is no GPU to refine the fill, so the erased part may show',noRows:"The game's text for this line was not found in the box, so this line is not replaced"},
   ja:{blend:'その場で差し替え',blur:'ベール',panel:'ガラス',paper:'和紙',useDefault:'既定に戻す',fromGame:'枠の色に合わせる',
    blendDesc:'この台詞のゲームの文字だけを消し、同じ場所に MeguLit の文字を描きます。枠やボタンはそのままです',blurDesc:'枠なしで、台詞枠のあたりをすりガラスのように暗くぼかし、周りは画面に溶け込みます',panelDesc:'角の丸いすりガラス。色は台詞枠に合わせるか、好きな色を選べます',paperDesc:'乳白色の紙に墨色の文字。暗い場面でも読みやすい',
    noPlate:'空の会話枠をまだ取れていないので、このページはまだ差し替えていません',stale:'画面が空の枠と合わないので、枠が空になるまで差し替えません',
-   exclusive:'このゲームのフルスクリーンでは、フローティング枠が隠れることがあります。見えないときは Alt+Enter を押すか、ゲームの設定でウィンドウ表示にしてください',
    cpuFill:'模様のある枠で、GPU がないため仕上げができません。消した跡が見えることがあります',noRows:'この台詞のゲームの文字が枠の中に見つからないため、この台詞は差し替えていません'}};
+ /* one text with the main window's notice (web/cover-exclusive-notice.js, by bootstrap.js) */
+ for(const l of Object.keys(T))T[l].exclusive=window.__megulitCoverExclusiveNotice?.[l]||'';
  const lang=()=>{const l=(document.documentElement.lang||'zh').slice(0,2);return T[l]?l:'zh';};
  const t=k=>T[lang()][k];
  const style=document.createElement('style');style.id='megulit-cover-frame-style';
@@ -184,9 +183,27 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   let r={left:Math.min(...boxes.map(x=>x.left))-g,top:Math.min(...boxes.map(x=>x.top))-g,right:Math.max(...boxes.map(x=>x.right))+g,bottom:Math.max(...boxes.map(x=>x.bottom))+g,scale:1};
   if(pageArea)r={...r,left:Math.min(r.left,pageArea.left),top:Math.min(r.top,pageArea.top),right:Math.max(r.right,pageArea.right),bottom:Math.max(r.bottom,pageArea.bottom)};
   return pageArea={...r,left:Math.max(client.left,r.left),top:Math.max(client.top,r.top),right:Math.min(client.left+client.width,r.right),bottom:Math.min(client.top+client.height,r.bottom)};}
+ /* 2026-12-23 one place where the game's own px are put on the screen. A picture (what the bridge read, a place kept for the work) has
+    the px of the game's client it was taken of, cw x ch. It goes on the game's client as it is now: of the same shape scaled, of
+    another shape with the picture's shape kept and centred, as a game leaves bars, unless the bridge saw no bars there (the game
+    fills its window). That client goes on the screen as it is shown, across and down each by its own scale: Magpie may stretch it
+    (GalWindowBridge CoverBoxOnClient counts the same way back). */
+ const sizeOf=c=>{const k=dpr();return {w:Math.round(c.width*k),h:Math.round(c.height*k)};},same=(a,z)=>!!a&&!!z&&a.w===z.w&&a.h===z.h;
+ /* the client the bridge read last and the size it was shown at then; bars: the least it saw black at a client's sides */
+ let read=null,bars=null;
+ /* the game's client px: told with the layout; a bridge that does not tell: the client it read, while the game is shown as it was then */
+ function game(client){const l=b.galLayoutInfo?.();if(l?.gameWidth>0&&l.gameHeight>0)return {w:l.gameWidth,h:l.gameHeight};
+  const now=sizeOf(client);return read&&same(read.shown,now)?read:now;}
+ function heard(m){const c=b.gameArea?.();if(!c||!(m.cw>0&&m.ch>0))return;read={w:m.cw,h:m.ch,shown:sizeOf(c)};
+  if(m.bars&&m.bars.x>=0&&m.bars.y>=0)bars={w:m.cw,h:m.ch,x:same(bars,read)?Math.min(bars.x,m.bars.x):m.bars.x,y:same(bars,read)?Math.min(bars.y,m.bars.y):m.bars.y};}
+ function onClient(f,r,client){
+  if(!client||!r||!(f?.cw>0&&f.ch>0))return null;const g=game(client);let kx=Math.min(g.w/f.cw,g.h/f.ch),ky=kx,ox=(g.w-f.cw*kx)/2,oy=(g.h-f.ch*ky)/2;
+  if(same(bars,g)&&(ox>g.w*.01&&bars.x<ox*.5||oy>g.h*.01&&bars.y<oy*.5)){kx=g.w/f.cw;ky=g.h/f.ch;ox=oy=0;}
+  const sx=client.width/g.w,sy=client.height/g.h,left=client.left+(ox+r.x*kx)*sx,top=client.top+(oy+r.y*ky)*sy;
+  return {left,top,right:left+r.width*kx*sx,bottom:top+r.height*ky*sy,scale:ky*sy,across:kx*sx};}
  /* 2026-12-23: where nothing tells the game's box (no area, no dialogue area: the bridge's search, or the reader's text box when it finds
     none), the place the user gave the frame is kept as it was: coverFramePlace is the frame's own box when the user moved or sized it
-    (x,y,w,h in a client cw x ch), and coverFrameX/Y/W/H count from it. Before, they counted from whatever the search answered, so a
+    (x,y,w,h in the game's client cw x ch as it was then), and coverFrameX/Y/W/H count from it. Before, they counted from whatever the search answered, so a
     frame put in its place on a scene where nothing was found jumped away on the scene where something was. With no offset and no size
     there is no place of the user's. Offsets saved without one count from the scene's box as they always did. */
  const PLACE=['X','Y','W','H'];
@@ -194,12 +211,10 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   /* a line drawn on the places the game gave for it is not the frame's to lay */
   if(document.body.matches('.megulit-placed,.megulit-anchored'))return null;
   const [x,y,w,h,cw,ch]=String(p.coverFramePlace||'').split(',').map(Number);
-  const r=ch>0?b.gameReferenceRect?.({client:[cw,ch],x,y,w,h},client):null;return r?{...r,span:{width:cw*r.scale,height:ch*r.scale}}:null;}
+  const kept={cw,ch},r=onClient(kept,{x,y,width:w,height:h},client);if(!r)return null;
+  const all=onClient(kept,{x:0,y:0,width:cw,height:ch},client);return {...r,span:{left:all.left,top:all.top,width:all.right-all.left,height:all.bottom-all.top}};}
  /* the game window the percentages count on: with a place of the user's, the game's picture in it (a full screen with bars) */
  const span=()=>rect?.own&&own()?.span||b.gameArea?.();
- /* what the bridge read (client px of a picture cw x ch) on the game as it is shown now: scaled by Magpie, or switched to full screen
-    or another resolution since, where the game's picture keeps its shape and is centred until the bridge has read it again */
- const onClient=(f,r,client)=>b.gameReferenceRect?.({client:[f.cw,f.ch],x:r.x,y:r.y,w:r.width,h:r.height},client);
  function area(){
   const client=b.gameArea?.();if(!client)return null;let keep=null,mine=null;
   const ref=region=>region?b.gameReferenceRect?.(region,client):null;
@@ -242,7 +257,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   if(!host||host.closest('[hidden]')||typeof host.checkVisibility==='function'&&!host.checkVisibility({visibilityProperty:true}))return false;
   return /\S/.test(host.querySelector('.sentence-text:not(.megulit-old-line)')?.textContent||'')||/\S/.test(host.querySelector('.megulit-cn-output')?.textContent||'');
  }
- let drag=null,lastShift=null,found,rect=null,sceneRect=null,look='panel',lastWanted=0,leaving=0,live=null,plate=null,stale=false,tint=null,dark=null,sampleAt=0,sampling=false,note='',asked='';
+ let drag=null,lastShift=null,found,rect=null,sceneRect=null,look='panel',lastWanted=0,leaving=0,live=null,plate=null,stale=false,tint=null,dark=null,sampleAt=0,sampling=false,note='',asked='',askedOf='';
  /* 原位换字: the bridge's answer for a line (GameTextMask.InPlace): {for: the line it read, patch (client device px, png), rows, size,
     pitch, colour, refine} or {for, none} when it found no rows of the line */
  let inplace=null;
@@ -375,7 +390,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
     picture around the game's text still matches it */
  b.coverPlate=m=>{
   if(!m||m.clear){plate=null;stale=false;inplace=null;tick();return;}
-  watch();
+  watch();heard(m);
   /* 原位换字: the patch for the line on screen (an answer for the line before is dropped); the refined patch (stage 2) replaces it */
   if('inplace' in m){if(typeof m.source==='string'&&m.source===line){const a=m.inplace;
     inplace=a&&a.width>0&&a.height>0&&a.png?{for:m.source,...readOn(m),patch:{x:a.x,y:a.y,width:a.width,height:a.height},url:'url("data:image/png;base64,'+a.png+'")',rows:Array.isArray(a.rows)?a.rows:[],
@@ -416,10 +431,13 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
  function ask(withPlate,locate,erase=false){
   const client=b.gameArea?.(),k=dpr();let on=withPlate||locate||erase;if(on&&(!client||!rect))on=false;
   const box=on?{x:Math.round((rect.left-client.left)*k),y:Math.round((rect.top-client.top)*k),width:Math.round(rect.width*k),height:Math.round(rect.height*k)}:{x:0,y:0,width:0,height:0};
+  /* of: the size the game is shown at, for which the box is; the bridge reads a game switched to another size once it has the box for
+     it (GameTextMask.Cover). On the size alone what it read before stays until it answers */
+  const of=on?sizeOf(client):{w:0,h:0},ofKey=on?of.w+'x'+of.h:'';
   const key=on?(erase?'inplace ':'')+(withPlate?'plate ':'')+(locate?'locate '+(found?'':[box.x,box.y,box.width,box.height].join(',')):[box.x,box.y,box.width,box.height].join(',')):'';
-  if(key===asked)return;
-  plate=null;stale=false;inplace=null;asked=key;
-  try{window.__megulitTranslateRequest?.(JSON.stringify({type:'galCoverPlate',on,plate:on&&withPlate,locate:on&&locate,inplace:on&&erase,...box}));}catch{}
+  if(key===asked&&ofKey===askedOf)return;
+  if(key!==asked){plate=null;stale=false;inplace=null;}asked=key;askedOf=ofKey;
+  try{window.__megulitTranslateRequest?.(JSON.stringify({type:'galCoverPlate',on,plate:on&&withPlate,locate:on&&locate,inplace:on&&erase,...box,cw:of.w,ch:of.h}));}catch{}
  }
  /* 原位换字 asks the bridge once and keeps asking while the user has it chosen: a line hidden with the game's text (a CG, the box
     hidden) does not turn the bridge's reads off, so the text check follows the text back and the models stay warm */
@@ -449,12 +467,13 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
     characters stand closer than its glyphs are tall (WHITE ALBUM2: 25 px ink, 26.5 px apart), so the spacing is the pitch less
     the size, below zero too, and the rows are as far apart as the game's own rows (42 px there, the reader's own 37) */
  const GAME_TEXT=['--megulit-gal-jp-size','--megulit-gal-jp-spacing','--megulit-gal-color','--megulit-gal-read-color','--megulit-gal-line-height','--megulit-gal-ruby-line-height'];
- function gameText(a,scale=1/dpr()){
+ function gameText(a,scale=1/dpr(),across=scale){
   const st=document.body.style;
   if(!a||!(a.size>0)){for(const v of GAME_TEXT)if(st.getPropertyValue(v))st.removeProperty(v);return;}
   const c=a.color&&a.color.length===3?'rgb('+a.color.map(v=>Math.round(Math.max(0,Math.min(255,v)))).join(',')+')':'';
-  const spacing=a.pitch>0?Math.max(-a.size*.45,a.pitch-a.size):0;
-  css(document.body,'--megulit-gal-jp-size',(a.size*scale).toFixed(1)+'px');css(document.body,'--megulit-gal-jp-spacing',(spacing*scale).toFixed(1)+'px');
+  /* px on the page: a game stretched by Magpie has its characters further apart than it has them tall */
+  const spacing=a.pitch>0?Math.max(-a.size*.45*scale,a.pitch*across-a.size*scale):0;
+  css(document.body,'--megulit-gal-jp-size',(a.size*scale).toFixed(1)+'px');css(document.body,'--megulit-gal-jp-spacing',spacing.toFixed(1)+'px');
   css(document.body,'--megulit-gal-color',c);css(document.body,'--megulit-gal-read-color',c);
   /* the step from row to row: the ink of a row reaches up or down a little further on some rows (a long stroke, the box's own light
      under it), so its tops and its bottoms both count, the middle of them */
@@ -492,9 +511,9 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
       the line is not replaced (the reader's line as with the frame off, and the card says why); without a GPU the fast fill stays */
    if(answer.none){look='inplace';note='noRows';hideNow();plain(false);gameText(null);follow(null);data('look',look);data('wanted',want2);data('note',note);cardState();return;}
    look='inplace';note=answer.refine==='blur'?'cpuFill':'';{const a=onClient(answer,answer.patch,b.gameArea?.());
-    if(a)rect={...next,left:a.left,top:a.top,width:a.right-a.left,height:a.bottom-a.top,radius:null,box:Math.max(next.top+next.height,a.bottom)};gameText(answer,a?.scale);}}
+    if(a)rect={...next,left:a.left,top:a.top,width:a.right-a.left,height:a.bottom-a.top,radius:null,box:Math.max(next.top+next.height,a.bottom)};gameText(answer,a?.scale,a?.across);}}
   /* the bridge reads the box where the user put it */
-  else{if(next.own){const to=laid(next);rect=to.rect;}ask(want2==='blend',locate);rect=next;gameText(null);
+  else{if(next.own)rect=laid(next).rect;ask(want2==='blend',locate);rect=next;gameText(null);
    /* 原位换字 on a page: the game's empty box laid over it (像游戏原框), and while there is none (or it no longer matches) nothing */
    if(want2==='blend'&&(!plate||stale)){look='blend';note=plate?'stale':'noPlate';hideNow();plain(false);follow(null);data('look',look);data('wanted',want2);data('note',note);cardState();return;}
    look=want2;note='';}
@@ -507,14 +526,15 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
  /* 2026-12-19 (owner): the frame of 模糊背景 / 玻璃面板 goes where the user puts it (coverFrameX/Y, % of the game window: dragged
     while Alt+T is open, or its two sliders; both are the same two fields), and the reader's line goes with it. 原位换字 lies on the
     game's own rows and a page is covered line by line on them: neither moves. */
- function shift(r){const p=prefs(),c=span(),client=b.gameArea?.();if(!c||chosen()==='blend'||page())return null;
-  const v=k=>Math.max(-50,Math.min(50,Number(p[k])||0)),x=v('coverFrameX'),y=v('coverFrameY');if(!x&&!y)return null;
-  const s=inGame(r,Math.round(c.width*x/100),Math.round(c.height*y/100),client);return s.x||s.y?s:null;}
- /* the frame stays on the game: a move ends at the game's edge, with the whole line still in sight */
- function inGame(r,x,y,c=b.gameArea?.()){const hold=(v,a,z)=>Math.max(Math.min(0,a),Math.min(Math.max(0,z),v));
+ function shift(r,sized){const p=prefs(),c=span();if(!c||chosen()==='blend'||page())return null;
+  const v=k=>Math.max(-50,Math.min(50,Number(p[k])||0)),x=v('coverFrameX'),y=v('coverFrameY');if(!x&&!y&&!sized)return null;
+  const s=inGame(r,Math.round(c.width*x/100),Math.round(c.height*y/100),c);return s.x||s.y?s:null;}
+ /* the frame stays on the game, whole: a move ends at the game's edge, with the whole line still in sight, and a size the user gave
+    that reaches past an edge from where the box is (it grows about the box's middle) lies against that edge */
+ function inGame(r,x,y,c=span()){const hold=(v,a,z)=>Math.max(a,Math.min(z,v));
   return c&&r?{x:Math.round(hold(x,c.left-r.left,c.left+c.width-r.left-r.width)),y:Math.round(hold(y,c.top-r.top,c.top+c.height-r.top-r.height))}:{x,y};}
  /* where the frame of the three plates goes from the scene's box: its shape, the user's size, the user's place */
- function laid(r){const scene=glassy(chosen())&&!page()?capsule(r):r,sized=size(scene),at=sized||scene,s=shift(at);
+ function laid(r){const scene=glassy(chosen())&&!page()?capsule(r):r,sized=size(scene),at=sized||scene,s=shift(at,!!sized);
   return {scene,sized,s,rect:s?{...at,left:at.left+s.x,top:at.top+s.y}:at};}
  /* a page's text area is measured on the screen: it starts over on a client of another size */
  let clientSize='';
@@ -522,16 +542,16 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
  /* the first move or size the user gives on a scene whose box was searched for: the frame's box there becomes the work's */
  function keepPlace(card){const c=b.gameArea?.(),r=sceneRect,f=card?.querySelector('[name=galCoverFramePlace]');
   if(!f||!c||!r||!rect||rect.own||page()||!['found','box'].includes(rect.source)||document.body.matches('.megulit-placed,.megulit-anchored'))return;
-  put(f,[r.left-c.left,r.top-c.top,r.width,r.height,c.width,c.height].map(Math.round).join(','));}
+  const g=game(c),x=g.w/c.width,y=g.h/c.height;put(f,[(r.left-c.left)*x,(r.top-c.top)*y,r.width*x,r.height*y,g.w,g.h].map(Math.round).join(','));}
  /* the size the user gave the frame by its edges (coverFrameW/H, % of the game window, 0 = the scene's own): it wins over every
     scene's box, about the same middle, so a scene changes where the frame is and not how big; the line is laid in it as in a box
     the bridge found */
  const dimension=(percent,span,automatic)=>percent?Math.round(span*percent/100):automatic;
  function size(r){const p=prefs(),c=span();if(!c||!r||chosen()==='blend'||page())return null;
   const v=k=>Math.max(0,Math.min(100,Number(p[k])||0)),w=v('coverFrameW'),h=v('coverFrameH');if(!w&&!h)return null;
-  const W=dimension(w,c.width,r.width),H=dimension(h,c.height,r.height);
+  const W=Math.min(Math.round(c.width),dimension(w,c.width,r.width)),H=Math.min(Math.round(c.height),dimension(h,c.height,r.height));
   return {...r,left:Math.round(r.left+(r.width-W)/2),top:Math.round(r.top+(r.height-H)/2),width:W,height:H};}
- function boxOf(r){const c=b.gameArea?.();return c?{x:r.left-c.left,y:r.top-c.top,width:r.width,height:r.height,cw:c.width,ch:c.height,lines:[]}:null;}
+ function boxOf(r){const c=b.gameArea?.();return c?{x:r.left-c.left,y:r.top-c.top,width:r.width,height:r.height,cw:c.width,ch:c.height,lines:[],shown:true}:null;}
  function moved(s){lastShift=s;if(drag)s={x:(s?.x||0)+drag.dx,y:(s?.y||0)+drag.dy};const on=!!s&&(s.x!==0||s.y!==0);if(document.body.classList.contains('megulit-cover-moved')!==on)document.body.classList.toggle('megulit-cover-moved',on);
   css(document.body,'--megulit-cover-shift',on?s.x+'px '+s.y+'px':'');}
  /* the frame takes the pointer only while Alt+T is open (a drag moves it); otherwise a click on its blank part is the game's */
@@ -633,7 +653,8 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   const found=on&&Array.isArray(on.lines)&&on.cw>0?on:on&&foundBox();
   if(!on||!found){for(const k of FOLLOW)if(st.getPropertyValue(k))st.removeProperty(k);return;}
   const client=b.gameArea?.(),host=document.querySelector('.sentence-window.megulit-hook-reader');if(!client||!host)return;
-  const R=r=>onClient(found,r,client);
+  /* shown: already px of this page (boxOf), not of a picture the bridge read */
+  const R=r=>found.shown?{left:client.left+r.x,top:client.top+r.y,right:client.left+r.x+r.width,bottom:client.top+r.y+r.height}:onClient(found,r,client);
   const box=R(found),rows=(Array.isArray(found.lines)?found.lines:[]).filter(r=>r&&r.width>0&&r.height>0).map(R);
   const union=rows.length?{left:Math.min(...rows.map(r=>r.left)),top:Math.min(...rows.map(r=>r.top)),right:Math.max(...rows.map(r=>r.right)),bottom:Math.max(...rows.map(r=>r.bottom))}:null;
   /* without its lines: the box with a game's margin, the first row at its top (room for its readings) and not across its middle,
@@ -664,7 +685,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
     and by the main window; MeguLit does not switch the game or the way the text is shown */
  let exclusive=false;
  b.coverExclusive=m=>{exclusive=m?.on===true;paintCard();};
- addEventListener('resize',tick);addEventListener('megulit-profile',()=>{plate=null;found=undefined;
+ addEventListener('resize',tick);addEventListener('megulit-profile',()=>{plate=null;found=undefined;read=bars=null;
   /* #2573 review: the bridge forgets its box too (Cover off), or it would keep it and not answer again on the same scene */
   ask(false,false);tick();});
 

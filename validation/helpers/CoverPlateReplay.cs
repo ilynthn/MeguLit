@@ -81,16 +81,18 @@ static class CoverPlateReplay {
    for(int i=0;i<20;i++){Application.DoEvents();Thread.Sleep(20);}
    CaptureSchedule.For(form.Handle).Bind();
    var said=new List<object>();var mask=new GameTextMask(o=>{lock(said)said.Add(o);});
-   mask.SetSource("去っていく馬車を見送りながら");mask.Cover(true,40,240,560,100,true,false);
+   mask.SetSource("去っていく馬車を見送りながら");mask.Cover(true,40,240,560,100,true,false,false,new Size(640,360));
    Func<int,Dictionary<string,object>> plate=wait=>{var end=DateTime.UtcNow.AddMilliseconds(wait);
     while(DateTime.UtcNow<end){mask.Tick(form.Handle,0,0,form.ClientSize.Width,form.ClientSize.Height,true,0,0);Application.DoEvents();Thread.Sleep(16);
      lock(said){foreach(var o in said){var d=Read(o);if("coverPlate".Equals(d["type"])&&d.ContainsKey("plate")){said.Clear();return d;}}said.Clear();}}
     return null;};
    var first=plate(8000);
    form.ClientSize=new Size(960,540);form.Update();Application.DoEvents();
+   /* nothing is read at the place the box had on the old size; the reader sends the one for the new */
+   bool early=plate(1500)!=null;mask.Cover(true,60,360,840,150,true,false,false,new Size(960,540));
    var again=plate(8000);
-   bool ok=first!=null&&again!=null&&again.ContainsKey("cw")&&(int)again["cw"]==960&&(int)again["ch"]==540&&again["jpeg"]!=null;
-   Console.WriteLine("RESIZE "+Json.Serialize(new{ok,first=first!=null,again=again!=null,sent=again!=null&&again["jpeg"]!=null}));
+   bool ok=!early&&first!=null&&again!=null&&(int)again["x"]==60&&(int)again["y"]==360&&again.ContainsKey("cw")&&(int)again["cw"]==960&&(int)again["ch"]==540&&again["jpeg"]!=null;
+   Console.WriteLine("RESIZE "+Json.Serialize(new{ok,early,first=first!=null,again=again!=null,sent=again!=null&&again["jpeg"]!=null}));
    return ok?0:1;
   }
  }
@@ -101,8 +103,13 @@ static class CoverPlateReplay {
   var on=(Rectangle)box.Invoke(null,new object[]{342.0,810.0,1194.0,195.0,1280/1920.0,720/1080.0});
   bool told=false;int seen=0;var said=new List<string>();
   foreach(bool now in new[]{true,false,true,true,true,false,true,false,false}){var a=new object[]{now,told,seen};if((bool)change.Invoke(null,a)){told=now;said.Add(now?"on":"off");}seen=(int)a[2];}
-  bool ok=on==new Rectangle(228,540,796,130)&&String.Join(" ",said)=="on off";
-  Console.WriteLine("SHOWN "+Json.Serialize(new{ok,box=on.ToString(),said}));
+  /* black at the sides: a 4:3 picture in a wide window, one that fills it, a scene all black */
+  var bars=typeof(GameTextMask).GetMethod("CoverBars",Flags);
+  Func<Rectangle,string> dark=lit=>{var p=new byte[160*90*4];for(int y=lit.Top;y<lit.Bottom;y++)for(int x=lit.Left;x<lit.Right;x++)p[(y*160+x)*4]=200;
+   var o=bars.Invoke(null,new object[]{p,160,90});if(o==null)return "none";var d=Read(o);return d["x"]+","+d["y"];};
+  string edges=String.Join(" ",new[]{dark(new Rectangle(20,0,120,90)),dark(new Rectangle(0,0,160,90)),dark(new Rectangle(0,10,160,70)),dark(Rectangle.Empty)});
+  bool ok=edges=="20,0 0,0 0,10 none"&&on==new Rectangle(228,540,796,130)&&String.Join(" ",said)=="on off";
+  Console.WriteLine("SHOWN "+Json.Serialize(new{ok,box=on.ToString(),said,edges}));
   return ok?0:1;
  }
  [STAThread] static int Main(string[] args){

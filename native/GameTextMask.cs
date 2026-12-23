@@ -73,9 +73,10 @@ public sealed class GameTextMask : IDisposable {
         SurfaceX=surfaceX;SurfaceY=surfaceY;
         object coverOut;while(CoverOut.TryDequeue(out coverOut))Emit(coverOut);
         /* 2026-12-23: full screen, another resolution, another screen's scale: what was read lies on the old size (the box, its picture, the
-           erased rows), so the same line is read again on the new one, once the size has stood still; it waited for the next line */
-        if(CoverOn&&LastWidth>0&&target==LastTarget&&(width!=LastWidth||height!=LastHeight)){CoverStale=true;CoverResized=new CaptureSchedule.FrameGroup(CaptureSchedule.For(target).Epoch,4);coverSeen=null;CoverPending=true;CoverTries=0;CoverDue=DateTime.UtcNow.AddMilliseconds(250);}
-        if(CoverOn&&CoverPending&&!CoverBusy&&visible&&target!=IntPtr.Zero&&DateTime.UtcNow>=CoverDue)CoverRead(target,width,height);
+           erased rows), so the same line is read again on the new one, once the size has stood still and the reader has sent the
+           box for it (CoverOf): before, the box here is still a place on the old size. It waited for the next line */
+        if(CoverOn&&LastWidth>0&&target==LastTarget&&(width!=LastWidth||height!=LastHeight)){CoverStale=true;CoverResized=new CaptureSchedule.FrameGroup(CaptureSchedule.For(target).Epoch,4);coverSeen=null;CoverPending=true;CoverTries=0;CoverDue=CoverSettled=DateTime.UtcNow.AddMilliseconds(250);}
+        if(CoverOn&&CoverPending&&CoverFor(width,height)&&!CoverBusy&&visible&&target!=IntPtr.Zero&&DateTime.UtcNow>=CoverDue)CoverRead(target,width,height);
         bool changed=false;
         if(target!=LastTarget||width!=LastWidth||height!=LastHeight){LastTarget=target;LastWidth=width;LastHeight=height;Invalidate();}
         Frame frame;
@@ -431,7 +432,12 @@ public sealed class GameTextMask : IDisposable {
     }
     public void Cover(bool on,int x,int y,int width,int height,bool plate,bool locate){Cover(on,x,y,width,height,plate,locate,false);}
     // inplace: 像游戏原框 off a page (cover-frame.js), the game's own rows of each line erased and sent (InPlace) instead of the plate
-    public void Cover(bool on,int x,int y,int width,int height,bool plate,bool locate,bool inplace){
+    public void Cover(bool on,int x,int y,int width,int height,bool plate,bool locate,bool inplace){Cover(on,x,y,width,height,plate,locate,inplace,Size.Empty);}
+    // of: the size of the game's client the box is a place on (empty: not told, taken for the size the game has)
+    Size CoverOf;DateTime CoverSettled;
+    bool CoverFor(int width,int height){return CoverOf.IsEmpty||Math.Abs(CoverOf.Width-width)<=2&&Math.Abs(CoverOf.Height-height)<=2;}
+    public void Cover(bool on,int x,int y,int width,int height,bool plate,bool locate,bool inplace,Size of){
+        CoverOf=of;
         var box=new Rectangle(x,y,Math.Max(0,width),Math.Max(0,height));
         /* while the box is found here, the reader's box is the one it was told: it does not start the reads over */
         if(on==CoverOn&&plate==CoverWantPlate&&locate==CoverLocate&&inplace==CoverInPlace&&(locate&&!CoverFound.IsEmpty||box==CoverAsked))return;
@@ -439,7 +445,7 @@ public sealed class GameTextMask : IDisposable {
         bool finding=CoverOn&&(CoverLocate||CoverInPlace),find=on&&(locate||inplace),erasing=CoverOn&&CoverInPlace,erase=on&&inplace;CoverInPlace=inplace;
         CoverAsked=box;var next=locate&&!CoverFound.IsEmpty?CoverFound:box;
         if(next!=CoverBox)CoverReset();
-        CoverOn=on;CoverWantPlate=plate;CoverLocate=locate;CoverBox=next;CoverEpoch++;CoverPending=on;CoverTries=0;CoverDue=DateTime.UtcNow;
+        CoverOn=on;CoverWantPlate=plate;CoverLocate=locate;CoverBox=next;CoverEpoch++;CoverPending=on;CoverTries=0;CoverDue=CoverSettled>DateTime.UtcNow?CoverSettled:DateTime.UtcNow;
         /* the reader drops its picture whenever it asks anew (another look, another box): the plate it matches next is sent again,
            also on a box that stays found here (#2573 review: 像游戏原框 left and taken again stayed frosted) */
         lock(CoverPlates)CoverShown=null;
@@ -588,7 +594,7 @@ public sealed class GameTextMask : IDisposable {
         double ms=Math.Round(clock.Elapsed.TotalMilliseconds);CoverReads++;
         var found=TextDetect.Locate(capture,lines,chars,same?TextDetect.Kept(all,CoverPrev,w,h,lines,CoverPrevLines):null,same?CoverShownLines:null);
         CoverPrev=all;CoverPrevSize=size;CoverPrevLines=lines;CoverScene=scene;
-        if(found==null)return kept?null:new{type="coverPlate",located=(object)null,cw=w,ch=h,reader=reader,device=TextDetect.Device,ms=ms,source=source};
+        if(found==null)return kept?null:new{type="coverPlate",located=(object)null,cw=w,ch=h,bars=CoverBars(all,w,h),reader=reader,device=TextDetect.Device,ms=ms,source=source};
         bool wasPerLine=CoverPage||CoverMaybe;
         if(found.Page||found.Continues)CoverPage=true;
         if(CoverPage)CoverMaybe=false;
@@ -614,7 +620,19 @@ public sealed class GameTextMask : IDisposable {
         CoverFoundSize=size;CoverShownLines=rows;coverSeen=rows;
         if(box!=CoverFound){CoverFound=box;if(CoverLocate&&CoverBox!=box){CoverBox=box;CoverPlates.Clear();CoverSamples.Clear();CoverKey=null;CoverShown=null;CoverOpaqueKnown=false;}}
         var sent=new List<object>();foreach(var r in rows)sent.Add(new{x=r.X,y=r.Y,width=r.Width,height=r.Height});
-        return new{type="coverPlate",located=new{x=box.X,y=box.Y,width=box.Width,height=box.Height,page=CoverPage,perLine=perLine,vertical=found.Vertical,lines=sent},cw=w,ch=h,reader=reader,device=TextDetect.Device,ms=ms,source=source};
+        return new{type="coverPlate",located=new{x=box.X,y=box.Y,width=box.Width,height=box.Height,page=CoverPage,perLine=perLine,vertical=found.Vertical,lines=sent},cw=w,ch=h,bars=CoverBars(all,w,h),reader=reader,device=TextDetect.Device,ms=ms,source=source};
+    }
+    // How far the client's sides are black (px from the left and right, from the top and bottom, the lesser of the two): a game that
+    // keeps its picture's shape in a window of another shape leaves bars there, one that fills the window does not (cover-frame.js
+    // puts a place kept from another shape by it). Null on a picture black all over, which tells neither.
+    static object CoverBars(byte[] p,int w,int h){
+        Func<int,int,bool> dark=(x,y)=>{int i=(y*w+x)*4;return p[i]<=12&&p[i+1]<=12&&p[i+2]<=12;};
+        int sy=Math.Max(1,h/90),sx=Math.Max(1,w/160);
+        Func<int,bool> column=x=>{for(int y=0;y<h;y+=sy)if(!dark(x,y))return false;return true;};
+        Func<int,bool> row=y=>{for(int x=0;x<w;x+=sx)if(!dark(x,y))return false;return true;};
+        int l=0,r=0,t=0,b=0;while(l<w/2&&column(l))l++;if(l>=w/2)return null;
+        while(r<w/2&&column(w-1-r))r++;while(t<h/2&&row(t))t++;while(b<h/2&&row(h-1-b))b++;
+        return new{x=Math.Min(l,r),y=Math.Min(t,b)};
     }
     static Rectangle TextUnion(List<Rectangle> rows){var u=rows[0];foreach(var r in rows)u=Rectangle.Union(u,r);return u;
     }
