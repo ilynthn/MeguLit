@@ -58,6 +58,7 @@ namespace PalMessage
     *h = ch;
     return cw > 0;
   }
+  static bool IsLine(hook_context *s) { return InterlockedCompareExchange(&Ready, 0, 0) && (std::uint32_t)(s->stack[0] - Image) == Message.line; }
   // Called by the text routine's text_fun after the text went to the host: arg2 is the CP932 text.
   static void Row(hook_context *s)
   {

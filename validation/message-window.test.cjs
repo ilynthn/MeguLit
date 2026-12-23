@@ -72,6 +72,7 @@ test('a CatSystem2 game this PC had calibrated by itself: the window from its da
  assert.equal(q.placement.dialogueArea,null);assert.equal(q.hide.glyphTrial,false);assert.equal(q.draw.cs2Plane,true);
 });
 test('AdvHD places the message and name layers from Lua without executing the game',t=>{
+ require('./helpers/kirikiri-seeded.cjs').asSeeded(t,'advhd');
  const dir=folder(t);legacy(dir);
  assert.equal(profile('advhd',dir,false).hide.glyphTrial,null);
  const p=profile('advhd',dir);

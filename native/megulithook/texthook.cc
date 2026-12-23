@@ -7,11 +7,15 @@
 #include "MeguLitDrawSkip.h"
 #include "MeguLitMarks.h"
 #include "MeguLitBlankMerge.h"
+#include "EngineBodyControl.h"
 int MeguLitEmbedArm(HookParam &hp, TextBuffer &buff, const ThreadParam &tp);
 void ObserveNaninovelDrop(hook_context *context, const HookParam &hp, const ThreadParam &tp, const TextBuffer &buffer);
 ThreadParam MeguLitEmbedTp{};
+bool (*MeguLitKeepText)(const ThreadParam &tp, const char *answer, size_t size) = nullptr; /* ArtemisBody.h: the engine keeps its words, the layer that holds them is not drawn */
 /* MeguLit (YurisMessage.h): a hook that hid its line ahead of the answer; called when the bridge gives this line no answer */
 void (*MeguLitEmbedRefused)(HookParam *) = nullptr;
+void (*MeguLitVmMessage)(const char *text, size_t size) = nullptr; // AliceDraw.h: the message AliceSoft's script machine hands over, on the game's thread
+volatile LONG MeguLitVmHooked = 0; // AliceDraw.h: that hook is in
 extern WinMutex viewMutex;
 
 // - Unnamed helpers -
@@ -149,7 +153,10 @@ bool TextHook::Insert(HookParam hp)
 		return InsertReadCode();
 	if (hp.type & BREAK_POINT)
 		return InsertBreakPoint();
-	return InsertHookCode();
+	const bool inserted = InsertHookCode();
+	if (inserted && !strcmp(hp.name, "System42"))
+		InterlockedExchange(&MeguLitVmHooked, 1);
+	return inserted;
 }
 uintptr_t win64find0000(uintptr_t addr)
 {
@@ -327,6 +334,8 @@ void TextHook::Send(hook_context *context)
 			buff.size = GetLength(context, lpDataIn);
 		}
 
+		if (EngineBody::Marks(hp.name))
+			lpSplit = EngineBody::Kind(hp.address, (const char *)lpDataIn, context->stack); /* MeguLit (EngineBodyControl.h) */
 		if (buff.size <= 0)
 			__leave;
 		if (buff.size > TEXT_BUFFER_SIZE)
@@ -377,6 +386,8 @@ void TextHook::Send(hook_context *context)
 			if (buff.size <= 0)
 				__leave;
 		}
+		if (MeguLitVmMessage && !strcmp(hp.name, "System42"))
+			MeguLitVmMessage((const char *)buff.data, buff.size);
 
 		static BYTE ZeroCheckBuffer[TEXT_BUFFER_SIZE] = {0};
 		if (memcmp(ZeroCheckBuffer, buff.data, buff.size) == 0)
@@ -447,7 +458,11 @@ void TextHook::Send(hook_context *context)
 				zeros = 4;
 			if (waitfornotify(&buff, tp))
 			{
-				if (hp.type & EMBED_AFTER_NEW)
+				if (EngineBody::Keeps(hp.name))
+					; /* MeguLit (EngineBodyControl.h KeepText): the engine lays the text out as written and draws none of it */
+				else if (MeguLitKeepText && MeguLitKeepText(tp, (const char *)buff.data, buff.size))
+					; /* hidden another way: nothing is written */
+				else if (hp.type & EMBED_AFTER_NEW)
 				{
 					auto size = max(size_origin, buff.size + zeros);
 					auto _ = new char[size];

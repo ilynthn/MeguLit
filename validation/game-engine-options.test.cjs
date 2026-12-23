@@ -102,6 +102,11 @@ test('untested in-place options start off and can be enabled per game',async t=>
 test('KAG log and Artemis auto roles can be toggled separately without granting other text',async t=>{
  const {root,games}=library();t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  const game={engine:'artemis',executable:path.join(root,'Lua.exe')};fs.writeFileSync(game.executable,'Lua');
+ /* nobody calibrated it: options and history start on, and what the player switches off stays off */
+ {const own={engine:'artemis',executable:path.join(root,'Bare.exe')};fs.writeFileSync(own.executable,'Bare');
+  const at=Object.fromEntries((await options.save(root,own,{choice:false})).options.map(o=>[o.id,o.on]));assert.equal(at.choice,false);assert.equal(at.log,true);
+  const off=Object.fromEntries((await options.save(root,own,{log:false})).options.map(o=>[o.id,o.on]));assert.equal(off.choice,false);assert.equal(off.log,false);}
+ require('./helpers/kirikiri-seeded.cjs').asSeeded(t,'artemis');
  const state=async(g,v)=>Object.fromEntries((await options.save(root,g,v)).options.map(o=>[o.id,o.on]));
  assert.deepEqual(await state(game,{name:true,choice:true}),{name:true,choice:true,log:false});
  assert.deepEqual(await state(game,{name:false,log:true}),{name:false,choice:true,log:true});
@@ -247,7 +252,7 @@ test('RealLive backlog and name have independent grants on both measured builds'
  const game={engine:'reallive',executable:path.join(root,'RealLive.exe')};
  fs.writeFileSync(game.executable,'unknown build');
  const flags=async()=>Object.fromEntries((await options.read(root,game)).options.map(o=>[o.id,o.on]));
- assert.deepEqual(await flags(),{text:false,name:false});
+ assert.deepEqual(await flags(),{text:true,name:true},'nobody measured it: the engine file hides both at the engine\'s own places, and each can be turned off');
  let key;
  t.mock.method(auto,'exeKey',async()=>key);
  const ED=require('../core/engine-draw.cjs'),{HookNative}=require('../core/hook-native.cjs');
@@ -341,13 +346,13 @@ test('NScripter grants the selected role only and keeps old combined profiles un
  assert.match(control(true),/ nscripterText=1 nscripterHide=1/);
  await options.save(root,game,{text:false});
  assert.deepEqual(await switches(),{text:false,choice:true});
- assert.equal(control(true),'#cfg roles=0 embed=0 zh=1 nscripterRoles=2 nscripterHide=1\r\n');
+ assert.equal(control(true),'#cfg roles=0 embed=0 zh=1 nscripterRoles=2 nscripterHide=1 nscripterPlaced=1\r\n#clearline\r\n');
  assert.doesNotMatch(control(false),/nscripterHide|nscripterText/);
  await options.save(root,game,{text:true,choice:false});
  assert.deepEqual(await switches(),{text:true,choice:false});
- assert.equal(control(true),'#cfg roles=0 embed=0 zh=1 nscripterRoles=1 nscripterHide=1\r\n');
+ assert.equal(control(true),'#cfg roles=0 embed=0 zh=1 nscripterRoles=1 nscripterHide=1 nscripterPlaced=1\r\n#clearline\r\n');
  await options.save(root,game,{choice:true});assert.match(control(true),/ nscripterRoles=3 /);
- await options.save(root,game,{text:false,choice:false});assert.equal(control(true),'');
+ await options.save(root,game,{text:false,choice:false});assert.doesNotMatch(control(true),/nscripter/);
 });
 
 test('web and RenPy engines keep old combined grants and independently store speaker, choices and backlog',async t=>{
@@ -357,8 +362,8 @@ test('web and RenPy engines keep old combined grants and independently store spe
   const game={engine,executable},key=await auto.exeKey(root,executable);
   const flags=async()=>Object.fromEntries((await options.read(root,game)).options.map(o=>[o.id,o.on]));
   /* 2026-12-22 a web game nobody calibrated starts with its speaker and choices drawn in place (the engine's `uncalibrated` advice) */
-  const web=engine!=='renpy';
-  assert.deepEqual(await flags(),{name:web,choice:web,log:false});
+  /* 2026-12-23 a Ren'Py game nobody calibrated: its history screen too */
+  assert.deepEqual(await flags(),{name:true,choice:true,log:engine==='renpy'});
   fs.mkdirSync(options.dir(root),{recursive:true});
   const draw=engine==='renpy'?{embedAll:true}:{roles:true,webUiHide:true};
   fs.writeFileSync(path.join(options.dir(root),key+'.json'),JSON.stringify({schema:1,engine,settings:{draw}}));
@@ -397,7 +402,7 @@ test('a switch is stored for this exe only and the running profile takes it',asy
   try{assert.deepEqual(live.inputOf(s).user,{draw:{hideNames:true}});assert.equal(Profiles.profileFor(live.inputOf(s)).draw.hideNames,true);}finally{live.stop();}}
 
  /* SiglusEngine: one switch per bit of draw.sourceHide */
- await options.save(root,games.siglus,{text:true,choice:true});
+ await options.save(root,games.siglus,{text:true,name:false,choice:true});/* a game nobody calibrated starts with all three on */
  const sk=await auto.exeKey(root,games.siglus.executable);
  assert.equal(options.load(root,sk).settings.draw.sourceHide,5);
  await options.save(root,games.siglus,{text:false});

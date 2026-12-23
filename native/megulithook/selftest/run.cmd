@@ -117,6 +117,7 @@ rem Majiro complete-string observer: signatures and real MinHook gate, x86 and x
 call "%~dp0run-majiro.cmd" || exit /b 1
 rem NScripter text routine: signature on two builds' fixture windows, text piece grammar, control file
 call "%~dp0run-nscripter.cmd" || exit /b 1
+call "%~dp0run-n2text.cmd" || exit /b 1
 rem AdvHD version-pinned diagnostic input, custom EAX + eleven-word ABI and x64 no-op.
 call "%~dp0run-advhd.cmd" || exit /b 1
 rem CMVS paired full-input diagnostics, real ECX/two-word callee-cleaned ABI.
@@ -125,6 +126,8 @@ rem FVP raw append diagnostics, real ECX/one-word ret4 ABI.
 call "%~dp0run-fvp.cmd" || exit /b 1
 rem BGI trusted UTF16 control and reversible observation, real link-call/free detours.
 call "%~dp0run-bgi-permission.cmd" || exit /b 1
+rem draw.engineBody on Malie and NeXAS: matchers on real bytes, hide / places / page end on stand-in texts.
+call "%~dp0run-enginebody.cmd" || exit /b 1
 rem YU-RIS trusted UTF16 control and reversible observation, real glyph-call detour.
 call "%~dp0run-yuris-permission.cmd" || exit /b 1
 
@@ -136,3 +139,5 @@ call "%~dp0run-siglus-permission.cmd" || exit /b 1
 rem MAGES strict control, persistent permission epochs, TLS return ownership and actual cdecl gates.
 call "%~dp0run-mages-permission.cmd" || exit /b 1
 call "%~dp0run-danganronpa-draw.cmd" || exit /b 1
+rem Wolf RPG Editor, DxLib and LiveMaker observers with a text stream of their own (draw.engineBody)
+call "%~dp0run-ownstream.cmd" || exit /b 1

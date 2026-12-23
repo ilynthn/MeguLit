@@ -61,6 +61,8 @@ module.exports={
     engine itself draws the line blank. A build whose handlers or whose CG arguments are not found keeps the kernel's behaviour */
  uncalibrated:{
   draw:{yurisMessage:true,yurisBody:true,placedRubyFit:true},
+  /* nothing is read off the picture first; a build the hook cannot place says so and runs without this block (core/yuris-draw.cjs left) */
+  placement:{calibrateThenHide:false},
   /* the glyph loop names every character's cell: the reader keeps the engine's rows and pitch, not its own font's */
   page:{engineRows:true,engineRowsFit:true},
   hide:{preflight:false,drawsHidden:true,glyphTrial:false,awayWithoutLine:true},

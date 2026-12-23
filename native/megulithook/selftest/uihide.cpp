@@ -27,6 +27,7 @@ struct ThreadParam
 struct MonoString { void *klass, *monitor; int length; wchar_t chars[64]; };
 static std::vector<ThreadParam> on; // the streams the bridge switched on
 bool check_embed_able(const ThreadParam &tp) { for (auto &t : on) if (t == tp) return true; return false; }
+static bool host_connected = true; // main.cc: a MeguLit is connected
 static int lateLogs = 0;
 static std::vector<std::wstring> wire; // the lines the hook says to the bridge on the choice wire (ToMe_NANICHOICE ...)
 namespace Msg {

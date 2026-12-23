@@ -17,7 +17,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Net.Sockets;
 using System.Reflection;
-using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using UnityEngine;
@@ -102,7 +101,7 @@ internal sealed partial class UnityTextCore {
 
  void DrawCommand(string line) {
   drawBacklog = line.Contains(" unityBacklog=1");
-  drawRoles = line.Contains("roles=1"); KemcoControl(KemcoFlag(line),KemcoFlag(line,"roles"));
+  drawRoles = line.Contains("roles=1"); KemcoControl(KemcoFlag(line));
   FamiliesCommand(line);
  }
 
@@ -421,6 +420,7 @@ internal sealed partial class UnityTextCore {
   bool want = hideAsked && connected;
   BacklogFrame(want && drawBacklog);
   HideLegacyDialogue(want);
+  try { KemcoHideFrame(want); } catch (Exception e) { KemcoGiveBack(null); logWarning("kemco hide " + e.Message); }
   if (FamilyFrame(want)) return;
   if (current == null || !Shown(current)) { ClearPublished(); Restore(); current = null; return; }
   if (want && !hidingCurrent) hidingCurrent = true;
@@ -432,7 +432,7 @@ internal sealed partial class UnityTextCore {
   var wait = new WaitForEndOfFrame();
   while (true) {
    yield return wait;
-   try { KemcoTick(); } catch (Exception) { kemcoPages.Reset(Screen.width,Screen.height,Send); KemcoSendSource("gone",0,""); }
+   try { KemcoTick(); } catch (Exception e) { KemcoDrop(); KemcoSendSource("gone",0,""); logWarning("kemco " + e.Message); }
    try { if (current != null && connected) Report(); else if (connected) FamilyReport(); } catch (Exception e) { logWarning("report " + e.Message); }
   }
  }
@@ -547,156 +547,5 @@ internal sealed partial class UnityTextCore {
  static string Keep(string s, bool blanks) { var b = new StringBuilder(); foreach (char c in s) if (c != (char)10 && c != (char)13 && (blanks || !char.IsWhiteSpace(c))) b.Append(c); return b.ToString(); }
  static string F(float v) { return Math.Round(v, 1).ToString(System.Globalization.CultureInfo.InvariantCulture); }
 
- internal void OnDestroy() { BacklogFrame(false); stopping = true; kemcoPages.Reset(Screen.width,Screen.height,Send); ClearPublished(); Restore(); FamilyDrop(); self = null; HideLegacyDialogue(false); try { Unpatch(); } catch (Exception e) { logWarning("unpatch " + e.Message); } }
-
- // Exact original Raging Loop assembly only; this observer never writes renderers, text, roles or input
- volatile bool kemcoAsked, kemcoRoles;
- int kemcoEpoch, kemcoObservedEpoch=-1;
- string kemcoScope=""; long kemcoSequence;
- int kemcoPid; long kemcoStarted;
- void KemcoOwner() { try { using(var self=System.Diagnostics.Process.GetCurrentProcess()) { kemcoPid=self.Id; kemcoStarted=self.StartTime.ToUniversalTime().Ticks; } } catch { kemcoPid=0; kemcoStarted=0; } }
- bool kemcoTried, kemcoReady; float kemcoNext;
- Type kemcoMain, kemcoMessage, kemcoButton;
- FieldInfo kemcoBody, kemcoName, kemcoDialogs, kemcoRows, kemcoParent, kemcoLastMes, kemcoButtonText, kemcoButtonEnabled;
- readonly KemcoSpriteSnapshot kemcoPages = new KemcoSpriteSnapshot();
- void KemcoControl(bool on,bool roles=false) { lock(gate) { kemcoAsked=on; kemcoRoles=roles; kemcoScope=""; kemcoEpoch++; } }
- void KemcoSend(string wire) { lock(gate) { if (connected && kemcoAsked && kemcoObservedEpoch==kemcoEpoch) Send(wire); } }
- void KemcoScope(string scope) {
-  bool valid=scope.Length==32;
-  if(valid) foreach(char c in scope) if (!(c>='a'&&c<='f'||c>='0'&&c<='9')) valid=false;
-  lock(gate) { string next=kemcoAsked&&valid?scope:""; if(next==kemcoScope)return; kemcoScope=next; kemcoEpoch++; }
- }
- void KemcoSendSource(string kind,int page,string text) {
-  lock(gate) {
-   if(!connected || !kemcoAsked || kemcoScope.Length!=32 || kemcoObservedEpoch!=kemcoEpoch || kemcoPid<=0 || kemcoStarted<=0) return;
-   if(text.Length>4127 || Encoding.UTF8.GetByteCount(text)>8223) { kind="pending"; text=""; }
-   if(kemcoSequence>=9007199254740991L) return;
-   string encoded=Convert.ToBase64String(Encoding.UTF8.GetBytes(text));
-   Send("ToMe_UNITY kemco2 "+kemcoScope+"\t"+(++kemcoSequence).ToString(System.Globalization.CultureInfo.InvariantCulture)+"\t"+page.ToString(System.Globalization.CultureInfo.InvariantCulture)+"\t"+kind+"\tc4d74235dc06d19630d8b826e49bd3d047c09bc03e8d8badeb0d60dd71dd7314\t"+kemcoPid.ToString(System.Globalization.CultureInfo.InvariantCulture)+"\t"+kemcoStarted.ToString(System.Globalization.CultureInfo.InvariantCulture)+"\t"+encoded);
-  }
- }
- void KemcoSource(Component message,int page,KemcoSpriteSnapshot.Page p) {
-  if(message==null || page==0) { KemcoSendSource("gone",0,""); return; }
-  string expected=kemcoLastMes.GetValue(message) as string;
-  if(p==null || !p.complete || expected==null || expected.TrimEnd('\n')!=p.text) { KemcoSendSource("pending",page,""); return; }
-  KemcoSendSource("full",page,p.text);
- }
- internal static bool KemcoFlag(string command,string name="kemcoSprites") {
-  int count=0; bool on=false;
-  foreach (string token in command.Split(' ')) if (token.StartsWith(name+"=",StringComparison.Ordinal)) { count++; on=token==name+"=1"; }
-  return count==1 && on;
- }
- static FieldInfo KemcoField(Type t,string name,Type value) {
-  if (t==null) return null;
-  var f=t.GetField(name,BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Instance);
-  return f!=null && f.FieldType==value ? f : null;
- }
- internal static bool KemcoMethod(Type type) {
-  if (type==null) return false;
-  var mes=type.GetMethod("Mes",BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Instance,null,new[]{typeof(string),typeof(bool)},null);
-  return mes!=null && mes.ReturnType==typeof(string);
- }
- bool KemcoSchema() {
-  if (kemcoTried) return kemcoReady; kemcoTried=true;
-  foreach (var a in AppDomain.CurrentDomain.GetAssemblies()) {
-   if (a.GetName().Name!="Assembly-CSharp") continue;
-   var file=new FileInfo(a.Location); if (!file.Exists || file.Length!=361472) return false;
-   string hash; var bytes=new byte[361472]; using (var s=File.OpenRead(a.Location)) {
-    int at=0; while(at<bytes.Length) { int n=s.Read(bytes,at,bytes.Length-at); if(n<=0) return false; at+=n; }
-    if(s.ReadByte()!=-1) return false;
-   }
-   using (var sha=SHA256.Create()) hash=BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-","").ToLowerInvariant();
-   if (hash!="c4d74235dc06d19630d8b826e49bd3d047c09bc03e8d8badeb0d60dd71dd7314") return false;
-   kemcoMain=a.GetType("MainScene",false); kemcoMessage=a.GetType("Message",false); kemcoButton=a.GetType("Button",false);
-   if (kemcoMain==null || kemcoMessage==null || kemcoButton==null || !typeof(MonoBehaviour).IsAssignableFrom(kemcoMain) || !typeof(MonoBehaviour).IsAssignableFrom(kemcoMessage) || !typeof(Component).IsAssignableFrom(kemcoButton)) return false;
-   kemcoBody=KemcoField(kemcoMain,"message",kemcoMessage); kemcoName=KemcoField(kemcoMain,"nameMessage",kemcoMessage);
-   kemcoDialogs=KemcoField(kemcoMain,"dialogList",typeof(List<GameObject>));
-   kemcoRows=KemcoField(kemcoMessage,"messageSprite",typeof(List<List<GameObject>>)); kemcoParent=KemcoField(kemcoMessage,"parentObject",typeof(GameObject));
-   kemcoLastMes=KemcoField(kemcoMessage,"LastMes",typeof(string));
-   kemcoButtonText=KemcoField(kemcoButton,"Text",typeof(GameObject)); kemcoButtonEnabled=KemcoField(kemcoButton,"Enabled",typeof(bool));
-   kemcoReady=kemcoBody!=null && kemcoName!=null && kemcoDialogs!=null && kemcoRows!=null && kemcoParent!=null && kemcoLastMes!=null && kemcoButtonText!=null && kemcoButtonEnabled!=null && KemcoMethod(kemcoMessage);
-   Send("ToMe_UNITY status kemco-sprites schema="+(kemcoReady?"original-readonly":"unsupported")); return kemcoReady;
-  }
-  return false;
- }
- static float[] KemcoBox(GameObject root,out bool shown) {
-  shown=false; if (root==null || !root.activeInHierarchy) return null;
-  var mesh=root.GetComponent<TextMesh>(); var renderer=root.GetComponent<Renderer>();
-  if (mesh==null || renderer==null || !renderer.enabled) return null;
-  float alpha=mesh.color.a; if (float.IsNaN(alpha) || float.IsInfinity(alpha)) { shown=true; return null; } if (alpha<=0) return null;
-  // Reading sharedMaterial avoids the instantiating material getter and preserves the game's ownership
-  var material=renderer.sharedMaterial;
-  if (material==null || !material.HasProperty("_Color")) { shown=true; return null; }
-  alpha=material.color.a; if (float.IsNaN(alpha) || float.IsInfinity(alpha)) { shown=true; return null; } if (alpha<=0) return null;
-  var cameras=Camera.allCameras; if (cameras.Length>8) { shown=true; return null; }
-  Camera camera=null;
-  foreach (var c in cameras) if (c!=null && c.enabled && c.gameObject.activeInHierarchy && c.targetTexture==null && (c.cullingMask & (1<<root.layer))!=0) { if (camera!=null) { shown=true; return null; } camera=c; }
-  if (camera==null) return null;
-  shown=true; var bounds=renderer.bounds; var lo=bounds.min; var hi=bounds.max;
-  float x=float.PositiveInfinity,y=x,r=float.NegativeInfinity,b=r;
-  for (int i=0;i<8;i++) {
-   var p=camera.WorldToScreenPoint(new Vector3((i&1)==0?lo.x:hi.x,(i&2)==0?lo.y:hi.y,(i&4)==0?lo.z:hi.z));
-   if (p.z<=0 || float.IsNaN(p.z) || float.IsInfinity(p.z) || float.IsNaN(p.x) || float.IsNaN(p.y) || float.IsInfinity(p.x) || float.IsInfinity(p.y)) return null;
-   x=Math.Min(x,p.x); r=Math.Max(r,p.x); y=Math.Min(y,Screen.height-p.y); b=Math.Max(b,Screen.height-p.y);
-  }
-  // Completely parked glyphs are a typewriter suffix; a partially clipped glyph is unsupported
-  if (r<=0 || b<=0 || x>=Screen.width || y>=Screen.height) { shown=false; return null; }
-  var box=new[]{x,y,r-x,b-y}; var viewport=camera.pixelRect;
-  if (x<viewport.xMin || r>viewport.xMax || Screen.height-b<viewport.yMin || Screen.height-y>viewport.yMax) return null;
-  return box;
- }
- KemcoSpriteSnapshot.Page KemcoRead(Component message,out int generation) {
-  generation=0; if (message==null || !Shown(message)) return null;
-  var parent=kemcoParent.GetValue(message) as GameObject; if (parent==null || !parent.activeInHierarchy) return null;
-  generation=parent.GetInstanceID(); var source=kemcoRows.GetValue(message) as List<List<GameObject>>;
-  if (source==null || source.Count>32) return null;
-  var rows=new List<IList<KemcoSpriteSnapshot.Glyph>>(); int count=0;
-  foreach (var row in source) {
-   if (row==null || row.Count>256 || (count+=row.Count)>2048) return null;
-   var glyphs=new List<KemcoSpriteSnapshot.Glyph>(); rows.Add(glyphs);
-   foreach (var root in row) {
-    if (root==null || root.transform.parent!=parent.transform) return null;
-    var mesh=root.GetComponent<TextMesh>(); if (mesh==null) return null;
-    bool shown; var box=KemcoBox(root,out shown);
-    glyphs.Add(new KemcoSpriteSnapshot.Glyph { id=root.GetInstanceID(),text=mesh.text,shown=shown,box=box });
-   }
-  }
-  return KemcoSpriteSnapshot.Read(rows,Screen.width,Screen.height);
- }
- static float[] KemcoUnion(KemcoSpriteSnapshot.Page p) {
-  if (p==null || p.text.IndexOf('\n')>=0) return null;
-  float x=float.PositiveInfinity,y=x,r=0,b=0;
-  foreach(var q in p.rects) { x=Math.Min(x,q[0]); y=Math.Min(y,q[1]); r=Math.Max(r,q[0]+q[2]); b=Math.Max(b,q[1]+q[3]); }
-  return new[]{x,y,r-x,b-y};
- }
- sealed class KemcoChoice { internal int generation; internal string text; internal float[] box; }
- void KemcoTick() {
-  int epoch; lock(gate) epoch=kemcoEpoch;
-  if (epoch!=kemcoObservedEpoch) { kemcoPages.Reset(Screen.width,Screen.height,Send); kemcoObservedEpoch=epoch; }
-  if (!connected || !kemcoAsked) { kemcoPages.Reset(Screen.width,Screen.height,Send); return; }
-  if (Time.unscaledTime<kemcoNext) return; kemcoNext=Time.unscaledTime+0.1f;
-  if (!KemcoSchema()) { kemcoPages.Reset(Screen.width,Screen.height,Send); return; }
-  var all=UnityEngine.Object.FindObjectsOfType(kemcoMain); Component main=null; int active=0;
-  foreach (var obj in all) { var c=obj as Component; if (Shown(c)) { main=c; active++; } }
-  if (active!=1) { kemcoPages.Reset(Screen.width,Screen.height,Send); KemcoSendSource("gone",0,""); return; }
-  int generation; var bodyMessage=kemcoBody.GetValue(main) as Component; var body=KemcoRead(bodyMessage,out generation);
-  kemcoPages.Publish("body",generation,body,null,null,Screen.width,Screen.height,KemcoSend);
-  KemcoSource(bodyMessage,generation,body);
-  var name=kemcoRoles?KemcoRead(kemcoName.GetValue(main) as Component,out generation):null;
-  kemcoPages.Publish("name",generation,null,name==null?null:name.text,KemcoUnion(name),Screen.width,Screen.height,KemcoSend);
-  var dialogs=kemcoDialogs.GetValue(main) as List<GameObject>;
-  if (dialogs==null || dialogs.Count>32) { for (int i=0;i<16;i++) kemcoPages.Drop("choice"+i,Screen.width,Screen.height,Send); return; }
-  var seenChoices=new HashSet<int>(); var choices=new List<KemcoChoice>();
-  foreach (var go in dialogs) {
-   if (!kemcoRoles || go==null || !go.activeInHierarchy) continue;
-   var button=go.GetComponent(kemcoButton); if (button==null || !(bool)kemcoButtonEnabled.GetValue(button)) continue;
-   if (!seenChoices.Add(go.GetInstanceID()) || choices.Count>=16) { for (int i=0;i<16;i++) kemcoPages.Drop("choice"+i,Screen.width,Screen.height,Send); return; }
-   var text=kemcoButtonText.GetValue(button) as GameObject; var mesh=text==null?null:text.GetComponent<TextMesh>(); bool shown;
-   var box=KemcoBox(text,out shown); if (!shown) box=null;
-   choices.Add(new KemcoChoice { generation=go.GetInstanceID(),text=mesh==null?null:mesh.text,box=box });
-  }
-  int index=0;
-  foreach(var choice in choices) kemcoPages.Publish("choice"+index++,choice.generation,null,choice.text,choice.box,Screen.width,Screen.height,KemcoSend);
-  for (;index<16;index++) kemcoPages.Drop("choice"+index,Screen.width,Screen.height,Send);
- }
+ internal void OnDestroy() { BacklogFrame(false); stopping = true; KemcoGiveBack(null); kemcoPages.Reset(Screen.width,Screen.height,Send); ClearPublished(); Restore(); FamilyDrop(); self = null; HideLegacyDialogue(false); try { Unpatch(); } catch (Exception e) { logWarning("unpatch " + e.Message); } }
 }

@@ -7,6 +7,7 @@ namespace Msg{static void Log(const char *,...) {}}
 #ifndef MAGES_HEADER
 #define MAGES_HEADER "../MagesDraw.h"
 #endif
+static bool host_connected=true;
 #include MAGES_HEADER
 static int Failures=0,Checks=0;
 static bool Allowed(){bool roles=false;MagesDraw::Table table;return MagesDraw::ReadControl(roles,table)&&roles;}

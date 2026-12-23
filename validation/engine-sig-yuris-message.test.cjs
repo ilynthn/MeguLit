@@ -145,7 +145,7 @@ test('the control file is written for a game whose diff turns draw.yurisMessage 
 
 test('the hook: armed from Yuris.cpp, built with the DLL, quiet register streams while it owns the text',()=>{
  const src=read('native/megulithook/Yuris.cpp'),hook=read('native/megulithook/YurisMessage.h');
- assert.match(src,/YurisMessage::Arm\(processStartAddress, codepage, Yuris6Clean, &YurisDraw::Installed, &YurisDraw::HideWanted\)/);
+ assert.match(src,/YurisMessage::Arm\(processStartAddress, codepage, Yuris6Clean, &YurisDraw::Installed, &YurisDraw::HideWanted, &YurisDraw::Frame, YurisDraw::CallAt, YurisDraw::XSlot\)/);
  assert.match(src,/if \(ok && !exact474\)/,'the exact euphoria HD 0.474 draw adapter keeps its build');
  assert.equal((src.match(/YurisMessage::Owns\(\)/g)||[]).length,2,'YU-RIS6 and EmbedYURIS6 stay quiet');
  assert.match(hook,/yurisMessage=1/);assert.match(hook,/"EmbedYURISMessage"/);assert.match(hook,/if \(Roles & Body\) buffer->from\(c\.text, \*c\.length\);/,'only a dialogue grant exposes the message stream');

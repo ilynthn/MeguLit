@@ -21,7 +21,7 @@ module.exports={
     describe (meswnd.xml, the window's FES script, its HG-3 frames) are where the line and the speaker go from the first line.
     A game whose data does not parse has no area */
  uncalibrated:{
-  placement:{messageWindow:true},
+  placement:{messageWindow:true,calibrateThenHide:false},
   /* the line is read and hidden where the message window's text plane is given it, from the first one (core/cs2-plane.cjs): nothing is
      shown first to be checked, and a window that stands empty takes the reader's line with it. A build without such a plane says so
      and the whole layer goes */

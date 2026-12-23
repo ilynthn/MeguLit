@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* BGI / Ethornell: where the message window draws its dialogue (draw.engineBody, docs/engine-bgi-embed.md). The reference for the native
+   matcher in native/megulithook/BgiBodySig.h: both must find the same places in the same bytes (validation/engine-sig-bgi-body.test.cjs
+   runs this one, native/megulithook/selftest/bgibody.cpp the C++ one).
+
+   A dialogue message keeps its glyph chain (bgi-draw.cjs) and a typewriter puts the nodes into the window one after another; names,
+   options, menus and the backlog draw their chain in one go and free it. The typewriter calls, for each node:
+     push 1 ; push 40h ; lea r,[node+20h] ; push r ; ...   call Draw      puts the background back under the glyph
+     push <0..100h, 0 = opaque> ; push 1 ; ...             call Draw      draws the glyph
+   Draw(window, RECT *out, x, y, image, mode, transparency) (stdcall) adds the text layer's own place to out, so one drawn glyph gives
+   the place of the whole chain on the game's screen. The window's text layer is the first field Draw reads: mov r,[window+LAYER].
+   The page's end: the engine empties the layer:  lea r,[window+LAYER] ; xor edx,edx ; call Fill.
+   The screen: after a glyph the typewriter reports the changed rectangle to the display object:
+     mov r,[vtable+PLANE] ; call r ; mov ecx,eax ; mov eax,[DISPLAY] ; push eax ; lea eax,[rect] ; call Update
+   Drawing kept glyphs once more and reporting them the same way brings a hidden page back at once. */
+/* the function a call at `at` goes to, or -1: a displacement byte can be E8 too, so the target has to begin with a frame */
+function called(b,at){
+ if(b[at]!==0xe8||at+5>b.length)return -1;
+ const t=at+5+b.readInt32LE(at+1);
+ return t>=0&&t+3<b.length&&b[t]===0x55&&b[t+1]===0x8b&&b[t+2]===0xec?t:-1;
+}
+
+/* how the typewriter reports the changed rectangle, `j` = its mov eax,[DISPLAY] -> {update, plane}, or null */
+function updateAt(b,j){
+ if(b[j-7]!==0x8b||b[j-6]>>6!==1||b[j-5]&3||b[j-4]!==0xff||(b[j-3]&0xf8)!==0xd0||b[j-2]!==0x8b||b[j-1]!==0xc8)return null;
+ const update=b[j+6]===0x8d&&b[j+7]===0x45?called(b,j+9):-1;if(update<0)return null;
+ for(let i=update;i<update+0x20;i++)if(b[i]===0xc2&&b[i+1]===4&&b[i+2]===0)return {update,plane:b[j-5]};
+ return null;
+}
+/* the typewriter's two Draw calls at `i` (the 6a 01 6a 40 of the first one): {draw, display, calls, update, plane} as offsets / absolute address, or null */
+function glyphAt(b,i){
+ if(b[i]!==0x6a||b[i+1]!==1||b[i+2]!==0x6a||b[i+3]!==0x40)return null;
+ let image=false,at=i+4,draw=-1;
+ for(;at<i+0x24&&(draw=called(b,at))<0;at++)if(b[at]===0x8d&&(b[at+1]>>6)===1&&(b[at+1]&7)!==4&&b[at+2]===0x20)image=true;
+ if(!image||draw<0)return null;
+ for(let k=at+5,mode=false;k<at+0x48&&k+0x40<b.length;k++){
+  if(b[k]===0x6a&&b[k+1]===1){mode=true;k++;continue;}
+  if(!mode||called(b,k)!==draw)continue;
+  for(let j=k+5;j<k+0x28;j++){
+   if(b[j]!==0xa1||b[j+5]!==0x50)continue;
+   const u=updateAt(b,j);return u&&{draw,display:b.readUInt32LE(j+1),calls:[at,k],...u};
+  }
+  return null;
+ }
+ return null;
+}
+/* Draw's own shape: a frame, every argument on the stack (ret 1Ch), the text layer's offset inside the window object; -1 = not it */
+function layerOf(b,at){
+ if(at+0x200>b.length)return -1;
+ let ret=false;for(let i=at;i<at+0x180;i++)if(b[i]===0xc2&&b[i+1]===0x1c&&b[i+2]===0){ret=true;break;}
+ if(!ret)return -1;
+ for(let i=at+3;i<at+0x20;i++){
+  if(b[i]!==0x8b||(b[i+1]&0xc7)!==0x45||b[i+2]!==8)continue;/* mov window,[ebp+8] */
+  const window=b[i+1]>>3&7;
+  for(let j=i+3;j<i+0x10;j++)if(b[j]===0x8b&&(b[j+1]>>6)===2&&(b[j+1]&7)===window&&window!==4){const layer=b.readInt32LE(j+2);return layer>=0x40&&layer<0x1000&&!(layer&3)?layer:-1;}
+ }
+ return -1;
+}
+/* the places that empty a whole text layer: lea r,[window+LAYER] ; xor edx,edx ; call -> offsets of the lea */
+function clears(b,layer){
+ const out=[];
+ for(let i=0;i+13<b.length;i++)if(b[i]===0x8d&&(b[i+1]>>6)===2&&(b[i+1]&7)!==4&&b.readInt32LE(i+2)===layer&&(b[i+6]===0x33||b[i+6]===0x31)&&b[i+7]===0xd2&&b[i+8]===0xe8)out.push(i);
+ return out;
+}
+/* code: Buffer of the code section, va: its address -> {draw, layer, display, clears:[va], calls:[va] of the typewriters' calls of Draw, update, plane}; null unless one Draw serves every typewriter */
+function find(code,va){
+ let hit=null;const calls=[];
+ for(let i=0;i+0x80<code.length;i++){
+  const g=glyphAt(code,i);if(!g)continue;
+  if(hit&&['draw','display','update','plane'].some(k=>hit[k]!==g[k]))return null;
+  hit=g;calls.push(...g.calls);
+ }
+ const layer=hit?layerOf(code,hit.draw):-1;
+ return layer<0?null:{draw:va+hit.draw,layer,display:hit.display,clears:clears(code,layer).map(o=>va+o),calls:calls.map(o=>va+o),update:va+hit.update,plane:hit.plane};
+}
+module.exports={find,glyphAt,layerOf,clears};
+if(require.main===module)for(const f of process.argv.slice(2)){const t=require('./bgi-draw.cjs').textOf(require('node:fs').readFileSync(f)),r=find(t.code,t.va);console.log(f,JSON.stringify(r,(k,v)=>typeof v==='number'?v.toString(16):v));}

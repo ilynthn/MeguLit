@@ -26,7 +26,7 @@ test('Utage backlog rows follow their wrapped glyphs and disappear when the game
  u.clearBacklog();
  assert.deepEqual(sent.filter(m=>m.type==='textPlaceExtra').at(-1).items,[]);
 });
-const unity=settings=>Profiles.apply(Profiles.profileFor({engine:'unity',exe:'Neutral.exe'}),settings,'test');
+const unity=settings=>Profiles.apply(require('./helpers/kirikiri-seeded.cjs').seededFor('unity',{exe:'Neutral.exe'}),settings,'test');
 test('Naninovel backlog uses the measured viewport while hiding is enabled and releases its rows on close',()=>{
  const {HookNative}=require('../core/hook-native.cjs'),{OverlayPlacement}=require('../core/overlay-placement.cjs');
  const sent=[],control=[],placement=new OverlayPlacement({send:m=>sent.push(m)});
@@ -64,7 +64,7 @@ test('控制文件：上报选项位置与隐藏选项文字各有一个记号�
 test('内核默认：选项隐藏关闭，控制文件逐字节不变，也不放置任何选项', () => {
  const defaults=require('../core/profiles/defaults.cjs').draw;
  assert.equal(defaults.unityChoiceHide,false);
- const profile=Profiles.profileFor({engine:'unity',exe:'Neutral.exe'});
+ const profile=require('./helpers/kirikiri-seeded.cjs').seededFor('unity',{exe:'Neutral.exe'});
  assert.deepEqual(ED.settings(profile),{clear:false,choiceFrames:[],roles:false});
  const hooks=hooksFor(profile),panels=new Map();
  choice(hooks,panels,add);choice(hooks,panels,box);

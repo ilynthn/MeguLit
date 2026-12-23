@@ -12,7 +12,7 @@ function style() {
 
 // Execute the real pin function. Rectangles here are a controlled geometry seam,
 // not a browser layout or evidence that text was visible in a game.
-function anchored({ center = false, grows = false, y = 560, jpHeight = 40, speakerArea = null } = {}) {
+function anchored({ center = false, grows = false, y = 560, jpHeight = 40, speakerArea = null, jpWidth = 30 } = {}) {
   const source = fs.readFileSync(path.join(root, 'web/reader/modules/text-place.js'), 'utf8');
   const pin = source.slice(source.indexOf('  function pin('), source.indexOf('  function release('));
   const setters = source.slice(source.indexOf('  function closeRows('), source.indexOf('\n', source.indexOf('  function set(')));
@@ -22,7 +22,7 @@ function anchored({ center = false, grows = false, y = 560, jpHeight = 40, speak
   const rect = (top, h, left = 100, width = 600) => ({ top, bottom: top + h, left, right: left + width, width, height: h });
   const win = { style: style(), classList: classes, getBoundingClientRect: () => rect(Number.parseFloat(win.style.top) || 0, jpHeight + height), querySelector: q => q === '.megulit-cn-row' ? row : null };
   const top = () => Number.parseFloat(win.style.top) || 0;
-  const token = { closest: () => null, getBoundingClientRect: () => rect(top(), 30, 100, 30) };
+  const token = { closest: () => null, getBoundingClientRect: () => rect(top(), 30, 100, jpWidth) };
   const sentence = { style: style(), querySelector: q => q === '.char-token' ? token : null, querySelectorAll: () => [token], getBoundingClientRect: () => rect(top(), jpHeight) };
   const row = { style: style(), classList: classes, setAttribute() {}, removeAttribute() {}, querySelector: () => null, querySelectorAll: () => [], getBoundingClientRect: () => {
     const size = Number.parseFloat(row.style.getPropertyValue('font-size')) || 24;
@@ -36,7 +36,7 @@ function anchored({ center = false, grows = false, y = 560, jpHeight = 40, speak
     b: { galPreferences: () => ({}), gameArea: () => ({left: 0, top: 0, width: 1280, height: 720}),
       galLayoutInfo: () => ({ clientX: 0, clientY: 0, clientWidth: 1280, clientHeight: 720, workBottom: 720 }) },
     document: { body: { classList: classes } }, devicePixelRatio: 1, innerWidth: 1280, innerHeight: 720,
-    anchor, anchorLine: 'synthetic', cnBelow: { key: null, below: false },
+    anchor, page: null, anchorLine: 'synthetic', cnBelow: { key: null, below: false },
     window: { MeguLitProfile: { get: (key, fallback) => key === 'placement.speakerArea' ? speakerArea : key === 'placement.translationGrowsDown' ? grows : fallback } },
     getComputedStyle: n => ({ fontSize: n.style.getPropertyValue('font-size') || '24px', lineHeight: '32px', marginTop: '0px', getPropertyValue: () => '' })
   });
@@ -69,7 +69,8 @@ test('real anchored pin puts the translation above the Japanese if less than one
 
 test('an anchored translation above the Japanese clears only an intersecting speaker area', () => {
   const plate = { client: [640, 360], x: 10, y: 313, w: 80, h: 20 };
-  const at = speakerArea => anchored({ y: 670, grows: true, speakerArea }).show(24);
+  /* the line runs to the right edge, so the rest of its row holds no translation */
+  const at = speakerArea => anchored({ y: 670, grows: true, speakerArea, jpWidth: 1100 }).show(24);
   const original = at(null), placed = at(plate);
   assert.ok(original.cn.bottom < original.jp && original.cn.bottom > plate.y * 2);
   assert.equal(placed.jp, original.jp);

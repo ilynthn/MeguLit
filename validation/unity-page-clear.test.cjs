@@ -140,6 +140,8 @@ class H {
  bool unpatched;
  void FamilyScan(string target) {}
  bool FamilyFrame(bool want) { return false; }
+ void KemcoHideFrame(bool want) { }
+ void KemcoGiveBack(HashSet<int> keep) { }
  void FamilyDrop() {}
  void Unpatch() {
   if (self != null || published || !GameObject.Body.Renderer.enabled)

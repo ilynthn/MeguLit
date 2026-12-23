@@ -14,7 +14,7 @@ function liftAdvice(file){
  return ()=>{Object.assign(generic,keep);if(had)file.uncalibrated=advice;};
 }
 function seededFor(engine,input={}){
- const back=liftAdvice(Profiles.loadEngine(engine));
+ const back=liftAdvice(Profiles.loadEngine(Profiles.engineId(engine)||engine)/* a framework (Utage) stands on its parent's advice */);
  try{return Profiles.profileFor({engine,...input});}finally{back();}
 }
 const seeded=(input={})=>seededFor('kirikiri',input);

@@ -38,8 +38,8 @@ test('retained GDI rows leave room for the current translation inside the client
     assert.equal(normal.left, 266);
     assert.ok(normal.visible && normal.top >= 514 && normal.bottom <= 600, JSON.stringify(normal));
     const bottom = await draw(550, 576);
-    assert.equal(bottom.left, 266);
-    assert.ok(bottom.visible && bottom.top >= 0 && bottom.bottom <= 550, JSON.stringify(bottom));
+    /* no row under the page's last line: right of the current line, never above it (2026-12-23) */
+    assert.ok(bottom.visible && bottom.left >= 306 && bottom.top >= 545 && bottom.bottom <= 576, JSON.stringify(bottom));
     await page.setViewportSize({ width: 800, height: 45 });
     const packed = await draw(0, 270);
     assert.ok(packed.visible && packed.top >= 0 && packed.bottom <= 45, JSON.stringify(packed));

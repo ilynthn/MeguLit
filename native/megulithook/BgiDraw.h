@@ -17,6 +17,7 @@
 // Opt-in: nothing is hooked until MeguLit's control file %TEMP%\MeguLit\draw\<pid>.txt says roles=1 (draw.roles of this game's
 // diff); a watcher thread checks it every 2 s. Both hooks always continue into the game's own code.
 // This observer does not emit ToMe_CHARS, hide text or acknowledge translation. Chain end is not sprite destruction/clear.
+// The same two hooks feed BgiBody.h when the control file asks for the hidden dialogue's places (srcHide with the line bit, body=1).
 #pragma once
 #include <windows.h>
 #include <cstdio>
@@ -25,6 +26,7 @@
 #include <string>
 #include "MinHook.h"
 #include "BgiDrawSig.h"
+#include "BgiBody.h"
 namespace BgiDraw {
 static void *LinkOriginal = nullptr, *FreeOriginal = nullptr;
 static uintptr_t Image = 0, ImageEnd = 0, LinkAt = 0, FreeAt = 0;
@@ -98,7 +100,10 @@ static void OnLinkUnsafe(const DWORD *regs, const unsigned char *esp) {
     if (RowText.size() > 2000) FlushRow();
 }
 static void OnLinkSafe(const DWORD *regs,const unsigned char *esp){__try{OnLinkUnsafe(regs,esp);}__except(EXCEPTION_EXECUTE_HANDLER){ResetPending();}}
+static void BodyLink(const DWORD *regs,const unsigned char *esp){__try{uintptr_t node=regs[7-Site.node];BgiBody::OnLink(node,*(const uintptr_t *)(esp+Site.prev),*(const unsigned *)(esp+Site.ch),*(const unsigned *)(regs[2]+Site.color),*(const long *)(node+0x10),*(const long *)(node+0x14));}__except(EXCEPTION_EXECUTE_HANDLER){}}
+static void BodyFree(void *head){__try{BgiBody::OnFree((uintptr_t)head);}__except(EXCEPTION_EXECUTE_HANDLER){}}
 static void __cdecl OnLink(const DWORD *regs,const unsigned char *esp){
+ if(BgiBody::Installed)BodyLink(regs,esp);
  EnterCriticalSection(&Lock);try{if(Observing)OnLinkSafe(regs,esp);}catch(...){ResetPending();}LeaveCriticalSection(&Lock);
 }
 static const DWORD ObserverMxcsr=0x1f80;
@@ -128,6 +133,7 @@ static __declspec(naked) void LinkGate() {
 typedef void(__cdecl *FreeFn)(void *);
 static void EndSafe(){__try{if(Observing)EndRun();else ResetPending();}__except(EXCEPTION_EXECUTE_HANDLER){ResetPending();}}
 static void __cdecl FreeHook(void *head) {
+ if(BgiBody::Installed)BodyFree(head);
  EnterCriticalSection(&Lock);try{EndSafe();}catch(...){ResetPending();}LeaveCriticalSection(&Lock);
  ((FreeFn)FreeOriginal)(head);
 }
@@ -144,6 +150,7 @@ static bool FindInImage(uintptr_t base) {
     size_t f[2]; int d = BgiDrawSig::FindFrees(p, n, f, 2);
     if (d >= 1 && !frees) freeAt = f[0] + base + sec->VirtualAddress;
     frees += d;
+    if (!BgiBody::Found) BgiBody::FindIn(p, n);
   }
   if (links != 1) { Msg::Log("ToMe_DRAWRUN engine=bgi off: %d glyph link matches (want 1)", links); return false; }
   Site = link; LinkAt = link.call; FreeAt = frees == 1 ? freeAt : 0;
@@ -202,11 +209,15 @@ static bool ReadControl(){
  LeaveCriticalSection(&Lock);return allowed;
 }
 static void RefreshControl(){
+ const bool found=BgiBody::Found&&FreeAt;EngineBody::Ready("bgi",found);
+ const bool body=found&&EngineBody::Control();
+ InterlockedExchange(&BgiBody::Hide,body&&Install()&&BgiBody::Install()?1:0);BgiBody::Return();
  if(ReadControl()&&Install()){EnterCriticalSection(&Lock);if(Permitted)InterlockedExchange(&Observing,1);LeaveCriticalSection(&Lock);}
 }
-static DWORD WINAPI Watch(void *stop){for(;;){RefreshControl();if(stop){if(WaitForSingleObject((HANDLE)stop,2000)==WAIT_OBJECT_0)return 0;}else Sleep(2000);}}
+static DWORD WINAPI Watch(void *stop){for(;;){RefreshControl();const DWORD wait=BgiBody::Installed?100:2000;if(stop){if(WaitForSingleObject((HANDLE)stop,wait)==WAIT_OBJECT_0)return 0;}else Sleep(wait);}}
 // called from BGI::attach_function; never fails the engine
 static void Arm(uintptr_t imageBase) {
+  EngineBody::Renew();
   if (InterlockedExchange(&Armed, 1)) return;
   InitializeCriticalSection(&Lock);
   __try { if (!FindInImage(imageBase)) return; } __except (EXCEPTION_EXECUTE_HANDLER) { return; }

@@ -40,6 +40,7 @@ __asm {stc}
 #define SIGLUS_HEADER "../SiglusDraw.h"
 #endif
 #define WideCharToMultiByte ObserverWideCharToMultiByte
+static bool host_connected=true;
 #include SIGLUS_HEADER
 #undef WideCharToMultiByte
 
