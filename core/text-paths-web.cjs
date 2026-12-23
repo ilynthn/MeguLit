@@ -325,7 +325,7 @@ class WebTextPath{
   const tops=[...this.rows.values()].map(o=>[o,this.pageTop(o)]);this.client=[w,h];if(this.stopped||!was)return;
   for(const [o,top] of tops)if(this.pageTop(o)!==top)this.onChars(this.wire(o));}
  report(payload,connection){if(this.stopped)return;let o;try{o=JSON.parse(payload);}catch{return;}if(o.status){this.onStatus(o.status);return;}
-  if(typeof o.engineName==='string'){this.onEngine?.(o.engineName);return;}
+  if(typeof o.engineName==='string'){this.engineKnown=true;this.onEngine?.(o.engineName);return;}
   if(!Array.isArray(o.rects))return;
   if(o.hidden&&this.canary){if(!this.armed){this.canary.arm('web');this.armed=true;}else this.canary.alive('web');}
   const key=o.role||o.ui?String(o.id||o.role):'line';if(o.text)this.rows.set(key,o);else for(const k of [...this.rows.keys()])if(k===key||key!=='line'&&k.startsWith(key))this.rows.delete(k);
