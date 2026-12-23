@@ -165,7 +165,6 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
   }
   /* The engine told the colour of its own text (draw.inkIsText), it is dark, and it told no outline: the game sets bare dark glyphs on a
      light box. The reader's own stroke and glow are dark too and would only make them fat */
-  const darkInk = c => { const v = [1,3,5].map(i => parseInt(c.slice(i, i + 2), 16)); return (v[0] * .2126 + v[1] * .7152 + v[2] * .0722) / 255 < .35; };
   function bareInk(settings, color) {
     if (globalThis.MeguLitProfile?.get?.('draw.inkIsText', false) !== true || !color || lineColor(settings, '', color) !== String(color).toLowerCase()) return false;
     return darkInk(color);
