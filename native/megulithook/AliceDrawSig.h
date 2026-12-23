@@ -14,6 +14,8 @@
 // only name the DLLs:
 //     #alice sact <library> n=<functions>
 //     #alice sactlog <library> n=<functions>
+// System 3.x (SYSTEM35.EXE, System39.exe) draws every character with one GDI TextOutA; there one line only asks for it:
+//     #alice gdi <any name> n=1
 #pragma once
 #include <cstdint>
 #include <cstdlib>
@@ -23,7 +25,7 @@ namespace AliceDrawSig
   struct Seg { uint32_t va; const uint8_t *b; uint32_t n; };
   enum Role { R_TEXT, R_ALPHA, R_GETALPHA, R_RELEASE, R_X, R_Y, R_W, R_H, R_ADD, R_COUNT };
   inline const char *const RoleName[R_COUNT] = {"text", "alpha", "getalpha", "release", "x", "y", "w", "h", "add"};
-  enum Kind { K_PARTS, K_LOG, K_SACT, K_SACTLOG, K_COUNT };
+  enum Kind { K_PARTS, K_LOG, K_SACT, K_SACTLOG, K_GDI, K_COUNT };
   struct Lib { bool set; char name[40]; int count; int fn[R_COUNT]; bool real[R_COUNT]; };
   struct Control { bool on, hide, trace; Lib lib[K_COUNT]; };
 
@@ -44,7 +46,7 @@ namespace AliceDrawSig
   inline bool Complete(const Lib &l, Kind k)
   {
     if (!l.set || l.count < 1) return false;
-    static const int need[K_COUNT][R_COUNT] = {{R_TEXT, R_ALPHA, R_GETALPHA, R_RELEASE, R_X, R_Y, R_W, R_H, -1}, {R_ADD, -1}, {-1}, {-1}};
+    static const int need[K_COUNT][R_COUNT] = {{R_TEXT, R_ALPHA, R_GETALPHA, R_RELEASE, R_X, R_Y, R_W, R_H, -1}, {R_ADD, -1}, {-1}, {-1}, {-1}};
     for (int i = 0; i < R_COUNT && need[k][i] >= 0; i++)
       if (l.fn[need[k][i]] < 0 || l.fn[need[k][i]] >= l.count) return false;
     return true;
@@ -58,6 +60,7 @@ namespace AliceDrawSig
     else if (Word(p, end, "#alice log ", &q)) k = K_LOG;
     else if (Word(p, end, "#alice sact ", &q)) k = K_SACT;
     else if (Word(p, end, "#alice sactlog ", &q)) k = K_SACTLOG;
+    else if (Word(p, end, "#alice gdi ", &q)) k = K_GDI;
     else return;
     Lib l = {};
     for (int i = 0; i < R_COUNT; i++) l.fn[i] = -1;

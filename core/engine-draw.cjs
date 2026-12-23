@@ -43,8 +43,8 @@ function nscripter(profile){
 /* draw.aliceText (AliceSoft System4, native/megulithook/AliceDraw.h): the observer is asked for only when the game's own .ain
    named the two libraries it needs (core/hook-native.cjs hookDrawProfile puts their control lines on the profile) */
 function alice(profile){
- const lines=Array.isArray(profile?.aliceCalls)?profile.aliceCalls.filter(l=>typeof l==='string'&&/^#alice (?:parts|log|sact|sactlog) [A-Za-z0-9_]{1,39}(?: [a-z]{1,8}=\d{1,5}f?){1,9}$/.test(l)):[];
- return Profiles.get(profile,'draw.aliceText',false)===true&&lines.length===2?{aliceText:true,aliceCalls:lines}:{};
+ const lines=Array.isArray(profile?.aliceCalls)?profile.aliceCalls.filter(l=>typeof l==='string'&&/^#alice (?:parts|log|sact|sactlog|gdi) [A-Za-z0-9_]{1,39}(?: [a-z]{1,8}=\d{1,5}f?){1,9}$/.test(l)):[];
+ return Profiles.get(profile,'draw.aliceText',false)===true&&(lines.length===2||lines.length===1&&lines[0].startsWith('#alice gdi '))?{aliceText:true,aliceCalls:lines}:{};
 }
 function majiroRows(profile){
  const mask=profile?.engine==='majiro'&&Profiles.loadEngine('majiro').roleMask(profile.draw);

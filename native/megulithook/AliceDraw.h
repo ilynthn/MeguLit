@@ -101,6 +101,18 @@ namespace AliceDraw
         Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=gone ids=%s", ids);
         i = k;
       }
+      else if (e.kind == 'c')
+      {
+        char cells[360]; int used = 0, t = 0, k = i;
+        for (; k < n && k - i < 8 && Out[k].kind == 'c' && Out[k].hid == e.hid && Out[k].index == e.index && Out[k].chars == e.chars; k++)
+        {
+          const Ev &g = Out[k];
+          used += sprintf_s(cells + used, sizeof cells - used, "%s%d:%ld:%ld:%ld:%ld", k > i ? "," : "", g.id, g.x, g.y, g.w, g.h);
+          t += Utf8(g.text, g.len, text + t, (int)sizeof text - t);
+        }
+        Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=c hid=%d sw=%d sh=%d g=%s text=%s", e.hid ? 1 : 0, e.index, e.chars, cells, text);
+        i = k;
+      }
       else if (e.kind == 'h') { Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=hid v=%d", e.id); i++; }
       else if (e.kind == 'r') { Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=reset"); i++; }
       else if (e.kind == 't')
@@ -277,6 +289,48 @@ namespace AliceDraw
   }
 
 
+  // every module that came with the game (its exe and the DLLs under its folder) calls gdi32's <api> through <gate> from
+  // now on; the number of import slots changed
+  static LONG Import(const char *api, void *gate)
+  {
+    LONG patched = 0;
+    wchar_t home[MAX_PATH]; const DWORD hn = GetModuleFileNameW(nullptr, home, MAX_PATH);
+    if (!hn || hn >= MAX_PATH) return 0;
+    wchar_t *slash = wcsrchr(home, L'\\'); if (!slash) return 0; slash[1] = 0;
+    const size_t prefix = wcslen(home);
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, 0);
+    if (snap == INVALID_HANDLE_VALUE) return 0;
+    MODULEENTRY32W me; me.dwSize = sizeof me;
+    const void *real = (const void *)GetProcAddress(GetModuleHandleW(L"gdi32.dll"), api);
+    for (BOOL ok = real ? Module32FirstW(snap, &me) : FALSE; ok; ok = Module32NextW(snap, &me))
+    {
+      if (_wcsnicmp(me.szExePath, home, prefix)) continue;
+      __try
+      {
+        const uintptr_t base = (uintptr_t)me.modBaseAddr;
+        auto dos = (IMAGE_DOS_HEADER *)base; auto nt = (IMAGE_NT_HEADERS32 *)(base + dos->e_lfanew);
+        const auto &dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+        if (!dir.VirtualAddress) continue;
+        for (auto imp = (IMAGE_IMPORT_DESCRIPTOR *)(base + dir.VirtualAddress); imp->Name; imp++)
+        {
+          if (_stricmp((const char *)(base + imp->Name), "gdi32.dll")) continue;
+          for (auto slot = (void **)(base + imp->FirstThunk); *slot; slot++)
+          {
+            if (*slot != real) continue;
+            DWORD old;
+            if (!VirtualProtect(slot, sizeof *slot, PAGE_READWRITE, &old)) continue;
+            *slot = gate;
+            VirtualProtect(slot, sizeof *slot, old, &old);
+            patched++;
+          }
+        }
+      }
+      __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
+    CloseHandle(snap);
+    return patched;
+  }
+
   // ---- the games whose libraries are DLLs (2004 to 2006): text drawn into a sprite through GDI ----
   namespace Sact
   {
@@ -314,45 +368,7 @@ namespace AliceDraw
       }
       return RealTextOut(dc, x, y, s, n);
     }
-    // every module that came with the game (its exe and the DLLs under its folder) calls TextOutA through here
-    static void Patch()
-    {
-      wchar_t home[MAX_PATH]; const DWORD hn = GetModuleFileNameW(nullptr, home, MAX_PATH);
-      if (!hn || hn >= MAX_PATH) return;
-      wchar_t *slash = wcsrchr(home, L'\\'); if (!slash) return; slash[1] = 0;
-      const size_t prefix = wcslen(home);
-      HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, 0);
-      if (snap == INVALID_HANDLE_VALUE) return;
-      MODULEENTRY32W me; me.dwSize = sizeof me;
-      const void *real = (const void *)GetProcAddress(GetModuleHandleW(L"gdi32.dll"), "TextOutA");
-      for (BOOL ok = Module32FirstW(snap, &me); ok; ok = Module32NextW(snap, &me))
-      {
-        if (_wcsnicmp(me.szExePath, home, prefix)) continue;
-        __try
-        {
-          const uintptr_t base = (uintptr_t)me.modBaseAddr;
-          auto dos = (IMAGE_DOS_HEADER *)base; auto nt = (IMAGE_NT_HEADERS32 *)(base + dos->e_lfanew);
-          const auto &dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
-          if (!dir.VirtualAddress) continue;
-          for (auto imp = (IMAGE_IMPORT_DESCRIPTOR *)(base + dir.VirtualAddress); imp->Name; imp++)
-          {
-            if (_stricmp((const char *)(base + imp->Name), "gdi32.dll")) continue;
-            for (auto slot = (void **)(base + imp->FirstThunk); *slot; slot++)
-            {
-              if (*slot != real) continue;
-              DWORD old;
-              if (!VirtualProtect(slot, sizeof *slot, PAGE_READWRITE, &old)) continue;
-              if (!RealTextOut) RealTextOut = (BOOL(WINAPI *)(HDC, int, int, LPCSTR, int))real;
-              *slot = (void *)&OnTextOut;
-              VirtualProtect(slot, sizeof *slot, old, &old);
-              InterlockedIncrement(&Patched);
-            }
-          }
-        }
-        __except (EXCEPTION_EXECUTE_HANDLER) {}
-      }
-      CloseHandle(snap);
-    }
+    static void Patch() { RealTextOut = (BOOL(WINAPI *)(HDC, int, int, LPCSTR, int))GetProcAddress(GetModuleHandleW(L"gdi32.dll"), "TextOutA"); InterlockedExchange(&Patched, Import("TextOutA", (void *)&OnTextOut)); }
     static void Forget(int sp, bool all)
     {
       for (int i = NG - 1; i >= 0; i--) if (all || G[i].sp == sp) { PutSimple('x', G[i].id); G[i] = G[--NG]; }
@@ -455,6 +471,171 @@ namespace AliceDraw
     }
   }
 
+  // ---- System 3.x (SYSTEM35.EXE, System39.exe): one TextOutA a character, into the game's own screen bitmap ----
+  // The game keeps its whole screen in a DIB section, draws each character of a message or a menu into it with one
+  // TextOutA, and shows the bitmap with BitBlt / StretchBlt. So each call is one character and where it stands on the
+  // game's screen. The pixels under the character are kept from before the call and the pixels of it from after:
+  //   - while they are still the ones it was drawn with, the character is on the screen; once they differ (the window was
+  //     cleared, a picture was loaded over it) it is gone;
+  //   - while MeguLit hides the game's text, the kept background is put under every such character for the length of the
+  //     one blit that shows the bitmap, and the game's own pixels are put back right after. The bitmap the game works
+  //     with is never left changed, so the user's switch works at once in both directions.
+  namespace Gdi
+  {
+    struct Glyph { int id; HBITMAP bm; long x, y, w, h; size_t size; uint8_t *under, *ink; };
+    struct Surf { uint8_t *bits; long w, h, stride; int bytes; bool up; };
+    enum { MaxGlyphs = 800 };
+    static Glyph G[MaxGlyphs]; static int NG = 0, NextId = 0;
+    static BOOL(WINAPI *RealTextOut)(HDC, int, int, LPCSTR, int) = nullptr;
+    static BOOL(WINAPI *RealBitBlt)(HDC, int, int, int, int, HDC, int, int, DWORD) = nullptr;
+    static BOOL(WINAPI *RealStretchBlt)(HDC, int, int, int, int, HDC, int, int, int, int, DWORD) = nullptr;
+    static volatile LONG Ready = 0, Shown = 0, Told = 0;
+    static HWND volatile Window = nullptr;
+    static CRITICAL_SECTION Guard;
+
+    static bool Surface(HBITMAP bm, Surf &s)
+    {
+      DIBSECTION d;
+      if (!bm || GetObjectA(bm, sizeof d, &d) != sizeof d || !d.dsBm.bmBits || d.dsBm.bmBitsPixel < 8) return false;
+      s.bits = (uint8_t *)d.dsBm.bmBits; s.w = d.dsBm.bmWidth; s.h = d.dsBm.bmHeight; s.bytes = d.dsBm.bmBitsPixel / 8;
+      s.stride = ((s.w * d.dsBm.bmBitsPixel + 31) & ~31) / 8; s.up = d.dsBmih.biHeight > 0;
+      return s.w > 0 && s.h > 0;
+    }
+    enum Way { Keep, Put, Same };
+    static bool Pixels(const Surf &s, const Glyph &g, uint8_t *store, Way way)
+    {
+      if (g.x < 0 || g.y < 0 || g.x + g.w > s.w || g.y + g.h > s.h) return false;
+      const size_t line = (size_t)g.w * s.bytes;
+      for (long r = 0; r < g.h; r++)
+      {
+        uint8_t *p = s.bits + (s.up ? s.h - 1 - (g.y + r) : g.y + r) * s.stride + g.x * s.bytes, *q = store + r * line;
+        if (way == Keep) memcpy(q, p, line); else if (way == Put) memcpy(p, q, line); else if (memcmp(p, q, line)) return false;
+      }
+      return true;
+    }
+    static void Drop(int i, bool tell = true)
+    {
+      if (tell) PutSimple('x', G[i].id);
+      HeapFree(GetProcessHeap(), 0, G[i].under);
+      for (int k = i; k + 1 < NG; k++) G[k] = G[k + 1];   // the order they were drawn in is kept
+      NG--;
+    }
+    static void Reset() { while (NG) Drop(NG - 1, false); PutSimple('r'); }
+    // a character whose pixels are no longer the ones it was drawn with is gone
+    static void Check(HBITMAP bm, const Surf &s)
+    {
+      for (int i = NG - 1; i >= 0; i--) if (G[i].bm == bm && !Pixels(s, G[i], G[i].ink, Same)) Drop(i);
+    }
+    static BOOL Char(HDC dc, int x, int y, LPCSTR s, int n)
+    {
+      const uint8_t *t = (const uint8_t *)s;
+      const int len = CharLen(t, n);
+      HBITMAP bm = (HBITMAP)GetCurrentObject(dc, OBJ_BITMAP);
+      Surf f; SIZE z; POINT o = {x, y};
+      if ((len < n && t[len]) || Blank(t, len) || (GetTextAlign(dc) & 31) || !Surface(bm, f) || !GetTextExtentPoint32A(dc, s, len, &z) || !LPtoDP(dc, &o, 1))
+        return RealTextOut(dc, x, y, s, n);
+      Glyph g = {}; g.bm = bm;
+      g.x = o.x < 0 ? 0 : o.x; g.y = o.y < 0 ? 0 : o.y;
+      g.w = (o.x + z.cx > f.w ? f.w : o.x + z.cx) - g.x; g.h = (o.y + z.cy > f.h ? f.h : o.y + z.cy) - g.y;
+      if (g.w <= 0 || g.h <= 0) return RealTextOut(dc, x, y, s, n);
+      g.size = (size_t)g.w * g.h * f.bytes;
+      g.under = (uint8_t *)HeapAlloc(GetProcessHeap(), 0, g.size * 2);
+      if (!g.under) return RealTextOut(dc, x, y, s, n);
+      g.ink = g.under + g.size;
+      GdiFlush();
+      Check(bm, f);
+      Pixels(f, g, g.under, Keep);
+      const BOOL r = RealTextOut(dc, x, y, s, n);
+      GdiFlush();
+      Pixels(f, g, g.ink, Keep);
+      if (!memcmp(g.under, g.ink, g.size)) { HeapFree(GetProcessHeap(), 0, g.under); return r; }
+      // a character this one was drawn over (a shadow, a second stroke) changed with it
+      for (int i = 0; i < NG; i++)
+        if (G[i].bm == bm && G[i].x < g.x + g.w && g.x < G[i].x + G[i].w && G[i].y < g.y + g.h && g.y < G[i].y + G[i].h) Pixels(f, G[i], G[i].ink, Keep);
+      if (NG == MaxGlyphs) Drop(0);
+      g.id = ++NextId; G[NG++] = g;
+      Ev e = {}; e.kind = 'c'; e.hid = Hide && Shown; e.id = g.id; e.index = (int)f.w; e.chars = (int)f.h;
+      e.x = o.x; e.y = o.y; e.w = z.cx; e.h = z.cy; e.len = len; memcpy(e.text, t, (size_t)len);
+      AliceDraw::Put(e);
+      return r;
+    }
+    static BOOL WINAPI OnTextOut(HDC dc, int x, int y, LPCSTR s, int n)
+    {
+      if (!Ready || !On || !s || n < 1 || n > 2 || GetObjectType(dc) != OBJ_MEMDC) return RealTextOut(dc, x, y, s, n);
+      EnterCriticalSection(&Guard);
+      const BOOL r = Char(dc, x, y, s, n);
+      LeaveCriticalSection(&Guard);
+      return r;
+    }
+    // the blit that shows the game's bitmap in its window; true: the characters were covered and Uncover must follow
+    static bool Cover(HDC to, HDC from)
+    {
+      if (!Ready || GetObjectType(from) != OBJ_MEMDC || GetObjectType(to) != OBJ_DC) return false;
+      InterlockedExchange(&Shown, 1);
+      EnterCriticalSection(&Guard);
+      if (!On) { if (NG) Reset(); LeaveCriticalSection(&Guard); return false; }
+      HBITMAP bm = (HBITMAP)GetCurrentObject(from, OBJ_BITMAP);
+      Surf f;
+      bool mine = false;
+      for (int i = 0; i < NG && !mine; i++) mine = G[i].bm == bm;
+      if (!mine || !Surface(bm, f)) { LeaveCriticalSection(&Guard); return false; }
+      if (HWND w = WindowFromDC(to)) Window = w;
+      GdiFlush();
+      Check(bm, f);
+      if (!Hide) { LeaveCriticalSection(&Guard); return false; }
+      for (int i = NG - 1; i >= 0; i--) if (G[i].bm == bm) Pixels(f, G[i], G[i].under, Put);
+      return true;   // Guard stays held until Uncover
+    }
+    static void Uncover(HDC from)
+    {
+      HBITMAP bm = (HBITMAP)GetCurrentObject(from, OBJ_BITMAP);
+      Surf f;
+      GdiFlush();
+      if (Surface(bm, f)) for (int i = 0; i < NG; i++) if (G[i].bm == bm) Pixels(f, G[i], G[i].ink, Put);
+      LeaveCriticalSection(&Guard);
+    }
+    static BOOL WINAPI OnBitBlt(HDC to, int x, int y, int w, int h, HDC from, int sx, int sy, DWORD rop)
+    {
+      const bool covered = Cover(to, from);
+      const BOOL r = RealBitBlt(to, x, y, w, h, from, sx, sy, rop);
+      if (covered) Uncover(from);
+      return r;
+    }
+    static BOOL WINAPI OnStretchBlt(HDC to, int x, int y, int w, int h, HDC from, int sx, int sy, int sw, int sh, DWORD rop)
+    {
+      const bool covered = Cover(to, from);
+      const BOOL r = RealStretchBlt(to, x, y, w, h, from, sx, sy, sw, sh, rop);
+      if (covered) Uncover(from);
+      return r;
+    }
+    // the watcher thread: the user's switch changed, the game shows its bitmap again
+    static void Tick()
+    {
+      const LONG hide = Hide;
+      if (!Ready || hide == Told) return;
+      Told = hide;
+      PutSimple('h', hide ? 1 : 0);
+      if (HWND w = Window) InvalidateRect(w, nullptr, FALSE);
+    }
+    static bool Install(const Control &)
+    {
+      if (Ready) return true;
+      if (Failed) return false;
+      HMODULE gdi = GetModuleHandleW(L"gdi32.dll");
+      RealTextOut = (BOOL(WINAPI *)(HDC, int, int, LPCSTR, int))GetProcAddress(gdi, "TextOutA");
+      RealBitBlt = (BOOL(WINAPI *)(HDC, int, int, int, int, HDC, int, int, DWORD))GetProcAddress(gdi, "BitBlt");
+      RealStretchBlt = (BOOL(WINAPI *)(HDC, int, int, int, int, HDC, int, int, int, int, DWORD))GetProcAddress(gdi, "StretchBlt");
+      InitializeCriticalSection(&Guard);
+      const LONG text = RealTextOut ? Import("TextOutA", (void *)&OnTextOut) : 0;
+      const LONG blit = (RealBitBlt ? Import("BitBlt", (void *)&OnBitBlt) : 0) + (RealStretchBlt ? Import("StretchBlt", (void *)&OnStretchBlt) : 0);
+      if (!text || !blit) { Failed = true; Msg::Log("ToMe_DRAWRUN engine=alicesoft off: the game does not draw its text through GDI (textout=%ld blit=%ld)", text, blit); return false; }
+      InterlockedExchange(&Ready, 1);
+      InterlockedExchange(&Installed, 1);
+      Msg::Log("ToMe_DRAWRUN engine=alicesoft on: gdi textout=%ld blit=%ld", text, blit);
+      return true;
+    }
+  }
+
   // ---- the watcher thread ----
   static bool Find(const Control &c, const char **why)
   {
@@ -523,20 +704,22 @@ namespace AliceDraw
         last = now;
         Control c;
         const bool asked = LoadControl(c) && c.on;
-        const bool on = asked && (c.lib[K_PARTS].set && c.lib[K_LOG].set ? Install(c) : c.lib[K_SACT].set && c.lib[K_SACTLOG].set && Sact::Install(c));
+        const bool on = asked && (c.lib[K_PARTS].set && c.lib[K_LOG].set ? Install(c) : c.lib[K_SACT].set && c.lib[K_SACTLOG].set ? Sact::Install(c) : c.lib[K_GDI].set && Gdi::Install(c));
         InterlockedExchange(&Trace, on && c.trace);
         InterlockedExchange(&Hide, on && c.hide);
         InterlockedExchange(&On, on);
+        Gdi::Tick();
       }
       if (Installed) Drain();
       Sleep(On ? 30 : 250);
     }
   }
-  // enginecontrol.cpp checkengine: only a game that has System4's start file beside its exe gets the watcher thread
+  // enginecontrol.cpp checkengine: only a game that has System4's start file, or a System 3.x scenario archive, beside its
+  // exe gets the watcher thread
   static void Arm()
   {
     if (InterlockedExchange(&Armed, 1)) return;
-    if (!Util::CheckFile(L"AliceStart.ini") && !Util::CheckFile(L"System40.ini")) return;
+    if (!Util::CheckFile(L"AliceStart.ini") && !Util::CheckFile(L"System40.ini") && !Util::CheckFile(L"*SA.ALD")) return;
     InitializeCriticalSection(&Lock);
     HANDLE t = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr); if (t) CloseHandle(t);
   }

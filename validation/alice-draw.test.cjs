@@ -185,3 +185,48 @@ test('a part that carries several characters shares its box; malformed records a
  none.l.feed(R+'msg m=1 win=0 text=あ');none.l.feed(R+'g m=1 hid=1 g=1:0:1:1:1:1:1 text=あ');
  assert.equal(none.out.length,0);
 });
+
+/* System 3.x (SYSTEM35.EXE, System39.exe: Rance 1 to 4.2, 鬼畜王ランス, Rance5D). Every character is one GDI call into the
+   game's screen bitmap; the observer reports each with its place, and this side lays the characters on screen out as lines. */
+test('a game with a System 3.x scenario archive asks for the GDI observer, whatever its exe is called',()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-alice3-'));
+ try{
+  fs.writeFileSync(path.join(dir,'RANCESA.ALD'),'');
+  const exe=path.join(dir,'SYSTEM35.EXE');
+  assert.deepEqual(A.controlLines(exe),['#alice gdi System3 n=1']);
+  const profile=Profiles.profileFor({engine:'System 3.x (AliceSoft)',exe,title:'zz-no-seed'});
+  assert.equal(Profiles.get(profile,'draw.aliceText'),true);
+  const s=ED.settings({...profile,aliceCalls:A.controlLines(exe)});
+  assert.equal(s.aliceText,true);
+  assert.match(ED.krkrControlText({...s,aliceHide:true}),/#cfg [^\n]* aliceText=1 aliceHide=1[^\n]*\r?\n(?:.*\n)*#alice gdi System3 n=1/);
+  /* one library line alone is not a System4 request */
+  assert.equal(ED.settings({...profile,aliceCalls:['#alice parts PartsEngine n=5 text=1 alpha=2 getalpha=3 release=0 x=1 y=2 w=3 h=4']}).aliceText,undefined);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+test('the characters on screen become lines: rows in reading order, a shadow counted once, two windows apart, gone when cleared',()=>{
+ const out=[],said=[];let fire=null;
+ const p=new A.AlicePage({emit:r=>out.push(parseChars(r)),say:t=>said.push(t),timers:{set:f=>(fire=f,1),clear(){fire=null;}}});
+ const R='ToMe_DRAWRUN engine=alicesoft ev=';
+ /* 「あい」 with a shadow one pixel off, a second row, and a menu item far to the right */
+ p.feed(R+'c hid=1 sw=640 sh=480 g=1:17:401:16:16,2:16:400:16:16,3:33:401:16:16,4:32:400:16:16 text=ああいい');
+ p.feed(R+'c hid=1 sw=640 sh=480 g=5:16:418:16:16,6:400:400:16:16,7:416:400:16:16 text=うはい');
+ assert.equal(out.length,0,'nothing is given out while the game is still drawing');
+ fire();
+ const byText=Object.fromEntries(out.map(r=>[r.text,r]));
+ assert.deepEqual(Object.keys(byText).sort(),['あい\nう','はい']);
+ assert.deepEqual(byText['あい\nう'].rects,[[16,400,16,16],[32,400,16,16],[16,418,16,16]]);
+ assert.equal(byText['あい\nう'].hidden,true);
+ assert.deepEqual([byText['はい'].sw,byText['はい'].sh],[640,480]);
+ assert.deepEqual(said.sort(),['あい\nう','はい']);
+ /* shown again by the user: the same lines, not hidden */
+ out.length=0;p.feed(R+'hid v=0');
+ assert.deepEqual(out.map(r=>[r.text,r.hidden]).sort(),[['あい\nう',false],['はい',false]]);
+ /* the message window is cleared, the menu stays */
+ out.length=0;p.feed(R+'gone ids=1,2,3,4,5');fire();
+ assert.equal(out.length,1);
+ assert.deepEqual([out[0].text,out[0].rects.length,out[0].line],['',0,byText['あい\nう'].line]);
+ /* records that are not whole are left out */
+ out.length=0;
+ for(const bad of [R+'c hid=1 sw=640 sh=480 g=9:1:1:16:16 text=あい',R+'c hid=1 sw=640 sh=480 g=9:1:1:0:16 text=あ',R+'c hid=2 sw=640 sh=480 g=9:1:1:16:16 text=あ'])p.feed(bad);
+ assert.equal(fire,null);assert.equal(out.length,0);
+});

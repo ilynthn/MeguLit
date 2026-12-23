@@ -49,9 +49,14 @@ function dllOf(kind,libs,wanted,dir){
  }
  return '';
 }
+/* System 3.x (SYSTEM35.EXE, System39.exe): the scenario is an archive <game>SA.ALD beside the exe; System4 keeps it in the .ain */
+function system3(dir){
+ try{return require('node:fs').readdirSync(dir).some(name=>/SA\.ALD$/i.test(name));}catch{return false;}
+}
 /* the control file's lines for the game whose exe is `exe`; [] when its .ain does not carry a pair of libraries the observer knows */
 function controlLines(exe){
  if(typeof exe!=='string'||!exe)return [];
+ if(system3(path.dirname(exe)))return ['#alice gdi System3 n=1'];
  let libs=null;
  try{libs=require('../services/original-engines/system4-hll.cjs').librariesOf(path.dirname(exe));}catch{}
  if(!libs)return [];
@@ -152,4 +157,99 @@ class AliceLive{
   this.parts.clear();
  }
 }
-module.exports={controlLines,viewOf,AliceLive};
+
+const CHARS=/^c hid=([01]) sw=(\d{3,4}) sh=(\d{3,4}) g=([\d:,-]{1,360}) text=([^\u0000-\u001f]{1,40})$/u;
+/* System 3.x: the observer reports every character the game draws into its screen (ev=c) and when one is gone. The characters
+   on screen are laid out here as the eye reads them: rows, a row cut where two windows stand side by side, rows stacked
+   closer than a line apart are one block. A block is one line of the protocol; say(text) gets a block's text once the game
+   stopped drawing for `quiet` ms. */
+class AlicePage{
+ constructor({emit,say=()=>{},quiet=150,timers={set:setTimeout,clear:clearTimeout}}){
+  this.emit=emit;this.say=say;this.quiet=quiet;this.timers=timers;
+  this.glyphs=new Map();  // id -> {id,x,y,w,h,ch,hid}
+  this.blocks=new Map();  // first character's id -> {line,sent,said}
+  this.view=null;this.line=0;this.timer=null;
+ }
+ feed(raw){
+  if(typeof raw!=='string'||raw.length>1000||!raw.startsWith(HEAD))return;
+  const body=raw.slice(HEAD.length);
+  let m;
+  if((m=CHARS.exec(body))){
+   const cells=m[4].split(','),chars=[...m[5]];
+   if(cells.length!==chars.length)return;
+   const rows=cells.map(c=>c.split(':').map(Number));
+   if(rows.some(v=>v.length!==5||v.some(n=>!Number.isInteger(n))||v[3]<1||v[4]<1))return;
+   this.view=[Number(m[2]),Number(m[3])];
+   rows.forEach(([id,x,y,w,h],i)=>this.glyphs.set(id,{id,x,y,w,h,ch:chars[i],hid:m[1]==='1'}));
+   return this.touch();
+  }
+  if((m=GONE.exec(body))){
+   let any=false;
+   for(const id of m[1].split(',').map(Number))any=this.glyphs.delete(id)||any;
+   if(any)this.touch();
+   return;
+  }
+  if(/^hid v=[01]$/.test(body)){
+   const hid=body.endsWith('1');
+   for(const g of this.glyphs.values())g.hid=hid;
+   return this.flush();
+  }
+  if(body.startsWith('reset'))this.reset();
+ }
+ touch(){
+  this.timers.clear(this.timer);
+  this.timer=this.timers.set(()=>{this.timer=null;this.flush();},this.quiet);
+  this.timer?.unref?.();
+ }
+ layout(){
+  /* a character drawn twice almost in one place (its shadow, a second stroke): the later one stands for both */
+  const kept=[];
+  for(const g of [...this.glyphs.values()].sort((a,b)=>b.id-a.id))
+   if(!kept.some(k=>k.ch===g.ch&&Math.abs(k.x-g.x)<=k.w/3&&Math.abs(k.y-g.y)<=k.h/3))kept.push(g);
+  kept.sort((a,b)=>a.y-b.y||a.x-b.x);
+  const rows=[];
+  for(const g of kept){const r=rows.find(r=>Math.abs(r.y-g.y)<=g.h/2);if(r)r.g.push(g);else rows.push({y:g.y,g:[g]});}
+  const runs=[];
+  for(const r of rows){
+   r.g.sort((a,b)=>a.x-b.x);
+   let run=null;
+   for(const g of r.g){
+    const last=run?.g.at(-1);
+    if(!last||g.x-(last.x+last.w)>2*last.w){run={y:r.y,h:g.h,g:[]};runs.push(run);}
+    run.g.push(g);run.h=Math.max(run.h,g.h);
+   }
+  }
+  const blocks=[];
+  for(const run of runs){
+   const x0=run.g[0].x,x1=run.g.at(-1).x+run.g.at(-1).w;
+   const b=blocks.find(b=>run.y-(b.y+b.h)<b.h&&run.y>b.y&&x0<b.x1&&b.x0<x1);
+   if(b){b.runs.push(run);b.y=run.y;b.h=run.h;b.x0=Math.min(b.x0,x0);b.x1=Math.max(b.x1,x1);}
+   else blocks.push({runs:[run],y:run.y,h:run.h,x0,x1});
+  }
+  return blocks;
+ }
+ flush(){
+  this.timers.clear(this.timer);this.timer=null;
+  if(!this.view)return;
+  const [sw,sh]=this.view,seen=new Set();
+  for(const b of this.layout()){
+   const all=b.runs.flatMap(r=>r.g),key=Math.min(...all.map(g=>g.id));
+   let k=this.blocks.get(key);
+   if(!k){k={line:++this.line,sent:'',said:''};this.blocks.set(key,k);}
+   seen.add(key);
+   const text=b.runs.map(r=>r.g.map(g=>g.ch).join('')).join('\n'),rects=all.map(g=>[g.x,g.y,g.w,g.h]),hidden=all.every(g=>g.hid);
+   const sent=text+'|'+hidden+'|'+rects.join(';');
+   if(sent!==k.sent){k.sent=sent;this.emit(formatChars({engine:'alicesoft',line:k.line,sw,sh,hidden,rects,text}));}
+   if(text!==k.said){k.said=text;this.say(text);}
+  }
+  for(const [key,k] of this.blocks)if(!seen.has(key)){this.blocks.delete(key);this.emit(formatChars({engine:'alicesoft',line:k.line,sw,sh,hidden:false,rects:[],text:''}));}
+ }
+ reset(){this.glyphs.clear();this.flush();}
+}
+/* one game process: whichever kind of record its observer sends */
+class AliceReader{
+ constructor(options){this.live=new AliceLive(options);this.page=new AlicePage(options);}
+ feed(raw){this.live.feed(raw);this.page.feed(raw);}
+ reset(){this.live.reset();this.page.reset();}
+}
+module.exports={controlLines,viewOf,AliceLive,AlicePage,AliceReader};

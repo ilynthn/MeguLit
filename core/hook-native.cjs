@@ -2503,7 +2503,7 @@ class HookNative{
  hookDrawProfile(){const p=this.layerRoleProfile(this.engineDrawProfile());if(Profiles.get(p,'draw.aliceText',false)===true)return this.aliceProfile(p);return p?.engine==='spikechunsoft'?require('./spike-draw.cjs').profile(this,p):p;}
  /* AliceSoft System4 (core/alice-draw.cjs): the library calls of this game's own .ain ride on the draw profile, read once a game */
  aliceProfile(p){const exe=String(this.profileInput?.exe||'');if(this.aliceCalls?.exe!==exe)this.aliceCalls={exe,lines:require('./alice-draw.cjs').controlLines(exe)};return {...p,aliceCalls:this.aliceCalls.lines};}
- aliceDraw(line){const pid=this.gamePid?.()||0;if(!this.aliceLive||this.aliceLive.pid!==pid){const D=require('./alice-draw.cjs');this.aliceLive?.reset();this.aliceLive=new D.AliceLive({view:D.viewOf(String(this.profileInput?.exe||'')),emit:rec=>this.charRects(rec)});this.aliceLive.pid=pid;}this.aliceLive.feed(line);}
+ aliceDraw(line){const pid=this.gamePid?.()||0;if(!this.aliceLive||this.aliceLive.pid!==pid){const D=require('./alice-draw.cjs');this.aliceLive?.reset();this.aliceLive=new D.AliceReader({view:D.viewOf(String(this.profileInput?.exe||'')),emit:rec=>this.charRects(rec),say:text=>this.emitSource(this.originalTextFor(text),'live','',0)});this.aliceLive.pid=pid;}this.aliceLive.feed(line);}
  layerRolesHiding(){return this.enabled===true&&this.preferences?.hookHide!==false;}
  layerRoleProfile(profile){const roles=profile?.draw?.layerRoles,backlog=profile?.draw?.artemisBacklog===true;
   if(!Array.isArray(roles)||(!roles.length&&!backlog))return profile;
