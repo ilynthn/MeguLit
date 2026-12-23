@@ -210,6 +210,10 @@ void MeguLitVita3kBeforeDetach(); /* Vita3kEngine.cpp */
 void MeguLitPcsx2BeforeDetach();  /* Pcsx2Engine.cpp */
 #endif
 void MeguLitPpssppBeforeDetach(); /* PpssppEngine.cpp (32-bit and 64-bit) */
+#ifndef _WIN64
+void MeguLitYurisBeforeDetach(); /* Yuris.cpp */
+void MeguLitCatSystemBeforeDetach(); /* CatSystem.cpp */
+#endif
 DWORD WINAPI Pipe(LPVOID)
 {
 	MeguLitCrash::Arm(); /* MeguLitCrashWitness.h: a crash in the game leaves its place and a dump (not from DllMain) */
@@ -245,6 +249,10 @@ DWORD WINAPI Pipe(LPVOID)
 		MeguLitPcsx2BeforeDetach();
 #endif
 		MeguLitPpssppBeforeDetach();
+#ifndef _WIN64
+		MeguLitYurisBeforeDetach(); /* YurisRedraw.h: the message drawn blank is drawn again as the game wrote it */
+		MeguLitCatSystemBeforeDetach(); /* CS2Plane.h: the same for a line the text plane holds as blanks */
+#endif
 	}
 
 	if (dont_detach)

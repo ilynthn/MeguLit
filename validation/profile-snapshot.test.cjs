@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 2026-12-22 the engine files' `uncalibrated` advice (core/profiles/engines/kirikiri.cjs, nscripter.cjs, rpgmaker.cjs, tyrano.cjs, reallive.cjs, softpal.cjs, advhd.cjs, fvp.cjs, renpy.cjs) is for a game nobody calibrated
+/* 2026-12-22 the engine files' `uncalibrated` advice (core/profiles/engines/kirikiri.cjs, nscripter.cjs, rpgmaker.cjs, tyrano.cjs, reallive.cjs, softpal.cjs, advhd.cjs, fvp.cjs, renpy.cjs, yuris.cjs, catsystem2.cjs) is for a game nobody calibrated
    only. Every other profile the repository resolves is the one main resolved before the advice came in: each seed (skeletons too), each
    seed version file, the bare kernel and every engine with no game. The fixture is main's (validation/helpers/profile-cases.cjs, run
    on main's tree); the keys added since must stand at their kernel value, which is main's behaviour. The engines that give advice

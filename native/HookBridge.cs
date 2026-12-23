@@ -783,6 +783,7 @@ static bool DialogueLike(string text){return text!=null&&text.Length<=600&&Syste
   // Only the explicitly enabled scenario stream has that guarantee.
   if(ProfileNscripterBody&&Selected==""&&c.name=="NScripter"&&c.embed&&c.role==1)return true;
   if(ProfileBodyStream!=""&&Selected==""&&c.role!=2&&(c.name!="RealLive"||RealLiveDialogue!=0&&c.tp.ctx==RealLiveDialogue)&&BodyStream(c.name,c.role))return true;
+  if(Selected==""&&c.embed&&BodyMessageStream(c.name))return true;
   return Regex.IsMatch(text,"[぀-ヿ]")&&(Regex.Matches(text,"[぀-ヿ一-鿿]").Count>=4||ProfileFirstGlyphSiblings&&Selected==""&&QuotedLine(text));
  }
  /* glyph dots (all): the remembered stream must stay selected from the first line on (caching engines), so a
@@ -1802,7 +1803,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
   {string cue=MovieCue(text);if(cue!=null){Diagnostic("movie cue "+name+" "+Json.Serialize(cue));Emit(new{type="hookCue",cue=cue,stream=tp.Key()});}}
   // QuoteOpen is updated below with the incoming line, which may close this quotation.
   bool bgiTail=ProfileBgiQuoteSpans&&name=="EmbedBGI"&&tp.ctx2==1&&tp.Key()==Selected&&!SkipHeld&&QuoteOpen;
-  /* 2026-11-12 (user, ファタモルガーナの館: "又出现复读"): a per-glyph draw stream (tTVPNativeBaseBitmap::DrawText, KiriKiri1) interleaves the frames of the typewriter, "そうそすれうそばす、れう…", about 0.2 s after a clean stream sent the line. Such a frame is the clean line, wherever it comes from and whichever stream is selected. */{string clean=CleanOrRemember(tp.Key(),text);if(clean!=text)Diagnostic("interleave "+name+" chars="+text.Length+" -> "+clean.Length);text=clean;}/* 2026-11-12 (ファタモルガーナの館: the scenario stream also carries image, music and menu names, "選択ライン", "女中のテーマピアノソロ"): what EmbedTextPolicy.Label calls a label is passed back unchanged and is not a line to show either; a short all-hiragana line ("なるほど") is still a line. */bool wasSelected,chosenHere=false;{bool selected;lock(Gate){selected=tp.Key()==Selected;}wasSelected=selected;if(selected&&UnshownLabel(text)){bool probeOnly;lock(Gate){DialogueHideReady.Remove(tp.Key());Candidate lc;Candidates.TryGetValue(tp.Key(),out lc);probeOnly=LabelStopsEmbed(lc);}if(!GpuLittlecheeseLine(text))GlyphOff();/* 2026-11-19 (live 素晴らしき日々, BGI: one label "屋上と" turned the selected writable stream's embed off and only the GDI probe is ever turned back on, so every later line stayed on screen under the reader): a writable stream decides per line in OnEmbed and keeps its embed; only a probe stream is switched off */if(probeOnly){MarkEmbedDirty(tp.Key());FlushEmbedSync();}Diagnostic("label not shown "+name+" "+Json.Serialize(text));return;}if(selected)QuoteOpen=QuoteState(text,QuoteOpen);}bool ietPacket=ProfileArtemisIet&&name=="EmbedArtemis";if(!ietPacket){string clean=EmbedSourceBatch.Unrepeat(text);if(clean!=text&&!KeepGdiRepetition(name,tp,text))text=clean;}/* E501 (live CLANNAD beta.24: 「タイトルメニュー」 still reached the reader as the first line, from the stream the reader reads, not only from aux): text that is part of the game window title is never a line, whatever stream sends it */{string tt=text.Trim(),cap=GameCaption();if(tt.Length>=2&&tt.Length<=40&&cap.Length>0&&cap.Contains(tt)){Diagnostic("window caption not shown "+name+" "+Json.Serialize(tt));return;}}{Candidate nameStream;bool isName;lock(Gate){isName=Candidates.TryGetValue(tp.Key(),out nameStream)&&nameStream.role==2;}if(isName){
+  /* 2026-11-12 (user, ファタモルガーナの館: "又出现复读"): a per-glyph draw stream (tTVPNativeBaseBitmap::DrawText, KiriKiri1) interleaves the frames of the typewriter, "そうそすれうそばす、れう…", about 0.2 s after a clean stream sent the line. Such a frame is the clean line, wherever it comes from and whichever stream is selected. */{string clean=CleanOrRemember(tp.Key(),text);if(clean!=text)Diagnostic("interleave "+name+" chars="+text.Length+" -> "+clean.Length);text=clean;}/* 2026-11-12 (ファタモルガーナの館: the scenario stream also carries image, music and menu names, "選択ライン", "女中のテーマピアノソロ"): what EmbedTextPolicy.Label calls a label is passed back unchanged and is not a line to show either; a short all-hiragana line ("なるほど") is still a line. */bool wasSelected,chosenHere=false;{bool selected;lock(Gate){selected=tp.Key()==Selected;}wasSelected=selected;if(selected&&UnshownLabel(text)){bool probeOnly;lock(Gate){DialogueHideReady.Remove(tp.Key());Candidate lc;Candidates.TryGetValue(tp.Key(),out lc);probeOnly=LabelStopsEmbed(lc);}if(!GpuLittlecheeseLine(text))GlyphOff();/* 2026-11-19 (live 素晴らしき日々, BGI: one label "屋上と" turned the selected writable stream's embed off and only the GDI probe is ever turned back on, so every later line stayed on screen under the reader): a writable stream decides per line in OnEmbed and keeps its embed; only a probe stream is switched off */if(probeOnly){MarkEmbedDirty(tp.Key());FlushEmbedSync();}Diagnostic("label not shown "+name+" "+Json.Serialize(text));return;}if(selected)QuoteOpen=QuoteState(text,QuoteOpen);}bool ietPacket=ProfileArtemisIet&&name=="EmbedArtemis";if(!ietPacket){string clean=EmbedSourceBatch.Unrepeat(text);if(clean!=text&&!KeepGdiRepetition(name,tp,text))text=clean;}/* E501 (live CLANNAD beta.24: 「タイトルメニュー」 still reached the reader as the first line, from the stream the reader reads, not only from aux): text that is part of the game window title is never a line, whatever stream sends it */{string tt=text.Trim(),cap=GameCaption();if(tt.Length>=2&&tt.Length<=40&&cap.Length>0&&cap.Contains(tt)){Diagnostic("window caption not shown "+name+" "+Json.Serialize(tt));return;}}{Candidate nameStream;bool isName;lock(Gate){isName=Candidates.TryGetValue(tp.Key(),out nameStream)&&nameStream.role==2;}BodyMessageLine(nameStream,text);if(isName){
    if(text.Length<=40){
     Emit(new{type="hookName",text=text});
     if(GlyphNames&&GlyphWanted())GlyphSend("EXTRA n "+System.Text.RegularExpressions.Regex.Replace(text,@"[\r\n\u2028\u2029]+"," "));
@@ -2603,6 +2604,19 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
  /* draw.engineBody (core/engine-body.cjs): the engine leaves its dialogue undrawn from the first line and says where it stood; the stream of
     that very text routine is the dialogue from its first line, however short it is (a name read by the same hook is role 2) */
  static volatile string ProfileBodyStream="";
+ /* draw.yurisBody (core/yuris-draw.cjs): the engine hides its message from the script instruction on and reports where each character
+    goes, so the message stream is the dialogue from its first line, whatever that line looks like (euphoria opens with 「――…………。」) */
+ static volatile bool ProfileYurisBody;
+ /* This build's message stream has given a line. From then on the font streams are never the dialogue (each outline pass, save previews);
+    until then they may be: 0.555 (Monochrome Empire) runs its scenario with macros, no RETURNCODE ends a message, YU-RIS2 is all there is */
+ static volatile bool BodyMessageSpoke;
+ /* draw.cs2Plane (core/cs2-plane.cjs): CatSystem2's line as its message window's text plane is given it. The script stream is ahead of
+    the screen and the glyph streams see every plane, so once this one has spoken no other stream is the dialogue */
+ static volatile bool ProfileCs2Plane;
+ static bool BodyMessageStream(string name){return ProfileYurisBody&&name=="EmbedYURISMessage"||ProfileCs2Plane&&name=="EmbedCS2Plane";}
+ static bool BesideBodyMessage(string name){return BodyMessageSpoke&&(ProfileYurisBody&&(name=="YU-RIS"||name=="YU-RIS2")||ProfileCs2Plane&&name!="EmbedCS2Plane");}
+ static void BodyMessageLine(Candidate c,string text){if(BodyMessageSpoke||c==null||!c.embed||!BodyMessageStream(c.name)||String.IsNullOrWhiteSpace(text))return;
+  BodyMessageSpoke=true;DropSkippedSelection();}
  static volatile ArtemisIetPages ArtemisPages;
  /* page pieces the IET printer drew since its last source packet: 0 means the packet is the game's own UI (a dialog's question and buttons) */
  static int IetPagePieces;
@@ -2674,7 +2688,7 @@ static bool KeepStreamSelfTest(){var saved=ProfileKeepStream;try{ProfileKeepStre
  static volatile string BodyStreamSpoke="";
  static bool BodyStreamUnmarked(Candidate c){string body=BodyStreamSpoke;return body!=""&&c.role==0&&body.StartsWith(c.name+":",StringComparison.Ordinal);}
  static void NoteBodyStream(ThreadParam tp){if(ProfileBodyStream=="")return;lock(Gate){Candidate c;if(!Candidates.TryGetValue(tp.Key(),out c)||c.role==0||c.name+":"+c.role==BodyStreamSpoke||!BodyStream(c.name,c.role))return;BodyStreamSpoke=c.name+":"+c.role;}DropSkippedSelection();}
- static bool AutoSelectSkipped(string name){foreach(var r in ProfileAutoSelectSkip)if(r.IsMatch(name??""))return true;return false;}
+ static bool AutoSelectSkipped(string name){if(BesideBodyMessage(name))return true;foreach(var r in ProfileAutoSelectSkip)if(r.IsMatch(name??""))return true;return false;}
  /* 2026-12-01 制服カノジョ3（制服女友3）, test pack 1201a: the game profile reached HookBridge 0.3 s after the lone-stream shortcut had
     taken the mscorlib String stream (spawned before the reader resolved the game), so its float vectors stayed the dialogue up to the
     title. A list that arrives late applies to the stream already chosen too: an automatic choice it names is left (as when the stream
@@ -2843,6 +2857,8 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
   ProfileNscripterBody=d!=null&&d.TryGetValue("nscripterBody",out av)&&true.Equals(av);
   BodyStreamSpoke="";ProfileBodyStream=d!=null&&d.TryGetValue("bodyStream",out av)&&av is string&&((string)av).Length<=40?(string)av:"";
   if(RealLiveDialogue==0&&BodyStream("RealLive",0))RealLiveDialogue=RealLiveLearned;
+  ProfileYurisBody=d!=null&&d.TryGetValue("yurisBody",out av)&&true.Equals(av);
+  ProfileCs2Plane=d!=null&&d.TryGetValue("cs2Plane",out av)&&true.Equals(av);
   ApplyGuestProfile(d);
   ProfileBgiQuoteSpans=d!=null&&d.TryGetValue("bgiQuoteSpans",out av)&&true.Equals(av);
   {bool body=d!=null&&d.TryGetValue("engineBody",out av)&&true.Equals(av);if(body!=ProfileEngineBody){ProfileEngineBody=body;FlushFit();}}
@@ -3235,6 +3251,11 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
     if((s??"").StartsWith("ToMe_DRAWRUN engine=mages ",StringComparison.Ordinal)||(s??"").StartsWith("ToMe_DRAWBOX engine=mages ",StringComparison.Ordinal))return s.Length<=1000?new{type="hookEngineDraw",engine="mages",line=s}:null;
     if(s!=null && s.Length<=490 && s.StartsWith("ToMe_DRAWRUN engine=nitroplus run=",StringComparison.Ordinal))
         return new{type="hookEngineDraw",engine="nitroplus",line=s};
+    // engine-draw YU-RIS (native/megulithook/YurisBody.h): the hidden message's characters at the engine's pens; the observation runs (run=) stay diagnostics
+    if(s!=null && s.Length<=490 && s.StartsWith("ToMe_DRAWRUN engine=yuris body=",StringComparison.Ordinal))
+      return new{type="hookEngineDraw",engine="yuris",line=s};
+    // CatSystem2 (native/megulithook/CS2Plane.h): this build does not show its lines where the layer reads them
+    if(s=="ToMe_DRAWRUN engine=cs2 plane=off")return new{type="hookEngineDraw",engine="cs2",line=s};
     if(s!=null && s.Length<=420 && s.StartsWith("ToMe_DRAWRUN engine=reallive line=",StringComparison.Ordinal))
       return new{type="hookEngineDraw",engine="reallive",line=s};
     if(s!=null && s.Length<=420 && s.StartsWith("ToMe_DRAWRUN engine=spikechunsoft ",StringComparison.Ordinal))
@@ -3332,6 +3353,14 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
   if(EngineInfo("ToMe_DRAWRUN engine=bgi ready ")!=null)return false;
   var mages=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_DRAWRUN engine=mages ev=clear page=0 seq=1")));
   if(Convert.ToString(mages["type"])!="hookEngineDraw"||Convert.ToString(mages["line"])!="ToMe_DRAWRUN engine=mages ev=clear page=0 seq=1"||EngineInfo("ToMe_DRAWRUN engine=yuris run=1")!=null)return false;
+  string yurisBody="ToMe_DRAWRUN engine=yuris body=3 at=0 layer=1a2b3c size=20,21 canvas=800,600 pen=62,484;83,484 text=ドア";
+  var yurisRun=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo(yurisBody)));
+  if(Convert.ToString(yurisRun["type"])!="hookEngineDraw"||Convert.ToString(yurisRun["engine"])!="yuris"||Convert.ToString(yurisRun["line"])!=yurisBody||EngineInfo(yurisBody+new string('0',490))!=null)return false;
+  {bool was=ProfileYurisBody;string sel=Selected;try{Selected="";var message=new Candidate{name="EmbedYURISMessage",embed=true};
+   ProfileYurisBody=false;if(FirstDialoguePiece(message,"――…………。"))return false;
+   ProfileYurisBody=true;if(!FirstDialoguePiece(message,"――…………。")||FirstDialoguePiece(new Candidate{name="YU-RIS2",embed=true},"――…………。")||FirstDialoguePiece(new Candidate{name="EmbedYURISMessage"},"――…………。"))return false;
+   Selected="x";if(FirstDialoguePiece(message,"――…………。"))return false;}finally{ProfileYurisBody=was;Selected=sel;}}
+  if(EngineInfo("ToMe_DRAWRUN engine=cs2 plane=off")==null||EngineInfo("ToMe_DRAWRUN engine=cs2 plane=on")!=null)return false;
   var layout=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_CS2_LAYOUT line=3 token=11 x0=230 y0=160 x1=800 y1=190 size=28 n=30 hidden=1 color=ffffe2b0")));
   var p=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_TEXTPOS engine=cs2_screen_v1 line=2 x0=28 y0=43 x1=306 y1=74 size=28 n=20 token=4294967295")));
   var page=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_PAGE engine=cs2 line=2 same=1 token=4294967295")));

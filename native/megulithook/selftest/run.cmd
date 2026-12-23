@@ -49,8 +49,16 @@ rem engine-draw YU-RIS signature (YurisDrawSig.h) on bytes of the four known bui
 cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 yurisdraw.cpp /Fe:"%TEMP%\megulit-gdihide32\yurisdraw.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
 "%TEMP%\megulit-gdihide32\yurisdraw.exe"
  if errorlevel 1 exit /b 1
+rem YU-RIS message positions (YurisBody.h): the layer's X / Y fields on bytes of four builds, the table line, the records
+cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 yurisbody.cpp /Fe:"%TEMP%\megulit-gdihide32\yurisbody.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
+"%TEMP%\megulit-gdihide32\yurisbody.exe"
+ if errorlevel 1 exit /b 1
+rem YU-RIS, the hidden message drawn again (YurisRedraw.h): two builds' bytes, and a stand-in for the engine's blitter
+cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 yurisredraw.cpp user32.lib /Fe:"%TEMP%\megulit-gdihide32\yurisredraw.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
+"%TEMP%\megulit-gdihide32\yurisredraw.exe"
+ if errorlevel 1 exit /b 1
 rem YU-RIS message write-back (YurisMessageSig.h, YurisMessage.h): the signature on bytes of five builds, and the write-back run on each build's real WORD handler
-cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 yurismessage.cpp /Fe:"%TEMP%\megulit-gdihide32\yurismessage.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
+cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 yurismessage.cpp user32.lib /Fe:"%TEMP%\megulit-gdihide32\yurismessage.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
 "%TEMP%\megulit-gdihide32\yurismessage.exe"
  if errorlevel 1 exit /b 1
 rem engine-draw GDI draw sites (DrawSitesSig.h) on bytes around every known site of the owner's exes
@@ -83,6 +91,10 @@ cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo
 rem engine-draw CatSystem2 signature (CS2DrawSig.h) on bytes of the known build (ISLAND)
 cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 cs2draw.cpp /Fe:"%TEMP%\megulit-gdihide32\cs2draw.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
 "%TEMP%\megulit-gdihide32\cs2draw.exe"
+rem CatSystem2 text plane (CS2PlaneSig.h, CS2Plane.h): the signature on bytes of four programs, and hiding, reading and giving back a line
+cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 cs2plane.cpp user32.lib /Fe:"%TEMP%\megulit-gdihide32\cs2plane.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
+"%TEMP%\megulit-gdihide32\cs2plane.exe"
+ if errorlevel 1 exit /b 1
 rem engine-draw BGI signature (BgiDrawSig.h) on bytes of the known builds
 cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 bgidraw.cpp /Fe:"%TEMP%\megulit-gdihide32\bgidraw.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
 "%TEMP%\megulit-gdihide32\bgidraw.exe"

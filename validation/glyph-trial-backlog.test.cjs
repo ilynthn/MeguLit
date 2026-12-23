@@ -4,7 +4,8 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {execFileSync}=require('node:child_process');
 const {compileRoslyn}=require('./helpers/roslyn-compile.cjs');
-const {profileFor}=require('../core/profiles/index.cjs'),{seededFor}=require('./helpers/kirikiri-seeded.cjs');
+const {profileFor}=require('../core/profiles/index.cjs');
+const {seededFor}=require('./helpers/kirikiri-seeded.cjs');
 const {HookNative}=require('../core/hook-native.cjs');
 const {legacy,cs2}=require('./helpers/message-window-fixtures.cjs');
 
@@ -17,17 +18,20 @@ test('no glyph trial leaves a later backlog free to draw the same characters aft
   ...['System','System.Core','System.Drawing','System.Web.Extensions','System.Windows.Forms'].map(name=>'/reference:'+name+'.dll'),
   path.join(__dirname,'helpers','GlyphTrialReplay.cs'),...sources.map(n=>path.join(__dirname,'../native',n+'.cs'))]);
  const cases=[];
- function probe(name,input,expected,stream='writable'){
+ function probe(name,input,expected,stream='writable',profile=profileFor(input)){
   const host=new HookNative({},()=>{});
-  host.profile=input.engine==='advhd'?seededFor('advhd',input):profileFor(input);/* AdvHD: a game with a diff; one without gets the engine's own layer (advhd-uncalibrated.test.cjs) */
+  host.profile=profile;
   cases.push({name,profile:JSON.stringify(host.bridgeProfile()),stream,expected});
  }
  for(const [engine,fixture,hook] of [['advhd',legacy,'EmbedWillplusW1'],['catsystem2',cs2,'EmbedCS2']]){
   const folder=path.join(root,engine);
   fs.mkdirSync(folder);fixture(folder);
   probe(hook,{engine,folder,user:{placement:{messageWindow:true}}},'off');
-  probe(hook,{engine,folder},'armed');
+  // without the window's data the trial stays: a game of this engine that a seed knows, whose seed does not ask for it
+  probe(hook,{engine,folder},'armed','writable',seededFor(engine,{folder}));
  }
+ // a CatSystem2 game nobody calibrated asks for its window by itself, so its backlog is as free as with the switch on
+ probe('EmbedCS2',{engine:'catsystem2',folder:path.join(root,'catsystem2')},'off');
  const bgi={engine:'bgi',user:{hide:{glyphTrial:false}}};
  probe('EmbedBGI',bgi,'off');
  for(const stream of ['proven','readonly','hideOnly'])probe('EmbedBGI',bgi,'armed',stream);
