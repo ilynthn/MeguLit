@@ -31,7 +31,7 @@ const DOMAINS={
  'source.labelRecheck':{bool:true,layer:'game'},
  'source.joinWraps':{bool:true,layer:'game'},
  'page.rowContinues':{bool:true,layer:'game'},
- 'page.engineRowsFit':{bool:true,layer:'game'},
+ 'page.engineRowsFit':{bool:true,layer:'game'},'page.rowsAsTyped':{bool:true,layer:'game'},
  'page.pageVerdict':{bool:true,layer:'game'},
  'draw.placedRubyFit':{bool:true,layer:'game'},
  'draw.krkrAnyPackage':{bool:true,layer:'game'},

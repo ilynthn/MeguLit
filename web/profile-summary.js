@@ -158,6 +158,7 @@ const settingNames = {
  'source.joinWraps':'送去翻译前合并对话框自动换行',
  'page.rowContinues':'同一行内接着写的句子留在当前页',
  'page.engineRowsFit':'整页译文避开其他句子并可用到对话框底部',
+ 'page.rowsAsTyped':'打字过程中按游戏画出的字逐个原位显示',
  'page.pageVerdict':'页面未就绪时按引擎上报判断原文是否由游戏画出',
  'draw.placedRubyFit':'原位注音放不下时缩小到两行之间',
  'draw.krkrAnyPackage':'没有 xp3 的吉里吉里游戏也接入引擎层',
