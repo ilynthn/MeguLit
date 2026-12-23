@@ -257,7 +257,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   /* If MeguLit cannot query processes here, launch anyway: a single-instance game handles a second start itself (v1.1.0). */
   let processQueryFailed=false,focused='absent';if(privateSteamPolicy){const running=await gameProcesses(root,game.executable);if(running.length)throw Error('RESTART_FROM_OWNER_TEST_ENTRY');}else if(!scriptStarted)try{focused=await require('./game-process.cjs').gameProcess(root,focusExe,{focus:true});}catch(error){if(error.message!=='PROCESS_QUERY_FAILED')throw error;processQueryFailed=true;trace('process-check-unavailable');}
   if(focused==='absent'&&!privateLaunchPolicy){
-   const shadow=existingRgss||require('../core/text-paths-unity.cjs').existingLegacyShadow(game.executable,path.join(root,'data','unity-shadow'));
+   const shadow=existingRgss||require('../core/text-paths-unity.cjs').existingLegacyShadow(game.executable,path.join(root,'data','unity-shadow'))||require('../core/nw-link.cjs').existingShadow(game.executable);
    if(shadow){focused=await require('./game-process.cjs').gameProcess(root,shadow,{focus:true});if(focused==='focused'||focused==='running')focusExe=shadow;}
    /* the program on record ended after starting the game (core/game-handoff.cjs): that one is the running game */
    if(focused==='absent'&&!steamAppid)for(const program of require('../core/game-handoff.cjs').programsOf(root,game.executable)){
@@ -363,7 +363,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
       asks Windows itself when MeguLit has none. */
    /* a web game's page is read through its debugging port, whichever way the program is started */
    if(!rgssPath&&!privateLaunchPolicy&&require('../core/text-paths-web.cjs').chromiumShell(game.executable)){await prepareEnginePath();if(textPath){runtime?.trackTextPath?.(textPath);if(disabled()){await textPath.session.stop();textPath=null;}}}
-   const localeExe=textPath?.path==='rgss'?textPath.exe:game.executable,options={trace,playOnly:disabled(),cancelled,args:textPath?.path==='web'?textPath.args:[]};let result=await lib.locale.launch(localeExe,options);
+   const localeExe=['rgss','web'].includes(textPath?.path)?textPath.exe:game.executable,options={trace,playOnly:disabled(),cancelled,args:textPath?.path==='web'?textPath.args:[]};let result=await lib.locale.launch(localeExe,options);
    if(result.needLocaleEmulator){trace('locale-emulator-install',{});await lib.locale.ensure();result=await lib.locale.launch(localeExe,options);if(result.needLocaleEmulator)throw Error('LOCALE_EMULATOR_REQUIRED');}
    state={pid:result.gamePid,started:result.started,locale:'japanese'};
    if(textPath?.path==='web')joinEnginePath(()=>processGone(state.pid));
@@ -460,7 +460,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
      trace('steam-launcher-wait',{});stage='steam-launcher-wait';markLaunch(id,'window-wait');
      try{state=await waitForVisibleGame(anyProcess,{helper:false,indirect:true,exit:()=>gone?{code:0,signal:null}:null,trace,attempts:2400,timeout:600000});}
      catch(waitError){if(waitError.message==='LAUNCH_CANCELLED')throw waitError;throw Object.assign(Error('STEAM_LAUNCHER_START'),{detail:waitError.message});}finally{clearInterval(poll);}    }else{
-    const LE=require('../core/locale-emulator.cjs'),fallbackExe=textPath?.path==='rgss'?textPath.exe:game.executable;
+    const LE=require('../core/locale-emulator.cjs'),fallbackExe=['rgss','web'].includes(textPath?.path)?textPath.exe:game.executable;
     if(error.message!=='GAME_PROCESS_EXITED'||followed?.followed()||steam||elevation||windowsLaunch||((error.exitedAt??error.absenceStartedAt??Date.now())-startedAt>3000&&error.detail!=='HELPER_FINISHED_WITHOUT_GAME')||!LE.x86(fallbackExe)||LE.steamApi(fallbackExe))throw error;
     const lib=runtime?.library?.()||new(require('../core/library.cjs').Library)(require('../core/layout.cjs'));
     trace('locale-fallback',error.detail?{reason:error.detail}:{});stage='locale-start';const result=await lib.locale.launch(fallbackExe,{trace,playOnly:disabled(),cancelled,args:textPath?.path==='web'?textPath.args:[]});if(result.needLocaleEmulator)throw error;

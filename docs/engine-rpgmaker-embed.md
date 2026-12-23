@@ -4,6 +4,8 @@
 
 RPG Maker MV / MZ 是 NW.js 里的一块画布，所有字都经 `Bitmap.prototype.drawText` 画到窗口的 contents 位图上。MeguLit 用网页路线（`core/text-paths-web.cjs`）以 DevTools 协议连进游戏页面，注入 `core/text-paths-rpgm.cjs` 的页面脚本；游戏文件、存档一概不写。
 
+MV 自带的 NW.js 0.29 没有 DevTools 服务，加了 `--remote-debugging-port` 也不开端口（`nw.dll` 里没有 `DevTools listening on` 这句）。这种运行库改走 `core/nw-link.cjs`：从同一磁盘的 `MeguLit-Shadow` 影子目录启动（文件夹是联接，文件是硬链接），只有影子目录里的 `package.json` 多一个 NW.js 自带的 `inject_js_start` 字段。那个脚本比游戏脚本先跑，用本次启动的口令连回本机端口，页面脚本和之后的流程与有端口时相同；连接断开就把原文还给游戏。`package.json` 的 `name` 不变，所以配置目录和网页存储还是原来的；存档经联接写回游戏自己的 `www/save`。主页放在程序旁边、又还没有 `save` 文件夹的游戏不走这条路，免得存档落进影子目录。
+
 ## 按版本
 
 | 引擎版本 / 签名 | 文本入口 | 正文 | 名字 | 选项 | 回想 / backlog | 隐藏方式 | 清页时机 | 已验证游戏 | 状态 |
