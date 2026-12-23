@@ -628,6 +628,7 @@ void MeguLitUiHideBeforeDetach()
 {
   Il2cppUiHide::BeforeDetach();
 }
+void MeguLitUiHideAttached() { Il2cppUiHide::Attached(); }
 
 bool Unity::attach_function_()
 {

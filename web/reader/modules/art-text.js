@@ -10,7 +10,7 @@
 html body.megulit-fullscreen-menu .sentence-window{display:none!important}
 .megulit-art-item{position:absolute;inset:0;transition:opacity .45s ease;opacity:0}
 .megulit-art-item.is-shown{opacity:1}
-.megulit-art .megulit-art-row{position:absolute;white-space:pre;line-height:1;pointer-events:none;margin:0;padding:0;font-family:var(--mg-menu-jp-font,var(--megulit-gal-jp-font,"MS Mincho",serif))}
+.megulit-art .megulit-art-row{position:absolute;white-space:pre;line-height:1;pointer-events:none;margin:0;padding:0;font-family:var(--mg-menu-jp-font,var(--megulit-gal-jp-font,"MS Mincho",serif));transform:var(--megulit-gal-jp-outlines,none)}
 .megulit-art-reading{position:absolute;bottom:calc(100% + var(--art-reading-rise));transform:translateX(-50%);font-size:var(--art-reading-size);line-height:1;letter-spacing:normal;color:var(--megulit-gal-color,#fffaf2);text-shadow:var(--megulit-gal-shadow,0 0 2px #000)}
 [data-catalog-facing-pages] .megulit-art-reading{transform:translateX(-50%) scaleX(var(--art-ruby-scale,1));font:normal var(--art-reading-size)/1 var(--mg-menu-jp-font,var(--megulit-ruby-font,sans-serif))}
 .megulit-art-cn{position:absolute;white-space:pre-wrap;text-align:center;pointer-events:none;font-family:var(--mg-menu-cn-font,var(--megulit-gal-cn-font,"Microsoft YaHei",sans-serif));color:#fff;text-shadow:0 0 3px rgba(0,0,0,.9),0 0 8px rgba(0,0,0,.6);line-height:1.35}
@@ -20,7 +20,7 @@ html body.megulit-fullscreen-menu .sentence-window{display:none!important}
 .megulit-art-block-head{font-weight:700}
 .megulit-art-block-head.is-source{font-family:var(--mg-menu-jp-font,var(--megulit-gal-jp-font,"MS Mincho",serif))}
 .megulit-art-cn.is-late{animation:megulit-art-late .45s ease}@keyframes megulit-art-late{from{opacity:0}}
-.megulit-art-ja{position:absolute;white-space:pre-wrap;pointer-events:auto;line-height:1.3;font-family:var(--mg-menu-jp-font,var(--megulit-gal-jp-font,"Yu Mincho","MS Mincho",serif))}`;
+.megulit-art-ja{position:absolute;white-space:pre-wrap;pointer-events:auto;line-height:1.3;font-family:var(--mg-menu-jp-font,var(--megulit-gal-jp-font,"Yu Mincho","MS Mincho",serif));transform:var(--megulit-gal-jp-outlines,none)}`;
  style.textContent+=`
 .megulit-form-label{position:absolute;writing-mode:horizontal-tb;white-space:nowrap;pointer-events:none;color:#fff;text-shadow:0 0 2px #222,0 0 4px #222;line-height:1;text-align:center}
 .megulit-form-label span{position:absolute;transform:translateX(-50%);white-space:nowrap}
@@ -414,8 +414,10 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
    if(old)item.classList.add('is-shown');layer.append(item);items.set(m.id,item);if(!old)requestAnimationFrame(()=>item.classList.add('is-shown'));
    return;
   }
-  const perRow=Array.isArray(m.rowTranslations)&&m.rowTranslations.length===rows.length&&!shown;
-  if(perRow&&document.body.classList.contains('megulit-ui-translation')!==false)rows.forEach((r,i)=>{const tr=String(m.rowTranslations[i]||'').trim();if(!tr)return;
+  /* beside: an option of a list the engine set row under row, the next one right below it */
+  const rowCn=m.beside===true&&rows.length===1?[translation]:m.rowTranslations;
+  const perRow=Array.isArray(rowCn)&&rowCn.length===rows.length&&!shown;
+  if(perRow&&document.body.classList.contains('megulit-ui-translation')!==false)rows.forEach((r,i)=>{const tr=String(rowCn[i]||'').trim();if(!tr)return;
    const cn=document.createElement('div');cn.className='megulit-art-cn megulit-art-cn-row';cn.textContent=tr;const h=r.h*g.k,x0=g.left+r.x*g.k,x1=x0+r.w*g.k,y=g.top+r.y*g.k;let size=Math.max(10,h*.85);size*=l.scale;
    set(cn,'white-space','nowrap');set(cn,'color',cnInk);set(cn,'text-shadow',cnShadow);set(cn,'-webkit-text-stroke-width','0');set(cn,'margin','0');set(cn,'padding','0');set(cn,'background','none');set(cn,'line-height','1');set(cn,'font-size',size+'px');set(cn,'top',clampY(y+(h-size)/2,size)+'px');
    /* under its own row, from the row's left edge */if(under){const room=Math.max(20,gameRight-x0-6);set(cn,'top',clampY(y+h+2,size)+'px');set(cn,'left',x0+'px');set(cn,'max-width',room+'px');set(cn,'text-align','left');

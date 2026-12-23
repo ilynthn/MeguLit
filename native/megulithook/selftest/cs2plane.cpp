@@ -133,7 +133,7 @@ static int Draws(Window &w) { return ((int(__fastcall *)(Window *, void *, uintp
 static bool Logged(const char *what) { for (const auto &l : Logs) if (l == what) return true; return false; }
 static void Fresh() {
   CS2Plane::Arm(0); // a new bridge: Armed was set below, so no thread is started
-  CS2Plane::On = 1; CS2Plane::Keep = 0; Host = Silent; Heard.clear(); Heards = 0; Logs.clear(); CS2Plane::Away = false; CS2Plane::Speaker = 0;
+  CS2Plane::On = 1; CS2Plane::Keep = 0; Host = Silent; Heard.clear(); Heards = 0; Logs.clear(); CS2Plane::Speaker = 0;
   Table[2] = (uintptr_t)Every; Table[7] = (uintptr_t)Take;
   CS2Plane::Hits[0].vtable = (unsigned)(uintptr_t)Table; CS2Plane::Hits[0].message = (unsigned)(uintptr_t)Take; CS2Plane::Hits[0].update = (unsigned)(uintptr_t)Every; CS2Plane::Hits[0].first = First; CS2Plane::Hits[0].shown = Disp;
   CS2Plane::Install();
@@ -157,6 +157,7 @@ static void Layer() {
   Send(w, Setup); Send(name, Setup); Send(name, AddText, A I); Send(w, AddText, LINE1);
   Check(w.shown == BLANK1, "the first line is never on screen, before the host has answered anything");
   Check(Heard == LINE1 && Heards == 1, "it is read as it goes on screen");
+  Check(Logged("ToMe_DIALOG engine=cs2 visible=1"), "and the reader knows from the first line on that the window is the engine's to tell");
   Check(name.shown == A I, "the name's plane is left");
   Host = Hides; Send(w, Clear); Send(w, AddText, LINE2); Send(w, AddText, LINE1);
   Check(w.shown == BLANK2 BLANK1 && Heard == LINE2 LINE1, "a page in two pieces is hidden and read as one");
@@ -180,8 +181,16 @@ static void Layer() {
   Host = Rejects; Send(w, AddText, LINE2); Check(w.shown == BLANK1 LINE2, "a second piece the host does not take"); Draws(w);
   Check(w.shown == LINE1 LINE2, "brings the first one back too");
   Host = Hides; Send(w, Setup); Send(w, AddText, LINE2); Check(w.shown == BLANK2, "a window made again is known by its text");
+  { Window log = {Table, "", 0, 0}; const int heards = Heards; // the backlog: planes of the same class, with what the window has said
+    Send(log, Setup); Send(log, AddText, LINE1); Check(log.shown == LINE1 && Heards == heards, "the backlog's lines are the game's own, and are not read");
+    Scenario(LINE1, true, false); Send(log, Setup); Send(log, AddText, LINE1); Check(log.shown == LINE1, "also when the script passes the line a second time");
+    { std::vector<Window> rows(40, log); for (auto &row : rows) { Send(row, Setup); Send(row, AddText, LINE1); }
+      Check(rows.back().shown == LINE1 && Of((uintptr_t)&w), "however many rows it has, and the window is not forgotten"); }
+    Send(w, Setup); Send(w, AddText, LINE1); Check(w.shown == BLANK1, "the window made again with the same line is still hidden");
+    Window next = {Table, "", 0, 0}; w.vtable = nullptr; Send(next, Setup); Send(next, AddText, LINE1); Check(next.shown == BLANK1, "and so is one that takes the place of a window that is gone");
+    w.vtable = Table; Send(w, Setup); Scenario("\x82\xa0\x82\xa0\x82\xa0" MARU, true, false); Send(w, AddText, "\x82\xa0\x82\xa0\x82\xa0" MARU); Check(Speaker == (uintptr_t)&w, "a line no window has had makes a plane the window"); }
   Send(w, Clear); Draws(w); Check(!Logged("ToMe_DIALOG engine=cs2 visible=0"), "between two lines the window is not gone");
-  Sleep(320); Draws(w); Check(Logged("ToMe_DIALOG engine=cs2 visible=0"), "a window that stays empty is told");
+  Logs.clear(); Sleep(320); Draws(w); Check(Logged("ToMe_DIALOG engine=cs2 visible=0"), "a window that stays empty is told");
   Send(w, AddText, LINE1); Check(Logged("ToMe_DIALOG engine=cs2 visible=1"), "and told again when a line comes");
   { HANDLE t = CreateThread(nullptr, 0, Frames, &w, 0, nullptr); BeforeDetach(); std::string left = w.shown; WaitForSingleObject(t, INFINITE); CloseHandle(t);
     Check(left == LINE1 && Table[2] == (uintptr_t)Every, "MeguLit leaves: the line is the game's again and so is its frame routine"); }

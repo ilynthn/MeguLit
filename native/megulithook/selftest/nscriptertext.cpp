@@ -7,6 +7,8 @@
 #pragma comment(lib, "gdi32")
 #pragma comment(lib, "user32")
 #include "nscriptertext-snippets.h"
+#include "nscripterwindow-snippets.h"
+#include "../NScripterWindow.h"
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -27,8 +29,30 @@ static std::vector<uint8_t> Wide(const std::string &s, bool bom = true)
   for (char c : s) { b.push_back((uint8_t)c); b.push_back(0); }
   return b;
 }
+static void WindowFlags()
+{
+  for (const auto &build : NScripterWindowBuilds)
+  {
+    std::vector<uint8_t> bytes[8]; Window code[5], data[4]; int n = 0, m = 0;
+    for (int k = 0; k < 4; k++)
+    {
+      if (build.code[k].hex) { bytes[k] = Bytes(build.code[k].hex); code[n++] = {build.code[k].va, bytes[k].data(), bytes[k].size()}; }
+      if (build.data[k].hex) { bytes[4 + k] = Bytes(build.data[k].hex); data[m++] = {build.data[k].va, bytes[4 + k].data(), bytes[4 + k].size()}; }
+    }
+    auto f = NScripterWindow::Find(code, n, data, m);
+    printf("[%s] window\n", build.name);
+    Check(f.shown == build.base + build.shown && f.hidden == (build.hidden ? build.base + build.hidden : 0), "the globals of the text window and of its text");
+    Check(!NScripterWindow::Find(code, n, data, 0).hidden && !NScripterWindow::Find(nullptr, 0, data, m).shown, "neither is guessed");
+    auto other = bytes[0]; const uint32_t g = f.shown + 4;
+    for (size_t i = 0; i + 4 <= other.size(); i++) if (U32(&other[i]) == f.shown) memcpy(&other[i], &g, 4);
+    code[n] = {1, other.data(), other.size()};
+    Window two[2] = {code[0], code[n]};
+    Check(!NScripterWindow::Find(two, 2, data, 0).shown, "two different globals of that form: unknown");
+  }
+}
 int main()
 {
+  WindowFlags();
   bool seenReg[8] = {}, seenDirect = false, seenRet4 = false, seenRet8 = false, seenEcx = false, seenNoRuby = false, seenNoTate = false, seenFramed = false, seenAligned = false, seenPlain = false;
   for (const auto &build : NScripterTextBuilds)
   {

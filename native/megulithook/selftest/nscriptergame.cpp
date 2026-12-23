@@ -139,6 +139,25 @@ int main()
   Check(Lit() > 60 && Spoke("body=").empty() && Spoke("typing=").empty(), "rows that grow with their ruby: not guessed, the game keeps its text");
   TallRows = 0; RubyRoom = 0;
 
+  // the game's own text window: a menu, the backlog, save and load take it away with the page still on it
+  int window = 1, textHidden = 0;
+  W.shown = at(window); W.hidden = at(textHidden);
+  Clear(); Fresh(); Play("\x82\xa0\x82\xa2\\"); Turned();
+  window = 0; Turned();
+  Check(Spoke("window=").empty(), "a window taken down for one look is a picture change");
+  Turned(); Turned();
+  Check(Spoke("window=") == "window=0\n" && Spoke("cleared=").empty(), "the window is away: said once, the page itself stands");
+  Check(!GiveBack(true), "and the page is not painted over the menu when the hide goes off meanwhile");
+  window = 1; Turned(); Turned();
+  Check(Spoke("window=") == "window=0\nwindow=1\n", "back with the window");
+  Records.clear(); textHidden = 1; Turned(); Turned(); textHidden = 0; Turned();
+  Check(Spoke("window=") == "window=0\nwindow=1\n", "texthide takes the text alone: the same for the reader");
+  Records.clear(); window = 0; Turned(); Turned(); Clear(); Play("\x82\xa0\x82\xa2\\");
+  Check(Spoke("window=") == "window=0\nwindow=1\n", "a new piece brings the reader back before its first character");
+  Records.clear(); Turned(); Turned();
+  Check(Spoke("window=").empty(), "the game has not put its window up for that piece yet: not away again");
+  window = 1; Turned(); W = {};
+
   // whatever the reader cannot place or draw stays on screen, drawn by the game
   Clear(); Tate = 1; Fresh(); Play("\x82\xa0\x82\xa2\\");
   Check(Lit() > 60 && Spoke("body=").empty() && Spoke("typing=").empty(), "vertical text: the game's own characters stay on screen");

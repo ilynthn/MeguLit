@@ -220,3 +220,81 @@ test('a window that names its text start and size gets the line on the game\'s o
     if (!furigana) assert.ok(Math.abs(r.rows[1]-r.rows[0]-32) <= 1, 'the second row on the game\'s second row '+r.rows);
   }
 });
+
+/* A game that names ＭＳ ゴシック draws its outlines; the font also has one-pixel-wide bitmaps for 22 px and less, and the browser took those */
+test('a small line in MS Gothic is as heavy as a larger one', {skip:!findBrowser()}, async t => {
+  const page = await openReader(t);
+  const ink = {};
+  for (const size of [22,24]) {
+    const jp = '春の風に揺れる木々を眺めながら' + (size === 22 ? '歩いた。' : '帰った。'), dialogueArea = {client:[1280,720],x:164,y:542,w:961,h:121,text:{x:164,y:552,w:913,size,step:32}};
+    const plain = profileFor({exe:'fixture.exe',officialGame:{placement:{dialogueArea:{...dialogueArea,text:undefined}}}});
+    const game = {...plain,placement:{...plain.placement,dialogueArea}};
+    await page.evaluate(({game,jp,sequence}) => {
+      const b = window.__megulitChinese;
+      b.localTokenize = async () => [];
+      window.__megulitMode.set('translation');
+      window.sendReader({gameProfile:game});
+      b.galLayout({clientX:320,clientY:180,clientWidth:1280,clientHeight:720,readerX:480,readerY:700,readerWidth:768,readerHeight:200,surfaceWidth:1920,surfaceHeight:1080});
+      b.galStatus({bound:true,interfaceMode:'translation',hookActive:true,dialogVisible:true});
+      b.applyGalPreferences({typewriter:false,display:'bilingual',furigana:false,autoScale:true,japaneseFont:'engine:ＭＳ ゴシック',shadow:'none',japaneseOutline:false,textColor:'#ffffff'},{persist:false});
+      window.sendReader({type:'textPlaceMode',on:true,game:game.gameKey});
+      window.sendReader({hookSource:jp,hookRubyDict:{},hookSequence:sequence,hookSourceOrigin:'live',hookActive:true});
+      document.documentElement.style.setProperty('background','#000','important'); document.body.style.setProperty('background','#000','important');
+    }, {game,jp,sequence:size});
+    await page.waitForFunction(text => window.__megulitChinese.current === text && document.querySelector('.megulit-hook-reader .char-token'), jp);
+    const box = await page.evaluate(async () => {
+      await document.fonts.ready;
+      for (let i=0;i<3;i++) await new Promise(requestAnimationFrame);
+      const cells = [...document.querySelectorAll('.megulit-hook-reader .char-token')].slice(0,15).map(c => c.getBoundingClientRect());
+      return {x:Math.floor(cells[0].left),y:Math.floor(cells[0].top)-4,width:Math.ceil(cells.at(-1).right-cells[0].left),height:Math.ceil(cells[0].height)+8,
+        size:parseFloat(getComputedStyle(document.querySelector('.megulit-hook-reader .sentence-text')).fontSize)};
+    });
+    assert.ok(Math.abs(box.size-size) < .1, 'the game\'s own size '+box.size);
+    const png = (await page.c.send('Page.captureScreenshot', {format:'png'})).data;
+    ink[size] = await page.evaluate(async ({png,box}) => {
+      const image = new Image(); image.src = 'data:image/png;base64,' + png; await image.decode();
+      const canvas = document.createElement('canvas'); canvas.width = box.width; canvas.height = box.height;
+      const g = canvas.getContext('2d'); g.drawImage(image,-box.x,-box.y);
+      const d = g.getImageData(0,0,box.width,box.height).data; let sum = 0; for (let i=0;i<d.length;i+=4) sum += d[i+1]; return sum/255;
+    }, {png,box}) / size / size;
+  }
+  t.diagnostic(JSON.stringify(ink));
+  assert.ok(ink[24] > .5, 'the line is on the picture '+ink[24]);
+  assert.ok(ink[22] > ink[24]*.85, 'one pixel wide: '+ink[22]+' against '+ink[24]);
+});
+
+/* 800x600, two rows of Japanese in a window that names its text's place: the translation went above the name, onto the picture */
+test('a translation without room under two rows stays in the window and scrolls', {skip:!findBrowser()}, async t => {
+  const page = await openReader(t);
+  const jp = '春の風に揺れる木々を眺めながら、二人で並んで長い坂道をゆっくりと歩いて帰った。';
+  const cn = '两个人并排走在长长的坡道上，一边望着在春风里摇晃的树木，一边慢慢地走回家去，谁也没有先开口说话，只听得见脚步声。';
+  const dialogueArea = {client:[800,600],x:103,y:470,w:624,h:105,text:{x:103,y:480,w:576,size:22,step:32}};
+  const plain = profileFor({exe:'fixture.exe',officialGame:{placement:{dialogueArea:{...dialogueArea,text:undefined}}}});
+  const game = {...plain,placement:{...plain.placement,dialogueArea}};
+  await page.evaluate(({game,jp}) => {
+    const b = window.__megulitChinese;
+    b.localTokenize = async () => [];
+    window.__megulitMode.set('translation');
+    window.sendReader({gameProfile:game});
+    b.galLayout({clientX:560,clientY:240,clientWidth:800,clientHeight:600,readerX:660,readerY:640,readerWidth:600,readerHeight:180,surfaceWidth:1920,surfaceHeight:1080});
+    b.galStatus({bound:true,interfaceMode:'translation',hookActive:true,dialogVisible:true});
+    b.applyGalPreferences({typewriter:false,display:'bilingual',furigana:true,autoScale:true},{persist:false});
+    window.sendReader({type:'textPlaceMode',on:true,game:game.gameKey});
+    window.sendReader({hookSource:jp,hookRubyDict:{},hookSequence:1,hookSourceOrigin:'live',hookActive:true});
+  }, {game,jp});
+  await page.waitForFunction(text => window.__megulitChinese.current === text && document.querySelector('.megulit-hook-reader .char-token'), jp);
+  await page.evaluate(([jp,cn]) => window.__megulitChinese.deliverBackfill(jp,cn,'patch',{target:'zh'}), [jp,cn]);
+  await page.waitForFunction(text => document.querySelector('.megulit-hook-reader .megulit-cn-output')?.textContent === text, cn);
+  const r = await page.evaluate(async () => {
+    await document.fonts.ready;
+    for (let i=0;i<6;i++) await new Promise(requestAnimationFrame);
+    const box = q => { const e = document.querySelector('.megulit-hook-reader '+q).getBoundingClientRect(); return {top:e.top,bottom:e.bottom}; };
+    const cn = document.querySelector('.megulit-hook-reader .megulit-cn-output');
+    return {jp:box('.sentence-text'),cn:box('.megulit-cn-output'),row:parseFloat(getComputedStyle(cn).lineHeight),scrolls:cn.scrollHeight>cn.clientHeight+4};
+  });
+  t.diagnostic(JSON.stringify(r));
+  assert.ok(r.cn.top >= r.jp.bottom-6, 'under the Japanese '+JSON.stringify(r));
+  assert.ok(r.cn.bottom <= 840, 'inside the game '+JSON.stringify(r));
+  assert.ok(r.cn.bottom-r.cn.top >= r.row*.9, 'one row at least '+JSON.stringify(r));
+  assert.ok(r.scrolls, 'the rest is a wheel turn away '+JSON.stringify(r));
+});

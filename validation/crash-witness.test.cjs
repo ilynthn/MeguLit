@@ -36,7 +36,7 @@ test('HookBridge files the report after a crash exit and names the fault; a clea
  const gpu=read('native/GpuHideLayer.cs'),bridge=read('native/HookBridge.cs');
  const collect=body(gpu,'static CrashWitnessInfo CrashWitnessFile(');
  assert.match(collect,/MeguLit-crash/);assert.match(collect,/Under\("logs","crash"\)/);assert.match(collect,/File\.Delete\(t\)/);
- assert.match(gpu,/GpuCanaryExitFile\(f,code,CrashWitnessCollect\(Pid,code\)\)/,'the canary reason carries the fault');
+ assert.match(gpu,/ended\(code,CrashWitnessCollect\(Pid,code\)\)/,'the canary reason carries the fault');
  assert.match(body(bridge,'static void OnDisconnect('),/CrashWitnessCollect\(Pid,/);
 });
 test('hook procedures in the injected DLLs run their work guarded: nothing may leave a callback the kernel made',()=>{
@@ -57,8 +57,11 @@ test('the canary counts only a crash in play, and an off record of another build
  assert.match(reason,/GpuCanaryCrash\(/);assert.match(reason,/GpuCanaryRetryOtherBuild&&!LearnedHere\(d,build\)/);
  assert.match(body(gpu,'static bool GpuCanaryArmFile('),/GpuCanaryOffReason\(d,BridgeBuild\(\)\)!=""/,'arming and the off answer use the same rule (an ignored #338 record kept the layer off)');
  const exit=body(gpu,'static void GpuCanaryExitFile(');
- assert.ok(exit.indexOf('w.Closing')>=0&&exit.indexOf('w.Closing')<exit.indexOf('e["off"]=true'),'the close flow is decided before anything turns off');
- assert.match(exit,/e\["bridge"\]=BridgeBuild\(\)/);
+ assert.ok(exit.indexOf('w.Closing')>=0&&exit.indexOf('w.Closing')<exit.indexOf('GpuCanaryCharge(e,'),'the close flow is decided before anything turns off');
+ const charge=body(gpu,'static bool GpuCanaryCharge(');
+ assert.match(charge,/d\["off"\]=true;d\["bridge"\]=BridgeBuild\(\)/);
+ /* 2026-12-24: a game's own crash before the layer did anything is not the layer's; the self-test runs the whole sequence */
+ assert.match(charge,/!acted&&early</);
  const read_=body(gpu,'static CrashWitnessInfo CrashWitnessRead(');
  assert.match(read_,/visible windows=0/);assert.match(read_,/exit: /);
  assert.match(witness,/state: visible windows=%d%s/);

@@ -280,3 +280,7 @@ The launch attachment accepts a proposal only for its current Unity session and 
 The private source authority now reaches deliverSource and emitSource. An older skip-burst callback cannot overwrite an accepted full body while its lease is active, and an origin string alone grants no authority. Tagged KEMCO proposals are rejected before entering existing NVL page queues; their current adapters do not carry this private authority through asynchronous page pairing. Ordinary page, name and choice routes retain their existing behavior.
 
 The staged merge retains the existing asynchronous Unity stop contract and stopped/disposed guards. The merged full Mono plugin compiled against the monolithic Unity 5 API and BepInEx 5.4.23.6. Two timing failures were first reproduced against the exact pre-fix source and then checked after the fix; the independent targeted checks passed 8/8. No Raging Loop game, visible reader, translation display or hiding acceptance is implied. The flag remains off by default and no game seed enables it.
+
+## Alt opens the game's log
+
+Alt+H, Alt+M and Alt+T also open the backlog in レイジングループ（人狼村之谜）. This is the game's own binding, not a key MeguLit lets through: `KeyInput.L1` tests `KeyCode.LeftAlt` (308) and `KeyCode.RightAlt` (307) next to pad button 354, and `MainScene.SceneStart` sets `KeyInput.ShortcutL1` to its LOG button, so Alt alone opens the log. The hotkeys can be changed in MeguLit's settings.
