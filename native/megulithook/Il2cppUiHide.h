@@ -388,7 +388,7 @@ namespace Il2cppUiHide
       InterlockedExchange(&ChoiceBoxes, (asked & 4) && frame ? 1 : 0);
       InterlockedExchange(&ChoiceHide, (asked & 8) && frame ? 1 : 0);
       InterlockedExchange(&BacklogHide, (asked & 16) && frame ? 1 : 0);
-      InterlockedExchange(&LinesHide, (asked & 128) && frame ? 1 : 0);
+      InterlockedExchange(&LinesHide, (asked & 128) && frame && host_connected ? 1 : 0); // MeguLit gone without its file: the game draws
       InterlockedExchange(&LinesOn, (asked & 64) && frame ? 1 : 0);
       Sleep(LinesOn ? 200 : 1000); // the hide of the lines follows the player's switch through this file
     }

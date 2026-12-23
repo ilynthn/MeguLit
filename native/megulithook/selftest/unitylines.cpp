@@ -22,6 +22,7 @@ struct ThreadParam
 struct MonoString { void *klass, *monitor; int length; wchar_t chars[128]; };
 static std::vector<ThreadParam> on; // the streams the bridge switched on
 bool check_embed_able(const ThreadParam &tp) { for (auto &t : on) if (t == tp) return true; return false; }
+static bool host_connected = true; // main.cc: a MeguLit is connected
 static std::vector<std::wstring> wire;
 namespace Msg {
   void Log(const char *f, ...) { char b[600]; va_list a; va_start(a, f); _vsnprintf_s(b, _TRUNCATE, f, a); va_end(a); wire.push_back(std::wstring(b, b + strlen(b))); }
@@ -423,6 +424,22 @@ int main()
     unsigned long long now = 1000; bool early = false;
     for (auto s : steps) { early = pace.Look(s, s, now, pages) || pace.Look(s, s, now + 16, pages) || early; now += 40; }
     Check(pages == 1 && !early && pace.Look(steps[4], steps[4], now + 200, pages), "a word that wraps while it is typed does not start a page");
+  }
+  {
+    /* MeguLit gone without taking its control file along (a crash): the game draws its text again */
+    wchar_t dir[MAX_PATH]; GetTempPathW(MAX_PATH, dir);
+    const std::wstring root = std::wstring(dir) + L"MeguLit", folder = root + L"\\draw", file = folder + L"\\" + std::to_wstring(GetCurrentProcessId()) + L".txt";
+    CreateDirectoryW(root.c_str(), nullptr); CreateDirectoryW(folder.c_str(), nullptr);
+    HANDLE h = CreateFileW(file.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr); DWORD put = 0;
+    const wchar_t text[] = L"\xfeff#cfg unityLines=2\n";
+    WriteFile(h, text, sizeof text - sizeof(wchar_t), &put, nullptr); CloseHandle(h);
+    InstallFrame = [] { return true; };
+    CloseHandle(CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr));
+    Sleep(300);
+    const bool asked = LinesHide == 1;
+    host_connected = false; Sleep(500);
+    Check(asked && LinesHide == 0 && LinesOn == 1, "MeguLit gone, its control file left behind: nothing stays hidden");
+    DeleteFileW(file.c_str());
   }
   printf("%d failures\n", failures);
   return failures;
