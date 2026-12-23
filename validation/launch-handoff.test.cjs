@@ -21,6 +21,7 @@ test('a start whose program only starts the game and ends',async t=>{
  let table=[],child,log;
  const at=()=>Date.now();
  t.mock.method(processes,'gameProcesses',async(_,exe)=>table.filter(p=>p.image===exe).map(p=>({pid:p.pid,visible:p.visible===true,started:String(p.started)})));
+ const list=processes.processList;t.after(()=>{processes.processList=list;});
  processes.processList=async()=>{log.push('list');return table.map(({pid,ppid,started,image})=>({pid,ppid,started,image}));};
  const running=t.mock.method(processes,'gameProcess',async(_,exe)=>table.some(p=>p.image===exe)?'focused':'absent');
  t.mock.method(readiness,'startProcess',async file=>{log.push('start '+path.basename(file));child={pid:700,exit:null};after(child);return child;});
