@@ -54,6 +54,9 @@ test('the line leaves with its layer (menu, title) and comes back with it or wit
  const g=await game(t);
  await g.tell(probe('7.1',100,560,'雨が降っている。'),probe('menu.1',20,20,'セーブ'));g.say('雨が降っている。');
  const wait=()=>new Promise(r=>setTimeout(r,360));
+ /* a caption that showed the words once is not yet the dialogue layer */
+ await g.tell(probe('cap.1',400,40,'朝。'));g.say('朝。');await g.tell(T+'ev=gone id=cap.1');await wait();assert.deepEqual(g.dialog(),[]);
+ await g.tell(probe('7.1',100,560,'風が強い。'));g.say('風が強い。');await g.tell(probe('7.1',100,560,'雨が降っている。'));g.say('雨が降っている。');
  await g.tell(T+'ev=gone id=menu.1');await wait();assert.deepEqual(g.dialog(),[]);
  await g.tell(T+'ev=show id=7.1 value=0');await wait();assert.deepEqual(g.dialog(),[false]);
  await g.tell(T+'ev=show id=7.1 value=1');assert.deepEqual(g.dialog(),[false,true]);

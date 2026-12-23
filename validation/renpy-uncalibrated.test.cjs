@@ -12,6 +12,7 @@ const { spawnSync } = require('node:child_process');
 const ED = require('../core/engine-draw.cjs');
 const TP = require('../core/text-paths.cjs');
 const Profiles = require('../core/profiles/index.cjs');
+const EngineLines = require('../core/engine-lines.cjs');
 const { HookNative } = require('../core/hook-native.cjs');
 const { OverlayPlacement } = require('../core/overlay-placement.cjs');
 const { seededInput } = require('./helpers/kirikiri-seeded.cjs');
@@ -57,15 +58,21 @@ function reader(t, profile) {
   placement.profile = profile;
   placement.configure({}, { bound: true, clientWidth: 1280, clientHeight: 720 });
   t.after(async () => { placement.stop(); await hook.stop(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const native = message => (message.type === 'hookName' ? hook.recordSpeaker(message.text) : EngineLines.lost(hook, message.what));
   return {
+    speaker: () => hook.state.hookSpeaker,
     said: () => said.map(([, text]) => text.replace(/\n/g, '')),
     page: () => page.map(l => l.text),
     boxes: () => page.map(l => l.rects[0].slice(0, 2).map(Math.round)),
     stream: text => hook.sourcePage({ sourceName: 'PyUnicode_Format', sourceCode: 'EXHQXFN0@106920:libpython3.9.dll', origin: 'live', text }, 'game'),
+    begin: line => hook.pageLine({ engine: 'renpy', phase: 'begin', line, same: false, nvl: false }),
     wait: ms => t.mock.timers.tick(ms),
     step(name) {
       for (const line of steps().get(name).lines) {
         if (line.startsWith('ToMe_CHARS ')) hook.charRects(line);
+        const lost = /^ToMe_RENPY lost what=(line|run)$/.exec(line), who = /^ToMe_RENPY who text=(.+)$/.exec(line); // HookBridge.cs PagePipe
+        if (lost) native({ type: 'hookEngineLost', engine: 'renpy', what: lost[1] });
+        if (who) native({ type: 'hookName', text: who[1] });
         const begin = /^ToMe_RENPY (begin|end) line=(\d+) same=([01]) nvl=([01])/.exec(line);
         if (begin) hook.pageLine({ engine: 'renpy', phase: begin[1], line: Number(begin[2]), same: begin[3] === '1', nvl: begin[4] === '1' });
       }
@@ -113,9 +120,9 @@ test('each sentence is read once, stands where the game put it, and leaves with 
   r.step('back');
   assert.deepEqual([r.said(), r.page()], [[FIRST], [FIRST]], 'back with the say window, not read again');
   r.step('up to {w}');
-  assert.deepEqual(r.page(), ['はい。'], 'a lower window starts a page of its own');
+  assert.deepEqual(r.page(), ['はい。いいえ。'], 'a lower window starts a page of its own');
   r.step('after {w}');
-  assert.deepEqual([r.said().at(-1), r.page()], ['はい。いいえ。', ['はい。いいえ。']]);
+  assert.deepEqual([r.said(), r.page()], [[FIRST, 'はい。いいえ。'], ['はい。いいえ。']], 'a click wait inside a sentence: read (and translated) once, whole');
   r.step('no glyphs');
   assert.deepEqual(r.page(), []);
 });
@@ -125,8 +132,22 @@ test('a sentence only its text stream carries still reaches the reader; one the 
   r.step('line');
   r.stream('別の画面の文章です。'); r.wait(1500);
   assert.deepEqual(r.said(), [FIRST, '別の画面の文章です。'], 'another screen of the game, or a line the engine reader lost');
-  r.stream('はい。'); r.step('up to {w}'); r.wait(1500);
-  assert.equal(r.said().filter(text => text === 'はい。').length, 1, 'the stream ran ahead of the screen');
+  r.stream('はい。{w}いいえ。'); r.step('up to {w}'); r.wait(1500);
+  assert.deepEqual(r.said().slice(2), ['はい。いいえ。'], 'the stream ran ahead of the screen');
+});
+
+test('a sentence the script cannot place, and a game it cannot follow any more, are read from the text stream', { skip }, t => {
+  const r = reader(t, bare);
+  r.step('line');
+  assert.equal(r.speaker(), '春香', 'the engine knows who speaks');
+  r.step('no glyphs'); r.stream('読めない行'); r.wait(50);
+  assert.equal(r.said().at(-1), '読めない行', 'at once: nothing is waited for');
+  r.step('before the fault'); r.step('fault');
+  assert.deepEqual(r.page(), [], 'the game shows its text again, the reader takes its own away');
+  r.begin(20); r.stream('夜が来た。'); r.wait(1500);
+  assert.equal(r.said().at(-1), '夜が来た。', 'the next sentence of the stream is the line again');
+  r.step('after the fault'); r.stream('次の台詞です。'); r.wait(1500);
+  assert.deepEqual(r.said().slice(-2), ['夜が来た。', '次の台詞です。'], 'one the script still finds is read once');
 });
 
 test('a calibration left by the version before: the sentence is hidden by the script alone and drawn once', { skip }, t => {

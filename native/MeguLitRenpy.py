@@ -8,6 +8,8 @@
 #   tree (Render.render_of), its glyphs are read from its Layout and placed on the virtual screen (config.screen_width
 #   x screen_height) through the children offsets and reverse matrices, the way Ren'Py's own focus code does.
 # Each sentence is reported once, begin and end in the same frame (the layout already holds every glyph, slow text too):
+#   ToMe_RENPY who text=<name>            who says the sentence reported next (#clearline)
+#   ToMe_RENPY lost what=line|run         this sentence cannot be placed / this game's screens cannot be followed (#clearline)
 #   ToMe_RENPY begin|end line=N same=0|1 nvl=0|1 x0= y0= x1= y1= size= sw= sh= n= [text=...]
 # same=0 for the first entry of an NVL page (nvl_list holds only it). ADV sentences send one begin with nvl=0, so
 # MeguLit keeps its usual single-line reader there.
@@ -437,10 +439,9 @@ def _megulit_renpy_main():
                     core.unhide()
                 rv = orig(*a, **k)
                 c = core.cur
-                if core.cfg.get('clear'):
+                if core.cfg.get('clear') and not core.lost:
                     try:
-                        if not core.lost:
-                            core.follow(rv)
+                        core.follow(rv)
                     except Exception as e:
                         core.give_up('error follow %s' % (e,))
                     c = None
@@ -454,7 +455,7 @@ def _megulit_renpy_main():
                     # hidden = this sentence's Text is drawn from a Render at alpha 0 (a cached one counts: Ren'Py
                     # draws the same object again); a Text rendered before hiding was asked for is re-rendered.
                     hid = core.want and any(d is c['d'] and core.is_invisible(r) for d, r in core.hidden)
-                    if core.want and not hid:
+                    if core.want and not hid and not core.lost:
                         core.redraw(c['d'])
                     if hid != c['hid']:
                         c['hid'] = hid
@@ -585,7 +586,17 @@ def _megulit_renpy_main():
             if self.shown:
                 self.send(self.gone_text(self.shown[-1]))
                 self.shown = []
+            if self.cur is not None:
+                self.cur['hid'] = False
+            self.send('ToMe_RENPY lost what=run')
             self.set_status(why)
+
+        def who_text(self, who):
+            try:
+                who = sys.modules['renpy.text.extras'].filter_text_tags(who, allow=[])
+            except Exception:
+                pass
+            return blank.sub('', who)[:40]
 
         def gone_text(self, c):
             return 'ToMe_CHARS engine=renpy line=%d hidden=0 sw=%d sh=%d vx=0 vy=0 vw=0 vh=0 n=0 rects= text=' % (c['line'], c['sw'], c['sh'])
@@ -599,7 +610,7 @@ def _megulit_renpy_main():
             page = [c for c in self.shown if c not in self.page] + self.page
             places = list(self.walk(rv)) if page else []
             who = self.widget('who')
-            claimed, found = set(), {}
+            claimed, found, unmeasured = set(), {}, False
             for exact in (True, False):
                 for c in page:
                     if c['line'] in found or (not exact and self.on_history):
@@ -612,6 +623,7 @@ def _megulit_renpy_main():
                             claimed.add(id(at[0]))
                             found[c['line']] = got
                             break
+                        unmeasured = unmeasured or c is self.cur
             left = [c for c in self.shown if c['line'] in found]
             if len(left) < len(self.shown):
                 # The page was cleared, or rows left it: the reader drops it and gets the rows that are still there again.
@@ -639,10 +651,16 @@ def _megulit_renpy_main():
                     continue
                 c.update(got)
                 c['sent'], c['sent_at'], c['done'] = state, start, True
+                if c['who'] and not c.get('who_told'):
+                    c['who_told'] = True
+                    self.send('ToMe_RENPY who text=' + self.who_text(c['who']))
                 self.send(self.chars_text(c))
             if self.cur is not None and self.cur['line'] not in found:
                 self.cur['frames'] += 1
-                if self.cur['frames'] == 240:
+                # not on screen, or drawn in a way that gives no places: MeguLit reads this sentence elsewhere
+                if (unmeasured and self.cur['frames'] >= 3 or self.cur['frames'] >= 240) and not self.cur.get('missed'):
+                    self.cur['missed'] = True
+                    self.send('ToMe_RENPY lost what=line')
                     self.set_status('ok miss line=%d' % self.cur['line'])
             self.follow_cost = time.time() - start
             self.follow_at = start + self.follow_cost * 20 if self.follow_cost > 0.002 else 0.0

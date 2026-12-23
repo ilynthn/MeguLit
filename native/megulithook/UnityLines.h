@@ -12,12 +12,15 @@
 //   TextMeshPro       TMP_Text.textInfo.characterInfo (origin, xAdvance, baseLine, pointSize)
 //   uGUI Text         TextGenerator.verts (the glyph quads)
 //   Utage novel text  UguiNovelTextGenerator: lines -> characters -> verts, the readings apart
-// A component whose layout cannot be read is not hidden: the game goes on showing it.
+// A component whose layout cannot be read is not hidden: the game goes on showing it, and "lost" tells the kernel to read the
+// text streams. A text that is typed letter by letter stays the game's until it is told: at no moment both sides are empty.
 //
 // Wire (Msg::Log, below LunaHost's 499 characters; core/unity-lines.cjs puts it together):
 //   ToMe_UNITYLINE on | off
 //   ToMe_UNITYLINE cells <TAB> role <TAB> page <TAB> hidden <TAB> sw <TAB> sh <TAB> em <TAB> rrggbb <TAB> at <TAB> count <TAB> x,y,w,h,code[r];...
 //   ToMe_UNITYLINE gone <TAB> role <TAB> page
+//   ToMe_UNITYLINE who <TAB> code;code;...      the speaker, before the first cells of a page (UTF-16, hex)
+//   ToMe_UNITYLINE lost                         the dialogue on screen cannot be placed
 #include "UnityLineCells.h"
 
 namespace Il2cppUiHide
@@ -44,8 +47,8 @@ namespace Il2cppUiHide
   static std::vector<Hidden> LineMesh, LineText; // what is undrawn for the line and its name: the renderer, the TextMeshPro alpha
   static UnityLineCells::Pace NamePace;
   static Told ToldLine, ToldName;
-  static unsigned LinePages = 0;
-  static bool LinesTold = false;
+  static unsigned LinePages = 0, WhoPage = 0;
+  static bool LinesTold = false, LineLost = false;
   static ULONGLONG LineNext = 0;
 
   static void *FieldRef(void *object, const char *name)
@@ -430,19 +433,40 @@ namespace Il2cppUiHide
     }
   }
 
-  static void NamePlates(void *line, int sw, int sh, std::vector<void *> &kept)
+  static void *PlateOf(void *line)
   {
     void *plate = nullptr;
     unsigned newest = 0;
-    if (NameOn && LinesHide)
-      for (auto &body : Seen)
-      {
-        if (body.component != line) continue;
-        for (auto &p : Seen)
-          if (p.name && p.component != line && p.order >= newest && Belongs(body, p) && Seeable(p.component)) { plate = p.component; newest = p.order; }
-        if (!plate) for (void *n : UnityRoles::NamesOf(body.owner)) if (Seeable(n)) plate = n;
-        break;
-      }
+    for (auto &body : Seen)
+    {
+      if (body.component != line) continue;
+      for (auto &p : Seen)
+        if (p.name && p.component != line && p.order >= newest && Belongs(body, p) && Seeable(p.component)) { plate = p.component; newest = p.order; }
+      if (!plate) for (void *n : UnityRoles::NamesOf(body.owner)) if (Seeable(n)) plate = n;
+      break;
+    }
+    return plate;
+  }
+  static void Who(void *line)
+  {
+    void *plate = PlateOf(line);
+    const std::wstring text = plate ? TextOf(plate) : std::wstring();
+    const auto tag = UnityLineCells::Tags(text);
+    std::wstring code;
+    int count = 0;
+    for (size_t i = 0; i < text.size(); i++)
+    {
+      if (tag[i] || text[i] < 0x20 || UnityLineCells::Blank(text[i])) continue;
+      if (++count > 32) return; // no name
+      wchar_t hex[8];
+      swprintf_s(hex, L"%x;", (unsigned)text[i]);
+      code += hex;
+    }
+    if (count) Msg::Log(L"ToMe_UNITYLINE who\t%ls", code.c_str());
+  }
+  static void NamePlates(void *line, int sw, int sh, std::vector<void *> &kept)
+  {
+    void *plate = NameOn && LinesHide ? PlateOf(line) : nullptr;
     Layout layout;
     std::vector<std::wstring> cells;
     int em = 0;
@@ -482,17 +506,21 @@ namespace Il2cppUiHide
     {
       Gone(L"line", ToldLine); Gone(L"name", ToldName);
       Uncover(kept);
+      if (body && !LineLost) { LineLost = true; Msg::Log("ToMe_UNITYLINE lost"); }
       return;
     }
-    const bool hidden = LinesHide && CoverText(body->component);
-    if (hidden) { kept.push_back(body->component); CoverTwins(body->component, cells, sw, sh, em, kept); }
+    LineLost = false;
     std::wstring shown, signature;
     for (auto &c : layout.cells) if (!c.reading) shown += c.c;
     for (auto &c : cells) signature += c;
     const unsigned page = body->pace.page;
     const bool ready = body->pace.Look(shown, signature, now, LinePages);
     if (page != body->pace.page) { body->sentences++; Gone(L"line", ToldLine); }
+    const bool hidden = LinesHide && body->pace.Hides() && CoverText(body->component);
+    if (hidden) { kept.push_back(body->component); CoverTwins(body->component, cells, sw, sh, em, kept); }
+    else if (!body->pace.Hides()) Gone(L"line", ToldLine); // more of the page is being typed: the game shows all of it
     if (ready) Remember(shown);
+    if (ready && body->pace.page != WhoPage) { WhoPage = body->pace.page; Who(body->component); }
     if (ready) Tell(L"line", ToldLine, body->pace.page, hidden, sw, sh, em, layout.colour, cells);
     NamePlates(body->component, sw, sh, kept);
     Uncover(kept);

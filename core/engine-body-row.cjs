@@ -12,11 +12,12 @@
    - the box runs from the layer's place to the same margin on the other side: the engine does not say how wide a layer is.
      A place in the right half of the canvas gives no box;
    - the dialogue layer switched off or removed (a menu, "hide window", the title after a reset) is said as the engine's own
-     hookDialog, as core/artemis-dialog-layer.cjs does for a game whose window layer is declared. */
+     hookDialog, as core/artemis-dialog-layer.cjs does for a game whose window layer is declared. Only of a layer that held two
+     lines in a row: one that happened to hold the words once (a caption, a preview) may go without taking the reader along. */
 const SETTLE_MS=300,MAX=32,FULL=60;
 const flat=s=>String(s||'').replace(/[\s\u200b\ufeff]/gu,'');
 const on=h=>h.profile?.placement?.engineBody===true;
-function state(h){return h.engineBodyRows??={rows:new Map(),id:null,said:true,timer:null};}
+function state(h){return h.engineBodyRows??={rows:new Map(),id:null,lines:0,said:true,timer:null};}
 function window(h,S,visible,engine){
  clearTimeout(S.timer);S.timer=null;
  if(S.said===visible)return;
@@ -36,7 +37,7 @@ function receive(h,m){
  }
  if(!old)return false;
  if(m.ev==='gone')S.rows.delete(key);else if(m.ev==='show')old.shown=m.shown;else return true;
- if(key===S.id)window(h,S,m.ev==='show'&&m.shown,m.engine);
+ if(key===S.id&&S.lines>1)window(h,S,m.ev==='show'&&m.shown,m.engine);
  return true;
 }
 /* the dialogue box of the line about to be shown, in canvas pixels {client,x,y,w,h}; null when no layer is known to hold it */
@@ -47,7 +48,7 @@ function layout(h,text,canvas){
  const hit=rows.find(([,r])=>holds(r))||rows.find(([key,r])=>key===S.id&&flat(r.text).length>=FULL&&line.startsWith(flat(r.text)));
  /* a line came although no layer is known to hold it: the reader is not kept away because of the last one's layer */
  if(!hit){window(h,S,true,rows[0]?.[1].engine||'engine-body');return null;}
- const [key,r]=hit;S.id=key;window(h,S,true,r.engine);
+ const [key,r]=hit;S.lines=key===S.id?S.lines+(line!==S.line):1;S.id=key;S.line=line;window(h,S,true,r.engine);
  const client=r.canvas||canvas(r.engine);
  if(!client||r.x<0||r.y<0||r.x*2>=client[0]||r.y+r.size>client[1])return null;
  return {client:client.slice(),x:r.x,y:r.y,w:client[0]-2*r.x,h:client[1]-r.y,size:r.size};

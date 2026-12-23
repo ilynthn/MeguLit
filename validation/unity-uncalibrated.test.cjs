@@ -131,6 +131,26 @@ test('a sentence of another component still reaches the reader through its strea
   assert.equal(r.said().at(-1), 'そうだね。', 'a typewriter behind the reported line adds nothing');
 });
 
+test('a line the hook cannot place is read from its stream at once, the next one it can place in its place again', t => {
+  const r = reader(t, bare);
+  r.tell(cells('line', 1, ['今日は晴れだから、散歩に行こう。']));
+  r.tell(gone('line', 1), 'ToMe_UNITYLINE lost');
+  r.hook.sourcePage({ sourceName: 'Text.set_text', origin: 'live', text: '影の付いた文字です。' }, 'game');
+  t.mock.timers.tick(50);
+  assert.deepEqual([r.said().at(-1), r.page()], ['影の付いた文字です。', []]);
+  t.mock.timers.tick(1500);
+  r.tell(cells('line', 2, ['そうだね。']));
+  assert.deepEqual([r.said().at(-1), r.page()], ['そうだね。', ['そうだね。']]);
+});
+
+test('the speaker the hook found on the name plate goes with the line, not with the narration after it', t => {
+  const r = reader(t, bare);
+  r.tell('ToMe_UNITYLINE who\t7f8e;54b2;', cells('line', 1, ['「行こう」']));
+  assert.equal(r.hook.state.hookSpeaker, '美咲');
+  r.tell(cells('line', 2, ['彼女は歩き出した。']));
+  assert.equal(r.hook.state.hookSpeaker, '');
+});
+
 test('a line the hook could not hide is not drawn over', t => {
   const r = reader(t, bare);
   r.tell(cells('line', 1, ['読めない行です。'], { hidden: 0 }));

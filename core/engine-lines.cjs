@@ -5,7 +5,8 @@
    words earlier, as script templates or one keystroke at a time. A stream that only repeats what the engine reported is dropped;
    a sentence of another component, or one the engine reader lost, still reaches the reader through its stream. Streams run ahead
    of the screen, so other words wait HOLD_MS for the engine to report them. Until the engine reported its first sentence the
-   streams are read as before. */
+   streams are read as before, and again from the moment it stops: its reader says it cannot follow a sentence (or the game's
+   screens at all, ToMe_RENPY lost / miss), or a stream's words went unreported (a scene whose text stands somewhere else). */
 const Profiles = require('./profiles/index.cjs');
 const OWN = Symbol('a sentence the engine laid out'), WAITED = Symbol('the engine had its time to report these words');
 const KEPT = 64, RECENT = 8, HOLD_MS = 400;
@@ -14,6 +15,8 @@ const flat = text => String(text || '').replace(/[\s\u200b\ufeff]/gu, '');
 const words = text => String(text || '').split(/<[^<>]*>|\{[^{}]*\}|\[[^\[\]]*\]|%(?:\(\w+\))?[sdr]/u).map(flat).filter(Boolean);
 
 const enabled = hooks => Profiles.get(hooks.profile, 'source.engineLines', false) === true;
+/* the engine reports the sentences now, or is still expected to: the older ways to a line (HookNative.pageLine) stand back */
+const active = hooks => enabled(hooks) && !(hooks.engineLineRun?.lost && hooks.engineLineRun.pid === hooks.gamePid?.());
 
 function run(hooks) {
   const pid = hooks.gamePid?.();
@@ -26,13 +29,29 @@ function receive(hooks, record) {
   const pid = hooks.gamePid?.();
   if (!(pid > 0) || !enabled(hooks) || record.engine === 'gpu' || !record.rects?.length || !record.text?.trim()) return;
   if (hooks.engineLineRun?.pid !== pid) hooks.engineLineRun = { pid, said: new Map() };
-  const { said } = hooks.engineLineRun, key = record.engine + ':' + record.line;
-  if (said.get(key) === record.text) return;
+  const { said } = hooks.engineLineRun, key = record.engine + ':' + record.line, before = said.get(key);
+  hooks.engineLineRun.quiet = false;
+  if (hooks.engineLineRun.lost !== 'run') hooks.engineLineRun.lost = '';
+  if (before === record.text) return;
   said.delete(key); said.set(key, record.text);
   if (said.size > KEPT) said.delete(said.keys().next().value);
   const { held } = hooks.engineLineRun;
   if (held && repeats(held.message.text, record.text)) drop(hooks.engineLineRun);
-  hooks.deliverSource(hooks.originalTextFor(record.text), 'live', '', 0, OWN);
+  const grew = before && record.text.startsWith(before) ? before.length : 0;
+  hooks.deliverSource(hooks.originalTextFor(record.text), 'live', '', 0, { [OWN]: true, ...(grew ? { continues: grew } : {}) });
+}
+
+/* the engine reader gave a sentence up ('line') or follows this game's screens no longer ('run'): from here on the streams are read */
+function lost(hooks, what) {
+  const pid = hooks.gamePid?.();
+  if (!(pid > 0) || !enabled(hooks)) return;
+  if (hooks.engineLineRun?.pid !== pid) hooks.engineLineRun = { pid, said: new Map() };
+  const state = hooks.engineLineRun, held = state.held;
+  state.lost = state.lost === 'run' ? 'run' : what;
+  state.said.clear();
+  drop(state);
+  hooks.trace?.('engine lines lost: ' + what);
+  if (held) hooks.source({ ...held.message, [WAITED]: true }, held.message.sourceName);
 }
 
 /* the stream says (a part of) this sentence, or this sentence with a little around it (a name in front) */
@@ -51,20 +70,21 @@ function drop(state) {
 /* a text stream after the engine spoke for itself (core/source-gates.cjs): HookNative.source asks with the message and no origin,
    the later steps with the line's authority and origin. Picture text (title cards, pictures of text) always comes through */
 function shouldBlock(hooks, message, origin) {
-  if (message === OWN || (origin || message?.origin) === 'ocr') return false;
+  if (message?.[OWN] || (origin || message?.origin) === 'ocr') return false;
   const state = run(hooks);
   if (!state || typeof message?.text !== 'string') return false;
   if ([...state.said.values()].slice(-RECENT).some(sentence => repeats(message.text, sentence))) return true;
-  if (origin || message[WAITED]) return false;
+  if (origin || message[WAITED] || state.lost || state.quiet) return false;
   drop(state);
   const held = state.held = { message, timer: null };
   held.timer = setTimeout(() => {
     if (state.held !== held) return;
     state.held = null;
+    state.quiet = true;
     if (run(hooks) === state) hooks.source({ ...message, [WAITED]: true }, message.sourceName);
   }, HOLD_MS);
   held.timer.unref?.();
   return true;
 }
 
-module.exports = { receive, shouldBlock, enabled, HOLD_MS };
+module.exports = { receive, lost, shouldBlock, enabled, active, HOLD_MS };

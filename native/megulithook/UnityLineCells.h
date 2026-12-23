@@ -141,9 +141,14 @@ namespace UnityLineCells
   {
     std::wstring text;       // what the component showed at the last look, without its line breaks (a typewriter's last word can still move to the next row)
     std::wstring last;       // the last look's text and places
+    std::wstring read;       // the text last told
     bool typed = false;      // it grew by a character or two at a time
+    bool typist = true;      // the pages of this component are typed; until one stood whole at its first look
     unsigned page = 0;       // a new number whenever the text is not the last one going on
     unsigned long long grew = 0, still = 0, told = 0;
+    /* The text on screen may be undrawn: it was told as it stands, or this component sets a page whole and it is told in a moment.
+       A page being typed is the game's until then, so that one of the two always shows the words. */
+    bool Hides() const { return read == text || (!typist && !typed); }
     static bool Closed(const std::wstring &s)
     {
       static const std::wstring marks = L"。！？!?」』）)♪】〉》";
@@ -154,23 +159,27 @@ namespace UnityLineCells
     bool Look(std::wstring shown, const std::wstring &signature, unsigned long long now, unsigned &pages)
     {
       shown.erase(std::remove(shown.begin(), shown.end(), L'\n'), shown.end());
+      /* the mark a game sets behind its text while it waits for a click */
+      const size_t words = shown.find_last_not_of(L"▼▽▾▿▶▷►");
+      if (words != std::wstring::npos) shown.resize(words + 1);
       if (shown != text)
       {
         const bool grows = !text.empty() && shown.size() > text.size() && !shown.compare(0, text.size(), text);
         const bool blinks = !shown.empty() && shown.size() < text.size() && text.size() - shown.size() <= 2 && !text.compare(0, shown.size(), shown); // a wait mark after the text
-        if (blinks) {}
+        if (blinks) { if (read == text) read = shown; }
         else if (!grows) { page = ++pages; typed = shown.size() <= 2; }
         else if (shown.size() - text.size() <= 3) typed = true;
+        if (grows && typed) typist = true;
         text = shown; grew = now;
       }
       const bool moved = signature != last;
       if (moved) { last = signature; still = now; }
       const unsigned long long quiet = now - grew, wait = !typed ? 0ull : Closed(text) ? 150ull : 350ull;
       if (quiet < wait) return false;
-      if (!moved && now > still) return true;
+      if (!moved && now > still) { if (!typed) typist = false; read = text; return true; }
       /* a text that never stands still (its window sways or shakes) is told now and then: covered and never told, nobody would draw it */
       if (quiet < wait + 300 || now - told < 250) return false;
-      told = now;
+      told = now; read = text;
       return true;
     }
   };

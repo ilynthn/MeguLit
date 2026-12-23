@@ -5,6 +5,8 @@
 
      ToMe_UNITYLINE cells <role> <page> <hidden> <sw> <sh> <em> <rrggbb> <at> <count> x,y,w,h,code[r];...   (tabs between fields)
      ToMe_UNITYLINE gone <role> <page>
+     ToMe_UNITYLINE who <code>;<code>;...   who says the page reported next
+     ToMe_UNITYLINE lost                    the dialogue on screen cannot be placed: its text stream is the line (core/engine-lines.cjs)
 
    code = hex UTF-16 character, a (newline) between two rows; r = a character of a reading the game sets above its words. A long
    text comes in several messages (at = the first cell of this one). This module turns them into ToMe_CHARS records, one line per
@@ -160,6 +162,9 @@ function feed(state, raw) {
 function receive(hooks, raw) {
   const pid = hooks.gamePid?.();
   if (!(pid > 0)) return;
+  if (raw === 'ToMe_UNITYLINE lost') { require('./engine-lines.cjs').lost(hooks, 'line'); return; }
+  const who = /^ToMe_UNITYLINE who\t((?:[0-9a-f]{1,4};){1,32})$/.exec(raw);
+  if (who) { hooks.recordSpeaker(String.fromCharCode(...who[1].split(';').slice(0, -1).map(c => parseInt(c, 16)))); return; }
   if (hooks.unityLines?.pid !== pid) hooks.unityLines = { pid };
   for (const r of feed(hooks.unityLines, raw)) hooks.charRects(TP.formatChars(r));
 }

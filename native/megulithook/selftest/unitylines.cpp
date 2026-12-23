@@ -321,10 +321,14 @@ int main()
   const std::wstring typed = L"「おはよう、今日も早いね」";
   for (size_t n = 1; n <= typed.size(); n++) { LayTmp(line, typed.substr(0, n)); Set(line, say); Frames(3); }
   int told = 0; for (auto &l : wire) if (l.rfind(L"ToMe_UNITYLINE cells\tline", 0) == 0) told++;
-  Check(told == 0 && line->alpha == 0, "typing: not told letter by letter, hidden all along");
+  Check(told == 0 && line->alpha == .5f && line->renderer->alpha == 1, "typing: not told letter by letter, and the game shows what it types until then");
   Frames(12);
-  Check(Now(L"line").text == typed, "typed out: told whole");
+  Check(Now(L"line").text == typed && line->alpha == 0, "typed out: told whole and hidden in the same frame");
   const unsigned page = Now(L"line").page;
+  LayTmp(line, typed + L"▼"); Set(line, say); Frames(2);
+  Check(line->alpha == 0 && Now(L"line").hidden == 1, "a wait mark behind the line does not bring the game's text back");
+  LayTmp(line, typed + L"\n　次"); Set(line, say); Frames(2);
+  Check(line->alpha == .5f && Now(L"line").text.empty(), "more is typed under it: the game shows the page, the reader stands back");
   LayTmp(line, typed + L"\n　次の段落が下に続く。"); Set(line, say); Frames(30);
   s = Now(L"line");
   Check(s.page == page && s.text == typed + L"\n　次の段落が下に続く。", "a page that goes on keeps its number");
@@ -338,6 +342,7 @@ int main()
   auto name = Label(&TmpClass, L"NameText", window, 100, 300);
   LayTmp(name, L"芹香"); Set(name, ui); LayTmp(line, L"衣装おっけー！　ぴったりでよかった～"); Set(line, say); Frames();
   Check(name->alpha == 1 && Now(L"name").text.empty(), "names off: the game keeps its plate");
+  Check(std::find(wire.begin(), wire.end(), L"ToMe_UNITYLINE who\t82b9;9999;") != wire.end(), "the speaker is said all the same");
   NameOn = 1; Frames();
   Check(name->alpha == 0 && Now(L"name").text == L"芹香" && Now(L"name").hidden == 1, "names on: hidden and told on its place");
   NameOn = 0; Frames();
@@ -369,7 +374,7 @@ int main()
     auto text = Label(&TextClass, L"Text", window, 100, 200);
     LayText(text, L"影の付いた文字は四倍になる。", false); ((List *)((Generator *)text->m_TextCache)->m_Verts)->size -= 8;
     Set(text, say); Frames();
-    Check(text->renderer->alpha == 1 && Now(L"line").text.empty(), "quads that fit no reading of the text: the game goes on drawing");
+    Check(text->renderer->alpha == 1 && Now(L"line").text.empty() && wire.back() == L"ToMe_UNITYLINE lost", "quads that fit no reading of the text: the game goes on drawing");
     text->active = false;
   }
 

@@ -461,8 +461,10 @@ def follow(fakes, ctl, control, out):
     frame('game menu')
     screen((b, (60, 460)), (save, (900, 600)))
     frame('back')
-    # {w}: Ren'Py lays the sentence out up to the click wait, then the whole of it, in the same Text
-    c = text(u'\u306f\u3044\u3002{w}\u3044\u3044\u3048\u3002', u'\u306f\u3044\u3002')
+    # {w}: Ren'Py lays the whole sentence out at once, the glyphs after the click wait with time -1 (text.py update, {_end})
+    c = text(u'\u306f\u3044\u3002{w}\u3044\u3044\u3048\u3002', u'\u306f\u3044\u3002\u3044\u3044\u3048\u3002')
+    for g in c._layout.lines[0].glyphs[3:]:
+        g.time = -1
     say('up to {w}', None, c.text_parameter, [(c, (60, 600)), (save, (900, 600))])
     c._layout = text(u'x', u'\u306f\u3044\u3002\u3044\u3044\u3048\u3002')._layout
     frame('after {w}')
@@ -470,6 +472,7 @@ def follow(fakes, ctl, control, out):
     d = text(u'\u8aad\u3081\u306a\u3044\u884c', u'')
     d._layout = None
     say('no glyphs', None, d.text_parameter, [(d, (60, 500)), (save, (900, 600))])
+    frame('still no glyphs', 3)
     rows = [text(ch * 3) for ch in u'\u4e00\u4e8c\u4e09\u56db']
     for i in range(3):
         store.nvl_list = [('n', t.text_parameter, {}) for t in rows[:i + 1]]
@@ -482,6 +485,15 @@ def follow(fakes, ctl, control, out):
     frame('hide on', 3)
     screen((save, (900, 600)))
     frame('page gone')
+    # a game whose screens the script cannot walk: a look fails once
+    core, walk = sys._megulit_renpy, sys._megulit_renpy.walk
+    say('before the fault', None, first, [(text(first), (60, 500)), (save, (900, 600))])
+    core.walk = lambda *a, **k: 1 // 0
+    core.follow_at = 0.0
+    frame('fault')
+    core.walk = walk
+    last = u'\u6b21\u306e\u53f0\u8a5e\u3067\u3059\u3002'
+    say('after the fault', None, last, [(text(last), (60, 500)), (save, (900, 600))])
     Text.render, time.time = original, time_time
     return steps
 
