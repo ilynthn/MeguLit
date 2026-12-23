@@ -47,7 +47,7 @@ const isChoice = p => /choices-up/.test(p.cls) || p.extras.some(e => /choice/.te
 async function origin() { const w = (await desk('wins')).find(x => x.title === 'MeguLit tools'); return w ? w.client : [0, 0, 0, 0]; }
 const median = a => a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : 0;
 async function ink(frame, rects, o) { return rects.length ? desk('ink', frame, ...rects.flatMap(r => [r[0] + o[0], r[1] + o[1], r[2], r[3]])) : []; }
-const readerVisible = on => cdp('/reader/', `(document.documentElement.style.visibility=${on ? "''" : "'hidden'"},1)`, 5000).catch(() => 0);
+const readerVisible = on => cdp('/reader/', `(document.documentElement.style.opacity=${on ? "''" : "'0'"},1)`, 5000).catch(() => 0);
 async function settle(prev, ms = 5000) { // the line on screen, once it stopped changing
   const end = Date.now() + ms; let a = await probe();
   while (Date.now() < end) { await sleep(500); const b = await probe(); if (b.text && b.text === a.text && b.text !== prev) return b; a = b; }
@@ -149,20 +149,21 @@ async function pressButton(g) {
 }
 async function reachText() {
   for (const s of S.steps || []) await step(s);
-  let last = '', seen = 0, gone = 0, still = 0;
+  let last = '', seen = 0, gone = 0, still = 0, changed = 0;
   for (let i = 0; i < (S.tries || 70) && left() > 6 * 60000; i++) {
     await dialogs(); const g = await game();
     if (!g) { if (!alive() && ++gone >= 3) throw new Stop('game-exited'); await sleep(1500); continue; } gone = 0;
     const p = await probe();
     if (body(p) && p.text !== last) { log('text', p.text); last = p.text; if (++seen >= 2) return p; }
-    await desk('grab', 'now'); still = i && await desk('diff', 'now', 'before', ...g.client) < .004 ? still + 1 : 0; await desk('grab', 'before');
+    await desk('grab', 'now'); still = i && await desk('diff', 'now', 'before', ...g.client) < .004 ? still + 1 : 0; if (!still) changed++; await desk('grab', 'before');
     if (still < 2 || i % 6 === 0) await shot('way', { box: g.client, max: 800, frame: 'now' });
-    if (still >= 3 && !seen) { still = 0; if (await pressButton(g)) continue; await at(g, .5, .5, 'right'); await sleep(1500); }
+    if (still >= 3) { // also when a title's own labels were read as a line
+      seen = 0; still = 0; if (await pressButton(g)) continue; await at(g, .5, .5, 'right'); await sleep(1500); }
     if (seen) await advance(p); else if (i % 3 === 2) { await front(g); await desk('key', VK.enter); } else await at(g, ...(S.at || [.5, .5]));
     await sleep(2000);
   }
   if (seen) return probe();
-  throw new Stop('no-text');
+  throw new Stop('no-text', `the picture changed ${changed} times`);
 }
 async function inspect(i, prev) {
   const p = await settle(prev), g = await game(), o = await origin(), L = { i, text: p.text, n: p.rects.length, cls: p.cls }; R.lines.push(L);
@@ -183,7 +184,7 @@ async function learningOff(p) { // Alt+H: the game's own picture, then MeguLit's
 async function clickWord(p) {
   const chars = [...p.text], k = chars.findIndex((c, i) => /[一-龠]/.test(c) && p.rects[i]), i = k < 0 ? 0 : k, g = await game(), o = await origin(), r = p.rects[i]; if (!r) return;
   await front(g); await desk('click', r[0] + o[0] + (r[2] >> 1), r[1] + o[1] + (r[3] >> 1)); let q; for (let t = 0; t < 8; t++) { await sleep(600); q = await probe(); if (q.popup) break; }
-  await shot('word', { box: g.client }); R.word = { at: i, char: chars[i], popup: !!q.popup, sameLine: q.text === p.text };
+  await sleep(1200); await shot('word'); R.word = { at: i, char: chars[i], popup: !!q.popup, sameLine: q.text === p.text };
   await at(g, ...freePoint(g, q, o)); await sleep(700); if ((await probe()).popup) { await desk('key', VK.esc); await sleep(500); }
 }
 async function choice(p) {
