@@ -10,14 +10,20 @@ jobs:
   native:
     runs-on: windows-2022
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: { code: [tip, base] }
     steps:
       - uses: actions/checkout@v4
-        with: { ref: tmp/n2system, persist-credentials: false }
+        with: { ref: tmp/n2system, fetch-depth: 0, persist-credentials: false }
+      - if: matrix.code == 'base'
+        run: git checkout -q a5d095203 -- native/megulithook/N2Text.h native/megulithook/N2TextSig.h
       - shell: pwsh
         run: |
           $env:MEGULIT_VS = (& "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath) + '\Common7\Tools\VsDevCmd.bat'
           cmd /c native\megulithook\selftest\run-n2text.cmd
-          exit $LASTEXITCODE
+          if ($LASTEXITCODE -and '${{ matrix.code }}' -eq 'tip') { exit 1 }
+          exit 0
   tests:
     runs-on: windows-latest
     timeout-minutes: 25
@@ -37,8 +43,7 @@ jobs:
         if: matrix.code == 'base'
         shell: pwsh
         run: |
-          git checkout -q 1a6bacfd27a2fcbbb2a6b6516f1f6ee69389a8a5 -- core web services
-          git log -1 --format=%H 1a6bacfd2
+          git checkout -q a5d095203 -- core web services
       - name: The tests of this change
         shell: pwsh
         run: |

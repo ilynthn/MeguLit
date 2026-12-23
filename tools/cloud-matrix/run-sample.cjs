@@ -53,7 +53,7 @@ async function ink(frame, rects, o) { return rects.length ? desk('ink', frame, .
 const readerVisible = on => cdp('/reader/', `(document.documentElement.style.opacity=${on ? "''" : "'0'"},1)`, 5000).catch(() => 0);
 async function settle(prev, ms = 5000) { // the line on screen, once it stopped changing
   const end = Date.now() + ms; let a = await probe();
-  while (Date.now() < end) { await sleep(500); const b = await probe(); if (b.text && b.text === a.text && b.text !== prev) return b; a = b; }
+  while (Date.now() < end) { await sleep(500); const b = await probe(); if (b.text && !/dialog-text-hidden/.test(b.cls) && b.text === a.text && b.text !== prev) return b; a = b; }
   return a;
 }
 /* a point of the game's client that lies on none of MeguLit's characters: a click there is the game's */
@@ -193,7 +193,7 @@ async function clickWord(p) {
   const chars = [...p.text], k = chars.findIndex((c, i) => /[一-龠]/.test(c) && p.rects[i]), i = k < 0 ? 0 : k, g = await game(), o = await origin(), r = p.rects[i]; if (!r) return;
   await front(g); await desk('click', r[0] + o[0] + (r[2] >> 1), r[1] + o[1] + (r[3] >> 1)); let q; for (let t = 0; t < 8; t++) { await sleep(600); q = await probe(); if (q.popup) break; }
   await sleep(1200); await shot('word'); R.word = { at: i, char: chars[i], popup: !!q.popup, sameLine: q.text === p.text };
-  await at(g, ...freePoint(g, q, o)); await sleep(700); if ((await probe()).popup) { await desk('key', VK.esc); await sleep(500); }
+  await at(g, ...freePoint(g, q, o)); await sleep(700); if ((await probe()).popup) { await at(g, ...freePoint(g, q, o)); await sleep(700); }
 }
 async function choice(p) {
   const g = await game(), o = await origin(), c = p.extras.filter(e => /choice/.test(e.c) && e.r.length); await shot('choice', { box: g.client });
