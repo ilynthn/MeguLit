@@ -323,7 +323,7 @@ int main()
       const size_t all = (size_t)640 * high * kind.bits / 8;
       memset(bits, 0x30, all);
       std::vector<uint8_t> clean((uint8_t *)bits, (uint8_t *)bits + all);
-      HWND win = CreateWindowExA(0, "STATIC", "", WS_POPUP, 0, 0, 640, 480, nullptr, nullptr, nullptr, nullptr);
+      HWND win = CreateWindowExA(0, "STATIC", "", WS_POPUP, 0, 0, 640, high, nullptr, nullptr, nullptr, nullptr);
       HDC screen = GetDC(win);
       G::OnBitBlt(screen, 0, 0, 640, high, mem, 0, 0, SRCCOPY);
       Check(G::Shown == 1 && G::NG == 0, "the first blit to the window is seen");
@@ -338,9 +338,10 @@ int main()
       char want[160];
       sprintf_s(want, "ev=c hid=0 s=%08x sw=640 sh=%ld g=1:101:301:24:24,2:100:300:24:24,3:148:300:12:24 text=\xe3\x81\x82\xe3\x81\x82" "A", G::NG ? G::G[0].site : 0, high);
       Check(G::NG == 3 && drawn != clean && Logged(want), kind.what);
-      Check(!G::Cover(screen, mem), "shown: the bitmap is left alone");
+      auto cover = [&]() { return G::Cover(screen, mem, 0, 0, 640, (int)high, 0, 0, 640, (int)high); };
+      Check(!cover(), "shown: the bitmap is left alone");
       InterlockedExchange(&AliceDraw::Hide, 1);
-      Check(!G::Cover(screen, mem), "hiding, and no window is known to hold dialogue: every character stays");
+      Check(!cover(), "hiding, and no window is known to hold dialogue: every character stays");
       char window[160];
       Control place;
       sprintf_s(window, "#cfg roles=0 aliceText=1 aliceHide=1\r\n#alice gdi System3 n=1\r\n#alice window x=100 y=300 w=90 h=25 site=%08x\r\n", G::G[0].site);
@@ -348,7 +349,7 @@ int main()
       Logs.clear();
       G::Tick(place); AliceDraw::Drain();
       Check(Logged("ev=c hid=1 "), "what is on screen is reported again, hidden now");
-      const bool covered = G::Cover(screen, mem);
+      const bool covered = cover();
       GdiFlush();
       Check(covered && !memcmp(bits, clean.data(), all), "hidden: for the blit the bitmap is as it was before the characters, the shadow too");
       if (covered) G::Uncover(mem);
@@ -376,6 +377,13 @@ int main()
       AliceDraw::Drain();
       Check(G::NG == 0 && Logged("ev=gone ids=3,2,1") && !memcmp(bits, clean.data(), all), "cleared by the game: the characters are gone and nothing is put back");
       MessageChar(100, 300, "\x82\xa2");
+      // a window that shows only the upper half of the bitmap (Rance 1), then the lower half
+      SetWindowPos(win, nullptr, 0, 0, 640, high / 2, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE); AliceDraw::Drain(); Logs.clear();
+      G::OnBitBlt(screen, 0, 0, 640, high / 2, mem, 0, 0, SRCCOPY); AliceDraw::Drain();
+      sprintf_s(want, " sw=640 sh=%ld g=", high / 2);
+      Check(Logged(want) && Logged(":100:300:24:24"), "places are told in the part of the bitmap the window shows");
+      Logs.clear(); G::OnBitBlt(screen, 0, 0, 640, high / 2, mem, 0, high / 2, SRCCOPY); AliceDraw::Drain();
+      Check(G::Part.y == high / 2 && Logged(":100:60:24:24") == (high == 480), "and move with it");
       InterlockedExchange(&AliceDraw::On, 0);
       Logs.clear();
       G::OnBitBlt(screen, 0, 0, 640, high, mem, 0, 0, SRCCOPY);
@@ -384,18 +392,6 @@ int main()
       G::NWin = 0;
       ReleaseDC(win, screen); DestroyWindow(win); DeleteDC(mem); DeleteObject(bm); DeleteObject(font);
     }
-  }
-  {
-    // the first line of a game whose libraries are in the exe: unseen from its first character, seen again when no line comes
-    InterlockedExchange(&AliceDraw::Hide, 0); InterlockedExchange(&AliceDraw::Hold, 1); InterlockedExchange(&AliceDraw::On, 1); Frames(2);
-    Say("\x82\xa0"); Draw(5900, "\x82\xa0"); const int first = Alpha[5900]; Frames(3);
-    Check(first == 0 && Alpha[5900] == 0, "held: the first character is at alpha 0 before MeguLit has a line");
-    Sleep(1600); Frames(2);
-    Check(Alpha[5900] == 255, "no line came: the game shows it");
-    InterlockedExchange(&AliceDraw::Hide, 1); Frames(2);
-    Check(Alpha[5900] == 0, "MeguLit has a line: hidden");
-    InterlockedExchange(&AliceDraw::Hide, 0); InterlockedExchange(&AliceDraw::Hold, 0); InterlockedExchange(&AliceDraw::On, 0); Frames(2);
-    Check(Alpha[5900] == 255, "switched off: the part has its alpha back");
   }
   /* 5. the first string of a SACT game */
   {
@@ -461,9 +457,8 @@ int main()
     Check(!Logged("ev=gone") && Logged("1:1:225:630") && !Logged("0:1:200:600"), "a page that grows tells only what is new");
     Logs.clear(); SetRuns({i}); frame(2);
     Check(Logged("ev=gone") && Logged("0:1:200:600"), "another text is a new page");
-    Logs.clear(); InterlockedExchange(&AliceDraw::Hide, 0); InterlockedExchange(&AliceDraw::Hold, 1); Alphas.clear();
-    SetRuns({u}); frame(2); const int held = Alphas.back(); Sleep(1600); frame();
-    Check(held == 0 && Alphas.back() == 230, "held back from its first frame, shown when no line comes");
+    Logs.clear(); Alphas.clear(); InterlockedExchange(&AliceDraw::Hide, 0); InterlockedExchange(&AliceDraw::Hold, 1); SetRuns({u}); frame(2);
+    Check(Alphas.back() == 230 && Logged("ev=hid v=0"), "MeguLit has no line, or the user wants the game's text: shown from the next frame");
     Logs.clear(); Sleep(600); V::Tick(); AliceDraw::Drain();
     Check(Logged("ev=gone"), "a window that is drawn no more has no characters");
     Text2.Int(0, 0x9999); SetRuns({a}); Logs.clear(); frame(2);

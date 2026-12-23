@@ -18,10 +18,9 @@
     static volatile LONG Ready = 0, Told = 0, Shown = 0;
     static CRITICAL_SECTION Guard;
     struct Cell { const void *glyph; int id, row, index, len; uint8_t text[2]; long x, y, w, h; bool placed, told; };
-    enum { MaxCells = 600, MaxRows = 40, MaxPages = 4, HeldFor = 1500 };
-    struct Page { const uint8_t *sprite; int n, rows; unsigned m[MaxRows]; DWORD at, drawn; Cell c[MaxCells]; };
+    enum { MaxCells = 600, MaxRows = 40, MaxPages = 4 };
+    struct Page { const uint8_t *sprite; int n, rows; unsigned m[MaxRows]; DWORD drawn; Cell c[MaxCells]; };
     static Page Pages[MaxPages]; static int NPages = 0, NextId = 0;   // under Guard
-    static bool Late = false;                                         // no line came in time: shown until MeguLit takes one
     // inside one draw of a message's text, on the thread that draws
     static Page *Now = nullptr; static int At = 0; static DWORD Thread = 0;
 
@@ -79,7 +78,7 @@
       for (int i = 0; i < p.n; i++) if (p.c[i].told) PutSimple('x', p.c[i].id);
       p.n = p.rows = 0;
     }
-    static void Forget() { for (int i = 0; i < NPages; i++) Clear(Pages[i]); NPages = 0; Now = nullptr; Shown = 0; Late = false; }
+    static void Forget() { for (int i = 0; i < NPages; i++) Clear(Pages[i]); NPages = 0; Now = nullptr; Shown = 0; }
     static Page *PageOf(const uint8_t *sprite) { for (int i = 0; i < NPages; i++) if (Pages[i].sprite == sprite) return &Pages[i]; return nullptr; }
     static Cell Fresh[MaxCells];
     // what the window's text is now. It grows while the script adds to it: what was there keeps its characters. Anything else is a
@@ -100,7 +99,6 @@
       if (!grows) Clear(*p);
       for (int i = 0; i < p->n; i++) p->c[i].glyph = Fresh[i].glyph;
       if (n == p->n) return;
-      if (!p->n) p->at = GetTickCount();
       const int from = p->n, first = Fresh[from].row;
       for (int i = from; i < n; i++) { p->c[i] = Fresh[i]; p->c[i].id = ++NextId; }
       p->n = n;
@@ -193,13 +191,6 @@
       }
     }
 #pragma warning(pop)
-    static bool Hidden(const Page &p, DWORD now)
-    {
-      if (Hide) { Late = false; return true; }
-      if (!Hold || Late) return false;
-      if (now - p.at >= HeldFor) Late = true;
-      return !Late;
-    }
     static int __fastcall OnDraw(uint8_t *sprite, void *edx, uint8_t *param)
     {
       if (!On) return Draw(sprite, edx, param);
@@ -210,7 +201,7 @@
       else
       {
         const DWORD now = GetTickCount();
-        const LONG hide = Hidden(*p, now);
+        const LONG hide = Hide;
         if (hide != Shown) { Shown = hide; PutSimple('h', (int)hide); }
         p->drawn = now; Now = p; At = 0; Thread = GetCurrentThreadId();
         int *alpha = (int *)(param + 0xa4); const int was = *alpha;

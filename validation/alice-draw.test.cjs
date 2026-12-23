@@ -247,6 +247,12 @@ test('System4 with '+what+': the streams stay until the observer is at work, the
  assert.deepEqual(events.filter(m=>m.hookSource).map(m=>m.hookSource),['「あ」']);
  const rec=events.find(m=>m.type==='hookCharRects');assert.deepEqual([rec.text,rec.sw,rec.sh],['「あ」',640,480]);
  assert.equal(hide(),true);
+ /* the reader window, the 悬浮框: MeguLit does not draw in the text's place, the game keeps its text and the lines go on */
+ for(const other of [{textRenderer:'overlay'},{coverFrame:true}]){
+  h.configure({...prefs,...other},state);
+  assert.equal(hide(),false,JSON.stringify(other));assert.equal(h.bridgeProfile().textTarget,'alicesoft');
+  h.configure(prefs,state);assert.equal(hide(),true);
+ }
  /* the user shows the game's text again */
  h.configure({...prefs,hookHide:false},state);
  assert.equal(h.hidingWanted,false);assert.equal(hide(),false);
@@ -388,7 +394,7 @@ test('System 3.x: a sentence the script composes is dialogue in the known window
  S.p.feed(one.line);S.p.feed(two.line);S.fire();
  assert.equal(S.out[0].rects.length,10);assert.deepEqual(S.out[0].rects[0],[16,400,16,16]);
  S.out.length=0;S.p.feed(R+'gone ids='+[...one.ids,...two.ids].join(','));S.p.feed(drawn(n,MSG,16,400,'ねこ').line);S.fire();
- assert.deepEqual(S.out.map(r=>r.text).sort(),['','ねこ'].sort());
+ assert.deepEqual(S.out.map(r=>r.text),['','ねこ'],'the old line ends before the new one: an empty line is what clears the reader');
  assert.deepEqual(S.said,['あいうえ、おはなす。','ねこ']);
  S.out.length=0;
  for(const bad of [R+'c hid=1 s=0000aaaa sw=640 sh=480 g=9:1:1:16:16 text=あい',R+'c hid=1 s=0000aaaa sw=640 sh=480 g=9:1:1:0:16 text=あ',R+'c hid=1 sw=640 sh=480 g=9:1:1:16:16 text=あ'])S.p.feed(bad);

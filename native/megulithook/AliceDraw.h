@@ -134,18 +134,6 @@ namespace AliceDraw
   static Part P[MaxParts]; static int NP = 0;
   static Queue Q = {};
   static DWORD Ticked = 0, Looked = 0; static LONG Applied = 0;
-  // the user wants the game's text hidden and MeguLit has no line yet (Hold): hidden for a moment from the first character on,
-  // shown when no line came by then, until MeguLit takes one
-  enum { HoldFor = 1500 };
-  static DWORD HoldFrom = 0; static bool HoldOver = false;
-  static LONG Wanted(DWORD now)
-  {
-    if (Hide) { HoldOver = false; return 1; }
-    if (!Hold || HoldOver) return 0;
-    if (!NP) HoldFrom = now;
-    else if (now - HoldFrom >= HoldFor) HoldOver = true;
-    return !HoldOver;
-  }
   static Part *Find(int id) { for (int i = 0; i < NP; i++) if (P[i].id == id) return &P[i]; return nullptr; }
   static void Drop(Part *p) { *p = P[--NP]; }
   // the library's string argument: an object whose first virtual function returns its bytes
@@ -189,7 +177,7 @@ namespace AliceDraw
   static void GiveBack()
   {
     for (int i = 0; i < NP; i++) if (P[i].hidden) SetAlpha(P[i].id, P[i].want);
-    NP = 0; Q = Queue{}; Applied = 0; HoldOver = false;
+    NP = 0; Q = Queue{}; Applied = 0;
     PutSimple('r');
   }
   static void Tick()
@@ -198,7 +186,7 @@ namespace AliceDraw
     const DWORD now = GetTickCount();
     if (now - Ticked < 10) return;
     Ticked = now;
-    const LONG hide = Wanted(now);
+    const LONG hide = Hide;
     if (hide != Applied)
     {
       Applied = hide;
@@ -578,6 +566,9 @@ namespace AliceDraw
     static HWND volatile Window = nullptr;
     static CRITICAL_SECTION Guard;
     static Win Wins[MaxWins]; static int NWin = 0;   // under Guard
+    // the part of the game's bitmap its window shows (Rance 1: a 640x800 bitmap, a 640x400 window), from the blit that shows it.
+    // Places are told in it, and MeguLit's windows come back in it. Not known yet (w 0): the whole bitmap
+    static struct { HBITMAP bm; long x, y, w, h; } Part = {};   // under Guard
     // the start of the function a return address lies in (push ebp; mov ebp, esp): a routine calls the text helper from several
     // places, and it is the same routine from each of them
     static uintptr_t Entry(uintptr_t at, uintptr_t low)
@@ -614,18 +605,21 @@ namespace AliceDraw
       {
         const Win &w = Wins[k];
         if (w.site != g.site) continue;
-        if (g.x + g.w / 2 >= w.x && g.x + g.w / 2 < w.x + w.w && g.y + g.h / 2 >= w.y && g.y + g.h / 2 < w.y + w.h) return true;
+        const long wx = w.x + (Part.bm == g.bm ? Part.x : 0), wy = w.y + (Part.bm == g.bm ? Part.y : 0);
+        if (g.x + g.w / 2 >= wx && g.x + g.w / 2 < wx + w.w && g.y + g.h / 2 >= wy && g.y + g.h / 2 < wy + w.h) return true;
         if (!i || !G[i - 1].in || G[i - 1].site != g.site || G[i - 1].bm != g.bm) continue;
         const Glyph &p = G[i - 1];
         const long down = g.y - p.y, gap = g.x - (p.x + p.w);
-        if ((labs(down) <= g.h / 2 && gap >= -g.w && gap <= 2 * g.w) || (down > g.h / 2 && down <= 2 * g.h && labs(g.x - w.x) <= 2 * g.w)) return true;
+        if ((labs(down) <= g.h / 2 && gap >= -g.w && gap <= 2 * g.w) || (down > g.h / 2 && down <= 2 * g.h && labs(g.x - wx) <= 2 * g.w)) return true;
       }
       return false;
     }
-    static void Report(const Glyph &g, const long sw, const long sh)
+    static void Report(const Glyph &g, long sw, long sh)
     {
+      long ox = 0, oy = 0;
+      if (Part.w && Part.bm == g.bm) { ox = Part.x; oy = Part.y; sw = Part.w; sh = Part.h; }
       Ev e = {}; e.kind = 'c'; e.hid = Hide && Shown && g.in; e.m = g.site; e.id = g.id; e.index = (int)sw; e.chars = (int)sh;
-      e.x = g.x; e.y = g.y; e.w = g.w; e.h = g.h; e.len = g.len; memcpy(e.text, g.text, (size_t)g.len);
+      e.x = g.x - ox; e.y = g.y - oy; e.w = g.w; e.h = g.h; e.len = g.len; memcpy(e.text, g.text, (size_t)g.len);
       AliceDraw::Put(e);
     }
 
@@ -728,8 +722,22 @@ namespace AliceDraw
       return r;
     }
 #pragma optimize("", on)
+    // the blit draws w x h of the window from sw x sh of the bitmap: which part of the bitmap the whole window shows
+    static void Follow(HBITMAP bm, const Surf &f, HWND win, int x, int y, int w, int h, int sx, int sy, int sw, int sh)
+    {
+      RECT c;
+      if (!win || !GetClientRect(win, &c) || c.right < 1 || c.bottom < 1 || w < 1 || h < 1 || sw < 1 || sh < 1) return;
+      const bool whole = x <= 0 && y <= 0 && x + w >= c.right && y + h >= c.bottom;
+      if (!whole && Part.bm == bm) return;   // a piece of the window (or an effect's step): the whole one said it already
+      const double kx = (double)sw / w, ky = (double)sh / h;
+      const long px = (long)floor(sx - x * kx + 0.5), py = (long)floor(sy - y * ky + 0.5), pw = (long)(c.right * kx + 0.5), ph = (long)(c.bottom * ky + 0.5);
+      if (px < 0 || py < 0 || px + pw > f.w || py + ph > f.h) return;
+      if (Part.bm == bm && Part.x == px && Part.y == py && Part.w == pw && Part.h == ph) return;
+      Part = {bm, px, py, pw, ph};
+      for (int i = 0; i < NG; i++) if (G[i].bm == bm) { G[i].in = Inside(i); Report(G[i], f.w, f.h); }
+    }
     // the blit that shows the game's bitmap in its window; true: the characters were covered and Uncover must follow
-    static bool Cover(HDC to, HDC from)
+    static bool Cover(HDC to, HDC from, int x, int y, int w, int h, int sx, int sy, int sw, int sh)
     {
       if (!Ready || GetObjectType(from) != OBJ_MEMDC || GetObjectType(to) != OBJ_DC) return false;
       InterlockedExchange(&Shown, 1);
@@ -741,9 +749,11 @@ namespace AliceDraw
       bool dialogue = false;
       for (int i = 0; i < NG; i++) if (G[i].bm == bm) { mine = true; dialogue |= G[i].in; }
       if (!mine || !Surface(bm, f) || !f.known) { LeaveCriticalSection(&Guard); return false; }
-      if (HWND w = WindowFromDC(to)) Window = w;
+      const HWND win = WindowFromDC(to);
+      if (win) Window = win;
       GdiFlush();
       Check(bm, f);
+      Follow(bm, f, win, x, y, w, h, sx, sy, sw, sh);
       if (!Hide || !dialogue) { LeaveCriticalSection(&Guard); return false; }
       for (int i = NG - 1; i >= 0; i--) if (G[i].bm == bm && G[i].in) Pixels(f, G[i], G[i].under, Put);
       return true;   // Guard stays held until Uncover
@@ -758,14 +768,14 @@ namespace AliceDraw
     }
     static BOOL WINAPI OnBitBlt(HDC to, int x, int y, int w, int h, HDC from, int sx, int sy, DWORD rop)
     {
-      const bool covered = Cover(to, from);
+      const bool covered = Cover(to, from, x, y, w, h, sx, sy, w, h);
       const BOOL r = RealBitBlt(to, x, y, w, h, from, sx, sy, rop);
       if (covered) Uncover(from);
       return r;
     }
     static BOOL WINAPI OnStretchBlt(HDC to, int x, int y, int w, int h, HDC from, int sx, int sy, int sw, int sh, DWORD rop)
     {
-      const bool covered = Cover(to, from);
+      const bool covered = Cover(to, from, x, y, w, h, sx, sy, sw, sh);
       const BOOL r = RealStretchBlt(to, x, y, w, h, from, sx, sy, sw, sh, rop);
       if (covered) Uncover(from);
       return r;

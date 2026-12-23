@@ -269,21 +269,24 @@ class AlicePage{
  flush(){
   this.timers.clear(this.timer);this.timer=null;
   if(!this.view)return;
-  const [sw,sh]=this.view,seen=new Set(),menu=[];
+  const [sw,sh]=this.view,lines=[],menu=[];
   for(const b of [...new Set([...this.glyphs.values()].map(g=>g.site))].flatMap(site=>this.layout(site).map(b=>({...b,site})))){
    const kind=this.kindOf(b);
    if(kind==='menu')menu.push(...b.runs.map(r=>r.g));
    if(kind!=='line')continue;
-   const all=b.runs.flatMap(r=>r.g),key=Math.min(...all.map(g=>g.id));
+   const all=b.runs.flatMap(r=>r.g);
+   lines.push({b,all,key:Math.min(...all.map(g=>g.id))});
+  }
+  /* the lines that are gone first: an empty line is the end of what the reader shows */
+  for(const [key,k] of this.blocks)if(!lines.some(l=>l.key===key)){this.blocks.delete(key);this.emit(formatChars({engine:'alicesoft',line:k.line,sw,sh,hidden:false,rects:[],text:''}));}
+  for(const {b,all,key} of lines){
    let k=this.blocks.get(key);
    if(!k){k={line:++this.line,sent:'',said:''};this.blocks.set(key,k);}
-   seen.add(key);
    const text=b.runs.map(r=>r.g.map(g=>g.ch).join('')).join('\n'),rects=all.map(g=>[g.x,g.y,g.w,g.h]),hidden=all.every(g=>g.hid);
    const sent=text+'|'+hidden+'|'+rects.join(';');
    if(sent!==k.sent){k.sent=sent;this.emit(formatChars({engine:'alicesoft',line:k.line,sw,sh,hidden,rects,text}));}
    if(text!==k.said){k.said=text;this.say(text);}
   }
-  for(const [key,k] of this.blocks)if(!seen.has(key)){this.blocks.delete(key);this.emit(formatChars({engine:'alicesoft',line:k.line,sw,sh,hidden:false,rects:[],text:''}));}
   this.choices(menu);
  }
  kindOf(b){
