@@ -488,6 +488,13 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             return p.StartTime.ToUniversalTime().Ticks.ToString()==started;
         }}catch{return false;}
     }
+    /* 2026-12-24 (ハロルドの冒険第1話: the first sentence stood in the game's own letters without reading or translation, and the second was
+       typed twice): the reader's window had been hidden by something other than this bridge while IsShown still said it was up. Nothing
+       showed it again, so no surface was reported and the game's text was not hidden until the reader went down and up once. The
+       window itself is asked, like its place above. */
+    static void PlaceReader(Rect box,bool strayed){
+        if(strayed||!HasLastRect||!IsShown||!IsWindowVisible(Overlay)||box.Left!=LastRect.Left||box.Top!=LastRect.Top||box.Right!=LastRect.Right||box.Bottom!=LastRect.Bottom){SetWindowPos(Overlay,Layer.Float?new IntPtr(-1):TopmostGuard.Slot(Overlay,GetAncestor(Target,2)),box.Left,box.Top,box.Right-box.Left,box.Bottom-box.Top,(uint)(0x0010|0x0040|(!HasLastRect?0x0020:0)));LastRect=box;HasLastRect=true;}
+    }
     static bool SurfaceVisible(ReaderLayerPolicy.State layer,bool above,bool shown,bool cover){
         // A non-topmost reader can still be visible directly above the game.
         return layer.Context&&above&&shown&&cover;
@@ -1280,7 +1287,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
            the opening and first lines never showed, while the game hid its own text): the cached LastRect said the window
            was already placed. The real window rect is checked too, so a window moved by any other path is put back. */
         Rect placed;bool strayed=HasLastRect&&GetWindowRect(Overlay,out placed)&&(placed.Left!=box.Left||placed.Top!=box.Top||placed.Right!=box.Right||placed.Bottom!=box.Bottom);
-        if(strayed||!HasLastRect||!IsShown||box.Left!=LastRect.Left||box.Top!=LastRect.Top||box.Right!=LastRect.Right||box.Bottom!=LastRect.Bottom){SetWindowPos(Overlay,Layer.Float?new IntPtr(-1):TopmostGuard.Slot(Overlay,GetAncestor(Target,2)),box.Left,box.Top,box.Right-box.Left,box.Bottom-box.Top,(uint)(0x0010|0x0040|(!HasLastRect?0x0020:0)));LastRect=box;HasLastRect=true;}IsShown=true;AckRegion();
+        PlaceReader(box,strayed);IsShown=true;AckRegion();
         FocusMenuOnce();
         /* 2026-11-14 (user, beta.36: a translation drawn big over MeguLit's own game page while a file picker was open):
            with a MeguLit window in front the layer went directly under that window. An unowned window of MeguLit (the file
@@ -1323,6 +1330,14 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
                 if(!SurfaceVisible(layer,true,shown,true)||SurfaceVisible(layer,false,shown,true)||
                     SurfaceVisible(layer,true,false,true)||SurfaceVisible(layer,true,shown,false))
                     failure="reader surface follows focus instead of visibility, front="+front;
+            }
+            using(var window=new System.Windows.Forms.Form{StartPosition=System.Windows.Forms.FormStartPosition.Manual,Location=new System.Drawing.Point(-32000,-32000),ShowInTaskbar=false}){
+                Overlay=window.Handle;var spot=new Rect(-32000,-32000,-31800,-31900);IsShown=false;
+                PlaceReader(spot,false);IsShown=true;
+                if(!IsWindowVisible(Overlay))failure="the reader window was not shown";
+                ShowWindow(Overlay,0);PlaceReader(spot,false);
+                if(!IsWindowVisible(Overlay))failure="a reader window hidden from outside stayed hidden";
+                Overlay=IntPtr.Zero;HasLastRect=false;
             }
             Emit(new{type="layer-policy-selftest",passed=failure=="",failure=failure});return failure==""?0:1;}
         if(args.Length>0&&args[0]=="--host-frame-self-test"){
