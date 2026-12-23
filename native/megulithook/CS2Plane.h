@@ -102,6 +102,7 @@ struct Plane {
   bool refused = false;                       // the host does not take the line on it: the game's text stays until it is cleared
   bool cleared = false; DWORD goneAt = 0;     // empty, or off the screen, since
   bool shown = true;                          // on screen (its "disp"); what was missed before the hook counts as shown
+  bool drawn = false; std::uintptr_t pause = 0; // it was told to draw up to this pause of the page
   bool waiting = false;                       // has a line the player does not see yet: the script fills the window before it opens it
 };
 static CS2PlaneSig::Hit Hits[CS2PlaneSig::Count]; static std::uintptr_t Updates[CS2PlaneSig::Count] = {};
@@ -165,8 +166,8 @@ static void Message(hook_context *c, HookParam *hp, TextBuffer *buffer, uintptr_
   const bool shows = Hits[k].shown && (std::uint32_t)c->stack[2] == Hits[k].shown;
   const std::uint32_t kind = (std::uint32_t)c->stack[2] - Hits[k].first;
   if (!shows && kind > 0x10) return;
-  const bool text = kind == CS2PlaneSig::Text || (int)kind == cls.more, clear = (int)kind == cls.clear || kind == CS2PlaneSig::Setup;
-  if (!shows && !text && !clear && (int)kind != cls.paragraph) return;
+  const bool text = kind == CS2PlaneSig::Text || (int)kind == cls.more, clear = (int)kind == cls.clear || kind == CS2PlaneSig::Setup, draw = (int)kind == cls.draw;
+  if (!shows && !text && !clear && !draw && (int)kind != cls.paragraph) return;
   const std::uintptr_t self = (std::uintptr_t)c->ecx, given = (std::uintptr_t)c->stack[TextArgument]; std::string raw, page;
   if (text && !ReadText((std::uintptr_t)c->stack[TextArgument], &raw)) return;
   AcquireSRWLockExclusive(&Lock);
@@ -181,7 +182,8 @@ static void Message(hook_context *c, HookParam *hp, TextBuffer *buffer, uintptr_
   } else if (clear) {
     if (kind == CS2PlaneSig::Setup) p->dialogue = false; // a new text object, maybe another window's: the script says again
     if (!p->said.empty() || !p->cleared) p->goneAt = GetTickCount();
-    p->said.clear(); p->refused = p->waiting = false; p->cleared = true;
+    p->said.clear(); p->refused = p->waiting = p->drawn = false; p->cleared = true;
+  } else if (draw) { p->drawn = true; p->pause = c->stack[TextArgument];
   } else if (p->said.size() < MostSaid) {
     Said s = {kind, (std::uintptr_t)c->stack[1], (std::uintptr_t)c->stack[3], (std::uintptr_t)c->stack[5], raw, std::string(), false};
     if (text) {
@@ -229,6 +231,7 @@ static bool Send(const Plane &p) {
     const std::uintptr_t id = p.said.front().a;
     call((void *)p.self, id, hit.first + cls.clear, 0, 0, 1, (std::uintptr_t)out);
     for (const auto &s : p.said) call((void *)p.self, s.a, hit.first + s.kind, s.w, (std::uintptr_t)(s.hidden ? s.blank : s.text).c_str(), s.x, (std::uintptr_t)out);
+    if (p.drawn) call((void *)p.self, id, hit.first + cls.draw, 0, p.pause, 1, (std::uintptr_t)out); // the clear forgot it: only the first piece would come back
     call((void *)p.self, id, hit.first + cls.show, 0, 0, 1, (std::uintptr_t)out);
   } __except (EXCEPTION_EXECUTE_HANDLER) { ok = false; }
   Replaying = 0;
@@ -276,7 +279,7 @@ static void BeforeDetach() {
   if (!Hooked) return;
   InterlockedExchange(&Leaving, 1);
   for (int waited = 0; Blanked() && waited < 400; waited += 10) Sleep(10);
-  for (int i = 0; i < CS2PlaneSig::Count; i++) if (Updates[i]) { Slot(Hits[i].vtable, Updates[i]); Updates[i] = 0; }
+  for (int i = 0; i < CS2PlaneSig::Count; i++) if (Updates[i]) Slot(Hits[i].vtable, Updates[i]); // Updates stays: a frame that is still in here calls it
   Sleep(20); // a call that took the address just before is past its first instructions
   while (Inside) Sleep(1);
 }
