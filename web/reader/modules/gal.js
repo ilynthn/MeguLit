@@ -442,11 +442,12 @@
       /* 2026-12-22 (TRUE REMEMBRANCE: 20 px text on 28 px rows, the readings of a row were printed over the row above): on the
          game's own places the rows cannot move, so a reading takes the room the game left between the two rows. The row above
          can belong to an earlier sentence of the page. draw.placedRubyFit: only for a game whose profile asks for it. */
-      if (placed && window.MeguLitProfile?.get?.('draw.placedRubyFit', false) === true) {
+      /* 2026-12-23: a page line stands on the game's rows too (island-page.js settle); there the readings always take that room */
+      if (placed && window.MeguLitProfile?.get?.('draw.placedRubyFit', false) === true || !placed && sentence.closest('.megulit-island-rows')) {
         /* the room is measured between the rows' font boxes: a box can be taller than its font (2026-12-22 TyranoScript: 27 px text on
            34 px boxes left 5 px between the boxes and 12 px between the text) */
         const cur = rows[rowIndex], fill = cur?.height > 0 && cur.em > 0 ? Math.min(1, cur.em / cur.height) : 1;
-        const own = previous ? previous.bottom : -Infinity, above = Math.max(own, bridge.placedRowAbove?.(glyph.top, glyph.height, fill) ?? -Infinity);
+        const own = previous ? previous.bottom : -Infinity, above = Math.max(own, placed ? bridge.placedRowAbove?.(glyph.top, glyph.height, fill) ?? -Infinity : -Infinity);
         const slack = glyph.height * .04, low = above - slack + Math.max(1, strokeGap), high = glyph.top + glyph.height * (1 - fill) / 2 + slack;
         if (Number.isFinite(above) && boxTop - (lift + font) * scaleY < low) {
           font = Math.max(6, Math.min(font, (high - low) / scaleY));
@@ -613,7 +614,8 @@
     let firstRow;
     for (const sentence of document.querySelectorAll('.sentence-text')) {
       // E323: keep a flow page's paragraph indent and restart after an explicit newline.
-      let leading = !sentence.closest('.megulit-island-flow'), firstGlyph;
+      /* 2026-12-23: a page line wrapped at its drawn width starts at the left of its widest row, so its indent is part of the row */
+      let leading = !sentence.closest('.megulit-island-flow,.megulit-island-wrap'), firstGlyph;
       for (const span of sentence.querySelectorAll('.char-token')) {
         const text = span.textContent || '';
         const hide = leading && /^[ \t\u00a0\u3000]+$/.test(text);
