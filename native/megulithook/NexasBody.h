@@ -15,6 +15,7 @@
 #include "NexasBodySig.h"
 #include "EngineBodyControl.h"
 #include "EngineBodyRows.h"
+#include "BodyStream.h"
 namespace NexasBody {
 struct Text { std::uintptr_t self; unsigned serial; bool whole, said, gone; int missed, dx, dy; LONGLONG updated; std::vector<EngineBody::Glyph> all; EngineBody::Page page; };
 static NexasBodySig::Hit Sig; static bool Found = false, Watching = false;
@@ -136,7 +137,7 @@ static bool FindIn(std::uintptr_t base) {
   } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 static DWORD WINAPI Watch(void *) {
-  for (;;) { EngineBody::Ready("nexas", Found); InterlockedExchange(&Hide, EngineBody::Control() ? 1 : 0); Sleep(250); }
+  for (;; Sleep(100)) { EngineBody::Ready("nexas", Found); const LONG hide = EngineBody::Control(); if (InterlockedExchange(&Hide, hide) != hide && hide) BodyStream::Undrawn("nexas", Sig.draw); }
 }
 // a new bridge installs the hooks again and knows nothing of the page
 static bool Attach(std::uintptr_t base) {
@@ -152,7 +153,7 @@ static bool Attach(std::uintptr_t base) {
   update.text_fun = [](hook_context *context, HookParam *, TextBuffer *, uintptr_t *) { LARGE_INTEGER now, second; QueryPerformanceCounter(&now); QueryPerformanceFrequency(&second); Update(context->ecx, now.QuadPart, second.QuadPart); };
   HookParam end; end.address = Sig.end; end.type = CODEC_UTF8 | USING_STRING | NO_CONTEXT;
   end.text_fun = [](hook_context *context, HookParam *, TextBuffer *, uintptr_t *) { End(context->ecx); };
-  if (!NewHook(end, "NexasBodyEnd") || !NewHook(update, "NexasBodyUpdate") || !NewHook(draw, "NexasBody")) return false;
+  if (!NewHook(end, "NexasBodyEnd") || !NewHook(update, "NexasBodyUpdate") || !NewHook(draw, BodyStream::Name)) return false;
   if (!Watching) { Watching = true; HANDLE t = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr); if (t) CloseHandle(t); }
   return true;
 }
