@@ -58,6 +58,14 @@ static void Signature(const CS2PlaneSnippet &s) {
     Program other = m; unsigned char ret[] = {0x33, 0xc0, 0xc2, 0x18, 0}; other.put(c.second, ret, sizeof ret);
     Check(!CS2PlaneSig::Find(other.image(), k, &none), n + ": message +" + std::to_string(c.first) + " that does something else is not taken");
   }
+  Check(CS2PlaneSig::Find(m.image(), k, &h) && !h.shown, n + ": without its first table the plane is taken, shown or not is not known");
+  for (const auto &t : CS2PlaneTables) if (t.routine == s.routine) {
+    auto index = Bytes(t.hex); Program full = m; full.put(t.index, index.data(), index.size());
+    for (size_t i = 0; i < t.cases.size(); i++) full.word(t.table + 4 * (unsigned)i, t.cases[i]);
+    Check(CS2PlaneSig::Find(full.image(), k, &h) && h.shown == t.shown && h.first == s.first, n + ": the message that shows and hides it");
+    full.put(t.index + 1, &index[t.shown - 3], 1); // two numbers for the same case
+    Check(CS2PlaneSig::Find(full.image(), k, &h) && !h.shown, n + ": two messages like it, neither is taken");
+  }
   Program two = m; two.word(m.vtable + 0x40 - 4, m.vtable - 0x80); // the same locator again
   Check(!CS2PlaneSig::Find(two.image(), k, &none), n + ": two vtables, neither is taken");
 }
@@ -89,7 +97,7 @@ static void Text() {
 
 #ifdef _M_IX86
 // ---- a plane of the first kind, as the engine drives it ----
-enum { First = 0x1b0, Setup = First, AddText = First + 2, Clear = First + 3, ShowAll = First + 5 };
+enum { First = 0x1b0, Setup = First, AddText = First + 2, Clear = First + 3, ShowAll = First + 5, Disp = 0x2c };
 enum Answer { Hides, Silent, Rejects }; // the host: writes blanks, has not taken the stream, does not take the line
 struct Window { uintptr_t *vtable; std::string shown; int all; };
 static Answer Host = Silent; static std::string Heard; static HookParam Hook; static int Heards = 0;
@@ -110,13 +118,14 @@ static int __fastcall Take(Window *w, void *, uintptr_t id, unsigned message, ui
 static int __fastcall Every(Window *, void *, uintptr_t a, uintptr_t b) { return (int)(a + b); }
 static uintptr_t Table[9];
 static int Send(Window &w, unsigned message, const char *text = nullptr) { return Take(&w, nullptr, 7, message, 0, (uintptr_t)text, 0, 0); }
+static int Shows(Window &w, int on) { return Take(&w, nullptr, 7, Disp, 0, on, 1, 0); }
 static int Draws(Window &w) { return ((int(__fastcall *)(Window *, void *, uintptr_t, uintptr_t))w.vtable[2])(&w, nullptr, 2, 3); }
 static bool Logged(const char *what) { for (const auto &l : Logs) if (l == what) return true; return false; }
 static void Fresh() {
   CS2Plane::Arm(0); // a new bridge: Armed was set below, so no thread is started
   CS2Plane::On = 1; CS2Plane::Keep = 0; Host = Silent; Heard.clear(); Heards = 0; Logs.clear(); CS2Plane::Away = false; CS2Plane::Speaker = 0;
   Table[2] = (uintptr_t)Every; Table[7] = (uintptr_t)Take;
-  CS2Plane::Hits[0].vtable = (unsigned)(uintptr_t)Table; CS2Plane::Hits[0].message = (unsigned)(uintptr_t)Take; CS2Plane::Hits[0].update = (unsigned)(uintptr_t)Every; CS2Plane::Hits[0].first = First;
+  CS2Plane::Hits[0].vtable = (unsigned)(uintptr_t)Table; CS2Plane::Hits[0].message = (unsigned)(uintptr_t)Take; CS2Plane::Hits[0].update = (unsigned)(uintptr_t)Every; CS2Plane::Hits[0].first = First; CS2Plane::Hits[0].shown = Disp;
   CS2Plane::Install();
   Hook.address = (uintptr_t)Take; Hook.text_fun = CS2Plane::Message; Hook.embed_fun = CS2Plane::Embed;
 }
@@ -161,6 +170,20 @@ static void Layer() {
     Check(left == LINE1 && Table[2] == (uintptr_t)Every, "MeguLit leaves: the line is the game's again and so is its frame routine"); }
   Send(w, Clear); Send(w, AddText, LINE2); Check(w.shown == LINE2, "nothing is hidden while it leaves");
 
+  Fresh(); Window title = {Table, "", 0}; Scenario(LINE1, true, false); Scenario(LINE2, true, false); Host = Hides;
+  Send(title, Setup); Shows(title, 0); Send(title, AddText, LINE1); Shows(title, 1);
+  Check(Heards == 1 && Heard == LINE1, "a line given before its window opens in the same frame is read");
+  Send(title, Clear); Shows(title, 0); Send(title, AddText, LINE2); Send(title, AddText, "\xff");
+  Check(title.shown == BLANK2 "\xff" && Heards == 1, "a line given while the window is closed (a chapter title) is hidden and not read yet");
+  Sleep(320); Draws(title); Check(Logged("ToMe_DIALOG engine=cs2 visible=0"), "and the reader leaves the title alone");
+  Shows(title, 1); Check(Heards == 2 && Heard == LINE2 && Logged("ToMe_DIALOG engine=cs2 visible=1"), "it is read when the window opens");
+  Shows(title, 1); Check(Heards == 2, "once");
+  Logs.clear(); Shows(title, 0); Sleep(320); Draws(title); Shows(title, 1);
+  Check(Logged("ToMe_DIALOG engine=cs2 visible=0") && Logged("ToMe_DIALOG engine=cs2 visible=1") && Heards == 2, "a window the player closes and opens takes the reader with it");
+  Host = Rejects; Send(title, Clear); Shows(title, 0); Send(title, AddText, LINE1); Shows(title, 1); Draws(title);
+  Check(title.shown == LINE1, "a line refused when its window opens is the game's own at the next frame");
+  BeforeDetach();
+
   Fresh(); Window later = {Table, "", 0};
   Scenario(LINE2, true, false); Host = Hides; Send(later, Setup); Send(later, AddText, LINE1);
   Check(later.shown == LINE1 && !Heards, "a sentence the script has not given is left (a tutorial, the backlog)");
@@ -173,7 +196,7 @@ static void Layer() {
 
 int main() {
   for (const auto &s : CS2PlaneSnippets) Signature(s);
-  Check(CS2PlaneSnippets.size() == 8, "four programs, eight planes");
+  Check(CS2PlaneSnippets.size() == 8 && CS2PlaneTables.size() == 6, "four programs, eight planes; the first table of three of them");
   Text();
 #ifdef _M_IX86
   Layer();

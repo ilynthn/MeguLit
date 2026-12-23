@@ -4,6 +4,8 @@
 // The script runs ahead of the screen: the string EmbedCS2 reads (CatSystem.cpp) is one or two lines before the one that is drawn.
 // The plane gets a line at the moment it goes on screen, so what is read here is always what the player sees, and a line is hidden
 // by handing the plane blanks of the same width. The script's string, the backlog and the saves keep the original.
+// The script can give the next line while the window is still closed (a chapter title waits for a click): it is hidden at once and
+// read when the plane is shown.
 // The plane keeps its text, so the line can be drawn again: the engine's own messages (clear, text, show all) put the original
 // back at the next frame when the hide is switched off or MeguLit goes, and take it away again when it is switched on.
 // Opt-in: nothing is hooked until MeguLit's control file says cs2Plane=1. cs2Keep=1: read, but leave the text on screen.
@@ -98,7 +100,9 @@ struct Plane {
   std::uintptr_t self = 0; int cls = 0; std::vector<Said> said;
   bool dialogue = false;                      // it has shown a line of the script
   bool refused = false;                       // the host does not take the line on it: the game's text stays until it is cleared
-  bool cleared = false; DWORD clearedAt = 0;  // empty since
+  bool cleared = false; DWORD goneAt = 0;     // empty, or off the screen, since
+  bool shown = true;                          // on screen (its "disp"); what was missed before the hook counts as shown
+  bool waiting = false;                       // has a line the player does not see yet: the script fills the window before it opens it
 };
 static CS2PlaneSig::Hit Hits[CS2PlaneSig::Count]; static std::uintptr_t Updates[CS2PlaneSig::Count] = {};
 static std::vector<Plane> Planes; static std::vector<std::string> Script; // the script's last lines, as the engine wrote them
@@ -158,19 +162,26 @@ static void Message(hook_context *c, HookParam *hp, TextBuffer *buffer, uintptr_
   const int k = ClassAt((std::uintptr_t)hp->address);
   if (k < 0) return;
   const auto &cls = Classes[k];
+  const bool shows = Hits[k].shown && (std::uint32_t)c->stack[2] == Hits[k].shown;
   const std::uint32_t kind = (std::uint32_t)c->stack[2] - Hits[k].first;
-  if (kind > 0x10) return;
+  if (!shows && kind > 0x10) return;
   const bool text = kind == CS2PlaneSig::Text || (int)kind == cls.more, clear = (int)kind == cls.clear || kind == CS2PlaneSig::Setup;
-  if (!text && !clear && (int)kind != cls.paragraph) return;
-  const std::uintptr_t self = (std::uintptr_t)c->ecx; std::string raw, page;
+  if (!shows && !text && !clear && (int)kind != cls.paragraph) return;
+  const std::uintptr_t self = (std::uintptr_t)c->ecx, given = (std::uintptr_t)c->stack[TextArgument]; std::string raw, page;
   if (text && !ReadText((std::uintptr_t)c->stack[TextArgument], &raw)) return;
   AcquireSRWLockExclusive(&Lock);
   Plane *p = Of(self);
   if (!p) { if (Planes.size() >= MostPlanes) Planes.erase(Planes.begin()); Planes.emplace_back(); p = &Planes.back(); p->self = self; p->cls = k; }
-  if (clear) {
+  bool speaks = false;
+  if (shows) {
+    const bool on = c->stack[TextArgument] != 0;
+    if (p->shown && !on) p->goneAt = GetTickCount();
+    if (on && !p->shown && p->dialogue && !p->cleared && Owns()) { if (p->waiting) speaks = true; else if (self == Speaker) Told(true); }
+    p->shown = on;
+  } else if (clear) {
     if (kind == CS2PlaneSig::Setup) p->dialogue = false; // a new text object, maybe another window's: the script says again
-    if (!p->said.empty() || !p->cleared) p->clearedAt = GetTickCount();
-    p->said.clear(); p->refused = false; p->cleared = true;
+    if (!p->said.empty() || !p->cleared) p->goneAt = GetTickCount();
+    p->said.clear(); p->refused = p->waiting = false; p->cleared = true;
   } else if (p->said.size() < MostSaid) {
     Said s = {kind, (std::uintptr_t)c->stack[1], (std::uintptr_t)c->stack[3], (std::uintptr_t)c->stack[5], raw, std::string(), false};
     if (text) {
@@ -181,12 +192,13 @@ static void Message(hook_context *c, HookParam *hp, TextBuffer *buffer, uintptr_
     p->said.push_back(s);
     if (s.hidden) c->stack[TextArgument] = (uintptr_t)p->said.back().blank.c_str(); // before any answer: the host cannot answer the line that makes it choose this stream
     // a piece that shows nothing (a mark, a code) does not make the page a new one
-    if (text && p->dialogue && Owns() && !OnlyBlank(Clean(raw, cls.wide), cls.wide)) {
-      page = PageOf(*p); Speaker = self; Told(true);
-      if (!InterlockedExchange(&Spoke, 1)) Msg::Log("CS2_PLANE dialogue on %s", cls.name);
-      Now = c; NowText = (std::uintptr_t)c->stack[TextArgument]; NowSelf = self;
-    }
+    if (text && p->dialogue && Owns() && !OnlyBlank(Clean(raw, cls.wide), cls.wide)) { if (p->shown) speaks = true; else p->waiting = true; }
   } else p->refused = true; // too many pieces to send again: this page stays the game's
+  if (speaks) {
+    page = PageOf(*p); p->waiting = false; Speaker = self; Told(true);
+    if (!InterlockedExchange(&Spoke, 1)) Msg::Log("CS2_PLANE dialogue on %s", cls.name);
+    Now = c; NowText = shows ? 0 : given; NowSelf = self;
+  }
   ReleaseSRWLockExclusive(&Lock);
   if (!page.empty()) buffer->from(page.c_str(), page.size());
 }
@@ -195,7 +207,7 @@ static void Message(hook_context *c, HookParam *hp, TextBuffer *buffer, uintptr_
 static void GiveBack() {
   AcquireSRWLockExclusive(&Lock);
   Plane *p = Of(NowSelf);
-  if (Now && p && !p->said.empty()) { p->refused = true; if (p->said.back().hidden) { p->said.back().hidden = false; Now->stack[TextArgument] = NowText; } }
+  if (Now && p && !p->said.empty()) { p->refused = true; if (NowText && p->said.back().hidden) { p->said.back().hidden = false; Now->stack[TextArgument] = NowText; } }
   Now = nullptr;
   ReleaseSRWLockExclusive(&Lock);
 }
@@ -232,8 +244,8 @@ static void Tick(std::uintptr_t self) {
     const bool hide = !Shows() && !p->refused;
     for (auto &s : p->said) if (!s.text.empty() && s.hidden != hide) { s.hidden = hide; stale = true; }
     if (stale) again = *p;
-    // the line left and no other came: the window is closed, a chapter title, a scene without text
-    if (p->cleared && self == Speaker && Owns() && GetTickCount() - p->clearedAt >= 300) Told(false);
+    // the line left and none came that can be seen: the window is closed, a chapter title, a scene without text
+    if ((p->cleared || !p->shown) && self == Speaker && Owns() && GetTickCount() - p->goneAt >= 300) Told(false);
   }
   ReleaseSRWLockExclusive(&Lock);
   if (stale && !Send(again)) Leave("a plane does not take its own messages again");
