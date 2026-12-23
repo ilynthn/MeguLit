@@ -42,6 +42,23 @@ inline void Ready(const char *engine, bool found) {
   if (!host_connected) { Renew(); return; }
   if (found && !InterlockedExchange(&ReadySaid, 1)) Msg::Log("ToMe_DRAWRUN engine=%s ready", engine);
 }
+// The hide was withdrawn (switched off, the reader closed, MeguLit gone): the page on the screen is the game's again at once. An engine
+// that paints a page once keeps what it left out, and paints it here: `fn` runs on the thread that painted it, when that thread takes
+// its next message. False: the thread did not come by, or takes no messages; ask again
+static void (*volatile Errand)() = nullptr;
+static LRESULT CALLBACK OnMessage(int code, WPARAM w, LPARAM l) {
+  if (code >= 0) if (auto fn = (void (*)())InterlockedExchangePointer((void *volatile *)&Errand, nullptr)) fn();
+  return CallNextHookEx(nullptr, code, w, l);
+}
+static BOOL CALLBACK Wake(HWND window, LPARAM) { PostMessageW(window, WM_NULL, 0, 0); return TRUE; }
+inline bool OnThread(DWORD thread, void (*fn)()) {
+  HHOOK hook = SetWindowsHookExW(WH_GETMESSAGE, OnMessage, nullptr, thread); if (!hook) return false;
+  InterlockedExchangePointer((void *volatile *)&Errand, (void *)fn);
+  EnumThreadWindows(thread, Wake, 0); PostThreadMessageW(thread, WM_NULL, 0, 0);
+  for (int i = 0; i < 100 && Errand; i++) Sleep(10);
+  const bool ran = !InterlockedExchangePointer((void *volatile *)&Errand, nullptr);
+  UnhookWindowsHookEx(hook); return ran;
+}
 // nobody listens (MeguLit was closed, or crashed and left its file behind): nothing is asked for, the game draws its own text
 inline int Mask(std::string *first = nullptr) {
   if (!host_connected) return 0;

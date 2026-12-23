@@ -6,14 +6,23 @@
 #include <cstddef>
 #include <cstring>
 namespace BgiBodySig {
-struct Hit { std::ptrdiff_t draw = -1; int layer = -1; std::uint32_t display = 0; std::ptrdiff_t clear[4] = {-1, -1, -1, -1}; int clears = 0; std::ptrdiff_t call[32] = {}; int calls = 0; }; // call: the typewriters' calls of Draw
-struct Glyph { std::ptrdiff_t draw; std::uint32_t display; std::ptrdiff_t call[2]; };
+struct Hit { std::ptrdiff_t draw = -1; int layer = -1; std::uint32_t display = 0; std::ptrdiff_t update = -1; int plane = 0; std::ptrdiff_t clear[4] = {-1, -1, -1, -1}; int clears = 0; std::ptrdiff_t call[32] = {}; int calls = 0; }; // call: the typewriters' calls of Draw
+struct Glyph { std::ptrdiff_t draw; std::uint32_t display; std::ptrdiff_t call[2]; std::ptrdiff_t update; int plane; };
 inline std::uint32_t U32(const unsigned char *p) { std::uint32_t v; std::memcpy(&v, p, 4); return v; }
 // the function a call at `at` goes to, or -1: a displacement byte can be E8 too, so the target has to begin with a frame
 inline std::ptrdiff_t Called(const unsigned char *b, size_t n, size_t at) {
   if (at + 5 > n || b[at] != 0xe8) return -1;
   std::ptrdiff_t t = (std::ptrdiff_t)at + 5 + (std::int32_t)U32(b + at + 1);
   return t >= 0 && (size_t)t + 3 < n && b[t] == 0x55 && b[t + 1] == 0x8b && b[t + 2] == 0xec ? t : -1;
+}
+// how the typewriter reports the changed rectangle, `j` = its mov eax,[DISPLAY]: mov r,[vtable+PLANE] ; call r ; mov ecx,eax ;
+// mov eax,[DISPLAY] ; push eax ; lea eax,[rect] ; call Update (ret 4)
+inline bool UpdateAt(const unsigned char *b, size_t n, size_t j, Glyph *g) {
+  if (b[j - 7] != 0x8b || (b[j - 6] >> 6) != 1 || (b[j - 5] & 3) || b[j - 4] != 0xff || (b[j - 3] & 0xf8) != 0xd0 || b[j - 2] != 0x8b || b[j - 1] != 0xc8) return false;
+  if (b[j + 6] != 0x8d || b[j + 7] != 0x45 || (g->update = Called(b, n, j + 9)) < 0) return false;
+  g->plane = b[j - 5];
+  for (std::ptrdiff_t i = g->update; i < g->update + 0x20 && (size_t)i + 2 < n; i++) if (b[i] == 0xc2 && b[i + 1] == 4 && !b[i + 2]) return true;
+  return false;
 }
 // the typewriter's two Draw calls, `i` = the 6a 01 6a 40 of the first one
 inline bool GlyphAt(const unsigned char *b, size_t n, size_t i, Glyph *out) {
@@ -27,8 +36,7 @@ inline bool GlyphAt(const unsigned char *b, size_t n, size_t i, Glyph *out) {
     if (b[k] == 0x6a && b[k + 1] == 1) { mode = true; k++; continue; }
     if (!mode || Called(b, n, k) != draw) continue;
     for (size_t j = k + 5; j < k + 0x28; j++) {
-      if (b[j] == 0xa1 && b[j + 5] == 0x50) { *out = {draw, U32(b + j + 1), {(std::ptrdiff_t)at, (std::ptrdiff_t)k}}; return true; }
-      if (b[j] == 0x8b && (b[j + 1] & 0xc7) == 5 && b[j + 6] == (0x50 | (b[j + 1] >> 3 & 7))) { *out = {draw, U32(b + j + 2), {(std::ptrdiff_t)at, (std::ptrdiff_t)k}}; return true; }
+      if (b[j] == 0xa1 && b[j + 5] == 0x50) { *out = {draw, U32(b + j + 1), {(std::ptrdiff_t)at, (std::ptrdiff_t)k}, -1, 0}; return UpdateAt(b, n, j, out); }
     }
     return false;
   }
@@ -55,8 +63,8 @@ inline bool Find(const unsigned char *b, size_t n, Hit *out) {
   Hit h; bool any = false;
   for (size_t i = 0; i + 0xb0 < n; i++) {
     Glyph g; if (b[i] != 0x6a || !GlyphAt(b, n, i, &g)) continue;
-    if (any && (h.draw != g.draw || h.display != g.display)) return false;
-    any = true; h.draw = g.draw; h.display = g.display;
+    if (any && (h.draw != g.draw || h.display != g.display || h.update != g.update || h.plane != g.plane)) return false;
+    any = true; h.draw = g.draw; h.display = g.display; h.update = g.update; h.plane = g.plane;
     for (std::ptrdiff_t c : g.call) if (h.calls < 32) h.call[h.calls++] = c;
   }
   if (!any || (h.layer = LayerOf(b, n, h.draw)) < 0) return false;
