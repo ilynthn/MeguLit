@@ -31,9 +31,11 @@
    '.megulit-choice-layer{position:fixed;inset:0;pointer-events:none;z-index:30;background:none}'+
    '.megulit-choice{position:fixed;pointer-events:none;box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;background:none}'+
    '.megulit-choice-jp{position:relative;white-space:nowrap;line-height:1;color:transparent;text-shadow:none;background:none}'+
-   '.megulit-choice-jp rt{font-size:calc(.5em * var(--mg-choice-ruby-scale,1));font-family:var(--mg-choice-ruby-font,inherit);line-height:1;color:var(--megulit-gal-color,#fffaf2);text-shadow:var(--megulit-gal-shadow,0 0 2px #000,0 0 1px #000)}'+
+   '.megulit-choice-jp rt{font-size:var(--mg-choice-ruby-px,calc(.5em * var(--mg-choice-ruby-scale,1)));font-family:var(--mg-choice-ruby-font,inherit);line-height:1;color:var(--megulit-gal-color,#fffaf2);text-shadow:var(--megulit-gal-shadow,0 0 2px #000,0 0 1px #000)}'+
    /* 2026-11-28 the option's furigana and translation take the offsets from Alt+T 外观 → 选项; the Japanese copy is invisible, so moving it moves only its furigana */
-   '.megulit-choice-jp{translate:var(--mg-choice-ruby-x,0px) var(--mg-choice-ruby-y,0px)}'+
+   '.megulit-choice-jp{translate:var(--mg-choice-ruby-x,0px) calc(var(--mg-choice-ruby-y,0px) + var(--mg-choice-ruby-fit-y,0px))}'+
+   /* rubyRows: no room for a reading between the options' rows */
+   '.megulit-choice-ruby-none .megulit-choice-jp rt{visibility:hidden}'+
    '.megulit-choice-cn{position:absolute;top:calc(100% + .1em);left:50%;transform:translateX(-50%);white-space:nowrap;color:var(--mg-choice-cn-color,var(--megulit-translation-color,#ffe9a8));font-family:var(--mg-choice-cn-font,inherit);translate:var(--mg-choice-cn-x,0px) var(--mg-choice-cn-y,0px);text-shadow:0 0 3px #000,0 0 2px #000,0 0 1px #000;font-size:.8em;line-height:1.2;background:none}'+
    /* options stacked line on line (CLANNAD's text box) leave no room below: the translation follows the option's last glyph on its row */
    '.megulit-choice-side .megulit-choice-cn{top:50%;left:calc(100% + .4em);transform:translateY(-50%)}'+
@@ -76,9 +78,21 @@
     span.innerHTML=rubyHtml(part.text,rubyOn()?part.ruby:[]);node.append(span);
    }
   }
+  /* 2026-12-23 (Tokyo Pandora Gate（东京潘多拉之门）: the question 「どの場所にワープしますか？」 at y 562 went while the options stood at
+     y 378-522, the message window was empty) what the options are judged against is the line as drawn. On the game's own place the
+     reader's window is only the carrier of the line, with room for readings and the translation around it, far larger than the text:
+     there it is the glyphs and the translation's own rows. In the reader's own box it is that box, as before. */
+  function lineRects(win){
+   const whole=win.getBoundingClientRect();
+   if(!d.body.matches('.megulit-placed,.megulit-anchored'))return [whole];
+   const out=[...win.querySelectorAll('.sentence-text .char-token')].map(n=>n.getBoundingClientRect());
+   for(const cn of win.querySelectorAll('.megulit-cn-output')){const range=d.createRange();range.selectNodeContents(cn);out.push(...range.getClientRects());}
+   const drawn=out.filter(r=>r.width>0&&r.height>0);
+   return drawn.length?drawn:[whole];
+  }
   function coverLine(boxes){
-   const win=d.querySelector('.sentence-window:not(.megulit-island-page)'),r=win?.getBoundingClientRect();
-   const overlap=r&&r.width>0&&boxes.some(q=>q.x<r.right&&q.x+q.width>r.left&&q.y<r.bottom&&q.y+q.height>r.top);
+   const win=d.querySelector('.sentence-window:not(.megulit-island-page)'),rects=win?lineRects(win):[];
+   const overlap=rects.some(r=>r.width>0&&boxes.some(q=>q.x<r.right&&q.x+q.width>r.left&&q.y<r.bottom&&q.y+q.height>r.top));
    d.body.classList.toggle('megulit-choice-covers-line',!!overlap);
   }
   // The choice scale is relative to the game's caption, not the dialogue font.
@@ -215,6 +229,8 @@
     w.__megulitHitRegionsRefresh?.();return;
    }
    if(nodes[0]?.matches('.megulit-choice-summary')){layer.replaceChildren();nodes.length=0;}
+   /* rubyRows' size is set again below: the options are measured at the size the settings give */
+   layer.style.removeProperty('--mg-choice-ruby-px');layer.classList.remove('megulit-choice-ruby-none');
    /* one text size for every option, from the lowest row (OCR boxes differ by a few pixels; CLANNAD drew one option larger) */const low=Math.min(...current.items.map(it=>mapBox(it,current.sw,current.sh,info,dpr).height));
    coverLine(current.items.map(it=>mapBox(it,current.sw,current.sh,info,dpr)));
    current.items.forEach((item,i)=>{
@@ -243,6 +259,7 @@
     }
    });
    ownRows(info,dpr,p);
+   rubyRows(info,dpr,p);
    for(const extra of nodes.slice(current.items.length))extra.remove();
    w.__megulitHitRegionsRefresh?.();
   }
@@ -251,6 +268,29 @@
      after it on its row. When no option's box holds its translation, all of them go beside the options' column, each on its own row, on
      the side of the game with more room, inside the game. Guessed from the glyphs alone, the first option's translation was shrunk to
      11 px between the rows and the last one fell under the game's choice window. The size stays the player's: 译文自动缩小 off keeps it. */
+  /* 2026-12-23 (Tokyo Pandora Gate（东京潘多拉之门）: four options of 32 px glyphs on 36 px rows, drawn in place at the game's size; a
+     reading of half that size was printed over the option above and over its own glyphs, 「に」 showed under the first option) options
+     that come with their own rows are drawn on the game's glyph places, so a reading takes the room the game left: from the ink of the
+     option above to the ink of its own glyphs (a glyph's box has a little room over and under its ink), at one size for the whole
+     list; under 6 px no option gets one. draw.placedRubyFit, as for the rows of a line (gal.js). */
+  function rubyRows(info,dpr,p){
+   const nodes=[...layer.children].slice(0,current.items.length),jps=nodes.map(n=>n.querySelector('.megulit-choice-jp'));
+   for(const jp of jps)jp?.style.removeProperty('--mg-choice-ruby-fit-y');
+   if(w.MeguLitProfile?.get?.('draw.placedRubyFit',false)!==true||!current.items.every(i=>Array.isArray(i.row)))return;
+   const boxes=current.items.map(it=>mapBox(it,current.sw,current.sh,info,dpr)),own=num(p.choiceRubyY,0);
+   let size=Infinity;
+   const bands=jps.map((jp,i)=>{const rts=jp?[...jp.querySelectorAll('rt')]:[];if(!rts.length)return null;
+    const box=boxes[i],ink=box.height*.06,low=box.y+ink;
+    let above=-Infinity;boxes.forEach((q,j)=>{if(j!==i&&q.y+q.height<=box.y+box.height/2&&q.x<box.x+box.width&&q.x+q.width>box.x)above=Math.max(above,q.y+q.height-ink);});
+    size=Math.min(size,...rts.map(rt=>parseFloat(getComputedStyle(rt).fontSize)||Infinity),low-above-1);
+    return {jp,rts,low};});
+   if(!bands.some(Boolean))return;
+   if(size<6){layer.classList.add('megulit-choice-ruby-none');return;}
+   layer.style.setProperty('--mg-choice-ruby-px',size+'px');
+   /* a reading's row box is taller than its font: the font's own box is in the middle of it */
+   for(const band of bands)if(band){const bottom=Math.max(...band.rts.map(rt=>{const r=rt.getBoundingClientRect();return (r.top+r.bottom+size)/2;}))-own;
+    if(bottom>band.low)band.jp.style.setProperty('--mg-choice-ruby-fit-y',(band.low-bottom)+'px');}
+  }
   function ownRows(info,dpr,p){
    const nodes=[...layer.children].slice(0,current.items.length);
    if(!nodes.length||!current.items.every(i=>Array.isArray(i.row)))return;

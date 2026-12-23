@@ -44,12 +44,36 @@ const RPGM_SCRIPT=String.raw`(function(){
  var paintKeys=['fontFace','fontSize','fontBold','fontItalic','textColor','outlineColor','outlineWidth','paintOpacity'];
  function paint(b){return paintKeys.map(function(k){return b[k];});}
  function setPaint(b,p){paintKeys.forEach(function(k,i){b[k]=p[i];});}
- function restore(c){if(!c||!c.ink.length){if(c)c.hidden=false;return;}
+ function restore(c){if(!c||!c.ink.length){if(c){c.hidden=false;c.full=null;}return;}
   if(c.w.contents!==c.bmp)throw Error('RPGM_RESTORE_BITMAP_CHANGED');
-  var b=c.bmp,p=paint(b),ctx=b._context||b.context,alpha=ctx&&ctx.globalAlpha;try{while(c.ink.length){var q=c.ink[0];setPaint(b,q.paint);if(ctx&&typeof q.alpha==='number')ctx.globalAlpha=q.alpha;OD.apply(b,q.args);c.ink.shift();}}finally{setPaint(b,p);if(ctx&&typeof alpha==='number')ctx.globalAlpha=alpha;}
+  var b=c.bmp,p=paint(b),ctx=b._context||b.context,alpha=ctx&&ctx.globalAlpha,full=c.full;c.full=null;
+  if(full&&c.ink.length>=full.n&&put(b,full.canvas)){c.ink.splice(0,full.n);if(S.clearRect)S.clearRect.call(b,0,0,0,0);/* its texture is sent again */}
+  try{while(c.ink.length){var q=c.ink[0];setPaint(b,q.paint);if(ctx&&typeof q.alpha==='number')ctx.globalAlpha=q.alpha;OD.apply(b,q.args);c.ink.shift();}}finally{setPaint(b,p);if(ctx&&typeof alpha==='number')ctx.globalAlpha=alpha;}
   c.inkBytes=0;c.hidden=false;
  }
  function visible(c,reason){restore(c);if(reason)send({status:reason});}
+ /* cfg.rehide (hide.webRehide, 2026-12-23: Alt+H off and on again left the sentence on the page as the game's own text, under
+    MeguLit's): a page that is shown keeps its picture without the glyphs. It is taken when the original is shown (the glyphs are
+    still withheld then) or before the first glyph of a page that starts while the original is shown; face and icon blits made
+    after that go on it too, and every glyph run drawn meanwhile is noted. Hiding again puts that picture back and holds the runs as
+    withheld ink. The page as it stood is kept as well (c.full): showing the original once more puts those pixels back, since the
+    game drew its glyphs and icons in an order a replay of the glyphs alone does not repeat (an icon drawn after a glyph covers the
+    glyph's outline), and replays only what was withheld after that. Anything else drawn on the page in between (a
+    fill, a partial clear) cannot be told from the glyphs: the picture is dropped and the page stays the game's, as before. */
+ function canvasOf(b){return b&&(b._canvas||b.canvas);}
+ function ctxOf(b){return b&&(b._context||b.context);}
+ function picture(c){if(!S.cfg.rehide||!c||c.pic||c.w.contents!==c.bmp)return;var cv=canvasOf(c.bmp);if(!cv||!(cv.width>0&&cv.height>0))return;
+  /* a canvas of the bitmap's own kind: drawn from another kind, the bitmap's later text came out with other edges */
+  var k=copyOf(c.bmp);c.pic={canvas:k.canvas,ctx:k.ctx,runs:c.ink.slice(),bytes:c.inkBytes};}
+ function copyOf(b){var cv=canvasOf(b),own=ctxOf(b),at=own&&typeof own.getContextAttributes==='function'?own.getContextAttributes():null;
+  var k=document.createElement('canvas');k.width=cv.width;k.height=cv.height;var kx=at&&at.willReadFrequently?k.getContext('2d',{willReadFrequently:true}):k.getContext('2d');kx.drawImage(cv,0,0);return {canvas:k,ctx:kx};}
+ function put(b,from){var cv=canvasOf(b),cx=ctxOf(b);if(!cv||!cx||cv.width!==from.width||cv.height!==from.height||typeof cx.drawImage!=='function')return false;
+  cx.save();try{if(typeof cx.setTransform==='function')cx.setTransform(1,0,0,1,0,0);cx.globalAlpha=1;cx.globalCompositeOperation='copy';cx.drawImage(from,0,0);}finally{cx.restore();}return true;}
+ function noted(c,b,args){var p=c.pic,n=String(args[0]===undefined?'':args[0]).length,cx=ctxOf(b);if(p.runs.length>=4000||p.bytes+n>16000){c.pic=null;return;}p.runs.push({args:Array.prototype.slice.call(args),paint:paint(b),alpha:cx?cx.globalAlpha:undefined});p.bytes+=n;}
+ function rehide(c){if(!c||!c.pic||c.hidden||!S.cfg.roles||!S.cfg.rehide)return;var p=c.pic,cv=canvasOf(c.bmp),cx=ctxOf(c.bmp);c.pic=null;
+  if(c.w.contents!==c.bmp||!cv||!cx||cv.width!==p.canvas.width||cv.height!==p.canvas.height||typeof cx.drawImage!=='function')return;
+  var full=copyOf(c.bmp);if(!put(c.bmp,p.canvas))return;
+  c.full={canvas:full.canvas,ctx:full.ctx,n:p.runs.length};c.ink=p.runs;c.inkBytes=p.bytes;c.hidden=true;if(S.clearRect)S.clearRect.call(c.bmp,0,0,0,0);/* the bitmap's own way to say it changed: its texture is sent again */}
  function drawOriginal(b,args){var c=S.cur;
   if(!c||b!==c.bmp||b!==c.w.contents||!c.hidden||!S.hide||!S.cfg.roles)return OD.apply(b,args);
   if(c.sent){visible(c,'RPGM_HIDE_PAGE_REDRAW');return OD.apply(b,args);}
@@ -85,9 +109,13 @@ const RPGM_SCRIPT=String.raw`(function(){
   if(!required.every(function(f){return typeof f==='function';}))return false;
   S.patched=true;var WM=Window_Message.prototype,WB=Window_Base.prototype;
   OD=Bitmap.prototype.drawText;
-  var oClear=Bitmap.prototype.clear;if(oClear)Bitmap.prototype.clear=function(){var r=oClear.apply(this,arguments),c=S.cur;if(c&&c.bmp===this){c.ink=[];c.inkBytes=0;c.hidden=false;}if(this.__mgOwner)cut(this);return r;};
-  var oCR=Bitmap.prototype.clearRect;if(oCR)Bitmap.prototype.clearRect=function(x,y,w,h){if(S.cur&&S.cur.bmp===this)restore(S.cur);if(this.__mgOwner)cut(this,x,y,w,h);return oCR.apply(this,arguments);};
-  Bitmap.prototype.drawText=function(text,x,y,maxWidth,lineHeight,align){var o=S.owner,r=active()&&o&&o.contents===this&&uiRoot(o)?uiDraw(this,arguments,o):drawOriginal(this,arguments),self=this,c=S.cur;try{if(text!==undefined&&active()&&c&&c.w&&self===c.w.contents){
+  var oClear=Bitmap.prototype.clear;if(oClear)Bitmap.prototype.clear=function(){var r=oClear.apply(this,arguments),c=S.cur;if(c&&c.bmp===this){c.ink=[];c.inkBytes=0;c.hidden=false;c.pic=null;c.full=null;c.glyphs=false;}if(this.__mgOwner)cut(this);return r;};
+  var oCR=Bitmap.prototype.clearRect;S.clearRect=oCR;if(oCR)Bitmap.prototype.clearRect=function(x,y,w,h){if(S.cur&&S.cur.bmp===this){restore(S.cur);S.cur.pic=null;}if(this.__mgOwner)cut(this,x,y,w,h);return oCR.apply(this,arguments);};
+  var oBlt=Bitmap.prototype.blt;if(typeof oBlt==='function')Bitmap.prototype.blt=function(source,sx,sy,sw,sh,dx,dy,dw,dh){var r=oBlt.apply(this,arguments),c=S.cur;
+   if(c&&c.bmp===this)['pic','full'].forEach(function(k){if(!c[k])return;try{var p=c[k].ctx;p.globalCompositeOperation='source-over';p.drawImage(source._canvas||source._image||source.canvas,sx,sy,sw,sh,dx,dy,dw||sw,dh||sh);}catch(e){c[k]=null;}});return r;};
+  ['fillRect','fillAll','strokeRect','gradientFillRect','drawCircle','bltImage','adjustTone','rotateHue','blur'].forEach(function(name){var o=Bitmap.prototype[name];if(typeof o==='function')Bitmap.prototype[name]=function(){var c=S.cur;if(c&&c.bmp===this){c.pic=null;c.full=null;}return o.apply(this,arguments);};});
+  Bitmap.prototype.drawText=function(text,x,y,maxWidth,lineHeight,align){var c0=S.cur;if(c0&&c0.bmp===this&&this===c0.w.contents){if(S.cfg.rehide&&active()&&!c0.hidden&&!c0.glyphs)picture(c0);c0.glyphs=true;if(c0.pic&&!c0.hidden)noted(c0,this,arguments);}
+   var o=S.owner,r=active()&&o&&o.contents===this&&uiRoot(o)?uiDraw(this,arguments,o):drawOriginal(this,arguments),self=this,c=S.cur;try{if(text!==undefined&&active()&&c&&c.w&&self===c.w.contents){
    if(!c.sent)track(self,String(text),x,y,maxWidth,lineHeight,align);
   }}catch(e){visible(c,'RPGM_HIDE_TRACK_FAILED');}return r;};
   /* which window is drawing: names and choices keep a ledger of their runs (uiDraw) */
@@ -151,10 +179,11 @@ const RPGM_SCRIPT=String.raw`(function(){
  function uiRestore(){S.uiWins.forEach(function(w){var u=uiRoot(w);if(!u||!uiHiding(u.role))restoreRuns(w);});}
  function liveRuns(w){return (w.__mgRuns||[]).filter(function(run){return run.bmp===w.contents;});}
  /* one item: the glyphs of some runs ([[window, runs], ...]) in drawing order; a new row where the glyphs step down */
- function uiItem(parts,box,sel){var text='',rects=[],lastY=null,hidden=false,n=0;
+ /* em: the font size of the item's glyphs on the screen (a glyph's box is as tall as its font), said with the record when cfg.uiSize */
+ function uiItem(parts,box,sel){var text='',rects=[],lastY=null,hidden=false,n=0,em=0;
   parts.forEach(function(part){part[1].forEach(function(run){n++;hidden=n===1?!run.shown&&!!run.q:hidden&&!run.shown&&!!run.q;
-   run.glyphs.forEach(function(g){if(lastY!==null&&Math.abs(g.r[1]-lastY)>g.r[3]/2)text+='\n';lastY=g.r[1];text+=g.ch;rects.push(rectOut(part[0],g.r[0],g.r[1],g.r[2],g.r[3]));});});});
-  return {text:text,rects:rects,box:box||(rects.length?boxOf(rects.map(function(r){return {r:r};})):[0,0,0,0]),sel:sel===true,hidden:hidden};}
+   run.glyphs.forEach(function(g){if(lastY!==null&&Math.abs(g.r[1]-lastY)>g.r[3]/2)text+='\n';lastY=g.r[1];text+=g.ch;var q=rectOut(part[0],g.r[0],g.r[1],g.r[2],g.r[3]);if(q[3]>em)em=q[3];rects.push(q);});});});
+  return {em:em,text:text,rects:rects,box:box||(rects.length?boxOf(rects.map(function(r){return {r:r};})):[0,0,0,0]),sel:sel===true,hidden:hidden};}
  /* item windows a plugin adds to the choice list (TKM_ChoiceList draws each option in one, the list's own contents transparent) */
  function uiSubs(w){return (w.children||[]).filter(function(c){return window.Window_Base&&c instanceof Window_Base&&c!==w&&c.visible!==false&&c.openness!==0&&c.contentsOpacity!==0&&liveRuns(c).length;});}
  function logItems(w){
@@ -202,19 +231,19 @@ const RPGM_SCRIPT=String.raw`(function(){
  function collect(node,d,out){if(!node||d>8||node.visible===false||!rendered(node)||node.alpha===0)return;var ch=node.children||[];for(var i=0;i<ch.length;i++){var c=ch[i];if(window.Window_Base&&c instanceof Window_Base){if(c!==S.msg&&c.visible&&rendered(c)&&c.alpha!==0&&(c.contentsOpacity!==0||uiSubs(c).length)&&(typeof c.isOpen!=='function'||c.isOpen()))out.push(c);}else collect(c,d+1,out);}}
  function clearUi(){var s=scr();for(var k in S.wins){send({ui:true,line:++S.ui,hidden:false,sw:s[0],sh:s[1],role:S.wins[k].role,id:'W'+k+':',box:[0,0,0,0],rects:[],text:''});delete S.wins[k];}}
  function scanWindow(w,seen,s){var snap=uiItems(w)||(!S.cfg.uiOnly&&itemsOf(w));if(!snap||!snap.items.length||S.cfg.windows===false&&['choice','name','log'].indexOf(snap.role)<0)return;var id=w.__mgId||(w.__mgId=++S.seq);seen[id]=1;
-  var sig=JSON.stringify([snap.role,s,snap.items.map(function(it){return [it.text,it.box.map(Math.round),it.sel,it.hidden===true,(it.rects||[]).map(function(r){return r.map(Math.round);})];})]);if(S.wins[id]&&S.wins[id].sig===sig)return;S.wins[id]={sig:sig,role:snap.role};var line=++S.ui;
-  snap.items.forEach(function(it,j){send({ui:true,line:line,hidden:it.hidden===true,sw:s[0],sh:s[1],role:snap.role,id:'W'+id+':'+j,box:it.box,rects:it.rects||[],text:it.text,sel:it.sel===true});});}
+  var sig=JSON.stringify([snap.role,s,S.cfg.uiSize,snap.items.map(function(it){return [it.text,it.box.map(Math.round),it.sel,it.hidden===true,(it.rects||[]).map(function(r){return r.map(Math.round);})];})]);if(S.wins[id]&&S.wins[id].sig===sig)return;S.wins[id]={sig:sig,role:snap.role};var line=++S.ui;
+  snap.items.forEach(function(it,j){var o={ui:true,line:line,hidden:it.hidden===true,sw:s[0],sh:s[1],role:snap.role,id:'W'+id+':'+j,box:it.box,rects:it.rects||[],text:it.text,sel:it.sel===true};if(S.cfg.uiSize&&it.em>0)o.em=it.em;send(o);});}
  function scan(){
   if(!S.cfg.roles||!window.SceneManager)return;var list=[],seen={},s=scr();collect(SceneManager._scene,0,list);
   list.forEach(function(w){observe(function(){scanWindow(w,seen,s);});});
   for(var k in S.wins)if(!seen[k]){send({ui:true,line:++S.ui,hidden:false,sw:s[0],sh:s[1],role:S.wins[k].role,id:'W'+k+':',box:[0,0,0,0],rects:[],text:''});delete S.wins[k];}
  }
  window.__megulitRpgm={
-  config:function(c){c=c||{};var next={roles:c.roles===true,uiHide:c.uiHide===true,names:c.names===true,rpgmLog:c.rpgmLog===true,uiOnly:c.uiOnly===true,windows:c.windows!==false};
+  config:function(c){c=c||{};var next={roles:c.roles===true,uiHide:c.uiHide===true,names:c.names===true,rpgmLog:c.rpgmLog===true,uiOnly:c.uiOnly===true,windows:c.windows!==false,rehide:c.rehide===true,uiSize:c.uiSize===true};
    if(!next.roles||next.uiOnly&&messageActive()){restore(S.cur);observe(function(){clearUi();clearLine();S.cur=null;S.msg=null;if(t){clearInterval(t);t=0;}});}
    var redraw=next.roles&&['uiHide','names','rpgmLog'].some(function(k){return next[k]&&!(S.cfg.roles&&S.cfg[k]);});
    S.cfg=next;observe(uiRestore);if(active())startInstaller();if(redraw&&S.patched)observe(uiRedraw);return S.cfg;},
-  hide:function(on){on=on===true;var was=S.hide;if(!on){restore(S.cur);S.hide=false;uiRestore();}S.hide=on;if(on&&!was&&S.patched)observe(uiRedraw);if(S.cur&&S.cur.sent)publish(S.cur);return {requested:on,hidden:!!(S.cur&&S.cur.hidden&&S.cur.ink.length)};},
+  hide:function(on){on=on===true;var was=S.hide;if(!on){if(S.cur&&S.cur.hidden&&S.cur.ink.length)observe(function(){picture(S.cur);});restore(S.cur);S.hide=false;uiRestore();}S.hide=on;if(on&&!was)observe(function(){rehide(S.cur);});if(on&&!was&&S.patched)observe(uiRedraw);if(S.cur&&S.cur.sent)publish(S.cur);return {requested:on,hidden:!!(S.cur&&S.cur.hidden&&S.cur.ink.length)};},
   state:function(){return {patched:S.patched,line:S.line,ui:S.ui,cfg:S.cfg};}
  };
  var tries=0,t=0;
