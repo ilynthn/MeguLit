@@ -23,6 +23,35 @@ test('an uncalibrated game built on the KEMCO message component gets the compone
  }finally{fs.rmSync(g.dir,{recursive:true,force:true});}
 });
 
+/* a 32-bit Unity 2018 Mono player next to the Unity text pack, as validation/text-paths.test.cjs builds them */
+function player(root,names){
+ const dir=path.join(root,'game'),data=path.join(dir,'Game_Data'),exe=path.join(dir,'Game.exe'),b=Buffer.alloc(512);
+ fs.mkdirSync(path.join(data,'Managed'),{recursive:true});fs.mkdirSync(path.join(dir,'MonoBleedingEdge'));
+ b.write('MZ');b.writeUInt32LE(0x80,0x3c);b.write('PE\0\0',0x80,'latin1');b.writeUInt16LE(0x14c,0x84);fs.writeFileSync(exe,b);
+ fs.writeFileSync(path.join(dir,'UnityPlayer.dll'),'up');
+ fs.writeFileSync(path.join(data,'Managed','Assembly-CSharp.dll'),Buffer.concat([Buffer.from('MZ\0#Strings\0'),...names.map(n=>Buffer.from(n+'\0'))]));
+ const header=Buffer.alloc(128);header.writeUInt32BE(108,0);header.writeUInt32BE(128,4);header.writeUInt32BE(15,8);header.writeUInt32BE(128,12);header.write('2018.3.10f1',20,'ascii');
+ fs.writeFileSync(path.join(data,'mainData'),header);
+ const pack=path.join(root,'runtime','unity-text');
+ for(const a of ['x86','x64']){fs.mkdirSync(path.join(pack,a,'BepInEx','core'),{recursive:true});fs.writeFileSync(path.join(pack,a,'winhttp.dll'),'doorstop '+a);fs.writeFileSync(path.join(pack,a,'doorstop_config.ini'),'[General]\nenabled = true\n');fs.writeFileSync(path.join(pack,a,'BepInEx','core','BepInEx.dll'),'b');}
+ fs.writeFileSync(path.join(pack,'MeguLitUnityText.dll'),'plugin');
+ return exe;
+}
+const unjunction=d=>{if(!fs.existsSync(d))return;for(const s of fs.readdirSync(d)){const p=path.join(d,s);for(const n of fs.readdirSync(p)){const q=path.join(p,n);if(fs.lstatSync(q).isSymbolicLink())fs.rmdirSync(q);}}};
+
+test('learning mode starts a KEMCO game with the Unity text plugin without the owner switch; other Mono games launch as before',async()=>{
+ const {prepare}=require('../core/text-paths-launch.cjs');
+ for(const [names,expected] of [[KEMCO,'unity'],[KEMCO.filter(n=>n!=='waitArray'),null]]){
+  const root=fs.mkdtempSync(path.join(process.env.MEGULIT_TEST_TMP||os.tmpdir(),'megulit-kemco-launch-')),shadowRoot=path.join(root,'shadow');
+  let prepared;
+  try{
+   prepared=await prepare({root,exe:player(root,names),profile:{engine:'unity'},shadowRoot,enabled:false});
+   assert.equal(prepared?.path??null,expected,expected?'the component is hidden and drawn from the first line':'an ordinary Mono game keeps the ordinary launch');
+   if(prepared)assert.ok(fs.existsSync(path.join(prepared.cwd,'BepInEx','plugins','MeguLit','MeguLitUnityText.dll')),'the game loads the plugin from its shadow');
+  }finally{await prepared?.session.stop();unjunction(shadowRoot);fs.rmSync(root,{recursive:true,force:true});}
+ }
+});
+
 test('other Unity games, and a KEMCO game somebody calibrated, keep the switch off',()=>{
  const other=game(KEMCO.filter(n=>n!=='waitArray')),g=game(KEMCO);
  try{

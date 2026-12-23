@@ -28,13 +28,17 @@ async function prepare({root,exe,profile={},original=null,gameId=null,title='',e
   const a=await require('./artemis-session.cjs').prepare({root,exe,ownerTestGrant,shadowRoot,steamAppId:require('./steam-owned.cjs').launchAppid(exe,profile)||null,canary,trace});if(a)return a;
  }}
  const O=require('./owner-tests.cjs'),Profiles=require('./profiles/index.cjs'),unity=U.unityGame(exe),pack=unityPack(root);
- const legacyDialogue=!!pack&&unity==='mono'&&U.legacyDialogue(exe)&&Profiles.get(Profiles.profileFor({engine:'unity',exe,title,folder:path.dirname(exe)}),'hide.legacyUnityDialogue',false)===true;
+ const unityProfile=!!pack&&unity==='mono'?Profiles.profileFor({engine:'unity',exe,title,folder:path.dirname(exe)}):null;
+ const legacyDialogue=!!unityProfile&&U.legacyDialogue(exe)&&Profiles.get(unityProfile,'hide.legacyUnityDialogue',false)===true;
+ /* KEMCO's message component (core/profiles/engines/kemco.cjs): its uncalibrated layer turns draw.kemcoSprites on, and that alone
+    opens the Unity path, so a game added to the library hides and draws from its first line without the owner switch */
+ const kemcoComponent=!!unityProfile&&Profiles.get(unityProfile,'draw.kemcoSprites',false)===true;
  const privateSource=unity==='il2cpp'&&O.allowed(ownerTestGrant,{exe,engine:'unity',capability:'diagnostic-input'}),privateRgss=Profiles.engineId(profile.engine)==='rgss'&&O.allowed(ownerTestGrant,{exe,engine:'rgss',capability:'roles'});
  /* source.textPath (core/profiles/defaults.cjs): a web engine whose page is the line takes the web path without the owner switch.
     The profile is the one the game will run with (services/self-check-live.cjs launchProfile: the reader's input, the exe's hash and
     the diffs this PC holds for it), so a game calibrated by its exe starts as it did before this layer */
  const pageLine=!enabled&&!!W.chromiumShell(exe)&&Profiles.get(await require('../services/self-check-live.cjs').launchProfile(root,exe,{original:original||{library:profile},title,gameId}),'source.textPath',false)===true;
- if(!enabled&&!privateSource&&!privateRgss&&!legacyDialogue&&!pageLine)return null;
+ if(!enabled&&!privateSource&&!privateRgss&&!legacyDialogue&&!kemcoComponent&&!pageLine)return null;
  const canary=new Canary(root,exe);const off=canary.settle();if(Object.keys(off||{}).length)trace('text-paths-canary',{off:Object.keys(off)});
  const steam=require('./steam-owned.cjs').launchAppid(exe,profile)||null; /* E-SteamOwned */
  const steamEnv=steam?{SteamAppId:steam,SteamGameId:steam,SteamOverlayGameId:steam}:{};
