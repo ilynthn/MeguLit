@@ -154,7 +154,7 @@ public class GalWindowBridge {
     static void UninstallShowWatch(){if(ShowEventHook!=IntPtr.Zero)UnhookShowEvent(ShowEventHook);ShowEventHook=IntPtr.Zero;}
     static DateTime NextAutoBind=DateTime.MinValue;
     static DateTime LastModeToggle=DateTime.MinValue;
-    static DateTime LastCoverToggle=DateTime.MinValue;
+    static uint LastCoverToggle;static bool CoverToggled;
     static GameTextMask TextMask;
     static PageLocator PageLocate; // E306: OCR sentence positions for engines without their own
     static GameWaitMarker WaitMarker;
@@ -677,16 +677,18 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         string key=String.Join(",",taken);if(key==LastTaken)return;LastTaken=key;Emit(new{type="hotkeyTaken",taken=taken});}
     static bool GameKeyInFront(){IntPtr front=GetForegroundWindow();return TranslationMode&&Target!=IntPtr.Zero&&front!=IntPtr.Zero&&(GetAncestor(front,3)==GetAncestor(Target,3)||Overlay!=IntPtr.Zero&&GetAncestor(front,3)==GetAncestor(Overlay,3));}
     /* one place for what a key does, whether it came as WM_HOTKEY or from a mouse button (BridgeHotkeys) */
-    static void HotkeyAction(ulong id){if(id==0x545){Emit(new{type="followHotkey"});}else if(id==0x544){Emit(new{type="backlogHotkey"});}else if(id==0x543){BindHotkey();}else if(id==0x542){ToggleCover();}else if(id==0x541){Emit(new{type="hotkey"});}}
+    static void HotkeyAction(ulong id,uint pressed){if(id==0x545){Emit(new{type="followHotkey"});}else if(id==0x544){Emit(new{type="backlogHotkey"});}else if(id==0x543){BindHotkey();}else if(id==0x542){ToggleCover(pressed);}else if(id==0x541){Emit(new{type="hotkey"});}}
     static volatile bool HotkeysDirty;
     /* the keys as wanted now; tells the service when menu / cover / bind became held or lost (E476 "Alt+T is taken") */
     static void HotkeysApplied(bool noHotkeys,ref bool hotkey,ref bool coverHotkey,ref bool modeHotkey){BridgeHotkeys.ApplyGlobal(noHotkeys);bool h=!noHotkeys&&BridgeHotkeys.SlotOk(0),c=!noHotkeys&&BridgeHotkeys.SlotOk(1),m=!noHotkeys&&BridgeHotkeys.SlotOk(2);
         if(h==hotkey&&c==coverHotkey&&m==modeHotkey)return;hotkey=h;coverHotkey=c;modeHotkey=m;Emit(new{type="hotkeyState",hotkey=h,coverHotkey=c,modeHotkey=m});}
     /* a mouse key works only while the bound game, or MeguLit's own layer over it, is the window in front (called on the hook thread) */
     static bool MouseKeysInFront(){IntPtr front=GetForegroundWindow();if(front==IntPtr.Zero)return false;front=GetAncestor(front,3);IntPtr t=Target,o=Overlay;return t!=IntPtr.Zero&&(front==GetAncestor(t,3)||o!=IntPtr.Zero&&front==GetAncestor(o,3));}
-    static void ToggleCover(){
-        if((DateTime.UtcNow-LastCoverToggle).TotalMilliseconds<180)return;
-        LastCoverToggle=DateTime.UtcNow;CoverEnabled=!CoverEnabled;
+    /* pressed: when the key went down (Msg.time, GetTickCount). 2026-12-24 (a slow machine: Alt+H off and, 1.7 s later, on again; both waited in
+       the queue and were handled together, so the second counted as a bounce of the first and the layer stayed hidden). */
+    static void ToggleCover(uint pressed){
+        if(CoverToggled&&unchecked(pressed-LastCoverToggle)<180)return;
+        LastCoverToggle=pressed;CoverToggled=true;CoverEnabled=!CoverEnabled;
         if(!CoverEnabled)LookupOpen=false;
         Emit(new{type="cover",coverEnabled=CoverEnabled,message=CoverEnabled?"MeguLit 覆盖已显示；Alt+H 可隐藏":"MeguLit 覆盖已隐藏；Alt+H 可恢复"});
     }
@@ -812,7 +814,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             CoverText.Quick=Bool(d,"on")&&Bool(d,"inplace");
             if(Bool(d,"on"))CoverText.Wake(DateTime.UtcNow);else if(CoverText.Off())Emit(new{type="dialogCover",visible=true,reason="cover off"});}
         else if(type=="source"){if(TextMask!=null)TextMask.SetSource(Str(d,"text"));if(WaitMarker!=null)WaitMarker.SetSource(Str(d,"text"));}
-        else if(type=="toggleCover")ToggleCover();
+        else if(type=="toggleCover")ToggleCover(unchecked((uint)Environment.TickCount));
         else if(type=="toggleMode")PageToggleMode();
         else if(type=="enterGame")EnterGamePending=!Bool(d,"cancel");
         /* the reader window is there (OverlayLater): it becomes the hosted overlay, and a game waiting for it binds on the next tick */
@@ -1339,6 +1341,8 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
                 if(!IsWindowVisible(Overlay))failure="a reader window hidden from outside stayed hidden";
                 Overlay=IntPtr.Zero;HasLastRect=false;
             }
+            {bool cover=CoverEnabled;ToggleCover(5000);ToggleCover(6700);if(CoverEnabled!=cover)failure="Alt+H pressed again while the first press waited in the queue was dropped";
+                ToggleCover(9000);ToggleCover(9100);if(CoverEnabled==cover)failure="one bouncing Alt+H toggled the layer twice";}
             Emit(new{type="layer-policy-selftest",passed=failure=="",failure=failure});return failure==""?0:1;}
         if(args.Length>0&&args[0]=="--host-frame-self-test"){
             int original=0x16cf0000,hosted=HostedStyle(original);
@@ -1431,7 +1435,7 @@ if(args.Length==2&&args[0]=="--art-scan-file"){Console.OutputEncoding=Encoding.U
         Emit(new{type="ready",hotkey=hotkey,coverHotkey=coverHotkey,modeHotkey=modeHotkey,coverEnabled=true,interfaceMode="normal"});
         DateTime nextHotkeyTry=DateTime.UtcNow.AddSeconds(2);
         var input=new Thread(delegate(){string line;while((line=Console.ReadLine())!=null){try{var command=Json.Deserialize<Dictionary<string,object>>(line);if(Str(command,"type")=="glass"){GlassCommand(command);continue;}Commands.Enqueue(command);}catch{}}Running=false;});input.IsBackground=true;input.Start();
-        try{while(Running){Dictionary<string,object> command;while(Commands.TryDequeue(out command)){try{Command(command);}catch(Exception error){Emit(new{type="error",message=error.Message});}}Msg message;while(PeekMessage(out message,IntPtr.Zero,0,0,1)){if(message.message==0x0312)MaskAltRelease();if(message.message==0x0312){HotkeyAction(message.wParam.ToUInt64());}else{TranslateMessage(ref message);DispatchMessage(ref message);}}int fired;while(BridgeHotkeys.Fired.TryDequeue(out fired)){MaskAltRelease();HotkeyAction((ulong)BridgeHotkeys.Ids[fired]);};object typed;while(BridgeHotkeys.Typed.TryDequeue(out typed))Emit(typed);
+        try{while(Running){Dictionary<string,object> command;while(Commands.TryDequeue(out command)){try{Command(command);}catch(Exception error){Emit(new{type="error",message=error.Message});}}Msg message;while(PeekMessage(out message,IntPtr.Zero,0,0,1)){if(message.message==0x0312)MaskAltRelease();if(message.message==0x0312){HotkeyAction(message.wParam.ToUInt64(),message.time);}else{TranslateMessage(ref message);DispatchMessage(ref message);}}int fired;while(BridgeHotkeys.Fired.TryDequeue(out fired)){MaskAltRelease();HotkeyAction((ulong)BridgeHotkeys.Ids[fired],unchecked((uint)Environment.TickCount));};object typed;while(BridgeHotkeys.Typed.TryDequeue(out typed))Emit(typed);
           if(HotkeysDirty||BridgeHotkeys.PauseChanged()){HotkeysDirty=false;HotkeysApplied(noHotkeys,ref hotkey,ref coverHotkey,ref modeHotkey);BridgeHotkeys.UpdateMouseHook(noHotkeys);BridgeHotkeys.UpdateKeyHook(noHotkeys);}try{ModeRequestTick();PickTick();Tick();}catch{}try{BacklogHotkeyTick(noHotkeys);}catch{}try{HotkeyTakenTick(noHotkeys);}catch{}try{FollowKeyHold.Tick(!noHotkeys&&GameKeyInFront()&&!BridgeHotkeys.Paused);}catch{}
           /* E476: keys another program held are taken as soon as it lets go, so "not ready" heals by itself */
           if(!noHotkeys&&(!hotkey||!coverHotkey||!modeHotkey)&&DateTime.UtcNow>=nextHotkeyTry){nextHotkeyTry=DateTime.UtcNow.AddSeconds(2);HotkeysApplied(noHotkeys,ref hotkey,ref coverHotkey,ref modeHotkey);}

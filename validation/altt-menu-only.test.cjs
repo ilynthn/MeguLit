@@ -70,7 +70,7 @@ test('Alt+T / Alt+H: one path; the page ignores keys the bridge holds',()=>{
 test('Alt+T leaves no lone Alt behind: a mask key goes out while Alt is still down',()=>{
  const s=read('native/GalWindowBridge.cs');
  assert.match(s,/if\(message\.message==0x0312\)MaskAltRelease\(\);/);
- const fn=s.slice(s.indexOf('static void MaskAltRelease(){'),s.indexOf('static void ToggleCover(){'));
+ const fn=s.slice(s.indexOf('static void MaskAltRelease(){'),s.indexOf('static void ToggleCover('));
  assert.match(fn,/GetAsyncKeyState\(0x12\)&0x8000\)==0\)return;/,'only while Alt is held');
  assert.match(fn,/keybd_event\(0xE8,0,0,UIntPtr\.Zero\);keybd_event\(0xE8,0,2,UIntPtr\.Zero\);/);
 });
