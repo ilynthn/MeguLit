@@ -52,10 +52,12 @@ module.exports=function messageWindow(dir){
   return frame&&{...frame,client,x:x+frame.x,y:y+frame.y};
  }
  /* the text of the window: its sizes (the player's setting; the middle one until it is changed), the gap between two rows and the
-    room kept free at the right */
+    room kept free at the right; "move" is where the first character starts. `text` is what the reader sets the hidden line by
+    (web/reader/modules/text-place.js placeBand) */
  const own=n=>new RegExp('^str layout '+n+'((?: \\d+)+)$','m').exec(code)?.[1].trim().split(' ').map(Number);
- const sizes=own('size'),margin=own('margin'),dialogueArea=area('str');
+ const sizes=own('size'),margin=own('margin'),[dx,dy]=own('move')||[0,0],dialogueArea=area('str');
  const size=sizes?.[sizes.length>>1];
- if(dialogueArea&&size>=8&&size<=dialogueArea.h&&margin?.length===4&&margin[2]<dialogueArea.w/2)dialogueArea.font={size,pitch:size+margin[1],right:margin[2]};
+ if(dialogueArea&&size>=8&&size<=dialogueArea.h&&margin?.length===4&&margin[2]<dialogueArea.w/2&&dx<dialogueArea.w/4&&dy<dialogueArea.h/2)
+  dialogueArea.text={x:dialogueArea.x+dx,y:dialogueArea.y+dy,w:dialogueArea.w-dx-margin[2],size,step:size+margin[1]};
  return {dialogueArea,speakerArea:area('name')};
 };

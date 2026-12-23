@@ -328,7 +328,10 @@
     return plate && row.left < plate.right && row.right > plate.left &&
       edge > plate.top - gap && edge - row.height < plate.bottom + gap ? plate.top - gap : edge;
   };
-  function placeBand(win, sentence, region, text) {
+  function placeBand(win, sentence, area, text) {
+    /* `text`: the window's own data names the first character's place, the size and the row step (catsystem2-window.cjs). Its first row
+       stands on the game's, the reading above it */
+    const own = area.text, region = own ? { ...area, x:own.x, y:own.y, w:own.w, h:area.y + area.h - own.y, size:own.size, step:own.step } : area;
     const client = b.gameArea?.(), rect = b.gameReferenceRect(region, client);
     if (!rect) return false;
     const minX = Math.max(2, client.left + 2), maxX = Math.min(innerWidth - 2, client.left + client.width - 2);
@@ -356,7 +359,7 @@
     // A fixed dialogue area uses the image inside the letterbox. Only this band inherits its font sizes.
     // Measured and per-line script boxes keep their own metrics even when the profile also has a fixed area.
     if (window.MeguLitProfile?.get?.('placement.fitDialogueArea') === true &&
-        region === window.MeguLitProfile.get('placement.dialogueArea')) {
+        area === window.MeguLitProfile.get('placement.dialogueArea')) {
       const [w,h] = region.client;
       const scale = window.MeguLitGameStyle.gameScaleFor({settings:prefs, bound:true, dpr:1,
         layout:{clientWidth:w * rect.scale, clientHeight:h * rect.scale}});
@@ -400,7 +403,9 @@
         }
       }
     }
-    const bandTop = clamp(t, minY, maxY - jpHeight);
+    const first = own && sentence.querySelector('.char-token:not([data-megulit-leading-space])')?.getBoundingClientRect();
+    const lead = first ? first.top + (first.height - parseFloat(getComputedStyle(sentence).fontSize)) / 2 - win.getBoundingClientRect().top : 0;
+    const bandTop = clamp(t - lead, minY, maxY - jpHeight);
     set(win,'top',bandTop+'px');
     set(win,'max-height',Math.max(height, maxY - bandTop)+'px');
     appliedOffset = {x:(l-left)/client.width*100,y:(bandTop-top)/client.height*100};

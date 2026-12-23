@@ -70,31 +70,18 @@ test('another stream picked by hand: the plane is left alone, so the game\'s tex
  assert.equal(asked(),true);h.manualThread='b';assert.equal(asked(),false);h.manualThread='a';assert.equal(asked(),true);
 });
 
-/* 2026-12-23 (two free CatSystem2 games): the hidden line had no place of its own, so the reader drew it in its own box, larger and lower
-   than the game's text, over what stands there. The window's data says where its text starts, how large it is and where a row ends */
-test('the hidden line is drawn where the message window starts its text, in its size, row by row',t=>{
- const fs=require('node:fs'),path=require('node:path');
+/* 2026-12-23 (two free CatSystem2 games): the reader set the hidden line in its own size and below the game's rows, over the buttons.
+   The window's script says where its first character starts, how large the text is, how far apart its rows are and where one ends; that
+   the reader stands on them: validation/dialogue-area-fit.test.cjs */
+test('the message window tells where its text starts, its size and its rows',t=>{
+ const fs=require('node:fs'),path=require('node:path'),{cs2}=require('./helpers/message-window-fixtures.cjs');
  const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'megulit-cs2-place-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
- require('./helpers/message-window-fixtures.cjs').cs2(dir,'550',false,undefined,['str layout size 18 20 22 25 28','str layout rsize 8','str layout margin 0 10 48 0']);
- const profile=Profiles.profileFor({engine:'catsystem2',folder:dir});
- const {x,y,w,font}=profile.placement.dialogueArea;assert.deepEqual([x,y,w],[360,670,950]);assert.deepEqual(font,{size:22,pitch:32,right:48});
- const h=reader(t,profile),plane=require('../core/cs2-plane.cjs'),placed=[];h.emit=m=>{if(m.type==='hookCharRects')placed.push(m);};
- h.hidingWanted=true;plane.place(h,'これは、　最初の行。\n二行目A');
- const m=placed.pop();
- assert.equal(m.text,'これは、最初の行。二行目A');assert.equal(m.hidden,true);assert.deepEqual([m.sw,m.sh],[1600,900]);assert.equal(m.rects.length,[...m.text].length);
- assert.deepEqual(m.rects[0],[360,670,22,22]);
- assert.deepEqual(m.rects[4],[360+22*5,670,22,22],'a blank takes its room and is no character of the line');
- assert.deepEqual(m.rects[9],[360,702,22,22],'the game\'s own line break, one row further down');
- assert.deepEqual(m.rects.at(-1),[360+66,702,11,22],'a letter is half as wide');
- plane.place(h,'あ'.repeat(41)+'。い');
- const long=placed.pop();
- assert.deepEqual([long.rects[39][1],long.rects[40][1],long.rects[41][1],long.rects[42][1]],[670,702,702,702],'a row ends before the right margin, and none starts with 。');
- plane.place(h,'あ'.repeat(41*8));assert.equal(placed.length,0,'a line that would leave the picture keeps the reader\'s own box');
- h.hidingWanted=false;plane.place(h,'あい');assert.equal(placed.length,0,'the game draws it');
- plane.sync(h);h.lastSource='あい';h.hidingWanted=true;plane.sync(h);assert.equal(placed.pop()?.text,'あい','hidden again: the line that came meanwhile gets its place');
- plane.sync(h);assert.equal(placed.length,0);
- require('./helpers/message-window-fixtures.cjs').cs2(dir);h.profile=Profiles.profileFor({engine:'catsystem2',folder:dir});
- plane.place(h,'あい');assert.equal(placed.length,0,'a window whose data names no text size');
+ const area=layout=>{cs2(dir,'550',false,undefined,layout);return Profiles.profileFor({engine:'catsystem2',folder:dir}).placement.dialogueArea;};
+ const size='str layout size 18 20 22 25 28',margin='str layout margin 0 10 48 0';
+ const {x,y,w,text}=area([size,'str layout rsize 8',margin,'str layout move 0 10']);
+ assert.deepEqual([x,y,w],[360,670,950]);assert.deepEqual(text,{x:360,y:680,w:902,size:22,step:32});
+ assert.deepEqual(area([size,margin]).text,{x:360,y:670,w:902,size:22,step:32});
+ assert.equal(area([margin]).text,undefined,'a window whose data names no text size');
 });
 
 test('the options of a choice still come from the script stream, once',t=>{
