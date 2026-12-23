@@ -168,6 +168,14 @@ class OverlayPlacement {
             ...(m.retire === true && !pageRow && { clearedFallback: true }), ...(retiring.currentOnly && { currentOnly: true }) });
           this.rowsCleared(id);
         }
+        /* a line the game drew itself is gone from its window: what the reader wrote beside it (readings, the translation) goes with it.
+           An empty page of rows from before the hide went off would keep the line model from saying so */
+        if (m.gameDrawn === true && this.gameLine?.id === id) {
+          const { text: gone } = this.gameLine; this.gameLine = null; this.visibleKey = '';
+          this.why('gone:' + id, 'gone: line ' + (Number(m.line) || 0) + ', drawn by the game, cleared by it');
+          this.rowsUnpage();
+          this.send({ type: 'textPlace', clearedFallback: true, text: gone });
+        }
         return;
       }
       // At handoff the first line drawn by the game follows a retired
@@ -219,7 +227,7 @@ class OverlayPlacement {
         this.rows({ id, text, rects: cells, nativeCells, bitmapPage: m.bitmapPage }, true);
         return;
       }
-      if (m.hidden !== true) { this.why('shown:' + id, 'not placed: line ' + (Number(m.line) || 0) + ' is drawn by the game itself (hidden=0)'); if (this.current?.id === id) this.clear(); const vis = flat.join(''), vkey = vis + (m.emb ? '|emb' + m.emb : ''); if (vis && vkey !== this.visibleKey) { this.visibleKey = vkey; this.send({ type: 'textPlace', visible: true, text: vis, ...(this.hiding === true ? { hiding: true } : {}), ...(m.emb === 1 || m.emb === 2 ? { embedded: m.emb } : {}) }); } return; }
+      if (m.hidden !== true) { this.why('shown:' + id, 'not placed: line ' + (Number(m.line) || 0) + ' is drawn by the game itself (hidden=0)'); if (this.current?.id === id) this.clear(); const vis = flat.join(''); this.gameLine = vis ? { id, text: vis } : null; const vkey = vis + (m.emb ? '|emb' + m.emb : ''); if (vis && vkey !== this.visibleKey) { this.visibleKey = vkey; this.send({ type: 'textPlace', visible: true, text: vis, ...(this.hiding === true ? { hiding: true } : {}), ...(m.emb === 1 || m.emb === 2 ? { embedded: m.emb } : {}) }); } return; }
       if (m.engine === 'gpu') this.gpuHiding = Date.now();
       else if (m.engine !== 'layout') this.engineHidden = true;
       /* 2026-12-23 source.engineLines: the engine follows its sentences on screen, so one it reports hidden again after it was gone is back
