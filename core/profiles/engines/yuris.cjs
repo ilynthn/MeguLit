@@ -23,7 +23,8 @@ module.exports={
    // RETURNCODE delivers the original ERIS message. NameOf in YurisNamePlate.h
    // uses its first name mark, including the thought mark.
    const m=/^([^\x00-\x1f「『（【】]{1,16})([「『（][\s\S]*)$/u.exec(text);
-   if(m&&m[1].trim())return {name:m[1].trim(),text:m[2]};
+   // 「…」 closed before the end is a quotation inside a narration line (私は「はい」と答えた。), not what the name in front says
+   if(m&&m[1].trim()&&!(/[」』）]/.test(m[2])&&!/[」』）][\s　]*$/.test(m[2])))return {name:m[1].trim(),text:m[2]};
   }
   if(/^(?:EmbedYURIS6|YU-RIS6|EmbedEuphoria474_DrawHide)/.test(stream||''))return message(text);
  },

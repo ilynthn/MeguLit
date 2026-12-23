@@ -2219,9 +2219,14 @@ class HookNative{
    }
   }
   let packetRuby;
+  const stream=authority?.sourceName,layer=stream&&Profiles.loadEngine(this.profile?.engine);
+  /* 2026-12-23 (YU-RIS, a script without a name command: 「？？？「おはよう」」) the script's row is the hook's text with the name still in
+     front of it: the engine draws only what follows, so the reader's line is that too */
+  if(row&&!row.speaker&&require('./script-line-sync.cjs').isBody(row)){
+   const sp=layer?.splitSpeaker?.(text,stream);
+   if(sp?.name&&sp.text.trim()){this.noteSpeaker(sp.name);row={...row,speaker:sp.name,text:sp.text};text=sp.text;}
+  }
   if(!row){
-   const stream=authority?.sourceName;
-   const layer=stream&&Profiles.loadEngine(this.profile?.engine);
    const sp=layer?.splitSpeaker?.(text,stream)||splitSpeaker(text,this.knownSpeakers);
    if(sp.name){
     this.speaker={text:sp.name,at:this.now()};this.noteSpeaker(sp.name);

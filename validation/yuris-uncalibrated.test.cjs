@@ -321,3 +321,34 @@ test('the text a drawing call is given glyph by glyph is no third option',t=>{
  for(const s of dumps)assert.equal(typedOut(s),true,s);
  for(const s of ['うああああああ','行くく','はいはいはい','ドキドキドキドキ','すげええええええ','わ、わた、わたし'])assert.equal(typedOut(s),false,s);
 });
+
+/* 2026-12-23 (S13 in the cloud run) */
+test('a message that waits for a click in the middle: the whole line stands in the game\'s place, and takes the engine\'s own positions at the end',async()=>{
+ const {sent,lines,say,feed}=rig(),wait=()=>new Promise(r=>setTimeout(r,550));
+ const line='だけど、とても静かな朝だった。このまま目を閉じて、ずっとここで眠っていたいと思っていた。';
+ say(line,1000);
+ const recs=records(1,typed(line));
+ feed(recs.slice(0,2));assert.equal(lines.length,0,'still being typed');
+ await wait();
+ assert.equal(lines.length,1);const held=lines[0];
+ assert.equal(held.text,line);assert.equal(held.rects.length,[...line].length);
+ assert.deepEqual(held.rects[15],[62+15*21,484,20,21],'the drawn part keeps the engine\'s positions');
+ assert.deepEqual(held.rects[20],[62+20*21,484,20,21],'the rest goes on at the same pitch');
+ assert.ok(held.rects.every(r=>r[0]+r[2]<=800-62),'inside the margin the engine keeps on the left');
+ const parts=sent.length;feed(recs.slice(2,4));assert.equal(sent.length,parts,'the line is not taken off again while the game goes on typing');
+ feed(recs.slice(4));
+ assert.equal(lines.length,2);assert.deepEqual(lines[1].rects[30],[62,514,20,21],'the engine\'s own second row');
+ assert.equal(lines[1].line,lines[0].line);
+ // the next message wraps where the last one was seen to
+ say('それから、もう一度だけ振り返った。そこには、誰もいない道がまっすぐに続いているだけだった。',2000);
+ feed(records(2,typed('それから、もう一度だけ振り返った。')));await wait();
+ assert.equal(lines.length,3);assert.deepEqual(lines[2].rects[30],[62,514,20,21]);
+});
+
+test('the name in front of a script\'s own text goes to the speaker: the line is what the engine draws',t=>{
+ const shown=[],h=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},m=>{if(m.hookSource)shown.push([m.hookSpeaker,m.hookSource]);},()=>{},Date.now);
+ h.trace=()=>{};h.identity='1|1';h.profile=Profiles.profileFor({engine:'yuris'});t.after(()=>h.stop());
+ h.setScriptModel([{records:['？？？「おはようございます」','私は「はい」と答えた。'].map((text,index)=>({id:'a/'+index,index,kind:'dialogue',text})),choices:[]}]);
+ for(const text of ['？？？「おはようございます」','私は「はい」と答えた。'])h.emitSource(text,'live','',0,{type:'hookSource',sourceName:'EmbedYURISMessage'});
+ assert.deepEqual(shown.map(s=>s.join('|')),['？？？|「おはようございます」','|私は「はい」と答えた。']);
+});
