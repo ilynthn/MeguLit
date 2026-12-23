@@ -461,6 +461,18 @@ def follow(fakes, ctl, control, out):
     frame('game menu')
     screen((b, (60, 460)), (save, (900, 600)))
     frame('back')
+    # the game's own history screen, once over the say window and once alone (a menu); its last row is the sentence on screen
+    old = u'\u6614\u306e\u53f0\u8a5e'
+    store._history_list = [types.SimpleNamespace(who=None, what=old), types.SimpleNamespace(who=u'\u6625\u9999', what=first)]
+    state['history_screen'] = object()
+    past = [(text(old), (300, 100)), (text(first), (300, 140))]
+    screen((b, (60, 460)), *past)
+    frame('history over the line', 3)
+    screen(*past)
+    frame('history', 3)
+    state['history_screen'] = None
+    screen((b, (60, 460)), (save, (900, 600)))
+    frame('history closed', 2)
     # {w}: Ren'Py lays the whole sentence out at once, the glyphs after the click wait with time -1 (text.py update, {_end})
     c = text(u'\u306f\u3044\u3002{w}\u3044\u3044\u3048\u3002', u'\u306f\u3044\u3002\u3044\u3044\u3048\u3002')
     for g in c._layout.lines[0].glyphs[3:]:

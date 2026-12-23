@@ -275,7 +275,7 @@ test('engine profiles enable only their declared draw permissions, including Uta
  const utage={...expected,roles:true};
  /* KiriKiri: what the engine file advises for a game no seed knows (layer engine-uncalibrated); a game with a seed gets none of it */
  /* Unity nobody calibrated: the hook follows the dialogue component; options and the log in place */
- const UNITY={unityLines:true,unityNameHide:true,unityChoiceHide:true,unityBacklog:true,placedRubyFit:true,inkIsText:true};
+ const UNITY={unityLines:true,unityNameHide:true,unityChoiceHide:true,placedRubyFit:true,inkIsText:true};
  const declared={/* AliceSoft: the engine's own reader of its text calls (core/alice-draw.cjs) */system3:{...expected,aliceText:true,placedRubyFit:true},system4:{...expected,aliceText:true,placedRubyFit:true},kirikiri:{...expected,backlogSignal:true,engineWeight:true,placedRubyFit:true,krkrAnyPackage:true,krkrStdcall:true,krkrStrings:true,krkrNameLayers:true,ownFill:true},nscripter:{...expected,nscripterBody:true,nscripterChoice:true,engineBody:true,placedRubyFit:true},
   /* the engine's own text layout leaves the dialogue undrawn and says where each character goes (core/engine-body.cjs) */
   siglus:{...expected,sourceHide:7,engineBody:true,placedRubyFit:true},bgi:{...expected,sourceHide:1,engineBody:true,placedRubyFit:true},
@@ -294,15 +294,15 @@ test('engine profiles enable only their declared draw permissions, including Uta
   softpal:{...expected,sourceHide:1,engineBody:true,softpalMessage:true,placedRubyFit:true},
   advhd:{...expected,sourceHide:3,engineBody:true,placedRubyFit:true},
   fvp:{...expected,sourceHide:1,engineBody:true,placedRubyFit:true},
-  /* Ren'Py nobody calibrated: the game's Python hides the sentence, the names, the options and the history itself */
+  /* Ren'Py nobody calibrated: the game's Python hides the sentence, the names and the options itself */
   unity:{...expected,...UNITY},utage:{...utage,...UNITY},naninovel:{...expected,...UNITY},
   /* KEMCO's component is found by the program, not by a name (validation/unity-kemco-profile.test.cjs): the name alone is Unity */
   kemco:{...expected,...UNITY},
-  /* Artemis nobody calibrated: the name, choice and history layers the game's own scripts name */
-  artemis:{...expected,layerRoles:['auto-name','auto-choice','auto-log'],artemisBacklog:true,artemisLayerHide:true,placedRubyFit:true},
+  /* Artemis nobody calibrated: the name and choice layers the game's own scripts name */
+  artemis:{...expected,layerRoles:['auto-name','auto-choice'],artemisLayerHide:true,placedRubyFit:true},
   /* RPG Maker XP, VX, VX Ace nobody calibrated: a script in the game's own Ruby follows the message window */
   rgss:{...expected,rgssLines:true,placedRubyFit:true,inkIsText:true},
-  renpy:{...expected,renpyNameHide:true,renpyChoiceHide:true,renpyBacklog:true,placedRubyFit:true,inkIsText:true}};
+  renpy:{...expected,renpyNameHide:true,renpyChoiceHide:true,placedRubyFit:true,inkIsText:true}};
  for(const engine of ['rpgmaker','tyrano','siglus','bgi','majiro','mages','malie','nexas','reallive','softpal','advhd','fvp'])assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seededInput({engine}).draw,expected,engine+' under a seed');
  assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seededInput({engine:'renpy'}).draw,expected,'renpy under a seed');
  assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seededInput({engine:'rgss'}).draw,expected,'rgss under a seed');
