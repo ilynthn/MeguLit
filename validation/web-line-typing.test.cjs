@@ -161,3 +161,17 @@ test('the row on the page has the game\'s colour from its first character, befor
  const mine=reader(true,{colorSource:'user',textColor:'#ff2020'});mine.b.textPlace(row('「せ'));assert.equal(mine.color(),null);
  const seeded=reader(false);seeded.b.textPlace(row('「せ'));assert.equal(seeded.color(),null);
 });
+
+/* 2026-12-23 cloud run, a TyranoScript game on Electron: twenty lines in, the prints of the copy came in, the biggest
+   "archive" beside the exe was Chromium's icudtl.dat, and the seed of another Electron game recorded that very file as its own */
+test('two Electron games on one Chromium version: the runtime\'s files name neither, a seed of the one does not take the other',()=>{
+ const GP=require('../core/game-print.cjs'),dir=fs.mkdtempSync(path.join(root,'electron-')),exe=path.join(dir,'other.exe');
+ const put=(name,mb,fill)=>{fs.mkdirSync(path.dirname(path.join(dir,name)),{recursive:true});fs.writeFileSync(path.join(dir,name),Buffer.alloc(mb<<20,fill));};
+ put('other.exe',1,1);put('icudtl.dat',4,2);put('resources.pak',3,3);put('v8_context_snapshot.bin',2,4);put('locales/ta.pak',2,5);put('resources/app.asar',2,6);
+ assert.equal(GP.mainPack(dir),'');
+ const prints=GP.prints(exe,{engine:'tyrano'});assert.equal(prints.pack||'','');
+ put('data/scenario.pak',2,7);assert.equal(path.basename(GP.mainPack(dir)),'scenario.pak','the game\'s own archive still names it');
+ /* an engine that only looks alike: no icudtl.dat beside it, the file is the game's */
+ const plain=fs.mkdtempSync(path.join(root,'plain-'));fs.writeFileSync(path.join(plain,'resources.pak'),Buffer.alloc(2<<20,8));
+ assert.equal(path.basename(GP.mainPack(plain)),'resources.pak');
+});
