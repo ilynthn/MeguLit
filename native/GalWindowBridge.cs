@@ -903,7 +903,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         /* no foreground window: an activation is in flight (menu closing, focus handed back to the game); the next event or tick decides */
         if(fgWindow==IntPtr.Zero&&alive&&!iconic)return;
         uint fgPid=0,gamePid=0;GetWindowThreadProcessId(fgWindow,out fgPid);if(alive)GetWindowThreadProcessId(Target,out gamePid);
-        bool gameFront=alive&&(fg==gameRoot||fgPid!=0&&(fgPid==gamePid||ImeHost(ProcessName(fgPid))));
+        bool gameFront=alive&&!GameDialogFront(fgWindow)&&(fg==gameRoot||fgPid!=0&&(fgPid==gamePid||ImeHost(ProcessName(fgPid))));
         bool ownFront=GetAncestor(fgWindow,2)==Overlay;
         /* #468: a screenshot tool in front of the game decides nothing; the layer stays where it is, in the picture */
         if(alive&&!iconic&&!gameFront&&!ownFront&&fgPid!=(uint)OverlayPid&&CaptureSurfaceFront(fg))return;
@@ -981,7 +981,16 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         IntPtr w=GetForegroundWindow();if(w==IntPtr.Zero)return ReaderLayerPolicy.None;
         IntPtr fg=GetAncestor(w,3);uint fgPid=0,gamePid=0;GetWindowThreadProcessId(w,out fgPid);
         bool target=Target!=IntPtr.Zero&&IsWindow(Target);if(target)GetWindowThreadProcessId(Target,out gamePid);
+        if(GameDialogFront(w))return ReaderLayerPolicy.Foreign;
         return ReaderLayerPolicy.Classify(true,target&&fg==GetAncestor(Target,3),target&&fgPid!=0&&(fgPid==gamePid||ImeHost(ProcessName(fgPid))),Overlay!=IntPtr.Zero&&GetAncestor(w,2)==Overlay,fgPid!=0&&fgPid==(uint)OverlayPid,target&&CaptureSurfaceFront(fg));}
+    /* is the foreground a dialog of the game's own over the game (ReaderLayerPolicy.GameDialog)? */
+    static bool GameDialogFront(IntPtr w){
+        if(w==IntPtr.Zero||Target==IntPtr.Zero||!IsWindow(Target))return false;
+        IntPtr root=GetAncestor(w,2);uint pid,game;GetWindowThreadProcessId(w,out pid);GetWindowThreadProcessId(Target,out game);
+        if(root==GetAncestor(Target,2)||pid!=game)return false;
+        Rect d,c;var o=new Point();if(!GetWindowRect(root,out d)||!GetClientRect(Target,out c)||!ClientToScreen(Target,ref o))return false;
+        return ReaderLayerPolicy.GameDialog(false,true,GetAncestor(w,3)==GetAncestor(Target,3),(GetWindowLong(root,-16)&0x00C00000)==0x00C00000,
+            d.Left<o.X+c.Right&&d.Right>o.X&&d.Top<o.Y+c.Bottom&&d.Bottom>o.Y);}
     /* #468: is this foreground root a screenshot surface over the game (ReaderLayerPolicy.CaptureSurface)? */
     static bool CaptureSurfaceFront(IntPtr fg){
         if(fg==IntPtr.Zero||Target==IntPtr.Zero||!IsWindow(Target))return false;
