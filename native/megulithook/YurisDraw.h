@@ -26,6 +26,8 @@ static volatile LONG Armed = 0, Installed = 0, Observing = 0;
 // in; for every character about to be rasterized HideHook says what to draw instead (a blank of the same width), or null.
 static volatile LONG HideWanted = 0;
 static const unsigned char *(__cdecl *HideHook)(const unsigned char *) = nullptr;
+// the caller's stack at the character HideHook is asked about; Gate's pushad block and flags sit in the 36 bytes below it
+static const unsigned char *Frame = nullptr;
 static bool Permitted = false, Blocked = false;
 static LONG Epoch = 0;
 static CRITICAL_SECTION Lock;
@@ -70,6 +72,7 @@ static void OnGlyphSafe(const unsigned char *ch,const unsigned char *callerEsp){
 // the layer's node. The slots sit at fixed distances from the pen in the builds seen; PenOf checks what it reads there.
 static void ReadPen(const unsigned char *callerEsp){
  YurisBody::Pen=YurisBody::PenOf(callerEsp,XSlot,YSlot);
+ Frame=callerEsp;
 }
 static const unsigned char *HideSafe(const unsigned char *ch){
  const unsigned char *instead=nullptr;

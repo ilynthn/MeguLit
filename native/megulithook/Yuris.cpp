@@ -799,7 +799,9 @@ bool Yuris::attach_function()
   if (ok && !exact474)
   {
     YurisDraw::HideHook = YurisMessage::Glyph;
-    YurisMessage::Arm(processStartAddress, codepage, Yuris6Clean, &YurisDraw::Installed, &YurisDraw::HideWanted);
+    YurisMessage::Arm(processStartAddress, codepage, Yuris6Clean, &YurisDraw::Installed, &YurisDraw::HideWanted, &YurisDraw::Frame, YurisDraw::CallAt, YurisDraw::XSlot);
   }
   return ok;
 }
+/* main.cc, before the hooks go: the message on screen is the game's own again (YurisRedraw.h) */
+void MeguLitYurisBeforeDetach() { YurisMessage::BeforeDetach(); }

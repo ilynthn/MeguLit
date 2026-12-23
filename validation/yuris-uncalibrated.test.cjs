@@ -169,6 +169,14 @@ test('a cell off the canvas is not used, nor the rest of that message',()=>{
  assert.equal(lines.length,1);assert.equal(lines[0].rects[0][0],-4);
 });
 
+test('a line that was shown and is hidden again while it stands there is told again from its first character, and placed again',()=>{
+ const {h,lines,say,feed}=rig();
+ say('一行目。',1000);const told=records(1,typed('一行目。'));feed(told);
+ assert.equal(lines.length,1);
+ feed(told);
+ assert.equal(h.yurisBody.broken,false);assert.equal(lines.length,2);assert.deepEqual(lines[1].rects,lines[0].rects);
+});
+
 test('the first message is hidden before any stream is chosen, and shown again when the reader is told to show the game\'s text',t=>{
  const writes=[],old=ED.KrkrTransport.prototype.write;ED.KrkrTransport.prototype.write=c=>{writes.push(c);};
  const hook=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},()=>{},()=>{},()=>0);hook.trace=()=>{};

@@ -53,8 +53,12 @@ rem YU-RIS message positions (YurisBody.h): the layer's X / Y fields on bytes of
 cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 yurisbody.cpp /Fe:"%TEMP%\megulit-gdihide32\yurisbody.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
 "%TEMP%\megulit-gdihide32\yurisbody.exe"
  if errorlevel 1 exit /b 1
+rem YU-RIS, the hidden message drawn again (YurisRedraw.h): two builds' bytes, and a stand-in for the engine's blitter
+cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 yurisredraw.cpp user32.lib /Fe:"%TEMP%\megulit-gdihide32\yurisredraw.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
+"%TEMP%\megulit-gdihide32\yurisredraw.exe"
+ if errorlevel 1 exit /b 1
 rem YU-RIS message write-back (YurisMessageSig.h, YurisMessage.h): the signature on bytes of five builds, and the write-back run on each build's real WORD handler
-cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 yurismessage.cpp /Fe:"%TEMP%\megulit-gdihide32\yurismessage.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
+cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 yurismessage.cpp user32.lib /Fe:"%TEMP%\megulit-gdihide32\yurismessage.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
 "%TEMP%\megulit-gdihide32\yurismessage.exe"
  if errorlevel 1 exit /b 1
 rem engine-draw GDI draw sites (DrawSitesSig.h) on bytes around every known site of the owner's exes

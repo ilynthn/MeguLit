@@ -17,6 +17,7 @@
 #include "YurisLogRows.h"
 #include "YurisChoices.h"
 #include "YurisBody.h"
+#include "YurisRedraw.h"
 namespace YurisMessage {
 static YurisMessageSig::Hit Sig;
 static uintptr_t ReturnAt = 0;
@@ -28,6 +29,7 @@ static char Answer[0x2000];
 // the hide at the rasterizer: the message whose runs are drawn blank, and the glyph loop hook that does it (YurisDraw.h)
 static volatile LONG Hiding = 0;
 static volatile LONG *DrawInstalled = nullptr, *DrawWanted = nullptr;
+static const unsigned char **DrawFrame = nullptr; // the caller's stack at the character asked about (YurisDraw.h Frame)
 static SRWLOCK HideLock = SRWLOCK_INIT;
 static std::string HideShown; static std::vector<std::string> HideReadings; static bool HideMarks = false;
 // a name plate that is a picture (YurisNamePlate.h): this build's data, the hook at its CG instruction, and the current line's state
@@ -44,6 +46,8 @@ static YurisBody::Config BodyTable; static YurisBody::Page BodyPage; static int 
 static SRWLOCK BodyLock = SRWLOCK_INIT;
 // a character was once on the canvas: the places are read right in this build; the message now open has one outside it
 static bool BodySeen = false, BodyAway = false;
+// the message on screen is one the uncalibrated layer handles: its characters are kept while they are drawn, blank or not (YurisRedraw.h)
+static volatile LONG Followed = 0, Leaving = 0;
 static volatile LONG Roles = Body, CgOperation = -1;
 
 // The message stream owns the dialogue while it is switched on: the register streams of the same text stay quiet.
@@ -70,10 +74,11 @@ static void Embed(hook_context *, TextBuffer buffer, HookParam *);
 static void LeaveBody(const char *why);
 static void Text(hook_context *, HookParam *, TextBuffer *buffer, uintptr_t *) {
   Context c;
+  if (!On && Followed) { InterlockedExchange(&Followed, 0); YurisRedraw::Begin(); } // switched off: this message is not the one that was kept
   if ((!On && !Placed && !Choices.Active()) || !Read(&c)) return;
   Choices.Close();
   if (BodyAway && !BodySeen) LeaveBody("no character of a whole message on the canvas");
-  BodyAway = false;
+  BodyAway = false; InterlockedExchange(&Followed, 0); YurisRedraw::Begin();
   InterlockedExchange(&Hiding, 0); // a new message: the one before it is over, this one is hidden only when the host answers so
   AcquireSRWLockExclusive(&BodyLock); BodyPage.Begin(); ReleaseSRWLockExclusive(&BodyLock);
   InterlockedExchange(&Covered, 0); if (InterlockedExchange(&Placed, 0)) Msg::Log("%s", YurisNamePlate::Gone);
@@ -85,7 +90,11 @@ static void Text(hook_context *, HookParam *, TextBuffer *buffer, uintptr_t *) {
      host cannot answer the line that makes it choose this stream, and the reader draws every hidden character at the place
      the glyph loop reports (YurisBody.h), so the first line is not shown twice. A line the host is asked for and does not blank
      comes back (GiveBack), before the engine draws it */
-  if ((Roles & Place) && (Roles & Body) && !(Roles & Keep) && BodyReady && DrawInstalled && *DrawInstalled) HideMessage(c, false);
+  if ((Roles & Place) && (Roles & Body) && BodyReady && DrawInstalled && *DrawInstalled) {
+    bool keep = (Roles & Keep) != 0;
+    HideMessage(c, false); InterlockedExchange(&Followed, 1);
+    if (keep) { InterlockedExchange(&Hiding, 0); InterlockedExchange(&Covered, 0); } // drawn as it is, known all the same: it can be hidden while it stays
+  }
 }
 static size_t RunLength(const unsigned char *ch) {
   size_t n = 0;
@@ -97,7 +106,7 @@ static std::string RunAt(const unsigned char *ch) {
   return n < 1024 ? std::string((const char *)ch, n) : std::string();
 }
 // The game's own text comes back for this message: it was hidden ahead of the host's answer and the host does not take it.
-static void GiveBack() { InterlockedExchange(&Hiding, 0); InterlockedExchange(&Covered, 0); }
+static void GiveBack() { InterlockedExchange(&Hiding, 0); InterlockedExchange(&Covered, 0); InterlockedExchange(&Followed, 0); }
 // The host was asked for this line and gave no blank for it (a line it filters, a label, no answer in time): texthook.cc
 static void Refused(HookParam *hp) { if (hp && hp->embed_fun == Embed) GiveBack(); }
 // This build does not keep the positions where they are read: none are reported and nothing is hidden for the rest of the process.
@@ -108,9 +117,19 @@ static void LeaveBody(const char *why) {
   Msg::Log("YURIS_MESSAGE body off: %s", why);
   Msg::Log("ToMe_DRAWRUN engine=yuris body=off");
 }
-// One character of the hidden message at the glyph loop: the layer's origin on the canvas + the pen inside the layer. False = the
-// character has no believable place
-static bool PlaceGlyph(const unsigned char *ch, bool utf8) {
+// One character of the message at its place on the canvas, for the record the host reads
+static void Report(std::uintptr_t node, const unsigned char *ch, bool utf8, long x, long y, long sx, long sy, bool last) {
+  std::string text = utf8 ? std::string((const char *)ch, YurisMessageHide::Step(ch[0], utf8)) : YurisNamePlate::Utf8(std::string((const char *)ch, YurisMessageHide::Step(ch[0], utf8)), 932);
+  if (text.empty() || text.size() > 4 || (unsigned char)text[0] < 0x20) text = " ";
+  AcquireSRWLockExclusive(&BodyLock);
+  if (!BodyPage.Fits(node, sx, sy)) { Msg::Log("%s", BodyPage.Line(BodyTable).c_str()); BodyPage.Drop(); }
+  BodyPage.Add(node, sx, sy, x, y, text.c_str());
+  if (last) { Msg::Log("%s", BodyPage.Line(BodyTable).c_str()); BodyPage.Drop(); } // the run ends here: nothing waits for a next character
+  ReleaseSRWLockExclusive(&BodyLock);
+}
+// One character of the message at the glyph loop: the layer's origin on the canvas + the pen inside the layer. It is kept with its
+// call, and told when it is drawn blank. False = the character has no believable place
+static bool PlaceGlyph(const unsigned char *ch, bool utf8, const unsigned char *blank, bool hidden) {
   const YurisBody::PenAt pen = YurisBody::Pen;
   long x = 0, y = 0;
   if (!pen.ok) { LeaveBody("no font cell and layer beside the pen"); return false; }
@@ -120,27 +139,43 @@ static bool PlaceGlyph(const unsigned char *ch, bool utf8) {
      the canvas is read wrong (Text) */
   if (YurisBody::OnCanvas(BodyTable, x + pen.x, y + pen.y, pen.sx, pen.sy)) BodySeen = true; else BodyAway = true;
   size_t step = YurisMessageHide::Step(ch[0], utf8);
-  std::string text = utf8 ? std::string((const char *)ch, step) : YurisNamePlate::Utf8(std::string((const char *)ch, step), 932);
-  if (text.empty() || text.size() > 4 || (unsigned char)text[0] < 0x20) text = " ";
-  AcquireSRWLockExclusive(&BodyLock);
-  if (!BodyPage.Fits(pen.node, pen.sx, pen.sy)) { Msg::Log("%s", BodyPage.Line(BodyTable).c_str()); BodyPage.Drop(); }
-  BodyPage.Add(pen.node, pen.sx, pen.sy, x + pen.x, y + pen.y, text.c_str());
-  if (!ch[step]) { Msg::Log("%s", BodyPage.Line(BodyTable).c_str()); BodyPage.Drop(); } // the run ends here: nothing waits for a next character
-  ReleaseSRWLockExclusive(&BodyLock);
+  if (DrawFrame && *DrawFrame) YurisRedraw::Add((const std::uint32_t *)(*DrawFrame - 36), (const std::uint32_t *)*DrawFrame, ch, step, blank, (std::uint32_t)pen.node, x + pen.x, y + pen.y, pen.sx, pen.sy);
+  if (hidden) Report(pen.node, ch, utf8, x + pen.x, y + pen.y, pen.sx, pen.sy, !ch[step]);
   return true;
+}
+// The message went blank again while it stood there (YurisRedraw.h): its places are told from its first character
+static void Again(const std::vector<YurisRedraw::Call> &calls) {
+  AcquireSRWLockExclusive(&BodyLock); BodyPage.Drop(); BodyPage.count = 0; ReleaseSRWLockExclusive(&BodyLock);
+  for (size_t i = 0; i < calls.size(); i++) { const auto &c = calls[i]; Report(c.node, c.text, Codepage == CP_UTF8, c.x, c.y, c.sx, c.sy, i + 1 == calls.size()); }
+}
+// what the message on screen is to look like now: the game's own characters while the hide is off, or MeguLit is on its way out
+static void Follow() {
+  bool show = !On || (Roles & Keep) || !(Roles & Body) || !(Roles & Place) || BodyOff || Leaving;
+  if (Followed) InterlockedExchange(&Hiding, show ? 0 : 1);
+  YurisRedraw::Want(show);
+}
+static void BeforeDetach() {
+  if (!Armed) return;
+  InterlockedExchange(&Leaving, 1); InterlockedExchange(&Hiding, 0);
+  YurisRedraw::Leave(400);
 }
 // Called by the glyph loop hook for every character the engine is about to rasterize: what to draw instead, or null
 static const unsigned char *__cdecl Glyph(const unsigned char *ch) {
-  if (!On || (Roles & Keep)) return nullptr;
+  const bool keep = (Roles & Keep) != 0;
+  if (!On || (keep && (!Followed || LogOpen))) return nullptr;
   if (LogOpen) return Page.Glyph(ch); // never use the dialogue's text to decide what to hide here
-  if ((Roles & Choice) && Choices.Active()) return Choices.Glyph(ch);
-  if (!Hiding || !(Roles & Body)) { HideRuns.Reset(); return nullptr; }
+  if ((Roles & Choice) && Choices.Active()) return keep ? nullptr : Choices.Glyph(ch);
+  if ((!Hiding && !Followed) || !(Roles & Body)) { HideRuns.Reset(); return nullptr; }
   bool utf8 = Codepage == CP_UTF8;
   AcquireSRWLockShared(&HideLock);
   bool hidden = HideRuns.Hidden(ch, utf8, HideShown, HideReadings, RunAt), marks = HideMarks;
   ReleaseSRWLockShared(&HideLock);
-  if (hidden && BodyReady && (Roles & Place) && !PlaceGlyph(ch, utf8)) return nullptr;
-  return hidden ? YurisMessageHide::Instead(ch, utf8, marks) : nullptr;
+  if (!hidden) return nullptr;
+  const unsigned char *blank = YurisMessageHide::Instead(ch, utf8, marks);
+  // what the layer already shows decides, not the switch: the rest of a line follows its beginning until the whole is drawn again (YurisRedraw.h)
+  const bool shown = Followed && YurisRedraw::Ready() ? YurisRedraw::Shown : !Hiding;
+  if (BodyReady && (Roles & Place) && !PlaceGlyph(ch, utf8, blank, !shown)) return nullptr;
+  return shown ? nullptr : blank;
 }
 // A hide with the same byte widths fits the original text and size table in full.
 // For a differently shaped reply keep WORD's existing limit, stopping on a character boundary.
@@ -248,6 +283,7 @@ static void RoleCallUnsafe() {
   Msg::Log("%s", YurisBacklog::Line(e));
 }
 static void ChoiceText(hook_context *, HookParam *, TextBuffer *buffer, uintptr_t *split) {
+  YurisRedraw::Sync(); // between two instructions of the script: a hide switched meanwhile takes effect here too
   if (!On && !Choices.Active()) return;
   if (Log.on || Log.choices || Choices.Active()) { __try { RoleCallUnsafe(); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
   if (!On || !(Roles & Body) || LogOpen) return;
@@ -466,23 +502,29 @@ static DWORD WINAPI Watch(void *) {
     InterlockedExchange(&On, asked && Install() ? 1 : 0);
     if (On) { InstallPlate(); InstallBody(); }
     if (!asked) { InterlockedExchange(&Hiding, 0); InterlockedExchange(&LogOpen, 0); }
-    Sleep(2000);
+    Follow();
+    Sleep(BodyReady ? 200 : 2000); // the hide switched off or on again shows at once where the message can be drawn again
   }
 }
 // called from Yuris::attach_function; never fails the engine
-static void Arm(uintptr_t imageBase, UINT codepage, void (*clean)(TextBuffer *, HookParam *), volatile LONG *drawInstalled, volatile LONG *drawWanted) {
+static void Arm(uintptr_t imageBase, UINT codepage, void (*clean)(TextBuffer *, HookParam *), volatile LONG *drawInstalled, volatile LONG *drawWanted, const unsigned char **drawFrame = nullptr, uintptr_t drawCall = 0, int drawSlot = -1) {
   /* Engine detection runs again when a new bridge connects to this process (enginecontrol.cpp MeguLitRehijack): the old connection took
      every hook out with it. Without this the watcher took them for present: no message came any more, and the glyphs of the last hidden
      message went on being blanked in later ones (euphoria, after the bridge was restarted). The watcher puts them in again */
   if (InterlockedExchange(&Armed, 1)) {
-    GiveBack(); InterlockedExchange(&LogOpen, 0);
+    GiveBack(); InterlockedExchange(&LogOpen, 0); InterlockedExchange(&Leaving, 0); YurisRedraw::Forget();
     InterlockedExchange(&CallHooked, 0); InterlockedExchange(&CgHooked, 0); InterlockedExchange(&Hooked, 0);
     return;
   }
-  Codepage = codepage; Clean = clean; DrawInstalled = drawInstalled; DrawWanted = drawWanted;
+  Codepage = codepage; Clean = clean; DrawInstalled = drawInstalled; DrawWanted = drawWanted; DrawFrame = drawFrame;
   bool found = false;
   __try { found = FindInImage(imageBase); } __except (EXCEPTION_EXECUTE_HANDLER) { found = false; }
   if (!found) return;
+  bool again = false;
+  __try { again = drawCall >= CodeVa && drawCall < CodeEnd && YurisRedraw::Find((const unsigned char *)CodeVa, CodeEnd - CodeVa, CodeVa, drawCall, drawSlot); } __except (EXCEPTION_EXECUTE_HANDLER) { again = false; }
+  YurisRedraw::Hidden = Again;
+  if (again) Msg::Log("YURIS_MESSAGE redraw on: blitter %p font=%x layer pixels=+%x size=+%x", (void *)YurisRedraw::Blitter, YurisRedraw::Font, (unsigned)YurisRedraw::Fields.pixels, (unsigned)YurisRedraw::Fields.width);
+  else Msg::Log("YURIS_MESSAGE redraw off: the text comes back with the next message");
   HANDLE t = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr); if (t) CloseHandle(t);
 }
 }

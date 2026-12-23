@@ -121,6 +121,8 @@ function receive(h,raw){
  if(!serial||serial>0x7fffffff||sx<4||sy<4||canvas[0]<320||canvas[1]<240)return;
  if(!h.yurisBody||h.yurisBody.serial!==serial)h.yurisBody={serial,canvas,draws:[],broken:false,sent:'',done:false,before:h.yurisBody?.lineAt};
  const page=h.yurisBody;
+ // told again from its first character: the message was shown and is hidden again while it stands there (native/megulithook/YurisRedraw.h)
+ if(at===0&&page.draws.length)Object.assign(page,{draws:[],broken:false,sent:'',done:false});
  if(page.broken)return;
  // a record that does not continue the last one: part of this message's draws is missing, nothing of it is placed
  if(at!==page.draws.length||page.canvas[0]!==canvas[0]||page.canvas[1]!==canvas[1]){page.broken=true;return;}
