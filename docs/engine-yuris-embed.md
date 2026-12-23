@@ -164,7 +164,7 @@ HookBridge 重启后再连上同一个游戏进程时，原来的钩子都已撤
 
 测试：`validation/yuris-uncalibrated.test.cjs`（未校准层、控制文件、落位、游戏数据里的表）、`validation/yuris-stream-choice.test.cjs`（用真的 HookBridge 看选了哪条流）、`validation/engine-sig-yuris-layer.test.cjs` 和 `native/megulithook/selftest/yurisbody.cpp`、`yurismessage.cpp`（提前藏和还回、每种读错的情形）、`yurisredraw.cpp`（重画、擦回、放弃的条件；四个构建的 `CG` 处理函数片段，夹具 `validation/fixtures/engine-sigs/yuris-layer.json`）。
 
-没做的：名字牌和选项在未校准的游戏上还没有位置（`draw.yurisName` / `draw.yurisChoice` 要版本层的布局表）；0.555 起的宏剧本正文不经过 `RETURNCODE`，这条路管不到。所以 YU-RIS2 / YU-RIS 只在消息流真的出过字之后才不参加自动选流（`native/HookBridge.cs YurisMessageSpoke`）：宏剧本的版本照旧走 YU-RIS2，别的版本就算标题画面先选中了 YU-RIS2，第一句对白也会换到消息流。
+没做的：名字牌和选项在未校准的游戏上还没有位置（`draw.yurisName` / `draw.yurisChoice` 要版本层的布局表）；0.555 起的宏剧本正文不经过 `RETURNCODE`，这条路管不到。所以 YU-RIS2 / YU-RIS 只在消息流真的出过字之后才不参加自动选流（`native/HookBridge.cs BodyMessageSpoke`）：宏剧本的版本照旧走 YU-RIS2，别的版本就算标题画面先选中了 YU-RIS2，第一句对白也会换到消息流。
 
 ## 选项（`GOSUB #="ES.SEL.SET"`）
 

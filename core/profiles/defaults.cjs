@@ -498,6 +498,11 @@ module.exports={
      canvas, read from the game's own ysbin by core/yuris-draw.cjs). The reader draws the line at those places from the first
      line; false = the kernel: the line is placed by calibration or the glyph search */
   yurisBody:false,
+  /* 2026-12-23 (CatSystem2 games nobody calibrated: the script stream reads a line one or two lines before it is on screen, and the
+     first one stayed visible) the line is read, and handed over blank, where the message window's text plane is given it; the plane is
+     given its original again at once when the hide goes (native/megulithook/CS2Plane.h, control file '#cfg ... cs2Plane=1', stream
+     EmbedCS2Plane; docs/engine-catsystem2-embed.md); false = the kernel: the script stream (EmbedCS2) as before */
+  cs2Plane:false,
   // ERIS picture name plate and SET button labels each need a known version layout.
   yurisName:false,yurisChoice:false,
   // ERIS log layers only, with the version's canvas, layer and label table. Does not grant dialogue write-back.

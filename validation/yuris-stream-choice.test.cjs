@@ -59,3 +59,12 @@ test('a build that keeps no positions where they are read goes back to the strea
  h.identity='43|2';h.profileRun='43|2';h.profile=Profiles.profileFor(h.runInput(h.profileInput,'43|2'));
  assert.match(h.profile.layers,/engine-uncalibrated/);assert.equal(h.hookDrawProfile().draw.yurisBody,true);
 });
+
+/* CatSystem2 (draw.cs2Plane): the same choice for the message window's text plane */
+test('a CatSystem2 game nobody calibrated is read at its text plane, also after another stream spoke first',()=>{
+ const profile={cs2Plane:true,keepStream:['^EmbedCS2Plane$']};
+ assert.deepEqual(chosen(profile,[['EmbedCS2Plane','「……え？」'],['EmbedCS2',NEXT],['EmbedCS2Plane',LINE]]),['EmbedCS2Plane','EmbedCS2Plane','EmbedCS2Plane']);
+ assert.deepEqual(chosen(profile,[['CatSystem2',LINE],['EmbedCS2Plane',LINE],['EmbedCS2',THIRD],['CatSystem2',NEXT],['EmbedCS2Plane',NEXT]]),
+  ['CatSystem2','EmbedCS2Plane','EmbedCS2Plane','EmbedCS2Plane','EmbedCS2Plane']);
+ assert.deepEqual(chosen(profile,[['EmbedCS2',LINE],['EmbedCS2',NEXT]]),['EmbedCS2','EmbedCS2'],'a build without such a plane: the script stream');
+});

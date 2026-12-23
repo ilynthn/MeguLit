@@ -174,6 +174,7 @@ const DOMAINS={
  'draw.rpgmMessageOnly':{bool:true},
  'draw.yurisMessage':{bool:true,layer:'version'},
  'draw.yurisBody':{bool:true,layer:'version'},
+ 'draw.cs2Plane':{bool:true,layer:'version'},
  'draw.yurisName':{bool:true,layer:'version'},
  'draw.yurisChoice':{bool:true,layer:'version'},
  'draw.yurisBacklog':{bool:true,layer:'version'},

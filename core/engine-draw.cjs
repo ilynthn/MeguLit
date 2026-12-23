@@ -77,6 +77,7 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...(Profiles.get(profile,'draw.embedAll',false)===true?{embedAll:true}:{}),
  ...(Profiles.get(profile,'draw.yurisMessage',false)===true?{yurisMessage:true}:{}),
  ...(profile?.engine==='yuris'&&profile.draw?.yurisBody===true&&profile.draw.yurisMessage===true&&Profiles.loadEngine('yuris').bodyLayout(profile.draw)?{yurisBody:true}:{}),
+ ...(profile?.engine==='catsystem2'&&profile.draw?.cs2Plane===true?{cs2Plane:true}:{}),
  ...(profile?.draw?.yurisName===true&&profile.draw.namePlates===true&&Profiles.loadEngine('yuris').nameLayout(profile.draw)?{yurisName:true}:{}),
  ...(profile?.draw?.yurisChoice===true&&Profiles.loadEngine('yuris').choiceLayout(profile.draw)?{yurisChoice:true}:{}),
  ...(profile?.engine==='reallive'&&profile.draw?.realliveBacklog===true&&Profiles.loadEngine('reallive').logLayout(profile.draw)?{realliveBacklog:true}:{}),
@@ -126,6 +127,7 @@ function krkrControlText(cfg){
   +RENPY_ROLES.filter(k=>cfg[k]===true).map(k=>' '+k+'=1').join('')
   +(cfg.yurisMessage===true?' yurisMessage=1':'')
   +(cfg.yurisBody===true?' yurisBody=1':'')
+  +(cfg.cs2Plane===true?' cs2Plane=1'+(cfg.cs2Keep===true?' cs2Keep=1':''):'')
   +(cfg.yurisName===true?' yurisName=1':'')
   +(cfg.yurisChoice===true?' yurisChoice=1':'')
   +(cfg.yurisKeep===true?' yurisKeep=1':'')
@@ -202,6 +204,7 @@ class EngineDraw{
  make(profile){this.profile=profile;const c=settings(profile);if(!this.hiding)delete c.unityBacklog;
   if(c.unityChoiceHide&&!this.hiding){delete c.unityChoiceHide;c.unityChoiceBoxes=true;}
   if(!this.hiding&&(c.yurisMessage||c.yurisName||c.yurisChoice))c.yurisKeep=true;
+  if(!this.hiding&&c.cs2Plane)c.cs2Keep=true;
   if(c.yurisBacklog===true&&this.hiding)c.yurisLogHide=true;
   if(c.majiroRows&&this.hiding)c.majiroHide=true;
   if((c.majiroRows&1)&&!this.hiding)delete c.majiroMessage;
@@ -233,6 +236,7 @@ class EngineDraw{
   ||this.cfg.nscripterText===true
   ||this.cfg.softpalMessage===true
   ||this.cfg.hideNames===true
+  ||this.cfg.cs2Plane===true
   ||this.cfg.yurisMessage===true||this.cfg.yurisName===true||this.cfg.yurisChoice===true||this.cfg.yurisBacklog===true
   ||this.cfg.krkrLinkHide===true
   ||this.cfg.backlogSignal===true
