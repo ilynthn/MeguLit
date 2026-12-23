@@ -12,10 +12,10 @@ const [id, appArg, outArg] = process.argv.slice(2), APP = path.resolve(appArg), 
 const S = require('./samples.cjs').samples().find(s => s.id === id);
 for (const k of Object.keys(process.env)) if (/^CLOUD_MATRIX_/.test(k)) delete process.env[k]; // nothing started from here inherits them
 fs.mkdirSync(OUT, { recursive: true });
-const started = Date.now(), LIMIT = (S.minutes || 17) * 60000, left = () => LIMIT - (Date.now() - started);
+const started = Date.now(), LIMIT = (S.minutes || 17) * 60000; let clock = started; const left = () => LIMIT - (Date.now() - clock); // the download does not count
 const logFile = fs.createWriteStream(path.join(OUT, 'run.log'));
 const log = (...a) => logFile.write(((Date.now() - started) / 1000).toFixed(1) + ' ' + a.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ') + '\n');
-const say = step => { log('##', step); console.log(id, step); };
+let now = ''; const say = step => { now = step; log('##', step); console.log(id, step); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const R = { id, engine: S.engine, verdict: '', reasons: [], steps: {}, lines: [], choices: [], shots: [] };
 const save = () => fs.writeFileSync(path.join(OUT, 'result.json'), JSON.stringify(R, null, 1));
@@ -25,7 +25,7 @@ class Stop extends Error { constructor(code, detail) { super(code); this.code = 
 /* ---- the desktop ---- */
 let deskProc, answers = [];
 function deskStart() { deskProc = cp.spawn(path.join(__dirname, 'guest', 'desk.exe'), { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }); readline.createInterface({ input: deskProc.stdout }).on('line', l => answers.shift()?.(JSON.parse(l))); }
-const desk = (...a) => new Promise((r, j) => { answers.push(v => v.error ? j(Error('desk ' + a[0] + ': ' + v.error)) : r(v.ok)); deskProc.stdin.write(a.join('\t') + '\n'); });
+const desk = (...a) => new Promise((r, j) => { const t = setTimeout(() => j(Error('desk ' + a[0] + ': no answer')), 60000); answers.push(v => { clearTimeout(t); v.error ? j(Error('desk ' + a[0] + ': ' + v.error)) : r(v.ok); }); deskProc.stdin.write(a.join('\t') + '\n'); });
 let n = 0;
 async function shot(name, { box = null, max = 0, frame = 'now' } = {}) {
   if (frame === 'now') await desk('grab', 'now');
@@ -62,7 +62,7 @@ function freePoint(g, p, o) {
 async function advance(p) { const g = await game(); if (!g) return false; if (S.advance && S.advance !== 'click') { await front(g); await desk('key', VK[S.advance]); } else await at(g, ...freePoint(g, p, await origin())); return true; }
 
 /* ---- the work's files ---- */
-const curl = (args, o = {}) => cp.execFileSync('curl.exe', ['-sSfL', '--retry', '2', '--retry-delay', '20', '--connect-timeout', '30', '-A', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', ...args], { maxBuffer: 1 << 26, windowsHide: true, ...o });
+const curl = (args, o = {}) => cp.execFileSync('curl.exe', ['-sSfL', '--retry', '2', '--retry-delay', '20', '--connect-timeout', '30', '--max-time', '2700', '-A', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', ...args], { maxBuffer: 1 << 26, windowsHide: true, ...o });
 function fetchSample() {
   const dir = path.join(APP, '..', 'dl'); fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, id + (S.ext || '.bin')), jar = path.join(dir, 'jar'); let url = S.url;
@@ -86,17 +86,25 @@ function walk(d, out = [], depth = 0) { for (const e of fs.readdirSync(d, { with
 const wild = p => new RegExp('^' + p.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$', 'i');
 // not fs.cpSync: Node 22 crashes in it on Japanese paths
 function copy(a, b, max = Infinity) { const st = fs.statSync(a); if (st.isDirectory()) { fs.mkdirSync(b, { recursive: true }); for (const n of fs.readdirSync(a)) copy(path.join(a, n), path.join(b, n), max); } else if (st.size < max) { fs.mkdirSync(path.dirname(b), { recursive: true }); fs.copyFileSync(a, b); } }
+// The usual installer makers, told apart by their own marks, each with its own silent switches
+function install(exe, dir) {
+  const b = Buffer.alloc(3 << 20), d = fs.openSync(exe, 'r'), n = fs.readSync(d, b, 0, b.length, 0), s = b.toString('latin1', 0, n); fs.closeSync(d);
+  const kind = /Inno Setup/.test(s) ? 'inno' : /NullsoftInst|Nullsoft Install/.test(s) ? 'nsis' : /InstallShield/.test(s) ? 'installshield' : '';
+  const args = S.silent ? S.silent.map(a => a.replace('{dir}', dir)) : { inno: ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', `/DIR="${dir}"`], nsis: ['/S', '/D=' + dir], installshield: ['/s', `/v"/qn INSTALLDIR=\\"${dir}\\""`] }[kind];
+  log('installer', path.basename(exe), kind || 'unknown'); if (!args) return false;
+  const r = cp.spawnSync(exe, args, { cwd: path.dirname(exe), timeout: 600000, windowsVerbatimArguments: true }); log('installer', r.status, String(r.error || '')); return fs.existsSync(dir);
+}
 const find = (files, p) => files.find(x => wild(p).test(path.relative(GAMES, x.f)) || wild(p).test(path.basename(x.f)));
 function unpack(file) {
   fs.mkdirSync(GAMES, { recursive: true });
-  if (S.silent && !S.inner) cp.spawnSync(file, S.silent.map(a => a.replace('{dir}', GAMES)), { timeout: 400000, windowsVerbatimArguments: true });
+  if (S.install && !S.inner) { const x = file.replace(/\.\w+$/, '.exe'); fs.renameSync(file, x); if (!install(x, path.join(GAMES, 'installed'))) throw new Stop('unpack', 'installer'); fs.rmSync(x, { force: true }); }
   else if (!extract(file, GAMES)) throw new Stop('unpack');
   let files = walk(GAMES);
   if (S.inner) { // an archive or installer inside the archive
     const x = find(files, S.inner); if (!x) throw new Stop('unpack', 'inner ' + S.inner);
-    if (S.silent) { const dir = path.join(GAMES, 'installed'); const r = cp.spawnSync(x.f, S.silent.map(a => a.replace('{dir}', dir)), { cwd: path.dirname(x.f), timeout: 400000, windowsVerbatimArguments: true }); log('installer', r.status, String(r.error || '')); }
+    if (S.install) { if (!install(x.f, path.join(GAMES, 'installed'))) throw new Stop('unpack', 'installer'); }
     else if (!extract(x.f, path.join(GAMES, 'installed'))) throw new Stop('unpack', 'inner');
-    files = walk(GAMES);
+    files = walk(GAMES).filter(y => y.f !== x.f);
   }
   (S.add || []).forEach((url, i) => { const f = path.join(APP, '..', 'dl', `${id}-${i}.bin`); curl(['-o', f, url]); if (!extract(f, GAMES)) throw new Stop('unpack', 'add ' + i); fs.rmSync(f); });
   if (S.copy) { // parts of an engine's package put where a game has them
@@ -108,7 +116,7 @@ function unpack(file) {
   }
   if (S.files || S.copy) files = walk(GAMES);
   fs.writeFileSync(path.join(OUT, 'files.txt'), files.map(x => x.size + '\t' + path.relative(GAMES, x.f)).join('\n'));
-  const x = S.exe ? find(files, S.exe) : files.filter(x => /\.exe$/i.test(x.f) && !/unins|setup|install|config|conf\.|設定|update|crash|notification_helper|redist|patch|readme|dxweb|python|pythonw|zsync|oggdec|elevate/i.test(path.basename(x.f))).sort((a, b) => a.depth - b.depth || b.size - a.size)[0];
+  const x = S.exe ? find(files, S.exe) : files.filter(x => /\.exe$/i.test(x.f) && !/unins|setup|install|config|conf\.|設定|update|crash|notification_helper|redist|patch|readme|dxweb|python|pythonw|zsync|oggdec|elevate|launcher|^start\.exe|startmenu|tests?\.exe/i.test(path.basename(x.f)) && x.size > 4096 && !/__MACOSX/.test(x.f)).sort((a, b) => a.depth - b.depth || b.size - a.size)[0];
   if (!x) throw new Stop('no-program'); log('program', path.relative(GAMES, x.f)); return x.f;
 }
 
@@ -123,6 +131,12 @@ function startTask(args) {
 }
 const call = async (action, p) => { const v = String(await svc(action, p)); log('svc', action, v.slice(0, 1200)); if (/^(ERR|TIMEOUT|NO PAGE)/.test(v)) throw new Stop('megulit-' + action, v); try { return JSON.parse(v); } catch { return v; } };
 
+/* Did not start: the same program without MeguLit tells the machine's fault from MeguLit's */
+async function alone(exe) {
+  if ((await desk('wins')).some(w => inside(w.path))) return; let code = 'running'; const p = cp.spawn(exe, [], { cwd: path.dirname(exe), stdio: 'ignore' }); p.on('exit', c => code = c); p.on('error', e => code = e.message);
+  await sleep(12000); R.alone = { exit: code, windows: (await desk('wins')).filter(w => inside(w.path)).map(w => [w.title, w.cls, w.client]) }; log('alone', R.alone); await shot('alone', { max: 1280 }); p.kill();
+}
+
 /* ---- playing ---- */
 async function step(line) { // the sample's own way to the dialogue: "c .5 .6" click, "r" right click, "k enter", "h ctrl 3" hold, "w 5" wait
   const [k, a, b] = line.trim().split(/\s+/), g = await game(); log('step', line);
@@ -132,7 +146,13 @@ async function step(line) { // the sample's own way to the dialogue: "c .5 .6" c
   if (k !== 'w') await sleep(1200);
   await shot('step-' + k, { max: 800 });
 }
-async function dialogs() { for (const w of (await desk('wins')).filter(w => inside(w.path) && w.cls === '#32770')) { log('dialog', w.title); await shot('dialog', { box: w.rect }); R.dialogs = (R.dialogs || 0) + 1; await desk('front', w.hwnd); await desk('key', VK.enter); await sleep(800); } }
+const asked = {}; // a question box, or a small window before the game's own (windowed or full screen): Enter, then its lowest button
+async function dialogs() {
+  for (const w of (await desk('wins')).filter(w => inside(w.path) && !w.min && (w.cls === '#32770' || w.client[2] > 120 && w.client[3] > 60 && w.client[3] < 200 && w.client[2] < 640))) {
+    const n = asked[w.title] = (asked[w.title] || 0) + 1; if (n > 12) throw new Stop('dialog', w.title); log('dialog', w.title, w.cls); if (n < 4) await shot('dialog', { box: w.rect });
+    await desk('front', w.hwnd); if (n % 2 || w.cls === '#32770') await desk('key', VK.enter); else await desk('click', w.client[0] + (w.client[2] >> 1), w.client[1] + Math.round(w.client[3] * .86)); await sleep(800);
+  }
+}
 /* A title screen that stands still: hover over the window, what lights up under the pointer is a button (not the top row: MeguLit's own capsule opens there). "Start" is the first
    one, top to bottom and left to right, so they are tried in that order; the ones tried before are left alone. */
 const tried = []; let scans = 0;
@@ -211,12 +231,19 @@ function judge() {
   if (R.choices.some(c => c.items.length && !c.taken)) why('choice-dead');
   if (R.exit && (!R.exit.megulitGone || !R.exit.gameAlive)) why('exit', JSON.stringify(R.exit)); else if (R.exit && R.exit.ink < .02) why('not-restored', R.exit.ink);
 }
-const EARLY = new Set(['download', 'unpack', 'no-program', 'no-window', 'game-exited']);
+const EARLY = new Set(['dialog', 'hung', 'download', 'unpack', 'no-program', 'no-window', 'game-exited']);
 
+function finish() {
+  if (R.lines.length) judge();
+  R.verdict = !R.reasons.length ? 'pass' : R.lines.some(l => l.text) ? 'partial' : R.early ? 'not-run' : 'fail'; R.seconds = Math.round((Date.now() - started) / 1000); save();
+  for (const [from, to] of [['logs', 'logs'], ['data/config', 'config'], ['data/text-paths', 'text-paths']]) try { copy(path.join(APP, from), path.join(OUT, to), 3e7); } catch (e) { log('copy', from, e.message); }
+  console.log(id, 'verdict', R.verdict, R.reasons.map(r => r.code).join(' ')); logFile.end(() => process.exit(0));
+}
 (async () => {
-  deskStart(); await desk('minimize');
+  let exe; deskStart(); await desk('minimize');
   try {
-    say('download'); const file = fetchSample(); say('unpack'); const exe = unpack(file); fs.rmSync(file, { force: true });
+    say('download'); const file = fetchSample(); say('unpack'); exe = unpack(file); fs.rmSync(file, { force: true });
+    clock = Date.now(); setTimeout(() => { why('hung', now); R.early = !R.lines.length; finish(); }, LIMIT + 3 * 60000).unref();
     say('megulit'); if (!startTask(['up', APP])) throw new Stop('megulit-start', 'no debugging port'); await sleep(5000);
     const title = path.basename(path.dirname(exe)); const saved = await call('save_game', { title, executable: exe, titleAuto: true }); await sleep(4000);
     const home = JSON.parse(String(await svc('home', {}))); const rec = home.games?.find(g => g.id === saved.id); R.found = rec && { engine: rec.engine, title: rec.title }; log('library', rec || 'not listed'); await shot('library', { max: 1280 });
@@ -240,9 +267,7 @@ const EARLY = new Set(['download', 'unpack', 'no-program', 'no-window', 'game-ex
       if (i % 10 === 5) p = await inspect(100 + i, prev); prev = p.text; const gone = !(await advance(p)); if (gone) throw new Stop('game-exited', 'while turning pages'); await sleep(500);
     }
     p = await settle('', 2500); say('close MeguLit'); await leaveMeguLit(p);
-  } catch (e) { if (!(e instanceof Stop)) log(e.stack); why(e.code && e instanceof Stop ? e.code : 'harness', e.detail || e.message); await shot('stopped').catch(() => 0); R.early = EARLY.has(e.code) || /^megulit/.test(e.code) || !(e instanceof Stop); }
-  if (R.lines.length) judge();
-  R.verdict = !R.reasons.length ? 'pass' : R.lines.some(l => l.text) ? 'partial' : R.early ? 'not-run' : 'fail'; R.seconds = Math.round((Date.now() - started) / 1000); save();
-  for (const [from, to] of [['logs', 'logs'], ['data/config', 'config'], ['data/text-paths', 'text-paths']]) try { copy(path.join(APP, from), path.join(OUT, to), 3e7); } catch (e) { log('copy', from, e.message); }
-  console.log(id, 'verdict', R.verdict, R.reasons.map(r => r.code).join(' ')); logFile.end(() => process.exit(0));
+  } catch (e) { if (!(e instanceof Stop)) log(e.stack); why(e.code && e instanceof Stop ? e.code : 'harness', e.detail || e.message); await shot('stopped').catch(() => 0); R.early = EARLY.has(e.code) || /^megulit/.test(e.code) || !(e instanceof Stop);
+    if (exe && ['no-window', 'game-exited', 'megulit-launch'].includes(e.code) && !R.lines.length) await alone(exe).catch(x => log('alone', x.message)); }
+  finish();
 })();

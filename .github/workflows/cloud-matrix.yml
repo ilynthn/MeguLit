@@ -82,7 +82,7 @@ jobs:
     name: "${{ matrix.sample }}"
     needs: [plan, build]
     runs-on: windows-2025
-    timeout-minutes: 45
+    timeout-minutes: 110
     strategy:
       fail-fast: false
       max-parallel: ${{ fromJSON(inputs.parallel) }}
@@ -100,7 +100,7 @@ jobs:
         run: ./harness/tools/cloud-matrix/prepare-machine.ps1 -App app/MeguLit -OwnText:('${{ inputs.own_text }}' -eq 'true') -Fonts:('${{ inputs.fonts }}' -eq 'true')
       - name: Play
         shell: pwsh
-        timeout-minutes: 30
+        timeout-minutes: 80 # a slow official site may need most of an hour, playing never more than half
         env: { CLOUD_MATRIX_SAMPLES: "${{ secrets.CLOUD_MATRIX_SAMPLES }}" }
         run: node harness/tools/cloud-matrix/run-sample.cjs ${{ matrix.sample }} app/MeguLit result
       - name: Encrypt the result
