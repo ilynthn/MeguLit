@@ -5,11 +5,11 @@
    guessed place, about 150 px right of where the game writes. Such a game now takes the engine file's uncalibrated layer: the
    message is hidden at the instruction that ends it, from the first line, and every character goes where the engine's glyph loop
    put it (draw.yurisBody: the layer's origin on the canvas + the pen in the layer). A game with a seed keeps what its seed says.
-   The records below are the engine's draws of euphoria's first lines as the glyph loop made them (800x600, message layer at 34,469,
-   a shadow at +1,+1 before each glyph, 21 px a character, 30 px a row). */
+   The records below are generated (typed) with the numbers measured in euphoria: 800x600, message layer at 34,469, a shadow at +1,+1
+   before each glyph, 21 px a character, 30 px a row. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),zlib=require('node:zlib');
 const ED=require('../core/engine-draw.cjs'),Profiles=require('../core/profiles/index.cjs'),YD=require('../core/yuris-draw.cjs');
-const yuris=require('../services/original-engines/yuris.cjs'),{parseChars}=require('../core/text-paths.cjs');
+const D=require('../core/profiles/domains.cjs'),yuris=require('../services/original-engines/yuris.cjs'),{parseChars}=require('../core/text-paths.cjs');
 const {HookNative}=require('../core/hook-native.cjs'),{seededFor}=require('./helpers/kirikiri-seeded.cjs');
 const TABLE={cg:1,cgX:3,cgY:4,canvas:[800,600]};
 
@@ -47,6 +47,8 @@ test('a YU-RIS game without a seed hides the message at its instruction and plac
  assert.equal(Profiles.get(p,'hide.preflight',null),false,'nothing is shown first to be checked: the engine draws the line blank');
  assert.equal(Profiles.get(p,'hide.drawsHidden',null),true);
  assert.equal(Profiles.get(p,'hide.glyphTrial',null),false);
+ assert.equal(Profiles.get(p,'page.engineRows',null),true,'the reader keeps the engine\'s rows and pitch, not its own font\'s');
+ assert.equal(D.layerOf('draw.yurisBody'),'version','a diff matched by title cannot turn the positions on');
  // the table comes from the game's own data (core/yuris-draw.cjs profile): without it the control file asks for nothing new
  assert.ok(!('yurisBody' in ED.settings(p)));
  const withTable=Profiles.apply(p,{draw:{engineTable:{engine:'yuris',...TABLE}}},'test'),cfg=ED.settings(withTable);
@@ -88,7 +90,7 @@ test('the bridge takes the message stream as the dialogue from the first line on
  const sent=hook.bridgeProfile();
  assert.equal(sent.yurisBody,true);
  assert.ok(sent.keepStream.some(s=>/EmbedYURIS/.test(s)),'the message stream is kept');
- assert.ok(sent.autoSelectSkip.some(s=>/YU-RIS/.test(s)),'the font streams are never taken for the dialogue');
+ assert.ok(!('autoSelectSkip' in sent),'the font streams stay selectable until the message stream speaks (yuris-stream-choice.test.cjs)');
  // the profile the control file is written from carries the game's table
  const drawn=hook.hookDrawProfile();
  assert.deepEqual(drawn.draw.engineTable,{engine:'yuris',...TABLE});
@@ -156,6 +158,55 @@ test('the name and the ruby readings the same call draws are not the body: anoth
  assert.equal(lines[0].text,'「明日は試験だ」');
  assert.deepEqual(lines[0].rects.map(r=>r[0]),[62,83,104,125,146,167,188,209]);
  assert.ok(lines[0].rects.every(r=>r[1]===484&&r[3]===21));
+});
+
+test('a cell off the canvas is not used, nor the rest of that message',()=>{
+ const {h,sent,lines,say,feed}=rig();
+ say('一行目。',1000);feed(records(1,typed('一行目。',{y:1084})));
+ assert.equal(lines.length,0);assert.equal(sent.length,0);assert.equal(h.yurisBody.broken,true);
+ // over the edge by less than half a cell is still on it, and the next message is placed again
+ say('二行目。',1200);feed(records(2,typed('二行目。',{x:-4})));
+ assert.equal(lines.length,1);assert.equal(lines[0].rects[0][0],-4);
+});
+
+test('the first message is hidden before any stream is chosen, and shown again when the reader is told to show the game\'s text',t=>{
+ const writes=[],old=ED.KrkrTransport.prototype.write;ED.KrkrTransport.prototype.write=c=>{writes.push(c);};
+ const hook=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},()=>{},()=>{},()=>0);hook.trace=()=>{};
+ t.after(()=>{hook.stop();ED.KrkrTransport.prototype.write=old;});
+ hook.start=()=>{};hook.process=null;hook.compositedFn=()=>true;
+ hook.profileInput={engine:'yuris'};hook.profile=Profiles.profileFor({engine:'yuris'});hook.yurisTable={exe:'',table:TABLE};
+ const configure=(state,more={})=>{hook.state={...hook.state,...state};hook.configure({hookProfile:'read',hookHide:true,hookAutoStart:true,bindEnabled:true,...more},{bound:true,gameProcessId:4322,gameHwnd:'77',processName:'game.exe',gameStarted:'1'});};
+ configure({processAttached:true,streamSelected:false,receivedText:false});
+ assert.equal(hook.hidingWanted,true,'attached, no stream yet: the engine may draw its first line blank');
+ configure({},{hookHide:false});assert.equal(hook.hidingWanted,false);
+ hook.profile=seededFor('yuris');configure({});assert.equal(hook.hidingWanted,false,'a seeded game: as before');
+});
+
+test('another stream picked by hand: the hook waits for an answer again, so the game\'s text stays',()=>{
+ const h={profile:Profiles.profileFor({engine:'yuris'}),profileInput:null,yurisTable:{exe:'',table:TABLE},trace(){},state:{hookThreads:[{id:'a',name:'EmbedYURISMessage'},{id:'b',name:'YU-RIS6'}]}};
+ const asked=()=>YD.drawn(h,h.profile).draw.yurisBody;
+ assert.equal(asked(),true);
+ h.manualThread='b';assert.equal(asked(),false);
+ h.manualThread='a';assert.equal(asked(),true,'the message stream picked by hand is the same as chosen');
+});
+
+/* The records this PC made of its own first play before the layer existed (core/auto-profile.cjs calibrate) get the layer too: the
+   maintainers' rule in core/profiles/index.cjs. The line must then be hidden once and placed once. */
+test('a game this PC had calibrated by itself: after the update the line is hidden once and drawn once',()=>{
+ const auto={calibrate:{positionSource:'glyph',hideMethod:'hide'},page:{effectFrames:true},hide:{textEffectsRead:false},placement:{firstLineAnchor:'glyph'}};
+ const p=Profiles.profileFor({engine:'yuris',auto});
+ assert.match(p.layers,/engine-uncalibrated\+auto/);
+ assert.equal(p.placement.firstLineAnchor,'glyph','its own measurement stays');assert.equal(p.page.effectFrames,true);
+ // one hide: the engine's. No baseline is shown first, no line is passed back for the glyph trial
+ const hook=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},()=>{},()=>{},()=>0);
+ hook.profile=p;hook.yurisTable={exe:'',table:TABLE};
+ assert.equal(hook.bridgeProfile().glyphTrial,false);assert.equal(p.hide.preflight,false);
+ const text=ED.krkrControlText(ED.settings(hook.hookDrawProfile()),new Map());
+ assert.equal((text.match(/yurisMessage=1/g)||[]).length,1);assert.equal((text.match(/yurisBody=1/g)||[]).length,1);assert.doesNotMatch(text,/yurisKeep/);
+ // and the hidden line is not left blank: every character of it reaches the reader, once
+ const {lines,say,feed}=rig(p),line='それは、とても静かな朝だった。';
+ say(line,1000);feed(records(1,typed(line)));say(line,1000);
+ assert.equal(lines.length,1);assert.equal(lines[0].text,line);assert.equal(lines[0].rects.length,[...line].length);
 });
 
 test('a half-width character takes half a cell',()=>{

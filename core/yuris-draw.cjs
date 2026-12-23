@@ -22,6 +22,7 @@ function allowed(h){
    (this build's ysc.ybn) and the canvas (yscfg.ybn), read once a game. Data that does not say them: the key is off for this run */
 function profile(h,p){
  if(p?.draw?.yurisBody!==true)return p;
+ if(h.yurisBodyOff&&h.yurisBodyOff===h.identity)return Profiles.apply(p,{draw:{yurisBody:false}},'yuris-body-off');
  const exe=String(h.profileInput?.exe||'');
  if(!h.yurisTable||h.yurisTable.exe!==exe){
   let table=null;
@@ -32,8 +33,18 @@ function profile(h,p){
  const t=h.yurisTable.table;
  if(!t)return Profiles.apply(p,{draw:{yurisBody:false}},'yuris-body-off');
  const own=p.draw.engineTable&&p.draw.engineTable.engine==='yuris'?p.draw.engineTable:{};
- return Profiles.apply(p,{draw:{engineTable:{...own,engine:'yuris',cg:t.cg,cgX:t.cgX,cgY:t.cgY,canvas:own.canvas||t.canvas}}},'yuris-body');
+ return Profiles.apply(p,{draw:{engineTable:{...t,...own,engine:'yuris'}}},'yuris-body');
 }
+/* what the control file asks the hook for. The hook hides the message ahead of any answer; with another stream picked by hand the
+   reader never gets the message, so the hook waits for an answer again and the game's text stays */
+function drawn(h,p){
+ const out=profile(h,p);
+ if(out?.draw?.yurisBody!==true||!h.manualThread)return out;
+ const picked=(h.state?.hookThreads||[]).find(t=>t.id===h.manualThread);
+ return picked&&picked.name!=='EmbedYURISMessage'?Profiles.apply(out,{draw:{yurisBody:false}},'yuris-body-off'):out;
+}
+/* the middle of the cell is on the canvas (native/megulithook/YurisBody.h OnCanvas) */
+const onCanvas=(c,[w,h])=>{const x=c.x+c.sx/2,y=c.y+c.sy/2;return x>=0&&y>=0&&x<w&&y<h;};
 /* the draws of one message -> its glyph cells: a draw of the same character at (nearly) the same place replaces the earlier one */
 function cells(draws){
  const out=[];
@@ -79,6 +90,7 @@ function place(h){
  if(!body)return;
  const got=align(cells(page.draws),body);
  if(!got.length)return;
+ if(got.some(c=>!onCanvas(c,page.canvas))){page.broken=true;return;}
  const text=[...body].slice(0,got.length).join('');
  const rects=got.map(c=>[c.x,c.y,half(c.ch)?Math.max(1,Math.round(c.sx/2)):c.sx,c.sy]);
  const key=text+'|'+rects.map(r=>r.join(',')).join(';');
@@ -90,7 +102,18 @@ function place(h){
  if(!done){h.emit({type:'hookCharRects',engine:'yuris',line:page.serial,hidden:true,typing:true,sw,sh,viewport:[0,0,0,0],rects,text});return;}
  h.charRects(formatChars({engine:'yuris',line:page.serial,hidden:true,sw,sh,rects,text}));
 }
+const OFF='ToMe_DRAWRUN engine=yuris body=off';
+/* the hook read something at a character that cannot be its cell, its layer or its place, and stopped (YurisMessage.h LeaveBody). The
+   game showed that the uncalibrated layer does not fit its build: the run's profile is made without it, as before the layer */
+function left(h){
+ if(h.profile?.draw?.yurisBody!==true||!h.identity||h.yurisBodyOff===h.identity)return;
+ h.yurisBodyOff=h.identity;h.yurisBody=null;
+ h.trace?.('yuris body off: this build keeps no positions where they are read');
+ h.runFact?.(h.identity,'advice',false);
+ h.drawSync?.();
+}
 function receive(h,raw){
+ if(raw===OFF)return left(h);
  if(typeof raw!=='string'||raw.length>490||!allowed(h))return;
  const m=RUN.exec(raw);
  if(!m)return;
@@ -112,4 +135,4 @@ function receive(h,raw){
 }
 /* the hook delivered a line: draws that came before it (a line shown at once) are placed now */
 function source(h){if(h.yurisBody&&!h.yurisBody.done)place(h);}
-module.exports={profile,receive,source,cells,align,RUN};
+module.exports={profile,drawn,receive,source,cells,align,RUN};

@@ -2,7 +2,10 @@
 // YU-RIS: where the engine puts each character of the message it draws (draw.yurisBody, docs/engine-yuris-embed.md).
 // The script draws a message with CGACT ... TEXT into a layer: the glyph loop (YurisDraw.h) holds the pen inside that layer
 // and the layer's node; the layer object keeps the X / Y the script gave it with CG. Layer origin + pen = the character's
-// place on the game's canvas, in any build: the two fields are found by structure in CG's handler, never by a build's offset.
+// place on the game's canvas. The two fields are found by structure in CG's handler. Three places are fixed distances instead, the
+// same in the builds the signature was made from: the font cell and the layer's node beside the pen (PenOf), and the layer object in
+// the node (LayerOf). A build nobody has seen can differ there, so what they give is checked, and one wrong reading turns the
+// positions off for the process: nothing is placed and nothing is hidden ahead of the host (YurisMessage.h LeaveBody).
 // One record a run of characters (MESSAGE_SIZE caps a line at 500 bytes):
 //   ToMe_DRAWRUN engine=yuris body=<message serial> at=<characters of this message before the record> layer=<node>
 //     size=<FONT SX>,<FONT SY> canvas=<w>,<h> pen=<x,y;x,y;...> text=<UTF-8, one character a pen>
@@ -84,6 +87,38 @@ inline bool Fields(const unsigned char *code, size_t size, std::uint32_t types, 
 // its layer, with the font's cell (FONT SX / SY) and the layer's node
 struct PenAt { long x, y, sx, sy; std::uintptr_t node; bool ok; };
 static PenAt Pen = {};
+// frame = the stack at the glyph loop's call; the pen's two slots are the signature's
+inline PenAt PenOf(const unsigned char *frame, int xSlot, int ySlot) {
+  PenAt p = {};
+  if (ySlot != xSlot + 4 || xSlot < 0x14) return p;
+  __try {
+    std::uint32_t node;
+    memcpy(&p.x, frame + xSlot, 4); memcpy(&p.y, frame + ySlot, 4);
+    memcpy(&p.sx, frame + xSlot - 0x14, 4); memcpy(&p.sy, frame + xSlot - 0x10, 4);
+    memcpy(&node, frame + xSlot + 12, 4); p.node = node;
+    p.ok = p.sx >= 4 && p.sx <= 400 && p.sy >= 4 && p.sy <= 400 && p.sx <= p.sy * 4 && p.sy <= p.sx * 4 && node > 0x10000 && !(node & 3);
+  } __except (EXCEPTION_EXECUTE_HANDLER) { p.ok = false; }
+  return p;
+}
+// the layer object's X / Y: 64-bit integers in the engine, so a high half that is not the low half's sign is not this field
+inline bool LayerOf(std::uintptr_t node, int fieldX, int fieldY, long *x, long *y) {
+  bool ok = false;
+  __try {
+    std::uint32_t at; std::int64_t wideX, wideY;
+    memcpy(&at, (const void *)(node + 0x34), 4);
+    if (at > 0x10000 && !(at & 3)) {
+      memcpy(&wideX, (const unsigned char *)(std::uintptr_t)at + fieldX, 8); memcpy(&wideY, (const unsigned char *)(std::uintptr_t)at + fieldY, 8);
+      ok = wideX > -32768 && wideX < 32768 && wideY > -32768 && wideY < 32768;
+      if (ok) { *x = (long)wideX; *y = (long)wideY; }
+    }
+  } __except (EXCEPTION_EXECUTE_HANDLER) { ok = false; }
+  return ok;
+}
+// a character is on the canvas when the middle of its cell is (core/yuris-draw.cjs asks the same of a record)
+inline bool OnCanvas(const Config &c, long x, long y, long sx, long sy) {
+  long mx = x + sx / 2, my = y + sy / 2;
+  return mx >= 0 && my >= 0 && mx < c.w && my < c.h;
+}
 // ---- the records of one message ----
 struct Cell { long x, y; char text[5]; };
 struct Page {

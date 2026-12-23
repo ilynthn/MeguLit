@@ -4,6 +4,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {profileFor}=require('../core/profiles/index.cjs');
 const {HookNative}=require('../core/hook-native.cjs');
+const {seededFor}=require('./helpers/kirikiri-seeded.cjs');
 function folder(t){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'message-window-'));
  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
@@ -60,6 +61,18 @@ test('CatSystem2 maps each HG-3 text surface through the FES window plane before
  const bad=folder(t);cs2(bad,'variable');
  assert.equal(profile('catsystem2',bad).hide.glyphTrial,null);
  assert.equal(profile('catsystem2',bad).placement.dialogueArea,null);
+});
+test('a CatSystem2 game this PC had calibrated by itself: the window from its data, its own box over it, and one hide',t=>{
+ const dir=folder(t);cs2(dir);
+ const auto={calibrate:{positionSource:'glyph',hideMethod:'hide'},placement:{firstLineAnchor:'glyph'}};
+ const p=profileFor({engine:'catsystem2',folder:dir,auto});
+ assert.match(p.layers,/engine-uncalibrated\+auto/);
+ assert.ok(p.placement.dialogueArea,'the line has a place from its first line');assert.equal(p.placement.firstLineAnchor,'glyph');
+ assert.equal(HookNative.prototype.bridgeProfile.call({profile:p}).glyphTrial,false,'the hidden line is not passed back to try a second hide');
+ // a game whose data does not parse: as it was before the layer
+ const bad=folder(t);cs2(bad,'variable');
+ const q=profileFor({engine:'catsystem2',folder:bad,auto}),before=seededFor('catsystem2',{folder:bad,auto});
+ assert.deepEqual([q.placement.dialogueArea,q.hide.glyphTrial],[before.placement.dialogueArea,before.hide.glyphTrial]);
 });
 test('AdvHD places the message and name layers from Lua without executing the game',t=>{
  const dir=folder(t);legacy(dir);

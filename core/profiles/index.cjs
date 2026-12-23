@@ -201,10 +201,11 @@ function profileFor(input={}){input=input||{};const hit=findGame(input);const ga
     seed version file names its exe, or a diff somebody made for it comes in from the relay (shared, official) or was verified on this
     PC. This PC's own first-play calibration (auto) and the player's switches (user) are made while the game runs with this layer and
     stay over it; so does a calibration verified here whose record says it was measured over it (input.verifiedLocalBase, from
-    core/auto-profile.cjs record base). One verified by a build before this layer has no such mark: as before, it ends the advice. */
+    core/auto-profile.cjs record base). One verified by a build before this layer has no such mark: as before, it ends the advice.
+    input.advice===false: this run showed that the game's build is not one the advice fits (core/hook-native.cjs runInput). */
  const overAdvice=f=>f==='verifiedLocal'&&input.verifiedLocalBase==='engine-uncalibrated';
  const relayDiff=['sharedGame','shared','officialGame','official','verifiedLocal'].some(f=>plain(input[f])&&!clean(input[f]).rejected.length&&!overAdvice(f));
- if(eng?.uncalibrated&&!game&&!seedVersion&&!relayDiff){s=merge(s,clone(eng.uncalibrated));layers.push('engine-uncalibrated');}
+ if(eng?.uncalibrated&&input.advice!==false&&!game&&!seedVersion&&!relayDiff){s=merge(s,clone(eng.uncalibrated));layers.push('engine-uncalibrated');}
  const family=eng?.families?.find(f=>f.matches(game?.key,exeName(input.exe)));
  if(family){s=merge(s,clone(family.settings));layers.push('engine-'+family.id);}
  // A Unity library entry can have a more specific scenario engine.

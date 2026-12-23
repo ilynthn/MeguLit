@@ -67,16 +67,9 @@ static void OnGlyphSafe(const unsigned char *ch,const unsigned char *callerEsp){
  __try{OnGlyphUnsafe(ch,callerEsp);}__except(GetExceptionCode()==0xe06d7363?EXCEPTION_CONTINUE_SEARCH:EXCEPTION_EXECUTE_HANDLER){ResetPending();}
 }
 // The pen of the character the loop is about to draw, for YurisBody.h: inside its layer, with the font's cell (FONT SX / SY) and
-// the layer's node. The slots sit at fixed distances from the pen in every build the signature matches (YurisDrawSig.h).
+// the layer's node. The slots sit at fixed distances from the pen in the builds seen; PenOf checks what it reads there.
 static void ReadPen(const unsigned char *callerEsp){
- YurisBody::PenAt &Pen=YurisBody::Pen;
- Pen.ok=false;
- __try{
-  Pen.x=*(const long *)(callerEsp+XSlot);Pen.y=*(const long *)(callerEsp+YSlot);
-  Pen.sx=*(const long *)(callerEsp+XSlot-0x14);Pen.sy=*(const long *)(callerEsp+XSlot-0x10);
-  Pen.node=*(const uintptr_t *)(callerEsp+XSlot+12);
-  Pen.ok=YSlot==XSlot+4&&Pen.sx>=4&&Pen.sx<=400&&Pen.sy>=4&&Pen.sy<=400&&Pen.node>0x10000;
- }__except(EXCEPTION_EXECUTE_HANDLER){Pen.ok=false;}
+ YurisBody::Pen=YurisBody::PenOf(callerEsp,XSlot,YSlot);
 }
 static const unsigned char *HideSafe(const unsigned char *ch){
  const unsigned char *instead=nullptr;

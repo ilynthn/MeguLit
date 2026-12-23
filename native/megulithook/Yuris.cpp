@@ -268,6 +268,7 @@ static void Yuris6Clean(TextBuffer *buffer, HookParam *hp)
     StringFilter(buffer, TEXTANDLEN("\x81\x98"));
   }
 }
+extern void (*MeguLitEmbedRefused)(HookParam *); /* texthook.cc */
 #include "YurisMessage.h" /* the message at the RETURNCODE instruction, written back through the engine's own WORD code (opt-in, docs/engine-yuris-embed.md) */
 static void Yuris6Filter(TextBuffer* buffer, HookParam* hp)
 {

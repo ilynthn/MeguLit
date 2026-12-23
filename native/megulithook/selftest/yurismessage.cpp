@@ -34,6 +34,7 @@ struct HookParam {
 enum { USING_STRING = 1, NO_CONTEXT = 2, EMBED_ABLE = 4, EMBED_DYNA_SJIS = 8, F_TextOutA = 16, USING_SPLIT = 32 };
 static HookParam Inserted; static std::string InsertedName;
 static bool NewHook(HookParam hp, const char *name) { Inserted = hp; InsertedName = name; return true; }
+static void (*MeguLitEmbedRefused)(HookParam *) = nullptr;
 #include "../YurisMessage.h"
 #include "yurismessage-snippets.h"
 
@@ -226,6 +227,39 @@ static void Replay(const YurisMessageSnippet &s, const YurisMessageSig::Hit &fou
   // The same legacy reply is ignored when the rasterizer is available.
   YurisMessage::Embed(nullptr, reply, nullptr);
   Check(std::string(text, *length) == message && YurisMessage::Hiding == 0, n + ": the legacy reply leaves the original intact");
+  // draw.yurisBody: hidden from the instruction on, before any answer, each character placed by the pen, the layer and its origin
+  {
+    static unsigned char layer[0x300], node[0x40]; memset(layer, 0, sizeof layer); memset(node, 0, sizeof node);
+    std::int64_t at[2] = {34, 469}; memcpy(layer + 0x248, at, sizeof at);
+    std::uint32_t object = (std::uint32_t)(uintptr_t)layer; memcpy(node + 0x34, &object, 4);
+    auto pen = [&](long x, long y) { YurisBody::Pen = {x, y, 20, 21, (uintptr_t)node, true}; };
+    auto next = [&]() { YurisMessage::BodyOff = 0; YurisMessage::BodyReady = 1; pen(28, 15); Logs.clear(); YurisMessage::Text(nullptr, nullptr, &read, nullptr); };
+    YurisMessage::BodyTable.on = true; YurisMessage::BodyTable.w = 800; YurisMessage::BodyTable.h = 600;
+    YurisMessage::LayerX = 0x248; YurisMessage::LayerY = 0x250;
+    YurisMessage::Roles = YurisMessage::Body | YurisMessage::Place;
+    HookParam self; self.embed_fun = YurisMessage::Embed;
+    const std::string blankLine = "\x81\x40\x81\x40\x81\x40\x81\x40\x81\x40\x81\x40";
+    next();
+    Check(drawn(line) == blankLine && Logs.size() == 1 && Logs[0].find(" pen=62,484;") != std::string::npos, n + ": positions: the line is blank before any answer, its place is layer + pen");
+    next(); YurisMessage::Embed(nullptr, TextBuffer{(unsigned char *)message.data(), message.size()}, nullptr);
+    Check(YurisMessage::Hiding == 0 && drawn(line) == line && drawn(name) == name && Logs.empty(), n + ": positions: the host answers the original, the game draws it");
+    next(); YurisMessage::Refused(&self);
+    Check(YurisMessage::Hiding == 0 && drawn(line) == line && Logs.empty(), n + ": positions: the host gives no answer, the game draws the line");
+    next(); YurisMessage::Embed(nullptr, hide, nullptr);
+    Check(drawn(line) == blankLine, n + ": positions: a blank answer keeps the line hidden");
+    // what this build does not have where it is read: the game's text stays, the host hears it once, no later message is hidden ahead
+    auto off = [&](const std::string &what) {
+      Check(drawn(line) == line && drawn(name) == name, n + ": positions off, the game draws its text: " + what);
+      Check(Logs.size() == 2 && Logs[1] == "ToMe_DRAWRUN engine=yuris body=off", n + ": positions off, the host hears it once: " + what);
+      pen(28, 15); YurisMessage::Text(nullptr, nullptr, &read, nullptr); YurisMessage::Embed(nullptr, hide, nullptr);
+      Check(YurisMessage::Hiding == 0 && drawn(line) == line, n + ": positions off, the next message is not hidden: " + what);
+    };
+    next(); YurisBody::Pen.ok = false; off("no font cell beside the pen");
+    next(); pen(900, 15); off("a character outside the canvas");
+    next(); layer[0x24c] = 7; off("the layer's field is not a 64-bit number"); layer[0x24c] = 0;
+    next(); object = 0; memcpy(node + 0x34, &object, 4); off("no layer in the node");
+    YurisMessage::Roles = YurisMessage::Body; YurisMessage::BodyOff = 0; YurisMessage::BodyReady = 0;
+  }
   YurisMessage::DrawInstalled = nullptr;
   VirtualFree(code, 0, MEM_RELEASE);
 }

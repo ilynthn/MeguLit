@@ -4,6 +4,7 @@
    1. the two fields of the layer object CG writes its X / Y to, as the JavaScript matcher found them; a build whose read of
       the present value is gone, or doubled, gives nothing.
    2. the control file's table line, and the record a run of characters becomes.
+   3. the font cell, the node and the layer object at their fixed distances (PenOf, LayerOf), and the canvas: a wrong reading is refused.
    Exit code = failures. */
 #include "../YurisBody.h"
 #include "yurisbody-snippets.h"
@@ -54,6 +55,36 @@ int main() {
   Check(!page.Fits(0x1a2b3c, 20, 21) && page.Line(table).size() < 490, "a full record stays under the message size");
   page.Begin();
   Check(page.serial == 2 && page.count == 0 && page.Line(table).empty(), "a new message starts its own serial at character 0");
+
+#ifdef _M_IX86
+  {
+    alignas(8) unsigned char frame[0x100] = {}, node[0x40] = {}, layer[0x300] = {};
+    const int xSlot = 0x60, ySlot = 0x64;
+    auto put = [](unsigned char *at, std::int64_t v, size_t n) { memcpy(at, &v, n); };
+    auto reset = [&]() {
+      put(frame + xSlot, 28, 4); put(frame + ySlot, 15, 4); put(frame + xSlot - 0x14, 20, 4); put(frame + xSlot - 0x10, 21, 4);
+      put(frame + xSlot + 12, (std::uint32_t)(uintptr_t)node, 4); put(node + 0x34, (std::uint32_t)(uintptr_t)layer, 4);
+      put(layer + 0x248, -34, 8); put(layer + 0x250, 469, 8);
+    };
+    auto pen = [&]() { return YurisBody::PenOf(frame, xSlot, ySlot); };
+    long lx = 0, ly = 0; auto origin = [&]() { return YurisBody::LayerOf(pen().node, 0x248, 0x250, &lx, &ly); };
+    reset();
+    YurisBody::PenAt p = pen();
+    Check(p.ok && p.x == 28 && p.y == 15 && p.sx == 20 && p.sy == 21 && p.node == (uintptr_t)node, "the pen, its font cell and its layer's node");
+    Check(origin() && lx == -34 && ly == 469, "the layer's origin, a negative X too");
+    Check(!YurisBody::PenOf(frame, xSlot, xSlot + 8).ok, "a pen whose Y is not beside X is refused");
+    const struct { int at; std::int64_t value; const char *what; } cells[] = {{-0x14, 0, "no width"}, {-0x14, 4000, "a width no font has"}, {-0x10, -21, "a negative height"}, {-0x10, 300, "a cell fifteen times as high as wide"}, {12, 0, "no node"}, {12, 0x1234, "a number instead of a node"}, {12, 0x1a2b3d, "an odd node"}};
+    for (const auto &c : cells) { reset(); put(frame + xSlot + c.at, c.value, 4); Check(!pen().ok, std::string("the pen is refused: ") + c.what); }
+    reset(); put(node + 0x34, 0, 4); Check(!origin(), "no layer object in the node");
+    reset(); put(node + 0x34, 0x20001, 4); Check(!origin(), "an odd layer object");
+    reset(); put(node + 0x34, 0xfffffff0u, 4); Check(!origin(), "a layer object that cannot be read");
+    reset(); put(layer + 0x24c, 1, 4); Check(!origin(), "a high half that is not the sign: another field");
+    reset(); put(layer + 0x250, 99999, 8); Check(!origin(), "an origin far off any canvas");
+    YurisBody::Config canvas; canvas.w = 800; canvas.h = 600;
+    Check(YurisBody::OnCanvas(canvas, 62, 484, 20, 21) && YurisBody::OnCanvas(canvas, -1, -1, 20, 21) && YurisBody::OnCanvas(canvas, 789, 588, 20, 21), "a cell on the canvas, over its edge by less than half");
+    Check(!YurisBody::OnCanvas(canvas, 795, 484, 20, 21) && !YurisBody::OnCanvas(canvas, 62, 1084, 20, 21) && !YurisBody::OnCanvas(canvas, -30, 484, 20, 21), "a cell off the canvas");
+  }
+#endif
   printf("%d failure(s)\n", Failures);
   return Failures;
 }

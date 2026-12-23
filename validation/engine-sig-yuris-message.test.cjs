@@ -149,7 +149,8 @@ test('the hook: armed from Yuris.cpp, built with the DLL, quiet register streams
  assert.match(src,/if \(ok && !exact474\)/,'the exact euphoria HD 0.474 draw adapter keeps its build');
  assert.equal((src.match(/YurisMessage::Owns\(\)/g)||[]).length,2,'YU-RIS6 and EmbedYURIS6 stay quiet');
  assert.match(hook,/yurisMessage=1/);assert.match(hook,/"EmbedYURISMessage"/);assert.match(hook,/if \(Roles & Body\) buffer->from\(c\.text, \*c\.length\);/,'only a dialogue grant exposes the message stream');
- assert.match(hook,/if \(!On \|\| \(Roles & Keep\) \|\| !\(Roles & Body\) \|\| !Append/,'a secondary role or keep request cannot blank dialogue');;
+ assert.match(hook,/if \(!On \|\| \(Roles & Keep\) \|\| !\(Roles & Body\) \|\| !Append/,'a secondary role or keep request cannot blank dialogue');
+ assert.match(read('native/megulithook/texthook.cc'),/else if \(hp\.embed_fun && MeguLitEmbedRefused\)\s+MeguLitEmbedRefused\(&hp\);/,'a line the bridge does not answer goes back to a hook that hid it ahead (behaviour: selftest/yurismessage.cpp)');
  assert.match(read('native/megulithook/build-x86.cmd'),/YurisMessage\.h YurisMessageSig\.h YurisMessageHide\.h/);
  assert.match(read('native/megulithook/selftest/run.cmd'),/yurismessage\.cpp/);
 });
@@ -159,7 +160,7 @@ test('the hide leaves the message to the backlog: the rasterizer hides glyphs, a
  assert.match(src,/YurisDraw::HideHook = YurisMessage::Glyph;/,'the glyph loop hook asks the message hook what to draw');
  /* the blank answer returns before anything is written into the message context */
  const embed=hook.slice(hook.indexOf('static void Embed('),hook.indexOf('static void *MakeAppend('));
- assert.match(embed,/if \(!YurisMessageHide::OnlyBlank\([^\n]+\)\) return;\s+if \(DrawInstalled && \*DrawInstalled\) \{/,'reject text before choosing the hide path');
+ assert.match(embed,/!YurisMessageHide::OnlyBlank\([^\n]+\)\) \{ GiveBack\(\); return; \}\s+if \(DrawInstalled && \*DrawInstalled\) \{/,'reject text before choosing the hide path');
  assert.match(embed,/if \(DrawInstalled && \*DrawInstalled\) \{\s+HideMessage\(c, marks\);[^}]+return;\s+\}[^}]+\*c\.length = 0;/,'the rasterizer keeps the message intact; only the fallback rebuilds WORD');
  const hide=hook.slice(hook.indexOf('static void HideMessage('),hook.indexOf('static void Text('));
  assert.match(hide,/InterlockedExchange\(&Hiding, 1\);/);assert.doesNotMatch(hide,/c\.length = |c\.count = |memcpy|memset/,'hiding at the rasterizer writes nothing into the message');

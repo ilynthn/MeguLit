@@ -173,7 +173,7 @@ const DOMAINS={
  'draw.rpgmBacklog':{bool:true},
  'draw.rpgmMessageOnly':{bool:true},
  'draw.yurisMessage':{bool:true,layer:'version'},
- 'draw.yurisBody':{bool:true},
+ 'draw.yurisBody':{bool:true,layer:'version'},
  'draw.yurisName':{bool:true,layer:'version'},
  'draw.yurisChoice':{bool:true,layer:'version'},
  'draw.yurisBacklog':{bool:true,layer:'version'},

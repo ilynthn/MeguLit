@@ -211,12 +211,16 @@ class HookNative{
    // A secondary role must never let generic GDI streams blank the ADV box.
    const yr=Profiles.loadEngine('yuris');
    /* draw.yurisBody: the message stream is hidden by the engine from its first line and placed at the engine's pens (core/yuris-draw.cjs):
-      the bridge takes it as the dialogue at that line, and the font streams (each outline pass, save previews) never are */
+      the bridge takes it as the dialogue at that line, and from then on never the font streams (each outline pass, save previews).
+      Until the message stream has spoken they stay selectable: a macro script build (0.555) never ends a message with RETURNCODE, and
+      YU-RIS2 is all it has (native/HookBridge.cs YurisMessageSpoke) */
    if(d?.yurisMessage===true&&require('./yuris-draw.cjs').profile(this,this.profile).draw.yurisBody===true){
     profile.yurisBody=true;
-    include('autoSelectSkip','^YU-RIS2?$',16);
     include('keepStream','^EmbedYURIS(?:Message|6)$',8);
    }
+   /* the hook found this build keeps no positions where they are read and left the layer (core/yuris-draw.cjs): the message hook goes
+      with it, and the next line of the streams the game had without it is the dialogue */
+   if(d?.yurisMessage!==true&&this.yurisBodyOff&&this.yurisBodyOff===this.identity)include('autoSelectSkip','^EmbedYURISMessage$',16);
    if(d?.yurisBacklog===true&&yr.logLayout(d)||d?.yurisName===true&&yr.nameLayout(d)||
       (d?.yurisChoice===true||d?.yurisMessage===true)&&yr.choiceLayout(d)){
     if(d.yurisMessage!==true)profile.keepGameDialogue=true;
@@ -268,9 +272,9 @@ class HookNative{
   if(this.catchUp(run))return;
   const now=this.bridgeProfile();if(this.process&&JSON.stringify(now)!==before)this.send({type:'profile',...now});}
  /* the run's profile made again when it does not carry a fact of the run yet (one set without runInput, or before the fact came) */
- catchUp(run){const p=this.profile,f=factsOf(this,run);if(this.catching||(this.profileRun??'')!==run||!(f.engine&&p?.engine==='unknown'||f.hash&&p?.exeSha256!==f.hash))return false;
+ catchUp(run){const p=this.profile,f=factsOf(this,run);if(this.catching||(this.profileRun??'')!==run||!(f.engine&&p?.engine==='unknown'||f.hash&&p?.exeSha256!==f.hash||f.advice===false&&/engine-uncalibrated/.test(p?.layers||'')))return false;
   this.catching=true;try{if(!this.reprofile?.(run))this.setProfile(Profiles.profileFor(this.runInput(this.profileInput,run)),undefined,run);}finally{this.catching=false;}return true;}
- runInput(input,run){const f=factsOf(this,run),out={...(input||{})};if(f.engine&&!Profiles.loadEngine(Profiles.engineId(out.engine||'')))out.engine=f.engine;if(f.hash)out.exeSha256=f.hash;return out;}
+ runInput(input,run){const f=factsOf(this,run),out={...(input||{})};if(f.engine&&!Profiles.loadEngine(Profiles.engineId(out.engine||'')))out.engine=f.engine;if(f.hash)out.exeSha256=f.hash;if(f.advice===false)out.advice=false;return out;}
  /* the result of a run's exe hash step (services/self-check-live.cjs hashStep): the hash, or '' when it could not be made. A failed
     step settles the profile as it is (profileSettled), so HookBridge gets the message that starts KrkrText. */
  exeHashed(key,run){this.runFact(String(run),'hash',/^[0-9a-f]{64}$/.test(String(key||''))?String(key):'');}
@@ -2433,6 +2437,7 @@ class HookNative{
     this.pendingTextTarget={bridge:this.process,id,replace:this.enabled};
    }else this.pendingTextTarget=null;
    this.trace('select id='+id+' replace='+this.enabled);this.selectedId=id;this.send({type:'select',id,replace:this.enabled,...(manual?{manual:true}:{})});
+   if(manual&&this.profile?.engine==='yuris')this.drawSync(); // another stream picked: the message is not hidden ahead (core/yuris-draw.cjs)
   }else{this.trace('select rejected id='+String(id));this.notify({hookMessage:'文本流尚未就绪，请重新扫描后选择'});}
  }
  rescan(){this.send({type:'rescan'});}
@@ -2518,7 +2523,7 @@ class HookNative{
     this game's scripts (none when it reads nothing), and name / choice entries go out only while the reader is hiding the game's text:
     the hook blanks whatever layer it is given a role for, so the lines are the switch. probe entries blank nothing and always go out. */
  /* what the engine paths are handed: engineDrawProfile() (the user's name switch applied) with draw.layerRoles resolved below */
- hookDrawProfile(){const p=this.layerRoleProfile(this.engineDrawProfile());return p?.engine==='spikechunsoft'?require('./spike-draw.cjs').profile(this,p):p?.engine==='yuris'?require('./yuris-draw.cjs').profile(this,p):p;}
+ hookDrawProfile(){const p=this.layerRoleProfile(this.engineDrawProfile());return p?.engine==='spikechunsoft'?require('./spike-draw.cjs').profile(this,p):p?.engine==='yuris'?require('./yuris-draw.cjs').drawn(this,p):p;}
  layerRolesHiding(){return this.enabled===true&&this.preferences?.hookHide!==false;}
  layerRoleProfile(profile){const roles=profile?.draw?.layerRoles,backlog=profile?.draw?.artemisBacklog===true;
   if(!Array.isArray(roles)||(!roles.length&&!backlog))return profile;
