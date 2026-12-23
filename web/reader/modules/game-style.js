@@ -145,12 +145,13 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
     if (!t) return '';
     return /^(?:[^\s　「『（(“"]{1,16}[\s　]*)?[「『（(“"]/.test(t) && /[」』）)”"][\s　。、！？!?…―ー]*$/.test(t) ? 'speech' : 'narration';
   }
-  function lineColor(settings, text='', engineColor='') {
+  /* certain: the colour argument of the engine's own draw call (draw.ownFill), never an outline or an unset field */
+  function lineColor(settings, text='', engineColor='', certain=false) {
     if (!settings || settings.autoGameStyle === false || settings.colorSource === 'user') return '';
     const own = settings.textGradient || settings.readTextGradient || !!settings.readTextColor && String(settings.readTextColor).toLowerCase() !== String(settings.textColor).toLowerCase();
     const hex = c => /^#[0-9a-f]{6}$/i.test(String(c || ''));
     const lum = c => { const v = [1,3,5].map(i => parseInt(String(c).slice(i, i + 2), 16)); return v[0] * .2126 + v[1] * .7152 + v[2] * .0722; };
-    if (hex(engineColor) && !(lum(engineColor) < 48 && !(hex(settings.textColor) && lum(settings.textColor) < 96))) return engineColor.toLowerCase();
+    if (hex(engineColor) && !(!certain && lum(engineColor) < 48 && !(hex(settings.textColor) && lum(settings.textColor) < 96))) return engineColor.toLowerCase();
     if (own) return '';
     const kind = lineKind(text), learned = kind && settings[kind + 'TextColor'];
     return hex(learned) ? learned.toLowerCase() : '';
@@ -160,13 +161,14 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
      sampled: the fill is this sentence's own evidence, not a learned or saved colour. null: nothing to override. */
   function linePaint(settings, text='', engineColor='', style=null) {
     const hex = c => /^#[0-9a-f]{6}$/i.test(String(c || '')), drawn = style && hex(style.fill) ? String(style.fill).toLowerCase() : '';
-    const fill = lineColor(settings, text, drawn || engineColor);
+    const certain = !!drawn && style.own === true, fill = lineColor(settings, text, drawn || engineColor, certain);
     if (!fill) return null;
     const aa = a => Math.round(Math.max(0, Math.min(1, a)) * 255).toString(16).padStart(2, '0');
     const own = !!drawn && fill === drawn, sampled = own || hex(engineColor) && fill === String(engineColor).toLowerCase();
     const alpha = own && style.animated !== true && Number.isFinite(style.alpha) && style.alpha > .02 && style.alpha < .98 ? style.alpha : 1; /* animated: a fade-in may be running, not the sentence's opacity */
     const edge = own && hex(style.edge) && style.edge.toLowerCase() !== fill ? style.edge.toLowerCase() + (style.edgeAlpha > .02 && style.edgeAlpha < .98 ? aa(style.edgeAlpha) : '') : '';
-    return { color: fill + (alpha < 1 ? aa(alpha) : ''), edge, sampled };
+    /* the glow follows the colour the line is really painted in, not the saved text colour */
+    return { color: fill + (alpha < 1 ? aa(alpha) : ''), edge, sampled, ...(certain && own ? { shadow: shadowFor(fill, settings.shadow) } : {}) };
   }
   function paintFor(settings, read=false, engineColor='') {
     // An actual engine colour takes priority over a learned/manual gradient for that sentence.

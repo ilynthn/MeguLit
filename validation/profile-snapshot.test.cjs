@@ -42,7 +42,7 @@ test('the KiriKiri skeleton seeds (17) stay on their own settings: no page model
  const skeletons=kiri.map(([,input])=>Profiles.profileFor(input)).filter(p=>p.seedStatus==='skeleton');
  assert.ok(skeletons.length>=17,String(skeletons.length));
  for(const p of skeletons){
-  for(const k of ['source.drawnPieces','hide.giveBack','hide.engineAlone','hide.awayWithoutLine','draw.krkrAnyPackage','draw.krkrStdcall','page.rowContinues','page.engineRowsFit'])
+  for(const k of ['source.drawnPieces','hide.giveBack','hide.engineAlone','hide.awayWithoutLine','draw.krkrAnyPackage','draw.krkrStdcall','draw.krkrStrings','draw.krkrNameLayers','draw.ownFill','page.scriptWindow','hide.engineOpenLine','page.rowContinues','page.engineRowsFit'])
    assert.equal(Profiles.get(p,k,null),false,p.gameKey+' '+k);
   /* the page model only where the seed itself asks for it */
   const own=p.application.values;assert.equal(p.page.engineRows,Object.hasOwn(own,'page.engineRows')?own['page.engineRows']:false,p.gameKey);
