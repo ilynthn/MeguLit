@@ -59,6 +59,7 @@ MeguLitHook 是所有游戏共用的内核。会因游戏而异的行为全部�
 |---|---|---|
 | 内核 | `core/profiles/defaults.cjs` | `core` |
 | 引擎差分 | `core/profiles/engines/<engine>.cjs` | `engine` |
+| 未校准建议 | 只给没有 Seed、没有版本文件、没有下发或本机验证差分的游戏：先是各引擎通用的部分 `core/profiles/uncalibrated.cjs`（引擎未知的运行中程序也有），再是引擎文件里的 `uncalibrated` 块。后面任何一层都能盖过它 | `engine-uncalibrated` |
 | 引擎内的系列差分 | 同一文件的 `families`，优先按已识别的 Seed 身份，缺少 Seed 时可按该引擎的专用程序名匹配 | 例如 `engine-07th-higurashi`，先于作品与版本差分应用 |
 | 仓库游戏差分（需要代码的极少数情况） | `core/profiles/games/<gameKey>.cjs` | `game` |
 | 共享自动·游戏层 | relay 下发，多人校准一致，我们签名 | `shared-game` |

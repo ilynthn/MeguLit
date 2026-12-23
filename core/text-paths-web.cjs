@@ -79,8 +79,14 @@ const PAGE_SCRIPT=String.raw`(function(){
   if(!uiHiding()&&!uiNames())return;ensureStyle();if(S.style.textContent.indexOf('data-megulit-uihide')<0)S.style.textContent+=UI_HIDE.split(',').map(function(q){return 'html['+uiAttr(q)+'] '+q+',html['+uiAttr(q)+'] '+q+' *';}).join(',')+'{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;-webkit-text-stroke-color:transparent!important;text-decoration-color:transparent!important}';
   if(h){if(uiHiding())h.setAttribute('data-megulit-uihide','');if(uiNames())h.setAttribute('data-megulit-uinames','');}}
  function mixed(el){return tyrano(el)&&(!!el.querySelector(UI_TEXT)||nameAreas().some(function(a){return a&&el.contains(a);}));}
- function apply(){uiStyle();var can=S.on&&S.el&&(!mixed(S.el)||uiHiding()&&(uiNames()||!nameAreas().concat(Array.prototype.slice.call(S.el.querySelectorAll('.chara_name_area'))).some(function(a){return a&&S.el.contains(a);})))&&textOf(S.el).length<=4000,old=document.querySelectorAll('[data-megulit-hide]');for(var i=0;i<old.length;i++)if(old[i]!==S.el||!can)old[i].removeAttribute('data-megulit-hide');
-  if(can){ensureStyle();S.el.setAttribute('data-megulit-hide','');}}
+ /* cfg.stay (hide.webMarkStays, 2026-12-23: a new TyranoScript sentence showed the game's own text for one or two frames): the mark
+    came off when the message emptied between two sentences, and the next one was marked by the scan 40 ms after its first
+    character. With it the mark stays where the dialogue is drawn while the original is hidden: on the engine's message layer when
+    the engine names it (from before the first sentence), else on the element the last line stood in. Text that arrives there is
+    hidden in the task that inserts it; what may not be hidden there (a name area, a button) is released by the next scan as before. */
+ function standing(){if(!S.cfg.stay||!S.on)return null;var k=kag();if(k){if(menuOpen())return null;try{var own=k.getMessageInnerLayer(),el=own&&(typeof own.get==='function'?own.get(0):own[0]);return connected(el)?el:null;}catch(e){return null;}}return connected(S.held)?S.held:null;}
+ function apply(){uiStyle();if(S.el)S.held=S.el;var t=S.el||standing(),can=S.on&&t&&(!mixed(t)||uiHiding()&&(uiNames()||!nameAreas().concat(Array.prototype.slice.call(t.querySelectorAll('.chara_name_area'))).some(function(a){return a&&t.contains(a);})))&&textOf(t).length<=4000,old=document.querySelectorAll('[data-megulit-hide]');for(var i=0;i<old.length;i++)if(old[i]!==t||!can)old[i].removeAttribute('data-megulit-hide');
+  if(can){ensureStyle();t.setAttribute('data-megulit-hide','');}}
  function transparent(c){var m=/rgba?\(([^)]*)\)/.exec(c||'');if(!m)return c==='transparent';var p=m[1].split(/[ ,\/]+/).filter(Boolean);return p.length>=4&&+p[3]===0;}
  function fits(m){if(!m||!m.rects.length||m.text.length>4000||m.rects.length>4000)return false;
   // Chromium 41 has codePointAt but no Array.from. Count supplementary characters once.
@@ -183,9 +189,12 @@ const PAGE_SCRIPT=String.raw`(function(){
  /* cfg.line (the page is the line): showing the original is no new sentence; the line stays and is reported again, shown by the game
     (review of #2684: cleared and read again under a new number, the reader took it for a new line) */
  window.__megulitText={hide:function(on){on=!!on;if(S.on&&!on){if(!S.cfg.line)clearBody();clearUi();}S.on=on;apply();S.key='';later();return S.on;},want:function(t){S.wanted=String(t||'');later();},scan:scan,
-  config:function(c){c=c||{};var cfg={roles:c.roles===true,uiHide:c.uiHide===true,names:c.names===true,log:c.log===true,line:c.line===true};if(S.cfg.roles&&!cfg.roles||S.cfg.log&&!cfg.log)clearUi();S.cfg=cfg;apply();S.key='';later();return S.cfg;},
+  config:function(c){c=c||{};var cfg={roles:c.roles===true,uiHide:c.uiHide===true,names:c.names===true,log:c.log===true,line:c.line===true,stay:c.stay===true};if(S.cfg.roles&&!cfg.roles||S.cfg.log&&!cfg.log)clearUi();S.cfg=cfg;apply();S.key='';later();return S.cfg;},
   stop:function(){this.config({});this.hide(false);}};
- function observe(){try{new MutationObserver(later).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','style']});}catch(e){}window.addEventListener('resize',later);window.addEventListener('scroll',function(){if(S.on&&S.cfg.log)uiScan();},true);later();}
+ /* cfg.stay: a sentence may arrive in the very task that closes the menu, while nothing is marked: the observer runs before that task is
+    painted, so the message layer is marked there and not 40 ms later */
+ function changed(){later();if(S.cfg.stay&&S.on&&!document.querySelector('[data-megulit-hide]'))apply();}
+ function observe(){try{new MutationObserver(changed).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','style']});}catch(e){}window.addEventListener('resize',later);window.addEventListener('scroll',function(){if(S.on&&S.cfg.log)uiScan();},true);later();}
  if(document.documentElement)observe();else document.addEventListener('DOMContentLoaded',observe);
  send({status:'ok'});
 })();`;
@@ -291,7 +300,7 @@ class WebTextPath{
   const names=(legacy||cfg?.webNameHide===true)&&cfg?.names===true,choices=legacy||cfg?.webChoiceHide===true;
   const roles=cfg?.roles===true||names||choices||cfg?.rpgmBacklog===true;
   const c={roles,...(cfg?.textPath===true?{line:true}:{}),...(roles&&!cfg.roles?{uiOnly:true}:{}),...(cfg?.roles===true&&cfg?.rpgmMessageOnly===true?{windows:false}:{}),...(cfg?.tyranoBacklog===true?{log:true}:{}),
-   ...(cfg?.rpgmBacklog===true?{rpgmLog:true}:{}),...(choices?{uiHide:true}:{}),...(names?{names:true}:{})};
+   ...(cfg?.rpgmBacklog===true?{rpgmLog:true}:{}),...(choices?{uiHide:true}:{}),...(names?{names:true}:{}),...(cfg?.webMarkStays===true?{stay:true}:{}),...(cfg?.webRehide===true?{rehide:true}:{}),...(cfg?.rpgmUiSize===true?{uiSize:true}:{})};
   if(JSON.stringify(c)===JSON.stringify(this.drawCfg))return;this.drawCfg=c;for(const p of this.pages.values())await this.sync(p);}
  async hide(on){this.on=!!on;if(this.on&&this.canary&&!this.canary.allowed('web')){this.on=false;this.onStatus('web invisible drawing off for this game (crash canary)');}
   for(const c of this.pages.values())await this.sync(c);}
