@@ -23,11 +23,11 @@
 
 没有种子、没人校准过的 AdvHD 游戏走引擎层的 `uncalibrated` 块（`core/profiles/engines/advhd.cjs`）。有种子的游戏行为不变。
 
-- 认版本：`native/megulithook/AdvhdBodySig.h` 按类名（`CTextLayer`、`LayerBase` 的 RTTI）和代码形状找文字层，字段偏移全从代码里读，不写死地址。`tools/engine-sigs/advhd-body.cjs scan <exe>` 是同一套规则的核对工具。认出时报一次 `ready`；认不出就不挂钩、不藏，隐藏沿用原来的路。
+- 认版本：`native/megulithook/AdvhdBodySig.h` 按类名（`CTextLayer`、`LayerBase` 的 RTTI）和代码形状找文字层，字段偏移全从代码里读，不写死地址。`tools/engine-sigs/advhd-body.cjs scan <exe>` 是同一套规则的核对工具。认出后每次连上 MeguLit 说一声 `ready`，这时才免去先看游戏自己的画面、试藏一句（引擎文件的 `uncalibratedReady` 块）；认不出就不挂钩、不藏，隐藏沿用原来的路。选项层的键（`getSelectTextKey`）找不到时也整层不接管，选项不会被当成正文。
 - 哪一层是什么：剧本先用 `getMessageWindowKey` / `getNameWindowKey` / `getSelectTextKey` 要到层，再往里加行。加行函数的调用方说明这一层是正文、名字还是别的。回想是另一个类；选项、菜单和其他文字层都由游戏自己画。
 - 藏：画文字层时，把每一行临时改成「正在打字、一个字也没显示」，画完改回去。排版、打字速度、点击等待都照旧，屏幕上不出现字。LunaHook 的 `EmbedWillplusW*` 这时不写回（`EngineBodyControl.h` 的 `KeepText`），否则引擎排的就是空白。
 - 位置：每行自带的字框（宽、高、行距）经层的位置、缩放和两个矩阵换到画面坐标。注音取行对象里的注音表，颜色取行的默认色或字自己的 4 位色。
-- 一页：往空的层里加行是新的一页；同一页里两次绘制之间加的行是一句。层不再绘制 150 毫秒算窗口收起。
+- 一页：往空的层里加行是新的一页；同一页里两次绘制之间加的行是一句，靠行内容认新句。层不再绘制 150 毫秒算窗口收起。
 - 报不出来就不藏：画布大小不对、层转了角度、行记录对不上、字的位置算不出来时，这一页交还游戏画，到下一页再试。
 
 只在なついろレシピ（夏色食谱）1.3.0.0 的程序文件上核对过签名，1.6、1.9、2.x 缺样本。
