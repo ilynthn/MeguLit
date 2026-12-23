@@ -299,7 +299,7 @@ class Reader{
   if(this.gal.preferences.gameProcess!==processName||this.expectedExecutable&&this.expectedExecutable!==executable)this.gal.send({type:'unbind'});
   this.expectedExecutable=executable;
   /* E545 zero-latency from the first line: the script provider is ready before the game process binds */
-  try{const exe=executable?require('./launch-path.cjs').canonical(executable):'';if(exe){this.textExe=exe;this.refreshTextSource({exe,pid:0});}}catch{}
+  try{const exe=executable?require('./launch-path.cjs').canonical(require('../core/game-handoff.cjs').recordOf(this.root,executable)||executable):'';if(exe){this.textExe=exe;this.refreshTextSource({exe,pid:0});}}catch{}
   this.gal.send({type:'expectExecutable',path:executable});
   this.gal.save({...this.gal.preferences,gameProcess:processName,gameExecutable:this.gal.preferences.gameProcess===processName?this.gal.preferences.gameExecutable||'':'',bindEnabled:true});
   if(enter)this.gal.send({type:'enterGame'});

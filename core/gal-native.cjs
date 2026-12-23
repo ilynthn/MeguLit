@@ -86,6 +86,8 @@ class GalNative {
       if(this.stopped||this.process!==child)return;
       let message;try{message=JSON.parse(line);}catch{return;}
       if(!message||!this.acceptWindowMessage(message))return;
+      /* a program the one on record started (core/game-handoff.cjs): the game's settings are kept by the program on record */
+      if(message.type==='bound'&&message.gameExecutable){const key=require('./game-handoff.cjs').recordHash(this.layout.root,message.gameExecutable);if(key)message.gameStyleKey=key;}
       /* Cardinal's tape: the session's bridge records, in memory, for the replay after the session (core/cardinal/tape.cjs) */
       cardinalTape.record('gwb',message);
       if(message.type==='dialogScene'&&this.backlogObserver?.staleScene?.(message))return;
