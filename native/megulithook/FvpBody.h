@@ -201,13 +201,14 @@ static bool Install() {
 static DWORD WINAPI Watch(void *) {
   bool installed = false;
   for (;; Sleep(250)) {
+    EngineBody::Ready("fvp", true);
     const int mask = EngineBody::Mask() & 1;
     if (mask && !installed) { if (!Install()) { Msg::Log("ToMe_DRAWRUN engine=fvp body off: no hook"); return 0; } installed = true; }
     Want = installed ? mask : 0; EngineBody::KeepText = Want ? "EmbedFVP" : nullptr;
   }
 }
 // engine detection runs again when the next MeguLit comes to the same game: the hooks and the watcher are still there, only it has to be told
-static void Arm() { static volatile LONG once = 0; static bool found = false; const bool again = InterlockedExchange(&once, 1) != 0; if (!again) found = LocateSeh(); if (!found) return; Msg::Log("ToMe_DRAWRUN engine=fvp ready"); if (again) return; if (HANDLE t = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr)) CloseHandle(t); }
+static void Arm() { static volatile LONG once = 0; static bool found = false; const bool again = InterlockedExchange(&once, 1) != 0; if (!again) found = LocateSeh(); if (!found) return; EngineBody::Renew(); if (again) return; if (HANDLE t = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr)) CloseHandle(t); }
 #endif
 }
 #else

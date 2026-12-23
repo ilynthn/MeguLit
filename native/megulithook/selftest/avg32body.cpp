@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 static std::vector<std::string> Logs;
+static bool host_connected = true;
 namespace Msg { void Log(const char *f, ...) { char b[700]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); Logs.push_back(b); } }
 #define AVG32_BODY_NO_HOOK
 #include "../Avg32Body.h"

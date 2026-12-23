@@ -168,7 +168,7 @@ static bool FindInImage(uintptr_t base) {
   Sig = RealliveDrawSig::Find(segs, ns);
   if (!Sig.ok) { Msg::Log("ToMe_DRAWRUN engine=reallive off: %s", Sig.why); return false; }
   Window = RealliveBodySig::Find(segs, ns, Sig); Body.sig = &Window;
-  if (Window.ok) Msg::Log("ToMe_DRAWRUN engine=reallive ready"); else Msg::Log("ToMe_DRAWRUN engine=reallive body off: %s", Window.why);
+  if (!Window.ok) Msg::Log("ToMe_DRAWRUN engine=reallive body off: %s", Window.why);
   return true;
 }
 static bool Install() {
@@ -235,7 +235,7 @@ static bool ParseControl(const char *text, size_t length, Control &c) {
   return ok;
 }
 static bool LoadControl(Control &c) {
-  c.roles = c.log = c.table = c.body = false; c.hide = 0; c.n = 0; if (EngineBody::HostGone()) return false;
+  c.roles = c.log = c.table = c.body = false; c.hide = 0; c.n = 0; if (!host_connected) return false;
   wchar_t tmp[MAX_PATH], file[MAX_PATH + 64]; DWORD n = GetTempPathW(MAX_PATH, tmp); if (!n || n >= MAX_PATH) return false;
   swprintf_s(file, L"%sMeguLit\\draw\\%lu.txt", tmp, GetCurrentProcessId());
   HANDLE h = CreateFileW(file, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr); if (h == INVALID_HANDLE_VALUE) return false;
@@ -289,15 +289,15 @@ static void FlushIdle() {
 static DWORD WINAPI Watch(void *stop) {
   DWORD last = GetTickCount() - 2000;
   for (;;) {
-    DWORD now = GetTickCount(); if (now - last >= (DWORD)(Installed ? 250 : 2000)) { RefreshControl(); last = now; if (!Body.owed.empty() && !EngineBody::OnGameThread(BodyThread, DrawOwedSeh)) { EnterCriticalSection(&Lock); Body.owed.clear(); LeaveCriticalSection(&Lock); } }
+    DWORD now = GetTickCount(); if (now - last >= (DWORD)(Installed || Window.ok ? 250 : 2000)) { EngineBody::Ready("reallive", Window.ok); RefreshControl(); last = now; if (!Body.owed.empty() && !EngineBody::OnGameThread(BodyThread, DrawOwedSeh)) { EnterCriticalSection(&Lock); Body.owed.clear(); LeaveCriticalSection(&Lock); } }
     if (Observing || Placing || Bodying) FlushIdle();
-    DWORD delay = Placing || Bodying ? 16 : Observing ? 50 : Installed ? 250 : 2000; if (stop) { if (WaitForSingleObject((HANDLE)stop, delay) == WAIT_OBJECT_0) return 0; } else Sleep(delay);
+    DWORD delay = Placing || Bodying ? 16 : Observing ? 50 : Installed || Window.ok ? 250 : 2000; if (stop) { if (WaitForSingleObject((HANDLE)stop, delay) == WAIT_OBJECT_0) return 0; } else Sleep(delay);
   }
 }
 // Reallive::attach_function calls this; never fails the engine. The image is read here, before LunaHook's own hook goes
 // on the routine's first instruction (it is inserted later, at the first GetGlyphOutlineA).
 static void Arm(uintptr_t imageBase) {
-  if (InterlockedExchange(&Armed, 1)) { if (Window.ok) Msg::Log("ToMe_DRAWRUN engine=reallive ready"); return; } // the next MeguLit in the same game
+  if (InterlockedExchange(&Armed, 1)) { EngineBody::Renew(); return; } // the next MeguLit in the same game
   ImageBase = imageBase;
   __try { if (!FindInImage(imageBase)) return; } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
   InterlockedExchange(&Prepared, 1);

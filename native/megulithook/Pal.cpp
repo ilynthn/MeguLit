@@ -211,6 +211,7 @@ namespace PalPos
   {
     for (;; Sleep(250))
     {
+      EngineBody::Ready("softpal", true);
       bool on = EngineBody::Control();
       AcquireSRWLockExclusive(&Lock);
       bool owed = Body.enable(on);
@@ -265,11 +266,11 @@ namespace PalPos
     long w = 0, h = 0;
     if (!PalMessage::Ready || !PalMessage::Canvas(&w, &h))
       return;
+    EngineBody::Renew();
     static volatile LONG watching = 0; // engine detection runs again for the next MeguLit in the same game
     if (!InterlockedExchange(&watching, 1))
       if (HANDLE watch = CreateThread(nullptr, 0, WatchBody, nullptr, 0, nullptr))
         CloseHandle(watch);
-    Msg::Log("ToMe_DRAWRUN engine=softpal ready");
   }
   static void Observe(const char *function, void (*fn)(hook_context *, HookParam *, TextBuffer *, uintptr_t *))
   {

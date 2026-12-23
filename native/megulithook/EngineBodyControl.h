@@ -25,12 +25,17 @@ inline int AskedMask(const unsigned char *raw, size_t bytes) {
   return digits > 0 && line[at] == ' ' && mask <= 15 && (mask & 1) ? mask : 0;
 }
 inline bool Asked(const unsigned char *raw, size_t bytes) { return AskedMask(raw, bytes) != 0; }
-// MeguLit was here and is gone (it was closed, or crashed and left its control file behind): nothing is asked for any more, the game
-// draws its text again. Set by the hook (main.h host_connected); before the first connection the file alone counts.
-inline const bool *volatile HostConnected = nullptr;
-inline bool HostGone() { static volatile bool seen = false; const bool *on = HostConnected; if (!on) return false; if (*on) seen = true; return seen && !*on; }
+// `ToMe_DRAWRUN engine=<e> ready`: this build's text layout was found, so the reader measures nothing before the hide. Said once a
+// connection: engine detection runs again for a new bridge and calls the engine's Arm(), which renews it
+inline volatile LONG ReadySaid = 0;
+inline void Renew() { InterlockedExchange(&ReadySaid, 0); }
+inline void Ready(const char *engine, bool found) {
+  if (!host_connected) { Renew(); return; }
+  if (found && !InterlockedExchange(&ReadySaid, 1)) Msg::Log("ToMe_DRAWRUN engine=%s ready", engine);
+}
+// nobody listens (MeguLit was closed, or crashed and left its file behind): nothing is asked for, the game draws its own text
 inline int Mask() {
-  if (HostGone()) return 0;
+  if (!host_connected) return 0;
   wchar_t tmp[MAX_PATH], file[MAX_PATH + 64]; DWORD n = GetTempPathW(MAX_PATH, tmp); if (!n || n >= MAX_PATH) return 0;
   swprintf_s(file, L"%sMeguLit\\draw\\%lu.txt", tmp, GetCurrentProcessId());
   HANDLE h = CreateFileW(file, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);

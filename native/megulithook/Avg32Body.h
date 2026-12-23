@@ -166,7 +166,7 @@ static void Owed() { __try { Redraw_(0, 0); } __except (EXCEPTION_EXECUTE_HANDLE
 static DWORD WINAPI Watch(void *) {
   bool installed = false, owed = false; int mask = 0; DWORD asked = 0;
   for (;; Sleep(installed && mask ? 12 : 250)) {
-    if (!asked || GetTickCount() - asked >= 250) { mask = EngineBody::Mask() & 3; asked = GetTickCount(); }
+    if (!asked || GetTickCount() - asked >= 250) { EngineBody::Ready("reallive", true); mask = EngineBody::Mask() & 3; asked = GetTickCount(); }
     if (mask && !installed) { if (!Install()) { Msg::Log("ToMe_DRAWRUN engine=reallive avg32 body off: no hook"); return 0; } installed = true; }
     if (!installed) continue;
     EngineBody::KeepText = mask ? "avg321" : nullptr; if (Tick(mask)) owed = true; if (mask) owed = false;
@@ -174,7 +174,7 @@ static DWORD WINAPI Watch(void *) {
   }
 }
 // engine detection runs again when the next MeguLit comes to the same game: the hooks and the watcher are still there, only it has to be told
-static void Arm() { static volatile LONG once = 0; static bool found = false; const bool again = InterlockedExchange(&once, 1) != 0; if (!again) found = LocateSeh(); if (!found) return; Msg::Log("ToMe_DRAWRUN engine=reallive ready"); if (again) return; if (HANDLE t = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr)) CloseHandle(t); }
+static void Arm() { static volatile LONG once = 0; static bool found = false; const bool again = InterlockedExchange(&once, 1) != 0; if (!again) found = LocateSeh(); if (!found) return; EngineBody::Renew(); if (again) return; if (HANDLE t = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr)) CloseHandle(t); }
 #endif
 }
 #else

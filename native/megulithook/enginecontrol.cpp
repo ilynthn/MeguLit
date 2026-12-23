@@ -94,7 +94,6 @@ bool checkengine()
     DrawSites::Arm();
     MajiroDraw::Arm();
     AdvhdDraw::Arm();
-    EngineBody::HostConnected = &host_connected;
     AdvhdBody::Arm();
     FvpBody::Arm();
     Avg32Body::Arm();

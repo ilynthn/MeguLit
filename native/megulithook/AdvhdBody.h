@@ -193,13 +193,14 @@ static bool Install() {
 static DWORD WINAPI Watch(void *) {
   bool installed = false;
   for (;; Sleep(250)) {
+    EngineBody::Ready("advhd", true);
     const int mask = EngineBody::Mask() & (Body | Name);
     if (mask & Body && !installed) { if (!Install()) { Msg::Log("ToMe_DRAWRUN engine=advhd body off: no hook"); return 0; } installed = true; }
     Want = installed && mask & Body ? mask : 0; EngineBody::KeepText = Want ? "EmbedWillplusW" : nullptr;
   }
 }
 // engine detection runs again when the next MeguLit comes to the same game: the hooks and the watcher are still there, only it has to be told
-static void Arm() { static volatile LONG once = 0; static bool found = false; const bool again = InterlockedExchange(&once, 1) != 0; if (!again) found = LocateSeh(); if (!found) return; Msg::Log("ToMe_DRAWRUN engine=advhd ready"); if (again) return; if (HANDLE t = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr)) CloseHandle(t); }
+static void Arm() { static volatile LONG once = 0; static bool found = false; const bool again = InterlockedExchange(&once, 1) != 0; if (!again) found = LocateSeh(); if (!found) return; EngineBody::Renew(); if (again) return; if (HANDLE t = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr)) CloseHandle(t); }
 #endif
 }
 #else

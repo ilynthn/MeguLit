@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 static std::vector<std::string> Logs;
+static bool host_connected = true;
 namespace Msg { void Log(const char *f, ...) { char b[700]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); Logs.push_back(b); } }
 #include "../PalBody.h"
 #include "../EngineBodyThread.h"
@@ -68,7 +69,10 @@ int main() {
   menu.place(1, 1); Check(Logs.empty(), "another sprite's place is not its place"); box.place(200, 520); Check(!box.text() && Said("ToMe_DRAWRUN engine=softpal body=6 at=0" ROW "200,534,26 text=夜"), "it is the reader's when the game puts it on the screen");
   Logs.clear(); P.line({1, &Stack[4], Stack[4]}, {}); Check(Said("ToMe_DRAWRUN engine=softpal cleared=6"), "the next line takes the last one off the page");
   // MeguLit went away without a word
-  { static bool connected = false; EngineBody::HostConnected = &connected; Check(!EngineBody::HostGone(), "not connected yet: the control file counts"); connected = true; Check(!EngineBody::HostGone(), "connected"); connected = false; Check(EngineBody::HostGone() && !EngineBody::Mask(), "gone: nothing is asked for, whatever the file still says"); connected = true; Check(!EngineBody::HostGone(), "back"); }
+  { Logs.clear(); host_connected = false; EngineBody::Ready("softpal", true); Check(Logs.empty() && !EngineBody::Mask(), "nobody listens: nothing is said, nothing is asked for, whatever the file still says");
+    host_connected = true; EngineBody::Ready("softpal", false); Check(Logs.empty(), "a build whose layout was not found is never ready");
+    EngineBody::Ready("softpal", true); EngineBody::Ready("softpal", true); Check(Logs.size() == 1 && Logs[0] == "ToMe_DRAWRUN engine=softpal ready", "ready is said once a connection");
+    EngineBody::Renew(); EngineBody::Ready("softpal", true); Check(Logs.size() == 2, "and again to the next MeguLit in the same game"); }
   { DWORD id = 0; HANDLE t = CreateThread(nullptr, 0, Pump, nullptr, 0, &id); Sleep(100); Check(EngineBody::OnGameThread(id, Work) && Ran == 1 && RanOn == id, "what the game has to draw again is drawn on its own thread, once"); PostThreadMessageW(id, WM_QUIT, 0, 0); WaitForSingleObject(t, 2000); }
   printf("softpal body: %d checks, %d failure(s)\n", Checks, Failures);
   return Failures;
