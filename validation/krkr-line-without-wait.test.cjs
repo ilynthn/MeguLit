@@ -8,7 +8,7 @@
    message layer; its records go through the kernel into the reader's page modules (headless Edge, off screen). No game, no DLL. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),Module=require('node:module'),vm=require('node:vm');
 const TP=require('../core/text-paths.cjs'),ED=require('../core/engine-draw.cjs'),Profiles=require('../core/profiles/index.cjs');
-const {HookNative}=require('../core/hook-native.cjs'),{OverlayPlacement}=require('../core/overlay-placement.cjs'),{seeded}=require('./helpers/kirikiri-seeded.cjs');
+const {HookNative}=require('../core/hook-native.cjs'),{OverlayPlacement}=require('../core/overlay-placement.cjs'),{seeded}=require('./helpers/kirikiri-seeded.cjs'),{GalNative}=require('../core/gal-native.cjs');
 const root=path.join(__dirname,'..'),file=path.join(__dirname,'engine-draw-krkr.test.cjs'),source=fs.readFileSync(file,'utf8'),rig=new Module(file,module);
 rig.filename=file;rig.paths=Module._nodeModulePaths(path.dirname(file));rig._compile(source.slice(0,source.indexOf("test('"))+'\nmodule.exports={harness,toJs,script};',file);
 const {harness,toJs,script}=rig.exports,SEAM=')MGLT", LR"MGLT(';
@@ -68,11 +68,13 @@ test('a seeded game: the plug-in ends a sentence only at a click wait or a clear
  const s=optionsPage(seeded());assert.deepEqual(s.chars(),[]);
 });
 
-/* the records -> the kernel -> what the window sends to the reader page */
+/* the records -> the kernel (HookNative, GalNative.hookEvent) -> what the window sends to the reader page. 2026-12-23, a cloud run of this
+   branch: the options' record had no way through GalNative, so the page lacked them on a real game while a test that fed the placement passed */
 function pages(records,profile){
  const sent=[],P=new OverlayPlacement({send:m=>sent.push(m)});
  P.configure({textRenderer:'compositor'},{bound:true,clientWidth:1280,clientHeight:720});P.on=true;P.hiding=true;P.client=[1280,720];P.profile=profile;
- const h=Object.assign(Object.create(HookNative.prototype),{state:{},profile,gameProfile:profile,textPathActive:true,drawLog(){},engineDrawLine(){},nativeLineRuby(){},krkrLine(){},drawnSeen(){},trace(){},now:()=>1,notify(){},emit:m=>{if(m.type!=='hookDrawUi')P.hook(m);}});
+ const h=Object.assign(Object.create(HookNative.prototype),{state:{},profile,gameProfile:profile,textPathActive:true,drawLog(){},engineDrawLine(){},nativeLineRuby(){},krkrLine(){},drawnSeen(){},trace(){},now:()=>1,notify(){},emit:m=>gal.hookEvent(m)});
+ const gal=Object.assign(Object.create(GalNative.prototype),{placement:P,profile,state:{bound:true},preferences:{},hooks:h,onEvent(){},send(){}});
  for(const r of records)h.charRects(r);
  return {P,page:sent.filter(m=>m.type==='textPlacePage'&&m.lines).at(-1)||null};
 }
