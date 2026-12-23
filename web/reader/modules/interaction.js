@@ -65,7 +65,8 @@
   const columns=e.target?.closest?.('.megulit-vertical-row[data-vscroll]');
   if(columns){const pitch=parseFloat(getComputedStyle(columns.querySelector('.megulit-cn-output')||columns).lineHeight),at=Math.round(-columns.scrollLeft/pitch);
    if(!(pitch>0)||!scrolling(columns)||e.deltaY<0&&at<=0)return;
-   e.preventDefault();e.stopImmediatePropagation();columns.scrollLeft=-(at+Math.sign(e.deltaY)*Math.max(1,Math.round(Math.abs(e.deltaY)/(e.deltaMode===1?3:120))))*pitch;return;}
+   const count=e.deltaMode===2?Math.floor(columns.clientWidth/pitch):Math.round(Math.abs(e.deltaY)/(e.deltaMode===1?3:120));
+   e.preventDefault();e.stopImmediatePropagation();columns.scrollLeft=-(at+Math.sign(e.deltaY)*Math.max(1,count))*pitch;return;}
   const box=e.target?.closest?.('[data-scroll]');
   if(!box?.matches('.megulit-cn-output,.megulit-cn-row,.megulit-ocr-notice')||!scrolling(box)||e.deltaY<0&&box.scrollTop<=0)return;
   const output=box.querySelector('.megulit-cn-output')||box;
@@ -95,7 +96,7 @@
   /* cover mode: the wheel over the frame (the box, or its lines on a page of full-screen text) stays MeguLit's, as over the line */
   if((window.__megulitChinese?.coverFrameShapes?.()?.wheel||[]).some(r=>x>=r.left&&x<r.right&&y>=r.top&&y<r.bottom))return {panel:true,panelUp:false};
   const scroll=movedTranslationScroll(x,y),log=window.__megulitChinese?.backlogWheelTarget?.(at)||'';
-  const panel=!!(scroll&&scroll.scrollHeight>scroll.clientHeight||log==='all');
+  const panel=!!scroll||log==='all';
   return {panel,panelUp:!panel&&log==='up'};
  }
  window.__megulitResolveWheel=(id,x,y)=>{const owner=wheelOwner(x,y);window.__megulitTranslateRequest(JSON.stringify({type:'galWheelDecision',id,panel:owner.panel,panelUp:owner.panelUp}));};

@@ -199,12 +199,17 @@ test('a page is there at once when the reader is switched on, not shrunk and spr
  assert.equal(await page.evaluate(()=>{document.documentElement.classList.add('megulit-mode-in-translation');return getComputedStyle(document.querySelector('.megulit-island-page')).animationName;}),'none');
 });
 
-test('the wheel over a translation is MeguLit\'s, beside it the game\'s; a page turn and the reader going away leave nothing behind',options,async t=>{
- const page=await reader(),lines=[paragraph(0,40,words(300)),paragraph(3,34,words(20))];await show(page,lines,{shrink:false});
+for(const vertical of [false,true])test((vertical?'columns':'rows')+': the wheel over a translation is MeguLit\'s, beside it the game\'s; a page turn and the reader going away leave nothing behind',options,async t=>{
+ const page=await reader(),lines=[paragraph(0,40,words(300),{vertical}),paragraph(5,34,words(20),{vertical})];await show(page,lines,{shrink:false});
  const long=(await look(page)).find(s=>s.text===lines[0].text),decide=(x,y)=>page.evaluate(([x,y])=>{window.__megulitResolveWheel(7,x,y);return window.__asked.findLast(m=>m.type==='galWheelDecision').panel;},[x,y]);
  assert.ok(long.scrolls,'it scrolls');
  assert.equal(await decide((long.box[0]+long.box[2])/2,(long.box[1]+long.box[3])/2),true);
  assert.equal(await decide(VIEW.width-6,VIEW.height-6),false);
+ /* a wheel that counts in pages (deltaMode 2) goes on by what shows, not by one row or column */
+ const [moved,whole]=await page.evaluate(vertical=>{const box=document.querySelector(vertical?'[data-vscroll]':'[data-scroll]'),pitch=parseFloat(getComputedStyle(vertical?box.querySelector('.megulit-cn-output'):box).lineHeight);
+  box.dispatchEvent(new WheelEvent('wheel',{deltaY:1,deltaMode:2,bubbles:true,cancelable:true}));
+  return [Math.abs(vertical?box.scrollLeft:box.scrollTop)/pitch,Math.floor((vertical?box.clientWidth:box.clientHeight)/pitch)];},vertical);
+ assert.ok(whole>1,'more than one shows: '+whole);assert.ok(Math.abs(moved-whole)<.1,'a page is '+whole+', it moved '+moved);
  const next=[paragraph(0,30,words(18))];next[0].text='次のページ'+next[0].text.slice(5);await show(page,next,{shrink:false,from:10});
  let shown=await look(page);assert.deepEqual(shown.map(s=>s.text),[next[0].text],'the new page alone');check(shown,next);
  await page.evaluate(()=>window.__megulitChinese.galStatus({hookActive:false,hookSource:null}));await frames(page);
