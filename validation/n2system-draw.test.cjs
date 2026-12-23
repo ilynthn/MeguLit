@@ -414,7 +414,7 @@ test('原文只在 MeguLit 原位画字时藏：阅读窗口、悬浮框不藏�
 test('悬浮框：游戏原文不藏，框里的日文由阅读层画；中途打开当场换过来',t=>{
  const n2=folder(t,'nss.npa','Game.exe'),{h,out,feed,page}=screen(Profiles.profileFor({engine:'Nitroplus (NPA)',exe:path.join(n2,'Game.exe'),folder:n2}));
  const shown=PAGE.map(l=>l.replace('hid=1','hid=0')),own=()=>page().lines.map(l=>l.text);
- feed(...shown);assert.equal(page(),undefined,'the game draws them');
+ feed(...shown);assert.equal(page().armed,false,'the game draws them');
  h.n2systemFramed=true;D.framed(h);
  assert.deepEqual([page().awake,page().armed,own()],[true,true,['善悪。','自分']]);
  assert.equal(out.sources.length,2,'no new sentence');
@@ -429,10 +429,12 @@ test('关掉「隐藏游戏原文」：这一页还给游戏，阅读层的日�
  for(let i=0;i<2;i++){
   const from=sent.length;
   feed(...shown);
-  assert.deepEqual(page().lines,[],'nothing of the reader over the game\'s text');
+  assert.equal(page().armed,false,'nothing of the reader over the game\'s text');
+  assert.deepEqual(page().lines.map(l=>[l.text,l.vertical,l.nativeCells.every(Boolean)]),[['善悪。',true,true],['自分',true,true]],'its columns are told, for the translation beside them');
   assert.ok(sent.slice(from).some(m=>m.type==='textPlace'&&m.visible&&m.text==='自分'),'the sentence is the game\'s own on the screen');
   feed(...PAGE.slice(1));
   assert.deepEqual(page().lines.map(({id,...l})=>l),up);
  }
  assert.equal(out.sources.length,2);
+ feed(...shown,'clear id=1');assert.deepEqual(page().lines,[],'the game turned the page');
 });

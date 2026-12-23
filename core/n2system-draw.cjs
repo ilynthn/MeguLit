@@ -168,7 +168,7 @@ function show(h,st,b,p){
  /* 隐藏游戏原文 went off with the paragraph on the screen: the game draws it again, so MeguLit's page of it goes. The placement takes a line
     it already placed for hidden still (an engine that repaints from its cache says so by mistake), and the text stood there twice */
  const hidden=p.hid||st.framed;
- if(p.up&&p.mine&&!hidden)retire(h,st,p);
+ if(p.up&&p.mine&&!hidden)for(const q of b.pars.values())if(q.up&&q.mine){retire(h,st,q);q.mine=false;}
  p.mine=hidden;
  if(!p.up){p.up=true;st.shown++;}
  h.charRects(formatChars({engine:'n2system',line:number(p),sw,sh,hidden,rects,text:shown,
