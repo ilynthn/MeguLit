@@ -47,6 +47,12 @@ test('one place is enough for the whole run: a layer that reports is never taken
  const glyphs=game(t,{engine:'fvp',exe:'Game.exe',layoutReady:'fvp'});
  for(const l of LINES)glyphs.line(l,(seq,text)=>glyphs.dots(seq,text,true));
  assert.equal(glyphs.shown(),false,'glyphs with a place on the frame count too');
+ const page=game(t,{engine:'fvp',exe:'Game.exe',layoutReady:'fvp'});
+ for(const l of LINES)page.line(l,(seq,text)=>page.h.emit({type:'hookGpuPage',awake:true,armed:true,sw:1280,sh:720,lines:[{id:'g'+seq,text,rects:[...text].map((_,i)=>[100+28*i,560,28,28])}]}));
+ assert.equal(page.shown(),false,'a page of the GPU layer counts too');
+ const box=game(t,{engine:'fvp',exe:'Game.exe',layoutReady:'fvp'});
+ for(const l of LINES)box.line(l,seq=>box.h.emit({type:'hookTextPos',engine:'fvp_adv_v1',line:seq,token:seq,phase:'begin',x0:100,y0:560,x1:900,y1:588,size:28,sw:1280,sh:720}));
+ assert.equal(box.shown(),false,'and so does the box an engine names for its line');
 });
 
 test('no verdict from lines the game showed itself, from one line said again, or for a game with a diff of its own',t=>{

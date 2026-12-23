@@ -7,6 +7,8 @@
 name: macOS
 on:
   pull_request:
+    # ready_for_review: the draft skipped every job (see changes), so the checks start when it stops being one.
+    types: [opened, synchronize, reopened, ready_for_review]
     paths-ignore: [HANDOFF.md, docs/HANDOFF-done.md]
   push:
     branches: [main, 'release/**', 'release-*']
@@ -26,7 +28,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   changes:
-    if: github.event_name != 'push' || !github.event.deleted
+    # A draft starts no macOS machine. On 2026-12-23 a dozen drafts were pushing while GitHub was short of Apple silicon, and the
+    # pull requests waiting to merge got none for 27 minutes ("not acquired by Runner"), then failed. Every other job needs this one.
+    if: (github.event_name != 'push' || !github.event.deleted) && !(github.event_name == 'pull_request' && github.event.pull_request.draft)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:

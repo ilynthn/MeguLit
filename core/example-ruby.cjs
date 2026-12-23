@@ -10,6 +10,7 @@
    get ruby and okurigana is kept outside the ruby (泣い → <ruby>泣<rt>な</rt></ruby>い). */
 const {extractSourceRuby}=require('./source-ruby.cjs');
 const {settled}=require('./reading.cjs');
+const {splitReading}=require('./furigana.js');
 const KANJI=/[\p{Script=Han}々〆ヶ]/u;
 const hira=v=>String(v||'').replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96));
 const isName=t=>{const g=Array.isArray(t.grammar)?t.grammar:[];return g.includes('固有名詞')||/固有名詞/.test(String(t.pos||''))||/固有名詞/.test(String(t.pos_detail||''));};
@@ -30,6 +31,16 @@ function coreSpan(chars,start,end,reading){
     return null;
   };
   return strip(/^[ぁ-ゖァ-ヴー]*/,/([ぁ-ゖァ-ヴー]*)$/)||strip(/^[ぁ-ゖ]*/,/([ぁ-ゖ]*)$/);
+}
+
+/* A dictionary word with kana between its kanji gets one span per kanji run (立ち上る た / のぼ, 手段を選ぶ しゅだん / えら), and a
+   word in historical kana the span its modern reading gives (答へ こた). Otherwise the one span of coreSpan. */
+function wordSpans(chars,start,end,reading){
+  const surface=chars.slice(start,end).join(''),whole=coreSpan(chars,start,end,reading);
+  if(whole&&!/[ぁ-ゖ]/.test(chars.slice(whole.start,whole.end).join('')))return [whole];
+  const parts=splitReading(surface,hira(reading)).map(p=>({...p,start:p.start+start,end:p.end+start}));
+  const split=parts.length>0&&parts.every(p=>!/[ぁ-ゖ]/.test(chars.slice(p.start,p.end).join('')));
+  return split?parts:whole?[whole]:[];
 }
 
 /* text: plain line; tokens: resolved tokens (learning.readings.resolve(tokenize(text))); pairs: game ruby [[base,reading]] */
@@ -61,8 +72,8 @@ function exampleSpans(text,tokens,pairs=[]){
     if(!KANJI.test(surface.join('')))continue;
     if(!settled(t)||t.rawReading===true)continue;
     if(isName(t))continue;
-    const s=coreSpan(chars,start,end,t.reading);if(!s||!free(s.start,s.end))continue;
-    out.push({...s,source:'dictionary'});take(s.start,s.end);
+    for(const s of wordSpans(chars,start,end,t.reading)){if(!free(s.start,s.end))continue;
+      out.push({...s,source:'dictionary'});take(s.start,s.end);}
   }
   return out.sort((a,b)=>a.start-b.start);
 }

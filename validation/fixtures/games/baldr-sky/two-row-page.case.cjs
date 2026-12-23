@@ -27,18 +27,21 @@ async function run({ assert, root, rows, profile }) {
       const msgs = feed(raw); await page.evaluate(ms => { const b = window.__megulitChinese; for (const m of ms) (m.type === 'textPlacePage' ? b.textPlacePage : b.textPlace)(m); }, msgs); await page.waitForTimeout(700); };
     const look = () => page.evaluate(() => ({ rows: [...document.querySelectorAll('.sentence-text')].filter(s => getComputedStyle(s).display !== 'none').map(s => ({ old: s.classList.contains('megulit-old-line'), text: [...s.querySelectorAll('.char-token')].filter(t => getComputedStyle(t).display !== 'none' && t.getBoundingClientRect().width > 0).map(t => t.textContent).join(''), y: Math.round(Math.min(...[...s.querySelectorAll('.char-token')].map(t => t.getBoundingClientRect().top).filter(v => v > 0))), pointer: [...s.querySelectorAll('.char-token')].every(t => getComputedStyle(t).pointerEvents !== 'none') })).filter(r => r.text),
       extras: [...document.querySelectorAll('#megulit-place-extras span')].map(s => s.textContent).join('') }));
+    /* The reader puts a line on the page over several frames, and a machine with every core busy takes longer than the pause in say():
+       ('次' was all of 次のページ there, 2026-12-23). Look again until the rows are the expected ones; the asserts below say what differs. */
+    const settled = async (texts, which = () => true) => { let seen = await look(); for (let i = 0; i < 100 && seen.rows.filter(which).map(r => r.text).sort().join('|') !== [...texts].sort().join('|'); i++) { await page.waitForTimeout(100); seen = await look(); } return seen; };
     const pages = () => sent.filter(m => m.type === 'textPlacePage').length;
     await say('一行目のせりふ', rec(1, '一行目のせりふ', 400));
     await say('二行目のせりふ', rec(2, '二行目のせりふ', 440));
-    if (!rows) { assert.equal(pages(), 0, 'the kernel default sends no row page (1.4.22 line model)'); const one = await look(); assert.deepEqual(one.rows.filter(r => !r.old).map(r => r.text), ['二行目のせりふ'], JSON.stringify(one)); return; }
-    const two = await look();
+    if (!rows) { assert.equal(pages(), 0, 'the kernel default sends no row page (1.4.22 line model)'); const one = await settled(['二行目のせりふ'], r => !r.old); assert.deepEqual(one.rows.filter(r => !r.old).map(r => r.text), ['二行目のせりふ'], JSON.stringify(one)); return; }
+    const two = await settled(['一行目のせりふ', '二行目のせりふ']);
     assert.equal(two.extras, '', 'nothing on the fallback layer');
     const first = two.rows.find(r => r.text === '一行目のせりふ'), second = two.rows.find(r => r.text === '二行目のせりふ');
     assert.ok(first && first.old && first.pointer, 'the first row is still drawn, by the reader, clickable: ' + JSON.stringify(two));
     assert.ok(second && !second.old, 'the second row is the current line: ' + JSON.stringify(two));
     assert.equal(first.y, 50 + 400, 'the first row on its own boxes'); assert.equal(second.y, 50 + 440, 'the second row on its own boxes');
     await say('次のページ', rec(3, '次のページ', 400));
-    const next = await look();
+    const next = await settled(['次のページ']);
     assert.deepEqual(next.rows.map(r => r.text), ['次のページ'], 'a new page takes both rows away: ' + JSON.stringify(next));
   } finally { await browser.close(); }
 }

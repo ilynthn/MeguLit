@@ -2,7 +2,8 @@
 'use strict';
 /* Calibrate, then hide: what the bridge sends for a line while the game still draws it (native/GameTextMask.cs Calibrate,
    {type:"layoutRows"}), and that core/layout-calibrate.cjs puts every character where the game drew it from that message alone.
-   The bridge sources are compiled with a small driver (helpers/LayoutRowsReplay.cs): pictures drawn there, no window, no model.
+   The bridge sources are compiled with a small driver (helpers/LayoutRowsReplay.cs): pictures drawn there and windows of its own on a
+   desktop of its own, no model.
    Windows only. */
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const { spawnSync } = require('node:child_process');
@@ -45,6 +46,16 @@ test('a line the game draws is sent as its rows, and every character is found wi
   assert.equal(c.sent.rows.length, 2, JSON.stringify(c.sent));
   assert.equal(JSON.stringify(c.sent).includes('png'), false, 'no picture leaves the bridge');
   fitted(c);
+});
+
+test('a line in a window is read once it stands still: one page may take the pictures that needs', { skip: !windows, timeout: 400000 }, t => {
+  const c = replay(t).SHOT;
+  assert.equal(c.sent?.reason, undefined, JSON.stringify(c.sent)); assert.equal(c.sent.rows.length, 2);
+  assert.equal(c.sent.searched, 1, 'an unchanged picture is not searched for text again');
+  fitted(c);
+  const typed = replay(t).TYPED;
+  assert.equal(typed.sent.rows?.length, 2, 'a line still being typed is read when all of it is there: ' + JSON.stringify(typed.sent));
+  fitted(typed);
 });
 
 test('on a page the line before stays on screen: only the new line\'s rows are sent', { skip: !windows, timeout: 400000 }, t => {

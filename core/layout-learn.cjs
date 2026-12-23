@@ -28,6 +28,8 @@
 const L = require('./layout-calibrate.cjs');
 const NEED = 2, ROWS_ENOUGH = 6, GIVE_UP = 12, UNPLACED = 3, FONTS = 8, PROOF = 2, HIDE_FAILS = 2, HOLD_READS = 2, FAILED_READS = 4, REPEATS = 10;
 const flat = s => String(s || '').replace(/\s+/g, '');
+/* the bridge got no picture of the window, or could not read the one it got */
+const unseen = m => !Array.isArray(m.rows) && (m.reason === 'no picture' || m.reason === 'read failed');
 /* the line as the game lays it out: no carriage returns; a newline is a row the script starts (forced) */
 function shape(text) {
   const chars = [], forced = [];
@@ -98,7 +100,7 @@ class LayoutLearn {
   checked(m) {
     const h = this.held, none = !Array.isArray(m.rows);
     /* nothing found yet may be a line the game has not begun to draw; a reading that failed says nothing: read once more */
-    if (none && (m.reason === 'read failed' ? ++h.failed < FAILED_READS : m.reason !== 'moving' && ++h.reads < HOLD_READS)) { this.read(h.text); return null; }
+    if (none && (unseen(m) ? ++h.failed < FAILED_READS : m.reason !== 'moving' && ++h.reads < HOLD_READS)) { this.read(h.text); return null; }
     this.held = null;
     if (none ? m.reason === 'no text' : !L.stillShown(h.layout, h.text, h.cells, m.rows, m.vertical === true)) {
       if (++this.proof === PROOF) this.trace('layout: the hide reaches the game\'s text (' + PROOF + ' lines seen without it)');
@@ -117,11 +119,11 @@ class LayoutLearn {
     const p = this.pending;
     if (!p || !m || flat(m.source) !== p.key || this.state === 'off') return null;
     /* no picture (another reader of the window held the turn): says nothing about the line, asked for again */
-    if (m.reason === 'read failed' && !Array.isArray(m.rows)) { p.failed = (p.failed || 0) + 1; if (p.failed < FAILED_READS) this.read(p.text); else { this.pending = null; this.trace('layout: no picture of a line' + (m.message ? ' (' + String(m.message).slice(0, 80) + ')' : '')); } return null; }
+    if (unseen(m)) { p.failed = (p.failed || 0) + 1; if (p.failed < FAILED_READS) this.read(p.text); else { this.pending = null; this.trace('layout: no picture of a line' + (m.message ? ' (' + String(m.message).slice(0, 80) + ')' : '')); } return null; }
     this.pending = null;
     const client = m.cw > 0 && m.ch > 0 ? [m.cw, m.ch] : p.client;
     /* the glyph layer's font size is the em when the game draws at that size; a game that scales its picture does not */
-    let fit = {ok: false, reason: m.reason || 'no rows'};
+    let fit = {ok: false, reason: [m.reason || 'no rows', m.message].filter(Boolean).join(': ')};
     if (Array.isArray(m.rows)) { fit = context.font > 0 ? L.fitLine({text: p.text, rows: m.rows, vertical: m.vertical === true, em: context.font}) : fit; if (!fit.ok) fit = L.fitLine({text: p.text, rows: m.rows, vertical: m.vertical === true}); }
     if (!fit.ok) return this.missed(fit.reason, p);
     const checking = this.state === 'ready';

@@ -79,15 +79,19 @@ static bool PageOf(const BYTE *box, Text *t) {
       if (!shared) shared = (const BYTE *)(uintptr_t)U32(g + 4);
       const long w = Virtual(g, 0x10, 0), h = Virtual(g, 0x14, 0), x = Virtual(g, 0x78, 0), y = Virtual(g, 0x7c, 0);
       if (w < 0 || w > 1000 || h <= 0 || h > 1000) return false;
-      const long size = code > 255 && w && w < h ? w : h; int ink = Virtual(g, 0x30, 0); if (ink == -1) ink = (int)U32(shared + 0xc);
+      int ink = Virtual(g, 0x30, 0); if (ink == -1) ink = (int)U32(shared + 0xc);
       const BYTE *own = (const BYTE *)(uintptr_t)U32(g + Hit.decor); const char *ruby = own ? (const char *)(uintptr_t)U32(own + Hit.ruby) : nullptr;
+      const auto styled = [&](unsigned at, unsigned base, int least) { const int v = own ? (int)U32(own + at) : -1; return v < least ? (long)U32(shared + base) : (long)v; };
+      const long size = styled(Hit.size, Hit.baseSize, 1), border = styled(Hit.border, Hit.baseBorder, 0), shadow = styled(Hit.shadow, Hit.baseShadow, 0);
+      if (size <= 0 || size > h || border < 0 || border > 64 || shadow < 0 || shadow > 64) return false;
       const size_t now = t->frame.glyphs.size();
       if (ruby && *ruby) {
         if (own == style && !t->frame.readings.empty()) t->frame.readings.back().n++;
         else t->frame.readings.push_back({now, 1, Utf8(ruby, (int)strnlen(ruby, 120))});
       }
       style = own;
-      t->frame.glyphs.push_back({{x, y + (h - size) / 2, w, ch}, size, ink < 0 ? (unsigned)EngineBody::NoColor : (unsigned)((ink & 255) << 16 | (ink & 0xff00) | (ink >> 16 & 255))});
+      // the letter stands at the bottom of its box, inside its outline: over it is room for its reading
+      t->frame.glyphs.push_back({{x + border, y + h - size - border - shadow, w > border * 2 + shadow ? w - border * 2 - shadow : w, ch}, size, ink < 0 ? (unsigned)EngineBody::NoColor : (unsigned)((ink & 255) << 16 | (ink & 0xff00) | (ink >> 16 & 255))});
     }
   }
   t->typing = hiddenLeft > 0; t->frame.rest = hiddenLeft ? 600 : 100;

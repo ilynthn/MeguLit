@@ -51,6 +51,7 @@ int main() {
   GlyphClass[OpacitySlot / 4] = P(&Opacity); GlyphClass[DrawSlot / 4] = P(&DrawStub);
   static DWORD Picture[0x20]; Picture[0] = P(CanvasClass); Picture[0x60 / 4] = 640; Picture[0x64 / 4] = 480; CanvasClass[0x34 / 4] = P(&W); CanvasClass[0x30 / 4] = P(&H); Shared[0x34 / 4] = P(Picture);
   LiveMakerBodySig::Hit &h = LiveMakerBody::Hit; h.page = P(BoxClass); h.draw = P(&DrawStub); h.paint = P(&PaintStub); h.drawSlot = DrawSlot; h.opacity = OpacitySlot; h.pages = 0xc4; h.at = 0xc8; h.clip = 0x40; h.shown = 0x30; h.parent = 0x34; h.decor = 0x20; h.ruby = 0x10; h.link = 0x28; h.linkText = 0;
+  h.size = 0x14; h.border = 0x28; h.shadow = 0x2c; h.baseSize = 4; h.baseBorder = 0x50; h.baseShadow = 0x54; Shared[1] = 24;
   static Box name, box;
   Check(MH_Initialize() == MH_OK && LiveMakerBody::Install() && Listen(), "the detours are in");
   Fill(name, {0x82a9, 0x82ab}, 2); Fill(box, {0x82a0, 0x82a2, 0x82a4}, 1);
@@ -63,6 +64,13 @@ int main() {
   LiveMakerBody::Hide = 1; host_connected = false; Check(Drawn(box) == 3, "MeguLit went away: the game draws its text"); host_connected = true;
   Fill(box, {0x82a0, 0x82a2, 0x82a4}, 3, 2); Check(Drawn(box) == 1 && Seen[0] == box.glyph[2].at, "a character with a link (a choice) stays the game's");
   Fill(box, {0x82a0, 0xf040}, 2); Check(Drawn(box) == 2, "a page with a character the reader does not have stays the game's");
+  // a proportional font with an outline: a name in brackets, its kanji with a reading, so its box begins higher
+  Shared[0x54 / 4] = 1; static DWORD style[0x10] = {}; style[0x14 / 4] = 20; style[0x28 / 4] = 1; style[0x2c / 4] = (DWORD)-1; style[0x10 / 4] = P("\x82\xa9");
+  static DWORD plain[0x10] = {}; plain[0x14 / 4] = 20; plain[0x28 / 4] = 1; plain[0x2c / 4] = (DWORD)-1;
+  Fill(box, {0x8179, 0x8a7e, 0x817a}, 3); for (int i = 0; i < 3; i++) { DWORD *g = box.glyph[i].at; const bool read = i == 1; g[0x20 / 4] = P(read ? style : plain); g[0x60 / 4] = read ? 23 : 13; g[0x64 / 4] = read ? 33 : 23; g[0x74 / 4] = read ? 350 : 360; }
+  Logs.clear(); Drawn(box); LiveMakerBody::Page.tick(GetTickCount() + 150);
+  Check(Logged("body=", "size=20 color=ffff0000 pen=41,361,10;65,361,20;89,361,10"), "every letter has the size of its font, and stands on the row, not in the room for the reading");
+  Check(Spoken.find('\n') == std::string::npos, "it is one row");
   Check(LiveMakerBody::OnScreen((const BYTE *)&box), "the box is on the screen"); box.at[0x30 / 4] = 0; Check(!LiveMakerBody::OnScreen((const BYTE *)&box), "put away it is not");
   return Result();
 }
