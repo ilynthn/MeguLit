@@ -17,6 +17,7 @@ enum { CallWait = 500, MaxGlyphs = 1500 };
 struct Glyph { long x, y, size; std::string text; };
 struct Page {
   bool on = false, called = false, drawing = false, shown = false, waiting = false;
+  bool blank = false, later = false; // this transaction is drawn blank; the game was seen to place its sprite after writing it
   uintptr_t sprite = 0; // of the dialogue
   unsigned long long at = 0; unsigned message = 0;
   std::vector<Glyph> glyphs;
@@ -24,21 +25,23 @@ struct Page {
   void enable(bool value) { if (on == value) return; on = value; if (!on) { clear(); called = drawing = waiting = false; glyphs.clear(); } }
   // the routine is called for the dialogue; -> the write-back stands aside
   bool line(unsigned long long now) { if (!on) return false; clear(); called = true; waiting = false; at = now; return true; }
-  void locked(unsigned long long now) { drawing = on && called && now - at <= CallWait; called = false; glyphs.clear(); }
+  // a sprite whose place is not known yet is drawn by the game until one is seen placed after it was written: nothing goes blank that
+  // the reader could not be told the place of
+  void locked(unsigned long long now, bool placedBefore) { blank = placedBefore || later; drawing = on && called && now - at <= CallWait; called = false; glyphs.clear(); }
   // -> true: draw it blank
   bool glyph(long x, long y, long size, const std::string &text) {
-    if (!drawing || glyphs.size() >= MaxGlyphs) return false;
+    if (!drawing || size <= 0 || text.empty() || glyphs.size() >= MaxGlyphs) return false;
     // an outline or a shadow draws the same glyph again a few pixels off
-    if (!glyphs.empty()) { const Glyph &g = glyphs.back(); if (g.text == text && g.size == size && labs(g.x - x) <= 4 && labs(g.y - y) <= 4) return true; }
-    glyphs.push_back({x, y, size, text}); return true;
+    if (!glyphs.empty()) { const Glyph &g = glyphs.back(); if (g.text == text && g.size == size && labs(g.x - x) <= 4 && labs(g.y - y) <= 4) return blank; }
+    glyphs.push_back({x, y, size, text}); return blank;
   }
   // the sprite is written; one the game has not put on the screen yet is said when it does (placed)
   void unlocked(uintptr_t of, bool placedBefore, long px, long py, long width, long height) {
     if (!drawing) return;
     drawing = false; sprite = of; waiting = !placedBefore;
-    if (!waiting) say(px, py, width, height);
+    if (!waiting && blank) say(px, py, width, height);
   }
-  void placed(uintptr_t of, long px, long py, long width, long height) { if (waiting && of == sprite) { waiting = false; say(px, py, width, height); } }
+  void placed(uintptr_t of, long px, long py, long width, long height) { if (waiting && of == sprite) { waiting = false; later = true; if (blank) say(px, py, width, height); } }
   void say(long px, long py, long width, long height) {
     long largest = 0; for (const Glyph &g : glyphs) if (g.size > largest) largest = g.size;
     if (largest <= 0 || width <= 0) return;

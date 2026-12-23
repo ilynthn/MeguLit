@@ -73,7 +73,9 @@ namespace PalPos
     AcquireSRWLockExclusive(&Lock);
     Sprite = s->stack[1];
     Glyphs.clear();
-    Body.locked(GetTickCount64());
+    long w = 0, h = 0; // no canvas, no places: the game draws
+    if (PalMessage::Canvas(&w, &h))
+      Body.locked(GetTickCount64(), Placed.count(Sprite) != 0);
     ReleaseSRWLockExclusive(&Lock);
   }
   static void Placing(hook_context *s, HookParam *, TextBuffer *, uintptr_t *)

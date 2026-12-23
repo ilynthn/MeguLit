@@ -1,7 +1,7 @@
 {
  "note": "RealLive text window (tools/engine-sigs/reallive-body.cjs): code windows, static, read only",
  "games": {
-  "tomoyo-after": {
+  "wonderful-life": {
    "segments": [
     {
      "va": "0x415af0",

@@ -71,7 +71,7 @@ test('桥转发的记录走到阅读层，没校准的游戏不走量好的那�
 
 test('签名：两个版本都认出消息窗的字段；差一个字节就不认，不藏不画',()=>{
  const fx=JSON.parse(fs.readFileSync(S.JSON_FILE,'utf8'));
- assert.deepEqual(Object.keys(fx.games),['tomoyo-after','kichiku-megane']);
+ assert.deepEqual(Object.keys(fx.games),['wonderful-life','kichiku-megane']);
  for(const [name,g] of Object.entries(fx.games)){
   const segs=()=>g.segments.map(s=>({va:parseInt(s.va,16),code:Buffer.from(s.hex,'hex')})),r=S.find(segs());
   assert.deepEqual(S.describe(r),g.expect,name);

@@ -64,8 +64,7 @@ struct Page {
       size_t a = cells.size(), b = 0;
       for (size_t i = 0; i < cells.size(); i++) { const Glyph &g = drawn[base + i]; const int mid = g.x + (Half(g.ch) ? place.size / 4 : place.size / 2);
         if (g.y == r.y + r.size && mid >= r.first && mid <= end) { if (i < a) a = i; b = i + 1; } }
-      while (a < b && !Kanji(drawn[base + a].ch)) a++;
-      while (b > a && !Kanji(drawn[base + b - 1].ch)) b--;
+      { size_t p = a, q = b; while (p < q && !Kanji(drawn[base + p].ch)) p++; while (q > p && !Kanji(drawn[base + q - 1].ch)) q--; if (p < q) a = p, b = q; } // over kana alone (emphasis marks): all of them
       if (a < b && b - a < 100) Msg::Log("ToMe_DRAWRUN engine=reallive ruby=%u at=%u n=%u text=%s", message, (unsigned)a, (unsigned)(b - a), r.text.c_str());
     }
     readings.clear();
@@ -92,7 +91,7 @@ struct Page {
   // true = leave this character undrawn
   bool draw(int kind, const unsigned char *esp, const DWORD *regs, unsigned ch, const std::string &text) {
     using namespace RealliveDrawSig;
-    if (!(roles & 1) || kind == K_NONE) return false;
+    if (!(roles & 1) || kind == K_NONE || text.empty()) return false; // one that cannot be said stays the game's
     const int x = Read<int>((uintptr_t)esp + XAtHook), y = Read<int>((uintptr_t)esp + YAtHook); const DWORD ink = Read<DWORD>((uintptr_t)esp + InkAtHook), now = GetTickCount();
     const bool plate = kind == K_NAME || kind == K_PGNAME;
     const uintptr_t w = owner(esp, regs, plate);
