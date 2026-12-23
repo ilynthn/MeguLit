@@ -16,7 +16,7 @@ function recorder(){const t={writes:[],stops:0,write(cfg,entries){this.writes.pu
 const withKey=profile=>Profiles.apply(profile,{draw:{unityNameHide:true}},'test');
 
 test('draw.unityNameHide 打开时控制文件带 unityNameHide=1，DLL 才隐藏游戏自带的名字框', () => {
- const profile=withKey(Profiles.profileFor({engine:'unity',exe:'Neutral.exe'}));
+ const profile=withKey(require('./helpers/kirikiri-seeded.cjs').seededFor('unity',{exe:'Neutral.exe'}));
  assert.equal(Profiles.get(profile,'draw.unityNameHide',false),true);
  assert.equal(ED.settings(profile).unityNameHide,true);
  const t=recorder(),draw=new ED.EngineDraw({profile,transport:t});
@@ -29,7 +29,7 @@ test('draw.unityNameHide 打开时控制文件带 unityNameHide=1，DLL 才隐�
 
 test('没有这个键的游戏：内核默认关，控制文件逐字节不变', () => {
  assert.equal(require('../core/profiles/defaults.cjs').draw.unityNameHide,false);
- for(const profile of [Profiles.profileFor({engine:'unity',exe:'Neutral.exe'}),require('./helpers/kirikiri-seeded.cjs').seeded({exe:'Neutral.exe'})]){
+ for(const profile of [require('./helpers/kirikiri-seeded.cjs').seededFor('unity',{exe:'Neutral.exe'}),require('./helpers/kirikiri-seeded.cjs').seeded({exe:'Neutral.exe'})]){
   assert.equal(Profiles.get(profile,'draw.unityNameHide',false),false);
   assert.equal('unityNameHide' in ED.settings(profile),false);
   const t=recorder(),draw=new ED.EngineDraw({profile,transport:t});
@@ -83,7 +83,7 @@ test('DLL 只在写回路径上处理名字框，并且不改文字', () => {
  /* 2026-12-15 the TextMeshPro write-back no longer puts LunaTranslator's Chinese font on the component (validation/unity-components.test.cjs) */
  assert.doesNotMatch(unity,/apply_font\s*\(/);
  assert.match(unity,/if \(Embed && !hp\.embed_fun && \(hp\.type & CSHARP_STRING\)\)\s*hp\.embed_fun = csharpembed;/);
- assert.match(hide,/if \(On \|\| !NameOn \|\| !A\.invoke \|\| !component \|\| Detaching\) return;/,'off, or with the renderer hide on: Written does nothing');
+ assert.match(hide,/if \(On \|\| !NameOn \|\| Lines\(\) \|\| !A\.invoke \|\| !component \|\| Detaching\) return;/,'off, or with the renderer hide or the line reader on: Written does nothing');
  assert.match(hide,/find\(" unityNameHide=1 "\)/);
  assert.match(hide,/InterlockedExchange\(&NameOn, \(asked & 2\) && frame \? 1 : 0\)/,'nothing is watched until the control file asks');
  assert.doesNotMatch(hide,/"set_text"|unity_ui_string_embed_fun|_string_new/,'the name plate is hidden, its text is never written');

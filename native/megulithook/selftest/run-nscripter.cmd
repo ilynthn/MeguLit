@@ -9,6 +9,8 @@ if not exist "%OUT%" mkdir "%OUT%"
 call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul || exit /b 1
 cl /nologo /O2 /EHsc /std:c++17 /utf-8 nscriptertext.cpp /Fe:"%OUT%\sig32.exe" /Fo"%OUT%\\" >nul || exit /b 1
 "%OUT%\sig32.exe" || exit /b 1
+cl /nologo /O2 /EHsc /std:c++17 /utf-8 nscriptergame.cpp /Fe:"%OUT%\game32.exe" /Fo"%OUT%\\" user32.lib gdi32.lib || exit /b 1
+"%OUT%\game32.exe" || exit /b 1
 call "%MEGULIT_VS%" -arch=x64 -host_arch=x64 -no_logo >nul || exit /b 1
 cl /nologo /O2 /EHsc /std:c++17 /utf-8 nscriptertext.cpp /Fe:"%OUT%\sig64.exe" /Fo"%OUT%\\" >nul || exit /b 1
 "%OUT%\sig64.exe" || exit /b 1

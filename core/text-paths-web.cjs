@@ -232,7 +232,7 @@ async function restorePage(c){
     whose id is 32 letters a-p: its HTML document is the game. DevTools, chrome: pages and other extension URLs stay out. */
 const appPage=url=>!/^(devtools|chrome):/i.test(url)&&(!/^chrome-extension:/i.test(url)||/^chrome-extension:\/\/[a-p]{32}\/[^?#]*\.html?(?:[?#]|$)/i.test(url));
 class WebTextPath{
- constructor({port,onChars=()=>{},onSource=()=>{},onStatus=()=>{},canary=null,now=()=>Date.now()}){Object.assign(this,{port,onChars,onSource,onStatus,canary,now});this.drawCfg=null;this.pages=new Map();this.on=false;this.wanted='';this.stopped=false;this.armed=false;}
+ constructor({port,onChars=()=>{},onSource=()=>{},onStatus=()=>{},canary=null,now=()=>Date.now()}){Object.assign(this,{port,onChars,onSource,onStatus,canary,now});this.drawCfg=null;this.pages=new Map();this.on=false;this.wanted='';this.stopped=false;this.armed=false;this.client=null;this.rows=new Map();}
  async attach({timeout=60000}={}){const until=this.now()+timeout;
   const details=this.discovery={phase:'no-endpoint',attempts:0};
   while(!this.stopped&&this.now()<until){
@@ -305,15 +305,27 @@ class WebTextPath{
  async hide(on){this.on=!!on;if(this.on&&this.canary&&!this.canary.allowed('web')){this.on=false;this.onStatus('web invisible drawing off for this game (crash canary)');}
   for(const c of this.pages.values())await this.sync(c);}
  async want(text){this.wanted=String(text||'');for(const c of this.pages.values())await this.sync(c);}
+ /* placement.webPageBottom (2026-12-23, 旧夜今宵譚 -Trace tag-, RPG Maker MZ on NW.js: every line stood 31 px too high, on the message
+    window's upper edge). NW.js draws the title bar itself, inside its window's client area: the client was 816x655, the page
+    816x624. The page's pixels start below what the browser draws, at the client's bottom. A client of another width, or one the
+    page fills, is taken as it was. */
+ pageTop(o){if(!this.pageAtBottom?.()||!this.client)return 0;const [cw,ch]=this.client,d=ch-o.sh;return Math.abs(cw-o.sw)<=2&&d>2&&d<ch/3?d:0;}
+ wire(o){const top=this.pageTop(o),down=r=>Array.isArray(r)?[r[0],r[1]+top,r[2],r[3]]:r;
+  return formatChars({engine:o.engine==='rpgm'?'rpgm':'web',line:o.line,hidden:o.hidden,sw:o.sw,sh:o.sh+top,viewport:[0,0,o.sw,o.sh+top],rects:top?o.rects.map(down):o.rects,text:o.text,em:o.em,color:o.color,role:o.role,id:o.id,box:top&&o.box&&o.text?down(o.box):o.box,sel:o.sel});}
+ /* the window's client changed: what stands on the page is told again on its new place (the page itself saw no change to report) */
+ setClient(w,h){if(!(w>0&&h>0)||this.client&&this.client[0]===w&&this.client[1]===h)return;const was=this.client;
+  const tops=[...this.rows.values()].map(o=>[o,this.pageTop(o)]);this.client=[w,h];if(this.stopped||!was)return;
+  for(const [o,top] of tops)if(this.pageTop(o)!==top)this.onChars(this.wire(o));}
  report(payload,connection){if(this.stopped)return;let o;try{o=JSON.parse(payload);}catch{return;}if(o.status){this.onStatus(o.status);return;}
   if(typeof o.engineName==='string'){this.onEngine?.(o.engineName);return;}
   if(!Array.isArray(o.rects))return;
   if(o.hidden&&this.canary){if(!this.armed){this.canary.arm('web');this.armed=true;}else this.canary.alive('web');}
-  const wire=formatChars({engine:o.engine==='rpgm'?'rpgm':'web',line:o.line,hidden:o.hidden,sw:o.sw,sh:o.sh,viewport:[0,0,o.sw,o.sh],rects:o.rects,text:o.text,em:o.em,color:o.color,role:o.role,id:o.id,box:o.box,sel:o.sel});this.onChars(wire);
+  const key=o.role||o.ui?String(o.id||o.role):'line';if(o.text)this.rows.set(key,o);else for(const k of [...this.rows.keys()])if(k===key||key!=='line'&&k.startsWith(key))this.rows.delete(k);
+  const wire=this.wire(o);this.onChars(wire);
   /* a page that knows its sentence (RPG Maker's message window, TyranoScript's typing state) reads the line itself */
   const body=!o.role&&!o.ui;if(body&&(o.engine==='rpgm'&&o.text||typeof o.done==='boolean'))this.ownsLine=true;
   const feed=connection&&body&&(o.engine==='rpgm'?connection.rpgmSource:connection.webSource);
-  if(feed){const rec=require('./text-paths.cjs').parseChars(wire);if(rec&&o.engine!=='rpgm')rec.done=o.done===true;const source=rec&&feed.feed(rec);if(source)this.onSource(source);}}
+  if(feed){const rec=require('./text-paths.cjs').parseChars(wire);if(rec)rec.done=o.engine==='rpgm'?o.done!==false:o.done===true;const source=rec&&feed.feed(rec);if(source)this.onSource(source);}}
  exited(code){if(this.canary&&this.armed)this.canary.exited('web',code);}
  stop(){
   if(this.stopping)return this.stopping;

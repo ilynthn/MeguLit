@@ -24,7 +24,7 @@ function exePath(pid){
  return new Promise(resolve=>{
   if(!Number.isSafeInteger(Number(pid))||Number(pid)<=0)return resolve('');
   // Output as UTF-8: the console code page (CP932/GBK) would garble Japanese/Chinese folder names.
-  execFile('powershell.exe',['-NoProfile','-NonInteractive','-Command',`[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; (Get-Process -Id ${Number(pid)} -ErrorAction SilentlyContinue).Path`],{windowsHide:true,timeout:10000,encoding:'utf8'},(error,out)=>{const p=error?'':String(out||'').replace(/^\uFEFF/,'').trim();resolve(p&&fs.existsSync(p)?fs.realpathSync(p):'');});
+  execFile('powershell.exe',['-NoProfile','-NonInteractive','-Command',`[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; (Get-Process -Id ${Number(pid)} -ErrorAction SilentlyContinue).Path`],{windowsHide:true,timeout:10000,encoding:'utf8'},(error,out)=>{const p=error?'':String(out||'').replace(/^\uFEFF/,'').trim();if(!p||!fs.existsSync(p))return resolve('');const real=fs.realpathSync(p);/* the program on record started it: the game's folder is that one's (core/game-handoff.cjs) */resolve(require('./game-handoff.cjs').recordOf('',real)||real);});
  });
 }
 

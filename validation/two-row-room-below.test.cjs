@@ -2,7 +2,7 @@
 'use strict';
 /* 2026-11-20 release check (CHAOS;CHILD rig, two-row box line in a window with room below it on the monitor): both rules hold at once.
    MeguLit's Japanese never enters the game's button strip (two glyph rows above the client bottom), and the translation keeps the
-   user's size; when it would land on the strip it goes above the Japanese inside the client. 84be64e7 skipped the strip rule whole when there was room
+   user's size; when it would land on the strip it takes the rest of the Japanese's last row (2026-12-23: never above it). 84be64e7 skipped the strip rule whole when there was room
    below, and the Japanese third row sat on AUTO/SKIP. Headless Edge; skipped without playwright-core. */
 const assert = require('node:assert'), fs = require('node:fs'), path = require('node:path');
 let chromium;
@@ -29,9 +29,9 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
     const m = await page.evaluate(() => { const s = document.querySelector('.sentence-text').getBoundingClientRect(), c = document.querySelector('.megulit-cn-row'), cr = c.getBoundingClientRect(); return { jpBottom: Math.round(s.bottom), cnTop: Math.round(cr.top), cnBottom: Math.round(cr.bottom), cnSize: parseFloat(getComputedStyle(c).fontSize) }; });
     const strip = 839;
     assert.ok(m.jpBottom <= strip + 1, 'the Japanese stays above the button strip ' + JSON.stringify(m));
-    assert.strictEqual(m.cnSize, 30, 'full size above ' + JSON.stringify(m));
-    const jpTop = await page.locator('.sentence-text').evaluate(n => n.getBoundingClientRect().top);
-    assert.ok(m.cnTop >= 100 && m.cnTop < m.cnBottom && m.cnBottom <= Math.min(strip, jpTop) + 1, 'above the Japanese inside the client ' + JSON.stringify(m));
+    assert.strictEqual(m.cnSize, 30, 'full size ' + JSON.stringify(m));
+    const at = await page.evaluate(() => { const last = [...document.querySelectorAll('.char-token')].at(-1).getBoundingClientRect(); return { end: last.right, top: last.top, left: document.querySelector('.megulit-cn-row').getBoundingClientRect().left }; });
+    assert.ok(at.left >= at.end && m.cnTop >= at.top - 6 && m.cnTop < m.cnBottom && m.cnBottom <= strip + 1, 'right of the last character ' + JSON.stringify({ ...m, ...at }));
     console.log('ok two-row room below');
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exit(1); });

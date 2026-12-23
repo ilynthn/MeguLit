@@ -9,7 +9,7 @@ const vm = require('node:vm');
 const { HookNative } = require('../core/hook-native.cjs');
 const { OverlayPlacement } = require('../core/overlay-placement.cjs');
 const { formatChars } = require('../core/text-paths.cjs');
-const Profiles = require('../core/profiles/index.cjs');
+const { seededInput } = require('./helpers/kirikiri-seeded.cjs');
 const readerScripts = ['typewriter.js', 'hook-reader.js'].map(name =>
   fs.readFileSync(path.join(__dirname, '../web/reader/modules', name), 'utf8'));
 const start = Date.parse('2026-11-30T06:55:38.029Z');
@@ -71,7 +71,7 @@ function replay(t, engine = 'renpy') {
     root, hidden: line => hook.placedHidden(line.text, line),
     send: message => { if (message.type === 'textPlace' && message.rects) placed.push(message.text); },
   });
-  hook.setProfile(Profiles.profileFor({ engine }));
+  hook.setProfile(seededInput({ engine }));
   hook.windowState = { bound: true, gameProcessId: 4242 };
   placement.configure({}, { bound: true, clientWidth: 1739, clientHeight: 978 });
   t.after(async () => {

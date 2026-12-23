@@ -55,6 +55,10 @@ test('page width and pitch follow the user, including the inner translation and 
  assert.ok(reset.width>narrow.width);check(reset,1.45);
  const bitmap=await layout(90,.4,960,true);
  assert.equal(bitmap.right,1272);check(bitmap,1.65);
+
+ /* five rows of it fit smaller and closer; the six of before do not, and then size and pitch are the user's again (2026-12-23) */
+ const six=await layout(30,0,160,false,true,true);assert.equal(six.size,24);check(six,1.25);
+ await page.evaluate(()=>{const n=document.querySelector('.megulit-cn-output');n.textContent=n.textContent.replace('\n第六行','');});
  check(await layout(30,0,160,false,true,true),1.1);
  check(await layout(30,-.3,160,false,true,true),.95);
  check(await layout(30,-.15,160,false,true,true),1.1);

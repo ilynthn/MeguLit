@@ -50,4 +50,4 @@ function installPrograms(exe,{limit=12}={}){const root=installRoot(exe)||path.di
  const add=dir=>{let names=[];try{names=fs.readdirSync(dir);}catch{return;}for(const f of names){if(out.length>=limit)return;const file=path.join(dir,f);if(!/\.exe$/i.test(f)||NOT_GAME.test(f)||file.toLowerCase()===own)continue;try{if(fs.statSync(file).size>200000)out.push(file);}catch{}}};
  add(root);let subs=[];try{subs=fs.readdirSync(root,{withFileTypes:true}).filter(d=>d.isDirectory()&&!NOT_DIR.test(d.name)).map(d=>path.join(root,d.name));}catch{}for(const d of subs)add(d);
  return out;}
-module.exports={steamOf,launchAppid,launcherExes,launchersRunning,installRoot,partOf,installPrograms,_internal:{cache}};
+module.exports={steamOf,launchAppid,launcherExes,launchersRunning,installRoot,partOf,installPrograms,notGame:name=>NOT_GAME.test(name),_internal:{cache}};

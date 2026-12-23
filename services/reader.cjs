@@ -114,6 +114,8 @@ class Reader{
    }
   }
   if(message.type==='firstGameFrame'||message.type==='layerState'||message.type==='layerRaise'){this.logVisibility(message);return;}
+  /* 2026-12-23: a game in exclusive full screen draws over the frame, so what is said there may not be seen: the main window says it too */
+  if(message.type==='coverExclusive'){this.logVisibility(message);if(message.on===true&&this.gal?.preferences?.coverFrame===true)this.emit('cover-exclusive',{});}
   if(message.type==='sentenceHideObservation'){const row=this.sentenceMarks?.rows.get(message.episode);if(row)row.original=message.original;return;}
   if(message.type==='readerContext'){this.immersion?.context(message.active);this.logVisibility({type:'readerContext',active:message.active});return;}
   if(message.type==='readerPointer'){const relay=require('./reader-pointer-relay.cjs');this.emit('reader-pointer-input',relay.relayPoint(message,this.pageRatio));relay.relayLog(this.root,message,this.pageRatio);return;}
@@ -191,6 +193,7 @@ class Reader{
      the scene's with what the check and its confirmation cost */
   if(message.type==='dialogCover'){this.logVisibility({type:'dialogCover',visible:message.visible,reason:message.reason,ms:message.ms,detectMs:message.detectMs});this.immersion.cover(message.visible,'cover '+(message.reason||''));}
   if(message.type==='readerInput'){if(message.complete===true){this.immersion.input?.();this.gal?.hooks?.advance?.();}this.immersion.skip(message.skipHeld);if(typeof message.skipHeld==='boolean')this.gal?.hooks?.skipHeld?.(message.skipHeld);}
+  if(message.type==='hookPageLine'){this.immersion.lineDrawn();return;}
   if(message.type==='hookDialog')this.immersion.engine(message.visible,message.engine,message.settled===true);
   /* 2026-11-12 (user: "自动校准的同时直接替换成游戏原生字体"): the engine names the face it draws the text with (KiriKiri
      MessageLayer.font.face). Our Japanese text takes it: the game's own font file when the folder scan found that family,
@@ -299,7 +302,7 @@ class Reader{
   if(this.gal.preferences.gameProcess!==processName||this.expectedExecutable&&this.expectedExecutable!==executable)this.gal.send({type:'unbind'});
   this.expectedExecutable=executable;
   /* E545 zero-latency from the first line: the script provider is ready before the game process binds */
-  try{const exe=executable?require('./launch-path.cjs').canonical(executable):'';if(exe){this.textExe=exe;this.refreshTextSource({exe,pid:0});}}catch{}
+  try{const exe=executable?require('./launch-path.cjs').canonical(require('../core/game-handoff.cjs').recordOf(this.root,executable)||executable):'';if(exe){this.textExe=exe;this.refreshTextSource({exe,pid:0});}}catch{}
   this.gal.send({type:'expectExecutable',path:executable});
   this.gal.save({...this.gal.preferences,gameProcess:processName,gameExecutable:this.gal.preferences.gameProcess===processName?this.gal.preferences.gameExecutable||'':'',bindEnabled:true});
   if(enter)this.gal.send({type:'enterGame'});
@@ -805,7 +808,7 @@ class Reader{
    }
    case 'galGlass':if(Array.isArray(r.rects)&&r.rects.length<=16&&r.rects.every(x=>[x.x,x.y,x.width,x.height].every(Number.isFinite)))g?.send({type:'glass',rects:r.rects,radius:Number(r.radius)||18});break;
    /* 2026-12-18 cover mode: the box the empty-box picture is read for (client px, GameTextMask.Cover) */
-   case 'galCoverPlate':if([r.x,r.y,r.width,r.height].every(Number.isFinite))g?.send({type:'coverPlate',on:r.on===true,plate:r.plate===true,locate:r.locate===true,inplace:r.inplace===true,x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)});break;
+   case 'galCoverPlate':if([r.x,r.y,r.width,r.height].every(Number.isFinite))g?.send({type:'coverPlate',on:r.on===true,plate:r.plate===true,locate:r.locate===true,inplace:r.inplace===true,x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height),cw:Math.round(Number(r.cw)||0),ch:Math.round(Number(r.ch)||0)});break;
    case 'galToggleCover':g?.send({type:'toggleCover'});break;
    case 'galToggleMode':g?.send({type:'toggleMode'});break;
    case 'galShutdown':this.stop();break;

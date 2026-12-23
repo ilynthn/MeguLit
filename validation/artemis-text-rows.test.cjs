@@ -11,6 +11,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {PassThrough}=require('node:stream'),{EventEmitter}=require('node:events');
 const {HookNative}=require('../core/hook-native.cjs'),{OverlayPlacement}=require('../core/overlay-placement.cjs');
+const {seededFor,asSeeded}=require('./helpers/kirikiri-seeded.cjs');
 const Profiles=require('../core/profiles/index.cjs'),D=require('../core/profiles/domains.cjs'),ED=require('../core/engine-draw.cjs');
 
 const T='ToMe_ENGINE_TEXT engine=artemis ';
@@ -185,7 +186,7 @@ test('"auto": the name and choice layers are read out of the game\'s own scripts
 });
 
 test('Artemis Lua: follow the Windows table, printed labels and history cache independently',async t=>{
- const dir=game(t),read=require('../core/artemis-layer-roles.cjs');
+ asSeeded(t,'artemis');const dir=game(t),read=require('../core/artemis-layer-roles.cjs');
  function write(name,text){const f=path.join(dir,'system',name);fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,text);}
  write('init.lua','game.mwid = init.mwid');
  const constants='init={\nmwid="2.70",\n},\nmw={\nselect={ id="135", file="button" },\n},';
@@ -225,7 +226,7 @@ end`;
  assert.deepEqual(read.backlog(dir),['400.a.lines.*.0=log','400.a.lines.*.1=log']);
  const r=await rig(t,{folder:dir});
  r.h.enabled=true;r.h.preferences={hookHide:true,hookHideNames:true};
- const settings=roles=>{r.h.profile=Profiles.profileFor({engine:'artemis',user:{draw:{layerRoles:roles}}});return ED.settings(r.h.hookDrawProfile()).layerRoles;};
+ const settings=roles=>{r.h.profile=seededFor('artemis',{user:{draw:{layerRoles:roles}}});return ED.settings(r.h.hookDrawProfile()).layerRoles;};
  assert.deepEqual(settings(['auto-choice']),choices);
  assert.equal(settings(['auto']),undefined,'旧组合开关只授权 IET，不沿用刚才缓存的标准 Lua 层');
  assert.deepEqual(settings(['auto-name']),['2.70.mw.adv_name=name']);
@@ -236,7 +237,7 @@ end`;
  fs.mkdirSync(options.dir(dir),{recursive:true});
  const legacy={layerRoles:['auto'],artemisBacklog:true};
  fs.writeFileSync(path.join(options.dir(dir),key+'.json'),JSON.stringify({schema:1,engine:'artemis',settings:{draw:legacy}}));
- const current=()=>ED.settings(r.h.layerRoleProfile(Profiles.profileFor({engine:'artemis',user:options.layer(dir,key)}))).layerRoles;
+ const current=()=>ED.settings(r.h.layerRoleProfile(seededFor('artemis',{user:options.layer(dir,key)}))).layerRoles;
  assert.equal(current(),undefined);
  assert.deepEqual((await options.read(dir,entry)).options.map(x=>x.on),[false,false,false]);
  await options.save(dir,entry,{name:true});
@@ -255,7 +256,7 @@ end`;
 
 test('the hook gets name and choice roles only while the reader hides the game\'s text; "auto" is resolved for it',async t=>{
  const r=await rig(t,{folder:ietGame(t)});
- const base=Profiles.profileFor({engine:'artemis'});
+ const base=seededFor('artemis');
  r.h.profile={...base,draw:{...base.draw,layerRoles:['auto','2500.*=probe']}};
  const lines=()=>ED.settings(r.h.hookDrawProfile()).layerRoles||[];
  r.h.enabled=true;r.h.preferences={hookHide:true,hookHideNames:true};
@@ -272,6 +273,6 @@ test('the hook gets name and choice roles only while the reader hides the game\'
  assert.deepEqual(lines(),['910.1=name','950.*.1.*=choice','2500.*=probe'],'back on');
  const other=await rig(t);other.h.profile={...base,draw:{...base.draw,layerRoles:['auto']}};other.h.enabled=true;other.h.preferences={hookHide:true};
  assert.equal('layerRoles' in ED.settings(other.h.hookDrawProfile()),false,'a game whose scripts give no layers: "auto" is nothing, the game draws as before');
- const plain=await rig(t);plain.h.enabled=true;plain.h.preferences={hookHide:true};
+ const plain=await rig(t);plain.h.setProfile(seededFor('artemis'),plain.h.profileInput);plain.h.enabled=true;plain.h.preferences={hookHide:true};
  assert.equal(plain.h.hookDrawProfile(),plain.h.profile,'no role in the diff: the profile goes to the hook untouched');
 });

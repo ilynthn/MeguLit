@@ -29,7 +29,7 @@ test('source handler must confirm actual source acceptance; permission changes d
 });
 test('corrupt same-scope provenance, invalid UTF-8, scalar/count limits and metadata claims fail closed',()=>{
  const mutations=[
-  s=>packet(s,2,1,'full','本文です。','0'.repeat(64)),s=>packet(s,2,0),s=>packet(s,2,2147483648),s=>packet(s,2,1,'maybe'),s=>packet(s,2,1,'pending','not empty'),s=>packet(s,2,1,'gone',''),
+  s=>packet(s,2,1,'full','本文です。','Z'.repeat(64)),s=>packet(s,2,1,'full','本文です。','0'.repeat(63)),s=>packet(s,2,1,'full','本文です。','A'.repeat(64)),s=>packet(s,2,0),s=>packet(s,2,2147483648),s=>packet(s,2,1,'maybe'),s=>packet(s,2,1,'pending','not empty'),s=>packet(s,2,1,'gone',''),
   s=>packet(s,2,1,'full','日'.repeat(2049)),s=>packet(s,2,1,'full','\n'.repeat(32)+'日'),s=>packet(s,2,1,'full','本\u0085文'),s=>packet(s,2,1,'full',''),
   s=>PREFIX+[s,2,1,'full',SHA,42,OWNER.started,'/w=='].join('\t'),s=>PREFIX+[s,2,1,'full',SHA,42,OWNER.started,'YQ='].join('\t'),s=>PREFIX+[s,2,'01','full',SHA,42,OWNER.started,'YQ=='].join('\t'),s=>packet(s,2)+'\tjunk',s=>PREFIX+s+'\t'+'x'.repeat(12001),
  ];
@@ -60,4 +60,9 @@ test('late private sources stay rejected after moving to a different engine or r
  assert.equal(isTaggedSource(owned),true);assert.equal(isTaggedSource(JSON.parse(JSON.stringify(owned))),false);assert.equal(shouldBlock(path,owned,OWNER),false);assert.equal(shouldBlock(path,{text:'日'},OWNER),true);
  assert.equal(shouldBlock(null,{text:'日'},OWNER),false);assert.equal(shouldBlock({},owned,OWNER),true);assert.equal(shouldBlock(null,{...owned,boxBlinkTimedOut:true},OWNER),true);
  const broken={blockSource(){throw Error('CONTROLLED_GATE_FAILURE');}};assert.equal(shouldBlock(broken,owned,OWNER),true);assert.equal(shouldBlock(broken,{text:'日'},OWNER),false,'failed instrumentation does not block the ordinary fallback');
+});
+
+test('the component is known by its shape: another build of it (another Assembly-CSharp hash) is a source too',()=>{
+ const {h,out}=rig();h.configure(true);h.accept(packet(h.scope,1,1,'full','別の版の本文です。','0'.repeat(64)));
+ assert.equal(out.length,1);assert.equal(out[0].text,'別の版の本文です。');assert.equal(blocked(h,{}),true);
 });

@@ -42,3 +42,15 @@ test('cover mode: the empty box\'s picture comes back with its scene, and partia
  t.diagnostic(line(capture.stdout,'CAPTURE'));
  assert.equal(capture.status,0,'its own frame on a page the mask already read, and a spent page is not retried for ever: '+line(capture.stdout,'CAPTURE')+capture.stderr);
 });
+
+/* 2026-12-23: full screen, another resolution or Magpie. The box, its picture and the erased rows were those of the old size until the
+   next line; under Magpie the bridge took the frame's place on the screen for a place on the game's own window */
+test('cover mode: another size of the game is read again on the same line; the frame\'s place is taken on the game\'s own window; exclusive full screen is told once',{skip:process.platform!=='win32',timeout:300000},t=>{
+ const {exe,env}=build(t);
+ const shown=spawnSync(exe,['--shown'],{encoding:'utf8',windowsHide:true,timeout:60000,env});
+ t.diagnostic(shown.stdout.trim());
+ const resize=spawnSync(process.execPath,[path.join(root,'tools','run-isolated.cjs'),exe,'--resize'],{encoding:'utf8',windowsHide:true,timeout:120000,env});
+ t.diagnostic(resize.stdout.trim());
+ assert.equal(resize.status,0,'read again on the new size, before the next line: '+resize.stdout+resize.stderr);
+ assert.equal(shown.status,0,shown.stdout+shown.stderr);
+});

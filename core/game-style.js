@@ -28,7 +28,9 @@
        ('' = taken from the game's box) and opacity %. coverFrameX/Y: how far the user moved the frame of those two looks, % of the game window (dragged, or the sliders in Alt+T); coverFrameW/H: the size the user gave that frame by its edges, % of the game window, 0 = the size of the scene's box; 原位换字 lies on the game's own rows and does not move. */
     /* 2026-12-22 悬浮框 looks: coverFrameFrost = how much the glass and paper looks blur the game under them (px, 20 as before),
        coverFrameCorner = their corner (px; 0 = the game box's shape or the rounded panel as before), coverFrameEdge = the light rim */
-    coverFrame:false,coverFrameSource:'',coverFrameLook:'',coverFrameBlur:24,coverFrameDim:60,coverFrameTint:'',coverFrameAlpha:80,coverFrameFrost:20,coverFrameCorner:0,coverFrameEdge:true,coverFrameX:0,coverFrameY:0,coverFrameW:0,coverFrameH:0,
+    /* 2026-12-23 coverFramePlace: 'x,y,w,h,cw,ch' (px), the frame's box when the user moved or sized it on a game whose box MeguLit had to
+       search for: coverFrameX/Y/W/H count from it, so what the search answers later does not move the frame. '' = from the scene's box */
+    coverFrame:false,coverFrameSource:'',coverFrameLook:'',coverFrameBlur:24,coverFrameDim:60,coverFrameTint:'',coverFrameAlpha:80,coverFrameFrost:20,coverFrameCorner:0,coverFrameEdge:true,coverFrameX:0,coverFrameY:0,coverFrameW:0,coverFrameH:0,coverFramePlace:'',
     japaneseFont:'notoSansJP', japaneseFontSource:'game', chineseFont:'notoSansSC', rubyFont:'notoSansJP', englishFont:'inherit',
     englishEnabled:false, englishSize:34, englishSpacingPx:0, englishBold:false,
     englishOutline:true, englishOutlineColor:'#ffffff', englishOutlineWidth:1,
@@ -101,6 +103,7 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
     if(['blend','blur','panel','paper'].includes(value.coverFrameLook))result.coverFrameLook=value.coverFrameLook;
     result.coverFrameEdge=value.coverFrameEdge!==false;
     if(/^#[0-9a-f]{6}$/i.test(value.coverFrameTint))result.coverFrameTint=value.coverFrameTint;
+    if(/^-?[0-9]{1,5},-?[0-9]{1,5}(,[1-9][0-9]{0,4}){4}$/.test(value.coverFramePlace))result.coverFramePlace=value.coverFramePlace;
     if(value.maskVersion!==26)result.maskPadding=Math.max(6,result.maskPadding);
     if (['local','hook'].includes(value.maskMode)) result.maskMode = value.maskMode;
     // OCR cover only by the user's own choice (user, 2026-11-05). Older automatic writes carry no source and revert to Hook.

@@ -298,7 +298,9 @@ function receive(h, line, replay=false) {
   const token=require('./island-source.js').token(shown),at=h.now(),same=!state.newPage;
   state.newPage=false;
   h.emit({type:'hookPage',engine:'nitroplus',line:part.line,same,token,at});
-  h.emit({type:'hookTextPos',engine:'nitroplus_screen_v1',line:part.line,token,x0:Math.min(...rects.map(r=>r[0])),y0:Math.min(...rects.map(r=>r[1])),
+  // The rows as the game broke them: [first character, x, y] each.
+  const rows=rects.flatMap((r,i)=>i && r[1]===rects[i-1][1] ? [] : [[i,r[0],r[1]]]);
+  h.emit({type:'hookTextPos',engine:'nitroplus_screen_v1',line:part.line,token,rows,x0:Math.min(...rects.map(r=>r[0])),y0:Math.min(...rects.map(r=>r[1])),
    x1:Math.max(...rects.map(r=>r[0])),y1:Math.max(...rects.map(r=>r[1])),size:g.size,sw:g.sw,sh:g.sh,count:[...shown].length,at});
  }
  h.emitSource(shown,'live','nitroplus',part.line);

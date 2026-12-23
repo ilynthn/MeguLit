@@ -12,6 +12,8 @@ module.exports={
  backlogRoles:(dir,allowLua)=>require('../../artemis-layer-roles.cjs').backlog(dir,allowLua),
  /* 2026-12-08 the game's canvas, for the name and choice rows the hook places in canvas pixels (core/engine-text-rows.cjs) */
  canvas:dir=>require('../../artemis-canvas.cjs')(dir),
+ /* 2026-12-23 the hook says every text layer when asked to probe (native/megulithook/ArtemisTags.h) */
+ probesLayers:true,
  settings:{
   source:{scriptSemantics:true,embedGlyphPieces:['^Artemis2$']},
   /* 2026-12-06 (owner, ピオフィオーレの晩鐘 -Ricordo-（晚钟物语）: 「译文怎么飞上面去了」): the Artemis message box sits at the bottom with the
@@ -19,5 +21,21 @@ module.exports={
   /* the IET ADV library moves its text window with the speaker's place: each script page carries its window (core/artemis-window.cjs);
      a game whose window cannot be read from its own files gets no layout and keeps the fixed box */
   placement:{scriptLayout:true,translationAbove:false},
+ },
+ /* 2026-12-23 a game without a seed. The dialogue is hidden by the write-back of its layout call as for every Artemis game; what a
+    seed used to add comes from the game itself: the name, choice and backlog layers from its scripts (none when they are built
+    another way: the game keeps drawing them), the place and size of the dialogue from the layer that holds the line.
+    That layer is then hidden as a layer (draw.artemisLayerHide) and the line on screen comes back with the hide switched off. An
+    executable whose tag table is not found and the read-only builds (Artemis1, Artemis4A / 4W) report no layer: nothing is taken
+    over there and the line stays in the default box (docs/engine-artemis-embed.md).
+    The size a script gives a font is not the size of its characters on the screen (a font of size 40 is drawn 26 pixels high), and
+    how wide the window is no tag says: the first lines are left to the game, and size, rows and place are read off its own picture
+    (placement.calibrateThenHide). The brackets around a line, and a line without kana, are texts of their own on every writable
+    build: all of the dialogue layer goes blank, not only what reads like a sentence. Each layer is a stream there, so a name on a
+    layer of its own is not touched */
+ uncalibrated:{
+  source:{labelRecheck:true,embedGlyphPieces:['^(?:Artemis2|EmbedArtemis|Artemis64x)$']},
+  placement:{engineBody:true,calibrateThenHide:true},
+  draw:{layerRoles:['auto-name','auto-choice','auto-log'],artemisBacklog:true,artemisLayerHide:true,placedRubyFit:true},
  },
 };
