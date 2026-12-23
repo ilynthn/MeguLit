@@ -23,6 +23,7 @@ class Check {
  readonly object gate=new object();bool connected=true,kemcoAsked;string kemcoScope="";int kemcoEpoch,kemcoObservedEpoch=-1;List<string> sent=new List<string>();void Send(string s){sent.Add(s);}
  ${method('internal static bool KemcoFlag(')}
  ${method('internal static bool KemcoMethod(')}
+ ${method('internal static bool KemcoDepth(')}
  ${method('void KemcoControl(')}
  ${method('void KemcoSend(')}
  static KemcoSpriteSnapshot.Glyph G(int id,string s="日",bool shown=true,float x=2){return new KemcoSpriteSnapshot.Glyph{id=id,text=s,shown=shown,box=new float[]{x,4,10,20}};}
@@ -30,6 +31,9 @@ class Check {
  static KemcoSpriteSnapshot.Page Read(IList<IList<KemcoSpriteSnapshot.Glyph>> r){return KemcoSpriteSnapshot.Read(r,4096,4096);}
  static KemcoSpriteSnapshot.Item I(string text,params float[] xs){var rects=new List<float[]>();foreach(var x in xs)rects.Add(new float[]{x,300,20,24});return new KemcoSpriteSnapshot.Item{text=text,rects=xs.Length==0?null:rects,box=new float[]{xs.Length==0?100:xs[0],300,20*Math.Max(1,xs.Length),24}};}
  void Run(){
+  // Raging Loop's orthographic MainCamera clips -10000..10000 and its text sits at depth -520: drawn, so it has a box
+  Is(KemcoDepth(-520,-10000,10000)&&KemcoDepth(5,0.3f,1000),"text the camera draws");
+  Is(!KemcoDepth(-1,0.3f,1000)&&!KemcoDepth(20000,-10000,10000)&&!KemcoDepth(float.NaN,-10000,10000)&&!KemcoDepth(float.PositiveInfinity,-10000,10000),"behind or past the camera");
   Is(KemcoMethod(typeof(StringMes)),"Mes returns string");Is(!KemcoMethod(typeof(VoidMes))&&!KemcoMethod(typeof(StaticMes))&&!KemcoMethod(typeof(WrongMes))&&!KemcoMethod(null),"wrong Mes rejected");
   var rows=R(G(1),G(2,"本"));rows.Add(new List<KemcoSpriteSnapshot.Glyph>{G(3,"語")});var p=Read(rows);Is(p!=null&&p.text=="日本\\n語"&&p.whole=="日本\\n語"&&p.rects.Count==3&&p.complete,"ordered rows");
   var prefix=Read(R(G(1),G(2,"本",false)));Is(prefix!=null&&prefix.text=="日"&&prefix.whole=="日本"&&!prefix.complete,"typewriter: shown prefix, whole page");

@@ -135,6 +135,10 @@ internal sealed partial class UnityTextCore {
  }
 
  // ---- reading -------------------------------------------------------------------------------------------------------------
+ // A point the camera draws lies between its clip planes. WorldToScreenPoint's z is the depth along the camera; an orthographic
+ // camera may clip from a negative near plane (Raging Loop's MainCamera: -10000..10000, its text at depth -520), so "in front" is
+ // the camera's own range, not z>0
+ internal static bool KemcoDepth(float z,float near,float far) { return !float.IsNaN(z) && !float.IsInfinity(z) && z>=near && z<=far; }
  // Screen box of one glyph: its renderer bounds through the one enabled screen camera that draws its layer
  float[] KemcoBox(GameObject root,out bool shown) {
   shown=false; if (root==null || !root.activeInHierarchy) return null;
@@ -153,7 +157,7 @@ internal sealed partial class UnityTextCore {
   float x=float.PositiveInfinity,y=x,r=float.NegativeInfinity,b=r;
   for (int i=0;i<8;i++) {
    var p=camera.WorldToScreenPoint(new Vector3((i&1)==0?lo.x:hi.x,(i&2)==0?lo.y:hi.y,(i&4)==0?lo.z:hi.z));
-   if (p.z<=0 || float.IsNaN(p.z) || float.IsInfinity(p.z) || float.IsNaN(p.x) || float.IsNaN(p.y) || float.IsInfinity(p.x) || float.IsInfinity(p.y)) return null;
+   if (!KemcoDepth(p.z,camera.nearClipPlane,camera.farClipPlane) || float.IsNaN(p.x) || float.IsNaN(p.y) || float.IsInfinity(p.x) || float.IsInfinity(p.y)) return null;
    x=Math.Min(x,p.x); r=Math.Max(r,p.x); y=Math.Min(y,Screen.height-p.y); b=Math.Max(b,Screen.height-p.y);
   }
   // Completely parked glyphs are a typewriter suffix; a partially clipped glyph is unsupported
