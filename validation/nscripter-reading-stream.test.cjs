@@ -73,7 +73,7 @@ test('EP1 hides only the native dialogue and respects Show original and version 
   const other = profile(key);
   /* 2026-12-22 a build no seed knows is not EP1's measured one: it gets the engine file's advice (dialogue and select menu from
      the interpreter, found by structure), not EP1's dialogue-only grant */
-  assert.match(control(other, true), / nscripterRoles=3 nscripterHide=1\r?\n/);
+  assert.match(control(other, true), / nscripterRoles=3 nscripterHide=1 nscripterPlaced=1\r?\n/);
   assert.match(other.layers, /engine-uncalibrated/);
  }
 });

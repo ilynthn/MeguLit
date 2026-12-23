@@ -124,8 +124,9 @@ class OverlayPlacement {
         // Some engines know the whole sentence before its last glyph is
         // printed. An active page owns the reader even between two lines.
         // Let it reveal just the reported cells, without claiming a new source.
-        if (this.hiding && m.hidden === true && rects.length && rects.length < flat.length &&
-            this.profile?.page?.engineRows === true) {
+        // One that knows only what it has typed so far (draw.engineBody) grows its row of the page the same way.
+        if (this.hiding && m.hidden === true && rects.length && this.profile?.page?.engineRows === true &&
+            (rects.length < flat.length || rects.length === flat.length && this.profile.draw?.engineBody === true)) {
           const cells = OverlayPlacement.sane(rects, this.client);
           if (cells && cells.every(Boolean)) this.rows({ id, text, rects: cells, canvas: m.reproject && m });
           return;
@@ -221,6 +222,9 @@ class OverlayPlacement {
       if (m.hidden !== true) { this.why('shown:' + id, 'not placed: line ' + (Number(m.line) || 0) + ' is drawn by the game itself (hidden=0)'); if (this.current?.id === id) this.clear(); const vis = flat.join(''), vkey = vis + (m.emb ? '|emb' + m.emb : ''); if (vis && vkey !== this.visibleKey) { this.visibleKey = vkey; this.send({ type: 'textPlace', visible: true, text: vis, ...(this.hiding === true ? { hiding: true } : {}), ...(m.emb === 1 || m.emb === 2 ? { embedded: m.emb } : {}) }); } return; }
       if (m.engine === 'gpu') this.gpuHiding = Date.now();
       else if (m.engine !== 'layout') this.engineHidden = true;
+      /* 2026-12-23 source.engineLines: the engine follows its sentences on screen, so one it reports hidden again after it was gone is back
+         (the player closed the game menu) and is placed anew, also on exactly the same boxes */
+      if (id === this.goneId && this.profile?.source?.engineLines === true) { this.goneId = ''; this.lastKey = ''; }
       this.visibleKey = ''; this.why('placed:' + id + ':' + rects.length, 'placed: line ' + (Number(m.line) || 0) + ', ' + rects.length + ' characters, first box ' + (rects[0] ? [].concat(rects[0]).map(v => Math.round(Number(v) || 0)).join(',') : '-') + ' in client ' + this.client.join('x'));
       this.emitLine({ id, engine: m.engine, text, rects, client: this.client.slice(), ...(m.currentOnly === true && { currentOnly: true }), ...style });
       if (m.nameRow && Array.isArray(m.nameRow.rects))
@@ -246,13 +250,15 @@ class OverlayPlacement {
       /* page.rowContinues: a click wait inside a row (KAG [l]) ends one line and the next one goes on in the same row, right of it: its
          first character sits on the page's last row past that row's end, and nothing of it is above that row. */
       const last = P[P.length - 1]?.rects.filter(ok).at(-1), first = rs[0];
-      const follows = !!last && require('./profiles/index.cjs').get(this.profile, 'page.rowContinues', false) === true && Math.abs(first[1] - last[1]) <= last[3] / 4 && first[0] >= last[0] + last[2] / 2 && top >= last[1] - last[3] / 4;
+      const goesOn = require('./profiles/index.cjs').get(this.profile, 'page.rowContinues', false) === true, follows = !!last && goesOn && Math.abs(first[1] - last[1]) <= last[3] / 4 && first[0] >= last[0] + last[2] / 2 && top >= last[1] - last[3] / 4;
+      /* a glyph's box can be higher than the page's row step (an outline, a shadow: 素晴らしき日々 51 px on rows 45 px apart) */
+      const below = top >= bottom - 2 || !!last && goesOn && top >= last[1] + last[3] / 2;
       /* a page of columns (vertical lines) grows to the left: the next line starts left of every column already on it */
       const columns = l.vertical === true && P.length > 0 && P.every(x => x.vertical === true);
       const leftOf = columns && Math.max(...rs.map(r => r[0] + r[2])) <= Math.min(...P.flatMap(x => x.rects.filter(ok).map(r => r[0]))) + 2;
-      if (P.length && (bitmap || (columns ? leftOf : follows || top >= bottom - 2))) this.why('rows:' + l.id, 'page: ' + l.id + ' goes on the page under ' + P[P.length - 1].id + ' (no clear since, ' + (columns ? 'starts left of its columns)' : follows ? 'goes on in its last row)' : 'starts below its rows)'));
-      else { if (P.length) this.why('rows:' + l.id, 'page: ' + l.id + ' starts a new page (' + (columns ? 'not left of the page' : top < bottom - 2 ? 'not below the page' : 'cleared') + ')'); P.length = 0; }
-      P.push(entry); if (P.length > 12) P.shift(); }
+      if (P.length && (bitmap || (columns ? leftOf : follows || below))) this.why('rows:' + l.id, 'page: ' + l.id + ' goes on the page under ' + P[P.length - 1].id + ' (no clear since, ' + (columns ? 'starts left of its columns)' : follows ? 'goes on in its last row)' : 'starts below its rows)'));
+      else { if (P.length) this.why('rows:' + l.id, 'page: ' + l.id + ' starts a new page (' + (columns ? 'not left of the page' : below ? 'cleared' : 'not below the page') + ')'); P.length = 0; }
+      P.push(entry); if (P.length > (goesOn ? 48 : 12)) P.shift(); }
     if (mode === true || P.length >= 2) {
       this.rowsPaged = true;
       const armed = !retainedBitmap || P.some(row => !row.nativeCells || row.nativeCells.some(cell => !cell));

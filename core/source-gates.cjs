@@ -9,6 +9,7 @@ const GATES=[
  ['./unity-il2cpp-source.cjs',(e,h,m,origin)=>e.shouldBlock(h.textPath,m||{origin},h.target)],
  ['./unity-kemco-source.cjs',(e,h,m)=>e.shouldBlock(h.textPath,m,h.target)],
  ['./rpgm-source.cjs',(e,h,m,origin)=>e.shouldBlock(h,origin)],
+ ['./engine-lines.cjs',(e,h,m,origin)=>e.shouldBlock(h,m,origin)],
  ['./artemis-session.cjs',(e,h,m,origin)=>e.shouldBlock(h.textPath,m,h.target,origin,h.wanted!==false)],
 ];
 function blocks(h,m,origin,load=require){

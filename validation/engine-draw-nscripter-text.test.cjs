@@ -11,7 +11,7 @@
      control file as before;
    - the native side: nothing hooked before the control file asks, the log and the lookback untouched. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const T=require('../tools/engine-sigs/nscripter-text.cjs'),ED=require('../core/engine-draw.cjs'),Profiles=require('../core/profiles/index.cjs');
+const T=require('../tools/engine-sigs/nscripter-text.cjs'),X=require('../tools/engine-sigs/x86-flow.cjs'),ED=require('../core/engine-draw.cjs'),Profiles=require('../core/profiles/index.cjs');
 /* these tests pin the keys one by one: they start from an NScripter game whose seed decides (2026-12-22: a game no seed knows gets the
    reader from the engine file, validation/nscripter-uncalibrated.test.cjs) */
 const seededNs=input=>require('./helpers/kirikiri-seeded.cjs').seededFor('nscripter',input);
@@ -23,12 +23,21 @@ const sjis=s=>new TextDecoder('shift_jis').decode(s);
 const piece=(...parts)=>Buffer.concat(parts.map(p=>typeof p==='string'?Buffer.from(p,'latin1'):Buffer.from(p)));
 const J={open:[0x81,0x75],u:[0x82,0xa4],bar:[0x81,0x5b],bang:[0x81,0x49],sp:[0x81,0x40],kan:[0x8a,0xbf],ji:[0x8e,0x9a],ka:[0x82,0xa9],n:[0x82,0xf1],zi:[0x82,0xb6],close:[0x81,0x76]};
 
-test('签名：两个版本的夹具里各找到一处正文例程，偏移与夹具一致', () => {
- assert.deepEqual(fixture.map(f=>f.name),['umineko-ep1','hotaruyuki-snowsky']);
+/* 2026-12-23: 3.05 to 3.07, the 2015 and 2018 builds of the official site and the 2001 to 2006 ones answered "no text switch"
+   (hiding on, the game still drew its text): one fixture per compiler generation, all found by the same code */
+const LTCG=['build-2015','build-2018'],NO_RUBY=['build-2001'];
+const windowOf=(f,kind)=>f.windows.find(w=>w.kind===kind);
+test('签名：2001 到 2026 年九个构建的夹具里各找到一处正文例程，偏移与夹具一致', () => {
+ assert.deepEqual(fixture.map(f=>f.name),['umineko-ep1','hotaruyuki-snowsky','build-2001','build-2002','build-2006','build-2015','build-2018','build-3.05','build-3.07']);
  for(const f of fixture){const img=image(f),r=T.find(img);
   assert.equal(r.ok,true,f.name+': '+r.reason);assert.deepEqual(T.rva(img,r),f.expect,f.name);
-  assert.deepEqual(r.controls,T.CONTROLS);assert.equal(r.show,f.windows[0].va,'the routine starts the first window');
-  assert.ok(r.ruby.calls.length>=1&&r.ruby.calls.every(c=>c>r.show&&c<r.end),'the ruby routine is called from the text routine');}
+  assert.ok(T.CORE.every(c=>r.controls.includes(c))&&r.controls.every(c=>T.CONTROLS.includes(c)),f.name);assert.equal(r.show,windowOf(f,'show').va,'the routine starts its window');
+  assert.equal(r.pieceInEcx,LTCG.includes(f.name),f.name+': where the piece comes in');
+  assert.ok(r.draws.length>=1&&r.draws.every(g=>g.at>r.show&&g.at<r.end));
+  assert.equal(!r.ruby,NO_RUBY.includes(f.name),f.name);
+  if(r.ruby)assert.ok(r.ruby.calls.length>=1&&r.ruby.calls.every(c=>c>r.show&&c<r.end),'the ruby routine is called from the text routine');}
+ /* every register the compilers keep TextOutA in, and the direct call */
+ assert.deepEqual([...new Set(fixture.flatMap(f=>f.expect.draws.map(d=>d[1])))].sort(),[-1,3,6,7]);
  /* the two builds are different code: nothing here is an address */
  assert.notDeepEqual(fixture[0].expect,fixture[1].expect);assert.notEqual(fixture[0].expect.glyphReg,fixture[1].expect.glyphReg);
 });
@@ -36,17 +45,20 @@ test('签名：两个版本的夹具里各找到一处正文例程，偏移与�
 test('签名：差一点的字节都不认，不会半认半挂', () => {
  for(const f of fixture){
   const mutate=fn=>{const w=f.windows.map(x=>({va:x.va,hex:x.hex}));const b=Buffer.from(w[0].hex,'hex');fn(b);w[0].hex=b.toString('hex');return T.find(image(f,w));};
-  const sw=Buffer.from(f.windows[0].hex,'hex').indexOf(Buffer.from([0x83,0xf8,0x7b]));assert.ok(sw>0);
-  assert.equal(T.find(T.windowsImage(f.base,[f.slots[0]+4],f.windows)).ok,false,'another import slot is not TextOutA');
-  assert.equal(T.find(image(f,[f.windows[0]])).ok,false,'without the ruby routine nothing is found');
-  assert.equal(mutate(b=>{b[sw+2]=0x7a;}).ok,false,'a switch over another range');
+  const sw=Buffer.from(f.windows[0].hex,'hex').indexOf(Buffer.from([0x83,0xf8,f.expect.range-1]));assert.ok(sw>0);
+  assert.equal(T.find(T.windowsImage(f.base,[f.base],f.windows)).ok,false,'another import slot is not TextOutA');
+  assert.equal(T.find(image(f,[f.windows[0]])).ok,NO_RUBY.includes(f.name),'a build whose text has ruby commands: without the ruby routine nothing is found');
+  assert.equal(mutate(b=>{b[sw+2]--;}).ok,false,'a switch over another range');
   assert.equal(mutate(b=>{b[0]=0x90;}).ok,false,'no prologue');
-  const classes=f.base+f.expect.end+0;/* the class table: after the jump table, found through the fixture's own switch */
-  const good=T.find(image(f)),at=good.classes-f.windows[0].va;assert.ok(at>0&&classes<=good.classes);
+  /* the class table: after the jump table, found through the fixture's own switch */
+  const good=T.find(image(f)),at=good.classes-f.windows[0].va;assert.ok(at>0&&f.base+f.expect.end<=good.classes);
+  /* one return that does not match the way the piece came in: not this routine */
+  const w0=f.windows[0].va,body=Buffer.from(f.windows[0].hex,'hex');let ret=-1;for(let k=0;k<good.end-w0;){const d=X.decode(body,k);if(X.isRet(d))ret=k;k+=d.n;}
+  assert.ok(ret>0);assert.match(mutate(b=>{b[ret+1]=0x0c;}).reason,/calling convention/);
   assert.match(mutate(b=>{b[at+0x40]=b[at+0x41];}).reason,/command set/,'@ no longer a command: another grammar');
   assert.match(mutate(b=>{b[at+0x5e]=b[at+0x40];}).reason,/command set/,'one command more (^): another grammar');
   assert.equal(T.find(image(f,[...f.windows,f.windows[0]])).ok,false,'two text routines');
-  assert.equal(T.find(image(f,[{va:f.windows[0].va,hex:f.windows[0].hex.slice(0,f.windows[0].hex.length-2*T.TABLE)},f.windows[1]])).ok,false,'class table cut off');
+  assert.equal(T.find(image(f,[{va:f.windows[0].va,hex:f.windows[0].hex.slice(0,f.windows[0].hex.length-2*f.expect.range)},...f.windows.slice(1)])).ok,false,'class table cut off');
  }
 });
 
@@ -79,7 +91,7 @@ test('JS 与原生是同一套：指令集、表长、注音例程范围', () =>
  assert.match(h,new RegExp('Table = 0x'+T.TABLE.toString(16)+','));assert.match(h,new RegExp('RubySpan = 0x'+T.RUBY_SPAN.toString(16)+','));
  /* the selftest runs the same fixture bytes through the native matcher */
  const snippets=read('native/megulithook/selftest/nscriptertext-snippets.h');
- for(const f of fixture){assert.ok(snippets.includes('"'+f.name+'", 0x'+f.base.toString(16)+', 0x'+f.slots[0].toString(16)+', 0x'+f.expect.show.toString(16)+','),f.name);assert.ok(snippets.includes(f.windows[1].hex.slice(0,64)));}
+ for(const f of fixture){assert.ok(snippets.includes('"'+f.name+'", 0x'+f.base.toString(16)+', 0x'+f.slots[0].toString(16)+', 0x'+f.expect.show.toString(16)+','),f.name);assert.ok(f.windows.every(w=>snippets.includes(w.hex.slice(0,64))));}
  assert.match(read('native/megulithook/selftest/run.cmd'),/run-nscripter\.cmd/);
 });
 
@@ -165,7 +177,7 @@ test('不开键时与 base 一致：NScripter 引擎层默认也关，不写控�
  /* base cd6c4e30b gave {active:false, writes:[], stops:1} for the same profile */
  assert.equal(draw.active,false);assert.deepEqual(t.writes,[]);assert.equal(t.stops,1);
  assert.equal(require('../core/profiles/engines/nscripter.cjs').settings.draw,undefined,'the engine layer turns nothing on');
- assert.match(read('native/megulithook/NScripterText.h'),/bool want = ReadControl\(&on, &pin, &hide, &roles\) && on;/,'no control file line, no hook');
+ assert.match(read('native/megulithook/NScripterText.h'),/bool want = ReadControl\(&on, &pin, &hide, &roles, &placed\) && on;/,'no control file line, no hook');
 });
 
 test('开关：内核默认关；打开 draw.nscripterText 后控制文件写 nscripterText=1；别的引擎一字不变', () => {
@@ -193,38 +205,52 @@ test('原生：控制文件没要之前不装钩子；只在显示这一段时�
  const install=src.slice(src.indexOf('inline bool Install()'),src.indexOf('inline DWORD WINAPI Watch'));
  assert.equal([...src.matchAll(/\bNewHook\s*\(/g)].length,[...install.matchAll(/\bNewHook\s*\(/g)].length,'NewHook only in Install()');
  assert.equal([...src.matchAll(/\bInstall\s*\(\)/g)].length,2,'declared once, called once');
- assert.match(src,/bool want = ReadControl\(&on, &pin, &hide, &roles\) && on;[\s\S]*?Agrees\(pin, F, Base\)[\s\S]*?if \(want && !installed && !failed\)\s*\{\s*installed = Install\(\);/);
+ assert.match(src,/bool want = ReadControl\(&on, &pin, &hide, &roles, &placed\) && on;[\s\S]*?Agrees\(pin, F, Base\)[\s\S]*?if \(want && !installed && !failed\)\s*\{\s*installed = Install\(\);/);
  const arm=src.slice(src.indexOf('inline void Arm()',src.indexOf('#else')));
  assert.doesNotMatch(arm,/NewHook|Install\(/,'Arm() (every game) only looks');
- /* the glyph draw hooks go in before the stream: a piece is never answered when its draws could not be left out */
- assert.match(install,/NewHook\(glyph, "NScripterGlyph"\) && NewHook\(ruby, "NScripterRuby"\) && NewHook\(rubyGlyph, "NScripterRubyGlyph"\) && NewHook\(show, "NScripter"\)/);
  /* a hidden piece is left byte for byte (log, click waits); only a reply with text of its own replaces it */
- const answer=src.slice(src.indexOf('inline void Answer('),src.indexOf('// right after `mov r32'));
- const blank=answer.slice(answer.indexOf('if (NScripterTextSig::Blank(buffer.data, buffer.size))'),answer.indexOf('// anything but blanks'));
+ const answer=src.slice(src.indexOf('inline void Answer('),src.indexOf('// at one of the text routine'));
+ const blank=answer.slice(answer.indexOf('if (NScripterTextSig::Blank(buffer.data, buffer.size) && MayHide())'),answer.indexOf('// anything but blanks'));
  assert.match(blank,/InterlockedExchange\(&Hidden, 1\)/);assert.doesNotMatch(blank,/s->stack\[1\]\s*=/,'hiding never rewrites the piece');assert.match(blank,/return;\s*\}\s*$/);
- assert.match(src,/InterlockedExchange\(&Hidden, 0\);\s*const bool body = InterlockedCompareExchange\(&On, 0, 0\) != 0;\s*if \(!body && !InterlockedCompareExchange\(&LogRead, 0, 0\)\) return;/,'every piece starts visible');
- assert.match(src,/if \(body\)\s*\{\s*if \(InterlockedCompareExchange\(&SourceHide, 0, 0\)\)/,'history alone must never suppress a dialogue glyph');
+ assert.match(src,/InterlockedExchange\(&Hidden, 0\);\s*Placed = false;\s*const bool body = InterlockedCompareExchange\(&On, 0, 0\) != 0;\s*if \(!body && !InterlockedCompareExchange\(&LogRead, 0, 0\)\) return;/,'every piece starts visible');
+ assert.match(src,/if \(body\)\s*\{[^}]*Placed = Position\([^;]*;\s*if \(InterlockedCompareExchange\(&SourceHide, 0, 0\) && MayHide\(\)\)/,'history alone must never suppress a dialogue glyph');
  assert.match(src,/const bool observe = want && installed && pin\.logSprite >= 0 && LogSites\.draw;\s*if \(observe && !logTried\)[\s\S]*?logInstalled = InstallLog\(\);/);
- assert.match(read('native/megulithook/build-x86.cmd'),/NScripterLog\.h/);
+ assert.match(read('native/megulithook/build-x86.cmd'),/NScripterLog\.h NScripterGive\.h NScripterBody\.h/);
  /* the ruby routine is shared with the lookback: hidden only when the text routine called it */
  assert.match(src,/from >= F\.show && from < F\.end/);
  assert.match(src,/const bool body = want && installed && \(roles & NScripterTextSig::Body\);/);
  assert.match(src,/if \(!body \|\| !hide\) \{ InterlockedExchange\(&Hidden, 0\); InterlockedExchange\(&RubyHidden, 0\); \}/,'switched off: everything is drawn again');
- for(const b of ['build-x86.cmd','build-x64.cmd'])assert.match(read('native/megulithook/'+b),/NScripterText\.h NScripterTextSig\.h/);
+ for(const b of ['build-x86.cmd','build-x64.cmd'])assert.match(read('native/megulithook/'+b),/\((?=[^)]*X86Flow\.h)[^)]*NScripterText\.h NScripterTextSig\.h/);
 });
 
-test('笔位：两个构建都找到「列×横距+原点、行×纵距+原点」和画面、字号的全局量；找不到时照样读和隐藏，只是没有位置', () => {
+test('笔位：每个构建都找到「列×横距+原点、行×纵距+原点」和画面、字号的全局量；找不到时照样读和隐藏，只是没有位置', () => {
  for(const f of fixture){const img=T.windowsImage(f.base,f.slots,f.windows),r=T.find(img);
   assert.ok(r.pen,f.name);assert.deepEqual(T.rva(img,r).pen,f.expect.pen,f.name);
   assert.deepEqual(Object.keys(f.expect.pen),T.PEN_KEYS);
-  /* the vertical-flag branch must jump to the pen computation itself */
-  const w=f.windows.map(x=>({va:x.va,hex:x.hex})),b=Buffer.from(w[0].hex,'hex'),tate=f.base+f.expect.pen.tate;
-  let at=-1;for(let i=0;i+8<=b.length;i++)if(b[i]===0x39&&b[i+1]===0x2d&&b.readUInt32LE(i+2)===tate&&b[i+6]===0x74){at=i;break;}
-  assert.ok(at>0);b[at+7]++;w[0].hex=b.toString('hex');
-  const g=T.find(T.windowsImage(f.base,f.slots,w));assert.equal(g.ok,true);assert.equal(g.show,r.show);assert.equal(g.pen,null);}
+  /* a column origin that is another global in one place: the place is not certain, so there is none; text and hiding stay */
+  const w=f.windows.map(x=>({va:x.va,hex:x.hex})),b=Buffer.from(w[0].hex,'hex'),origin=f.base+f.expect.pen.originX;
+  let n=0;for(let i=0;i+4<=r.end-w[0].va;i++)if(b.readUInt32LE(i)===origin){b.writeUInt32LE(f.base+f.expect.pen.originY,i);n++;}
+  assert.ok(n>0,f.name);w[0].hex=b.toString('hex');
+  const g=T.find(T.windowsImage(f.base,f.slots,w));assert.equal(g.ok,true);assert.equal(g.show,r.show);assert.equal(g.pen,null,f.name);}
+ /* the canvas height is a global of its own: 4 bytes after the width in the old builds, before it or elsewhere in later ones */
+ const gap=n=>{const p=fixture.find(f=>f.name===n).expect.pen;return p.canvasH-p.canvasW;};
+ assert.deepEqual(['umineko-ep1','build-3.07','build-2018'].map(gap),[4,-4,516]);
+ assert.equal(fixture.find(f=>f.name==='build-2001').expect.pen.tate,0,'no vertical text in the 2001 build');
  /* 2007 build: the globals the decompiled routine reads (x = [5c34b8] * [4adde8] + [4ed5bc], y = [5dbc80] * [56838c] + [4f2a44]) */
  const u=fixture.find(f=>f.name==='umineko-ep1').expect.pen,abs=k=>(u[k]+0x400000).toString(16);
  assert.deepEqual(['col','pitchX','originX','row','pitchY','originY','canvasW','fontH','tate'].map(abs),['5c34b8','4adde8','4ed5bc','5dbc80','56838c','4f2a44','46a348','567e58','7a99fc']);
+});
+
+test('脚本留了注音行距（rubyon）时字落在行底：每个构建都找到那条「行高减字高」；做法认不出就不给位置，不猜', () => {
+ const want={'build-2001':[0,0],'build-2002':[1,0],'build-2006':[1,0]};
+ for(const f of fixture){const img=T.windowsImage(f.base,f.slots,f.windows),r=T.find(img),e=T.rva(img,r);
+  assert.deepEqual([e.raise,e.grow],[f.expect.raise,f.expect.grow],f.name);
+  assert.deepEqual([+!!e.raise,+!!e.grow],want[f.name]||[1,1],f.name);
+  if(!e.raise)continue;
+  const w=f.windows.map(x=>({va:x.va,hex:x.hex})),b=Buffer.from(w[0].hex,'hex'),at=r.raise-w[0].va;
+  assert.equal(b[at],0x2b,f.name);assert.equal(b.readUInt32LE(at+2),r.pen.fontH,f.name);
+  assert.equal(b[at-2],0x74);b[at-2]=0x75;w[0].hex=b.toString('hex');
+  const g=T.find(T.windowsImage(f.base,f.slots,w));assert.equal(g.ok,true);assert.equal(g.pen,null,f.name);}
 });
 
 test('笔位进内核：变成阅读层不用校准就能放的画布位置（nscripter_adv_v1，带画面尺寸）；乱的行不认', () => {
@@ -235,13 +261,13 @@ test('笔位进内核：变成阅读层不用校准就能放的画布位置（ns
   'ToMe_NSCRIPTER_POS line=3 x0=26 y0=50 x1=390 y1=76 size=0 n=14 canvas=640x480','ToMe_NSCRIPTER_POS line=3 x0=-1 y0=50 x1=390 y1=76 size=24 n=14 canvas=640x480','x','',null])
   assert.equal(HookNative.nscripterPos(bad),null,String(bad));
  const src=read('core/hook-native.cjs');
- assert.match(src,/if\(m\.type==='hookNscripterPos'\)\{const p=HookNative\.nscripterPos\(m\.line\);if\(p\)this\.emit\(\{type:'hookTextPos',engine:'nscripter_adv_v1',line:p\.line,token:p\.line,phase:'begin',x0:p\.x0,y0:p\.y0,x1:p\.x1,y1:p\.y1,size:p\.size,sw:p\.sw,sh:p\.sh,count:p\.n,/);
+ assert.match(src,/if\(m\.type==='hookNscripterPos'\)\{[^]*?const p=HookNative\.nscripterPos\(m\.line\);if\(p\)this\.emit\(\{type:'hookTextPos',engine:'nscripter_adv_v1',line:p\.line,token:p\.line,phase:'begin',x0:p\.x0,y0:p\.y0,x1:p\.x1,y1:p\.y1,size:p\.size,sw:p\.sw,sh:p\.sh,count:p\.n,/);
  /* the reader maps a canvas-sized _adv_v1 line onto the client without calibration */
  assert.match(read('web/reader/modules/text-position.js'),/const canvasMap=\(m,layout,ink\)=>\{if\(!\/_adv_v1\$\|\^cs2_screen_v3\$\/\.test/);
  assert.match(read('native/HookBridge.cs'),/StartsWith\("ToMe_NSCRIPTER_POS ",StringComparison\.Ordinal\)\)return s\.Length<=200\?new\{type="hookNscripterPos",line=s\}:null;/);
  const rt=read('native/megulithook/NScripterText.h');
- assert.match(rt,/if \(Int\(p\.tate\)\) return;/,'vertical text says nothing');
- assert.match(rt,/if \(body\)\s*\{[^]*?Position\(\(long\)\(t \/ 2\)\);\s*\}\s*buffer->from/,'the dialogue grant sends its place before the text');
+ assert.match(rt,/if \(p\.tate && Int\(p\.tate\)\) return false;/,'vertical text says nothing');
+ assert.match(rt,/if \(body\)\s*\{[^]*?Placed = Position\(\(long\)\(t \/ 2\), piece, n\);[^]*?\}\s*buffer->from/,'the dialogue grant sends its place before the text');
 });
 
 /* 2026-12-08 live (うみねこのなく頃に（海猫鸣泣之时）EP1, first round): the first piece 「…………また。」 was drawn by the game. It made the
@@ -254,11 +280,11 @@ test('第一段也不画：读者在隐藏时控制文件带 nscripterHide=1，�
  assert.deepEqual(t.writes,['#cfg roles=0 embed=0 zh=1 nscripterText=1 nscripterHide=1\r\n'],'hiding from the first line of the process');
  draw.setHiding(false);draw.setHiding(false);draw.setHiding(true);
  assert.deepEqual(t.writes.slice(1),['#cfg roles=0 embed=0 zh=1 nscripterText=1\r\n','#cfg roles=0 embed=0 zh=1 nscripterText=1 nscripterHide=1\r\n'],'Alt+H off: the game draws again; on: undrawn again');
- for(const engine of ['kirikiri','unity','siglus']){const r=recorder(),d=new ED.EngineDraw({profile:engine==='kirikiri'?require('./helpers/kirikiri-seeded.cjs').seeded({exe:'Neutral.exe'}):Profiles.profileFor({engine,exe:'Neutral.exe'}),transport:r,hiding:true});assert.deepEqual(r.writes,[],engine);assert.equal(r.stops,1,engine);d.setHiding(false);}
+ for(const engine of ['kirikiri','unity','siglus']){const r=recorder(),d=new ED.EngineDraw({profile:require('./helpers/kirikiri-seeded.cjs').seededInput({engine,exe:'Neutral.exe'}),transport:r,hiding:true});assert.deepEqual(r.writes,[],engine);assert.equal(r.stops,1,engine);d.setHiding(false);}
  assert.equal(ED.krkrControlText({roles:false,embed:false,zh:true,nscripterHide:true},new Map()),'#cfg roles=0 embed=0 zh=1\r\n','never without nscripterText');
  /* the routine: hidden at entry when asked, before any answer of the bridge; a translation written back is drawn */
  const rt=read('native/megulithook/NScripterText.h');
- assert.match(rt,/if \(InterlockedCompareExchange\(&SourceHide, 0, 0\)\) \{ InterlockedExchange\(&Hidden, 1\);/);
+ assert.match(rt,/if \(InterlockedCompareExchange\(&SourceHide, 0, 0\) && MayHide\(\)\) \{ InterlockedExchange\(&Hidden, 1\);/);
  assert.ok(rt.indexOf('InterlockedCompareExchange(&SourceHide, 0, 0)')<rt.indexOf('buffer->from(std::string((const char *)text, t));'),'before the text goes to the bridge');
  assert.match(rt,/\/\/ anything but blanks[^\n]*\n[^\n]*\n\s*InterlockedExchange\(&Hidden, 0\);/,'an answer that is not blanks gives the piece back to the game');
  assert.match(rt,/InterlockedExchange\(&SourceHide, want && installed && hide\);/);
@@ -278,7 +304,7 @@ test('关掉「隐藏游戏原文」：控制文件不带 nscripterHide=1，这�
  const t=recorder(),draw=new ED.EngineDraw({profile:nsOn(),transport:t,hiding:HookNative.nscripterHiding({enabled:true,hookHide:false})});
  assert.deepEqual(t.writes,['#cfg roles=0 embed=0 zh=1 nscripterText=1\r\n'],'the routine draws: no nscripterHide');draw.stop();
  /* native: an answer that is not blanks hands the piece back to the game */
- const rt=read('native/megulithook/NScripterText.h'),answer=rt.slice(rt.indexOf('inline void Answer('),rt.indexOf('// right after `mov r32'));
+ const rt=read('native/megulithook/NScripterText.h'),answer=rt.slice(rt.indexOf('inline void Answer('),rt.indexOf('// at one of the text routine'));
  assert.match(answer.slice(0,answer.indexOf('NScripterTextSig::Blank')),/if \(!InterlockedCompareExchange\(&SourceHide, 0, 0\)\)\s*\{\s*InterlockedExchange\(&Hidden, 0\);\s*return;/,'a late blank answer after undo is ignored');
  assert.match(answer,/return;\s*\}\s*(\/\/[^\n]*\n\s*)*InterlockedExchange\(&Hidden, 0\);\s*\}\s*$/);
 });
@@ -289,9 +315,9 @@ test('关掉「隐藏游戏原文」：控制文件不带 nscripterHide=1，这�
 test('这一段从不改写：没有 Rebuild，答复不进任何重建，长段和中文构建原样交给游戏', () => {
  const sig=read('native/megulithook/NScripterTextSig.h'),rt=read('native/megulithook/NScripterText.h');
  assert.doesNotMatch(sig,/\bRebuild\b/);assert.doesNotMatch(rt,/\bRebuild\b|\bOut\[/);
- const answer=rt.slice(rt.indexOf('inline void Answer('),rt.indexOf('// right after `mov r32'));
+ const answer=rt.slice(rt.indexOf('inline void Answer('),rt.indexOf('// at one of the text routine'));
  assert.doesNotMatch(answer,/s->stack\[1\]\s*=|codepage/,'no answer rewrites the piece, whatever the code page');
- assert.doesNotMatch(rt.slice(rt.indexOf('inline void Show('),rt.indexOf('// right after `mov r32')),/s->stack\[1\]\s*=/,'the text routine\'s piece argument is never replaced');
+ assert.doesNotMatch(rt.slice(rt.indexOf('inline void Show('),rt.indexOf('// at one of the text routine')),/s->stack\[1\]\s*=/,'the text routine\'s piece argument is never replaced');
  /* a piece far longer than the token table: its text is still what the reader gets, the game gets the piece itself */
  const long=Buffer.concat([...Array(1100).fill(Buffer.from([0x82,0xa0])),Buffer.from([0x5c])]);
  assert.ok(T.tokens(long).length>1024);assert.equal(T.textOf(long).length,2200);

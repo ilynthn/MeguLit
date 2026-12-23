@@ -193,6 +193,7 @@ class Reader{
      the scene's with what the check and its confirmation cost */
   if(message.type==='dialogCover'){this.logVisibility({type:'dialogCover',visible:message.visible,reason:message.reason,ms:message.ms,detectMs:message.detectMs});this.immersion.cover(message.visible,'cover '+(message.reason||''));}
   if(message.type==='readerInput'){if(message.complete===true){this.immersion.input?.();this.gal?.hooks?.advance?.();}this.immersion.skip(message.skipHeld);if(typeof message.skipHeld==='boolean')this.gal?.hooks?.skipHeld?.(message.skipHeld);}
+  if(message.type==='hookPageLine'){this.immersion.lineDrawn();return;}
   if(message.type==='hookDialog')this.immersion.engine(message.visible,message.engine,message.settled===true);
   /* 2026-11-12 (user: "自动校准的同时直接替换成游戏原生字体"): the engine names the face it draws the text with (KiriKiri
      MessageLayer.font.face). Our Japanese text takes it: the game's own font file when the folder scan found that family,
@@ -301,7 +302,7 @@ class Reader{
   if(this.gal.preferences.gameProcess!==processName||this.expectedExecutable&&this.expectedExecutable!==executable)this.gal.send({type:'unbind'});
   this.expectedExecutable=executable;
   /* E545 zero-latency from the first line: the script provider is ready before the game process binds */
-  try{const exe=executable?require('./launch-path.cjs').canonical(executable):'';if(exe){this.textExe=exe;this.refreshTextSource({exe,pid:0});}}catch{}
+  try{const exe=executable?require('./launch-path.cjs').canonical(require('../core/game-handoff.cjs').recordOf(this.root,executable)||executable):'';if(exe){this.textExe=exe;this.refreshTextSource({exe,pid:0});}}catch{}
   this.gal.send({type:'expectExecutable',path:executable});
   this.gal.save({...this.gal.preferences,gameProcess:processName,gameExecutable:this.gal.preferences.gameProcess===processName?this.gal.preferences.gameExecutable||'':'',bindEnabled:true});
   if(enter)this.gal.send({type:'enterGame'});

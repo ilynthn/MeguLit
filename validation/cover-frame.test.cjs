@@ -48,7 +48,8 @@ async function reader(t,{holdLineCheck=false}={}){
  const browser=await launch({viewport:CLIENT});
  t.after(()=>browser.close());
  const {page}=browser;
- await page.addInitScript(()=>{window.__sent=[];window.__TAURI_INTERNALS__={transformCallback:()=>1,invoke:async(cmd,args)=>{const r=args?.request||{};
+ await page.addInitScript(()=>{window.__sent=[];const calls=[];window.__TAURI_INTERNALS__={transformCallback:f=>calls.push(f),invoke:async(cmd,args)=>{const r=args?.request||{};
+  /* what the host sends the page */if(cmd==='plugin:event|listen'&&args.event==='reader-event')window.__host=message=>calls[args.handler-1]({payload:message});
   if(cmd==='service'&&r.action==='reader_message'&&r.message)window.__sent.push(r.message);
   if(cmd==='service'&&r.action==='home')return {preferences:{language:'zh',themeMode:'dark'},games:[]};
   if(cmd==='service'&&r.action==='reader_bootstrap')return {engines:[],native:{}};return {replies:[]};}};});
@@ -1212,4 +1213,16 @@ test('悬浮框 with the reader\'s line on the places the game gave: the frame l
  assert.ok(v.frame[0]<=v.text[0]&&v.frame[1]<=v.text[1]&&v.frame[2]>=v.text[2]&&v.frame[3]>=v.text[3],'the whole line is on the frame '+JSON.stringify(v));
  assert.ok(v.frame[2]-v.frame[0]<CLIENT.width*.4,'no wider than the column needs '+JSON.stringify(v));
  assert.ok(v.corner<=(v.frame[2]-v.frame[0])*.25+1,'a narrow frame is a rounded panel, not a pill '+JSON.stringify(v));
+});
+
+test('a line the game draws itself (a game being calibrated): nothing of the reader over it; the floating box, which covers it, still shows; the next hidden line is the reader\'s',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t),host=m=>page.evaluate(m=>window.__host(m),m).then(()=>settle(page));
+ assert.equal((await seen(page)).lineVisible,true);
+ await host({type:'hookStatus',hookGameDraws:true});
+ assert.equal((await seen(page)).lineVisible,false,'the original alone');
+ await profile(page,{coverFrameArea:{client:[1280,720],x:228,y:540,w:796,h:130}});await prefs(page,{coverFrame:true,coverFrameLook:'panel'});
+ let v=await seen(page);assert.deepEqual([v.visible,v.lineVisible],[true,true],'the box the user turned on covers the original');
+ await prefs(page,{coverFrame:false});assert.equal((await seen(page)).lineVisible,false);
+ await host({type:'hookStatus',hookGameDraws:false});
+ assert.equal((await seen(page)).lineVisible,true);
 });

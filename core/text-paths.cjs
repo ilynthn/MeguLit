@@ -12,7 +12,7 @@
 const fs=require('node:fs'),path=require('node:path');
 
 /* gpu: layer 4 (native/gpuhide, feat/hide-gpu-proxy) speaks the same record, rects in back-buffer px */
-const ENGINES=new Set(['krkr','renpy','web','unity','gpu','littlecheese','rpgm','rgss','reallive','nitroplus',/* engine-draw MAGES (core/mages-draw.cjs) */'mages',/* Nitroplus N2System (core/n2system-draw.cjs) */'n2system']);
+const ENGINES=new Set(['krkr','renpy','web','unity','gpu','littlecheese','rpgm','rgss','reallive','nitroplus','yuris',/* engine-draw MAGES (core/mages-draw.cjs) */'mages',/* the hidden dialogue at the engine's own places (core/engine-body.cjs) */'siglus','bgi','majiro','malie','nexas','softpal','advhd','fvp',/* Nitroplus N2System (core/n2system-draw.cjs) */'n2system',/* AliceSoft System4 (core/alice-draw.cjs) */'alicesoft','nscripter','wolf','livemaker','dxlib']);
 /* engine-draw (docs/engine-draw-protocol.md): what a drawn run is in the game. Only `line` may be hidden or replaced; the
    others are annotated beside their box and their click area stays the game's */
 const ROLES=new Set(['line','name','choice','button','menu','system','log']);
@@ -154,4 +154,4 @@ class Canary{
  reset(p){const d=this.read();if(d.off)delete d.off[p];if(d.armed)delete d.armed[p];this.write(d);}
 }
 
-module.exports={ENGINES,ROLES,formatChars,parseChars,emBox,formatRuby,parseRuby,rubyPairs,viewportOf,toClient,HiddenGate,Canary,gameKey,SAFE_AFTER,crash};
+module.exports={ENGINES,ROLES,formatChars,parseChars,emBox,formatRuby,parseRuby,validRuby,rubyPairs,viewportOf,toClient,HiddenGate,Canary,gameKey,SAFE_AFTER,crash};

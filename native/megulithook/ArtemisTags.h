@@ -7,7 +7,8 @@
 // sends [lydel id=<window>], and a reset restarts the boot script with every layer gone. Which layer is the text window is
 // the game's own number (profile source.artemisDialogLayer); this file only reports what the tags said.
 //
-// The engine keeps a tag as an object whose attributes are a std::map<std::string, std::string> at +0x1c (MSVC, 32-bit):
+// The engine keeps a tag as an object whose attributes are a std::map<std::string, std::string> at +0x1c (MSVC, 32-bit), at +0x28
+// in the 64-bit builds (read from a 2024 build), the same members at the width of a pointer:
 //   map   {head*, size}                         head {left, parent = root, right, color, isnil}
 //   node  {left, parent, right, color, isnil, key std::string (+0x10), value std::string (+0x28)}
 //   std::string {union {char buf[16]; char *ptr}, size (+0x10), capacity (+0x14)}
@@ -18,24 +19,25 @@
 #include <cstdio>
 #include <cstdlib>
 namespace ArtemisTags {
+static constexpr size_t Word=sizeof(uintptr_t),MapAt=Word==8?0x28:0x1c,KeyAt=4*Word,StringSize=16+2*Word;
 static bool Peek(uintptr_t p,void* out,size_t n){__try{memcpy(out,(const void*)p,n);return true;}__except(EXCEPTION_EXECUTE_HANDLER){return false;}}
 // A std::string's first cap-1 bytes and its whole length.
 static bool Str(uintptr_t s,char* out,unsigned cap,unsigned& size){
- uintptr_t v[6];if(!Peek(s,v,sizeof(v))||v[4]>v[5]||v[5]>0x100000)return false;
- size=(unsigned)v[4];unsigned n=size<cap-1?size:cap-1;
- if(!Peek(v[5]>=16?v[0]:s,out,n))return false;
+ uintptr_t heap,v[2];if(!Peek(s,&heap,sizeof(heap))||!Peek(s+16,v,sizeof(v))||v[0]>v[1]||v[1]>0x100000)return false;
+ size=(unsigned)v[0];unsigned n=size<cap-1?size:cap-1;
+ if(!Peek(v[1]>=16?heap:s,out,n))return false;
  out[n]=0;return true;
 }
 // The value of one attribute of a tag; false when the tag has no such attribute.
 static bool Attr(uintptr_t tag,const char* key,char* out,unsigned cap){
- uintptr_t map[2],head[3];if(!tag||!Peek(tag+0x1c,map,sizeof(map))||!map[0]||!map[1]||map[1]>512||!Peek(map[0],head,sizeof(head)))return false;
+ uintptr_t map[2],head[3];if(!tag||!Peek(tag+MapAt,map,sizeof(map))||!map[0]||!map[1]||map[1]>512||!Peek(map[0],head,sizeof(head)))return false;
  unsigned want=(unsigned)strlen(key);uintptr_t node=head[1];
  for(int depth=0;depth<40&&node&&node!=map[0];depth++){
   struct{uintptr_t left,parent,right;unsigned char color,nil;} n;char name[40];unsigned size;
-  if(!Peek(node,&n,14)||n.nil||!Str(node+0x10,name,sizeof(name),size))return false;
+  if(!Peek(node,&n,3*Word+2)||n.nil||!Str(node+KeyAt,name,sizeof(name),size))return false;
   unsigned common=want<size?want:size;if(common>sizeof(name)-1)common=sizeof(name)-1;
   int order=memcmp(key,name,common);if(!order)order=want<size?-1:want>size?1:0;
-  if(!order){unsigned length;return Str(node+0x28,out,cap,length)&&length<cap;}
+  if(!order){unsigned length;return Str(node+KeyAt+StringSize,out,cap,length)&&length<cap;}
   node=order<0?n.left:n.right;
  }
  return false;
@@ -72,6 +74,43 @@ struct Filter {
   _snprintf_s(line,cap,_TRUNCATE,"ToMe_ARTEMIS_LAYER ev=msg id=%s",id);return true;
  }
  void Boot(char* line,size_t cap){count=next=0;message[0]=0;_snprintf_s(line,cap,_TRUNCATE,"ToMe_ARTEMIS_LAYER ev=boot");}
+};
+// Where the engine itself keeps the id of the layer the next text goes to: a std::string of the object its tag handlers run on. A
+// game that never names its dialogue layer uses the one the engine made at the start, under an id only that string holds. No offset
+// is known in advance: after a [chgmsg id=X] the strings of the object that read X are kept, and each later one must read its X too.
+struct Current {
+ static constexpr unsigned Words=0x8000/(unsigned)Word;
+ unsigned at[16];unsigned count=0;bool found=false,none=false;uintptr_t object=0;char want[24]="",last[24]="",left[24]="";
+ static bool Is(uintptr_t s,const char* id){char text[24];unsigned size;return Str(s,text,sizeof(text),size)&&size==strlen(id)&&!strcmp(text,id);}
+ // before the handler of [chgmsg id=] runs
+ void Change(uintptr_t self,const char* id){Settle();object=self;strcpy_s(want,id);strcpy_s(last,id);left[0]=0;}
+ // before the handler of [/chgmsg] runs: a string that goes on reading the id just left is a copy of something else
+ void Return(){Settle();strcpy_s(left,last);last[0]=0;}
+ // the next time the engine calls a tag or the layout on this thread: the handler is done
+ void Settle(){
+  if(!want[0])return;
+  char id[24];strcpy_s(id,want);want[0]=0;
+  if(none||strlen(id)<2)return; // one character is everywhere
+  if(found){unsigned kept=0;for(unsigned i=0;i<count;i++)if(Is(object+at[i],id))at[kept++]=at[i];count=kept;if(!count)none=true;return;}
+  size_t n=strlen(id);uintptr_t block[64];
+  for(unsigned w=0;w<Words;w+=60){ // blocks overlap by the four words a string takes at most
+   if(!Peek(object+w*Word,block,sizeof(block)))break;
+   for(unsigned i=0;i<60;i++){
+    const uintptr_t* tail=block+i+16/Word;if(tail+1>=block+64)break;
+    if(tail[0]==n&&tail[1]>=n&&tail[1]<0x1000&&count<16&&Is(object+(w+i)*Word,id))at[count++]=(w+i)*(unsigned)Word;
+   }
+  }
+  if(count)found=true;
+ }
+ // the id now, when every string that is left agrees on one the wire can carry
+ bool Read(char* id,size_t cap){
+  Settle();
+  if(left[0]){unsigned kept=0;for(unsigned i=0;i<count;i++)if(!Is(object+at[i],left))at[kept++]=at[i];if(kept)count=kept;left[0]=0;}
+  if(!count||none)return false;
+  char text[24];unsigned size;if(!Str(object+at[0],text,sizeof(text),size)||size>23||!Id(text))return false;
+  for(unsigned i=1;i<count;i++)if(!Is(object+at[i],text))return false;
+  strcpy_s(id,cap,text);return true;
+ }
 };
 // One tag as its handler receives it.
 static bool Layer(Filter& filter,const char* tag,uintptr_t object,char* line,size_t cap){
@@ -238,6 +277,8 @@ struct Places {
   strcpy_s(message,id);
   if(Text* text=id[0]?TextOf(id):nullptr)text->fresh=true;
  }
+ // [rp] clears the page of the current layer: a probed text starts over (a name or an option is started over by its [chgmsg])
+ void Page(){if(Text* text=message[0]?TextOf(message):nullptr)if(text->role=='p')text->fresh=true;}
  void Return(){if(depth)strcpy_s(message,stack[--depth]);}
  void Font(uintptr_t tag){
   if(!message[0])return;
@@ -255,6 +296,7 @@ struct Places {
   char role=roles.Of(message);if(!role)return 0;
   int x,y,height;bool shown;return Origin(message,x,y,height,shown)!=2?role:0;
  }
+ unsigned Kept()const{unsigned kept=0;for(unsigned i=0;i<textCount;i++)if(texts[i].role!='p')kept++;return kept;} // a probed text makes room for one with a role of its own
  bool CanAppend(const char* piece){
   int x,y,height;bool shown;
   if(Origin(message,x,y,height,shown)!=0)return false;
@@ -262,7 +304,7 @@ struct Places {
   size_t used=row&&!row->fresh?row->size:0;
   if(!piece||!*piece||used+strlen(piece)>=sizeof(Text::text))return false;
   for(const char* p=piece;*p;p++)if((unsigned char)*p<0x20)return false;
-  return row||textCount<16;
+  return row||Kept()<16;
  }
  // One piece (a glyph, a ruby base or a whole line of UTF-8) laid out in the current layer, which has the role given.
  void Piece(char role,const char* piece,bool hidden,Say say){
@@ -271,7 +313,11 @@ struct Places {
   Text* text=TextOf(message);
   if(text&&text->fresh){text->size=0;text->text[0]=0;text->fresh=false;}
   if(!text){
-   if(textCount==16)Gone(&texts[0],say);
+   if(textCount==16){
+    unsigned oldest=0;while(oldest<16&&texts[oldest].role!='p')oldest++;
+    if(oldest==16&&role=='p')return;
+    Gone(&texts[oldest<16?oldest:0],say);
+   }
    text=&texts[textCount++];memset(text,0,sizeof(*text));strcpy_s(text->id,message);text->shown=true;
   }
   size_t n=strlen(piece);if(text->size+n>=sizeof(text->text))return;
@@ -311,6 +357,31 @@ static uintptr_t Handler(const unsigned char* push,size_t available,uintptr_t lo
   if(push[i]!=0xBA)continue;
   uintptr_t target;memcpy(&target,push+i+1,sizeof(target));unsigned char head[3];
   if(target>=lower&&target+3<=upper&&Peek(target,head,3)&&head[0]==0x55&&head[1]==0x8B&&head[2]==0xEC)return target;
+ }
+ return 0;
+}
+// The 64-bit builds:
+//   lea rdx,[rip+"lyprop"] / lea rcx,[rbp+name] / call std::string(const char*) / nop / lea <register>,[rip+handler] / ...
+// Given the address of the first lea, the handler: the first lea <register>,[rip+disp32] after the call that points into the module at
+// the start of a function: one the unwind table names, or (a function without unwind data) on 16 bytes after int3, ret or nop.
+static bool Starts(uintptr_t target){
+ unsigned char before;if(target&15)return false;
+ if(Peek(target-1,&before,1)&&(before==0xCC||before==0xC3||before==0x90))return true;
+#ifdef _WIN64
+ DWORD64 base=0;PRUNTIME_FUNCTION entry=RtlLookupFunctionEntry(target,&base,nullptr);
+ return entry&&base+entry->BeginAddress==target;
+#else
+ return false;
+#endif
+}
+static uintptr_t Handler64(const unsigned char* lea,size_t available,uintptr_t lower,uintptr_t upper){
+ if(available<0x28||lea[0]!=0x48||lea[1]!=0x8D||lea[2]!=0x15||lea[7]!=0x48||lea[8]!=0x8D)return 0;
+ size_t call=lea[9]==0x8D?14:lea[9]==0x4D?11:0;
+ if(!call||lea[call]!=0xE8)return 0;
+ for(size_t i=call+5;i+7<=0x28;i++){
+  if((lea[i]&0xFB)!=0x48||lea[i+1]!=0x8D||(lea[i+2]&0xC7)!=0x05)continue;
+  int rel;memcpy(&rel,lea+i+3,4);uintptr_t target=(uintptr_t)lea+i+7+(intptr_t)rel;
+  if(target>lower&&target<upper&&Starts(target))return target;
  }
  return 0;
 }

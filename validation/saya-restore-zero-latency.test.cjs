@@ -675,6 +675,10 @@ test('hidden Nitroplus paragraphs join the reader page in their places; a cleare
   const pages=()=>events.filter(m=>m.type==='hookPage'&&m.engine==='nitroplus'),spots=()=>events.filter(m=>m.type==='hookTextPos'&&m.engine==='nitroplus_screen_v1');
   assert.deepEqual(pages().map(m=>m.same),[false,true,true],'three paragraphs on one page');
   assert.deepEqual(spots().map(m=>[m.y0,m.sw,m.sh]),[[176,800,600],[212,800,600],[248,800,600]],'each where the game drew it');
+  for (const m of spots()) {
+    assert.deepEqual(m.rows[0], [0, m.x0, m.y0], 'the first row starts where the game drew it');
+    assert.equal(m.rows.at(-1)[2], m.y1, 'down to the last row, so the reader breaks the lines where the game does');
+  }
   const said=events.filter(m=>m.hookSource&&m.hookSourceEngine==='nitroplus');
   assert.deepEqual(said.map(m=>m.hookSourceLine),pages().map(m=>m.line),'the page line is the line read');
   assert.deepEqual(spots().map(m=>m.token),pages().map(m=>m.token));

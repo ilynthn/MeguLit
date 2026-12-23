@@ -22,7 +22,7 @@
              (msg+RUBYX, msg+RUBYY) to the pen (msg+PENX) on the same line; glyph x = pen x + msg+PENADD
      name    lea ecx,[edi+d]; lea eax,[ebp-x]; push eax; call push               the name window (mwnd.namae)
      msgsel  push eax; lea ecx,[ecx+d]; mov [ebp-x],0; call push                 a choice item of mwnd.sel / selmsg
-     selbtn  push eax; mov [ebp-x],edi; mov [ebp-x],ebx; mov [ebp-x],edx; call push   a global.selbtn item
+     selbtn  push eax; mov [ebp-x],edi (esi in later builds); mov [ebp-x],ebx; mov [ebp-x],edx; call push   a global.selbtn item
    add_msg itself is called by
      line    push [ebp+c]; push [ebp+8]; call add_msg                            mwnd.print
              (1.1.102.1, 銀色、遥か: lea eax,[ebp-x]; mov ecx,esi; push eax; lea eax,[ebp+x]; push eax; call add_msg)
@@ -56,7 +56,7 @@ const PUSH_TAILS={
  ruby:/\xc6\x85[\s\S]{2}\xff\xff\x01$/,
  name:/\x8d\x8f[\s\S]{2}\x00\x00\x8d\x85[\s\S]{2}\xff\xff\x50$/,
  msgsel:/\x50\x8d\x89[\s\S]{2}\x00\x00\xc7\x85[\s\S]{2}\xff\xff\x00\x00\x00\x00$/,
- selbtn:/\x50\x89\xbd[\s\S]{2}\xff\xff\x89\x9d[\s\S]{2}\xff\xff\x89\x95[\s\S]{2}\xff\xff$/,
+ selbtn:/\x50\x89[\xb5\xbd][\s\S]{2}\xff\xff\x89\x9d[\s\S]{2}\xff\xff\x89\x95[\s\S]{2}\xff\xff$/,
 };
 const ADD_TAILS={
  line:/(?:\xff\x75\x0c\xff\x75\x08|\x8d\x45[\s\S]\x8b\xce\x50\x8d\x45[\s\S]\x50)$/,

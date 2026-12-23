@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 2026-12-23 an Artemis game no seed knows (core/profiles/engines/artemis.cjs `uncalibrated`): what the layout hook says about the
+   game's text layers (native/megulithook/ArtemisTags.h, checked by selftest/artemistags.cpp) through the real HookNative: where the
+   line is put, what stays the game's own, and when the line leaves with its window. */
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {PassThrough}=require('node:stream'),{EventEmitter}=require('node:events');
+const {HookNative}=require('../core/hook-native.cjs'),Profiles=require('../core/profiles/index.cjs'),ED=require('../core/engine-draw.cjs');
+const {seededFor}=require('./helpers/kirikiri-seeded.cjs');
+const tmp=p=>fs.mkdtempSync(path.join(process.env.MEGULIT_TEST_TMP||os.tmpdir(),p));
+const bare=Profiles.profileFor({engine:'artemis',exe:'D:/g/Unknown.exe'});
+const T='ToMe_ENGINE_TEXT engine=artemis ';
+const probe=(id,x,y,text,size=28)=>T+'ev=text role=probe id='+id+' x='+x+' y='+y+' size='+size+' hidden=0 text='+text;
+
+async function game(t,profile=bare,files={}){
+ const dir=tmp('artemis-game-');files={'system.ini':'[WINDOWS]\r\nWIDTH = 1280\r\nHEIGHT = 720\r\n',...files};
+ for(const [name,text] of Object.entries(files)){fs.mkdirSync(path.dirname(path.join(dir,name)),{recursive:true});fs.writeFileSync(path.join(dir,name),text);}
+ const out=new PassThrough(),child=Object.assign(new EventEmitter(),{stdout:out,stdin:{write:()=>true,on(){}},kill(){}});
+ const native=tmp('n-'),hook=tmp('h-'),logs=tmp('l-');
+ fs.writeFileSync(path.join(native,'HookBridge.exe'),'');for(const n of ['LunaHost64.dll','LunaHook32.dll','LunaHook64.dll'])fs.writeFileSync(path.join(hook,n),'');
+ const events=[];let clock=1e12;
+ const h=new HookNative({native,hook,logs},e=>events.push(e),()=>child,()=>clock);
+ clearInterval(h.timer);
+ h.start({pid:process.pid,hwnd:'1',name:'game.exe',started:'1234567890123'});h.process=child;h.send=()=>{};h.trace=()=>{};
+ h.setProfile(profile,{folder:dir});
+ t.after(()=>{clearInterval(h.timer);clearTimeout(h.engineBodyRows?.timer);for(const d of [dir,native,hook,logs])fs.rmSync(d,{recursive:true,force:true});});
+ return {h,events,
+  async tell(...lines){for(const line of lines)out.write(JSON.stringify({type:'hookEngineText',line})+'\n');for(let i=0;i<3;i++)await new Promise(r=>setImmediate(r));},
+  say(text){clock+=2000;h.sourcePage({sourceName:'Artemis2',sourceCode:'HS8@0:game.exe',origin:'live',text},'game');
+   const last=events.filter(e=>e.type==='hook'&&typeof e.hookSource==='string').at(-1);return last&&{text:last.hookSource,box:last.hookSourceLayout||null};},
+  dialog:()=>events.filter(e=>e.type==='hookDialog').map(e=>e.visible)};
+}
+
+test('the line stands where the layer that holds it stands, in that layer\'s size; the name and a button are not the line',async t=>{
+ const g=await game(t);
+ await g.tell(probe('1.80.mw.adv_name',150,500,'ロベルト'),probe('1.80.mw.adv_text',180,560,'今日は晴れだから、'),probe('1.80.mw.adv_text',180,560,'今日は晴れだから、散歩に行こう。'),probe('9.1',1100,690,'SAVE',14));
+ assert.deepEqual(g.say('今日は晴れだから、散歩に行こう。'),{text:'今日は晴れだから、散歩に行こう。',box:{client:[1280,720],x:180,y:560,w:920,h:160}});
+ assert.deepEqual(g.h.state.hookDialogueMetrics,{width:1280,size:28});
+ /* another speaker, another window place: the place follows */
+ await g.tell(probe('1.80.mw.adv_text',300,540,'え？'));
+ assert.deepEqual(g.say('え？').box,{client:[1280,720],x:300,y:540,w:680,h:180});
+});
+
+test('a later sentence of a page that keeps the earlier ones, a layer in the right half or without a canvas: no place is made up',async t=>{
+ const g=await game(t);
+ await g.tell(probe('5.1',100,80,'夜が来た。'));assert.equal(g.say('夜が来た。').box.y,80);
+ await g.tell(probe('5.1',100,80,'夜が来た。星が見える。'));assert.equal(g.say('星が見える。').box,null);
+ await g.tell(probe('5.1',900,80,'月も出ている。'));assert.equal(g.say('月も出ている。').box,null);
+ const n=await game(t,bare,{'system.ini':''});
+ await n.tell(probe('5.1',100,80,'夜が来た。'));assert.equal(n.say('夜が来た。').box,null);
+});
+
+test('the line leaves with its layer (menu, title) and comes back with it or with the next line; other layers move nothing',async t=>{
+ const g=await game(t);
+ await g.tell(probe('7.1',100,560,'雨が降っている。'),probe('menu.1',20,20,'セーブ'));g.say('雨が降っている。');
+ const wait=()=>new Promise(r=>setTimeout(r,360));
+ /* a caption that showed the words once is not yet the dialogue layer */
+ await g.tell(probe('cap.1',400,40,'朝。'));g.say('朝。');await g.tell(T+'ev=gone id=cap.1');await wait();assert.deepEqual(g.dialog(),[]);
+ await g.tell(probe('7.1',100,560,'風が強い。'));g.say('風が強い。');await g.tell(probe('7.1',100,560,'空が暗い。'));g.say('空が暗い。');
+ await g.tell(T+'ev=gone id=menu.1');await wait();assert.deepEqual(g.dialog(),[]);
+ await g.tell(T+'ev=show id=7.1 value=0');await wait();assert.deepEqual(g.dialog(),[false]);
+ await g.tell(T+'ev=show id=7.1 value=1');assert.deepEqual(g.dialog(),[false,true]);
+ /* between two lines the script closes and opens the window: no absence */
+ await g.tell(T+'ev=gone id=7.1',probe('7.1',100,560,'傘がない。'));g.say('傘がない。');await wait();assert.deepEqual(g.dialog(),[false,true]);
+ await g.tell(T+'ev=gone id=7.1');await wait();assert.equal(g.dialog().at(-1),false);
+ g.say('どこの層にもない行。');assert.equal(g.dialog().at(-1),true,'a line no layer explains is never kept away');
+});
+
+const IET={'system/adv_gptran.lua':'POSZ_NAME_WIN = 910\nPOSZ_SELECT_WIN = 950\nPOSZ_BACKLOG = 2500\n',
+ 'system/adv_talk_name.lua':'function AD_AdvSpeakerApp(e)\n local root_id = POSZ_NAME_WIN\nend\nfunction AD_AdvSpeakerApp01(e, root_id)\n id = root_id..".1"\n e:tag{ "chgmsg", id = id, layered = 1 }\nend\n',
+ 'system/adv_select_win.lua':'function AD_SelectWinMake(e)\n local root_id = POSZ_SELECT_WIN\nend\nfunction AD_SelectWinMake00(e)\n local base_id = string.format("%d.%d", root_id, index)\n for i=0,1 do\n  id = string.format("%s.1.%d", base_id, i)\n  AD_SelectWinFontFrame00(e, param, id, text)\n end\nend\nfunction AD_SelectWinFontFrame00(e, param, root_id)\n local id = root_id\n e:tag{ "chgmsg", id = id, layered = 1 }\nend\n'};
+const wire=(g,p)=>{g.h.setProfile(p,{folder:g.h.profileInput.folder});return ED.krkrControlText(ED.settings(g.h.hookDrawProfile())).split('\r\n').filter(s=>/^#(layer |names)/.test(s));};
+test('names, options and history: only the layers the scripts name, the name only when the player asked; every other layer is read, never blanked',async t=>{
+ const g=await game(t,bare,IET);g.h.enabled=true;
+ assert.deepEqual(wire(g,bare),['#layer 910.1=name','#layer 950.*.1.*=choice','#layer **=probe'],'no #names line: the hook leaves the name to the game');
+ g.h.preferences={...g.h.preferences,hookHideNames:true};
+ assert.ok(wire(g,bare).includes('#names'));
+ const u=await game(t);u.h.enabled=true;assert.deepEqual(wire(u,bare),['#layer **=probe'],'scripts built another way: the game keeps its names and options');
+ u.h.enabled=false;assert.deepEqual(wire(u,bare),['#layer **=probe']);
+});
+
+test('a calibration left by the version before: the line is drawn once, at its layer, and hidden by the write-back alone',async t=>{
+ for(const mode of ['hide','read']){
+  const p=Profiles.profileFor({engine:'artemis',exe:'D:/g/Unknown.exe',auto:{calibrate:{positionSource:'engine',textBox:{x:90,y:540,w:1000,h:140,client:[1280,720]},hideMethod:mode},page:{effectFrames:null},hide:{textEffectsRead:mode==='read'},placement:{firstLineAnchor:'box'}}});
+  assert.match(p.layers,/engine-uncalibrated\+auto/);
+  const g=await game(t,p,IET);g.h.enabled=true;
+  assert.deepEqual(g.h.bridgeProfile().embedGlyphPieces,['^(?:Artemis2|EmbedArtemis|Artemis64x)$'],'one hand hides the line');
+  await g.tell(probe('900.1',180,560,'今日は晴れ。'));
+  assert.deepEqual(g.say('今日は晴れ。'),{text:'今日は晴れ。',box:{client:[1280,720],x:180,y:560,w:920,h:160}},mode);
+  assert.equal(g.events.filter(e=>e.type==='hook'&&e.hookSource==='今日は晴れ。').length,1);
+ }
+});
+
+test('a game with a seed: no layer is probed, nothing about the place or the size changes',async t=>{
+ const seeded=seededFor('artemis'),g=await game(t,seeded,IET);g.h.enabled=true;
+ assert.doesNotMatch(seeded.layers,/engine-uncalibrated/);
+ assert.deepEqual(wire(g,seeded),[]);
+ await g.tell(probe('900.1',180,560,'今日は晴れ。'));
+ assert.equal(g.say('今日は晴れ。').box,null);assert.equal(g.h.state.hookDialogueMetrics??null,null);assert.deepEqual(g.dialog(),[]);
+});
+
+test('the brackets and a line without kana are blanked with the dialogue on every writable build; a seeded game keeps its list',()=>{
+ const pieces=p=>p.source.embedGlyphPieces.map(s=>new RegExp(s)),blanked=(p,name)=>pieces(p).some(r=>r.test(name));
+ for(const name of ['Artemis2','EmbedArtemis','Artemis64x'])assert.ok(blanked(bare,name),name);
+ for(const name of ['Artemis1','Artemis4A','Artemis4W','Artemis'])assert.equal(blanked(bare,name),false,name);
+ assert.deepEqual(seededFor('artemis').source.embedGlyphPieces,['^Artemis2$']);
+});
+
+test('the size on the screen is read off the lines the game draws first, then the text is hidden; a seeded game hides from the first line',async t=>{
+ assert.equal(seededFor('artemis').placement.calibrateThenHide,false);
+ const g=await game(t);assert.equal(g.h.layoutWaits,true,'the game draws the first lines itself');
+ await g.tell(probe('5.1',100,80,'夜が来た。',40));g.say('夜が来た。');
+ assert.ok(!g.h.layoutOther,'a layer that only knows its corner and a nominal size does not stand in for the picture');
+});
+
+test('the dialogue layer is hidden as a layer, so the line on screen can come back at once; a seeded game keeps the blanks',()=>{
+ const text=p=>ED.krkrControlText(ED.settings(p)).split('\r\n');
+ assert.ok(text(Profiles.profileFor({engine:'artemis'})).includes('#layerhide'));
+ assert.equal(text(seededFor('artemis')).includes('#layerhide'),false);assert.equal(Profiles.DEFAULTS.draw.artemisLayerHide,false);
+});

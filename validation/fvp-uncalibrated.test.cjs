@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 2026-12-23 没有种子、没人校准过的 FVP 游戏：以前正文靠写回空白来藏，字的位置、换行、注音都没有，只能画在猜的对话框里。
+   未校准层让引擎照原文排版，正文的字画成空的，位置从文字槽自己的笔位读（native/megulithook/FvpBody.h，记录格式由
+   selftest/fvpbody.cpp 断言）。这里走真实的 HookNative → OverlayPlacement，断言阅读层收到的内容。 */
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
+const Profiles=require('../core/profiles/index.cjs'),ED=require('../core/engine-draw.cjs'),B=require('../core/engine-body.cjs');
+const S=require('../tools/engine-sigs/fvp-body.cjs');
+const {live,throughBridge}=require('./helpers/engine-body-live.cjs'),{seededFor}=require('./helpers/kirikiri-seeded.cjs');
+const P='ToMe_DRAWRUN engine=fvp ',at='canvas=1280,720 size=26 color=ffffffff pen=';
+const UNSEEDED=Profiles.profileFor({engine:'fvp',exe:'NoSeed.exe'});
+const row=(n,x,y)=>Array.from({length:n},(_,i)=>`${x+i*28},${y},28`).join(';');
+const feed=(g,...lines)=>{for(const l of lines)B.receive(g.hook,P+l);};
+
+test('没有种子的 FVP 游戏：控制文件只要求藏正文并上报位置，名字留给游戏；正文流从第一句起就是台词',()=>{
+ assert.match(UNSEEDED.layers,/engine-uncalibrated/);
+ assert.match(ED.krkrControlText(ED.settings(UNSEEDED)),/^#cfg [^\r\n]* srcHide=1 body=1\r\n/);
+ const {HookNative}=require('../core/hook-native.cjs'),h=Object.create(HookNative.prototype);h.profile=UNSEEDED;h.profileInput={};h.state={};
+ assert.equal(h.bridgeProfile().bodyStream,'EmbedFVP:1');
+});
+
+test('有种子的 FVP 游戏与原来一字不差',()=>{
+ const p=seededFor('fvp',{exe:'NoSeed.exe'});
+ assert.doesNotMatch(p.layers,/engine-uncalibrated/);assert.equal(B.asked(p),false);
+ assert.doesNotMatch(ED.krkrControlText(ED.settings(p))||'',/ body=| srcHide=[1-9]/);
+});
+
+test('一句两行：每个字画在引擎排的位置，读音跟着自己的字；下一句换掉上一句，清页后一个字不留',t=>{
+ const g=live(t,UNSEEDED);
+ feed(g,'ruby=1 at=0 n=2 text=そら',`body=1 at=0 ${at}${row(3,212,560)};${row(1,212,600)} text=宇宙の声`);
+ const [line]=g.page().lines;
+ assert.equal(line.text,'宇宙の声');
+ assert.deepEqual(line.rects.map(r=>r.slice(0,2)),[[212,560],[240,560],[268,560],[212,600]]);
+ assert.deepEqual(g.hook.sourceRuby.get('宇宙の声'),[['宇宙','そら',0]]);
+ feed(g,'cleared=1',`body=2 at=0 ${at}${row(2,212,560)} text=夜。`);
+ assert.deepEqual(g.page().lines.map(l=>l.text),['夜。']);
+ feed(g,'cleared=2');assert.deepEqual(g.page().lines,[]);
+});
+
+test('桥转发的记录走到阅读层',async t=>{
+ assert.deepEqual(await throughBridge(t,UNSEEDED,[P+`body=1 at=0 ${at}${row(2,212,560)} text=夜。`]),['夜。']);
+});
+
+test('签名：从脚本命令名认出回想、印字、排版、清空和上屏的代码；差一个字节就不认，不藏不画',()=>{
+ const fx=JSON.parse(fs.readFileSync(S.JSON_FILE,'utf8'));
+ assert.ok(Object.keys(fx.games).length);
+ for(const [name,g] of Object.entries(fx.games)){
+  assert.deepEqual(S.describe(S.find(S.image(g))),g.expect,name);
+  for(const k of ['put','clear','sprite']){const m=S.image(g);m.mem[g.expect.fields[k]-m.va]^=0x55;assert.equal(S.find(m).ok,false,name+' '+k);}
+ }
+ assert.equal(fs.readFileSync(S.HEADER,'utf8').replace(/\r\n/g,'\n'),S.header(fx).replace(/\r\n/g,'\n'));
+});
