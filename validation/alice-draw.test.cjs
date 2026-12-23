@@ -1,0 +1,187 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 2026-12-23 AliceSoft System4 (Rance 03, Rance 01: the builds that carry their libraries inside the exe). A game no seed
+   knows showed the game's own text with nothing placed: the message window is drawn by the script, one part a character,
+   so no Windows glyph call and no text hook says where a character is. The engine's own reader (native/megulithook/
+   AliceDraw.h, core/alice-draw.cjs) now gives each character the box the engine gave it and keeps the game's characters
+   unseen while MeguLit shows its own. Here: the library calls read from a game's .ain, the control file, and the records
+   turned into the reader's lines. */
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),zlib=require('node:zlib');
+const HLL=require('../services/original-engines/system4-hll.cjs');
+const A=require('../core/alice-draw.cjs'),ED=require('../core/engine-draw.cjs'),Profiles=require('../core/profiles/index.cjs');
+const {parseChars}=require('../core/text-paths.cjs');
+
+/* a small .ain: VERS, then HLL0 with the given libraries [[name,[[function,ret,[arg types]]]]] */
+function sections(version,libs){
+ const parts=[Buffer.from('VERS'),i32(version),Buffer.from('HLL0'),i32(libs.length)];
+ const type=t=>version<14?[i32(t)]:[i32(t),i32(-1),i32(0)];
+ for(const [name,fns] of libs){
+  parts.push(z(name),i32(fns.length));
+  for(const [fn,ret,args] of fns){parts.push(z(fn),...type(ret),i32(args.length));args.forEach((t,k)=>parts.push(z('a'+k),...type(t)));}
+ }
+ parts.push(Buffer.from('OBJG'),i32(0));
+ return Buffer.concat(parts);
+}
+function i32(v){const b=Buffer.alloc(4);b.writeInt32LE(v);return b;}
+function z(s){return Buffer.concat([Buffer.from(s,'latin1'),Buffer.from([0])]);}
+function packed(plain){const body=zlib.deflateSync(plain);return Buffer.concat([Buffer.from('AI2\0\0\0\0\0','latin1'),i32(plain.length),i32(body.length),body]);}
+const filler=n=>Array.from({length:n},(_,i)=>['Unused'+i,0,[]]);
+/* the parts library as Rance 03 numbers it (the text setter is its 6th function here) and as Rance 01 names it */
+const PARTS03=['PartsEngine',[['Release',0,[10]],...filler(2),['SetComponentAlpha',0,[10,10]],['GetComponentAlpha',10,[10]],['Parts_SetText',47,[10,12,10]],
+ ['Parts_GetPartsUpperLeftPosX',11,[10,10]],['Parts_GetPartsUpperLeftPosY',11,[10,10]],['Parts_GetPartsWidth',10,[10,10]],['Parts_GetPartsHeight',10,[10,10]]]];
+const PARTS01=['GUIEngine',[['Release',0,[10]],['Parts_SetText',47,[10,12,10]],['Parts_SetAlpha',0,[10,10]],['Parts_GetPartsAlpha',10,[10]],
+ ['Parts_GetPartsUpperLeftPosX',10,[10,10]],['Parts_GetPartsUpperLeftPosY',10,[10,10]],['Parts_GetPartsWidth',10,[10,10]],['Parts_GetPartsHeight',10,[10,10]]]];
+const LOG=['AnteaterADVEngine',[['ADVLogList_Clear',0,[]],['ADVLogList_AddText',0,[20,10]]]];
+function game(t,name,ain,ini='AliceStart.ini'){
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-alice-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ fs.writeFileSync(path.join(dir,name+'.ain'),ain);
+ fs.writeFileSync(path.join(dir,ini),'ViewWidth\t= 1024\r\nViewHeight\t= 768\r\nCodeName\t= "'+name+'.ain"\r\n','latin1');
+ return path.join(dir,name+'.exe');
+}
+
+test('the libraries of an .ain are read in the order the game numbers them, packed or encrypted',()=>{
+ const plain=sections(6,[['Math',filler(3)],PARTS03,LOG]);
+ for(const [what,file] of [['packed',packed(plain)],['encrypted',HLL.mtBytes(plain,0x5D3E3)]]){
+  const libs=HLL.libraries(file);
+  assert.deepEqual([...libs.keys()],['Math','PartsEngine','AnteaterADVEngine'],what);
+  assert.equal(libs.get('PartsEngine').findIndex(f=>f.name==='Parts_SetText'),5,what);
+  assert.deepEqual(libs.get('PartsEngine')[5],{name:'Parts_SetText',ret:47,args:[10,12,10]},what);
+ }
+ assert.equal(HLL.libraries(Buffer.from('not an ain file at all, just bytes')),null);
+ /* the 2018 format writes a type as three numbers */
+ assert.equal(HLL.libraries(packed(sections(14,[PARTS03,LOG]))).get('AnteaterADVEngine')[1].name,'ADVLogList_AddText');
+});
+
+test('the observer is told this game\'s own library calls',t=>{
+ assert.deepEqual(A.controlLines(game(t,'Rance03',packed(sections(6,[['Math',filler(3)],PARTS03,LOG])))),[
+  '#alice parts PartsEngine n=10 text=5 alpha=3 getalpha=4 release=0 x=6f y=7f w=8 h=9',
+  '#alice log AnteaterADVEngine n=2 add=1']);
+ /* the older library: other names, whole-number answers */
+ assert.deepEqual(A.controlLines(game(t,'Rance01',packed(sections(6,[LOG,PARTS01])))),[
+  '#alice parts GUIEngine n=8 text=1 alpha=2 getalpha=3 release=0 x=4 y=5 w=6 h=7',
+  '#alice log AnteaterADVEngine n=2 add=1']);
+});
+
+test('a game whose .ain does not carry both libraries asks for nothing',t=>{
+ /* the 2006 games draw through SACT2.dll: no parts library */
+ assert.deepEqual(A.controlLines(game(t,'Sengoku',HLL.mtBytes(sections(5,[['SACT2',[['SP_TextDraw',0,[10,12,10]]]],['MsgLogManager',[['AddString',0,[10,12]]]]]),0x5D3E3),'System40.ini')),[]);
+ /* a text setter with other arguments is not the one the observer knows */
+ const odd=['PartsEngine',PARTS03[1].map(f=>f[0]==='Parts_SetText'?['Parts_SetText',47,[12,10]]:f)];
+ assert.deepEqual(A.controlLines(game(t,'Odd',packed(sections(6,[odd,LOG])))),[]);
+ assert.deepEqual(A.controlLines(path.join(os.tmpdir(),'megulit-alice-none','Game.exe')),[]);
+ assert.deepEqual(A.controlLines(''),[]);
+});
+
+test('a System4 game without a seed asks for the engine\'s reader; the control file carries it only with the game\'s calls',t=>{
+ const p=Profiles.profileFor({engine:'system4'});
+ assert.match(p.layers,/engine-uncalibrated/);
+ assert.equal(Profiles.get(p,'draw.aliceText',null),true);
+ assert.ok(!('aliceText' in ED.settings(p)),'no library calls: nothing is asked of the game');
+ const calls=A.controlLines(game(t,'Rance03',packed(sections(6,[PARTS03,LOG]))));
+ const cfg=ED.settings({...p,aliceCalls:calls});
+ assert.equal(cfg.aliceText,true);
+ const shown=ED.krkrControlText(cfg);
+ assert.match(shown,/^#cfg [^\r\n]* aliceText=1\r\n/);
+ assert.doesNotMatch(shown,/aliceHide/);
+ assert.ok(shown.includes('\r\n#alice parts PartsEngine n=10 text=5 ')&&shown.includes('\r\n#alice log AnteaterADVEngine n=2 add=1\r\n'));
+ /* the reader hides the game's text: the observer hears it through the same file */
+ let written=null;
+ const draw=new ED.EngineDraw({profile:{...p,aliceCalls:calls},transport:{write(c){written=ED.krkrControlText(c);},stop(){written='';}},hiding:true});
+ assert.match(written,/ aliceText=1 aliceHide=1\r\n/);
+ draw.setHiding(false);
+ assert.match(written,/ aliceText=1\r\n/);
+ /* a line that is not a library call never reaches the file */
+ assert.ok(!('aliceText' in ED.settings({...p,aliceCalls:['#alice parts PartsEngine n=1 text=0\r\n#cfg embedAll=1','#alice log X n=1 add=0']})));
+});
+
+test('every other game keeps the kernel: the key is off',()=>{
+ for(const engine of ['kirikiri','nscripter','unknown']){
+  const p=Profiles.profileFor({engine});
+  assert.equal(Profiles.get(p,'draw.aliceText',null),false,engine);
+  assert.ok(!('aliceText' in ED.settings({...p,aliceCalls:['#alice parts PartsEngine n=10 text=5 alpha=3 getalpha=4 release=0 x=6f y=7f w=8 h=9','#alice log AnteaterADVEngine n=2 add=1']})),engine);
+ }
+ const off=Profiles.apply(Profiles.profileFor({engine:'system4'}),{draw:{aliceText:false}},'test');
+ assert.equal(Profiles.get(off,'draw.aliceText',null),false,'a later diff that turns the reader off wins');
+});
+
+/* the observer's records for 「あい」 drawn one character at a time, then cleared */
+const R='ToMe_DRAWRUN engine=alicesoft ev=';
+function live(view=[1024,768]){
+ const out=[],pending=[];
+ const timers={set(f){const t={f};pending.push(t);return t;},clear(t){const i=pending.indexOf(t);if(i>=0)pending.splice(i,1);}};
+ const l=new A.AliceLive({view,emit:r=>out.push(parseChars(r)),timers});
+ return {l,out,quiet(){for(const t of pending.splice(0))t.f();}};
+}
+test('the characters of a piece become one line with the boxes the engine gave them',()=>{
+ const {l,out,quiet}=live();
+ l.feed(R+'msg m=7 win=0 text=「あ　い」');
+ l.feed(R+'g m=7 hid=1 g=5000:0:1:120:560:28:30,5001:1:1:148:560:28:30 text=「あ');
+ assert.equal(out.length,0,'a piece still being drawn is not a line yet');
+ l.feed(R+'g m=7 hid=1 g=5002:2:1:204:560:28:30,5003:3:1:232:560:28:30 text=い」');
+ assert.equal(out.length,1);
+ assert.equal(out[0].engine,'alicesoft');
+ assert.equal(out[0].text,'「あい」');
+ assert.equal(out[0].hidden,true);
+ assert.deepEqual([out[0].sw,out[0].sh],[1024,768]);
+ assert.deepEqual(out[0].rects,[[120,560,28,30],[148,560,28,30],[204,560,28,30],[232,560,28,30]]);
+ /* the same records again say nothing new */
+ l.feed(R+'g m=7 hid=1 g=5003:3:1:232:560:28:30 text=」');
+ assert.equal(out.length,1);
+ /* the window moved one character */
+ l.feed(R+'g m=7 hid=1 g=5003:3:1:232:590:28:30 text=」');
+ assert.deepEqual(out[1].rects[3],[232,590,28,30]);
+ assert.equal(out[1].line,out[0].line,'the same piece is the same line');
+ /* the page ends */
+ l.feed(R+'gone ids=5000,5001,5002,5003');
+ assert.equal(out[2].line,out[0].line);
+ assert.equal(out[2].text,'');
+ assert.deepEqual(out[2].rects,[]);
+ quiet();
+ assert.equal(out.length,3);
+});
+
+test('a piece the window stops adding to is given out as far as it was drawn',()=>{
+ const {l,out,quiet}=live();
+ l.feed(R+'msg m=1 win=0 text=これは長い');
+ l.feed(R+'g m=1 hid=0 g=10:0:1:100:500:24:24,11:1:1:124:500:24:24 text=これ');
+ assert.equal(out.length,0);
+ quiet();
+ assert.equal(out[0].text,'これ');
+ assert.equal(out[0].hidden,false,'drawn by the game and not hidden: the reader must not claim it is');
+ /* the next piece is another line */
+ l.feed(R+'msg m=2 win=0 text=次');
+ l.feed(R+'g m=2 hid=0 g=12:0:1:100:530:24:24 text=次');
+ assert.equal(out[1].text,'次');
+ assert.notEqual(out[1].line,out[0].line);
+});
+
+test('hiding and showing the game\'s text re-states the lines on screen; a reset withdraws them',()=>{
+ const {l,out}=live();
+ l.feed(R+'msg m=3 win=0 text=あ');
+ l.feed(R+'g m=3 hid=0 g=20:0:1:100:500:24:24 text=あ');
+ assert.equal(out[0].hidden,false);
+ l.feed(R+'hid v=1');
+ assert.equal(out[1].hidden,true);
+ assert.equal(out[1].text,'あ');
+ l.feed(R+'reset');
+ assert.equal(out[2].text,'');
+ l.feed(R+'gone ids=20');
+ assert.equal(out.length,3);
+});
+
+test('a part that carries several characters shares its box; malformed records are ignored',()=>{
+ const {l,out}=live();
+ l.feed(R+'msg m=4 win=0 text=――');
+ l.feed(R+'g m=4 hid=1 g=30:0:2:100:500:48:24 text=――');
+ assert.deepEqual(out[0].rects,[[100,500,24,24],[124,500,24,24]]);
+ const before=out.length;
+ for(const bad of [R+'g m=4 hid=1 g=30:0:3:100:500:48:24 text=―',R+'g m=4 hid=2 g=1:0:1:1:1:1:1 text=あ',R+'g m=4 hid=1 g=1:0:1:1:1:1 text=あ','ToMe_DRAWRUN engine=alicesoft on: parts=PartsEngine@e86d0',R+'gone ids=x',null,'x'.repeat(2000)])
+  l.feed(bad);
+ assert.equal(out.length,before);
+ /* without the game's view size nothing can be placed */
+ const none=live(null);
+ none.l.feed(R+'msg m=1 win=0 text=あ');none.l.feed(R+'g m=1 hid=1 g=1:0:1:1:1:1:1 text=あ');
+ assert.equal(none.out.length,0);
+});

@@ -1,0 +1,266 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// AliceSoft System4 (docs/engine-alicesoft-draw.md): the parts of AliceDraw.h that need no process. A System4 game calls its
+// libraries (HLL) by number: the script file (.ain) lists every library with its functions in order, and the interpreter
+// calls library L's function number i. In the builds that carry their libraries inside the exe, each library has one
+// routine `bool __cdecl call(int function, void **arguments, void *result)` that switches on the number; the exe finds it
+// by the library's name:
+//     mov r32, offset "PartsEngine" ; call compare ; test al,al ; je next ; mov eax, offset call ; ret
+// So a library routine is found by name and structure in any build, and which number means what comes from that game's
+// own .ain (services/original-engines/system4-hll.cjs), written into the control file by core/alice-draw.cjs:
+//     #alice parts <library> n=<functions> text=<i> alpha=<i> getalpha=<i> release=<i> x=<i>[f] y=<i>[f] w=<i>[f] h=<i>[f]
+//     #alice log <library> n=<functions> add=<i>
+// (an `f` after a number: the function returns a float). Nothing here is an address of one build.
+// The games before that (2004 to 2006) carry each library as a DLL that exports its functions by name; there the two lines
+// only name the DLLs:
+//     #alice sact <library> n=<functions>
+//     #alice sactlog <library> n=<functions>
+#pragma once
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+namespace AliceDrawSig
+{
+  struct Seg { uint32_t va; const uint8_t *b; uint32_t n; };
+  enum Role { R_TEXT, R_ALPHA, R_GETALPHA, R_RELEASE, R_X, R_Y, R_W, R_H, R_ADD, R_COUNT };
+  inline const char *const RoleName[R_COUNT] = {"text", "alpha", "getalpha", "release", "x", "y", "w", "h", "add"};
+  enum Kind { K_PARTS, K_LOG, K_SACT, K_SACTLOG, K_COUNT };
+  struct Lib { bool set; char name[40]; int count; int fn[R_COUNT]; bool real[R_COUNT]; };
+  struct Control { bool on, hide, trace; Lib lib[K_COUNT]; };
+
+  inline bool Word(const char *p, const char *end, const char *word, const char **after)
+  {
+    const size_t n = strlen(word);
+    if ((size_t)(end - p) < n || memcmp(p, word, n)) return false;
+    *after = p + n;
+    return true;
+  }
+  // a decimal number of at most 5 digits at p; -1 when there is none
+  inline int Number(const char *&p, const char *end)
+  {
+    int v = 0, digits = 0;
+    while (p < end && *p >= '0' && *p <= '9' && digits < 6) { v = v * 10 + (*p++ - '0'); digits++; }
+    return digits && digits < 6 ? v : -1;
+  }
+  inline bool Complete(const Lib &l, Kind k)
+  {
+    if (!l.set || l.count < 1) return false;
+    static const int need[K_COUNT][R_COUNT] = {{R_TEXT, R_ALPHA, R_GETALPHA, R_RELEASE, R_X, R_Y, R_W, R_H, -1}, {R_ADD, -1}, {-1}, {-1}};
+    for (int i = 0; i < R_COUNT && need[k][i] >= 0; i++)
+      if (l.fn[need[k][i]] < 0 || l.fn[need[k][i]] >= l.count) return false;
+    return true;
+  }
+  // one "#alice ..." line (without the line break)
+  inline void LibLine(const char *p, const char *end, Control &c)
+  {
+    const char *q;
+    Kind k;
+    if (Word(p, end, "#alice parts ", &q)) k = K_PARTS;
+    else if (Word(p, end, "#alice log ", &q)) k = K_LOG;
+    else if (Word(p, end, "#alice sact ", &q)) k = K_SACT;
+    else if (Word(p, end, "#alice sactlog ", &q)) k = K_SACTLOG;
+    else return;
+    Lib l = {};
+    for (int i = 0; i < R_COUNT; i++) l.fn[i] = -1;
+    size_t n = 0;
+    while (q < end && *q != ' ' && n + 1 < sizeof l.name)
+    {
+      const char ch = *q++;
+      if (!((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '_')) return;
+      l.name[n++] = ch;
+    }
+    if (!n || q >= end || *q != ' ') return;
+    while (q < end)
+    {
+      while (q < end && *q == ' ') q++;
+      const char *eq = q;
+      while (eq < end && *eq != '=' && *eq != ' ') eq++;
+      if (eq >= end || *eq != '=') break;
+      const char *v = eq + 1;
+      const int value = Number(v, end);
+      if (value < 0) return;
+      const size_t key = (size_t)(eq - q);
+      if (key == 1 && *q == 'n') l.count = value;
+      else
+        for (int r = 0; r < R_COUNT; r++)
+          if (strlen(RoleName[r]) == key && !memcmp(RoleName[r], q, key))
+          {
+            l.fn[r] = value;
+            if (v < end && *v == 'f') { l.real[r] = true; v++; }
+          }
+      if (v < end && *v != ' ') return;
+      q = v;
+    }
+    l.set = true;
+    if (Complete(l, k)) c.lib[k] = l;
+  }
+  // the control file's text as ASCII (anything else is '?'); false when there is no #cfg line
+  inline bool ParseControl(const char *text, size_t len, Control &c)
+  {
+    c = Control{};
+    bool cfg = false;
+    const char *p = text, *end = text + len;
+    while (p < end)
+    {
+      const char *e = p;
+      while (e < end && *e != '\r' && *e != '\n') e++;
+      const char *q;
+      if (Word(p, e, "#cfg ", &q))
+      {
+        cfg = true;
+        for (const char *t = p + 4; t < e; t++)
+        {
+          if (*t != ' ') continue;
+          const char *a;
+          if (Word(t, e, " aliceText=1", &a) && (a == e || *a == ' ')) c.on = true;
+          if (Word(t, e, " aliceHide=1", &a) && (a == e || *a == ' ')) c.hide = true;
+          if (Word(t, e, " aliceTrace=1", &a) && (a == e || *a == ' ')) c.trace = true;
+        }
+      }
+      else LibLine(p, e, c);
+      p = e;
+      while (p < end && (*p == '\r' || *p == '\n')) p++;
+    }
+    if (!cfg) c = Control{};
+    return cfg;
+  }
+
+  inline uint32_t U32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+  inline const uint8_t *At(const Seg *s, int n, uint32_t va, uint32_t bytes)
+  {
+    for (int i = 0; i < n; i++)
+      if (va >= s[i].va && va - s[i].va <= s[i].n && s[i].n - (va - s[i].va) >= bytes) return s[i].b + (va - s[i].va);
+    return nullptr;
+  }
+  // the routine at `va` switches on its first argument over exactly `count` functions:
+  //   [push r32]... mov eax,[esp+4+4*pushes]   or   push ebp; mov ebp,esp; ...; mov eax,[ebp+8]
+  //   then   cmp eax,count-1 ; ja ; jmp [eax*4+table]
+  // (a routine that takes the number in another place, as the 2018 library interface does, is not this one)
+  inline bool IsCall(const Seg *code, int ncode, uint32_t va, int count)
+  {
+    const uint8_t *p = At(code, ncode, va, 64);
+    if (!p) return false;
+    const bool frame = p[0] == 0x55 && p[1] == 0x8b && p[2] == 0xec;
+    int pushes = 0;
+    while (!frame && pushes < 6 && p[pushes] >= 0x50 && p[pushes] <= 0x57) pushes++;
+    bool first = !frame && p[pushes] == 0x8b && p[pushes + 1] == 0x44 && p[pushes + 2] == 0x24 && p[pushes + 3] == 4 + 4 * pushes;
+    for (int i = 3; i + 7 <= 56; i++)
+    {
+      if (frame && p[i] == 0x8b && p[i + 1] == 0x45 && p[i + 2] == 0x08) first = true; // mov eax,[ebp+8]
+      if (!(p[i] == 0xff && p[i + 1] == 0x24 && p[i + 2] == 0x85)) continue;
+      if (!first) return false;
+      // the compare right before: 3d imm32 0f 87 rel32 | 83 f8 imm8 0f 87 rel32 (or a short ja)
+      for (int back = 2; back <= 11 && back <= i; back++)
+      {
+        const uint8_t *c = p + i - back;
+        if (c[0] == 0x3d && back >= 7 && (int)U32(c + 1) == count - 1) return true;
+        if (c[0] == 0x83 && c[1] == 0xf8 && back >= 5 && c[2] == count - 1 && count <= 128) return true;
+      }
+      return false;
+    }
+    return false;
+  }
+  // the library's routine: 0 when the name is not in the image, or does not lead to exactly one routine of `count` functions
+  inline uint32_t FindCall(const Seg *code, int ncode, const Seg &image, const char *name, int count)
+  {
+    const size_t len = strlen(name);
+    if (!len || len > 39 || image.n < len + 2) return 0;
+    uint32_t found = 0;
+    for (uint32_t at = 1; at + len < image.n; at++)
+    {
+      if (image.b[at] != (uint8_t)name[0] || image.b[at - 1] || image.b[at + len] || memcmp(image.b + at, name, len)) continue;
+      const uint32_t text = image.va + at;
+      for (int s = 0; s < ncode; s++)
+        for (uint32_t i = 1; i + 4 + 40 <= code[s].n; i++)
+        {
+          const uint8_t *p = code[s].b + i;
+          if (U32(p) != text || p[-1] < 0xb8 || p[-1] > 0xbf) continue; // mov r32, offset name
+          for (int k = 4; k + 5 <= 40; k++)
+          {
+            if (p[k] != 0xb8) continue; // mov eax, offset routine
+            const uint32_t target = U32(p + k + 1);
+            if (!IsCall(code, ncode, target, count)) continue;
+            if (found && found != target) return 0;
+            found = target;
+            break;
+          }
+        }
+    }
+    return found;
+  }
+
+  // ---- which drawn characters are the message's ----
+  // The script hands every piece of a message to the log library before the window draws it, one character a part. A part
+  // whose text continues the oldest piece still being drawn is a character of the message; any other text (a button, a label,
+  // the backlog's rows) is not.
+  constexpr int MaxPiece = 400, Pieces = 8;
+  struct Piece { unsigned seq; int win, len, cur, index; uint8_t text[MaxPiece]; };
+  struct Queue { Piece q[Pieces]; int n; unsigned seq; };
+  inline int CharLen(const uint8_t *p, int left)
+  {
+    return left >= 2 && ((p[0] >= 0x81 && p[0] <= 0x9f) || (p[0] >= 0xe0 && p[0] <= 0xfc)) ? 2 : 1;
+  }
+  inline bool Blank(const uint8_t *p, int n) { return (n == 1 && p[0] <= 0x20) || (n == 2 && p[0] == 0x81 && p[1] == 0x40); }
+  // the same bytes as blanks: a two-byte character becomes the full-width space, a one-byte one a space
+  inline void Blanks(const uint8_t *s, int n, uint8_t *out)
+  {
+    for (int i = 0; i < n;)
+    {
+      const int c = CharLen(s + i, n - i);
+      if (c == 2) { out[i] = 0x81; out[i + 1] = 0x40; } else out[i] = 0x20;
+      i += c;
+    }
+  }
+  // one character's share of a run drawn from x0 to x1: a two-byte character takes two units, a one-byte one a single unit;
+  // a run whose pen did not move right (it wrapped) is laid out with half the height a unit
+  inline void Cells(const uint8_t *s, int n, long x0, long x1, long height, long *xs, long *ws, int max, int *count)
+  {
+    int units = 0, chars = 0;
+    for (int i = 0; i < n;) { const int c = CharLen(s + i, n - i); units += c; i += c; }
+    const double unit = x1 > x0 && units ? (double)(x1 - x0) / units : height / 2.0;
+    double x = x0;
+    for (int i = 0; i < n && chars < max;)
+    {
+      const int c = CharLen(s + i, n - i);
+      xs[chars] = (long)(x + 0.5); ws[chars] = (long)(unit * c + 0.5); chars++;
+      x += unit * c; i += c;
+    }
+    *count = chars;
+  }
+  inline unsigned Push(Queue &Q, const uint8_t *text, int len, int win)
+  {
+    if (len <= 0) return 0;
+    if (len > MaxPiece) len = MaxPiece;
+    if (Q.n == Pieces) { memmove(Q.q, Q.q + 1, sizeof(Piece) * (Pieces - 1)); Q.n--; }
+    Piece &p = Q.q[Q.n++];
+    p = Piece{};
+    p.seq = ++Q.seq; p.win = win; p.len = len;
+    memcpy(p.text, text, (size_t)len);
+    return p.seq;
+  }
+  inline bool Continues(Piece &p, const uint8_t *s, int n, int from)
+  {
+    int cur = from;
+    while (cur < p.len) { const int c = CharLen(p.text + cur, p.len - cur); if (!Blank(p.text + cur, c)) break; cur += c; }
+    if (p.len - cur < n || memcmp(p.text + cur, s, (size_t)n)) return false;
+    if (!from) p.index = 0;
+    p.cur = cur + n;
+    return true;
+  }
+  // text `s` drawn now: true when it is the next of a message (seq, index of its first character among the message's drawn ones)
+  inline bool Take(Queue &Q, const uint8_t *s, int n, unsigned *seq, int *index)
+  {
+    if (n <= 0 || Blank(s, n)) return false;
+    int chars = 0;
+    for (int i = 0; i < n;) { i += CharLen(s + i, n - i); chars++; }
+    for (int i = 0; i < Q.n; i++)
+    {
+      Piece &p = Q.q[i];
+      // where it stopped, else from its start again (the window redraws a page it already drew: a load, a setting)
+      if (!Continues(p, s, n, p.cur) && !(i == Q.n - 1 && Continues(p, s, n, 0))) continue;
+      *seq = p.seq; *index = p.index; p.index += chars;
+      if (i) { memmove(Q.q, Q.q + i, sizeof(Piece) * (size_t)(Q.n - i)); Q.n -= i; } // an older piece was never drawn (skipped)
+      return true;
+    }
+    return false;
+  }
+}

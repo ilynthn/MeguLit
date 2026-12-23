@@ -3119,6 +3119,10 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
     if((s??"").StartsWith("ToMe_DRAWRUN engine=mages ",StringComparison.Ordinal)||(s??"").StartsWith("ToMe_DRAWBOX engine=mages ",StringComparison.Ordinal))return s.Length<=1000?new{type="hookEngineDraw",engine="mages",line=s}:null;
     if(s!=null && s.Length<=490 && s.StartsWith("ToMe_DRAWRUN engine=nitroplus run=",StringComparison.Ordinal))
         return new{type="hookEngineDraw",engine="nitroplus",line=s};
+    // engine-draw AliceSoft System4 (native/megulithook/AliceDraw.h): the message pieces, their placed characters and what went away go to the kernel
+    // as they are (core/alice-draw.cjs); the hook's own on / off notes stay diagnostics
+    if(s!=null && s.Length<=1000 && s.StartsWith("ToMe_DRAWRUN engine=alicesoft ev=",StringComparison.Ordinal))
+      return new{type="hookEngineDraw",engine="alicesoft",line=s};
     if(s!=null && s.Length<=420 && s.StartsWith("ToMe_DRAWRUN engine=reallive line=",StringComparison.Ordinal))
       return new{type="hookEngineDraw",engine="reallive",line=s};
     if(s!=null && s.Length<=420 && s.StartsWith("ToMe_DRAWRUN engine=spikechunsoft ",StringComparison.Ordinal))
@@ -3180,6 +3184,11 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
   if(nitroRun==null||Convert.ToString(nitroRun["type"])!="hookEngineDraw"||Convert.ToString(nitroRun["engine"])!="nitroplus"||
      Convert.ToString(nitroRun["line"])!=nitroRow||EngineInfo("ToMe_DRAWRUN engine=nitroplus on: diagnostic")!=null||
      EngineInfo(nitroRow+new string('a',500))!=null)return false;
+  const string aliceRow="ToMe_DRAWRUN engine=alicesoft ev=g m=3 hid=1 g=4001:0:1:120:560:28:28 text=\u3042";
+  var aliceRun=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo(aliceRow)));
+  if(aliceRun==null||Convert.ToString(aliceRun["type"])!="hookEngineDraw"||Convert.ToString(aliceRun["engine"])!="alicesoft"||Convert.ToString(aliceRun["line"])!=aliceRow||
+     EngineInfo("ToMe_DRAWRUN engine=alicesoft on: parts=PartsEngine@e86d0 log=AnteaterADVEngine@3db80")!=null||EngineInfo("ToMe_DRAWRUN engine=alicesoft ev=gone ids=1,2")==null||
+     EngineInfo(aliceRow+new string('a',1000))!=null)return false;
   var siglusRun=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_DRAWRUN engine=siglus clear id=16b77234")));
   if(Convert.ToString(siglusRun["type"])!="hookEngineDraw"||Convert.ToString(siglusRun["engine"])!="siglus"||Convert.ToString(siglusRun["line"])!="ToMe_DRAWRUN engine=siglus clear id=16b77234"||
      EngineInfo("ToMe_DRAWRUN engine=siglus on: push e54a00")!=null||EngineInfo("ToMe_DRAWRUN engine=siglus off: no bracket check")!=null||EngineInfo("ToMe_DRAWRUN engine=siglus sel gone id=1")==null||EngineInfo("ToMe_DRAWRUN engine=siglus origin gone id=1")==null||EngineInfo("ToMe_DRAWRUN engine=siglus origin id=1 ox=2 oy=3")==null||

@@ -137,6 +137,7 @@ const DOMAINS={
  'draw.advhdInput':{bool:true,layer:'version'},
  'draw.cmvsInput':{bool:true,layer:'version'},
  'draw.softpalMessage':{bool:true},
+ 'draw.aliceText':{bool:true},
  'draw.cmvsMessage':{bool:true},
  'draw.cmvsName':{bool:true},
  'draw.cmvsChoice':{bool:true},

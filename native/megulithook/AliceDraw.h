@@ -1,0 +1,546 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// engine-draw, AliceSoft System4 with its libraries inside the exe (docs/engine-alicesoft-draw.md; template: NitroDraw.h).
+// The message window of these games is drawn by the script itself, one part (a sprite of the parts library) a character.
+// The script hands each piece of a message to the log library first. So, with the two library routines hooked
+// (AliceDrawSig.h: found by the library's name, the function numbers from the game's own .ain):
+//   - a piece given to the log library is remembered;
+//   - a part whose text continues that piece is a character of the message. Where the engine put it is asked from the
+//     engine (upper-left corner, width, height) and reported;
+//   - while MeguLit hides the game's text (aliceHide=1), such a part is kept at alpha 0, and the script is answered the
+//     alpha it asked for, so its fades and waits run as before. Nothing else is touched: buttons, menus, battle text and
+//     the backlog are parts whose text is not the message's.
+// Records (the watcher thread writes them; the game's thread only fills a queue):
+//   ToMe_DRAWRUN engine=alicesoft ev=msg m=<piece> win=<window> text=<the piece>
+//   ToMe_DRAWRUN engine=alicesoft ev=g m=<piece> hid=<0|1> g=<part>:<index>:<chars>:<x>:<y>:<w>:<h>,... text=<their characters>
+//   ToMe_DRAWRUN engine=alicesoft ev=gone ids=<part>,...
+//   ToMe_DRAWRUN engine=alicesoft ev=hid v=<0|1>          the parts on screen were hidden / given back
+//   ToMe_DRAWRUN engine=alicesoft ev=reset                nothing is observed any more
+// The games of 2004 to 2006 (Rance VI, Sengoku Rance) carry the libraries as DLLs and draw text into a sprite through GDI
+// (SACT2.dll SP_TextDraw). The same idea with their own calls (namespace Sact below): a piece given to MsgLogManager is
+// remembered, a string drawn into a sprite that continues it is the message's, its place is the sprite's place plus the
+// sprite's text pen, and while MeguLit hides the game's text the TextOutA calls made inside that one SP_TextDraw draw
+// blanks of the same length. What was already drawn into a sprite cannot be taken back: there the user's switch applies
+// from the next piece of text on.
+// Opt-in: nothing is hooked until the control file %TEMP%\MeguLit\draw\<pid>.txt says aliceText=1 and names the libraries.
+#pragma once
+#ifndef _WIN64
+#include <windows.h>
+#include <tlhelp32.h>
+#include <cstdio>
+#include <cstring>
+#include "MinHook.h"
+#include "AliceDrawSig.h"
+namespace AliceDraw
+{
+  using namespace AliceDrawSig;
+  typedef bool(__cdecl *Call)(int, void **, void *);
+  struct Hooked { Lib lib; uint32_t at; Call orig; };
+  static Hooked H[2] = {};
+  static volatile LONG Armed = 0, Installed = 0, On = 0, Hide = 0, Trace = 0;
+  static bool Failed = false;
+  static uint32_t Base = 0;
+  static CRITICAL_SECTION Lock;
+
+  // ---- the records ----
+  struct Ev { char kind; bool hid; unsigned m; int id, index, chars; long x, y, w, h; int len; uint8_t text[MaxPiece]; };
+  enum { MaxEv = 192 };
+  static Ev Evs[MaxEv]; static int NEv = 0; static LONG Lost = 0; // under Lock
+  static void Put(const Ev &e)
+  {
+    EnterCriticalSection(&Lock);
+    if (NEv < MaxEv) Evs[NEv++] = e; else InterlockedIncrement(&Lost);
+    LeaveCriticalSection(&Lock);
+  }
+  static void PutSimple(char kind, int id = 0) { Ev e = {}; e.kind = kind; e.id = id; Put(e); }
+  static int Utf8(const uint8_t *text, int len, char *out, int room)
+  {
+    wchar_t w[MaxPiece + 1];
+    const int n = MultiByteToWideChar(932, 0, (const char *)text, len, w, MaxPiece);
+    if (n <= 0) return 0;
+    for (int i = 0; i < n; i++) if (w[i] < 0x20) w[i] = L' ';
+    const int m = WideCharToMultiByte(CP_UTF8, 0, w, n, out, room - 1, nullptr, nullptr);
+    out[m > 0 ? m : 0] = 0;
+    return m > 0 ? m : 0;
+  }
+  static Ev Out[MaxEv];
+  static void Drain()
+  {
+    EnterCriticalSection(&Lock);
+    const int n = NEv;
+    memcpy(Out, Evs, sizeof(Ev) * (size_t)n); NEv = 0;
+    LeaveCriticalSection(&Lock);
+    const LONG lost = InterlockedExchange(&Lost, 0);
+    if (lost) Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=reset lost=%ld", lost);
+    char text[MaxPiece * 3 + 8];
+    for (int i = 0; i < n;)
+    {
+      const Ev &e = Out[i];
+      if (e.kind == 'm')
+      {
+        // a record carries at most ~110 characters; a longer piece is still drawn and placed character by character
+        Utf8(e.text, e.len > 220 ? 220 : e.len, text, sizeof text);
+        Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=msg m=%u win=%d text=%s", e.m, e.id, text);
+        i++;
+      }
+      else if (e.kind == 'g')
+      {
+        char cells[360]; int used = 0, t = 0, k = i;
+        for (; k < n && k - i < 8 && Out[k].kind == 'g' && Out[k].m == e.m && Out[k].hid == e.hid; k++)
+        {
+          const Ev &g = Out[k];
+          used += sprintf_s(cells + used, sizeof cells - used, "%s%d:%d:%d:%ld:%ld:%ld:%ld", k > i ? "," : "", g.id, g.index, g.chars, g.x, g.y, g.w, g.h);
+          t += Utf8(g.text, g.len, text + t, (int)sizeof text - t);
+        }
+        Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=g m=%u hid=%d g=%s text=%s", e.m, e.hid ? 1 : 0, cells, text);
+        i = k;
+      }
+      else if (e.kind == 'x')
+      {
+        char ids[400]; int used = 0, k = i;
+        for (; k < n && k - i < 32 && Out[k].kind == 'x'; k++) used += sprintf_s(ids + used, sizeof ids - used, "%s%d", k > i ? "," : "", Out[k].id);
+        Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=gone ids=%s", ids);
+        i = k;
+      }
+      else if (e.kind == 'h') { Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=hid v=%d", e.id); i++; }
+      else if (e.kind == 'r') { Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=reset"); i++; }
+      else if (e.kind == 't')
+      {
+        Utf8(e.text, e.len, text, sizeof text);
+        Msg::Log("ToMe_ALICE text part=%d state=%d bound=%d text=%s", e.id, e.index, e.chars, text);
+        i++;
+      }
+      else i++;
+    }
+  }
+
+  // ---- the game's thread ----
+  struct Part { int id, state, index, chars, want; unsigned m; long x, y, w, h; bool seen, reported, hidden; int len; uint8_t text[16]; };
+  enum { MaxParts = 512 };
+  static Part P[MaxParts]; static int NP = 0;
+  static Queue Q = {};
+  static DWORD Ticked = 0, Looked = 0; static LONG Applied = 0;
+  static Part *Find(int id) { for (int i = 0; i < NP; i++) if (P[i].id == id) return &P[i]; return nullptr; }
+  static void Drop(Part *p) { *p = P[--NP]; }
+  // the library's string argument: an object whose first virtual function returns its bytes
+  static const char *Str(void *object)
+  {
+    if (!object) return nullptr;
+    typedef const char *(__thiscall *Get)(void *);
+    return ((Get)(*(void ***)object)[0])(object);
+  }
+  static int AskInt(int role, int a, int b)
+  {
+    const Hooked &h = H[K_PARTS];
+    void *argv[4] = {(void *)(intptr_t)a, (void *)(intptr_t)b, nullptr, nullptr};
+    union { int i; float f; } r; r.i = 0;
+    h.orig(h.lib.fn[role], argv, &r);
+    return h.lib.real[role] ? (int)(r.f + (r.f < 0 ? -0.5f : 0.5f)) : r.i;
+  }
+  static void SetAlpha(int id, int alpha)
+  {
+    const Hooked &h = H[K_PARTS];
+    void *argv[4] = {(void *)(intptr_t)id, (void *)(intptr_t)alpha, nullptr, nullptr};
+    int r = 0;
+    h.orig(h.lib.fn[R_ALPHA], argv, &r);
+  }
+  static void Report(const Part &p)
+  {
+    Ev e = {}; e.kind = 'g'; e.hid = p.hidden; e.m = p.m; e.id = p.id; e.index = p.index; e.chars = p.chars;
+    e.x = p.x; e.y = p.y; e.w = p.w; e.h = p.h; e.len = p.len; memcpy(e.text, p.text, (size_t)p.len);
+    Put(e);
+  }
+  // where the engine has the part now; a part is reported once two looks 16 ms apart agree (the script sets the text first
+  // and the place after it), and again when it moved
+  static void Look(Part &p)
+  {
+    const long x = AskInt(R_X, p.id, p.state), y = AskInt(R_Y, p.id, p.state), w = AskInt(R_W, p.id, p.state), h = AskInt(R_H, p.id, p.state);
+    const bool same = p.seen && x == p.x && y == p.y && w == p.w && h == p.h;
+    p.x = x; p.y = y; p.w = w; p.h = h; p.seen = true;
+    if (same && !p.reported && w > 0 && h > 0) { p.reported = true; Report(p); }
+    else if (!same && p.reported) p.reported = false;
+  }
+  static void GiveBack()
+  {
+    for (int i = 0; i < NP; i++) if (P[i].hidden) SetAlpha(P[i].id, P[i].want);
+    NP = 0; Q = Queue{}; Applied = 0;
+    PutSimple('r');
+  }
+  static void Tick()
+  {
+    const DWORD now = GetTickCount();
+    if (now - Ticked < 16) return;
+    Ticked = now;
+    const LONG hide = Hide;
+    if (hide != Applied)
+    {
+      Applied = hide;
+      for (int i = 0; i < NP; i++) { P[i].hidden = hide != 0; SetAlpha(P[i].id, hide ? 0 : P[i].want); }
+      PutSimple('h', hide ? 1 : 0);
+    }
+    const bool all = now - Looked >= 250;
+    if (all) Looked = now;
+    for (int i = 0; i < NP; i++) if (all || !P[i].reported) Look(P[i]);
+  }
+  // before the library's own routine; true: the call is answered here and the routine is not run
+  static bool Before(int kind, int fn, void **argv)
+  {
+    const Lib &l = H[kind].lib;
+    if (kind == K_LOG)
+    {
+      if (fn != l.fn[R_ADD]) return false;
+      const char *s = Str(argv[0]);
+      const int len = s ? (int)strnlen(s, MaxPiece) : 0;
+      if (!len) return false;
+      Ev e = {}; e.kind = 'm'; e.id = (int)(intptr_t)argv[1]; e.len = len; memcpy(e.text, s, (size_t)len);
+      e.m = Push(Q, (const uint8_t *)s, len, e.id);
+      Put(e);
+      return false;
+    }
+    Tick();
+    if (fn == l.fn[R_ALPHA])
+    {
+      Part *p = Find((int)(intptr_t)argv[0]);
+      if (!p) return false;
+      p->want = (int)(intptr_t)argv[1];
+      return p->hidden;
+    }
+    if (fn == l.fn[R_RELEASE])
+    {
+      Part *p = Find((int)(intptr_t)argv[0]);
+      if (p) { PutSimple('x', p->id); Drop(p); }
+    }
+    return false;
+  }
+  static void After(int kind, int fn, void **argv, void *ret)
+  {
+    if (kind != K_PARTS) return;
+    const Lib &l = H[kind].lib;
+    if (fn == l.fn[R_GETALPHA])
+    {
+      const Part *p = Find((int)(intptr_t)argv[0]);
+      if (p && p->hidden) *(int *)ret = p->want;
+      return;
+    }
+    if (fn != l.fn[R_TEXT]) return;
+    const int id = (int)(intptr_t)argv[0];
+    const char *s = Str(argv[1]);
+    const int len = s ? (int)strnlen(s, 17) : 0;
+    Part *p = Find(id);
+    unsigned m = 0; int index = 0;
+    const bool mine = len > 0 && len <= 16 && Take(Q, (const uint8_t *)s, len, &m, &index);
+    if (Trace && len)
+    {
+      Ev e = {}; e.kind = 't'; e.id = id; e.index = (int)(intptr_t)argv[2]; e.chars = mine; e.len = len > 16 ? 16 : len; memcpy(e.text, s, (size_t)e.len);
+      Put(e);
+    }
+    if (!mine)
+    {
+      // the part shows something else now: it is the game's again
+      if (p) { if (p->hidden) SetAlpha(id, p->want); PutSimple('x', id); Drop(p); }
+      return;
+    }
+    if (!p)
+    {
+      if (NP == MaxParts) return;
+      p = &P[NP++]; *p = Part{}; p->id = id; p->want = 255;
+    }
+    p->state = (int)(intptr_t)argv[2]; p->m = m; p->index = index; p->len = len; memcpy(p->text, s, (size_t)len);
+    p->chars = 0;
+    for (int i = 0; i < len;) { i += CharLen((const uint8_t *)s + i, len - i); p->chars++; }
+    p->seen = p->reported = false;
+    if (Applied) { p->hidden = true; SetAlpha(id, 0); }
+  }
+  static bool BeforeSafe(int kind, int fn, void **argv)
+  {
+    __try { return Before(kind, fn, argv); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+  }
+  static void AfterSafe(int kind, int fn, void **argv, void *ret)
+  {
+    __try { After(kind, fn, argv, ret); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+  }
+  static void GiveBackSafe()
+  {
+    __try { GiveBack(); } __except (EXCEPTION_EXECUTE_HANDLER) { NP = 0; }
+  }
+  template <int K> static bool __cdecl Gate(int fn, void **argv, void *ret)
+  {
+    const Call orig = H[K].orig;
+    if (!On)
+    {
+      if (K == K_PARTS && (NP || Applied)) GiveBackSafe();
+      return orig(fn, argv, ret);
+    }
+    if (BeforeSafe(K, fn, argv)) return true;
+    const bool r = orig(fn, argv, ret);
+    AfterSafe(K, fn, argv, ret);
+    return r;
+  }
+
+
+  // ---- the games whose libraries are DLLs (2004 to 2006): text drawn into a sprite through GDI ----
+  namespace Sact
+  {
+    typedef int(__cdecl *F1)(int);
+    typedef int(__cdecl *F2)(int, void *);
+    typedef int(__cdecl *F3)(int, void *, void *);
+    static F3 TextDraw = nullptr;
+    static F2 AddString = nullptr;
+    static F1 TextClear = nullptr, Delete = nullptr, TextPosX = nullptr, TextPosY = nullptr, PosX = nullptr, PosY = nullptr;
+    static volatile LONG Ready = 0;
+    static int Tries = 0;
+    static BOOL(WINAPI *RealTextOut)(HDC, int, int, LPCSTR, int) = nullptr;
+    static volatile LONG Patched = 0;
+    // inside one SP_TextDraw of the message, on the thread that draws it
+    static DWORD Measuring = 0, Blanking = 0;
+    static long Height = 0, Blanked = 0;
+    struct Glyph { int sp, id; };
+    enum { MaxGlyphs = 1024, MaxBound = 16 };
+    static Glyph G[MaxGlyphs]; static int NG = 0, NextId = 0;
+    static struct { int sp; unsigned m; } Bound[MaxBound]; static int NBound = 0;
+
+    static BOOL WINAPI OnTextOut(HDC dc, int x, int y, LPCSTR s, int n)
+    {
+      const DWORD thread = GetCurrentThreadId();
+      if (s && n > 0 && n <= 64)
+      {
+        if (Measuring == thread) { SIZE z; if (GetTextExtentPoint32A(dc, s, n, &z) && z.cy > Height) Height = z.cy; }
+        if (Blanking == thread)
+        {
+          uint8_t blank[64];
+          Blanks((const uint8_t *)s, n, blank);
+          Blanked++;
+          return RealTextOut(dc, x, y, (LPCSTR)blank, n);
+        }
+      }
+      return RealTextOut(dc, x, y, s, n);
+    }
+    // every module that came with the game (its exe and the DLLs under its folder) calls TextOutA through here
+    static void Patch()
+    {
+      wchar_t home[MAX_PATH]; const DWORD hn = GetModuleFileNameW(nullptr, home, MAX_PATH);
+      if (!hn || hn >= MAX_PATH) return;
+      wchar_t *slash = wcsrchr(home, L'\\'); if (!slash) return; slash[1] = 0;
+      const size_t prefix = wcslen(home);
+      HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, 0);
+      if (snap == INVALID_HANDLE_VALUE) return;
+      MODULEENTRY32W me; me.dwSize = sizeof me;
+      const void *real = (const void *)GetProcAddress(GetModuleHandleW(L"gdi32.dll"), "TextOutA");
+      for (BOOL ok = Module32FirstW(snap, &me); ok; ok = Module32NextW(snap, &me))
+      {
+        if (_wcsnicmp(me.szExePath, home, prefix)) continue;
+        __try
+        {
+          const uintptr_t base = (uintptr_t)me.modBaseAddr;
+          auto dos = (IMAGE_DOS_HEADER *)base; auto nt = (IMAGE_NT_HEADERS32 *)(base + dos->e_lfanew);
+          const auto &dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+          if (!dir.VirtualAddress) continue;
+          for (auto imp = (IMAGE_IMPORT_DESCRIPTOR *)(base + dir.VirtualAddress); imp->Name; imp++)
+          {
+            if (_stricmp((const char *)(base + imp->Name), "gdi32.dll")) continue;
+            for (auto slot = (void **)(base + imp->FirstThunk); *slot; slot++)
+            {
+              if (*slot != real) continue;
+              DWORD old;
+              if (!VirtualProtect(slot, sizeof *slot, PAGE_READWRITE, &old)) continue;
+              if (!RealTextOut) RealTextOut = (BOOL(WINAPI *)(HDC, int, int, LPCSTR, int))real;
+              *slot = (void *)&OnTextOut;
+              VirtualProtect(slot, sizeof *slot, old, &old);
+              InterlockedIncrement(&Patched);
+            }
+          }
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER) {}
+      }
+      CloseHandle(snap);
+    }
+    static void Forget(int sp, bool all)
+    {
+      for (int i = NG - 1; i >= 0; i--) if (all || G[i].sp == sp) { PutSimple('x', G[i].id); G[i] = G[--NG]; }
+      for (int i = NBound - 1; i >= 0; i--) if (all || Bound[i].sp == sp) Bound[i] = Bound[--NBound];
+    }
+    struct Run { bool mine, report; unsigned m; int index, len; long x0, y0; uint8_t text[MaxPiece]; };
+    static void Begin(int sp, void *text, Run &r)
+    {
+      const char *s = Str(text);
+      const int len = s ? (int)strnlen(s, MaxPiece + 1) : 0;
+      if (!len || len > MaxPiece) return;
+      int at = 0;
+      while (at < NBound && Bound[at].sp != sp) at++;
+      r.report = Take(Q, (const uint8_t *)s, len, &r.m, &r.index);
+      // anything else drawn into a sprite that holds the message (its ruby) is hidden with it, and not reported
+      r.mine = r.report || at < NBound;
+      if (!r.mine) return;
+      if (r.report && at == NBound && NBound < MaxBound) { Bound[NBound].sp = sp; Bound[NBound++].m = r.m; }
+      r.len = len; memcpy(r.text, s, (size_t)len);
+      r.x0 = TextPosX(sp); r.y0 = TextPosY(sp);
+    }
+    static void End(int sp, const Run &r, bool hidden)
+    {
+      if (!r.report) return;
+      const long x1 = TextPosX(sp), left = PosX(sp), top = PosY(sp);
+      long xs[MaxPiece], ws[MaxPiece]; int n = 0;
+      long height = Height;
+      if (height <= 0) { int units = 0; for (int i = 0; i < r.len;) { const int c = CharLen(r.text + i, r.len - i); units += c; i += c; } height = x1 > r.x0 && units ? (x1 - r.x0) * 2 / units : 0; }
+      if (height <= 0) return;
+      Cells(r.text, r.len, r.x0, x1, height, xs, ws, MaxPiece, &n);
+      for (int i = 0, at = 0; i < n; i++)
+      {
+        const int c = CharLen(r.text + at, r.len - at);
+        if (NG == MaxGlyphs) break;
+        Ev e = {}; e.kind = 'g'; e.hid = hidden; e.m = r.m; e.id = ++NextId; e.index = r.index + i; e.chars = 1;
+        e.x = left + xs[i]; e.y = top + r.y0; e.w = ws[i]; e.h = height; e.len = c; memcpy(e.text, r.text + at, (size_t)c);
+        if (!Blank(r.text + at, c)) { G[NG].sp = sp; G[NG++].id = e.id; Put(e); }
+        at += c;
+      }
+    }
+    static bool BeginSafe(int sp, void *text, Run &r) { __try { Begin(sp, text, r); } __except (EXCEPTION_EXECUTE_HANDLER) { r.mine = false; } return r.mine; }
+    static void EndSafe(int sp, const Run &r, bool hidden) { __try { End(sp, r, hidden); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+    static Run Now;
+    static int __cdecl OnTextDraw(int sp, void *text, void *tm)
+    {
+      if (!On) { if (NG || NBound) { Forget(0, true); Q = Queue{}; PutSimple('r'); } return TextDraw(sp, text, tm); }
+      Now.mine = Now.report = false;
+      if (!BeginSafe(sp, text, Now)) return TextDraw(sp, text, tm);
+      const DWORD thread = GetCurrentThreadId();
+      const bool hide = Hide != 0;
+      Height = 0; Blanked = 0; Measuring = thread; if (hide) Blanking = thread;
+      const int result = TextDraw(sp, text, tm);
+      Measuring = Blanking = 0;
+      // hidden only when the glyphs really went through here: a build that draws another way is reported as shown
+      EndSafe(sp, Now, hide && Blanked > 0);
+      return result;
+    }
+    static int __cdecl OnTextClear(int sp) { if (On && (NG || NBound)) Forget(sp, false); return TextClear(sp); }
+    static int __cdecl OnDelete(int sp) { if (On && (NG || NBound)) Forget(sp, false); return Delete(sp); }
+    static void Said(void *text, int type)
+    {
+      const char *s = Str(text);
+      const int len = s ? (int)strnlen(s, MaxPiece) : 0;
+      if (!len) return;
+      Ev e = {}; e.kind = 'm'; e.id = type; e.len = len; memcpy(e.text, s, (size_t)len);
+      e.m = Push(Q, (const uint8_t *)s, len, type);
+      Put(e);
+    }
+    static int __cdecl OnAddString(int type, void *text)
+    {
+      if (On) __try { Said(text, type); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+      return AddString(type, text);
+    }
+    static bool Hook(HMODULE m, const char *name, void *gate, void **orig)
+    {
+      void *at = (void *)GetProcAddress(m, name);
+      return at && MH_CreateHook(at, gate, orig) == MH_OK && MH_EnableHook(at) == MH_OK;
+    }
+    // false while the DLLs are not loaded yet (looked for again); the libraries are named by the game's .ain
+    static bool Install(const Control &c)
+    {
+      if (Ready) return true;
+      if (Failed) return false;
+      char file[48];
+      sprintf_s(file, "%s.dll", c.lib[K_SACT].name); HMODULE sact = GetModuleHandleA(file);
+      sprintf_s(file, "%s.dll", c.lib[K_SACTLOG].name); HMODULE log = GetModuleHandleA(file);
+      if (!sact || !log) { if (++Tries >= 240) { Failed = true; Msg::Log("ToMe_DRAWRUN engine=alicesoft off: %s.dll or %s.dll is not loaded", c.lib[K_SACT].name, c.lib[K_SACTLOG].name); } return false; }
+      TextPosX = (F1)GetProcAddress(sact, "SP_GetTextPosX"); TextPosY = (F1)GetProcAddress(sact, "SP_GetTextPosY");
+      PosX = (F1)GetProcAddress(sact, "SP_GetPosX"); PosY = (F1)GetProcAddress(sact, "SP_GetPosY");
+      if (!TextPosX || !TextPosY || !PosX || !PosY || !GetProcAddress(sact, "SP_TextDraw") || !GetProcAddress(sact, "SP_TextClear") || !GetProcAddress(sact, "SP_Delete") || !GetProcAddress(log, "AddString"))
+      { Failed = true; Msg::Log("ToMe_DRAWRUN engine=alicesoft off: %s.dll does not export the text calls", c.lib[K_SACT].name); return false; }
+      Patch();
+      if (!Hook(sact, "SP_TextClear", (void *)&OnTextClear, (void **)&TextClear) || !Hook(sact, "SP_Delete", (void *)&OnDelete, (void **)&Delete) ||
+          !Hook(log, "AddString", (void *)&OnAddString, (void **)&AddString) || !Hook(sact, "SP_TextDraw", (void *)&OnTextDraw, (void **)&TextDraw))
+      { Failed = true; Msg::Log("ToMe_DRAWRUN engine=alicesoft off: hook failed in %s.dll", c.lib[K_SACT].name); return false; }
+      InterlockedExchange(&Ready, 1);
+      InterlockedExchange(&Installed, 1);
+      Msg::Log("ToMe_DRAWRUN engine=alicesoft on: sact=%s log=%s textout=%ld", c.lib[K_SACT].name, c.lib[K_SACTLOG].name, Patched);
+      return true;
+    }
+  }
+
+  // ---- the watcher thread ----
+  static bool Find(const Control &c, const char **why)
+  {
+    __try
+    {
+      const uint32_t base = (uint32_t)(uintptr_t)GetModuleHandleW(nullptr);
+      auto dos = (IMAGE_DOS_HEADER *)(uintptr_t)base; auto nt = (IMAGE_NT_HEADERS32 *)(uintptr_t)(base + dos->e_lfanew);
+      auto sec = IMAGE_FIRST_SECTION(nt);
+      Seg code[8]; int n = 0;
+      for (int i = 0; i < nt->FileHeader.NumberOfSections && n < 8; i++)
+        if ((sec[i].Characteristics & IMAGE_SCN_MEM_EXECUTE) && sec[i].Misc.VirtualSize)
+          code[n++] = {base + sec[i].VirtualAddress, (const uint8_t *)(uintptr_t)(base + sec[i].VirtualAddress), sec[i].Misc.VirtualSize};
+      // the names are constants of the image: every section that is there in memory
+      Base = base;
+      for (int k = 0; k < 2; k++)
+      {
+        uint32_t at = 0;
+        for (int i = 0; i < nt->FileHeader.NumberOfSections && !at; i++)
+        {
+          if (!sec[i].Misc.VirtualSize || (sec[i].Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
+          const Seg data = {base + sec[i].VirtualAddress, (const uint8_t *)(uintptr_t)(base + sec[i].VirtualAddress), sec[i].Misc.VirtualSize};
+          at = FindCall(code, n, data, c.lib[k].name, c.lib[k].count);
+        }
+        if (!at) { *why = k == K_PARTS ? "the parts library's routine was not found" : "the log library's routine was not found"; return false; }
+        H[k].lib = c.lib[k]; H[k].at = at;
+      }
+      return true;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { *why = "image unreadable"; return false; }
+  }
+  static bool Install(const Control &c)
+  {
+    if (Installed) return true;
+    if (Failed) return false;
+    const char *why = "";
+    if (!Find(c, &why)) { Failed = true; Msg::Log("ToMe_DRAWRUN engine=alicesoft off: %s (%s, %s)", why, c.lib[K_PARTS].name, c.lib[K_LOG].name); return false; }
+    static const LPVOID gates[2] = {(LPVOID)&Gate<K_PARTS>, (LPVOID)&Gate<K_LOG>};
+    for (int k = 0; k < 2; k++)
+      if (MH_CreateHook((LPVOID)(uintptr_t)H[k].at, gates[k], (LPVOID *)&H[k].orig) != MH_OK) { Failed = true; Msg::Log("ToMe_DRAWRUN engine=alicesoft off: hook failed at %x", H[k].at - Base); return false; }
+    for (int k = 0; k < 2; k++)
+      if (MH_EnableHook((LPVOID)(uintptr_t)H[k].at) != MH_OK) { Failed = true; Msg::Log("ToMe_DRAWRUN engine=alicesoft off: hook failed at %x", H[k].at - Base); return false; }
+    InterlockedExchange(&Installed, 1);
+    Msg::Log("ToMe_DRAWRUN engine=alicesoft on: parts=%s@%x log=%s@%x", H[K_PARTS].lib.name, H[K_PARTS].at - Base, H[K_LOG].lib.name, H[K_LOG].at - Base);
+    return true;
+  }
+  static bool LoadControl(Control &c)
+  {
+    c = Control{};
+    wchar_t tmp[MAX_PATH], file[MAX_PATH + 64]; const DWORD n = GetTempPathW(MAX_PATH, tmp); if (!n || n >= MAX_PATH) return false;
+    swprintf_s(file, L"%sMeguLit\\draw\\%lu.txt", tmp, GetCurrentProcessId());
+    HANDLE h = CreateFileW(file, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr); if (h == INVALID_HANDLE_VALUE) return false;
+    static uint8_t bytes[16384]; DWORD got = 0; const BOOL ok = ReadFile(h, bytes, sizeof bytes, &got, nullptr); CloseHandle(h); if (!ok) return false;
+    static char text[16384]; size_t len = 0;
+    if (got >= 2 && bytes[0] == 0xff && bytes[1] == 0xfe) { for (DWORD i = 2; i + 1 < got; i += 2) text[len++] = bytes[i + 1] || bytes[i] > 0x7e ? '?' : (char)bytes[i]; }
+    else { DWORD i = got >= 3 && bytes[0] == 0xef && bytes[1] == 0xbb && bytes[2] == 0xbf ? 3 : 0; for (; i < got; i++) text[len++] = bytes[i] > 0x7e ? '?' : (char)bytes[i]; }
+    return ParseControl(text, len, c);
+  }
+  static DWORD WINAPI Watch(void *)
+  {
+    DWORD last = GetTickCount() - 250;
+    for (;;)
+    {
+      const DWORD now = GetTickCount();
+      if (now - last >= 250)
+      {
+        last = now;
+        Control c;
+        const bool asked = LoadControl(c) && c.on;
+        const bool on = asked && (c.lib[K_PARTS].set && c.lib[K_LOG].set ? Install(c) : c.lib[K_SACT].set && c.lib[K_SACTLOG].set && Sact::Install(c));
+        InterlockedExchange(&Trace, on && c.trace);
+        InterlockedExchange(&Hide, on && c.hide);
+        InterlockedExchange(&On, on);
+      }
+      if (Installed) Drain();
+      Sleep(On ? 30 : 250);
+    }
+  }
+  // enginecontrol.cpp checkengine: only a game that has System4's start file beside its exe gets the watcher thread
+  static void Arm()
+  {
+    if (InterlockedExchange(&Armed, 1)) return;
+    if (!Util::CheckFile(L"AliceStart.ini") && !Util::CheckFile(L"System40.ini")) return;
+    InitializeCriticalSection(&Lock);
+    HANDLE t = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr); if (t) CloseHandle(t);
+  }
+}
+#else
+namespace AliceDraw { static void Arm() {} }
+#endif

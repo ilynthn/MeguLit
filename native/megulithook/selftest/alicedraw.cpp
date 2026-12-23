@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/* AliceSoft System4 observer (AliceDrawSig.h, AliceDraw.h), 32-bit, no game:
+   1. the control file: aliceText / aliceHide and the two "#alice" lines; an incomplete line asks for nothing;
+   2. a library's routine found by the library's name in a synthetic image, refused when the function count differs or
+      the name leads to two routines;
+   3. which drawn text is the message's: in order, blanks passed over, a piece that was never drawn dropped, a page drawn
+      again, any other text refused;
+   4. the gates on a stand-in parts library: a message character is placed and reported; hidden, it is kept at alpha 0
+      while the script is answered the alpha it set; a button's part is never touched; showing the game's text again and
+      switching off give every part its alpha back.
+   Exit code = failures. */
+#include <windows.h>
+#include <cstdio>
+#include <cstdarg>
+#include <map>
+#include <string>
+#include <vector>
+static std::vector<std::string> Logs;
+namespace Msg { void Log(const char *f, ...) { char b[1400]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); Logs.push_back(b); } }
+namespace Util { bool CheckFile(const wchar_t *) { return true; } }
+#include "../AliceDraw.h"
+using namespace AliceDrawSig;
+
+static int Failures = 0, Checks = 0;
+static void Check(bool ok, const std::string &what) { Checks++; if (!ok) { printf("FAIL %s\n", what.c_str()); Failures++; } }
+static bool Logged(const char *part) { for (auto &l : Logs) if (l.find(part) != std::string::npos) return true; return false; }
+
+// ---- 2. a synthetic image ----
+static void Put32(std::vector<uint8_t> &b, size_t at, uint32_t v) { memcpy(&b[at], &v, 4); }
+struct Image { std::vector<uint8_t> code, data; uint32_t codeVa = 0x401000, dataVa = 0x500000; };
+// a library routine at `at` with `count` functions; long: cmp eax,imm32, else cmp eax,imm8
+static void Routine(Image &m, size_t at, int count, bool frame, int pushes = 0, int slot = -1)
+{
+  size_t i = at;
+  for (int k = 0; k < pushes; k++) m.code[i++] = (uint8_t)(0x51 + k);
+  if (pushes) { const uint8_t p[] = {0x8b, 0x44, 0x24, (uint8_t)(slot < 0 ? 4 + 4 * pushes : slot)}; memcpy(&m.code[i], p, sizeof p); i += sizeof p; }
+  else if (frame) { const uint8_t p[] = {0x55, 0x8b, 0xec, 0x8b, 0x45, 0x08}; memcpy(&m.code[i], p, sizeof p); i += sizeof p; }
+  else { const uint8_t p[] = {0x8b, 0x44, 0x24, 0x04}; memcpy(&m.code[i], p, sizeof p); i += sizeof p; }
+  if (count > 128) { m.code[i++] = 0x3d; Put32(m.code, i, (uint32_t)count - 1); i += 4; }
+  else { m.code[i++] = 0x83; m.code[i++] = 0xf8; m.code[i++] = (uint8_t)(count - 1); }
+  m.code[i++] = 0x0f; m.code[i++] = 0x87; Put32(m.code, i, 0x100); i += 4;
+  m.code[i++] = 0xff; m.code[i++] = 0x24; m.code[i++] = 0x85; Put32(m.code, i, 0x480000);
+}
+// `mov edx, offset name ; ... ; mov eax, offset routine ; ret` at `at`
+static void Resolver(Image &m, size_t at, uint32_t name, uint32_t routine)
+{
+  m.code[at] = 0xba; Put32(m.code, at + 1, name);
+  const uint8_t mid[] = {0x8b, 0xce, 0xe8, 0x10, 0x00, 0x00, 0x00, 0x84, 0xc0, 0x74, 0x07};
+  memcpy(&m.code[at + 5], mid, sizeof mid);
+  m.code[at + 16] = 0xb8; Put32(m.code, at + 17, routine);
+  m.code[at + 21] = 0x5e; m.code[at + 22] = 0xc3;
+}
+static uint32_t Name(Image &m, size_t at, const char *name) { memcpy(&m.data[at], name, strlen(name)); return m.dataVa + (uint32_t)at; }
+static uint32_t Found(const Image &m, const char *name, int count)
+{
+  const Seg code = {m.codeVa, m.code.data(), (uint32_t)m.code.size()}, data = {m.dataVa, m.data.data(), (uint32_t)m.data.size()};
+  return FindCall(&code, 1, data, name, count);
+}
+
+// ---- 4. a stand-in parts library ----
+struct Text { virtual const char *Get() { return p; } const char *p; };
+static std::map<int, int> Alpha;                         // what the "engine" holds
+static std::map<int, std::string> Shown;
+static std::vector<int> Released;
+static int PlaceX = 100;
+static bool __cdecl FakeParts(int fn, void **argv, void *ret)
+{
+  const int id = (int)(intptr_t)argv[0];
+  switch (fn)
+  {
+  case 409: Shown[id] = ((Text *)argv[1])->Get(); if (!Alpha.count(id)) Alpha[id] = 255; *(int *)ret = 1; return true;
+  case 106: Alpha[id] = (int)(intptr_t)argv[1]; return true;
+  case 107: *(int *)ret = Alpha[id]; return true;
+  case 0: Released.push_back(id); Alpha.erase(id); Shown.erase(id); return true;
+  case 90: *(float *)ret = (float)(PlaceX + (id - 5000) * 28); return true;
+  case 91: *(float *)ret = 560.0f; return true;
+  case 100: *(int *)ret = 28; return true;
+  case 101: *(int *)ret = 30; return true;
+  }
+  return true;
+}
+static std::vector<std::string> Logged2;
+static bool __cdecl FakeLog(int fn, void **argv, void *) { if (fn == 1) Logged2.push_back(((Text *)argv[0])->Get()); return true; }
+static bool Parts(int fn, int a, intptr_t b = 0, intptr_t c = 0, int *ret = nullptr)
+{
+  void *argv[4] = {(void *)(intptr_t)a, (void *)b, (void *)c, nullptr};
+  int r = 0;
+  const bool ok = AliceDraw::Gate<K_PARTS>(fn, argv, ret ? ret : &r);
+  return ok;
+}
+static void Say(const char *text) { Text t; t.p = text; void *argv[2] = {&t, (void *)(intptr_t)0}; int r = 0; AliceDraw::Gate<K_LOG>(1, argv, &r); }
+static void Draw(int id, const char *text) { Text t; t.p = text; Parts(409, id, (intptr_t)&t, 1); }
+static void Frames(int n) { for (int i = 0; i < n; i++) { Sleep(20); int r = 0; Parts(107, 1, 0, 0, &r); } }
+
+int main()
+{
+  /* 1. control file */
+  {
+    const char *full = "#cfg roles=0 embed=0 zh=1 aliceText=1 aliceHide=1\r\n"
+                       "#alice parts PartsEngine n=563 text=409 alpha=106 getalpha=107 release=0 x=90f y=91f w=100 h=101\r\n"
+                       "#alice log AnteaterADVEngine n=20 add=1\r\n";
+    Control c;
+    Check(ParseControl(full, strlen(full), c) && c.on && c.hide && !c.trace, "aliceText and aliceHide are read");
+    Check(c.lib[K_PARTS].set && !strcmp(c.lib[K_PARTS].name, "PartsEngine") && c.lib[K_PARTS].count == 563, "the parts library");
+    Check(c.lib[K_PARTS].fn[R_TEXT] == 409 && c.lib[K_PARTS].fn[R_ALPHA] == 106 && c.lib[K_PARTS].fn[R_GETALPHA] == 107 && c.lib[K_PARTS].fn[R_RELEASE] == 0, "its function numbers");
+    Check(c.lib[K_PARTS].fn[R_X] == 90 && c.lib[K_PARTS].real[R_X] && c.lib[K_PARTS].real[R_Y] && !c.lib[K_PARTS].real[R_W] && c.lib[K_PARTS].fn[R_H] == 101, "which answers are floats");
+    Check(c.lib[K_LOG].set && !strcmp(c.lib[K_LOG].name, "AnteaterADVEngine") && c.lib[K_LOG].fn[R_ADD] == 1, "the log library");
+    const char *off = "#cfg roles=0 embed=0 zh=1\r\n#alice log AnteaterADVEngine n=20 add=1\r\n";
+    Check(ParseControl(off, strlen(off), c) && !c.on && !c.hide, "a control file without aliceText asks for nothing");
+    const char *partial = "#cfg roles=0 aliceText=1\r\n#alice parts PartsEngine n=563 text=409 alpha=106\r\n#alice log AnteaterADVEngine n=20 add=20\r\n";
+    Check(ParseControl(partial, strlen(partial), c) && c.on && !c.lib[K_PARTS].set && !c.lib[K_LOG].set, "a library line without every function, or with a number past the count, is not taken");
+    const char *none = "#alice log AnteaterADVEngine n=20 add=1\r\n";
+    Check(!ParseControl(none, strlen(none), c) && !c.lib[K_LOG].set, "no #cfg line: nothing");
+    const char *similar = "#cfg roles=0 aliceText=10 aliceHide=11\r\n";
+    Check(ParseControl(similar, strlen(similar), c) && !c.on && !c.hide, "a longer value is not the switch");
+  }
+  /* 2. the routine by the library's name */
+  {
+    Image m; m.code.assign(0x4000, 0xcc); m.data.assign(0x1000, 0);
+    const uint32_t parts = Name(m, 0x10, "PartsEngine"), log = Name(m, 0x40, "AnteaterADVEngine"), twice = Name(m, 0x80, "SealEngine");
+    Name(m, 0xc0, "PartsEngineEx");
+    Routine(m, 0x1000, 563, true); Routine(m, 0x1100, 20, false); Routine(m, 0x1200, 336, true); Routine(m, 0x1300, 336, true);
+    Resolver(m, 0x100, parts, m.codeVa + 0x1000); Resolver(m, 0x140, log, m.codeVa + 0x1100);
+    Resolver(m, 0x180, twice, m.codeVa + 0x1200); Resolver(m, 0x1c0, twice, m.codeVa + 0x1300);
+    Check(Found(m, "PartsEngine", 563) == m.codeVa + 0x1000, "the parts routine (frame pointer, 32-bit compare)");
+    Check(Found(m, "AnteaterADVEngine", 20) == m.codeVa + 0x1100, "the log routine (no frame, 8-bit compare)");
+    Check(Found(m, "PartsEngine", 562) == 0, "another function count is another build of the library: refused");
+    Check(Found(m, "SealEngine", 336) == 0, "a name that leads to two routines: refused");
+    Check(Found(m, "TapirEngine", 464) == 0, "a library the image does not name");
+    Check(Found(m, "PartsEngineEx", 563) == 0, "a longer name is another library");
+    const uint32_t pushed = Name(m, 0x100, "GUIEngine"), second = Name(m, 0x140, "AnteaterADVLogList");
+    Routine(m, 0x1400, 365, false, 1); Routine(m, 0x1500, 15, false, 1, 12);
+    Resolver(m, 0x200, pushed, m.codeVa + 0x1400); Resolver(m, 0x240, second, m.codeVa + 0x1500);
+    Check(Found(m, "GUIEngine", 365) == m.codeVa + 0x1400, "the number read after the routine saved a register");
+    Check(Found(m, "AnteaterADVLogList", 15) == 0, "a routine that switches on its second argument is another interface: refused");
+  }
+  /* 3. which text is the message's */
+  {
+    Queue q = {};
+    const char *a = "\x81\x75\x82\xa0\x81\x40\x82\xa2\n\x82\xa4\x81\x76"; // 「あ　い\nう」
+    const unsigned first = Push(q, (const uint8_t *)a, (int)strlen(a), 0);
+    unsigned m = 0; int i = -1;
+    Check(Take(q, (const uint8_t *)"\x81\x75", 2, &m, &i) && m == first && i == 0, "the first character");
+    Check(!Take(q, (const uint8_t *)"\x82\xa2", 2, &m, &i), "a character out of order is not the message's");
+    Check(Take(q, (const uint8_t *)"\x82\xa0", 2, &m, &i) && i == 1, "the next one");
+    Check(Take(q, (const uint8_t *)"\x82\xa2", 2, &m, &i) && i == 2, "the full-width blank between them is passed over");
+    Check(Take(q, (const uint8_t *)"\x82\xa4\x81\x76", 4, &m, &i) && i == 3, "a line break is passed over; two characters in one part");
+    Check(!Take(q, (const uint8_t *)"OK", 2, &m, &i), "a button's label");
+    const unsigned second = Push(q, (const uint8_t *)"\x82\xa9", 2, 0), third = Push(q, (const uint8_t *)"\x82\xab\x82\xad", 4, 0);
+    Check(Take(q, (const uint8_t *)"\x82\xab", 2, &m, &i) && m == third && i == 0 && second != third, "a piece that was never drawn is dropped for the one being drawn");
+    Check(Take(q, (const uint8_t *)"\x82\xad", 2, &m, &i) && m == third && i == 1, "and its next character follows");
+    Check(Take(q, (const uint8_t *)"\x82\xab", 2, &m, &i) && m == third && i == 0, "the page drawn again starts the piece over");
+    Check(!Take(q, (const uint8_t *)"\x81\x40", 2, &m, &i), "a blank part is nobody's");
+  }
+  /* 4. the gates */
+  {
+    InitializeCriticalSection(&AliceDraw::Lock);
+    Control c;
+    const char *full = "#cfg aliceText=1\r\n#alice parts PartsEngine n=563 text=409 alpha=106 getalpha=107 release=0 x=90f y=91f w=100 h=101\r\n#alice log AnteaterADVEngine n=20 add=1\r\n";
+    ParseControl(full, strlen(full), c);
+    AliceDraw::H[K_PARTS].lib = c.lib[K_PARTS]; AliceDraw::H[K_PARTS].orig = FakeParts;
+    AliceDraw::H[K_LOG].lib = c.lib[K_LOG]; AliceDraw::H[K_LOG].orig = FakeLog;
+    InterlockedExchange(&AliceDraw::Installed, 1);
+
+    // off: everything passes
+    Say("\x82\xa0\x82\xa2"); Draw(5000, "\x82\xa0");
+    Check(Logged2.size() == 1 && Shown[5000] == "\x82\xa0" && AliceDraw::NP == 0, "switched off, the calls pass and nothing is kept");
+
+    // on, the game's text shown
+    InterlockedExchange(&AliceDraw::On, 1);
+    Say("\x82\xa0\x82\xa2"); // あい
+    Draw(5000, "\x82\xa0"); Draw(5001, "\x82\xa2"); Draw(7000, "OK");
+    Check(AliceDraw::NP == 2 && Alpha[5000] == 255 && Alpha[7000] == 255, "two message characters are known; nothing is hidden while the game's text is shown");
+    Frames(3); AliceDraw::Drain();
+    Check(Logged("ev=msg m=1 win=0 text=\xe3\x81\x82\xe3\x81\x84"), "the piece is reported");
+    Check(Logged("ev=g m=1 hid=0 g=5000:0:1:100:560:28:30,5001:1:1:128:560:28:30 text=\xe3\x81\x82\xe3\x81\x84"), "both characters with the boxes the engine gave them");
+    Check(!Logged("7000"), "the button's part is never reported");
+
+    // the reader hides the game's text
+    Logs.clear();
+    InterlockedExchange(&AliceDraw::Hide, 1);
+    Frames(2); AliceDraw::Drain();
+    Check(Alpha[5000] == 0 && Alpha[5001] == 0 && Alpha[7000] == 255, "hidden: the message's parts are at alpha 0, the button is not");
+    Check(Logged("ev=hid v=1"), "and the reader is told");
+    Parts(106, 5000, 200);
+    int got = -1; Parts(107, 5000, 0, 0, &got);
+    Check(Alpha[5000] == 0 && got == 200, "the script's fade does not show the character, and reads back what it set");
+    Parts(106, 7000, 128);
+    Check(Alpha[7000] == 128, "the button's alpha is the script's");
+    Say("\x82\xa4"); Draw(5002, "\x82\xa4");
+    Check(Alpha[5002] == 0, "a character drawn while hidden never shows");
+    Frames(3); AliceDraw::Drain();
+    Check(Logged("ev=g m=2 hid=1 g=5002:0:1:156:560:28:30"), "and is reported as hidden");
+
+    // the page ends
+    Logs.clear();
+    Parts(0, 5001); AliceDraw::Drain();
+    Check(Logged("ev=gone ids=5001") && Released.size() == 1 && AliceDraw::NP == 2, "a released part is gone");
+    Draw(5002, "Save");
+    Check(Alpha[5002] == 255 && AliceDraw::NP == 1, "a part the game reuses for other text is the game's again");
+
+    // the user shows the game's text
+    InterlockedExchange(&AliceDraw::Hide, 0);
+    Frames(2);
+    Check(Alpha[5000] == 200, "shown again: the alpha the script asked for");
+
+    // MeguLit goes away while hiding
+    InterlockedExchange(&AliceDraw::Hide, 1);
+    Frames(2);
+    Check(Alpha[5000] == 0, "hidden again");
+    InterlockedExchange(&AliceDraw::On, 0);
+    Frames(1); AliceDraw::Drain();
+    Check(Alpha[5000] == 200 && AliceDraw::NP == 0 && Logged("ev=reset"), "switched off: every part has its alpha back and nothing is kept");
+  }
+  printf("%d checks, %d failures\n", Checks, Failures);
+  return Failures;
+}

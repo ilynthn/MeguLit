@@ -86,6 +86,7 @@ bool safeattach(ENGINE *m, const char *enginename)
 #include "FvpDraw.h" /* pinned raw append input, diagnostics only */
 #include "NScripterText.h" /* NScripter text routine: the dialogue stream and its source no-draw, opt-in (draw.nscripterText) */
 #include "NitroDraw.h" /* Nitroplus system.dll glyph routine: run records and the dialogue left undrawn, opt-in (draw.roles / draw.sourceHide) */
+#include "AliceDraw.h" /* AliceSoft System4 library calls: the message window's characters placed and kept unseen, opt-in (draw.aliceText) */
 bool checkengine()
 {
     DrawSites::Arm();
@@ -96,6 +97,7 @@ bool checkengine()
     MinoriInput::Arm();
     NScripterText::Arm();
     NitroDraw::Arm();
+    AliceDraw::Arm();
 
     auto engines = check_engines();
     std::vector<const char *> infomations = {
