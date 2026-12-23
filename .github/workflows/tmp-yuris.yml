@@ -31,4 +31,4 @@ jobs:
         if: always()
         run: |
           $env:MEGULIT_ROSLYN_CSC = ./native/Build-HookBridge.ps1 -CompilerPathOnly
-          node --test validation/yuris-stream-choice.test.cjs validation/cs2-uncalibrated.test.cjs
+          node --test validation/yuris-stream-choice.test.cjs validation/cs2-uncalibrated.test.cjs validation/dialogue-area-fit.test.cjs validation/message-window.test.cjs validation/script-layout.test.cjs
