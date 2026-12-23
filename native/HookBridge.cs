@@ -3133,7 +3133,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
     if(s!=null && s.Length<=420 && s.StartsWith("ToMe_DRAWRUN engine=spikechunsoft ",StringComparison.Ordinal))
       return new{type="hookEngineDraw",engine="spikechunsoft",line=s};
     // draw.engineBody (core/engine-body.cjs): the hidden dialogue's characters, readings and page end; the observation rows (run=) stay diagnostics
-    {var body=Regex.Match(s??"","^ToMe_DRAWRUN engine=(bgi|majiro|reallive) (?:(?:body|typing|ruby|cleared)=[0-9]|ready$)");
+    {var body=Regex.Match(s??"","^ToMe_DRAWRUN engine=(bgi|majiro|reallive|softpal) (?:(?:body|typing|ruby|cleared)=[0-9]|ready$)");
      if(body.Success)return s.Length<=1000?new{type="hookEngineDraw",engine=body.Groups[1].Value,line=s}:null;}
     // engine-draw SiglusEngine (native/megulithook/SiglusDraw.h): runs, clears, screen origins and choice items go to the kernel as they are
     // (core/siglus-draw.cjs); the hook's own on / off notes stay diagnostics
@@ -3196,7 +3196,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
   if(Convert.ToString(siglusRun["type"])!="hookEngineDraw"||Convert.ToString(siglusRun["engine"])!="siglus"||Convert.ToString(siglusRun["line"])!="ToMe_DRAWRUN engine=siglus clear id=16b77234"||
      EngineInfo("ToMe_DRAWRUN engine=siglus on: push e54a00")!=null||EngineInfo("ToMe_DRAWRUN engine=siglus off: no bracket check")!=null||EngineInfo("ToMe_DRAWRUN engine=siglus sel gone id=1")==null||EngineInfo("ToMe_DRAWRUN engine=siglus origin gone id=1")==null||EngineInfo("ToMe_DRAWRUN engine=siglus origin id=1 ox=2 oy=3")==null||
      EngineInfo("ToMe_DRAWRUN engine=siglus run=1 role=line "+new string('a',1000))!=null)return false;
-  foreach(string engine in new[]{"bgi","majiro","reallive"}){
+  foreach(string engine in new[]{"bgi","majiro","reallive","softpal"}){
    string row="ToMe_DRAWRUN engine="+engine+" body=3 at=0 canvas=1280,720 size=27 color=ffffffff pen=238,520,25;263,520,25 text=ドア";
    var run=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo(row)));
    if(Convert.ToString(run["type"])!="hookEngineDraw"||Convert.ToString(run["engine"])!=engine||Convert.ToString(run["line"])!=row||

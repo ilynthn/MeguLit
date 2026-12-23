@@ -2,6 +2,7 @@
 #include "ToMeTextPos.h"
 #include "PalTextBounds.h"
 #include "PalMessage.h"
+#include "PalBody.h"
 // MeguLit (issues 120/121): where Pal draws its text, for MeguLit's position following (E422). Every Pal.dll export is
 // cdecl. The layout routine locks a text sprite (PalSpriteLock(sprite,&w,&h) returns its pixels), draws the text one
 // glyph per PalFontDrawText(buffer,glyph,x,y,w,h,...) call in sprite pixels, with the size from PalFontGetFontSize(),
@@ -22,6 +23,7 @@ namespace PalPos
   static uintptr_t Sprite = 0;
   static std::vector<Glyph> Glyphs;
   static std::unordered_map<uintptr_t, std::pair<long, long>> Placed;
+  static PalBody::Page Body; // under Lock
   static long CallFontSize(FARPROC fn)
   {
     __try
@@ -71,6 +73,7 @@ namespace PalPos
     AcquireSRWLockExclusive(&Lock);
     Sprite = s->stack[1];
     Glyphs.clear();
+    Body.locked(GetTickCount64());
     ReleaseSRWLockExclusive(&Lock);
   }
   static void Placing(hook_context *s, HookParam *, TextBuffer *, uintptr_t *)
@@ -84,6 +87,8 @@ namespace PalPos
     if (Placed.size() > 4096)
       Placed.clear();
     Placed[s->stack[1]] = {(long)x, (long)y};
+    if (long w = 0, h = 0; Body.waiting && PalMessage::Canvas(&w, &h))
+      Body.placed(s->stack[1], (long)x, (long)y, w, h);
     ReleaseSRWLockExclusive(&Lock);
   }
   static void Drawn(hook_context *s, HookParam *, TextBuffer *buffer, uintptr_t *)
@@ -96,8 +101,12 @@ namespace PalPos
     AcquireSRWLockExclusive(&Lock);
     if (Sprite && Glyphs.size() < 2000 && x > -20000 && x < 20000 && y > -20000 && y < 20000)
       Glyphs.push_back({x, y, size > 0 && size < 400 ? size : 0, glyph});
+    /* MeguLit 2026-12-23 (PalBody.h): the dialogue of a game nobody calibrated keeps its layout and is drawn blank */
+    bool blank = Sprite && Body.glyph(x, y, size > 0 && size < 400 ? size : 0, WideStringToString(glyph, CP_UTF8));
     ReleaseSRWLockExclusive(&Lock);
     buffer->from(text);
+    if (blank)
+      s->stack[2] = (uintptr_t)((unsigned char)text[0] < 0x80 ? " " : "\x81\x40");
   }
   static void Unlocked(hook_context *s, HookParam *, TextBuffer *, uintptr_t *)
   {
@@ -108,9 +117,13 @@ namespace PalPos
     {
       glyphs.swap(Glyphs);
       auto at = Placed.find(Sprite);
-      if (at != Placed.end())
+      const bool known = at != Placed.end();
+      if (known)
         px = at->second.first, py = at->second.second;
       Sprite = 0;
+      long w = 0, h = 0;
+      if (PalMessage::Canvas(&w, &h))
+        Body.unlocked(s->stack[1], known, px, py, w, h);
     }
     ReleaseSRWLockExclusive(&Lock);
     if (glyphs.empty())
@@ -141,6 +154,33 @@ namespace PalPos
         PalMessage::Placed(px + g.x, py + g.y, g.size ? g.size : largest);
         break;
       }
+  }
+  static DWORD WINAPI WatchBody(void *)
+  {
+    for (;; Sleep(250))
+    {
+      bool on = EngineBody::Control();
+      AcquireSRWLockExclusive(&Lock);
+      Body.enable(on);
+      ReleaseSRWLockExclusive(&Lock);
+    }
+  }
+  static bool BodyLine()
+  {
+    AcquireSRWLockExclusive(&Lock);
+    bool ours = Body.line(GetTickCount64());
+    ReleaseSRWLockExclusive(&Lock);
+    return ours;
+  }
+  static bool BodyReady()
+  {
+    long w = 0, h = 0;
+    if (!PalMessage::Ready || !PalMessage::Canvas(&w, &h))
+      return false;
+    if (HANDLE watch = CreateThread(nullptr, 0, WatchBody, nullptr, 0, nullptr))
+      CloseHandle(watch);
+    Msg::Log("ToMe_DRAWRUN engine=softpal ready");
+    return true;
   }
   static void Observe(const char *function, void (*fn)(hook_context *, HookParam *, TextBuffer *, uintptr_t *))
   {
@@ -245,6 +285,7 @@ namespace
 {
   /* The embed wait may overlap another thread; a single owned snapshot also rejects stale/nested answers */
   static __declspec(thread) PalTextBounds::Snapshot Pending = {};
+  static __declspec(thread) bool KeepText = false;
   static bool CaptureText(const char *text)
   {
     __try
@@ -281,9 +322,13 @@ namespace
     /* MeguLit 2026-12-08 (PalMessage.h): the host has the text; the speaker's name row is handed to the routine as blanks while
        the line is hidden (off unless draw.softpalMessage is on and the build is recognised) */
     PalMessage::Row(s);
+    /* PalBody.h: the glyphs are drawn blank and the text stays as the game wrote it */
+    KeepText = PalMessage::IsLine(s) && PalPos::BodyLine();
   }
   void after(hook_context *s, TextBuffer buffer, HookParam *)
   {
+    if (KeepText)
+      return;
     std::string newData = buffer.strA();
     auto text = (LPSTR)s->stack[2]; // text in arg2
     /* An unknown allocation cannot safely grow, so a longer translation leaves the original span intact */
@@ -331,6 +376,8 @@ static bool InsertNewPal1Hook()
   bool hooked = NewHook(hp, "Pal");
   if (hooked)
     PalMessage::Arm(addr);
+  if (hooked)
+    PalPos::BodyReady();
   return hooked;
 }
 // Eguni 2016/11/06

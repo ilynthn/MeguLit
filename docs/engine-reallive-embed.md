@@ -65,10 +65,23 @@ call copy; add esp,8; push ebx; push ebp; push esi; lea eax,[esp+18h]; push edi;
 - 回想开关 `draw.realliveBacklog` 独立于正文、名字，默认关闭。隐藏原文时才发送 `realliveLogHide=1`。匹配回想色和阴影的整页重画才按回想逐行显示，保留折行缩进和独立注音。翻页删除多余旧行，退出清空回想。恢复页只继续隐藏与当前已隐藏正文相符的字，读档得到的新正文仍走逐字打字
 - 启用上述通道后，桥接自动选流只认当前逐字打字的返回地址，手选不受影响。未识别的选项仍由游戏绘制
 
+## 没校准过的游戏
+
+没有种子、没人校准过的 RealLive 游戏走引擎层的 `uncalibrated` 块（`core/profiles/engines/reallive.cjs`），不需要 `draw.engineTable`。有种子或本机校准过的游戏不走这一层，行为不变
+
+- 控制文件多 `body=1`（`draw.engineBody`，只在 `srcHide` 含正文位时发），画字例程照原来的笔位排版，正文和名字画成空白
+- 位置从引擎自己的消息窗对象读：`native/megulithook/RealliveBodySig.h` 按结构认出窗口坐标、笔位、名字面和边距的字段，`RealliveBody.h` 每个字读一次。两个样本的字段偏移不同（笔位 `3584h` / `3580h`，边距 0/−1 与 −6/−6），所以字段从代码里取，不写死
+- 整句画完或停在等点击处报一条完整记录；打字过程中报 `typing`，只让已画出的字占住位置，不当台词读；注音先于正文报 `ruby`；换页、窗口收起、进回想和菜单报 `cleared`。格式见 `native/megulithook/EngineBodyRows.h`，阅读层入口是 `core/engine-body.cjs`
+- 窗口对象认出来以后报一次 `ready`。画字例程认得出、窗口对象认不出时日志写 `body off: <原因>`，什么都不藏，由「先看见再藏」或用户手动开的悬浮框接手
+- 名字按全局名字开关决定藏不藏；没有名字时引擎把名字面释放，按这个撤名字
+
+AVG32（RealLive 之前的引擎）的画字路径不同，这一层认不出，保持原样。
+
 ## 测试
 
 - `node --test validation/reallive-source-hide.test.cjs`：两个版本的签名、调用方种类和角色（只有 type、name 有角色）、差一点的不认、原生头文件和夹具同步、引擎层的键、探测期间下发 / 撤掉 `srcHide`、回报的流键和上游一致、`Reallive.cpp` 的钩子参数和上游一样。
 - `native\megulithook\selftest\run-reallive.cmd`（x86，无游戏）：同一份窗口上的 C++ 签名、隐藏闸门（每个掩码；`srcHide=3` 时整页重画和它的名字不变；`#role` 覆盖）、回报（流键、一次、换流再报）、控制文件。
+- `node --test validation/reallive-uncalibrated.test.cjs`：未校准层的控制文件、两个版本的窗口字段、记录走到阅读层的位置和注音、有种子的游戏不变。`run-reallive.cmd` 里的 BodyTest 断言原生一侧的记录。
 - 新版本先跑 `node tools/engine-sigs/reallive-draw.cjs <exe>`；对得上再 `node tools/engine-sigs/reallive-draw-fixture.cjs add <名字> <exe>` 和 `… header`。
 
 ## 没做 / 未验证
@@ -76,5 +89,6 @@ call copy; add esp,8; push ebx; push ebp; push esi; lea eax,[esp+18h]; push edi;
 - 完整 MeguLit 下的实机（阅读层画正文、名牌、`SRCHIDE` 回报后流变成隐藏专用、快进、读档、回想）：未验证。
 - 每句的台词流是不是同一条（`esp` 不变）：实机那一轮打字流的键一直是 `415b00:9a595:19fd80`；换流时回报会再点名新流，没实测。
 - 两版已验证窗口模式游戏底帧和阅读层 DOM 回放。完整桌面实时合成、全屏及其他发行版本未验证。
+- 未校准层只有夹具和原生自测，未实机。
 - 选项：RealLive 的选项窗还没认出来，不隐藏。
 - rlBabel 版本（`InsertRlBabelHook`）不走这条路。

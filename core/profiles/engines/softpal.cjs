@@ -1,3 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-module.exports={engine:'softpal',settings:{source:{scriptSemantics:true}}};
+/* 2026-12-23: a Softpal game without a diff and without a calibration. The script's message function says which call of the text routine
+   is the dialogue and which the name (native/megulithook/PalMessageSig.h); the dialogue keeps the game's layout, its glyphs are drawn
+   blank and each one's place is the text sprite's own (PalBody.h, core/engine-body.cjs). The name follows the user's name switch. */
+const uncalibrated={
+ draw:{sourceHide:1,engineBody:true,softpalMessage:true,placedRubyFit:true},
+ hide:{preflight:false,drawsHidden:true,glyphTrial:false,awayWithoutLine:true},
+ page:{engineRows:true,reportClear:true,rowContinues:true,engineRowsFit:true,pageVerdict:true},
+ source:{labelRecheck:true,joinWraps:true}
+};
+module.exports={engine:'softpal',bodyStream:'Pal:1',settings:{source:{scriptSemantics:true}},uncalibrated};

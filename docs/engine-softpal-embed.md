@@ -35,9 +35,18 @@
 
 名字的位置：文字例程画名字时，对应的文字精灵事务（锁住 → 逐字 → 解锁）结束时取第一个字的位置（精灵位置加字在精灵里的位置）和字号。画布大小向 `PAL.dll` 自己问：导出函数 `GetMinWindowSize` 返回设计分辨率的四分之一。
 
+## 没校准过的游戏
+
+没有种子、没人校准过的 Softpal 游戏走引擎层的 `uncalibrated` 块（`core/profiles/engines/softpal.cjs`）。有种子的游戏仍按下面「开关」一节，行为不变
+
+- 不再把正文写回成空白。引擎照原文排版、换行、跑注音，只在调用 `PalFontDrawText` 画每个字时把字换成空白，所以换行和每个字的位置就是引擎自己的
+- `native/megulithook/PalBody.h` 按文字精灵逐字记位置：精灵在画面上的位置加字在精灵里的位置。整句画完报一条 `body` 记录，注音先报 `ruby`，精灵被下一句占用或不再显示时报 `cleared`。引擎没给颜色，记录写 `color=-`，阅读层用游戏字体样式里的默认颜色
+- 认得出消息处理函数才动手，认出后报一次 `ready`；认不出时钩子只读，什么都不藏
+- 名字沿用下面的通道，由全局名字开关决定
+
 ## 开关
 
-- `draw.softpalMessage`（内核和 Softpal 引擎层都默认 `false`）。还没在完整 MeguLit 下实机过，所以不在引擎层打开；要试的游戏在它自己的差分里加 `"draw":{"softpalMessage":true}`。钩子只在认出函数表的版本上动手；关着时什么都不改（`selftest/palmessage-off.cpp`）。名字只听用户开关「名字牌也换成 MeguLit 的字」（`core/name-plate.cjs`）：控制文件里没有 `#names` 这一行时，钩子整个不动，名字原样交给游戏画，也不上报。
+- `draw.softpalMessage`（内核默认 `false`；引擎层只在没校准过的游戏上打开）。还没在完整 MeguLit 下实机过，有差分的游戏不受影响；要试的游戏在它自己的差分里加 `"draw":{"softpalMessage":true}`。钩子只在认出函数表的版本上动手；关着时什么都不改（`selftest/palmessage-off.cpp`）。名字只听用户开关「名字牌也换成 MeguLit 的字」（`core/name-plate.cjs`）：控制文件里没有 `#names` 这一行时，钩子整个不动，名字原样交给游戏画，也不上报。
 - 内核把它写进游戏进程的控制文件（`%TEMP%\MeguLit\draw\<pid>.txt` 第一行 `#cfg … softpalMessage=1`，用户开关开着时后面的 `#` 行里多一行 `#names`），钩子每秒读一次，两样都有才动手。
 - 只有正文流正被宿主隐藏时名字才留白。带引擎标记的名字（`<…>`、`%X`、`\n`）不动。
 - 钩子上报 `ToMe_ENGINE_TEXT engine=softpal ev=text role=name id=1 x= y= size= canvas=<宽>x<高> hidden=0|1 text=<名字>`，下一句正文之前没有画名字就报 `ev=gone id=1`。`core/engine-text-rows.cjs` 把 `hidden=1` 的行交给阅读层画在原位（和 CMVS 同一个模块，走字形层名字已经在用的通道）。
@@ -48,6 +57,7 @@
 
 ## 没做的
 
+- 未校准层只有原生自测和回放，缺样本，未实机。
 - 选项、回想页、系统页面上的原文。
 - 其他 Softpal 版本（文字例程形状不同的旧 Pal、新 Pal 2）。
 - 名字精灵第一次显示时，如果 `PalSpriteSetPos` 还没有调用过，上报的位置是精灵内坐标；下一次画名字就对了。未实机确认是否出现。
