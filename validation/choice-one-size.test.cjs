@@ -61,6 +61,8 @@ async function reader(browser,{extra,choices},fit=true){
   b.galStatus?.({bound:true,interfaceMode:'translation',dialogVisible:true,hookActive:true});
   b.applyGalPreferences({furigana:true,typewriterSpeed:0},{persist:false});
   b.textPlaceMode({on:true,game:'1'});b.textPlaceExtra(extra);send({hookChoices:choices});
+  /* the page draws them when it gets to it (a busy machine: later than any fixed wait), then the readings settle */
+  while(document.querySelectorAll('#megulit-place-extras .megulit-place-choice').length<choices.items.length)await new Promise(r=>setTimeout(r,50));
   await new Promise(r=>setTimeout(r,1500));
   const box=r=>[r.left,r.top,r.right,r.bottom].map(v=>Math.round(v*10)/10);
   const options=[...document.querySelectorAll('#megulit-place-extras .megulit-place-choice')].map(g=>{const spans=[...g.querySelectorAll('span')];return {text:g.textContent,sizes:[...new Set(spans.map(s=>parseFloat(s.style.fontSize)))],top:Math.min(...spans.map(s=>s.getBoundingClientRect().top)),bottom:Math.max(...spans.map(s=>s.getBoundingClientRect().bottom))};});
