@@ -336,7 +336,7 @@ public static partial class HookBridge {
  static void GpuReport(string s){
   /* page model (GlyphQuads.h): the whole page, every line with its places; core/overlay-placement.cjs page() */
   if(s.StartsWith("ToMe_PAGE ",StringComparison.Ordinal)){if(!GpuPageOn&&s.IndexOf('\t')>0){GpuPageOn=true;Diagnostic("gpu page model on");}Emit(new{type="hookGpuPage",line=s});{string head=System.Text.RegularExpressions.Regex.Replace(s.Substring(0,Math.Min(s.Length,170)),@" t=\d+","");/* the send tick changes with every message: not part of what is worth a log line */if(GpuPageLog!=head){GpuPageLog=head;Diagnostic("gpu page "+GpuPageLog.Replace("	"," | "));}}return;}
-  if(s.StartsWith("ToMe_CHARS ",StringComparison.Ordinal)){Emit(new{type="hookChars",line=s});Diagnostic("gpu chars "+(s.Length>90?s.Substring(0,90):s));return;}
+  if(s.StartsWith("ToMe_CHARS ",StringComparison.Ordinal)){GpuCanaryActed();Emit(new{type="hookChars",line=s});Diagnostic("gpu chars "+(s.Length>90?s.Substring(0,90):s));return;}
   // glyph trace (GlyphTrace.h): where the GetGlyphOutline glyphs of the line were drawn; core/gpu-glyph-pos.cjs reads it
   if(s.StartsWith("ToMe_GLYPHPOS ",StringComparison.Ordinal)){Emit(new{type="hookGlyphPos",line=s});return;}
   // glyph trace colour (GlyphTrace.h LineColor): what the line's glyphs are painted with, texel tint times vertex colour
@@ -349,7 +349,7 @@ public static partial class HookBridge {
    string kind=draw.Groups[1].Value,text=draw.Groups[3].Value;
    lock(Gate){
     if(!GpuSact2Ready||!GpuSact2SourceHook||!ReplacementEnabled||SkipHeld||GpuRendererDisconnected)return;
-    Diagnostic("SACT2 draw hit "+kind+" glyphs="+count+" selected="+Selected);
+    GpuCanaryActed();Diagnostic("SACT2 draw hit "+kind+" glyphs="+count+" selected="+Selected);
     Emit(new{type="hookSact2Paint",kind=kind,text=text});
    }
    return;
@@ -370,12 +370,12 @@ public static partial class HookBridge {
    SyncGpuRenderers();
    return;
   }
-  var blanks=System.Text.RegularExpressions.Regex.Match(s,@"^blanks gh=([0-9.]+) rt=(\d+)x(\d+)");if(blanks.Success){GpuCalibrationSave(blanks.Groups[1].Value+" "+blanks.Groups[2].Value+" "+blanks.Groups[3].Value+" b");return;}
+  var blanks=System.Text.RegularExpressions.Regex.Match(s,@"^blanks gh=([0-9.]+) rt=(\d+)x(\d+)");if(blanks.Success){GpuCanaryActed();GpuCalibrationSave(blanks.Groups[1].Value+" "+blanks.Groups[2].Value+" "+blanks.Groups[3].Value+" b");return;}
   var ready=System.Text.RegularExpressions.Regex.Match(s,@"^ready version=(\d{1,4}) apis=([a-z0-9,]{1,64})");if(ready.Success){lock(GpuGate){GpuLoaded=GpuCanaryOff()=="";GpuApis=ready.Groups[2].Value;}Emit(new{type="hookGpuHide",state="ready",version=Int32.Parse(ready.Groups[1].Value),apis=ready.Groups[2].Value});return;}
   var learn=System.Text.RegularExpressions.Regex.Match(s,@"^learn seq=(\d+) area=(-?\d+),(-?\d+),(\d+),(\d+) atlas=(\d+)x(\d+) glyphs=(\d+) chars=(\d+)");
-  if(learn.Success){var cal=System.Text.RegularExpressions.Regex.Match(s,@" gh=([0-9.]+) rt=(\d+)x(\d+)");if(cal.Success)GpuCalibrationSave(cal.Groups[1].Value+" "+cal.Groups[2].Value+" "+cal.Groups[3].Value);Emit(new{type="hookGpuHide",state="learn",line=Int32.Parse(learn.Groups[1].Value),area=new[]{Int32.Parse(learn.Groups[2].Value),Int32.Parse(learn.Groups[3].Value),Int32.Parse(learn.Groups[4].Value),Int32.Parse(learn.Groups[5].Value)},glyphs=Int32.Parse(learn.Groups[8].Value),chars=Int32.Parse(learn.Groups[9].Value)});return;}
+  if(learn.Success){GpuCanaryActed();var cal=System.Text.RegularExpressions.Regex.Match(s,@" gh=([0-9.]+) rt=(\d+)x(\d+)");if(cal.Success)GpuCalibrationSave(cal.Groups[1].Value+" "+cal.Groups[2].Value+" "+cal.Groups[3].Value);Emit(new{type="hookGpuHide",state="learn",line=Int32.Parse(learn.Groups[1].Value),area=new[]{Int32.Parse(learn.Groups[2].Value),Int32.Parse(learn.Groups[3].Value),Int32.Parse(learn.Groups[4].Value),Int32.Parse(learn.Groups[5].Value)},glyphs=Int32.Parse(learn.Groups[8].Value),chars=Int32.Parse(learn.Groups[9].Value)});return;}
   var hit=System.Text.RegularExpressions.Regex.Match(s,@"^hit seq=(\d+) quads=(\d+) chars=(\d+)");
-  if(hit.Success){int seq=Int32.Parse(hit.Groups[1].Value),quads=Int32.Parse(hit.Groups[2].Value),chars=Int32.Parse(hit.Groups[3].Value);string stream;lock(GpuGate){stream=GpuStream;}
+  if(hit.Success){GpuCanaryActed();int seq=Int32.Parse(hit.Groups[1].Value),quads=Int32.Parse(hit.Groups[2].Value),chars=Int32.Parse(hit.Groups[3].Value);string stream;lock(GpuGate){stream=GpuStream;}
    bool fresh=false;lock(Gate){Candidate c;if(Selected!=""&&Selected==stream&&Candidates.TryGetValue(Selected,out c)&&c.gdiProbe&&!c.embed)fresh=true;}
    if(fresh){GdiHideHit("gpu "+s.Substring(4));Status("通用绘制层隐藏已生效：游戏原文由 MeguLit 接管显示");}
    Emit(new{type="hookGpuHide",state="hit",line=seq,quads=quads,chars=chars});var h=GpuHit;if(h!=null)try{h(stream,seq,quads,chars);}catch{}return;}
@@ -408,6 +408,26 @@ public static partial class HookBridge {
       another build, or one written before the stamp existed, is tried once more; a crash in play under this build turns
       the layer off again with this build's stamp. GpuCanaryRetryOtherBuild = false keeps every off record. */
  const bool GpuCanaryRetryOtherBuild=true;
+ /* 2026-12-24 a game that ends in an exception of its own on its first start (Wolf RPG, DxLib on a PC without a graphics driver: also
+    without MeguLit) lost the layer for good. A crash is charged to the layer only when it had done something in that run ("acted": it
+    reported glyphs it found, learnt or hid). Two crashes in a row before it did anything leave it out of the next start, to see. A start
+    without it then answers: the game crashes again = not the layer's doing, the record is dropped; the game is played and closed = the
+    layer is tried once more, and a second charge keeps it out until another build. */
+ const int GpuCanaryEarlyLimit=2,GpuCanaryPlayedMs=60000;static readonly object GpuCanaryGate=new object();static bool GpuActed;
+ static void GpuCanaryActedFile(string f){if(f=="")return;lock(GpuCanaryGate){var d=GpuCanaryRead(f);object v;if(!(d.TryGetValue("armed",out v)&&Convert.ToBoolean(v)))return;d["acted"]=true;GpuCanaryWrite(f,d);}}
+ static void GpuCanaryActed(){if(GpuActed)return;GpuActed=true;GpuCanaryActedFile(GpuCanaryFile());}
+ /* a crash in play while the layer was loaded; true = it is off from now on */
+ static bool GpuCanaryCharge(System.Collections.Generic.Dictionary<string,object> d,string why){object v;bool acted=d.TryGetValue("acted",out v)&&Convert.ToBoolean(v);
+  int early=acted?0:(d.TryGetValue("early",out v)?Convert.ToInt32(v):0)+1;d["early"]=early;
+  if(!acted&&early<(d.ContainsKey("again")?1:GpuCanaryEarlyLimit)){Diagnostic("gpu hide canary: "+why+"; the layer had not done anything yet, it stays on");return false;}
+  if(!acted)why+="; "+early+" times in a row before the layer did anything, leaving it out to see";
+  d["off"]=true;d["bridge"]=BridgeBuild();d["reason"]=why;Diagnostic("gpu hide canary: "+why+"; layer 4 is off for this game");return true;}
+ /* a run without the layer has ended */
+ static void GpuCanaryWithoutFile(string f,uint code,double ranMs,CrashWitnessInfo w=null){if(f=="")return;lock(GpuCanaryGate){var d=GpuCanaryRead(f);object v;if(!(d.TryGetValue("off",out v)&&Convert.ToBoolean(v)))return;
+  bool crash=GpuCanaryCrash(code)&&!(w!=null&&w.Closing);if(!crash&&(ranMs<GpuCanaryPlayedMs||d.ContainsKey("again")))return;
+  string old=d.ContainsKey("reason")?Convert.ToString(d["reason"]):"";foreach(var k in new[]{"off","reason","bridge","early","acted"})d.Remove(k);
+  if(crash)d.Remove("again");else d["again"]=old;d["exit"]=(long)code;GpuCanaryWrite(f,d);
+  Diagnostic(crash?"gpu hide canary: the game also ended with 0x"+code.ToString("X8")+" without layer 4; the layer is back":"gpu hide canary: a normal run without layer 4; the next start tries it once more ("+old+")");}}
  static string GpuCanaryOffReason(System.Collections.Generic.Dictionary<string,object> d,string build){object v;if(!(d.TryGetValue("off",out v)&&Convert.ToBoolean(v)))return "";
   object x;if(d.TryGetValue("exit",out x)){try{if(!GpuCanaryCrash((uint)Convert.ToInt64(x)))return "";}catch{}}
   if(GpuCanaryRetryOtherBuild&&!LearnedHere(d,build))return "";
@@ -415,23 +435,24 @@ public static partial class HookBridge {
  static string GpuCanaryOffFile(string f){return GpuCanaryOffReason(GpuCanaryRead(f),BridgeBuild());}
  // Arms the file for a run (false = the layer is off for this game). Pure file logic, self-tested.
  static bool GpuCanaryArmFile(string f,long pid){if(f=="")return true;var d=GpuCanaryRead(f);object v;if(GpuCanaryOffReason(d,BridgeBuild())!="")return false;if(pid>4&&d.TryGetValue("vanish",out v)&&Convert.ToInt32(v)>=QuickVanishLimit){Diagnostic("gpu hide canary: safe mode (the game vanished right after start "+v+" times); layer 4 stays out");return false;}
-  if(d.TryGetValue("off",out v)&&Convert.ToBoolean(v)){string old=d.ContainsKey("reason")?Convert.ToString(d["reason"]):"off";d.Remove("off");d.Remove("reason");d["retried"]=old;
+  if(d.TryGetValue("off",out v)&&Convert.ToBoolean(v)){string old=d.ContainsKey("reason")?Convert.ToString(d["reason"]):"off";foreach(var k in new[]{"off","reason","early","again"})d.Remove(k);d["retried"]=old;
    Diagnostic("gpu hide canary: the record that turned layer 4 off is not this build's ("+old+"); trying the layer once more");}
   if(d.TryGetValue("armed",out v)&&Convert.ToBoolean(v)){/* #483 (2026-11-20, a Steam game started through Steam or picked up by its window: the bridge never sees its exit code, so a crash in play never reached the canary and the game kept crashing ~30 s in). The previous run's crash witness report decides: an unhandled exception in play turns the layer off as an exit code would; no report or the close flow keeps it on. */
-   string why=GpuCanaryUnseenCrash(d);if(why!=""){d["armed"]=false;d["off"]=true;d["bridge"]=BridgeBuild();d["reason"]=why;GpuCanaryWrite(f,d);Diagnostic("gpu hide canary: "+why+"; layer 4 is off for this game from now on");return false;}
-   Diagnostic("gpu hide canary: the previous run was not seen to its end (bridge stopped first); no crash report for it, keeping the layer on");}
-  d["armed"]=true;d["pid"]=pid;d["at"]=DateTime.UtcNow.ToString("o");GpuCanaryWrite(f,d);return true;}
+   string why=GpuCanaryUnseenCrash(d);if(why!=""){d["armed"]=false;if(GpuCanaryCharge(d,why)){GpuCanaryWrite(f,d);return false;}}
+   else Diagnostic("gpu hide canary: the previous run was not seen to its end (bridge stopped first); no crash report for it, keeping the layer on");}
+  d["armed"]=true;d.Remove("acted");d["pid"]=pid;d["at"]=DateTime.UtcNow.ToString("o");GpuCanaryWrite(f,d);return true;}
  /* the crash witness report of the previous armed run (pid in the record), read without moving it */
  static string GpuCanaryUnseenCrash(System.Collections.Generic.Dictionary<string,object> d){try{object pv;if(!d.TryGetValue("pid",out pv))return "";long pid=Convert.ToInt64(pv);if(pid<=4)return "";
   string dir=Path.Combine(Path.GetTempPath(),"MeguLit-crash");if(!Directory.Exists(dir))return "";string[] found=Directory.GetFiles(dir,"*-"+pid+".txt");if(found.Length==0)return "";
   var w=CrashWitnessRead(File.ReadAllLines(found[0]));if(w.Closing||w.At.IndexOf("UNHANDLED",StringComparison.Ordinal)<0)return "";
   return "the previous run (pid "+pid+", exit not seen) ended in an unhandled exception in play while layer 4 was loaded; witness: "+w.At;}catch{return "";}}
  // The game ended with this exit code: an exception code in play turns the layer off for the game, anything else clears the arm.
- static void GpuCanaryExitFile(string f,uint code,CrashWitnessInfo w=null){if(f=="")return;var e=GpuCanaryRead(f);e["armed"]=false;e["exit"]=(long)code;
+ static void GpuCanaryExitFile(string f,uint code,CrashWitnessInfo w=null){if(f=="")return;lock(GpuCanaryGate){var e=GpuCanaryRead(f);e["armed"]=false;e["exit"]=(long)code;
   string at=w!=null&&w.At!=""?"; witness: "+w.At:"";
   if(GpuCanaryCrash(code)&&w!=null&&w.Closing){e["closing"]="exception 0x"+code.ToString("X8")+" in the close flow ("+w.State+")";Diagnostic("gpu hide canary: game exited with exception 0x"+code.ToString("X8")+" in its close flow ("+w.State+at+"); not a crash in play, layer 4 stays on");}
-  else if(GpuCanaryCrash(code)){e["off"]=true;e["bridge"]=BridgeBuild();e.Remove("closing");e["reason"]="game exited with exception 0x"+code.ToString("X8")+" while layer 4 was loaded ("+DateTime.UtcNow.ToString("o")+")"+at;Diagnostic("gpu hide canary: "+e["reason"]+"; layer 4 is off for this game from now on");}
-  GpuCanaryWrite(f,e);}
+  else if(GpuCanaryCrash(code)){e.Remove("closing");GpuCanaryCharge(e,"game exited with exception 0x"+code.ToString("X8")+" while layer 4 was loaded ("+DateTime.UtcNow.ToString("o")+")"+at);}
+  else e.Remove("early");
+  GpuCanaryWrite(f,e);}}
  // native/shared/MeguLitCrashWitness.h (armed by the hook DLL in every game) leaves %TEMP%\MeguLit-crash\<exe>-<pid>.txt
  // and, for an unhandled exception, a .dmp next to it (2026-11-19: 千恋＊万花 ended with 0xC000041D and nothing on the system
  // said where). After a crash exit both move to logs\crash (newest 6 dumps kept) and the fault goes to the diagnostics;
@@ -465,9 +486,10 @@ public static partial class HookBridge {
   return w;}catch(Exception e){Diagnostic("crash witness: "+e.Message);return null;}}}
  // Returns false when the layer must not load into this game.
  static bool GpuCanaryArm(){string f=GpuCanaryFile();if(f=="")return true;
-  if(!GpuCanaryArmFile(f,(long)Pid)){string why=GpuCanaryOffFile(f);Diagnostic("gpu hide off for this game (canary): "+why);Emit(new{type="hookGpuHide",state="off",reason=why});return false;}
-  new Thread(()=>{IntPtr h=OpenProcess(0x00100000|0x1000,false,Pid);if(h==IntPtr.Zero)return;try{WaitForSingleObject(h,0xFFFFFFFF);uint code;if(GetExitCodeProcess(h,out code))GpuCanaryExitFile(f,code,CrashWitnessCollect(Pid,code));}finally{CloseHandle(h);}}){IsBackground=true}.Start();
+  if(!GpuCanaryArmFile(f,(long)Pid)){string why=GpuCanaryOffFile(f);Diagnostic("gpu hide off for this game (canary): "+why);Emit(new{type="hookGpuHide",state="off",reason=why});if(why!=""){var from=DateTime.UtcNow;GpuCanaryWatch((code,w)=>GpuCanaryWithoutFile(f,code,(DateTime.UtcNow-from).TotalMilliseconds,w));}return false;}
+  GpuActed=false;GpuCanaryWatch((code,w)=>GpuCanaryExitFile(f,code,w));
   return true;}
+ static void GpuCanaryWatch(Action<uint,CrashWitnessInfo> ended){new Thread(()=>{IntPtr h=OpenProcess(0x00100000|0x1000,false,Pid);if(h==IntPtr.Zero)return;try{WaitForSingleObject(h,0xFFFFFFFF);uint code;if(GetExitCodeProcess(h,out code))ended(code,CrashWitnessCollect(Pid,code));}finally{CloseHandle(h);}}){IsBackground=true}.Start();}
  /// <summary>HookBridge --self-test: arm, crash, refuse, reset, clean exit, close flow, records of other builds.</summary>
  public static bool GpuCanarySelfTest(){string dir=Path.Combine(Path.GetTempPath(),"megulit-gpu-canary-"+Guid.NewGuid().ToString("N"));string f=Path.Combine(dir,"game.exe-1.json");
   try{if(!GpuCanaryArmFile(f,1)||GpuCanaryOffFile(f)!="")return false;GpuCanaryExitFile(f,0);if(GpuCanaryOffFile(f)!=""||!GpuCanaryArmFile(f,2))return false;
@@ -483,15 +505,26 @@ public static partial class HookBridge {
    var playing=CrashWitnessRead(new[]{"armed x","first-chance 0xC0000005 tid=1 t=+5ms at game.exe+0x30 (write 0x00000000)","UNHANDLED 0xC0000005 tid=1 t=+5ms at game.exe+0x30 (write 0x00000000)"," stack:"," state: visible windows=1"});
    if(playing.Closing||CrashWitnessRead(new[]{"armed x"}).Closing)return false;
    /* a crash in play turns the layer off, stamped with this build */
-   if(!GpuCanaryArmFile(f,3))return false;GpuCanaryExitFile(f,0xC000041Du,playing);if(GpuCanaryOffFile(f).IndexOf("0xC000041D",StringComparison.Ordinal)<0||GpuCanaryArmFile(f,4))return false;
+   if(!GpuCanaryArmFile(f,3))return false;GpuCanaryActedFile(f);GpuCanaryExitFile(f,0xC000041Du,playing);if(GpuCanaryOffFile(f).IndexOf("0xC000041D",StringComparison.Ordinal)<0||GpuCanaryArmFile(f,4))return false;
    if(Convert.ToString(GpuCanaryRead(f)["bridge"])!=BridgeBuild())return false;
-   File.Delete(f);if(!GpuCanaryArmFile(f,3))return false;GpuCanaryExitFile(f,0xC0000005u);if(GpuCanaryOffFile(f).IndexOf("0xC0000005",StringComparison.Ordinal)<0||GpuCanaryArmFile(f,4))return false; /* no witness: a crash code still counts */
+   File.Delete(f);if(!GpuCanaryArmFile(f,3))return false;GpuCanaryActedFile(f);GpuCanaryExitFile(f,0xC0000005u);if(GpuCanaryOffFile(f).IndexOf("0xC0000005",StringComparison.Ordinal)<0||GpuCanaryArmFile(f,4))return false; /* no witness: a crash code still counts */
    /* an off record from another build, or one without the stamp (written before it existed), is tried once more; a crash
       in play under this build turns it off again */
    foreach(var other in new object[]{"0123456789abcdef0123456789abcdef",null}){var d=new System.Collections.Generic.Dictionary<string,object>{{"off",true},{"exit",3221226525L},{"reason","game exited with exception 0xC000041D while layer 4 was loaded"}};if(other!=null)d["bridge"]=other;GpuCanaryWrite(f,d);
     if(GpuCanaryOffFile(f)!=""||!GpuCanaryArmFile(f,5))return false;var after=GpuCanaryRead(f);if(after.ContainsKey("off")||!after.ContainsKey("retried"))return false;
     GpuCanaryExitFile(f,0);if(GpuCanaryOffFile(f)!=""||!GpuCanaryArmFile(f,6))return false; /* a clean run: stays on */
-    GpuCanaryExitFile(f,0xC0000005u,playing);if(GpuCanaryOffFile(f)==""||GpuCanaryArmFile(f,7))return false;}
+    GpuCanaryActedFile(f);GpuCanaryExitFile(f,0xC0000005u,playing);if(GpuCanaryOffFile(f)==""||GpuCanaryArmFile(f,7))return false;}
+   /* the game's own crash on its first start: the layer is there in the second one */
+   File.Delete(f);if(!GpuCanaryArmFile(f,1))return false;GpuCanaryExitFile(f,0xC0000409u,playing);if(GpuCanaryOffFile(f)!=""||!GpuCanaryArmFile(f,2))return false;
+   /* a game that always crashes: left out once, and back when it crashed without the layer as well */
+   GpuCanaryExitFile(f,0xC0000409u,playing);if(GpuCanaryOffFile(f)==""||GpuCanaryArmFile(f,3))return false;
+   GpuCanaryWithoutFile(f,0xC0000409u,2000,playing);if(GpuCanaryOffFile(f)!=""||!GpuCanaryArmFile(f,4))return false;
+   /* two early crashes with a normal run between them are not in a row */
+   GpuCanaryExitFile(f,0);if(!GpuCanaryArmFile(f,5))return false;GpuCanaryExitFile(f,0xC0000409u,playing);if(GpuCanaryOffFile(f)!="")return false;
+   /* charged: off; a short look changes nothing, a normal run brings the layer back once, the second charge stays */
+   if(!GpuCanaryArmFile(f,1))return false;GpuCanaryActedFile(f);GpuCanaryExitFile(f,0xC0000005u,playing);if(GpuCanaryOffFile(f)=="")return false;
+   GpuCanaryWithoutFile(f,0,5000);if(GpuCanaryOffFile(f)=="")return false;GpuCanaryWithoutFile(f,0,600000);if(GpuCanaryOffFile(f)!=""||!GpuCanaryArmFile(f,2))return false;
+   GpuCanaryActedFile(f);GpuCanaryExitFile(f,0xC0000005u,playing);GpuCanaryWithoutFile(f,0,600000);if(GpuCanaryOffFile(f)==""||GpuCanaryArmFile(f,3))return false;
    File.Delete(f);return GpuCanaryArmFile(f,5);}catch{return false;}finally{try{Directory.Delete(dir,true);}catch{}}}
  /* Text marks (docs/text-architecture.md, "Marks"; owner 2026-11-14): the game draws its own line as a row of 「・」 and
     the capture compositor places MeguLit's text on the marks. Off unless {"type":"textMarks","on":true} arrives on stdin
