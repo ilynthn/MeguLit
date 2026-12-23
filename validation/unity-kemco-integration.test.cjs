@@ -85,3 +85,18 @@ test('the component hides and shows the original with the same message as every 
  assert.deepEqual(toHook.filter(t=>t==='enable'||t==='disable'),['enable','disable']);
  path.want('次の行');assert.equal(last(),'HIDE 0','a new line does not hide it again');h.process=null;
 });
+test('a line that comes back from under the game\'s menu is the line the reader has, not a repeat to drop',async t=>{
+ /* レイジングループ（人狼村之谜）: MENU opened and closed on a line left the reader hidden, the same page refused every 100 ms */
+ t.mock.timers.enable({apis:['setTimeout','setInterval']});let clock=1000,seq=0;const out=[];
+ const h=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},m=>out.push(m),()=>{},()=>clock);h.trace=()=>{};h.target={...owner};
+ const p=new UnityTextPath();p.kemco.now=()=>clock;attach({path:'unity',session:p},h);p.drawConfig({kemcoSprites:true});
+ const say=(kind,text='',page=0)=>{clock+=100;p.line(PREFIX+[p.kemco.scope,++seq,page,kind,SHA,owner.pid,owner.started,Buffer.from(text).toString('base64')].join('\t'));};
+ try{
+  const line='『レイジングループ』は\nノベルアドベンチャーゲームでございます';
+  say('full',line,7);assert.equal(h.state.hookSource,line);const at=h.state.hookSequence;
+  for(let i=0;i<20;i++)say('gone');
+  say('full',line,7);assert.equal(p.kemco.current?.accepted,true,'accepted at once');
+  assert.equal(h.state.hookSequence,at,'the same line, not a new one');assert.equal(h.state.hookSource,line);
+  say('gone');say('full','次の台詞でございます。',8);assert.equal(h.state.hookSource,'次の台詞でございます。');assert.ok(h.state.hookSequence>at);
+ }finally{await p.stop();await h.stop();}
+});

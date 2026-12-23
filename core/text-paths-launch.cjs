@@ -135,6 +135,7 @@ function attach(prepared,hook){if(!prepared?.session||!hook)return;const s=prepa
    hook.notify?.({hookSource:'',hookSpeaker:'',hookSourceRuby:[],hookSourceOrigin:'leave',hookSequence:(hook.state.hookSequence||0)+1,receivedText:false,hookMessage:'Unity 原文已清空'});
   };
  }else{
+ let kemcoShown=null;/* the line this session gave and the reader took: its page, text and place in the reader's sequence */
  s.onSource=m=>{if(prepared.path==='web'&&(m?.engine==='rpgm'||m?.engine==='web'))return require('./rpgm-source.cjs').deliver(hook,s,m);const {sameOwner}=require('./unity-kemco-source.cjs');
   if(prepared.path==='rgss'){
    const grantCurrent=()=>!prepared.ownerTestGrant||hook.wanted===true&&hook.ownerTestGrant===prepared.ownerTestGrant&&require('./owner-tests.cjs').allowed(prepared.ownerTestGrant,{exe:prepared.exe,engine:'rgss',capability:'roles'})&&require('./owner-tests.cjs').matches(prepared.ownerTestGrant,{pid:m.pid,birth:s.birth});
@@ -146,8 +147,13 @@ function attach(prepared,hook){if(!prepared?.session||!hook)return;const s=prepa
    if(accepted&&prepared.ownerTestGrant)rgssShown={line:m.line,text:m.text,pid:m.pid,birth:s.birth,sequence:hook.state.hookSequence};return accepted;
   }
   const current=()=>prepared.path==='unity'&&hook.textPath===s&&!hook.disposed&&!hook.stopPending&&!hook.stopError&&sameOwner(hook.target,m?.unityOwner);
-  if(!current())return false;const before=hook.state?.hookSequence||0;hook.source(m,'KEMCO Message');
-  return current()&&Number.isSafeInteger(hook.state?.hookSequence)&&hook.state.hookSequence>before&&hook.state.hookSourceOrigin==='unity-kemco'&&hook.state.hookSource===m.text;
+  if(!current())return false;const before=hook.state?.hookSequence||0;
+  /* the page comes back from under the game's menu or log with the line the reader still has: that is the same line, not a new one
+     (sent again it was dropped as a repeat every 100 ms and never accepted) */
+  if(kemcoShown&&kemcoShown.page===m.kemcoPage&&kemcoShown.text===m.text&&kemcoShown.sequence===before&&hook.state?.hookSourceOrigin==='unity-kemco'&&hook.state.hookSource===m.text)return true;
+  hook.source(m,'KEMCO Message');
+  const accepted=current()&&Number.isSafeInteger(hook.state?.hookSequence)&&hook.state.hookSequence>before&&hook.state.hookSourceOrigin==='unity-kemco'&&hook.state.hookSource===m.text;
+  if(accepted)kemcoShown={page:m.kemcoPage,text:m.text,sequence:hook.state.hookSequence};return accepted;
  };
  }
  if(s.form){
