@@ -149,6 +149,12 @@ static bool Take(std::uintptr_t *stack, bool own) {
   ReleaseSRWLockExclusive(&Lock);
   return taken;
 }
+// a new bridge: it knows nothing of the page, and the message on it is not hidden any more
+static void Renew() {
+  AcquireSRWLockExclusive(&Lock);
+  Page.clear(); Text.clear(); NameEnd = Cursor = Count = 0; Hidden = false;
+  ReleaseSRWLockExclusive(&Lock);
+}
 // the script cleared or closed its text window; a message painted again after it is said again
 static void Clear() {
   AcquireSRWLockExclusive(&Lock);

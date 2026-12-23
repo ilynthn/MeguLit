@@ -181,8 +181,21 @@ namespace MajiroMessage
   // draw: the old string draw the engine's hook sits on
   static void Arm(uintptr_t draw)
   {
-    if (!draw || InterlockedCompareExchange(&Ready, 0, 0))
+    if (!draw)
       return;
+    /* Engine detection runs again when a new bridge connects to this process (enginecontrol.cpp MeguLitRehijack): the old connection
+       took its hooks out with it. The watcher took them for present, so no message came any more, and the last one's characters went
+       on being blanked in later ones. It puts them in again */
+    if (InterlockedCompareExchange(&Ready, 0, 0))
+    {
+      AcquireSRWLockExclusive(&MessageLock);
+      Current[0] = 0;
+      ReleaseSRWLockExclusive(&MessageLock);
+      MajiroBody::Renew();
+      MajiroRows::Renew();
+      InterlockedExchange(&ProcHooked, 0);
+      return;
+    }
     Image = processStartAddress;
     auto dos = (const IMAGE_DOS_HEADER *)Image;
     auto nt = (const IMAGE_NT_HEADERS32 *)(Image + dos->e_lfanew);

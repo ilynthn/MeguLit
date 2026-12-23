@@ -16,7 +16,8 @@ struct TextBuffer { BYTE *const data; size_t size; };
 struct HookParam { uint64_t address; uint64_t type; void (*text_fun)(hook_context *, HookParam *, TextBuffer *, uintptr_t *); };
 enum : uint64_t { USING_STRING = 1, NO_CONTEXT = 2 };
 static int Hooked = 0;
-bool NewHook(HookParam, const char *) { Hooked++; return true; }
+static std::string Names;
+bool NewHook(HookParam, const char *name) { Hooked++; Names += name; Names += ' '; return true; }
 struct ThreadParam { uint64_t addr; };
 struct CommonSharedMem { bool fastskipignore; struct { bool use; ThreadParam tp; } embedtps[32]; };
 static CommonSharedMem Shared{};
@@ -143,6 +144,24 @@ static void Body() {
  memcpy(&code[0xa0], call, sizeof call); memcpy(&code[0xe0], get, sizeof get); code[0xe1] = 0x10;
  Check(!MajiroBody::FindRoot(code.data(), 0x400000, 0, code.size(), code.size()), "two candidates: off");
 }
+// the bridge was restarted: its hooks are gone, engine detection runs again in the same process
+static void NewBridge() {
+ wchar_t tmp[MAX_PATH], file[MAX_PATH + 64]; GetTempPathW(MAX_PATH, tmp);
+ swprintf_s(file, L"%sMeguLit", tmp); CreateDirectoryW(file, nullptr); swprintf_s(file, L"%sMeguLit\\draw", tmp); CreateDirectoryW(file, nullptr);
+ swprintf_s(file, L"%sMeguLit\\draw\\%lu.txt", tmp, GetCurrentProcessId());
+ const wchar_t text[] = L"\xfeff#cfg roles=1 embed=0 zh=1 srcHide=1 body=1 majiroMessage=1\r\n"; FILE *f = nullptr; _wfopen_s(&f, file, L"wb"); if (f) { fwrite(text, 1, sizeof text - 2, f); fclose(f); }
+ static int *root = Screen; const char *line = "\x89\xc4\x81\x42";
+ MajiroRows::installed = false; MajiroRows::site.events = 0x100; MajiroBody::Root = (uintptr_t)&root;
+ Names.clear(); MajiroMessage::ReadControl();
+ Check(Names == "MajiroProc MajiroEvent ", "asked for: the message's and the script's hooks go in");
+ MajiroMessage::ReadControl(); Check(Names == "MajiroProc MajiroEvent ", "they are in once while the bridge stays");
+ MajiroBody::Message(line); strcpy_s(MajiroMessage::Current, line); Check(Draw(line, 100, 600), "the message is hidden");
+ Names.clear(); MajiroMessage::Arm(processStartAddress);
+ Check(!Draw(line, 100, 600), "a new bridge: the last message's characters are not blanked in later ones");
+ MajiroMessage::ReadControl(); Check(Names == "MajiroProc MajiroEvent ", "a new bridge: both hooks go in again");
+ MajiroBody::Message(line); Check(Draw(line, 100, 600), "a new bridge: the next message is hidden again");
+ DeleteFileW(file);
+}
 int main() {
  Shared.embedtps[0].use = true; // the host hides this game's dialogue
  All("not armed");
@@ -165,6 +184,7 @@ int main() {
  }
  SurfaceRows();
  Body();
+ NewBridge();
  printf("Majiro message and surfaces: %d checks, %d failures\n", Checks, Failures);
  return Failures;
 }

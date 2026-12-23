@@ -366,6 +366,8 @@ namespace MajiroRows
     InterlockedExchange(&enabled,c.roles || history || named || buttons ? 1 : 0);
     ReleaseSRWLockExclusive(&lock);
   }
+  // the hooks went out with the last bridge: the next Configure / WatchEvents puts them in again
+  static void Renew() { installed = watchingRelease = false; }
   static bool WatchEvents()
   {
     if (installed) return true;
