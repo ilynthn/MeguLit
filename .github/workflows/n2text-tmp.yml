@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# 临时：tmp/n2system 的原生自检和相关测试，用完随分支删除
+name: n2text tmp
+on:
+  push:
+    branches: [tmp/n2system-harness]
+    paths: ['.github/workflows/n2text-tmp.yml', '.github/n2text-run']
+permissions: { contents: read }
+jobs:
+  native:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: tmp/n2system, persist-credentials: false }
+      - shell: pwsh
+        run: |
+          $env:MEGULIT_VS = (& "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath) + '\Common7\Tools\VsDevCmd.bat'
+          cmd /c native\megulithook\selftest\run-n2text.cmd
+          exit $LASTEXITCODE
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix: { code: [tip, base] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: tmp/n2system, fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - shell: pwsh
+        run: |
+          Push-Location tools/playwright; npm ci --ignore-scripts --no-audit --no-fund; Pop-Location
+          "MEGULIT_PLAYWRIGHT=$((Resolve-Path tools/playwright/node_modules/playwright-core).Path)" >> $env:GITHUB_ENV
+      - name: The code before this round, with the tests of the tip
+        if: matrix.code == 'base'
+        shell: pwsh
+        run: |
+          git checkout -q 1a6bacfd27a2fcbbb2a6b6516f1f6ee69389a8a5 -- core web services
+          git log -1 --format=%H 1a6bacfd2
+      - name: The tests of this change
+        shell: pwsh
+        run: |
+          node --test validation/n2system-draw.test.cjs validation/text-place-vertical.test.cjs
+          if ($LASTEXITCODE -and '${{ matrix.code }}' -eq 'tip') { exit 1 }
+          exit 0
+      - name: Neighbours and the pre-PR check
+        if: matrix.code == 'tip'
+        shell: pwsh
+        run: |
+          node --test validation/cover-frame.test.cjs validation/saya-restore-zero-latency.test.cjs validation/uncalibrated-gates.test.cjs
+          $a = $LASTEXITCODE
+          node tools/pre-pr-check.cjs --base origin/main
+          if ($a -or $LASTEXITCODE) { exit 1 }
