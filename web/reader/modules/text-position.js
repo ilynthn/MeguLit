@@ -156,6 +156,7 @@
   const readSpeaker=readState==='read'&&(readFirst||fromScript)&&useSpeakerColors&&lineInk&&lineInk.start===0&&lineInk.end===String(text||'').length;
   document.body.classList.toggle('megulit-inline-off',mineAll||speakerOverride||readSpeaker||p.autoGameStyle===false);
   const on=!!paint?.color,edge=on&&!!paint.edge;document.body.classList.toggle('megulit-line-color',on);document.body.classList.toggle('megulit-line-edge',edge);
+  const shadow=on&&typeof paint.shadow==='string'?paint.shadow:'';document.body.classList.toggle('megulit-line-shadow',!!shadow);if(shadow)root.setProperty('--megulit-gal-line-shadow',shadow);else root.removeProperty('--megulit-gal-line-shadow');
   if(on)root.setProperty('--megulit-gal-line-color',paint.color);else root.removeProperty('--megulit-gal-line-color');
   if(edge)root.setProperty('--megulit-gal-line-edge',paint.edge);else root.removeProperty('--megulit-gal-line-edge');};
  api.lineStyleState=()=>({readState,states:Object.fromEntries(stateStyle),pixel:pixelPaint});

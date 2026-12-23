@@ -76,7 +76,7 @@ static const char *const PushTail[] = {
   "c6 85 ?? ?? ff ff 01",                                         // ruby
   "8d 8f ?? ?? 00 00 8d 85 ?? ?? ff ff 50",                       // name
   "50 8d 89 ?? ?? 00 00 c7 85 ?? ?? ff ff 00 00 00 00",           // msgsel
-  "50 89 bd ?? ?? ff ff 89 9d ?? ?? ff ff 89 95 ?? ?? ff ff"};    // selbtn
+  "50 89 b5-bd ?? ?? ff ff 89 9d ?? ?? ff ff 89 95 ?? ?? ff ff"};    // selbtn
 static const int PushTailRole[] = {P_RUBY, P_NAME, P_MSGSEL, P_SELBTN};
 static const char *const AddTail[] = {
   "ff 75 0c ff 75 08",                // line

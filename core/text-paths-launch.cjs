@@ -28,13 +28,19 @@ async function prepare({root,exe,profile={},original=null,gameId=null,title='',e
   const a=await require('./artemis-session.cjs').prepare({root,exe,ownerTestGrant,shadowRoot,steamAppId:require('./steam-owned.cjs').launchAppid(exe,profile)||null,canary,trace});if(a)return a;
  }}
  const O=require('./owner-tests.cjs'),Profiles=require('./profiles/index.cjs'),unity=U.unityGame(exe),pack=unityPack(root);
- const legacyDialogue=!!pack&&unity==='mono'&&U.legacyDialogue(exe)&&Profiles.get(Profiles.profileFor({engine:'unity',exe,title,folder:path.dirname(exe)}),'hide.legacyUnityDialogue',false)===true;
+ const unityProfile=!!pack&&unity==='mono'?Profiles.profileFor({engine:'unity',exe,title,folder:path.dirname(exe)}):null;
+ const legacyDialogue=!!unityProfile&&U.legacyDialogue(exe)&&Profiles.get(unityProfile,'hide.legacyUnityDialogue',false)===true;
+ /* KEMCO's message component (core/profiles/engines/kemco.cjs): its uncalibrated layer turns draw.kemcoSprites on, and that alone
+    opens the Unity path, so a game added to the library hides and draws from its first line without the owner switch. Asked of the
+    profile the game will run with (launchProfile below), so a player's or a calibration's own setting for this key decides here too */
+ const running=()=>require('../services/self-check-live.cjs').launchProfile(root,exe,{original:original||{library:profile},title,gameId});
+ const kemcoComponent=!!unityProfile&&!!Profiles.unityComponent(exe)&&Profiles.get(await running(),'draw.kemcoSprites',false)===true;
  const privateSource=unity==='il2cpp'&&O.allowed(ownerTestGrant,{exe,engine:'unity',capability:'diagnostic-input'}),privateRgss=Profiles.engineId(profile.engine)==='rgss'&&O.allowed(ownerTestGrant,{exe,engine:'rgss',capability:'roles'});
  /* source.textPath (core/profiles/defaults.cjs): a web engine whose page is the line takes the web path without the owner switch.
     The profile is the one the game will run with (services/self-check-live.cjs launchProfile: the reader's input, the exe's hash and
     the diffs this PC holds for it), so a game calibrated by its exe starts as it did before this layer */
- const pageLine=!enabled&&!!W.chromiumShell(exe)&&Profiles.get(await require('../services/self-check-live.cjs').launchProfile(root,exe,{original:original||{library:profile},title,gameId}),'source.textPath',false)===true;
- if(!enabled&&!privateSource&&!privateRgss&&!legacyDialogue&&!pageLine)return null;
+ const pageLine=!enabled&&!!W.chromiumShell(exe)&&Profiles.get(await running(),'source.textPath',false)===true;
+ if(!enabled&&!privateSource&&!privateRgss&&!legacyDialogue&&!kemcoComponent&&!pageLine)return null;
  const canary=new Canary(root,exe);const off=canary.settle();if(Object.keys(off||{}).length)trace('text-paths-canary',{off:Object.keys(off)});
  const steam=require('./steam-owned.cjs').launchAppid(exe,profile)||null; /* E-SteamOwned */
  const steamEnv=steam?{SteamAppId:steam,SteamGameId:steam,SteamOverlayGameId:steam}:{};
@@ -131,6 +137,7 @@ function attach(prepared,hook){if(!prepared?.session||!hook)return;const s=prepa
    hook.notify?.({hookSource:'',hookSpeaker:'',hookSourceRuby:[],hookSourceOrigin:'leave',hookSequence:(hook.state.hookSequence||0)+1,receivedText:false,hookMessage:'Unity 原文已清空'});
   };
  }else{
+ let kemcoShown=null;/* the line this session gave and the reader took: its page, text and place in the reader's sequence */
  s.onSource=m=>{if(prepared.path==='web'&&(m?.engine==='rpgm'||m?.engine==='web'))return require('./rpgm-source.cjs').deliver(hook,s,m);const {sameOwner}=require('./unity-kemco-source.cjs');
   if(prepared.path==='rgss'){
    const grantCurrent=()=>!prepared.ownerTestGrant||hook.wanted===true&&hook.ownerTestGrant===prepared.ownerTestGrant&&require('./owner-tests.cjs').allowed(prepared.ownerTestGrant,{exe:prepared.exe,engine:'rgss',capability:'roles'})&&require('./owner-tests.cjs').matches(prepared.ownerTestGrant,{pid:m.pid,birth:s.birth});
@@ -142,8 +149,13 @@ function attach(prepared,hook){if(!prepared?.session||!hook)return;const s=prepa
    if(accepted&&prepared.ownerTestGrant)rgssShown={line:m.line,text:m.text,pid:m.pid,birth:s.birth,sequence:hook.state.hookSequence};return accepted;
   }
   const current=()=>prepared.path==='unity'&&hook.textPath===s&&!hook.disposed&&!hook.stopPending&&!hook.stopError&&sameOwner(hook.target,m?.unityOwner);
-  if(!current())return false;const before=hook.state?.hookSequence||0;hook.source(m,'KEMCO Message');
-  return current()&&Number.isSafeInteger(hook.state?.hookSequence)&&hook.state.hookSequence>before&&hook.state.hookSourceOrigin==='unity-kemco'&&hook.state.hookSource===m.text;
+  if(!current())return false;const before=hook.state?.hookSequence||0;
+  /* the page comes back from under the game's menu or log with the line the reader still has: that is the same line, not a new one
+     (sent again it was dropped as a repeat every 100 ms and never accepted) */
+  if(kemcoShown&&kemcoShown.page===m.kemcoPage&&kemcoShown.text===m.text&&kemcoShown.sequence===before&&hook.state?.hookSourceOrigin==='unity-kemco'&&hook.state.hookSource===m.text)return true;
+  hook.source(m,'KEMCO Message');
+  const accepted=current()&&Number.isSafeInteger(hook.state?.hookSequence)&&hook.state.hookSequence>before&&hook.state.hookSourceOrigin==='unity-kemco'&&hook.state.hookSource===m.text;
+  if(accepted)kemcoShown={page:m.kemcoPage,text:m.text,sequence:hook.state.hookSequence};return accepted;
  };
  }
  if(s.form){

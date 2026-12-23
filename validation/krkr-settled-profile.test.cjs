@@ -128,7 +128,7 @@ test('library without an engine: engine named first, then the hash arrives',t=>f
 test('library without an engine: the hash arrives first, then the engine is named',t=>firstLaunch(t,'hash first'));
 /* the same for every engine with advice for an uncalibrated game: NScripter's is read by MeguLit itself, not chosen once by the bridge,
    but the hash arriving no longer takes the engine away from it either */
-const NSCR={name:'nscripter',id:'nscripter',keys:p=>p.draw.nscripterBody===true&&p.hide.drawsHidden===true};
+const NSCR={name:'nscripter',id:'nscripter',keys:p=>p.draw.nscripterBody===true&&p.draw.engineBody===true};
 test('NScripter, library without an engine: engine named first, then the hash arrives',t=>firstLaunch(t,'engine first',NSCR));
 test('NScripter, library without an engine: the hash arrives first, then the engine is named',t=>firstLaunch(t,'hash first',NSCR));
 

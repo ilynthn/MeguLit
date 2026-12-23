@@ -1,0 +1,72 @@
+# AliceSoft：System4 和 System 3.x 的对白位置与隐藏
+
+没有 Seed 的 AliceSoft 游戏，对白每个字的位置和「这一刻画了哪些字」取自引擎自己的调用，不认像素，也不按 exe 钉地址。开关是 `draw.aliceText`（默认关），只在 `core/profiles/engines/system4.cjs`、`system3.cjs` 的未校准层打开；有 Seed 的游戏不受影响。
+
+代码：`native/megulithook/AliceDraw.h`（观察器）、`AliceDrawView.h`（2018 年起那一代）、`AliceDrawSig.h`（不依赖进程的部分）、`core/alice-draw.cjs`（控制行和把记录拼成行）、`services/original-engines/system4-hll.cjs`（读 .ain 的库表）。
+
+## 五种画字方式
+
+| 年代 | 例 | 对白怎么画 | 观察器怎么取 |
+|---|---|---|---|
+| System 3.x | Rance 1–4.2、鬼畜王ランス（SYSTEM35.EXE）、Rance5D（System39.exe） | 每个字一次 GDI `TextOutA`，画进游戏自己的屏幕位图，再 `BitBlt` / `StretchBlt` 到窗口 | 改写游戏模块导入表里的这三个函数 |
+| System4，库是 DLL（2004–2006） | Rance VI、戦国ランス | 脚本调 `SACT2.SP_TextDraw` 把字画进精灵，画之前把这段文字交给 `MsgLogManager.AddString` | 挂这两个 DLL 按名导出的函数 |
+| System4，一个字一个精灵的 DLL（2007–2010） | 带 `DLL\StoatSpriteEngine.dll` 的作品 | 脚本自己排版，一个字一个精灵（`SP_SetTextSprite`），引擎把每个字的图缓存起来，重复的字不再经过 GDI | 挂这个 DLL 按名导出的函数；没有回想库，对白文字取自脚本虚拟机的消息指令（LunaHook 的 System42 钩子，在游戏线程上） |
+| System4，库在 exe 里（2011 年起） | Rance 01、Rance IX、Rance 03 | 脚本自己排版，一个字一个部件（`Parts_SetText`），画之前把这段文字交给 `ADVLogList_AddText` | 按库名在 exe 里找到库的分发函数，函数序号取自这部游戏自己的 .ain |
+| System4，引擎排版（2018 年起，D3D11） | ランスX | 脚本把整段文字交给 `PartsEngine.SetMessageWindowText`，引擎自己排版，每帧重画 | 按 exe 里自带的类名（RTTI）找到对白窗口 `CGUIMessageWindowView` 和文字精灵 `CTextSprite`，挂窗口的更新、文字精灵的绘制和每个字都要经过的画字函数 |
+
+哪一种由游戏文件决定：游戏目录有 `*SA.ALD`（System 3.x 的剧本档）走第一种；否则读 .ain 的库表（HLL0），带部件库和回想库的走第三种，带 SACT 库和 `DLL\<库名>.dll` 的走第二种，库里有 `SP_SetTextSprite` 且 `DLL` 下有它和 `Sys42VM.dll` 的走「一个字一个精灵」，部件库里有 `SetMessageWindowText` 的走最后一种。都不是就不请求观察器，照旧走通用文字钩子。
+
+## 控制文件
+
+沿用 `%TEMP%\MeguLit\draw\<pid>.txt`（`core/engine-draw.cjs` `krkrControlText`）。`#cfg` 行加 ` aliceText=1`，隐藏原文时再加 ` aliceHide=1`（用户要隐藏、阅读层还没拿到第一条完整的行时是 ` aliceHold=1`，只有 `SP_TextDraw` 那条路用它，另外几条路的藏随时收得回，要等阅读层拿到第一句才藏）；末尾跟观察器要的行：
+
+```
+#alice parts <库名> n=<函数个数> text=<序号> alpha= getalpha= release= x=<序号>[f] y= w= h=
+#alice log <库名> n=<函数个数> add=<序号>
+#alice sact <库名> n=<函数个数>
+#alice sactlog <库名> n=<函数个数>
+#alice gdi <任意名> n=1
+#alice view <库名> n=<函数个数> text=<序号>
+#alice sprite <库名> n=<函数个数>
+#alice window x= y= w= h= site=<8 位十六进制>
+```
+
+序号是该函数在这部游戏 .ain 库表里的下标，`f` 表示返回浮点。观察器只在控制文件要求时才挂钩。
+
+## 记录
+
+观察器经 `ToMe_DRAWRUN engine=alicesoft ev=...` 上报，HookBridge 原样转给 `core/hook-native.cjs`，`core/alice-draw.cjs` 拼成 `ToMe_CHARS engine=alicesoft`（[engine-draw-protocol.md](engine-draw-protocol.md)）：
+
+- `ev=msg m= win= text=`：脚本交给回想库的一段文字（System4）
+- `ev=g m= hid= g=<部件>:<第几个字>:<字数>:<x>:<y>:<w>:<h>,... text=`：这段文字里已经摆好的字（System4）
+- `ev=c hid= s= sw= sh= g=<id>:<x>:<y>:<w>:<h>,... text=`：画进屏幕位图的字（System 3.x）；`s` 是画它的那段引擎代码（文字输出之上第 3–5 层函数入口的散列）。隐藏开关或对白窗口变了，屏幕上的字重报一遍
+- `ev=gone ids=`：这些字没了；`ev=hid v=`：隐藏开关变了（System4）；`ev=reset`：不再观察
+- `on: ...`：观察器装上了（一个字一个精灵那一代：第一次有对白的字给了精灵才报，对白不这样画的作品照旧走通用文字流）；`off: ...`：这个进程里装不上
+
+System4 的脚本把一句话按行交出来，一段文字是一行。窗口里同时在的各段合成一页，一页是阅读层的一行、一个句子：引号闭合时立刻报句子，没有引号的旁白等窗口静下来再报。
+
+## 句子来源
+
+观察器在这个进程里报了 `on:` 之后，句子只由观察器给（`hook-native.cjs` `aliceOwnsText`）；没报之前和报了 `off:` 之后，都照旧用通用文字流，也不藏字。画面尺寸先看 ini，ini 里没有就用窗口客户区。这两代引擎的通用文字钩子流里混着资源名和设置名，内核照常选流、写回的话，会把它们当成句子显示，还会往里写空。所以 HookBridge 收到 `textTarget=alicesoft` 后不选流、不写回；「隐藏游戏原文」不等文本流出现，跟用户开关走，但要等阅读层拿到第一条完整的行（`aliceReady`）才真的藏。
+
+## System 3.x 怎么分出对白
+
+消息、菜单、状态栏在这一代是同一种画字调用。分两步认：
+
+1. 剧本（`*SA.ALD`）里消息指令打印的文字和 `$标签…$` 菜单项是两种指令。一块字的某一行以剧本里一整段带句读的消息开头，就是对白；各行全是菜单项的是选项。
+2. 认出对白后记下它的窗口和画字代码，写进 `#alice window`。之后从这个窗口开头的字都是对白（脚本拼出来的句子也算），原生只藏窗口里、同一段代码画的字，以及紧接着对白往右、往下续的字。
+
+选项按 `role=choice hidden=0` 报给阅读层，字留给游戏自己画。认不出的块不藏也不报。菜单要是由对白的代码画在对白窗口里，这段代码就不再藏字。剧本读不出来时当作 `off:`。
+
+## 隐藏
+
+- 库在 exe 里的 System4：对白的部件保持透明度 0，脚本问透明度时照它设过的值回答，淡入和等待照常。别的部件（按钮、菜单、战斗文字、回想）不是对白文字，不动。开关即时生效。一个字一个精灵那一代同样处理，透明度是 `SP_SetBlendRate`。
+- 库是 DLL 的 System4：`SP_TextDraw` 画对白时，把这一次调用里的 `TextOutA` 换成等长空格。已经画进精灵的字收不回，所以从第一句的第一段起就扣住不画，记下这次调用的参数和笔位（`aliceHold=1`）。阅读层收到这一句就一直扣着；1.5 秒内没收到，或者用户关掉隐藏，就在游戏画下一帧时按记下的参数把字补画回精灵。两份真 `SACT2.dll`（ランスVI、戦国ランス）的 `SP_TextDraw` 只向字串对象要字节、向字体对象要 0x00–0x30 的 13 个值，记下的东西够用；别的版本要得更多时，第一次扣住就会发现（那一次已经用记下的副本去画），当场改用游戏自己的调用画出来，这个进程里不再扣也不再藏。重新打开隐藏从下一段文字起生效。
+- 引擎排版的 System4：文字精灵绘制的那一次调用里把绘制参数的透明度改成 0，画完还原。打字、等待和滚动照常，开关下一帧生效。字的位置是引擎给画字函数的笔位经绘制矩阵换算到游戏画面的位置；注音不算对白的字。
+- System 3.x：游戏的位图不改。每个字记下画之前和画之后的像素；显示位图的那一次 `BitBlt` 期间把画之前的像素放回去，拷完立刻还原。像素和画完时不一样了，就是游戏把字清掉了。开关即时生效。
+
+## 自检和测试
+
+- `native/megulithook/selftest/run-alicedraw.cmd`：控制行、按库名找分发函数（合成映像）、对白文字归属、部件库的藏字和还原、GDI 位图上的盖字和还原
+- `validation/alice-draw.test.cjs`：.ain 读取、控制行、profile 门控、记录拼行、一页一句、观察器独占句子来源
+- HookBridge `--self-test`：`textTarget=alicesoft` 时通用文字流不被选中

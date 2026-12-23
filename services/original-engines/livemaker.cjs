@@ -107,11 +107,16 @@ function tpword(buf,opts,fields=false){
   else if(type===3){g.breakType=c.u8();if(g.breakType>3)fail('UNSUPPORTED_BREAK');if(g.breakType===0&&chars.length)chars.push('\n');else flush();}
   else if(type===4||type===5)flush();
   else if(type===6){flush();g.event=c.string();const [event,...args]=g.event.split('\r\n');if(event.replace(/^\x01/,'')==='NAMELABEL')nameLabel=event.startsWith('\x01')?null:args[0]??null;events.push({glyph:i,event:g.event});}
-  else if(type===7&&version===102){
-   g.decorator=c.i32();g.speed=c.u32();g.linkName=c.string();g.variable=c.string();
-   if(g.decorator< -1||g.decorator>=decorators.length)fail('GLYPH_INDEX');
+  else if(type===7){
+   g.decorator=c.i32();g.speed=c.u32();if(version===102)g.linkName=c.string();else g.link=c.i32();g.variable=c.string();
+   if(g.decorator< -1||g.decorator>=decorators.length||g.link< -1||g.link>=links.length)fail('GLYPH_INDEX');
    // The runtime value is unknown. Do not join text across a variable or emit its identifier.
    flush();
+  }
+  else if(type===9&&version===105){
+   // A picture inside the line: link, speed, file, alignment, the file shown under the pointer, five sizes.
+   g.link=c.i32();g.speed=c.u32();g.image=c.string();g.align=c.u8();g.hover=c.string();c.take(20);
+   if(g.link< -1||g.link>=links.length)fail('GLYPH_INDEX');
   }
   else fail('UNSUPPORTED_GLYPH',c.at-(version===102?1:5));
   glyphs.push(g);

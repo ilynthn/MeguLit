@@ -78,9 +78,10 @@ function publish(h,S,key){
 }
 function receive(h,line){
  const m=parse(line);if(!m)return;
+ const body=(m.role==='probe'||m.ev!=='text')&&require('./engine-body-row.cjs').receive(h,m);
  const S=state(h),key=m.engine+':'+m.id;
  if(m.ev==='text'){
-  if(m.role==='probe'){h.trace?.(m.engine+' row '+m.id+' at '+m.x+','+m.y+' size '+m.size+': '+m.text.slice(0,60));return;}
+  if(m.role==='probe'){if(body)return;h.trace?.(m.engine+' row '+m.id+' at '+m.x+','+m.y+' size '+m.size+': '+m.text.slice(0,60));return;}
   const old=S.rows.get(key);S.rows.delete(key);/* said again: the newest */
   S.rows.set(key,{...m,shown:old?old.shown:true});
   while(S.rows.size>MAX)drop(h,S,S.rows.keys().next().value);
@@ -91,6 +92,7 @@ function receive(h,line){
 }
 /* another process is bound, or the engine started over: no row is left */
 function reset(h){
+ require('./engine-body-row.cjs').reset(h);
  const S=h.engineTextRows;if(!S)return;
  for(const id of S.placed)h.glyphExtra({type:'hookGlyphExtra',state:'gone',id});
  h.engineTextRows=null;
@@ -109,4 +111,6 @@ function rememberName(h,engine){
   return ()=>{if(h.engineTextRows===s&&s.rows.get(key)===t)drop(h,s,key);};
  };
 }
-module.exports={receive,reset,parse,boxes,canvasReader,rememberName,MAX};
+/* the canvas of the running game for an engine whose rows do not say it */
+const canvasOf=(h,engine)=>readCanvas(h,state(h),engine);
+module.exports={receive,canvasOf,reset,parse,boxes,canvasReader,rememberName,MAX};

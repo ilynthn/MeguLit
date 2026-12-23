@@ -56,13 +56,13 @@ test('other engines\' programs have no Softpal name and line calls',()=>{
  console.log('# unrelated engine binaries inspected: '+inspected);
 });
 
-test('the diff key: off in the kernel and the Softpal engine layer; switched on, one more token on the control file\'s first line',()=>{
+test('the diff key: off in the kernel and, for a game with a diff of its own, the Softpal engine layer; switched on, one more token on the control file\'s first line',()=>{
  const base=Profiles.profileFor({});
  assert.equal(base.draw.softpalMessage,false);
  assert.deepEqual(D.clean({draw:{softpalMessage:true}}),{value:{draw:{softpalMessage:true}},rejected:[]});assert.deepEqual(D.clean({draw:{softpalMessage:'yes'}}).rejected,['draw.softpalMessage']);
  assert.equal('softpalMessage' in ED.settings(base),false,'off: the settings as before');
  assert.doesNotMatch(ED.krkrControlText(ED.settings(base),new Map()),/softpal/);
- const softpal=Profiles.profileFor({engine:'softpal',exe:'X:/games/somewhere/game.exe',title:'ある作品',folder:'X:/games/somewhere'});
+ const softpal=require('./helpers/kirikiri-seeded.cjs').seededFor('softpal',{exe:'X:/games/somewhere/game.exe',title:'ある作品',folder:'X:/games/somewhere'});
  /* not yet seen working in a full MeguLit: off everywhere until a game's diff (or the owner, testing) switches it on */
  assert.equal(softpal.draw.softpalMessage,false,'the engine layer leaves it off');
  assert.equal('softpalMessage' in ED.settings(softpal),false);
