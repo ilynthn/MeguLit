@@ -16,7 +16,7 @@ test('bridge waits only on the generic-hook path, and logs why',()=>{
  for(const n of ['fsn2-win64vc14-release.exe','steam_api64.dll','d3dcompiler_47.dll','data.obb'])assert.ok(!e.test(n),n);
 });
 
-/* When the wait ends, with the real rule (native/StartupSettle.cs) on a simulated start: the window answers at windowAt, each module
+/* When the wait ends, with the real rule (native/HookTarget.cs) on a simulated start: the window answers at windowAt, each module
    arrives at its own time, and the game is 3 s old when the bridge starts (a cold PC). */
 const os=require('node:os'),{execFileSync}=require('node:child_process');
 const csc='C:/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe';
@@ -28,7 +28,7 @@ const HOST=`using System;using System.Collections.Generic;using System.Globaliza
 test('a starting game is injected as soon as its start is over, not at the limit',{skip:!fs.existsSync(csc)&&'no C# compiler'},t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-settle-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
  fs.writeFileSync(path.join(dir,'host.cs'),HOST);const host=path.join(dir,'host.exe');
- execFileSync(csc,['/nologo','/codepage:65001','/reference:System.Core.dll','/out:'+host,path.join(dir,'host.cs'),path.join(__dirname,'..','native','StartupSettle.cs')],{windowsHide:true});
+ execFileSync(csc,['/nologo','/codepage:65001','/reference:System.Core.dll','/out:'+host,path.join(dir,'host.cs'),path.join(__dirname,'..','native','HookTarget.cs')],{windowsHide:true});
  const game=(name,exe,dlls={})=>{const d=path.join(dir,name);fs.mkdirSync(path.join(d,'plugin'),{recursive:true});fs.writeFileSync(path.join(d,'game.exe'),Buffer.from(exe,'latin1'));for(const [n,c] of Object.entries(dlls))fs.writeFileSync(path.join(d,n),Buffer.from(c,'latin1'));return path.join(d,'game.exe');};
  const start=(exe,windowAt,mods={})=>{const [draws,at,missing]=execFileSync(host,[exe,String(windowAt),...Object.entries(mods).flatMap(([n,ms])=>[n,String(ms)])],{windowsHide:true,encoding:'utf8'}).split('|');return {draws,at:+at,missing};};
  const gdi='MZ KERNEL32.dll LoadLibraryA GDI32.dll TextOutA BitBlt StretchDIBits',wide=s=>[...s].join('\0')+'\0';

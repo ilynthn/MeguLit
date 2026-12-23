@@ -1844,7 +1844,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
  /* 2026-11-20 (#483 Fate/stay night REMASTERED, Steam: "打开就闪退"; every failed run was injected 1-3 s after the process
     started, the one good run long after: the GPU layer's threads never ran and a later LoadLibrary timed out, so the loader
     lock stayed taken once LunaHook put its generic kernel32/user32 hooks on a game still loading its modules). A game in its
-    first seconds is injected only once it has loaded a graphics module (a GDI game has none to load, StartupSettle.cs) and its
+    first seconds is injected only once it has loaded a graphics module (a GDI game has none to load, StartupSettle in HookTarget.cs) and its
     window answers, or after StartupSettleMs at most; a game already running is injected at once. */
  const int StartupSettleMs=10000;
  [DllImport("kernel32.dll",SetLastError=true)] static extern IntPtr CreateToolhelp32Snapshot(uint flags,uint pid);
