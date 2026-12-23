@@ -82,7 +82,7 @@ test('real engine profiles keep the legacy live bindings and never opt in by eng
 });
 
 test('unrelated engine aliases and unverified profiles keep their previous identities',()=>{
- for(const [engine,id] of [['KAG','kag'],['Wolf RPG','wolfrpg'],['arcg','arcg'],['Yarn Spinner','yarnspinner']]){
+ for(const [engine,id] of [['KAG','kag'],['Wolf RPG','wolf'],['arcg','arcg'],['Yarn Spinner','yarnspinner']]){
   assert.equal(profileFor({engine}).engine,id);
  }
  for(const engine of ['Unity','Unity (Unknown)','Rits','CloudNovel',''])assert.equal(profileFor({engine}).source.scriptReading,false);

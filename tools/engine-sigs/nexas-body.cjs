@@ -3,7 +3,7 @@
 /* NeXAS (the UTF-8 builds, x86): the class every text on the screen is made of, and the message window's current one (draw.engineBody,
    docs/engine-nexas-embed.md). The reference for the native matcher in native/megulithook/NexasBodySig.h: both must find the same
    places in the same bytes (validation/engine-sig-nexas-body.test.cjs runs this one, native/megulithook/selftest/enginebody.cpp the C++ one).
-   image = {b: the program as it is loaded, base, lo, hi: the code section} -> addresses {update, draw, end, current} or null */
+   image = {b: the program as it is loaded, base, lo, hi: the code section} -> addresses {update, draw, end, current, typing} or null */
 const {imageOf}=require('./pe-image.cjs');
 const NAME=Buffer.from('.?AVCString@@\0','latin1');
 /* `cmp byte ptr [reg+disp],0` */
@@ -25,13 +25,14 @@ function find(image){
  const {b,base,lo,hi}=image,t=table(image);if(!t)return null;
  const [end,update,draw]=[0,4,8].map(o=>b.readUInt32LE(t+o));
  if([end,update,draw].some(v=>v<base+lo||v>=base+hi)||draw-base+0x300>hi)return null;
- let off=false,list=false,place=false;
+ let off=false,list=false,place=false,typing=0;
  for(let i=draw-base,to=i+0x280;i<to;i++){
   if(flag(b,i,0x1fd)&&b[i+7]===0x0f&&flag(b,i+13,0x206))off=true;
   if(b[i]===0x8b&&(b[i+1]&0xc0)===0x80&&b.readUInt32LE(i+2)===0xa0)list=true;
   if(b[i]===0x03&&(b[i+1]&0xc0)===0x80&&b.readUInt32LE(i+2)===0x1b0)place=true;
+  if(b[i]===0x81&&(b[i+1]&0xf8)===0xb8&&b.readUInt32LE(i+2)===0x9c){const v=b.readUInt32LE(i+6);if(v>=base+lo&&v<base+hi)typing=v;}
  }
- if(!off||!list||!place)return null;
+ if(!off||!list||!place||!typing)return null;
  let current=0;/* mov eax,[current]; test eax,eax; je ..; cmp byte ptr [eax+1fah],0 */
  for(let i=b.indexOf(0xa1,lo);i>=0&&i+24<=hi;i=b.indexOf(0xa1,i+1)){
   if(b[i+5]!==0x85||b[i+6]!==0xc0)continue;
@@ -41,7 +42,7 @@ function find(image){
   if(at<base+hi||at+4>base+b.length||current&&current!==at)return null;
   current=at;
  }
- return current?{update,draw,end,current}:null;
+ return current?{update,draw,end,current,typing}:null;
 }
 module.exports={find,table};
 if(require.main===module)for(const f of process.argv.slice(2)){const r=find(imageOf(require('node:fs').readFileSync(f)));console.log(f,JSON.stringify(r,(k,v)=>typeof v==='number'?v.toString(16):v));}

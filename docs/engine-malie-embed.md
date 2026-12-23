@@ -14,7 +14,7 @@ Malie（light、Campus 等，`malie.exe`，32 位，Direct3D 9）的消息窗怎
 | 显示范围 `(节点, 从, 到)` | 把两个数写进节点文字的 +a4、+a8，只有消息窗和对话气泡调用 | 0x65abc0 | 0x650720 |
 | 一帧结束 | `mov eax,[设备]; push eax; mov ecx,[eax]; mov eax,[ecx+0A8h]; call eax`（EndScene） | 0x50841e | 0x5039f5 |
 
-节点 +1c 是文字：+84 字表、+88 字数、+90/94/98 偏移、+a4 从、+a8 到。一个字 34h 字节：+0 字码、+4 字格（左上右下）、+14 字图、+24 颜色、+2A 字号、+2C 为 1 是注音。
+节点 +1c 是文字：+84 字表、+88 字数、+90/94/98 偏移、+a0 这一段显出来的进度（0～1）、+a4 从、+a8 到。进度是 0 时，从 +a4 往后的字都还没有显出来：新的一页刚排好时 +a8 是整页，消息窗随后才说第一段到哪里。一个字 34h 字节：+0 字码、+4 字格（左上右下）、+14 字图、+24 颜色、+2A 字号、+2C 为 1 是注音。
 
 ## 没有种子的游戏：正文不画、位置照报（2026-12-23）
 
@@ -27,6 +27,6 @@ Malie（light、Campus 等，`malie.exe`，32 位，Direct3D 9）的消息窗怎
 - 连着四帧没画过这一页（菜单、回想盖住了消息窗），就告诉阅读层收走；再画出来时整页重报
 - 上表缺一样就不挂钩，游戏照常画
 
-文字流 `MalieBody` 只给消息窗刚显示的那几个字。LunaHook 原来的 Malie 流都保留。
+文字流 `MeguLitBody` 只给消息窗刚显示的那几个字。LunaHook 原来的 Malie 流早一步给出整页文字，所以认出这一版以后不再自动选它们；有种子的游戏照旧用。
 
 测试：`validation/engine-body-malie-nexas.test.cjs`（阅读层看到什么）、`validation/engine-sig-malie-body.test.cjs`（签名）、`native/megulithook/selftest/enginebody.cpp`（哪一次游戏还画、哪一次不画）。

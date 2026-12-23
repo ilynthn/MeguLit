@@ -209,6 +209,7 @@ html:not(#u):not(#v):not(#w) body .dh-guide > .dh-guide-text { flex: 0 1 auto; m
   font-variant-numeric: tabular-nums;
 }
 .dh-primary[aria-busy="true"] .dh-at { display: none; }
+.dh-primary[data-launch-cancel] { cursor: pointer !important; }
 /* launching (app.js markLaunching): the capsule fills from the left; a failed launch turns its edge red */
 .dh-primary[aria-busy="true"]::before {
   content: "";
