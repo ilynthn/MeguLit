@@ -28,9 +28,9 @@ const quarter=(id,x,y,w,h,a=1,{log=1,run=1,talk=log}={})=>`xf id=${id} v=1 a=${a
 const flat=(id,x,y,w,h)=>`xf id=${id} v=0 a=1 log=1 talk=1 run=1 img=${w}x${h} pos=${x},${y} scr=1280x720 q=${[x,y,x+w,y,x+w,y+h,x,y+h].join(',')}`;
 const cells=(n,x0,y,pitch=20,size=20)=>Array.from({length:n},(_,i)=>[x0+i*pitch,y,pitch,size].join(',')).join(';');
 function hook(profile={draw:{n2systemText:true}}){
- const out={chars:[],sources:[],syncs:0,windows:[]};
+ const out={chars:[],sources:[],looks:[],syncs:0,windows:[]};
  const h={profile,gamePid:()=>7,charRects:l=>out.chars.push(TP.parseChars(l)),emitSource:(text,origin,engine,line)=>out.sources.push({text,origin,engine,line}),
-  drawSync(){out.syncs++;},reapplyConfig(){},trace(){},emit:m=>out.windows.push([m.type,m.engine,m.visible,m.settled])};
+  drawSync(){out.syncs++;},reapplyConfig(){},trace(){},emit:m=>m.type==='lineStyleSample'?out.looks.push([m,out.sources.length]):out.windows.push([m.type,m.engine,m.visible,m.settled])};
  return {h,out,feed:(...lines)=>{for(const l of lines)D.receive(h,P+l);}};
 }
 function folder(t,...names){
@@ -44,7 +44,7 @@ test('配置键默认关，只有带 nss.npa 且没人校准过的游戏由引�
  assert.equal(Profiles.get(Profiles.profileFor({}),'draw.n2systemText',null),false);
  const n2=folder(t,'nss.npa','system.npa','Game.exe'),pak=folder(t,'sound.pak','system.dll','Game.exe');
  const on=Profiles.profileFor({engine:'Nitroplus (NPA)',exe:path.join(n2,'Game.exe'),folder:n2});
- assert.match(on.layers,/engine-uncalibrated/);assert.equal(on.draw.n2systemText,true);assert.equal(on.page.engineRows,true);
+ assert.match(on.layers,/engine-uncalibrated/);assert.equal(on.draw.n2systemText,true);assert.equal(on.draw.ownFill,true);assert.equal(on.page.engineRows,true);
  /* the folder is found from the program's path too */
  assert.equal(Profiles.profileFor({engine:'Nitroplus (NPA)',exe:path.join(n2,'Game.exe')}).draw.n2systemText,true);
  for(const input of [{engine:'Nitroplus (NPA)',exe:path.join(pak,'Game.exe'),folder:pak},{engine:'Nitroplus (NPA)',exe:'Game.exe'},{engine:'nitropak',exe:path.join(pak,'Game.exe'),folder:pak}]){
@@ -136,6 +136,17 @@ test('文字块不在画面上时不显示；块移动后字跟着走；块释�
  feed('gone id=1');
  assert.deepEqual([out.chars[3].line,out.chars[3].rects.length],[out.chars[2].line,0]);
  assert.equal(h.n2system.blocks.size,0);assert.equal(out.sources.length,1);
+});
+
+test('字的样子由引擎说：颜色和字下面垫的几份都来自脚本设的字体，比正文先到；没开键或旧观察器不报',()=>{
+ const par=(id,line)=>[`par id=${id} line=${line} at=0 n=2 hid=1 cells=${cells(2,0,10)} raw=${sjis('善悪')}`];
+ const look=(sides,on=true)=>{const {out,feed}=hook({draw:{n2systemText:true,ownFill:on}});feed(quarter(1,575,55,504,127),...par(1,1),...(sides===null?[]:[`look id=1 line=1 sides=${sides} fill=fff0e0 side=222222`]),'end id=1 line=1');return out;};
+ const right=look('0110');
+ assert.deepEqual(right.looks,[[{type:'lineStyleSample',text:'善悪',origin:'draw-n2system',style:{fill:'#fff0e0',alpha:1,own:true,copies:{color:'#222222',at:[[.1,0],[0,.1],[.1,.1]]}}},0]],'RIGHTDOWN: right, down, the corner; 2 px of a 20 px font');
+ assert.equal(right.sources.length,1);
+ assert.equal(look('1111').looks[0][0].style.copies.at.length,8,'all sides: an outline');
+ assert.deepEqual(look('0000').looks[0][0].style.copies.at,[],'bare glyphs');
+ for(const out of [look(null),look('0110',false)]){assert.equal(out.looks.length,0);assert.equal(out.sources.length,1);}
 });
 
 test('横排文字块走同一套换算',()=>{

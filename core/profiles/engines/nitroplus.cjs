@@ -29,7 +29,7 @@ function n2system(input){
  const exe=String(input?.exe||''),dir=String(input?.folder||(path.isAbsolute(exe)?path.dirname(exe):''));
  try{return !!dir&&fs.existsSync(path.join(dir,'nss.npa'));}catch{return false;}
 }
-const N2SYSTEM={draw:{n2systemText:true,placedRubyFit:true},page:{engineRows:true,rowContinues:true,engineRowsFit:true,oldLineRuby:true}};
+const N2SYSTEM={draw:{n2systemText:true,ownFill:true,placedRubyFit:true},page:{engineRows:true,rowContinues:true,engineRowsFit:true,oldLineRuby:true}};
 // A whole page is placed row by row. When 文字显示 (or Alt+H) goes off and on again,
 // the first new line is briefly compared with the old one and called a broken copy;
 // the page that follows ends that verdict, or every later line stays invisible.

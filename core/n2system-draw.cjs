@@ -17,6 +17,7 @@
      ToMe_DRAWRUN engine=n2system xf id= v= a= log= talk= run= img=WxH pos=x,y scr=WxH q=<8 numbers>
      ToMe_DRAWRUN engine=n2system par id= line= at= n= hid= cells=x,y,w,h;... raw=<6 hex digits a character>
      ToMe_DRAWRUN engine=n2system ruby id= line= at= n= raw=...
+     ToMe_DRAWRUN engine=n2system look id= line= sides= fill= side=
      ToMe_DRAWRUN engine=n2system end id= line= | clear id= | gone id= */
 const {formatChars}=require('./text-paths.cjs');
 const Profiles=require('./profiles/index.cjs');
@@ -26,6 +27,7 @@ const INT='(-?\\d{1,6})',ID='(\\d{1,9})';
 const XF=new RegExp('^xf id='+ID+' v=([01]) a=([01]) log=([01]) talk=([01]) run=([01]) img=(\\d{1,5})x(\\d{1,5}) pos='+INT+','+INT+' scr=(\\d{3,4})x(\\d{3,4}) q='+Array(8).fill(INT).join(',')+'$');
 const PAR=new RegExp('^par id='+ID+' line='+ID+' at=(\\d{1,3}) n=(\\d{1,3}) hid=([01]) cells=([-\\d,;]{7,360}) raw=((?:[0-9a-f]{6}){1,12})$');
 const RUBY=new RegExp('^ruby id='+ID+' line='+ID+' at=(\\d{1,3}) n=(\\d{1,3}) raw=((?:[0-9a-f]{6}){1,40})$');
+const LOOK=new RegExp('^look id='+ID+' line='+ID+' sides=([0-9a-f]{4}) fill=([0-9a-f]{6}) side=([0-9a-f]{6})$');
 const END=new RegExp('^end id='+ID+' line='+ID+'$'),DROP=new RegExp('^(clear|gone) id='+ID+'$');
 const MAX=600,MAXBLOCKS=512;
 const sjis=new TextDecoder('shift_jis');
@@ -107,6 +109,18 @@ function retire(h,st,p){
  h.charRects(formatChars({engine:'n2system',line:number(p),sw,sh,hidden:false,rects:[],text:''}));
  p.back++;
 }
+/* draw.ownFill: the colours of the script's font and the copies it draws under the glyphs (SetFont's RIGHTDOWN: right, down and the corner
+   between them, 2 px of the engine's screen; nothing around them: bare glyphs). In shares of the font's height, as the reader scales */
+const SHIFT=2;
+function look(p){
+ if(!p.look)return null;
+ const [sides,fill,side]=p.look,em=p.cells[0][3],at=[];
+ const x=[...(sides&1?[-SHIFT]:[]),...(sides&0x10?[SHIFT]:[])],y=[...(sides&0x100?[SHIFT]:[]),...(sides&0x1000?[-SHIFT]:[])];
+ for(const dx of x)at.push([dx,0]);
+ for(const dy of y)at.push([0,dy]);
+ for(const dx of x)for(const dy of y)at.push([dx,dy]);
+ return {fill:'#'+fill,alpha:1,own:true,copies:{color:'#'+side,at:at.map(a=>a.map(n=>Math.round(n/em*1000)/1000))}};
+}
 /* one paragraph on the screen: its characters without the blanks at its ends, a box for each, its ruby */
 function layout(b,p){
  const g=p.done&&b.xf&&geometry(b.xf);
@@ -161,6 +175,8 @@ function show(h,st,b,p){
   map.set(shown,ruby);
   if(map.size>64)map.delete(map.keys().next().value);
  }
+ const style=Profiles.get(h.profile,'draw.ownFill',false)===true&&look(p);
+ if(style)h.emit?.({type:'lineStyleSample',text:shown,style,origin:'draw-n2system'});
  h.emitSource(shown,'live','n2system',p.line);
  /* said for every sentence: the reader takes the engine's word only while it is as new as the line */
  say(h,st,true);
@@ -228,6 +244,11 @@ function receive(h,raw){
  if((m=RUBY.exec(body))){
   const p=st.blocks.get(+m[1])?.pars.get(+m[2]),at=+m[3],n=+m[4];
   if(p&&!p.done&&n>0&&at+n<=p.n&&p.ruby.length<64)p.ruby.push([at,n,codes(m[5])]);
+  return;
+ }
+ if((m=LOOK.exec(body))){
+  const p=st.blocks.get(+m[1])?.pars.get(+m[2]);
+  if(p&&!p.done)p.look=[parseInt(m[3],16),m[4],m[5]];
   return;
  }
  if((m=END.exec(body))){
