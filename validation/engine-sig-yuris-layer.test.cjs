@@ -3,21 +3,21 @@
 /* YU-RIS: the two fields of a layer object that hold the X / Y its script gave it (tools/engine-sigs/yuris-layer.cjs, the
    reference of native/megulithook/YurisBody.h Fields). The bytes are each build's CG handler from its read of X to its read
    of Y (euphoria, euphoria HD 1.474, 女装山脈, OZMAFIA!!): the fields sit at another offset in every build and are found by
-   structure in all four. native/megulithook/selftest/yurisbody.cpp runs the C++ matcher on the same bytes. */
+   structure in all of them. In the fifth the read stands behind a "jne" and goes into another register. native/megulithook/selftest/yurisbody.cpp runs the C++ matcher on the same bytes. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const L=require('../tools/engine-sigs/yuris-layer.cjs');
 const fx=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures','engine-sigs','yuris-layer.json'),'utf8'));
 
 test('every build: the layer keeps X and Y in two neighbouring fields, wherever the build put them',()=>{
  const seen=new Set();
- assert.equal(Object.keys(fx.snippets).length,4);
+ assert.equal(Object.keys(fx.snippets).length,5);
  for(const [name,s] of Object.entries(fx.snippets)){
   const got=L.fields(Buffer.from(s.hex,'hex'),parseInt(s.types,16),s.x,s.y);
   assert.deepEqual(got,s.expect,name);
   assert.equal(got.y,got.x+8,name);
   seen.add(got.x);
  }
- assert.equal(seen.size,4,'no two of these builds share the offset: a fixed one would be wrong in three of them');
+ assert.equal(seen.size,4,'four offsets in five builds: a fixed one would be wrong in most of them');
 });
 
 test('near misses give nothing: an argument never read this way, the read doubled, Y before X',()=>{

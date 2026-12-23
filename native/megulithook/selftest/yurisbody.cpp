@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-/* YU-RIS message positions (YurisBody.h) on the bytes of four builds (euphoria, euphoria HD 1.474, 女装山脈, OZMAFIA!!;
+/* YU-RIS message positions (YurisBody.h) on the bytes of five builds (euphoria, euphoria HD 1.474, 女装山脈, OZMAFIA!!;
    selftest/yurisbody-snippets.h, the same bytes as validation/fixtures/engine-sigs/yuris-layer.json):
    1. the two fields of the layer object CG writes its X / Y to, as the JavaScript matcher found them; a build whose read of
       the present value is gone, or doubled, gives nothing.

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* YU-RIS, the hidden message drawn again (YurisRedraw.h):
-   1. the layer's fields, the font and the blitter on the bytes of two builds (0.500 and 0.450, whose layer objects differ).
+   1. the layer's fields, the font and the blitter on the bytes of four builds (whose layer objects differ).
    2. a stand-in for the engine's blitter with its calling convention (the character in EAX, two values in EDX / ECX, the rest on the
       caller's stack): what was drawn blank comes back as the engine would have drawn it, goes again, and a layer that is no longer the
       same one is left alone.
@@ -22,6 +22,10 @@ static const Build Builds[] = {
    "5756555383ec648bf18bea8bbc24840000008b84249c0000008b5034c68266020000018b04bd40e377008b9a70020000895c24108b9a580200008b8a5c0200008bd0c1fa02c1ea1d", 0x5a253c, 0x266, 0x270, 0x258},
   {"0.450", "8d04378b2d3c155a008b14ad50155a008954240c8b14ad70155a00895424108b14ad90155a00895424140fb69548155a00885424188b5424588954241c895c24208b54245c895424240fbe9540155a00895424288b94248c0000008954242c8b14adb0155a008b0cadd0155a00",
    "5756555383ec648bf18bea8bbc24840000008b84249c0000008b5034c64276018b04bd40d377008b9a80000000895c24108b5a688b4a6c8bd0c1fa02c1ea1d03d0c1fa038954244c", 0x5a153c, 0x76, 0x80, 0x68},
+  {"byte tables first", "8d042f8b3544255b000fb69ee8255b00885c240c0fb696f0255b00885424108b14b548255b00895424148b14b568255b00895424188b14b588255b008954241c0fb696f8255b00885424208b542454895424248b54243c895424288b9424880000008954242c0fbe9600265b00895424308b94248c000000895424348b14b5a8255b008b0cb5c8255b00",
+   "5756555381ecf80000008bf18bca8bac24200100008b8424380100008b7834c6477e018b04adc0b478008b9f90000000899c24f40000008b5f708b7f748bd0c1fa02c1ea1d03d0c1fa03895424488b84", 0x5b2544, 0x7e, 0x90, 0x70},
+  {"byte tables first, a larger layer", "8d042f8b3544f55c000fb69ee8f55c00885c240c0fb696f0f55c00885424108b14b548f55c00895424148b14b568f55c00895424188b14b588f55c008954241c0fb696f8f55c00885424208b542458895424248b54243c895424288b9424880000008954242c0fbe9600f65c00895424308b94248c000000895424348b14b5a8f55c008b0cb5c8f55c00",
+   "5756555381ecf80000008bf18bca8bac24200100008b8424380100008b7834c68786000000018b04ad40de7a008b9f90000000899c24f40000008b5f788b7f7c8bd0c1fa02c1ea1d03d0c1fa03895424", 0x5cf544, 0x86, 0x90, 0x78},
 };
 // the loop with its call, the blitter with two calls (the first to a function that is not the writer), the writer
 static std::vector<unsigned char> Code(const Build &b, size_t *call, size_t *blit) {
@@ -97,7 +101,7 @@ int main() {
     Check(!Find(code.data(), code.size(), va, va + call, 0x34) && !Ready(), n + ": arguments beyond what is kept, no redraw");
     auto other = code; other[0x200 + 0x1c] = 0x90;
     Check(!Find(other.data(), other.size(), va, va + call, 0x20), n + ": a writer that does not mark its layer, no redraw");
-    auto font = code; font[0x20 + 3 + 6 + 2] = 0x8d; bool none = !Find(font.data(), font.size(), va, va + call, 0x20);
+    auto font = code; font[0x20 + 3] = 0x8d; bool none = !Find(font.data(), font.size(), va, va + call, 0x20);
     Check(none, n + ": no current font before the call, no redraw");
     Check(!Ready(), n + ": nothing is set by a refused build");
   }
