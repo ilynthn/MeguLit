@@ -1,5 +1,5 @@
 import {receiptView} from './seed-receipt.js';
-import {chineseProfileLayer,chineseProfileSetting} from './profile-summary.js';
+import {chineseProfileLayer,chineseProfileSetting,foreignProfileSetting} from './profile-summary.js';
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* The game detail card polls the existing receiver and exposes sharing controls only in ordinary calibration states. */
 const W={
@@ -58,10 +58,6 @@ export function mountFirstPlayer({host,id,api,locale,esc,isCurrent=()=>true,plac
      'input.choicesToGame':locale==='ja'?'その場に描いた選択肢のクリックをゲーム自身の選択肢に渡す':'Clicks on options drawn in place go to the game\'s own options'})[key];
     if(typeof value==='boolean')value=locale==='ja'?(value?'オン':'オフ'):(value?'On':'Off');
    }
-   if(key==='placement.calibrateThenHide'){
-    key=locale==='ja'?'最初の数文は原文のまま表示して文字位置を測り、合ってから原文を隠して同じ位置に描く':'Leave the first lines visible to measure the text layout, then hide the original and draw in its place';
-    if(typeof value==='boolean')value=locale==='ja'?(value?'オン':'オフ'):(value?'On':'Off');
-   }
    if(key==='diagnostics.gpuDrawProbe')key=locale==='ja'?'GPU 描画プローブ':'GPU draw probe';
    if(key==='hide.glyphTrial')key=locale==='ja'?'原文を一行残して Windows のグリフ非表示を試す':'Try Windows glyph hiding on one original line first';
    if(key==='source.historyAfterLive')key=locale==='ja'?'同じクリックで台詞を受け取った後もテキストストリームの履歴行を送る':'Send a text stream\'s history line after a live line of the same click';
@@ -96,6 +92,7 @@ export function mountFirstPlayer({host,id,api,locale,esc,isCurrent=()=>true,plac
     key=key==='source.scriptWholeBox'?(locale==='ja'?'台本どおり複数行のセリフを一枠で読む':'Read multi-line lines as one box by script'):key==='source.scriptNameLines'?(locale==='ja'?'台本で名前欄の文字を分ける':'Separate name-box text by script'):key==='source.formLabels'?(locale==='ja'?'フォームの表示ラベルを読み取る':'Read visible form labels'):(locale==='ja'?'話者の色':'Speaker colors');
     if(typeof value==='boolean')value=locale==='ja'?(value?'オン':'オフ'):(value?'On':'Off');
    }
+   const named=foreignProfileSetting(key,value,locale);if(named)return named;
    return typeof value==='boolean'||typeof value==='number'||typeof value==='string'?key+' = '+value:key;
   }).join(chinese?'；':', ')||labels[2];
   const applied=application?application.layers.map(x=>'<p>'+esc(labels[0])+' · '+

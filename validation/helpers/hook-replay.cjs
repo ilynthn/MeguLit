@@ -26,6 +26,7 @@ function replay(file,{name='game.exe',profile=null,model=null,originalText=null}
    else if(m.type==='readerInput'){if(m.complete)h.advance();if(typeof m.skipHeld==='boolean')h.skipHeld(m.skipHeld);}
    else if(m.type==='artText')h.ocrLine(m);
    else if(m.type==='hookEngineLine')try{h.pageLine(m);}catch{}
+   else if(m.type==='hookGlyphDots')h.glyphDots(m);
   }
   runUntil(now+5000);
  }finally{global.setTimeout=realSet;global.clearTimeout=realClear;}

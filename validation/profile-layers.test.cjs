@@ -31,7 +31,7 @@ test('reader bootstrap keeps a frozen window.MeguLitProfile with get()',()=>{
 });
 
 test('a game without a library engine takes the engine diff from its first engine page record',()=>{
- const {h,log}=hook();const input={exe:'D:/g/Unknown.exe',title:'x'};h.setProfile(Profiles.profileFor(input),input);assert.equal(h.profile.layers,'core');
+ const {h,log}=hook();const input={exe:'D:/g/Unknown.exe',title:'x'};h.setProfile(Profiles.profileFor(input),input);assert.equal(h.profile.layers,'core+engine-uncalibrated','a running program no seed knows: the part of the advice every engine gets');
  h.learnEngine('krkr');assert.equal(h.profile.engine,'kirikiri');assert.equal(h.profile.layers,'core+engine+engine-uncalibrated','no seed knows it: the engine file\'s advice with the engine diff');assert.match(log(),/layers=core\+engine\+engine-uncalibrated engine=kirikiri/);
  h.learnEngine('cs2');assert.equal(h.profile.engine,'kirikiri','a known engine is never replaced');
 });
