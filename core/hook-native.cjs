@@ -733,7 +733,7 @@ class HookNative{
    if(plate!==this.state.hookSpeakerPlate)this.notify({hookSpeakerPlate:plate});
   }
  }
- charRects(raw){const tp=require('./text-paths.cjs'),rec=tp.parseChars(raw);if(!rec)return;this.drawLog(raw);if(require('./engine-draw.cjs').routeOf(rec)!=='ui')this.drawnSeen(rec.text,rec.engine==='gpu'?'gpu':'engine');/* engine-draw (docs/engine-draw-protocol.md): a UI item (name, choice, button, menu, system) is annotated beside its box, never hidden or replaced; a dialogue line may ask for its in-game replacement */if(require('./engine-draw.cjs').routeOf(rec)==='ui'){/* a web name / choice the engine layer hid with the line (draw.webUiHide): drawn in place by the reader (core/web-ui-text.cjs) */if(!require('./web-ui-text.cjs').receive(this,rec))this.emit({...rec,type:'hookDrawUi'});return;}if(rec.engine==='krkr')this.krkrLine(rec);this.nativeLineRuby(rec);this.engineDrawLine(rec);const gate=this.charGates||(this.charGates=new Map());if(!gate.has(rec.engine))gate.set(rec.engine,new tp.HiddenGate());rec.hidden=gate.get(rec.engine).report(rec)&&rec.hidden;rec.at=this.now();if(!this.textPathActive&&(rec.engine==='unity'||rec.engine==='web')){this.textPathActive=true;this.syncGlyphMode?.();}this.emit(rec);
+ charRects(raw){const tp=require('./text-paths.cjs'),rec=tp.parseChars(raw);if(!rec)return;this.drawLog(raw);if(require('./engine-draw.cjs').routeOf(rec)!=='ui')this.drawnSeen(rec.text,rec.engine==='gpu'?'gpu':'engine');/* engine-draw (docs/engine-draw-protocol.md): a UI item (name, choice, button, menu, system) is annotated beside its box, never hidden or replaced; a dialogue line may ask for its in-game replacement */if(require('./engine-draw.cjs').routeOf(rec)==='ui'){/* a web name / choice the engine layer hid with the line (draw.webUiHide): drawn in place by the reader (core/web-ui-text.cjs) *//* page.lineWithoutWait without draw.roles: the options are the game's own text; the page only keeps its translations off them */if(rec.engine==='krkr'&&rec.role==='choice'&&Profiles.get(this.profile,'page.lineWithoutWait',false)===true&&Profiles.get(this.profile,'draw.roles',false)!==true){this.emit({...rec,type:'hookOptionRow'});return;}if(!require('./web-ui-text.cjs').receive(this,rec))this.emit({...rec,type:'hookDrawUi'});return;}if(rec.engine==='krkr')this.krkrLine(rec);this.nativeLineRuby(rec);this.engineDrawLine(rec);const gate=this.charGates||(this.charGates=new Map());if(!gate.has(rec.engine))gate.set(rec.engine,new tp.HiddenGate());rec.hidden=gate.get(rec.engine).report(rec)&&rec.hidden;rec.at=this.now();if(!this.textPathActive&&(rec.engine==='unity'||rec.engine==='web')){this.textPathActive=true;this.syncGlyphMode?.();}this.emit(rec);
   if(rec.engine==='renpy')RenpyAdvSource.draw(this,rec);
  }
  glyphHide(m){if(!m||!['ready','hit','key','cached'].includes(m.state))return;const v={hookGlyphHide:m.state==='key'||m.state==='ready'?(this.state.hookGlyphHide||'learning'):m.state};if(m.state==='ready'&&Number.isFinite(m.version))v.hookGlyphVersion=Number(m.version);if(m.state==='hit'&&typeof m.path==='string')v.hookGlyphPath=m.path.slice(0,16);if(m.state==='key'&&typeof m.face==='string'&&Number.isFinite(m.size))v.hookGlyphFont={face:m.face.slice(0,64),size:Number(m.size)};this.trace('glyph hide '+m.state+(m.path?' '+String(m.path).slice(0,16):'')+(m.size?' '+Number(m.size)+'px':''));this.notify(v);}
@@ -2037,7 +2037,7 @@ class HookNative{
  /* true: no layer has seen the game draw this line; it waits, and a line shown before it leaves the reader (the page moved on) */
  undrawn(text,origin,authority){
   const P=this.drawnProof||(this.drawnProof=new (require('./drawn-proof.cjs').DrawnProof)());
-  if(P.layerFor(text,this.now())||P.blind)return false;
+  if(P.layerFor(text,this.now())||P.unproven(text)||P.blind)return false;
   P.hold({text,origin,authority,serial:this.serial});
   this.trace('source held: no layer has seen the game draw this line chars='+text.length);
   if(this.state?.hookSource&&HookNative.flat(this.state.hookSource)!==HookNative.flat(text)&&!this.lineUnreadable){this.lineUnreadable=true;this.notify({hookLineUnreadable:true});}
@@ -2523,6 +2523,9 @@ class HookNative{
     return this.hidingWanted===true&&p?.engine==='reallive'&&Profiles.loadEngine('reallive').logLayout(p.draw)?mask&2:0;
    mask&=3;
   }
+  /* 2026-12-23 (CLANNAD, 智代アフター with 隐藏游戏原文 switched off: the engine left the line undrawn and the reader, told not to hide, took
+     none of it) the engine follows the same answer as the reader. The hide probe asks for its own first hidden line */
+  else if(this.preferences?.hookHide===false||this.hidingWanted===false&&this.probing!==true)return 0;
   if(mask&12&&!(this.ownTextFn?.()===true&&p?.engine==='siglus'&&require('./siglus-draw.cjs').canPlace(this)))mask&=3;return mask;}
  /* the hide switched, or what can be placed changed, since the control file was written (configure, a game start that set enabled after its first drawSync) */
  syncSourceHide(){if(this.nitroplusDraw&&!this.sourceHideWanted())require('./nitroplus-draw.cjs').reset(this);if(this.disposed||!(Profiles.get(this.profile,'draw.sourceHide',0)>0)||this.sourceHideWanted()===this.sourceHideSent)return;this.drawSync();}

@@ -100,6 +100,7 @@ class OverlayPlacement {
     if (!this.on || !m) return;
     /* engine position hooks (hookTextPos: line box in game-screen px) anchor lines that come without device positions */
     if (m.type === 'hookTextPos') { const k = m.sw > 0 && this.client[0] ? this.client[0] / m.sw : 1, ky = m.sh > 0 && this.client[1] ? this.client[1] / m.sh : k; if ([m.x0, m.y0, m.x1, m.size].every(Number.isFinite) && m.size > 0) this.anchor({ x: m.x0 * k, y: m.y0 * ky, size: m.size * ky, width: Math.max((m.x1 - m.x0) * k, m.size * ky * 16) }); return; }
+    if (m.type === 'hookOptionRow') return this.optionRow(m);
     if (m.type === 'hookCharRects') {
       if (m.engine === 'gpu' && m.hidden !== true && this.ownsEngineRows()) return;
       if (m.engine !== 'gpu') this.engineSeen = true; /* an engine reports this game's lines with their places (krkr, renpy, …) */
@@ -241,6 +242,18 @@ class OverlayPlacement {
       const armed = !retainedBitmap || P.some(row => !row.nativeCells || row.nativeCells.some(cell => !cell));
       this.page({ awake: true, armed, sw: this.client[0], sh: this.client[1], lines: P }, { engineRows: mode === true, retainedBitmap });
     } else this.rowsUnpage();
+  }
+  /* page.lineWithoutWait: an option the game draws itself (KAG [link]) under the sentence of a page of engine rows. It is a row of the page
+     with nothing for the reader to draw: the translation keeps off it (page.engineRowsFit). An empty record: the layer's options are gone */
+  optionRow(m) {
+    if (!this.rowsPaged || !this.rowPage?.length) return;
+    const id = 'option:' + String(m.id || ''), P = this.rowPage;
+    const rects = m.text ? OverlayPlacement.sane(rectsToClient(m, this.client[0], this.client[1]), this.client) : null;
+    if (rects) {
+      const row = { id, text: String(m.text).replace(/[\r\n\u001f]/g, ''), rects, nativeCells: rects.map(() => true), canvas: m }, at = P.findIndex(l => l.id === id);
+      if (at >= 0) P[at] = row; else P.push(row);
+    } else this.rowPage = P.filter(l => !String(l.id).startsWith(id));
+    this.page({ awake: true, armed: true, sw: this.client[0], sh: this.client[1], lines: this.rowPage }, { engineRows: true });
   }
   // Fit the original canvas again. Scaling already letterboxed client pixels
   // would stretch the page, and emitting another source line would replay it.

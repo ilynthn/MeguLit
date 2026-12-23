@@ -50,12 +50,13 @@ test('a game somebody calibrated, and the kernel, show every line of the selecte
 
 test('a line the glyph layer saw rasterised is shown: its draw reported after the text, or before it',()=>{
  const text='部屋の温度は、少し低いくらいだった。';
- const after=play([readOnly,pushed(1,text),line(text),rasterised(1,text)]);
- assert.deepEqual(after.shown,[text]);assert.equal(after.at[0],1000+3*40,'at the report of its glyphs, not before');
- const before=play([readOnly,pushed(1,text),rasterised(1,text),line(text)]);
- assert.deepEqual(before.shown,[text]);assert.equal(before.at[0],1000+3*40);
- const other=play([readOnly,pushed(1,text),line(text),pushed(2,'次の行。'),rasterised(2,'次の行。')]);
- assert.deepEqual(other.shown,[],'glyphs of another line say nothing about this one');
+ const first='最初の行です。',seen=[readOnly,pushed(1,first),rasterised(1,first),line(first)]; /* the layer sees this game */
+ const after=play([...seen,pushed(2,text),line(text),rasterised(2,text)],undefined,900);
+ assert.deepEqual(after.shown,[first,text]);assert.equal(after.at[1],1000+6*900,'at the report of its glyphs, not before');
+ const before=play([...seen,pushed(2,text),rasterised(2,text),line(text)],undefined,900);
+ assert.deepEqual(before.shown,[first,text]);assert.equal(before.at[1],1000+6*900);
+ const other=play([...seen,pushed(2,text),line(text),pushed(3,'次の行。'),rasterised(3,'次の行。')]);
+ assert.deepEqual(other.shown,[first],'the layer sees this game: glyphs of another line say nothing about this one');
 });
 
 test('a line the page locator found on the window is shown',()=>{
@@ -89,13 +90,30 @@ for(const [engine,name] of [['bgi','BGI.exe'],['siglus','SiglusEngine.exe'],['ca
   }
  });
 
-test('the font layer is armed but sees nothing of this game (kept glyphs, textures): the lines come back, they do not stay away all game',()=>{
+test('the font layer is armed but sees nothing of this game (kept glyphs, textures): no line stays away, not even the first two',()=>{
  const more=[...THREE,'カーテンを開けると、雪が積もっていた。','「綺麗ね」'];
  const r=play([readOnly,...more.flatMap((text,i)=>[pushed(i+1,text),line(text)])],undefined,900);
- assert.deepEqual(r.shown,more.slice(2),'two lines wait, then the layer is no witness');assert.equal(r.aside.includes(true),false);
+ assert.deepEqual(r.shown,more,'every line of the opening');assert.equal(r.aside.includes(true),false);
  /* a name the engine layer reports with every line says nothing about the lines themselves */
  const named=play([readOnly,...more.flatMap((text,i)=>[found(i+1,'美雪'),pushed(i+1,text),line(text)])],undefined,900);
- assert.deepEqual(named.shown,more.slice(2));
+ assert.deepEqual(named.shown,more);
+});
+
+/* 2026-12-23 KiriKiri 2 without KAG: the bridge reads the engine's draw call and empties it before a glyph is made, so the armed font
+   layer never sees one. The game's first two lines stood in neither the game nor the reader */
+test('KiriKiri 2 without KAG: the lines whose draw MeguLit empties are shown from the first one on',()=>{
+ const name='tTVPNativeBaseBitmap::DrawText',threads={type:'hookThreads',hookThreads:[{id:'4d1a30:0:0',name,selected:true,embeddable:false}]};
+ const r=play([threads,...THREE.map(text=>({...line(text),sourceName:name}))],Profiles.profileFor({engine:'kirikiri',exe:'D:/g/Unknown.exe'}),900);
+ assert.deepEqual(r.shown,THREE,'the line is in the reader while the game shows none');assert.equal(r.aside.includes(true),false);
+});
+
+test('once a layer has seen the game draw a line it is a witness: the next line nobody saw waits',()=>{
+ const [a,b]=THREE;
+ const before=play([readOnly,pushed(1,a),rasterised(1,a),line(a),pushed(2,b),line(b)],undefined,900);
+ assert.deepEqual(before.shown,[a]);
+ /* the proof may come after the first line was shown */
+ const after=play([readOnly,pushed(1,a),line(a),rasterised(1,a),pushed(2,b),line(b)],undefined,900);
+ assert.deepEqual(after.shown,[a]);
 });
 
 test('one common kana or one word a menu drew does not let a long loaded text through',()=>{

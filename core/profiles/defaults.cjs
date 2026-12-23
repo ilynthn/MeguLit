@@ -219,6 +219,11 @@ module.exports={
   /* KiriKiri: a message layer cleared by the game (KAG [cm], MessageLayer.clear) after its line was reported takes that line off the
      placement (the reader never redraws a line the game has cleared); false = kernel: nothing is said at a clear */
   reportClear:false,
+  /* 2026-12-23 KiriKiri KAG3: a question goes straight into its options ([link]) or the script stops ([s]) with no click wait after the
+     sentence, so its end was reported only when the page was cleared: the game drew it invisible, the reader had no place for it, and
+     it stood in neither until an option was picked. true = the sentence is reported when its options begin or the script stops, and the
+     options' places with it (core/overlay-placement.cjs optionRow). false = the kernel: a sentence ends at a click wait or a clear */
+  lineWithoutWait:false,
   /* the lines of one page (an engine that reports each line with its boxes: KiriKiri ToMe_CHARS) are drawn together, each on its own
      row: a line goes on the page when the game has not cleared it since (page.reportClear) and it starts below the page's rows; false
      (core/overlay-placement.cjs rows). true = every line goes through the page (ファタモルガーナの館); null = only when a line has stacked
