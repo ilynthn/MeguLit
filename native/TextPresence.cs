@@ -124,8 +124,8 @@ public sealed class TextPresence {
 //    ms with the model on the GPU, about 80 ms with Windows OCR) runs only after two misses in a row, and once per line to arm
 //    when the cover read gave no rows;
 //  - the detection on the frame's area (Detect: the text detection model when the bridge finds the box, else Windows OCR) still
-//    seeing text on the old rows is the text moved or grown (a typewriter, a shaking screen): the rows are taken again, nothing
-//    hides. No text on them is the text gone: false (the frame and line go). The detection failing decides nothing;
+//    seeing the old rows (SameRow, half of them or more) is the text moved or grown (a typewriter, a shaking screen): the rows are
+//    taken again, nothing hides. No text on them is the text gone: false (the frame and line go). The detection failing decides nothing;
 //  - gone, the same rows matching again is the text back: true. A new line starts over, and the reader shows it anyway.
 // Nothing is read while cover mode is off (no area) or before a line is up; a line without text to follow is given up after
 // three tries, so a line costs at most a few detections.
@@ -201,8 +201,9 @@ public sealed class CoverTextWatch {
   var found=Read(picture,part);
   /* no answer from the detector: nothing is decided on a guess, the next misses ask again */
   if(found==null)return null;
-  var kept=new List<Rectangle>();foreach(var r in found)foreach(var old in presence.Lines)if(Overlaps(r,old)){kept.Add(r);break;}
-  if(kept.Count>0){var moved=TextPresence.Create(grey,frame.Size,kept);if(moved!=null){presence=moved;Reason="dialogue text moved";return null;}}
+  var kept=new List<Rectangle>();foreach(var r in found)foreach(var old in presence.Lines)if(SameRow(r,old)){kept.Add(r);break;}
+  int still=0;foreach(var old in presence.Lines)foreach(var r in kept)if(SameRow(r,old)){still++;break;}
+  if(kept.Count>0&&still*2>=presence.Lines.Count){var moved=TextPresence.Create(grey,frame.Size,kept);if(moved!=null){presence=moved;Reason="dialogue text moved";return null;}}
   double score=presence.Score;presence.Invalidate();
   Reason="dialogue text gone: "+Math.Round(score*100)+"%, "+found.Count+" other rows";return false;
  }
@@ -216,6 +217,17 @@ public sealed class CoverTextWatch {
  }
  // the bridge's rows (client px) on the frame, in the frame's own pixels
  static List<Rectangle> Within(List<Rectangle> rows,Rectangle frame){var list=new List<Rectangle>();if(rows!=null)foreach(var r in rows)if(r.IntersectsWith(frame)){var i=Rectangle.Intersect(r,frame);i.Offset(-frame.X,-frame.Y);list.Add(i);}return list;}
- // a detected row on an old one: a third of the smaller of the two in common
- static bool Overlaps(Rectangle a,Rectangle b){var i=Rectangle.Intersect(a,b);if(i.IsEmpty)return false;long common=(long)i.Width*i.Height,small=Math.Min((long)a.Width*a.Height,(long)b.Width*b.Height);return small>0&&common*3>=small;}
+ // A detected row that is an old one: a third of the smaller of the two in common, and beginning or ending where it did (a typewriter
+ // adds to one end, a shaking screen moves both a little). Of about its height too, once it is longer than a character or two: the
+ // first of a line may be a dash or a dot. Columns of vertical text alike, turned; a column's first character is not a column yet.
+ // 2026-12-23: the part in common alone was enough before, and with a line in a box across the screen any page of text the game
+ // opens has a row there: its save, load or backlog page was "the text moved", and the frame stayed on it.
+ internal static bool SameRow(Rectangle a,Rectangle b){
+  var i=Rectangle.Intersect(a,b);if(i.IsEmpty)return false;
+  if((long)i.Width*i.Height*3<Math.Min((long)a.Width*a.Height,(long)b.Width*b.Height))return false;
+  if(a.Height>a.Width*3/2||b.Height>b.Width*3/2){a=new Rectangle(a.Y,a.X,a.Height,a.Width);b=new Rectangle(b.Y,b.X,b.Height,b.Width);}
+  int small=Math.Min(a.Height,b.Height),large=Math.Max(a.Height,b.Height);
+  if(large*3>small*5&&Math.Min(a.Width,b.Width)>large*2)return false;
+  return Math.Min(Math.Abs(a.Left-b.Left),Math.Abs(a.Right-b.Right))*2<=large*3;
+ }
 }

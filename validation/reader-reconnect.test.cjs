@@ -149,6 +149,7 @@ test('a reloaded reader can restore only a confirmed line from its live game and
 test('a new live line or a disconnect during a preferences read wins over the delayed restore callback',async()=>{
  const source=fs.readFileSync(path.join(__dirname,'../web/reader/bootstrap.js'),'utf8')
   .replace(/^import .+;\r?\n/gm,'').replace("await import('./word-status.js')","await Promise.resolve()");
+ const {NOTICE:coverExclusiveNotice}=await import('../web/cover-exclusive-notice.js');
  const values=[],status={},reply=Promise.withResolvers(),loading=Promise.withResolvers();
  let receive;
  const internal={transformCallback(fn){receive=m=>fn({payload:m});return 1;},async invoke(command,args){
@@ -160,7 +161,7 @@ test('a new live line or a disconnect during a preferences read wins over the de
  class Storage{setItem(){}}
  const noop=()=>{},window={__TAURI_INTERNALS__:internal,__megulitChinese:{galStatus(m){if('hookSource' in m)values.push(m.hookSource);}}};
  const context={window,Storage,localStorage:new Storage(),modules:[],document:{querySelector:()=>status,documentElement:{style:{setProperty(){}}},body:{}},
-  MutationObserver:class{observe(){}},addEventListener:noop,dispatchEvent:noop,installHostRegions:noop,installGameUiScan:noop,warmFonts:noop,
+  MutationObserver:class{observe(){}},addEventListener:noop,dispatchEvent:noop,installHostRegions:noop,installGameUiScan:noop,warmFonts:noop,coverExclusiveNotice,
   installLookupDismiss:noop,installLearningNotice:noop,installPermissionCard:noop,installHostTransport:noop,withOldNames:v=>v,hostRegionMessage:v=>v};
  const boot=vm.runInNewContext('(async()=>{"use strict";'+source+'})()',context);
  await loading.promise;

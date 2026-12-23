@@ -52,6 +52,13 @@ static class CoverTextReplay {
   }
   return b;
  }
+ // the game's save page over its box: slots across the screen with text of their own, one row where the line was but another row
+ static Bitmap SavePage(int top){
+  var b=new Bitmap(W,H,PixelFormat.Format32bppArgb);
+  using(var g=Graphics.FromImage(b)){g.Clear(Color.FromArgb(30,40,70));
+   for(int i=0;top+i*44<H-20;i++)for(int c=0;c<8;c++)Glyph(g,210+c*21,top+i*44,700+i*10+c,255);}
+  return b;
+ }
  // the stand-in detector: rows of light pixels on the picture (its pixels), as the model or OCR would give a line's box
  static List<Rectangle> Light(Bitmap image){
   var rows=new List<Rectangle>();int top=-1,left=int.MaxValue,right=-1;
@@ -105,6 +112,14 @@ static class CoverTextReplay {
    Console.WriteLine("cg "+Run(light,L(text),S(text),S(cg),S(cg),S(cg),S(cg),L(other),S(other)));
    // the game's menu over the page (its items are text, elsewhere): hidden; closed, the line is back
    Console.WriteLine("menu "+Run(light,L(text),S(menu),S(menu),S(menu),S(text)));
+   // 2026-12-23 a page of text over the whole screen (save, load, backlog): it has text in the box's place, not the line's
+   foreach(int top in new[]{40,52,64,76,88})using(var save=SavePage(top))
+    Console.WriteLine("save-page-"+(char)('a'+(top-40)/12)+" "+Run(light,L(text),S(text),S(save),S(save),S(save),S(text)));
+   // a detected row against an old one (30 px tall, as a game draws it), called as it is
+   var old=new Rectangle(100,560,700,30);Action<string,Rectangle,Rectangle> row=(name,a,b)=>Console.WriteLine("row-"+name+" "+(CoverTextWatch.SameRow(a,b)?"same":"other"));
+   row("up-16",new Rectangle(100,544,700,30),old);row("up-19",new Rectangle(100,541,700,30),old);row("down-19-aside",new Rectangle(108,579,700,30),old);
+   row("column-first-character",new Rectangle(900,80,30,240),new Rectangle(900,80,30,30));row("dash-first",new Rectangle(100,560,200,30),new Rectangle(102,572,26,6));
+   row("typed-on",new Rectangle(100,560,700,30),new Rectangle(100,560,180,30));row("another-row",new Rectangle(100,604,700,30),old);row("a-page-row",new Rectangle(320,566,240,30),old);
    // the box stays but its text is cleared (the game waits for the next line with an empty box): hidden
    Console.WriteLine("box-emptied "+Run(light,L(text),S(text),S(boxOnly),S(boxOnly),S(boxOnly)));
    // cover mode turned off while hidden: the line is given back
@@ -142,6 +157,9 @@ static class CoverTextReplay {
    var shake=new List<Step>{L(text),S(text)};int[][] offs={new[]{4,-3},new[]{-4,3},new[]{3,2},new[]{-3,-2},new[]{0,0},new[]{0,0}};
    foreach(var o in offs)shake.Add(S(Picture(1,true,two,255,o[0],o[1])));
    Console.WriteLine("shake "+Run(light,shake.ToArray()));
+   // the same by more than half a row (18 px here), long enough each way for the detector to be asked
+   var far=new List<Step>();foreach(int dy in new[]{0,0,-11,-11,-11,0,0,0})far.Add(far.Count==0?L(Picture(1,true,two,255,0,dy)):S(Picture(1,true,two,255,0,dy)));
+   Console.WriteLine("shake-far "+Run(light,far.ToArray()));
    // the scene behind a see-through box changes while the line stays
    var scenery=new List<Step>{L(text)};for(int i=2;i<8;i++)scenery.Add(S(Picture(i*5,true,two,255,0,0,i)));
    Console.WriteLine("scenery "+Run(light,scenery.ToArray()));

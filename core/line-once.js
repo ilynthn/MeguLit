@@ -4,7 +4,7 @@
    2026-11-19 (千恋＊万花 CHAPTER 1-1): KiriKiri TextRender sent 「志那都荘まで行って欲しいんですけど」 as one frame holding the
    sentence six times, base text and ruby-reading text (「しなつ荘…」) alternating, and the reader drew all six.
    - variant(a,b): the same sentence, equal or differing only where one side has kanji and the other the kana reading
-     (ruby base vs ruby reading; one or more places).
+     (ruby base vs ruby reading; one or more places), with enough of the sentence the same around those places.
    - collapse(text): a frame of whole sentences in which runs of the same sentence (or the whole run of sentences repeated)
      become one copy; the kanji form wins and every kanji/kana difference becomes a ruby pair.
    - stripStageNotes(text): script stage notes (■自動車（車内／走行）) that come through the dialogue stream. */
@@ -30,7 +30,16 @@
      const r=flip?go(i+m,j+n):go(i+n,j+m);if(r)out=[[X.slice(x,x+n).join(''),Y.slice(y,y+m).join('')],...r];}}
    memo.set(k,out);return out;};
   const r=go(0,0);if(r)pairs.push(...r);return r?pairs:null;}
- function variant(a,b){const x=key(a),y=key(b);if(!x||!y)return false;if(x===y)return true;if(Math.abs(x.length-y.length)>Math.max(x.length,y.length)*0.75)return false;const p=align(x,y);return !!p&&p.length>0&&p.length*2<=Math.max(x.length,y.length);}
+ /* the [kanji,kana] pairs under which a and b read the same, for each side the kana can be on; a has q[side] of each pair */
+ function readings(a,b){const x=key(a),y=key(b),most=Math.max(x.length,y.length);if(!x||!y||x===y||Math.abs(x.length-y.length)>most*0.75)return [];
+  return [alignTo(x,y,false),alignTo(x,y,true)].map((pairs,side)=>({pairs,side})).filter(({pairs:p})=>p&&p.length>0&&p.length*2<=most);}
+ /* Any kana can stand for any kanji here, so a pair is no evidence by itself: 「大丈夫」 was read as 「だよな」 and the end of a line was cut
+    off (2026-12-23). What the two copies share outside the pairs decides: 6 or more letters, and at least half of the shorter copy */
+ const letters=s=>(s.match(/[ぁ-ゖァ-ヺー々〆〻㐀-䶿一-鿿豈-﫿A-Za-zＡ-Ｚａ-ｚ0-9０-９]/g)||[]).length;
+ function variant(a,b){const x=key(a),y=key(b);if(!x||!y)return false;if(x===y)return true;const n=letters(x),short=Math.min(n,letters(y));
+  return readings(x,y).some(({pairs,side})=>{const shared=n-letters(pairs.map(q=>q[side]).join(''));return shared>=6&&shared*2>=short;});}
+ /* b is a written with readings already known for it ([[base,reading],…] of its ruby) */
+ function readingOf(a,b,ruby){return Array.isArray(ruby)&&readings(a,b).some(({pairs})=>pairs.every(([m,n])=>ruby.some(r=>r&&r[0]===m&&r[1]===n)));}
  /* the copy to keep: most kanji (the base text); readings it covers become ruby pairs */
  function pick(units){let best=units[0],score=-1;for(const u of units){const s=[...u].filter(c=>KANJI.test(c)).length;if(s>score){score=s;best=u;}}const ruby=[];for(const u of units){if(key(u)===key(best))continue;const p=align(key(best),key(u));if(p)for(const [base,reading] of p)if(KANJI.test(base)&&!KANJI.test(reading)&&!ruby.some(q=>q[0]===base))ruby.push([base,reading]);}return {text:best,ruby};}
  /* whole sentences: up to and including a closing bracket or sentence stop (with what follows it of the same kind) */
@@ -44,7 +53,12 @@
  function collapse(input,{min=3}={}){
   const text=String(input||''),one=period(text.replace(/[\s　]+$/,''));if(one){const r=collapse(one,{min});return {text:r.text,ruby:r.ruby,collapsed:true,doubled:real(one)>=3||r.doubled};}const u=units(text);if(u.length<2)return {text,ruby:[],collapsed:false};
   /* a run of one sentence (redraw, base/reading pair) is one copy; a short exact repeat (「うん」「うん」) needs 3+ letters */
-  const same=(a,b)=>variant(a,b)&&(key(a)!==key(b)||real(b)>=3);
+  /* 「芳乃！」「よしの！」 share nothing around the reading; they are one line when the frame draws each of them twice in a row (A A B B).
+     A B A B is no evidence: a stream drawing 「悠馬？　どうした？」 twice looks the same */
+  const drawn=[];for(const s of u){const k=key(s),last=drawn[drawn.length-1];if(last&&last.k===k)last.n++;else drawn.push({k,n:1});}
+  const redrawn=new Set();drawn.forEach((d,i)=>{const e=drawn[i+1];if(e&&d.n>1&&e.n>1&&readings(d.k,e.k).length)redrawn.add(d.k+'\n'+e.k).add(e.k+'\n'+d.k).add(d.k+'\n'+d.k).add(e.k+'\n'+e.k);});
+  const pair=(a,b)=>redrawn.has(key(a)+'\n'+key(b)),alike=(a,b)=>variant(a,b)||pair(a,b);
+  const same=(a,b)=>pair(a,b)||variant(a,b)&&(key(a)!==key(b)||real(b)>=3);
   const runs=[];for(const s of u){const last=runs[runs.length-1];if(last&&same(last[0],s))last.push(s);else runs.push([s]);}
   let groups=runs;
   /* the whole run of sentences drawn again (A B A B) */
@@ -54,7 +68,7 @@
      A frame that holds a sentence of 3+ letters drawn twice is a redraw frame: its short doubled groups (「んっ……？」, 「……」) are redraws
      too. min: core/hook-native.cjs lowers it to 0 for a stream that has been drawing its lines twice; doubled tells it this frame did */
   let doubled=runs.some(r=>r.length>1&&real(r[0])>=3);
-  const fold=lim=>{for(let i=0;i<groups.length;i++)for(let p=1;i+2*p<=groups.length;p++){let ok=true;for(let k=0;k<p&&ok;k++)ok=variant(groups[i+k][0],groups[i+p+k][0]);
+  const fold=lim=>{for(let i=0;i<groups.length;i++)for(let p=1;i+2*p<=groups.length;p++){let ok=true;for(let k=0;k<p&&ok;k++)ok=alike(groups[i+k][0],groups[i+p+k][0]);
    const n=real(groups.slice(i,i+p).map(g=>g[0]).join(''));if(!ok||n<lim)continue;if(n>=3)doubled=true;groups=groups.map(g=>g.slice());for(let k=0;k<p;k++)groups[i+k].push(...groups[i+p+k]);groups.splice(i+p,p);p=0;}};
   fold(min);if(doubled&&min>0)fold(0);
   /* a trailing piece that is only the start of a sentence already there (typewriter frame) */
@@ -84,5 +98,5 @@
     if(runs.length&&runs[runs.length-1][0]===u)continue;const r=go(i+k*L,[...runs,[u,k]]);if(r)return r;}
    return null;};
   const runs=go(0,[]);return runs?runs[runs.length-1][0]:'';}
- return {variant,collapse,stripStageNotes,key,nameStack};
+ return {variant,readingOf,collapse,stripStageNotes,key,nameStack};
 });

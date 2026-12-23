@@ -29,7 +29,7 @@ test('a machine translation never overwrites the human one recorded for a read l
  assert.equal(s.line({gameId:'g1',text:'彼女の顔を覆う雪を払う。',sequence:1}),true);
  const check=openStore(root);try{const o=JSON.parse(check.prepare('SELECT original FROM reading_events').get().original);assert.deepEqual(o,{translation:'拂去覆盖在她脸上的雪。',translationSource:'group'});}finally{check.close();}
  s.translation('g1','彼女の顔を覆う雪を払う。','另一个机翻','machine');
- const again=openStore(root);try{assert.equal(JSON.parse(again.prepare('SELECT original FROM reading_events').get().original).translation,'拂去覆盖在她脸上的雪。');}finally{again.close();}
+ const again=openStore(root);try{assert.equal(JSON.parse(again.prepare('SELECT original FROM reading_events').get().original).translation,'拂去覆盖在她脸上的雪。');}finally{again.close();s.reset();}
 });
 
 test('saving a word from the overlay keeps the game line and its human translation',t=>{

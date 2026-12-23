@@ -114,6 +114,8 @@ class Reader{
    }
   }
   if(message.type==='firstGameFrame'||message.type==='layerState'||message.type==='layerRaise'){this.logVisibility(message);return;}
+  /* 2026-12-23: a game in exclusive full screen draws over the frame, so what is said there may not be seen: the main window says it too */
+  if(message.type==='coverExclusive'){this.logVisibility(message);if(message.on===true&&this.gal?.preferences?.coverFrame===true)this.emit('cover-exclusive',{});}
   if(message.type==='sentenceHideObservation'){const row=this.sentenceMarks?.rows.get(message.episode);if(row)row.original=message.original;return;}
   if(message.type==='readerContext'){this.immersion?.context(message.active);this.logVisibility({type:'readerContext',active:message.active});return;}
   if(message.type==='readerPointer'){const relay=require('./reader-pointer-relay.cjs');this.emit('reader-pointer-input',relay.relayPoint(message,this.pageRatio));relay.relayLog(this.root,message,this.pageRatio);return;}
@@ -805,7 +807,7 @@ class Reader{
    }
    case 'galGlass':if(Array.isArray(r.rects)&&r.rects.length<=16&&r.rects.every(x=>[x.x,x.y,x.width,x.height].every(Number.isFinite)))g?.send({type:'glass',rects:r.rects,radius:Number(r.radius)||18});break;
    /* 2026-12-18 cover mode: the box the empty-box picture is read for (client px, GameTextMask.Cover) */
-   case 'galCoverPlate':if([r.x,r.y,r.width,r.height].every(Number.isFinite))g?.send({type:'coverPlate',on:r.on===true,plate:r.plate===true,locate:r.locate===true,inplace:r.inplace===true,x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)});break;
+   case 'galCoverPlate':if([r.x,r.y,r.width,r.height].every(Number.isFinite))g?.send({type:'coverPlate',on:r.on===true,plate:r.plate===true,locate:r.locate===true,inplace:r.inplace===true,x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height),cw:Math.round(Number(r.cw)||0),ch:Math.round(Number(r.ch)||0)});break;
    case 'galToggleCover':g?.send({type:'toggleCover'});break;
    case 'galToggleMode':g?.send({type:'toggleMode'});break;
    case 'galShutdown':this.stop();break;
