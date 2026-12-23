@@ -548,10 +548,12 @@
       readerLine() !== line.text.replace(/\s/g, '') ? { kind: 'l', text: line.text, rects: line.rects, client: line.client } : null;
     const preview = (typing || ahead) && !document.body.classList.contains('megulit-gal-zh-only') && !b.textPlaceUsesDialogueArea() ? (typing || ahead) : null;
     document.body.classList.toggle('megulit-typing', !!preview);
-    const all = preview ? extras.items.concat(preview) : extras.items.concat(orphanItems());
-    const key = on ? JSON.stringify(extras) + JSON.stringify(orphans) + (preview ? JSON.stringify(preview) : '') + innerWidth + 'x' + innerHeight + JSON.stringify(b.galLayoutInfo?.() || null) : '';
+    // A hidden backlog page (kind b) is drawn even with the placement off: a paged engine lays its dialogue out elsewhere.
+    const all = !on ? extras.items.filter(item => item.kind === 'b') :
+      preview ? extras.items.concat(preview) : extras.items.concat(orphanItems());
+    const key = on || all.length ? String(on) + JSON.stringify(extras) + JSON.stringify(orphans) + (preview ? JSON.stringify(preview) : '') + innerWidth + 'x' + innerHeight + JSON.stringify(b.galLayoutInfo?.() || null) : '';
     if (key === extraKey) return; extraKey = key;
-    if (!on || !all.length) { if (layer) { layer.remove(); window.__megulitHitRegionsRefresh?.(true); } return; }
+    if (!all.length) { if (layer) { layer.remove(); window.__megulitHitRegionsRefresh?.(true); } return; }
     if (!layer) { layer = document.createElement('div'); layer.id = 'megulit-place-extras'; layer.setAttribute('aria-hidden', 'true'); document.body.append(layer); }
     const ref = document.querySelector('.sentence-window .char-token') || (preview && target());
     const cs = ref ? getComputedStyle(ref) : null, map = mapper(extras.client);
@@ -719,7 +721,10 @@
     t.classList.add('megulit-dash');
     /* 2026-11-16 (user: 「──」 drawn as two lines of different widths): a game style's own fill / outline rules outranked
        the dash rule, so the glyph was painted under the drawn line. Inline !important wins over every stylesheet. */
-    for (const [p, v] of [['-webkit-text-fill-color', 'transparent'], ['-webkit-text-stroke-width', '0px'], ['text-shadow', 'none'], ['paint-order', 'normal']]) t.style.setProperty(p, v, 'important');
+    /* 2026-12-23 (euphoria, gradient text: one dash was two lines, the upper one paler): a gradient style paints the glyph with
+       a background clipped to the text, which a transparent fill does not take away. The token paints no background; the
+       stroke carries the gradient (gal.js). */
+    for (const [p, v] of [['-webkit-text-fill-color', 'transparent'], ['-webkit-text-stroke-width', '0px'], ['text-shadow', 'none'], ['paint-order', 'normal'], ['background-image', 'none']]) t.style.setProperty(p, v, 'important');
   }
   const DASH = /^[‒-―─━⸺⸻]+$/;
   function glyphSize(shown, boxes) {

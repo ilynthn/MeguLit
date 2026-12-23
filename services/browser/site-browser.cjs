@@ -24,7 +24,7 @@ class SiteBrowser {
     this.error = fail; this.downloads = downloads;
     this.folder = folder || (() => path.join(root, 'cache', dir, 'downloads'));
     this.profiles = { hidden:path.join(root, 'cache', dir, 'hidden'), window:path.join(root, 'cache', dir, 'window') };
-    this.hidden = null; this.window = null; this.opening = {}; this.queue = Promise.resolve();
+    this.hidden = null; this.window = null; this.opening = {}; this.closing = {}; this.queue = Promise.resolve();
     this.captures = new Map(); this.waiters = []; this.cookies = [];
   }
   text(kind, ...values) { return windowTitle(kind, this.locale(), ...values); }
@@ -33,6 +33,7 @@ class SiteBrowser {
     if (current && !current.exited()) return current;
     if (this.opening[kind]) return this.opening[kind];
     this.opening[kind] = (async () => {
+      await this.closing[kind]; // two browsers cannot hold one profile
       initializeProfile(this.profiles[kind]);
       let binary;
       try { binary = this.binary(); } catch { throw this.error('BROWSER'); }
@@ -46,6 +47,21 @@ class SiteBrowser {
     })();
     try { return await this.opening[kind]; } finally { this.opening[kind] = null; }
   }
+  /* close a session without making the caller wait: Edge may take many seconds to exit on a busy PC, and a finished file or an
+     answered check has nothing to do with that. Only the next session of the same profile waits (session above). */
+  retire(kind) {
+    const browser = this[kind];
+    if (!browser) return this.closing[kind];
+    this[kind] = null;
+    const closing = browser.close().catch(() => {}).finally(() => { if (this.closing[kind] === closing) this.closing[kind] = null; });
+    return this.closing[kind] = closing;
+  }
+  /* the download that begins next in this browser belongs to the caller; drop() gives the claim up */
+  claim(browser) {
+    const waiter = { browser }, claimed = new Promise(resolve => { waiter.take = resolve; });
+    this.waiters.push(waiter);
+    return { claimed, drop:() => { const i = this.waiters.indexOf(waiter); if (i >= 0) this.waiters.splice(i, 1); } };
+  }
   /* the window's downloads: each one is a capture a waiting job claims, or a new job (onCapture) when nobody waits */
   watch(browser) {
     const folder = this.folder();
@@ -53,14 +69,14 @@ class SiteBrowser {
     void browser.takeDownloads(folder).catch(() => {});
     browser.on('Browser.downloadWillBegin', ({ guid, url, suggestedFilename }) => {
       let settle;
-      const capture = { guid, url, name:String(suggestedFilename || 'download'), file:path.join(folder, guid), received:0, total:0, listeners:new Set(),
+      const capture = { browser, guid, url, name:String(suggestedFilename || 'download'), file:path.join(folder, guid), received:0, total:0, listeners:new Set(),
         cancel:() => browser.cancelDownload(guid).catch(() => {}) };
       capture.done = new Promise((resolve, reject) => { settle = { resolve, reject }; });
       capture.done.catch(() => {});
       capture.settle = settle;
       this.captures.set(guid, capture);
-      const waiter = this.waiters.shift();
-      if (waiter) waiter(capture); else this.onCapture(capture);
+      const waiting = this.waiters.findIndex(w => w.browser === browser);
+      if (waiting >= 0) this.waiters.splice(waiting, 1)[0].take(capture); else this.onCapture(capture);
       if (browser === this.window) void browser.hide().catch(() => {});
     });
     browser.on('Browser.downloadProgress', ({ guid, receivedBytes, totalBytes, state }) => {
@@ -72,8 +88,9 @@ class SiteBrowser {
       if (state === 'canceled') { this.captures.delete(guid); capture.settle.reject(this.error('CANCELLED')); }
     });
     browser.onExit(() => {
-      for (const [guid, capture] of this.captures) { this.captures.delete(guid); capture.settle.reject(this.error('CANCELLED')); }
-      for (const waiter of this.waiters.splice(0)) waiter(null);
+      // only this browser's own: the other session may be downloading while this one finishes closing
+      for (const [guid, capture] of this.captures) if (capture.browser === browser) { this.captures.delete(guid); capture.settle.reject(this.error('CANCELLED')); }
+      for (const waiter of this.waiters.filter(w => w.browser === browser)) { this.waiters.splice(this.waiters.indexOf(waiter), 1); waiter.take(null); }
       if (this.window === browser) this.window = null;
       if (this.hidden === browser) this.hidden = null;
     });
@@ -136,7 +153,7 @@ class SiteBrowser {
       }
       throw this.error(browser.exited() ? 'CANCELLED' : 'CHALLENGE');
     } finally {
-      if (!browser.exited() && !this.captures.size) await browser.close().catch(() => {});
+      if (this.window === browser && !browser.exited() && !this.captures.size) this.retire('window');
     }
   }
   /* a page the user acts on (a network drive share, the resource page when the link needs an account): the first download
@@ -144,10 +161,7 @@ class SiteBrowser {
   async download(url, { title, signal, onProgress = () => {} } = {}) {
     const browser = await this.session('window');
     await browser.title(title || this.text('site', new URL(url).hostname));
-    let claim;
-    const claimed = new Promise(resolve => { claim = resolve; });
-    this.waiters.push(claim);
-    const drop = () => { const i = this.waiters.indexOf(claim); if (i >= 0) this.waiters.splice(i, 1); };
+    const { claimed, drop } = this.claim(browser);
     await browser.navigate(url);
     await browser.show().catch(() => {});
     let timer, onAbort;
@@ -155,7 +169,7 @@ class SiteBrowser {
       timer = setTimeout(() => { drop(); reject(this.error('TIMEOUT')); }, WAIT.download);
       onAbort = () => { drop(); reject(signal.reason); };
       signal?.addEventListener('abort', onAbort, { once:true });
-    })]).catch(async e => { await this.idle(); throw e; })
+    })]).catch(e => { this.idle(); throw e; })
       .finally(() => { clearTimeout(timer); signal?.removeEventListener('abort', onAbort); });
     if (!capture) throw this.error('CANCELLED');
     return this.follow(capture, { signal, onProgress });
@@ -163,17 +177,16 @@ class SiteBrowser {
   /* a file the drive hands out directly (a share's own download link): downloaded by the hidden session, no window at all */
   fetchFile(url, { signal, onProgress = () => {} } = {}) {
     let claim;
-    const claimed = new Promise(resolve => { claim = resolve; });
-    const drop = () => { const i = this.waiters.indexOf(claim); if (i >= 0) this.waiters.splice(i, 1); };
     const start = this.queue.then(async () => {
       signal?.throwIfAborted();
       const browser = await this.session('hidden');
-      this.waiters.push(claim);
+      claim = this.claim(browser);
       const result = await browser.navigate(url);
-      if (result?.errorText && !result.isDownload) { drop(); throw this.error(/PROXY|TUNNEL/.test(result.errorText) ? 'PROXY' : 'NETWORK'); }
+      if (result?.errorText && !result.isDownload) { claim.drop(); throw this.error(/PROXY|TUNNEL/.test(result.errorText) ? 'PROXY' : 'NETWORK'); }
     });
     this.queue = start.catch(() => {});
     return start.then(async () => {
+      const { claimed, drop } = claim;
       let timer, onAbort;
       const capture = await Promise.race([claimed, new Promise((_, reject) => {
         timer = setTimeout(() => { drop(); reject(this.error('FORMAT')); }, 60000);
@@ -185,8 +198,8 @@ class SiteBrowser {
     });
   }
   /* the window goes away once nothing in it belongs to a download any more */
-  async idle() {
-    if (!this.captures.size && !this.waiters.length) await this.window?.close().catch(() => {});
+  idle() {
+    if (!this.captures.size && !this.waiters.length) this.retire('window');
   }
   async follow(capture, { signal, onProgress = () => {} } = {}) {
     const listener = () => onProgress(capture);
@@ -196,7 +209,7 @@ class SiteBrowser {
     try { return await capture.done; }
     finally {
       capture.listeners.delete(listener); signal?.removeEventListener('abort', stop);
-      await this.idle();
+      this.idle();
     }
   }
   /* a list entry no rule can read: the site in the window, its downloads still MeguLit's */
@@ -209,7 +222,7 @@ class SiteBrowser {
   }
   capture(guid) { return this.captures.get(guid) || null; }
   async close() {
-    await Promise.all([this.hidden?.close(), this.window?.close()].map(p => p?.catch(() => {})));
+    await Promise.all([this.retire('hidden'), this.retire('window')]);
   }
 }
 module.exports = { SiteBrowser, CHALLENGE };
