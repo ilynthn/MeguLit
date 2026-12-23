@@ -491,6 +491,13 @@ module.exports={
   nscripterBody:false,
   nscripterChoice:false,
   nscripterBacklog:false, // a measured logsp sprite, independent of dialogue and choices
+  /* 2026-12-23 (Nitroplus N2System: 装甲悪鬼村正, CHAOS;HEAD): the sentence, every character's place and the hide come from the
+     engine's own text blocks: the layout it keeps for a block (one record a character), the block's sprite as the script turned
+     and moved it (a vertical page is a block laid out as rows and turned a quarter), and the block left out of the composed frame
+     while MeguLit hides it (native/megulithook/N2Text.h, control file '#cfg ... n2systemText=1'; the routines are found by their
+     structure, a build without them is left alone and runs as before). false = the kernel: the generic text hooks and the
+     Windows glyph hide */
+  n2systemText:false,
   /* draw.embed / draw.embedTranslation (the game drew MeguLit's ruby and Chinese) are gone: the game never draws MeguLit's text
      (owner 2026-12-10). A diff that still carries them has them dropped by core/profiles/domains.cjs clean() */
   /* 2026-12-08 / 12-10 (owner: 「对话框里不要出现任何游戏原文」, 「游戏永远不画 MeguLit 的字」; Ren'Py, native/MeguLitRenpy.py) while the

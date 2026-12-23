@@ -20,4 +20,14 @@ function menuObserver(gal,profile){
   !!gal.hooks.nitroplusDraw?.line&&m.inputAt<gal.hooks.lastSourceAt;
  return observe;
 }
-module.exports={engine:'nitroplus',settings:{},menuObserver};
+/* 2026-12-23 N2System (装甲悪鬼村正, CHAOS;HEAD: the scripts are nss.npa): a game no seed knows reads its sentences, their characters'
+   places and the hide from the engine's own text blocks (draw.n2systemText, native/megulithook/N2Text.h; a build where the
+   routines are not found gets no hook and runs as before). The blocks make pages: a vertical page keeps every paragraph until
+   the script clears it. The system.dll games (.pak) and the NPK games are not N2System and get no advice. */
+const fs=require('node:fs'),path=require('node:path');
+function n2system(input){
+ const exe=String(input?.exe||''),dir=String(input?.folder||(path.isAbsolute(exe)?path.dirname(exe):''));
+ try{return !!dir&&fs.existsSync(path.join(dir,'nss.npa'));}catch{return false;}
+}
+const N2SYSTEM={draw:{n2systemText:true,placedRubyFit:true},page:{engineRows:true,rowContinues:true,engineRowsFit:true,pageVerdict:true}};
+module.exports={engine:'nitroplus',settings:{},menuObserver,n2system,uncalibrated:input=>n2system(input)?N2SYSTEM:null};

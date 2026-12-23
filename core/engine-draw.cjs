@@ -65,6 +65,7 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...(Profiles.get(profile,'draw.unityChoiceHide',false)===true?{unityChoiceHide:true}:{}),
  ...(Profiles.get(profile,'draw.unityNameHide',false)===true?{unityNameHide:true}:{}),
  ...nscripter(profile),
+ ...(Profiles.get(profile,'draw.n2systemText',false)===true?{n2systemText:true}:{}),
  ...(Profiles.get(profile,'draw.softpalMessage',false)===true?{softpalMessage:true}:{}),
  ...(Profiles.get(profile,'draw.hideNames',false)===true?{hideNames:true}:{}),
  ...(Profiles.get(profile,'draw.krkrLinkHide',false)===true?{krkrLinkHide:true}:{}),
@@ -120,6 +121,7 @@ function krkrControlText(cfg){
   +(cfg.unityNameHide===true?' unityNameHide=1':'')
   +(cfg.nscripterText===true?(cfg.nscripterRoles?' nscripterRoles='+cfg.nscripterRoles:' nscripterText=1'):'')
   +(cfg.nscripterText===true&&cfg.nscripterHide===true?' nscripterHide=1':'')
+  +(cfg.n2systemText===true?' n2systemText=1'+(cfg.n2systemHide===true?' n2systemHide=1':''):'')
   +(cfg.softpalMessage===true?' softpalMessage=1':'')
   +(cfg.embedAll===true?' embedAll=1':'')
   +RENPY_ROLES.filter(k=>cfg[k]===true).map(k=>' '+k+'=1').join('')
@@ -205,6 +207,7 @@ class EngineDraw{
   if((c.majiroRows&1)&&!this.hiding)delete c.majiroMessage;
   if(c.cmvsBacklog===true&&this.hiding)c.cmvsLogHide=true;
   if(c.realliveBacklog===true&&this.hiding)c.realliveLogHide=true;
+  if(c.n2systemText===true&&this.hiding)c.n2systemHide=true;
   if(c.nscripterText===true&&this.hiding){
    // One hide flag applies to every requested role. The legacy token includes choices.
    if(!this.nscripterBodyOnly)c.nscripterHide=true;
@@ -229,6 +232,7 @@ class EngineDraw{
   ||this.cfg.unityNameHide===true
   ||(this.cfg.unityComponents||[]).length>0
   ||this.cfg.nscripterText===true
+  ||this.cfg.n2systemText===true
   ||this.cfg.softpalMessage===true
   ||this.cfg.hideNames===true
   ||this.cfg.yurisMessage===true||this.cfg.yurisName===true||this.cfg.yurisChoice===true||this.cfg.yurisBacklog===true

@@ -175,6 +175,7 @@ const settingNames = {
  'draw.realliveBacklog':'RealLive 回想按原位置逐行显示',
  'draw.nscripterText':'NScripter 正文和标准选项一起接管（旧设置）',
  'draw.nscripterBody':'NScripter 正文在引擎显示处读取、隐藏时不画',
+ 'draw.n2systemText':'N2System 正文按引擎自己的文字块读取和定位、隐藏时不合成进画面',
  'draw.nscripterChoice':'NScripter 标准选项由阅读层原位显示',
  'draw.nscripterBacklog':'NScripter 回想页由阅读层逐行原位显示',
  "draw.renpyNameHide":"Ren'Py 阅读层原位显示名字牌",

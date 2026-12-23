@@ -356,6 +356,8 @@
   }
   bridge.measurePlacedRuby = sentence => measureRuby(sentence, [...sentence.querySelectorAll('.char-token')], sentence.querySelectorAll('.megulit-ruby-base'));
   function measureRuby(sentence, chars, bases) {
+    /* a line placed in columns (text-place.js megulit-vertical): its readings stand right of the words, measured there */
+    if (sentence.classList.contains('megulit-vertical')) { bridge.measureVerticalRuby?.(sentence); return; }
     const placed = sentence.closest('.megulit-place-window') && document.body.classList.contains('megulit-placed');
     const canvas=document.createElement('canvas').getContext('2d');
     const root=getComputedStyle(document.documentElement),family=root.getPropertyValue('--megulit-ruby-font').trim()||'Meiryo';

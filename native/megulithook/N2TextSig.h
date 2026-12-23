@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// engine-draw signature, Nitroplus N2System (docs/engine-n2system.md): the routines of the engine's typewriter, found by
+// their shape. Pure byte matching, no Windows calls (selftest/n2text.cpp runs it on fixture windows). Every offset the
+// observer reads comes out of the instructions matched here, never from a table of builds.
+//
+//   The script's text block is laid out once (LoadText) into a layout object: one record per character (its glyph sprite
+//   holds where the glyph goes in the block's own image), tables beside them (click waits, page breaks, ruby). The
+//   typewriter then copies one glyph a step into that image:
+//       reveal(object)         cdecl   layout = [object+OL]; cur = [layout+CUR]; blit(image = [layout+IMG], glyph of record cur)
+//   and the image is one sprite of the scene, composed in software every frame the scene is dirty:
+//       draw(sprite, flags)    cdecl   returns at once when the sprite's alpha [sprite+ALPHA] is 0
+//       dirty(sprite)          ecx     adds the sprite's screen quad (four corners in [[sprite+XF]+CX..], +CY..) to the dirty box
+//       clear()                edi = layout   wipes the block's image (a new page)
+//       destroy(&layout)       cdecl   frees the records
+//   reveal's head (装甲悪鬼村正 1.0, 0x487510):
+//       push ebp; mov ebp,[esp+8]; push esi; mov esi,[ebp+OL]; mov eax,[esi+CUR]; mov ecx,eax; imul ecx,ecx,STRIDE;
+//       cmp [esi+eax*4+RUBY],0; push edi; lea edi,[ecx+esi+CHARS]; jge; cmp [esi+..],0; jl; mov edx,[esi+IMG]; push edx;
+//       push ebp; call ruby; add esp,8; mov ecx,[esi+CUR]; mov edx,[esi+ecx*4+COLOUR]; mov eax,[edi+RSPR]; mov ecx,[eax+SX];
+//       push ebx; push edx; mov edx,[eax+GIMG]; push ecx; mov ecx,[esi+IMG]; push edx; mov edx,[eax+SY]; push ecx; call blit;
+//       add esp,10h; cmp [esi+VERT],0; jne J;  ...  J: mov ecx,[ebp+OS]; call dirty
+// Nothing is an absolute address. A build whose routines have another shape matches nothing and the observer stays off.
+#pragma once
+#include <cstdint>
+#include <cstddef>
+namespace N2TextSig {
+struct Seg { std::uint32_t va; const unsigned char *b; size_t n; };
+struct Result {
+  bool ok = false; const char *why = "";
+  std::uint32_t reveal = 0, draw = 0, dirty = 0, clear = 0, destroy = 0;
+  // object: its layout and its sprite. layout: current character, vertical flag, records, tables, image
+  std::uint32_t objLayout = 0, objSprite = 0, cur = 0, vertical = 0, stride = 0, chars = 0, rubyChars = 0, capacity = 0,
+                rubyStart = 0, rubyBase = 0, rubyCount = 0, pageBreak = 0, wait = 0, image = 0;
+  // record: its glyph sprite. sprite: position, image, alpha, transform. transform: corner x / y (4 words each). image: size, pixels
+  std::uint32_t recSprite = 0, spriteX = 0, spriteY = 0, spriteImage = 0, alpha = 0, clip = 0, xform = 0, cornerX = 0, cornerY = 0,
+                imageW = 0, imageH = 0, imageBits = 0;
+};
+static const char REVEAL[] = "55 8b 6c 24 08 56 8b b5 ?? ?? ?? ?? 8b 46 ?? 8b c8 6b c9 ?? 83 bc 86 ?? ?? ?? ?? 00 57 8d bc 31 ?? ?? ?? ?? 7d 06 83 7e ?? 00 7c 10 "
+                             "8b 96 ?? ?? ?? ?? 52 55 e8 ?? ?? ?? ?? 83 c4 08 8b 4e ?? 8b 94 8e ?? ?? ?? ?? 8b 47 ?? 8b 48 ?? 53 52 8b 50 ?? 51 8b 8e ?? ?? ?? ?? 52 "
+                             "8b 50 ?? 51 e8 ?? ?? ?? ?? 83 c4 10 83 7e ?? 00 75";
+static const char DRAW[] = "8b 44 24 04 83 ec ?? 80 78 ?? 00 75 06 33 c0 83 c4 ?? c3 8b 48 ?? 85 c9 75";
+static const char DIRTY[] = "83 ec ?? 85 c9 0f 84 ?? ?? ?? ?? 8b 41 ?? 8b 50 04 53 8b 18 55 8b 68 08 8b 40 0c 03 c2 89 54 24 ?? 8b 51 ?? 8b 49 ?? 56 0f b7 b1 ?? ?? ?? ?? 57 "
+                            "66 8b ba ?? ?? ?? ?? 66 8b 92";
+static const char CLEAR[] = "8b 87 ?? ?? ?? ?? 56 8b 70 ?? 03 f6 03 f6 0f af 70 ?? 8b 40 ?? 56 50 e8 ?? ?? ?? ?? 8b 87 ?? ?? ?? ?? 83 c4 08 85 c0 74 0d 8b 48 ?? 56 51 e8";
+static const char DESTROY[] = "56 8b 74 24 08 83 3e 00 75 04 33 c0 5e c3 53 55 8b 2d ?? ?? ?? ?? 57 33 db bf ?? ?? ?? ?? 8b ff 8b 06 8b 8c 03 ?? ?? ?? ??";
+inline int Hex(char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; }
+inline bool Match(const unsigned char *b, size_t avail, const char *p) {
+  size_t i = 0;
+  while (*p) {
+    while (*p == ' ') p++; if (!*p) break;
+    if (i >= avail) return false;
+    if (p[0] == '?') { p += 2; i++; continue; }
+    if (b[i] != Hex(p[0]) * 16 + Hex(p[1])) return false;
+    p += 2; i++;
+  }
+  return true;
+}
+inline std::uint32_t U32(const unsigned char *b) { return (std::uint32_t)b[0] | (std::uint32_t)b[1] << 8 | (std::uint32_t)b[2] << 16 | (std::uint32_t)b[3] << 24; }
+// the one place a pattern matches; null when it matches nowhere or twice
+inline const unsigned char *One(const Seg *s, int ns, const char *pattern, std::uint32_t &va, int &count) {
+  const unsigned char *at = nullptr; int first = Hex(pattern[0]) * 16 + Hex(pattern[1]); count = 0;
+  for (int k = 0; k < ns; k++) for (size_t i = 0; i < s[k].n; i++)
+    if (s[k].b[i] == first && Match(s[k].b + i, s[k].n - i, pattern)) { if (!count) { at = s[k].b + i; va = s[k].va + (std::uint32_t)i; } count++; }
+  return count == 1 ? at : nullptr;
+}
+inline const unsigned char *At(const Seg *s, int ns, std::uint32_t va, size_t need) {
+  for (int k = 0; k < ns; k++) if (va >= s[k].va && va - s[k].va + need <= s[k].n) return s[k].b + (va - s[k].va);
+  return nullptr;
+}
+inline Result Find(const Seg *s, int ns) {
+  Result r; int n = 0; std::uint32_t va = 0;
+  const unsigned char *h = One(s, ns, REVEAL, va, n);
+  if (!h) { r.why = n ? "several typewriter routines" : "no typewriter routine"; return r; }
+  r.reveal = va; r.objLayout = U32(h + 8); r.cur = h[14]; r.stride = h[19]; r.rubyStart = U32(h + 23); r.chars = U32(h + 32); r.image = U32(h + 46);
+  r.recSprite = h[72]; r.spriteX = h[75]; r.spriteImage = h[80]; r.spriteY = h[91]; r.vertical = h[103];
+  if (h[62] != r.cur || U32(h + 84) != r.image) { r.why = "typewriter routine reads two layouts"; return r; }
+  // the vertical branch: mov ecx,[ebp+OS]; call dirty
+  const unsigned char *j = At(s, ns, va + 107 + h[106], 11);
+  if (!j || j[0] != 0x8b || j[1] != 0x8d || j[6] != 0xe8) { r.why = "no dirty call in the typewriter routine"; return r; }
+  r.objSprite = U32(j + 2); r.dirty = va + 107 + h[106] + 11 + U32(j + 7);
+  const unsigned char *d = At(s, ns, r.dirty, 64);
+  if (!d || !Match(d, 64, DIRTY)) { r.why = "dirty routine has another shape"; return r; }
+  if (d[35] != d[38] || U32(d + 43) != U32(d + 51)) { r.why = "dirty routine reads two transforms"; return r; }
+  r.clip = d[13]; r.xform = d[35]; r.cornerX = U32(d + 43); r.cornerY = U32(d + 58);
+  // records and tables stand one after another: CAP records, CAP ruby records, two tables of CAP ints, then the ruby tables
+  if (!r.stride || r.rubyStart <= r.chars || (r.rubyStart - r.chars) % (2 * r.stride + 8)) { r.why = "layout tables have another order"; return r; }
+  r.capacity = (r.rubyStart - r.chars) / (2 * r.stride + 8);
+  if (r.capacity < 64 || r.capacity > 0x4000) { r.why = "layout capacity out of range"; return r; }
+  r.rubyChars = r.chars + r.capacity * r.stride; r.rubyBase = r.rubyStart + 4 * r.capacity; r.rubyCount = r.rubyStart + 8 * r.capacity;
+  h = One(s, ns, DRAW, va, n);
+  if (!h) { r.why = n ? "several sprite routines" : "no sprite routine"; return r; }
+  r.draw = va; r.alpha = h[9];
+  h = One(s, ns, CLEAR, va, n);
+  if (!h) { r.why = n ? "several page clear routines" : "no page clear routine"; return r; }
+  if (U32(h + 2) != r.image) { r.why = "page clear routine wipes another image"; return r; }
+  r.clear = va; r.imageW = h[9]; r.imageH = h[17]; r.imageBits = h[20];
+  h = One(s, ns, DESTROY, va, n);
+  if (!h) { r.why = n ? "several layout destructors" : "no layout destructor"; return r; }
+  if (U32(h + 37) != r.chars + r.recSprite) { r.why = "layout destructor frees other records"; return r; }
+  r.destroy = va;
+  // the page break table: cmp [layout+cur*4+PB],reg; jne +5; cmp [layout+..],reg; jl; mov edi,layout; call clear
+  int breaks = 0; std::uint32_t first = 0;
+  for (int k = 0; k < ns; k++) for (size_t i = 16; i + 5 <= s[k].n; i++) {
+    const unsigned char *c = s[k].b + i;
+    if (c[0] != 0xe8 || s[k].va + (std::uint32_t)i + 5 + U32(c + 1) != r.clear) continue;
+    if (c[-16] != 0x39 || (c[-15] & 0xc7) != 0x84 || (c[-14] & 0xc0) != 0x80 || c[-9] != 0x75 || c[-8] != 0x05 || c[-7] != 0x39 || c[-4] != 0x7c || c[-2] != 0x8b || c[-1] != 0xfb) continue;
+    std::uint32_t pb = U32(c - 13);
+    if (!breaks) first = pb; else if (pb != first) { r.why = "two page break tables"; return r; }
+    breaks++;
+  }
+  if (!breaks) { r.why = "no page break table"; return r; }
+  r.pageBreak = first;
+  // the click wait table: the routine that calls reveal compares [layout+cur*4+W] with 3 (the wait a click ended)
+  std::uint32_t lo = 0xffffffff;
+  for (int k = 0; k < ns; k++) for (size_t i = 0; i + 5 <= s[k].n; i++)
+    if (s[k].b[i] == 0xe8 && s[k].va + (std::uint32_t)i + 5 + U32(s[k].b + i + 1) == r.reveal && s[k].va + (std::uint32_t)i < lo) lo = s[k].va + (std::uint32_t)i;
+  if (lo == 0xffffffff) { r.why = "no caller of the typewriter routine"; return r; }
+  int waits = 0; std::uint32_t w = 0;
+  for (std::uint32_t back = 5; back <= 0x1000; back++) {
+    const unsigned char *c = At(s, ns, lo - back, 5); if (!c) break;
+    if (c[0] == 0x83 && c[1] == 0x7c && (c[2] & 0xc0) == 0x80 && c[4] == 0x03) { if (waits && c[3] != w) { r.why = "two click wait tables"; return r; } w = c[3]; waits++; }
+  }
+  if (!waits) { r.why = "no click wait table"; return r; }
+  r.wait = w;
+  r.ok = true; return r;
+}
+}

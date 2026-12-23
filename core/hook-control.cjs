@@ -12,7 +12,7 @@ class HookControl{
   if(k.sact2Hidden?.(k.lastSource))return '当前句的游戏原文已由引擎绘制层隐藏';
   if(k.enabled===true&&k.route!=='read'&&(k.ownTextFn?.()===true||k.compositedFn?.()===true))return HIDDEN_REDRAWN;
   /* the engine leaves the dialogue undrawn (沙耶の唄, draw.engineTable) and MeguLit shows the line, in either 文字显示 */
-  if(k.enabled===true&&k.nitroplusOwnsText===true)return HIDDEN_REDRAWN;return '';}
+  if(k.enabled===true&&(k.nitroplusOwnsText===true||k.n2systemOwnsText===true))return HIDDEN_REDRAWN;return '';}
  constructor(host,now=Date.now){this.host=host;this.now=now;this.seq=0;this.baseline=false;this.plan='read';this.running=false;this.lastIdentity='';}
  status(value){if('hookEmbedUnsupported' in value)this.unsupported=value.hookEmbedUnsupported===true;if(this.diagnosticEpisode&&['verified','visible'].includes(value.hookCheckState)&&this.diagnosticEpisode===this.host.sentenceDiagnosticEpisode)this.host.onEvent?.({type:'sentenceHideObservation',episode:this.diagnosticEpisode,original:value.hookCheckState==='verified'?'hidden':'visible'});if(value.hookCheckState)this.host.hooks.trace?.('check '+value.hookCheckState+' '+(value.hookCheckMessage||''));this.host.notify({type:'hookCheck',hookProfile:this.plan,hookAutoOcr:!!this.autoOcr,...value});}
  // No stream of this game can be embedded: keep reading and let OCR cover the original text instead. Only a mask

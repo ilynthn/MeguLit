@@ -176,6 +176,7 @@ const DOMAINS={
  'draw.realliveBacklog':{bool:true,layer:'version'},
  'draw.nscripterText':{bool:true},
  'draw.nscripterBody':{bool:true},
+ 'draw.n2systemText':{bool:true},
  'draw.nscripterChoice':{bool:true},
  'draw.nscripterBacklog':{bool:true},
  'draw.embedAll':{bool:true},
