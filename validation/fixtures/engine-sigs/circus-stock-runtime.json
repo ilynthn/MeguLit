@@ -2,7 +2,7 @@
   "scope": "Exact DC4UP stock Luna c3 evidence. Static source/call-site and NewHook-recorder replay, not live attach or Reader acceptance.",
   "sourceCommit": "25b466ffb46318b192d91cf8dc88e160329ab9df",
   "stockSource": {
-    "path": "preserved/source/lunahoook-adapted/NativeImpl/LunaHook/LunaHook/engine32/Circus.cpp",
+    "path": "vendor/source/lunahoook-adapted/NativeImpl/LunaHook/LunaHook/engine32/Circus.cpp",
     "normalizedSha256": "ec5856124844ae41da811814ffce4684b4c2486d6b07dcc015890b535a7163bc",
     "unchangedUpstreamCommit": "7772ec7bb186bd3773bb534dcbc8655a4a364150"
   },

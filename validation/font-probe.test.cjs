@@ -57,5 +57,5 @@ test('font probe DLL: hooks, pipe protocol, injection allow-list, bridge parsing
  assert.match(c,/for \(UINT cp : \{932u, \(UINT\)CP_ACP\}\)/,'ANSI faces decode as CP932 first');assert.match(c,/MeguLitFont-%lu/);
  const hb=read('native/HookBridge.cs');assert.match(hb,/FontProbe\(bit,loader,args\);/);assert.ok(hb.includes(String.raw`^ToMe_FONT src=(gdi|gdip|dwrite) size=(\d{1,4}) weight=(\d{1,4}) chars=(\d+) face=(.{1,64})$`));assert.ok(hb.includes(String.raw`^ToMe_FONTFILE kind=(mem|file) path=(.{4,900})$`));
  assert.match(read('native/HookInjector.cs'),/"MeguLitFont64\.dll"/);assert.match(read('native/HookInjector.cs'),/"MeguLitFont32\.dll"/);
- assert.match(read('Release.ps1'),/'native\/MeguLitFont32\.dll','native\/MeguLitFont64\.dll'/);
+ assert.match(read('tools/Release.ps1'),/'native\/MeguLitFont32\.dll','native\/MeguLitFont64\.dll'/);
 });

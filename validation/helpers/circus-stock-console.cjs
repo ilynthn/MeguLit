@@ -3,8 +3,8 @@
    NewHook is a recorder, not MinHook; this does not inject a game or certify Reader output. */
 const fs = require('node:fs');
 const path = require('node:path');
-const stockFile = path.resolve(__dirname, '../../preserved/source/lunahoook-adapted/NativeImpl/LunaHook/LunaHook/engine32/Circus.cpp');
-const constants = path.resolve(__dirname, '../../preserved/source/lunahoook-adapted/NativeImpl/LunaHook/include/const.h');
+const stockFile = path.resolve(__dirname, '../../vendor/source/lunahoook-adapted/NativeImpl/LunaHook/LunaHook/engine32/Circus.cpp');
+const constants = path.resolve(__dirname, '../../vendor/source/lunahoook-adapted/NativeImpl/LunaHook/include/const.h');
 
 function stockC3(source = fs.readFileSync(stockFile, 'utf8')) {
   const match = source.replace(/\r\n/g, '\n').match(/  bool c3\(\)\s*(\{[\s\S]*?\n  \})\n\}/);

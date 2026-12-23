@@ -2,7 +2,7 @@
 // Print the mainline parent only when all commits introduced since it are release metadata.
 const { execFileSync } = require('node:child_process');
 const git = (...args) => execFileSync('git', args, { windowsHide: true });
-const notes = new Set(['notes.md', 'site/public/assets/updates.json', 'HANDOFF.md', 'HANDOFF-done.md']);
+const notes = new Set(['docs/release-notes.md', 'site/public/assets/updates.json', 'HANDOFF.md', 'docs/HANDOFF-done.md']);
 
 // Keep every byte outside the release version slots, including whitespace and line endings.
 // The prefix capture binds Cargo versions to the application's own package.

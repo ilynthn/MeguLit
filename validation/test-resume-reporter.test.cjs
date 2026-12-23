@@ -7,7 +7,7 @@ const {execFileSync,spawnSync}=require('node:child_process');
 const ROOT=path.join(__dirname,'..');
 
 test('Build.ps1 runs node --test with the TAP reporter its readers expect',()=>{
- const build=fs.readFileSync(path.join(ROOT,'Build.ps1'),'utf8');
+ const build=fs.readFileSync(path.join(ROOT,'tools','Build.ps1'),'utf8');
  const run=build.split(/\r?\n/).find(l=>/run-isolated\.cjs'\)\s+\$taskNode --test /.test(l));
  assert.ok(run,'the node --test line of Invoke-TaskTests');
  assert.match(run,/--test-reporter=tap\b/);
