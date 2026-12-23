@@ -43,3 +43,45 @@ test('from the component\'s first record on, menu and save screen text is neithe
  p.negotiateKemco();assert.ok(streams.every(taken),'the plugin is gone: the ordinary route is back');assert.equal(sent.filter(m=>m.type==='profile').length,2);
  h.process=null;
 });
+/* 2026-12-23 (レイジングループ, learning mode: every line left the reader within two seconds while the game's own text stayed hidden) with no
+   generic stream selected the bridge's heartbeat says hookActive:false; the component gives the line, so that does not retire it */
+test('a line the component gave stays in the reader through the generic hook\'s idle heartbeats',async t=>{
+ const {EventEmitter}=require('node:events'),{PassThrough}=require('node:stream'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),vm=require('node:vm');
+ const dir=fs.mkdtempSync(path.join(process.env.MEGULIT_TEST_TMP||os.tmpdir(),'megulit-kemco-beat-')),page={galStatus(){}};let child;
+ for(const file of ['HookBridge.exe','LunaHost64.dll','LunaHook32.dll','LunaHook64.dll'])fs.writeFileSync(path.join(dir,file),'');
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../web/reader/modules/hook-reader.js'),'utf8'),{window:{__megulitChinese:page},document:{documentElement:{},body:{classList:{toggle(){}}},head:{append(){}},createElement:()=>({}),querySelectorAll:()=>[],querySelector:()=>null},Date,MutationObserver:class{observe(){}},setTimeout,clearTimeout,requestAnimationFrame(){}});
+ const spawn=()=>{const c=child=Object.assign(new EventEmitter(),{stdout:new PassThrough(),stdin:new PassThrough(),exitCode:null});c.stdin.on('data',()=>{});c.stdin.on('finish',()=>{if(c.exitCode===null){c.exitCode=0;c.emit('exit',0);c.emit('close',0);}});return c;};
+ const h=new HookNative({native:dir,hook:dir,logs:dir},m=>page.galStatus(m),spawn);clearInterval(h.timer);h.trace=()=>{};t.after(()=>{h.stop();fs.rmSync(dir,{recursive:true,force:true});});
+ h.configure({hookAutoStart:true,bindEnabled:true,hookProfile:'embed',hookHide:true},{bound:true,gameProcessId:owner.pid,gameStarted:owner.started,gameHwnd:'789',processName:'game'});
+ const p=new UnityTextPath();attach({path:'unity',session:p},h);p.drawConfig({kemcoSprites:true});
+ const beat=async()=>{child.stdout.write(JSON.stringify({type:'hookHeartbeat',processAttached:true,streamSelected:false,receivedText:false,hookActive:false})+'\n');await new Promise(r=>setImmediate(r));};
+ p.line(packet(p));assert.equal(h.state.hookSource,text);
+ await beat();await beat();
+ assert.equal(h.state.hookActive,true);assert.equal(page.hookReaderStatus().chars,[...text].length,'the reader still shows the line');
+});
+/* 2026-12-23 (レイジングループ, live): on every fourth line or so the speaker's plate stayed empty. The script's strings beside the
+   component (「りかこ」 and a piece of the line) passed for a two-option choice, and asking for that choice dropped the name */
+test('the name the component gave stays drawn, and script strings beside it are no choice',()=>{
+ const h=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},()=>{},()=>{}),P=require('../core/profiles/index.cjs'),p=P.profileFor({});h.trace=()=>{};clearInterval(h.timer);
+ h.profile={...p,draw:{...p.draw,kemcoSprites:true}};const located=[];h.locateChoices=o=>{located.push(o);h.setGlyphExtras({names:true,choices:o});};
+ const names=()=>Object.values(h.state.hookGlyphExtras||{}).filter(v=>v.kind==='n').map(v=>v.text);
+ const name={engine:'unity',role:'name',id:'Kname:0',line:7,hidden:true,sw:1600,sh:900,text:'りかこ',rects:[[262,513,39,54],[301,513,39,54],[340,513,39,54]],box:[262,513,117,54]};
+ assert.equal(require('../core/web-ui-text.cjs').receive(h,name),true);assert.deepEqual(names(),['りかこ']);
+ h.setGlyphExtras({names:true,choices:['りかこ','ノベルアドベンチャーゲーム']});assert.deepEqual(names(),['りかこ'],'the font layer\'s names go, not the component\'s');
+ const path=new UnityTextPath();h.attachTextPath(path);path.drawConfig({kemcoSprites:true});path.line(PREFIX+[path.kemco.scope,1,0,'gone',SHA,owner.pid,owner.started,''].join('\t'));
+ h.auxText({text:'りかこ\nVoice,-1\n20002_05,5\n',sourceName:'String:String:String'});h.auxText({text:'ノベルアドベンチャーゲームという',sourceName:'String:String:String'});
+ assert.equal(h.choice||null,null,'no choice is collected');assert.deepEqual(located,[]);
+ h.stop?.();
+});
+/* whether the original is hidden is decided once for every game (HookNative enable / disable: the hide switch, Alt+H, the floating box
+   and the reading window, read mode); the component follows that message and has no say of its own */
+test('the component hides and shows the original with the same message as every other game',()=>{
+ const h=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},()=>{},()=>{});h.trace=()=>{};clearInterval(h.timer);
+ const toGame=[],toHook=[];h.process={stdin:{writable:true,write:s=>toHook.push(JSON.parse(s).type)}};
+ const path=new UnityTextPath();h.attachTextPath(path);path.drawConfig({kemcoSprites:true});path.sock={write:s=>toGame.push(...s.split('\n').filter(l=>l.startsWith('HIDE ')))};
+ const last=()=>toGame.at(-1);
+ path.push();assert.equal(last(),'HIDE 0','nothing is hidden before the decision');
+ h.send({type:'enable'});assert.equal(last(),'HIDE 1');h.send({type:'disable',reason:'user'});assert.equal(last(),'HIDE 0');
+ assert.deepEqual(toHook.filter(t=>t==='enable'||t==='disable'),['enable','disable']);
+ path.want('次の行');assert.equal(last(),'HIDE 0','a new line does not hide it again');h.process=null;
+});

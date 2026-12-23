@@ -609,7 +609,9 @@ class HookNative{
       seconds and the reader dropped the line the page had given) while a web engine's page reads the line (source.textPath) the
       generic hook does not retire it, nor says whether a line came: the page's lines say that (receivedText). What the generic
       hook says of its own stream stays as it says it, so the diagnostics tell who gives the line (review of #2684) */
-   if(['hookStatus','hookHeartbeat'].includes(m.type)&&m.processAttached===true&&require('./rpgm-source.cjs').owns(this,this.textPath)){
+   if(['hookStatus','hookHeartbeat'].includes(m.type)&&m.processAttached===true&&
+     /* 2026-12-23 (レイジングループ: each line went within two seconds) KEMCO's component gives the line, no generic stream is selected */
+     (require('./rpgm-source.cjs').owns(this,this.textPath)||this.kemcoOwnsText)){
     m={...m,hookActive:true};delete m.receivedText;}
    if(['hookStatus','hookError','hookHeartbeat'].includes(m.type)){const value={};for(const k of ['processAttached','streamSelected','receivedText'])if(typeof m[k]==='boolean')value[k]=m[k];if(value.processAttached===true&&this.state.hookBlockedNotice)value.hookBlockedNotice=null;if(this.streamProbe||this.state.hookRecovering)value.receivedText=false;if(typeof m.replacementState==='string')value.replacementState=this.verified&&this.enabled?'user-verified':m.replacementState;if(typeof m.hookActive==='boolean')value.hookActive=m.hookActive;if(m.hookMessage)value.hookMessage=String(m.hookMessage).slice(0,400);if(m.type!=='hookError'&&(value.receivedText??this.state.receivedText)&&(value.processAttached??this.state.processAttached)&&(value.streamSelected??this.state.streamSelected))value.hookMessage='已收到真实游戏台词；'+((value.replacementState||this.state.replacementState)==='user-verified'?'原文隐藏已由用户确认':'原文替换状态请见分阶段诊断');this.notify(value);if(m.type==='hookError')this.retryAt=this.now()+1000;this.syncMarker();}
   });this.notify({hookActive:false,processAttached:false,streamSelected:false,receivedText:false,replacementState:'unverified',hookSource:null,hookRecovering:this.state.hookRecovering===true,hookFramework:this.state.hookFramework||null,hookMessage:'正在连接 LunaHook；等待实际文本流'});
@@ -641,9 +643,10 @@ class HookNative{
   const m={type:'glyphExtras',names:this.glyphNamesRequested&&this.namePlateHideWanted()};
   if(Array.isArray(o.choices))m.choices=o.choices.map(String).filter(t=>t.trim()).slice(0,12);
   this.send(m);
-  // Only the font stream is controlled here. Placed engine rows own their own removal.
+  // Only the font stream is controlled here. Placed engine rows own their own removal, and so do the names a page or component
+  // reports (core/web-ui-text.cjs): the game does not draw them, so dropping one here left an empty name plate
   if(!m.names)for(const row of Object.values(this.state.hookGlyphExtras||{})){
-   if(row.kind==='n'&&!row.rects)this.glyphExtra({type:'hookGlyphExtra',state:'gone',id:row.id});
+   if(row.kind==='n'&&!row.rects&&!require('./web-ui-text.cjs').owns(row.id))this.glyphExtra({type:'hookGlyphExtra',state:'gone',id:row.id});
   }
   if(m.choices&&!m.choices.length&&this.state.hookGlyphExtras){
    const keep={};for(const[k,v]of Object.entries(this.state.hookGlyphExtras))if(v.kind!=='o')keep[k]=v;
@@ -1161,6 +1164,9 @@ class HookNative{
      page, not options. */
   if(this.higurashiSourceActive()&&this.scriptPageRedraw(m.text)){this.trace('choice aux skipped: the text box redrew the script page');return;}
   if(this.recoverPageAside(m))return;
+  /* 2026-12-23 (レイジングループ（人狼村之谜）): the component names its speaker and choices itself; the script's strings beside it
+     (「りかこ」 and a piece of the line) were located as a two-option choice */
+  if(this.kemcoOwnsText)return;
   this.lastAuxText={text:String(m.text),at:this.now()};if(this.scriptOptionsAfterLine(m.text))return;
   /* 2026-11-15 (死に逝く君、館に芽吹く憎悪: the side stream's 「X　X　」 frame came 4-25 ms before the dialogue stream's line, was located
      as art text and drawn translated next to the subtitle): a side-stream text waits until the dialogue line of that moment

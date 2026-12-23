@@ -103,4 +103,7 @@ function reset(h){
  if(S.offered)h.clearChoices?.('web page gone');
 }
 
-module.exports={receive,reset,entry,choicesOn,ROLES};
+/* a row this module placed (not one of the font layer's) */
+const owns=id=>Number(id)>=BASE;
+
+module.exports={receive,reset,entry,choicesOn,owns,ROLES};

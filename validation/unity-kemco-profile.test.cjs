@@ -19,6 +19,8 @@ test('an uncalibrated game built on the KEMCO message component gets the compone
  try{
   const p=P.profileFor({engine:'Unity',exe:g.exe,title:'',folder:g.dir});
   assert.ok(p.layers.includes('engine-kemco-uncalibrated'),p.layers);assert.equal(P.get(p,'draw.kemcoSprites'),true);
+  assert.equal(P.get(p,'page.engineRows'),true,'every character on its own place, not only the line\'s start');
+  assert.equal(P.get(p,'input.choicesToGame'),true,'a press on a choice\'s words picks it: the game\'s button is under them');
   assert.equal(P.unityFramework(g.exe),'','not a scenario framework: its scripts stay with the Unity readers');
  }finally{fs.rmSync(g.dir,{recursive:true,force:true});}
 });
@@ -50,6 +52,18 @@ test('learning mode starts a KEMCO game with the Unity text plugin without the o
    if(prepared)assert.ok(fs.existsSync(path.join(prepared.cwd,'BepInEx','plugins','MeguLit','MeguLitUnityText.dll')),'the game loads the plugin from its shadow');
   }finally{await prepared?.session.stop();unjunction(shadowRoot);fs.rmSync(root,{recursive:true,force:true});}
  }
+});
+
+/* 2026-12-23 (review of #2687: the key off for this game, and it still started from the plugin's shadow folder) */
+test('a KEMCO game whose own settings turn the component path off starts from its own folder',async()=>{
+ const {prepare}=require('../core/text-paths-launch.cjs'),auto=require('../core/auto-profile.cjs'),O=require('../services/engine-options.cjs');
+ const root=fs.mkdtempSync(path.join(process.env.MEGULIT_TEST_TMP||os.tmpdir(),'megulit-kemco-off-')),shadowRoot=path.join(root,'shadow'),exe=player(root,KEMCO);let prepared;
+ try{
+  const file=path.join(O.dir(root),await auto.exeKey(root,exe)+'.json');fs.mkdirSync(path.dirname(file),{recursive:true});
+  const write=on=>fs.writeFileSync(file,JSON.stringify({schema:1,engine:'unity',settings:{draw:{kemcoSprites:on}}}));
+  write(false);prepared=await prepare({root,exe,profile:{engine:'unity'},shadowRoot,enabled:false});assert.equal(prepared,null);assert.ok(!fs.existsSync(shadowRoot));
+  write(true);prepared=await prepare({root,exe,profile:{engine:'unity'},shadowRoot,enabled:false});assert.equal(prepared?.path,'unity');
+ }finally{await prepared?.session.stop();unjunction(shadowRoot);fs.rmSync(root,{recursive:true,force:true});}
 });
 
 /* 2026-12-23 (review of #2687: the second play of a KEMCO game lost its in-place text) a calibration measured over the component's

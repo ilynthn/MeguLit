@@ -39,15 +39,30 @@ ends, the page changes, the socket drops or the plugin is destroyed. Renderers s
 next glyph out from `Renderer.bounds.size`; disabling them would collapse the layout. The game fades through the material colour,
 never through `TextMesh.color` after creation, so the two do not fight. Layers were not used: the main camera renders Everything.
 A colour the game sets while its text is held becomes the one to give back; one it set after the last held frame is left alone.
+Held text also has its blue one step (1/255) off, so an alpha 0 the game sets itself is told from ours and is not made visible again.
+
+Cost: the glyphs are read anew (`KemcoSee`) only when something moved. Each frame otherwise compares `KemcoSign`, a sum over the
+page objects, the boxes, states and alphas of the texts last read, and the cameras; it allocates no arrays or strings.
+
+Start: `core/text-paths-launch.cjs` asks the profile the game will run with (`launchProfile`), so a player's own
+`draw.kemcoSprites:false` for this game starts it from its own folder.
 
 Only what the reader can draw is hidden, decided each frame (`KemcoLook`) and told to the reader in the same step; the rest stays,
 or goes back to, the game's:
 
 - the body: every shown glyph has a box (none half outside the window, one camera, no gap in the reveal) and the line goes out as
-  source (`LastMes` equals the page). A space has no renderer size; it takes the room between its neighbours.
+  source (`LastMes` equals the page). Spaces draw nothing, may have no size or reach out of the window, and get no box; the
+  reader matches its line without them.
 - the name plate: complete, with a box per character.
 - the choices, all or none: each needs a box per character and at most 200 of them, because one record left to the game takes
   the whole set back in the reader (`core/web-ui-text.cjs`).
+
+A body or name plate under a choice's button is the game's too: the game draws its text below the button, the reader could only
+draw over it (`KemcoUnder`). So is everything while another scene is the active one (`KemcoOnTop`): the log, chart, save and option
+screens are scenes of their own, loaded over MainScene, which `SceneBase.Start` makes active.
+
+Turning a page takes the game a frame or two in which nothing can be read (LastMes is new, the glyphs are old or not laid out).
+What was hidden stays hidden for up to 0.1 s (`KemcoTurn`), so neither line flashes; only a page that stays unreadable goes back.
 
 `validation/unity-kemco-hide.test.cjs` replays this with the real plugin source: hiding, page turns, hide off, a dropped connection.
 
@@ -63,6 +78,11 @@ While the component is on screen (`core/hook-native.cjs`):
   too, and the generic `TextMesh.set_text` hook would otherwise read and blank them. A stream picked by hand stays.
 - The "left the dialogue" check (12 s without stream text plus menu-like labels) does not run while the component still
   reports an accepted page (`UnityKemcoSource.shows`): a line waiting for the player sends no stream text at all.
+- The generic hook's heartbeat, which says `hookActive:false` while no stream is selected, does not retire the component's line.
+- The script strings the generic hook still sees are not searched for choices (`auxText`): 「りかこ」 and a piece of the line passed
+  for a two-option choice.
+- `page.engineRows` puts every character on the game's own box, and `input.choicesToGame` hands a press on a choice's words to the
+  game's hidden button below them.
 
 Not covered: IL2CPP builds of the component, and a KEMCO game whose Assembly-CSharp lacks any of the names above (it keeps the
 ordinary Unity path).

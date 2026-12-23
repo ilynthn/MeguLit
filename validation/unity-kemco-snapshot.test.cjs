@@ -54,7 +54,7 @@ class Check {
   state.Role("name",20,new[]{I("人物",40)},true,1280,720,sink);
   // a set the reader cannot draw as a whole is not one to hide (unity-kemco-hide.test.cjs hides by this)
   Is(KemcoSpriteSnapshot.Drawable(new[]{I("はい",100,120)},1280,720)&&!KemcoSpriteSnapshot.Drawable(new[]{I("はい",100,120),I("はい")},1280,720)&&!KemcoSpriteSnapshot.Drawable(new KemcoSpriteSnapshot.Item[0],1280,720),"drawable set");
-  var spaced=Read(R(G(1),Z(2,12),G(3,"本",true,30)));Is(spaced!=null&&spaced.rects.Count==3&&spaced.rects[1][0]==12&&spaced.rects[1][2]==18&&spaced.rects[1][3]==20,"a space takes the room between its neighbours");
+  var spaced=Read(R(G(1),Z(2,12),G(3,"本",true,30),Z(4,1290)));Is(spaced!=null&&spaced.text=="日本"&&spaced.rects.Count==2&&spaced.rects[1][0]==30&&spaced.whole=="日　本　"&&spaced.complete,"a space has no box and spoils nothing; the source keeps it");
   Is(Read(R(G(1),G(2,"本",true,-3)))==null&&Read(R(new KemcoSpriteSnapshot.Glyph{id=1,text="日",shown=true,box=new float[]{2,4,0,0}}))==null,"only a space may have no size");
   bool rejected=false;try{state.Role("menu",1,null,false,1280,720,sink);}catch(ArgumentException){rejected=true;}Is(rejected,"roles bound");
   Is(!KemcoFlag("DRAW roles=1 embed=1 zh=1"),"no optin");Is(KemcoFlag("DRAW roles=0 embed=0 kemcoSprites=1"),"explicit optin");

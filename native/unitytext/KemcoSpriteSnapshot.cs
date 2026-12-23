@@ -10,7 +10,8 @@ internal sealed class KemcoSpriteSnapshot {
  internal sealed class Glyph {
   internal int id; internal string text; internal bool shown; internal float[] box;
  }
- // text: the shown prefix (rows joined by \n) and its boxes; whole: every glyph of the page, shown yet or not
+ // text: the shown prefix (rows joined by \n) and its boxes, without its spaces (they draw nothing, may have no size or reach out of
+ // the window, and the reader matches its line without them); whole: every glyph of the page, shown yet or not
  internal sealed class Page {
   internal string text, whole; internal bool complete; internal readonly List<float[]> rects = new List<float[]>();
  }
@@ -40,28 +41,19 @@ internal sealed class KemcoSpriteSnapshot {
   var p=new Page(); var text=new StringBuilder(); var whole=new StringBuilder(); var ids=new HashSet<int>(); bool gap=false; int total=0;
   foreach (var row in rows) {
    if (row == null || row.Count > 256) return null;
-   bool first=true, firstWhole=true; int start=p.rects.Count; var blanks=new List<int>();
+   bool first=true, firstWhole=true;
    foreach (var g in row) {
     if (++total > 2048 || g == null || g.id == 0 || !ids.Add(g.id) || !Text(g.text,2) || (g.text.Length != 1 && !char.IsSurrogatePair(g.text,0))) return null;
     if (firstWhole && whole.Length > 0) whole.Append('\n'); firstWhole=false; whole.Append(g.text);
+    if (char.IsWhiteSpace(g.text[0])) continue;
     if (!g.shown) { gap=true; continue; }
-    if (gap || g.box==null) return null;
-    if (!Box(g.box,width,height)) { if (g.text.Length!=1 || !char.IsWhiteSpace(g.text[0])) return null; blanks.Add(p.rects.Count); }
+    if (gap || !Box(g.box,width,height)) return null;
     if (first && text.Length > 0) text.Append('\n'); first=false;
     text.Append(g.text); p.rects.Add(g.box);
    }
-   foreach (int i in blanks) { p.rects[i]=Blank(p.rects,i,start,blanks,width); if (!Box(p.rects[i],width,height)) return null; }
   }
   if (p.rects.Count == 0) return null;
   p.text=text.ToString(); p.whole=whole.ToString(); p.complete=!gap; return p;
- }
- // A space draws nothing, so its renderer has no size: it takes the room between its neighbours in the row, at their height
- static float[] Blank(List<float[]> rects,int i,int start,List<int> blanks,int width) {
-  int next=i+1; while (next<rects.Count && blanks.Contains(next)) next++;
-  float[] before=i>start?rects[i-1]:null, after=next<rects.Count?rects[next]:null, beside=before??after, own=rects[i];
-  float x=before!=null?before[0]+before[2]:own[0]; if (x>width-0.1f) x=width-0.1f;
-  float w=after!=null && next==i+1?Math.Max(0.1f,after[0]-x):0.1f;
-  return new[]{x,beside!=null?beside[1]:own[1],w,Math.Max(0.1f,beside!=null?beside[3]:own[3])};
  }
  internal static int Scalars(string s) { int n=0; for (int i=0;i<s.Length;i++) { if (char.IsHighSurrogate(s[i]) && i+1<s.Length && char.IsLowSurrogate(s[i+1])) i++; n++; } return n; }
  static string N(float n) { return Math.Round(n,1).ToString(CultureInfo.InvariantCulture); }

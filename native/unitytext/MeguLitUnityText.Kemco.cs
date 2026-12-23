@@ -98,14 +98,22 @@ internal sealed partial class UnityTextCore {
 
  // ---- hiding: vertex alpha 0 on the page's TextMeshes, the game's colour kept to give back -----------------------------------
  readonly Dictionary<int, KeyValuePair<TextMesh, Color>> kemcoHeld = new Dictionary<int, KeyValuePair<TextMesh, Color>>();
+ // Turning the page takes the game a frame or two: LastMes is the next line's while the old glyphs stand, new glyphs are not laid out
+ // yet. What cannot be read stays hidden that long; only a page that stays unreadable goes back to the game
+ const float KemcoTurn=0.1f;
+ float kemcoBodyDrawn, kemcoNameDrawn, kemcoChoicesDrawn; // when each part was last the reader's to draw, or empty
+ static bool KemcoKeep(bool drawn,bool empty,ref float last) { if (drawn || empty) last=Time.unscaledTime; return drawn || !empty && Time.unscaledTime-last<KemcoTurn; }
  int kemcoHeldBody, kemcoHeldName, kemcoHeldChoices; // the page, name plate and choice set held now (0: the game draws it)
+ // Held text has alpha 0 and a blue one step off the game's: an alpha 0 the game sets itself has its own blue, and stays its own
+ static float KemcoBlue(float b) { return b>0.5f?b-1f/255f:b+1f/255f; }
+ static bool KemcoOurs(Color now,Color kept) { return now.a==0f && Math.Abs(now.b-KemcoBlue(kept.b))<0.4f/255f; }
  void KemcoHold(GameObject go, HashSet<int> keep) {
   if (go==null) return;
   foreach (var mesh in go.GetComponentsInChildren<TextMesh>(true)) {
-   int id=mesh.GetInstanceID(); keep.Add(id); var c=mesh.color;
-   // a visible colour is the game's: its first one, or one it set since
-   if (!kemcoHeld.ContainsKey(id) || c.a!=0f) kemcoHeld[id]=new KeyValuePair<TextMesh, Color>(mesh,c);
-   if (c.a!=0f) { c.a=0f; mesh.color=c; }
+   int id=mesh.GetInstanceID(); var c=mesh.color; KeyValuePair<TextMesh, Color> held;
+   // a visible colour is the game's: its first one, or one it set since; an invisible one the game set is nothing to hide
+   if (c.a!=0f) { keep.Add(id); kemcoHeld[id]=new KeyValuePair<TextMesh, Color>(mesh,c); c.a=0f; c.b=KemcoBlue(c.b); mesh.color=c; }
+   else if (kemcoHeld.TryGetValue(id,out held) && KemcoOurs(c,held.Value)) keep.Add(id);
   }
  }
  void KemcoGiveBack(HashSet<int> keep) {
@@ -115,12 +123,12 @@ internal sealed partial class UnityTextCore {
    if (keep!=null && keep.Contains(id)) continue;
    var held=kemcoHeld[id]; kemcoHeld.Remove(id);
    if (held.Key==null) continue;
-   // only what was taken goes back, the alpha: a colour the game set since stays the game's
-   var c=held.Key.color; if (c.a==0f) { c.a=held.Value.a; held.Key.color=c; }
+   // only what was taken goes back: a colour the game set since stays the game's
+   var c=held.Key.color; if (KemcoOurs(c,held.Value)) { c.a=held.Value.a; c.b=held.Value.b; held.Key.color=c; }
   }
  }
  // the alpha the game gave the glyph (while it is held, the kept one)
- float KemcoAlpha(TextMesh mesh) { KeyValuePair<TextMesh, Color> held; float a=mesh.color.a; return a==0f && kemcoHeld.TryGetValue(mesh.GetInstanceID(),out held) ? held.Value.a : a; }
+ float KemcoAlpha(TextMesh mesh) { KeyValuePair<TextMesh, Color> held; var c=mesh.color; return c.a==0f && kemcoHeld.TryGetValue(mesh.GetInstanceID(),out held) && KemcoOurs(c,held.Value) ? held.Value.a : c.a; }
  void KemcoHoldMessage(Component message, HashSet<int> keep) {
   if (message==null) return;
   var rows=kemcoRows.GetValue(message) as List<List<GameObject>>;
@@ -133,15 +141,71 @@ internal sealed partial class UnityTextCore {
  void KemcoHideFrame(bool want) {
   KemcoSync();
   bool can; lock(gate) can=want && connected && kemcoAsked && kemcoScope.Length==32 && kemcoPid>0 && kemcoStarted>0;
-  if (!can || !kemcoReady || kemcoScene==null || !Shown(kemcoScene)) { KemcoGiveBack(null); return; }
-  var view=KemcoLook(kemcoScene); var keep=new HashSet<int>();
-  kemcoHeldBody=view.bodyDrawn?view.bodyPage:0; kemcoHeldName=view.nameDrawn?view.namePage:0; kemcoHeldChoices=view.choicesDrawn?view.choiceSet:0;
-  if (view.bodyDrawn) KemcoHoldMessage(view.body,keep);
-  if (view.nameDrawn) KemcoHoldMessage(view.name,keep);
-  if (view.choicesDrawn) foreach (var text in view.choiceTexts) KemcoHold(text,keep);
+  if (!can || !kemcoReady || kemcoScene==null || !Shown(kemcoScene)) { KemcoGiveBack(null); kemcoView=null; return; }
+  if (kemcoCovered) { if (!KemcoOnTop(kemcoScene)) return; kemcoCovered=false; }
+  // nothing on screen moved since the frame that was settled: what is hidden is still hidden
+  bool still=kemcoSettled && kemcoView!=null && KemcoSign(kemcoScene)==kemcoSign; kemcoSettled=false;
+  var view=still?kemcoView:KemcoSee(kemcoScene); var keep=still?null:new HashSet<int>();
+  bool body=KemcoKeep(view.bodyDrawn,view.bodyEmpty,ref kemcoBodyDrawn), name=KemcoKeep(view.nameDrawn,view.nameEmpty,ref kemcoNameDrawn), choices=KemcoKeep(view.choicesDrawn,view.choiceTexts.Count==0,ref kemcoChoicesDrawn);
+  if (still) { kemcoSettled=true; return; }
+  kemcoHeldBody=body?view.bodyPage:0; kemcoHeldName=name?view.namePage:0; kemcoHeldChoices=choices?view.choiceSet:0;
+  if (body) KemcoHoldMessage(view.body,keep);
+  if (name) KemcoHoldMessage(view.name,keep);
+  if (choices) foreach (var text in view.choiceTexts) KemcoHold(text,keep);
   KemcoGiveBack(keep);
+  if (body!=view.bodyDrawn || name!=view.nameDrawn || choices!=view.choicesDrawn) return; // mid-turn: nothing new to tell yet
   if (!kemcoPages.Told("body",view.page==null?0:view.bodyPage,view.bodyDrawn) || !kemcoPages.Told("name",view.names.Count==0?0:view.namePage,view.nameDrawn)
    || !kemcoPages.Told("choice",view.items.Count==0?0:view.choiceSet,view.choicesDrawn)) KemcoReport(view);
+  kemcoSign=KemcoSign(kemcoScene); kemcoSettled=true;
+ }
+
+ // Reading every glyph anew takes arrays, strings and font lookups; it is done when something moved, not every frame. KemcoSign is
+ // a sum over what the last reading looked at (without allocating): the page objects, each text's box, state and alpha, the cameras
+ struct KemcoEye { internal GameObject go; internal TextMesh mesh; internal Renderer renderer; }
+ readonly List<KemcoEye> kemcoEyes = new List<KemcoEye>();
+ static Camera[] kemcoCameras = new Camera[8]; static int kemcoCameraCount;
+ KemcoView kemcoView; long kemcoSign; bool kemcoSettled, kemcoCovered; // covered: another of the game's screens is open over the line
+ void KemcoWatch(GameObject go,TextMesh mesh,Renderer renderer) { if (go!=null) kemcoEyes.Add(new KemcoEye { go=go,mesh=mesh,renderer=renderer }); }
+ KemcoView KemcoSee(Component main) { kemcoEyes.Clear(); KemcoCameras(); return kemcoView=KemcoLook(main); }
+ static void KemcoCameras() {
+  int n=Camera.allCamerasCount; if (n>kemcoCameras.Length) kemcoCameras=new Camera[n];
+  kemcoCameraCount=Camera.GetAllCameras(kemcoCameras);
+ }
+ static long KemcoMix(long h,int v) { return h*1000003+v; }
+ static long KemcoMix(long h,float v) { return KemcoMix(h,v.GetHashCode()); }
+ static long KemcoMix(long h,Vector3 v) { return KemcoMix(KemcoMix(KemcoMix(h,v.x),v.y),v.z); }
+ long KemcoSignPage(long h,Component message) {
+  if (message==null) return KemcoMix(h,0);
+  var parent=kemcoParent.GetValue(message) as GameObject; var last=kemcoLastMes.GetValue(message) as string;
+  h=KemcoMix(KemcoMix(h,Shown(message)?1:2),parent==null?0:parent.GetInstanceID()); h=KemcoMix(h,last==null?0:last.GetHashCode());
+  var rows=kemcoRows.GetValue(message) as List<List<GameObject>>; if (rows!=null) for (int i=0;i<rows.Count;i++) h=KemcoMix(h,rows[i]==null?-1:rows[i].Count);
+  var rubies=kemcoRubies.GetValue(message) as System.Collections.IList; return KemcoMix(h,rubies==null?0:rubies.Count);
+ }
+ long KemcoSign(Component main) {
+  KemcoCameras(); long h=KemcoMix(KemcoMix(17,Screen.width),Screen.height);
+  for (int i=0;i<kemcoCameraCount;i++) {
+   var c=kemcoCameras[i]; if (c==null) continue; var r=c.pixelRect; var t=c.transform;
+   h=KemcoMix(KemcoMix(KemcoMix(h,c.GetInstanceID()),c.enabled && c.gameObject.activeInHierarchy && c.targetTexture==null?1:2),c.cullingMask);
+   h=KemcoMix(KemcoMix(KemcoMix(h,t.position),t.eulerAngles),c.orthographic?c.orthographicSize:c.fieldOfView);
+   h=KemcoMix(KemcoMix(KemcoMix(KemcoMix(h,r.xMin),r.yMin),r.xMax),r.yMax);
+  }
+  h=KemcoSignPage(KemcoSignPage(h,kemcoBody.GetValue(main) as Component),kemcoName.GetValue(main) as Component);
+  var dialogs=kemcoDialogs.GetValue(main) as List<GameObject>; h=KemcoMix(h,dialogs==null?-1:dialogs.Count);
+  if (dialogs!=null) for (int i=0;i<dialogs.Count;i++) {
+   var button=dialogs[i]==null?null:dialogs[i].GetComponent(kemcoButton);
+   h=KemcoMix(h,button==null?0:!dialogs[i].activeInHierarchy?1:(bool)kemcoButtonEnabled.GetValue(button)?2:3);
+  }
+  for (int i=0;i<kemcoEyes.Count;i++) {
+   var e=kemcoEyes[i]; if (e.go==null) { h=KemcoMix(h,-7); continue; }
+   h=KemcoMix(h,e.go.activeInHierarchy?1:2);
+   if (e.mesh!=null) h=KemcoMix(h,KemcoAlpha(e.mesh)>0?1:2);
+   if (e.renderer==null) continue;
+   var b=e.renderer.bounds; var m=e.renderer.sharedMaterial;
+   h=KemcoMix(KemcoMix(KemcoMix(h,b.min),b.max),e.renderer.enabled && (e.mesh==null || m!=null && m.HasProperty("_Color") && m.color.a>0)?1:2);
+  }
+  // text held now that the game has given a colour of its own
+  foreach (var held in kemcoHeld) h=KemcoMix(h,held.Value.Key!=null && KemcoOurs(held.Value.Key.color,held.Value.Value)?1:2);
+  return h;
  }
 
  // ---- reading -------------------------------------------------------------------------------------------------------------
@@ -149,6 +213,30 @@ internal sealed partial class UnityTextCore {
  // camera may clip from a negative near plane (Raging Loop's MainCamera: -10000..10000, its text at depth -520), so "in front" is
  // the camera's own range, not z>0
  internal static bool KemcoDepth(float z,float near,float far) { return !float.IsNaN(z) && !float.IsInfinity(z) && z>=near && z<=far; }
+ // The game opens its log, chart, save and option screens as scenes of their own over the running one and makes them the active scene;
+ // the text underneath is dimmed or covered there, so it is the game's until the scene is active again. By name: this plugin is built
+ // against a Unity older than scenes, and such a game has only the one
+ static readonly PropertyInfo kemcoSceneOf=typeof(GameObject).GetProperty("scene");
+ static readonly Type kemcoScenes=typeof(GameObject).Assembly.GetType("UnityEngine.SceneManagement.SceneManager",false);
+ static readonly MethodInfo kemcoActive=kemcoScenes==null?null:kemcoScenes.GetMethod("GetActiveScene",Type.EmptyTypes);
+ static bool KemcoOnTop(Component main) { return kemcoSceneOf==null || kemcoActive==null || kemcoSceneOf.GetValue(main.gameObject,null).Equals(kemcoActive.Invoke(null,null)); }
+ // the one enabled screen camera that draws a layer (many: more than one does)
+ static Camera KemcoCamera(int layer,out bool many) {
+  many=false; Camera camera=null; if (kemcoCameraCount>8) { many=true; return null; }
+  for (int i=0;i<kemcoCameraCount;i++) { var c=kemcoCameras[i]; if (c!=null && c.enabled && c.gameObject.activeInHierarchy && c.targetTexture==null && (c.cullingMask & (1<<layer))!=0) { if (camera!=null) { many=true; return null; } camera=c; } }
+  return camera;
+ }
+ // a renderer's bounds on the screen, from the top left; null when a corner is outside the camera's range
+ static float[] KemcoBounds(Renderer renderer,Camera camera) {
+  var bounds=renderer.bounds; var lo=bounds.min; var hi=bounds.max;
+  float x=float.PositiveInfinity,y=x,r=float.NegativeInfinity,b=r;
+  for (int i=0;i<8;i++) {
+   var p=camera.WorldToScreenPoint(new Vector3((i&1)==0?lo.x:hi.x,(i&2)==0?lo.y:hi.y,(i&4)==0?lo.z:hi.z));
+   if (!KemcoDepth(p.z,camera.nearClipPlane,camera.farClipPlane) || float.IsNaN(p.x) || float.IsNaN(p.y) || float.IsInfinity(p.x) || float.IsInfinity(p.y)) return null;
+   x=Math.Min(x,p.x); r=Math.Max(r,p.x); y=Math.Min(y,Screen.height-p.y); b=Math.Max(b,Screen.height-p.y);
+  }
+  return new[]{x,y,r-x,b-y};
+ }
  // Screen box of one glyph: its renderer bounds through the one enabled screen camera that draws its layer
  float[] KemcoBox(GameObject root,out bool shown) {
   shown=false; if (root==null || !root.activeInHierarchy) return null;
@@ -159,20 +247,12 @@ internal sealed partial class UnityTextCore {
   var material=renderer.sharedMaterial;
   if (material==null || !material.HasProperty("_Color")) { shown=true; return null; }
   alpha=material.color.a; if (float.IsNaN(alpha) || float.IsInfinity(alpha)) { shown=true; return null; } if (alpha<=0) return null;
-  var cameras=Camera.allCameras; if (cameras.Length>8) { shown=true; return null; }
-  Camera camera=null;
-  foreach (var c in cameras) if (c!=null && c.enabled && c.gameObject.activeInHierarchy && c.targetTexture==null && (c.cullingMask & (1<<root.layer))!=0) { if (camera!=null) { shown=true; return null; } camera=c; }
-  if (camera==null) return null;
-  shown=true; var bounds=renderer.bounds; var lo=bounds.min; var hi=bounds.max;
-  float x=float.PositiveInfinity,y=x,r=float.NegativeInfinity,b=r;
-  for (int i=0;i<8;i++) {
-   var p=camera.WorldToScreenPoint(new Vector3((i&1)==0?lo.x:hi.x,(i&2)==0?lo.y:hi.y,(i&4)==0?lo.z:hi.z));
-   if (!KemcoDepth(p.z,camera.nearClipPlane,camera.farClipPlane) || float.IsNaN(p.x) || float.IsNaN(p.y) || float.IsInfinity(p.x) || float.IsInfinity(p.y)) return null;
-   x=Math.Min(x,p.x); r=Math.Max(r,p.x); y=Math.Min(y,Screen.height-p.y); b=Math.Max(b,Screen.height-p.y);
-  }
+  bool many; var camera=KemcoCamera(root.layer,out many); if (camera==null) { shown=many; return null; }
+  shown=true; var box=KemcoBounds(renderer,camera); if (box==null) return null;
+  float x=box[0],y=box[1],r=x+box[2],b=y+box[3];
   // Completely parked glyphs are a typewriter suffix; a partially clipped glyph is unsupported
   if (r<=0 || b<=0 || x>=Screen.width || y>=Screen.height) { shown=false; return null; }
-  var box=new[]{x,y,r-x,b-y}; var viewport=camera.pixelRect;
+  var viewport=camera.pixelRect;
   if (x<viewport.xMin || r>viewport.xMax || Screen.height-b<viewport.yMin || Screen.height-y>viewport.yMax) return null;
   return box;
  }
@@ -187,7 +267,7 @@ internal sealed partial class UnityTextCore {
    var glyphs=new List<KemcoSpriteSnapshot.Glyph>(); rows.Add(glyphs);
    foreach (var root in row) {
     if (root==null || root.transform.parent!=parent.transform) return null;
-    var mesh=root.GetComponent<TextMesh>(); if (mesh==null) return null;
+    var mesh=root.GetComponent<TextMesh>(); KemcoWatch(root,mesh,root.GetComponent<Renderer>()); if (mesh==null) return null;
     bool shown; var box=KemcoBox(root,out shown);
     glyphs.Add(new KemcoSpriteSnapshot.Glyph { id=root.GetInstanceID(),text=mesh.text,shown=shown,box=box });
    }
@@ -214,7 +294,7 @@ internal sealed partial class UnityTextCore {
   for (int i=0;i<s.Length;i++) { float w=box[2]*advance[i]/total; rects.Add(new[]{at,box[1],Math.Max(0.1f,w),box[3]}); at+=w; }
   return rects;
  }
- sealed class KemcoChoice { internal int id; internal GameObject text; }
+ sealed class KemcoChoice { internal int id; internal GameObject text, button; }
  // the offered choices: enabled Buttons of MainScene.dialogList (a locked one is disabled and loses its Text)
  List<KemcoChoice> KemcoChoices(Component main) {
   var list=new List<KemcoChoice>(); var dialogs=kemcoDialogs.GetValue(main) as List<GameObject>;
@@ -224,37 +304,53 @@ internal sealed partial class UnityTextCore {
    if (go==null || !go.activeInHierarchy || !seen.Add(go.GetInstanceID())) continue;
    var button=go.GetComponent(kemcoButton); if (button==null || !(bool)kemcoButtonEnabled.GetValue(button)) continue;
    var text=kemcoButtonText.GetValue(button) as GameObject; if (text==null || text.GetComponent<TextMesh>()==null) continue;
-   list.Add(new KemcoChoice { id=go.GetInstanceID(),text=text });
+   list.Add(new KemcoChoice { id=go.GetInstanceID(),text=text,button=go });
    if (list.Count==16) break;
   }
   return list;
  }
+ // whether a choice's button lies over this text: the game draws its text under the button, the reader could only draw over it
+ static bool KemcoUnder(KemcoSpriteSnapshot.Page page,List<float[]> buttons) {
+  if (page!=null) foreach (var q in page.rects) foreach (var b in buttons) if (q[0]<b[0]+b[2] && q[0]+q[2]>b[0] && q[1]<b[1]+b[3] && q[1]+q[3]>b[1]) return true;
+  return false;
+ }
  // What is on screen and which parts of it the reader can draw: the body when every shown glyph has its box and the line goes out as
- // source, the name plate when it is whole, the choices when each of them has its characters' boxes
+ // source, the name plate when it is whole, both only while no choice covers them, the choices when each of them has its characters' boxes
  sealed class KemcoView {
   internal Component body, name; internal int bodyPage, namePage, choiceSet; internal KemcoSpriteSnapshot.Page page;
   internal readonly List<KemcoSpriteSnapshot.Item> names=new List<KemcoSpriteSnapshot.Item>(), items=new List<KemcoSpriteSnapshot.Item>();
   internal readonly List<GameObject> choiceTexts=new List<GameObject>();
-  internal bool bodyDrawn, nameDrawn, choicesDrawn;
+  internal bool bodyDrawn, nameDrawn, choicesDrawn, bodyEmpty, nameEmpty;
+ }
+ // whether the game has any glyph of this message up at all
+ bool KemcoAny(Component message) {
+  var rows=message==null || !Shown(message)?null:kemcoRows.GetValue(message) as List<List<GameObject>>;
+  if (rows!=null) foreach (var row in rows) if (row!=null) foreach (var root in row) if (root!=null && root.activeInHierarchy) return true;
+  return false;
  }
  KemcoView KemcoLook(Component main) {
   var v=new KemcoView(); int w=Screen.width, h=Screen.height;
-  v.body=kemcoBody.GetValue(main) as Component; v.page=KemcoRead(v.body,out v.bodyPage); v.bodyDrawn=KemcoFull(v.body,v.page);
+  v.body=kemcoBody.GetValue(main) as Component; v.page=KemcoRead(v.body,out v.bodyPage); v.bodyDrawn=KemcoFull(v.body,v.page); v.bodyEmpty=!KemcoAny(v.body);
   v.name=kemcoName.GetValue(main) as Component; var name=KemcoRead(v.name,out v.namePage);
   if (name!=null && name.complete) v.names.Add(new KemcoSpriteSnapshot.Item { text=name.text,rects=name.rects,box=KemcoUnion(name.rects) });
   if (!KemcoSpriteSnapshot.Sendable(v.names,w,h)) v.names.Clear();
-  v.nameDrawn=KemcoSpriteSnapshot.Drawable(v.names,w,h);
-  int set=17; bool read=true;
+  v.nameDrawn=KemcoSpriteSnapshot.Drawable(v.names,w,h); v.nameEmpty=!KemcoAny(v.name);
+  int set=17; bool read=true; var buttons=new List<float[]>();
   foreach (var choice in KemcoChoices(main)) {
    bool shown; var mesh=choice.text.GetComponent<TextMesh>(); var box=KemcoBox(choice.text,out shown);
+   KemcoWatch(choice.text,mesh,choice.text.GetComponent<Renderer>()); KemcoWatch(choice.button,null,choice.button.GetComponent<Renderer>());
    if (!shown) continue;
-   if (box==null) { read=false; continue; }
+   bool many; var plate=choice.button.GetComponent<Renderer>(); var camera=KemcoCamera(choice.button.layer,out many);
+   var over=plate==null || !plate.enabled || camera==null?box:KemcoBounds(plate,camera); if (over!=null) buttons.Add(over);
+   v.choiceTexts.Add(choice.text); if (box==null) { read=false; continue; }
    v.items.Add(new KemcoSpriteSnapshot.Item { text=mesh.text,rects=KemcoSplit(mesh,box),box=box });
-   v.choiceTexts.Add(choice.text); set=set*31+choice.id;
+   set=set*31+choice.id;
   }
   v.choiceSet=set==0?1:set;
   if (!KemcoSpriteSnapshot.Sendable(v.items,w,h)) v.items.Clear();
   v.choicesDrawn=read && KemcoSpriteSnapshot.Drawable(v.items,w,h);
+  if (KemcoUnder(v.page,buttons)) v.bodyDrawn=false;
+  if (KemcoUnder(name,buttons)) v.nameDrawn=false;
   return v;
  }
  void KemcoReport(KemcoView v) {
@@ -278,7 +374,10 @@ internal sealed partial class UnityTextCore {
   var all=UnityEngine.Object.FindObjectsOfType(kemcoMain); Component main=null; int active=0;
   foreach (var obj in all) { var c=obj as Component; if (Shown(c)) { main=c; active++; } }
   kemcoScene=active==1?main:null;
-  if (active!=1) { KemcoDrop(); KemcoSendSource("gone",0,""); return; }
-  KemcoReport(KemcoLook(main));
+  kemcoCovered=active==1 && !KemcoOnTop(main);
+  if (active!=1 || kemcoCovered) { kemcoView=null; KemcoGiveBack(null); KemcoDrop(); KemcoSendSource("gone",0,""); return; }
+  // the source is said again each time (UnityKemcoSource's lease); the page is read again only when it moved
+  if (!kemcoSettled || kemcoView==null || KemcoSign(main)!=kemcoSign) { kemcoSettled=false; KemcoSee(main); }
+  KemcoReport(kemcoView);
  }
 }
