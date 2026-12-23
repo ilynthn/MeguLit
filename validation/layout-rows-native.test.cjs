@@ -48,7 +48,11 @@ test('a line the game draws is sent as its rows, and every character is found wi
 test('a line in a window is read once it stands still: one page may take the pictures that needs', { skip: !windows, timeout: 400000 }, t => {
   const c = replay(t).SHOT;
   assert.equal(c.sent?.reason, undefined, JSON.stringify(c.sent)); assert.equal(c.sent.rows.length, 2);
+  assert.equal(c.sent.searched, 1, 'an unchanged picture is not searched for text again');
   fitted(c);
+  const typed = replay(t).TYPED;
+  assert.equal(typed.sent.rows?.length, 2, 'a line still being typed is read when all of it is there: ' + JSON.stringify(typed.sent));
+  fitted(typed);
 });
 
 test('on a page the line before stays on screen: only the new line\'s rows are sent', { skip: !windows, timeout: 400000 }, t => {
