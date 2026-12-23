@@ -584,13 +584,12 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   await waitForReader(browser, `${sizeState}[4] === '27px'`);
   assert.equal((await browser.evaluate(sizeState))[4], '27px');
   await browser.evaluate(`document.querySelector('[data-setting="typography"]').click();`);
-  await browser.evaluate(`(() => {
+  /* 收起只有两百来毫秒，点完当场看，机器忙的时候也不会错过 */
+  assert(await browser.evaluate(`(() => {
     const size = document.querySelector('[data-type-field="size"] input');
     size.value = '30';
     size.dispatchEvent(new Event('input', { bubbles: true }));
     document.querySelector('.nr-custom-back').click();
-  })()`);
-  assert(await browser.evaluate(`(() => {
     const panel = document.querySelector('.nr-panel');
     return !panel.hidden && panel.inert && getComputedStyle(panel).display === 'flex';
   })()`), 'the typesetting drawer remains visible during its collapse');
