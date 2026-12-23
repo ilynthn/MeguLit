@@ -33,6 +33,9 @@ module.exports={
   /* KiriKiri: the message layer's own report of what it drew up to each click wait is the line; a text stream that hands over a whole
      script row is cut there (core/drawn-pieces.cjs). false = the kernel: the stream's row is the line */
   drawnPieces:false,
+  /* 2026-12-23 (Ren'Py and Unity games nobody calibrated): the sentence the engine laid out is the line, the text streams are only
+     read until the engine reported one (core/engine-lines.cjs). false = the kernel: the selected stream is the line */
+  engineLines:false,
   /* 2026-12-22 (塩味の夢の中, TyranoScript on NW.js, never calibrated: the web path hid the dialogue, no generic hook stream said it, and the
      reader stayed empty) a web engine's own page (core/text-paths-web.cjs: TyranoScript's message layer, RPG Maker MV/MZ's
      Window_Message) is the line: the path is prepared at launch without the owner switch, every finished sentence it reads is the
@@ -280,6 +283,11 @@ module.exports={
      stay in the engine's glyph cache, and the backlog the player opens later has holes where they were. The font layer comes back
      when the engine side stops hiding or was not confirmed. A GPU page that is not up is no news about the engine's lines either. false = the kernel: both layers hide the line */
   engineAlone:false,
+  /* 2026-12-23 (Ren'Py: LunaHook's stream is the Python string the script itself goes on using; written back blank, the sentence
+     came back as spaces after a rollback and stood blank in the save): the engine side is the only one that hides, a stream is never
+     written back. A line the engine side cannot hide stays the game's. false = the kernel: a stream whose lines the engine side did not
+     confirm hidden is written back blank (native/HookBridge.cs EngineAllOk) */
+  engineOnly:false,
   /* 2026-12-22 (TRUE REMEMBRANCE live): while the reading layer is away and has no line at all (before the first one, after a page was
      retired), the game's text stays hidden: a title screen's marker went, 1.6 s of "lost" samples passed and the game drew the first
      line itself. false = the kernel: a layer away with no line gives the text back to the game like any other absence */

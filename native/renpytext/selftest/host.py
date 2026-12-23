@@ -401,12 +401,100 @@ def scroll_history(fakes, ctl, control, out):
     return {'frames': frames, 'restored': all(r.alpha == r.uniforms['u_renpy_alpha'] == 1.0 for r in cache.values())}
 
 
-def run_sink_full(script, ctl, custom=False, scroll=False):
+def follow(fakes, ctl, control, out):
+    # #clearline (a game nobody calibrated): each step is one change of the screen and the frame after it. Returned per step:
+    # what the script reported, and which Texts the game drew visibly.
+    renpy, store, Render, Text, Matrix, nvl_show_core, say_show, state = fakes
+    with open(ctl, 'wb') as f:
+        f.write(control.encode('utf-16'))
+    sys._megulit_renpy_ctl = ctl
+    hide = [True]
+    sys._megulit_renpy_hide = lambda: hide[0]
+    original, cache, steps = Text.render, {}, []
+
+    def cached(d, *a, **k):
+        if d not in cache:
+            cache[d] = original(d, *a, **k)
+        return cache[d]
+    Text.render = cached
+    renpy.display.render.redraw = lambda d, when: cache.pop(d, None)
+    clock = [1000.0]
+    time_time, time.time = time.time, lambda: clock[0]
+
+    def text(what, *rows, **k):
+        return Text(what, k.get('size', 24), list(rows) or [what])
+
+    def screen(*texts):
+        root = Render()
+        window = root.blit(Render(), (100, 50))
+        for t, pos in texts:
+            window.blit(Render(t), pos)
+        state['tree'] = root
+
+    def frame(name, count=1):
+        for _ in range(count):
+            clock[0] += 0.1
+            renpy.display.render.render_screen(state['tree'], 1280, 720)
+        node, drawn = [state['tree']], []
+        while node:
+            n = node.pop()
+            drawn += [d for d in n.render_of]
+            node.extend(e[0] for e in reversed(n.children))
+        steps.append([name, out[:], [d.text_parameter for d in drawn if d not in cache or cache[d].alpha != 0.0]])
+        del out[:]
+
+    def say(name, who, what, texts, show=say_show):
+        screen(*texts)
+        renpy.character.display_say(who, what, show)
+        frame(name)
+    save = text(u'\u30bb\u30fc\u30d6')
+    first = u'\u4eca\u65e5\u306f\u6674\u308c'
+    a = text(first)
+    a.style.color = (255, 204, 0, 255)
+    say('line', u'\u6625\u9999', first, [(a, (60, 500)), (save, (900, 600))])
+    screen((text(first), (60, 500)), (save, (900, 600)))
+    frame('shown again')
+    b = state['tree'].children[0][0].children[0][0].render_of[0]
+    screen((b, (60, 460)), (save, (900, 600)))
+    frame('moved')
+    screen((save, (900, 600)))
+    frame('game menu')
+    screen((b, (60, 460)), (save, (900, 600)))
+    frame('back')
+    # {w}: Ren'Py lays the sentence out up to the click wait, then the whole of it, in the same Text
+    c = text(u'\u306f\u3044\u3002{w}\u3044\u3044\u3048\u3002', u'\u306f\u3044\u3002')
+    say('up to {w}', None, c.text_parameter, [(c, (60, 600)), (save, (900, 600))])
+    c._layout = text(u'x', u'\u306f\u3044\u3002\u3044\u3044\u3048\u3002')._layout
+    frame('after {w}')
+    # a say screen whose Text gives no glyphs
+    d = text(u'\u8aad\u3081\u306a\u3044\u884c', u'')
+    d._layout = None
+    say('no glyphs', None, d.text_parameter, [(d, (60, 500)), (save, (900, 600))])
+    rows = [text(ch * 3) for ch in u'\u4e00\u4e8c\u4e09\u56db']
+    for i in range(3):
+        store.nvl_list = [('n', t.text_parameter, {}) for t in rows[:i + 1]]
+        say('nvl %d' % (i + 1), None, rows[i].text_parameter, [(t, (60, 100 + 40 * k)) for k, t in enumerate(rows[:i + 1])], nvl_show_core)
+    store.nvl_list = [('n', t.text_parameter, {}) for t in rows]
+    say('nvl scrolled', None, rows[3].text_parameter, [(t, (60, 100 + 40 * k)) for k, t in enumerate(rows[1:])], nvl_show_core)
+    hide[0] = False
+    frame('hide off')
+    hide[0] = True
+    frame('hide on', 3)
+    screen((save, (900, 600)))
+    frame('page gone')
+    Text.render, time.time = original, time_time
+    return steps
+
+
+def run_sink_full(script, ctl, custom=False, scroll=False, following=False):
     fakes = install_fakes()
     out = []
     sys._megulit_renpy_sink = out.append
     src = open(script, 'rb').read().decode('utf-8')
     exec(compile(src, script, 'exec'), {'__name__': '__main__'})
+    if following:
+        sys.stdout.buffer.write(json.dumps(follow(fakes, ctl, custom, out)).encode('utf-8'))
+        return 0
     if scroll:
         sys.stdout.buffer.write(json.dumps(scroll_history(fakes, ctl, custom, out)).encode('utf-8'))
         return 0
@@ -527,6 +615,8 @@ if __name__ == '__main__':
         sys.exit(run_sink_full(sys.argv[2], sys.argv[3], sys.argv[4]))
     if len(sys.argv) == 5 and sys.argv[1] == '--sink-scroll':
         sys.exit(run_sink_full(sys.argv[2], sys.argv[3], sys.argv[4], scroll=True))
+    if len(sys.argv) == 5 and sys.argv[1] == '--sink-follow':
+        sys.exit(run_sink_full(sys.argv[2], sys.argv[3], sys.argv[4], following=True))
     if len(sys.argv) == 5 and sys.argv[1] == '--replay-menu':
         sys.exit(replay_menu(*sys.argv[2:]))
     if len(sys.argv) == 3 and sys.argv[1] == '--dll':

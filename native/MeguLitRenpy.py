@@ -31,6 +31,11 @@
 #   one snapshot (role=system id=H:<n>, hidden=1) while ToMe_ENGINE_LOG engine=renpy says the history screen is up. No Text
 #   gets other text, the game's own strings (store, history entries, saves) are never changed, and when MeguLit stops hiding
 #   every Text is drawn again.
+#   #clearline (page.reportClear; 2026-12-23, a Ren'Py game nobody calibrated): the sentences are followed for as long as they
+#   are on screen (Core.follow) instead of being looked up once: a sentence that moves, grows ({w}) or is laid out again is
+#   reported again, one that comes back after the game menu too, and once the last one of a page is gone its line is sent
+#   empty and not hidden, so the reader lets go of it. A Text drawn at alpha 0 that no reported sentence stands on is drawn
+#   by the game after all.
 def _megulit_renpy_main():
     import sys
     core = getattr(sys, '_megulit_renpy', None)
@@ -77,6 +82,9 @@ def _megulit_renpy_main():
             self.recent, self.who_widget, self.refresh_full, self.key_memo = {}, None, False, {}
             self.log_up, self.log_rows = False, None
             self.hide_name, self.hide_choice, self.on_history = False, False, False
+            # follow (#clearline): the sentences reported and still on screen, the Renders of say Texts drawn at alpha 0, when the
+            # next look is due, how long the last one took; lost = following failed, the game draws everything itself
+            self.shown, self.veiled, self.follow_at, self.follow_cost, self.lost = [], [], 0.0, 0.0, False
             if self.sink is None:
                 t = threading.Thread(target=self.writer, name='MeguLitRenpy')
                 t.daemon = True
@@ -146,7 +154,7 @@ def _megulit_renpy_main():
             if data == self.ctl_raw:
                 return
             self.ctl_raw = data
-            cfg = {'roles': 0, 'embedAll': 0, 'renpyNameHide': 0, 'renpyChoiceHide': 0, 'renpyBacklog': 0}
+            cfg = {'roles': 0, 'embedAll': 0, 'renpyNameHide': 0, 'renpyChoiceHide': 0, 'renpyBacklog': 0, 'clear': 0}
             try:
                 if data[:2] == b'\xff\xfe':
                     text = data[2:].decode('utf-16le')
@@ -170,6 +178,7 @@ def _megulit_renpy_main():
                     seen.add(key)
                     if key in cfg:
                         cfg[key] = int(match.group(2))
+                cfg['clear'] = 1 if u'#clearline' in text[first + 1:].splitlines() else 0
                 for line in text[first + 1:].splitlines():
                     if line.startswith(u'#table renpy '):
                         for field in line.split()[2:]:
@@ -249,6 +258,7 @@ def _megulit_renpy_main():
                 except Exception:
                     pass
                 self.redraw(d)
+            self.veiled = []
 
         def num(self, n):
             n = round(float(n), 2)
@@ -256,10 +266,10 @@ def _megulit_renpy_main():
 
         def chars_text(self, c):
             v = c['view']
-            return 'ToMe_CHARS engine=renpy line=%d hidden=%d sw=%d sh=%d vx=%s vy=%s vw=%s vh=%s n=%d rects=%s%s text=%s' % (
+            return 'ToMe_CHARS engine=renpy line=%d hidden=%d sw=%d sh=%d vx=%s vy=%s vw=%s vh=%s n=%d rects=%s%s%s%s text=%s' % (
                 c['line'], 1 if c['hid'] else 0, c['sw'], c['sh'], v[0], v[1], v[2], v[3], len(c['rects']),
-                ';'.join(','.join(self.num(n) for n in r) for r in c['rects']),
-                c.get('ruby', ''), c['text'])
+                ';'.join(','.join(self.num(n) for n in r) for r in c['rects']), c.get('color', ''),
+                c.get('ruby', ''), c.get('em', ''), c['text'])
 
         def ruby_wire(self, spans, count):
             if not spans or len(spans) > 64:
@@ -399,6 +409,9 @@ def _megulit_renpy_main():
                         core.invisible(rv)
                         core.hidden.append((d, rv))
                         del core.hidden[:-512]
+                        if hide == 'line':
+                            core.veiled.append((d, rv))
+                            core.follow_at = 0.0
                 except Exception:
                     pass
                 return rv
@@ -424,6 +437,13 @@ def _megulit_renpy_main():
                     core.unhide()
                 rv = orig(*a, **k)
                 c = core.cur
+                if core.cfg.get('clear'):
+                    try:
+                        if not core.lost:
+                            core.follow(rv)
+                    except Exception as e:
+                        core.give_up('error follow %s' % (e,))
+                    c = None
                 if c is not None and not c['done']:
                     try:
                         core.locate(rv, c)
@@ -494,6 +514,10 @@ def _megulit_renpy_main():
                  'd': None, 'rects': None, 'hid': False, 'text': '', 'view': None, 'sw': 0, 'sh': 0, 'who': None, 'who_sent': False,
                  }
             self.cur = c
+            if self.cfg.get('clear'):
+                c['keys'] = set(self.key_str(w) for w in wanted)
+                c['keys'].discard(u'')
+                self.follow_at = 0.0
             # what is hidden: the sentences of the page on screen (an NVL page keeps its earlier ones), else this one
             self.page = (self.page + [c])[-32:] if nvl and same else [c]
             if not nvl:
@@ -543,6 +567,134 @@ def _megulit_renpy_main():
                 if rows and rows[0] and blank.sub('', ''.join(''.join(r[1]) for r in rows[0])) in flat:
                     if self.report(d, c, x, y, rev, rows):
                         return
+
+        # ---- following the sentences on screen (#clearline) --------------------------------------------------------------
+        def stands_for(self, d, c):
+            return d is c['d'] or self.matches(d, c) or self.key_of(d) in c.get('keys', ())
+
+        def widget(self, name):
+            try:
+                return sys.modules['renpy.display.screen'].get_widget('say', name)
+            except Exception:
+                return None
+
+        def give_up(self, why):
+            # this game's screens cannot be followed: nothing stays invisible, what was reported is taken back
+            self.lost = True
+            self.unhide()
+            if self.shown:
+                self.send(self.gone_text(self.shown[-1]))
+                self.shown = []
+            self.set_status(why)
+
+        def gone_text(self, c):
+            return 'ToMe_CHARS engine=renpy line=%d hidden=0 sw=%d sh=%d vx=0 vy=0 vw=0 vh=0 n=0 rects= text=' % (c['line'], c['sw'], c['sh'])
+
+        def follow(self, rv):
+            # Every frame that may have changed a sentence. A look that takes long (thousands of particles) is taken less often,
+            # and asks Ren'Py for a frame when it is due, so the last change is never missed.
+            start = time.time()
+            if start < self.follow_at:
+                return self.frame_again()
+            page = [c for c in self.shown if c not in self.page] + self.page
+            places = list(self.walk(rv)) if page else []
+            who = self.widget('who')
+            claimed, found = set(), {}
+            for exact in (True, False):
+                for c in page:
+                    if c['line'] in found or (not exact and self.on_history):
+                        continue
+                    for at in places:
+                        if id(at[0]) in claimed or at[0] is who or not (at[0] is c['d'] if exact else self.stands_for(at[0], c)):
+                            continue
+                        got = self.place(at, c)
+                        if got:
+                            claimed.add(id(at[0]))
+                            found[c['line']] = got
+                            break
+            left = [c for c in self.shown if c['line'] in found]
+            if len(left) < len(self.shown):
+                # The page was cleared, or rows left it: the reader drops it and gets the rows that are still there again.
+                self.send(self.gone_text(self.shown[-1]))
+                for c in self.shown:
+                    c['sent'] = None
+            self.shown = [c for c in page if c['line'] in found]
+            drawn = set(id(at[0]) for at in places) - claimed
+            for d, r in self.veiled:
+                if id(d) in drawn and self.is_invisible(r):
+                    self.cached_alpha(r, 1.0)
+            self.veiled = [(d, r) for d, r in self.veiled[-64:] if id(d) not in drawn]
+            again = False
+            for c in self.shown:
+                sig, got = found[c['line']]
+                c['hid'] = self.want and any(d is got['d'] and self.is_invisible(r) for d, r in self.hidden)
+                if self.want and not c['hid']:
+                    self.redraw(got['d'])
+                state = (sig, c['hid'])
+                if state == c.get('sent'):
+                    continue
+                # A window that slides in moves its text every frame: at most one report in 50 ms, and one for where it stops.
+                if c.get('sent') and c['sent'][1] == c['hid'] and start - c['sent_at'] < 0.05:
+                    again = True
+                    continue
+                c.update(got)
+                c['sent'], c['sent_at'], c['done'] = state, start, True
+                self.send(self.chars_text(c))
+            if self.cur is not None and self.cur['line'] not in found:
+                self.cur['frames'] += 1
+                if self.cur['frames'] == 240:
+                    self.set_status('ok miss line=%d' % self.cur['line'])
+            self.follow_cost = time.time() - start
+            self.follow_at = start + self.follow_cost * 20 if self.follow_cost > 0.002 else 0.0
+            if again:
+                self.frame_again()
+
+        def frame_again(self):
+            interface = getattr(sys.modules.get('renpy.display'), 'interface', None)
+            if interface is not None:
+                interface.force_redraw = True
+
+        def place(self, at, c):
+            # where this Text draws the sentence: (what tells one place from another, the fields of its record), None = cannot say
+            d, x, y, rev = at
+            layout = getattr(d, 'get_layout', lambda: None)()
+            corners = [rev.transform(*p) if rev is not None else p for p in ((0, 0), (100, 100))]
+            sig = (id(layout),) + tuple(round(v, 1) for v in (x + corners[0][0], y + corners[0][1], x + corners[1][0], y + corners[1][1])) + self.viewport()
+            last = c.get('place')
+            if last and last[0] == sig and c.get('layout') is layout and c['d'] is d:
+                return last
+            got = self.measure(d, x, y, rev)
+            if got is None:
+                return None
+            c['layout'], c['place'], c['d'] = layout, (sig, got), d
+            return c['place']
+
+        def measure(self, d, x, y, rev):
+            drawn = self.rows(d, with_ruby=True)
+            if not drawn or not drawn[0]:
+                return None
+            rows, ruby = drawn
+            rects = []
+            for top_y, chars, xs, h, ws in rows:
+                for gx, gw in zip(xs, ws):
+                    px, py = (rev.transform(gx, top_y) if rev is not None else (gx, top_y))
+                    qx, qy = (rev.transform(gx + gw, top_y + h) if rev is not None else (gx + gw, top_y + h))
+                    rects.append((x + min(px, qx), y + min(py, qy), abs(qx - px), abs(qy - py)))
+            config, style = sys.modules.get('renpy.config'), getattr(d, 'style', None)
+            size, color = getattr(style, 'size', None), getattr(style, 'color', None)
+            em = ''
+            if isinstance(size, (int, float)) and size > 0:
+                if rev is not None:
+                    a, b = rev.transform(0, 0), rev.transform(0, size)
+                    size = abs(b[1] - a[1])
+                em = ' em=' + self.num(size) if size > 0 else ''
+            try:
+                color = ' color=%02x%02x%02x' % tuple(int(v) for v in tuple(color)[:3])
+            except Exception:
+                color = ''
+            return {'d': d, 'rects': rects, 'text': u'\x1f'.join(u''.join(r[1]) for r in rows), 'ruby': self.ruby_wire(ruby, len(rects)), 'em': em,
+                    'color': color if len(color) == 13 else '', 'sw': int(getattr(config, 'screen_width', 0) or 0),
+                    'sh': int(getattr(config, 'screen_height', 0) or 0), 'view': self.viewport()}
 
         def native_ruby(self, d, layout, positions, shown):
             # 8.4.0.25071206: Text.Layout keeps the same glyph objects before and after line breaking.
@@ -910,9 +1062,16 @@ def _megulit_renpy_main():
             # The sentence on screen always; with embedAll also its name, the menu captions and the history rows.
             if self.on_history:
                 return self.key_of(d) in self.log_keys
-            for c in self.page:
-                if c['d'] is d or (c['d'] is None and self.matches(d, c)):
-                    return True
+            if self.cfg.get('clear'):
+                # a screen shown again makes a new Text of the same sentence: follow() draws the ones the reader does not take
+                if self.lost:
+                    return False
+                if any(self.stands_for(d, c) for c in self.page) or any(self.stands_for(d, c) for c in self.shown):
+                    return 'line'
+            else:
+                for c in self.page:
+                    if c['d'] is d or (c['d'] is None and self.matches(d, c)):
+                        return True
             if not self.full:
                 return False
             key = self.key_of(d)

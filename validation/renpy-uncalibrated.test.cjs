@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 2026-12-23 a Ren'Py game no seed knows (core/profiles/engines/renpy.cjs `uncalibrated`): the production script
+   native/MeguLitRenpy.py in the stand-in Ren'Py (native/renpytext/selftest/host.py --sink-follow, no game), driven by the control
+   text the kernel writes for that game's profile, its records through HookNative and OverlayPlacement. */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const ED = require('../core/engine-draw.cjs');
+const TP = require('../core/text-paths.cjs');
+const Profiles = require('../core/profiles/index.cjs');
+const { HookNative } = require('../core/hook-native.cjs');
+const { OverlayPlacement } = require('../core/overlay-placement.cjs');
+const { seededInput } = require('./helpers/kirikiri-seeded.cjs');
+
+const root = path.join(__dirname, '..');
+const python = [['python', ['-I']], ['py', ['-3', '-I']]].find(([cmd, args]) => {
+  const r = spawnSync(cmd, [...args, '-c', 'import sys;print(sys.version_info[0])'], { encoding: 'utf8', windowsHide: true });
+  return r.status === 0 && r.stdout.trim() === '3';
+});
+const skip = !python && 'no Python 3';
+const bare = Profiles.profileFor({ engine: 'renpy', exe: 'D:/g/Unknown.exe' });
+const SAVE = 'セーブ', FIRST = '今日は晴れ';
+
+let replayed = null;
+function steps() {
+  if (replayed) return replayed;
+  const dir = fs.mkdtempSync(path.join(process.env.MEGULIT_TEST_TMP || os.tmpdir(), 'megulit-renpy-follow-'));
+  try {
+    const r = spawnSync(python[0], [...python[1], path.join(root, 'native/renpytext/selftest/host.py'), '--sink-follow',
+      path.join(root, 'native/MeguLitRenpy.py'), path.join(dir, 'ctl.txt'), ED.krkrControlText(ED.settings(bare))],
+    { encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 20 });
+    assert.equal(r.status, 0, r.stderr);
+    return replayed = new Map(JSON.parse(r.stdout).map(([name, lines, drawn]) => [name, { lines, drawn }]));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+/* the kernel and the reader's placement, fed step by step; page = what the reader draws in place now */
+function reader(t, profile) {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1e12 });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-renpy-uncalibrated-'));
+  const said = [];
+  let page = [];
+  const placement = new OverlayPlacement({
+    root: dir, hidden: line => hook.placedHidden(line.text, line),
+    send: message => { if (message.type === 'textPlacePage') page = message.lines || []; },
+  });
+  const hook = new HookNative({ native: dir, hook: dir, config: dir, logs: dir }, message => {
+    placement.hook(message);
+    if (message.type === 'hook' && message.hookSource && message.hookSequence !== said.at(-1)?.[0]) said.push([message.hookSequence, message.hookSource]);
+  }, () => { throw new Error('Native helper started in replay'); });
+  hook.setProfile(profile);
+  hook.windowState = { bound: true, gameProcessId: 4242 };
+  placement.profile = profile;
+  placement.configure({}, { bound: true, clientWidth: 1280, clientHeight: 720 });
+  t.after(async () => { placement.stop(); await hook.stop(); fs.rmSync(dir, { recursive: true, force: true }); });
+  return {
+    said: () => said.map(([, text]) => text.replace(/\n/g, '')),
+    page: () => page.map(l => l.text),
+    boxes: () => page.map(l => l.rects[0].slice(0, 2).map(Math.round)),
+    stream: text => hook.sourcePage({ sourceName: 'PyUnicode_Format', sourceCode: 'EXHQXFN0@106920:libpython3.9.dll', origin: 'live', text }, 'game'),
+    step(name) {
+      for (const line of steps().get(name).lines) {
+        if (line.startsWith('ToMe_CHARS ')) hook.charRects(line);
+        const begin = /^ToMe_RENPY (begin|end) line=(\d+) same=([01]) nvl=([01])/.exec(line);
+        if (begin) hook.pageLine({ engine: 'renpy', phase: begin[1], line: Number(begin[2]), same: begin[3] === '1', nvl: begin[4] === '1' });
+      }
+      t.mock.timers.tick(1500);
+    },
+  };
+}
+
+test('only a Ren\'Py game nobody calibrated gets the advice, and its keys keep the kernel as it was', () => {
+  assert.match(bare.layers, /engine-uncalibrated/);
+  for (const key of ['source.engineLines', 'hide.engineOnly', 'page.reportClear', 'page.engineRows', 'draw.renpyBacklog', 'draw.renpyChoiceHide'])
+    assert.equal(Profiles.get(bare, key), true, key);
+  for (const key of ['source.engineLines', 'hide.engineOnly']) assert.equal(Profiles.get(Profiles.DEFAULTS, key), false, key);
+  const seeds = Profiles.games().filter(g => g.seed && Profiles.engineId(g.engine) === 'renpy');
+  assert.ok(seeds.length >= 2);
+  for (const g of seeds) {
+    const p = Profiles.profileFor({ engine: 'renpy', exe: 'D:/g/' + g.match.exe[0], exeSha256: g.match.exeSha256?.[0] });
+    assert.doesNotMatch(p.layers, /engine-uncalibrated/, g.key);
+    assert.equal(p.source.engineLines, false, g.key);
+    assert.equal(ED.krkrControlText(ED.settings(p)), '#cfg roles=0 embed=0 zh=1\r\n', g.key + ': its script is told what it was told before');
+  }
+});
+
+test('the game\'s own words never show while a sentence is shown again, moves, waits or comes back; buttons stay the game\'s', { skip }, () => {
+  for (const name of ['line', 'shown again', 'moved', 'game menu', 'back', 'up to {w}', 'after {w}', 'page gone'])
+    assert.deepEqual(steps().get(name).drawn, [SAVE], name);
+  for (const name of ['nvl 1', 'nvl 2', 'nvl 3', 'nvl scrolled', 'hide on']) assert.deepEqual(steps().get(name).drawn, [], name);
+  assert.deepEqual(steps().get('hide off').drawn, ['二二二', '三三三', '四四四'], 'Alt+H: the whole page is the game\'s again');
+  assert.deepEqual(steps().get('no glyphs').drawn, ['読めない行', SAVE], 'a sentence MeguLit cannot place stays the game\'s');
+  const first = TP.parseChars(steps().get('line').lines.at(-1));
+  assert.equal(first.hidden, true);
+  assert.equal(first.color, '#ffcc00', 'the colour the say screen draws it in');
+  assert.equal(first.em, 24, 'the size it draws it in');
+});
+
+test('each sentence is read once, stands where the game put it, and leaves with it', { skip }, t => {
+  const r = reader(t, bare);
+  r.step('line');
+  assert.deepEqual([r.said(), r.page(), r.boxes()], [[FIRST], [FIRST], [[160, 550]]]);
+  r.stream('[who]「%s」のテンプレート');
+  r.step('shown again'); r.step('moved');
+  assert.deepEqual([r.said(), r.page(), r.boxes()], [[FIRST], [FIRST], [[160, 510]]], 'moved with the window, not read again');
+  r.step('game menu');
+  assert.deepEqual(r.page(), [], 'nothing of the line is left over the game menu');
+  r.step('back');
+  assert.deepEqual([r.said(), r.page()], [[FIRST], [FIRST]], 'back with the say window, not read again');
+  r.step('up to {w}');
+  assert.deepEqual(r.page(), ['はい。'], 'a lower window starts a page of its own');
+  r.step('after {w}');
+  assert.deepEqual([r.said().at(-1), r.page()], ['はい。いいえ。', ['はい。いいえ。']]);
+  r.step('no glyphs');
+  assert.deepEqual(r.page(), []);
+});
+
+test('NVL: the page keeps every row on its own place, rows that scroll away leave it, a cleared page leaves nothing', { skip }, t => {
+  const r = reader(t, bare);
+  for (const name of ['nvl 1', 'nvl 2', 'nvl 3']) r.step(name);
+  assert.deepEqual([r.page(), r.boxes()], [['一一一', '二二二', '三三三'], [[160, 150], [160, 190], [160, 230]]]);
+  r.step('nvl scrolled');
+  assert.deepEqual([r.page(), r.boxes()], [['二二二', '三三三', '四四四'], [[160, 150], [160, 190], [160, 230]]]);
+  assert.deepEqual(r.said(), ['一一一', '二二二', '三三三', '四四四'], 'each row is read once');
+  r.step('page gone');
+  assert.deepEqual(r.page(), []);
+});
+
+test('a seeded Ren\'Py game still reads the text stream', { skip }, t => {
+  const r = reader(t, seededInput({ engine: 'renpy' }));
+  r.stream('古いフックでも読める。');
+  t.mock.timers.tick(1000);
+  assert.deepEqual(r.said(), ['古いフックでも読める。']);
+});

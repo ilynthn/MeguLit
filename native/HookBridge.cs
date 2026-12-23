@@ -2315,7 +2315,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
     later backlog or menu can be the first caller to request the same glyphs. Already proven and read-only layers still work. */
  static bool GlyphLineStandDown(Candidate c){return c!=null&&c.embed&&!c.hideOnly&&(GlyphPassLeaked||!ProfileGlyphTrial&&!GlyphProven);}
  /* the engine side already draws this line invisible (hide.engineAlone): a glyph blanked as well stays blank in the engine's glyph cache */
- static volatile bool ProfileEngineAlone;
+ static volatile bool ProfileEngineAlone,ProfileEngineOnly;
  static bool EngineAlone(){return ProfileEngineAlone&&Volatile.Read(ref EngineHideOn)>0&&!EngineTrialFailed;}
  static bool GlyphWanted(){lock(Gate){Candidate c;return !EngineAlone()&&!GpuSact2Ready&&!HookTarget.ChineseText&&!GlyphCached&&Enabled&&(ReplacementEnabled||ProbeWanted)&&Selected!=""&&Candidates.TryGetValue(Selected,out c)&&(c.gdiProbe||GlyphAll||RememberedHide(c));}}
  static bool GlyphLineDisabled(){lock(Gate){Candidate c;return Selected!=""&&Candidates.TryGetValue(Selected,out c)&&GlyphLineStandDown(c);}}
@@ -2760,6 +2760,7 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
   {bool was=ProfileHistoryAfterLive;ProfileHistoryAfterLive=!(d!=null&&d.TryGetValue("historyAfterLive",out av)&&false.Equals(av));if(was!=ProfileHistoryAfterLive)Diagnostic("profile historyAfterLive "+ProfileHistoryAfterLive);}
   {var cues=d!=null&&d.TryGetValue("movieCues",out av)?MovieCuesFrom(av):new string[0];if(String.Join(",",cues)!=String.Join(",",ProfileMovieCues))Diagnostic("profile movieCues "+cues.Length);ProfileMovieCues=cues;}
   {bool was=ProfileEngineAlone;ProfileEngineAlone=d!=null&&d.TryGetValue("engineAlone",out av)&&true.Equals(av);if(was!=ProfileEngineAlone)Diagnostic("profile engineAlone "+ProfileEngineAlone);}
+  {bool was=ProfileEngineOnly;ProfileEngineOnly=d!=null&&d.TryGetValue("engineOnly",out av)&&true.Equals(av);if(was!=ProfileEngineOnly)Diagnostic("profile engineOnly "+ProfileEngineOnly);}
   {bool was=ProfileEngineResync;ProfileEngineResync=d!=null&&d.TryGetValue("engineResync",out av)&&true.Equals(av);if(was!=ProfileEngineResync)Diagnostic("profile engineResync "+ProfileEngineResync);}
   {bool was=ProfileLabelRecheck;ProfileLabelRecheck=d!=null&&d.TryGetValue("labelRecheck",out av)&&true.Equals(av);if(was!=ProfileLabelRecheck)Diagnostic("profile labelRecheck "+ProfileLabelRecheck);}
   {bool was=ProfileKrkrAnyPackage;ProfileKrkrAnyPackage=d!=null&&d.TryGetValue("krkrAnyPackage",out av)&&true.Equals(av);if(was!=ProfileKrkrAnyPackage)Diagnostic("profile krkrAnyPackage "+ProfileKrkrAnyPackage);}
@@ -2802,6 +2803,7 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
 ]{1,16}】\s*$");
  static bool EngineAside(string text){return text.Length>0&&(EngineNamePlate.IsMatch(text)||EmbedTextPolicy.Label(text)&&!SpokenPiece(text));}
  static bool EngineAllOk(string text){text=text??"";DateTime now=DateTime.UtcNow;
+  if(ProfileEngineOnly)return true; /* hide.engineOnly: the stream is a string the game goes on using, it is never written back */
   if(ProfileTrial==0)return false; /* this game's diff: no engine pass-through, lines are written back hidden */
   if(ProfileSkipAside&&Volatile.Read(ref EngineHideOn)>0&&!EngineTrialFailed&&EngineAside(text))return true;
   if(EngineHideProven){
@@ -2879,6 +2881,7 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
    lock(KrkrWait){ProfileSettled=false;KrkrWaiting=null;}
    reset("{}");if(ProfileTrial!=-1||ProfileUnconfirmed!=2||ProfileClickMs!=EngineBatchMs||!ProfileSkipAside||!EngineAllOk("「一行目。」"))return false;
    reset("{\"engineTrial\":{\"enabled\":false}}");if(EngineAllOk("「一行目。」"))return false;
+   reset("{\"engineOnly\":true}");EngineHideOn=0;EngineTrialFailed=true;if(!EngineAllOk("「一行目。」")||!EngineAllOk("「二行目。」"))return false;reset("{}");if(ProfileEngineOnly)return false;
    reset("{\"engineTrial\":{\"skipAside\":false}}");if(!EngineAllOk("■自動車（車内／走行）")||EngineTrialText!="■自動車（車内／走行）")return false;
    reset("{\"engineTrial\":{\"unconfirmedLines\":1,\"clickMs\":200}}");if(ProfileUnconfirmed!=1||ProfileClickMs!=200)return false;
    EngineHideProven=true;if(!EngineAllOk("「一行目。」"))return false;EngineBatchAt=DateTime.UtcNow.AddSeconds(-5);if(EngineAllOk("「二行目。」")||!EngineTrialFailed)return false;
