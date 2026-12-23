@@ -228,7 +228,7 @@ const EARLY = new Set(['download', 'unpack', 'no-program', 'no-window', 'game-ex
     say('lines'); let prev = '';
     for (let i = 0; i < 8 && left() > 4 * 60000; i++) {
       if (isChoice(p)) await choice(p); p = await inspect(i, prev); save();
-      if (i === 2 && p.text) await learningOff(p); if (i === 3 && p.text) { await clickWord(p); p = await probe(); }
+      if (i >= 2 && !R.off && p.text && !/dialog-hidden/.test(p.cls)) await learningOff(p); /* a title card has no line to give back */ if (i === 3 && p.text) { await clickWord(p); p = await probe(); }
       prev = p.text; await advance(p); await sleep(900);
     }
     say('pages'); let stuck = 0;
