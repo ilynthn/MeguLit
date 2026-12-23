@@ -3156,8 +3156,10 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
     if(s!=null && s.Length<=420 && s.StartsWith("ToMe_DRAWRUN engine=spikechunsoft ",StringComparison.Ordinal))
       return new{type="hookEngineDraw",engine="spikechunsoft",line=s};
     // draw.engineBody (core/engine-body.cjs): the hidden dialogue's characters, readings and page end; the observation rows (run=) stay diagnostics
+    // a game the library names no engine for: its exe is on DxLib alone (native/megulithook/DxLibBody.h), known once it runs
+    if(s=="ToMe_DRAWRUN engine=dxlib found")return new{type="hookEnginePackage",engine="dxlib"};
     {var ready=Regex.Match(s??"",@"^ToMe_DRAWRUN engine=([a-z]{2,16}) ready$");if(ready.Success)return new{type="hookEngineDraw",engine=ready.Groups[1].Value,line=s};}
-    {var body=Regex.Match(s??"","^ToMe_DRAWRUN engine=(bgi|majiro) (?:body|ruby|cleared)=[0-9]");
+    {var body=Regex.Match(s??"","^ToMe_DRAWRUN engine=(bgi|majiro|wolf|livemaker|dxlib) (?:body|typing|ruby|cleared)=[0-9]");
      if(body.Success)return s.Length<=1000?new{type="hookEngineDraw",engine=body.Groups[1].Value,line=s}:null;}
     // engine-draw SiglusEngine (native/megulithook/SiglusDraw.h): runs, clears, screen origins and choice items go to the kernel as they are
     // (core/siglus-draw.cjs); the hook's own on / off notes stay diagnostics
@@ -3220,19 +3222,20 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
   if(Convert.ToString(siglusRun["type"])!="hookEngineDraw"||Convert.ToString(siglusRun["engine"])!="siglus"||Convert.ToString(siglusRun["line"])!="ToMe_DRAWRUN engine=siglus clear id=16b77234"||
      EngineInfo("ToMe_DRAWRUN engine=siglus on: push e54a00")!=null||EngineInfo("ToMe_DRAWRUN engine=siglus off: no bracket check")!=null||EngineInfo("ToMe_DRAWRUN engine=siglus sel gone id=1")==null||EngineInfo("ToMe_DRAWRUN engine=siglus origin gone id=1")==null||EngineInfo("ToMe_DRAWRUN engine=siglus origin id=1 ox=2 oy=3")==null||
      EngineInfo("ToMe_DRAWRUN engine=siglus run=1 role=line "+new string('a',1000))!=null)return false;
-  foreach(string engine in new[]{"bgi","majiro"}){
+  foreach(string engine in new[]{"bgi","majiro","wolf","livemaker","dxlib"}){
    string row="ToMe_DRAWRUN engine="+engine+" body=3 at=0 canvas=1280,720 size=27 color=ffffffff pen=238,520,25;263,520,25 text=ドア";
    var run=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo(row)));
    if(Convert.ToString(run["type"])!="hookEngineDraw"||Convert.ToString(run["engine"])!=engine||Convert.ToString(run["line"])!=row||
-      EngineInfo("ToMe_DRAWRUN engine="+engine+" cleared=3")==null||EngineInfo("ToMe_DRAWRUN engine="+engine+" run=1 row=0 n=2 text=ドア")!=null)return false;}
+      EngineInfo("ToMe_DRAWRUN engine="+engine+" cleared=3")==null||EngineInfo(row.Replace(" body="," typing="))==null||EngineInfo("ToMe_DRAWRUN engine="+engine+" run=1 row=0 n=2 text=ドア")!=null)return false;}
   {string was=ProfileBodyStream,sel=Selected;try{Selected="";var body=new Candidate{name="EmbedBGI",embed=true,role=1};
    ProfileBodyStream="";if(FirstDialoguePiece(body,"……。"))return false;
    ProfileBodyStream="EmbedBGI:1";if(!FirstDialoguePiece(body,"……。")||FirstDialoguePiece(new Candidate{name="EmbedBGI",embed=true,role=0},"……。")||FirstDialoguePiece(new Candidate{name="BGI",embed=true,role=1},"……。"))return false;
    ProfileBodyStream="EmbedBGI";if(!FirstDialoguePiece(body,"……。")||FirstDialoguePiece(new Candidate{name="EmbedBGI",embed=true,role=2},"……。"))return false;
    Selected="x";if(FirstDialoguePiece(body,"……。"))return false;}finally{ProfileBodyStream=was;Selected=sel;}}
-  foreach(string ready in new[]{"bgi","majiro","siglus","mages"}){var said=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_DRAWRUN engine="+ready+" ready")));
+  foreach(string ready in new[]{"bgi","majiro","siglus","mages","wolf","livemaker","dxlib"}){var said=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_DRAWRUN engine="+ready+" ready")));
    if(said==null||Convert.ToString(said["type"])!="hookEngineDraw"||Convert.ToString(said["engine"])!=ready||Convert.ToString(said["line"])!="ToMe_DRAWRUN engine="+ready+" ready")return false;}
   if(EngineInfo("ToMe_DRAWRUN engine=bgi ready ")!=null)return false;
+  {var found=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_DRAWRUN engine=dxlib found")));if(found==null||Convert.ToString(found["type"])!="hookEnginePackage"||Convert.ToString(found["engine"])!="dxlib"||EngineInfo("ToMe_DRAWRUN engine=wolf found")!=null)return false;}
   var mages=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_DRAWRUN engine=mages ev=clear page=0 seq=1")));
   if(Convert.ToString(mages["type"])!="hookEngineDraw"||Convert.ToString(mages["line"])!="ToMe_DRAWRUN engine=mages ev=clear page=0 seq=1"||EngineInfo("ToMe_DRAWRUN engine=yuris run=1")!=null)return false;
   var layout=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_CS2_LAYOUT line=3 token=11 x0=230 y0=160 x1=800 y1=190 size=28 n=30 hidden=1 color=ffffe2b0")));

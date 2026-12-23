@@ -130,7 +130,8 @@ class HookNative{
  skipHeld(v){const held=v===true;if(held===this.skipKey)return;if(held&&this.pageQueue?.rest.length){const q=this.pageQueue;this.pageQueue=null;this.source({...q.base,text:q.rest[q.rest.length-1]},q.name);}this.skipKey=held;
   const burst=this.skipBurst;
   if(burst){if(held){clearTimeout(burst.settle);burst.settle=null;}else if(burst.held||this.state.hookSourcePreview)this.settleSkipBurst(burst);}
-  if(this.process)this.send({type:'skipHeld',held});}
+  if(this.process)this.send({type:'skipHeld',held});
+  if(require('./engine-body.cjs').asked(this.profile))this.syncSourceHide();}
  /* 2026-11-12 (user, ファタモルガーナの館: "这死馆也没有上一句渐暗"): the script guess (flowGame: many multi-sentence pages) is
     overruled by the engine itself: once its page DLL reports lines (with their real places, box or full page), the game is not laid out as a flow page */
  get flowPage(){const confirmed=this.profile?.page?.presentation;
@@ -223,6 +224,7 @@ class HookNative{
   if(require('./engine-body.cjs').asked(this.profile)){
    const stream=Profiles.loadEngine(this.profile.engine).bodyStream;
    if(stream)profile.bodyStream=stream;
+   if(require('./engine-body.cjs').ownStream(this.profile))include('autoSelectSkip','^(?!'+stream+'$)',16);
   }
   if(this.profile?.engine==='reallive'){
    const d=this.profile.draw;
@@ -537,7 +539,7 @@ class HookNative{
    if(m.type==='hookEngineDraw'&&m.engine==='spikechunsoft'){require('./spike-draw.cjs').receive(this,m.line);return;}
    if(m.type==='hookEngineDraw'&&m.engine==='reallive'){require('./reallive-draw.cjs').receive(this,m.line);return;}
    /* draw.engineBody (native/megulithook/BgiBody.h, MajiroBody.h): the hidden dialogue's characters at the engine's own places (core/engine-body.cjs) */
-   if(m.type==='hookEngineDraw'&&(m.engine==='bgi'||m.engine==='majiro')){require('./engine-body.cjs').receive(this,m.line);return;}
+   if(m.type==='hookEngineDraw'&&['bgi','majiro','wolf','livemaker','dxlib'].includes(m.engine)){require('./engine-body.cjs').receive(this,m.line);return;}
    /* engine-draw MAGES (native/megulithook/MagesDraw.h, HookBridge EngineInfo): the engine's dialogue pages -> ToMe_CHARS, one line per page unit */if(m.type==='hookEngineDraw'&&m.engine==='mages'){this.magesDraw(String(m.line||''));return;}
    /* engine-draw SiglusEngine (native/megulithook/SiglusDraw.h): the runs the engine left undrawn (draw.sourceHide) become placed names, options and backlog rows (core/siglus-draw.cjs) */if(m.type==='hookEngineDraw'&&m.engine==='siglus'){require('./siglus-draw.cjs').receive(this,String(m.line||''));return;}
    if(m.type==='hookGpuPage'){const page=require('./overlay-placement.cjs').parsePage(m.line);/* #299/#307/#311 (Strawberry Nauts, FSN REMASTERED, ライムライト・レモネードジャム): a page the layer never located (gh=0, nothing awake, no places: the game draws its text another way) says nothing about the text window; taking it for 'window gone' hid the reader's line 0.1 s after each line came, so the box and the game's text were both gone */if(page&&!page.awake&&!(page.glyphHeight>0)&&!page.lines.some(l=>l.rects.length)){if(!this.unseenPageNoted){this.unseenPageNoted=true;this.trace?.('gpu page not located (gh=0): window state ignored');}return;}if(page){this.emit(page);/* the page on screen is the engine's own word on whether its text is shown (a wait marker leaving must not hide the reader's page; no page = text window gone, title) */if(page.armed&&(page.lines.some(l=>l.rects.length)||!page.awake)){/* only the reader's layer follows it: engineDialog stays untouched, or the first line of a page, handed over while the old page fades out, was taken for art text (2026-11-15: every page lost its first line) */this.emit({type:'hookDialog',visible:page.awake,engine:'gpupage'});}}return;}
@@ -2580,8 +2582,13 @@ class HookNative{
  get nitroplusOwnsText(){return this.profile?.draw?.engineTable?.engine==='nitroplus'&&(this.sourceHideWanted()&1)!==0;}
  sourceHideWanted(p=this.profile){let mask=Profiles.get(p,'draw.sourceHide',0);if(!(mask>0))return 0;
   if(p.draw?.engineTable?.engine==='nitroplus'&&!require('./nitroplus-draw.cjs').ready(this,p))return 0;
+  /* the reader is away while the skip key is held (core/immersion.cjs skip): the game shows its own fast-forward (いろとりどりのセカイ live: neither drew) */
+  if(this.skipKey===true&&require('./engine-body.cjs').asked(p))return 0;
   if(this.enabled!==true){
    if(this.preflight)return 0;
+   // Unmeasured RealLive (draw.engineBody): its stream cannot write back and the engine's layer gives the text's places itself, so the
+   // first line is asked for before any stream is chosen (that line's first hidden character is what names the stream).
+   if(this.hidingWanted===true&&Profiles.get(p,'draw.sourceHideProbe',false)===true&&require('./engine-body.cjs').asked(p))return mask&3;
    // On a measured RealLive name surface the hook supplies the text and its
    // boxes. No dialogue stream or generic glyph probe is needed to place it.
    if(this.probing!==true||Profiles.get(p,'draw.sourceHideProbe',false)!==true)

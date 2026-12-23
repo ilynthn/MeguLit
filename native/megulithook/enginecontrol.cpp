@@ -85,6 +85,9 @@ bool safeattach(ENGINE *m, const char *enginename)
 #endif
 #include "FvpDraw.h" /* pinned raw append input, diagnostics only */
 #include "NScripterText.h" /* NScripter text routine: the dialogue stream and its source no-draw, opt-in (draw.nscripterText) */
+#include "WolfBody.h" /* draw.engineBody: the message window of a Wolf RPG Editor game nobody calibrated */
+#include "DxLibBody.h" /* draw.engineBody: the typed text of a game on DxLib alone nobody calibrated */
+#include "LiveMakerBody.h" /* draw.engineBody: the message box of a LiveMaker game nobody calibrated */
 #include "NitroDraw.h" /* Nitroplus system.dll glyph routine: run records and the dialogue left undrawn, opt-in (draw.roles / draw.sourceHide) */
 bool checkengine()
 {
@@ -96,6 +99,9 @@ bool checkengine()
     MinoriInput::Arm();
     NScripterText::Arm();
     NitroDraw::Arm();
+    WolfBody::Arm();
+    DxLibBody::Arm();
+    LiveMakerBody::Arm();
 
     auto engines = check_engines();
     std::vector<const char *> infomations = {

@@ -19,6 +19,8 @@ copy /y "%~dp0MeguLitGdiHideFlags.h" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\Lun
 for %%F in (DrawSites.h DrawSitesSig.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\%%F" >nul || exit /b 1
 for %%F in (MajiroDraw.h MajiroDrawSig.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\%%F" >nul || exit /b 1
 for %%F in (NScripterText.h NScripterTextSig.h NitroDraw.h NitroDrawSig.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\%%F" >nul || exit /b 1
+rem draw.engineBody observers of Wolf RPG Editor, DxLib and LiveMaker (32-bit games; the x64 build has empty ones)
+for %%F in (WolfBody.h WolfBodySig.h DxLibBody.h DxTextLane.h DxText.h DxTextSig.h LiveMakerBody.h LiveMakerBodySig.h PaintedText.h BodyPage.h BodyStream.h CodePattern.h EngineBodyRows.h EngineBodyControl.h EngineBodyThread.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\%%F" >nul || exit /b 1
 for %%F in (AdvhdDraw.h AdvhdDrawSig.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\%%F" >nul || exit /b 1
 for %%F in (CmvsDraw.h CmvsDrawSig.h CmvsLog64.h CmvsLogSig64.h CmvsMessage.h CmvsMessageSig.h CmvsLog.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\%%F" >nul || exit /b 1
 for %%F in (FvpDraw.h FvpDrawSig.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\%%F" >nul || exit /b 1

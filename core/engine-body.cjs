@@ -15,7 +15,11 @@
      ToMe_DRAWRUN engine=<e> cleared=<message>
      ToMe_DRAWRUN engine=<e> ready                      the text layout of this build was found, said once a connection */
 const {formatChars}=require('./text-paths.cjs');
-const ENGINES=new Set(['siglus','bgi','majiro','mages','reallive','softpal']);
+const ENGINES=new Set(['siglus','bgi','majiro','mages','reallive','softpal','wolf','livemaker','dxlib']);
+/* the observers that read the message window themselves (native/megulithook/WolfBody.h, LiveMakerBody.h, DxLibBody.h) and the stream they
+   write its text to (BodyStream.h): with it there, the engine's other text hooks only repeat or cut up the same line */
+const OWN_STREAM='MeguLitBody';
+const ownStream=profile=>asked(profile)&&profile.hide?.drawsHidden===true&&require('./profiles/index.cjs').loadEngine(profile.engine).bodyStream===OWN_STREAM;
 const MAX_CELLS=2000;/* of one record; a longer message goes on as another line of the page */
 /* the profile asks for it: the engine's dialogue left undrawn at the source, its places reported */
 function asked(profile){const d=profile?.draw;return ENGINES.has(profile?.engine)&&d?.engineBody===true&&(d.sourceHide&1)===1;}
@@ -98,4 +102,4 @@ function receive(h,line){
  const list=s.readings?.message===m.body?s.readings.list:[];
  add(h,{engine:m.engine,message:m.body,canvas:m.canvas,cells:m.cells,color:m.color,ruby:list.filter(r=>r[0]>=m.at&&r[0]<m.at+m.cells.length).map(r=>[r[0]-m.at,r[1],r[2]])});
 }
-module.exports={parse,receive,ready,ENGINES,asked,allowed,add,move,clear,reset};
+module.exports={OWN_STREAM,ownStream,parse,receive,ready,ENGINES,asked,allowed,add,move,clear,reset};

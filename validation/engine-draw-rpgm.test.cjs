@@ -278,6 +278,8 @@ test('engine profiles enable only their declared draw permissions, including Uta
   /* the engine's own text layout leaves the dialogue undrawn and says where each character goes (core/engine-body.cjs) */
   siglus:{...expected,sourceHide:7,engineBody:true,placedRubyFit:true},bgi:{...expected,sourceHide:1,engineBody:true,placedRubyFit:true},
   majiro:{...expected,sourceHide:1,engineBody:true,placedRubyFit:true},mages:{...expected,roles:true,sourceHide:1,engineBody:true,placedRubyFit:true},
+  /* the same, and asked for from the first line: the observer brings the text along (native/megulithook/BodyStream.h) */
+  wolf:{...expected,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true},livemaker:{...expected,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true},dxlib:{...expected,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true},
   /* web engines nobody calibrated: the page reads the line (source.textPath), choices and names drawn in place */
   rpgmaker:{...expected,roles:true,webChoiceHide:true,webNameHide:true,rpgmMessageOnly:true,rpgmUiSize:true,placedRubyFit:true},tyrano:{...expected,webChoiceHide:true,webNameHide:true,placedRubyFit:true}};
  for(const engine of ['rpgmaker','tyrano'])assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seededInput({engine}).draw,expected,engine+' under a seed');

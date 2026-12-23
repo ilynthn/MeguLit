@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// draw.engineBody on LiveMaker (LiveMakerBody.h): the real detours on a stand-in message component with the engine's object layout (a
+// list of pages, a page of rows, a row of characters, all asked through their class tables). Exit code = failures.
+#include "stub/BodyObserver.h"
+#include "../LiveMakerBody.h"
+static __declspec(naked) void Count() { __asm { mov eax, [eax + 4]
+  ret } }
+static __declspec(naked) void Item() { __asm { mov eax, [eax + edx * 4 + 8]
+  ret } }
+#define FIELD(name, at) static __declspec(naked) void name() { __asm mov eax, [eax + at] __asm ret }
+FIELD(W, 0x60) FIELD(H, 0x64) FIELD(Ink, 0x68) FIELD(Code, 0x6c) FIELD(X, 0x70) FIELD(Y, 0x74) FIELD(Opacity, 0x78)
+static std::vector<DWORD *> Seen;
+static void __cdecl DrawC(DWORD *g) { Seen.push_back(g); }
+static __declspec(naked) void DrawStub() { __asm { push eax
+  call DrawC
+  add esp, 4
+  xor eax, eax
+  ret } }
+static DWORD P(const void *p) { return (DWORD)(uintptr_t)p; }
+enum { DrawSlot = 0x108, OpacitySlot = 0xe0 };
+static DWORD GlyphClass[0x80], ListClass[8], CanvasClass[0x20], BoxClass[8], Shared[0x20], Canvas[4];
+struct Glyph { DWORD at[0x20]; };
+struct Row { DWORD table = P(ListClass), n = 0, item[16] = {}; };
+struct Box { DWORD at[0x40] = {}; Row page, row; DWORD list[1] = {}, pages[3] = {}; Glyph glyph[8] = {}; };
+static void __cdecl PaintC(Box *b) {
+  for (DWORD i = 0; i < b->row.n; i++) if (b->glyph[i].at[0x78 / 4]) LiveMakerBody::Virtual((const BYTE *)&b->glyph[i], DrawSlot, 0);
+}
+static __declspec(naked) void PaintStub() { __asm { push eax
+  call PaintC
+  add esp, 4
+  ret } }
+static __declspec(naked) void __cdecl PaintCall(Box *) { __asm { mov eax, [esp + 4]
+  jmp PaintStub } }
+static void(__cdecl *volatile Paint)(Box *) = PaintCall;
+static void Fill(Box &b, const std::vector<int> &codes, size_t shown, int linked = -1) {
+  b.at[0] = P(BoxClass); b.at[0xc4 / 4] = P(b.pages); b.at[0xc8 / 4] = 0; b.at[0x30 / 4] = 1; b.pages[1] = P(b.list); b.pages[2] = 1; b.list[0] = P(&b.page);
+  b.page.n = 1; b.page.item[0] = P(&b.row); b.row.n = (DWORD)codes.size();
+  for (size_t i = 0; i < codes.size(); i++) {
+    DWORD *g = b.glyph[i].at; memset(g, 0, sizeof b.glyph[i]); g[0] = P(GlyphClass); g[1] = P(Shared); g[0x40 / 4] = 0; g[0x48 / 4] = 24; // the picture's rectangle: left 0, right 24
+    g[0x60 / 4] = 24; g[0x64 / 4] = 24; g[0x68 / 4] = 0x0000ff; g[0x6c / 4] = codes[i]; g[0x70 / 4] = 40 + 24 * (DWORD)i; g[0x74 / 4] = 360; g[0x78 / 4] = i < shown ? 255 : 0; g[0x28 / 4] = (int)i == linked;
+    b.row.item[i] = P(&b.glyph[i]);
+  }
+}
+static size_t Drawn(Box &b) { Seen.clear(); Paint(&b); return Seen.size(); }
+int main() {
+  ListClass[2] = P(&Count); ListClass[3] = P(&Item); CanvasClass[0x34 / 4] = 0; BoxClass[0] = 0;
+  GlyphClass[0x10 / 4] = P(&W); GlyphClass[0x14 / 4] = P(&H); GlyphClass[0x30 / 4] = P(&Ink); GlyphClass[0x58 / 4] = P(&Code); GlyphClass[0x78 / 4] = P(&X); GlyphClass[0x7c / 4] = P(&Y);
+  GlyphClass[OpacitySlot / 4] = P(&Opacity); GlyphClass[DrawSlot / 4] = P(&DrawStub);
+  static DWORD Picture[0x20]; Picture[0] = P(CanvasClass); Picture[0x60 / 4] = 640; Picture[0x64 / 4] = 480; CanvasClass[0x34 / 4] = P(&W); CanvasClass[0x30 / 4] = P(&H); Shared[0x34 / 4] = P(Picture);
+  LiveMakerBodySig::Hit &h = LiveMakerBody::Hit; h.page = P(BoxClass); h.draw = P(&DrawStub); h.paint = P(&PaintStub); h.drawSlot = DrawSlot; h.opacity = OpacitySlot; h.pages = 0xc4; h.at = 0xc8; h.clip = 0x40; h.shown = 0x30; h.parent = 0x34; h.decor = 0x20; h.ruby = 0x10; h.link = 0x28; h.linkText = 0;
+  static Box name, box;
+  Check(MH_Initialize() == MH_OK && LiveMakerBody::Install(), "the detours are in");
+  Fill(name, {0x82a9, 0x82ab}, 2); Fill(box, {0x82a0, 0x82a2, 0x82a4}, 1);
+  Check(Drawn(box) == 1 && !Logged("engine=livemaker"), "not asked: the game draws, nothing is told");
+  LiveMakerBody::Hide = 1; Check(Drawn(name) == 2, "a component whose text never appears one by one stays the game's");
+  Check(Drawn(box) == 0 && Logged("typing=", "at=0 canvas=640,480 size=24 color=ffff0000 pen=40,360,24 text=あ"), "the typed character is not drawn, its place is told");
+  Fill(box, {0x82a0, 0x82a2, 0x82a4}, 3); Drawn(box); LiveMakerBody::Page.tick(GetTickCount() + 150);
+  Check(Logged("body=", "text=あいう") && BodyStream::Said && std::string(BodyStream::Said) == "あいう", "the whole message once its last character is there");
+  Logs.clear(); LiveMakerBody::Hide = 0; Check(Drawn(box) == 3 && Logged("cleared="), "hide off: the game draws it again");
+  LiveMakerBody::Hide = 1; host_connected = false; Check(Drawn(box) == 3, "MeguLit went away: the game draws its text"); host_connected = true;
+  Fill(box, {0x82a0, 0x82a2, 0x82a4}, 3, 2); Check(Drawn(box) == 1 && Seen[0] == box.glyph[2].at, "a character with a link (a choice) stays the game's");
+  Fill(box, {0x82a0, 0xf040}, 2); Check(Drawn(box) == 2, "a page with a character the reader does not have stays the game's");
+  Check(LiveMakerBody::OnScreen((const BYTE *)&box), "the box is on the screen"); box.at[0x30 / 4] = 0; Check(!LiveMakerBody::OnScreen((const BYTE *)&box), "put away it is not");
+  return Result();
+}
