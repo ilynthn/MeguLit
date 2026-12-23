@@ -46,7 +46,15 @@ namespace PalMessage
         auto module = GetModuleHandleW(L"Pal.dll");
         auto fn = module ? (void(__cdecl *)(int *, int *))GetProcAddress(module, "GetMinWindowSize") : nullptr;
         int qw = 0, qh = 0;
-        if (fn)
+        PalMessageSig::PageSize at;
+        if (fn && PalMessageSig::FindPageSize((const unsigned char *)fn, 0x60, &at))
+        {
+          const uintptr_t page = *(const uintptr_t *)(uintptr_t)at.object;
+          const int w = page ? *(const int *)(page + at.width) : 0, h = page ? *(const int *)(page + at.height) : 0;
+          if (w >= 320 && w <= 8192 && h >= 240 && h <= 8192)
+            cw = w, ch = h;
+        }
+        else if (fn)
           fn(&qw, &qh);
         if (qw >= 80 && qw <= 2048 && qh >= 60 && qh <= 2048)
           cw = qw * 4, ch = qh * 4;

@@ -25,6 +25,19 @@ test('有种子的 FVP 游戏与原来一字不差',()=>{
  assert.doesNotMatch(ED.krkrControlText(ED.settings(p))||'',/ body=| srcHide=[1-9]/);
 });
 
+/* いろとりどりのセカイ 体験版：片名、程序名和 VNDB 号对上种子，程序却不是种子量过的那一份。以前照种子的写回老路走：字落在猜的框里，
+   关掉隐藏后整句回不来 */
+test('种子只凭名字认出、程序是另一份：引擎说认出了自己的排版，就由引擎藏正文、报位置；种子量过的那一份和还没认出时一字不变',()=>{
+ const seed=Profiles.games().find(g=>g.key==='irotoridori-no-sekai'),input={engine:'fvp',exe:'World.exe',title:'いろとりどりのセカイ'};
+ const other=Profiles.profileFor({...input,exeSha256:'ff'.repeat(32),layoutReady:'fvp'});
+ assert.equal(other.gameKey,seed.key);
+ assert.equal(B.asked(other),true);
+ assert.match(ED.krkrControlText(ED.settings(other)),/^#cfg [^\r\n]* srcHide=1 body=1\r\n/);
+ assert.equal(other.page.engineRows,true);assert.equal(other.hide.preflight,false);
+ for(const same of [{exeSha256:seed.match.exeSha256[0],layoutReady:'fvp'},{exeSha256:'ff'.repeat(32)},{layoutReady:'fvp'}])
+  assert.equal(B.asked(Profiles.profileFor({...input,...same})),false,JSON.stringify(same));
+});
+
 test('一句两行：每个字画在引擎排的位置，读音跟着自己的字；下一句换掉上一句，清页后一个字不留',t=>{
  const g=live(t,UNSEEDED);
  feed(g,'ruby=1 at=0 n=2 text=そら',`body=1 at=0 ${at}${row(3,212,560)};${row(1,212,600)} text=宇宙の声`);

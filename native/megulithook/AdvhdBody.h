@@ -83,7 +83,9 @@ struct Page {
         if ((s[i] & 0xfc00) == 0xdc00 && i && !line.cells.empty()) { line.cells.back().text = Utf8(s + i - 1, 2); continue; }
         const float *b = (const float *)(boxes + 16 * i); float x, y, x2, y2;
         if (!toScreen(layer, w, h, b[0] + pad, b[1] + pad, &x, &y) || !toScreen(layer, w, h, b[0] + pad + b[2], b[1] + pad + Read<int>(c + CellStep), &x2, &y2)) return false;
-        if (s[i] >= 0x3000 && y2 - y > em) em = (int)std::lround(y2 - y);
+        const int step = Read<int>(c + CellStep), font = MulDiv(Read<short>(c + CellPoints), 96, 72); // as the engine asks for the font
+        const float tall = step > 0 && font * 4 >= step && font <= step * 2 ? (y2 - y) * font / step : y2 - y;
+        if (s[i] >= 0x3000 && tall > em) em = (int)std::lround(tall);
         // a colour of the character's own: four bits each of red, green, blue and opacity
         if (const unsigned ink = Read<WORD>(c + CellInk)) if (line.cells.empty()) rgb = (ink >> 12) * 17 << 16 | (ink >> 8 & 15) * 17 << 8 | (ink >> 4 & 15) * 17;
         line.cells.push_back({std::lround(x), std::lround(y), std::lround(x2 - x), s[i] == L' ' ? std::string("\xe3\x80\x80") : Utf8(s + i, 1)});

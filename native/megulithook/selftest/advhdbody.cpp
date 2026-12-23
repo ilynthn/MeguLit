@@ -54,6 +54,7 @@ struct Scene {
   }
   void retext(int i, const std::wstring &t, float y) { const DWORD was = lines[i]; line(t, y); lines[i] = lines.back(); lines.pop_back(); sync(); (void)was; }
   static void vec(unsigned char *at, unsigned char *data, int bytes) { const Vec v = {(DWORD)(uintptr_t)data, (DWORD)(uintptr_t)data + bytes}; memcpy(at, &v, 8); }
+  void points(int i, short size) { const DWORD l = lines[i], c = *(DWORD *)(uintptr_t)(l + o.cells), e = *(DWORD *)(uintptr_t)(l + o.cellsEnd); for (DWORD at = c; at < e; at += 28) *(short *)(uintptr_t)(at + 8) = size; }
   int typing(int i) { return *(int *)(uintptr_t)(lines[i] + o.typing); }
   void empty() { lines.clear(); sync(); }
 };
@@ -109,6 +110,9 @@ int main() {
   Check(Logs.size() == 2 && Said("ToMe_DRAWRUN engine=advhd body=5 at=0 canvas=1280,720 size=24 color=ffffffff pen=126,500,26;152,500,26 text=の海"), "a line written on: what was added is the next message");
   Logs.clear(); box.retext(0, L"別の夜", 0); Frame(box); Check(Logs.size() == 2 && Said("ToMe_DRAWRUN engine=advhd cleared=5") && Said("ToMe_DRAWRUN engine=advhd body=6 at=0 canvas=1280,720 size=24 color=ffffffff pen=100,500,26;126,500,26;152,500,26 text=別の夜"), "another text in as many lines: a new page");
   Logs.clear(); box.empty(); Now += 200; p.alive(Now);
+  p.writes(box.at(), Body); box.line(L"夜。", 0); box.points(0, 15); Frame(box);
+  Check(Said("ToMe_DRAWRUN engine=advhd body=7 at=0 canvas=1280,720 size=20 color=ffffffff pen=100,500,26;126,500,26 text=夜。"), "characters set wider apart than their font is tall: the size is the font's");
+  Logs.clear(); box.empty(); Now += 200; p.alive(Now);
   // what cannot be said is drawn by the game
   Logs.clear(); p.writes(box.at(), Body); box.line(L"夜。", 0); box.real(0xc, 90000); Frame(box);
   Check(Logs.empty() && !Frame(box), "a page whose places cannot be read is left to the game from then on");
@@ -117,7 +121,7 @@ int main() {
   *(DWORD *)(uintptr_t)(box.lines[0] + o.cellsEnd) -= 28; Check(!Frame(box), "a line that is not laid out as expected stays the game's");
   Scene other(o); p.writes(other.at(), Body); other.line(L"別の窓", 0); *(DWORD *)(uintptr_t)(box.lines[0] + o.cellsEnd) += 28;
   Check(Frame(other) && !Frame(box), "two message windows: only the one written last is the reader's");
-  Logs.clear(); p.configure(0); Check(Said("ToMe_DRAWRUN engine=advhd restored=8") && !Frame(other), "the hide goes off: the page goes, the game draws");
+  Logs.clear(); p.configure(0); Check(Said("ToMe_DRAWRUN engine=advhd restored=9") && !Frame(other), "the hide goes off: the page goes, the game draws");
   EngineBody::KeepText = "EmbedWillplusW"; Check(EngineBody::Keeps("EmbedWillplusW1") && !EngineBody::Keeps("EmbedWillplusA") && !EngineBody::Keeps(nullptr), "only this engine's own streams keep their text"); EngineBody::KeepText = nullptr; Check(!EngineBody::Keeps("EmbedWillplusW1"), "and only while it is asked for");
   printf("advhd body: %d checks, %d failure(s)\n", Checks, Failures);
   return Failures;

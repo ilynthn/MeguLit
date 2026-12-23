@@ -60,6 +60,24 @@ inline bool Build(const unsigned char *image, std::size_t size, std::uint32_t ba
  out->nameFn = fn[0]; out->lineFn = fn[1]; out->name = site[0] + 5; out->line = site[1] + 5;
  return out->ok = true;
 }
+// The size of the game's page, read by GetMinWindowSize of Pal.dll out of one object: a quarter of it is the smallest window, and the later
+// generation adds the window's frame to that. -> where the object's address stands and the two fields in it.
+// mov ecx,[object] ... mov eax,[ecx+width]; ... shr eax,2 ... mov eax,[ecx+height]; ... shr eax,2
+struct PageSize { std::uint32_t object, width, height; };
+inline bool FindPageSize(const unsigned char *code, std::size_t n, PageSize *out) {
+ auto word = [&](std::size_t at) { std::uint32_t v; std::memcpy(&v, code + at, 4); return v; };
+ for (std::size_t i = 0; i + 6 <= n; i++) {
+  if (code[i] != 0x8b || (code[i + 1] & 0xc7) != 0x05) continue; // mov r32,[absolute]
+  const int object = code[i + 1] >> 3 & 7; std::uint32_t field[2]; int found = 0;
+  for (std::size_t p = i + 6; p + 6 <= n && found < 2; p++) {
+   if (code[p] != 0x8b || (code[p + 1] & 0xc0) != 0x80 || (code[p + 1] & 7) != object || object == 4) continue; // mov r32,[object+disp32]
+   const int into = code[p + 1] >> 3 & 7;
+   for (std::size_t q = p + 6; q + 3 <= n && q < p + 14; q++) if (code[q] == 0xc1 && code[q + 1] == (0xe8 | into) && code[q + 2] == 2) { field[found++] = word(p + 2); p = q + 2; break; }
+  }
+  if (found == 2 && field[1] == field[0] + 4) { *out = {word(i + 2), field[0], field[1]}; return true; }
+ }
+ return false;
+}
 // What the engine draws for a name MeguLit hides: every character becomes a blank of the same width (CP932, same length).
 // A name that carries the engine's markup (<...>, %X, \n) is left alone.
 inline bool Blank(const char *text, char *out, std::size_t room) {
