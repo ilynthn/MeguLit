@@ -42,7 +42,7 @@ ToMe_DRAWRUN engine=<bgi|majiro|malie|nexas> body=<句号> at=<这条之前已�
 ToMe_DRAWRUN engine=<bgi|majiro|malie|nexas> cleared=<句号>
 ```
 
-引擎一侧认出这一版的排版函数后说一声 `ToMe_DRAWRUN engine=<引擎> ready`，每次连上桥说一次（`native/megulithook/EngineBodyControl.h` 的 `Ready`；任何引擎都用这一行，HookBridge 原样转发）。内核收到后（`HookNative.layoutNotNeeded`）在这一局的配置上再叠引擎文件的 `uncalibratedReady` 块：不先看游戏自己的画面（`hide.preflight:false`）、不试藏一句（`hide.glyphTrial:false`）、认定字已经由引擎藏好（`hide.drawsHidden:true`）。没说 `ready` 的版本没有这一层，和别的游戏一样先看、先校准再藏。Siglus 还要读到画面尺寸，MAGES 还要字码表和文本流核对过，才算数。
+引擎一侧认出这一版的排版函数后说一声 `ToMe_DRAWRUN engine=<引擎> ready`，每次连上桥说一次（`native/megulithook/EngineBodyControl.h` 的 `Ready`；任何引擎都用这一行，HookBridge 原样转发）。内核收到后（`HookNative.engineLayoutReady`）在这一局的配置上再叠引擎文件的 `uncalibratedReady` 块：不先看游戏自己的画面（`hide.preflight:false`）、不试藏一句（`hide.glyphTrial:false`）、认定字已经由引擎藏好（`hide.drawsHidden:true`）。没说 `ready` 的版本没有这一层，和别的游戏一样先看、先校准再藏。Siglus 还要读到画面尺寸，MAGES 还要字码表和文本流核对过，才算数。
 
 `at` 接不上前一条时，这一句停在断开之前，读音不会错位。Siglus 用原有的 run / origin / clear 记录（多了 `msg=<第几次排版>`），MAGES 用原有的对话页记录（多了 `hid=1`）。
 

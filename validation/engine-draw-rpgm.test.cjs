@@ -276,7 +276,7 @@ test('engine profiles enable only their declared draw permissions, including Uta
  /* KiriKiri: what the engine file advises for a game no seed knows (layer engine-uncalibrated); a game with a seed gets none of it */
  /* Unity nobody calibrated: the hook follows the dialogue component; options and the log in place */
  const UNITY={unityLines:true,unityNameHide:true,unityChoiceHide:true,unityBacklog:true,placedRubyFit:true,inkIsText:true};
- const declared={/* AliceSoft: the engine's own reader of its text calls (core/alice-draw.cjs) */system3:{...expected,aliceText:true,placedRubyFit:true},system4:{...expected,aliceText:true,placedRubyFit:true},kirikiri:{...expected,backlogSignal:true,engineWeight:true,placedRubyFit:true,krkrAnyPackage:true,krkrStdcall:true},nscripter:{...expected,nscripterBody:true,nscripterChoice:true,placedRubyFit:true},
+ const declared={/* AliceSoft: the engine's own reader of its text calls (core/alice-draw.cjs) */system3:{...expected,aliceText:true,placedRubyFit:true},system4:{...expected,aliceText:true,placedRubyFit:true},kirikiri:{...expected,backlogSignal:true,engineWeight:true,placedRubyFit:true,krkrAnyPackage:true,krkrStdcall:true},nscripter:{...expected,nscripterBody:true,nscripterChoice:true,engineBody:true,placedRubyFit:true},
   /* the engine's own text layout leaves the dialogue undrawn and says where each character goes (core/engine-body.cjs) */
   siglus:{...expected,sourceHide:7,engineBody:true,placedRubyFit:true},bgi:{...expected,sourceHide:1,engineBody:true,placedRubyFit:true},
   majiro:{...expected,sourceHide:1,engineBody:true,placedRubyFit:true},mages:{...expected,roles:true,sourceHide:1,engineBody:true,placedRubyFit:true},
@@ -302,7 +302,6 @@ test('engine profiles enable only their declared draw permissions, including Uta
  for(const engine of ['rpgmaker','tyrano','siglus','bgi','majiro','mages','malie','nexas','reallive','softpal','advhd','fvp'])assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seededInput({engine}).draw,expected,engine+' under a seed');
  assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seededInput({engine:'renpy'}).draw,expected,'renpy under a seed');
  assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seededInput({engine:'rgss'}).draw,expected,'rgss under a seed');
- for(const engine of ['rpgmaker','tyrano'])assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seededInput({engine}).draw,expected,engine+' under a seed');
  assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seeded().draw,expected,'KiriKiri under a seed');
  for(const engine of engines)assert.deepEqual(P.profileFor({engine}).draw,declared[engine]||expected,engine);
  const {seededInput}=require('./helpers/kirikiri-seeded.cjs');

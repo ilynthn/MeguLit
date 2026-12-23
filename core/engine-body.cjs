@@ -14,11 +14,11 @@
      ToMe_DRAWRUN engine=<e> typing=<message> at= ...   like body=, for characters still being typed: painted, never read as a line
      ToMe_DRAWRUN engine=<e> cleared=<message>
      ToMe_DRAWRUN engine=<e> ready                      the text layout of this build was found, said once a connection */
-const {formatChars}=require('./text-paths.cjs');
-const ENGINES=new Set(['siglus','bgi','majiro','mages','reallive','softpal','advhd','fvp','malie','nexas']);
+const {formatChars}=require('./text-paths.cjs'),Profiles=require('./profiles/index.cjs');
+const ENGINES=new Set(['siglus','bgi','majiro','mages','reallive','softpal','advhd','fvp','malie','nexas','nscripter']);
 const MAX_CELLS=2000;/* of one record; a longer message goes on as another line of the page */
 /* the profile asks for it: the engine's dialogue left undrawn at the source, its places reported */
-function asked(profile){const d=profile?.draw;return ENGINES.has(profile?.engine)&&d?.engineBody===true&&(d.sourceHide&1)===1;}
+function asked(profile){const d=profile?.draw;return ENGINES.has(profile?.engine)&&d?.engineBody===true&&(profile.engine==='nscripter'?Profiles.loadEngine('nscripter').bodyEnabled(d):(d.sourceHide&1)===1);}
 const allowed=h=>asked(h.profile)&&h.hidingWanted===true;
 /* one game process: the numbers of the next one start over */
 const state=h=>{const pid=h.gamePid?.()||0;return h.engineBody?.pid===pid?h.engineBody:h.engineBody={pid,line:0,message:null,shown:null};};

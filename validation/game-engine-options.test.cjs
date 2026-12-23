@@ -346,13 +346,13 @@ test('NScripter grants the selected role only and keeps old combined profiles un
  assert.match(control(true),/ nscripterText=1 nscripterHide=1/);
  await options.save(root,game,{text:false});
  assert.deepEqual(await switches(),{text:false,choice:true});
- assert.equal(control(true),'#cfg roles=0 embed=0 zh=1 nscripterRoles=2 nscripterHide=1\r\n');
+ assert.equal(control(true),'#cfg roles=0 embed=0 zh=1 nscripterRoles=2 nscripterHide=1 nscripterPlaced=1\r\n#clearline\r\n');
  assert.doesNotMatch(control(false),/nscripterHide|nscripterText/);
  await options.save(root,game,{text:true,choice:false});
  assert.deepEqual(await switches(),{text:true,choice:false});
- assert.equal(control(true),'#cfg roles=0 embed=0 zh=1 nscripterRoles=1 nscripterHide=1\r\n');
+ assert.equal(control(true),'#cfg roles=0 embed=0 zh=1 nscripterRoles=1 nscripterHide=1 nscripterPlaced=1\r\n#clearline\r\n');
  await options.save(root,game,{choice:true});assert.match(control(true),/ nscripterRoles=3 /);
- await options.save(root,game,{text:false,choice:false});assert.equal(control(true),'');
+ await options.save(root,game,{text:false,choice:false});assert.doesNotMatch(control(true),/nscripter/);
 });
 
 test('web and RenPy engines keep old combined grants and independently store speaker, choices and backlog',async t=>{

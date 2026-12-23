@@ -35,10 +35,11 @@ function cmvsMessage(profile){
 function nscripter(profile){
  const legacy=Profiles.get(profile,'draw.nscripterText',false)===true;
  const log=Profiles.get(profile,'draw.nscripterBacklog',false)===true&&Profiles.loadEngine('nscripter').logLayout(profile.draw);
- if(legacy&&!log)return {nscripterText:true};
+ const placed=Profiles.get(profile,'draw.engineBody',false)===true?{nscripterPlaced:true}:{};
+ if(legacy&&!log)return {nscripterText:true,...placed};
  const roles=(legacy||Profiles.get(profile,'draw.nscripterBody',false)===true?1:0)|
   (legacy||Profiles.get(profile,'draw.nscripterChoice',false)===true?2:0)|(log?4:0);
- return roles?{nscripterText:true,nscripterRoles:roles}:{};
+ return roles?{nscripterText:true,nscripterRoles:roles,...placed}:{};
 }
 /* draw.aliceText (AliceSoft System4, native/megulithook/AliceDraw.h): the observer is asked for only when the game's own .ain
    named the two libraries it needs (core/hook-native.cjs hookDrawProfile puts their control lines on the profile) */
@@ -142,6 +143,7 @@ function krkrControlText(cfg){
   +(cfg.nscripterText===true?(cfg.nscripterRoles?' nscripterRoles='+cfg.nscripterRoles:' nscripterText=1'):'')
   +(cfg.nscripterText===true&&cfg.nscripterHide===true?' nscripterHide=1':'')
   +(cfg.n2systemText===true?' n2systemText=1'+(cfg.n2systemHide===true?' n2systemHide=1':''):'')
+  +(cfg.nscripterText===true&&cfg.nscripterPlaced===true?' nscripterPlaced=1':'')
   +(cfg.softpalMessage===true?' softpalMessage=1':'')
   +(cfg.aliceText===true?' aliceText=1'+(cfg.aliceHide===true?' aliceHide=1':cfg.aliceHold===true?' aliceHold=1':'')+(cfg.aliceTrace===true?' aliceTrace=1':''):'')
   +(cfg.embedAll===true?' embedAll=1':'')

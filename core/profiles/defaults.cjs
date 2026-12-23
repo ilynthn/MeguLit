@@ -626,7 +626,8 @@ module.exports={
   /* 2026-12-23 (SiglusEngine, BGI, Majiro, MAGES: a game nobody calibrated had its line hidden, but the reader had to find the place
      by a calibration) with the line bit of sourceHide, the engine layer also reports where its own layout put every character of the
      dialogue it leaves undrawn (control file '#cfg ... srcHide=<n> body=1'), and the reader draws the line there from the first one
-     on (core/engine-body.cjs). false = the kernel: the dialogue is placed by calibration or the glyph search */
+     on (core/engine-body.cjs). NScripter takes it with nscripterBody (control file 'nscripterPlaced=1'): a piece whose place cannot be
+     read (vertical text, a build whose pen was not found) stays the game's. false = the kernel: the dialogue is placed by calibration or the glyph search */
   engineBody:false,
   /* 2026-12-08 (RealLive, docs/engine-reallive-embed.md) the engine layer says when it left the dialogue undrawn
      ('MeguLit_SRCHIDE hit', native/megulithook/RealliveDraw.h) and HookBridge makes that stream hide-only. Such an engine's
