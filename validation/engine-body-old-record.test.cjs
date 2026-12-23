@@ -21,7 +21,7 @@ for(const engine of ['siglus','bgi','majiro','mages']){
   const plain=Profiles.profileFor({engine,exe:EXE});
   for(const read of [false,true]){
    const p=profile(engine,old(engine,read));
-   assert.match(p.layers,/engine-uncalibrated\+auto$/);
+   assert.equal(p.layers,plain.layers+(read?'':'+auto'));/* 旧的「只读」记录整条不收（services/self-check-live.cjs admittedStored） */
    assert.equal(control(p),control(plain));assert.match(control(p),/ srcHide=\d+ body=1/);
    for(const k of ['preflight','drawsHidden','glyphTrial','awayWithoutLine'])assert.equal(p.hide[k],plain.hide[k],k);
    const g=live(t,p),add=(message,text,y)=>Body.add(g.hook,{engine,message,canvas:[1280,720],cells:cells(text,100,y),color:'ffffff'});

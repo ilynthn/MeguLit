@@ -94,7 +94,7 @@ try{
  assert.strictEqual(firstWindow.gameplayAcceptance,'unverified');
  assert.strictEqual(live.diagnostic().windows[0].evidence.translationDOM,'observed');
  assert.ok(stored,'calibration stored');assert.strictEqual(stored.mode,'read');assert.strictEqual(calls.length,1);assert.strictEqual(calls[0][0],true);assert.ok(calls[0][1].length>0,'Alt+T shows why');
- assert.ok(traced.some(l=>l.startsWith('selfCheck window=1')),'window traced');const top=profiles[profiles.length-1];assert.ok(/\+auto(\+seed-game)?$/.test(top.layers),'the calibration is the top layer under a built-in seed: '+top.layers);assert.strictEqual(top.hide.textEffectsRead,true);assert.strictEqual(top.calibrate.hideMethod,'read');assert.ok(logged.some(e=>e.kind==='selfCheck'&&e.what==='calibrated'));
+ assert.ok(traced.some(l=>l.startsWith('selfCheck window=1')),'window traced');/* 2026-12-23 a calibration that says read mode is a diagnosis (stored, shown as the hint above), no layer: the game keeps the layers it had */const top=profiles[profiles.length-1];assert.ok(!top.layers.split('+').includes('auto'),'a read calibration is no layer: '+top.layers);assert.strictEqual(top.hide.textEffectsRead,false);assert.strictEqual(top.calibrate.hideMethod,null);assert.ok(logged.some(e=>e.kind==='selfCheck'&&e.what==='calibrated'));
  /* the runtime sample of the first window */
  const sample=JSON.parse(fs.readFileSync(path.join(root,'data','runtime-samples',key,'sample.json'),'utf8'));assert.strictEqual(sample.schema,'megulit.runtime-sample');assert.ok(sample.lines.length>=20);assert.ok(sample.boxes.length>0);assert.ok(sample.drops.length>0);assert.strictEqual(sample.exe,'game_x.exe');
  live.stop();gal.textEffectsHold=null;calls.length=0;
