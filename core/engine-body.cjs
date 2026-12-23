@@ -15,11 +15,17 @@
      ToMe_DRAWRUN engine=<e> cleared=<message>
      ToMe_DRAWRUN engine=<e> ready                      the text layout of this build was found, said once a connection */
 const {formatChars}=require('./text-paths.cjs'),Profiles=require('./profiles/index.cjs');
-const ENGINES=new Set(['siglus','bgi','majiro','mages','reallive','softpal','advhd','fvp','malie','nexas','nscripter']);
+const ENGINES=new Set(['siglus','bgi','majiro','mages','reallive','softpal','advhd','fvp','malie','nexas','nscripter','wolf','livemaker','dxlib']);
+/* the observers that read the message window themselves (native/megulithook/WolfBody.h, LiveMakerBody.h, DxLibBody.h) and the stream they
+   write its text to (BodyStream.h): with it there, the engine's other text hooks only repeat or cut up the same line */
+const OWN_STREAM='MeguLitBody';
+const ownStream=profile=>asked(profile)&&profile.hide?.drawsHidden===true&&Profiles.loadEngine(profile.engine).bodyStream===OWN_STREAM;
 const MAX_CELLS=2000;/* of one record; a longer message goes on as another line of the page */
 /* the profile asks for it: the engine's dialogue left undrawn at the source, its places reported */
 function asked(profile){const d=profile?.draw;return ENGINES.has(profile?.engine)&&d?.engineBody===true&&(profile.engine==='nscripter'?Profiles.loadEngine('nscripter').bodyEnabled(d):(d.sourceHide&1)===1);}
-const allowed=h=>asked(h.profile)&&h.hidingWanted===true;
+/* hidingWanted is false while the text stream is still being found, but the engine side already leaves the line undrawn then (HookNative
+   sourceHideWanted, the read plan): what it was told decides. The first line of a game was painted without its place otherwise */
+const allowed=h=>asked(h.profile)&&(h.hidingWanted===true||(h.sourceHideSent&1)===1);
 /* one game process: the numbers of the next one start over */
 const state=h=>{const pid=h.gamePid?.()||0;return h.engineBody?.pid===pid?h.engineBody:h.engineBody={pid,line:0,message:null,shown:null};};
 /* cells = [{ch, rect:[x,y,w,h]}] of `message` (any key that names it), on a canvas [w,h]; more cells of the same message go on it.
@@ -98,4 +104,4 @@ function receive(h,line){
  const list=s.readings?.message===m.body?s.readings.list:[];
  add(h,{engine:m.engine,message:m.body,canvas:m.canvas,cells:m.cells,color:m.color,ruby:list.filter(r=>r[0]>=m.at&&r[0]<m.at+m.cells.length).map(r=>[r[0]-m.at,r[1],r[2]])});
 }
-module.exports={parse,receive,ready,ENGINES,asked,allowed,add,move,clear,reset};
+module.exports={OWN_STREAM,ownStream,parse,receive,ready,ENGINES,asked,allowed,add,move,clear,reset};
