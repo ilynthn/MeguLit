@@ -14,7 +14,7 @@
  const unit=v=>Number.isFinite(v)&&Math.abs(v)<=20000;
  const plausibleMap=v=>!!v&&[v.s,v.bx,v.by,v.dx,v.dy].every(Number.isFinite)&&v.s>.1&&v.s<10&&Math.abs(v.bx)<=20000&&Math.abs(v.by)<=20000&&Math.abs(v.dx)<=20000&&Math.abs(v.dy)<=20000&&v.cw>0&&v.ch>0;
  const api={
-  resetSession(nextIdentity){stateStyle.clear();readState='';endAlpha=1;scriptBox=measuredBox=map=last=cal=null;lastAt=0;following=false;applied='';baseWidth=setWidth=dropped=null;if(nextIdentity!==undefined)identity=String(nextIdentity);b.lineColorReset?.();repaint();},
+  resetSession(nextIdentity){stateStyle.clear();ownStyle=null;readState='';endAlpha=1;scriptBox=measuredBox=map=last=cal=null;lastAt=0;following=false;applied='';baseWidth=setWidth=dropped=null;if(nextIdentity!==undefined)identity=String(nextIdentity);b.lineColorReset?.();repaint();},
   dialogueArea(text){return scriptBox && (text===undefined || text===scriptText) ? scriptBox : measuredBox;},
   refresh(){if(last)b.textPosition(last,true);},
   mapExtent(m){if(!plausibleMap(map)||map.engine!==m.engine)return null;const l=b.galLayoutInfo?.(),kx=(l?.clientWidth||map.cw)/map.cw,ky=(l?.clientHeight||map.ch)/map.ch;return {x:(map.s*m.x0+map.bx)*kx,y:(map.s*m.y0+map.by)*ky,width:map.s*(m.x1-m.x0+m.size)*kx,size:map.s*m.size*ky};},
@@ -113,7 +113,7 @@
  /* Read styles: every sentence is painted from its own evidence (the engine's draw call, else the game's pixels: fill, opacity,
     outline). A sentence with none takes the last reliable sample of the same engine-reported read state, never the other state's
     and never a guess; with no state or no sample the saved colours apply. Furigana reads the same variables. */
- const stateStyle=new Map();let readState='',pixelPaint=null,endAlpha=1,lineSpeaker='',inlineColorSpeaker='',lineScript='',useSpeakerColors=false,lineInk=null;
+ const stateStyle=new Map();let readState='',pixelPaint=null,endAlpha=1,lineSpeaker='',inlineColorSpeaker='',lineScript='',useSpeakerColors=false,lineInk=null,ownStyle=null;
  /* 2026-12-01 制服カノジョ3（制服女友3）: an engine that colours its lines by speaker (hookUseSpeakerColors: Utage's character table) sends
     the speaker's colour as one inline span over the line (the same span hook-reader.js paints on the glyphs, with the outline the
     contrast check gave it); the 70% rule is core game-style-sync observe's for a line's ink */
@@ -129,8 +129,12 @@
      for that state, or the read colour the user saved (read yellow, never the script's grey) */
   const readFirst=!!readState&&(stateStyle.has(readState)||readState==='read'&&!!p.readTextColor);
   const fromScript=!color&&!style&&!!text&&!!lineScript&&!readFirst;if(fromScript)color=lineScript;
+  /* draw.ownFill (2026-12-24, black text on a white box, now and then a sentence in the reader's own white): what the engine's draw call
+     said stays until it says something else. A sentence it has not told of yet (its text came first, or it grew on the same page) is
+     painted like the one before; nothing is learned from it */
+  const carried=!color&&!style&&!!text&&ownStyle?.state===readState&&!readFirst;if(carried)style=ownStyle.style;else if(style?.own===true&&text)ownStyle={style,state:readState};
   let paint=gs?.linePaint?gs.linePaint(game,text||'',color,style||null):null;if(!gs?.linePaint&&gs?.lineColor){const c=gs.lineColor(game,text||'',color);paint=c?{color:c,edge:'',sampled:!!color}:null;}
-  if(paint?.sampled&&readState&&!fromScript)stateStyle.set(readState,paint);
+  if(paint?.sampled&&readState&&!fromScript&&!carried)stateStyle.set(readState,paint);
   else if(!color&&!style&&text&&readState&&p.autoGameStyle!==false&&stateStyle.has(readState))paint=stateStyle.get(readState);
   const seen=paint;if(mineAll)paint=null;
   /* 2026-11-28 per-speaker colours (speaker-colors.js): the colour the game drew this speaker's line with is learned for the work's
@@ -145,7 +149,7 @@
   if(who){
    /* the speaker's colour the line itself carries is the game's own colour for that speaker (分角色) */
    if(useSpeakerColors&&lineInk)b.speakerColorsLearn?.(who,lineInk.color);
-   else if(seen?.sampled&&seen.color&&!fromScript&&(!useSpeakerColors||color||style))b.speakerColorsLearn?.(who,seen.color);
+   else if(seen?.sampled&&seen.color&&!fromScript&&!carried&&(!useSpeakerColors||color||style))b.speakerColorsLearn?.(who,seen.color);
    const remembered=useSpeakerColors&&!mineAll&&!readFirst&&!color&&!style&&!lineInk&&b.speakerColorsSeen?.(who);
    if(remembered)paint=gs?.linePaint?.(p,text,remembered);
    const mine=b.speakerColorsOverride?.(who);

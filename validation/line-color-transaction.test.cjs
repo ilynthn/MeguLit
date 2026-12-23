@@ -177,3 +177,16 @@ test('TextRender fallback samples stay with the recorded draw across repeated or
  assert.equal(f.classes.has('megulit-line-read'),false);
  f.status({hookSource:'『お客さんってば』',hookSequence:3});assert.equal(f.color(),undefined);
 });
+
+/* 2026-12-24 (a KiriKiri game nobody calibrated: black text on a white box). A sentence that grew on the same page, or whose text came
+   before its draw, was painted in the reader's own white and could not be read on the box */
+test('draw.ownFill: a sentence the engine has not told the colour of yet keeps the last one it told, never the reader\'s own white',t=>{
+ const f=fixture(t);f.hook.profile=require('../core/profiles/index.cjs').profileFor({engine:'kirikiri'});
+ const ink=(line,fill,phase='begin',text='')=>f.hook.pageLine({type:'hookEngineLine',engine:'krkr',line,phase,nvl:false,same:false,x0:120,y0:540,x1:1000,y1:540,size:23,sw:800,sh:600,count:0,color:fill,paint:'f:'+fill.slice(1)+'ff',text});
+ f.source('「ああそうだよ悪いか！！」');ink(1,'#000000');assert.equal(f.color(),'#000000');
+ f.source('「ああそうだよ悪いか！！悪いかよ！！！」');assert.equal(f.color(),'#000000','the sentence grew: still black');
+ ink(1,'#000000','end','「ああそうだよ悪いか！！悪いかよ！！！」');assert.equal(f.color(),'#000000');
+ f.source('「別に良いだろ、彼氏がいる」');assert.equal(f.color(),'#000000','its text came before its draw');
+ ink(2,'#7a0000');assert.equal(f.color(),'#7a0000','what the engine says of this sentence wins');
+ f.window.__megulitTextPosition.resetSession('next');f.source('「次のゲームの最初の台詞」');assert.equal(f.color(),undefined,'another game starts without it');
+});
