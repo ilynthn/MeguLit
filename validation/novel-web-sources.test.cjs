@@ -65,7 +65,7 @@ test('syosetu: search API, table of contents with volumes and paging, chapter te
 
 /* ---------------- 日中匹配 ---------------- */
 
-test('书架网文从作者的正篇和同名续篇中选中正篇，译名同样含糊时仍待确认', () => {
+test('库网文从作者的正篇和同名续篇中选中正篇，译名同样含糊时仍待确认', () => {
   const ja = { title: '無職転生 - 異世界行ったら本気だす -', author: '理不尽な孫の手' };
   const rank = titles => rankWorks(ja, titles.map(title => ({ title, author: '理不尽な孙の手' })));
   const main = '无职转生 ～到了异世界就拿出真本事～';

@@ -71,7 +71,7 @@ const CHUNKS = `(()=>{const list=[...document.querySelectorAll('.megulit-selecti
  return list.map(n=>Math.round(n.getBoundingClientRect().height));})()`;
 
 for (const file of ['library.html', 'index.html']) {
-  const where = file === 'library.html' ? '书架' : '游戏里';
+  const where = file === 'library.html' ? '小说' : '游戏里';
   for (const [width, height] of [[1440, 900], [1920, 1080]]) {
     test(`${where}的点读卡（${width}px 窗口）：顶上的工具排成一行，不另起一行放「校订原文」`, { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
       const cdp = await open(t, file, width, height);

@@ -5,22 +5,22 @@ import {receptionMessages} from './game-reception.js';
 import {seriesMessages} from './series-i18n.js';
 // SPDX-License-Identifier: GPL-3.0-or-later
 export const messages={
- zh:{brandSub:'游玩 · 翻译 · 学习',home:'首页',library:'游戏库',novel:'书架',history:'历史',learning:'学习',settings:'设置',morning:'早上好，欢迎回来',afternoon:'下午好，欢迎回来',evening:'晚上好，欢迎回来',welcomeSub:'继续你的日语冒险',
-  lastPlayed:'上次游玩',continue:'继续游玩',neverPlayed:'尚未游玩',today:'今天',yesterday:'昨天',myLibrary:'我的游戏库',viewAll:'查看全部',readingFootprint:'阅读足迹',todayReading:'今日阅读',collectedWords:'已收录单词',
-  todayLookups:'今日查词',minutes:'分钟',hours:'小时',searchGames:'搜索游戏',search:'搜索',allGames:'全部作品',noGames:'你的下一段冒险，从这里开始',noGamesSub:'游戏库为空，添加作品后即可在这里继续游玩',noResults:'没有找到匹配的内容',
+ zh:{brandSub:'游玩 · 翻译 · 学习',home:'首页',library:'库',novel:'小说',history:'历史',learning:'学习',settings:'设置',morning:'早上好，欢迎回来',afternoon:'下午好，欢迎回来',evening:'晚上好，欢迎回来',welcomeSub:'继续你的日语冒险',
+  lastPlayed:'上次游玩',continue:'继续游玩',neverPlayed:'尚未游玩',today:'今天',yesterday:'昨天',myLibrary:'我的库',viewAll:'查看全部',readingFootprint:'阅读足迹',todayReading:'今日阅读',collectedWords:'已收录单词',
+  todayLookups:'今日查词',minutes:'分钟',hours:'小时',searchGames:'搜索游戏',search:'搜索',allGames:'全部作品',noGames:'你的下一段冒险，从这里开始',noGamesSub:'库为空，添加作品后即可在这里继续游玩',noResults:'没有找到匹配的内容',
   sessions:'阅读会话',dialogue:'对话记录',words:'单词',sentences:'句子',trash:'回收站',growth:'成长',kana:'五十音',kanagames:'假名游戏',readwords:'读过的词',grammar:'语法',appearance:'外观',general:'通用',language:'界面语言',
   accent:'强调色',font:'界面字体',systemFont:'系统默认',username:'显示名称',usernameHint:'留空使用默认欢迎语',closeToTray:'关闭主窗口时收进托盘',closeHint:'从托盘选择退出，才会结束 MeguLit',save:'保存',saved:'已保存',
   restore:'恢复',delete:'删除',cancel:'取消',deleteTitle:'把这个单词移入回收站？',deleteHint:'回收站保留最近删除的 30 个单词，可以恢复',deleteConfirm:'移入回收站',emptyWords:'还没有收录单词',emptySentences:'还没有收藏句子',
   emptyTrash:'回收站是空的',emptyHistory:'阅读记录会出现在这里',emptyDialogue:'暂无可用的对话记录',duration:'阅读时间',characters:'字数',sentenceCount:'句数',game:'作品',date:'时间',statistics:'学习统计',
   totalSessions:'阅读会话',totalReading:'累计阅读',perGame:'各作品阅读',recentActivity:'最近活动',startFailed:'无法启动游戏',loading:'正在载入…',refresh:'刷新',exit:'退出 MeguLit',minimize:'最小化',
-  maximize:'最大化 / 还原',close:'关闭到托盘',loadingFailed:'载入失败，请重试',retry:'重试',launchDone:'游戏已启动',focusDone:'已切回游戏',runningDone:'游戏已在运行，请从任务栏切回',missingExe:'游戏程序路径已失效，请先在游戏库修复路径',
+  maximize:'最大化 / 还原',close:'关闭到托盘',loadingFailed:'载入失败，请重试',retry:'重试',launchDone:'游戏已启动',focusDone:'已切回游戏',runningDone:'游戏已在运行，请从任务栏切回',missingExe:'游戏程序路径已失效，请先在库修复路径',
   localePending:'这部作品需要原有的转区启动流程，完成迁移后才能从新版启动',serviceFailed:'本地服务暂时无法完成操作',unknownTime:'暂无记录',reading:'读音',definition:'释义',deleteDone:'已移入回收站',restoreDone:'单词已恢复',
   autoHide:'连接游戏后自动收起主页',autoHideHint:'连接失败时保留主页，方便处理',wordStatus:['新词','学习中','已掌握'],noTranslation:'原记录未保存译文',confirm:'确定',addGame:'添加游戏',repair:'修复路径',executable:'游戏程序路径',
   gameTitle:'游戏名称',add:'添加',editGame:'编辑作品',gameSaved:'作品已保存',invalidExe:'请选择存在的游戏程序（.exe）或启动脚本（.bat / .cmd / 快捷方式）',selectFile:'选择文件',background:'主页背景',useBackground:'使用已有背景图',backgroundDim:'背景变暗',
   wordOf:'个单词',readToday:'今天继续前进一点点',localOnly:'数据保存在本机',review:'复习',dictionary:'词典',lookup:'查词',lookupHint:'输入日语单词',emptyLookup:'输入单词，查询本地辞书',noDefinition:'没有找到释义',
   detail:'作品详情',lastPlayedLabel:'最后游玩',noOtherGames:'其他作品会显示在这里',all:'全部',copy:'复制',copied:'已复制',invalidTitle:'请输入游戏名称',reviewDone:'本轮复习完成',showAnswer:'显示答案',next:'下一个',
   reviewStart:'开始复习',reviewSub:'重温已收录的单词',back:'返回',selected:'已选择',restoreWindow:'打开主页'},
- ja:{brandSub:'プレイ · 翻訳 · 学習',home:'ホーム',library:'ライブラリ',novel:'本棚',history:'履歴',learning:'学習',settings:'設定',morning:'おはようございます',afternoon:'おかえりなさい',evening:'こんばんは、おかえりなさい',
+ ja:{brandSub:'プレイ · 翻訳 · 学習',home:'ホーム',library:'ライブラリ',novel:'小説',history:'履歴',learning:'学習',settings:'設定',morning:'おはようございます',afternoon:'おかえりなさい',evening:'こんばんは、おかえりなさい',
   welcomeSub:'日本語の冒険を、続けよう',lastPlayed:'前回のプレイ',continue:'プレイを続ける',neverPlayed:'未プレイ',today:'今日',yesterday:'昨日',myLibrary:'マイライブラリ',viewAll:'すべて見る',readingFootprint:'読書のあしあと',
   todayReading:'今日の読書',collectedWords:'登録した単語',todayLookups:'今日の辞書検索',minutes:'分',hours:'時間',searchGames:'作品を検索',search:'検索',allGames:'すべての作品',noGames:'次の冒険を、ここから',
   noGamesSub:'作品を追加すると、ここからプレイを続けられます',noResults:'該当する項目がありません',sessions:'読書セッション',dialogue:'会話ログ',words:'単語',sentences:'例文',trash:'ごみ箱',growth:'成長',kana:'五十音',kanagames:'仮名ゲーム',
@@ -37,7 +37,7 @@ export const messages={
   localOnly:'データはこの端末に保存されます',review:'復習',dictionary:'辞書',lookup:'検索',lookupHint:'日本語の単語を入力',emptyLookup:'単語を入力してローカル辞書を検索',noDefinition:'意味が見つかりません',detail:'作品情報',
   lastPlayedLabel:'最終プレイ',noOtherGames:'ほかの作品がここに表示されます',all:'すべて',copy:'コピー',copied:'コピーしました',invalidTitle:'作品名を入力してください',reviewDone:'今回の復習が完了しました',showAnswer:'答えを見る',
   next:'次へ',reviewStart:'復習を始める',reviewSub:'登録した単語を振り返りましょう',back:'戻る',selected:'選択済み',restoreWindow:'ホームを開く'},
- en:{brandSub:'Play · Translate · Learn',home:'Home',library:'Library',novel:'Bookshelf',history:'History',learning:'Learn',settings:'Settings',morning:'Good morning, welcome back',
+ en:{brandSub:'Play · Translate · Learn',home:'Home',library:'Library',novel:'Novels',history:'History',learning:'Learn',settings:'Settings',morning:'Good morning, welcome back',
   afternoon:'Good afternoon, welcome back',evening:'Good evening, welcome back',welcomeSub:'Your next chapter in Japanese',lastPlayed:'Last played',continue:'Continue playing',
   neverPlayed:'Not played yet',today:'Today',yesterday:'Yesterday',myLibrary:'My library',viewAll:'View all',readingFootprint:'Reading footprint',todayReading:'Read today',
   collectedWords:'Words collected',todayLookups:'Lookups today',minutes:'min',hours:'hr',searchGames:'Search games',search:'Search',allGames:'All games',noGames:'Your next adventure starts here',
@@ -62,7 +62,7 @@ export const messages={
   restoreWindow:'Open home'}
 };
 const additions={
- zh:{removeGame:'从游戏库移除',removeGameTitle:'从游戏库移除这部作品？',removeGameHint:'保留游戏文件、单词和阅读历史，移除后不会在首页或游戏库中显示',removedGame:'已从游戏库移除',connectAnki:'连接 Anki',ankiReview:'Anki 复习',
+ zh:{removeGame:'从库移除',removeGameTitle:'从库移除这部作品？',removeGameHint:'保留游戏文件、单词和阅读历史，移除后不会在首页或库中显示',removedGame:'已从库移除',connectAnki:'连接 Anki',ankiReview:'Anki 复习',
   localReview:'本地复习',ankiOffline:'尚未连接 Anki',ankiOfflineHint:'打开 Anki 并启用 AnkiConnect 插件后，点击重新连接',reconnect:'重新连接',chooseDeck:'选择牌组',startAnki:'开始 Anki 复习',ankiAgain:'重来',
   ankiHard:'困难',ankiGood:'良好',ankiEasy:'简单',ankiEmpty:'这个牌组当前没有可复习卡片',ankiFinished:'今天这个牌组已经学完了',ankiFinishedHint:'新卡和到期复习都已完成，明天再来，或选择其他牌组',ankiChanged:'Anki 中的当前卡片已变化，请重新载入',
   ankiRefresh:'重新读取这张卡',ankiConnected:'Anki 已连接',ankiAudio:'播放卡片语音',ankiRequiresAnswer:'请先显示答案',ankiStartHint:'使用 Anki 的真实卡片和调度，评分会保存到 Anki',ankiEnd:'结束本轮',ankiUnsupported:'当前 AnkiConnect 不支持此复习接口，请更新插件',

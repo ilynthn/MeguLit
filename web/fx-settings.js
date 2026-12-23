@@ -5,7 +5,7 @@
    this PC (fx-prefs.js) and take effect immediately. */
 import {FX,readFx,writeFx} from './fx-prefs.js';
 const L=()=>{const l=String(document.documentElement.lang||'zh');return l.startsWith('ja')?'ja':l.startsWith('en')?'en':'zh';};
-const W={zh:{nav:'特效',title:'特效',lead:'管词典、练习、转职、游戏库和关于页里的动画，只影响画面，不影响学习数据。鼠标移到左边小窗上看演示，点一下再播一次',all:'全部开启',allHint:'每个特效都播放',off:'全部关闭',offHint:'什么特效都不播放',each:'逐个开关',strength:'强度',reset:'恢复默认',play:'播放演示',offDemo:'特效已全部关闭'},
+const W={zh:{nav:'特效',title:'特效',lead:'管词典、练习、转职、库和关于页里的动画，只影响画面，不影响学习数据。鼠标移到左边小窗上看演示，点一下再播一次',all:'全部开启',allHint:'每个特效都播放',off:'全部关闭',offHint:'什么特效都不播放',each:'逐个开关',strength:'强度',reset:'恢复默认',play:'播放演示',offDemo:'特效已全部关闭'},
  ja:{nav:'エフェクト',title:'エフェクト',lead:'辞書・練習・転職・ライブラリ・アプリ情報の演出。画面だけの設定で、学習データには影響しません。左の小窓にマウスを乗せると見本が流れ、クリックでもう一度再生します',all:'すべてオン',allHint:'すべての演出を再生します',off:'すべてオフ',offHint:'演出を再生しません',each:'ひとつずつ',strength:'強さ',reset:'既定に戻す',play:'見本を再生',offDemo:'演出はすべてオフです'},
  en:{nav:'Effects',title:'Effects',lead:'Animations in the dictionary, practice, class change, library and About pages. Only the look changes, not your study data. Hover a thumbnail to see the effect; click to play it again',all:'All on',allHint:'Every effect plays',off:'All off',offHint:'No effects play',each:'One by one',strength:'Strength',reset:'Reset to default',play:'Play the preview',offDemo:'All effects are off'}};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));

@@ -21,9 +21,9 @@ export default {
   aliases: ['old'],
   names: { zh: '原创', en: 'Original', ja: 'オリジナル' },
   blurbs: {
-    zh: '游戏和书架分开，保留原来的多轨道、无限墙和简单网格',
-    en: 'Games kept apart from the shelf, with the tracks, infinite wall and grid you had before.',
-    ja: 'ゲームと本棚を分け、マルチトラック・無限ウォール・一覧をそのまま使います'
+    zh: '游戏和小说分开，保留原来的多轨道、无限墙和简单网格',
+    en: 'Games kept apart from novels, with the tracks, infinite wall and grid you had before.',
+    ja: 'ゲームと小説を分け、マルチトラック・無限ウォール・一覧をそのまま使います'
   },
   merged: false,
   view: resolveOldView,

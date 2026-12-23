@@ -385,6 +385,60 @@ class ScriptLineSync {
     if (!group || group.options.length<2 || labels.length===1 && (!this.currentRow || group.after!==this.position)) return null;
     return {options:group.options.map(o=>o.text),display:this.displayOptions(group,labels),group};
   }
+  // 2026-12-22 a message window that keeps its text over a click wait (TyranoScript's [l]) shows the rows on both sides of the
+  // wait as one message: the body row the cursor is on, then the next body rows of the same speaker, nothing between them but
+  // speaker names. Only a page that reads its own line asks (hook-native emitSource, origin web or rpgm); the cursor moves to
+  // the last row, whose voice is the one still to play. Ranges are moved onto the observed text.
+  continued(text) {
+    const first = this.rows[this.position], observed = key(text);
+    if (!isBody(first) || first.refs?.length || first.branches?.length) return null;
+    const head = key(first.text);
+    if (!head || observed === head || !observed.startsWith(head)) return null;
+    const parts = [first];
+    let joined = head, last = this.position;
+    for (let p = this.position + 1; p < this.rows.length && joined.length < observed.length; p++) {
+      const row = this.rows[p];
+      if (row?.kind === 'speaker-name') continue;
+      if (!isBody(row) || row.refs?.length || row.branches?.length || row.condition || (row.speaker || '') !== (first.speaker || '')) return null;
+      const k = key(row.text);
+      if (!k || !observed.startsWith(k, joined.length)) return null;
+      parts.push(row);
+      joined += k;
+      last = p;
+    }
+    if (joined !== observed || parts.length < 2) return null;
+    // a character of the rows' text, counted without spaces, sits at that count in the observed text
+    const at = [], seen = [...String(text)];
+    let unit = 0;
+    for (const ch of seen) { if (!/\s/u.test(ch)) at.push(unit); unit += ch.length; }
+    at.push(unit);
+    const ranges = (name, move) => {
+      const out = [];
+      let before = 0;
+      for (const row of parts) {
+        const chars = [...row.text], units = [];
+        let u = 0, n = 0;
+        for (const ch of chars) { units.push([u, n]); u += ch.length; if (!/\s/u.test(ch)) n++; }
+        units.push([u, n]);
+        const project = offset => { const hit = units.find(([x]) => x >= offset) || units.at(-1); return at[Math.min(before + hit[1], at.length - 1)]; };
+        for (const item of row[name] || []) out.push(move(item, project));
+        before += [...key(row.text)].length;
+      }
+      return out.length ? out : null;
+    };
+    const span = (s, project) => ({...s, start: project(s.start), end: project(s.end)});
+    const cue = (c, project) => Number.isInteger(c.at) ? {...c, at: project(c.at)} : c;
+    const row = {...this.rows[last], text};
+    for (const [name, move] of [['colors', span], ['readings', span], ['effects', span], ['voiceTracks', cue], ['controls', cue]]) {
+      const moved = ranges(name, move);
+      if (moved) row[name] = name === 'controls' || name === 'voiceTracks' ? moved : moved.filter(s => s.end > s.start);
+      else delete row[name];
+    }
+    this.previousPosition = this.partialAnchor;
+    this.partialAnchor = this.position = last;
+    this.currentRow = row;
+    return row;
+  }
   observe(text, preferBody = false, named = null, conflict = null) {
     // The observed words and name are known, the script position is not.
     // No row id or cue: scriptFields suppresses text-index voice fallback.

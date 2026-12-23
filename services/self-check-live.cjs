@@ -56,6 +56,23 @@ function profileInput(s,sh){const hooks=s.reader?.gal?.hooks,out=hooks?.runInput
  return out;}
 function verifiedLocal(s){const st=s.stored;
  return !!s.script&&st?.source!=='gate'&&(st?.verifiedScript===s.script||st?.cold?.verdict==='pass'&&st.cold.measured?.length>0);}
+/* the profile input of a library game (its original record: library engine, VNDB, presentation), as the reader binds it
+   (services/reader.cjs applyGameProfile) and the launch prepares it (core/text-paths-launch.cjs) */
+function gameInput(exe,original,title){const o=original&&typeof original==='object'?original:{},folder=exe?require('node:path').dirname(exe):'';
+ let engine=String(o.library?.engine||o.engine||'');if(folder&&(!engine||/^unity$/i.test(engine)))try{
+  const detected=require('../core/library.cjs').engineOf(folder)?.name||'';
+  if(!engine||/^Unity \(/i.test(detected))engine=detected;
+ }catch{}
+ let steamAppId='';if(folder)try{steamAppId=require('node:fs').readFileSync(require('node:path').join(folder,'steam_appid.txt'),'utf8').trim().slice(0,12);}catch{}
+ const vndb=String(o.vndbManual||o.library?.vndbId||'');
+ return {engine,exe,title:String(title||''),folder,steamAppId,vndb,vndbLayoutKey:o.library?.presentation?.key,vndbLayout:vndb&&o.library?.presentation?.vnid===vndb?o.library.presentation.mode:null};}
+/* 2026-12-22 (review of #2684: the launch called a TyranoScript game calibrated by its exe "nobody calibrated" and gave it the
+   debugging switches) the profile a game will run with, known before it runs: the reader's input with this PC's layers for the exe,
+   read as a bound session reads them (loadKey, inputOf). What only the run learns (the engine a hook names) is not in it. */
+async function launchProfile(root,exe,{original,title,gameId}={}){const input=gameInput(exe,original,title);
+ const s={reader:{root,gameId},exe,input,profile:Profiles.profileFor(input),key:'',stored:null,shared:null};
+ let key='';try{key=await auto.exeKey(root,exe);}catch{}if(key)loadKey(s,key);
+ return Profiles.profileFor(inputOf(s));}
 function inputOf(s){const st=admittedStored(s),sh=feed.forExe(s.shared,s.key,s.input?.exe||s.exe,{pinned:true}),out=profileInput(s,sh);
  /* a verified / owner-ok built-in seed is official: this PC's calibration is not layered under it (its unpinned calibrate.* would
     still say read); the active gate step-down stays last */
@@ -116,11 +133,16 @@ function start(reader,exe,profile=null,input=null,options={}){stop();
   reader.gal.hooks.reprofile=run=>{if(live!==s||run!==runOfSession(s))return false;applyLayer(s);return true;};}
  if(known)bindKey(s,known);
  return s;}
-function bindKey(s,key){const {reader}=s;s.key=key;s.user=require('./engine-options.cjs').layer(reader.root,key);const script=require('./original-text.cjs').contributionScript(reader.root,s.exe,reader.gameId);s.script=script;s.prints={exe:key,script};s.confirmedPresentation=require('./presentation.cjs').read(reader.root,key,script);s.stored=auto.load(reader.root,key,script);
+/* what this PC holds for the exe key: the player's engine switches, the script print, the stored calibration (admitted or not), the
+   relay's layers. Read the same for a bound session (bindKey) and for a launch (launchProfile) */
+function loadKey(s,key){const {reader}=s;s.key=key;s.user=require('./engine-options.cjs').layer(reader.root,key);const script=require('./original-text.cjs').contributionScript(reader.root,s.exe,reader.gameId);s.script=script;s.prints={exe:key,script};s.confirmedPresentation=require('./presentation.cjs').read(reader.root,key,script);s.stored=auto.load(reader.root,key,script);
  const admission=auto.calibrationAdmission(s.stored,{thresholds:s.profile?.selfCheck||{}});
- if(!admission.eligible){s.stored=null;s.calibrationPending=admission.missing;hookTrace(reader,'selfCheck calibration pending key='+key+' missing='+admission.missing.join(','));reader.logVisibility?.({type:'layoutDiagnostic',kind:'selfCheck',what:'calibrationPending',key,reason:'观测不足，等待重新校准',missing:admission.missing});}
- s.calibrated=!!s.stored;if(s.stored)s.check.recording=null;
+ if(!admission.eligible){s.stored=null;s.calibrationPending=admission.missing;}
  s.shared=s.skipFeed?null:feed.layer(feed.cached(reader.root,key),key,{exe:s.exe,script,engine:copyEngine(s)});if(s.shared&&feed.rejected(reader.root,key,s.shared))s.shared=null;
+ return admission;}
+function bindKey(s,key){const {reader}=s;const admission=loadKey(s,key),script=s.script;
+ if(!admission.eligible){hookTrace(reader,'selfCheck calibration pending key='+key+' missing='+admission.missing.join(','));reader.logVisibility?.({type:'layoutDiagnostic',kind:'selfCheck',what:'calibrationPending',key,reason:'观测不足，等待重新校准',missing:admission.missing});}
+ s.calibrated=!!s.stored;if(s.stored)s.check.recording=null;
  if(s.reviewCandidate){
   const candidate=s.reviewCandidate;
   if(candidate.key!==key)throw Error('LIVE_REVIEW_EXE');
@@ -221,4 +243,4 @@ function seedBoundary(reader,message){
  if(JSON.stringify(previous.selfCheck)!==JSON.stringify(s.profile.selfCheck))
   reader.gal?.hooks?.notify?.({hookNotice:'Seed 已更新，自检窗口参数在下次启动游戏后生效',hookNoticeAt:Date.now()});
 }
-module.exports={stageSeed,seedBoundary,setPresentation,start,stop,recalibrate,feedTrace,feedReader,diagnostic,current:()=>live,choose,inputOf};
+module.exports={stageSeed,seedBoundary,setPresentation,start,stop,recalibrate,feedTrace,feedReader,diagnostic,current:()=>live,choose,inputOf,gameInput,launchProfile};

@@ -6,6 +6,8 @@
      unity (Mono or IL2CPP, pack "unity-text" installed): the program in MeguLit's shadow folder, Steam's app id in the
            environment so Steam does not restart it from the real folder.
    KiriKiri and Ren'Py need nothing at launch: HookBridge loads their DLLs into the running game.
+   A web engine whose profile says its page is the line (source.textPath: TyranoScript, RPG Maker MV/MZ nobody calibrated) takes
+   the web path without the owner switch; the start changes only by Chromium's loopback debugging switches.
    The returned session connects after the start (connect(pid)), feeds ToMe_CHARS records to the hook reader and
    follows its replacement switch (hide) and source lines (want). Off unless the caller passes enabled (the owner's
    "MeguLit draws all text" switch), and per game off once the crash canary tripped. */
@@ -18,7 +20,7 @@ const W=require('./text-paths-web.cjs'),U=require('./text-paths-unity.cjs');
    the program in setup/unity-text (pack.json lists its files); a pack a test build stages into runtime/unity-text comes first. */
 function unityPack(root){const fs=require('node:fs');for(const dir of [path.join(root,'runtime','unity-text'),path.join(root,'setup','unity-text')]){try{if(fs.existsSync(path.join(dir,'MeguLitUnityText.dll')))return dir;}catch{}}return null;}
 
-async function prepare({root,exe,profile={},title='',enabled=false,ownerTestGrant=null,shadowRoot=null,unityPlugin=null,trace=()=>{}}){
+async function prepare({root,exe,profile={},original=null,gameId=null,title='',enabled=false,ownerTestGrant=null,shadowRoot=null,unityPlugin=null,trace=()=>{}}){
  if(!exe||require('./library-mode.cjs').libraryOnly(root))return null;
  /* An opaque, locally validated test grant is independent of compositor/roles. The session rechecks both the
     authority and the exact executable/effective Lua members before creating any private launch files. */
@@ -28,7 +30,11 @@ async function prepare({root,exe,profile={},title='',enabled=false,ownerTestGran
  const O=require('./owner-tests.cjs'),Profiles=require('./profiles/index.cjs'),unity=U.unityGame(exe),pack=unityPack(root);
  const legacyDialogue=!!pack&&unity==='mono'&&U.legacyDialogue(exe)&&Profiles.get(Profiles.profileFor({engine:'unity',exe,title,folder:path.dirname(exe)}),'hide.legacyUnityDialogue',false)===true;
  const privateSource=unity==='il2cpp'&&O.allowed(ownerTestGrant,{exe,engine:'unity',capability:'diagnostic-input'}),privateRgss=Profiles.engineId(profile.engine)==='rgss'&&O.allowed(ownerTestGrant,{exe,engine:'rgss',capability:'roles'});
- if(!enabled&&!privateSource&&!privateRgss&&!legacyDialogue)return null;
+ /* source.textPath (core/profiles/defaults.cjs): a web engine whose page is the line takes the web path without the owner switch.
+    The profile is the one the game will run with (services/self-check-live.cjs launchProfile: the reader's input, the exe's hash and
+    the diffs this PC holds for it), so a game calibrated by its exe starts as it did before this layer */
+ const pageLine=!enabled&&!!W.chromiumShell(exe)&&Profiles.get(await require('../services/self-check-live.cjs').launchProfile(root,exe,{original:original||{library:profile},title,gameId}),'source.textPath',false)===true;
+ if(!enabled&&!privateSource&&!privateRgss&&!legacyDialogue&&!pageLine)return null;
  const canary=new Canary(root,exe);const off=canary.settle();if(Object.keys(off||{}).length)trace('text-paths-canary',{off:Object.keys(off)});
  const steam=require('./steam-owned.cjs').launchAppid(exe,profile)||null; /* E-SteamOwned */
  const steamEnv=steam?{SteamAppId:steam,SteamGameId:steam,SteamOverlayGameId:steam}:{};
@@ -75,8 +81,12 @@ async function prepare({root,exe,profile={},title='',enabled=false,ownerTestGran
 
 /* Connect a prepared session to the hook reader (core/hook-native.cjs): records in, replacement switch and lines out. */
 function attach(prepared,hook){if(!prepared?.session||!hook)return;const s=prepared.session;
+ /* the engine the page names (TyranoScript, RPG Maker MV/MZ) is learned like the engine a hook names: the run's one entry for it */
+ if(prepared.path==='web')s.onEngine=name=>hook.learnEngine?.(name);
  if(prepared.path==='web'&&prepared.owner){
   s.owner=prepared.owner;
+  /* source.textPath: the page keeps the game's text hidden while the reader only lowers its window between lines (WebTextPath.setSurface) */
+  s.holdLowered=()=>require('./rpgm-source.cjs').owns(hook,s);
   s.setSurface?.(hook.readerSurface);
  }
  let rgssShown=null;
@@ -119,7 +129,7 @@ function attach(prepared,hook){if(!prepared?.session||!hook)return;const s=prepa
    hook.notify?.({hookSource:'',hookSpeaker:'',hookSourceRuby:[],hookSourceOrigin:'leave',hookSequence:(hook.state.hookSequence||0)+1,receivedText:false,hookMessage:'Unity 原文已清空'});
   };
  }else{
- s.onSource=m=>{if(prepared.path==='web'&&m?.engine==='rpgm')return require('./rpgm-source.cjs').deliver(hook,s,m);const {sameOwner}=require('./unity-kemco-source.cjs');
+ s.onSource=m=>{if(prepared.path==='web'&&(m?.engine==='rpgm'||m?.engine==='web'))return require('./rpgm-source.cjs').deliver(hook,s,m);const {sameOwner}=require('./unity-kemco-source.cjs');
   if(prepared.path==='rgss'){
    const grantCurrent=()=>!prepared.ownerTestGrant||hook.wanted===true&&hook.ownerTestGrant===prepared.ownerTestGrant&&require('./owner-tests.cjs').allowed(prepared.ownerTestGrant,{exe:prepared.exe,engine:'rgss',capability:'roles'})&&require('./owner-tests.cjs').matches(prepared.ownerTestGrant,{pid:m.pid,birth:s.birth});
    const current=()=>grantCurrent()&&hook.textPath===s&&!hook.disposed&&!hook.stopPending&&!hook.stopError&&hook.wanted!==false&&!s.stopped&&s.roles&&s.generation===m.generation&&hook.gamePid?.()===m.pid&&s.body.get(m.line)?.text===m.text;

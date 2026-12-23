@@ -33,6 +33,9 @@ RPG Maker MV / MZ 是 NW.js 里的一块画布，所有字都经 `Bitmap.prototy
 - 开启隐藏原文后，`draw.webNameHide` 控制名字，`draw.webChoiceHide` 控制选项，均默认关闭。名字还需打开「名字牌也换成 MeguLit 的字」
 - 旧配置同时启用 `draw.roles` 和 `draw.webUiHide` 时保留两项权限。首次单独改动其中一项时，另一项保留原值
 - `draw.roles` 控制正文。单独启用名字、选项或 `draw.rpgmBacklog` 不会接管正文。回想默认关闭
+- `draw.rpgmMessageOnly` 开启后，`draw.roles` 只读正文、名字和选项，标题、菜单、帮助和插件自己的界面不上报，保持游戏原样。默认关闭
+- 没有 Seed 的游戏走引擎文件的 `uncalibrated` 块：`source.textPath`、`draw.roles`、`draw.webChoiceHide`、`draw.webNameHide`、`draw.rpgmMessageOnly` 打开，台词取自页面
+- 带选项（或数字、物品输入）的对话不会停在 `startPause`，`onEndOfText` 直接进 `startInput`。这句话在 `startInput` 时上报
 
 ## 没做的
 

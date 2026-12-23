@@ -4,10 +4,10 @@ import { listProblems } from './list-problems.js';
 
 const labels = {
   zh: {
-    title: '公开来源', hint: '浏览各语言的公开小说、漫画，下载到书架', accept: '同意并继续', cancel: '取消',
+    title: '公开来源', hint: '浏览各语言的公开小说、漫画，下载到库', accept: '同意并继续', cancel: '取消',
     notice: '这些第三方网站与 MeguLit 无关，内容版权归原作者或相应权利人所有。请确认你有权下载，遵守各站规则并自行承担使用责任。点击「查找对应版本」时，会向第三方站点发送书名、作者及可用的别名或作品号。下载和配对前会请你确认。',
     novel: '小说', comic: '漫画', ja: '日文', zh: '中文', en: '英文', ko: '韩文', machine: '机译', search: '搜索', query: '输入书名', next: '下一页', prev: '上一页',
-    loading: '正在读取目录…', empty: '本页没有可导入的内容', add: '下载并导入', started: '已加入书架下载队列', chapters: '选择章节',
+    loading: '正在读取目录…', empty: '本页没有可导入的内容', add: '下载并导入', started: '已加入库下载队列', chapters: '选择章节',
     find: '正在找另一语言版本…', pair: '下载并配对', question: '选择同一作品、同一卷或同一话，下载后配对',
     quality: '已排除疑似扫描识别错误或乱码的版本', incomplete: '已排除缺页或字数不符的版本',
     offline: '部分来源无法访问，未找到可用版本', missing: '未找到同一作品、同一卷或同一话的另一语言版本',
@@ -18,7 +18,7 @@ const labels = {
     serial: '按日文原名或 N 码检索，默认下载整部连载的纯文字', error: '来源请求失败，请稍后重试',
   },
   ja: {
-    title: '公開書籍サイト', hint: '各言語の公開されている小説・漫画を探して本棚へ', accept: '同意して続ける', cancel: 'キャンセル',
+    title: '公開書籍サイト', hint: '各言語の公開されている小説・漫画を探してライブラリへ', accept: '同意して続ける', cancel: 'キャンセル',
     notice: 'これらの外部サイトと MeguLit は無関係です。著作権は原作者または各権利者に帰属します。各サイトの規約に従い、ダウンロードする権利を確認したうえで自己責任でご利用ください。「対訳版を探す」を押すと、書名・著者名と、別名や作品 ID があればそれらも外部サイトに送信します。ダウンロードと紐付けの前に確認します。',
     novel: '小説', comic: '漫画', ja: '日本語', zh: '中国語', en: '英語', ko: '韓国語', machine: '機械翻訳', search: '検索', query: '書名を入力', next: '次へ', prev: '前へ',
     loading: '目録を読み込んでいます…', empty: 'このページに取り込める作品はありません', add: 'ダウンロードして追加', started: 'ダウンロード待ちに追加しました', chapters: '話を選ぶ',
@@ -32,10 +32,10 @@ const labels = {
     serial: '日本語の原題または N コードで検索します。通常は連載の全文を保存します', error: '接続に失敗しました。後でもう一度お試しください',
   },
   en: {
-    title: 'Public sources', hint: 'Browse public novels and manga in several languages and download to your shelf', accept: 'Agree and continue', cancel: 'Cancel',
+    title: 'Public sources', hint: 'Browse public novels and manga in several languages and download to your library', accept: 'Agree and continue', cancel: 'Cancel',
     notice: 'These sites are independent of MeguLit. Copyright belongs to the original authors or respective rights holders. Check that you have permission to download, follow each site’s rules and use it at your own risk. When you select “Find matching edition”, the book title, author and any aliases or work IDs are sent to third-party sites. You will be asked before downloading and pairing.',
     novel: 'Novels', comic: 'Manga', ja: 'Japanese', zh: 'Chinese', en: 'English', ko: 'Korean', machine: 'Machine translation', search: 'Search', query: 'Enter title', next: 'Next', prev: 'Previous',
-    loading: 'Loading catalog…', empty: 'No downloads on this page', add: 'Download and import', started: 'Added to shelf downloads', chapters: 'Choose chapter',
+    loading: 'Loading catalog…', empty: 'No downloads on this page', add: 'Download and import', started: 'Added to library downloads', chapters: 'Choose chapter',
     find: 'Searching for the other edition…', pair: 'Download and pair', question: 'Choose the same work, volume or chapter to pair after import',
     quality: 'Excluded editions with suspected OCR errors or garbled text', incomplete: 'Excluded incomplete editions or those with mismatched text length',
     offline: 'Some sites were unavailable and no edition was found', missing: 'No matching work, volume or chapter in the other language',

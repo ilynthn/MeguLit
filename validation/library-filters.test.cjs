@@ -118,14 +118,14 @@ async function openLibrary(t, works, enrich = async (request, real) => real({ ..
   return { edge, until };
 }
 
-test('游戏库页面：点开筛选，数字和结果一致，隐藏的游戏不计入，卡片和详情页显示类型', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
+test('库页面：点开筛选，数字和结果一致，隐藏的游戏不计入，卡片和详情页显示类型', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
   const { edge, until } = await openLibrary(t, WORKS);
   const cards = "[...document.querySelectorAll('#library-results [data-member-id]')].map(card=>card.dataset.memberId).sort()";
   const chip = (facet, key) => `document.querySelector('[data-lf-facet="${facet}"][data-lf-key="${key}"]')`;
   const count = (facet, key) => edge.evaluate(`${chip(facet, key)}?.querySelector('small').textContent`);
 
   await edge.evaluate("localStorage.setItem('megulit-library-edition','old');localStorage.setItem('megulit-library-view','list');window.__megulitTest.navigate('library');1");
-  await until(`${cards}.length===3`, '游戏库列出三部没隐藏的作品');
+  await until(`${cards}.length===3`, '库列出三部没隐藏的作品');
   assert.equal(await edge.evaluate("[...document.querySelectorAll('#library-results [data-member-id=\"game-a\"] .library-card-genres')].map(node=>node.textContent).join()"),
     '悬疑 · 剧情', '卡片上阅读时长旁边是最贴切的两个类型');
   assert.equal(await edge.evaluate("document.querySelector('#library-results [data-member-id=\"game-a\"] .library-card-genres').previousElementSibling.dataset.tooltip"), '累计阅读');
@@ -188,7 +188,7 @@ test('详情页：作品资料还没取到时没有类型标签，资料更新�
     return real({ ...request, action: 'game_detail' });
   });
   await edge.evaluate("localStorage.setItem('megulit-library-edition','old');localStorage.setItem('megulit-library-view','list');window.__megulitTest.navigate('library');1");
-  await until("!!document.querySelector('#library-results [data-member-id=\"game-x\"] [data-game]')", '游戏库列出这部作品');
+  await until("!!document.querySelector('#library-results [data-member-id=\"game-x\"] [data-game]')", '库列出这部作品');
   assert.equal(await edge.evaluate("document.querySelectorAll('#library-results .library-card-genres').length"), 0);
   await edge.evaluate("document.querySelector('#library-results [data-member-id=\"game-x\"] [data-game]').click();1");
   await until("!!document.querySelector('.dh .dh-name')", '详情页');
@@ -216,7 +216,7 @@ for (const [motion, focused, name] of [['no-preference', true, '轨道转着'], 
   await edge.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: motion }] });
   assert.equal(await edge.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches"), motion === 'reduce');
   await edge.evaluate("localStorage.setItem('megulit-library-edition','old');localStorage.setItem('megulit-library-view','wall');window.__megulitTest.navigate('library');1");
-  await until("!!document.querySelector('.field-search .lf-toggle')", '游戏库');
+  await until("!!document.querySelector('.field-search .lf-toggle')", '库');
   await edge.evaluate("document.querySelector('.field-search .lf-toggle').click();1");
   await until("!!document.querySelector('[data-lf-facet=\"genres\"][data-lf-key=\"mystery\"]')", '筛选面板');
   /* 先选类型，等十部作品排上轨道，再换到品牌页签：面板这时才变宽变高（十个品牌，占满三行），封面要跟着让开 */
@@ -236,7 +236,7 @@ for (const [motion, focused, name] of [['no-preference', true, '轨道转着'], 
    (and can be turned round mid-way), the chosen conditions sit on top as tags that remove one by one, Esc and a click outside
    close it, the conditions are remembered, and with reduced motion it opens and closes at once. */
 /* #2405 评审：新版浮层设的发行年月切到旧版后照样生效，旧版面板要列出来、能去掉，不能只剩「选几个条件」 */
-test('旧版游戏库：新版设的发行年月照样生效，面板顶部列成能去掉的标签，漏斗上计入', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
+test('旧版库：新版设的发行年月照样生效，面板顶部列成能去掉的标签，漏斗上计入', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
   const { edge, until } = await openLibrary(t, WORKS);
   const cards = "[...document.querySelectorAll('#library-results [data-member-id]')].map(card=>card.dataset.memberId).sort().join()";
   await edge.evaluate("localStorage.setItem('megulit-library-filters',JSON.stringify({releasedFrom:['2010-01'],releasedTo:['2015-12']}));localStorage.setItem('megulit-library-edition','old');localStorage.setItem('megulit-library-view','list');1");
@@ -262,7 +262,7 @@ test('筛选面板：展开收起有过渡，已选条件在顶部能单独移�
   const { edge, until } = await openLibrary(t, WORKS);
   await edge.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
   await edge.evaluate("localStorage.setItem('megulit-library-edition','old');localStorage.setItem('megulit-library-view','list');window.__megulitTest.navigate('library');1");
-  await until("document.querySelectorAll('#library-results [data-member-id]').length===3", '游戏库');
+  await until("document.querySelectorAll('#library-results [data-member-id]').length===3", '库');
   const state = () => edge.evaluate("(p=>p.hidden?'hidden':p.dataset.lfState)(document.querySelector('.lf-panel'))");
   await edge.evaluate("document.querySelector('.field-search .lf-toggle').click();1");
   assert.equal(await state(), 'enter', '刚点开时先处在入场的起点');

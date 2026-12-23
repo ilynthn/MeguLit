@@ -2,9 +2,9 @@
 import { matchesBookSearch, searchTerms } from './book-search.js';
 
 const words = {
-  zh: { pair: '与另一本配对', unpair: '取消配对', search: '搜索书架里的书名或作者', empty: '没有可配对的版本', failed: '未能更新配对，请重试', loadFailed: '未能读取书架，请重试' },
-  ja: { pair: '別の本とペアにする', unpair: 'ペアを解除', search: '本棚の書名・著者を検索', empty: 'ペアにできる本がありません', failed: 'ペアを保存できませんでした。もう一度お試しください', loadFailed: '本棚を読み込めませんでした。もう一度お試しください' },
-  en: { pair: 'Pair with another book', unpair: 'Unpair', search: 'Search your bookshelf by title or author', empty: 'No matching editions', failed: 'Could not save the pairing. Try again.', loadFailed: 'Could not load the bookshelf. Try again.' }
+  zh: { pair: '与另一本配对', unpair: '取消配对', search: '搜索库里的书名或作者', empty: '没有可配对的版本', failed: '未能更新配对，请重试', loadFailed: '未能读取库，请重试' },
+  ja: { pair: '別の本とペアにする', unpair: 'ペアを解除', search: 'ライブラリの書名・著者を検索', empty: 'ペアにできる本がありません', failed: 'ペアを保存できませんでした。もう一度お試しください', loadFailed: 'ライブラリを読み込めませんでした。もう一度お試しください' },
+  en: { pair: 'Pair with another book', unpair: 'Unpair', search: 'Search your library by title or author', empty: 'No matching editions', failed: 'Could not save the pairing. Try again.', loadFailed: 'Could not load the library. Try again.' }
 };
 
 export function pairingMenu(detail, locale) {

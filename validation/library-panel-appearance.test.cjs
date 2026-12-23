@@ -61,7 +61,7 @@ const LOOKS = sel => inside(`const p=document.querySelector(${JSON.stringify(sel
  return {own:alpha(c.backgroundColor),layer:layer?getComputedStyle(layer).display:'none',layerOpacity:layer?Number(getComputedStyle(layer).opacity):0,layerBase:layer?alpha(getComputedStyle(layer).backgroundColor):1,
   rect:[r.left,r.top,r.width,r.height].map(Math.round),plates};`);
 
-test('书架里的 Alt+T 面板跟外观设置走：纯色 45% 时透出书页，不是不透明的实色', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
+test('库里的 Alt+T 面板跟外观设置走：纯色 45% 时透出书页，不是不透明的实色', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
   const cdp = await open(t, '/page.html', 'plain');
   await cdp.evaluate(inside(`window.__megulitChinese.toggleGalMenu();return 1`)); await sleep(1500);
   const menu = await cdp.evaluate(LOOKS('.megulit-cn-dialog[open]'));
@@ -71,7 +71,7 @@ test('书架里的 Alt+T 面板跟外观设置走：纯色 45% 时透出书页�
   assert.ok(Math.abs(menu.layerOpacity - 0.45) < 0.02, `背景层按设置的 45% 画（现在 ${menu.layerOpacity}）`);
 });
 
-test('书架里选了毛玻璃：Alt+T 面板背后的书页被模糊，面板不再是黑底', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
+test('库里选了毛玻璃：Alt+T 面板背后的书页被模糊，面板不再是黑底', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
   const cdp = await open(t, '/page.html', 'glass');
   await cdp.evaluate(inside(`window.__megulitChinese.toggleGalMenu();return 1`)); await sleep(1500);
   const menu = await cdp.evaluate(LOOKS('.megulit-cn-dialog[open]'));
@@ -88,7 +88,7 @@ test('书架里选了毛玻璃：Alt+T 面板背后的书页被模糊，面板�
 
 /* #1885 评审：拖动毛玻璃面板时，游戏里那份毛玻璃画面在面板里跟着走，所以拖动中固定不重读；书架的模糊垫片在书页上，
    拖动中不跟着走就会留下一块错位的模糊，面板自己又没了玻璃。按住拖到一半时看垫片在不在面板正下方 */
-test('书架里拖动毛玻璃的 Alt+T 面板：拖动中模糊垫片跟着面板走', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
+test('库里拖动毛玻璃的 Alt+T 面板：拖动中模糊垫片跟着面板走', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
   const cdp = await open(t, '/page.html', 'glass');
   await cdp.evaluate(inside(`window.__megulitChinese.toggleGalMenu();return 1`)); await sleep(1500);
   const grip = await cdp.evaluate(inside(`const h=document.querySelector('.megulit-cn-dialog[open] .megulit-menu-header');if(!h)return null;const r=h.getBoundingClientRect();return [Math.round(r.left+r.width/2),Math.round(r.top+r.height/2)];`));
@@ -109,7 +109,7 @@ test('书架里拖动毛玻璃的 Alt+T 面板：拖动中模糊垫片跟着面�
 /* 音量、语速滑条的长度和它所在设置页内容区的宽度 */
 const SLIDERS = inside(`const pane=document.querySelector('.megulit-cn-dialog [data-menu-category=voice]');if(!pane)return null;
  return {pane:Math.round(pane.getBoundingClientRect().width),sliders:['aivisVolume','aivisSpeed'].map(k=>Math.round(pane.querySelector('input[data-v4-key='+k+']')?.getBoundingClientRect().width||0))};`);
-for (const [where, url, prep] of [['书架', '/page.html', ''], ['游戏里', '/reader/index.html', `window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');window.__megulitChinese.galStatus({bound:true});`]]) {
+for (const [where, url, prep] of [['小说', '/page.html', ''], ['游戏里', '/reader/index.html', `window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');window.__megulitChinese.galStatus({bound:true});`]]) {
   test(`${where}的 Alt+T 语音页：音量、语速滑条有正常长度`, { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
     const cdp = await open(t, url, 'image');
     await cdp.evaluate(inside(prep + `window.__megulitChinese.toggleGalMenu();return 1`)); await sleep(1500);

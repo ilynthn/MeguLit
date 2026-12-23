@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import {mountLearningLanguages,learningSummary} from './learning-languages.js';
 const words={
- zh:{toggle:'学习模式',on:'开着：启动游戏时读取台词，在原文旁显示注音和译文；单独设置过启动方式的作品按它自己的设置',off:'关着：所有游戏按原样启动，不读取台词，也不显示注音和译文',locked:'请先在设置中关闭「仅使用游戏库」',
+ zh:{toggle:'学习模式',on:'开着：启动游戏时读取台词，在原文旁显示注音和译文；单独设置过启动方式的作品按它自己的设置',off:'关着：所有游戏按原样启动，不读取台词，也不显示注音和译文',locked:'请先在设置中关闭「仅使用库」',
  options:'启动选项',choose:'选择启动方式',learn:'带学习启动',play:'只玩游戏',ask:'每次询问',current:'跟随学习模式',default:'当前默认',
  reset:'改成「每次询问」后，下次启动会再问',
  learnHint:'读取台词，显示注音和译文',playHint:'仅启动游戏，关闭伴读和 Anki 联动',askHint:'每次启动前选择，默认跟随学习模式',

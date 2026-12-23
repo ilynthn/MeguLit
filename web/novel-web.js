@@ -80,7 +80,7 @@ const messages = {
     hub: { label: '来源', catalog: ['图书目录', '搜书名、作者或 ISBN'], syosetu: ['成为小说家吧', '搜日文原作，自动配中文版'] },
     ask: { syosetu: '日文书名、作者或作品号（n0000aa）' },
     start: '输入日文书名，在成为小说家吧找原作。已连接中文来源时，可以配对中文版进行日中对照阅读。',
-    addShelf: '加入书架', onShelf: '已在书架', adding: '正在加入…', added: '已加入书架', goRead: '去阅读', startRead: '从第一话读', cancel: '取消', retry: '重试',
+    addShelf: '加入库', onShelf: '已在库', adding: '正在加入…', added: '已加入库', goRead: '去阅读', startRead: '从第一话读', cancel: '取消', retry: '重试',
     steps: ['读取目录', '找中文版'], findingZh: '正在中文来源找中文版…', failedNext: '可以重试；一直连不上时，到 设置 → 来源设置 点「测试连接」看是哪条线路不通。',
     zhNoneFound: '没在中文来源找到这部作品的中文版，可以手动配对，或只读日文。', similarity: n => `相似度 ${n}%`, manual: '手动配对', manualHelp: '在中文来源找到这本书的书页后，把链接或书号贴进来。',
     recent: '最近读过', episodes: n => `${n} 话`, finished: '完结', ongoing: '连载中', short: '短篇',
@@ -121,7 +121,7 @@ const messages = {
     hub: { label: 'ソース', catalog: ['書籍カタログ', '書名・著者・ISBN で検索'], syosetu: ['小説家になろう', '原作を検索、中国語版を自動で対応付け'] },
     ask: { syosetu: '日本語の書名・作者・N コード（n0000aa）' },
     start: '日本語の書名で小説家になろうの原作を検索します。中国語のソースを設定していれば、中国語版と対照して読めます。',
-    addShelf: '本棚に追加', onShelf: '本棚にあります', adding: '追加中…', added: '本棚に追加しました', goRead: '読む', startRead: '第1話から読む', cancel: 'キャンセル', retry: '再試行',
+    addShelf: 'ライブラリに追加', onShelf: 'ライブラリにあります', adding: '追加中…', added: 'ライブラリに追加しました', goRead: '読む', startRead: '第1話から読む', cancel: 'キャンセル', retry: '再試行',
     steps: ['目次を読み込む', '中国語版を探す'], findingZh: '中国語のソースで中国語版を探しています…', failedNext: '再試行できます。つながらないときは 設定 → 取得元の設定 の「接続テスト」でどの経路が使えないか確認してください。',
     zhNoneFound: '中国語のソースでこの作品の中国語版が見つかりませんでした。手動で対応付けるか、日本語だけで読めます。', similarity: n => `類似度 ${n}%`, manual: '手動で対応付け', manualHelp: '中国語のソースでこの本のページを見つけたら、リンクか番号を貼り付けてください。',
     recent: '最近読んだ作品', episodes: n => `${n} 話`, finished: '完結', ongoing: '連載中', short: '短編',
@@ -162,7 +162,7 @@ const messages = {
     hub: { label: 'Sources', catalog: ['Book catalog', 'Search title, author or ISBN'], syosetu: ['Syosetu', 'Japanese originals, Chinese paired for you'] },
     ask: { syosetu: 'Japanese title, author or N-code (n0000aa)' },
     start: 'Search Syosetu by Japanese title. If you have configured a Chinese source, you can pair an edition for side-by-side reading.',
-    addShelf: 'Add to shelf', onShelf: 'On your shelf', adding: 'Adding…', added: 'Added to your shelf', goRead: 'Read', startRead: 'Read from episode 1', cancel: 'Cancel', retry: 'Retry',
+    addShelf: 'Add to library', onShelf: 'In your library', adding: 'Adding…', added: 'Added to your library', goRead: 'Read', startRead: 'Read from episode 1', cancel: 'Cancel', retry: 'Retry',
     steps: ['Read contents', 'Find Chinese edition'], findingZh: 'Looking for the Chinese edition in your Chinese source…', failedNext: 'You can retry. If it keeps failing, use Test connection in Settings → Sources to see which route is down.',
     zhNoneFound: 'No Chinese edition of this work was found in your Chinese source. Pair one by hand, or read in Japanese only.', similarity: n => `${n}% match`, manual: 'Pair by hand', manualHelp: 'Find this book in your Chinese source, then paste its page link or number here.',
     recent: 'Recently read', episodes: n => `${n} episodes`, finished: 'Finished', ongoing: 'Ongoing', short: 'Short story',
@@ -1203,10 +1203,14 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
   /* 从当前位置（书本 / 文档：这一页第一块；瀑布流：第一块可见的）往后要翻的段，按话分组 */
   function wantedRows() {
     const keys = reading.parts.flatMap(part => blockKeys.get(part.index) || []);
-    const anchor = Math.max(0, Math.min(keys.length - 1, Number(book?.state().anchor) || 0));
+    const state = book?.state();
+    const anchor = Math.max(0, Math.min(keys.length - 1, Number(state?.anchor) || 0));
+    /* 从这一屏的第一块要起：前面的段还没译文时版面更密，记住的那一段可能在这一屏中间，它前面的段也在屏上（A2） */
+    const shown = state && state.view !== 'flow' ? Number(book.pageStarts()[state.cursor]) : NaN;
+    const from = Number.isFinite(shown) ? Math.max(0, Math.min(anchor, shown)) : anchor;
     const wanted = new Map();
     let count = 0;
-    for (let k = anchor; k < keys.length && count < AHEAD; k++) {
+    for (let k = from; k < keys.length && count < AHEAD; k++) {
       if (!keys[k]) continue;
       const [index, i] = keys[k].split(':').map(Number);
       const part = partAt(index), row = part?.result.align.rows[i];
