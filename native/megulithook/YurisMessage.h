@@ -121,12 +121,12 @@ static void LeaveBody(const char *why) {
   Msg::Log("ToMe_DRAWRUN engine=yuris body=off");
 }
 // One character of the message at its place on the canvas, for the record the host reads
-static void Report(std::uintptr_t node, const unsigned char *ch, bool utf8, long x, long y, long sx, long sy, bool last) {
+static void Report(std::uintptr_t node, const unsigned char *ch, bool utf8, long x, long y, long sx, long sy, long ink, bool last) {
   std::string text = utf8 ? std::string((const char *)ch, YurisMessageHide::Step(ch[0], utf8)) : YurisNamePlate::Utf8(std::string((const char *)ch, YurisMessageHide::Step(ch[0], utf8)), 932);
   if (text.empty() || text.size() > 4 || (unsigned char)text[0] < 0x20) text = " ";
   AcquireSRWLockExclusive(&BodyLock);
-  if (!BodyPage.Fits(node, sx, sy)) { Msg::Log("%s", BodyPage.Line(BodyTable).c_str()); BodyPage.Drop(); }
-  BodyPage.Add(node, sx, sy, x, y, text.c_str());
+  if (!BodyPage.Fits(node, sx, sy, ink)) { Msg::Log("%s", BodyPage.Line(BodyTable).c_str()); BodyPage.Drop(); }
+  BodyPage.Add(node, sx, sy, x, y, text.c_str(), ink);
   if (last) { Msg::Log("%s", BodyPage.Line(BodyTable).c_str()); BodyPage.Drop(); } // the run ends here: nothing waits for a next character
   ReleaseSRWLockExclusive(&BodyLock);
 }
@@ -143,13 +143,13 @@ static bool PlaceGlyph(const unsigned char *ch, bool utf8, const unsigned char *
   if (YurisBody::OnCanvas(BodyTable, x + pen.x, y + pen.y, pen.sx, pen.sy)) BodySeen = true; else BodyAway = true;
   size_t step = YurisMessageHide::Step(ch[0], utf8);
   if (DrawFrame && *DrawFrame) YurisRedraw::Add((const std::uint32_t *)(*DrawFrame - 36), (const std::uint32_t *)*DrawFrame, ch, step, blank, (std::uint32_t)pen.node, x + pen.x, y + pen.y, pen.sx, pen.sy);
-  if (hidden) Report(pen.node, ch, utf8, x + pen.x, y + pen.y, pen.sx, pen.sy, !ch[step]);
+  if (hidden) Report(pen.node, ch, utf8, x + pen.x, y + pen.y, pen.sx, pen.sy, pen.ink, !ch[step]);
   return true;
 }
 // The message went blank again while it stood there (YurisRedraw.h): its places are told from its first character
 static void Again(const std::vector<YurisRedraw::Call> &calls) {
   AcquireSRWLockExclusive(&BodyLock); BodyPage.Drop(); BodyPage.count = 0; ReleaseSRWLockExclusive(&BodyLock);
-  for (size_t i = 0; i < calls.size(); i++) { const auto &c = calls[i]; Report(c.node, c.text, Codepage == CP_UTF8, c.x, c.y, c.sx, c.sy, i + 1 == calls.size()); }
+  for (size_t i = 0; i < calls.size(); i++) { const auto &c = calls[i]; Report(c.node, c.text, Codepage == CP_UTF8, c.x, c.y, c.sx, c.sy, YurisBody::InkOf(c.edx), i + 1 == calls.size()); }
 }
 // what the message on screen is to look like now: the game's own characters while the hide is off, or MeguLit is on its way out
 static void Follow() {
