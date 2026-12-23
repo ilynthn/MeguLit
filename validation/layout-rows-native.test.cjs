@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* Calibrate, then hide: what the bridge sends for a line while the game still draws it (native/GameTextMask.cs Calibrate,
+   {type:"layoutRows"}), and that core/layout-calibrate.cjs puts every character where the game drew it from that message alone.
+   The bridge sources are compiled with a small driver (helpers/LayoutRowsReplay.cs): pictures drawn there, no window, no model.
+   Windows only. */
+const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const L = require('../core/layout-calibrate.cjs');
+const root = path.join(__dirname, '..');
+const windows = process.platform === 'win32';
+
+let cases;
+function replay(t) {
+  if (cases) return cases;
+  const work = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'layout-rows-'));
+  t.after(() => fs.rmSync(work, { recursive: true, force: true }));
+  const fw = path.join(process.env.SystemRoot, 'Microsoft.NET', 'Framework64', 'v4.0.30319'), meta = path.join(process.env.SystemRoot, 'System32', 'WinMetadata');
+  const files = JSON.parse(fs.readFileSync(path.join(root, 'native', 'native-builds.json'), 'utf8')).find(x => x.name === 'galwindowbridge').sources.filter(f => f.endsWith('.cs'));
+  const refs = ['System.dll', 'System.Core.dll', 'System.Drawing.dll', 'System.Windows.Forms.dll', 'System.Web.Extensions.dll',
+    ...['System.Runtime.dll', 'System.Runtime.WindowsRuntime.dll', 'System.Runtime.InteropServices.WindowsRuntime.dll'].map(f => path.join(fw, f)).filter(fs.existsSync),
+    ...fs.readdirSync(meta).filter(f => f.endsWith('.winmd')).map(f => path.join(meta, f))];
+  const exe = path.join(work, 'LayoutRowsReplay.exe');
+  const compiled = spawnSync(path.join(fw, 'csc.exe'), ['/nologo', '/optimize+', '/langversion:5', '/codepage:65001', '/platform:x64', '/main:LayoutRowsReplay', '/out:' + exe,
+    ...refs.map(f => '/reference:' + f), ...files.map(f => path.join(root, f)), path.join(__dirname, 'helpers', 'LayoutRowsReplay.cs')], { encoding: 'utf8', windowsHide: true, timeout: 240000, maxBuffer: 4 * 1024 * 1024 });
+  assert.equal(compiled.status, 0, compiled.stdout + compiled.stderr);
+  const ran = spawnSync(exe, [], { encoding: 'utf8', windowsHide: true, timeout: 120000, env: { ...process.env, MEGULIT_WORK: work, MEGULIT_ROOT: work, MEGULIT_NO_HOTKEYS: '1' } });
+  assert.equal(ran.status, 0, ran.stdout + ran.stderr);
+  cases = Object.fromEntries(ran.stdout.trim().split(/\r?\n/).filter(l => /^[A-Z]+ \{/.test(l)).map(l => { const i = l.indexOf(' '); return [l.slice(0, i), JSON.parse(l.slice(i + 1))]; }));
+  return cases;
+}
+function fitted(c) {
+  const r = L.calibrate({ text: c.text, advances: c.advances, rows: c.sent.rows, vertical: c.sent.vertical });
+  assert.equal(r.ok, true, `not calibrated: ${r.reason}`);
+  assert.deepEqual(r.cuts.slice(1), c.truth.breaks);
+  const off = r.cells.map((cell, i) => Math.abs(cell.x - c.truth.pens[i]));
+  assert.ok(Math.max(...off) <= 2, `largest offset ${Math.max(...off).toFixed(2)} px`);
+}
+
+test('a line the game draws is sent as its rows, and every character is found within 2 px', { skip: !windows, timeout: 400000 }, t => {
+  const c = replay(t).LINE;
+  assert.equal(c.sent.type, 'layoutRows'); assert.equal(c.sent.source, c.text); assert.deepEqual([c.sent.cw, c.sent.ch], [1280, 720]);
+  assert.equal(c.sent.rows.length, 2, JSON.stringify(c.sent));
+  assert.equal(JSON.stringify(c.sent).includes('png'), false, 'no picture leaves the bridge');
+  fitted(c);
+});
+
+test('on a page the line before stays on screen: only the new line\'s rows are sent', { skip: !windows, timeout: 400000 }, t => {
+  const c = replay(t).PAGE;
+  assert.equal(c.sent.rows.length, 1, JSON.stringify(c.sent));
+  fitted(c);
+});
+
+test('a picture without text says so, and nothing is calibrated from it', { skip: !windows, timeout: 400000 }, t => {
+  const c = replay(t).NONE;
+  assert.equal(c.sent.rows, null); assert.equal(c.sent.reason, 'no text');
+});

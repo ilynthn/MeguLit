@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Drawing.Text;
+using System.Reflection;
+using System.Web.Script.Serialization;
+
+// Compiled with the reader bridge (validation/layout-rows-native.test.cjs). The calibration read of GameTextMask (Calibrate) on
+// pictures of a game drawn here: no window, no model (the text detector is replaced by the rows the text was drawn at, a few
+// pixels off and larger, as a detector's boxes are). One line per check, "<CASE> {json}":
+//  LINE  a line of two rows in a dialogue box: what the host is sent once the picture stands still, with the cells it was drawn at
+//  PAGE  a page: the next line arrives under the first, which stays on screen; only the new line's rows are sent
+//  NONE  a picture without text
+static class LayoutRowsReplay {
+ const BindingFlags Flags=BindingFlags.NonPublic|BindingFlags.Instance|BindingFlags.Static|BindingFlags.Public;
+ const int W=1280,H=720,Em=28;
+ static readonly JavaScriptSerializer Json=new JavaScriptSerializer();
+ static List<Rectangle> boxes=new List<Rectangle>();
+ class Drawn{public string Text="";public List<double> Pens=new List<double>(),Cross=new List<double>(),Advances=new List<double>();public List<int> Breaks=new List<int>();}
+ static Bitmap Scene(bool page){
+  var picture=new Bitmap(W,H,PixelFormat.Format32bppArgb);
+  using(var g=Graphics.FromImage(picture)){
+   using(var scene=new LinearGradientBrush(new Rectangle(0,0,W,H),Color.FromArgb(70,110,160),Color.FromArgb(150,120,140),60f))g.FillRectangle(scene,0,0,W,H);
+   using(var b=new SolidBrush(Color.FromArgb(22,24,40)))g.FillRectangle(b,page?new Rectangle(60,40,1160,640):new Rectangle(90,500,1100,200));}
+  return picture;
+ }
+ static Drawn Draw(Bitmap picture,string[] lines,int x0,int y0,int pitch){
+  var d=new Drawn();
+  using(var g=Graphics.FromImage(picture))using(var font=new Font("MS Gothic",Em,FontStyle.Regular,GraphicsUnit.Pixel))using(var format=(StringFormat)StringFormat.GenericTypographic.Clone())
+  using(var ink=new SolidBrush(Color.FromArgb(250,250,246))){
+   g.TextRenderingHint=TextRenderingHint.AntiAlias;
+   for(int k=0;k<lines.Length;k++){int n=lines[k].Length;
+    for(int i=0;i<n;i++){int x=x0+i*Em,y=y0+k*pitch;g.DrawString(lines[k].Substring(i,1),font,ink,x,y,format);d.Pens.Add(x);d.Cross.Add(y+Em/2.0);d.Advances.Add(Em);}
+    d.Text+=lines[k];d.Breaks.Add(d.Text.Length);
+    boxes.Add(Rectangle.FromLTRB(x0-5,y0+k*pitch-3,x0+n*Em+6,y0+k*pitch+Em+4));}
+  }
+  return d;
+ }
+ static Dictionary<string,object> Read(GameTextMask mask,Bitmap picture,string source){
+  var rows=typeof(GameTextMask).GetMethod("LayoutRows",Flags);int chars=0;foreach(char c in source)if(!Char.IsWhiteSpace(c))chars++;
+  /* the read comes again until the picture has stood still (TextErase.Settle) */
+  for(int i=0;i<4;i++){var answer=rows.Invoke(mask,new object[]{picture,source,chars,0});if(answer!=null)return Json.Deserialize<Dictionary<string,object>>(Json.Serialize(answer));}
+  return null;
+ }
+ static void Print(string name,Dictionary<string,object> sent,Drawn d){
+  Console.WriteLine(name+" "+Json.Serialize(new{sent=sent,text=d==null?"":d.Text,advances=d==null?null:d.Advances,truth=d==null?null:new{pens=d.Pens,cross=d.Cross,breaks=d.Breaks}}));
+ }
+ [STAThread] static int Main(string[] args){
+  Console.OutputEncoding=new System.Text.UTF8Encoding(false);
+  try{
+   GameTextMask.Locator=delegate(Bitmap shot){return new List<Rectangle>(boxes);};
+   string[] one={"「昨日の夜、駅前の本屋で偶然先生に会ったんだけ","ど、なんだか様子がおかしくて声をかけたんだ」"};
+   {var mask=new GameTextMask(o=>{});boxes.Clear();using(var picture=Scene(false)){var d=Draw(picture,one,170,545,44);Print("LINE",Read(mask,picture,d.Text),d);}}
+   {var mask=new GameTextMask(o=>{});boxes.Clear();
+    using(var picture=Scene(true)){
+     var first=Draw(picture,new[]{"　その日は朝から雨が降っていて、窓の外はずっと灰色","だった。傘を持たずに家を出たことを少し後悔した。"},120,90,44);Read(mask,picture,first.Text);
+     var next=Draw(picture,new[]{"　駅までの道を歩きながら、昨日のことを思い出していた"},120,90+3*44,44);Print("PAGE",Read(mask,picture,next.Text),next);}}
+   {var mask=new GameTextMask(o=>{});boxes.Clear();using(var picture=Scene(false))Print("NONE",Read(mask,picture,"「昨日の夜、駅前の本屋で偶然先生に会った」"),null);}
+   return 0;
+  }catch(Exception e){Console.WriteLine("ERROR "+e);return 2;}
+ }
+}
