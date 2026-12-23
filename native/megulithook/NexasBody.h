@@ -6,7 +6,7 @@
 //   - hidden = the object draws itself with its place moved off the picture, for that one call; nothing in the game is changed, and
 //     without this hook (MeguLit gone, the bridge gone) the next frame shows the text again;
 //   - a text with something the reader cannot draw (a picture of the game's own) stays the game's as a whole;
-//   - the engine updates the object each frame, drawn or not: a text updated and not drawn is not on the screen any more.
+//   - the engine updates the object each frame, drawn or not: a text updated for some frames and not drawn is not on the screen any more.
 #pragma once
 #include <windows.h>
 #include <cstdint>
@@ -16,7 +16,7 @@
 #include "EngineBodyControl.h"
 #include "EngineBodyRows.h"
 namespace NexasBody {
-struct Text { std::uintptr_t self; unsigned serial; bool whole, said, gone; int missed, dx, dy; std::vector<EngineBody::Glyph> all; EngineBody::Page page; };
+struct Text { std::uintptr_t self; unsigned serial; bool whole, said, gone; int missed, dx, dy; LONGLONG updated; std::vector<EngineBody::Glyph> all; EngineBody::Page page; };
 static NexasBodySig::Hit Sig; static bool Found = false, Watching = false;
 static volatile LONG Hide = 0, Fresh = 0;
 static std::vector<Text> Texts; static unsigned Serial = 0; // the game's own thread only
@@ -64,6 +64,7 @@ static bool Shows(std::uintptr_t self, bool *body, bool *current) {
   __try {
     *body = (At<unsigned>(self, 0x154) & 0x200003) != 0; *current = *(const std::uintptr_t *)Sig.current == self;
     if (At<unsigned char>(self, 0x1fd) || At<unsigned char>(self, 0x206) || !At<std::uintptr_t>(self, 4)) return false;
+    if (At<std::uintptr_t>(self, 0x9c) == Sig.typing) return true; // each character has its own fade then
     const int from = At<int>(self, 0x118), to = At<int>(self, 0x11c), at = At<int>(self, 0x110), of = At<int>(self, 0x10c);
     return !of || from + (int)((double)(to - from) * at / of) > 0;
   } __except (EXCEPTION_EXECUTE_HANDLER) { *body = *current = false; return false; }
@@ -121,8 +122,9 @@ static bool Draw(std::uintptr_t self, std::uintptr_t graphics, int dx, int dy, s
   }
   return true;
 }
-static void Update(std::uintptr_t self) {
-  for (Text &t : Texts) if (t.self == self) { if (++t.missed > 3 && t.said) Leave(); return; }
+// a game that is late updates several times in a row before it draws: that is one frame
+static void Update(std::uintptr_t self, LONGLONG now, LONGLONG second) {
+  for (Text &t : Texts) if (t.self == self) { const bool frame = now - t.updated > second / 200; t.updated = now; if (frame && ++t.missed > 5 && t.said) Leave(); return; }
 }
 static void End(std::uintptr_t self) {
   for (size_t i = 0; i < Texts.size(); i++) if (Texts[i].self == self) { if (Texts[i].said) Leave(); Texts.erase(Texts.begin() + i); return; }
@@ -147,7 +149,7 @@ static bool Attach(std::uintptr_t base) {
     if (!line.empty()) buffer->from(line);
   };
   HookParam update; update.address = Sig.update; update.type = CODEC_UTF8 | USING_STRING | NO_CONTEXT;
-  update.text_fun = [](hook_context *context, HookParam *, TextBuffer *, uintptr_t *) { Update(context->ecx); };
+  update.text_fun = [](hook_context *context, HookParam *, TextBuffer *, uintptr_t *) { LARGE_INTEGER now, second; QueryPerformanceCounter(&now); QueryPerformanceFrequency(&second); Update(context->ecx, now.QuadPart, second.QuadPart); };
   HookParam end; end.address = Sig.end; end.type = CODEC_UTF8 | USING_STRING | NO_CONTEXT;
   end.text_fun = [](hook_context *context, HookParam *, TextBuffer *, uintptr_t *) { End(context->ecx); };
   if (!NewHook(end, "NexasBodyEnd") || !NewHook(update, "NexasBodyUpdate") || !NewHook(draw, "NexasBody")) return false;
