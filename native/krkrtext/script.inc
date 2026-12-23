@@ -680,6 +680,8 @@ LR"MGLT((function(){
    } incontextof st;
    /* ---- roles: [link] text ---- */
    st.linkCh=function(rec,L,id,ch,cx,cy,size,sw,sh){
+    /* KAG3: inLink is 0 inside every link, numLinks counts the ones before it */
+    if(this.cfg.lineNoWait && id===0 && typeof L.numLinks!='undefined') id=+L.numLinks;
     if(rec.lk===void || rec.lk===null) rec.lk=%[];
     var o=rec.lk[id],first=o===void;if(first) {o=%['rs'=>'','cn'=>0,'t'=>'','x0'=>cx,'y0'=>cy,'x1'=>cx,'y1'=>cy,'ly'=>cy];rec.lk[id]=o;}
     rec.lkDirty=1;rec.lkQuiet=0;rec.lkSw=sw;rec.lkSh=sh;
@@ -688,18 +690,18 @@ LR"MGLT((function(){
     if(o.cn>0 && cy!=o.ly) o.t+="\n";o.ly=cy;o.t+=ch;
     o.rs+=(o.cn>0?';':'')+int(cx)+','+int(cy)+','+int(cw)+','+int(size);o.cn++;
     if(cx<o.x0) o.x0=cx;if(cy<o.y0) o.y0=cy;if(cx+cw>o.x1) o.x1=cx+cw;if(cy+size>o.y1) o.y1=cy+size;
-    /* #linenowait alone: only the row's place is asked for, and its first character has it */
-    if(first && !this.cfg.roles) this.sendLinks(rec);
+    /* #linenowait alone: the row's place is asked for at once, and its first character has it (id ends in '.': the text is not whole) */
+    if(first && !this.cfg.roles) this.sendLinks(rec,id);
    } incontextof st;
    st.layerIx=function(rec){for(var i=0;i<this.recs.count;i++) if(this.recs[i]===rec) return i;return 0;} incontextof st;
    /* one snapshot = every link of the layer under one line number; the reader replaces its older snapshot with it */
-   st.sendLinks=function(rec){
+   st.sendLinks=function(rec,begun){
     rec.lkDirty=0;if(rec.lk===void || rec.lk===null) return;
     var ix=this.layerIx(rec),line=++this.uiLine,ks=[],kl=-1;ks.assign(rec.lk);
     try {if(typeof rec.target.keyLink=='Integer') kl=+rec.target.keyLink;} catch(e) {}
     for(var i=0;i+1<ks.count;i+=2) {
      var id=ks[i],o=ks[i+1];if(o.cn==0) continue;
-     this.report('ToMe_CHARS engine=krkr line='+line+' hidden=0 sw='+int(rec.lkSw)+' sh='+int(rec.lkSh)+' vx=0 vy=0 vw=0 vh=0 n='+o.cn+' rects='+o.rs+' role=choice id=L'+ix+':'+id+' box='+int(o.x0)+','+int(o.y0)+','+int(o.x1-o.x0)+','+int(o.y1-o.y0)+(kl>=0?' sel='+(kl==+id?1:0):'')+' text='+o.t);
+     this.report('ToMe_CHARS engine=krkr line='+line+' hidden=0 sw='+int(rec.lkSw)+' sh='+int(rec.lkSh)+' vx=0 vy=0 vw=0 vh=0 n='+o.cn+' rects='+o.rs+' role=choice id=L'+ix+':'+id+(begun!==void && ''+begun==''+id?'.':'')+' box='+int(o.x0)+','+int(o.y0)+','+int(o.x1-o.x0)+','+int(o.y1-o.y0)+(kl>=0?' sel='+(kl==+id?1:0):'')+' text='+o.t);
     }
    } incontextof st;
    /* the layer was cleared: its links are gone (an empty snapshot) */
