@@ -27,7 +27,7 @@ jobs:
           for ($i = 1; $i -le 10; $i++) {
             $env:FLAKE_TRACE = "$env:RUNNER_TEMP\trace-$i.txt"
             $sw = [Diagnostics.Stopwatch]::StartNew()
-            node --require ./tools/ci-flake/trace.cjs --test --test-isolation=none validation/site-browser.test.cjs > "$env:RUNNER_TEMP\out-$i.txt" 2>&1
+            node --require ./tools/ci-flake/trace.cjs validation/site-browser.test.cjs > "$env:RUNNER_TEMP\out-$i.txt" 2>&1
             $code = $LASTEXITCODE; Write-Host "run $i exit $code $($sw.ElapsedMilliseconds) ms"
             $slow = @(Select-String -Path $env:FLAKE_TRACE -Pattern 'downloadWillBegin|downloadProgress|^\S+ \S+ dir').Line
             $slow | ForEach-Object { Write-Host "   $_" }
