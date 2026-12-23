@@ -873,8 +873,12 @@
      place. What does not fit before the client's left edge stays in place: the columns that fit are shown, the left edge fades, the
      wheel brings the rest. With 译文自动缩小 on the size goes down first, as for rows. A page that has reached the game's left edge
      leaves no room there: the translation then stands right of the page's first column. */
+  /* the wheel turns a vertical translation's columns (they run leftwards; a wheel only scrolls up and down by itself); listened for only
+     on a row that stands in columns */
+  function turnColumns(e) { const row = e.currentTarget; if (!row.hasAttribute('data-vscroll')) return; row.scrollLeft -= e.deltaY; e.preventDefault(); }
   function clearVerticalRow(row, vertical) {
     row.classList.toggle('megulit-vertical-row', vertical);
+    if (vertical) row.addEventListener('wheel', turnColumns, { passive: false }); else row.removeEventListener('wheel', turnColumns);
     for (const p of ['left', 'right', 'top', 'width', 'height', 'max-width', 'max-height', 'translate', 'font-size', 'line-height']) row.style.removeProperty(p);
     row.removeAttribute('data-vscroll'); row.removeAttribute('data-scroll');
     for (const o of row.querySelectorAll('*')) { o.style.removeProperty('font-size'); o.style.removeProperty('line-height'); }
@@ -905,8 +909,6 @@
     if (!win) set(row, 'right', Math.max(0, innerWidth - edge) + 'px');
     place(); place();
   }
-  /* the wheel turns a vertical translation's columns (they run leftwards; a wheel only scrolls up and down by itself) */
-  addEventListener('wheel', e => { const row = e.target?.closest?.('.megulit-vertical-row[data-vscroll]'); if (!row) return; row.scrollLeft -= e.deltaY; e.preventDefault(); }, { passive: false });
   function pageMap() {
     const map = mapper(page.client), prefs = b.galPreferences?.() || {};
     if (!anchorMode || !(Number(prefs.anchorDX) || Number(prefs.anchorDY))) return map;
@@ -932,6 +934,16 @@
     }
     return bottom;
   };
+  /* page.oldLineRuby: a line that left the reader before its readings came (the game's next paragraph follows at once) has none on its
+     kept copy. They are asked for once, for the copy on the page; the next pass keeps it with them */
+  function readOldLine(id, src, node) {
+    if (src.__megulitRuby || !b.prepareRuby || !b.galPreferences?.()?.furigana || !profileOn('page.oldLineRuby')) return;
+    src.__megulitRuby = 'asked';
+    b.prepareRuby(node, { past: true }).catch(() => false).then(done => {
+      if (clones.get(id) !== src || src.__megulitShown !== node) return;
+      src.__megulitRuby = done ? 'read' : ''; if (done) schedule();
+    });
+  }
   function applyPage() {
     const body = document.body, win = target(), sentence = win?.querySelector('.sentence-text:not(.megulit-old-line)');
     /* E610 (DDLC Plus live: the layer never armed for a Unity write-back stream, said awake=0, and the reader was hidden for good) only an armed layer's "no page" hides the reader */const asleep = on && page.armed === true && page.awake === false, live = on && page.awake && page.armed && page.lines.length > 0;
@@ -1058,7 +1070,9 @@
          (a new sentence's ruby pass clears every base in the window) took its ruby away */
       const bases = src.querySelectorAll('.megulit-ruby-base').length;
       let node = src.__megulitShown;
-      if (!node || node.parentElement !== win || node.querySelectorAll('.megulit-ruby-base').length !== bases) {
+      /* this copy has just got its readings (below): it is what is kept from here on */
+      const read = src.__megulitRuby === 'read' && node?.parentElement === win;
+      if (!read && (!node || node.parentElement !== win || node.querySelectorAll('.megulit-ruby-base').length !== bases)) {
         node?.remove(); node = src.cloneNode(true); node.__megulitText = src.__megulitText; node.__megulitAt = src.__megulitAt; src.__megulitShown = node;
         node.classList.add('megulit-old-line'); node.removeAttribute('data-sequence'); for (const t of node.querySelectorAll('.megulit-typewriter-pending')) t.classList.remove('megulit-typewriter-pending'); for (const t of node.querySelectorAll('.megulit-page-lines,.megulit-inline-wait')) t.remove();
         win.append(node);
@@ -1066,6 +1080,8 @@
       keep.add(node);
       const start = node.__megulitAt, end = start + [...node.__megulitText].length;
       layout(node, l.rects.slice(start, end).map(map), geom, undefined, l.nativeCells?.slice(start, end), l.vertical === true);
+      if (read) { const kept = node.cloneNode(true); kept.__megulitText = src.__megulitText; kept.__megulitAt = src.__megulitAt; kept.__megulitShown = node; kept.__megulitRuby = 'kept'; clones.set(l.id, kept); }
+      else if (!bases) readOldLine(l.id, src, node);
       rest(l, node.__megulitAt, [...node.__megulitText].length);
     }
     dropOld(win, keep);

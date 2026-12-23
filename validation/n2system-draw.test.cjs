@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 2026-12-23 Nitroplus N2System (装甲悪鬼村正（装甲恶鬼村正）, CHAOS;HEAD): a game no seed knows showed its vertical page through the
+/* 2026-12-23 Nitroplus N2System (装甲悪鬼村正（装甲恶鬼村正）): a game no seed knows showed its vertical page through the
    generic text hooks, one glyph call at a time, with no place for any character. Now the engine's own text blocks are read
    (native/megulithook/N2Text.h): the block's sprite quad and each paragraph's cells in the block's image, put on the screen here
    (core/n2system-draw.cjs). This test replays the observer's records without the game and pins:
@@ -8,7 +8,11 @@
    - the control file tokens, and the hide following the reader's hiding;
    - a vertical page: columns right to left, one box a character, punctuation, the two-in-one cell, ruby, the page cleared;
    - a horizontal block through the same arithmetic;
-   - a block the engine does not log (a choice's option): no sentence, never hidden, its translation beside it;
+   - a block without a click wait (a choice's option, a caption of the save screen): no sentence, never hidden; the option gets its
+     translation beside it. A block that waits for the click is dialogue, logged by the engine or not;
+   - whether dialogue is on the screen at all, said to the reader (the backlog, a menu, the text window erased by the player), and
+     what the picture looks like not asked then;
+   - where the game's text is left out of the picture: only where MeguLit draws in its place, and not while the player skips;
    - a block the script stopped (the backlog or a menu in front of it): off the page until it goes on;
    - a game whose automatic calibration was made before the observer: the same places, one hide;
    - who supplies the sentence: the observer once it is on, the generic hooks before that and in a build it does not know. */
@@ -20,13 +24,13 @@ const sjis=s=>[...s].map(c=>{
  return pair?'00'+pair:'0000'+c.charCodeAt(0).toString(16).padStart(2,'0');
 }).join('');
 /* a block of w x h image pixels turned a quarter (the engine's Rotate 90) with its origin at (x,y): image (u,v) -> screen (x-v, y+u) */
-const quarter=(id,x,y,w,h,a=1,{log=1,run=1}={})=>`xf id=${id} v=1 a=${a} log=${log} run=${run} img=${w}x${h} pos=${x},${y} scr=1024x576 q=${[x,y,x,y+w,x-h,y+w,x-h,y].join(',')}`;
-const flat=(id,x,y,w,h)=>`xf id=${id} v=0 a=1 log=1 run=1 img=${w}x${h} pos=${x},${y} scr=1280x720 q=${[x,y,x+w,y,x+w,y+h,x,y+h].join(',')}`;
+const quarter=(id,x,y,w,h,a=1,{log=1,run=1,talk=log}={})=>`xf id=${id} v=1 a=${a} log=${log} talk=${talk} run=${run} img=${w}x${h} pos=${x},${y} scr=1024x576 q=${[x,y,x,y+w,x-h,y+w,x-h,y].join(',')}`;
+const flat=(id,x,y,w,h)=>`xf id=${id} v=0 a=1 log=1 talk=1 run=1 img=${w}x${h} pos=${x},${y} scr=1280x720 q=${[x,y,x+w,y,x+w,y+h,x,y+h].join(',')}`;
 const cells=(n,x0,y,pitch=20,size=20)=>Array.from({length:n},(_,i)=>[x0+i*pitch,y,pitch,size].join(',')).join(';');
 function hook(profile={draw:{n2systemText:true}}){
- const out={chars:[],sources:[],syncs:0};
+ const out={chars:[],sources:[],syncs:0,windows:[]};
  const h={profile,gamePid:()=>7,charRects:l=>out.chars.push(TP.parseChars(l)),emitSource:(text,origin,engine,line)=>out.sources.push({text,origin,engine,line}),
-  drawSync(){out.syncs++;},reapplyConfig(){},trace(){}};
+  drawSync(){out.syncs++;},reapplyConfig(){},trace(){},emit:m=>out.windows.push([m.type,m.engine,m.visible,m.settled])};
  return {h,out,feed:(...lines)=>{for(const l of lines)D.receive(h,P+l);}};
 }
 function folder(t,...names){
@@ -61,9 +65,10 @@ test('控制文件：打开时写 n2systemText=1，阅读层在隐藏时再加 n
  const draw=new ED.EngineDraw({profile,transport});
  assert.equal(draw.active,true);
  assert.match(writes.at(-1),/^#cfg[^\n]* n2systemText=1(?! n2systemHide)/);
- draw.setHiding(true);assert.match(writes.at(-1),/^#cfg[^\n]* n2systemText=1 n2systemHide=1/);
+ draw.setHiding(true);assert.doesNotMatch(writes.at(-1),/n2systemHide/,'MeguLit draws elsewhere: the game keeps its text');
+ draw.setHiding(true,false,true);assert.match(writes.at(-1),/^#cfg[^\n]* n2systemText=1 n2systemHide=1/);
  draw.setHiding(false);assert.doesNotMatch(writes.at(-1),/n2systemHide/);
- const other=[];new ED.EngineDraw({profile:Profiles.profileFor({engine:'Nitroplus (NPA)',exe:'Game.exe'}),transport:{write(cfg,e){other.push(ED.krkrControlText(cfg,e));},stop(){}},hiding:true});
+ const other=[];new ED.EngineDraw({profile:Profiles.profileFor({engine:'Nitroplus (NPA)',exe:'Game.exe'}),transport:{write(cfg,e){other.push(ED.krkrControlText(cfg,e));},stop(){}},hiding:true,textPlaced:true});
  assert.doesNotMatch(other.join('\n'),/n2system/);
 });
 
@@ -275,4 +280,77 @@ test('竖排页的归并：往左接的新段留在同一页并带竖排标记�
  /* a line the game cleared leaves the page */
  p.hook({type:'hookCharRects',engine:'n2system',line:4,hidden:false,text:'',sw:1024,sh:576,rects:[]});
  assert.deepEqual(page().lines,[]);
+});
+
+test('不写进回想的正文照样是台词：有点击等待就读、就藏；没有点击等待的存档界面文字不碰',()=>{
+ const {out,feed}=hook();
+ feed(quarter(1,575,55,550,150,1,{log:0,talk:1}),`par id=1 line=1 at=0 n=2 hid=1 cells=${cells(2,0,0)} raw=${sjis('自分')}`,'end id=1 line=1');
+ assert.deepEqual(out.sources.map(s=>s.text),['自分']);assert.equal(out.chars.at(-1).hidden,true);assert.equal(out.chars.at(-1).role,undefined);
+ out.chars.length=0;
+ feed(quarter(2,300,55,40,20,1,{log:1,talk:0}),`par id=2 line=2 at=0 n=2 hid=0 cells=${cells(2,0,0)} raw=${sjis('善悪')}`,'end id=2 line=2','gone id=2');
+ assert.equal(out.sources.length,1);assert.deepEqual(out.chars,[],'a caption of the save screen is neither a sentence nor an option');
+});
+
+test('一屏几百个界面文字块：正文那一块还在，换页时照样撤下',()=>{
+ const {h,out,feed}=hook();
+ feed(...PAGE);
+ for(let i=0;i<600;i++)feed(quarter(100+i,300,55,40,20,1,{log:1,talk:0}));
+ out.chars.length=0;feed('clear id=1');
+ assert.deepEqual(out.chars.map(c=>[c.line,c.text]),[[1,''],[2,'']]);assert.equal(h.n2system.shown,0);
+});
+
+test('画面上有没有台词由引擎说：回想、菜单、空格擦掉对话框时阅读层离开，回来时跟着回来，不看画面猜',t=>{
+ t.mock.timers.enable({apis:['setTimeout','Date']});
+ const {Immersion}=require('../core/immersion.cjs'),{GalNative}=require('../core/gal-native.cjs');
+ const {h,out,feed}=hook(),shown=[],im=new Immersion(m=>shown.push(m.dialogVisible),()=>Date.now());
+ im.configure({immersion:true,dialogDetection:'marker'});im.contextActive=true;
+ const emit=h.emit,source=h.emitSource;
+ h.emit=m=>{emit(m);im.engine(m.visible,m.engine,m.settled);};
+ h.emitSource=(...a)=>{source(...a);im.source(a[0],a[2],a[1]);};
+ const run=ms=>{for(let i=0;i<ms;i+=50){t.mock.timers.tick(50);im.tick();}};
+ feed(...PAGE);run(100);assert.equal(im.visible,true);
+ /* the next page comes within the wait: the reader stays */
+ feed('clear id=1');run(200);feed(`par id=1 line=3 at=0 n=2 hid=1 cells=${cells(2,0,0)} raw=${sjis('自分')}`,'end id=1 line=3');run(600);
+ assert.equal(im.visible,true);assert.ok(!shown.includes(false),'it never left between two pages');
+ for(const away of [{run:0},{a:0}]){
+  feed(quarter(1,575,55,550,150,away.a??1,{run:away.run??1}));run(400);assert.equal(im.visible,false,JSON.stringify(away));
+  /* 2026-12-23: the picture had changed by 90 % behind the menu; that hide outlived the menu and nothing was left of the line */
+  const gal=Object.assign(Object.create(GalNative.prototype),{hooks:{windowKnown:typeof h.n2system.said==='boolean'}});
+  assert.equal(gal.staleScene({type:'dialogScene',visible:false,reason:'scene changed 90%'}),true);
+  feed(quarter(1,575,55,550,150));run(300);assert.equal(im.visible,true,'back with the text');
+ }
+ assert.deepEqual([...new Set(out.windows.map(w=>w.slice(0,2).join()+','+w[3]))],['hookDialog,n2system,true']);
+ /* any other engine: the picture is asked as before */
+ const other=Object.assign(Object.create(GalNative.prototype),{hooks:{windowKnown:false}});
+ assert.equal(other.staleScene({type:'dialogScene',visible:false}),false);
+ /* the game is let go while the reader is away: nothing keeps it away */
+ feed(quarter(1,575,55,550,150,0));run(400);assert.equal(im.visible,false);
+ D.end(h);run(200);assert.equal(im.visible,true);assert.equal(h.n2system,null);
+});
+
+test('原文只在 MeguLit 原位画字时藏：阅读窗口、悬浮框不藏，按住快进时还给游戏，松开再藏',t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const {HookNative}=require('../core/hook-native.cjs');
+ const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'n2-hide-'));t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
+ const n2=folder(t,'nss.npa','Game.exe'),h=new HookNative(tmp,()=>{});clearInterval(h.timer);
+ Object.assign(h,{pid:42,started:'1',drawPid:42,target:{pid:42,hwnd:'7',name:'Game',started:'1'},process:{stdin:{}},send(){},trace(){},start(){}});h.gamePid=()=>42;
+ h.profile=Profiles.profileFor({engine:'Nitroplus (NPA)',exe:path.join(n2,'Game.exe'),folder:n2});
+ h.n2system={pid:42,on:true,blocks:new Map(),shown:1,said:true,skipping:false};
+ let line='';h.engineDraw=new ED.EngineDraw({profile:h.profile,transport:{write(c,e){line=ED.krkrControlText(c,e);},stop(){}}});h.engineDraw.pid=42;
+ let placed=true;h.ownTextFn=()=>placed;
+ const hides=(prefs={},state={})=>{h.configure({hookAutoStart:true,hookHide:true,bindEnabled:true,...prefs},{bound:true,gameProcessId:42,gameHwnd:'7',processName:'Game',gameStarted:'1',...state});return / n2systemText=1 n2systemHide=1/.test(line);};
+ for(const hookProfile of ['read','embed']){
+  assert.equal(hides({hookProfile}),true,hookProfile);
+  assert.equal(hides({hookProfile,coverFrame:true}),false,hookProfile+' with the frame over the text');
+  placed=false;assert.equal(hides({hookProfile}),false,hookProfile+' in the reader window');placed=true;
+  assert.equal(hides({hookProfile,hookHide:false}),false,'隐藏游戏原文 off');
+  assert.equal(hides({hookProfile},{coverEnabled:false}),false,'Alt+H');
+  assert.equal(hides({hookProfile}),true);
+  /* a tap of the skip key changes nothing; held, the game draws its own text until the key is let go */
+  h.skipHeld(true);t.mock.timers.tick(50);h.skipHeld(false);t.mock.timers.tick(400);assert.match(line,/n2systemHide=1/);
+  h.skipHeld(true);t.mock.timers.tick(150);assert.doesNotMatch(line,/n2systemHide/);
+  assert.equal(hides({hookProfile}),false,'a settings pass meanwhile does not hide it');
+  h.skipHeld(false);assert.match(line,/n2systemHide=1/);
+ }
+ h.engineDraw.stop();
 });

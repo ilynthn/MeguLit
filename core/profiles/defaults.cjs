@@ -216,6 +216,9 @@ module.exports={
      full it takes the strip down to the dialogue box's bottom before it shrinks. false = the kernel: only the line's own rows count,
      the translation stays inside the band above the game's buttons */
   engineRowsFit:false,
+  /* 2026-12-23 (装甲悪鬼村正: two paragraphs come within one step) a line of the page that stopped being the reader's own before its readings
+     were there gets them on its place. false = the kernel: it stays as it was when it was left */
+  oldLineRuby:false,
   /* 2026-12-22 (TRUE REMEMBRANCE: Alt+H off, a line, Alt+H on left the reader blank) a page that is not up leaves the line to what the
      engine reported for it (web/reader/modules/text-place.js gameDrawn), and a page with places of its own ends the line model's
      "broken copy" verdict. false = the kernel: a page that is not up keeps the last verdict, the broken-copy verdict stays */

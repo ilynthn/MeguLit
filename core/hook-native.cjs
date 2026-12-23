@@ -129,6 +129,7 @@ class HookNative{
  skipHeld(v){const held=v===true;if(held===this.skipKey)return;if(held&&this.pageQueue?.rest.length){const q=this.pageQueue;this.pageQueue=null;this.source({...q.base,text:q.rest[q.rest.length-1]},q.name);}this.skipKey=held;
   const burst=this.skipBurst;
   if(burst){if(held){clearTimeout(burst.settle);burst.settle=null;}else if(burst.held||this.state.hookSourcePreview)this.settleSkipBurst(burst);}
+  if(this.n2systemOwnsText)require('./n2system-draw.cjs').skip(this,held);
   if(this.process)this.send({type:'skipHeld',held});}
  /* 2026-11-12 (user, ファタモルガーナの館: "这死馆也没有上一句渐暗"): the script guess (flowGame: many multi-sentence pages) is
     overruled by the engine itself: once its page DLL reports lines (with their real places, box or full page), the game is not laid out as a flow page */
@@ -355,7 +356,7 @@ class HookNative{
   const allowEmbed=preferences.hookProfile!=='read'&&!this.preflight&&coverOn;
   /* 2026-12-19 (owner, 沙耶の唄 with 文字显示 = 阅读窗口: no reader line): an engine-table hide that needs no dialogue stream leaves the line
      to the reader, in the game picture or in the reader window alike; it follows 隐藏游戏原文 and Alt+H, not the 文字显示 choice */
-  const engineTableBody=coverOn&&!showOriginal&&(this.profile?.draw?.engineTable?.engine==='nitroplus'&&Profiles.get(this.profile,'draw.sourceHide',0)>0||this.n2systemOwnsText);
+  const engineTableBody=coverOn&&!showOriginal&&(this.profile?.draw?.engineTable?.engine==='nitroplus'&&Profiles.get(this.profile,'draw.sourceHide',0)>0||this.n2systemOwnsText&&this.n2systemPlaced);
   let enabled=state.bound===true&&(rendererOwnsText||allowEmbed||engineTableBody&&preferences.hookHide===true&&preferences.hookAutoStart===true&&!this.streamProbe);/* 2026-11-16 (QQ group, Fate/stay night with a Traditional Chinese patch: neither the game's text nor MeguLit's): the selected stream carries no Japanese the reader can draw, so hiding the game's own line leaves nothing on screen. Every engine: the game keeps its text until a Japanese line comes again (japaneseGuard). */if(this.noJapaneseSource===true&&this.noJapanesePid===pid)enabled=false;const route=this.renderRoute(preferences,enabled);if(this.process&&(enabled!==this.enabled||route!==this.route)){
    // Every engine toggles hiding in place (E215): the bridge only flips its replacement switch. Detaching and
    // re-injecting the same game process on each mode change (calibration, preflight) made the overlay flicker and
@@ -374,7 +375,7 @@ class HookNative{
   this.nscripterBodyOnly=nscripter&&(preferences.textRenderer==='overlay'||pendingBody);
   const rendererReady=!needsRenderer||(rendererOwnsText||this.nscripterBodyOnly)&&!this.preflight;
   this.hidingWanted=HookNative.nscripterHiding({enabled,hookHide:preferences.hookHide,hookProfile:preferences.hookProfile,showOriginal,rendererReady,pendingBody});
-  this.engineDraw?.setHiding?.(this.hidingWanted,this.nscripterBodyOnly);
+  this.syncEngineHide();
   if(this.process&&this.profile?.engine==='spikechunsoft')require('./spike-draw.cjs').sync(this);
   require('./yuzu-placement.cjs').sync(this);if(!this.process&&this.now()>=this.retryAt)this.start(this.target);this.syncMarker();this.syncGlyphMode();this.syncSourceHide();this.syncLayerRoles();}
  renderRoute(p,enabled){
@@ -2493,6 +2494,13 @@ class HookNative{
  /* draw.n2systemText (N2System, core/n2system-draw.cjs): once the observer in this game process says it found the engine's text blocks, the
     sentence, its characters' places and the hide are the engine's own; until then, and in a build it does not know, the game runs as before */
  get n2systemOwnsText(){const s=this.n2system;return !!s&&s.on===true&&s.pid===this.gamePid()&&Profiles.get(this.profile,'draw.n2systemText',false)===true;}
+ /* its text is left out of the game's picture only where MeguLit draws the line in the text's own place: the reader window and 悬浮框 read along
+    with the game's text, and so does the game's own fast-forward, which the reader stays out of */
+ get n2systemPlaced(){return this.ownTextFn?.()===true&&this.preferences?.coverFrame!==true;}
+ get n2systemHide(){return this.n2systemPlaced&&this.n2system?.skipping!==true;}
+ syncEngineHide(){this.engineDraw?.setHiding?.(this.hidingWanted,this.nscripterBodyOnly,this.n2systemHide);}
+ /* the engine itself says when its dialogue is on the screen (hookDialog), so the picture is not asked (core/gal-native.cjs dialogScene) */
+ get windowKnown(){return this.n2systemOwnsText&&typeof this.n2system.said==='boolean';}
  get engineOwnsText(){return this.nitroplusOwnsText||this.n2systemOwnsText;}
  get nitroplusOwnsText(){return this.profile?.draw?.engineTable?.engine==='nitroplus'&&(this.sourceHideWanted()&1)!==0;}
  sourceHideWanted(p=this.profile){let mask=Profiles.get(p,'draw.sourceHide',0);if(!(mask>0))return 0;
@@ -2545,7 +2553,7 @@ class HookNative{
  /* 2026-12-08 (owner) 设置 → 读取与显示「名字牌也换成 MeguLit 的字」: the one switch for every engine's name plate hide (core/name-plate.cjs).
     An engine path that reads a name key outside engineDrawProfile() asks this first */
  namePlateHideWanted(){return require('./name-plate.cjs').wanted(this.preferences);}
- ensureEngineDraw(pid){const ED=require('./engine-draw.cjs'),profile=this.hookDrawProfile();if(!this.engineDraw||this.engineDraw.pid!==pid){this.engineDraw?.stop();this.engineDraw=new ED.EngineDraw({profile,transport:new ED.KrkrTransport(pid),hiding:this.hidingWanted===true,nscripterBodyOnly:this.nscripterBodyOnly});this.engineDraw.pid=pid;}else this.engineDraw.setProfile(profile);return this.engineDraw;}
+ ensureEngineDraw(pid){const ED=require('./engine-draw.cjs'),profile=this.hookDrawProfile();if(!this.engineDraw||this.engineDraw.pid!==pid){this.engineDraw?.stop();this.engineDraw=new ED.EngineDraw({profile,transport:new ED.KrkrTransport(pid),hiding:this.hidingWanted===true,nscripterBodyOnly:this.nscripterBodyOnly,textPlaced:this.n2systemHide});this.engineDraw.pid=pid;}else this.engineDraw.setProfile(profile);return this.engineDraw;}
  /* KiriKiri and Ren'Py read the same control file (%TEMP%\MeguLit\draw\<pid>.txt): a profile that turns draw.* on reaches a process
     bound before the profile came with its next line */
  engineDrawLine(rec){if(rec.engine!=='krkr'&&rec.engine!=='renpy')return;const pid=this.gamePid();if(!pid)return;this.ensureEngineDraw(pid);}
@@ -2584,7 +2592,7 @@ class HookNative{
   if(this.readerWheelMode)this.wheelHold(0);
   if(this.naninovelMenuOpen){this.naninovelMenuOpen=false;this.menuVisibility(false);}
   if(this.state?.hookChoices?.scriptGroup)this.clearChoices('hook stopped');
-  this.sayaOcr?.stop();this.sayaOcr=null;this.nitroplusDraw=null;this.n2system=null;this.nitroplusRejected=0;this.scriptCodepage=null;
+  this.sayaOcr?.stop();this.sayaOcr=null;this.nitroplusDraw=null;require('./n2system-draw.cjs').end(this);this.nitroplusRejected=0;this.scriptCodepage=null;
   this.movies?.stop('the hook stopped');
   require('./danganronpa-pc-source.cjs').clear(this);
   let sourceStop;try{sourceStop=this.textPath?.stopIl2CppSource?.();}catch(error){sourceStop=Promise.reject(error);}sourceStop?.catch(()=>{});

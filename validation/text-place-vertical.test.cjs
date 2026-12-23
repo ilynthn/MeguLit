@@ -161,3 +161,77 @@ test('a choice of columns: each option gets its translation as a column close on
     }
   } finally { await browser.close(); }
 });
+
+/* the whole reader page: its own ruby passes, and the regions it paints in (the Windows region of the overlay clips the rest) */
+async function reader(browser) {
+  const fs = require('node:fs'), root = path.join(__dirname, '..');
+  const page = await browser.newPage({ viewport: { width: W, height: H } });
+  await page.route('http://reader.test/**', route => { const asset = path.join(root, 'web', new URL(route.request().url()).pathname); return fs.existsSync(asset) ? route.fulfill({ path: asset }) : route.fulfill({ status: 404 }); });
+  await page.addInitScript(() => {
+    let handler; window.sentMessages = [];
+    window.__TAURI_INTERNALS__ = { transformCallback(fn) { handler = fn; return 1; }, async invoke(cmd, args) {
+      if (args?.event === 'reader-event') { const l = handler; window.readerEvent = m => l({ payload: m }); }
+      const q = args?.request;
+      if (q?.action === 'reader_message') window.sentMessages.push(q);
+      switch (q?.action) { case 'home': return { preferences: { language: 'zh', themeMode: 'dark' }, games: [] }; case 'reader_bootstrap': return { engines: [], native: {} }; case 'reader_message': return { replies: [] }; default: return {}; }
+    } };
+  });
+  await require('./helpers/edge-page-ready.cjs').openAppPage(page, 'reader', 'http://reader.test/reader/index.html');
+  await page.evaluate(() => {
+    const b = window.__megulitChinese, words = [['破壊', 'ハカイ'], ['求', 'モト'], ['幼稚', 'ヨウチ'], ['消極的', 'ショウキョクテキ'], ['選択', 'センタク']];
+    b.localTokenize = async text => { await new Promise(r => setTimeout(r, 60)); const out = []; for (let i = 0; i < text.length;) { const w = words.find(([x]) => text.startsWith(x, i)); if (w) { out.push({ surface: w[0], reading: w[1], pos: '名詞', source: 'SudachiDict Full' }); i += w[0].length; } else out.push({ surface: text[i], reading: '', pos: '助詞', source: 'SudachiDict Full' }), i++; } return out; };
+    window.__megulitMode.set('translation');
+  });
+  return page;
+}
+async function paragraphs(page, oldLineRuby) {
+  return page.evaluate(async ({ LINES, W, H, oldLineRuby }) => {
+    const b = window.__megulitChinese, send = window.readerEvent, wait = ms => new Promise(r => setTimeout(r, ms));
+    send({ bound: true }); send({ gameProfile: { engine: 'nitroplus', gameKey: 'x', page: { engineRows: true, oldLineRuby } } });
+    b.galLayout({ clientX: 0, clientY: 0, clientWidth: W, clientHeight: H, readerX: 200, readerY: 400, readerWidth: 700, readerHeight: 150 });
+    b.galStatus?.({ bound: true, interfaceMode: 'translation', dialogVisible: true, hookActive: true });
+    b.applyGalPreferences({ furigana: true, japaneseSize: 20, rubyScale: .5, typewriterSpeed: 0 }, { persist: false });
+    b.textPlaceMode({ on: true, game: '1' });
+    /* the engine lays out one paragraph after the other within a moment: the first two leave the reader before their readings come */
+    LINES.forEach((l, i) => {
+      send({ hookActive: true, hookSource: l.text, hookSequence: i + 1, hookSourceOrigin: 'live', hookSourceEngine: 'n2system', hookSourceLine: i + 1, hookSourceRuby: i ? [] : [['破壊', 'こわし']] });
+      b.textPlacePage({ awake: true, armed: true, engineRows: true, client: [W, H], lines: LINES.slice(0, i + 1) });
+    });
+    await wait(1500);
+    const sentence = n => [...n.querySelectorAll('.megulit-ruby-base')].map(x => { const r = x.getBoundingClientRect(), s = getComputedStyle(x, '::before');
+      return { word: x.textContent, reading: x.dataset.megulitReading, right: r.right + parseFloat(s.left) - r.width + parseFloat(s.fontSize), left: r.left, top: r.top, bottom: r.bottom }; });
+    const last = [...window.sentMessages].reverse().map(q => { try { return JSON.parse(q.message ?? q.raw ?? q.payload ?? 'null') || q; } catch { return q; } }).find(m => JSON.stringify(m).includes('galHitRegions'));
+    const regions = (function find(o) { if (Array.isArray(o?.regions)) return o.regions; if (typeof o === 'string') { try { return find(JSON.parse(o)); } catch { return null; } } if (o && typeof o === 'object') for (const v of Object.values(o)) { const r = find(v); if (r) return r; } return null; })(last);
+    return { current: sentence(document.querySelector('.megulit-hook-reader .sentence-text:not(.megulit-old-line)')), old: [...document.querySelectorAll('.megulit-old-line')].map(n => ({ text: n.textContent, bases: sentence(n) })), regions };
+  }, { LINES, W, H, oldLineRuby });
+}
+
+/* 2026-12-23 (装甲悪鬼村正 live): the first of two paragraphs that come within one step had no readings, though it has kanji */
+test('page.oldLineRuby: a paragraph that left the reader before its readings came gets them on its place, the game\'s own first', { skip: !chromium, timeout: 60000 }, async () => {
+  const browser = await chromium.launch({ channel: 'msedge', args: ['--mute-audio'] });
+  try {
+    const page = await reader(browser), on = await paragraphs(page, true);
+    const words = text => on.old.find(o => o.text === text)?.bases.map(x => [x.word, x.reading]);
+    assert.deepEqual(words(LINES[0].text), [['破壊', 'こわし'], ['求', 'もと']], JSON.stringify(on.old));
+    assert.deepEqual(words(LINES[1].text), [['幼稚', 'ようち']]);
+    assert.deepEqual(on.current.map(x => x.word), ['消極的', '選択']);
+    await page.close();
+    const other = await reader(browser), off = await paragraphs(other, false);
+    assert.equal(off.old.flatMap(o => o.bases).length, 0, 'off: as before ' + JSON.stringify(off.old));
+  } finally { await browser.close(); }
+});
+
+/* 2026-12-23 (live): the readings right of the first column were cut off after 12 px */
+test('the readings right of the rightmost column are inside what the overlay paints', { skip: !chromium, timeout: 60000 }, async () => {
+  const browser = await chromium.launch({ channel: 'msedge', args: ['--mute-audio'] });
+  try {
+    const page = await reader(browser), got = await paragraphs(page, true);
+    assert.ok(got.regions?.length, 'regions were sent');
+    const all = [...got.old.flatMap(o => o.bases), ...got.current];
+    assert.ok(all.length >= 5);
+    for (const b of all) {
+      const y = (b.top + b.bottom) / 2;
+      assert.ok(got.regions.some(r => r.x <= b.left && r.x + r.width >= b.right && r.y <= y && r.y + r.height >= y), b.reading + ' reaches x ' + b.right + ': ' + JSON.stringify(got.regions));
+    }
+  } finally { await browser.close(); }
+});

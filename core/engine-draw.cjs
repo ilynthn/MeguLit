@@ -196,7 +196,7 @@ class KrkrTransport{
 
 /* One game process. `transport` = {write(cfg), stop()} */
 class EngineDraw{
- constructor({profile,transport,hiding=false,nscripterBodyOnly=false}){this.hiding=hiding===true;this.nscripterBodyOnly=nscripterBodyOnly;this.cfg=this.make(profile);this.transport=transport;this.sync();}
+ constructor({profile,transport,hiding=false,nscripterBodyOnly=false,textPlaced=false}){this.textPlaced=textPlaced===true;this.hiding=hiding===true;this.nscripterBodyOnly=nscripterBodyOnly;this.cfg=this.make(profile);this.transport=transport;this.sync();}
  /* the reader's hiding state rides along for an engine DLL that leaves the line undrawn at its source (NScripter): from the first
     line of a process, before the bridge has selected any stream; off again at once when the user shows the game's text */
  make(profile){this.profile=profile;const c=settings(profile);if(!this.hiding)delete c.unityBacklog;
@@ -207,7 +207,8 @@ class EngineDraw{
   if((c.majiroRows&1)&&!this.hiding)delete c.majiroMessage;
   if(c.cmvsBacklog===true&&this.hiding)c.cmvsLogHide=true;
   if(c.realliveBacklog===true&&this.hiding)c.realliveLogHide=true;
-  if(c.n2systemText===true&&this.hiding)c.n2systemHide=true;
+  /* only where MeguLit draws the line in the text's own place (core/hook-native.cjs n2systemHide) */
+  if(c.n2systemText===true&&this.hiding&&this.textPlaced)c.n2systemHide=true;
   if(c.nscripterText===true&&this.hiding){
    // One hide flag applies to every requested role. The legacy token includes choices.
    if(!this.nscripterBodyOnly)c.nscripterHide=true;
@@ -215,9 +216,9 @@ class EngineDraw{
   }
   return c;}
  setProfile(profile){if(this.closed)return;const c=this.make(profile);if(JSON.stringify(c)===JSON.stringify(this.cfg))return;this.cfg=c;this.sync();}
- setHiding(on,nscripterBodyOnly=false){
-  if(this.closed||this.hiding===(on===true)&&this.nscripterBodyOnly===nscripterBodyOnly)return;
-  this.hiding=on===true;this.nscripterBodyOnly=nscripterBodyOnly;this.setProfile(this.profile);
+ setHiding(on,nscripterBodyOnly=false,textPlaced=false){
+  if(this.closed||this.hiding===(on===true)&&this.nscripterBodyOnly===nscripterBodyOnly&&this.textPlaced===(textPlaced===true))return;
+  this.hiding=on===true;this.textPlaced=textPlaced===true;this.nscripterBodyOnly=nscripterBodyOnly;this.setProfile(this.profile);
  }
  get active(){return !this.closed&&(this.cfg.roles||this.cfg.clear||this.cfg.guestNames===true
   ||this.cfg.advhdInput===true

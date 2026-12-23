@@ -32,6 +32,7 @@ const DOMAINS={
  'source.joinWraps':{bool:true,layer:'game'},
  'page.rowContinues':{bool:true,layer:'game'},
  'page.engineRowsFit':{bool:true,layer:'game'},
+ 'page.oldLineRuby':{bool:true,layer:'game'},
  'page.pageVerdict':{bool:true,layer:'game'},
  'draw.placedRubyFit':{bool:true,layer:'game'},
  'draw.krkrAnyPackage':{bool:true,layer:'game'},

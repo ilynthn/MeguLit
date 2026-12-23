@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* Nitroplus N2System (装甲悪鬼村正, CHAOS;HEAD; docs/engine-n2system.md). The observer in the game (native/megulithook/N2Text.h)
+/* Nitroplus N2System (装甲悪鬼村正（装甲恶鬼村正）; docs/engine-n2system.md). The observer in the game (native/megulithook/N2Text.h)
    reports what the engine keeps for a text block: the block's sprite as the script placed it (xf: its screen quad, and whether its
    font is a vertical one) and each paragraph's characters with their cells in the block's own image (par, ruby, end). Here the two
    are put together: a cell goes through the sprite's quad to the screen, so a vertical page (a block laid out as rows and turned a
    quarter) and a horizontal box come out of the same arithmetic. A paragraph is one sentence for the reader; the page keeps every
    paragraph until the engine wipes the block (clear), frees it (gone) or stops it (run=0: the backlog or a menu is open).
-   Text the engine does not write to its backlog (log=0: the options of a choice, place names on a map) is not a sentence: it is
-   reported as a UI item, stays the game's own and gets its translation beside it.
+   A block is dialogue when its script waits for a click in it (talk=1), whether the engine writes it to its backlog or not (some
+   sixty paragraphs of 装甲悪鬼村正 are not logged). Without a click wait it is text of the screen and stays the game's own: not logged
+   (the options of a choice, place names on a map) it is reported as a UI item and gets its translation beside it, logged (the
+   captions of the save screen) it is left alone.
+   The blocks also say whether there is dialogue on the screen at all (visible): the reader leaves with the text (the backlog, a
+   menu, the player erasing the text window) and comes back with it, and what the picture looks like is not asked (windowKnown).
      ToMe_DRAWRUN engine=n2system on: ... | off: <why>
-     ToMe_DRAWRUN engine=n2system xf id= v= a= log= run= img=WxH pos=x,y scr=WxH q=<8 numbers>
+     ToMe_DRAWRUN engine=n2system xf id= v= a= log= talk= run= img=WxH pos=x,y scr=WxH q=<8 numbers>
      ToMe_DRAWRUN engine=n2system par id= line= at= n= hid= cells=x,y,w,h;... raw=<6 hex digits a character>
      ToMe_DRAWRUN engine=n2system ruby id= line= at= n= raw=...
      ToMe_DRAWRUN engine=n2system end id= line= | clear id= | gone id= */
@@ -17,11 +21,11 @@ const {formatChars}=require('./text-paths.cjs');
 const Profiles=require('./profiles/index.cjs');
 const HEAD='ToMe_DRAWRUN engine=n2system ';
 const INT='(-?\\d{1,6})',ID='(\\d{1,9})';
-const XF=new RegExp('^xf id='+ID+' v=([01]) a=([01]) log=([01]) run=([01]) img=(\\d{1,5})x(\\d{1,5}) pos='+INT+','+INT+' scr=(\\d{3,4})x(\\d{3,4}) q='+Array(8).fill(INT).join(',')+'$');
+const XF=new RegExp('^xf id='+ID+' v=([01]) a=([01]) log=([01]) talk=([01]) run=([01]) img=(\\d{1,5})x(\\d{1,5}) pos='+INT+','+INT+' scr=(\\d{3,4})x(\\d{3,4}) q='+Array(8).fill(INT).join(',')+'$');
 const PAR=new RegExp('^par id='+ID+' line='+ID+' at=(\\d{1,3}) n=(\\d{1,3}) hid=([01]) cells=([-\\d,;]{7,360}) raw=((?:[0-9a-f]{6}){1,12})$');
 const RUBY=new RegExp('^ruby id='+ID+' line='+ID+' at=(\\d{1,3}) n=(\\d{1,3}) raw=((?:[0-9a-f]{6}){1,40})$');
 const END=new RegExp('^end id='+ID+' line='+ID+'$'),DROP=new RegExp('^(clear|gone) id='+ID+'$');
-const MAX=600;
+const MAX=600,MAXBLOCKS=512;
 const sjis=new TextDecoder('shift_jis');
 const lead=b=>b>=0x81&&b<=0x9f||b>=0xe0&&b<=0xfc;
 const one=(...b)=>sjis.decode(Uint8Array.from(b));
@@ -50,7 +54,7 @@ function geometry(xf){
 }
 function state(h){
  const pid=h.gamePid();
- if(!h.n2system||h.n2system.pid!==pid)h.n2system={pid,on:false,blocks:new Map(),shown:0,ui:0,canvas:null};
+ if(!h.n2system||h.n2system.pid!==pid)h.n2system={pid,on:false,blocks:new Map(),shown:0,ui:0,canvas:null,said:null,timer:null,skipping:false,skipTimer:null};
  return h.n2system;
 }
 /* who supplies the sentence changed: the bridge's text target, the control file and the hide follow. A build the observer does not
@@ -61,6 +65,35 @@ function owner(h,st,on,unknown=false){
  st.on=on;
  h.drawSync?.();
  h.reapplyConfig?.();
+}
+/* the reader is told whether dialogue is on the screen: there at once, gone when it stays gone (between two pages the block is empty for
+   a moment). settled: no second wait in the reader (core/immersion.cjs engine) */
+const AWAY=300;
+function say(h,st,shown){st.said=shown;h.emit?.({type:'hookDialog',engine:'n2system',visible:shown,settled:true});}
+function visible(h,st){
+ if(st.shown>0){clearTimeout(st.timer);st.timer=null;if(st.said===false)say(h,st,true);return;}
+ if(st.said!==true||st.timer)return;
+ st.timer=setTimeout(()=>{st.timer=null;if(h.n2system===st&&!st.shown)say(h,st,false);},AWAY);
+ st.timer.unref?.();
+}
+/* the player holds the game's skip key: the reader leaves after a third of a second (core/immersion.cjs), so the game draws its own
+   text again until the key is let go. A tap changes nothing */
+const SKIP=100;
+function skip(h,held){
+ const st=h.n2system;
+ if(!st)return;
+ clearTimeout(st.skipTimer);st.skipTimer=null;
+ if(held){st.skipTimer=setTimeout(()=>{if(h.n2system!==st)return;st.skipping=true;h.syncEngineHide?.();},SKIP);st.skipTimer.unref?.();return;}
+ if(st.skipping){st.skipping=false;h.syncEngineHide?.();}
+ if(st.shown>0)say(h,st,true);
+}
+/* the observer's game is let go: nothing keeps the reader away */
+function end(h){
+ const st=h.n2system;
+ h.n2system=null;
+ if(!st)return;
+ clearTimeout(st.timer);clearTimeout(st.skipTimer);
+ if(st.said===false)h.emit?.({type:'hookDialog',engine:'n2system',visible:true,settled:true});
 }
 /* a paragraph that comes back after it left the screen is a new line for the placement (it lets each line go once) */
 const number=p=>p.line+p.back*1e6;
@@ -119,21 +152,29 @@ function show(h,st,b,p){
   if(map.size>64)map.delete(map.keys().next().value);
  }
  h.emitSource(shown,'live','n2system',p.line);
+ /* said for every sentence: the reader takes the engine's word only while it is as new as the line */
+ say(h,st,true);
 }
 function block(st,id){
  let b=st.blocks.get(id);
  if(!b){
-  if(st.blocks.size>=64)st.blocks.delete(st.blocks.keys().next().value);
+  if(st.blocks.size>=MAXBLOCKS)st.blocks.delete(([...st.blocks].find(e=>!e[1].xf?.talk)||[st.blocks.keys().next().value])[0]);
   st.blocks.set(id,b={xf:null,pars:new Map()});
  }
  return b;
 }
-const refresh=(h,st,id,b)=>{if(b.xf&&!b.xf.log)item(h,st,id,b);else for(const p of b.pars.values())show(h,st,b,p);};
+/* a paragraph (one: only that one) or the whole block goes where its text belongs */
+function refresh(h,st,id,b,one){
+ if(b.xf&&!b.xf.talk){if(!b.xf.log)item(h,st,id,b);return;}
+ for(const p of one?[one]:b.pars.values())show(h,st,b,p);
+ visible(h,st);
+}
 /* a block's paragraphs leave the screen */
 function wipe(h,st,id,b){
  for(const p of b.pars.values())retire(h,st,p);
  b.pars.clear();
  if(b.sig)item(h,st,id,b);
+ visible(h,st);
 }
 function reset(h){
  const st=h.n2system;
@@ -150,7 +191,7 @@ function receive(h,raw){
  if((m=XF.exec(body))){
   const n=m.slice(1).map(Number),b=block(st,n[0]);
   owner(h,st,true);
-  b.xf={v:n[1]===1,a:n[2]===1,log:n[3]===1,run:n[4]===1,iw:n[5],ih:n[6],screen:n.slice(9,11),q:n.slice(11)};
+  b.xf={v:n[1]===1,a:n[2]===1,log:n[3]===1,talk:n[4]===1,run:n[5]===1,iw:n[6],ih:n[7],screen:n.slice(10,12),q:n.slice(12)};
   refresh(h,st,n[0],b);
   return;
  }
@@ -177,7 +218,7 @@ function receive(h,raw){
   if(!p||p.done)return;
   if(p.cells.length!==p.n){b.pars.delete(p.line);return;}
   p.done=true;
-  if(b.xf&&!b.xf.log)item(h,st,+m[1],b);else show(h,st,b,p);
+  refresh(h,st,+m[1],b,p);
   return;
  }
  if((m=DROP.exec(body))){
@@ -187,4 +228,4 @@ function receive(h,raw){
   if(m[1]==='gone')st.blocks.delete(+m[2]);
  }
 }
-module.exports={receive,reset,geometry,glyphs};
+module.exports={receive,reset,skip,end,geometry,glyphs,AWAY,SKIP};
