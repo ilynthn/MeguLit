@@ -155,7 +155,12 @@ class HookNative{
  set preflight(v){this._preflight=v===true;}
  /* E410: where a flow line sits on the page, from the game's own scripts (null when unknown). */
  flowLayout(text){try{const provider=this.originalText;if(!provider?.flowLayout)return null;const r=this.resolveSource(text);if(!r||r.method==='same-text'/* E520: the place of a repeated line is unknown */||!(r.status==='exact'||r.status==='high'||r.method==='untranslated'))return null;return provider.flowLayout(r.indices)||null;}catch{return null;}}
- constructor(layout,onEvent,spawnHelper=spawn,now=Date.now){this.profile=Profiles.profileFor({});this.layout=typeof layout==='string'?{native:layout,hook:path.join(layout,'hook-runtime')}:layout;this.folder=this.layout.native;this.emit=onEvent;require('./text-sanity.cjs').warmUp();this.spawn=spawnHelper;this.now=now;this.state={hookActive:false,hookAvailable:false,hookThreads:[],processAttached:false,streamSelected:false,receivedText:false,replacementState:'unverified',hookMessage:'Hook 未启用'};this.islandSources=new Map();this.islandDraw=null;this.islandDraws=[];this.islandDelivered=0;this.lastSource="";this.identity="";this.serial=0;this.enabled=false;this.attempt=0;this.retryAt=0;this.timer=setInterval(()=>this.tick(),1000);this.timer.unref?.();}
+ constructor(layout,onEvent,spawnHelper=spawn,now=Date.now){this.profile=Profiles.profileFor({});this.layout=typeof layout==='string'?{native:layout,hook:path.join(layout,'hook-runtime')}:layout;this.folder=this.layout.native;this.emit=onEvent;require('./text-sanity.cjs').warmUp();this.spawn=spawnHelper;this.now=now;this.state={hookActive:false,hookAvailable:false,hookThreads:[],processAttached:false,streamSelected:false,receivedText:false,replacementState:'unverified',hookMessage:'Hook 未启用'};this.islandSources=new Map();this.islandDraw=null;this.islandDraws=[];this.islandDelivered=0;this.lastSource="";this.identity="";this.serial=0;this.enabled=false;this.attempt=0;this.retryAt=0;this.watchedAt=now();this.timer=setInterval(()=>this.watch(),1000);this.timer.unref?.();}
+ /* 2026-12-23 (euphoria on a test PC: this process stood still for 12 s while a line was drawn; its first tick afterwards found the last
+    heartbeat 12 s old and ended a bridge that was working, its heartbeats still unread in the pipe; the line was lost and the original
+    came back. A PC that wakes from sleep does the same). Silence only counts while this process listens: by how much its own timer is
+    late, it did not. */
+ watch(){const now=this.now(),deaf=now-this.watchedAt-1000;this.watchedAt=now;if(deaf>0)this.lastHeartbeat=Math.min(now,this.lastHeartbeat+deaf);this.tick();}
  /* where this hook writes its logs (hook-events.log, engine-draw.log); null when it has no folder. stop() waits for the lines queued there */
  logDir(){return this.layout?.logs||(this.folder?path.join(this.folder,"..","logs"):null);}
  trace(message){try{const file=path.join(this.logDir(),"hook-events.log");require("./log-sink.cjs").append(file,new Date().toISOString()+" "+message+"\n",{rotate:1048576});}catch{}/* 2026-11-21 the live self-check (services/self-check-live.cjs) reads every trace line */try{HookNative.traceTap?.(String(message));}catch{}}
@@ -2152,7 +2157,21 @@ class HookNative{
     window repaints, seconds later (after a long voice) and sometimes with different line breaks. The same line (ignoring
     white space) right after itself is ignored until another line comes; very short lines such as …… keep the old
     650 ms so a script that repeats them still advances. */
- sameAsLast(text){const k=s=>String(s||'').replace(/\s+/g,''),key=k(text);/* 2026-11-19 the ruby-reading form of the last line is the last line */if(!key||key!==k(this.lastSource)&&!(key.length>=6&&LineOnce.variant(key,this.lastSource)))return false;const age=this.now()-(this.lastSourceAt||0);/* E408: the same line from another stream (two hooks on one line) within 2.5 s is the same line; from the same stream a short line is a real repeat after 650 ms */return key.length>=6||age<650||!!this.sourceStream&&!!this.lastSourceStream&&this.sourceStream!==this.lastSourceStream&&age<2500;}
+ /* The other written form of the last line (kanji / its reading). The next line can look like that too, so the text alone does not
+    decide (2026-12-23): a reading the line itself came with, a form already taken for this line (the box drawn again when the voice
+    ends), or a form drawn within 650 ms of the line's last drawing, sooner than anyone turns a page */
+ readingOfLast(key){
+  const last=String(this.lastSource||''),D=this.lastDrawn;if(!last)return false;
+  if(D?.forms.has(key)||LineOnce.readingOf(last,key,this.sourceRuby?.get(last)))return true;
+  return key.length>=6&&this.now()-(D?.at??this.lastSourceAt??0)<=650&&LineOnce.variant(key,last);
+ }
+ /* the last line was drawn again and not shown again */
+ noteRedraw(text){
+  const key=LineOnce.key(text),D=this.lastDrawn;if(!key||!D)return;
+  if(key!==LineOnce.key(this.lastSource)){if(!this.readingOfLast(key))return;D.forms.add(key);}
+  D.at=this.now();
+ }
+ sameAsLast(text){const k=s=>String(s||'').replace(/\s+/g,''),key=k(text);if(!key)return false;if(key!==k(this.lastSource))return this.readingOfLast(key);const age=this.now()-(this.lastSourceAt||0);/* E408: the same line from another stream (two hooks on one line) within 2.5 s is the same line; from the same stream a short line is a real repeat after 650 ms */return key.length>=6||age<650||!!this.sourceStream&&!!this.lastSourceStream&&this.sourceStream!==this.lastSourceStream&&age<2500;}
  /* E530 (DDLC Plus: the boot prompt "Press HELP key..." stayed in the reader on the main menu): the game left the dialogue
     screen when the stream that sent the shown line has been silent for 12 s while other streams changed to three or more
     different short labels (menu buttons, titles). Clock/number-only samples and prose do not count, so a player reading
@@ -2275,7 +2294,7 @@ class HookNative{
    if(!authored){
     const advance=!preview&&this.profile?.page?.recoverScriptAdvance===true?()=>this.confirmedScriptAdvance(text,origin,authority):null;
     const r=P.take(text,this.now(),advance);
-    if(r.drop){this.trace('page text: '+r.drop+' '+JSON.stringify(String(text).slice(0,40)));return;}
+    if(r.drop){this.noteRedraw(text);this.trace('page text: '+r.drop+' '+JSON.stringify(String(text).slice(0,40)));return;}
     if(r.page){this.trace('page text: new part after '+r.page+' shown lines');text=r.text;}
    }
   }
@@ -2298,6 +2317,7 @@ class HookNative{
   const takesOverSayaPage=this.state.hookSourceEngine==='saya-page-ocr'&&origin!=='ocr'&&origin!=='history';
   if((origin==='history'&&this.state.receivedText)||(!higurashi&&!nativeLine&&!scriptStep&&!takesOverSayaPage&&!nextSpeaker&&unidentified===wasUnidentified&&this.sameAsLast(text)&&!(this.profile?.placement?.scriptLayout && row?.id && row.id!==this.state.hookScriptId)&&this.state.hookActive&&this.state.receivedText&&!this.state.hookRecovering)){
    if(packet?.labels.length&&origin!=='history')this.showScriptOptions(packet.labels);
+   if(origin!=='history')this.noteRedraw(text);
    this.trace('source duplicate ignored chars='+text.length);return;
   }
   // E247 (user: a game settings screen looped its prompts into the text bar): when lines already shown in the last
@@ -2358,7 +2378,7 @@ class HookNative{
    this.attempt=0;
    if(this.state.hookRecovering&&!this.streamProbe){this.recoveryUntil=0;this.notify({hookReselectState:'recovered'});}
   }
-  this.lastSource=text;this.lastSourceAt=this.now();/* #468 the lines the game's own text gave (never an OCR line): an OCR reading of the same page is refused (ocrLineRefused) */if(origin!=='ocr'){const R=this.hookRecent||(this.hookRecent=[]);R.push({key:HookNative.flat(text),at:this.now()});if(R.length>24)R.shift();}if(!sideBody)this.notePastLine(text,origin);this.palFlush?.();this.lastSourceStream=this.sourceStream||'';this.trace('source chars='+text.length+' sequence='+((this.state.hookSequence||0)+1));this.textEffectsLine(text,this.fxNext===true||origin==='placement');if(paged){/* the reader keeps the page's earlier lines above this one while the page stays (web hook-reader.js); never for an engine that declares its text box holds one sentence (page.textPages false; 2026-11-29 Ciel: the scene buffer sent again made the page rules stack six lines) */if(!continues&&this.pageText.pages&&Profiles.get(this.profile,'page.textPages',true)!==false){const same=this.pageText.samePage(this.now());this.pageSaidSame=same;this.emit({type:'hookPage',engine:'text',line:(this.state.hookSequence||0)+1,same,at:this.now()});}this.pageText.shown(part,text,this.now());}this.notify({...(this.lineUnreadable?(this.lineUnreadable=false,{hookLineUnreadable:false}):{}),hookActive:true,...(origin==='ocr'||engine==='saya-page-ocr'?{}:{processAttached:true,streamSelected:true,hookRecovering:false}),hookSource:text,hookSourceLayout:sourceLayout,
+  this.lastSource=text;this.lastSourceAt=this.now();this.lastDrawn={at:this.lastSourceAt,forms:new Set()};/* #468 the lines the game's own text gave (never an OCR line): an OCR reading of the same page is refused (ocrLineRefused) */if(origin!=='ocr'){const R=this.hookRecent||(this.hookRecent=[]);R.push({key:HookNative.flat(text),at:this.now()});if(R.length>24)R.shift();}if(!sideBody)this.notePastLine(text,origin);this.palFlush?.();this.lastSourceStream=this.sourceStream||'';this.trace('source chars='+text.length+' sequence='+((this.state.hookSequence||0)+1));this.textEffectsLine(text,this.fxNext===true||origin==='placement');if(paged){/* the reader keeps the page's earlier lines above this one while the page stays (web hook-reader.js); never for an engine that declares its text box holds one sentence (page.textPages false; 2026-11-29 Ciel: the scene buffer sent again made the page rules stack six lines) */if(!continues&&this.pageText.pages&&Profiles.get(this.profile,'page.textPages',true)!==false){const same=this.pageText.samePage(this.now());this.pageSaidSame=same;this.emit({type:'hookPage',engine:'text',line:(this.state.hookSequence||0)+1,same,at:this.now()});}this.pageText.shown(part,text,this.now());}this.notify({...(this.lineUnreadable?(this.lineUnreadable=false,{hookLineUnreadable:false}):{}),hookActive:true,...(origin==='ocr'||engine==='saya-page-ocr'?{}:{processAttached:true,streamSelected:true,hookRecovering:false}),hookSource:text,hookSourceLayout:sourceLayout,
    ...(colorSpeaker&&{hookColorSpeaker:colorSpeaker}),
    ...(this.scriptSync||this.state.hookScriptFields?{hookScriptFields:fields}:{}),
    ...(matched||this.state.hookScriptReading?{hookScriptReading:!!matched}:{}),

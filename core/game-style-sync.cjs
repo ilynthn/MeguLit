@@ -145,8 +145,13 @@ class GameStyleSync{
   const line=text.replace(/\s+/g,'');if(!line)return null;if(this.readCurrent?.key===key&&this.readCurrent.line===line)return this.readCurrent.seen;
   if(!this.readSets){this.readSets={};try{for(const [k,v]of Object.entries(JSON.parse(fs.readFileSync(file,'utf8')).entries||{}))if(Array.isArray(v))this.readSets[k]=new Set(v.filter(Number.isSafeInteger));}catch{}}
   let h=2166136261;for(let i=0;i<line.length;i++)h=Math.imul(h^line.charCodeAt(i),16777619);h>>>=0;
-  this.newLines??=new Set();const set=this.readSets[key]||(this.readSets[key]=new Set()),seen=set.has(h)&&!this.newLines.has(key+'|'+h);if(!set.has(h)){set.add(h);this.newLines.add(key+'|'+h);if(this.newLines.size>20000)this.newLines.delete(this.newLines.values().next().value);if(set.size>60000)set.delete(set.values().next().value);clearTimeout(this.readTimer);this.readTimer=setTimeout(()=>{try{const out={};for(const [k,v]of Object.entries(this.readSets))out[k]=[...v];fs.writeFileSync(file+'.tmp',JSON.stringify({version:1,entries:out}));fs.renameSync(file+'.tmp',file);}catch{}},3000);this.readTimer.unref?.();}
+  this.newLines??=new Set();const set=this.readSets[key]||(this.readSets[key]=new Set()),seen=set.has(h)&&!this.newLines.has(key+'|'+h);if(!set.has(h)){set.add(h);this.newLines.add(key+'|'+h);if(this.newLines.size>20000)this.newLines.delete(this.newLines.values().next().value);if(set.size>60000)set.delete(set.values().next().value);clearTimeout(this.readTimer);this.readTimer=setTimeout(()=>this.saveReadLines(file),3000);this.readTimer.unref?.();}
   this.readCurrent={key,line,seen};return seen;}
+ /* 2026-12-23 (euphoria on a busy drive): written synchronously, this small file held the host for 4.6 s, and the hook bridge's
+    messages with it. One write at a time; lines that came during it are written by the next, also when it failed. */
+ async saveReadLines(file){if(this.readSaving){this.readUnsaved=true;return;}this.readSaving=true;
+  do{this.readUnsaved=false;const out={};for(const [k,v]of Object.entries(this.readSets))out[k]=[...v];
+   try{await fs.promises.writeFile(file+'.tmp',JSON.stringify({version:1,entries:out}));await fs.promises.rename(file+'.tmp',file);}catch{}}while(this.readUnsaved);this.readSaving=false;}
  writeProfiles(entries=this.profiles){if(!this.profileFile)return false;try{fs.writeFileSync(this.profileFile+'.tmp',JSON.stringify({version:3,entries},null,1));fs.renameSync(this.profileFile+'.tmp',this.profileFile);return true;}catch{return false;}}
  measuredLine(result,text,read){let token=2166136261;for(let i=0;i<text.length;i++)token=Math.imul(token^text.charCodeAt(i),16777619);
   return {...result,sourceToken:this.sourceEngine==='cs2'?islandSource.token(text):token>>>0,read:read===true,lineKind:gameStyle.lineKind?.(text)||''};}
