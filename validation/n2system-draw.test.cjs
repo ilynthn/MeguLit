@@ -190,6 +190,19 @@ test('选项出来时台词已经清掉，阅读层照样显示（译文不跟�
  assert.equal(h.state.hookPlacedChoices,false);
 });
 
+test('换到全屏：停着的这页按新的画面重排（四周黑边不算），不等下一句',t=>{
+ const {OverlayPlacement}=require('../core/overlay-placement.cjs');
+ const n2=folder(t,'nss.npa','Game.exe'),sent=[],p=new OverlayPlacement({send:m=>sent.push(m)});p.wanted=()=>true;
+ p.profile=Profiles.profileFor({engine:'Nitroplus (NPA)',exe:path.join(n2,'Game.exe'),folder:n2});
+ const size=(w,h)=>p.configure({hookProfile:'embed',hookHide:true},{bound:true,clientWidth:w,clientHeight:h});size(1024,576);
+ const k=hook(p.profile);k.h.charRects=l=>p.hook(TP.parseChars(l));
+ k.feed(quarter(1,575,55,550,150),`par id=1 line=1 at=0 n=2 hid=1 cells=${cells(2,0,0)} raw=${sjis('自分')}`,'end id=1 line=1');
+ const page=()=>sent.filter(m=>m.type==='textPlacePage'&&m.lines).at(-1),before=page().lines[0].rects;
+ size(1024,768);
+ assert.deepEqual(page().client,[1024,768]);assert.equal(page().lines[0].vertical,true);
+ assert.deepEqual(page().lines[0].rects,before.map(([x,y,w,h])=>[x,y+96,w,h]));
+});
+
 /* the reader's side of a run: the observer's records through HookNative's record and the placement, as the game would send them */
 function screen(profile){
  const {OverlayPlacement}=require('../core/overlay-placement.cjs');
