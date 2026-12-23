@@ -60,7 +60,7 @@ namespace Il2cppDraw {
   }
 }
 namespace Il2cppUiHide {
-  static volatile long NameOn = 0, ChoiceBoxes = 0;
+  static volatile long NameOn = 0, LinesOn = 0, ChoiceBoxes = 0;
   void Saw(void *, bool = true) {}
   void ChoiceSet(void *, const wchar_t *, size_t) { std::abort(); } // Choice capture is off for this dialogue replay.
 }

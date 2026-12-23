@@ -17,6 +17,22 @@ test('Unity: a Font object (length-prefixed m_FontData) inside sharedassets is f
  assert.deepEqual(fs.readFileSync(r.files[0]),font,'exported byte for byte');assert.match(path.basename(r.files[0]),/\.jp\.(ttf|otf)$/);
 });
 
+/* a bundle with uncompressed blocks: what a player built with compression keeps its serialized files in */
+function unityFs(files){
+ const u32=n=>{const b=Buffer.alloc(4);b.writeUInt32BE(n);return b;},u64=n=>{const b=Buffer.alloc(8);b.writeBigUInt64BE(BigInt(n));return b;},z=s=>Buffer.from(s+'\0');
+ const all=Buffer.concat(files.map(f=>f.data));let at=0;
+ const info=Buffer.concat([Buffer.alloc(16),u32(1),u32(all.length),u32(all.length),Buffer.alloc(2),u32(files.length),...files.map(f=>{const b=Buffer.concat([u64(at),u64(f.data.length),u32(4),z(f.name)]);at+=f.data.length;return b;})]);
+ const head=Buffer.concat([z('UnityFS'),u32(6),z('5.x.x'),z('2020.3.1f1')]);
+ return Buffer.concat([head,u64(head.length+20+info.length+all.length),u32(info.length),u32(info.length),u32(0),info,all]);
+}
+test('Unity: the font of a compressed player (everything inside data.unity3d, no loose files) is found the same way',{skip:!JP},()=>{
+ const game=tmp('unity3d'),data=path.join(game,'Demo_Data');fs.mkdirSync(data);
+ const font=jpFace(),len=Buffer.alloc(4);len.writeUInt32LE(font.length);
+ fs.writeFileSync(path.join(data,'data.unity3d'),unityFs([{name:'globalgamemanagers',data:Buffer.alloc(64)},{name:'sharedassets0.assets',data:Buffer.concat([Buffer.alloc(4100,7),len,font,Buffer.alloc(16)])}]));
+ const r=scanner.scan(game,path.join(game,'cache'));
+ assert.equal(r?.engine,'unity');assert.equal(r.files.length,1);assert.deepEqual(fs.readFileSync(r.files[0]),font);
+});
+
 test('Unity scoring: Japanese text font beats KR/SC localisation fonts and decorative faces',()=>{
  const big={kana:180,kanji:20000},s=n=>scanner.score([n],big);
  assert.equal(s('Source Han Sans K Medium'),null);assert.equal(s('Noto Sans CJK KR Regular'),null);assert.equal(s('方正仿宋简体'),null);
