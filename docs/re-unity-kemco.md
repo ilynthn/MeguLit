@@ -1,4 +1,51 @@
-# Unity KEMCO message components: static boundary
+# Unity KEMCO message components
+
+## Current path (uncalibrated games, hide and draw in place)
+
+A Unity Mono game built on KEMCO's own message component now works from its first line in learning mode, with no seed,
+no calibration record and no owner switch. The sections after this one record the earlier read-only, exact-assembly stage
+and are kept as history; where they say "exact SHA", "hidden=0" or "never hides", this section replaces them.
+
+Recognition, by shape and never by hash:
+
+- `core/profiles/engines/kemco.cjs` reads `<exe>_Data/Managed/Assembly-CSharp.dll` (at most 16 MB) and requires the component's
+  names in the metadata string heap, each followed by NUL (the heap shares suffixes, so a name is matched by its end):
+  `MainScene Message messageSprite parentObject LastMes nameMessage dialogList waitArray CurrentFrame rubyArray fontSprite`
+- `core/profiles/index.cjs` `unityComponent(exe)` adds the layer `engine-kemco-uncalibrated` (`draw.kemcoSprites:true`) only when
+  the game has no seed, no seed version and no relay diff, like every engine's uncalibrated layer. It is not a scenario framework
+  (`unityFramework` stays empty), so the scripts stay with the Unity readers.
+- `core/text-paths-launch.cjs` starts the Unity Mono plugin path when that profile has `draw.kemcoSprites`, the same way
+  `hide.legacyUnityDialogue` does for the 07th TextArea.
+- The plugin (`native/unitytext/MeguLitUnityText.Kemco.cs`) checks the real fields and types again before reading anything:
+  MainScene.message/nameMessage (Message), dialogList (List<GameObject>), Message.messageSprite (List<List<GameObject>>),
+  parentObject, waitArray, CurrentFrame, LastMes, rubyArray of the nested Message.Ruby with fontSprite (List<TextMesh>), Button.Text and
+  Button.Enabled, and the instance method Message.Mes(string,bool):string. Status `kemco-sprites schema=message|unsupported`.
+  The Assembly-CSharp SHA-256 still travels in the source wire as identity, but any 64-hex value is accepted
+  (`core/unity-kemco-source.cjs`): a translated or later build of the same component is the same component.
+
+Positions: each glyph root's Renderer bounds through the camera that renders it, one rectangle per Unicode scalar, rows in
+messageSprite order. Shadows (the child clone) and ruby are excluded from the body.
+
+Typewriter: the game's own progress. Message.FixedUpdate activates glyph i when `waitArray[i] <= CurrentFrame`; the plugin
+publishes the active prefix and sends the full page as source as soon as `LastMes` (trailing LF removed) equals all of the page's
+glyphs, so the reader has the whole sentence while the game is still revealing it.
+
+Hiding: in LateUpdate, while MeguLit hides, every body glyph, its shadow, its ruby TextMeshes, the name glyphs and the enabled
+choices' Text get vertex alpha 0 through `TextMesh.color`. The original colours are kept per instance and given back when hiding
+ends, the page changes, the socket drops or the plugin is destroyed. Renderers stay enabled because Message.FixedUpdate lays the
+next glyph out from `Renderer.bounds.size`; disabling them would collapse the layout. The game fades through the material colour,
+never through `TextMesh.color` after creation, so the two do not fight. Layers were not used: the main camera renders Everything.
+The body is published hidden=1 only when every glyph of the page is held.
+
+Name and choices: `KemcoSpriteSnapshot.Role` sends them as role records (`role=name id=Kname:0`, `role=choice id=Kchoice:N`, all
+on one line per set) with per-character rectangles. Choice text is split by the font's `CharacterInfo.advance`. They reach the
+reader through `core/web-ui-text.cjs`, which accepts Unity records only under `draw.kemcoSprites`; choices go to the reader's
+choice layer, the game's own buttons keep the click.
+
+Not covered: IL2CPP builds of the component, and a KEMCO game whose Assembly-CSharp lacks any of the names above (it keeps the
+ordinary Unity path).
+
+## History: static boundary
 
 This task uses an existing Raging Loop deployment, never executes the game, and does not modify its files
 The first change retires published TMP/uGUI pages when their component/text vanishes
