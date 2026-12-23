@@ -213,7 +213,7 @@ async function dialogs() {
 const tried = []; let scans = 0;
 async function pressButton(g) {
   if (scans++ > 6) return false;
-  await shutOwn(); await front(g); const o = await origin(), [X, Y, W, H] = g.client, cols = 14, rows = 14, hot = [];
+  await shutOwn(); await front(g); const o = await origin(), [X, Y, W, H] = g.client, cols = 10, rows = 30, hot = [];
   await desk('move', X + 3, Y + 3); await sleep(400); await desk('grab', 'still'); await sleep(300); await desk('grab', 'still2');
   const own = await probe(); // with the pointer away, so the capsule is as small as it gets
   const box = (fx, fy) => { const w = Math.round(W * .16), h = Math.round(H * .08); return [Math.max(X, Math.round(X + W * fx - w / 2)), Math.max(Y, Math.round(Y + H * fy - h / 2)), w, h]; };
@@ -225,7 +225,7 @@ async function pressButton(g) {
   tried.push(next); await shot('button', { box: g.client, max: 800, frame: 'still' }); await at(g, next[0], next[1]); await sleep(2500); return true;
 }
 async function reachText() {
-  for (const s of S.steps || []) await step(s);
+  for (const s of id === 'S02' ? ['w 45', 'c .85 .505', 'w 4', 'c .85 .505'] : S.steps || []) await step(s);
   scans = 0; tried.length = 0; let last = '', seen = 0, gone = 0, still = 0, changed = 0;
   for (let i = 0; i < (S.tries || 70) && left() > 6 * 60000; i++) {
     await dialogs(); await shutOwn(); const g = await game();
