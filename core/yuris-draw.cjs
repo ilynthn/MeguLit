@@ -82,6 +82,39 @@ function bodyOf(h){
  try{const sp=Profiles.loadEngine('yuris').splitSpeaker(source,'EmbedYURISMessage');if(sp&&sp.text)text=sp.text;}catch{}
  return strip(text);
 }
+/* A message can wait for a click in the middle (a pause command): the engine has drawn the first part, the reader has the whole line.
+   Once nothing was drawn for PAUSE_MS the rest is set where the engine will most likely put it, so the line stands in the game's
+   place, with its readings and its words to click; the engine's own positions replace it when the message is finished. Known from
+   the drawn part: the start, the pitch. From the last message with two rows: the row height and the right edge; before one was seen,
+   the margin on the right is the one on the left */
+const PAUSE_MS=450;
+const rowsOf=cells=>{const rows=[];for(const c of cells){const r=rows.at(-1);if(r&&Math.abs(r[0].y-c.y)<c.sy/2)r.push(c);else rows.push([c]);}return rows;};
+function learnRows(h,got){
+ const rows=rowsOf(got);
+ if(rows.length>1)h.yurisRows={sx:got[0].sx,sy:got[0].sy,x:got[0].x,height:rows[1][0].y-rows[0][0].y,right:Math.max(...rows.slice(0,-1).map(r=>r.at(-1).x+r.at(-1).sx))};
+}
+function paused(h,page,got,body){
+ const first=got[0],last=got.at(-1),rows=rowsOf(got),chars=[...body],own=h.yurisRows,known=own&&own.sx===first.sx&&own.sy===first.sy&&own.x===first.x?own:null;
+ const wide=got.findIndex((c,i)=>i&&c.y===got[i-1].y&&!half(got[i-1].ch)),step=wide>0?got[wide].x-got[wide-1].x:first.sx;
+ const height=rows.length>1?rows[1][0].y-rows[0][0].y:known?.height||Math.round(first.sy*1.4);
+ const right=Math.max(known?.right||page.canvas[0]-first.x,...got.map(c=>c.x+c.sx));
+ let x=last.x+(half(last.ch)?Math.round(step/2):step),y=last.y;
+ const out=got.map(c=>({ch:c.ch,x:c.x,y:c.y}));
+ for(const ch of chars.slice(got.length)){
+  const w=half(ch)?Math.round(first.sx/2):first.sx;
+  if(x+w>right){x=first.x;y+=height;}
+  out.push({ch,x,y});x+=half(ch)?Math.round(step/2):step;
+ }
+ return out.map(c=>[c.x,c.y,half(c.ch)?Math.max(1,Math.round(first.sx/2)):first.sx,first.sy]);
+}
+function waited(h,page){
+ if(h.yurisBody!==page||page.done||page.broken||page.lineAt!==h.lastSourceAt||!allowed(h))return;
+ const body=bodyOf(h),got=body?align(cells(page.draws),body):[];
+ if(!got.length||got.length>=[...body].length)return;
+ page.guessed=true;
+ const [sw,sh]=page.canvas;
+ h.charRects(formatChars({engine:'yuris',line:page.serial,hidden:true,sw,sh,rects:paused(h,page,got,body),text:body}));
+}
 function place(h){
  const page=h.yurisBody;
  // draws that came before their line did: the hook's last line is still the message before this one
@@ -99,7 +132,9 @@ function place(h){
  page.sent=key;page.done=done;page.lineAt=h.lastSourceAt;
  const [sw,sh]=page.canvas;
  // A prefix is for painting only (core/reallive-draw.cjs): it never enters recognition, history or the hidden-line gate.
- if(!done){h.emit({type:'hookCharRects',engine:'yuris',line:page.serial,hidden:true,typing:true,sw,sh,viewport:[0,0,0,0],rects,text});return;}
+ clearTimeout(page.wait);
+ if(!done){page.wait=setTimeout(()=>waited(h,page),PAUSE_MS);page.wait.unref?.();if(page.guessed)return;h.emit({type:'hookCharRects',engine:'yuris',line:page.serial,hidden:true,typing:true,sw,sh,viewport:[0,0,0,0],rects,text});return;}
+ learnRows(h,got);
  h.charRects(formatChars({engine:'yuris',line:page.serial,hidden:true,sw,sh,rects,text}));
 }
 const OFF='ToMe_DRAWRUN engine=yuris body=off';
@@ -122,7 +157,7 @@ function receive(h,raw){
  if(!h.yurisBody||h.yurisBody.serial!==serial)h.yurisBody={serial,canvas,draws:[],broken:false,sent:'',done:false,before:h.yurisBody?.lineAt};
  const page=h.yurisBody;
  // told again from its first character: the message was shown and is hidden again while it stands there (native/megulithook/YurisRedraw.h)
- if(at===0&&page.draws.length)Object.assign(page,{draws:[],broken:false,sent:'',done:false});
+ if(at===0&&page.draws.length)Object.assign(page,{draws:[],broken:false,sent:'',done:false,guessed:false});
  if(page.broken)return;
  // a record that does not continue the last one: part of this message's draws is missing, nothing of it is placed
  if(at!==page.draws.length||page.canvas[0]!==canvas[0]||page.canvas[1]!==canvas[1]){page.broken=true;return;}
