@@ -32,7 +32,8 @@ async function shot(name, { box = null, max = 0, frame = 'now' } = {}) {
   const f = String(++n).padStart(3, '0') + '-' + name + '.jpg', b = box || [0, 0, 9999, 9999];
   await desk('save', frame, path.join(OUT, f), ...b, max); R.shots.push(f); return f;
 }
-const roots = [GAMES], inside = p => p && roots.some(r => p.toLowerCase().startsWith(r.toLowerCase() + path.sep)); // a setup program adds the folder it installed to
+const roots = [GAMES, path.join(path.parse(GAMES).root, 'MeguLit-Shadow')], // the second: where MeguLit starts a web game from
+   inside = p => p && roots.some(r => p.toLowerCase().startsWith(r.toLowerCase() + path.sep)); // a setup program adds the folder it installed to
 async function game() { return (await desk('wins')).filter(w => inside(w.path) && !w.min && w.client[2] >= 300 && w.client[3] >= 200 && w.cls !== '#32770').sort((a, b) => b.client[2] * b.client[3] - a.client[2] * a.client[3])[0] || null; }
 function alive() { try { return cp.execFileSync('powershell', ['-NoProfile', '-Command', "Get-Process | Where-Object Path | ForEach-Object Path"], { encoding: 'utf8' }).split(/\r?\n/).some(inside); } catch { return true; } }
 async function front(g) { if (!g.fg) await desk('front', g.hwnd); }
@@ -139,7 +140,7 @@ function unpack(file) {
 /* These machines have no graphics card: a game on NW.js that needs WebGL draws with the software renderer it ships. Only this copy's own settings file */
 function softwareDrawing(exe) {
   const d = path.dirname(exe), f = path.join(d, 'package.json'), has = p => fs.existsSync(path.join(d, p)); if (!has('nw.dll') || !has('package.json')) return;
-  const args = has('vk_swiftshader.dll') ? '--use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist' : has('swiftshader') ? '--use-gl=swiftshader --ignore-gpu-blacklist' : ''; if (!args) return log('no software renderer in the package');
+  const args = has('vk_swiftshader.dll') ? '--use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist' : has('swiftshader') ? '--use-gl=swiftshader --ignore-gpu-blacklist --ignore-gpu-blocklist' : ''; if (!args) return log('no software renderer in the package');
   const j = JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); j['chromium-args'] = `${j['chromium-args'] || ''} ${args}`.trim(); fs.writeFileSync(f, JSON.stringify(j, null, 2)); log('software drawing', j['chromium-args']);
 }
 /* An official runtime the work asks for (RPG Maker's RTP), installed with its own silent switches */
