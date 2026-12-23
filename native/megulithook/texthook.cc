@@ -11,6 +11,7 @@ int MeguLitEmbedArm(HookParam &hp, TextBuffer &buff, const ThreadParam &tp);
 void ObserveNaninovelDrop(hook_context *context, const HookParam &hp, const ThreadParam &tp, const TextBuffer &buffer);
 ThreadParam MeguLitEmbedTp{};
 void (*MeguLitVmMessage)(const char *text, size_t size) = nullptr; // AliceDraw.h: the message AliceSoft's script machine hands over, on the game's thread
+volatile LONG MeguLitVmHooked = 0; // AliceDraw.h: that hook is in
 extern WinMutex viewMutex;
 
 // - Unnamed helpers -
@@ -148,7 +149,10 @@ bool TextHook::Insert(HookParam hp)
 		return InsertReadCode();
 	if (hp.type & BREAK_POINT)
 		return InsertBreakPoint();
-	return InsertHookCode();
+	const bool inserted = InsertHookCode();
+	if (inserted && !strcmp(hp.name, "System42"))
+		InterlockedExchange(&MeguLitVmHooked, 1);
+	return inserted;
 }
 uintptr_t win64find0000(uintptr_t addr)
 {

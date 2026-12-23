@@ -129,6 +129,10 @@ static int SprDraw(int sp, void *text, void *font)
 
 // ---- 7. a stand-in sprite library of 2007 to 2010 (section 4's sprites, by name) ----
 void (*MeguLitVmMessage)(const char *, size_t) = nullptr;
+volatile LONG MeguLitVmHooked = 0;
+static FARPROC TextHookAt = nullptr; static int (__cdecl *TextHookNext)(int, void *) = nullptr; static int TextHookSaw = 0;   // LunaHook's hook on the sprite call
+static int __cdecl TextHookGate(int sp, void *t) { TextHookSaw++; return TextHookNext(sp, t); }
+void RemoveHook(uint64_t addr, int) { if (TextHookAt && addr == (uintptr_t)TextHookAt) { MH_DisableHook((void *)TextHookAt); MH_RemoveHook((void *)TextHookAt); TextHookAt = nullptr; } }
 static int Role2(int fn, int a, int b = 0) { void *argv[4] = {(void *)(intptr_t)a, (void *)(intptr_t)b, nullptr, nullptr}; union { int i; float f; } r; r.i = 0; FakeParts(fn, argv, &r); return fn == 90 || fn == 91 ? (int)r.f : r.i; }
 static int S7Text(int sp, void *t) { return Role2(409, sp, (int)(intptr_t)t); }
 static int S7SetRate(int sp, int v) { Role2(106, sp, v); return 1; }
@@ -519,6 +523,26 @@ int main()
     Logs.clear(); InterlockedExchange(&AliceDraw::Hide, 1); S::Said(a, 2); text(5000, a); InterlockedExchange(&AliceDraw::On, 0); S::OnFrame();
     Check(Alpha[5000] == 255 && AliceDraw::NP == 0, "MeguLit is gone: the sprites are given back with the next frame");
     AliceDraw::Hide = 0;
+    /* the library itself, with LunaHook's own hook on SP_SetTextSprite */
+    HMODULE lib = LoadLibraryA("StoatSpriteEngine.dll");
+    Check(lib != nullptr, "the stand-in sprite library is there");
+    if (lib)
+    {
+      auto setText = (int(__cdecl *)(int, void *))GetProcAddress(lib, "SP_SetTextSprite");
+      MH_Initialize();
+      TextHookAt = (FARPROC)setText;
+      MH_CreateHook((void *)setText, (void *)&TextHookGate, (void **)&TextHookNext); MH_EnableHook((void *)setText);
+      Control c = {}; c.lib[K_SPRITE].set = true; strcpy_s(c.lib[K_SPRITE].name, "StoatSpriteEngine");
+      S::Proven = false; AliceDraw::NP = 0; AliceDraw::Q = Queue{}; AliceDraw::Failed = false;
+      Text t; t.p = a;
+      Check(!S::Install(c) && setText(1, &t) == 1 && TextHookSaw == 1, "no script machine found: the game's only text hook is left alone");
+      MeguLitVmHooked = 1;
+      Check(S::Install(c) && !TextHookAt, "the script machine is hooked: the sprite call is taken over");
+      InterlockedExchange(&AliceDraw::On, 1); AliceDraw::Drain(); Logs.clear();
+      MeguLitVmMessage(line, 5); setText(5000, &t); AliceDraw::Drain();
+      Check(Logged("on: a sprite a character") && Logged("ev=msg"), "a character the game sets is seen through the library's own export");
+      InterlockedExchange(&AliceDraw::On, 0);
+    }
   }
   printf("%d checks, %d failures\n", Checks, Failures);
   return Failures;

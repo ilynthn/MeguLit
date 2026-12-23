@@ -38,6 +38,8 @@
 #include "MinHook.h"
 #include "AliceDrawSig.h"
 extern void (*MeguLitVmMessage)(const char *text, size_t size);   // texthook.cc
+extern volatile LONG MeguLitVmHooked;                          // texthook.cc
+void RemoveHook(uint64_t addr, int maxOffset);                 // main.cc
 namespace AliceDraw
 {
   using namespace AliceDrawSig;
@@ -389,6 +391,10 @@ namespace AliceDraw
     {
       if (Ready) return true;
       if (Failed) return false;
+      // No message can come before LunaHook has found the script machine. Its other hook of this engine sits on
+      // SP_SetTextSprite itself: inserted after ours it takes ours away, and without the script machine it is the game's only
+      // text. So these gates come last, and that hook, whose text the message has anyway, leaves its place to them.
+      if (!MeguLitVmHooked) return false;
       const char *name = c.lib[K_SPRITE].name;
       char file[48]; sprintf_s(file, "%s.dll", name);
       HMODULE m = GetModuleHandleA(file);
@@ -405,6 +411,7 @@ namespace AliceDraw
       {
         for (int r = 0; r < R_COUNT; r++) H[K_PARTS].lib.fn[r] = r;
         H[K_PARTS].orig = Named;
+        RemoveHook((uintptr_t)GetProcAddress(m, "SP_SetTextSprite"), 0);
         for (const auto &h : hooks) { void *at = (void *)GetProcAddress(m, h.name); ok = ok && MH_CreateHook(at, h.gate, h.orig) == MH_OK && MH_EnableHook(at) == MH_OK; }
       }
       if (!ok) { Failed = true; Msg::Log("ToMe_DRAWRUN engine=alicesoft off: %s does not export the sprite calls", file); return false; }

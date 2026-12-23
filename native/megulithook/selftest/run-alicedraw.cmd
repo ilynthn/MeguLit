@@ -10,5 +10,6 @@ if not defined MEGULIT_VS (
 set "OUT=%TEMP%\megulit-alicedraw"
 if not exist "%OUT%" mkdir "%OUT%"
 call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo || exit /b 1
+cl /nologo /O2 /LD alicesprites.cpp /Fe:"%OUT%\StoatSpriteEngine.dll" /Fo"%OUT%\\" || exit /b 1
 cl /nologo /O2 /EHsc /Oy- /std:c++17 /utf-8 /we4828 /I"..\..\shared\minhook\include" alicedraw.cpp "..\..\shared\minhook\src\hook.c" "..\..\shared\minhook\src\buffer.c" "..\..\shared\minhook\src\trampoline.c" "..\..\shared\minhook\src\hde\hde32.c" /Fe:"%OUT%\alicedraw32.exe" /Fo"%OUT%\\" /link user32.lib gdi32.lib || exit /b 1
 "%OUT%\alicedraw32.exe" || exit /b 1
