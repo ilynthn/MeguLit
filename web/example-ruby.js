@@ -66,7 +66,10 @@ function letterRun(where,sp){const els=[];
 export function setExample(el,text,ruby){if(!el)return;const t=String(text||'');if(!t){delete el.dataset.exr;delete el.dataset.exrRuby;delete el.dataset.exrDone;return;}
   el.dataset.exr=t;const pairs=Array.isArray(ruby)?ruby.filter(p=>Array.isArray(p)&&p[0]&&p[1]):[];if(pairs.length)el.dataset.exrRuby=JSON.stringify(pairs);else delete el.dataset.exrRuby;delete el.dataset.exrDone;hydrateExamples();}
 /* room for the reading above each line, even where a page pins a tight line-height; display-size lines keep their own */
-function roomForRuby(el){try{const cs=getComputedStyle(el),fs=parseFloat(cs.fontSize),lh=parseFloat(cs.lineHeight);if(!fs||fs>40)return;if(!lh||lh/fs<1.85)el.style.setProperty('line-height','1.95','important');}catch{}}
+function needsRubySpace(el){
+  const cs=getComputedStyle(el),fs=parseFloat(cs.fontSize),lh=parseFloat(cs.lineHeight);
+  return fs>0&&fs<=40&&(!lh||lh/fs<1.85);
+}
 async function readPrefs(){
   if(!api||Date.now()-prefsAt<30000)return prefs;prefsAt=Date.now();
   try{const s=await api('settings_get');const t=s?.values?.text||{};prefs={on:t.furigana!==false&&t.furigana!=='false',scale:Number(t.rubyScale)>0?Math.min(.85,Math.max(.2,Number(t.rubyScale))):.5};}catch{}
@@ -120,6 +123,7 @@ async function hydratePending(){
       });
     }catch{}
   }
+  const annotated=[];
   let retry=false;
   for(const el of pendingEls()){
     const k=keyOf(el.dataset.exr,el.dataset.exrRuby);
@@ -131,7 +135,11 @@ async function hydratePending(){
       continue;
     }
     tries.delete(el);
-    el.dataset.exrDone=k;if(applySpans(el,result.text,result.spans))roomForRuby(el);
+    el.dataset.exrDone=k;if(applySpans(el,result.text,result.spans))annotated.push(el);
+  }
+  // Finish DOM edits before measuring. Interleaving style reads and writes forces a layout per sentence.
+  if(typeof getComputedStyle==='function'){
+    for(const el of annotated.filter(needsRubySpace))el.style.setProperty('line-height','1.95','important');
   }
   // One retry for the current document, without retaining removed sentences.
   if(!retry){clearTimeout(retryTimer);retryTimer=null;}

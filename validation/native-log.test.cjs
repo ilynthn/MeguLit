@@ -89,3 +89,46 @@ test('no glued text: every read line and LOG switch is the one the kernel gave b
  const want=JSON.parse(fs.readFileSync(fx,'utf8'));assert.ok(want.read.length>=6&&want.log.length>=1,'the fixture holds a real session');
  assert.deepEqual(got,want);
 });
+
+function scriptLines(t,engine,texts,reading=true){
+ const f=fixture(t),h=f.hook;
+ h.profile=require('../core/profiles/index.cjs').profileFor({engine,user:{source:{scriptReading:reading}}});
+ const records=texts.map((text,index)=>({text,index,kind:'narration',id:'scene#'+index}));
+ h.setScriptModel([{records}]);
+ const sourceName=engine==='yuris'?'EmbedYURISMessage':'EmbedBGI';
+ const say=(text,extra={})=>{
+  f.tick(2500);
+  h.sourcePage({type:'hookSource',hookActive:true,sourceName,sourceCode:'main',text,...extra},sourceName);
+ };
+ return {...f,records,say};
+}
+
+// A single authored line can be built entirely from earlier words. The
+// selected hook reports the complete line, with a pause between pages.
+for(const [engine,phrase,counts] of [['yuris','逃げよう。',[1,3,8]],['bgi','響く',[5,20]]]){
+ test(engine+' reads a literal next sentence made of earlier repetitions without hiding the reader',t=>{
+  const texts=counts.map(n=>phrase.repeat(n));
+  const f=scriptLines(t,engine,texts);
+  for(const text of texts)f.say(text);
+  assert.deepEqual(f.read(),texts);
+  assert.deepEqual(f.log(),[]);
+  assert.equal(f.hook.state.hookScriptId,f.records.at(-1).id);
+ });
+}
+
+for(const variant of ['off','history','other stream','other scene','gap','conditional','open log','active replay']){
+ test('a glued page stays hidden without a confirmed live script advance: '+variant,t=>{
+  const line='走らなきゃ。',next=line.repeat(3);
+  const f=scriptLines(t,'yuris',variant==='gap'?[line,'夜が明けた。',next]:[line,next],variant!=='off');
+  if(variant==='other scene')f.hook.setScriptModel([{records:[f.records[0]]},{records:[{...f.records[1],index:0}]}]);
+  if(variant==='conditional')f.records[1].conditional=true;
+  f.say(line);
+  if(variant==='open log')f.hook.engineLog={open:true};
+  if(variant==='active replay')f.hook.nativeLog.active=true;
+  f.say(next,variant==='history'?{origin:'history'}:variant==='other stream'?{sourceCode:'different'}:{});
+  assert.deepEqual(f.read(),[line]);
+  if(variant==='open log')assert.equal(f.hook.engineLog.open,true);
+  else if(variant==='active replay')assert.equal(f.hook.nativeLog.active,true);
+  else assert.deepEqual(f.log(),[true]);
+ });
+}
