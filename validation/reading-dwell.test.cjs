@@ -53,3 +53,15 @@ test('skipped lines are not credited as read characters (#79)',t=>{const root=fs
  assert.equal(chars(root),0);
  stats.line({gameId:'a',text:'ゆっくり読む文です',sequence:100});now+=10000;stats.line({gameId:'a',text:'次の文',sequence:101});
  assert.equal(chars(root),9);now+=5000;stats.reset();assert.equal(chars(root),12);});
+/* 2026-12-23 (euphoria on a busy drive): one line's full commit held the thread that reads the game's lines for 1.7 s. */
+test('recording a line does not wait for the drive to flush the commit',t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-dwell-'));
+ const db=openStore(root);t.after(()=>{db.close();fs.rmSync(root,{recursive:true,force:true});});db.exec("INSERT INTO games(id,title) VALUES('a','A')");
+ const stats=new ReadingStatistics(root,()=>1e12);
+ assert.equal(stats.line({gameId:'a',sequence:1,text:'一つ目の文'}),true,'the first line also opens the library: its own tidying commits');
+ const proto=Object.getPrototypeOf(db),exec=proto.exec,levels=[];
+ t.mock.method(proto,'exec',function(sql){if(sql==='COMMIT')levels.push(this.prepare('PRAGMA synchronous').get().synchronous);return exec.call(this,sql);});
+ assert.equal(stats.line({gameId:'a',sequence:2,text:'二つ目の文'}),true);
+ assert.deepEqual(levels,[1],'1 = NORMAL: the log is flushed at the next checkpoint, not at this commit');
+ assert.equal(db.prepare('SELECT COUNT(*) n FROM reading_events').get().n,2);
+});

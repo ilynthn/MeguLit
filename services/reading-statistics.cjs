@@ -14,7 +14,10 @@ class ReadingStatistics{
   const ms=this.retry?.key===key?this.retry.ms:this.now(),at=Math.floor(ms/1000),clean=text.replace(/\s+/g,'');let s=this.session;
   if(s&&(s.gameId!==gameId||at-s.lastAt>900||at<s.lastAt))s=null;
   if(s?.recent.includes(clean)){this.last=key;return false;}this.retry={key,ms};let db;
-  try{db=openStore(this.root);db.exec('BEGIN IMMEDIATE');if(!db.prepare('SELECT 1 FROM games WHERE id=?').get(gameId)){db.exec('ROLLBACK');this.retry=null;return false;}
+  /* 2026-12-23 (euphoria on a busy drive): a full commit waits for the disk on the thread that also reads the hook bridge, 1.7 s for one
+     line. NORMAL keeps the write-ahead log and only leaves the flush to the next checkpoint: the database stays whole after a
+     power cut, at most the last lines read before it are missing. */
+  try{db=openStore(this.root);db.exec('PRAGMA synchronous=NORMAL');db.exec('BEGIN IMMEDIATE');if(!db.prepare('SELECT 1 FROM games WHERE id=?').get(gameId)){db.exec('ROLLBACK');this.retry=null;return false;}
    this.credit(db,ms);
    if(s&&!db.prepare('SELECT 1 FROM reading_sessions WHERE id=? AND game_id=?').get(s.id,gameId))s=null;
    if(!s){const row=db.prepare('INSERT INTO reading_sessions(game_id,started_at,ended_at,active_seconds,characters,sentences,xp_seconds) VALUES(?,?,?,0,0,1,0)').run(gameId,at,at);s={id:Number(row.lastInsertRowid),gameId,lastAt:at,recent:[]};}
