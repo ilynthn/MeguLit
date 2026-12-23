@@ -7,7 +7,9 @@
       again, any other text refused;
    4. the gates on a stand-in parts library: a message character is placed and reported; hidden, it is kept at alpha 0
       while the script is answered the alpha it set; a button's part is never touched; showing the game's text again and
-      switching off give every part its alpha back.
+      switching off give every part its alpha back;
+   5. a stand-in SACT library: the first message string is held back before MeguLit has a line, stays held once it has, and
+      is drawn into its sprite as the game asked when no line comes or the user wants the game's text.
    Exit code = failures. */
 #include <windows.h>
 #include <cstdio>
@@ -98,6 +100,28 @@ __declspec(noinline) static int Byte2(int x, int y, const char *s) { const int r
 __declspec(noinline) static int Style(int x, int y, const char *s) { return Byte2(x, y, s) + 1; }
 __declspec(noinline) static int MessageChar(int x, int y, const char *s) { return Style(x, y, s) + 2; }
 __declspec(noinline) static int MenuChar(int x, int y, const char *s) { return Style(x, y, s) + 3; }
+
+// ---- 5. a stand-in SACT library: a sprite is the text drawn into it and where its pen stands ----
+struct FontValues { virtual int A() { return 0; } virtual int B() { return 0; } virtual int C() { return 0; } virtual int *Get(int) { return v; } int v[13]; };
+struct Sprite { int x = 0, y = 0; std::string ink; std::vector<int> font; };
+static std::map<int, Sprite> Sprites;
+static int SprX(int sp) { return Sprites[sp].x; }
+static int SprY(int sp) { return Sprites[sp].y; }
+static int SprLeft(int) { return 40; }
+static int SprTop(int) { return 300; }
+static int SprPos(int sp, void *x, void *y) { Sprites[sp].x = (int)(intptr_t)x; Sprites[sp].y = (int)(intptr_t)y; return 1; }
+static int SprClear(int sp) { Sprites[sp] = Sprite(); return 1; }
+static int SprFrame() { return 1; }
+static int SprLog(int, void *) { return 1; }
+static Sprite *Drawing;
+static BOOL WINAPI SprInk(HDC, int, int, LPCSTR s, int n) { Drawing->ink.append(s, n); return TRUE; }
+static int SprDraw(int sp, void *text, void *font)
+{
+  const char *s = AliceDraw::Str(text); const int *v = AliceDraw::Sact::FontValues(font);
+  Drawing = &Sprites[sp]; Drawing->font.assign(v, v + 13);
+  for (; *s; s += 2) { AliceDraw::Sact::OnTextOut(PenDc, Drawing->x, Drawing->y, s, 2); Drawing->x += v[1]; }
+  return 1;
+}
 
 int main()
 {
@@ -309,6 +333,41 @@ int main()
       G::NWin = 0;
       ReleaseDC(win, screen); DestroyWindow(win); DeleteDC(mem); DeleteObject(bm); DeleteObject(font);
     }
+  }
+  /* 5. the first string of a SACT game */
+  {
+    namespace S = AliceDraw::Sact;
+    S::TextDraw = SprDraw; S::AddString = SprLog; S::SetTextPos = SprPos; S::FrameUpdate = SprFrame; S::TextClear = SprClear;
+    S::TextPosX = SprX; S::TextPosY = SprY; S::PosX = SprLeft; S::PosY = SprTop; S::RealTextOut = SprInk;
+    PenDc = CreateCompatibleDC(nullptr);
+    const std::string first = "\x82\xa0\x82\xa2", second = "\x82\xa4\x82\xa6", blank = "\x81\x40\x81\x40";
+    FontValues font; for (int i = 0; i < 13; i++) font.v[i] = i == 1 ? 24 : 100 + i;
+    auto say = [&](const std::string &s, int sp) { Text t; t.p = s.c_str(); S::OnAddString(0, &t); S::OnTextDraw(sp, &t, &font); };
+    auto mode = [](LONG hide, LONG hold) { InterlockedExchange(&AliceDraw::Hide, hide); InterlockedExchange(&AliceDraw::Hold, hold); };
+    InterlockedExchange(&AliceDraw::On, 1); AliceDraw::Q = Queue{}; AliceDraw::Drain(); Logs.clear();
+    mode(0, 1);
+    say(first, 7); S::OnFrame(); AliceDraw::Drain();
+    Check(Sprites[7].ink == blank && Logged("ev=g m=1 hid=1 g=1:0:1:40:300:24"), "held: the first string is not drawn, and is told with its place");
+    mode(1, 0); Sleep(1600); S::OnFrame();
+    Check(Sprites[7].ink == blank, "MeguLit has the line: it stays held");
+    Sprites[7].ink.clear(); mode(0, 0); S::OnFrame(); AliceDraw::Drain();
+    Check(Sprites[7].ink == first && Sprites[7].x == 48 && Logged("ev=hid v=0"), "the user shows the game's text: the string is drawn, the pen is where the game left it");
+    Check(Sprites[7].font == std::vector<int>(font.v, font.v + 13), "with the font the game asked for");
+    S::OnTextClear(7); mode(0, 1);
+    say(first, 7); say(second, 7); Sprites[7].ink.clear();
+    S::OnFrame(); Check(Sprites[7].ink.empty(), "MeguLit has not taken the line yet: a moment is waited");
+    Sleep(1600); S::OnFrame();
+    Check(Sprites[7].ink == first + second && Sprites[7].x == 96, "no line came: both strings are drawn, in order");
+    Sprites[7].ink.clear(); say(first, 7);
+    Check(Sprites[7].ink == first, "after that nothing is held until MeguLit has a line");
+    mode(1, 0); Sprites[7].ink.clear(); say(first, 7);
+    Check(Sprites[7].ink == blank, "MeguLit has a line: hidden from the next string on");
+    S::OnTextClear(7); mode(0, 0); S::OnFrame();
+    Check(Sprites[7].ink.empty(), "a sprite the game cleared gets nothing back");
+    Text button; button.p = second.c_str(); mode(1, 0); S::OnTextDraw(9, &button, &font);
+    Check(Sprites[9].ink == second, "a string that is not the message's is drawn as ever");
+    InterlockedExchange(&AliceDraw::On, 0); mode(0, 0); S::Forget(0, true);
+    DeleteDC(PenDc);
   }
   printf("%d checks, %d failures\n", Checks, Failures);
   return Failures;

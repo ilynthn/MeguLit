@@ -89,7 +89,7 @@ test('a System4 game without a seed asks for the engine\'s reader; the control f
  /* the reader hides the game's text: the observer hears it through the same file */
  let written=null;
  const draw=new ED.EngineDraw({profile:{...p,aliceCalls:calls},transport:{write(c){written=ED.krkrControlText(c);},stop(){written='';}},hiding:true});
- assert.match(written,/ aliceText=1\r\n/,'the reader has no line yet: the game keeps its text');
+ assert.match(written,/ aliceText=1 aliceHold=1\r\n/,'the reader has no line yet: the first one may be held back, nothing is hidden for good');
  draw.setProfile({...p,aliceCalls:calls,aliceReady:true});
  assert.match(written,/ aliceText=1 aliceHide=1\r\n/);
  draw.setHiding(false);

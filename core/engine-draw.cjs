@@ -131,7 +131,7 @@ function krkrControlText(cfg){
   +(cfg.nscripterText===true?(cfg.nscripterRoles?' nscripterRoles='+cfg.nscripterRoles:' nscripterText=1'):'')
   +(cfg.nscripterText===true&&cfg.nscripterHide===true?' nscripterHide=1':'')
   +(cfg.softpalMessage===true?' softpalMessage=1':'')
-  +(cfg.aliceText===true?' aliceText=1'+(cfg.aliceHide===true?' aliceHide=1':'')+(cfg.aliceTrace===true?' aliceTrace=1':''):'')
+  +(cfg.aliceText===true?' aliceText=1'+(cfg.aliceHide===true?' aliceHide=1':cfg.aliceHold===true?' aliceHold=1':'')+(cfg.aliceTrace===true?' aliceTrace=1':''):'')
   +(cfg.embedAll===true?' embedAll=1':'')
   +RENPY_ROLES.filter(k=>cfg[k]===true).map(k=>' '+k+'=1').join('')
   +(cfg.yurisMessage===true?' yurisMessage=1':'')
@@ -215,7 +215,7 @@ class EngineDraw{
   if(!this.hiding&&(c.yurisMessage||c.yurisName||c.yurisChoice))c.yurisKeep=true;
   if(c.yurisBacklog===true&&this.hiding)c.yurisLogHide=true;
   if(c.majiroRows&&this.hiding)c.majiroHide=true;
-  if(c.aliceText===true&&this.hiding&&profile?.aliceReady===true)c.aliceHide=true;
+  if(c.aliceText===true&&this.hiding)c[profile?.aliceReady===true?'aliceHide':'aliceHold']=true;
   if(c.aliceText===true&&process.env.MEGULIT_ALICE_TRACE==='1')c.aliceTrace=true;
   if((c.majiroRows&1)&&!this.hiding)delete c.majiroMessage;
   if(c.cmvsBacklog===true&&this.hiding)c.cmvsLogHide=true;

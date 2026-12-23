@@ -391,9 +391,8 @@ module.exports={
      so the reader draws it there (core/engine-text-rows.cjs). Only where the build's script function table is recognised.
      false = the kernel: only the dialogue stream is written back, the name is drawn by the game */
   softpalMessage:false,
-  /* 2026-12-23 (AliceSoft System4, the builds that carry their libraries inside the exe: Rance 01, Rance 03): the message window is
-     drawn by the script, one part a character, after the piece of text went to the log library. With this on, those characters
-     are reported with the boxes the engine gave them, and kept at alpha 0 while MeguLit hides the game's text (native/megulithook/
+  /* 2026-12-23 (AliceSoft System 3.x and System4): the characters of the message window are reported with the boxes the engine
+     gave them, and not shown while MeguLit hides the game's text (native/megulithook/
      AliceDraw.h; the library calls come from the game's own .ain, core/alice-draw.cjs). Buttons, menus, battle text and the backlog
      are other parts and stay the game's. false = the kernel: the generic text hooks and nothing placed */
   aliceText:false,
