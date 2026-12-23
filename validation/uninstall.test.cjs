@@ -206,7 +206,7 @@ if(!(Close-LocalAnki) -or $localAnki.Alive -or $localAnki.Kills -or $external.Cl
 test('the uninstaller ships: setup\\uninstall.ps1 (UTF-8 with BOM) and services\\uninstall.cjs are in the packaged folders',()=>{
  const repo=path.join(__dirname,'..'),ps=fs.readFileSync(path.join(repo,'setup','uninstall.ps1'));
  assert.deepEqual([...ps.subarray(0,3)],[0xef,0xbb,0xbf],'Windows PowerShell 5.1 needs the BOM to read the Chinese text');
- const rel=fs.readFileSync(path.join(repo,'Release.ps1'),'utf8');
+ const rel=fs.readFileSync(path.join(repo,'tools','Release.ps1'),'utf8');
  assert.match(rel,/git ls-files --cached --others --exclude-standard core services web setup/);assert.match(rel,/MeguLit\/setup\/uninstall\.ps1/);
  assert.match(fs.readFileSync(path.join(repo,'setup','setup-runtime.ps1'),'utf8'),/Register-Uninstall/);
  assert.match(fs.readFileSync(path.join(repo,'services','bridge.cjs'),'utf8'),/case 'uninstall_open'/);

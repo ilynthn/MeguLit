@@ -35,7 +35,7 @@ test('the bridge builds the erase in and the release carries its model',()=>{
  const pack=fs.readFileSync(path.join(ROOT,'tools','package-text-erase.ps1'),'utf8');
  assert.match(pack,/native\/text-erase\/aot\.onnx/,'the model goes to native/text-erase');
  assert.match(pack,/[0-9a-f]{64}/,'checked by its sha256');
- assert.match(fs.readFileSync(path.join(ROOT,'Release.ps1'),'utf8'),/package-text-erase\.ps1/,'the release downloads it');
+ assert.match(fs.readFileSync(path.join(ROOT,'tools','Release.ps1'),'utf8'),/package-text-erase\.ps1/,'the release downloads it');
  assert.match(fs.readFileSync(path.join(ROOT,'.gitignore'),'utf8'),/native\/text-erase\/\*\.onnx/,'and the model is not committed');
  for(const f of ['native/text-erase/LICENSE','native/text-erase/NOTICE.md'])assert.ok(fs.existsSync(path.join(ROOT,f)),f);
 });

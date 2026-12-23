@@ -110,11 +110,11 @@ test('the native pieces stay wired: DLL source, HookBridge protocol and injectio
  assert.match(read('native/krkrtext/KrkrText.cpp'),/MeguLitKrkr-%lu/);
  assert.match(bridge,/PageDll\(dll,"MeguLitKrkr-","KRKR",loader,args\)/);assert.match(bridge,/KrkrText\(bit,loader,args\);/);
  assert.match(read('native/HookInjector.cs'),/"MeguLitKrkr32\.dll"/);
- assert.match(read('Release.ps1'),/MeguLitKrkr32\.dll/);
+ assert.match(read('tools/Release.ps1'),/MeguLitKrkr32\.dll/);
  /* an engine before 2.25 (stdcall interface) is handed to this one: without it in the package those games read only */
- assert.match(read('Release.ps1'),/'native\/MeguLitKrkr32Std\.dll'/);assert.match(read('native/native-builds.json'),/MeguLitKrkr32Std\.dll/);
+ assert.match(read('tools/Release.ps1'),/'native\/MeguLitKrkr32Std\.dll'/);assert.match(read('native/native-builds.json'),/MeguLitKrkr32Std\.dll/);
  // E321 (ライムライト on a friend's PC: no page layout at all): 64-bit KiriKiri Z gets its own build of the same DLL.
- assert.match(read('native/HookInjector.cs'),/"MeguLitKrkr64\.dll"/);assert.match(read('Release.ps1'),/MeguLitKrkr64\.dll/);
+ assert.match(read('native/HookInjector.cs'),/"MeguLitKrkr64\.dll"/);assert.match(read('tools/Release.ps1'),/MeguLitKrkr64\.dll/);
  assert.match(read('native/krkrtext/build.cmd'),/MeguLitKrkr64\.dll/);assert.doesNotMatch(bridge,/page DLL is 32-bit only/);
  assert.match(script,/chColor/);assert.match(bridge,/color=\(\[0-9a-f\]\{6\}\)/);
 });
