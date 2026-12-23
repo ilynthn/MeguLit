@@ -48,16 +48,21 @@ test('a string the script draws in one go ([emb], a name macro) has a box for ev
  assert.deepEqual(r.rects.map(q=>q[0]),[40,64,88,112,136,160]);assert.equal(r.hidden,true);
 });
 
-test('a settings page (script stopped, no message layer shown): what the game draws there is no dialogue line',()=>{
- const s=on(),dialogs=()=>s.h.reports.filter(r=>r.startsWith('ToMe_DIALOG')).map(r=>r.slice(-1));
- s.st.vis();assert.deepEqual(dialogs(),[],'nothing to say while a message layer is shown');
- s.msg.visible=false;s.name.visible=false;s.st.vis();assert.deepEqual(dialogs(),[],'the script still runs');
- s.h.kag.inSleep=true;s.st.vis();s.st.vis();assert.deepEqual(dialogs(),['0']);
- let now=10000;const lines=[],h=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},m=>{if(m.hookSource)lines.push(m.hookSource);},()=>{},()=>now);h.trace=()=>{};h.send=()=>{};h.profile=Profiles.profileFor({engine:'kirikiri'});
- h.dialogState(dialogs().at(-1)==='1');now+=5000;h.source({text:'「ここに文字の見本が出ます」',thread:'a'},'KiriKiriZ');assert.deepEqual(lines,[]);h.stop();
- /* the story goes on */
- s.h.kag.inSleep=false;s.msg.visible=true;s.st.vis();assert.deepEqual(dialogs(),['0','1']);
- assert.match(fs.readFileSync(path.join(root,'native/HookBridge.cs'),'utf8'),/!\(ProfileScriptWindow&&EngineDialogHidden\)&&c!=null&&c\.role!=2/,'and no stream is chosen by such text');
+test('a settings page (the script stands, its message layers stay shown): its text preview is no dialogue line; the question over the options stays',()=>{
+ const s=on(),said=()=>s.h.reports.filter(r=>r.startsWith('ToMe_SCRIPT')).map(r=>r.slice(-15)),tick=n=>{for(let i=0;i<n;i++)s.st.vis();};
+ const lines=[];let now=10000;const h=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},m=>{if(m.hookSource)lines.push(m.hookSource);},()=>{},()=>now);h.trace=()=>{};h.send=()=>{};h.profile=Profiles.profileFor({engine:'kirikiri'});
+ let heard=0;const hear=()=>{for(const r of s.h.reports.slice(heard)){const m=/^ToMe_SCRIPT engine=krkr stopped=([01]) ran=([01])$/.exec(r);if(m)h.scriptState?.(m[1]==='1',m[2]==='1');}heard=s.h.reports.length;},say=text=>{hear();now+=100;h.source({text,thread:'a'},'KiriKiriZ');};
+ /* the title: the message layers are on the front page, empty */
+ tick(20);assert.deepEqual(said(),[]);s.h.kag.inSleep=true;tick(5);assert.deepEqual(said(),[]);tick(20);assert.deepEqual(said(),['stopped=1 ran=0']);
+ /* a click on the settings button: the script runs for a moment */
+ s.h.kag.inSleep=false;tick(3);s.h.kag.inSleep=true;tick(20);say('「ここに文字の見本が出ます」');tick(20);assert.deepEqual(lines,[]);
+ /* the story: the first character of the message path is enough */
+ s.h.kag.inSleep=false;tick(1);s.say(s.msg,'「はい」');say('「はい」');assert.deepEqual(lines,['「はい」']);
+ /* its question and options, and the script stands: nothing says that the text window is gone */
+ s.h.kag.inSleep=true;tick(30);hear();assert.equal(h.scriptStopped,true);assert.ok(!s.h.reports.includes('ToMe_DIALOG engine=krkr visible=0'));assert.notEqual(h.engineDialog,false);
+ /* a game that draws its story past the message layers: the lines of the first second are taken when the script has run that long */
+ s.h.kag.inSleep=false;tick(5);now+=2000;say('「別の道から来た台詞」');assert.deepEqual(lines,['「はい」']);tick(8);hear();assert.deepEqual(lines,['「はい」','「別の道から来た台詞」']);h.stop();
+ assert.match(fs.readFileSync(path.join(root,'native/HookBridge.cs'),'utf8'),/!EngineScriptStopped&&c!=null&&c\.role!=2/,'and no stream is chosen by such text');
 });
 
 test('black dialogue is painted black with a light glow: the fill of the game\'s own draw call',()=>{
