@@ -91,9 +91,11 @@ NScripter（高橋直樹的 nscr.exe，各作品把它改名后随游戏发行�
 
 第一轮实机（12-08）看到海猫的第一段原文漏出：这一段建出了桥里的 `NScripter` 流，桥只等已选中的流，所以没人答它，照常画了。现在由 `nscripterHide` 决定，不再依赖选流（`validation/engine-draw-nscripter-text.test.cjs`「第一段也不画」）。
 
-没有种子的游戏（引擎层的 `uncalibrated`）还带 `draw.nscripterPlacedOnly`，控制文件写 `nscripterPlaced=1`：引擎报得出这一段的位置才不画，竖排和找不到笔位的构建照常由游戏画。内核默认关，有种子的游戏控制文件一字不变。
+没有种子的游戏（引擎层的 `uncalibrated`）带 `draw.engineBody`，控制文件写 `nscripterPlaced=1`。引擎照常排版、折行、打字，每个字在被画的那一刻读出列和行，位置就是游戏自己排的格子，不另算折行（`NScripterBody.h`）。记录和其他引擎同一套（`core/engine-body.cjs`）：打字时 `typing=`，整段到齐后 `ruby=` 和 `body=`，引擎清页（列和行回到 0）后 `cleared=`。竖排、找不到笔位的构建、含有自定义外字或解不出的字的段，都留给游戏画。找到笔位后报一次 `ready`，阅读层才免去校准；没报的照旧先校准。有种子的游戏控制文件一字不变，也不发这些记录。
 
-引擎对每个字只画一次，画进自己的文字层，漏掉的字要到换页才会再有。所以带 `nscripterPlaced=1` 时，没画的字连同位置、颜色和游戏自己的字体按页记下（`NScripterGive.h`）。玩家关掉隐藏、按 Alt+H 或者 MeguLit 退出后，0.25 秒内把这一页用游戏自己的字画回游戏窗口，游戏重绘盖掉了就再画一次；列和行回到 0（引擎清页）后不再画。注音读音不画回。MeguLit 重新连上时钩子会重新装上。
+引擎对每个字只画一次，画进自己的文字层，漏掉的字要到换页才会再有。所以没画的字连同位置、颜色和游戏自己的字体按页记下（`NScripterGive.h`），有没有种子都一样，条件是找到了笔位。玩家关掉隐藏、按 Alt+H 或者 MeguLit 退出后，0.25 秒内把这一页用游戏自己的字画回游戏窗口，游戏重绘盖掉了就再画一次；引擎清页后不再画。注音读音不画回。MeguLit 重新连上时钩子会重新装上，上一次连接时藏掉的字新的阅读层没见过，继续由画回显示到换页。
+
+钩子要么全部装上，要么一个不留：中途有一处挂不上，前面挂好的都撤掉。
 
 打开正文后，桥忽略窗口菜单和转码产生的副本，保持 `NScripter` 正文流，并用 `skipHidden` 在快进时继续隐藏。只开标准选项时仅排除转码流，防止多条标签连成一句正文。两项都关时沿用原来的选流规则。
 
@@ -105,8 +107,9 @@ NScripter（高橋直樹的 nscr.exe，各作品把它改名后随游戏发行�
 ToMe_NSCRIPTER found: show=26340 glyph=26ab5 reg=7 ruby=1db00 rubyGlyph=1defe     找到例程（每个 NScripter 游戏一行）
 ToMe_NSCRIPTER on: …                                                             钩子装上了
 ToMe_NSCRIPTER off: <原因>                                                        这个构建不认 / 版本表不一致 / 钩子没装上
-ToMe_NSCRIPTER pen: col=1c34b8 row=1dbc80 …                                      笔位全局量也找到了（否则 pen: not found，只读和隐藏、没有位置）
+ToMe_NSCRIPTER pen: col=1c34b8 row=1dbc80 …                                      笔位全局量也找到了（否则 pen: not found，没有种子的游戏就不藏）
 ToMe_NSCRIPTER_POS line=3 x0=26 y0=50 x1=390 y1=76 size=24 n=14 canvas=640x480  下一段从哪里开始画
+ToMe_DRAWRUN engine=nscripter body=3 at=0 canvas=640,480 size=26 color=ffffffff pen=24,54,26;… text=…   这一段每个字画在哪
 ToMe_NSCRIPTER hidden pieces: about N characters not drawn                       隐藏在生效
 ToMe_NSCRIPTER choices found: cell=22610 select=28740-29295                      选项例程也找到了（否则 choices off: <原因>，只做正文）
 ToMe_ENGINE_TEXT engine=nscripter ev=text role=choice id=s1.0 x=60 y=220 size=26 canvas=640x480 hidden=1 text=…   一项选项和它在画布上的位置
