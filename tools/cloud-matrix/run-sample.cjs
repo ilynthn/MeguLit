@@ -244,7 +244,7 @@ async function reachText() {
 }
 const TRANSLATED = s => !!s && !/翻译暂不可用|暂时无法翻译|翻译中/.test(s);
 async function inspect(i, prev) {
-  const p = await settle(prev), g = await game(), o = await origin(), L = { i, text: p.text, n: p.rects.length, cls: p.cls }; R.lines.push(L);
+  const p = await settle(prev), g = await game(), o = await origin(), L = { i, text: p.text, n: p.rects.length, cls: p.cls }; R.lines.push(L); await dom(i);
   if (!g) throw new Stop('game-exited');
   if (!p.text) { L.bad = 'no line'; await shot(`line${i}-none`, { box: g.client }); return p; }
   await desk('move', g.client[0] + g.client[2] - 6, g.client[1] + 6); await sleep(250);
@@ -255,6 +255,8 @@ async function inspect(i, prev) {
   L.outside = p.rects.filter(r => r[2] <= 0 || r[0] + o[0] < g.client[0] - 4 || r[1] + o[1] < g.client[1] - 4 || r[0] + r[2] + o[0] > g.client[0] + g.client[2] + 4 || r[1] + r[3] + o[1] > g.client[1] + g.client[3] + 4).length;
   L.stale = p.extras.filter(e => /place-line/.test(e.c)).map(e => e.t.slice(0, 20)); L.box = p.rects[0]; return p;
 }
+const DOM = `(()=>{const f=e=>{const c=getComputedStyle(e),b=e.getBoundingClientRect();return{tag:e.tagName,cls:String(e.className).slice(0,80),st:(e.getAttribute('style')||'').slice(0,300),t:(e.childElementCount?'':e.textContent).slice(0,8),b:[b.x,b.y,b.width,b.height].map(v=>+v.toFixed(2)),color:c.color,fill:c.webkitTextFillColor,sh:c.textShadow.slice(0,200),sk:c.webkitTextStroke,po:c.paintOrder,ff:c.fontFamily.slice(0,90),fs:c.fontSize,fw:c.fontWeight,fl:c.filter,tr:c.transform,op:c.opacity,bg:c.backgroundImage.slice(0,40),bef:getComputedStyle(e,'::before').content.slice(0,20),aft:getComputedStyle(e,'::after').content.slice(0,20)}};const w=[...document.querySelectorAll('.sentence-text')].filter(e=>e.getBoundingClientRect().width>0);return JSON.stringify({body:document.body.className,n:w.length,html:w.map(e=>e.outerHTML.slice(0,6000)),win:w.map(e=>f(e.closest('.sentence-window')||e)),el:w.flatMap(e=>[f(e),...[...e.querySelectorAll('*')].slice(0,40).map(f)])})})()`;
+async function dom(n) { try { fs.writeFileSync(path.join(OUT, 'dom-' + n + '.json'), String(await cdp('/reader/', DOM, 8000))); } catch (e) { log('dom', n, String(e)); } }
 async function watchAlt(p) { // what the game's thread does after each Alt+H
   const g = await game(); await front(g); const look = async (n, k) => { for (let i = 0; i < k; i++) { log('gui ' + n + ' ' + i, JSON.stringify(await desk('gui', g.hwnd))); await sleep(150); } };
   await look('rest', 2);
