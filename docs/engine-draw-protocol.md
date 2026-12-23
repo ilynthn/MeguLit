@@ -5,7 +5,7 @@
 ## 记录：ToMe_CHARS（向后兼容的扩展）
 
 ```
-ToMe_CHARS engine=<e> line=N hidden=0|1 sw=W sh=H vx= vy= vw= vh= n=K rects=x,y,w,h;... [color=rrggbb] [read=0|1] [role=R] [id=I] [box=x,y,w,h] [sel=0|1] [emb=0|1|2] [dir=v] text=...
+ToMe_CHARS engine=<e> line=N hidden=0|1 sw=W sh=H vx= vy= vw= vh= n=K rects=x,y,w,h;... [color=rrggbb] [read=0|1] [role=R] [id=I] [box=x,y,w,h] [sel=0|1] [emb=0|1|2] [ruby=...] [bitmap=N [painted=01..]] [em=px] [dir=v] text=...
 ```
 
 旧字段不变（见 `core/text-paths.cjs` 头注释）。新字段都可选，顺序固定，缺省 = 旧行为：
@@ -17,6 +17,7 @@ ToMe_CHARS engine=<e> line=N hidden=0|1 sw=W sh=H vx= vy= vw= vh= n=K rects=x,y,
 | `box` | `x,y,w,h` | 这一项的整块区域（按钮的点击区、选项的整行），游戏屏幕像素。UI 项可以只有 box、没有逐字 rects（`n=0 rects=`） |
 | `sel` | `0` `1` | 光标当前在这一项上 |
 | `emb` | `0` `1` `2` | 游戏自己画了 MeguLit 的替换：0 没有；1 画了日文 + 注音（中文还要阅读层画）；2 日文 + 注音 + 中文都画了 |
+| `em` | 像素 | 这一行实际的字号（游戏屏幕像素）。只有窄标点的行（「……」「・・・。」）没有哪个字框有字号那么宽，阅读层有这个值时按它定字号，没有时按字框估。网页路线取第一个有绘制的文字节点的 font-size |
 | `dir` | `v` | 这一行是竖排：`rects` 仍是每个字在屏幕上的格子，字从上往下、列从右往左。阅读层按竖排画字，注音放在字的右侧，译文竖排放在这一行左边（`web/reader/modules/text-place.js`）。缺省为横排 |
 
 `engine` 新增 `rpgm`（RPG Maker MV/MZ 的 JS 层）、`n2system`（Nitroplus N2System 的文字块，见 [engine-n2system.md](engine-n2system.md)）

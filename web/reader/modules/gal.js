@@ -401,7 +401,7 @@
       const center=(r.top+r.bottom)/2,row=rows.find(r0=>Math.abs(r0.center-center)<Math.max(4,Math.max(r0.height,r.height)*.5));
       if(row){row.top=Math.min(row.top,r.top);row.bottom=Math.max(row.bottom,bottom);
        row.inkTop=Math.min(row.inkTop,inkTop);row.inkBottom=Math.max(row.inkBottom,inkBottom);
-      }else rows.push({top:r.top,bottom,center,height:r.height,inkTop,inkBottom});
+      }else rows.push({top:r.top,bottom,center,height:r.height,em,inkTop,inkBottom});
     }
     rows.sort((a,b)=>a.center-b.center);
     const rowOf=g=>{const c=(g.top+g.bottom)/2;let best=0;for(let i=1;i<rows.length;i++)if(Math.abs(rows[i].center-c)<Math.abs(rows[best].center-c))best=i;return best;
@@ -445,8 +445,11 @@
          game's own places the rows cannot move, so a reading takes the room the game left between the two rows. The row above
          can belong to an earlier sentence of the page. draw.placedRubyFit: only for a game whose profile asks for it. */
       if (placed && window.MeguLitProfile?.get?.('draw.placedRubyFit', false) === true) {
-        const own = previous ? previous.bottom : -Infinity, above = Math.max(own, bridge.placedRowAbove?.(glyph.top, glyph.height) ?? -Infinity);
-        const slack = glyph.height * .04, low = above - slack + Math.max(1, strokeGap), high = glyph.top + slack;
+        /* the room is measured between the rows' font boxes: a box can be taller than its font (2026-12-22 TyranoScript: 27 px text on
+           34 px boxes left 5 px between the boxes and 12 px between the text) */
+        const cur = rows[rowIndex], fill = cur?.height > 0 && cur.em > 0 ? Math.min(1, cur.em / cur.height) : 1;
+        const own = previous ? previous.bottom : -Infinity, above = Math.max(own, bridge.placedRowAbove?.(glyph.top, glyph.height, fill) ?? -Infinity);
+        const slack = glyph.height * .04, low = above - slack + Math.max(1, strokeGap), high = glyph.top + glyph.height * (1 - fill) / 2 + slack;
         if (Number.isFinite(above) && boxTop - (lift + font) * scaleY < low) {
           font = Math.max(6, Math.min(font, (high - low) / scaleY));
           lift = (boxTop - Math.min(high, low + font * scaleY)) / scaleY;

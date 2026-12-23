@@ -97,6 +97,9 @@ const RPGM_SCRIPT=String.raw`(function(){
    return r;};
   var oNP=WM.newPage;if(oNP)WM.newPage=function(){var r=oNP.apply(this,arguments),self=this;observe(function(){var c=S.cur;if(active()&&c&&c.w===self){flush(self);clearLine();newCur(self);}});return r;};
   var oSP=WM.startPause;WM.startPause=function(){var r=oSP.apply(this,arguments),self=this;observe(function(){flush(self);});return r;};
+  /* 2026-12-22 (Tokyo Pandora Gate: a question asked with choices was hidden and never said) a message that asks (choices, a number,
+     an item) starts its input at the end of its text instead of pausing: the sentence is complete there too */
+  var oSI=WM.startInput;if(typeof oSI==='function')WM.startInput=function(){var r=oSI.apply(this,arguments),self=this;if(r)observe(function(){flush(self);});return r;};
   var oTM=WM.terminateMessage;WM.terminateMessage=function(){var self=this;observe(function(){flush(self);});var r=oTM.apply(this,arguments);observe(function(){if(S.cur&&S.cur.w===self){clearLine();S.cur=null;S.msg=null;}});return r;};
   setInterval(function(){observe(syncLine);observe(scan);},250);
   send({status:'rpgm ok '+(isMZ()?'MZ':'MV')});
@@ -198,7 +201,7 @@ const RPGM_SCRIPT=String.raw`(function(){
   return {role:role,items:items};}
  function collect(node,d,out){if(!node||d>8||node.visible===false||!rendered(node)||node.alpha===0)return;var ch=node.children||[];for(var i=0;i<ch.length;i++){var c=ch[i];if(window.Window_Base&&c instanceof Window_Base){if(c!==S.msg&&c.visible&&rendered(c)&&c.alpha!==0&&(c.contentsOpacity!==0||uiSubs(c).length)&&(typeof c.isOpen!=='function'||c.isOpen()))out.push(c);}else collect(c,d+1,out);}}
  function clearUi(){var s=scr();for(var k in S.wins){send({ui:true,line:++S.ui,hidden:false,sw:s[0],sh:s[1],role:S.wins[k].role,id:'W'+k+':',box:[0,0,0,0],rects:[],text:''});delete S.wins[k];}}
- function scanWindow(w,seen,s){var snap=uiItems(w)||(!S.cfg.uiOnly&&itemsOf(w));if(!snap||!snap.items.length)return;var id=w.__mgId||(w.__mgId=++S.seq);seen[id]=1;
+ function scanWindow(w,seen,s){var snap=uiItems(w)||(!S.cfg.uiOnly&&itemsOf(w));if(!snap||!snap.items.length||S.cfg.windows===false&&['choice','name','log'].indexOf(snap.role)<0)return;var id=w.__mgId||(w.__mgId=++S.seq);seen[id]=1;
   var sig=JSON.stringify([snap.role,s,snap.items.map(function(it){return [it.text,it.box.map(Math.round),it.sel,it.hidden===true,(it.rects||[]).map(function(r){return r.map(Math.round);})];})]);if(S.wins[id]&&S.wins[id].sig===sig)return;S.wins[id]={sig:sig,role:snap.role};var line=++S.ui;
   snap.items.forEach(function(it,j){send({ui:true,line:line,hidden:it.hidden===true,sw:s[0],sh:s[1],role:snap.role,id:'W'+id+':'+j,box:it.box,rects:it.rects||[],text:it.text,sel:it.sel===true});});}
  function scan(){
@@ -207,7 +210,7 @@ const RPGM_SCRIPT=String.raw`(function(){
   for(var k in S.wins)if(!seen[k]){send({ui:true,line:++S.ui,hidden:false,sw:s[0],sh:s[1],role:S.wins[k].role,id:'W'+k+':',box:[0,0,0,0],rects:[],text:''});delete S.wins[k];}
  }
  window.__megulitRpgm={
-  config:function(c){c=c||{};var next={roles:c.roles===true,uiHide:c.uiHide===true,names:c.names===true,rpgmLog:c.rpgmLog===true,uiOnly:c.uiOnly===true};
+  config:function(c){c=c||{};var next={roles:c.roles===true,uiHide:c.uiHide===true,names:c.names===true,rpgmLog:c.rpgmLog===true,uiOnly:c.uiOnly===true,windows:c.windows!==false};
    if(!next.roles||next.uiOnly&&messageActive()){restore(S.cur);observe(function(){clearUi();clearLine();S.cur=null;S.msg=null;if(t){clearInterval(t);t=0;}});}
    var redraw=next.roles&&['uiHide','names','rpgmLog'].some(function(k){return next[k]&&!(S.cfg.roles&&S.cfg[k]);});
    S.cfg=next;observe(uiRestore);if(active())startInstaller();if(redraw&&S.patched)observe(uiRedraw);return S.cfg;},

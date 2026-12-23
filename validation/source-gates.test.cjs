@@ -43,6 +43,6 @@ test('each gate receives the arguments its engine expects',()=>{
   const h={textPath:{},target:{},wanted},got=[],load=name=>({shouldBlock:(...a)=>{got.push([name,...a]);return false;}});
   assert.equal(G.blocks(h,m,origin,load),false);
   assert.deepEqual(got,[['./danganronpa-pc-source.cjs',h,m,origin],['./unity-il2cpp-source.cjs',h.textPath,m||{origin},h.target],
-   ['./unity-kemco-source.cjs',h.textPath,m,h.target],['./artemis-session.cjs',h.textPath,m,h.target,origin,wanted]]);
+   ['./unity-kemco-source.cjs',h.textPath,m,h.target],['./rpgm-source.cjs',h,origin],['./artemis-session.cjs',h.textPath,m,h.target,origin,wanted]]);
  }
 });

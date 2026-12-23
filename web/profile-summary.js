@@ -9,8 +9,10 @@ const layerNames = {
 
 const settingNames = {
  'input.keepPhysicalWheelOutsideLookup':'点读框外的游戏区域接收原始滚轮输入',
+ 'input.choicesToGame':'原位显示的选项把点击交给游戏自己的选项',
  'diagnostics.gpuDrawProbe':'GPU 绘制探针',
  'source.ocrDialogue':'将 OCR 识别的文字用作台词',
+ 'source.textPath':'网页游戏的台词取自页面本身',
  'source.ocrScenePages':'对话框不在时用 OCR 读画面里的图片文字',
  'source.scriptSemantics':'剧本语义判断',
  'source.scriptReading':'按剧本显示姓名、选项和注音并关联原声',
@@ -161,6 +163,7 @@ const settingNames = {
  'draw.krkrStdcall':'旧版吉里吉里 2（TJS2 2.25 之前）接入引擎层',
  'draw.tyranoBacklog':'TyranoScript V4 / V5 阅读层原位显示回想',
  'draw.rpgmBacklog':'RPG Maker 阅读层原位显示回想',
+ 'draw.rpgmMessageOnly':'RPG Maker 只读正文、名字和选项，其他窗口保持游戏原样',
  'draw.webNameHide':'网页引擎原位显示名字牌',
  'draw.webChoiceHide':'网页引擎原位显示选项',
  'draw.webUiHide':'网页引擎名字和选项一起隐藏',

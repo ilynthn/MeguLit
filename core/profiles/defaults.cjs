@@ -8,7 +8,11 @@
    Arrays replace, they never merge: a game that sets choice.filters owns the whole list. */
 module.exports={
  // Engines that poll a mouse device need the physical wheel over the game beside a lookup card.
- input:{keepPhysicalWheelOutsideLookup:false},
+ /* 2026-12-22 (Tokyo Pandora Gate (RPG Maker MV), 塩味の夢の中（在咸味的梦中） (TyranoScript), games nobody calibrated: a click on an
+    option MeguLit drew over the game's hidden one did nothing) true = the options MeguLit draws in place of the game's hidden ones,
+    with their furigana and translation, hand a press only on them, and its release, to the game's window (web/reader/modules/
+    interaction.js toGame, native/ReaderPointerGate.cs PassedOn). false = the kernel: a press on what MeguLit paints is MeguLit's (#133) */
+ input:{keepPhysicalWheelOutsideLookup:false,choicesToGame:false},
  diagnostics:{
   gpuDrawProbe:true,
  },
@@ -29,6 +33,12 @@ module.exports={
   /* KiriKiri: the message layer's own report of what it drew up to each click wait is the line; a text stream that hands over a whole
      script row is cut there (core/drawn-pieces.cjs). false = the kernel: the stream's row is the line */
   drawnPieces:false,
+  /* 2026-12-22 (塩味の夢の中, TyranoScript on NW.js, never calibrated: the web path hid the dialogue, no generic hook stream said it, and the
+     reader stayed empty) a web engine's own page (core/text-paths-web.cjs: TyranoScript's message layer, RPG Maker MV/MZ's
+     Window_Message) is the line: the path is prepared at launch without the owner switch, every finished sentence it reads is the
+     reader's line (core/rpgm-source.cjs), and while it reads, other sources wait and the generic hook's idle heartbeat does not retire
+     the line. false = the kernel: the web path only with preferences.ownTextOutput, the line comes from the hook */
+  textPath:false,
   // Use the matched instruction's name, options, voice and ruby in the reader.
   scriptReading:false,
   /* 2026-12-05 (ライムライト・レモネードジャム（聚光灯下的青柠恋曲）: 「お？　おかえり」→→走る／道／靴（男）【遅い】) sound captions that open with two
@@ -470,6 +480,11 @@ module.exports={
   webNameHide:false,
   webChoiceHide:false,
   rpgmBacklog:false,
+  /* 2026-12-22 (Tokyo Pandora Gate, a game nobody calibrated: the title menu and a plugin's save screen annotated over the game's
+     own words, out of place) with draw.roles, RPG Maker MV/MZ's page reads the message window and, as granted above, the name
+     box and the choices; true = no other window (title, menus, help, a plugin's scenes) is reported, they stay the game's.
+     false = the kernel: draw.roles reports every window */
+  rpgmMessageOnly:false,
   tyranoBacklog:false,
   /* 2026-12-08 (YU-RIS, every build whose WORD and RETURNCODE handlers are found: 0.450 / 0.474 / 0.500 seen): the dialogue is read
      and written back where the script ends a message (the RETURNCODE instruction), and the engine's own WORD code rebuilds the

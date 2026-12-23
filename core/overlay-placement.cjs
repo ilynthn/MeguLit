@@ -125,7 +125,7 @@ class OverlayPlacement {
       const blankStream = this.profile.placement?.drawWhileBlanking === true;
       const readerDraw = m.engine === 'krkr' && blankStream;
       const style = { ...(readerDraw && text ? { sourceToken: require('./island-source.js').token(text) } : {}),
-        ...(m.color ? { color: m.color } : {}), ...(typeof m.read === 'boolean' ? { read: m.read } : {}),
+        ...(m.color ? { color: m.color } : {}), ...(typeof m.read === 'boolean' ? { read: m.read } : {}), ...(require('./text-paths.cjs').emBox(m) ? { emBox: require('./text-paths.cjs').emBox(m) } : {}),
         /* the line stands in columns (ToMe_CHARS dir=v): the reader sets it top to bottom on the same boxes */
         ...(m.vertical === true ? { vertical: true } : {}) };
       /* 2026-11-21 (ファタモルガーナの館, owner's recording 02:57Z: the line just read came back in white for 0.7 s after each click): an
@@ -449,7 +449,7 @@ class OverlayPlacement {
       /* a text the engine placed on its own canvas (hook-native glyphExtra 'placed'): the canvas keeps its shape inside the client */
       const { rects } = Array.isArray(t.rects) ? { rects: OverlayPlacement.fromCanvas(t.rects, t.canvas, this.client, t.center) } : this.rectsOf(t, [t.kind]);
       const ok = rects.length > 0 && rects.every(Boolean) && OverlayPlacement.sane(rects, this.client);
-      if (ok && ok.every(Boolean)) items.push({ id: t.id, kind: t.kind, text: t.text, rects: ok, ...(t.cropTop ? { cropTop: t.cropTop } : {}), ...(t.accent ? { accent: t.accent } : {}) });
+      if (ok && ok.every(Boolean)) items.push({ id: t.id, kind: t.kind, text: t.text, rects: ok, ...(t.cropTop ? { cropTop: t.cropTop } : {}), ...(t.accent ? { accent: t.accent } : {}), ...(t.emBox > 0 ? { emBox: t.emBox } : {}), ...(OverlayPlacement.ownRow(t, this.client) || {}) });
     }
     const key = this.centeredRows ? JSON.stringify([this.client, items]) : JSON.stringify(items);
     if (key === this.extraKey) return; this.extraKey = key;
@@ -460,8 +460,16 @@ class OverlayPlacement {
     this.choicesPlaced = options.length > 0;
     if (options.length || this.choiceSent) {
       this.choiceSent = options.length > 0;
-      this.send({ type: 'placeChoiceBoxes', sw: this.client[0], sh: this.client[1], items: options.map(i => { const r = i.rects; return { text: i.text, x0: Math.round(Math.min(...r.map(v => v[0]))), y0: Math.round(Math.min(...r.map(v => v[1]))), x1: Math.round(Math.max(...r.map(v => v[0] + v[2]))), y1: Math.round(Math.max(...r.map(v => v[1] + v[3]))) }; }) });
+      this.send({ type: 'placeChoiceBoxes', sw: this.client[0], sh: this.client[1], items: options.map(i => { const r = i.rects; return { text: i.text, x0: Math.round(Math.min(...r.map(v => v[0]))), y0: Math.round(Math.min(...r.map(v => v[1]))), x1: Math.round(Math.max(...r.map(v => v[0] + v[2]))), y1: Math.round(Math.max(...r.map(v => v[1] + v[3]))), ...(i.row ? { row: i.row } : {}) }; }) });
     }
+  }
+  /* an option's own box (web-ui-text entry: box in the page's pixels) in client px, [x0, y0, x1, y1]: the room the reader's ruby and
+     translation of that option may take (core choice overlay); null when the engine did not say */
+  static ownRow(t, client) {
+    const b = t?.box, s = t?.boxSpace;
+    if (!Array.isArray(b) || !Array.isArray(s) || !(s[0] > 0 && s[1] > 0) || !client?.[0] || !client?.[1]) return null;
+    const kx = client[0] / s[0], ky = client[1] / s[1];
+    return { row: [Math.round(b[0] * kx), Math.round(b[1] * ky), Math.round((b[0] + b[2]) * kx), Math.round((b[1] + b[3]) * ky)] };
   }
   /* options found from hidden lines no source carried (hook-native placedHidden): drawn as choices on their boxes, and given to the reader's
      choice overlay (ruby + translation under each) */

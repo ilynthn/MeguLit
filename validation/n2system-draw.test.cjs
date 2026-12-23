@@ -174,6 +174,9 @@ test('ToMe_CHARS 的竖排标记往返不变，没有标记的行和以前一样
  assert.equal(back.vertical,true);assert.deepEqual(back.rects,[[555,55,20,20],[555,75,20,20]]);assert.deepEqual(back.ruby,[[0,2,'じぶん']]);
  const plain=TP.formatChars({engine:'krkr',line:3,hidden:true,sw:1024,sh:576,rects:[[10,10,20,20]],text:'自'});
  assert.doesNotMatch(plain,/dir=/);assert.equal(TP.parseChars(plain).vertical,undefined);assert.equal(TP.parseChars(plain).text,'自');
+ /* the font size field and the direction field stand side by side and both come back */
+ const both=TP.parseChars(TP.formatChars({engine:'n2system',line:4,hidden:false,sw:1024,sh:576,rects:[[555,55,20,20]],text:'自',vertical:true,em:20}));
+ assert.equal(both.vertical,true);assert.equal(both.em,20);assert.equal(both.text,'自');
 });
 
 test('竖排页的归并：往左接的新段留在同一页并带竖排标记，回到右边起头的段另起一页',t=>{
