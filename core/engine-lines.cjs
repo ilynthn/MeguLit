@@ -2,11 +2,16 @@
 'use strict';
 /* source.engineLines (2026-12-23, games nobody calibrated: Ren'Py, Unity): the engine reader reports every sentence with the
    place of each of its characters (ToMe_CHARS), so what the engine laid out is the line. The text streams only carry the same
-   words earlier, as script templates, one keystroke at a time or mixed with menu labels, and which of them is picked is a guess.
-   Until the engine reported its first sentence the streams are read as before. */
+   words earlier, as script templates or one keystroke at a time. A stream that only repeats what the engine reported is dropped;
+   a sentence of another component, or one the engine reader lost, still reaches the reader through its stream. Streams run ahead
+   of the screen, so other words wait HOLD_MS for the engine to report them. Until the engine reported its first sentence the
+   streams are read as before. */
 const Profiles = require('./profiles/index.cjs');
-const OWN = Symbol('a sentence the engine laid out');
-const KEPT = 64;
+const OWN = Symbol('a sentence the engine laid out'), WAITED = Symbol('the engine had its time to report these words');
+const KEPT = 64, RECENT = 8, HOLD_MS = 400;
+const flat = text => String(text || '').replace(/[\s\u200b\ufeff]/gu, '');
+/* the words of a stream's text without its tags and the places a script fills in */
+const words = text => String(text || '').split(/<[^<>]*>|\{[^{}]*\}|\[[^\[\]]*\]|%(?:\(\w+\))?[sdr]/u).map(flat).filter(Boolean);
 
 const enabled = hooks => Profiles.get(hooks.profile, 'source.engineLines', false) === true;
 
@@ -25,12 +30,41 @@ function receive(hooks, record) {
   if (said.get(key) === record.text) return;
   said.delete(key); said.set(key, record.text);
   if (said.size > KEPT) said.delete(said.keys().next().value);
+  const { held } = hooks.engineLineRun;
+  if (held && repeats(held.message.text, record.text)) drop(hooks.engineLineRun);
   hooks.deliverSource(hooks.originalTextFor(record.text), 'live', '', 0, OWN);
 }
 
-/* what a text stream says once the engine speaks for itself; picture text (title cards, pictures of text) still comes through */
-function shouldBlock(hooks, message, origin) {
-  return message !== OWN && (origin || message?.origin) !== 'ocr' && run(hooks) !== null;
+/* the stream says (a part of) this sentence, or this sentence with a little around it (a name in front) */
+function repeats(text, sentence) {
+  const parts = words(text), whole = flat(sentence), all = parts.join('');
+  if (!parts.length || !whole) return !parts.length;
+  let at = 0;
+  for (const part of parts) { at = whole.indexOf(part, at); if (at < 0) break; at += part.length; }
+  return at >= 0 || all.includes(whole) && whole.length * 2 >= all.length;
 }
 
-module.exports = { receive, shouldBlock, enabled };
+function drop(state) {
+  clearTimeout(state.held?.timer); state.held = null;
+}
+
+/* a text stream after the engine spoke for itself (core/source-gates.cjs): HookNative.source asks with the message and no origin,
+   the later steps with the line's authority and origin. Picture text (title cards, pictures of text) always comes through */
+function shouldBlock(hooks, message, origin) {
+  if (message === OWN || (origin || message?.origin) === 'ocr') return false;
+  const state = run(hooks);
+  if (!state || typeof message?.text !== 'string') return false;
+  if ([...state.said.values()].slice(-RECENT).some(sentence => repeats(message.text, sentence))) return true;
+  if (origin || message[WAITED]) return false;
+  drop(state);
+  const held = state.held = { message, timer: null };
+  held.timer = setTimeout(() => {
+    if (state.held !== held) return;
+    state.held = null;
+    if (run(hooks) === state) hooks.source({ ...message, [WAITED]: true }, message.sourceName);
+  }, HOLD_MS);
+  held.timer.unref?.();
+  return true;
+}
+
+module.exports = { receive, shouldBlock, enabled, HOLD_MS };

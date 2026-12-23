@@ -62,6 +62,7 @@ function reader(t, profile) {
     page: () => page.map(l => l.text),
     boxes: () => page.map(l => l.rects[0].slice(0, 2).map(Math.round)),
     stream: text => hook.sourcePage({ sourceName: 'PyUnicode_Format', sourceCode: 'EXHQXFN0@106920:libpython3.9.dll', origin: 'live', text }, 'game'),
+    wait: ms => t.mock.timers.tick(ms),
     step(name) {
       for (const line of steps().get(name).lines) {
         if (line.startsWith('ToMe_CHARS ')) hook.charRects(line);
@@ -104,7 +105,7 @@ test('each sentence is read once, stands where the game put it, and leaves with 
   const r = reader(t, bare);
   r.step('line');
   assert.deepEqual([r.said(), r.page(), r.boxes()], [[FIRST], [FIRST], [[160, 550]]]);
-  r.stream('[who]「%s」のテンプレート');
+  r.stream('[who]%s'); r.stream(FIRST.slice(0, 4) + '%s{w}'); r.stream(FIRST);
   r.step('shown again'); r.step('moved');
   assert.deepEqual([r.said(), r.page(), r.boxes()], [[FIRST], [FIRST], [[160, 510]]], 'moved with the window, not read again');
   r.step('game menu');
@@ -117,6 +118,15 @@ test('each sentence is read once, stands where the game put it, and leaves with 
   assert.deepEqual([r.said().at(-1), r.page()], ['はい。いいえ。', ['はい。いいえ。']]);
   r.step('no glyphs');
   assert.deepEqual(r.page(), []);
+});
+
+test('a sentence only its text stream carries still reaches the reader; one the engine reports as well is read once', { skip }, t => {
+  const r = reader(t, bare);
+  r.step('line');
+  r.stream('別の画面の文章です。'); r.wait(1500);
+  assert.deepEqual(r.said(), [FIRST, '別の画面の文章です。'], 'another screen of the game, or a line the engine reader lost');
+  r.stream('はい。'); r.step('up to {w}'); r.wait(1500);
+  assert.equal(r.said().filter(text => text === 'はい。').length, 1, 'the stream ran ahead of the screen');
 });
 
 test('a calibration left by the version before: the sentence is hidden by the script alone and drawn once', { skip }, t => {

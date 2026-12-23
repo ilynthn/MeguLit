@@ -119,6 +119,18 @@ test('a sentence is read once, stands where the game put it, and leaves with it'
   assert.deepEqual([r.said().at(-1), r.page()], ['そうだね。', ['そうだね。']]);
 });
 
+test('a sentence of another component still reaches the reader through its stream; one the hook reports as well is read once', t => {
+  const r = reader(t, bare);
+  r.tell(cells('line', 1, ['今日は晴れだから、散歩に行こう。']));
+  r.stream('遠くで<b>鐘</b>が鳴った。');
+  assert.deepEqual(r.said(), ['今日は晴れだから、散歩に行こう。', '遠くで<b>鐘</b>が鳴った。'].map(s => s.replace(/<[^>]*>/g, '')));
+  r.hook.sourcePage({ sourceName: 'Text.set_text', origin: 'live', text: 'そうだね。' }, 'game');
+  r.tell(cells('line', 2, ['そうだね。']));
+  assert.equal(r.said().filter(text => text === 'そうだね。').length, 1);
+  r.stream('そうだ');
+  assert.equal(r.said().at(-1), 'そうだね。', 'a typewriter behind the reported line adds nothing');
+});
+
 test('a line the hook could not hide is not drawn over', t => {
   const r = reader(t, bare);
   r.tell(cells('line', 1, ['読めない行です。'], { hidden: 0 }));
