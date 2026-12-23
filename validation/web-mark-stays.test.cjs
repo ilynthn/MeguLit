@@ -76,6 +76,21 @@ domTest('on: the mark is the game\'s again when the original is shown, while a m
  }finally{await r.close();}
 });
 
+domTest('on: a sentence that comes in the very task that closes the menu is hidden before it is painted; off: as before',async()=>{
+ for(const [cfg,want] of [[{line:true},GAME],[{line:true,stay:true},CLEAR]]){
+  const r=await rig(cfg);
+  try{
+   await r.say('ここはどこ');await r.settle();await r.empty();
+   await r.page.evaluate(()=>{const menu=document.createElement('div');menu.id='menu';menu.style.cssText='position:absolute;left:0;top:0;width:400px;height:300px';menu.innerHTML='<div>log</div>';document.body.append(menu);TYRANO.kag.layer={getMenuLayer:()=>[document.querySelector('#menu')]};});
+   await r.settle();
+   /* the task's end: its microtasks (a mutation observer) have run, no frame and no timer yet */
+   const colour=await r.page.evaluate(async()=>{const inner=document.querySelector('#active');document.querySelector('#menu').style.display='none';inner.innerHTML='<p><span class="current_span">次の文です</span></p>';
+    await Promise.resolve();return getComputedStyle(inner.querySelector('.current_span')).webkitTextFillColor;});
+   assert.equal(colour,want,JSON.stringify(cfg));
+  }finally{await r.close();}
+ }
+});
+
 test('the key is on for a game nobody calibrated, whatever its engine, off for a calibrated one and the kernel, and reaches the page script',t=>{
  for(const input of [{engine:'tyrano'},{engine:'rpgmaker'},{exe:'D:/g/Unknown.exe'}]){
   assert.equal(Profiles.profileFor(input).hide.webMarkStays,true,JSON.stringify(input));assert.equal(seededInput(input).hide.webMarkStays,false,'a seed knows it: '+JSON.stringify(input));}

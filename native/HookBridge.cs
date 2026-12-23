@@ -1456,7 +1456,9 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
   /* the gate: a skippable address is skippable only behind the no-KAG gate (a KAG game never switches it on) */
   long keep=KrkrWaitKagAt;bool seen=KrkrKagSeen;var probe=new Candidate{tp=new ThreadParam{processId=1,addr=0xdead5eedUL,ctx=0,ctx2=0x90}};try{
    lock(DrawSkipAddrs){DrawSkipAddrs.Add(0xdead5eedUL);}KrkrWaitKagAt=DateTime.UtcNow.AddSeconds(-30).Ticks;KrkrKagSeen=false;if(!DrawSkippable(probe))return false;
-   KrkrKagSeen=true;if(DrawSkippable(probe))return false;KrkrKagSeen=false;probe.tp.addr=0xdead5eeeUL;if(DrawSkippable(probe))return false;
+   /* the font layer is no witness for a line whose draw is skipped, from the first line on; it is one while the game draws itself */
+   if(GlyphWitness(probe,true,true,false)||GlyphWitness(probe,true,false,true)||!GlyphWitness(probe,false,true,false)||GlyphWitness(new Candidate{tp=probe.tp,embed=true,hideOnly=true},false,true,false)||GlyphWitness(null,false,true,false))return false;
+   KrkrKagSeen=true;if(!GlyphWitness(probe,true,true,false))return false;if(DrawSkippable(probe))return false;KrkrKagSeen=false;probe.tp.addr=0xdead5eeeUL;if(DrawSkippable(probe))return false;
   }finally{lock(DrawSkipAddrs){DrawSkipAddrs.Remove(0xdead5eedUL);}KrkrWaitKagAt=keep;KrkrKagSeen=seen;}
   return true;}
  /* every character twice in a row ("私私もも" -> "私も"); anything else unchanged */
@@ -2337,7 +2339,12 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
  /* is the font layer in the game connected and armed for the selected stream's lines? Sent with every hookSource line (glyphWatch):
     only then can a missing glyph mean that the game did not draw the line (core/drawn-proof.cjs). Read mode, the floating frame, no
     window, hiding off, a layer that stood down or never loaded: false, and the line is shown as it comes. */
- static bool GlyphWatching(){lock(GlyphGate){if(GlyphCtl==null)return false;}return !SkipHeld&&GlyphWanted()&&!GlyphLineDisabled();}
+ static bool GlyphWatching(){lock(GlyphGate){if(GlyphCtl==null)return false;}if(SkipHeld||!GlyphWanted()||GlyphLineDisabled())return false;
+  lock(Gate){Candidate c;bool body;if(!Candidates.TryGetValue(Selected,out c))return false;lock(DrawBody){body=DrawBody.Contains(Selected);}return GlyphWitness(c,body,ReplacementEnabled,ProbeWanted);}}
+ /* 2026-12-23 (KiriKiri 2 without KAG: the first two lines stood in neither the game nor the reader) no glyph is made of a line whose
+    draw MeguLit itself keeps from happening: a stream confirmed hide-only (GDI hide, draw skip, source hide), or one whose draw call
+    is switched to an empty text already, before the DLL has counted its first hit. The font layer is no witness for it. */
+ static bool GlyphWitness(Candidate c,bool body,bool replacement,bool probe){return c!=null&&!c.hideOnly&&!DrawSkipWant(body,DrawSkippable(c),false,replacement,probe);}
  static bool GlyphLineDisabled(){lock(Gate){Candidate c;return Selected!=""&&Candidates.TryGetValue(Selected,out c)&&GlyphLineStandDown(c);}}
  /* 2026-11-15 (user, 沙耶の唄: 「保存了设置的游戏从开游戏开始就绑定，第一句就替换」): a stream the front end selects with replacement on that cannot
     write back (a hide-only stream remembered from an earlier run) is hidden by the glyph / GPU layers from its first line; the probe is not

@@ -13,7 +13,8 @@
    its draw. Everything else is as before.
    Only while the glyph layer is there to say so (2026-12-23 review of #2686: in read mode, with the floating frame, with no window
    bound or hiding off nothing reports a draw, and a game with a read-only stream showed no line at all): the bridge marks each line
-   it delivers with glyphWatch, true when the font layer in the game is connected and armed for it. Without that mark the line is
+   it delivers with glyphWatch, true when the font layer in the game is connected and armed for it and MeguLit does not itself keep
+   the draw from happening (HookBridge GlyphWitness: a stream confirmed hide-only, a skipped draw call). Without that mark the line is
    shown as it comes. A layer is a witness once it has seen the game draw one of its lines. Until then (an engine that keeps its glyphs or draws from
    textures; KiriKiri 2 without KAG, whose draw call MeguLit empties before a glyph is made: its first two lines stood in neither the
    game nor the reader) a line that reads as a sentence is shown as it comes, and only a text no message box shows waits (a table of
