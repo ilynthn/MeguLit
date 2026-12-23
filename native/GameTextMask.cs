@@ -673,12 +673,14 @@ public sealed class GameTextMask : IDisposable {
     // text for a line of that many characters (TextDetect.Locate: the rows that are new against the picture of the line before,
     // so a page's earlier lines are not taken for this one), and for each of its rows the ink and the fill-colour profile along
     // it (LayoutInk). The host gets {type:"layoutRows",source,cw,ch,vertical,page,rows:[{box,ink,from,cols}],reader,ms}; rows is
-    // null with a reason when there is nothing to read ("no text", "moving": the picture did not stand still, "read failed").
+    // null with a reason when there is nothing to read ("no text", "moving": the picture did not stand still, "no picture": the window gave no frame, "read failed" with the message).
     // Read only when the host asks, never on a timer; the game's own text is on screen then (the hide has given way), and
     // MeguLit draws nothing over it. No pixels leave the bridge.
     volatile bool LayoutBusy;bool LayoutOn,LayoutPending;string LayoutSource="";int LayoutTries,LayoutEpoch;DateTime LayoutDue;
     byte[] LayoutPrev;Size LayoutPrevSize;List<Rectangle> LayoutPrevLines,LayoutShown;
     readonly TextErase.Settle LayoutStill=new TextErase.Settle();
+    /* the frames one line may take: a page has one frame per purpose, and a line that has to stand still needs two pictures at least */
+    CaptureSchedule.FrameGroup LayoutFrames;int LayoutFramesFor;
     public void Calibrate(bool on){
         if(on==LayoutOn)return;LayoutOn=on;LayoutEpoch++;LayoutPrev=null;LayoutPrevLines=null;LayoutShown=null;LayoutStill.Reset();
         LayoutPending=false;LayoutSource="";
@@ -688,13 +690,16 @@ public sealed class GameTextMask : IDisposable {
     void LayoutRead(IntPtr target,int width,int height){
         LayoutPending=false;if(width<64||height<64)return;
         string source=LayoutSource;int epoch=LayoutEpoch,chars=0;foreach(char c in source)if(!Char.IsWhiteSpace(c))chars++;LayoutBusy=true;
+        int page=CaptureSchedule.For(target).Epoch;
+        if(LayoutFrames==null||LayoutFrames.Epoch!=page||LayoutFramesFor!=epoch){LayoutFrames=new CaptureSchedule.FrameGroup(page,TextErase.Settle.MaxReads);LayoutFramesFor=epoch;}
+        var frames=LayoutFrames;
         new System.Threading.Thread(delegate(){
             try{object answer=null;
-                using(Bitmap capture=Capture(target,width,height,new Rectangle(0,0,width,height),false,CaptureSchedule.Use.Cover))answer=LayoutRows(capture,source,chars,epoch);
+                using(Bitmap capture=Capture(target,width,height,new Rectangle(0,0,width,height),false,CaptureSchedule.Use.Cover,frames)){LayoutTries=0;answer=LayoutRows(capture,source,chars,epoch);}
                 if(answer!=null&&epoch==LayoutEpoch)CoverOut.Enqueue(answer);}
             /* no frame now (another capture holds the turn): a few more tries for this line, then it is given up as unread */
-            catch(OperationCanceledException){if(epoch==LayoutEpoch&&source==LayoutSource){if(++LayoutTries<6){LayoutPending=true;LayoutDue=DateTime.UtcNow.AddMilliseconds(160);}else CoverOut.Enqueue(new{type="layoutRows",source=source,rows=(object)null,reason="read failed"});}}
-            catch(Exception error){if(epoch==LayoutEpoch)CoverOut.Enqueue(new{type="layoutRows",source=source,rows=(object)null,reason="read failed",message=error is InvalidOperationException?error.Message:""});}
+            catch(OperationCanceledException){if(epoch==LayoutEpoch&&source==LayoutSource){if(++LayoutTries<6){LayoutPending=true;LayoutDue=DateTime.UtcNow.AddMilliseconds(160);}else CoverOut.Enqueue(new{type="layoutRows",source=source,rows=(object)null,reason="no picture"});}}
+            catch(Exception error){if(epoch==LayoutEpoch)CoverOut.Enqueue(new{type="layoutRows",source=source,rows=(object)null,reason="read failed",message=error is InvalidOperationException?error.Message:error.GetType().Name});}
             finally{LayoutBusy=false;}
         }){IsBackground=true,Priority=System.Threading.ThreadPriority.BelowNormal}.Start();
     }
