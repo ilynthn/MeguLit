@@ -61,9 +61,39 @@ test('hook source: the six-copy frame is shown once, with the reading as ruby',t
 test('hook source: base and reading form redrawn as separate frames are one line',t=>{
  const f=hookFixture(t);
  f.line('まだ大雑把な目的地しか伝えていなかったのを思い出した。');
- for(const s of [X,X,Y,Y,X,X])f.line(s);
+ for(const s of [X,X,Y,Y,X,X])f.line(s,300);/* one line being drawn; a form first seen 1.5 s later is a new line (below) */
  assert.equal(f.shown.filter(s=>s.includes('志那都荘')||s.includes('しなつ荘')).length,1,JSON.stringify(f.shown));
  f.line('「あー……すみません。アタシはここいらに詳しくないんですよ」');assert.equal(f.shown.at(-1),'「あー……すみません。アタシはここいらに詳しくないんですよ」');
+});
+
+/* 2026-12-23 (a YU-RIS game, live): the third line never reached the reader, 「source duplicate ignored」; the second stayed on screen */
+test('hook source: the next line is shown although each of the two has kanji where the other has kana',t=>{
+ const f=hookFixture(t);
+ for(const s of ['きらきら光って暖かい朝。','君はだれかと座ってなにかを待っている。']){f.line(s);assert.equal(f.shown.at(-1),s);}
+});
+
+/* the reading of a kanji is not known here, so any kana could stand for it: these were taken for the line before, drawn again */
+test('hook source: a next line that differs in one word only is shown',t=>{
+ for(const [a,b] of [['窓の外は雨。','つくえのうえは雨。'],['鈴の部屋の前','ひまわりの部屋の前'],['倉庫で荷物を運ぶため','倉庫でイスを運ぶため']]){
+  const f=hookFixture(t);f.line(a);f.line(b);assert.deepEqual(f.shown,[a,b]);}
+});
+
+test('one frame: a sentence is not the reading of the one before it',()=>{
+ for(const s of ['太郎？　どうした？','……うん。平気','平気……だよな','「平気だ……。そうだよ……」','はい！　わたしも行きますよ！　先生！','雨の匂いも。みんなの匂いも。','太郎？　どうした？　行くぞ。'])assert.equal(L.collapse(s).text,s);
+ assert.equal(L.collapse('太郎？　どうした？太郎？　どうした？').text,'太郎？　どうした？','a stream that draws every line twice');
+});
+
+test('one frame: a short line without any other text around the reading, each form drawn twice in a row',()=>{
+ const A='「芳乃！」',B='「よしの！」';
+ for(const s of [A+A+B+B,A+A+B+B+A+A,B+B+A+A]){const r=L.collapse(s);assert.equal(r.text,A,s);assert.deepEqual(r.ruby,[['芳乃','よしの']]);}
+ assert.equal(L.collapse(A+B).text,A+B);
+});
+
+test('hook source: a reading taken for the line, or known from its frame, is the line however late the box is drawn again',t=>{
+ let f=hookFixture(t);
+ f.line(X,300);f.line(Y,9000);f.line(X,9000);f.line(Y,9000);assert.deepEqual(f.shown,[X]);
+ f=hookFixture(t);f.line(X+Y,9000);f.line(Y,9000);f.line(X);assert.deepEqual(f.shown,[X]);
+ f=hookFixture(t);f.line('「芳乃！」「芳乃！」「よしの！」「よしの！」',9000);f.line('「よしの！」');assert.deepEqual(f.shown,['「芳乃！」']);
 });
 
 test('hook source: stage notes never reach the reader',t=>{
