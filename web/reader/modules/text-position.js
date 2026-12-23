@@ -48,7 +48,7 @@
  const shown=n=>!!n&&(typeof n.checkVisibility!=='function'||n.checkVisibility({visibilityProperty:true,opacityProperty:true}));
  const plateAt=el=>{const host=document.querySelector('.sentence-window.megulit-hook-reader');if(!shown(host)){el.style.visibility='hidden';return;}
   /* the line on screen: its first character (the live line of a page), else the translation when only Chinese is shown */
-  const s=host.querySelector('.sentence-text:not(.megulit-old-line)'),tok=shown(s)?s.querySelector('.char-token')||s:null,cn=host.querySelector('.megulit-cn-output');
+  const s=host.querySelector('.sentence-text:not(.megulit-old-line)'),tok=shown(s)?s.querySelector('.char-token:not([data-megulit-leading-space])')||s:null,cn=host.querySelector('.megulit-cn-output');
   const first=tok&&shown(tok)?tok:shown(cn)?cn:null,r=first?.getBoundingClientRect();if(!r||(!r.width&&!r.height)){el.style.visibility='hidden';return;}
   // Utage paints the speaker's RGB on the dialogue glyphs after applying contrast and user settings.
   const speakerInk=useSpeakerColors&&first===tok&&tok.hasAttribute('data-inline-color')&&
@@ -95,7 +95,7 @@
     reports its own canvas size with a line (sw/sh, ADV mode: <engine>_adv_v1) needs no calibration: canvas pixels map to the
     client by the uniform scale the engine uses (letterbox centred), and the box is placed so its first glyph lands on the
     line's first glyph. A calibrated map for the same engine still wins. */
- const inkOffset=()=>{const text=document.querySelector('.sentence-text'),tok=text?.querySelector('.char-token')||text;if(!tok)return {x:0,y:0};const r=tok.getBoundingClientRect(),
+ const inkOffset=()=>{const text=document.querySelector('.sentence-text'),tok=text?.querySelector('.char-token:not([data-megulit-leading-space])')||text;if(!tok)return {x:0,y:0};const r=tok.getBoundingClientRect(),
   root=getComputedStyle(document.documentElement),rx=parseFloat(root.getPropertyValue('--megulit-reader-x')),ry=parseFloat(root.getPropertyValue('--megulit-reader-y'));
   if(!r.width||!Number.isFinite(rx)||!Number.isFinite(ry))return {x:0,y:0};const size=parseFloat(getComputedStyle(tok).fontSize)||r.height,dpr=Math.max(.5,Number(window.devicePixelRatio)||1);
   return {x:(r.left-rx)*dpr,y:(r.top+Math.max(0,r.height-size)/2-ry)*dpr};};

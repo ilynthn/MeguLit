@@ -663,7 +663,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   const g=glyph(),mx=Math.min((box.right-box.left)*.06,g*1.2),my=Math.min((box.bottom-box.top)*.15,g*.9);
   const text=union||{left:box.left+mx,top:box.top+my,right:box.right-mx,bottom:box.bottom-my};
   const sentence=host.querySelector('.sentence-text:not(.megulit-old-line)'),vertical=!!sentence&&getComputedStyle(sentence).writingMode.startsWith('vertical');
-  const tok=sentence?.querySelector('.char-token')||host.querySelector('.megulit-cn-output'),t=tok?.getBoundingClientRect();if(!t||!t.width||!t.height)return;
+  const tok=sentence?.querySelector('.char-token:not([data-megulit-leading-space])')||host.querySelector('.megulit-cn-output'),t=tok?.getBoundingClientRect();if(!t||!t.width||!t.height)return;
   const cs=getComputedStyle(host),h=host.getBoundingClientRect(),n=k=>parseFloat(cs[k])||0;let x,y,right;
   if(vertical){const first=rows.length?rows.reduce((a,r)=>r.right>a.right?r:a):text;
    right=first.right;x=Math.min(text.left,box.left+(box.right-first.right))-n('paddingLeft')-n('marginLeft');y=first.top-(t.top-h.top)-n('marginTop');}
