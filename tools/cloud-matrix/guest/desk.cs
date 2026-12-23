@@ -76,7 +76,8 @@ static class Desk {
       case "res": { var m = new DEVMODE(); m.size = (short)Marshal.SizeOf(typeof(DEVMODE)); EnumDisplaySettings(null, -1, ref m); m.w = n(1); m.h = n(2); m.fields = 0x180000; return ChangeDisplaySettings(ref m, 0); }
       case "minimize": { int c = 0; EnumWindows((h, l) => { var s = new StringBuilder(256); GetClassName(h, s, 256); if (IsWindowVisible(h) && (s.ToString() == "CASCADIA_HOSTING_WINDOW_CLASS" || s.ToString() == "ConsoleWindowClass")) { ShowWindow(h, 6); c++; } return true; }, IntPtr.Zero); return c; }
       case "wins": return Wins();
-      case "front": Front(new IntPtr(long.Parse(a[1]))); Thread.Sleep(120); return GetForegroundWindow().ToInt64();
+      case "front": { var w = new IntPtr(long.Parse(a[1])); var t = new Thread(() => Front(w)) { IsBackground = true }; t.Start(); t.Join(4000); } // a game that is not answering would hold this thread for good
+        Thread.Sleep(120); return GetForegroundWindow().ToInt64();
       case "click": { bool right = a.Length > 3 && a[3] == "right"; SetCursorPos(n(1), n(2)); Thread.Sleep(120); Mouse(right ? 8u : 2u, 0); Thread.Sleep(70); Mouse(right ? 16u : 4u, 0); return true; }
       case "move": return SetCursorPos(n(1), n(2));
       case "wheel": Mouse(0x800, unchecked((uint)(n(1) * 120))); return true;

@@ -204,7 +204,7 @@ async function reachText() {
     if (still < 2 || i % 6 === 0) await shot('way', { box: g.client, max: 800, frame: 'now' });
     if (still >= 3) { // also when a title's own labels were read as a line
       seen = 0; still = 0; if (await pressButton(g)) continue; await at(g, .5, .5, 'right'); await sleep(1500); }
-    if (seen) await advance(p); else if (i % 3 === 2) { await front(g); await desk('key', VK.enter); } else await at(g, ...(S.at || [.5, .5]));
+    if (seen) await advance(p); else if (i % 3 === 2) { await front(g); await desk('key', VK.enter); } else await at(g, ...(p.rects.length ? freePoint(g, p, await origin()) : S.at || [.5, .5]));
     await sleep(2000);
   }
   if (seen) return probe();
