@@ -26,7 +26,9 @@ const owner = {japaneseSize: 28, translationSize: 21, sizeSource: 'user', lineHe
 const wa2Layout = {readerX: 585, readerY: 699, readerWidth: 768, readerHeight: 173, clientX: 303, clientY: 174, clientWidth: 1280, clientHeight: 720, workBottom: 1032};
 /* any game: a 1280×720 client filling a 1280×720 screen, the box at y 70 % */
 const anyLayout = {readerX: 256, readerY: 504, readerWidth: 768, readerHeight: 173, clientX: 0, clientY: 0, clientWidth: 1280, clientHeight: 720, workBottom: 720};
-const kernel = Profiles.profileFor({engine: 'kirikiri', exe: 'C:\\g\\a.exe', title: 'x'});
+const uncalibrated = Profiles.profileFor({engine: 'kirikiri', exe: 'C:\\g\\a.exe', title: 'x'});
+/* the kernel's order of places, which calibrated games keep; the other one: validation/translation-above-first.test.cjs */
+const kernel = {...uncalibrated, placement: {...uncalibrated.placement, translationAboveFirst: false}};
 
 async function reader(t, profile, layout, prefs, dpr = 1) {
   const web = await startWeb({call() {}});
