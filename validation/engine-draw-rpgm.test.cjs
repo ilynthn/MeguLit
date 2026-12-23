@@ -276,7 +276,10 @@ test('engine profiles enable only their declared draw permissions, including Uta
  /* KiriKiri: what the engine file advises for a game no seed knows (layer engine-uncalibrated); a game with a seed gets none of it */
  const declared={utage,kirikiri:{...expected,backlogSignal:true,engineWeight:true,placedRubyFit:true,krkrAnyPackage:true,krkrStdcall:true},nscripter:{...expected,nscripterBody:true,nscripterChoice:true,placedRubyFit:true},
   /* web engines nobody calibrated: the page reads the line (source.textPath), choices and names drawn in place */
-  rpgmaker:{...expected,roles:true,webChoiceHide:true,webNameHide:true,rpgmMessageOnly:true,placedRubyFit:true},tyrano:{...expected,webChoiceHide:true,webNameHide:true,placedRubyFit:true}};
+  rpgmaker:{...expected,roles:true,webChoiceHide:true,webNameHide:true,rpgmMessageOnly:true,placedRubyFit:true},tyrano:{...expected,webChoiceHide:true,webNameHide:true,placedRubyFit:true},
+  /* Ren'Py nobody calibrated: the game's Python hides the sentence, the names, the options and the history itself */
+  renpy:{...expected,renpyNameHide:true,renpyChoiceHide:true,renpyBacklog:true,placedRubyFit:true}};
+ assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seededInput({engine:'renpy'}).draw,expected,'renpy under a seed');
  for(const engine of ['rpgmaker','tyrano'])assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seededInput({engine}).draw,expected,engine+' under a seed');
  assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seeded().draw,expected,'KiriKiri under a seed');
  for(const engine of engines)assert.deepEqual(P.profileFor({engine}).draw,declared[engine]||expected,engine);

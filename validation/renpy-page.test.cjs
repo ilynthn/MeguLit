@@ -17,7 +17,9 @@ function python(){for(const [cmd,args] of [['python',['-I']],['py',['-3','-I']]]
 const py=python();
 function scriptLines(){const r=spawnSync(py[0],[...py[1],path.join(root,'native/renpytext/selftest/host.py'),'--sink',path.join(root,'native/MeguLitRenpy.py')],{encoding:'utf8',windowsHide:true});assert.equal(r.status,0,r.stderr);/* text architecture 3 records (ToMe_CHARS) and the host's own notes are tested in text-paths.test.cjs */return JSON.parse(r.stdout).filter(l=>!/^(ToMe_CHARS|HOST) /.test(l));}
 
-function fixture(t){t.mock.timers.enable({apis:['setTimeout']});let now=100000;const events=[];
+/* the page route of a Ren'Py game with its own seed; a game nobody calibrated takes the sentences the script reports with their glyphs
+   (source.engineLines, renpy-uncalibrated.test.cjs) */
+function fixture(t){require('./helpers/kirikiri-seeded.cjs').asSeeded(t,'renpy');t.mock.timers.enable({apis:['setTimeout']});let now=100000;const events=[];
  const hook=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},m=>events.push(m),()=>{},()=>now);hook.trace=()=>{};t.after(()=>hook.stop());
  return {hook,events,tick(ms){now+=ms;t.mock.timers.tick(ms);},
   feed(lines){for(const l of lines){const m=pageInfo(l);if(m)hook.pageLine(m);}},
