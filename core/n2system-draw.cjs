@@ -19,7 +19,7 @@
      ToMe_DRAWRUN engine=n2system ruby id= line= at= n= raw=...
      ToMe_DRAWRUN engine=n2system look id= line= sides= fill= side=
      ToMe_DRAWRUN engine=n2system end id= line= | clear id= | gone id= */
-const {formatChars}=require('./text-paths.cjs');
+const {formatChars,rubyPairs}=require('./text-paths.cjs');
 const Profiles=require('./profiles/index.cjs');
 const WebUi=require('./web-ui-text.cjs');
 const HEAD='ToMe_DRAWRUN engine=n2system ';
@@ -172,7 +172,7 @@ function show(h,st,b,p){
  p.sent=true;
  if(ruby.length){
   const map=h.sourceRuby||(h.sourceRuby=new Map());
-  map.set(shown,ruby);
+  map.set(shown,rubyPairs({ruby,text:shown,rects}));
   if(map.size>64)map.delete(map.keys().next().value);
  }
  const style=Profiles.get(h.profile,'draw.ownFill',false)===true&&look(p);

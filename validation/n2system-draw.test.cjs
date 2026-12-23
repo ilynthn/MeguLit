@@ -149,6 +149,16 @@ test('字的样子由引擎说：颜色和字下面垫的几份都来自脚本�
  for(const out of [look(null),look('0110',false)]){assert.equal(out.looks.length,0);assert.equal(out.sources.length,1);}
 });
 
+/* 2026-12-24: the pairs were kept as [start, length, reading]; two of them in one line stopped the tokenizer, and the line had no reading at all */
+test('脚本给的注音交给分词的是「词、读音」，一行有两处也照样有注音',()=>{
+ const {h,feed}=hook();
+ feed(quarter(1,575,55,504,127),`par id=1 line=1 at=0 n=6 hid=1 cells=${cells(6,0,10)} raw=${sjis('自分は善悪。')}`,
+  'ruby id=1 line=1 at=0 n=2 raw='+sjis('じぶん'),'ruby id=1 line=1 at=3 n=2 raw='+sjis('ぶん'),'end id=1 line=1');
+ const line=h.sourceRuby.get('自分は善悪。');
+ assert.deepEqual(line,[['自分','じぶん',0],['善悪','ぶん',3]]);
+ assert.deepEqual(require('../core/game-reading.cjs').readingsIn('自分は善悪。',{line}),[['自分','じぶん','line'],['善悪','ぶん','line']]);
+});
+
 test('横排文字块走同一套换算',()=>{
  const {out,feed}=hook();
  feed(flat(2,100,500,800,120),`par id=2 line=5 at=0 n=4 hid=1 cells=0,0,24,24;24,0,24,24;48,0,12,24;60,0,24,24 raw=${sjis('自分a。')}`,'end id=2 line=5');
