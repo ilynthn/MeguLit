@@ -55,7 +55,7 @@ test('a build that shows its lines another way goes back to the script stream fo
  const plane=require('../core/cs2-plane.cjs');
  plane.receive(h,'ToMe_DRAWRUN engine=cs2 plane=other');assert.equal(h.profile.draw.cs2Plane,true);
  plane.receive(h,OFF);
- assert.doesNotMatch(h.profile.layers,/engine-uncalibrated/,'the hide keys go with it: the script stream is checked before it is hidden');
+ assert.match(h.profile.layers,/engine-uncalibrated\+advice-off/,'only what holds for every engine stays');assert.equal(h.profile.hide.preflight,Profiles.profileFor({}).hide.preflight,'the hide keys go: the script stream is checked before it is hidden');assert.equal(h.profile.hide.drawsHidden,Profiles.profileFor({}).hide.drawsHidden);
  assert.equal(synced,1);
  const sent=h.bridgeProfile();
  assert.ok(!sent.cs2Plane);assert.ok(sent.autoSelectSkip.includes('^EmbedCS2Plane$'));

@@ -36,6 +36,7 @@ const settingNames = {
  'source.stripCodes':'先从台词里去掉的引擎控制码',
  'source.embedGlyphPieces':'逐字排版、隐藏时整段清空的文本流',
  'source.firstGlyphSiblings':'同一钩子只发首次绘制字形的上下文改用整句兄弟流',
+ 'source.firstSentence':'可写回的流第一句没有假名也选中（以句末标点结尾）',
  'source.scriptStreamPick':'按剧本原文改选台词文本流',
  'source.scriptSpeakerCommentPrefix':'剧本注释里的角色名标记',
  'page.skipMergedTail':'快进合并文本只留最后几句（字数）',
@@ -55,6 +56,7 @@ const settingNames = {
  'placement.orphanDraw':'重绘未配对的隐藏行',
  'placement.translationAbove':'译文放不下时可移到日文上方',
  'placement.translationPastBox':'译文换行宽度可越过阅读框，延伸到游戏窗口右边',
+ 'placement.calibrateThenHide':'前几句原文照常显示并用来校准版面，校准通过后再隐藏原文、在原位画字',
  'layout.defaultLineOffset':'无注音时的默认日文行距偏移（em）',
  'layout.defaultRubyLineOffset':'有注音时的默认日文行距偏移（em）',
  'page.probeDialogRecovery':'输入后检查游戏对话框是否重新出现',
@@ -152,9 +154,14 @@ const settingNames = {
  'hide.giveBack':'关闭隐藏时把当前页还给游戏',
  'hide.engineAlone':'引擎隐藏原文时不再叠加字形隐藏',
  'hide.awayWithoutLine':'阅读层还没有句子时也保持隐藏原文',
+ 'hide.webMarkStays':'网页类游戏两句之间保持隐藏标记，新句一出现就是藏着的',
+ 'hide.webRehide':'重新隐藏原文时把页面上的当前句也藏回去',
  'hide.engineResync':'每次采样都校正引擎隐藏开关',
  'source.labelRecheck':'历史和刚选中的文本流也过滤菜单和文件名',
  'source.joinWraps':'送去翻译前合并对话框自动换行',
+ 'source.drawnOnly':'只读文本流的句子要等游戏画出来才显示和翻译',
+ 'placement.insideClient':'过长的句子留在游戏窗口内原位滚动',
+ 'page.lineWithoutWait':'提问后直接出选项时也按位置显示提问句',
  'page.rowContinues':'同一行内接着写的句子留在当前页',
  'page.engineRowsFit':'整页译文避开其他句子并可用到对话框底部',
  'page.pageVerdict':'页面未就绪时按引擎上报判断原文是否由游戏画出',
@@ -164,6 +171,7 @@ const settingNames = {
  'draw.tyranoBacklog':'TyranoScript V4 / V5 阅读层原位显示回想',
  'draw.rpgmBacklog':'RPG Maker 阅读层原位显示回想',
  'draw.rpgmMessageOnly':'RPG Maker 只读正文、名字和选项，其他窗口保持游戏原样',
+ 'draw.rpgmUiSize':'RPG Maker 的名字和选项按游戏的字号画',
  'draw.webNameHide':'网页引擎原位显示名字牌',
  'draw.webChoiceHide':'网页引擎原位显示选项',
  'draw.webUiHide':'网页引擎名字和选项一起隐藏',
@@ -222,6 +230,28 @@ const settingNames = {
  'cardinal.thresholds.staleChars':'Cardinal 残留原文最少字数',
  'cardinal.thresholds.preflightMs':'Cardinal 隐藏前检查容许时长（毫秒）',
 };
+
+/* the same names for the English and Japanese receipts (first-player.js): key -> [English, Japanese]. A key added to settingNames is added
+   here too; validation/profile-setting-names.test.cjs holds the list of old keys that still have none */
+export const foreignNames = {
+ 'draw.yurisBody':['YU-RIS: draw each character where the game itself would put it','YU-RIS：本文の各文字をゲームが描く位置に表示する'],
+ 'draw.cs2Plane':['CatSystem2: read and hide the message text where the message window receives it','CatSystem2：メッセージウィンドウが受け取る本文を読み取り、原文を隠す'],
+ 'source.firstSentence':['Take a stream that can be written back from its first sentence, even without kana','書き戻せるテキストストリームは、かなのない最初の文でも選ぶ'],
+ 'source.drawnOnly':['Show lines of a read-only text stream only once the game draws them','読み取り専用ストリームの文は、ゲームが描画してから表示・翻訳する'],
+ 'hide.webMarkStays':['Web-engine games: keep the text hidden between lines, so a new line never flashes','Web 系エンジンのゲームは文と文の間も非表示を保ち、新しい文を最初から隠す'],
+ 'hide.webRehide':['Hide the line already on the page when the original is hidden again','原文を再び隠すとき、表示中の文も隠す'],
+ 'placement.insideClient':['Keep long lines inside the game window and scroll them in place','長い文はゲーム画面内に収め、その場でスクロールする'],
+ 'placement.calibrateThenHide':['Leave the first lines visible to measure the text layout, then hide the original and draw in its place','最初の数文は原文のまま表示して文字位置を測り、合ってから原文を隠して同じ位置に描く'],
+ 'page.lineWithoutWait':['Place a question that goes straight into its options','クリック待ちなしで選択肢が続く質問文も元の位置に表示する'],
+ 'draw.rpgmUiSize':['RPG Maker: draw names and options at the game\'s own text size','RPG ツクールの名前と選択肢をゲームの文字サイズで描く'],
+};
+/* null: this key has no name here */
+export function foreignProfileSetting(key, value, locale) {
+ if (!Object.hasOwn(foreignNames, key)) return null;
+ const ja = locale === 'ja', name = foreignNames[key][ja ? 1 : 0];
+ if (typeof value === 'boolean') return name+' = '+(ja ? (value ? 'オン' : 'オフ') : (value ? 'On' : 'Off'));
+ return typeof value === 'number' || typeof value === 'string' ? name+' = '+value : name;
+}
 
 const enums = {
  'source.scriptSpeakerCommentPrefix':{'':'不从注释识别角色名',';＜':'分号及全角小于号'},

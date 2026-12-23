@@ -12,6 +12,7 @@ const components=require('./adapt-components.cjs');
      2 the official diff of this exe (relay, signed by the maintainer)
      3 this PC's calibration
      4 the other players' agreed diff (relay, signed by the relay)
+   A calibration or an agreed diff that says read mode is a diagnosis, no layer (diagnosis below).
    This PC calibrates (records its first window) unless an official diff exists or the shared verdict is read mode. A step-down
    is reported with its reason, which puts the exe in the maintainer's repair queue, and asks the automatic probe to run (with
    the runtime sample of services/runtime-sample.cjs). Read mode is never switched here: GalNative.textEffects(true, reason) only shows the hint in Alt+T (owner 2026-11-21). */
@@ -38,12 +39,20 @@ function readMode(reader,reason){try{const g=reader.gal;if(g&&!g.textEffectsHold
    shared (the players' agreed diff) <- auto (this PC's calibration) <- official (the maintainer's diff) <- stepDown (this PC's
    gate step-down, always last so a game that broke here can always fall back). choose() still names the deciding one (reason,
    read mode, whether to calibrate). */
+/* 2026-12-23 (AGENTS.md: 读模式只能由用户手动开关，自动判断只能记录诊断和显示提示) an automatic verdict that says read mode is a diagnosis:
+   this PC's calibration when no hide combination is over the line (core/auto-profile.cjs calibrate), the players' agreed diff when most
+   of them failed. It is kept with its reason and shows the hint (choose -> readMode); it is no settings layer and is never "verified".
+   Before this it was laid on the profile, and once a later window passed it came back as verified-local, which ends the engine file's
+   advice for an uncalibrated game (core/profiles/index.cjs): a game calibrated "read" on its first play lost its in-place display for
+   good. A record already on disk is read the same way, its file is not rewritten. The maintainer's signed diff and the gate's step-down
+   (the calibration that ran before it, kept on top) are laid on as before. */
+const diagnosis=rec=>!!rec&&rec.mode==='read'&&rec.source!=='gate'&&rec.source!=='official';
 function admittedStored(s){return auto.calibrationAdmission(s.stored,{thresholds:s.profile?.selfCheck||{}}).eligible?s.stored:null;}
 /* the input with what this run learned about the game (core/hook-native.cjs runInput: the engine the hook named, the exe hash) */
 function profileInput(s,sh){const hooks=s.reader?.gal?.hooks,out=hooks?.runInput?hooks.runInput(s.input,runOfSession(s)):{...(s.input||{})};for(const k of ['sharedGame','shared','auto','officialGame','official','officialGameRev','officialRev','sharedGameRev','sharedRev','stepDown','match','prints','verifiedLocal','verifiedLocalBase','verifiedTrialRevision','user'])delete out[k];
  if(/^[0-9a-f]{64}$/.test(String(s.key||'')))out.exeSha256=s.key;
  /* the relay's two layers, each official or agreed (services/auto-profile-feed.cjs layer) */
- if(sh){if(sh.torchBound && sh.capabilityStatus)out.verifiedTrialRevision=sh.version?.rev;const put=(p,field)=>{if(!p||!p.settings)return;const f=(p.source==='official'?'official':'shared')+field;out[f]=p.settings;
+ if(sh){if(sh.torchBound && sh.capabilityStatus)out.verifiedTrialRevision=sh.version?.rev;const put=(p,field)=>{if(!p||!p.settings||diagnosis(p))return;const f=(p.source==='official'?'official':'shared')+field;out[f]=p.settings;
  if(!field&&p.settings.page?.presentation&&(!sh.torchBound||sh.match!=='exe')){
   const page={...p.settings.page};delete page.presentation;out[f]={...p.settings,page};
  }out[f+'Rev']=p.rev|0;};put(sh.game,'Game');put(sh.version,'');if(sh.match)out.match=sh.match;}
@@ -55,7 +64,7 @@ function profileInput(s,sh){const hooks=s.reader?.gal?.hooks,out=hooks?.runInput
  }
  return out;}
 function verifiedLocal(s){const st=s.stored;
- return !!s.script&&st?.source!=='gate'&&(st?.verifiedScript===s.script||st?.cold?.verdict==='pass'&&st.cold.measured?.length>0);}
+ return !!s.script&&st?.source!=='gate'&&!diagnosis(st)&&(st?.verifiedScript===s.script||st?.cold?.verdict==='pass'&&st.cold.measured?.length>0);}
 /* the profile input of a library game (its original record: library engine, VNDB, presentation), as the reader binds it
    (services/reader.cjs applyGameProfile) and the launch prepares it (core/text-paths-launch.cjs) */
 function gameInput(exe,original,title){const o=original&&typeof original==='object'?original:{},folder=exe?require('node:path').dirname(exe):'';
@@ -73,7 +82,7 @@ async function launchProfile(root,exe,{original,title,gameId}={}){const input=ga
  const s={reader:{root,gameId},exe,input,profile:Profiles.profileFor(input),key:'',stored:null,shared:null};
  let key='';try{key=await auto.exeKey(root,exe);}catch{}if(key)loadKey(s,key);
  return Profiles.profileFor(inputOf(s));}
-function inputOf(s){const st=admittedStored(s),sh=feed.forExe(s.shared,s.key,s.input?.exe||s.exe,{pinned:true}),out=profileInput(s,sh);
+function inputOf(s){const admitted=admittedStored(s),st=diagnosis(admitted)?null:admitted,sh=feed.forExe(s.shared,s.key,s.input?.exe||s.exe,{pinned:true}),out=profileInput(s,sh);
  /* a verified / owner-ok built-in seed is official: this PC's calibration is not layered under it (its unpinned calibrate.* would
     still say read); the active gate step-down stays last */
  const seedOk=['verified','owner-ok'].includes(s.profile?.seedStatus);
@@ -141,6 +150,8 @@ function loadKey(s,key){const {reader}=s;s.key=key;s.user=require('./engine-opti
  s.shared=s.skipFeed?null:feed.layer(feed.cached(reader.root,key),key,{exe:s.exe,script,engine:copyEngine(s)});if(s.shared&&feed.rejected(reader.root,key,s.shared))s.shared=null;
  return admission;}
 function bindKey(s,key){const {reader}=s;const admission=loadKey(s,key),script=s.script;
+ /* calibrate, then hide: this exe's layout is kept on this PC only (core/auto-profile.cjs layoutStore) */
+ {const hooks=reader.gal?.hooks;if(hooks)hooks.layoutStorage={run:runOfSession(s),load:()=>auto.layoutLoad(reader.root,key),save:l=>auto.layoutStore(reader.root,key,l)};}
  if(!admission.eligible){hookTrace(reader,'selfCheck calibration pending key='+key+' missing='+admission.missing.join(','));reader.logVisibility?.({type:'layoutDiagnostic',kind:'selfCheck',what:'calibrationPending',key,reason:'观测不足，等待重新校准',missing:admission.missing});}
  s.calibrated=!!s.stored;if(s.stored)s.check.recording=null;
  if(s.reviewCandidate){
@@ -187,7 +198,7 @@ function windowDone(s,r){if(live!==s)return;const {reader}=s;
   settle(s);applyLayer(s);feed.report(reader.root,rec,{prints:s.prints}).catch(()=>{});cardinal(reader,'calibrated');return;}
  /* Cardinal scores the seed once the self-check has its first window (services/cardinal.cjs: background, at most every cardinal.minIntervalMin) */
  if(r.window===1)cardinal(reader,'self-check');
- if(r.pass&&s.from==='local'&&s.script&&s.stored&&!verifiedLocal(s)){
+ if(r.pass&&s.from==='local'&&s.script&&s.stored&&!diagnosis(s.stored)&&!verifiedLocal(s)){
   s.stored={...s.stored,verifiedScript:s.script};try{auto.store(reader.root,s.key,s.stored,s.script);}catch{}
  }
  if(r.pass||s.from==='local-gate'||reader.gal?.textEffectsHold||reader.gal?.readHint)return;
@@ -208,7 +219,7 @@ function stop(){const s=live;live=null;if(!s)return null;
  try{s.check.flush();}catch{}return s;}
 /* 重新校准: forget this PC's diff, ignore the relay for this run, record the next window again */
 function recalibrate(reader){const s=live;const exe=s?.exe||reader.gameExe;if(!exe)return false;const input=s?.input||{exe};const base=Profiles.profileFor(input);const key=s?.key||auto.exeKeySync(reader.root,exe);
- if(key)auto.clear(reader.root,key,s?.script);hookTrace(reader,'selfCheck recalibrate key='+(key||'?'));live=null;const n=start(reader,exe,base,input,{skipFeed:true,key});if(n){n.layer=null;applyLayer(n);}return true;}
+ if(key)auto.clear(reader.root,key,s?.script);hookTrace(reader,'selfCheck recalibrate key='+(key||'?'));live=null;const n=start(reader,exe,base,input,{skipFeed:true,key});if(n){n.layer=null;applyLayer(n);}reader.gal?.hooks?.layoutRecheck?.();return true;}
 const speakerOf=()=>{try{return String(live?.reader?.gal?.hooks?.state?.hookSpeaker||'');}catch{return '';}};
 function sampleEvent(s,e){if(!e||!s.sample||s.sample.done)return;const want=s.sample.event(e,speakerOf());if(want==='shot'){try{const g=s.reader.gal;/* the whole client area: full size for this PC, a small copy that may be uploaded (runtime-sample.cjs) */if(g?.clientShot)g.clientShot().then(m=>{if(m?.full)s.sample.shot(m.full,m.small);}).catch(()=>{});else g?.sceneShot?.().then(m=>{if(m?.jpeg)s.sample.shot(m.jpeg);}).catch(()=>{});}catch{}}}
 /* the sample sees each event before the check, so the line that closes the first window is in it */
