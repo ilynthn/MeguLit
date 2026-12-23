@@ -146,7 +146,7 @@ LR"MGLT((function(){
     var head='ToMe_CHARS engine=krkr line='+rec.line+' hidden='+h+' sw='+int(rec.sw)+' sh='+int(rec.sh)+' vx=0 vy=0 vw=0 vh=0 n='+rec.cn+' rects='+rec.rs;
     var prefix=head+(rec.role=='name'?((h && rec.color>=0)?' color='+this.hex(rec.color,6):'')+' role=name':'');var rubyField=this.rubyWire(rec.rb);
     if((prefix+rubyField+' text='+t).length>=28000) rubyField='';
-    if(rec.role!='name' && this.cfg.nameRows) {var low=this.lowOver(rec);if(low>0) rubyField+=' over='+int(low);}
+    if(rec.role!='name' && (this.cfg.strings || this.cfg.nameRows)) rubyField+=this.sizeWire(rec);
     this.report(prefix+rubyField+' text='+t);
     if(rec.role!='name' && this.cfg.giveBack && this.wires.count<64) this.wires.add([rec.target,rec.line,prefix.substring(prefix.indexOf(' sw='))+' text='+t]);
     if(rec.role!='name') rec.sentLine=rec.line; else if(this.cfg.hideName) {rec.nameSent=1;rec.nameOff=0;rec.nameTail=prefix.substring(prefix.indexOf(' hidden='))+' text='+t;}
@@ -599,6 +599,11 @@ LR"MGLT((function(){
      for(var p=0;p<2;p++) for(var j=0;j<ps[p].count;j++) if(ps[p][j]===r.target && j<ps[1-p].count) this.plates.add(ps[1-p][j]);
      r.low=r.y1+r.size;r.n=0;r.text='';r.rs='';r.cn=0;r.hc=0;if(!this.nameHide()) this.giveLayer(r.target);
     }
+   } incontextof st;
+   /* a proportional face's boxes are its advances: the sentence's font size is said beside them (em=) */
+   st.sizeWire=function(rec){
+    var s=this.cfg.strings && rec.size>0?' em='+int(rec.size):'',low=this.cfg.nameRows?this.lowOver(rec):0;
+    return low>0?s+' over='+int(low):s;
    } incontextof st;
    /* the lower edge of the name the game draws right over a sentence (over=): a reading of the first row takes the room between the two */
    st.plateLow=function(rec,lm,oy){var L=rec.target;rec.low=this.abs(L)[1]+(lm?L.lineLayer.top+(+L.lineLayerBase):oy+(+L.fontSize));rec.cleared=false;} incontextof st;

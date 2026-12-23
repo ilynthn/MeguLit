@@ -571,7 +571,8 @@ module.exports={
      same source. false = the kernel: such an engine is left to the text streams */
   krkrStdcall:false,
   /* 2026-12-23 KiriKiri: a script may give the message layer a whole string at once ([emb], a name macro). Each of its characters gets a box
-     of its own. false = the kernel: one box for the string, and a sentence with such a string has no place */
+     of its own, and the sentence's font size goes with its boxes. false = the kernel: one box for the string, and a sentence with such a
+     string has no place; the size is read off the boxes */
   krkrStrings:false,
   /* 2026-12-23 KiriKiri: a row that another message layer gets right above the sentence, with no click wait in between, is its name plate,
      however tall that layer is; it stays the game's own like every name plate (draw.hideNames hides it with them).
