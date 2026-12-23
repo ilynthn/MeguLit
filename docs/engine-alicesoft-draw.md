@@ -21,7 +21,7 @@
 沿用 `%TEMP%\MeguLit\draw\<pid>.txt`（`core/engine-draw.cjs` `krkrControlText`）。`#cfg` 行加 ` aliceText=1`，隐藏原文时再加 ` aliceHide=1`（用户要隐藏、阅读层还没拿到第一条完整的行时是 ` aliceHold=1`，只有 `SP_TextDraw` 那条路用它，另外几条路的藏随时收得回，要等阅读层拿到第一句才藏）；末尾跟观察器要的行：
 
 ```
-#alice parts <库名> n=<函数个数> text=<序号> alpha= getalpha= release= exist= x=<序号>[f] y= w= h=
+#alice parts <库名> n=<函数个数> text=<序号> alpha= getalpha= release= x=<序号>[f] y= w= h=
 #alice log <库名> n=<函数个数> add=<序号>
 #alice sact <库名> n=<函数个数>
 #alice sactlog <库名> n=<函数个数>

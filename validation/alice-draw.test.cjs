@@ -28,9 +28,9 @@ function z(s){return Buffer.concat([Buffer.from(s,'latin1'),Buffer.from([0])]);}
 function packed(plain){const body=zlib.deflateSync(plain);return Buffer.concat([Buffer.from('AI2\0\0\0\0\0','latin1'),i32(plain.length),i32(body.length),body]);}
 const filler=n=>Array.from({length:n},(_,i)=>['Unused'+i,0,[]]);
 /* the parts library as Rance 03 numbers it (the text setter is its 6th function here) and as Rance 01 names it */
-const PARTS03=['PartsEngine',[['Release',0,[10]],...filler(1),['IsExist',47,[10]],['SetComponentAlpha',0,[10,10]],['GetComponentAlpha',10,[10]],['Parts_SetText',47,[10,12,10]],
+const PARTS03=['PartsEngine',[['Release',0,[10]],...filler(2),['SetComponentAlpha',0,[10,10]],['GetComponentAlpha',10,[10]],['Parts_SetText',47,[10,12,10]],
  ['Parts_GetPartsUpperLeftPosX',11,[10,10]],['Parts_GetPartsUpperLeftPosY',11,[10,10]],['Parts_GetPartsWidth',10,[10,10]],['Parts_GetPartsHeight',10,[10,10]]]];
-const PARTS01=['GUIEngine',[['Release',0,[10]],['IsExist',47,[10]],['Parts_SetText',47,[10,12,10]],['Parts_SetAlpha',0,[10,10]],['Parts_GetPartsAlpha',10,[10]],
+const PARTS01=['GUIEngine',[['Release',0,[10]],['Parts_SetText',47,[10,12,10]],['Parts_SetAlpha',0,[10,10]],['Parts_GetPartsAlpha',10,[10]],
  ['Parts_GetPartsUpperLeftPosX',10,[10,10]],['Parts_GetPartsUpperLeftPosY',10,[10,10]],['Parts_GetPartsWidth',10,[10,10]],['Parts_GetPartsHeight',10,[10,10]]]];
 const LOG=['AnteaterADVEngine',[['ADVLogList_Clear',0,[]],['ADVLogList_AddText',0,[20,10]]]];
 function game(t,name,ain,ini='AliceStart.ini'){
@@ -56,11 +56,11 @@ test('the libraries of an .ain are read in the order the game numbers them, pack
 
 test('the observer is told this game\'s own library calls',t=>{
  assert.deepEqual(A.controlLines(game(t,'Rance03',packed(sections(6,[['Math',filler(3)],PARTS03,LOG])))),[
-  '#alice parts PartsEngine n=10 text=5 alpha=3 getalpha=4 release=0 exist=2 x=6f y=7f w=8 h=9',
+  '#alice parts PartsEngine n=10 text=5 alpha=3 getalpha=4 release=0 x=6f y=7f w=8 h=9',
   '#alice log AnteaterADVEngine n=2 add=1']);
  /* the older library: other names, whole-number answers */
  assert.deepEqual(A.controlLines(game(t,'Rance01',packed(sections(6,[LOG,PARTS01])))),[
-  '#alice parts GUIEngine n=9 text=2 alpha=3 getalpha=4 release=0 exist=1 x=5 y=6 w=7 h=8',
+  '#alice parts GUIEngine n=8 text=1 alpha=2 getalpha=3 release=0 x=4 y=5 w=6 h=7',
   '#alice log AnteaterADVEngine n=2 add=1']);
 });
 
@@ -143,7 +143,7 @@ test('every other game keeps the kernel: the key is off',()=>{
  for(const engine of ['kirikiri','nscripter','unknown']){
   const p=Profiles.profileFor({engine});
   assert.equal(Profiles.get(p,'draw.aliceText',null),false,engine);
-  assert.ok(!('aliceText' in ED.settings({...p,aliceCalls:['#alice parts PartsEngine n=10 text=5 alpha=3 getalpha=4 release=0 exist=2 x=6f y=7f w=8 h=9','#alice log AnteaterADVEngine n=2 add=1']})),engine);
+  assert.ok(!('aliceText' in ED.settings({...p,aliceCalls:['#alice parts PartsEngine n=10 text=5 alpha=3 getalpha=4 release=0 x=6f y=7f w=8 h=9','#alice log AnteaterADVEngine n=2 add=1']})),engine);
  }
  const off=Profiles.apply(Profiles.profileFor({engine:'system4'}),{draw:{aliceText:false}},'test');
  assert.equal(Profiles.get(off,'draw.aliceText',null),false,'a later diff that turns the reader off wins');
@@ -370,7 +370,7 @@ test('a game with a System 3.x scenario archive asks for the GDI observer, whate
   assert.equal(s.aliceText,true);
   assert.match(ED.krkrControlText({...s,aliceHide:true}),/#cfg [^\n]* aliceText=1 aliceHide=1[^\n]*\r?\n(?:.*\n)*#alice gdi System3 n=1/);
   /* one library line alone is not a System4 request */
-  assert.equal(ED.settings({...profile,aliceCalls:['#alice parts PartsEngine n=5 text=1 alpha=2 getalpha=3 release=0 exist=1 x=1 y=2 w=3 h=4']}).aliceText,undefined);
+  assert.equal(ED.settings({...profile,aliceCalls:['#alice parts PartsEngine n=5 text=1 alpha=2 getalpha=3 release=0 x=1 y=2 w=3 h=4']}).aliceText,undefined);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 /* one page of a scenario archive: message commands, a menu of two items, status text (System 3.5 byte code) */

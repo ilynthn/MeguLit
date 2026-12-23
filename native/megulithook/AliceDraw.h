@@ -160,21 +160,6 @@ namespace AliceDraw
     h.orig(h.lib.fn[role], argv, &r);
     return h.lib.real[role] ? (int)(r.f + (r.f < 0 ? -0.5f : 0.5f)) : r.i;
   }
-  // The script also takes parts away many at a time (ReleaseAllWithoutSystem, an activity, a loaded save), and asking the
-  // library about a number it no longer has brings a part under that number back: the script then finds a part it has no
-  // object for and stops with an error. So a part is asked for by the one call that only looks, before any other
-  static bool Exists(int id)
-  {
-    const Hooked &h = H[K_PARTS];
-    void *argv[4] = {(void *)(intptr_t)id, nullptr, nullptr, nullptr};
-    int r = 0;
-    h.orig(h.lib.fn[R_EXIST], argv, &r);
-    return (r & 0xff) != 0;
-  }
-  static void Sweep()
-  {
-    for (int i = NP - 1; i >= 0; i--) if (!Exists(P[i].id)) { PutSimple('x', P[i].id); Drop(&P[i]); }
-  }
   static void SetAlpha(int id, int alpha)
   {
     const Hooked &h = H[K_PARTS];
@@ -200,7 +185,6 @@ namespace AliceDraw
   }
   static void GiveBack()
   {
-    Sweep();
     for (int i = 0; i < NP; i++) if (P[i].hidden) SetAlpha(P[i].id, P[i].want);
     NP = 0; Q = Queue{}; Applied = 0;
     PutSimple('r');
@@ -211,7 +195,6 @@ namespace AliceDraw
     const DWORD now = GetTickCount();
     if (now - Ticked < 10) return;
     Ticked = now;
-    Sweep();
     const LONG hide = Hide;
     if (hide != Applied)
     {
@@ -358,7 +341,6 @@ namespace AliceDraw
       {
       case R_ALPHA: r = SetRate(sp, (int)(intptr_t)argv[1]); break;
       case R_GETALPHA: r = Rate(sp); break;
-      case R_EXIST: r = 1; break; // every call that takes a sprite away is watched
       case R_X: r = PosX(sp); break;
       case R_Y: r = PosY(sp); break;
       case R_W: r = Width(sp); break;

@@ -70,11 +70,8 @@ static int PlaceX = 100;
 static bool __cdecl FakeParts(int fn, void **argv, void *ret)
 {
   const int id = (int)(intptr_t)argv[0];
-  if (fn != 0 && fn != 1 && fn != 3) Alpha.emplace(id, 255);   // any call about a number the library does not have makes a part of it
   switch (fn)
   {
-  case 1: Alpha.clear(); Shown.clear(); return true;
-  case 3: *(bool *)ret = Alpha.count(id) != 0; return true;
   case 409: Shown[id] = ((Text *)argv[1])->Get(); if (!Alpha.count(id)) Alpha[id] = 255; *(int *)ret = 1; return true;
   case 106: Alpha[id] = (int)(intptr_t)argv[1]; return true;
   case 107: *(int *)ret = Alpha[id]; return true;
@@ -201,7 +198,7 @@ int main()
   /* 1. control file */
   {
     const char *full = "#cfg roles=0 embed=0 zh=1 aliceText=1 aliceHide=1\r\n"
-                       "#alice parts PartsEngine n=563 text=409 alpha=106 getalpha=107 release=0 exist=3 x=90f y=91f w=100 h=101\r\n"
+                       "#alice parts PartsEngine n=563 text=409 alpha=106 getalpha=107 release=0 x=90f y=91f w=100 h=101\r\n"
                        "#alice log AnteaterADVEngine n=20 add=1\r\n";
     Control c;
     Check(ParseControl(full, strlen(full), c) && c.on && c.hide && !c.trace, "aliceText and aliceHide are read");
@@ -260,7 +257,7 @@ int main()
   {
     InitializeCriticalSection(&AliceDraw::Lock);
     Control c;
-    const char *full = "#cfg aliceText=1\r\n#alice parts PartsEngine n=563 text=409 alpha=106 getalpha=107 release=0 exist=3 x=90f y=91f w=100 h=101\r\n#alice log AnteaterADVEngine n=20 add=1\r\n";
+    const char *full = "#cfg aliceText=1\r\n#alice parts PartsEngine n=563 text=409 alpha=106 getalpha=107 release=0 x=90f y=91f w=100 h=101\r\n#alice log AnteaterADVEngine n=20 add=1\r\n";
     ParseControl(full, strlen(full), c);
     AliceDraw::H[K_PARTS].lib = c.lib[K_PARTS]; AliceDraw::H[K_PARTS].orig = FakeParts;
     AliceDraw::H[K_LOG].lib = c.lib[K_LOG]; AliceDraw::H[K_LOG].orig = FakeLog;
@@ -307,12 +304,6 @@ int main()
     InterlockedExchange(&AliceDraw::Hide, 0);
     Frames(2);
     Check(Alpha[5000] == 200, "shown again: the alpha the script asked for");
-
-    // the game goes back to its title: every part is taken away at once
-    Say("\x82\xa0"); Draw(5004, "\x82\xa0"); Frames(3); AliceDraw::Drain(); Logs.clear();
-    Parts(1, 0); Sleep(300); Frames(3); AliceDraw::Drain();
-    Check(!Alpha.count(5004) && !Alpha.count(5000) && AliceDraw::NP == 0 && Logged("ev=gone ids="), "parts the script took away all at once are gone, and are not brought back by asking about them");
-    Say("\x82\xa0"); Draw(5000, "\x82\xa0"); Parts(106, 5000, 200);
 
     // MeguLit goes away while hiding
     InterlockedExchange(&AliceDraw::Hide, 1);
