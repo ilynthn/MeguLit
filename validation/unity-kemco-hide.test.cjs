@@ -57,7 +57,7 @@ public class Message : MonoBehaviour {
  public string Mes(string s,bool f){return s;}
 }
 public class Button : MonoBehaviour { public GameObject Text; public bool Enabled=true; }
-public class MainScene : MonoBehaviour { public Message message,nameMessage; public List<GameObject> dialogList=new List<GameObject>(); }
+public class MainScene : MonoBehaviour { public enum Status{Normal,Menu,Backlog,Hide} Status status; public void Open(bool on){status=on?Status.Menu:Status.Normal;} public Message message,nameMessage; public List<GameObject> dialogList=new List<GameObject>(); }
 
 internal sealed partial class UnityTextCore {
  readonly object gate=new object(); bool connected=true; bool want=true;
@@ -126,6 +126,8 @@ internal sealed partial class UnityTextCore {
   button(440,100);Step("button over line and name",12);button(440,20);Step("button over the name",12);button(200,24);Step("button beside",8);
   // the log opens as a scene of its own over the line
   UnityEngine.SceneManagement.SceneManager.active=new UnityEngine.SceneManagement.Scene{id=1};Step("log open",12);UnityEngine.SceneManagement.SceneManager.active=new UnityEngine.SceneManagement.Scene();Step("log closed",8);
+  // the menu and its confirmations are drawn in the scene itself, over the line
+  main.Open(true);Step("menu open",12);main.Open(false);Step("menu closed",8);
   // colours the game sets while its text is held
   no.color=new Color(0,1,0,1);Step("hover");Colors("hover held",no);
   var tinted=Glyph(main.message,1);var c=tinted.color;c.r=0.25f;tinted.color=c;
@@ -192,6 +194,8 @@ test('text under a choice button, and all of it while another of the game\'s scr
  assert.deepEqual(s['button beside'].reader,{body:'次の頁',name:'人物',choices:'はい/いいえ'});
  assert.deepEqual(s['log open'].reader,none);assert.deepEqual(s['log open'].game,{body:'次の頁',name:'人物',choices:'はい/いいえ'});
  assert.deepEqual(s['log closed'].reader,{body:'次の頁',name:'人物',choices:'はい/いいえ'});
+ assert.deepEqual(s['menu open'].reader,none);assert.deepEqual(s['menu open'].game,{body:'次の頁',name:'人物',choices:'はい/いいえ'});
+ assert.deepEqual(s['menu closed'].reader,{body:'次の頁',name:'人物',choices:'はい/いいえ'});
 });
 test('a page that stands still costs no reading, and text the game made invisible itself stays invisible',{timeout:300000},()=>{
  const {steps:s,colors:c}=replay();

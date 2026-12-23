@@ -53,7 +53,7 @@ async function play(engine){
      await new Promise(r=>setTimeout(r,500));return {replies:[{method:'deliver',args:[m.id,'这是一句译文，长度和一行差不多。',null]}]};}
     default:return {};}}};});
   await require('./helpers/edge-page-ready.cjs').openAppPage(page,'reader','http://reader.test/reader/index.html');
-  return {steps,frames:await page.evaluate(async({profile,steps,client})=>{const b=window.__megulitChinese,send=window.readerEvent,wait=ms=>new Promise(r=>setTimeout(r,ms));
+  return {steps,...await page.evaluate(async({profile,steps,client})=>{const b=window.__megulitChinese,send=window.readerEvent,wait=ms=>new Promise(r=>setTimeout(r,ms));
    const ruby=[['世界','せかい'],['単','たん'],['取','と'],['足','た'],['的','てき'],['呼','よ'],['下','くだ']],kata=s=>s.replace(/[ぁ-ゖ]/g,c=>String.fromCharCode(c.charCodeAt(0)+0x60));
    b.localTokenize=async text=>{const out=[];for(let i=0;i<text.length;){const hit=ruby.find(([w])=>text.startsWith(w,i));if(hit){out.push({surface:hit[0],reading:kata(hit[1]),pos:'名詞',source:'SudachiDict Full'});i+=hit[0].length;continue;}const c=text[i++];out.push({surface:c,reading:/[ぁ-ヿ]/.test(c)?kata(c):'',pos:'助詞',source:'SudachiDict Full'});}return out;};
    window.__megulitMode.set('translation');send({bound:true});send({gameProfile:profile});
@@ -61,6 +61,8 @@ async function play(engine){
    b.galStatus?.({bound:true,interfaceMode:'translation',dialogVisible:true,hookActive:true});
    b.applyGalPreferences({furigana:true,japaneseSize:34,translationSize:24,rubyScale:.55,typewriter:true,typewriterSpeed:35},{persist:false});
    b.textPlaceMode({on:true,game:'1'});await wait(300);
+   /* the first line can come while the reader is still coming in (interface-mode-host.js): its window must not move then */
+   const html=document.documentElement;while(/megulit-mode-/.test(html.className))await wait(20);html.classList.add('megulit-mode-in-translation');
    const frames=[];let line=-1,going=true;
    const visible=n=>{for(let e=n;e&&e!==document.body;e=e.parentElement){const s=getComputedStyle(e);if(s.display==='none'||s.visibility==='hidden'||e===n&&Number(s.opacity)===0)return false;}return true;};
    const look=()=>{if(!going)return;
@@ -68,16 +70,24 @@ async function play(engine){
     const out=document.querySelector('.megulit-hook-reader .megulit-cn-output'),r=out&&out.textContent.trim()&&visible(out)?out.getBoundingClientRect():null;
     frames.push({line,chars,cn:r&&r.width?[r.left,r.top,out.textContent]:null});requestAnimationFrame(()=>setTimeout(look));};
    requestAnimationFrame(()=>setTimeout(look));
-   for(const step of steps){await wait(step.after);if(step.line!==line)line=-1;for(const m of step.messages)send(m);if(step.line!==line){await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,4)));line=step.line;}}
-   going=false;return frames;},{profile,steps,client})};
+   /* a busy machine paints seldom: no record goes before the last one was seen in three frames */
+   for(const step of steps){const seen=frames.length;await wait(step.after);while(frames.length<seen+3)await wait(5);if(step.line!==line)line=-1;for(const m of step.messages)send(m);if(step.line!==line){await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,4)));line=step.line;}}
+   going=false;
+   /* options up with the line, then again after the game's log, before a line is back */
+   const option=async text=>{send({type:'textPlaceExtra',client,items:[{id:9,kind:'o',text,rects:[...text].map((_,i)=>[300+i*48,90,48,67])}]});await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,50)));
+    const s=getComputedStyle(document.querySelector('.megulit-place-choice span'));return [s.fontFamily,s.color,s.textShadow].join('|');};
+   const withLine=await option('はい');document.querySelectorAll('.sentence-window .char-token').forEach(n=>n.remove());
+   return {frames,looks:[withLine,await option('いいえ')]};},{profile,steps,client})};
  }finally{await browser.close();}
 }
 
 for(const [engine,name] of [['kemco','KEMCO (Unity): the sentence is known before its row is typed'],['tyrano','TyranoScript: the sentence is known once its row is typed']])
  test(name+': each character stands on the game\'s place at one size from its first frame, none goes away, the translation comes once and stays',{skip:!chromium&&'playwright-core unavailable',timeout:90000},async()=>{
-  const {steps,frames}=await play(engine);
+  const {steps,frames,looks}=await play(engine);
+  assert.match(looks[0],/Noto Sans JP/);assert.equal(looks[1],looks[0],'an option without a line on screen keeps the line\'s look');
   LINES.forEach((_,i)=>{
-   const cells=steps.find(s=>s.line===i&&s.cells).cells,own=frames.filter(f=>f.line===i);let count=0;const size=new Set();
+   const cells=steps.find(s=>s.line===i&&s.cells).cells,all=frames.filter(f=>f.line===i),start=all.findIndex(f=>f.chars.length),own=all.slice(start);let count=0;const size=new Set();
+   assert.ok(start>=0&&start<=2,'the first character is there at once, not after '+start+' frames');
    assert.ok(own.length>20,'frames seen: '+own.length);
    own.forEach((f,k)=>{const at='line '+i+' frame '+k+' of '+own.length+': ';
     assert.ok(f.chars.length>=Math.max(1,count),at+f.chars.length+' characters after '+count);count=f.chars.length;

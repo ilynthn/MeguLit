@@ -89,6 +89,7 @@ internal sealed partial class UnityTextCore {
    kemcoRubies=ruby==null?null:KemcoField(kemcoMessage,"rubyArray",typeof(List<>).MakeGenericType(ruby)); kemcoRubyFont=KemcoField(ruby,"fontSprite",typeof(List<TextMesh>));
    kemcoButtonText=KemcoField(kemcoButton,"Text",typeof(GameObject)); kemcoButtonEnabled=KemcoField(kemcoButton,"Enabled",typeof(bool));
    kemcoReady=kemcoBody!=null && kemcoName!=null && kemcoDialogs!=null && kemcoRows!=null && kemcoParent!=null && kemcoLastMes!=null && kemcoRubies!=null && kemcoRubyFont!=null && kemcoButtonText!=null && kemcoButtonEnabled!=null && KemcoMethod(kemcoMessage);
+   KemcoStatusOf(kemcoMain);
    // the build, for the source record (which assembly the text came from), not a gate
    if (kemcoReady) using (var sha=SHA256.Create()) using (var s=File.OpenRead(a.Location)) kemcoAssembly=BitConverter.ToString(sha.ComputeHash(s)).Replace("-","").ToLowerInvariant();
    break;
@@ -219,7 +220,14 @@ internal sealed partial class UnityTextCore {
  static readonly PropertyInfo kemcoSceneOf=typeof(GameObject).GetProperty("scene");
  static readonly Type kemcoScenes=typeof(GameObject).Assembly.GetType("UnityEngine.SceneManagement.SceneManager",false);
  static readonly MethodInfo kemcoActive=kemcoScenes==null?null:kemcoScenes.GetMethod("GetActiveScene",Type.EmptyTypes);
- static bool KemcoOnTop(Component main) { return kemcoSceneOf==null || kemcoActive==null || kemcoSceneOf.GetValue(main.gameObject,null).Equals(kemcoActive.Invoke(null,null)); }
+ // Its menu, and a confirmation asked from the menu, are drawn in the running scene over the text: MainScene.status is not Normal then
+ FieldInfo kemcoStatus; object kemcoNormal;
+ void KemcoStatusOf(Type main) {
+  var f=main.GetField("status",BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Instance);
+  if (f!=null && f.FieldType.IsEnum && Enum.IsDefined(f.FieldType,"Normal")) { kemcoStatus=f; kemcoNormal=Enum.Parse(f.FieldType,"Normal"); }
+ }
+ bool KemcoOnTop(Component main) { return (kemcoStatus==null || kemcoNormal.Equals(kemcoStatus.GetValue(main))) && KemcoSceneOnTop(main); }
+ static bool KemcoSceneOnTop(Component main) { return kemcoSceneOf==null || kemcoActive==null || kemcoSceneOf.GetValue(main.gameObject,null).Equals(kemcoActive.Invoke(null,null)); }
  // the one enabled screen camera that draws a layer (many: more than one does)
  static Camera KemcoCamera(int layer,out bool many) {
   many=false; Camera camera=null; if (kemcoCameraCount>8) { many=true; return null; }

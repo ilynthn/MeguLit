@@ -56,7 +56,7 @@ test('every option\'s translation stays on its own row, at the player\'s size, i
    1600x900 window. The plugin only told the text's own box, so no translation had room and the readings stood on the characters.
    With the button told, every translation stands right under its option inside the button, and no reading touches the option. */
 const KEMCO=[['１．このゲームは？',582.75,91.5],['２．独特な機能は？',582.75,251.5],['３．その他の機能は？',558.75,411.5],['４．動画やシェアについて',510.75,571.5],['５．もう大丈夫（本編へＧＯ！）',438.75,731.5]];
-const kemcoRecords=k=>KEMCO.map(([text,x,y],i)=>'ToMe_CHARS engine=unity line=1000001 hidden=1 sw='+1600*k+' sh='+900*k+' vx=0 vy=0 vw='+1600*k+' vh='+900*k+' n='+[...text].length+' rects='+[...text].map((_,j)=>[x+j*48,y,48,67].map(v=>+(v*k).toFixed(1)).join(',')).join(';')+' role=choice id=Kchoice:'+i+' box='+[268,y-29,1066,126].map(v=>+(v*k).toFixed(1)).join(',')+' text='+text);
+const kemcoRecords=k=>KEMCO.map(([text,x,y],i)=>'ToMe_CHARS engine=unity line=1000001 hidden=1 sw='+1600*k+' sh='+900*k+' vx=0 vy=0 vw='+1600*k+' vh='+900*k+' n='+[...text].length+' rects='+[...text].map((_,j)=>[x+j*48,y,48,67].map(v=>+(v*k).toFixed(1)).join(',')).join(';')+' role=choice id=Kchoice:'+i+' box='+[254,y-40.5,1092,148].map(v=>+(v*k).toFixed(1)).join(',')+' text='+text);
 const READINGS={'独特':'どくとく','機能':'きのう','他':'た','動画':'どうが','大丈夫':'だいじょうぶ','本編':'ほんぺん'};
 for(const k of [1,1.2])test('every translation stands under its option inside the button and no reading touches the option, '+1600*k+' px wide',{skip:!chromium&&'playwright-core unavailable',timeout:60000},async()=>{
  const client=[1600*k,900*k],boxes=choices(kemcoRecords(k),'unity',client,{kemcoSprites:true}),browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
@@ -76,7 +76,8 @@ for(const k of [1,1.2])test('every translation stands under its option inside th
   const seen=JSON.stringify(out);
   out.cn.forEach((t,i)=>{const item=boxes.items[i],[x0,y0,x1,y1]=t.box,[rx0,ry0,rx1,ry1]=item.row;
    assert.equal(t.hidden,false,seen);assert.equal(t.size,out.cn[0].size,'one size '+seen);assert.ok(t.size>=16,'readable '+seen);
-   assert.ok(y0>=item.y1-1&&y1<=ry1-5&&x0>rx0&&x1<rx1,'option '+(i+1)+' under the text, inside its button '+seen);
+   assert.ok(/* the characters' ink ends 8 px above the bottom of their box, the button's inner line stands 16 px above its own */
+    y0>=item.y1-8*k&&y1<=ry1-16*k&&x0>rx0&&x1<rx1,'option '+(i+1)+' under the text, inside its button '+seen);
    assert.ok(Math.abs((x0+x1)/2-(item.x0+item.x1)/2)<=2,'in the middle of the option '+seen);
    /* the characters' ink starts about a seventh of the box below its top */
    for(const r of out.rt[i])assert.ok(r[3]<=item.y0+(item.y1-item.y0)*.1&&r[1]>=ry0,'option '+(i+1)+' reading clear of its characters, inside the button '+seen);});

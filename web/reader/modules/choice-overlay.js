@@ -309,16 +309,17 @@
     Object.assign(cn.style,{left:(x-box.left)+'px',top:(y-box.top)+'px'});});
   }
   /* 2026-12-23 (レイジングループ（人狼村之谜）: 122 px buttons round 48 px text) a button with room under its text, though not for the
-     translation at the player's size: 译文自动缩小 makes all of them one smaller size that stays in the button, off its frame. */
+     translation at the player's size: 译文自动缩小 makes all of them one smaller size that stays in the button, off its frame. A glyph box
+     taller than its font has blank under the ink, which counts as room. */
   function underRows(nodes,rows,shown,p){
    if(p.translationAutoShrink===false||!shown.some(Boolean))return false;
-   let size=Infinity;
+   let size=Infinity;const blank=n=>Math.max(0,(n.getBoundingClientRect().height-(parseFloat(getComputedStyle(n).fontSize)||0))*.4);
    for(const n of nodes)n.classList.remove('megulit-choice-side');
    nodes.forEach((n,i)=>{const cn=shown[i];if(!cn)return;
-    const own=parseFloat(getComputedStyle(cn).fontSize)||0,wide=cn.getBoundingClientRect().width,row=rows[i],frame=row.height*.08;
-    size=Math.min(size,own,(row.y+row.height-frame-n.getBoundingClientRect().bottom)/1.1,own*(row.width-frame*2)/Math.max(1,wide));});
+    const own=parseFloat(getComputedStyle(cn).fontSize)||0,wide=cn.getBoundingClientRect().width,row=rows[i],frame=row.height*.13;
+    size=Math.min(size,own,(row.y+row.height-frame-n.getBoundingClientRect().bottom+blank(n))/1.1,own*(row.width-frame*2)/Math.max(1,wide));});
    if(!(size>=12))return false;
-   for(const cn of shown)if(cn)Object.assign(cn.style,{fontSize:size+'px',top:'100%',lineHeight:'1.1'});
+   nodes.forEach((n,i)=>{if(shown[i])Object.assign(shown[i].style,{fontSize:size+'px',top:'calc(100% - '+blank(n)+'px)',lineHeight:'1.1'});});
    return true;
   }
   function accept(value,refresh=false){
