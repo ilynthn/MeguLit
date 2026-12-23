@@ -173,6 +173,23 @@ test('选项：引擎不写进回想的文字块不当台词、不隐藏，按�
  assert.deepEqual(ui.map(m=>[m.id,m.visible]),ids.map(id=>[id,false]));
 });
 
+test('选项出来时台词已经清掉，阅读层照样显示（译文不跟着台词消失）；选完才离开',async()=>{
+ const {Immersion}=require('../core/immersion.cjs'),shown=[];
+ const im=new Immersion(m=>shown.push(m));im.configure({immersion:true,dialogDetection:'marker'});
+ const {h,feed}=hook();h.state={};
+ h.emit=m=>{if(m.type==='hookDialog')im.engine(m.visible,m.engine,m.settled);};
+ /* services/reader.cjs: options on the screen keep the reader */
+ h.notify=m=>{h.state={...h.state,...m};if('hookPlacedChoices' in m)im.choices(m.hookPlacedChoices);};
+ feed(quarter(1,575,55,550,150),`par id=1 line=1 at=0 n=2 hid=1 cells=${cells(2,0,0)} raw=${sjis('自分')}`,'end id=1 line=1');
+ im.source('自分','n2system','live');assert.equal(im.visible,true);
+ feed('clear id=1');await new Promise(r=>setTimeout(r,400));
+ assert.equal(im.visible,false,'nothing on the screen: the reader is away');
+ feed(quarter(5,600,90,40,20,1,{log:0}),`par id=5 line=20 at=0 n=2 hid=0 cells=${cells(2,0,0)} raw=${sjis('善悪')}`,'end id=5 line=20');
+ assert.equal(im.visible,true);assert.equal(shown.at(-1).choiceOnly,true,'shown for the option, without a dialogue line');
+ feed('gone id=5');
+ assert.equal(h.state.hookPlacedChoices,false);
+});
+
 /* the reader's side of a run: the observer's records through HookNative's record and the placement, as the game would send them */
 function screen(profile){
  const {OverlayPlacement}=require('../core/overlay-placement.cjs');

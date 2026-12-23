@@ -20,6 +20,7 @@
      ToMe_DRAWRUN engine=n2system end id= line= | clear id= | gone id= */
 const {formatChars}=require('./text-paths.cjs');
 const Profiles=require('./profiles/index.cjs');
+const WebUi=require('./web-ui-text.cjs');
 const HEAD='ToMe_DRAWRUN engine=n2system ';
 const INT='(-?\\d{1,6})',ID='(\\d{1,9})';
 const XF=new RegExp('^xf id='+ID+' v=([01]) a=([01]) log=([01]) talk=([01]) run=([01]) img=(\\d{1,5})x(\\d{1,5}) pos='+INT+','+INT+' scr=(\\d{3,4})x(\\d{3,4}) q='+Array(8).fill(INT).join(',')+'$');
@@ -94,6 +95,7 @@ function end(h){
  h.n2system=null;
  if(!st)return;
  clearTimeout(st.timer);clearTimeout(st.skipTimer);
+ if(st.options)WebUi.placed(h);
  if(st.said===false)h.emit?.({type:'hookDialog',engine:'n2system',visible:true,settled:true});
 }
 /* a paragraph that comes back after it left the screen is a new line for the placement (it lets each line go once) */
@@ -135,6 +137,13 @@ function item(h,st,id,b){
  const base={engine:'n2system',line:st.ui,role:'choice',hidden:false};
  if(!rows.length)h.charRects(formatChars({...base,id:'b'+id+':',sw:0,sh:0,box:[0,0,0,0],rects:[],text:''}));
  for(const [line,l] of rows)h.charRects(formatChars({...base,id:'b'+id+':'+line,sw:l.sw,sh:l.sh,rects:l.rects,text:l.shown,...(b.xf.v?{vertical:true}:{})}));
+ options(h,st);
+}
+/* 2026-12-23 (装甲悪鬼村正 live): the game empties its text window for a choice, "no dialogue" hid the whole reader and the options'
+   translations with it. Text of the picture is on the screen: the reader stays shown for it, as for the choices of a web page */
+function options(h,st){
+ st.options=[...st.blocks.values()].some(b=>b.sig&&b.sig!=='[]');
+ WebUi.placed(h);
 }
 function show(h,st,b,p){
  if(b.xf&&!(b.xf.a&&b.xf.run)){retire(h,st,p);return;}

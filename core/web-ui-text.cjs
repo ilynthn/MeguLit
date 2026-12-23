@@ -21,7 +21,7 @@ function state(h){return h.webUiText??={groups:new Map(),ids:new Map(),next:1,ch
 /* 2026-12-22 (塩味の夢の中（在咸味的梦中）, TyranoScript: the game clears its message for a choice, the reader hid with the line and took
    its surface away, so the page never hid the choices nor reported them) the page's choices are choices on screen, hidden yet or not:
    the reader stays shown while they are (hookPlacedChoices, services/reader.cjs), as for options an engine placed on its canvas */
-function choicesOn(h){return h.webUiText?.choices===true;}
+function choicesOn(h){return h.webUiText?.choices===true||h.n2system?.options===true;}
 function placed(h){const on=choicesOn(h)||Object.values(h.state?.hookGlyphExtras||{}).some(v=>v.kind==='o'&&Array.isArray(v.rects));
  if(on!==(h.state?.hookPlacedChoices===true))h.notify?.({hookPlacedChoices:on});}
 const choiceGrant=h=>['draw.webChoiceHide','draw.webUiHide'].some(key=>require('./profiles/index.cjs').get(h.profile,key,false)===true);
@@ -99,4 +99,4 @@ function reset(h){
  if(S.offered)h.clearChoices?.('web page gone');
 }
 
-module.exports={receive,reset,entry,choicesOn,ROLES};
+module.exports={receive,reset,entry,choicesOn,placed,ROLES};
