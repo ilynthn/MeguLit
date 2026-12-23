@@ -285,6 +285,15 @@ test('the table and the canvas are read from the game, and a game whose data doe
  const full=game('full');
  fs.writeFileSync(path.join(full,'ysbin.ypf'),ypf([['ysbin\\ysc.ybn',yscm([['IF',[]],['CG',['ID','FILE','TYPE','X','Y']]])],['ysbin\\yscfg.ybn',yscf(1024,768)],['ysbin\\yst00100.ybn',Buffer.alloc(64)]]));
  assert.deepEqual(yuris.drawTable(full),{cg:1,cgX:3,cgY:4,canvas:[1024,768]});
+ /* the backlog page: the newest row is the current line, which the hook would draw blank there too. The game's own label table says
+    whether it has the script library's page */
+ const ysl=list=>{const head=Buffer.alloc(1036);head.write('YSLB',0,'latin1');head.writeUInt32LE(450,4);head.writeUInt32LE(list.length,8);
+  return Buffer.concat([head,...list.map(n=>Buffer.concat([Buffer.from([n.length]),Buffer.from(n,'latin1'),Buffer.alloc(12)]))]);};
+ const withLabels=(name,list)=>{const d=game(name);fs.writeFileSync(path.join(d,'ysbin.ypf'),ypf([['ysbin\\ysc.ybn',yscm([['CG',['ID','X','Y']]])],['ysbin\\yscfg.ybn',yscf(800,600)],['ysbin\\ysl.ybn',ysl(list)],['ysbin\\yst00100.ybn',Buffer.alloc(64)]]));return yuris.drawTable(d);};
+ assert.deepEqual(withLabels('eris',['ES.LOG.INIT','es.LOG.WRITE','ES.LOG.END']),{cg:0,cgX:1,cgY:2,canvas:[800,600],logOpen:'ES.LOG.INIT',logClose:'ES.LOG.END'});
+ assert.deepEqual(withLabels('own',['ES.LOG.INIT','MAIN']),{cg:0,cgX:1,cgY:2,canvas:[800,600]});
+ const line=ED.tableLine({engine:'yuris',...withLabels('line',['ES.LOG.INIT','ES.LOG.END'])});
+ assert.match(line,/logOpen=ES\.LOG\.INIT logClose=ES\.LOG\.END/);
  const noCg=game('no-cg');
  fs.writeFileSync(path.join(noCg,'ysbin.ypf'),ypf([['ysbin\\ysc.ybn',yscm([['IF',[]],['WORD',[]]])],['ysbin\\yscfg.ybn',yscf(800,600)],['ysbin\\yst00100.ybn',Buffer.alloc(64)]]));
  assert.equal(yuris.drawTable(noCg),null);
@@ -298,4 +307,17 @@ test('the table and the canvas are read from the game, and a game whose data doe
  assert.equal(YD.profile(none,Profiles.profileFor({engine:'yuris'})).draw.yurisBody,false);
  const seeded=seededFor('yuris');
  assert.equal(YD.profile(h,seeded),seeded,'a profile that does not ask: untouched, the game data is not read');
+});
+
+/* 2026-12-23 (YU-RIS 0.479 and 0.495, two options 「公園へ行く」「家にいる」): the drawing call is given the text from the current glyph on, so
+   its stream delivered 「園へ行くへ行く行くく」 and that was taken for a third option. */
+test('the text a drawing call is given glyph by glyph is no third option',t=>{
+ const {typedOut}=require('../core/language-tracks.cjs'),{ChoiceCapture}=require('../core/choice-capture.cjs');
+ const chain=s=>[...s].map((_,i,c)=>c.slice(i).join('')).join('');
+ const dumps=['園へ行くへ行く行くく',chain('公園へ行く'),chain('公園へ行く').repeat(5),'いるいるる'+chain('家にいる').repeat(4),'園へ行くへ行く行くく'+chain('家にいる')];
+ const c=new ChoiceCapture(()=>0);
+ c.add('公園へ行く','朝になった。');for(const s of dumps)c.add(s,'朝になった。');c.add('家にいる','朝になった。');
+ assert.deepEqual(c.options(),['公園へ行く','家にいる']);
+ for(const s of dumps)assert.equal(typedOut(s),true,s);
+ for(const s of ['うああああああ','行くく','はいはいはい','ドキドキドキドキ','すげええええええ','わ、わた、わたし'])assert.equal(typedOut(s),false,s);
 });

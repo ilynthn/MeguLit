@@ -77,6 +77,9 @@ static void Text(hook_context *, HookParam *, TextBuffer *buffer, uintptr_t *) {
   if (!On && Followed) { InterlockedExchange(&Followed, 0); YurisRedraw::Begin(); } // switched off: this message is not the one that was kept
   if ((!On && !Placed && !Choices.Active()) || !Read(&c)) return;
   Choices.Close();
+  /* the labels come from a table nobody checked against this game (draw.yurisBody): a page left without its .END (a jump to that
+     line, a load) is over when the script ends a message */
+  if ((Roles & Place) && LogOpen && !Page.Active()) { InterlockedExchange(&LogOpen, 0); Msg::Log("%s", YurisBacklog::Line(YurisBacklog::Close)); }
   if (BodyAway && !BodySeen) LeaveBody("no character of a whole message on the canvas");
   BodyAway = false; InterlockedExchange(&Followed, 0); YurisRedraw::Begin();
   InterlockedExchange(&Hiding, 0); // a new message: the one before it is over, this one is hidden only when the host answers so
