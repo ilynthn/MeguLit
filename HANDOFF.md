@@ -44,7 +44,7 @@
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
 | 魚魚棟 · Claude | 没有种子的游戏通用层：屏幕上游戏没在画的字不显示也不翻译、阅读层不画出游戏窗口、渐变字风格下破折号画成两条、第一句缺失与选错流、TyranoScript 新句闪原文、RPG Maker 关开显示后原文不重新藏、自动校准自己降成读模式 | — | t3/generic-onscreen-rules | 12-23 | 已合并 PR #2686 |
-| 魚魚棟 · Claude | 没有种子的网页类引擎（TyranoScript、RPG Maker MV / MZ）：逐句开头原文闪现、逐字途中隐藏中断、多进程窗口差一个标题栏高、选项文字点不动 | — | t3/web-engines-live | 12-23 | 草稿 PR #2707，正在并入 main |
+| 魚魚棟 · Claude | 没有种子的网页类引擎（TyranoScript、RPG Maker MV / MZ）：逐句开头原文闪现、逐字途中隐藏中断、多进程窗口差一个标题栏高、选项文字点不动 | — | t3/web-engines-live、t3/typing-leftover | 12-23 | 已合并 PR #2707；打字途中的剩余问题在草稿 PR #2718 修，塩味の夢の中、Trace Tag、ふるえ 和 RPG Maker MV 待实测 |
 | 魚魚棟 · Claude | 没有种子的 YU-RIS 和 CatSystem2 游戏原位显示：位置取自引擎自己的画字调用和游戏数据里的窗口矩形，不再靠字形打点 | — | t3/uncalibrated-yuris-cs2 | 12-23 | 草稿 PR #2692 |
 | 魚魚棟 · Claude | N2System 引擎族原位显示，含竖排：装甲悪鬼村正（装甲恶鬼村正） | — | t3/n2system-vertical-rendering | 12-23 | 草稿 PR #2690 |
 | 魚魚棟 · Claude | AliceSoft System4 / System 3.x 引擎族原位显示：ランス全系列（兰斯系列） | — | t3/alicesoft-native-dialogue-rendering | 12-23 | 草稿 PR #2691 |
@@ -52,22 +52,24 @@
 | 魚魚棟 · Claude | 没有画字观察器的引擎：前一两句原文照常显示并用来校准位置，校准通过后藏原文、原位画字（校准结果只存本机） | — | t3/calibrate-then-hide | 12-23 | 已合并 PR #2689，键默认关；在未校准层打开的 PR 在做（t3/calibrate-on-uncalibrated） |
 | 魚魚棟 · Claude | 没有种子的 Siglus、BGI、MAGES、Majiro 游戏原位显示：位置取自引擎自己的排版调用；含素晴らしき日々（素晴日）全屏文字页 | — | t3/uncalibrated-layout-hooks | 12-23 | 草稿 PR #2696，实测中 |
 | 魚魚棟 · Claude | 没有种子的 RealLive、Softpal、FVP、AdvHD、CMVS、minori、Musica、BRUNS 和旧 Nitroplus 游戏原位显示：位置取自画字点位 | — | t3/uncalibrated-gdi-sites | 12-23 | 草稿 PR #2695，实测中 |
-| 魚魚棟 · Claude | 没有种子的 LiveMaker、Wolf RPG 和直接用 DxLib 画字的游戏原位显示：位置和隐藏取自逐字贴图那一步 | — | t3/uncalibrated-wolf-livemaker | 12-23 | 草稿 PR #2709，正在并入 main |
+| 魚魚棟 · Claude | 没有种子的 LiveMaker、Wolf RPG 和直接用 DxLib 画字的游戏原位显示：位置和隐藏取自逐字贴图那一步 | — | t3/uncalibrated-wolf-livemaker | 12-23 | 草稿 PR #2709，原生自测已过，等云端样本 |
 | 魚魚棟 · Claude | 没有种子的 Ren'Py、Artemis、RGSS 和通用 Unity 游戏原位显示：位置取自文字对象 | — | t3/uncalibrated-script-runtimes | 12-23 | 草稿 PR #2694，实测中 |
-| 魚魚棟 · Claude | 整页文字的译文摆放：日文留在原位原大小，译文放不下时按自适应开关缩小或原位滚动（#2688 撤出的那一项重做） | — | t3/page-translation-fit | 12-23 | 草稿 PR #2701 |
+| 魚魚棟 · Claude | 整页文字的译文摆放：日文留在原位原大小，译文放不下时按自适应开关缩小或原位滚动（#2688 撤出的那一项重做） | — | t3/page-translation-fit | 12-23 | PR #2701，等 CI |
 | 魚魚棟 · Claude | 云端 Windows 并行实测：手动触发，一台机器测一部作品，出截图和结论汇总 | — | t3/cloud-windows-matrix | 12-23 | 已合并 PR #2699；一半样本在云端机器上起不来（日文区域、运行库、下载页），另开一个 PR 修 |
 | 魚魚棟 · Claude | 浏览器会话接管文件的完成事件偶发等不到（CI 上 site-browser 用例连续失败），查根因 | — | t3/site-browser-ci-flake | 12-23 | 已合并 PR #2697 |
-| 魚魚棟 · Claude | README 重做、换成现在的界面图，官网补上空着的配图 | — | t3/readme-site-1223、t3/ui-fix-1223 | 12-23 | 已合并 PR #2700，官网已更新；拍图时看到的界面瑕疵另开一个 PR，进行中 |
+| 魚魚棟 · Claude | CI：草稿 PR 不占 macOS 机器，等合并的 PR 才排得到；三处机器忙时偶发失败的浏览器测试 | — | t3/flaky-tests-1223 | 12-23 | PR #2717，等 CI |
+| 魚魚棟 · Claude | README 重做、换成现在的界面图，官网补上空着的配图 | — | t3/readme-site-1223、t3/ui-fix-1223 | 12-23 | 已合并 PR #2700，官网已更新；拍图时看到的界面瑕疵（漫画双页和从右到左、小说面板挡字、查词卡透字、旧假名读音）在 PR #2713，等 CI |
 | 魚魚棟 · Claude | 仓库根目录整理归类，第一步只动没有在途 PR 碰到的文件，第二步等在途 PR 合完 | — | t3/repo-tidy-1、t3/repo-tidy-2 | 12-23 | 第一步已合并 PR #2693；第二步等在途 PR 合完 |
 | 魚魚棟 · Claude | NScripter 2001 到 3.07 以及 2015、2018 官方构建都能认出正文、藏原文、原位画字 | — | t3/nscripter-builds | 12-23 | 草稿 PR #2698，实测中 |
-| 魚魚棟 · Claude | 悬浮框（手动开启的兜底显示）：窗口跟随、置顶、不抢焦点、点击不漏给游戏重做一遍，任何游戏都能盖稳 | — | t3/stabilize-overlay-coverage | 12-23 | PR #2702，等 CI；沙耶の唄（沙耶之歌）、WHITE ALBUM2（白色相簿2）和 Magpie 待实测 |
+| 魚魚棟 · Claude | 悬浮框（手动开启的兜底显示）：窗口跟随、置顶、不抢焦点、点击不漏给游戏重做一遍，任何游戏都能盖稳 | — | t3/stabilize-overlay-coverage、t3/overlay-live-fixes | 12-23 | 已合并 PR #2702；实测发现的问题在草稿 PR #2716 修，WHITE ALBUM2（白色相簿2）和 Magpie 待实测 |
 | 魚魚棟 · Claude | 12-21 复测时改好但没提交的修复补进 main（接手 t3/desktop-retest-1221 留在本机的改动，逐项对照现在的 main 后移植） | — | t3/retest-1221-salvage | 12-23 | 已合并 PR #2688；分页段落出网格那项在 PR #2701 重做 |
-| 魚魚棟 · Claude | 磁盘忙的时候 MeguLit 停住几秒，随后把正常的 HookBridge 当成没响应结束掉，那一句丢失 | — | t3/host-stall-heartbeat | 12-23 | PR #2708，等 CI |
-| 魚魚棟 · Claude | 修漏句：不相干的两句被当成同一句的汉字版和注音版，后一句被丢掉 | — | t3/line-once-one-reading | 12-23 | PR #2711，按评审修改中 |
-| 魚魚棟 · Claude | 直接启动：引子程序另起的程序也认作这部游戏，不再报游戏已退出 | — | t3/launch-handoff | 12-23 | PR #2710，等评审 |
-| 魚魚棟 · Claude | 没有种子的 Malie、NeXAS 游戏原位显示：藏原文、逐字位置和字号取自引擎自己的画字调用，含 Malie 全屏文字页 | — | t3/uncalibrated-malie-nexas | 12-23 | 在做 |
-| 魚魚棟 · Claude | 启动：起得慢的游戏窗口已经出来却被判成没有窗口；库里设了日文区域，启动时没有转区 | — | t3/launch-slow-start | 12-23 | 在做 |
-| 魚魚棟 · Claude | 没有种子的吉里吉里游戏：名字行没画、台词低一行、白底上画成白字、设置画面的示例文字被当成台词；各引擎共用：关掉 MeguLit 那一刻当前句立刻还原 | — | t3/kirikiri-uncalibrated-rest | 12-23 | 在做 |
+| 魚魚棟 · Claude | 磁盘忙的时候 MeguLit 停住几秒，随后把正常的 HookBridge 当成没响应结束掉，那一句丢失 | — | t3/host-stall-heartbeat | 12-23 | 已合并 PR #2708 |
+| 魚魚棟 · Claude | 修漏句：不相干的两句被当成同一句的汉字版和注音版，后一句被丢掉 | — | t3/line-once-one-reading | 12-23 | 已合并 PR #2711 |
+| 魚魚棟 · Claude | 直接启动：引子程序另起的程序也认作这部游戏，不再报游戏已退出 | — | t3/launch-handoff | 12-23 | 已合并 PR #2710 |
+| 魚魚棟 · Claude | 没有种子的 Malie、NeXAS 游戏原位显示：藏原文、逐字位置和字号取自引擎自己的画字调用，含 Malie 全屏文字页 | — | t3/uncalibrated-malie-nexas | 12-23 | 草稿 PR #2714，叠在 #2696 上 |
+| 魚魚棟 · Claude | 启动：起得慢的游戏窗口已经出来却被判成没有窗口；库里设了日文区域，启动时没有转区 | — | t3/launch-slow-start | 12-23 | 草稿 PR #2712 |
+| 魚魚棟 · Claude | 没有种子的吉里吉里游戏：名字行没画、台词低一行、白底上画成白字、设置画面的示例文字被当成台词；各引擎共用：关掉 MeguLit 那一刻当前句立刻还原 | — | t3/kirikiri-uncalibrated-rest | 12-23 | 草稿 PR #2715 |
+| 魚魚棟 · Claude | 没有种子的各引擎合成一个 PR：由引擎自己藏原文、报每个字的位置，认不出的构建先看见再藏（并入 #2687 #2690 #2691 #2692 #2694 #2695 #2696 #2698 #2709 #2714 #2715） | — | t3/uncalibrated-engines | 12-23 | 已合到一起，编译和自测中 |
 | 魚魚棟 · Codex | 跟进原有实测反馈，处理原位换字等待、隐藏与记录同步、旧版分页和校准、例句注音长帧 | — | t3/desktop-retest-1221 | 12-21 | 改好的部分已随 PR #2688 并进 main |
 | Codex | 全引擎读码与阅读层（点读层、译文层）体检，按类修复，避开姓名、排版、NScripter 切流和多语言专项 | — | t3/engine-reading-layer-audit | 12-15 | 体检已交，修复各自登记，深化待确认 |
 | Codex | 接手新版作品库视觉重做，调整两行顶栏、左栏类型多选和时钟、搜索与筛选布局，保留旧版样式 | — | t3/library-visual-redesign | 12-15 | 在做 |

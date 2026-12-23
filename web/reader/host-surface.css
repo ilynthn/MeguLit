@@ -38,6 +38,8 @@ body.megulit-dialog-hidden #reader-base{opacity:0!important;pointer-events:none}
 .megulit-hook-permission-notice .elevation-note:not([hidden]){display:block;margin-top:6px}
 @keyframes permission-card-in{from{opacity:0;translate:0 -8px}to{opacity:1;translate:0 0}}
 @media(prefers-reduced-motion:no-preference){.megulit-hook-permission-notice{animation:permission-card-in 220ms ease-out}}
+/* The game draws this line itself (placement.calibrateThenHide before the hide is on): nothing of MeguLit's over it, unless the user's floating box covers it. */
+body.megulit-game-draws:not(.megulit-cover-frame-on) #reader-host,body.megulit-game-draws:not(.megulit-cover-frame-on) .megulit-island-page,body.megulit-game-draws:not(.megulit-cover-frame-on) .megulit-island-pair,body.megulit-game-draws:not(.megulit-cover-frame-on) .megulit-wait-marker{visibility:hidden!important;pointer-events:none!important}
 /* The game's own LOG is open (E215.2): no MeguLit text over it. */
 body.megulit-line-unreadable #reader-host,body.megulit-line-unreadable .megulit-island-page,body.megulit-line-unreadable .megulit-island-pair,body.megulit-line-unreadable .megulit-wait-marker,body.megulit-native-log #reader-host,body.megulit-native-log .megulit-island-page,body.megulit-native-log .megulit-island-pair,body.megulit-native-log .megulit-selection-card,body.megulit-native-log .megulit-wait-marker{visibility:hidden!important;pointer-events:none!important}
 @media(prefers-reduced-motion:reduce){body.megulit-gal-bound #reader-base{transition:none}}

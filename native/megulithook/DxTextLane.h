@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// A game on DxLib alone, nobody calibrated: which of the texts it draws every frame is the dialogue. Nothing in the library says so,
+// but only the dialogue is typed: a row that starts with a character or two and grows, from one frame to the next, at one place.
+//   - the place where such a row grew is the message window from then on: its font, its first row, its left edge;
+//   - a row that has just begun anywhere before that is held back for the moment it takes to see whether it grows, so the first message
+//     does not flash in the game's own letters; one that does not grow is given back and its place is never held again;
+//   - text that stands in the window all at once (options, a page set to instant) is not known to be dialogue: it stays the game's. The
+//     same page coming back (the window was put away for a moment) is.
+// No Windows call and no clock in here (selftest/bodypage.cpp).
+#pragma once
+#include <cstdlib>
+#include <string>
+#include <vector>
+#include "PaintedText.h"
+namespace DxTextLane {
+struct Piece { unsigned font; long x, y, size; unsigned rgb; int width, height; bool odd; std::vector<EngineBody::Cell> cells; };
+struct Row { unsigned font; long x, y, size; std::string text; size_t n; bool japanese; std::vector<PaintedText::Letter> letters; };
+struct Track { unsigned font; long x, y; std::string text; size_t n; bool brief, still, japanese; int steps; size_t most; unsigned long begun, grown; unsigned seen; };
+enum : unsigned long { Hold = 200 };
+inline bool Kana(const std::string &s) { // a letter of Japanese: kana or kanji, UTF-8
+  if (s.size() != 3) return false;
+  const unsigned c = ((unsigned char)s[0] & 15) << 12 | ((unsigned char)s[1] & 63) << 6 | ((unsigned char)s[2] & 63);
+  return (c >= 0x3041 && c <= 0x30ff) || (c >= 0x4e00 && c <= 0x9fff);
+}
+struct Lane {
+  BodyPage::Page &page;
+  std::vector<Piece> now; std::vector<Track> tracks; unsigned frame = 0;
+  bool known = false, fresh = false, instant = false, odd = false; unsigned font = 0; long x = 0, y = 0, size = 0, bottom = 0; size_t step = 1; int without = 0; unsigned long away = 0;
+  std::string last;                             // all the text of the page before, to know it again
+  explicit Lane(BodyPage::Page &p) : page(p) {}
+
+  bool inWindow(unsigned f, long px, long py, long s) const { return known && f == font && s == size && py >= y - 1 && py <= bottom + size * 5 / 2 && px >= x - size * 2; }
+  Track *track(unsigned f, long px, long py) { for (Track &t : tracks) if (t.font == f && std::labs(t.x - px) <= 1 && std::labs(t.y - py) <= 1) return &t; return nullptr; }
+  // a row that begins here may be the dialogue: not known yet
+  bool holds(const Piece &p, unsigned long t) {
+    if (known || p.cells.empty()) return false;
+    for (Track &r : tracks) { // the row this piece starts or goes on with
+      if (r.font != p.font || std::labs(r.y - p.y) > 1 || p.x < r.x - 1 || (std::labs(p.x - r.x) > 1 && !r.brief)) continue;
+      return r.brief && !r.still && r.japanese && t - r.grown < Hold;
+    }
+    return p.cells.size() <= 2 && Kana(p.cells[0].text);
+  }
+  // one draw of the game. true: it draws nothing
+  bool draw(const Piece &p, bool hide, unsigned long t) {
+    if (now.size() < 4000) now.push_back(p);
+    if (!hide || odd) return false;
+    return inWindow(p.font, p.x, p.y, p.size) ? !instant : holds(p, t);
+  }
+  static std::vector<Row> rows(const std::vector<Piece> &pieces) {
+    std::vector<Row> out;
+    for (const Piece &p : pieces)
+      for (const EngineBody::Cell &c : p.cells) {
+        Row *r = nullptr;
+        for (Row &q : out) if (q.font == p.font && q.size == p.size && std::labs(q.y - c.y) <= (p.size / 10 > 2 ? p.size / 10 : 2) && c.x >= q.x - 2 && c.x <= q.letters.back().at.x + q.letters.back().at.w + p.size / 2) r = &q;
+        if (!r) { out.push_back({p.font, c.x, c.y, p.size, "", 0, false, {}}); r = &out.back(); }
+        PaintedText::Add(r->letters, c, p.size, p.rgb);
+      }
+    for (Row &r : out) { r.x = r.letters[0].at.x; r.y = r.letters[0].at.y; r.n = r.letters.size(); for (const auto &l : r.letters) { r.text += l.at.text; r.japanese |= Kana(l.at.text); } }
+    return out;
+  }
+  static bool starts(const std::string &s, const std::string &with) { return s.compare(0, with.size(), with) == 0; }
+  // the frame is over. hide: the reader asked for the dialogue
+  void settle(bool hide, unsigned long t) {
+    if (now.empty() && !known) return;
+    frame++; const std::vector<Row> all = rows(now); int width = 0, height = 0;
+    for (const Piece &p : now) { width = p.width; height = p.height; }
+    for (const Row &r : all) {
+      Track *k = track(r.font, r.x, r.y);
+      if (!k) { tracks.push_back({r.font, r.x, r.y, r.text, r.n, r.n <= 2, false, r.japanese, 0, 1, t, t, frame}); continue; }
+      if (k->text != r.text) {
+        const size_t more = r.n > k->n ? r.n - k->n : 0;
+        if (more && more <= 6 && k->seen + 1 == frame && starts(r.text, k->text)) { k->steps++; k->grown = t; if (more > k->most) k->most = more; }
+        else { k->steps = 0; k->most = 1; k->brief = r.n <= 2; k->begun = k->grown = t; }
+        k->text = r.text; k->n = r.n; k->japanese = r.japanese;
+      } else if (k->seen + 1 != frame) { k->steps = 0; k->most = 1; k->brief = r.n <= 2; k->begun = k->grown = t; }
+      if (k->brief && !k->steps && t - k->begun >= Hold) k->still = true; else if (k->steps) k->still = false;
+      k->seen = frame;
+      if (!known && k->brief && k->steps >= 3 && k->japanese) { known = fresh = true; font = r.font; x = r.x; y = bottom = r.y; size = r.size; step = k->most; }
+      else if (known && r.font == font && k->most > step) step = k->most;
+    }
+    for (size_t i = 0; i < tracks.size();) if (frame - tracks[i].seen > 600 && !tracks[i].still) tracks.erase(tracks.begin() + i); else i++;
+    if (known) window(all, width, height, hide, t);
+    now.clear();
+  }
+  void window(const std::vector<Row> &all, int width, int height, bool hide, unsigned long t) {
+    std::vector<PaintedText::Letter> letters; long low = y; std::string text; bool strange = false;
+    for (const Row &r : all) if (inWindow(r.font, r.x, r.y, r.size)) { letters.insert(letters.end(), r.letters.begin(), r.letters.end()); text += r.text; if (r.y > low) low = r.y; }
+    for (const Piece &p : now) if (p.odd && inWindow(p.font, p.x, p.y, p.size)) strange = true;
+    odd = strange;
+    if (letters.empty()) {
+      if (!without++) away = t;
+      if (without > 2 && t - away >= 60) { page.gone(); instant = false; bottom = y; }
+      return;
+    }
+    without = 0;
+    const BodyPage::Frame f = PaintedText::Frame(letters, width, height);
+    if (!fresh && !(page.size() && page.follows(f)) && text != last && f.glyphs.size() > step * 2 + 4) { if (page.size()) page.leave(); instant = true; bottom = low; return; }
+    instant = fresh = false; bottom = low; last = text;
+    page.setHide(hide && !odd); page.show(f, t);
+  }
+};
+}

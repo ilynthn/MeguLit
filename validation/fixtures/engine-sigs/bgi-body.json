@@ -28,6 +28,10 @@
     {
      "va": "0x43de1a",
      "hex": "6a016a408d5f2053518b4e20528d45e85051e82f3dffff8b57148b47106a006a0153528b5620508d4de85152e8153dffff8b4e208b018b501cffd28bc8a1bc225700508d45e8e87bb700008b168b42108bceffd0c707010000008b5df88b7f4485ff0f85cefeffff837dfc000f84a0feffff8b168b42086a008bceffd05f5e5b8be55dc3cccc558bec5153568b704433c0578945fc85f674458b5d0c8b4e108b7e146a006a00518b4d088d4620e8d4c9"
+    },
+    {
+     "va": "0x4495e0",
+     "hex": "558bec8b550850518b4a14e8d0d2feff5dc20400"
     }
    ],
    "expect": {
@@ -36,7 +40,9 @@
     "display": "0x5722bc",
     "clears": [
      "0x431f63"
-    ]
+    ],
+    "update": "0x4495e0",
+    "plane": 28
    }
   }
  }

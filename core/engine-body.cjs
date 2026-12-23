@@ -7,19 +7,26 @@
      - a page keeps its messages until the engine clears it (a full screen text page shows several paragraphs together), then the
        last line is sent once more, empty and not hidden (page.reportClear).
    Nothing here touches the game, and nothing goes out while MeguLit does not hide the game's text.
-   BGI, Majiro, MAGES, Malie and NeXAS say it in one record format (HookBridge EngineInfo 'hookEngineDraw'; the readings of a message come first):
+   All of them but Siglus say it in one record format (HookBridge EngineInfo 'hookEngineDraw'; the readings of a message come first):
      ToMe_DRAWRUN engine=<e> ruby=<message> at=<first character> n=<characters> text=<reading>
      ToMe_DRAWRUN engine=<e> body=<message> at=<characters before this record> canvas=<w>,<h> size=<h> color=<aarrggbb|-: not known>
        pen=<x,y,w;...> text=<one character a pen>
      ToMe_DRAWRUN engine=<e> typing=<message> at= ...   like body=, for characters still being typed: painted, never read as a line
      ToMe_DRAWRUN engine=<e> cleared=<message>
+     ToMe_DRAWRUN engine=<e> restored=<message>         the hide was withdrawn: the page up to that message is the game's own again
      ToMe_DRAWRUN engine=<e> ready                      the text layout of this build was found, said once a connection */
-const {formatChars}=require('./text-paths.cjs');
-const ENGINES=new Set(['siglus','bgi','majiro','mages','reallive','softpal','malie','nexas']);
+const {formatChars}=require('./text-paths.cjs'),Profiles=require('./profiles/index.cjs');
+const ENGINES=new Set(['siglus','bgi','majiro','mages','reallive','softpal','advhd','fvp','malie','nexas','nscripter','wolf','livemaker','dxlib']);
+/* the observers that read the message window themselves (native/megulithook/WolfBody.h, LiveMakerBody.h, DxLibBody.h) and the stream they
+   write its text to (BodyStream.h): with it there, the engine's other text hooks only repeat or cut up the same line */
+const OWN_STREAM='MeguLitBody';
+const ownStream=profile=>asked(profile)&&profile.hide?.drawsHidden===true&&Profiles.loadEngine(profile.engine).bodyStream===OWN_STREAM;
 const MAX_CELLS=2000;/* of one record; a longer message goes on as another line of the page */
 /* the profile asks for it: the engine's dialogue left undrawn at the source, its places reported */
-function asked(profile){const d=profile?.draw;return ENGINES.has(profile?.engine)&&d?.engineBody===true&&(d.sourceHide&1)===1;}
-const allowed=h=>asked(h.profile)&&h.hidingWanted===true;
+function asked(profile){const d=profile?.draw;return ENGINES.has(profile?.engine)&&d?.engineBody===true&&(profile.engine==='nscripter'?Profiles.loadEngine('nscripter').bodyEnabled(d):(d.sourceHide&1)===1);}
+/* hidingWanted is false while the text stream is still being found, but the engine side already leaves the line undrawn then (HookNative
+   sourceHideWanted, the read plan): what it was told decides. The first line of a game was painted without its place otherwise */
+const allowed=h=>asked(h.profile)&&(h.hidingWanted===true||(h.sourceHideSent&1)===1);
 /* one game process: the numbers of the next one start over */
 const state=h=>{const pid=h.gamePid?.()||0;return h.engineBody?.pid===pid?h.engineBody:h.engineBody={pid,line:0,message:null,shown:null};};
 /* cells = [{ch, rect:[x,y,w,h]}] of `message` (any key that names it), on a canvas [w,h]; more cells of the same message go on it.
@@ -61,6 +68,12 @@ function clear(h){
  const shown=s.shown;s.message=null;s.shown=null;
  if(shown)h.charRects(formatChars(shown));
 }
+/* the engine painted the page it had left out: the reader keeps to its translation, as for any line the game shows itself */
+function restored(h){
+ const s=h.engineBody,m=s?.message;clear(h);if(!m)return;
+ const line={engine:h.profile.engine,line:++s.line,hidden:false,sw:m.canvas[0],sh:m.canvas[1],rects:m.cells.map(c=>c.rect),color:m.color,text:m.cells.map(c=>c.ch).join('')};
+ s.shown={...line,rects:[],text:''};h.charRects(formatChars(line));
+}
 function reset(h){h.engineBody=null;}
 /* the engine side found the text layout of this build. Siglus also needs the game's canvas, MAGES the character list its codes are read
    with: those say it again (no engine) when they have it */
@@ -69,13 +82,13 @@ function ready(h,engine){
  const pid=h.gamePid?.()||0;
  if(engine)h.engineLayout={pid,engine};
  const e=h.engineLayout?.pid===pid?h.engineLayout.engine:'';
- if(e&&(!PLACES[e]||PLACES[e](h)))h.layoutNotNeeded(e);
+ if(e&&(!PLACES[e]||PLACES[e](h))){h.layoutFound(e);h.layoutNotNeeded(e);}
 }
-/* -> {ruby|body|cleared: <message>, ...}, null for anything else */
+/* -> {ruby|body|cleared|restored: <message>, ...}, null for anything else */
 function parse(line){
  const s=String(line||'');let m;
  if(s.length>1000)return null;
- if((m=/^ToMe_DRAWRUN engine=([a-z]+) cleared=(\d{1,10})$/.exec(s)))return {engine:m[1],cleared:Number(m[2])};
+ if((m=/^ToMe_DRAWRUN engine=([a-z]+) (cleared|restored)=(\d{1,10})$/.exec(s)))return {engine:m[1],[m[2]]:Number(m[3])};
  if((m=/^ToMe_DRAWRUN engine=([a-z]+) ruby=(\d{1,10}) at=(\d{1,4}) n=(\d{1,2}) text=(.+)$/u.exec(s)))return {engine:m[1],ruby:Number(m[2]),at:Number(m[3]),n:Number(m[4]),text:m[5]};
  if((m=/^ToMe_DRAWRUN engine=([a-z]+) ready$/.exec(s)))return {engine:m[1],ready:true};
  m=/^ToMe_DRAWRUN engine=([a-z]+) (body|typing)=(\d{1,10}) at=(\d{1,4}) canvas=(\d{3,4}),(\d{3,4}) size=(\d{1,3}) color=(?:-|[0-9a-f]{2}([0-9a-f]{6})) pen=([-\d,;]+) text=(.*)$/u.exec(s);
@@ -89,6 +102,7 @@ function parse(line){
 function receive(h,line){
  const m=parse(line);if(!m||m.engine!==h.profile?.engine||m.ready)return;
  if(m.cleared!==undefined){clear(h);return;}
+ if(m.restored!==undefined){restored(h);return;}
  if(!allowed(h))return;
  if(m.typing!==undefined){typing(h,m);return;}
  const s=state(h);
@@ -98,4 +112,4 @@ function receive(h,line){
  const list=s.readings?.message===m.body?s.readings.list:[];
  add(h,{engine:m.engine,message:m.body,canvas:m.canvas,cells:m.cells,color:m.color,ruby:list.filter(r=>r[0]>=m.at&&r[0]<m.at+m.cells.length).map(r=>[r[0]-m.at,r[1],r[2]])});
 }
-module.exports={parse,receive,ready,ENGINES,asked,allowed,add,move,clear,reset};
+module.exports={OWN_STREAM,ownStream,parse,receive,ready,ENGINES,asked,allowed,add,move,clear,reset};

@@ -30,7 +30,14 @@ const LINE = 'こ、これは・・・。まさか、本当に存在したとは
       /* the game's rows: 「こ、これは・・・。」 at y 562, the rest at y 602 (32 px glyphs, client 1280x720) */
       const cs = [...LINE], rects = cs.map((c, i) => i < 9 ? [266 + i * 32, 562, 32, 32] : [266 + (i - 9) * 32, 602, 32, 32]);
       b.textPlace({ text: LINE, client: [1280, 720], rects });
-      await sleep(1200);
+      /* until the line is placed, its translation asked for and nothing has moved for half a second: a busy machine paints it a second late */
+      const state = () => { const at = [...document.querySelectorAll('.sentence-text .char-token')].map(t => { const q = t.getBoundingClientRect(); return [q.left, q.top].map(Math.round); });
+        return JSON.stringify([document.body.classList.contains('megulit-anchored'), window.__requests.length, at]); };
+      for (let last = '', since = performance.now(), end = since + 15000; performance.now() < end; await sleep(50)) {
+        const now = state();
+        if (now !== last) { last = now; since = performance.now(); }
+        else if (performance.now() - since >= 500 && document.body.classList.contains('megulit-anchored') && window.__requests.length) break;
+      }
       let churn = 0;
       const o = new MutationObserver(rs => { for (const x of rs) for (const n of [...x.addedNodes, ...x.removedNodes]) if (n.nodeName === 'BR') churn++; });
       o.observe(document.documentElement, { subtree: true, childList: true });

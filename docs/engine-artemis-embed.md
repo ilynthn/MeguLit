@@ -38,7 +38,7 @@ Artemis 的 ADV 层是脚本（Lua，或 IET 标签脚本）。所有文字都�
 | 项 | 版本 | 现状 | 缺什么 |
 |---|---|---|---|
 | 回想（backlog） | x86 | `draw.artemisBacklog` 配合 `draw.layerRoles` 的 `=log` 规则，把回想层交给阅读层。父层移动、隐藏和删除同步更新行 | 默认关闭。手动开启后从游戏自己的 IET 脚本辨认回想名字和正文两层，未识别的布局保持游戏原文。已用ピオフィオーレの晩鐘 -Ricordo-（晚钟物语 -Ricordo-）的脚本核对。字位按字号推算，游戏内滚动和自动折行未验证 |
-| x64 的名字和选项 | `Artemis64x` | 未做，未实机 | x64 标签表的注册形状和属性表布局（`ArtemisTags.h` 只认 32 位 MSVC 的布局），本机没有可运行的 x64 样本 |
+| x64 的名字、选项和正文位置 | `Artemis64x` | 标签表和属性表已按一部 2024 年的程序核对（注册是 `lea rdx,<标签名>` 后面的 `lea rax,<处理函数>`，属性 `std::map` 在 `+0x28`），`Artemis64.cpp` 和 32 位版共用 `ArtemisLayers.h` | 引擎自己的重置键没有标签，层的位置要等脚本重新摆放；名字、选项未实机 |
 
 标签处理函数怎么找（x86）：引擎注册标签的代码是 `push offset "<标签名>" / lea ecx,[name] / call std::string(const char*) / … / mov edx, offset handler`，从标签名字面量的引用往后找第一个指向函数序言的 `mov edx, imm32`。两部本机样本的 `lyprop`、`lydel`、`chgmsg`、`/chgmsg`、`font`、`fontinit`、`lytween`、`reset` 字面量都在，注册形状都是 `lea ecx,[ebp-disp32]`。标签对象的属性是 `+0x1c` 处的 `std::map<std::string,std::string>`。任何一个处理函数找不到，名字和选项这一层整体不启用，游戏照原样画。
 
@@ -63,6 +63,25 @@ Artemis 的 ADV 层是脚本（Lua，或 IET 标签脚本）。所有文字都�
 
 旧配置 `auto` 和单独的 `draw.artemisBacklog` 只识别 IET 脚本。设置页分别写入 `auto-name` 和 `auto-choice`，主动开启回想时同时写入 `draw.artemisBacklog` 和 `auto-log`。标准 Lua 框架按这些逐项授权核对脚本，某一项对不上就不接管该项。回想仅在 `view_backlog` 从缓存按行打印时读取名字、正文和存在的副文本层。已核对脚本和回放，实机未验证。
 
+### 没有种子的游戏
+
+`core/profiles/engines/artemis.cjs` 的 `uncalibrated` 块，只在没有种子、也没有共享差分时生效：
+
+| 内容 | 怎么做 | 认不出时 |
+|---|---|---|
+| 正文隐藏 | `draw.artemisLayerHide`：桥对一段文字回了空白时，不改字，改用引擎自己的 `[lyprop id=<正文层> alpha=0]` 让这一层不画（`native/megulithook/ArtemisBody.h`）。关掉隐藏、Alt+H、MeguLit 退出后十分之一秒内把层的透明度还回去，当前句立刻出现；这个标签不进存档记录。同一层里混着没交给阅读层的字、层由游戏自己淡入淡出时，那一页退回写空白 | 处理函数的形状对不上、标签线程没有窗口：照旧由排版函数写回空白，当前句要等下一句才回来。只读版本（`Artemis1`、GDI 版）没有写回，游戏照原样画 |
+| 正文位置和字号 | `placement.engineBody`：控制文件最后加一行 `#layer **=probe`，钩子只上报每一层的文字、位置、字号，不留空。文字和刚读到的台词对得上的那一层就是正文层，台词放在那一层的位置（`core/engine-body-row.cjs`）。剧本自带窗口位置时（`placement.scriptLayout`）用剧本的 | 用默认框 |
+| 画面上的字号、折行、行距 | `placement.calibrateThenHide`：脚本里的字号不等于画面上的字高（写 40，画出来约 26 像素），窗口多宽也没有标签说。前几句留给游戏画，从画面读出字号、行距、行宽和起点，之后隐藏原文、逐字放在原位。版面按程序存下来，下次启动从第一句起就用 | 游戏照原样画 |
+| 括号和没有假名的短句 | 引擎把「」和正文分几次排，`source.embedGlyphPieces` 让正文层的每一段都留空。可写回的三种版本都按层分流，单独一层的名字不受影响；字号写成 0 的字（只为进回想而排的名字）不交给阅读层 | — |
+| 名字、选项、回想 | `auto-name`、`auto-choice`、`auto-log` 加 `artemisBacklog`，层号只从游戏自己的脚本读 | 游戏自己画 |
+| 对话框不在 | 正文层被隐藏或删除满 300 毫秒，阅读层收起；层回来或下一句到了就恢复 | 不收起 |
+
+脚本从不给正文层起名的游戏用引擎启动时自己造的层（编号是一串随机数字）。钩子跟着 `[chgmsg id=…]` 找到引擎对象里存当前层号的那个字符串，之后没有名字的层也有编号，藏层和恢复走同一条路（`native/megulithook/ArtemisTags.h` 的 `Current`）；找不到就按没有层号处理。
+
+正文层的宽度引擎不报，按左右边距相等推算；起点在画面右半边时不给位置。同一页里留着前面几句时，后一句的起点不知道，用默认框。`[rp]` 清页后，被探测的文字从头累计。探测占用的行不会挤掉名字和回想的行。
+
+测试：`validation/artemis-uncalibrated.test.cjs`，钩子自测 `native/megulithook/selftest/run-artemisbody.cmd`（x86、x64）。
+
 ### 给一部游戏找层号
 
 把这部游戏的差分临时设成 `draw.layerRoles: ["**=probe"]`。`probe` 只上报不留空白，每个排了文字且位置已知的层在追踪日志里出现一行 `artemis layer <层号> at <x>,<y> size <字高>: <文字>`。对着画面认出名字层和选项层，写进差分。
@@ -79,7 +98,7 @@ Artemis 的 ADV 层是脚本（Lua，或 IET 标签脚本）。所有文字都�
 
 ## 没做的
 
-- x64 的名字、选项与回想仍缺可运行的样本。
+- x64 的名字、选项与回想未实机。
 - 标准 Lua 框架名字、选项和回想的实机验证。
 - `Artemis1`、GDI 版：没有本机样本。
 - 名字层居中排版（层设了宽度和居中对齐）时，阅读层的名字从层的左上角起画，没有读对齐属性。

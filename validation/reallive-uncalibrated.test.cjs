@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 2026-12-23 没有种子、没人校准过的 RealLive 游戏：以前正文、名字一直是游戏原文（文字流只读、字形缓存在引擎里，通用隐藏探测藏不住），
+   位置要靠人量出 textBox / nameBox。引擎文件的未校准层让唯一的画字例程不画正文和名字，每个字的屏幕位置从引擎自己的消息窗对象读
+   （native/megulithook/RealliveBodySig.h 按结构认出两个版本的字段），阅读层从第一个字起画在那里。
+   这里走真实的 HookNative → OverlayPlacement，断言阅读层收到的内容；记录行的格式由 native/megulithook/selftest/reallivedraw.cpp 断言。 */
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
+const Profiles=require('../core/profiles/index.cjs'),ED=require('../core/engine-draw.cjs'),B=require('../core/engine-body.cjs');
+const S=require('../tools/engine-sigs/reallive-body.cjs');
+const {live,throughBridge}=require('./helpers/engine-body-live.cjs');
+const P='ToMe_DRAWRUN engine=reallive ';
+const UNSEEDED=Profiles.profileFor({engine:'reallive',exe:'RealLive.exe'});
+const feed=(g,...lines)=>{for(const l of lines)B.receive(g.hook,P+l);};
+const row=(n,x,y)=>Array.from({length:n},(_,i)=>`${x+i*25},${y},25`).join(';');
+const at='canvas=800,600 size=24 color=ffffe010 pen=';
+const client=[800,600];
+
+test('没有种子的 RealLive 游戏：第一句之前就要求引擎不画正文和名字并上报位置',t=>{
+ assert.match(UNSEEDED.layers,/engine-uncalibrated/);
+ const g=live(t,UNSEEDED,{client});g.hook.preferences={hookHideNames:true};
+ assert.equal(g.hook.enabled===true,false,'文字流只读，还没有可写回的流');
+ assert.equal(g.hook.sourceHideWanted(),3);
+ assert.match(ED.krkrControlText(ED.settings(UNSEEDED)),/^#cfg [^\r\n]*srcHide=3 body=1\r\n/);
+ assert.equal(g.hook.bridgeProfile().bodyStream,'RealLive|avg3216d:1|avg3217d:1');
+ g.hook.hidingWanted=false;assert.equal(g.hook.sourceHideWanted(),0,'隐藏关着就由游戏画');
+});
+
+test('校准过的 智代アフター ～It\'s a Wonderful Life～（智代After）和 鬼畜眼鏡（鬼畜眼镜）与原来一字不差',()=>{
+ for(const exeSha256 of ['0075c027058b0c2f68d486e730fb5fe7948f979452518cc13d28b2b860364f9a',JSON.parse(fs.readFileSync(require.resolve('./fixtures/engine-sigs/reallive-draw.json'),'utf8')).games['kichiku-megane'].sha256]){
+  const p=Profiles.profileFor({engine:'reallive',exe:'RealLive.exe',exeSha256});
+  assert.doesNotMatch(p.layers,/engine-uncalibrated/);
+  assert.equal(Profiles.get(p,'draw.engineBody',null),false);
+  assert.doesNotMatch(ED.krkrControlText(ED.settings(p)),/ body=/);
+  assert.equal(B.asked(p),false);
+ }
+});
+
+test('正在打字的一句跟着长出来，停下后才成为一句；读音跟着自己的字，点得到每个字',t=>{
+ const g=live(t,UNSEEDED,{client});
+ feed(g,`typing=1 at=0 ${at}${row(2,64,513)} text=漢字`);
+ assert.deepEqual(g.page().lines.map(l=>l.text),['漢字']);
+ assert.equal(g.events.some(m=>m.type==='hookCharRects'&&!m.typing),false,'打到一半的字不当成一句');
+ feed(g,`typing=1 at=2 ${at}${row(1,114,513)} text=を`);
+ assert.deepEqual(g.page().lines.map(l=>l.text),['漢字を']);
+ feed(g,'ruby=1 at=0 n=2 text=かんじ',`body=1 at=0 ${at}${row(3,64,513)};64,542,25 text=漢字を読`);
+ const [line]=g.page().lines;
+ assert.equal(line.text,'漢字を読');
+ assert.deepEqual(line.rects.map(r=>r.slice(0,2)),[[64,513],[89,513],[114,513],[64,542]]);
+ assert.deepEqual(g.hook.sourceRuby.get('漢字を読'),[['漢字','かんじ',0]]);
+ assert.equal(g.page().lines.length,1,'打字和整句是同一行');
+});
+
+test('同一页点一下再出一句：上一句留在原位；翻页后上一页一个字不留',t=>{
+ const g=live(t,UNSEEDED,{client});
+ feed(g,`body=1 at=0 ${at}${row(3,64,484)} text=朝だ。`,`typing=2 at=0 ${at}${row(2,64,513)} text=空が`,`body=2 at=0 ${at}${row(3,64,513)} text=空が。`);
+ assert.deepEqual(g.page().lines.map(l=>l.text),['朝だ。','空が。']);
+ feed(g,'cleared=2');assert.deepEqual(g.page().lines,[]);
+ feed(g,`typing=3 at=0 ${at}${row(1,64,484)} text=夜`);
+ assert.deepEqual(g.page().lines.map(l=>l.text),['夜']);
+});
+
+test('中间丢了一条打字记录：不拼出错位的字',t=>{
+ const g=live(t,UNSEEDED,{client});
+ feed(g,`typing=1 at=0 ${at}${row(1,64,484)} text=朝`,`typing=1 at=2 ${at}${row(1,114,484)} text=。`);
+ assert.deepEqual(g.page().lines.map(l=>l.text),['朝']);
+});
+
+test('桥转发的记录走到阅读层，没校准的游戏不走量好的那条路',async t=>{
+ assert.deepEqual(await throughBridge(t,UNSEEDED,[P+`body=1 at=0 ${at}${row(2,64,484)} text=夜。`]),['夜。']);
+});
+
+test('签名：两个版本都认出消息窗的字段；差一个字节就不认，不藏不画',()=>{
+ const fx=JSON.parse(fs.readFileSync(S.JSON_FILE,'utf8'));
+ assert.deepEqual(Object.keys(fx.games),['wonderful-life','kichiku-megane']);
+ for(const [name,g] of Object.entries(fx.games)){
+  const segs=()=>g.segments.map(s=>({va:parseInt(s.va,16),code:Buffer.from(s.hex,'hex')})),r=S.find(segs());
+  assert.deepEqual(S.describe(r),g.expect,name);
+  for(const va of [r.composeAt,r.visibleAt]){const off=segs(),s=off.find(s=>va>=s.va&&va<s.va+s.code.length);s.code[va-s.va]^=1;assert.equal(S.find(off).ok,false,name);}
+ }
+ assert.equal(fs.readFileSync(S.HEADER,'utf8').replace(/\r\n/g,'\n'),S.header(fx).replace(/\r\n/g,'\n'));
+});
+
+test('AVG32（RealLive 之前的引擎）：从代码认出消息窗、打字和重画；差一个字节、换过代码页的版本都不认，不藏不画',()=>{
+ const A=require('../tools/engine-sigs/avg32-body.cjs'),fx=JSON.parse(fs.readFileSync(A.JSON_FILE,'utf8'));
+ assert.ok(Object.keys(fx.games).length);
+ for(const [name,g] of Object.entries(fx.games)){
+  assert.deepEqual(A.describe(A.find(A.image(g))),g.expect,name);
+  for(const k of ['emit','put','draw','redraw']){const m=A.image(g);m.mem[g.expect.fields[k]-m.va]^=0x55;assert.equal(A.find(m).ok,false,name+' '+k);}
+  const gbk=A.image(g),at=gbk.mem.indexOf(0xfc,g.expect.fields.put-gbk.va);gbk.mem[at]=0xfe;assert.equal(A.find(gbk).ok,false,name+' 的汉化版');
+ }
+ assert.equal(fs.readFileSync(A.HEADER,'utf8').replace(/\r\n/g,'\n'),A.header(fx).replace(/\r\n/g,'\n'));
+});

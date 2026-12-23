@@ -14,7 +14,8 @@ const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const fx=JSON.parse(read('validation/fixtures/engine-sigs/reallive-draw.json'));
 const segsOf=g=>g.segments.map(s=>({va:parseInt(s.va,16),code:Buffer.from(s.hex,'hex')}));
-const reallive=extra=>{const p=Profiles.profileFor({engine:'reallive',exe:'RealLive.exe'});return extra?Profiles.apply(p,extra,'test'):p;};
+/* 有自己种子的游戏；没人校准过的走未校准层（validation/reallive-uncalibrated.test.cjs） */
+const reallive=extra=>{const p=require('./helpers/kirikiri-seeded.cjs').seededFor('reallive',{exe:'RealLive.exe'});return extra?Profiles.apply(p,extra,'test'):p;};
 
 test('RealLive fast-forward keeps the final hidden page, indent and glyph boxes across chunks',()=>{
  const tp=require('../core/text-paths.cjs');
@@ -81,7 +82,7 @@ test('引擎层默认不开：RealLive 的键都是默认值，所有引擎的 d
   assert.equal(Profiles.get(p,'draw.sourceHide',null),0);assert.equal(Profiles.get(p,'draw.sourceHideProbe',null),false);
   assert.deepEqual(ED.settings(p),{clear:false,choiceFrames:[],roles:false});
  }
- assert.doesNotMatch(read('core/profiles/engines/reallive.cjs'),/sourceHide(?:Probe)?:/);
+ assert.deepEqual(Profiles.loadEngine('reallive').settings,{source:{scriptSemantics:true}});
 });
 
 /* a HookNative whose control file goes to a folder of this test */

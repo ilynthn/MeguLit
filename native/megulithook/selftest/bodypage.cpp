@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// draw.engineBody, the rules without a game (BodyPage.h, PaintedText.h, DxTextLane.h): what the reader is told of a message window that
+// is painted again every frame, and which of a DxLib game's texts is the dialogue. Exit code = failures.
+#include "stub/BodyObserver.h"
+#include "../BodyPage.h"
+#include "../PaintedText.h"
+#include "../DxTextLane.h"
+static std::vector<std::string> Said;
+static void Speak(const char *s) { Said.push_back(s); }
+static std::vector<std::string> Letters(const char *s) { std::vector<std::string> out; for (; *s; s += 3) out.push_back(std::string(s, 3)); return out; } // kana and kanji only
+static BodyPage::Frame Line(const char *s, long x = 40, long y = 300) {
+  BodyPage::Frame f; f.width = 640; f.height = 480;
+  for (const std::string &c : Letters(s)) { f.glyphs.push_back({{x, y, 24, c}, 24, 0xffffff}); x += 24; }
+  return f;
+}
+static void Reset() { Logs.clear(); Said.clear(); }
+
+static void Pages() {
+  BodyPage::Page p("test", Speak); p.setHide(true);
+  p.show(Line("あ"), 1000); p.show(Line("あい"), 1030); p.show(Line("あいう"), 1060);
+  Check(Logged("typing=1 at=0", "text=あ") && Logged("typing=1 at=2", "text=う"), "typed characters go to the reader as they come");
+  Check(Said.empty() && !Logged("body="), "a line that is still typed is not handed on as text");
+  p.tick(1100); Check(Said.empty(), "it is not whole while it may go on"); p.tick(1700);
+  Check(Said.size() == 1 && Said[0] == "あいう" && Logged("body=1 at=0", "text=あいう"), "at rest it is one message, once");
+  Reset(); p.show(Line("あいうえ"), 2000); p.tick(2700);
+  Check(Said.size() == 1 && Said[0] == "え" && Logged("body=2 at=0", "text=え") && !Logged("cleared="), "text added after a click wait is the next message of the same page");
+  Reset(); BodyPage::Frame moved = Line("あいうえ", 46, 297); p.show(moved, 3000); p.tick(3700);
+  Check(Said.empty() && Logs.empty(), "a window that trembles says nothing");
+  Reset(); p.show(Line("か"), 4000);
+  Check(Logged("cleared=2") && Logged("typing=3 at=0", "text=か"), "other text in its place is a new page");
+  p.tick(4700); Reset(); p.gone(); Check(Logged("cleared=3"), "the window went away: the reader's line goes too");
+  p.show(Line("か"), 6000); p.tick(6700); Check(Said.empty() && Logged("body=4", "text=か"), "the same page back is drawn again and not read twice");
+  Reset(); p.setHide(false); Check(Logged("cleared=4"), "hide off: the game draws, the reader stops");
+  Reset(); p.show(Line("かき"), 7000); p.tick(7700); Check(Logs.empty() && Said.size() == 1, "shown by the game the text is still read, without places");
+  Reset(); p.setHide(true); Check(Logged("text=か") && Logged("text=き"), "hide on in the middle of a page: all of the page is told");
+  Reset(); p.leave(); p.show(Line("さ"), 8000); BodyPage::Frame two = Line("さ"); two.glyphs.push_back({{40, 332, 24, "し"}, 24, 0xffffff}); two.glyphs.push_back({{64, 332, 30, "す"}, 30, 0xff0000});
+  p.show(two, 8030); p.tick(8700); Check(Said.size() == 1 && Said[0] == "さ\nしす", "rows are parted by a line break");
+  Check(Logged("body=", "size=24") && Logged("at=2", "size=30 color=ffff0000"), "a record has one size and one colour");
+}
+
+static void Painted() {
+  std::vector<PaintedText::Letter> all; long x = 40;
+  for (int pass = 0; pass < 2; pass++) { x = 40 + (pass ? 0 : 2); for (const std::string &c : Letters("春風")) { PaintedText::Add(all, {x, pass ? 300 : 302, 24, c}, 24, pass ? 0xffffff : 0); x += 24; } }
+  x = 40; for (const std::string &c : Letters("はるかぜ")) { PaintedText::Add(all, {x, 286, 12, c}, 12, 0xffffff); x += 12; }
+  const BodyPage::Frame f = PaintedText::Frame(all, 640, 480);
+  Check(f.glyphs.size() == 2 && f.glyphs[0].at.x == 40 && f.glyphs[0].rgb == 0xffffff, "a shadow is not a second character");
+  Check(f.readings.size() == 1 && f.readings[0].at == 0 && f.readings[0].n == 2 && f.readings[0].text == "はるかぜ", "small characters over a row are its reading");
+}
+
+static DxTextLane::Piece Piece(const char *s, long x, long y, unsigned font = 1) {
+  DxTextLane::Piece p{font, x, y, 24, 0xffffff, 640, 480, false, {}};
+  for (const std::string &c : Letters(s)) { p.cells.push_back({x, y, 24, c}); x += 24; }
+  return p;
+}
+static void Lanes() {
+  BodyPage::Page page("test", Speak); DxTextLane::Lane lane(page); unsigned long t = 1000; bool hid = false, menu = false;
+  const char *grow[] = {"こ", "こん", "こんに", "こんにち", "こんにちは"};
+  for (int i = 0; i < 20; i++, t += 33) { menu |= lane.draw(Piece("はじめる", 200, 200), true, t); menu |= lane.draw(Piece("おわる", 200, 240), true, t); lane.settle(true, t); }
+  Check(!menu && !lane.known, "a title menu is not dialogue");
+  bool all = true;
+  for (const char *s : grow) { all &= lane.draw(Piece(s, 40, 360), true, t); menu |= lane.draw(Piece("はじめる", 200, 200), true, t); lane.settle(true, t); t += 33; }
+  Check(all, "the first message is held from its first character"); Check(lane.known && !menu, "the row that is typed is the dialogue; the rest stays the game's");
+  for (int i = 0; i < 30; i++, t += 33) { hid = lane.draw(Piece("こんにちは", 40, 360), true, t); lane.settle(true, t); }
+  Check(hid && Said.size() == 1 && Said[0] == "こんにちは", "typed to the end it is one message");
+  Reset(); all = true;
+  for (int i = 0; i < 5; i++, t += 33) { lane.draw(Piece("はいいいえどちらもちがう", 40, 360), true, t); lane.settle(true, t); }
+  for (int i = 0; i < 30; i++, t += 33) { all &= !lane.draw(Piece("はいいいえどちらもちがう", 40, 360), true, t); lane.settle(true, t); }
+  Check(all && Said.empty(), "text that stands there all at once stays the game's");
+  for (int i = 0; i < 10; i++, t += 33) lane.settle(true, t);
+  Reset(); all = true; for (const char *s : grow) { all &= lane.draw(Piece(s, 40, 360), true, t); lane.settle(true, t); t += 33; }
+  Check(all, "the next typed message is the dialogue again");
+  BodyPage::Page other("test", Speak); DxTextLane::Lane still(other); int held = 0;
+  for (int i = 0; i < 60; i++, t += 33) { held += still.draw(Piece("も", 100, 100), true, t); still.settle(true, t); }
+  Check(held > 0 && held <= 8 && !still.known, "a single character that does not grow is given back at once and for good");
+}
+int main() { Pages(); Reset(); Painted(); Reset(); Lanes(); return Result(); }

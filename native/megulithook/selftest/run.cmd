@@ -49,8 +49,16 @@ rem engine-draw YU-RIS signature (YurisDrawSig.h) on bytes of the four known bui
 cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 yurisdraw.cpp /Fe:"%TEMP%\megulit-gdihide32\yurisdraw.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
 "%TEMP%\megulit-gdihide32\yurisdraw.exe"
  if errorlevel 1 exit /b 1
+rem YU-RIS message positions (YurisBody.h): the layer's X / Y fields on bytes of four builds, the table line, the records
+cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 yurisbody.cpp /Fe:"%TEMP%\megulit-gdihide32\yurisbody.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
+"%TEMP%\megulit-gdihide32\yurisbody.exe"
+ if errorlevel 1 exit /b 1
+rem YU-RIS, the hidden message drawn again (YurisRedraw.h): two builds' bytes, and a stand-in for the engine's blitter
+cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 yurisredraw.cpp user32.lib /Fe:"%TEMP%\megulit-gdihide32\yurisredraw.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
+"%TEMP%\megulit-gdihide32\yurisredraw.exe"
+ if errorlevel 1 exit /b 1
 rem YU-RIS message write-back (YurisMessageSig.h, YurisMessage.h): the signature on bytes of five builds, and the write-back run on each build's real WORD handler
-cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 yurismessage.cpp /Fe:"%TEMP%\megulit-gdihide32\yurismessage.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
+cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 yurismessage.cpp user32.lib /Fe:"%TEMP%\megulit-gdihide32\yurismessage.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
 "%TEMP%\megulit-gdihide32\yurismessage.exe"
  if errorlevel 1 exit /b 1
 rem engine-draw GDI draw sites (DrawSitesSig.h) on bytes around every known site of the owner's exes
@@ -83,6 +91,10 @@ cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo
 rem engine-draw CatSystem2 signature (CS2DrawSig.h) on bytes of the known build (ISLAND)
 cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 cs2draw.cpp /Fe:"%TEMP%\megulit-gdihide32\cs2draw.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
 "%TEMP%\megulit-gdihide32\cs2draw.exe"
+rem CatSystem2 text plane (CS2PlaneSig.h, CS2Plane.h): the signature on bytes of four programs, and hiding, reading and giving back a line
+cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 cs2plane.cpp user32.lib /Fe:"%TEMP%\megulit-gdihide32\cs2plane.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
+"%TEMP%\megulit-gdihide32\cs2plane.exe"
+ if errorlevel 1 exit /b 1
 rem engine-draw BGI signature (BgiDrawSig.h) on bytes of the known builds
 cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 bgidraw.cpp /Fe:"%TEMP%\megulit-gdihide32\bgidraw.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
 "%TEMP%\megulit-gdihide32\bgidraw.exe"
@@ -105,6 +117,7 @@ rem Majiro complete-string observer: signatures and real MinHook gate, x86 and x
 call "%~dp0run-majiro.cmd" || exit /b 1
 rem NScripter text routine: signature on two builds' fixture windows, text piece grammar, control file
 call "%~dp0run-nscripter.cmd" || exit /b 1
+call "%~dp0run-n2text.cmd" || exit /b 1
 rem AdvHD version-pinned diagnostic input, custom EAX + eleven-word ABI and x64 no-op.
 call "%~dp0run-advhd.cmd" || exit /b 1
 rem CMVS paired full-input diagnostics, real ECX/two-word callee-cleaned ABI.
@@ -126,3 +139,5 @@ call "%~dp0run-siglus-permission.cmd" || exit /b 1
 rem MAGES strict control, persistent permission epochs, TLS return ownership and actual cdecl gates.
 call "%~dp0run-mages-permission.cmd" || exit /b 1
 call "%~dp0run-danganronpa-draw.cmd" || exit /b 1
+rem Wolf RPG Editor, DxLib and LiveMaker observers with a text stream of their own (draw.engineBody)
+call "%~dp0run-ownstream.cmd" || exit /b 1

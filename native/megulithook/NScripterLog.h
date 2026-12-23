@@ -12,6 +12,13 @@ namespace NScripterLog
     uint32_t x, y, cols, lines, fontW;
     uint32_t noStart, noEnd, noWrapRules;
   };
+  constexpr size_t SehSize = 21; // the exception frame a routine of this compiler starts with
+  inline bool Seh(const uint8_t *b)
+  {
+    static const int p[SehSize] = {0x6a, 0xff, 0x68, -1, -1, -1, -1, 0x64, 0xa1, 0, 0, 0, 0, 0x50, 0x64, 0x89, 0x25, 0, 0, 0, 0};
+    for (size_t k = 0; k < SehSize; k++) if (p[k] >= 0 && b[k] != p[k]) return false;
+    return true;
+  }
   // The pinned interpreter uses a single entry for multiple sprite types.
   // Require the logsp caller, its two indexed stores, the same horizontal
   // grid as the dialogue pen, and both sprite lifetime commands.
@@ -27,7 +34,7 @@ namespace NScripterLog
     const auto *rules = Read(windows, n, base + 0x3025a, 73);
     const auto *clear = Read(windows, n, base + 0x407ba, 11);
     const auto *visible = Read(windows, n, base + 0x40a7b, 11);
-    if (!draw || !Seh(draw, SehSize, 0) || !call || !grid || !clear || !visible) return {};
+    if (!draw || !Seh(draw) || !call || !grid || !clear || !visible) return {};
     if (memcmp(call, "\x89\x04\xb5", 3) || U32(call + 3) != base + 0x197678 ||
         memcmp(call + 29, "\x89\x04\xb5", 3) || U32(call + 32) != base + 0x870f8 ||
         memcmp(call + 43, "\x56\x89\x0f\x50\x88\x57\x04\xe8", 8) ||

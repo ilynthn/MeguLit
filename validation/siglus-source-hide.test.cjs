@@ -27,7 +27,7 @@ function hookIn(t,profile,{names=false}={}){
 }
 
 test('内核默认不要求源头隐藏：键是 0，设置和控制文件与原来逐字节相同',()=>{
- for(const profile of [Profiles.profileFor({}),other(),Profiles.profileFor({engine:'yuris',exe:'Neutral.exe'}),siglus({draw:{sourceHide:0}})]){
+ for(const profile of [Profiles.profileFor({}),other(),require('./helpers/kirikiri-seeded.cjs').seededFor('yuris',{exe:'Neutral.exe'}),siglus({draw:{sourceHide:0}})]){
   assert.equal(Profiles.get(profile,'draw.sourceHide',null),0);
   assert.deepEqual(ED.settings(profile),{clear:false,choiceFrames:[],roles:false});
   const t=recorder(),draw=new ED.EngineDraw({profile,transport:t});

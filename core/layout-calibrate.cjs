@@ -259,4 +259,29 @@ function drift(layout, result, n) { return Math.abs(result.em + result.spacing -
 /* a line that agrees, but is too short to tell: its step would put the end of a full row off its place */
 function unsettled(layout, result, tolerance) { return drift(layout, result, Math.floor(layout.width[0] / (layout.em + layout.spacing))) > (tolerance || 2); }
 
-module.exports = {calibrate, fitLine, observe, place, scaled, agrees, unsettled, estimateAdvances, MIN_CHARS, MIN_HIT};
+/* Is the game's own text in the cells of a line that was hidden? rows: what the bridge read then (null: no text found). Counts the
+   characters whose cell holds ink of a row of text; two are the game's (one may be a wait mark that moved into a cell). A line of one
+   character needs one. cells null (a line that could not be laid out): a row of text that starts where the layout starts its rows. */
+function stillShown(layout, text, cells, rows, vertical) {
+  const list = (rows || []).filter(r => r && Array.isArray(r.ink) && typeof r.cols === 'string'), across = r => vertical ? [r.ink[0], r.ink[0] + r.ink[2]] : [r.ink[1], r.ink[1] + r.ink[3]];
+  if (!cells) {
+    const em = layout.em, pitch = layout.linePitch > 0 ? layout.linePitch : em * 1.5;
+    return list.some(r => {
+      const [a, b] = across(r), row = ((a + b) / 2 - layout.origin[1]) * (vertical ? -1 : 1) / pitch, from = vertical ? r.ink[1] : r.ink[0];
+      return row > -.4 && row < 8 && Math.abs(row - Math.round(row)) * pitch < em * .5 && from > layout.origin[0] - em && from < layout.origin[0] + em * 2;
+    });
+  }
+  const chars = [...text]; let seen = 0, drawn = 0;
+  chars.forEach((ch, i) => {
+    if (BLANK.test(ch) || !cells[i]) return; drawn++;
+    const c = cells[i], mid = vertical ? c.x + c.w / 2 : c.y + c.h / 2, size = vertical ? c.w : c.h, from = vertical ? c.y : c.x, len = vertical ? c.h : c.w;
+    for (const r of list) {
+      const [a, b] = across(r); if (mid < a - size * .1 || mid > b + size * .1) continue;
+      let n = 0; for (let q = Math.round(from + len * .1); q < from + len * .9; q++) if (r.cols[q - r.from] === '1') n++;
+      if (n >= Math.max(2, len * .1)) { seen++; break; }
+    }
+  });
+  return seen >= Math.min(2, drawn);
+}
+
+module.exports = {calibrate, stillShown, fitLine, observe, place, scaled, agrees, unsettled, estimateAdvances, MIN_CHARS, MIN_HIT};
