@@ -783,7 +783,9 @@
      the game's own (not drawn again), and the same client and button bounds apply as for a hidden page. */
   function neighbours(cur, map) {
     if (!page.retainedBitmap && !(page.engineRows && profileOn('page.engineRowsFit'))) return [];
-    return page.lines.filter(l => l !== cur).flatMap(l => l.rects).map(map).filter(Boolean).sort((a, b) => a[1] - b[1]);
+    /* the options drawn in place stand right under the question (NScripter select): a translation over them hides them and takes their clicks */
+    const options = page.engineRows ? extras.items.filter(i => i.kind === 'o').flatMap(i => i.rects).map(mapper(extras.client)) : [];
+    return page.lines.filter(l => l !== cur).flatMap(l => l.rects).map(map).concat(options).filter(Boolean).sort((a, b) => a[1] - b[1]);
   }
   function underGameLine(win, sentence) {
     const text = readerLine(), row = win?.querySelector('.megulit-cn-row'); if (!text || !row || !page) return;

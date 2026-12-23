@@ -45,6 +45,10 @@ test('关了隐藏，或者有种子的うみねこのなく頃に（海猫鸣�
  const seeded=Profiles.profileFor({exeSha256:'7bd024621f91d3d30c8c7598472d25e00bf0e1d3d6a54eca9d88eef7cfba1034'});
  assert.equal(B.asked(seeded),false);
 });
+test('原位画的选项把点击交给游戏自己的选项；有种子的不变',()=>{
+ assert.equal(UNSEEDED.input.choicesToGame,true);
+ assert.equal(Profiles.profileFor({exeSha256:'7bd024621f91d3d30c8c7598472d25e00bf0e1d3d6a54eca9d88eef7cfba1034'}).input.choicesToGame,false);
+});
 test('认出这个版本的画字位置之后才免校准；没认出的照旧先校准',()=>{
  assert.notEqual(UNSEEDED.hide.preflight,false);
  const ready=Profiles.profileFor({engine:'nscripter',exe:'nscr.exe',layoutReady:'nscripter'});

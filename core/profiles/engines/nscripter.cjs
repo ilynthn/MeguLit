@@ -19,7 +19,8 @@ module.exports = {engine:'nscripter',bodyEnabled,pendingBody,logLayout,
     (native/megulithook/NScripterTextSig.h; a build where it is not found gets no hook), so such a game reads the dialogue and the
     standard select menu from it. Without this the generic stream picker took the code page conversions and showed the font name
     as the line. */
- uncalibrated:{draw:{nscripterBody:true,nscripterChoice:true,engineBody:true,placedRubyFit:true},hide:{awayWithoutLine:true},
+ uncalibrated:{input:{choicesToGame:true},/* the options are drawn in place, the game's own (blank) ones take the click */
+  draw:{nscripterBody:true,nscripterChoice:true,engineBody:true,placedRubyFit:true},hide:{awayWithoutLine:true},
   page:{engineRows:true,reportClear:true,rowContinues:true,engineRowsFit:true,pageVerdict:true},source:{labelRecheck:true,joinWraps:true}},
  /* only once the engine side found where this build draws (core/profiles/index.cjs) */
  uncalibratedReady:{hide:{preflight:false,drawsHidden:true,glyphTrial:false}},
