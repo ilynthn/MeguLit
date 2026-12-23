@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 name: Cloud game matrix
-run-name: "Cloud matrix: ${{ inputs.ref || github.ref_name }} (${{ inputs.samples || 'trial' }}) ${{ inputs.tag }}"
+run-name: "Cloud matrix: ${{ inputs.ref }} (${{ inputs.samples }}) ${{ inputs.tag }}"
 on:
   workflow_dispatch:
     inputs:
@@ -10,9 +10,6 @@ on:
       own_text: { description: "Also turn on MeguLit's own text output (off for players)", type: boolean, default: false }
       fonts: { description: "Also add MS Mincho, Meiryo and the other Japanese fonts (nine minutes a machine)", type: boolean, default: false }
       tag: { description: "Filled in by the local tool to find its own run", required: false, default: "" }
-  push:
-    branches: [t3/cloud-windows-matrix]
-    paths: ['.github/workflows/cloud-matrix.yml', 'tools/cloud-matrix/**']
 permissions:
   contents: read
 # Results and the sample list are private: logs carry sample numbers only, results leave encrypted.
@@ -27,14 +24,14 @@ jobs:
         with: { fetch-depth: 0, filter: "tree:0", sparse-checkout: tools/cloud-matrix, persist-credentials: false }
       - id: ref
         name: Commit to test, only from a branch of this repository
-        env: { REF: "${{ inputs.ref || github.ref_name }}" }
+        env: { REF: "${{ inputs.ref }}" }
         run: |
           if sha=$(git rev-parse --verify --quiet --end-of-options "refs/remotes/origin/$REF^{commit}"); then :
           elif [[ "$REF" =~ ^[0-9a-f]{7,40}$ ]] && sha=$(git rev-parse --verify --quiet "$REF^{commit}") && [ -n "$(git branch -r --contains "$sha")" ]; then :
           else echo "::error::not a branch of this repository, or a commit on one"; exit 1; fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - id: samples
-        env: { WANTED: "${{ inputs.samples || 'S01,S03,S51,S52' }}", CLOUD_MATRIX_SAMPLES: "${{ secrets.CLOUD_MATRIX_SAMPLES }}" }
+        env: { WANTED: "${{ inputs.samples }}", CLOUD_MATRIX_SAMPLES: "${{ secrets.CLOUD_MATRIX_SAMPLES }}" }
         run: echo "list=$(node tools/cloud-matrix/samples.cjs plan "$WANTED")" >> "$GITHUB_OUTPUT"
   build:
     name: Build MeguLit
@@ -88,7 +85,7 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      max-parallel: ${{ fromJSON(inputs.parallel || '12') }}
+      max-parallel: ${{ fromJSON(inputs.parallel) }}
       matrix: { sample: "${{ fromJSON(needs.plan.outputs.samples) }}" }
     steps:
       - uses: actions/checkout@v4
