@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // N2Text.h on a text block made here, laid out with the offsets the signature reads from the fixture windows (装甲悪鬼村正 1.0):
 // the draw's blit routine always comes back, a place read while the engine moves the sprite is not reported, the engine is asked
-// to compose the block again on its own thread only, a sentence runs on over the script's line break, text the engine does not
-// log is never hidden, and a block the script has stopped says so. x86 only, like the hooks.
+// to compose the block again on its own thread only, a sentence runs on over the script's line break, only text that waits for a
+// click is dialogue, a block the script has stopped or the player has erased says so (one of a game in the background does not), a
+// screen full of captions does not push the dialogue out, and MeguLit gone gives the game its text back. x86 only, like the hooks.
 #include <windows.h>
 #include <cstdarg>
 #include <cstdio>
@@ -10,11 +11,13 @@
 #include <string>
 #include <vector>
 #include "MinHook.h"
+#pragma comment(lib, "user32.lib")
 extern "C" { MH_STATUS WINAPI MH_CreateHook(LPVOID, LPVOID, LPVOID *) { return MH_OK; } MH_STATUS WINAPI MH_EnableHook(LPVOID) { return MH_OK; } }
 static std::vector<std::string> Lines;
 namespace Msg { static void Log(const char *f, ...) { char b[1024]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); Lines.push_back(b + strlen("ToMe_DRAWRUN engine=n2system ")); } }
 namespace Util { static bool CheckFile(const wchar_t *) { return false; } }
 static uintptr_t processStartAddress = 0;
+static bool host_connected = true;
 #include "../N2Text.h"
 #include "n2text-snippets.h"
 using namespace N2Text;
@@ -40,7 +43,7 @@ struct Fake {
   template <class T> static void W(uintptr_t at, T v) { *(T *)at = v; }
   Fake() : object(0x1400), layout(0x73000), sprite(0x100), xform(0x100), image(0x40) {
     W(P(object) + S.objLayout, P(layout)); W(P(object) + S.objSprite, P(sprite)); W(P(sprite) + S.xform, P(xform)); W(P(layout) + S.image, P(image));
-    W<long>(P(image) + S.imageW, 504); W<long>(P(image) + S.imageH, 127); W<unsigned char>(P(sprite) + S.alpha, 255); W<long>(P(layout) + S.vertical, 1);
+    W<long>(P(image) + S.imageW, 504); W<long>(P(image) + S.imageH, 127); W<unsigned char>(P(sprite) + S.alpha, 255); W<long>(P(object) + S.objShown, 1); W<long>(P(object) + S.objWindow, 1); W<long>(P(layout) + S.vertical, 1);
     for (unsigned k = 0; k < S.capacity; k++) W<long>(P(layout) + S.rubyStart + 4 * k, -1);
     Corners(575, 55);
   }
@@ -51,8 +54,13 @@ struct Fake {
     W<long>(g + S.spriteX, x); W<long>(g + S.spriteY, y); W<DWORD>(r, code); W<long>(r + 20, 20); W<long>(r + 28, 20); W<uintptr_t>(r + S.recSprite, code ? g : 0);
   }
   void Wait(int k, long v) { W<long>(P(layout) + S.wait + 4 * k, v); }
+  void Free() { uintptr_t slot = P(layout); OnDestroy((uintptr_t)&slot); }
+  void Erase(bool on) { W<long>(S.erased, on); }
   void At(long k) { W<long>(P(layout) + S.cur, k); }
 };
+static long Erased;
+static HWND Mine; static bool Away;
+static HWND WINAPI InFront() { return Away ? GetDesktopWindow() : Mine; }
 static Fake *Now;
 static uintptr_t SlotSeen; static bool Throw, Move;
 static int __cdecl EngineBlit(void *, void *, void *, void *) { return 1; }
@@ -71,6 +79,7 @@ static __declspec(naked) void EngineDirty() { __asm { jmp NoteDirty } }
 int main() {
   S = Offsets(); if (!S.ok) { printf("FAIL offsets: %s\n", S.why); return 1; }
   InitializeCriticalSection(&Lock); BlitSlot = S.objBlit; OrigBlock = (void *)EngineBlock; S.dirty = (std::uint32_t)(uintptr_t)EngineDirty; Installed = On = 1;
+  S.erased = (std::uint32_t)(uintptr_t)&Erased; Mine = CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr); Front = InFront;
   const uintptr_t own = (uintptr_t)EngineBlit;
   Fake f; Now = &f; Fake::W(Fake::P(f.object) + S.objBlit, own);
   f.Char(0, 0x82a0, 0, 10); f.Char(1, 0x82a2, 20, 10); f.Wait(2, 1);
@@ -105,10 +114,40 @@ int main() {
     g.At(0); OnReveal(Fake::P(g.object)); const std::string a = Last("par ");
     Check(a.find(" n=4 ") != std::string::npos && a.find("raw=0081400092860082c5008142") != std::string::npos, "a sentence goes on over the line break and ends with its full stop");
     const size_t n = Count("par "); g.At(3); OnReveal(Fake::P(g.object)); Check(Count("par ") == n, "its second line is not a paragraph of its own");
-    g.At(6); OnReveal(Fake::P(g.object)); Check(Last("par ").find(" n=1 ") != std::string::npos, "the next paragraph starts at the indent"); }
+    g.At(6); OnReveal(Fake::P(g.object)); Check(Last("par ").find(" n=1 ") != std::string::npos, "the next paragraph starts at the indent"); g.Free(); }
   // the options of a choice: text the engine does not log
   { Fake c; c.Char(0, 0x82a0, 0, 0); Fake::W(Fake::P(c.object) + S.objBlit, own); Hide = 1; OnReveal(Fake::P(c.object)); Draw(c);
-    Check(Last("xf ").find(" log=0 ") != std::string::npos && Last("par ").find("hid=0") != std::string::npos && SlotSeen == own, "an option is reported and stays the game's own"); }
+    Check(Last("xf ").find(" log=0 talk=0 ") != std::string::npos && Last("par ").find("hid=0") != std::string::npos && SlotSeen == own, "an option is reported and stays the game's own"); c.Free(); }
+  // 2026-12-23 (its script says @text NoLog for some sixty paragraphs): body text the backlog does not keep still waits for the click
+  { Fake c; c.Char(0, 0x82a0, 0, 0); c.Wait(1, 1); Fake::W(Fake::P(c.object) + S.objBlit, own); OnReveal(Fake::P(c.object)); Draw(c);
+    Check(Last("xf ").find(" log=0 talk=1 ") != std::string::npos && Last("par ").find("hid=1") != std::string::npos && SlotSeen == (uintptr_t)NoBlit, "a paragraph the engine does not log is dialogue all the same"); c.Free(); }
+  // the captions of the save screen are logged text without a click wait
+  { Fake c; c.Char(0, 0x82a0, 0, 0); Fake::W<long>(Fake::P(c.layout) + S.log, 1); Fake::W(Fake::P(c.object) + S.objBlit, own); OnReveal(Fake::P(c.object)); Draw(c);
+    Check(Last("xf ").find(" log=1 talk=0 ") != std::string::npos && Last("par ").find("hid=0") != std::string::npos && SlotSeen == own, "a caption of the save screen stays the game's own"); c.Free(); }
+  // the player erases the text window (space) and brings it back
+  { OnStep(Fake::P(f.object)); f.Erase(true); OnStep(Fake::P(f.object)); Check(Last("xf ").find(" a=0 ") != std::string::npos, "the text window erased by the player: the block is not on the screen");
+    f.Erase(false); OnStep(Fake::P(f.object)); Check(Last("xf ").find(" a=1 ") != std::string::npos, "and it is back"); }
+  // the game in the background may pause its loop
+  { Away = true; Refresh(false); Sleep(StoppedMs + 60); const size_t n = Count("xf "); Refresh(false); Away = false; Refresh(false); Check(Count("xf ") == n, "a game in the background keeps its page");
+    Sleep(StoppedMs + 60); Refresh(false); Check(Last("xf ").find(" run=0 ") != std::string::npos, "in front again and still no turn: stopped"); OnStep(Fake::P(f.object)); }
+  // a screen of captions, more than the save screen has
+  { std::vector<Fake *> many; const std::string id = Last("xf ").substr(0, Last("xf ").find(" v=")), gone = "gone" + id.substr(2); bool lost = false;
+    for (int i = 0; i < 280; i++) { many.push_back(new Fake); many.back()->Char(0, 0x82a0, 0, 0); OnReveal(Fake::P(many.back()->object)); }
+    for (auto &l : Lines) if (l == gone) lost = true;
+    Hide = 1; Draw(f); Check(!lost && SlotSeen == (uintptr_t)NoBlit, "three hundred captions do not push the dialogue out");
+    for (Fake *m : many) { m->Free(); delete m; } }
+  // the control file's own switches: MeguLit there, then its pipe closed (it ended, or was killed) with the file still there
+  { wchar_t dir[MAX_PATH], sub[MAX_PATH], file[MAX_PATH]; GetTempPathW(MAX_PATH, dir); swprintf_s(sub, L"%sn2text-run-%lu", dir, GetCurrentProcessId()); CreateDirectoryW(sub, nullptr); SetEnvironmentVariableW(L"TMP", sub);
+    swprintf_s(file, L"%s\\MeguLit", sub); CreateDirectoryW(file, nullptr); swprintf_s(file, L"%s\\MeguLit\\draw", sub); CreateDirectoryW(file, nullptr); swprintf_s(file, L"%s\\MeguLit\\draw\\%lu.txt", sub, GetCurrentProcessId());
+    { FILE *o = nullptr; _wfopen_s(&o, file, L"wb"); if (o) { fputs("#cfg roles=0 n2systemText=1 n2systemHide=1\n", o); fclose(o); } }
+    Hide = 0; Refresh(true); Draw(f); Check(Hide && SlotSeen == (uintptr_t)NoBlit, "the control file asks for the hide");
+    host_connected = false; Refresh(true); Dirtied = 0; OnStep(Fake::P(f.object)); Check(!Hide && On && Dirtied == 1, "MeguLit gone: the engine is asked for the frame with its text");
+    Draw(f); Check(SlotSeen == own, "and draws it"); Refresh(true); Check(!On && Last("gone ") != "", "then the observer lets go");
+    host_connected = true; Refresh(true); f.At(0); OnReveal(Fake::P(f.object)); Draw(f); Check(On && Hide && SlotSeen == (uintptr_t)NoBlit, "MeguLit back: hidden again");
+    // off and on again before the block was composed: the listener hears of it from the start
+    host_connected = false; Refresh(true); host_connected = true; const size_t xf = Count("xf "), par = Count("par "); Refresh(true); OnStep(Fake::P(f.object)); Draw(f);
+    Check(Count("xf ") > xf && Count("par ") > par && SlotSeen == (uintptr_t)NoBlit, "off and on again: the block and its paragraph are reported again");
+    DeleteFileW(file); Refresh(true); Draw(f); Refresh(true); Check(!On && SlotSeen == own, "the control file taken away: the game's text is back"); }
 #endif
   printf(Failures ? "N2TEXT RUN SELFTEST FAILED (%d)\n" : "N2TEXT RUN SELFTEST OK\n", Failures);
   return Failures ? 1 : 0;

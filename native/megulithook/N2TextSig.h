@@ -26,7 +26,9 @@
 //   its head: mov eax,[esp+4]; sub esp,..; push ebx; mov ebx,[eax+OL]; push ebp; push esi; xor esi,esi; cmp ebx,esi; push edi; je ..
 //   and before a paragraph's first character, only for text the script lets into the backlog ([layout+LOG]):
 //       cmp [ebx+..],esi; jne ..; cmp [ebx+LOG],esi; je ..; cmp [mode],190h
-//   the object draw routine sends an object with a layout to block (0x454c68):
+//   the object draw routine leaves out what the player or the script has taken off the screen (0x454c40), then sends an object
+//   with a layout to block (0x454c68):
+//       cmp [erased],0; push esi; mov esi,[esp+8]; je +13; cmp [esi+WIN],0; jne none; cmp [esi+VIS],0; je none;
 //       cmp [esi+OL],0; jne T; cmp [esi+..],0; jne; mov eax,[esi+..]; mov edx,[esi+..]; push eax; mov eax,[esi+OS];
 //       lea ecx,[esi+..]; push ecx; mov ecx,[esi+BLIT]; push edx; push eax; call ecx;  ...  T: mov eax,esi; call block; mov eax,1
 // Nothing is an absolute address. A build whose routines have another shape matches nothing and the observer stays off.
@@ -38,20 +40,23 @@ struct Seg { std::uint32_t va; const unsigned char *b; size_t n; };
 struct Result {
   bool ok = false; const char *why = "";
   std::uint32_t reveal = 0, draw = 0, dirty = 0, clear = 0, destroy = 0, block = 0, step = 0;
-  // object: its layout, its sprite and its blit routine. layout: current character, vertical flag, records, tables, image
-  std::uint32_t objLayout = 0, objSprite = 0, objBlit = 0, cur = 0, vertical = 0, stride = 0, chars = 0, rubyChars = 0, capacity = 0,
+  // object: its layout, its sprite, its blit routine, whether it is shown, whether it belongs to the text window. layout: current character, vertical flag, records, tables, image
+  std::uint32_t objLayout = 0, objSprite = 0, objBlit = 0, objShown = 0, objWindow = 0, cur = 0, vertical = 0, stride = 0, chars = 0, rubyChars = 0, capacity = 0,
                 rubyStart = 0, rubyBase = 0, rubyCount = 0, pageBreak = 0, wait = 0, image = 0, log = 0;
   // record: its glyph sprite. sprite: position, image, alpha, transform. transform: corner x / y (4 words each). image: size, pixels
   std::uint32_t recSprite = 0, spriteX = 0, spriteY = 0, spriteImage = 0, alpha = 0, xform = 0, cornerX = 0, cornerY = 0,
                 imageW = 0, imageH = 0, imageBits = 0;
   // the screen the scene is composed for
   std::uint32_t screenW = 0, screenH = 0;
+  // the address of the engine's own flag: the player has erased the text window (space, right click)
+  std::uint32_t erased = 0;
 };
 static const char REVEAL[] = "55 8b 6c 24 08 56 8b b5 ?? ?? ?? ?? 8b 46 ?? 8b c8 6b c9 ?? 83 bc 86 ?? ?? ?? ?? 00 57 8d bc 31 ?? ?? ?? ?? 7d 06 83 7e ?? 00 7c 10 "
                              "8b 96 ?? ?? ?? ?? 52 55 e8 ?? ?? ?? ?? 83 c4 08 8b 4e ?? 8b 94 8e ?? ?? ?? ?? 8b 47 ?? 8b 48 ?? 53 52 8b 50 ?? 51 8b 8e ?? ?? ?? ?? 52 "
                              "8b 50 ?? 51 e8 ?? ?? ?? ?? 83 c4 10 83 7e ?? 00 75";
 static const char DRAW[] = "8b 44 24 04 83 ec ?? 80 78 ?? 00 75 06 33 c0 83 c4 ?? c3 8b 48 ?? 85 c9 75";
 static const char BLOCK[] = "83 be ?? ?? ?? ?? 00 0f 85 ?? ?? ?? ?? 83 be ?? ?? ?? ?? 00 75 ?? 8b 86 ?? ?? ?? ?? 8b 96 ?? ?? ?? ?? 50 8b 86 ?? ?? ?? ?? 8d 8e ?? ?? ?? ?? 51 8b 8e ?? ?? ?? ?? 52 50 ff d1";
+static const char OBJECTHEAD[] = "83 3d ?? ?? ?? ?? 00 56 8b 74 24 08 74 0d 83 be ?? ?? ?? ?? 00 0f 85 ?? ?? ?? ?? 83 be ?? ?? ?? ?? 00 0f 84 ?? ?? ?? ??";
 static const char BLOCKHEAD[] = "55 8b ec 83 e4 f8 83 ec ?? 56 8b f0 8b 86";
 static const char DIRTY[] = "83 ec ?? 85 c9 0f 84 ?? ?? ?? ?? 8b 41 ?? 8b 50 04 53 8b 18 55 8b 68 08 8b 40 0c 03 c2 89 54 24 ?? 8b 51 ?? 8b 49 ?? 56 0f b7 b1 ?? ?? ?? ?? 57 "
                             "66 8b ba ?? ?? ?? ?? 66 8b 92";
@@ -120,6 +125,10 @@ inline Result Find(const Seg *s, int ns) {
   if (!h) { r.why = n ? "several object draw routines" : "no object draw routine"; return r; }
   if (U32(h + 2) != r.objLayout || U32(h + 37) != r.objSprite) { r.why = "object draw routine reads another object"; return r; }
   r.objBlit = U32(h + 50);
+  // the head of that routine: both ways out lead to the same place, where nothing is drawn
+  { const unsigned char *t = At(s, ns, va - 40, 40);
+    if (!t || !Match(t, 40, OBJECTHEAD) || U32(t + 23) != U32(t + 36) + 13) { r.why = "object draw routine has another head"; return r; }
+    r.erased = U32(t + 2); r.objWindow = U32(t + 16); r.objShown = U32(t + 29); }
   // T: mov eax,esi; call block; mov eax,1
   { const std::uint32_t to = va + 13 + U32(h + 9); const unsigned char *t = At(s, ns, to, 12);
     if (!t || t[0] != 0x8b || t[1] != 0xc6 || t[2] != 0xe8 || t[7] != 0xb8 || U32(t + 8) != 1) { r.why = "no text block call in the object draw routine"; return r; }

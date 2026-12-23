@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Code bytes of the N2System typewriter routines (N2TextSig.h) of one build: the start of each routine the signature
-// matches, the piece of the object draw routine that sends a text block to its own draw, the end of the dirty routine
+// matches, the pieces of the object draw routine that ask whether the object is shown and that send a text block to its own draw, the end of the dirty routine
 // that cuts the dirty box to the screen, and of the routine that calls the typewriter only the instructions the signature reads (its click wait
 // compare, its page break compares before the page clear calls, its backlog flag, its first call of the typewriter). The self-test lays
 // those pieces into one window and fills the rest with nops.
@@ -10,7 +10,7 @@ struct N2TextBuild { const char *name; unsigned base, reveal, draw, dirty, clear
 static const N2TextBuild N2TextBuilds[] = {
  {"muramasa-1.0", 0x400000, 0x87510, 0x15da0, 0x8a8e0, 0x87fd0, 0x87400, 0x54d50, 0x83930,
   {{0x415da0, "8b44240483ec5480781800750633c083c454c38b482c85c975"},
-   {0x454c68, "83be04120000000f85c400000083beb80d00000075268b86b01200008b96f8110000508b86001200008d8e600b0000518b8e6c1200005250ffd1"},
+   {0x454c40, "833d68405d0000568b742408740d83be94090000000f85ec00000083be88090000000f84df00000083be04120000000f85c400000083beb80d00000075268b86b01200008b96f8110000508b86001200008d8e600b0000518b8e6c1200005250ffd1"},
    {0x454d39, "8bc6e810000000b8010000005ec333c05ec3cccccccccc558bec83e4f883ec08568bf08b8600120000"},
    {0x483930, "8b44240483ec18538b9804120000555633f63bde570f847e"},
    {0x4845b7, "39acb32c4106007505396b3c7c208bfbe8043a0000"},

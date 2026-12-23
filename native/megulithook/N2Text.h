@@ -9,9 +9,10 @@
 // between two click waits), every character's cell in the block's image. core/n2system-draw.cjs puts the two together.
 //   ToMe_DRAWRUN engine=n2system on: reveal=<rva> step=<rva> draw=<rva> clear=<rva> destroy=<rva>       (draw: the text blocks' own draw routine)
 //   ToMe_DRAWRUN engine=n2system off: <why>
-//   ToMe_DRAWRUN engine=n2system xf id=<block> v=<0|1> a=<0|1> log=<0|1> run=<0|1> img=<w>x<h> pos=<x>,<y> scr=<w>x<h> q=<x0>,<y0>,<x1>,<y1>,<x2>,<y2>,<x3>,<y3>
-//       v: the block's font is a vertical one; a: the sprite's alpha is not 0; log: the engine writes this text to its backlog
-//       (dialogue), 0 for the options of a choice and other text of the screen; run: 0 while the script has stopped the block
+//   ToMe_DRAWRUN engine=n2system xf id=<block> v=<0|1> a=<0|1> log=<0|1> talk=<0|1> run=<0|1> img=<w>x<h> pos=<x>,<y> scr=<w>x<h> q=<x0>,<y0>,<x1>,<y1>,<x2>,<y2>,<x3>,<y3>
+//       v: the block's font is a vertical one; a: the engine draws the object (its alpha is not 0, the script shows it, the player
+//       has not erased the text window); log: the engine writes this text to its backlog; talk: the layout has a click wait, so the
+//       reader is asked to click it on: dialogue, logged or not; run: 0 while the script has stopped the block
 //       at a click wait (the backlog, a menu or a dialog stands in front of it); pos: the sprite's place; scr: the screen the engine composes for; q: the block's quad on it
 //   ToMe_DRAWRUN engine=n2system par id=<block> line=<n> at=<k> n=<count> hid=<0|1> cells=<x>,<y>,<w>,<h>;... raw=<6 hex digits a character>
 //       a paragraph in pieces of at most 12 characters, k = the piece's first character; cells in the block's image:
@@ -24,8 +25,10 @@
 // block through the object's blit routine (the script's blend mode picks it); while the block's own draw routine runs, that slot
 // holds a routine that draws nothing and says so, as the engine's own do for alpha 0, and gets its value back when the draw
 // ends, an exception included. Nothing else of the game is touched: the image still holds the game's text, click waits, page
-// breaks, voices, the backlog and saves work on it, and with hide off the next composed frame shows it again. Text the engine
-// does not log (options, names of places on a map) is reported but always stays the game's.
+// breaks, voices, the backlog and saves work on it, and with hide off the next composed frame shows it again. Text without a click
+// wait (options, names of places on a map, the captions of the save screen) is reported but always stays the game's.
+// MeguLit gone (its pipe closed, whether it ended or was killed) or the control file taken away: the hide goes first, and the
+// observer goes on asking for the frames until every block was composed with its text again; only then it lets go of them.
 // Everything of the engine is read, and its dirty box widened, on the engine's own threads, inside the hooked routines. The
 // observer's thread reads the control file and sets the switches; it never touches the game's memory.
 // Opt-in: a program with .npa archives gets one thread that reads this process's control file
@@ -42,21 +45,23 @@ namespace N2Text {
 static N2TextSig::Result S;
 static uintptr_t Base = 0;
 static volatile LONG Armed = 0, Installed = 0, On = 0, Hide = 0;
-static bool Tried = false;
+static bool Tried = false, Leaving = false; // Leaving: switched off, the last hidden blocks not composed yet
+static HWND(WINAPI *Front)() = GetForegroundWindow;
 static CRITICAL_SECTION Lock;
 static void *OrigReveal = nullptr, *OrigBlock = nullptr, *OrigClear = nullptr, *OrigDestroy = nullptr, *OrigStep = nullptr;
-enum { MaxBlocks = 32, MaxPars = 32, Piece = 12, MaxChars = 600, StoppedMs = 300 };
+enum { Out = 0x10000 }; // OnBlock's token: leave the block out
+enum { MaxBlocks = 256, MaxPars = 32, Piece = 12, MaxChars = 600, StoppedMs = 300 };
 // record fields (ints): the character, the glyph's offset from the pen and from the row's top, its advance, the font's height
 enum { RecCode = 0, RecLeft = 1, RecTop = 2, RecAdvance = 5, RecHeight = 7 };
 struct Par { int from, to; unsigned line; }; // to: past its last record, the empty records of line breaks inside it included
 struct Block {
   uintptr_t layout, object, sprite; unsigned id; int nPars; Par pars[MaxPars];
-  bool sent, hid, waiting; DWORD stepped; int vertical, alpha, log, run, iw, ih; long px, py; short q[8];
+  bool sent, hid, waiting, talk, again; DWORD stepped; int vertical, alpha, log, run, iw, ih; long px, py; short q[8];
 };
 static Block Blocks[MaxBlocks]; // under Lock
-// the objects of the live blocks and whether each may be hidden (dialogue), read by the block gate without the lock
+// the objects of the live blocks and whether each is dialogue and may be hidden, read by the block gate without the lock
 static volatile LONG_PTR Objects[MaxBlocks];
-static volatile LONG Logged[MaxBlocks];
+static volatile LONG Talk[MaxBlocks];
 // odd while the engine is inside the block's draw: it moves the sprite and swaps its transform for the outline copies there
 static volatile LONG Drawing[MaxBlocks];
 static unsigned NextId = 0, NextLine = 0;
@@ -69,7 +74,11 @@ static void Drop(Block &b, const char *why) {
   b = {};
 }
 static void Place(const Block &b) {
-  Msg::Log("ToMe_DRAWRUN engine=n2system xf id=%u v=%d a=%d log=%d run=%d img=%dx%d pos=%ld,%ld scr=%ux%u q=%d,%d,%d,%d,%d,%d,%d,%d", b.id, b.vertical, b.alpha, b.log, b.run, b.iw, b.ih, b.px, b.py, (unsigned)S.screenW, (unsigned)S.screenH, b.q[0], b.q[1], b.q[2], b.q[3], b.q[4], b.q[5], b.q[6], b.q[7]);
+  Msg::Log("ToMe_DRAWRUN engine=n2system xf id=%u v=%d a=%d log=%d talk=%d run=%d img=%dx%d pos=%ld,%ld scr=%ux%u q=%d,%d,%d,%d,%d,%d,%d,%d", b.id, b.vertical, b.alpha, b.log, b.talk ? 1 : 0, b.run, b.iw, b.ih, b.px, b.py, (unsigned)S.screenW, (unsigned)S.screenH, b.q[0], b.q[1], b.q[2], b.q[3], b.q[4], b.q[5], b.q[6], b.q[7]);
+}
+// the engine's own question before it draws the object
+static bool Shown(uintptr_t object, uintptr_t sprite) {
+  return Rd<unsigned char>(sprite + S.alpha) && Rd<long>(object + S.objShown) && !(Rd<long>(S.erased) && Rd<long>(object + S.objWindow));
 }
 // the sprite's place and quad, reported when it is new or has changed
 static void Transform(Block &b) {
@@ -78,14 +87,15 @@ static void Transform(Block &b) {
   if (!xf || !img) return;
   short q[8]; for (int i = 0; i < 4; i++) { q[2 * i] = Rd<short>(xf + S.cornerX + 2 * i); q[2 * i + 1] = Rd<short>(xf + S.cornerY + 2 * i); }
   const long px = Rd<long>(sp + S.spriteX), py = Rd<long>(sp + S.spriteY);
-  const int alpha = Rd<unsigned char>(sp + S.alpha) ? 1 : 0, vertical = Rd<long>(b.layout + S.vertical) ? 1 : 0, log = Rd<long>(b.layout + S.log) ? 1 : 0, iw = Rd<long>(img + S.imageW), ih = Rd<long>(img + S.imageH);
+  const int alpha = Shown(b.object, sp) ? 1 : 0, vertical = Rd<long>(b.layout + S.vertical) ? 1 : 0, log = Rd<long>(b.layout + S.log) ? 1 : 0, iw = Rd<long>(img + S.imageW), ih = Rd<long>(img + S.imageH);
   if (Drawing[&b - Blocks] != drawing) return; // read across a draw: the next look reads it whole
   if (b.sent && !memcmp(q, b.q, sizeof q) && px == b.px && py == b.py && alpha == b.alpha && vertical == b.vertical && log == b.log && iw == b.iw && ih == b.ih) return;
   memcpy(b.q, q, sizeof q); b.px = px; b.py = py; b.alpha = alpha; b.vertical = vertical; b.log = log; b.iw = iw; b.ih = ih; b.sent = true;
-  InterlockedExchange(&Logged[&b - Blocks], log);
   Place(b);
 }
 static bool Glyph(uintptr_t L, int k) { return k < (int)S.capacity && Rd<uintptr_t>(L + S.chars + (uintptr_t)k * S.stride + S.recSprite) != 0; }
+// the script waits for a click somewhere in the text: the engine marks the records of the whole block when it lays it out
+static bool Waits(uintptr_t L) { for (std::uint32_t k = 0; k < S.capacity; k++) if (Rd<long>(L + S.wait + 4 * k)) return true; return false; }
 // a click wait or a page break stands at the record
 static bool Stops(uintptr_t L, int k) { return k >= (int)S.capacity || Rd<long>(L + S.wait + 4 * (uintptr_t)k) || Rd<long>(L + S.pageBreak + 4 * (uintptr_t)k); }
 // the character as Shift_JIS; two bytes in the two halves (core/n2system-draw.cjs glyphs) are a pair, or two single ones: the second
@@ -141,13 +151,15 @@ static void RevealUnsafe(uintptr_t object) {
   if (b && (b->object != object || b->sprite != sprite)) { Drop(*b, "gone"); b = nullptr; }
   if (!b) {
     for (Block &f : Blocks) if (!f.layout) { b = &f; break; }
-    if (!b) { b = &Blocks[0]; for (Block &f : Blocks) if (f.id < b->id) b = &f; Drop(*b, "gone"); }
-    *b = {}; b->layout = L; b->object = object; b->sprite = sprite; b->id = ++NextId; b->run = 1;
+    // full: the oldest text of a screen goes before any dialogue
+    if (!b) { b = &Blocks[0]; for (Block &f : Blocks) if (f.talk != b->talk ? !f.talk : f.id < b->id) b = &f; Drop(*b, "gone"); }
+    *b = {}; b->layout = L; b->object = object; b->sprite = sprite; b->id = ++NextId; b->run = 1; b->talk = Waits(L); b->stepped = GetTickCount();
+    InterlockedExchange(&Talk[b - Blocks], b->talk);
     InterlockedExchangePointer((void **)&Objects[b - Blocks], (void *)object);
   }
   for (int i = 0; i < b->nPars; i++) if (cur >= b->pars[i].from && cur < b->pars[i].to) return;
   Transform(*b);
-  if (!b->nPars) b->hid = Hide && b->log;
+  if (!b->nPars) b->hid = Hide && b->talk;
   if (b->nPars == MaxPars) { memmove(b->pars, b->pars + 1, sizeof(Par) * (MaxPars - 1)); b->nPars--; }
   Par &p = b->pars[b->nPars++]; p.from = cur; p.to = End(L, cur); p.line = ++NextLine;
   Paragraph(*b, p);
@@ -171,28 +183,28 @@ static uintptr_t StepUnsafe(uintptr_t object) {
   b->stepped = GetTickCount(); b->waiting = cur >= 0 && cur < (long)S.capacity && Rd<long>(L + S.wait + 4 * (uintptr_t)cur);
   if (!b->run) { b->run = 1; Place(*b); }
   Transform(*b);
-  return b->hid != (Hide && b->log) ? b->sprite : 0;
+  return b->again || b->hid != (Hide && b->talk) ? b->sprite : 0;
 }
 static void __cdecl OnStep(uintptr_t object) {
   uintptr_t again = 0;
   EnterCriticalSection(&Lock); __try { again = StepUnsafe(object); } __except (EXCEPTION_EXECUTE_HANDLER) {} LeaveCriticalSection(&Lock);
   if (again) Dirty(again); // the engine's own routine, on its thread and with nothing of ours held
 }
-// 0 = not a reported block; else its slot + 1, and 0x100 = leave it out of the frame
+// 0 = not a reported block; else its slot + 1, and Out = leave it out of the frame
 static int __cdecl OnBlock(LONG_PTR object) {
-  for (int i = 0; i < MaxBlocks; i++) if (Objects[i] == object) { InterlockedIncrement(&Drawing[i]); return (i + 1) | (Hide && Logged[i] ? 0x100 : 0); }
+  for (int i = 0; i < MaxBlocks; i++) if (Objects[i] == object) { InterlockedIncrement(&Drawing[i]); return (i + 1) | (Hide && Talk[i] ? Out : 0); }
   return 0;
 }
 // the block has been composed: where it stands now, and whether it was left out. When that changed, its paragraphs are reported again
 static void BlockDoneUnsafe(int i, bool left) {
   Block &b = Blocks[i]; if (!On || !b.layout || Rd<uintptr_t>(b.object + S.objLayout) != b.layout || Rd<uintptr_t>(b.object + S.objSprite) != b.sprite) return;
   Transform(b);
-  if (b.hid == left) return;
-  b.hid = left; for (int k = 0; k < b.nPars; k++) Paragraph(b, b.pars[k]);
+  if (b.hid == left && !b.again) return;
+  b.hid = left; b.again = false; for (int k = 0; k < b.nPars; k++) Paragraph(b, b.pars[k]);
 }
 static void OnBlockDone(int token) {
-  const int i = (token & 0xff) - 1; InterlockedIncrement(&Drawing[i]);
-  EnterCriticalSection(&Lock); __try { BlockDoneUnsafe(i, (token & 0x100) != 0); } __except (EXCEPTION_EXECUTE_HANDLER) {} LeaveCriticalSection(&Lock);
+  const int i = (token & (Out - 1)) - 1; InterlockedIncrement(&Drawing[i]);
+  EnterCriticalSection(&Lock); __try { BlockDoneUnsafe(i, (token & Out) != 0); } __except (EXCEPTION_EXECUTE_HANDLER) {} LeaveCriticalSection(&Lock);
 }
 static int __cdecl NoBlit(void *, void *, void *, void *) { return 0; }
 static void *const NoBlitAt = (void *)NoBlit;
@@ -201,9 +213,9 @@ static int CallBlock(uintptr_t object) { int drawn; __asm { mov eax,object } __a
 // a reported block's draw. Hidden: the object's blit routine is NoBlit for this one call; it gets its own back however the draw ends
 static int __cdecl DrawBlock(uintptr_t object, int token) {
   void **slot = (void **)(object + BlitSlot), *own = *slot; int drawn = 0;
-  if (token & 0x100) *slot = NoBlitAt;
+  if (token & Out) *slot = NoBlitAt;
   __try { drawn = CallBlock(object); }
-  __finally { if (token & 0x100) *slot = own; if (AbnormalTermination()) InterlockedIncrement(&Drawing[(token & 0xff) - 1]); }
+  __finally { if (token & Out) *slot = own; if (AbnormalTermination()) InterlockedIncrement(&Drawing[(token & (Out - 1)) - 1]); }
   OnBlockDone(token);
   return drawn;
 }
@@ -370,21 +382,37 @@ static void ReadControl(bool &on, bool &hide) {
   if (end < 5 || memcmp(text, "#cfg", 4) || (text[4] != ' ' && text[4] != '\t')) return;
   on = Token(text, end, "n2systemText=1"); hide = on && Token(text, end, "n2systemHide=1");
 }
+// the control file's switches as they are meant now. Off: what is hidden is shown first (the engine's turn asks for the frame), then the blocks go
+static void Switch(bool on, bool hide) {
+  EnterCriticalSection(&Lock);
+  if (on) {
+    // on again before the last block was let go: whoever listens now has not heard of them
+    if (Leaving) for (Block &b : Blocks) if (b.layout) { b.sent = false; b.again = true; }
+    Leaving = false; InterlockedExchange(&On, 1); InterlockedExchange(&Hide, hide);
+  } else if (On) {
+    bool left = false; InterlockedExchange(&Hide, 0); Leaving = true;
+    for (Block &b : Blocks) if (b.layout && b.hid) left = true;
+    if (!left) { for (Block &b : Blocks) Drop(b, "gone"); InterlockedExchange(&On, 0); Leaving = false; }
+  }
+  LeaveCriticalSection(&Lock);
+}
+// the game's window is not in front: the engine may pause its loop there, which says nothing about its text
+static bool Behind() { const HWND w = Front(); DWORD pid = 0; if (!w) return false; GetWindowThreadProcessId(w, &pid); return pid && pid != GetCurrentProcessId(); }
 // the control file's switches, and the blocks the script has stopped at a click wait
 static void Refresh(bool control) {
   if (control) {
     bool on, hide; ReadControl(on, hide);
+    if (!host_connected) on = hide = false;
     if (on && !Install()) on = false;
     if (!Installed) return;
-    EnterCriticalSection(&Lock);
-    if (!on && On) for (Block &b : Blocks) Drop(b, "gone");
-    InterlockedExchange(&On, on); InterlockedExchange(&Hide, on && hide);
-    LeaveCriticalSection(&Lock);
+    Switch(on, hide);
   }
   if (!On) return;
+  const bool behind = Behind();
   EnterCriticalSection(&Lock);
   const DWORD now = GetTickCount();
-  for (Block &b : Blocks) if (b.layout && b.sent && b.run && b.waiting && (LONG)(now - b.stepped) > StoppedMs) { b.run = 0; Place(b); }
+  if (behind) { for (Block &b : Blocks) b.stepped = now; }
+  else for (Block &b : Blocks) if (b.layout && b.sent && b.run && b.waiting && (LONG)(now - b.stepped) > StoppedMs) { b.run = 0; Place(b); }
   LeaveCriticalSection(&Lock);
 }
 static DWORD WINAPI Watch(void *) {
