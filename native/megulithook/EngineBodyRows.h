@@ -1,14 +1,45 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The records of draw.engineBody (docs/engine-draw-protocol.md) for an engine whose laid out text is one list: every character of a
-// message with its place, a reading's characters right after the ones they are set over (MalieBody.h, NexasBody.h).
+// draw.engineBody: the records an engine observer writes for the dialogue it leaves undrawn (core/engine-body.cjs). Places are
+// pixels of the game's own canvas; a message is what the game shows up to one click wait.
+//   ToMe_DRAWRUN engine=<e> body=<message> at=<characters before this record> canvas=<w>,<h> size=<h> color=<aarrggbb|->
+//     pen=<x,y,w;...> text=<UTF-8, one character a pen>
+//   ToMe_DRAWRUN engine=<e> typing=<message> at= ...   the same for characters of a message the game is still typing (drawn, not read)
+//   ToMe_DRAWRUN engine=<e> ruby=<message> at=<first character> n=<characters> text=<reading>
+//   ToMe_DRAWRUN engine=<e> cleared=<message>          the engine emptied the page
+//   ToMe_DRAWRUN engine=<e> ready                      this build's text layout was found: its places come from here
 #pragma once
 #include <cstdio>
 #include <cstdlib>
 #include <string>
 #include <vector>
 namespace EngineBody {
-struct Glyph { int x, y, w; bool reading; std::string ch; }; // the game's canvas; ch = one character, UTF-8
+enum : unsigned { NoColor = 0xffffffff }; // the engine's colour is not known here: color=-
+struct Cell { long x, y, w; std::string text; }; // text: one character, UTF-8
+struct Glyph { int x, y, w; bool reading; std::string ch; }; // the same from an engine whose laid out text is one list (MalieBody.h, NexasBody.h)
+// a line or paragraph separator (U+2028, U+2029) would end the record's line for its reader, which then drops the whole record
+inline const char *Written(const std::string &c) { return c == "\xE2\x80\xA8" || c == "\xE2\x80\xA9" ? " " : c.c_str(); }
+inline const char *Written(const Cell &c) { return Written(c.text); }
+inline const char *Written(const Glyph &g) { return Written(g.ch); }
+// cells from..to of one message, all of one size. 16 characters a record: MESSAGE_SIZE caps a line of the hook's pipe at 500 bytes
+template <class C, class Out> void Records(const char *engine, const char *kind, unsigned message, const std::vector<C> &cells, size_t from, size_t to, int width, int height, long size, const char *color, Out out) {
+  if (to > cells.size()) to = cells.size();
+  while (from < to) {
+    char head[176]; sprintf_s(head, "ToMe_DRAWRUN engine=%s %s=%u at=%u canvas=%d,%d size=%ld color=%s pen=", engine, kind, message, (unsigned)from, width, height, size, color);
+    std::string pens, text;
+    for (int k = 0; k < 16 && from < to; k++, from++) {
+      char pen[48]; sprintf_s(pen, "%s%ld,%ld,%ld", k ? ";" : "", (long)cells[from].x, (long)cells[from].y, (long)cells[from].w);
+      pens += pen; text += Written(cells[from]);
+    }
+    out(head + pens + " text=" + text);
+  }
+}
+inline void Say(const char *engine, const char *kind, unsigned message, const std::vector<Cell> &cells, size_t from, int width, int height, long size, unsigned rgb, size_t to = (size_t)-1) {
+  char color[12] = "-"; if (rgb != NoColor) sprintf_s(color, "ff%06x", rgb & 0xffffff);
+  Records(engine, kind, message, cells, from, to, width, height, size, color, [](const std::string &record) { Msg::Log("%s", record.c_str()); });
+}
+inline void Cleared(const char *engine, unsigned message) { Msg::Log("ToMe_DRAWRUN engine=%s cleared=%u", engine, message); }
 struct Reading { size_t at, n; std::string text; };
+// An engine whose laid out text is one list: a reading's characters come right after the ones they are set over.
 // The base of a reading: both are centred on each other, and the base ends right before it on one row. The number of characters whose
 // middle is nearest to the reading's middle is the base (one more or one less moves it by half a character)
 inline size_t BaseOf(const std::vector<Glyph> &base, size_t floor, int left, int right) {
@@ -35,18 +66,11 @@ inline void Split(const std::vector<Glyph> &all, std::vector<Glyph> *base, std::
 }
 struct Page { int w, h, size; unsigned color; };
 template <class Out> void Rows(const char *engine, unsigned message, const Page &page, const std::vector<Glyph> &base, const std::vector<Reading> &readings, Out out) {
-  char head[176];
   for (const Reading &r : readings) {
-    sprintf_s(head, "ToMe_DRAWRUN engine=%s ruby=%u at=%u n=%u text=", engine, message, (unsigned)r.at, (unsigned)r.n); out(head + r.text);
+    char head[176]; sprintf_s(head, "ToMe_DRAWRUN engine=%s ruby=%u at=%u n=%u text=", engine, message, (unsigned)r.at, (unsigned)r.n); out(head + r.text);
   }
-  for (size_t i = 0; i < base.size();) {
-    sprintf_s(head, "ToMe_DRAWRUN engine=%s body=%u at=%u canvas=%d,%d size=%d color=%08x pen=", engine, message, (unsigned)i, page.w, page.h, page.size, page.color);
-    std::string pens, text;
-    for (int k = 0; k < 16 && i < base.size(); k++, i++) {
-      char pen[48]; sprintf_s(pen, "%s%d,%d,%d", k ? ";" : "", base[i].x, base[i].y, base[i].w); pens += pen; text += base[i].ch;
-    }
-    out(head + pens + " text=" + text);
-  }
+  char color[12]; sprintf_s(color, "%08x", page.color);
+  Records(engine, "body", message, base, 0, base.size(), page.w, page.h, page.size, color, out);
 }
 inline std::string TextOf(const std::vector<Glyph> &base) { std::string s; for (const Glyph &g : base) s += g.ch; return s; }
 }

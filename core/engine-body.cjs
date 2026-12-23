@@ -7,7 +7,7 @@
      - a page keeps its messages until the engine clears it (a full screen text page shows several paragraphs together), then the
        last line is sent once more, empty and not hidden (page.reportClear).
    Nothing here touches the game, and nothing goes out while MeguLit does not hide the game's text.
-   BGI, Majiro, MAGES, Malie and NeXAS say it in one record format (HookBridge EngineInfo 'hookEngineDraw'; the readings of a message come first):
+   All of them but Siglus say it in one record format (HookBridge EngineInfo 'hookEngineDraw'; the readings of a message come first):
      ToMe_DRAWRUN engine=<e> ruby=<message> at=<first character> n=<characters> text=<reading>
      ToMe_DRAWRUN engine=<e> body=<message> at=<characters before this record> canvas=<w>,<h> size=<h> color=<aarrggbb|-: not known>
        pen=<x,y,w;...> text=<one character a pen>
@@ -15,7 +15,7 @@
      ToMe_DRAWRUN engine=<e> cleared=<message>
      ToMe_DRAWRUN engine=<e> ready                      the text layout of this build was found, said once a connection */
 const {formatChars}=require('./text-paths.cjs');
-const ENGINES=new Set(['siglus','bgi','majiro','mages','reallive','softpal','malie','nexas']);
+const ENGINES=new Set(['siglus','bgi','majiro','mages','reallive','softpal','advhd','fvp','malie','nexas']);
 const MAX_CELLS=2000;/* of one record; a longer message goes on as another line of the page */
 /* the profile asks for it: the engine's dialogue left undrawn at the source, its places reported */
 function asked(profile){const d=profile?.draw;return ENGINES.has(profile?.engine)&&d?.engineBody===true&&(d.sourceHide&1)===1;}

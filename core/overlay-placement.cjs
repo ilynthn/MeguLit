@@ -124,8 +124,9 @@ class OverlayPlacement {
         // Some engines know the whole sentence before its last glyph is
         // printed. An active page owns the reader even between two lines.
         // Let it reveal just the reported cells, without claiming a new source.
-        if (this.hiding && m.hidden === true && rects.length && rects.length < flat.length &&
-            this.profile?.page?.engineRows === true) {
+        // One that knows only what it has typed so far (draw.engineBody) grows its row of the page the same way.
+        if (this.hiding && m.hidden === true && rects.length && this.profile?.page?.engineRows === true &&
+            (rects.length < flat.length || rects.length === flat.length && this.profile.draw?.engineBody === true)) {
           const cells = OverlayPlacement.sane(rects, this.client);
           if (cells && cells.every(Boolean)) this.rows({ id, text, rects: cells, canvas: m.reproject && m });
           return;

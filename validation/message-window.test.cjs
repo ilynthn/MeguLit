@@ -29,6 +29,7 @@ test('CatSystem2 maps each HG-3 text surface through the FES window plane before
  assert.equal(profile('catsystem2',bad).placement.dialogueArea,null);
 });
 test('AdvHD places the message and name layers from Lua without executing the game',t=>{
+ require('./helpers/kirikiri-seeded.cjs').asSeeded(t,'advhd');
  const dir=folder(t);legacy(dir);
  assert.equal(profile('advhd',dir,false).hide.glyphTrial,null);
  const p=profile('advhd',dir);

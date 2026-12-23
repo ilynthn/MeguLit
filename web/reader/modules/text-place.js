@@ -838,7 +838,8 @@
     return bottom;
   };
   /* the engine gives a place to every character, the blanks too; the reader's line and its tokens are matched without them: a line that
-     starts with an ideographic space stood one cell to the left until its source came (素晴らしき日々, 2026-12-23) */
+     starts with an ideographic space stood one cell to the left until its source came (素晴らしき日々, 2026-12-23), and one with a space
+     inside (いろとりどりのセカイ, 「夢？　……」) was never found on the page and stayed where the last page had been */
   function solid(l) {
     const chars = [...l.text], at = chars.flatMap((c, i) => blank(c) ? [] : [i]); if (at.length === chars.length) return l;
     const drawn = at.filter(i => i < l.rects.length);

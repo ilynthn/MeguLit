@@ -23,7 +23,7 @@ copy /y "%~dp0KiriKiri.cpp" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\Lun
 for %%F in (DrawSites.h DrawSitesSig.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\%%F" >nul || exit /b 1
 for %%F in (MajiroDraw.h MajiroDrawSig.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\%%F" >nul || exit /b 1
 for %%F in (NScripterText.h NScripterTextSig.h NScripterLog.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\%%F" >nul || exit /b 1
-for %%F in (AdvhdDraw.h AdvhdDrawSig.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\%%F" >nul || exit /b 1
+for %%F in (AdvhdDraw.h AdvhdDrawSig.h AdvhdBody.h AdvhdBodySig.h FvpBody.h FvpBodySig.h Avg32Body.h Avg32BodySig.h CodePattern.h EngineBodyRows.h EngineBodyControl.h EngineBodyThread.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\%%F" >nul || exit /b 1
 for %%F in (CmvsDraw.h CmvsDrawSig.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\%%F" >nul || exit /b 1
 for %%F in (FvpDraw.h FvpDrawSig.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\%%F" >nul || exit /b 1
 for %%F in (NitroDraw.h NitroDrawSig.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\%%F" >nul || exit /b 1
@@ -33,12 +33,13 @@ copy /y "%~dp0..\shared\MeguLitSafeUnhook.h" "%MEGULIT_HOOK_TREE%\src\src\Native
 rem the crash witness (native\shared\MeguLitCrashWitness.h), armed by main.cc
 copy /y "%~dp0..\shared\MeguLitCrashWitness.h" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\MeguLitCrashWitness.h" >nul || exit /b 1
 rem the changed engine files go to engine32 (copied by hand before; the YU-RIS in-place marks need Yuris.cpp built)
-for %%F in (Artemis.cpp ArtemisTags.h BGI.cpp Ciel.cpp Reallive.cpp RealliveDraw.h RealliveDrawSig.h RealliveRows.h Siglus.cpp SiglusDraw.h SiglusDrawSig.h Yuris.cpp YurisDraw.h YurisDrawSig.h YurisMessage.h YurisMessageSig.h YurisMessageHide.h YurisNamePlate.h YurisBacklog.h YurisLogRows.h YurisChoices.h Pal.cpp ToMeIslandDraw.h ToMeIslandFlow.h ToMeTextPos.h MeguLitSg.cpp EuphoriaHD474Draw.h EuphoriaDrawFlow.h CatSystem.cpp CS2Draw.h CS2DrawSig.h BgiDraw.h BgiDrawSig.h BgiBody.h BgiBodySig.h EngineBodyControl.h MajiroBody.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engine32\%%F" >nul || exit /b 1
+for %%F in (Artemis.cpp ArtemisTags.h BGI.cpp Ciel.cpp Reallive.cpp RealliveDraw.h RealliveDrawSig.h RealliveRows.h RealliveBody.h RealliveBodySig.h EngineBodyRows.h Siglus.cpp SiglusDraw.h SiglusDrawSig.h Yuris.cpp YurisDraw.h YurisDrawSig.h YurisMessage.h YurisMessageSig.h YurisMessageHide.h YurisNamePlate.h YurisBacklog.h YurisLogRows.h YurisChoices.h Pal.cpp ToMeIslandDraw.h ToMeIslandFlow.h ToMeTextPos.h MeguLitSg.cpp EuphoriaHD474Draw.h EuphoriaDrawFlow.h CatSystem.cpp CS2Draw.h CS2DrawSig.h BgiDraw.h BgiDrawSig.h BgiBody.h BgiBodySig.h EngineBodyControl.h MajiroBody.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engine32\%%F" >nul || exit /b 1
 rem old Majiro message blanking (MajiroMessage.h) next to the upstream-derived Majiro engine file
 for %%F in (Majiro.cpp MajiroMessage.h MajiroMessageSig.h MajiroRows.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engine32\%%F" >nul || exit /b 1
 rem CMVS script-command roles (CmvsMessage.h) next to the upstream-derived CMVS engine file
 for %%F in (CMVS.cpp CmvsMessage.h CmvsMessageSig.h CmvsLog.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engine32\%%F" >nul || exit /b 1
 copy /y "%~dp0PalTextBounds.h" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engine32\PalTextBounds.h" >nul || exit /b 1
+for %%F in (PalBody.h EngineBodyControl.h EngineBodyThread.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engine32\%%F" >nul || exit /b 1
 for %%F in (PalMessage.h PalMessageSig.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engine32\%%F" >nul || exit /b 1
 rem one hook runtime (2026-11-19): the exact-program adapters (ISLAND, STEINS;GATE) are engines our enginecollection32.cpp lists first, euphoria HD sits in Yuris.cpp;
 rem the STEINS;GATE adapter is compiled from native\mages under its own namespaces (MeguLitSg.cpp), upstream engines\mages untouched

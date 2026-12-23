@@ -760,6 +760,8 @@ static volatile bool ProfileEmulatorGuestWrite;
  /* E609: caller holds Gate; the stream is switched to embedding outside the lock *//* 2026-11-21 (user, Aokana: the game's own line stayed under MeguLit's). Aokana sets the line twice through TMP_Text.set_text from two contexts: the selected one is written back, the second about 0.5 s later puts the line back on screen. That second context only ever reached OnOutput (aux), so ManyUnityContexts, which looks at embed callbacks, never saw it. A context of the selected Unity text setter itself (same hook, same name) that repeats the selected line is a twin too, at its first repeat, so the opening lines are hidden as well. The repeat must be the line itself or a typewriter buffer of it (SameLine), never a page that merely holds it, so a backlog page is no twin; a lone backlog row or save preview that shows the line within 1.5 s of it is (and is veiled while it shows that line); with embedding on, it asks OnEmbedAnswer for every line itself: the hook caches answers per stream (MeguLitEmbedWait.h Key), so no other context is written back from the selected stream's answer and TwinCrowd sees every twin (#696 review). Repeats are compared without tags: a read line comes back wrapped in a grey <color>. The typewriter context that draws the line while it is typed is handled in OnOutput and OnEmbedAnswer (SameLine). */static void JaTwinHit(string key,List<ThreadParam> on){Candidate c;if(!Candidates.TryGetValue(key,out c)||!c.embed||c.role==2||c.role==3)return;int n;JaTwinHits.TryGetValue(key,out n);JaTwinHits[key]=++n;Candidate sel;if(!Candidates.TryGetValue(Selected,out sel)||!sel.embed)return;/* #696 review: no twin is switched on while the selected stream does not write back (cover mode) */string code=c.code??"";bool own=code==(sel.code??"");if(own&&!(UnitySetter(code)&&c.name==sel.name))return;if(n>=(own?1:2)&&JaTwins.Add(key)){on.Add(c.tp);MarkEmbedDirty(key);Diagnostic("japanese twin embedding on "+c.name+" id="+key+" (repeats the selected line)");}}/* 2026-11-19 (千恋＊万花, back from the settings page: the selection followed KiriKiriZ's per-character context and the reader got 「「「「「「「「……「…): a sibling context whose new line only grows (or shrinks to) its previous one is typing glyph by glyph, which is no dialogue evidence */
 static bool Typing(string before,string now){if(String.IsNullOrEmpty(before)||String.IsNullOrEmpty(now))return false;string a=before.TrimEnd('…'),b=now.TrimEnd('…');return a.Length>0&&b.Length>0&&a!=b&&(b.StartsWith(a)||a.StartsWith(b));}
 static bool DialogueLike(string text){return text!=null&&text.Length<=600&&System.Text.RegularExpressions.Regex.IsMatch(text,"[぀-ヿ]")&&System.Text.RegularExpressions.Regex.Matches(text,"[぀-ヿ一-鿿]").Count>=8;}
+ // the profile's names for it, "|" between them: "RealLive", or with the role the engine gives it, "EmbedFVP:1"
+ static bool BodyStream(string name,int role){foreach(string s in ProfileBodyStream.Split('|'))if(s==name||s==name+":"+role)return true;return false;}
 /* 2026-12-23 (euphoria, no seed: the opening line 「――…………………。」 has no kana, so its stream was chosen only at the second
    line, 66 s later; until then the game's own first line stood there and the reader was empty) profile source.firstSentence: with
    no stream chosen yet, a line of a stream that writes back (it sits on the engine's display call) chooses it when it ends as a
@@ -780,7 +782,7 @@ static bool DialogueLike(string text){return text!=null&&text.Length<=600&&Syste
   // NScripterText.Show can hide even the short piece before the first click wait.
   // Only the explicitly enabled scenario stream has that guarantee.
   if(ProfileNscripterBody&&Selected==""&&c.name=="NScripter"&&c.embed&&c.role==1)return true;
-  if(ProfileBodyStream!=""&&Selected==""&&c.role!=2&&(c.name==ProfileBodyStream||c.name+":"+c.role==ProfileBodyStream))return true;
+  if(ProfileBodyStream!=""&&Selected==""&&c.role!=2&&(c.name!="RealLive"||RealLiveDialogue!=0&&c.tp.ctx==RealLiveDialogue)&&BodyStream(c.name,c.role))return true;
   return Regex.IsMatch(text,"[぀-ヿ]")&&(Regex.Matches(text,"[぀-ヿ一-鿿]").Count>=4||ProfileFirstGlyphSiblings&&Selected==""&&QuotedLine(text));
  }
  /* glyph dots (all): the remembered stream must stay selected from the first line on (caching engines), so a
@@ -1361,6 +1363,8 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
   int role=EmbedTextPolicy.Role(embed,tp.ctx2);
   // GuestNameSplit is a read-only side stream, so it has no EMBED_ABLE role.
   if(liveGuest&&tp.ctx2==0x4E414D45&&code.EndsWith(":JIT:YUZU",StringComparison.Ordinal))role=2;
+  // AVG32's streams cannot write back; what each character is comes from the engine (native/megulithook/Avg32Body.h).
+  if((name=="avg3216d"||name=="avg3217d")&&tp.ctx2>=1&&tp.ctx2<=3)role=(int)tp.ctx2;
   if(embed&&!EmbedTextPolicy.Writable(role)){embed=false;Diagnostic("role "+role+" "+name+" read-only: the engine marks it as name/other text, not the displayed dialogue");}if(embed&&Unsafe(name,role)){embed=false;Diagnostic("embed unsafe (learned) "+name+" role "+role+": read-only");}if(IsSharedResourceStream(name)){bool first=!SharedResourceStream;SharedResourceStream=true;Diagnostic("shared stream "+name+": dialogue-only embed");if(first&&Connected)ApplySettings();}if(tp.processId!=Pid)return;if((code??"").Contains(":Naninovel.UI:RevealableText:SetTextValue:"))name="Naninovel:RevealableText.SetTextValue";
   lock(Gate){
    bool guestWriter=liveGuest&&embed;
@@ -1437,7 +1441,10 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
  /* streams whose hit came before their first text (a launch with the hide already on: the first character is left undrawn before LunaHook
     has sent anything); OnCreate applies it. One bridge serves one game process, so the keys never outlive it */
  static readonly HashSet<string> SourceHideEarly=new HashSet<string>();
- static void SourceHideHit(string line){string key=SourceHideStream(line);if(key=="")return;Candidate c;bool first,selected;
+ /* a RealLive game nobody measured (draw.engineBody): the hidden character names its caller, the typewriter. From then on only that stream is
+    the dialogue, as with a measured build's realliveDialogue */
+ static void LearnRealLiveDialogue(string line,string key){uint site;if(!BodyStream("RealLive",0)||RealLiveDialogue!=0||!line.StartsWith("MeguLit_SRCHIDE hit engine=reallive ",StringComparison.Ordinal)||!UInt32.TryParse(key.Split(':')[1],System.Globalization.NumberStyles.HexNumber,null,out site))return;RealLiveDialogue=RealLiveLearned=site;DropSkippedSelection();}
+ static void SourceHideHit(string line){string key=SourceHideStream(line);if(key=="")return;LearnRealLiveDialogue(line,key);Candidate c;bool first,selected;
   lock(Gate){if(!Candidates.TryGetValue(key,out c)){SourceHideEarly.Add(key);return;}first=SourceHideApply(c);selected=key==Selected;if(first){if(selected)MarkEmbedDirty(key);List();}}
   if(!first)return;if(selected)GlyphOff();FlushEmbedSync();Diagnostic("source hide confirmed for "+c.name+" "+key+": hide-only (the engine leaves the dialogue undrawn)");}
  static bool SourceHideSelfTest(){
@@ -1701,6 +1708,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
   if (name == "MeguLitHigurashi") { HigurashiOutput(tp, text, probe); return; }
   if (SadisticPageRedraw(name, tp)) return;
   if (RealLiveExtra(name,tp) && (!ManualPick || Selected!=tp.Key())) return;
+  NoteBodyStream(tp);
   // An opted-in UI body stays outside stream selection and the write-back pipeline.
   if (NaninovelUiCode(code)) {
    bool probing;
@@ -2620,18 +2628,23 @@ static bool GlyphPieceSelfTest(){var saved=ProfileGlyphPieces;try{ProfileGlyphPi
 static bool KeepStreamSelfTest(){var saved=ProfileKeepStream;try{ProfileKeepStream=AutoSelectSkipFrom(Json.Deserialize<object>("[\"^Krkr2wcs$\"]"));if(!KeepStream("Krkr2wcs")||KeepStream("KiriKiri1")||KeepStream("Krkr2wcsX"))return false;ProfileKeepStream=new System.Text.RegularExpressions.Regex[0];return !KeepStream("Krkr2wcs");}finally{ProfileKeepStream=saved;}}
  // The RealLive character reader labels every caller identically. Keep
  // automatic selection on the typewriter across backlog, save and reload.
- static volatile uint RealLiveDialogue;
+ static volatile uint RealLiveDialogue,RealLiveLearned;
  static bool RealLiveExtra(string name,ThreadParam tp){
   uint site=RealLiveDialogue;
   return site!=0&&name=="RealLive"&&tp.ctx!=site;
  }
+ // FVP marks its dialogue only once the reader asks for the places (native/megulithook/FvpBody.h Kind). A stream of that hook chosen
+ // before, without a role, says nothing from then on: the marked one takes its place when it first speaks.
+ static volatile string BodyStreamSpoke="";
+ static bool BodyStreamUnmarked(Candidate c){string body=BodyStreamSpoke;return body!=""&&c.role==0&&body.StartsWith(c.name+":",StringComparison.Ordinal);}
+ static void NoteBodyStream(ThreadParam tp){if(ProfileBodyStream=="")return;lock(Gate){Candidate c;if(!Candidates.TryGetValue(tp.Key(),out c)||c.role==0||c.name+":"+c.role==BodyStreamSpoke||!BodyStream(c.name,c.role))return;BodyStreamSpoke=c.name+":"+c.role;}DropSkippedSelection();}
  static bool AutoSelectSkipped(string name){foreach(var r in ProfileAutoSelectSkip)if(r.IsMatch(name??""))return true;return false;}
  /* 2026-12-01 制服カノジョ3（制服女友3）, test pack 1201a: the game profile reached HookBridge 0.3 s after the lone-stream shortcut had
     taken the mscorlib String stream (spawned before the reader resolved the game), so its float vectors stayed the dialogue up to the
     title. A list that arrives late applies to the stream already chosen too: an automatic choice it names is left (as when the stream
     goes away) and the next dialogue line chooses again; the reader clears the line that stream gave (core hookStreamLeft). A stream the
     user picked stays. */
- static void DropSkippedSelection(){string left="",code="",reason="autoSelectSkip";lock(Gate){Candidate c;if(Selected==""||ManualPick||!Candidates.TryGetValue(Selected,out c)||(!AutoSelectSkipped(c.name)&&!RealLiveExtra(c.name,c.tp)&&!LogStreams.Contains(Selected)))return;if(LogStreams.Contains(Selected))reason="logStream";left=Selected;code=c.code??"";MarkEmbedDirty(Selected);LeaveSelected();EndGdiPages();Selected="";Enabled=false;FromMemory=false;MemorySaved=false;ReceivedText=false;SelectedUnreadableRun=0;SelectedReadableRun=0;FlushFit();SyncGpuRenderers();List();}
+ static void DropSkippedSelection(){string left="",code="",reason="autoSelectSkip";lock(Gate){Candidate c;if(Selected==""||ManualPick||!Candidates.TryGetValue(Selected,out c)||(!AutoSelectSkipped(c.name)&&!RealLiveExtra(c.name,c.tp)&&!BodyStreamUnmarked(c)&&!LogStreams.Contains(Selected)))return;if(LogStreams.Contains(Selected))reason="logStream";left=Selected;code=c.code??"";MarkEmbedDirty(Selected);LeaveSelected();EndGdiPages();Selected="";Enabled=false;FromMemory=false;MemorySaved=false;ReceivedText=false;SelectedUnreadableRun=0;SelectedReadableRun=0;FlushFit();SyncGpuRenderers();List();}
   if(reason=="logStream")Diagnostic("leave "+left+": a log console (the profile's logStreamLines)");else Diagnostic("leave "+left+": the profile's autoSelectSkip names it");Emit(new{type="hookStreamLeft",id=left,code=code,to="",reason=reason});Status("文本流已按作品配置撤下，等待台词文本流");ScheduleEmbedSync();}
  // DrainOutput releases OutputGate before its caller resumes. Check every self-test
  // read deterministically instead of relying on a concurrent append to corrupt a snapshot.
@@ -2693,6 +2706,20 @@ static bool KeepStreamSelfTest(){var saved=ProfileKeepStream;try{ProfileKeepStre
    if(Selected!="")return fail("backlog or restored page cannot become the live sentence");
    OnOutput(rl,"RealLive",body,"「今日もよろしくお願いします！」");
    if(Selected!=body.Key())return fail("the RealLive dialogue remains selectable");
+   // FVP: the stream chosen before its dialogue was marked gives way to the marked one; names and menus never take over.
+   const string fv="HS4@32D30:World.exe";
+   var before=new ThreadParam{processId=42,addr=0x432d30,ctx=0x4381a0,ctx2=0};
+   var said=new ThreadParam{processId=42,addr=0x432d30,ctx=0x4381a0,ctx2=1};
+   var other=new ThreadParam{processId=42,addr=0x432d30,ctx=0x4381a0,ctx2=3};
+   ApplyProfile(new Dictionary<string,object>());Selected="";
+   OnCreate(fv,"EmbedFVP",before,true);OnOutput(fv,"EmbedFVP",before,"「おはようございます、先輩」");
+   if(Selected!=before.Key())return fail("an unmarked FVP stream is chosen by its text");
+   ApplyProfile(new Dictionary<string,object>{{"bodyStream","EmbedFVP:1"}});
+   OnCreate(fv,"EmbedFVP",other,true);OnOutput(fv,"EmbedFVP",other,"設定の変更を保存しますか？");
+   if(Selected!=before.Key())return fail("text beside the dialogue does not take the stream");
+   OnCreate(fv,"EmbedFVP",said,true);OnOutput(fv,"EmbedFVP",said,"夜。");
+   if(Selected!=said.Key())return fail("the marked FVP dialogue takes over from its first line");
+   ApplyProfile(layout);Selected=body.Key();
    // The emulator's read-only side stream has a split, not an embed flag.
    const string guest="HQXN2@817E7DA8:JIT:YUZU";
    var actor=new ThreadParam{processId=42,addr=0x5200,ctx2=0x4E414D45};
@@ -2778,7 +2805,8 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
   RealLiveDialogue=d!=null&&d.TryGetValue("realliveDialogue",out av)&&UInt32.TryParse(Convert.ToString(av),out liveSite)?liveSite:0;
   ProfileKeepGameDialogue=d!=null&&d.TryGetValue("keepGameDialogue",out av)&&true.Equals(av);
   ProfileNscripterBody=d!=null&&d.TryGetValue("nscripterBody",out av)&&true.Equals(av);
-  ProfileBodyStream=d!=null&&d.TryGetValue("bodyStream",out av)&&av is string&&((string)av).Length<=40?(string)av:"";
+  BodyStreamSpoke="";ProfileBodyStream=d!=null&&d.TryGetValue("bodyStream",out av)&&av is string&&((string)av).Length<=40?(string)av:"";
+  if(RealLiveDialogue==0&&BodyStream("RealLive",0))RealLiveDialogue=RealLiveLearned;
   ApplyGuestProfile(d);
   ProfileBgiQuoteSpans=d!=null&&d.TryGetValue("bgiQuoteSpans",out av)&&true.Equals(av);
   {bool body=d!=null&&d.TryGetValue("engineBody",out av)&&true.Equals(av);if(body!=ProfileEngineBody){ProfileEngineBody=body;FlushFit();}}
@@ -3166,7 +3194,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
       return new{type="hookEngineDraw",engine="spikechunsoft",line=s};
     // draw.engineBody (core/engine-body.cjs): the hidden dialogue's characters, readings and page end; the observation rows (run=) stay diagnostics
     {var ready=Regex.Match(s??"",@"^ToMe_DRAWRUN engine=([a-z]{2,16}) ready$");if(ready.Success)return new{type="hookEngineDraw",engine=ready.Groups[1].Value,line=s};}
-    {var body=Regex.Match(s??"","^ToMe_DRAWRUN engine=(bgi|majiro|malie|nexas) (?:body|ruby|cleared)=[0-9]");
+    {var body=Regex.Match(s??"","^ToMe_DRAWRUN engine=(bgi|majiro|malie|nexas|reallive|softpal|advhd|fvp) (?:body|typing|ruby|cleared)=[0-9]");
      if(body.Success)return s.Length<=1000?new{type="hookEngineDraw",engine=body.Groups[1].Value,line=s}:null;}
     // engine-draw SiglusEngine (native/megulithook/SiglusDraw.h): runs, clears, screen origins and choice items go to the kernel as they are
     // (core/siglus-draw.cjs); the hook's own on / off notes stay diagnostics
@@ -3229,17 +3257,25 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
   if(Convert.ToString(siglusRun["type"])!="hookEngineDraw"||Convert.ToString(siglusRun["engine"])!="siglus"||Convert.ToString(siglusRun["line"])!="ToMe_DRAWRUN engine=siglus clear id=16b77234"||
      EngineInfo("ToMe_DRAWRUN engine=siglus on: push e54a00")!=null||EngineInfo("ToMe_DRAWRUN engine=siglus off: no bracket check")!=null||EngineInfo("ToMe_DRAWRUN engine=siglus sel gone id=1")==null||EngineInfo("ToMe_DRAWRUN engine=siglus origin gone id=1")==null||EngineInfo("ToMe_DRAWRUN engine=siglus origin id=1 ox=2 oy=3")==null||
      EngineInfo("ToMe_DRAWRUN engine=siglus run=1 role=line "+new string('a',1000))!=null)return false;
-  foreach(string engine in new[]{"bgi","majiro","malie","nexas"}){
+  foreach(string engine in new[]{"bgi","majiro","malie","nexas","reallive","softpal","advhd","fvp"}){
    string row="ToMe_DRAWRUN engine="+engine+" body=3 at=0 canvas=1280,720 size=27 color=ffffffff pen=238,520,25;263,520,25 text=ドア";
    var run=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo(row)));
    if(Convert.ToString(run["type"])!="hookEngineDraw"||Convert.ToString(run["engine"])!=engine||Convert.ToString(run["line"])!=row||
-      EngineInfo("ToMe_DRAWRUN engine="+engine+" cleared=3")==null||EngineInfo("ToMe_DRAWRUN engine="+engine+" run=1 row=0 n=2 text=ドア")!=null)return false;}
+      EngineInfo("ToMe_DRAWRUN engine="+engine+" cleared=3")==null||EngineInfo(row.Replace(" body="," typing="))==null||EngineInfo("ToMe_DRAWRUN engine="+engine+" run=1 row=0 n=2 text=ドア")!=null)return false;}
   {string was=ProfileBodyStream,sel=Selected;try{Selected="";var body=new Candidate{name="EmbedBGI",embed=true,role=1};
    ProfileBodyStream="";if(FirstDialoguePiece(body,"……。"))return false;
    ProfileBodyStream="EmbedBGI:1";if(!FirstDialoguePiece(body,"……。")||FirstDialoguePiece(new Candidate{name="EmbedBGI",embed=true,role=0},"……。")||FirstDialoguePiece(new Candidate{name="BGI",embed=true,role=1},"……。"))return false;
+   ProfileBodyStream="RealLive|avg3217d:1";if(!FirstDialoguePiece(new Candidate{name="avg3217d",role=1},"……。")||FirstDialoguePiece(new Candidate{name="avg3217d",role=3},"……。")||FirstDialoguePiece(new Candidate{name="avg3217d",role=0},"……。"))return false;
    ProfileBodyStream="EmbedBGI";if(!FirstDialoguePiece(body,"……。")||FirstDialoguePiece(new Candidate{name="EmbedBGI",embed=true,role=2},"……。"))return false;
-   Selected="x";if(FirstDialoguePiece(body,"……。"))return false;}finally{ProfileBodyStream=was;Selected=sel;}}
-  foreach(string ready in new[]{"bgi","majiro","siglus","mages","malie","nexas"}){var said=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_DRAWRUN engine="+ready+" ready")));
+   Selected="x";if(FirstDialoguePiece(body,"……。"))return false;
+   /* RealLive: every caller has the same name; the first hidden character says which one is the dialogue */
+   uint site=RealLiveDialogue;try{Selected="";ProfileBodyStream="RealLive";RealLiveDialogue=0;var type=new Candidate{name="RealLive",tp=new ThreadParam{ctx=0x9a595}};
+    if(FirstDialoguePiece(type,"……。"))return false;string hit="MeguLit_SRCHIDE hit engine=reallive stream=415b00:9a595:19fd80 n=1";LearnRealLiveDialogue(hit,SourceHideStream(hit));
+    if(RealLiveDialogue!=0x9a595||!FirstDialoguePiece(type,"……。")||FirstDialoguePiece(new Candidate{name="RealLive",tp=new ThreadParam{ctx=0xc2977}},"……。")||!RealLiveExtra("RealLive",new ThreadParam{ctx=0xc2977}))return false;
+    RealLiveDialogue=0;ProfileBodyStream="";LearnRealLiveDialogue(hit,SourceHideStream(hit));if(RealLiveDialogue!=0)return false;
+   }finally{RealLiveDialogue=site;RealLiveLearned=0;}
+  }finally{ProfileBodyStream=was;Selected=sel;}}
+  foreach(string ready in new[]{"bgi","majiro","siglus","mages","malie","nexas","reallive","softpal","advhd","fvp"}){var said=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_DRAWRUN engine="+ready+" ready")));
    if(said==null||Convert.ToString(said["type"])!="hookEngineDraw"||Convert.ToString(said["engine"])!=ready||Convert.ToString(said["line"])!="ToMe_DRAWRUN engine="+ready+" ready")return false;}
   if(EngineInfo("ToMe_DRAWRUN engine=bgi ready ")!=null)return false;
   var mages=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_DRAWRUN engine=mages ev=clear page=0 seq=1")));

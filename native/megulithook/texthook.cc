@@ -7,6 +7,7 @@
 #include "MeguLitDrawSkip.h"
 #include "MeguLitMarks.h"
 #include "MeguLitBlankMerge.h"
+#include "EngineBodyControl.h"
 int MeguLitEmbedArm(HookParam &hp, TextBuffer &buff, const ThreadParam &tp);
 void ObserveNaninovelDrop(hook_context *context, const HookParam &hp, const ThreadParam &tp, const TextBuffer &buffer);
 ThreadParam MeguLitEmbedTp{};
@@ -325,6 +326,8 @@ void TextHook::Send(hook_context *context)
 			buff.size = GetLength(context, lpDataIn);
 		}
 
+		if (EngineBody::Marks(hp.name))
+			lpSplit = EngineBody::Kind(hp.address, (const char *)lpDataIn, context->stack); /* MeguLit (EngineBodyControl.h) */
 		if (buff.size <= 0)
 			__leave;
 		if (buff.size > TEXT_BUFFER_SIZE)
@@ -445,7 +448,9 @@ void TextHook::Send(hook_context *context)
 				zeros = 4;
 			if (waitfornotify(&buff, tp))
 			{
-				if (hp.type & EMBED_AFTER_NEW)
+				if (EngineBody::Keeps(hp.name))
+					; /* MeguLit (EngineBodyControl.h KeepText): the engine lays the text out as written and draws none of it */
+				else if (hp.type & EMBED_AFTER_NEW)
 				{
 					auto size = max(size_origin, buff.size + zeros);
 					auto _ = new char[size];
