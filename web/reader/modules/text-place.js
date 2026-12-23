@@ -357,7 +357,7 @@
       edge > plate.top - gap && edge - row.height < plate.bottom + gap ? plate.top - gap : edge;
   };
   // An armed page that shows more than one of its lines.
-  const severalLines = () => !!page?.armed && page.awake && page.lines.filter(l => l.rects.some(Boolean)).length > 1;
+  const severalLines = () => !!page?.armed && page.awake && page.lines.filter(l => l.rects.some(Boolean) && !(isName(l) && profileOn('placement.translationAboveFirst'))).length > 1;
   function placeBand(win, sentence, area, text) {
     /* `text`: the window's own data names the first character's place, the size and the row step (catsystem2-window.cjs). Its first row
        stands on the game's, the reading above it */
@@ -700,6 +700,19 @@
     const low = Math.max(...rects.map(r => r[1] + r[3] / 2)), row = rects.filter(r => Math.abs(r[1] + r[3] / 2 - low) < r[3] / 2);
     return { x: Math.max(...row.map(r => r[0] + r[2])), y: Math.min(...row.map(r => r[1])), h: Math.max(...row.map(r => r[3])), beside };
   }
+  /* What the game says is a name (its name plate drawn in place, or a row of the page that is one): no text of the story */
+  const isName = l => String(l.id).endsWith('.name');
+  /* Where a translation above the line may end (placement.translationAboveFirst): over the readings of the line's first row, and over a
+     name that stands in its way, never on it. */
+  function clearAbove(row, edge, upper, gap, rb) {
+    const sentence = row.closest('.sentence-window')?.querySelector('.sentence-text:not(.megulit-old-line)');
+    const read = [...sentence?.querySelectorAll('.megulit-ruby-base[data-megulit-reading]') || []].find(n => { const r = n.getBoundingClientRect(); return r.height && r.top < upper + r.height / 2; });
+    if (read) edge = Math.min(edge, upper - gap - parseFloat(getComputedStyle(read, '::before').fontSize));
+    const names = extras.items.filter(i => i.kind === 'n').flatMap(i => i.rects.map(mapper(i.client || extras.client)))
+      .concat(page ? page.lines.filter(isName).flatMap(l => l.rects).map(pageMap()) : []).filter(Boolean).sort((a, z) => z[1] - a[1]);
+    for (const n of names) if (n[0] < rb.right && n[0] + n[2] > rb.left && n[1] < edge && n[1] + n[3] > edge - rb.height) edge = Math.min(edge, n[1] - gap);
+    return edge;
+  }
   /* One fit for pinned rows, native Japanese, NVL pages and individual glyphs. A short translation stays at its natural
      position, including the configured gap. One that does not fit takes the first of these places that holds a whole row:
      1. under the line, down to the strip kept for the game's buttons; the configured gap gives way before the place does;
@@ -707,6 +720,7 @@
      3. above a line that is alone on the screen (upper: its top edge), clear of the speaker's name;
      4. one row on a plate, right above the line (b.translationRowOver): on a page of several paragraphs it covers one
         already read, never the line itself. The strip of the game's buttons stays free throughout.
+     placement.translationAboveFirst, for a line alone on the screen: 1, then 3, then 2 only for a translation that shows whole there, then 4.
      In each place 译文自动缩小 may take the size down to .8 if that shows all of it; otherwise the user's size stands, the
      whole rows that fit are shown and the wheel brings the rest. */
   function clipAt(row, bounds, scrollTop, { gap = 4, shrink = [], others = [], align, line, upper = bounds[1], alone = false } = {}) {
@@ -719,6 +733,7 @@
       set(row, 'max-width', Math.max(1, width) + 'px');
       rb = row.getBoundingClientRect();
     }
+    const aboveFirst = alone && profileOn('placement.translationAboveFirst');
     const base = parseFloat(getComputedStyle(shrink[0] || row).fontSize) || 16;
     const measured = find => { align?.(); rb = row.getBoundingClientRect(); return find(); };
     const fitted = find => {
@@ -748,18 +763,21 @@
       // The blank leading of its rows may reach past the Japanese row; its characters stay beside it.
       const lead = Math.max(0, b.translationRow(row) - (parseFloat(getComputedStyle(row.querySelector('.megulit-cn-output') || row).fontSize) || base)) / 2;
       const got = freeBand(row, line.y - lead, Math.max(line.y, end) + lead, [], gap);
-      if (got) return { ...got, x, y: Math.max(first, line.y + Math.max(-lead, (line.h - got.height) / 2)) };
+      if (got && (got.whole || !aboveFirst)) return { ...got, x, y: Math.max(first, line.y + Math.max(-lead, (line.h - got.height) / 2)) };
       row.classList.remove('megulit-cn-tail');
       if (width) set(row, 'max-width', width); else row.style.removeProperty('max-width');
       return null;
     };
-    const ceiling = () => b.translationUpperEdge(Math.min(last, upper - gap), rb, gap);
+    const ceiling = () => {
+      const edge = b.translationUpperEdge(Math.min(last, upper - gap), rb, gap);
+      return aboveFirst ? clearAbove(row, edge, upper, gap, rb) : edge;
+    };
     const over = () => {
       const got = freeBand(row, first, ceiling(), [], gap);
       return got && { ...got, y: got.hi - got.height };
     };
     const plate = () => { const height = Math.min(rb.height, b.translationRow(row)); return { y: b.translationRowOver(ceiling(), first, last, height), height, whole: height === rb.height, plate: true }; };
-    const band = fitted(under) || line?.beside && fitted(beside) || alone && fitted(over) || line && !line.beside && fitted(beside) || fitted(plate);
+    const band = fitted(under) || (aboveFirst ? fitted(over) || line && fitted(beside) : null) || !aboveFirst && (line?.beside && fitted(beside) || alone && fitted(over) || line && !line.beside && fitted(beside)) || fitted(plate);
     if (band.plate) row.classList.add('megulit-cn-plate');
     const dx = band.x !== undefined ? band.x - rb.left : Math.min(edge - rb.right, Math.max(0, Math.max(0, left) - rb.left));
     if (!band.whole) {
@@ -945,7 +963,7 @@
     return page.lines.filter(l => l !== cur).flatMap(l => l.rects).map(map).concat(options).filter(Boolean).sort((a, b) => a[1] - b[1]);
   }
   // The page shows nothing besides this stretch of the line: what is above it is the game's picture.
-  const alone = (cur, at, count) => page.lines.reduce((n, l) => n + l.rects.filter(Boolean).length, 0) <= cur.rects.slice(at, at + count).filter(Boolean).length;
+  const alone = (cur, at, count) => page.lines.filter(l => !(isName(l) && profileOn('placement.translationAboveFirst'))).reduce((n, l) => n + l.rects.filter(Boolean).length, 0) <= cur.rects.slice(at, at + count).filter(Boolean).length;
   function underGameLine(win, sentence) {
     const text = readerLine(), row = win?.querySelector('.megulit-cn-row'); if (!text || !row || !page) return;
     let cur = null; for (let i = page.lines.length - 1; i >= 0; i--) if (page.lines[i].text.includes(text) && page.lines[i].rects.length) { cur = page.lines[i]; break; }
