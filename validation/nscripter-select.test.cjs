@@ -79,10 +79,10 @@ test('原生：只在阅读层隐藏时留空，留空的是等长全角空白�
  assert.match(src,/m\.blank\[i\]\[k\] = \(char\)0x81; m\.blank\[i\]\[k \+ 1\] = \(char\)0x40;/);
  assert.match(src,/if \(!len \|\| len > MaxOption \|\| \(len & 1\)\) return;/,'an option that is not two-byte characters is left to the game');
  assert.match(src,/if \(from < C\.select \|\| from >= C\.selectEnd\) return;/,'only the choice routine\'s own calls of cell');
- assert.match(src,/if \(hide\) s->stack\[1\] = \(uintptr_t\)M\.blank\[i\];/);
+ assert.match(src,/if \(hide\) \{ KeepOption\([^;]*; s->stack\[1\] = \(uintptr_t\)M\.blank\[i\]; \}/);
  assert.match(src,/"ToMe_ENGINE_TEXT engine=nscripter ev=text role=choice id=s%ld\.%d x=%d y=%d size=%d canvas=%dx%d hidden=%d text=%s"/);
  assert.match(src,/"ToMe_ENGINE_TEXT engine=nscripter ev=gone id=s%ld\.%d"/);
- assert.match(src,/HasChoice = NewHook\(cell, "NScripterCell"\) && NewHook\(select, "NScripterSelect"\);/);
+ assert.match(src,/HasChoice = one && NewHook\(select, "NScripterSelect"\);/);
  const install=src.slice(src.indexOf('inline bool Install()'),src.indexOf('inline DWORD WINAPI Watch'));
  assert.equal([...src.matchAll(/\bNewHook\s*\(/g)].length,[...install.matchAll(/\bNewHook\s*\(/g)].length,'NewHook only in Install()');
  assert.doesNotMatch(src+bridge,/ToMe_NSCRIPTER_SELECT/,'no engine-specific line of its own');

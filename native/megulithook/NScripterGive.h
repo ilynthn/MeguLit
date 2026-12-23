@@ -54,10 +54,10 @@ namespace NScripterGive
     return n;
   }
   // the marks on a device context whose client is cw x ch. A client as wide as the canvas is not scaled (a window menu takes the
-  // canvas's last rows, NScripterTextSig::VisibleHeight).
-  inline void Draw(const Page &p, HDC dc, int cw, int ch)
+  // canvas's last rows, NScripterTextSig::VisibleHeight). `count`: the first so many marks.
+  inline void Draw(const Page &p, int count, HDC dc, int cw, int ch)
   {
-    if (!p.count || p.w <= 0 || p.h <= 0 || cw <= 0 || ch <= 0) return;
+    if (!count || p.w <= 0 || p.h <= 0 || cw <= 0 || ch <= 0) return;
     const bool one = cw == p.w;
     LOGFONTA lf = p.font;
     // the game's font is made three times the size (it is smoothed by hand): back to the size on the canvas
@@ -71,7 +71,7 @@ namespace NScripterGive
     SetBkMode(dc, TRANSPARENT);
     SetTextAlign(dc, TA_LEFT | TA_TOP);
     for (int pass = 0; pass < 2; pass++)
-      for (int i = 0; i < p.count; i++)
+      for (int i = 0; i < count; i++)
       {
         const Mark &m = p.marks[i];
         const int x = (one ? m.x : MulDiv(m.x, cw, p.w)) + (pass ? 0 : 1), y = (one ? m.y : MulDiv(m.y, ch, p.h)) + (pass ? 0 : 1);
@@ -83,11 +83,11 @@ namespace NScripterGive
   }
   // a few pixels of what was drawn: the game painting over it shows as another colour there
   struct Seen { int n = 0; POINT at[MaxProbes]; COLORREF c[MaxProbes]; };
-  inline void Look(const Page &p, HDC dc, int cw, int ch, Seen *s)
+  inline void Look(const Page &p, int count, HDC dc, int cw, int ch, Seen *s)
   {
     s->n = 0;
-    const int step = p.count / MaxProbes + 1, half = p.cell / 2;
-    for (int i = 0; i < p.count && s->n < MaxProbes; i += step)
+    const int step = count / MaxProbes + 1, half = p.cell / 2;
+    for (int i = 0; i < count && s->n < MaxProbes; i += step)
     {
       // along the middle of the character, the first pixel in its own colour
       const int x = cw == p.w ? p.marks[i].x : MulDiv(p.marks[i].x, cw, p.w), y = cw == p.w ? p.marks[i].y : MulDiv(p.marks[i].y, ch, p.h);

@@ -35,7 +35,7 @@ function cmvsMessage(profile){
 function nscripter(profile){
  const legacy=Profiles.get(profile,'draw.nscripterText',false)===true;
  const log=Profiles.get(profile,'draw.nscripterBacklog',false)===true&&Profiles.loadEngine('nscripter').logLayout(profile.draw);
- const placed=Profiles.get(profile,'draw.nscripterPlacedOnly',false)===true?{nscripterPlaced:true}:{};
+ const placed=Profiles.get(profile,'draw.engineBody',false)===true?{nscripterPlaced:true}:{};
  if(legacy&&!log)return {nscripterText:true,...placed};
  const roles=(legacy||Profiles.get(profile,'draw.nscripterBody',false)===true?1:0)|
   (legacy||Profiles.get(profile,'draw.nscripterChoice',false)===true?2:0)|(log?4:0);

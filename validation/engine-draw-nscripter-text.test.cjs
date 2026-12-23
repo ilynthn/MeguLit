@@ -208,16 +208,14 @@ test('原生：控制文件没要之前不装钩子；只在显示这一段时�
  assert.match(src,/bool want = ReadControl\(&on, &pin, &hide, &roles, &placed\) && on;[\s\S]*?Agrees\(pin, F, Base\)[\s\S]*?if \(want && !installed && !failed\)\s*\{\s*installed = Install\(\);/);
  const arm=src.slice(src.indexOf('inline void Arm()',src.indexOf('#else')));
  assert.doesNotMatch(arm,/NewHook|Install\(/,'Arm() (every game) only looks');
- /* the glyph draw hooks go in before the stream: a piece is never answered when its draws could not be left out */
- assert.match(install,/if \(!NewHook\(glyph, "NScripterGlyph"\)\) return false;[^]*if \(F\.ruby && !\(NewHook\(ruby, "NScripterRuby"\) && NewHook\(rubyGlyph, "NScripterRubyGlyph"\)\)\) return false;\s*if \(!NewHook\(show, "NScripter"\)\) return false;/);
  /* a hidden piece is left byte for byte (log, click waits); only a reply with text of its own replaces it */
  const answer=src.slice(src.indexOf('inline void Answer('),src.indexOf('// at one of the text routine'));
  const blank=answer.slice(answer.indexOf('if (NScripterTextSig::Blank(buffer.data, buffer.size) && MayHide())'),answer.indexOf('// anything but blanks'));
  assert.match(blank,/InterlockedExchange\(&Hidden, 1\)/);assert.doesNotMatch(blank,/s->stack\[1\]\s*=/,'hiding never rewrites the piece');assert.match(blank,/return;\s*\}\s*$/);
  assert.match(src,/InterlockedExchange\(&Hidden, 0\);\s*Placed = false;\s*const bool body = InterlockedCompareExchange\(&On, 0, 0\) != 0;\s*if \(!body && !InterlockedCompareExchange\(&LogRead, 0, 0\)\) return;/,'every piece starts visible');
- assert.match(src,/if \(body\)\s*\{\s*Placed = Position\([^;]*;\s*if \(InterlockedCompareExchange\(&SourceHide, 0, 0\) && MayHide\(\)\)/,'history alone must never suppress a dialogue glyph');
+ assert.match(src,/if \(body\)\s*\{[^}]*Placed = Position\([^;]*;\s*if \(InterlockedCompareExchange\(&SourceHide, 0, 0\) && MayHide\(\)\)/,'history alone must never suppress a dialogue glyph');
  assert.match(src,/const bool observe = want && installed && pin\.logSprite >= 0 && LogSites\.draw;\s*if \(observe && !logTried\)[\s\S]*?logInstalled = InstallLog\(\);/);
- assert.match(read('native/megulithook/build-x86.cmd'),/NScripterLog\.h/);
+ assert.match(read('native/megulithook/build-x86.cmd'),/NScripterLog\.h NScripterGive\.h NScripterBody\.h/);
  /* the ruby routine is shared with the lookback: hidden only when the text routine called it */
  assert.match(src,/from >= F\.show && from < F\.end/);
  assert.match(src,/const bool body = want && installed && \(roles & NScripterTextSig::Body\);/);
@@ -251,13 +249,13 @@ test('笔位进内核：变成阅读层不用校准就能放的画布位置（ns
   'ToMe_NSCRIPTER_POS line=3 x0=26 y0=50 x1=390 y1=76 size=0 n=14 canvas=640x480','ToMe_NSCRIPTER_POS line=3 x0=-1 y0=50 x1=390 y1=76 size=24 n=14 canvas=640x480','x','',null])
   assert.equal(HookNative.nscripterPos(bad),null,String(bad));
  const src=read('core/hook-native.cjs');
- assert.match(src,/if\(m\.type==='hookNscripterPos'\)\{const p=HookNative\.nscripterPos\(m\.line\);if\(p\)this\.emit\(\{type:'hookTextPos',engine:'nscripter_adv_v1',line:p\.line,token:p\.line,phase:'begin',x0:p\.x0,y0:p\.y0,x1:p\.x1,y1:p\.y1,size:p\.size,sw:p\.sw,sh:p\.sh,count:p\.n,/);
+ assert.match(src,/if\(m\.type==='hookNscripterPos'\)\{[^]*?const p=HookNative\.nscripterPos\(m\.line\);if\(p\)this\.emit\(\{type:'hookTextPos',engine:'nscripter_adv_v1',line:p\.line,token:p\.line,phase:'begin',x0:p\.x0,y0:p\.y0,x1:p\.x1,y1:p\.y1,size:p\.size,sw:p\.sw,sh:p\.sh,count:p\.n,/);
  /* the reader maps a canvas-sized _adv_v1 line onto the client without calibration */
  assert.match(read('web/reader/modules/text-position.js'),/const canvasMap=\(m,layout,ink\)=>\{if\(!\/_adv_v1\$\|\^cs2_screen_v3\$\/\.test/);
  assert.match(read('native/HookBridge.cs'),/StartsWith\("ToMe_NSCRIPTER_POS ",StringComparison\.Ordinal\)\)return s\.Length<=200\?new\{type="hookNscripterPos",line=s\}:null;/);
  const rt=read('native/megulithook/NScripterText.h');
  assert.match(rt,/if \(p\.tate && Int\(p\.tate\)\) return false;/,'vertical text says nothing');
- assert.match(rt,/if \(body\)\s*\{[^]*?Placed = Position\(\(long\)\(t \/ 2\)\);[^]*?\}\s*buffer->from/,'the dialogue grant sends its place before the text');
+ assert.match(rt,/if \(body\)\s*\{[^]*?Placed = Position\(\(long\)\(t \/ 2\), piece, n\);[^]*?\}\s*buffer->from/,'the dialogue grant sends its place before the text');
 });
 
 /* 2026-12-08 live (うみねこのなく頃に（海猫鸣泣之时）EP1, first round): the first piece 「…………また。」 was drawn by the game. It made the

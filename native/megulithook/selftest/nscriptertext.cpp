@@ -273,14 +273,14 @@ int main()
     page.Add(bar, 2, 100, 200, RGB(255, 0, 0)); page.Add(bar, 2, 100, 200, RGB(255, 0, 0)); page.Add(bar, 2, 126, 200, RGB(0, 255, 0)); page.Add(bar, 2, 60, 300, RGB(255, 255, 255), 1);
     Check(page.count == 3 && page.font.lfHeight == -72, "the second, bold draw of a character is the same mark; the font is the game's");
     auto box = [&](int x0, int y0, int x1, int y1, COLORREF c) { GdiFlush(); int k = 0; for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) k += GetPixel(dc, x, y) == c; return k; };
-    NScripterGive::Draw(page, dc, 640, 461);
+    NScripterGive::Draw(page, page.count, dc, 640, 461);
     Check(box(100, 200, 126, 226, RGB(255, 0, 0)) > 60 && box(126, 200, 152, 226, RGB(0, 255, 0)) > 60 && !box(130, 200, 640, 480, RGB(255, 0, 0)) && !box(0, 230, 640, 290, RGB(255, 255, 255)),
           "drawn at the canvas place, unscaled under a window menu, in the size of the canvas");
-    NScripterGive::Seen seen; NScripterGive::Look(page, dc, 640, 461, &seen);
+    NScripterGive::Seen seen; NScripterGive::Look(page, page.count, dc, 640, 461, &seen);
     const bool kept = !NScripterGive::Gone(dc, seen);
     RECT all = {0, 0, 1280, 960}; FillRect(dc, &all, (HBRUSH)GetStockObject(BLACK_BRUSH));
     Check(seen.n == 3 && kept && NScripterGive::Gone(dc, seen), "the game painting over it is noticed");
-    NScripterGive::Draw(page, dc, 1280, 960);
+    NScripterGive::Draw(page, page.count, dc, 1280, 960);
     Check(box(200, 400, 252, 452, RGB(255, 0, 0)) > 240, "a client twice the canvas: twice the place and the size");
     page.Drop(true); const bool noMenu = page.count == 2 && !page.marks[0].id;
     page.Drop(false);
