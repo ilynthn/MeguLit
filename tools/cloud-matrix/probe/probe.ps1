@@ -26,9 +26,9 @@ public static class In {
   public static string Modes() { var s = ""; var m = new DM(); m.size = (short)Marshal.SizeOf(typeof(DM)); for (int n = 0; EnumDisplaySettings(null, n, ref m); n++) { var t = m.w + "x" + m.h + "x" + m.bpp + " "; if (!s.Contains(t)) s += t; } return s; }
   public static int Res(int w, int h) { var m = new DM(); m.size = (short)Marshal.SizeOf(typeof(DM)); EnumDisplaySettings(null, -1, ref m); m.w = w; m.h = h; m.fields = 0x180000; return ChangeDisplaySettings(ref m, 0); }
 }
-'@ -ReferencedAssemblies System.Drawing, System.Drawing.Primitives -ErrorAction SilentlyContinue
+'@ -ReferencedAssemblies System.Drawing
 [void][In]::SetProcessDPIAware()
-function Shot($n) { try { $b = [Windows.Forms.SystemInformation]::VirtualScreen; $i = [Drawing.Bitmap]::new($b.Width, $b.Height); $g = [Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.X, $b.Y, 0, 0, $i.Size); $i.Save("$out\$n.png"); $i } catch { "shot failed: $_" } }
+function Shot($n) { try { $b = [Windows.Forms.SystemInformation]::VirtualScreen; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; $g = [Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.X, $b.Y, 0, 0, $i.Size); $i.Save("$out\$n.png"); $i } catch { "shot failed: $_" } }
 '== machine'
 Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, @{n='FreeGB';e={[math]::Round($_.FreePhysicalMemory/1MB,1)}} | Format-List
 "cpu $([Environment]::ProcessorCount); $(Get-CimInstance Win32_VideoController | ForEach-Object { $_.Name + ' ' + $_.DriverVersion })"
@@ -37,6 +37,8 @@ Get-PSDrive -PSProvider FileSystem | Format-Table Name, Used, Free | Out-String
 "EnableLUA $((Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System).EnableLUA)"
 "explorer: $(@(Get-Process explorer,dwm -ErrorAction SilentlyContinue | ForEach-Object { $_.Name + '#' + $_.SessionId }) -join ' ')"
 query user 2>&1
+'== windows'; Get-Process | Where-Object MainWindowHandle -ne 0 | ForEach-Object { "$($_.ProcessName) $($_.Id) $($_.MainWindowTitle)" }
+(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
 '== display'; "screen $([Windows.Forms.SystemInformation]::VirtualScreen)"; [In]::Modes()
 "1920x1080 -> $([In]::Res(1920,1080))"; Start-Sleep 2; "screen $([Windows.Forms.SystemInformation]::VirtualScreen)"
 [void](Shot '0-desktop')
