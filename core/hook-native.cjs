@@ -1556,7 +1556,13 @@ class HookNative{
     this.trace('new line while the engine backlog page is open: the backlog is taken as closed');require('./engine-log.cjs').reset(this);
    }
    const lastRead=recent.length?recent[recent.length-1]:'',quiet=L.active||now-(progressWas||0)>=2000||!!lastRead&&!key.includes(lastRead)&&!lastRead.includes(key);
-   if(!L.seen.has(key)&&key.length>=12&&quiet&&HookNative.gluedLines(key,recent)){
+   // A longer repetition can itself be the next instruction. Only the
+   // same live stream can contradict the glued-text heuristic, never
+   // an open log or an earlier replay already waiting for confirmation.
+   const nextBody=this.profile?.source?.scriptReading===true&&this.state.hookSourceOrigin==='live'&&
+     selectedHook(m)&&m.origin!=='history'&&m.hookActive===true&&m.sourceCode&&m.sourceCode===this.lastSourceStream&&
+     !L.active&&!L.held&&!this.engineLog?.open&&this.scriptSync?.nextLiteralBody(this.lastSource,text);
+   if(!nextBody&&!L.seen.has(key)&&key.length>=12&&quiet&&HookNative.gluedLines(key,recent)){
     L.progressAt=progressWas; /* a replay is no progress of the story */
     if(!L.active){L.active=true;L.held=null;this.trace('native log detected (earlier lines glued in one text); reading paused');this.notify({hookNativeLog:true});}
     clearTimeout(L.timer);L.timer=setTimeout(()=>end(true),1500);L.timer.unref?.();return;}

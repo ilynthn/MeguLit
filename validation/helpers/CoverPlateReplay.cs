@@ -69,7 +69,46 @@ static class CoverPlateReplay {
    /* the same page again: its plate frame is spent; tried at most three times, then it waits for the next line */
    int tries=0;while((bool)pending.GetValue(mask)||tries==0){once();if(++tries>6)break;}
    bool ok=got&&plate["plate"].Equals(true)&&plate["jpeg"]!=null&&tries<=3&&!(bool)pending.GetValue(mask);
-   Console.WriteLine("CAPTURE "+Json.Serialize(new{ok,read=got,plate=plate==null?null:plate["plate"],tries,pending=pending.GetValue(mask)}));
+   // In-place replacement needs two pictures of the same still line, even
+   // when the plate above already used the normal capture for this page.
+   // A single-row window found during a transition is too short for the next line.
+   int scans=0;
+   GameTextMask.Locator=delegate(Bitmap b){scans++;return new List<Rectangle>();};
+   var find=typeof(GameTextMask).GetMethod("CoverFind",Flags);
+   mask.Cover(true,40,240,560,100,false,true,true);
+   typeof(GameTextMask).GetField("CoverFound",Flags).SetValue(mask,new Rectangle(40,240,560,36));
+   typeof(GameTextMask).GetField("CoverFoundSize",Flags).SetValue(mask,new Size(640,360));
+   typeof(GameTextMask).GetField("CoverFoundKey",Flags).SetValue(mask,new byte[64*32*3]);
+   typeof(GameTextMask).GetField("CoverShownLines",Flags).SetValue(mask,new List<Rectangle>{new Rectangle(40,242,120,24)});
+   using(var same=new Bitmap(640,360)){
+    find.Invoke(mask,new object[]{same,3,"一行目"});
+    find.Invoke(mask,new object[]{same,9,"一行目\n二行目\n三行目"});
+   }
+   if(scans!=1)throw new Exception("Expected a fresh measurement for the taller line only: "+scans);
+   // The game types the second row of the same source after the first capture.
+   int phase=0;
+   GameTextMask.Locator=delegate(Bitmap b){
+    var lines=new List<Rectangle>{new Rectangle(80,240,210,22)};
+    if(++phase>1)lines.Add(new Rectangle(80,275,220,22));
+    return lines;
+   };
+   using(var frame=new Bitmap(640,360)){
+    var args=new object[]{frame,20,"一行目の台詞です\n二行目の台詞です"};
+    find.Invoke(mask,args);find.Invoke(mask,args);
+    if(phase!=2||(bool)typeof(GameTextMask).GetField("CoverPage",Flags).GetValue(mask))
+     throw new Exception("Typewriter rows were treated as a new page: "+phase);
+    var block=(List<Rectangle>)typeof(GameTextMask).GetField("CoverCurrentRows",Flags).GetValue(mask);
+    if(block==null||block.Count!=2)throw new Exception("Missing rows on the settled picture");
+   }
+   GameTextMask.Locator=delegate(Bitmap b){return new List<Rectangle>();};
+   mask.SetSource("テストの台詞");
+   mask.Cover(true,40,240,560,100,false,false,true);
+   once();bool waiting=(bool)pending.GetValue(mask);
+   Thread.Sleep(TextErase.Settle.StepMs);
+   once();object result;
+   bool replied=queue.TryDequeue(out result)&&Read(result).ContainsKey("inplace");
+   ok=ok&&waiting&&replied&&!(bool)pending.GetValue(mask);
+   Console.WriteLine("CAPTURE "+Json.Serialize(new{ok,read=got,plate=plate==null?null:plate["plate"],tries,waiting,replied,pending=pending.GetValue(mask)}));
    return ok?0:1;
   }
  }
@@ -87,12 +126,14 @@ static class CoverPlateReplay {
      lock(said){foreach(var o in said){var d=Read(o);if("coverPlate".Equals(d["type"])&&d.ContainsKey("plate")){said.Clear();return d;}}said.Clear();}}
     return null;};
    var first=plate(8000);
+   /* in place, the frames the still picture was waited for on the old size are not the new size's */
+   var settle=typeof(GameTextMask).GetField("settleFrames",Flags);settle.SetValue(mask,new CaptureSchedule.FrameGroup(CaptureSchedule.For(form.Handle).Epoch,1));
    form.ClientSize=new Size(960,540);form.Update();Application.DoEvents();
    /* nothing is read at the place the box had on the old size; the reader sends the one for the new */
-   bool early=plate(1500)!=null;mask.Cover(true,60,360,840,150,true,false,false,new Size(960,540));
+   bool early=plate(1500)!=null,anew=settle.GetValue(mask)==null;mask.Cover(true,60,360,840,150,true,false,false,new Size(960,540));
    var again=plate(8000);
-   bool ok=!early&&first!=null&&again!=null&&(int)again["x"]==60&&(int)again["y"]==360&&again.ContainsKey("cw")&&(int)again["cw"]==960&&(int)again["ch"]==540&&again["jpeg"]!=null;
-   Console.WriteLine("RESIZE "+Json.Serialize(new{ok,early,first=first!=null,again=again!=null,sent=again!=null&&again["jpeg"]!=null}));
+   bool ok=!early&&anew&&first!=null&&again!=null&&(int)again["x"]==60&&(int)again["y"]==360&&again.ContainsKey("cw")&&(int)again["cw"]==960&&(int)again["ch"]==540&&again["jpeg"]!=null;
+   Console.WriteLine("RESIZE "+Json.Serialize(new{ok,early,anew,first=first!=null,again=again!=null,sent=again!=null&&again["jpeg"]!=null}));
    return ok?0:1;
   }
  }
