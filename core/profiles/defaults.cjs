@@ -95,6 +95,13 @@ module.exports={
      file or resource name is refused also from a stream's history and when the stream was chosen on that very text
      (native/HookBridge.cs UnshownLabel). false = the kernel: only a live text of a stream already selected is checked */
   labelRecheck:false,
+  /* 2026-12-23 (モノクローム・エンパイア, YU-RIS, on its title page: a read-only string stream handed over 149 characters the script
+     had only loaded — file names, place names, the name-entry prompts — and the reader showed them with a translation, down past
+     the game window) true = a line of a text stream that cannot write back is shown, and translated, only once a layer says the
+     game is drawing it: the glyph layer rasterised characters of it, an engine or the GPU layer reported its draw, or the page
+     locator found it on the window (core/drawn-proof.cjs). A line no layer saw is not shown; the reader steps aside until the
+     next line that is. false = the kernel: every line of the selected stream is shown */
+  drawnOnly:false,
   /* 2026-12-22 (TRUE REMEMBRANCE: 「…尋ね／る。」 came back as two rows): a Japanese row the game's box wrapped is joined before it goes to
      the translator (core/translation-format.cjs joinWraps). false = the kernel: the line goes out with its breaks */
   joinWraps:false,
@@ -127,6 +134,10 @@ module.exports={
      (native/HookBridge.cs FirstGlyphLine), and a short quoted first line (『ねえ』) can be auto-selected.
      false = the kernel: lines are handled at once, no sibling is preferred, the first line needs four kana or kanji */
   firstGlyphSiblings:false,
+  /* 2026-12-23 (euphoria, no seed: the opening line 「――…………………。」 has no kana, its stream was chosen at the second line and the
+     first stayed the game's): with no stream chosen yet, a line of a stream that writes back chooses it when it ends as a sentence
+     and holds no Latin letter, digit or sign, whatever else it is made of (HookBridge FirstSentence). false = a first line needs kana. */
+  firstSentence:false,
   /* 2026-12-14 (沙耶の唄 with its Japanese files back: the bridge picked the stream that carries only the font name 「ＭＳ Ｐゴシック」)
      true = a stream whose thread samples are two different lines of the running script takes the selection from one that never
      gave a script line (core/hook-native.cjs scriptStreamPick); a stream the player chose stays.
@@ -188,6 +199,21 @@ module.exports={
      past the box's right edge (2026-12-06, たいせつなきみのために、ぼくにできるいちばんのこと: it ran onto the game's menu right of the box);
      true = it may run on to the client's right edge, past a box narrower than the game's text rows (ピオフィオーレの晩鐘 -Ricordo-, #1888) */
   translationPastBox:false,
+  /* 2026-12-23 (モノクローム・エンパイア: a text of fourteen rows ran from the reader's own box down over the desktop and the taskbar)
+     true = a line whose Japanese alone does not end inside the game client stays where it is and becomes one scroll surface inside
+     the client: the rows that fit, a fade at the lower edge, the rest on the wheel (web/reader/modules/game-fit.js). false = the
+     kernel: only the translation gives way, the Japanese wraps downwards as far as it goes */
+  insideClient:false,
+  /* 2026-12-23 a game whose lines come with their text but with no place on the screen (no engine draw record, no GPU page, no
+     glyph position): the reader drew such a line in a box of its own, not where the game's text was.
+     true = calibrate, then hide (core/layout-learn.cjs, core/layout-calibrate.cjs): the game draws its first lines itself; each is
+     read off the settled picture (rows, ink, the gaps between the glyphs) and fitted to the line's known characters. Once the
+     lines agree on the layout the hide comes on and every line is laid out from it, character by character, where the game
+     would draw it; a line whose row breaks are not certain is not laid out. The game's text shows again for one line only when the
+     window's size or the game's font changed, or several lines in a row could not be laid out.
+     The layout is kept on this PC beside the calibration (data/config/auto-profiles/<exe key>.layout.json), never uploaded.
+     false = the kernel: the hide is on from the first line and the reader places the line as before */
+  calibrateThenHide:false,
  },
  page:{
   // Paint a complete source box in one frame when the game already delivered the whole sentence.
@@ -209,6 +235,11 @@ module.exports={
   /* KiriKiri: a message layer cleared by the game (KAG [cm], MessageLayer.clear) after its line was reported takes that line off the
      placement (the reader never redraws a line the game has cleared); false = kernel: nothing is said at a clear */
   reportClear:false,
+  /* 2026-12-23 KiriKiri KAG3: a question goes straight into its options ([link]) or the script stops ([s]) with no click wait after the
+     sentence, so its end was reported only when the page was cleared: the game drew it invisible, the reader had no place for it, and
+     it stood in neither until an option was picked. true = the sentence is reported when its options begin or the script stops, and the
+     options' places with it (core/overlay-placement.cjs optionRow). false = the kernel: a sentence ends at a click wait or a clear */
+  lineWithoutWait:false,
   /* the lines of one page (an engine that reports each line with its boxes: KiriKiri ToMe_CHARS) are drawn together, each on its own
      row: a line goes on the page when the game has not cleared it since (page.reportClear) and it starts below the page's rows; false
      (core/overlay-placement.cjs rows). true = every line goes through the page (ファタモルガーナの館); null = only when a line has stacked
@@ -295,6 +326,15 @@ module.exports={
      retired), the game's text stays hidden: a title screen's marker went, 1.6 s of "lost" samples passed and the game drew the first
      line itself. false = the kernel: a layer away with no line gives the text back to the game like any other absence */
   awayWithoutLine:false,
+  /* 2026-12-23 (TyranoScript: a new sentence showed the game's own text for one or two frames) a web page's hide mark stays where the
+     dialogue is drawn while the original is hidden, also while the message is empty between two sentences, so the next sentence is
+     hidden from its first character (core/text-paths-web.cjs standing). false = the mark comes off with the text and is set again
+     by the scan after the next sentence appeared. */
+  webMarkStays:false,
+  /* 2026-12-23 (RPG Maker MV/MZ: Alt+H off and on again left the sentence on the page as the game's own text, under MeguLit's) the
+     sentence on the page is hidden again when the original is hidden again: the page's picture without its glyphs is kept while
+     the original is shown and put back (core/text-paths-rpgm.cjs rehide). false = a page that is shown stays shown until the next. */
+  webRehide:false,
   /* 2026-12-22 (TRUE REMEMBRANCE live, two launches in five): the engine-side hide event is brought back in line with what the bridge
      wants at every sample, so a give-way switched off and on inside one sample does not leave the game drawing its own text.
      false = the kernel: the event is set or cleared only when the wanted state changes */
@@ -506,6 +546,11 @@ module.exports={
      box and the choices; true = no other window (title, menus, help, a plugin's scenes) is reported, they stay the game's.
      false = the kernel: draw.roles reports every window */
   rpgmMessageOnly:false,
+  /* 2026-12-23 (Tokyo Pandora Gate, a game nobody calibrated: of four options drawn in place, 「第二監獄島」 stood at 32 px and the
+     three with kana at 20 px) RPG Maker's page says the font size of a name box's and an option's glyphs with their record (em), as
+     the DOM engines' page does; the reader draws them at that size. false = the kernel: no size is said, and the reader takes the
+     middle one of the glyph widths, which a font with narrow kana makes smaller than the font */
+  rpgmUiSize:false,
   tyranoBacklog:false,
   /* 2026-12-08 (YU-RIS, every build whose WORD and RETURNCODE handlers are found: 0.450 / 0.474 / 0.500 seen): the dialogue is read
      and written back where the script ends a message (the RETURNCODE instruction), and the engine's own WORD code rebuilds the

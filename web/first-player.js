@@ -1,5 +1,5 @@
 import {receiptView} from './seed-receipt.js';
-import {chineseProfileLayer,chineseProfileSetting} from './profile-summary.js';
+import {chineseProfileLayer,chineseProfileSetting,foreignProfileSetting} from './profile-summary.js';
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* The game detail card polls the existing receiver and exposes sharing controls only in ordinary calibration states. */
 const W={
@@ -96,6 +96,7 @@ export function mountFirstPlayer({host,id,api,locale,esc,isCurrent=()=>true,plac
     key=key==='source.scriptWholeBox'?(locale==='ja'?'台本どおり複数行のセリフを一枠で読む':'Read multi-line lines as one box by script'):key==='source.scriptNameLines'?(locale==='ja'?'台本で名前欄の文字を分ける':'Separate name-box text by script'):key==='source.formLabels'?(locale==='ja'?'フォームの表示ラベルを読み取る':'Read visible form labels'):(locale==='ja'?'話者の色':'Speaker colors');
     if(typeof value==='boolean')value=locale==='ja'?(value?'オン':'オフ'):(value?'On':'Off');
    }
+   const named=foreignProfileSetting(key,value,locale);if(named)return named;
    return typeof value==='boolean'||typeof value==='number'||typeof value==='string'?key+' = '+value:key;
   }).join(chinese?'；':', ')||labels[2];
   const applied=application?application.layers.map(x=>'<p>'+esc(labels[0])+' · '+

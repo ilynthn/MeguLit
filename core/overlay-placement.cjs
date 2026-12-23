@@ -12,6 +12,7 @@
    forced for tests (MEGULIT_CAPTURE_COMPOSITOR=1). */
 const fs = require('node:fs'), path = require('node:path');
 const { rectsToClient } = require('./compositor-host.cjs');
+const { frameScale } = require('./glyph-place.cjs');
 
 class OverlayPlacement {
   constructor({ root, send = () => {}, trace = () => {}, replaced = () => false, hidden = () => {}, blanking = () => false, skipping = () => false } = {}) {
@@ -60,9 +61,15 @@ class OverlayPlacement {
           this.rowPage.every(row => row.canvas)) this.reprojectRows();
       return;
     }
+    const sameGame = game === this.game && birth === this.birth;
     if (this.on) {
       this.stop();
       if (on) this.send({ type: 'textPlaceMode', on: false });
+    }
+    /* another game: the rows in hand are the last game's, and so is a history page still drawn with the placement off */
+    if (!sameGame) {
+      this.extraRows = null;
+      if (this.readerHistory) { this.readerHistory = false; this.extraKey = ''; this.send({ type: 'textPlaceExtra', items: [] }); }
     }
     this.on = on;
     this.game = game;
@@ -70,6 +77,10 @@ class OverlayPlacement {
     this.shownLine = '';
     this.shownSent = '';
     this.send(game ? { type: 'textPlaceMode', on, game } : { type: 'textPlaceMode', on });
+    /* The placement went off while the game's backlog page is open: stop() cleared its rows with the placement's own, and the
+       engine sends them again only when the page is redrawn. The rows in hand are still on screen, so they are given again
+       (the window still bound: without one there is no page to draw them on). */
+    if (!on && state?.bound === true && this.extraRows) this.extras(this.extraRows);
   }
   clear() { if (this.current) { this.current = null; this.send({ type: 'textPlace', clear: true }); } }
   /* 2026-12-18 (魔法少女ノ魔女裁判, hook attached mid-game: the game's line and MeguLit's Japanese of it on top of each other) a live
@@ -100,9 +111,10 @@ class OverlayPlacement {
     if (!this.on || !m) return;
     /* engine position hooks (hookTextPos: line box in game-screen px) anchor lines that come without device positions */
     if (m.type === 'hookTextPos') { const k = m.sw > 0 && this.client[0] ? this.client[0] / m.sw : 1, ky = m.sh > 0 && this.client[1] ? this.client[1] / m.sh : k; if ([m.x0, m.y0, m.x1, m.size].every(Number.isFinite) && m.size > 0) this.anchor({ x: m.x0 * k, y: m.y0 * ky, size: m.size * ky, width: Math.max((m.x1 - m.x0) * k, m.size * ky * 16) }); return; }
+    if (m.type === 'hookOptionRow') return this.optionRow(m);
     if (m.type === 'hookCharRects') {
       if (m.engine === 'gpu' && m.hidden !== true && this.ownsEngineRows()) return;
-      if (m.engine !== 'gpu') this.engineSeen = true; /* an engine reports this game's lines with their places (krkr, renpy, …) */
+      if (m.engine !== 'gpu' && m.engine !== 'layout') this.engineSeen = true; /* an engine reports this game's lines with their places (krkr, renpy, …) */
       const chars = [...String(m.text || '')].map(c => c === '\u001f' ? '\n' : c), flat = [];
       for (const c of chars) if (c !== '\n' && c !== '\r') flat.push(c);
       const rects = rectsToClient(m, this.client[0], this.client[1]);
@@ -206,7 +218,7 @@ class OverlayPlacement {
       }
       if (m.hidden !== true) { this.why('shown:' + id, 'not placed: line ' + (Number(m.line) || 0) + ' is drawn by the game itself (hidden=0)'); if (this.current?.id === id) this.clear(); const vis = flat.join(''), vkey = vis + (m.emb ? '|emb' + m.emb : ''); if (vis && vkey !== this.visibleKey) { this.visibleKey = vkey; this.send({ type: 'textPlace', visible: true, text: vis, ...(this.hiding === true ? { hiding: true } : {}), ...(m.emb === 1 || m.emb === 2 ? { embedded: m.emb } : {}) }); } return; }
       if (m.engine === 'gpu') this.gpuHiding = Date.now();
-      else this.engineHidden = true;
+      else if (m.engine !== 'layout') this.engineHidden = true;
       /* 2026-12-23 source.engineLines: the engine follows its sentences on screen, so one it reports hidden again after it was gone is back
          (the player closed the game menu) and is placed anew, also on exactly the same boxes */
       if (id === this.goneId && this.profile?.source?.engineLines === true) { this.goneId = ''; this.lastKey = ''; }
@@ -244,6 +256,18 @@ class OverlayPlacement {
       const armed = !retainedBitmap || P.some(row => !row.nativeCells || row.nativeCells.some(cell => !cell));
       this.page({ awake: true, armed, sw: this.client[0], sh: this.client[1], lines: P }, { engineRows: mode === true, retainedBitmap });
     } else this.rowsUnpage();
+  }
+  /* page.lineWithoutWait: an option the game draws itself (KAG [link]) under the sentence of a page of engine rows. It is a row of the page
+     with nothing for the reader to draw: the translation keeps off it (page.engineRowsFit). An empty record: the layer's options are gone */
+  optionRow(m) {
+    if (!this.rowsPaged || !this.rowPage?.length) return;
+    const id = 'option:' + String(m.id || ''), P = this.rowPage;
+    const rects = m.text ? OverlayPlacement.sane(rectsToClient(m, this.client[0], this.client[1]), this.client) : null;
+    if (rects) {
+      const row = { id, text: String(m.text).replace(/[\r\n\u001f]/g, ''), rects, nativeCells: rects.map(() => true), canvas: m }, at = P.findIndex(l => l.id === id);
+      if (at >= 0) P[at] = row; else P.push(row);
+    } else this.rowPage = P.filter(l => !String(l.id).startsWith(id));
+    this.page({ awake: true, armed: true, sw: this.client[0], sh: this.client[1], lines: this.rowPage }, { engineRows: true });
   }
   // Fit the original canvas again. Scaling already letterboxed client pixels
   // would stretch the page, and emitting another source line would replay it.
@@ -344,6 +368,9 @@ class OverlayPlacement {
     if (this.ownsEngineRows() || this.nativeEmbed?.text === table.text) return;
     // A glyph table can arrive after the GPU has placed the same line, with fragments from the previous box.
     if (this.current?.engine === 'gpu' && this.current.rects && this.current.text === table.text) return;
+    /* laid out from the calibrated layout (core/layout-learn.cjs): the glyph layer of such a game has no screen position, its estimate
+       or fallback of the same line would take the line off its place */
+    if (this.current?.engine === 'layout' && this.current.rects && this.current.text.replace(/\s/g, '') === table.text.replace(/\s/g, '')) return;
     if (this.current?.sourceToken != null && this.current.rects && this.current.text === table.text) return;
     /* 2026-11-16 (死に逝く君、館に芽吹く憎悪, KiriKiri: 「間　側　法律　当　　ば　ほとんど　犯罪行」): an engine with a glyph
        cache rasterises a character once and reuses the bitmap, so a character an earlier line used has no record in
@@ -417,16 +444,14 @@ class OverlayPlacement {
       if (d.ch && d.ch !== chars[d.i]) continue;
       drawn.add(d.i); if (d.h > 0) sizes.push([d.h, d.a > 0 ? d.a : d.h, d.b > 0 ? d.b : 0]);
       if (!d.at || kinds[d.i] === accept[0]) continue; /* first kind-d record of an index wins (shadow / outline passes, redraws) */
-      const sp = String(d.at.space || ''), m = /^[mt](\d+)x(\d+)$/.exec(sp);
-      let kx = 1, ky = 1;
+      const sp = String(d.at.space || '');
       /* 2026-11-19 (素晴らしき日々, voiced 「」 lines at the top of the game): a memory surface stands for the screen only when it
          is the frame (the game's back buffer: the client's shape, any scale). Any other surface (a line or name sprite the
          game blits somewhere later) has its own origin: its boxes are no screen position, the line is laid out from the
          anchor of the last exactly placed line like an engine without device positions. */
-      if (m) { const w = +m[1], h = +m[2]; if (!(w > 0 && h > 0 && cw > 0 && ch > 0)) continue;
-        if (Math.abs(w / h - cw / ch) > 0.03 * (cw / ch)) { this.offFrame = sp; continue; }
-        kx = cw / w; ky = ch / h; }
-      else if (sp !== 'c') continue;
+      const scale = frameScale(sp, this.client);
+      if (!scale) { if (cw > 0 && ch > 0 && /^[mt][1-9]\d*x[1-9]\d*$/.test(sp)) this.offFrame = sp; continue; }
+      const [kx, ky] = scale;
       const hgt = d.h > 0 ? d.h : 0, adv = d.a > 0 ? d.a : hgt;
       if (!hgt) continue;
       rects[d.i] = [d.at.x * kx, d.at.y * ky, adv * kx, hgt * ky]; kinds[d.i] = d.k;
@@ -438,7 +463,14 @@ class OverlayPlacement {
      is worse than the game's blank); the reader draws them click-through, so a click on an option reaches the game's
      own (blank) button. */
   extras(all) {
-    if (!this.on) return;
+    /* 2026-12-21 retest (沙耶の唄): a backlog page the engine hides (kind b) is drawn by the reader even when this placement is
+       off (a paged engine lays its dialogue out in island-page.js); names and choices stay with the placement. */
+    this.extraRows = all;
+    if (!this.on) {
+      all = Object.values(all || {}).filter(t => t?.kind === 'b' && Array.isArray(t.rects));
+      if (!all.length && !this.readerHistory) return;
+    }
+    this.readerHistory = !this.on && all.length > 0;
     this.centeredRows = Object.values(all || {}).some(t => t?.center) ? all : null;
     const items = [];
     for (const t of Object.values(all || {}).sort((p, q) => p.id - q.id)) {

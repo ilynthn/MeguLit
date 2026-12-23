@@ -18,7 +18,8 @@ function same(label,profile){
  }
  for(const k of Object.keys(want))assert.ok(k in got,label+' '+k+': resolved on main, missing now');
 }
-const advising=new Set(['kirikiri','nscripter','rpgmaker','tyrano','renpy','unity','utage','naninovel','artemis','rgss']);
+/* an engine default is the profile of a game nobody calibrated: the layer engine-uncalibrated is on it (the engine file's block, and since
+   2026-12-23 the part every engine gets, core/profiles/uncalibrated.cjs); what main resolved is what a game a seed knows still gets */
 
 test('every seed, seed version and engine default resolves to main\'s profile, key by key',()=>{
  const all=cases(Profiles),labels=new Set(all.map(([l])=>l));
@@ -28,7 +29,7 @@ test('every seed, seed version and engine default resolves to main\'s profile, k
  for(const [label,input] of all){
   if(!main.cases[label])continue;/* a seed added after this fixture */
   const p=Profiles.profileFor(input);
-  if(label.startsWith('engine:')&&advising.has(label.slice(7))){assert.match(p.layers,/engine-uncalibrated/,label);same(label,seededFor(label.slice(7),input));continue;}
+  if(label.startsWith('engine:')){assert.match(p.layers,/engine-uncalibrated/,label);same(label,seededFor(label.slice(7),input));continue;}
   assert.doesNotMatch(p.layers,/engine-uncalibrated/,label);
   same(label,p);
   if(label.startsWith('game:')){seeds++;if(p.seedStatus==='skeleton')skeletons++;}
