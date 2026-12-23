@@ -107,5 +107,5 @@ test('launch prepares Windows features before the process check, watches the lau
  assert.match(bridge,/case 'windows_feature_install'/);
  assert.match(fs.readFileSync(path.join(ROOT,'web','launch-feedback.js'),'utf8'),/WINDOWS_FEATURE_REQUIRED:/);
  assert.match(fs.readFileSync(path.join(ROOT,'web','launch-feedback.js'),'utf8'),/DIRECTPLAY_REQUIRED:/);
- assert.match(fs.readFileSync(path.join(ROOT,'Release.ps1'),'utf8'),/MeguLitDpDecline32\.dll','native\/MeguLitDpDecline64\.dll/);
+ assert.match(fs.readFileSync(path.join(ROOT,'tools','Release.ps1'),'utf8'),/MeguLitDpDecline32\.dll','native\/MeguLitDpDecline64\.dll/);
 });

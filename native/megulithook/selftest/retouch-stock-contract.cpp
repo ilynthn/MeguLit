@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 #include <utility>
-#include "../../../preserved/source/lunahoook-adapted/NativeImpl/LunaHook/include/const.h"
+#include "../../../vendor/source/lunahoook-adapted/NativeImpl/LunaHook/include/const.h"
 
 using DWORD=uint32_t;
 using ULONG=uint32_t;
@@ -52,7 +52,7 @@ namespace Util { static std::pair<uintptr_t,uintptr_t> QueryModuleLimits(HMODULE
 namespace MemDbg { static uintptr_t findBytes(const uint8_t* bytes,size_t size,uintptr_t start,uintptr_t end){return HistoryPresent&&start==(uintptr_t)HistoryStub&&end==start+sizeof HistoryStub&&size<=sizeof HistoryStub&&memcmp(bytes,HistoryStub,size)==0?start:0;} }
 
 /* The implementation stays in its existing licensed location */
-#include "../../../preserved/source/lunahoook-adapted/NativeImpl/LunaHook/LunaHook/engine32/Retouch.cpp"
+#include "../../../vendor/source/lunahoook-adapted/NativeImpl/LunaHook/LunaHook/engine32/Retouch.cpp"
 
 static void Check(bool ok,const char* why){Checks++;if(!ok){Failures++;printf("FAIL %s\n",why);}}
 static void Reset(unsigned mask,const char* fail=""){ModuleLoaded=true;HistoryPresent=false;Exports=mask;FailHook=fail;Captured.clear();}

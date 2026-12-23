@@ -409,12 +409,12 @@ git clone --single-branch --branch main --no-tags https://github.com/ilynthn/Meg
 需要对比分支、查标签或发布时，请获取相应引用。改动选测需要与 `origin/main` 的共同祖先，见 [开发规则](dev-rules.md)
 
 ```powershell
-.\Build.ps1 -Check
+.\tools\Build.ps1 -Check
 ```
 
 需要 Rust（Tauri）、Node.js 和 .NET Framework 的 C# 编译器
 
-只跑测试：`.\Build.ps1 -TestsOnly` 跑全部；`.\Build.ps1 -TestsChanged` 只跑和 origin/main 相比改动涉及的测试，改到测试运行器、CI 配置这类公共部分时自动跑全部
+只跑测试：`.\tools\Build.ps1 -TestsOnly` 跑全部；`.\tools\Build.ps1 -TestsChanged` 只跑和 origin/main 相比改动涉及的测试，改到测试运行器、CI 配置这类公共部分时自动跑全部
 
 ## 仓库结构
 
@@ -424,16 +424,16 @@ git clone --single-branch --branch main --no-tags https://github.com/ilynthn/Meg
 - `native/`：注入游戏的 C++ 钩子 DLL 和 C# 辅助程序
 - `engine/`：Rust 离线剧本读取器，解包、解密、解析各引擎剧本
 - `The Seed/`：每部游戏、每个发行版本的适配差分，只含配置
-- `setup/`：安装器和运行组件安装脚本
+- `setup/`：安装器和运行组件安装脚本，`Install MeguLit.cmd` 打包时放到安装包最外层
 - `relay/`：在线服务（Cloudflare Worker），负责诊断回传、共享适配和适配包分发
 - `site/`：官网和下载镜像
-- `tools/`：构建、发版、适配和维护工具
+- `tools/`：构建、发版、适配和维护工具；`Build.ps1` 构建和测试，`Release.ps1` 发版（仅维护者）
 - `validation/`：测试
-- `docs/`：设计文档、接口说明和会话笔记，从 [docs/README.md](README.md) 进入
-- `preserved/`：改编过的 LunaHook 源码和旧版应用代码，只作参考，原生自测和测试按路径引用
+- `docs/`：设计文档、接口说明和会话笔记，从 [docs/README.md](README.md) 进入；产品定位在 `PRODUCT.md`，本次版本的更新说明在 `release-notes.md`，做完的认领在 `HANDOFF-done.md`
+- `vendor/`：改编过的 LunaHook 源码和旧版应用代码，只作参考，原生自测和测试按路径引用
 - `.github/`：CI 和签名工作流
 
-根目录文件：`Build.ps1` 构建和测试，`Release.ps1` 发版（仅维护者），`Install MeguLit.cmd` 随安装包发布的安装入口，`notes.md` 本次版本的更新说明，`HANDOFF.md` 和 `HANDOFF-done.md` 任务认领，`AGENTS.md` 贡献规则，`PRODUCT.md` 产品定位，`THIRD-PARTY.md` 第三方许可
+根目录文件：`HANDOFF.md` 任务认领，`AGENTS.md` 贡献规则，`THIRD-PARTY.md` 第三方许可
 
 ## 致谢
 

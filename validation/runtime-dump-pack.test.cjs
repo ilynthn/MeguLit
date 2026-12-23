@@ -19,7 +19,7 @@ test('runtime.json carries runtime-dump as a hidden on-demand pack of our own re
  const p=manifest().packs['runtime-dump'];assert.ok(p,'entry');assert.equal(p.onDemand,true);assert.equal(p.hidden,true);
  assert.equal(p.dest,'runtime/runtime-dump');assert.deepEqual(p.files,FILES);assert.match(p.sha256,/^[0-9A-F]{64}$/);
  assert.ok(p.urls.every(u=>/^https:\/\/github\.com\/ilynthn\/MeguLit\/releases\/download\/runtime-dump-v[\d.]+\/MeguLit-runtime-dump-v[\d.]+\.zip$/.test(u)));
- assert.ok(!/MeguLitDump/.test(fs.readFileSync(path.join(repo,'Release.ps1'),'utf8')),'not shipped in the app zip any more');});
+ assert.ok(!/MeguLitDump/.test(fs.readFileSync(path.join(repo,'tools','Release.ps1'),'utf8')),'not shipped in the app zip any more');});
 
 test('hidden: not in status(), not in "download full", not removable; installs from its own file list',async()=>{
  const zip=zipOf(Object.fromEntries(FILES.map(f=>[f,f]))),sha=crypto.createHash('sha256').update(zip).digest('hex').toUpperCase();

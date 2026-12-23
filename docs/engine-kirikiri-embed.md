@@ -103,7 +103,7 @@ LunaHook 这一侧的钩子按特征码找，不钉版本：`EmbedKrkrZ` 找「`
 - 角色的静态依据：选项页是宏 `[choice]` 把 `message0` 换成框图「選択肢」（`scenario/macro.ks`：`[position layer="message0" frame="選択肢" …]`），对应 seed 的 `choice.pageFrames: ["^選択肢$"]`；`[link]` 文字由 `inLink>=0` 认；这部作品没有名字牌（`message1` 只在 `others/*.ks` 里当 800×600 的整屏层用）
 - 回想：`HistoryLayer.tjs` 自己 `drawText`，不经过消息层，游戏照画原文（缺口）
 - 回放：KAG3 / ファタ 相关 26 个测试文件 190 项全过；`MEGULIT_GAMES=fata-morgana` 的 `games-regression.test.cjs` 里 `game fata-morgana` 通过（这一项在 CI 上有偶发失败的历史，#1934 处理过，这次本机跑了一遍没有复现，没有继续查）
-- `node --check`：受版本控制的 2659 个 JS / CJS / MJS（不含 `preserved/`）全部通过
+- `node --check`：受版本控制的 2659 个 JS / CJS / MJS（不含 `vendor/`）全部通过
 - 默认不挂：`draw.roles`、`draw.hideNames` 没有任何 seed 打开（`draw.embed` 已停用），`engine-draw-opt-in.test.cjs` 通过
 
 ## 真引擎自检（不开游戏）

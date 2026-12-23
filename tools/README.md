@@ -9,7 +9,7 @@
 | 要做的事 | 入口 |
 |---|---|
 | 检查 Windows 工具链 | `.\tools\check-env.ps1` 报告缺少的工具，环境配置见 [build-env.ps1](build-env.ps1) |
-| 完整构建与检查 | [Build.ps1](../Build.ps1) 的 `-Check`，包括原生组件和测试 |
+| 完整构建与检查 | [Build.ps1](Build.ps1) 的 `-Check`，包括原生组件和测试 |
 | 检查原生程序与源码是否同步 | `node tools/native-stale.cjs` 按 [构建清单](../native/native-builds.json) 核对 |
 | 查 macOS 开发流程 | [macos/](macos/) 里的开发包、词典准备和 Wine 验证脚本，参见 [macOS 说明](../docs/macos-wine.md) |
 
@@ -20,7 +20,7 @@
 
 ## 测试
 
-日常用 `.\Build.ps1 -TestsChanged` 运行相对 `origin/main` 的相关测试。只查选中原因用 `node tools/changed-tests.cjs --explain`，查看分片预计耗时用 `node tools/test-shards.cjs --report 8`
+日常用 `.\tools\Build.ps1 -TestsChanged` 运行相对 `origin/main` 的相关测试。只查选中原因用 `node tools/changed-tests.cjs --explain`，查看分片预计耗时用 `node tools/test-shards.cjs --report 8`
 
 测试要隔离数据和桌面，参见 [开发规则](../docs/dev-rules.md)。浏览器测试通过 [Playwright 入口](../validation/helpers/playwright.cjs) 加载锁定版本。需要前台或真实输入的验收交给维护者
 
@@ -35,7 +35,7 @@
 
 ## 发布
 
-仅维护者执行 [Release.ps1](../Release.ps1)。以下是定位打包、签名和上传逻辑的入口，日常开发不需要执行。签名要求见 [代码签名策略](../docs/CODE-SIGNING.md)
+仅维护者执行 [Release.ps1](Release.ps1)。以下是定位打包、签名和上传逻辑的入口，日常开发不需要执行。签名要求见 [代码签名策略](../docs/CODE-SIGNING.md)
 
 - **安装包、运行组件与插件**　[package-setup-exe.ps1](package-setup-exe.ps1)、[package-vc-runtime.ps1](package-vc-runtime.ps1)、[runtime-base-pack.cjs](runtime-base-pack.cjs)、[unity-text-pack.cjs](unity-text-pack.cjs)、[release-assets.ps1](release-assets.ps1)
 - **主线检查、扫描与签名**　[release-ci-parent.cjs](release-ci-parent.cjs)、[scan-release-package.ps1](scan-release-package.ps1)、[defender-alert.cjs](defender-alert.cjs)、[release-signing.ps1](release-signing.ps1)、[publish-signed-release.ps1](publish-signed-release.ps1)
