@@ -140,7 +140,7 @@
   const instant=recovering || window.MeguLitProfile?.get?.('page.revealWholeLine',false) === true;
   /* page.rowsAsTyped: the rows on the page show each character as the game types it; a second typewriter would start over */
   const typedByGame=b.textPlaceEngineRowsActive?.()===true&&window.MeguLitProfile?.get?.('page.rowsAsTyped',false)===true;
-  window.MeguLitTypewriter?.reveal(sentence,nodes,{instant,from:typedByGame?nodes.length:Math.min(seen,common)});
+  window.MeguLitTypewriter?.reveal(sentence,nodes,{instant,from:typedByGame?nodes.length:Math.max(Math.min(seen,common),b.takeShownAhead?.(text)||0)});
   if(!same)b.refresh?.();b.alignText?.();
   b.textPlaceFirstPaint?.(root,sentence);
  }

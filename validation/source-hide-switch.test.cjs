@@ -11,7 +11,8 @@ const STATE={gameProcessId:424242,gameHwnd:'1',gameStarted:'1234567890123',bound
 const GAMES=[
  ['CLANNAD（CLANNAD）, Siglus, its own seed',()=>Profiles.profileFor({engine:'siglus',exe:'SiglusEngine_Steam.exe',title:'CLANNAD',exeSha256:'116a1b6ab5902bb6dc49e25086b1ef6f07d941dbb090b497fb7a158e997dea2d'})],
  ['智代アフター（智代After）, RealLive, its own seed, with the engine layer\'s hide turned on',()=>Profiles.profileFor({engine:'reallive',exeSha256:'0075c027058b0c2f68d486e730fb5fe7948f979452518cc13d28b2b860364f9a',user:{draw:{sourceHide:3}}})],
- ['Majiro, nobody calibrated it',()=>Profiles.profileFor({engine:'majiro',exe:'D:/g/Unknown.exe',user:{draw:{sourceHide:3}}})]
+ /* the engine side has found this build's text layout; before that the original stays in sight (engine-body-ready.test.cjs) */
+ ['Majiro, nobody calibrated it',()=>Profiles.profileFor({engine:'majiro',exe:'D:/g/Unknown.exe',layoutReady:'majiro',user:{draw:{sourceHide:3}}})]
 ];
 function hookIn(t,profile){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-hide-switch-')),keep={TEMP:process.env.TEMP,TMP:process.env.TMP};

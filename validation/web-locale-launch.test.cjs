@@ -11,18 +11,18 @@ const path = require('node:path');
 
 const x86 = () => { const b = Buffer.alloc(0x100); b.write('MZ', 0); b.writeUInt32LE(0x80, 60); b.write('PE\0\0', 0x80, 'binary'); b.writeUInt16LE(0x14c, 0x84); return b; };
 
-async function launch(t, files, { direct = [] } = {}) {
+async function launch(t, files, { direct = [], debugServer = true } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'web-locale-')), dir = path.join(root, 'game'), exe = path.join(dir, 'Game.exe');
   fs.mkdirSync(path.join(root, 'logs')); fs.mkdirSync(dir); fs.writeFileSync(exe, x86());
-  for (const name of files) { fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true }); fs.writeFileSync(path.join(dir, name), '{}'); }
+  for (const name of files) { fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true }); fs.writeFileSync(path.join(dir, name), name === 'nw.dll' && debugServer ? 'DevTools listening on ' : name === 'package.json' ? '{"name":"","main":"www/index.html"}' : '{}'); }
   const saved = process.env.MEGULIT_ROOT; process.env.MEGULIT_ROOT = root;
   t.after(() => { if (saved === undefined) delete process.env.MEGULIT_ROOT; else process.env.MEGULIT_ROOT = saved; fs.rmSync(root, { recursive: true, force: true }); });
-  const starts = [], file = path.join(__dirname, '../services/bridge.cjs'), req = require('node:module').createRequire(file), mod = { exports: {} };
+  const starts = [], programs = [], file = path.join(__dirname, '../services/bridge.cjs'), req = require('node:module').createRequire(file), mod = { exports: {} };
   const page = { attached: null, tracked: null };
   const session = { stopped: false, async stop() { this.stopped = true; }, exited() {} };
   const Paths = require('../core/text-paths-launch.cjs');
   /* the real decision which path the game takes; the debugging port itself is never opened */
-  const prepare = async options => { const p = await Paths.prepare(options); if (!p) return null; await p.session.stop().catch(() => {}); return { ...p, session, connect: async () => true }; };
+  const prepare = async options => { const p = await Paths.prepare({ ...options, shadowRoot: path.join(root, 'shadow') }); if (!p) return null; await p.session.stop().catch(() => {}); return { ...p, session, connect: async () => true }; };
   const modules = {
     './relay-gate.cjs': { install() {} }, './import-source.cjs': { backfill() {}, targetOf: () => '' }, './background-games.cjs': { foreground: async () => {}, unmute: async () => {} },
     '../core/steam-owned.cjs': { launchAppid: () => null, installPrograms: () => [] }, './patch-swap.cjs': { replacedProgram: () => false }, './game-language.cjs': { originalExecutable: () => ({ blocked: false }) },
@@ -34,16 +34,16 @@ async function launch(t, files, { direct = [] } = {}) {
     '../core/text-paths-launch.cjs': { prepare, steamDirect: () => null, fontDot: () => null, attach: (p, hook) => { page.attached = [p.path, hook.name]; } },
     './game-process.cjs': { gameProcess: async () => 'absent', gameProcesses: async () => [{ pid: process.pid, visible: true }] },
     './game-readiness.cjs': {
-      startProcess: async (file, args) => { starts.push({ how: 'plain', args }); return { pid: process.pid, exit: null }; },
+      startProcess: async (file, args) => { programs.push(file); starts.push({ how: 'plain', args }); return { pid: process.pid, exit: null }; },
       waitForVisibleGame: async query => { const next = direct.shift(); if (next) throw next; return (await query())[0]; } },
   };
   new Function('require', 'module', 'exports', '__dirname', '__filename', fs.readFileSync(file, 'utf8'))(name => name in modules ? modules[name] : req(name), mod, mod.exports, path.dirname(file), file);
   const row = { id: 'g1', title: 'Story', executable: exe, original: JSON.stringify({ library: { engine: '', localeMode: direct.length ? 'off' : 'japanese' } }) };
-  const locale = { async ensure() {}, async launch(program, options = {}) { starts.push({ how: 'locale', args: options.args || [] }); return { gamePid: process.pid }; } };
+  const locale = { async ensure() {}, async launch(program, options = {}) { programs.push(program); starts.push({ how: 'locale', args: options.args || [] }); return { gamePid: process.pid }; } };
   const runtime = { prepareGame() {}, bindLaunched() {}, library: () => ({ locale }), reader: { gal: { hooks: { name: 'reader' } } }, trackTextPath: p => { page.tracked = p.path; } };
   const result = await mod.exports.launch({ prepare: () => ({ get: () => row, run() {} }) }, row.id, runtime);
   t.after(() => { session.stopped = true; });
-  return { result, starts, page };
+  return { result, starts, page, dir, programs };
 }
 const PORT = /^--remote-debugging-port=\d+$/;
 const NW = ['nw.dll', 'icudtl.dat', 'package.json', 'www/js/rpg_core.js', 'www/js/rpg_windows.js', 'www/data/System.json'];
@@ -66,4 +66,15 @@ test('a game that is no web page is started in the Japanese environment as befor
   const { starts, page } = await launch(t, ['data.xp3']);
   assert.deepEqual(starts, [{ how: 'locale', args: [] }]);
   assert.deepEqual(page, { attached: null, tracked: null });
+});
+
+/* 2026-12-24: the NW.js of RPG Maker MV opens no debugging port */
+test('a web game whose runtime opens no debugging port gets its page read, from a folder beside the game\'s own', async t => {
+  const { result, starts, page, dir, programs } = await launch(t, NW, { debugServer: false });
+  assert.equal(result.action, 'launched');
+  assert.deepEqual(starts, [{ how: 'locale', args: [] }]);
+  const run = path.dirname(programs[0]);
+  assert.notEqual(run, dir);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(run, 'package.json'), 'utf8')).inject_js_start, 'megulit-link.js');
+  assert.deepEqual(page, { attached: ['web', 'reader'], tracked: 'web' });
 });
