@@ -47,6 +47,7 @@ AdvHD、CMVS 与 FVP 输入诊断分别使用独立、默认 false 的 `draw.adv
 | SiglusEngine（CLANNAD、Summer Pockets、銀色、遥か） | SiglusDraw.h | 默认不挂；2026-12-08 起先扫描再让 LunaHook 插钩（此前实机签名总是失败），CLANNAD 实机装上，按角色源头隐藏见 [engine-siglus-embed.md](engine-siglus-embed.md) |
 | MAGES（STEINS;GATE 系、CHAOS;CHILD） | MagesDraw.h | 已进 main，默认不挂 |
 | CatSystem2 | CS2Draw.h | 已进 main，默认不挂 |
+| AliceSoft System4（Rance VI、戦国ランス、Rance 01 / IX / 03）、System 3.x（Rance 1–4.2、鬼畜王ランス、Rance5D） | AliceDraw.h（库调用 / GDI 逐字，不用 DrawSites） | `draw.aliceText`，默认不挂，只在未校准层打开；见 [engine-alicesoft-draw.md](engine-alicesoft-draw.md) |
 | BGI（素晴日 HD） | BgiDraw.h（排版字节点链，不用 DrawSites） | 已进 main，默认不挂；ユースティア 要实机扫解开后的镜像 |
 | Unity IL2CPP（魔法少女ノ魔女裁判、海沙风云） | Il2cppDraw.h（LunaHook Unity 引擎里看文字 setter，自己不建钩子） | 已进 main，默认不观察 |
 | WHITE ALBUM2、ダンガンロンパ 1 / 2 / V3、みにくいモジカの子 | 无 | 没做：静态做不出，实机采集方案见 engine-draw-native.md |

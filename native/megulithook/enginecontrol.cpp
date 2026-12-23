@@ -91,6 +91,7 @@ bool safeattach(ENGINE *m, const char *enginename)
 #include "RgssLines.h" /* RPG Maker XP / VX / VX Ace: the message window followed by a script in the game's own Ruby, opt-in (draw.rgssLines) */
 #include "NitroDraw.h" /* Nitroplus system.dll glyph routine: run records and the dialogue left undrawn, opt-in (draw.roles / draw.sourceHide) */
 #include "N2Text.h" /* Nitroplus N2System text blocks: paragraph records and the block left out of the frame, opt-in (draw.n2systemText) */
+#include "AliceDraw.h" /* AliceSoft System4 library calls: the message window's characters placed and kept unseen, opt-in (draw.aliceText) */
 bool checkengine()
 {
     DrawSites::Arm();
@@ -106,6 +107,7 @@ bool checkengine()
     NitroDraw::Arm();
     RgssLines::Arm();
     N2Text::Arm();
+    AliceDraw::Arm();
 
     auto engines = check_engines();
     std::vector<const char *> infomations = {

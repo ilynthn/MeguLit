@@ -128,6 +128,7 @@ const settingNames = {
  'draw.advhdInput':'采集 AdvHD 原始文字',
  'draw.cmvsInput':'采集 CMVS 原始文字',
  'draw.softpalMessage':'Softpal 名字行由阅读层显示',
+ 'draw.aliceText':'AliceSoft（System 3.x、System4）对白逐字位置取自引擎，隐藏时不显示原文',
  'draw.cmvsMessage':'CMVS 名字与选项由阅读层显示（旧配置）',
  'draw.cmvsName':'CMVS 名字行由阅读层显示',
  'draw.cmvsChoice':'CMVS 选项由阅读层显示',
@@ -247,6 +248,7 @@ const settingNames = {
 export const foreignNames = {
  'draw.yurisBody':['YU-RIS: draw each character where the game itself would put it','YU-RIS：本文の各文字をゲームが描く位置に表示する'],
  'draw.cs2Plane':['CatSystem2: read and hide the message text where the message window receives it','CatSystem2：メッセージウィンドウが受け取る本文を読み取り、原文を隠す'],
+ 'draw.aliceText':['AliceSoft (System 3.x, System4): take the place of each dialogue character from the engine, and do not show the original while it is hidden','AliceSoft（System 3.x、System4）：本文の一文字ずつの位置をエンジンから取得し、非表示中は原文を出さない'],
  'source.firstSentence':['Take a stream that can be written back from its first sentence, even without kana','書き戻せるテキストストリームは、かなのない最初の文でも選ぶ'],
  'source.drawnOnly':['Show lines of a read-only text stream only once the game draws them','読み取り専用ストリームの文は、ゲームが描画してから表示・翻訳する'],
  'hide.webMarkStays':['Web-engine games: keep the text hidden between lines, so a new line never flashes','Web 系エンジンのゲームは文と文の間も非表示を保ち、新しい文を最初から隠す'],

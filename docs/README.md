@@ -64,6 +64,7 @@
   - YU-RIS：[engine-yuris-embed.md](engine-yuris-embed.md) **[权威]** 各版本的读码表（正文、名字、选项、回想的读取点和写回点）和消息写回
   - Ren'Py：[engine-renpy-embed.md](engine-renpy-embed.md)（内嵌读码表）、[re-renpy-live.md](re-renpy-live.md)、[re-renpy-bounded-pickle.md](re-renpy-bounded-pickle.md)、[re-renpy-compiled-groups.md](re-renpy-compiled-groups.md)、[re-renpy-compiled-root.md](re-renpy-compiled-root.md)、[re-renpy-explicit-track.md](re-renpy-explicit-track.md)、[re-renpy-node-state.md](re-renpy-node-state.md)、[re-renpy-rpc2.md](re-renpy-rpc2.md)
   - RPG Maker：[engine-rpgmaker-embed.md](engine-rpgmaker-embed.md)（MV/MZ 内嵌读码表）、[engine-rgss.md](engine-rgss.md)、[rpgmv-container-private-chain-20261122.md](rpgmv-container-private-chain-20261122.md)、[rpgmv-creatures-singleexe.md](rpgmv-creatures-singleexe.md)（[来源](third-party-rpgmv-container-20261122.md)）
+  - AliceSoft：[engine-alicesoft-draw.md](engine-alicesoft-draw.md)（System4 和 System 3.x 的对白位置与隐藏：三种画字方式、控制行、记录），改 `AliceDraw.h` 或给 ランス 系列排错先读
   - Tyrano：[engine-tyrano-embed.md](engine-tyrano-embed.md)（内嵌读码表）、[engine-tyrano/result.md](engine-tyrano/result.md)、[engine-tyrano/sweetdolls-hidden-20261122.md](engine-tyrano/sweetdolls-hidden-20261122.md)
   - Unity：[engine-unity-il2cpp-play.md](engine-unity-il2cpp-play.md)、[re-unity-kemco.md](re-unity-kemco.md)
   - 模拟器（yuzu 系、PPSSPP、Vita3K、PCSX2）：[engine-emulator-embed.md](engine-emulator-embed.md)，逐作品读码表 [engine-emulator-readcodes.md](engine-emulator-readcodes.md)（工具生成，100KB，按标题 ID 查）

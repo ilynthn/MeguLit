@@ -40,6 +40,15 @@ function nscripter(profile){
   (legacy||Profiles.get(profile,'draw.nscripterChoice',false)===true?2:0)|(log?4:0);
  return roles?{nscripterText:true,nscripterRoles:roles}:{};
 }
+/* draw.aliceText (AliceSoft System4, native/megulithook/AliceDraw.h): the observer is asked for only when the game's own .ain
+   named the two libraries it needs (core/hook-native.cjs hookDrawProfile puts their control lines on the profile) */
+function alice(profile){
+ const lines=Array.isArray(profile?.aliceCalls)?profile.aliceCalls.filter(l=>typeof l==='string'&&/^#alice (?:parts|log|sact|sactlog|gdi|view|sprite) [A-Za-z0-9_]{1,39}(?: [a-z]{1,8}=\d{1,5}f?){1,9}$/.test(l)):[];
+ const gdi=lines.length===1&&lines[0].startsWith('#alice gdi ');
+ /* System 3.x: the windows the reader found the dialogue in (core/alice-draw.cjs AlicePage); only what stands in one is hidden */
+ const windows=gdi?profile.aliceCalls.filter(l=>typeof l==='string'&&/^#alice window x=\d{1,4} y=\d{1,4} w=\d{1,4} h=\d{1,4} site=[0-9a-f]{8}$/.test(l)).slice(0,8):[];
+ return Profiles.get(profile,'draw.aliceText',false)===true&&(lines.length===2||gdi||lines.length===1&&/^#alice (?:view|sprite) /.test(lines[0]))?{aliceText:true,aliceCalls:[...lines,...windows]}:{};
+}
 function majiroRows(profile){
  const mask=profile?.engine==='majiro'&&Profiles.loadEngine('majiro').roleMask(profile.draw);
  return mask?{majiroRows:mask}:{};
@@ -71,6 +80,7 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...(Profiles.get(profile,'draw.unityNameHide',false)===true?{unityNameHide:true}:{}),
  ...nscripter(profile),
  ...(Profiles.get(profile,'draw.n2systemText',false)===true?{n2systemText:true}:{}),
+ ...alice(profile),
  ...(Profiles.get(profile,'draw.softpalMessage',false)===true?{softpalMessage:true}:{}),
  ...(Profiles.get(profile,'draw.hideNames',false)===true?{hideNames:true}:{}),
  ...(Profiles.get(profile,'draw.krkrLinkHide',false)===true?{krkrLinkHide:true}:{}),
@@ -133,6 +143,7 @@ function krkrControlText(cfg){
   +(cfg.nscripterText===true&&cfg.nscripterHide===true?' nscripterHide=1':'')
   +(cfg.n2systemText===true?' n2systemText=1'+(cfg.n2systemHide===true?' n2systemHide=1':''):'')
   +(cfg.softpalMessage===true?' softpalMessage=1':'')
+  +(cfg.aliceText===true?' aliceText=1'+(cfg.aliceHide===true?' aliceHide=1':cfg.aliceHold===true?' aliceHold=1':'')+(cfg.aliceTrace===true?' aliceTrace=1':''):'')
   +(cfg.embedAll===true?' embedAll=1':'')
   +RENPY_ROLES.filter(k=>cfg[k]===true).map(k=>' '+k+'=1').join('')
   +(cfg.yurisMessage===true?' yurisMessage=1':'')
@@ -169,6 +180,8 @@ function krkrControlText(cfg){
  /* yuzu/Eden alone reads these (YuzuGuestText.h); last, so no reader that stops at an unknown # line misses its own */
  if(cfg.yuzuUnity===true)lines.push('#yuzuunity');
  for(const m of cfg.yuzuMethods||[])lines.push('#yuzumethod '+m);
+ /* AliceSoft System4 alone reads these (AliceDraw.h) */
+ if(cfg.aliceText===true)for(const l of cfg.aliceCalls||[])lines.push(l);
  return lines.join('\r\n')+'\r\n';
 }
 class KrkrTransport{
@@ -221,6 +234,8 @@ class EngineDraw{
   if(!this.hiding&&c.cs2Plane)c.cs2Keep=true;
   if(c.yurisBacklog===true&&this.hiding)c.yurisLogHide=true;
   if(c.majiroRows&&this.hiding)c.majiroHide=true;
+  if(c.aliceText===true&&this.hiding)c[profile?.aliceReady===true?'aliceHide':'aliceHold']=true;
+  if(c.aliceText===true&&process.env.MEGULIT_ALICE_TRACE==='1')c.aliceTrace=true;
   if((c.majiroRows&1)&&!this.hiding)delete c.majiroMessage;
   if(c.cmvsBacklog===true&&this.hiding)c.cmvsLogHide=true;
   if(c.realliveBacklog===true&&this.hiding)c.realliveLogHide=true;
@@ -252,6 +267,7 @@ class EngineDraw{
   ||this.cfg.nscripterText===true
   ||this.cfg.n2systemText===true
   ||this.cfg.softpalMessage===true
+  ||this.cfg.aliceText===true
   ||this.cfg.hideNames===true
   ||this.cfg.cs2Plane===true
   ||this.cfg.yurisMessage===true||this.cfg.yurisName===true||this.cfg.yurisChoice===true||this.cfg.yurisBacklog===true

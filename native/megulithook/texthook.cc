@@ -14,6 +14,8 @@ ThreadParam MeguLitEmbedTp{};
 bool (*MeguLitKeepText)(const ThreadParam &tp, const char *answer, size_t size) = nullptr; /* ArtemisBody.h: the engine keeps its words, the layer that holds them is not drawn */
 /* MeguLit (YurisMessage.h): a hook that hid its line ahead of the answer; called when the bridge gives this line no answer */
 void (*MeguLitEmbedRefused)(HookParam *) = nullptr;
+void (*MeguLitVmMessage)(const char *text, size_t size) = nullptr; // AliceDraw.h: the message AliceSoft's script machine hands over, on the game's thread
+volatile LONG MeguLitVmHooked = 0; // AliceDraw.h: that hook is in
 extern WinMutex viewMutex;
 
 // - Unnamed helpers -
@@ -151,7 +153,10 @@ bool TextHook::Insert(HookParam hp)
 		return InsertReadCode();
 	if (hp.type & BREAK_POINT)
 		return InsertBreakPoint();
-	return InsertHookCode();
+	const bool inserted = InsertHookCode();
+	if (inserted && !strcmp(hp.name, "System42"))
+		InterlockedExchange(&MeguLitVmHooked, 1);
+	return inserted;
 }
 uintptr_t win64find0000(uintptr_t addr)
 {
@@ -381,6 +386,8 @@ void TextHook::Send(hook_context *context)
 			if (buff.size <= 0)
 				__leave;
 		}
+		if (MeguLitVmMessage && !strcmp(hp.name, "System42"))
+			MeguLitVmMessage((const char *)buff.data, buff.size);
 
 		static BYTE ZeroCheckBuffer[TEXT_BUFFER_SIZE] = {0};
 		if (memcmp(ZeroCheckBuffer, buff.data, buff.size) == 0)
