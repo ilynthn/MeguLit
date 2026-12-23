@@ -27,8 +27,6 @@ const partial = (all, drawn) => [...all.slice(0, drawn), ...Array(all.length - d
 const SHORT = '見捨てたわけじゃない。', LONG = 'ただ、一度でいいから、“普通”になりたかった。', N = [...LONG].length;
 const near = (v, want, what, s) => assert.ok(Math.abs(v - want) <= 2, what + ': ' + v + ', expected ' + want + ' (' + JSON.stringify(s) + ')');
 
-/* the translation is centred under its line; 2026-12-23: at the foot of the game, without a row under the line, it stands right of it (never above) */
-const under = (s, mid, why) => { if (s.cnLeft >= s.maxR || s.rows > 1 && s.cnLeft > mid) assert.ok(s.cnTop >= s.top - 8, why + ' beside its line (' + JSON.stringify(s) + ')'); else near(s.cnMid, mid, why, s); };
 test('a centred line the game keeps on one row stays on it; other layouts keep the reader\'s wrapping', { skip: !chromium }, async t => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
@@ -42,7 +40,7 @@ test('a centred line the game keeps on one row stays on it; other layouts keep t
         const w = document.querySelector('.sentence-window'), s = w.querySelector('.sentence-text'), t = [...s.querySelectorAll('.char-token')].map(e => e.getBoundingClientRect()), cn = w.querySelector('.megulit-cn-output').getBoundingClientRect();
         const minL = Math.min(...t.map(r => r.left)), maxR = Math.max(...t.map(r => r.right));
         return { rows: new Set(t.map(r => Math.round(r.top))).size, top: Math.round(t[0].top), first: Math.round(t[0].left), minL: Math.round(minL), maxR: Math.round(maxR), mid: Math.round((minL + maxR) / 2),
-          cnMid: Math.round(cn.left + cn.width / 2), cnLeft: Math.round(cn.left), cnTop: Math.round(cn.top), win: Math.round(w.getBoundingClientRect().width), scale: s.style.getPropertyValue('--megulit-anchor-scale') };
+          cnMid: Math.round(cn.left + cn.width / 2), win: Math.round(w.getBoundingClientRect().width), scale: s.style.getPropertyValue('--megulit-anchor-scale') };
       });
       let last = '';
       const place = async (text, rects, reader = text) => {
@@ -63,7 +61,7 @@ test('a centred line the game keeps on one row stays on it; other layouts keep t
         assert.strictEqual(s.rows, 1, 'one row while it types and when complete (' + JSON.stringify(s) + ')');
         assert.strictEqual(s.top, short.top, 'on the game\'s row, not pushed above the box (' + JSON.stringify(s) + ')');
         assert.strictEqual(s.first, done.first, 'its first character does not move sideways while it types');
-        near(s.mid, 640, 'the Japanese is centred on the box middle', s); under(s, 640, 'the translation is centred with it');
+        near(s.mid, 640, 'the Japanese is centred on the box middle', s); near(s.cnMid, 640, 'the translation is centred with it', s);
       }
       /* the row's own width, not 23 x 28 px: how wide the quotes are depends on the Japanese font the machine has */
       near(done.win, done.maxR - done.minL + 40, 'the reader box takes the row (and its own padding) instead of wrapping it', done);
@@ -77,17 +75,17 @@ test('a centred line the game keeps on one row stays on it; other layouts keep t
     await t.test('target with an anchor offset, a scaled client and the bottom-row squeeze: translation stays with the Japanese', async () => {
       let p = await open({ prefs: { anchorDX: 5 } });
       await p.place(SHORT, centred(11, 656));
-      for (const s of await typed(p, LONG, centred(N, 656), [3, N])) { assert.strictEqual(s.rows, 1); near(s.mid, 704, 'offset Japanese', s); under(s, 704, 'offset translation'); }
+      for (const s of await typed(p, LONG, centred(N, 656), [3, N])) { assert.strictEqual(s.rows, 1); near(s.mid, 704, 'offset Japanese', s); near(s.cnMid, 704, 'offset translation', s); }
       await p.page.close();
       p = await open({ layout: { clientX: 100, clientY: 40, clientWidth: 960, clientHeight: 540, workBottom: 720 } });
       await p.place(SHORT, centred(11, 656));
       let steps = await typed(p, LONG, centred(N, 656), [3, 12, N]);
-      for (const s of steps) { assert.strictEqual(s.rows, 1); near(s.mid, 580, 'Japanese in the scaled client', s); under(s, 580, 'translation in the scaled client'); assert.strictEqual(s.scale, steps.at(-1).scale, 'the squeeze does not change when the line completes'); }
+      for (const s of steps) { assert.strictEqual(s.rows, 1); near(s.mid, 580, 'Japanese in the scaled client', s); near(s.cnMid, 580, 'translation in the scaled client', s); assert.strictEqual(s.scale, steps.at(-1).scale, 'the squeeze does not change when the line completes'); }
       await p.page.close();
       p = await open({ font: 40 });
       await p.place(SHORT, centred(11, 690, 24));
       steps = await typed(p, LONG, centred(N, 690, 24), [3, 12, N]);
-      for (const s of steps) { assert.strictEqual(s.rows, 1); near(s.mid, 640, 'squeezed Japanese', s); under(s, 640, 'translation under it'); assert.strictEqual(s.scale, steps.at(-1).scale, 'squeezed to the game row from the first glyph on (' + JSON.stringify(s) + ')'); }
+      for (const s of steps) { assert.strictEqual(s.rows, 1); near(s.mid, 640, 'squeezed Japanese', s); near(s.cnMid, 640, 'translation under it', s); assert.strictEqual(s.scale, steps.at(-1).scale, 'squeezed to the game row from the first glyph on (' + JSON.stringify(s) + ')'); }
       assert.ok(steps[0].scale && parseFloat(steps[0].scale) < .7, 'the reader row is fitted to the game row (' + JSON.stringify(steps[0]) + ')');
       await p.page.close();
     });
@@ -104,18 +102,18 @@ test('a centred line the game keeps on one row stays on it; other layouts keep t
       let p = await open();
       const g = 'ただ、一度でいいから普通になりたかった', tail = g + '」」', all = centred([...g].length, 656);
       await p.place(SHORT, centred(11, 656));
-      for (const s of await typed(p, g, all, [3, 12, all.length], tail)) { assert.strictEqual(s.rows, 1, 'one row (' + JSON.stringify(s) + ')'); assert.strictEqual(s.top, 656); near(s.mid, 640, 'Japanese', s); under(s, 640, 'translation'); }
+      for (const s of await typed(p, g, all, [3, 12, all.length], tail)) { assert.strictEqual(s.rows, 1, 'one row (' + JSON.stringify(s) + ')'); assert.strictEqual(s.top, 656); near(s.mid, 640, 'Japanese', s); near(s.cnMid, 640, 'translation', s); }
       await p.page.close();
       /* the game's text has the tail but gives it no box: the drawn row decides, as before (centred, not pushed up) */
       p = await open();
       await p.place(SHORT, centred(11, 656));
       const end = await p.place(tail, all);
-      assert.strictEqual(end.top, 656, 'not pushed above the box (' + JSON.stringify(end) + ')'); near(end.mid, 640, 'centred', end); under(end, 640, 'translation');
+      assert.strictEqual(end.top, 656, 'not pushed above the box (' + JSON.stringify(end) + ')'); near(end.mid, 640, 'centred', end); near(end.cnMid, 640, 'translation', end);
       await p.page.close();
       p = await open({ winWidth: 900, winLeft: 190 });
       await p.place('発生は、突然だった。', centred(10, 656));
       const twice = await p.place(SHORT, centred(11, 656), SHORT + SHORT);
-      assert.strictEqual(twice.rows, 1); assert.strictEqual(twice.top, 656); near(twice.mid, 640, 'repeated copy centred', twice); under(twice, 640, 'translation');
+      assert.strictEqual(twice.rows, 1); assert.strictEqual(twice.top, 656); near(twice.mid, 640, 'repeated copy centred', twice); near(twice.cnMid, 640, 'translation', twice);
       assert.strictEqual(twice.scale, '', 'a repeated copy is not squeezed into the game row (' + JSON.stringify(twice) + ')');
       await p.page.close();
     });
@@ -127,7 +125,7 @@ test('a centred line the game keeps on one row stays on it; other layouts keep t
         let p = await open({ font: o.font });
         await p.place(SHORT, centred(11, o.y, o.s));
         const all = centred([...g].length, o.y, o.s), steps = await typed(p, q, all, [3, 12, all.length]);
-        for (const s of steps) { assert.strictEqual(s.rows, 1, 'one row (' + JSON.stringify(s) + ')'); assert.strictEqual(s.first, steps[0].first, 'no sideways move (' + JSON.stringify(s) + ')'); near(s.mid, 640, 'Japanese', s); under(s, 640, 'translation'); }
+        for (const s of steps) { assert.strictEqual(s.rows, 1, 'one row (' + JSON.stringify(s) + ')'); assert.strictEqual(s.first, steps[0].first, 'no sideways move (' + JSON.stringify(s) + ')'); near(s.mid, 640, 'Japanese', s); near(s.cnMid, 640, 'translation', s); }
         await p.page.close();
         p = await open({ font: o.font });
         await p.place(SHORT, centred(11, o.y, o.s));
@@ -161,7 +159,7 @@ test('a centred line the game keeps on one row stays on it; other layouts keep t
       /* CHAOS;CHILD-style narration: 18 + 8 glyph rows in a bigger reader font; the rows are the game's, the box takes the wider one */
       const p = await open({ font: 40 }), text = '流行を創り出していた高層建造物はその役目を諦めたように倒壊';
       const s = await p.place(text, [...centred(18, 300), ...centred([...text].length - 18, 340)]);
-      assert.strictEqual(s.rows, 2); onScreen(s, 'it'); near(s.mid, 640, 'Japanese', s); under(s, 640, 'translation');
+      assert.strictEqual(s.rows, 2); onScreen(s, 'it'); near(s.mid, 640, 'Japanese', s); near(s.cnMid, 640, 'translation', s);
       await p.page.close();
     });
 

@@ -2,7 +2,7 @@
 'use strict';
 /* 2026-11-21 (owner's recording, windowed 千恋＊万花 中文版): two Japanese rows low in the game's box, a one-row translation, the game's
    button strip under the box, room on the monitor below the window. Dragging 原文与译文间距 made the translation jump between right
-   under its Japanese and below the window. Stay under while a row fits and then go above.
+   under its Japanese and below the window. Stay under while a row fits, then take the rest of its last row (2026-12-23).
    A full sweep crosses the boundary once in each direction. */
 const assert = require('node:assert'), fs = require('node:fs'), path = require('node:path');
 let chromium;
@@ -40,8 +40,10 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>:root{--ga
     const switches = sweep.filter((m, i) => i && under(m) !== under(sweep[i - 1])).length;
     assert.strictEqual(switches, 2, 'one switch each way ' + JSON.stringify(sweep.map(m => [m.gap, m.cnTop])));
     for (let i = 1; i < sweep.length; i++) {
-      const a = sweep[i - 1], b = sweep[i];
-      if (under(a) && under(b)) assert.ok(Math.abs((b.cnTop - a.cnTop) - (b.gap - a.gap)) <= 1, 'continuous ' + JSON.stringify([a, b]));
+      /* 2026-12-23: a gap with no room left stops at the strip instead of sending the translation elsewhere, so a step of the
+         slider moves it by the step, or by what is left to the strip */
+      const a = sweep[i - 1], b = sweep[i], want = m => Math.min(m.jpBottom + m.gap, strip - (m.cnBottom - m.cnTop));
+      if (under(a) && under(b)) assert.ok(Math.abs((b.cnTop - a.cnTop) - (want(b) - want(a))) <= 1, 'continuous ' + JSON.stringify([a, b]));
     }
     // Repeated changes within either side of the boundary must not switch sides.
     const threshold = sweep.find(m => !under(m)).gap;

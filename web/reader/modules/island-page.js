@@ -104,6 +104,7 @@
     if(r.settled||r.timedOut){clearTimeout(timers.get(r));timers.delete(r);translate(r);}else if(!timers.has(r))timers.set(r,setTimeout(()=>{timers.delete(r);if(!model.records.includes(r))return;r.timedOut=true;synchronize();},1200));}
    place();for(const [r,node]of nodes)if(r.cardinalPair)b.cardinalPair?.bind(r.cardinalPair,node.querySelector('.sentence-text'),node.querySelector('.megulit-cn-output'));scheduleLayout();w.__megulitHitRegionsRefresh?.();}
   let retryQueued=false;function scheduleRetry(){if(retryQueued)return;retryQueued=true;setTimeout(()=>{retryQueued=false;synchronize();},400);}
+  let fontsLoaded=0;d.fonts?.addEventListener?.('loadingdone',()=>{fontsLoaded++;scheduleLayout();});
   function scheduleLayout(){if(layoutQueued)return;layoutQueued=true;w.requestAnimationFrame(()=>{layoutQueued=false;place();});}
   // Readings first, then the typewriter: the characters stay hidden while their furigana is attached (at most 300 ms;
   // a slower first tokenization still paints the readings when ready), so each reading appears with its characters.
@@ -127,7 +128,7 @@
    /* 2026-12-23: the translation of a sentence low on the grid ran out of the game, over its buttons. Only the current sentence shows one;
       it keeps to the room under its last row like any page line (fitTranslations). */
    {const end=gy+gh,cnSize=userSize(p,true)||parseFloat(w.getComputedStyle(d.documentElement).getPropertyValue('--megulit-gal-cn-size'))||24,gap=parseFloat(w.getComputedStyle(d.documentElement).getPropertyValue('--megulit-gal-gap')),length=(G.cells+1)*pitch;
-    const lines=records.map((r,i)=>{const at=lay[i],node=nodes.get(r),l={r,node,vertical:false,size,cnSize,cnLength:length,i:left,b:top0+at.row*rowH,under:top0+(at.endRow+1)*rowH+(Number.isFinite(gap)?gap:4),box:{foot:glyph=>b.translationLimit?.(end,glyph)??end,end:Math.min(w.innerHeight,end),inline:cx+cw}};
+    const lines=records.map((r,i)=>{const at=lay[i],node=nodes.get(r),l={r,node,vertical:false,size,cnSize,cnLength:length,i:left,b:top0+at.row*rowH,under:top0+(at.endRow+1)*rowH+(Number.isFinite(gap)?gap:4),box:{foot:glyph=>b.translationLimit?.(end,glyph)??end,start:Math.max(0,gy),inline:cx+cw}};
      l.at=Array.from({length:at.endRow-at.row+1},(_,q)=>{const b0=top0+(at.row+q)*rowH+(rowH-size)/2;return {l,b0,b1:b0+size,top:b0,i0:left+(q?0:at.col*pitch),i1:left+(at.row+q===at.endRow?at.endCol:G.cells)*pitch};});return l;}).filter(l=>l.node);
     fitTranslations(lines.filter(l=>l.r===current),lines.flatMap(l=>l.at),p);}
    w.__megulitHitRegionsRefresh?.();}
@@ -163,8 +164,9 @@
         breaks where the engine gives them. Its size never changes here; a reading fits between two rows (gal.js measureRuby).
      2. The translation has the room from the last Japanese row to the next row of any other line of the page (less that row's readings), or
         to b.translationLimit at the foot of the game. Rows written without a blank row between them leave none: then it takes the rest of
-        the line's own last row, right of its last character. It never goes above, out of the game, or over another line; where not even
-        one row is free it is not shown, except the line being read: that one then has the lowest row of the game, on a plate.
+        the line's own last row, right of its last character. It never goes out of the game, onto its buttons or over another line; where not even
+        one row is free it is not shown, except the line being read: that one then has a row on a plate right above its own first row,
+        over a line already read (b.translationRowOver, text-place.js: one rule with its lines).
      3. What does not fit: with 译文自动缩小 on the row distance and the size (down to .8) give way if that shows all of it; otherwise, and
         always with it off, size and row distance are the user's, the whole rows that fit are shown and the wheel brings the rest
         (game-fit.js data-scroll, interaction.js).
@@ -206,18 +208,19 @@
     if(!shown||cn.hidden||!b.translationRows||d.body.classList.contains('megulit-gal-ja-only')){paint(natural);node.__megulitFit=null;continue;}
     const last=l.at.at(-1),others=[...all.filter(q=>q.l!==l),...taken],floor=l.cnSize*(shrink?.8:1);
     const end=(start,i0,i1,limit)=>Math.min(limit,...others.filter(q=>q.i1>i0+1&&q.i0<i1-1&&q.b1>start+1).map(q=>q.top)),box=l.box,foot=box.foot(l.size);
-    const under=only?l.b:l.under??last.b1+Math.max(0,parseFloat(rootStyle.getPropertyValue('--megulit-gal-gap'))||0),below=limit=>({start:under,i:l.i,length:l.cnLength,room:end(under,l.i,l.i+l.cnLength,limit)-under}),places=[below(foot)];
+    const under=only?l.b:l.under??last.b1+Math.max(0,parseFloat(rootStyle.getPropertyValue('--megulit-gal-gap'))||0),places=[{start:under,i:l.i,length:l.cnLength,room:end(under,l.i,l.i+l.cnLength,foot)-under}],over=depth=>b.translationRowOver(l.at[0].top,box.start,foot,depth);
     if(!only){/* the blank leading of its rows may reach into the space above and below the row; its characters stay beside the Japanese */
-     const i=last.i1+l.size*.5;let to=Math.min(box.inline,Math.max(l.i+l.cnLength,...all.map(q=>q.i1)));
+     const i=last.i1+l.size*.5,deepest=Math.max(foot,last.b1);let to=Math.min(box.inline,Math.max(l.i+l.cnLength,...all.map(q=>q.i1)));
      for(const q of others)if(q.b1>last.b0+1&&q.b0<last.b1-1&&q.i0>=last.i1-1)to=Math.min(to,q.i0-l.size*.5);
-     if(to-i>=floor*6)places.push({tail:true,start:last.b0,i,length:to-i,room:end(last.b0,i,to,foot)-last.b0});}
-    /* a page full to its foot: the strip kept for the game's buttons, before nothing at all */if(box.end>foot)places.push(below(box.end));
-    if(l.r===current)places.push({tail:true,plate:true,start:box.end-l.cnSize*ratio,i:l.i,length:l.cnLength,room:l.cnSize*ratio});
-    const css=w.getComputedStyle(cn),key=JSON.stringify([shown,places,l.cnSize,ratio,shrink,l.vertical,css.fontFamily,css.fontWeight,css.letterSpacing,d.fonts?.size]);
+     if(to-i>=floor*6)places.push({tail:true,start:last.b0,i,length:to-i,room:end(last.b0,i,to,deepest)-last.b0});}
+    if(l.r===current)places.push({tail:true,plate:true,start:over(l.cnSize*ratio),i:l.i,length:l.cnLength,room:l.cnSize*ratio});
+    const css=w.getComputedStyle(cn),key=JSON.stringify([shown,places,l.cnSize,ratio,shrink,l.vertical,css.fontFamily,css.fontWeight,css.letterSpacing,d.fonts?.status,fontsLoaded]);
+    /* a character whose font is still on its way measures as nothing: a first fit waits for it (loadingdone lays the page out again) */
+    if(d.fonts?.status==='loading'&&!node.__megulitFit){paint({...natural,none:true});continue;}
     if(node.__megulitFit?.key!==key){const at=[scroller.scrollTop,scroller.scrollLeft],same=node.__megulitFit?.text===shown;let fit=null;
      for(const f of places){const tight=Math.min(ratio,1.15);let room=0,deep=0;if(f.room<floor)continue;
       const tryAt=(size,line)=>{paint({...natural,...f,size,line});deep=l.vertical?cn.offsetWidth:cn.offsetHeight;room=f.plate?size*line:f.room+(f.tail?(line-1)*size:0);return deep<=room+.75;};
-      const placed=(size,line,max=0)=>{if(f.plate)f.start=box.end-(max||deep);else if(f.tail){const lead=(line-1)*size/2;f.start=last.b0-lead+Math.max(0,(l.size+2*lead-(max||deep))/2);}return {...f,size,line,max};};
+      const placed=(size,line,max=0)=>{if(f.plate)f.start=over(max||deep);else if(f.tail){const lead=(line-1)*size/2;f.start=last.b0-lead+Math.max(0,(l.size+2*lead-(max||deep))/2);}return {...f,size,line,max};};
       if(tryAt(l.cnSize,ratio)){fit=placed(l.cnSize,ratio);break;}
       if(shrink){if(tryAt(l.cnSize,tight)){fit=placed(l.cnSize,tight);break;}
        if(tryAt(floor,tight)){let lo=floor,hi=l.cnSize;while(hi-lo>.5){const mid=(lo+hi)/2;if(tryAt(mid,tight))lo=mid;else hi=mid;}tryAt(lo,tight);fit=placed(lo,tight);break;}}
@@ -251,7 +254,7 @@
     // never narrower than the Japanese.
     const share=Number.isFinite(Number(p.translationWidth))?Number(p.translationWidth):75;
     /* the translation keeps to the same text area: a wrapped line's translation wraps at that line's width, any other never runs past the client's right edge */const cnLength=vertical?column:centered||share<=0||wraps?width:Math.max(width,Math.min(cw*share/100,ox+cw-x));
-    lines.push({r,node,vertical,rows,size,cnSize,cnLength,span:(vertical?pos.x1-pos.x0:pos.y1-pos.y0)*scale*grow,b:vertical?-right:y,i:vertical?y:x,length:vertical?column:width,box:vertical?{foot:()=>-Math.max(0,ox)-8,end:-Math.max(0,ox)-8,inline:oy+ch}:{foot:glyph=>b.translationLimit?.(oy+ch,glyph)??oy+ch,end:Math.min(w.innerHeight,oy+ch),inline:ox+cw}});
+    lines.push({r,node,vertical,rows,size,cnSize,cnLength,span:(vertical?pos.x1-pos.x0:pos.y1-pos.y0)*scale*grow,b:vertical?-right:y,i:vertical?y:x,length:vertical?column:width,box:vertical?{foot:()=>-Math.max(0,ox)-8,start:-Math.min(w.innerWidth,ox+cw),inline:oy+ch}:{foot:glyph=>b.translationLimit?.(oy+ch,glyph)??oy+ch,start:Math.max(0,oy),inline:ox+cw}});
     // Read-only capture keeps the original Japanese visible; the overlay owns only its Chinese in that mode. Decided by
     // the user's hide setting, not by each report's hidden flag: that flag is 0 for lines laid out before the stream
     // was selected and during skip bursts, and the game then still erases the original, leaving no Japanese at all.

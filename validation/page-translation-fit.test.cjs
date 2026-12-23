@@ -13,10 +13,11 @@ const hasEdge=[process.env.MEGULIT_EDGE,'C:\\Program Files (x86)\\Microsoft\\Edg
 const options={skip:!hasEdge&&'Edge not installed',timeout:120000};
 const VIEW={width:1280,height:960};/* 800 x 600 at 1.6 */
 const K=1.6,SIZE=24,STEP=36,X0=60,Y0=68;
+const STRIP=VIEW.height-SIZE*K*1.5;/* kept for the game's buttons */
 
 /* a paragraph as the game lays it: `cells` characters a row, `row` = the page row it starts on */
 function paragraph(row,length,translation,{rows=true,vertical=false,cells=vertical?20:26}={}){
- const text=[...'朝の光が窓から差し込み部屋の中を静かに照らしていた。彼女は本を閉じて外を見る。'.repeat(8)].slice(0,length).join('');
+ const text=[...'朝の光が窓から差し込み部屋の中を静かに照らしていた。彼女は本を閉じて外を見る。'.repeat(12)].slice(0,length).join('');
  const n=Math.ceil(length/cells),across=Math.min(length,cells)-1;
  /* columns run from the right edge of the page to the left */
  const first=vertical?[716-STEP*row,Y0]:[X0,Y0+STEP*row];
@@ -62,7 +63,8 @@ async function show(page,lines,{shrink=true,engine='nitroplus',from=0,...more}={
   await page.waitForFunction(text=>window.__asked.some(m=>m.text===text&&m.id),l.text,{timeout:8000});
   await page.evaluate(([text,translation])=>window.__megulitChinese.deliverPageTranslation(window.__asked.findLast(m=>m.text===text&&m.id).id,translation,false,''),[l.text,l.translation]);
  }
- await frames(page);await settled(page);
+ /* a character whose font is still on its way measures as nothing */
+ await frames(page);await page.evaluate(()=>document.fonts.ready.then(()=>{}));await frames(page);await settled(page);
 }
 /* what is on screen: each Japanese character's middle and size, each translation character's visible square, the box that scrolls */
 const look=page=>page.evaluate(()=>[...document.querySelectorAll('.megulit-island-pair')].filter(n=>!n.hidden).map(n=>{
@@ -149,12 +151,28 @@ test('a paragraph that fills its last row, with the next right under it, shows n
 /* the page is full to its foot and the paragraph being read ends at the right edge of its last row */
 for(const shrink of [true,false])test('the paragraph being read shows a row of its translation wherever it stands, 译文自动缩小 '+(shrink?'on':'off'),options,async t=>{
  const page=await reader(),lines=[paragraph(11,50,words(30)),paragraph(13,52,words(120))];await show(page,lines,{shrink});let shown=await look(page);checkJapanese(shown,lines);
- const [past,now]=lines.map(l=>shown.find(s=>s.text===l.text));
+ const [past,now]=lines.map(l=>shown.find(s=>s.text===l.text));checkClear([now],lines);
  assert.equal(past.chars,0,'a paragraph already read gives way');
  assert.ok(now.seen.length>=10,'the one being read shows a row: '+now.seen.length);assert.equal(now.size,24);
- for(const at of now.seen)assert.ok(at[1]+now.size/2<=VIEW.height+1&&at[1]>now.jp[0].at[1],'inside the game, not above its line: '+at.map(Math.round));
+ for(const at of now.seen){assert.ok(at[1]+now.size/2<=STRIP+1,'off the game\'s buttons: '+at.map(Math.round));assert.ok(at[1]<now.jp[0].at[1]&&at[1]>now.jp[0].at[1]-2*STEP*K,'right above its first row: '+at.map(Math.round));}
  assert.ok((await readToEnd(page,lines[1].text)).last,'and all of it by wheel');
  assert.notEqual(await page.evaluate(()=>getComputedStyle(document.querySelector('.megulit-cn-plate')).backgroundImage),'none','on a plate, over what the game draws there');
+});
+
+/* one paragraph fills the page from its top edge to its foot: only its first row can give way */
+for(const shrink of [true,false])test('a paragraph from the top of the game to its foot has its translation on its first row, 译文自动缩小 '+(shrink?'on':'off'),options,async t=>{
+ const page=await reader(),lines=[paragraph(-1.8,16*26,words(120))];await show(page,lines,{shrink});const shown=await look(page),[s]=shown;checkJapanese(shown,lines);
+ assert.ok(s.seen.length>=10,'a row of it shows: '+s.seen.length);
+ checkClear([{...s,jp:s.jp.slice(26)}],lines);
+ assert.ok((await readToEnd(page,lines[0].text)).last,'and all of it by wheel');
+});
+
+test('a translation is measured once its font is there, and again when more of the font has come',options,async t=>{
+ const page=await reader(),lines=[paragraph(0,40,words(20))];
+ await page.evaluate(()=>Object.defineProperty(document.fonts,'status',{configurable:true,value:'loading'}));
+ await show(page,lines);assert.equal((await look(page))[0].chars,0,'not on sizes of a font still loading');
+ await page.evaluate(()=>{delete document.fonts.status;document.fonts.dispatchEvent(new Event('loadingdone'));});await frames(page);
+ const shown=await look(page);check(shown,lines);assert.equal(shown[0].seen.length,20);
 });
 
 /* 魔法使いの夜 (魔法使之夜) writes on a fixed grid of 11 rows; the game picture is 1280 x 720 in the middle of the window */
@@ -168,7 +186,10 @@ for(const shrink of [true,false])test('a page on a fixed grid: the translation o
  for(const [count,length] of [[40,30],[40,200],[54,200]]){
   await say('　'+kana(27*9-1),words(40),true);const text='「'+kana(count-1);await say(text,words(length),false);
   const s=(await look(page)).find(s=>s.text===text);assert.ok(s.seen.length>=10,'a row of it shows: '+s.seen.length);
-  for(const at of s.seen)assert.ok(at[1]+s.size/2<=foot+1&&at[1]>s.jp[0].at[1],count+'/'+length+': inside the game, not above its line: '+at.map(Math.round)+' of '+foot);
+  checkClear([s]);const last=Math.max(...s.jp.map(c=>c.at[1]));
+  /* 40 characters leave half of the last row free; 54 fill both rows, and the row above them, already read, gives way */
+  for(const at of s.seen){assert.ok(at[1]+s.size/2<=foot+1&&at[1]<=last+4,count+'/'+length+': inside the game, off its buttons: '+at.map(Math.round)+' of '+foot);
+   assert.equal(at[1]>s.jp[0].at[1],count===40,count+'/'+length+': '+(count===40?'beside its last row: ':'right above its first row: ')+at.map(Math.round));}
   if(!shrink)assert.equal(s.size,24);assert.ok(s.size>=19.19);
   assert.ok((await readToEnd(page,text)).last,'all of it can be read');}
 });

@@ -63,9 +63,9 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
     const inside = await page.evaluate(() => [...document.querySelectorAll('.sentence-text .char-token:not(.megulit-unplaced)')].map(n => { const r = n.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); }));
     assert.ok(inside.length >= 3, 'placed tokens');
     for (const [l, t, r, bt] of inside) assert.ok(l >= 200 && t >= 100 && r <= 1000 && bt <= 600, 'inside the game client: ' + [l, t, r, bt]);
-    /* On the client's last pixels, with the line running to its right edge, the lowest row of the client is left (2026-12-23: never above). */
+    /* On the client's last pixels, with the line running to its right edge, only the band above is available. */
     { const [l, t, r, bottom] = await page.evaluate(() => { const q = document.querySelector('.megulit-cn-row').getBoundingClientRect(); return [q.left, q.top, q.right, q.bottom].map(Math.round); });
-      assert.ok(l >= 200 && r <= 1000 && t >= 100 && bottom > t && bottom === 600, 'the lowest row of the client: ' + [l, t, r, bottom]); }
+      assert.ok(l >= 200 && r <= 1000 && t >= 100 && bottom > t && bottom <= Math.min(...inside.map(v => v[1])), 'inside and above the line: ' + [l, t, r, bottom]); }
     assert.strictEqual(await page.evaluate(() => getComputedStyle([...document.querySelectorAll('.sentence-text .char-token')].pop()).display), 'none', 'a box outside the client is not drawn');
     await page.evaluate(() => { delete window.__megulitChinese.galLayoutInfo; window.__megulitChinese.textPlace({ fallback: true, text: '今日は晴れ' }); }); await frame();
     /* No full line below once the game's buttons are excluded, even after shrinking. */
@@ -73,7 +73,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
       await page.evaluate(y => { const b = window.__megulitChinese, row = document.querySelector('.megulit-cn-row'); row.textContent = '衣服破破烂烂，皮肤上满是擦伤，连续走了好几个小时的双腿已经开始失去知觉。'.repeat(2);
         b.textPlace({ text: '今日は晴れ', client: [1280, 720], rects: [0, 1, 2, 3, 4].map(i => [100 + i * 32, y, 32, 32]) }); }, y); await frame();
       const [, top, , h] = await box('.megulit-cn-row');
-      assert.ok(h > 0 && top >= y - 8 && top + h <= 720 + 1, 'right of its line, never above the Japanese ' + JSON.stringify({ y, top, h }));
+      assert.ok(h > 0 && top >= y - 8 && top + h <= 720 + 1, 'right of its line, before going above it ' + JSON.stringify({ y, top, h }));
     }
     await page.evaluate(() => { document.querySelector('.megulit-cn-row').textContent = '今天是晴天'; window.__megulitChinese.textPlace({ fallback: true, text: '今日は晴れ' }); }); await frame();
     /* 2026-11-16 the reader's text differs a little from the placed line (doubled dash, repeated copy): still placed on
