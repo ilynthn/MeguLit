@@ -73,7 +73,7 @@ struct Page {
     readings.clear();
   }
   void flushBody() { if (told < cells.size()) { sayReadings(); EngineBody::Say("reallive", "body", message, cells, told, place.width, place.height, place.size, rgb); told = typed = cells.size(); said = true; } }
-  void clear() { if (said) EngineBody::Cleared("reallive", message); said = false; }
+  void clear(bool restored = false) { if (said) (restored ? EngineBody::Restored : EngineBody::Cleared)("reallive", message); said = false; }
   void dialog(bool visible) { Msg::Log("ToMe_DIALOG engine=reallive visible=%d", visible ? 1 : 0); }
   void backlog(bool open) { if (away == open) return; away = open; Msg::Log("ToMe_ENGINE_LOG engine=reallive ev=%s", open ? "open" : "close"); }
   void dropName() { if (nameSaid) Msg::Log("ToMe_ENGINE_TEXT engine=reallive ev=gone id=name"); nameSaid = false; namePending = false; }
@@ -82,7 +82,7 @@ struct Page {
   static bool holds(uintptr_t w, int surface, const std::vector<Call> &v) { if (!w || v.empty()) return false; __try { return Read<DWORD>(w + surface) == v[0].a[0] && v[0].a[0]; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
   void owe() { owed.clear(); if (seen && !away && holds(win, RealliveBodySig::Surface, undrawn)) owed = undrawn; if (nameSaid && holds(nameWin, RealliveBodySig::NameSurface, nameUndrawn)) owed.insert(owed.end(), nameUndrawn.begin(), nameUndrawn.end()); }
   void newPage() { clear(); undrawn.clear(); drawn.clear(); cells.clear(); readings.clear(); typed = told = 0; cursor = 0; restoring = false; seen = shut = false; backlog(false); }
-  void stop() { owe(); clear(); dropName(); undrawn.clear(); nameUndrawn.clear(); drawn.clear(); cells.clear(); readings.clear(); name.clear(); nameText.clear(); typed = told = 0; win = 0; restoring = false; if (shut) dialog(true); shut = false; backlog(false); roles = 0; }
+  void stop() { owe(); clear(true); dropName(); undrawn.clear(); nameUndrawn.clear(); drawn.clear(); cells.clear(); readings.clear(); name.clear(); nameText.clear(); typed = told = 0; win = 0; restoring = false; if (shut) dialog(true); shut = false; backlog(false); roles = 0; }
   void configure(int mask) { if (mask == roles) return; const int was = roles; if (!(mask & 1)) stop(); else if (was & 2 && !(mask & 2)) dropName(); if (mask & 1) owed.clear(); roles = mask; }
 
   bool nameAt(uintptr_t w, const unsigned char *esp, int *x, int *y, int *size, int *pen) const {

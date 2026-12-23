@@ -12,7 +12,6 @@
 #include "Avg32BodySig.h"
 #include "EngineBodyRows.h"
 #include "EngineBodyControl.h"
-#include "EngineBodyThread.h"
 #ifndef AVG32_BODY_NO_HOOK
 #include "MinHook.h"
 #endif
@@ -42,7 +41,7 @@ struct Page {
   void dialog(bool visible) { if (shut == !visible) return; shut = !visible; Msg::Log("ToMe_DIALOG engine=reallive visible=%d", visible ? 1 : 0); }
   void backlog(bool open) { if (away == open) return; away = open; Msg::Log("ToMe_ENGINE_LOG engine=reallive ev=%s", open ? "open" : "close"); }
   void dropName() { if (nameSaid) Msg::Log("ToMe_ENGINE_TEXT engine=reallive ev=gone id=name"); nameSaid = namePending = false; name.clear(); nameText.clear(); }
-  void newPage() { if (said) EngineBody::Cleared("reallive", message); said = false; drawn.clear(); cells.clear(); typed = told = 0; }
+  void newPage(bool restored = false) { if (said) (restored ? EngineBody::Restored : EngineBody::Cleared)("reallive", message); said = false; drawn.clear(); cells.clear(); typed = told = 0; }
   void flushName() {
     if (!namePending) return; namePending = false; nameSaid = true;
     Msg::Log("ToMe_ENGINE_TEXT engine=reallive ev=text role=name id=name x=%d y=%d size=%d canvas=%dx%d hidden=1 text=%s", nameX, nameY, size, Read<int>(g.width), Read<int>(g.height), nameText.c_str());
@@ -52,7 +51,7 @@ struct Page {
   bool configure(int now) {
     if (now == mask) return false; mask = now; if (now & 1) return false;
     const bool owed = (!drawn.empty() || !name.empty()) && holds(drawn) && holds(name) && Read<int>(g.open);
-    dialog(true); backlog(false); newPage(); dropName(); return owed;
+    dialog(true); backlog(false); newPage(true); dropName(); return owed;
   }
   // what the text stream of the typing routine carries: 1 the dialogue, 2 the name, 3 anything else
   // the stream sits on that routine or, in some builds, on the one it hands each character to (esp: its return address and the window)
@@ -170,7 +169,7 @@ static DWORD WINAPI Watch(void *) {
     if (mask && !installed) { if (!Install()) { Msg::Log("ToMe_DRAWRUN engine=reallive avg32 body off: no hook"); return 0; } installed = true; }
     if (!installed) continue;
     EngineBody::KeepText = mask ? "avg321" : nullptr; if (Tick(mask)) owed = true; if (mask) owed = false;
-    if (owed && EngineBody::OnGameThread(Thread, Owed)) owed = false;
+    if (owed && EngineBody::OnThread(Thread, Owed)) owed = false;
   }
 }
 // engine detection runs again when the next MeguLit comes to the same game: the hooks and the watcher are still there, only it has to be told

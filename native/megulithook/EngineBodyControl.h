@@ -8,6 +8,13 @@
 #include <cwchar>
 #include <string>
 namespace EngineBody {
+// a CP932 character the reader can draw too: not a gaiji (private use area), not a code the table does not have. A message with
+// one the reader cannot draw stays the game's as a whole
+inline bool Readable(const char *sjis, int bytes) {
+  wchar_t w[4]; const int n = MultiByteToWideChar(932, MB_ERR_INVALID_CHARS, sjis, bytes, w, 4);
+  for (int i = 0; i < n; i++) if (w[i] >= 0xe000 && w[i] < 0xf900) return false;
+  return n > 0;
+}
 inline int AskedMask(const unsigned char *raw, size_t bytes) {
   if (bytes < 2 || raw[0] != 0xff || raw[1] != 0xfe) return 0;
   std::string line; bool whole = false;
@@ -32,6 +39,23 @@ inline void Renew() { InterlockedExchange(&ReadySaid, 0); }
 inline void Ready(const char *engine, bool found) {
   if (!host_connected) { Renew(); return; }
   if (found && !InterlockedExchange(&ReadySaid, 1)) Msg::Log("ToMe_DRAWRUN engine=%s ready", engine);
+}
+// The hide was withdrawn (switched off, the reader closed, MeguLit gone): the page on the screen is the game's again at once. An engine
+// that paints a page once keeps what it left out, and paints it here: `fn` runs on the thread that painted it, when that thread takes
+// its next message. False: the thread did not come by, or takes no messages; ask again
+static void (*volatile Errand)() = nullptr;
+static LRESULT CALLBACK OnMessage(int code, WPARAM w, LPARAM l) {
+  if (code >= 0) if (auto fn = (void (*)())InterlockedExchangePointer((void *volatile *)&Errand, nullptr)) fn();
+  return CallNextHookEx(nullptr, code, w, l);
+}
+static BOOL CALLBACK Wake(HWND window, LPARAM) { PostMessageW(window, WM_NULL, 0, 0); return TRUE; }
+inline bool OnThread(DWORD thread, void (*fn)()) {
+  HHOOK hook = SetWindowsHookExW(WH_GETMESSAGE, OnMessage, nullptr, thread); if (!hook) return false;
+  InterlockedExchangePointer((void *volatile *)&Errand, (void *)fn);
+  EnumThreadWindows(thread, Wake, 0); PostThreadMessageW(thread, WM_NULL, 0, 0);
+  for (int i = 0; i < 100 && Errand; i++) Sleep(10);
+  const bool ran = !InterlockedExchangePointer((void *volatile *)&Errand, nullptr);
+  UnhookWindowsHookEx(hook); return ran;
 }
 // nobody listens (MeguLit was closed, or crashed and left its file behind): nothing is asked for, the game draws its own text
 inline int Mask() {

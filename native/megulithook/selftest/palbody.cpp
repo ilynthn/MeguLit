@@ -10,7 +10,6 @@ static std::vector<std::string> Logs;
 static bool host_connected = true;
 namespace Msg { void Log(const char *f, ...) { char b[700]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); Logs.push_back(b); } }
 #include "../PalBody.h"
-#include "../EngineBodyThread.h"
 static int Failures = 0, Checks = 0;
 static void Check(bool ok, const char *why) { Checks++; if (!ok) { Failures++; printf("FAIL %s\n", why); for (auto &l : Logs) printf("  %s\n", l.c_str()); } }
 static bool Said(const char *line) { for (auto &l : Logs) if (l == line) return true; return false; }
@@ -44,7 +43,7 @@ int main() {
   Check(Logs.size() == 2 && Said("ToMe_DRAWRUN engine=softpal ruby=1 at=0 n=2 text=そら"), "the reading belongs to the two characters under it");
   Check(Said("ToMe_DRAWRUN engine=softpal body=1 at=0" ROW "200,534,26;226,534,26;252,534,26;200,574,26 text=宇宙の声"), "each character once, at the sprite's place");
   // the hide goes off and on while the line stands
-  Logs.clear(); Check(P.enable(false) && Said("ToMe_DRAWRUN engine=softpal cleared=1"), "the hide goes off: the page goes, the sprite is owed its text");
+  Logs.clear(); Check(P.enable(false) && Said("ToMe_DRAWRUN engine=softpal restored=1"), "the hide goes off: the page goes, the sprite is owed its text");
   P.repaint(box.px.data(), Sprite::W, Sprite::H); Check(box.text() && !P.enable(false), "the line on screen is the game's again at once");
   Logs.clear(); Check(P.enable(true), "and on again"); P.repaint(box.px.data(), Sprite::W, Sprite::H); Check(!box.text() && Said("ToMe_DRAWRUN engine=softpal body=2 at=0" ROW "200,534,26;226,534,26;252,534,26;200,574,26 text=宇宙の声"), "the reader has it back");
   box.px[5] = 9; P.enable(false); P.repaint(box.px.data(), Sprite::W, Sprite::H); Check(box.px[5] == 9 && box.px[14 * Sprite::W + 3] == 0x01020304, "a sprite the game drew something else into is not touched"); P.enable(true);
@@ -73,7 +72,7 @@ int main() {
     host_connected = true; EngineBody::Ready("softpal", false); Check(Logs.empty(), "a build whose layout was not found is never ready");
     EngineBody::Ready("softpal", true); EngineBody::Ready("softpal", true); Check(Logs.size() == 1 && Logs[0] == "ToMe_DRAWRUN engine=softpal ready", "ready is said once a connection");
     EngineBody::Renew(); EngineBody::Ready("softpal", true); Check(Logs.size() == 2, "and again to the next MeguLit in the same game"); }
-  { DWORD id = 0; HANDLE t = CreateThread(nullptr, 0, Pump, nullptr, 0, &id); Sleep(100); Check(EngineBody::OnGameThread(id, Work) && Ran == 1 && RanOn == id, "what the game has to draw again is drawn on its own thread, once"); PostThreadMessageW(id, WM_QUIT, 0, 0); WaitForSingleObject(t, 2000); }
+  { DWORD id = 0; HANDLE t = CreateThread(nullptr, 0, Pump, nullptr, 0, &id); Sleep(100); Check(EngineBody::OnThread(id, Work) && Ran == 1 && RanOn == id, "what the game has to draw again is drawn on its own thread, once"); PostThreadMessageW(id, WM_QUIT, 0, 0); WaitForSingleObject(t, 2000); }
   printf("softpal body: %d checks, %d failure(s)\n", Checks, Failures);
   return Failures;
 }

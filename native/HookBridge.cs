@@ -3184,7 +3184,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
     if(s!=null && s.Length<=420 && s.StartsWith("ToMe_DRAWRUN engine=spikechunsoft ",StringComparison.Ordinal))
       return new{type="hookEngineDraw",engine="spikechunsoft",line=s};
     // draw.engineBody (core/engine-body.cjs): the hidden dialogue's characters, readings and page end; the observation rows (run=) stay diagnostics
-    {var body=Regex.Match(s??"","^ToMe_DRAWRUN engine=(bgi|majiro|reallive|softpal|advhd|fvp) (?:(?:body|typing|ruby|cleared)=[0-9]|ready$)");
+    {var body=Regex.Match(s??"","^ToMe_DRAWRUN engine=(bgi|majiro|reallive|softpal|advhd|fvp) (?:(?:body|typing|ruby|cleared|restored)=[0-9]|ready$)");
      if(body.Success)return s.Length<=1000?new{type="hookEngineDraw",engine=body.Groups[1].Value,line=s}:null;}
     // engine-draw SiglusEngine (native/megulithook/SiglusDraw.h): runs, clears, screen origins and choice items go to the kernel as they are
     // (core/siglus-draw.cjs); the hook's own on / off notes stay diagnostics

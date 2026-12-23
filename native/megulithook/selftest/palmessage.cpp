@@ -4,6 +4,9 @@
 // Same checks as validation/engine-softpal-message.test.cjs.
 #include "../PalMessageSig.h"
 #include "palmessage-snippet.h"
+namespace Later { // the later generation: the text in edx, the lookup ends in a jump, an operand that ends in 0xcc before a 16-byte boundary
+#include "palmessage-later-snippet.h"
+}
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -36,6 +39,14 @@ int main() {
  { auto bad = image; Put(bad, PalMessageTable + 2 * 4, PalMessageBase + PalMessageHandler + 3); PalMessageSig::Map m; Check(!Build(bad, &m), "an entry that is no function start: off"); }
  { PalMessageSig::Map m; Check(!Build(image, &m, PalMessageText + 0x10), "another function as the text routine: off"); }
  { auto bad = image; for (unsigned p = PalMessageLo; p + 8 < PalMessageHi; p++) if (bad[p] == 0x8b && bad[p + 1] == 0x04 && bad[p + 3] == 0xff && bad[p + 4] == 0xd0) bad[p + 4] = 0xd1; PalMessageSig::Map m; Check(!Build(bad, &m), "no category lookup: off"); }
+ {
+  std::vector<unsigned char> later(Later::PalMessageSize, 0);
+  for (const auto &b : Later::PalMessageBlocks) for (size_t i = 0; b.hex[i]; i += 2) { unsigned n; sscanf(b.hex + i, "%2x", &n); later[b.rva + i / 2] = (unsigned char)n; }
+  auto build = [&](PalMessageSig::Map *m) { return PalMessageSig::Build(later.data(), later.size(), Later::PalMessageBase, Later::PalMessageLo, Later::PalMessageHi, Later::PalMessageText, m); };
+  PalMessageSig::Map m; Check(build(&m) && m.nameFn == Later::PalMessageNameFn && m.lineFn == Later::PalMessageLineFn && m.name == Later::PalMessageName && m.line == Later::PalMessageLine, "the later generation: its name and line calls are found");
+  for (unsigned p = Later::PalMessageLo; p + 8 < Later::PalMessageHi; p++) if (later[p] == 0x5d && later[p + 1] == 0xff && later[p + 2] == 0xe0) later[p + 2] = 0xe1;
+  Check(!build(&m), "the later generation without its category lookup: off");
+ }
  bool ok;
  Check(Blanked("\x97\x4a\x8f\x8f", &ok) == "\x81\x40\x81\x40" && ok, "a name becomes as many wide blanks");
  Check(Blanked("A\x97\x4a", &ok) == " \x81\x40" && ok, "a half-width character becomes a half-width blank");

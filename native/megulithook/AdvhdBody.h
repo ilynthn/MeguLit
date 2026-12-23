@@ -44,10 +44,10 @@ struct Page {
     if (layer != body.layer) { cleared(); body = Shown(); body.layer = layer; page++; }
     else if (!count(layer)) page++;
   }
-  void cleared() { if (told) EngineBody::Cleared("advhd", message); told = 0; had.clear(); }
+  void cleared(bool restored = false) { if (told) (restored ? EngineBody::Restored : EngineBody::Cleared)("advhd", message); told = 0; had.clear(); }
   void dialog(bool visible) { if (body.shut == !visible) return; body.shut = !visible; Msg::Log("ToMe_DIALOG engine=advhd visible=%d", visible ? 1 : 0); }
   void dropName() { if (!nameSaid.empty()) Msg::Log("ToMe_ENGINE_TEXT engine=advhd ev=gone id=name"); nameSaid.clear(); }
-  void configure(int now) { if (now == mask) return; if (!(now & Body)) { dialog(true); cleared(); body.up = false; } if (!(now & Name)) { dropName(); name.up = false; } mask = now; }
+  void configure(int now) { if (now == mask) return; if (!(now & Body)) { dialog(true); cleared(true); body.up = false; } if (!(now & Name)) { dropName(); name.up = false; } mask = now; }
 
   bool upright(uintptr_t layer) const { for (int at = 0x14; at <= 0x1c; at += 4) if (Read<float>(layer + at) != 0) return false; const float a = Read<float>(layer + 0x20), b = Read<float>(layer + 0x24); return a > 0 && a < 16 && b > 0 && b < 16; }
   bool sound(uintptr_t line) const { int n; if (!Text(line, &n) || n > MaxChars) return false; return Read<DWORD>(line + o.cellsEnd) - Read<DWORD>(line + o.cells) == (DWORD)n * CellBytes; }

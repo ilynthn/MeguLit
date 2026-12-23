@@ -117,7 +117,7 @@ int main() {
   *(DWORD *)(uintptr_t)(box.lines[0] + o.cellsEnd) -= 28; Check(!Frame(box), "a line that is not laid out as expected stays the game's");
   Scene other(o); p.writes(other.at(), Body); other.line(L"別の窓", 0); *(DWORD *)(uintptr_t)(box.lines[0] + o.cellsEnd) += 28;
   Check(Frame(other) && !Frame(box), "two message windows: only the one written last is the reader's");
-  Logs.clear(); p.configure(0); Check(Said("ToMe_DRAWRUN engine=advhd cleared=8") && !Frame(other), "the hide goes off: the page goes, the game draws");
+  Logs.clear(); p.configure(0); Check(Said("ToMe_DRAWRUN engine=advhd restored=8") && !Frame(other), "the hide goes off: the page goes, the game draws");
   EngineBody::KeepText = "EmbedWillplusW"; Check(EngineBody::Keeps("EmbedWillplusW1") && !EngineBody::Keeps("EmbedWillplusA") && !EngineBody::Keeps(nullptr), "only this engine's own streams keep their text"); EngineBody::KeepText = nullptr; Check(!EngineBody::Keeps("EmbedWillplusW1"), "and only while it is asked for");
   printf("advhd body: %d checks, %d failure(s)\n", Checks, Failures);
   return Failures;

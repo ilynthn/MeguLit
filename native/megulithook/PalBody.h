@@ -43,12 +43,12 @@ struct Page {
   Pixel *pixels = nullptr; long width = 0, height = 0; std::vector<Pixel> empty, full; // the sprite without the line and with it
   std::vector<EngineBody::Cell> cells; std::vector<long> sizes; struct Over { size_t at, n; std::string text; }; std::vector<Over> readings;
 
-  void clear() { if (shown) EngineBody::Cleared("softpal", message); shown = false; }
+  void clear(bool restored = false) { if (shown) (restored ? EngineBody::Restored : EngineBody::Cleared)("softpal", message); shown = false; }
   void forget() { clear(); call = Call(); drawing = waiting = sure = hidden = false; sprite = 0; glyphs.clear(); empty.clear(); full.clear(); }
   // -> the picture on the screen is not the one asked for: repaint() on the game's thread
   bool enable(bool value) {
     if (on == value) return false;
-    on = value; if (!on) { clear(); call = Call(); drawing = false; }
+    on = value; if (!on) { clear(true); call = Call(); drawing = false; }
     return sure && sprite && !waiting && hidden != on;
   }
   // the routine is called for the dialogue; -> the write-back stands aside
