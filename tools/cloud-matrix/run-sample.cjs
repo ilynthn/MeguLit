@@ -41,7 +41,7 @@ const VK = { enter: 0x0D, esc: 0x1B, space: 0x20, ctrl: 0x11, down: 0x28, up: 0x
 
 /* ---- MeguLit ---- */
 const PROBE = fs.readFileSync(path.join(__dirname, 'guest', 'probe.js'), 'utf8');
-async function probe() { try { const v = await cdp('/reader/', PROBE, 8000); const p = JSON.parse(v); if (Array.isArray(p.rects)) return p; } catch { } return { text: '', rects: [], extras: [], cls: 'NO READER', popup: false }; }
+async function probe() { try { const v = await cdp('/reader/', PROBE, 8000); const p = JSON.parse(v); if (Array.isArray(p.rects)) return p; } catch { } return { text: '', rects: [], extras: [], own: [], shut: [], cls: 'NO READER', popup: false }; }
 const body = p => p.rects.length >= 3 && /[ぁ-んァ-ヶ一-龠]/.test(p.text);
 const isChoice = p => /choices-up/.test(p.cls) || p.extras.some(e => /choice/.test(e.c));
 async function origin() { const w = (await desk('wins')).find(x => x.title === 'MeguLit tools'); return w ? w.client : [0, 0, 0, 0]; }
@@ -53,13 +53,19 @@ async function settle(prev, ms = 5000) { // the line on screen, once it stopped 
   while (Date.now() < end) { await sleep(500); const b = await probe(); if (b.text && b.text === a.text && b.text !== prev) return b; a = b; }
   return a;
 }
+/* MeguLit's own capsule, menu, log and notices: a point there is not the game's. The capsule opens downwards under the pointer, so it keeps a margin */
+const onOwn = (p, o, x, y, m = 24) => p.own.some(r => x > r[0] + o[0] - m && x < r[0] + o[0] + r[2] + m && y > r[1] + o[1] - m && y < r[1] + o[1] + r[3] + m);
+async function shutOwn() { // a menu or log of MeguLit's that came open: its close button, like a player
+  for (let i = 0; i < 3; i++) { const p = await probe(), r = p.shut[0]; if (!r) return i; const o = await origin(); log('close MeguLit panel', r); await desk('click', r[0] + o[0] + (r[2] >> 1), r[1] + o[1] + (r[3] >> 1)); await sleep(900); }
+  if ((await probe()).shut.length) why('megulit-panel-open'); return 3;
+}
 /* a point of the game's client that lies on none of MeguLit's characters: a click there is the game's */
 function freePoint(g, p, o) {
-  const hit = (x, y) => [...p.rects, ...p.extras.flatMap(e => e.r)].some(r => x > r[0] + o[0] - 14 && x < r[0] + o[0] + r[2] + 14 && y > r[1] + o[1] - 14 && y < r[1] + o[1] + r[3] + 14);
+  const hit = (x, y) => onOwn(p, o, x, y) || [...p.rects, ...p.extras.flatMap(e => e.r)].some(r => x > r[0] + o[0] - 14 && x < r[0] + o[0] + r[2] + 14 && y > r[1] + o[1] - 14 && y < r[1] + o[1] + r[3] + 14);
   for (const [fx, fy] of [...(S.at ? [S.at] : []), [.5, .35], [.5, .2], [.8, .45], [.2, .45], [.93, .5], [.07, .5], [.5, .55], [.5, .08]]) if (!hit(g.client[0] + g.client[2] * fx, g.client[1] + g.client[3] * fy)) return [fx, fy];
   return [.5, .35];
 }
-async function advance(p) { const g = await game(); if (!g) return false; if (S.advance && S.advance !== 'click') { await front(g); await desk('key', VK[S.advance]); } else await at(g, ...freePoint(g, p, await origin())); return true; }
+async function advance(p) { if (await shutOwn()) p = await probe(); const g = await game(); if (!g) return false; if (S.advance && S.advance !== 'click') { await front(g); await desk('key', VK[S.advance]); } else await at(g, ...freePoint(g, p, await origin())); return true; }
 
 /* ---- the work's files ---- */
 const curl = (args, o = {}) => cp.execFileSync('curl.exe', ['-sSfL', '--retry', '2', '--retry-delay', '20', '--connect-timeout', '30', '--max-time', '2700', '-A', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', ...args], { maxBuffer: 1 << 26, windowsHide: true, ...o });
@@ -186,11 +192,12 @@ async function dialogs() {
 const tried = []; let scans = 0;
 async function pressButton(g) {
   if (scans++ > 6) return false;
-  await front(g); const [X, Y, W, H] = g.client, cols = 14, rows = 14, hot = [];
+  await shutOwn(); await front(g); const o = await origin(), [X, Y, W, H] = g.client, cols = 14, rows = 14, hot = [];
   await desk('move', X + 3, Y + 3); await sleep(400); await desk('grab', 'still'); await sleep(300); await desk('grab', 'still2');
+  const own = await probe(); // with the pointer away, so the capsule is as small as it gets
   const box = (fx, fy) => { const w = Math.round(W * .16), h = Math.round(H * .08); return [Math.max(X, Math.round(X + W * fx - w / 2)), Math.max(Y, Math.round(Y + H * fy - h / 2)), w, h]; };
   for (let r = 1; r < rows; r++) for (let c = 0; c < cols; c++) {
-    const fx = (c + .5) / cols, fy = (r + .5) / rows, b = box(fx, fy); await desk('move', Math.round(X + W * fx), Math.round(Y + H * fy)); await sleep(90); await desk('grab', 'hover');
+    const fx = (c + .5) / cols, fy = (r + .5) / rows, b = box(fx, fy), x = Math.round(X + W * fx), y = Math.round(Y + H * fy); if (onOwn(own, o, x, y)) continue; await desk('move', x, y); await sleep(90); await desk('grab', 'hover');
     const d = await desk('diff', 'still', 'hover', ...b) - await desk('diff', 'still', 'still2', ...b); if (d > .02 && !hot.some(q => Math.abs(q[0] - fx) < .13 && Math.abs(q[1] - fy) < .05)) hot.push([fx, fy, d]);
   }
   log('buttons', hot); const next = hot.find(q => !tried.some(t => Math.abs(t[0] - q[0]) < .05 && Math.abs(t[1] - q[1]) < .04)); if (!next) return false;
@@ -200,7 +207,7 @@ async function reachText() {
   for (const s of S.steps || []) await step(s);
   scans = 0; tried.length = 0; let last = '', seen = 0, gone = 0, still = 0, changed = 0;
   for (let i = 0; i < (S.tries || 70) && left() > 6 * 60000; i++) {
-    await dialogs(); const g = await game();
+    await dialogs(); await shutOwn(); const g = await game();
     if (!g) { if (!alive() && ++gone >= 3) throw new Stop('game-exited'); await sleep(1500); continue; } gone = 0;
     const p = await probe();
     if (body(p) && p.text !== last) { log('text', p.text); last = p.text; if (++seen >= 2) return p; }

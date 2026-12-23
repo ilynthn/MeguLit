@@ -24,6 +24,7 @@
 | `word-dead` / `choice-dead` / `hotkey-dead` | 点词没反应 / 选项点不动 / Alt+H 没反应 |
 | `not-restored` / `exit` | 关掉 MeguLit 后没恢复 / 退出时出问题 |
 | `choice-unread` | 选项能点，但 MeguLit 没认出来是选项 |
+| `megulit-panel-open` | MeguLit 的菜单或对话记录开着，脚本点关闭也没关掉 |
 | `stuck` / `lost-line` | 推不动了 / 有几句没画 |
 | `download` `unpack` `no-program` `no-window` `game-exited` `dialog` | 样本自己没跑起来。结果里的 `alone` 是同一个程序不带 MeguLit 单独启动的情况，用来分清是机器缺东西还是 MeguLit 的问题 |
 | `hung` | 超过时限没走完，后面写着停在哪一步 |
