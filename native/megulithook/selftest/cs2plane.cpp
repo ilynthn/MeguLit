@@ -108,7 +108,7 @@ static int __fastcall Take(Window *w, void *, uintptr_t id, unsigned message, ui
 static int __fastcall Every(Window *, void *, uintptr_t a, uintptr_t b) { return (int)(a + b); }
 static uintptr_t Table[9];
 static int Send(Window &w, unsigned message, const char *text = nullptr) { return Take(&w, nullptr, 7, message, 0, (uintptr_t)text, 0, 0); }
-static int Frame(Window &w) { return ((int(__fastcall *)(Window *, void *, uintptr_t, uintptr_t))w.vtable[2])(&w, nullptr, 2, 3); }
+static int Draws(Window &w) { return ((int(__fastcall *)(Window *, void *, uintptr_t, uintptr_t))w.vtable[2])(&w, nullptr, 2, 3); }
 static bool Logged(const char *what) { for (const auto &l : Logs) if (l == what) return true; return false; }
 static void Fresh() {
   CS2Plane::Arm(0); // a new bridge: Armed was set below, so no thread is started
@@ -122,12 +122,12 @@ static void Fresh() {
 #define LINE2 I I A MARU
 #define BLANK1 SP SP SP SP SP
 #define BLANK2 SP SP SP SP
-static DWORD WINAPI Frames(void *w) { for (int i = 0; i < 60; i++) { Frame(*(Window *)w); Sleep(5); } return 0; }
+static DWORD WINAPI Frames(void *w) { for (int i = 0; i < 60; i++) { Draws(*(Window *)w); Sleep(5); } return 0; }
 static void Layer() {
   using namespace CS2Plane;
   Armed = 1; Window w = {Table, "", 0}, name = {Table, "", 0};
   Fresh();
-  Check(Table[2] != (uintptr_t)Every && Frame(w) == 5, "the frame routine still answers what the engine's did");
+  Check(Table[2] != (uintptr_t)Every && Draws(w) == 5, "the frame routine still answers what the engine's did");
   Check(Scenario(LINE1, true, false) && Scenario(LINE2, false, false), "the script's lines are this layer's, in either role");
   Check(!Scenario(A I, false, false), "a string in the other role that is no sentence stays with the script stream");
   Send(w, Setup); Send(name, Setup); Send(name, AddText, A I); Send(w, AddText, LINE1);
@@ -136,20 +136,20 @@ static void Layer() {
   Check(name.shown == A I, "the name's plane is left");
   Host = Hides; Send(w, Clear); Send(w, AddText, LINE2); Send(w, AddText, LINE1);
   Check(w.shown == BLANK2 BLANK1 && Heard == LINE2 LINE1, "a page in two pieces is hidden and read as one");
-  Keep = 1; Frame(w);
+  Keep = 1; Draws(w);
   Check(w.shown == LINE2 LINE1 && w.all == 1, "hide switched off: the page is back at the next frame, all of it");
-  { int all = w.all; Frame(w); Check(w.all == all, "and is drawn again once"); }
+  { int all = w.all; Draws(w); Check(w.all == all, "and is drawn again once"); }
   Send(w, Clear); Send(w, AddText, LINE1); Check(w.shown == LINE1 && Heard == LINE1, "hide off: the next line is read and stays");
-  Keep = 0; Frame(w); Check(w.shown == BLANK1, "hide switched on: the line on screen goes at the next frame");
-  On = 0; Frame(w); Check(w.shown == LINE1, "the layer switched off: back at the next frame"); On = 1; Frame(w);
-  Host = Rejects; Send(w, Clear); Send(w, AddText, LINE2); Frame(w);
+  Keep = 0; Draws(w); Check(w.shown == BLANK1, "hide switched on: the line on screen goes at the next frame");
+  On = 0; Draws(w); Check(w.shown == LINE1, "the layer switched off: back at the next frame"); On = 1; Draws(w);
+  Host = Rejects; Send(w, Clear); Send(w, AddText, LINE2); Draws(w);
   Check(w.shown == LINE2, "a line the host does not take is the game's own");
   Host = Hides; Send(w, Clear); Send(w, AddText, LINE1); Check(w.shown == BLANK1, "only that one");
-  Host = Rejects; Send(w, AddText, LINE2); Check(w.shown == BLANK1 LINE2, "a second piece the host does not take"); Frame(w);
+  Host = Rejects; Send(w, AddText, LINE2); Check(w.shown == BLANK1 LINE2, "a second piece the host does not take"); Draws(w);
   Check(w.shown == LINE1 LINE2, "brings the first one back too");
   Host = Hides; Send(w, Setup); Send(w, AddText, LINE2); Check(w.shown == BLANK2, "a window made again is known by its text");
-  Send(w, Clear); Frame(w); Check(!Logged("ToMe_DIALOG engine=cs2 visible=0"), "between two lines the window is not gone");
-  Sleep(320); Frame(w); Check(Logged("ToMe_DIALOG engine=cs2 visible=0"), "a window that stays empty is told");
+  Send(w, Clear); Draws(w); Check(!Logged("ToMe_DIALOG engine=cs2 visible=0"), "between two lines the window is not gone");
+  Sleep(320); Draws(w); Check(Logged("ToMe_DIALOG engine=cs2 visible=0"), "a window that stays empty is told");
   Send(w, AddText, LINE1); Check(Logged("ToMe_DIALOG engine=cs2 visible=1"), "and told again when a line comes");
   { HANDLE t = CreateThread(nullptr, 0, Frames, &w, 0, nullptr); BeforeDetach(); std::string left = w.shown; WaitForSingleObject(t, INFINITE); CloseHandle(t);
     Check(left == LINE1 && Table[2] == (uintptr_t)Every, "MeguLit leaves: the line is the game's again and so is its frame routine"); }
