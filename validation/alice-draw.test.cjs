@@ -87,6 +87,22 @@ test('the games of 2007 to 2010: a sprite a character, asked for with the DLL an
  assert.match(ED.krkrControlText(ED.settings({...Profiles.profileFor({engine:'system4'}),aliceCalls:calls})),/ aliceText=1\r\n(?:.*\n)*#alice sprite StoatSpriteEngine n=10/);
 });
 
+test('a SACT game without a log library: the script machine says the message, so the title menu is never taken for one',t=>{
+ /* cloud sample S48: no observer was asked for, and the first text the game drew, its menu はじめから, became the sentence */
+ const one=name=>[name,10,[10]],lib=['SACTDX',[['SP_TextDraw',10,[10,12,13]],...['SP_TextClear','SP_Delete','SP_GetTextPosX','SP_GetTextPosY','SP_GetPosX','SP_GetPosY'].map(one)]];
+ const text=n=>Buffer.concat([Buffer.from('MSG0'),i32(n),...Array.from({length:n},(_,i)=>z('m'+i))]);
+ const make=n=>{const exe=game(t,'Sact',HLL.mtBytes(Buffer.concat([sections(4,[lib]),text(n)]),0x5D3E3),'System40.ini'),dll=path.join(path.dirname(exe),'DLL');
+  fs.mkdirSync(dll);fs.writeFileSync(path.join(dll,'SACTDX.dll'),'');return [exe,dll];};
+ const [exe,dll]=make(3);
+ assert.deepEqual(A.controlLines(exe),[],'nothing would say what the message is');
+ fs.writeFileSync(path.join(dll,'Sys42VM.dll'),'');
+ const calls=A.controlLines(exe);
+ assert.deepEqual(calls,['#alice sact SACTDX n=7']);
+ assert.match(ED.krkrControlText(ED.settings({...Profiles.profileFor({engine:'system4'}),aliceCalls:calls})),/ aliceText=1\r\n(?:.*\n)*#alice sact SACTDX n=7/);
+ const [silent,beside]=make(0);fs.writeFileSync(path.join(beside,'Sys42VM.dll'),'');
+ assert.deepEqual(A.controlLines(silent),[],'a scenario without message texts passes them some other way');
+});
+
 test('a game whose .ain does not carry both libraries asks for nothing',t=>{
  /* the 2006 games draw through SACT2.dll: no parts library */
  assert.deepEqual(A.controlLines(game(t,'Sengoku',HLL.mtBytes(sections(5,[['SACT2',[['SP_TextDraw',0,[10,12,10]]]],['MsgLogManager',[['AddString',0,[10,12]]]]]),0x5D3E3),'System40.ini')),[]);

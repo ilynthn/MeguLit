@@ -96,17 +96,29 @@ function ainOf(dir){
  const name=wanted||(names.length===1?names[0]:null);
  return name?path.join(dir,name):null;
 }
+/* how many texts the scenario hands over with the script machine's message instruction (section MSG0, or MSG1 with a second
+   number after the count): 0 when the game passes its messages some other way */
+function messages(buf){
+ const b=plain(buf);if(!b)return 0;
+ for(const tag of ['MSG0','MSG1'])for(let at=b.indexOf(tag,0,'latin1');at>=0&&at+8<=b.length;at=b.indexOf(tag,at+1,'latin1')){
+  const n=b.readUInt32LE(at+4);if(n>0&&n<b.length-at)return n;
+ }
+ return 0;
+}
 const memo=new Map();
-function librariesOf(dir){
+function read(dir){
  const file=ainOf(dir);if(!file)return null;
  let st;try{st=fs.statSync(file);}catch{return null;}
  if(st.size>MAX_FILE)return null;
  const key=file+'|'+st.size+'|'+st.mtimeMs,hit=memo.get(dir);
- if(hit&&hit.key===key)return hit.libs;
- let libs=null;try{libs=libraries(fs.readFileSync(file));}catch{}
- memo.set(dir,{key,libs});
- return libs;
+ if(hit&&hit.key===key)return hit;
+ const got={key,libs:null,messages:0};
+ try{const buf=fs.readFileSync(file);got.libs=libraries(buf);got.messages=messages(buf);}catch{}
+ memo.set(dir,got);
+ return got;
 }
+const librariesOf=dir=>read(dir)?.libs||null;
+const messagesOf=dir=>read(dir)?.messages||0;
 /* the view the game was authored for: ViewWidth / ViewHeight of System40.ini or AliceStart.ini */
 function viewOf(dir){
  for(const ini of ['System40.ini','AliceStart.ini']){
@@ -116,4 +128,4 @@ function viewOf(dir){
  }
  return null;
 }
-module.exports={plain,libraries,librariesOf,ainOf,viewOf,mtBytes};
+module.exports={plain,libraries,librariesOf,messages,messagesOf,ainOf,viewOf,mtBytes};
