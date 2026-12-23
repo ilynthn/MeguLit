@@ -2268,7 +2268,8 @@ class HookNative{
   /* 2026-12-17 (QQ group, ダンガンロンパ: the hidden original came back while the player was still reading the line; hidden-desktop run: "left dialogue screen: stream silent 13s, labels=["<CLT 4>その巨大な学園は、","<CLT>","dr1_data.wad"]"). Every WideCharToMultiByte call site of this game is a stream, so file names and pieces of the shown line pass for menu labels. Its draw adapter reports the page the game still shows: that is a fact, nothing is inferred while it holds */if(this.profile?.engine==='spikechunsoft'&&require('./spike-draw.cjs').shown(this)){L.labels.clear();return false;}
   /* 2026-12-23 (レイジングループ, learning mode: the line went after 12 s; "stream silent 12s, labels=["チュートリアル","デバッグ実行",...]",
      menu strings the game's other TextMeshes carry). KEMCO's message component reports the page it shows every 100 ms
-     (core/unity-kemco-source.cjs): while the accepted page holds, that is a fact too */if(this.textPath?.kemco?.shows?.()===true){L.labels.clear();return false;}
+     (core/unity-kemco-source.cjs), and says it is gone while the game's menu lies over it: 12 s in the menu took the line for good.
+     While the component speaks, nothing is inferred */if(this.textPath?.kemco?.speaks===true){L.labels.clear();return false;}
   if(!this.lastSource||!this.lastSourceAt||now-this.lastSourceAt<12000||L.labels.size<3)return false;/* 2026-11-13 (Summer Pockets: the choice screen is silent too, its menu labels changed): a choice screen OCR still finds is not leaving */if(this.choice?.active)return false;
   this.trace('left dialogue screen: stream silent '+Math.round((now-this.lastSourceAt)/1000)+'s, labels='+JSON.stringify([...L.labels].slice(0,5)));
   this.lastSource='';this.lastSourceAt=0;this.sentencePieces?.reset();L.labels.clear();this.clearChoices('left dialogue screen');

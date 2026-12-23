@@ -27,6 +27,9 @@ test('KEMCO: the page its message component still reports is not left while menu
  const menu=[sel,{id:'b',sample:'チュートリアル'},{id:'c',sample:'デバッグ実行'},{id:'d',sample:'テスト実行'}];
  for(let i=2;i<=40;i++){f.tick(1000);clock+=100;page(i);f.threads(i%2?menu:[sel,{id:'b',sample:'最初期オートセーブ'},{id:'c',sample:'チュートリアル選択'},{id:'d',sample:'Load'}]);}
  assert.equal(f.cleared(),false,'the heartbeat of the shown page holds the line');
+ /* the game's menu stands over the line for longer than that: the component says so, and the line is still there when it closes */
+ for(let i=41;i<=80;i++){f.tick(1000);clock+=100;kemco.accept(PREFIX+['a'.repeat(32),i,0,'gone',SHA,owner.pid,owner.started,''].join('\t'));f.threads(i%2?menu:[sel,{id:'b',sample:'セーブ'},{id:'c',sample:'ロード'},{id:'d',sample:'Config'}]);}
+ assert.equal(f.cleared(),false,'a page under the game\'s menu is not left');
  clock+=600;f.tick(1000);f.threads(menu);f.threads([sel,{id:'b',sample:'Title'},{id:'c',sample:'Extras'},{id:'d',sample:'Album'}]);
  assert.equal(f.cleared(),true,'without the heartbeat the ordinary inference applies again');
 });

@@ -17,8 +17,8 @@ class UnityKemcoSource{
  reconnect(){this.configure(this.enabled,{force:true});}
  command(){return this.enabled?'KEMCO '+this.scope+'\n':'';}
  active(){const c=this.current,t=this.now();if(!this.enabled||!c||!Number.isFinite(t)||t<c.at||t-c.at>=TTL){this.current=null;return false;}return true;}
- /* the game still shows the page MeguLit accepted: its heartbeat keeps coming (core/hook-native.cjs leaveCheck infers nothing then) */
- shows(){return this.active()&&this.current.accepted===true;}
+ /* the component is speaking: the page it shows, or that none is up, every 100 ms (core/hook-native.cjs leaveCheck infers nothing then) */
+ get speaks(){return this.present&&this.now()-this.heardAt<=TTL;}
  /* the plugin found the component: it sends records (gone and pending included) only after its field and type checks passed */
  get present(){return this.enabled&&!!this.peerOwner;}
  block(message,owner){const mark=message&&message[AUTH];if(mark)return !this.active()||mark!==this.current.token||!sameOwner(owner,this.current.owner);return this.active()&&this.current.accepted===true&&sameOwner(owner,this.current.owner);}
@@ -32,7 +32,7 @@ class UnityKemcoSource{
   if(seq<=this.seq)return true;
   if(!/^-?\d{1,10}$/.test(pageText)||!Number.isInteger(page)||String(page)!==pageText||page< -2147483648||page>2147483647||!ASSEMBLY.test(sha)||!['full','pending','gone'].includes(kind))return reject();
   if(!validOwner(owner)||String(owner.pid)!==pidText||this.peerOwner&&!sameOwner(this.peerOwner,owner))return reject();
-  this.peerOwner=owner;
+  this.peerOwner=owner;this.heardAt=at;
   this.seq=seq;
   if(kind!=='full'){if(encoded!==''||kind==='gone'&&page!==0)return reject();this.current=null;return true;}
   if(page===0||encoded.length>10964||!/^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded))return reject();
