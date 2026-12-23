@@ -13,19 +13,21 @@
  const KANJI=/[々〆〻㐀-䶿一-鿿豈-﫿]/;
  const KANA=/[ぁ-ゖァ-ヺーゝゞヽヾ]/;
  const key=s=>String(s||'').replace(/[\s　]+/g,'');
- /* align a against b; a kanji run (1..n characters) on one side may stand for a kana run (1..4n+2) on the other */
- function align(a,b){
-  const A=[...a],B=[...b],memo=new Map(),pairs=[];
+ /* align a against b; a kanji run (1..n characters) of the one may stand for a kana run (1..4n+2) of the other. One of the two is the
+    copy with readings, so the kana are all on its side: with a kanji taking kana on either side, 「きらきら光って暖かい朝。」 was
+    「君はだれかと座ってなにかを待っている。」 and the second line was thrown away as the first one drawn again (2026-12-23) */
+ function align(a,b){return alignTo(a,b,false)||alignTo(a,b,true);}
+ function alignTo(a,b,flip){
+  const A=[...a],B=[...b],memo=new Map(),pairs=[],[X,Y]=flip?[B,A]:[A,B];
   const go=(i,j)=>{
    if(i===A.length&&j===B.length)return [];if(i===A.length||j===B.length)return null;
    const k=i*4096+j;if(memo.has(k))return memo.get(k);let out=null;
    if(A[i]===B[j]){const r=go(i+1,j+1);if(r)out=r;}
-   if(!out)for(const [X,Y,x,y,flip] of [[A,B,i,j,false],[B,A,j,i,true]]){
-    if(!KANJI.test(X[x])||!KANA.test(Y[y]))continue;
+   const x=flip?j:i,y=flip?i:j;
+   if(!out&&KANJI.test(X[x])&&KANA.test(Y[y])){
     let kn=0;while(x+kn<X.length&&KANJI.test(X[x+kn]))kn++;let rn=0;while(y+rn<Y.length&&KANA.test(Y[y+rn]))rn++;
     for(let n=kn;n>=1&&!out;n--)for(let m=Math.min(rn,4*n+2);m>=1&&!out;m--){
-     const r=flip?go(i+m,j+n):go(i+n,j+m);if(r)out=[[X.slice(x,x+n).join(''),Y.slice(y,y+m).join('')],...r];}
-    if(out)break;}
+     const r=flip?go(i+m,j+n):go(i+n,j+m);if(r)out=[[X.slice(x,x+n).join(''),Y.slice(y,y+m).join('')],...r];}}
    memo.set(k,out);return out;};
   const r=go(0,0);if(r)pairs.push(...r);return r?pairs:null;}
  function variant(a,b){const x=key(a),y=key(b);if(!x||!y)return false;if(x===y)return true;if(Math.abs(x.length-y.length)>Math.max(x.length,y.length)*0.75)return false;const p=align(x,y);return !!p&&p.length>0&&p.length*2<=Math.max(x.length,y.length);}
