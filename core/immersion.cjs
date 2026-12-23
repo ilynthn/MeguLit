@@ -37,10 +37,12 @@ class Immersion{
  /* 2026-12-22 (TRUE REMEMBRANCE live): so does a layer with no line at all, before the first one or after a page was retired, in a game
     whose profile says so (hide.awayWithoutLine, awayWithoutLine() set by the reader service). The title screen's marker went, 1.6 s of
     "lost" samples passed over a black screen, and the game drew the first line itself. */
+ /* 2026-12-24 (NScripter): and one that left with the game's own text window, said by the engine, in the same games: a line that
+    comes after a menu or a scene without the window was drawn by the game itself. */
  /* enginePage (reader service, core/overlay-placement.cjs): an engine that reports its cleared line knows better than the wait marker. While
     it says the line stands, a marker that blinks out after a click hides nothing (the page was hidden 1.2 s into a line still on screen,
     and the game drew the next one itself); once it says the line is gone, there is nothing to give back. */
- awayByDialog(){return this.visible===false&&(this.currentText===''&&this.awayWithoutLine?.()===true||this.enginePage?.()===false||this.reason==='skip'||this.skipAt==null&&(this.windowHidden===true||this.sceneHidden===true||this.coverHidden===true));}
+ awayByDialog(){return this.visible===false&&((this.currentText===''||this.engineSignal===false&&this.reason==='engine')&&this.awayWithoutLine?.()===true||this.enginePage?.()===false||this.reason==='skip'||this.skipAt==null&&(this.windowHidden===true||this.sceneHidden===true||this.coverHidden===true));}
  /* an inference that arrived while frozen: a hide is dropped, a "shown again" of the text window or the scene is kept for the thaw */
  refuse(source,visible,why=''){if(visible&&(source==='window'||source==='scene'||source==='cover'))this.deferred[source]=why;else delete this.deferred[source];this.onDecision?.({refused:true,source,visible,why,frozen:this.contextActive===false?'context':this.menuOpen?'menu':'settling'});return false;}
  /* the menu was opened or closed (reader service): frozen while it is open and for a while after, with or without a native context report */

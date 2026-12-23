@@ -87,13 +87,15 @@ NScripter（高橋直樹的 nscr.exe，各作品把它改名后随游戏发行�
 | 选项（select / selgosub / selnum） | select 入口：`[esp+4]` 项数、`[esp+16]` 各项字符串的指针数组（链接时优化的构建各往后一格）；它每画一项调一次 cell（`[esp+4]` 字串、`[esp+8]` / `[esp+12]` 指向格子坐标，负数是像素） | 获得选项权限且阅读层在隐藏时（`nscripterHide=1`）：cell 收到的字串换成等长全角空白（select 的命中区按字数算，不变），每一项按格子换算出画布位置后报一行不分引擎的 `ToMe_ENGINE_TEXT engine=nscripter ev=text role=choice id=s<菜单>.<序号> x= y= size= canvas=WxH hidden=1 text=`（#2072，`core/engine-text-rows.cjs`），阅读层经 `hookGlyphExtra placed`（#2065）在原位画。没在隐藏时照报 `hidden=0`，阅读层不画第二遍。菜单含单字节或损坏的标签、超过 16 项或每项 120 字节时不动。单项越出画布时该项交回游戏，高亮重画时复核权限和位置 | select 返回时每一项报 `ev=gone`（入口处把返回地址换成一小段转发） | 见下节 |
 | 选项（csel） | 剧本用文字精灵自己画，每部作品不同 | 未做 | — | 未做 |
 | 脚本回想 | 2009-05 构建的样本用 `getlog` 取记录、`logsp` 画到精灵。版本表指定 `logSprite` | 只对能完整定位的整页向绘制例程传等格空白副本，原记录不改。阅读层按 `role=log` 逐行画 | 同一精灵重画时先撤销旧行。`vsp` 负责显隐，`csp` 删除单个或全部时撤销 | 见下节 |
-| 内置回想 | `systemcall lookback` 的模态循环 | 保留原字 | — | **未做** |
+| 内置回想 | `systemcall lookback` 的模态循环 | 保留原字，当前句跟着文字窗口收走 | — | 列表里的字**未做** |
 
 第一轮实机（12-08）看到海猫的第一段原文漏出：这一段建出了桥里的 `NScripter` 流，桥只等已选中的流，所以没人答它，照常画了。现在由 `nscripterHide` 决定，不再依赖选流（`validation/engine-draw-nscripter-text.test.cjs`「第一段也不画」）。
 
 没有种子的游戏（引擎层的 `uncalibrated`）带 `draw.engineBody`，控制文件写 `nscripterPlaced=1`。引擎照常排版、折行、打字，每个字在被画的那一刻读出列和行，位置就是游戏自己排的格子，不另算折行（`NScripterBody.h`）。记录和其他引擎同一套（`core/engine-body.cjs`）：打字时 `typing=`，整段到齐后 `ruby=` 和 `body=`，引擎清页（列和行回到 0）后 `cleared=`。脚本用 `rubyon` 给注音留了行距时，字落在行底，比「行 × 纵距 + 纵原点」低「纵距 − 字高」。正文例程只在这种时候执行 `sub r32,[字高]`，这条指令上的钩子（`NScripterRaise`）就是依据。紧跟着读的另一个全局量会让行本身也变高，它开着时不猜位置，留给游戏画。竖排、找不到笔位的构建、含有自定义外字或解不出的字的段，都留给游戏画。找到笔位后报一次 `ready`，阅读层才免去校准；没报的照旧先校准。有种子的游戏控制文件一字不变，也不发这些记录。
 
 引擎对每个字只画一次，画进自己的文字层，漏掉的字要到换页才会再有。所以没画的字连同位置、颜色和游戏自己的字体按页记下（`NScripterGive.h`），有没有种子都一样，条件是找到了笔位。玩家关掉隐藏、按 Alt+H 或者 MeguLit 退出后，0.25 秒内把这一页用游戏自己的字画回游戏窗口，期间每帧看一次，游戏重绘盖掉了马上再画（有动态光标的游戏一秒重绘好几次，隔 0.25 秒才补会一闪一闪）；引擎清页后不再画。注音读音不画回。MeguLit 重新连上时钩子会重新装上，上一次连接时藏掉的字新的阅读层没见过，继续由画回显示到换页。
+
+没有种子的游戏里，阅读层的整页跟着游戏自己的文字窗口走。解释器有两个全局量：文字窗口在不在（`textoff`、右键菜单、内置回想、存读档、`erasetextwindow 1` 时的画面切换，收窗口都走同一个例程，它先比较这个量是不是 1，再写 0），和 `texthide` / `textshow` 之间「只收文字」的那个（2001、2002 年的构建没有这条命令）。`NScripterWindow.h` 按这两种写法找到它们，每 50 毫秒看一次，收走报 `window=0`，回来报 `window=1`，新的一段开始显示时也算回来；`core/engine-body.cjs` 转成 `hookDialog`。所以剧本自己画的回想、菜单和内置的一样处理，不看画面。窗口收走期间也不画回原文。`erasetextwindow 0` 的游戏在窗口还立着时把精灵盖在上面，这时窗口没收，阅读层也不收。
 
 钩子要么全部装上，要么一个不留：中途有一处挂不上，前面挂好的都撤掉。
 
@@ -110,6 +112,8 @@ ToMe_NSCRIPTER off: <原因>                                                    
 ToMe_NSCRIPTER pen: col=1c34b8 row=1dbc80 …                                      笔位全局量也找到了（否则 pen: not found，没有种子的游戏就不藏）
 ToMe_NSCRIPTER_POS line=3 x0=26 y0=50 x1=390 y1=76 size=24 n=14 canvas=640x480  下一段从哪里开始画
 ToMe_DRAWRUN engine=nscripter body=3 at=0 canvas=640,480 size=26 color=ffffffff pen=24,54,26;… text=…   这一段每个字画在哪
+ToMe_NSCRIPTER window: shown=1b9dc0 hidden=3a9768                                文字窗口在不在的全局量（not found：菜单和回想打开时整页不收）
+ToMe_DRAWRUN engine=nscripter window=0                                           游戏收走了文字窗口（window=1 回来了）
 ToMe_NSCRIPTER hidden pieces: about N characters not drawn                       隐藏在生效
 ToMe_NSCRIPTER choices found: cell=22610 select=28740-29295                      选项例程也找到了（否则 choices off: <原因>，只做正文）
 ToMe_ENGINE_TEXT engine=nscripter ev=text role=choice id=s1.0 x=60 y=220 size=26 canvas=640x480 hidden=1 text=…   一项选项和它在画布上的位置
