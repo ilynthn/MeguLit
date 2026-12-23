@@ -25,6 +25,8 @@ Recognition, by shape and never by hash:
 
 Positions: each glyph root's Renderer bounds through the camera that renders it, one rectangle per Unicode scalar, rows in
 messageSprite order. Shadows (the child clone) and ruby are excluded from the body.
+The game's camera is orthographic with a negative near plane (near -10000, far 10000) and the glyphs sit at depth -520, so a
+glyph counts as drawn when its depth lies between that camera's own clip planes (`KemcoDepth`), not when it is above zero.
 
 Typewriter: the game's own progress. Message.FixedUpdate activates glyph i when `waitArray[i] <= CurrentFrame`; the plugin
 publishes the active prefix and sends the full page as source as soon as `LastMes` (trailing LF removed) equals all of the page's
@@ -41,6 +43,14 @@ Name and choices: `KemcoSpriteSnapshot.Role` sends them as role records (`role=n
 on one line per set) with per-character rectangles. Choice text is split by the font's `CharacterInfo.advance`. They reach the
 reader through `core/web-ui-text.cjs`, which accepts Unity records only under `draw.kemcoSprites`; choices go to the reader's
 choice layer, the game's own buttons keep the click.
+
+While the component is on screen (`core/hook-native.cjs`):
+
+- From its first valid record (`UnityKemcoSource.present`) no generic stream is selected as the line: the bridge profile gets
+  `autoSelectSkip '^'`, which also drops a stream selected before. The load screen and its confirmation are plain TextMesh
+  too, and the generic `TextMesh.set_text` hook would otherwise read and blank them. A stream picked by hand stays.
+- The "left the dialogue" check (12 s without stream text plus menu-like labels) does not run while the component still
+  reports an accepted page (`UnityKemcoSource.shows`): a line waiting for the player sends no stream text at all.
 
 Not covered: IL2CPP builds of the component, and a KEMCO game whose Assembly-CSharp lacks any of the names above (it keeps the
 ordinary Unity path).
