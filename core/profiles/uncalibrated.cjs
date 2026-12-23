@@ -9,5 +9,5 @@
 module.exports={
  source:{drawnOnly:true,firstSentence:true},
  hide:{webMarkStays:true,webRehide:true},
- placement:{insideClient:true},
+ placement:{insideClient:true,webPageBottom:true},
 };
