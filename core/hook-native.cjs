@@ -2707,6 +2707,10 @@ class HookNative{
  syncEngineHide(){this.engineDraw?.setHiding?.(this.hidingWanted,this.nscripterBodyOnly,this.n2systemHide);}
  /* the engine itself says when its dialogue is on the screen (hookDialog), so the picture is not asked (core/gal-native.cjs dialogScene) */
  get windowKnown(){return this.n2systemOwnsText&&typeof this.n2system.said==='boolean';}
+ /* CatSystem2's text plane says when its window opens and closes, the player closing it too (native/megulithook/CS2Plane.h). A picture in
+    which only the text box changed is then the hide itself or a box coming back from the backlog, not a closed window. A whole scene that
+    changed (a menu over it) is still asked of the picture */
+ get textBoxKnown(){return this.profile?.draw?.cs2Plane===true&&this.engineDialog===true;}
  get engineOwnsText(){return this.nitroplusOwnsText||this.n2systemOwnsText||this.aliceOwnsText;}
  get kemcoOwnsText(){return this.textPath?.kemco?.present===true;}
  get nitroplusOwnsText(){return this.profile?.draw?.engineTable?.engine==='nitroplus'&&(this.sourceHideWanted()&1)!==0;}

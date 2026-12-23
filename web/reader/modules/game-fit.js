@@ -335,8 +335,10 @@
     const inset=engineBox?parseFloat(w.getComputedStyle(win).paddingInlineStart)||0:0;
     /* cover mode in place (cover-frame.js): the translation lies in the game's dialogue box, under the line drawn on its rows */
     const inPlace=b.coverFrameInPlace?.()||null;
-    const limit=Math.min(edge,client.bottom-inset,w.innerHeight-inset,b.textPlaceDialogueBottom?.(win)??Infinity,inPlace?.bottom??Infinity);
-    fitTranslation(cn,limit,win,client,engineBox,!!inPlace);return;
+    /* a window whose own data says where its text ends has no button of its own above that, and keeps the translation under the line */
+    const own=b.textPlaceOwnBottom?.(win)??null;
+    const limit=Math.min(Math.max(own??edge,edge),client.bottom-inset,w.innerHeight-inset,b.textPlaceDialogueBottom?.(win)??Infinity,inPlace?.bottom??Infinity);
+    fitTranslation(cn,limit,win,client,engineBox,!!inPlace||own!=null);return;
    }
    /* measured with the current shift taken out, so moving up is decided again from the real place */
    const m=measure(win);if(!m)return;const box={top:m.top-shift,bottom:m.bottom-shift};
