@@ -73,8 +73,8 @@ test('a KEMCO game whose own calibration was verified here keeps its text hidden
  try{
   const input={engine:'Unity',exe:g.exe},rec=auto.record({key:'k',engine:'unity',exe:g.exe,result:{mode:'hide',settings:{page:{effectFrames:2}}},base:auto.baseOf(P.profileFor(input))});
   const next=P.profileFor({...input,verifiedLocal:rec.settings,...(rec.base?{verifiedLocalBase:rec.base}:{})});
-  assert.equal(P.get(next,'draw.kemcoSprites'),true);assert.equal(next.layers,'core+engine+engine-kemco-uncalibrated+verified-local');
-  assert.equal(auto.baseOf(P.profileFor({engine:'Unity',exe:'D:/g/none.exe'})),'','a run without advice is not marked');
+  assert.equal(P.get(next,'draw.kemcoSprites'),true);assert.equal(next.layers,'core+engine+engine-uncalibrated+engine-kemco-uncalibrated+verified-local');
+  assert.equal(auto.baseOf(P.profileFor({...input,official:{draw:{roles:false}}})),'','a run without advice is not marked');
  }finally{fs.rmSync(g.dir,{recursive:true,force:true});}
 });
 
