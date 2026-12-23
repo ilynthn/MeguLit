@@ -8,6 +8,7 @@
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), cp = require('node:child_process'), crypto = require('node:crypto'), readline = require('node:readline');
 const { cdp, svc } = require('./guest/mrig.cjs');
+const installshield = require('./installshield.cjs');
 const [id, appArg, outArg] = process.argv.slice(2), APP = path.resolve(appArg), OUT = path.resolve(outArg), GAMES = path.resolve(APP, '..', 'games', id);
 const S = require('./samples.cjs').samples().find(s => s.id === id);
 for (const k of Object.keys(process.env)) if (/^CLOUD_MATRIX_/.test(k)) delete process.env[k]; // nothing started from here inherits them
@@ -97,6 +98,9 @@ function unpack(file) {
     if (S.silent) { const dir = path.join(GAMES, 'installed'); const r = cp.spawnSync(x.f, S.silent.map(a => a.replace('{dir}', dir)), { cwd: path.dirname(x.f), timeout: 400000, windowsVerbatimArguments: true }); log('installer', r.status, String(r.error || '')); }
     else if (!extract(x.f, path.join(GAMES, 'installed'))) throw new Stop('unpack', 'inner');
     files = walk(GAMES);
+  }
+  if (!S.exe) for (const x of files.filter(x => /\.exe$/i.test(x.f))) if (installshield.installer(x.f)) { // an InstallShield installer: its files, without running it
+    log('installshield', installshield.unpack(x.f, path.join(GAMES, 'installed'))); fs.rmSync(x.f); files = walk(GAMES);
   }
   (S.add || []).forEach((url, i) => { const f = path.join(APP, '..', 'dl', `${id}-${i}.bin`); curl(['-o', f, url]); if (!extract(f, GAMES)) throw new Stop('unpack', 'add ' + i); fs.rmSync(f); });
   if (S.copy) { // parts of an engine's package put where a game has them
