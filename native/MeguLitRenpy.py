@@ -62,6 +62,8 @@ def _megulit_renpy_main():
     # embedAll keys: blanks of every kind and U+001F left out (one regex for Python 2 and 3); the rest of the script keeps `blank` as it was
     key_blank = re.compile(u'[\t\n\x0b\x0c\r \x1f\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]')
 
+    READY = 'ToMe_DRAWRUN engine=renpy ready'
+
     class Core(object):
         def __init__(self):
             self.line = 0
@@ -73,6 +75,7 @@ def _megulit_renpy_main():
             self.sink = getattr(sys, '_megulit_renpy_sink', None)
             self.pipe_name = '\\\\.\\pipe\\MeguLitRenpy-%d' % os.getpid()
             self.connected = self.sink is not None
+            self.ready = False
             self.hide_event = None
             self.hide_tried = 0.0
             self.page, self.want, self.hidden = [], False, []
@@ -107,16 +110,21 @@ def _megulit_renpy_main():
         def writer(self):
             pipe = None
             while True:
-                self.wake.wait(5)
+                # while the sentences are followed a blank line every half second says whether MeguLit is still there: gone without
+                # taking its hide event along (a crash), the next frame shows the game's text again
+                beat = pipe is not None and self.cfg.get('clear') and not self.lost
+                self.wake.wait(0.5 if beat else 5)
                 self.wake.clear()
                 with self.lock:
                     items, self.queue = self.queue, []
-                if not items:
+                if not items and not beat:
                     continue
                 if pipe is None:
                     try:
                         pipe = open(self.pipe_name, 'wb', 0)
                         items.insert(0, 'ToMe_RENPY status ' + self.status)
+                        if self.ready and not self.lost:
+                            items.insert(1, READY)
                         self.connected = True
                     except Exception:
                         pipe = None
@@ -138,6 +146,12 @@ def _megulit_renpy_main():
             if value != self.status:
                 self.status = value
                 self.send('ToMe_RENPY status ' + value)
+
+        def say_ready(self):
+            # the sentences of this game are followed (#clearline) and its functions are the known ones: MeguLit need not look first
+            if not self.ready and self.cfg.get('clear') and self.status == 'ok' and not self.lost:
+                self.ready = True
+                self.send(READY)
 
         # ---- engine-draw control ---------------------------------------------------------------------------------------
         def ctl(self):
@@ -196,6 +210,7 @@ def _megulit_renpy_main():
             if self.cur is not None:
                 self.cur['who_sent'] = False
             self.cfg = cfg
+            self.say_ready()
 
         def hide_wanted(self):
             if not self.connected:
@@ -334,6 +349,7 @@ def _megulit_renpy_main():
                         made[id(orig)] = (orig, self.same_as(wrap(orig), orig))
                     setattr(owner, name, made[id(orig)][1])
             self.set_status('ok')
+            self.say_ready()
 
         def same_as(self, wrapper, orig):
             # pickle finds a function by its module and name: the wrapper takes the original's

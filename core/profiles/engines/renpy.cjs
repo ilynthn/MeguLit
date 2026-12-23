@@ -8,7 +8,9 @@ module.exports={
  uncalibrated:{
   source:{engineLines:true,labelRecheck:true,joinWraps:true},
   page:{engineRows:true,reportClear:true,engineRowsFit:true,pageVerdict:true},
-  hide:{preflight:false,drawsHidden:true,glyphTrial:false,engineOnly:true,engineAlone:true,awayWithoutLine:true,engineResync:true},
+  hide:{engineOnly:true,engineAlone:true,awayWithoutLine:true,engineResync:true},
   draw:{renpyNameHide:true,renpyChoiceHide:true,renpyBacklog:true,placedRubyFit:true},
  },
+ /* only once the script said it is in place in this build (core/profiles/index.cjs) */
+ uncalibratedReady:{hide:{preflight:false,drawsHidden:true,glyphTrial:false}},
 };

@@ -26,17 +26,18 @@ const skip = !python && 'no Python 3';
 const bare = Profiles.profileFor({ engine: 'renpy', exe: 'D:/g/Unknown.exe' });
 const SAVE = 'セーブ', FIRST = '今日は晴れ';
 
-let replayed = null;
-function steps() {
-  if (replayed) return replayed;
+const host = (mode, control) => {
   const dir = fs.mkdtempSync(path.join(process.env.MEGULIT_TEST_TMP || os.tmpdir(), 'megulit-renpy-follow-'));
   try {
-    const r = spawnSync(python[0], [...python[1], path.join(root, 'native/renpytext/selftest/host.py'), '--sink-follow',
-      path.join(root, 'native/MeguLitRenpy.py'), path.join(dir, 'ctl.txt'), ED.krkrControlText(ED.settings(bare))],
-    { encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 20 });
+    const r = spawnSync(python[0], [...python[1], path.join(root, 'native/renpytext/selftest/host.py'), mode,
+      path.join(root, 'native/MeguLitRenpy.py'), path.join(dir, 'ctl.txt'), control], { encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 20 });
     assert.equal(r.status, 0, r.stderr);
-    return replayed = new Map(JSON.parse(r.stdout).map(([name, lines, drawn]) => [name, { lines, drawn }]));
+    return JSON.parse(r.stdout);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+};
+let replayed = null;
+function steps() {
+  return replayed ||= new Map(host('--sink-follow', ED.krkrControlText(ED.settings(bare))).map(([name, lines, drawn]) => [name, { lines, drawn }]));
 }
 
 /* the kernel and the reader's placement, fed step by step; page = what the reader draws in place now */
@@ -177,4 +178,21 @@ test('a seeded Ren\'Py game still reads the text stream', { skip }, t => {
   r.stream('古いフックでも読める。');
   t.mock.timers.tick(1000);
   assert.deepEqual(r.said(), ['古いフックでも読める。']);
+});
+
+const READY = 'ToMe_DRAWRUN engine=renpy ready';
+test('MeguLit gone without a word: the game shows its sentence again', { skip: skip || process.platform !== 'win32' && 'needs the Windows named pipe' }, () => {
+  const { first, hidden, back } = host('--pipe', ED.krkrControlText(ED.settings(bare)));
+  assert.ok(first[0] === 'ToMe_RENPY status ok' && first.includes(READY), 'said before the first sentence');
+  assert.deepEqual([hidden, back], [true, true]);
+});
+
+test('the reader hides first only once the script says it knows this Ren\'Py', { skip }, () => {
+  assert.equal(bare.hide.preflight, Profiles.profileFor({ exe: 'D:/g/Unknown.exe' }).hide.preflight, 'nothing is taken over before that');
+  assert.ok(steps().get('line').lines.includes(READY));
+  assert.equal(steps().get('after the fault').lines.includes(READY), false, 'not after it lost the sentence');
+  const known = Profiles.profileFor({ engine: 'renpy', exe: 'D:/g/Unknown.exe', layoutReady: 'renpy' });
+  assert.deepEqual([known.hide.preflight, known.hide.drawsHidden, known.hide.glyphTrial], [false, true, false]);
+  assert.match(known.layers, /engine-uncalibrated-ready/);
+  assert.deepEqual(Profiles.profileFor(seededInput({ engine: 'renpy', layoutReady: 'renpy' })), Profiles.profileFor(seededInput({ engine: 'renpy' })), 'a seeded game is untouched');
 });

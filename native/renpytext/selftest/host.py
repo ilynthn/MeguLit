@@ -563,6 +563,66 @@ def run_sink(script):
     return 0
 
 
+def run_pipe(script, ctl, control):
+    # The script on its real pipe: MeguLit goes away while its hide event stays set (it crashed). -> what the pipe got first, and
+    # whether the game drew its sentence before, while and after.
+    import ctypes
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    k32.CreateNamedPipeW.restype = wintypes.HANDLE
+    k32.CreateNamedPipeW.argtypes = [wintypes.LPCWSTR] + [wintypes.DWORD] * 6 + [wintypes.LPVOID]
+    k32.ConnectNamedPipe.argtypes = [wintypes.HANDLE, wintypes.LPVOID]
+    k32.ReadFile.argtypes = [wintypes.HANDLE, wintypes.LPVOID, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD), wintypes.LPVOID]
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    pipe = k32.CreateNamedPipeW('\\\\.\\pipe\\MeguLitRenpy-%d' % os.getpid(), 1, 0, 1, 65536, 65536, 0, None)
+    got = []
+
+    def bridge():
+        k32.ConnectNamedPipe(pipe, None)
+        buf, n, rest = ctypes.create_string_buffer(65536), wintypes.DWORD(), b''
+        while b'ToMe_CHARS ' not in rest and k32.ReadFile(pipe, buf, 65536, ctypes.byref(n), None):
+            rest += buf.raw[:n.value]
+        got.extend(rest.decode('utf-8').splitlines())
+    reader = threading.Thread(target=bridge, daemon=True)
+    reader.start()
+    with open(ctl, 'wb') as f:
+        f.write(control.encode('utf-16'))
+    sys._megulit_renpy_ctl = ctl
+    sys._megulit_renpy_hide = lambda: True
+    renpy, store, Render, Text, Matrix, nvl_show_core, say_show, state = install_fakes()
+    original, cache = Text.render, {}
+
+    def cached(d, *a, **k):
+        if d not in cache:
+            cache[d] = original(d, *a, **k)
+        return cache[d]
+    Text.render = cached
+    renpy.display.render.redraw = lambda d, when: cache.pop(d, None)
+    with open(script, 'rb') as f:
+        exec(compile(f.read(), script, 'exec'), {'__name__': '__main__'})
+    what = u'\u4eca\u65e5\u306f\u6674\u308c'
+    line = Text(what, 24, [what])
+
+    def drawn(until, seconds=6):
+        end = time.time() + seconds
+        while time.time() < end:
+            root = Render()
+            root.blit(Render(line), (60, 500))
+            state['tree'] = root
+            renpy.display.render.render_screen(root, 1280, 720)
+            if (cache[line].alpha != 0.0) == until:
+                break
+            time.sleep(0.02)
+        return cache[line].alpha != 0.0
+    state['tree'] = Render()
+    renpy.character.display_say(None, what, say_show)
+    hidden = not drawn(False)
+    reader.join(5)
+    k32.CloseHandle(pipe)
+    sys.stdout.buffer.write(json.dumps({'first': [l for l in got if l.startswith('ToMe_') and not l.startswith('ToMe_CHARS ')], 'hidden': hidden, 'back': drawn(True)}).encode('utf-8'))
+    return 0
+
+
 def run_dll(dll):
     import ctypes
     from ctypes import wintypes
@@ -629,6 +689,8 @@ if __name__ == '__main__':
         sys.exit(run_sink_full(sys.argv[2], sys.argv[3], sys.argv[4], scroll=True))
     if len(sys.argv) == 5 and sys.argv[1] == '--sink-follow':
         sys.exit(run_sink_full(sys.argv[2], sys.argv[3], sys.argv[4], following=True))
+    if len(sys.argv) == 5 and sys.argv[1] == '--pipe':
+        sys.exit(run_pipe(*sys.argv[2:]))
     if len(sys.argv) == 5 and sys.argv[1] == '--replay-menu':
         sys.exit(replay_menu(*sys.argv[2:]))
     if len(sys.argv) == 3 and sys.argv[1] == '--dll':
