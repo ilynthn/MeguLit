@@ -7,7 +7,8 @@
 // sends [lydel id=<window>], and a reset restarts the boot script with every layer gone. Which layer is the text window is
 // the game's own number (profile source.artemisDialogLayer); this file only reports what the tags said.
 //
-// The engine keeps a tag as an object whose attributes are a std::map<std::string, std::string> at +0x1c (MSVC, 32-bit):
+// The engine keeps a tag as an object whose attributes are a std::map<std::string, std::string> at +0x1c (MSVC, 32-bit), at +0x28
+// in the 64-bit builds (read from a 2024 build), the same members at the width of a pointer:
 //   map   {head*, size}                         head {left, parent = root, right, color, isnil}
 //   node  {left, parent, right, color, isnil, key std::string (+0x10), value std::string (+0x28)}
 //   std::string {union {char buf[16]; char *ptr}, size (+0x10), capacity (+0x14)}
@@ -18,24 +19,25 @@
 #include <cstdio>
 #include <cstdlib>
 namespace ArtemisTags {
+static constexpr size_t Word=sizeof(uintptr_t),MapAt=Word==8?0x28:0x1c,KeyAt=4*Word,StringSize=16+2*Word;
 static bool Peek(uintptr_t p,void* out,size_t n){__try{memcpy(out,(const void*)p,n);return true;}__except(EXCEPTION_EXECUTE_HANDLER){return false;}}
 // A std::string's first cap-1 bytes and its whole length.
 static bool Str(uintptr_t s,char* out,unsigned cap,unsigned& size){
- uintptr_t v[6];if(!Peek(s,v,sizeof(v))||v[4]>v[5]||v[5]>0x100000)return false;
- size=(unsigned)v[4];unsigned n=size<cap-1?size:cap-1;
- if(!Peek(v[5]>=16?v[0]:s,out,n))return false;
+ uintptr_t heap,v[2];if(!Peek(s,&heap,sizeof(heap))||!Peek(s+16,v,sizeof(v))||v[0]>v[1]||v[1]>0x100000)return false;
+ size=(unsigned)v[0];unsigned n=size<cap-1?size:cap-1;
+ if(!Peek(v[1]>=16?heap:s,out,n))return false;
  out[n]=0;return true;
 }
 // The value of one attribute of a tag; false when the tag has no such attribute.
 static bool Attr(uintptr_t tag,const char* key,char* out,unsigned cap){
- uintptr_t map[2],head[3];if(!tag||!Peek(tag+0x1c,map,sizeof(map))||!map[0]||!map[1]||map[1]>512||!Peek(map[0],head,sizeof(head)))return false;
+ uintptr_t map[2],head[3];if(!tag||!Peek(tag+MapAt,map,sizeof(map))||!map[0]||!map[1]||map[1]>512||!Peek(map[0],head,sizeof(head)))return false;
  unsigned want=(unsigned)strlen(key);uintptr_t node=head[1];
  for(int depth=0;depth<40&&node&&node!=map[0];depth++){
   struct{uintptr_t left,parent,right;unsigned char color,nil;} n;char name[40];unsigned size;
-  if(!Peek(node,&n,14)||n.nil||!Str(node+0x10,name,sizeof(name),size))return false;
+  if(!Peek(node,&n,3*Word+2)||n.nil||!Str(node+KeyAt,name,sizeof(name),size))return false;
   unsigned common=want<size?want:size;if(common>sizeof(name)-1)common=sizeof(name)-1;
   int order=memcmp(key,name,common);if(!order)order=want<size?-1:want>size?1:0;
-  if(!order){unsigned length;return Str(node+0x28,out,cap,length)&&length<cap;}
+  if(!order){unsigned length;return Str(node+KeyAt+StringSize,out,cap,length)&&length<cap;}
   node=order<0?n.left:n.right;
  }
  return false;
@@ -318,6 +320,21 @@ static uintptr_t Handler(const unsigned char* push,size_t available,uintptr_t lo
   if(push[i]!=0xBA)continue;
   uintptr_t target;memcpy(&target,push+i+1,sizeof(target));unsigned char head[3];
   if(target>=lower&&target+3<=upper&&Peek(target,head,3)&&head[0]==0x55&&head[1]==0x8B&&head[2]==0xEC)return target;
+ }
+ return 0;
+}
+// The 64-bit builds:
+//   lea rdx,[rip+"lyprop"] / lea rcx,[rbp+name] / call std::string(const char*) / nop / lea rax,[rip+handler] / ...
+// Given the address of the first lea, the handler: the first lea rax,[rip+disp32] after the call that points into the module at
+// the start of a function (functions of this compiler start on 16 bytes, after int3).
+static uintptr_t Handler64(const unsigned char* lea,size_t available,uintptr_t lower,uintptr_t upper){
+ if(available<0x28||lea[0]!=0x48||lea[1]!=0x8D||lea[2]!=0x15||lea[7]!=0x48||lea[8]!=0x8D)return 0;
+ size_t call=lea[9]==0x8D?14:lea[9]==0x4D?11:0;
+ if(!call||lea[call]!=0xE8)return 0;
+ for(size_t i=call+5;i+7<=0x28;i++){
+  if(lea[i]!=0x48||lea[i+1]!=0x8D||lea[i+2]!=0x05)continue;
+  int rel;memcpy(&rel,lea+i+3,4);uintptr_t target=(uintptr_t)lea+i+7+(intptr_t)rel;unsigned char before;
+  if(target>lower&&target<upper&&!(target&15)&&Peek(target-1,&before,1)&&(before==0xCC||before==0xC3||before==0x90))return target;
  }
  return 0;
 }

@@ -565,6 +565,10 @@ module.exports={
      kernel: only the dialogue stream is written back, names and choices are drawn by the game */
   layerRoles:[],
   artemisBacklog:false,
+  /* 2026-12-23 (Artemis, a game nobody calibrated): the dialogue layer the bridge blanks is drawn with alpha 0 instead (native/megulithook/
+     ArtemisBody.h, control line '#layerhide'), so the engine keeps its words and the sentence on screen comes back at once when the
+     hide ends. false = the kernel: the layout call gets blanks and the line comes back with the next one */
+  artemisLayerHide:false,
  },
  /* 2026-11-21 (owner: 英文学习模式 + 多语言译文) settings that depend on the language of the game's text, one block per BCP 47 tag
     ('ja', 'en', 'zh-Hans'): {annotation:'ruby'|'ipa'|'pinyin'|'none', pairing:'script'|'patch'|'machine'|'none', dictionary:<id>,

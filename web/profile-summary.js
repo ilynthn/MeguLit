@@ -195,6 +195,7 @@ const settingNames = {
  'draw.viaRoles':'按调用链识别文字角色',
  'placement.messageWindow':'按游戏消息窗口原位显示正文',
  'draw.artemisBacklog':'Artemis 阅读层原位显示回想',
+ 'draw.artemisLayerHide':'Artemis 正文按层隐藏，关掉隐藏时当前句立刻恢复',
  'draw.layerRoles':'按文字层隐藏名字和选项',
  lang:'原文语言设置',
  'library.partLabels':'游戏分部名称',

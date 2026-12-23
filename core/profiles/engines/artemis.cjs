@@ -24,12 +24,13 @@ module.exports={
  },
  /* 2026-12-23 a game without a seed. The dialogue is hidden by the write-back of its layout call as for every Artemis game; what a
     seed used to add comes from the game itself: the name, choice and backlog layers from its scripts (none when they are built
-    another way: the game keeps drawing them), the place and size of the dialogue from the layer that holds the line. An
-    executable whose tag table is not found, a 64-bit one and the read-only builds (Artemis1, Artemis4A / 4W) report no layer:
-    nothing is taken over there and the line stays in the default box (docs/engine-artemis-embed.md) */
+    another way: the game keeps drawing them), the place and size of the dialogue from the layer that holds the line.
+    That layer is then hidden as a layer (draw.artemisLayerHide) and the line on screen comes back with the hide switched off. An
+    executable whose tag table is not found and the read-only builds (Artemis1, Artemis4A / 4W) report no layer: nothing is taken
+    over there and the line stays in the default box (docs/engine-artemis-embed.md) */
  uncalibrated:{
   source:{labelRecheck:true},
   placement:{engineBody:true},
-  draw:{layerRoles:['auto-name','auto-choice','auto-log'],artemisBacklog:true,placedRubyFit:true},
+  draw:{layerRoles:['auto-name','auto-choice','auto-log'],artemisBacklog:true,artemisLayerHide:true,placedRubyFit:true},
  },
 };

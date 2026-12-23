@@ -63,6 +63,7 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...(Profiles.get(profile,'draw.unityUiHide',false)===true&&Profiles.get(profile,'draw.unityLines',false)!==true?{unityUiHide:true}:{}),
  ...(Profiles.get(profile,'draw.unityLines',false)===true?{unityLines:true}:{}),
  ...(Profiles.get(profile,'draw.rgssLines',false)===true?{rgssLines:true}:{}),
+ ...(Profiles.get(profile,'draw.artemisLayerHide',false)===true?{artemisLayerHide:true}:{}),
  ...(Profiles.get(profile,'draw.unityBacklog',false)===true?{unityBacklog:true}:{}),
  ...unityComponents(Profiles.get(profile,'draw.unityComponents',[])),
  ...(Profiles.get(profile,'draw.unityChoiceHide',false)===true?{unityChoiceHide:true}:{}),
@@ -153,6 +154,7 @@ function krkrControlText(cfg){
     readers refuse the whole control file on an unknown #cfg field); after every other # line, as BGI and MAGES stop reading
     # lines at the first one they do not know */
  for(const r of cfg.layerRoles||[])lines.push('#layer '+r);
+ if(cfg.artemisLayerHide===true)lines.push('#layerhide');
  if(cfg.names===true&&!cfg.cmvsChoiceOnly)lines.push('#names');
  /* yuzu/Eden alone reads these (YuzuGuestText.h); last, so no reader that stops at an unknown # line misses its own */
  if(cfg.yuzuUnity===true)lines.push('#yuzuunity');
@@ -230,7 +232,7 @@ class EngineDraw{
   ||this.cfg.cmvsMessage===true||this.cfg.cmvsBacklog===true
   ||this.cfg.fvpInput===true
   ||this.cfg.minoriInput===true
-  ||this.cfg.unityUiHide===true||this.cfg.unityLines===true||this.cfg.rgssLines===true
+  ||this.cfg.unityUiHide===true||this.cfg.unityLines===true||this.cfg.rgssLines===true||this.cfg.artemisLayerHide===true
   ||this.cfg.unityBacklog===true||this.cfg.unityChoiceHide===true||this.cfg.unityChoiceBoxes===true
   ||this.cfg.unityNameHide===true
   ||(this.cfg.unityComponents||[]).length>0

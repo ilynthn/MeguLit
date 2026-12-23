@@ -69,7 +69,7 @@ test('the line leaves with its layer (menu, title) and comes back with it or wit
 const IET={'system/adv_gptran.lua':'POSZ_NAME_WIN = 910\nPOSZ_SELECT_WIN = 950\nPOSZ_BACKLOG = 2500\n',
  'system/adv_talk_name.lua':'function AD_AdvSpeakerApp(e)\n local root_id = POSZ_NAME_WIN\nend\nfunction AD_AdvSpeakerApp01(e, root_id)\n id = root_id..".1"\n e:tag{ "chgmsg", id = id, layered = 1 }\nend\n',
  'system/adv_select_win.lua':'function AD_SelectWinMake(e)\n local root_id = POSZ_SELECT_WIN\nend\nfunction AD_SelectWinMake00(e)\n local base_id = string.format("%d.%d", root_id, index)\n for i=0,1 do\n  id = string.format("%s.1.%d", base_id, i)\n  AD_SelectWinFontFrame00(e, param, id, text)\n end\nend\nfunction AD_SelectWinFontFrame00(e, param, root_id)\n local id = root_id\n e:tag{ "chgmsg", id = id, layered = 1 }\nend\n'};
-const wire=(g,p)=>{g.h.setProfile(p,{folder:g.h.profileInput.folder});return ED.krkrControlText(ED.settings(g.h.hookDrawProfile())).split('\r\n').filter(s=>/^#(layer|names)/.test(s));};
+const wire=(g,p)=>{g.h.setProfile(p,{folder:g.h.profileInput.folder});return ED.krkrControlText(ED.settings(g.h.hookDrawProfile())).split('\r\n').filter(s=>/^#(layer |names)/.test(s));};
 test('names, options and history: only the layers the scripts name, the name only when the player asked; every other layer is read, never blanked',async t=>{
  const g=await game(t,bare,IET);g.h.enabled=true;
  assert.deepEqual(wire(g,bare),['#layer 910.1=name','#layer 950.*.1.*=choice','#layer **=probe'],'no #names line: the hook leaves the name to the game');
@@ -97,4 +97,10 @@ test('a game with a seed: no layer is probed, nothing about the place or the siz
  assert.deepEqual(wire(g,seeded),[]);
  await g.tell(probe('900.1',180,560,'今日は晴れ。'));
  assert.equal(g.say('今日は晴れ。').box,null);assert.equal(g.h.state.hookDialogueMetrics??null,null);assert.deepEqual(g.dialog(),[]);
+});
+
+test('the dialogue layer is hidden as a layer, so the line on screen can come back at once; a seeded game keeps the blanks',()=>{
+ const text=p=>ED.krkrControlText(ED.settings(p)).split('\r\n');
+ assert.ok(text(Profiles.profileFor({engine:'artemis'})).includes('#layerhide'));
+ assert.equal(text(seededFor('artemis')).includes('#layerhide'),false);assert.equal(Profiles.DEFAULTS.draw.artemisLayerHide,false);
 });
