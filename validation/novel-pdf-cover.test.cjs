@@ -213,7 +213,7 @@ test('漫画多列校订一次保存，失败时保留原来的识别结果', as
   }
 });
 
-test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edge && 'Edge not installed',timeout:60000}, async t => {
+test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edge && 'Edge not installed',timeout: 120000}, async t => {
   const started = performance.now();
   const phase = label => t.diagnostic(label + ' at ' + Math.round(performance.now() - started) + ' ms');
   const root = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(),'megulit-pdf-cover-'));

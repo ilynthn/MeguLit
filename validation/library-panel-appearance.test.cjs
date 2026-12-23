@@ -62,6 +62,18 @@ const LOOKS = sel => inside(`const p=document.querySelector(${JSON.stringify(sel
  return {own:alpha(c.backgroundColor),layer:layer?getComputedStyle(layer).display:'none',layerOpacity:layer?Number(getComputedStyle(layer).opacity):0,layerBase:layer?alpha(getComputedStyle(layer).backgroundColor):1,
   rect:[r.left,r.top,r.width,r.height].map(Math.round),plates};`);
 
+/* 垫片跟着面板的上报来，机器忙时会晚几帧：等它到位再断言，一直不来才算没有 */
+async function plated(cdp, sel) {
+  let look, plate;
+  for (let i = 0; i < 100; i++) {
+    look = await cdp.evaluate(LOOKS(sel));
+    plate = look?.plates.find(p => p.rect.every((v, k) => Math.abs(v - look.rect[k]) <= 2));
+    if (plate) break;
+    await sleep(100);
+  }
+  return { look, plate };
+}
+
 test('库里的 Alt+T 面板跟外观设置走：纯色 45% 时透出书页，不是不透明的实色', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
   const cdp = await open(t, '/page.html', 'plain');
   await cdp.evaluate(inside(`window.__megulitChinese.toggleGalMenu();return 1`)); await sleep(1500);
@@ -75,11 +87,10 @@ test('库里的 Alt+T 面板跟外观设置走：纯色 45% 时透出书页，�
 test('库里选了毛玻璃：Alt+T 面板背后的书页被模糊，面板不再是黑底', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
   const cdp = await open(t, '/page.html', 'glass');
   await cdp.evaluate(inside(`window.__megulitChinese.toggleGalMenu();return 1`)); await sleep(1500);
-  const menu = await cdp.evaluate(LOOKS('.megulit-cn-dialog[open]'));
+  const { look: menu, plate } = await plated(cdp, '.megulit-cn-dialog[open]');
   assert.ok(menu, '面板打开了');
   assert.equal(menu.own, 0);
   assert.equal(menu.layerBase, 0, '背景层不垫实色（游戏里那层实色是给游戏画面打底的）');
-  const plate = menu.plates.find(p => p.rect.every((v, i) => Math.abs(v - menu.rect[i]) <= 2));
   assert.ok(plate, `书页上在面板正下方垫了一块模糊（面板 ${menu.rect}，垫片 ${JSON.stringify(menu.plates)}）`);
   assert.match(plate.filter, /blur\(/);
   /* 收起面板，垫片跟着撤掉 */
@@ -117,8 +128,7 @@ test('库里的点读框总是模糊掉底下的书页；片假名照原文写',
     b.openLocalSelection({text:${JSON.stringify(word)},start:0,end:${[...word].length}},s);await new Promise(r=>setTimeout(r,1500));
     return document.querySelector('.megulit-selection-card .megulit-word-reading')?.textContent`));
   assert.equal(await card('ラグビー部', 'ラグビー部', 'らぐびーぶ', 'ラグビーぶ'), 'ラグビーぶ', '两个读音一样，不再多写一行');
-  const look = await cdp.evaluate(LOOKS('.megulit-selection-card'));
-  const plate = look.plates.find(p => p.rect.every((v, i) => Math.abs(v - look.rect[i]) <= 2));
+  const { look, plate } = await plated(cdp, '.megulit-selection-card');
   assert.ok(plate, `点读框正下方垫着模糊（卡片 ${look.rect}，垫片 ${JSON.stringify(look.plates)}）`);
   assert.match(plate.filter, /blur\(1[2-9]px\)/);
   assert.match(await card('ジャム瓶', 'ジャム瓶', 'じゃむびん', 'ジャムびん・ジャムかめ'), /句中：ジャムびん/);
