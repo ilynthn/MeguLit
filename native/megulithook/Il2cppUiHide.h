@@ -18,6 +18,7 @@
 // object-name rule below. A TextMeshPro plate is hidden through its own alpha (TMP_Text.alpha), which reaches the sub-meshes a
 // fallback font adds; a uGUI plate through its CanvasRenderer as before. Mono games get the same calls from the mono_* exports.
 #include <windows.h>
+#include <algorithm>
 #include <cstring>
 #include <cwchar>
 #include <string>
@@ -44,6 +45,10 @@ namespace Il2cppUiHide
   static bool GcNarrow = false; // Mono: 32-bit handles, the upper half of the returned register is not part of it
   static uintptr_t Keep(void *obj) { uintptr_t h = A.gc_new(obj, false); return GcNarrow ? (uint32_t)h : h; }
   static volatile LONG Armed = 0, On = 0, NameOn = 0, ChoiceBoxes = 0, ChoiceHide = 0, BacklogHide = 0, Detaching = 0;
+  /* draw.unityLines: the dialogue component itself is followed, hidden and told with its characters' places (UnityLines.h).
+     LinesHide: the reader hides the game's text now */
+  static volatile LONG LinesOn = 0, LinesHide = 0;
+  static bool Lines() { return A.invoke && LinesOn; }
   static volatile LONG FairyRead = 0; // draw.unityComponents 'fairygui': UnityEngine.cpp fairygui_text reads FairyGUI.TextField.set_text
   static HANDLE Restored = nullptr;
   static bool (*InstallFrame)() = nullptr; // UnityEngine.cpp: the per-frame hook, made the first time this game asks for the hide
@@ -331,7 +336,7 @@ namespace Il2cppUiHide
     return list.find(std::string(",") + item + ",") != std::string::npos;
   }
   // What the control file's first line asks for: bit 0 unityUiHide=1, bit 1 unityNameHide=1, bit 2 unityChoiceBoxes=1,
-  // bit 3 unityChoiceHide=1 (which reports the boxes too), bit 5 unityComponents=… naming fairygui
+  // bit 3 unityChoiceHide=1 (which reports the boxes too), bit 5 unityComponents=… naming fairygui, bit 6 unityLines=1 or 2, bit 7 unityLines=2
   static int Asked()
   {
     wchar_t tmp[MAX_PATH], file[MAX_PATH + 64];
@@ -355,7 +360,8 @@ namespace Il2cppUiHide
     line = " " + line + " ";
     return (line.find(" unityUiHide=1 ") != std::string::npos ? 1 : 0) | (line.find(" unityNameHide=1 ") != std::string::npos ? 2 : 0) |
            (line.find(" unityChoiceBoxes=1 ") != std::string::npos ? 4 : 0) | (line.find(" unityChoiceHide=1 ") != std::string::npos ? 12 : 0) | (line.find(" unityBacklog=1 ") != std::string::npos ? 16 : 0) |
-           (Listed(line, "unityComponents", "fairygui") ? 32 : 0);
+           (Listed(line, "unityComponents", "fairygui") ? 32 : 0) |
+           (line.find(" unityLines=1 ") != std::string::npos ? 64 : line.find(" unityLines=2 ") != std::string::npos ? 192 : 0);
   }
   static DWORD WINAPI Watch(void *)
   {
@@ -364,7 +370,7 @@ namespace Il2cppUiHide
     {
       int asked = Asked();
       InterlockedExchange(&FairyRead, (asked & 32) ? 1 : 0);
-      if ((asked & 31) && !frame && !tried)
+      if ((asked & (31 | 64)) && !frame && !tried)
       {
         tried = true;
         frame = InstallFrame && InstallFrame();
@@ -372,7 +378,7 @@ namespace Il2cppUiHide
         /* a FairyGUI game needs no canvas: only its read switch is kept watching */
         if (!frame && !(asked & 32)) return 0;
       }
-      if ((asked & 14) && frame && !owners)
+      if ((asked & (14 | 64)) && frame && !owners)
       {
         owners = true;
         if (InstallOwners) InstallOwners();
@@ -382,7 +388,9 @@ namespace Il2cppUiHide
       InterlockedExchange(&ChoiceBoxes, (asked & 4) && frame ? 1 : 0);
       InterlockedExchange(&ChoiceHide, (asked & 8) && frame ? 1 : 0);
       InterlockedExchange(&BacklogHide, (asked & 16) && frame ? 1 : 0);
-      Sleep(1000);
+      InterlockedExchange(&LinesHide, (asked & 128) && frame ? 1 : 0);
+      InterlockedExchange(&LinesOn, (asked & 64) && frame ? 1 : 0);
+      Sleep(LinesOn ? 200 : 1000); // the hide of the lines follows the player's switch through this file
     }
   }
 
@@ -399,6 +407,7 @@ namespace Il2cppUiHide
       M = UnityRoles::Meta{};
     M.narrow = p == "mono_";
   }
+  static void ArmLines(HMODULE runtime, const char *prefix);
   static void Start(bool (*installFrame)(), void (*installOwners)())
   {
     InstallFrame = installFrame;
@@ -417,6 +426,7 @@ namespace Il2cppUiHide
         !Get(gameAssembly, "il2cpp_resolve_icall", A.icall))
       return;
     ArmRoles(gameAssembly, "il2cpp_");
+    ArmLines(gameAssembly, "il2cpp_");
     Start(installFrame, installOwners);
   }
   // UnityEngine.cpp, for a Mono game (mono.dll / mono-2.0-bdwgc.dll): the same calls through the mono_* exports. Mono has no
@@ -434,11 +444,12 @@ namespace Il2cppUiHide
       return;
     }
     ArmRoles(mono, "mono_");
+    ArmLines(mono, "mono_");
     Start(installFrame, installOwners);
   }
   static bool Enabled() { return A.invoke && On; }
   // Track both components even for body-only hiding. A shared setter can report the name on the dialogue stream.
-  static bool Names() { return A.invoke && (On || NameOn); }
+  static bool Names() { return A.invoke && (On || NameOn || LinesOn); }
   // which runtime call of UnityRoles::Met raised, logged once (2026-12-08 live: 制服カノジョ3, Mono, raised on every owner)
   static void MetWhy(void *owner, int row)
   {
@@ -757,7 +768,7 @@ namespace Il2cppUiHide
      here which stream it went out on (UnityEngine.cpp, after Saw); Frame hides that component once its stream is on (Late). */
   static void Sent(void *component, const ThreadParam &tp)
   {
-    if (!Enabled() || !component || component != LastSeen) return;
+    if (!(Enabled() || Lines()) || !component || component != LastSeen) return;
     LastSeen = nullptr;
     for (auto &p : Seen) if (p.component == component)
     {
@@ -765,7 +776,7 @@ namespace Il2cppUiHide
       /* 2026-12-03 (test pack combined-1203c: a first line stayed and the log had no 「late」 line, with nothing to tell why): a text
          set before its stream is on is rare (the first line of a stream), so it is logged; a 「waiting」 line without a 「late」
          line after it means the stream never counted as on in the game until the next text */
-      if (p.late) Msg::Log("ToMe_UIHIDE waiting: %s set before its stream is on (ctx %llx)", p.name ? "name" : "line", (unsigned long long)tp.ctx);
+      if (p.late && On) Msg::Log("ToMe_UIHIDE waiting: %s set before its stream is on (ctx %llx)", p.name ? "name" : "line", (unsigned long long)tp.ctx);
       return;
     }
   }
@@ -817,7 +828,7 @@ namespace Il2cppUiHide
   }
   static void Written(void *component, const ThreadParam &tp)
   {
-    if (On || !NameOn || !A.invoke || !component || Detaching) return;
+    if (On || !NameOn || Lines() || !A.invoke || !component || Detaching) return;
     __try { WrittenLine(component, tp); }
     __except (EXCEPTION_EXECUTE_HANDLER) { Msg::Log("ToMe_UIHIDE written: exception"); }
   }
@@ -845,16 +856,21 @@ namespace Il2cppUiHide
     }
     __except (EXCEPTION_EXECUTE_HANDLER) {}
   }
+}
+#include "UnityLines.h"
+namespace Il2cppUiHide
+{
   // Once per frame (main thread): keep the alpha at 0 while the stream stays on, give it back once it is not
   static void Frame()
   {
     ChoiceTick();
+    LinesTick();
     if (!BacklogOn() && !BacklogCovered.empty()) ReleaseBacklog();
     if (!HaveStream && !Detaching && Enabled()) Late();
-    if (Shown.empty() && !HaveStream) { if (Restored && Covered.empty() && BacklogCovered.empty()) SetEvent(Restored); return; }
+    if (Shown.empty() && !HaveStream) { if (Restored && Covered.empty() && BacklogCovered.empty() && !LinesCover()) SetEvent(Restored); return; }
     __try
     {
-      if (Detaching || !Names() || !HaveStream || !check_embed_able(Stream)) { RestoreAll(); if (Covered.empty() && BacklogCovered.empty()) SetEvent(Restored); return; }
+      if (Detaching || !Names() || !HaveStream || !check_embed_able(Stream)) { RestoreAll(); if (Covered.empty() && BacklogCovered.empty() && !LinesCover()) SetEvent(Restored); return; }
       for (size_t i = 0; i < Shown.size();)
       {
         float now = 0.f;

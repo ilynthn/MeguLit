@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+// MeguLit 2026-12-23: from the glyphs a Unity text component laid out to one cell per character (UnityLines.h reads the glyphs).
+// A cell is the square of the font size a character stands in, in the component's own units (y up). TextMeshPro says where each
+// character starts, ends and has its baseline. uGUI and Utage only keep the four corners of the ink, which for 「。」 or 「ゃ」 is a
+// speck in a corner of its cell: the cells of such characters follow from their neighbours in the row.
+// No Unity or LunaHook types here: selftest/unitylines.cpp runs it on its own.
+#include <algorithm>
+#include <cmath>
+#include <cwchar>
+#include <string>
+#include <vector>
+
+namespace UnityLineCells
+{
+  struct Cell { float x0, y0, x1, y1; wchar_t c; bool reading; };
+  struct Ink { float x0, y0, x1, y1; wchar_t c; bool reading; bool drawn; };
+
+  // Characters whose ink does not sit in the middle of their cell
+  inline bool Aside(wchar_t c)
+  {
+    static const std::wstring marks = L"、。，．・：；「」『』（）〔〕［］【】〈〉《》｛｝“”‘’゛゜´｀ーぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ々〝〟…‥—―～〜";
+    return marks.find(c) != std::wstring::npos;
+  }
+  inline bool Narrow(wchar_t c) { return c < 0x2000 || (c >= 0xff61 && c <= 0xff9f); }
+  inline bool Blank(wchar_t c) { return c == L' ' || c == L'\t' || c == L'　' || c == L' '; }
+  inline float Middle(std::vector<float> &v)
+  {
+    std::nth_element(v.begin(), v.begin() + v.size() / 2, v.end());
+    return v[v.size() / 2];
+  }
+
+  // Glyph ink in reading order (blanks with drawn=false) -> cells. em: the font size in the same units. A row nothing was drawn in
+  // (text cut off below the box) gives no cells.
+  inline std::vector<Cell> FromInk(const std::vector<Ink> &inks, float em)
+  {
+    std::vector<Cell> cells;
+    if (!(em > 0)) return cells;
+    for (size_t at = 0; at < inks.size();)
+    {
+      if (inks[at].c == L'\n') { cells.push_back({0, 0, 0, 0, L'\n', false}); at++; continue; }
+      // one row: until the ink jumps back to the left, or a line break
+      size_t end = at;
+      float right = -1e30f;
+      for (; end < inks.size() && inks[end].c != L'\n'; end++)
+      {
+        if (!inks[end].drawn) continue;
+        if (inks[end].x0 < right - em * 1.5f) break;
+        right = (std::max)(right, inks[end].x1);
+      }
+      std::vector<float> middles, any;
+      for (size_t i = at; i < end; i++)
+      {
+        if (!inks[i].drawn) continue;
+        const float y = (inks[i].y0 + inks[i].y1) / 2;
+        any.push_back(y);
+        if (!Narrow(inks[i].c) && !Aside(inks[i].c)) middles.push_back(y);
+      }
+      if (any.empty()) { at = end; continue; }
+      const float y = middles.empty() ? Middle(any) : Middle(middles);
+      std::vector<Cell> row(end - at);
+      std::vector<bool> known(end - at, false);
+      for (size_t i = 0; i < row.size(); i++)
+      {
+        const Ink &k = inks[at + i];
+        row[i] = {0, y - em / 2, 0, y + em / 2, k.c, k.reading};
+        if (!k.drawn || (Aside(k.c) && !Narrow(k.c))) continue;
+        const float x = (k.x0 + k.x1) / 2;
+        row[i].x0 = Narrow(k.c) ? k.x0 : x - em / 2;
+        row[i].x1 = Narrow(k.c) ? k.x1 : x + em / 2;
+        known[i] = true;
+      }
+      // the rest: after the cell on the left, else before the one on the right, else where its ink is
+      auto width = [&](size_t i) { return Narrow(row[i].c) ? em / 2 : em; };
+      for (size_t i = 1; i < row.size(); i++)
+        if (!known[i] && known[i - 1]) { row[i].x0 = row[i - 1].x1; row[i].x1 = row[i].x0 + width(i); known[i] = true; }
+      for (size_t i = row.size(); i-- > 0;)
+      {
+        if (known[i]) continue;
+        if (i + 1 < row.size() && known[i + 1]) { row[i].x1 = row[i + 1].x0; row[i].x0 = row[i].x1 - width(i); known[i] = true; }
+        else if (inks[at + i].drawn) { row[i].x0 = inks[at + i].x0; row[i].x1 = row[i].x0 + width(i); known[i] = true; }
+      }
+      for (size_t i = 1; i < row.size(); i++)
+        if (!known[i] && known[i - 1]) { row[i].x0 = row[i - 1].x1; row[i].x1 = row[i].x0 + width(i); known[i] = true; }
+      for (size_t i = 0; i < row.size(); i++) if (known[i]) cells.push_back(row[i]);
+      at = end;
+    }
+    return cells;
+  }
+
+  // uGUI rich text: marks each character of `text` that UnityEngine.UI.Text takes for a tag and does not show
+  inline std::vector<bool> Tags(const std::wstring &text)
+  {
+    std::vector<bool> tag(text.size(), false);
+    static const wchar_t *names[] = {L"b", L"i", L"size", L"color", L"material", L"quad"};
+    for (size_t i = 0; i < text.size(); i++)
+    {
+      if (text[i] != L'<') continue;
+      const size_t close = text.find(L'>', i);
+      if (close == std::wstring::npos) break;
+      size_t from = i + 1;
+      if (from < close && text[from] == L'/') from++;
+      size_t to = from;
+      while (to < close && ((text[to] >= L'a' && text[to] <= L'z') || (text[to] >= L'A' && text[to] <= L'Z'))) to++;
+      const std::wstring name = text.substr(from, to - from);
+      bool known = false;
+      for (auto n : names) if (!_wcsicmp(n, name.c_str())) known = true;
+      if (!known) continue;
+      for (size_t k = i; k <= close; k++) tag[k] = true;
+      i = close;
+    }
+    return tag;
+  }
+
+  // Which quad of a uGUI mesh belongs to which character. Unity up to 2018 makes one quad per character of the text, tags and
+  // blanks included, and one more at the end; later versions only for what is drawn. -1: this character has no quad.
+  // An empty result: the count fits none of them (the text was cut off, or an effect added quads).
+  inline std::vector<int> Quads(const std::wstring &text, bool rich, int quads)
+  {
+    const auto tag = rich ? Tags(text) : std::vector<bool>(text.size(), false);
+    auto drawn = [&](size_t i) { return !tag[i] && !Blank(text[i]) && text[i] != L'\n' && text[i] != L'\r'; };
+    int shown = 0, ink = 0;
+    for (size_t i = 0; i < text.size(); i++) { if (!tag[i]) shown++; if (drawn(i)) ink++; }
+    const int all = (int)text.size();
+    const int kind = quads == ink ? 0 : quads == all || quads == all + 1 ? 1 : quads == shown || quads == shown + 1 ? 2 : -1;
+    std::vector<int> out;
+    if (kind < 0 || quads <= 0) return out;
+    int at = 0;
+    for (size_t i = 0; i < text.size(); i++)
+    {
+      const bool counts = kind == 1 || (kind == 2 && !tag[i]) || (kind == 0 && drawn(i));
+      out.push_back(counts && drawn(i) ? at : -1);
+      if (counts) at++;
+    }
+    return out;
+  }
+
+  // When a component's text may be told. A typewriter sets the text once per character: such a page is told when it has been
+  // quiet for a while, any other one as soon as it stood still for two looks.
+  struct Pace
+  {
+    std::wstring text;       // what the component showed at the last look
+    std::wstring last;       // the last look's text and places
+    bool typed = false;      // it grew by a character or two at a time
+    unsigned page = 0;       // a new number whenever the text is not the last one going on
+    unsigned long long grew = 0, still = 0;
+    static bool Closed(const std::wstring &s)
+    {
+      static const std::wstring marks = L"。！？!?」』）)♪】〉》";
+      const size_t e = s.find_last_not_of(L" \n　");
+      return e != std::wstring::npos && marks.find(s[e]) != std::wstring::npos;
+    }
+    // true: tell it now
+    bool Look(const std::wstring &shown, const std::wstring &signature, unsigned long long now, unsigned &pages)
+    {
+      if (shown != text)
+      {
+        const bool grows = !text.empty() && shown.size() > text.size() && !shown.compare(0, text.size(), text);
+        if (!grows) { page = ++pages; typed = shown.size() <= 2; }
+        else if (shown.size() - text.size() <= 3) typed = true;
+        text = shown; grew = now;
+      }
+      if (signature != last) { last = signature; still = now; return false; }
+      return now > still && now - grew >= (!typed ? 0ull : Closed(text) ? 150ull : 350ull);
+    }
+  };
+}

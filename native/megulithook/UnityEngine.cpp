@@ -96,7 +96,7 @@ namespace
     Il2cppDraw::Observe(context->retaddr, (uintptr_t)&context->retaddr, regs, (const void *)context->argof_thiscall(), (const void *)value, ugui ? "ugui" : "tmp");
     auto sw = commonsolvemonostring(value);
     /* the uGUI hide watches uGUI texts as before; the name hide (draw.unityNameHide) watches TextMeshPro texts as well */
-    if (ugui || Il2cppUiHide::NameOn)
+    if (ugui || Il2cppUiHide::NameOn || Il2cppUiHide::LinesOn)
       Il2cppUiHide::Saw(SelfOf(context, hp), sw && ShowsText(*sw));
     if (sw && Il2cppUiHide::ChoiceBoxes)
       Il2cppUiHide::ChoiceSet(SelfOf(context, hp), sw->data(), sw->size());
@@ -119,6 +119,7 @@ namespace
      never written; otherwise the write-back the CSHARP_STRING path always did */
   void uguiembed(hook_context *context, TextBuffer buffer, HookParam *hp)
   {
+    if (Il2cppUiHide::Lines()) return; /* draw.unityLines hides the component and leaves its text alone (UnityLines.h) */
     if (Il2cppUiHide::Enabled())
     {
       Il2cppUiHide::Hide(SelfOf(context, hp), MeguLitEmbedTp);
@@ -137,6 +138,7 @@ namespace
      re-laid out the veiled line the reader is placed on */
   void tmpembed(hook_context *context, TextBuffer buffer, HookParam *hp)
   {
+    if (Il2cppUiHide::Lines()) return;
     unity_ui_string_embed_fun(context->argof(hp->offset, hp), buffer);
     Il2cppUiHide::Written(SelfOf(context, hp), MeguLitEmbedTp);
   }
@@ -185,6 +187,7 @@ namespace
     }
     /* the choice labels' place needs the screen size (UnityEngine.Screen; one module in newer Unity, UnityEngine.dll before) */
     Il2cppUiHide::ScreenClass = g_monoil2cpp->get_class_pointer("UnityEngine.CoreModule", "UnityEngine", "Screen", false);
+    Il2cppUiHide::CameraClass = g_monoil2cpp->get_class_pointer("UnityEngine.CoreModule", "UnityEngine", "Camera", false);
     Msg::Log("ToMe_UIHIDE framework owners: %d site hooks", made);
   }
 
