@@ -36,6 +36,13 @@
 - `ev=g m= hid= g=<部件>:<第几个字>:<字数>:<x>:<y>:<w>:<h>,... text=`：这段文字里已经摆好的字（System4）
 - `ev=c hid= sw= sh= g=<id>:<x>:<y>:<w>:<h>,... text=`：画进屏幕位图的字（System 3.x）
 - `ev=gone ids=`：这些字没了；`ev=hid v=`：隐藏开关变了；`ev=reset`：不再观察
+- `on: ...`：观察器装上了；`off: ...`：这个进程里装不上
+
+System4 的脚本把一句话按行交出来，一段文字是一行。窗口里同时在的各段合成一页，一页是阅读层的一行、一个句子：引号闭合时立刻报句子，没有引号的旁白等窗口静下来再报。
+
+## 句子来源
+
+请求了观察器的游戏，句子只由观察器给（`hook-native.cjs` `aliceOwnsText`）。这两代引擎的通用文字钩子流里混着资源名和设置名，内核照常选流、写回的话，会把它们当成句子显示，还会往里写空。所以 HookBridge 收到 `textTarget=alicesoft` 后不选流、不写回；「隐藏游戏原文」不等文本流出现，直接跟用户开关走。观察器报 `off:` 时退回通用文字流，和没有这个键时一样。
 
 ## 隐藏
 
@@ -46,4 +53,5 @@
 ## 自检和测试
 
 - `native/megulithook/selftest/run-alicedraw.cmd`：控制行、按库名找分发函数（合成映像）、对白文字归属、部件库的藏字和还原、GDI 位图上的盖字和还原
-- `validation/alice-draw.test.cjs`：.ain 读取、控制行、profile 门控、记录拼行
+- `validation/alice-draw.test.cjs`：.ain 读取、控制行、profile 门控、记录拼行、一页一句、观察器独占句子来源
+- HookBridge `--self-test`：`textTarget=alicesoft` 时通用文字流不被选中
