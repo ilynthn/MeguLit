@@ -161,8 +161,8 @@ namespace AliceDraw
     e.x = p.x; e.y = p.y; e.w = p.w; e.h = p.h; e.len = p.len; memcpy(e.text, p.text, (size_t)p.len);
     Put(e);
   }
-  // where the engine has the part now; a part is reported once two looks 16 ms apart agree (the script sets the text first
-  // and the place after it), and again when it moved
+  // where the engine has the part now; a part is reported once two looks a clock tick apart agree (the script sets the text
+  // first and the place after it), and again when it moved
   static void Look(Part &p)
   {
     const long x = AskInt(R_X, p.id, p.state), y = AskInt(R_Y, p.id, p.state), w = AskInt(R_W, p.id, p.state), h = AskInt(R_H, p.id, p.state);
@@ -179,8 +179,9 @@ namespace AliceDraw
   }
   static void Tick()
   {
+    // GetTickCount moves in steps of 15 or 16 ms: any step is the next look (asking for 16 skipped every step of 15)
     const DWORD now = GetTickCount();
-    if (now - Ticked < 16) return;
+    if (now - Ticked < 10) return;
     Ticked = now;
     const LONG hide = Hide;
     if (hide != Applied)
@@ -483,7 +484,17 @@ namespace AliceDraw
   namespace Gdi
   {
     struct Glyph { int id; HBITMAP bm; long x, y, w, h; size_t size; uint8_t *under, *ink; };
-    struct Surf { uint8_t *bits; long w, h, stride; int bytes; bool up; };
+    struct Surf { uint8_t *bits; long w, h, stride; int bytes; bool up, known; };
+    // Which way a bitmap's rows run. GetObject answers with a positive height for either kind, so it is learned from the
+    // first character drawn into the bitmap: the rows that changed are where it is.
+    struct Rows { HBITMAP bm; uint8_t *bits; bool up; };
+    enum { MaxRows = 8 };
+    static Rows Seen[MaxRows]; static int NSeen = 0;
+    static void Learn(HBITMAP bm, uint8_t *bits, bool up)
+    {
+      if (NSeen == MaxRows) { memmove(Seen, Seen + 1, sizeof(Rows) * (MaxRows - 1)); NSeen--; }
+      Seen[NSeen++] = {bm, bits, up};
+    }
     enum { MaxGlyphs = 800 };
     static Glyph G[MaxGlyphs]; static int NG = 0, NextId = 0;
     static BOOL(WINAPI *RealTextOut)(HDC, int, int, LPCSTR, int) = nullptr;
@@ -498,7 +509,8 @@ namespace AliceDraw
       DIBSECTION d;
       if (!bm || GetObjectA(bm, sizeof d, &d) != sizeof d || !d.dsBm.bmBits || d.dsBm.bmBitsPixel < 8) return false;
       s.bits = (uint8_t *)d.dsBm.bmBits; s.w = d.dsBm.bmWidth; s.h = d.dsBm.bmHeight; s.bytes = d.dsBm.bmBitsPixel / 8;
-      s.stride = ((s.w * d.dsBm.bmBitsPixel + 31) & ~31) / 8; s.up = d.dsBmih.biHeight > 0;
+      s.stride = ((s.w * d.dsBm.bmBitsPixel + 31) & ~31) / 8; s.up = false; s.known = false;
+      for (int i = 0; i < NSeen; i++) if (Seen[i].bm == bm && Seen[i].bits == s.bits) { s.up = Seen[i].up; s.known = true; }
       return s.w > 0 && s.h > 0;
     }
     enum Way { Keep, Put, Same };
@@ -526,6 +538,24 @@ namespace AliceDraw
     {
       for (int i = NG - 1; i >= 0; i--) if (G[i].bm == bm && !Pixels(s, G[i], G[i].ink, Same)) Drop(i);
     }
+    // the first character into a bitmap: drawn with both readings of its rows kept; false when the pixels do not say which
+    static bool FirstChar(HDC dc, int x, int y, LPCSTR s, int n, HBITMAP bm, Surf &f, Glyph &g, BOOL &r)
+    {
+      uint8_t *both = (uint8_t *)HeapAlloc(GetProcessHeap(), 0, g.size * 4);
+      if (!both) { r = RealTextOut(dc, x, y, s, n); return false; }
+      Surf up = f, down = f; up.up = true; down.up = false;
+      GdiFlush();
+      Pixels(up, g, both, Keep); Pixels(down, g, both + g.size * 2, Keep);
+      r = RealTextOut(dc, x, y, s, n);
+      GdiFlush();
+      Pixels(up, g, both + g.size, Keep); Pixels(down, g, both + g.size * 3, Keep);
+      const bool a = memcmp(both, both + g.size, g.size) != 0, b = memcmp(both + g.size * 2, both + g.size * 3, g.size) != 0;
+      if (a == b) { HeapFree(GetProcessHeap(), 0, both); return false; }
+      if (b) memcpy(both, both + g.size * 2, g.size * 2);
+      f.up = a; f.known = true; Learn(bm, f.bits, a);
+      g.under = both; g.ink = both + g.size;
+      return true;
+    }
     static BOOL Char(HDC dc, int x, int y, LPCSTR s, int n)
     {
       const uint8_t *t = (const uint8_t *)s;
@@ -539,16 +569,21 @@ namespace AliceDraw
       g.w = (o.x + z.cx > f.w ? f.w : o.x + z.cx) - g.x; g.h = (o.y + z.cy > f.h ? f.h : o.y + z.cy) - g.y;
       if (g.w <= 0 || g.h <= 0) return RealTextOut(dc, x, y, s, n);
       g.size = (size_t)g.w * g.h * f.bytes;
-      g.under = (uint8_t *)HeapAlloc(GetProcessHeap(), 0, g.size * 2);
-      if (!g.under) return RealTextOut(dc, x, y, s, n);
-      g.ink = g.under + g.size;
-      GdiFlush();
-      Check(bm, f);
-      Pixels(f, g, g.under, Keep);
-      const BOOL r = RealTextOut(dc, x, y, s, n);
-      GdiFlush();
-      Pixels(f, g, g.ink, Keep);
-      if (!memcmp(g.under, g.ink, g.size)) { HeapFree(GetProcessHeap(), 0, g.under); return r; }
+      BOOL r = FALSE;
+      if (!f.known) { if (!FirstChar(dc, x, y, s, n, bm, f, g, r)) return r; }
+      else
+      {
+        g.under = (uint8_t *)HeapAlloc(GetProcessHeap(), 0, g.size * 2);
+        if (!g.under) return RealTextOut(dc, x, y, s, n);
+        g.ink = g.under + g.size;
+        GdiFlush();
+        Check(bm, f);
+        Pixels(f, g, g.under, Keep);
+        r = RealTextOut(dc, x, y, s, n);
+        GdiFlush();
+        Pixels(f, g, g.ink, Keep);
+        if (!memcmp(g.under, g.ink, g.size)) { HeapFree(GetProcessHeap(), 0, g.under); return r; }
+      }
       // a character this one was drawn over (a shadow, a second stroke) changed with it
       for (int i = 0; i < NG; i++)
         if (G[i].bm == bm && G[i].x < g.x + g.w && g.x < G[i].x + G[i].w && G[i].y < g.y + g.h && g.y < G[i].y + G[i].h) Pixels(f, G[i], G[i].ink, Keep);
@@ -578,7 +613,7 @@ namespace AliceDraw
       Surf f;
       bool mine = false;
       for (int i = 0; i < NG && !mine; i++) mine = G[i].bm == bm;
-      if (!mine || !Surface(bm, f)) { LeaveCriticalSection(&Guard); return false; }
+      if (!mine || !Surface(bm, f) || !f.known) { LeaveCriticalSection(&Guard); return false; }
       if (HWND w = WindowFromDC(to)) Window = w;
       GdiFlush();
       Check(bm, f);
@@ -591,7 +626,7 @@ namespace AliceDraw
       HBITMAP bm = (HBITMAP)GetCurrentObject(from, OBJ_BITMAP);
       Surf f;
       GdiFlush();
-      if (Surface(bm, f)) for (int i = 0; i < NG; i++) if (G[i].bm == bm) Pixels(f, G[i], G[i].ink, Put);
+      if (Surface(bm, f) && f.known) for (int i = 0; i < NG; i++) if (G[i].bm == bm) Pixels(f, G[i], G[i].ink, Put);
       LeaveCriticalSection(&Guard);
     }
     static BOOL WINAPI OnBitBlt(HDC to, int x, int y, int w, int h, HDC from, int sx, int sy, DWORD rop)

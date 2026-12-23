@@ -220,53 +220,65 @@ int main()
     Check(ParseControl(gdi, strlen(gdi), c) && c.on && c.lib[K_GDI].set && !c.lib[K_PARTS].set, "the GDI line is read");
     G::RealTextOut = TextOutA; G::RealBitBlt = BitBlt; G::RealStretchBlt = StretchBlt;
     InitializeCriticalSection(&G::Guard);
-    InterlockedExchange(&G::Ready, 1); InterlockedExchange(&AliceDraw::On, 1); InterlockedExchange(&AliceDraw::Hide, 0);
-    Logs.clear();
-    BITMAPINFO bi = {}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = 640; bi.bmiHeader.biHeight = 480; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32;
-    void *bits = nullptr;
-    HDC mem = CreateCompatibleDC(nullptr);
-    HBITMAP bm = CreateDIBSection(mem, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
-    SelectObject(mem, bm);
-    HFONT font = CreateFontA(24, 0, 0, 0, FW_NORMAL, 0, 0, 0, SHIFTJIS_CHARSET, 0, 0, NONANTIALIASED_QUALITY, FIXED_PITCH, "MS Gothic");
-    SelectObject(mem, font); SetBkMode(mem, TRANSPARENT); SetTextColor(mem, RGB(255, 255, 255));
-    const size_t all = 640 * 480 * 4;
-    memset(bits, 0x30, all);
-    std::vector<uint8_t> clean((uint8_t *)bits, (uint8_t *)bits + all);
-    HWND win = CreateWindowExA(0, "STATIC", "", WS_POPUP, 0, 0, 640, 480, nullptr, nullptr, nullptr, nullptr);
-    HDC screen = GetDC(win);
-    G::OnBitBlt(screen, 0, 0, 640, 480, mem, 0, 0, SRCCOPY);
-    Check(G::Shown == 1 && G::NG == 0, "the first blit to the window is seen");
-    G::OnTextOut(mem, 101, 401, "\x82\xa0", 2);   // the shadow
-    G::OnTextOut(mem, 100, 400, "\x82\xa0", 2);
-    G::OnTextOut(mem, 124, 400, "\x81\x40", 2);   // a blank
-    G::OnTextOut(mem, 148, 400, "A", 1);
-    GdiFlush();
-    std::vector<uint8_t> drawn((uint8_t *)bits, (uint8_t *)bits + all);
-    AliceDraw::Drain();
-    Check(G::NG == 3 && drawn != clean && Logged("ev=c hid=0 sw=640 sh=480 g=1:101:401:24:24,2:100:400:24:24,3:148:400:12:24 text=\xe3\x81\x82\xe3\x81\x82" "A"), "each character is reported where it was drawn, a blank is not");
-    Check(!G::Cover(screen, mem), "shown: the bitmap is left alone");
-    InterlockedExchange(&AliceDraw::Hide, 1);
-    const bool covered = G::Cover(screen, mem);
-    GdiFlush();
-    Check(covered && !memcmp(bits, clean.data(), all), "hidden: for the blit the bitmap is as it was before the characters, the shadow too");
-    if (covered) G::Uncover(mem);
-    Check(!memcmp(bits, drawn.data(), all) && G::NG == 3, "after the blit the game's own pixels are back");
-    G::OnBitBlt(screen, 0, 0, 640, 480, mem, 0, 0, SRCCOPY);
-    Check(!memcmp(bits, drawn.data(), all), "a whole blit leaves the bitmap unchanged");
-    G::OnBitBlt(mem, 0, 0, 10, 10, mem, 20, 20, SRCCOPY);
-    Check(G::NG == 3, "a copy inside the game's own bitmaps is not a showing");
-    Logs.clear();
-    memset(bits, 0x30, all);   // the game cleared its window
-    G::OnBitBlt(screen, 0, 0, 640, 480, mem, 0, 0, SRCCOPY);
-    AliceDraw::Drain();
-    Check(G::NG == 0 && Logged("ev=gone ids=3,2,1") && !memcmp(bits, clean.data(), all), "cleared by the game: the characters are gone and nothing is put back");
-    G::OnTextOut(mem, 100, 400, "\x82\xa2", 2);
-    InterlockedExchange(&AliceDraw::On, 0);
-    Logs.clear();
-    G::OnBitBlt(screen, 0, 0, 640, 480, mem, 0, 0, SRCCOPY);
-    AliceDraw::Drain();
-    Check(G::NG == 0 && Logged("ev=reset"), "switched off: nothing is kept");
-    ReleaseDC(win, screen); DestroyWindow(win); DeleteDC(mem); DeleteObject(bm); DeleteObject(font);
+    InterlockedExchange(&G::Ready, 1);
+    // Rance 1's free release keeps its screen as 640x400 with 8 bits a pixel, rows from the top; GetObject says nothing of
+    // which way the rows run (it always answers with a positive height), so both ways are drawn here
+    struct { long h; int bits; const char *what; } kinds[] = {{480, 32, "rows from the bottom, 32 bits"}, {-400, 8, "rows from the top, 8 bits"}};
+    for (auto &kind : kinds)
+    {
+      Logs.clear(); G::NextId = 0;
+      InterlockedExchange(&AliceDraw::On, 1); InterlockedExchange(&AliceDraw::Hide, 0);
+      const long high = kind.h < 0 ? -kind.h : kind.h;
+      struct { BITMAPINFOHEADER h; RGBQUAD c[256]; } bi = {};
+      bi.h.biSize = sizeof bi.h; bi.h.biWidth = 640; bi.h.biHeight = kind.h; bi.h.biPlanes = 1; bi.h.biBitCount = (WORD)kind.bits;
+      for (int i = 0; i < 256; i++) bi.c[i].rgbRed = bi.c[i].rgbGreen = bi.c[i].rgbBlue = (BYTE)i;
+      void *bits = nullptr;
+      HDC mem = CreateCompatibleDC(nullptr);
+      HBITMAP bm = CreateDIBSection(mem, (BITMAPINFO *)&bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+      SelectObject(mem, bm);
+      HFONT font = CreateFontA(24, 0, 0, 0, FW_NORMAL, 0, 0, 0, SHIFTJIS_CHARSET, 0, 0, NONANTIALIASED_QUALITY, FIXED_PITCH, "MS Gothic");
+      SelectObject(mem, font); SetBkMode(mem, TRANSPARENT); SetTextColor(mem, RGB(255, 255, 255));
+      const size_t all = (size_t)640 * high * kind.bits / 8;
+      memset(bits, 0x30, all);
+      std::vector<uint8_t> clean((uint8_t *)bits, (uint8_t *)bits + all);
+      HWND win = CreateWindowExA(0, "STATIC", "", WS_POPUP, 0, 0, 640, 480, nullptr, nullptr, nullptr, nullptr);
+      HDC screen = GetDC(win);
+      G::OnBitBlt(screen, 0, 0, 640, high, mem, 0, 0, SRCCOPY);
+      Check(G::Shown == 1 && G::NG == 0, "the first blit to the window is seen");
+      G::OnTextOut(mem, 101, 301, "\x82\xa0", 2);   // the shadow
+      G::OnTextOut(mem, 100, 300, "\x82\xa0", 2);
+      G::OnTextOut(mem, 124, 300, "\x81\x40", 2);   // a blank
+      G::OnTextOut(mem, 148, 300, "A", 1);
+      GdiFlush();
+      std::vector<uint8_t> drawn((uint8_t *)bits, (uint8_t *)bits + all);
+      AliceDraw::Drain();
+      char want[160];
+      sprintf_s(want, "ev=c hid=0 sw=640 sh=%ld g=1:101:301:24:24,2:100:300:24:24,3:148:300:12:24 text=\xe3\x81\x82\xe3\x81\x82" "A", high);
+      Check(G::NG == 3 && drawn != clean && Logged(want), kind.what);
+      Check(!G::Cover(screen, mem), "shown: the bitmap is left alone");
+      InterlockedExchange(&AliceDraw::Hide, 1);
+      const bool covered = G::Cover(screen, mem);
+      GdiFlush();
+      Check(covered && !memcmp(bits, clean.data(), all), "hidden: for the blit the bitmap is as it was before the characters, the shadow too");
+      if (covered) G::Uncover(mem);
+      Check(!memcmp(bits, drawn.data(), all) && G::NG == 3, "after the blit the game's own pixels are back");
+      G::OnBitBlt(screen, 0, 0, 640, high, mem, 0, 0, SRCCOPY);
+      Check(!memcmp(bits, drawn.data(), all), "a whole blit leaves the bitmap unchanged");
+      G::OnBitBlt(mem, 0, 0, 10, 10, mem, 20, 20, SRCCOPY);
+      Check(G::NG == 3, "a copy inside the game's own bitmaps is not a showing");
+      Logs.clear();
+      memset(bits, 0x30, all);   // the game cleared its window
+      G::OnBitBlt(screen, 0, 0, 640, high, mem, 0, 0, SRCCOPY);
+      AliceDraw::Drain();
+      Check(G::NG == 0 && Logged("ev=gone ids=3,2,1") && !memcmp(bits, clean.data(), all), "cleared by the game: the characters are gone and nothing is put back");
+      G::OnTextOut(mem, 100, 300, "\x82\xa2", 2);
+      InterlockedExchange(&AliceDraw::On, 0);
+      Logs.clear();
+      G::OnBitBlt(screen, 0, 0, 640, high, mem, 0, 0, SRCCOPY);
+      AliceDraw::Drain();
+      Check(G::NG == 0 && Logged("ev=reset"), "switched off: nothing is kept");
+      ReleaseDC(win, screen); DestroyWindow(win); DeleteDC(mem); DeleteObject(bm); DeleteObject(font);
+    }
   }
   printf("%d checks, %d failures\n", Checks, Failures);
   return Failures;
