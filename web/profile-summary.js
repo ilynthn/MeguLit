@@ -171,6 +171,7 @@ const settingNames = {
  'page.rowContinues':'同一行内接着写的句子留在当前页',
  'page.newestWaits':'最新一句等到读音和译文就绪再逐字出现',
  'page.engineRowsFit':'整页译文避开其他句子并可用到对话框底部',
+ 'page.oldLineRuby':'同一页里前面的句子补上注音',
  'page.pageVerdict':'页面未就绪时按引擎上报判断原文是否由游戏画出',
  'draw.placedRubyFit':'原位注音放不下时缩小到两行之间',
  'draw.krkrAnyPackage':'没有 xp3 的吉里吉里游戏也接入引擎层',
@@ -195,6 +196,7 @@ const settingNames = {
  'draw.realliveBacklog':'RealLive 回想按原位置逐行显示',
  'draw.nscripterText':'NScripter 正文和标准选项一起接管（旧设置）',
  'draw.nscripterBody':'NScripter 正文在引擎显示处读取、隐藏时不画',
+ 'draw.n2systemText':'N2System 正文按引擎自己的文字块读取和定位、隐藏时不合成进画面',
  'draw.nscripterChoice':'NScripter 标准选项由阅读层原位显示',
  'draw.nscripterBacklog':'NScripter 回想页由阅读层逐行原位显示',
  "draw.renpyNameHide":"Ren'Py 阅读层原位显示名字牌",
@@ -262,6 +264,8 @@ export const foreignNames = {
  'source.engineLines':['Use the sentences the engine laid out; a text stream only fills in what the engine did not report','エンジンが並べた文を使い、報告のない文だけテキストストリームで補う'],
  'hide.engineOnly':['Hide the original only through the engine, never by rewriting a text stream','原文はエンジン側だけで隠し、テキストストリームを書き換えない'],
  'draw.artemisLayerHide':['Artemis: hide the dialogue as a layer, so the sentence on screen returns at once','Artemis の本文をレイヤーごと隠し、非表示をやめると表示中の文がすぐ戻る'],
+ 'page.oldLineRuby':['Add readings to the earlier sentences of the same page','同じページの前の文にもルビを付ける'],
+ 'draw.n2systemText':['N2System: read and place the text by the engine\'s own text blocks, and leave them out of the picture while hidden','N2System の本文をエンジン自身の文字ブロックで読み取って配置し、非表示中は画面に合成しない'],
 };
 /* null: this key has no name here */
 export function foreignProfileSetting(key, value, locale) {

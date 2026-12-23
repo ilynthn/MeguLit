@@ -257,9 +257,13 @@ module.exports={
      full it takes the strip down to the dialogue box's bottom before it shrinks. false = the kernel: only the line's own rows count,
      the translation stays inside the band above the game's buttons */
   engineRowsFit:false,
+  /* 2026-12-23 (装甲悪鬼村正: two paragraphs come within one step) a line of the page that stopped being the reader's own before its readings
+     were there gets them on its place. false = the kernel: it stays as it was when it was left */
+  oldLineRuby:false,
   /* 2026-12-22 (TRUE REMEMBRANCE: Alt+H off, a line, Alt+H on left the reader blank) a page that is not up leaves the line to what the
      engine reported for it (web/reader/modules/text-place.js gameDrawn), and a page with places of its own ends the line model's
-     "broken copy" verdict. false = the kernel: a page that is not up keeps the last verdict, the broken-copy verdict stays */
+     "broken copy" verdict; a line that is on such a page is not drawn from its placement as well (Alt+H off and on drew it twice).
+     false = the kernel: a page that is not up keeps the last verdict, the broken-copy verdict stays */
   pageVerdict:false,
   /* the game draws one line over several frames (fade, wipe, per-character effects): null = kernel heuristics; true = every
      repaint of the same line is one line (never a new line, never a skip); false = frames are not effects */
@@ -591,6 +595,13 @@ module.exports={
   nscripterBody:false,
   nscripterChoice:false,
   nscripterBacklog:false, // a measured logsp sprite, independent of dialogue and choices
+  /* 2026-12-23 (Nitroplus N2System: 装甲悪鬼村正（装甲恶鬼村正）): the sentence, every character's place and the hide come from the
+     engine's own text blocks: the layout it keeps for a block (one record a character), the block's sprite as the script turned
+     and moved it (a vertical page is a block laid out as rows and turned a quarter), and the block left out of the composed frame
+     while MeguLit hides it (native/megulithook/N2Text.h, control file '#cfg ... n2systemText=1'; the routines are found by their
+     structure, a build without them is left alone and runs as before). false = the kernel: the generic text hooks and the
+     Windows glyph hide */
+  n2systemText:false,
   /* draw.embed / draw.embedTranslation (the game drew MeguLit's ruby and Chinese) are gone: the game never draws MeguLit's text
      (owner 2026-12-10). A diff that still carries them has them dropped by core/profiles/domains.cjs clean() */
   /* 2026-12-08 / 12-10 (owner: 「对话框里不要出现任何游戏原文」, 「游戏永远不画 MeguLit 的字」; Ren'Py, native/MeguLitRenpy.py) while the

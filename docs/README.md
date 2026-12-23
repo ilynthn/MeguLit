@@ -56,6 +56,7 @@
   - Siglus：[engine-siglus-embed.md](engine-siglus-embed.md) 内嵌读码表（按 exe 版本：文本入口、角色、写回点、源头隐藏、清页），改 Siglus 钩子或开 Siglus Seed 前读；[engine-siglus-verification.md](engine-siglus-verification.md)（来源见 [third-party-siglus-verification.md](third-party-siglus-verification.md)）
   - RealLive：[engine-reallive-embed.md](engine-reallive-embed.md) 内嵌读码表（按 exe 版本：画字例程、调用方种类、源头隐藏和回报），改 RealLive 钩子前读
   - Nitroplus（system.dll 一代，沙耶の唄 等）：[engine-nitroplus-draw.md](engine-nitroplus-draw.md) 画字例程、调用方角色、源头隐藏正文，改 NitroDraw 钩子前读
+  - Nitroplus N2System（装甲悪鬼村正（装甲恶鬼村正）、CHAOS;HEAD（混沌之脑），含竖排）：[engine-n2system.md](engine-n2system.md) 文字块的排版记录、精灵四角换算、合成时隐藏，改 N2Text 钩子前读
   - Artemis：[engine-artemis-embed.md](engine-artemis-embed.md) **[权威]** 内嵌读码表：逐版本的正文、名字、选项读取点和写回点，名字层和选项层怎么隐藏
   - BGI：[engine-bgi-embed.md](engine-bgi-embed.md) **[权威]** 各版本的读码表（正文、名字、选项、回想的读取点和写回点）；[re-bgi-validation-20261122.md](re-bgi-validation-20261122.md)（[来源](third-party-bgi-validation-20261122.md)）
   - Malie：[engine-malie-embed.md](engine-malie-embed.md) 消息窗的画字和显示范围、藏正文并报位置，改 MalieBody 钩子前读

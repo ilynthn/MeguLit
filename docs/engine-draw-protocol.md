@@ -5,7 +5,7 @@
 ## 记录：ToMe_CHARS（向后兼容的扩展）
 
 ```
-ToMe_CHARS engine=<e> line=N hidden=0|1 sw=W sh=H vx= vy= vw= vh= n=K rects=x,y,w,h;... [color=rrggbb] [read=0|1] [role=R] [id=I] [box=x,y,w,h] [sel=0|1] [emb=0|1|2] [ruby=...] [bitmap=N [painted=01..]] [em=px] text=...
+ToMe_CHARS engine=<e> line=N hidden=0|1 sw=W sh=H vx= vy= vw= vh= n=K rects=x,y,w,h;... [color=rrggbb] [read=0|1] [role=R] [id=I] [box=x,y,w,h] [sel=0|1] [emb=0|1|2] [ruby=...] [bitmap=N [painted=01..]] [em=px] [dir=v] text=...
 ```
 
 旧字段不变（见 `core/text-paths.cjs` 头注释）。新字段都可选，顺序固定，缺省 = 旧行为：
@@ -18,8 +18,15 @@ ToMe_CHARS engine=<e> line=N hidden=0|1 sw=W sh=H vx= vy= vw= vh= n=K rects=x,y,
 | `sel` | `0` `1` | 光标当前在这一项上 |
 | `emb` | `0` `1` `2` | 游戏自己画了 MeguLit 的替换：0 没有；1 画了日文 + 注音（中文还要阅读层画）；2 日文 + 注音 + 中文都画了 |
 | `em` | 像素 | 这一行实际的字号（游戏屏幕像素）。只有窄标点的行（「……」「・・・。」）没有哪个字框有字号那么宽，阅读层有这个值时按它定字号，没有时按字框估。网页路线取第一个有绘制的文字节点的 font-size |
+| `dir` | `v` | 这一行是竖排：`rects` 仍是每个字在屏幕上的格子，字从上往下、列从右往左。阅读层按竖排画字，注音放在字的右侧，译文竖排放在这一行左边（`web/reader/modules/text-place.js`）。缺省为横排，见下面「竖排」 |
 
-`engine` 新增 `rpgm`（RPG Maker MV/MZ 的 JS 层）
+`engine` 新增 `rpgm`（RPG Maker MV/MZ 的 JS 层）、`n2system`（Nitroplus N2System 的文字块，见 [engine-n2system.md](engine-n2system.md)）
+
+**竖排**：`dir=v` 在内核里变成 `vertical:true`，跟着 `hookCharRects`、阅读层的 `textPlace` 消息、`textPlacePage` 的每一行（`lines[].vertical`）和 UI 项走；没有这个字段就是横排。
+
+- `rects` 的顺序是阅读顺序：同一列里 y 递增，换列时 x 变小（列从右往左）。没有单独的列距字段，列距 = 相邻两列 `rects[i][0]` 的差（村正 20 像素的字、29 像素的列距，多出来的 9 像素在列的右侧，放注音）。
+- 译文列从这一行最后一列的左边开始往左排，上下边界是整页文字的上下边界；左边不足 2.5 个字宽、右边更宽时改放第一列右边；只显示译文时占原文的位置。
+- 放不下时露出能放下的列，左沿渐隐，元素带 `data-vscroll`，滚轮往下转 = 往左看（`scrollLeft` 减小）。样式类：正文 `.sentence-text.megulit-vertical`，译文 `.megulit-cn-row.megulit-vertical-row`。只有用户开了自适应才缩字号。
 
 **UI 快照**：同一组 UI 项（组 = `role` + `id` 里 `:` 前的部分，没有 `:` 就只按 `role`）一次一起报，共用一个 `line` 号；更大的 `line` 号替换这一组旧的项；空快照（`text=` 为空、`box=0,0,0,0`、`id=<组>:`）清空这一组。KiriKiri：`L<层>:<link>` 是选项、`B<n>` 是按钮
 

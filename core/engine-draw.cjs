@@ -70,6 +70,7 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...(Profiles.get(profile,'draw.unityChoiceHide',false)===true?{unityChoiceHide:true}:{}),
  ...(Profiles.get(profile,'draw.unityNameHide',false)===true?{unityNameHide:true}:{}),
  ...nscripter(profile),
+ ...(Profiles.get(profile,'draw.n2systemText',false)===true?{n2systemText:true}:{}),
  ...(Profiles.get(profile,'draw.softpalMessage',false)===true?{softpalMessage:true}:{}),
  ...(Profiles.get(profile,'draw.hideNames',false)===true?{hideNames:true}:{}),
  ...(Profiles.get(profile,'draw.krkrLinkHide',false)===true?{krkrLinkHide:true}:{}),
@@ -130,6 +131,7 @@ function krkrControlText(cfg){
   +(cfg.unityNameHide===true?' unityNameHide=1':'')
   +(cfg.nscripterText===true?(cfg.nscripterRoles?' nscripterRoles='+cfg.nscripterRoles:' nscripterText=1'):'')
   +(cfg.nscripterText===true&&cfg.nscripterHide===true?' nscripterHide=1':'')
+  +(cfg.n2systemText===true?' n2systemText=1'+(cfg.n2systemHide===true?' n2systemHide=1':''):'')
   +(cfg.softpalMessage===true?' softpalMessage=1':'')
   +(cfg.embedAll===true?' embedAll=1':'')
   +RENPY_ROLES.filter(k=>cfg[k]===true).map(k=>' '+k+'=1').join('')
@@ -209,7 +211,7 @@ class KrkrTransport{
 
 /* One game process. `transport` = {write(cfg), stop()} */
 class EngineDraw{
- constructor({profile,transport,hiding=false,nscripterBodyOnly=false}){this.hiding=hiding===true;this.nscripterBodyOnly=nscripterBodyOnly;this.cfg=this.make(profile);this.transport=transport;this.sync();}
+ constructor({profile,transport,hiding=false,nscripterBodyOnly=false,textPlaced=false}){this.textPlaced=textPlaced===true;this.hiding=hiding===true;this.nscripterBodyOnly=nscripterBodyOnly;this.cfg=this.make(profile);this.transport=transport;this.sync();}
  /* the reader's hiding state rides along for an engine DLL that leaves the line undrawn at its source (NScripter): from the first
     line of a process, before the bridge has selected any stream; off again at once when the user shows the game's text */
  make(profile){this.profile=profile;const c=settings(profile);if(!this.hiding)delete c.unityBacklog;
@@ -222,6 +224,8 @@ class EngineDraw{
   if((c.majiroRows&1)&&!this.hiding)delete c.majiroMessage;
   if(c.cmvsBacklog===true&&this.hiding)c.cmvsLogHide=true;
   if(c.realliveBacklog===true&&this.hiding)c.realliveLogHide=true;
+  /* only where MeguLit draws the line in the text's own place (core/hook-native.cjs n2systemHide) */
+  if(c.n2systemText===true&&this.hiding&&this.textPlaced)c.n2systemHide=true;
   if(c.nscripterText===true&&this.hiding){
    // One hide flag applies to every requested role. The legacy token includes choices.
    if(!this.nscripterBodyOnly)c.nscripterHide=true;
@@ -229,9 +233,9 @@ class EngineDraw{
   }
   return c;}
  setProfile(profile){if(this.closed)return;const c=this.make(profile);if(JSON.stringify(c)===JSON.stringify(this.cfg))return;this.cfg=c;this.sync();}
- setHiding(on,nscripterBodyOnly=false){
-  if(this.closed||this.hiding===(on===true)&&this.nscripterBodyOnly===nscripterBodyOnly)return;
-  this.hiding=on===true;this.nscripterBodyOnly=nscripterBodyOnly;this.setProfile(this.profile);
+ setHiding(on,nscripterBodyOnly=false,textPlaced=false){
+  if(this.closed||this.hiding===(on===true)&&this.nscripterBodyOnly===nscripterBodyOnly&&this.textPlaced===(textPlaced===true))return;
+  this.hiding=on===true;this.textPlaced=textPlaced===true;this.nscripterBodyOnly=nscripterBodyOnly;this.setProfile(this.profile);
  }
  get active(){return !this.closed&&(this.cfg.roles||this.cfg.clear||this.cfg.guestNames===true
   ||this.cfg.advhdInput===true
@@ -246,6 +250,7 @@ class EngineDraw{
   ||this.cfg.unityNameHide===true
   ||(this.cfg.unityComponents||[]).length>0
   ||this.cfg.nscripterText===true
+  ||this.cfg.n2systemText===true
   ||this.cfg.softpalMessage===true
   ||this.cfg.hideNames===true
   ||this.cfg.cs2Plane===true
@@ -285,7 +290,7 @@ class UiTracker{
   const g=this.groups.get(group);
   if(!g||g.line!==line){const was=g?g.ids:new Set();this.groups.set(group,{line,ids:new Set()});
    if(was.size)this.defer(()=>{const now=this.groups.get(group);const gone=[...was].filter(k=>!now||!now.ids.has(k));for(const k of gone)this.items.delete(k);if(gone.length)later(gone.map(k=>({type:'artText',id:k,visible:false})));});}
-  const rows=rowsOf(rec);if(!rows.length)return out;
+  const rows=rowsOf(rec);if(!rows.length)return out;if(rec.vertical===true)for(const r of rows)r.vertical=true;/* a column: its translation stands beside it (art-text) */
   const key='ui:'+group+':'+(id||rows[0].text),cur=this.groups.get(group);cur.ids.add(key);
    /* hidden=1 on a UI item: the engine layer took the game's own text off the screen (draw.hideNames), so the reader draws that row
       itself (art-text originalHidden), in the colour the engine reports */

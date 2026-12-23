@@ -3256,6 +3256,10 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
       return new{type="hookEngineDraw",engine="yuris",line=s};
     // CatSystem2 (native/megulithook/CS2Plane.h): this build does not show its lines where the layer reads them
     if(s=="ToMe_DRAWRUN engine=cs2 plane=off")return new{type="hookEngineDraw",engine="cs2",line=s};
+    // Nitroplus N2System text blocks (native/megulithook/N2Text.h): the observer's state, each block's sprite and each
+    // paragraph's cells; core/n2system-draw.cjs puts them on the screen
+    if(s!=null && s.Length<=490 && s.StartsWith("ToMe_DRAWRUN engine=n2system ",StringComparison.Ordinal))
+        return new{type="hookEngineDraw",engine="n2system",line=s};
     if(s!=null && s.Length<=420 && s.StartsWith("ToMe_DRAWRUN engine=reallive line=",StringComparison.Ordinal))
       return new{type="hookEngineDraw",engine="reallive",line=s};
     if(s!=null && s.Length<=420 && s.StartsWith("ToMe_DRAWRUN engine=spikechunsoft ",StringComparison.Ordinal))
@@ -3326,6 +3330,11 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
   if(nitroRun==null||Convert.ToString(nitroRun["type"])!="hookEngineDraw"||Convert.ToString(nitroRun["engine"])!="nitroplus"||
      Convert.ToString(nitroRun["line"])!=nitroRow||EngineInfo("ToMe_DRAWRUN engine=nitroplus on: diagnostic")!=null||
      EngineInfo(nitroRow+new string('a',500))!=null)return false;
+  const string n2Row="ToMe_DRAWRUN engine=n2system end id=1 line=2";
+  var n2Run=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo(n2Row)));
+  if(n2Run==null||Convert.ToString(n2Run["type"])!="hookEngineDraw"||Convert.ToString(n2Run["engine"])!="n2system"||
+     Convert.ToString(n2Run["line"])!=n2Row||EngineInfo("ToMe_DRAWRUN engine=n2systems end id=1 line=2")!=null||
+     EngineInfo(n2Row+new string('a',500))!=null)return false;
   var siglusRun=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_DRAWRUN engine=siglus clear id=16b77234")));
   if(Convert.ToString(siglusRun["type"])!="hookEngineDraw"||Convert.ToString(siglusRun["engine"])!="siglus"||Convert.ToString(siglusRun["line"])!="ToMe_DRAWRUN engine=siglus clear id=16b77234"||
      EngineInfo("ToMe_DRAWRUN engine=siglus on: push e54a00")!=null||EngineInfo("ToMe_DRAWRUN engine=siglus off: no bracket check")!=null||EngineInfo("ToMe_DRAWRUN engine=siglus sel gone id=1")==null||EngineInfo("ToMe_DRAWRUN engine=siglus origin gone id=1")==null||EngineInfo("ToMe_DRAWRUN engine=siglus origin id=1 ox=2 oy=3")==null||

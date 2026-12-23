@@ -287,6 +287,9 @@
  // The Windows region clips painting as well as clicks: include the furigana (a ::before above each token, outside its box) and the text outline.
  function paintedBox(node,style,r,isMenu){
   let top=r.top-(isMenu?0:6),side=isMenu?0:6;const sentence=node.closest('.sentence-text'),furigana=sentence?.classList.contains('megulit-furigana');
+  /* columns (text-place.js megulit-vertical): the readings stand right of the words, not above them */
+  if(furigana&&sentence.classList.contains('megulit-vertical')){const font=parseFloat(style.fontSize)||16,scale=parseFloat(getComputedStyle(sentence).getPropertyValue('--megulit-ruby-scale'))||.55;
+   return {x:Math.max(0,r.left-side),y:Math.max(0,top),right:Math.min(innerWidth,r.right+Math.max(side,font*scale*1.3+4)),bottom:Math.min(innerHeight,r.bottom+6)};}
   if(furigana){const font=parseFloat(style.fontSize)||16,scale=parseFloat(getComputedStyle(sentence).getPropertyValue('--megulit-ruby-scale'))||.55,root=getComputedStyle(document.documentElement),offY=parseFloat(root.getPropertyValue('--megulit-ruby-offset-y'))||0,offX=parseFloat(root.getPropertyValue('--megulit-ruby-offset-x'))||0;top=r.top-font*(scale*1.3+.2)-Math.max(0,-offY)-4;side=Math.max(6,Math.abs(offX)+font*.6);}
   return {x:Math.max(0,r.left-side),y:Math.max(0,top),right:Math.min(innerWidth,r.right+side),bottom:Math.min(innerHeight,r.bottom+(isMenu?0:6)+Math.max(0,furigana?(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--megulit-ruby-offset-y'))||0):0))};
  }

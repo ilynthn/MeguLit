@@ -12,18 +12,20 @@
 const fs=require('node:fs'),path=require('node:path');
 
 /* gpu: layer 4 (native/gpuhide, feat/hide-gpu-proxy) speaks the same record, rects in back-buffer px */
-const ENGINES=new Set(['krkr','renpy','web','unity','gpu','littlecheese','rpgm','rgss','reallive','nitroplus','yuris',/* engine-draw MAGES (core/mages-draw.cjs) */'mages',/* the hidden dialogue at the engine's own places (core/engine-body.cjs) */'siglus','bgi','majiro','malie','nexas','softpal','advhd','fvp']);
+const ENGINES=new Set(['krkr','renpy','web','unity','gpu','littlecheese','rpgm','rgss','reallive','nitroplus','yuris',/* engine-draw MAGES (core/mages-draw.cjs) */'mages',/* the hidden dialogue at the engine's own places (core/engine-body.cjs) */'siglus','bgi','majiro','malie','nexas','softpal','advhd','fvp',/* Nitroplus N2System (core/n2system-draw.cjs) */'n2system']);
 /* engine-draw (docs/engine-draw-protocol.md): what a drawn run is in the game. Only `line` may be hidden or replaced; the
    others are annotated beside their box and their click area stays the game's */
 const ROLES=new Set(['line','name','choice','button','menu','system','log']);
 const MAX_RECTS=4000;
 
 /* ---- record ------------------------------------------------------------------------------------------------------
-   ToMe_CHARS engine=<e> line=N hidden=0|1 sw=W sh=H vx=X vy=Y vw=W vh=H n=K rects=x,y,w,h;... [color=rrggbb] [read=0|1] text=<\x1f = newline>
+   ToMe_CHARS engine=<e> line=N hidden=0|1 sw=W sh=H vx=X vy=Y vw=W vh=H n=K rects=x,y,w,h;... [color=rrggbb] [read=0|1] [dir=v] text=<\x1f = newline>
    color (optional): the colour the game's glyphs of this line really have, taken where hiding cannot reach it (KiriKiri TextRender:
    sampled from its text layer, whose pixels stay when the layer is at opacity 0; web: the computed colour with the hide rule lifted).
    read (optional): the game's own read flag for this line (KAG getCurrentRead). When the line is written back hidden nothing is drawn
    and no colour can be seen; the flag still says which of the game's two looks the line has (reader: text-position.js lineReadDrawn).
+   dir=v (optional): the line stands in columns, top to bottom, the columns right to left. A rect is then the character's cell in its column:
+   w the column's thickness, h the advance down the column.
    rects: one per character of text (newlines left out), in game-screen pixels (0..sw, 0..sh), top-left origin.
    em (optional, just before text): the line's real font size, game-screen pixels. A glyph box only says how wide its glyph is, and
    a line of nothing but narrow marks (……, ・・・。) has no box as wide as its font; the page knows the size it set (web: computed
@@ -34,7 +36,7 @@ function formatChars(r){
  const rects=(r.rects||[]).slice(0,MAX_RECTS).map(q=>q.map(num).join(',')).join(';');
  const v=r.viewport||[0,0,0,0];
  return 'ToMe_CHARS engine='+r.engine+' line='+(r.line|0)+' hidden='+(r.hidden?1:0)+' sw='+num(r.sw)+' sh='+num(r.sh)+
-  ' vx='+num(v[0])+' vy='+num(v[1])+' vw='+num(v[2])+' vh='+num(v[3])+' n='+(r.rects||[]).length+' rects='+rects+(/^#?[0-9a-f]{6}$/i.test(r.color||'')?' color='+String(r.color).replace('#','').toLowerCase():'')+(typeof r.read==='boolean'?' read='+(r.read?1:0):'')+drawFields(r)+formatRuby(r.ruby,r.text||'',(r.rects||[]).length)+bitmapFields(r)+(Number(r.em)>0?' em='+num(r.em):'')+' text='+String(r.text||'').replace(/\r?\n/g,'\x1f');
+  ' vx='+num(v[0])+' vy='+num(v[1])+' vw='+num(v[2])+' vh='+num(v[3])+' n='+(r.rects||[]).length+' rects='+rects+(/^#?[0-9a-f]{6}$/i.test(r.color||'')?' color='+String(r.color).replace('#','').toLowerCase():'')+(typeof r.read==='boolean'?' read='+(r.read?1:0):'')+drawFields(r)+formatRuby(r.ruby,r.text||'',(r.rects||[]).length)+bitmapFields(r)+(Number(r.em)>0?' em='+num(r.em):'')+(r.vertical===true?' dir=v':'')+' text='+String(r.text||'').replace(/\r?\n/g,'\x1f');
 }
 /* optional engine-draw fields, fixed order: role id box sel emb (each left out when it says nothing new) */
 function drawFields(r){let s='';
@@ -52,12 +54,12 @@ function bitmapFields(r){
  if(r.engine!=='littlecheese'||!Number.isSafeInteger(r.bitmapPage)||r.bitmapPage<0)return '';
  return ' bitmap='+r.bitmapPage+(Array.isArray(r.nativeCells)?' painted='+r.nativeCells.map(c=>c?'1':'0').join(''):'');
 }
-const RE=/^ToMe_CHARS engine=([a-z]+) line=(\d+) hidden=([01]) sw=([\d.]+) sh=([\d.]+) vx=(-?[\d.]+) vy=(-?[\d.]+) vw=([\d.]+) vh=([\d.]+) n=(\d+) rects=([-\d.,;]*)(?: color=([0-9a-f]{6}))?(?: read=([01]))?(?: role=([a-z]+))?(?: id=([A-Za-z0-9:._-]{1,32}))?(?: box=(-?[\d.]+,-?[\d.]+,[\d.]+,[\d.]+))?(?: sel=([01]))?(?: emb=([012]))?(?: ruby=([^ ]+))?(?: bitmap=(\d{1,10})(?: painted=([01]+))?)?(?: em=([\d.]+))? text=(.*)$/;
+const RE=/^ToMe_CHARS engine=([a-z][a-z0-9]*) line=(\d+) hidden=([01]) sw=([\d.]+) sh=([\d.]+) vx=(-?[\d.]+) vy=(-?[\d.]+) vw=([\d.]+) vh=([\d.]+) n=(\d+) rects=([-\d.,;]*)(?: color=([0-9a-f]{6}))?(?: read=([01]))?(?: role=([a-z]+))?(?: id=([A-Za-z0-9:._-]{1,32}))?(?: box=(-?[\d.]+,-?[\d.]+,[\d.]+,[\d.]+))?(?: sel=([01]))?(?: emb=([012]))?(?: ruby=([^ ]+))?(?: bitmap=(\d{1,10})(?: painted=([01]+))?)?(?: em=([\d.]+))?(?: dir=(v))? text=(.*)$/;
 function parseChars(line){
  const m=RE.exec(String(line||''));if(!m||!ENGINES.has(m[1]))return null;
  const rects=m[11]?m[11].split(';').slice(0,MAX_RECTS).map(s=>s.split(',').map(Number)):[];
  if(rects.some(q=>q.length!==4||q.some(n=>!Number.isFinite(n))))return null;
- const text=m[23].replace(/\x1f/g,'\n').slice(0,4000),role=m[14]||'line';
+ const text=m[24].replace(/\x1f/g,'\n').slice(0,4000),role=m[14]||'line';
  if(!ROLES.has(role))return null;
  const box=m[16]?m[16].split(',').map(Number):null;
  /* a UI item may come as its box alone (the engine knows its text but did not lay it out glyph by glyph) */
@@ -67,7 +69,7 @@ function parseChars(line){
  if(m[20]!==undefined&&m[1]!=='littlecheese'||m[21]&&
    (m[3]!=='0'||m[21].length!==rects.length||!m[21].includes('0')||!m[21].includes('1')))return null;
  return {type:'hookCharRects',engine:m[1],line:Number(m[2]),hidden:m[3]==='1',sw:Number(m[4]),sh:Number(m[5]),viewport:[m[6],m[7],m[8],m[9]].map(Number),rects,text,...(ruby?{ruby}:{}),...(m[12]?{color:'#'+m[12]}:{}),...(m[13]?{read:m[13]==='1'}:{}),
-  ...(m[20]!==undefined?{bitmapPage:Number(m[20])}:{}),...(m[21]?{nativeCells:[...m[21]].map(c=>c==='1')}:{}),
+  ...(m[23]?{vertical:true}:{}),...(m[20]!==undefined?{bitmapPage:Number(m[20])}:{}),...(m[21]?{nativeCells:[...m[21]].map(c=>c==='1')}:{}),
   ...(m[14]?{role}:{}),...(m[15]?{id:m[15]}:{}),...(box?{box}:{}),...(m[17]?{sel:m[17]==='1'}:{}),...(m[18]?{emb:Number(m[18])}:{}),...(Number(m[22])>0?{em:Number(m[22])}:{})};
 }
 

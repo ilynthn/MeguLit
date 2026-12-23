@@ -12,8 +12,11 @@
   let inkContext, inkFontCount;
   const tokenCache = new Map();
   let lineRuby = {}, lineReadings = [];
+  /* the game's own ruby of the last lines, for a line of the page that is no longer the reader's own (prepareRuby past) */
+  const pastRuby = new Map();
   const rubyText = text => text.replace(/\s+/g, '');
-  function lineAnnotations(text, tokens) {
+  function lineAnnotations(text, tokens, past = false) {
+    const kept = past ? pastRuby.get(rubyText(text)) : null, ruby = past ? kept?.ruby || {} : lineRuby, readings = past ? kept?.readings || [] : lineReadings, source = past ? text : bridge.hookSourceText;
     const tag=bridge.studyToolLanguage?.();
     if(tag!=null)return tokens.filter(t=>t.studyLanguage===tag&&t.reading&&t.reading!==t.surface)
       .map(({start,end,reading})=>({start,end,reading}));
@@ -24,10 +27,10 @@
       if (learned === bridge.gameRuby) learned = { ...learned };
       delete learned[token.surface];
     }
-    const own = typeof bridge.hookSourceText === 'string' && rubyText(text) === rubyText(bridge.hookSourceText);
+    const own = typeof source === 'string' && rubyText(text) === rubyText(source);
     const furigana = window.MeguLitFurigana;
-    const annotations = furigana.withGameRuby(text, furigana.annotations(text, tokens), own && !lineReadings.length ? { ...learned, ...lineRuby } : learned);
-    return lineReadings.length ? furigana.withLineReadings(text, annotations, bridge.hookSourceText, lineReadings) : annotations;
+    const annotations = furigana.withGameRuby(text, furigana.annotations(text, tokens), own && !readings.length ? { ...learned, ...ruby } : learned);
+    return readings.length ? furigana.withLineReadings(text, annotations, source, readings) : annotations;
   }
   const readingRequests = new Map(); let readingSerial=0;
   bridge.deliverReadings=(id,tokens)=>{const entry=readingRequests.get(id);if(entry){clearTimeout(entry.timer);readingRequests.delete(id);entry.resolve(tokens);
@@ -341,7 +344,7 @@
     const chars=[...sentence.querySelectorAll('.char-token')],text=sourceText(sentence);
     preserveNativeBreaks(sentence,text);
     if(!preferences.furigana){clearRuby(all?document:sentence);return;}
-    const annotations=lineAnnotations(text,tokens)
+    const annotations=lineAnnotations(text,tokens,sentence.__megulitPast===true)
       .filter(({start,end})=>chars[start]&&chars[end-1]&&!chars.slice(start,end).some(n=>n.textContent.includes('\n')));
     const key=JSON.stringify(annotations),bases=()=>[...sentence.querySelectorAll('.megulit-ruby-base')];
     if(sentence.__megulitRubyBases!==key||bases().length!==annotations.length){
@@ -360,6 +363,8 @@
   }
   bridge.measurePlacedRuby = sentence => measureRuby(sentence, [...sentence.querySelectorAll('.char-token')], sentence.querySelectorAll('.megulit-ruby-base'));
   function measureRuby(sentence, chars, bases) {
+    /* a line placed in columns (text-place.js megulit-vertical): its readings stand right of the words, measured there */
+    if (sentence.classList.contains('megulit-vertical')) { bridge.measureVerticalRuby?.(sentence); return; }
     const placed = sentence.closest('.megulit-place-window') && document.body.classList.contains('megulit-placed');
     const canvas=document.createElement('canvas').getContext('2d');
     const root=getComputedStyle(document.documentElement),family=root.getPropertyValue('--megulit-ruby-font').trim()||'Meiryo';
@@ -545,7 +550,8 @@
     return rubyInflight.get(key);
   }
   bridge.prefetchRuby = text => { if (preferences.furigana && typeof text === 'string' && text.trim()) rubyTokens(text).catch(() => {}); };
-  bridge.prepareRuby = async sentence => {
+  bridge.prepareRuby = async (sentence, { past = false } = {}) => {
+    if (past) sentence.__megulitPast = true;
     const text = sourceText(sentence);if (!preferences.furigana || !text) return false;
     const key = rubyKey(text), tokens = await rubyTokens(text);
     if (key!==rubyKey(text) || !preferences.furigana || !sentence.isConnected || sourceText(sentence) !== text) return false;
@@ -1018,6 +1024,7 @@
     if(typeof message.hookSource==='string'){bridge.hookSourceText=message.hookSource;bridge.hookSpeaker=typeof message.hookSpeaker==='string'?message.hookSpeaker:'';
      lineReadings=message.hookSourceReadings||[];
      lineRuby=Object.fromEntries((Array.isArray(message.hookSourceRuby)?message.hookSourceRuby:[]).filter(pair=>Array.isArray(pair)&&pair.length>=2));
+     if(lineReadings.length||Object.keys(lineRuby).length){pastRuby.set(rubyText(message.hookSource),{ruby:lineRuby,readings:lineReadings});if(pastRuby.size>64)pastRuby.delete(pastRuby.keys().next().value);}
      }
     /* a name the game drew just after its line (core noteAuxName): the current line's speaker, and its log row */
     else if(message.hookSpeakerLate&&typeof message.hookSpeaker==='string'&&message.hookSpeaker){bridge.hookSpeaker=message.hookSpeaker;bridge.onLateSpeaker?.(message.hookSpeaker);}
