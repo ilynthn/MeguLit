@@ -27,6 +27,8 @@ jobs:
           exit /b %FAIL%
       - uses: actions/setup-node@v4
         with: {node-version: 22}
-      - shell: bash
+      - shell: pwsh
         if: always()
-        run: node --test validation/yuris-stream-choice.test.cjs validation/cs2-uncalibrated.test.cjs
+        run: |
+          $env:MEGULIT_ROSLYN_CSC = ./native/Build-HookBridge.ps1 -CompilerPathOnly
+          node --test validation/yuris-stream-choice.test.cjs validation/cs2-uncalibrated.test.cjs
