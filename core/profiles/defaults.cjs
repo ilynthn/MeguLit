@@ -263,6 +263,12 @@ module.exports={
   /* 2026-12-23 (装甲悪鬼村正: two paragraphs come within one step) a line of the page that stopped being the reader's own before its readings
      were there gets them on its place. false = the kernel: it stays as it was when it was left */
   oldLineRuby:false,
+  /* 2026-12-23 (レイジングループ（人狼村之谜）: a sentence came out in the reader's own layout, smaller, and jumped to its place when it was typed
+     out; a TyranoScript one started typing again when its text arrived) the engine reports its row while it types it, each character
+     with its box: the reader draws exactly those characters on those boxes from the first one on, whether the sentence's text came
+     before the row was typed out or after, its own typewriter stays out, and the translation comes when the last row is there.
+     false = the kernel: a row that is only part of the reader's sentence is not taken for it, and the reader types the sentence itself */
+  rowsAsTyped:false,
   /* 2026-12-22 (TRUE REMEMBRANCE: Alt+H off, a line, Alt+H on left the reader blank) a page that is not up leaves the line to what the
      engine reported for it (web/reader/modules/text-place.js gameDrawn), and a page with places of its own ends the line model's
      "broken copy" verdict; a line that is on such a page is not drawn from its placement as well (Alt+H off and on drew it twice).

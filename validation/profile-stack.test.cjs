@@ -60,7 +60,8 @@ test('engine-uncalibrated: only a game nobody calibrated gets the advice; a game
  const generic=Domains.leaves(require('../core/profiles/uncalibrated.cjs'));assert.ok(generic.length>0);
  for(const k of generic)assert.equal(Profiles.get(D,k,null),false,k+': left out, the kernel keeps the old behaviour');
  for(const file of fs.readdirSync(Profiles.ENGINE_DIR).filter(f=>f.endsWith('.cjs'))){
-  const e=require(path.join(Profiles.ENGINE_DIR,file)),p=Profiles.profileFor({engine:e.engine,exe:'D:/g/Unknown.exe'});assert.equal(has(p),true,e.engine);
+  const e=require(path.join(Profiles.ENGINE_DIR,file));if(e.parent)continue; /* a framework or component inside that engine, found by the program (unityComponent below) */
+  const p=Profiles.profileFor({engine:e.engine,exe:'D:/g/Unknown.exe'});assert.equal(has(p),true,e.engine);
   for(const k of generic)assert.equal(Profiles.get(p,k,null),true,e.engine+' '+k);
   if(!(e.uncalibrated||e.parent&&Profiles.loadEngine(e.parent).uncalibrated)){const known=require('./helpers/kirikiri-seeded.cjs').seededFor(e.engine,{exe:'D:/g/Unknown.exe'});for(const k of Domains.leaves(D))if(!generic.includes(k))assert.deepEqual(Profiles.get(p,k,null),Profiles.get(known,k,null),e.engine+' '+k);}
  }

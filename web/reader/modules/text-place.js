@@ -91,6 +91,7 @@
     '.sentence-text .char-token.megulit-dash{position:relative;-webkit-text-fill-color:transparent!important;text-shadow:none!important;-webkit-text-stroke:0!important;overflow:visible!important}',
     '.sentence-text .char-token.megulit-dash::after{content:"";position:absolute;left:-.03em;right:-.03em;top:50%;height:max(1px,.07em);margin-top:calc(max(1px,.07em) / -2);background:var(--megulit-dash-color,currentColor);pointer-events:none}',
     'body.megulit-typing .sentence-window.megulit-hook-reader{visibility:hidden!important}',
+    'html body.megulit-row-typing .sentence-window.megulit-hook-reader.megulit-place-window .megulit-cn-row.megulit-cn-row{visibility:hidden!important}',
     '#megulit-place-extras{position:fixed;inset:0;pointer-events:none;z-index:2147483000;background:none}',
     /* 2026-12-08 (owner: 名字牌也换成 MeguLit 的字) a name MeguLit draws is read like the line: hover and look-up */
     '#megulit-place-extras :is(.megulit-place-name,.megulit-place-backlog) span{pointer-events:auto;cursor:pointer;border-radius:2px}#megulit-place-extras :is(.megulit-place-name,.megulit-place-backlog) span.hovered{background-color:#fff2;box-shadow:0 0 0 2px #fff2}',
@@ -263,7 +264,7 @@
   function release(fallback = false, repin = true) {
     clearBand();
     document.querySelector('.megulit-script-history')?.remove();
-    document.body.classList.remove('megulit-native-cells');
+    document.body.classList.remove('megulit-native-cells', 'megulit-row-typing');
     if (!page) document.body.classList.remove('megulit-placed');
     document.body.classList.remove('megulit-anchored');
     for (const br of document.querySelectorAll('br.megulit-row-br,br.megulit-cn-br')) br.remove();
@@ -560,6 +561,9 @@
     typing = item;
     if (item) typingTimer = setTimeout(() => { typing = null; schedule(); }, 1200);
   }
+  /* the line's look for the names and options: kept, since options come back from the game's log or menu with no line on screen yet
+     (2026-12-23 レイジングループ（人狼村之谜）: they were drawn in the page's plain font then) */
+  const EXTRA_LOOK = ['color', 'font-family', 'font-weight', 'text-shadow', '-webkit-text-stroke', 'paint-order']; let extraLook = null;
   function drawExtras() {
     let layer = document.getElementById('megulit-place-extras');
     if (typing && (!on || page || extras.items.some(i => i.kind === 'b') || readerLine() === typing.text.replace(/\s/g, ''))) typePreview(null);
@@ -577,7 +581,8 @@
     if (!all.length) { if (layer) { layer.remove(); window.__megulitHitRegionsRefresh?.(true); } return; }
     if (!layer) { layer = document.createElement('div'); layer.id = 'megulit-place-extras'; layer.setAttribute('aria-hidden', 'true'); document.body.append(layer); }
     const ref = document.querySelector('.sentence-window .char-token') || (preview && target());
-    const cs = ref ? getComputedStyle(ref) : null, map = mapper(extras.client);
+    if (ref) { const cs = getComputedStyle(ref); extraLook = EXTRA_LOOK.map(p => [p, cs.getPropertyValue(p)]); }
+    const map = mapper(extras.client);
     layer.replaceChildren();
     for (const item of all) {
       // Some engines measure the spaces too. Keep the complete hit area in the transport.
@@ -590,7 +595,7 @@
       const group = document.createElement('div'); group.className = 'megulit-place-extra megulit-place-' + (item.kind === 'n' ? 'name' : item.kind === 'l' ? 'line' : item.kind === 'b' ? 'backlog' : 'choice');
       chars.forEach((c, i) => { const r = boxes[i]; if (!r) return; const span = document.createElement('span'); span.textContent = c;
         span.style.cssText = 'position:absolute;left:' + r[0] + 'px;top:' + r[1] + 'px;width:' + r[2] + 'px;height:' + r[3] + 'px;line-height:' + r[3] + 'px;font-size:' + size + 'px;text-align:center;white-space:pre';
-        if (cs) for (const p of ['color', 'font-family', 'font-weight', 'text-shadow', '-webkit-text-stroke', 'paint-order']) span.style.setProperty(p, cs.getPropertyValue(p));
+        for (const [p, v] of extraLook || []) span.style.setProperty(p, v);
         if (item.kind === 'o' && /^#[0-9a-f]{6}$/.test(item.accent)) span.style.color = item.accent;
         // Keep the pen and line height when a history row scrolls through the top of its viewport.
         if (item.kind === 'b' && item.cropTop > 0 && item.cropTop < 1) span.style.clipPath = 'inset(' + (item.cropTop * 100) + '% 0 0)';
@@ -998,6 +1003,14 @@
       const kept = copyLine(node); kept.__megulitText = src.__megulitText; kept.__megulitAt = src.__megulitAt; kept.__megulitShown = node; clones.set(id, kept); schedule();
     });
   }
+  /* page.rowsAsTyped: how many of the reader's characters the newest row shows when it is the start of the reader's sentence: the
+     engine told the whole sentence at once and the row is still being typed; 0 = it is no part of it (a sentence that stood whole on an
+     earlier row is not started again by a new one with the same first character) */
+  let wholeRow = '';
+  const sentenceKey = (sentence, text) => (sentence.dataset.sequence || '') + '|' + text;
+  const typedPart = (l, text, sentence) => profileOn('page.rowsAsTyped') && l && wholeRow !== sentenceKey(sentence, text) && l === page.lines[page.lines.length - 1] && l.rects.length && l.text.length < text.length && text.startsWith(l.text) ? [...l.text].length : 0;
+  /* characters of each row on screen, whichever copy of it drew them (reader sentence or plain row) */
+  const onScreen = new Map();
   function applyPage() {
     const body = document.body, win = target(), sentence = win?.querySelector('.sentence-text:not(.megulit-old-line)');
     /* E610 (DDLC Plus live: the layer never armed for a Unity write-back stream, said awake=0, and the reader was hidden for good) only an armed layer's "no page" hides the reader */const asleep = on && page.armed === true && page.awake === false, live = on && page.awake && page.armed && page.lines.length > 0;
@@ -1013,9 +1026,11 @@
     const map = pageMap(), geom = [];
     body.classList.toggle('megulit-native-cells', page.lines.some(l => Array.isArray(l.nativeCells)));
     let cur = null; if (readerText) for (let i = page.lines.length - 1; i >= 0; i--) if (page.lines[i].text.includes(readerText)) { cur = page.lines[i]; break; }
+    const asTyped = profileOn('page.rowsAsTyped'), typedOf = !cur && readerText ? typedPart(page.lines[page.lines.length - 1], readerText, sentence) : 0;
+    if (typedOf) cur = page.lines[page.lines.length - 1];
     if (cur && !cur.vertical && !page.retainedBitmap && anchorMode && document.body.classList.contains('megulit-inline-translation')) {
       const canvas = mapper(page.client);
-      const at = [...cur.text.slice(0, cur.text.indexOf(readerText))].length;
+      const at = typedOf ? 0 : [...cur.text.slice(0, cur.text.indexOf(readerText))].length;
       const boxes = cur.rects.slice(at, at + [...readerText].length).map(canvas).filter(Boolean);
       if (boxes.length) {
         const size = median(boxes.map(r => r[3])) || 24;
@@ -1033,24 +1048,28 @@
        own text is hidden by MeguLit, so the reader's Japanese can never be "drawn by the game". A line not found on the page
        for longer than its places take to arrive goes back to the reader's own box (every engine): never hidden twice. */
     if (cur || !readerText) unmatched = null; else if (unmatched?.text !== readerText) { unmatched = { text: readerText, at: performance.now() }; setTimeout(schedule, UNMATCHED_MS + 20); }
-    if (!cur && readerText && page.armed && performance.now() - unmatched.at >= UNMATCHED_MS) { document.getElementById('megulit-page-ahead')?.replaceChildren(); dropOld(null); clones.clear(); const p = page; page = null; release(true); page = p; body.classList.remove('megulit-placed'); if (body.classList.contains('megulit-place-game-drawn')) { body.classList.remove('megulit-place-game-drawn'); window.__megulitHitRegionsRefresh?.(true); } return; }
+    if (!cur && readerText && !asTyped /* its rows are all drawn here, plain until their sentence comes */ && page.armed && performance.now() - unmatched.at >= UNMATCHED_MS) { document.getElementById('megulit-page-ahead')?.replaceChildren(); dropOld(null); clones.clear(); const p = page; page = null; release(true); page = p; body.classList.remove('megulit-placed'); if (body.classList.contains('megulit-place-game-drawn')) { body.classList.remove('megulit-place-game-drawn'); window.__megulitHitRegionsRefresh?.(true); } return; }
     body.classList.remove('megulit-place-fallback'); body.classList.add('megulit-placed'); win.classList.add('megulit-place-window');
     for (const w of document.querySelectorAll('.megulit-place-window')) if (w !== win) w.classList.remove('megulit-place-window');
     /* the reader's line is not on the page (its places are not claimed yet, or the game shows another page): its Japanese is not drawn anywhere else */
     const nativeCur = cur?.nativeCells?.every(Boolean) === true;
     sentence.classList.toggle('megulit-native-sentence', nativeCur);
     const hideCur = !cur || nativeCur;
+    let growing = false;
     if (body.classList.contains('megulit-place-game-drawn') !== hideCur) body.classList.toggle('megulit-place-game-drawn', hideCur);
     if (cur) {
-      const at = [...cur.text.slice(0, cur.text.indexOf(readerText))].length, n = [...readerText].length;
+      const at = typedOf ? 0 : [...cur.text.slice(0, cur.text.indexOf(readerText))].length, n = [...readerText].length;
       /* the places arrive from the game in uneven batches (several characters, then nothing for 0.1 s): the line's
          characters are let in one after another, catching up with what has arrived within about 0.1 s */
       const have = Math.max(0, Math.min(n, cur.rects.length - at)), nowT = performance.now();
-      if (reveal.id !== cur.id) reveal = { id: cur.id, n: 0, t: nowT };
+      /* the row was drawn plain until the sentence arrived: what stood there stays, the typing goes on after it */
+      if (reveal.id !== cur.id) reveal = { id: cur.id, n: asTyped ? Math.max(0, (onScreen.get(cur.id) || 0) - at) : 0, t: nowT };
       if (reveal.n > have) reveal.n = have;
       else if (reveal.n < have && nowT - reveal.t >= 8) { reveal.n = Math.min(have, reveal.n + Math.max(1, (have - reveal.n) * (nowT - reveal.t) / 100)); reveal.t = nowT; }
       if (reveal.n < have) schedule(); else reveal.t = nowT;
       const visible = Math.floor(reveal.n);
+      growing = have < n;
+      if (asTyped) { onScreen.set(cur.id, at + visible); if (!growing) wholeRow = sentenceKey(sentence, readerText); }
       const boxes = cur.rects.slice(at, at + (page.engineRows ? have : visible)).map(map);
       const revealed = layout(sentence, boxes, geom, visible, cur.nativeCells?.slice(at), cur.vertical === true);
       const row = win.querySelector('.megulit-cn-row');
@@ -1091,7 +1110,7 @@
     {
       const all = page.lines.flatMap(l => l.rects).map(map).filter(Boolean), last = cur && cur.rects.length ? map(cur.rects[cur.rects.length - 1]) : null;
       let ahead = document.getElementById('megulit-page-ahead'), boxes = [];
-      if (cur && last && all.length && cur.rects.length < [...cur.text].length) {
+      if (cur && last && all.length && (cur.rects.length < [...cur.text].length || typedOf)) {
         const x0 = Math.min(...all.map(r => r[0])), x1 = Math.max(Math.max(...all.map(r => r[0] + r[2])), x0 + last[3] * 20), h = last[3], pitch = h * 1.3;
         /* a vertical line goes on down its column, then in the next column on the left */
         if (cur.vertical) { const y0 = Math.min(...all.map(r => r[1])), y1 = Math.max(Math.max(...all.map(r => r[1] + r[3])), y0 + last[2] * 20), w = last[2]; boxes = [[last[0] - w * .3, last[1] + last[3], w * 1.6, Math.max(0, y1 - last[1] - last[3])], [last[0] - w * 1.6, y0, w * 1.6, y1 - y0]]; }
@@ -1114,13 +1133,17 @@
       if (!node || node.__megulitKey !== key) { node?.remove(); node = plain(idx.map(i => all[i]).join('')); node.classList.add('megulit-old-line', 'megulit-line-rest'); node.__megulitKey = key; node.__megulitLine = l.id; win.append(node); }
       keep.add(node); layout(node, idx.map(i => map(l.rects[i])), geom, undefined, idx.map(i => l.nativeCells?.[i]), l.vertical === true);
     };
-    if (cur) rest(cur, [...cur.text.slice(0, cur.text.indexOf(readerText))].length, [...readerText].length);
+    if (cur) rest(cur, typedOf ? 0 : [...cur.text.slice(0, cur.text.indexOf(readerText))].length, [...readerText].length);
+    /* the translation stands under the sentence's last row: until that row is there it would move down with every new one */
+    { const waits = asTyped && !!readerText && (!cur || growing); if (body.classList.contains('megulit-row-typing') !== waits) { body.classList.toggle('megulit-row-typing', waits); window.__megulitHitRegionsRefresh?.(true); } }
     const ids = new Set(page.lines.map(l => l.id));
     for (const id of [...clones.keys()]) if (!ids.has(id)) clones.delete(id);
+    for (const id of [...onScreen.keys()]) if (!ids.has(id)) onScreen.delete(id);
     for (const l of page.lines) {
       if (l === cur || !l.rects.length || l.nativeCells?.every(Boolean)) continue;
       if (waitsForSource(l)) continue;
       let src = clones.get(l.id);
+      if (src && asTyped && !l.text.slice([...l.text].slice(0, src.__megulitAt).join('').length).startsWith(src.__megulitText)) src = null; /* the row went on as another sentence */
       if (!src) { src = plain(l.text); src.__megulitText = l.text; src.__megulitAt = 0; clones.set(l.id, src); }
       /* the kept copy stays out of the document; what is shown is a copy of it, made again when the reader's own passes
          (a new sentence's ruby pass clears every base in the window) took its ruby away */
@@ -1135,6 +1158,8 @@
       const start = node.__megulitAt, end = start + [...node.__megulitText].length;
       layout(node, l.rects.slice(start, end).map(map), geom, undefined, l.nativeCells?.slice(start, end), l.vertical === true);
       if (!bases) readOldLine(l.id, src, node);
+      if (asTyped) onScreen.set(l.id, l.rects.length);
+      layout(node, l.rects.slice(start, end).map(map), geom, undefined, l.nativeCells?.slice(start, end));
       rest(l, node.__megulitAt, [...node.__megulitText].length);
     }
     dropOld(win, keep);
@@ -1550,6 +1575,9 @@
         const reader = readerLine();
         if (goneText.includes(reader)) page.retiredReader = reader;
       }
+      /* a space draws nothing and the reader's sentence is matched without it: it goes with its box */
+      if (profileOn('page.rowsAsTyped')) page.lines = page.lines.map(l => { const t = [...l.text]; if (t.length !== l.rects.length || !t.some(blank)) return l;
+        const ink = (v, i) => !blank(t[i]); return { ...l, text: t.filter(ink).join(''), rects: l.rects.filter(ink), ...(Array.isArray(l.nativeCells) ? { nativeCells: l.nativeCells.filter(ink) } : {}) }; });
       line = null; drawnByGame = '';
     } else if (had) pageGone();
     schedule();

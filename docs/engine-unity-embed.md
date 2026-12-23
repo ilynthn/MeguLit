@@ -61,7 +61,7 @@ Unity 游戏的对话框文字都经过文字组件的 setter，MeguLit 在 sett
 | Utage | `AdvUguiMessageWindow.OnTextChanged` → `text` / `textPro`；剧本语义来自 `services/original-engines/utage.cjs` | 同一方法里设 `nameText` / `nameTextPro` | `AdvUguiSelection.Init(2)` → `text` / `textMeshPro` | Utage 3：`AdvUguiBacklog.Init(1)` → `text`、`characterName`；Utage 4：`InitTextIfMulti` / `InitTextIfSingle` / `InitCharacterName` → 另有 `textMeshProLogText`、`textMeshProCharacterName`；全屏回想 `AdvUguiBacklogManager.fullScreenLogText` |
 | Naninovel | `RevealableText.SetTextValue(1)`（打印机专用钩子），内层再走 `TMP_Text.set_text` | `RevealableTextPrinterPanel.SetAuthorNameText` → `AuthorNameTMProPanel.set_Text` | `ChoiceHandlerPanel.AddChoiceButton(ChoiceState)` → `ChoiceHandlerButton.Initialize`；`native/megulithook/NaninovelChoices.h` 读选项和按钮的屏幕框 | `BacklogPanel.AddMessage` / `AppendMessage` → `BacklogMessageUI.SetText`、`SetAuthor` |
 | Fungus | `Writer.Write` 及协程 → `SayDialog.storyText` | `SayDialog.SetCharacterName` | `MenuDialog.AddOption` | `NarrativeLogMenu.UpdateNarrativeLogText` |
-| KEMCO（レイジングループ） | `Message.Mes(string,bool)`，逐字 `TextMesh` 精灵 | `MainScene.nameMessage` | `MainScene.dialogList` 的 `Button.Text` | 未读 |
+| KEMCO（レイジングループ） | `Message.Mes(string,bool)`，逐字 `TextMesh` 精灵；进度看 `waitArray` / `CurrentFrame` | `MainScene.nameMessage` | `MainScene.dialogList` 里启用的 `Button.Text` | 未读 |
 | 07th（ひぐらしのなく頃に奉） | `Assets.Scripts.Core.TextWindow.TextController.SetText(4)`，日文槽在前 | 同一调用的说话人参数 | 未读 | 未读 |
 
 选项和回想的隐藏点（写回点）：
@@ -103,7 +103,7 @@ Utage 的 Mono 插件可通过 `draw.unityBacklog` 接管回想行。它读取�
 | 制服カノジョ3（制服女友3） | `6ea50577…9faf` | 6000.0.59f2 | Mono x64 | Utage 4，TextMeshPro | 写回透明色，另有 Mono 插件的透明度隐藏 | `draw.unityNameHide`，读码表 `nameTextPro` | 已定位的单行标签原位显示 | Mono 文字组件逐字框 | 待实机 |
 | 魔法少女ノ魔女裁判（魔法少女的魔女审判） | `8bccd541…c5be` | 6000.0.48 | IL2CPP x64 | Naninovel（GIGA Creation 定制，`WitchTrialsTextPrinterPanel`） | 打印机钩子写回（`HideNaninovel`） | `draw.unityNameHide`；这部的名字牌由 `AuthorTextBuilder` 自己画，`authorNamePanel` 是否有值待实机 | 已定位且已隐藏的标签原位显示 | 阅读层按 TMP 行显示正文和作者 | 待实机 |
 | ひぐらしのなく頃に奉 各章（寒蝉鸣泣之时） | 见 `The Seed/unity/higurashi-hou-*` | 5.x | Mono | 07th `TextController`，独立 TextMeshPro（MeshRenderer） | `hide.textTarget:'unityTmp'`，MeshRenderer 关 | 游戏不画独立名字框 | 未读 | 未读 | 正文此前实机通过（HANDOFF-done #1525）；本次未改这条路径 |
-| レイジングループ（Raging Loop） | 原版 Assembly-CSharp `c4d74235…7314` | 2018.3.10 | Mono | KEMCO 自研 | 只读诊断（`draw.kemcoSprites`） | 未处理 | 未处理 | 未读 | 静态，未实机 |
+| レイジングループ（Raging Loop） | 按组件结构识别，不认哈希 | 2018.3.10 | Mono | KEMCO 自研 | 未校准层 `draw.kemcoSprites`：TextMesh 顶点透明度藏正文、影子和注音 | 同法藏，原位画 | 同法藏，原位画，点击交还游戏 | 未读 | 见 docs/re-unity-kemco.md |
 | 海沙风云 Far Away | `c4d35f7a…1c65` | 2019.4.29 | IL2CPP x64 | Fungus | 写回 | 读码表行按 Fungus 源码写成 | 未处理 | 未读 | 本机无样本，未实机 |
 | 月に寄りそう乙女の作法 | `c7375fbb…a16c` | 2020.3.29 | Mono | 自研，uGUI 逐字打字机 | 桥接改为遮盖模式（打字机读回文字，写回会卡死） | 物体名规则 | 未处理 | 未读 | 本机无样本，未实机 |
 

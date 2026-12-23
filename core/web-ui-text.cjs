@@ -24,7 +24,11 @@ function state(h){return h.webUiText??={groups:new Map(),ids:new Map(),next:1,ch
 function choicesOn(h){return h.webUiText?.choices===true||h.n2system?.options===true;}
 function placed(h){const on=choicesOn(h)||Object.values(h.state?.hookGlyphExtras||{}).some(v=>v.kind==='o'&&Array.isArray(v.rects));
  if(on!==(h.state?.hookPlacedChoices===true))h.notify?.({hookPlacedChoices:on});}
-const choiceGrant=h=>['draw.webChoiceHide','draw.webUiHide'].some(key=>require('./profiles/index.cjs').get(h.profile,key,false)===true);
+const grant=(h,key)=>require('./profiles/index.cjs').get(h.profile,key,false)===true;
+/* KEMCO's Unity message component (draw.kemcoSprites, native/unitytext/MeguLitUnityText.Kemco.cs) hides its name plate and offered
+   choices with the line and reports them the same way, one box per character; for Unity records that switch is the grant */
+const kemco=(h,rec)=>rec.engine==='unity'&&grant(h,'draw.kemcoSprites');
+const choiceGrant=(h,rec)=>rec?.engine==='unity'?kemco(h,rec):['draw.webChoiceHide','draw.webUiHide'].some(key=>grant(h,key));
 const groupOf=rec=>rec.role+':'+(String(rec.id||'').includes(':')?String(rec.id).split(':')[0]:'');
 /* 2026-12-22 (塩味の夢の中（在咸味的梦中）: the options were drawn in place without readings or translation) with the choice grant the
    hidden options are the choice list of the reader's choice overlay (readings and translation under each), as Naninovel's measured
@@ -68,19 +72,19 @@ function drop(h,S,group){
 function receive(h,rec){
  if(!rec||!ROLES[rec.role])return false;
  const log=rec.role==='log';
- if(!(log?['web','unity','rpgm','krkr']:['web','rpgm']).includes(rec.engine))return false;
+ if(!(log?['web','unity','rpgm','krkr']:['web','rpgm']).includes(rec.engine)&&!(!log&&kemco(h,rec)))return false;
  // KAG has its own page signal. A clipped or empty page still covers the dialogue.
  const signal=log&&rec.engine!=='krkr';
  const S=state(h),group=groupOf(rec),line=Number(rec.line)||0;
  let g=S.groups.get(group);
- const choice=rec.role==='choice'&&choiceGrant(h);
+ const choice=rec.role==='choice'&&choiceGrant(h,rec);
  if(!g||g.line!==line){if(g)drop(h,S,group);if(choice)S.options.clear();g={line,ids:new Set()};S.groups.set(group,g);}
  if(rec.role==='choice'){S.choices=!!String(rec.text||'');placed(h);}
  if(rec.hidden!==true){
   drop(h,S,group);if(choice){S.options.clear();offer(h,S);}
   if(signal)require('./engine-log.cjs').receive(h,'ToMe_ENGINE_LOG engine='+rec.engine+' ev=close');
   /* with the choice grant a choice the game still draws is about to be hidden and drawn in place: never annotated beside */
-  return log||rec.role==='choice'&&choiceGrant(h);
+  return log||rec.role==='choice'&&choiceGrant(h,rec);
  }
  const id=idOf(S,group+'|'+String(rec.id||'')),e=entry(rec,id);
  if(choice){if(e)S.options.set(id,e.text);else S.options.delete(id);offer(h,S);}
@@ -99,4 +103,7 @@ function reset(h){
  if(S.offered)h.clearChoices?.('web page gone');
 }
 
-module.exports={receive,reset,entry,choicesOn,placed,ROLES};
+/* a row this module placed (not one of the font layer's) */
+const owns=id=>Number(id)>=BASE;
+
+module.exports={receive,reset,entry,choicesOn,placed,owns,ROLES};

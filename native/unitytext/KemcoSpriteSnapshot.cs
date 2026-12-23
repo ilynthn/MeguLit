@@ -4,21 +4,34 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 
-// Read-only observations, not a current-source, occlusion, hide or click acknowledgement
+// KEMCO message pages as ToMe_CHARS records (core/text-paths.cjs): the body one line per page, the name plate and the offered
+// choices one snapshot each (every item a record with the snapshot's line and an id <role>:<index>, core/web-ui-text.cjs)
 internal sealed class KemcoSpriteSnapshot {
  internal sealed class Glyph {
   internal int id; internal string text; internal bool shown; internal float[] box;
  }
+ // text: the shown prefix (rows joined by \n) and its boxes, without its spaces (they draw nothing, may have no size or reach out of
+ // the window, and the reader matches its line without them); whole: every glyph of the page, shown yet or not
  internal sealed class Page {
-  internal string text; internal bool complete; internal readonly List<float[]> rects = new List<float[]>();
+  internal string text, whole; internal bool complete; internal readonly List<float[]> rects = new List<float[]>();
  }
- sealed class Published { internal int generation, line; internal string wire; }
+ // one name plate or choice: its text, one box per character (null: none known) and its own box: a name's text, a choice's button (Own)
+ internal sealed class Item {
+  internal string text; internal List<float[]> rects; internal float[] box;
+ }
+ sealed class Published { internal int generation, line; internal bool hidden; internal string wire; }
  readonly Dictionary<string, Published> pages = new Dictionary<string, Published>();
  int serial = 1000000;
  internal static bool Box(float[] b, int width, int height) {
   if (b == null || b.Length != 4 || width <= 0 || height <= 0) return false;
   foreach (float n in b) if (float.IsNaN(n) || float.IsInfinity(n)) return false;
   return b[0] >= 0 && b[1] >= 0 && Math.Round(b[2],1) > 0 && Math.Round(b[3],1) > 0 && b[0]+b[2] <= width && b[1]+b[3] <= height;
+ }
+ // the box a choice is sent with: its button, the room its reading and translation have, cut to the window; its text's box when there is no button round it
+ internal static float[] Own(float[] button, float[] text, int width, int height) {
+  if (button == null || text == null) return text;
+  float x=Math.Max(0,button[0]), y=Math.Max(0,button[1]), r=Math.Min(width,button[0]+button[2]), b=Math.Min(height,button[1]+button[3]);
+  return x <= text[0] && y <= text[1] && r >= text[0]+text[2] && b >= text[1]+text[3] ? new[]{x,y,r-x,b-y} : text;
  }
  internal static bool Text(string s, int max) {
   if (string.IsNullOrEmpty(s) || s.Length > max) return false;
@@ -31,12 +44,14 @@ internal sealed class KemcoSpriteSnapshot {
  }
  internal static Page Read(IList<IList<Glyph>> rows, int width, int height) {
   if (rows == null || rows.Count == 0 || rows.Count > 32) return null;
-  var p=new Page(); var text=new StringBuilder(); var ids=new HashSet<int>(); bool gap=false; int total=0;
+  var p=new Page(); var text=new StringBuilder(); var whole=new StringBuilder(); var ids=new HashSet<int>(); bool gap=false; int total=0;
   foreach (var row in rows) {
    if (row == null || row.Count > 256) return null;
-   bool first=true;
+   bool first=true, firstWhole=true;
    foreach (var g in row) {
     if (++total > 2048 || g == null || g.id == 0 || !ids.Add(g.id) || !Text(g.text,2) || (g.text.Length != 1 && !char.IsSurrogatePair(g.text,0))) return null;
+    if (firstWhole && whole.Length > 0) whole.Append('\n'); firstWhole=false; whole.Append(g.text);
+    if (char.IsWhiteSpace(g.text[0])) continue;
     if (!g.shown) { gap=true; continue; }
     if (gap || !Box(g.box,width,height)) return null;
     if (first && text.Length > 0) text.Append('\n'); first=false;
@@ -44,26 +59,60 @@ internal sealed class KemcoSpriteSnapshot {
    }
   }
   if (p.rects.Count == 0) return null;
-  p.text=text.ToString(); p.complete=!gap; return p;
+  p.text=text.ToString(); p.whole=whole.ToString(); p.complete=!gap; return p;
  }
+ internal static int Scalars(string s) { int n=0; for (int i=0;i<s.Length;i++) { if (char.IsHighSurrogate(s[i]) && i+1<s.Length && char.IsLowSurrogate(s[i+1])) i++; n++; } return n; }
  static string N(float n) { return Math.Round(n,1).ToString(CultureInfo.InvariantCulture); }
  static string B(float[] b) { return N(b[0])+","+N(b[1])+","+N(b[2])+","+N(b[3]); }
- static string Head(int line,int w,int h) { return "ToMe_CHARS engine=unity line="+line+" hidden=0 sw="+w+" sh="+h+" vx=0 vy=0 vw="+w+" vh="+h; }
+ static string Head(int line,bool hidden,int w,int h) { return "ToMe_CHARS engine=unity line="+line+" hidden="+(hidden?1:0)+" sw="+w+" sh="+h+" vx=0 vy=0 vw="+w+" vh="+h; }
+ static string Rects(List<float[]> rects) { var s=new StringBuilder(); if (rects!=null) foreach (var b in rects) { if (s.Length>0) s.Append(';'); s.Append(B(b)); } return s.ToString(); }
  internal void Drop(string channel,int w,int h,Action<string> send) {
   Published old; if (!pages.TryGetValue(channel,out old)) return;
-  pages.Remove(channel); send(Head(old.line,w,h)+" n=0 rects="+(channel=="body"?"":" role="+(channel=="name"?"name":"choice")+" id=K"+channel+" box=0,0,0,0")+" text=");
+  pages.Remove(channel); send(Head(old.line,false,w,h)+" n=0 rects="+(channel=="body"?"":" role="+channel+" id=K"+channel+": box=0,0,0,0")+" text=");
+ }
+ // whether this very page (0: none) is what the reader was last told, hidden or not
+ internal bool Told(string channel,int generation,bool hidden) {
+  Published old; return pages.TryGetValue(channel,out old) ? old.generation==generation && old.hidden==hidden : generation==0;
  }
  internal void Reset(int w,int h,Action<string> send) { foreach (var key in new List<string>(pages.Keys)) Drop(key,w,h,send); }
- internal void Publish(string channel,int generation,Page p,string roleText,float[] roleBox,int w,int h,Action<string> send) {
-  bool body=channel=="body", name=channel=="name";
-  int choice; if (!body && !name && (!channel.StartsWith("choice",StringComparison.Ordinal) || !int.TryParse(channel.Substring(6),out choice) || choice<0 || choice>=16)) throw new ArgumentException("KEMCO_CHANNEL");
-  if (generation == 0 || (body ? p==null : !Text(roleText,512)||!Box(roleBox,w,h))) { Drop(channel,w,h,send); return; }
+ Published Slot(string channel,int generation,int w,int h,Action<string> send) {
   Published old; pages.TryGetValue(channel,out old);
   if (old != null && old.generation != generation) { Drop(channel,w,h,send); old=null; }
   if (old==null) { old=new Published { generation=generation,line=++serial }; pages.Add(channel,old); }
-  var wire=new StringBuilder(Head(old.line,w,h));
-  if (body) { wire.Append(" n=").Append(p.rects.Count).Append(" rects="); foreach (var b in p.rects) { if (wire[wire.Length-1]!='=') wire.Append(';'); wire.Append(B(b)); } wire.Append(" text=").Append(p.text.Replace('\n','\u001f')); }
-  else wire.Append(" n=0 rects= role=").Append(name?"name":"choice").Append(" id=K").Append(channel).Append(" box=").Append(B(roleBox)).Append(" text=").Append(roleText);
-  string now=wire.ToString(); if (old.wire==now) return; old.wire=now; send(now);
+  return old;
+ }
+ internal void Body(int generation,Page p,bool hidden,int w,int h,Action<string> send) {
+  if (generation == 0 || p == null) { Drop("body",w,h,send); return; }
+  var old=Slot("body",generation,w,h,send);
+  string now=Head(old.line,hidden,w,h)+" n="+p.rects.Count+" rects="+Rects(p.rects)+" text="+p.text.Replace('\n','\u001f');
+  old.hidden=hidden; if (old.wire==now) return; old.wire=now; send(now);
+ }
+ internal static bool Sendable(IList<Item> items,int w,int h) {
+  if (items == null || items.Count == 0 || items.Count > 16) return false;
+  foreach (var it in items) {
+   if (it == null || !Text(it.text,512) || !Box(it.box,w,h)) return false;
+   if (it.rects != null) { if (it.rects.Count != Scalars(it.text)) return false; foreach (var r in it.rects) if (!Box(r,w,h)) return false; }
+  }
+  return true;
+ }
+ // the reader draws the set in place only when every item has its characters' boxes (at most 200, core/web-ui-text.cjs entry); one
+ // record left to the game takes the whole set back there, so a set is the reader's or the game's as a whole
+ internal static bool Drawable(IList<Item> items,int w,int h) {
+  if (!Sendable(items,w,h)) return false;
+  foreach (var it in items) if (it.rects == null || it.rects.Count > 200) return false;
+  return true;
+ }
+ // role: "name" or "choice"; hidden: the game's own text of the whole set is hidden (Drawable); generation names the set (a new one is a new line, which replaces the reader's items of this role)
+ internal void Role(string role,int generation,IList<Item> items,bool hidden,int w,int h,Action<string> send) {
+  if (role != "name" && role != "choice") throw new ArgumentException("KEMCO_ROLE");
+  if (generation == 0 || !Sendable(items,w,h)) { Drop(role,w,h,send); return; }
+  var old=Slot(role,generation,w,h,send); var wire=new StringBuilder();
+  for (int i=0;i<items.Count;i++) {
+   var it=items[i]; if (wire.Length>0) wire.Append('\n');
+   wire.Append(Head(old.line,hidden,w,h)).Append(" n=").Append(it.rects==null?0:it.rects.Count).Append(" rects=").Append(Rects(it.rects))
+       .Append(" role=").Append(role).Append(" id=K").Append(role).Append(':').Append(i).Append(" box=").Append(B(it.box)).Append(" text=").Append(it.text);
+  }
+  old.hidden=hidden; string now=wire.ToString(); if (old.wire==now) return; old.wire=now;
+  foreach (string record in now.Split('\n')) send(record);
  }
 }

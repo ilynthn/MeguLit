@@ -286,6 +286,10 @@ class HookNative{
     }
    }
   }
+  /* 2026-12-23 (レイジングループ: the load screen's question and slot names became the line at the bottom of the screen, and the question
+     went from its own dialog) KEMCO's component gives the line, the name and the choices itself; every other TextMesh is the game's own
+     screen, so no generic stream is taken as the dialogue, read or hidden. A stream the user picked stays. */
+  if(this.kemcoOwnsText)include('autoSelectSkip','^',16);
   if(this.profile?.engine==='artemis'&&this.profile.source?.artemisIetPages){profile.artemisIetPages=true;if(this.originalText?.artemisIndex){profile.artemisIndex=this.originalText.artemisIndex;profile.artemisOriginalIndex=this.originalText.artemisOriginalIndex;}}
   return profile;}
  /* a game the library knows no engine for: the first page record of an engine text path (krkr -> kirikiri) adds that engine's diff */
@@ -665,7 +669,9 @@ class HookNative{
       seconds and the reader dropped the line the page had given) while a web engine's page reads the line (source.textPath) the
       generic hook does not retire it, nor says whether a line came: the page's lines say that (receivedText). What the generic
       hook says of its own stream stays as it says it, so the diagnostics tell who gives the line (review of #2684) */
-   if(['hookStatus','hookHeartbeat'].includes(m.type)&&m.processAttached===true&&require('./rpgm-source.cjs').owns(this,this.textPath)){
+   if(['hookStatus','hookHeartbeat'].includes(m.type)&&m.processAttached===true&&
+     /* 2026-12-23 (レイジングループ: each line went within two seconds) KEMCO's component gives the line, no generic stream is selected */
+     (require('./rpgm-source.cjs').owns(this,this.textPath)||this.kemcoOwnsText)){
     m={...m,hookActive:true};delete m.receivedText;}
    if(['hookStatus','hookError','hookHeartbeat'].includes(m.type)){const value={};for(const k of ['processAttached','streamSelected','receivedText'])if(typeof m[k]==='boolean')value[k]=m[k];if(value.processAttached===true&&this.state.hookBlockedNotice)value.hookBlockedNotice=null;if(this.streamProbe||this.state.hookRecovering)value.receivedText=false;if(typeof m.replacementState==='string')value.replacementState=this.verified&&this.enabled?'user-verified':m.replacementState;if(typeof m.hookActive==='boolean')value.hookActive=m.hookActive;if(m.hookMessage)value.hookMessage=String(m.hookMessage).slice(0,400);if(m.type!=='hookError'&&(value.receivedText??this.state.receivedText)&&(value.processAttached??this.state.processAttached)&&(value.streamSelected??this.state.streamSelected))value.hookMessage='已收到真实游戏台词；'+((value.replacementState||this.state.replacementState)==='user-verified'?'原文隐藏已由用户确认':'原文替换状态请见分阶段诊断');this.notify(value);if(m.type==='hookError')this.retryAt=this.now()+1000;this.syncMarker();}
   });this.notify({hookActive:false,processAttached:false,streamSelected:false,receivedText:false,replacementState:'unverified',hookSource:null,hookRecovering:this.state.hookRecovering===true,hookFramework:this.state.hookFramework||null,hookMessage:'正在连接 LunaHook；等待实际文本流'});
@@ -697,9 +703,10 @@ class HookNative{
   const m={type:'glyphExtras',names:this.glyphNamesRequested&&this.namePlateHideWanted()};
   if(Array.isArray(o.choices))m.choices=o.choices.map(String).filter(t=>t.trim()).slice(0,12);
   this.send(m);
-  // Only the font stream is controlled here. Placed engine rows own their own removal.
+  // Only the font stream is controlled here. Placed engine rows own their own removal, and so do the names a page or component
+  // reports (core/web-ui-text.cjs): the game does not draw them, so dropping one here left an empty name plate
   if(!m.names)for(const row of Object.values(this.state.hookGlyphExtras||{})){
-   if(row.kind==='n'&&!row.rects)this.glyphExtra({type:'hookGlyphExtra',state:'gone',id:row.id});
+   if(row.kind==='n'&&!row.rects&&!require('./web-ui-text.cjs').owns(row.id))this.glyphExtra({type:'hookGlyphExtra',state:'gone',id:row.id});
   }
   if(m.choices&&!m.choices.length&&this.state.hookGlyphExtras){
    const keep={};for(const[k,v]of Object.entries(this.state.hookGlyphExtras))if(v.kind!=='o')keep[k]=v;
@@ -1223,6 +1230,9 @@ class HookNative{
      page, not options. */
   if(this.higurashiSourceActive()&&this.scriptPageRedraw(m.text)){this.trace('choice aux skipped: the text box redrew the script page');return;}
   if(this.recoverPageAside(m))return;
+  /* 2026-12-23 (レイジングループ（人狼村之谜）): the component names its speaker and choices itself; the script's strings beside it
+     (「りかこ」 and a piece of the line) were located as a two-option choice */
+  if(this.kemcoOwnsText)return;
   this.lastAuxText={text:String(m.text),at:this.now()};if(this.scriptOptionsAfterLine(m.text))return;
   /* 2026-11-15 (死に逝く君、館に芽吹く憎悪: the side stream's 「X　X　」 frame came 4-25 ms before the dialogue stream's line, was located
      as art text and drawn translated next to the subtitle): a side-stream text waits until the dialogue line of that moment
@@ -2240,6 +2250,9 @@ class HookNative{
   if(L.samples.size>300)L.samples.clear();
   /* 2026-11-19 16:57 (user: back from another window the current line was gone until the next one; hook log: "left dialogue screen: stream silent 111s" with three tooltips the pointer crossed on the way back). This verdict is an inference like any screen probe: nothing counts and nothing is decided while the reader's context is frozen (not in front, menu open, settling after the return), and what was collected until then is dropped */if(this.contextFrozen?.()===true){L.labels.clear();return false;}
   /* 2026-12-17 (QQ group, ダンガンロンパ: the hidden original came back while the player was still reading the line; hidden-desktop run: "left dialogue screen: stream silent 13s, labels=["<CLT 4>その巨大な学園は、","<CLT>","dr1_data.wad"]"). Every WideCharToMultiByte call site of this game is a stream, so file names and pieces of the shown line pass for menu labels. Its draw adapter reports the page the game still shows: that is a fact, nothing is inferred while it holds */if(this.profile?.engine==='spikechunsoft'&&require('./spike-draw.cjs').shown(this)){L.labels.clear();return false;}
+  /* 2026-12-23 (レイジングループ, learning mode: the line went after 12 s; "stream silent 12s, labels=["チュートリアル","デバッグ実行",...]",
+     menu strings the game's other TextMeshes carry). KEMCO's message component reports the page it shows every 100 ms
+     (core/unity-kemco-source.cjs): while the accepted page holds, that is a fact too */if(this.textPath?.kemco?.shows?.()===true){L.labels.clear();return false;}
   if(!this.lastSource||!this.lastSourceAt||now-this.lastSourceAt<12000||L.labels.size<3)return false;/* 2026-11-13 (Summer Pockets: the choice screen is silent too, its menu labels changed): a choice screen OCR still finds is not leaving */if(this.choice?.active)return false;
   this.trace('left dialogue screen: stream silent '+Math.round((now-this.lastSourceAt)/1000)+'s, labels='+JSON.stringify([...L.labels].slice(0,5)));
   this.lastSource='';this.lastSourceAt=0;this.sentencePieces?.reset();L.labels.clear();this.clearChoices('left dialogue screen');
@@ -2625,6 +2638,7 @@ class HookNative{
  suspendReplacement(on){if(!this.process||!this.enabled)return;if(on&&!this.suspended){this.suspended=true;this.trace('replacement paused for style sampling');this.send({type:'disable',reason:'style-sampling'});}else if(!on&&this.suspended){this.suspended=false;this.trace('replacement resumed after style sampling');this.send({type:'enable'});}}
  /* Text architecture ③ (core/text-paths-launch.cjs): a web / Unity engine path follows the same replacement switch and gets each source line to find the dialogue */
  attachTextPath(p){
+  if(p?.kemco)p.onComponent=()=>{if(this.textPath===p&&this.process)this.send({type:'profile',...this.bridgeProfile()});};
   if(this.textPath!==p)this.textPath?.setSurface?.(null);
   require('./web-ui-text.cjs').reset(this);this.textPath=p;try{p.hide(this.enabled===true);p.wheelHold?.(this.readerWheelMode||0);}catch{}this.drawSync();}
  /* engine-draw: the profile's draw.* switches go to the engine paths that read them (web / RPG Maker now, KiriKiri with its next line) */
@@ -2668,6 +2682,7 @@ class HookNative{
  /* the engine itself says when its dialogue is on the screen (hookDialog), so the picture is not asked (core/gal-native.cjs dialogScene) */
  get windowKnown(){return this.n2systemOwnsText&&typeof this.n2system.said==='boolean';}
  get engineOwnsText(){return this.nitroplusOwnsText||this.n2systemOwnsText||this.aliceOwnsText;}
+ get kemcoOwnsText(){return this.textPath?.kemco?.present===true;}
  get nitroplusOwnsText(){return this.profile?.draw?.engineTable?.engine==='nitroplus'&&(this.sourceHideWanted()&1)!==0;}
  sourceHideWanted(p=this.profile){let mask=Profiles.get(p,'draw.sourceHide',0);if(!(mask>0))return 0;
   if(p.draw?.engineTable?.engine==='nitroplus'&&!require('./nitroplus-draw.cjs').ready(this,p))return 0;
