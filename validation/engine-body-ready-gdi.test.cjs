@@ -54,6 +54,16 @@ test('一条消息超过 2000 字：每个字都在阅读层里，一个不丢',
  }
 });
 
+test('收回隐藏时引擎说 restored：阅读层不再画这一页，原文归游戏；再打开隐藏，下一页照旧画',t=>{
+ for(const engine of ENGINES){
+  const g=live(t,Profiles.profileFor({engine,exe:'Game.exe',layoutReady:engine})),say=l=>B.receive(g.hook,'ToMe_DRAWRUN engine='+engine+' '+l),row=(n,text)=>`body=${n} at=0 canvas=1280,720 size=26 color=- pen=${[...text].map((_,i)=>`${200+i*26},534,26`).join(';')} text=${text}`;
+  say(row(1,'夜。'));assert.deepEqual(g.page().lines.map(l=>l.text),['夜。'],engine);
+  g.hook.hidingWanted=false;say('restored=1');assert.deepEqual(g.page().lines,[],engine);
+  const last=g.events.filter(e=>e.type==='hookCharRects').at(-1);assert.equal(last.hidden,false,engine);assert.equal(last.text,'夜。',engine);
+  g.hook.hidingWanted=true;say(row(2,'朝。'));assert.deepEqual(g.page().lines.map(l=>l.text),['朝。'],engine);
+ }
+});
+
 test('按住快进键时阅读层让开，这时原文由游戏画；松开后照旧藏原文、在原位画字',t=>{
  for(const engine of ENGINES){
   const g=live(t,Profiles.profileFor({engine,exe:'Game.exe',layoutReady:engine}));g.hook.enabled=true;

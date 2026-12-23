@@ -44,7 +44,7 @@ int main() {
   Check(Logs.size() == 2 && Said("ToMe_DRAWRUN engine=softpal ruby=1 at=0 n=2 text=そら"), "the reading belongs to the two characters under it");
   Check(Said("ToMe_DRAWRUN engine=softpal body=1 at=0" ROW "200,534,26;226,534,26;252,534,26;200,574,26 text=宇宙の声"), "each character once, at the sprite's place");
   // the hide goes off and on while the line stands
-  Logs.clear(); Check(P.enable(false) && Said("ToMe_DRAWRUN engine=softpal cleared=1"), "the hide goes off: the page goes, the sprite is owed its text");
+  Logs.clear(); Check(P.enable(false) && Said("ToMe_DRAWRUN engine=softpal restored=1"), "the hide goes off: the page goes, the sprite is owed its text");
   P.repaint(box.px.data(), Sprite::W, Sprite::H); Check(box.text() && !P.enable(false), "the line on screen is the game's again at once");
   Logs.clear(); Check(P.enable(true), "and on again"); P.repaint(box.px.data(), Sprite::W, Sprite::H); Check(!box.text() && Said("ToMe_DRAWRUN engine=softpal body=2 at=0" ROW "200,534,26;226,534,26;252,534,26;200,574,26 text=宇宙の声"), "the reader has it back");
   box.px[5] = 9; P.enable(false); P.repaint(box.px.data(), Sprite::W, Sprite::H); Check(box.px[5] == 9 && box.px[14 * Sprite::W + 3] == 0x01020304, "a sprite the game drew something else into is not touched"); P.enable(true);

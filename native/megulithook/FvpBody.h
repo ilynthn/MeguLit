@@ -55,10 +55,10 @@ struct Page {
   void put(const char *s) { armed = Split(s); }
   void read(const char *s) { if (!s || !*s) return; if (taken.size() > 200) taken.clear(); taken.insert(Split(s)); }
   int kind(const char *s) const { const Text t = Split(s); return !t.empty() && (t == armed || t == line) ? 1 : 3; }
-  void cleared() { if (told) EngineBody::Cleared("fvp", message); told = false; }
+  void cleared(bool restored = false) { if (told) (restored ? EngineBody::Restored : EngineBody::Cleared)("fvp", message); told = false; }
   void dialog(bool visible) { if (shut == !visible) return; shut = !visible; Msg::Log("ToMe_DIALOG engine=fvp visible=%d", visible ? 1 : 0); }
   void log(bool open) { if (logOpen == open) return; logOpen = open; Msg::Log("ToMe_ENGINE_LOG engine=fvp ev=%s", open ? "open" : "close"); }
-  void configure(int now) { if (now == mask) return; mask = now; look = now & 1; if (!look) { dialog(true); log(false); cleared(); } }
+  void configure(int now) { if (now == mask) return; mask = now; look = now & 1; if (!look) { dialog(true); log(false); cleared(true); } }
   void leave() { cleared(); hidden = refused = false; line.clear(); }
   void clear(uintptr_t slot) { logs.erase(slot); if (slot == body) leave(); }
 
