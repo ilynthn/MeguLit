@@ -130,6 +130,20 @@ test('each sentence is read once, stands where the game put it, and leaves with 
   assert.deepEqual(r.page(), []);
 });
 
+test('a glyph that stands for two characters: the sentence is whole, every character has its place, and the stream with the script\'s tags stays out', { skip }, t => {
+  const whole = '……あ——浮く——。', r = reader(t, bare), rec = TP.parseChars(steps().get('ligatures').lines.find(l => /text=…/.test(l)));
+  assert.equal(rec?.text, whole);
+  assert.deepEqual(rec.rects.map(b => b[0]), [...whole].map((_, i) => 160 + 24 * i));
+  assert.ok(rec.rects.every(b => b[2] === 24));
+  r.step('ligatures'); r.stream('……あ——{rb}浮{/rb}{rt}う{/rt}く——。'); r.wait(1500);
+  assert.deepEqual([r.said(), r.page()], [[whole], [whole]]);
+  r.step('left on its own');
+  assert.deepEqual(r.page(), [], 'the scene goes on without the window: the sentence left with it');
+  r.step('no glyphs'); r.stream('{size=30}{rb}読{/rb}{rt}よ{/rt}めない行{/size}、{{かっこ{w=0.5}'); r.wait(1500);
+  assert.equal(r.said().at(-1), '読めない行、{かっこ', 'a sentence only the stream has: its words, without the tags');
+  assert.ok(!steps().get('left on its own').lines.some(l => /lost/.test(l)), 'it was read; it is not a sentence nobody can place');
+});
+
 test('the history screen stays the game\'s, row for row, and the reader\'s line goes away while it is up', { skip }, () => {
   const OLD = '昔の台詞', log = name => steps().get(name).lines.filter(l => l.startsWith('ToMe_ENGINE_LOG '));
   const rows = name => steps().get(name).lines.map(l => TP.parseChars(l)).filter(r => r?.text && (r.role || r.rects[0][0] >= 400));

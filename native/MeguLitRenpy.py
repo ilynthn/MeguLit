@@ -671,7 +671,7 @@ def _megulit_renpy_main():
                     c['who_told'] = True
                     self.send('ToMe_RENPY who text=' + self.who_text(c['who']))
                 self.send(self.chars_text(c))
-            if self.cur is not None and self.cur['line'] not in found:
+            if self.cur is not None and self.cur['line'] not in found and not self.cur['done']:
                 self.cur['frames'] += 1
                 # not on screen, or drawn in a way that gives no places: MeguLit reads this sentence elsewhere
                 if (unmeasured and self.cur['frames'] >= 3 or self.cur['frames'] >= 240) and not self.cur.get('missed'):
@@ -782,6 +782,40 @@ def _megulit_renpy_main():
                 last = kind
             return spans
 
+        def letters(self, glyphs, key):
+            # A font may draw two characters as one glyph (a dash \u2014\u2014, \u2026\u2026, fi); the glyph only names the first.
+            # What each glyph stands for, from the text it was laid out from; None = as the glyphs say.
+            chars = [unichr_(getattr(g, 'character', 0)) for g in glyphs]
+            solid = [i for i, ch in enumerate(chars) if not key_blank.match(ch)]
+            if len(solid) >= len(key):
+                return None
+            i, at, last = 0, 0, None
+            while i < len(solid):
+                ch = chars[solid[i]]
+                if key[at:at + 1] != ch:
+                    to = key.find(ch, at, at + 4)
+                    if last is None or to < 0:
+                        return None
+                    chars[last] += key[at:to]
+                    at = to
+                run = i
+                while run < len(solid) and chars[solid[run]] == ch:
+                    run += 1
+                same = at
+                while key[same:same + 1] == ch:
+                    same += 1
+                n, have = run - i, same - at
+                if have < n:
+                    return None
+                wide = [max(getattr(glyphs[solid[q]], 'advance', 0) or getattr(glyphs[solid[q]], 'width', 0) or 0, 0.01) for q in range(i, run)]
+                done, total = 0, 0.0
+                for q in range(n):
+                    total += wide[q]
+                    upto = max(done + 1, min(have - (n - q - 1), int(round(have * total / sum(wide)))))
+                    chars[solid[i + q]], done = ch * (upto - done), upto
+                last, i, at = solid[run - 1], run, same
+            return chars
+
         def rows(self, d, with_ruby=False):
             get = getattr(d, 'get_layout', None)
             layout = get() if get is not None else None
@@ -791,6 +825,10 @@ def _megulit_renpy_main():
             ox, oy = getattr(layout, 'xoffset', 0) or 0, getattr(layout, 'yoffset', 0) or 0
             unscale = getattr(layout, 'unscale_pair', None) or (lambda a, b: (a, b))
             out, positions, shown, count = [], {}, set(), 0
+            kept = [g for ln in lines for g in ln.glyphs if 32 <= getattr(g, 'character', 0) <= 0x10ffff and
+                    getattr(g, 'character', 0) not in skip and getattr(g, 'ruby', 0) not in (2, 3)]
+            stands = self.letters(kept, self.key_of(d)) if len(kept) < 4000 else None
+            stands = dict((id(g), s) for g, s in zip(kept, stands)) if stands else {}
             for ln in lines:
                 chars, xs, ws = [], [], []
                 for g in ln.glyphs:
@@ -801,9 +839,9 @@ def _megulit_renpy_main():
                     if code > 0x10ffff or 0xd800 <= code <= 0xdfff or id(g) in positions or count >= 4000:
                         return None
                     positions[id(g)] = count
-                    count += 1
+                    chars.append(stands.get(id(g), unichr_(code)))
+                    count += len(chars[-1]) if id(g) in stands else 1
                     gx, gy = unscale(g.x + ox, ln.y + oy)
-                    chars.append(unichr_(code))
                     xs.append(gx)
                     ws.append(unscale(getattr(g, 'advance', 0) or getattr(g, 'width', 0) or 0, 0)[0])
                 if chars:
@@ -811,6 +849,10 @@ def _megulit_renpy_main():
                     for i in range(len(ws)):
                         if ws[i] <= 0:
                             ws[i] = (xs[i + 1] - xs[i]) if i + 1 < len(xs) and xs[i + 1] > xs[i] else (ws[i - 1] if i else unscale(0, ln.height)[1])
+                    if stands:
+                        xs = [x + w * k / len(s) for x, w, s in zip(xs, ws, chars) for k in range(len(s))]
+                        ws = [w / float(len(s)) for w, s in zip(ws, chars) for k in range(len(s))]
+                        chars = [ch for s in chars for ch in s]
                     top_y = unscale(0, ln.y + oy)[1]
                     out.append((top_y, chars, xs, unscale(0, ln.height)[1], ws))
             return (out, self.native_ruby(d, layout, positions, shown)) if with_ruby else out
