@@ -117,7 +117,7 @@ class LocaleEmulator{
   }finally{if(path.dirname(stage)===path.dirname(this.dir)&&stage.startsWith(this.dir+'.stage-'))try{fs.rmSync(stage,{recursive:true,force:true});}catch{}}
  }
  async processes(exe){const output=await new Promise((resolve,reject)=>execFile(path.join(this.root,'native','GalWindowBridge.exe'),['--process-status',exe],{windowsHide:true,timeout:2500,encoding:'utf8'},(error,out)=>error?reject(Error('LE_PROCESS_CHECK_FAILED')):resolve(out)));const result=JSON.parse(output.trim());if(result.type!=='gameProcesses'||!Array.isArray(result.processes))throw Error('LE_PROCESS_CHECK_FAILED');return result.processes;}
- async launch(exe,{trace=()=>{},alsoExe='',args=[],env=null,playOnly=false}={}){
+ async launch(exe,{trace=()=>{},alsoExe='',args=[],env=null,playOnly=false,cancelled=()=>false}={}){
   /* env: the variables a launch script sets for the game (services/launch-script.cjs); the helper passes its own on */
   /* 2026-11-16 (user: 启动游戏后很久才绑定窗口): a DRM/launcher program started in the Japanese environment may never show a
      window of its own (2DJGAME 打开游戏.exe starts the engine and idles hidden), so waiting for the launcher alone sat out
@@ -131,16 +131,25 @@ class LocaleEmulator{
   /* E333 (user 2026-11-10, 女装山脈): LEProc sometimes crashes on start (0xC0000005) before the game appears; the next
      try works. A crash with no game process is retried twice before it is reported. */
   let result;
+  /* Still starting while the helper works or the game runs; a launcher that idles hidden (alsoExe) says nothing about the game.
+     Cancelled before the game appeared: the helper goes too, so no game opens afterwards. */
+  const wait=async child=>{
+   try{return await waitForVisibleGame(async()=>{
+     const matches=await this.processes(launchExe);
+     return withAlso(matches.length||launchExe===exe?matches:await this.processes(exe));
+    },{exit:()=>child.exit,helper:true,trace,cancelled,alive:rows=>!child.exit||!also&&rows.length>0});}
+   catch(error){if(error.message==='LAUNCH_CANCELLED'&&!child.exit&&!(await this.processes(launchExe).catch(()=>[])).length)try{process.kill(child.pid);}catch{}throw error;}
+  };
   /* Text architecture ①: with 文字显示 = compositor the game is created through LE's loader by MeguLitLaunch32 (dots before
      the first glyph, core/glyph-dots.cjs); any failure falls back to LEProc below with the late attach */
   const early=playOnly?null:require('./glyph-dots.cjs').earlyLocale(this.root,s.dir,launchExe,env||process.env,args);
   /* ③ dot font rides along the same launcher (MEGULIT_LAUNCH_EXTRA, crash canary keyed on the launched program) */
   const fontDot=early?require('./text-paths-launch.cjs').fontDot(this.root,launchExe,early,trace):null;
   if(early){try{const child=await startProcess(early.file,early.args,path.dirname(launchExe),'LE_SPAWN_FAILED',spawn,early.env);trace('locale-early-started',{pid:child.pid});
-    result=await waitForVisibleGame(async()=>{const matches=await this.processes(launchExe);return withAlso(matches.length||launchExe===exe?matches:await this.processes(exe));},{exit:()=>child.exit,helper:true,trace});
+    result=await wait(child);
     if(fontDot)fontDot.watch(result.pid);
     return {localeJapanese:true,localePath:s.path,gamePid:result.pid,...(result.started?{started:result.started}:{}),early:true};}
-   catch(error){trace('locale-early-failed',{error:error.message});if(fontDot)fontDot.canary.exited('fontdot',0);
+   catch(error){if(error.message==='LAUNCH_CANCELLED')throw error;trace('locale-early-failed',{error:error.message});if(fontDot)fontDot.canary.exited('fontdot',0);
     /* the game did start through the launcher, its window just took longer than the wait: LEProc would start a second copy */
     if(error.message==='GAME_WINDOW_NOT_READY'){let running=[];try{running=await this.processes(launchExe);if(!running.length&&launchExe!==exe)running=await this.processes(exe);}catch{}
      running=await withAlso(running);
@@ -148,10 +157,7 @@ class LocaleEmulator{
   for(let attempt=0;;attempt++){
    const child=await startProcess(s.path,['-runas',s.profile,launchExe,...args.map(leArgument)],path.dirname(launchExe),'LE_SPAWN_FAILED',spawn,env);
    trace('locale-helper-started',{pid:child.pid,alias:launchExe!==exe,...(attempt?{retry:attempt}:{})});
-   try{result=await waitForVisibleGame(async()=>{
-     const matches=await this.processes(launchExe);
-     return withAlso(matches.length||launchExe===exe?matches:await this.processes(exe));
-    },{exit:()=>child.exit,helper:true,trace});break;}
+   try{result=await wait(child);break;}
    catch(error){const code=child.exit?.code;if(error.message!=='LE_HELPER_FAILED'||attempt>=2||!(code===3221225477||code===-1073741819))throw error;
     trace('locale-helper-retry',{code,attempt:attempt+1});await new Promise(r=>setTimeout(r,400));}
   }

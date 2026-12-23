@@ -113,7 +113,7 @@ async function refreshStudy(db,root,runtime,id){
 }
 async function run(db,root,runtime,id,request,launch){
  if(runtime?.launchBusy)throw Error('LAUNCH_BUSY');
- if(runtime)runtime.launchBusy=true;
+ if(runtime){runtime.launchBusy=true;runtime.launchCancelled=false;}
  let transaction;
  try{
   const selected=resolve(db,root,id,request);

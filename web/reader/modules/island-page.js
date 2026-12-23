@@ -248,7 +248,10 @@
     // game style sync is on, otherwise keep the user's single text colour.
     const paint=w.MeguLitGameStyle.paintFor(p,r.read===true,pos.color||'');for(const [key,value]of Object.entries(w.MeguLitGameStyle.paintVariables(paint)))node.style.setProperty(key,value);
     /* the opacity and outline the game drew this page line with (read lines dimmed or outlined differently); furigana follows */
-    {const lp=pos.style&&w.MeguLitGameStyle.linePaint?w.MeguLitGameStyle.linePaint(p,'',pos.color||'',pos.style):null;if(lp?.sampled)node.style.setProperty('--megulit-gal-color',lp.color);for(const key of ['--megulit-jp-stroke-color','--megulit-ruby-stroke-color'])if(lp?.sampled&&lp.edge)node.style.setProperty(key,lp.edge);else node.style.removeProperty(key);}
+    {const lp=pos.style&&w.MeguLitGameStyle.linePaint?w.MeguLitGameStyle.linePaint(p,'',pos.color||'',pos.style):null;if(lp?.sampled)node.style.setProperty('--megulit-gal-color',lp.color);for(const key of ['--megulit-jp-stroke-color','--megulit-ruby-stroke-color'])if(lp?.sampled&&lp.edge)node.style.setProperty(key,lp.edge);else node.style.removeProperty(key);
+     /* dark glyphs the game draws without an outline (text-position.js does the same for a single line) */
+     const bare=lp?lp.bare===true:w.MeguLitGameStyle.bareInk?.(p,pos.color||'')===true;if(bare){for(const key of ['--megulit-jp-stroke-color','--megulit-ruby-stroke-color','--megulit-cn-stroke-color'])node.style.setProperty(key,'transparent');node.style.setProperty('--megulit-gal-text-shadow','none');node.style.setProperty('--megulit-gal-shadow','none');}
+     else for(const key of ['--megulit-cn-stroke-color','--megulit-gal-shadow'])node.style.removeProperty(key);}
     // Translation wrap width (user, 2026-11-03: it ran far past the Japanese with no setting): 0 follows the Japanese
     // line's width; otherwise it may run on to that share of the game width (75 % by default, the old fixed value),
     // never narrower than the Japanese.

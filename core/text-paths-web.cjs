@@ -232,8 +232,16 @@ async function restorePage(c){
     whose id is 32 letters a-p: its HTML document is the game. DevTools, chrome: pages and other extension URLs stay out. */
 const appPage=url=>!/^(devtools|chrome):/i.test(url)&&(!/^chrome-extension:/i.test(url)||/^chrome-extension:\/\/[a-p]{32}\/[^?#]*\.html?(?:[?#]|$)/i.test(url));
 class WebTextPath{
- constructor({port,onChars=()=>{},onSource=()=>{},onStatus=()=>{},canary=null,now=()=>Date.now()}){Object.assign(this,{port,onChars,onSource,onStatus,canary,now});this.drawCfg=null;this.pages=new Map();this.on=false;this.wanted='';this.stopped=false;this.armed=false;this.client=null;this.rows=new Map();}
+ constructor({port,link=false,onChars=()=>{},onSource=()=>{},onStatus=()=>{},canary=null,now=()=>Date.now()}){Object.assign(this,{port,link,onChars,onSource,onStatus,canary,now});this.drawCfg=null;this.pages=new Map();this.on=false;this.wanted='';this.stopped=false;this.armed=false;this.client=null;this.rows=new Map();}
+ /* a runtime with no debugging port: the page connects to MeguLit instead (core/nw-link.cjs), every document anew */
+ async listen(){this.server=await require('./nw-link.cjs').listen(t=>{
+   if(this.stopped||!appPage(t.url)){t.connection.close();return;}
+   this.attachPage(t,10000).catch(e=>this.onStatus('attach '+e.message));});
+  return this.server;}
  async attach({timeout=60000}={}){const until=this.now()+timeout;
+  if(this.link){const details=this.discovery={phase:'no-page'};
+   while(!this.stopped&&!this.pages.size&&this.now()<until)await new Promise(r=>setTimeout(r,100));
+   details.phase=this.stopped?'stopped':this.pages.size?'ready':'no-page';return details.phase==='ready';}
   const details=this.discovery={phase:'no-endpoint',attempts:0};
   while(!this.stopped&&this.now()<until){
    let list;details.attempts++;
@@ -258,7 +266,7 @@ class WebTextPath{
    if(!this.stopped)await new Promise(r=>setTimeout(r,Math.max(0,Math.min(500,until-this.now()))));}
   if(this.stopped)details.phase='stopped';return false;}
  attachPage(t,timeout=60000){this.attaching??=new Set();const p=this.attachPageInner(t,timeout);this.attaching.add(p);p.then(()=>this.attaching.delete(p),()=>this.attaching.delete(p));return p;}
- async attachPageInner(t,timeout){if(this.stopped)return;const c=new Cdp(t.webSocketDebuggerUrl,timeout);this.connections??=new Set();this.connections.add(c);c.closed.then(()=>{if(this.pages.get(t.id)===c)this.pages.delete(t.id);this.connections.delete(c);});const current=()=>{if(this.stopped)throw Error('READER_DISABLED');};try{await c.ready;current();
+ async attachPageInner(t,timeout){if(this.stopped)return;const c=t.connection?t.connection.start(timeout):new Cdp(t.webSocketDebuggerUrl,timeout);this.connections??=new Set();this.connections.add(c);c.closed.then(()=>{if(this.pages.get(t.id)===c)this.pages.delete(t.id);this.connections.delete(c);});const current=()=>{if(this.stopped)throw Error('READER_DISABLED');};try{await c.ready;current();
   c.handlers.add(m=>{if(m.method==='Runtime.bindingCalled'&&m.params?.name==='__megulitReport')this.report(m.params.payload,c);});
   await c.send('Runtime.enable');current();const bridge=require('./cdp-report.cjs'),channel=await bridge.reporter(c,{report:s=>this.report(s,c),active:()=>!this.stopped&&!c.isClosed,status:s=>this.onStatus(s)});current();
   await c.send('Page.enable').catch(error=>{if(!bridge.missingMethod(error))throw error;});current();c.scriptIds=[];let refresh=channel.legacy;for(const source of [PAGE_SCRIPT,RPGM_SCRIPT]){let result;try{result=await c.send('Page.addScriptToEvaluateOnNewDocument',{source});}catch(error){if(!bridge.missingMethod(error))throw error;refresh=true;}if(result?.identifier)c.scriptIds.push(result.identifier);current();}
@@ -336,7 +344,7 @@ class WebTextPath{
    const results=await Promise.allSettled([...all].map(restorePage));
    if(results.some(r=>r.status==='rejected'))throw Error('READER_STOP_INCOMPLETE');this.onSource({engine:'rpgm',clear:true,terminal:true});this.onSource({engine:'web',clear:true,terminal:true});
   })();
-  this.stopping=Promise.race([work,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('READER_STOP_INCOMPLETE')),2000);})]).finally(()=>{clearTimeout(timer);for(const c of all)c.close();all.clear();this.pages.clear();});
+  this.stopping=Promise.race([work,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('READER_STOP_INCOMPLETE')),2000);})]).finally(()=>{clearTimeout(timer);for(const c of all)c.close();all.clear();this.server?.close();this.pages.clear();});
   this.stopping.catch(()=>{});return this.stopping;
  }
 }
