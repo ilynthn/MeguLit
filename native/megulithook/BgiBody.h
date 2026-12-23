@@ -5,10 +5,13 @@
 // drawn and freed in one go and never come here, so they stay the game's.
 //   - the first node the typewriter draws gives the text layer's place on the screen, and with it the place of the whole chain;
 //   - its glyphs are drawn fully transparent (the typewriter's own first fade step), so timing, voice and click waits are the game's.
+//   - the pictures of the page's hidden glyphs are kept until the engine empties the layer: when the hide is withdrawn they are drawn
+//     where they belong, on the game's own thread, and the rest of a message still being typed is typed for all to see.
 // Records (MESSAGE_SIZE caps a line at 500 bytes; the readings of a message come before its characters):
 //   ToMe_DRAWRUN engine=bgi ruby=<message> at=<first character> n=<characters> text=<reading, UTF-8>
 //   ToMe_DRAWRUN engine=bgi body=<message> at=<characters before this record> canvas=<w>,<h> size=<glyph height> color=<aarrggbb>
 //     pen=<x,y,w;...> text=<UTF-8, one character a pen>
+//   ToMe_DRAWRUN engine=bgi restored=<message>    the page up to that message is the game's own again
 //   ToMe_DRAWRUN engine=bgi cleared=<message>     the engine emptied the text layer of that message
 #pragma once
 #include <windows.h>
@@ -155,18 +158,63 @@ static void After(const long *out, long x, long y) {
   std::vector<Cell> cells; cells.swap(Waiting);
   Said = true; Say(cells, out[0] - x, out[1] - y, Width, Height);
 }
+// what a hidden glyph looks like: the engine's picture {pixels, bytes a row, width, height, format, bytes a pixel}, its pixels copied (the
+// node is freed when the message is done), and the arguments it was drawn with
+struct Kept { std::uintptr_t image; long x, y; DWORD picture[6]; std::vector<unsigned char> bits; };
+static std::vector<Kept> Page; static volatile LONG Owed = 0; static volatile DWORD Thread = 0;
+static std::uintptr_t Vtable = 0, Layer = 0; // of the window the page was typed into: another object at its address is not it
+static const size_t MaxPage = 2000;
+static void Forget() { Page.clear(); InterlockedExchange(&Owed, 0); }
+static bool SameWindow(std::uintptr_t window) { __try { return *(const std::uintptr_t *)window == Vtable && *(const std::uintptr_t *)(window + Sig.layer) == Layer; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+static void Keep(std::uintptr_t window, long x, long y, std::uintptr_t image) {
+  for (size_t i = Page.size(); i-- > 0 && i + 8 > Page.size();) if (Page[i].image == image && Page[i].x == x && Page[i].y == y) return; // the next step of its fade
+  const DWORD *p = (const DWORD *)image; const DWORD bytes = p[1] * p[3];
+  if (Page.size() >= MaxPage || !p[0] || !p[3] || p[3] > 1000 || p[1] > 16000) return;
+  Vtable = *(const std::uintptr_t *)window; Layer = *(const std::uintptr_t *)(window + Sig.layer); Thread = GetCurrentThreadId();
+  Page.push_back({image, x, y, {p[0], p[1], p[2], p[3], p[4], p[5]}, std::vector<unsigned char>((const unsigned char *)p[0], (const unsigned char *)p[0] + bytes)});
+  InterlockedExchange(&Owed, 1);
+}
+static void KeepSafe(std::uintptr_t window, long x, long y, std::uintptr_t image) { __try { Keep(window, x, y, image); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+static void Report(std::uintptr_t window, const long *changed) {
+  const DWORD plane = ((DWORD(__fastcall *)(std::uintptr_t, int))*(const std::uintptr_t *)(Vtable + Sig.plane))(window, 0);
+  const DWORD display = *(const DWORD *)(std::uintptr_t)Sig.display; const std::uintptr_t update = Text + Sig.update;
+  __asm {
+    mov ecx, plane
+    push display
+    mov eax, changed
+    call update
+  }
+}
+static void GiveBack() {
+  if (!Owed || Hide && host_connected) return;
+  long all[4] = {LONG_MAX, LONG_MAX, LONG_MIN, LONG_MIN}; bool any = false;
+  if (SameWindow(Window)) for (Kept &k : Page) {
+    long out[4] = {}; k.picture[0] = (DWORD)k.bits.data();
+    if (((DrawFn)DrawOriginal)(Window, out, k.x, k.y, (std::uintptr_t)k.picture, 1, 0)) continue;
+    any = true; all[0] = min(all[0], out[0]); all[1] = min(all[1], out[1]); all[2] = max(all[2], out[2]); all[3] = max(all[3], out[3]);
+  }
+  Forget(); Hidden = false;
+  if (any) Report(Window, all);
+  Msg::Log("ToMe_DRAWRUN engine=bgi restored=%u", Serial);
+}
+static void __cdecl GiveBackSafe() { __try { GiveBack(); } __except (EXCEPTION_EXECUTE_HANDLER) { Forget(); } }
+// from the thread that reads the control file
+static void Return() { if (Owed && !(Hide && host_connected)) EngineBody::OnThread(Thread, GiveBackSafe); }
 static bool BeforeSafe(std::uintptr_t window, std::uintptr_t image) { __try { return Before(window, image); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
 static void AfterSafe(const long *out, long x, long y) { __try { After(out, x, y); } __except (EXCEPTION_EXECUTE_HANDLER) { Hidden = false; } } // not said: the rest stays the game's
 // only the typewriters type a message; whatever else draws a glyph (a name, an option, the backlog) keeps it
 static bool Typewriter(std::uintptr_t ret) { for (int i = 0; i < Sig.calls; i++) if (ret == Text + Sig.call[i] + 5) return true; return false; }
 static int __stdcall DrawHook(std::uintptr_t window, long *out, long x, long y, std::uintptr_t image, int mode, int fade) {
   const bool hidden = Typewriter((std::uintptr_t)_ReturnAddress()) && BeforeSafe(window, image);
+  if (hidden && mode == 1) KeepSafe(window, x, y, image);
   const int r = ((DrawFn)DrawOriginal)(window, out, x, y, image, mode, hidden && mode == 1 ? 0x100 : fade);
   if (hidden && !r) AfterSafe(out, x, y);
   return r;
 }
 static void OnClear(std::uintptr_t window) {
-  if (!Said || window != Window) return;
+  if (window != Window) return;
+  Forget();
+  if (!Said) return;
   Said = false; Msg::Log("ToMe_DRAWRUN engine=bgi cleared=%u", Serial);
 }
 static int ClearRegister = 0; // the register that holds the window, as pushad stores it
