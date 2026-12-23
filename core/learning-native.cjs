@@ -5,6 +5,7 @@ const {kana,contextual}=require('./furigana.js');
 const {numberTokens}=require('./counter-reading.cjs');
 const {nameTokens}=require('./name-reading.cjs');
 const {contextReadings}=require('./context-reading.cjs');
+const {modernTokens}=require('./old-kana.cjs');
 const {readingsIn,gameTokens,unknownNames}=require('./game-reading.cjs');
 const {InstallProgress}=require('./install-progress.cjs');
 const {conjugation}=require('./morphology.cjs');
@@ -186,7 +187,7 @@ class LocalLearning{
  keepTokens(key,value){this.cache.set(key,value);if(this.cache.size>200)this.cache.delete(this.cache.keys().next().value);}
  async tokenizeLine(text,names,batch,found,keyOf){
   await this.ready();
-  const tokens=await this.raw(text,{batch});
+  const tokens=await modernTokens(text,await this.raw(text,{batch}),line=>this.raw(line,{batch}));
   /* 2026-11-23 (user: the speech button said わたくし and ぶん where furigana showed わたし and ふん): furigana, the speech
      button, lookup and cards all read these tokens, so the contextual readings (私 わたし, 10分 じゅっぷん) are settled here
      once instead of in the reader page only. Numbers first: JMdict would otherwise join the counter with what follows
@@ -414,9 +415,11 @@ class LocalLearning{
   }
   if(!ids.length)for(const key of keys){ids=this.index.get(key)||[];if(ids.length)break;}
   else{const written=keys.find(k=>/^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u.test(k));if(written)homophones=sameKana(written).filter(id=>!ids.includes(id)&&!lemma.includes(id));}
+  /* a particle or an auxiliary (で, でし, に) is never the noun that only sounds alike (出, 弟子, 荷): the entries of its own class lead */
+  const closed=['助詞','助動詞'].includes(token.pos),fits=e=>!closed||(e.pos||[]).some(p=>/particle|auxiliary|copula/.test(p))?0:1;
   const reading=kana(token.reading||''),order=list=>[...list].sort((a,b)=>{
    const left=this.byId.get(a),right=this.byId.get(b),match=e=>e.readings.some(r=>kana(r)===reading)?0:1;
-   return match(left)-match(right)||(left.freq_rank||999999)-(right.freq_rank||999999);
+   return fits(left)-fits(right)||match(left)-match(right)||(left.freq_rank||999999)-(right.freq_rank||999999);
   });
   const reached=new Set(homophones);ids=[...order(ids),...order(lemma),...order(homophones)];
   return ids.slice(0,20).map(id=>{if(reached.has(id))return {...this.entryFor(id,token,language),match:'reading'};return this.entryFor(id,token,language);});
@@ -512,7 +515,7 @@ class LocalLearning{
    const hit=spoken(chars.slice(group.start,end).join(''),group.start,group.parts||[group],group.end-group.start);return hit&&hit.end>args.position?hit:found;}
   if(command==='lookup_exact'){
    const length=[...text].length;if(!Number.isSafeInteger(args.start)||!Number.isSafeInteger(args.end)||args.start<0||args.end<=args.start||args.end>length)throw Error('无效选区');
-   const surface=[...text].slice(args.start,args.end).join(''),inside=groups.filter(t=>t.end>args.start&&t.start<args.end);let analysis=inside.map(make),wholeMatch=!!group||this.index.has(surface),exact=group?make(group):make({surface,base_form:surface,start:args.start,end:args.end,aux:[],parts:[]});
+   const surface=[...text].slice(args.start,args.end).join(''),inside=groups.filter(t=>t.end>args.start&&t.start<args.end);let analysis=inside.map(make),wholeMatch=!!group||this.index.has(surface),word=group?null:tokens.find(t=>t.start===args.start&&t.end===args.end&&['助詞','助動詞','動詞','形容詞'].includes(t.pos)),exact=group?make(group):word?make({...word,aux:[],parts:[word]}):make({surface,base_form:surface,start:args.start,end:args.end,aux:[],parts:[]});
    /* a selection over the game's line break (汗 / ばんで) or a stem + conjugated suffix: the run's surfaces + its last word's dictionary form */
    if(!exact.entries.length){const run=inside.filter(t=>!blankGroup(t));let key='';for(let k=run.length;k>=2&&!key;k--){const c=lemmaOf(run.slice(0,k));if(this.index.has(c))key=c;}const flat=surface.replace(/[\s　]+/gu,'');const k=this.index.has(flat)&&flat!==surface?flat:key&&this.index.has(key)?key:'';if(k){exact=make({surface,base_form:k,normalized:k,start:args.start,end:args.end,parts:run.flatMap(t=>t.parts||[t])});exact.match_note=k===flat?'':'辞书原形：'+k;wholeMatch=true;}}
    if(!exact.entries.length){const expressive=surface.replace(/っ(?=[か-こさ-そた-とは-ほ])/gu,'');if(expressive!==surface&&this.index.has(expressive)){exact=make({surface,base_form:expressive,start:args.start,end:args.end,parts:inside.flatMap(t=>t.parts||[t])});exact.match_note='口语促音强调写法；辞书原形：'+expressive;wholeMatch=true;}}

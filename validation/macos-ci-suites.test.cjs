@@ -48,6 +48,18 @@ test('ordinary pull requests use Apple silicon, release packaging adds Intel for
   assert.equal(none.runners, '[]');
 });
 
+test('a draft pull request starts no macOS machine, and its checks run when it is ready for review', () => {
+  const workflow = fs.readFileSync(path.join(root, '.github/workflows/macos.yml'), 'utf8').replace(/\r\n/g, '\n');
+  const trigger = workflow.match(/\n  pull_request:\n([\s\S]*?)\n  push:/)[1];
+  assert.match(trigger, /types: \[[^\]]*\bsynchronize\b[^\]]*\bready_for_review\b[^\]]*\]/);
+  const jobs = workflow.slice(workflow.indexOf('\njobs:\n')).split(/\n(?=  [a-z][\w-]*:\n)/).slice(1);
+  const [first, ...rest] = jobs;
+  assert.match(first, /^  changes:\n/);
+  assert.match(first, /\n    if: .*!\(github\.event_name == 'pull_request' && github\.event\.pull_request\.draft\)/);
+  assert.ok(rest.length >= 3);
+  for (const job of rest) assert.match(job, /\n    needs: (?:changes|\[[^\]]*\bchanges\b[^\]]*\])\n/, job.split('\n')[0]);
+});
+
 test('every file pattern still names a file in the repository', () => {
   const files = execFileSync('git', ['ls-files'], {cwd:root, encoding:'utf8'}).split('\n').filter(Boolean);
   for (const [suite, globs] of Object.entries(SUITES)) for (const glob of globs) {
