@@ -371,6 +371,20 @@ test('an engine that starts reporting while a line is held: the reader is let ba
   r.hook.charRects(record()); assert.equal(r.aside(), false);
 });
 
+test('while the game draws the line, what the picture scan reads of it is not translated over it; other text on the picture still is', () => {
+  const {GalNative} = require('../core/gal-native.cjs');
+  const r = rig(), shown = [], gal = Object.create(GalNative.prototype);
+  Object.assign(gal, {state: {gameProcessId: 123}, preferences: {artText: true}, hooks: r.hook, onEvent: m => shown.push(m)});
+  r.hook.sayaOcrGroup = () => false; r.hook.ocrLine = () => {};
+  const line = LINES[1]; r.hook.state = {...r.hook.state, hookSource: line}; r.game(line);
+  assert.equal(r.aside(), true);
+  const read = text => { shown.length = 0; gal.pictureText({type: 'artText', source: 'ocr', id: 'a1', visible: true, text, rows: []}); return shown.some(m => m.type === 'artText' && m.visible === true); };
+  assert.equal(read(line), false, 'the whole line'); assert.equal(read(line.slice(0, 15)), false, 'its first row');
+  assert.equal(read(line.replace('遠', '速').replace('雨', '南')), false, 'read with slips');
+  assert.equal(read('第一章　始まりの朝'), true, 'a title card');
+  r.hook.layoutHold(false); assert.equal(read(line), true, 'the rule holds only while the game draws the line');
+});
+
 test('the screen locator taking the line for its own does not end the calibration; a picture that could not be taken is asked for again', () => {
   const r = rig(), failed = {type: 'layoutRows', source: LINES[0], rows: null, reason: 'read failed'};
   r.hook.state = {...r.hook.state, hookSequence: 1}; r.hook.layoutLine(LINES[0]);

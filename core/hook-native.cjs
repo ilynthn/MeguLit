@@ -2157,6 +2157,14 @@ class HookNative{
  layoutHideOn(){const learn=this.layoutLearn;if(!learn||learn.identity!==this.identity)return;learn.hideOn();if(learn.gameDrew===true)this.layoutHold(true);}
  /* hookGameDraws: the line on screen is the game's own; the reader does not draw it over that (the floating box, which covers it, does) */
  layoutHold(on){if((this.state?.hookGameDraws===true)!==on)this.notify({hookGameDraws:on});}
+ /* text read off the picture that is the line the game is drawing, or part of it, however the recognition slipped */
+ gameDrawsText(text){
+  if(this.state?.hookGameDraws!==true)return false;
+  const read=HookNative.flat(text),line=HookNative.flat(this.state.hookSource);if(read.length<2||!line)return false;
+  if(line.includes(read)||read.includes(line))return true;
+  let same=0;for(let i=0;i+1<read.length;i++)if(line.includes(read.slice(i,i+2)))same++;
+  return same*2>=read.length-1;
+ }
  layoutPlaced(placed,client){
   /* the place of a hidden line, as an engine reports one (core/overlay-placement.cjs hookCharRects): one cell per character, client px */
   this.emit({type:'hookCharRects',engine:'layout',line:this.state.hookSequence|0,text:placed.text,rects:placed.cells.map(c=>[c.x,c.y,c.w,c.h]),sw:client[0],sh:client[1],viewport:[0,0,0,0],hidden:true,at:this.now()});
