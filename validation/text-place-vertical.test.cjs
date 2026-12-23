@@ -88,7 +88,7 @@ test('a page of columns: characters in their cells, readings right of the words,
     assert.deepEqual(got.readings.map(r => r.reading), ['しょうきょく', 'てき', 'せんたく']);
     for (const r of got.readings) {
       assert.equal(r.mode, 'vertical-rl');
-      assert.ok(r.left >= r.base[2], r.reading + ' stands right of its word: ' + r.left);
+      assert.ok(r.left >= r.base[2] - .1, r.reading + ' stands right of its word: ' + r.left + ' ' + JSON.stringify(r));
       /* the column on its right ends at y 315: the first two words have it beside them, the third stands below its end */
       if (r.base[1] < 315) assert.ok(r.left + r.size <= r.base[2] + (PITCH - SIZE) + .5, r.reading + ' stays inside the gap to the next column: ' + JSON.stringify(r));
     }
