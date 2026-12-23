@@ -52,6 +52,13 @@ static class CoverTextReplay {
   }
   return b;
  }
+ // the game's save page over its box: slots across the screen with text of their own, one row where the line was but another row
+ static Bitmap SavePage(int top){
+  var b=new Bitmap(W,H,PixelFormat.Format32bppArgb);
+  using(var g=Graphics.FromImage(b)){g.Clear(Color.FromArgb(30,40,70));
+   for(int i=0;top+i*44<H-20;i++)for(int c=0;c<8;c++)Glyph(g,210+c*21,top+i*44,700+i*10+c,255);}
+  return b;
+ }
  // the stand-in detector: rows of light pixels on the picture (its pixels), as the model or OCR would give a line's box
  static List<Rectangle> Light(Bitmap image){
   var rows=new List<Rectangle>();int top=-1,left=int.MaxValue,right=-1;
@@ -105,6 +112,9 @@ static class CoverTextReplay {
    Console.WriteLine("cg "+Run(light,L(text),S(text),S(cg),S(cg),S(cg),S(cg),L(other),S(other)));
    // the game's menu over the page (its items are text, elsewhere): hidden; closed, the line is back
    Console.WriteLine("menu "+Run(light,L(text),S(menu),S(menu),S(menu),S(text)));
+   // 2026-12-23 a page of text over the whole screen (save, load, backlog): it has text in the box's place, not the line's
+   foreach(int top in new[]{40,52,64,76,88})using(var save=SavePage(top))
+    Console.WriteLine("save-page-"+(char)('a'+(top-40)/12)+" "+Run(light,L(text),S(text),S(save),S(save),S(save),S(text)));
    // the box stays but its text is cleared (the game waits for the next line with an empty box): hidden
    Console.WriteLine("box-emptied "+Run(light,L(text),S(text),S(boxOnly),S(boxOnly),S(boxOnly)));
    // cover mode turned off while hidden: the line is given back

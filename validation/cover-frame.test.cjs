@@ -174,7 +174,7 @@ test('cover mode on a game without its box: the frame lies where the bridge foun
  await settle(page);
  assert.equal(await page.evaluate(()=>window.__sent.filter(m=>m.type==='galCoverPlate').length),sent,'its own box does not start the bridge\'s reads over');
  /* another scene: found again, from a picture of another size (the window was resized) */
- await found({x:96,y:1120,width:1728,height:300},1920,1440);
+ await found({x:96,y:840,width:1728,height:225},1920,1080);
  v=await seen(page);
  assert.deepEqual(v.hit,{left:64,top:560,right:1216,bottom:710},'moved to where it was found again, scaled to the game window');
  await prefs(page,{coverFrameLook:'blend'});
@@ -1041,4 +1041,104 @@ test('Alt+T 悬浮框: the glass and paper settings show for their looks, and �
   await page.evaluate(l=>window.__megulitI18n.set(l),lang);await settle(page);
   assert.equal((await card()).title,title,lang);
  }
+});
+
+/* 2026-12-23 the frame on any game (悬浮框兜底): a game that tells no place for its box */
+const answered=(page,m)=>page.evaluate(m=>window.__megulitChinese.coverPlate({type:'coverPlate',cw:1280,ch:720,reader:'ocr',...m}),m).then(()=>settle(page));
+const textBox=page=>page.evaluate(()=>{const r=[...document.querySelectorAll('.megulit-hook-reader .sentence-text:not(.megulit-old-line) .char-token,.megulit-hook-reader .megulit-cn-output')].map(e=>{const g=document.createRange();g.selectNodeContents(e);return g.getBoundingClientRect();}).filter(r=>r.width&&r.height);
+ return {left:Math.min(...r.map(x=>x.left)),top:Math.min(...r.map(x=>x.top)),right:Math.max(...r.map(x=>x.right)),bottom:Math.max(...r.map(x=>x.bottom))};});
+const holds=(v,text,what)=>assert.ok(text.left>=v.box.left&&text.right<=v.box.left+v.box.width&&text.top>=v.box.top-1&&text.bottom<=v.box.top+v.box.height+1,what+': the text lies in the frame '+JSON.stringify([v.box,text]));
+const onGame=(v,what)=>assert.ok(v.box.left>=0&&v.box.top>=0&&v.box.left+v.box.width<=1280&&v.box.top+v.box.height<=720,what+': the frame lies on the game '+JSON.stringify(v.box));
+
+test('悬浮框 where nothing tells the game\'s box: the text lies in the frame, a move ends at the game\'s edge, and the place given once stays whatever is found later',{skip:!findBrowser()&&'Edge not installed',timeout:180000},async t=>{
+ const page=await reader(t);
+ for(const look of ['panel','paper','blur']){
+  await prefs(page,{coverFrame:true,coverFrameLook:look});await answered(page,{located:null});
+  const v=await seen(page);assert.equal(v.visible,true,look);
+  if(look!=='blur')holds(v,await textBox(page),look);
+ }
+ await prefs(page,{coverFrameLook:'panel'});
+ /* past the game's edge: it ends there, with its text */
+ await prefs(page,{coverFrameX:-40,coverFrameY:40});
+ let v=await seen(page);onGame(v,'moved far out');holds(v,await textBox(page),'moved far out');
+ await prefs(page,{coverFrameX:0,coverFrameY:0});
+ /* dragged in Alt+T to where this game has its box */
+ await openOnMask(page);
+ const start=await seen(page),from={x:start.hit.left+40,y:start.hit.bottom-16};
+ for(const [type,x,y] of [['mouseMoved',from.x,from.y],['mousePressed',from.x,from.y],['mouseMoved',from.x+20,from.y-120],['mouseMoved',from.x+38,from.y-216],['mouseReleased',from.x+38,from.y-216]])
+  await page.c.send('Input.dispatchMouseEvent',{type,x,y,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1});
+ await settle(page);
+ const put=await seen(page),saved=await page.evaluate(()=>{const p=window.__megulitChinese.galPreferences();return {place:p.coverFramePlace,x:p.coverFrameX,y:p.coverFrameY};});
+ assert.equal(put.box.top-start.box.top,-216,'dragged up by 30% '+JSON.stringify([start.box,put.box]));holds(put,await textBox(page),'dragged');
+ await page.evaluate(()=>window.__megulitChinese.toggleGalMenu());
+ await page.waitForFunction(()=>!document.querySelector('.megulit-cn-dialog[open],.megulit-cn-dialog[data-leaving]'));
+ await prefs(page,{coverFramePlace:saved.place,coverFrameX:saved.x,coverFrameY:saved.y});
+ /* the next scenes: something is found, elsewhere, then nothing again */
+ for(const located of [{x:90,y:560,width:700,height:120,page:false,perLine:false,lines:[{x:110,y:580,width:600,height:30}]},{x:300,y:80,width:500,height:200,page:false,perLine:false,lines:[]},null]){
+  await answered(page,{located});v=await seen(page);
+  assert.deepEqual([v.box.left,v.box.top,v.box.width],[put.box.left,put.box.top,put.box.width],'the frame stays where the user put it, found '+JSON.stringify(located));
+  holds(v,await textBox(page),'after another answer');
+ }
+ /* a game remembers it: the same settings on a page that has just started, before the bridge has answered */
+ await profile(page,{});v=await seen(page);
+ assert.deepEqual([v.visible,v.box.left,v.box.top,v.box.width],[true,put.box.left,put.box.top,put.box.width],'the work\'s own place from the start');
+ /* offsets from before 2026-12-23 (no place saved): counted from the scene's box as they were */
+ await prefs(page,{coverFramePlace:'',coverFrameX:0,coverFrameY:-10});
+ await answered(page,{located:{x:200,y:520,width:880,height:150,page:false,perLine:false,lines:[]}});v=await seen(page);
+ assert.equal(v.box.top,520-72,'an older offset still counts from the box found '+JSON.stringify(v.box));
+});
+
+test('悬浮框 on a found box wider than the panel: the game\'s rows never show past its sides',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t);await prefs(page,{coverFrame:true,coverFrameLook:'panel'});
+ await answered(page,{located:{x:60,y:520,width:1160,height:160,page:false,perLine:false,lines:[{x:80,y:540,width:1120,height:32},{x:80,y:584,width:900,height:32}]}});
+ const v=await seen(page);
+ assert.ok(v.box.left<=80&&v.box.left+v.box.width>=1200,'both ends of the game\'s row are covered '+JSON.stringify(v.box));
+ holds(v,await textBox(page),'found');
+});
+
+test('悬浮框: the game switched to a screen of another shape, the frame is on the game\'s picture before the next line, 原位换字\'s patch with it',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t);await prefs(page,{coverFrame:true,coverFrameLook:'panel'});
+ const layout=c=>page.evaluate(c=>window.__megulitChinese.galLayout({readerX:c.x+c.w*.04,readerY:c.y+c.h*.7,readerWidth:c.w*.92,readerHeight:c.h*.27,clientX:c.x,clientY:c.y,clientWidth:c.w,clientHeight:c.h}),c).then(()=>settle(page));
+ /* a 4:3 window, its box found, then full screen with bars at the sides: 640 x 480 at 1.5 in 1280 x 720 is 960 wide from 160 */
+ await layout({x:0,y:0,w:640,h:480});
+ const located={x:60,y:340,width:520,height:120,page:false,perLine:false,lines:[{x:80,y:356,width:400,height:24}]};
+ await page.evaluate(l=>window.__megulitChinese.coverPlate({type:'coverPlate',cw:640,ch:480,located:l}),located);await settle(page);
+ await layout({x:0,y:0,w:1280,h:720});
+ let v=await seen(page);
+ assert.ok(Math.abs(v.box.top-510)<=2&&v.box.left>=160&&v.box.left<=280&&v.box.left+v.box.width>=1000&&v.box.left+v.box.width<=1120,'on the picture, not across its bars '+JSON.stringify(v.box));
+ /* scaled by Magpie: the bridge reads the game's own window (1280 x 720), shown here at half */
+ await prefs(page,{coverFrameLook:'blend'});await layout({x:0,y:0,w:640,h:360});
+ await page.evaluate(jp=>{const c=document.createElement('canvas');c.width=700;c.height=90;window.__megulitChinese.coverPlate({type:'coverPlate',cw:1280,ch:720,source:jp,inplace:{x:260,y:556,width:700,height:90,png:c.toDataURL('image/png').split(',')[1],rows:[{x:270,y:566,width:660,height:32}],size:30,pitch:32,color:[240,240,240],refine:'none',stage:1}});},JP);await settle(page);
+ v=await seen(page);
+ assert.deepEqual([v.look,v.box.left,v.box.top,v.box.width,v.box.height],['inplace',130,278,350,45],'the patch lies on the scaled game '+JSON.stringify(v.box));
+});
+
+test('悬浮框 in exclusive full screen: Alt+T says what to do in three languages, and nothing is switched',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t);await prefs(page,{coverFrame:true,coverFrameLook:'panel'});await answered(page,{located:null});await openOnMask(page);
+ const state=()=>page.evaluate(()=>document.querySelector('.megulit-cn-dialog[open] [data-cover-frame-state]').textContent);
+ assert.equal(await state(),'');const before=await page.evaluate(()=>JSON.stringify(window.__megulitChinese.galPreferences()));
+ await page.evaluate(()=>window.__megulitChinese.coverExclusive({type:'coverExclusive',on:true}));
+ for(const [lang,says] of [['zh',/全屏.*Alt\+Enter/],['en',/full screen.*Alt\+Enter/],['ja',/フルスクリーン.*Alt\+Enter/]]){
+  await page.evaluate(l=>{document.documentElement.lang=l;dispatchEvent(new CustomEvent('megulit-language-change'));},lang);assert.match(await state(),says);}
+ assert.equal(await page.evaluate(()=>JSON.stringify(window.__megulitChinese.galPreferences())),before,'the user\'s way of showing the text stays');
+ await page.evaluate(()=>window.__megulitChinese.coverExclusive({type:'coverExclusive',on:false}));assert.equal(await state(),'');
+});
+
+test('悬浮框 keys: the place is kept with the work, and anything that is not one reads as none',()=>{
+ for(const dir of ['core','web/reader/modules']){const style=require(path.join(ROOT,dir,'game-style.js')),profile=require(path.join(ROOT,dir,'game-profile.js'));
+  assert.equal(style.clean({}).coverFramePlace,'');assert.equal(style.clean({coverFramePlace:'115,504,1050,194,1280,720'}).coverFramePlace,'115,504,1050,194,1280,720');
+  for(const bad of ['1,2,3','0,0,0,0,0,0','a,b,c,d,e,f',5,null])assert.equal(style.clean({coverFramePlace:bad}).coverFramePlace,'');
+  assert.deepEqual(profile.pick({coverFramePlace:'115,504,1050,194,1280,720'},'embed'),{coverFramePlace:'115,504,1050,194,1280,720'});}
+});
+
+test('悬浮框 in exclusive full screen: the main window is told only while the frame is on, and says it once when the player is back',async()=>{
+ const {Reader}=require('../services/reader.cjs'),sent=[];
+ const say=coverFrame=>Reader.prototype.event.call(Object.assign(Object.create(Reader.prototype),{root:path.join(__dirname,'no-such-root'),gal:{preferences:{coverFrame},state:{},hooks:{}},immersion:null,emit:(e,d)=>sent.push([coverFrame,e]),logVisibility(){},runtime:{config:()=>({}),emit(){}}}),{type:'coverExclusive',on:true});
+ try{say(true);}catch{}try{say(false);}catch{}
+ assert.deepEqual(sent.filter(([,e])=>e==='cover-exclusive'),[[true,'cover-exclusive']]);
+ const src=fs.readFileSync(path.join(ROOT,'web/cover-exclusive-notice.js'),'utf8').replace(/export /g,''),heard=[],waits=[],said=[];let focus=false;
+ const doc={hasFocus:()=>focus},win={__TAURI_INTERNALS__:{transformCallback:f=>(heard.push(f),1)}};
+ new Function('window','document','addEventListener','opts',src+';listenCoverExclusive(opts);')(win,doc,(_,f)=>waits.push(f),{invoke:async()=>{},toast:m=>said.push(m),locale:()=>'en'});
+ heard[0]({});assert.deepEqual(said,[],'not while the game is in front');waits[0]();heard[0]({});waits.forEach(f=>f());
+ assert.equal(said.length,1);assert.match(said[0],/Alt\+Enter/);
 });

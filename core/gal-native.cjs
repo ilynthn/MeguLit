@@ -108,7 +108,7 @@ class GalNative {
       if (message.type === 'readerInput' && message.complete) this.hooks.movieInput?.();
       if (message.type === 'modeRequest' || message.type === 'backlogHotkey' || message.type === 'followHotkey' || message.type === 'typingEnded' || message.type === 'typingExclusive' || message.type === 'regionApplied' || message.type === 'regionShown' || message.type === 'readerInput') { this.onEvent(message); return; }
       if(message.type==='waitMarkerFrame'){this.onEvent(message);return;}
-      if(message.type==='glassFrame'||message.type==='coverPlate'){this.onEvent(message);return;}
+      if(message.type==='glassFrame'||message.type==='coverPlate'||message.type==='coverExclusive'){this.onEvent(message);return;}
       if (message.type === 'maskFrame') { this.lastFrameId = message.id; this.onEvent(message); return; }
       // E306 OCR page locator (PageLocator.cs): sentence boxes go through the same page path as the native engines.
       if(message.type==='hookEngineLine'){this.hooks.pageLine?.(message);return;}

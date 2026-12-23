@@ -356,7 +356,7 @@ static int WorkBottom(Rect area){return WorkArea(area).Bottom;}
     static System.Drawing.Rectangle WorkArea(Rect area){try{return System.Windows.Forms.Screen.FromRectangle(new System.Drawing.Rectangle(area.Left,area.Top,Math.Max(1,area.Right-area.Left),Math.Max(1,area.Bottom-area.Top))).WorkingArea;}catch{return System.Drawing.Rectangle.FromLTRB(area.Left,area.Top,area.Right,area.Bottom);}}
 static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){return scan.IsEmpty?reader:new Rect(Math.Min(reader.Left,game.Left+scan.Left),Math.Min(reader.Top,game.Top+scan.Top),Math.Max(reader.Right,game.Left+scan.Right),Math.Max(reader.Bottom,game.Top+scan.Bottom));}
     static string ExecutableHash(uint pid){try{using(var sha=System.Security.Cryptography.SHA256.Create())using(var input=File.OpenRead(Process.GetProcessById((int)pid).MainModule.FileName))return BitConverter.ToString(sha.ComputeHash(input)).Replace("-","").ToLowerInvariant();}catch{return "";}}
-    static void Bind(IntPtr target,bool activate=false){lock(Scene)Scene.Reset();CoverText.Reset();GameUi.Clear();if(target==IntPtr.Zero||target==Overlay||!IsWindow(target))throw new Exception("请选择有效的游戏窗口");FindOverlay();if(Overlay==IntPtr.Zero){if(OverlayLater&&!OverlayAsked){OverlayAsked=true;Emit(new{type="overlayWanted"});}throw new Exception("MeguLit 窗口尚未准备好，请稍后再绑定");}if(TranslationMode)Capture();uint pid;GetWindowThreadProcessId(target,out pid);TrackGame(pid);Target=target;HasLastRect=false;ResetPageLocator(true);WindowGoneAt=DateTime.MinValue;WantedProcess=ProcessName(pid);string executableHash=ExecutableHash(pid);lock(Dialog)Dialog.Reset();DialogVisible=true;if(activate){CoverEnabled=true;RevealGame(Target);
+    static void Bind(IntPtr target,bool activate=false){lock(Scene)Scene.Reset();CoverText.Reset();GameUi.Clear();if(target==IntPtr.Zero||target==Overlay||!IsWindow(target))throw new Exception("请选择有效的游戏窗口");FindOverlay();if(Overlay==IntPtr.Zero){if(OverlayLater&&!OverlayAsked){OverlayAsked=true;Emit(new{type="overlayWanted"});}throw new Exception("MeguLit 窗口尚未准备好，请稍后再绑定");}if(TranslationMode)Capture();uint pid;GetWindowThreadProcessId(target,out pid);TrackGame(pid);Target=target;HasLastRect=false;ExclusiveReset();ResetPageLocator(true);WindowGoneAt=DateTime.MinValue;WantedProcess=ProcessName(pid);string executableHash=ExecutableHash(pid);lock(Dialog)Dialog.Reset();DialogVisible=true;if(activate){CoverEnabled=true;RevealGame(Target);
             // Binding from the menu keeps the menu open (and the keyboard on it); the game only comes forward without one.
             if(!MenuOpen)SetForegroundWindow(GetAncestor(Target,2));LastZCheck=DateTime.MinValue;}if(AudioWanted)Audio.Start(pid);var gameCaption=new StringBuilder(512);GetWindowText(target,gameCaption,gameCaption.Capacity);Emit(new{type="bound",regionAck=true,activateGame=activate,coverEnabled=CoverEnabled,bound=TranslationMode,gameProcessId=pid,gameStarted=TrackedGameStarted.ToString(),gameHwnd=target.ToInt64().ToString(),gameStyleKey=executableHash,gameTitle=gameCaption.ToString(),hookExact474=executableHash=="e77a11486b6d94a42f9d7d39fd768b4e763f163b977d3eaed94cf9e13217f995",interfaceMode=TranslationMode?"translation":"normal",processName=WantedProcess,gameExecutable=ProcessImage(pid),windowRequest=WindowRequest,message="游戏窗口已记住；在游戏里按 Alt+M 可重新绑定当前窗口"});}
     // The game's own sound for Anki (GameAudio.cs): recorded only while MeguLit asks for it and a game is bound.
@@ -540,6 +540,24 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
        activation. Only a live text caret over a windowed game can request the keyboard (ReaderTyping below). */
     public static bool CoversMonitor(int l,int t,int r,int b,int ml,int mt,int mr,int mb){return r-l>=mr-ml&&b-t>=mb-mt&&l<=ml&&t<=mt&&r>=mr&&b>=mb;}
     public static bool OverlayMayActivate(bool fullscreenGame,bool bound,bool menu){return !(bound&&fullscreenGame)&&menu;}
+    /* the reader's frame is on the game as it is shown; under Magpie that is not the size of the game's own window, which is what the
+       cover reads (GameTextMask) and the text check look at */
+    static double CoverScaleX=1,CoverScaleY=1;
+    internal static System.Drawing.Rectangle CoverBoxOnClient(double x,double y,double width,double height,double sx,double sy){return System.Drawing.Rectangle.FromLTRB((int)Math.Round(x*sx),(int)Math.Round(y*sy),(int)Math.Round((x+width)*sx),(int)Math.Round((y+height)*sy));}
+    /* 2026-12-23: a game in Direct3D exclusive full screen draws over every window, MeguLit's included, and nothing said so. Windows
+       knows (SHQueryUserNotificationState: 3); asked once a second while the game is in front and covers its screen, told on two
+       answers alike. Left as it is while the game is behind another program. Only a notice (cover-frame.js, the main window): the
+       way the text is shown and the game's mode stay the user's. */
+    [DllImport("shell32.dll",EntryPoint="SHQueryUserNotificationState")]static extern int NotificationState(out int state);
+    static DateTime NextExclusive;static bool Exclusive;static int ExclusiveSeen;
+    static void ExclusiveReset(){ExclusiveSeen=0;if(!Exclusive)return;Exclusive=false;Emit(new{type="coverExclusive",on=false});}
+    static void ExclusiveTick(bool inFront){
+        if(!inFront||DateTime.UtcNow<NextExclusive)return;NextExclusive=DateTime.UtcNow.AddSeconds(1);
+        int state;bool now=FullscreenTarget()&&NotificationState(out state)==0&&state==3;
+        if(!ExclusiveChange(now,Exclusive,ref ExclusiveSeen))return;
+        Exclusive=now;Emit(new{type="coverExclusive",on=now});
+    }
+    internal static bool ExclusiveChange(bool now,bool told,ref int seen){if(now==told){seen=0;return false;}if(++seen<2)return false;seen=0;return true;}
     static bool FullscreenTarget(){try{if(Target==IntPtr.Zero||!IsWindow(Target))return false;IntPtr root=GetAncestor(Target,2);Rect w;if(root==IntPtr.Zero||!GetWindowRect(root,out w))return false;var m=System.Windows.Forms.Screen.FromHandle(root).Bounds;return CoversMonitor(w.Left,w.Top,w.Right,w.Bottom,m.Left,m.Top,m.Right,m.Bottom);}catch{return false;}}
     public static bool ReadingVisible(bool context,bool gameMinimized,bool overlayMinimized,bool cover,bool dialogue,bool menu){return context&&!gameMinimized&&!overlayMinimized&&(menu||(cover&&dialogue));}
     /* the reader is not visible for one reason only: no line is on show (the host's dialogVisibility); everything else would show it */
@@ -780,7 +798,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
                 try{Emit(new{type="mediaClip",id=id,voiced=voiced,wav=wav,jpeg=jpeg,recording=Audio.Active,audioError=Audio.Error});}catch{}});}
         else if(type=="markerSource"){if(WaitMarker!=null)WaitMarker.SetSource(Str(d,"text"));}
         else if(type=="markerHookDrawn"){if(WaitMarker!=null)WaitMarker.HookDrawn();}
-        else if(type=="coverPlate"){if(TextMask!=null)TextMask.Cover(Bool(d,"on"),(int)Num(d,"x",0),(int)Num(d,"y",0),(int)Num(d,"width",0),(int)Num(d,"height",0),Bool(d,"plate"),Bool(d,"locate"),Bool(d,"inplace"));
+        else if(type=="coverPlate"){if(TextMask!=null){var box=CoverBoxOnClient(Num(d,"x",0),Num(d,"y",0),Num(d,"width",0),Num(d,"height",0),CoverScaleX,CoverScaleY);TextMask.Cover(Bool(d,"on"),box.X,box.Y,box.Width,box.Height,Bool(d,"plate"),Bool(d,"locate"),Bool(d,"inplace"));}
             /* cover mode on: the game's text under the frame followed from the line up now (CoverTextWatch); off: a frame away
                because the text was gone gives the line back */
             CoverText.Quick=Bool(d,"on")&&Bool(d,"inplace");
@@ -1242,6 +1260,8 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         Rect client;if(!GetClientRect(Target,out client))return;Point origin=new Point();if(!ClientToScreen(Target,ref origin))return;
         Rect area=new Rect(origin.X,origin.Y,origin.X+client.Right,origin.Y+client.Bottom);Rect scaledArea;bool magpie=MagpieArea(GetAncestor(Target,2),area,out scaledArea);if(magpie)area=scaledArea;else{MagpieWindow=IntPtr.Zero;NativeMaskLayer.Scale(false,0,0,0,0,1,1,IntPtr.Zero);}
         Rect reader=Place(area,X,Y,W,H),box=reader;int layoutX=area.Left,layoutY=area.Top,layoutW=area.Right-area.Left,layoutH=area.Bottom-area.Top;
+        if(layoutW>0&&layoutH>0){CoverScaleX=client.Right/(double)layoutW;CoverScaleY=client.Bottom/(double)layoutH;}
+        ExclusiveTick(contextActive&&fg==gameRoot);
         
         
         /* The window always covers the whole game client area. Opening the menu or a word card used to resize and move

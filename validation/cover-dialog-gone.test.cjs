@@ -100,6 +100,8 @@ test('the bridge: the line\'s text under the frame followed on the game\'s pictu
   assert.equal(out['hide-window'],'- - - hide - show -','the text window hidden: two misses and no text there, hidden; back with the text');
   assert.equal(out.cg,'- - - hide - - - -','into a CG without a dialogue box: hidden; the next line starts over');
   assert.equal(out.menu,'- - hide - show','the game\'s menu over the page (its items elsewhere): hidden, back when it closes');
+  /* 2026-12-23: with a line in a wide box any page of text has a row in its place, and the frame stayed over the save page */
+  for(const at of 'abcde')assert.equal(out['save-page-'+at],'- - - hide - show','the game\'s save page over the box ('+at+'): the frame goes, and is back when the page closes');
   assert.equal(out['box-emptied'],'- - - hide -','the box left without its text: hidden');
   assert.equal(out.off,'- - hide show','cover mode off while away: the line comes back');
   assert.equal(out['next-line'],'- - hide - - -','a new line while away: the watch starts over');
