@@ -176,6 +176,9 @@
     beside the current one and never replaces it */
  const pixelSeen=(sample)=>{if(retired(sample))return;if(matchesSample(sample,colorSource)||!pixelFor(colorSource))pixelPaint=sample;else pixelEarly=sample;const own=pixelFor(colorSource);claimPlacement(own);if(own&&!(colorDraw?.claimed&&(colorDraw.color||colorDraw.style)))paintLine(own.color,colorSource,own.style);};
  b.lineColorDrawn=(text,color,draw)=>{if(!/^#[0-9a-f]{6}$/i.test(String(color)))return;pixelSeen({text:String(text||''),token:draw?sourceToken(text):null,draw,color,style:null});};
+ /* page.lineAhead: the page draws its sentence before the text arrives as a source: with no sentence of the reader's own up, the row
+    on the page already has the colour the sentence will have (the user's own colour still wins, paintLine) */
+ b.lineColorAhead=(text,color)=>{if(!colorSource&&text&&/^#[0-9a-f]{6}$/i.test(String(color)))paintLine(color,String(text),null);};
  b.lineStyleSample=m=>{const style=m.style&&typeof m.style==='object'&&/^#[0-9a-f]{6}$/i.test(m.style.fill||'')?m.style:null,byText=typeof m.text==='string'&&!!m.text.trim();if(!style||!Number.isSafeInteger(m.sourceToken)&&!byText)return;
   pixelSeen(Number.isSafeInteger(m.sourceToken)?{text:'',token:m.sourceToken,color:style.fill,style}:{text:m.text,token:null,color:style.fill,style});}; /* by text: the draw colour of a blank-glyph / GPU-hidden line (core/hook-native.cjs glyphColor) */
  /* The game's own read flag for a line (ToMe_CHARS read=, KAG getCurrentRead): which of the game's two looks the sentence has, also
