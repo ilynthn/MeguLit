@@ -8,49 +8,45 @@ Keep MeguLit open while you play a Japanese visual novel. It reads the line on s
 
 Ask the AI about a sentence that doesn't make sense, replay a voiced line, and turn the words you looked up into Anki cards with a screenshot and the original voice clip. If you're starting from zero, there are kana and grammar lessons too.
 
-It is also a manager for your galgames, otome games, manga and novels: games on the PC and in Steam go into the library on their own, and the novels and manga you have go on the bookshelf. A daily news page covers visual novels and light novels.
+It is also a manager for your galgames, otome games, manga and novels: games on the PC and in Steam go into the library on their own, and the novels and manga you import sit in the same library. A daily news page covers visual novels and light novels.
 
 ## Features
 
-**Home**: greeting, level, learning calendar and total reading; the card of the work you picked with lines from it; the **The Seed** and **QQ group** capsules
+**Home**: switch between games, novels and manga, search, one featured title at a time, rows by genre, and suggestions based on what you have played
 
 <img src="images/readme/home.webp" width="100%" alt="Home">
 
-**Game library**: scans folders and Steam and finds the Japanese original EXE. Series are grouped into collections; filter by brand, genre, theme, length, year, play status, adaptation, engine and whether Chinese is available, with counts, offline too
+**Library**: games, otome, novels and manga in one place; switch type at the top left. It scans folders and Steam and finds the Japanese original EXE. Series are grouped into collections; filter by status, length, genre and theme, release date, brand, engine, adaptation and whether Chinese is available, and save a filter as a collection
 
 <table>
 <tr>
-<td width="50%"><img src="images/readme/library.webp" alt="Game library"></td>
+<td width="50%"><img src="images/readme/library.webp" alt="Library: recent titles, then everything"></td>
 <td width="50%"><img src="images/readme/library-filters.webp" alt="Library filters"></td>
 </tr>
 </table>
 
 **Launching a game** — Select an installed title in the library and click **Launch**. If you have multiple versions, you can choose the Japanese executable on the title’s details page.
 
-**Game detail**: synopsis, ratings and short reviews from several sites, reading history, words, saved lines and the game profile; launch, switch to Japanese and draw-in-place settings
+**Title page**: synopsis and ratings, an activity log with the words and lines saved each day, your review and notes, reading history, progress and the game profile; launch and switch to Japanese from here
 
 <img src="images/readme/game-detail.webp" width="100%" alt="Game detail">
 
-**Bookshelf**: novels and manga together. One search covers your novels and manga, grouped by volume. EPUB, PDF, TXT and ZIP / CBZ / CBR / RAR / 7Z manga open directly, archives without unpacking
+**Novels and manga**: choose Novels or Manga at the top left of the library. What you are reading lies open at the top; click it to continue. EPUB, PDF, TXT and ZIP / CBZ / CBR / RAR / 7Z manga open directly, archives without unpacking
+
+<img src="images/readme/bookshelf.webp" width="100%" alt="Novels in the library">
+
+**Novel and manga readers**: click a word to look it up, drag to translate. Web novels are paired with a Chinese line under each Japanese paragraph (your own TXT / EPUB / DOCX, or your translation API). Book, scroll and document modes, 10 reading themes. Text inside manga pages can be clicked too, once the recognition component is installed
 
 <table>
 <tr>
-<td width="50%"><img src="images/readme/bookshelf.webp" alt="Bookshelf"></td>
-<td width="50%"><img src="images/readme/book-search.webp" alt="Unified search"></td>
+<td><img src="images/readme/novel-reader.webp" alt="Novel reader: a two-page spread with furigana and the lookup card"></td>
+</tr>
+<tr>
+<td><img src="images/readme/comic.webp" alt="Manga reader: clicking a word in a caption"></td>
 </tr>
 </table>
 
-**Discover, book detail and the novel reader**: catalog details by title, author or ISBN; book details show a holographic cover and CN/JP/EN community ratings. Web novels are paired with a Chinese line under each Japanese paragraph (your own TXT / EPUB / DOCX, or your translation API). Book, scroll and document modes, vertical or horizontal text, 10 reading themes
-
-<table>
-<tr>
-<td width="50%"><img src="images/readme/discover.webp" alt="Discover"></td>
-<td width="50%"><img src="images/readme/book-detail.webp" alt="Book detail"></td>
-</tr>
-<tr>
-<td colspan="2"><img src="images/readme/novel-reader.webp" alt="Novel reader in book mode, with furigana"></td>
-</tr>
-</table>
+<sub>Manga: Give My Regards to Black Jack SHUHO SATO</sub>
 
 **Reading layer and Alt+T**: furigana (the game's own ruby first), click-to-look-up (colloquial and dialect forms too), translated choices, per-speaker colours, drawn in place or floating over the game. <kbd>Alt</kbd> + <kbd>T</kbd> opens the in-game panel; its Appearance page shows live thumbnails of each panel
 
@@ -68,7 +64,7 @@ It is also a manager for your galgames, otome games, manga and novels: games on 
 
 <table>
 <tr>
-<td colspan="2"><img src="images/readme/learning-review.webp" alt="Review"></td>
+<td colspan="2"><img src="images/readme/learning-words.webp" alt="Words: saved words, with the reading, meaning and source line"></td>
 </tr>
 <tr>
 <td width="50%"><img src="images/readme/learning-kana.webp" alt="Kana"></td>
@@ -76,23 +72,13 @@ It is also a manager for your galgames, otome games, manga and novels: games on 
 </tr>
 </table>
 
-**Profile and level**: a profile card with your banner, avatar, level, stats and favourite games, edited in place; others' public cards can be viewed. One level track across Home, Learning, Grammar and the profile; Learning → Growth shows where today's experience came from and each activity's daily cap
+**Profile and level**: a profile card with your banner, avatar, level, stats and favourite games, edited in place; others' public cards can be viewed. One level track across Home, Learning, Grammar and the profile; Growth on your profile shows where today's experience came from and each activity's daily cap
 
-<table>
-<tr>
-<td width="50%"><img src="images/readme/profile.webp" alt="Profile card"></td>
-<td width="50%"><img src="images/readme/level.webp" alt="Learning → Growth: level and where experience comes from"></td>
-</tr>
-</table>
+<img src="images/readme/level.webp" width="100%" alt="Growth on the profile page: level, learning calendar and level history">
 
 **Daily and community**: Galgame, anime/manga and light-novel news with 20 hot words a day; reading and work charts, weekly hot words, discussion and adaptation requests
 
-<table>
-<tr>
-<td width="50%"><img src="images/readme/daily.webp" alt="Daily"></td>
-<td width="50%"><img src="images/readme/community.webp" alt="Community: light novel ranking (Bangumi)"></td>
-</tr>
-</table>
+<img src="images/readme/community.webp" width="100%" alt="Community: weekly hot words">
 
 **Tutorial center, Tools and Settings**: the tutorial center (grouped topics with a demo, steps and a "Show me" tour on the real page) and a "?" on every page; Tools grouped by purpose, each card saying what it changes and whether it can be undone; Settings in six groups with pinyin search and live previews, in dark and light themes
 
@@ -121,7 +107,7 @@ The game's story text must be the original Japanese. Needs Windows 11 / 10 x64 a
 
 **The Seed** is one small data diff per game and release (no code, no paths or personal data). MeguLit recognises the game and uses the tuned settings; calibrations are shared and hot-updated. More than a hundred games are in [`The Seed/`](../The%20Seed); see [the Chinese section](guide-zh.md#zh-seed) for the full story.
 
-QQ group: **1131267542** ([join on the web](https://qm.qq.com/q/C95LXYb5Sg)), also reachable from the capsule on Home.
+QQ group: **1131267542** ([join on the web](https://qm.qq.com/q/C95LXYb5Sg)), also reachable from the title bar.
 
 ## FAQ
 
