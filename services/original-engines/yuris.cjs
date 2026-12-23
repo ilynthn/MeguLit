@@ -477,7 +477,11 @@ const yuris={
   if(!cg||!cfg||cfg.length<24||cfg.toString('latin1',0,4)!=='YSCF')return null;
   const canvas=[cfg.readUInt32LE(16),cfg.readUInt32LE(20)];
   if(canvas[0]<320||canvas[0]>8192||canvas[1]<240||canvas[1]>8192)return null;
-  return {cg:cg.op,cgX:cg.args[0],cgY:cg.args[1],canvas};
+  /* The backlog page of the script library most games are written with (ERIS): its mode's two labels, when the game's own label table
+     (ysbin\ysl.ybn) has them. The hook then knows when that page is up and leaves its rows alone, the newest one is the current line. */
+  let names=[];try{names=require('../story-discovery.cjs').yurisLabels(read('ysl.ybn')).map(l=>l.label);}catch{}
+  const log=names.includes('ES.LOG.INIT')&&names.includes('ES.LOG.END')?{logOpen:'ES.LOG.INIT',logClose:'ES.LOG.END'}:{};
+  return {cg:cg.op,cgX:cg.args[0],cgY:cg.args[1],canvas,...log};
  },
  _internal:{maiCodec,ypfList,ypfRead,ypfScenes,ystb,words,loaderCodec,codecFor,unpackUpx,amanoPack,moleBox,yscmArguments},
 };

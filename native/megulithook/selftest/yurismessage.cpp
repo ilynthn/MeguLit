@@ -595,6 +595,16 @@ int main() {
     Check(Logs.size() == 1 && Logs[0] == "ToMe_ENGINE_LOG engine=yuris ev=close" && YurisMessage::LogOpen == 0, "backlog: the page going away is said");
     YurisMessage::HideRuns.Reset();
     Check(YurisMessage::Glyph((const unsigned char *)current.c_str()) != nullptr, "backlog: after the page the hide is back");
+    // a page left without its .END: the uncalibrated layer takes the next message's end for it, a calibrated game keeps its own labels
+    {
+      auto left = [&](LONG roles) {
+        YurisMessage::Roles = roles; YurisMessage::LogOpen = 1; Logs.clear(); YurisMessage::Text(nullptr, nullptr, &read, nullptr);
+        return YurisMessage::LogOpen;
+      };
+      const bool kept = left(YurisMessage::Body) == 1, over = left(YurisMessage::Body | YurisMessage::Place) == 0;
+      Check(kept && over && !Logs.empty() && Logs[0] == "ToMe_ENGINE_LOG engine=yuris ev=close", "backlog: a page left without its label is over at the next message");
+      YurisMessage::Roles = YurisMessage::Body; YurisMessage::LogOpen = 0; Logs.clear();
+    }
     /* the equivalence with base: no logOpen / logClose in the table, every GOSUB (the page's labels, a choice, other routines)
        is read exactly as before (the choice the same text, no line said, nothing switched) */
     {

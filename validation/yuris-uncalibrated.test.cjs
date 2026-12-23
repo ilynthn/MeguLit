@@ -285,6 +285,15 @@ test('the table and the canvas are read from the game, and a game whose data doe
  const full=game('full');
  fs.writeFileSync(path.join(full,'ysbin.ypf'),ypf([['ysbin\\ysc.ybn',yscm([['IF',[]],['CG',['ID','FILE','TYPE','X','Y']]])],['ysbin\\yscfg.ybn',yscf(1024,768)],['ysbin\\yst00100.ybn',Buffer.alloc(64)]]));
  assert.deepEqual(yuris.drawTable(full),{cg:1,cgX:3,cgY:4,canvas:[1024,768]});
+ /* the backlog page: the newest row is the current line, which the hook would draw blank there too. The game's own label table says
+    whether it has the script library's page */
+ const ysl=list=>{const head=Buffer.alloc(1036);head.write('YSLB',0,'latin1');head.writeUInt32LE(450,4);head.writeUInt32LE(list.length,8);
+  return Buffer.concat([head,...list.map(n=>Buffer.concat([Buffer.from([n.length]),Buffer.from(n,'latin1'),Buffer.alloc(12)]))]);};
+ const withLabels=(name,list)=>{const d=game(name);fs.writeFileSync(path.join(d,'ysbin.ypf'),ypf([['ysbin\\ysc.ybn',yscm([['CG',['ID','X','Y']]])],['ysbin\\yscfg.ybn',yscf(800,600)],['ysbin\\ysl.ybn',ysl(list)],['ysbin\\yst00100.ybn',Buffer.alloc(64)]]));return yuris.drawTable(d);};
+ assert.deepEqual(withLabels('eris',['ES.LOG.INIT','es.LOG.WRITE','ES.LOG.END']),{cg:0,cgX:1,cgY:2,canvas:[800,600],logOpen:'ES.LOG.INIT',logClose:'ES.LOG.END'});
+ assert.deepEqual(withLabels('own',['ES.LOG.INIT','MAIN']),{cg:0,cgX:1,cgY:2,canvas:[800,600]});
+ const line=ED.tableLine({engine:'yuris',...withLabels('line',['ES.LOG.INIT','ES.LOG.END'])});
+ assert.match(line,/logOpen=ES\.LOG\.INIT logClose=ES\.LOG\.END/);
  const noCg=game('no-cg');
  fs.writeFileSync(path.join(noCg,'ysbin.ypf'),ypf([['ysbin\\ysc.ybn',yscm([['IF',[]],['WORD',[]]])],['ysbin\\yscfg.ybn',yscf(800,600)],['ysbin\\yst00100.ybn',Buffer.alloc(64)]]));
  assert.equal(yuris.drawTable(noCg),null);
