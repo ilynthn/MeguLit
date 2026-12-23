@@ -75,6 +75,43 @@ struct Filter {
  }
  void Boot(char* line,size_t cap){count=next=0;message[0]=0;_snprintf_s(line,cap,_TRUNCATE,"ToMe_ARTEMIS_LAYER ev=boot");}
 };
+// Where the engine itself keeps the id of the layer the next text goes to: a std::string of the object its tag handlers run on. A
+// game that never names its dialogue layer uses the one the engine made at the start, under an id only that string holds. No offset
+// is known in advance: after a [chgmsg id=X] the strings of the object that read X are kept, and each later one must read its X too.
+struct Current {
+ static constexpr unsigned Words=0x8000/(unsigned)Word;
+ unsigned at[16];unsigned count=0;bool found=false,none=false;uintptr_t object=0;char want[24]="",last[24]="",left[24]="";
+ static bool Is(uintptr_t s,const char* id){char text[24];unsigned size;return Str(s,text,sizeof(text),size)&&size==strlen(id)&&!strcmp(text,id);}
+ // before the handler of [chgmsg id=] runs
+ void Change(uintptr_t self,const char* id){Settle();object=self;strcpy_s(want,id);strcpy_s(last,id);left[0]=0;}
+ // before the handler of [/chgmsg] runs: a string that goes on reading the id just left is a copy of something else
+ void Return(){Settle();strcpy_s(left,last);last[0]=0;}
+ // the next time the engine calls a tag or the layout on this thread: the handler is done
+ void Settle(){
+  if(!want[0])return;
+  char id[24];strcpy_s(id,want);want[0]=0;
+  if(none||strlen(id)<2)return; // one character is everywhere
+  if(found){unsigned kept=0;for(unsigned i=0;i<count;i++)if(Is(object+at[i],id))at[kept++]=at[i];count=kept;if(!count)none=true;return;}
+  size_t n=strlen(id);uintptr_t block[64];
+  for(unsigned w=0;w<Words;w+=60){ // blocks overlap by the four words a string takes at most
+   if(!Peek(object+w*Word,block,sizeof(block)))break;
+   for(unsigned i=0;i<60;i++){
+    const uintptr_t* tail=block+i+16/Word;if(tail+1>=block+64)break;
+    if(tail[0]==n&&tail[1]>=n&&tail[1]<0x1000&&count<16&&Is(object+(w+i)*Word,id))at[count++]=(w+i)*(unsigned)Word;
+   }
+  }
+  if(count)found=true;
+ }
+ // the id now, when every string that is left agrees on one the wire can carry
+ bool Read(char* id,size_t cap){
+  Settle();
+  if(left[0]){unsigned kept=0;for(unsigned i=0;i<count;i++)if(!Is(object+at[i],left))at[kept++]=at[i];if(kept)count=kept;left[0]=0;}
+  if(!count||none)return false;
+  char text[24];unsigned size;if(!Str(object+at[0],text,sizeof(text),size)||size>23||!Id(text))return false;
+  for(unsigned i=1;i<count;i++)if(!Is(object+at[i],text))return false;
+  strcpy_s(id,cap,text);return true;
+ }
+};
 // One tag as its handler receives it.
 static bool Layer(Filter& filter,const char* tag,uintptr_t object,char* line,size_t cap){
  char id[24],value[8];
@@ -324,17 +361,27 @@ static uintptr_t Handler(const unsigned char* push,size_t available,uintptr_t lo
  return 0;
 }
 // The 64-bit builds:
-//   lea rdx,[rip+"lyprop"] / lea rcx,[rbp+name] / call std::string(const char*) / nop / lea rax,[rip+handler] / ...
-// Given the address of the first lea, the handler: the first lea rax,[rip+disp32] after the call that points into the module at
-// the start of a function (functions of this compiler start on 16 bytes, after int3).
+//   lea rdx,[rip+"lyprop"] / lea rcx,[rbp+name] / call std::string(const char*) / nop / lea <register>,[rip+handler] / ...
+// Given the address of the first lea, the handler: the first lea <register>,[rip+disp32] after the call that points into the module at
+// the start of a function: one the unwind table names, or (a function without unwind data) on 16 bytes after int3, ret or nop.
+static bool Starts(uintptr_t target){
+ unsigned char before;if(target&15)return false;
+ if(Peek(target-1,&before,1)&&(before==0xCC||before==0xC3||before==0x90))return true;
+#ifdef _WIN64
+ DWORD64 base=0;PRUNTIME_FUNCTION entry=RtlLookupFunctionEntry(target,&base,nullptr);
+ return entry&&base+entry->BeginAddress==target;
+#else
+ return false;
+#endif
+}
 static uintptr_t Handler64(const unsigned char* lea,size_t available,uintptr_t lower,uintptr_t upper){
  if(available<0x28||lea[0]!=0x48||lea[1]!=0x8D||lea[2]!=0x15||lea[7]!=0x48||lea[8]!=0x8D)return 0;
  size_t call=lea[9]==0x8D?14:lea[9]==0x4D?11:0;
  if(!call||lea[call]!=0xE8)return 0;
  for(size_t i=call+5;i+7<=0x28;i++){
-  if(lea[i]!=0x48||lea[i+1]!=0x8D||lea[i+2]!=0x05)continue;
-  int rel;memcpy(&rel,lea+i+3,4);uintptr_t target=(uintptr_t)lea+i+7+(intptr_t)rel;unsigned char before;
-  if(target>lower&&target<upper&&!(target&15)&&Peek(target-1,&before,1)&&(before==0xCC||before==0xC3||before==0x90))return target;
+  if((lea[i]&0xFB)!=0x48||lea[i+1]!=0x8D||(lea[i+2]&0xC7)!=0x05)continue;
+  int rel;memcpy(&rel,lea+i+3,4);uintptr_t target=(uintptr_t)lea+i+7+(intptr_t)rel;
+  if(target>lower&&target<upper&&Starts(target))return target;
  }
  return 0;
 }

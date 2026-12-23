@@ -1,6 +1,6 @@
 @echo off
 rem SPDX-License-Identifier: GPL-3.0-or-later
-rem Artemis: the tags (ArtemisTags.h, 32-bit fixtures) and the dialogue layer hidden through [lyprop] (ArtemisBody.h), 32- and 64-bit.
+rem Artemis: the tags (ArtemisTags.h) and the dialogue layer hidden through [lyprop] (ArtemisBody.h), 32- and 64-bit.
 setlocal
 cd /d "%~dp0" || exit /b 1
 if not defined MEGULIT_VS (
@@ -13,6 +13,8 @@ if errorlevel 1 exit /b 1
 call :run x64 artemisbody /EHa
 if errorlevel 1 exit /b 1
 call :run x86 artemistags /EHsc
+if errorlevel 1 exit /b 1
+call :run x64 artemistags /EHsc
 if errorlevel 1 exit /b 1
 exit /b 0
 

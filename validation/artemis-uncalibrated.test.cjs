@@ -84,7 +84,7 @@ test('a calibration left by the version before: the line is drawn once, at its l
   const p=Profiles.profileFor({engine:'artemis',exe:'D:/g/Unknown.exe',auto:{calibrate:{positionSource:'engine',textBox:{x:90,y:540,w:1000,h:140,client:[1280,720]},hideMethod:mode},page:{effectFrames:null},hide:{textEffectsRead:mode==='read'},placement:{firstLineAnchor:'box'}}});
   assert.match(p.layers,/engine-uncalibrated\+auto/);
   const g=await game(t,p,IET);g.h.enabled=true;
-  assert.deepEqual(g.h.bridgeProfile().embedGlyphPieces,['^Artemis2$'],'one hand hides the line');
+  assert.deepEqual(g.h.bridgeProfile().embedGlyphPieces,['^(?:Artemis2|EmbedArtemis|Artemis64x)$'],'one hand hides the line');
   await g.tell(probe('900.1',180,560,'今日は晴れ。'));
   assert.deepEqual(g.say('今日は晴れ。'),{text:'今日は晴れ。',box:{client:[1280,720],x:180,y:560,w:920,h:160}},mode);
   assert.equal(g.events.filter(e=>e.type==='hook'&&e.hookSource==='今日は晴れ。').length,1);
@@ -97,6 +97,20 @@ test('a game with a seed: no layer is probed, nothing about the place or the siz
  assert.deepEqual(wire(g,seeded),[]);
  await g.tell(probe('900.1',180,560,'今日は晴れ。'));
  assert.equal(g.say('今日は晴れ。').box,null);assert.equal(g.h.state.hookDialogueMetrics??null,null);assert.deepEqual(g.dialog(),[]);
+});
+
+test('the brackets and a line without kana are blanked with the dialogue on every writable build; a seeded game keeps its list',()=>{
+ const pieces=p=>p.source.embedGlyphPieces.map(s=>new RegExp(s)),blanked=(p,name)=>pieces(p).some(r=>r.test(name));
+ for(const name of ['Artemis2','EmbedArtemis','Artemis64x'])assert.ok(blanked(bare,name),name);
+ for(const name of ['Artemis1','Artemis4A','Artemis4W','Artemis'])assert.equal(blanked(bare,name),false,name);
+ assert.deepEqual(seededFor('artemis').source.embedGlyphPieces,['^Artemis2$']);
+});
+
+test('the size on the screen is read off the lines the game draws first, then the text is hidden; a seeded game hides from the first line',async t=>{
+ assert.equal(seededFor('artemis').placement.calibrateThenHide,false);
+ const g=await game(t);assert.equal(g.h.layoutWaits,true,'the game draws the first lines itself');
+ await g.tell(probe('5.1',100,80,'夜が来た。',40));g.say('夜が来た。');
+ assert.ok(!g.h.layoutOther,'a layer that only knows its corner and a nominal size does not stand in for the picture');
 });
 
 test('the dialogue layer is hidden as a layer, so the line on screen can come back at once; a seeded game keeps the blanks',()=>{

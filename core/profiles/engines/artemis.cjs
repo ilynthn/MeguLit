@@ -27,10 +27,15 @@ module.exports={
     another way: the game keeps drawing them), the place and size of the dialogue from the layer that holds the line.
     That layer is then hidden as a layer (draw.artemisLayerHide) and the line on screen comes back with the hide switched off. An
     executable whose tag table is not found and the read-only builds (Artemis1, Artemis4A / 4W) report no layer: nothing is taken
-    over there and the line stays in the default box (docs/engine-artemis-embed.md) */
+    over there and the line stays in the default box (docs/engine-artemis-embed.md).
+    The size a script gives a font is not the size of its characters on the screen (a font of size 40 is drawn 26 pixels high), and
+    how wide the window is no tag says: the first lines are left to the game, and size, rows and place are read off its own picture
+    (placement.calibrateThenHide). The brackets around a line, and a line without kana, are texts of their own on every writable
+    build: all of the dialogue layer goes blank, not only what reads like a sentence. Each layer is a stream there, so a name on a
+    layer of its own is not touched */
  uncalibrated:{
-  source:{labelRecheck:true},
-  placement:{engineBody:true},
+  source:{labelRecheck:true,embedGlyphPieces:['^(?:Artemis2|EmbedArtemis|Artemis64x)$']},
+  placement:{engineBody:true,calibrateThenHide:true},
   draw:{layerRoles:['auto-name','auto-choice','auto-log'],artemisBacklog:true,artemisLayerHide:true,placedRubyFit:true},
  },
 };

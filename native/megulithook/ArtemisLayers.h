@@ -20,6 +20,7 @@ namespace
      nothing here changes what the engine draws. */
   ArtemisTags::Places Places;
   ArtemisTags::Roles LayerRoles;
+  ArtemisTags::Current Current; // the engine's own word for the layer the next text goes to
   SRWLOCK LayerRolesLock = SRWLOCK_INIT;
   volatile LONG PlacesOn = 0;
   char BlankRing[64][256];
@@ -33,6 +34,24 @@ namespace
 #endif
   uintptr_t TagOf(hook_context *context) { return *LayoutArg(context); } // a handler takes its tag where the layout call takes its text
   void SayLine(const char *line) { Msg::Log("%s", line); }
+  /* A game nobody calibrated (ArtemisBody::Asked, once it was): the layer a text goes to has a name also when the scripts never gave
+     it one, every layer is a stream of its own, and a text laid out at size 0 (a name put there for the game's backlog only) is no
+     text on the screen. */
+  bool Whole = false, Mute = false;
+  void Resolve()
+  {
+    if (!Whole)
+      Whole = ArtemisBody::Asked;
+    if (Whole && !Places.message[0])
+      Current.Read(Places.message, sizeof(Places.message));
+  }
+  uintptr_t LayerKey(const char *id) // FNV-1a
+  {
+    unsigned key = 2166136261u;
+    for (; *id; id++)
+      key = (key ^ (unsigned char)*id) * 16777619u;
+    return key;
+  }
   void LayoutText(hook_context *context, HookParam *hp, TextBuffer *buffer, uintptr_t *split, bool byLayer)
   {
     auto text = (const char *)*LayoutArg(context);
@@ -40,6 +59,14 @@ namespace
       return;
     if (byLayer)
       *split = Self(context);
+    if (PlacesOn)
+    {
+      Resolve();
+      if (Whole && Mute)
+        return; // nothing is seen of it: the engine keeps it, the reader is not given it
+      if (Whole && !byLayer && Places.message[0])
+        *split = LayerKey(Places.message);
+    }
     buffer->from(text);
     if (!PlacesOn || !*text)
       return;
@@ -105,6 +132,17 @@ namespace
       Msg::Log("%s", line);
     if (!PlacesOn)
       return;
+    if (!strcmp(tag, "chgmsg"))
+    {
+      char id[24];
+      if (!ArtemisBody::Asked && !Whole)
+        ; // a game with a profile of its own names its layers
+      else if (ArtemisTags::Attr(TagOf(context), "id", id, sizeof(id)) && ArtemisTags::Id(id))
+        Current.Change(Self(context), id);
+      else
+        Current.Settle();
+      Mute = false;
+    }
     if (!strcmp(tag, "lyprop"))
       ArtemisBody::Prop(Self(context), TagOf(context));
     else if (!strcmp(tag, "lydel"))
@@ -229,6 +267,7 @@ namespace
                     TagFilter.Boot(line, sizeof(line));
                     Msg::Log("%s", line);
                     ArtemisBody::Forget();
+                    Mute = false;
                     if (PlacesOn)
                       Places.Boot(SayLine);
                   }, "ArtemisBoot");
@@ -239,9 +278,20 @@ namespace
     if (places)
     {
       places = TagHook(endmsg, [](hook_context *, HookParam *, TextBuffer *, uintptr_t *)
-                       { if (PlacesOn) Places.Return(); }, "ArtemisTagEndChgmsg");
+                       { if (PlacesOn) { Current.Return(); Places.Return(); Mute = false; } }, "ArtemisTagEndChgmsg");
       places &= TagHook(font, [](hook_context *context, HookParam *, TextBuffer *, uintptr_t *)
-                        { if (PlacesOn) Places.Font(TagOf(context)); }, "ArtemisTagFont");
+                        {
+                          if (!PlacesOn)
+                            return;
+                          Resolve();
+                          char size[8];
+                          if (ArtemisTags::Attr(TagOf(context), "size", size, sizeof(size)))
+                            Mute = !strcmp(size, "0");
+                          Places.Font(TagOf(context));
+                        }, "ArtemisTagFont");
+      if (uintptr_t endfont = TagHandler("/font"))
+        TagHook(endfont, [](hook_context *, HookParam *, TextBuffer *, uintptr_t *)
+                { Mute = false; }, "ArtemisTagEndFont");
       places &= TagHook(fontinit, [](hook_context *, HookParam *, TextBuffer *, uintptr_t *)
                         { if (PlacesOn) Places.FontInit(); }, "ArtemisTagFontinit");
       places &= TagHook(tween, [](hook_context *context, HookParam *, TextBuffer *, uintptr_t *)
@@ -252,7 +302,7 @@ namespace
     {
       if (uintptr_t page = TagHandler("rp")) // only a probed text needs it: without it that text grows until its layer is chosen again
         TagHook(page, [](hook_context *, HookParam *, TextBuffer *, uintptr_t *)
-                { if (PlacesOn) { ArtemisBody::Page(Places.message); Places.Page(); } }, "ArtemisTagRp");
+                { if (PlacesOn) { Resolve(); ArtemisBody::Page(Places.message); Places.Page(); } }, "ArtemisTagRp");
       const char alpha[] = "\0alpha";
       uintptr_t name = MemDbg::findBytes(alpha, sizeof(alpha), processStartAddress, processStopAddress);
       ArtemisBody::Init(lyprop, processStopAddress - lyprop, name ? name + 1 : 0);
