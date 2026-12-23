@@ -59,7 +59,7 @@ inline Config FromControl(const unsigned char *raw, size_t bytes) {
 }
 // CG's handler reads the layer's present X before it takes the argument, when the script gave one:
 //   movzx eax, byte [types + arg] ; test eax, eax ; je ... ; mov ecx, [ebp + field]
-// (ebp = the layer object; the field is a 64-bit integer, its low half is read first). -1 unless exactly one place does.
+// or, in another build, "jne" to that mov, into any register (ebp = the layer object; the field is a 64-bit integer, its low half is read first). -1 unless exactly one place does.
 inline int FieldOf(const unsigned char *code, size_t size, std::uint32_t types, unsigned arg) {
   std::uint32_t want = types + arg; int field = -1, hits = 0;
   for (size_t i = 0; i + 20 <= size; i++) {
@@ -67,11 +67,17 @@ inline int FieldOf(const unsigned char *code, size_t size, std::uint32_t types, 
     size_t at = i + 7;
     if (code[at] != 0x85 || code[at + 1] != 0xc0) continue;
     at += 2;
-    if (code[at] == 0x74) at += 2; else if (code[at] == 0x0f && code[at + 1] == 0x84) at += 6; else continue;
+    std::int32_t given = 0; // how far the branch for a given argument is
+    if (code[at] == 0x74) at += 2; else if (code[at] == 0x0f && code[at + 1] == 0x84) at += 6;
+    else if (code[at] == 0x75) { given = (signed char)code[at + 1]; at += 2; }
+    else if (code[at] == 0x0f && code[at + 1] == 0x85) { memcpy(&given, code + at + 2, 4); at += 6; }
+    else continue;
+    if (given < 0 || (size_t)given > size) continue;
+    at += given;
     if (at + 6 > size || code[at] != 0x8b) continue;
     int value = -1;
-    if (code[at + 1] == 0x4d) value = (signed char)code[at + 2];
-    else if (code[at + 1] == 0x8d) { std::int32_t wide; memcpy(&wide, code + at + 2, 4); value = wide; }
+    if ((code[at + 1] & 0xc7) == 0x45) value = (signed char)code[at + 2];
+    else if ((code[at + 1] & 0xc7) == 0x85) { std::int32_t wide; memcpy(&wide, code + at + 2, 4); value = wide; }
     if (value < 8 || value > 0x4000 || (value & 3)) continue;
     field = value; hits++;
   }

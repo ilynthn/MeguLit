@@ -147,6 +147,7 @@
 |Rejet Engine `rejet`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|仅有引擎识别，暂无剧本读取器|
 |iFAction Game Maker `ifaction`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|仅有引擎识别，暂无剧本读取器|
 |OROCHI `orochi`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|仅有引擎识别，暂无剧本读取器|
+|DAI_SYSTEM `dai-system`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|仅有引擎识别，暂无剧本读取器|
 |`livemaker`|✓|△|✓|—|△|—|—|—|—|✓|△|△|✓|✓|—|—|—|—|✓|VF/LSB117 的 TextIns（窗口、Hist、Wait 与 StopEvent），TpWord102/105 的 NAMELABEL、文字及变量、Div、ruby、Return 和 PAUSE，engine-livemaker-fields、上游 00000001.lsb。Jump 与 Call 只作分支，不假定是菜单|
 |`gamemaker`|—|△|—|—|—|—|—|✓|—|—|—|△|✓|—|—|—|—|—|—|PUSH.s/CALL 的系统提示、draw_text 颜色和光标，engine-s2-gamemaker，仅绘字不入台词|
 |Clickteam Fusion `clickteam`|—|△|—|—|—|—|—|✓|✓|—|—|△|✓|△|✓|✓|—|—|—|PAMU/PAME 的 333D、3/81/84/88、4/80 问答、4/-83 条件，engine-s2-clickteam，多播无唯一跳转|

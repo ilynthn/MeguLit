@@ -9,6 +9,7 @@
      test  eax, eax                    85 c0
      je    ...                         74 rel8 | 0f 84 rel32
      mov   ecx, [ebp + field]          8b 4d disp8 | 8b 8d disp32   (ebp = the layer object; the low half of a 64-bit integer)
+   or, in another build, "jne" (75 rel8 | 0f 85 rel32) to that mov, into any register.
    The argument numbers come from the build's own ysc.ybn (services/original-engines/yuris.cjs drawTable), the type table
    from the GOSUB signature (YurisMessageSig.h). X and Y are neighbours: field(Y) = field(X) + 8. */
 function fieldOf(code,types,arg){
@@ -19,11 +20,17 @@ function fieldOf(code,types,arg){
   let at=i+7;
   if(code[at]!==0x85||code[at+1]!==0xc0)continue;
   at+=2;
-  if(code[at]===0x74)at+=2;else if(code[at]===0x0f&&code[at+1]===0x84)at+=6;else continue;
+  let given=0;
+  if(code[at]===0x74)at+=2;else if(code[at]===0x0f&&code[at+1]===0x84)at+=6;
+  else if(code[at]===0x75){given=code.readInt8(at+1);at+=2;}
+  else if(code[at]===0x0f&&code[at+1]===0x85&&at+6<=code.length){given=code.readInt32LE(at+2);at+=6;}
+  else continue;
+  if(given<0)continue;
+  at+=given;
   if(at+6>code.length||code[at]!==0x8b)continue;
   let value=-1;
-  if(code[at+1]===0x4d)value=code.readInt8(at+2);
-  else if(code[at+1]===0x8d)value=code.readInt32LE(at+2);
+  if((code[at+1]&0xc7)===0x45)value=code.readInt8(at+2);
+  else if((code[at+1]&0xc7)===0x85)value=code.readInt32LE(at+2);
   if(value<8||value>0x4000||(value&3))continue;
   field=value;hits++;
  }

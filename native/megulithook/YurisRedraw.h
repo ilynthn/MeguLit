@@ -36,14 +36,19 @@ inline Layout LayoutOf(const unsigned char *code, size_t size) {
   out.pixels = fields[0]; out.width = fields[1]; out.height = fields[2];
   return out;
 }
-// the engine's current font, read just before the call: "mov R, [font]; mov ?, [R * 4 + table]". 0 unless one address is read so
+// the engine's current font, read just before the call: "mov R, [font]", then "mov ?, [R * 4 + table]" with a table that lies just
+// behind it (some builds read byte tables in between). 0 unless one address is read so
 inline std::uint32_t FontOf(const unsigned char *code, size_t before) {
   std::uint32_t found = 0;
   for (size_t i = before > 0x90 ? before - 0x90 : 0; i + 13 <= before; i++) {
     if (code[i] != 0x8b || (code[i + 1] & 0xc7) != 0x05) continue;
     unsigned r = (code[i + 1] >> 3) & 7;
-    if (code[i + 6] != 0x8b || (code[i + 7] & 0xc7) != 0x04 || code[i + 8] != (0x85 | r << 3)) continue;
-    std::uint32_t at; memcpy(&at, code + i + 2, 4);
+    std::uint32_t at, table; bool index = false; memcpy(&at, code + i + 2, 4);
+    for (size_t k = i + 6; k + 7 <= before && !index; k++) {
+      if (code[k] != 0x8b || (code[k + 1] & 0xc7) != 0x04 || code[k + 2] != (0x85 | r << 3)) continue;
+      memcpy(&table, code + k + 3, 4); index = table > at && table - at <= 0x40;
+    }
+    if (!index) continue;
     if (found && found != at) return 0;
     found = at;
   }

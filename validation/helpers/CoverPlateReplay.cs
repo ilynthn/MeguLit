@@ -67,7 +67,46 @@ static class CoverPlateReplay {
    /* the same page again: its plate frame is spent; tried at most three times, then it waits for the next line */
    int tries=0;while((bool)pending.GetValue(mask)||tries==0){once();if(++tries>6)break;}
    bool ok=got&&plate["plate"].Equals(true)&&plate["jpeg"]!=null&&tries<=3&&!(bool)pending.GetValue(mask);
-   Console.WriteLine("CAPTURE "+Json.Serialize(new{ok,read=got,plate=plate==null?null:plate["plate"],tries,pending=pending.GetValue(mask)}));
+   // In-place replacement needs two pictures of the same still line, even
+   // when the plate above already used the normal capture for this page.
+   // A single-row window found during a transition is too short for the next line.
+   int scans=0;
+   GameTextMask.Locator=delegate(Bitmap b){scans++;return new List<Rectangle>();};
+   var find=typeof(GameTextMask).GetMethod("CoverFind",Flags);
+   mask.Cover(true,40,240,560,100,false,true,true);
+   typeof(GameTextMask).GetField("CoverFound",Flags).SetValue(mask,new Rectangle(40,240,560,36));
+   typeof(GameTextMask).GetField("CoverFoundSize",Flags).SetValue(mask,new Size(640,360));
+   typeof(GameTextMask).GetField("CoverFoundKey",Flags).SetValue(mask,new byte[64*32*3]);
+   typeof(GameTextMask).GetField("CoverShownLines",Flags).SetValue(mask,new List<Rectangle>{new Rectangle(40,242,120,24)});
+   using(var same=new Bitmap(640,360)){
+    find.Invoke(mask,new object[]{same,3,"一行目"});
+    find.Invoke(mask,new object[]{same,9,"一行目\n二行目\n三行目"});
+   }
+   if(scans!=1)throw new Exception("Expected a fresh measurement for the taller line only: "+scans);
+   // The game types the second row of the same source after the first capture.
+   int phase=0;
+   GameTextMask.Locator=delegate(Bitmap b){
+    var lines=new List<Rectangle>{new Rectangle(80,240,210,22)};
+    if(++phase>1)lines.Add(new Rectangle(80,275,220,22));
+    return lines;
+   };
+   using(var frame=new Bitmap(640,360)){
+    var args=new object[]{frame,20,"一行目の台詞です\n二行目の台詞です"};
+    find.Invoke(mask,args);find.Invoke(mask,args);
+    if(phase!=2||(bool)typeof(GameTextMask).GetField("CoverPage",Flags).GetValue(mask))
+     throw new Exception("Typewriter rows were treated as a new page: "+phase);
+    var block=(List<Rectangle>)typeof(GameTextMask).GetField("CoverCurrentRows",Flags).GetValue(mask);
+    if(block==null||block.Count!=2)throw new Exception("Missing rows on the settled picture");
+   }
+   GameTextMask.Locator=delegate(Bitmap b){return new List<Rectangle>();};
+   mask.SetSource("テストの台詞");
+   mask.Cover(true,40,240,560,100,false,false,true);
+   once();bool waiting=(bool)pending.GetValue(mask);
+   Thread.Sleep(TextErase.Settle.StepMs);
+   once();object result;
+   bool replied=queue.TryDequeue(out result)&&Read(result).ContainsKey("inplace");
+   ok=ok&&waiting&&replied&&!(bool)pending.GetValue(mask);
+   Console.WriteLine("CAPTURE "+Json.Serialize(new{ok,read=got,plate=plate==null?null:plate["plate"],tries,waiting,replied,pending=pending.GetValue(mask)}));
    return ok?0:1;
   }
  }

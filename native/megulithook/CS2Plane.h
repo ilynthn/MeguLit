@@ -17,8 +17,11 @@
 namespace CS2Plane {
 using CS2PlaneSig::Classes;
 // ---- the engine's text: Shift-JIS or UTF-8, "\n" and other backslash codes, [word/reading] ----
+// A byte no character starts with. The plane is given 0xff on its own after a line, twice: a mark of the engine's, not text
+inline bool Mark(char c, bool wide) { return (unsigned char)c >= (wide ? 0xf8 : 0xfd); }
 inline size_t Step(const std::string &s, size_t i, bool wide) {
   const unsigned char c = (unsigned char)s[i]; size_t n = 1;
+  if (Mark(s[i], wide)) return 1;
   if (wide) n = c >= 0xf0 ? 4 : c >= 0xe0 ? 3 : c >= 0xc0 ? 2 : 1;
   else if ((c >= 0x81 && c <= 0x9f) || (c >= 0xe0 && c <= 0xfc)) n = 2;
   return i + n <= s.size() ? n : s.size() - i;
@@ -51,7 +54,7 @@ inline std::string Blank(const std::string &s, bool wide) {
     if (s[i] == '[' && Ruby(s, i, wide, &slash, &close)) { end = close; out += '['; i++; continue; }
     if (end && (i == slash || i == end)) { out += s[i]; if (i == end) end = 0; i++; continue; }
     size_t n = Step(s, i, wide);
-    if (n == 1) out += (unsigned char)s[i] < 0x20 ? s[i] : ' ';
+    if (n == 1) out += (unsigned char)s[i] < 0x20 || Mark(s[i], wide) ? s[i] : ' ';
     else if (!wide) out += "\x81\x40";
     else out += n == 2 ? "  " : "\xe3\x80\x80";
     i += n;
@@ -65,14 +68,14 @@ inline std::string Clean(const std::string &s, bool wide) {
     if (s[i] == '\\') { if (i + 1 < s.size() && s[i + 1] == 'n') out += '\n'; i += Code(s, i); continue; }
     if (s[i] == '[' && Ruby(s, i, wide, &slash, &close)) { end = close; i++; continue; }
     if (end && i == slash) { i = end + 1; end = 0; continue; }
-    size_t n = Step(s, i, wide); out.append(s, i, n); i += n;
+    size_t n = Step(s, i, wide); if (!Mark(s[i], wide)) out.append(s, i, n); i += n;
   }
   return out;
 }
 inline bool OnlyBlank(const std::string &s, bool wide) {
   for (size_t i = 0; i < s.size();) {
     size_t n = Step(s, i, wide);
-    if (n == 1 ? (unsigned char)s[i] > 0x20 : s.compare(i, n, wide ? "\xe3\x80\x80" : "\x81\x40") != 0) return false;
+    if (n == 1 ? (unsigned char)s[i] > 0x20 && !Mark(s[i], wide) : s.compare(i, n, wide ? "\xe3\x80\x80" : "\x81\x40") != 0) return false;
     i += n;
   }
   return true;
@@ -176,12 +179,12 @@ static void Message(hook_context *c, HookParam *hp, TextBuffer *buffer, uintptr_
       s.hidden = p->dialogue && !p->refused && !Shows();
     }
     p->said.push_back(s);
-    if (text && p->dialogue && Owns()) {
+    if (s.hidden) c->stack[TextArgument] = (uintptr_t)p->said.back().blank.c_str(); // before any answer: the host cannot answer the line that makes it choose this stream
+    // a piece that shows nothing (a mark, a code) does not make the page a new one
+    if (text && p->dialogue && Owns() && !OnlyBlank(Clean(raw, cls.wide), cls.wide)) {
       page = PageOf(*p); Speaker = self; Told(true);
       if (!InterlockedExchange(&Spoke, 1)) Msg::Log("CS2_PLANE dialogue on %s", cls.name);
       Now = c; NowText = (std::uintptr_t)c->stack[TextArgument]; NowSelf = self;
-      // hidden before any answer: the host cannot answer the line that makes it choose this stream
-      if (s.hidden) c->stack[TextArgument] = (uintptr_t)p->said.back().blank.c_str();
     }
   } else p->refused = true; // too many pieces to send again: this page stays the game's
   ReleaseSRWLockExclusive(&Lock);
