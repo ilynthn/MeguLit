@@ -52,6 +52,7 @@
 | 魚魚棟 · Claude | 没有画字观察器的引擎：前一两句原文照常显示并用来校准位置，校准通过后藏原文、原位画字（校准结果只存本机） | — | t3/calibrate-then-hide | 12-23 | PR #2689，检查已通过，等评审；键默认关，在未校准层打开是下一步（隐藏检查证据收紧那一组已撤出，另行处理） |
 | 魚魚棟 · Claude | 没有种子的 Siglus、BGI、MAGES、Majiro 游戏原位显示：位置取自引擎自己的排版调用；含素晴らしき日々（素晴日）全屏文字页 | — | t3/uncalibrated-layout-hooks | 12-23 | 草稿 PR #2696，实测中 |
 | 魚魚棟 · Claude | 没有种子的 RealLive、Softpal、FVP、AdvHD、CMVS、minori、Musica、BRUNS 和旧 Nitroplus 游戏原位显示：位置取自画字点位 | — | t3/uncalibrated-gdi-sites | 12-23 | 草稿 PR #2695，实测中 |
+| 魚魚棟 · Claude | 没有种子的 LiveMaker、Wolf RPG 和直接用 DxLib 画字的游戏原位显示：位置和隐藏取自逐字贴图那一步 | — | t3/uncalibrated-wolf-livemaker | 12-23 | 开工，叠在 #2686 上 |
 | 魚魚棟 · Claude | 没有种子的 Ren'Py、Artemis、RGSS 和通用 Unity 游戏原位显示：位置取自文字对象 | — | t3/uncalibrated-script-runtimes | 12-23 | 草稿 PR #2694，实测中 |
 | 魚魚棟 · Claude | 整页文字的译文摆放：日文留在原位原大小，译文放不下时按自适应开关缩小或原位滚动（#2688 撤出的那一项重做） | — | t3/page-translation-fit | 12-23 | 开工 |
 | 魚魚棟 · Claude | 云端 Windows 并行实测：手动触发，一台机器测一部作品，出截图和结论汇总 | — | t3/cloud-windows-matrix | 12-23 | PR #2699，等检查 |
