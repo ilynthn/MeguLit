@@ -221,7 +221,8 @@ module.exports={
   oldLineRuby:false,
   /* 2026-12-22 (TRUE REMEMBRANCE: Alt+H off, a line, Alt+H on left the reader blank) a page that is not up leaves the line to what the
      engine reported for it (web/reader/modules/text-place.js gameDrawn), and a page with places of its own ends the line model's
-     "broken copy" verdict. false = the kernel: a page that is not up keeps the last verdict, the broken-copy verdict stays */
+     "broken copy" verdict; a line that is on such a page is not drawn from its placement as well (Alt+H off and on drew it twice).
+     false = the kernel: a page that is not up keeps the last verdict, the broken-copy verdict stays */
   pageVerdict:false,
   /* the game draws one line over several frames (fade, wipe, per-character effects): null = kernel heuristics; true = every
      repaint of the same line is one line (never a new line, never a skip); false = frames are not effects */

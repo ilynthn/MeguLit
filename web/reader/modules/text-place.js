@@ -517,6 +517,9 @@
     /* one render owner (owner 2026-11-21): the line the reader draws itself (its current sentence) is never drawn again from the placement */
     if (readerOwns(text) || readerDrawn.has(text)) return;
     if (window.MeguLitProfile?.get?.('placement.orphanDraw', true) === false) return; /* the game's diff: nothing is drawn from the placement */
+    /* page.pageVerdict: a line of the page on the screen is the page's to draw (装甲悪鬼村正（装甲恶鬼村正）, Alt+H off and on: both lines of the
+       page were placed again just before their page came; the first was drawn from its placement too, in rows' glyphs over the columns) */
+    if (page?.awake && page.armed && profileOn('page.pageVerdict') && page.lines.some(l => l.text.replace(/\s/g, '') === text)) return;
     if (orphans.some(o => o.text === text) || stale.has(text)) return;
     /* 2026-11-21 (owner, ファタモルガーナの館 r33: a clump of characters in the middle of the screen; two lines on top of each other):
        the text effect redraws one place again and again, and a frame of two passes puts two characters on one box
@@ -935,13 +938,14 @@
     return bottom;
   };
   /* page.oldLineRuby: a line that left the reader before its readings came (the game's next paragraph follows at once) has none on its
-     kept copy. They are asked for once, for the copy on the page; the next pass keeps it with them */
+     kept copy. They are asked for once for each copy on the page and kept the moment they are there: the readings of the reader's own
+     line, often of the same answer, take every reading of the window away, and the next pass makes the copy again from what is kept */
   function readOldLine(id, src, node) {
-    if (src.__megulitRuby || !b.prepareRuby || !b.galPreferences?.()?.furigana || !profileOn('page.oldLineRuby')) return;
-    src.__megulitRuby = 'asked';
+    if (node.__megulitAsked || !b.prepareRuby || !b.galPreferences?.()?.furigana || !profileOn('page.oldLineRuby')) return;
+    node.__megulitAsked = true;
     b.prepareRuby(node, { past: true }).catch(() => false).then(done => {
-      if (clones.get(id) !== src || src.__megulitShown !== node) return;
-      src.__megulitRuby = done ? 'read' : ''; if (done) schedule();
+      if (!done || clones.get(id) !== src || src.__megulitShown !== node) return;
+      const kept = node.cloneNode(true); kept.__megulitText = src.__megulitText; kept.__megulitAt = src.__megulitAt; kept.__megulitShown = node; clones.set(id, kept); schedule();
     });
   }
   function applyPage() {
@@ -1070,9 +1074,7 @@
          (a new sentence's ruby pass clears every base in the window) took its ruby away */
       const bases = src.querySelectorAll('.megulit-ruby-base').length;
       let node = src.__megulitShown;
-      /* this copy has just got its readings (below): it is what is kept from here on */
-      const read = src.__megulitRuby === 'read' && node?.parentElement === win;
-      if (!read && (!node || node.parentElement !== win || node.querySelectorAll('.megulit-ruby-base').length !== bases)) {
+      if (!node || node.parentElement !== win || node.querySelectorAll('.megulit-ruby-base').length !== bases) {
         node?.remove(); node = src.cloneNode(true); node.__megulitText = src.__megulitText; node.__megulitAt = src.__megulitAt; src.__megulitShown = node;
         node.classList.add('megulit-old-line'); node.removeAttribute('data-sequence'); for (const t of node.querySelectorAll('.megulit-typewriter-pending')) t.classList.remove('megulit-typewriter-pending'); for (const t of node.querySelectorAll('.megulit-page-lines,.megulit-inline-wait')) t.remove();
         win.append(node);
@@ -1080,8 +1082,7 @@
       keep.add(node);
       const start = node.__megulitAt, end = start + [...node.__megulitText].length;
       layout(node, l.rects.slice(start, end).map(map), geom, undefined, l.nativeCells?.slice(start, end), l.vertical === true);
-      if (read) { const kept = node.cloneNode(true); kept.__megulitText = src.__megulitText; kept.__megulitAt = src.__megulitAt; kept.__megulitShown = node; kept.__megulitRuby = 'kept'; clones.set(l.id, kept); }
-      else if (!bases) readOldLine(l.id, src, node);
+      if (!bases) readOldLine(l.id, src, node);
       rest(l, node.__megulitAt, [...node.__megulitText].length);
     }
     dropOld(win, keep);

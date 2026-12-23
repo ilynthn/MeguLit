@@ -235,3 +235,43 @@ test('the readings right of the rightmost column are inside what the overlay pai
     }
   } finally { await browser.close(); }
 });
+
+/* 2026-12-23 (live): with the answers for two paragraphs in one moment, the readings of the reader's own line took the first
+   paragraph's away again before they were kept, and it stayed without */
+test('page.oldLineRuby: the readings of an earlier paragraph stay when those of the reader\'s line come in the same moment', { skip: !chromium, timeout: 60000 }, async () => {
+  const browser = await chromium.launch({ channel: 'msedge', args: ['--mute-audio'] });
+  try {
+    const page = await reader(browser);
+    await page.evaluate(last => {
+      const b = window.__megulitChinese, now = b.localTokenize, held = [];
+      b.localTokenize = text => new Promise(done => held.push([text, done]));
+      setTimeout(async () => { const out = []; for (const [text, done] of held) out.push([text, done, await now(text)]); out.sort((x, y) => (x[0] === last) - (y[0] === last)); for (const [, done, tokens] of out) done(tokens); b.localTokenize = now; }, 400);
+    }, LINES[2].text);
+    const got = await paragraphs(page, true);
+    assert.deepEqual(got.old.map(o => o.bases.map(x => x.word)), [['破壊', '求'], ['幼稚']], JSON.stringify(got.old));
+    assert.deepEqual(got.current.map(x => x.word), ['消極的', '選択']);
+  } finally { await browser.close(); }
+});
+
+/* 2026-12-23 (live, Alt+H off and on): the lines are placed again one after the other, then their page comes; the first line was
+   drawn a second time from its placement, in the glyphs of a horizontal line over the column */
+test('page.pageVerdict: a line of the page is not drawn a second time from its placement', { skip: !chromium, timeout: 60000 }, async () => {
+  const browser = await chromium.launch({ channel: 'msedge', args: ['--mute-audio'] });
+  try {
+    const again = async pageVerdict => {
+      const page = await reader(browser); await paragraphs(page, true);
+      const n = await page.evaluate(async ({ LINES, W, H, pageVerdict }) => {
+        const b = window.__megulitChinese;
+        window.readerEvent({ gameProfile: { engine: 'nitroplus', gameKey: 'x', page: { engineRows: true, oldLineRuby: true, pageVerdict } } });
+        b.textPlacePage({ elsewhere: true });
+        for (const l of LINES) b.textPlace({ id: l.id, text: l.text, rects: l.rects, client: [W, H], engine: 'n2system' });
+        b.textPlacePage({ awake: true, armed: true, engineRows: true, client: [W, H], lines: LINES });
+        await new Promise(r => setTimeout(r, 1200));
+        return { twice: [...document.querySelectorAll('.megulit-place-line')].map(x => x.textContent), old: document.querySelectorAll('.megulit-old-line').length };
+      }, { LINES, W, H, pageVerdict });
+      await page.close(); return n;
+    };
+    assert.deepEqual(await again(true), { twice: [], old: 2 });
+    assert.ok((await again(false)).twice.length > 0, 'off: as before');
+  } finally { await browser.close(); }
+});
