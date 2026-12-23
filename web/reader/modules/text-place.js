@@ -539,6 +539,22 @@
     typing = item;
     if (item) typingTimer = setTimeout(() => { typing = null; schedule(); }, 1200);
   }
+  /* The characters of a sentence this layer already showed while the game typed it, as an extra or as a row of the page that the reader
+     had not read yet. The reader starts its own typing after them (hook-reader.js), so a sentence that stood on the screen does not go
+     blank and type a second time. */
+  let shownAhead = null;
+  b.takeShownAhead = text => {
+    const now = performance.now(), flat = v => [...String(v || '')].filter(c => !blank(c)).join(''), T = flat(text), was = shownAhead; shownAhead = null;
+    if (!on || !T) return 0;
+    let shown = was && now - was.at <= 1500 && T.startsWith(was.text) ? [...was.text].length : 0;
+    for (const l of page?.lines || []) {
+      const src = clones.get(l.id); if (!src?.__megulitAhead || !src.__megulitShown?.isConnected) continue;
+      const L = flat(l.text), at = L.includes(T) ? L.indexOf(T) : T.startsWith(L) ? 0 : -1; if (at < 0) continue;
+      shown = Math.min([...T].length, [...L.slice(at)].length); reveal = { id: l.id, n: shown, t: now };
+    }
+    let n = 0; for (const c of text) { if (!shown) break; n++; if (!blank(c)) shown--; }
+    return n;
+  };
   function drawExtras() {
     let layer = document.getElementById('megulit-place-extras');
     if (typing && (!on || page || extras.items.some(i => i.kind === 'b') || readerLine() === typing.text.replace(/\s/g, ''))) typePreview(null);
@@ -567,6 +583,7 @@
       const boxes = cells.map(item.client ? mapper(item.client) : map);
       if (!boxes.length || !boxes.every(Boolean)) continue;
       const size = fontPx(boxes, boxes.map(r => r[2]), item.emBox);
+      if (item.kind === 'l') shownAhead = { text: chars.join(''), at: performance.now() };
       const group = document.createElement('div'); group.className = 'megulit-place-extra megulit-place-' + (item.kind === 'n' ? 'name' : item.kind === 'l' ? 'line' : item.kind === 'b' ? 'backlog' : 'choice');
       chars.forEach((c, i) => { const r = boxes[i]; if (!r) return; const span = document.createElement('span'); span.textContent = c;
         span.style.cssText = 'position:absolute;left:' + r[0] + 'px;top:' + r[1] + 'px;width:' + r[2] + 'px;height:' + r[3] + 'px;line-height:' + r[3] + 'px;font-size:' + size + 'px;text-align:center;white-space:pre';
@@ -955,7 +972,7 @@
     for (const l of page.lines) {
       if (l === cur || !l.rects.length || l.nativeCells?.every(Boolean)) continue;
       let src = clones.get(l.id);
-      if (!src) { src = plain(l.text); src.__megulitText = l.text; src.__megulitAt = 0; clones.set(l.id, src); }
+      if (!src) { src = plain(l.text); src.__megulitText = l.text; src.__megulitAt = 0; src.__megulitAhead = true; clones.set(l.id, src); }
       /* the kept copy stays out of the document; what is shown is a copy of it, made again when the reader's own passes
          (a new sentence's ruby pass clears every base in the window) took its ruby away */
       const bases = src.querySelectorAll('.megulit-ruby-base').length;
