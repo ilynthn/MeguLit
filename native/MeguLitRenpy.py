@@ -86,7 +86,7 @@ def _megulit_renpy_main():
             self.full, self.said, self.names, self.log_keys, self.log_sig = False, set(), set(), set(), None
             self.recent, self.who_widget, self.refresh_full, self.key_memo = {}, None, False, {}
             self.log_up, self.log_rows = False, None
-            self.hide_name, self.hide_choice, self.on_history = False, False, False
+            self.hide_name, self.hide_choice, self.on_history, self.log_hide = False, False, False, False
             # follow (#clearline): the sentences reported and still on screen, the Renders of say Texts drawn at alpha 0, when the
             # next look is due, how long the last one took; lost = following failed, the game draws everything itself
             self.shown, self.veiled, self.follow_at, self.follow_cost, self.lost = [], [], 0.0, 0.0, False
@@ -1143,14 +1143,20 @@ def _megulit_renpy_main():
 
         def full_frame(self):
             legacy = self.cfg.get('embedAll')
-            name = bool(self.want and (legacy or self.cfg.get('renpyNameHide')))
-            choice = bool(self.want and (legacy or self.cfg.get('renpyChoiceHide')))
+            log = bool(self.want and (legacy or self.cfg.get('renpyBacklog')))
             history = False
             screens = sys.modules.get('renpy.display.screen')
             get_screen = getattr(screens, 'get_screen', None)
-            if self.want and (legacy or self.cfg.get('renpyBacklog')) and get_screen:
+            if (log or self.cfg.get('clear')) and get_screen:
                 history = get_screen(self.cfg.get('historyScreen', 'history')) is not None
-            full = name or choice or history
+            if history and not log:
+                # the game draws its own history screen: the row of the sentence on screen is not that sentence, and what a
+                # screen behind it shows is the game's as well. draw_log() moves the reader's line out of the way
+                self.want = False
+            self.log_hide = log
+            name = bool(self.want and (legacy or self.cfg.get('renpyNameHide')))
+            choice = bool(self.want and (legacy or self.cfg.get('renpyChoiceHide')))
+            full = name or choice or history and log
             if (name, choice, history) != (self.hide_name, self.hide_choice, self.on_history):
                 self.hide_name, self.hide_choice, self.on_history = name, choice, history
                 self.full = full
@@ -1175,7 +1181,7 @@ def _megulit_renpy_main():
                 self.who_widget = screens.get_widget('say', 'who')
             except Exception:
                 self.who_widget = None
-            if history or legacy:
+            if history and log or legacy:
                 self.scan_log()
             if self.refresh_full:
                 self.refresh_full = False
@@ -1192,7 +1198,7 @@ def _megulit_renpy_main():
                 if not up and self.log_rows:
                     self.ui_empty('system', 'H:')
                 self.log_rows = None
-            if not up:
+            if not up or not self.log_hide:
                 return
             cur = self.cur['d'] if self.cur is not None else None
             candidates, native = [], set()
