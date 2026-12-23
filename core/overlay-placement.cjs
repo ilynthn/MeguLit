@@ -138,7 +138,7 @@ class OverlayPlacement {
       const blankStream = this.profile.placement?.drawWhileBlanking === true;
       const readerDraw = m.engine === 'krkr' && blankStream;
       const style = { ...(readerDraw && text ? { sourceToken: require('./island-source.js').token(text) } : {}),
-        ...(m.color ? { color: m.color } : {}), ...(typeof m.read === 'boolean' ? { read: m.read } : {}), ...(require('./text-paths.cjs').emBox(m) ? { emBox: require('./text-paths.cjs').emBox(m) } : {}),
+        ...(m.color ? { color: m.color } : {}), ...(m.color && m.look ? { look: m.look } : {}), ...(typeof m.read === 'boolean' ? { read: m.read } : {}), ...(require('./text-paths.cjs').emBox(m) ? { emBox: require('./text-paths.cjs').emBox(m) } : {}),
         /* the line stands in columns (ToMe_CHARS dir=v): the reader sets it top to bottom on the same boxes */
         ...(m.vertical === true ? { vertical: true } : {}) };
       /* 2026-11-21 (ファタモルガーナの館, owner's recording 02:57Z: the line just read came back in white for 0.7 s after each click): an

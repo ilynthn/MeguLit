@@ -180,6 +180,12 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
     const own = !!drawn && fill === drawn, sampled = own || hex(engineColor) && fill === String(engineColor).toLowerCase();
     const alpha = own && style.animated !== true && Number.isFinite(style.alpha) && style.alpha > .02 && style.alpha < .98 ? style.alpha : 1; /* animated: a fade-in may be running, not the sentence's opacity */
     const edge = own && hex(style.edge) && style.edge.toLowerCase() !== fill ? style.edge.toLowerCase() + (style.edgeAlpha > .02 && style.edgeAlpha < .98 ? aa(style.edgeAlpha) : '') : '';
+    /* the engine told its outline and shadows (core/text-paths.cjs look): they are drawn as they are, and nothing where it has none */
+    if (own && typeof style.look === 'string' && style.look) {
+      const parts = style.look === 'none' ? [] : style.look.split(';').map(p => p.split(':')), line = parts.find(p => p[0] === 's');
+      const glow = parts.filter(p => p[0] === 'h').map(p => p[1] + 'em ' + p[2] + 'em ' + p[3] + 'em #' + p[4]).join(',') || 'none';
+      return { color: fill, edge: line ? '#' + line[2] : '', sampled, glow, ...(line ? {} : { bare: true }) };
+    }
     /* the glow follows the colour the line is really painted in, not the saved text colour */
     return { color: fill + (alpha < 1 ? aa(alpha) : ''), edge, sampled, ...(certain && own ? { shadow: shadowFor(fill, settings.shadow) } : {}), /* a draw call that names a dark fill and no outline (draw.ownFill) is such text too: the reader's dark stroke round it left bitmap
          glyphs (ＭＳ ゴシック up to 22 px) hollow */

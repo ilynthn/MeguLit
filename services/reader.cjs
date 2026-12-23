@@ -799,6 +799,8 @@ class Reader{
    case 'galHitRegions':{
     const validRect=x=>x&&[x.x,x.y,x.width,x.height].every(Number.isFinite);
     if(!Array.isArray(r.regions)||r.regions.length>256||!r.regions.every(validRect))break;
+    /* a report of the same page that a later one overtook on the way (web/reader/bootstrap.js numbers them) */
+    if(typeof r.page==='string'&&Number.isSafeInteger(r.order)){const last=this.regionReport;if(last?.page===r.page&&r.order<last.order)break;this.regionReport={page:r.page,order:r.order};}
     /* the page's own CSS-to-physical ratio, which a relayed press is turned back with (reader-pointer-relay.cjs) */
     const ratio=require('./reader-pointer-relay.cjs').validRatio(Number(r.dpr));if(ratio)this.pageRatio=ratio;
     const grip=r.lookupGrip,lookupGrip=validRect(grip?.area)&&Array.isArray(grip.controls)&&grip.controls.length<=64&&grip.controls.every(validRect)?grip:null;
