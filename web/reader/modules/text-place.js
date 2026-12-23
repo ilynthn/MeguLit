@@ -940,12 +940,19 @@
   /* page.oldLineRuby: a line that left the reader before its readings came (the game's next paragraph follows at once) has none on its
      kept copy. They are asked for once for each copy on the page and kept the moment they are there: the readings of the reader's own
      line, often of the same answer, take every reading of the window away, and the next pass makes the copy again from what is kept */
+  /* a copy of a line. A reading is kept on its base until the layout shows it (gal.js paint), and cloning leaves that behind: a line
+     copied in between lost its readings the next time it was put back (Alt+H off and on) */
+  function copyLine(line) {
+    const copy = line.cloneNode(true), to = copy.querySelectorAll('.megulit-ruby-base');
+    line.querySelectorAll('.megulit-ruby-base').forEach((base, i) => { to[i].__megulitReading = base.__megulitReading || base.dataset.megulitReading; });
+    return copy;
+  }
   function readOldLine(id, src, node) {
     if (node.__megulitAsked || !b.prepareRuby || !b.galPreferences?.()?.furigana || !profileOn('page.oldLineRuby')) return;
     node.__megulitAsked = true;
     b.prepareRuby(node, { past: true }).catch(() => false).then(done => {
       if (!done || clones.get(id) !== src || src.__megulitShown !== node) return;
-      const kept = node.cloneNode(true); kept.__megulitText = src.__megulitText; kept.__megulitAt = src.__megulitAt; kept.__megulitShown = node; clones.set(id, kept); schedule();
+      const kept = copyLine(node); kept.__megulitText = src.__megulitText; kept.__megulitAt = src.__megulitAt; kept.__megulitShown = node; clones.set(id, kept); schedule();
     });
   }
   function applyPage() {
@@ -1032,7 +1039,7 @@
           gap, shrink: only ? [] : [row], others: neighbours(cur, map), floor: page.engineRows && profileOn('page.engineRowsFit') ? B : undefined
         });
       }
-      const copy = sentence.cloneNode(true); copy.__megulitText = readerText; copy.__megulitAt = at; clones.set(cur.id, copy);
+      const copy = copyLine(sentence); copy.__megulitText = readerText; copy.__megulitAt = at; clones.set(cur.id, copy);
     }
     /* The reader window paints only inside its regions, and a character's own region reached the window a frame or two
        after the character: every new character came in cut off on its right. While the newest line is being typed the
@@ -1075,7 +1082,7 @@
       const bases = src.querySelectorAll('.megulit-ruby-base').length;
       let node = src.__megulitShown;
       if (!node || node.parentElement !== win || node.querySelectorAll('.megulit-ruby-base').length !== bases) {
-        node?.remove(); node = src.cloneNode(true); node.__megulitText = src.__megulitText; node.__megulitAt = src.__megulitAt; src.__megulitShown = node;
+        node?.remove(); node = copyLine(src); node.__megulitText = src.__megulitText; node.__megulitAt = src.__megulitAt; src.__megulitShown = node;
         node.classList.add('megulit-old-line'); node.removeAttribute('data-sequence'); for (const t of node.querySelectorAll('.megulit-typewriter-pending')) t.classList.remove('megulit-typewriter-pending'); for (const t of node.querySelectorAll('.megulit-page-lines,.megulit-inline-wait')) t.remove();
         win.append(node);
       }

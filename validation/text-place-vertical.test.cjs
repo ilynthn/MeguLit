@@ -253,6 +253,21 @@ test('page.oldLineRuby: the readings of an earlier paragraph stay when those of 
   } finally { await browser.close(); }
 });
 
+/* 2026-12-23 (装甲悪鬼村正 live): the first paragraph lost its readings when its line was put back on the page; the words were still
+   bases, but what they read had been left behind by the copy */
+test('page.oldLineRuby: an earlier paragraph put back on the page still has its readings', { skip: !chromium, timeout: 60000 }, async () => {
+  const browser = await chromium.launch({ channel: 'msedge', args: ['--mute-audio'] });
+  try {
+    const page = await reader(browser); await paragraphs(page, true);
+    const got = await page.evaluate(async ({ LINES, W, H }) => {
+      const b = window.__megulitChinese, put = () => b.textPlacePage({ awake: true, armed: true, engineRows: true, client: [W, H], lines: LINES });
+      for (let i = 0; i < 2; i++) { for (const n of document.querySelectorAll('.megulit-old-line')) n.remove(); put(); await new Promise(r => setTimeout(r, 300)); }
+      return [...document.querySelectorAll('.megulit-old-line')].map(n => [...n.querySelectorAll('.megulit-ruby-base')].map(x => [x.textContent, x.dataset.megulitReading]));
+    }, { LINES, W, H });
+    assert.deepEqual(got, [[['破壊', 'こわし'], ['求', 'もと']], [['幼稚', 'ようち']]]);
+  } finally { await browser.close(); }
+});
+
 /* 2026-12-23 (live, Alt+H off and on): the lines are placed again one after the other, then their page comes; the first line was
    drawn a second time from its placement, in the glyphs of a horizontal line over the column */
 test('page.pageVerdict: a line of the page is not drawn a second time from its placement', { skip: !chromium, timeout: 60000 }, async () => {
