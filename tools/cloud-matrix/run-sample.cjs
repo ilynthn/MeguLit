@@ -32,7 +32,7 @@ async function shot(name, { box = null, max = 0, frame = 'now' } = {}) {
   const f = String(++n).padStart(3, '0') + '-' + name + '.jpg', b = box || [0, 0, 9999, 9999];
   await desk('save', frame, path.join(OUT, f), ...b, max); R.shots.push(f); return f;
 }
-const inside = p => p && p.toLowerCase().startsWith(GAMES.toLowerCase() + path.sep);
+const roots = [GAMES], inside = p => p && roots.some(r => p.toLowerCase().startsWith(r.toLowerCase() + path.sep)); // a setup program adds the folder it installed to
 async function game() { return (await desk('wins')).filter(w => inside(w.path) && !w.min && w.client[2] >= 300 && w.client[3] >= 200 && w.cls !== '#32770').sort((a, b) => b.client[2] * b.client[3] - a.client[2] * a.client[3])[0] || null; }
 function alive() { try { return cp.execFileSync('powershell', ['-NoProfile', '-Command', "Get-Process | Where-Object Path | ForEach-Object Path"], { encoding: 'utf8' }).split(/\r?\n/).some(inside); } catch { return true; } }
 async function front(g) { if (!g.fg) await desk('front', g.hwnd); }
@@ -120,6 +120,29 @@ function unpack(file) {
   if (!x) throw new Stop('no-program'); log('program', path.relative(GAMES, x.f)); return x.f;
 }
 
+/* An official runtime the work asks for (RPG Maker's RTP), installed with its own silent switches */
+function runtimes() {
+  (S.before || []).forEach((b, i) => {
+    const dir = path.join(APP, '..', 'dl', 'before' + i), f = dir + path.extname(new URL(b.url).pathname); fs.mkdirSync(dir, { recursive: true }); curl(['-o', f, b.url]);
+    const x = /\.zip$/i.test(f) ? extract(f, dir) && walk(dir).find(x => wild(b.run).test(path.basename(x.f)))?.f : f; if (!x) throw new Stop('unpack', 'runtime ' + i);
+    const p = cp.spawnSync(x, b.args || ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-'], { cwd: path.dirname(x), timeout: 300000, windowsVerbatimArguments: true }); log('runtime', p.status, String(p.error || ''));
+  });
+}
+/* A setup program with its own pictures and no silent switch: its windows are answered like a player does, Enter first, then its buttons */
+async function wizard() {
+  const old = new Set((await desk('wins')).map(w => w.hwnd)), s = find(walk(GAMES), S.wizard); if (!s) throw new Stop('unpack', 'no ' + S.wizard);
+  const name = path.basename(S.exe), look = (d, depth) => { try { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isFile() && e.name.toLowerCase() === name.toLowerCase()) return path.join(d, e.name); if (e.isDirectory() && depth && !/^(Windows|\$.*|ProgramData|hostedtoolcache|Microsoft.*|a)$/i.test(e.name)) { const f = look(path.join(d, e.name), depth - 1); if (f) return f; } } } catch { } return null; };
+  cp.spawn(s.f, [], { cwd: path.dirname(s.f), stdio: 'ignore', detached: true }).unref(); let quiet = 0, last = '', size = -1;
+  for (let i = 0, k = 0; i < 100 && quiet < 5; i++) {
+    await sleep(3000); const w = (await desk('wins')).filter(w => !old.has(w.hwnd) && !w.min && w.client[2] > 120 && w.client[3] > 40 && !/\\(explorer|MeguLit|msedgewebview2)\.exe$/i.test(w.path)); if (!w.length) { quiet++; continue; } quiet = 0;
+    const g = w.find(x => x.cls === '#32770') || w[0], key = g.hwnd + g.title; await desk('front', g.hwnd); await desk('grab', 'setup');
+    const same = key === last && await desk('diff', 'setup', 'setup-old', ...g.client) < .003; await desk('grab', 'setup-old'); last = key; if (!same) { k = 0; if (i < 60) await shot('setup', { box: g.rect, max: 700, frame: 'setup' }); }
+    const step = (S.wizardSteps || [])[0]; if (step) { S.wizardSteps.shift(); log('setup step', step); const [c, a, b] = step.split(' '); if (c === 'c') await desk('click', Math.round(g.client[0] + g.client[2] * a), Math.round(g.client[1] + g.client[3] * b)); else if (c === 'k') await desk('key', VK[a]); continue; }
+    if (++k % 3 === 2) await desk('key', VK.enter); else if (k % 9 === 0) { scans = 0; await pressButton(g); }
+  }
+  const x = ['C:\\', 'D:\\'].map(d => look(d, 5)).find(Boolean); log('installed', x || 'nothing'); if (!x) throw new Stop('unpack', 'setup'); roots.push(path.dirname(x)); return x;
+}
+
 const x86 = f => { const b = Buffer.alloc(4096), d = fs.openSync(f, 'r'); fs.readSync(d, b, 0, 4096, 0); fs.closeSync(d); const p = b.readUInt32LE(60); return p < 4090 && b.readUInt16LE(p + 4) === 0x14C; };
 
 /* ---- MeguLit starts from a one-shot task: this desktop session, a clean environment, no secrets ---- */
@@ -171,7 +194,7 @@ async function pressButton(g) {
 }
 async function reachText() {
   for (const s of S.steps || []) await step(s);
-  let last = '', seen = 0, gone = 0, still = 0, changed = 0;
+  scans = 0; tried.length = 0; let last = '', seen = 0, gone = 0, still = 0, changed = 0;
   for (let i = 0; i < (S.tries || 70) && left() > 6 * 60000; i++) {
     await dialogs(); const g = await game();
     if (!g) { if (!alive() && ++gone >= 3) throw new Stop('game-exited'); await sleep(1500); continue; } gone = 0;
@@ -243,7 +266,7 @@ function finish() {
 (async () => {
   let exe; deskStart(); await desk('minimize');
   try {
-    say('download'); const file = fetchSample(); say('unpack'); exe = unpack(file); fs.rmSync(file, { force: true });
+    say('download'); const file = fetchSample(); say('unpack'); runtimes(); exe = unpack(file); fs.rmSync(file, { force: true }); if (S.wizard) { say('setup'); exe = await wizard(); }
     clock = Date.now(); setTimeout(() => { why('hung', now); R.early = !R.lines.length; finish(); }, LIMIT + 3 * 60000).unref();
     say('megulit'); if (!startTask(['up', APP])) throw new Stop('megulit-start', 'no debugging port'); await sleep(5000);
     const title = path.basename(path.dirname(exe)); const saved = await call('save_game', { title, executable: exe, titleAuto: true }); await sleep(4000);
