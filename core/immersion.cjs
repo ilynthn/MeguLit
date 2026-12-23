@@ -117,7 +117,8 @@ class Immersion{
     screen, and the layer showed before the game drew a single character. While the layer is auto-hidden, a new line
     shows it only once something proves it is on screen (wait marker, dialog box, engine signal, scene) or after
     0.7 s at the latest, so games without those signals still show it. */
- showWhenDrawn(){if(!this.enabled||this.visible){this.set(true,'','line');return;}this.showAt=this.now()+700;}
+ /* engineDrew (reader service, draw.engineBody): the engine has already said where the line it left undrawn stands on its page */
+ showWhenDrawn(){if(!this.enabled||this.visible||!this.sceneHidden&&this.skipAt==null&&this.engineDrew?.()===true){this.set(true,'','line');return;}this.showAt=this.now()+700;}
  drawn(){if(this.showAt&&!this.sceneHidden&&this.skipAt==null)this.set(true,'','line');}
  reveal(text,typing){if(text!==this.currentText||typeof typing!=='boolean')return;this.typing=typing;if(typing){this.markerSeen=false;this.markerGoneAt=0;this.drawnAt=0;}else this.lineReadyAt=Math.min(this.lineReadyAt,this.now());}
  /* E411 (user, WoH: the layer kept hiding by itself). A full-screen page has no dialogue box to see: the visual box edge

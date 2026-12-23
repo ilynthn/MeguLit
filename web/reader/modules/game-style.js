@@ -139,7 +139,8 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
   /* E550 per-line colour (ファタモルガーナの館: narration grey #9d9d9d, speech white). lineKind: 'speech' for a line in
      brackets (「」『』（）, also after a speaker name), 'narration' otherwise. lineColor: the engine's colour for this line when
      it reported one (not near black over light text: that is an outline), else the colour learned for the line's kind, else ''
-     (the plain text colour applies). In automatic mode a current draw overrides saved read/gradient colours. */
+     (the plain text colour applies). settings.engineFill: the engine's own text layout named the colour it fills this line with
+     (draw.engineBody), so near black is the fill too (素晴らしき日々: black text, white edge). In automatic mode a current draw overrides saved read/gradient colours. */
   function lineKind(text) {
     const t = String(text || '').replace(/^[\s　]+/, '');
     if (!t) return '';
@@ -150,7 +151,7 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
     const own = settings.textGradient || settings.readTextGradient || !!settings.readTextColor && String(settings.readTextColor).toLowerCase() !== String(settings.textColor).toLowerCase();
     const hex = c => /^#[0-9a-f]{6}$/i.test(String(c || ''));
     const lum = c => { const v = [1,3,5].map(i => parseInt(String(c).slice(i, i + 2), 16)); return v[0] * .2126 + v[1] * .7152 + v[2] * .0722; };
-    if (hex(engineColor) && !(lum(engineColor) < 48 && !(hex(settings.textColor) && lum(settings.textColor) < 96))) return engineColor.toLowerCase();
+    if (hex(engineColor) && (settings.engineFill === true || !(lum(engineColor) < 48 && !(hex(settings.textColor) && lum(settings.textColor) < 96)))) return engineColor.toLowerCase();
     if (own) return '';
     const kind = lineKind(text), learned = kind && settings[kind + 'TextColor'];
     return hex(learned) ? learned.toLowerCase() : '';
@@ -158,6 +159,7 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
   /* What to paint one sentence with, from what the game drew it with (style: fill, alpha, edge... from the engine's draw call or
      the game's pixels). color: #rrggbb or #rrggbbaa (the game dims or fades read text), edge: the outline colour or ''.
      sampled: the fill is this sentence's own evidence, not a learned or saved colour. null: nothing to override. */
+  const dark = c => { const v = [1,3,5].map(i => parseInt(String(c).slice(i, i + 2), 16)); return v[0] * .2126 + v[1] * .7152 + v[2] * .0722 < 96; };
   function linePaint(settings, text='', engineColor='', style=null) {
     const hex = c => /^#[0-9a-f]{6}$/i.test(String(c || '')), drawn = style && hex(style.fill) ? String(style.fill).toLowerCase() : '';
     const fill = lineColor(settings, text, drawn || engineColor);
@@ -165,7 +167,7 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
     const aa = a => Math.round(Math.max(0, Math.min(1, a)) * 255).toString(16).padStart(2, '0');
     const own = !!drawn && fill === drawn, sampled = own || hex(engineColor) && fill === String(engineColor).toLowerCase();
     const alpha = own && style.animated !== true && Number.isFinite(style.alpha) && style.alpha > .02 && style.alpha < .98 ? style.alpha : 1; /* animated: a fade-in may be running, not the sentence's opacity */
-    const edge = own && hex(style.edge) && style.edge.toLowerCase() !== fill ? style.edge.toLowerCase() + (style.edgeAlpha > .02 && style.edgeAlpha < .98 ? aa(style.edgeAlpha) : '') : '';
+    const edge = own && hex(style.edge) && style.edge.toLowerCase() !== fill ? style.edge.toLowerCase() + (style.edgeAlpha > .02 && style.edgeAlpha < .98 ? aa(style.edgeAlpha) : '') : settings.engineFill === true && sampled ? dark(fill) ? '#ffffff' : '#000000' : '';
     return { color: fill + (alpha < 1 ? aa(alpha) : ''), edge, sampled };
   }
   function paintFor(settings, read=false, engineColor='') {

@@ -122,7 +122,7 @@
     the user picked (分角色 for that speaker, else colorSource 'user' from Alt+T / Settings) paints every line, whatever the game draws later;
     only without one, and with 同步原文样式 on, a line takes the game's own colour. The game's colour is still read for 分角色 and the read
     states either way, so it never decides what is painted while the user's colour applies. */
- const paintLine=(color,text,style)=>{const gs=window.MeguLitGameStyle,p=b.galPreferences?.()||{},root=document.documentElement.style,mineAll=p.colorSource==='user',game=mineAll?{...p,colorSource:''}:p;
+ const paintLine=(color,text,style)=>{const gs=window.MeguLitGameStyle,saved=b.galPreferences?.()||{},p=window.MeguLitProfile?.get?.('draw.engineBody',false)===true?{...saved,engineFill:true}:saved,root=document.documentElement.style,mineAll=p.colorSource==='user',game=mineAll?{...p,colorSource:''}:p;
   /* 2026-11-29 a sentence the game neither drew nor showed in pixels takes the colour its script writes it in (KAG [font color], Artemis
      {"font", color}; hookScriptColor), under the same rules as a drawn colour (同步原文样式, the user's colour first); it is that line's own,
      so no read state and no 分角色 colour is learned from it. The engine's read state comes first: a read line keeps the colour sampled

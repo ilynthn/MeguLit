@@ -106,4 +106,6 @@ function receive(h,line){
  const list=s.readings?.message===m.body?s.readings.list:[];
  add(h,{engine:m.engine,message:m.body,canvas:m.canvas,cells:m.cells,color:m.color,ruby:list.filter(r=>r[0]>=m.at&&r[0]<m.at+m.cells.length).map(r=>[r[0]-m.at,r[1],r[2]])});
 }
-module.exports={parse,receive,ready,ENGINES,asked,allowed,add,move,clear,reset};
+/* a line this module placed is on the game's page now */
+const standing=h=>!!h&&allowed(h)&&!!h.engineBody?.shown;
+module.exports={parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,reset};
