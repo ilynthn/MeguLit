@@ -42,6 +42,8 @@ enum Grants { Body = 1, Backlog = 2, HideLog = 4, Name = 8, Choice = 16, Keep = 
 // where the hidden message's characters are (YurisBody.h): this build's CG arguments, the layer's two fields, the open record
 static YurisBody::Config BodyTable; static YurisBody::Page BodyPage; static int LayerX = 0, LayerY = 0; static volatile LONG BodyReady = 0, BodyOff = 0;
 static SRWLOCK BodyLock = SRWLOCK_INIT;
+// a character was once on the canvas: the places are read right in this build; the message now open has one outside it
+static bool BodySeen = false, BodyAway = false;
 static volatile LONG Roles = Body, CgOperation = -1;
 
 // The message stream owns the dialogue while it is switched on: the register streams of the same text stay quiet.
@@ -65,10 +67,13 @@ static void HideMessage(const Context &c, bool marks) {
   CoverName = YurisNamePlate::NameOf(std::string(c.text, *c.length), Codepage == CP_UTF8); InterlockedExchange(&Covered, 1);
 }
 static void Embed(hook_context *, TextBuffer buffer, HookParam *);
+static void LeaveBody(const char *why);
 static void Text(hook_context *, HookParam *, TextBuffer *buffer, uintptr_t *) {
   Context c;
   if ((!On && !Placed && !Choices.Active()) || !Read(&c)) return;
   Choices.Close();
+  if (BodyAway && !BodySeen) LeaveBody("no character of a whole message on the canvas");
+  BodyAway = false;
   InterlockedExchange(&Hiding, 0); // a new message: the one before it is over, this one is hidden only when the host answers so
   AcquireSRWLockExclusive(&BodyLock); BodyPage.Begin(); ReleaseSRWLockExclusive(&BodyLock);
   InterlockedExchange(&Covered, 0); if (InterlockedExchange(&Placed, 0)) Msg::Log("%s", YurisNamePlate::Gone);
@@ -110,7 +115,10 @@ static bool PlaceGlyph(const unsigned char *ch, bool utf8) {
   long x = 0, y = 0;
   if (!pen.ok) { LeaveBody("no font cell and layer beside the pen"); return false; }
   if (!YurisBody::LayerOf(pen.node, LayerX, LayerY, &x, &y)) { LeaveBody("the pen's layer does not hold an X / Y"); return false; }
-  if (!YurisBody::OnCanvas(BodyTable, x + pen.x, y + pen.y, pen.sx, pen.sy)) { LeaveBody("a character outside the canvas"); return false; }
+  /* a line that slides in is drawn into a layer still outside the picture: such a character is reported as it is, the reader gives
+     that line its ordinary place (core/yuris-draw.cjs) and the layer goes on. Only a build where not one character has ever been on
+     the canvas is read wrong (Text) */
+  if (YurisBody::OnCanvas(BodyTable, x + pen.x, y + pen.y, pen.sx, pen.sy)) BodySeen = true; else BodyAway = true;
   size_t step = YurisMessageHide::Step(ch[0], utf8);
   std::string text = utf8 ? std::string((const char *)ch, step) : YurisNamePlate::Utf8(std::string((const char *)ch, step), 932);
   if (text.empty() || text.size() > 4 || (unsigned char)text[0] < 0x20) text = " ";

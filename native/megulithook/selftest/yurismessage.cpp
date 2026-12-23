@@ -255,7 +255,14 @@ static void Replay(const YurisMessageSnippet &s, const YurisMessageSig::Hit &fou
       Check(YurisMessage::Hiding == 0 && drawn(line) == line, n + ": positions off, the next message is not hidden: " + what);
     };
     next(); YurisBody::Pen.ok = false; off("no font cell beside the pen");
-    next(); pen(900, 15); off("a character outside the canvas");
+    // one line outside the picture (it slides in) is that line's matter: it stays hidden, its places are told, the next line is as before
+    next(); YurisMessage::BodySeen = true; pen(900, 15);
+    Check(drawn(line) == blankLine && Logs.size() == 1 && Logs[0].find(" pen=934,484;") != std::string::npos, n + ": positions: a line drawn outside the canvas stays with the reader");
+    next(); Check(drawn(line) == blankLine && Logs.size() == 1 && !YurisMessage::BodyOff, n + ": positions: the line after it is placed as before");
+    // a build where no character is ever on the canvas is read wrong: it leaves with the next message
+    next(); YurisMessage::BodySeen = false; pen(900, 15); drawn(line); Logs.clear();
+    YurisMessage::Text(nullptr, nullptr, &read, nullptr);
+    Check(YurisMessage::BodyOff == 1 && YurisMessage::Hiding == 0 && drawn(line) == line && Logs.size() == 2 && Logs[1] == "ToMe_DRAWRUN engine=yuris body=off", n + ": positions off: no character of a whole message on the canvas");
     next(); layer[0x24c] = 7; off("the layer's field is not a 64-bit number"); layer[0x24c] = 0;
     next(); object = 0; memcpy(node + 0x34, &object, 4); off("no layer in the node");
     YurisMessage::Roles = YurisMessage::Body; YurisMessage::BodyOff = 0; YurisMessage::BodyReady = 0;
