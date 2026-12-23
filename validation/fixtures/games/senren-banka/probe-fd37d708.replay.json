@@ -30,6 +30,18 @@
    "seq": 49
   },
   {
+   "kind": "hide",
+   "at": 8198,
+   "seq": 2,
+   "visible": false
+  },
+  {
+   "kind": "hide",
+   "at": 8951,
+   "seq": 2,
+   "visible": false
+  },
+  {
    "kind": "drawn",
    "at": 9702,
    "text": "『お客さん』",
@@ -42,6 +54,18 @@
    "at": 9756,
    "chars": 6,
    "seq": 50
+  },
+  {
+   "kind": "hide",
+   "at": 10885,
+   "seq": 3,
+   "visible": false
+  },
+  {
+   "kind": "hide",
+   "at": 11697,
+   "seq": 3,
+   "visible": false
   },
   {
    "kind": "drawn",
@@ -58,6 +82,18 @@
    "seq": 51
   },
   {
+   "kind": "hide",
+   "at": 14246,
+   "seq": 4,
+   "visible": false
+  },
+  {
+   "kind": "hide",
+   "at": 14990,
+   "seq": 4,
+   "visible": false
+  },
+  {
    "kind": "drawn",
    "at": 15764,
    "text": "「お客さんってば」",
@@ -70,6 +106,18 @@
    "at": 23207,
    "chars": 14,
    "seq": 52
+  },
+  {
+   "kind": "hide",
+   "at": 24183,
+   "seq": 5,
+   "visible": false
+  },
+  {
+   "kind": "hide",
+   "at": 24991,
+   "seq": 5,
+   "visible": false
   },
   {
    "kind": "drawn",
@@ -164,6 +212,18 @@
    "orphan": 0
   },
   {
+   "kind": "hide",
+   "at": 34058,
+   "seq": 9,
+   "visible": false
+  },
+  {
+   "kind": "hide",
+   "at": 34895,
+   "seq": 9,
+   "visible": false
+  },
+  {
    "kind": "drawn",
    "at": 35438,
    "text": "電車を降りて、駅前でタクシーを捕まえたものの、いつの間にかうたたねしていたらしい。",
@@ -200,6 +260,12 @@
    "at": 54650,
    "paired": 3,
    "orphan": 0
+  },
+  {
+   "kind": "hide",
+   "at": 55235,
+   "seq": 10,
+   "visible": false
   },
   {
    "kind": "box",
@@ -243,6 +309,12 @@
    "ch": 863
   },
   {
+   "kind": "hide",
+   "at": 56773,
+   "seq": 11,
+   "visible": false
+  },
+  {
    "kind": "box",
    "at": 56952,
    "line": 100007,
@@ -275,6 +347,18 @@
    "at": 57170,
    "paired": 5,
    "orphan": 0
+  },
+  {
+   "kind": "hide",
+   "at": 58148,
+   "seq": 12,
+   "visible": false
+  },
+  {
+   "kind": "hide",
+   "at": 58898,
+   "seq": 12,
+   "visible": false
   },
   {
    "kind": "drawn",
@@ -317,6 +401,12 @@
    "h": 31,
    "cw": 1535,
    "ch": 863
+  },
+  {
+   "kind": "hide",
+   "at": 62028,
+   "seq": 13,
+   "visible": false
   },
   {
    "kind": "box",
@@ -371,6 +461,12 @@
    "ch": 863
   },
   {
+   "kind": "hide",
+   "at": 63607,
+   "seq": 14,
+   "visible": false
+  },
+  {
    "kind": "line",
    "at": 63660,
    "chars": 34,
@@ -392,6 +488,12 @@
    "h": 31,
    "cw": 1535,
    "ch": 863
+  },
+  {
+   "kind": "hide",
+   "at": 64798,
+   "seq": 15,
+   "visible": false
   },
   {
    "kind": "box",
@@ -435,6 +537,12 @@
    "ch": 863
   },
   {
+   "kind": "hide",
+   "at": 66357,
+   "seq": 16,
+   "visible": false
+  },
+  {
    "kind": "box",
    "at": 66707,
    "line": 100012,
@@ -474,6 +582,18 @@
    "at": 66957,
    "paired": 10,
    "orphan": 0
+  },
+  {
+   "kind": "hide",
+   "at": 67963,
+   "seq": 17,
+   "visible": false
+  },
+  {
+   "kind": "hide",
+   "at": 68730,
+   "seq": 17,
+   "visible": false
   },
   {
    "kind": "drawn",
@@ -559,6 +679,12 @@
    "orphan": 0
   },
   {
+   "kind": "hide",
+   "at": 178115,
+   "seq": 19,
+   "visible": false
+  },
+  {
    "kind": "box",
    "at": 178162,
    "line": 100015,
@@ -591,6 +717,18 @@
    "h": 31,
    "cw": 1535,
    "ch": 863
+  },
+  {
+   "kind": "hide",
+   "at": 179474,
+   "seq": 20,
+   "visible": false
+  },
+  {
+   "kind": "hide",
+   "at": 180396,
+   "seq": 20,
+   "visible": false
   },
   {
    "kind": "drawn",
@@ -654,6 +792,12 @@
    "at": 1988800,
    "paired": 1,
    "orphan": 0
+  },
+  {
+   "kind": "hide",
+   "at": 1989054,
+   "seq": 2,
+   "visible": false
   },
   {
    "kind": "box",
@@ -720,6 +864,18 @@
    "ch": 863
   },
   {
+   "kind": "hide",
+   "at": 1991582,
+   "seq": 3,
+   "visible": false
+  },
+  {
+   "kind": "hide",
+   "at": 1992418,
+   "seq": 3,
+   "visible": false
+  },
+  {
    "kind": "drawn",
    "at": 1992961,
    "text": "「………」",
@@ -775,6 +931,18 @@
    "seq": 5
   },
   {
+   "kind": "hide",
+   "at": 1997736,
+   "seq": 5,
+   "visible": false
+  },
+  {
+   "kind": "hide",
+   "at": 1997736,
+   "seq": 5,
+   "visible": false
+  },
+  {
    "kind": "box",
    "at": 1997738,
    "line": 100005,
@@ -823,6 +991,12 @@
    "orphan": 0
   },
   {
+   "kind": "hide",
+   "at": 2000194,
+   "seq": 6,
+   "visible": false
+  },
+  {
    "kind": "box",
    "at": 2000251,
    "line": 100007,
@@ -857,6 +1031,12 @@
    "ch": 863
   },
   {
+   "kind": "hide",
+   "at": 2001448,
+   "seq": 7,
+   "visible": false
+  },
+  {
    "kind": "box",
    "at": 2001531,
    "line": 100008,
@@ -889,6 +1069,12 @@
    "at": 2001753,
    "paired": 7,
    "orphan": 0
+  },
+  {
+   "kind": "hide",
+   "at": 2003182,
+   "seq": 8,
+   "visible": false
   },
   {
    "kind": "box",
@@ -943,6 +1129,12 @@
    "ch": 863
   },
   {
+   "kind": "hide",
+   "at": 2004235,
+   "seq": 9,
+   "visible": false
+  },
+  {
    "kind": "line",
    "at": 2004429,
    "chars": 41,
@@ -966,12 +1158,24 @@
    "orphan": 0
   },
   {
+   "kind": "hide",
+   "at": 2006355,
+   "seq": 10,
+   "visible": false
+  },
+  {
    "kind": "drawn",
    "at": 2006972,
    "text": "電車を降りて、駅前でタクシーを捕まえたものの、いつの間にかうたたねしていたらしい。",
    "top": 812,
    "clientY": 102,
    "glyph": 29
+  },
+  {
+   "kind": "hide",
+   "at": 2007143,
+   "seq": 10,
+   "visible": false
   },
   {
    "kind": "box",
@@ -1014,6 +1218,12 @@
    "ch": 863
   },
   {
+   "kind": "hide",
+   "at": 2011012,
+   "seq": 11,
+   "visible": false
+  },
+  {
    "kind": "line",
    "at": 2011211,
    "chars": 19,
@@ -1048,6 +1258,12 @@
    "ch": 863
   },
   {
+   "kind": "hide",
+   "at": 2012261,
+   "seq": 12,
+   "visible": false
+  },
+  {
    "kind": "aux",
    "at": 2012338,
    "texts": [
@@ -1065,6 +1281,18 @@
    "at": 2012391,
    "paired": 12,
    "orphan": 0
+  },
+  {
+   "kind": "hide",
+   "at": 2013456,
+   "seq": 13,
+   "visible": false
+  },
+  {
+   "kind": "hide",
+   "at": 2014342,
+   "seq": 13,
+   "visible": false
   },
   {
    "kind": "box",
@@ -1099,6 +1327,12 @@
    "h": 31,
    "cw": 1535,
    "ch": 863
+  },
+  {
+   "kind": "hide",
+   "at": 2015747,
+   "seq": 14,
+   "visible": false
   },
   {
    "kind": "box",
@@ -1146,6 +1380,12 @@
    "ch": 863
   },
   {
+   "kind": "hide",
+   "at": 2017277,
+   "seq": 15,
+   "visible": false
+  },
+  {
    "kind": "line",
    "at": 2017363,
    "chars": 34,
@@ -1156,6 +1396,18 @@
    "at": 2017392,
    "paired": 15,
    "orphan": 0
+  },
+  {
+   "kind": "hide",
+   "at": 2018473,
+   "seq": 16,
+   "visible": false
+  },
+  {
+   "kind": "hide",
+   "at": 2019224,
+   "seq": 16,
+   "visible": false
   },
   {
    "kind": "box",
@@ -1197,6 +1449,12 @@
    "h": 31,
    "cw": 1535,
    "ch": 863
+  },
+  {
+   "kind": "hide",
+   "at": 2020714,
+   "seq": 17,
+   "visible": false
   },
   {
    "kind": "line",
@@ -1332,6 +1590,12 @@
    "ch": 863
   },
   {
+   "kind": "hide",
+   "at": 2029374,
+   "seq": 21,
+   "visible": false
+  },
+  {
    "kind": "box",
    "at": 2030119,
    "line": 100022,
@@ -1341,6 +1605,12 @@
    "h": 31,
    "cw": 1535,
    "ch": 863
+  },
+  {
+   "kind": "hide",
+   "at": 2030147,
+   "seq": 21,
+   "visible": false
   },
   {
    "kind": "box",
@@ -1401,6 +1671,12 @@
    "ch": 863
   },
   {
+   "kind": "hide",
+   "at": 2033673,
+   "seq": 22,
+   "visible": false
+  },
+  {
    "kind": "line",
    "at": 2033822,
    "chars": 14,
@@ -1416,6 +1692,18 @@
    "h": 31,
    "cw": 1535,
    "ch": 863
+  },
+  {
+   "kind": "hide",
+   "at": 2034988,
+   "seq": 23,
+   "visible": false
+  },
+  {
+   "kind": "hide",
+   "at": 2035949,
+   "seq": 23,
+   "visible": false
   },
   {
    "kind": "drawn",
@@ -1478,6 +1766,12 @@
    "ch": 863
   },
   {
+   "kind": "hide",
+   "at": 2043004,
+   "seq": 25,
+   "visible": false
+  },
+  {
    "kind": "box",
    "at": 2043239,
    "line": 100027,
@@ -1506,6 +1800,12 @@
    "ch": 863
   },
   {
+   "kind": "hide",
+   "at": 2045479,
+   "seq": 26,
+   "visible": false
+  },
+  {
    "kind": "line",
    "at": 2045514,
    "chars": 21,
@@ -1521,6 +1821,12 @@
    "h": 31,
    "cw": 1535,
    "ch": 863
+  },
+  {
+   "kind": "hide",
+   "at": 2047331,
+   "seq": 27,
+   "visible": false
   },
   {
    "kind": "box",
@@ -1551,6 +1857,12 @@
    "ch": 863
   },
   {
+   "kind": "hide",
+   "at": 2048825,
+   "seq": 28,
+   "visible": false
+  },
+  {
    "kind": "box",
    "at": 2049057,
    "line": 100030,
@@ -1579,6 +1891,12 @@
    "ch": 863
   },
   {
+   "kind": "hide",
+   "at": 2050318,
+   "seq": 29,
+   "visible": false
+  },
+  {
    "kind": "box",
    "at": 2050485,
    "line": 100031,
@@ -1601,6 +1919,12 @@
    "at": 2050732,
    "chars": 40,
    "seq": 30
+  },
+  {
+   "kind": "hide",
+   "at": 2051906,
+   "seq": 30,
+   "visible": false
   },
   {
    "kind": "drawn",
@@ -1743,6 +2067,12 @@
    "ch": 863
   },
   {
+   "kind": "hide",
+   "at": 2054582,
+   "seq": 30,
+   "visible": false
+  },
+  {
    "kind": "box",
    "at": 2054606,
    "line": 100044,
@@ -1854,6 +2184,12 @@
    "ch": 863
   },
   {
+   "kind": "hide",
+   "at": 2056470,
+   "seq": 43,
+   "visible": false
+  },
+  {
    "kind": "aux",
    "at": 2056530,
    "texts": [
@@ -1888,6 +2224,18 @@
    "at": 2057034,
    "chars": 29,
    "seq": 46
+  },
+  {
+   "kind": "hide",
+   "at": 2058080,
+   "seq": 46,
+   "visible": false
+  },
+  {
+   "kind": "hide",
+   "at": 2058886,
+   "seq": 46,
+   "visible": false
   },
   {
    "kind": "drawn",
@@ -1926,6 +2274,12 @@
    "seq": 47
   },
   {
+   "kind": "hide",
+   "at": 2062432,
+   "seq": 47,
+   "visible": false
+  },
+  {
    "kind": "box",
    "at": 2063182,
    "line": 100048,
@@ -1935,6 +2289,12 @@
    "h": 31,
    "cw": 1535,
    "ch": 863
+  },
+  {
+   "kind": "hide",
+   "at": 2063227,
+   "seq": 47,
+   "visible": false
   },
   {
    "kind": "line",
@@ -1952,6 +2312,18 @@
    "h": 31,
    "cw": 1535,
    "ch": 863
+  },
+  {
+   "kind": "hide",
+   "at": 2064538,
+   "seq": 48,
+   "visible": false
+  },
+  {
+   "kind": "hide",
+   "at": 2065234,
+   "seq": 48,
+   "visible": false
   },
   {
    "kind": "drawn",
@@ -2478,7 +2850,7 @@
   "pass": true,
   "over": [],
   "metrics": {
-   "hideVisible": null,
+   "hideVisible": 0.059,
    "dropRate": 0,
    "repeatRate": 0,
    "choiceMismatch": 0,
