@@ -275,9 +275,16 @@ class Reader{
   let learning;try{learning=this.runtime.learning?.();}catch{}if(typeof learning?.useNames!=='function')return;
   // A game without a VNDB id is found on VNDB by its titles (name-reading.cjs vnForTitles).
   const {vndbId,titles}=require('../core/name-reading.cjs').gameVndb(game);
-  const gameId=game?.id||null;learning.useNames(null);this.bindReadings(learning,game);if(!vndbId&&!titles.some(Boolean))return;
+  const gameId=game?.id||null;learning.useNames(null);this.bindReadings(learning,game);this.warmReading(learning);if(!vndbId&&!titles.some(Boolean))return;
   require('../core/name-reading.cjs').gameNames(vndbId,{titles,folder:path.join(this.root,'cache','vndb-names'),lookup:s=>learning.readings.lookup(s)})
    .then(names=>{if(this.gameId===gameId)learning.useNames(names);}).catch(()=>{});
+ }
+ /* The first line of a game waited for the word splitter to start (its own process and dictionary) and for the stored script's
+    readings, while the game's text was already hidden. Both start when the game is bound; nothing is installed for it. */
+ warmReading(learning){
+  if(typeof learning?.tokenize!=='function'||learningTools.forReader(this)!==null)return;
+  try{if(!learning.installed?.())return;}catch{return;}
+  Promise.resolve().then(()=>learning.tokenize('一',{names:true})).catch(()=>{});
  }
  /* #1134 the game's own readings come before VNDB names and the dictionary for furigana, the speech button and lookup
     (core/game-reading.cjs): this line's ruby, the ruby of lines seen before (GameRuby), the ruby the whole stored script always

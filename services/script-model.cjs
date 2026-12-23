@@ -57,7 +57,7 @@ function optionsFor(id,profile,session,exe){
   if(id==='willadv')return {wsc:true};
   if(id==='system4')return path.basename(exe,path.extname(exe));
   if(id==='yarnspinner')return {exe,discover:profile?.engine==='unity'};
-  if(id==='unity-assets')return {exe};
+  if(id==='unity-assets'||id==='bgi')return {exe};
   if(id==='nscripter')return profile?.source?.scriptSpeakerCommentPrefix || '';
   if(id==='naninovel')return (session || components.moduleScope(null)).requireAdapt('services/original-engines/naninovel.cjs').semanticOptions?.(profile);
 }

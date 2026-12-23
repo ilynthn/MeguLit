@@ -101,7 +101,7 @@ function parse(line){
 }
 function receive(h,line){
  const m=parse(line);if(!m||m.engine!==h.profile?.engine||m.ready)return;
- if(m.cleared!==undefined){clear(h);return;}
+ if(m.cleared!==undefined){clear(h);h.pageEmptied();return;}
  if(m.restored!==undefined){restored(h);return;}
  if(!allowed(h))return;
  if(m.typing!==undefined){typing(h,m);return;}

@@ -51,7 +51,7 @@ test('a BitBlt picture that stays the same while the screen moves is frozen and 
  assert.match(probe,/const int RecentMs=1000;/);
  assert.match(probe,/var now=DateTime\.UtcNow;Resumed\(now\);/,'a pause between ticks starts the counting again (self-tested in GameSceneProbe.SelfTest)');
  assert.match(cap,/c\.LastAt<=after\|\|\(now-c\.LastAt\)\.TotalMilliseconds>maxAgeMs\|\|/,'Recent: a print older than the caller allows is not given (self-tested in FreezeSelfTest)');
- assert.match(probe,/>1900&&seen>=3\)\{Line\(\);return null;\}/,'sparse pictures: at least three after an input');
+ assert.match(probe,/>1900&&seen>=3\)\{Settle\(\);return null;\}/,'sparse pictures: at least three after an input');
  assert.match(bridge,/if\(!GameCapture\.FreezeSelfTest\(\)\)return 10;/);
 });
 

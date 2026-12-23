@@ -115,6 +115,8 @@ int main(){
    host_connected=true;InterlockedExchange(&BgiBody::Hide,1);}
   {Chain a;a.Add(0x82a0,0,0);a.Type();a.Free();}ClearWindow(Window);Drew.clear();Switch(false);Check(Drew.empty(),"a page the engine emptied does not come back");InterlockedExchange(&BgiBody::Hide,1);
   {Chain a;a.Add(0x82a0,0,0);a.Type();a.Free();}WindowObject[0x194/4]=0x6000;Drew.clear();Switch(false);Check(Drew.empty(),"nor one whose window has another layer now");WindowObject[0x194/4]=0x5000;InterlockedExchange(&BgiBody::Hide,1);}
+ {// the player holds the skip key: the game's own page, and it stops at a choice with the window emptied
+  Switch(false);Logs.clear();{Chain a;a.Add(0x82a0,0,0);a.Free();}ClearWindow(Window);Check(Count("cleared=")==1,"the end of a page the game drew itself is said too");ClearWindow(Window);Check(Count("cleared=")==1,"once");InterlockedExchange(&BgiBody::Hide,1);}
  {Logs.clear();Drew.clear();Global=0;Chain m;m.Add(0x82a0,0,0);m.Type();Check(NoneHidden()&&Logs.empty(),"without the screen's size nothing is hidden");m.Free();Global=(DWORD)Display;}
  {Logs.clear();Drew.clear();DrawFails=1;Chain m;m.Add(0x82a0,0,0);m.Add(0x82a2,24,0);m.Type(0,1);bool quiet=Logs.empty();DrawFails=0;m.Type(1);Check(quiet&&Count("body=")==1&&Count("pen=140,520,24;164,520,24")==1,"the place is taken from the first glyph the engine could draw");m.Free();}
  {Logs.clear();Drew.clear();Chain m;m.Add(0x82a0,0,0);m.Add(0xf040,24,0);m.Type();Check(NoneHidden()&&Logs.empty(),"a message with a character only the game's font has stays the game's");m.Free();

@@ -12,7 +12,7 @@
 //   ToMe_DRAWRUN engine=bgi body=<message> at=<characters before this record> canvas=<w>,<h> size=<glyph height> color=<aarrggbb>
 //     pen=<x,y,w;...> text=<UTF-8, one character a pen>
 //   ToMe_DRAWRUN engine=bgi restored=<message>    the page up to that message is the game's own again
-//   ToMe_DRAWRUN engine=bgi cleared=<message>     the engine emptied the text layer of that message
+//   ToMe_DRAWRUN engine=bgi cleared=<message>     the engine emptied the text layer; the page may have been the game's own (a skip, the hide off)
 #pragma once
 #include <windows.h>
 #include <intrin.h>
@@ -35,7 +35,7 @@ static bool Found = false; static volatile LONG Installed = 0, Hide = 0;
 static void *DrawOriginal = nullptr; void *ClearOriginal = nullptr;
 static std::vector<Cell> Open; static unsigned OpenColor = 0; static bool Over = false;    // the chain being laid out (or finished, and not drawn yet)
 static std::vector<std::uintptr_t> Shown;                       // every node of the message being typed, readings included
-static bool Hidden = false; static unsigned Serial = 0; static std::uintptr_t Window = 0; static bool Said = false;
+static bool Hidden = false; static unsigned Serial = 0; static std::uintptr_t Window = 0; static bool Typed = false; // the window's page has text on it, hidden or not
 
 static std::uintptr_t Next(std::uintptr_t node) { return *(const std::uintptr_t *)(node + 0x44); }
 static std::string Utf8(const char *sjis, int bytes) {
@@ -50,6 +50,7 @@ static bool Follows(std::uintptr_t prev) {
   return false;
 }
 static void OnLink(std::uintptr_t node, std::uintptr_t prev, unsigned code, unsigned color, long x, long y) {
+  Typed = true;
   if (Open.empty() || !Follows(prev)) { Open.clear(); Over = false; OpenColor = color | 0xff000000u; }
   if (Open.size() < MaxCells) Open.push_back({node, x, y, code}); else Over = true;
 }
@@ -150,14 +151,14 @@ static bool Before(std::uintptr_t window, std::uintptr_t image) {
     if (!Take(node, &cells)) return false;
     Hidden = Hide && host_connected && Whole(cells) && ScreenSafe(&Width, &Height); // the whole message is hidden, or none of it
     if (Hidden) { Serial++; Waiting.swap(cells); } else Waiting.clear();
-    if (Hidden) Window = window;
+    Window = window;
   }
   return Hidden;
 }
 static void After(const long *out, long x, long y) {
   if (Waiting.empty()) return;
   std::vector<Cell> cells; cells.swap(Waiting);
-  Said = true; Say(cells, out[0] - x, out[1] - y, Width, Height);
+  Say(cells, out[0] - x, out[1] - y, Width, Height);
 }
 // what a hidden glyph looks like: the engine's picture {pixels, bytes a row, width, height, format, bytes a pixel}, its pixels copied (the
 // node is freed when the message is done), and the arguments it was drawn with
@@ -215,8 +216,8 @@ static int __stdcall DrawHook(std::uintptr_t window, long *out, long x, long y, 
 static void OnClear(std::uintptr_t window) {
   if (window != Window) return;
   Forget();
-  if (!Said) return;
-  Said = false; Msg::Log("ToMe_DRAWRUN engine=bgi cleared=%u", Serial);
+  if (!Typed) return;
+  Typed = false; Msg::Log("ToMe_DRAWRUN engine=bgi cleared=%u", Serial);
 }
 static int ClearRegister = 0; // the register that holds the window, as pushad stores it
 static void __cdecl ClearHit(const DWORD *regs) { __try { OnClear(regs[7 - ClearRegister]); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
