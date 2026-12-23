@@ -12,5 +12,8 @@ module.exports={
  /* calibrateThenHide: the first lines stay the game's until its layout was read off them. For engines nothing reports a line's place in; an
     engine whose own layer does says false in its `uncalibrated` block, or its engine side says when it found this build's text
     (profileFor, input.layoutReady) */
- placement:{insideClient:true,calibrateThenHide:true,webPageBottom:true},
+ /* rowsAsTyped: whichever engine reports its rows (page.engineRows) while it types them: every character stands on the game's place at the
+    game's size from its first frame, however the sentence's text arrives (whole, in pieces, or only once it is typed out) */
+ page:{rowsAsTyped:true},
+ placement:{insideClient:true,translationAboveFirst:true,calibrateThenHide:true,webPageBottom:true},
 };

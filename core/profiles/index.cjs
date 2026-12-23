@@ -192,6 +192,10 @@ function messageWindow(engine,folder){
   return value&&clone(value);
  }catch{return null;}
 }
+/* a profile whose places are to come from an engine, glyph or GPU layer, and that gives way when none does (input.noPlaces) */
+const placesGivenUp=p=>String(p?.layers||'').split('+').includes('no-places');
+const placesExpected=p=>{const on=String(p?.layers||'').split('+');return p?.placement?.calibrateThenHide!==true&&!p?.placement?.dialogueArea&&
+ (on.includes('engine-uncalibrated')||on.includes('seed-skeleton')&&!on.some(l=>/^(shared|auto|official|verified|seed$|seed-game|seed-version)/.test(l)));};
 const OUTSIDE=[['sharedGame','shared-game'],['shared','shared'],['auto','auto'],['officialGame','official-game'],['official','official'],['verifiedLocal','verified-local'],['user','user'],['stepDown','stepdown']];
 function profileFor(input={}){input=input||{};const hit=findGame(input);const game=hit?.game||null;const {clean}=require('./domains.cjs');
  const engine=engineId(input.engine)||engineId(game?.engine)||(input.folder?lunaEngine(input.folder):'');const eng=loadEngine(engine);
@@ -230,6 +234,9 @@ function profileFor(input={}){input=input||{};const hit=findGame(input);const ga
  const framework=frameworkFor(input.engine,engine,game?.ext?.framework);
  if(framework){s=merge(s,clone(framework.settings));layers.push('engine-'+framework.engine);}
  if(game&&(!game.seed||game.status==='skeleton')){s=merge(s,clone(game.settings||{}));layers.push(game.seed?'seed-skeleton':'game');}
+ /* this run hid several lines and no layer said where one character is (HookNative placesDue): calibrated from the game's picture. A
+    skeleton names a game, it does not say its places were ever seen */
+ if(input.noPlaces===true&&!seedVersion&&!relayDiff&&(advice.length||game?.seed&&game.status==='skeleton'&&!plain(input.auto))){s=merge(s,{placement:{calibrateThenHide:true}});layers.push('no-places');}
  /* 2026-11-27 MeguLit-Adapter: the exe hash missed, and this game's seed says source.versionMatch 'prints': the version layer its
     recorded prints name (a no-DVD / updated / renamed exe of the same build) is a candidate only, so it goes in low, where a skeleton
     seed goes (under this PC's calibration; the self-check gate decides), never in the official slot */
@@ -284,4 +291,4 @@ function lunaEngine(dir){if(!dir)return '';const owners=[];for(const f of readDi
  for(const h of hits){const e=owners.find(o=>o.lunaHook.includes(h.cls));if(e)return e.engine;}return '';}
 /* the RegExps of choice.filters (bad sources are skipped) */
 function choiceFilters(p){const out=[];for(const src of get(p,'choice.filters',[]))try{out.push(new RegExp(String(src),'u'));}catch{}return out;}
-module.exports={messageWindow,DEFAULTS,OPEN,forLang,profileFor,unityFramework,unityComponent,merge,apply,known,engineId,sameEngine,lunaEngine,matchScore,findGame,games,loadEngine,unknownKeys,traceLine,get,choiceFilters,reload,GENERIC_EXE,ENGINE_DIR,GAME_DIR};
+module.exports={messageWindow,placesGivenUp,placesExpected,DEFAULTS,OPEN,forLang,profileFor,unityFramework,unityComponent,merge,apply,known,engineId,sameEngine,lunaEngine,matchScore,findGame,games,loadEngine,unknownKeys,traceLine,get,choiceFilters,reload,GENERIC_EXE,ENGINE_DIR,GAME_DIR};

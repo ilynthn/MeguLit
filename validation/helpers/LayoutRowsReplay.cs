@@ -16,8 +16,11 @@ using System.Windows.Forms;
 //  LINE  a line of two rows in a dialogue box: what the host is sent once the picture stands still, with the cells it was drawn at
 //  PAGE  a page: the next line arrives under the first, which stays on screen; only the new line's rows are sent
 //  NONE  a picture without text
-// --window: SHOT  the same line in a real window (this process's own, not activated), read the way the bridge reads a game:
-//  picture after picture of one page until the line stands still
+// With --capture (on a desktop of its own, tools/run-isolated.cjs) the pictures come from a window through the capture schedule, read
+// the way the bridge reads a game: picture after picture of one page until the line stands still.
+//  WINDOW  two lines after each other on a game that stands still, asked for as the host asks (CalibrateLine), read on the bridge's tick
+//  SHOT  one line of a window that does not change; TYPED  the line is typed out while it is read. searched: how often the text
+//  detector ran
 static class LayoutRowsReplay {
  const BindingFlags Flags=BindingFlags.NonPublic|BindingFlags.Instance|BindingFlags.Static|BindingFlags.Public;
  const int W=1280,H=720,Em=28;
@@ -53,22 +56,38 @@ static class LayoutRowsReplay {
   Console.WriteLine(name+" "+Json.Serialize(new{sent=sent,text=d==null?"":d.Text,advances=d==null?null:d.Advances,truth=d==null?null:new{pens=d.Pens,cross=d.Cross,breaks=d.Breaks}}));
  }
  class Quiet:Form{protected override bool ShowWithoutActivation{get{return true;}}}
- static void Shot(string[] line){
+ static void Shot(string name,string[] line,string[] start){
   using(var picture=Scene(false))using(var form=new Quiet{ClientSize=new Size(W,H),FormBorderStyle=FormBorderStyle.None,ShowInTaskbar=false}){
-   var d=Draw(picture,line,170,545,44);form.Paint+=delegate(object s,PaintEventArgs e){e.Graphics.DrawImageUnscaled(picture,0,0);};
+   int searched=0;GameTextMask.Locator=delegate(Bitmap shot){searched++;return new List<Rectangle>(boxes);};
+   boxes.Clear();var d=Draw(picture,start??line,170,545,44);form.Paint+=delegate(object s,PaintEventArgs e){e.Graphics.DrawImageUnscaled(picture,0,0);};
    form.Show();form.Update();for(int i=0;i<10;i++){Application.DoEvents();Thread.Sleep(20);}
    CaptureSchedule.For(form.Handle).Bind();
    Dictionary<string,object> sent=null;var mask=new GameTextMask(o=>{var m=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(o));if("layoutRows".Equals(m["type"]))sent=m;});
-   mask.Calibrate(true);mask.CalibrateLine(d.Text);
-   for(var end=DateTime.UtcNow.AddSeconds(15);sent==null&&DateTime.UtcNow<end;Thread.Sleep(16)){mask.Tick(form.Handle,0,0,W,H,true,0,0);Application.DoEvents();}
-   Print("SHOT",sent,d);}
+   mask.Calibrate(true);mask.CalibrateLine(String.Concat(line));var typed=DateTime.UtcNow.AddMilliseconds(start==null?1e6:420);
+   for(var end=DateTime.UtcNow.AddSeconds(15);sent==null&&DateTime.UtcNow<end;Thread.Sleep(16)){if(DateTime.UtcNow>=typed){typed=DateTime.MaxValue;boxes.Clear();d=Draw(picture,line,170,545,44);form.Refresh();}mask.Tick(form.Handle,0,0,W,H,true,0,0);Application.DoEvents();}
+   if(sent!=null)sent["searched"]=searched;Print(name,sent,d);}
+ }
+ /* a window the size of the game that shows the picture */
+ static void Window(){
+  using(var form=new Form{ClientSize=new Size(W,H),FormBorderStyle=FormBorderStyle.None,StartPosition=FormStartPosition.Manual,Location=new Point(0,0)}){
+   var size=new Size(W,H);Bitmap picture=Scene(false);form.Paint+=delegate(object s,PaintEventArgs e){e.Graphics.DrawImageUnscaled(picture,0,0);};
+   form.Show();form.Update();Application.DoEvents();CaptureSchedule.For(form.Handle).Bind();
+   var got=new List<object>();var mask=new GameTextMask(o=>{lock(got)got.Add(o);});mask.Calibrate(true);
+   var answers=new List<object>();
+   foreach(var line in new[]{new[]{"「昨日の夜、駅前の本屋で偶然先生に会ったんだけ","ど、なんだか様子がおかしくて声をかけたんだ」"},new[]{"窓の外では雨が降り続いていて、遠くの街灯だけが","ぼんやりと光っていた。"}}){
+    boxes=new List<Rectangle>();var next=Scene(false);var d=Draw(next,line,170,545,44);picture=next;form.Invalidate();form.Update();Application.DoEvents();
+    CaptureSchedule.For(form.Handle).Next();mask.CalibrateLine(d.Text);Dictionary<string,object> sent=null;
+    for(var clock=DateTime.UtcNow;sent==null&&(DateTime.UtcNow-clock).TotalSeconds<15;){Application.DoEvents();mask.Tick(form.Handle,0,0,size.Width,size.Height,true,0,0);
+     lock(got)foreach(var o in got){var m=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(o));if(m.ContainsKey("type")&&(string)m["type"]=="layoutRows"&&(string)m["source"]==d.Text)sent=m;}Thread.Sleep(15);}
+    answers.Add(new{sent,text=d.Text,advances=d.Advances,truth=new{pens=d.Pens,cross=d.Cross,breaks=d.Breaks}});}
+   Console.WriteLine("WINDOW "+Json.Serialize(new{lines=answers}));}
  }
  [STAThread] static int Main(string[] args){
   Console.OutputEncoding=new System.Text.UTF8Encoding(false);
   try{
    GameTextMask.Locator=delegate(Bitmap shot){return new List<Rectangle>(boxes);};
    string[] one={"「昨日の夜、駅前の本屋で偶然先生に会ったんだけ","ど、なんだか様子がおかしくて声をかけたんだ」"};
-   if(args.Length>0&&args[0]=="--window"){Shot(one);return 0;}
+   if(args.Length>0&&args[0]=="--capture"){Window();Shot("SHOT",one,null);Shot("TYPED",one,new[]{one[0]});return 0;}
    {var mask=new GameTextMask(o=>{});boxes.Clear();using(var picture=Scene(false)){var d=Draw(picture,one,170,545,44);Print("LINE",Read(mask,picture,d.Text),d);}}
    {var mask=new GameTextMask(o=>{});boxes.Clear();
     using(var picture=Scene(true)){
