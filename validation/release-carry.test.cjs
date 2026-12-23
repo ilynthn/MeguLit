@@ -4,7 +4,7 @@ const test=require('node:test'),assert=require('node:assert'),fs=require('fs'),p
 /* Release.ps1 builds the package from the previous zip; files deleted from the repository must not be carried over,
    while files git never tracked (prebuilt native helpers) still are. */
 test('release package drops files deleted from the repository',{skip:(process.platform!=='win32'||cp.spawnSync('git',['--version']).status!==0)&&'environment: needs Windows with git on PATH'},()=>{
- const rel=fs.readFileSync(path.join(__dirname,'..','Release.ps1'),'utf8');
+ const rel=fs.readFileSync(path.join(__dirname,'..','tools','Release.ps1'),'utf8');
  const fn=rel.split(/\r?\n/).find(l=>l.startsWith('function Get-DroppedPaths'));
  assert.ok(fn,'Get-DroppedPaths is defined on one line');
  assert.match(rel,/\$dropped=Get-DroppedPaths \$prevNames/);

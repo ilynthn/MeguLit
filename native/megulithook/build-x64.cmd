@@ -4,7 +4,7 @@ if "%MEGULIT_HOOK_TREE%"=="" set "MEGULIT_HOOK_TREE=E:\Apps\work\megulithook"
 rem MeguLitHook64.dll (64-bit hook) from %MEGULIT_HOOK_TREE%\src, the same tree and the same MeguLit files as
 rem build-x86.cmd (GDI hide: MeguLitGdiHide.h, texthook.cc, hijackfuns.cc, embed_util.cc). Toolchain: the VS 2022 build
 rem tools in E:\Apps\build-tools (CMake + Ninja that ship with them), x64 ATL from get-atl-x64.py, MinHook from
-rem preserved\source\lunahoook-adapted\third_party. The DLL lands in src\NativeImpl\LunaHook\builds\Release_win10.
+rem vendor\source\lunahoook-adapted\third_party. The DLL lands in src\NativeImpl\LunaHook\builds\Release_win10.
 rem (The old script used E:\Apps\work\euphoria-test-build\build-deps, which no longer exists.)
 if not defined MEGULIT_VS set "MEGULIT_VS=E:\Apps\build-tools\vs2022\Common7\Tools\VsDevCmd.bat"
 for %%I in ("%MEGULIT_VS%") do set "PATH=%%~dpI..\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;%%~dpI..\IDE\CommonExtensions\Microsoft\CMake\Ninja;%PATH%"
