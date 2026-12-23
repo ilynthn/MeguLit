@@ -17,8 +17,8 @@ const sjis=s=>[...s].map(c=>{
  return pair?'00'+pair:'0000'+c.charCodeAt(0).toString(16).padStart(2,'0');
 }).join('');
 /* a block of w x h image pixels turned a quarter (the engine's Rotate 90) with its origin at (x,y): image (u,v) -> screen (x-v, y+u) */
-const quarter=(id,x,y,w,h,a=1)=>`xf id=${id} v=1 a=${a} img=${w}x${h} pos=${x},${y} clip=0,0,1024,576 q=${[x,y,x,y+w,x-h,y+w,x-h,y].join(',')}`;
-const flat=(id,x,y,w,h)=>`xf id=${id} v=0 a=1 img=${w}x${h} pos=${x},${y} clip=0,0,1280,720 q=${[x,y,x+w,y,x+w,y+h,x,y+h].join(',')}`;
+const quarter=(id,x,y,w,h,a=1)=>`xf id=${id} v=1 a=${a} img=${w}x${h} pos=${x},${y} scr=1024x576 q=${[x,y,x,y+w,x-h,y+w,x-h,y].join(',')}`;
+const flat=(id,x,y,w,h)=>`xf id=${id} v=0 a=1 img=${w}x${h} pos=${x},${y} scr=1280x720 q=${[x,y,x+w,y,x+w,y+h,x,y+h].join(',')}`;
 const cells=(n,x0,y,pitch=20,size=20)=>Array.from({length:n},(_,i)=>[x0+i*pitch,y,pitch,size].join(',')).join(';');
 function hook(profile={draw:{n2systemText:true}}){
  const out={chars:[],sources:[],syncs:0};

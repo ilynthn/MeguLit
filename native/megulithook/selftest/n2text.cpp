@@ -24,11 +24,11 @@ static Image Load(const N2TextBuild &build, bool withCaller = true) {
   std::vector<unsigned char> caller(hi - lo, 0x90);
   for (const auto &w : build.caller) { auto b = Bytes(w.hex); memcpy(caller.data() + (w.va - lo), b.data(), b.size()); }
   if (withCaller) m.data.push_back(caller);
-  for (size_t i = 0; i < m.data.size(); i++) m.segs.push_back({i < 8 ? build.windows[i].va : lo, m.data[i].data(), m.data[i].size()});
+  for (size_t i = 0; i < m.data.size(); i++) m.segs.push_back({i < 9 ? build.windows[i].va : lo, m.data[i].data(), m.data[i].size()});
   return m;
 }
-static int Index(const N2TextBuild &build, unsigned rva) { for (int i = 0; i < 8; i++) if (build.windows[i].va == build.base + rva) return i; return -1; }
-static int Holding(const N2TextBuild &build, unsigned rva) { for (int i = 0; i < 8; i++) if (build.windows[i].va <= build.base + rva && build.base + rva < build.windows[i].va + strlen(build.windows[i].hex) / 2) return i; return -1; }
+static int Index(const N2TextBuild &build, unsigned rva) { for (int i = 0; i < 9; i++) if (build.windows[i].va == build.base + rva) return i; return -1; }
+static int Holding(const N2TextBuild &build, unsigned rva) { for (int i = 0; i < 9; i++) if (build.windows[i].va <= build.base + rva && build.base + rva < build.windows[i].va + strlen(build.windows[i].hex) / 2) return i; return -1; }
 int main() {
   for (const auto &build : N2TextBuilds) {
     Image m = Load(build);
@@ -41,7 +41,8 @@ int main() {
     Check(r.ok && r.stride == 0x54 && r.chars == 0x412c && r.capacity == 0x800 && r.rubyChars == 0x2e12c, "character records and their capacity");
     Check(r.ok && r.rubyStart == 0x5c12c && r.rubyBase == 0x5e12c && r.rubyCount == 0x6012c && r.pageBreak == 0x6412c && r.wait == 0x60, "ruby, page break and click wait tables");
     Check(r.ok && r.image == 0x72134 && r.recSprite == 0x50 && r.spriteX == 0xc && r.spriteY == 0x10 && r.spriteImage == 0x28, "block image and glyph sprite");
-    Check(r.ok && r.alpha == 0x18 && r.clip == 0x20 && r.xform == 0x24 && r.cornerX == 0x80 && r.cornerY == 0x88, "sprite alpha, clip box and quad");
+    Check(r.ok && r.alpha == 0x18 && r.xform == 0x24 && r.cornerX == 0x80 && r.cornerY == 0x88, "sprite alpha and quad");
+    Check(r.ok && r.screenW == 1024 && r.screenH == 576, "the screen the engine composes for");
     Check(r.ok && r.imageW == 8 && r.imageH == 0xc && r.imageBits == 0x28, "image size and pixels");
     // another shape
     { Image x = Load(build); int i = Index(build, build.reveal); x.data[i][0] = 0x56; x.segs[i].b = x.data[i].data();
@@ -50,6 +51,10 @@ int main() {
       Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, "several typewriter routines"), "two typewriters are refused"); }
     { Image x = Load(build); int i = Index(build, build.dirty); x.data[i][5] = 0x90; x.segs[i].b = x.data[i].data();
       Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, "dirty routine has another shape"), "another dirty routine is refused"); }
+    { Image x = Load(build); int i = Index(build, build.dirty) + 1; x.data[i][14] ^= 1; x.segs[i].b = x.data[i].data();
+      Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, "dirty routine cuts to two screens"), "two screen widths in the dirty routine are refused"); }
+    { Image x = Load(build); int i = Index(build, build.dirty) + 1; x.data[i][37] = 0x90; x.segs[i].b = x.data[i].data();
+      Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, "no screen size in the dirty routine"), "a dirty routine without the screen cut is refused"); }
     { Image x = Load(build); int i = Index(build, build.draw); x.data[i][7] = 0x90; x.segs[i].b = x.data[i].data();
       Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, "no sprite routine"), "another sprite routine is refused"); }
     { Image x = Load(build); int i = Holding(build, build.block); x.data[i][build.base + build.block - build.windows[i].va + 11] = 0xf1; x.segs[i].b = x.data[i].data();

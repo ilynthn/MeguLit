@@ -7,7 +7,7 @@
    quarter) and a horizontal box come out of the same arithmetic. A paragraph is one sentence for the reader; the page keeps every
    paragraph until the engine wipes the block (clear) or frees it (gone).
      ToMe_DRAWRUN engine=n2system on: ... | off: <why>
-     ToMe_DRAWRUN engine=n2system xf id= v= a= img=WxH pos=x,y clip=x,y,w,h q=<8 numbers>
+     ToMe_DRAWRUN engine=n2system xf id= v= a= img=WxH pos=x,y scr=WxH q=<8 numbers>
      ToMe_DRAWRUN engine=n2system par id= line= at= n= hid= cells=x,y,w,h;... raw=<6 hex digits a character>
      ToMe_DRAWRUN engine=n2system ruby id= line= at= n= raw=...
      ToMe_DRAWRUN engine=n2system end id= line= | clear id= | gone id= */
@@ -15,7 +15,7 @@ const {formatChars}=require('./text-paths.cjs');
 const Profiles=require('./profiles/index.cjs');
 const HEAD='ToMe_DRAWRUN engine=n2system ';
 const INT='(-?\\d{1,6})',ID='(\\d{1,9})';
-const XF=new RegExp('^xf id='+ID+' v=([01]) a=([01]) img=(\\d{1,5})x(\\d{1,5}) pos='+INT+','+INT+' clip='+[INT,INT,INT,INT].join(',')+' q='+Array(8).fill(INT).join(',')+'$');
+const XF=new RegExp('^xf id='+ID+' v=([01]) a=([01]) img=(\\d{1,5})x(\\d{1,5}) pos='+INT+','+INT+' scr=(\\d{3,4})x(\\d{3,4}) q='+Array(8).fill(INT).join(',')+'$');
 const PAR=new RegExp('^par id='+ID+' line='+ID+' at=(\\d{1,3}) n=(\\d{1,3}) hid=([01]) cells=([-\\d,;]{7,360}) raw=((?:[0-9a-f]{6}){1,12})$');
 const RUBY=new RegExp('^ruby id='+ID+' line='+ID+' at=(\\d{1,3}) n=(\\d{1,3}) raw=((?:[0-9a-f]{6}){1,40})$');
 const END=new RegExp('^end id='+ID+' line='+ID+'$'),DROP=new RegExp('^(clear|gone) id='+ID+'$');
@@ -35,12 +35,12 @@ const codes=raw=>raw.match(/.{6}/g).map(h=>parseInt(h,16));
 /* the quad's corners in the order the engine keeps them: the image's origin, the end of its first row, the end of its first column */
 const ORIGIN=0,ROW=1,COLUMN=3;
 function geometry(xf){
- const [left,top,sw,sh]=xf.clip;
- if(!(sw>=320&&sh>=200&&sw<=8192&&sh<=8192&&xf.iw>0&&xf.ih>0))return null;
+ const [sw,sh]=xf.screen;
+ if(!(sw>=320&&sh>=200&&xf.iw>0&&xf.ih>0))return null;
  const at=i=>[xf.q[2*i],xf.q[2*i+1]],o=at(ORIGIN),r=at(ROW),c=at(COLUMN);
  const ax=(r[0]-o[0])/xf.iw,ay=(r[1]-o[1])/xf.iw,bx=(c[0]-o[0])/xf.ih,by=(c[1]-o[1])/xf.ih;
  if(!(Math.abs(ax*by-ay*bx)>.01))return null;
- const point=(u,v)=>[o[0]+ax*u+bx*v-left,o[1]+ay*u+by*v-top];
+ const point=(u,v)=>[o[0]+ax*u+bx*v,o[1]+ay*u+by*v];
  return {sw,sh,box([u,v,w,h]){
   const a=point(u,v),b=point(u+w,v+h);
   return [Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.abs(b[0]-a[0]),Math.abs(b[1]-a[1])].map(n=>Math.round(n*100)/100);
@@ -119,7 +119,7 @@ function receive(h,raw){
  if((m=XF.exec(body))){
   const n=m.slice(1).map(Number),b=block(st,n[0]);
   owner(h,st,true);
-  b.xf={v:n[1]===1,a:n[2]===1,iw:n[3],ih:n[4],clip:n.slice(7,11),q:n.slice(11)};
+  b.xf={v:n[1]===1,a:n[2]===1,iw:n[3],ih:n[4],screen:n.slice(7,9),q:n.slice(9)};
   for(const p of b.pars.values())show(h,st,b,p);
   return;
  }

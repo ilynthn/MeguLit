@@ -13,6 +13,7 @@
 //                                      script's blend mode; 0 = nothing was drawn)
 //       draw(sprite, flags)    cdecl   the plain blit routine; returns 0 at once when the sprite's alpha [sprite+ALPHA] is 0
 //       dirty(sprite)          ecx     adds the sprite's screen quad (four corners in [[sprite+XF]+CX..], +CY..) to the dirty box
+//                                      and cuts the box to the screen: cmp edx,W; ..; mov edx,W; cmp edi,H; ..; mov eax,H (its end)
 //       clear()                edi = layout   wipes the block's image (a new page)
 //       destroy(&layout)       cdecl   frees the records
 //   reveal's head (装甲悪鬼村正 1.0, 0x487510):
@@ -37,8 +38,10 @@ struct Result {
   std::uint32_t objLayout = 0, objSprite = 0, objBlit = 0, cur = 0, vertical = 0, stride = 0, chars = 0, rubyChars = 0, capacity = 0,
                 rubyStart = 0, rubyBase = 0, rubyCount = 0, pageBreak = 0, wait = 0, image = 0;
   // record: its glyph sprite. sprite: position, image, alpha, transform. transform: corner x / y (4 words each). image: size, pixels
-  std::uint32_t recSprite = 0, spriteX = 0, spriteY = 0, spriteImage = 0, alpha = 0, clip = 0, xform = 0, cornerX = 0, cornerY = 0,
+  std::uint32_t recSprite = 0, spriteX = 0, spriteY = 0, spriteImage = 0, alpha = 0, xform = 0, cornerX = 0, cornerY = 0,
                 imageW = 0, imageH = 0, imageBits = 0;
+  // the screen the scene is composed for
+  std::uint32_t screenW = 0, screenH = 0;
 };
 static const char REVEAL[] = "55 8b 6c 24 08 56 8b b5 ?? ?? ?? ?? 8b 46 ?? 8b c8 6b c9 ?? 83 bc 86 ?? ?? ?? ?? 00 57 8d bc 31 ?? ?? ?? ?? 7d 06 83 7e ?? 00 7c 10 "
                              "8b 96 ?? ?? ?? ?? 52 55 e8 ?? ?? ?? ?? 83 c4 08 8b 4e ?? 8b 94 8e ?? ?? ?? ?? 8b 47 ?? 8b 48 ?? 53 52 8b 50 ?? 51 8b 8e ?? ?? ?? ?? 52 "
@@ -48,6 +51,7 @@ static const char BLOCK[] = "83 be ?? ?? ?? ?? 00 0f 85 ?? ?? ?? ?? 83 be ?? ?? 
 static const char BLOCKHEAD[] = "55 8b ec 83 e4 f8 83 ec ?? 56 8b f0 8b 86";
 static const char DIRTY[] = "83 ec ?? 85 c9 0f 84 ?? ?? ?? ?? 8b 41 ?? 8b 50 04 53 8b 18 55 8b 68 08 8b 40 0c 03 c2 89 54 24 ?? 8b 51 ?? 8b 49 ?? 56 0f b7 b1 ?? ?? ?? ?? 57 "
                             "66 8b ba ?? ?? ?? ?? 66 8b 92";
+static const char SCREEN[] = "81 fa ?? ?? ?? ?? a3 ?? ?? ?? ?? 7e 05 ba ?? ?? ?? ?? 81 ff ?? ?? ?? ?? 89 15 ?? ?? ?? ?? b8 ?? ?? ?? ?? 7f 02 8b c7 a3";
 static const char CLEAR[] = "8b 87 ?? ?? ?? ?? 56 8b 70 ?? 03 f6 03 f6 0f af 70 ?? 8b 40 ?? 56 50 e8 ?? ?? ?? ?? 8b 87 ?? ?? ?? ?? 83 c4 08 85 c0 74 0d 8b 48 ?? 56 51 e8";
 static const char DESTROY[] = "56 8b 74 24 08 83 3e 00 75 04 33 c0 5e c3 53 55 8b 2d ?? ?? ?? ?? 57 33 db bf ?? ?? ?? ?? 8b ff 8b 06 8b 8c 03 ?? ?? ?? ??";
 inline int Hex(char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; }
@@ -88,7 +92,16 @@ inline Result Find(const Seg *s, int ns) {
   const unsigned char *d = At(s, ns, r.dirty, 64);
   if (!d || !Match(d, 64, DIRTY)) { r.why = "dirty routine has another shape"; return r; }
   if (d[35] != d[38] || U32(d + 43) != U32(d + 51)) { r.why = "dirty routine reads two transforms"; return r; }
-  r.clip = d[13]; r.xform = d[35]; r.cornerX = U32(d + 43); r.cornerY = U32(d + 58);
+  r.xform = d[35]; r.cornerX = U32(d + 43); r.cornerY = U32(d + 58);
+  // the routine's end cuts the dirty box to the screen
+  { int cuts = 0;
+    for (int k = 0; k < ns; k++) for (size_t i = 0; i + 40 <= s[k].n; i++) {
+      const std::uint32_t at = s[k].va + (std::uint32_t)i; if (at <= r.dirty || at - r.dirty >= 0x400) continue;
+      const unsigned char *c = s[k].b + i; if (c[0] != 0x81 || !Match(c, s[k].n - i, SCREEN)) continue;
+      if (U32(c + 2) != U32(c + 14) || U32(c + 20) != U32(c + 31)) { r.why = "dirty routine cuts to two screens"; return r; }
+      r.screenW = U32(c + 2); r.screenH = U32(c + 20); cuts++;
+    }
+    if (cuts != 1 || r.screenW < 320 || r.screenW > 4096 || r.screenH < 200 || r.screenH > 4096) { r.why = "no screen size in the dirty routine"; return r; } }
   // records and tables stand one after another: CAP records, CAP ruby records, two tables of CAP ints, then the ruby tables
   if (!r.stride || r.rubyStart <= r.chars || (r.rubyStart - r.chars) % (2 * r.stride + 8)) { r.why = "layout tables have another order"; return r; }
   r.capacity = (r.rubyStart - r.chars) / (2 * r.stride + 8);

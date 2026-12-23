@@ -9,8 +9,8 @@
 // between two click waits), every character's cell in the block's image. core/n2system-draw.cjs puts the two together.
 //   ToMe_DRAWRUN engine=n2system on: reveal=<rva> draw=<rva> clear=<rva> destroy=<rva>       (draw: the text blocks' own draw routine)
 //   ToMe_DRAWRUN engine=n2system off: <why>
-//   ToMe_DRAWRUN engine=n2system xf id=<block> v=<0|1> a=<0|1> img=<w>x<h> pos=<x>,<y> clip=<x>,<y>,<w>,<h> q=<x0>,<y0>,<x1>,<y1>,<x2>,<y2>,<x3>,<y3>
-//       v: the block's font is a vertical one; a: the sprite's alpha is not 0; pos: the sprite's place; clip: the box it is composed into; q: its screen quad
+//   ToMe_DRAWRUN engine=n2system xf id=<block> v=<0|1> a=<0|1> img=<w>x<h> pos=<x>,<y> scr=<w>x<h> q=<x0>,<y0>,<x1>,<y1>,<x2>,<y2>,<x3>,<y3>
+//       v: the block's font is a vertical one; a: the sprite's alpha is not 0; pos: the sprite's place; scr: the screen the engine composes for; q: the block's quad on it
 //   ToMe_DRAWRUN engine=n2system par id=<block> line=<n> at=<k> n=<count> hid=<0|1> cells=<x>,<y>,<w>,<h>;... raw=<6 hex digits a character>
 //       a paragraph in pieces of at most 12 characters, k = the piece's first character; cells in the block's image:
 //       x the pen, y the row's top, w the glyph's advance, h the font's height; raw: the engine's character numbers
@@ -46,11 +46,13 @@ enum { RecCode = 0, RecLeft = 1, RecTop = 2, RecAdvance = 5, RecHeight = 7 };
 struct Par { int from, to; unsigned line; };
 struct Block {
   uintptr_t layout, object, sprite; unsigned id; int nPars; Par pars[MaxPars];
-  bool sent; int vertical, alpha, iw, ih; long px, py, clip[4]; short q[8];
+  bool sent; int vertical, alpha, iw, ih; long px, py; short q[8];
 };
 static Block Blocks[MaxBlocks]; // under Lock
 static volatile LONG_PTR Objects[MaxBlocks]; // the objects of the live blocks, read by the block gate without the lock
 static volatile LONG Composed[MaxBlocks], Redraw[MaxBlocks];
+// odd while the engine is inside the block's draw: it moves the sprite and swaps its transform for the outline copies there
+static volatile LONG Drawing[MaxBlocks];
 static unsigned NextId = 0, NextLine = 0;
 template <class T> static T Rd(uintptr_t at) { return *(const T *)at; }
 static Block *Of(uintptr_t layout) { for (Block &b : Blocks) if (b.layout == layout) return &b; return nullptr; }
@@ -62,15 +64,16 @@ static void Drop(Block &b, const char *why) {
 }
 // the sprite's place and quad, reported when it is new or has changed
 static void Transform(Block &b) {
+  const LONG drawing = Drawing[&b - Blocks]; if (drawing & 1) return;
   const uintptr_t sp = b.sprite, xf = Rd<uintptr_t>(sp + S.xform), img = Rd<uintptr_t>(b.layout + S.image);
   if (!xf || !img) return;
   short q[8]; for (int i = 0; i < 4; i++) { q[2 * i] = Rd<short>(xf + S.cornerX + 2 * i); q[2 * i + 1] = Rd<short>(xf + S.cornerY + 2 * i); }
-  const long px = Rd<long>(sp + S.spriteX), py = Rd<long>(sp + S.spriteY); const uintptr_t cr = Rd<uintptr_t>(sp + S.clip);
-  long clip[4] = {0, 0, 0, 0}; if (cr) memcpy(clip, (const void *)cr, sizeof clip);
+  const long px = Rd<long>(sp + S.spriteX), py = Rd<long>(sp + S.spriteY);
   const int alpha = Rd<unsigned char>(sp + S.alpha) ? 1 : 0, vertical = Rd<long>(b.layout + S.vertical) ? 1 : 0, iw = Rd<long>(img + S.imageW), ih = Rd<long>(img + S.imageH);
-  if (b.sent && !memcmp(q, b.q, sizeof q) && !memcmp(clip, b.clip, sizeof clip) && px == b.px && py == b.py && alpha == b.alpha && vertical == b.vertical && iw == b.iw && ih == b.ih) return;
-  memcpy(b.q, q, sizeof q); memcpy(b.clip, clip, sizeof clip); b.px = px; b.py = py; b.alpha = alpha; b.vertical = vertical; b.iw = iw; b.ih = ih; b.sent = true;
-  Msg::Log("ToMe_DRAWRUN engine=n2system xf id=%u v=%d a=%d img=%dx%d pos=%ld,%ld clip=%ld,%ld,%ld,%ld q=%d,%d,%d,%d,%d,%d,%d,%d", b.id, vertical, alpha, iw, ih, px, py, clip[0], clip[1], clip[2], clip[3], q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7]);
+  if (Drawing[&b - Blocks] != drawing) return; // read across a draw: the next look reads it whole
+  if (b.sent && !memcmp(q, b.q, sizeof q) && px == b.px && py == b.py && alpha == b.alpha && vertical == b.vertical && iw == b.iw && ih == b.ih) return;
+  memcpy(b.q, q, sizeof q); b.px = px; b.py = py; b.alpha = alpha; b.vertical = vertical; b.iw = iw; b.ih = ih; b.sent = true;
+  Msg::Log("ToMe_DRAWRUN engine=n2system xf id=%u v=%d a=%d img=%dx%d pos=%ld,%ld scr=%ux%u q=%d,%d,%d,%d,%d,%d,%d,%d", b.id, vertical, alpha, iw, ih, px, py, (unsigned)S.screenW, (unsigned)S.screenH, q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7]);
 }
 static void Paragraph(Block &b, const Par &p) {
   const uintptr_t L = b.layout; const int n = p.to - p.from, hid = Hide ? 1 : 0;
@@ -124,11 +127,12 @@ static void DestroyUnsafe(uintptr_t slot) { if (!slot) return; const uintptr_t L
 static void __cdecl OnReveal(uintptr_t object) { EnterCriticalSection(&Lock); __try { RevealUnsafe(object); } __except (EXCEPTION_EXECUTE_HANDLER) {} LeaveCriticalSection(&Lock); }
 static void __cdecl OnClear(uintptr_t layout) { EnterCriticalSection(&Lock); __try { ClearUnsafe(layout); } __except (EXCEPTION_EXECUTE_HANDLER) {} LeaveCriticalSection(&Lock); }
 static void __cdecl OnDestroy(uintptr_t slot) { EnterCriticalSection(&Lock); __try { DestroyUnsafe(slot); } __except (EXCEPTION_EXECUTE_HANDLER) {} LeaveCriticalSection(&Lock); }
-// 1 = leave this block out of the frame
+// 0 = not a reported block; else its slot + 1, and 0x100 = leave it out of the frame
 static int __cdecl OnBlock(LONG_PTR object) {
-  for (int i = 0; i < MaxBlocks; i++) if (Objects[i] == object) { InterlockedIncrement(&Composed[i]); return Hide ? 1 : 0; }
+  for (int i = 0; i < MaxBlocks; i++) if (Objects[i] == object) { InterlockedIncrement(&Drawing[i]); return (i + 1) | (Hide ? 0x100 : 0); }
   return 0;
 }
+static void __cdecl OnBlockDone(int token) { const int i = (token & 0xff) - 1; InterlockedIncrement(&Drawing[i]); InterlockedIncrement(&Composed[i]); }
 static int __cdecl NoBlit(void *, void *, void *, void *) { return 0; }
 static void *const NoBlitAt = (void *)NoBlit;
 static uintptr_t BlitSlot = 0; // S.objBlit
@@ -200,34 +204,50 @@ static __declspec(naked) void ClearGate() {
     jmp dword ptr [OrigClear]
   }
 }
-// the text block's draw: eax = the object, nothing on the stack. Hidden: the object's blit routine is NoBlit for this one call
+// the text block's draw: eax = the object, nothing on the stack. A reported block's draw is bracketed (Drawing); hidden: the
+// object's blit routine is NoBlit for this one call
 static __declspec(naked) void BlockGate() {
   __asm {
+    push 0
     pushfd
     pushad
     push eax
     call OnBlock
     add esp,4
-    test eax,eax
-    jnz hidden
+    mov [esp+36],eax
     popad
     popfd
+    cmp dword ptr [esp],0
+    jne reported
+    lea esp,[esp+4]
     jmp dword ptr [OrigBlock]
-  hidden:
-    popad
-    popfd
+  reported:
     push esi
     push edi
     mov esi,eax
+    test dword ptr [esp+8],0x100
+    jz shown
     mov edi,dword ptr [BlitSlot]
     add edi,esi
     push dword ptr [edi]
     push dword ptr [NoBlitAt]
     pop dword ptr [edi]
+    mov eax,esi
     call dword ptr [OrigBlock]
     pop dword ptr [edi]
+    jmp done
+  shown:
+    mov eax,esi
+    call dword ptr [OrigBlock]
+  done:
+    mov edi,eax
+    push dword ptr [esp+8]
+    call OnBlockDone
+    add esp,4
+    mov eax,edi
     pop edi
     pop esi
+    lea esp,[esp+4]
     ret
   }
 }
