@@ -56,16 +56,19 @@ static decltype(&DrawWindow) volatile DrawWindowCall = &DrawWindow;
 static Window Message = {0, "\x82\xa0\x82\xa2\x82\xa4", 2, 40, 360, 0}, Options = {0, "\x82\xa9\x82\xab", 4, 200, 200, 0}; // あいう, かき (CP932)
 static __declspec(noinline) void Scene() { Screen.clear(); DrawWindowCall(&Message, 0, 0); DrawWindowCall(&Message, 0, 1); DrawWindowCall(&Options, 0, 0); DrawWindowCall(&Options, 0, 1); }
 
+// what a text hook on the stream reads: the text at the moment it is said
+static std::string Spoken; static void __cdecl Keep(const char *s) { Spoken = s; }
+static bool Listen() { void *was; return MH_CreateHook((void *)&BodyStream::Speak, (void *)Keep, &was) == MH_OK && MH_EnableHook((void *)&BodyStream::Speak) == MH_OK; }
 static void Wolf() {
   Scene(); Check(Screen == "\x82\xa0\x82\xa9\x82\xab", "the stand-in game draws");
   WolfBody::Hit.draw = (unsigned)(uintptr_t)&DrawWindow; WolfBody::Hit.render = (unsigned)Message.back; DxText::Hit.at = (unsigned)(uintptr_t)&Library; DxText::Hit.abi = DxTextSig::AbiOf(0x48);
-  Check(MH_Initialize() == MH_OK && WolfBody::Install(), "the detours are in");
+  Check(MH_Initialize() == MH_OK && WolfBody::Install() && Listen(), "the detours are in");
   Scene(); Check(Screen == "\x82\xa0\x82\xa9\x82\xab" && !Logged("engine=wolf"), "not asked: the game's own picture, nothing told");
   WolfBody::Hide = 1; Scene(); Check(Screen == "\x82\xa9\x82\xab", "asked: the message is not drawn, the options are");
   Check(Logged("typing=", "canvas=640,480 size=24 color=ffffffff pen=40,360,24 text=あ"), "its first character's place is told at once");
   Message.shown = 6; Scene(); Sleep(150); Scene();
   Check(Screen == "\x82\xa9\x82\xab" && Logged("body=", "pen=40,360,24;64,360,24;88,360,24 text=あいう"), "the whole message with all its places");
-  Check(BodyStream::Said && std::string(BodyStream::Said) == "あいう", "its text goes to the stream");
+  Check(Spoken == "あいう", "its text goes to the stream");
   Logs.clear(); WolfBody::Hide = 0; Scene(); Check(Screen == "\x82\xa0\x82\xa2\x82\xa4\x82\xa9\x82\xab" && Logged("cleared="), "hide off: the next picture has the text again");
   WolfBody::Hide = 1; host_connected = false; Scene(); Check(Screen.size() == 10, "MeguLit went away: the game draws its text"); host_connected = true;
   Message.text = "\x82\xa0\xf0\x40\x82\xa4"; Scene(); Scene(); Check(Screen.compare(0, 6, Message.text) == 0, "a page with a character the reader does not have stays the game's"); // a user-defined character

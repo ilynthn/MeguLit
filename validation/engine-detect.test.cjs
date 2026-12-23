@@ -220,3 +220,12 @@ test('a patch, installer, translation launcher or resource directory alone is no
   }
  }
 });
+
+test('DAI_SYSTEM requires its script archive header, never just a shared .pac extension',t=>{
+  const marker='DAI_SYSTEM_01000';
+  const dir=check(t,{...game,'DATA_SCRIPT.PAC':marker+'rest','data_voice.pac':marker},'DAI_SYSTEM',[]);
+  assert.equal(library.engineOf(dir).hook,null);
+  for(const other of [{'data_script.pac':'unknown'}, {'data_script.pac':'DAI_SYSTEM_'}, {'data_voice.pac':marker}]) {
+    assert.notEqual(library.engineOf(sample(t,{...game,...other}))?.name,'DAI_SYSTEM');
+  }
+});

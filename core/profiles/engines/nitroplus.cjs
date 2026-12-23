@@ -20,4 +20,7 @@ function menuObserver(gal,profile){
   !!gal.hooks.nitroplusDraw?.line&&m.inputAt<gal.hooks.lastSourceAt;
  return observe;
 }
-module.exports={engine:'nitroplus',settings:{},menuObserver};
+// A whole page is placed row by row. When 文字显示 (or Alt+H) goes off and on again,
+// the first new line is briefly compared with the old one and called a broken copy;
+// the page that follows ends that verdict, or every later line stays invisible.
+module.exports={engine:'nitroplus',settings:{page:{pageVerdict:true}},menuObserver};

@@ -41,6 +41,9 @@ static void Fill(Box &b, const std::vector<int> &codes, size_t shown, int linked
     b.row.item[i] = P(&b.glyph[i]);
   }
 }
+// what a text hook on the stream reads: the text at the moment it is said
+static std::string Spoken; static void __cdecl Keep(const char *s) { Spoken = s; }
+static bool Listen() { void *was; return MH_CreateHook((void *)&BodyStream::Speak, (void *)Keep, &was) == MH_OK && MH_EnableHook((void *)&BodyStream::Speak) == MH_OK; }
 static size_t Drawn(Box &b) { Seen.clear(); Paint(&b); return Seen.size(); }
 int main() {
   ListClass[2] = P(&Count); ListClass[3] = P(&Item); CanvasClass[0x34 / 4] = 0; BoxClass[0] = 0;
@@ -49,13 +52,13 @@ int main() {
   static DWORD Picture[0x20]; Picture[0] = P(CanvasClass); Picture[0x60 / 4] = 640; Picture[0x64 / 4] = 480; CanvasClass[0x34 / 4] = P(&W); CanvasClass[0x30 / 4] = P(&H); Shared[0x34 / 4] = P(Picture);
   LiveMakerBodySig::Hit &h = LiveMakerBody::Hit; h.page = P(BoxClass); h.draw = P(&DrawStub); h.paint = P(&PaintStub); h.drawSlot = DrawSlot; h.opacity = OpacitySlot; h.pages = 0xc4; h.at = 0xc8; h.clip = 0x40; h.shown = 0x30; h.parent = 0x34; h.decor = 0x20; h.ruby = 0x10; h.link = 0x28; h.linkText = 0;
   static Box name, box;
-  Check(MH_Initialize() == MH_OK && LiveMakerBody::Install(), "the detours are in");
+  Check(MH_Initialize() == MH_OK && LiveMakerBody::Install() && Listen(), "the detours are in");
   Fill(name, {0x82a9, 0x82ab}, 2); Fill(box, {0x82a0, 0x82a2, 0x82a4}, 1);
   Check(Drawn(box) == 1 && !Logged("engine=livemaker"), "not asked: the game draws, nothing is told");
   LiveMakerBody::Hide = 1; Check(Drawn(name) == 2, "a component whose text never appears one by one stays the game's");
   Check(Drawn(box) == 0 && Logged("typing=", "at=0 canvas=640,480 size=24 color=ffff0000 pen=40,360,24 text=あ"), "the typed character is not drawn, its place is told");
   Fill(box, {0x82a0, 0x82a2, 0x82a4}, 3); Drawn(box); LiveMakerBody::Page.tick(GetTickCount() + 150);
-  Check(Logged("body=", "text=あいう") && BodyStream::Said && std::string(BodyStream::Said) == "あいう", "the whole message once its last character is there");
+  Check(Logged("body=", "text=あいう") && Spoken == "あいう", "the whole message once its last character is there");
   Logs.clear(); LiveMakerBody::Hide = 0; Check(Drawn(box) == 3 && Logged("cleared="), "hide off: the game draws it again");
   LiveMakerBody::Hide = 1; host_connected = false; Check(Drawn(box) == 3, "MeguLit went away: the game draws its text"); host_connected = true;
   Fill(box, {0x82a0, 0x82a2, 0x82a4}, 3, 2); Check(Drawn(box) == 1 && Seen[0] == box.glyph[2].at, "a character with a link (a choice) stays the game's");

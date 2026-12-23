@@ -107,9 +107,9 @@
 | 有正文或资源行，未确认每条都有独立姓名 | `alicesoft`、`capcom-msg`、`clickteam`、`director`、`gamemaker`、`gss`、`hsp`、`kid`、`luca`、`mages-cpk`、`ohrrpgce`、`seraph`、`stuff`、`system4`、`yaneurao` | 例如 `kid`、`luca`、`stuff` 的部分命令给出 `unknown` 和 `role=body`，无姓名证明。其余只确认能到达各自的读取入口，不能推断无夹名。 |
 | 资源、档案、旧格式与离线补充 | `a98sys`、`adapter-pack`、`cpk`、`drv3`、`evbox`、`fc01`、`fpd`、`fweditor`、`garbro`、`gsd`、`hunex`、`re-pak`、`rits`、`sakanagl`、`siglus`、`spike-wad`、`ue-locres`、`valkyria`、`vgprompter` | 按 `registry.cjs`、`scenes.cjs` 和 `script-model.cjs` 分派。部分提供姓名字段或离线角色编号，部分只提供资源或另一层入口。没有统一分离保证。`siglus` 的运行时语义转到 `siglus-pck`。 |
 
-以下 15 个名称在 `ENGINES` 中没有非空的独立读取器列表，其中 `Kaleido ADV Workshop` 在 `READERS` 里对应空数组。它们的专用脚本姓名字段没有得到确认。Ciel 另有上面的 GDI 证据，其他名称不能仅由识别规则推断画面
+以下 16 个名称在 `ENGINES` 中没有非空的独立读取器列表，其中 `Kaleido ADV Workshop` 在 `READERS` 里对应空数组。它们的专用脚本姓名字段没有得到确认。Ciel 另有上面的 GDI 证据，其他名称不能仅由识别规则推断画面
 
-`GameCreator`、`AGES Mk2`、`PIX STUDIO`、`Kaleido ADV Workshop`、`Yeti/Regista Engine`、`Media.Vision Game Library`、`DebonosuFactory`、`Yox ADV+++`、`Ciel`、`Rejet Engine`、`iFAction Game Maker`、`OROCHI`、`RPG Developer Bakin`、`Visionaire Studio`、`Smile Game Builder`
+`GameCreator`、`AGES Mk2`、`PIX STUDIO`、`Kaleido ADV Workshop`、`Yeti/Regista Engine`、`Media.Vision Game Library`、`DebonosuFactory`、`Yox ADV+++`、`Ciel`、`Rejet Engine`、`iFAction Game Maker`、`OROCHI`、`RPG Developer Bakin`、`Visionaire Studio`、`Smile Game Builder`、`DAI_SYSTEM`
 
 ## 原生钩子注册清单
 

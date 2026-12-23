@@ -3213,7 +3213,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
      EngineInfo("ToMe_NANICHOICE remove\t01AF\ta")==null||EngineInfo("ToMe_NANICHOICE clear\t01AF")==null||
      EngineInfo("ToMe_NANICHOICE hide\t01AF")==null||EngineInfo("ToMe_NANICHOICE show\t01AF")==null||
      EngineInfo("ToMe_NANICHOICE add\t01AF\ta")!=null||EngineInfo("ToMe_NANICHOICE clear\tbad panel")!=null)return false;
-  const string nitroRow="ToMe_DRAWRUN engine=nitroplus run=1 site=1 role=line win=1 n=2 x0=20 y0=18 x1=44 y1=18 hid=1 raw=8140c4e3";
+  const string nitroRow="ToMe_DRAWRUN engine=nitroplus run=1 site=1 role=line win=1 n=2 x0=20 y0=18 x1=44 y1=18 hid=1 acp=932 raw=8140c4e3";
   var nitroRun=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo(nitroRow)));
   if(nitroRun==null||Convert.ToString(nitroRun["type"])!="hookEngineDraw"||Convert.ToString(nitroRun["engine"])!="nitroplus"||
      Convert.ToString(nitroRun["line"])!=nitroRow||EngineInfo("ToMe_DRAWRUN engine=nitroplus on: diagnostic")!=null||
