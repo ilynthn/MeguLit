@@ -18,6 +18,8 @@ const FIXED = new Set(['game', 'name', 'number']);
 /* A gloss on a single known kanji (人 as にほんじん, あの人 as はるき) belongs to that line.
    Reuse an attested spelling, or preserve the surrounding kana and give the kanji an attested reading. */
 function reusableGameReading(base, reading) {
+  /* dots beside a word (・・) stress it on that line, they are not how it is read */
+  if (!/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(reading)) return false;
   const kanji = SINGLE_KANJI.exec(base)?.[1];
   if (!kanji) return true;
   const dictionary = defaultReadingResolver();

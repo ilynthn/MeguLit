@@ -2746,8 +2746,9 @@ class HookNative{
  /* its text is left out of the game's picture only where MeguLit draws the line in the text's own place: the reader window and 悬浮框 read along
     with the game's text, and so does the game's own fast-forward, which the reader stays out of */
  get n2systemPlaced(){return this.ownTextFn?.()===true&&this.preferences?.coverFrame!==true;}
+ get n2systemFramed(){return this.n2systemOwnsText&&this.ownTextFn?.()===true&&this.preferences?.coverFrame===true;}
  get n2systemHide(){return Profiles.get(this.profile,'draw.n2systemText',false)===true&&this.n2systemPlaced&&this.n2system?.skipping!==true;}
- syncEngineHide(){this.engineDraw?.setHiding?.(this.hidingWanted,this.nscripterBodyOnly,this.n2systemHide);}
+ syncEngineHide(){if(this.n2system)require('./n2system-draw.cjs').framed(this);this.engineDraw?.setHiding?.(this.hidingWanted,this.nscripterBodyOnly,this.n2systemHide);}
  /* the engine itself says when its dialogue is on the screen (hookDialog), so the picture is not asked (core/gal-native.cjs dialogScene) */
  get windowKnown(){return this.n2systemOwnsText&&typeof this.n2system.said==='boolean';}
  /* CatSystem2's text plane says when its window opens and closes, the player closing it too (native/megulithook/CS2Plane.h). A picture in

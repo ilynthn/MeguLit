@@ -171,7 +171,8 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
   }
   /* What to paint one sentence with, from what the game drew it with (style: fill, alpha, edge... from the engine's draw call or
      the game's pixels). color: #rrggbb or #rrggbbaa (the game dims or fades read text), edge: the outline colour or ''.
-     sampled: the fill is this sentence's own evidence, not a learned or saved colour. bare: no outline and no glow at all. null: nothing to override. */
+     sampled: the fill is this sentence's own evidence, not a learned or saved colour. copies: the whole look of the game's glyphs as a
+     text-shadow (the engine told every copy it draws under them; none: 'none'), so the reader adds no stroke. bare: no outline and no glow at all. null: nothing to override. */
   function linePaint(settings, text='', engineColor='', style=null) {
     const hex = c => /^#[0-9a-f]{6}$/i.test(String(c || '')), drawn = style && hex(style.fill) ? String(style.fill).toLowerCase() : '';
     const certain = !!drawn && style.own === true, fill = lineColor(settings, text, drawn || engineColor, certain);
@@ -187,9 +188,14 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
       return { color: fill, edge: line ? '#' + line[2] : '', sampled, glow, ...(line ? {} : { bare: true }) };
     }
     /* the glow follows the colour the line is really painted in, not the saved text colour */
-    return { color: fill + (alpha < 1 ? aa(alpha) : ''), edge, sampled, ...(certain && own ? { shadow: shadowFor(fill, settings.shadow) } : {}), /* a draw call that names a dark fill and no outline (draw.ownFill) is such text too: the reader's dark stroke round it left bitmap
+    const copies = certain && own ? copiesOf(style.copies) : {};
+    return { color: fill + (alpha < 1 ? aa(alpha) : ''), edge, sampled, ...(certain && own ? { shadow: shadowFor(fill, settings.shadow) } : {}), ...copies, /* a draw call that names a dark fill and no outline (draw.ownFill) is such text too: the reader's dark stroke round it left bitmap
          glyphs (ＭＳ ゴシック up to 22 px) hollow */
-      ...(sampled && !edge && (bareInk(settings, fill) || certain && own && darkInk(fill)) ? { bare: true } : {}) };
+      ...(!copies.copies && sampled && !edge && (bareInk(settings, fill) || certain && own && darkInk(fill)) ? { bare: true } : {}) };
+  }
+  function copiesOf(c) {
+    if (!c || !/^#[0-9a-f]{6}$/i.test(c.color) || !Array.isArray(c.at) || c.at.length > 8 || !c.at.every(p => Array.isArray(p) && p.length === 2 && p.every(n => Math.abs(n) <= 1))) return {};
+    return { copies: c.at.map(([x, y]) => x + 'em ' + y + 'em 0 ' + c.color).join(',') || 'none' };
   }
   function paintFor(settings, read=false, engineColor='') {
     // An actual engine colour takes priority over a learned/manual gradient for that sentence.

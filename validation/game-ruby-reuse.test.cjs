@@ -102,6 +102,15 @@ test('current-line glosses, dictionary-attested alternatives, unknown spellings 
   assert.deepEqual(await readerRuby('島/トウ へ/ヘ', { script: scriptReadings([[['島へ', 'しまへ']]]) }), [[0, 1, 'しま']]);
 });
 
+/* 2026-12-23 装甲悪鬼村正（装甲恶鬼村正）: the script stresses 武装 once with ・・ as its ruby; every later 武装 showed two dots for a reading */
+test('emphasis dots stay on the line that prints them and never become how a word is read', async () => {
+  const dots = ['武装', '・・'], script = scriptReadings([null, [dots]]);
+  assert.deepEqual(await readerRuby('武装/ブソウ', { script }), [[0, 2, 'ぶそう']]);
+  const learned = new GameRuby(null).learn('b'.repeat(64), [dots]);
+  assert.deepEqual(await readerRuby('武装/ブソウ', { learned }, learned), [[0, 2, 'ぶそう']]);
+  assert.deepEqual(await readerRuby('武装/ブソウ', { line: [dots] }), [[0, 2, '・・']]);
+});
+
 test('a single special gloss in the script does not rename a known character in dialogue or the log', async () => {
   const { text, tokens } = input('「/「 …/… 春希/ハルキ 」/」');
   const learning = new LocalLearning(root);

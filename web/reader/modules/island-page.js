@@ -315,7 +315,7 @@ body.megulit-gal-bound .sentence-window .megulit-island-pair.megulit-island-tail
 .megulit-island-pair.megulit-island-cn-none .megulit-cn-row{display:none!important}
 .megulit-island-pair.megulit-island-vertical,.megulit-island-pair.megulit-island-vertical .megulit-cn-row.megulit-vertical-row{writing-mode:vertical-rl!important}
 body.megulit-gal-bound .sentence-window .megulit-island-pair.megulit-island-vertical .sentence-text{width:auto!important;height:100%!important}
-.megulit-island-pair.megulit-island-vertical .megulit-cn-row[data-vscroll]{overflow-y:hidden!important;overscroll-behavior:contain;scrollbar-width:none;pointer-events:auto;mask-image:linear-gradient(to right,transparent,#000 min(20%,1em))}
+.megulit-island-pair.megulit-island-vertical .megulit-cn-row[data-vscroll]{overflow-y:hidden!important;overscroll-behavior:contain;scrollbar-width:none}
 body.megulit-gal-bound .megulit-island-pair.megulit-island-vertical .sentence-text .megulit-ruby-base[data-megulit-reading]::before{writing-mode:vertical-rl;left:100%!important;top:50%!important;transform:translate(0,-50%)!important;font-size:min(var(--megulit-ruby-scale,.5em),calc(var(--megulit-island-row) - var(--megulit-island-jp-size)))!important}
 .megulit-island-pair.megulit-island-original-visible .sentence-text{visibility:hidden!important;pointer-events:none!important}
 `;d.head.append(style);w.addEventListener('resize',scheduleLayout);new MutationObserver(()=>{if(active&&model.records.length&&!root?.isConnected)synchronize();}).observe(d.documentElement,{childList:true,subtree:true});}
