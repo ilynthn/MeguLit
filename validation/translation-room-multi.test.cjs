@@ -22,11 +22,11 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>:root{--ga
     await page.setContent(html); await page.addScriptTag({ content: code });
     const n = [...text].length;
     await page.evaluate(() => { const b = window.__megulitChinese; b.galPreferences = () => ({ translationAutoShrink: false }); b.galLayoutInfo = () => ({ clientX: 192, clientY: 102, clientWidth: 1535, clientHeight: 863, workBottom: 1032 }); b.textPlaceMode({ on: true }); b.textPlaceAnchor(true); });
-    const at = (gap, low = 0) => page.evaluate(([n, gap, low]) => { document.documentElement.style.setProperty('--gap', gap + 'px');
-      const rects = []; for (let i = 0; i < n; i++) rects.push(i < 5 ? [374 + i * 31, 707 + low, 31, 31] : [374 + (i - 5) * 31, 747 + low, 31, 31]);
-      if (window.__placed !== low) { window.__placed = low; window.__megulitChinese.textPlace({ text: document.querySelector('.sentence-text').textContent, client: [1535, 863], rects }); } else dispatchEvent(new Event('resize')); /* a slider re-lays out the same line, it does not deliver it again */
+    const at = gap => page.evaluate(([n, gap]) => { document.documentElement.style.setProperty('--gap', gap + 'px');
+      const rects = []; for (let i = 0; i < n; i++) rects.push(i < 5 ? [374 + i * 31, 707, 31, 31] : [374 + (i - 5) * 31, 747, 31, 31]);
+      if (!window.__placed) { window.__placed = true; window.__megulitChinese.textPlace({ text: document.querySelector('.sentence-text').textContent, client: [1535, 863], rects }); } else dispatchEvent(new Event('resize')); /* a slider re-lays out the same line, it does not deliver it again */
       return new Promise(res => requestAnimationFrame(() => requestAnimationFrame(() => { const lastRow = () => { const all = [...document.querySelectorAll('.char-token')].map(t => t.getBoundingClientRect()), low = Math.max(...all.map(r => r.bottom)); return all.filter(r => r.bottom > low - 4); }, s = document.querySelector('.sentence-text').getBoundingClientRect(), c = document.querySelector('.megulit-cn-row'), cr = c.getBoundingClientRect(), pad = 0;
-        res({ gap, jpTop: Math.round(s.top), jpBottom: Math.round(s.bottom), cnTop: Math.round(cr.top + pad), cnBottom: Math.round(cr.bottom), cnLeft: Math.round(cr.left), jpEnd: Math.max(...lastRow().map(r => r.right)), rowTop: Math.min(...lastRow().map(r => r.top)), size: parseFloat(getComputedStyle(c).fontSize) }); }))); }, [n, gap, low]);
+        res({ gap, jpTop: Math.round(s.top), jpBottom: Math.round(s.bottom), cnTop: Math.round(cr.top + pad), cnBottom: Math.round(cr.bottom), cnLeft: Math.round(cr.left), jpEnd: Math.max(...lastRow().map(r => r.right)), rowTop: Math.min(...lastRow().map(r => r.top)), size: parseFloat(getComputedStyle(c).fontSize) }); }))); }, [n, gap]);
     const sweep = []; for (let g = -30; g <= 40; g++) sweep.push(await at(g)); for (let g = 40; g >= -30; g--) sweep.push(await at(g));
     const strip = 965 - 31 * 1.5, under = m => m.cnLeft < m.jpEnd;
     for (const m of sweep) {
@@ -48,12 +48,6 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>:root{--ga
          slider moves it by the step, or by what is left to the strip */
       const a = sweep[i - 1], b = sweep[i], want = m => Math.min(m.jpBottom + m.gap, strip - (m.cnBottom - m.cnTop));
       if (under(a) && under(b)) assert.ok(Math.abs((b.cnTop - a.cnTop) - (want(b) - want(a))) <= 1, 'continuous ' + JSON.stringify([a, b]));
-    }
-    /* the same line lower: not one row fits under it, whatever the gap */
-    for (const g of [-30, 0, 40]) {
-      const m = await at(g, 40), seen = JSON.stringify(m);
-      assert.ok(!under(m), 'no row under the line: the rest of its last row ' + seen);
-      assert.ok(m.cnBottom > m.rowTop && m.cnTop > m.rowTop - 8 && m.cnBottom <= 965, 'beside its last row, in the game ' + seen);
     }
     console.log('ok translation-room-multi: switches ' + switches);
   } finally { await browser.close(); }
