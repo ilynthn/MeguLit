@@ -27,8 +27,38 @@ class GameProcess {
    return path.ToString();
   }
  }
+ [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]
+ struct ProcessEntry{public uint Size,Usage,Pid;public IntPtr Heap;public uint Module,Threads,Parent;public int Priority;public uint Flags;[MarshalAs(UnmanagedType.ByValTStr,SizeConst=260)]public string File;}
+ [DllImport("kernel32.dll",SetLastError=true)]static extern IntPtr CreateToolhelp32Snapshot(uint flags,uint pid);
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode)]static extern bool Process32FirstW(IntPtr snapshot,ref ProcessEntry entry);
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode)]static extern bool Process32NextW(IntPtr snapshot,ref ProcessEntry entry);
+ [DllImport("kernel32.dll")]static extern IntPtr OpenProcess(uint access,bool inherit,uint pid);
+ [DllImport("kernel32.dll")]static extern bool CloseHandle(IntPtr handle);
+ [DllImport("kernel32.dll")]static extern bool GetProcessTimes(IntPtr process,out long created,out long exited,out long kernel,out long user);
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode)]static extern bool QueryFullProcessImageName(IntPtr process,int flags,StringBuilder image,ref int length);
+ // One line per process: pid, parent pid, start (Unix milliseconds), program.
+ static int List(){
+  IntPtr snapshot=CreateToolhelp32Snapshot(2,0);if(snapshot==new IntPtr(-1))return 1;
+  var text=new StringBuilder();
+  try{
+   var entry=new ProcessEntry();entry.Size=(uint)Marshal.SizeOf(typeof(ProcessEntry));
+   for(bool more=Process32FirstW(snapshot,ref entry);more;more=Process32NextW(snapshot,ref entry)){
+    long created=0,exited=0,kernel,user;string image="";
+    IntPtr process=OpenProcess(0x1000,false,entry.Pid);
+    if(process!=IntPtr.Zero)try{
+     GetProcessTimes(process,out created,out exited,out kernel,out user);
+     int length=32768;var name=new StringBuilder(length);if(QueryFullProcessImageName(process,0,name,ref length))image=name.ToString();
+    }finally{CloseHandle(process);}
+    text.Append(entry.Pid).Append('\t').Append(entry.Parent).Append('\t').Append(created==0?0:created/10000-11644473600000L).Append('\t').Append(image).Append('\n');
+   }
+  }finally{CloseHandle(snapshot);}
+  byte[] bytes=new UTF8Encoding(false).GetBytes(text.ToString());
+  using(var output=Console.OpenStandardOutput())output.Write(bytes,0,bytes.Length);
+  return 0;
+ }
  static int Main(string[] args){
   try{
+   if(args.Length==1 && args[0]=="--list")return List();
    if(args.Length==2 && args[0]=="--image-running"){
     var matches=Process.GetProcessesByName(Path.GetFileNameWithoutExtension(args[1]));
     foreach(var match in matches)match.Dispose();

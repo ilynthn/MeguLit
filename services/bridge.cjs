@@ -210,11 +210,12 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   if(wheelLaunch&&require('./locale-launch.cjs').requiresAdministrator(wheelLaunch.executable))wheelLaunch=null;
   const languageTarget=canUseLanguageLauncher&&!wheelLaunch
    ?require('./original-engines/krkr-lang.cjs').launchTarget(game.executable)?.executable:null;
-  const gameProcessExe=canUseLanguageLauncher?require('./original-engines/krkr-lang.cjs').gameProgram(game.executable):game.executable;
+  let gameProcessExe=canUseLanguageLauncher?require('./original-engines/krkr-lang.cjs').gameProgram(game.executable):game.executable;
   if(languageTarget){
    launchVia=game.executable;
    trace('language-launcher-target',{launcher:path.basename(launchVia),executable:path.basename(languageTarget)});
   }
+  if(!privateLaunchPolicy)require('../core/game-handoff.cjs').forget(root,gameProcessExe);
   // Let the reader bind as soon as the game window appears, including after a language launcher hands off to the engine.
   if(!privateLaunchPolicy&&!playOnly){
    runtime?.prepareGame(gameProcessExe,{enter:true});
@@ -255,6 +256,11 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   if(focused==='absent'&&!privateLaunchPolicy){
    const shadow=existingRgss||require('../core/text-paths-unity.cjs').existingLegacyShadow(game.executable,path.join(root,'data','unity-shadow'));
    if(shadow){focused=await require('./game-process.cjs').gameProcess(root,shadow,{focus:true});if(focused==='focused'||focused==='running')focusExe=shadow;}
+   /* the program on record ended after starting the game (core/game-handoff.cjs): that one is the running game */
+   if(focused==='absent'&&!steamAppid)for(const program of require('../core/game-handoff.cjs').programsOf(root,game.executable)){
+    focused=await require('./game-process.cjs').gameProcess(root,program,{focus:true});
+    if(focused!=='absent'){focusExe=gameProcessExe=program;break;}
+   }
   }
   /* an emulator already open on its list or on another game cannot be told to switch (no such command line); bringing it to
      the front would look like a start of this game, so say what to do instead */
@@ -402,6 +408,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
    /* ③ dot font at the source (native/fontdot): with the early launcher, MeguLitFontDot<bit>.dll is loaded right after
       MeguLitFont while the game is still suspended (core/text-paths-launch.cjs fontDot: compositor mode, binaries, crash canary) */
    const fontDot=early&&!textPath?require('../core/text-paths-launch.cjs').fontDot(root,game.executable,early,trace):null;
+   const spawnedAt=Date.now();
    const child=textPath?await startProcess(textPath.exe,[...(companionArgs||[]),...textPath.args],textPath.cwd,'GAME_LAUNCH_FAILED',undefined,{...process.env,...textPath.env}):await startProcess(early?early.file:steam?'explorer.exe':launchExe,early?early.args:steam?['steam://rungameid/'+steamAppid]:companion?companionArgs:emulatorPlan?.args||[],steamDirect?steamDirect.cwd:path.dirname(game.executable),'GAME_LAUNCH_FAILED',undefined,early?early.env:directEnv);
 
    textPath?.session.formStarted?.(child);
@@ -415,7 +422,13 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
       subfolders, also for direct starts, since steam_api's restart (exit 53) runs Steam's own launch option
       (core/steam-owned.cjs installPrograms; it replaces the same-folder list, which it contains). */
    const siblings=steamApp&&!textPath?(()=>{try{return require('../core/steam-owned.cjs').installPrograms(game.executable);}catch{return [];}})():[];
-   const anyProcess=async()=>{if(ownerSteam)return gameProcesses(root,ownerSteam.exe);const own=await gameProcesses(root,game.executable);if(!own.length&&textPath&&textPath.exe!==game.executable){const shadow=await gameProcesses(root,textPath.exe).catch(()=>[]);if(shadow.length){if(textPath.observeProcess){const p=shadow.find(p=>p.pid===child.pid);if(p)textPath.observeProcess(p);}return shadow;}}if(!own.length&&steamDirect?.shadow){const shadow=await gameProcesses(root,steamDirect.exe).catch(()=>[]);if(shadow.length)return shadow;}if(own.length||!siblings.length)return own;for(const exe of siblings){const found=await gameProcesses(root,exe).catch(()=>[]);if(found.length){trace('steam-runs-other-program',{exe:path.basename(exe)});return found;}}return own;};
+   /* a direct start whose program ends with code 0 and no window after starting another one in its folder: that one is the game
+      (core/game-handoff.cjs). The reader waits for it from here on; the library entry stays the program on record. */
+   const followed=steamApp||textPath?null:require('../core/game-handoff.cjs').follower({exe:game.executable,pid:child.pid,exit:()=>child.exit,since:spawnedAt,
+    list:()=>require('./game-process.cjs').processList(root),query:exe=>gameProcesses(root,exe),skip:require('../core/steam-owned.cjs').notGame,trace,
+    found:exe=>{gameProcessExe=exe;try{require('../core/game-handoff.cjs').remember(root,exe,game.executable);}catch(error){trace('handoff-not-kept',{error:error.message});}
+     if(!playOnly&&currentLaunch()){runtime?.prepareGame(exe,{enter:true});preparedGeneration=runtime?.bindGeneration;}}});
+   const anyProcess=async()=>{if(ownerSteam)return gameProcesses(root,ownerSteam.exe);const own=await gameProcesses(root,game.executable);if(!own.length&&textPath&&textPath.exe!==game.executable){const shadow=await gameProcesses(root,textPath.exe).catch(()=>[]);if(shadow.length){if(textPath.observeProcess){const p=shadow.find(p=>p.pid===child.pid);if(p)textPath.observeProcess(p);}return shadow;}}if(!own.length&&steamDirect?.shadow){const shadow=await gameProcesses(root,steamDirect.exe).catch(()=>[]);if(shadow.length)return shadow;}if(followed)return followed(own);if(own.length||!siblings.length)return own;for(const exe of siblings){const found=await gameProcesses(root,exe).catch(()=>[]);if(found.length){trace('steam-runs-other-program',{exe:path.basename(exe)});return found;}}return own;};
    /* E303: Steam may prepare a first start (cloud sync, install scripts) for longer than 15 s; wait up to 45 s for its window. */
    const startedAt=Date.now();
    const checkHelperHandoff=!!early&&!steamApp&&require('./locale-launch.cjs').josouOriginal(game.executable);
@@ -441,7 +454,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
      try{state=await waitForVisibleGame(anyProcess,{helper:false,indirect:true,exit:()=>gone?{code:0,signal:null}:null,trace,attempts:2400,timeout:600000});}
      catch(waitError){throw Object.assign(Error('STEAM_LAUNCHER_START'),{detail:waitError.message});}finally{clearInterval(poll);}    }else{
     const LE=require('../core/locale-emulator.cjs'),fallbackExe=textPath?.path==='rgss'?textPath.exe:game.executable;
-    if(error.message!=='GAME_PROCESS_EXITED'||steam||elevation||windowsLaunch||((error.exitedAt??error.absenceStartedAt??Date.now())-startedAt>3000&&error.detail!=='HELPER_FINISHED_WITHOUT_GAME')||!LE.x86(fallbackExe)||LE.steamApi(fallbackExe))throw error;
+    if(error.message!=='GAME_PROCESS_EXITED'||followed?.followed()||steam||elevation||windowsLaunch||((error.exitedAt??error.absenceStartedAt??Date.now())-startedAt>3000&&error.detail!=='HELPER_FINISHED_WITHOUT_GAME')||!LE.x86(fallbackExe)||LE.steamApi(fallbackExe))throw error;
     const lib=runtime?.library?.()||new(require('../core/library.cjs').Library)(require('../core/layout.cjs'));
     trace('locale-fallback',error.detail?{reason:error.detail}:{});stage='locale-start';const result=await lib.locale.launch(fallbackExe,{trace,playOnly:disabled(),args:textPath?.path==='web'?textPath.args:[]});if(result.needLocaleEmulator)throw error;
     state={pid:result.gamePid,started:result.started,locale:'japanese'};
