@@ -32,7 +32,7 @@ test('the unchanged stock source matches the fixed Luna source and c3 ordinary r
 });
 
 test('the existing x86 detector and registration have an eligible stock path without a new grant', () => {
-  const header = read('preserved/source/lunahoook-adapted/NativeImpl/LunaHook/LunaHook/engine32/Circus.h');
+  const header = read('vendor/source/lunahoook-adapted/NativeImpl/LunaHook/LunaHook/engine32/Circus.h');
   assert.match(header, /c2 = Util::CheckFileAny\(\{L"AdvData\\\\GRP\\\\NAMES\.DAT"/);
   assert.match(read('native/megulithook/enginecollection32.cpp'), /new Circus,/);
   const source = read(fixture.stockSource.path);

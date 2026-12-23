@@ -47,7 +47,7 @@ test('only the exact inspiration credit in the two guides is accepted',()=>{
 });
 test('retired project name cannot return in file names, code, fixtures or documentation',()=>{
  assert.equal(require('../web/legacy-data.js').legacyNamespace,name,'existing user data namespace');
- const paths=['--','.',':!preserved/'];
+ const paths=['--','.',':!vendor/'];
  const files=git(['ls-files','-z','--cached','--others','--exclude-standard',...paths]);
  const bad=files.filter(f=>f.replace(seed,'').toLowerCase().includes(name)&&fs.existsSync(path.join(root,f)));
  for(const file of git(['grep','--untracked','-ailz','-F',name,...paths])){

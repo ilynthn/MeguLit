@@ -19,8 +19,8 @@ function fixture(t) {
     fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
     fs.writeFileSync(path.join(dir, name), content);
   };
-  fs.copyFileSync(path.join(__dirname, '../Release.ps1'), path.join(dir, 'Release.ps1'));
   put('tools/release-signing.ps1', '');
+  fs.copyFileSync(path.join(__dirname, '../tools/Release.ps1'), path.join(dir, 'tools/Release.ps1'));
   const parentTool = path.join(__dirname, '../tools/release-ci-parent.cjs');
   if (fs.existsSync(parentTool)) fs.copyFileSync(parentTool, path.join(dir, 'tools/release-ci-parent.cjs'));
   put('web/about.js', "export const VERSION='2.0.0';");
@@ -28,7 +28,7 @@ function fixture(t) {
   put('desktop/Cargo.lock', '[[package]]\nname = "megulit"\nversion = "2.0.0"\n\n[[package]]\nname = "other"\nversion = "5.0.0"\n');
   put('desktop/tauri.conf.json', '{\n  "version": "2.0.0",\n  "productName": "MeguLit"\n}\n');
   put('README.md', '[下载 v2.0.0](MeguLit-v2.0.0-win-x64-setup.exe)');
-  put('Build.ps1', "Set-Content build-args.txt ('build ' + ($args -join ' ')); Set-Content MeguLit.exe built");
+  put('tools/Build.ps1', "Set-Content build-args.txt ('build ' + ($args -join ' ')); Set-Content MeguLit.exe built");
   put('mock.ps1', `$ErrorActionPreference = 'Stop'
 function Invoke-RestMethod { @{ tag_name='v1.0.0'; name='v1.0.0'; assets=@(@{name='MeguLit-v1.0.0-win-x64.zip'}) } }
 function gh {
@@ -51,8 +51,8 @@ function gh {
   ConvertTo-Json -InputObject @(@{check_runs=@(@{name='syntax';status='completed';conclusion='skipped'},@{name='tests';status=$state;conclusion=$result})}) -Depth 5 -Compress
 }
 if ($env:CASE -eq 'native') { Remove-Item Function:\\gh }
-if ($env:CASE -eq 'dry') { & ./Release.ps1 -Version 2.1.0 -DryRun -TrustMainCi }
-else { & ./Release.ps1 -Version $env:RELEASE_VERSION -Prepare -TrustMainCi }`);
+if ($env:CASE -eq 'dry') { & ./tools/Release.ps1 -Version 2.1.0 -DryRun -TrustMainCi }
+else { & ./tools/Release.ps1 -Version $env:RELEASE_VERSION -Prepare -TrustMainCi }`);
   const git = (...args) => execFileSync('git', args, { cwd: dir, windowsHide: true });
   git('init', '-qb', 'main');
   git('config', 'core.autocrlf', 'false');
@@ -117,12 +117,12 @@ test('release builds reuse the nearest green CI across a version bump and HANDOF
     put(file, file === 'README.md' ? before.replaceAll('2.0.0', '2.0.1') : before.replace('2.0.0', '2.0.1'));
     git('add', file);
   }
-  for (const file of ['notes.md', 'site/public/assets/updates.json']) {
+  for (const file of ['docs/release-notes.md', 'site/public/assets/updates.json']) {
     put(file, 'release notes');
     git('add', '-f', file);
   }
   env.PENDING_COMMIT = commit('bump version');
-  for (const file of ['HANDOFF.md', 'HANDOFF-done.md']) {
+  for (const file of ['HANDOFF.md', 'docs/HANDOFF-done.md']) {
     put(file, 'claim');
     git('add', '-f', file);
   }

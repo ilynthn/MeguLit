@@ -66,7 +66,7 @@ function commentIds(known){
 }
 /* HANDOFF-done.md: rows `- date · who · what · issue · PR`; returns those that read as fixes */
 function handoffDone(){
- const file=path.join(ROOT,'HANDOFF-done.md');if(!fs.existsSync(file))return [];
+ const file=path.join(ROOT,'docs','HANDOFF-done.md');if(!fs.existsSync(file))return [];
  return fs.readFileSync(file,'utf8').split(/\r?\n/).filter(l=>l.startsWith('- ')).map(l=>{const cells=l.slice(2).split(' · ');
   const pr=(/#(\d+)/.exec(cells.at(-1)||'')||[])[1];const issue=(/#(\d+)/.exec(cells.at(-2)||'')||[])[1];
   return {date:cells[0],what:cells.slice(2,-2).join(' · ')||cells[2]||'',pr,issue,dropped:/放弃/.test(l)};}).filter(r=>r.what&&!r.dropped&&isFix(r.what));
@@ -108,7 +108,7 @@ function render({rows,total},ref){
  const lines=[
   '# Bug 台账',
   '',
-  `由 \`node tools/bug-ledger.cjs\` 从 \`${ref}\` 的提交历史、源码注释里的 E 号和 HANDOFF-done.md 生成，不要手改；补了属性测试或修了新 bug 后重新生成。`,
+  `由 \`node tools/bug-ledger.cjs\` 从 \`${ref}\` 的提交历史、源码注释里的 E 号和 docs/HANDOFF-done.md 生成，不要手改；补了属性测试或修了新 bug 后重新生成。`,
   '',
   '- **怎么算一条 bug**：提交标题里有修复或症状的说法（修复、报错、卡死、错位、不显示、fix、crash、no longer、instead of 等，见脚本里的 `FIX`），去掉 HANDOFF、发版、登记类提交。这是按措辞的启发式：个别功能提交会混进来，标题不写症状的修复会漏掉。',
   '- **编号**：标题里的 E 号；没有就用 PR 号（标题末尾的 `(#1234)`），再没有就用标题里第一个 issue 号，最后用提交哈希。测试可以用标题里出现的任何一个号引用它（E 号、PR 号、issue 号、9 位提交哈希）。E 号是批次号，一个 E 号可能对应多处修复。',

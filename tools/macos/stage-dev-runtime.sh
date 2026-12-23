@@ -37,6 +37,6 @@ mv "$stage/python/licenses" "$payload/runtime/python/licenses"
 python="$payload/runtime/python/bin/python3"
 packages="$payload/runtime/python/lib/python3.13/site-packages"
 "$python" -m pip install --target "$packages" --no-compile --disable-pip-version-check \
-  -r "$repo/preserved/app/reading-requirements.lock.txt"
+  -r "$repo/vendor/app/reading-requirements.lock.txt"
 test -s "$packages/sudachidict_full/resources/system.dic"
 PYTHONDONTWRITEBYTECODE=1 "$python" -c 'import sudachipy, sudachidict_full, fugashi, unidic_lite'

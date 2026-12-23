@@ -144,7 +144,7 @@ QQ グループ：**1131267542**（[Web から参加](https://qm.qq.com/q/C95LXY
 - `tools/`：ビルド、リリース、対応作業、保守用のツール
 - `validation/`：テスト
 - `docs/`：設計資料と作業ノート。入口は [docs/README.md](README.md)
-- `preserved/`：改変した LunaHook のソースと旧版アプリ。参照用です
+- `vendor/`：改変した LunaHook のソースと旧版アプリ。参照用です
 - `.github/`：CI と署名のワークフロー
 
 GPL-3.0-or-later · [LICENSE](../LICENSE) · [THIRD-PARTY.md](../THIRD-PARTY.md)

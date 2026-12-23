@@ -21,7 +21,7 @@ function interruptedRelease(t) {
     fs.writeFileSync(path.join(root, name), data);
   };
   const fromRepo = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
-  put('Release.ps1', fromRepo('Release.ps1'));
+  put('tools/Release.ps1', fromRepo('tools/Release.ps1'));
   put('tools/release-assets.ps1', fromRepo('tools/release-assets.ps1'));
   put('tools/release-ci-parent.cjs', fromRepo('tools/release-ci-parent.cjs'));
   put('tools/release-signing.ps1', fromRepo('tools/release-signing.ps1') + "\nfunction Get-ReleaseSignablePaths { 'MeguLit.exe' }\n");
@@ -38,7 +38,7 @@ function interruptedRelease(t) {
 Copy-Item $ZipPath $OutputPath
 Add-Content $OutputPath ([guid]::NewGuid().ToString())
 Add-Content (Join-Path $env:TEMP packages.txt) (Get-FileHash $ZipPath).Hash`);
-  put('Build.ps1', 'Set-Content MeguLit.exe fixture');
+  put('tools/Build.ps1', 'Set-Content MeguLit.exe fixture');
   put('.gitignore', '*.exe\n/The Seed/index.json\n');
   put('web/about.js', "export const VERSION='2.0.0';");
   put('desktop/Cargo.toml', 'version = "2.0.0"');
@@ -47,9 +47,9 @@ Add-Content (Join-Path $env:TEMP packages.txt) (Get-FileHash $ZipPath).Hash`);
   put('site/public/assets/updates.json', JSON.stringify([{
     date: '2026-12-04', text: '2.0.0：更新说明', text_en: '2.0.0: Release notes', text_ja: '2.0.0：更新内容',
   }]));
-  for (const name of ['README.md', 'Install MeguLit.cmd', 'setup/setup-vc-runtime.ps1', 'setup/setup-runtime.ps1',
+  for (const name of ['README.md', 'setup/Install MeguLit.cmd', 'setup/setup-vc-runtime.ps1', 'setup/setup-runtime.ps1',
     'setup/vc-runtime.json', 'setup/uninstall.ps1', 'services/uninstall.cjs']) put(name, 'fixture');
-  put('notes.md', 'zh\n---\nen');
+  put('docs/release-notes.md', 'zh\n---\nen');
   // Release.ps1 reads the Unity text plugin pack list and refuses a package without its files
   put('setup/unity-text/LICENSES.txt', 'fixture');
   put('setup/unity-text/pack.json', JSON.stringify({ files: [{ path: 'LICENSES.txt', size: 7 }] }));
@@ -58,8 +58,8 @@ Add-Content (Join-Path $env:TEMP packages.txt) (Get-FileHash $ZipPath).Hash`);
   git('add', '.');
   git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'fixture');
   git('remote', 'add', 'origin', '.');
-  const run = () => spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'Release.ps1',
-    '-Version', '2.0.0', '-Notes', 'notes.md', '-Unsigned'], { cwd: root, env, encoding: 'utf8', windowsHide: true });
+  const run = () => spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/Release.ps1',
+    '-Version', '2.0.0', '-Notes', 'docs/release-notes.md', '-Unsigned'], { cwd: root, env, encoding: 'utf8', windowsHide: true });
   const first = run();
   assert.notEqual(first.status, 0);
   assert.match(first.stderr, /simulated interrupted upload/);
@@ -105,8 +105,8 @@ test('metadata-only advances publish the original saved bytes and keep their dra
   put('HANDOFF.md', 'claim');
   git('add', '-f', 'HANDOFF.md');
   git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'claim');
-  put('notes.md', 'new notes\n---\nEnglish');
-  git('add', '-f', 'notes.md');
+  put('docs/release-notes.md', 'new notes\n---\nEnglish');
+  git('add', '-f', 'docs/release-notes.md');
   git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'notes');
   const result = run();
   assert.equal(result.status, 0, result.stderr);
