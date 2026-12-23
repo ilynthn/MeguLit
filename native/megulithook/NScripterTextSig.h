@@ -1,241 +1,356 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// NScripter (the original nscr.exe builds): the interpreter's text display routine, found by structure, and the grammar of
-// one piece of a text line. Pure bytes, no hook types: selftest/nscriptertext.cpp runs the same code on the fixture and
-// tools/engine-sigs/nscripter-text.cjs is the same algorithm in JS (docs/engine-nscripter-embed.md).
+// NScripter (the original nscr.exe builds, 2001 to 2026): the interpreter's text display routine, found by structure, and the
+// grammar of one piece of a text line. Pure bytes, no hook types: selftest/nscriptertext.cpp runs the same code on the
+// fixture and tools/engine-sigs/nscripter-text.cjs is the same algorithm in JS (docs/engine-nscripter-embed.md).
 //
 // The interpreter collects one piece of a text line (up to a click wait, $ % ? already expanded) and hands it to one
 // routine, __thiscall show(this, const char *piece, int noWait). It walks the piece with a switch over the byte at the
-// cursor, `cmp eax,7Bh / ja / movzx ecx,byte [eax+classes] / jmp [ecx*4+targets]`. The class table says which bytes are
-// commands of a text line (@ \ ! # & ( ) / < > _ { and blanks); everything else is a two-byte character that is written to
-// the log and drawn with TextOutA into a glyph bitmap. The signature is that switch with exactly that command set. The
-// routine starts at the SEH prologue before the switch and ends at the jump table after it. Its glyph draws (the glyph and
-// its bold copy) call TextOutA through one register loaded once (`mov r32,[TextOutA]`); the ruby routine is the one routine
-// it calls that takes seven stack arguments (`ret 1Ch`) and has exactly one `call [TextOutA]`.
+// cursor, `cmp eax,range / ja / movzx r,byte [eax+classes] / jmp [r*4+targets]`. The class table says which bytes are
+// commands of a text line (@ \ ! # / < > _ and blanks in every build; ( ) & { in the later ones); everything else is a
+// two-byte character that is written to the log and drawn with TextOutA into a glyph bitmap. The signature is that switch
+// with a known command set. What is needed from the routine is read from what it computes (X86Flow.h), not from one
+// compiler's bytes: Visual C++ 6, 2003, 2008 and 2026 builds place the same computation differently. A routine that lacks any
+// part of what hiding needs is refused as a whole: nothing is hooked, the game draws its text.
 #pragma once
-#include <cstddef>
-#include <cstdint>
-#include <cstring>
+#include "X86Flow.h"
+#include <vector>
 
 namespace NScripterTextSig
 {
-  // the bytes that are commands inside a text piece; a build with another set is not this routine
+  using X86Flow::U32;
+  // the bytes that can be commands inside a text piece, and those every build has; a build with any other set is not this routine
   inline const uint8_t Controls[] = {0x00, 0x09, 0x20, 0x21, 0x23, 0x26, 0x28, 0x29, 0x2f, 0x3c, 0x3e, 0x40, 0x5c, 0x5f, 0x7b};
-  constexpr size_t Table = 0x7c, Back = 0x1000, Span = 0x4000, RubySpan = 0x900, SehSize = 21;
+  inline const uint8_t Core[] = {0x00, 0x09, 0x20, 0x21, 0x23, 0x2f, 0x3c, 0x3e, 0x40, 0x5c, 0x5f};
+  constexpr size_t Table = 0x7c, Back = 0x1000, Span = 0x4000, RubySpan = 0x900, CellSpan = 0x600, SelectSpan = 0x2000;
+  constexpr int MaxDraws = 8;
 
   struct Window { uint32_t va; const uint8_t *bytes; size_t size; }; // a readable run of the image (a code section, a fixture window)
+  // one use of TextOutA: the instruction after `mov r32,[TextOutA]` (reg: that register's x86 number, 6 esi), or a direct
+  // `call [TextOutA]` (reg -1)
+  struct Draw { uint32_t at; int reg; };
   struct Found
   {
     uint32_t show = 0, end = 0;      // the text routine [show, end)
-    uint32_t glyph = 0;              // the instruction after `mov r32,[TextOutA]`: `mov [esp+disp32],r32'`, 7 bytes
-    int glyphReg = -1;               // the register that holds TextOutA there (x86 number: 6 esi, 7 edi)
-    uint32_t ruby = 0, rubyGlyph = 0; // the ruby routine and its `call [TextOutA]`
-    // where the routine starts drawing a piece (addresses of int globals; all 0 = not found: the piece is still read and hidden)
-    struct Pen { uint32_t tate, col, row, pitchX, originX, pitchY, originY, canvasW, fontH; } pen = {};
+    uint32_t glyph = 0;              // the first of draws
+    int glyphReg = -1;
+    int draws = 0; Draw draw[MaxDraws] = {};
+    uint32_t ruby = 0, rubyGlyph = 0; // the ruby routine and its `call [TextOutA]`; 0 in a build whose text has no ruby
+    bool pieceInEcx = false;         // a link-time optimized build: the piece in ecx, this on the stack
+    bool command[0x80] = {};         // the command set of this build
+    // where the routine starts drawing a piece (addresses of int globals; all 0 = not found; tate alone 0 = a build without
+    // vertical text)
+    struct Pen { uint32_t tate, col, row, pitchX, originX, pitchY, originY, canvasW, canvasH, fontH; } pen = {};
+    // with room for ruby above the text (the script's rubyon) a character stands at the bottom of its row: `raise` runs then and
+    // only then, `sub r32,[fontH]` after pitchY was loaded. grow: the global that also makes the rows themselves taller (not in
+    // every build). 0 = the build has none
+    uint32_t raise = 0, grow = 0;
   };
 
-  inline uint32_t U32(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }
+  inline const Window *At(const Window *w, int n, uint32_t va)
+  {
+    for (int i = 0; i < n; i++) if (va >= w[i].va && va - w[i].va < w[i].size) return w + i;
+    return nullptr;
+  }
   inline const uint8_t *Read(const Window *w, int n, uint32_t va, size_t size)
   {
     for (int i = 0; i < n; i++)
       if (va >= w[i].va && va - w[i].va <= w[i].size && size <= w[i].size - (va - w[i].va)) return w[i].bytes + (va - w[i].va);
     return nullptr;
   }
-  inline bool Seh(const uint8_t *b, size_t size, size_t i)
+  inline bool Slot(const uint32_t *slots, int n, uint32_t v) { for (int i = 0; i < n; i++) if (slots[i] == v) return true; return false; }
+
+  // a routine with an exception frame starts here: [push ebp / mov ebp,esp [/ and esp,-8]] push -1, push the handler, read
+  // fs:[0]. Every compiler puts routines on 16-byte boundaries.
+  inline bool Prologue(const Window &w, size_t k)
   {
-    static const int p[SehSize] = {0x6a, 0xff, 0x68, -1, -1, -1, -1, 0x64, 0xa1, 0, 0, 0, 0, 0x50, 0x64, 0x89, 0x25, 0, 0, 0, 0};
-    if (i + SehSize > size) return false;
-    for (size_t k = 0; k < SehSize; k++) if (p[k] >= 0 && b[i + k] != p[k]) return false;
+    const uint8_t *b = w.bytes;
+    if (((w.va + k) & 15) || k + 20 > w.size) return false;
+    if (b[k] == 0x55 && b[k + 1] == 0x8b && b[k + 2] == 0xec) { k += 3; if (b[k] == 0x83 && b[k + 1] == 0xe4) k += 3; }
+    return b[k] == 0x6a && b[k + 1] == 0xff && b[k + 2] == 0x68 && b[k + 7] == 0x64 && b[k + 8] == 0xa1 && U32(b + k + 9) == 0;
+  }
+  // how a routine uses TextOutA in [from, to); -1 when it is used in a way this does not know or too often
+  inline int DrawsIn(const Window &w, size_t from, size_t to, const uint32_t *slots, int nslots, Draw *out)
+  {
+    int n = 0;
+    for (size_t i = from; i < to;)
+    {
+      X86Flow::Insn d;
+      if (!X86Flow::Decode(w.bytes, w.size, i, &d)) return -1;
+      if (d.abs && Slot(slots, nslots, (uint32_t)d.disp))
+      {
+        if (n == MaxDraws) return -1;
+        if (d.op == 0xff && d.reg == 2) out[n++] = {w.va + (uint32_t)i, -1};
+        else if (((d.op == 0x8b && !d.w16) || d.op == 0xa1) && d.reg != 4) out[n++] = {w.va + (uint32_t)(i + d.n), d.op == 0xa1 ? 0 : d.reg};
+        else return -1;
+      }
+      i += d.n;
+    }
+    return n;
+  }
+  // every value a routine makes, as lists by kind, in order
+  struct Facts
+  {
+    std::vector<X86Flow::Val> tri, stride, dec, sub, pos, grid;
+    std::vector<X86Flow::Event> zero, stored;
+    bool pieceInEcx = false, pieceOnStack = false, readable = false;
+  };
+  inline Facts FactsOf(const Window &w, size_t from, size_t to)
+  {
+    Facts f;
+    f.readable = X86Flow::Flow(w.bytes, w.size, from, to, [&](const X86Flow::Event &e) {
+      if (e.t == X86Flow::Value)
+      {
+        auto *l = e.v.k == X86Flow::Tri ? &f.tri : e.v.k == X86Flow::Stride ? &f.stride : e.v.k == X86Flow::Dec ? &f.dec : e.v.k == X86Flow::Sub ? &f.sub : e.v.k == X86Flow::Pos ? &f.pos : e.v.k == X86Flow::Grid ? &f.grid : nullptr;
+        if (l) l->push_back(e.v);
+      }
+      else if (e.t == X86Flow::Zero) f.zero.push_back(e);
+      else if (e.t == X86Flow::Stored) { if (e.v.k == X86Flow::Load) f.stored.push_back(e); }
+      else if (e.v.Source() == 1) f.pieceInEcx = true;
+      else if (e.v.Source() == 4) f.pieceOnStack = true;
+    });
+    return f;
+  }
+  // the game's canvas: its width is the global a 24-bit row is computed from, its height the next global that is used less
+  // one (the clip against the last line follows the clip against the last column)
+  inline bool CanvasOf(const Facts &f, uint32_t *w, uint32_t *h)
+  {
+    if (f.stride.empty()) return false;
+    for (const auto &s : f.stride) if (s.a != f.stride[0].a) return false;
+    *w = f.stride[0].a;
+    bool clip = false;
+    for (const auto &d : f.dec) { if (d.a == *w) clip = true; else if (clip) { *h = d.a; return true; } }
+    return false;
+  }
+
+  struct Choice
+  {
+    uint32_t cell = 0, select = 0, selectEnd = 0;                                          // routines
+    bool registers = false;                                                                // the link-time optimized convention
+    uint32_t pitchX = 0, originX = 0, pitchY = 0, originY = 0, canvasW = 0, screenH = 0;    // addresses of the grid's globals (int each)
+  };
+  inline bool FindChoice(const Window *w, int windows, Choice *out, const char **why);
+
+  // ---- where the routine starts drawing a piece (horizontal text) ----
+  // x = column * pitchX + originX, y = row * pitchY + originY, all globals. With vertical text (tate) the column runs along y:
+  // y = column * pitchY + originY. The pending vertical flag becomes the live one when column and row are both 0, which names
+  // all three; a build without vertical text has one x and one y, told apart by the choice routine's grid. The font's height
+  // is the second of the two globals that are tripled for the oversized glyph (width, height).
+  inline bool PenOf(const Facts &f, const Choice *grid, Found::Pen *out)
+  {
+    uint32_t canvasW = 0, canvasH = 0, sizes[2] = {}; int n = 0;
+    if (!CanvasOf(f, &canvasW, &canvasH)) return false;
+    for (const auto &t : f.tri) if (t.a != canvasW && n < 2 && !(n && sizes[0] == t.a)) sizes[n++] = t.a;
+    if (n < 2) return false;
+    auto other = [](const X86Flow::Val &v, uint32_t g) { return v.a == g ? v.b : v.b == g ? v.a : 0u; };
+    auto has = [&](uint32_t p, uint32_t g, uint32_t o) { for (const auto &v : f.pos) if (v.c == o && ((v.a == p && v.b == g) || (v.a == g && v.b == p))) return true; return false; };
+    uint32_t tate = 0, cells[2] = {};
+    for (const auto &s : f.stored)
+    {
+      uint32_t z[2] = {}; int zn = 0;
+      for (const auto &e : f.zero) if (e.to == (int64_t)s.next && e.at < s.at) { if (zn < 2) z[zn] = e.g; zn++; }
+      if (zn != 2 || z[0] == z[1]) continue;
+      if (tate && tate != s.g) return false;
+      tate = s.g; cells[0] = z[0]; cells[1] = z[1];
+    }
+    Found::Pen pen = {}; int found = 0;
+    auto add = [&](Found::Pen p) { if (found && !memcmp(&p, &pen, sizeof p)) return; found++; pen = p; };
+    for (int k = 0; k < 2; k++)
+    {
+      if (!tate && (k || !grid)) break;
+      for (const auto &x : f.pos) for (const auto &y : f.pos)
+      {
+        if (tate)
+        {
+          const uint32_t col = cells[k], row = cells[1 - k], px = other(x, col), py = other(y, row);
+          if (!px || !py || x.c == y.c || !has(py, col, y.c) || has(px, row, x.c)) continue;
+          add({tate, col, row, px, x.c, py, y.c, canvasW, canvasH, sizes[1]});
+        }
+        else
+        {
+          if (x.c != grid->originX || y.c != grid->originY) continue;
+          const uint32_t col = other(x, grid->pitchX), row = other(y, grid->pitchY);
+          if (!col || !row || col == row || has(grid->pitchY, col, grid->originY)) continue;
+          add({0, col, row, grid->pitchX, grid->originX, grid->pitchY, grid->originY, canvasW, canvasH, sizes[1]});
+        }
+      }
+    }
+    if (found != 1) return false;
+    // the ruby line's offset is the line height less the font height: where it is computed it has to be the same font
+    for (const auto &s : f.sub) if (s.a == pen.pitchY && s.b == sizes[0]) return false;
+    *out = pen;
     return true;
   }
-  inline bool Slot(const uint32_t *slots, int n, uint32_t v) { for (int i = 0; i < n; i++) if (slots[i] == v) return true; return false; }
-  // `call [TextOutA]` sites in [from, to): the count, the first one in *first
-  inline int Sites(const uint8_t *b, size_t from, size_t to, const uint32_t *slots, int n, size_t *first)
+
+  // the first `sub r32,[fontH]` of the routine, jumped over by a short je when there is no room for ruby (Found::raise). -> false
+  // when a build does it in another way: then the row alone does not say where a character is
+  inline bool RaiseOf(const Window &w, Found *f)
   {
-    int count = 0;
-    for (size_t i = from; i + 6 <= to; i++)
-      if (b[i] == 0xff && b[i + 1] == 0x15 && Slot(slots, n, U32(b + i + 2))) { if (!count++) *first = i; }
-    return count;
+    const size_t from = f->show - w.va, end = f->end - w.va;
+    X86Flow::Insn d; size_t last = 0; int lastOp = 0;
+    for (size_t i = from; i < end && X86Flow::Decode(w.bytes, w.size, i, &d); last = i, lastOp = d.op, i += d.n)
+    {
+      if (d.op != 0x2b || !d.abs || (uint32_t)d.disp != f->pen.fontH) continue;
+      const size_t past = i + (size_t)w.bytes[last + 1];
+      if (lastOp != 0x74 || past <= i || past > i + 0x30 || !X86Flow::Hookable(w.bytes, w.size, from, end, i)) return false;
+      f->raise = w.va + (uint32_t)i;
+      for (size_t k = i + d.n; k < past && X86Flow::Decode(w.bytes, w.size, k, &d); k += d.n) if (d.abs) { f->grow = (uint32_t)d.disp; break; }
+      return true;
+    }
+    return true;
   }
 
   // slots: the module's import slots of TextOutA. -> true with *out when the image holds exactly one such routine;
   // otherwise false and *why says what was missing.
-  // x = column * pitchX + originX, y = row * pitchY + originY (horizontal text, taken when the vertical flag is 0). Before it the
-  // routine reads the canvas width (the height is the int after it) and loads originY; before CreateFontA it reads the font's
-  // width and height and tests the same flag. -1 any byte, -2.. a global's address (4 bytes).
-  inline bool Pattern(const uint8_t *b, size_t size, size_t i, const int *p, size_t n, uint32_t *got)
-  {
-    size_t k = i;
-    for (size_t j = 0; j < n; j++)
-    {
-      if (p[j] <= -2) { if (k + 4 > size) return false; got[-p[j] - 2] = U32(b + k); k += 4; }
-      else { if (k >= size || (p[j] >= 0 && b[k] != p[j])) return false; k++; }
-    }
-    return true;
-  }
-  inline bool Once(const uint8_t *b, size_t from, size_t to, size_t size, const int *p, size_t n, uint32_t *got, size_t *at)
-  {
-    int hits = 0; uint32_t tmp[8] = {};
-    for (size_t i = from; i < to; i++) if (Pattern(b, size, i, p, n, tmp)) { if (!hits++) { *at = i; memcpy(got, tmp, 8 * sizeof *tmp); } }
-    return hits == 1;
-  }
-  inline bool PenOf(const uint8_t *b, size_t size, size_t start, size_t end, Found::Pen *out)
-  {
-    static const int pen[] = {0xa1, -2, 0x0f, 0xaf, 0x05, -3, 0x8b, 0x3d, -4, 0x8a, 0x54, 0x24, 0x17, 0x03, 0xc7, 0x89, 0x44, 0x24, 0x18, 0xa1, -5, 0x8b, 0xd8, 0x0f, 0xaf, 0x1d, -6, 0x03, 0xde};
-    static const int canvas[] = {0x8b, 0x0d, -2, 0x2b, 0xc2, 0xd1, 0xe8, 0xa3, -1, -1, -1, -1, 0x8b, 0x35, -3, 0x8d, 0x04, 0x49};
-    static const int font[] = {0x8b, 0x35, -1, -1, -1, -1, 0x8b, 0x0d, -2, 0xa1, -3, 0x85, 0xc0, 0x75};
-    uint32_t p[8] = {}, c[8] = {}, f[8] = {}; size_t at = 0, unused = 0;
-    if (!Once(b, start, end, size, pen, sizeof pen / sizeof *pen, p, &at)) return false;
-    if (!Once(b, start, end, size, canvas, sizeof canvas / sizeof *canvas, c, &unused) || !Once(b, start, end, size, font, sizeof font / sizeof *font, f, &unused)) return false;
-    uint32_t tate = 0;
-    for (size_t k = at - 2; k + 0x60 >= at && k >= start && k + 8 <= size; k--) if (b[k] == 0x39 && b[k + 1] == 0x2d && b[k + 6] == 0x74 && k + 8 + b[k + 7] == at) { tate = U32(b + k + 2); break; }
-    if (!tate || f[1] != tate) return false;
-    *out = Found::Pen{tate, p[1], p[4], p[0], p[2], p[3], c[1], c[0], f[0]};
-    return true;
-  }
-
   inline bool Find(const Window *w, int windows, const uint32_t *slots, int nslots, Found *out, const char **why)
   {
     int hits = 0;
-    const char *reason = "no text switch";
-    Found found;
+    const char *reason = nullptr;
+    auto no = [&](const char *r) { if (!reason) reason = r; };
+    Found found; Facts kept;
     for (int s = 0; s < windows; s++)
     {
       const uint8_t *b = w[s].bytes;
       const size_t size = w[s].size;
       for (size_t i = 0; i + 24 <= size; i++)
       {
-        if (b[i] != 0x83 || b[i + 1] != 0xf8 || b[i + 2] != 0x7b) continue;
+        if (b[i] != 0x83 || b[i + 1] != 0xf8 || (b[i + 2] != 0x7b && b[i + 2] != 0x5f)) continue;
+        const size_t range = (size_t)b[i + 2] + 1;
         size_t j = i + 3;
         if (b[j] == 0x77) j += 2; else if (b[j] == 0x0f && b[j + 1] == 0x87) j += 6; else continue;
-        if (j + 14 > size || b[j] != 0x0f || b[j + 1] != 0xb6 || b[j + 2] != 0x88 || b[j + 7] != 0xff || b[j + 8] != 0x24 || b[j + 9] != 0x8d) continue;
-        const uint32_t classes = U32(b + j + 3), targets = U32(b + j + 10);
-        const uint8_t *table = Read(w, windows, classes, Table);
-        if (!table) { reason = "class table unreadable"; continue; }
-        size_t c = 0; bool same = true;
-        for (size_t k = 0; k < Table; k++)
-          if (table[k] != table[0x41]) { if (c >= sizeof Controls || Controls[c] != k) { same = false; break; } c++; }
-        if (!same || c != sizeof Controls) { reason = "command set differs"; continue; }
+        // movzx r32,byte [eax+classes], or the older xor r32,r32 / mov r8,[eax+classes]
+        X86Flow::Insn d, jump; int clean = -1;
+        if (!X86Flow::Decode(b, size, j, &d)) continue;
+        if (d.op == 0x33 && d.mod == 3 && d.reg == d.rm) { clean = d.reg; j += d.n; if (!X86Flow::Decode(b, size, j, &d)) continue; }
+        if (d.base != 0 || d.index >= 0 || d.mod != 2 || !(clean < 0 ? d.op == 0x0fb6 : d.op == 0x8a && d.reg == clean)) continue;
+        const int index = d.reg; const uint32_t classes = (uint32_t)d.disp;
+        j += d.n;
+        if (!X86Flow::Decode(b, size, j, &jump) || jump.op != 0xff || jump.reg != 4 || jump.base >= 0 || jump.index != index || jump.scale != 4) continue;
+        const uint32_t targets = (uint32_t)jump.disp;
+        const uint8_t *table = Read(w, windows, classes, range);
+        if (!table) { no("class table unreadable"); continue; }
+        Found f;
+        for (size_t k = 0; k < range; k++) f.command[k] = table[k] != table[0x41];
+        bool known = true;
+        for (uint8_t c : Core) known = known && f.command[c];
+        for (size_t k = 0; k < range; k++) if (f.command[k]) { bool in = false; for (uint8_t c : Controls) in = in || c == k; known = known && in; }
+        if (!known) { no("command set differs"); continue; }
         size_t start = size;
-        for (size_t k = i; k + Back > i; k--) { if (Seh(b, size, k) && k + SehSize + 2 <= size && b[k + SehSize] == 0x81 && b[k + SehSize + 1] == 0xec) { start = k; break; } if (!k) break; }
-        if (start == size) { reason = "no prologue before the switch"; continue; }
-        if (targets <= w[s].va + i || targets - w[s].va > start + Span || targets - w[s].va > size) { reason = "jump table out of range"; continue; }
+        for (size_t k = i; k + Back > i; k--) { if (Prologue(w[s], k)) { start = k; break; } if (!k) break; }
+        if (start == size) { no("no prologue before the switch"); continue; }
+        if (targets <= w[s].va + i || targets - w[s].va > start + Span || targets - w[s].va > size) { no("jump table out of range"); continue; }
         const size_t end = targets - w[s].va;
-        bool ret8 = false;
-        for (size_t k = i; k + 3 <= end; k++) if (b[k] == 0xc2 && b[k + 1] == 0x08 && b[k + 2] == 0x00) { ret8 = true; break; }
-        if (!ret8) { reason = "no ret 8"; continue; }
-        int loads = 0; size_t load = 0;
-        for (size_t k = start; k + 13 <= end; k++)
-          if (b[k] == 0x8b && (b[k + 1] & 0xc7) == 0x05 && Slot(slots, nslots, U32(b + k + 2)) && b[k + 6] == 0x89 && (b[k + 7] & 0xc7) == 0x84 && b[k + 8] == 0x24) { if (!loads++) load = k; }
-        if (loads != 1) { reason = "glyph draw not found once"; continue; }
-        int rubies = 0; uint32_t ruby = 0, rubySite = 0;
-        for (size_t k = start; k + 5 <= end; k++)
+        const Facts facts = FactsOf(w[s], start, end);
+        if (!facts.readable) { no("routine unreadable"); continue; }
+        // where the piece comes in: the argument whose bytes the routine reads. (piece, noWait) on the stack; the 2001 build has
+        // no noWait; a link-time optimized build passes the piece in ecx and this on the stack.
+        int ret = -1; bool oneRet = true; std::vector<uint32_t> calls;
+        for (size_t k = start; k < end;)
         {
-          if (b[k] != 0xe8) continue;
-          const uint32_t t = w[s].va + (uint32_t)k + 5 + U32(b + k + 1);
-          if (t >= w[s].va + start && t < w[s].va + end) continue;
-          const uint8_t *r = Read(w, windows, t, RubySpan);
-          if (!r || r[0] != 0x81 || r[1] != 0xec) continue;
-          size_t stop = 0;
-          for (size_t q = 0; q + 3 <= RubySpan; q++) if (r[q] == 0xc2 && r[q + 1] == 0x1c && r[q + 2] == 0x00) { stop = q; break; }
-          size_t site = 0;
-          if (!stop || Sites(r, 0, stop, slots, nslots, &site) != 1) continue;
-          if (rubies && ruby == t) continue;
-          rubies++; ruby = t; rubySite = t + (uint32_t)site;
+          if (!X86Flow::Decode(b, size, k, &d)) break;
+          if (X86Flow::IsRet(d)) { const int n = d.op == 0xc2 ? d.imm : 0; if (ret >= 0 && ret != n) oneRet = false; ret = n; }
+          if (d.op == 0xe8) calls.push_back(w[s].va + (uint32_t)k + 5 + (uint32_t)d.imm);
+          k += d.n;
         }
-        if (rubies != 1) { reason = "ruby routine not found once"; continue; }
-        found.show = w[s].va + (uint32_t)start; found.end = w[s].va + (uint32_t)end;
-        found.glyph = w[s].va + (uint32_t)load + 6; found.glyphReg = (b[load + 1] >> 3) & 7;
-        found.ruby = ruby; found.rubyGlyph = rubySite;
-        found.pen = {};
-        if (!PenOf(b, size, start, end, &found.pen)) found.pen = {};
-        hits++;
+        if (!oneRet || !(facts.pieceInEcx ? ret == 4 && !facts.pieceOnStack : facts.pieceOnStack && (ret == 4 || ret == 8))) { no("calling convention"); continue; }
+        f.draws = DrawsIn(w[s], start, end, slots, nslots, f.draw);
+        bool fits = f.draws > 0;
+        for (int k = 0; k < f.draws; k++) fits = fits && X86Flow::Hookable(b, size, start, end, f.draw[k].at - w[s].va) && !(k && f.draw[k].at < f.draw[k - 1].at + 5);
+        if (!fits) { no("glyph draws not known"); continue; }
+        int rubies = 0;
+        for (size_t c = 0; c < calls.size(); c++)
+        {
+          const uint32_t t = calls[c];
+          if (t >= w[s].va + start && t < w[s].va + end) continue;
+          bool seen = false;
+          for (size_t q = 0; q < c; q++) seen = seen || calls[q] == t;
+          const Window *r = seen ? nullptr : At(w, windows, t);
+          const size_t to = r ? X86Flow::RoutineEnd(r->bytes, r->size, t - r->va, RubySpan) : 0;
+          Draw one[MaxDraws];
+          if (!to || DrawsIn(*r, t - r->va, to, slots, nslots, one) != 1 || one[0].reg >= 0 || !X86Flow::Hookable(r->bytes, r->size, t - r->va, to, one[0].at - r->va)) continue;
+          rubies++; f.ruby = t; f.rubyGlyph = one[0].at;
+        }
+        if (rubies > 1 || (!rubies && f.command['('])) { no("ruby routine not found once"); continue; }
+        f.show = w[s].va + (uint32_t)start; f.end = w[s].va + (uint32_t)end;
+        f.glyph = f.draw[0].at; f.glyphReg = f.draw[0].reg;
+        f.pieceInEcx = facts.pieceInEcx;
+        found = f; kept = facts; hits++;
       }
     }
-    if (hits != 1) { if (why) *why = hits ? "more than one text routine" : reason; return false; }
+    if (hits != 1) { if (why) *why = hits ? "more than one text routine" : reason ? reason : "no text switch"; return false; }
+    Choice choice; const char *unused = nullptr;
+    const bool grid = FindChoice(w, windows, &choice, &unused);
+    if (!PenOf(kept, grid ? &choice : nullptr, &found.pen) || !RaiseOf(*At(w, windows, found.show), &found)) found.pen = {};
     *out = found;
     return true;
   }
 
   // ---- the choice routines ----
-  // cell(this, text, int *x, int *y, colour) draws a string at a cell of the text window: a coordinate below zero is pixels,
-  // otherwise `x * pitchX + originX`. That conversion, for x then y, is the signature (the same bytes in every build but the
-  // five globals): it gives the routine (the SEH prologue before it) and where the window's grid is kept.
-  // select(this, count, x, y, char **texts) is the one routine that calls cell at least three times and whose own return is
-  // `ret 10h`; it has no exception frame, so it starts `sub esp,imm32` on a 16-byte boundary.
-  struct Choice
+  // cell(this, text, int *x, int *y, colour) draws a string at a cell of the text window: a coordinate below zero is pixels
+  // (`neg`), otherwise `x * pitchX + originX`, then the same for y. select(this, count, x, y, char **texts) is the one routine
+  // that calls cell at least three times and returns with ret 10h. A link-time optimized build has another convention for
+  // both: cell(text, x, colour) with y in ecx and this in edx (ret 0Ch), select(this, count, x, y, texts) all on the stack
+  // (ret 14h).
+  inline bool CellAt(const Window &w, size_t from, Choice *out)
   {
-    uint32_t cell = 0, select = 0, selectEnd = 0;                              // routines
-    uint32_t pitchX = 0, originX = 0, pitchY = 0, originY = 0, screenH = 0;    // addresses of the grid's globals (int each)
-  };
-  constexpr size_t CellBack = 0x400, SelectBack = 0x1000, SelectTail = 0x400, GridSize = 68;
-  inline bool Grid(const uint8_t *b, size_t size, size_t i, Choice *c)
-  {
-    // -1 any byte, -2..-6 a global's address (4 bytes)
-    static const int p[] = {0x8b, 0x02, 0x3b, 0xc7, 0x7d, 0x04, 0xf7, 0xd8, 0xeb, 0x0d, 0x0f, 0xaf, 0x05, -2, 0x03, 0x05, -3, 0x89, 0x44, 0x24, -1, 0x8b, 0x84, 0x24, -1, -1, -1, -1,
-                            0x8b, 0x28, 0x3b, 0xef, 0x7d, 0x04, 0xf7, 0xdd, 0xeb, 0x0d, 0x0f, 0xaf, 0x2d, -4, 0x03, 0x2d, -5, 0x39, 0x3d, -1, -1, -1, -1, 0xa1, -6};
-    if (i + GridSize > size) return false;
-    size_t k = i;
-    for (int v : p)
-    {
-      if (v >= 0) { if (b[k] != v) return false; k++; }
-      else if (v == -1) k++;
-      else { const uint32_t a = U32(b + k); (v == -2 ? c->pitchX : v == -3 ? c->originX : v == -4 ? c->pitchY : v == -5 ? c->originY : c->screenH) = a; k += 4; }
-    }
+    const size_t end = X86Flow::RoutineEnd(w.bytes, w.size, from, 0x3000);
+    size_t to = end && end < from + CellSpan ? end : from + CellSpan;
+    if (to > w.size) to = w.size;
+    int neg = 0; size_t stop = from;
+    for (X86Flow::Insn d; stop < to && X86Flow::Decode(w.bytes, w.size, stop, &d) && stop + d.n <= to; stop += d.n) if (d.op == 0xf7 && d.reg == 3 && d.mod == 3) neg++;
+    if (neg < 2) return false;
+    const Facts f = FactsOf(w, from, stop);
+    if (!f.readable || f.grid.size() < 2) return false;
+    const auto &x = f.grid[0], &y = f.grid[1];
+    Choice c;
+    if (x.a == y.a || x.b == y.b || !CanvasOf(f, &c.canvasW, &c.screenH)) return false;
+    if (x.c != 8 || (y.c != 12 && y.c != 1)) return false; // x is the pointer after the text; y the next one, or ecx
+    c.cell = w.va + (uint32_t)from; c.registers = y.c == 1;
+    c.pitchX = x.a; c.originX = x.b; c.pitchY = y.a; c.originY = y.b;
+    *out = c;
     return true;
-  }
-  inline size_t SehStart(const uint8_t *b, size_t size, size_t from, size_t back)
-  {
-    for (size_t k = from; k + back > from; k--) { if (Seh(b, size, k) && k + SehSize + 2 <= size && b[k + SehSize] == 0x81 && b[k + SehSize + 1] == 0xec) return k; if (!k) break; }
-    return size;
   }
   inline bool FindChoice(const Window *w, int windows, Choice *out, const char **why)
   {
-    Choice found; int grids = 0;
+    std::map<uint32_t, std::vector<uint32_t>> called; // every routine that is called directly, with its call sites
     for (int s = 0; s < windows; s++)
-      for (size_t i = 0; i + GridSize <= w[s].size; i++)
+      for (size_t k = 0; k + 5 <= w[s].size; k++)
       {
-        if (w[s].bytes[i] != 0x8b || w[s].bytes[i + 1] != 0x02) continue;
-        Choice g;
-        if (!Grid(w[s].bytes, w[s].size, i, &g)) continue;
-        const size_t start = SehStart(w[s].bytes, w[s].size, i, CellBack);
-        if (start == w[s].size) continue;
-        g.cell = w[s].va + (uint32_t)start; found = g; grids++;
+        if (w[s].bytes[k] != 0xe8) continue;
+        const uint32_t t = w[s].va + (uint32_t)k + 5 + U32(w[s].bytes + k + 1);
+        if (!(t & 15) && At(w, windows, t)) called[t].push_back(w[s].va + (uint32_t)k);
       }
-    if (grids != 1) { if (why) *why = grids ? "more than one cell routine" : "no cell routine"; return false; }
-    // callers of cell, grouped by the routine they are in
-    struct Caller { uint32_t start; int calls; int window; size_t last; } callers[32]; int n = 0;
-    for (int s = 0; s < windows; s++)
+    Choice found; int hits = 0, cells = 0;
+    for (const auto &c : called)
     {
-      const uint8_t *b = w[s].bytes; const size_t size = w[s].size;
-      for (size_t k = 0; k + 5 <= size; k++)
+      if (c.second.size() < 3) continue;
+      const Window *r = At(w, windows, c.first);
+      Choice cell;
+      if (!CellAt(*r, c.first - r->va, &cell)) continue;
+      cells++;
+      std::map<uint32_t, std::pair<uint32_t, int>> owners; // the routine a call is in: the nearest one before it that reaches it
+      for (uint32_t site : c.second)
       {
-        if (b[k] != 0xe8 || w[s].va + (uint32_t)k + 5 + U32(b + k + 1) != found.cell) continue;
-        size_t start = SehStart(b, size, k, SelectBack);
-        size_t plain = size;
-        for (size_t q = k - ((w[s].va + k) & 15); q + SelectBack > k; q -= 16) { if (q + 6 <= size && b[q] == 0x81 && b[q + 1] == 0xec && b[q + 4] == 0 && b[q + 5] == 0) { plain = q; break; } if (q < 16) break; }
-        if (start == size || (plain != size && plain > start)) start = plain;
-        if (start == size) continue;
-        const uint32_t va = w[s].va + (uint32_t)start;
-        int at = -1; for (int i = 0; i < n; i++) if (callers[i].start == va && callers[i].window == s) at = i;
-        if (at < 0) { if (n == 32) continue; at = n++; callers[at] = Caller{va, 0, s, k}; }
-        callers[at].calls++; callers[at].last = k;
+        const Window *o = At(w, windows, site);
+        for (auto it = called.upper_bound(site); it != called.begin();)
+        {
+          --it;
+          const uint32_t v = it->first;
+          if (v < o->va || site - v > SelectSpan) break;
+          const size_t e = X86Flow::RoutineEnd(o->bytes, o->size, v - o->va, SelectSpan);
+          if (!e || o->va + e <= site) continue;
+          auto &q = owners[v]; q.first = o->va + (uint32_t)e; q.second++;
+          break;
+        }
+      }
+      for (const auto &o : owners)
+      {
+        if (o.second.second < 3) continue;
+        const uint8_t *ret = Read(w, windows, o.second.first - 3, 3);
+        if (!ret || ret[0] != 0xc2 || ret[2] || ret[1] != (cell.registers ? 0x14 : 0x10)) continue;
+        found = cell; found.select = o.first; found.selectEnd = o.second.first; hits++;
       }
     }
-    int selects = 0;
-    for (int i = 0; i < n; i++)
-    {
-      if (callers[i].calls < 3) continue;
-      const uint8_t *b = w[callers[i].window].bytes; const size_t size = w[callers[i].window].size;
-      size_t end = 0;
-      for (size_t q = callers[i].last; q + 4 <= size && q < callers[i].last + SelectTail; q++)
-      {
-        if (b[q] == 0xc2 && b[q + 2] == 0x00 && b[q + 3] == 0xcc) { if (b[q + 1] == 0x10) end = q + 3; break; } // the routine's own return: the first one followed by padding
-        if (b[q] == 0xc3 && b[q + 1] == 0xcc) break;
-      }
-      if (!end) continue;
-      found.select = callers[i].start; found.selectEnd = w[callers[i].window].va + (uint32_t)end; selects++;
-    }
-    if (selects != 1) { if (why) *why = selects ? "more than one select routine" : "no select routine"; return false; }
+    if (hits != 1) { if (why) *why = hits ? "more than one select routine" : cells ? "no select routine" : "no cell routine"; return false; }
     *out = found;
     return true;
   }
@@ -283,9 +398,10 @@ namespace NScripterTextSig
   // ---- one piece of a text line ----
   enum Kind : uint8_t { Command = 0, Char = 1, Reading = 2 }; // Reading: a character of a ruby reading (between / and ) )
   struct Tok { uint16_t at, n; Kind kind; };
-  inline bool IsControl(uint8_t c) { for (uint8_t v : Controls) if (v == c) return true; return false; }
+  // command: the command set of the build, null = every known one (a 2001 build has no ruby and no {...}: ( / ) are not commands of its text)
+  inline bool IsControl(uint8_t c, const bool *command) { if (command) return c < 0x80 && command[c]; for (uint8_t v : Controls) if (v == c) return true; return false; }
   // -> number of tokens (at most cap); a piece longer than 0xffff bytes is not a text piece
-  inline int Tokens(const uint8_t *p, size_t n, Tok *out, int cap)
+  inline int Tokens(const uint8_t *p, size_t n, Tok *out, int cap, const bool *command = nullptr)
   {
     if (n > 0xffff) return 0;
     int count = 0, ruby = 0;
@@ -295,7 +411,8 @@ namespace NScripterTextSig
       const uint8_t c = p[i];
       size_t e = i + 1;
       Kind kind = Command;
-      if (c == 0x21) { const uint8_t d = i + 1 < n ? p[i + 1] : 0; if (d == 0x73 && i + 2 < n && p[i + 2] == 0x64) e = i + 3; else if (d == 0x73 || d == 0x64 || d == 0x77) e = digits(i + 2); }
+      if (!IsControl(c, command)) { e = i + 2 < n ? i + 2 : n; kind = ruby == 2 ? Reading : Char; }
+      else if (c == 0x21) { const uint8_t d = i + 1 < n ? p[i + 1] : 0; if (d == 0x73 && i + 2 < n && p[i + 2] == 0x64) e = i + 3; else if (d == 0x73 || d == 0x64 || d == 0x77) e = digits(i + 2); }
       else if (c == 0x23) e = i + 7 < n ? i + 7 : n;
       else if (c == 0x26 || c == 0x3c) e = digits(i + 1);
       else if (c == 0x28) ruby = 1;
@@ -303,17 +420,16 @@ namespace NScripterTextSig
       else if (c == 0x29) ruby = 0;
       else if (c == 0x5f) { if (i + 1 < n && (p[i + 1] == 0x40 || p[i + 1] == 0x5c)) e = i + 2; }
       else if (c == 0x7b) { size_t k = i + 1; while (k < n && p[k] != 0x7d) k++; e = k + 1 < n ? k + 1 : n; }
-      else if (!IsControl(c)) { e = i + 2 < n ? i + 2 : n; kind = ruby == 2 ? Reading : Char; }
       out[count++] = Tok{(uint16_t)i, (uint16_t)(e - i), kind};
       i = e;
     }
     return count;
   }
   // the text of the piece: its characters without commands and ruby readings. -> bytes written (at most cap)
-  inline size_t TextOf(const uint8_t *p, size_t n, uint8_t *out, size_t cap)
+  inline size_t TextOf(const uint8_t *p, size_t n, uint8_t *out, size_t cap, const bool *command = nullptr)
   {
     Tok t[1024];
-    const int count = Tokens(p, n, t, 1024);
+    const int count = Tokens(p, n, t, 1024, command);
     size_t w = 0;
     for (int i = 0; i < count; i++)
       if (t[i].kind == Char && w + t[i].n <= cap) { memcpy(out + w, p + t[i].at, t[i].n); w += t[i].n; }
@@ -352,13 +468,14 @@ namespace NScripterTextSig
   // Old profiles granted dialogue and select together. Independent permissions
   // use a separate token so an older DLL does not accidentally hide both.
   enum Role : unsigned { Body = 1, Options = 2, Backlog = 4 };
-  inline bool Control(const uint8_t *b, size_t n, bool *on, Pin *pin, bool *hide = nullptr, unsigned *roles = nullptr)
+  inline bool Control(const uint8_t *b, size_t n, bool *on, Pin *pin, bool *hide = nullptr, unsigned *roles = nullptr, bool *placed = nullptr)
   {
     *on = false; *pin = Pin{};
     if (hide) *hide = false;
     if (roles) *roles = 0;
+    if (placed) *placed = false;
     unsigned mask = 0;
-    bool hideCfg = false; int hideSeen = 0;
+    bool hideCfg = false, placedCfg = false; int hideSeen = 0;
     char text[4096]; size_t len = 0;
     const bool wide = (n >= 2 && b[0] == 0xff && b[1] == 0xfe) || (n >= 2 && b[1] == 0);
     for (size_t i = (n >= 2 && b[0] == 0xff && b[1] == 0xfe) ? 2 : 0; i < n && len + 1 < sizeof text; i += wide ? 2 : 1)
@@ -391,6 +508,7 @@ namespace NScripterTextSig
             if (u - t == 16 && text[t + 15] >= '1' && text[t + 15] <= '7') mask = text[t + 15] - '0';
           }
           else if (u - t >= 14 && !memcmp(text + t, "nscripterHide=", 14)) { hideSeen++; hideCfg = u - t == 15 && text[t + 14] == '1'; }
+          else if (u - t == 17 && !memcmp(text + t, "nscripterPlaced=1", 17)) placedCfg = true; // only ever hides less
           t = u;
         }
         cfg = seen == 1 && mask != 0;
@@ -437,10 +555,11 @@ namespace NScripterTextSig
     *on = cfg;
     if (roles && cfg) *roles = mask;
     if (hide) *hide = cfg && hideSeen == 1 && hideCfg;
+    if (placed) *placed = cfg && placedCfg;
     return true;
   }
   inline bool Agrees(const Pin &p, const Found &f, uint32_t base)
   {
-    return !p.has || (p.show == f.show - base && p.glyph == f.glyph - base && p.ruby == f.ruby - base && p.rubyGlyph == f.rubyGlyph - base);
+    return !p.has || (p.show == f.show - base && p.glyph == f.glyph - base && p.ruby == (f.ruby ? f.ruby - base : 0) && p.rubyGlyph == (f.rubyGlyph ? f.rubyGlyph - base : 0));
   }
 }

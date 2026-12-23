@@ -27,7 +27,9 @@
  /* 2026-12-06 (owner: a translation that does not fit scrolls under its Japanese, every engine): whatever translation box scrolls
     right now (the reader's own box, an anchored row, a page row) owns the wheel over its whole painted box, gaps between the
     characters included (they let pointer events through), so the wheel never reaches the game */
- const scrolling=n=>{const s=getComputedStyle(n);return (s.overflowY==='auto'||s.overflowY==='scroll')&&n.scrollHeight>n.clientHeight+1&&s.visibility==='visible';};
+ /* 2026-12-23: a translation set in columns (.megulit-vertical-row) scrolls sideways; it owns the wheel in the same way */
+ const sideways=(n,s=getComputedStyle(n))=>n.matches('.megulit-vertical-row')&&(s.overflowX==='auto'||s.overflowX==='scroll')&&n.scrollWidth>n.clientWidth+1;
+ const scrolling=n=>{const s=getComputedStyle(n);return ((s.overflowY==='auto'||s.overflowY==='scroll')&&n.scrollHeight>n.clientHeight+1||sideways(n,s))&&s.visibility==='visible';};
  /* 2026-12-15 (#2349 review): an OCR notice page scrolls as a whole window (game-fit.js fitNotice) and owns the wheel the same way */
  const scrollingTranslations=()=>[...document.querySelectorAll('.sentence-window .megulit-cn-output,.sentence-window .megulit-cn-row,.sentence-window.megulit-ocr-notice')].filter(scrolling);
  function movedTranslationScroll(x,y) {
@@ -60,6 +62,11 @@
  // Only an additional upward notch at the top belongs to the log.
  document.addEventListener('wheel',e=>{
   if(e.ctrlKey||!e.deltaY||document.querySelector('.megulit-backlog[data-open]'))return;
+  const columns=e.target?.closest?.('.megulit-vertical-row[data-vscroll]');
+  if(columns){const pitch=parseFloat(getComputedStyle(columns.querySelector('.megulit-cn-output')||columns).lineHeight),at=Math.round(-columns.scrollLeft/pitch);
+   if(!(pitch>0)||!scrolling(columns)||e.deltaY<0&&at<=0)return;
+   const count=e.deltaMode===2?Math.floor(columns.clientWidth/pitch):Math.round(Math.abs(e.deltaY)/(e.deltaMode===1?3:120));
+   e.preventDefault();e.stopImmediatePropagation();columns.scrollLeft=-(at+Math.sign(e.deltaY)*Math.max(1,count))*pitch;return;}
   const box=e.target?.closest?.('[data-scroll]');
   if(!box?.matches('.megulit-cn-output,.megulit-cn-row,.megulit-ocr-notice')||!scrolling(box)||e.deltaY<0&&box.scrollTop<=0)return;
   const output=box.querySelector('.megulit-cn-output')||box;
@@ -89,7 +96,7 @@
   /* cover mode: the wheel over the frame (the box, or its lines on a page of full-screen text) stays MeguLit's, as over the line */
   if((window.__megulitChinese?.coverFrameShapes?.()?.wheel||[]).some(r=>x>=r.left&&x<r.right&&y>=r.top&&y<r.bottom))return {panel:true,panelUp:false};
   const scroll=movedTranslationScroll(x,y),log=window.__megulitChinese?.backlogWheelTarget?.(at)||'';
-  const panel=!!(scroll&&scroll.scrollHeight>scroll.clientHeight||log==='all');
+  const panel=!!scroll||log==='all';
   return {panel,panelUp:!panel&&log==='up'};
  }
  window.__megulitResolveWheel=(id,x,y)=>{const owner=wheelOwner(x,y);window.__megulitTranslateRequest(JSON.stringify({type:'galWheelDecision',id,panel:owner.panel,panelUp:owner.panelUp}));};
@@ -287,6 +294,9 @@
  // The Windows region clips painting as well as clicks: include the furigana (a ::before above each token, outside its box) and the text outline.
  function paintedBox(node,style,r,isMenu){
   let top=r.top-(isMenu?0:6),side=isMenu?0:6;const sentence=node.closest('.sentence-text'),furigana=sentence?.classList.contains('megulit-furigana');
+  /* columns (text-place.js megulit-vertical): the readings stand right of the words, not above them */
+  if(furigana&&sentence.classList.contains('megulit-vertical')){const font=parseFloat(style.fontSize)||16,scale=parseFloat(getComputedStyle(sentence).getPropertyValue('--megulit-ruby-scale'))||.55;
+   return {x:Math.max(0,r.left-side),y:Math.max(0,top),right:Math.min(innerWidth,r.right+Math.max(side,font*scale*1.3+4)),bottom:Math.min(innerHeight,r.bottom+6)};}
   if(furigana){const font=parseFloat(style.fontSize)||16,scale=parseFloat(getComputedStyle(sentence).getPropertyValue('--megulit-ruby-scale'))||.55,root=getComputedStyle(document.documentElement),offY=parseFloat(root.getPropertyValue('--megulit-ruby-offset-y'))||0,offX=parseFloat(root.getPropertyValue('--megulit-ruby-offset-x'))||0;top=r.top-font*(scale*1.3+.2)-Math.max(0,-offY)-4;side=Math.max(6,Math.abs(offX)+font*.6);}
   return {x:Math.max(0,r.left-side),y:Math.max(0,top),right:Math.min(innerWidth,r.right+side),bottom:Math.min(innerHeight,r.bottom+(isMenu?0:6)+Math.max(0,furigana?(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--megulit-ruby-offset-y'))||0):0))};
  }

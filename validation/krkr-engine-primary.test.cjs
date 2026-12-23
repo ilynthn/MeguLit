@@ -9,7 +9,7 @@ const assert = require('node:assert'), fs = require('node:fs'), path = require('
 const root = path.join(__dirname, '..');
 const bridge = fs.readFileSync(path.join(root, 'native', 'HookBridge.cs'), 'utf8');
 assert.match(bridge, /static bool EngineAside\(string text\)\{return text\.Length>0&&\(EngineNamePlate\.IsMatch\(text\)\|\|EmbedTextPolicy\.Label\(text\)&&!SpokenPiece\(text\)\);\}/);
-assert.match(bridge, /static bool EngineAllOk\(string text\)\{text=text\?\?"";DateTime now=DateTime\.UtcNow;\r?\n  if\(ProfileTrial==0\)return false;[^\r\n]*\r?\n  if\(ProfileSkipAside&&Volatile\.Read\(ref EngineHideOn\)>0&&!EngineTrialFailed&&EngineAside\(text\)\)return true;/, 'a label or name passes before any trial or click is counted');
+assert.match(bridge, /static bool EngineAllOk\(string text\)\{text=text\?\?"";DateTime now=DateTime\.UtcNow;\r?\n  if\(ProfileEngineOnly\)return true;[^\r\n]*\r?\n  if\(ProfileTrial==0\)return false;[^\r\n]*\r?\n  if\(ProfileSkipAside&&Volatile\.Read\(ref EngineHideOn\)>0&&!EngineTrialFailed&&EngineAside\(text\)\)return true;/, 'a label or name passes before any trial or click is counted');
 assert.match(bridge, /EngineAllOk\("■自動車（車内／走行）"\)\|\|EngineTrialText!=null\)return false;/, 'self-test: the label alone starts no trial');
 const tjs = fs.readFileSync(path.join(root, 'native', 'krkrtext', 'script.inc'), 'utf8');
 assert.match(tjs, /if\(n==0\) \{this\.trClear\(L\);this\.trNote\('blank'\);return;\}/);

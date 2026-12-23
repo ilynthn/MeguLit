@@ -1,0 +1,238 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 2026-12-23 a Unity game no seed knows (core/profiles/engines/unity.cjs `uncalibrated`): the reports of the hook's dialogue
+   component reader (native/megulithook/UnityLines.h, run by selftest/run-unitylines.cmd) through HookNative and OverlayPlacement,
+   as the player sees them: what is read, what the reader draws in place and where. */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const ED = require('../core/engine-draw.cjs');
+const Profiles = require('../core/profiles/index.cjs');
+const { HookNative } = require('../core/hook-native.cjs');
+const { OverlayPlacement } = require('../core/overlay-placement.cjs');
+const { receive } = require('../core/unity-lines.cjs');
+
+const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+const bare = Profiles.profileFor({ engine: 'unity', exe: 'D:/g/Unknown.exe' });
+const seeds = Profiles.games().filter(g => g.seed && Profiles.engineId(g.engine) === 'unity')
+  .map(g => Profiles.profileFor({ engine: g.engine, exe: 'D:/g/' + g.match.exe?.[0], exeSha256: g.match.exeSha256?.[0] }));
+
+/* the hook's messages for a text of rows: every character 24 px wide, rows 40 px apart; readings = [row, x, y offset, text] */
+function cells(role, page, rows, { x = 160, y = 500, hidden = 1, readings = [], split = 12 } = {}) {
+  const out = [];
+  rows.forEach((row, i) => {
+    if (i) out.push('0,0,0,0,a;');
+    [...row].forEach((ch, j) => out.push([x + j * 24, y + i * 40, 24, 24, ch.charCodeAt(0).toString(16)].join(',') + ';'));
+    for (const [at, rx, text] of readings) if (at === i) [...text].forEach((ch, j) => out.push([rx + j * 12, y + i * 40 - 12, 12, 12, ch.charCodeAt(0).toString(16)].join(',') + 'r;'));
+  });
+  const messages = [];
+  for (let at = 0; at < out.length; at += split)
+    messages.push(['ToMe_UNITYLINE cells', role, page, hidden, 1280, 720, 24, 'ffeedd', at, out.length, out.slice(at, at + split).join('')].join('\t'));
+  return messages;
+}
+const gone = (role, page) => ['ToMe_UNITYLINE gone', role, page].join('\t');
+
+function reader(t, profile) {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1e12 });
+  const dir = fs.mkdtempSync(path.join(process.env.MEGULIT_TEST_TMP || os.tmpdir(), 'megulit-unity-uncalibrated-'));
+  const said = [], names = new Map();
+  let page = [];
+  const tracker = new ED.UiTracker(), shown = list => { for (const m of list) if (m.visible) names.set(m.id, m); else names.delete(m.id); };
+  const placement = new OverlayPlacement({
+    root: dir, hidden: line => hook.placedHidden(line.text, line),
+    send: message => { if (message.type === 'textPlacePage') page = message.lines || []; },
+  });
+  const hook = new HookNative({ native: dir, hook: dir, config: dir, logs: dir }, message => {
+    placement.hook(message);
+    if (message.type === 'hookDrawUi') tracker.feed(message, shown).forEach(m => shown([m])); // as services/reader.cjs
+    if (message.type === 'hook' && message.hookSource && message.hookSequence !== said.at(-1)?.[0]) said.push([message.hookSequence, message.hookSource]);
+  }, () => { throw new Error('Native helper started in replay'); });
+  hook.setProfile(profile);
+  hook.windowState = { bound: true, gameProcessId: 4242 };
+  placement.profile = profile;
+  placement.configure({}, { bound: true, clientWidth: 1280, clientHeight: 720 });
+  t.after(async () => { placement.stop(); await hook.stop(); fs.rmSync(dir, { recursive: true, force: true }); });
+  return {
+    hook, names,
+    said: () => said.map(([, text]) => text.replace(/\n/g, '')),
+    page: () => page.map(l => l.text),
+    boxes: () => page.map(l => l.rects[0].slice(0, 2).map(Math.round)),
+    tell(...messages) {
+      for (const line of messages.flat()) receive(hook, line);
+      t.mock.timers.tick(1500);
+    },
+    stream(text) {
+      hook.sourcePage({ sourceName: 'Text.set_text', sourceCode: 'EXHMXF2@UnityEngine.UI:UnityEngine.UI:Text:set_text:1:JIT:UNITY', origin: 'live', text }, 'game');
+      t.mock.timers.tick(1000);
+    },
+  };
+}
+
+/* a record the build before this layer left on this PC (data/config/auto-profiles, core/auto-profile.cjs calibrate) */
+const oldRecord = mode => ({ calibrate: { positionSource: 'engine', textBox: { x: 100, y: 480, w: 900, h: 120, client: [1280, 720] }, hideMethod: mode },
+  page: { effectFrames: null }, hide: { textEffectsRead: mode === 'read' }, placement: { firstLineAnchor: 'box' } });
+
+test('only a Unity game nobody calibrated has its dialogue component followed; a seeded game keeps every byte', () => {
+  for (const engine of ['unity', 'Unity (Utage)', 'Unity (Naninovel)']) {
+    const p = Profiles.profileFor({ engine });
+    assert.match(p.layers, /engine-uncalibrated/, engine);
+    assert.equal(p.draw.unityLines, true, engine);
+    assert.equal(p.source.engineLines, true, engine);
+  }
+  assert.equal(Profiles.DEFAULTS.draw.unityLines, false);
+  assert.ok(seeds.length >= 10);
+  for (const p of seeds) {
+    assert.doesNotMatch(p.layers, /engine-uncalibrated/);
+    assert.equal(p.draw.unityLines, false);
+    assert.doesNotMatch(ED.krkrControlText(ED.settings(p)), /unityLines/);
+  }
+});
+
+test('the hook is told to hide only while the original is hidden, and to touch the name plate only when the player asked', () => {
+  const texts = [], draw = new ED.EngineDraw({ profile: bare, transport: { write(c) { texts.push(ED.krkrControlText(c)); }, stop() {} } });
+  assert.match(texts.at(-1), / unityLines=1 /, 'read only: the game draws its own line');
+  draw.setHiding(true);
+  assert.match(texts.at(-1), / unityLines=2 /);
+  draw.setHiding(false);
+  assert.match(texts.at(-1), / unityLines=1 /, 'Alt+H: the original is back');
+  const plate = require('../core/name-plate.cjs').profile;
+  assert.doesNotMatch(ED.krkrControlText(ED.settings(plate(bare, false))), /unityNameHide/);
+  assert.match(ED.krkrControlText(ED.settings(plate(bare, true))), / unityNameHide=1/);
+});
+
+test('a sentence is read once, stands where the game put it, and leaves with it', t => {
+  const r = reader(t, bare);
+  r.stream('セーブしますか');
+  r.tell(cells('line', 1, ['今日は晴れだから、', '散歩に行こう。']));
+  assert.deepEqual([r.said().at(-1), r.page(), r.boxes()], ['今日は晴れだから、散歩に行こう。', ['今日は晴れだから、散歩に行こう。'], [[160, 500]]]);
+  const count = r.said().length;
+  r.stream('<b>今日は</b>晴れ');
+  r.tell(cells('line', 1, ['今日は晴れだから、', '散歩に行こう。'], { y: 460 }));
+  assert.deepEqual([r.said().length, r.boxes()], [count, [[160, 460]]], 'moved with the window, not read again');
+  r.tell(gone('line', 1));
+  assert.deepEqual(r.page(), [], 'nothing of the line is left over the menu');
+  r.tell(cells('line', 1, ['今日は晴れだから、', '散歩に行こう。']));
+  assert.deepEqual([r.said().length, r.page().length], [count, 1], 'back with the window, not read again');
+  r.tell(gone('line', 1), cells('line', 2, ['そうだね。']));
+  assert.deepEqual([r.said().at(-1), r.page()], ['そうだね。', ['そうだね。']]);
+});
+
+test('a sentence of another component still reaches the reader through its stream; one the hook reports as well is read once', t => {
+  const r = reader(t, bare);
+  r.tell(cells('line', 1, ['今日は晴れだから、散歩に行こう。']));
+  r.stream('遠くで<b>鐘</b>が鳴った。');
+  assert.deepEqual(r.said(), ['今日は晴れだから、散歩に行こう。', '遠くで<b>鐘</b>が鳴った。'].map(s => s.replace(/<[^>]*>/g, '')));
+  r.hook.sourcePage({ sourceName: 'Text.set_text', origin: 'live', text: 'そうだね。' }, 'game');
+  r.tell(cells('line', 2, ['そうだね。']));
+  assert.equal(r.said().filter(text => text === 'そうだね。').length, 1);
+  r.stream('そうだ');
+  assert.equal(r.said().at(-1), 'そうだね。', 'a typewriter behind the reported line adds nothing');
+});
+
+test('a line the hook cannot place is read from its stream at once, the next one it can place in its place again', t => {
+  const r = reader(t, bare);
+  r.tell(cells('line', 1, ['今日は晴れだから、散歩に行こう。']));
+  r.tell(gone('line', 1), 'ToMe_UNITYLINE lost');
+  r.hook.sourcePage({ sourceName: 'Text.set_text', origin: 'live', text: '影の付いた文字です。' }, 'game');
+  t.mock.timers.tick(50);
+  assert.deepEqual([r.said().at(-1), r.page()], ['影の付いた文字です。', []]);
+  t.mock.timers.tick(1500);
+  r.tell(cells('line', 2, ['そうだね。']));
+  assert.deepEqual([r.said().at(-1), r.page()], ['そうだね。', ['そうだね。']]);
+});
+
+test('the speaker the hook found on the name plate goes with the line, not with the narration after it', t => {
+  const r = reader(t, bare);
+  r.tell('ToMe_UNITYLINE who\t7f8e;54b2;', cells('line', 1, ['「行こう」']));
+  assert.equal(r.hook.state.hookSpeaker, '美咲');
+  r.tell(cells('line', 2, ['彼女は歩き出した。']));
+  assert.equal(r.hook.state.hookSpeaker, '');
+});
+
+test('a line the hook could not hide is not drawn over', t => {
+  const r = reader(t, bare);
+  r.tell(cells('line', 1, ['読めない行です。'], { hidden: 0 }));
+  assert.deepEqual(r.page(), []);
+});
+
+test('a click wait makes the sentence longer; a new row under a finished one is the next sentence of the page', t => {
+  const r = reader(t, bare);
+  r.tell(cells('line', 1, ['はい。']));
+  r.tell(cells('line', 1, ['はい。いいえ。']));
+  assert.deepEqual([r.said(), r.page()], [['はい。', 'はい。いいえ。'], ['はい。いいえ。']]);
+  r.tell(cells('line', 1, ['はい。いいえ。', '「それで、どうする？」']));
+  assert.deepEqual([r.said().at(-1), r.page(), r.boxes()], ['「それで、どうする？」', ['はい。いいえ。', '「それで、どうする？」'], [[160, 500], [160, 540]]]);
+  r.tell(cells('line', 1, ['はい。いいえ。', '「それで、どうする？」', '彼は黙っていた。']));
+  assert.deepEqual([r.page().length, r.said().length], [3, 4]);
+  const scrolled = ['「それで、どうする？」', '彼は黙っていた。', '夜が来た。'];
+  r.tell(gone('line', 1), cells('line', 2, scrolled));
+  assert.deepEqual([r.page(), r.boxes()[0], r.said().slice(3)], [scrolled, [160, 500], ['彼は黙っていた。', '夜が来た。']], 'the page scrolled: its rows are not read again');
+});
+
+test('a reading the game sets above a word is that word\'s reading, not part of the sentence', t => {
+  const r = reader(t, bare), records = [];
+  const emit = r.hook.emit; r.hook.emit = m => { if (m.type === 'hookCharRects') records.push(m); return emit.call(r.hook, m); };
+  r.tell(cells('line', 1, ['この彼岸花は宵闇に咲く。'], { readings: [[0, 208 + 6, 'ひがんばな'], [0, 304 + 1, 'よいやみ']] }));
+  assert.equal(r.said().at(-1), 'この彼岸花は宵闇に咲く。');
+  assert.deepEqual(records.at(-1).ruby, [[2, 3, 'ひがんばな'], [6, 2, 'よいやみ']]);
+  assert.equal(records.at(-1).color, '#ffeedd');
+  assert.equal(records.at(-1).em, 24);
+});
+
+test('a hidden name plate is drawn in its place, without a second plate, and leaves when the window does', t => {
+  const r = reader(t, bare);
+  r.tell(cells('name', 1, ['美咲'], { x: 120, y: 440 }));
+  const [name] = r.names.values();
+  assert.deepEqual([name.text, name.role, name.originalHidden, name.rows[0].x, name.rows[0].y], ['美咲', 'name', true, 120, 440]);
+  r.tell(gone('name', 1));
+  assert.equal(r.names.size, 0);
+  r.hook.enabled = true; r.hook.preferences = { hookHideNames: true };
+  assert.equal(r.hook.speakerPlate('美咲'), false);
+});
+
+test('a calibration left by the version before: the line is hidden by one hand and drawn once, never blank', t => {
+  for (const mode of ['hide', 'read']) {
+    const p = Profiles.profileFor({ engine: 'unity', exe: 'D:/g/Unknown.exe', auto: oldRecord(mode) });
+    assert.match(p.layers, /engine-uncalibrated\+auto/);
+    assert.match(ED.krkrControlText(ED.settings(p)), / unityLines=1/, mode);
+  }
+  const both = Profiles.profileFor({ engine: 'unity', exe: 'D:/g/Unknown.exe', auto: oldRecord('hide'), user: { draw: { unityUiHide: true } } });
+  assert.doesNotMatch(ED.krkrControlText(ED.settings(both)), /unityUiHide/, 'the older renderer hide stands back');
+  const r = reader(t, both);
+  r.tell(cells('line', 1, ['今日は晴れだから、', '散歩に行こう。']));
+  assert.deepEqual([r.said(), r.page(), r.boxes()], [['今日は晴れだから、散歩に行こう。'], ['今日は晴れだから、散歩に行こう。'], [[160, 500]]]);
+  r.tell(cells('line', 1, ['今日は晴れだから、', '散歩に行こう。'], { hidden: 0 }));
+  assert.equal(r.said().length, 1);
+  r.tell(gone('line', 1), cells('line', 2, ['そうだね。'], { hidden: 0 }));
+  assert.deepEqual([r.said().at(-1), r.page()], ['そうだね。', []], 'hide off: read, and the game draws it');
+});
+
+test('a wait mark blinking behind the text is no part of it', t => {
+  const r = reader(t, bare);
+  r.tell(cells('line', 1, ['夜が来た。▼'])); r.tell(cells('line', 1, ['夜が来た。'])); r.tell(cells('line', 1, ['夜が来た。▼']));
+  assert.deepEqual([r.said(), r.page()], [['夜が来た。'], ['夜が来た。']]);
+});
+
+test('broken or incomplete reports change nothing', t => {
+  const r = reader(t, bare), long = cells('line', 1, ['一二三四五六七八九十一二三。']);
+  assert.ok(long.length > 1);
+  r.tell(long.slice(1), 'ToMe_UNITYLINE cells\tline\t1', 'ToMe_UNITYLINE cells\tmenu\t1\t1\t1280\t720\t24\tffffff\t0\t1\t1,1,1,1,3042;',
+    'ToMe_UNITYLINE cells\tline\t1\t1\t1280\t720\t24\tffffff\t0\t1\t1,1,1,1,zz;');
+  assert.deepEqual([r.said(), r.page()], [[], []]);
+});
+
+test('games with a seed read the text stream as before', t => {
+  const r = reader(t, seeds.find(p => !p.source.scriptSemantics && !p.hide.textTarget));
+  r.stream('古いフックでも読める。');
+  assert.deepEqual(r.said(), ['古いフックでも読める。']);
+});
+
+test('the DLL and the bridge speak this wire, and the self-test of the DLL side runs with the native builds', () => {
+  assert.match(read('native/megulithook/UnityLines.h'), /ToMe_UNITYLINE cells\\t%ls\\t%u\\t%u\\t%ls/);
+  assert.match(read('native/HookBridge.cs'), /ToMe_UNITYLINE cells\\t/);
+  assert.match(read('core/hook-native.cjs'), /m\.type==='hookEngineDraw'&&m\.engine==='unity'\)\{require\('\.\/unity-lines\.cjs'\)\.receive\(this,m\.line\)/);
+  assert.match(read('native/native-builds.json'), /run-unitylines\.cmd/);
+  for (const b of ['build-x86.cmd', 'build-x64.cmd']) assert.match(read('native/megulithook/' + b), /UnityLines\.h/);
+});

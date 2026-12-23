@@ -1,0 +1,556 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/* AliceSoft System4 observer (AliceDrawSig.h, AliceDraw.h), 32-bit, no game:
+   1. the control file: aliceText / aliceHide and the two "#alice" lines; an incomplete line asks for nothing;
+   2. a library's routine found by the library's name in a synthetic image, refused when the function count differs or
+      the name leads to two routines;
+   3. which drawn text is the message's: in order, blanks passed over, a piece that was never drawn dropped, a page drawn
+      again, any other text refused;
+   4. the gates on a stand-in parts library: a message character is placed and reported; hidden, it is kept at alpha 0
+      while the script is answered the alpha it set; a button's part is never touched; showing the game's text again and
+      switching off give every part its alpha back;
+   5. a stand-in SACT library: the first message string is held back before MeguLit has a line, stays held once it has, and
+      is drawn into its sprite as the game asked when no line comes or the user wants the game's text;
+   6. a stand-in message window of the 2018 generation: the class tables by name, a character where the draw call's matrix puts
+      it, ruby passed over, the draw call's alpha 0 only while hidden, a page that grows, a new page, a window drawn no more.
+   Exit code = failures. */
+#include <windows.h>
+#include <cstdio>
+#include <cstdarg>
+#include <map>
+#include <string>
+#include <vector>
+static std::vector<std::string> Logs;
+namespace Msg { void Log(const char *f, ...) { char b[1400]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); Logs.push_back(b); } }
+namespace Util { bool CheckFile(const wchar_t *) { return true; } }
+#include "../AliceDraw.h"
+using namespace AliceDrawSig;
+
+static int Failures = 0, Checks = 0;
+static void Check(bool ok, const std::string &what) { Checks++; if (!ok) { printf("FAIL %s\n", what.c_str()); Failures++; } }
+static bool Logged(const char *part) { for (auto &l : Logs) if (l.find(part) != std::string::npos) return true; return false; }
+
+// ---- 2. a synthetic image ----
+static void Put32(std::vector<uint8_t> &b, size_t at, uint32_t v) { memcpy(&b[at], &v, 4); }
+struct Image { std::vector<uint8_t> code, data; uint32_t codeVa = 0x401000, dataVa = 0x500000; };
+// a library routine at `at` with `count` functions; long: cmp eax,imm32, else cmp eax,imm8
+static void Routine(Image &m, size_t at, int count, bool frame, int pushes = 0, int slot = -1)
+{
+  size_t i = at;
+  for (int k = 0; k < pushes; k++) m.code[i++] = (uint8_t)(0x51 + k);
+  if (pushes) { const uint8_t p[] = {0x8b, 0x44, 0x24, (uint8_t)(slot < 0 ? 4 + 4 * pushes : slot)}; memcpy(&m.code[i], p, sizeof p); i += sizeof p; }
+  else if (frame) { const uint8_t p[] = {0x55, 0x8b, 0xec, 0x8b, 0x45, 0x08}; memcpy(&m.code[i], p, sizeof p); i += sizeof p; }
+  else { const uint8_t p[] = {0x8b, 0x44, 0x24, 0x04}; memcpy(&m.code[i], p, sizeof p); i += sizeof p; }
+  if (count > 128) { m.code[i++] = 0x3d; Put32(m.code, i, (uint32_t)count - 1); i += 4; }
+  else { m.code[i++] = 0x83; m.code[i++] = 0xf8; m.code[i++] = (uint8_t)(count - 1); }
+  m.code[i++] = 0x0f; m.code[i++] = 0x87; Put32(m.code, i, 0x100); i += 4;
+  m.code[i++] = 0xff; m.code[i++] = 0x24; m.code[i++] = 0x85; Put32(m.code, i, 0x480000);
+}
+// `mov edx, offset name ; ... ; mov eax, offset routine ; ret` at `at`
+static void Resolver(Image &m, size_t at, uint32_t name, uint32_t routine)
+{
+  m.code[at] = 0xba; Put32(m.code, at + 1, name);
+  const uint8_t mid[] = {0x8b, 0xce, 0xe8, 0x10, 0x00, 0x00, 0x00, 0x84, 0xc0, 0x74, 0x07};
+  memcpy(&m.code[at + 5], mid, sizeof mid);
+  m.code[at + 16] = 0xb8; Put32(m.code, at + 17, routine);
+  m.code[at + 21] = 0x5e; m.code[at + 22] = 0xc3;
+}
+static uint32_t Name(Image &m, size_t at, const char *name) { memcpy(&m.data[at], name, strlen(name)); return m.dataVa + (uint32_t)at; }
+static uint32_t Found(const Image &m, const char *name, int count)
+{
+  const Seg code = {m.codeVa, m.code.data(), (uint32_t)m.code.size()}, data = {m.dataVa, m.data.data(), (uint32_t)m.data.size()};
+  return FindCall(&code, 1, data, name, count);
+}
+
+// ---- 4. a stand-in parts library ----
+struct Text { virtual const char *Get() { return p; } const char *p; };
+static std::map<int, int> Alpha;                         // what the "engine" holds
+static std::map<int, std::string> Shown;
+static std::vector<int> Released;
+static int PlaceX = 100;
+static bool __cdecl FakeParts(int fn, void **argv, void *ret)
+{
+  const int id = (int)(intptr_t)argv[0];
+  switch (fn)
+  {
+  case 409: Shown[id] = ((Text *)argv[1])->Get(); if (!Alpha.count(id)) Alpha[id] = 255; *(int *)ret = 1; return true;
+  case 106: Alpha[id] = (int)(intptr_t)argv[1]; return true;
+  case 107: *(int *)ret = Alpha[id]; return true;
+  case 0: Released.push_back(id); Alpha.erase(id); Shown.erase(id); return true;
+  case 90: *(float *)ret = (float)(PlaceX + (id - 5000) * 28); return true;
+  case 91: *(float *)ret = 560.0f; return true;
+  case 100: *(int *)ret = 28; return true;
+  case 101: *(int *)ret = 30; return true;
+  }
+  return true;
+}
+static std::vector<std::string> Logged2;
+static bool __cdecl FakeLog(int fn, void **argv, void *) { if (fn == 1) Logged2.push_back(((Text *)argv[0])->Get()); return true; }
+static bool Parts(int fn, int a, intptr_t b = 0, intptr_t c = 0, int *ret = nullptr)
+{
+  void *argv[4] = {(void *)(intptr_t)a, (void *)b, (void *)c, nullptr};
+  int r = 0;
+  const bool ok = AliceDraw::Gate<K_PARTS>(fn, argv, ret ? ret : &r);
+  return ok;
+}
+static void Say(const char *text) { Text t; t.p = text; void *argv[2] = {&t, (void *)(intptr_t)0}; int r = 0; AliceDraw::Gate<K_LOG>(1, argv, &r); }
+static void Draw(int id, const char *text) { Text t; t.p = text; Parts(409, id, (intptr_t)&t, 1); }
+static void Frames(int n) { for (int i = 0; i < n; i++) { Sleep(20); int r = 0; Parts(107, 1, 0, 0, &r); } }
+
+// the message routine and the menu routine of a System 3.x game, each over the shared helpers that draw one character
+static HDC PenDc;
+__declspec(noinline) static int Byte2(int x, int y, const char *s) { const int r = AliceDraw::Gdi::OnTextOut(PenDc, x, y, s, s[1] ? 2 : 1); return r + 1; }
+__declspec(noinline) static int Style(int x, int y, const char *s) { return Byte2(x, y, s) + 1; }
+__declspec(noinline) static int MessageChar(int x, int y, const char *s) { return Style(x, y, s) + 2; }
+__declspec(noinline) static int MenuChar(int x, int y, const char *s) { return Style(x, y, s) + 3; }
+
+// ---- 5. a stand-in SACT library: a sprite is the text drawn into it and where its pen stands ----
+struct FontValues { virtual int A() { return 0; } virtual int B() { return 0; } virtual int C() { return 0; } virtual int *Get(int) { return v; } int v[13]; };
+struct Sprite { int x = 0, y = 0; std::string ink; std::vector<int> font; };
+static std::map<int, Sprite> Sprites;
+static int SprX(int sp) { return Sprites[sp].x; }
+static int SprY(int sp) { return Sprites[sp].y; }
+static int SprLeft(int) { return 40; }
+static int SprTop(int) { return 300; }
+static int SprPos(int sp, void *x, void *y) { Sprites[sp].x = (int)(intptr_t)x; Sprites[sp].y = (int)(intptr_t)y; return 1; }
+static int SprClear(int sp) { Sprites[sp] = Sprite(); return 1; }
+static int SprFrame() { return 1; }
+static int SprLog(int, void *) { return 1; }
+static Sprite *Drawing;
+static int AsksMore = 0;   // 1: this build also asks the font's second function; 2: it fails halfway through a string
+static BOOL WINAPI SprInk(HDC, int, int, LPCSTR s, int n) { Drawing->ink.append(s, n); return TRUE; }
+static int SprDraw(int sp, void *text, void *font)
+{
+  const char *s = AliceDraw::Str(text); const int *v = AliceDraw::Sact::FontValues(font);
+  Drawing = &Sprites[sp]; Drawing->font.assign(v, v + 13);
+  if (AsksMore == 1) ((FontValues *)font)->B();
+  for (int n = 0; *s; s += 2) { if (AsksMore == 2 && n++) RaiseException(0xE0000001, 0, 0, nullptr); AliceDraw::Sact::OnTextOut(PenDc, Drawing->x, Drawing->y, s, 2); Drawing->x += v[1]; }
+  return 1;
+}
+
+// ---- 7. a stand-in sprite library of 2007 to 2010 (section 4's sprites, by name) ----
+void (*MeguLitVmMessage)(const char *, size_t) = nullptr;
+volatile LONG MeguLitVmHooked = 0;
+static FARPROC TextHookAt = nullptr; static int (__cdecl *TextHookNext)(int, void *) = nullptr; static int TextHookSaw = 0;   // LunaHook's hook on the sprite call
+static int __cdecl TextHookGate(int sp, void *t) { TextHookSaw++; return TextHookNext(sp, t); }
+void RemoveHook(uint64_t addr, int) { if (TextHookAt && addr == (uintptr_t)TextHookAt) { MH_DisableHook((void *)TextHookAt); MH_RemoveHook((void *)TextHookAt); TextHookAt = nullptr; } }
+static int Role2(int fn, int a, int b = 0) { void *argv[4] = {(void *)(intptr_t)a, (void *)(intptr_t)b, nullptr, nullptr}; union { int i; float f; } r; r.i = 0; FakeParts(fn, argv, &r); return fn == 90 || fn == 91 ? (int)r.f : r.i; }
+static int S7Text(int sp, void *t) { return Role2(409, sp, (int)(intptr_t)t); }
+static int S7SetRate(int sp, int v) { Role2(106, sp, v); return 1; }
+static int S7Rate(int sp) { return Role2(107, sp); }
+static int S7Delete(int sp) { Role2(0, sp); return 1; }
+static int S7All() { Alpha.clear(); Shown.clear(); return 1; }
+static int S7X(int sp) { return Role2(90, sp); }
+static int S7Y(int sp) { return Role2(91, sp); }
+static int S7W(int sp) { return Role2(100, sp); }
+static int S7H(int sp) { return Role2(101, sp); }
+static int S7Frame() { return 1; }
+
+// ---- 6. a stand-in message window of the 2018 generation ----
+struct Raw { uint8_t b[0x220] = {}; void Set(size_t at, const void *p) { memcpy(b + at, &p, 4); } void Int(size_t at, int v) { memcpy(b + at, &v, 4); } };
+struct Run2 { Raw r; std::vector<Raw *> glyphs; std::string text; };
+static std::vector<Run2 *> List;
+static Raw Text2, Frame2, State2, Holder2, Window2, Call2;
+static std::vector<int> Alphas;
+static void __cdecl SeenGlyph(const uint8_t *param) { Alphas.push_back(*(const int *)(param + 0xa4)); }
+static __declspec(naked) void EngineGlyph() { __asm { mov eax, [esp + 8] } __asm { push eax } __asm { call SeenGlyph } __asm { add esp, 4 } __asm { ret 0x14 } }
+static void GlyphCall(const void *glyph, const void *param, float x, float y)
+{
+  __asm
+  {
+    movss xmm3, x
+    push 0
+    push 0
+    push y
+    push param
+    push glyph
+    call AliceDraw::View::OnGlyph
+  }
+}
+static void SetRuns(const std::vector<std::string> &texts)
+{
+  List.clear();
+  static Raw image;
+  for (auto &t : texts)
+  {
+    Run2 *run = new Run2; run->text = t; run->text.reserve(32);
+    memset(run->r.b, 0, sizeof run->r.b);
+    run->r.Set(4, run->text.c_str()); run->r.Int(0x14, (int)t.size()); run->r.Int(0x18, 32);
+    if (t != "\n") for (size_t i = 0; i < t.size(); i += 2) { Raw *g = new Raw; g->Set(0, &image); g->b[0x16] = 1; g->Int(0x2c, 24); g->Int(0x30, 26); run->glyphs.push_back(g); }
+    run->r.Set(0xb4, run->glyphs.data()); run->r.Set(0xb8, run->glyphs.data() + run->glyphs.size());
+    List.push_back(run);
+  }
+  Text2.Set(0x9c, List.data()); Text2.Set(0xa0, List.data() + List.size());
+}
+static int __fastcall EngineDraw(uint8_t *, void *, uint8_t *param)
+{
+  static Raw ruby;
+  volatile float x = 0, y = 0;   // the calls below use the registers the compiler would keep them in
+  for (auto *run : List)
+  {
+    if (run->text == "\n") { x = 0; y += 30; continue; }
+    for (auto *g : run->glyphs) { GlyphCall(g, param, x, y); GlyphCall(&ruby, param, x, y - 10); x += 25; }
+  }
+  return 1;
+}
+static int __fastcall EngineUpdate(uint8_t *, void *, int, int, int, int) { return 1; }
+
+int main()
+{
+  /* 1. control file */
+  {
+    const char *full = "#cfg roles=0 embed=0 zh=1 aliceText=1 aliceHide=1\r\n"
+                       "#alice parts PartsEngine n=563 text=409 alpha=106 getalpha=107 release=0 x=90f y=91f w=100 h=101\r\n"
+                       "#alice log AnteaterADVEngine n=20 add=1\r\n";
+    Control c;
+    Check(ParseControl(full, strlen(full), c) && c.on && c.hide && !c.trace, "aliceText and aliceHide are read");
+    Check(c.lib[K_PARTS].set && !strcmp(c.lib[K_PARTS].name, "PartsEngine") && c.lib[K_PARTS].count == 563, "the parts library");
+    Check(c.lib[K_PARTS].fn[R_TEXT] == 409 && c.lib[K_PARTS].fn[R_ALPHA] == 106 && c.lib[K_PARTS].fn[R_GETALPHA] == 107 && c.lib[K_PARTS].fn[R_RELEASE] == 0, "its function numbers");
+    Check(c.lib[K_PARTS].fn[R_X] == 90 && c.lib[K_PARTS].real[R_X] && c.lib[K_PARTS].real[R_Y] && !c.lib[K_PARTS].real[R_W] && c.lib[K_PARTS].fn[R_H] == 101, "which answers are floats");
+    Check(c.lib[K_LOG].set && !strcmp(c.lib[K_LOG].name, "AnteaterADVEngine") && c.lib[K_LOG].fn[R_ADD] == 1, "the log library");
+    const char *off = "#cfg roles=0 embed=0 zh=1\r\n#alice log AnteaterADVEngine n=20 add=1\r\n";
+    Check(ParseControl(off, strlen(off), c) && !c.on && !c.hide, "a control file without aliceText asks for nothing");
+    const char *partial = "#cfg roles=0 aliceText=1\r\n#alice parts PartsEngine n=563 text=409 alpha=106\r\n#alice log AnteaterADVEngine n=20 add=20\r\n";
+    Check(ParseControl(partial, strlen(partial), c) && c.on && !c.lib[K_PARTS].set && !c.lib[K_LOG].set, "a library line without every function, or with a number past the count, is not taken");
+    const char *none = "#alice log AnteaterADVEngine n=20 add=1\r\n";
+    Check(!ParseControl(none, strlen(none), c) && !c.lib[K_LOG].set, "no #cfg line: nothing");
+    const char *similar = "#cfg roles=0 aliceText=10 aliceHide=11\r\n";
+    Check(ParseControl(similar, strlen(similar), c) && !c.on && !c.hide, "a longer value is not the switch");
+  }
+  /* 2. the routine by the library's name */
+  {
+    Image m; m.code.assign(0x4000, 0xcc); m.data.assign(0x1000, 0);
+    const uint32_t parts = Name(m, 0x10, "PartsEngine"), log = Name(m, 0x40, "AnteaterADVEngine"), twice = Name(m, 0x80, "SealEngine");
+    Name(m, 0xc0, "PartsEngineEx");
+    Routine(m, 0x1000, 563, true); Routine(m, 0x1100, 20, false); Routine(m, 0x1200, 336, true); Routine(m, 0x1300, 336, true);
+    Resolver(m, 0x100, parts, m.codeVa + 0x1000); Resolver(m, 0x140, log, m.codeVa + 0x1100);
+    Resolver(m, 0x180, twice, m.codeVa + 0x1200); Resolver(m, 0x1c0, twice, m.codeVa + 0x1300);
+    Check(Found(m, "PartsEngine", 563) == m.codeVa + 0x1000, "the parts routine (frame pointer, 32-bit compare)");
+    Check(Found(m, "AnteaterADVEngine", 20) == m.codeVa + 0x1100, "the log routine (no frame, 8-bit compare)");
+    Check(Found(m, "PartsEngine", 562) == 0, "another function count is another build of the library: refused");
+    Check(Found(m, "SealEngine", 336) == 0, "a name that leads to two routines: refused");
+    Check(Found(m, "TapirEngine", 464) == 0, "a library the image does not name");
+    Check(Found(m, "PartsEngineEx", 563) == 0, "a longer name is another library");
+    const uint32_t pushed = Name(m, 0x100, "GUIEngine"), second = Name(m, 0x140, "AnteaterADVLogList");
+    Routine(m, 0x1400, 365, false, 1); Routine(m, 0x1500, 15, false, 1, 12);
+    Resolver(m, 0x200, pushed, m.codeVa + 0x1400); Resolver(m, 0x240, second, m.codeVa + 0x1500);
+    Check(Found(m, "GUIEngine", 365) == m.codeVa + 0x1400, "the number read after the routine saved a register");
+    Check(Found(m, "AnteaterADVLogList", 15) == 0, "a routine that switches on its second argument is another interface: refused");
+  }
+  /* 3. which text is the message's */
+  {
+    Queue q = {};
+    const char *a = "\x81\x75\x82\xa0\x81\x40\x82\xa2\n\x82\xa4\x81\x76"; // 「あ　い\nう」
+    const unsigned first = Push(q, (const uint8_t *)a, (int)strlen(a), 0);
+    unsigned m = 0; int i = -1;
+    Check(Take(q, (const uint8_t *)"\x81\x75", 2, &m, &i) && m == first && i == 0, "the first character");
+    Check(!Take(q, (const uint8_t *)"\x82\xa2", 2, &m, &i), "a character out of order is not the message's");
+    Check(Take(q, (const uint8_t *)"\x82\xa0", 2, &m, &i) && i == 1, "the next one");
+    Check(Take(q, (const uint8_t *)"\x82\xa2", 2, &m, &i) && i == 2, "the full-width blank between them is passed over");
+    Check(Take(q, (const uint8_t *)"\x82\xa4\x81\x76", 4, &m, &i) && i == 3, "a line break is passed over; two characters in one part");
+    Check(!Take(q, (const uint8_t *)"OK", 2, &m, &i), "a button's label");
+    const unsigned second = Push(q, (const uint8_t *)"\x82\xa9", 2, 0), third = Push(q, (const uint8_t *)"\x82\xab\x82\xad", 4, 0);
+    Check(Take(q, (const uint8_t *)"\x82\xab", 2, &m, &i) && m == third && i == 0 && second != third, "a piece that was never drawn is dropped for the one being drawn");
+    Check(Take(q, (const uint8_t *)"\x82\xad", 2, &m, &i) && m == third && i == 1, "and its next character follows");
+    Check(Take(q, (const uint8_t *)"\x82\xab", 2, &m, &i) && m == third && i == 0, "the page drawn again starts the piece over");
+    Check(!Take(q, (const uint8_t *)"\x81\x40", 2, &m, &i), "a blank part is nobody's");
+  }
+  /* 4. the gates */
+  {
+    InitializeCriticalSection(&AliceDraw::Lock);
+    Control c;
+    const char *full = "#cfg aliceText=1\r\n#alice parts PartsEngine n=563 text=409 alpha=106 getalpha=107 release=0 x=90f y=91f w=100 h=101\r\n#alice log AnteaterADVEngine n=20 add=1\r\n";
+    ParseControl(full, strlen(full), c);
+    AliceDraw::H[K_PARTS].lib = c.lib[K_PARTS]; AliceDraw::H[K_PARTS].orig = FakeParts;
+    AliceDraw::H[K_LOG].lib = c.lib[K_LOG]; AliceDraw::H[K_LOG].orig = FakeLog;
+    InterlockedExchange(&AliceDraw::Installed, 1);
+
+    // off: everything passes
+    Say("\x82\xa0\x82\xa2"); Draw(5000, "\x82\xa0");
+    Check(Logged2.size() == 1 && Shown[5000] == "\x82\xa0" && AliceDraw::NP == 0, "switched off, the calls pass and nothing is kept");
+
+    // on, the game's text shown
+    InterlockedExchange(&AliceDraw::On, 1);
+    Say("\x82\xa0\x82\xa2"); // あい
+    Draw(5000, "\x82\xa0"); Draw(5001, "\x82\xa2"); Draw(7000, "OK");
+    Check(AliceDraw::NP == 2 && Alpha[5000] == 255 && Alpha[7000] == 255, "two message characters are known; nothing is hidden while the game's text is shown");
+    Frames(3); AliceDraw::Drain();
+    Check(Logged("ev=msg m=1 win=0 text=\xe3\x81\x82\xe3\x81\x84"), "the piece is reported");
+    Check(Logged("ev=g m=1 hid=0 g=5000:0:1:100:560:28:30,5001:1:1:128:560:28:30 text=\xe3\x81\x82\xe3\x81\x84"), "both characters with the boxes the engine gave them");
+    Check(!Logged("7000"), "the button's part is never reported");
+
+    // the reader hides the game's text
+    Logs.clear();
+    InterlockedExchange(&AliceDraw::Hide, 1);
+    Frames(2); AliceDraw::Drain();
+    Check(Alpha[5000] == 0 && Alpha[5001] == 0 && Alpha[7000] == 255, "hidden: the message's parts are at alpha 0, the button is not");
+    Check(Logged("ev=hid v=1"), "and the reader is told");
+    Parts(106, 5000, 200);
+    int got = -1; Parts(107, 5000, 0, 0, &got);
+    Check(Alpha[5000] == 0 && got == 200, "the script's fade does not show the character, and reads back what it set");
+    Parts(106, 7000, 128);
+    Check(Alpha[7000] == 128, "the button's alpha is the script's");
+    Say("\x82\xa4"); Draw(5002, "\x82\xa4");
+    Check(Alpha[5002] == 0, "a character drawn while hidden never shows");
+    Frames(3); AliceDraw::Drain();
+    Check(Logged("ev=g m=2 hid=1 g=5002:0:1:156:560:28:30"), "and is reported as hidden");
+
+    // the page ends
+    Logs.clear();
+    Parts(0, 5001); AliceDraw::Drain();
+    Check(Logged("ev=gone ids=5001") && Released.size() == 1 && AliceDraw::NP == 2, "a released part is gone");
+    Draw(5002, "Save");
+    Check(Alpha[5002] == 255 && AliceDraw::NP == 1, "a part the game reuses for other text is the game's again");
+
+    // the user shows the game's text
+    InterlockedExchange(&AliceDraw::Hide, 0);
+    Frames(2);
+    Check(Alpha[5000] == 200, "shown again: the alpha the script asked for");
+
+    // MeguLit goes away while hiding
+    InterlockedExchange(&AliceDraw::Hide, 1);
+    Frames(2);
+    Check(Alpha[5000] == 0, "hidden again");
+    InterlockedExchange(&AliceDraw::On, 0);
+    Frames(1); AliceDraw::Drain();
+    Check(Alpha[5000] == 200 && AliceDraw::NP == 0 && Logged("ev=reset"), "switched off: every part has its alpha back and nothing is kept");
+  }
+  // 5. System 3.x: characters drawn with GDI into a screen bitmap, shown with BitBlt (a window that is never shown)
+  {
+    namespace G = AliceDraw::Gdi;
+    Control c;
+    const char *gdi = "#cfg roles=0 aliceText=1\r\n#alice gdi System3 n=1\r\n";
+    Check(ParseControl(gdi, strlen(gdi), c) && c.on && c.lib[K_GDI].set && !c.lib[K_PARTS].set, "the GDI line is read");
+    G::RealTextOut = TextOutA; G::RealBitBlt = BitBlt; G::RealStretchBlt = StretchBlt;
+    InitializeCriticalSection(&G::Guard);
+    InterlockedExchange(&G::Ready, 1);
+    // Rance 1's free release keeps its screen as 640x400 with 8 bits a pixel, rows from the top; GetObject says nothing of
+    // which way the rows run (it always answers with a positive height), so both ways are drawn here
+    struct { long h; int bits; const char *what; } kinds[] = {{480, 32, "rows from the bottom, 32 bits"}, {-400, 8, "rows from the top, 8 bits"}};
+    for (auto &kind : kinds)
+    {
+      Logs.clear(); G::NextId = 0;
+      InterlockedExchange(&AliceDraw::On, 1); InterlockedExchange(&AliceDraw::Hide, 0);
+      const long high = kind.h < 0 ? -kind.h : kind.h;
+      struct { BITMAPINFOHEADER h; RGBQUAD c[256]; } bi = {};
+      bi.h.biSize = sizeof bi.h; bi.h.biWidth = 640; bi.h.biHeight = kind.h; bi.h.biPlanes = 1; bi.h.biBitCount = (WORD)kind.bits;
+      for (int i = 0; i < 256; i++) bi.c[i].rgbRed = bi.c[i].rgbGreen = bi.c[i].rgbBlue = (BYTE)i;
+      void *bits = nullptr;
+      HDC mem = CreateCompatibleDC(nullptr);
+      HBITMAP bm = CreateDIBSection(mem, (BITMAPINFO *)&bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+      SelectObject(mem, bm);
+      HFONT font = CreateFontA(24, 0, 0, 0, FW_NORMAL, 0, 0, 0, SHIFTJIS_CHARSET, 0, 0, NONANTIALIASED_QUALITY, FIXED_PITCH, "MS Gothic");
+      SelectObject(mem, font); SetBkMode(mem, TRANSPARENT); SetTextColor(mem, RGB(255, 255, 255));
+      const size_t all = (size_t)640 * high * kind.bits / 8;
+      memset(bits, 0x30, all);
+      std::vector<uint8_t> clean((uint8_t *)bits, (uint8_t *)bits + all);
+      HWND win = CreateWindowExA(0, "STATIC", "", WS_POPUP, 0, 0, 640, high, nullptr, nullptr, nullptr, nullptr);
+      HDC screen = GetDC(win);
+      G::OnBitBlt(screen, 0, 0, 640, high, mem, 0, 0, SRCCOPY);
+      Check(G::Shown == 1 && G::NG == 0, "the first blit to the window is seen");
+      PenDc = mem;
+      MessageChar(101, 301, "\x82\xa0");   // the shadow
+      MessageChar(100, 300, "\x82\xa0");
+      MessageChar(124, 300, "\x81\x40");   // a blank
+      MessageChar(148, 300, "A");
+      GdiFlush();
+      std::vector<uint8_t> drawn((uint8_t *)bits, (uint8_t *)bits + all);
+      AliceDraw::Drain();
+      char want[160];
+      sprintf_s(want, "ev=c hid=0 s=%08x sw=640 sh=%ld g=1:101:301:24:24,2:100:300:24:24,3:148:300:12:24 text=\xe3\x81\x82\xe3\x81\x82" "A", G::NG ? G::G[0].site : 0, high);
+      Check(G::NG == 3 && drawn != clean && Logged(want), kind.what);
+      auto cover = [&]() { return G::Cover(screen, mem, 0, 0, 640, (int)high, 0, 0, 640, (int)high); };
+      Check(!cover(), "shown: the bitmap is left alone");
+      InterlockedExchange(&AliceDraw::Hide, 1);
+      Check(!cover(), "hiding, and no window is known to hold dialogue: every character stays");
+      char window[160];
+      Control place;
+      sprintf_s(window, "#cfg roles=0 aliceText=1 aliceHide=1\r\n#alice gdi System3 n=1\r\n#alice window x=100 y=300 w=90 h=25 site=%08x\r\n", G::G[0].site);
+      Check(ParseControl(window, strlen(window), place) && place.wins == 1 && place.win[0].w == 90 && place.win[0].site == G::G[0].site, "the dialogue window is read");
+      Logs.clear();
+      G::Tick(place); AliceDraw::Drain();
+      Check(Logged("ev=c hid=1 "), "what is on screen is reported again, hidden now");
+      const bool covered = cover();
+      GdiFlush();
+      Check(covered && !memcmp(bits, clean.data(), all), "hidden: for the blit the bitmap is as it was before the characters, the shadow too");
+      if (covered) G::Uncover(mem);
+      Check(!memcmp(bits, drawn.data(), all) && G::NG == 3, "after the blit the game's own pixels are back");
+      G::OnBitBlt(screen, 0, 0, 640, high, mem, 0, 0, SRCCOPY);
+      Check(!memcmp(bits, drawn.data(), all), "a whole blit leaves the bitmap unchanged");
+      // a menu and a status line beside it: another routine, another place
+      MenuChar(164, 300, "\x82\xa2"); MessageChar(400, 20, "\x82\xa2");
+      Check(G::NG == 5 && G::G[3].site != G::G[0].site && G::G[4].site == G::G[0].site, "the menu's routine is told from the message's");
+      Check(!G::G[3].in && !G::G[4].in, "neither is hidden: the menu inside the window's place, the status line outside it");
+      MessageChar(100, 330, "\x82\xa2");
+      Check(!G::G[5].in, "a character that does not go on from a dialogue character is not taken along");
+      G::OnBitBlt(screen, 0, 0, 640, high, mem, 0, 0, SRCCOPY);
+      while (G::NG > 3) G::Drop(G::NG - 1);
+      memcpy(bits, drawn.data(), all); AliceDraw::Drain();
+      MessageChar(196, 300, "\x82\xa2"); MessageChar(100, 330, "\x82\xa2");
+      Check(G::NG == 5 && G::G[3].in && G::G[4].in, "a longer row and one more row go on from the dialogue: hidden from their first showing");
+      while (G::NG > 3) G::Drop(G::NG - 1);
+      memcpy(bits, drawn.data(), all); AliceDraw::Drain();
+      G::OnBitBlt(mem, 0, 0, 10, 10, mem, 20, 20, SRCCOPY);
+      Check(G::NG == 3, "a copy inside the game's own bitmaps is not a showing");
+      Logs.clear();
+      memset(bits, 0x30, all);   // the game cleared its window
+      G::OnBitBlt(screen, 0, 0, 640, high, mem, 0, 0, SRCCOPY);
+      AliceDraw::Drain();
+      Check(G::NG == 0 && Logged("ev=gone ids=3,2,1") && !memcmp(bits, clean.data(), all), "cleared by the game: the characters are gone and nothing is put back");
+      MessageChar(100, 300, "\x82\xa2");
+      // a window that shows only the upper half of the bitmap (Rance 1), then the lower half
+      SetWindowPos(win, nullptr, 0, 0, 640, high / 2, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE); AliceDraw::Drain(); Logs.clear();
+      G::OnBitBlt(screen, 0, 0, 640, high / 2, mem, 0, 0, SRCCOPY); AliceDraw::Drain();
+      sprintf_s(want, " sw=640 sh=%ld g=", high / 2);
+      Check(Logged(want) && Logged(":100:300:24:24"), "places are told in the part of the bitmap the window shows");
+      Logs.clear(); G::OnBitBlt(screen, 0, 0, 640, high / 2, mem, 0, high / 2, SRCCOPY); AliceDraw::Drain();
+      Check(G::Part.y == high / 2 && Logged(":100:60:24:24") == (high == 480), "and move with it");
+      InterlockedExchange(&AliceDraw::On, 0);
+      Logs.clear();
+      G::OnBitBlt(screen, 0, 0, 640, high, mem, 0, 0, SRCCOPY);
+      AliceDraw::Drain();
+      Check(G::NG == 0 && Logged("ev=reset"), "switched off: nothing is kept");
+      G::NWin = 0;
+      ReleaseDC(win, screen); DestroyWindow(win); DeleteDC(mem); DeleteObject(bm); DeleteObject(font);
+    }
+  }
+  /* 5. the first string of a SACT game */
+  {
+    namespace S = AliceDraw::Sact;
+    S::TextDraw = SprDraw; S::AddString = SprLog; S::SetTextPos = SprPos; S::FrameUpdate = SprFrame; S::TextClear = SprClear;
+    S::TextPosX = SprX; S::TextPosY = SprY; S::PosX = SprLeft; S::PosY = SprTop; S::RealTextOut = SprInk;
+    PenDc = CreateCompatibleDC(nullptr);
+    const std::string first = "\x82\xa0\x82\xa2", second = "\x82\xa4\x82\xa6", blank = "\x81\x40\x81\x40";
+    FontValues font; for (int i = 0; i < 13; i++) font.v[i] = i == 1 ? 24 : 100 + i;
+    auto say = [&](const std::string &s, int sp) { Text t; t.p = s.c_str(); S::OnAddString(0, &t); S::OnTextDraw(sp, &t, &font); };
+    auto mode = [](LONG hide, LONG hold) { InterlockedExchange(&AliceDraw::Hide, hide); InterlockedExchange(&AliceDraw::Hold, hold); };
+    InterlockedExchange(&AliceDraw::On, 1); AliceDraw::Q = Queue{}; AliceDraw::Drain(); Logs.clear();
+    mode(0, 1);
+    say(first, 7); S::OnFrame(); AliceDraw::Drain();
+    Check(Sprites[7].ink == blank && Logged("ev=g m=1 hid=1 g=1:0:1:40:300:24"), "held: the first string is not drawn, and is told with its place");
+    mode(1, 0); Sleep(1600); S::OnFrame();
+    Check(Sprites[7].ink == blank, "MeguLit has the line: it stays held");
+    Sprites[7].ink.clear(); mode(0, 0); S::OnFrame(); AliceDraw::Drain();
+    Check(Sprites[7].ink == first && Sprites[7].x == 48 && Logged("ev=hid v=0"), "the user shows the game's text: the string is drawn, the pen is where the game left it");
+    Check(Sprites[7].font == std::vector<int>(font.v, font.v + 13), "with the font the game asked for");
+    S::OnTextClear(7); mode(0, 1);
+    say(first, 7); say(second, 7); Sprites[7].ink.clear();
+    S::OnFrame(); Check(Sprites[7].ink.empty(), "MeguLit has not taken the line yet: a moment is waited");
+    Sleep(1600); S::OnFrame();
+    Check(Sprites[7].ink == first + second && Sprites[7].x == 96, "no line came: both strings are drawn, in order");
+    Sprites[7].ink.clear(); say(first, 7);
+    Check(Sprites[7].ink == first, "after that nothing is held until MeguLit has a line");
+    mode(1, 0); Sprites[7].ink.clear(); say(first, 7);
+    Check(Sprites[7].ink == blank, "MeguLit has a line: hidden from the next string on");
+    S::OnTextClear(7); mode(0, 0); S::OnFrame();
+    Check(Sprites[7].ink.empty(), "a sprite the game cleared gets nothing back");
+    Text button; button.p = second.c_str(); mode(1, 0); S::OnTextDraw(9, &button, &font);
+    Check(Sprites[9].ink == second, "a string that is not the message's is drawn as ever");
+    S::OnTextClear(7); mode(1, 0); say(first, 7); say(second, 7); AliceDraw::Drain(); Logs.clear();
+    AsksMore = 2; mode(0, 0); Sprites[7].ink.clear(); S::OnFrame(); AsksMore = 0; AliceDraw::Drain();
+    Check(Sprites[7].x == 96 && S::NBack == 0 && Logged("could not be drawn"), "drawing back fails halfway: the pen is where the game left it");
+    mode(1, 0); S::OnTextClear(7); say(first, 7);
+    Check(Sprites[7].ink == first, "after a failure the game's text is not held any more");
+    S::Broken = false; S::OnTextClear(7); mode(0, 1); AsksMore = 1; AliceDraw::Drain(); Logs.clear();
+    say(first, 7); say(second, 7); AsksMore = 0; AliceDraw::Drain();
+    Check(Sprites[7].ink == first + second && Sprites[7].x == 96 && S::NBack == 0, "a library that asks for more than was kept: the first string is drawn by the game's own call, never missing");
+    Check(Logged("hid=0") && !Logged("hid=1") && Logged("could not be drawn"), "and it is told as shown");
+    S::Broken = false;
+    // the same library without a log: the script machine says the message
+    S::OnTextClear(7); AliceDraw::Q = Queue{}; S::FromVm = true; AliceDraw::Drain(); Logs.clear(); mode(0, 1);
+    Sprites[9].ink.clear(); S::OnTextDraw(9, &button, &font); AliceDraw::Drain();
+    Check(Sprites[9].ink == second && Logs.empty(), "the title's menu is the game's: drawn, and nothing is told");
+    AliceDraw::VmSaid(first.c_str(), first.size()); { Text t; t.p = first.c_str(); S::OnTextDraw(7, &t, &font); } AliceDraw::Drain();
+    Check(Sprites[7].ink == blank && Logged("on: the script machine") && Logged("ev=msg m=1") && Logged("ev=g m=1 hid=1"), "the first message is told with its text and place, and held");
+    S::FromVm = false; AliceDraw::VmProven = false;
+    InterlockedExchange(&AliceDraw::On, 0); mode(0, 0); S::Forget(0, true);
+    DeleteDC(PenDc);
+  }
+  /* 6. the message window of the 2018 generation */
+  {
+    namespace V = AliceDraw::View;
+    // the class tables as a compiler writes them
+    std::vector<uint8_t> mem(0x400, 0xee); const uint32_t va = 0x600000;
+    const char *name = ".?AVCTextSprite@partsengine@@"; memcpy(&mem[0x108], name, strlen(name) + 1);
+    auto locator = [&](size_t at, uint32_t offset, uint32_t table) { Put32(mem, at, 0); Put32(mem, at + 4, offset); Put32(mem, at + 8, 0); Put32(mem, at + 12, va + 0x100); Put32(mem, at + 16, va + 0x300); Put32(mem, table - 4, va + (uint32_t)at); };
+    locator(0x200, 8, 0x344); locator(0x220, 0, 0x364);
+    const Seg seg = {va, mem.data(), (uint32_t)mem.size()};
+    Check(ClassTable(&seg, 1, name) == va + 0x364, "the class's own table is found by its name, not the one of a second base");
+    Check(!ClassTable(&seg, 1, ".?AVCGUIMessageWindowView@partsengine@@"), "a name that is not there leads nowhere");
+
+    InitializeCriticalSection(&V::Guard);
+    V::Draw = EngineDraw; V::Update = EngineUpdate; V::Glyph = (void *)&EngineGlyph; V::Ready = 1;
+    V::SpriteTable = 0x1234; V::WindowTable = 0x5678; Text2.Int(0, 0x1234); Window2.Int(0, 0x5678);
+    Window2.Set(0xa4, Holder2.b); Holder2.Set(0x74, State2.b); State2.Set(0x44, Frame2.b); Frame2.Set(0x80, Text2.b);
+    float *m = (float *)(Call2.b + 8); m[0] = m[5] = m[10] = m[15] = 1; m[12] = 200; m[13] = 600; Call2.Int(0xa4, 230);
+    auto frame = [&](int n = 1) { while (n--) { V::OnUpdate(Window2.b, nullptr, 0, 0, 0, 0); V::OnDraw(Text2.b, nullptr, Call2.b); } AliceDraw::Drain(); };
+    const std::string a = "\x82\xa0", i = "\x82\xa2", u = "\x82\xa4";
+    AliceDraw::Hide = 0; AliceDraw::Hold = 0; InterlockedExchange(&AliceDraw::On, 1); AliceDraw::Drain(); Logs.clear();
+    SetRuns({a + i, "\n", u}); frame(2);
+    Check(Logged("on: message window view") && Logged("0:1:200:600:24:26") && Logged("1:1:225:600:24:26") && Logged("0:1:200:630:24:26"), "every character is told where the draw call's matrix puts it, row by row");
+    Check(Alphas.size() == 12 && Alphas[0] == 230 && Logged("hid=0"), "shown: the engine draws with its own alpha, ruby is passed over");
+    Alphas.clear(); Logs.clear(); InterlockedExchange(&AliceDraw::Hide, 1); frame();
+    Check(Alphas[0] == 0 && *(int *)(Call2.b + 0xa4) == 230 && Logged("ev=hid v=1"), "hidden: alpha 0 for the length of the draw call only");
+    Logs.clear(); SetRuns({a + i, "\n", u + a}); frame(2);
+    Check(!Logged("ev=gone") && Logged("1:1:225:630") && !Logged("0:1:200:600"), "a page that grows tells only what is new");
+    Logs.clear(); SetRuns({i}); frame(2);
+    Check(Logged("ev=gone") && Logged("0:1:200:600"), "another text is a new page");
+    Logs.clear(); Alphas.clear(); InterlockedExchange(&AliceDraw::Hide, 0); InterlockedExchange(&AliceDraw::Hold, 1); SetRuns({u}); frame(2);
+    Check(Alphas.back() == 230 && Logged("ev=hid v=0"), "MeguLit has no line, or the user wants the game's text: shown from the next frame");
+    Logs.clear(); Sleep(600); V::Tick(); AliceDraw::Drain();
+    Check(Logged("ev=gone"), "a window that is drawn no more has no characters");
+    Text2.Int(0, 0x9999); SetRuns({a}); Logs.clear(); frame(2);
+    Check(!Logged("ev=g "), "a window that does not lead to a text sprite tells nothing");
+    InterlockedExchange(&AliceDraw::On, 0); InterlockedExchange(&AliceDraw::Hold, 0); V::Tick(); V::Ready = 0;
+  }
+  /* 7. a sprite a character (2007 to 2010) */
+  {
+    namespace S = AliceDraw::Stoat;
+    S::SetText = S7Text; S::SetRate = S7SetRate; S::Rate = S7Rate; S::Delete = S7Delete; S::DeleteAll = S7All; S::Frame = S7Frame;
+    S::PosX = S7X; S::PosY = S7Y; S::Width = S7W; S::Height = S7H;
+    for (int r = 0; r < R_COUNT; r++) AliceDraw::H[K_PARTS].lib.fn[r] = r;
+    for (int r = 0; r < R_COUNT; r++) AliceDraw::H[K_PARTS].lib.real[r] = false;
+    AliceDraw::H[K_PARTS].orig = S::Named;
+    AliceDraw::NP = 0; AliceDraw::Applied = 0; AliceDraw::Hide = 0; AliceDraw::Q = Queue{}; Alpha.clear(); PlaceX = 100;
+    InterlockedExchange(&AliceDraw::On, 1); AliceDraw::Drain(); Logs.clear();
+    auto text = [](int sp, const char *s) { Text t; t.p = s; return S::OnSetText(sp, &t); };
+    auto frames = [](int n) { for (int i = 0; i < n; i++) { Sleep(20); S::OnFrame(); } AliceDraw::Drain(); };
+    const char *a = "\x82\xa0", *i = "\x82\xa2", *line = "\x82\xa0\n\x82\xa2";
+    AliceDraw::VmSaid("\x81\x79\x82\xa0\x81\x7a\n", 7);
+    text(5100, i); frames(3);
+    Check(Logs.empty(), "no message's character has a sprite yet: nothing is told, the game keeps its text streams");
+    AliceDraw::VmSaid(line, 5); text(5000, a); text(5001, i); frames(3);
+    Check(Logged("on: the script machine") && Logged("ev=msg m=2") && !Logged("ev=msg m=1") && Logged("5000:0:1:100:560:28:30") && Logged("5001:1:1:128:560:28:30"), "the message and its characters are told, the speaker's plate is not taken for them");
+    Logs.clear(); InterlockedExchange(&AliceDraw::Hide, 1); frames(2);
+    Check(Alpha[5000] == 0 && Alpha[5001] == 0 && Alpha[5100] == 255, "hidden: only the message's sprites");
+    Check(S::OnSetRate(5000, 128) == 1 && Alpha[5000] == 0 && S::OnRate(5000) == 128, "the script is answered what it set");
+    InterlockedExchange(&AliceDraw::Hide, 0); frames(2);
+    Check(Alpha[5000] == 128 && Alpha[5001] == 255, "shown again as the script wants them");
+    Logs.clear(); S::OnDelete(5000); S::OnDeleteAll(); AliceDraw::Drain();
+    Check(Logged("ev=gone ids=5000,5001") && AliceDraw::NP == 0, "sprites that are deleted are gone");
+    Logs.clear(); InterlockedExchange(&AliceDraw::Hide, 1); AliceDraw::VmSaid(a, 2); text(5000, a); InterlockedExchange(&AliceDraw::On, 0); S::OnFrame();
+    Check(Alpha[5000] == 255 && AliceDraw::NP == 0, "MeguLit is gone: the sprites are given back with the next frame");
+    AliceDraw::Hide = 0;
+    /* the library itself, with LunaHook's own hook on SP_SetTextSprite */
+    HMODULE lib = LoadLibraryA("StoatSpriteEngine.dll");
+    Check(lib != nullptr, "the stand-in sprite library is there");
+    if (lib)
+    {
+      auto setText = (int(__cdecl *)(int, void *))GetProcAddress(lib, "SP_SetTextSprite");
+      MH_Initialize();
+      TextHookAt = (FARPROC)setText;
+      MH_CreateHook((void *)setText, (void *)&TextHookGate, (void **)&TextHookNext); MH_EnableHook((void *)setText);
+      Control c = {}; c.lib[K_SPRITE].set = true; strcpy_s(c.lib[K_SPRITE].name, "StoatSpriteEngine");
+      AliceDraw::VmProven = false; AliceDraw::NP = 0; AliceDraw::Q = Queue{}; AliceDraw::Failed = false;
+      Text t; t.p = a;
+      Check(!S::Install(c) && setText(1, &t) == 1 && TextHookSaw == 1, "no script machine found: the game's only text hook is left alone");
+      MeguLitVmHooked = 1;
+      Check(S::Install(c) && !TextHookAt, "the script machine is hooked: the sprite call is taken over");
+      InterlockedExchange(&AliceDraw::On, 1); AliceDraw::Drain(); Logs.clear();
+      MeguLitVmMessage(line, 5); setText(5000, &t); AliceDraw::Drain();
+      Check(Logged("on: the script machine") && Logged("ev=msg"), "a character the game sets is seen through the library's own export");
+      InterlockedExchange(&AliceDraw::On, 0);
+    }
+  }
+  printf("%d checks, %d failures\n", Checks, Failures);
+  return Failures;
+}

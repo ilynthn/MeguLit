@@ -10,4 +10,13 @@ module.exports={
     @h face, @t wait, @n break, @k @d @g @b) */
  /* the options are yellow with a dark outline: Windows OCR reads half their characters */
  settings:{choice:{ocrLoose:true},hide:{glyphAfterLine:true},source:{scriptSemantics:true,stripCodes:['@[rR]([^@]*)@[^@]*@','@・@','@[vh][\\w-]+','@t\\d+','@[nkdgb]']}},
+ bodyStream:'NexasBody',/* the message window's own text object; names, options and the backlog are never in it */
+ /* no seed and no calibration: the message window's characters stay undrawn and the engine says where each one goes
+    (native/megulithook/NexasBody.h, docs/engine-nexas-embed.md); a build it does not know is left alone */
+ uncalibrated:{draw:{sourceHide:1,engineBody:true,placedRubyFit:true},
+  hide:{awayWithoutLine:true},
+  page:{engineRows:true,reportClear:true,rowContinues:true,engineRowsFit:true,pageVerdict:true},
+  source:{labelRecheck:true,joinWraps:true}},
+ /* only once the engine side found this build's text layout (core/profiles/index.cjs) */
+ uncalibratedReady:{hide:{preflight:false,drawsHidden:true,glyphTrial:false}},
 };

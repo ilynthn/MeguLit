@@ -278,16 +278,19 @@ test('glyphs drawn on the frame are a screen position: the picture is not calibr
 
 /* what the layers of core/profiles say for a game of this engine nobody calibrated */
 const started = input => Profiles.profileFor({exe: 'C:/x/none.exe', ...input}).placement;
-const OWN_PLACES = ['kirikiri', 'renpy', 'rpgmaker', 'tyrano', 'nscripter', 'unity', 'utage', 'naninovel', 'rgss', 'reallive', 'siglus', 'nitroplus'];
+const OWN_PLACES = ['kirikiri', 'rpgmaker', 'tyrano', 'unity', 'utage', 'naninovel', 'yuris', 'catsystem2'];
+/* the engine side says when it found this build's own text layout (input.layoutReady); a build it does not know is calibrated like any other */
+const SAYS_READY = ['nscripter', 'renpy', 'rgss', 'reallive', 'siglus', 'bgi', 'majiro', 'mages', 'softpal', 'advhd', 'fvp', 'malie', 'nexas', 'wolf', 'livemaker', 'dxlib'];
 test('a game nobody calibrated starts with it, unless its engine reports where a line is; a calibrated game is as before', () => {
-  for (const engine of ['yuris', 'catsystem2', undefined]) assert.equal(started({engine}).calibrateThenHide, true, engine || 'an unknown engine');
+  for (const engine of ['qlie', 'nitroplus', undefined]) assert.equal(started({engine}).calibrateThenHide, true, engine || 'an unknown engine');
   for (const engine of OWN_PLACES) assert.equal(started({engine}).calibrateThenHide, false, engine);
+  for (const engine of SAYS_READY) { assert.equal(started({engine}).calibrateThenHide, true, engine + ', a build the engine side does not know'); assert.equal(started({engine, layoutReady: engine}).calibrateThenHide, false, engine); }
   assert.equal(started({engine: 'yuris', verifiedLocal: {page: {holdMs: 5}}}).calibrateThenHide, false, 'calibrated on this PC');
 });
 
 test('an engine that reports its places: hidden from the first line, on the engine\'s own cells, never a cell read off the picture', () => {
-  for (const engine of OWN_PLACES) {
-    const r = rig({profile: {placement: started({engine})}});
+  for (const engine of [...OWN_PLACES, ...SAYS_READY]) {
+    const r = rig({profile: {placement: started({engine, layoutReady: engine})}});
     LINES.forEach(text => { assert.equal(r.game(text).hidden, true, engine); r.hook.charRects(record()); });
     assert.deepEqual(r.reads.filter(Boolean), [], engine); assert.deepEqual(r.placed(), [], engine);
   }

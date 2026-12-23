@@ -133,7 +133,8 @@ const changes=p=>(p.effectFrames!==null)+(p.filters!=='kernel');
 function record({key,engine='',exe='',version='',source='calibration',result,gate=null,base=''}){return {schema:SCHEMA,key,engine:String(engine||''),exe:path.win32.basename(String(exe||'')).toLowerCase(),
  version:String(version||''),at:new Date().toISOString(),source,mode:result.mode,reason:result.reason||'',settings:cleanSettings(result.settings),score:result.score,candidates:result.candidates||[],gate,...(base===UNCALIBRATED?{base}:{})};}
 const UNCALIBRATED='engine-uncalibrated';
-const baseOf=profile=>String(profile?.layers||'').split('+').includes(UNCALIBRATED)?UNCALIBRATED:'';
+/* a component's own advice (engine-kemco-uncalibrated, core/profiles/index.cjs unityComponent) is the same kind of layer */
+const baseOf=profile=>String(profile?.layers||'').split('+').some(l=>/^engine-(?:.+-)?uncalibrated$/.test(l))?UNCALIBRATED:'';
 /* a gate trip on a stored hide profile: the same record, stepped down to read mode, with the window that tripped */
 function stepDown(prev,{key,engine,exe,version,trip,window}){const base=prev||{settings:{}};return {schema:SCHEMA,key,engine:String(engine||base.engine||''),exe:path.win32.basename(String(exe||base.exe||'')).toLowerCase(),version:String(version||''),
  at:new Date().toISOString(),source:'gate',mode:'read',reason:trip.reason,settings:cleanSettings({...base.settings,calibrate:{...(base.settings?.calibrate||{}),hideMethod:'read'},hide:{...(base.settings?.hide||{}),textEffectsRead:true}}),

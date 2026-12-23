@@ -6,7 +6,8 @@ test('a sentence the game box wrapped goes to the translator as one', () => {
   assert.equal(joinWraps('マニュアルの通りに自己紹介をしたあとで、少女の名前を尋ね\nる。'), 'マニュアルの通りに自己紹介をしたあとで、少女の名前を尋ねる。');
   assert.equal(joinWraps('駅から数えて九つ目の角を曲がると、その先は急な坂道になっ\nていた。'), '駅から数えて九つ目の角を曲がると、その先は急な坂道になっていた。');
 });
-/* source.joinWraps: only a game whose profile asks for it (a KiriKiri or NScripter game nobody calibrated) has its wraps joined; every
+/* source.joinWraps: only a game whose profile asks for it (a KiriKiri, NScripter, Ren'Py or Unity game nobody calibrated: there the sentence comes from the
+   rows the engine laid out) has its wraps joined; every
    other game sends the line with its breaks, as before */
 test('source.joinWraps decides what the translator gets: off sends the rows as they are, on sends one sentence', () => {
   const src = fs.readFileSync(path.join(__dirname, '../services/reader.cjs'), 'utf8');
@@ -15,9 +16,9 @@ test('source.joinWraps decides what the translator gets: off sends the rows as t
   const Profiles = require('../core/profiles/index.cjs'), { seededFor } = require('./helpers/kirikiri-seeded.cjs');
   const sent = profile => new Function('require', 'joinWraps', 'text', 'return ' + call[1].replace('this.gal?.hooks?.profile', 'arguments[3]'))(require.bind(null), joinWraps, 'マニュアルの通りに自己紹介をしたあとで、少女の名前を尋ね\nる。', profile);
   /* require from this file: the expression names ../core/profiles/index.cjs relative to services/, which is the same depth */
-  for (const p of [Profiles.profileFor({}), Profiles.profileFor({ engine: 'renpy' }), seededFor('kirikiri'), seededFor('nscripter')])
+  for (const p of [Profiles.profileFor({}), seededFor('renpy'), seededFor('unity'), seededFor('kirikiri'), seededFor('nscripter')])
     assert.equal(sent(p), 'マニュアルの通りに自己紹介をしたあとで、少女の名前を尋ね\nる。', p.engine + ' ' + p.layers);
-  for (const engine of ['kirikiri', 'nscripter']) assert.equal(sent(Profiles.profileFor({ engine })), 'マニュアルの通りに自己紹介をしたあとで、少女の名前を尋ねる。', engine);
+  for (const engine of ['kirikiri', 'nscripter', 'renpy', 'unity']) assert.equal(sent(Profiles.profileFor({ engine })), 'マニュアルの通りに自己紹介をしたあとで、少女の名前を尋ねる。', engine);
 });
 test('the author\'s own breaks stay', () => {
   for (const t of ['花が咲く\n鳥が歌う', '街は、とても静かだったと思う。\n白い息が、空へのぼっていく。', '今日はどこへ行こうかと考えていた\n「おはよう」', '一行だけ。', 'A long English row without an end\nand more'])

@@ -31,4 +31,13 @@ function combinedMessage(draw,stream){
  // Active measured rows handle NameDisplay first even with #names off.
  return stream==='Majiro'&&draw?.majiroMessage===true&&!(nameLayout(draw)&&(roleMask(draw)&~2));
 }
-module.exports={engine:'majiro',nameLayout,choiceLayout,logLayout,roleMask,combinedMessage,settings:{source:{scriptSemantics:true}}};
+module.exports={engine:'majiro',nameLayout,choiceLayout,logLayout,roleMask,combinedMessage,settings:{source:{scriptSemantics:true}},
+ bodyStream:'Majiro',/* the old engine's string draw; the new one (Majiro2) draws elsewhere and is not known yet */
+ /* no seed and no calibration: the message's own pieces are drawn as blanks of the same width and the engine says where each
+    character goes (native/megulithook/MajiroBody.h); the speaker, the options and the history stay the game's */
+ uncalibrated:{draw:{sourceHide:1,engineBody:true,placedRubyFit:true},
+  hide:{awayWithoutLine:true},
+  page:{engineRows:true,reportClear:true,rowContinues:true,newestWaits:true,engineRowsFit:true,pageVerdict:true},
+  source:{labelRecheck:true,joinWraps:true}},
+ /* only once the engine side found this build's text layout (core/profiles/index.cjs) */
+ uncalibratedReady:{hide:{preflight:false,drawsHidden:true,glyphTrial:false}}};

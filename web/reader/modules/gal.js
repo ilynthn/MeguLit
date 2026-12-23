@@ -12,8 +12,11 @@
   let inkContext, inkFontCount;
   const tokenCache = new Map();
   let lineRuby = {}, lineReadings = [];
+  /* the game's own ruby of the last lines, for a line of the page that is no longer the reader's own (prepareRuby past) */
+  const pastRuby = new Map();
   const rubyText = text => text.replace(/\s+/g, '');
-  function lineAnnotations(text, tokens) {
+  function lineAnnotations(text, tokens, past = false) {
+    const kept = past ? pastRuby.get(rubyText(text)) : null, ruby = past ? kept?.ruby || {} : lineRuby, readings = past ? kept?.readings || [] : lineReadings, source = past ? text : bridge.hookSourceText;
     const tag=bridge.studyToolLanguage?.();
     if(tag!=null)return tokens.filter(t=>t.studyLanguage===tag&&t.reading&&t.reading!==t.surface)
       .map(({start,end,reading})=>({start,end,reading}));
@@ -24,10 +27,10 @@
       if (learned === bridge.gameRuby) learned = { ...learned };
       delete learned[token.surface];
     }
-    const own = typeof bridge.hookSourceText === 'string' && rubyText(text) === rubyText(bridge.hookSourceText);
+    const own = typeof source === 'string' && rubyText(text) === rubyText(source);
     const furigana = window.MeguLitFurigana;
-    const annotations = furigana.withGameRuby(text, furigana.annotations(text, tokens), own && !lineReadings.length ? { ...learned, ...lineRuby } : learned);
-    return lineReadings.length ? furigana.withLineReadings(text, annotations, bridge.hookSourceText, lineReadings) : annotations;
+    const annotations = furigana.withGameRuby(text, furigana.annotations(text, tokens), own && !readings.length ? { ...learned, ...ruby } : learned);
+    return readings.length ? furigana.withLineReadings(text, annotations, source, readings) : annotations;
   }
   const readingRequests = new Map(); let readingSerial=0;
   bridge.deliverReadings=(id,tokens)=>{const entry=readingRequests.get(id);if(entry){clearTimeout(entry.timer);readingRequests.delete(id);entry.resolve(tokens);
@@ -237,6 +240,7 @@
     @media (prefers-reduced-motion:reduce) { .sentence-text .megulit-ruby-base::before { transition:none;animation:none; } }
     body.megulit-line-read .sentence-window:not(.megulit-island-page) { --megulit-gal-color:var(--megulit-gal-read-color); --megulit-gal-gradient:var(--megulit-gal-read-gradient); --megulit-gal-fill:var(--megulit-gal-read-fill); --megulit-gal-text-shadow:var(--megulit-gal-read-text-shadow); --megulit-gal-jp-stroke:var(--megulit-gal-read-jp-stroke); --megulit-gal-cn-stroke:var(--megulit-gal-read-cn-stroke); --megulit-gal-jp-filter:var(--megulit-gal-read-jp-filter); --megulit-gal-cn-filter:var(--megulit-gal-read-cn-filter); }
     body.megulit-line-color .sentence-window:not(.megulit-island-page) { --megulit-gal-color:var(--megulit-gal-line-color); --megulit-gal-gradient:none; --megulit-gal-fill:currentColor; } /* E550 per-line colour (text-position.js paintLine) */
+    body.megulit-line-shadow .sentence-window:not(.megulit-island-page) { --megulit-gal-shadow:var(--megulit-gal-line-shadow); --megulit-gal-text-shadow:var(--megulit-gal-line-shadow); }
     /* A bound normal-mode reader also fills solid glyphs with currentColor. Use the same line colour as its ruby. */
     body.megulit-gal-bound:is(.megulit-line-read,.megulit-line-color) .sentence-window:not(.megulit-island-page) :is(.sentence-text .char-token,.megulit-cn-output) { color:var(--megulit-gal-color)!important; }
     body.megulit-line-edge .sentence-window:not(.megulit-island-page) { --megulit-jp-stroke-color:color-mix(in srgb,var(--megulit-gal-line-edge) var(--megulit-jp-stroke-alpha,100%),transparent); --megulit-ruby-stroke-color:color-mix(in srgb,var(--megulit-gal-line-edge) var(--megulit-ruby-stroke-alpha,100%),transparent); --megulit-cn-stroke-color:color-mix(in srgb,var(--megulit-gal-line-edge) var(--megulit-cn-stroke-alpha,100%),transparent); } /* the outline the game drew this sentence with; furigana and the translation under it follow the line (they take its colour too) */
@@ -341,7 +345,7 @@
     const chars=[...sentence.querySelectorAll('.char-token')],text=sourceText(sentence);
     preserveNativeBreaks(sentence,text);
     if(!preferences.furigana){clearRuby(all?document:sentence);return;}
-    const annotations=lineAnnotations(text,tokens)
+    const annotations=lineAnnotations(text,tokens,sentence.__megulitPast===true)
       .filter(({start,end})=>chars[start]&&chars[end-1]&&!chars.slice(start,end).some(n=>n.textContent.includes('\n')));
     const key=JSON.stringify(annotations),bases=()=>[...sentence.querySelectorAll('.megulit-ruby-base')];
     if(sentence.__megulitRubyBases!==key||bases().length!==annotations.length){
@@ -360,6 +364,8 @@
   }
   bridge.measurePlacedRuby = sentence => measureRuby(sentence, [...sentence.querySelectorAll('.char-token')], sentence.querySelectorAll('.megulit-ruby-base'));
   function measureRuby(sentence, chars, bases) {
+    /* a line placed in columns (text-place.js megulit-vertical): its readings stand right of the words, measured there */
+    if (sentence.classList.contains('megulit-vertical')) { bridge.measureVerticalRuby?.(sentence); return; }
     const placed = sentence.closest('.megulit-place-window') && document.body.classList.contains('megulit-placed');
     const canvas=document.createElement('canvas').getContext('2d');
     const root=getComputedStyle(document.documentElement),family=root.getPropertyValue('--megulit-ruby-font').trim()||'Meiryo';
@@ -446,11 +452,12 @@
       /* 2026-12-22 (TRUE REMEMBRANCE: 20 px text on 28 px rows, the readings of a row were printed over the row above): on the
          game's own places the rows cannot move, so a reading takes the room the game left between the two rows. The row above
          can belong to an earlier sentence of the page. draw.placedRubyFit: only for a game whose profile asks for it. */
-      if (placed && window.MeguLitProfile?.get?.('draw.placedRubyFit', false) === true) {
+      /* 2026-12-23: a page line stands on the game's rows too (island-page.js settle); there the readings always take that room */
+      if (placed && window.MeguLitProfile?.get?.('draw.placedRubyFit', false) === true || !placed && sentence.closest('.megulit-island-rows')) {
         /* the room is measured between the rows' font boxes: a box can be taller than its font (2026-12-22 TyranoScript: 27 px text on
            34 px boxes left 5 px between the boxes and 12 px between the text) */
         const cur = rows[rowIndex], fill = cur?.height > 0 && cur.em > 0 ? Math.min(1, cur.em / cur.height) : 1;
-        const own = previous ? previous.bottom : -Infinity, above = Math.max(own, bridge.placedRowAbove?.(glyph.top, glyph.height, fill) ?? -Infinity);
+        const own = previous ? previous.bottom : -Infinity, above = Math.max(own, placed ? bridge.placedRowAbove?.(glyph.top, glyph.height, fill) ?? -Infinity : -Infinity);
         const slack = glyph.height * .04, low = above - slack + Math.max(1, strokeGap), high = glyph.top + glyph.height * (1 - fill) / 2 + slack;
         if (Number.isFinite(above) && boxTop - (lift + font) * scaleY < low) {
           font = Math.max(6, Math.min(font, (high - low) / scaleY));
@@ -545,7 +552,8 @@
     return rubyInflight.get(key);
   }
   bridge.prefetchRuby = text => { if (preferences.furigana && typeof text === 'string' && text.trim()) rubyTokens(text).catch(() => {}); };
-  bridge.prepareRuby = async sentence => {
+  bridge.prepareRuby = async (sentence, { past = false } = {}) => {
+    if (past) sentence.__megulitPast = true;
     const text = sourceText(sentence);if (!preferences.furigana || !text) return false;
     const key = rubyKey(text), tokens = await rubyTokens(text);
     if (key!==rubyKey(text) || !preferences.furigana || !sentence.isConnected || sourceText(sentence) !== text) return false;
@@ -617,7 +625,8 @@
     let firstRow;
     for (const sentence of document.querySelectorAll('.sentence-text')) {
       // E323: keep a flow page's paragraph indent and restart after an explicit newline.
-      let leading = !sentence.closest('.megulit-island-flow'), firstGlyph;
+      /* 2026-12-23: a page line wrapped at its drawn width starts at the left of its widest row, so its indent is part of the row */
+      let leading = !sentence.closest('.megulit-island-flow,.megulit-island-wrap'), firstGlyph;
       for (const span of sentence.querySelectorAll('.char-token')) {
         const text = span.textContent || '';
         const hide = leading && /^[ \t\u00a0\u3000]+$/.test(text);
@@ -1018,6 +1027,7 @@
     if(typeof message.hookSource==='string'){bridge.hookSourceText=message.hookSource;bridge.hookSpeaker=typeof message.hookSpeaker==='string'?message.hookSpeaker:'';
      lineReadings=message.hookSourceReadings||[];
      lineRuby=Object.fromEntries((Array.isArray(message.hookSourceRuby)?message.hookSourceRuby:[]).filter(pair=>Array.isArray(pair)&&pair.length>=2));
+     if(lineReadings.length||Object.keys(lineRuby).length){pastRuby.set(rubyText(message.hookSource),{ruby:lineRuby,readings:lineReadings});if(pastRuby.size>64)pastRuby.delete(pastRuby.keys().next().value);}
      }
     /* a name the game drew just after its line (core noteAuxName): the current line's speaker, and its log row */
     else if(message.hookSpeakerLate&&typeof message.hookSpeaker==='string'&&message.hookSpeaker){bridge.hookSpeaker=message.hookSpeaker;bridge.onLateSpeaker?.(message.hookSpeaker);}
@@ -1122,7 +1132,7 @@
         <select name="galCoverFrameLook" hidden tabindex="-1" aria-hidden="true"><option value=""></option><option value="blend"></option><option value="blur"></option><option value="panel"></option><option value="paper"></option></select>
         <div data-cover-params="blur" hidden><label>模糊<input name="galCoverFrameBlur" type="number" min="8" max="48" step="1"></label><label>压暗（%）<input name="galCoverFrameDim" type="number" min="0" max="80" step="1"></label></div>
         <div data-cover-params="panel" hidden><label>底色<input name="galCoverFrameTint" type="hidden"><input type="color" data-cover-tint-picker></label><button type="button" class="megulit-cm-link" data-cover-tint-game data-no-i18n></button></div><div data-cover-params="panel paper" hidden><label>不透明度（%）<input name="galCoverFrameAlpha" type="number" min="40" max="100" step="1"></label><label>模糊<input name="galCoverFrameFrost" type="number" min="0" max="48" step="1"></label><label>圆角<input name="galCoverFrameCorner" type="number" min="0" max="48" step="1"></label><label><input name="galCoverFrameEdge" type="checkbox">边缘光</label></div>
-        <div data-cover-move hidden><label>左右<input name="galCoverFrameX" type="number" min="-50" max="50" step="0.5"></label><label>上下<input name="galCoverFrameY" type="number" min="-50" max="50" step="0.5"></label><label>宽度<input name="galCoverFrameW" type="number" min="0" max="100" step="0.1"></label><label>高度<input name="galCoverFrameH" type="number" min="0" max="100" step="0.1"></label><button type="button" class="megulit-cm-link" data-cover-auto>恢复自动尺寸</button><small>拖动十字移动，拖动边角调整大小</small></div>
+        <input name="galCoverFramePlace" type="hidden"><div data-cover-move hidden><label>左右<input name="galCoverFrameX" type="number" min="-50" max="50" step="0.5"></label><label>上下<input name="galCoverFrameY" type="number" min="-50" max="50" step="0.5"></label><label>宽度<input name="galCoverFrameW" type="number" min="0" max="100" step="0.1"></label><label>高度<input name="galCoverFrameH" type="number" min="0" max="100" step="0.1"></label><button type="button" class="megulit-cm-link" data-cover-auto>恢复自动尺寸</button><small>拖动十字移动，拖动边角调整大小</small></div>
         <small data-cover-frame-state role="status" data-no-i18n></small>
       </div>
       <details><summary>局部模糊与原文字扫描范围</summary>
@@ -1268,7 +1278,7 @@
     const additional = { translationPrompt:'galTranslationPrompt',choiceFont:'galChoiceFont',choiceSelectedColor:'galChoiceSelectedColor',choiceUnselectedColor:'galChoiceUnselectedColor',
      textGradient:'galTextGradient',readTextGradient:'galReadTextGradient',textGradientTop:'galTextGradientTop',textGradientBottom:'galTextGradientBottom',readTextGradientTop:'galReadTextGradientTop',
      readTextGradientBottom:'galReadTextGradientBottom',textGradientStart:'galTextGradientStart',readTextGradientStart:'galReadTextGradientStart',typewriter:'galTypewriter',
-     coverFrame:'galCoverFrame',coverFrameLook:'galCoverFrameLook',coverFrameBlur:'galCoverFrameBlur',coverFrameDim:'galCoverFrameDim',coverFrameTint:'galCoverFrameTint',coverFrameAlpha:'galCoverFrameAlpha',coverFrameFrost:'galCoverFrameFrost',coverFrameCorner:'galCoverFrameCorner',coverFrameEdge:'galCoverFrameEdge',coverFrameX:'galCoverFrameX',coverFrameY:'galCoverFrameY',coverFrameW:'galCoverFrameW',coverFrameH:'galCoverFrameH',
+     coverFrame:'galCoverFrame',coverFrameLook:'galCoverFrameLook',coverFrameBlur:'galCoverFrameBlur',coverFrameDim:'galCoverFrameDim',coverFrameTint:'galCoverFrameTint',coverFrameAlpha:'galCoverFrameAlpha',coverFrameFrost:'galCoverFrameFrost',coverFrameCorner:'galCoverFrameCorner',coverFrameEdge:'galCoverFrameEdge',coverFrameX:'galCoverFrameX',coverFrameY:'galCoverFrameY',coverFrameW:'galCoverFrameW',coverFrameH:'galCoverFrameH',coverFramePlace:'galCoverFramePlace',
      typewriterSpeed:'galTypewriterSpeed', rubyFade:'galRubyFade', japaneseFont:'galJapaneseFont', chineseFont:'galChineseFont', rubyFont:'galRubyFont', japaneseOutline:'galJapaneseOutline',
      chineseOutline:'galChineseOutline', japaneseOutlineColor:'galJapaneseOutlineColor', chineseOutlineColor:'galChineseOutlineColor', japaneseOutlineWidth:'galJapaneseOutlineWidth',
      rubyOutline:'galRubyOutline', rubyOutlineColor:'galRubyOutlineColor', rubyOutlineWidth:'galRubyOutlineWidth', chineseOutlineWidth:'galChineseOutlineWidth',
