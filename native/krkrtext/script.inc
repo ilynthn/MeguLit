@@ -81,7 +81,9 @@ LR"MGLT((function(){
     if(!(sw>0) || !(sh>0)) return;
     /* The same layers are excluded from the dialogue whether or not the caller wants role reports. */
     var il=-1;try {if(typeof L.inLink!='undefined') il=+L.inLink;} catch(e) {}
-    var choice=il>=0 || this.choicePage(L);if(choice && !this.cfg.roles) return;
+    var link=il>=0 && this.cfg.lineNoWait,choice=il>=0 || this.choicePage(L);if(choice && !this.cfg.roles && !link) return;
+    /* #linenowait: the options begin, so the sentence above them is complete; no click wait will say so */
+    if(link && rec.n>0) this.flush(rec);
     if(!choice && this.nameLayer(L,sh)) {if(!this.cfg.roles && !this.cfg.hideName) return;role='name';}
     var size=+L.fontSize;
     if(!(size>0)) {size=+L.font.height;if(size<0) size=-size;} /* no Math here: in a function bound to the state dictionary a bare global name reads as void */
@@ -98,6 +100,7 @@ LR"MGLT((function(){
     }
     var a=this.abs(L);cx+=a[0];cy+=a[1];
     /* engine-draw: a character drawn inside [link]...[endlink] (KAG MessageLayer.inLink >= 0) is a choice, never dialogue */
+    if(link && !this.cfg.roles) {this.linkCh(rec,L,il,ch,cx,cy,size,sw,sh);return;}
     if(this.cfg.roles) {if(il>=0) {this.linkCh(rec,L,il,ch,cx,cy,size,sw,sh);return;}if(this.choicePage(L)) {this.linkCh(rec,L,'R'+int(cy),ch,cx,cy,size,sw,sh);return;}}
     if(rec.n==0) {
      if(role=='line') this.fontReport(L);
@@ -606,6 +609,7 @@ LR"MGLT((function(){
      if(t.charAt(0)=='#') {
       if(t=='#clearline') c.clear=1;
       else if(t=='#giveback') c.giveBack=1;
+      else if(t=='#linenowait') c.lineNoWait=1;
       else if(t=='#hidename') c.hideName=1;
       else if(t=='#krkrlinks') c.hideLinks=1;
       else if(t=='#backlog') c.backlog=1;
@@ -619,13 +623,15 @@ LR"MGLT((function(){
    /* ---- roles: [link] text ---- */
    st.linkCh=function(rec,L,id,ch,cx,cy,size,sw,sh){
     if(rec.lk===void || rec.lk===null) rec.lk=%[];
-    var o=rec.lk[id];if(o===void) {o=%['rs'=>'','cn'=>0,'t'=>'','x0'=>cx,'y0'=>cy,'x1'=>cx,'y1'=>cy,'ly'=>cy];rec.lk[id]=o;}
+    var o=rec.lk[id],first=o===void;if(first) {o=%['rs'=>'','cn'=>0,'t'=>'','x0'=>cx,'y0'=>cy,'x1'=>cx,'y1'=>cy,'ly'=>cy];rec.lk[id]=o;}
     rec.lkDirty=1;rec.lkQuiet=0;rec.lkSw=sw;rec.lkSh=sh;
     if(ch=="\n" || ch=="\r" || ch==' ' || ch=='　' || ch=="\t") return;
     var cw=size;try {cw=+this.drawFont(L).getTextWidth(ch);} catch(e) {cw=size;}if(!(cw>0)) cw=size;
     if(o.cn>0 && cy!=o.ly) o.t+="\n";o.ly=cy;o.t+=ch;
     o.rs+=(o.cn>0?';':'')+int(cx)+','+int(cy)+','+int(cw)+','+int(size);o.cn++;
     if(cx<o.x0) o.x0=cx;if(cy<o.y0) o.y0=cy;if(cx+cw>o.x1) o.x1=cx+cw;if(cy+size>o.y1) o.y1=cy+size;
+    /* #linenowait alone: only the row's place is asked for, and its first character has it */
+    if(first && !this.cfg.roles) this.sendLinks(rec);
    } incontextof st;
    st.layerIx=function(rec){for(var i=0;i<this.recs.count;i++) if(this.recs[i]===rec) return i;return 0;} incontextof st;
    /* one snapshot = every link of the layer under one line number; the reader replaces its older snapshot with it */
@@ -933,6 +939,8 @@ LR"MGLT((function(){
     try {if(this.cfg.hideName || this.nmAny) this.nameWatch();} catch(e) {}
     try {for(var i=0;i<this.recs.count;i++) {var r=this.recs[i];if(r.lkDirty && ++r.lkQuiet>=2) this.sendLinks(r);}} catch(e) {}
     try {if(this.cfg.roles && this.ctlTick%10==3) this.btnScan();} catch(e) {}
+    /* #linenowait: the script has stopped ([s], KAGWindow.inSleep): what the message layer holds is the whole sentence */
+    try {if(this.cfg.lineNoWait && this.kag.inSleep) {var q=this.active;if(q!==void && q!==null && q.n>0) this.flush(q);}} catch(e) {}
     try {this.trHide();} catch(e) {}
     try {this.giveTick();} catch(e) {this.kept=[];this.given=void;this.charsErr='give '+e.message;}
     try {this.fade();} catch(e) {}
