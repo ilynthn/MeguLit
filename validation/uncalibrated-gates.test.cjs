@@ -13,13 +13,29 @@ const profileWith=(...keys)=>Profiles.apply(Profiles.profileFor({}),on(...keys),
 
 const LAYOUT=['siglus','bgi','majiro','mages'];/* the engine's own text layout hides the dialogue and says where it goes */
 test('the keys are on for a game of these engines nobody calibrated, off for a seeded one and every other engine',()=>{
- const kiri=['page.rowContinues','page.engineRowsFit','page.pageVerdict','source.labelRecheck','source.joinWraps','hide.awayWithoutLine','hide.engineResync','draw.placedRubyFit','draw.krkrAnyPackage','draw.krkrStdcall'];
+ const kiri=['page.rowContinues','page.engineRowsFit','page.pageVerdict','source.labelRecheck','source.joinWraps','hide.awayWithoutLine','hide.engineResync','draw.placedRubyFit','draw.krkrAnyPackage','draw.krkrStdcall','draw.krkrStrings','draw.krkrNameLayers','draw.ownFill','page.scriptWindow','hide.engineOpenLine'];
  const nscr=['page.rowContinues','source.labelRecheck','source.joinWraps','hide.awayWithoutLine','draw.placedRubyFit'];
  for(const k of kiri){assert.equal(Profiles.get(Profiles.profileFor({engine:'kirikiri'}),k,null),true,k);assert.equal(Profiles.get(seededFor('kirikiri'),k,null),false,k);}
  for(const k of nscr){assert.equal(Profiles.get(Profiles.profileFor({engine:'nscripter'}),k,null),true,k);assert.equal(Profiles.get(seededFor('nscripter'),k,null),false,k);}
  for(const e of LAYOUT)for(const k of ['page.engineRows','page.reportClear','page.rowContinues','page.engineRowsFit','page.pageVerdict','source.labelRecheck','source.joinWraps','hide.awayWithoutLine','draw.placedRubyFit','draw.engineBody'])
   {assert.equal(Profiles.get(Profiles.profileFor({engine:e}),k,null),true,e+' '+k);assert.notEqual(Profiles.get(seededFor(e),k,null),true,e+' '+k);}
- for(const e of ['renpy','unity'])for(const k of kiri)assert.equal(Profiles.get(Profiles.profileFor({engine:e}),k,null),false,e+' '+k);
+ const renpy=['page.engineRowsFit','page.pageVerdict','source.labelRecheck','source.joinWraps','source.engineLines','hide.awayWithoutLine','hide.engineResync','hide.engineOnly','draw.placedRubyFit','draw.inkIsText'];
+ for(const k of renpy){assert.equal(Profiles.get(Profiles.profileFor({engine:'renpy'}),k,null),true,k);assert.equal(Profiles.get(seededFor('renpy'),k,null),false,k);}
+ const unity=['page.engineRowsFit','page.pageVerdict','source.labelRecheck','source.joinWraps','source.engineLines','hide.awayWithoutLine','hide.engineResync','draw.unityLines','draw.placedRubyFit','draw.inkIsText'];
+ for(const e of ['unity','utage','naninovel'])for(const k of unity){assert.equal(Profiles.get(Profiles.profileFor({engine:e}),k,null),true,e+' '+k);assert.equal(Profiles.get(seededFor(e),k,null),false,e+' '+k);}
+ for(const k of ['page.engineRowsFit','page.pageVerdict','source.labelRecheck','source.joinWraps','source.engineLines','hide.awayWithoutLine','hide.engineResync','hide.engineOnly','draw.rgssLines','draw.placedRubyFit','draw.inkIsText']){assert.equal(Profiles.get(Profiles.profileFor({engine:'rgss'}),k,null),true,k);assert.equal(Profiles.get(seededFor('rgss'),k,null),false,k);}
+ for(const k of ['source.labelRecheck','placement.engineBody','draw.artemisBacklog','draw.artemisLayerHide','draw.placedRubyFit']){assert.equal(Profiles.get(Profiles.profileFor({engine:'artemis'}),k,null),true,k);assert.equal(Profiles.get(seededFor('artemis'),k,null),false,k);}
+});
+
+/* draw.inkIsText: black text on light paper, the reader's own text setting is light */
+test('draw.inkIsText off takes near black for an outline (main); on, the engine\'s own text colour is painted; the player\'s colour stays first',t=>{
+ const S=require('../web/reader/modules/game-style.js'),paint=(ink,settings={},color='#000000')=>{globalThis.MeguLitProfile={get:(k,d)=>k==='draw.inkIsText'?ink:d};
+  const s={...S.defaults,...settings};return [S.linePaint(s,'俺は人間だ。',color)?.color??null,S.paintFor(s,false,color).color];};
+ t.after(()=>delete globalThis.MeguLitProfile);
+ assert.equal(paint(false)[0],null);assert.notEqual(paint(false)[1],'#000000');
+ assert.deepEqual(paint(true),['#000000','#000000']);
+ assert.equal(paint(true,{colorSource:'user'})[0],null);
+ for(const ink of [false,true])assert.deepEqual(paint(ink,{},'#3c4a6a'),['#3c4a6a','#3c4a6a']);
 });
 
 /* page.rowContinues (KAG [l]: a click wait inside a row, the next line goes on in the same row, right of it) */
@@ -45,8 +61,8 @@ test('page.rowContinues on: the line that goes on in the same row stays on the p
 /* hide.engineResync, source.labelRecheck, draw.krkrAnyPackage, draw.krkrStdcall reach the bridge only when on */
 test('the bridge is told the new switches only when the profile turns them on',t=>{
  const hook=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},()=>{},()=>{},()=>0);hook.trace=()=>{};t.after(()=>hook.stop());
- const keys={'hide.engineResync':'engineResync','source.labelRecheck':'labelRecheck','draw.krkrAnyPackage':'krkrAnyPackage','draw.krkrStdcall':'krkrStdcall'};
- for(const profile of [Profiles.profileFor({}),seededFor('kirikiri'),Profiles.profileFor({engine:'renpy'})]){
+ const keys={'hide.engineResync':'engineResync','source.labelRecheck':'labelRecheck','draw.krkrAnyPackage':'krkrAnyPackage','draw.krkrStdcall':'krkrStdcall','page.scriptWindow':'scriptWindow','hide.engineOpenLine':'engineOpenLine'};
+ for(const profile of [Profiles.profileFor({}),seededFor('kirikiri'),seededFor('renpy'),seededFor('unity')]){
   hook.profile=profile;const sent=hook.bridgeProfile();for(const f of Object.values(keys))assert.ok(!(f in sent),profile.engine+' '+f);
  }
  hook.profile=Profiles.profileFor({engine:'kirikiri'});const sent=hook.bridgeProfile();for(const f of Object.values(keys))assert.equal(sent[f],true,f);
@@ -91,7 +107,7 @@ async function fullPage(browser,keys){
   const line=(id,text,y)=>({id,text,rects:[...text].map((_,i)=>[60+(i%30)*22,y+Math.floor(i/30)*30,22,24])});
   b.textPlacePage({awake:true,armed:true,engineRows:true,client:[804,604],lines:rows.map((t,i)=>line('krkr:'+i,t,430+i*36))});
   return new Promise(r=>setTimeout(()=>{const cn=row.getBoundingClientRect(),jp=[...document.querySelectorAll('.megulit-hook-reader .sentence-text:not(.megulit-old-line) .char-token')].map(e=>e.getBoundingClientRect());
-   r({cnTop:cn.top,cnBottom:cn.bottom,jpTop:Math.min(...jp.map(r=>r.top)),jpBottom:Math.max(...jp.map(r=>r.bottom)),garbled:document.body.classList.contains('megulit-place-garbled'),
+   r({cnLeft:cn.left,jpEnd:Math.max(...jp.map(r=>r.right)),cnTop:cn.top,cnBottom:cn.bottom,jpTop:Math.min(...jp.map(r=>r.top)),jpBottom:Math.max(...jp.map(r=>r.bottom)),garbled:document.body.classList.contains('megulit-place-garbled'),
     old:[...document.querySelectorAll('.megulit-old-line')].map(o=>{const t=[...o.querySelectorAll('.char-token')].map(e=>e.getBoundingClientRect());return [Math.min(...t.map(r=>r.top)),Math.max(...t.map(r=>r.bottom))];})});},800));});
  await page.close();return out;
 }
@@ -99,12 +115,12 @@ test('page.engineRowsFit and page.pageVerdict on a full KiriKiri page, off (main
  const browser=await launch();
  try{
   const off=await fullPage(browser,[]),seen=JSON.stringify(off);
-  assert.ok(off.cnBottom<=off.jpTop+1,'off: the translation stays above its line, out of the buttons\' strip '+seen);
-  assert.ok(off.old.some(([top,bottom])=>off.cnTop<bottom&&off.cnBottom>top),'off: as on main, it lies over an earlier sentence of the page '+seen);
+  /* 2026-12-23: on main it went above its line, over an earlier sentence of the page; now it takes the rest of the line's own row */
+  const beside=m=>m.cnLeft>=m.jpEnd&&(m.cnTop+m.cnBottom)/2>m.jpTop&&(m.cnTop+m.cnBottom)/2<m.jpBottom&&m.cnBottom<=839+1;
+  assert.ok(beside(off),'off: right of its line, never above it '+seen);
   assert.equal(off.garbled,true,'off: the broken-copy verdict stays '+seen);
   const fit=await fullPage(browser,['page.engineRowsFit']),fseen=JSON.stringify(fit);
-  assert.ok(fit.cnTop>=fit.jpBottom-1&&fit.cnBottom<=839+1,'on: the translation takes the strip under the page, inside the client '+fseen);
-  assert.ok(fit.old.every(([top,bottom])=>fit.cnBottom<=top||fit.cnTop>=bottom),'on: it keeps off every earlier sentence '+fseen);
+  assert.ok(beside(fit),'on: the same place, clear of every earlier sentence '+fseen);
   assert.equal(fit.garbled,true,'page.pageVerdict is a key of its own '+fseen);
   const verdict=await fullPage(browser,['page.pageVerdict']);
   assert.equal(verdict.garbled,false,'page.pageVerdict on: a page with places of its own ends the verdict');

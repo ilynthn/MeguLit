@@ -90,7 +90,10 @@ test('untested in-place options start off and can be enabled per game',async t=>
   if(engine==='advhd')legacy(root);
   const read=async()=>Object.fromEntries((await options.read(root,game)).options.filter(o=>ids.includes(o.id)).map(o=>[o.id,o.on]));
   const values=on=>Object.fromEntries(ids.map(id=>[id,on]));
-  assert.deepEqual(await read(),values(false),title+' before opting in');
+  /* 2026-12-23 a CatSystem2 game no seed knows takes its authored message window from the engine file's advice (uncalibrated):
+     the row shows it on, and the player's switch still decides */
+  const advised=engine==='catsystem2';
+  assert.deepEqual(await read(),values(advised),title+' before opting in');
   await options.save(root,game,values(true));assert.deepEqual(await read(),values(true),title+' after opting in');
   await options.save(root,game,values(false));assert.deepEqual(await read(),values(false),title+' after switching off');
  }
@@ -99,6 +102,11 @@ test('untested in-place options start off and can be enabled per game',async t=>
 test('KAG log and Artemis auto roles can be toggled separately without granting other text',async t=>{
  const {root,games}=library();t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  const game={engine:'artemis',executable:path.join(root,'Lua.exe')};fs.writeFileSync(game.executable,'Lua');
+ /* nobody calibrated it: options and history start on, and what the player switches off stays off */
+ {const own={engine:'artemis',executable:path.join(root,'Bare.exe')};fs.writeFileSync(own.executable,'Bare');
+  const at=Object.fromEntries((await options.save(root,own,{choice:false})).options.map(o=>[o.id,o.on]));assert.equal(at.choice,false);assert.equal(at.log,true);
+  const off=Object.fromEntries((await options.save(root,own,{log:false})).options.map(o=>[o.id,o.on]));assert.equal(off.choice,false);assert.equal(off.log,false);}
+ require('./helpers/kirikiri-seeded.cjs').asSeeded(t,'artemis');
  const state=async(g,v)=>Object.fromEntries((await options.save(root,g,v)).options.map(o=>[o.id,o.on]));
  assert.deepEqual(await state(game,{name:true,choice:true}),{name:true,choice:true,log:false});
  assert.deepEqual(await state(game,{name:false,log:true}),{name:false,choice:true,log:true});
@@ -205,7 +213,7 @@ test('YU-RIS plate and SET choices need their own switches, version layout and p
  const game={engine:'yuris',executable:path.join(root,'game.exe')};
  fs.writeFileSync(game.executable,'another build');
  const read=async()=>Object.fromEntries((await options.read(root,game)).options.map(o=>[o.id,o.on]));
- assert.deepEqual(await read(),{text:false});
+ assert.deepEqual(await read(),{text:true});/* 2026-12-23 a build no seed knows: the engine file's advice reads the message at its instruction */
  t.mock.method(auto,'exeKey',async()=>yurisVersion);
  assert.deepEqual(await read(),{text:false,name:false,choice:false,log:false});
  const ED=require('../core/engine-draw.cjs'),names=require('../core/name-plate.cjs'),{HookNative}=require('../core/hook-native.cjs');
@@ -244,7 +252,7 @@ test('RealLive backlog and name have independent grants on both measured builds'
  const game={engine:'reallive',executable:path.join(root,'RealLive.exe')};
  fs.writeFileSync(game.executable,'unknown build');
  const flags=async()=>Object.fromEntries((await options.read(root,game)).options.map(o=>[o.id,o.on]));
- assert.deepEqual(await flags(),{text:false,name:false});
+ assert.deepEqual(await flags(),{text:true,name:true},'nobody measured it: the engine file hides both at the engine\'s own places, and each can be turned off');
  let key;
  t.mock.method(auto,'exeKey',async()=>key);
  const ED=require('../core/engine-draw.cjs'),{HookNative}=require('../core/hook-native.cjs');
@@ -287,7 +295,7 @@ test('YU-RIS offers rows only for a known layout and grants backlog independentl
  const game={engine:'yuris',executable:path.join(root,'game.exe')};
  fs.writeFileSync(game.executable,'unknown build');
  const flags=async()=>Object.fromEntries((await options.read(root,game)).options.map(o=>[o.id,o.on]));
- assert.deepEqual(await flags(),{text:false});
+ assert.deepEqual(await flags(),{text:true});/* a build no seed knows: the engine file's advice (uncalibrated) */
  const key=yurisVersion;
  t.mock.method(auto,'exeKey',async()=>key);
  assert.deepEqual(await flags(),{text:false,name:false,choice:false,log:false});
@@ -338,13 +346,13 @@ test('NScripter grants the selected role only and keeps old combined profiles un
  assert.match(control(true),/ nscripterText=1 nscripterHide=1/);
  await options.save(root,game,{text:false});
  assert.deepEqual(await switches(),{text:false,choice:true});
- assert.equal(control(true),'#cfg roles=0 embed=0 zh=1 nscripterRoles=2 nscripterHide=1\r\n');
+ assert.equal(control(true),'#cfg roles=0 embed=0 zh=1 nscripterRoles=2 nscripterHide=1 nscripterPlaced=1\r\n#clearline\r\n');
  assert.doesNotMatch(control(false),/nscripterHide|nscripterText/);
  await options.save(root,game,{text:true,choice:false});
  assert.deepEqual(await switches(),{text:true,choice:false});
- assert.equal(control(true),'#cfg roles=0 embed=0 zh=1 nscripterRoles=1 nscripterHide=1\r\n');
+ assert.equal(control(true),'#cfg roles=0 embed=0 zh=1 nscripterRoles=1 nscripterHide=1 nscripterPlaced=1\r\n#clearline\r\n');
  await options.save(root,game,{choice:true});assert.match(control(true),/ nscripterRoles=3 /);
- await options.save(root,game,{text:false,choice:false});assert.equal(control(true),'');
+ await options.save(root,game,{text:false,choice:false});assert.doesNotMatch(control(true),/nscripter/);
 });
 
 test('web and RenPy engines keep old combined grants and independently store speaker, choices and backlog',async t=>{
@@ -354,8 +362,8 @@ test('web and RenPy engines keep old combined grants and independently store spe
   const game={engine,executable},key=await auto.exeKey(root,executable);
   const flags=async()=>Object.fromEntries((await options.read(root,game)).options.map(o=>[o.id,o.on]));
   /* 2026-12-22 a web game nobody calibrated starts with its speaker and choices drawn in place (the engine's `uncalibrated` advice) */
-  const web=engine!=='renpy';
-  assert.deepEqual(await flags(),{name:web,choice:web,log:false});
+  /* 2026-12-23 a Ren'Py game nobody calibrated: its history screen too */
+  assert.deepEqual(await flags(),{name:true,choice:true,log:engine==='renpy'});
   fs.mkdirSync(options.dir(root),{recursive:true});
   const draw=engine==='renpy'?{embedAll:true}:{roles:true,webUiHide:true};
   fs.writeFileSync(path.join(options.dir(root),key+'.json'),JSON.stringify({schema:1,engine,settings:{draw}}));

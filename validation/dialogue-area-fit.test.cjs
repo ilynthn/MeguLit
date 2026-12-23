@@ -180,3 +180,43 @@ test('a fitted message window keeps Japanese and readings below the native name'
   assert.equal((await show(3,{plate:{...speakerArea,x:1020,w:220}})).size,34);
   assert.equal((await show(3,{manual:true})).size,34);
 });
+
+/* 2026-12-23 CatSystem2, no calibration: the window's data names the first character's place, the text size and the row step */
+test('a window that names its text start and size gets the line on the game\'s own rows', {skip:!findBrowser()}, async t => {
+  const page = await openReader(t);
+  const dialogueArea = {client:[1280,720],x:164,y:542,w:961,h:121,text:{x:164,y:552,w:913,size:22,step:32}};
+  const plain = profileFor({exe:'fixture.exe',officialGame:{placement:{dialogueArea:{...dialogueArea,text:undefined}}}});
+  const game = {...plain,placement:{...plain.placement,dialogueArea}};
+  let sequence = 0;
+  for (const furigana of [false,true]) for (const full of [false,true]) {
+    const jp = '春の風に揺れる木々を眺めながら川沿いの小道を家までゆっくり歩いてきたけれど、誰にも会わなかった。';
+    await page.evaluate(({game,full,jp,sequence,furigana}) => {
+      const b = window.__megulitChinese;
+      b.localTokenize = async () => [];
+      window.__megulitMode.set('translation');
+      window.sendReader({gameProfile:game});
+      b.galLayout({clientX:full?0:320,clientY:full?0:180,clientWidth:full?1920:1280,clientHeight:full?1080:720,
+        readerX:480,readerY:700,readerWidth:768,readerHeight:200,surfaceWidth:1920,surfaceHeight:1080});
+      b.galStatus({bound:true,interfaceMode:'translation',hookActive:true,dialogVisible:true});
+      b.applyGalPreferences({typewriter:false,display:'bilingual',translationInline:false,furigana,autoScale:true,
+        japaneseSize:34,translationSize:30,width:60,lineHeight:null,sizeSource:''},{persist:false});
+      window.sendReader({type:'textPlaceMode',on:true,game:game.gameKey});
+      window.sendReader({hookSource:jp,hookRubyDict:{風:'かぜ'},hookSequence:sequence,hookSourceOrigin:'live',hookActive:true});
+    }, {game,full,jp,furigana,sequence:++sequence});
+    await page.waitForFunction(text => window.__megulitChinese.current === text && document.querySelector('.megulit-hook-reader .char-token'), jp);
+    const r = await page.evaluate(async full => {
+      await document.fonts.ready;
+      for (let i=0;i<3;i++) await new Promise(requestAnimationFrame);
+      const sentence = document.querySelector('.megulit-hook-reader .sentence-text'), size = parseFloat(getComputedStyle(sentence).fontSize);
+      const k = full?1.5:1, x0 = full?0:320, y0 = full?0:180;
+      const at = c => { const r = c.getBoundingClientRect(); return [(r.left-x0)/k,((r.top+r.bottom-size)/2-y0)/k]; };
+      const cells = [...sentence.querySelectorAll('.char-token')].map(at);
+      return {size:size/k,first:cells[0],rows:[...new Set(cells.map(c => Math.round(c[1])))]};
+    }, full);
+    t.diagnostic(JSON.stringify({furigana,full,...r}));
+    assert.ok(Math.abs(r.size-22) < .1, 'the game\'s own size '+r.size);
+    assert.ok(Math.abs(r.first[0]-164) < 2 && Math.abs(r.first[1]-552) < 2, 'on the first character of the game '+r.first);
+    assert.equal(r.rows.length,2);
+    if (!furigana) assert.ok(Math.abs(r.rows[1]-r.rows[0]-32) <= 1, 'the second row on the game\'s second row '+r.rows);
+  }
+});

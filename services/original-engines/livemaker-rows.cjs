@@ -73,6 +73,7 @@ function insert(scene,{scenario,command,target,hist,wait,stop}){
    continue;
   }
   closeRun();
+  if(g.type===9)continue; // a picture standing in the sentence
   const control=g.type===3?['break','page','wait','clear'][g.breakType]:
    g.type===4?'indent':g.type===5?'undent':
     g.type===6&&g.event.split('\r\n',1)[0]==='\x01PAUSE'?'wait':null;

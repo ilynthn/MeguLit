@@ -14,7 +14,7 @@ function live(t,profile,{hiding=true,client=[1280,720]}={}){
  t.after(()=>{try{hook.engineDraw?.stop();}catch{}restore();fs.rmSync(dir,{recursive:true,force:true});});
  hook.trace=()=>{};hook.target={pid:424243,started:'1'};hook.profile=profile;hook.profileInput={folder:null};hook.hidingWanted=hiding;
  place.profile=profile;place.on=true;place.hiding=true;place.client=client;
- return {hook,sent,events,page:()=>sent.filter(m=>m.type==='textPlacePage').at(-1)};
+ return {hook,place,sent,events,page:()=>sent.filter(m=>m.type==='textPlacePage').at(-1)};
 }
 /* the same through the bridge's own output line, for the message dispatch: the text of every line the reader was told to draw */
 async function throughBridge(t,profile,lines){

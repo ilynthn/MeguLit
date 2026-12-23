@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 2026-12-23 没有种子、没人校准过的 Wolf RPG Editor、LiveMaker、DxLib 游戏：以前只有悬浮框，原文一直留在游戏窗口里。
+   引擎侧（native/megulithook/WolfBody.h、LiveMakerBody.h、DxLibBody.h）认出这一版画正文的地方后说 ready，把正文按自己的文本流
+   MeguLitBody 交出来，每个字的位置随记录行上报；这里走真实的 HookNative → OverlayPlacement。 */
+const test=require('node:test'),assert=require('node:assert/strict');
+const Profiles=require('../core/profiles/index.cjs'),ED=require('../core/engine-draw.cjs'),B=require('../core/engine-body.cjs');
+const {HookNative}=require('../core/hook-native.cjs');
+const {live,throughBridge}=require('./helpers/engine-body-live.cjs');
+const ENGINES=['wolf','livemaker','dxlib'];
+const row=(n,x,y)=>Array.from({length:n},(_,i)=>`${x+i*24},${y},24`).join(';');
+const body=(e,m,at,n,x,y,text)=>`ToMe_DRAWRUN engine=${e} body=${m} at=${at} canvas=640,480 size=24 color=ffffffff pen=${row(n,x,y)} text=${text}`;
+const unseeded=(engine,ready)=>Profiles.profileFor({engine,exe:'game.exe',...(ready&&{layoutReady:engine})});
+const bridge=(profile,extra)=>{const h=Object.create(HookNative.prototype);Object.assign(h,{profile,profileInput:{},state:{}},extra);return h;};
+
+for(const engine of ENGINES){
+ test(`${engine}：没有种子的游戏只要求藏正文并上报位置，选项、名字、历史的开关都不动`,()=>{
+  const p=unseeded(engine);
+  assert.match(p.layers,/engine-uncalibrated/);
+  assert.equal(ED.krkrControlText(ED.settings(p)).split('\r\n')[0],'#cfg roles=0 embed=0 zh=1 srcHide=1 body=1');
+ });
+
+ test(`${engine}：引擎侧没认出这一版之前，别的文本流照常可选；认出以后只用引擎侧自己的那条`,()=>{
+  assert.equal(bridge(unseeded(engine)).bridgeProfile().autoSelectSkip,undefined);
+  const q=bridge(unseeded(engine,true)).bridgeProfile();
+  assert.equal(q.bodyStream,'MeguLitBody');
+  const skip=new RegExp(q.autoSelectSkip.join('|'));
+  assert.equal(skip.test('MeguLitBody'),false);
+  for(const other of ['Wolf RPG','LiveMaker','GetGlyphOutlineA','TextOutA'])assert.equal(skip.test(other),true,other);
+ });
+
+ test(`${engine}：第一句起就藏；悬浮框（不藏）时、按着快进键时都不藏`,()=>{
+  const p=unseeded(engine,true),h=extra=>bridge(p,{enabled:false,preflight:false,probing:false,...extra});
+  assert.equal(h({hidingWanted:true}).sourceHideWanted(),1);
+  assert.equal(h({hidingWanted:false}).sourceHideWanted(),0);
+  assert.equal(h({hidingWanted:true,skipKey:true}).sourceHideWanted(),0);
+ });
+
+ test(`${engine}：正文按引擎报的位置画出来；引擎清页时一起收走`,t=>{
+  const g=live(t,unseeded(engine,true),{client:[640,480]});
+  for(const l of [body(engine,1,0,3,40,360,'「春の'),body(engine,1,3,3,40,392,'風。」')])B.receive(g.hook,l);
+  assert.deepEqual(g.page().lines.map(l=>l.text),['「春の風。」']);
+  assert.deepEqual(g.page().lines[0].rects.map(r=>r.slice(0,2)),[[40,360],[64,360],[88,360],[40,392],[64,392],[88,392]]);
+  B.receive(g.hook,`ToMe_DRAWRUN engine=${engine} cleared=1`);
+  assert.deepEqual(g.page().lines,[]);
+ });
+
+ test(`${engine}：文本流还没选好时引擎侧已经在藏，第一句（连打字过程）也画在引擎报的位置`,t=>{
+  const g=live(t,unseeded(engine,true),{client:[640,480],hiding:false}),h=g.hook;
+  Object.assign(h,{enabled:true,preflight:false,preferences:{hookProfile:'read'}});
+  h.sourceHideSent=h.sourceHideWanted();
+  assert.equal(h.sourceHideSent,1);
+  g.place.on=false;g.place.configure({readerMode:'hook',hookProfile:'read'},{bound:true,gameProcessId:1,clientWidth:640,clientHeight:480});
+  B.receive(h,body(engine,1,0,2,40,360,'春の').replace('body=','typing='));
+  assert.deepEqual(g.events.at(-1)?.rects?.[0]?.slice(0,2),[40,360]);
+  B.receive(h,body(engine,1,0,4,40,360,'春の風。'));
+  assert.deepEqual(g.page().lines.map(l=>[l.text,l.rects[0].slice(0,2)]),[['春の風。',[40,360]]]);
+  assert.equal(g.place.hiding,true);
+ });
+
+ test(`${engine}：桥转发的记录真的走到阅读层`,async t=>{
+  assert.deepEqual(await throughBridge(t,unseeded(engine,true),[body(engine,1,0,2,40,360,'朝。')]),['朝。']);
+ });
+}
+
+test('库里写的引擎名都认得出来',()=>{
+ for(const [name,id] of [['Wolf RPG','wolf'],['Wolf RPG Editor','wolf'],['LiveMaker','livemaker'],['DxLib','dxlib']])
+  assert.equal(unseeded(name).engine,id,name);
+});

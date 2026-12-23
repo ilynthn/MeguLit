@@ -64,7 +64,8 @@ for(const file of RUNTIMES){
    const sourceHide=file==='SiglusDraw.h'&&/\(\s*roles\s*\|\|\s*hide\s*\)\s*&&\s*Install\s*\(\s*\)/.test(line);
    if(sourceHide){assert.match(raw,/bool\s+roles\s*=\s*RolesAsked\s*\(\s*\)\s*;\s*LONG\s+hide\s*=\s*ControlHide\s*;/,'roles and hide both come from the control file');
     assert.match(raw,/ControlHide\s*=\s*ok\s*\?\s*HideFromControl\s*\(\s*bytes\s*,\s*got\s*\)\s*:\s*0\s*;/,'the hide mask is the decoded srcHide of the file just read');
-    assert.equal([...src.matchAll(/\bControlHide\s*=(?!=)/g)].length,3,'ControlHide is set only by LoadControl (declaration, cleared at entry, decoded)');
+    for(const a of src.matchAll(/\bControlHide\s*=(?!=)\s*([^;]+);/g))assert.ok(['0','ok?HideFromControl(bytes,got):0'].includes(a[1].replace(/\s+/g,'')),'ControlHide is only ever 0 or the mask LoadControl decoded: '+a[1]);
+    assert.doesNotMatch(src,/\bControlHide\s*(?:\|=|\+=|\^=)|&ControlHide\b/,'nothing adds a role to it');
     assert.equal([...src.matchAll(/InterlockedExchange\s*\(\s*&HideMask\s*,\s*hide\s*\)/g)].length,1,'HideMask takes the control value in one place');
     for(const m2 of src.matchAll(/InterlockedExchange\s*\(\s*&HideMask\s*,\s*([^)]+)\)/g))assert.ok(['hide','0'].includes(m2[1].trim()),'HideMask is only ever the control value or 0');
     continue;}
@@ -80,9 +81,9 @@ for(const file of RUNTIMES){
    /* BgiDraw.h (2026-12-23): the hidden dialogue's places (draw.engineBody) are a grant of their own beside roles=1: srcHide with the
       line bit and body=1 on the complete first #cfg line (EngineBodyControl.h; selftest/bgibody.cpp and siglusdraw-hide.cpp run it) */
    if(file==='BgiDraw.h'&&/&BgiBody::Hide,body&&Install\(\)/.test(line)){
-    assert.match(raw,/const bool body=BgiBody::Found&&FreeAt&&EngineBody::Control\(\);/);
+    assert.match(raw,/const bool found=BgiBody::Found&&FreeAt;[^\n]*\s+const bool body=found&&EngineBody::Control\(\);/);
     const control=fs.readFileSync(path.join(hook,'EngineBodyControl.h'),'utf8');
-    assert.match(control,/line\.find\(" body=1 "\) == std::string::npos\) return false;/);assert.match(control,/mask <= 15 && \(mask & 1\);/);
+    assert.match(control,/line\.find\(" body=1 "\) == std::string::npos\) return 0;/);assert.match(control,/mask <= 15 && \(mask & 1\) \? mask : 0;/);
     continue;}
    assert.ok(/RolesAsked\s*\(\s*\)|ReadControl\s*\(\s*\)\s*&&|&&\s*roles\b|\broles\s*\)/.test(line),file+': Install() called without the roles=1 check: '+line.trim());
    /* ReadControl() as the guard (BGI): it must return the roles=1 flag of the #cfg line */

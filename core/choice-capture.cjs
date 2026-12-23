@@ -80,6 +80,7 @@ class ChoiceCapture{
   const pieces=ChoiceCapture.pieces(String(text||'').replace(/[■□◆][^■□◆「『（()\r\n]{1,24}（[^（）\r\n]{0,30}）/gu,''));
   if(pieces.filter(p=>p.list).length>=2){const keys=pieces.filter(p=>p.list).map(p=>plain(p.line)).filter(Boolean);if(keys.length>=2&&keys.length<=8)this.order=keys;}
   for(const {line,doubled} of pieces){
+   /* 2026-11-15 a per-glyph stream's typewriter dump (「公公園公園で公園での…」, growing prefixes glued) is no option, and says nothing about how the options are typed */if(require('./language-tracks.cjs').typedOut(line))continue;
    const key=plain(line);const symbolic=SYMBOLIC.test(key);
    if(!symbolic){const rel=this.typed.filter(x=>typingPair(x.key,key));this.typed.push({key,at:now});if(rel.length>=2){const longest=[key,...rel.map(x=>x.key)].sort((p,q)=>undouble(q).length-undouble(p).length||q.length-p.length)[0];this.items=this.items.filter(x=>!(x.key!==longest&&typingPair(x.key,longest)));if(key!==longest)continue;}}
    if(!key||key.length<2||key.length>40||!(japanese(line)||symbolic)||skip.has(key)||plain(dialogue).includes(key)&&key.length>6)continue;
@@ -89,7 +90,6 @@ class ChoiceCapture{
    if(NAME.test(key)){this.names.add(key.slice(1,-1));continue;}/* a bracketed name teaches the name too */
    if(/^[「『]/.test(key)&&this.lines.includes(key)||partOf(line,dialogue||this.dialogue))continue;
    /* 2026-11-19 a piece with an opening or closing bracket left unmatched is a cut piece of a longer text (a stage note split at ／) */if(!balanced(line))continue;{const nm=require('./line-once.js').nameStack(key);if(nm){this.names.add(nm);continue;}}/* names glued while skipping (美亜美亜…血塗れの男血塗れの男…) are names, not options */
-   /* 2026-11-15 a per-glyph stream's typewriter dump (「公公園公園で公園での…」, growing prefixes glued) is no option */if(require('./language-tracks.cjs').typedOut(line))continue;
    if(/^[\x00-\x7f]+$/.test(line)||/[{}<>\\\/=_]|\.(png|ogg|wav|bmp|txt|ks|ybn)$/i.test(line))continue;
    const old=this.items.find(x=>x.key===key);if(old){old.at=now;continue;}
    this.items.push({key,text:line,at:now,doubled:doubled&&key.length>=6,symbolic});added.push(line);

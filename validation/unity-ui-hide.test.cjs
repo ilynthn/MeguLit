@@ -23,7 +23,7 @@ test('星空列车的控制文件要求 DLL 以 CanvasRenderer 透明度隐藏�
 });
 
 test('没有这个键的游戏：控制文件与原来逐字节相同，Unity 正文照旧写回', () => {
- for(const profile of [Profiles.profileFor({engine:'unity',exe:'Neutral.exe'}),require('./helpers/kirikiri-seeded.cjs').seeded({exe:'Neutral.exe'})]){
+ for(const profile of [require('./helpers/kirikiri-seeded.cjs').seededFor('unity',{exe:'Neutral.exe'}),require('./helpers/kirikiri-seeded.cjs').seeded({exe:'Neutral.exe'})]){
   assert.equal(Profiles.get(profile,'draw.unityUiHide',false),false);
   assert.deepEqual(ED.settings(profile),{clear:false,choiceFrames:[],roles:false});
   const t=recorder(),draw=new ED.EngineDraw({profile,transport:t});
@@ -44,7 +44,7 @@ test('隐藏只改 CanvasRenderer 透明度、记住原值并在关掉、断开�
  assert.match(hide,/Hidden h\{component, renderer, Keep\(component\), saved, name, line, 0\}/);
  assert.match(hide,/SetAlpha\(h\.renderer, h\.saved\)/);
  assert.match(hide,/if \(Detaching \|\| !Names\(\) \|\| !HaveStream \|\| !check_embed_able\(Stream\)\) \{ RestoreAll\(\);/);
- assert.match(read('native/megulithook/main.cc'),/ParseCommand\(hostPipe, running\);\s*MeguLitUiHideBeforeDetach\(\);/);
+ assert.match(read('native/megulithook/main.cc'),/ParseCommand\(hostPipe, running\);\s*(?:MeguLitArtemisBeforeDetach\(\);[^\n]*\n\s*)?MeguLitUiHideBeforeDetach\(\);/);
  assert.match(read('native/megulithook/texthook.cc'),/MeguLitEmbedTp = tp;[^\n]*\n\s*hp\.embed_fun\(context, buff, &hp\);/);
  for(const b of ['build-x86.cmd','build-x64.cmd'])assert.match(read('native/megulithook/'+b),/Il2cppDraw\.h Il2cppDrawRoles\.h Il2cppUiHide\.h/);
 });

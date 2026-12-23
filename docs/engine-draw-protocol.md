@@ -5,7 +5,7 @@
 ## 记录：ToMe_CHARS（向后兼容的扩展）
 
 ```
-ToMe_CHARS engine=<e> line=N hidden=0|1 sw=W sh=H vx= vy= vw= vh= n=K rects=x,y,w,h;... [color=rrggbb] [read=0|1] [role=R] [id=I] [box=x,y,w,h] [sel=0|1] [emb=0|1|2] [ruby=...] [bitmap=N [painted=01..]] [em=px] text=...
+ToMe_CHARS engine=<e> line=N hidden=0|1 sw=W sh=H vx= vy= vw= vh= n=K rects=x,y,w,h;... [color=rrggbb] [read=0|1] [role=R] [id=I] [box=x,y,w,h] [sel=0|1] [emb=0|1|2] [ruby=...] [bitmap=N [painted=01..]] [em=px] [dir=v] text=...
 ```
 
 旧字段不变（见 `core/text-paths.cjs` 头注释）。新字段都可选，顺序固定，缺省 = 旧行为：
@@ -18,28 +18,37 @@ ToMe_CHARS engine=<e> line=N hidden=0|1 sw=W sh=H vx= vy= vw= vh= n=K rects=x,y,
 | `sel` | `0` `1` | 光标当前在这一项上 |
 | `emb` | `0` `1` `2` | 游戏自己画了 MeguLit 的替换：0 没有；1 画了日文 + 注音（中文还要阅读层画）；2 日文 + 注音 + 中文都画了 |
 | `em` | 像素 | 这一行实际的字号（游戏屏幕像素）。只有窄标点的行（「……」「・・・。」）没有哪个字框有字号那么宽，阅读层有这个值时按它定字号，没有时按字框估。网页路线取第一个有绘制的文字节点的 font-size |
+| `dir` | `v` | 这一行是竖排：`rects` 仍是每个字在屏幕上的格子，字从上往下、列从右往左。阅读层按竖排画字，注音放在字的右侧，译文竖排放在这一行左边（`web/reader/modules/text-place.js`）。缺省为横排，见下面「竖排」 |
 
-`engine` 新增 `rpgm`（RPG Maker MV/MZ 的 JS 层）
+`engine` 新增 `rpgm`（RPG Maker MV/MZ 的 JS 层）、`n2system`（Nitroplus N2System 的文字块，见 [engine-n2system.md](engine-n2system.md)）
+
+**竖排**：`dir=v` 在内核里变成 `vertical:true`，跟着 `hookCharRects`、阅读层的 `textPlace` 消息、`textPlacePage` 的每一行（`lines[].vertical`）和 UI 项走；没有这个字段就是横排。
+
+- `rects` 的顺序是阅读顺序：同一列里 y 递增，换列时 x 变小（列从右往左）。没有单独的列距字段，列距 = 相邻两列 `rects[i][0]` 的差（村正 20 像素的字、29 像素的列距，多出来的 9 像素在列的右侧，放注音）。
+- 译文列从这一行最后一列的左边开始往左排，上下边界是整页文字的上下边界；左边不足 2.5 个字宽、右边更宽时改放第一列右边；只显示译文时占原文的位置。
+- 放不下时露出能放下的列，左沿渐隐，元素带 `data-vscroll`，滚轮往下转 = 往左看（`scrollLeft` 减小）。样式类：正文 `.sentence-text.megulit-vertical`，译文 `.megulit-cn-row.megulit-vertical-row`。只有用户开了自适应才缩字号。
 
 **UI 快照**：同一组 UI 项（组 = `role` + `id` 里 `:` 前的部分，没有 `:` 就只按 `role`）一次一起报，共用一个 `line` 号；更大的 `line` 号替换这一组旧的项；空快照（`text=` 为空、`box=0,0,0,0`、`id=<组>:`）清空这一组。KiriKiri：`L<层>:<link>` 是选项、`B<n>` 是按钮
 
 ## 没校准过的游戏：引擎藏正文并报位置（`draw.engineBody`，2026-12-23）
 
-Siglus、BGI、旧版 Majiro、MAGES 的引擎文件在 `uncalibrated` 块里打开 `draw.sourceHide`（正文位）和 `draw.engineBody`。控制文件第一行多出 `srcHide=<位> body=1`，只在 MeguLit 正在隐藏原文时写。引擎一侧把正文画成看不见的，同时说每个字在游戏画面的哪里；`core/engine-body.cjs` 把一句（到点击等待为止）拼成一条 `ToMe_CHARS hidden=1`，引擎清页时同一行再报一次空的。一页有几段时几句同时留在页上。
+Siglus、BGI、旧版 Majiro、MAGES、Malie、NeXAS 的引擎文件在 `uncalibrated` 块里打开 `draw.sourceHide`（正文位）和 `draw.engineBody`。控制文件第一行多出 `srcHide=<位> body=1`，只在 MeguLit 正在隐藏原文时写。引擎一侧把正文画成看不见的，同时说每个字在游戏画面的哪里；`core/engine-body.cjs` 把一句（到点击等待为止）拼成一条 `ToMe_CHARS hidden=1`，引擎清页时同一行再报一次空的。一页有几段时几句同时留在页上。
 
-BGI 和 Majiro 用同一种记录（一条不超过 500 字节，长句分几条）：
+BGI、Majiro、Malie 和 NeXAS 用同一种记录（一条不超过 500 字节，长句分几条）：
 
 ```
-ToMe_DRAWRUN engine=<bgi|majiro> ruby=<句号> at=<第几个字> n=<字数> text=<读音>
-ToMe_DRAWRUN engine=<bgi|majiro> body=<句号> at=<这条之前已报的字数> canvas=<宽>,<高> size=<字高> color=<aarrggbb> pen=<x,y,宽;…> text=<一字一个 pen>
-ToMe_DRAWRUN engine=<bgi|majiro> cleared=<句号>
+ToMe_DRAWRUN engine=<bgi|majiro|malie|nexas> ruby=<句号> at=<第几个字> n=<字数> text=<读音>
+ToMe_DRAWRUN engine=<bgi|majiro|malie|nexas> body=<句号> at=<这条之前已报的字数> canvas=<宽>,<高> size=<字高> color=<aarrggbb> pen=<x,y,宽;…> text=<一字一个 pen>
+ToMe_DRAWRUN engine=<bgi|majiro|malie|nexas> cleared=<句号>
 ```
 
-引擎一侧认出这一版的排版函数后说一声 `ToMe_DRAWRUN engine=<引擎> ready`，每次连上桥说一次（`native/megulithook/EngineBodyControl.h` 的 `Ready`；任何引擎都用这一行，HookBridge 原样转发）。内核收到后（`HookNative.layoutNotNeeded`）在这一局的配置上再叠引擎文件的 `uncalibratedReady` 块：不先看游戏自己的画面（`hide.preflight:false`）、不试藏一句（`hide.glyphTrial:false`）、认定字已经由引擎藏好（`hide.drawsHidden:true`）。没说 `ready` 的版本没有这一层，和别的游戏一样先看、先校准再藏。Siglus 还要读到画面尺寸，MAGES 还要字码表和文本流核对过，才算数。
+引擎一侧认出这一版的排版函数后说一声 `ToMe_DRAWRUN engine=<引擎> ready`，每次连上桥说一次（`native/megulithook/EngineBodyControl.h` 的 `Ready`；任何引擎都用这一行，HookBridge 原样转发）。内核收到后（`HookNative.engineLayoutReady`）在这一局的配置上再叠引擎文件的 `uncalibratedReady` 块：不先看游戏自己的画面（`hide.preflight:false`）、不试藏一句（`hide.glyphTrial:false`）、认定字已经由引擎藏好（`hide.drawsHidden:true`）。没说 `ready` 的版本没有这一层，和别的游戏一样先看、先校准再藏。Siglus 还要读到画面尺寸，MAGES 还要字码表和文本流核对过，才算数。
+
+Wolf RPG Editor、LiveMaker、只用 DxLib 的游戏（`engine=wolf|livemaker|dxlib`）用同样的记录，引擎一侧直接读文字窗口本身，所以文字也从那里出来：一条名叫 `MeguLitBody` 的文本流（`native/megulithook/BodyStream.h`）。说了 `ready` 以后，内核让桥不再自动选别的流（`core/engine-body.cjs` 的 `ownStream`）。`uncalibrated` 块开着 `draw.sourceHideProbe`，第一句起就藏，不用先等文本流选好。还在打字的字用 `typing=<句号>` 报（格式同 `body`）：只画，不查词、不翻译，整句停下来以后再报 `body`。
 
 `at` 接不上前一条时，这一句停在断开之前，读音不会错位。Siglus 用原有的 run / origin / clear 记录（多了 `msg=<第几次排版>`），MAGES 用原有的对话页记录（多了 `hid=1`）。
 
-只藏报得出来的：构建认不出来、画面尺寸读不到时，引擎一侧什么都不藏；MeguLit 断开（正常退出或崩溃）后也不藏，控制文件还在也一样。BGI 和 Majiro 的一句里有阅读层画不出的字（外字、坏码）、或长得报不完时，整句留给游戏画；Siglus 和 MAGES 只把那个字留给游戏画，阅读层在原处空一格（MAGES 哪些字码没有对应文字写在控制文件的 `unread=<范围>`）。MAGES 的页上有没报过的字时整页留给游戏。选项、名字、回想、菜单不走这条路。有种子的游戏不进这一层。
+只藏报得出来的：构建认不出来、画面尺寸读不到时，引擎一侧什么都不藏；MeguLit 断开（正常退出或崩溃）后也不藏，控制文件还在也一样。BGI、Majiro、Malie 和 NeXAS 的一句里有阅读层画不出的字（外字、坏码）、或长得报不完时，整句留给游戏画；Siglus 和 MAGES 只把那个字留给游戏画，阅读层在原处空一格（MAGES 哪些字码没有对应文字写在控制文件的 `unread=<范围>`）。MAGES 的页上有没报过的字时整页留给游戏。选项、名字、回想、菜单不走这条路。有种子的游戏不进这一层。
 
 ## 角色怎么用（阅读层）
 

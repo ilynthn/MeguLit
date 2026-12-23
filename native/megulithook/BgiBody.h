@@ -26,6 +26,7 @@
 #include "BgiDrawSig.h"
 #include "BgiBodySig.h"
 #include "EngineBodyControl.h"
+#include "EngineBodyThread.h"
 namespace BgiBody {
 struct Cell { std::uintptr_t node; long x, y; unsigned code; };
 static const size_t MaxCells = 2000, MaxNodes = 6000;
@@ -199,7 +200,7 @@ static void GiveBack() {
 }
 static void __cdecl GiveBackSafe() { __try { GiveBack(); } __except (EXCEPTION_EXECUTE_HANDLER) { Forget(); } }
 // from the thread that reads the control file
-static void Return() { if (Owed && !(Hide && host_connected)) EngineBody::OnThread(Thread, GiveBackSafe); }
+static void Return() { if (Owed && !(Hide && host_connected)) EngineBody::OnGameThread(Thread, GiveBackSafe); }
 static bool BeforeSafe(std::uintptr_t window, std::uintptr_t image) { __try { return Before(window, image); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
 static void AfterSafe(const long *out, long x, long y) { __try { After(out, x, y); } __except (EXCEPTION_EXECUTE_HANDLER) { Hidden = false; } } // not said: the rest stays the game's
 // only the typewriters type a message; whatever else draws a glyph (a name, an option, the backlog) keeps it

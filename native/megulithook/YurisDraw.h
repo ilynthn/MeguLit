@@ -16,6 +16,7 @@
 #include <string>
 #include "MinHook.h"
 #include "YurisDrawSig.h"
+#include "YurisBody.h"
 namespace YurisDraw {
 static void *Original = nullptr;
 static uintptr_t CallAt = 0;
@@ -25,6 +26,8 @@ static volatile LONG Armed = 0, Installed = 0, Observing = 0;
 // in; for every character about to be rasterized HideHook says what to draw instead (a blank of the same width), or null.
 static volatile LONG HideWanted = 0;
 static const unsigned char *(__cdecl *HideHook)(const unsigned char *) = nullptr;
+// the caller's stack at the character HideHook is asked about; Gate's pushad block and flags sit in the 36 bytes below it
+static const unsigned char *Frame = nullptr;
 static bool Permitted = false, Blocked = false;
 static LONG Epoch = 0;
 static CRITICAL_SECTION Lock;
@@ -65,6 +68,12 @@ static void OnGlyphUnsafe(const unsigned char *ch,const unsigned char *callerEsp
 static void OnGlyphSafe(const unsigned char *ch,const unsigned char *callerEsp){
  __try{OnGlyphUnsafe(ch,callerEsp);}__except(GetExceptionCode()==0xe06d7363?EXCEPTION_CONTINUE_SEARCH:EXCEPTION_EXECUTE_HANDLER){ResetPending();}
 }
+// The pen of the character the loop is about to draw, for YurisBody.h: inside its layer, with the font's cell (FONT SX / SY) and
+// the layer's node. The slots sit at fixed distances from the pen in the builds seen; PenOf checks what it reads there.
+static void ReadPen(const unsigned char *callerEsp){
+ YurisBody::Pen=YurisBody::PenOf(callerEsp,XSlot,YSlot);
+ Frame=callerEsp;
+}
 static const unsigned char *HideSafe(const unsigned char *ch){
  const unsigned char *instead=nullptr;
  __try{instead=HideHook(ch);}__except(EXCEPTION_EXECUTE_HANDLER){instead=nullptr;}
@@ -73,7 +82,9 @@ static const unsigned char *HideSafe(const unsigned char *ch){
 // returns the character the blitter is to draw instead of `ch`, or null to draw `ch`
 static const unsigned char *__cdecl OnGlyph(const unsigned char *ch,const unsigned char *callerEsp){
  EnterCriticalSection(&Lock);try{if(Observing)OnGlyphSafe(ch,callerEsp);}catch(...){ResetPending();}LeaveCriticalSection(&Lock);
- return HideWanted&&HideHook?HideSafe(ch):nullptr;
+ if(!HideWanted||!HideHook)return nullptr;
+ ReadPen(callerEsp);
+ return HideSafe(ch);
 }
 static const DWORD ObserverMxcsr=0x1f80;
 static __declspec(naked) void Gate() {

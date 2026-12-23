@@ -119,6 +119,11 @@ class Immersion{
     0.7 s at the latest, so games without those signals still show it. */
  /* engineDrew (reader service, draw.engineBody): the engine has already said where the line it left undrawn stands on its page */
  showWhenDrawn(){if(!this.enabled||this.visible||!this.sceneHidden&&this.skipAt==null&&this.engineDrew?.()===true){this.set(true,'','line');return;}this.showAt=this.now()+700;}
+ /* 2026-12-23 (塩味の夢の中（在咸味的梦中）, TyranoScript: the reader's text went away in the middle of every sentence) a page that reports its line
+    while it types (page.lineAhead) clears it and types the next one at once, while its text arrives as a source only when it is typed out. The
+    clear alone hid the reader 350 ms into the typing, and the game's text is hidden: nobody drew the sentence. The page drawing a
+    new sentence takes that hide back, and one that was only inferred from the picture; the text window or scene gone, or a skip, stays. */
+ lineDrawn(){if(this.pending?.source==='hook')this.pending=null;if(!this.visible&&/^(?:hook|marker|visual|auto)$/.test(this.reason)&&!this.sceneHidden&&!this.windowHidden&&this.skipAt==null)this.set(true,'','line');else this.drawn();}
  drawn(){if(this.showAt&&!this.sceneHidden&&this.skipAt==null)this.set(true,'','line');}
  reveal(text,typing){if(text!==this.currentText||typeof typing!=='boolean')return;this.typing=typing;if(typing){this.markerSeen=false;this.markerGoneAt=0;this.drawnAt=0;}else this.lineReadyAt=Math.min(this.lineReadyAt,this.now());}
  /* E411 (user, WoH: the layer kept hiding by itself). A full-screen page has no dialogue box to see: the visual box edge
