@@ -180,6 +180,14 @@ static void Layer() {
   Host = Rejects; Send(w, AddText, LINE2); Check(w.shown == BLANK1 LINE2, "a second piece the host does not take"); Draws(w);
   Check(w.shown == LINE1 LINE2, "brings the first one back too");
   Host = Hides; Send(w, Setup); Send(w, AddText, LINE2); Check(w.shown == BLANK2, "a window made again is known by its text");
+  { Window log = {Table, "", 0, 0}; const int heards = Heards; // the backlog: planes of the same class, with what the window has said
+    Send(log, Setup); Send(log, AddText, LINE1); Check(log.shown == LINE1 && Heards == heards, "the backlog's lines are the game's own, and are not read");
+    Scenario(LINE1, true, false); Send(log, Setup); Send(log, AddText, LINE1); Check(log.shown == LINE1, "also when the script passes the line a second time");
+    { std::vector<Window> rows(40, log); for (auto &row : rows) { Send(row, Setup); Send(row, AddText, LINE1); }
+      Check(rows.back().shown == LINE1 && Of((uintptr_t)&w), "however many rows it has, and the window is not forgotten"); }
+    Send(w, Setup); Send(w, AddText, LINE1); Check(w.shown == BLANK1, "the window made again with the same line is still hidden");
+    Window next = {Table, "", 0, 0}; w.vtable = nullptr; Send(next, Setup); Send(next, AddText, LINE1); Check(next.shown == BLANK1, "and so is one that takes the place of a window that is gone");
+    w.vtable = Table; Send(w, Setup); Scenario("\x82\xa0\x82\xa0\x82\xa0" MARU, true, false); Send(w, AddText, "\x82\xa0\x82\xa0\x82\xa0" MARU); Check(Speaker == (uintptr_t)&w, "a line no window has had makes a plane the window"); }
   Send(w, Clear); Draws(w); Check(!Logged("ToMe_DIALOG engine=cs2 visible=0"), "between two lines the window is not gone");
   Sleep(320); Draws(w); Check(Logged("ToMe_DIALOG engine=cs2 visible=0"), "a window that stays empty is told");
   Send(w, AddText, LINE1); Check(Logged("ToMe_DIALOG engine=cs2 visible=1"), "and told again when a line comes");

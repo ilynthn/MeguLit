@@ -2,7 +2,8 @@
 'use strict';
 /* Calibrate, then hide: what the bridge sends for a line while the game still draws it (native/GameTextMask.cs Calibrate,
    {type:"layoutRows"}), and that core/layout-calibrate.cjs puts every character where the game drew it from that message alone.
-   The bridge sources are compiled with a small driver (helpers/LayoutRowsReplay.cs): pictures drawn there, no window, no model.
+   The bridge sources are compiled with a small driver (helpers/LayoutRowsReplay.cs): pictures drawn there and windows of its own on a
+   desktop of its own, no model.
    Windows only. */
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const { spawnSync } = require('node:child_process');
@@ -24,10 +25,12 @@ function replay(t) {
   const compiled = spawnSync(path.join(fw, 'csc.exe'), ['/nologo', '/optimize+', '/langversion:5', '/codepage:65001', '/platform:x64', '/main:LayoutRowsReplay', '/out:' + exe,
     ...refs.map(f => '/reference:' + f), ...files.map(f => path.join(root, f)), path.join(__dirname, 'helpers', 'LayoutRowsReplay.cs')], { encoding: 'utf8', windowsHide: true, timeout: 240000, maxBuffer: 4 * 1024 * 1024 });
   assert.equal(compiled.status, 0, compiled.stdout + compiled.stderr);
-  const read = args => { const ran = spawnSync(exe, args, { encoding: 'utf8', windowsHide: true, timeout: 120000, env: { ...process.env, MEGULIT_WORK: work, MEGULIT_ROOT: work, MEGULIT_NO_HOTKEYS: '1' } });
-    assert.equal(ran.status, 0, ran.stdout + ran.stderr);
-    return Object.fromEntries(ran.stdout.trim().split(/\r?\n/).filter(l => /^[A-Z]+ \{/.test(l)).map(l => { const i = l.indexOf(' '); return [l.slice(0, i), JSON.parse(l.slice(i + 1))]; })); };
-  return cases = { ...read([]), ...read(['--window']) };
+  const ran = spawnSync(exe, [], { encoding: 'utf8', windowsHide: true, timeout: 120000, env: { ...process.env, MEGULIT_WORK: work, MEGULIT_ROOT: work, MEGULIT_NO_HOTKEYS: '1' } });
+  assert.equal(ran.status, 0, ran.stdout + ran.stderr);
+  const window = spawnSync(process.execPath, [path.join(root, 'tools', 'run-isolated.cjs'), exe, '--capture'], { encoding: 'utf8', windowsHide: true, timeout: 120000, env: { ...process.env, MEGULIT_WORK: work, MEGULIT_ROOT: work, MEGULIT_NO_HOTKEYS: '1' } });
+  assert.equal(window.status, 0, window.stdout + window.stderr);
+  cases = Object.fromEntries((ran.stdout + '\n' + window.stdout).trim().split(/\r?\n/).filter(l => /^[A-Z]+ \{/.test(l)).map(l => { const i = l.indexOf(' '); return [l.slice(0, i), JSON.parse(l.slice(i + 1))]; }));
+  return cases;
 }
 function fitted(c) {
   const r = L.calibrate({ text: c.text, advances: c.advances, rows: c.sent.rows, vertical: c.sent.vertical });
@@ -48,7 +51,11 @@ test('a line the game draws is sent as its rows, and every character is found wi
 test('a line in a window is read once it stands still: one page may take the pictures that needs', { skip: !windows, timeout: 400000 }, t => {
   const c = replay(t).SHOT;
   assert.equal(c.sent?.reason, undefined, JSON.stringify(c.sent)); assert.equal(c.sent.rows.length, 2);
+  assert.equal(c.sent.searched, 1, 'an unchanged picture is not searched for text again');
   fitted(c);
+  const typed = replay(t).TYPED;
+  assert.equal(typed.sent.rows?.length, 2, 'a line still being typed is read when all of it is there: ' + JSON.stringify(typed.sent));
+  fitted(typed);
 });
 
 test('on a page the line before stays on screen: only the new line\'s rows are sent', { skip: !windows, timeout: 400000 }, t => {
@@ -60,4 +67,10 @@ test('on a page the line before stays on screen: only the new line\'s rows are s
 test('a picture without text says so, and nothing is calibrated from it', { skip: !windows, timeout: 400000 }, t => {
   const c = replay(t).NONE;
   assert.equal(c.sent.rows, null); assert.equal(c.sent.reason, 'no text');
+});
+
+test('a line on a game window that stands still is read, and the next one too', { skip: !windows, timeout: 400000 }, t => {
+  const { lines } = replay(t).WINDOW;
+  assert.equal(lines.length, 2);
+  for (const c of lines) { assert.ok(c.sent?.rows, c.text + ': ' + JSON.stringify(c.sent)); fitted(c); }
 });

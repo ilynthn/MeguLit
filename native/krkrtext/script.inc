@@ -84,7 +84,7 @@ LR"MGLT((function(){
     var link=il>=0 && this.cfg.lineNoWait,choice=il>=0 || this.choicePage(L);if(choice && !this.cfg.roles && !link) return;
     /* #linenowait: the options begin, so the sentence above them is complete; no click wait will say so */
     if(link && rec.n>0) this.flush(rec);
-    if(!choice && this.nameLayer(L,sh)) {if(!this.cfg.roles && !this.cfg.hideName) return;role='name';}
+    if(!choice && this.nameLayer(L,sh)) {if(this.cfg.nameRows) this.plateLow(rec,lm,oy);if(!this.cfg.roles && !this.cfg.hideName) return;role='name';}
     var size=+L.fontSize;
     if(!(size>0)) {size=+L.font.height;if(size<0) size=-size;} /* no Math here: in a function bound to the state dictionary a bare global name reads as void */
     if(!(size>0)) return;
@@ -146,6 +146,7 @@ LR"MGLT((function(){
     var head='ToMe_CHARS engine=krkr line='+rec.line+' hidden='+h+' sw='+int(rec.sw)+' sh='+int(rec.sh)+' vx=0 vy=0 vw=0 vh=0 n='+rec.cn+' rects='+rec.rs;
     var prefix=head+(rec.role=='name'?((h && rec.color>=0)?' color='+this.hex(rec.color,6):'')+' role=name':'');var rubyField=this.rubyWire(rec.rb);
     if((prefix+rubyField+' text='+t).length>=28000) rubyField='';
+    if(rec.role!='name' && this.cfg.nameRows) {var low=this.lowOver(rec);if(low>0) rubyField+=' over='+int(low);}
     this.report(prefix+rubyField+' text='+t);
     if(rec.role!='name' && this.cfg.giveBack && this.wires.count<64) this.wires.add([rec.target,rec.line,prefix.substring(prefix.indexOf(' sw='))+' text='+t]);
     if(rec.role!='name') rec.sentLine=rec.line; else if(this.cfg.hideName) {rec.nameSent=1;rec.nameOff=0;rec.nameTail=prefix.substring(prefix.indexOf(' hidden='))+' text='+t;}
@@ -353,7 +354,7 @@ LR"MGLT((function(){
     try {if(typeof L.lineLayer=='Object') this.wrapDraw(L.lineLayer);} catch(e) {}
     for(var i=0;i<this.recs.count;i++) if(this.recs[i].target===L) return;
     if(typeof L.processCh!='Object') return;
-    var rec=%['target'=>L,'st'=>this,'oldCh'=>L.processCh,'oldClear'=>void,'n'=>0,'text'=>'','line'=>0,'same'=>0,'cleared'=>true,'nvl'=>0,'x0'=>0,'y0'=>0,'x1'=>0,'y1'=>0,'size'=>0,'sw'=>0,'sh'=>0,'ly'=>0,'color'=>-1,'paint'=>'','role'=>'line','ra'=>[],'args'=>void,'lk'=>void,'lkDirty'=>0,'lkQuiet'=>0,'lkSw'=>0,'lkSh'=>0,'head'=>'','tt'=>'','sentLine'=>0,'nameSent'=>0,'nameOff'=>0,'nameTail'=>'','nq'=>0,'nh'=>0];
+    var rec=%['target'=>L,'st'=>this,'oldCh'=>L.processCh,'oldClear'=>void,'n'=>0,'text'=>'','line'=>0,'same'=>0,'cleared'=>true,'nvl'=>0,'x0'=>0,'y0'=>0,'x1'=>0,'y1'=>0,'size'=>0,'sw'=>0,'sh'=>0,'ly'=>0,'color'=>-1,'paint'=>'','role'=>'line','ra'=>[],'args'=>void,'lk'=>void,'lkDirty'=>0,'lkQuiet'=>0,'lkSw'=>0,'lkSh'=>0,'head'=>'','tt'=>'','sentLine'=>0,'nameSent'=>0,'nameOff'=>0,'nameTail'=>'','nq'=>0,'nh'=>0,'low'=>0];
     rec.ch=function(ch){
      /* engine-draw: the Chinese drawn under the last sentence goes when the next sentence of the same page starts */
      var L=this.target,lm=false,p0=0,oy=0,nativeRuby='';
@@ -596,8 +597,15 @@ LR"MGLT((function(){
      this.plates.add(r.target);
      var ps=[this.kag.fore.messages,this.kag.back.messages];
      for(var p=0;p<2;p++) for(var j=0;j<ps[p].count;j++) if(ps[p][j]===r.target && j<ps[1-p].count) this.plates.add(ps[1-p][j]);
-     r.n=0;r.text='';r.rs='';r.cn=0;r.hc=0;if(!this.nameHide()) this.giveLayer(r.target);
+     r.low=r.y1+r.size;r.n=0;r.text='';r.rs='';r.cn=0;r.hc=0;if(!this.nameHide()) this.giveLayer(r.target);
     }
+   } incontextof st;
+   /* the lower edge of the name the game draws right over a sentence (over=): a reading of the first row takes the room between the two */
+   st.plateLow=function(rec,lm,oy){var L=rec.target;rec.low=this.abs(L)[1]+(lm?L.lineLayer.top+(+L.lineLayerBase):oy+(+L.fontSize));rec.cleared=false;} incontextof st;
+   st.lowOver=function(rec){
+    var low=0;
+    for(var i=0;i<this.recs.count;i++) {var r=this.recs[i];if(r!==rec && r.low>low && !r.cleared && r.low<=rec.y0+rec.size*0.4 && r.low>rec.y0-rec.size*2 && isvalid r.target && this.shown(r.target)) low=r.low;}
+    return low;
    } incontextof st;
    st.plateWait=function(){
     var c=this.kag.current;if(!this.plates.count || !this.isPlate(c)) return;
@@ -994,8 +1002,9 @@ LR"MGLT((function(){
     try {if(this.cfg.hideName || this.nmAny) this.nameWatch();} catch(e) {}
     try {for(var i=0;i<this.recs.count;i++) {var r=this.recs[i];if(r.lkDirty && ++r.lkQuiet>=2) this.sendLinks(r);}} catch(e) {}
     try {if(this.cfg.roles && this.ctlTick%10==3) this.btnScan();} catch(e) {}
-    /* #linenowait: the script has stopped ([s], KAGWindow.inSleep): what the message layer holds is the whole sentence */
-    try {if(this.cfg.lineNoWait && this.kag.inSleep) {var q=this.active;if(q!==void && q!==null && q.n>0) this.flush(q);}} catch(e) {}
+    /* #linenowait: the script has stopped ([s], KAGWindow.inSleep): what the message layer holds is the whole sentence. So it is when the
+       game drew its page again by itself and stands at the click wait it was at (KAGWindow.inStable; back from a settings page) */
+    try {if(this.cfg.lineNoWait && (this.kag.inSleep || typeof this.kag.inStable!='undefined' && this.kag.inStable)) {var q=this.active;if(q!==void && q!==null && q.n>0) this.flush(q);}} catch(e) {}
     try {if(this.cfg.window) this.stopTick();} catch(e) {}
     try {this.trHide();} catch(e) {}
     try {this.giveTick();} catch(e) {this.kept=[];this.given=void;this.charsErr='give '+e.message;}
