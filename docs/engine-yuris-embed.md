@@ -110,6 +110,38 @@ ERIS 的文字例程通过「系统字符串变量读取函数」拿消息文字
 
 
 
+## 逐字位置（`draw.yurisBody`）
+
+键 `draw.yurisBody`（版本层，默认 `false`；要和 `draw.yurisMessage` 一起开）。引擎文件的 `uncalibrated` 层把两个键都打开，所以没有种子、没人校准过的 YU-RIS 游戏第一次启动就走这条路；有种子的游戏不受影响，要用就在自己的版本差分里开。
+
+做两件事：
+
+1. **第一句就藏**。消息到 `RETURNCODE` 时，只要控制文件说 MeguLit 正在隐藏（没有 `yurisKeep=1`），当场记下这一句并开始在画字循环里换成空白，不等宿主回答。原来的流程里宿主要先把这条流选成正文才会回答，而选流发生在第一句交出去之后，所以第一句总是由游戏画出来。HookBridge 带这个键时第一句就把 `EmbedYURISMessage` 认作正文流
+2. **报告每个被藏的字画在哪**。画字循环每画一个字，位块函数调用处的栈上有这个字在图层里的笔位和字号；图层对象里有脚本用 `CG` 给它的 X / Y。画布坐标 ＝ 图层 X / Y ＋ 笔位。记录是 `ToMe_DRAWRUN engine=yuris body=<第几句> at=<这一句的第几次画字> layer=<图层> size=<宽>,<高> canvas=<宽>,<高> pen=x,y;… text=<字>`，一条最多 16 个字，一段画完立即发出
+
+宿主 `core/yuris-draw.cjs` 把记录对到钩子给的这一句上，出一条 `ToMe_CHARS engine=yuris`（每字一个框，画布坐标），阅读层照它画：
+
+- 脚本画阴影或描边时同一个字会在差一两像素的位置画两遍，后一遍覆盖前一遍，不算两个字
+- 名字、注音用的是别的图层或别的字号：正文的第一个字定下图层和字号，之后只收同图层同字号的字，按句子的顺序对
+- 游戏还在逐字打出这一句时，先按已经画出的部分画（只用于绘制，不进识别和历史），整句画完才成为一行
+- 画字先于这一句到达宿主时等这一句到了再对；中间少了一条记录，这一句就不落位
+
+三处「每个构建不一样」的数据都不写死：
+
+| 数据 | 从哪来 |
+|---|---|
+| `CG` 的指令号、X / Y 是第几个参数 | 游戏自带的指令表 `ysbin\ysc.ybn`（`YSCM`），`services/original-engines/yuris.cjs drawTable` |
+| 画布 | `ysbin\yscfg.ybn`（`YSCF`） |
+| 图层对象里放 X / Y 的两个字段 | `CG` 处理函数里按结构找（`YurisBody.h Fields`，参考实现 `tools/engine-sigs/yuris-layer.cjs`）：`movzx eax, byte [类型表+参数号]; test eax, eax; jz; mov ecx, [ebp+图层]` 之后第一条往图层对象里写的指令，X 和 Y 各恰好一处，且 Y ＝ X ＋ 8 |
+
+前两项经控制文件的 `#table yuris cg= cgX= cgY= canvas=` 行交给原生。任何一项读不出，这次运行就关掉这个键（日志 `YURIS_MESSAGE body off: …` 或宿主的 `yuris body off`），其余照 `draw.yurisMessage` 走。
+
+已见构建的字段偏移：euphoria 0x248 / 0x250，女装山脈 0x58 / 0x60，euphoria HD 1.474 0x68 / 0x70，OZMAFIA!! 0x60 / 0x68。
+
+测试：`validation/yuris-uncalibrated.test.cjs`（未校准层、控制文件、落位、游戏数据里的表）、`validation/engine-sig-yuris-layer.test.cjs` 和 `native/megulithook/selftest/yurisbody.cpp`（四个构建的 `CG` 处理函数片段，夹具 `validation/fixtures/engine-sigs/yuris-layer.json`）。
+
+没做的：名字牌和选项在未校准的游戏上还没有位置（`draw.yurisName` / `draw.yurisChoice` 要版本层的布局表）；0.555 起的宏剧本正文不经过 `RETURNCODE`，这条路管不到。
+
 ## 选项（`GOSUB #="ES.SEL.SET"`）
 
 剧本用 `GOSUB #="ES.SEL.SET" PSTR1="否定する" PSTR2="………………"` 把选项文字交给 ERIS，跳转目标在随后的 `ES.SEL.GO`。`GOSUB` 处理函数先求值参数（`mov eax, 指令号; call 求值; movsx eax, al; test eax, eax; jne`），求值结果放在几张全局表里：
