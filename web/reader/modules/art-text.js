@@ -10,7 +10,7 @@
 html body.megulit-fullscreen-menu .sentence-window{display:none!important}
 .megulit-art-item{position:absolute;inset:0;transition:opacity .45s ease;opacity:0}
 .megulit-art-item.is-shown{opacity:1}
-.megulit-art .megulit-art-row{position:absolute;white-space:pre;line-height:1;pointer-events:none;margin:0;padding:0;font-family:var(--mg-menu-jp-font,var(--megulit-gal-jp-font,"MS Mincho",serif))}
+.megulit-art .megulit-art-row{position:absolute;white-space:pre;line-height:1;pointer-events:none;margin:0;padding:0;font-family:var(--mg-menu-jp-font,var(--megulit-gal-jp-font,"MS Mincho",serif));transform:var(--megulit-gal-jp-outlines,none)}
 .megulit-art-reading{position:absolute;bottom:calc(100% + var(--art-reading-rise));transform:translateX(-50%);font-size:var(--art-reading-size);line-height:1;letter-spacing:normal;color:var(--megulit-gal-color,#fffaf2);text-shadow:var(--megulit-gal-shadow,0 0 2px #000)}
 [data-catalog-facing-pages] .megulit-art-reading{transform:translateX(-50%) scaleX(var(--art-ruby-scale,1));font:normal var(--art-reading-size)/1 var(--mg-menu-jp-font,var(--megulit-ruby-font,sans-serif))}
 .megulit-art-cn{position:absolute;white-space:pre-wrap;text-align:center;pointer-events:none;font-family:var(--mg-menu-cn-font,var(--megulit-gal-cn-font,"Microsoft YaHei",sans-serif));color:#fff;text-shadow:0 0 3px rgba(0,0,0,.9),0 0 8px rgba(0,0,0,.6);line-height:1.35}
@@ -20,7 +20,7 @@ html body.megulit-fullscreen-menu .sentence-window{display:none!important}
 .megulit-art-block-head{font-weight:700}
 .megulit-art-block-head.is-source{font-family:var(--mg-menu-jp-font,var(--megulit-gal-jp-font,"MS Mincho",serif))}
 .megulit-art-cn.is-late{animation:megulit-art-late .45s ease}@keyframes megulit-art-late{from{opacity:0}}
-.megulit-art-ja{position:absolute;white-space:pre-wrap;pointer-events:auto;line-height:1.3;font-family:var(--mg-menu-jp-font,var(--megulit-gal-jp-font,"Yu Mincho","MS Mincho",serif))}`;
+.megulit-art-ja{position:absolute;white-space:pre-wrap;pointer-events:auto;line-height:1.3;font-family:var(--mg-menu-jp-font,var(--megulit-gal-jp-font,"Yu Mincho","MS Mincho",serif));transform:var(--megulit-gal-jp-outlines,none)}`;
  style.textContent+=`
 .megulit-form-label{position:absolute;writing-mode:horizontal-tb;white-space:nowrap;pointer-events:none;color:#fff;text-shadow:0 0 2px #222,0 0 4px #222;line-height:1;text-align:center}
 .megulit-form-label span{position:absolute;transform:translateX(-50%);white-space:nowrap}

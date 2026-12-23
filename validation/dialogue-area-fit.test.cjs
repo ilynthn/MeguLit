@@ -220,3 +220,45 @@ test('a window that names its text start and size gets the line on the game\'s o
     if (!furigana) assert.ok(Math.abs(r.rows[1]-r.rows[0]-32) <= 1, 'the second row on the game\'s second row '+r.rows);
   }
 });
+
+/* A game that names ＭＳ ゴシック draws its outlines; the font also has one-pixel-wide bitmaps for 22 px and less, and the browser took those */
+test('a small line in MS Gothic is as heavy as a larger one', {skip:!findBrowser()}, async t => {
+  const page = await openReader(t);
+  const ink = {};
+  for (const size of [22,24]) {
+    const jp = '春の風に揺れる木々を眺めながら' + (size === 22 ? '歩いた。' : '帰った。'), dialogueArea = {client:[1280,720],x:164,y:542,w:961,h:121,text:{x:164,y:552,w:913,size,step:32}};
+    const plain = profileFor({exe:'fixture.exe',officialGame:{placement:{dialogueArea:{...dialogueArea,text:undefined}}}});
+    const game = {...plain,placement:{...plain.placement,dialogueArea}};
+    await page.evaluate(({game,jp,sequence}) => {
+      const b = window.__megulitChinese;
+      b.localTokenize = async () => [];
+      window.__megulitMode.set('translation');
+      window.sendReader({gameProfile:game});
+      b.galLayout({clientX:320,clientY:180,clientWidth:1280,clientHeight:720,readerX:480,readerY:700,readerWidth:768,readerHeight:200,surfaceWidth:1920,surfaceHeight:1080});
+      b.galStatus({bound:true,interfaceMode:'translation',hookActive:true,dialogVisible:true});
+      b.applyGalPreferences({typewriter:false,display:'bilingual',furigana:false,autoScale:true,japaneseFont:'engine:ＭＳ ゴシック',shadow:'none',japaneseOutline:false,textColor:'#ffffff'},{persist:false});
+      window.sendReader({type:'textPlaceMode',on:true,game:game.gameKey});
+      window.sendReader({hookSource:jp,hookRubyDict:{},hookSequence:sequence,hookSourceOrigin:'live',hookActive:true});
+      document.documentElement.style.setProperty('background','#000','important'); document.body.style.setProperty('background','#000','important');
+    }, {game,jp,sequence:size});
+    await page.waitForFunction(text => window.__megulitChinese.current === text && document.querySelector('.megulit-hook-reader .char-token'), jp);
+    const box = await page.evaluate(async () => {
+      await document.fonts.ready;
+      for (let i=0;i<3;i++) await new Promise(requestAnimationFrame);
+      const cells = [...document.querySelectorAll('.megulit-hook-reader .char-token')].slice(0,15).map(c => c.getBoundingClientRect());
+      return {x:Math.floor(cells[0].left),y:Math.floor(cells[0].top)-4,width:Math.ceil(cells.at(-1).right-cells[0].left),height:Math.ceil(cells[0].height)+8,
+        size:parseFloat(getComputedStyle(document.querySelector('.megulit-hook-reader .sentence-text')).fontSize)};
+    });
+    assert.ok(Math.abs(box.size-size) < .1, 'the game\'s own size '+box.size);
+    const png = (await page.c.send('Page.captureScreenshot', {format:'png'})).data;
+    ink[size] = await page.evaluate(async ({png,box}) => {
+      const image = new Image(); image.src = 'data:image/png;base64,' + png; await image.decode();
+      const canvas = document.createElement('canvas'); canvas.width = box.width; canvas.height = box.height;
+      const g = canvas.getContext('2d'); g.drawImage(image,-box.x,-box.y);
+      const d = g.getImageData(0,0,box.width,box.height).data; let sum = 0; for (let i=0;i<d.length;i+=4) sum += d[i+1]; return sum/255;
+    }, {png,box}) / size / size;
+  }
+  t.diagnostic(JSON.stringify(ink));
+  assert.ok(ink[24] > .5, 'the line is on the picture '+ink[24]);
+  assert.ok(ink[22] > ink[24]*.85, 'one pixel wide: '+ink[22]+' against '+ink[24]);
+});
