@@ -18,6 +18,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const P = require('../core/profiles/index.cjs');
 const { HookNative } = require('../core/hook-native.cjs');
+const { seededFor } = require('./helpers/kirikiri-seeded.cjs');
 const { DOMAINS, okValue } = require('../core/profiles/domains.cjs');
 const bridgeProfile = profile => HookNative.prototype.bridgeProfile.call({ profile });
 const bridge = fs.readFileSync(path.join(__dirname, '..', 'native', 'HookBridge.cs'), 'utf8');
@@ -31,7 +32,7 @@ test('WHITE ALBUM2 tells the bridge its text never goes through Windows glyph ca
   const byTitle = P.profileFor({ engine: 'leaf', exe: 'D:/games/wa2/WA2.exe', title: 'WHITE ALBUM2' });
   assert.equal(byTitle.gameKey, 'white-album-2');
   assert.equal(bridgeProfile(byTitle).glyphTrial, false);
-  for (const profile of [P.profileFor({}), P.profileFor({ engine: 'kirikiri', exe: 'D:/x/other.exe', title: 'other' }), P.profileFor({ engine: 'bgi', exe: 'D:/x/BGI.exe', title: 'x' })]) {
+  for (const profile of [P.profileFor({}), P.profileFor({ engine: 'kirikiri', exe: 'D:/x/other.exe', title: 'other' }), seededFor('bgi', { exe: 'D:/x/BGI.exe', title: 'x' })]) {
     assert.equal(profile.hide.glyphTrial, null, 'the kernel decides');
     assert.equal('glyphTrial' in bridgeProfile(profile), false, 'nothing is sent: the bridge keeps its rule');
   }

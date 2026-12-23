@@ -40,7 +40,7 @@ MeguLit 不改游戏文件：`MeguLitRenpy32/64.dll`（`native/renpytext`）注�
 
 店主 2026-12-10：任何游戏都不让游戏自己画 MeguLit 的字。内嵌 = 对话框、名字、选项、回想里不出现游戏原文 + 阅读层在原位画。#2043 曾在 `Text.render` 前用 `set_text` 把 MeguLit 的注音和中文交给游戏排版，这条路已撤掉。
 
-开关：`draw.embedAll`（`core/profiles/defaults.cjs`，默认关；不再需要 `draw.embed`）。引擎层（`core/profiles/engines/renpy.cjs`）没有打开，实机通过后再开。控制文件头带 `embedAll=1`。只有 MeguLit 正在隐藏原文（HookBridge 置 `Local\MeguLitRenpyHide-<pid>`，管道连着）时生效；Alt+H 或 MeguLit 退出，所有 Text 立刻照常画。
+开关：`draw.embedAll`（`core/profiles/defaults.cjs`，默认关；不再需要 `draw.embed`）。有种子的游戏仍默认关；没有种子的游戏用下面「没有种子的游戏」一节的分项开关，不用这个总开关。控制文件头带 `embedAll=1`。只有 MeguLit 正在隐藏原文（HookBridge 置 `Local\MeguLitRenpyHide-<pid>`，管道连着）时生效；Alt+H 或 MeguLit 退出，所有 Text 立刻照常画。
 
 名字、选项、回想也可分别用 `draw.renpyNameHide`、`draw.renpyChoiceHide`、`draw.renpyBacklog` 开启，均默认关闭。名字另受全局名字牌开关控制。旧配置首次拆开 `draw.embedAll` 时保留其他角色的值
 
@@ -64,6 +64,23 @@ MeguLit 不改游戏文件：`MeguLitRenpy32/64.dll`（`native/renpytext`）注�
 | 回想 | 回想屏幕（`get_screen('history')`）在时：`ToMe_ENGINE_LOG engine=renpy ev=open`，可见的每一行一条 `role=system id=H:<n> hidden=1`（同一快照，最多 64 行；滚出视口裁剪区的行不报）；关掉时 `ev=close` 和空快照 `H:` | 当前句让开（`core/engine-log.cjs`），回想行原位画 |
 
 隐藏开关切换时：名字、选项、回想先发空快照，再按当前状态重报（关掉隐藏后，开着 `draw.roles` 的名字和选项按游戏自己画的 `hidden=0` 报）。
+
+## 没有种子的游戏（2026-12-23，`renpy.cjs` 的 `uncalibrated`）
+
+没有种子、没有官方差分的 Ren'Py 游戏由引擎自己给出一切，不用逐个校准。有种子的游戏一项都不变（`validation/profile-snapshot.test.cjs`、`uncalibrated-gates.test.cjs`）。
+
+| 键 | 作用 |
+|---|---|
+| `source.engineLines` | 脚本报出的句子（文字、逐字框）就是台词，每句只交一次。报过一句以后，这个进程里 LunaHook 的 `PyUnicode_Format` 文本流不再当台词，存档名、变量拼接、界面文字不会混进来 |
+| `hide.engineOnly` | 桥从不往文本流写回空白。`PyUnicode_Format` 的返回值就是剧本字符串，写成空白会把 `what` 弄坏（见下面 7.3.5 第一轮） |
+| `hide.preflight:false`、`drawsHidden`、`glyphTrial:false`、`engineAlone`、`awayWithoutLine`、`engineResync` | 直接用脚本的隐藏，不等试隐藏，也不挂字形钩子 |
+| `page.reportClear` | 控制文件多一行 `#clearline`，脚本改为每帧跟踪（下一段） |
+| `page.engineRows`、`engineRowsFit`、`pageVerdict` | NVL 整页按脚本给的行画 |
+| `draw.renpyNameHide`、`renpyChoiceHide`、`renpyBacklog`、`placedRubyFit` | 名字（仍受名字牌开关控制）、选项、回想在原位画，注音按行距缩 |
+
+`#clearline` 的跟踪（`Core.follow`）：每帧走一遍渲染树，把页面上的句子和屏幕上的 Text 对上，位置、版面、隐藏状态变了就重报（同一句 50 ms 内最多一次）；句子离开画面就发一条空记录，再把还在的句子重报。这样打开菜单、存读档界面、隐藏对话框、`{w}` 分段、NVL 滚动时，阅读层跟着走，不留残影。画成不可见的 Text 如果还在画面上却没有对应的句子（剧本从别处改了文字），马上恢复游戏自己的显示。任何异常都会恢复全部 Text、发空记录、停止跟踪，游戏照常显示；一次查找超过 2 ms 就按比例放慢。
+
+回放：`validation/renpy-uncalibrated.test.cjs`（`native/renpytext/selftest/host.py --sink-follow`）。
 
 ## 实机记录
 

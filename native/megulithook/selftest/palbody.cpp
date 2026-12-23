@@ -10,6 +10,7 @@ static std::vector<std::string> Logs;
 static bool host_connected = true;
 namespace Msg { void Log(const char *f, ...) { char b[700]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); Logs.push_back(b); } }
 #include "../PalBody.h"
+#include "../EngineBodyThread.h"
 static int Failures = 0, Checks = 0;
 static void Check(bool ok, const char *why) { Checks++; if (!ok) { Failures++; printf("FAIL %s\n", why); for (auto &l : Logs) printf("  %s\n", l.c_str()); } }
 static bool Said(const char *line) { for (auto &l : Logs) if (l == line) return true; return false; }
@@ -72,7 +73,7 @@ int main() {
     host_connected = true; EngineBody::Ready("softpal", false); Check(Logs.empty(), "a build whose layout was not found is never ready");
     EngineBody::Ready("softpal", true); EngineBody::Ready("softpal", true); Check(Logs.size() == 1 && Logs[0] == "ToMe_DRAWRUN engine=softpal ready", "ready is said once a connection");
     EngineBody::Renew(); EngineBody::Ready("softpal", true); Check(Logs.size() == 2, "and again to the next MeguLit in the same game"); }
-  { DWORD id = 0; HANDLE t = CreateThread(nullptr, 0, Pump, nullptr, 0, &id); Sleep(100); Check(EngineBody::OnThread(id, Work) && Ran == 1 && RanOn == id, "what the game has to draw again is drawn on its own thread, once"); PostThreadMessageW(id, WM_QUIT, 0, 0); WaitForSingleObject(t, 2000); }
+  { DWORD id = 0; HANDLE t = CreateThread(nullptr, 0, Pump, nullptr, 0, &id); Sleep(100); Check(EngineBody::OnGameThread(id, Work) && Ran == 1 && RanOn == id, "what the game has to draw again is drawn on its own thread, once"); PostThreadMessageW(id, WM_QUIT, 0, 0); WaitForSingleObject(t, 2000); }
   printf("softpal body: %d checks, %d failure(s)\n", Checks, Failures);
   return Failures;
 }

@@ -34,7 +34,7 @@ function profile(p,on){
  const draw=plain(p.draw)?p.draw:null;
  // The uGUI dialogue switch used to include its companion plate. Keep that
  // behavior for users who asked for it, with the native name bit explicit.
- if(on)return {...p,draw:{...draw,namePlates:true,...(draw?.unityUiHide===true&&{unityNameHide:true})}};
+ if(on)return {...p,draw:{...draw,namePlates:true,...((draw?.unityUiHide===true||draw?.unityLines===true)&&{unityNameHide:true})}};
  if(!draw)return p;
  let next=null;
  for(const [key,rule] of Object.entries(RULES)){if(!Object.hasOwn(draw,key))continue;const v=rule(draw[key]);if(v===undefined)continue;(next??={...draw})[key]=v;}

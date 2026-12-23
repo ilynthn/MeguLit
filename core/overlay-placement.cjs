@@ -138,7 +138,9 @@ class OverlayPlacement {
       const blankStream = this.profile.placement?.drawWhileBlanking === true;
       const readerDraw = m.engine === 'krkr' && blankStream;
       const style = { ...(readerDraw && text ? { sourceToken: require('./island-source.js').token(text) } : {}),
-        ...(m.color ? { color: m.color } : {}), ...(typeof m.read === 'boolean' ? { read: m.read } : {}), ...(require('./text-paths.cjs').emBox(m) ? { emBox: require('./text-paths.cjs').emBox(m) } : {}) };
+        ...(m.color ? { color: m.color } : {}), ...(typeof m.read === 'boolean' ? { read: m.read } : {}), ...(require('./text-paths.cjs').emBox(m) ? { emBox: require('./text-paths.cjs').emBox(m) } : {}),
+        /* the line stands in columns (ToMe_CHARS dir=v): the reader sets it top to bottom on the same boxes */
+        ...(m.vertical === true ? { vertical: true } : {}) };
       /* 2026-11-21 (ファタモルガーナの館, owner's recording 02:57Z: the line just read came back in white for 0.7 s after each click): an
          engine that reports its cleared line (KiriKiri MessageLayer.clear, page.reportClear in the game's diff) sends it once more,
          empty and not hidden. The game's page is gone: the reader never draws it again from its boxes. The line stays the placement's
@@ -220,11 +222,14 @@ class OverlayPlacement {
       if (m.hidden !== true) { this.why('shown:' + id, 'not placed: line ' + (Number(m.line) || 0) + ' is drawn by the game itself (hidden=0)'); if (this.current?.id === id) this.clear(); const vis = flat.join(''), vkey = vis + (m.emb ? '|emb' + m.emb : ''); if (vis && vkey !== this.visibleKey) { this.visibleKey = vkey; this.send({ type: 'textPlace', visible: true, text: vis, ...(this.hiding === true ? { hiding: true } : {}), ...(m.emb === 1 || m.emb === 2 ? { embedded: m.emb } : {}) }); } return; }
       if (m.engine === 'gpu') this.gpuHiding = Date.now();
       else if (m.engine !== 'layout') this.engineHidden = true;
+      /* 2026-12-23 source.engineLines: the engine follows its sentences on screen, so one it reports hidden again after it was gone is back
+         (the player closed the game menu) and is placed anew, also on exactly the same boxes */
+      if (id === this.goneId && this.profile?.source?.engineLines === true) { this.goneId = ''; this.lastKey = ''; }
       this.visibleKey = ''; this.why('placed:' + id + ':' + rects.length, 'placed: line ' + (Number(m.line) || 0) + ', ' + rects.length + ' characters, first box ' + (rects[0] ? [].concat(rects[0]).map(v => Math.round(Number(v) || 0)).join(',') : '-') + ' in client ' + this.client.join('x'));
       this.emitLine({ id, engine: m.engine, text, rects, client: this.client.slice(), ...(m.currentOnly === true && { currentOnly: true }), ...style });
       if (m.nameRow && Array.isArray(m.nameRow.rects))
         this.rows({ id: id + '.name', text: m.nameRow.text, rects: rectsToClient({ ...m, rects: m.nameRow.rects }, this.client[0], this.client[1]) });
-      if (m.engine !== 'gpu') this.rows({ id, text, rects: this.current && !this.current.fallback && this.current.id === id ? this.current.rects : null, canvas: m.reproject && m });
+      if (m.engine !== 'gpu') this.rows({ id, text, rects: this.current && !this.current.fallback && this.current.id === id ? this.current.rects : null, /* N2System reports a paragraph once, however long it stays: its page follows the window to full screen */canvas: (m.reproject || m.engine === 'n2system') && m, vertical: m.vertical === true });
     }
   }
   /* 2026-11-21 (owner, ファタモルガーナの館 two-row page: the line above went undrawn once the reader moved on, the new one sat on the first
@@ -238,17 +243,22 @@ class OverlayPlacement {
     const top = Math.min(...rs.map(r => r[1])), P = this.rowPage || (this.rowPage = []);
     const bitmap = retainedBitmap && Number.isSafeInteger(l.bitmapPage);
     if (bitmap && this.bitmapPage !== l.bitmapPage) { P.length = 0; this.bitmapPage = l.bitmapPage; }
-    const entry = { id: l.id, text: l.text, rects: l.rects, ...(l.nativeCells ? { nativeCells: l.nativeCells } : {}), ...(l.canvas && { canvas: l.canvas }) };
+    const entry = { id: l.id, text: l.text, rects: l.rects, ...(l.nativeCells ? { nativeCells: l.nativeCells } : {}), ...(l.canvas && { canvas: l.canvas }), ...(l.vertical === true && { vertical: true }) };
     const at = P.findIndex(x => x.id === l.id);
     if (at >= 0) P[at] = entry;
     else { const bottom = P.length ? Math.max(...P.flatMap(x => x.rects.filter(ok).map(r => r[1] + r[3]))) : -Infinity;
       /* page.rowContinues: a click wait inside a row (KAG [l]) ends one line and the next one goes on in the same row, right of it: its
          first character sits on the page's last row past that row's end, and nothing of it is above that row. */
       const last = P[P.length - 1]?.rects.filter(ok).at(-1), first = rs[0];
-      const follows = !!last && require('./profiles/index.cjs').get(this.profile, 'page.rowContinues', false) === true && Math.abs(first[1] - last[1]) <= last[3] / 4 && first[0] >= last[0] + last[2] / 2 && top >= last[1] - last[3] / 4;
-      if (P.length && (bitmap || follows || top >= bottom - 2)) this.why('rows:' + l.id, 'page: ' + l.id + ' goes on the page under ' + P[P.length - 1].id + ' (no clear since, ' + (follows ? 'goes on in its last row)' : 'starts below its rows)'));
-      else { if (P.length) this.why('rows:' + l.id, 'page: ' + l.id + ' starts a new page (' + (top < bottom - 2 ? 'not below the page' : 'cleared') + ')'); P.length = 0; }
-      P.push(entry); if (P.length > 12) P.shift(); }
+      const goesOn = require('./profiles/index.cjs').get(this.profile, 'page.rowContinues', false) === true, follows = !!last && goesOn && Math.abs(first[1] - last[1]) <= last[3] / 4 && first[0] >= last[0] + last[2] / 2 && top >= last[1] - last[3] / 4;
+      /* a glyph's box can be higher than the page's row step (an outline, a shadow: 素晴らしき日々 51 px on rows 45 px apart) */
+      const below = top >= bottom - 2 || !!last && goesOn && top >= last[1] + last[3] / 2;
+      /* a page of columns (vertical lines) grows to the left: the next line starts left of every column already on it */
+      const columns = l.vertical === true && P.length > 0 && P.every(x => x.vertical === true);
+      const leftOf = columns && Math.max(...rs.map(r => r[0] + r[2])) <= Math.min(...P.flatMap(x => x.rects.filter(ok).map(r => r[0]))) + 2;
+      if (P.length && (bitmap || (columns ? leftOf : follows || below))) this.why('rows:' + l.id, 'page: ' + l.id + ' goes on the page under ' + P[P.length - 1].id + ' (no clear since, ' + (columns ? 'starts left of its columns)' : follows ? 'goes on in its last row)' : 'starts below its rows)'));
+      else { if (P.length) this.why('rows:' + l.id, 'page: ' + l.id + ' starts a new page (' + (columns ? 'not left of the page' : below ? 'cleared' : 'not below the page') + ')'); P.length = 0; }
+      P.push(entry); if (P.length > (goesOn ? 48 : 12)) P.shift(); }
     if (mode === true || P.length >= 2) {
       this.rowsPaged = true;
       const armed = !retainedBitmap || P.some(row => !row.nativeCells || row.nativeCells.some(cell => !cell));
@@ -595,12 +605,12 @@ class OverlayPlacement {
     if (m.type === 'hookGpuPage' && !m.awake && this.engineSeen && this.engineAlone()) return;
     const [cw, ch] = this.client, kx = m.sw > 0 && cw ? cw / m.sw : 1, ky = m.sh > 0 && ch ? ch / m.sh : kx;
     const elsewhere = !m.armed && !!m.awake && o.replaced === true;
-    const lines = m.awake && (m.armed || o.retainedBitmap) ? m.lines.map(l => ({ id: l.id, text: l.text, rects: l.rects.slice(0, [...l.text].length).map(r => r ? [Math.round(r[0] * kx), Math.round(r[1] * ky), Math.round(r[2] * kx), Math.round(r[3] * ky)] : null), ...(l.nativeCells ? { nativeCells: l.nativeCells } : {}) })) : [];
+    const lines = m.awake && (m.armed || o.retainedBitmap) ? m.lines.map(l => ({ id: l.id, text: l.text, rects: l.rects.slice(0, [...l.text].length).map(r => r ? [Math.round(r[0] * kx), Math.round(r[1] * ky), Math.round(r[2] * kx), Math.round(r[3] * ky)] : null), ...(l.nativeCells ? { nativeCells: l.nativeCells } : {}), ...(l.vertical === true ? { vertical: true } : {}) })) : [];
     const out = elsewhere ? { type: 'textPlacePage', awake: true, armed: false, elsewhere: true, lines: [], client: this.client.slice() }
       : { type: 'textPlacePage', awake: m.awake, armed: m.armed, ...(o.engineRows ? { engineRows: true } : {}), ...(o.retainedBitmap ? { retainedBitmap: true } : {}), own: m.own, ownRects: m.ownRects, lines, client: this.client.slice() };
     const key = JSON.stringify(out);
     if (key === this.pageKey) return; this.pageKey = key; this.paged = true;
-    for (const l of lines) this.learn(l.rects);
+    for (const l of lines) if (!l.vertical) this.learn(l.rects);
     this.send(out);
   }
   emitLine(line) {
@@ -615,7 +625,7 @@ class OverlayPlacement {
         const { id, engine, text, client, sourceToken, color, read } = line;
         line = { id, engine, text, client, fallback: true, ...(sourceToken != null ? { sourceToken } : {}), ...(color ? { color } : {}), ...(typeof read === 'boolean' ? { read } : {}) };
       }
-      if (rects && !line.approx) this.learn(rects);
+      if (rects && !line.approx && !line.vertical) this.learn(rects); /* the learned dialogue area is one of rows */
     }
     const key = JSON.stringify(line);
     if (this.current && key === this.lastKey) return; this.lastKey = key; this.current = line; this.visibleKey = '';

@@ -112,6 +112,16 @@ test('TpWord102 keeps a variable reference within a single displayed message and
  assert.equal(scriptFields(hit).refs[0].value,'小春');
 });
 
+test('TpWord105 reads a variable and a picture inside a sentence and still delivers the text around them',t=>{
+ const variable=cat(b(7),u32(-1),u32(-1),u32(50),u32(-1),string('hero'));
+ const picture=cat(b(9),u32(-1),u32(-1),u32(50),string('icon.gal'),b(4),string(''),Buffer.alloc(20));
+ const body=[glyph('あ'),variable,glyph('い'),picture,glyph('う'),br(1)];
+ const {rows,before}=setup(t,script(cat(Buffer.from('TpWord105'),u32(0),u32(0),u32(0),u32(body.length),...body)));
+ assert.deepEqual(before.lines,['あ','いう']);
+ assert.deepEqual(rows.map(r=>r.text),['あいう']);
+ assert.deepEqual(rows[0].refs,[{start:1,end:1,ref:'hero'}]);
+});
+
 test('TextIns keeps leading instructions separate and never turns an overwritten local into a window',t=>{
  const sheet=cat(Buffer.from('TpWord105'),u32(0),u32(0),u32(0),u32(4),br(3),br(2),glyph('春'),br(1));
  const box=expr(param('____0',4,'old'),param('____0',0,'runtime'),param('____arg',0,'____0'));

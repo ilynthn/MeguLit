@@ -108,6 +108,7 @@
   '原文检查超过 2 秒，已恢复隐藏':['The original-text check took over 2 seconds; hiding is back on','原文の確認が 2 秒を超えたため、非表示に戻しました'],
   '还没有台词，请在游戏里推进一句':['No dialogue yet. Advance one line in the game','まだ台詞がありません。ゲームを一文進めてください'],
   '这个游戏会记住画过的字，这一次原文不隐藏；重新启动游戏后从第一句开始隐藏':['This game keeps the characters it has drawn, so its text stays visible this time. Restart the game and it is hidden from the first line','このゲームは一度描いた文字を使い回すため、今回は原文を隠しません。ゲームを再起動すると最初の一文から隠します'],
+  '这部游戏的原文藏不住，照常显示；可以在设置里改用悬浮框':['This game\'s own text cannot be hidden, so it stays visible. You can switch to the floating box in settings','このゲームの原文は隠せないため、そのまま表示されます。設定でフローティング枠に切り替えられます'],
   '这部游戏认不出文字位置，原文照常显示；可以在设置里改用悬浮框':['MeguLit cannot find where this game draws its text, so the original stays visible. You can switch to the floating box in settings','このゲームでは文字の位置を特定できないため、原文はそのまま表示されます。設定でフローティング枠に切り替えられます'],
   '台词捕捉成功，由 MeguLit 原位绘制':['Dialogue captured; MeguLit draws it in place','台詞を取得しました。MeguLit が元の位置に描画します'],
   '台词捕捉成功，由 MeguLit 接管绘制':['Dialogue captured; MeguLit takes over the drawing','台詞を取得しました。MeguLit が描画を引き受けます'],

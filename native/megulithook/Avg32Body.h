@@ -12,6 +12,7 @@
 #include "Avg32BodySig.h"
 #include "EngineBodyRows.h"
 #include "EngineBodyControl.h"
+#include "EngineBodyThread.h"
 #ifndef AVG32_BODY_NO_HOOK
 #include "MinHook.h"
 #endif
@@ -169,7 +170,7 @@ static DWORD WINAPI Watch(void *) {
     if (mask && !installed) { if (!Install()) { Msg::Log("ToMe_DRAWRUN engine=reallive avg32 body off: no hook"); return 0; } installed = true; }
     if (!installed) continue;
     EngineBody::KeepText = mask ? "avg321" : nullptr; if (Tick(mask)) owed = true; if (mask) owed = false;
-    if (owed && EngineBody::OnThread(Thread, Owed)) owed = false;
+    if (owed && EngineBody::OnGameThread(Thread, Owed)) owed = false;
   }
 }
 // engine detection runs again when the next MeguLit comes to the same game: the hooks and the watcher are still there, only it has to be told

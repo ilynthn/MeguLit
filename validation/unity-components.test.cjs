@@ -13,7 +13,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const ED=require('../core/engine-draw.cjs'),Profiles=require('../core/profiles/index.cjs'),D=require('../core/profiles/domains.cjs');
 const {UnityTextPath}=require('../core/text-paths-unity.cjs');
 const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
-const unity=settings=>Profiles.apply(Profiles.profileFor({engine:'unity',exe:'Neutral.exe'}),settings,'test');
+const unity=settings=>Profiles.apply(require('./helpers/kirikiri-seeded.cjs').seededFor('unity',{exe:'Neutral.exe'}),settings,'test');
 const drawLine=cfg=>{const sent=[],u=new UnityTextPath();u.sock={write:s=>sent.push(s)};u.drawConfig(cfg);return sent.find(s=>s.startsWith('DRAW '))||'';};
 
 test('an adapted Unity game without the key keeps its plugin and control-file switches',()=>{

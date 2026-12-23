@@ -88,7 +88,13 @@ bool safeattach(ENGINE *m, const char *enginename)
 #endif
 #include "FvpDraw.h" /* pinned raw append input, diagnostics only */
 #include "NScripterText.h" /* NScripter text routine: the dialogue stream and its source no-draw, opt-in (draw.nscripterText) */
+#include "RgssLines.h" /* RPG Maker XP / VX / VX Ace: the message window followed by a script in the game's own Ruby, opt-in (draw.rgssLines) */
+#include "WolfBody.h" /* draw.engineBody: the message window of a Wolf RPG Editor game nobody calibrated */
+#include "DxLibBody.h" /* draw.engineBody: the typed text of a game on DxLib alone nobody calibrated */
+#include "LiveMakerBody.h" /* draw.engineBody: the message box of a LiveMaker game nobody calibrated */
 #include "NitroDraw.h" /* Nitroplus system.dll glyph routine: run records and the dialogue left undrawn, opt-in (draw.roles / draw.sourceHide) */
+#include "N2Text.h" /* Nitroplus N2System text blocks: paragraph records and the block left out of the frame, opt-in (draw.n2systemText) */
+#include "AliceDraw.h" /* AliceSoft System4 library calls: the message window's characters placed and kept unseen, opt-in (draw.aliceText) */
 bool checkengine()
 {
     DrawSites::Arm();
@@ -102,6 +108,11 @@ bool checkengine()
     MinoriInput::Arm();
     NScripterText::Arm();
     NitroDraw::Arm();
+    RgssLines::Arm();
+    N2Text::Arm();
+    AliceDraw::Arm();
+    WolfBody::Arm();
+    LiveMakerBody::Arm();
 
     auto engines = check_engines();
     std::vector<const char *> infomations = {
@@ -128,6 +139,8 @@ bool checkengine()
                 CmvsLog64::Arm();
 #endif
             Msg::EngineType(enginename.c_str());
+            if (enginename == "DxLib")
+                DxLibBody::Arm();
             jittypedefault = m->jittype;
             if (jittypedefault != JITTYPE::PC)
             {
@@ -150,6 +163,8 @@ bool checkengine()
             return true;
         }
     }
+    /* DxLib alone: an engine that only opens its window with the library (MED) writes its dialogue some other way and stays that engine */
+    DxLibBody::Arm();
 
     return false;
 }

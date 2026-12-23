@@ -389,9 +389,12 @@ test('client placement across pinned, GPU, page and individual glyph paths', {sk
       assert.ok(rows >= 1 && Math.abs(under.height - rows * under.pitch - under.padding) < .5, JSON.stringify(under));
       assert.equal(under.overflow, 'auto');
       await scrollBothWays(page, row, under);
+      /* at the foot of the game: with its line, under it or right of it, never above (2026-12-23) */
       const above = await place(664);
       t.diagnostic(JSON.stringify({kind, above}));
-      assert.ok(above.top >= layout.clientY && above.bottom <= layout.clientY + 664 && above.height >= above.pitch, JSON.stringify(above));
+      const pinned = kind === 'anchor' || kind === 'gpu', jpRight = layout.clientX + 160 + 32 * [...jp].length;
+      assert.ok(above.top >= (pinned ? above.jpBottom : layout.clientY + 664) - 8 && above.bottom <= layout.clientY + layout.clientHeight + .1 && above.height >= above.pitch - .1, JSON.stringify(above));
+      assert.ok(pinned || above.left >= jpRight, JSON.stringify(above));
       assert.equal(above.size, 24);
       assert.ok(above.max > 0 && Math.abs((above.height - above.padding) / above.pitch - Math.round((above.height - above.padding) / above.pitch)) < .02, JSON.stringify(above));
       hint(above, true);

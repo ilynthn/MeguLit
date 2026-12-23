@@ -19,6 +19,7 @@ const ALIASES={'bgi':'bgi','ethornell':'bgi','bgi/ethornell':'bgi','yuris':'yuri
 /* 2026-12-10 seed engine folders the adapter names apart from the library's engine names (tools/megulit-adapter/engines.cjs ALIAS):
    The Seed/nitropak/ is the library's "Nitroplus (NPA)" */
 ALIASES.nitropak='nitroplus';
+Object.assign(ALIASES,{wolf:'wolf',wolfrpg:'wolf',wolfrpgeditor:'wolf',dxlib:'dxlib'});/* the library's names (services/original-engines/registry.cjs) */
 Object.assign(ALIASES,{rgss:'rgss',rgss1:'rgss',rgss2:'rgss',rgss3:'rgss',rgss13:'rgss',rpgmakerxp:'rgss',rpgmakervx:'rgss',rpgmakervxace:'rgss',rpgmakervxxp:'rgss'});
 /* program names many unrelated games share: they count as a weak sign only */
 const GENERIC_EXE=new Set(['game.exe','bgi.exe','siglusengine.exe','advhd.exe','malie.exe','cs2.exe','start.exe','launcher.exe','system.exe','reallive.exe','krkr.exe','krkrz.exe','tvpwin32.exe','nscripter.exe','nscr.exe','gamepro.exe','main.exe','play.exe','run.exe','setup.exe','config.exe','avg32.exe','avg3216d.exe','avg3217d.exe','sys4.exe','system4.exe','livemaker.exe','windows.exe','nw.exe','ruby.exe','soft.exe','pal.exe','renpy.exe','python.exe','cmvs32.exe','cmvs64.exe','cmvs.exe','siglusengine_steam.exe']);
@@ -43,6 +44,8 @@ function readDir(dir){try{return fs.readdirSync(dir).filter(f=>f.endsWith('.cjs'
 function loadEngine(id){if(!id)return null;const component=require('../../services/adapt-components.cjs').engineProfile(id);if(component!==undefined)return component;if(cache.engines.has(id))return cache.engines.get(id);let e=null;const file=path.join(ENGINE_DIR,id+'.cjs');if(fs.existsSync(file))e=require(file);cache.engines.set(id,e);return e;}
 // The scenario framework of a Unity program, from each framework's own matches(exe). load: the engine module loader of the caller.
 function unityFramework(exe,load=loadEngine){return ['utage','higurashi','naninovel'].find(id=>load(id).matches(exe))||'';}
+// A Unity program's own text component that no scenario framework covers (KEMCO's message glyphs): advice for an uncalibrated game only.
+function unityComponent(exe,load=loadEngine){return ['kemco'].find(id=>load(id).matches(exe))||'';}
 // The registry reports e.g. Unity (Utage). A matched Seed also names the framework
 // when only the parent engine or the executable is known at startup.
 function frameworkFor(label,parent,seedFramework){
@@ -192,7 +195,7 @@ function messageWindow(engine,folder){
 const OUTSIDE=[['sharedGame','shared-game'],['shared','shared'],['auto','auto'],['officialGame','official-game'],['official','official'],['verifiedLocal','verified-local'],['user','user'],['stepDown','stepdown']];
 function profileFor(input={}){input=input||{};const hit=findGame(input);const game=hit?.game||null;const {clean}=require('./domains.cjs');
  const engine=engineId(input.engine)||engineId(game?.engine)||(input.folder?lunaEngine(input.folder):'');const eng=loadEngine(engine);
-  let s=clone(DEFAULTS);const layers=['core'],rejected=[];if(eng){s=merge(s,clone(eng.settings||{}));layers.push('engine');}
+  let s=clone(DEFAULTS);const layers=['core'],rejected=[];if(eng?.settings){s=merge(s,clone(eng.settings));layers.push('engine');}
  /* built-in seeds (The Seed/) stand where the downloaded official diff of their layer stands; a downloaded one with a higher rev
     replaces them (input.officialGameRev / input.officialRev from services/self-check-live.cjs inputOf) */
  const seedVersion=/^[0-9a-f]{64}$/.test(String(input.exeSha256||''))?require('./seed.cjs').versionOf(input.exeSha256):null;
@@ -201,16 +204,21 @@ function profileFor(input={}){input=input||{};const hit=findGame(input);const ga
     seed version file names its exe, or a diff somebody made for it comes in from the relay (shared, official) or was verified on this
     PC. This PC's own first-play calibration (auto) and the player's switches (user) are made while the game runs with this layer and
     stay over it; so does a calibration verified here whose record says it was measured over it (input.verifiedLocalBase, from
-    core/auto-profile.cjs record base). One verified by a build before this layer has no such mark: as before, it ends the advice. */
+    core/auto-profile.cjs record base). One verified by a build before this layer has no such mark: as before, it ends the advice.
+    input.advice===false: this run showed that the game's build is not one the engine file's advice fits (core/hook-native.cjs runInput); what holds for
+    every engine stays. */
  const overAdvice=f=>f==='verifiedLocal'&&input.verifiedLocalBase==='engine-uncalibrated';
  const relayDiff=['sharedGame','shared','officialGame','official','verifiedLocal'].some(f=>plain(input[f])&&!clean(input[f]).rejected.length&&!overAdvice(f));
- /* 2026-12-23 the same layer carries what holds for every engine (./uncalibrated.cjs), under the engine file's own block: a game of an
+ /* an engine file whose advice holds for one family of its games only gives it as a function of the input (Nitroplus: the games
+    whose folder holds N2System's script archive) and returns nothing for the others.
+    2026-12-23 the same layer carries what holds for every engine (./uncalibrated.cjs), under the engine file's own block: a game of an
     engine with no block, and a running program whose engine nobody knows (input.exe), get that part alone. */
- const advice=!game&&!seedVersion&&!relayDiff&&(eng||input.exe)?[require('./uncalibrated.cjs'),eng?.uncalibrated].filter(part=>plain(part)&&Object.keys(part).length):[];
- if(advice.length){for(const part of advice)s=merge(s,clone(part));layers.push('engine-uncalibrated');
+ const uncalibrated=!game&&!seedVersion&&!relayDiff,advice=uncalibrated&&(eng||input.exe)?[require('./uncalibrated.cjs'),input.advice!==false&&(typeof eng?.uncalibrated==='function'?eng.uncalibrated(input):eng?.uncalibrated)].filter(part=>plain(part)&&Object.keys(part).length):[];
+ if(advice.length){for(const part of advice)s=merge(s,clone(part));layers.push('engine-uncalibrated');if(input.advice===false)layers.push('advice-off');}
   /* what holds only while the engine's own text layout hides the dialogue (hide.preflight, drawsHidden, glyphTrial): a build whose layout
-     was not found is measured and calibrated like any other game. input.layoutReady: the engine that said it found it (HookNative engineLayoutReady) */
-  if(eng?.uncalibratedReady&&input.layoutReady===engine){s=merge(s,clone(eng.uncalibratedReady));layers.push('engine-uncalibrated-ready');}}
+     was not found is measured and calibrated like any other game. input.layoutReady: the engine that said it found it (HookNative layoutFound) */
+  if(advice.length&&input.advice!==false&&eng?.uncalibratedReady&&input.layoutReady===engine){s=merge(merge(s,{placement:{calibrateThenHide:false}}),clone(eng.uncalibratedReady));layers.push('engine-uncalibrated-ready');}
+ if(uncalibrated&&input.advice!==false&&(!engine||engine==='unity')&&input.exe){const id=unityComponent(input.exe);if(id){s=merge(s,clone(loadEngine(id).uncalibrated));layers.push('engine-'+id+'-uncalibrated');}}
  const family=eng?.families?.find(f=>f.matches(game?.key,exeName(input.exe)));
  if(family){s=merge(s,clone(family.settings));layers.push('engine-'+family.id);}
  // A Unity library entry can have a more specific scenario engine.
@@ -276,4 +284,4 @@ function lunaEngine(dir){if(!dir)return '';const owners=[];for(const f of readDi
  for(const h of hits){const e=owners.find(o=>o.lunaHook.includes(h.cls));if(e)return e.engine;}return '';}
 /* the RegExps of choice.filters (bad sources are skipped) */
 function choiceFilters(p){const out=[];for(const src of get(p,'choice.filters',[]))try{out.push(new RegExp(String(src),'u'));}catch{}return out;}
-module.exports={messageWindow,DEFAULTS,OPEN,forLang,profileFor,unityFramework,merge,apply,known,engineId,sameEngine,lunaEngine,matchScore,findGame,games,loadEngine,unknownKeys,traceLine,get,choiceFilters,reload,GENERIC_EXE,ENGINE_DIR,GAME_DIR};
+module.exports={messageWindow,DEFAULTS,OPEN,forLang,profileFor,unityFramework,unityComponent,merge,apply,known,engineId,sameEngine,lunaEngine,matchScore,findGame,games,loadEngine,unknownKeys,traceLine,get,choiceFilters,reload,GENERIC_EXE,ENGINE_DIR,GAME_DIR};

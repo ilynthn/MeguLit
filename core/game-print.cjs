@@ -25,8 +25,11 @@ function peVersion(file){const fs=require('node:fs');let buf;try{const st=fs.sta
  if(buf.length<0x40||buf[0]!==0x4d||buf[1]!==0x5a)return '';const pe=buf.readUInt32LE(0x3c);if(pe+12>buf.length||buf.readUInt32LE(pe)!==0x4550)return '';const ts=buf.readUInt32LE(pe+8).toString(16).padStart(8,'0');
  const sig=buf.indexOf(Buffer.from([0xbd,0x04,0xef,0xfe]));const v=sig>=0&&sig+16<=buf.length?[buf.readUInt32LE(sig+8)>>>16,buf.readUInt32LE(sig+8)&0xffff,buf.readUInt32LE(sig+12)>>>16,buf.readUInt32LE(sig+12)&0xffff].join('.'):'0.0.0.0';return v+'@'+ts;}
 const ARCHIVE=/\.(xp3|arc|pak|pck|npa|ypf|dat|int|bin|cpk|pac|nsa|sar|bsa|mpk|afs|gxp|ain)$/i;
-/* the biggest archive next to the exe (one folder deep) */
-function mainPack(dir){const fs=require('node:fs'),path=require('node:path');let best=null;const look=(d,depth)=>{let list=[];try{list=fs.readdirSync(d,{withFileTypes:true});}catch{return;}
+/* the biggest archive next to the exe (one folder deep). 2026-12-23 an Electron / NW.js game's biggest "archive" was Chromium's own
+   icudtl.dat, the same file in every game built on that version: a TyranoScript game nobody calibrated took another game's seed and lost
+   its text in place. Beside icudtl.dat the runtime's .pak / .bin files and its locales folder name no game either. */
+const CHROMIUM=/^(icudtl\.dat|resources\.pak|(chrome|nw)_\d+_percent\.pak|(v8_context_snapshot|snapshot_blob|natives_blob).*\.bin)$/i;
+function mainPack(dir){const fs=require('node:fs'),path=require('node:path');let best=null;const look=(d,depth)=>{let list=[];try{list=fs.readdirSync(d,{withFileTypes:true});}catch{return;}if(list.some(e=>/^icudtl\.dat$/i.test(e.name)))list=list.filter(e=>!CHROMIUM.test(e.name)&&!(e.isDirectory()&&/^locales$/i.test(e.name)));
  for(const e of list){const p=path.join(d,e.name);if(e.isDirectory()){if(depth<1)look(p,depth+1);continue;}if(!ARCHIVE.test(e.name))continue;let st;try{st=fs.statSync(p);}catch{continue;}if(st.size>=1<<20&&(!best||st.size>best.size))best={file:p,size:st.size};}};look(dir,0);return best?.file||'';}
 function prints(executable,{title='',steamAppId='',vndb='',script='',engine='',exe=''}={}){const path=require('node:path'),fs=require('node:fs');const out={};
  try{out.exe=exe||exeHash(executable);}catch{}try{out.head=headTail(executable,64<<10);}catch{}const pv=peVersion(executable);if(pv)out.pe=pv;

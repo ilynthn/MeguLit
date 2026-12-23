@@ -52,20 +52,22 @@ test('游戏自己画的选项（没在隐藏）：一个都不画第二遍', as
  assert.deepEqual(drawn(),[]);assert.equal(sent.some(m=>m.type==='textPlaceExtra'&&m.items.length),false);
 });
 
-test('签名：两个构建的选项例程各找到一处，格子换算的全局量和夹具一致；JS 与原生同一套', ()=>{
+test('签名：每个构建的选项例程各找到一处，格子换算的全局量和夹具一致；JS 与原生同一套', ()=>{
  for(const f of fixture){const img=T.windowsImage(f.base,f.slots,f.windows),r=T.findChoice(img);
   assert.equal(r.ok,true,f.name+': '+r.reason);assert.deepEqual(T.rvaChoice(img,r),f.choice,f.name);
   assert.ok(r.calls>=3&&r.selectEnd>r.select);
   const cut=fn=>{const w=f.windows.map(x=>({va:x.va,hex:x.hex}));fn(w);return T.findChoice(T.windowsImage(f.base,f.slots,w));};
-  assert.match(cut(w=>{w.splice(2,1);}).reason,/no cell routine/);
-  assert.match(cut(w=>{w.splice(3,1);}).reason,/no select routine/);
-  assert.match(cut(w=>{const b=Buffer.from(w[3].hex,'hex'),at=r.selectEnd-3-w[3].va;assert.equal(b[at],0xc2);b[at+1]=0x08;w[3].hex=b.toString('hex');}).reason,/no select routine/,'a routine that returns with ret 8 is not select');
+  const at=kind=>f.windows.findIndex(w=>w.kind===kind);
+  assert.match(cut(w=>{w.splice(at('cell'),1);}).reason,/no cell routine/);
+  /* without select there is no routine left that calls cell often enough to look at */
+  assert.equal(cut(w=>{w.splice(at('select'),1);}).ok,false);
+  assert.match(cut(w=>{const s=w[at('select')],b=Buffer.from(s.hex,'hex'),end=r.selectEnd-3-s.va;assert.equal(b[end],0xc2);b[end+1]=0x08;s.hex=b.toString('hex');}).reason,/no select routine/,'a routine that returns with ret 8 is not select');
   /* the cell grid and the pen of the text routine are the same window grid */
   for(const k of ['pitchX','originX','pitchY','originY'])assert.equal(f.choice[k],f.expect.pen[k],f.name+' '+k);
  }
  assert.notDeepEqual(fixture[0].choice,fixture[1].choice);
  const h=read('native/megulithook/NScripterTextSig.h');
- assert.match(h,new RegExp('GridSize = '+T.GRID_SIZE+';'));assert.match(h,new RegExp('SelectTail = 0x'+T.SELECT_TAIL.toString(16)+','));
+ assert.match(h,new RegExp('CellSpan = 0x'+T.CELL_SPAN.toString(16)+','));
  const snippets=read('native/megulithook/selftest/nscriptertext-snippets.h');
  for(const f of fixture)assert.ok(snippets.includes('0x'+f.choice.cell.toString(16)+', 0x'+f.choice.select.toString(16)+', 0x'+f.choice.selectEnd.toString(16)),f.name);
 });
@@ -73,14 +75,14 @@ test('签名：两个构建的选项例程各找到一处，格子换算的全�
 test('原生：只在阅读层隐藏时留空，留空的是等长全角空白；行用不分引擎的 ToMe_ENGINE_TEXT', ()=>{
  const src=read('native/megulithook/NScripterText.h'),bridge=read('native/HookBridge.cs');
  assert.match(src,/const bool hide = InterlockedCompareExchange\(&ChoiceOn, 0, 0\) && InterlockedCompareExchange\(&SourceHide, 0, 0\);/);
- assert.match(src,/if \(!NScripterTextSig::WholeCells\(texts\[i\], len\)\) return;/);
+ assert.match(src,/if \(!NScripterTextSig::WholeCells\(text, len\)\) return;/);
  assert.match(src,/m\.blank\[i\]\[k\] = \(char\)0x81; m\.blank\[i\]\[k \+ 1\] = \(char\)0x40;/);
  assert.match(src,/if \(!len \|\| len > MaxOption \|\| \(len & 1\)\) return;/,'an option that is not two-byte characters is left to the game');
  assert.match(src,/if \(from < C\.select \|\| from >= C\.selectEnd\) return;/,'only the choice routine\'s own calls of cell');
- assert.match(src,/if \(hide\) s->stack\[1\] = \(uintptr_t\)M\.blank\[i\];/);
+ assert.match(src,/if \(hide\) \{ KeepOption\([^;]*; s->stack\[1\] = \(uintptr_t\)M\.blank\[i\]; \}/);
  assert.match(src,/"ToMe_ENGINE_TEXT engine=nscripter ev=text role=choice id=s%ld\.%d x=%d y=%d size=%d canvas=%dx%d hidden=%d text=%s"/);
  assert.match(src,/"ToMe_ENGINE_TEXT engine=nscripter ev=gone id=s%ld\.%d"/);
- assert.match(src,/HasChoice = NewHook\(cell, "NScripterCell"\) && NewHook\(select, "NScripterSelect"\);/);
+ assert.match(src,/HasChoice = one && NewHook\(select, "NScripterSelect"\);/);
  const install=src.slice(src.indexOf('inline bool Install()'),src.indexOf('inline DWORD WINAPI Watch'));
  assert.equal([...src.matchAll(/\bNewHook\s*\(/g)].length,[...install.matchAll(/\bNewHook\s*\(/g)].length,'NewHook only in Install()');
  assert.doesNotMatch(src+bridge,/ToMe_NSCRIPTER_SELECT/,'no engine-specific line of its own');

@@ -3,6 +3,7 @@
 #include "PalTextBounds.h"
 #include "PalMessage.h"
 #include "PalBody.h"
+#include "EngineBodyThread.h"
 // MeguLit (issues 120/121): where Pal draws its text, for MeguLit's position following (E422). Every Pal.dll export is
 // cdecl. The layout routine locks a text sprite (PalSpriteLock(sprite,&w,&h) returns its pixels), draws the text one
 // glyph per PalFontDrawText(buffer,glyph,x,y,w,h,...) call in sprite pixels, with the size from PalFontGetFontSize(),
@@ -228,7 +229,7 @@ namespace PalPos
       DWORD thread = Body.thread;
       ReleaseSRWLockExclusive(&Lock);
       if (owed)
-        EngineBody::OnThread(thread, Repaint);
+        EngineBody::OnGameThread(thread, Repaint);
     }
   }
   // the readings the line's own markup sets over it: <r reading>characters</r>

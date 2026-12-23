@@ -37,6 +37,7 @@
 #include "RealliveRows.h"
 #include "RealliveBody.h"
 #include "EngineBodyControl.h"
+#include "EngineBodyThread.h"
 namespace RealliveDraw {
 static void *OrigHook = nullptr;
 static RealliveDrawSig::Result Sig;
@@ -288,7 +289,7 @@ static void FlushIdle() {
 static DWORD WINAPI Watch(void *stop) {
   DWORD last = GetTickCount() - 2000;
   for (;;) {
-    DWORD now = GetTickCount(); if (now - last >= (DWORD)(Installed || Window.ok ? 250 : 2000)) { EngineBody::Ready("reallive", Window.ok); RefreshControl(); last = now; if (!Body.owed.empty() && !EngineBody::OnThread(BodyThread, DrawOwedSeh)) { EnterCriticalSection(&Lock); Body.owed.clear(); LeaveCriticalSection(&Lock); } }
+    DWORD now = GetTickCount(); if (now - last >= (DWORD)(Installed || Window.ok ? 250 : 2000)) { EngineBody::Ready("reallive", Window.ok); RefreshControl(); last = now; if (!Body.owed.empty() && !EngineBody::OnGameThread(BodyThread, DrawOwedSeh)) { EnterCriticalSection(&Lock); Body.owed.clear(); LeaveCriticalSection(&Lock); } }
     if (Observing || Placing || Bodying) FlushIdle();
     DWORD delay = Placing || Bodying ? 16 : Observing ? 50 : Installed || Window.ok ? 250 : 2000; if (stop) { if (WaitForSingleObject((HANDLE)stop, delay) == WAIT_OBJECT_0) return 0; } else Sleep(delay);
   }
