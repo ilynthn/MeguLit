@@ -89,6 +89,8 @@ test('a System4 game without a seed asks for the engine\'s reader; the control f
  /* the reader hides the game's text: the observer hears it through the same file */
  let written=null;
  const draw=new ED.EngineDraw({profile:{...p,aliceCalls:calls},transport:{write(c){written=ED.krkrControlText(c);},stop(){written='';}},hiding:true});
+ assert.match(written,/ aliceText=1\r\n/,'the reader has no line yet: the game keeps its text');
+ draw.setProfile({...p,aliceCalls:calls,aliceReady:true});
  assert.match(written,/ aliceText=1 aliceHide=1\r\n/);
  draw.setHiding(false);
  assert.match(written,/ aliceText=1\r\n/);
@@ -216,29 +218,62 @@ function hooked(t,engine,files,name){
  const settle=()=>new Promise(done=>setTimeout(done,60));
  return {h,events,send,settle,prefs,state,env:()=>env};
 }
-test('with the observer asked for, it alone gives the sentence: the bridge selects no stream and hiding follows the user\'s switch',async t=>{
- const {h,events,send,settle,prefs,state,env}=hooked(t,'system3',{'X3SA.ALD':''},'SYSTEM35.EXE');
+const ON='ToMe_DRAWRUN engine=alicesoft on: parts=PartsEngine@1 log=AnteaterADVEngine@2';
+const AIN=()=>packed(sections(6,[PARTS03,LOG]));
+const draw=(h,send,line)=>send({type:'hookEngineDraw',engine:'alicesoft',line});
+/* review of #2691: with no picture size in the ini (or no ini at all) the game's text was hidden and the reader got nothing */
+for(const [what,files] of [['an ini without the picture size',{'AliceStart.ini':'CodeName = "Game.ain"\r\n'}],['no ini at all',{}]])
+test('System4 with '+what+': the streams stay until the observer is at work, the window gives the size, hiding waits for the first line',async t=>{
+ const {h,events,send,settle,prefs,state,env}=hooked(t,'system4',{'Game.ain':AIN(),...files},'Game.exe');
  await settle();
- assert.equal(JSON.parse(env().MEGULIT_PROFILE).textTarget,'alicesoft','the bridge starts knowing it');
+ const hide=()=>h.engineDraw?.cfg.aliceHide===true;
+ assert.equal(JSON.parse(env().MEGULIT_PROFILE).textTarget,undefined,'nothing is taken from the streams before the observer reports');
+ assert.equal(h.engineDraw?.cfg.aliceText,true);
+ draw(h,send,ON);await settle();
+ assert.equal(h.bridgeProfile().textTarget,'alicesoft');
  assert.equal(h.hidingWanted,true,'no stream is needed for 隐藏游戏原文 to reach the observer');
+ assert.equal(hide(),false,'the reader has no line yet: the game keeps its text');
  send({type:'hookSource',hookSource:'Ｅ＿システム効果音設定',sourceName:'System43',sourceCode:'EDNHSN4'});
- send({type:'hookEngineDraw',engine:'alicesoft',line:R+'c hid=1 sw=640 sh=480 g=1:16:400:16:16,2:32:400:16:16 text=あい'});
- await new Promise(done=>setTimeout(done,300));
- assert.deepEqual(events.filter(m=>m.hookSource).map(m=>m.hookSource),['あい']);
- assert.deepEqual(events.filter(m=>m.type==='hookCharRects').map(m=>[m.engine,m.text,m.hidden]),[['alicesoft','あい',true]]);
+ draw(h,send,R+'msg m=1 win=1 text=「あ」');draw(h,send,R+'g m=1 hid=0 g=1:0:1:16:400:16:16,2:1:1:32:400:16:16,3:2:1:48:400:16:16 text=「あ」');
+ await settle();
+ assert.deepEqual(events.filter(m=>m.hookSource).map(m=>m.hookSource),['「あ」']);
+ const rec=events.find(m=>m.type==='hookCharRects');assert.deepEqual([rec.text,rec.sw,rec.sh],['「あ」',640,480]);
+ assert.equal(hide(),true);
  /* the user shows the game's text again */
  h.configure({...prefs,hookHide:false},state);
- assert.equal(h.hidingWanted,false);
+ assert.equal(h.hidingWanted,false);assert.equal(hide(),false);
  /* the observer could not be installed in this process: the text streams are the source again, as before */
  send({type:'hookEngineDraw',engine:'alicesoft',line:'ToMe_DRAWRUN engine=alicesoft off: no text call found'});
  await settle();
  assert.equal(h.bridgeProfile().textTarget,undefined);
 });
+/* a game this machine calibrated before the update (auto): the reader changes to the observer without a hidden line nobody draws */
+test('an auto-calibrated game after the update: no blank page on the way, and the line is hidden once, with its replacement',async t=>{
+ const {h,events,send,settle}=hooked(t,'system4',{'Game.ain':AIN(),'AliceStart.ini':'ViewWidth = 1024\r\nViewHeight = 768\r\nCodeName = "Game.ain"\r\n'},'Game.exe');
+ h.setProfile(Profiles.profileFor({engine:'system4',exe:h.profileInput.exe,auto:{calibrate:{hideMethod:'glyph'}}}));
+ assert.match(h.profile.layers,/engine-uncalibrated\+auto/);assert.equal(h.profile.calibrate.hideMethod,'glyph','what was measured stays');
+ await settle();
+ const seen=[];const write=h.engineDraw.transport.write.bind(h.engineDraw.transport);h.engineDraw.transport.write=c=>{seen.push([c.aliceHide===true,events.some(m=>m.type==='hookCharRects'||m.hookSource)]);write(c);};
+ draw(h,send,ON);draw(h,send,R+'msg m=1 win=1 text=「あ」');draw(h,send,R+'g m=1 hid=0 g=1:0:1:16:400:16:16,2:1:1:32:400:16:16,3:2:1:48:400:16:16 text=「あ」');
+ await settle();
+ draw(h,send,R+'hid v=1');await settle();
+ assert.equal(seen.filter(([hide])=>hide).length,1,'one hide, once the line is there');
+ const recs=events.filter(m=>m.type==='hookCharRects');
+ assert.deepEqual(recs.map(m=>[m.text,m.hidden]),[['「あ」',false],['「あ」',true]]);
+ assert.equal(events.filter(m=>m.hookSource).length,1,'the sentence is told once');
+});
+test('Rance VI and its seed: nothing of the AliceSoft reader reaches it',()=>{
+ const seed=Profiles.profileFor(require('./helpers/profile-cases.cjs').cases(Profiles).find(([label])=>label==='game:rance-vi-zeth-houkai')[1]);
+ assert.equal(seed.seedStatus,'skeleton');
+ assert.equal(seed.layers,'core+seed-skeleton','the layers main gives it');
+ assert.equal(Profiles.get(seed,'draw.aliceText',null),false);
+ assert.ok(!('aliceText' in ED.settings({...seed,aliceCalls:['#alice sact SACT2 n=9','#alice sactlog MsgLogManager n=9']})));
+});
 test('a game the observer is not asked for keeps the text streams',async t=>{
  /* no scenario archive, no .ain: nothing to observe */
  const bare=hooked(t,'system4',{},'Game.exe');
  await bare.settle();
- assert.equal(JSON.parse(bare.env().MEGULIT_PROFILE).textTarget,undefined);
+ assert.equal(JSON.parse(bare.env().MEGULIT_PROFILE).textTarget,undefined);assert.notEqual(bare.h.engineDraw?.cfg.aliceText,true);
  /* a diff that turns the key off */
  const off=hooked(t,'system3',{'X3SA.ALD':''},'SYSTEM35.EXE');
  off.h.setProfile(Profiles.apply(off.h.profile,{draw:{aliceText:false}},'test'));
@@ -291,30 +326,75 @@ test('a game with a System 3.x scenario archive asks for the GDI observer, whate
   assert.equal(ED.settings({...profile,aliceCalls:['#alice parts PartsEngine n=5 text=1 alpha=2 getalpha=3 release=0 x=1 y=2 w=3 h=4']}).aliceText,undefined);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
-test('the characters on screen become lines: rows in reading order, a shadow counted once, two windows apart, gone when cleared',()=>{
- const out=[],said=[];let fire=null;
- const p=new A.AlicePage({emit:r=>out.push(parseChars(r)),say:t=>said.push(t),timers:{set:f=>(fire=f,1),clear(){fire=null;}}});
- const R='ToMe_DRAWRUN engine=alicesoft ev=';
- /* 「あい」 with a shadow one pixel off, a second row, and a menu item far to the right */
- p.feed(R+'c hid=1 sw=640 sh=480 g=1:17:401:16:16,2:16:400:16:16,3:33:401:16:16,4:32:400:16:16 text=ああいい');
- p.feed(R+'c hid=1 sw=640 sh=480 g=5:16:418:16:16,6:400:400:16:16,7:416:400:16:16 text=うはい');
- assert.equal(out.length,0,'nothing is given out while the game is still drawing');
- fire();
- const byText=Object.fromEntries(out.map(r=>[r.text,r]));
- assert.deepEqual(Object.keys(byText).sort(),['あい\nう','はい']);
- assert.deepEqual(byText['あい\nう'].rects,[[16,400,16,16],[32,400,16,16],[16,418,16,16]]);
- assert.equal(byText['あい\nう'].hidden,true);
- assert.deepEqual([byText['はい'].sw,byText['はい'].sh],[640,480]);
- assert.deepEqual(said.sort(),['あい\nう','はい']);
- /* shown again by the user: the same lines, not hidden */
- out.length=0;p.feed(R+'hid v=0');
- assert.deepEqual(out.map(r=>[r.text,r.hidden]).sort(),[['あい\nう',false],['はい',false]]);
- /* the message window is cleared, the menu stays */
- out.length=0;p.feed(R+'gone ids=1,2,3,4,5');fire();
- assert.equal(out.length,1);
- assert.deepEqual([out[0].text,out[0].rects.length,out[0].line],['',0,byText['あい\nう'].line]);
- /* records that are not whole are left out */
- out.length=0;
- for(const bad of [R+'c hid=1 sw=640 sh=480 g=9:1:1:16:16 text=あい',R+'c hid=1 sw=640 sh=480 g=9:1:1:0:16 text=あ',R+'c hid=2 sw=640 sh=480 g=9:1:1:16:16 text=あ'])p.feed(bad);
- assert.equal(fire,null);assert.equal(out.length,0);
+/* one page of a scenario archive: message commands, a menu of two items, status text (System 3.5 byte code) */
+function sjis(text){const d=new TextDecoder('shift_jis'),out=[];
+ for(const ch of text){let hit=null;for(let a=0x81;a<=0x9f&&!hit;a++)for(let b=0x40;b<=0xfc;b++)if(b!==0x7f&&d.decode(Uint8Array.of(a,b))===ch){hit=[a,b];break;}out.push(...hit);}
+ return Buffer.from(out);}
+function scenario(dir,body){
+ const code=Buffer.concat(body),sco=Buffer.alloc(32);sco.write('S351',0,'latin1');sco.writeUInt32LE(32,4);sco.writeUInt32LE(32+code.length,8);
+ const file=Buffer.concat([sco,code]),head=Buffer.alloc(32);head.writeUInt32LE(32,0);head.writeUInt32LE(file.length,4);head.write('A.SCO',16,'latin1');
+ const sec=n=>Buffer.from([n&255,n>>8&255,n>>16&255]),pad=(b,n)=>Buffer.concat([b,Buffer.alloc(n-b.length)]);
+ /* sectors of 256 bytes: the pointer table, the link table (volume 1, file 1), the file, the footer */
+ const data=pad(Buffer.concat([head,file]),Math.ceil((head.length+file.length)/256)*256),tail=Buffer.alloc(16);
+ tail.writeUInt32LE(0x14c4e,0);tail.writeUInt32LE(16,4);tail[8]=1;
+ fs.writeFileSync(path.join(dir,'XSA.ALD'),Buffer.concat([pad(Buffer.concat([sec(1),sec(2),sec(2+data.length/256)]),256),pad(Buffer.from([1,1,0]),256),data,tail]));
+}
+const MENU=t=>Buffer.concat([Buffer.from([0x24,0,0,0,0]),sjis(t),Buffer.from([0x24])]);
+const PAGE=[sjis('あいうえ、おはなす。'),Buffer.from([0x41]),sjis('ねこ'),Buffer.from([0x52]),MENU('はなす'),MENU('にげる'),Buffer.from([0x5d])];
+/* the page's records: a block of characters drawn by routine `site` with its first character at x, y */
+function drawn(next,site,x,y,text,hid=0){const ids=[],cells=[...text].map((ch,i)=>{const id=next.id++;ids.push(id);return id+':'+(x+16*i)+':'+y+':16:16';});return {ids,line:R+'c hid='+hid+' s='+site+' sw=640 sh=480 g='+cells.join(',')+' text='+text};}
+function screen(t){
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-alice3-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));scenario(dir,PAGE);
+ const out=[],said=[],told=[];let fire=null;
+ const p=new A.AlicePage({emit:r=>out.push(parseChars(r)),say:x=>said.push(x),windows:l=>told.push(l),script:()=>A.scriptOf(dir),timers:{set:f=>(fire=f,1),clear(){fire=null;}}});
+ return {p,out,said,told,fire(){const f=fire;fire=null;f?.();},get waiting(){return !!fire;}};
+}
+/* review of #2691: a menu, the choices and the status line were hidden and told as sentences like the dialogue; the last block on
+   screen (HP) became the current sentence */
+test('System 3.x: only what the script prints as a message is dialogue; a menu and a status line stay the game\'s own',t=>{
+ const S=screen(t),n={id:1},MSG='0000aaaa',SEL='0000bbbb';
+ S.p.feed(drawn(n,MSG,16,400,'あいうえ、').line);
+ const rest=drawn(n,MSG,16,418,'おはなす。');S.p.feed(rest.line);
+ S.p.feed(drawn(n,SEL,440,20,'はなす').line);S.p.feed(drawn(n,SEL,440,38,'にげる').line);
+ S.p.feed(drawn(n,MSG,440,300,'ＨＰ').line);
+ assert.equal(S.out.length,0,'nothing is given out while the game is still drawing');
+ S.fire();
+ assert.deepEqual(S.said,['あいうえ、\nおはなす。'],'one sentence');
+ const lines=S.out.filter(r=>!r.role||r.role==='line'),choices=S.out.filter(r=>r.role==='choice');
+ assert.deepEqual(lines.map(r=>[r.text,r.rects.length,r.rects[0],r.rects[5]]),[['あいうえ、\nおはなす。',10,[16,400,16,16],[16,418,16,16]]]);
+ assert.deepEqual(choices.map(r=>[r.text,r.hidden,r.box]),[['はなす',false,[440,20,48,16]],['にげる',false,[440,38,48,16]]]);
+ assert.ok(!S.out.some(r=>/ＨＰ/.test(r.text)),'a block nobody can name is not reported at all');
+ /* the observer hears of the message window only */
+ assert.deepEqual(S.told.at(-1),['#alice window x=16 y=400 w=80 h=34 site='+MSG]);
+ const profile=Profiles.profileFor({engine:'system3'});
+ const cfg=ED.settings({...profile,aliceCalls:['#alice gdi System3 n=1',...S.told.at(-1)]});
+ assert.ok(ED.krkrControlText(cfg).includes('\r\n#alice window x=16 y=400 w=80 h=34 site=0000aaaa\r\n'));
+ /* now hidden: the same line, stated again */
+ S.out.length=0;S.p.feed(drawn({id:1},MSG,16,400,'あいうえ、',1).line);S.p.feed(drawn({id:6},MSG,16,418,'おはなす。',1).line);S.fire();
+ assert.deepEqual(S.out.map(r=>[r.text,r.hidden]),[['あいうえ、\nおはなす。',true]]);
+ assert.equal(S.said.length,1);
 });
+test('System 3.x: a sentence the script composes is dialogue in the known window; cleared lines go, a shadow counts once',t=>{
+ const S=screen(t),n={id:1},MSG='0000aaaa';
+ const one=drawn(n,MSG,17,401,'あいうえ、おはなす。'),two=drawn(n,MSG,16,400,'あいうえ、おはなす。');
+ S.p.feed(one.line);S.p.feed(two.line);S.fire();
+ assert.equal(S.out[0].rects.length,10);assert.deepEqual(S.out[0].rects[0],[16,400,16,16]);
+ S.out.length=0;S.p.feed(R+'gone ids='+[...one.ids,...two.ids].join(','));S.p.feed(drawn(n,MSG,16,400,'ねこ').line);S.fire();
+ assert.deepEqual(S.out.map(r=>r.text).sort(),['','ねこ'].sort());
+ assert.deepEqual(S.said,['あいうえ、おはなす。','ねこ']);
+ S.out.length=0;
+ for(const bad of [R+'c hid=1 s=0000aaaa sw=640 sh=480 g=9:1:1:16:16 text=あい',R+'c hid=1 s=0000aaaa sw=640 sh=480 g=9:1:1:0:16 text=あ',R+'c hid=1 sw=640 sh=480 g=9:1:1:16:16 text=あ'])S.p.feed(bad);
+ assert.equal(S.waiting,false);
+});
+test('System 3.x: a menu the message routine draws in the message window ends hiding there',t=>{
+ const S=screen(t),n={id:1},MSG='0000aaaa',one=drawn(n,MSG,16,400,'あいうえ、おはなす。');
+ S.p.feed(one.line);S.fire();assert.equal(S.told.at(-1).length,1);
+ S.p.feed(R+'gone ids='+one.ids.join(','));S.p.feed(drawn(n,MSG,16,400,'はなす').line);S.p.feed(drawn(n,MSG,16,418,'にげる').line);S.fire();
+ assert.deepEqual(S.told.at(-1),[],'the options are on screen again');
+ assert.deepEqual(S.said,['あいうえ、おはなす。']);
+});
+test('System 3.x without a scenario that can be read gives up, and the text streams take over',()=>{
+ let none=0;const p=new A.AlicePage({emit(){throw Error('nothing');},script:()=>null,none:()=>none++});
+ p.feed(drawn({id:1},'0000aaaa',16,400,'あい').line);p.feed(drawn({id:3},'0000aaaa',16,400,'あい').line);assert.equal(none,1);
+});
+

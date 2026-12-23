@@ -42,7 +42,7 @@ namespace AliceDraw
   static CRITICAL_SECTION Lock;
 
   // ---- the records ----
-  struct Ev { char kind; bool hid; unsigned m; int id, index, chars; long x, y, w, h; int len; uint8_t text[MaxPiece]; };
+  struct Ev { char kind; bool hid; unsigned m; /* 'c': the drawing routine */ int id, index, chars; long x, y, w, h; int len; uint8_t text[MaxPiece]; };
   enum { MaxEv = 192 };
   static Ev Evs[MaxEv]; static int NEv = 0; static LONG Lost = 0; // under Lock
   static void Put(const Ev &e)
@@ -104,13 +104,13 @@ namespace AliceDraw
       else if (e.kind == 'c')
       {
         char cells[360]; int used = 0, t = 0, k = i;
-        for (; k < n && k - i < 8 && Out[k].kind == 'c' && Out[k].hid == e.hid && Out[k].index == e.index && Out[k].chars == e.chars; k++)
+        for (; k < n && k - i < 8 && Out[k].kind == 'c' && Out[k].hid == e.hid && Out[k].m == e.m && Out[k].index == e.index && Out[k].chars == e.chars; k++)
         {
           const Ev &g = Out[k];
           used += sprintf_s(cells + used, sizeof cells - used, "%s%d:%ld:%ld:%ld:%ld", k > i ? "," : "", g.id, g.x, g.y, g.w, g.h);
           t += Utf8(g.text, g.len, text + t, (int)sizeof text - t);
         }
-        Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=c hid=%d sw=%d sh=%d g=%s text=%s", e.hid ? 1 : 0, e.index, e.chars, cells, text);
+        Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=c hid=%d s=%08x sw=%d sh=%d g=%s text=%s", e.hid ? 1 : 0, e.m, e.index, e.chars, cells, text);
         i = k;
       }
       else if (e.kind == 'h') { Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=hid v=%d", e.id); i++; }
@@ -478,12 +478,15 @@ namespace AliceDraw
   // game's screen. The pixels under the character are kept from before the call and the pixels of it from after:
   //   - while they are still the ones it was drawn with, the character is on the screen; once they differ (the window was
   //     cleared, a picture was loaded over it) it is gone;
+  //   - a message, a menu and the status lines are all drawn this way. Every character carries the engine routine that drew it
+  //     (Site); MeguLit tells from the game's own script which blocks are dialogue and names their windows in the control file.
+  //     Only characters of such a window are hidden, anything else stays the game's;
   //   - while MeguLit hides the game's text, the kept background is put under every such character for the length of the
   //     one blit that shows the bitmap, and the game's own pixels are put back right after. The bitmap the game works
   //     with is never left changed, so the user's switch works at once in both directions.
   namespace Gdi
   {
-    struct Glyph { int id; HBITMAP bm; long x, y, w, h; size_t size; uint8_t *under, *ink; };
+    struct Glyph { int id; HBITMAP bm; long x, y, w, h; size_t size; uint8_t *under, *ink; uint32_t site; bool in; int len; uint8_t text[2]; };
     struct Surf { uint8_t *bits; long w, h, stride; int bytes; bool up, known; };
     // Which way a bitmap's rows run. GetObject answers with a positive height for either kind, so it is learned from the
     // first character drawn into the bitmap: the rows that changed are where it is.
@@ -503,6 +506,57 @@ namespace AliceDraw
     static volatile LONG Ready = 0, Shown = 0, Told = 0;
     static HWND volatile Window = nullptr;
     static CRITICAL_SECTION Guard;
+    static Win Wins[MaxWins]; static int NWin = 0;   // under Guard
+    // the start of the function a return address lies in (push ebp; mov ebp, esp): a routine calls the text helper from several
+    // places, and it is the same routine from each of them
+    static uintptr_t Entry(uintptr_t at, uintptr_t low)
+    {
+      for (uintptr_t p = at - 3; p > low && at - p < 0x8000; p--)
+        if (*(const uint8_t *)p == 0x55 && *(const uint8_t *)(p + 1) == 0x8b && *(const uint8_t *)(p + 2) == 0xec) return p;
+      return at;
+    }
+    // which routine of the game draws: the functions above the text call. The two nearest belong to the shared
+    // "draw these bytes" helpers (one call for each kind of character, one for each shadow); the three above them differ
+    // between a message, a menu and a status line. Relative to their module, so the same in every run
+#pragma optimize("y", off)   // the stack is read through the frame pointers
+    static __declspec(noinline) uint32_t Site()
+    {
+      void *at[8];
+      const USHORT n = CaptureStackBackTrace(1, 8, at, nullptr);
+      uint32_t hash = 2166136261u;
+      for (int i = 2; i < n && i < 5; i++)
+      {
+        HMODULE m = nullptr;
+        if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)at[i], &m)) break;
+        const auto *nt = (const IMAGE_NT_HEADERS *)((const uint8_t *)m + ((const IMAGE_DOS_HEADER *)m)->e_lfanew);
+        hash = (hash ^ (uint32_t)(Entry((uintptr_t)at[i], (uintptr_t)m + nt->OptionalHeader.BaseOfCode) - (uintptr_t)m)) * 16777619u;
+      }
+      return hash;
+    }
+#pragma optimize("", on)
+    // glyph i belongs to a dialogue window: it stands in one, or goes on from the character before it that does (a longer row,
+    // one more row than the window has shown so far)
+    static bool Inside(int i)
+    {
+      const Glyph &g = G[i];
+      for (int k = 0; k < NWin; k++)
+      {
+        const Win &w = Wins[k];
+        if (w.site != g.site) continue;
+        if (g.x + g.w / 2 >= w.x && g.x + g.w / 2 < w.x + w.w && g.y + g.h / 2 >= w.y && g.y + g.h / 2 < w.y + w.h) return true;
+        if (!i || !G[i - 1].in || G[i - 1].site != g.site || G[i - 1].bm != g.bm) continue;
+        const Glyph &p = G[i - 1];
+        const long down = g.y - p.y, gap = g.x - (p.x + p.w);
+        if ((labs(down) <= g.h / 2 && gap >= -g.w && gap <= 2 * g.w) || (down > g.h / 2 && down <= 2 * g.h && labs(g.x - w.x) <= 2 * g.w)) return true;
+      }
+      return false;
+    }
+    static void Report(const Glyph &g, const long sw, const long sh)
+    {
+      Ev e = {}; e.kind = 'c'; e.hid = Hide && Shown && g.in; e.m = g.site; e.id = g.id; e.index = (int)sw; e.chars = (int)sh;
+      e.x = g.x; e.y = g.y; e.w = g.w; e.h = g.h; e.len = g.len; memcpy(e.text, g.text, (size_t)g.len);
+      AliceDraw::Put(e);
+    }
 
     static bool Surface(HBITMAP bm, Surf &s)
     {
@@ -556,7 +610,7 @@ namespace AliceDraw
       g.under = both; g.ink = both + g.size;
       return true;
     }
-    static BOOL Char(HDC dc, int x, int y, LPCSTR s, int n)
+    static BOOL Char(HDC dc, int x, int y, LPCSTR s, int n, uint32_t site)
     {
       const uint8_t *t = (const uint8_t *)s;
       const int len = CharLen(t, n);
@@ -588,20 +642,21 @@ namespace AliceDraw
       for (int i = 0; i < NG; i++)
         if (G[i].bm == bm && G[i].x < g.x + g.w && g.x < G[i].x + G[i].w && G[i].y < g.y + g.h && g.y < G[i].y + G[i].h) Pixels(f, G[i], G[i].ink, Keep);
       if (NG == MaxGlyphs) Drop(0);
-      g.id = ++NextId; G[NG++] = g;
-      Ev e = {}; e.kind = 'c'; e.hid = Hide && Shown; e.id = g.id; e.index = (int)f.w; e.chars = (int)f.h;
-      e.x = o.x; e.y = o.y; e.w = z.cx; e.h = z.cy; e.len = len; memcpy(e.text, t, (size_t)len);
-      AliceDraw::Put(e);
+      g.id = ++NextId; g.site = site; g.len = len; memcpy(g.text, t, (size_t)len); G[NG++] = g;
+      G[NG - 1].in = Inside(NG - 1);
+      Report(G[NG - 1], f.w, f.h);
       return r;
     }
+#pragma optimize("y", off)
     static BOOL WINAPI OnTextOut(HDC dc, int x, int y, LPCSTR s, int n)
     {
       if (!Ready || !On || !s || n < 1 || n > 2 || GetObjectType(dc) != OBJ_MEMDC) return RealTextOut(dc, x, y, s, n);
       EnterCriticalSection(&Guard);
-      const BOOL r = Char(dc, x, y, s, n);
+      const BOOL r = Char(dc, x, y, s, n, Site());
       LeaveCriticalSection(&Guard);
       return r;
     }
+#pragma optimize("", on)
     // the blit that shows the game's bitmap in its window; true: the characters were covered and Uncover must follow
     static bool Cover(HDC to, HDC from)
     {
@@ -612,13 +667,14 @@ namespace AliceDraw
       HBITMAP bm = (HBITMAP)GetCurrentObject(from, OBJ_BITMAP);
       Surf f;
       bool mine = false;
-      for (int i = 0; i < NG && !mine; i++) mine = G[i].bm == bm;
+      bool dialogue = false;
+      for (int i = 0; i < NG; i++) if (G[i].bm == bm) { mine = true; dialogue |= G[i].in; }
       if (!mine || !Surface(bm, f) || !f.known) { LeaveCriticalSection(&Guard); return false; }
       if (HWND w = WindowFromDC(to)) Window = w;
       GdiFlush();
       Check(bm, f);
-      if (!Hide) { LeaveCriticalSection(&Guard); return false; }
-      for (int i = NG - 1; i >= 0; i--) if (G[i].bm == bm) Pixels(f, G[i], G[i].under, Put);
+      if (!Hide || !dialogue) { LeaveCriticalSection(&Guard); return false; }
+      for (int i = NG - 1; i >= 0; i--) if (G[i].bm == bm && G[i].in) Pixels(f, G[i], G[i].under, Put);
       return true;   // Guard stays held until Uncover
     }
     static void Uncover(HDC from)
@@ -626,7 +682,7 @@ namespace AliceDraw
       HBITMAP bm = (HBITMAP)GetCurrentObject(from, OBJ_BITMAP);
       Surf f;
       GdiFlush();
-      if (Surface(bm, f) && f.known) for (int i = 0; i < NG; i++) if (G[i].bm == bm) Pixels(f, G[i], G[i].ink, Put);
+      if (Surface(bm, f) && f.known) for (int i = 0; i < NG; i++) if (G[i].bm == bm && G[i].in) Pixels(f, G[i], G[i].ink, Put);
       LeaveCriticalSection(&Guard);
     }
     static BOOL WINAPI OnBitBlt(HDC to, int x, int y, int w, int h, HDC from, int sx, int sy, DWORD rop)
@@ -643,14 +699,28 @@ namespace AliceDraw
       if (covered) Uncover(from);
       return r;
     }
-    // the watcher thread: the user's switch changed, the game shows its bitmap again
-    static void Tick()
+    // the watcher thread: the user's switch or the dialogue windows changed. What is on screen is judged and reported again,
+    // and the game shows its bitmap once more
+    static void Tick(const Control &c)
     {
       const LONG hide = Hide;
-      if (!Ready || hide == Told) return;
-      Told = hide;
-      PutSimple('h', hide ? 1 : 0);
-      if (HWND w = Window) InvalidateRect(w, nullptr, FALSE);
+      if (!Ready) return;
+      EnterCriticalSection(&Guard);
+      const bool moved = NWin != c.wins || memcmp(Wins, c.win, sizeof(Win) * (size_t)c.wins);
+      if (moved) { memcpy(Wins, c.win, sizeof Wins); NWin = c.wins; }
+      if (moved || hide != Told)
+      {
+        Told = hide;
+        for (int i = 0; i < NG; i++)
+        {
+          Surf f;
+          G[i].in = Inside(i);
+          if (Surface(G[i].bm, f)) Report(G[i], f.w, f.h);
+          if (i % 100 == 99) Drain();
+        }
+        if (HWND w = Window) InvalidateRect(w, nullptr, FALSE);
+      }
+      LeaveCriticalSection(&Guard);
     }
     static bool Install(const Control &)
     {
@@ -743,18 +813,18 @@ namespace AliceDraw
         InterlockedExchange(&Trace, on && c.trace);
         InterlockedExchange(&Hide, on && c.hide);
         InterlockedExchange(&On, on);
-        Gdi::Tick();
+        Gdi::Tick(c);
       }
       if (Installed) Drain();
       Sleep(On ? 30 : 250);
     }
   }
-  // enginecontrol.cpp checkengine: only a game that has System4's start file, or a System 3.x scenario archive, beside its
+  // enginecontrol.cpp checkengine: only a game that has System4's start file or script, or a System 3.x scenario archive, beside its
   // exe gets the watcher thread
   static void Arm()
   {
     if (InterlockedExchange(&Armed, 1)) return;
-    if (!Util::CheckFile(L"AliceStart.ini") && !Util::CheckFile(L"System40.ini") && !Util::CheckFile(L"*SA.ALD")) return;
+    if (!Util::CheckFile(L"AliceStart.ini") && !Util::CheckFile(L"System40.ini") && !Util::CheckFile(L"*.ain") && !Util::CheckFile(L"*SA.ALD")) return;
     InitializeCriticalSection(&Lock);
     HANDLE t = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr); if (t) CloseHandle(t);
   }

@@ -44,7 +44,10 @@ function nscripter(profile){
    named the two libraries it needs (core/hook-native.cjs hookDrawProfile puts their control lines on the profile) */
 function alice(profile){
  const lines=Array.isArray(profile?.aliceCalls)?profile.aliceCalls.filter(l=>typeof l==='string'&&/^#alice (?:parts|log|sact|sactlog|gdi) [A-Za-z0-9_]{1,39}(?: [a-z]{1,8}=\d{1,5}f?){1,9}$/.test(l)):[];
- return Profiles.get(profile,'draw.aliceText',false)===true&&(lines.length===2||lines.length===1&&lines[0].startsWith('#alice gdi '))?{aliceText:true,aliceCalls:lines}:{};
+ const gdi=lines.length===1&&lines[0].startsWith('#alice gdi ');
+ /* System 3.x: the windows the reader found the dialogue in (core/alice-draw.cjs AlicePage); only what stands in one is hidden */
+ const windows=gdi?profile.aliceCalls.filter(l=>typeof l==='string'&&/^#alice window x=\d{1,4} y=\d{1,4} w=\d{1,4} h=\d{1,4} site=[0-9a-f]{8}$/.test(l)).slice(0,8):[];
+ return Profiles.get(profile,'draw.aliceText',false)===true&&(lines.length===2||gdi)?{aliceText:true,aliceCalls:[...lines,...windows]}:{};
 }
 function majiroRows(profile){
  const mask=profile?.engine==='majiro'&&Profiles.loadEngine('majiro').roleMask(profile.draw);
@@ -212,7 +215,7 @@ class EngineDraw{
   if(!this.hiding&&(c.yurisMessage||c.yurisName||c.yurisChoice))c.yurisKeep=true;
   if(c.yurisBacklog===true&&this.hiding)c.yurisLogHide=true;
   if(c.majiroRows&&this.hiding)c.majiroHide=true;
-  if(c.aliceText===true&&this.hiding)c.aliceHide=true;
+  if(c.aliceText===true&&this.hiding&&profile?.aliceReady===true)c.aliceHide=true;
   if(c.aliceText===true&&process.env.MEGULIT_ALICE_TRACE==='1')c.aliceTrace=true;
   if((c.majiroRows&1)&&!this.hiding)delete c.majiroMessage;
   if(c.cmvsBacklog===true&&this.hiding)c.cmvsLogHide=true;

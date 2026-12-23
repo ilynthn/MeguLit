@@ -16,6 +16,9 @@
 //     #alice sactlog <library> n=<functions>
 // System 3.x (SYSTEM35.EXE, System39.exe) draws every character with one GDI TextOutA; there one line only asks for it:
 //     #alice gdi <any name> n=1
+// and one line for each window MeguLit found the dialogue in (core/alice-draw.cjs AlicePage): its place on the game's screen
+// and the routine of the engine that draws its characters. Only characters of such a window are ever hidden:
+//     #alice window x=<n> y=<n> w=<n> h=<n> site=<8 hex digits>
 #pragma once
 #include <cstdint>
 #include <cstdlib>
@@ -27,7 +30,9 @@ namespace AliceDrawSig
   inline const char *const RoleName[R_COUNT] = {"text", "alpha", "getalpha", "release", "x", "y", "w", "h", "add"};
   enum Kind { K_PARTS, K_LOG, K_SACT, K_SACTLOG, K_GDI, K_COUNT };
   struct Lib { bool set; char name[40]; int count; int fn[R_COUNT]; bool real[R_COUNT]; };
-  struct Control { bool on, hide, trace; Lib lib[K_COUNT]; };
+  struct Win { int x, y, w, h; uint32_t site; };
+  enum { MaxWins = 8 };
+  struct Control { bool on, hide, trace; Lib lib[K_COUNT]; Win win[MaxWins]; int wins; };
 
   inline bool Word(const char *p, const char *end, const char *word, const char **after)
   {
@@ -96,6 +101,21 @@ namespace AliceDrawSig
     l.set = true;
     if (Complete(l, k)) c.lib[k] = l;
   }
+  inline void WinLine(const char *q, const char *end, Control &c)
+  {
+    static const char *const key[4] = {"x=", " y=", " w=", " h="};
+    int v[4];
+    for (int i = 0; i < 4; i++) if (!Word(q, end, key[i], &q) || (v[i] = Number(q, end)) < 0) return;
+    if (!Word(q, end, " site=", &q) || end - q != 8 || c.wins >= MaxWins || !v[2] || !v[3]) return;
+    uint32_t site = 0;
+    for (; q < end; q++)
+    {
+      const int d = *q >= '0' && *q <= '9' ? *q - '0' : *q >= 'a' && *q <= 'f' ? *q - 'a' + 10 : -1;
+      if (d < 0) return;
+      site = site << 4 | (uint32_t)d;
+    }
+    c.win[c.wins++] = {v[0], v[1], v[2], v[3], site};
+  }
   // the control file's text as ASCII (anything else is '?'); false when there is no #cfg line
   inline bool ParseControl(const char *text, size_t len, Control &c)
   {
@@ -119,6 +139,7 @@ namespace AliceDrawSig
           if (Word(t, e, " aliceTrace=1", &a) && (a == e || *a == ' ')) c.trace = true;
         }
       }
+      else if (Word(p, e, "#alice window ", &q)) WinLine(q, e, c);
       else LibLine(p, e, c);
       p = e;
       while (p < end && (*p == '\r' || *p == '\n')) p++;
@@ -196,7 +217,7 @@ namespace AliceDrawSig
   // whose text continues the oldest piece still being drawn is a character of the message; any other text (a button, a label,
   // the backlog's rows) is not.
   constexpr int MaxPiece = 400, Pieces = 8;
-  struct Piece { unsigned seq; int win, len, cur, index; uint8_t text[MaxPiece]; };
+  struct Piece { unsigned seq; int win, len, cur, index, first; uint8_t text[MaxPiece]; };
   struct Queue { Piece q[Pieces]; int n; unsigned seq; };
   inline int CharLen(const uint8_t *p, int left)
   {
@@ -245,7 +266,9 @@ namespace AliceDrawSig
     int cur = from;
     while (cur < p.len) { const int c = CharLen(p.text + cur, p.len - cur); if (!Blank(p.text + cur, c)) break; cur += c; }
     if (p.len - cur < n || memcmp(p.text + cur, s, (size_t)n)) return false;
-    if (!from) p.index = 0;
+    // from its start again only in the portions it was drawn in the first time: a button whose whole caption happens to be how
+    // the last sentence began (はい) is not that sentence
+    if (!from) { if (p.first && p.first != n) return false; p.index = 0; p.first = n; }
     p.cur = cur + n;
     return true;
   }

@@ -125,7 +125,7 @@ const settingNames = {
  'draw.advhdInput':'采集 AdvHD 原始文字',
  'draw.cmvsInput':'采集 CMVS 原始文字',
  'draw.softpalMessage':'Softpal 名字行由阅读层显示',
- 'draw.aliceText':'AliceSoft System4 对白逐字位置取自引擎，隐藏时不显示原文',
+ 'draw.aliceText':'AliceSoft（System 3.x、System4）对白逐字位置取自引擎，隐藏时不显示原文',
  'draw.cmvsMessage':'CMVS 名字与选项由阅读层显示（旧配置）',
  'draw.cmvsName':'CMVS 名字行由阅读层显示',
  'draw.cmvsChoice':'CMVS 选项由阅读层显示',

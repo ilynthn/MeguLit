@@ -2512,12 +2512,32 @@ class HookNative{
     the hook blanks whatever layer it is given a role for, so the lines are the switch. probe entries blank nothing and always go out. */
  /* what the engine paths are handed: engineDrawProfile() (the user's name switch applied) with draw.layerRoles resolved below */
  hookDrawProfile(){const p=this.layerRoleProfile(this.engineDrawProfile());if(Profiles.get(p,'draw.aliceText',false)===true)return this.aliceProfile(p);return p?.engine==='spikechunsoft'?require('./spike-draw.cjs').profile(this,p):p;}
- /* AliceSoft System4 (core/alice-draw.cjs): the library calls of this game's own .ain ride on the draw profile, read once a game */
- aliceProfile(p){const exe=String(this.profileInput?.exe||'');if(this.aliceCalls?.exe!==exe)this.aliceCalls={exe,lines:require('./alice-draw.cjs').controlLines(exe)};return {...p,aliceCalls:this.aliceCalls.lines};}
- /* the observer of the game's own text calls was asked for: it alone says what the sentence is (the text streams of these engines carry
-    script names and resource strings), until it reports that it could not be installed in this process */
- get aliceOwnsText(){if(Profiles.get(this.profile,'draw.aliceText',false)!==true)return false;this.aliceProfile({});return this.aliceCalls.lines.length>0&&this.aliceOff!==(this.gamePid?.()||0);}
- aliceDraw(line){const pid=this.gamePid?.()||0;if(line.startsWith('ToMe_DRAWRUN engine=alicesoft off:')){this.aliceOff=pid;this.trace('alicesoft observer off, text streams take over');this.drawSync();return;}if(!this.aliceLive||this.aliceLive.pid!==pid){const D=require('./alice-draw.cjs');this.aliceLive?.reset();this.aliceLive=new D.AliceReader({view:D.viewOf(String(this.profileInput?.exe||'')),emit:rec=>this.charRects(rec),say:text=>this.emitSource(this.originalTextFor(text),'live','alicesoft',0)});this.aliceLive.pid=pid;}this.aliceLive.feed(line);}
+ /* AliceSoft (core/alice-draw.cjs): what the observer is asked for rides on the draw profile, read once a game; aliceReady: the reader
+    has its first whole line, so the game's own characters may go (never a hidden sentence with nothing drawn for it) */
+ aliceProfile(p){const exe=String(this.profileInput?.exe||'');if(this.aliceCalls?.exe!==exe)this.aliceCalls={exe,lines:require('./alice-draw.cjs').controlLines(exe)};
+  const now=this.aliceNow;return {...p,aliceCalls:[...this.aliceCalls.lines,...(now?.windows||[])],aliceReady:now?.ready===true};}
+ /* what is known of the observer in the game process that runs now: {pid,on,off,ready,windows} */
+ get aliceNow(){const pid=this.gamePid?.()||0;return pid&&this.aliceState?.pid===pid?this.aliceState:null;}
+ /* the observer of the game's own text calls is at work in this process: it alone says what the sentence is (the text streams of these
+    engines carry script names and resource strings). Until it says so, or when it says it cannot, the streams are the source as ever */
+ get aliceOwnsText(){const now=this.aliceNow;return now?.on===true&&!now.off&&Profiles.get(this.profile,'draw.aliceText',false)===true;}
+ aliceDraw(line){
+  const pid=this.gamePid?.()||0;
+  if(this.aliceState?.pid!==pid){this.aliceState?.reader.reset();this.aliceState=null;const D=require('./alice-draw.cjs'),exe=String(this.profileInput?.exe||''),now={pid,on:false,off:false,ready:false,windows:[]};
+   const off=()=>{if(now.off)return;now.off=true;this.trace('alicesoft observer off, text streams take over');this.aliceSync();};
+   now.reader=new D.AliceReader({
+    view:()=>D.viewOf(exe)||[Math.round(Number(this.windowState?.clientWidth)||0),Math.round(Number(this.windowState?.clientHeight)||0)],
+    emit:rec=>{if(!now.ready&&/ n=[1-9]/.test(rec)&&!/ role=/.test(rec)){now.ready=true;this.drawSync();}this.charRects(rec);},
+    say:text=>this.emitSource(this.originalTextFor(text),'live','alicesoft',0),
+    script:()=>D.scriptOf(require('node:path').dirname(exe)),none:off,
+    windows:lines=>{now.windows=lines;this.drawSync();}});
+   now.stop=off;this.aliceState=now;}
+  const now=this.aliceState;
+  if(line.startsWith('ToMe_DRAWRUN engine=alicesoft off:'))return now.stop();
+  if(!now.on){now.on=true;this.aliceSync();}
+  if(!now.off)now.reader.feed(line);
+ }
+ aliceSync(){this.drawSync();this.reapplyConfig();}
  layerRolesHiding(){return this.enabled===true&&this.preferences?.hookHide!==false;}
  layerRoleProfile(profile){const roles=profile?.draw?.layerRoles,backlog=profile?.draw?.artemisBacklog===true;
   if(!Array.isArray(roles)||(!roles.length&&!backlog))return profile;

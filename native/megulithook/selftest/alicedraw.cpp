@@ -92,6 +92,13 @@ static void Say(const char *text) { Text t; t.p = text; void *argv[2] = {&t, (vo
 static void Draw(int id, const char *text) { Text t; t.p = text; Parts(409, id, (intptr_t)&t, 1); }
 static void Frames(int n) { for (int i = 0; i < n; i++) { Sleep(20); int r = 0; Parts(107, 1, 0, 0, &r); } }
 
+// the message routine and the menu routine of a System 3.x game, each over the shared helpers that draw one character
+static HDC PenDc;
+__declspec(noinline) static int Byte2(int x, int y, const char *s) { const int r = AliceDraw::Gdi::OnTextOut(PenDc, x, y, s, s[1] ? 2 : 1); return r + 1; }
+__declspec(noinline) static int Style(int x, int y, const char *s) { return Byte2(x, y, s) + 1; }
+__declspec(noinline) static int MessageChar(int x, int y, const char *s) { return Style(x, y, s) + 2; }
+__declspec(noinline) static int MenuChar(int x, int y, const char *s) { return Style(x, y, s) + 3; }
+
 int main()
 {
   /* 1. control file */
@@ -245,18 +252,27 @@ int main()
       HDC screen = GetDC(win);
       G::OnBitBlt(screen, 0, 0, 640, high, mem, 0, 0, SRCCOPY);
       Check(G::Shown == 1 && G::NG == 0, "the first blit to the window is seen");
-      G::OnTextOut(mem, 101, 301, "\x82\xa0", 2);   // the shadow
-      G::OnTextOut(mem, 100, 300, "\x82\xa0", 2);
-      G::OnTextOut(mem, 124, 300, "\x81\x40", 2);   // a blank
-      G::OnTextOut(mem, 148, 300, "A", 1);
+      PenDc = mem;
+      MessageChar(101, 301, "\x82\xa0");   // the shadow
+      MessageChar(100, 300, "\x82\xa0");
+      MessageChar(124, 300, "\x81\x40");   // a blank
+      MessageChar(148, 300, "A");
       GdiFlush();
       std::vector<uint8_t> drawn((uint8_t *)bits, (uint8_t *)bits + all);
       AliceDraw::Drain();
       char want[160];
-      sprintf_s(want, "ev=c hid=0 sw=640 sh=%ld g=1:101:301:24:24,2:100:300:24:24,3:148:300:12:24 text=\xe3\x81\x82\xe3\x81\x82" "A", high);
+      sprintf_s(want, "ev=c hid=0 s=%08x sw=640 sh=%ld g=1:101:301:24:24,2:100:300:24:24,3:148:300:12:24 text=\xe3\x81\x82\xe3\x81\x82" "A", G::NG ? G::G[0].site : 0, high);
       Check(G::NG == 3 && drawn != clean && Logged(want), kind.what);
       Check(!G::Cover(screen, mem), "shown: the bitmap is left alone");
       InterlockedExchange(&AliceDraw::Hide, 1);
+      Check(!G::Cover(screen, mem), "hiding, and no window is known to hold dialogue: every character stays");
+      char window[160];
+      Control place;
+      sprintf_s(window, "#cfg roles=0 aliceText=1 aliceHide=1\r\n#alice gdi System3 n=1\r\n#alice window x=100 y=300 w=90 h=25 site=%08x\r\n", G::G[0].site);
+      Check(ParseControl(window, strlen(window), place) && place.wins == 1 && place.win[0].w == 90 && place.win[0].site == G::G[0].site, "the dialogue window is read");
+      Logs.clear();
+      G::Tick(place); AliceDraw::Drain();
+      Check(Logged("ev=c hid=1 "), "what is on screen is reported again, hidden now");
       const bool covered = G::Cover(screen, mem);
       GdiFlush();
       Check(covered && !memcmp(bits, clean.data(), all), "hidden: for the blit the bitmap is as it was before the characters, the shadow too");
@@ -264,6 +280,19 @@ int main()
       Check(!memcmp(bits, drawn.data(), all) && G::NG == 3, "after the blit the game's own pixels are back");
       G::OnBitBlt(screen, 0, 0, 640, high, mem, 0, 0, SRCCOPY);
       Check(!memcmp(bits, drawn.data(), all), "a whole blit leaves the bitmap unchanged");
+      // a menu and a status line beside it: another routine, another place
+      MenuChar(164, 300, "\x82\xa2"); MessageChar(400, 20, "\x82\xa2");
+      Check(G::NG == 5 && G::G[3].site != G::G[0].site && G::G[4].site == G::G[0].site, "the menu's routine is told from the message's");
+      Check(!G::G[3].in && !G::G[4].in, "neither is hidden: the menu inside the window's place, the status line outside it");
+      MessageChar(100, 330, "\x82\xa2");
+      Check(!G::G[5].in, "a character that does not go on from a dialogue character is not taken along");
+      G::OnBitBlt(screen, 0, 0, 640, high, mem, 0, 0, SRCCOPY);
+      while (G::NG > 3) G::Drop(G::NG - 1);
+      memcpy(bits, drawn.data(), all); AliceDraw::Drain();
+      MessageChar(196, 300, "\x82\xa2"); MessageChar(100, 330, "\x82\xa2");
+      Check(G::NG == 5 && G::G[3].in && G::G[4].in, "a longer row and one more row go on from the dialogue: hidden from their first showing");
+      while (G::NG > 3) G::Drop(G::NG - 1);
+      memcpy(bits, drawn.data(), all); AliceDraw::Drain();
       G::OnBitBlt(mem, 0, 0, 10, 10, mem, 20, 20, SRCCOPY);
       Check(G::NG == 3, "a copy inside the game's own bitmaps is not a showing");
       Logs.clear();
@@ -271,12 +300,13 @@ int main()
       G::OnBitBlt(screen, 0, 0, 640, high, mem, 0, 0, SRCCOPY);
       AliceDraw::Drain();
       Check(G::NG == 0 && Logged("ev=gone ids=3,2,1") && !memcmp(bits, clean.data(), all), "cleared by the game: the characters are gone and nothing is put back");
-      G::OnTextOut(mem, 100, 300, "\x82\xa2", 2);
+      MessageChar(100, 300, "\x82\xa2");
       InterlockedExchange(&AliceDraw::On, 0);
       Logs.clear();
       G::OnBitBlt(screen, 0, 0, 640, high, mem, 0, 0, SRCCOPY);
       AliceDraw::Drain();
       Check(G::NG == 0 && Logged("ev=reset"), "switched off: nothing is kept");
+      G::NWin = 0;
       ReleaseDC(win, screen); DestroyWindow(win); DeleteDC(mem); DeleteObject(bm); DeleteObject(font);
     }
   }
