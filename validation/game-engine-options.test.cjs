@@ -394,7 +394,7 @@ test('a switch is stored for this exe only and the running profile takes it',asy
   try{assert.deepEqual(live.inputOf(s).user,{draw:{hideNames:true}});assert.equal(Profiles.profileFor(live.inputOf(s)).draw.hideNames,true);}finally{live.stop();}}
 
  /* SiglusEngine: one switch per bit of draw.sourceHide */
- await options.save(root,games.siglus,{text:true,choice:true});
+ await options.save(root,games.siglus,{text:true,name:false,choice:true});/* a game nobody calibrated starts with all three on */
  const sk=await auto.exeKey(root,games.siglus.executable);
  assert.equal(options.load(root,sk).settings.draw.sourceHide,5);
  await options.save(root,games.siglus,{text:false});

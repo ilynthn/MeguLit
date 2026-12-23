@@ -1,0 +1,219 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// BGI / Ethornell: the message window's dialogue left undrawn, and where each of its characters goes (draw.engineBody,
+// docs/engine-bgi-embed.md). BgiDraw.h hands over every glyph node the layout links and every chain the engine frees. A chain
+// whose nodes the typewriter draws one by one (BgiBodySig.h) is a dialogue message; names, options, menus and the backlog are
+// drawn and freed in one go and never come here, so they stay the game's.
+//   - the first node the typewriter draws gives the text layer's place on the screen, and with it the place of the whole chain;
+//   - its glyphs are drawn fully transparent (the typewriter's own first fade step), so timing, voice and click waits are the game's.
+// Records (MESSAGE_SIZE caps a line at 500 bytes; the readings of a message come before its characters):
+//   ToMe_DRAWRUN engine=bgi ruby=<message> at=<first character> n=<characters> text=<reading, UTF-8>
+//   ToMe_DRAWRUN engine=bgi body=<message> at=<characters before this record> canvas=<w>,<h> size=<glyph height> color=<aarrggbb>
+//     pen=<x,y,w;...> text=<UTF-8, one character a pen>
+//   ToMe_DRAWRUN engine=bgi cleared=<message>     the engine emptied the text layer of that message
+#pragma once
+#include <windows.h>
+#include <intrin.h>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <utility>
+#include <vector>
+#include "MinHook.h"
+#include "BgiDrawSig.h"
+#include "BgiBodySig.h"
+#include "EngineBodyControl.h"
+namespace BgiBody {
+struct Cell { std::uintptr_t node; long x, y; unsigned code; };
+static const size_t MaxCells = 2000, MaxNodes = 6000;
+static BgiBodySig::Hit Sig; static std::uintptr_t Text = 0; // the code section
+static bool Found = false; static volatile LONG Installed = 0, Hide = 0;
+static void *DrawOriginal = nullptr; void *ClearOriginal = nullptr;
+static std::vector<Cell> Open; static unsigned OpenColor = 0; static bool Over = false;    // the chain being laid out (or finished, and not drawn yet)
+static std::vector<std::uintptr_t> Shown;                       // every node of the message being typed, readings included
+static bool Hidden = false; static unsigned Serial = 0; static std::uintptr_t Window = 0; static bool Said = false;
+
+static std::uintptr_t Next(std::uintptr_t node) { return *(const std::uintptr_t *)(node + 0x44); }
+static std::string Utf8(const char *sjis, int bytes) {
+  wchar_t w[256]; char u[768]; int n = MultiByteToWideChar(932, 0, sjis, bytes, w, 256); if (n <= 0) return std::string();
+  int m = WideCharToMultiByte(CP_UTF8, 0, w, n, u, sizeof u, nullptr, nullptr); return m > 0 ? std::string(u, m) : std::string();
+}
+static std::string CharOf(unsigned code) { unsigned char b[2]; int n = BgiDrawSig::CharBytes(code & 0xffff, b); std::string s = Utf8((const char *)b, n); return s.empty() || (unsigned char)s[0] < 0x21 ? std::string(" ") : s; }
+// a node the layout linked after `prev`: the engine puts mark nodes between glyphs, so `prev` may be a few links after ours
+static bool Follows(std::uintptr_t prev) {
+  std::uintptr_t at = Open.back().node;
+  for (int i = 0; i < 16 && at; i++) { if (at == prev) return true; at = Next(at); }
+  return false;
+}
+static void OnLink(std::uintptr_t node, std::uintptr_t prev, unsigned code, unsigned color, long x, long y) {
+  if (Open.empty() || !Follows(prev)) { Open.clear(); Over = false; OpenColor = color | 0xff000000u; }
+  if (Open.size() < MaxCells) Open.push_back({node, x, y, code}); else Over = true;
+}
+static bool Reaches(std::uintptr_t head, std::uintptr_t node) {
+  std::uintptr_t at = head;
+  for (size_t i = 0; i < MaxNodes && at; i++) { if (at == node) return true; at = Next(at); }
+  return false;
+}
+// the engine frees a chain: its nodes are no longer ours to look at (what they drew stays on the layer)
+static void OnFree(std::uintptr_t head) {
+  if (!Open.empty() && Reaches(head, Open.front().node)) Open.clear();
+  if (!Shown.empty() && Reaches(head, Shown.front())) Shown.clear();
+}
+static bool Screen(int *w, int *h) {
+  std::uintptr_t display = *(const std::uintptr_t *)(std::uintptr_t)Sig.display; if (!display) return false;
+  std::uintptr_t updates = *(const std::uintptr_t *)(display + 0x14); if (!updates) return false;
+  std::uintptr_t screen = *(const std::uintptr_t *)(updates + 0x54); if (!screen) return false;
+  const long *r = (const long *)(screen + 0x18);
+  *w = r[2] + 1; *h = r[3] + 1;
+  return !r[0] && !r[1] && *w >= 320 && *w <= 8192 && *h >= 240 && *h <= 8192;
+}
+static bool ScreenSafe(int *w, int *h) { __try { return Screen(w, h); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+static bool Take(std::uintptr_t node, std::vector<Cell> *cells) {
+  if (Open.empty()) return false;
+  bool mine = false; std::vector<std::uintptr_t> all; std::uintptr_t at = Open.front().node;
+  for (size_t i = 0; i < MaxNodes && at; i++) { all.push_back(at); if (at == node) mine = true; at = Next(at); }
+  if (!mine) return false;
+  Shown.swap(all); cells->swap(Open); Open.clear(); return true;
+}
+// everything the reader needs to draw the message is there: every character can be read, its picture has a size, none was left out
+static bool Whole(const std::vector<Cell> &cells) {
+  if (Over) return false;
+  long size = 0;
+  for (const Cell &c : cells) {
+    unsigned char b[2]; const int n = BgiDrawSig::CharBytes(c.code & 0xffff, b);
+    if (!EngineBody::Readable((const char *)b, n)) return false;
+    const long high = *(const long *)(c.node + 0x2c); if (high > size) size = high;
+  }
+  return size > 0 && size < 1000;
+}
+/* A character's picture can be wider than its step (this font's outline doubles it): the reader is told the step. It is where the next
+   character on the row stands; the last one of a row has the step the others with a picture that wide have, in this message or an earlier one */
+static std::vector<std::pair<long, long>> Steps;
+static long StepTo(const std::vector<Cell> &cells, size_t i) {
+  return i + 1 < cells.size() && cells[i + 1].y == cells[i].y && cells[i + 1].x > cells[i].x ? cells[i + 1].x - cells[i].x : 0;
+}
+static void Learn(const std::vector<Cell> &cells) {
+  for (size_t i = 0; i < cells.size(); i++) {
+    const long wide = *(const long *)(cells[i].node + 0x28), step = StepTo(cells, i); size_t k = 0;
+    if (!step || step > wide) continue;
+    while (k < Steps.size() && Steps[k].first != wide) k++;
+    if (k == Steps.size()) Steps.push_back({wide, step}); else Steps[k].second = step;
+  }
+  if (Steps.size() > 64) Steps.erase(Steps.begin(), Steps.end() - 64);
+}
+static long Wide(const std::vector<Cell> &cells, size_t i) {
+  const long wide = *(const long *)(cells[i].node + 0x28), step = StepTo(cells, i);
+  if (step) return step < wide ? step : wide;
+  for (const auto &s : Steps) if (s.first == wide) return s.second;
+  return wide;
+}
+// the reading the engine sets over a node and how wide its base is; a build that keeps it elsewhere loses the reading, not the line
+static int ReadingOf(std::uintptr_t node, char *to, int room, long *wide) {
+  __try {
+    const char *from = *(const char *const *)(node + 0x38); *wide = *(const long *)(node + 0x3c); int n = 0;
+    if (!from || *wide <= 0 || *wide > 4096) return 0;
+    while (n < room && from[n]) { to[n] = from[n]; n++; }
+    return n && n < room && MultiByteToWideChar(932, MB_ERR_INVALID_CHARS, to, n, nullptr, 0) > 0 ? n : 0;
+  } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+static void Say(const std::vector<Cell> &cells, long dx, long dy, int w, int h) {
+  long size = 0; Learn(cells);
+  for (size_t i = 0; i < cells.size(); i++) {
+    const long high = *(const long *)(cells[i].node + 0x2c); if (high > size) size = high;
+    char reading[200]; long wide = 0; const int bytes = ReadingOf(cells[i].node, reading, sizeof reading, &wide);
+    if (!bytes) continue;
+    size_t n = 1; while (i + n < cells.size() && cells[i + n].y == cells[i].y && cells[i + n].x < cells[i].x + wide) n++;
+    std::string text = Utf8(reading, bytes);
+    if (!text.empty() && text.size() <= 300) Msg::Log("ToMe_DRAWRUN engine=bgi ruby=%u at=%u n=%u text=%s", Serial, (unsigned)i, (unsigned)n, text.c_str());
+  }
+  for (size_t i = 0; i < cells.size();) {
+    char head[160]; sprintf_s(head, "ToMe_DRAWRUN engine=bgi body=%u at=%u canvas=%d,%d size=%ld color=%08x pen=", Serial, (unsigned)i, w, h, size, OpenColor);
+    std::string pens, text;
+    for (int k = 0; k < 16 && i < cells.size(); k++, i++) {
+      char pen[48]; sprintf_s(pen, "%s%ld,%ld,%ld", k ? ";" : "", cells[i].x + dx, cells[i].y + dy, Wide(cells, i));
+      pens += pen; text += CharOf(cells[i].code);
+    }
+    Msg::Log("%s%s text=%s", head, pens.c_str(), text.c_str());
+  }
+}
+typedef int(__stdcall *DrawFn)(std::uintptr_t window, long *out, long x, long y, std::uintptr_t image, int mode, int fade);
+static std::vector<Cell> Waiting; static int Width = 0, Height = 0; // the message whose place is not known yet
+static bool Before(std::uintptr_t window, std::uintptr_t image) {
+  const std::uintptr_t node = image - 0x20; bool ours = false;
+  for (std::uintptr_t n : Shown) if (n == node) { ours = true; break; }
+  if (!ours) {
+    std::vector<Cell> cells;
+    if (!Take(node, &cells)) return false;
+    Hidden = Hide && host_connected && Whole(cells) && ScreenSafe(&Width, &Height); // the whole message is hidden, or none of it
+    if (Hidden) { Serial++; Waiting.swap(cells); } else Waiting.clear();
+    if (Hidden) Window = window;
+  }
+  return Hidden;
+}
+static void After(const long *out, long x, long y) {
+  if (Waiting.empty()) return;
+  std::vector<Cell> cells; cells.swap(Waiting);
+  Said = true; Say(cells, out[0] - x, out[1] - y, Width, Height);
+}
+static bool BeforeSafe(std::uintptr_t window, std::uintptr_t image) { __try { return Before(window, image); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+static void AfterSafe(const long *out, long x, long y) { __try { After(out, x, y); } __except (EXCEPTION_EXECUTE_HANDLER) { Hidden = false; } } // not said: the rest stays the game's
+// only the typewriters type a message; whatever else draws a glyph (a name, an option, the backlog) keeps it
+static bool Typewriter(std::uintptr_t ret) { for (int i = 0; i < Sig.calls; i++) if (ret == Text + Sig.call[i] + 5) return true; return false; }
+static int __stdcall DrawHook(std::uintptr_t window, long *out, long x, long y, std::uintptr_t image, int mode, int fade) {
+  const bool hidden = Typewriter((std::uintptr_t)_ReturnAddress()) && BeforeSafe(window, image);
+  const int r = ((DrawFn)DrawOriginal)(window, out, x, y, image, mode, hidden && mode == 1 ? 0x100 : fade);
+  if (hidden && !r) AfterSafe(out, x, y);
+  return r;
+}
+static void OnClear(std::uintptr_t window) {
+  if (!Said || window != Window) return;
+  Said = false; Msg::Log("ToMe_DRAWRUN engine=bgi cleared=%u", Serial);
+}
+static int ClearRegister = 0; // the register that holds the window, as pushad stores it
+static void __cdecl ClearHit(const DWORD *regs) { __try { OnClear(regs[7 - ClearRegister]); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+static const DWORD PlainMxcsr = 0x1f80;
+static __declspec(naked) void ClearGate() {
+  __asm {
+    pushfd
+    pushad
+    mov ebx,esp
+    sub esp,527
+    and esp,0xfffffff0
+    fxsave [esp]
+    fninit
+    ldmxcsr PlainMxcsr
+    cld
+    push ebx
+    call ClearHit
+    add esp,4
+    fxrstor [esp]
+    mov esp,ebx
+    popad
+    popfd
+    jmp dword ptr [ClearOriginal]
+  }
+}
+static bool FindIn(const unsigned char *code, size_t size) { Text = (std::uintptr_t)code; Found = BgiBodySig::Find(code, size, &Sig) && Sig.clears == 1; return Found; }
+static bool Install() {
+  if (Installed) return true;
+  if (!Found) return false;
+  void *draw = (void *)(Text + Sig.draw), *clear = (void *)(Text + Sig.clear[0]);
+  ClearRegister = ((const unsigned char *)clear)[1] & 7;
+  if (MH_CreateHook(draw, (void *)DrawHook, &DrawOriginal) != MH_OK || MH_CreateHook(clear, (void *)ClearGate, &ClearOriginal) != MH_OK ||
+      MH_EnableHook(clear) != MH_OK || MH_EnableHook(draw) != MH_OK) {
+    MH_RemoveHook(draw); MH_RemoveHook(clear); Found = false; Msg::Log("ToMe_DRAWRUN engine=bgi body off: hook failed"); return false;
+  }
+  InterlockedExchange(&Installed, 1); Msg::Log("ToMe_DRAWRUN engine=bgi body on: draw %p layer %x clear %p", draw, Sig.layer, clear);
+  return true;
+}
+// the dialogue goes to the engine as the script wrote it: a blank answer in its place would lay out nothing
+static bool Keeps() { return Installed && Hide; }
+// a CP932 answer with nothing to read in it (spaces of either width, line ends)
+static bool Blank(const std::string &s) {
+  for (size_t i = 0; i < s.size(); i++) {
+    if ((unsigned char)s[i] == 0x81 && i + 1 < s.size() && s[i + 1] == 0x40) { i++; continue; }
+    if (s[i] != ' ' && s[i] != '\r' && s[i] != '\n') return false;
+  }
+  return true;
+}
+}

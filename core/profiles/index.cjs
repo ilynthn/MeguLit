@@ -192,7 +192,7 @@ function messageWindow(engine,folder){
 const OUTSIDE=[['sharedGame','shared-game'],['shared','shared'],['auto','auto'],['officialGame','official-game'],['official','official'],['verifiedLocal','verified-local'],['user','user'],['stepDown','stepdown']];
 function profileFor(input={}){input=input||{};const hit=findGame(input);const game=hit?.game||null;const {clean}=require('./domains.cjs');
  const engine=engineId(input.engine)||engineId(game?.engine)||(input.folder?lunaEngine(input.folder):'');const eng=loadEngine(engine);
-  let s=clone(DEFAULTS);const layers=['core'],rejected=[];if(eng){s=merge(s,clone(eng.settings||{}));layers.push('engine');}
+  let s=clone(DEFAULTS);const layers=['core'],rejected=[];if(eng?.settings){s=merge(s,clone(eng.settings));layers.push('engine');}
  /* built-in seeds (The Seed/) stand where the downloaded official diff of their layer stands; a downloaded one with a higher rev
     replaces them (input.officialGameRev / input.officialRev from services/self-check-live.cjs inputOf) */
  const seedVersion=/^[0-9a-f]{64}$/.test(String(input.exeSha256||''))?require('./seed.cjs').versionOf(input.exeSha256):null;
@@ -208,6 +208,9 @@ function profileFor(input={}){input=input||{};const hit=findGame(input);const ga
     engine with no block, and a running program whose engine nobody knows (input.exe), get that part alone. */
  const advice=!game&&!seedVersion&&!relayDiff&&(eng||input.exe)?[require('./uncalibrated.cjs'),eng?.uncalibrated].filter(part=>plain(part)&&Object.keys(part).length):[];
  if(advice.length){for(const part of advice)s=merge(s,clone(part));layers.push('engine-uncalibrated');}
+  /* what holds only while the engine's own text layout hides the dialogue (hide.preflight, drawsHidden, glyphTrial): a build whose layout
+     was not found is measured and calibrated like any other game. input.layoutReady: the engine that said it found it (HookNative layoutFound) */
+  if(advice.length&&eng?.uncalibratedReady&&input.layoutReady===engine){s=merge(s,clone(eng.uncalibratedReady));layers.push('engine-uncalibrated-ready');}
  const family=eng?.families?.find(f=>f.matches(game?.key,exeName(input.exe)));
  if(family){s=merge(s,clone(family.settings));layers.push('engine-'+family.id);}
  // A Unity library entry can have a more specific scenario engine.

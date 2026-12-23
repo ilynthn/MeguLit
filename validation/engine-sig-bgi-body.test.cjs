@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* BGI / Ethornell: where the message window draws its dialogue (tools/engine-sigs/bgi-body.cjs, the reference of
+   native/megulithook/BgiBodySig.h). The bytes are the message window's Draw, its typewriters and the place that empties the
+   text layer of 素晴らしき日々 HD, each at its own address; native/megulithook/selftest/bgibody.cpp runs the C++ matcher on
+   the same bytes. A build that does not match is left alone: no hook, the game draws its own text. */
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const B=require('../tools/engine-sigs/bgi-body.cjs');
+const fx=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures','engine-sigs','bgi-body.json'),'utf8'));
+const BASE=0x431000,SIZE=0xe000;
+function image(s,edit=()=>{}){
+ const b=Buffer.alloc(SIZE,0xcc);
+ for(const p of s.pieces)Buffer.from(p.hex,'hex').copy(b,parseInt(p.va,16)-BASE);
+ edit(b,va=>parseInt(va,16)-BASE);return b;
+}
+test('the message window: one Draw for every typewriter, its text layer, the screen and the page clear',()=>{
+ for(const [name,s] of Object.entries(fx.snippets)){
+  const r=B.find(image(s),BASE);
+  assert.deepEqual({draw:'0x'+r.draw.toString(16),layer:r.layer,display:'0x'+r.display.toString(16),clears:r.clears.map(c=>'0x'+c.toString(16))},s.expect,name);
+ }
+});
+test('near misses give nothing: no typewriter, another Draw, another argument layout',()=>{
+ for(const [name,s] of Object.entries(fx.snippets)){
+  assert.equal(B.find(image({pieces:s.pieces.slice(0,2)}),BASE),null,name+': nothing types into the window');
+  assert.equal(B.find(image(s,(b,at)=>{b[at(s.expect.draw)]=0x90;}),BASE),null,name+': the call goes to no function');
+  assert.equal(B.find(image(s,(b,at)=>{const o=at(s.expect.draw);for(let i=o;i<o+0x180;i++)if(b[i]===0xc2&&b[i+1]===0x1c)b[i+1]=0x18;}),BASE),null,name+': six arguments');
+ }
+});
+test('the C++ selftest runs the same bytes',()=>{
+ const header=fs.readFileSync(path.join(__dirname,'..','native','megulithook','selftest','bgibody-snippets.h'),'utf8');
+ for(const s of Object.values(fx.snippets))for(const p of s.pieces)assert.ok(header.includes('{'+p.va+', "'+p.hex+'"}'),p.va);
+});

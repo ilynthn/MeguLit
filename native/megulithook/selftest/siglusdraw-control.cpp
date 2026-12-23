@@ -8,6 +8,7 @@ namespace Msg{static void Log(const char *,...) {}}
 #ifndef SIGLUS_HEADER
 #define SIGLUS_HEADER "../SiglusDraw.h"
 #endif
+static bool host_connected=true;
 #include SIGLUS_HEADER
 static int Failures=0,Checks=0;
 static void Check(bool ok,const char *s){Checks++;printf("%s %s\n",ok?"PASS":"FAIL",s);if(!ok)Failures++;}
