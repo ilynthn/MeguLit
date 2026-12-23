@@ -218,6 +218,11 @@ class HookNative{
     include('keepStream','^EmbedYURIS(?:Message|6)$',8);
    }
   }
+  /* draw.engineBody: the stream of the engine's own text layout is the dialogue from its first line (native/HookBridge.cs FirstDialoguePiece) */
+  if(require('./engine-body.cjs').asked(this.profile)){
+   const stream=Profiles.loadEngine(this.profile.engine).bodyStream;
+   if(stream)profile.bodyStream=stream;
+  }
   if(this.profile?.engine==='reallive'){
    const d=this.profile.draw;
    if((d?.realliveBacklog===true||d?.sourceHide&3)&&Profiles.loadEngine('reallive').logLayout(d)){
@@ -525,6 +530,8 @@ class HookNative{
    if(m.type==='hookEngineDraw'&&m.engine==='nitroplus'){require('./nitroplus-draw.cjs').receive(this,m.line);return;}
    if(m.type==='hookEngineDraw'&&m.engine==='spikechunsoft'){require('./spike-draw.cjs').receive(this,m.line);return;}
    if(m.type==='hookEngineDraw'&&m.engine==='reallive'){require('./reallive-draw.cjs').receive(this,m.line);return;}
+   /* draw.engineBody (native/megulithook/BgiBody.h, MajiroBody.h): the hidden dialogue's characters at the engine's own places (core/engine-body.cjs) */
+   if(m.type==='hookEngineDraw'&&(m.engine==='bgi'||m.engine==='majiro')){require('./engine-body.cjs').receive(this,m.line);return;}
    /* engine-draw MAGES (native/megulithook/MagesDraw.h, HookBridge EngineInfo): the engine's dialogue pages -> ToMe_CHARS, one line per page unit */if(m.type==='hookEngineDraw'&&m.engine==='mages'){this.magesDraw(String(m.line||''));return;}
    /* engine-draw SiglusEngine (native/megulithook/SiglusDraw.h): the runs the engine left undrawn (draw.sourceHide) become placed names, options and backlog rows (core/siglus-draw.cjs) */if(m.type==='hookEngineDraw'&&m.engine==='siglus'){require('./siglus-draw.cjs').receive(this,String(m.line||''));return;}
    if(m.type==='hookGpuPage'){const page=require('./overlay-placement.cjs').parsePage(m.line);/* #299/#307/#311 (Strawberry Nauts, FSN REMASTERED, ライムライト・レモネードジャム): a page the layer never located (gh=0, nothing awake, no places: the game draws its text another way) says nothing about the text window; taking it for 'window gone' hid the reader's line 0.1 s after each line came, so the box and the game's text were both gone */if(page&&!page.awake&&!(page.glyphHeight>0)&&!page.lines.some(l=>l.rects.length)){if(!this.unseenPageNoted){this.unseenPageNoted=true;this.trace?.('gpu page not located (gh=0): window state ignored');}return;}if(page){this.emit(page);/* the page on screen is the engine's own word on whether its text is shown (a wait marker leaving must not hide the reader's page; no page = text window gone, title) */if(page.armed&&(page.lines.some(l=>l.rects.length)||!page.awake)){/* only the reader's layer follows it: engineDialog stays untouched, or the first line of a page, handed over while the old page fades out, was taken for art text (2026-11-15: every page lost its first line) */this.emit({type:'hookDialog',visible:page.awake,engine:'gpupage'});}}return;}
@@ -692,10 +699,10 @@ class HookNative{
   else if(pending.length)next.dots=[...pending];
   if(m.state==='dots'&&Array.isArray(m.dots)){const dots=[...next.dots];for(const d of m.dots.slice(0,1024))if(d&&Number.isInteger(d.i)&&typeof d.ch==='string'&&/^[dcprb]$/.test(d.k)&&!dots.some(o=>o.i===d.i&&o.k===d.k&&(d.i>=0||o.ch===d.ch&&o.h===d.h)))dots.push({i:d.i,ch:d.ch.slice(0,2),h:d.h|0,b:d.b|0,a:d.a|0,x:d.x|0,y:d.y|0,s:d.s|0,k:d.k,path:String(m.path||'').slice(0,8),...(d.at&&typeof d.at.space==='string'&&/^(c|g|[mt]\d{1,5}x\d{1,5})$/.test(d.at.space)?{at:{x:d.at.x|0,y:d.at.y|0,space:d.at.space}}:{})});next.dots=dots.slice(0,2048);}
   this.state={...this.state,hookGlyphDots:this.state.hookGlyphPos?fillPlaces(next,this.state.hookGlyphPos):next};this.emit(m);}
- magesDraw(line){if(line.length>1000)return;const pid=this.gamePid?.()||0;if(!this.magesLive||this.magesLive.pid!==pid){const D=require('./mages-draw.cjs'),t=Profiles.get(this.profile,'draw.engineTable',null);this.magesLive=new D.MagesLive({table:t&&t.engine==='mages'?t:{}});this.magesLive.pid=pid;}for(const rec of this.magesLive.feed(line))this.charRects(rec);}
+ magesDraw(line){if(line.length>1000)return;const pid=this.gamePid?.()||0;if(!this.magesLive||this.magesLive.pid!==pid){const D=require('./mages-draw.cjs'),t=Profiles.get(this.profile,'draw.engineTable',null);this.magesLive=new D.MagesLive({table:t&&t.engine==='mages'?t:{charset:D.charsetOf(this.profileInput?.folder)||'sghd'}});this.magesLive.pid=pid;}for(const rec of this.magesLive.feed(line))this.charRects(rec);}
  clearNativeRuby(){const own=this.nativeRuby;if(own)for(const key of own.keys)if(this.sourceRuby?.get(key)===own.pairs)this.sourceRuby.delete(key);this.nativeRuby=null;}
  nativeLineRuby(rec){
-  if(rec.engine!=='krkr'&&rec.engine!=='renpy')return;
+  if(rec.engine!=='krkr'&&rec.engine!=='renpy'&&!require('./engine-body.cjs').asked(this.profile))return;
   this.clearNativeRuby();const pid=this.gamePid();if(!(pid>0)||!rec.text||!rec.ruby?.length)return;
   const pairs=require('./text-paths.cjs').rubyPairs(rec);if(!pairs.length)return;
   const keys=[...new Set([rec.text,rec.text.replace(/\s+/g,''),...(rec.engine==='renpy'?[RenpyAdvSource.textOf(rec)]:[])])],map=this.sourceRuby||(this.sourceRuby=new Map());
@@ -2500,6 +2507,8 @@ class HookNative{
     return this.hidingWanted===true&&p?.engine==='reallive'&&Profiles.loadEngine('reallive').logLayout(p.draw)?mask&2:0;
    mask&=3;
   }
+  /* draw.engineBody: the reader places the dialogue by the game's canvas; not read = the game keeps drawing it */
+  if(mask&1&&p?.engine==='siglus'&&p.draw?.engineBody===true&&!require('./siglus-draw.cjs').canPlace(this))return 0;
   if(mask&12&&!(this.ownTextFn?.()===true&&p?.engine==='siglus'&&require('./siglus-draw.cjs').canPlace(this)))mask&=3;return mask;}
  /* the hide switched, or what can be placed changed, since the control file was written (configure, a game start that set enabled after its first drawSync) */
  syncSourceHide(){if(this.nitroplusDraw&&!this.sourceHideWanted())require('./nitroplus-draw.cjs').reset(this);if(this.disposed||!(Profiles.get(this.profile,'draw.sourceHide',0)>0)||this.sourceHideWanted()===this.sourceHideSent)return;this.drawSync();}
@@ -2507,7 +2516,7 @@ class HookNative{
     this game's scripts (none when it reads nothing), and name / choice entries go out only while the reader is hiding the game's text:
     the hook blanks whatever layer it is given a role for, so the lines are the switch. probe entries blank nothing and always go out. */
  /* what the engine paths are handed: engineDrawProfile() (the user's name switch applied) with draw.layerRoles resolved below */
- hookDrawProfile(){const p=this.layerRoleProfile(this.engineDrawProfile());return p?.engine==='spikechunsoft'?require('./spike-draw.cjs').profile(this,p):p;}
+ hookDrawProfile(){const p=this.layerRoleProfile(this.engineDrawProfile());return p?.engine==='spikechunsoft'?require('./spike-draw.cjs').profile(this,p):p?.engine==='mages'?require('./mages-draw.cjs').profile(this,p):p;}
  layerRolesHiding(){return this.enabled===true&&this.preferences?.hookHide!==false;}
  layerRoleProfile(profile){const roles=profile?.draw?.layerRoles,backlog=profile?.draw?.artemisBacklog===true;
   if(!Array.isArray(roles)||(!roles.length&&!backlog))return profile;

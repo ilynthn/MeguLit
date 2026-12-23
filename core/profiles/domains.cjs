@@ -187,6 +187,7 @@ const DOMAINS={
  'draw.renpyChoiceHide':{bool:true},
  'draw.renpyBacklog':{bool:true},
  'draw.sourceHide':{number:[0,15],int:true,layer:'version'},
+ 'draw.engineBody':{bool:true},
  'draw.sourceHideProbe':{bool:true,layer:'version'},
  'draw.engineTable':{engineTable:true,nullable:true,layer:'version'},
  'draw.viaRoles':{regexList:{max:16,chars:64},layer:'version'},

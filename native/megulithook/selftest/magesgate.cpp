@@ -35,6 +35,7 @@ static struct { std::uint32_t w, h, x, y; } LayoutInfo[1024];
 static float ScaleValue = 1.5f;
 static std::uint16_t BackbufferSize[4] = {1920, 0, 1200, 0}; /* u16 width, u16 at +4 height: a 16:10 back buffer */
 static std::uint8_t *Pg(int p) { return PageMem.data() + (size_t)p * STRIDE; }
+static std::vector<unsigned> GlyphOps; static bool DrawPage = false;
 #pragma optimize("", off)
 extern "C" __declspec(noinline) int __cdecl FakeCommitBody(int page, int unused, int flag) {
   std::uint8_t *pg = Pg(page); int &len = *(int *)(pg + 0xc); std::uint8_t *a = pg + 0x3c;
@@ -50,8 +51,12 @@ extern "C" __declspec(noinline) int __cdecl FakeCommitBody(int page, int unused,
 }
 extern "C" __declspec(noinline) int __cdecl FakeCommit(int page,int unused,int flag){if(CommitAction)return CommitAction(page,unused,flag);return FakeCommitBody(page,unused,flag);}
 extern "C" __declspec(noinline) int __cdecl FakeClear(int page) { std::uint8_t *pg = Pg(page); memset(pg + 0x3c + 12 * S, 0, S); *(int *)(pg + 0xc) = 0; return 77 + page; }
-extern "C" __declspec(noinline) int __cdecl FakeGlyph(int tex, float sx, float sy, float sw, float sh, float x0, float y0, float x1, float y1, int color, unsigned op) { return tex + (int)x0 + (int)op; }
-extern "C" __declspec(noinline) void __cdecl FakeDialogue(int font, int page, unsigned opacity) { for (int i = 0; i < 3; i++) FakeGlyph(0x4e, 33.f * i, 0, 30, 30, 100.f + 30 * i, 800, 130.f + 30 * i, 830, 0xffffff, opacity); }
+extern "C" __declspec(noinline) int __cdecl FakeGlyph(int tex, float sx, float sy, float sw, float sh, float x0, float y0, float x1, float y1, int color, unsigned op) { GlyphOps.push_back(op); return tex + (int)x0 + (int)op; }
+// what the engine does with a page: one glyph a character, at its place in design pixels times the scale
+#define PAGE_GLYPHS(page, opacity) \
+  { std::uint8_t *a = Pg(page) + 0x3c; int n = *(int *)(Pg(page) + 0xc); \
+    for (int k = 0; k < n; k++) { float x = ((std::int16_t *)(a + 16 * S))[k] * ScaleValue, y = ((std::int16_t *)(a + 18 * S))[k] * ScaleValue; FakeGlyph(0x4e, 0, 0, 30, 30, x, y, x + 30, y + 45, 0xffffff, opacity); } }
+extern "C" __declspec(noinline) void __cdecl FakeDialogue(int font, int page, unsigned opacity) { if (DrawPage) { PAGE_GLYPHS(page, opacity) return; } for (int i = 0; i < 3; i++) FakeGlyph(0x4e, 33.f * i, 0, 30, 30, 100.f + 30 * i, 800, 130.f + 30 * i, 830, 0xffffff, opacity); }
 extern "C" __declspec(noinline) void __cdecl FakeDialogue2(int font, int page, unsigned opacity) { FakeDialogue(font, page, opacity); }
 extern "C" __declspec(noinline) int __cdecl FakeMenu(int shift) { int r = 0; for (int i = 0; i < 4; i++) r += FakeGlyph(0x51, 33.f * (i + shift), 64, 30, 30, 500.f + 30 * i, 200, 530.f + 30 * i, 230, 0x80ff80, 255); return r; }
 extern "C" __declspec(noinline) int __cdecl FakeMenu2() { return FakeGlyph(0x51, 0, 0, 30, 30, 10, 10, 40, 40, 0xffffff, 255); }
@@ -104,6 +109,29 @@ int main(int argc, char **argv) {
   Check(CountOf("ev=glyph site=") == 3, "menu runs: one line per change (" + std::to_string(CountOf("ev=glyph site=")) + ")");
   Check(Has("n=4 box=500,200,120,30 size=30 color=80ff80"), "menu run box, size, colour");
   for (auto &l : Lines) if (l.find("ev=glyph") != std::string::npos && l.find("box=100,800") != std::string::npos) Check(false, "drawDialogue glyph reported as UI");
+  if (argc < 2) { // draw.engineBody: a dialogue page left undrawn, its speaker, its choices and everything else drawn as before
+    DrawPage = true; Lines.clear();
+    SetLayout({0x8001, 0x3b0, 0x3b1, 0x8002, 0x254, 0xf4}); FakeClear(0); FakeCommit(0, 0, 0); GlyphOps.clear(); FakeDialogue(0, 0, 255);
+    Check(GlyphOps == std::vector<unsigned>({255, 255, 255, 255}) && !Has("hid=1"), "not asked for: the game draws the whole page");
+    InterlockedExchange(&HideBody, 1); GlyphOps.clear(); FakeDialogue(0, 0, 255);
+    Check(GlyphOps == std::vector<unsigned>({255, 255, 255, 255}), "asked for in the middle of a page: it stays whole");
+    FakeClear(0); FakeCommit(0, 0, 0); GlyphOps.clear(); FakeDialogue(0, 0, 255);
+    Check(GlyphOps == std::vector<unsigned>({255, 255, 0, 0}), "the next page: the dialogue is undrawn, the speaker is drawn");
+    Check(Has("role=line from=0 n=4 scale=1.5 hid=1 codes=8001"), "and the record says so");
+    SetLayout({0x24e}); LayoutInfo[0].x = 300; FakeCommit(0, 0, 0); GlyphOps.clear(); FakeDialogue2(0, 0, 200);
+    Check(GlyphOps == std::vector<unsigned>({200, 200, 0, 0, 0}), "a second piece on the same page is undrawn too");
+    Reported[0]--; GlyphOps.clear(); FakeDialogue(0, 0, 200);
+    Check(GlyphOps == std::vector<unsigned>({200, 200, 200, 200, 200}), "a page with a character nobody reported is the game's"); Reported[0]++;
+    Check(ReadUnread(" srcHide=1 body=1 unread=100-126,596,2880- ") && CannotRead(100) && CannotRead(126) && !CannotRead(127) && CannotRead(596) && !CannotRead(2879) && CannotRead(2880) && CannotRead(7000), "the characters the list has no letter for");
+    SetLayout({0x8001, 0x3b0, 0x3b1, 0x8002, 0x254, 0xf4}); FakeClear(0); FakeCommit(0, 0, 0); GlyphOps.clear(); FakeDialogue(0, 0, 255);
+    Check(GlyphOps == std::vector<unsigned>({255, 255, 255, 0}), "a character without a letter stays the game's, the rest of the line is undrawn");
+    Check(ReadUnread(" body=1 ") && !CannotRead(596) && !ReadUnread(" unread=x "), "no list, a broken list");
+    SetLayout({0x8001, 0x3b0, 0x3b1, 0x8002, 0x254, 0xf4}); FakeClear(0); FakeCommit(0, 0, 0); SetLayout({0x24e}); LayoutInfo[0].x = 300; FakeCommit(0, 0, 0);
+    FakeClear(7); SetLayout({0x205, 0x1de}); FakeCommit(7, 8, 0); GlyphOps.clear(); FakeDialogue(0, 7, 255); FakeMenu(0);
+    Check(GlyphOps == std::vector<unsigned>({255, 255, 255, 255, 255, 255}), "choices and menus are the game's");
+    InterlockedExchange(&HideBody, 0); GlyphOps.clear(); FakeDialogue(0, 0, 255);
+    Check(GlyphOps == std::vector<unsigned>({255, 255, 255, 255, 255}), "switched off: the page is drawn again at once"); DrawPage = false;
+  }
   bool longLine = false; for (auto &l : Lines) if (l.size() > 500) longLine = true;
   Check(!longLine, "every line fits MESSAGE_SIZE (500)");
   if (argc > 1) { FILE *f = fopen(argv[1], "wb"); if (f) { for (auto &l : Lines) fprintf(f, "%s\n", l.c_str()); fclose(f); } }

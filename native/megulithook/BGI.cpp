@@ -1161,6 +1161,9 @@ namespace
     {
       std::string sorigin = (char *)context->stack[Private::textIndex_];
       std::string s = buffer.strA();
+      // draw.engineBody (BgiBody.h): the engine lays the script's own text out, its glyphs stay undrawn
+      if (BgiBody::Keeps() && BgiBody::Blank(s))
+        return;
       if (endWith(sorigin, "\n"))
       {
         s += '\n';

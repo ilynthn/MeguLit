@@ -29,7 +29,7 @@ function parse(line){
   if(m[3])return {kind:m[3],detail:m[4]};
   const f=fields(m[2]),num=k=>f[k]===undefined?undefined:Number(f[k]);
   const r={kind:m[1],page:num('page'),seq:num('seq')};
-  if(m[1]==='add')Object.assign(r,{role:f.role||'line',from:num('from'),n:num('n'),scale:num('scale'),codes:hex4(f.codes||'')});
+  if(m[1]==='add')Object.assign(r,{role:f.role||'line',hidden:f.hid==='1',from:num('from'),n:num('n'),scale:num('scale'),codes:hex4(f.codes||'')});
   else if(m[1]==='more')r.codes=hex4(f.codes||'');
   else if(m[1]==='show')r.opacity=num('opacity');
   else if(m[1]==='glyph')Object.assign(r,{site:parseInt(f.site,16),n:num('n'),box:(f.box||'').split(',').map(Number),size:num('size'),color:f.color});
@@ -52,7 +52,7 @@ class PageTracker{
   if(!u||u.seq!==seq){if(u&&!u.cleared)this.events.push({type:'end',key:u.page+':'+u.seq});u={page,seq,role:role||'line',stream:[],glyphs:[],cleared:false,shown:false};this.pages.set(page,u);this.events.push({type:'start',key:page+':'+seq});}
   return u;}
  feed(line){const r=typeof line==='string'?parse(line):line;if(!r)return null;
-  if(r.kind==='add'){const u=this.unit(r.page,r.seq,r.role);if(r.from!==u.glyphs.length&&r.from===0){u.stream=[];u.glyphs=[];}
+  if(r.kind==='add'){const u=this.unit(r.page,r.seq,r.role);u.hidden=r.hidden===true;if(r.from!==u.glyphs.length&&r.from===0){u.stream=[];u.glyphs=[];}
    for(const c of r.codes){u.stream.push(c);if(!(c&0x8000))u.glyphs.push({code:c,rect:null,color:null,flag:0});}this.last=u;this.events.push({type:'grow',key:u.page+':'+u.seq});}
   else if(r.kind==='more'){const u=this.pages.get(r.page);if(u&&u.seq===r.seq)for(const c of r.codes){u.stream.push(c);if(!(c&0x8000))u.glyphs.push({code:c,rect:null,color:null,flag:0});}}
   else if(r.kind==='box'){const u=this.pages.get(r.page);if(u&&u.seq===r.seq)r.rects.forEach((q,k)=>{const g=u.glyphs[r.at+k];if(g){g.rect=q;g.color=r.color[k];g.flag=r.flag[k];}});}
@@ -72,7 +72,7 @@ class PageTracker{
    const g=u.glyphs[gi++];if(!g)break;const ch=this.char(c);
    if(mode==='name')name.push({...g,ch});else if(mode==='ruby'){reading+=ch;rubyGlyphs.push({...g,ch});}else{text.push({...g,ch});plain+=ch;}
   }
-  return {key:u.page+':'+u.seq,page:u.page,seq:u.seq,role:u.role,cleared:u.cleared,shown:u.shown,name:name.map(g=>g.ch).join(''),nameGlyphs:name,text:plain,glyphs:text,ruby,rubyGlyphs};}
+  return {key:u.page+':'+u.seq,page:u.page,seq:u.seq,role:u.role,cleared:u.cleared,shown:u.shown,hidden:u.hidden===true,name:name.map(g=>g.ch).join(''),nameGlyphs:name,text:plain,glyphs:text,ruby,rubyGlyphs};}
  /* the choices on a Sel / SysSel page: one per flag value (the engine's choice number), in order */
  selectionRole(page){return page===this.sel?'choice':page>=this.sysSel&&page<this.sel?'menu':null;}
  choices(page){const v=this.view(page);if(!v)return [];const by=new Map();
@@ -110,6 +110,26 @@ function viewport({bb=[0,0],client=[0,0]}={}){
    reported again with more text (CHAOS;CHILD's split lines); a clear (or the page starting over) reports that line once more,
    empty and not hidden (the protocol's "gone"); choices are one UI snapshot per page (group C / Y<page>) and an empty snapshot at
    the clear; the speaker is role=name (group N). Only complete units go out (every character has its box). */
+/* the charset of a game no version table names: its own script says (services/original-engines/mages.cjs), 'sghd' when it has none to read */
+function charsetOf(folder){try{const m=require('../services/original-engines/mages.cjs'),f=folder?m.sources(folder)[0]:null,c=f?m._internal.measured(f):null;return c?.hits>=10?c.id:null;}catch{return null;}}
+/* its characters would come out as other characters: the game keeps drawing its dialogue */
+function profile(h,p){
+ if(p?.draw?.engineBody!==true||p.draw.engineTable)return p;
+ const id=charsetOf(h.profileInput?.folder);
+ return {...p,draw:{...p.draw,...(id?{unread:unreadOf(id)}:{sourceHide:0,engineBody:false})}};
+}
+/* a glyph the list has no letter for (a heart, a button picture, a code past its end): the game keeps drawing it on a hidden page
+   (native/megulithook/MagesDraw.h Kept) and the reader leaves its place empty */
+const unreadable=ch=>{const c=ch.codePointAt(0);return c>=0xe000&&c<0xf900||c===0xfffd;};
+const unreadMemo=new Map();
+function unreadOf(id){
+ if(!unreadMemo.has(id)){
+  const out=[],cs=[...require('../services/original-engines/mages.cjs')._internal.charset(id)];
+  cs.forEach((ch,i)=>{if(!unreadable(ch))return;const last=out.at(-1);if(last&&last[1]===i-1)last[1]=i;else out.push([i,i]);});
+  unreadMemo.set(id,[...out.map(([a,b])=>a===b?a:a+'-'+b),cs.length+'-'].join(','));
+ }
+ return unreadMemo.get(id);
+}
 class MagesLive{
  constructor({table={},charset=null}={}){
   const cs=charset!=null?charset:require('../services/original-engines/mages.cjs')._internal.charset(['sghd','default','sglbp','sgmde'].includes(table.charset)?table.charset:'sghd');
@@ -147,8 +167,8 @@ class MagesLive{
     emit(v.key+'/'+c.id,this.rec({line,rects:rs,text:c.text,role,id:c.id,box:[x0,y0,x1-x0,y1-y0],color:c.glyphs[0].color}));}return out;}
   if(v.nameGlyphs.length){const rs=v.nameGlyphs.map(g=>g.rect);const x0=Math.min(...rs.map(q=>q[0])),y0=Math.min(...rs.map(q=>q[1])),x1=Math.max(...rs.map(q=>q[0]+q[2])),y1=Math.max(...rs.map(q=>q[1]+q[3]));
    emit(v.key+'/name',this.rec({line,rects:rs,text:v.name,role:'name',id:'N:'+r.page,box:[x0,y0,x1-x0,y1-y0],color:v.nameGlyphs[0].color}));}
-  if(v.glyphs.length)emit(v.key,this.rec({line,rects:v.glyphs.map(g=>g.rect),text:v.text,color:v.glyphs[0].color}));
+  if(v.glyphs.length)emit(v.key,this.rec({line,rects:v.glyphs.map(g=>g.rect),text:v.hidden?[...v.text].map(ch=>unreadable(ch)?'　':ch).join(''):v.text,color:v.glyphs[0].color,/* left undrawn by the engine (draw.engineBody), with the readings it set over it */...(v.hidden?{hidden:true,ruby:v.ruby.map(([from,to,reading])=>[from,to-from,reading])}:{})}));
   return out;}
 }
 
-module.exports={parse,PageTracker,toChars,viewport,MagesLive,SEL_PAGE,SYSSEL_PAGE};
+module.exports={parse,PageTracker,toChars,viewport,MagesLive,charsetOf,profile,SEL_PAGE,SYSSEL_PAGE};

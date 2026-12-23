@@ -525,6 +525,11 @@ module.exports={
      strings and backlog); only the glyphs are pushed blank, so no write-back reply can come late. 0 = the kernel: nothing is
      left out there (control file '#cfg ... srcHide=<n>', native/megulithook/SiglusDraw.h) */
   sourceHide:0,
+  /* 2026-12-23 (SiglusEngine, BGI, Majiro, MAGES: a game nobody calibrated had its line hidden, but the reader had to find the place
+     by a calibration) with the line bit of sourceHide, the engine layer also reports where its own layout put every character of the
+     dialogue it leaves undrawn (control file '#cfg ... srcHide=<n> body=1'), and the reader draws the line there from the first one
+     on (core/engine-body.cjs). false = the kernel: the dialogue is placed by calibration or the glyph search */
+  engineBody:false,
   /* 2026-12-08 (RealLive, docs/engine-reallive-embed.md) the engine layer says when it left the dialogue undrawn
      ('MeguLit_SRCHIDE hit', native/megulithook/RealliveDraw.h) and HookBridge makes that stream hide-only. Such an engine's
      dialogue stream is read-only until then, so its sourceHide mask is also sent while the hide probe runs (隐藏游戏原文 on,

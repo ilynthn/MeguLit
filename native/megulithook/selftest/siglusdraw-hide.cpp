@@ -266,6 +266,21 @@ int main() {
   bool choiceShown = false; for (auto &l : Logs) if (l.find("role=choice") != std::string::npos) choiceShown = l.find(" hid=1") == std::string::npos;
   Check(Own(choice, L'は') && choiceShown, "a role outside the mask is pushed as it is and its run has no hid");
 
+  /* body=1 (draw.engineBody): the hidden dialogue alone is reported, every character of it, each run with its add_msg call */
+  Control(L"\xfeff#cfg roles=0 embed=0 zh=1 srcHide=1 body=1\r\n");
+  EnterCriticalSection(&SiglusDraw::Lock); SiglusDraw::Flush(); LeaveCriticalSection(&SiglusDraw::Lock); Logs.clear();
+  auto frame = [&](unsigned char *msg) { static float param[16]; static DWORD args[40]; args[1] = (DWORD)(uintptr_t)param; SiglusDraw::OnFrame((uintptr_t)msg, (const unsigned char *)args); };
+  S.frameX = 0; S.frameY = 4; S.frameArgX = 0x20; S.frameArgY = 0x24;
+  SiglusDraw::LineEntry(); long first = SiglusDraw::Message;
+  for (int i = 0; i < 45; i++) LineCall(Vec(MsgA), Moji((wchar_t)(0x3042 + i % 20), i * 20, 0));
+  int before = Runs(); frame(MsgA);
+  char m1[40]; sprintf_s(m1, " msg=%ld ", first); size_t glyphs = 0; bool sameMsg = true;
+  for (auto &l : Logs) if (l.find("role=line") != std::string::npos) { size_t n = l.find(" n="); glyphs += (size_t)atoi(l.c_str() + n + 3); sameMsg = sameMsg && l.find(m1) != std::string::npos; }
+  Check(before == 1 && Runs() == 2 && glyphs == 45 && sameMsg, "body=1: a long hidden row arrives whole in two records of one message, the last one on the message's first frame");
+  Logs.clear(); SiglusDraw::LineEntry(); LineCall(Vec(MsgA), Moji(L'次', 900, 0)); frame(MsgA);
+  sprintf_s(m1, " msg=%ld ", first + 1); Check(Runs() == 1 && Has(m1), "the text that goes on in the same row after a click is the next message");
+  Control(L"\xfeff#cfg roles=0 srcHide=1\r\n"); Check(!SiglusDraw::Observing && !SiglusDraw::Body, "body=1 gone: the dialogue alone is hidden without records, as before");
+
   /* the hide stops with the control file */
   Control(L"\xfeff#cfg roles=0 embed=0 zh=1\r\n");
   Check(SiglusDraw::Installed && !SiglusDraw::HideMask && Own(One(LineCall, MsgA, L'雪'), L'雪'), "srcHide gone from the control file: the glyph is the game's again (the hooks stay, pass-through)");
