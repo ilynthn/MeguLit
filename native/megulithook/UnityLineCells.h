@@ -143,7 +143,7 @@ namespace UnityLineCells
     std::wstring last;       // the last look's text and places
     bool typed = false;      // it grew by a character or two at a time
     unsigned page = 0;       // a new number whenever the text is not the last one going on
-    unsigned long long grew = 0, still = 0;
+    unsigned long long grew = 0, still = 0, told = 0;
     static bool Closed(const std::wstring &s)
     {
       static const std::wstring marks = L"。！？!?」』）)♪】〉》";
@@ -157,12 +157,21 @@ namespace UnityLineCells
       if (shown != text)
       {
         const bool grows = !text.empty() && shown.size() > text.size() && !shown.compare(0, text.size(), text);
-        if (!grows) { page = ++pages; typed = shown.size() <= 2; }
+        const bool blinks = !shown.empty() && shown.size() < text.size() && text.size() - shown.size() <= 2 && !text.compare(0, shown.size(), shown); // a wait mark after the text
+        if (blinks) {}
+        else if (!grows) { page = ++pages; typed = shown.size() <= 2; }
         else if (shown.size() - text.size() <= 3) typed = true;
         text = shown; grew = now;
       }
-      if (signature != last) { last = signature; still = now; return false; }
-      return now > still && now - grew >= (!typed ? 0ull : Closed(text) ? 150ull : 350ull);
+      const bool moved = signature != last;
+      if (moved) { last = signature; still = now; }
+      const unsigned long long quiet = now - grew, wait = !typed ? 0ull : Closed(text) ? 150ull : 350ull;
+      if (quiet < wait) return false;
+      if (!moved && now > still) return true;
+      /* a text that never stands still (its window sways or shakes) is told now and then: covered and never told, nobody would draw it */
+      if (quiet < wait + 300 || now - told < 250) return false;
+      told = now;
+      return true;
     }
   };
 }

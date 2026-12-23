@@ -59,7 +59,8 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...(Profiles.get(profile,'draw.fvpInput',false)===true?{fvpInput:true}:{}),
  ...(Profiles.get(profile,'draw.minoriInput',false)===true?{minoriInput:true}:{}),
  ...(Profiles.get(profile,'draw.spikechunsoftInput',false)===true?{spikechunsoftInput:true}:{}),
- ...(Profiles.get(profile,'draw.unityUiHide',false)===true?{unityUiHide:true}:{}),
+ /* one of the two hides a line: with unityLines on, unityUiHide (an older record, a player's switch) stands back */
+ ...(Profiles.get(profile,'draw.unityUiHide',false)===true&&Profiles.get(profile,'draw.unityLines',false)!==true?{unityUiHide:true}:{}),
  ...(Profiles.get(profile,'draw.unityLines',false)===true?{unityLines:true}:{}),
  ...(Profiles.get(profile,'draw.unityBacklog',false)===true?{unityBacklog:true}:{}),
  ...unityComponents(Profiles.get(profile,'draw.unityComponents',[])),

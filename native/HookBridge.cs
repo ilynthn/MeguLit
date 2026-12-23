@@ -2341,7 +2341,8 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
     later backlog or menu can be the first caller to request the same glyphs. Already proven and read-only layers still work. */
  static bool GlyphLineStandDown(Candidate c){return c!=null&&c.embed&&!c.hideOnly&&(GlyphPassLeaked||!ProfileGlyphTrial&&!GlyphProven);}
  /* the engine side already draws this line invisible (hide.engineAlone): a glyph blanked as well stays blank in the engine's glyph cache */
- static volatile bool ProfileEngineAlone,ProfileEngineOnly;
+ static volatile bool ProfileEngineAlone;
+ static volatile bool ProfileEngineOnly;
  static bool EngineAlone(){return ProfileEngineAlone&&Volatile.Read(ref EngineHideOn)>0&&!EngineTrialFailed;}
  static bool GlyphWanted(){lock(Gate){Candidate c;return !EngineAlone()&&!GpuSact2Ready&&!HookTarget.ChineseText&&!GlyphCached&&Enabled&&(ReplacementEnabled||ProbeWanted)&&Selected!=""&&Candidates.TryGetValue(Selected,out c)&&(c.gdiProbe||GlyphAll||RememberedHide(c));}}
  static bool GlyphLineDisabled(){lock(Gate){Candidate c;return Selected!=""&&Candidates.TryGetValue(Selected,out c)&&GlyphLineStandDown(c);}}

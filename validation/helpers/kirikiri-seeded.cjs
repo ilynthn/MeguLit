@@ -7,7 +7,7 @@
 const Profiles=require('../../core/profiles/index.cjs');
 /* the same for any engine file that advises uncalibrated games (NScripter: its own reader for the dialogue and the select menu) */
 function seededFor(engine,input={}){
- const file=Profiles.loadEngine(engine),advice=file.uncalibrated;delete file.uncalibrated;
+ const file=Profiles.loadEngine(Profiles.engineId(engine)||engine)/* a framework (Utage) stands on its parent's advice */,advice=file.uncalibrated;delete file.uncalibrated;
  try{return Profiles.profileFor({engine,...input});}finally{if(advice!==undefined)file.uncalibrated=advice;}
 }
 const seeded=(input={})=>seededFor('kirikiri',input);

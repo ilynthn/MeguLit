@@ -40,6 +40,7 @@ namespace Il2cppUiHide
      bridge moves on to another stream (a game with an ADV and an NVL window). */
   struct Body { void *component; uintptr_t handle; UnityLineCells::Pace pace; int sentences; unsigned order; };
   static std::vector<Body> Bodies;
+  static std::vector<std::wstring> Read16; // the last sentences told
   static std::vector<Hidden> LineMesh, LineText; // what is undrawn for the line and its name: the renderer, the TextMeshPro alpha
   static UnityLineCells::Pace NamePace;
   static Told ToldLine, ToldName;
@@ -293,7 +294,7 @@ namespace Il2cppUiHide
     UnityChoiceText::Box b{};
     if (!Project(component, sw, sh, projection, matrix) || !projection.box(matrix, 0, 0, layout.em, layout.em, b)) return false;
     em = b.b - b.t;
-    if (em < 4) return false;
+    if (em < 4 || layout.cells.size() > 1500) return false; // more than the reader takes: the game goes on drawing it
     int inside = 0, outside = 0;
     for (auto &c : layout.cells)
     {
@@ -388,6 +389,27 @@ namespace Il2cppUiHide
     return false;
   }
   static Body *BodyOf(void *component) { for (auto &b : Bodies) if (b.component == component) return &b; return nullptr; }
+  static std::wstring Flat(std::wstring s)
+  {
+    s.erase(std::remove_if(s.begin(), s.end(), [](wchar_t c) { return c == L'\n' || c == L'\r' || c == L' ' || c == L'　'; }), s.end());
+    return s;
+  }
+  /* A question of the game's own windows (「セーブしますか？」), or its log (a text with a sentence in it that was just read): neither is
+     the dialogue. Asked only of a component that is not known as one: a character's question is said where the lines are. */
+  static bool SystemText(const std::wstring &shown)
+  {
+    const std::wstring s = Flat(shown);
+    if (s.empty() || s.back() == L'？' || s.back() == L'?' || s.find(L"ください") != std::wstring::npos) return true;
+    for (auto &read : Read16) if (read.size() >= 6 && s.find(read) != std::wstring::npos) return true;
+    return false;
+  }
+  static void Remember(const std::wstring &shown)
+  {
+    const std::wstring s = Flat(shown);
+    if (!Read16.empty() && s.find(Read16.back()) == 0) { Read16.back() = s; return; }
+    Read16.push_back(s);
+    if (Read16.size() > 16) Read16.erase(Read16.begin());
+  }
   static void Learn(const Plate &p)
   {
     for (size_t i = Bodies.size(); i-- > 0;)
@@ -403,7 +425,7 @@ namespace Il2cppUiHide
       if (p.name) continue;
       const bool framework = UnityRoles::RoleOf(p.component).role == UnityRoles::Line;
       if (!framework && !(p.known && check_embed_able(p.tp))) continue;
-      if (!Seeable(p.component) || !Dialogue(TextOf(p.component)) || (!framework && OneOfMany(p))) continue;
+      if (!Seeable(p.component) || !Dialogue(TextOf(p.component)) || (!framework && (SystemText(TextOf(p.component)) || OneOfMany(p)))) continue;
       Learn(p);
     }
   }
@@ -431,6 +453,22 @@ namespace Il2cppUiHide
     NamePace.Look(name, name, 0, LinePages);
     Tell(L"name", ToldName, NamePace.page, true, sw, sh, em, layout.colour, cells);
   }
+  // the same words on the same place in a second component (a shadow made of a copy): undrawn with the line
+  static void CoverTwins(void *line, const std::vector<std::wstring> &cells, int sw, int sh, int em, std::vector<void *> &kept)
+  {
+    const std::wstring words = Flat(TextOf(line));
+    int x = 0, y = 0;
+    if (words.empty() || cells.empty() || swscanf_s(cells[0].c_str(), L"%d,%d", &x, &y) != 2) return;
+    for (auto &p : Seen)
+    {
+      if (p.component == line || !Seeable(p.component) || Flat(TextOf(p.component)) != words) continue;
+      Layout layout;
+      std::vector<std::wstring> other;
+      int size = 0, ox = 0, oy = 0;
+      if (!Measure(p.component, layout) || !Place(p.component, layout, sw, sh, other, size) || swscanf_s(other[0].c_str(), L"%d,%d", &ox, &oy) != 2) continue;
+      if (abs(ox - x) <= em / 2 && abs(oy - y) <= em / 2 && CoverText(p.component)) kept.push_back(p.component);
+    }
+  }
   static void LinesLook(ULONGLONG now)
   {
     FindBodies();
@@ -447,13 +485,14 @@ namespace Il2cppUiHide
       return;
     }
     const bool hidden = LinesHide && CoverText(body->component);
-    if (hidden) kept.push_back(body->component);
+    if (hidden) { kept.push_back(body->component); CoverTwins(body->component, cells, sw, sh, em, kept); }
     std::wstring shown, signature;
     for (auto &c : layout.cells) if (!c.reading) shown += c.c;
     for (auto &c : cells) signature += c;
     const unsigned page = body->pace.page;
     const bool ready = body->pace.Look(shown, signature, now, LinePages);
     if (page != body->pace.page) { body->sentences++; Gone(L"line", ToldLine); }
+    if (ready) Remember(shown);
     if (ready) Tell(L"line", ToldLine, body->pace.page, hidden, sw, sh, em, layout.colour, cells);
     NamePlates(body->component, sw, sh, kept);
     Uncover(kept);

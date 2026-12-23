@@ -57,7 +57,7 @@ test('engine-uncalibrated: only a game nobody calibrated gets the advice; a game
  /* this PC's first-play calibration and the player's switches are made over the advice and stay over it */
  assert.equal(Profiles.profileFor({engine:'kirikiri',exe:'D:/g/Unknown.exe',auto:{page:{holdMs:5}}}).layers,'core+engine+engine-uncalibrated+auto');
  /* engines whose file gives no advice have no such layer */
- for(const file of fs.readdirSync(Profiles.ENGINE_DIR).filter(f=>f.endsWith('.cjs'))){const e=require(path.join(Profiles.ENGINE_DIR,file));assert.equal(has(Profiles.profileFor({engine:e.engine,exe:'D:/g/Unknown.exe'})),!!e.uncalibrated,e.engine);}
+ for(const file of fs.readdirSync(Profiles.ENGINE_DIR).filter(f=>f.endsWith('.cjs'))){const e=require(path.join(Profiles.ENGINE_DIR,file));assert.equal(has(Profiles.profileFor({engine:e.engine,exe:'D:/g/Unknown.exe'})),!!(e.uncalibrated||e.parent&&Profiles.loadEngine(e.parent).uncalibrated),e.engine);}
  assert.equal(has(Profiles.profileFor({})),false);
  /* any later layer wins, key by key */
  const mine=Profiles.profileFor({engine:'kirikiri',exe:'D:/g/Unknown.exe',user:{hide:{giveBack:false}}});

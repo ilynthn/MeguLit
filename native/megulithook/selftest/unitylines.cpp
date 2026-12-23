@@ -385,6 +385,28 @@ int main()
     text->active = false;
   }
 
+  // the game's own windows: a question and the log are set by the same call as the line and stay the game's
+  {
+    on = {say}; LinesForget(); wire.clear(); line->active = true;
+    LayTmp(line, L"夕焼けがきれいだった。"); Set(line, say); Frames();
+    auto ask = Label(&TmpClass, L"Question", menu, 300, 400), log = Label(&TmpClass, L"Log", menu, 300, 600);
+    LayTmp(ask, L"セーブデータを上書きしますか？"); Set(ask, say); Frames();
+    Check(ask->alpha == 1 && line->alpha == 0 && Now(L"line").text == L"夕焼けがきれいだった。", "a question of the game's own window stays the game's, the line stays hidden");
+    LayTmp(line, L"そして夜が来た。"); Set(line, say); Frames();
+    LayTmp(log, L"夕焼けがきれいだった。\nそして夜が来た。"); Set(log, say); Frames();
+    Check(log->alpha == 1 && Now(L"line").text == L"そして夜が来た。", "the log is not taken for a line");
+    ask->active = log->active = false;
+    auto shadow = Label(&TmpClass, L"Shadow", window, 102, 198);
+    LayTmp(shadow, L"そして夜が来た。"); Set(shadow, say); Frames();
+    Check(shadow->alpha == 0 && line->alpha == 0, "a shadow made of a second component goes with the line");
+    shadow->active = false; Frames();
+    UnityLineCells::Pace pace; unsigned pages = 0; bool told = false;
+    for (int i = 0; i < 40; i++) told = pace.Look(L"揺れる窓の台詞。", std::to_wstring(i), 5000 + i * 17, pages) || told;
+    Check(told && pages == 1, "a line in a window that never stands still is told all the same");
+    pace.Look(L"揺れる窓の台詞。▼", L"m", 6000, pages); pace.Look(L"揺れる窓の台詞。", L"n", 6500, pages);
+    Check(pages == 1, "a blinking wait mark starts no page");
+  }
+
   // 11. off, and the host goes away
   on = {say}; LinesForget(); line->active = true; LayTmp(line, L"最後の台詞です。"); Set(line, say); Frames();
   Check(line->alpha == 0, "hidden before the switch");

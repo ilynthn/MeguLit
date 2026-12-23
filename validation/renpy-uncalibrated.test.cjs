@@ -119,6 +119,17 @@ test('each sentence is read once, stands where the game put it, and leaves with 
   assert.deepEqual(r.page(), []);
 });
 
+test('a calibration left by the version before: the sentence is hidden by the script alone and drawn once', { skip }, t => {
+  const auto = { calibrate: { positionSource: 'engine', textBox: null, hideMethod: 'hide' }, page: { effectFrames: null }, hide: { textEffectsRead: false }, placement: { firstLineAnchor: 'box' } };
+  const p = Profiles.profileFor({ engine: 'renpy', exe: 'D:/g/Unknown.exe', auto });
+  assert.match(p.layers, /engine-uncalibrated\+auto/);
+  assert.equal(p.hide.engineOnly, true, 'no second hide through the text stream');
+  assert.equal(ED.krkrControlText(ED.settings(p)), ED.krkrControlText(ED.settings(bare)));
+  const r = reader(t, p);
+  r.step('line');
+  assert.deepEqual([r.said(), r.page(), r.boxes()], [[FIRST], [FIRST], [[160, 550]]]);
+});
+
 test('NVL: the page keeps every row on its own place, rows that scroll away leave it, a cleared page leaves nothing', { skip }, t => {
   const r = reader(t, bare);
   for (const name of ['nvl 1', 'nvl 2', 'nvl 3']) r.step(name);

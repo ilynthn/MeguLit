@@ -70,6 +70,10 @@ function reader(t, profile) {
   };
 }
 
+/* a record the build before this layer left on this PC (data/config/auto-profiles, core/auto-profile.cjs calibrate) */
+const oldRecord = mode => ({ calibrate: { positionSource: 'engine', textBox: { x: 100, y: 480, w: 900, h: 120, client: [1280, 720] }, hideMethod: mode },
+  page: { effectFrames: null }, hide: { textEffectsRead: mode === 'read' }, placement: { firstLineAnchor: 'box' } });
+
 test('only a Unity game nobody calibrated has its dialogue component followed; a seeded game keeps every byte', () => {
   for (const engine of ['unity', 'Unity (Utage)', 'Unity (Naninovel)']) {
     const p = Profiles.profileFor({ engine });
@@ -154,6 +158,29 @@ test('a hidden name plate is drawn in its place, without a second plate, and lea
   assert.equal(r.names.size, 0);
   r.hook.enabled = true; r.hook.preferences = { hookHideNames: true };
   assert.equal(r.hook.speakerPlate('美咲'), false);
+});
+
+test('a calibration left by the version before: the line is hidden by one hand and drawn once, never blank', t => {
+  for (const mode of ['hide', 'read']) {
+    const p = Profiles.profileFor({ engine: 'unity', exe: 'D:/g/Unknown.exe', auto: oldRecord(mode) });
+    assert.match(p.layers, /engine-uncalibrated\+auto/);
+    assert.match(ED.krkrControlText(ED.settings(p)), / unityLines=1/, mode);
+  }
+  const both = Profiles.profileFor({ engine: 'unity', exe: 'D:/g/Unknown.exe', auto: oldRecord('hide'), user: { draw: { unityUiHide: true } } });
+  assert.doesNotMatch(ED.krkrControlText(ED.settings(both)), /unityUiHide/, 'the older renderer hide stands back');
+  const r = reader(t, both);
+  r.tell(cells('line', 1, ['今日は晴れだから、', '散歩に行こう。']));
+  assert.deepEqual([r.said(), r.page(), r.boxes()], [['今日は晴れだから、散歩に行こう。'], ['今日は晴れだから、散歩に行こう。'], [[160, 500]]]);
+  r.tell(cells('line', 1, ['今日は晴れだから、', '散歩に行こう。'], { hidden: 0 }));
+  assert.equal(r.said().length, 1);
+  r.tell(gone('line', 1), cells('line', 2, ['そうだね。'], { hidden: 0 }));
+  assert.deepEqual([r.said().at(-1), r.page()], ['そうだね。', []], 'hide off: read, and the game draws it');
+});
+
+test('a wait mark blinking behind the text is no part of it', t => {
+  const r = reader(t, bare);
+  r.tell(cells('line', 1, ['夜が来た。▼'])); r.tell(cells('line', 1, ['夜が来た。'])); r.tell(cells('line', 1, ['夜が来た。▼']));
+  assert.deepEqual([r.said(), r.page()], [['夜が来た。'], ['夜が来た。']]);
 });
 
 test('broken or incomplete reports change nothing', t => {

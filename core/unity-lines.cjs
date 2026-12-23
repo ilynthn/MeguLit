@@ -61,6 +61,8 @@ function layout(cells) {
     if (last && /^[\ud800-\udbff]$/.test(last.ch) && /^[\udc00-\udfff]$/.test(c.ch)) { last.ch += c.ch; continue; }
     chars.push({ ch: c.ch, rect: c.rect, row });
   }
+  /* the mark a game blinks behind its text while it waits for a click */
+  while (chars.length > 1 && /^[▼▽▾▿▶▷►]$/.test(chars.at(-1).ch)) chars.pop();
   for (const c of chars) if (/^[\ud800-\udfff]$/.test(c.ch)) c.ch = '�';
   return { chars, readings };
 }
