@@ -88,15 +88,23 @@ domTest('the sentence on the page is hidden again when the original is hidden ag
 });
 
 domTest('a page that started while the original was shown is hidden too, with its face and the icon in its text left alone',async()=>{
+ /* the outline: 4 as the engine ships, and 12, where the icon the game draws after a glyph covers part of that glyph's outline
+    (2026-12-23, CI: with the runner's font the engine's own 4 already reached the icon, and showing the page again drew the
+    outline over the icon instead of under it) */
+ for(const outline of [4,12]){
  const r=await rig({rehide:true});
  try{
+  await r.run(o=>{Bitmap.prototype.outlineWidth=o;msg.contents.outlineWidth=o;},outline);
   const shown=await r.say('薬*を拾った');assert.ok(shown.ink>500);
   const iconOnly=await r.run(()=>{const b=new Bitmap(msg.contents.width,msg.contents.height);b.blt(face,0,0,144,144,0,0);const x=168+b.measureTextWidth('薬')+2;b.blt(icon,0,0,32,32,x,2);
    const d=b._context.getImageData(0,0,b.width,b.height).data;let ink=0;for(let i=3;i<d.length;i+=4)if(d[i]&&(i>>2)%b.width>=144)ink++;return {all:b._canvas.toDataURL(),ink};});
   const hidden=await r.hide(true);assert.equal(hidden.all,iconOnly.all,'only the glyphs are gone: the face and the icon are where the game drew them');
   assert.equal(hidden.hidden,true);assert.equal(hidden.text,'薬を拾った');
-  assert.equal((await r.hide(false)).all,shown.all,'shown again: the game\'s page, pixel for pixel');
+  const back=await r.hide(false);assert.equal(back.all,shown.all,'shown again: the game\'s page, pixel for pixel (outline '+outline+')');
+  assert.ok(back.dirty>hidden.dirty,'the bitmap is marked changed: its texture is sent again');
+  assert.equal((await r.hide(true)).all,iconOnly.all,'and hidden once more');assert.equal((await r.hide(false)).all,shown.all,'and shown once more');
  }finally{await r.close();}
+ }
 });
 
 domTest('typing that goes on while the original is shown is hidden with the rest, and typing after that is withheld',async()=>{
