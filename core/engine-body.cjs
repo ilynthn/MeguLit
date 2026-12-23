@@ -13,22 +13,23 @@
        pen=<x,y,w;...> text=<one character a pen>
      ToMe_DRAWRUN engine=<e> typing=<message> at= ...   like body=, for characters still being typed: painted, never read as a line
      ToMe_DRAWRUN engine=<e> cleared=<message>
-     ToMe_DRAWRUN engine=<e> ready                      the text layout of this build was found: the places come from the engine */
+     ToMe_DRAWRUN engine=<e> ready                      the text layout of this build was found, said once a connection */
 const {formatChars}=require('./text-paths.cjs');
 const ENGINES=new Set(['siglus','bgi','majiro','mages','reallive','softpal','advhd','fvp']);
-const MAX_CELLS=2000;
+const MAX_CELLS=2000;/* of one record; a longer message goes on as another line of the page */
 /* the profile asks for it: the engine's dialogue left undrawn at the source, its places reported */
 function asked(profile){const d=profile?.draw;return ENGINES.has(profile?.engine)&&d?.engineBody===true&&(d.sourceHide&1)===1;}
 const allowed=h=>asked(h.profile)&&h.hidingWanted===true;
-const state=h=>h.engineBody||(h.engineBody={line:0,message:null,shown:null});
+/* one game process: the numbers of the next one start over */
+const state=h=>{const pid=h.gamePid?.()||0;return h.engineBody?.pid===pid?h.engineBody:h.engineBody={pid,line:0,message:null,shown:null};};
 /* cells = [{ch, rect:[x,y,w,h]}] of `message` (any key that names it), on a canvas [w,h]; more cells of the same message go on it.
    ruby = [[first cell, cells, reading]] the game sets over them */
 function add(h,{engine,message,canvas,cells,color,ruby=[]}){
  if(!allowed(h)||engine!==h.profile.engine||!Array.isArray(canvas)||!cells.length)return;
  const s=state(h);
- if(!s.message||s.message.key!==message)s.message={key:message,line:++s.line,cells:[],ruby:[]};
+ const last=s.message?.key===message?s.message:null;
+ if(!last||last.cells.length+cells.length>MAX_CELLS)s.message={key:message,line:++s.line,from:last?last.from+last.cells.length:0,cells:[],ruby:[]};
  const m=s.message;
- if(m.cells.length+cells.length>MAX_CELLS)return;
  m.ruby.push(...ruby.map(([at,n,reading])=>[at+m.cells.length,n,reading]));
  m.cells.push(...cells);m.canvas=canvas;m.color=color||m.color;
  publish(h);
@@ -44,7 +45,7 @@ function typing(h,m){
  h.emit({type:'hookCharRects',engine:m.engine,line:s.message?.key===m.typing?s.message.line:s.line+1,hidden:true,typing:true,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:t.cells.map(c=>c.rect),color:m.color,text:t.cells.map(c=>c.ch).join('')});
 }
 /* the message's places are said again (its text window moved) */
-function move(h,cells){const m=h.engineBody?.message;if(!m||!allowed(h)||cells.length!==m.cells.length)return;m.cells=cells;publish(h);}
+function move(h,cells){const m=h.engineBody?.message;if(!m||!allowed(h)||cells.length!==m.from+m.cells.length)return;m.cells=cells.slice(m.from);publish(h);}
 function publish(h){
  const s=state(h),m=s.message,text=m.cells.map(c=>c.ch).join('');
  if(!text.trim())return;
@@ -61,6 +62,15 @@ function clear(h){
  if(shown)h.charRects(formatChars(shown));
 }
 function reset(h){h.engineBody=null;}
+/* the engine side found the text layout of this build. Siglus also needs the game's canvas, MAGES the character list its codes are read
+   with: those say it again (no engine) when they have it */
+const PLACES={siglus:h=>require('./siglus-draw.cjs').canPlace(h),mages:h=>require('./mages-draw.cjs').confirmed(h)};
+function ready(h,engine){
+ const pid=h.gamePid?.()||0;
+ if(engine)h.engineLayout={pid,engine};
+ const e=h.engineLayout?.pid===pid?h.engineLayout.engine:'';
+ if(e&&(!PLACES[e]||PLACES[e](h)))h.layoutNotNeeded(e);
+}
 /* -> {ruby|body|cleared: <message>, ...}, null for anything else */
 function parse(line){
  const s=String(line||'');let m;
@@ -77,16 +87,15 @@ function parse(line){
  return {engine:m[1],[m[2]]:Number(m[3]),at:Number(m[4]),canvas:[Number(m[5]),Number(m[6])],color:m[8],cells};
 }
 function receive(h,line){
- const m=parse(line);if(!m||m.engine!==h.profile?.engine)return;
- if(m.ready){h.layoutNotNeeded?.('engine');return;}/* nothing to calibrate before the hide (core/hook-native.cjs, a game without a place of its own) */
+ const m=parse(line);if(!m||m.engine!==h.profile?.engine||m.ready)return;
  if(m.cleared!==undefined){clear(h);return;}
  if(!allowed(h))return;
  if(m.typing!==undefined){typing(h,m);return;}
  const s=state(h);
  if(m.ruby!==undefined){if(s.readings?.message!==m.ruby)s.readings={message:m.ruby,list:[]};if(s.readings.list.length<200)s.readings.list.push([m.at,m.n,m.text]);return;}
  /* a record that was lost would shift every reading after it: the message goes on only where the last record ended */
- if(m.at!==(s.message?.key===m.body?s.message.cells.length:0))return;
+ if(m.at!==(s.message?.key===m.body?s.message.from+s.message.cells.length:0))return;
  const list=s.readings?.message===m.body?s.readings.list:[];
  add(h,{engine:m.engine,message:m.body,canvas:m.canvas,cells:m.cells,color:m.color,ruby:list.filter(r=>r[0]>=m.at&&r[0]<m.at+m.cells.length).map(r=>[r[0]-m.at,r[1],r[2]])});
 }
-module.exports={parse,receive,ENGINES,asked,allowed,add,move,clear,reset};
+module.exports={parse,receive,ready,ENGINES,asked,allowed,add,move,clear,reset};

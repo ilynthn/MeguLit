@@ -125,8 +125,10 @@ function menuObserver(gal,profile){
    profile and its own observer (Avg32BodySig.h, Avg32Body.h). */
 const uncalibrated={
  draw:{sourceHide:3,sourceHideProbe:true,engineBody:true,placedRubyFit:true},
- hide:{preflight:false,drawsHidden:true,glyphTrial:false,awayWithoutLine:true},
+ hide:{awayWithoutLine:true},
  page:{engineRows:true,reportClear:true,rowContinues:true,engineRowsFit:true,pageVerdict:true},
  source:{labelRecheck:true,joinWraps:true}
 };
-module.exports = {engine:'reallive',logLayout,menuObserver,bodyStream:'RealLive|avg3216d:1|avg3217d:1',settings:{source:{scriptSemantics:true}},uncalibrated};
+/* only once the engine side found this build's text layout (core/profiles/index.cjs) */
+const uncalibratedReady={hide:{preflight:false,drawsHidden:true,glyphTrial:false}};
+module.exports = {engine:'reallive',logLayout,menuObserver,bodyStream:'RealLive|avg3216d:1|avg3217d:1',settings:{source:{scriptSemantics:true}},uncalibrated,uncalibratedReady};

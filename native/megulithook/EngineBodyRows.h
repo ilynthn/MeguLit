@@ -14,6 +14,8 @@
 namespace EngineBody {
 enum : unsigned { NoColor = 0xffffffff }; // the engine's colour is not known here: color=-
 struct Cell { long x, y, w; std::string text; }; // text: one character, UTF-8
+// a line or paragraph separator (U+2028, U+2029) would end the record's line for its reader, which then drops the whole record
+inline const char *Written(const Cell &c) { return c.text == "\xE2\x80\xA8" || c.text == "\xE2\x80\xA9" ? " " : c.text.c_str(); }
 // cells from..to of the message (all have one size a record). 16 characters a record: MESSAGE_SIZE caps a line of the hook's pipe at 500 bytes
 inline void Say(const char *engine, const char *kind, unsigned message, const std::vector<Cell> &cells, size_t from, int width, int height, long size, unsigned rgb, size_t to = (size_t)-1) {
   char color[12] = "-"; if (rgb != NoColor) sprintf_s(color, "ff%06x", rgb & 0xffffff);
@@ -23,7 +25,7 @@ inline void Say(const char *engine, const char *kind, unsigned message, const st
     std::string pens, text;
     for (int k = 0; k < 16 && from < to; k++, from++) {
       char pen[48]; sprintf_s(pen, "%s%ld,%ld,%ld", k ? ";" : "", cells[from].x, cells[from].y, cells[from].w);
-      pens += pen; text += cells[from].text;
+      pens += pen; text += Written(cells[from]);
     }
     Msg::Log("%s%s text=%s", head, pens.c_str(), text.c_str());
   }

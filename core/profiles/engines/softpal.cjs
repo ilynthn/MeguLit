@@ -5,8 +5,10 @@
    blank and each one's place is the text sprite's own (PalBody.h, core/engine-body.cjs). The name follows the user's name switch. */
 const uncalibrated={
  draw:{sourceHide:1,engineBody:true,softpalMessage:true,placedRubyFit:true},
- hide:{preflight:false,drawsHidden:true,glyphTrial:false,awayWithoutLine:true},
+ hide:{awayWithoutLine:true},
  page:{engineRows:true,reportClear:true,rowContinues:true,engineRowsFit:true,pageVerdict:true},
  source:{labelRecheck:true,joinWraps:true}
 };
-module.exports={engine:'softpal',bodyStream:'Pal:1',settings:{source:{scriptSemantics:true}},uncalibrated};
+/* only once the engine side found this build's text layout (core/profiles/index.cjs) */
+const uncalibratedReady={hide:{preflight:false,drawsHidden:true,glyphTrial:false}};
+module.exports={engine:'softpal',bodyStream:'Pal:1',settings:{source:{scriptSemantics:true}},uncalibrated,uncalibratedReady};

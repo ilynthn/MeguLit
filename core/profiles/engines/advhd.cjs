@@ -5,11 +5,13 @@
    (native/megulithook/AdvhdBodySig.h, AdvhdBody.h, core/engine-body.cjs). Options, the backlog and other text stay the game's. */
 const uncalibrated={
  draw:{sourceHide:3,engineBody:true,placedRubyFit:true},
- hide:{preflight:false,drawsHidden:true,glyphTrial:false,awayWithoutLine:true},
+ hide:{awayWithoutLine:true},
  page:{engineRows:true,reportClear:true,rowContinues:true,engineRowsFit:true,pageVerdict:true},
  source:{labelRecheck:true,joinWraps:true}
 };
-module.exports={engine:'advhd',bodyStream:'EmbedWillplusW1',uncalibrated,
+/* only once the engine side found this build's text layout (core/profiles/index.cjs) */
+const uncalibratedReady={hide:{preflight:false,drawsHidden:true,glyphTrial:false}};
+module.exports={engine:'advhd',bodyStream:'EmbedWillplusW1',uncalibrated,uncalibratedReady,
  windowFiles:()=>['Script.arc'],
  messageWindow:dir=>require('../../../services/original-engines/advhd-window.cjs')(dir),
  settings:{source:{scriptSemantics:true}}};
