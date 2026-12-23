@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Builds a MeguLit folder that runs, on a hosted Windows machine, from any checkout.
-#   build.ps1 -Source <checkout> -Out <folder to create>
+#   build.ps1 -Source <checkout>                          compile
+#   build.ps1 -Source <checkout> -Out <folder to create>  put the compiled checkout together as an app folder
 # Build.ps1 of that checkout does the building (the same steps a release uses). The LunaHook sources it needs outside the
 # repository are fetched at the commit native/megulithook was derived from.
-param([Parameter(Mandatory)][string]$Source, [Parameter(Mandatory)][string]$Out, [switch]$Reuse)
+param([Parameter(Mandatory)][string]$Source, [string]$Out)
 $ErrorActionPreference = 'Stop'
 $Source = (Resolve-Path $Source).Path
 $HookCommit = 'f72381db9d8b63e9192221b01cbad1cb90c4048a'
 function Run([scriptblock]$b, [string]$what) { & $b; if ($LASTEXITCODE) { throw "$what failed ($LASTEXITCODE)" } }
-if (-not $Reuse) {
+if (-not $Out) {
   $tree = Join-Path $env:RUNNER_TEMP 'hook-tree'
   Run { git init -q "$tree\src" } 'git init'
   Push-Location "$tree\src"
@@ -29,10 +30,11 @@ if (-not $Reuse) {
   $list = "$Source\native\native-builds.json"
   [IO.File]::WriteAllText($list, ($bytes.GetString([IO.File]::ReadAllBytes($list)) -replace '"selftests":\s*\[[^\]]*\]', '"selftests":[]'), $bytes)
   Push-Location $Source
-  try { Run { powershell -NoProfile -ExecutionPolicy Bypass -File .\Build.ps1 } 'Build.ps1' } finally { Pop-Location }
+  $script = if (Test-Path tools\Build.ps1) { '.\tools\Build.ps1' } else { '.\Build.ps1' } # the root before #2693
+  try { Run { powershell -NoProfile -ExecutionPolicy Bypass -File $script } 'Build.ps1' } finally { Pop-Location }
+  exit 0
 }
-$app = Join-Path $Out 'MeguLit'
-New-Item -ItemType Directory -Force $app | Out-Null
+$app = (New-Item -ItemType Directory -Force (Join-Path $Out 'MeguLit')).FullName
 Push-Location $Source
 try {
   Run { node tools/prepare-reader.cjs } 'prepare-reader'

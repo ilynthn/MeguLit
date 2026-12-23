@@ -59,10 +59,11 @@ jobs:
             src/MeguLit.exe
             src/WebView2Loader.dll
             src/build-manifest.json
-          key: cloud-matrix-${{ hashFiles('src/native/**', 'src/engine/src/**', 'src/engine/Cargo.*', 'src/services/original-engines/cx*schemes.json', 'src/desktop/src/**', 'src/desktop/build.rs', 'src/desktop/Cargo.*', 'src/desktop/tauri.conf.json', 'src/desktop/capabilities/**', 'src/web/**/*.html', 'src/web/fonts/**', 'src/Build.ps1', 'harness/tools/cloud-matrix/build.ps1') }}
-      - name: Build
+          key: cloud-matrix-${{ hashFiles('src/native/**', 'src/engine/src/**', 'src/engine/Cargo.*', 'src/services/original-engines/cx*schemes.json', 'src/desktop/src/**', 'src/desktop/build.rs', 'src/desktop/Cargo.*', 'src/desktop/tauri.conf.json', 'src/desktop/capabilities/**', 'src/web/**/*.html', 'src/web/fonts/**', 'src/Build.ps1', 'src/tools/Build.ps1', 'harness/tools/cloud-matrix/build.ps1') }}
+      - name: Compile
+        if: steps.binaries.outputs.cache-hit != 'true'
         shell: pwsh
-        run: ./harness/tools/cloud-matrix/build.ps1 -Source src -Out out -Reuse:('${{ steps.binaries.outputs.cache-hit }}' -eq 'true')
+        run: ./harness/tools/cloud-matrix/build.ps1 -Source src
       - uses: actions/cache/save@v4
         if: steps.binaries.outputs.cache-hit != 'true'
         with:
@@ -74,6 +75,9 @@ jobs:
             src/WebView2Loader.dll
             src/build-manifest.json
           key: ${{ steps.binaries.outputs.cache-primary-key }}
+      - name: Put the app folder together
+        shell: pwsh
+        run: ./harness/tools/cloud-matrix/build.ps1 -Source src -Out out
       - uses: actions/upload-artifact@v4
         with: { name: app, path: out, retention-days: 3, if-no-files-found: error }
   play:
