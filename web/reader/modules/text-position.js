@@ -131,8 +131,8 @@
   const fromScript=!color&&!style&&!!text&&!!lineScript&&!readFirst;if(fromScript)color=lineScript;
   /* draw.ownFill (2026-12-24, black text on a white box, now and then a sentence in the reader's own white): what the engine's draw call
      said stays until it says something else. A sentence it has not told of yet (its text came first, or it grew on the same page) is
-     painted like the one before; nothing is learned from it */
-  const carried=!color&&!style&&!!text&&ownStyle?.state===readState&&!readFirst;if(carried)style=ownStyle.style;else if(style?.own===true&&text)ownStyle={style,state:readState};
+     painted in the colour of the engine's last draw; nothing is learned from it */
+  const carried=!color&&!style&&!!text&&ownStyle?.state===readState&&!readFirst;if(carried)style=ownStyle.style;
   let paint=gs?.linePaint?gs.linePaint(game,text||'',color,style||null):null;if(!gs?.linePaint&&gs?.lineColor){const c=gs.lineColor(game,text||'',color);paint=c?{color:c,edge:'',sampled:!!color}:null;}
   if(paint?.sampled&&readState&&!fromScript&&!carried)stateStyle.set(readState,paint);
   else if(!color&&!style&&text&&readState&&p.autoGameStyle!==false&&stateStyle.has(readState))paint=stateStyle.get(readState);
@@ -231,7 +231,7 @@
    /* Rule (engine side decides, native/krkrtext/script.inc st.fade): an opacity below 1 marked animated is not the sentence's yet and
       is painted opaque; unmarked it is the game's dimming and applies at once, at a begin as well. One exception keeps a dimmed run
       steady: an animated opacity equal to the last settled one is taken as the same dimming. */
-   const a=Number(m.style.alpha),dim=a<.98,settled=m.style.animated!==true;if(settled)endAlpha=Number.isFinite(a)?a:1;colorDraw.style=dim&&!settled&&!(Math.abs(a-endAlpha)<.03)?{...m.style,alpha:1}:{...m.style,animated:false};} /* the engine side sends the end again when the opacity rises after it */
+   const a=Number(m.style.alpha),dim=a<.98,settled=m.style.animated!==true;if(settled)endAlpha=Number.isFinite(a)?a:1;colorDraw.style=dim&&!settled&&!(Math.abs(a-endAlpha)<.03)?{...m.style,alpha:1}:{...m.style,animated:false};} if(m.style?.own===true)ownStyle={style:colorDraw.style,state:readState}; /* the engine side sends the end again when the opacity rises after it */
   if(Number.isSafeInteger(m.sourceToken)){colorDraw.sourceToken=m.sourceToken;colorDraw.claimed=matches;}
   if(colorDraw.claimed){const own=colorDraw.color||colorDraw.style?null:pixelFor(colorSource);paintLine(colorDraw.color||own?.color||'',colorSource,colorDraw.style||own?.style);}
  };

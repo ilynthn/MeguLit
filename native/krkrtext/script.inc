@@ -104,14 +104,14 @@ LR"MGLT((function(){
     if(this.cfg.roles) {if(il>=0) {this.linkCh(rec,L,il,ch,cx,cy,size,sw,sh);return;}if(this.choicePage(L)) {this.linkCh(rec,L,'R'+int(cy),ch,cx,cy,size,sw,sh);return;}}
     if(rec.n==0) {
      if(role=='line') this.fontReport(L);
-     /* the name plate over this sentence is complete: reported now, not at the click wait */
+     /* the name plate over it is complete: reported now */
      if(role=='line' && this.cfg.hideName) for(var ni=0;ni<this.recs.count;ni++) {var nr=this.recs[ni];if(nr!==rec && nr.n>0 && nr.role=='name') this.flush(nr);}
      /* #namelayer: the row another message layer got right above this sentence, with no click wait in between, is its name plate */
      if(role=='line' && this.cfg.nameRows && !choice) this.plateSeen(rec,cy);
      rec.role=role;rec.rb=[];rec.nh=0;
      rec.line=++this.line;this.active=rec;rec.x0=cx;rec.y0=cy;rec.x1=cx;rec.y1=cy;rec.size=size;rec.text='';rec.sw=sw;rec.sh=sh;
      rec.nvl=L.height>=sh*0.45?1:0;rec.same=rec.cleared?0:1;rec.cleared=false;rec.rs='';rec.cn=0;rec.hc=0;
-     rec.color=-1;rec.paint=''; /* a missing colour belongs to this sentence, never the previous draw */
+     rec.color=-1;rec.paint=''; /* never the previous draw's */
      {var pt=this.paintOf(L);if(pt!='') rec.paint=pt;}
      if(typeof L.chColor=='Integer') rec.color=L.chColor&0xffffff; /* E550: begin carries the colour too (narration grey / speech white), before the line is shown */
      var right=a[0]+L.width-(+L.marginR)-size;
