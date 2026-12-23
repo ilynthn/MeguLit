@@ -95,7 +95,7 @@ ToMe_DRAWRUN engine=siglus sel gone id=<选项项>               选项项 400 m
 
 ### 没有种子的游戏（2026-12-23）
 
-`core/profiles/engines/siglus.cjs` 的 `uncalibrated` 块对没有种子、没校准过的游戏打开 `sourceHide: 7` 和 `draw.engineBody`，控制文件第一行是 `… srcHide=7 body=1`。带 `body=1` 时，被藏的正文也按行上报（多一个 `msg=<第几次排版>`），阅读层用它在原位画字，不再等写回的答复。有种子的游戏没有这一层，行为不变。格式和共同规则见 [engine-draw-protocol.md](engine-draw-protocol.md)。
+`core/profiles/engines/siglus.cjs` 的 `uncalibrated` 块对没有种子、没校准过的游戏打开 `sourceHide: 7` 和 `draw.engineBody`，控制文件第一行是 `… srcHide=7 body=1`。带 `body=1` 时，被藏的正文也按行上报（多一个 `msg=<第几次排版>`），阅读层用它在原位画字，不再等写回的答复。正文只在说得出位置的构建上藏：找到 `msg::frame`（窗口在屏幕上的位置）、台词钩子就是新版 `add_msg`（每句有号）；藏了两句还没等到任何位置时，后面的句子留给游戏画。有种子的游戏没有这一层，行为不变。格式和共同规则见 [engine-draw-protocol.md](engine-draw-protocol.md)。
 
 ## 已验证的游戏
 

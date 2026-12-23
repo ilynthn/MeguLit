@@ -19,7 +19,7 @@ function called(b,at){
  return t>=0&&t+3<b.length&&b[t]===0x55&&b[t+1]===0x8b&&b[t+2]===0xec?t:-1;
 }
 
-/* the typewriter's two Draw calls at `i` (the 6a 01 6a 40 of the first one): {draw, display} as offsets / absolute address, or null */
+/* the typewriter's two Draw calls at `i` (the 6a 01 6a 40 of the first one): {draw, display, calls} as offsets / absolute address, or null */
 function glyphAt(b,i){
  if(b[i]!==0x6a||b[i+1]!==1||b[i+2]!==0x6a||b[i+3]!==0x40)return null;
  let image=false,at=i+4,draw=-1;
@@ -29,8 +29,8 @@ function glyphAt(b,i){
   if(b[k]===0x6a&&b[k+1]===1){mode=true;k++;continue;}
   if(!mode||called(b,k)!==draw)continue;
   for(let j=k+5;j<k+0x28;j++){
-   if(b[j]===0xa1&&b[j+5]===0x50)return {draw,display:b.readUInt32LE(j+1)};
-   if(b[j]===0x8b&&(b[j+1]&0xc7)===5&&b[j+6]===(0x50|b[j+1]>>3&7))return {draw,display:b.readUInt32LE(j+2)};
+   if(b[j]===0xa1&&b[j+5]===0x50)return {draw,display:b.readUInt32LE(j+1),calls:[at,k]};
+   if(b[j]===0x8b&&(b[j+1]&0xc7)===5&&b[j+6]===(0x50|b[j+1]>>3&7))return {draw,display:b.readUInt32LE(j+2),calls:[at,k]};
   }
   return null;
  }
@@ -54,16 +54,16 @@ function clears(b,layer){
  for(let i=0;i+13<b.length;i++)if(b[i]===0x8d&&(b[i+1]>>6)===2&&(b[i+1]&7)!==4&&b.readInt32LE(i+2)===layer&&(b[i+6]===0x33||b[i+6]===0x31)&&b[i+7]===0xd2&&b[i+8]===0xe8)out.push(i);
  return out;
 }
-/* code: Buffer of the code section, va: its address -> {draw, layer, display, clears:[va]}; null unless one Draw serves every typewriter */
+/* code: Buffer of the code section, va: its address -> {draw, layer, display, clears:[va], calls:[va] of the typewriters' calls of Draw}; null unless one Draw serves every typewriter */
 function find(code,va){
- let hit=null;
+ let hit=null;const calls=[];
  for(let i=0;i+0x80<code.length;i++){
   const g=glyphAt(code,i);if(!g)continue;
   if(hit&&(hit.draw!==g.draw||hit.display!==g.display))return null;
-  hit=g;
+  hit=g;calls.push(...g.calls);
  }
  const layer=hit?layerOf(code,hit.draw):-1;
- return layer<0?null:{draw:va+hit.draw,layer,display:hit.display,clears:clears(code,layer).map(o=>va+o)};
+ return layer<0?null:{draw:va+hit.draw,layer,display:hit.display,clears:clears(code,layer).map(o=>va+o),calls:calls.map(o=>va+o)};
 }
 module.exports={find,glyphAt,layerOf,clears};
 if(require.main===module)for(const f of process.argv.slice(2)){const t=require('./bgi-draw.cjs').textOf(require('node:fs').readFileSync(f)),r=find(t.code,t.va);console.log(f,JSON.stringify(r,(k,v)=>typeof v==='number'?v.toString(16):v));}

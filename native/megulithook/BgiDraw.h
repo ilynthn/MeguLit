@@ -209,13 +209,15 @@ static bool ReadControl(){
  LeaveCriticalSection(&Lock);return allowed;
 }
 static void RefreshControl(){
- const bool body=BgiBody::Found&&FreeAt&&EngineBody::Control();
+ const bool found=BgiBody::Found&&FreeAt;EngineBody::Ready("bgi",found);
+ const bool body=found&&EngineBody::Control();
  InterlockedExchange(&BgiBody::Hide,body&&Install()&&BgiBody::Install()?1:0);
  if(ReadControl()&&Install()){EnterCriticalSection(&Lock);if(Permitted)InterlockedExchange(&Observing,1);LeaveCriticalSection(&Lock);}
 }
 static DWORD WINAPI Watch(void *stop){for(;;){RefreshControl();const DWORD wait=BgiBody::Installed?250:2000;if(stop){if(WaitForSingleObject((HANDLE)stop,wait)==WAIT_OBJECT_0)return 0;}else Sleep(wait);}}
 // called from BGI::attach_function; never fails the engine
 static void Arm(uintptr_t imageBase) {
+  EngineBody::Renew();
   if (InterlockedExchange(&Armed, 1)) return;
   InitializeCriticalSection(&Lock);
   __try { if (!FindInImage(imageBase)) return; } __except (EXCEPTION_EXECUTE_HANDLER) { return; }

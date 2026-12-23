@@ -12,6 +12,7 @@
 //   ToMe_DRAWRUN engine=bgi cleared=<message>     the engine emptied the text layer of that message
 #pragma once
 #include <windows.h>
+#include <intrin.h>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -106,14 +107,23 @@ static long Wide(const std::vector<Cell> &cells, size_t i) {
   for (const auto &s : Steps) if (s.first == wide) return s.second;
   return wide;
 }
+// the reading the engine sets over a node and how wide its base is; a build that keeps it elsewhere loses the reading, not the line
+static int ReadingOf(std::uintptr_t node, char *to, int room, long *wide) {
+  __try {
+    const char *from = *(const char *const *)(node + 0x38); *wide = *(const long *)(node + 0x3c); int n = 0;
+    if (!from || *wide <= 0 || *wide > 4096) return 0;
+    while (n < room && from[n]) { to[n] = from[n]; n++; }
+    return n && n < room && MultiByteToWideChar(932, MB_ERR_INVALID_CHARS, to, n, nullptr, 0) > 0 ? n : 0;
+  } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
 static void Say(const std::vector<Cell> &cells, long dx, long dy, int w, int h) {
   long size = 0; Learn(cells);
   for (size_t i = 0; i < cells.size(); i++) {
     const long high = *(const long *)(cells[i].node + 0x2c); if (high > size) size = high;
-    const char *reading = *(const char *const *)(cells[i].node + 0x38); long wide = *(const long *)(cells[i].node + 0x3c);
-    if (!reading || wide <= 0) continue;
-    size_t n = 1, bytes = strnlen(reading, 200); while (i + n < cells.size() && cells[i + n].y == cells[i].y && cells[i + n].x < cells[i].x + wide) n++;
-    std::string text = Utf8(reading, (int)bytes);
+    char reading[200]; long wide = 0; const int bytes = ReadingOf(cells[i].node, reading, sizeof reading, &wide);
+    if (!bytes) continue;
+    size_t n = 1; while (i + n < cells.size() && cells[i + n].y == cells[i].y && cells[i + n].x < cells[i].x + wide) n++;
+    std::string text = Utf8(reading, bytes);
     if (!text.empty() && text.size() <= 300) Msg::Log("ToMe_DRAWRUN engine=bgi ruby=%u at=%u n=%u text=%s", Serial, (unsigned)i, (unsigned)n, text.c_str());
   }
   for (size_t i = 0; i < cells.size();) {
@@ -134,7 +144,7 @@ static bool Before(std::uintptr_t window, std::uintptr_t image) {
   if (!ours) {
     std::vector<Cell> cells;
     if (!Take(node, &cells)) return false;
-    Hidden = Hide && Whole(cells) && ScreenSafe(&Width, &Height); // the whole message is hidden, or none of it
+    Hidden = Hide && host_connected && Whole(cells) && ScreenSafe(&Width, &Height); // the whole message is hidden, or none of it
     if (Hidden) { Serial++; Waiting.swap(cells); } else Waiting.clear();
     if (Hidden) Window = window;
   }
@@ -146,9 +156,11 @@ static void After(const long *out, long x, long y) {
   Said = true; Say(cells, out[0] - x, out[1] - y, Width, Height);
 }
 static bool BeforeSafe(std::uintptr_t window, std::uintptr_t image) { __try { return Before(window, image); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
-static void AfterSafe(const long *out, long x, long y) { __try { After(out, x, y); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+static void AfterSafe(const long *out, long x, long y) { __try { After(out, x, y); } __except (EXCEPTION_EXECUTE_HANDLER) { Hidden = false; } } // not said: the rest stays the game's
+// only the typewriters type a message; whatever else draws a glyph (a name, an option, the backlog) keeps it
+static bool Typewriter(std::uintptr_t ret) { for (int i = 0; i < Sig.calls; i++) if (ret == Text + Sig.call[i] + 5) return true; return false; }
 static int __stdcall DrawHook(std::uintptr_t window, long *out, long x, long y, std::uintptr_t image, int mode, int fade) {
-  const bool hidden = BeforeSafe(window, image);
+  const bool hidden = Typewriter((std::uintptr_t)_ReturnAddress()) && BeforeSafe(window, image);
   const int r = ((DrawFn)DrawOriginal)(window, out, x, y, image, mode, hidden && mode == 1 ? 0x100 : fade);
   if (hidden && !r) AfterSafe(out, x, y);
   return r;

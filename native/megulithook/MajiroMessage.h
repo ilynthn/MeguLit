@@ -153,6 +153,7 @@ namespace MajiroMessage
       }
     }
     MajiroRows::Configure(rows);
+    EngineBody::Ready("majiro", MajiroBody::Root && MajiroRows::site.events);
     bool body = MajiroBody::Root && EngineBody::Control();
     // the quiet hook at proc's entry goes in the first time the switch is on: with the switch off nothing beyond upstream is hooked
     if ((on || body) && !InterlockedCompareExchange(&ProcHooked, 1, 0))
@@ -193,6 +194,7 @@ namespace MajiroMessage
       ReleaseSRWLockExclusive(&MessageLock);
       MajiroBody::Renew();
       MajiroRows::Renew();
+      EngineBody::Renew();
       InterlockedExchange(&ProcHooked, 0);
       return;
     }

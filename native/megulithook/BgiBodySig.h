@@ -6,8 +6,8 @@
 #include <cstddef>
 #include <cstring>
 namespace BgiBodySig {
-struct Hit { std::ptrdiff_t draw = -1; int layer = -1; std::uint32_t display = 0; std::ptrdiff_t clear[4] = {-1, -1, -1, -1}; int clears = 0; };
-struct Glyph { std::ptrdiff_t draw; std::uint32_t display; };
+struct Hit { std::ptrdiff_t draw = -1; int layer = -1; std::uint32_t display = 0; std::ptrdiff_t clear[4] = {-1, -1, -1, -1}; int clears = 0; std::ptrdiff_t call[32] = {}; int calls = 0; }; // call: the typewriters' calls of Draw
+struct Glyph { std::ptrdiff_t draw; std::uint32_t display; std::ptrdiff_t call[2]; };
 inline std::uint32_t U32(const unsigned char *p) { std::uint32_t v; std::memcpy(&v, p, 4); return v; }
 // the function a call at `at` goes to, or -1: a displacement byte can be E8 too, so the target has to begin with a frame
 inline std::ptrdiff_t Called(const unsigned char *b, size_t n, size_t at) {
@@ -27,8 +27,8 @@ inline bool GlyphAt(const unsigned char *b, size_t n, size_t i, Glyph *out) {
     if (b[k] == 0x6a && b[k + 1] == 1) { mode = true; k++; continue; }
     if (!mode || Called(b, n, k) != draw) continue;
     for (size_t j = k + 5; j < k + 0x28; j++) {
-      if (b[j] == 0xa1 && b[j + 5] == 0x50) { *out = {draw, U32(b + j + 1)}; return true; }
-      if (b[j] == 0x8b && (b[j + 1] & 0xc7) == 5 && b[j + 6] == (0x50 | (b[j + 1] >> 3 & 7))) { *out = {draw, U32(b + j + 2)}; return true; }
+      if (b[j] == 0xa1 && b[j + 5] == 0x50) { *out = {draw, U32(b + j + 1), {(std::ptrdiff_t)at, (std::ptrdiff_t)k}}; return true; }
+      if (b[j] == 0x8b && (b[j + 1] & 0xc7) == 5 && b[j + 6] == (0x50 | (b[j + 1] >> 3 & 7))) { *out = {draw, U32(b + j + 2), {(std::ptrdiff_t)at, (std::ptrdiff_t)k}}; return true; }
     }
     return false;
   }
@@ -57,6 +57,7 @@ inline bool Find(const unsigned char *b, size_t n, Hit *out) {
     Glyph g; if (b[i] != 0x6a || !GlyphAt(b, n, i, &g)) continue;
     if (any && (h.draw != g.draw || h.display != g.display)) return false;
     any = true; h.draw = g.draw; h.display = g.display;
+    for (std::ptrdiff_t c : g.call) if (h.calls < 32) h.call[h.calls++] = c;
   }
   if (!any || (h.layer = LayerOf(b, n, h.draw)) < 0) return false;
   for (size_t i = 0; i + 13 < n; i++) {

@@ -439,6 +439,7 @@ static void RefreshLocked(unsigned __int64 request){
 static void RefreshControl(){
  EnterCriticalSection(&Lock);
  try{std::string line;RefreshLocked(++RefreshRequest);InterlockedExchange(&HideBody,(Ticket()&1)&&EngineBody::Control(&line)&&ReadUnread(line)?1:0);}catch(...){InterlockedExchange(&HideBody,0);}
+ EngineBody::Ready("mages",Installed!=0);
  LeaveCriticalSection(&Lock);
 }
 static DWORD WINAPI Watch(void *stop){
@@ -447,6 +448,7 @@ static DWORD WINAPI Watch(void *stop){
 // called from the MAGES engines' attach (the STEINS;GATE adapter and upstream MAGES); never fails the engine. One per
 // process even though two translation units carry this header: the first Arm takes a named per-process mutex.
 static void Arm(uintptr_t imageBase) {
+  EngineBody::Renew();
   if (InterlockedExchange(&Armed, 1)) return;
   wchar_t name[64]; swprintf_s(name, L"Local\\MeguLitMagesDraw-%lu", GetCurrentProcessId());
   HANDLE m = CreateMutexW(nullptr, TRUE, name); if (!m || GetLastError() == ERROR_ALREADY_EXISTS) return;

@@ -156,7 +156,7 @@ test('原生：先扫描再让 LunaHook 插钩；隐藏只换这一次 push 的�
  const attach=cpp.slice(cpp.indexOf('bool Siglus::attach_function()'));
  assert.match(attach,/^bool Siglus::attach_function\(\)\s*\{\s*SiglusDraw::Prepare\(processStartAddress\);/);
  assert.ok(attach.indexOf('SiglusDraw::Prepare(')<attach.indexOf('ScenarioHook::attach(')&&attach.indexOf('SiglusDraw::Prepare(')<attach.indexOf('InsertSiglusHook()'));
- assert.match(draw,/static void Arm\(uintptr_t imageBase\) \{\s*Prepare\(imageBase\);\s*if \(Prepared != 1 \|\| InterlockedExchange\(&Armed, 1\)\) return;/,'签名没对上就不起监视线程');
+ assert.match(draw,/static void Arm\(uintptr_t imageBase, bool lines = false\) \{\s*Prepare\(imageBase\);[^\n]*\n[^\n]*\n?\s*if \(Prepared != 1 \|\| InterlockedExchange\(&Armed, 1\)\) return;/,'签名没对上就不起监视线程');
  /* 换字只在 HideUnsafe 里、只换成 U+3000，返回后由 OnPushAfter 写回原码 */
  assert.equal([...draw.matchAll(/\*\(unsigned short \*\)\(moji\+4\)=0x3000/g)].length,1);
  assert.match(draw,/static DWORD __cdecl OnPushAfter\(\)\{[\s\S]{0,200}\*\(unsigned short \*\)\(slot->moji\+4\)=slot->code;/);

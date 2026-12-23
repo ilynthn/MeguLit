@@ -20,6 +20,7 @@ static BOOL WINAPI FixtureEnumWindows(WNDENUMPROC,LPARAM){return TRUE;}
 #ifndef MAGES_HEADER
 #define MAGES_HEADER "../MagesDraw.h"
 #endif
+static bool host_connected=true;
 #include MAGES_HEADER
 #undef EnumWindows
 static int Failures = 0;

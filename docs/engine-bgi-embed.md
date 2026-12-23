@@ -55,7 +55,7 @@ BGI（Buriko General Interpreter，又名 Ethornell）各版本从哪里读正�
 
 `core/profiles/engines/bgi.cjs` 的 `uncalibrated` 块打开 `draw.sourceHide: 1` 和 `draw.engineBody`；有种子的游戏没有这一层。原生一侧是 `native/megulithook/BgiBody.h`，签名在 `BgiBodySig.h`（参考实现 `tools/engine-sigs/bgi-body.cjs`）。
 
-怎么分出正文：名字、选项、菜单、回想把整条字节点链一次画完就释放；只有消息窗的链由打字机一个节点一个节点地画。所以「由打字机的画字调用画出来的链」就是正文，不用调用链、不用角色表。
+怎么分出正文：名字、选项、菜单、回想把整条字节点链一次画完就释放；只有消息窗的链由打字机一个节点一个节点地画。所以「由打字机的画字调用画出来的链」就是正文，不用调用链、不用角色表。画字函数的钩子核对返回地址，不是签名找到的打字机调用点就照原样画。注音放在节点的另一个地方时（读出来不是指针或不是文字）只丢注音，正文照报。
 
 | 要找的 | 形状 | 1.647 |
 |---|---|---|

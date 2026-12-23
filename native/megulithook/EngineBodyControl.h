@@ -30,7 +30,17 @@ inline bool Asked(const unsigned char *raw, size_t bytes, std::string *first = n
   if (first) *first = line;
   return digits > 0 && line[at] == ' ' && mask <= 15 && (mask & 1);
 }
+// `ToMe_DRAWRUN engine=<e> ready`: this build's text layout was found, so the reader measures nothing before the hide. Said once a
+// connection: engine detection runs again for a new bridge and calls the engine's Arm(), which renews it
+static volatile LONG ReadySaid = 0;
+inline void Renew() { InterlockedExchange(&ReadySaid, 0); }
+inline void Ready(const char *engine, bool found) {
+  if (!host_connected) { Renew(); return; }
+  if (found && !InterlockedExchange(&ReadySaid, 1)) Msg::Log("ToMe_DRAWRUN engine=%s ready", engine);
+}
+// nobody listens (MeguLit went away without taking its file along): the game draws its own text
 inline bool Control(std::string *first = nullptr) {
+  if (!host_connected) return false;
   wchar_t tmp[MAX_PATH], file[MAX_PATH + 64]; DWORD n = GetTempPathW(MAX_PATH, tmp); if (!n || n >= MAX_PATH) return false;
   swprintf_s(file, L"%sMeguLit\\draw\\%lu.txt", tmp, GetCurrentProcessId());
   HANDLE h = CreateFileW(file, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
