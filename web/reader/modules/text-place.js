@@ -1159,7 +1159,6 @@
       layout(node, l.rects.slice(start, end).map(map), geom, undefined, l.nativeCells?.slice(start, end), l.vertical === true);
       if (!bases) readOldLine(l.id, src, node);
       if (asTyped) onScreen.set(l.id, l.rects.length);
-      layout(node, l.rects.slice(start, end).map(map), geom, undefined, l.nativeCells?.slice(start, end));
       rest(l, node.__megulitAt, [...node.__megulitText].length);
     }
     dropOld(win, keep);

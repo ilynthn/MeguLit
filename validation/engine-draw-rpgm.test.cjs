@@ -296,6 +296,8 @@ test('engine profiles enable only their declared draw permissions, including Uta
   fvp:{...expected,sourceHide:1,engineBody:true,placedRubyFit:true},
   /* Ren'Py nobody calibrated: the game's Python hides the sentence, the names, the options and the history itself */
   unity:{...expected,...UNITY},utage:{...utage,...UNITY},naninovel:{...expected,...UNITY},
+  /* KEMCO's component is found by the program, not by a name (validation/unity-kemco-profile.test.cjs): the name alone is Unity */
+  kemco:{...expected,...UNITY},
   /* Artemis nobody calibrated: the name, choice and history layers the game's own scripts name */
   artemis:{...expected,layerRoles:['auto-name','auto-choice','auto-log'],artemisBacklog:true,artemisLayerHide:true,placedRubyFit:true},
   /* RPG Maker XP, VX, VX Ace nobody calibrated: a script in the game's own Ruby follows the message window */
