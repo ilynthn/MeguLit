@@ -163,11 +163,11 @@ int main()
   Check(Page.count == 2 && Page.marks[0].y == 28, "given back where the game would have put it, room for ruby or not");
   RubyRoom = 0;
 
-  // ---- a game whose window is painted again and again (an animated cursor), the page given back meanwhile. On a desktop of its own ----
-  HDESK desk = CreateDesktopA("megulit-nscripter-selftest", nullptr, nullptr, 0, GENERIC_ALL, nullptr);
-  if (desk && SetThreadDesktop(desk))
+  // ---- a game whose window is painted again and again (an animated cursor), the page given back meanwhile ----
+  // pixels of a window are only there on the desktop that is shown: on CI's machine, never on somebody's screen
+  if (GetEnvironmentVariableA("CI", nullptr, 0))
   {
-    Shown = CreateWindowExA(WS_EX_NOACTIVATE, "STATIC", "", WS_POPUP | WS_VISIBLE, 0, 0, 640, 480, nullptr, nullptr, nullptr, nullptr);
+    Shown = CreateWindowExA(WS_EX_NOACTIVATE | WS_EX_TOPMOST, "STATIC", "", WS_POPUP | WS_VISIBLE, 0, 0, 640, 480, nullptr, nullptr, nullptr, nullptr);
     HDC dc = GetDC(Shown);
     RECT r; GetClientRect(Shown, &r);
     PageWindow = Shown;
@@ -187,7 +187,7 @@ int main()
     printf("on screen %d of 20 looks\n", seen);
     Check(seen >= 17, "the text given back does not blink while the game paints over it ten times a second");
   }
-  else Check(false, "a desktop for the window");
+  else printf("SKIP the page given back in a window: CI only\n");
   printf("NScripter game: %d failure(s)\n", Failures);
   return Failures;
 }
