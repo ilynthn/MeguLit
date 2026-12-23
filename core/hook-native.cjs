@@ -2271,7 +2271,7 @@ class HookNative{
    typeof this.state.hookSourceRead==='boolean'?{hookSourceRead:null,hookSourceReadOrigin:''}:{};
   const readInk=gameRead===true&&/^#[\da-f]{6}$/i.test(authority.hookReadColor||'')?authority.hookReadColor:'';
   const matchedWindow=authority?.[MATCHED_WINDOW];
-  const sourceLayout=this.profile?.placement?.scriptLayout?(row?.layout??(matchedWindow?.text===text?matchedWindow.layout:null)):null;
+  const sourceLayout=(this.profile?.placement?.scriptLayout?(row?.layout??(matchedWindow?.text===text?matchedWindow.layout:null)):null)??(this.profile?.placement?.engineBody?this.engineBodyLayout(text):null);
   // A prefix on unclassified live text can key a colour. It cannot
   // establish a name plate or shorten the clickable sentence.
   const colorSpeaker=!speaker&&!authored&&(origin||'live')==='live'?require('../web/reader/modules/speaker-colors.js').nameIn(text):'';
@@ -2513,9 +2513,17 @@ class HookNative{
     the hook blanks whatever layer it is given a role for, so the lines are the switch. probe entries blank nothing and always go out. */
  /* what the engine paths are handed: engineDrawProfile() (the user's name switch applied) with draw.layerRoles resolved below */
  hookDrawProfile(){const p=this.layerRoleProfile(this.engineDrawProfile());return p?.engine==='spikechunsoft'?require('./spike-draw.cjs').profile(this,p):p;}
+ /* placement.engineBody: the box of the engine's own text layer this line stands in (core/engine-body-row.cjs), and its character size where the game's scripts gave none */
+ engineBodyLayout(text){
+  const at=require('./engine-body-row.cjs').layout(this,text,engine=>require('./engine-text-rows.cjs').canvasOf(this,engine));if(!at)return null;
+  const {size,...box}=at,width=box.client[0],told=this.state.hookDialogueMetrics;
+  if(!this.dialogueMetrics&&(told?.size!==size||told?.width!==width))this.notify({hookDialogueMetrics:{width,size}});
+  return box;
+ }
  layerRolesHiding(){return this.enabled===true&&this.preferences?.hookHide!==false;}
  layerRoleProfile(profile){const roles=profile?.draw?.layerRoles,backlog=profile?.draw?.artemisBacklog===true;
-  if(!Array.isArray(roles)||(!roles.length&&!backlog))return profile;
+  const body=profile?.placement?.engineBody===true&&Profiles.loadEngine(Profiles.engineId(profile.engine))?.probesLayers===true;
+  if(!Array.isArray(roles)||(!roles.length&&!backlog&&!body))return profile;
   const folder=this.profileInput?.folder,engine=folder&&Profiles.loadEngine(Profiles.engineId(profile.engine)),reader=engine?.layerRoles;
   // The old combined grant only covered IET. Keep it separate from explicit role grants, including on reload.
   if(this.layerRoleFolder!==folder||this.layerRoleReader!==reader){
@@ -2540,6 +2548,7 @@ class HookNative{
    const explicit=roles.includes('auto-log'),logs=resolve(explicit?'log':'iet-log',engine.backlogRoles,explicit);
    if(out.length+logs.length<=16)out.push(...logs);
   }
+  if(body&&!out.includes('**=probe')&&out.length<16)out.push('**=probe');/* last: a layer with a role of its own keeps it */
   return out.length===roles.length&&out.every((r,i)=>r===roles[i])?profile:Profiles.apply(profile,{draw:{layerRoles:out}},'layer-roles');}
  syncLayerRoles(){const d=this.profile?.draw;if(!d?.layerRoles?.length&&!d?.artemisBacklog)return;const on=this.layerRolesHiding();if(on===this.layerRolesOn)return;this.layerRolesOn=on;this.drawSync();}
  /* 2026-12-08 (owner) 设置 → 读取与显示「名字牌也换成 MeguLit 的字」: the one switch for every engine's name plate hide (core/name-plate.cjs).

@@ -18,7 +18,7 @@ function same(label,profile){
  }
  for(const k of Object.keys(want))assert.ok(k in got,label+' '+k+': resolved on main, missing now');
 }
-const advising=new Set(['kirikiri','nscripter','rpgmaker','tyrano','renpy','unity','utage','naninovel']);
+const advising=new Set(['kirikiri','nscripter','rpgmaker','tyrano','renpy','unity','utage','naninovel','artemis']);
 
 test('every seed, seed version and engine default resolves to main\'s profile, key by key',()=>{
  const all=cases(Profiles),labels=new Set(all.map(([l])=>l));

@@ -20,6 +20,7 @@ test('the keys are on for a KiriKiri, NScripter, Ren\'Py or Unity game nobody ca
  for(const k of renpy){assert.equal(Profiles.get(Profiles.profileFor({engine:'renpy'}),k,null),true,k);assert.equal(Profiles.get(seededFor('renpy'),k,null),false,k);}
  const unity=['page.engineRowsFit','page.pageVerdict','source.labelRecheck','source.joinWraps','source.engineLines','hide.awayWithoutLine','hide.engineResync','draw.unityLines','draw.placedRubyFit'];
  for(const e of ['unity','utage','naninovel'])for(const k of unity){assert.equal(Profiles.get(Profiles.profileFor({engine:e}),k,null),true,e+' '+k);assert.equal(Profiles.get(seededFor(e),k,null),false,e+' '+k);}
+ for(const k of ['source.labelRecheck','placement.engineBody','draw.artemisBacklog','draw.placedRubyFit']){assert.equal(Profiles.get(Profiles.profileFor({engine:'artemis'}),k,null),true,k);assert.equal(Profiles.get(seededFor('artemis'),k,null),false,k);}
  for(const e of ['mages','bgi','siglus'])for(const k of kiri)assert.equal(Profiles.get(Profiles.profileFor({engine:e}),k,null),false,e+' '+k);
 });
 

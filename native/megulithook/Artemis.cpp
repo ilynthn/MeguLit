@@ -685,6 +685,9 @@ namespace
     Msg::Log("ToMe_ENGINE_TEXT engine=artemis hooks %s endmsg=%x font=%x fontinit=%x lytween=%x", places ? "installed" : "incomplete", endmsg, font, fontinit, tween);
     if (places)
     {
+      if (ULONG page = TagHandler("rp")) // only a probed text needs it: without it that text grows until its layer is chosen again
+        TagHook(page, [](hook_context *, HookParam *, TextBuffer *, uintptr_t *)
+                { if (PlacesOn) Places.Page(); }, "ArtemisTagRp");
       InterlockedExchange(&PlacesOn, 1);
       if (HANDLE watch = CreateThread(nullptr, 0, WatchLayerRoles, nullptr, 0, nullptr))
         CloseHandle(watch);

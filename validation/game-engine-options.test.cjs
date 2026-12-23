@@ -99,6 +99,11 @@ test('untested in-place options start off and can be enabled per game',async t=>
 test('KAG log and Artemis auto roles can be toggled separately without granting other text',async t=>{
  const {root,games}=library();t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  const game={engine:'artemis',executable:path.join(root,'Lua.exe')};fs.writeFileSync(game.executable,'Lua');
+ /* nobody calibrated it: options and history start on, and what the player switches off stays off */
+ {const own={engine:'artemis',executable:path.join(root,'Bare.exe')};fs.writeFileSync(own.executable,'Bare');
+  const at=Object.fromEntries((await options.save(root,own,{choice:false})).options.map(o=>[o.id,o.on]));assert.equal(at.choice,false);assert.equal(at.log,true);
+  const off=Object.fromEntries((await options.save(root,own,{log:false})).options.map(o=>[o.id,o.on]));assert.equal(off.choice,false);assert.equal(off.log,false);}
+ require('./helpers/kirikiri-seeded.cjs').asSeeded(t,'artemis');
  const state=async(g,v)=>Object.fromEntries((await options.save(root,g,v)).options.map(o=>[o.id,o.on]));
  assert.deepEqual(await state(game,{name:true,choice:true}),{name:true,choice:true,log:false});
  assert.deepEqual(await state(game,{name:false,log:true}),{name:false,choice:true,log:true});

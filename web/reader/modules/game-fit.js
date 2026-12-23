@@ -261,11 +261,11 @@
    const prefs=b.galPreferences?.()||{}, m=dialogueMetrics;
    const follow=m && prefs.sizeSource!=='user' && prefs.autoGameStyle!==false;
    win.classList.toggle('megulit-engine-font',!!follow);
-   win.classList.toggle('megulit-engine-pitch',!!follow && prefs.lineHeight==null);
+   win.classList.toggle('megulit-engine-pitch',!!follow && m.step>0 && prefs.lineHeight==null);
    if(!follow)return;
    const size=m.size*(prefs.autoScale===false?1280:info.clientWidth/dpr)/m.width;
    win.style.setProperty('--megulit-engine-font-size',size+'px');
-   win.style.setProperty('--megulit-engine-row-height',String(m.step/m.size));
+   if(m.step>0)win.style.setProperty('--megulit-engine-row-height',String(m.step/m.size));/* the hook knows the size of a layer's text, not its line step */
   }
   let userWidth=0,inlineCut=0,clientShift=0;
   /* 2026-12-06 (QQ, 1.4.35, たいせつなきみのために、ぼくにできるいちばんのこと（为了重要的你，我能做到的最好的事）, fixed box, no engine positions: the

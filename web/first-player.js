@@ -43,6 +43,10 @@ export function mountFirstPlayer({host,id,api,locale,esc,isCurrent=()=>true,plac
     key=locale==='ja'?'ゲーム画面に合わせて文字を拡縮し、訳文を会話欄の下端より上に収める':'Scale text to the game image and keep translations above the dialogue area’s lower edge';
     if(typeof value==='boolean')value=locale==='ja'?(value?'オン':'オフ'):(value?'On':'Off');
    }
+   if(key==='placement.engineBody'){
+    key=locale==='ja'?'台詞をエンジン自身のテキストレイヤーの位置に置く':'Place the line where the engine\'s own text layer stands';
+    if(typeof value==='boolean')value=locale==='ja'?(value?'オン':'オフ'):(value?'On':'Off');
+   }
    if(key==='placement.scriptLayout'){
     key=locale==='ja'?'台詞ごとにスクリプト指定のレイアウトを使う':'Use the layout specified by the script for each line';
     if(typeof value==='boolean')value=locale==='ja'?(value?'オン':'オフ'):(value?'On':'Off');

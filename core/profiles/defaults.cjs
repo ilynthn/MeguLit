@@ -149,6 +149,9 @@ module.exports={
   // Use both authored text layers and prefer existing dialogue write-back over a trial glyph line.
   messageWindow:false,
   scriptLayout:false, // Use the text window authored for the active script record.
+  /* 2026-12-23 a line without a scripted window stands where the engine's own text layer that holds it stands, in that layer's
+     character size (core/engine-body-row.cjs; an engine whose hook probes its layers). false = the kernel: the default box */
+  engineBody:false,
   /* Native name box in reference canvas pixels, reserved when a translation goes above the Japanese. */
   speakerArea:null,
   /* 2026-12-18 cover mode (the user turns it on in Alt+T; the program never does): a reader frame over the game's dialogue box, with

@@ -63,6 +63,21 @@ Artemis 的 ADV 层是脚本（Lua，或 IET 标签脚本）。所有文字都�
 
 旧配置 `auto` 和单独的 `draw.artemisBacklog` 只识别 IET 脚本。设置页分别写入 `auto-name` 和 `auto-choice`，主动开启回想时同时写入 `draw.artemisBacklog` 和 `auto-log`。标准 Lua 框架按这些逐项授权核对脚本，某一项对不上就不接管该项。回想仅在 `view_backlog` 从缓存按行打印时读取名字、正文和存在的副文本层。已核对脚本和回放，实机未验证。
 
+### 没有种子的游戏
+
+`core/profiles/engines/artemis.cjs` 的 `uncalibrated` 块，只在没有种子、也没有共享差分时生效：
+
+| 内容 | 怎么做 | 认不出时 |
+|---|---|---|
+| 正文隐藏 | 和其他 Artemis 游戏一样，由排版函数的写回藏（`Artemis2`、`EmbedArtemis`、`Artemis64x`） | 只读版本（`Artemis1`、GDI 版）没有写回，游戏照原样画 |
+| 正文位置和字号 | `placement.engineBody`：控制文件最后加一行 `#layer **=probe`，钩子只上报每一层的文字、位置、字号，不留空。文字和刚读到的台词对得上的那一层就是正文层，台词放在那一层的位置（`core/engine-body-row.cjs`）。剧本自带窗口位置时（`placement.scriptLayout`）用剧本的 | 用默认框 |
+| 名字、选项、回想 | `auto-name`、`auto-choice`、`auto-log` 加 `artemisBacklog`，层号只从游戏自己的脚本读 | 游戏自己画 |
+| 对话框不在 | 正文层被隐藏或删除满 300 毫秒，阅读层收起；层回来或下一句到了就恢复 | 不收起 |
+
+正文层的宽度引擎不报，按左右边距相等推算；起点在画面右半边时不给位置。同一页里留着前面几句时，后一句的起点不知道，用默认框。`[rp]` 清页后，被探测的文字从头累计。探测占用的行不会挤掉名字和回想的行。
+
+这一块只有回放测试（`validation/artemis-uncalibrated.test.cjs`）和钩子自测，没有实机验证。
+
 ### 给一部游戏找层号
 
 把这部游戏的差分临时设成 `draw.layerRoles: ["**=probe"]`。`probe` 只上报不留空白，每个排了文字且位置已知的层在追踪日志里出现一行 `artemis layer <层号> at <x>,<y> size <字高>: <文字>`。对着画面认出名字层和选项层，写进差分。

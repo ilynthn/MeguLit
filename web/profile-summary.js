@@ -43,6 +43,7 @@ const settingNames = {
  'source.versionMatch':'版本层怎么认',
  'placement.firstLineAnchor':'首行定位基准',
  'placement.scriptLayout':'使用剧本指定的逐句排版',
+ 'placement.engineBody':'台词放在引擎自己的文字层所在的位置',
  'placement.dialogueArea':'游戏对话区参考位置',
  'placement.fitDialogueArea':'按游戏画面缩放字号并将译文限制在对话区底边以上',
  'placement.speakerArea':'游戏姓名框参考位置',

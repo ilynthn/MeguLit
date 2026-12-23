@@ -281,6 +281,8 @@ test('engine profiles enable only their declared draw permissions, including Uta
   rpgmaker:{...expected,roles:true,webChoiceHide:true,webNameHide:true,rpgmMessageOnly:true,placedRubyFit:true},tyrano:{...expected,webChoiceHide:true,webNameHide:true,placedRubyFit:true},
   /* Ren'Py nobody calibrated: the game's Python hides the sentence, the names, the options and the history itself */
   unity:{...expected,...UNITY},utage:{...utage,...UNITY},naninovel:{...expected,...UNITY},
+  /* Artemis nobody calibrated: the name, choice and history layers the game's own scripts name */
+  artemis:{...expected,layerRoles:['auto-name','auto-choice','auto-log'],artemisBacklog:true,placedRubyFit:true},
   renpy:{...expected,renpyNameHide:true,renpyChoiceHide:true,renpyBacklog:true,placedRubyFit:true}};
  assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seededInput({engine:'renpy'}).draw,expected,'renpy under a seed');
  for(const engine of ['rpgmaker','tyrano'])assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seededInput({engine}).draw,expected,engine+' under a seed');

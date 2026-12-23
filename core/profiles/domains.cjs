@@ -69,6 +69,7 @@ const DOMAINS={
  'placement.fitDialogueArea':{bool:true,layer:'version'},
  'placement.messageWindow':{bool:true},
  'placement.scriptLayout':{bool:true},
+ 'placement.engineBody':{bool:true},
  'placement.speakerArea':{rect:true,nullable:true,layer:'version'},
  'placement.coverFrameLook':{enum:[null,'blend','blur','panel','paper']},
  'placement.coverFrameArea':{rect:true,nullable:true},

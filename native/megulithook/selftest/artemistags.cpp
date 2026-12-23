@@ -261,6 +261,33 @@ int main()
     }
     Check(places.count == 192, "more layers than the table holds: the oldest are replaced");
 
+    /* the layer the dialogue stands in is found by probing every layer: that never costs a name or a backlog row its place */
+    {
+      ArtemisTags::Places many;
+      Tag at = {};
+      auto put = [&](const std::string &id, char role, const char *text)
+      {
+        at.attrs = {{"id", id}, {"left", "10"}, {"top", "20"}};
+        many.Move((uintptr_t)&at, Say);
+        at.attrs = {{"id", id}, {"stack", "0"}};
+        many.Change((uintptr_t)&at);
+        at.attrs = {{"size", "24"}};
+        many.Font((uintptr_t)&at);
+        many.Piece(role, text, role != 'p', Say);
+      };
+      put("name", 'n', "A");
+      for (int i = 0; i < 20; i++)
+        put("m" + std::to_string(i), 'p', "B");
+      Check(many.TextOf("name") && many.textCount == 16 && many.TextOf("m19") && !many.TextOf("m0"), "a full table drops the oldest probed text, never the name");
+      Check(many.CanAppend("C"), "probed texts leave room for a backlog row");
+      many.Piece('p', "C", false, Say);
+      Check(!strcmp(many.TextOf("m19")->text, "BC"), "a line grows piece by piece");
+      many.Page();
+      many.Piece('p', "D", false, Say);
+      Check(!strcmp(many.TextOf("m19")->text, "D"), "[rp] starts the probed text over");
+      Said.clear();
+    }
+
     char blank[32];
     Check(Places::Blank("\xe3\x83\x9e\xe3\x83\xab\xe3\x82\xb3", blank, sizeof(blank)) && !strcmp(blank, "\xe3\x80\x80\xe3\x80\x80\xe3\x80\x80"), "a name becomes as many ideographic spaces");
     Check(Places::Blank("A\xe5\xae\xa4 1", blank, sizeof(blank)) && !strcmp(blank, " \xe3\x80\x80  "), "ASCII becomes ASCII spaces: the layer keeps its width");

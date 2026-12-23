@@ -238,6 +238,8 @@ struct Places {
   strcpy_s(message,id);
   if(Text* text=id[0]?TextOf(id):nullptr)text->fresh=true;
  }
+ // [rp] clears the page of the current layer: a probed text starts over (a name or an option is started over by its [chgmsg])
+ void Page(){if(Text* text=message[0]?TextOf(message):nullptr)if(text->role=='p')text->fresh=true;}
  void Return(){if(depth)strcpy_s(message,stack[--depth]);}
  void Font(uintptr_t tag){
   if(!message[0])return;
@@ -255,6 +257,7 @@ struct Places {
   char role=roles.Of(message);if(!role)return 0;
   int x,y,height;bool shown;return Origin(message,x,y,height,shown)!=2?role:0;
  }
+ unsigned Kept()const{unsigned kept=0;for(unsigned i=0;i<textCount;i++)if(texts[i].role!='p')kept++;return kept;} // a probed text makes room for one with a role of its own
  bool CanAppend(const char* piece){
   int x,y,height;bool shown;
   if(Origin(message,x,y,height,shown)!=0)return false;
@@ -262,7 +265,7 @@ struct Places {
   size_t used=row&&!row->fresh?row->size:0;
   if(!piece||!*piece||used+strlen(piece)>=sizeof(Text::text))return false;
   for(const char* p=piece;*p;p++)if((unsigned char)*p<0x20)return false;
-  return row||textCount<16;
+  return row||Kept()<16;
  }
  // One piece (a glyph, a ruby base or a whole line of UTF-8) laid out in the current layer, which has the role given.
  void Piece(char role,const char* piece,bool hidden,Say say){
@@ -271,7 +274,11 @@ struct Places {
   Text* text=TextOf(message);
   if(text&&text->fresh){text->size=0;text->text[0]=0;text->fresh=false;}
   if(!text){
-   if(textCount==16)Gone(&texts[0],say);
+   if(textCount==16){
+    unsigned oldest=0;while(oldest<16&&texts[oldest].role!='p')oldest++;
+    if(oldest==16&&role=='p')return;
+    Gone(&texts[oldest<16?oldest:0],say);
+   }
    text=&texts[textCount++];memset(text,0,sizeof(*text));strcpy_s(text->id,message);text->shown=true;
   }
   size_t n=strlen(piece);if(text->size+n>=sizeof(text->text))return;
