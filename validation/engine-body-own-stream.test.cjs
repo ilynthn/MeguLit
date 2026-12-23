@@ -45,6 +45,19 @@ for(const engine of ENGINES){
   assert.deepEqual(g.page().lines,[]);
  });
 
+ test(`${engine}：文本流还没选好时引擎侧已经在藏，第一句（连打字过程）也画在引擎报的位置`,t=>{
+  const g=live(t,unseeded(engine,true),{client:[640,480],hiding:false}),h=g.hook;
+  Object.assign(h,{enabled:true,preflight:false,preferences:{hookProfile:'read'}});
+  h.sourceHideSent=h.sourceHideWanted();
+  assert.equal(h.sourceHideSent,1);
+  g.place.on=false;g.place.configure({readerMode:'hook',hookProfile:'read'},{bound:true,gameProcessId:1,clientWidth:640,clientHeight:480});
+  B.receive(h,body(engine,1,0,2,40,360,'春の').replace('body=','typing='));
+  assert.deepEqual(g.events.at(-1)?.rects?.[0]?.slice(0,2),[40,360]);
+  B.receive(h,body(engine,1,0,4,40,360,'春の風。'));
+  assert.deepEqual(g.page().lines.map(l=>[l.text,l.rects[0].slice(0,2)]),[['春の風。',[40,360]]]);
+  assert.equal(g.place.hiding,true);
+ });
+
  test(`${engine}：桥转发的记录真的走到阅读层`,async t=>{
   assert.deepEqual(await throughBridge(t,unseeded(engine,true),[body(engine,1,0,2,40,360,'朝。')]),['朝。']);
  });

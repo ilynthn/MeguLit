@@ -100,7 +100,6 @@ bool checkengine()
     NScripterText::Arm();
     NitroDraw::Arm();
     WolfBody::Arm();
-    DxLibBody::Arm();
     LiveMakerBody::Arm();
 
     auto engines = check_engines();
@@ -128,6 +127,8 @@ bool checkengine()
                 CmvsLog64::Arm();
 #endif
             Msg::EngineType(enginename.c_str());
+            if (enginename == "DxLib")
+                DxLibBody::Arm();
             jittypedefault = m->jittype;
             if (jittypedefault != JITTYPE::PC)
             {
@@ -150,6 +151,8 @@ bool checkengine()
             return true;
         }
     }
+    /* DxLib alone: an engine that only opens its window with the library (MED) writes its dialogue some other way and stays that engine */
+    DxLibBody::Arm();
 
     return false;
 }

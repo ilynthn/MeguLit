@@ -12,7 +12,7 @@ DxLib 里没有「对话框」这个概念，游戏每帧把标题、按钮、�
 
 画面画在和窗口长宽比不同的底图上时不藏：字最后落在窗口哪里不知道。
 
-库里没有这类游戏的引擎名，钩子在程序里认出 DxLib 后报一行 `ToMe_DRAWRUN engine=dxlib found`，桥转成 `hookEnginePackage`。见过一次打字之后才说 `ready`，在那之前按普通游戏处理。
+只用 DxLib 开窗口、正文另有画法的引擎（例如 MED）仍归它自己的引擎：钩子先走一遍引擎识别，都不是（或识别出的就是 DxLib）才接。库里没有这类游戏的引擎名，钩子在程序里认出 DxLib 后报一行 `ToMe_DRAWRUN engine=dxlib found`，桥转成 `hookEnginePackage`。见过一次打字之后才说 `ready`，在那之前按普通游戏处理。
 
 ## 逐版本核对
 
