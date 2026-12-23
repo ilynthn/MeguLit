@@ -202,6 +202,16 @@ module.exports={
      client stands at the client's bottom: NW.js draws the title bar inside the client (core/text-paths-web.cjs pageTop). false = the
      page's own pixels are taken for the client's. */
   webPageBottom:false,
+  /* 2026-12-23 a game whose lines come with their text but with no place on the screen (no engine draw record, no GPU page, no
+     glyph position): the reader drew such a line in a box of its own, not where the game's text was.
+     true = calibrate, then hide (core/layout-learn.cjs, core/layout-calibrate.cjs): the game draws its first lines itself; each is
+     read off the settled picture (rows, ink, the gaps between the glyphs) and fitted to the line's known characters. Once the
+     lines agree on the layout the hide comes on and every line is laid out from it, character by character, where the game
+     would draw it; a line whose row breaks are not certain is not laid out. The game's text shows again for one line only when the
+     window's size or the game's font changed, or several lines in a row could not be laid out.
+     The layout is kept on this PC beside the calibration (data/config/auto-profiles/<exe key>.layout.json), never uploaded.
+     false = the kernel: the hide is on from the first line and the reader places the line as before */
+  calibrateThenHide:false,
  },
  page:{
   // Paint a complete source box in one frame when the game already delivered the whole sentence.
@@ -228,6 +238,11 @@ module.exports={
      it stood in neither until an option was picked. true = the sentence is reported when its options begin or the script stops, and the
      options' places with it (core/overlay-placement.cjs optionRow). false = the kernel: a sentence ends at a click wait or a clear */
   lineWithoutWait:false,
+  /* 2026-12-23 (塩味の夢の中（在咸味的梦中）, TyranoScript) an engine that reports its line hidden while it is typed, before the text
+     arrives as a source: the first characters drawn keep the reader up over the clear before them (Immersion.lineDrawn) and have the
+     game's colour (text-position.js lineColorAhead). Any engine whose hookCharRects come while it types can turn it on.
+     false = the kernel: the reader comes back with the source, in the reader's own colour until then */
+  lineAhead:false,
   /* the lines of one page (an engine that reports each line with its boxes: KiriKiri ToMe_CHARS) are drawn together, each on its own
      row: a line goes on the page when the game has not cleared it since (page.reportClear) and it starts below the page's rows; false
      (core/overlay-placement.cjs rows). true = every line goes through the page (ファタモルガーナの館); null = only when a line has stacked

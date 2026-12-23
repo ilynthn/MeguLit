@@ -38,6 +38,14 @@ auto 层按顺序取第一个有的：
 | `autoProfileShare` | 上传本机校准/退档结果（同时还要「共享适配」`sharedAdaptation` 开着；拉取下发的差分不算上传，一直开） |
 | `runtimeSampleShare` | 收集运行时样本（含游戏窗口截图），以及探针带上 / 单独补传样本 |
 
+## 版面校准 `<key>.layout.json`（只存本机）
+
+`placement.calibrateThenHide`（默认关）打开的游戏：前几句原文照常显示，窗口桥读出每句各行的墨迹，`core/layout-calibrate.cjs` 拟合出逐字位置，`core/layout-learn.cjs` 攒出这部游戏的版面（原点、字号、字距、行距、行宽上下界、行首禁则），之后藏原文、按版面在原位画字。
+
+版面存在 `data/config/auto-profiles/<key>.layout.json`，和校准记录分开放：校准记录每次校准整份替换，也是上报的内容；版面两样都不是。它不随 `autoProfileShare` 上传，是否共享待维护者决定。清整个程序的校准记录时一起删；只清某一个剧本的记录时保留，因为版面是整个程序共用的。它会改变显示结果，所以列入 Cardinal 身份清单。
+
+藏原文之后不定时抽查。只在窗口大小变了、游戏换了没校准过的字体、连续 3 句排不出位置（之后每次翻倍），或用户点「重新校准」时，才放一句原文给游戏画来核对。校准阶段连续 12 句对不上就停止，本次运行原文照常显示，阅读层提示一次可以改用悬浮框；显示方式只由用户改。
+
 ## 自检闸门 `core/self-check.cjs`
 
 数据来源就是 MeguLit 本来写的日志：`HookNative.trace`（hook-events.log）和阅读层上报的条目（reader-host.log）。所以拿店主的日志回放，结果和他电脑上跑的一样。

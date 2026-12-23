@@ -116,6 +116,34 @@ test('once a layer has seen the game draw a line it is a witness: the next line 
  assert.deepEqual(after.shown,[a]);
 });
 
+test('two lines nobody saw, then the third is let through: a late report of the second one\'s draw does not bring it back over the third',()=>{
+ /* the layer has seen one line of this game, so lines wait */
+ const first='最初の行です。',[a,b,c]=THREE,seen=[readOnly,pushed(1,first),rasterised(1,first),line(first)];
+ const r=play([...seen,pushed(2,a),line(a),pushed(3,b),line(b),pushed(4,c),line(c),found(9,b)],undefined,900);
+ assert.deepEqual(r.shown,[first,c],'the reader stays on the newest line');
+ /* the same when the newer line went through with a draw of its own */
+ const own=play([...seen,pushed(2,a),line(a),found(8,b),line(b),found(9,a)],undefined,900);
+ assert.deepEqual(own.shown,[first,b]);
+});
+
+test('a menu word or a resource name is no sentence: before any proof it waits for its draw, a sentence does not',()=>{
+ for(const word of ['セーブ','白炎','プレートラント王国','はじめから'])assert.deepEqual(play([readOnly,pushed(1,word),line(word)]).shown,[],word);
+ for(const text of ['「セーブ」','……うん','そうだな、白炎。','彼女はいつまでも空を見上げていた'])assert.deepEqual(play([readOnly,pushed(1,text),line(text)]).shown,[text],text);
+ assert.deepEqual(play([readOnly,pushed(1,'うん'),line('うん'),found(1,'うん')]).shown,['うん'],'drawn: shown');
+ assert.deepEqual(play([readOnly,line('うん','live',false)]).shown,['うん'],'a draw MeguLit itself keeps from happening (the bridge: glyphWatch false) is not waited for');
+});
+
+test('the engine cleared the page: the same words within three seconds need a draw of their own; without a clear they are the line on screen',()=>{
+ const text='「……え？」',first='最初の行です。',at=(n,t)=>'ToMe_CHARS engine=krkr line='+n+' hidden=0 sw=1280 sh=720 vx=0 vy=0 vw=0 vh=0 n='+t.length+' rects='+[...t].map((_,i)=>i*28+',500,28,28').join(';')+' text='+t;
+ const {DrawnProof}=require('../core/drawn-proof.cjs'),TP=require('../core/text-paths.cjs'),{HookNative}=require('../core/hook-native.cjs');
+ const rig=()=>{const h=Object.assign(Object.create(HookNative.prototype),{profile:uncalibrated(),state:{},serial:1,drawnProof:new DrawnProof(),now:()=>1000,trace(){},notify(){},drawLog(){},emit(){},engineDrawLine(){},nativeLineRuby(){},krkrLine(){}});return h;};
+ const h=rig();for(const r of [at(1,first),at(2,text)]){assert.ok(TP.parseChars(r));h.charRects(r);}
+ assert.equal(h.undrawn(text,'live',{}),false,'drawn, still on the window');
+ h.charRects(at(1,''));assert.equal(h.undrawn(text,'live',{}),false,'the clear of an earlier line');
+ h.charRects(at(2,''));assert.equal(h.undrawn(text,'live',{}),true,'gone from the window: the next one waits');
+ h.charRects(at(3,text));assert.equal(h.undrawn(text,'live',{}),false,'drawn again');
+});
+
 test('one common kana or one word a menu drew does not let a long loaded text through',()=>{
  const at=(text,word)=>[...word].map((_,k)=>text.indexOf(word)+k),dots=(seq,text,word)=>({type:'hookGlyphDots',state:'dots',seq,path:'text',dots:at(text,word).map(i=>({i,ch:text[i],h:28,b:24,a:28,x:0,y:0,s:0,k:'d'}))});
  for(const word of ['の','炎の女神','プレートラント王国'])assert.deepEqual(play([readOnly,pushed(1,LOADED),line(LOADED),dots(1,flat(LOADED),word)]).shown,[],word);

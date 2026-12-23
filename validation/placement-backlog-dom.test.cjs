@@ -116,3 +116,25 @@ test('backlog, speaker and option glyphs keep the gaps the game measured, includ
  row('log','',0,3);
  assert.equal((await render()).length,4);
 });
+
+/* 2026-12-21 retest (沙耶の唄): a paged engine draws its dialogue in island-page.js, so the in-place placement is off there. The
+   game's own backlog page was still hidden by its engine rule, and the reader dropped every row while placement was off: the
+   history page was blank. Backlog rows are drawn either way; name plates and choices stay with the placement. */
+test('with the placement off the hidden backlog page still shows its rows, and nothing else',async t=>{
+ const browser=await launch({viewport:{width:800,height:600}}),{page}=browser;
+ t.after(()=>browser.close());
+ await page.evaluate(()=>{
+  document.body.innerHTML='<div class="sentence-window"><span class="char-token">前</span></div>';
+  window.__megulitChinese={};
+ });
+ await page.evaluate(fs.readFileSync(path.resolve(__dirname,'../web/reader/modules/text-place.js'),'utf8'));
+ await page.evaluate(()=>window.__megulitChinese.textPlaceMode({on:false}));
+ const render=m=>page.evaluate(async m=>{
+  window.__megulitChinese.textPlaceExtra(m);
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  return [...document.querySelectorAll('#megulit-place-extras span')].map(s=>s.textContent).join('');
+ },m);
+ const rects=n=>Array.from({length:n},(_,i)=>[37+24*i,56,24,24]);
+ assert.equal(await render({items:[{kind:'b',text:'文字',rects:rects(2)},{kind:'n',text:'名前',rects:rects(2)}],client:[800,600]}),'文字');
+ assert.equal(await render({items:[],client:[800,600]}),'');
+});

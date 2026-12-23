@@ -56,6 +56,7 @@ const settingNames = {
  'placement.orphanDraw':'重绘未配对的隐藏行',
  'placement.translationAbove':'译文放不下时可移到日文上方',
  'placement.translationPastBox':'译文换行宽度可越过阅读框，延伸到游戏窗口右边',
+ 'placement.calibrateThenHide':'前几句原文照常显示并用来校准版面，校准通过后再隐藏原文、在原位画字',
  'layout.defaultLineOffset':'无注音时的默认日文行距偏移（em）',
  'layout.defaultRubyLineOffset':'有注音时的默认日文行距偏移（em）',
  'page.probeDialogRecovery':'输入后检查游戏对话框是否重新出现',
@@ -162,6 +163,7 @@ const settingNames = {
  'placement.webPageBottom':'网页游戏的画面贴着窗口底部时，按画面所在的位置对齐',
  'placement.insideClient':'过长的句子留在游戏窗口内原位滚动',
  'page.lineWithoutWait':'提问后直接出选项时也按位置显示提问句',
+ 'page.lineAhead':'游戏打字时从第一个字起就原位显示，并用原文颜色',
  'page.rowContinues':'同一行内接着写的句子留在当前页',
  'page.engineRowsFit':'整页译文避开其他句子并可用到对话框底部',
  'page.pageVerdict':'页面未就绪时按引擎上报判断原文是否由游戏画出',
@@ -228,6 +230,28 @@ const settingNames = {
  'cardinal.thresholds.staleChars':'Cardinal 残留原文最少字数',
  'cardinal.thresholds.preflightMs':'Cardinal 隐藏前检查容许时长（毫秒）',
 };
+
+/* the same names for the English and Japanese receipts (first-player.js): key -> [English, Japanese]. A key added to settingNames is added
+   here too; validation/profile-setting-names.test.cjs holds the list of old keys that still have none */
+export const foreignNames = {
+ 'source.firstSentence':['Take a stream that can be written back from its first sentence, even without kana','書き戻せるテキストストリームは、かなのない最初の文でも選ぶ'],
+ 'source.drawnOnly':['Show lines of a read-only text stream only once the game draws them','読み取り専用ストリームの文は、ゲームが描画してから表示・翻訳する'],
+ 'hide.webMarkStays':['Web-engine games: keep the text hidden between lines, so a new line never flashes','Web 系エンジンのゲームは文と文の間も非表示を保ち、新しい文を最初から隠す'],
+ 'hide.webRehide':['Hide the line already on the page when the original is hidden again','原文を再び隠すとき、表示中の文も隠す'],
+ 'placement.insideClient':['Keep long lines inside the game window and scroll them in place','長い文はゲーム画面内に収め、その場でスクロールする'],
+ 'placement.calibrateThenHide':['Leave the first lines visible to measure the text layout, then hide the original and draw in its place','最初の数文は原文のまま表示して文字位置を測り、合ってから原文を隠して同じ位置に描く'],
+ 'placement.webPageBottom':['Web-engine games: line text up with the page when it sits at the bottom of the window','Web 系エンジンのゲームで、画面がウィンドウ下端に寄っているときはその位置に合わせる'],
+ 'page.lineAhead':['Draw a line in place from its first typed character, in the game\'s color','文字送り中も最初の文字から元の位置に、ゲームの文字色で表示する'],
+ 'page.lineWithoutWait':['Place a question that goes straight into its options','クリック待ちなしで選択肢が続く質問文も元の位置に表示する'],
+ 'draw.rpgmUiSize':['RPG Maker: draw names and options at the game\'s own text size','RPG ツクールの名前と選択肢をゲームの文字サイズで描く'],
+};
+/* null: this key has no name here */
+export function foreignProfileSetting(key, value, locale) {
+ if (!Object.hasOwn(foreignNames, key)) return null;
+ const ja = locale === 'ja', name = foreignNames[key][ja ? 1 : 0];
+ if (typeof value === 'boolean') return name+' = '+(ja ? (value ? 'オン' : 'オフ') : (value ? 'On' : 'Off'));
+ return typeof value === 'number' || typeof value === 'string' ? name+' = '+value : name;
+}
 
 const enums = {
  'source.scriptSpeakerCommentPrefix':{'':'不从注释识别角色名',';＜':'分号及全角小于号'},

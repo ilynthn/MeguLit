@@ -15,7 +15,7 @@ process.env.MEGULIT_RELAY_BASE='off';
 test.after(()=>fs.rmSync(root,{recursive:true,force:true}));
 const Profiles=require('../core/profiles/index.cjs'),{HookNative}=require('../core/hook-native.cjs'),{GalNative}=require('../core/gal-native.cjs');
 const {OverlayPlacement}=require('../core/overlay-placement.cjs'),{Immersion}=require('../core/immersion.cjs'),{Reader}=require('../services/reader.cjs');
-const W=require('../core/text-paths-web.cjs'),L=require('../core/text-paths-launch.cjs'),{RpgmSource}=require('../core/rpgm-source.cjs'),{RPGM_SCRIPT}=require('../core/text-paths-rpgm.cjs');
+const {formatChars}=require('../core/text-paths.cjs'),W=require('../core/text-paths-web.cjs'),L=require('../core/text-paths-launch.cjs'),{RpgmSource}=require('../core/rpgm-source.cjs'),{RPGM_SCRIPT}=require('../core/text-paths-rpgm.cjs');
 const {seededInput}=require('./helpers/kirikiri-seeded.cjs');
 
 function rig(t,engine,{client=[1280,720],profile=Profiles.profileFor({engine})}={}){
@@ -39,7 +39,7 @@ function rig(t,engine,{client=[1280,720],profile=Profiles.profileFor({engine})}=
  h.configure(prefs,state);h.setProfile(profile,{engine:profile.engine});placement.configure(prefs,state);
  const web=new W.WebTextPath({port:1}),connection={rpgmSource:new RpgmSource('rpgm'),webSource:new RpgmSource('web')};
  L.attach({path:'web',session:web},h);
- return {h,web,shown,read,sent,placement,resize:(w,c)=>{state.layout={clientWidth:w,clientHeight:c};placement.configure(prefs,state);web.setClient?.(w,c);},
+ return {h,web,immersion,shown,read,sent,placement,resize:(w,c)=>{state.layout={clientWidth:w,clientHeight:c};placement.configure(prefs,state);web.setClient?.(w,c);},
   report:o=>web.report(typeof o==='string'?o:JSON.stringify(o),connection),
   wait:ms=>{for(const end=now+ms;now<end;){now=Math.min(end,now+50);immersion.tick();}},
   /* the rows the reader draws: the last page it was sent */
@@ -134,6 +134,16 @@ test('the window goes borderless and back: the line on the page is told again on
  assert.deepEqual(r.read,['待て！'],'and read once');
 });
 
+test('page.lineAhead is a key of its own: any engine that reports its line while typing has the reader up for it; off, nothing changes',t=>{
+ for(const on of [true,false]){
+  const r=rig(t,'unity',{profile:Profiles.apply(seededInput({engine:'unity'}),{page:{lineAhead:on}},'test')});
+  const chars=(line,text)=>r.h.charRects(formatChars({engine:'unity',line,hidden:true,sw:1280,sh:720,viewport:[0,0,1280,720],rects:rects([...text].length),text}));
+  chars(1,'前の文');r.immersion.source('前の文','unity','live');r.wait(3000);r.immersion.source('','unity','live');r.wait(2000);
+  assert.deepEqual(r.shown.map(s=>s.visible),[false]);r.shown.length=0;
+  chars(2,'次');assert.deepEqual(r.shown.map(s=>s.visible),on?[true]:[]);
+ }
+});
+
 test('placement.webPageBottom: on for a game nobody calibrated, off for a seeded one and the kernel',()=>{
  for(const engine of ['tyrano','rpgmaker']){
   assert.equal(Profiles.profileFor({engine}).placement.webPageBottom,true);assert.equal(seededInput({engine}).placement.webPageBottom,false);}
@@ -141,12 +151,12 @@ test('placement.webPageBottom: on for a game nobody calibrated, off for a seeded
 });
 
 /* the reader page's own colour and placement modules on a bare document */
-function reader(textPath,prefs={}){
+function reader(lineAhead,prefs={}){
  const vars=new Map(),classes=new Set(),el=()=>({style:{setProperty(){},removeProperty(){}},classList:{toggle(){},add(){},remove(){},contains:()=>false},append(){},appendChild(){},setAttribute(){},addEventListener(){},querySelectorAll:()=>[],querySelector:()=>null});
  const document={...el(),documentElement:{...el(),style:{setProperty:(k,v)=>vars.set(k,v),removeProperty:k=>vars.delete(k)}},head:el(),
   body:{...el(),classList:{toggle(c,on){on?classes.add(c):classes.delete(c);},add:c=>classes.add(c),remove:c=>classes.delete(c),contains:c=>classes.has(c)}},createElement:el};
  const b={galStatus(){},galPreferences:()=>({textColor:'#ffffff',autoGameStyle:true,...prefs}),galLayoutInfo:()=>({clientWidth:1280,clientHeight:720}),previewGalPosition(){}};
- const window={__megulitChinese:b,devicePixelRatio:1,addEventListener(){},__megulitTranslateRequest(){},MeguLitProfile:{get:(k,d)=>k==='source.textPath'?textPath:d}};
+ const window={__megulitChinese:b,devicePixelRatio:1,addEventListener(){},__megulitTranslateRequest(){},MeguLitProfile:{get:(k,d)=>k==='page.lineAhead'?lineAhead:d}};
  const ctx=vm.createContext({window,document,addEventListener(){},localStorage:{getItem:()=>null,setItem(){}},MutationObserver:class{observe(){}},ResizeObserver:class{observe(){}},getComputedStyle:()=>({getPropertyValue:()=>'',fontSize:'28px'}),
   requestAnimationFrame:()=>0,cancelAnimationFrame(){},setTimeout:()=>0,clearTimeout(){},setInterval:()=>0,clearInterval(){},Date,performance});
  const load=f=>vm.runInContext(fs.readFileSync(path.join(__dirname,'../web/reader/modules',f+'.js'),'utf8'),ctx);

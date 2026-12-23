@@ -87,7 +87,19 @@ int main() {
   NitroDraw::Observe(Letter, 4, NitroDrawSig::S_LINE, (const unsigned char *)space, 20, 18, false);
   NitroDraw::Observe(Letter, 4, NitroDrawSig::S_LINE, (const unsigned char *)"\xc4\xe3", 44, 18, true);
   NitroDraw::Drain(true);
-  Check(!Logs.empty() && Logs.back().find(" hid=1 raw=8140c4e3") != std::string::npos, "indented GBK dialogue arrives hidden and lossless");
+  Check(!Logs.empty() && Logs.back().find(" hid=1 acp=" + std::to_string(GetACP()) + " raw=8140c4e3") != std::string::npos, "indented GBK dialogue arrives hidden and lossless, with the code page of the process");
+  // Two half-width kana and a letter. In 936 the engine calls once for the pair,
+  // in 932 once for each byte: the record keeps both bytes of every call.
+  const unsigned char kana[] = "\xbe\xbe""f";
+  NitroDraw::Observe(Letter, 4, NitroDrawSig::S_LINE, kana, 20, 18, true);
+  NitroDraw::Observe(Letter, 4, NitroDrawSig::S_LINE, kana + 2, 44, 18, true);
+  NitroDraw::Drain(true);
+  Check(Logs.back().find(" n=2 ") != std::string::npos && Logs.back().find(" raw=bebe6600") != std::string::npos, "936: a pair of half-width kana is one position");
+  NitroDraw::Observe(Letter, 4, NitroDrawSig::S_LINE, kana, 20, 18, true);
+  NitroDraw::Observe(Letter, 4, NitroDrawSig::S_LINE, kana + 1, 32, 18, true);
+  NitroDraw::Observe(Letter, 4, NitroDrawSig::S_LINE, kana + 2, 44, 18, true);
+  NitroDraw::Drain(true);
+  Check(Logs.back().find(" n=3 ") != std::string::npos && Logs.back().find(" raw=bebebe666600") != std::string::npos, "932: every half-width kana is its own position, followed by a look at the next byte");
   DeleteCriticalSection(&NitroDraw::Lock);
   /* 3. control file */
   bool ok;

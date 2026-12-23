@@ -17,8 +17,8 @@
    the draw from happening (HookBridge GlyphWitness: a stream confirmed hide-only, a skipped draw call). Without that mark the line is
    shown as it comes. A layer is a witness once it has seen the game draw one of its lines. Until then (an engine that keeps its glyphs or draws from
    textures; KiriKiri 2 without KAG, whose draw call MeguLit empties before a glyph is made: its first two lines stood in neither the
-   game nor the reader) a line that reads as a sentence is shown as it comes, and only a text no message box shows waits (a table of
-   names and file names, readsAsLine). After that, BLIND lines in a row nobody saw are shown again until a layer sees one of them.
+   game nor the reader) a line that reads as a sentence is shown as it comes, and a text that does not (a table of names and file
+   names, a menu word, a resource name: readsAsLine) waits. After that, BLIND lines in a row nobody saw are shown again until a layer sees one of them.
    What counts as seen, each from the layer that owns it (HookNative.drawnSeen):
      glyph   the glyph layer matched rasterised characters to the line it was pushed (hookGlyphDots records): most of them, or the
              first ones in a row (a line being typed). One common kana that a menu drew is not the line
@@ -31,8 +31,10 @@ const flat=s=>String(s||'').replace(new RegExp('[\\s'+String.fromCharCode(0x200b
 const SEEN_MS=3000;
 /* so many lines in a row that no layer saw: the armed layer cannot see this game draw */
 const BLIND=2;
-/* could this stand in a message box: every row of it has Japanese. A row of a script's file name or an operator does not */
-function readsAsLine(text){return String(text||'').split(/[\r\n\u001f]+/).filter(r=>flat(r)).every(r=>/[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]|[…―—]/.test(r));}
+/* does this read as a sentence of a message box: every row of it has Japanese (a script's file name or an operator does not), and it has a
+   sentence's marks or a sentence's length (セーブ, 白炎, プレートラント王国 have neither) */
+const SENTENCE_CHARS=12;
+function readsAsLine(text){return (/[。、！？!?「」『』（）…―—]/.test(text||'')||flat(text).length>=SENTENCE_CHARS)&&String(text||'').split(/[\r\n\u001f]+/).filter(r=>flat(r)).every(r=>/[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]|[…―—]/.test(r));}
 /* is this draw the line's own? A layer that reports more than the line (a page of several lines) has drawn it; a layer that reports
    less (a line still being typed, a line the stream hands over with its speaker) must have drawn at least half of it: one name or
    one menu word that also stands in a long text is not that text on the window. */
@@ -51,13 +53,19 @@ function glyphsDraw(text,indices){
 }
 class DrawnProof{
  constructor(){this.reset();}
- /* a layer saw the game draw this text */
- saw(text,layer,now){
+ /* a layer saw the game draw this text; engine + line: the engine record it came with */
+ saw(text,layer,now,engine='',line=0){
   const f=flat(text);if(!f)return;
   if(this.passed&&covers(f,flat(this.passed)))this.proven=true;
   const old=this.seen.find(s=>s.f===f);
-  if(old){old.at=now;old.layer=layer;return;}
-  this.seen.push({f,layer,at:now});if(this.seen.length>24)this.seen.shift();
+  if(old){old.at=now;old.layer=layer;if(engine){old.engine=engine;old.line=line;}return;}
+  this.seen.push({f,layer,at:now,engine,line});if(this.seen.length>24)this.seen.shift();
+ }
+ /* the engine took this line, and what stood before it, off the window: whichever layer saw those texts, they are drawn no more, and the
+    same words coming again need a draw of their own */
+ cleared(engine,line){
+  const gone=this.seen.filter(s=>s.engine===engine&&s.line<=line);
+  this.seen=this.seen.filter(s=>!gone.some(g=>g===s||covers(g.f,s.f)&&s.engine!==engine));
  }
  /* the layer that saw this line, '' when none did */
  layerFor(text,now){
@@ -67,7 +75,9 @@ class DrawnProof{
  }
  hold(line){if(!this.held||flat(this.held.text)!==flat(line.text))this.unseen++;this.held=line;}
  /* no layer has seen any of this game's lines yet: a line that reads as one is shown, and is what a draw reported later is held against */
- unproven(text){if(this.proven||!readsAsLine(text))return false;this.held=null;this.passed=text;return true;}
+ unproven(text){if(this.proven||!readsAsLine(text))return false;this.passed=text;return true;}
+ /* a newer line went to the reader: a draw reported late for the one still waiting may not bring that back over it */
+ release(){this.held=null;}
  /* the armed layer has seen none of the last lines: it cannot tell for this game */
  get blind(){return this.unseen>=BLIND;}
  /* the held line, if this draw is its own */
