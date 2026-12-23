@@ -165,8 +165,13 @@ function show(h,st,b,p){
  if(!l)return;
  const {shown,rects,ruby,sw,sh}=l;
  st.canvas=[sw,sh];st.framed=h.n2systemFramed===true;
+ /* 隐藏游戏原文 went off with the paragraph on the screen: the game draws it again, so MeguLit's page of it goes. The placement takes a line
+    it already placed for hidden still (an engine that repaints from its cache says so by mistake), and the text stood there twice */
+ const hidden=p.hid||st.framed;
+ if(p.up&&p.mine&&!hidden)retire(h,st,p);
+ p.mine=hidden;
  if(!p.up){p.up=true;st.shown++;}
- h.charRects(formatChars({engine:'n2system',line:number(p),sw,sh,hidden:p.hid||st.framed,rects,text:shown,
+ h.charRects(formatChars({engine:'n2system',line:number(p),sw,sh,hidden,rects,text:shown,
   ...(b.xf.v?{vertical:true}:{}),...(ruby.length?{ruby}:{})}));
  if(p.sent)return;
  p.sent=true;
@@ -234,7 +239,7 @@ function receive(h,raw){
   owner(h,st,true);
   let p=b.pars.get(line);
   /* a paragraph reported again (the hide was switched) keeps its place on the page and is not a new sentence */
-  if(!at){const was=p;p={line,n,hid:m[5]==='1',cells:[],codes:[],ruby:[],done:false,sent:was?.sent===true,up:was?.up===true,back:was?.back||0};b.pars.set(line,p);}
+  if(!at){const was=p;p={line,n,hid:m[5]==='1',cells:[],codes:[],ruby:[],done:false,sent:was?.sent===true,up:was?.up===true,mine:was?.mine===true,back:was?.back||0};b.pars.set(line,p);}
   if(!p||p.done||p.n!==n||p.cells.length!==at)return;
   const cells=m[6].split(';').map(c=>c.split(',').map(Number)),cs=codes(m[7]);
   if(cells.length!==cs.length||at+cs.length>n||!cells.every(c=>c.length===4&&c.every(Number.isInteger)&&c[2]>=0&&c[3]>0)){b.pars.delete(line);return;}

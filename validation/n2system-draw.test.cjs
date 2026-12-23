@@ -115,12 +115,13 @@ test('长段分片到齐才出字；显示开关切换时同一句只换隐藏�
  assert.equal(out.chars[0].text,text);assert.equal(out.chars[0].rects.length,20);assert.deepEqual(out.chars[0].rects[19],[555,435,20,20]);
  /* Alt+H: the observer reports the paragraph again, shown by the game now */
  feed(`par id=3 line=9 at=0 n=20 hid=0 cells=${cells(12,0,0)} raw=${raw.slice(0,72)}`,`par id=3 line=9 at=12 n=20 hid=0 cells=${cells(8,240,0)} raw=${raw.slice(72)}`,'end id=3 line=9');
- assert.equal(out.chars[1].hidden,false);assert.equal(out.chars[1].text,text);
+ assert.equal(out.chars.at(-1).hidden,false);assert.equal(out.chars.at(-1).text,text);
  assert.equal(out.sources.length,1,'one sentence');
+ const told=out.chars.length;
  /* a piece out of order, a broken cell list and a line of another engine are not taken */
  feed(`par id=3 line=10 at=12 n=20 hid=1 cells=${cells(8,240,0)} raw=${raw.slice(72)}`,'end id=3 line=10',
   `par id=3 line=11 at=0 n=2 hid=1 cells=0,0,20;20,0,20,20 raw=${sjis('あい')}`,'end id=3 line=11');
- assert.equal(out.chars.length,2);
+ assert.equal(out.chars.length,told);
 });
 
 test('文字块不在画面上时不显示；块移动后字跟着走；块释放后清掉',()=>{
@@ -417,4 +418,21 @@ test('悬浮框：游戏原文不藏，框里的日文由阅读层画；中途�
  h.n2systemFramed=true;D.framed(h);
  assert.deepEqual([page().awake,page().armed,own()],[true,true,['善悪。','自分']]);
  assert.equal(out.sources.length,2,'no new sentence');
+});
+
+/* 2026-12-24 (装甲悪鬼村正 live): 隐藏游戏原文 switched off, the game drew its text again and MeguLit's Japanese stayed on top of it */
+test('关掉「隐藏游戏原文」：这一页还给游戏，阅读层的日文撤下，不叠两份；再打开原位回来，不当成新句',t=>{
+ const n2=folder(t,'nss.npa','Game.exe'),{out,feed,page,sent}=screen(Profiles.profileFor({engine:'Nitroplus (NPA)',exe:path.join(n2,'Game.exe'),folder:n2}));
+ const shown=PAGE.slice(1).map(l=>l.replace('hid=1','hid=0'));
+ feed(...PAGE);
+ const up=page().lines.map(({id,...l})=>l);assert.equal(up.length,2);
+ for(let i=0;i<2;i++){
+  const from=sent.length;
+  feed(...shown);
+  assert.deepEqual(page().lines,[],'nothing of the reader over the game\'s text');
+  assert.ok(sent.slice(from).some(m=>m.type==='textPlace'&&m.visible&&m.text==='自分'),'the sentence is the game\'s own on the screen');
+  feed(...PAGE.slice(1));
+  assert.deepEqual(page().lines.map(({id,...l})=>l),up);
+ }
+ assert.equal(out.sources.length,2);
 });
