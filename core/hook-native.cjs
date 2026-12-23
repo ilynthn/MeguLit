@@ -2524,8 +2524,9 @@ class HookNative{
    mask&=3;
   }
   /* 2026-12-23 (CLANNAD, 智代アフター with 隐藏游戏原文 switched off: the engine left the line undrawn and the reader, told not to hide, took
-     none of it) the engine follows the same answer as the reader. The hide probe asks for its own first hidden line */
-  else if(this.preferences?.hookHide===false||this.hidingWanted===false&&this.probing!==true)return 0;
+     none of it) the engine follows the same answer as the reader. The read plan with the switch on is no read mode (the stream is still being
+     found): the engine hides as before. The hide probe asks for its own first hidden line */
+  else if(this.preferences?.hookHide===false||this.hidingWanted===false&&this.preferences?.hookProfile!=='read'&&this.probing!==true)return 0;
   if(mask&12&&!(this.ownTextFn?.()===true&&p?.engine==='siglus'&&require('./siglus-draw.cjs').canPlace(this)))mask&=3;return mask;}
  /* the hide switched, or what can be placed changed, since the control file was written (configure, a game start that set enabled after its first drawSync) */
  syncSourceHide(){if(this.nitroplusDraw&&!this.sourceHideWanted())require('./nitroplus-draw.cjs').reset(this);if(this.disposed||!(Profiles.get(this.profile,'draw.sourceHide',0)>0)||this.sourceHideWanted()===this.sourceHideSent)return;this.drawSync();}

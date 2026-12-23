@@ -34,4 +34,6 @@ for(const [name,profile] of GAMES)test(name+': 隐藏游戏原文 off gives the 
  assert.equal(mask()&3,0,'so the engine draws its own dialogue and names');
  configure();
  assert.equal(mask()&3,hidden,'on again: hidden as before');
+ configure({hookProfile:'read'});assert.equal(mask()&3,hidden,'the stream is still being found, the switch is on: hidden as before');
+ configure({hookProfile:'read',hookHide:false});assert.equal(mask()&3,0,'read mode: the switch is off');
 });
