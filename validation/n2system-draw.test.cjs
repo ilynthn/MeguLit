@@ -8,6 +8,9 @@
    - the control file tokens, and the hide following the reader's hiding;
    - a vertical page: columns right to left, one box a character, punctuation, the two-in-one cell, ruby, the page cleared;
    - a horizontal block through the same arithmetic;
+   - a block the engine does not log (a choice's option): no sentence, never hidden, its translation beside it;
+   - a block the script stopped (the backlog or a menu in front of it): off the page until it goes on;
+   - a game whose automatic calibration was made before the observer: the same places, one hide;
    - who supplies the sentence: the observer once it is on, the generic hooks before that and in a build it does not know. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const D=require('../core/n2system-draw.cjs'),ED=require('../core/engine-draw.cjs'),Profiles=require('../core/profiles/index.cjs'),TP=require('../core/text-paths.cjs');
@@ -17,8 +20,8 @@ const sjis=s=>[...s].map(c=>{
  return pair?'00'+pair:'0000'+c.charCodeAt(0).toString(16).padStart(2,'0');
 }).join('');
 /* a block of w x h image pixels turned a quarter (the engine's Rotate 90) with its origin at (x,y): image (u,v) -> screen (x-v, y+u) */
-const quarter=(id,x,y,w,h,a=1)=>`xf id=${id} v=1 a=${a} img=${w}x${h} pos=${x},${y} scr=1024x576 q=${[x,y,x,y+w,x-h,y+w,x-h,y].join(',')}`;
-const flat=(id,x,y,w,h)=>`xf id=${id} v=0 a=1 img=${w}x${h} pos=${x},${y} scr=1280x720 q=${[x,y,x+w,y,x+w,y+h,x,y+h].join(',')}`;
+const quarter=(id,x,y,w,h,a=1,{log=1,run=1}={})=>`xf id=${id} v=1 a=${a} log=${log} run=${run} img=${w}x${h} pos=${x},${y} scr=1024x576 q=${[x,y,x,y+w,x-h,y+w,x-h,y].join(',')}`;
+const flat=(id,x,y,w,h)=>`xf id=${id} v=0 a=1 log=1 run=1 img=${w}x${h} pos=${x},${y} scr=1280x720 q=${[x,y,x+w,y,x+w,y+h,x,y+h].join(',')}`;
 const cells=(n,x0,y,pitch=20,size=20)=>Array.from({length:n},(_,i)=>[x0+i*pitch,y,pitch,size].join(',')).join(';');
 function hook(profile={draw:{n2systemText:true}}){
  const out={chars:[],sources:[],syncs:0};
@@ -126,7 +129,7 @@ test('文字块不在画面上时不显示；块移动后字跟着走；块释�
  feed(quarter(1,575,55,550,150));
  assert.deepEqual(out.chars[2].rects,[[555,55,20,20],[555,75,20,20]]);
  feed('gone id=1');
- assert.deepEqual([out.chars[3].line,out.chars[3].rects.length],[4,0]);
+ assert.deepEqual([out.chars[3].line,out.chars[3].rects.length],[out.chars[2].line,0]);
  assert.equal(h.n2system.blocks.size,0);assert.equal(out.sources.length,1);
 });
 
@@ -147,6 +150,82 @@ test('没开键的游戏不理这些记录；观察器报 off 后交还给通用
  assert.equal(h.n2system.on,true,'a record of a running observer is as good as its first word');
  feed('off: no typewriter routine');
  assert.equal(h.n2system.on,false);assert.equal(h.n2system.shown,0);assert.equal(out.chars.at(-1).rects.length,0);assert.equal(out.syncs,2);
+});
+
+test('选项：引擎不写进回想的文字块不当台词、不隐藏，按项报给界面文字，竖排的译文放在旁边；选完撤掉',()=>{
+ const {out,feed}=hook(),tracker=new ED.UiTracker({defer:f=>f()}),ui=[];
+ const flush=()=>{for(const c of out.chars.splice(0)){assert.equal(ED.routeOf(c),'ui');assert.equal(c.hidden,false);ui.push(...tracker.feed(c,g=>ui.push(...g)));}};
+ const option=(id,x,line,text)=>[quarter(id,x,90,40,20,1,{log:0}),`par id=${id} line=${line} at=0 n=2 hid=0 cells=${cells(2,0,0)} raw=${sjis(text)}`,`end id=${id} line=${line}`];
+ feed(...option(5,600,20,'自分'),...option(6,500,21,'善悪'));flush();
+ assert.equal(out.sources.length,0,'an option is not a sentence');
+ assert.deepEqual(ui.map(m=>[m.visible,m.role,m.text,m.originalHidden,m.rows]),[
+  [true,'choice','自分',undefined,[{text:'自分',x:580,y:90,w:20,h:40,vertical:true}]],
+  [true,'choice','善悪',undefined,[{text:'善悪',x:480,y:90,w:20,h:40,vertical:true}]]]);
+ /* the same place again says nothing new; the options go with their blocks */
+ feed(quarter(5,600,90,40,20,1,{log:0}));assert.equal(out.chars.length,0);
+ const ids=ui.splice(0).map(m=>m.id);
+ feed('gone id=5','gone id=6');flush();
+ assert.deepEqual(ui.map(m=>[m.id,m.visible]),ids.map(id=>[id,false]));
+});
+
+/* the reader's side of a run: the observer's records through HookNative's record and the placement, as the game would send them */
+function screen(profile){
+ const {OverlayPlacement}=require('../core/overlay-placement.cjs');
+ const sent=[],p=new OverlayPlacement({send:m=>sent.push(m)});p.wanted=()=>true;p.profile=profile;
+ p.configure({hookProfile:'embed',hookHide:true},{bound:true,clientWidth:1024,clientHeight:576});
+ const k=hook(profile);k.h.charRects=l=>p.hook(TP.parseChars(l));
+ return {...k,sent,page:()=>sent.filter(m=>m.type==='textPlacePage').at(-1)};
+}
+const PAGE=[quarter(1,575,55,550,150),
+ `par id=1 line=1 at=0 n=3 hid=1 cells=${cells(3,0,0)} raw=${sjis('善悪。')}`,'end id=1 line=1',
+ `par id=1 line=2 at=0 n=2 hid=1 cells=${cells(2,0,29)} raw=${sjis('自分')}`,'end id=1 line=2'];
+
+test('打开回想或菜单时脚本停住文字块：这一页撤下，回来后原位再出，反复几次都一样，不当成新句',t=>{
+ const n2=folder(t,'nss.npa','Game.exe');
+ const {out,feed,page}=screen(Profiles.profileFor({engine:'Nitroplus (NPA)',exe:path.join(n2,'Game.exe'),folder:n2}));
+ feed(...PAGE);
+ const up=page().lines;assert.deepEqual(up.map(l=>l.text),['善悪。','自分']);
+ for(let i=0;i<3;i++){
+  feed(quarter(1,575,55,550,150,1,{run:0}));assert.deepEqual(page().lines,[],'stopped '+i);
+  feed(quarter(1,575,55,550,150));assert.deepEqual(page().lines.map(({id,...l})=>l),up.map(({id,...l})=>l),'again '+i);
+ }
+ assert.equal(out.sources.length,2);
+});
+
+test('升级前自动校准过的游戏：拿到观察器后字的位置和没校准过的一样，只有观察器一处隐藏',t=>{
+ const n2=folder(t,'nss.npa','Game.exe'),input={engine:'Nitroplus (NPA)',exe:path.join(n2,'Game.exe'),folder:n2};
+ /* what the first-play calibration measured on the generic glyph route */
+ const auto={placement:{lineOffsetY:7},calibrate:{positionSource:'glyph',hideMethod:'hide'}};
+ const old=Profiles.profileFor({...input,auto}),fresh=Profiles.profileFor(input);
+ assert.equal(old.layers,'core+engine+engine-uncalibrated+auto');assert.equal(old.placement.lineOffsetY,7);
+ const a=screen(old),b=screen(fresh);
+ a.feed(...PAGE);b.feed(...PAGE);
+ assert.deepEqual(a.page().lines.map(l=>l.rects[0]),[[555,55,20,20],[526,55,20,20]]);
+ assert.deepEqual(a.sent,b.sent,'the reader gets the same page: nothing blank, nothing moved');
+ /* one hide: the observer's. The bridge keeps the generic streams out, so none of them is chosen to be blanked as well */
+ const {HookNative}=require('../core/hook-native.cjs');
+ const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'n2-auto-'));t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
+ const h=new HookNative(tmp,()=>{});clearInterval(h.timer);Object.assign(h,{pid:42,process:null,send(){},trace(){}});h.gamePid=()=>42;h.profile=old;
+ h.n2system={pid:42,on:true,blocks:new Map(),shown:0};
+ assert.equal(h.bridgeProfile().textTarget,'nitroplus');
+ const sources=[];h.notify=m=>{if(m.hookSource)sources.push(m.hookSource);};
+ h.emitSource('自分',"live",'',3);assert.deepEqual(sources,[],'the generic stream does not bring the sentence a second time');
+});
+
+test('不认识的版本：观察器报 off 后整套建议撤回，页面和注音的键回到原行为',t=>{
+ const {HookNative}=require('../core/hook-native.cjs');
+ const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'n2-off-'));t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
+ const n2=folder(t,'nss.npa','Game.exe'),input={engine:'Nitroplus (NPA)',exe:path.join(n2,'Game.exe'),folder:n2};
+ const h=new HookNative(tmp,()=>{});clearInterval(h.timer);Object.assign(h,{pid:42,process:null,send(){},trace(){},drawSync(){}});h.gamePid=()=>42;
+ h.setProfile(Profiles.profileFor(input),input,'42|');
+ const keys=['draw.n2systemText','draw.placedRubyFit','page.engineRows','page.rowContinues','page.engineRowsFit','page.pageVerdict'],now=()=>keys.map(k=>Profiles.get(h.profile,k,null));
+ assert.deepEqual(now(),keys.map(()=>true));
+ D.receive(h,P+'off: no typewriter routine');
+ const kernel=Profiles.profileFor({});
+ assert.deepEqual(now(),keys.map(k=>Profiles.get(kernel,k,null)));assert.doesNotMatch(h.profile.layers,/engine-uncalibrated/);
+ /* a profile made again later in the same run (the self-check with its layers) keeps it so; another run of the game asks again */
+ h.setProfile(Profiles.profileFor(input),input,'42|');assert.equal(Profiles.get(h.profile,'page.engineRows',null),false);
+ h.setProfile(Profiles.profileFor(input),input,'43|');assert.equal(Profiles.get(h.profile,'page.engineRows',null),true);
 });
 
 test('句子归属：观察器开着时正文只来自它，没开或没找到例程时通用钩子照旧',t=>{

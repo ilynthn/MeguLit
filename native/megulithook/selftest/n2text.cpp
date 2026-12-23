@@ -24,11 +24,11 @@ static Image Load(const N2TextBuild &build, bool withCaller = true) {
   std::vector<unsigned char> caller(hi - lo, 0x90);
   for (const auto &w : build.caller) { auto b = Bytes(w.hex); memcpy(caller.data() + (w.va - lo), b.data(), b.size()); }
   if (withCaller) m.data.push_back(caller);
-  for (size_t i = 0; i < m.data.size(); i++) m.segs.push_back({i < 9 ? build.windows[i].va : lo, m.data[i].data(), m.data[i].size()});
+  for (size_t i = 0; i < m.data.size(); i++) m.segs.push_back({i < 10 ? build.windows[i].va : lo, m.data[i].data(), m.data[i].size()});
   return m;
 }
-static int Index(const N2TextBuild &build, unsigned rva) { for (int i = 0; i < 9; i++) if (build.windows[i].va == build.base + rva) return i; return -1; }
-static int Holding(const N2TextBuild &build, unsigned rva) { for (int i = 0; i < 9; i++) if (build.windows[i].va <= build.base + rva && build.base + rva < build.windows[i].va + strlen(build.windows[i].hex) / 2) return i; return -1; }
+static int Index(const N2TextBuild &build, unsigned rva) { for (int i = 0; i < 10; i++) if (build.windows[i].va == build.base + rva) return i; return -1; }
+static int Holding(const N2TextBuild &build, unsigned rva) { for (int i = 0; i < 10; i++) if (build.windows[i].va <= build.base + rva && build.base + rva < build.windows[i].va + strlen(build.windows[i].hex) / 2) return i; return -1; }
 int main() {
   for (const auto &build : N2TextBuilds) {
     Image m = Load(build);
@@ -44,6 +44,7 @@ int main() {
     Check(r.ok && r.alpha == 0x18 && r.xform == 0x24 && r.cornerX == 0x80 && r.cornerY == 0x88, "sprite alpha and quad");
     Check(r.ok && r.screenW == 1024 && r.screenH == 576, "the screen the engine composes for");
     Check(r.ok && r.imageW == 8 && r.imageH == 0xc && r.imageBits == 0x28, "image size and pixels");
+    Check(r.ok && r.step - build.base == build.step && r.log == 0xc, "the typewriter's turn and the backlog flag");
     // another shape
     { Image x = Load(build); int i = Index(build, build.reveal); x.data[i][0] = 0x56; x.segs[i].b = x.data[i].data();
       Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, "no typewriter routine"), "a typewriter with another head is refused"); }
@@ -67,6 +68,12 @@ int main() {
       Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, "page clear routine wipes another image"), "a clear of another image is refused"); }
     { Image x = Load(build); int i = Index(build, build.destroy); x.data[i][37] ^= 0x10; x.segs[i].b = x.data[i].data();
       Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, "layout destructor frees other records"), "a destructor of other records is refused"); }
+    { Image x = Load(build); int i = Index(build, build.step); x.data[i][5] = 0x90; x.segs[i].b = x.data[i].data();
+      Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, "no typewriter step"), "another typewriter step is refused"); }
+    { Image x = Load(build); int i = Index(build, build.step); x.data[i][10] ^= 0x10; x.segs[i].b = x.data[i].data();
+      Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, "typewriter step of another object"), "a step of another object is refused"); }
+    { Image x = Load(build); auto &c = x.data.back(); for (size_t k = 0; k + 4 < c.size(); k++) if (c[k] == 0x90 && c[k + 1] == 0x01 && c[k + 2] == 0 && c[k + 3] == 0) c[k] = 0x91; x.segs.back().b = c.data();
+      Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, "no backlog flag"), "a typewriter without the backlog flag is refused"); }
     { Image x = Load(build, false);
       Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, "no caller of the typewriter routine"), "no caller, no click wait table"); }
   }

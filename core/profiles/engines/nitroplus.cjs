@@ -21,8 +21,8 @@ function menuObserver(gal,profile){
  return observe;
 }
 /* 2026-12-23 N2System (装甲悪鬼村正, CHAOS;HEAD: the scripts are nss.npa): a game no seed knows reads its sentences, their characters'
-   places and the hide from the engine's own text blocks (draw.n2systemText, native/megulithook/N2Text.h; a build where the
-   routines are not found gets no hook and runs as before). The blocks make pages: a vertical page keeps every paragraph until
+   places and the hide from the engine's own text blocks (draw.n2systemText, native/megulithook/N2Text.h). Where the observer
+   does not find the routines (input.n2systemOff, a fact of the run: core/n2system-draw.cjs) the whole advice goes and the game runs as before. The blocks make pages: a vertical page keeps every paragraph until
    the script clears it. The system.dll games (.pak) and the NPK games are not N2System and get no advice. */
 const fs=require('node:fs'),path=require('node:path');
 function n2system(input){
@@ -30,4 +30,4 @@ function n2system(input){
  try{return !!dir&&fs.existsSync(path.join(dir,'nss.npa'));}catch{return false;}
 }
 const N2SYSTEM={draw:{n2systemText:true,placedRubyFit:true},page:{engineRows:true,rowContinues:true,engineRowsFit:true,pageVerdict:true}};
-module.exports={engine:'nitroplus',settings:{},menuObserver,n2system,uncalibrated:input=>n2system(input)?N2SYSTEM:null};
+module.exports={engine:'nitroplus',settings:{},menuObserver,n2system,uncalibrated:input=>input?.n2systemOff!==true&&n2system(input)?N2SYSTEM:null};

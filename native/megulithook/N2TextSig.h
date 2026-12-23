@@ -22,6 +22,10 @@
 //       push ebp; call ruby; add esp,8; mov ecx,[esi+CUR]; mov edx,[esi+ecx*4+COLOUR]; mov eax,[edi+RSPR]; mov ecx,[eax+SX];
 //       push ebx; push edx; mov edx,[eax+GIMG]; push ecx; mov ecx,[esi+IMG]; push edx; mov edx,[eax+SY]; push ecx; call blit;
 //       add esp,10h; cmp [esi+VERT],0; jne J;  ...  J: mov ecx,[ebp+OS]; call dirty
+//       step(object)           cdecl   the typewriter's turn, every frame while the block types or waits for the click; it calls reveal
+//   its head: mov eax,[esp+4]; sub esp,..; push ebx; mov ebx,[eax+OL]; push ebp; push esi; xor esi,esi; cmp ebx,esi; push edi; je ..
+//   and before a paragraph's first character, only for text the script lets into the backlog ([layout+LOG]):
+//       cmp [ebx+..],esi; jne ..; cmp [ebx+LOG],esi; je ..; cmp [mode],190h
 //   the object draw routine sends an object with a layout to block (0x454c68):
 //       cmp [esi+OL],0; jne T; cmp [esi+..],0; jne; mov eax,[esi+..]; mov edx,[esi+..]; push eax; mov eax,[esi+OS];
 //       lea ecx,[esi+..]; push ecx; mov ecx,[esi+BLIT]; push edx; push eax; call ecx;  ...  T: mov eax,esi; call block; mov eax,1
@@ -33,10 +37,10 @@ namespace N2TextSig {
 struct Seg { std::uint32_t va; const unsigned char *b; size_t n; };
 struct Result {
   bool ok = false; const char *why = "";
-  std::uint32_t reveal = 0, draw = 0, dirty = 0, clear = 0, destroy = 0, block = 0;
+  std::uint32_t reveal = 0, draw = 0, dirty = 0, clear = 0, destroy = 0, block = 0, step = 0;
   // object: its layout, its sprite and its blit routine. layout: current character, vertical flag, records, tables, image
   std::uint32_t objLayout = 0, objSprite = 0, objBlit = 0, cur = 0, vertical = 0, stride = 0, chars = 0, rubyChars = 0, capacity = 0,
-                rubyStart = 0, rubyBase = 0, rubyCount = 0, pageBreak = 0, wait = 0, image = 0;
+                rubyStart = 0, rubyBase = 0, rubyCount = 0, pageBreak = 0, wait = 0, image = 0, log = 0;
   // record: its glyph sprite. sprite: position, image, alpha, transform. transform: corner x / y (4 words each). image: size, pixels
   std::uint32_t recSprite = 0, spriteX = 0, spriteY = 0, spriteImage = 0, alpha = 0, xform = 0, cornerX = 0, cornerY = 0,
                 imageW = 0, imageH = 0, imageBits = 0;
@@ -54,6 +58,8 @@ static const char DIRTY[] = "83 ec ?? 85 c9 0f 84 ?? ?? ?? ?? 8b 41 ?? 8b 50 04 
 static const char SCREEN[] = "81 fa ?? ?? ?? ?? a3 ?? ?? ?? ?? 7e 05 ba ?? ?? ?? ?? 81 ff ?? ?? ?? ?? 89 15 ?? ?? ?? ?? b8 ?? ?? ?? ?? 7f 02 8b c7 a3";
 static const char CLEAR[] = "8b 87 ?? ?? ?? ?? 56 8b 70 ?? 03 f6 03 f6 0f af 70 ?? 8b 40 ?? 56 50 e8 ?? ?? ?? ?? 8b 87 ?? ?? ?? ?? 83 c4 08 85 c0 74 0d 8b 48 ?? 56 51 e8";
 static const char DESTROY[] = "56 8b 74 24 08 83 3e 00 75 04 33 c0 5e c3 53 55 8b 2d ?? ?? ?? ?? 57 33 db bf ?? ?? ?? ?? 8b ff 8b 06 8b 8c 03 ?? ?? ?? ??";
+static const char STEP[] = "8b 44 24 04 83 ec ?? 53 8b 98 ?? ?? ?? ?? 55 56 33 f6 3b de 57 0f 84";
+static const char LOGGED[] = "39 73 ?? 0f 85 ?? ?? ?? ?? 39 73 ?? 0f 84 ?? ?? ?? ?? 81 3d ?? ?? ?? ?? 90 01 00 00";
 inline int Hex(char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; }
 inline bool Match(const unsigned char *b, size_t avail, const char *p) {
   size_t i = 0;
@@ -152,6 +158,15 @@ inline Result Find(const Seg *s, int ns) {
   }
   if (!waits) { r.why = "no click wait table"; return r; }
   r.wait = w;
+  // step: the head of that routine; the backlog flag stands between it and its first call of the typewriter
+  h = One(s, ns, STEP, va, n);
+  if (!h) { r.why = n ? "several typewriter steps" : "no typewriter step"; return r; }
+  if (U32(h + 10) != r.objLayout || va >= lo || lo - va > 0x1000) { r.why = "typewriter step of another object"; return r; }
+  r.step = va;
+  h = One(s, ns, LOGGED, va, n);
+  if (!h) { r.why = n ? "several backlog flags" : "no backlog flag"; return r; }
+  if (va <= r.step || va >= lo) { r.why = "backlog flag outside the typewriter step"; return r; }
+  r.log = h[11];
   r.ok = true; return r;
 }
 }

@@ -271,7 +271,7 @@ class UiTracker{
   const g=this.groups.get(group);
   if(!g||g.line!==line){const was=g?g.ids:new Set();this.groups.set(group,{line,ids:new Set()});
    if(was.size)this.defer(()=>{const now=this.groups.get(group);const gone=[...was].filter(k=>!now||!now.ids.has(k));for(const k of gone)this.items.delete(k);if(gone.length)later(gone.map(k=>({type:'artText',id:k,visible:false})));});}
-  const rows=rowsOf(rec);if(!rows.length)return out;
+  const rows=rowsOf(rec);if(!rows.length)return out;if(rec.vertical===true)for(const r of rows)r.vertical=true;/* a column: its translation stands beside it (art-text) */
   const key='ui:'+group+':'+(id||rows[0].text),cur=this.groups.get(group);cur.ids.add(key);
    /* hidden=1 on a UI item: the engine layer took the game's own text off the screen (draw.hideNames), so the reader draws that row
       itself (art-text originalHidden), in the colour the engine reports */

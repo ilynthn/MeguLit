@@ -139,3 +139,25 @@ test('a page of rows is laid out as before', { skip: !chromium }, async () => {
     assert.ok(got.row.rect[1] >= 444, JSON.stringify(got.row));
   } finally { await browser.close(); }
 });
+
+test('a choice of columns: each option gets its translation as a column close on its left, inside the game, the option itself uncovered', { skip: !chromium }, async () => {
+  const browser = await chromium.launch({ channel: 'msedge', args: ['--mute-audio'] });
+  try {
+    const page = await open(browser);
+    await page.addScriptTag({ path: path.join(__dirname, '../web/reader/modules/art-text.js') });
+    const boxes = await page.evaluate(async () => {
+      document.body.classList.add('megulit-ui-translation');
+      const b = window.__megulitChinese, option = (id, x, text, translation) => b.artText({ type: 'artText', id, visible: true, source: 'engine', role: 'choice', text, translation, sw: 1024, sh: 576,
+        rows: [{ text, x, y: 90, w: 20, h: [...text].length * 20, vertical: true }] });
+      option('ui:choice:b5:1', 580, '自分は善を行う', '我行善'); option('ui:choice:b6:2', 480, '自分は悪を行う', '我去做一件非常非常长的坏事而且还要一直说到画面的下面去为止这样才能看出换列以后是不是还在画面里面');
+      for (let i = 0; i < 5; i++) await new Promise(r => requestAnimationFrame(r));
+      return [...document.querySelectorAll('.megulit-art-cn')].map(n => { const r = n.getBoundingClientRect(); return { mode: getComputedStyle(n).writingMode, text: n.textContent, x: r.left, y: r.top, right: r.right, bottom: r.bottom }; });
+    });
+    assert.equal(boxes.length, 2);
+    for (const [i, x] of [[0, 580], [1, 480]]) {
+      assert.equal(boxes[i].mode, 'vertical-rl');
+      assert.ok(boxes[i].right <= x && boxes[i].right > x - 8, 'close on the left of its option: ' + JSON.stringify(boxes[i]));
+      assert.ok(Math.abs(boxes[i].y - 90) < 1 && boxes[i].bottom <= 576, 'from the same height, inside the game: ' + JSON.stringify(boxes[i]));
+    }
+  } finally { await browser.close(); }
+});

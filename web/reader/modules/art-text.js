@@ -401,6 +401,18 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
   const translation=String(m.translation||'').trim();
   /* E578 (ダストマニア right-click menu: 11 items read as one group got one translation, items merged and overlapping): a list of short rows comes
      with one translation per row (services/reader.cjs artList), each set beside its own row at that row's glyph size, inside the game */
+  /* a row that is a column (rec.vertical: 装甲悪鬼村正's options, one plate a column): the translation stands as a column of its own, close on
+     its left, from the same height down; what does not fit in the game's height goes on in the next column to the left */
+  if(rows.every(r=>r.vertical===true)){
+   if(document.body.classList.contains('megulit-ui-translation')!==false)rows.forEach((r,i)=>{
+    const tr=String((Array.isArray(m.rowTranslations)&&m.rowTranslations.length===rows.length?m.rowTranslations[i]:rows.length===1?translation:'')||'').trim();if(!tr)return;
+    const size=Math.max(12,r.w*g.k*.7)*l.scale,y=g.top+r.y*g.k,cn=document.createElement('div');cn.className='megulit-art-cn megulit-art-cn-column';cn.textContent=tr;
+    for(const [p,v] of [['position','absolute'],['display','block'],['margin','0'],['padding','0'],['background','none'],['writing-mode','vertical-rl'],['text-orientation','mixed'],['text-align','left'],['white-space','normal'],['overflow-wrap','anywhere'],['line-height','1.2'],['width','max-content'],['color',cnInk],['text-shadow',cnShadow],['-webkit-text-stroke-width','0'],['font-size',size+'px'],['top',y+'px'],['max-height',Math.max(size*4,g.top+g.h-y-4)+'px'],['right',(innerWidth-(g.left+r.x*g.k)+2)+'px']])set(cn,p,v);
+    item.append(cn);
+   });
+   if(old)item.classList.add('is-shown');layer.append(item);items.set(m.id,item);if(!old)requestAnimationFrame(()=>item.classList.add('is-shown'));
+   return;
+  }
   const perRow=Array.isArray(m.rowTranslations)&&m.rowTranslations.length===rows.length&&!shown;
   if(perRow&&document.body.classList.contains('megulit-ui-translation')!==false)rows.forEach((r,i)=>{const tr=String(m.rowTranslations[i]||'').trim();if(!tr)return;
    const cn=document.createElement('div');cn.className='megulit-art-cn megulit-art-cn-row';cn.textContent=tr;const h=r.h*g.k,x0=g.left+r.x*g.k,x1=x0+r.w*g.k,y=g.top+r.y*g.k;let size=Math.max(10,h*.85);size*=l.scale;

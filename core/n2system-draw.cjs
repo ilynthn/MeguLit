@@ -5,9 +5,11 @@
    font is a vertical one) and each paragraph's characters with their cells in the block's own image (par, ruby, end). Here the two
    are put together: a cell goes through the sprite's quad to the screen, so a vertical page (a block laid out as rows and turned a
    quarter) and a horizontal box come out of the same arithmetic. A paragraph is one sentence for the reader; the page keeps every
-   paragraph until the engine wipes the block (clear) or frees it (gone).
+   paragraph until the engine wipes the block (clear), frees it (gone) or stops it (run=0: the backlog or a menu is open).
+   Text the engine does not write to its backlog (log=0: the options of a choice, place names on a map) is not a sentence: it is
+   reported as a UI item, stays the game's own and gets its translation beside it.
      ToMe_DRAWRUN engine=n2system on: ... | off: <why>
-     ToMe_DRAWRUN engine=n2system xf id= v= a= img=WxH pos=x,y scr=WxH q=<8 numbers>
+     ToMe_DRAWRUN engine=n2system xf id= v= a= log= run= img=WxH pos=x,y scr=WxH q=<8 numbers>
      ToMe_DRAWRUN engine=n2system par id= line= at= n= hid= cells=x,y,w,h;... raw=<6 hex digits a character>
      ToMe_DRAWRUN engine=n2system ruby id= line= at= n= raw=...
      ToMe_DRAWRUN engine=n2system end id= line= | clear id= | gone id= */
@@ -15,7 +17,7 @@ const {formatChars}=require('./text-paths.cjs');
 const Profiles=require('./profiles/index.cjs');
 const HEAD='ToMe_DRAWRUN engine=n2system ';
 const INT='(-?\\d{1,6})',ID='(\\d{1,9})';
-const XF=new RegExp('^xf id='+ID+' v=([01]) a=([01]) img=(\\d{1,5})x(\\d{1,5}) pos='+INT+','+INT+' scr=(\\d{3,4})x(\\d{3,4}) q='+Array(8).fill(INT).join(',')+'$');
+const XF=new RegExp('^xf id='+ID+' v=([01]) a=([01]) log=([01]) run=([01]) img=(\\d{1,5})x(\\d{1,5}) pos='+INT+','+INT+' scr=(\\d{3,4})x(\\d{3,4}) q='+Array(8).fill(INT).join(',')+'$');
 const PAR=new RegExp('^par id='+ID+' line='+ID+' at=(\\d{1,3}) n=(\\d{1,3}) hid=([01]) cells=([-\\d,;]{7,360}) raw=((?:[0-9a-f]{6}){1,12})$');
 const RUBY=new RegExp('^ruby id='+ID+' line='+ID+' at=(\\d{1,3}) n=(\\d{1,3}) raw=((?:[0-9a-f]{6}){1,40})$');
 const END=new RegExp('^end id='+ID+' line='+ID+'$'),DROP=new RegExp('^(clear|gone) id='+ID+'$');
@@ -48,26 +50,31 @@ function geometry(xf){
 }
 function state(h){
  const pid=h.gamePid();
- if(!h.n2system||h.n2system.pid!==pid)h.n2system={pid,on:false,blocks:new Map(),shown:0,canvas:null};
+ if(!h.n2system||h.n2system.pid!==pid)h.n2system={pid,on:false,blocks:new Map(),shown:0,ui:0,canvas:null};
  return h.n2system;
 }
-/* who supplies the sentence changed: the bridge's text target, the control file and the hide follow */
-function owner(h,st,on){
+/* who supplies the sentence changed: the bridge's text target, the control file and the hide follow. A build the observer does not
+   know runs without the advice made for it (core/profiles/engines/nitroplus.cjs): the run's profile is made again */
+function owner(h,st,on,unknown=false){
+ if(unknown)h.runFact?.(h.profileRun??'','n2systemOff',true);
  if(st.on===on)return;
  st.on=on;
  h.drawSync?.();
  h.reapplyConfig?.();
 }
+/* a paragraph that comes back after it left the screen is a new line for the placement (it lets each line go once) */
+const number=p=>p.line+p.back*1e6;
 function retire(h,st,p){
  if(!p.up)return;
  p.up=false;st.shown--;
  const [sw,sh]=st.canvas;
- h.charRects(formatChars({engine:'n2system',line:p.line,sw,sh,hidden:false,rects:[],text:''}));
+ h.charRects(formatChars({engine:'n2system',line:number(p),sw,sh,hidden:false,rects:[],text:''}));
+ p.back++;
 }
-function show(h,st,b,p){
+/* one paragraph on the screen: its characters without the blanks at its ends, a box for each, its ruby */
+function layout(b,p){
  const g=p.done&&b.xf&&geometry(b.xf);
- if(!g)return;
- if(!b.xf.a){retire(h,st,p);return;}
+ if(!g)return null;
  const text=[],rects=[],first=[];
  for(let i=0;i<p.n;i++){
   const cs=glyphs(p.codes[i]),r=g.box(p.cells[i]);
@@ -80,12 +87,29 @@ function show(h,st,b,p){
  while(from<to&&!text[from].trim())from++;
  while(to>from&&!text[to-1].trim())to--;
  const shown=text.slice(from,to).join('');
- if(!shown||[...shown].length!==to-from)return;
+ if(!shown||[...shown].length!==to-from)return null;
  const ruby=p.ruby.map(([at,n,raw])=>{const a=first[at]-from,e=first[Math.min(at+n,p.n)]-from;return [a,e-a,raw.flatMap(glyphs).join('').trim()];})
   .filter(r=>r[0]>=0&&r[1]>0&&r[0]+r[1]<=to-from&&r[2]);
- st.canvas=[g.sw,g.sh];
+ return {shown,rects:rects.slice(from,to),ruby,sw:g.sw,sh:g.sh};
+}
+/* a block of text that is no dialogue: one UI group a block, a new snapshot whenever something of it changed */
+function item(h,st,id,b){
+ const rows=b.xf?.a?[...b.pars.values()].map(p=>[p.line,layout(b,p)]).filter(r=>r[1]):[];
+ const sig=JSON.stringify(rows);
+ if(sig===(b.sig||'[]'))return;
+ b.sig=sig;st.ui++;
+ const base={engine:'n2system',line:st.ui,role:'choice',hidden:false};
+ if(!rows.length)h.charRects(formatChars({...base,id:'b'+id+':',sw:0,sh:0,box:[0,0,0,0],rects:[],text:''}));
+ for(const [line,l] of rows)h.charRects(formatChars({...base,id:'b'+id+':'+line,sw:l.sw,sh:l.sh,rects:l.rects,text:l.shown,...(b.xf.v?{vertical:true}:{})}));
+}
+function show(h,st,b,p){
+ if(b.xf&&!(b.xf.a&&b.xf.run)){retire(h,st,p);return;}
+ const l=layout(b,p);
+ if(!l)return;
+ const {shown,rects,ruby,sw,sh}=l;
+ st.canvas=[sw,sh];
  if(!p.up){p.up=true;st.shown++;}
- h.charRects(formatChars({engine:'n2system',line:p.line,sw:g.sw,sh:g.sh,hidden:p.hid,rects:rects.slice(from,to),text:shown,
+ h.charRects(formatChars({engine:'n2system',line:number(p),sw,sh,hidden:p.hid,rects,text:shown,
   ...(b.xf.v?{vertical:true}:{}),...(ruby.length?{ruby}:{})}));
  if(p.sent)return;
  p.sent=true;
@@ -99,28 +123,35 @@ function show(h,st,b,p){
 function block(st,id){
  let b=st.blocks.get(id);
  if(!b){
-  if(st.blocks.size>=16)st.blocks.delete(st.blocks.keys().next().value);
+  if(st.blocks.size>=64)st.blocks.delete(st.blocks.keys().next().value);
   st.blocks.set(id,b={xf:null,pars:new Map()});
  }
  return b;
 }
+const refresh=(h,st,id,b)=>{if(b.xf&&!b.xf.log)item(h,st,id,b);else for(const p of b.pars.values())show(h,st,b,p);};
+/* a block's paragraphs leave the screen */
+function wipe(h,st,id,b){
+ for(const p of b.pars.values())retire(h,st,p);
+ b.pars.clear();
+ if(b.sig)item(h,st,id,b);
+}
 function reset(h){
  const st=h.n2system;
  if(!st)return;
- for(const b of st.blocks.values())for(const p of b.pars.values())retire(h,st,p);
+ for(const [id,b] of st.blocks)wipe(h,st,id,b);
  st.blocks.clear();
 }
 function receive(h,raw){
  if(typeof raw!=='string'||raw.length>490||!raw.startsWith(HEAD)||Profiles.get(h.profile,'draw.n2systemText',false)!==true)return;
  const body=raw.slice(HEAD.length),st=state(h);
- if(body.startsWith('off: ')){h.trace?.('n2system '+body);reset(h);owner(h,st,false);return;}
+ if(body.startsWith('off: ')){h.trace?.('n2system '+body);reset(h);owner(h,st,false,true);return;}
  if(body.startsWith('on: ')){h.trace?.('n2system '+body);owner(h,st,true);return;}
  let m;
  if((m=XF.exec(body))){
   const n=m.slice(1).map(Number),b=block(st,n[0]);
   owner(h,st,true);
-  b.xf={v:n[1]===1,a:n[2]===1,iw:n[3],ih:n[4],screen:n.slice(7,9),q:n.slice(9)};
-  for(const p of b.pars.values())show(h,st,b,p);
+  b.xf={v:n[1]===1,a:n[2]===1,log:n[3]===1,run:n[4]===1,iw:n[5],ih:n[6],screen:n.slice(9,11),q:n.slice(11)};
+  refresh(h,st,n[0],b);
   return;
  }
  if((m=PAR.exec(body))){
@@ -129,7 +160,7 @@ function receive(h,raw){
   owner(h,st,true);
   let p=b.pars.get(line);
   /* a paragraph reported again (the hide was switched) keeps its place on the page and is not a new sentence */
-  if(!at){const was=p;p={line,n,hid:m[5]==='1',cells:[],codes:[],ruby:[],done:false,sent:was?.sent===true,up:was?.up===true};b.pars.set(line,p);}
+  if(!at){const was=p;p={line,n,hid:m[5]==='1',cells:[],codes:[],ruby:[],done:false,sent:was?.sent===true,up:was?.up===true,back:was?.back||0};b.pars.set(line,p);}
   if(!p||p.done||p.n!==n||p.cells.length!==at)return;
   const cells=m[6].split(';').map(c=>c.split(',').map(Number)),cs=codes(m[7]);
   if(cells.length!==cs.length||at+cs.length>n||!cells.every(c=>c.length===4&&c.every(Number.isInteger)&&c[2]>=0&&c[3]>0)){b.pars.delete(line);return;}
@@ -146,14 +177,13 @@ function receive(h,raw){
   if(!p||p.done)return;
   if(p.cells.length!==p.n){b.pars.delete(p.line);return;}
   p.done=true;
-  show(h,st,b,p);
+  if(b.xf&&!b.xf.log)item(h,st,+m[1],b);else show(h,st,b,p);
   return;
  }
  if((m=DROP.exec(body))){
   const b=st.blocks.get(+m[2]);
   if(!b)return;
-  for(const p of b.pars.values())retire(h,st,p);
-  b.pars.clear();
+  wipe(h,st,+m[2],b);
   if(m[1]==='gone')st.blocks.delete(+m[2]);
  }
 }
