@@ -9,7 +9,7 @@
    Nothing here touches the game, and nothing goes out while MeguLit does not hide the game's text.
    All of them but Siglus say it in one record format (HookBridge EngineInfo 'hookEngineDraw'; the readings of a message come first):
      ToMe_DRAWRUN engine=<e> ruby=<message> at=<first character> n=<characters> text=<reading>
-     ToMe_DRAWRUN engine=<e> body=<message> at=<characters before this record> canvas=<w>,<h> size=<h> color=<aarrggbb|-: not known>
+     ToMe_DRAWRUN engine=<e> body=<message> at=<characters before this record> canvas=<w>,<h> size=<h> color=<aarrggbb|-: not known> [edge=<rrggbb: its outline>]
        pen=<x,y,w;...> text=<one character a pen>
      ToMe_DRAWRUN engine=<e> typing=<message> at= ...   like body=, for characters still being typed: painted, never read as a line
      ToMe_DRAWRUN engine=<e> cleared=<message>
@@ -17,7 +17,7 @@
      ToMe_DRAWRUN engine=<e> ready                      the text layout of this build was found, said once a connection */
 const {formatChars}=require('./text-paths.cjs'),Profiles=require('./profiles/index.cjs');
 const ENGINES=new Set(['siglus','bgi','majiro','mages','reallive','softpal','advhd','fvp','malie','nexas','nscripter','wolf','livemaker','dxlib']);
-/* the observers that read the message window themselves (native/megulithook/WolfBody.h, LiveMakerBody.h, DxLibBody.h) and the stream they
+/* the observers that read the message window themselves (native/megulithook/WolfBody.h, LiveMakerBody.h, DxLibBody.h, MalieBody.h, NexasBody.h) and the stream they
    write its text to (BodyStream.h): with it there, the engine's other text hooks only repeat or cut up the same line */
 const OWN_STREAM='MeguLitBody';
 const ownStream=profile=>asked(profile)&&profile.hide?.drawsHidden===true&&Profiles.loadEngine(profile.engine).bodyStream===OWN_STREAM;
@@ -31,14 +31,14 @@ const allowed=h=>asked(h.profile)&&(h.hidingWanted===true||(h.sourceHideSent&1)=
 const state=h=>{const pid=h.gamePid?.()||0;return h.engineBody?.pid===pid?h.engineBody:h.engineBody={pid,line:0,message:null,shown:null};};
 /* cells = [{ch, rect:[x,y,w,h]}] of `message` (any key that names it), on a canvas [w,h]; more cells of the same message go on it.
    ruby = [[first cell, cells, reading]] the game sets over them */
-function add(h,{engine,message,canvas,cells,color,ruby=[]}){
+function add(h,{engine,message,canvas,cells,color,edge,ruby=[]}){
  if(!allowed(h)||engine!==h.profile.engine||!Array.isArray(canvas)||!cells.length)return;
  const s=state(h);
  const last=s.message?.key===message?s.message:null;
  if(!last||last.cells.length+cells.length>MAX_CELLS)s.message={key:message,line:++s.line,from:last?last.from+last.cells.length:0,cells:[],ruby:[]};
  const m=s.message;
  m.ruby.push(...ruby.map(([at,n,reading])=>[at+m.cells.length,n,reading]));
- m.cells.push(...cells);m.canvas=canvas;m.color=color||m.color;
+ m.cells.push(...cells);m.canvas=canvas;m.color=color||m.color;m.edge=edge||m.edge;
  publish(h);
 }
 /* characters of a message the game is still typing: a prefix for painting only, under the number the whole line will have. It must never
@@ -49,14 +49,14 @@ function typing(h,m){
  const t=s.typing;
  if(!t||t.key!==m.typing||t.cells.length!==m.at||m.at+m.cells.length>MAX_CELLS)return;
  t.cells.push(...m.cells);
- h.emit({type:'hookCharRects',engine:m.engine,line:s.message?.key===m.typing?s.message.line:s.line+1,hidden:true,typing:true,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:t.cells.map(c=>c.rect),color:m.color,text:t.cells.map(c=>c.ch).join('')});
+ h.emit({type:'hookCharRects',engine:m.engine,line:s.message?.key===m.typing?s.message.line:s.line+1,hidden:true,typing:true,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:t.cells.map(c=>c.rect),color:m.color,edge:m.edge,text:t.cells.map(c=>c.ch).join('')});
 }
 /* the message's places are said again (its text window moved) */
 function move(h,cells){const m=h.engineBody?.message;if(!m||!allowed(h)||cells.length!==m.from+m.cells.length)return;m.cells=cells.slice(m.from);publish(h);}
 function publish(h){
  const s=state(h),m=s.message,text=m.cells.map(c=>c.ch).join('');
  if(!text.trim())return;
- const line={engine:h.profile.engine,line:m.line,hidden:true,sw:m.canvas[0],sh:m.canvas[1],rects:m.cells.map(c=>c.rect),color:m.color,text};
+ const line={engine:h.profile.engine,line:m.line,hidden:true,sw:m.canvas[0],sh:m.canvas[1],rects:m.cells.map(c=>c.rect),color:m.color,edge:m.edge,text};
  let record;
  try{record=formatChars({...line,ruby:m.ruby});}catch{record=formatChars(line);}/* a reading the record cannot carry: the line goes without */
  if(m.sent===record)return;
@@ -71,7 +71,7 @@ function clear(h){
 /* the engine painted the page it had left out: the reader keeps to its translation, as for any line the game shows itself */
 function restored(h){
  const s=h.engineBody,m=s?.message;clear(h);if(!m)return;
- const line={engine:h.profile.engine,line:++s.line,hidden:false,sw:m.canvas[0],sh:m.canvas[1],rects:m.cells.map(c=>c.rect),color:m.color,text:m.cells.map(c=>c.ch).join('')};
+ const line={engine:h.profile.engine,line:++s.line,hidden:false,sw:m.canvas[0],sh:m.canvas[1],rects:m.cells.map(c=>c.rect),color:m.color,edge:m.edge,text:m.cells.map(c=>c.ch).join('')};
  s.shown={...line,rects:[],text:''};h.charRects(formatChars(line));
 }
 function reset(h){h.engineBody=null;}
@@ -91,13 +91,13 @@ function parse(line){
  if((m=/^ToMe_DRAWRUN engine=([a-z]+) (cleared|restored)=(\d{1,10})$/.exec(s)))return {engine:m[1],[m[2]]:Number(m[3])};
  if((m=/^ToMe_DRAWRUN engine=([a-z]+) ruby=(\d{1,10}) at=(\d{1,4}) n=(\d{1,2}) text=(.+)$/u.exec(s)))return {engine:m[1],ruby:Number(m[2]),at:Number(m[3]),n:Number(m[4]),text:m[5]};
  if((m=/^ToMe_DRAWRUN engine=([a-z]+) ready$/.exec(s)))return {engine:m[1],ready:true};
- m=/^ToMe_DRAWRUN engine=([a-z]+) (body|typing)=(\d{1,10}) at=(\d{1,4}) canvas=(\d{3,4}),(\d{3,4}) size=(\d{1,3}) color=(?:-|[0-9a-f]{2}([0-9a-f]{6})) pen=([-\d,;]+) text=(.*)$/u.exec(s);
+ m=/^ToMe_DRAWRUN engine=([a-z]+) (body|typing)=(\d{1,10}) at=(\d{1,4}) canvas=(\d{3,4}),(\d{3,4}) size=(\d{1,3}) color=(?:-|[0-9a-f]{2}([0-9a-f]{6}))(?: edge=([0-9a-f]{6}))? pen=([-\d,;]+) text=(.*)$/u.exec(s);
  if(!m)return null;
- const pens=m[9].split(';').map(p=>p.split(',').map(Number)),chars=[...m[10]],size=Number(m[7]);
+ const pens=m[10].split(';').map(p=>p.split(',').map(Number)),chars=[...m[11]],size=Number(m[7]);
  if(pens.length!==chars.length||!size||pens.some(p=>p.length!==3||!p.every(Number.isFinite)||p[2]<0))return null;
  /* a glyph's picture can be wider than its step (an outline, a shadow): the next character on the row starts where the engine put it */
  const cells=pens.map(([x,y,w],i)=>{const next=pens[i+1],step=next&&next[1]===y&&next[0]>x?next[0]-x:w;return {ch:chars[i],rect:[x,y,Math.max(1,Math.min(w||step,step)),size]};});
- return {engine:m[1],[m[2]]:Number(m[3]),at:Number(m[4]),canvas:[Number(m[5]),Number(m[6])],color:m[8],cells};
+ return {engine:m[1],[m[2]]:Number(m[3]),at:Number(m[4]),canvas:[Number(m[5]),Number(m[6])],color:m[8],...(m[9]?{edge:m[9]}:{}),cells};
 }
 function receive(h,line){
  const m=parse(line);if(!m||m.engine!==h.profile?.engine||m.ready)return;
@@ -110,7 +110,7 @@ function receive(h,line){
  /* a record that was lost would shift every reading after it: the message goes on only where the last record ended */
  if(m.at!==(s.message?.key===m.body?s.message.from+s.message.cells.length:0))return;
  const list=s.readings?.message===m.body?s.readings.list:[];
- add(h,{engine:m.engine,message:m.body,canvas:m.canvas,cells:m.cells,color:m.color,ruby:list.filter(r=>r[0]>=m.at&&r[0]<m.at+m.cells.length).map(r=>[r[0]-m.at,r[1],r[2]])});
+ add(h,{engine:m.engine,message:m.body,canvas:m.canvas,cells:m.cells,color:m.color,edge:m.edge,ruby:list.filter(r=>r[0]>=m.at&&r[0]<m.at+m.cells.length).map(r=>[r[0]-m.at,r[1],r[2]])});
 }
 /* a line this module placed is on the game's page now */
 const standing=h=>!!h&&allowed(h)&&!!h.engineBody?.shown;

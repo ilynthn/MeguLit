@@ -4,7 +4,8 @@ const labels = {
   ja: { strip: 'ページのサムネイル', page: n => `${n} ページ` },
   en: { strip: 'Page thumbnails', page: n => `Page ${n}` }
 };
-const pitch = 38;
+/* one page per step: 64 px tiles 8 px apart, large enough to recognise the page */
+const pitch = 72;
 
 export function bindPdfFilmstrip(ui, { locale, signal, pickPage, previewPage, readThumb, canRender }) {
   const text = labels[locale] || labels.zh;
@@ -268,7 +269,7 @@ export function bindPdfFilmstrip(ui, { locale, signal, pickPage, previewPage, re
   /* 2026-12-04（店主：「底部缩略图条一直盖住页面最下面一截，鼠标移开也不收起」）：缩略图条不常驻。
      打开书时露一会儿，之后收到页面外；指针移到底部这一带、或点一下页面中间再出来，指针离开一会儿就收回去。
      指针在条上、键盘焦点在条里、正在拖动或滚动选页时不收。 */
-  const PEEK = 2600, LEAVE = 900, BAND = 96;
+  const PEEK = 2600, LEAVE = 900, BAND = 136;
   let near = false, retreat = 0;
   const held = () => near || strip.matches(':hover') || strip.contains(document.activeElement) || Boolean(drag?.active || settling || wheelTimer);
   function scheduleRetreat(delay) {

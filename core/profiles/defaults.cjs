@@ -244,8 +244,8 @@ module.exports={
      it stood in neither until an option was picked. true = the sentence is reported when its options begin or the script stops, and the
      options' places with it (core/overlay-placement.cjs optionRow). false = the kernel: a sentence ends at a click wait or a clear */
   lineWithoutWait:false,
-  /* 2026-12-23 KiriKiri: while the script has stopped and no message layer is on the screen (a settings page, the title), what the game
-     draws is not a line of the story: not read, not hidden. false = the kernel: only the layer of the last sentence is watched */
+  /* 2026-12-23 KiriKiri: while the script has stopped ([s]) and the message layers get no character (a settings page, the title), what the
+     game draws is not a line of the story: not read, not hidden. A question and its options already up stay. false = the kernel */
   scriptWindow:false,
   /* 2026-12-23 (塩味の夢の中（在咸味的梦中）, TyranoScript) an engine that reports its line hidden while it is typed, before the text
      arrives as a source: the first characters drawn keep the reader up over the clear before them (Immersion.lineDrawn) and have the

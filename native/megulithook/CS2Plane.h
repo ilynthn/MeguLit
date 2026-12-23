@@ -102,13 +102,17 @@ struct Plane {
   bool refused = false;                       // the host does not take the line on it: the game's text stays until it is cleared
   bool cleared = false; DWORD goneAt = 0;     // empty, or off the screen, since
   bool shown = true;                          // on screen (its "disp"); what was missed before the hook counts as shown
+  bool drawn = false; std::uintptr_t pause = 0; // it was told to draw up to this pause of the page
   bool waiting = false;                       // has a line the player does not see yet: the script fills the window before it opens it
 };
 static CS2PlaneSig::Hit Hits[CS2PlaneSig::Count]; static std::uintptr_t Updates[CS2PlaneSig::Count] = {};
-static std::vector<Plane> Planes; static std::vector<std::string> Script; // the script's last lines, as the engine wrote them
+// The script's last lines, as the engine wrote them. taken: a message window has it, so a plane that comes with it later is the
+// game's own list of what was said (the backlog, a save's preview)
+struct Line { std::string text; bool taken; };
+static std::vector<Plane> Planes; static std::vector<Line> Script;
 static SRWLOCK Lock = SRWLOCK_INIT;
 static volatile LONG Armed = 0, Hooked = 0, On = 0, Keep = 0, Off = 0, Leaving = 0, Spoke = 0, Inside = 0, Unseen = 0;
-static std::uintptr_t Speaker = 0; static bool Away = false; // the plane that spoke last; the reader was told its window is empty
+static std::uintptr_t Speaker = 0; static int SpeakerClass = 0; static bool Away = false; // the plane that spoke last; the reader was told its window is empty
 static DWORD Replaying = 0; // the thread that is sending a plane its own messages again
 // the message the hook runtime is in, for the host's answer to it
 static hook_context *Now = nullptr; static std::uintptr_t NowText = 0, NowSelf = 0;
@@ -139,15 +143,20 @@ static bool Scenario(const char *raw, bool dialogue, bool wide) {
   if (!dialogue && !sentence) return false;
   AcquireSRWLockExclusive(&Lock);
   if (Script.size() >= 32) Script.erase(Script.begin());
-  Script.push_back(line);
+  bool taken = false; for (const auto &s : Script) if (s.taken && s.text == line) taken = true; // its second pass
+  Script.push_back({line, taken});
   ReleaseSRWLockExclusive(&Lock);
   if (!Spoke && sentence && InterlockedIncrement(&Unseen) > MostUnseen) { Leave("the script's lines go to no text plane"); return false; }
   return true;
 }
-static bool FromScript(const std::string &text) {
-  for (const auto &s : Script) if (s.size() >= 4 && text.size() >= s.size() && !text.compare(0, s.size(), s)) return true;
+static bool Lives(std::uintptr_t self, int cls) { __try { return self && *(std::uint32_t *)self == Hits[cls].vtable; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+// A line that no window has had yet makes a plane the message window. One it had already does so only when that window is made again
+static bool FromScript(std::uintptr_t self, const std::string &text) {
+  const bool again = self == Speaker || !Lives(Speaker, SpeakerClass);
+  for (const auto &s : Script) if ((again || !s.taken) && s.text.size() >= 4 && text.size() >= s.text.size() && !text.compare(0, s.text.size(), s.text)) return true;
   return false;
 }
+static void Take(const std::string &text) { for (auto &s : Script) if (s.text.size() >= 4 && text.find(s.text) != std::string::npos) s.taken = true; }
 static std::string PageOf(const Plane &p) {
   std::string page;
   for (const auto &s : p.said) if (!s.text.empty()) page += Clean(s.text, Classes[p.cls].wide);
@@ -165,13 +174,16 @@ static void Message(hook_context *c, HookParam *hp, TextBuffer *buffer, uintptr_
   const bool shows = Hits[k].shown && (std::uint32_t)c->stack[2] == Hits[k].shown;
   const std::uint32_t kind = (std::uint32_t)c->stack[2] - Hits[k].first;
   if (!shows && kind > 0x10) return;
-  const bool text = kind == CS2PlaneSig::Text || (int)kind == cls.more, clear = (int)kind == cls.clear || kind == CS2PlaneSig::Setup;
-  if (!shows && !text && !clear && (int)kind != cls.paragraph) return;
+  const bool text = kind == CS2PlaneSig::Text || (int)kind == cls.more, clear = (int)kind == cls.clear || kind == CS2PlaneSig::Setup, draw = (int)kind == cls.draw;
+  if (!shows && !text && !clear && !draw && (int)kind != cls.paragraph) return;
   const std::uintptr_t self = (std::uintptr_t)c->ecx, given = (std::uintptr_t)c->stack[TextArgument]; std::string raw, page;
   if (text && !ReadText((std::uintptr_t)c->stack[TextArgument], &raw)) return;
   AcquireSRWLockExclusive(&Lock);
   Plane *p = Of(self);
-  if (!p) { if (Planes.size() >= MostPlanes) Planes.erase(Planes.begin()); Planes.emplace_back(); p = &Planes.back(); p->self = self; p->cls = k; }
+  if (!p) {
+    if (Planes.size() >= MostPlanes) { auto old = Planes.begin(); while (old != Planes.end() && old->dialogue) ++old; Planes.erase(old == Planes.end() ? Planes.begin() : old); } // a backlog has a plane for each row
+    Planes.emplace_back(); p = &Planes.back(); p->self = self; p->cls = k;
+  }
   bool speaks = false;
   if (shows) {
     const bool on = c->stack[TextArgument] != 0;
@@ -181,12 +193,14 @@ static void Message(hook_context *c, HookParam *hp, TextBuffer *buffer, uintptr_
   } else if (clear) {
     if (kind == CS2PlaneSig::Setup) p->dialogue = false; // a new text object, maybe another window's: the script says again
     if (!p->said.empty() || !p->cleared) p->goneAt = GetTickCount();
-    p->said.clear(); p->refused = p->waiting = false; p->cleared = true;
+    p->said.clear(); p->refused = p->waiting = p->drawn = false; p->cleared = true;
+  } else if (draw) { p->drawn = true; p->pause = c->stack[TextArgument];
   } else if (p->said.size() < MostSaid) {
     Said s = {kind, (std::uintptr_t)c->stack[1], (std::uintptr_t)c->stack[3], (std::uintptr_t)c->stack[5], raw, std::string(), false};
     if (text) {
       s.blank = Blank(raw, cls.wide); p->cleared = false;
-      if (!p->dialogue && Owns() && Sentence(raw, cls.wide) && FromScript(raw)) p->dialogue = true;
+      if (!p->dialogue && Owns() && Sentence(raw, cls.wide) && FromScript(self, raw)) p->dialogue = true;
+      if (p->dialogue) Take(raw);
       s.hidden = p->dialogue && !p->refused && !Shows();
     }
     p->said.push_back(s);
@@ -195,7 +209,7 @@ static void Message(hook_context *c, HookParam *hp, TextBuffer *buffer, uintptr_
     if (text && p->dialogue && Owns() && !OnlyBlank(Clean(raw, cls.wide), cls.wide)) { if (p->shown) speaks = true; else p->waiting = true; }
   } else p->refused = true; // too many pieces to send again: this page stays the game's
   if (speaks) {
-    page = PageOf(*p); p->waiting = false; Speaker = self; Told(true);
+    page = PageOf(*p); p->waiting = false; Speaker = self; SpeakerClass = k; Told(true);
     if (!InterlockedExchange(&Spoke, 1)) Msg::Log("CS2_PLANE dialogue on %s", cls.name);
     Now = c; NowText = shows ? 0 : given; NowSelf = self;
   }
@@ -229,6 +243,7 @@ static bool Send(const Plane &p) {
     const std::uintptr_t id = p.said.front().a;
     call((void *)p.self, id, hit.first + cls.clear, 0, 0, 1, (std::uintptr_t)out);
     for (const auto &s : p.said) call((void *)p.self, s.a, hit.first + s.kind, s.w, (std::uintptr_t)(s.hidden ? s.blank : s.text).c_str(), s.x, (std::uintptr_t)out);
+    if (p.drawn) call((void *)p.self, id, hit.first + cls.draw, 0, p.pause, 1, (std::uintptr_t)out); // the clear forgot it: only the first piece would come back
     call((void *)p.self, id, hit.first + cls.show, 0, 0, 1, (std::uintptr_t)out);
   } __except (EXCEPTION_EXECUTE_HANDLER) { ok = false; }
   Replaying = 0;
@@ -276,7 +291,7 @@ static void BeforeDetach() {
   if (!Hooked) return;
   InterlockedExchange(&Leaving, 1);
   for (int waited = 0; Blanked() && waited < 400; waited += 10) Sleep(10);
-  for (int i = 0; i < CS2PlaneSig::Count; i++) if (Updates[i]) { Slot(Hits[i].vtable, Updates[i]); Updates[i] = 0; }
+  for (int i = 0; i < CS2PlaneSig::Count; i++) if (Updates[i]) Slot(Hits[i].vtable, Updates[i]); // Updates stays: a frame that is still in here calls it
   Sleep(20); // a call that took the address just before is past its first instructions
   while (Inside) Sleep(1);
 }

@@ -151,21 +151,48 @@ test('lines that never fit: the game keeps its own text for the run and nothing 
   assert.equal(r.game(LINES[2]).hidden, true, '重新校准 learns the game again');
 });
 
-test('a read-only stream on an engine that keeps its glyphs: stored, this run keeps the game\'s text, one notice; hidden from the first line of the next start', t => {
+/* 2026-12-23 あやかしびと（妖人）体験版, live: the hide was tried, did not reach the whole line and was taken back; the glyphs blanked
+   meanwhile stayed in the engine's sheet and the game's own lines had holes until it was restarted. An engine is a sheet of glyphs
+   here: a character is rasterised on first use, blank while the layer blanks (keeps), or for every line (redraws). */
+function sheet(r, keeps) {
+  const have = new Map(), seen = new Set(), shown = [];
+  const use = () => r.sent.filter(m => m.type === 'glyphUse').at(-1)?.use;
+  return {shown, use, line(text, left = null) {
+    const blanking = r.hook.enabled === true && use() === 'blank', watching = use() === 'watch';
+    let repeat = 0, kept = 0;
+    for (const c of new Set(text)) { if (seen.has(c)) { repeat++; if (keeps) kept++; } if (!keeps || !have.has(c)) have.set(c, !blanking); }
+    for (const c of text) seen.add(c);
+    if (watching) r.hook.glyphHide({state: 'watch', fresh: 1, late: 0, repeat, kept});
+    const visible = [...text].map(c => have.get(c) ? c : '_').join(''); shown.push(visible);
+    return {...r.game(text, undefined, GAME, null, /[^_]/.test(visible) ? {...reading(text), ...(left || {})} : null), visible};
+  }};
+}
+test('an engine that keeps its glyphs: none is ever blanked, so the lines the game goes on drawing are whole', () => {
+  const r = rig({threads: [{id: 'a', name: 'stream', selected: true, embeddable: false}]}), game = sheet(r, true);
+  for (let k = 0; k < 3; k++) for (const l of LINES) { const g = game.line(l); assert.equal(g.visible, l, 'the line on screen has no holes'); assert.equal(g.placed, undefined, 'and nothing is drawn over it'); }
+  assert.equal(r.hook.layoutLearn.state, 'off'); assert.equal(game.use(), 'keep');
+  assert.match(r.hook.state.hookNotice, /原文藏不住/);
+});
+
+test('an engine that rasterises every line again: its glyphs are blanked once that was seen, on the next start from the first line', t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'layout-learn-')), key = 'c'.repeat(64);
   t.after(() => fs.rmSync(root, {recursive: true, force: true}));
   const storage = {load: () => auto.layoutLoad(root, key), save: l => auto.layoutStore(root, key, l)}, threads = [{id: 'a', name: 'stream', selected: true, embeddable: false}];
-  const r = rig({threads, storage}); const notices = [];
-  r.hook.notify = m => { if (m.hookMessage) notices.push(m.hookMessage); };
-  r.hook.state.hookGlyphHide = 'cached';
-  for (const l of LINES) assert.equal(r.game(l).hidden, false, 'this run: ' + l);
-  assert.deepEqual(r.switches().filter(m => m.type === 'enable'), []);
-  assert.equal(notices.length, 1, 'one notice'); assert.match(notices[0], /重新启动游戏后从第一句开始隐藏/);
-  assert.equal(auto.layoutLoad(root, key).fromStart, true);
-  const next = rig({threads, storage});
-  assert.equal(next.switches().at(-1)?.type !== 'disable', true, 'the next start does not give way');
-  const first = next.game(LINES[2]);
-  assert.equal(first.hidden, true); assert.equal(first.placed.text, LINES[2]);
+  const r = rig({threads, storage}), game = sheet(r, false);
+  assert.equal(game.use(), 'watch', 'before the first line');
+  assert.equal(game.line(LINES[0]).visible, LINES[0]);
+  let k = 1; while (game.use() === 'watch' && k < 12) game.line(LINES[k++ % LINES.length]);
+  assert.ok(k <= 6, 'told after ' + k + ' lines');
+  const g = game.line(LINES[4]); assert.match(g.visible, /^_+$/); assert.equal(g.placed.text, LINES[4]);
+  const at = r.sent.findIndex(m => m.type === 'glyphUse' && m.use === 'blank'), on = r.sent.map(m => m.type).lastIndexOf('enable');
+  assert.ok(at >= 0 && at < on, 'said before the hide comes on');
+  const next = rig({threads, storage}), first = sheet(next, false);
+  const f = first.line(LINES[2]); assert.match(f.visible, /^_+$/, 'the next start hides the first line'); assert.equal(f.placed.text, LINES[2]);
+});
+
+test('a game that is not calibrated keeps its glyph layer as it was', () => {
+  const r = rig({profile: {placement: {}}}); r.game(LINES[0]);
+  assert.deepEqual(r.sent.filter(m => m.type === 'glyphUse'), []);
 });
 
 test('a stored layout is used from the first line of the next start; 重新校准 compares it; clearing one script keeps it', t => {
@@ -342,4 +369,15 @@ test('MeguLit\'s layer switched off and on again: the next line is looked at bef
 test('an engine that starts reporting while a line is held: the reader is let back in', () => {
   const r = rig(); r.game(LINES[0]); r.game(LINES[1]); r.hook.layoutLine(LINES[2]); assert.equal(r.aside(), true);
   r.hook.charRects(record()); assert.equal(r.aside(), false);
+});
+
+test('the screen locator taking the line for its own does not end the calibration; a picture that could not be taken is asked for again', () => {
+  const r = rig(), failed = {type: 'layoutRows', source: LINES[0], rows: null, reason: 'read failed'};
+  r.hook.state = {...r.hook.state, hookSequence: 1}; r.hook.layoutLine(LINES[0]);
+  r.hook.pageLine({engine: 'ocr', nvl: false, phase: 'begin', line: 1, text: LINES[0]}); r.hook.pageLine({engine: 'ocr', nvl: false, phase: 'end', line: 1, text: LINES[0]});
+  r.hook.configure(r.hook.preferences, r.hook.windowState);
+  assert.equal(r.switches().at(-1).type, 'disable', 'the game still draws its text'); assert.equal(r.aside(), true);
+  r.hook.layoutRows(failed); r.hook.layoutRows(failed); r.hook.layoutRows(reading(LINES[0]));
+  r.game(LINES[1]); const g = r.game(LINES[2]);
+  assert.equal(g.hidden, true); assert.equal(g.placed.text, LINES[2]);
 });

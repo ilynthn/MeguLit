@@ -163,12 +163,16 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
     const kind = lineKind(text), learned = kind && settings[kind + 'TextColor'];
     return hex(learned) ? learned.toLowerCase() : '';
   }
+  /* The engine told the colour of its own text (draw.inkIsText), it is dark, and it told no outline: the game sets bare dark glyphs on a
+     light box. The reader's own stroke and glow are dark too and would only make them fat */
+  function bareInk(settings, color) {
+    if (globalThis.MeguLitProfile?.get?.('draw.inkIsText', false) !== true || !color || lineColor(settings, '', color) !== String(color).toLowerCase()) return false;
+    const v = [1,3,5].map(i => parseInt(color.slice(i, i + 2), 16));
+    return (v[0] * .2126 + v[1] * .7152 + v[2] * .0722) / 255 < .35;
+  }
   /* What to paint one sentence with, from what the game drew it with (style: fill, alpha, edge... from the engine's draw call or
      the game's pixels). color: #rrggbb or #rrggbbaa (the game dims or fades read text), edge: the outline colour or ''.
-     sampled: the fill is this sentence's own evidence, not a learned or saved colour. null: nothing to override. */
-  /* 2026-12-24 (素晴らしき日々: black text with a white edge) the engine's own layout names the fill but not the edge (draw.engineBody): the
-     reader's dark glow would make black glyphs a blot */
-  const blackInk = c => globalThis.MeguLitProfile?.get?.('draw.engineBody', false) === true && [1,3,5].every(i => parseInt(c.slice(i, i + 2), 16) < 64);
+     sampled: the fill is this sentence's own evidence, not a learned or saved colour. bare: no outline and no glow at all. null: nothing to override. */
   function linePaint(settings, text='', engineColor='', style=null) {
     const hex = c => /^#[0-9a-f]{6}$/i.test(String(c || '')), drawn = style && hex(style.fill) ? String(style.fill).toLowerCase() : '';
     const certain = !!drawn && style.own === true, fill = lineColor(settings, text, drawn || engineColor, certain);
@@ -176,9 +180,9 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
     const aa = a => Math.round(Math.max(0, Math.min(1, a)) * 255).toString(16).padStart(2, '0');
     const own = !!drawn && fill === drawn, sampled = own || hex(engineColor) && fill === String(engineColor).toLowerCase();
     const alpha = own && style.animated !== true && Number.isFinite(style.alpha) && style.alpha > .02 && style.alpha < .98 ? style.alpha : 1; /* animated: a fade-in may be running, not the sentence's opacity */
-    const edge = own && hex(style.edge) && style.edge.toLowerCase() !== fill ? style.edge.toLowerCase() + (style.edgeAlpha > .02 && style.edgeAlpha < .98 ? aa(style.edgeAlpha) : '') : sampled && blackInk(fill) ? '#ffffff' : '';
+    const edge = own && hex(style.edge) && style.edge.toLowerCase() !== fill ? style.edge.toLowerCase() + (style.edgeAlpha > .02 && style.edgeAlpha < .98 ? aa(style.edgeAlpha) : '') : '';
     /* the glow follows the colour the line is really painted in, not the saved text colour */
-    return { color: fill + (alpha < 1 ? aa(alpha) : ''), edge, sampled, ...(certain && own ? { shadow: shadowFor(fill, settings.shadow) } : {}) };
+    return { color: fill + (alpha < 1 ? aa(alpha) : ''), edge, sampled, ...(certain && own ? { shadow: shadowFor(fill, settings.shadow) } : {}), ...(sampled && !edge && bareInk(settings, fill) ? { bare: true } : {}) };
   }
   function paintFor(settings, read=false, engineColor='') {
     // An actual engine colour takes priority over a learned/manual gradient for that sentence.
@@ -314,5 +318,5 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
     if (!dark) return shadows[kind] || shadows.outline;
     return kind === 'soft' ? '0 1px 3px #fff9' : '-1px 0 0 #fff9,1px 0 0 #fff9,0 -1px 0 #fff9,0 1px 0 #fff9';
   }
-  return { defaults, layerRanges, clean, lineKind, lineColor, linePaint, paintFor, paintVariables, lineOffsetFor, lineHeightFor, defaultLineOffsetFor, insets, scaleForViewport, gameScaleFor, fonts, shadows, shadowFor, japaneseFonts,chineseFonts,englishFonts,fontOptions,outlineFor };
+  return { defaults, layerRanges, clean, lineKind, lineColor, linePaint, bareInk, paintFor, paintVariables, lineOffsetFor, lineHeightFor, defaultLineOffsetFor, insets, scaleForViewport, gameScaleFor, fonts, shadows, shadowFor, japaneseFonts,chineseFonts,englishFonts,fontOptions,outlineFor };
 });

@@ -182,6 +182,10 @@ int wmain(int argc, wchar_t **argv) {
  Push("MODE blank-blind");
  Check(AnyBits(Glyph(L'猫', GGO_GRAY8_BITMAP)), "after OFF and blind mode replay: original glyph stays visible");
  Clear(); ExtTextOutW(Dc, 0, 10, 0, NULL, line, (UINT)wcslen(line), NULL); Check(Ink() > 50, "after OFF: ExtTextOutW of the line drawn again");
+ // WATCH (a game whose text is not hidden yet): nothing is blanked, not even in the known dialogue font; what the line rasterises is counted
+ Push("WATCH 雨と猫。"); Check(AnyBits(Glyph(L'雨', GGO_GRAY8_BITMAP)) && AnyBits(Glyph(L'猫', GGO_GRAY8_BITMAP)) && AnyBits(Glyph(L'と', GGO_GRAY8_BITMAP)), "WATCH: the line's glyphs keep their pixels");
+ Clear(); TextOutW(Dc, 0, 10, L"。", 1); TextOutW(Dc, 0, 10, L"雨と猫。", 4); Check(Ink() > 20, "WATCH: the line drawn as a string is drawn");
+ Push("WATCH 雨と犬。"); Glyph(L'犬', GGO_GRAY8_BITMAP); Push("OFF");
  Push("LINE どこで生れたかとんと見当がつかぬ。");
  { char seed[96]; sprintf_s(seed, "FONT 28 %ls", Face); Push(seed); }
  Push("LINE 何でも薄暗いじめじめした所でニャーニャー泣いていた事だけは記憶している。");
@@ -207,6 +211,7 @@ int wmain(int argc, wchar_t **argv) {
  const std::string reports = Reports();
  printf("%s", reports.c_str());
  Check(reports.find("ToMe_GLYPHHIDE hit path=ggo size=28") != std::string::npos, "first hidden glyph reported");
+ Check(reports.find("fresh=4 late=0 repeat=0 kept=0") != std::string::npos && reports.find("fresh=1 late=0 repeat=3 kept=3") != std::string::npos, "WATCH: characters the line rasterised and those it did not are reported");
  Check(reports.find("ToMe_GLYPHHIDE ready version=") != std::string::npos, "control connection answered with the version");
  Check(reports.find("ToMe_GLYPHHIDE fontblank hit size=28") != std::string::npos, "FONTBLANK: first blanked glyph reported");
  if (d2dHooked) Check(reports.find("layout") != std::string::npos, "Direct2D and DirectWrite layout hooks installed");

@@ -84,6 +84,12 @@ int main(){
   Check(Logs.size()==2&&Logs[0]=="ToMe_DRAWRUN engine=bgi ruby=1 at=0 n=1 text=\xe3\x81\xaa\xe3\x81\xa4","the reading comes first, over its own character");
   Check(Logs.size()==2&&Logs[1]=="ToMe_DRAWRUN engine=bgi body=1 at=0 canvas=1280,720 size=24 color=ffffffff pen=140,530,24;164,530,24;140,570,24 text=\xe5\xa4\x8f\xe3\x81\x8c\xe3\x80\x82","each character has its place on the screen");
   m.Type(1);Check(AllHidden()&&Logs.size()==2,"every glyph of the message stays invisible and nothing is said twice");m.Free();}
+ {// white text with a dark outline in the same picture: the reader is told the outline too; bare text has none to tell
+  auto paint=[](Chain &m,bool edge){for(int i=0;i<m.count;i++){unsigned char *p=Pixels[i];memset(p,0,24*24*4);for(int y=4;y<20;y++)for(int x=4;x<20;x++){
+   const bool core=y>=7&&y<17&&x>=7&&x<17;if(!core&&!edge)continue;unsigned char *c=p+(y*24+x)*4;c[0]=c[1]=c[2]=core?255:16;c[3]=core?255:0xb0;}}};
+  Logs.clear();Drew.clear();{Chain m;m.Add(0x82a0,0,0);m.Add(0x82a2,24,0);paint(m,true);m.Type();Check(Count(" color=ffffffff edge=101010 pen=")==1,"the outline in the glyph pictures is said with the colour");m.Free();}
+  Logs.clear();{Chain m;m.Add(0x82a0,0,0);paint(m,false);m.Type();Check(Count(" color=ffffffff pen=")==1,"glyphs without an outline: nothing is said about one");m.Free();}
+  ClearWindow(Window);BgiBody::Serial=1;}
  {// a page that keeps its paragraphs: the next message goes below, the clear is one for both
   Logs.clear();Drew.clear();Chain m;m.Add(0x8ae7,0,90);m.Type();Check(Count("body=2 ")==1&&!Count("cleared=")&&AllHidden(),"the next paragraph of the page is said without a clear in between");m.Free();
   ClearWindow(0x123456);Check(!Count("cleared="),"another window's clear is not the page's");int before=Cleared;ClearWindow(Window);

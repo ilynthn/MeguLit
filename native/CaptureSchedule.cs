@@ -15,7 +15,10 @@ internal sealed class CaptureSchedule : IDisposable {
   Presence,
   /* 2026-12-18 the scene probe's own text-window hide (E578): frames after the player's input while that hide pauses the captures
      (mode 3), so the probe sees the box come back (ObservationPlan.TakeBoxReturn) */
-  BoxReturn }
+  BoxReturn,
+  /* 2026-12-23 calibrate, then hide (GameTextMask.LayoutRead): one line is read until it stands still, so it needs several frames
+     of one page (its own FrameGroup) and takes none of the other readers' */
+  Layout }
  internal sealed class FrameGroup {
   internal readonly int Epoch;
   internal int Remaining;

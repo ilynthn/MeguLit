@@ -441,6 +441,24 @@ int main()
     Check(asked && LinesHide == 0 && LinesOn == 1, "MeguLit gone, its control file left behind: nothing stays hidden");
     DeleteFileW(file.c_str());
   }
+  {
+    /* a 30 pixel font whose characters stand 25 pixels apart: cells side by side in the size that is drawn, a short line like the ones before */
+    using namespace UnityLineCells;
+    auto row = [](const std::wstring &s, float pitch, float ink) {
+      std::vector<Ink> v;
+      for (size_t i = 0; i < s.size(); i++) { const float m = i * pitch + pitch / 2, w = (s[i] >= 0x4e00 ? ink : ink * .8f) / 2; v.push_back({m - w, -w, m + w, w, s[i], false, true}); }
+      return v;
+    };
+    BodySizes sizes; int one = 0, two = 0;
+    const auto line = row(L"今日もまた空虚な一日が終わる", 25, 23);
+    const float em = sizes.Of(&one, line, 30);
+    const auto cells = FromInk(line, em);
+    bool apart = cells.size() == line.size();
+    for (size_t i = 1; i < cells.size(); i++) if (std::fabs(cells[i].x0 - cells[i - 1].x1) > .01f) apart = false;
+    Check(em == 25 && apart, "characters smaller than their font size: cells stand side by side");
+    Check(sizes.Of(&one, row(L"え", 25, 23), 30) == 25, "a line too short to tell keeps the size of the ones before it");
+    Check(sizes.Of(&two, row(L"今日もまた空虚な一日が終わる", 30, 28), 30) == 30 && sizes.Of(&two, row(L"今日空虚一日", 25, 28), 30) == 30, "full size characters, also set tight, keep the font size");
+  }
   printf("%d failures\n", failures);
   return failures;
 }

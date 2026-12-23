@@ -35,6 +35,8 @@ static void Pages() {
   Reset(); p.setHide(true); Check(Logged("text=か") && Logged("text=き"), "hide on in the middle of a page: all of the page is told");
   Reset(); p.leave(); p.show(Line("さ"), 8000); BodyPage::Frame two = Line("さ"); two.glyphs.push_back({{40, 332, 24, "し"}, 24, 0xffffff}); two.glyphs.push_back({{64, 332, 30, "す"}, 30, 0xff0000});
   p.show(two, 8030); p.tick(8700); Check(Said.size() == 1 && Said[0] == "さ\nしす", "rows are parted by a line break");
+  BodyPage::Frame mixed; mixed.width = 640; mixed.height = 480; mixed.glyphs = {{{40, 300, 25, "大"}, 25, 0}, {{65, 311, 14, "小"}, 14, 0}, {{79, 308, 17, "中"}, 17, 0}, {{40, 330, 14, "次"}, 14, 0}};
+  BodyPage::Page sizes("test", Speak); sizes.show(mixed, 9000); Said.clear(); sizes.tick(9700); Check(Said.size() == 1 && Said[0] == "大小中\n次", "letters of different sizes beside each other are one row");
   Check(Logged("body=", "size=24") && Logged("at=2", "size=30 color=ffff0000"), "a record has one size and one colour");
 }
 
@@ -72,5 +74,16 @@ static void Lanes() {
   BodyPage::Page other("test", Speak); DxTextLane::Lane still(other); int held = 0;
   for (int i = 0; i < 60; i++, t += 33) { held += still.draw(Piece("も", 100, 100), true, t); still.settle(true, t); }
   Check(held > 0 && held <= 8 && !still.known, "a single character that does not grow is given back at once and for good");
+  Check(still.lost.empty(), "a game that draws it again itself needs no help");
+  // a game that draws each character once, on a picture it keeps: every one it was not allowed to draw comes back to be drawn
+  BodyPage::Page kept("test", Speak); DxTextLane::Lane single(kept); std::string back; long at = 40; held = 0; int later = 0;
+  for (const std::string &c : Letters("こんにちは")) {
+    for (int i = 0; i < 4; i++, t += 16) {
+      if (!i) { const bool took = single.draw(Piece(c.c_str(), at, 360), true, t); held += took; if (took && back.size()) later++; at += 24; }
+      single.settle(true, t); for (const DxTextLane::Piece &p : single.lost) back += p.cells[0].text; single.lost.clear();
+    }
+  }
+  Check(held && back == std::string("こんにちは").substr(0, held * 3), "a character that is drawn only once is handed back, in order");
+  Check(single.once && !later && !single.known, "and the game is left alone from then on");
 }
 int main() { Pages(); Reset(); Painted(); Reset(); Lanes(); return Result(); }
