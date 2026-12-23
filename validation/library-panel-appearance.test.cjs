@@ -44,7 +44,8 @@ async function open(t, url, surface) {
   const base = `http://127.0.0.1:${server.address().port}`;
   /* 先在同源下存好外观设置（面板的外观存在 localStorage，书架和游戏共用这一份），再打开页面 */
   await cdp.send('Page.navigate', { url: base + '/reader/scrollbar.css' });
-  for (let i = 0; i < 100 && !(await cdp.evaluate(`location.origin===${JSON.stringify(base)}&&document.readyState==='complete'`).catch(() => false)); i++) await sleep(50);
+  /* 刚启动的 Edge 可能还没换到这一页，忙的时候要好几秒 */
+  for (let i = 0; i < 600 && !(await cdp.evaluate(`location.origin===${JSON.stringify(base)}&&document.readyState==='complete'`).catch(() => false)); i++) await sleep(50);
   await cdp.evaluate(LOOK(surface) + `;localStorage.setItem('megulit-menu-tab-library','voice');localStorage.setItem('megulit-menu-tab','voice');1`);
   if (url === '/page.html') {
     await openReaderFixture(cdp, base + url);
