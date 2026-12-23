@@ -36,6 +36,8 @@
 #include "RealliveDrawSig.h"
 #include "RealliveRows.h"
 #include "RealliveBody.h"
+#include "EngineBodyControl.h"
+#include "EngineBodyThread.h"
 namespace RealliveDraw {
 static void *OrigHook = nullptr;
 static RealliveDrawSig::Result Sig;
@@ -93,8 +95,9 @@ static void Observe(DWORD site, int role, DWORD dst, unsigned ch, long x, long y
 static bool DrawRow(DWORD site, unsigned ch, unsigned char *esp, bool hide) {
   return Page.draw((DWORD)ImageBase, site, RealliveDrawSig::SiteKind(Sig, site), esp, ch, Utf8(ch), hide);
 }
+static DWORD BodyThread = 0; // the one that draws the text
 static bool DrawBody(DWORD site, unsigned ch, unsigned char *esp) { // the gate's pushad stands right below the flags: edi first
-  return Body.draw(RealliveDrawSig::SiteKind(Sig, site), esp, (const DWORD *)(esp - 36), ch, Utf8(ch));
+  BodyThread = GetCurrentThreadId(); return Body.draw(RealliveDrawSig::SiteKind(Sig, site), esp, (const DWORD *)(esp - 36), ch, Utf8(ch));
 }
 // at the hook: esp points 0x10 below the routine's entry. 1 = the character on the stack was swapped for a blank
 static void HandleUnsafe(unsigned char *esp) {
@@ -148,6 +151,13 @@ static __declspec(naked) void DrawGate() {
     jmp dword ptr [OrigHook]
   }
 }
+// the hide went off: what was left undrawn on the page is drawn by the game's own routine, with the arguments it was called with
+static void DrawOwed() {
+  std::vector<RealliveBody::Call> all; EnterCriticalSection(&Lock); all.swap(Body.owed); LeaveCriticalSection(&Lock);
+  typedef void(__cdecl *Drawer)(DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD); const Drawer draw = (Drawer)(uintptr_t)Sig.draw;
+  for (const auto &c : all) draw(c.a[0], c.a[1], c.a[2], c.a[3], c.a[4], c.a[5], c.a[6], c.a[7], c.a[8], c.a[9], c.a[10], c.a[11]);
+}
+static void DrawOwedSeh() { __try { DrawOwed(); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
 static bool FindInImage(uintptr_t base) {
   auto dos = (IMAGE_DOS_HEADER *)base; auto nt = (IMAGE_NT_HEADERS *)(base + dos->e_lfanew); auto sec = IMAGE_FIRST_SECTION(nt);
   RealliveDrawSig::Seg segs[8]; int ns = 0;
@@ -225,7 +235,7 @@ static bool ParseControl(const char *text, size_t length, Control &c) {
   return ok;
 }
 static bool LoadControl(Control &c) {
-  c.roles = c.log = c.table = c.body = false; c.hide = 0; c.n = 0;
+  c.roles = c.log = c.table = c.body = false; c.hide = 0; c.n = 0; if (EngineBody::HostGone()) return false;
   wchar_t tmp[MAX_PATH], file[MAX_PATH + 64]; DWORD n = GetTempPathW(MAX_PATH, tmp); if (!n || n >= MAX_PATH) return false;
   swprintf_s(file, L"%sMeguLit\\draw\\%lu.txt", tmp, GetCurrentProcessId());
   HANDLE h = CreateFileW(file, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr); if (h == INVALID_HANDLE_VALUE) return false;
@@ -279,7 +289,7 @@ static void FlushIdle() {
 static DWORD WINAPI Watch(void *stop) {
   DWORD last = GetTickCount() - 2000;
   for (;;) {
-    DWORD now = GetTickCount(); if (now - last >= (DWORD)(Installed ? 250 : 2000)) { RefreshControl(); last = now; }
+    DWORD now = GetTickCount(); if (now - last >= (DWORD)(Installed ? 250 : 2000)) { RefreshControl(); last = now; if (!Body.owed.empty() && !EngineBody::OnGameThread(BodyThread, DrawOwedSeh)) { EnterCriticalSection(&Lock); Body.owed.clear(); LeaveCriticalSection(&Lock); } }
     if (Observing || Placing || Bodying) FlushIdle();
     DWORD delay = Placing || Bodying ? 16 : Observing ? 50 : Installed ? 250 : 2000; if (stop) { if (WaitForSingleObject((HANDLE)stop, delay) == WAIT_OBJECT_0) return 0; } else Sleep(delay);
   }
@@ -287,7 +297,7 @@ static DWORD WINAPI Watch(void *stop) {
 // Reallive::attach_function calls this; never fails the engine. The image is read here, before LunaHook's own hook goes
 // on the routine's first instruction (it is inserted later, at the first GetGlyphOutlineA).
 static void Arm(uintptr_t imageBase) {
-  if (InterlockedExchange(&Armed, 1)) return;
+  if (InterlockedExchange(&Armed, 1)) { if (Window.ok) Msg::Log("ToMe_DRAWRUN engine=reallive ready"); return; } // the next MeguLit in the same game
   ImageBase = imageBase;
   __try { if (!FindInImage(imageBase)) return; } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
   InterlockedExchange(&Prepared, 1);

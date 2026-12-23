@@ -51,6 +51,7 @@ struct Scene {
     if (reading) { unsigned char *r = room(0x40); memcpy(r, &first, 4); memcpy(r + 4, &count, 4); string(r + 8, reading); unsigned char *p = room(4); memcpy(p, &r, 4); vec(l + 0x28, p, 4); }
     lines.push_back((DWORD)(uintptr_t)l); sync();
   }
+  void retext(int i, const std::wstring &t, float y) { const DWORD was = lines[i]; line(t, y); lines[i] = lines.back(); lines.pop_back(); sync(); (void)was; }
   static void vec(unsigned char *at, unsigned char *data, int bytes) { const Vec v = {(DWORD)(uintptr_t)data, (DWORD)(uintptr_t)data + bytes}; memcpy(at, &v, 8); }
   int typing(int i) { return *(int *)(uintptr_t)(lines[i] + o.typing); }
   void empty() { lines.clear(); sync(); }
@@ -79,6 +80,8 @@ int main() {
       Fields f; unsigned at = 0; Copy broken(g); if (!Find(broken.m, part, &f, &at)) { Check(false, "a part stands once"); continue; }
       broken.mem[at - g.va + 1] ^= 1; Check(!FindAll(broken.m).ok, "a part changed: nothing is found");
     }
+    { Copy broken(g); const char key[] = "getSelectTextKey"; int hit = 0; for (size_t i = 0; i + sizeof key <= broken.mem.size(); i++) if (!memcmp(&broken.mem[i], key, sizeof key)) { broken.mem[i] = 'G'; hit++; }
+      const Result off = FindAll(broken.m); Check(hit == 1 && !off.ok && off.why == "no option layer key", "a build whose options cannot be told apart is left alone as a whole"); }
   }
   AdvhdBody::Page p; P = &p; p.o = o; p.vtable = 0;
   Scene box(o), name(o), menu(o);
@@ -100,6 +103,11 @@ int main() {
   Logs.clear(); box.empty(); p.writes(box.at(), Body); box.line(L"朝。", 0); Frame(box);
   Check(Logs.size() == 2 && Said("ToMe_DRAWRUN engine=advhd cleared=2") && Said("ToMe_DRAWRUN engine=advhd body=3 at=0 canvas=1280,720 size=24 color=ffffffff pen=100,500,26;126,500,26 text=朝。"), "a new page takes the last one off");
   Logs.clear(); box.empty(); Now += 200; p.alive(Now); Check(Said("ToMe_DRAWRUN engine=advhd cleared=3"), "an emptied window ends the page");
+  // the engine writes on in a line it has, or fills the same line anew
+  Logs.clear(); p.writes(box.at(), Body); box.line(L"夜", 0); Frame(box); box.retext(0, L"夜の海", 0); Frame(box);
+  Check(Logs.size() == 2 && Said("ToMe_DRAWRUN engine=advhd body=5 at=0 canvas=1280,720 size=24 color=ffffffff pen=126,500,26;152,500,26 text=の海"), "a line written on: what was added is the next message");
+  Logs.clear(); box.retext(0, L"別の夜", 0); Frame(box); Check(Logs.size() == 2 && Said("ToMe_DRAWRUN engine=advhd cleared=5") && Said("ToMe_DRAWRUN engine=advhd body=6 at=0 canvas=1280,720 size=24 color=ffffffff pen=100,500,26;126,500,26;152,500,26 text=別の夜"), "another text in as many lines: a new page");
+  Logs.clear(); box.empty(); Now += 200; p.alive(Now);
   // what cannot be said is drawn by the game
   Logs.clear(); p.writes(box.at(), Body); box.line(L"夜。", 0); box.real(0xc, 90000); Frame(box);
   Check(Logs.empty() && !Frame(box), "a page whose places cannot be read is left to the game from then on");
@@ -108,7 +116,7 @@ int main() {
   *(DWORD *)(uintptr_t)(box.lines[0] + o.cellsEnd) -= 28; Check(!Frame(box), "a line that is not laid out as expected stays the game's");
   Scene other(o); p.writes(other.at(), Body); other.line(L"別の窓", 0); *(DWORD *)(uintptr_t)(box.lines[0] + o.cellsEnd) += 28;
   Check(Frame(other) && !Frame(box), "two message windows: only the one written last is the reader's");
-  Logs.clear(); p.configure(0); Check(Said("ToMe_DRAWRUN engine=advhd cleared=5") && !Frame(other), "the hide goes off: the page goes, the game draws");
+  Logs.clear(); p.configure(0); Check(Said("ToMe_DRAWRUN engine=advhd cleared=8") && !Frame(other), "the hide goes off: the page goes, the game draws");
   EngineBody::KeepText = "EmbedWillplusW"; Check(EngineBody::Keeps("EmbedWillplusW1") && !EngineBody::Keeps("EmbedWillplusA") && !EngineBody::Keeps(nullptr), "only this engine's own streams keep their text"); EngineBody::KeepText = nullptr; Check(!EngineBody::Keeps("EmbedWillplusW1"), "and only while it is asked for");
   printf("advhd body: %d checks, %d failure(s)\n", Checks, Failures);
   return Failures;

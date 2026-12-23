@@ -113,6 +113,14 @@ int main() {
   Slot::half(box.node, 0x28, 500); Logs.clear(); box.frame(); Check(box.drawn && Said("ToMe_DRAWRUN engine=fvp cleared=5"), "scaled down: back to the game at once"); Slot::half(box.node, 0x28, 1000); for (int i = 0; i < 3; i++) box.frame();
   Logs.clear(); P.configure(0); box.frame(); Check(box.drawn && Said("ToMe_DRAWRUN engine=fvp cleared=6"), "the hide goes off: the page goes, the game draws the line on screen again");
   Logs.clear(); P.configure(1); box.clear(); box.print(Sjis(L"はじめから")); Check(box.drawn && Logs.empty(), "the same slot with a text that is no dialogue: the game's");
+  // the original is shown and hidden again while a menu stands over the line
+  P.put(morning.c_str()); box.clear(); box.print(morning); for (int i = 0; i < 4; i++) box.frame(); Check(!box.drawn && Said("ToMe_DRAWRUN engine=fvp body=7 at=0 " ROW "180,496,28;208,496,28 text=朝。"), "a line before the menu"); Logs.clear();
+  box.node[7] = 0; for (int i = 0; i < 12; i++) box.frame(); Check(Logs.size() == 1 && Said("ToMe_DIALOG engine=fvp visible=0"), "the menu is open: the line is not shown"); Logs.clear();
+  P.configure(0); for (int i = 0; i < 3; i++) box.frame(); P.configure(1); for (int i = 0; i < 12; i++) box.frame();
+  Check(Logs.size() == 3 && Said("ToMe_DIALOG engine=fvp visible=1") && Said("ToMe_DRAWRUN engine=fvp cleared=7") && Logs.back() == "ToMe_DIALOG engine=fvp visible=0", "the hide off and on under the menu: nothing is said over it"); Logs.clear();
+  box.node[7] = 255; for (int i = 0; i < 4; i++) box.frame(); Check(!box.drawn && Said("ToMe_DIALOG engine=fvp visible=1") && Said("ToMe_DRAWRUN engine=fvp body=8 at=0 " ROW "180,496,28;208,496,28 text=朝。"), "the menu closes: the line is the reader's again");
+  { static uintptr_t (*marks)(uintptr_t, const char *, const uintptr_t *) = [](uintptr_t, const char *, const uintptr_t *) -> uintptr_t { return 1; }; EngineBody::KindOf = "EmbedFVP"; EngineBody::Kind = marks; EngineBody::KeepText = nullptr;
+    Check(EngineBody::Marks("EmbedFVP") && !EngineBody::Marks("FVP") && !EngineBody::Keeps("EmbedFVP"), "read mode, the original shown: the dialogue's stream stays marked, its text is not held back"); }
   EngineBody::KeepText = "EmbedFVP"; Check(EngineBody::Keeps("EmbedFVP") && !EngineBody::Keeps("FVP"), "only this engine's own stream keeps its text");
   printf("fvp body: %d checks, %d failure(s)\n", Checks, Failures);
   return Failures;

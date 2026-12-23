@@ -21,7 +21,7 @@ namespace AdvhdBody {
 using namespace AdvhdBodySig;
 enum { MaxLines = 64, MaxChars = 1500, Unseen = 150 };
 template <class T> static T Read(uintptr_t at) { return *(const T *)at; }
-struct Line { uintptr_t at; std::vector<EngineBody::Cell> cells; struct Reading { int first, n; std::string text; }; std::vector<Reading> readings; std::wstring text; int size; unsigned rgb; };
+struct Line { uintptr_t at; std::vector<EngineBody::Cell> cells; struct Reading { int first, n; std::string text; }; std::vector<Reading> readings; std::wstring text; std::vector<int> index; int size; unsigned rgb; }; // index: the cell of each character
 struct Offsets { unsigned lines, linesEnd, typing, shown, cells, cellsEnd, boxes, boxesEnd, pad, ink, middleX, middleY, projection, changed; };
 struct Saved { uintptr_t line; int typing, shown; };
 static std::string Utf8(const wchar_t *s, int n) { char out[16] = {}; const int k = WideCharToMultiByte(CP_UTF8, 0, s, n, out, sizeof out, nullptr, nullptr); return std::string(out, k > 0 ? k : 0); }
@@ -32,7 +32,7 @@ struct Page {
   int mask = 0;
   std::map<uintptr_t, int> roles;           // of the layers written last; 0: this page of it could not be read, the game draws it
   struct Shown { uintptr_t layer = 0; DWORD tick = 0; unsigned page = 0; bool up = false, shut = false; } body, name;
-  unsigned page = 1, told = 0, message = 0; size_t lines = 0; std::string nameSaid;
+  unsigned page = 1, told = 0, message = 0; std::vector<std::wstring> had; std::string nameSaid; // had: the lines said for this page
 
   int wanted(uintptr_t layer) const { const auto i = roles.find(layer); return i == roles.end() || layer != (i->second == Body ? body.layer : name.layer) ? 0 : i->second & mask & (Body | Name); }
   static bool Canvas(int w, int h) { return w >= 320 && w <= 8192 && h >= 240 && h <= 8192; }
@@ -44,7 +44,7 @@ struct Page {
     if (layer != body.layer) { cleared(); body = Shown(); body.layer = layer; page++; }
     else if (!count(layer)) page++;
   }
-  void cleared() { if (told) EngineBody::Cleared("advhd", message); told = 0; lines = 0; }
+  void cleared() { if (told) EngineBody::Cleared("advhd", message); told = 0; had.clear(); }
   void dialog(bool visible) { if (body.shut == !visible) return; body.shut = !visible; Msg::Log("ToMe_DIALOG engine=advhd visible=%d", visible ? 1 : 0); }
   void dropName() { if (!nameSaid.empty()) Msg::Log("ToMe_ENGINE_TEXT engine=advhd ev=gone id=name"); nameSaid.clear(); }
   void configure(int now) { if (now == mask) return; if (!(now & Body)) { dialog(true); cleared(); body.up = false; } if (!(now & Name)) { dropName(); name.up = false; } mask = now; }
@@ -75,7 +75,7 @@ struct Page {
       Line line; const uintptr_t l = line.at = Read<DWORD>(first + 4 * k); int n; const wchar_t *s = Text(l, &n);
       const uintptr_t cells = Read<DWORD>(l + o.cells), boxes = Read<DWORD>(l + o.boxes);
       if (!s || Read<DWORD>(l + o.cellsEnd) - cells != (DWORD)n * CellBytes || Read<DWORD>(l + o.boxesEnd) - boxes != (DWORD)n * 16) return false;
-      line.text.assign(s, n); const float pad = (float)Read<int>(l + o.pad); int em = 0; unsigned rgb = 0; std::vector<int> index(n + 1, 0);
+      line.text.assign(s, n); const float pad = (float)Read<int>(l + o.pad); int em = 0; unsigned rgb = 0; std::vector<int> &index = line.index; index.assign(n + 1, 0);
       { const float *c = (const float *)(l + o.ink); for (int i = 0; i < 3; i++) rgb = rgb << 8 | (unsigned)((c[i] < 0 ? 0 : c[i] > 1 ? 1 : c[i]) * 255 + .5f); }
       for (int i = 0; i < n; i++) {
         index[i] = (int)line.cells.size();
@@ -114,13 +114,16 @@ struct Page {
       nameSaid = row; Msg::Log("ToMe_ENGINE_TEXT engine=advhd ev=text role=name id=name %s", row.c_str()); return;
     }
     body.tick = now; body.up = true; dialog(true);
-    if (all.size() < lines) page++;
+    // the page is the one said before while its lines say the same; the last one may have been written on
+    auto written = [&](size_t i) { const std::wstring &now = all[i].text; return now == had[i] || (i + 1 == had.size() && !had[i].empty() && now.size() > had[i].size() && !now.compare(0, had[i].size(), had[i])); };
+    { bool same = all.size() >= had.size(); for (size_t i = 0; same && i < had.size(); i++) same = written(i); if (!same) page++; }
     if (told != page) { cleared(); told = page; }
-    if (all.size() <= lines) return;
+    size_t from = had.size(); int part = 0; if (from && all[from - 1].text.size() > had[from - 1].size()) part = all[--from].index[had[from].size()];
+    if (from >= all.size()) return;
     // what was written since the layer was last drawn is one message
     std::vector<EngineBody::Cell> cells; std::vector<Line::Reading> readings; int size = 0; unsigned rgb = 0xffffff;
-    for (size_t i = lines; i < all.size(); i++) { if (cells.empty()) rgb = all[i].rgb; for (auto r : all[i].readings) { r.first += (int)cells.size(); readings.push_back(r); } cells.insert(cells.end(), all[i].cells.begin(), all[i].cells.end()); if (all[i].size > size) size = all[i].size; }
-    lines = all.size(); if (cells.empty()) return;
+    for (size_t i = from; i < all.size(); i++, part = 0) { if (cells.empty()) rgb = all[i].rgb; for (auto r : all[i].readings) if (r.first >= part) { r.first += (int)cells.size() - part; readings.push_back(r); } cells.insert(cells.end(), all[i].cells.begin() + part, all[i].cells.end()); if (all[i].size > size) size = all[i].size; }
+    had.clear(); for (const Line &l : all) had.push_back(l.text); if (cells.empty()) return;
     if (!size) size = (int)cells[0].w * 2;
     message++;
     for (const auto &r : readings) if (r.n < 100) Msg::Log("ToMe_DRAWRUN engine=advhd ruby=%u at=%d n=%d text=%s", message, r.first, r.n, r.text.c_str());
@@ -185,7 +188,7 @@ static bool Install() {
   const struct { unsigned at; void *to; void **was; } hooks[] = {{Sig.add, (void *)&OnAdd, &AddLine}, {Sig.base, (void *)&OnLayer, (void **)&DrawLayer}, {Sig.draw, (void *)&OnText, (void **)&DrawText_}};
   for (const auto &h : hooks) if (MH_CreateHook((void *)(uintptr_t)h.at, h.to, h.was) != MH_OK) return false;
   for (const auto &h : hooks) if (MH_EnableHook((void *)(uintptr_t)h.at) != MH_OK) { for (const auto &u : hooks) MH_DisableHook((void *)(uintptr_t)u.at); return false; }
-  Msg::Log("ToMe_DRAWRUN engine=advhd ready"); return true;
+  return true;
 }
 static DWORD WINAPI Watch(void *) {
   bool installed = false;
@@ -195,7 +198,8 @@ static DWORD WINAPI Watch(void *) {
     Want = installed && mask & Body ? mask : 0; EngineBody::KeepText = Want ? "EmbedWillplusW" : nullptr;
   }
 }
-static void Arm() { static volatile LONG once = 0; if (InterlockedExchange(&once, 1) || !LocateSeh()) return; if (HANDLE t = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr)) CloseHandle(t); }
+// engine detection runs again when the next MeguLit comes to the same game: the hooks and the watcher are still there, only it has to be told
+static void Arm() { static volatile LONG once = 0; static bool found = false; const bool again = InterlockedExchange(&once, 1) != 0; if (!again) found = LocateSeh(); if (!found) return; Msg::Log("ToMe_DRAWRUN engine=advhd ready"); if (again) return; if (HANDLE t = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr)) CloseHandle(t); }
 #endif
 }
 #else

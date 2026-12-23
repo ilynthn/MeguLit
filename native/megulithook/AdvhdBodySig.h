@@ -64,6 +64,7 @@ inline Result FindAll(const Image &m) {
   const auto calls = Calls(m); const unsigned key = Owner(calls, at); unsigned choiceKey = 0;
   { const unsigned s = String(m, "getSelectTextKey"); const unsigned char *b = m.at(m.text); if (s) for (unsigned i = 0; i + 5 <= m.textSize; i++) if (b[i] == 0x68 && U32(b + i + 1) == s) choiceKey = Owner(calls, m.text + i); }
   if (!key) return no("no message layer key");
+  if (!choiceKey) return no("no option layer key"); // an option could not be told from the message
   bool body = false, name = false;
   for (const Call &c : calls) {
     if (c.to != r.add) continue;

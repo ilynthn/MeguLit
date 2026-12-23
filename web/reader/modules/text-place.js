@@ -1357,6 +1357,14 @@
   const pageGone = () => { for (const n of document.querySelectorAll('.megulit-old-line')) n.remove(); clones.clear(); document.body.classList.remove('megulit-place-asleep'); };
   /* 2026-11-15 `elsewhere` (core/overlay-placement.cjs page()): the layer is not armed and another path hides the game's
      line (write-back, glyph layer); the page says nothing about the line, so the reader places it as without a page */
+  /* 2026-12-23 (いろとりどりのセカイ, 「夢？　……」): an engine that lays the line out itself reports the space inside it with a place of its
+     own; readerLine() has no spaces, so the line was never found on the page and stayed where the last page had been. A page line keeps
+     only the characters that show. */
+  function inked(l) {
+    const chars = [...l.text]; if (!chars.some(blank)) return l;
+    const on = (_, i) => !(i < chars.length && blank(chars[i]));
+    return { ...l, text: chars.filter(on).join(''), rects: l.rects.filter(on), ...(Array.isArray(l.nativeCells) ? { nativeCells: l.nativeCells.filter(on) } : {}) };
+  }
   b.textPlacePage = m => {
     const had = !!page;
     if (m?.elsewhere === true || !Array.isArray(m?.lines)) {
@@ -1369,7 +1377,7 @@
     }
     page = Array.isArray(m?.lines) ? {
       awake: m.awake === true, armed: m.armed === true, engineRows: m.engineRows === true, retainedBitmap: m.retainedBitmap === true,
-      lines: m.lines.filter(l => l && typeof l.text === 'string' && Array.isArray(l.rects)),
+      lines: m.lines.filter(l => l && typeof l.text === 'string' && Array.isArray(l.rects)).map(inked),
       client: Array.isArray(m.client) ? m.client : [innerWidth, innerHeight]
     } : null;
     if (page) {

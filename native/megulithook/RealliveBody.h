@@ -18,6 +18,7 @@
 namespace RealliveBody {
 enum { ClickWait = 400, TypeRest = 48, SlowestRest = 300, MaxCells = 1500 };
 struct Glyph { int x, y; unsigned ch; DWORD ink; };
+struct Call { DWORD a[12]; }; // a call of the character routine, to be made again: its arguments, the surface first
 struct Place { int x, y, size, pen, step, width, height; };
 struct Reading { int first, last, n, y, size; size_t typed; std::string text; }; // size: how far above its row; typed: the page's characters before it
 template <class T> static T Read(uintptr_t at) { return *(const T *)at; }
@@ -28,6 +29,7 @@ struct Page {
   std::vector<Glyph> drawn;                 // what the typewriter left undrawn on this page
   std::vector<EngineBody::Cell> cells;      // the current message: the last cells.size() of drawn
   std::vector<Reading> readings;            // of the message, not said yet
+  std::vector<Call> undrawn, nameUndrawn, owed; // of the page and the name on the screen; what the game has to draw now that the hide is off
   int lastX = -1, lastY = -1; DWORD tick = 0; unsigned message = 0;
   size_t typed = 0, told = 0;               // characters of the message said while typing / for good
   DWORD pace = 0;                           // the longest step between two characters of the message so far
@@ -65,6 +67,7 @@ struct Page {
       for (size_t i = 0; i < cells.size(); i++) { const Glyph &g = drawn[base + i]; const int mid = g.x + (Half(g.ch) ? place.size / 4 : place.size / 2);
         if (g.y == r.y + r.size && mid >= r.first && mid <= end) { if (i < a) a = i; b = i + 1; } }
       { size_t p = a, q = b; while (p < q && !Kanji(drawn[base + p].ch)) p++; while (q > p && !Kanji(drawn[base + q - 1].ch)) q--; if (p < q) a = p, b = q; } // over kana alone (emphasis marks): all of them
+      if (a >= b) { int far_ = 0; for (size_t i = 0; i < cells.size(); i++) { const Glyph &g = drawn[base + i]; if (g.y != r.y + r.size) continue; const int d = abs(2 * g.x + place.size - r.first - end); if (a >= b || d < far_) { a = i; b = i + 1; far_ = d; } } } // between two of them: the nearer one
       if (a < b && b - a < 100) Msg::Log("ToMe_DRAWRUN engine=reallive ruby=%u at=%u n=%u text=%s", message, (unsigned)a, (unsigned)(b - a), r.text.c_str());
     }
     readings.clear();
@@ -74,9 +77,13 @@ struct Page {
   void dialog(bool visible) { Msg::Log("ToMe_DIALOG engine=reallive visible=%d", visible ? 1 : 0); }
   void backlog(bool open) { if (away == open) return; away = open; Msg::Log("ToMe_ENGINE_LOG engine=reallive ev=%s", open ? "open" : "close"); }
   void dropName() { if (nameSaid) Msg::Log("ToMe_ENGINE_TEXT engine=reallive ev=gone id=name"); nameSaid = false; namePending = false; }
-  void newPage() { clear(); drawn.clear(); cells.clear(); readings.clear(); typed = told = 0; cursor = 0; restoring = false; seen = shut = false; backlog(false); }
-  void stop() { clear(); dropName(); drawn.clear(); cells.clear(); readings.clear(); name.clear(); nameText.clear(); typed = told = 0; win = 0; restoring = false; if (shut) dialog(true); shut = false; backlog(false); roles = 0; }
-  void configure(int mask) { if (mask == roles) return; const int was = roles; if (!(mask & 1)) stop(); else if (was & 2 && !(mask & 2)) dropName(); roles = mask; }
+  static Call call(const unsigned char *esp) { Call c; std::memcpy(c.a, esp + RealliveDrawSig::DstAtHook, sizeof c.a); return c; }
+  // the surface of a window still up -> its characters can be drawn into it
+  static bool holds(uintptr_t w, int surface, const std::vector<Call> &v) { if (!w || v.empty()) return false; __try { return Read<DWORD>(w + surface) == v[0].a[0] && v[0].a[0]; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+  void owe() { owed.clear(); if (seen && !away && holds(win, RealliveBodySig::Surface, undrawn)) owed = undrawn; if (nameSaid && holds(nameWin, RealliveBodySig::NameSurface, nameUndrawn)) owed.insert(owed.end(), nameUndrawn.begin(), nameUndrawn.end()); }
+  void newPage() { clear(); undrawn.clear(); drawn.clear(); cells.clear(); readings.clear(); typed = told = 0; cursor = 0; restoring = false; seen = shut = false; backlog(false); }
+  void stop() { owe(); clear(); dropName(); undrawn.clear(); nameUndrawn.clear(); drawn.clear(); cells.clear(); readings.clear(); name.clear(); nameText.clear(); typed = told = 0; win = 0; restoring = false; if (shut) dialog(true); shut = false; backlog(false); roles = 0; }
+  void configure(int mask) { if (mask == roles) return; const int was = roles; if (!(mask & 1)) stop(); else if (was & 2 && !(mask & 2)) dropName(); if (mask & 1) owed.clear(); roles = mask; }
 
   bool nameAt(uintptr_t w, const unsigned char *esp, int *x, int *y, int *size, int *pen) const {
     if (!sig->name) return false;
@@ -99,8 +106,8 @@ struct Page {
     if (kind == K_NAME) {
       if (!(roles & 2)) return false;
       int nx, ny, size, pen; if (!nameAt(w, esp, &nx, &ny, &size, &pen)) return false;
-      if (name.empty() || x <= name.back().x) { name.clear(); nameText.clear(); nameX = nx + x; nameY = ny + y; nameSize = pen; }
-      nameWin = w; name.push_back({x, y, ch, ink}); nameText += text; namePending = true; nameTick = now; return true;
+      if (name.empty() || x <= name.back().x) { name.clear(); nameUndrawn.clear(); nameText.clear(); nameX = nx + x; nameY = ny + y; nameSize = pen; }
+      nameWin = w; name.push_back({x, y, ch, ink}); nameUndrawn.push_back(call(esp)); nameText += text; namePending = true; nameTick = now; return true;
     }
     if (kind == K_PGNAME) { // the name beside a page drawn again: ours only beside our page
       if (!(roles & 2) || !restoring || name.empty()) return false;
@@ -115,15 +122,17 @@ struct Page {
       if (cells.empty()) pace = 0; else if (now - tick > pace) pace = now - tick;
       place = p; lastX = x; lastY = y; tick = now; restoring = false; if (drawn.size() >= MaxCells) return false;
       { const unsigned char *c = (const unsigned char *)(uintptr_t)ink; if (cells.empty()) rgb = c[0] << 16 | c[1] << 8 | c[2]; }
-      drawn.push_back({x, y, ch, ink});
+      drawn.push_back({x, y, ch, ink}); undrawn.push_back(call(esp));
       cells.push_back({p.x + x, p.y + y, Half(ch) ? p.pen / 2 : p.pen, ch < 0x21 || ch == 0x8140 ? std::string("\xe3\x80\x80") : text});
       return true;
     }
     if (kind == K_STRING) { // a reading stands between the row above and its own row
       if (w != win || drawn.empty() || away) return false;
       int row = 0; for (const Glyph &g : drawn) if (g.y > y && g.y - y <= place.size && (!row || g.y < row)) row = g.y;
-      if (!row) return false;
+      bool over = false; for (const Glyph &g : drawn) over |= row && g.y == row && g.x < x + place.size && g.x + place.size > x;
+      if (!over) return false; // over no character: no reading of any
       if (restoring) return true; // said with its message
+      undrawn.push_back(call(esp));
       const int size = row - y;
       if (readings.empty() || readings.back().y != y || readings.back().typed != drawn.size() || x <= readings.back().last) readings.push_back({x, x, 1, y, size, drawn.size(), text});
       else { Reading &r = readings.back(); r.last = x; r.n++; r.text += text; }
@@ -160,7 +169,7 @@ struct Page {
     const bool up = visible();
     if (up) { seen = true; if (shut) { shut = false; dialog(true); } return; }
     if (!seen) return; // still opening
-    if (closed()) { if (shut) { shut = false; dialog(true); } clear(); dropName(); cells.clear(); drawn.clear(); readings.clear(); typed = told = 0; seen = false; return; }
+    if (closed()) { if (shut) { shut = false; dialog(true); } clear(); dropName(); undrawn.clear(); cells.clear(); drawn.clear(); readings.clear(); typed = told = 0; seen = false; return; }
     if (!shut) { shut = true; dialog(false); }
   }
 };

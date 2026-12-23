@@ -82,11 +82,13 @@ int main() {
   Logs.clear(); NewPage(); Rest(24); Check(Said("ToMe_DRAWRUN engine=reallive cleared=2") && Said("ToMe_ENGINE_TEXT engine=reallive ev=gone id=name"), "the game empties the page: nothing of it is left");
   // options and other windows
   Logs.clear(); Check(Typing(3, 2, 0, Sjis(L"名").c_str(), Elsewhere) && Typing(0, 2, 5, Sjis(L"選").c_str(), Elsewhere) && Typing(1, 2, 5, Sjis(L"選").c_str(), Typed), "options, plates and other windows are drawn by the game"); NewPage();
-  const std::string line = Sjis(L"夜。"); Check(P.kind(Emitter, (const BYTE *)line.c_str()) == 1 && P.kind(0x5555, (const BYTE *)line.c_str()) == 3 && P.kind(Emitter, (const BYTE *)"\x81\x79") == 2, "the text stream: only the typing routine's is the dialogue");
-  Naming = 1; Check(P.kind(Emitter, (const BYTE *)line.c_str()) == 2, "and the name is told apart"); Naming = 0;
+  const std::string line = Sjis(L"夜。"); Check(P.kind(Emitter, (const BYTE *)line.c_str(), nullptr) == 1 && P.kind(0x5555, (const BYTE *)line.c_str(), nullptr) == 3 && P.kind(Emitter, (const BYTE *)"\x81\x79", nullptr) == 2, "the text stream: only the typing routine's is the dialogue");
+  Naming = 1; Check(P.kind(Emitter, (const BYTE *)line.c_str(), nullptr) == 2, "and the name is told apart"); Naming = 0;
+  { const uintptr_t typed[2] = {Typed, 0}, other[2] = {Typed, 1}, menu[2] = {Elsewhere, 0}; const BYTE *none = nullptr; // a stream of single characters hands over no string
+    Check(P.kind(0x5555, none, typed) == 1 && P.kind(0x5555, none, other) == 3 && P.kind(0x5555, none, menu) == 3, "a stream on the routine that draws one character: what the script types is the dialogue there too"); Naming = 1; Check(P.kind(0x5555, none, typed) == 2, "and its name"); Naming = 0; }
   // lines read before
   Type(line); Rest(); Logs.clear(); Recalled = 1; Rest(24); Check(Logs.size() == 1 && Said("ToMe_ENGINE_LOG engine=reallive ev=open") && Shown() == line, "lines read before: said to be open, the game draws them");
-  Check(P.kind(Emitter, (const BYTE *)line.c_str()) == 3, "and they are no dialogue"); Recalled = 0; Rest(24); Check(Said("ToMe_ENGINE_LOG engine=reallive ev=close") && Shown().empty(), "back at the page, it is the reader's again");
+  Check(P.kind(Emitter, (const BYTE *)line.c_str(), nullptr) == 3, "and they are no dialogue"); Recalled = 0; Rest(24); Check(Said("ToMe_ENGINE_LOG engine=reallive ev=close") && Shown().empty(), "back at the page, it is the reader's again");
   Logs.clear(); Open = 0; Rest(24); Check(Logs.size() == 1 && Said("ToMe_DIALOG engine=reallive visible=0"), "the window is put away"); Open = 1; Rest(24); Check(Said("ToMe_DIALOG engine=reallive visible=1"), "and comes back");
   // a character nobody can say
   NewPage(); Rest(24); Logs.clear(); char odd[] = "\x85\x81"; Check(Typing(0, 2, 0, odd, Typed), "a picture the game draws as a character stays the game's"); NewPage();

@@ -14,13 +14,14 @@
 namespace EngineBody {
 enum : unsigned { NoColor = 0xffffffff }; // the engine's colour is not known here: color=-
 struct Cell { long x, y, w; std::string text; }; // text: one character, UTF-8
-// 16 characters a record: MESSAGE_SIZE caps a line of the hook's pipe at 500 bytes
-inline void Say(const char *engine, const char *kind, unsigned message, const std::vector<Cell> &cells, size_t from, int width, int height, long size, unsigned rgb) {
+// cells from..to of the message (all have one size a record). 16 characters a record: MESSAGE_SIZE caps a line of the hook's pipe at 500 bytes
+inline void Say(const char *engine, const char *kind, unsigned message, const std::vector<Cell> &cells, size_t from, int width, int height, long size, unsigned rgb, size_t to = (size_t)-1) {
   char color[12] = "-"; if (rgb != NoColor) sprintf_s(color, "ff%06x", rgb & 0xffffff);
-  while (from < cells.size()) {
+  if (to > cells.size()) to = cells.size();
+  while (from < to) {
     char head[160]; sprintf_s(head, "ToMe_DRAWRUN engine=%s %s=%u at=%u canvas=%d,%d size=%ld color=%s pen=", engine, kind, message, (unsigned)from, width, height, size, color);
     std::string pens, text;
-    for (int k = 0; k < 16 && from < cells.size(); k++, from++) {
+    for (int k = 0; k < 16 && from < to; k++, from++) {
       char pen[48]; sprintf_s(pen, "%s%ld,%ld,%ld", k ? ";" : "", cells[from].x, cells[from].y, cells[from].w);
       pens += pen; text += cells[from].text;
     }

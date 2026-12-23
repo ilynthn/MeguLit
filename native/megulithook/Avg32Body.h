@@ -12,6 +12,7 @@
 #include "Avg32BodySig.h"
 #include "EngineBodyRows.h"
 #include "EngineBodyControl.h"
+#include "EngineBodyThread.h"
 #ifndef AVG32_BODY_NO_HOOK
 #include "MinHook.h"
 #endif
@@ -54,7 +55,11 @@ struct Page {
     dialog(true); backlog(false); newPage(); dropName(); return owed;
   }
   // what the text stream of the typing routine carries: 1 the dialogue, 2 the name, 3 anything else
-  int kind(uintptr_t routine, const BYTE *s) const { if (routine != g.emit || recalling()) return 3; return Read<int>(g.plateMode) || Read<int>(g.naming) || (s[0] == 0x81 && s[1] == 0x79) ? 2 : 1; }
+  // the stream sits on that routine or, in some builds, on the one it hands each character to (esp: its return address and the window)
+  int kind(uintptr_t routine, const BYTE *s, const uintptr_t *esp) const {
+    if (recalling()) return 3; if (routine != g.emit) return !esp || esp[0] != g.typed || esp[1] ? 3 : Read<int>(g.naming) ? 2 : 1;
+    return Read<int>(g.plateMode) || Read<int>(g.naming) || (s[0] == 0x81 && s[1] == 0x79) ? 2 : 1;
+  }
   // a character on its way to the screen: esp = its return address and (x, y, text, colour), frame = the caller's -> not to be drawn
   bool draw(const DWORD *esp, uintptr_t frame, bool smooth, DWORD now) {
     if (!(mask & 1)) return false;
@@ -105,10 +110,11 @@ struct Page {
 #ifndef AVG32_BODY_NO_HOOK
 static Page State; static Result Sig; static SRWLOCK Lock = SRWLOCK_INIT;
 typedef void(__cdecl *Redrawer)(int, int);
+static DWORD Thread = 0; // the one that draws the text
 static void *Draw_ = nullptr, *DrawSmooth_ = nullptr; static Redrawer Redraw_ = nullptr;
 // the lock is let go of here also after a fault inside
 template <class F> static int Alone(F f) { AcquireSRWLockExclusive(&Lock); int r = 0; __try { r = f(); } __except (EXCEPTION_EXECUTE_HANDLER) {} ReleaseSRWLockExclusive(&Lock); return r; }
-static int __cdecl Seen(const DWORD *esp, uintptr_t frame, int smooth) { return Alone([&] { return (int)State.draw(esp, frame, smooth != 0, GetTickCount()); }); }
+static int __cdecl Seen(const DWORD *esp, uintptr_t frame, int smooth) { Thread = GetCurrentThreadId(); return Alone([&] { return (int)State.draw(esp, frame, smooth != 0, GetTickCount()); }); }
 static __declspec(naked) void OnDraw() { __asm { pushad
   lea eax, [esp + 32]
   push 0
@@ -138,7 +144,7 @@ static void __cdecl OnRedraw(int window, int to) {
   Redraw_(window, to);
   if (!ours.empty()) Alone([&] { State.give(ours); return 0; });
 }
-static uintptr_t Kind(uintptr_t routine, const char *s) { __try { return State.kind(routine, (const BYTE *)s); } __except (EXCEPTION_EXECUTE_HANDLER) { return 3; } }
+static uintptr_t Kind(uintptr_t routine, const char *s, const uintptr_t *esp) { __try { return State.kind(routine, (const BYTE *)s, esp); } __except (EXCEPTION_EXECUTE_HANDLER) { return 3; } }
 static bool Locate() {
   Image m = Loaded(); if (!m.text) return false;
   Sig = FindAll(m); if (!Sig.ok && Sig.f.get("naming")) Msg::Log("ToMe_DRAWRUN engine=reallive avg32 body off: %s", Sig.why.c_str());
@@ -153,20 +159,22 @@ static bool Install() {
   Fill(); const struct { const char *at; void *to; void **was; } hooks[] = {{"draw", (void *)&OnDraw, &Draw_}, {"drawSmooth", (void *)&OnDrawSmooth, &DrawSmooth_}, {"redraw", (void *)&OnRedraw, (void **)&Redraw_}};
   for (const auto &h : hooks) if (MH_CreateHook((void *)(uintptr_t)Sig.f.get(h.at), h.to, h.was) != MH_OK) return false;
   for (const auto &h : hooks) if (MH_EnableHook((void *)(uintptr_t)Sig.f.get(h.at)) != MH_OK) { for (const auto &u : hooks) MH_DisableHook((void *)(uintptr_t)Sig.f.get(u.at)); return false; }
-  EngineBody::Kind = Kind; Msg::Log("ToMe_DRAWRUN engine=reallive ready"); return true;
+  EngineBody::Kind = Kind; EngineBody::KindOf = "avg321"; return true;
 }
 static bool Tick(int mask) { return Alone([&] { const bool owed = State.configure(mask); State.flush(GetTickCount()); return (int)owed; }) != 0; }
 static void Owed() { __try { Redraw_(0, 0); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
 static DWORD WINAPI Watch(void *) {
-  bool installed = false; int mask = 0; DWORD asked = 0;
+  bool installed = false, owed = false; int mask = 0; DWORD asked = 0;
   for (;; Sleep(installed && mask ? 12 : 250)) {
     if (!asked || GetTickCount() - asked >= 250) { mask = EngineBody::Mask() & 3; asked = GetTickCount(); }
     if (mask && !installed) { if (!Install()) { Msg::Log("ToMe_DRAWRUN engine=reallive avg32 body off: no hook"); return 0; } installed = true; }
     if (!installed) continue;
-    EngineBody::KeepText = mask ? "avg321" : nullptr; if (Tick(mask)) Owed();
+    EngineBody::KeepText = mask ? "avg321" : nullptr; if (Tick(mask)) owed = true; if (mask) owed = false;
+    if (owed && EngineBody::OnGameThread(Thread, Owed)) owed = false;
   }
 }
-static void Arm() { static volatile LONG once = 0; if (InterlockedExchange(&once, 1) || !LocateSeh()) return; if (HANDLE t = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr)) CloseHandle(t); }
+// engine detection runs again when the next MeguLit comes to the same game: the hooks and the watcher are still there, only it has to be told
+static void Arm() { static volatile LONG once = 0; static bool found = false; const bool again = InterlockedExchange(&once, 1) != 0; if (!again) found = LocateSeh(); if (!found) return; Msg::Log("ToMe_DRAWRUN engine=reallive ready"); if (again) return; if (HANDLE t = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr)) CloseHandle(t); }
 #endif
 }
 #else

@@ -40,6 +40,7 @@ function find(image){
  const owner=a=>{let f=null;for(const c of calls)if(c.to<=a&&a-c.to<0x1000&&(!f||c.to>f.to))f=c;if(f)need(f.at,5);return f?f.to:0;};
  const key=owner(at);let choice=0;{const s=string('getSelectTextKey');if(s){const b=Buffer.alloc(5);b[0]=0x68;b.writeUInt32LE(s,1);for(let i=body.indexOf(b);i>=0;i=body.indexOf(b,i+1)){need(text+i,5);choice=owner(text+i);}}}
  if(!key)return no('no message layer key');
+ if(!choice)return no('no option layer key');/* an option could not be told from the message */
  r.sites=[];
  for(const c of calls){if(c.to!==r.add)continue;need(c.at,5);const writer=owner(c.at);if(!writer)continue;
   for(const w of calls){if(w.to!==writer)continue;need(w.at,5);

@@ -106,7 +106,14 @@ static void BodyTest() {
     Logs.clear(); put(win, S::Open, 0); rest(0); Check(saw("cleared=3") && !saw("visible="), n + ": a closed window ends its page");
     put(win, S::Open, 1);
     Check(draw(K_TYPE, 0, 0, 0x82a2, ink, other) == 0x82a2 && draw(K_NONE, 0, 0, 0x82a2) == 0x82a2, n + ": a surface of another object and the other callers are the game's");
-    draw(K_TYPE, 0, 0, 0x82a2); rest(60); Logs.clear(); body.configure(0);
+    draw(K_TYPE, 0, 29, 0x82a2); draw(K_TYPE, 25, 29, 0x82a4); draw(K_TYPE, 50, 29, 0x82a6);
+    Check(draw(K_STRING, 400, 17, 0x82a9) == 0x82a9 && draw(K_STRING, 22, 17, 0x82a9) == 0x8140, n + ": a small string over no character of the row stays the game's");
+    Logs.clear(); rest(60); Check(saw(" ruby=") && saw(" n=1 text=か"), n + ": a reading narrower than its character is said all the same");
+    Logs.clear(); body.configure(0);
+    static std::vector<DWORD> again; again.clear(); struct Routine { static void __cdecl Draw(DWORD dst, DWORD, DWORD, DWORD, DWORD ch, DWORD x, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD) { again.insert(again.end(), {dst, ch, x}); } };
+    RealliveDraw::Sig.draw = (DWORD)(uintptr_t)&Routine::Draw; RealliveDraw::DrawOwed(); RealliveDraw::Sig = d;
+    Check(again.size() == 12 && again[0] == 0x7000000 && again[1] == 0x82a2 && again[2] == 0 && again[4] == 0x82a4 && again[10] == 0x82a9 && again[11] == 22, n + ": the game's own routine draws the page it has on the screen again");
+    RealliveDraw::DrawOwed(); Check(again.size() == 12, n + ": once");
     Check(saw("cleared=") && body.drawn.empty() && draw(K_TYPE, 25, 0, 0x82a2) == 0x82a2, n + ": the user turns hiding off: the game draws");
     RealliveDraw::Bodying = 0;
   }

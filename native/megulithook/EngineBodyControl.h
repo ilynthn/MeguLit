@@ -25,7 +25,12 @@ inline int AskedMask(const unsigned char *raw, size_t bytes) {
   return digits > 0 && line[at] == ' ' && mask <= 15 && (mask & 1) ? mask : 0;
 }
 inline bool Asked(const unsigned char *raw, size_t bytes) { return AskedMask(raw, bytes) != 0; }
+// MeguLit was here and is gone (it was closed, or crashed and left its control file behind): nothing is asked for any more, the game
+// draws its text again. Set by the hook (main.h host_connected); before the first connection the file alone counts.
+inline const bool *volatile HostConnected = nullptr;
+inline bool HostGone() { static volatile bool seen = false; const bool *on = HostConnected; if (!on) return false; if (*on) seen = true; return seen && !*on; }
 inline int Mask() {
+  if (HostGone()) return 0;
   wchar_t tmp[MAX_PATH], file[MAX_PATH + 64]; DWORD n = GetTempPathW(MAX_PATH, tmp); if (!n || n >= MAX_PATH) return 0;
   swprintf_s(file, L"%sMeguLit\\draw\\%lu.txt", tmp, GetCurrentProcessId());
   HANDLE h = CreateFileW(file, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
@@ -37,8 +42,13 @@ inline bool Control() { return Mask() != 0; }
 // the text streams (their names start with this) whose write-back stands aside while the engine itself leaves the text undrawn: it needs
 // the text as written to lay it out. One for the whole hook; set by the engine's layer, read by texthook.cc.
 inline const char *volatile KeepText = nullptr;
-// while KeepText stands: what such a stream's string is (1 dialogue, 2 name, 3 anything else), for an engine whose one print call writes
-// them all; routine: the hooked address
-inline uintptr_t (*volatile Kind)(uintptr_t routine, const char *) = nullptr;
-inline bool Keeps(const char *stream) { const char *k = KeepText; return k && stream && !std::strncmp(stream, k, std::strlen(k)); }
+inline bool Is(const char *stream, const char *start) { return start && stream && !std::strncmp(stream, start, std::strlen(start)); }
+inline bool Keeps(const char *stream) { return Is(stream, KeepText); }
+// what the string of a stream is whose name starts with KindOf (1 dialogue, 2 name, 3 anything else), for an engine whose one print
+// call writes them all; routine: the hooked
+// address, stack: its return address and arguments (32-bit). It stands from the moment the engine's layer is in, whether or not the text is
+// hidden just now: the reader has chosen the marked stream, and goes on reading it in read mode and while the original is shown.
+inline const char *volatile KindOf = nullptr;
+inline uintptr_t (*volatile Kind)(uintptr_t routine, const char *, const uintptr_t *stack) = nullptr;
+inline bool Marks(const char *stream) { return Kind && Is(stream, KindOf); }
 }

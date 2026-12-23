@@ -41,7 +41,7 @@ struct Page {
   Text armed, line;                         // the text just put into the backlog; the dialogue on screen
   std::set<Text> taken; std::set<uintptr_t> logs; bool logOpen = false; DWORD logTick = 0, lastTick = 0;
   uintptr_t body = 0, laying = 0; DWORD tick = 0;
-  bool hidden = false, refused = false, up = false, shut = false;
+  bool hidden = false, refused = false, up = false, shut = false, look = false; // look: the hide just went on, is the slot on the screen?
   struct Item { std::string text; bool above; }; std::vector<Item> items;
   struct Pen { long x, y, w; bool above; }; std::vector<Pen> pens;
   struct Over { int first, n; std::string text; }; std::vector<Over> readings;
@@ -58,7 +58,7 @@ struct Page {
   void cleared() { if (told) EngineBody::Cleared("fvp", message); told = false; }
   void dialog(bool visible) { if (shut == !visible) return; shut = !visible; Msg::Log("ToMe_DIALOG engine=fvp visible=%d", visible ? 1 : 0); }
   void log(bool open) { if (logOpen == open) return; logOpen = open; Msg::Log("ToMe_ENGINE_LOG engine=fvp ev=%s", open ? "open" : "close"); }
-  void configure(int now) { if (now == mask) return; mask = now; if (!(now & 1)) { dialog(true); log(false); cleared(); } }
+  void configure(int now) { if (now == mask) return; mask = now; look = now & 1; if (!look) { dialog(true); log(false); cleared(); } }
   void leave() { cleared(); hidden = refused = false; line.clear(); }
   void clear(uintptr_t slot) { logs.erase(slot); if (slot == body) leave(); }
 
@@ -124,10 +124,11 @@ struct Page {
     s.still = ok && s.ok && s.x == x && s.y == y ? s.still + 1 : 0; s.x = x; s.y = y; s.width = w; s.height = h; s.ok = ok;
     const bool seen = Read<BYTE>(node + 7) != 0;
     if (seen && mask & 1 && logs.count(slot)) { logTick = now; log(true); }
-    if (slot != body || line.empty()) return false;
-    if (seen) { tick = now; up = true; dialog(true); }
+    if (slot != body || line.empty() || !seen) return false; // under a menu or put away: what it shows is settled when it comes back
+    tick = now; up = true; dialog(true);
     if (hidden) {
       if (!(mask & 1) || !ok) { cleared(); return true; }
+      if (!told) say();
       if (told && (x != toldX || y != toldY) && s.still >= Settled) { cleared(); say(); }
       return false;
     }
@@ -137,7 +138,8 @@ struct Page {
   void alive(DWORD now) {
     if (now - lastTick > Unseen / 2) tick = logTick = now; lastTick = now;
     if (logOpen && now - logTick > Unseen) log(false);
-    if (up && now - tick > Unseen) { up = false; if (hidden) dialog(false); }
+    if (look) { look = false; up = true; tick = now; }
+    if (up && now - tick > Unseen) { up = false; if (hidden || (mask & 1 && !refused && !line.empty())) dialog(false); }
   }
 };
 static Page State;
@@ -181,7 +183,7 @@ static uintptr_t Seen(int x, int y, uintptr_t node, uintptr_t picture) {
 }
 static void __fastcall OnSprite(uintptr_t screen, void *edx, int x, int y, uintptr_t node, uintptr_t picture) { if (const uintptr_t slot = Seen(x, y, node, picture)) Again_(slot); Sprite_(screen, edx, x, y, node, picture); }
 // the text stream of the engine's print call: the dialogue apart from everything else that is printed
-static uintptr_t Kind(uintptr_t, const char *s) { __try { return State.kind(s); } __except (EXCEPTION_EXECUTE_HANDLER) { return 3; } }
+static uintptr_t Kind(uintptr_t, const char *s, const uintptr_t *) { __try { return State.kind(s); } __except (EXCEPTION_EXECUTE_HANDLER) { return 3; } }
 static bool Locate() {
   Image m = Loaded(); if (!m.text || !String(m, "TextPrint") || !String(m, "HistorySet")) return false; // another engine: nothing to say
   Sig = FindAll(m); if (!Sig.ok) Msg::Log("ToMe_DRAWRUN engine=fvp body off: %s", Sig.why.c_str());
@@ -194,7 +196,7 @@ static bool Install() {
   const struct { const char *at; void *to; void **was; } hooks[] = {{"logSet", (void *)&OnLogSet, (void **)&SetLog}, {"logGet", (void *)&OnLogGet, (void **)&GetLog}, {"layout", (void *)&OnLayout, (void **)&Layout}, {"put", (void *)&OnPut, (void **)&Put_}, {"clear", (void *)&OnClear, (void **)&Clear_}, {"sprite", (void *)&OnSprite, (void **)&Sprite_}};
   for (const auto &h : hooks) if (MH_CreateHook((void *)(uintptr_t)f(h.at), h.to, h.was) != MH_OK) return false;
   for (const auto &h : hooks) if (MH_EnableHook((void *)(uintptr_t)f(h.at)) != MH_OK) { for (const auto &u : hooks) MH_DisableHook((void *)(uintptr_t)f(u.at)); return false; }
-  EngineBody::Kind = Kind; Msg::Log("ToMe_DRAWRUN engine=fvp ready"); return true;
+  EngineBody::Kind = Kind; EngineBody::KindOf = "EmbedFVP"; return true;
 }
 static DWORD WINAPI Watch(void *) {
   bool installed = false;
@@ -204,7 +206,8 @@ static DWORD WINAPI Watch(void *) {
     Want = installed ? mask : 0; EngineBody::KeepText = Want ? "EmbedFVP" : nullptr;
   }
 }
-static void Arm() { static volatile LONG once = 0; if (InterlockedExchange(&once, 1) || !LocateSeh()) return; if (HANDLE t = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr)) CloseHandle(t); }
+// engine detection runs again when the next MeguLit comes to the same game: the hooks and the watcher are still there, only it has to be told
+static void Arm() { static volatile LONG once = 0; static bool found = false; const bool again = InterlockedExchange(&once, 1) != 0; if (!again) found = LocateSeh(); if (!found) return; Msg::Log("ToMe_DRAWRUN engine=fvp ready"); if (again) return; if (HANDLE t = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr)) CloseHandle(t); }
 #endif
 }
 #else
