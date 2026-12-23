@@ -10,7 +10,7 @@ module.exports={
  settings:{source:{scriptSemantics:true},input:{keepPhysicalWheelOutsideLookup:true}},
  /* 2026-12-22 a game nobody calibrated (no seed of its own): the message layer reports every sentence with its boxes, so what it drew
     is the line, and the lines still on screen are drawn together, each on its own rows */
- uncalibrated:{page:{engineRows:true,reportClear:true,rowContinues:true,lineWithoutWait:true,engineRowsFit:true,pageVerdict:true},
+ uncalibrated:{/* the engine layer reports the places */placement:{calibrateThenHide:false},page:{engineRows:true,reportClear:true,rowContinues:true,lineWithoutWait:true,engineRowsFit:true,pageVerdict:true},
   source:{drawnPieces:true,labelRecheck:true,joinWraps:true},
   hide:{giveBack:true,engineAlone:true,awayWithoutLine:true,engineResync:true},
   draw:{backlogSignal:true,engineWeight:true,placedRubyFit:true,krkrAnyPackage:true,krkrStdcall:true}},

@@ -117,4 +117,4 @@ function menuObserver(gal,profile){
  }
  return observe;
 }
-module.exports = {engine:'reallive',logLayout,menuObserver,settings:{source:{scriptSemantics:true}}};
+module.exports = {engine:'reallive', /* this engine's own layer reports where a line's characters are */ uncalibrated:{placement:{calibrateThenHide:false}},logLayout,menuObserver,settings:{source:{scriptSemantics:true}}};

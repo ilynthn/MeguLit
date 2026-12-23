@@ -245,6 +245,32 @@ test('glyphs drawn on the frame are a screen position: the picture is not calibr
   assert.equal(r.game(LINES[1]).hidden, true); assert.deepEqual(r.placed(), []);
 });
 
+/* what the layers of core/profiles say for a game of this engine nobody calibrated */
+const started = input => Profiles.profileFor({exe: 'C:/x/none.exe', ...input}).placement;
+const OWN_PLACES = ['kirikiri', 'renpy', 'rpgmaker', 'tyrano', 'nscripter', 'unity', 'utage', 'naninovel', 'rgss', 'reallive', 'siglus', 'nitroplus'];
+test('a game nobody calibrated starts with it, unless its engine reports where a line is; a calibrated game is as before', () => {
+  for (const engine of ['yuris', 'catsystem2', undefined]) assert.equal(started({engine}).calibrateThenHide, true, engine || 'an unknown engine');
+  for (const engine of OWN_PLACES) assert.equal(started({engine}).calibrateThenHide, false, engine);
+  assert.equal(started({engine: 'yuris', verifiedLocal: {page: {holdMs: 5}}}).calibrateThenHide, false, 'calibrated on this PC');
+});
+
+test('an engine that reports its places: hidden from the first line, on the engine\'s own cells, never a cell read off the picture', () => {
+  for (const engine of OWN_PLACES) {
+    const r = rig({profile: {placement: started({engine})}});
+    LINES.forEach(text => { assert.equal(r.game(text).hidden, true, engine); r.hook.charRects(record()); });
+    assert.deepEqual(r.reads.filter(Boolean), [], engine); assert.deepEqual(r.placed(), [], engine);
+  }
+});
+
+test('an unknown game whose engine starts reporting after the layout was learned: its cells are the engine\'s from then on', () => {
+  const r = rig({profile: {placement: started({})}});
+  for (const text of LINES.slice(0, 3)) r.game(text);
+  assert.equal(r.placed().length, 1);
+  r.hook.charRects(record());
+  for (const text of LINES) assert.equal(r.game(text).hidden, true);
+  assert.equal(r.placed().length, 1, 'no second place for a line'); assert.equal(r.hook.layoutWaits, false);
+});
+
 test('another font with the same start and size but wider letter spacing: the lines after the check stand where the game draws them', () => {
   const r = rig(), font = face => r.hook.glyphHide({state: 'key', face, size: 28}); font('Mincho'); r.game(LINES[0]); r.game(LINES[1]);
   assert.equal(r.game(LINES[2]).hidden, true);

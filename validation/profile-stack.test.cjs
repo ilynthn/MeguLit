@@ -28,7 +28,7 @@ test('layers stack in one order, the local step-down last; a layer with a bad ke
 /* 2026-12-22 `uncalibrated` in core/profiles/engines/<engine>.cjs: what the engine file advises for a game nobody calibrated. It is a
    layer of its own right over the engine diff, so a seed, a downloaded or local diff and the player's switches all win over it. */
 test('engine-uncalibrated: only a game nobody calibrated gets the advice; a game with a seed of any status, a seed version, a relay diff, and every other engine run as before',()=>{
- const D=require('../core/profiles/defaults.cjs'),advice=require('../core/profiles/engines/kirikiri.cjs').uncalibrated,keys=Domains.leaves(advice);
+ const D=require('../core/profiles/defaults.cjs'),advice=require('../core/profiles/engines/kirikiri.cjs').uncalibrated,/* a key it says false to is one of the generic part this engine does without (placement.calibrateThenHide) */keys=Domains.leaves(advice).filter(k=>Profiles.get(advice,k,null)!==false);
  const has=p=>p.layers.split('+').includes('engine-uncalibrated');
  assert.ok(keys.length>0);
  for(const k of keys){assert.equal(Profiles.get(advice,k,null),true,k);assert.equal(Profiles.get(D,k,null),false,k+': left out, the kernel keeps the old behaviour');}
@@ -61,8 +61,9 @@ test('engine-uncalibrated: only a game nobody calibrated gets the advice; a game
  for(const k of generic)assert.equal(Profiles.get(D,k,null),false,k+': left out, the kernel keeps the old behaviour');
  for(const file of fs.readdirSync(Profiles.ENGINE_DIR).filter(f=>f.endsWith('.cjs'))){
   const e=require(path.join(Profiles.ENGINE_DIR,file)),p=Profiles.profileFor({engine:e.engine,exe:'D:/g/Unknown.exe'});assert.equal(has(p),true,e.engine);
-  for(const k of generic)assert.equal(Profiles.get(p,k,null),true,e.engine+' '+k);
-  if(!e.uncalibrated){const known=require('./helpers/kirikiri-seeded.cjs').seededFor(e.engine,{exe:'D:/g/Unknown.exe'});for(const k of Domains.leaves(D))if(!generic.includes(k))assert.deepEqual(Profiles.get(p,k,null),Profiles.get(known,k,null),e.engine+' '+k);}
+  /* an engine file may leave a part of it out */const said=k=>Profiles.get(e.uncalibrated||(e.parent?Profiles.loadEngine(e.parent).uncalibrated:null)||{},k,null);
+  for(const k of generic)assert.equal(Profiles.get(p,k,null),said(k)??true,e.engine+' '+k);
+  if(!Domains.leaves(e.uncalibrated||{}).some(k=>!generic.includes(k))){const known=require('./helpers/kirikiri-seeded.cjs').seededFor(e.engine,{exe:'D:/g/Unknown.exe'});for(const k of Domains.leaves(D))if(!generic.includes(k))assert.deepEqual(Profiles.get(p,k,null),Profiles.get(known,k,null),e.engine+' '+k);}
  }
  assert.equal(has(Profiles.profileFor({})),false);
  /* any later layer wins, key by key */

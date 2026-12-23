@@ -9,5 +9,7 @@
 module.exports={
  source:{drawnOnly:true,firstSentence:true},
  hide:{webMarkStays:true,webRehide:true},
- placement:{insideClient:true},
+ /* calibrateThenHide: the first lines stay the game's until its layout was read off them. For engines nothing reports a line's place in; an
+    engine whose own layer does says false in its `uncalibrated` block */
+ placement:{insideClient:true,calibrateThenHide:true},
 };

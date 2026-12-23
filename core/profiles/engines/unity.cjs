@@ -3,7 +3,7 @@
 
 // Only the legacy TextController / TextArea capability can use this renderer.
 module.exports={
- engine:'unity',
+ engine:'unity', /* this engine's own layer reports where a line's characters are */ uncalibrated:{placement:{calibrateThenHide:false}},
  /* capture.manualWindowPicture: a Unity player presents through a flip-model swap chain, and BitBlt from such a window's DC gives
     the picture of the first read for the rest of the session (measured on 魔法少女ノ魔女裁判: the title screen two dialogue lines
     later, while Windows.Graphics.Capture showed the current line). capture.automaticRead stays off: 2026-12-03 (owner, test pack
