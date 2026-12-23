@@ -228,6 +228,25 @@ const settingNames = {
  'cardinal.thresholds.preflightMs':'Cardinal 隐藏前检查容许时长（毫秒）',
 };
 
+/* the same names for the English and Japanese receipts (first-player.js): key -> [English, Japanese]. A key added to settingNames is added
+   here too; validation/profile-setting-names.test.cjs holds the list of old keys that still have none */
+export const foreignNames = {
+ 'source.firstSentence':['Take a stream that can be written back from its first sentence, even without kana','書き戻せるテキストストリームは、かなのない最初の文でも選ぶ'],
+ 'source.drawnOnly':['Show lines of a read-only text stream only once the game draws them','読み取り専用ストリームの文は、ゲームが描画してから表示・翻訳する'],
+ 'hide.webMarkStays':['Web-engine games: keep the text hidden between lines, so a new line never flashes','Web 系エンジンのゲームは文と文の間も非表示を保ち、新しい文を最初から隠す'],
+ 'hide.webRehide':['Hide the line already on the page when the original is hidden again','原文を再び隠すとき、表示中の文も隠す'],
+ 'placement.insideClient':['Keep long lines inside the game window and scroll them in place','長い文はゲーム画面内に収め、その場でスクロールする'],
+ 'page.lineWithoutWait':['Place a question that goes straight into its options','クリック待ちなしで選択肢が続く質問文も元の位置に表示する'],
+ 'draw.rpgmUiSize':['RPG Maker: draw names and options at the game\'s own text size','RPG ツクールの名前と選択肢をゲームの文字サイズで描く'],
+};
+/* null: this key has no name here */
+export function foreignProfileSetting(key, value, locale) {
+ if (!Object.hasOwn(foreignNames, key)) return null;
+ const ja = locale === 'ja', name = foreignNames[key][ja ? 1 : 0];
+ if (typeof value === 'boolean') return name+' = '+(ja ? (value ? 'オン' : 'オフ') : (value ? 'On' : 'Off'));
+ return typeof value === 'number' || typeof value === 'string' ? name+' = '+value : name;
+}
+
 const enums = {
  'source.scriptSpeakerCommentPrefix':{'':'不从注释识别角色名',';＜':'分号及全角小于号'},
  'hide.textTarget':{unityTmp:'Unity TextMeshPro 正文通道'},
