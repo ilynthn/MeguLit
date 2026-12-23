@@ -733,7 +733,7 @@
       set(row, 'max-width', Math.max(1, width) + 'px');
       rb = row.getBoundingClientRect();
     }
-    const aboveFirst = alone && profileOn('placement.translationAboveFirst');
+    const aboveFirst = alone && window.MeguLitProfile?.get?.('placement.translationAboveFirst', false) === true;
     const base = parseFloat(getComputedStyle(shrink[0] || row).fontSize) || 16;
     const measured = find => { align?.(); rb = row.getBoundingClientRect(); return find(); };
     const fitted = find => {
