@@ -203,7 +203,7 @@ test('按规则读站：作品列表、资源条目（站点写的名字和日�
 /* CI 2026-12-23：268/268 字节收完、Edge 也报了 completed，任务却一直停在 downloading：接管要等下载窗口的 Edge 进程退出才放行，
    而忙的机器上 Edge 退出可以很久。这里的假会话把退出时机交给测试控制。 */
 function slowClosing(t) {
-  const root = temp(t, 'site-browser-closing-'), destination = path.join(root, 'games'), folder = path.join(destination, '.megulit-browser');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'site-browser-closing-')), destination = path.join(root, 'games'), folder = path.join(destination, '.megulit-browser');
   fs.mkdirSync(destination, { recursive:true });
   const { SiteBrowser } = require('../services/browser/site-browser.cjs');
   const { Downloads } = require('../services/remote-games/downloads.cjs');
@@ -227,10 +227,11 @@ function slowClosing(t) {
       navigate:async url => { session.at = url; return {}; }, close:() => { session.closing = true; return gone; } };
   };
   const browser = new SiteBrowser(root, { binary:() => 'edge', start, folder:() => folder });
-  t.after(async () => { for (const s of sessions) s.exit(); await browser.close(); });
   const source = { browser:true, site:'fixture', fetch:(key, options) => browser[key.startsWith('/direct') ? 'fetchFile' : 'download']('http://127.0.0.1' + key, options) };
   const downloads = new Downloads(root, async () => source, () => {}, { extractOnly:true, follow:(capture, options) => browser.follow(capture, options) });
   downloads.setDestination(destination);
+  // a job still saves its list after it says done: its folder goes last
+  t.after(async () => { for (const s of sessions) s.exit(); await downloads.stop(); await browser.close(); fs.rmSync(root, { recursive:true, force:true, maxRetries:10, retryDelay:200 }); });
   const until = async (what, ok) => {
     for (let i = 0; i < 200 && !ok(); i++) await new Promise(r => setTimeout(r, 25));
     assert.ok(ok(), what + '：' + JSON.stringify(downloads.state().jobs));
