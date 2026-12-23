@@ -121,7 +121,9 @@ function makeShadow({exe,shadowRoot,pack,plugin,port,form=false,sourceScope=null
 class UnityTextPath{
  constructor({onChars=()=>{},onStatus=()=>{},onSource=()=>{},onClear=()=>{},onForm=()=>{},form=null,sourceOnly=false,canary=null}={}){Object.assign(this,{onChars,onStatus,onSource,onClear,onForm,form,sourceOnly,canary});this.sock=null;this.on=false;this.wanted='';this.armed=false;this.drawCfg=null;this.kemco=new(require('./unity-kemco-source.cjs').UnityKemcoSource)({onSource:m=>this.onSource(m)});if(sourceOnly)this.il2cpp=new(require('./unity-il2cpp-source.cjs').UnityIl2CppSource)({onSource:m=>this.onSource(m),onClear:m=>this.onClear(m),canUse:o=>this.canSource?.(o)===true});}
  listen(){return new Promise((resolve,reject)=>{this.server=net.createServer(s=>this.accept(s));this.server.on('error',reject);this.server.listen(0,'127.0.0.1',()=>resolve(this.server.address().port));});}
- negotiateKemco(){try{this.kemco?.configure(!this.stopped&&this.drawCfg?.kemcoSprites===true,{force:true});}catch{try{this.onStatus('kemco source negotiation unavailable');}catch{}}}
+ negotiateKemco(){try{this.kemco?.configure(!this.stopped&&this.drawCfg?.kemcoSprites===true,{force:true});}catch{try{this.onStatus('kemco source negotiation unavailable');}catch{}}this.kemcoPresence();}
+ /* KEMCO's component came or went (core/hook-native.cjs kemcoOwnsText) */
+ kemcoPresence(){const on=this.kemco?.present===true;if(on===!!this.kemcoSeen)return;this.kemcoSeen=on;try{this.onComponent?.(on);}catch{}}
  accept(s){if(this.stopped||this.sourceOnly&&this.sock){s.destroy();return;}if(this.sock)this.sock.destroy();this.sock=s;this.negotiateKemco();s.setEncoding('utf8');s.setNoDelay(true);let buf='';
   s.on('data',d=>{if(this.sock!==s)return;buf+=d;let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i).replace(/\r$/,'');buf=buf.slice(i+1);this.line(line);}if(buf.length>200000)buf='';});
   s.on('close',()=>{if(this.sock===s){this.clearBacklog();this.updateForm('off');this.sock=null;clearInterval(this.sourceTimer);clearTimeout(this.legacyAlive);this.legacyAlive=null;this.il2cpp?.disconnect();this.negotiateKemco();}});s.on('error',()=>{});if(this.il2cpp){this.sourceTimer=setInterval(()=>this.push(),250);this.sourceTimer.unref?.();}this.push(true);}
@@ -136,7 +138,7 @@ class UnityTextPath{
  }
  line(l){if(this.stopped)return;if(l.startsWith('ToMe_'))this.pluginResponded=true;
   if(this.form&&l.startsWith('ToMe_UNITY form\t')){this.updateForm(l.slice('ToMe_UNITY form\t'.length));return;}
-  if(this.il2cpp){this.il2cpp.accept(l);this.push();return;}if(this.kemco?.accept(l))return;if(l.startsWith('ToMe_UNITY status ')){
+  if(this.il2cpp){this.il2cpp.accept(l);this.push();return;}if(this.kemco?.accept(l)){this.kemcoPresence();return;}if(l.startsWith('ToMe_UNITY status ')){
    if(this.legacyDialogue&&this.canary&&l==='ToMe_UNITY status legacy TextArea hide=1'&&!this.legacyAlive){
     if(!this.armed){this.canary.arm('unity');this.armed=true;}
     this.legacyAlive=setTimeout(()=>{this.legacyAlive=null;this.canary.alive('unity');},SAFE_AFTER+50);this.legacyAlive.unref?.();

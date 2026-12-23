@@ -30,3 +30,16 @@ test('merged Unity stop revokes source authority and still waits for its socket 
  const {EventEmitter}=require('node:events'),{p}=rig();p.line(packet(p));const sock=new EventEmitter();let ended='';sock.end=s=>{ended=s;queueMicrotask(()=>sock.emit('close'));};sock.destroy=()=>{};p.sock=sock;
  const stopped=p.stop();assert.equal(p.kemco.enabled,false);assert.match(ended,/HIDE 0/);await stopped;assert.equal(p.stopped,true);assert.equal(p.blockSource({},owner),false);p.line(packet(p,2));assert.equal(p.kemco.current,null);
 });
+test('from the component\'s first record on, menu and save screen text is neither the line nor hidden: no generic stream is taken',()=>{
+ /* レイジングループ: 「読み込みますか？」 left its dialog on the load screen and came up at the bottom as a line (TextMesh.set_text was the dialogue stream) */
+ const h=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},()=>{},()=>{});h.trace=()=>{};
+ const sent=[];h.process={stdin:{writable:true,write:s=>sent.push(JSON.parse(s))}};
+ const taken=name=>!(h.bridgeProfile().autoSelectSkip||[]).some(r=>new RegExp(r).test(name)),streams=['TextMesh:TextMesh:UIText:t:g:String','String:String:String','UserHook1'];
+ const p=new UnityTextPath();h.attachTextPath(p);p.drawConfig({kemcoSprites:true});
+ assert.ok(streams.every(taken),'no component reported (another game, or the plugin is not in it): the ordinary route stays');
+ sent.length=0;p.line(PREFIX+[p.kemco.scope,1,0,'gone',SHA,owner.pid,owner.started,''].join('\t'));
+ assert.ok(!streams.some(taken));assert.equal(sent.filter(m=>m.type==='profile').length,1,'the running bridge hears it at once');
+ p.line(PREFIX+[p.kemco.scope,2,0,'gone',SHA,owner.pid,owner.started,''].join('\t'));assert.equal(sent.filter(m=>m.type==='profile').length,1,'once, not with every record');
+ p.negotiateKemco();assert.ok(streams.every(taken),'the plugin is gone: the ordinary route is back');assert.equal(sent.filter(m=>m.type==='profile').length,2);
+ h.process=null;
+});

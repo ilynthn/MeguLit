@@ -19,6 +19,8 @@ class UnityKemcoSource{
  active(){const c=this.current,t=this.now();if(!this.enabled||!c||!Number.isFinite(t)||t<c.at||t-c.at>=TTL){this.current=null;return false;}return true;}
  /* the game still shows the page MeguLit accepted: its heartbeat keeps coming (core/hook-native.cjs leaveCheck infers nothing then) */
  shows(){return this.active()&&this.current.accepted===true;}
+ /* the plugin found the component: it sends records (gone and pending included) only after its field and type checks passed */
+ get present(){return this.enabled&&!!this.peerOwner;}
  block(message,owner){const mark=message&&message[AUTH];if(mark)return !this.active()||mark!==this.current.token||!sameOwner(owner,this.current.owner);return this.active()&&this.current.accepted===true&&sameOwner(owner,this.current.owner);}
  accept(line){if(typeof line!=='string'||!line.startsWith(PREFIX))return false;
   if(line.length>12000){if(this.enabled&&line.startsWith(PREFIX+this.scope+'\t'))this.current=null;return true;}
