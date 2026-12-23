@@ -3306,7 +3306,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
     // a game the library names no engine for: its exe is on DxLib alone (native/megulithook/DxLibBody.h), known once it runs
     if(s=="ToMe_DRAWRUN engine=dxlib found")return new{type="hookEnginePackage",engine="dxlib"};
     {var ready=Regex.Match(s??"",@"^ToMe_DRAWRUN engine=([a-z]{2,16}) ready$");if(ready.Success)return new{type="hookEngineDraw",engine=ready.Groups[1].Value,line=s};}
-    {var body=Regex.Match(s??"","^ToMe_DRAWRUN engine=(bgi|majiro|malie|nexas|reallive|softpal|advhd|fvp|nscripter|wolf|livemaker|dxlib) (?:body|typing|ruby|cleared|restored|window)=[0-9]");
+    {var body=Regex.Match(s??"","^ToMe_DRAWRUN engine=(bgi|majiro|malie|nexas|reallive|softpal|advhd|fvp|nscripter|wolf|livemaker|dxlib) (?:body|shown|typing|ruby|cleared|restored|window)=[0-9]");
      if(body.Success)return s.Length<=1000?new{type="hookEngineDraw",engine=body.Groups[1].Value,line=s}:null;}
     // engine-draw SiglusEngine (native/megulithook/SiglusDraw.h): runs, clears, screen origins and choice items go to the kernel as they are
     // (core/siglus-draw.cjs); the hook's own on / off notes stay diagnostics
@@ -3387,7 +3387,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
    string row="ToMe_DRAWRUN engine="+engine+" body=3 at=0 canvas=1280,720 size=27 color=ffffffff pen=238,520,25;263,520,25 text=ドア";
    var run=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo(row)));
    if(Convert.ToString(run["type"])!="hookEngineDraw"||Convert.ToString(run["engine"])!=engine||Convert.ToString(run["line"])!=row||
-      EngineInfo("ToMe_DRAWRUN engine="+engine+" cleared=3")==null||EngineInfo(row.Replace(" body="," typing="))==null||EngineInfo("ToMe_DRAWRUN engine="+engine+" run=1 row=0 n=2 text=ドア")!=null)return false;}
+      EngineInfo("ToMe_DRAWRUN engine="+engine+" cleared=3")==null||EngineInfo(row.Replace(" body="," typing="))==null||EngineInfo(row.Replace(" body="," shown="))==null||EngineInfo("ToMe_DRAWRUN engine="+engine+" run=1 row=0 n=2 text=ドア")!=null)return false;}
   {string was=ProfileBodyStream,sel=Selected;try{Selected="";var body=new Candidate{name="EmbedBGI",embed=true,role=1};
    ProfileBodyStream="";if(FirstDialoguePiece(body,"……。"))return false;
    ProfileBodyStream="EmbedBGI:1";if(!FirstDialoguePiece(body,"……。")||FirstDialoguePiece(new Candidate{name="EmbedBGI",embed=true,role=0},"……。")||FirstDialoguePiece(new Candidate{name="BGI",embed=true,role=1},"……。"))return false;

@@ -4,6 +4,7 @@
 //   ToMe_DRAWRUN engine=<e> body=<message> at=<characters before this record> canvas=<w>,<h> size=<h> color=<aarrggbb|->
 //     pen=<x,y,w;...> text=<UTF-8, one character a pen>
 //   ToMe_DRAWRUN engine=<e> typing=<message> at= ...   the same for characters of a message the game is still typing (drawn, not read)
+//   ToMe_DRAWRUN engine=<e> shown=<message> at= ...    the same for a message the game draws itself (nothing is hidden now)
 //   ToMe_DRAWRUN engine=<e> ruby=<message> at=<first character> n=<characters> text=<reading>
 //   ToMe_DRAWRUN engine=<e> cleared=<message>          the engine emptied the page
 //   ToMe_DRAWRUN engine=<e> restored=<message>         the hide was withdrawn: the page up to that message is the game's own again
