@@ -4,7 +4,7 @@
  "plugin": {
   "file": "MeguLitUnityText.dll",
   "source": "native/unitytext",
-  "commit": "b6c8b9f8a8aa1827d06a6c2b6f7b0c6f53416e6c",
+  "commit": "0ec13832c630eeb0fb4e0bee99cb5bc3aaa1fa7e",
   "build": "native/unitytext/Build-UnityText.ps1"
  },
  "bepinex": {
@@ -22,8 +22,8 @@
   },
   {
    "path": "MeguLitUnityText.dll",
-   "size": 60928,
-   "sha256": "5b19a30c3ac7f61f97f14b7afdd664b9fac3fce139f50f84bf7a84f35df02110"
+   "size": 62976,
+   "sha256": "55e7b5c13735fd7c59b1bcd645725209ca329982f13fef340874e146455e7afe"
   },
   {
    "path": "licenses/BepInEx-MIT.txt",
