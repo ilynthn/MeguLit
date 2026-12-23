@@ -113,11 +113,13 @@ for(const vertical of [false,true]){
  });
 
  test(way+': too long with 译文自动缩小 on: made smaller first, scrolled only when that is not enough',options,async t=>{
-  const page=await reader();let lines=spaced(vertical?46:80,20);await show(page,lines,{shrink:true});let shown=await look(page),long=shown.find(s=>s.text===lines[0].text);
+  const page=await reader();let lines=spaced(vertical?40:66,20);await show(page,lines,{shrink:true});let shown=await look(page),long=shown.find(s=>s.text===lines[0].text);
   check(shown,lines);
-  assert.ok(long.size<24&&long.size>=14.4,'smaller, still readable: '+long.size);assert.equal(long.seen.length,long.chars,'and whole');assert.equal(long.scrolls,false);
+  assert.ok(long.size<24&&long.size>=19.19,'smaller, at most to .8 of the size set: '+long.size);assert.equal(long.seen.length,long.chars,'and whole');assert.equal(long.scrolls,false);
   assert.equal(shown.find(s=>s.text===lines[1].text).size,24,'a translation with room keeps its size');
   lines=spaced(400,20);await show(page,lines,{shrink:true,from:10});shown=await look(page);check(shown,lines);
+  long=shown.find(s=>s.text===lines[0].text);
+  assert.equal(long.size,24,'too long even at .8: the size set, not a smaller one that scrolls all the same');assert.equal(long.line,shown.find(s=>s.text===lines[1].text).line,'and the row distance set');assert.ok(long.scrolls);
   assert.ok((await readToEnd(page,lines[0].text)).last,'its last character comes into view');
  });
 
@@ -142,6 +144,38 @@ for(const [engine,rows] of [['nitroplus',true],['cs2',false]])test(engine+': par
 test('a paragraph that fills its last row, with the next right under it, shows no translation rather than one on the next paragraph',options,async t=>{
  const page=await reader(),lines=[paragraph(0,52,words(30)),paragraph(2,30,words(20))];await show(page,lines,{shrink:false});const shown=await look(page);
  check(shown,lines);assert.equal(shown.find(s=>s.text===lines[1].text).seen.length,20);
+});
+
+/* the page is full to its foot and the paragraph being read ends at the right edge of its last row */
+for(const shrink of [true,false])test('the paragraph being read shows a row of its translation wherever it stands, 译文自动缩小 '+(shrink?'on':'off'),options,async t=>{
+ const page=await reader(),lines=[paragraph(11,50,words(30)),paragraph(13,52,words(120))];await show(page,lines,{shrink});let shown=await look(page);checkJapanese(shown,lines);
+ const [past,now]=lines.map(l=>shown.find(s=>s.text===l.text));
+ assert.equal(past.chars,0,'a paragraph already read gives way');
+ assert.ok(now.seen.length>=10,'the one being read shows a row: '+now.seen.length);assert.equal(now.size,24);
+ for(const at of now.seen)assert.ok(at[1]+now.size/2<=VIEW.height+1&&at[1]>now.jp[0].at[1],'inside the game, not above its line: '+at.map(Math.round));
+ assert.ok((await readToEnd(page,lines[1].text)).last,'and all of it by wheel');
+ assert.notEqual(await page.evaluate(()=>getComputedStyle(document.querySelector('.megulit-cn-plate')).backgroundImage),'none','on a plate, over what the game draws there');
+});
+
+/* 魔法使いの夜 (魔法使之夜) writes on a fixed grid of 11 rows; the game picture is 1280 x 720 in the middle of the window */
+for(const shrink of [true,false])test('a page on a fixed grid: the translation of a sentence on its last rows stays in the game, 译文自动缩小 '+(shrink?'on':'off'),options,async t=>{
+ const page=await reader(),foot=(VIEW.height+720)/2,kana=n=>paragraph(0,n,'').text;
+ await page.evaluate(shrink=>window.__megulitChinese.applyGalPreferences({translationSize:24,autoScale:false,typewriter:false,display:'bilingual',furigana:true,translationAutoShrink:shrink},{persist:false}),shrink);
+ let seq=0;const say=async(text,translation,start)=>{seq++;
+  await page.evaluate(([text,seq,start])=>window.__megulitChinese.galStatus({hookActive:true,dialogVisible:true,hookSequence:20+seq,hookSourceOrigin:'live',hookSourceEngine:'nvl',hookFlowGrid:'woh',hookSourceIndex:seq,hookFlowPageStart:start,hookFlowRow:'new',hookSource:text}),[text,seq,start]);
+  await page.waitForFunction(text=>window.__asked.some(m=>m.text===text&&m.id),text,{timeout:8000});
+  await page.evaluate(([text,translation])=>window.__megulitChinese.deliverPageTranslation(window.__asked.findLast(m=>m.text===text&&m.id).id,translation,false,''),[text,translation]);await frames(page);};
+ for(const [count,length] of [[40,30],[40,200],[54,200]]){
+  await say('　'+kana(27*9-1),words(40),true);const text='「'+kana(count-1);await say(text,words(length),false);
+  const s=(await look(page)).find(s=>s.text===text);assert.ok(s.seen.length>=10,'a row of it shows: '+s.seen.length);
+  for(const at of s.seen)assert.ok(at[1]+s.size/2<=foot+1&&at[1]>s.jp[0].at[1],count+'/'+length+': inside the game, not above its line: '+at.map(Math.round)+' of '+foot);
+  if(!shrink)assert.equal(s.size,24);assert.ok(s.size>=19.19);
+  assert.ok((await readToEnd(page,text)).last,'all of it can be read');}
+});
+
+test('a page is there at once when the reader is switched on, not shrunk and spread out again',options,async t=>{
+ const page=await reader();await show(page,[paragraph(0,40,words(20))]);
+ assert.equal(await page.evaluate(()=>{document.documentElement.classList.add('megulit-mode-in-translation');return getComputedStyle(document.querySelector('.megulit-island-page')).animationName;}),'none');
 });
 
 test('the wheel over a translation is MeguLit\'s, beside it the game\'s; a page turn and the reader going away leave nothing behind',options,async t=>{

@@ -63,9 +63,9 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
     const inside = await page.evaluate(() => [...document.querySelectorAll('.sentence-text .char-token:not(.megulit-unplaced)')].map(n => { const r = n.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); }));
     assert.ok(inside.length >= 3, 'placed tokens');
     for (const [l, t, r, bt] of inside) assert.ok(l >= 200 && t >= 100 && r <= 1000 && bt <= 600, 'inside the game client: ' + [l, t, r, bt]);
-    /* On the client's last pixels only the band above is available. */
+    /* On the client's last pixels, with the line running to its right edge, the lowest row of the client is left (2026-12-23: never above). */
     { const [l, t, r, bottom] = await page.evaluate(() => { const q = document.querySelector('.megulit-cn-row').getBoundingClientRect(); return [q.left, q.top, q.right, q.bottom].map(Math.round); });
-      assert.ok(l >= 200 && r <= 1000 && t >= 100 && bottom > t && bottom <= Math.min(...inside.map(v => v[1])), 'inside and above the line: ' + [l, t, r, bottom]); }
+      assert.ok(l >= 200 && r <= 1000 && t >= 100 && bottom > t && bottom === 600, 'the lowest row of the client: ' + [l, t, r, bottom]); }
     assert.strictEqual(await page.evaluate(() => getComputedStyle([...document.querySelectorAll('.sentence-text .char-token')].pop()).display), 'none', 'a box outside the client is not drawn');
     await page.evaluate(() => { delete window.__megulitChinese.galLayoutInfo; window.__megulitChinese.textPlace({ fallback: true, text: '今日は晴れ' }); }); await frame();
     /* No full line below once the game's buttons are excluded, even after shrinking. */
@@ -73,7 +73,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
       await page.evaluate(y => { const b = window.__megulitChinese, row = document.querySelector('.megulit-cn-row'); row.textContent = '衣服破破烂烂，皮肤上满是擦伤，连续走了好几个小时的双腿已经开始失去知觉。'.repeat(2);
         b.textPlace({ text: '今日は晴れ', client: [1280, 720], rects: [0, 1, 2, 3, 4].map(i => [100 + i * 32, y, 32, 32]) }); }, y); await frame();
       const [, top, , h] = await box('.megulit-cn-row');
-      assert.ok(top >= 0 && h > 0 && top + h <= y, 'whole above the Japanese ' + JSON.stringify({ y, top, h }));
+      assert.ok(h > 0 && top >= y - 8 && top + h <= 720 + 1, 'right of its line, never above the Japanese ' + JSON.stringify({ y, top, h }));
     }
     await page.evaluate(() => { document.querySelector('.megulit-cn-row').textContent = '今天是晴天'; window.__megulitChinese.textPlace({ fallback: true, text: '今日は晴れ' }); }); await frame();
     /* 2026-11-16 the reader's text differs a little from the placed line (doubled dash, repeated copy): still placed on
@@ -138,11 +138,11 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
       assert.ok(await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.megulit-cn-row')).fontSize)) >= 24 * .85, 'at least 85 % of user size'); }
     /* QQ essence 1137 (integration live test, 死に逝く君): the anchored line takes the user's 译文换行宽度 when it differs from the default (75) */
     { const rowMax = () => page.evaluate(() => parseFloat(document.querySelector('.megulit-cn-row').style.maxWidth) || 0);
-      await page.evaluate(() => { document.querySelector('.megulit-cn-row').textContent = '今天是晴天'; }); await at(0, 220); await frame();
+      await page.evaluate(() => { document.querySelector('.megulit-cn-row').textContent = '今天是晴天'; }); await at(0, 0); await frame();
       const auto = await rowMax();
-      await page.evaluate(() => { window.__megulitChinese.galPreferences = () => ({ translationWidth: 60 }); }); await at(0, 220); await frame();
+      await page.evaluate(() => { window.__megulitChinese.galPreferences = () => ({ translationWidth: 60 }); }); await at(0, 0); await frame();
       assert.strictEqual(Math.round(await rowMax()), 768, 'anchored: 60 % of a 1280 px client (' + auto + ' before)');
-      await page.evaluate(() => { window.__megulitChinese.galPreferences = () => ({ translationWidth: 75 }); }); await at(0, 220); await frame();
+      await page.evaluate(() => { window.__megulitChinese.galPreferences = () => ({ translationWidth: 75 }); }); await at(0, 0); await frame();
       assert.strictEqual(await rowMax(), auto, 'the default width keeps the Japanese width');
       await page.evaluate(() => { delete window.__megulitChinese.galPreferences; }); }
     /* 2026-11-20 (user, CHAOS;CHILD: 「对应一下每一行的日文」): two game rows give the translation two rows, broken after its comma */

@@ -4,7 +4,7 @@ const test = require('node:test'), assert = require('node:assert/strict'), path 
 let chromium;
 try { ({ chromium } = require('./helpers/playwright.cjs')); } catch {}
 
-test('a GPU translation scrolls below where a row fits, otherwise above, inside the client without moving Japanese', { skip: !chromium && 'no playwright-core' }, async () => {
+test('a GPU translation scrolls below where a row fits, otherwise right of its line, inside the client without moving Japanese', { skip: !chromium && 'no playwright-core' }, async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
     const page = await browser.newPage({ viewport: { width: 1150, height: 900 }, deviceScaleFactor: 1.5 });
@@ -53,12 +53,13 @@ test('a GPU translation scrolls below where a row fits, otherwise above, inside 
     assert.equal(bottom.glyph.top, pending.glyph.top);
     const buttons = clientBottom - 32 / 1.5 * 1.5;
     assert.ok(bottom.jp.bottom + 32 > clientBottom, 'not even one line below');
-    assert.ok(bottom.row.top >= clientTop && bottom.row.bottom <= bottom.jp.top && bottom.row.height > 0, JSON.stringify(bottom));
-    assert.equal(bottom.overflow, 'visible', 'the entire translation fits above');
+    /* 2026-12-23: it went above the Japanese; now it stands beside it, a whole row, the rest by wheel */
+    const beside = m => m.row.left >= m.glyph.left && m.row.top >= m.glyph.top - 8 && m.row.bottom <= clientBottom + .05 && m.row.height === 32;
+    assert.ok(beside(bottom), JSON.stringify(bottom));
+    assert.equal(bottom.overflow, 'auto');
     await translate('我没有抛弃你。'.repeat(240));
     const long = await layout();
-    assert.ok(long.row.top >= clientTop && long.row.bottom <= long.jp.top && long.row.height >= 32, JSON.stringify(long));
-    assert.equal(long.row.height % 32, 0, 'only whole rows above the Japanese');
+    assert.ok(beside(long), JSON.stringify(long));
     assert.equal(long.overflow, 'auto');
     assert.equal(long.glyph.top, bottom.glyph.top);
 

@@ -32,7 +32,8 @@ async function place(page, size, profile, y = 700) {
     b.textPlace({ text: document.querySelector('.sentence-text').textContent, client: [1456, 819], rects }); }, [[...TEXT].length, y]);
   await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 300)))));
   return page.evaluate(() => { const s = document.querySelector('.sentence-text').getBoundingClientRect(), c = document.querySelector('.megulit-cn-row'), cr = c.getBoundingClientRect();
-    return { jpTop: Math.round(s.top), jpBottom: Math.round(s.bottom), cnTop: Math.round(cr.top), cnBottom: Math.round(cr.bottom), cnSize: parseFloat(getComputedStyle(c).fontSize) }; });
+    const last = [...document.querySelectorAll('.char-token')].at(-1).getBoundingClientRect();
+    return { end: last.right, rowTop: last.top, cnLeft: cr.left, jpTop: Math.round(s.top), jpBottom: Math.round(s.bottom), cnTop: Math.round(cr.top), cnBottom: Math.round(cr.bottom), cnSize: parseFloat(getComputedStyle(c).fontSize) }; });
 }
 
 test('CHAOS;CHILD: a two-row line\'s translation keeps off AUTO/SKIP at every translation size', { skip: !executable }, async t => {
@@ -43,8 +44,8 @@ test('CHAOS;CHILD: a two-row line\'s translation keeps off AUTO/SKIP at every tr
   for (const size of [18, 22, 25, 26, 30]) {
     const m = await place(browser.page, size, s), seen = size + ' px ' + JSON.stringify(m);
     assert.ok(m.jpBottom <= BUTTONS + 1, 'the Japanese stays above the buttons: ' + seen);
-    assert.equal(m.cnSize, size, 'the translation keeps the user size: ' + seen);
-    assert.ok(m.cnTop >= 100 && m.cnBottom > m.cnTop && m.cnBottom <= Math.min(BUTTONS, m.jpTop), 'above the Japanese in the client: ' + seen);
+    assert.ok(m.cnSize <= size && m.cnSize >= size * .8, 'the user size, or down to .8 of it where that shows all of it: ' + seen);
+    assert.ok(m.cnLeft >= m.end && m.cnTop >= m.rowTop - 8 && m.cnBottom > m.cnTop && m.cnBottom <= BUTTONS + 1 + size * .3, 'right of the last character, never above: ' + seen);
   }
   assert.equal(s['placement.translationButtonRows'], 2, 'declared in the verified seed');
 });
@@ -57,5 +58,5 @@ test('a game without the key keeps the kernel\'s 1.5 rows: an 18 px translation 
   const seed = settings(Profiles.profileFor({ engine: 'MAGES', title: 'CHAOS;CHILD' }));
   const upper = await place(browser.page, 18, seed, 607);
   assert.equal(upper.jpBottom, m.jpBottom);
-  assert.ok(upper.cnTop >= 100 && upper.cnBottom <= upper.jpTop, 'two rows leave no room below: ' + JSON.stringify(upper));
+  assert.ok(upper.cnTop >= upper.rowTop - 8 && upper.cnBottom <= BUTTONS + 1, 'the seed\'s two rows stay free, and it does not go above: ' + JSON.stringify(upper));
 });

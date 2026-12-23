@@ -26,12 +26,13 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
     const limit = 919 - 40 * 1.5;
     await at(760, '你好，出租车师傅。'); await frame();
     const a = await cn();
-    assert.strictEqual(a.size, 30, 'full size above the line ' + JSON.stringify(a));
-    assert.ok(a.top >= 100 && a.bottom > a.top && a.bottom <= Math.min(limit, a.jp.top) + 1, JSON.stringify(a));
+    assert.ok(a.size >= 30 * .8, 'readable ' + JSON.stringify(a));
+    /* 2026-12-23: never above the line; the strip under the line holds a row of it */
+    assert.ok(a.top >= a.jp.bottom - 3 && a.bottom > a.top && a.bottom <= 919 + 1, JSON.stringify(a));
     assert.strictEqual(a.onUi, false, 'no automatic shadow, only the user outline');
     await at(620, '在百货商店购物，在餐厅用餐，在公园悠闲地度过……'.repeat(6)); await frame();
     const c = await cn();
-    assert.ok(c.size >= 30 * .85 && c.size < 30, 'smaller once ' + JSON.stringify(c));
+    assert.strictEqual(c.size, 30, 'far too long: the size the user set, and the wheel ' + JSON.stringify(c));
     assert.ok(c.top >= c.jp.bottom - 1 && c.bottom <= limit + 1 && c.scroll > 0, 'scroll under the source ' + JSON.stringify(c));
     await at(620, '谢谢。'); await frame();
     const short = await cn(); assert.strictEqual(short.size, 30); assert.strictEqual(short.scroll, 0);

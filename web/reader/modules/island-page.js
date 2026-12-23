@@ -124,6 +124,12 @@
     const jp=node.querySelector('.sentence-text');jp.style.minHeight='0px';
     /* The game's own row breaks, as line breaks before those characters (text-indent puts the first row where the last sentence ended). */const key=at.breaks.join(',');if(jp.__megulitFlowBreaks!==key){jp.__megulitFlowBreaks=key;for(const br of jp.querySelectorAll('.megulit-flow-br'))br.remove();for(const i of at.breaks){const c=jp.querySelector('.char-token[data-index="'+i+'"]');if(c){const br=d.createElement('br');br.className='megulit-flow-br';c.before(br);}}}
     if(!r.revealed){r.revealed=true;revealWithRuby(jp);}const cn=node.querySelector('.megulit-cn-output'),row=node.querySelector('.megulit-cn-row');if(row)row.hidden=cn.hidden;/* The translation's indent follows the original's place on the grid: a sentence that starts its row with the paragraph indent gets one, one that goes on after the last sentence gets none (the translator's own leading spaces are dropped). */const shown=r.translation?(at.col===0&&/^　/.test(String(r.source||''))?'　':'')+r.translation.replace(/^[ 　]+/,''):'';if(!cn.hidden&&r.state==='ready'&&shown&&cn.dataset.revealValue!==shown){cn.dataset.revealValue=shown;w.MeguLitTypewriter?.text(cn,shown);}});
+   /* 2026-12-23: the translation of a sentence low on the grid ran out of the game, over its buttons. Only the current sentence shows one;
+      it keeps to the room under its last row like any page line (fitTranslations). */
+   {const end=gy+gh,cnSize=userSize(p,true)||parseFloat(w.getComputedStyle(d.documentElement).getPropertyValue('--megulit-gal-cn-size'))||24,gap=parseFloat(w.getComputedStyle(d.documentElement).getPropertyValue('--megulit-gal-gap')),length=(G.cells+1)*pitch;
+    const lines=records.map((r,i)=>{const at=lay[i],node=nodes.get(r),l={r,node,vertical:false,size,cnSize,cnLength:length,i:left,b:top0+at.row*rowH,under:top0+(at.endRow+1)*rowH+(Number.isFinite(gap)?gap:4),box:{foot:glyph=>b.translationLimit?.(end,glyph)??end,end:Math.min(w.innerHeight,end),inline:cx+cw}};
+     l.at=Array.from({length:at.endRow-at.row+1},(_,q)=>{const b0=top0+(at.row+q)*rowH+(rowH-size)/2;return {l,b0,b1:b0+size,top:b0,i0:left+(q?0:at.col*pitch),i1:left+(at.row+q===at.endRow?at.endCol:G.cells)*pitch};});return l;}).filter(l=>l.node);
+    fitTranslations(lines.filter(l=>l.r===current),lines.flatMap(l=>l.at),p);}
    w.__megulitHitRegionsRefresh?.();}
   function placeFlow(){const G=GRIDS[flowGrid];if(G){placeGrid(G);return;}const info=b.galLayoutInfo?.(),p=b.galPreferences?.()||{},dpr=w.devicePixelRatio||1,cw=(info?.clientWidth||1280)/dpr,ch=(info?.clientHeight||720)/dpr,cx=(info?.clientX??0)/dpr,cy=(info?.clientY??0)/dpr,x=Number.isFinite(info?.readerX)?info.readerX/dpr:cx+cw*.1,top=Number.isFinite(info?.readerY)?info.readerY/dpr:cy+ch*.08,width=Number.isFinite(info?.readerWidth)&&info.readerWidth>0?info.readerWidth/dpr:cw*.8,limit=cy+ch-ch*.03,current=model.current();let y=top,last=null;
    const readOnly=p.hookHide===false,dim=p.pageDimPast!==false;
@@ -158,9 +164,10 @@
      2. The translation has the room from the last Japanese row to the next row of any other line of the page (less that row's readings), or
         to b.translationLimit at the foot of the game. Rows written without a blank row between them leave none: then it takes the rest of
         the line's own last row, right of its last character. It never goes above, out of the game, or over another line; where not even
-        one row is free it is not shown.
-     3. What does not fit: with 译文自动缩小 on the size (down to .6) and the row distance give way first; then, and always with it off, the
-        whole rows that fit are shown and the wheel brings the rest (game-fit.js data-scroll, interaction.js).
+        one row is free it is not shown, except the line being read: that one then has the lowest row of the game, on a plate.
+     3. What does not fit: with 译文自动缩小 on the row distance and the size (down to .8) give way if that shows all of it; otherwise, and
+        always with it off, size and row distance are the user's, the whole rows that fit are shown and the wheel brings the rest
+        (game-fit.js data-scroll, interaction.js).
      Everything is measured along two axes, block (from row to row) and inline (along a row), so a page of columns (a position with
      vertical:true, rows running from right to left) is the same page turned: block = distance leftwards. */
   const KANJI=/[\u3400-\u9fff\uf900-\ufaff々〆ヶ]/;
@@ -181,35 +188,41 @@
    /* a reading is measured against the row above it: again when a row of the page moved */
    const key=lines.map(l=>[l.b,l.pitch,l.size].map(v=>v.toFixed(1)).join('/')).join(' ');
    if(root.__megulitPageRows!==key){root.__megulitPageRows=key;for(const l of lines){const jp=l.node.querySelector('.sentence-text');if(jp.querySelector('.megulit-ruby-base'))b.measurePlacedRuby?.(jp);}}
-   const only=d.body.classList.contains('megulit-gal-zh-only'),all=lines.flatMap(l=>l.at),rootStyle=w.getComputedStyle(d.documentElement),ratio=(d.body.classList.contains('megulit-game-style')?1.65:1.3)+(parseFloat(rootStyle.getPropertyValue('--megulit-translation-line-offset'))||0),shrink=p.translationAutoShrink!==false;
+   const only=d.body.classList.contains('megulit-gal-zh-only'),all=lines.flatMap(l=>l.at);
    for(const q of all){q.top=q.b0;if(only||p.furigana!==true||!q.kanji)continue;const above=Math.max(-Infinity,...all.filter(o=>o.b1<=q.b0+1).map(o=>o.b1));q.top-=Math.min(q.l.size*(.3+(Number(p.rubyScale)||.55)),q.b0-above);}
+   fitTranslations(lines,all,p);}
+  /* lines: those whose translation is placed; all: every row of Japanese on the page */
+  function fitTranslations(lines,all,p){
+   const only=d.body.classList.contains('megulit-gal-zh-only'),rootStyle=w.getComputedStyle(d.documentElement),ratio=(d.body.classList.contains('megulit-game-style')?1.65:1.3)+(parseFloat(rootStyle.getPropertyValue('--megulit-translation-line-offset'))||0),shrink=p.translationAutoShrink!==false;
    const current=model.current(),taken=[];
    for(const l of [...lines].sort((a,c)=>(c.r===current)-(a.r===current)||a.b-c.b)){
     const {node}=l,cn=node.querySelector('.megulit-cn-output'),row=node.querySelector('.megulit-cn-row'),scroller=l.vertical?row:cn,shown=cn.textContent.trim();
-    const paint=f=>{node.classList.toggle('megulit-island-tail',f.tail===true);node.classList.toggle('megulit-island-cn-none',f.none===true);
+    const paint=f=>{node.classList.toggle('megulit-island-tail',f.tail===true);node.classList.toggle('megulit-island-cn-none',f.none===true);row.classList.toggle('megulit-cn-plate',f.plate===true);
      for(const [k,v]of Object.entries({'--megulit-island-cn-size':f.size+'px','--megulit-island-cn-line':String(f.line),'--megulit-island-cn-width':f.length+'px','--megulit-island-tail-i':(f.tail?f.i-l.i:0)+'px','--megulit-island-tail-b':(f.tail?f.start-l.b:0)+'px'}))node.style.setProperty(k,v);
      if(!(f.max>0||node.__megulitFit?.fit.max>0))return;
      const max=l.vertical?'max-width':'max-height',flow=l.vertical?'overflow-x':'overflow-y';if(f.max>0){scroller.style.setProperty(max,f.max+'px','important');scroller.style.setProperty(flow,'auto','important');}else{scroller.style.removeProperty(max);scroller.style.removeProperty(flow);}
      scroller.toggleAttribute(l.vertical?'data-vscroll':'data-scroll',f.max>0);};
     const natural={size:l.cnSize,line:ratio,length:l.cnLength,i:l.i,max:0};
     if(!shown||cn.hidden||!b.translationRows||d.body.classList.contains('megulit-gal-ja-only')){paint(natural);node.__megulitFit=null;continue;}
-    const last=l.at.at(-1),others=[...all.filter(q=>q.l!==l),...taken],floor=shrink?Math.min(l.cnSize,Math.max(12,l.cnSize*.6)):l.cnSize;
+    const last=l.at.at(-1),others=[...all.filter(q=>q.l!==l),...taken],floor=l.cnSize*(shrink?.8:1);
     const end=(start,i0,i1,limit)=>Math.min(limit,...others.filter(q=>q.i1>i0+1&&q.i0<i1-1&&q.b1>start+1).map(q=>q.top)),box=l.box,foot=box.foot(l.size);
-    const under=only?l.b:last.b1+Math.max(0,parseFloat(rootStyle.getPropertyValue('--megulit-gal-gap'))||0),below=limit=>({start:under,i:l.i,length:l.cnLength,room:end(under,l.i,l.i+l.cnLength,limit)-under}),places=[below(foot)];
+    const under=only?l.b:l.under??last.b1+Math.max(0,parseFloat(rootStyle.getPropertyValue('--megulit-gal-gap'))||0),below=limit=>({start:under,i:l.i,length:l.cnLength,room:end(under,l.i,l.i+l.cnLength,limit)-under}),places=[below(foot)];
     if(!only){/* the blank leading of its rows may reach into the space above and below the row; its characters stay beside the Japanese */
      const i=last.i1+l.size*.5;let to=Math.min(box.inline,Math.max(l.i+l.cnLength,...all.map(q=>q.i1)));
      for(const q of others)if(q.b1>last.b0+1&&q.b0<last.b1-1&&q.i0>=last.i1-1)to=Math.min(to,q.i0-l.size*.5);
      if(to-i>=floor*6)places.push({tail:true,start:last.b0,i,length:to-i,room:end(last.b0,i,to,foot)-last.b0});}
     /* a page full to its foot: the strip kept for the game's buttons, before nothing at all */if(box.end>foot)places.push(below(box.end));
+    if(l.r===current)places.push({tail:true,plate:true,start:box.end-l.cnSize*ratio,i:l.i,length:l.cnLength,room:l.cnSize*ratio});
     const css=w.getComputedStyle(cn),key=JSON.stringify([shown,places,l.cnSize,ratio,shrink,l.vertical,css.fontFamily,css.fontWeight,css.letterSpacing,d.fonts?.size]);
     if(node.__megulitFit?.key!==key){const at=[scroller.scrollTop,scroller.scrollLeft],same=node.__megulitFit?.text===shown;let fit=null;
      for(const f of places){const tight=Math.min(ratio,1.15);let room=0,deep=0;if(f.room<floor)continue;
-      const tryAt=(size,line)=>{paint({...natural,...f,size,line});deep=l.vertical?cn.offsetWidth:cn.offsetHeight;room=f.room+(f.tail?(line-1)*size:0);return deep<=room+.75;};
-      const placed=(size,line,max=0)=>{if(f.tail){const lead=(line-1)*size/2;f.start=last.b0-lead+Math.max(0,(l.size+2*lead-(max||deep))/2);}return {...f,size,line,max};};
+      const tryAt=(size,line)=>{paint({...natural,...f,size,line});deep=l.vertical?cn.offsetWidth:cn.offsetHeight;room=f.plate?size*line:f.room+(f.tail?(line-1)*size:0);return deep<=room+.75;};
+      const placed=(size,line,max=0)=>{if(f.plate)f.start=box.end-(max||deep);else if(f.tail){const lead=(line-1)*size/2;f.start=last.b0-lead+Math.max(0,(l.size+2*lead-(max||deep))/2);}return {...f,size,line,max};};
       if(tryAt(l.cnSize,ratio)){fit=placed(l.cnSize,ratio);break;}
       if(shrink){if(tryAt(l.cnSize,tight)){fit=placed(l.cnSize,tight);break;}
        if(tryAt(floor,tight)){let lo=floor,hi=l.cnSize;while(hi-lo>.5){const mid=(lo+hi)/2;if(tryAt(mid,tight))lo=mid;else hi=mid;}tryAt(lo,tight);fit=placed(lo,tight);break;}}
-      const max=b.translationRows(cn,room);if(max>0){fit=placed(floor,shrink?tight:ratio,max);break;}}
+      for(const line of shrink?[ratio,tight]:[ratio]){tryAt(l.cnSize,line);const max=b.translationRows(cn,room);if(max>0){fit=placed(l.cnSize,line,max);break;}}
+      if(fit)break;}
      fit={...natural,...(fit||{none:true})};paint(fit);node.__megulitFit={key,text:shown,fit};if(same){scroller.scrollTop=at[0];scroller.scrollLeft=at[1];}else scroller.scrollTop=scroller.scrollLeft=0;
     }else paint(node.__megulitFit.fit);
     const fit=node.__megulitFit.fit;b.gameFit?.refreshScroll?.(scroller);if(fit.none)continue;
@@ -290,8 +303,8 @@ body.megulit-gal-bound .megulit-island-pair .megulit-cn-row{width:var(--megulit-
 body.megulit-gal-bound .sentence-window .megulit-island-pair.megulit-island-rows .sentence-text:is(.sentence-text,.megulit-furigana,[data-megulit-native-breaks]){line-height:var(--megulit-island-row)!important;margin-block:var(--megulit-island-lead)!important;margin-inline:0!important;text-indent:var(--megulit-island-indent,0px)!important}
 body.megulit-gal-bound .sentence-window .megulit-island-pair.megulit-island-rows .megulit-cn-row{margin:0!important;margin-block-start:max(0px,var(--megulit-gal-gap,4px))!important;width:auto!important;inline-size:var(--megulit-island-cn-width,100%)!important}
 body.megulit-gal-bound.megulit-gal-zh-only .sentence-window .megulit-island-pair.megulit-island-rows .megulit-cn-row{margin-block-start:0!important}
-body.megulit-gal-bound .sentence-window .megulit-island-pair.megulit-island-rows.megulit-island-tail .megulit-cn-row{position:absolute!important;margin:0!important;inset:auto!important;inset-inline-start:var(--megulit-island-tail-i)!important;inset-block-start:var(--megulit-island-tail-b)!important}
-body.megulit-gal-bound .sentence-window .megulit-island-pair.megulit-island-rows .megulit-cn-output{font-size:var(--megulit-island-cn-size,24px)!important;line-height:var(--megulit-island-cn-line,1.3)!important;background-size:100% calc(var(--megulit-island-cn-line,1.3) * 1em)!important}
+body.megulit-gal-bound .sentence-window .megulit-island-pair:is(.megulit-island-rows,.megulit-flow-grid).megulit-island-tail .megulit-cn-row{position:absolute!important;margin:0!important;inset:auto!important;inset-inline-start:var(--megulit-island-tail-i)!important;inset-block-start:var(--megulit-island-tail-b)!important}
+body.megulit-gal-bound .sentence-window .megulit-island-pair:is(.megulit-island-rows,.megulit-flow-grid) .megulit-cn-output{font-size:var(--megulit-island-cn-size,24px)!important;line-height:var(--megulit-island-cn-line,1.3)!important;background-size:100% calc(var(--megulit-island-cn-line,1.3) * 1em)!important}
 body.megulit-gal-bound .sentence-window .megulit-island-pair.megulit-island-tail .megulit-cn-output{text-align:start!important}
 .megulit-island-pair.megulit-island-cn-none .megulit-cn-row{display:none!important}
 .megulit-island-pair.megulit-island-vertical,.megulit-island-pair.megulit-island-vertical .megulit-cn-row.megulit-vertical-row{writing-mode:vertical-rl!important}
