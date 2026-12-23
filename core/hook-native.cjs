@@ -413,7 +413,12 @@ class HookNative{
      hiding is decided as for any other game */
   const inPlace=preferences.textRenderer!=='overlay'&&preferences.coverFrame!==true;
   const engineTableBody=coverOn&&!showOriginal&&(this.profile?.draw?.engineTable?.engine==='nitroplus'&&Profiles.get(this.profile,'draw.sourceHide',0)>0||this.n2systemOwnsText&&this.n2systemPlaced||this.aliceOwnsText&&inPlace);
-  let enabled=state.bound===true&&(rendererOwnsText||allowEmbed||engineTableBody&&preferences.hookHide===true&&preferences.hookAutoStart===true&&!this.streamProbe);/* 2026-11-16 (QQ group, Fate/stay night with a Traditional Chinese patch: neither the game's text nor MeguLit's): the selected stream carries no Japanese the reader can draw, so hiding the game's own line leaves nothing on screen. Every engine: the game keeps its text until a Japanese line comes again (japaneseGuard). */if(this.noJapaneseSource===true&&this.noJapanesePid===pid)enabled=false;const route=this.renderRoute(preferences,enabled);if(this.process&&(enabled!==this.enabled||route!==this.route)){
+  let enabled=state.bound===true&&(rendererOwnsText||allowEmbed||engineTableBody&&preferences.hookHide===true&&preferences.hookAutoStart===true&&!this.streamProbe);/* 2026-11-16 (QQ group, Fate/stay night with a Traditional Chinese patch: neither the game's text nor MeguLit's): the selected stream carries no Japanese the reader can draw, so hiding the game's own line leaves nothing on screen. Every engine: the game keeps its text until a Japanese line comes again (japaneseGuard). */if(this.noJapaneseSource===true&&this.noJapanesePid===pid)enabled=false;
+  /* only the layout calibration holds the hide back: an engine that finds its own text layout once it is asked to hide is asked all the
+     same (sourceHideWanted). Not asked, it never said where its characters are, and the calibration never gave way to it */
+  this.layoutHeld=layoutWaits&&state.bound===true&&coverOn&&!this.preflight&&!(this.noJapaneseSource===true&&this.noJapanesePid===pid)&&preferences.hookHide!==false&&
+   (preferences.hookProfile!=='read'||!this.configuredTextTarget&&(this.compositedFn?.()===true||this.ownTextFn?.()===true&&!this.gdilessSelected()));
+  const route=this.renderRoute(preferences,enabled);if(this.process&&(enabled!==this.enabled||route!==this.route)){
    // Every engine toggles hiding in place (E215): the bridge only flips its replacement switch. Detaching and
    // re-injecting the same game process on each mode change (calibration, preflight) made the overlay flicker and
    // crashed CLANNAD HD (Siglus) without an error; it also dropped the first line after calibration.
@@ -2752,7 +2757,7 @@ class HookNative{
    if(this.preflight)return 0;
    // Unmeasured RealLive (draw.engineBody): its stream cannot write back and the engine's layer gives the text's places itself, so the
    // first line is asked for before any stream is chosen (that line's first hidden character is what names the stream).
-   if(this.hidingWanted===true&&Profiles.get(p,'draw.sourceHideProbe',false)===true&&require('./engine-body.cjs').asked(p))return mask&3;
+   if((this.hidingWanted===true||this.layoutHeld===true)&&Profiles.get(p,'draw.sourceHideProbe',false)===true&&require('./engine-body.cjs').asked(p))return mask&3;
    // On a measured RealLive name surface the hook supplies the text and its
    // boxes. No dialogue stream or generic glyph probe is needed to place it.
    if(this.probing!==true||Profiles.get(p,'draw.sourceHideProbe',false)!==true)

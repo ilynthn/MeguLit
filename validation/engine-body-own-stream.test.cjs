@@ -68,6 +68,19 @@ for(const engine of ENGINES){
   assert.equal(g.place.hiding,true);
  });
 
+ test(`${engine}：通用的「先校准再藏」还在等时照样向引擎侧要求藏正文，引擎侧认出排版后就不再校准`,t=>{
+  const g=live(t,unseeded(engine),{client:[640,480],hiding:false}),h=g.hook;
+  Object.assign(h,{pid:424243,started:'1',identity:'424243|1',ownTextFn:()=>true,compositedFn:()=>false,process:{kill(){}},send(){}});
+  const state={bound:true,gameProcessId:424243,gameStarted:'1',gameHwnd:'1',coverEnabled:true,layout:{clientWidth:640,clientHeight:480}};
+  const set=more=>h.configure({hookProfile:'read',hookHide:true,hookAutoStart:true,bindEnabled:true,...more},state);
+  set();
+  assert.equal(h.layoutWaits,true);assert.equal(h.enabled,false);
+  assert.equal(h.sourceHideSent,1,'游戏画第一句之前引擎侧就收到了要求');
+  set({hookHide:false});assert.equal(h.sourceHideWanted(),0,'关了隐藏游戏原文就不要求');
+  set();B.ready(h,engine);
+  assert.equal(h.layoutWaits,false);assert.equal(h.sourceHideWanted(),1);
+ });
+
  test(`${engine}：桥转发的记录真的走到阅读层`,async t=>{
   assert.deepEqual(await throughBridge(t,unseeded(engine,true),[body(engine,1,0,2,40,360,'朝。')]),['朝。']);
  });
