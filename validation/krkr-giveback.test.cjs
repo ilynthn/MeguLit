@@ -16,11 +16,11 @@ const slice=(from,to)=>{const a=script.indexOf(from);assert.ok(a>0,'script has '
 const js=src=>toJs(src).replace(/\(a\*\)/g,'(...a)').replace(/\(d\*\)/g,'(...d)').replace(/\(\.\.\.\)/g,'(...arguments)');
 
 /* a KAG3 message window drawing on its own line layer; hide: what MeguLit asks of the engine layer */
-function stage(ctl){
+function stage(ctl,{textLayer=false}={}){
  const h=harness({ctl});const S=h.sandbox;let hide=true;
  S.__megulitKrkrHide=()=>hide?1:0;S.__megulitKrkrState=h.st;
  S.__io=(o,k)=>k==='ButtonLayer'?o instanceof h.ButtonLayer:k==='Layer'?o instanceof h.Layer&&!o.isMessage:!!o.isMessage;
- vm.runInContext('Array.prototype.assign=function(o){this.length=0;if(Array.isArray(o))this.push(...o);else for(const k of Object.keys(o))this.push(k,o[k]);return this;};',S);
+ vm.runInContext('Array.prototype.assign=function(o){this.length=0;if(Array.isArray(o))this.push(...o);else for(const k of Object.keys(o))this.push(k,o[k]);return this;};Array.prototype.erase=function(i){this.splice(i,1);};',S);
  Object.assign(h.st,{line:0,uiLine:0,charsSent:0,clears:0,calls:0,hid:0,link:0,choiceDraws:0,art:0,skipped:0,skippedCls:'',drawOp:0,drawLo:256,drawQuiet:0,lastFont:'',fontReport:()=>{}});
  vm.runInContext('st.recs=[];st.wrapped=[];st.artSeen=[];',S);
  for(const part of [slice('st.send=function'),slice('st.track=function'),slice('st.flush=function','   /* the finished sentence was drawn again'),
@@ -34,11 +34,12 @@ function stage(ctl){
  L.font.height=24;const ll=new h.Layer();ll.name='message0.line';ll.parent=L;ll.font.height=24;
  ll.drawText=function(x,y,text,color,op){drawn.push({on:this.name,text,op:op===undefined?255:op});};L.lineLayer=ll;L.children=[ll];
  L.processCh=function(ch){this.lineLayer.drawText(this.lineLayerPos,0,ch,this.chColor,255,true);this.lineLayerPos+=24;return false;};
- L.clear=function(){this.lineLayerPos=0;};
+ if(textLayer){const tl=new h.Layer();Object.assign(tl,{name:'message0.text',parent:L,width:1200,height:200});ll.parent=tl;L.children=[tl];tl.children=[ll];}
+ L.clearLayer=function(){this.lineLayerPos=0;};L.clear=function(){this.clearLayer();};
  h.base.children=[L];h.kag.fore.messages=[L];h.kag.back={messages:[]};
  h.st.ctl();h.st.install(L);
  const say=text=>{for(const ch of text)L.processCh(ch);};
- return {st:h.st,ll,drawn,images,say,hide:v=>{hide=v;},reports:h.reports};
+ return {st:h.st,L,ll,drawn,images,say,hide:v=>{hide=v;},reports:h.reports};
 }
 const CFG='#cfg roles=0 embed=0 zh=1\r\n';
 
@@ -79,4 +80,15 @@ test('with #giveback: a line the game drew itself in between stays, and is repor
  const before=s.reports.length;s.hide(true);s.st.giveTick();
  assert.equal(s.images.length,1,'no picture is put back over the game\'s own drawing');
  assert.ok(s.reports.slice(before).some(r=>/^ToMe_CHARS engine=krkr line=\d+ hidden=0 /.test(r)),'the sentence goes out again as the game\'s: '+s.reports.slice(before).join('\n'));
+});
+
+/* 2026-12-24 (a KiriKiri Z game on KAGEX, five sentences on top of each other after Alt+H and after MeguLit had gone): its line layer sits
+   in a text layer of its own inside the message layer, so the page the game cleared was never the page the kept draws were filed under */
+for(const how of ['clear','clearLayer'])test('with #giveback: a text layer between the message layer and its line layer: only the page that is up comes back ('+how+')',()=>{
+ const s=stage(CFG+'#giveback\r\n#linenowait\r\n',{textLayer:true});
+ s.say('街は静か');s.L[how]();s.say('雨');s.L[how]();s.say('夜だ');
+ s.hide(false);s.st.giveTick();
+ assert.deepEqual(s.drawn.filter(d=>d.again).map(d=>d.text),['夜','だ'],'the sentences the game wiped stay gone');
+ s.hide(true);s.st.giveTick();s.L[how]();s.hide(false);s.st.giveTick();
+ assert.equal(s.drawn.filter(d=>d.again).length,2,'an empty page gives nothing back');
 });
