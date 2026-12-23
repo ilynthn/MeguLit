@@ -299,3 +299,16 @@ test('the table and the canvas are read from the game, and a game whose data doe
  const seeded=seededFor('yuris');
  assert.equal(YD.profile(h,seeded),seeded,'a profile that does not ask: untouched, the game data is not read');
 });
+
+/* 2026-12-23 (YU-RIS 0.479 and 0.495, two options 「公園へ行く」「家にいる」): the drawing call is given the text from the current glyph on, so
+   its stream delivered 「園へ行くへ行く行くく」 and that was taken for a third option. */
+test('the text a drawing call is given glyph by glyph is no third option',t=>{
+ const {typedOut}=require('../core/language-tracks.cjs'),{ChoiceCapture}=require('../core/choice-capture.cjs');
+ const chain=s=>[...s].map((_,i,c)=>c.slice(i).join('')).join('');
+ const dumps=['園へ行くへ行く行くく',chain('公園へ行く'),chain('公園へ行く').repeat(5),'いるいるる'+chain('家にいる').repeat(4),'園へ行くへ行く行くく'+chain('家にいる')];
+ const c=new ChoiceCapture(()=>0);
+ c.add('公園へ行く','朝になった。');for(const s of dumps)c.add(s,'朝になった。');c.add('家にいる','朝になった。');
+ assert.deepEqual(c.options(),['公園へ行く','家にいる']);
+ for(const s of dumps)assert.equal(typedOut(s),true,s);
+ for(const s of ['うああああああ','行くく','はいはいはい','ドキドキドキドキ','すげええええええ','わ、わた、わたし'])assert.equal(typedOut(s),false,s);
+});
