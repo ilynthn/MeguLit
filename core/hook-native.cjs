@@ -252,6 +252,9 @@ class HookNative{
    if(stream)profile.bodyStream=stream;
    if(require('./engine-body.cjs').ownStream(this.profile))include('autoSelectSkip','^(?!'+stream+'$)',16);
   }
+  /* a game with a seed or a calibration keeps the streams it was measured on: the hook of the layer's own stream sits in the game
+     whether or not the layer is asked for (native/megulithook/MeguLitBody.h) */
+  else if(this.profile?.engine&&Profiles.loadEngine(this.profile.engine)?.bodyStream===require('./engine-body.cjs').OWN_STREAM)include('autoSelectSkip','^'+require('./engine-body.cjs').OWN_STREAM+'$',16);
   if(this.profile?.engine==='catsystem2'){
    const plane=require('./cs2-plane.cjs');
    /* draw.cs2Plane: the bridge takes the text plane's stream as the dialogue at its first line, and no other from then on (the script
@@ -357,7 +360,7 @@ class HookNative{
   this.nativeLog=null;
   clearTimeout(this.boxBlink?.timer);
   this.boxBlink=null;
-  this.engineDialog=undefined;
+  this.engineDialog=undefined;this.scriptStopped=false;this.stoppedLines=[];
   this.sact2Paint=null;
   this.unityBox=null;
   this.lastSource='';
@@ -445,6 +448,10 @@ class HookNative{
   if(!this.disposed&&!this.stopPending&&this.stopError&&this.clearExitedBridgeStop())this.stop(false);
   if(this.gaveUp&&this.target&&this.gaveUp!==this.target.pid+'|'+this.target.started){this.gaveUp=null;this.attempt=0;this.retryAt=0;}/* #468 (寒蝉 rig, 2026-11-20: the bridge waits up to 12 s for the hook loader while it injects and sends nothing; a Unity game busy starting took that long, the 12 s heartbeat ended the bridge mid-handshake, the DLL stayed injected but never connected again and the game hung): until the bridge reports the process attached it gets HOOK_ATTACH_GRACE_MS */if(this.process&&this.now()-this.lastHeartbeat>(this.state.processAttached===true?12000:HOOK_ATTACH_GRACE_MS)){const old=this.process;this.process=null;++this.serial;old.kill();this.retry('Hook 通信无响应');}if(!this.process&&this.wanted&&this.target&&this.now()>=this.retryAt)this.start(this.target);}
  /* the engine's text window state (ToMe_DIALOG); lines held during a moment's hide are dialogue when it comes back */
+ /* page.scriptWindow (native/krkrtext/script.inc st.stopTick): the script stands and the message layers get nothing, so what the game draws
+    is a settings page's preview or a title, not a line. `ran`: the script went on for a second without a character on the message path; a
+    game that draws its story another way spoke in that second, and those lines are taken now. A line already up is not touched */
+ scriptState(stopped,ran){this.scriptStopped=stopped;const kept=this.stoppedLines||[];this.stoppedLines=[];if(stopped)return;if(ran)for(const x of kept)if(this.now()-x.at<=1300)this.source(x.m,x.name);}
  dialogState(visible){this.engineDialog=visible;this.engineDialogAt=this.now();if(visible&&this.boxBlink){const b=this.boxBlink;this.boxBlink=null;clearTimeout(b.timer);this.trace('line kept as dialogue: the text window was hidden only for a moment');for(const x of b.lines)this.source(x.m,x.name);}}
  // Keep learned page layout across a transport loss, but never join new text
  // to an unconfirmed line, or suppress a fresh redraw as an old duplicate.
@@ -604,6 +611,7 @@ class HookNative{
    if(m.type==='hookArtemisLayer'){require('./artemis-dialog-layer.cjs').receive(this,m);return;}
    if(m.type==='hookArtScene'){this.emit(m);return;}
    if(m.type==='hookDialog'&&typeof m.visible==='boolean')this.dialogState(m.visible);
+  if(m.type==='hookScript'&&typeof m.stopped==='boolean'){this.scriptState(m.stopped,m.ran===true);return;}
    if(m.type==='hookTextPos'||m.type==='hookPage'||m.type==='hookDialog'||m.type==='hookGameUi'||m.type==='hookFont'||m.type==='hookTextMarks'){this.emit(m);if(m.type==='hookPage')this.islandPage(m);return;}
    /* Translation written back into the game: the bridge holds a dialogue line and asks for its translation. */
    /* 2026-11-14 glyph hide (native/fontprobe/GlyphMatch.h): the engine-agnostic fallback hid the game's own drawing of the line (hit),
@@ -1496,6 +1504,7 @@ class HookNative{
   /* 2026-11-19 (ISLAND with its own hook, rig2 live: 「…………はぁ」 arrived 7 ms after the window reported hidden for a sprite change
      and 0.3 s before it was shown again; taken as art text, the line was never shown) a line in the first 0.6 s of a hidden text
      window waits: the window back within that time makes it dialogue, otherwise it is art text as before */
+  if(!picture&&!m[OCR_NOTICE]&&this.scriptStopped===true&&typeof m.text==='string'&&m.text.trim()){(this.stoppedLines||(this.stoppedLines=[])).push({m,name,at:this.now()});if(this.stoppedLines.length>8)this.stoppedLines.shift();this.trace('not a line (the script stands) '+JSON.stringify(m.text.slice(0,40)));return;}
   if(!picture&&!m[OCR_NOTICE]&&this.engineDialog===false&&typeof m.text==='string'&&m.text.trim()&&this.now()-(this.engineDialogAt||0)<600&&!m.boxBlinkTimedOut){const b=this.boxBlink||(this.boxBlink={lines:[],timer:null});if(!b.lines.some(x=>x.m.text===m.text))b.lines.push({m,name});if(!b.timer){const wait=Math.max(1,600-(this.now()-(this.engineDialogAt||0)));b.timer=setTimeout(()=>{if(this.boxBlink!==b)return;this.boxBlink=null;for(const x of b.lines)this.source({...x.m,boxBlinkTimedOut:true},x.name);},wait);b.timer.unref?.();}return;}
   if(!picture&&!m[OCR_NOTICE]&&this.engineDialog===false&&typeof m.text==='string'&&m.text.trim()){const text=this.stripHookAnnotations(m.text);this.trace('art text (text window hidden) '+JSON.stringify(text.slice(0,40)));this.artSeen?.delete(HookNative.flat(text.trim()));this.artCandidate(text);return;}
   // The game's own ruby readings ride after the line as \x1d base \x1c reading pairs (ISLAND hook): split them off

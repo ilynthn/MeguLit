@@ -18,6 +18,7 @@
 #include "MalieBodySig.h"
 #include "EngineBodyControl.h"
 #include "EngineBodyRows.h"
+#include "BodyStream.h"
 namespace MalieBody {
 struct Item { std::uint16_t code, index; int cell[4], picture[4]; unsigned char color[4]; std::uint16_t face, size; std::uint16_t reading, row; float scale; };
 static_assert(sizeof(Item) == 0x34, "Malie character");
@@ -59,8 +60,10 @@ static bool Items(std::uintptr_t node, std::vector<Item> *to, int *from) {
   static Item copy[4000]; int n = 0;
   __try {
     const std::uintptr_t text = At<std::uintptr_t>(node, 0x1c); if (!text) return false;
-    const Item *all = At<const Item *>(text, 0x84); n = At<int>(text, 0xa8); if (n > At<int>(text, 0x88)) n = At<int>(text, 0x88);
-    *from = At<int>(text, 0xa4); if (!all || n <= 0 || n > 4000) return false;
+    const Item *all = At<const Item *>(text, 0x84); *from = At<int>(text, 0xa4);
+    n = At<int>(text, At<float>(text, 0xa0) > 0 ? 0xa8 : 0xa4); // the stretch from..to has not begun to appear: a page just laid out says all of it
+    if (n > At<int>(text, 0x88)) n = At<int>(text, 0x88);
+    if (!all || n <= 0 || n > 4000) return false;
     std::memcpy(copy, all, n * sizeof *copy);
   } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
   to->assign(copy, copy + n); return true;
@@ -142,7 +145,7 @@ static bool FindIn(std::uintptr_t base) {
   } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 static DWORD WINAPI Watch(void *) {
-  for (;;) { EngineBody::Ready("malie", Found); InterlockedExchange(&Hide, EngineBody::Control() ? 1 : 0); Sleep(250); }
+  for (;; Sleep(100)) { EngineBody::Ready("malie", Found); const LONG hide = EngineBody::Control(); if (InterlockedExchange(&Hide, hide) != hide && hide) BodyStream::Undrawn("malie", Sig.draw); }
 }
 static bool Hook(std::uintptr_t at, const char *name, void (*run)(hook_context *, HookParam *, TextBuffer *, uintptr_t *)) {
   HookParam hp; hp.address = at; hp.type = CODEC_UTF16 | USING_STRING | NO_CONTEXT; hp.text_fun = run; return NewHook(hp, name);
@@ -154,7 +157,7 @@ static bool Attach(std::uintptr_t base) {
   if (!Hook(Sig.destroy, "MalieBodyEnd", [](hook_context *context, HookParam *, TextBuffer *, uintptr_t *) { Destroy(context->stack[1]); }) ||
       !Hook(Sig.scene, "MalieBodyScene", [](hook_context *, HookParam *, TextBuffer *, uintptr_t *) { Scene(); }) ||
       !Hook(Sig.range, "MalieBodyRange", [](hook_context *context, HookParam *, TextBuffer *, uintptr_t *) { Range(context->stack[1]); }) ||
-      !Hook(Sig.draw, "MalieBody", [](hook_context *context, HookParam *, TextBuffer *buffer, uintptr_t *) {
+      !Hook(Sig.draw, BodyStream::Name, [](hook_context *context, HookParam *, TextBuffer *buffer, uintptr_t *) {
         std::wstring line;
         if (Draw(context->stack[1], context->stack[2], &line)) context->stack[2] = Unseen(context->stack[2]);
         if (!line.empty()) buffer->from(line);

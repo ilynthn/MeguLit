@@ -57,4 +57,20 @@ function stopLayoutBrowser(socket,launcher){
   try{socket.send(JSON.stringify({id:0,method:'Browser.close'}));}catch{fallback();}
  });
 }
-module.exports={launchLayoutBrowser,stopLayoutBrowser,stopLayoutProcess,checkLayoutProfile};
+
+/* With Edge's job gone, a virus scanner or the indexer can still have a file of the profile open for a moment. The test that had passed
+   then failed while it deleted its folder (EBUSY, translation-overflow-place.test.cjs on a busy PC, 2026-12-23). Windows renames no folder
+   with an open file below it, so the profile is free once it could be renamed. It gets its name back: a test may start Edge on it again.
+   The wait ends after 10 s, and the test's own delete then says what is wrong. */
+async function profileReleased(profile){
+ if(process.platform!=='win32'||!fs.existsSync(profile))return;
+ const aside=profile+'.free',end=Date.now()+10000;
+ const renamed=async(from,to)=>{
+  for(;;){
+   try{fs.renameSync(from,to);return true;}catch(error){if(!['EBUSY','EPERM','EACCES'].includes(error.code)||Date.now()>end)return false;}
+   await new Promise(resolve=>setTimeout(resolve,50));
+  }
+ };
+ if(await renamed(profile,aside))await renamed(aside,profile);
+}
+module.exports={launchLayoutBrowser,stopLayoutBrowser,stopLayoutProcess,checkLayoutProfile,profileReleased};

@@ -53,11 +53,14 @@ impl Broker {
  }
  fn request(&self,request:Value)->Reply{
   if CLOSING.load(Ordering::SeqCst){return Err("SERVICE_CLOSING".into());}
+  /* a game start answers when the game is up, has ended or was cancelled, however long that takes (services/game-readiness.cjs) */
+  let unbounded=request["action"]=="launch";
   let id=self.serial.fetch_add(1,Ordering::Relaxed);let(tx,rx)=mpsc::channel();
   {let mut process=self.process.lock().map_err(|_|"SERVICE_LOCK_FAILED")?;if CLOSING.load(Ordering::SeqCst){return Err("SERVICE_CLOSING".into());}self.start(&mut process)?;
    self.pending.lock().unwrap_or_else(|e|e.into_inner()).insert(id,tx);let encoded=json!({"id":id,"request":request}).to_string()+"\n";
    if process.as_mut().unwrap().input.write_all(encoded.as_bytes()).is_err(){self.pending.lock().unwrap_or_else(|e|e.into_inner()).remove(&id);crate::yui::mark("service-disconnected");return Err("SERVICE_DISCONNECTED".into());}
   }
+  if unbounded{return rx.recv().unwrap_or_else(|_|Err("SERVICE_DISCONNECTED".into()));}
   match rx.recv_timeout(Duration::from_secs(240)){Ok(result)=>result,Err(_)=>{self.pending.lock().unwrap_or_else(|e|e.into_inner()).remove(&id);crate::yui::mark("service-timeout");Err("SERVICE_TIMEOUT".into())}}
  }
 }
