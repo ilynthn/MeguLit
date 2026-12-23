@@ -39,6 +39,8 @@ async function front(g) { if (!g.fg) await desk('front', g.hwnd); }
 async function at(g, fx, fy, button) { await front(g); await desk('click', Math.round(g.client[0] + g.client[2] * fx), Math.round(g.client[1] + g.client[3] * fy), button || 'left'); }
 const VK = { enter: 0x0D, esc: 0x1B, space: 0x20, ctrl: 0x11, down: 0x28, up: 0x26, left: 0x25, right: 0x27, z: 0x5A, x: 0x58, h: 0x48 };
 
+const MENU = /Ren'Py|Unity/.test(S.engine); // a right click opens the save menu there: never sent, the log is left by turning the wheel back
+
 /* ---- MeguLit ---- */
 const PROBE = fs.readFileSync(path.join(__dirname, 'guest', 'probe.js'), 'utf8');
 async function probe() { try { const v = await cdp('/reader/', PROBE, 8000); const p = JSON.parse(v); if (Array.isArray(p.rects)) return p; } catch { } return { text: '', rects: [], extras: [], own: [], shut: [], cls: 'NO READER', popup: false }; }
@@ -134,6 +136,12 @@ function unpack(file) {
   if (!x) throw new Stop('no-program'); log('program', path.relative(GAMES, x.f)); return x.f;
 }
 
+/* These machines have no graphics card: a game on NW.js that needs WebGL draws with the software renderer it ships. Only this copy's own settings file */
+function softwareDrawing(exe) {
+  const d = path.dirname(exe), f = path.join(d, 'package.json'), has = p => fs.existsSync(path.join(d, p)); if (!has('nw.dll') || !has('package.json')) return;
+  const args = has('vk_swiftshader.dll') ? '--use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist' : has('swiftshader') ? '--use-gl=swiftshader --ignore-gpu-blacklist' : ''; if (!args) return log('no software renderer in the package');
+  const j = JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); j['chromium-args'] = `${j['chromium-args'] || ''} ${args}`.trim(); fs.writeFileSync(f, JSON.stringify(j, null, 2)); log('software drawing', j['chromium-args']);
+}
 /* An official runtime the work asks for (RPG Maker's RTP), installed with its own silent switches */
 function runtimes() {
   (S.before || []).forEach((b, i) => {
@@ -227,7 +235,7 @@ async function reachText() {
     await desk('grab', 'now'); still = i && await desk('diff', 'now', 'before', ...g.client) < .004 ? still + 1 : 0; if (!still) changed++; await desk('grab', 'before');
     if (still < 2 || i % 6 === 0) await shot('way', { box: g.client, max: 800, frame: 'now' });
     if (still >= 3) { // also when a title's own labels were read as a line
-      seen = 0; still = 0; for (const s of S.whenStill || []) await step(s); if (await pressButton(g)) continue; await at(g, .5, .5, 'right'); await sleep(1500); }
+      seen = 0; still = 0; for (const s of S.whenStill || []) await step(s); if (await pressButton(g)) continue; if (!MENU) { await at(g, .5, .5, 'right'); await sleep(1500); } }
     if (seen) await advance(p); else if (i % 3 === 2) { await front(g); await desk('key', VK.enter); } else await at(g, ...(p.rects.length ? freePoint(g, p, await origin()) : S.at || [.5, .5]));
     await sleep(2000);
   }
@@ -269,7 +277,7 @@ async function backlog(p) {
   const g = await game(); if (!g) return; await front(g); await desk('move', g.client[0] + (g.client[2] >> 1), g.client[1] + (g.client[3] >> 1)); await sleep(300); await desk('grab', 'nolog');
   for (let k = 0; k < 3; k++) { await desk('wheel', 1); await sleep(300); } await sleep(900); await desk('grab', 'log'); const d = await desk('diff', 'nolog', 'log', ...g.client), q = await probe(); await shot('backlog', { box: g.client, frame: 'log' });
   R.backlog = { changed: d, text: q.text.slice(0, 40), chars: q.rects.length }; if (d < .02) return;
-  await at(g, .5, .35, 'right'); await sleep(1500); const b = await probe(); R.backlog.back = b.text === p.text; await shot('backlog-closed', { box: g.client });
+  if (MENU) for (let k = 0; k < 6; k++) { await desk('wheel', -1); await sleep(300); } else await at(g, .5, .35, 'right'); await sleep(1500); const b = await probe(); R.backlog.back = b.text === p.text; await shot('backlog-closed', { box: g.client });
 }
 /* What is left of a game after MeguLit went: its processes and windows, and what Windows wrote down about a crash */
 function processes() { try { return cp.execFileSync('powershell', ['-NoProfile', '-Command', "Get-Process | Where-Object Path | ForEach-Object { \"$($_.Id)|$($_.Path)\" }"], { encoding: 'utf8' }).split(/\r?\n/).filter(x => inside(x.split('|')[1])).map(x => x.split('|')[0] + ' ' + path.basename(x)); } catch { return ['?']; } }
@@ -308,7 +316,7 @@ function finish() {
   let exe; deskStart(); await desk('minimize');
   try {
     say('download'); const file = fetchSample(); say('unpack'); runtimes(); let setup = file; if (S.wizard === true) { setup = path.join(GAMES, 'setup.exe'); fs.mkdirSync(GAMES, { recursive: true }); fs.renameSync(file, setup); } else { exe = unpack(file); fs.rmSync(file, { force: true }); }
-    if (S.wizard) { say('setup'); exe = await wizard(setup); }
+    if (S.wizard) { say('setup'); exe = await wizard(setup); } softwareDrawing(exe);
     clock = Date.now(); setTimeout(() => { why('hung', now); R.early = !R.lines.length; finish(); }, LIMIT + 3 * 60000).unref();
     say('megulit'); if (!startTask(['up', APP])) throw new Stop('megulit-start', 'no debugging port'); await sleep(5000);
     const title = path.basename(path.dirname(exe)); const saved = await call('save_game', { title, executable: exe, titleAuto: true }); await sleep(4000);
@@ -325,7 +333,7 @@ function finish() {
     say('to the dialogue'); await sleep(3000); let p = await reachText(); R.steps.text = Math.round((Date.now() - started) / 1000); save();
     say('lines'); let prev = '', back = 0; const met = new Map();
     const round = () => { if (p.text === prev) return false; const n = (met.get(p.text) || 0) + 1; met.set(p.text, n); return p.text && n > 2 && met.size < 5; }; // the same few sentences again and again: a settings screen's sample text, not the story
-    const leaveSettings = async () => { why('settings-screen', p.text.slice(0, 30)); if (back++ > 1) throw new Stop('settings-stuck'); await shot('settings'); R.lines.length = 0; met.clear(); const g = await game(); await at(g, .5, .5, 'right'); await sleep(2500); p = await reachText(); prev = ''; };
+    const leaveSettings = async () => { why('settings-screen', p.text.slice(0, 30)); if (back++ > 1) throw new Stop('settings-stuck'); await shot('settings'); R.lines.length = 0; met.clear(); const g = await game(); if (MENU) { await front(g); await desk('key', VK.esc); } else await at(g, .5, .5, 'right'); await sleep(2500); p = await reachText(); prev = ''; };
     for (let i = 0; i < 8 && left() > 4 * 60000; i++) {
       if (isChoice(p)) await choice(p); p = await inspect(i, prev); save();
       if (i === 2 && p.text) await learningOff(p); if (i === 3 && p.text) { await clickWord(p); p = await probe(); }
