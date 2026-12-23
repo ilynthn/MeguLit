@@ -105,7 +105,7 @@ test('web path end to end over a fake DevTools page: report -> ToMe_CHARS, canar
 test('HookBridge and hook-native: char records reach the front end as hookCharRects; Ren\'Py gets the engine hide',()=>{
  const b=read('native/HookBridge.cs');
  assert.ok(b.includes('if(line.StartsWith("ToMe_CHARS ",StringComparison.Ordinal)){if(line.Length<=28000)Emit(new{type="hookChars",line=line});continue;}'));
- assert.ok(b.includes('if(tag=="KRKR"||tag=="RENPY")StartEngineHide(tag);'));
+ assert.ok(b.includes('if(tag=="KRKR"||tag=="RENPY"||tag=="RGSS")StartEngineHide(tag);'));
  assert.ok(b.includes('if(!TextPathCanary.Allowed(path)){Diagnostic(path+" invisible drawing off for this game (crash canary): "'));
  assert.ok(b.includes('if(want)TextPathCanary.Arm(path);'));
  assert.ok(b.includes('TextPathCanary.Exited(GameProcess.ExitCode)'));

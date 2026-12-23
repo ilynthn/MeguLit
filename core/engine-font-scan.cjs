@@ -42,13 +42,18 @@ function score(names,cov,hint=''){
 function candidate(buf,source,hint=''){const names=allNames(buf),cov=coverage(buf),s=score(names,cov,hint);return {family:familyName(buf)||names[0]||'',names,source,score:s,...cov,data:buf};}
 
 /* --- Unity --- */
-function unityData(root){try{for(const n of fs.readdirSync(root))if(/_Data$/i.test(n)&&fs.existsSync(path.join(root,n,'globalgamemanagers')))return path.join(root,n);}catch{}return '';}
+function unityData(root){try{for(const n of fs.readdirSync(root))if(/_Data$/i.test(n)&&['globalgamemanagers','data.unity3d'].some(k=>fs.existsSync(path.join(root,n,k))))return path.join(root,n);}catch{}return '';}
 function walk(dir,test,max=4000,out=[]){let list;try{list=fs.readdirSync(dir,{withFileTypes:true});}catch{return out;}for(const e of list){if(out.length>=max)break;const f=path.join(dir,e.name);if(e.isDirectory())walk(f,test,max,out);else if(test(e.name,f))out.push(f);}return out;}
 /* "<Name> SDF" TMP font asset names (length-prefixed strings) */
 function sdfNames(buf){const out=new Set();const re=/([A-Za-z0-9][A-Za-z0-9 _\-+.]{2,60}?)[ _-]SDF/g;const s=buf.toString('latin1');let m;while((m=re.exec(s))&&out.size<64)out.add(m[1].trim());return [...out];}
 function unity(root,data){
  const ufs=require('../services/original-engines/unityfs.cjs');const found=[],sdf=new Set();
- const serialized=fs.readdirSync(data).filter(n=>/^(resources\.assets|sharedassets\d+\.assets|level\d+|globalgamemanagers\.assets)$/i.test(n)).map(n=>path.join(data,n));
+ const player=n=>/^(resources\.assets|sharedassets\d+\.assets|level\d+|globalgamemanagers\.assets)$/i.test(n);
+ const serialized=fs.readdirSync(data).filter(player).map(n=>path.join(data,n));
+ /* a player built with compression keeps those same files in one bundle, data.unity3d */
+ const packed=path.join(data,'data.unity3d');
+ for(const nd of fs.existsSync(packed)?ufs.list(packed)||[]:[]){if(!player(nd.name))continue;let node;try{node=ufs.readNode(packed,nd.index,512<<20);}catch{continue;}if(!node)continue;
+  for(const b of fontsIn(node.data))found.push(candidate(Buffer.from(b),nd.name));for(const n of sdfNames(node.data))sdf.add(n);}
  for(const f of serialized){for(const b of fontsInFile(f))found.push(candidate(b,path.basename(f)));}
  const stream=path.join(data,'StreamingAssets');let bundles=walk(stream,(n,f)=>/\.bundle$|\.unity3d$|\.ab$/i.test(n)&&/font|tmp/i.test(path.relative(stream,f)),200);
  if(!bundles.length&&!found.some(c=>c.score!==null))bundles=walk(stream,n=>/\.bundle$|\.unity3d$/i.test(n),400).filter(f=>{try{return fs.statSync(f).size<40<<20;}catch{return false;}});

@@ -6,7 +6,9 @@
 //   vtable slot 7  the message routine:        int (this; id, message, w, l, x, y), ret 18h
 // The routine hands message numbers above 100h to a second jump table that starts at the plane's own first message. That number
 // moves from build to build, the order behind it does not:
-//   kcTaskStringPlane2:   +0 a new text object, +2 text (l), +3 clear, +5 show all of it at once
+//   kcTaskStringPlane2:   +0 a new text object, +2 text (l), +3 clear, +5 show all of it at once,
+//                         +7 draw it up to a pause (l): a page is given piece by piece with a mark after each, l counts the marks passed.
+//                         "show all" stops there too, and a clear puts it back to the first one
 //   kcTaskStringPlaneNv:  +0 a new text object, +2 text (l), +3 text of the second kind (l), +4 clear, +6 show all, +13 a new paragraph
 // Below 100h are the messages of every task; the one that puts the plane on screen or takes it off is found the same way (Shown).
 #pragma once
@@ -14,9 +16,9 @@
 #include <cstring>
 #include <string>
 namespace CS2PlaneSig {
-struct Class { const char *name; bool wide; int more, clear, show, paragraph; }; // wide: its text is UTF-8; more / paragraph: -1 = none
+struct Class { const char *name; bool wide; int more, clear, show, paragraph, draw; }; // wide: its text is UTF-8; more / paragraph / draw: -1 = none
 static const Class Classes[] = {
-  {"kcTaskStringPlane2", false, -1, 3, 5, -1}, {"kcTaskStringPlaneNv", false, 3, 4, 6, 13}, {"kcTaskStringPlaneNvUTF8", true, 3, 4, 6, 13}};
+  {"kcTaskStringPlane2", false, -1, 3, 5, -1, 7}, {"kcTaskStringPlaneNv", false, 3, 4, 6, 13, -1}, {"kcTaskStringPlaneNvUTF8", true, 3, 4, 6, 13, -1}};
 enum { Count = 3, Setup = 0, Text = 2, UpdateSlot = 2, MessageSlot = 7 };
 struct Image { const unsigned char *at; std::uint32_t va, size; // the loaded program, `at` = the byte at address `va`
   bool has(std::uint32_t p, std::uint32_t n) const { return p >= va && n <= size && p - va <= size - n; }
@@ -93,6 +95,10 @@ inline std::uint32_t First(const Image &im, std::uint32_t routine, const Class &
     if (!nText || nText > 0x60 || !nClear || !nShow) continue;
     // a clear forgets three counters, the text's case one, and "show all" asks for -1 characters
     if (Stores(im.of(clear), nClear) != 3 || Stores(im.of(text), nText) != 1 || !PushesAll(im.of(show), nShow)) continue;
+    if (k.draw >= 0) { // it keeps the pause in one counter
+      const std::uint32_t draw = im.word(table + 4 * k.draw); const size_t n = CaseSize(im, draw);
+      if (!n || n > 0x60 || Stores(im.of(draw), n) != 1) continue;
+    }
     if (found) return 0;
     found = first;
   }

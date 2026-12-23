@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 2026-12-23 没有种子、没人校准过的 Wolf RPG Editor、LiveMaker、DxLib 游戏：以前只有悬浮框，原文一直留在游戏窗口里。
+/* 2026-12-23 没有种子、没人校准过的 Wolf RPG Editor、LiveMaker、DxLib、Malie、NeXAS 游戏：以前只有悬浮框，原文一直留在游戏窗口里。
    引擎侧（native/megulithook/WolfBody.h、LiveMakerBody.h、DxLibBody.h）认出这一版画正文的地方后说 ready，把正文按自己的文本流
    MeguLitBody 交出来，每个字的位置随记录行上报；这里走真实的 HookNative → OverlayPlacement。 */
 const test=require('node:test'),assert=require('node:assert/strict');
 const Profiles=require('../core/profiles/index.cjs'),ED=require('../core/engine-draw.cjs'),B=require('../core/engine-body.cjs');
 const {HookNative}=require('../core/hook-native.cjs');
 const {live,throughBridge}=require('./helpers/engine-body-live.cjs');
-const ENGINES=['wolf','livemaker','dxlib'];
+const ENGINES=['wolf','livemaker','dxlib','malie','nexas'];
 const row=(n,x,y)=>Array.from({length:n},(_,i)=>`${x+i*24},${y},24`).join(';');
 const body=(e,m,at,n,x,y,text)=>`ToMe_DRAWRUN engine=${e} body=${m} at=${at} canvas=640,480 size=24 color=ffffffff pen=${row(n,x,y)} text=${text}`;
 const unseeded=(engine,ready)=>Profiles.profileFor({engine,exe:'game.exe',...(ready&&{layoutReady:engine})});
@@ -26,7 +26,17 @@ for(const engine of ENGINES){
   assert.equal(q.bodyStream,'MeguLitBody');
   const skip=new RegExp(q.autoSelectSkip.join('|'));
   assert.equal(skip.test('MeguLitBody'),false);
-  for(const other of ['Wolf RPG','LiveMaker','GetGlyphOutlineA','TextOutA'])assert.equal(skip.test(other),true,other);
+  for(const other of ['Wolf RPG','LiveMaker','GetGlyphOutlineA','TextOutA','Malie5','malie_6','NeXAS5'])assert.equal(skip.test(other),true,other);
+ });
+
+ test(`${engine}：有种子的游戏照旧用原来的文本流，不会自动换到引擎侧自己的那条`,()=>{
+  const seeded=Profiles.profileFor({engine,exe:'D:/g/Known.exe',officialGame:{source:{scriptReading:true}}});
+  assert.doesNotMatch(seeded.layers,/engine-uncalibrated/);
+  const p=bridge(seeded).bridgeProfile();
+  assert.equal(p.bodyStream,undefined);
+  const skip=new RegExp(p.autoSelectSkip.join('|'));
+  assert.equal(skip.test('MeguLitBody'),true);
+  for(const other of ['Wolf RPG','LiveMaker','GetGlyphOutlineA','TextOutA','Malie5','malie_6','NeXAS5'])assert.equal(skip.test(other),false,other);
  });
 
  test(`${engine}：第一句起就藏；悬浮框（不藏）时、按着快进键时都不藏`,()=>{
