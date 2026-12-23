@@ -51,5 +51,5 @@ test('page modes use the hand-set size instead of the game\'s',()=>{
  assert.match(src,/function userSize\(p,cn\)\{if\(p\.sizeSource!=='user'\)return 0;/);
  assert.match(src,/function placeGrid\(G\)\{let info=/);
  assert.match(src,/const own=userSize\(p\);if\(own\)\{const f=own\/size;size=own;pitch\*=f;rowH\*=f;\}/);
- assert.match(src,/const own=userSize\(p\);if\(own\)\{width\*=own\/size;size=own;\}/);
+ assert.match(src,/own=userSize\(p\),many=/);assert.match(src,/const grow=own\?own\/size:1;width\*=grow;size\*=grow;/);
 });

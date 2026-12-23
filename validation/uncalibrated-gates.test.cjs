@@ -88,7 +88,7 @@ async function fullPage(browser,keys){
   const line=(id,text,y)=>({id,text,rects:[...text].map((_,i)=>[60+(i%30)*22,y+Math.floor(i/30)*30,22,24])});
   b.textPlacePage({awake:true,armed:true,engineRows:true,client:[804,604],lines:rows.map((t,i)=>line('krkr:'+i,t,430+i*36))});
   return new Promise(r=>setTimeout(()=>{const cn=row.getBoundingClientRect(),jp=[...document.querySelectorAll('.megulit-hook-reader .sentence-text:not(.megulit-old-line) .char-token')].map(e=>e.getBoundingClientRect());
-   r({cnTop:cn.top,cnBottom:cn.bottom,jpTop:Math.min(...jp.map(r=>r.top)),jpBottom:Math.max(...jp.map(r=>r.bottom)),garbled:document.body.classList.contains('megulit-place-garbled'),
+   r({cnLeft:cn.left,jpEnd:Math.max(...jp.map(r=>r.right)),cnTop:cn.top,cnBottom:cn.bottom,jpTop:Math.min(...jp.map(r=>r.top)),jpBottom:Math.max(...jp.map(r=>r.bottom)),garbled:document.body.classList.contains('megulit-place-garbled'),
     old:[...document.querySelectorAll('.megulit-old-line')].map(o=>{const t=[...o.querySelectorAll('.char-token')].map(e=>e.getBoundingClientRect());return [Math.min(...t.map(r=>r.top)),Math.max(...t.map(r=>r.bottom))];})});},800));});
  await page.close();return out;
 }
@@ -96,12 +96,12 @@ test('page.engineRowsFit and page.pageVerdict on a full KiriKiri page, off (main
  const browser=await launch();
  try{
   const off=await fullPage(browser,[]),seen=JSON.stringify(off);
-  assert.ok(off.cnBottom<=off.jpTop+1,'off: the translation stays above its line, out of the buttons\' strip '+seen);
-  assert.ok(off.old.some(([top,bottom])=>off.cnTop<bottom&&off.cnBottom>top),'off: as on main, it lies over an earlier sentence of the page '+seen);
+  /* 2026-12-23: on main it went above its line, over an earlier sentence of the page; now it takes the rest of the line's own row */
+  const beside=m=>m.cnLeft>=m.jpEnd&&(m.cnTop+m.cnBottom)/2>m.jpTop&&(m.cnTop+m.cnBottom)/2<m.jpBottom&&m.cnBottom<=839+1;
+  assert.ok(beside(off),'off: right of its line, never above it '+seen);
   assert.equal(off.garbled,true,'off: the broken-copy verdict stays '+seen);
   const fit=await fullPage(browser,['page.engineRowsFit']),fseen=JSON.stringify(fit);
-  assert.ok(fit.cnTop>=fit.jpBottom-1&&fit.cnBottom<=839+1,'on: the translation takes the strip under the page, inside the client '+fseen);
-  assert.ok(fit.old.every(([top,bottom])=>fit.cnBottom<=top||fit.cnTop>=bottom),'on: it keeps off every earlier sentence '+fseen);
+  assert.ok(beside(fit),'on: the same place, clear of every earlier sentence '+fseen);
   assert.equal(fit.garbled,true,'page.pageVerdict is a key of its own '+fseen);
   const verdict=await fullPage(browser,['page.pageVerdict']);
   assert.equal(verdict.garbled,false,'page.pageVerdict on: a page with places of its own ends the verdict');
