@@ -58,6 +58,8 @@
   - Nitroplus（system.dll 一代，沙耶の唄 等）：[engine-nitroplus-draw.md](engine-nitroplus-draw.md) 画字例程、调用方角色、源头隐藏正文，改 NitroDraw 钩子前读
   - Artemis：[engine-artemis-embed.md](engine-artemis-embed.md) **[权威]** 内嵌读码表：逐版本的正文、名字、选项读取点和写回点，名字层和选项层怎么隐藏
   - BGI：[engine-bgi-embed.md](engine-bgi-embed.md) **[权威]** 各版本的读码表（正文、名字、选项、回想的读取点和写回点）；[re-bgi-validation-20261122.md](re-bgi-validation-20261122.md)（[来源](third-party-bgi-validation-20261122.md)）
+  - Malie：[engine-malie-embed.md](engine-malie-embed.md) 消息窗的画字和显示范围、藏正文并报位置，改 MalieBody 钩子前读
+  - NeXAS：[engine-nexas-embed.md](engine-nexas-embed.md) 文字对象的字段、消息窗当前句、藏正文并报位置，改 NexasBody 钩子前读
   - YU-RIS：[engine-yuris-embed.md](engine-yuris-embed.md) **[权威]** 各版本的读码表（正文、名字、选项、回想的读取点和写回点）和消息写回
   - Ren'Py：[engine-renpy-embed.md](engine-renpy-embed.md)（内嵌读码表）、[re-renpy-live.md](re-renpy-live.md)、[re-renpy-bounded-pickle.md](re-renpy-bounded-pickle.md)、[re-renpy-compiled-groups.md](re-renpy-compiled-groups.md)、[re-renpy-compiled-root.md](re-renpy-compiled-root.md)、[re-renpy-explicit-track.md](re-renpy-explicit-track.md)、[re-renpy-node-state.md](re-renpy-node-state.md)、[re-renpy-rpc2.md](re-renpy-rpc2.md)
   - RPG Maker：[engine-rpgmaker-embed.md](engine-rpgmaker-embed.md)（MV/MZ 内嵌读码表）、[engine-rgss.md](engine-rgss.md)、[rpgmv-container-private-chain-20261122.md](rpgmv-container-private-chain-20261122.md)、[rpgmv-creatures-singleexe.md](rpgmv-creatures-singleexe.md)（[来源](third-party-rpgmv-container-20261122.md)）
