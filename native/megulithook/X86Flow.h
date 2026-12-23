@@ -108,16 +108,16 @@ namespace X86Flow
   // last call that does not return (a failed bounds check); 0 = not a routine
   inline size_t RoutineEnd(const uint8_t *b, size_t size, size_t start, size_t limit)
   {
-    int64_t far = (int64_t)start;
+    int64_t reach = (int64_t)start;
     for (size_t i = start; i < size && i < start + limit;)
     {
       Insn d;
       if (!Decode(b, size, i, &d)) return 0;
-      if (d.op == 0xcc && (int64_t)i > far) return i;
+      if (d.op == 0xcc && (int64_t)i > reach) return i;
       int64_t to = -1; bool always = false;
       const bool j = Branch(d, i, &to, &always);
-      if (j && to > far && to < (int64_t)(start + limit)) far = to;
-      if ((IsRet(d) || (j && always) || (d.op == 0xff && d.reg == 4)) && (int64_t)i >= far) return i + d.n;
+      if (j && to > reach && to < (int64_t)(start + limit)) reach = to;
+      if ((IsRet(d) || (j && always) || (d.op == 0xff && d.reg == 4)) && (int64_t)i >= reach) return i + d.n;
       i += d.n;
     }
     return 0;
@@ -170,7 +170,7 @@ namespace X86Flow
     static const int writesRm[] = {0x86, 0x87, 0x0fa4, 0x0fa5, 0x0fab, 0x0fac, 0x0fad, 0x0fb0, 0x0fb1, 0x0fb3, 0x0fba, 0x0fbb, 0x0fc0, 0x0fc1};
     static const int eights[] = {0x80, 0x86, 0x88, 0xc0, 0xc6, 0xd0, 0xd2, 0xf6, 0xfe};
     const bool framed = start + 3 <= size && b[start] == 0x55 && b[start + 1] == 0x8b && b[start + 2] == 0xec;
-    // slots: what the routine keeps on its stack, by the distance from its return address; esp: how far below it esp is, -1
+    // slots: what the routine keeps on its stack, by the distance from its return address; esp: how reach below it esp is, -1
     // unknown (after a call, or an aligned stack). Both compilers' frames reach the same slots through ebp or esp.
     State s; s.esp = 0; s.r[1].k = Ecx; s.r[2].k = Edx;
     bool live = true; uint32_t tested = 0;
