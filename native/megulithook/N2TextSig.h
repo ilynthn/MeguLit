@@ -8,7 +8,10 @@
 //   typewriter then copies one glyph a step into that image:
 //       reveal(object)         cdecl   layout = [object+OL]; cur = [layout+CUR]; blit(image = [layout+IMG], glyph of record cur)
 //   and the image is one sprite of the scene, composed in software every frame the scene is dirty:
-//       draw(sprite, flags)    cdecl   returns at once when the sprite's alpha [sprite+ALPHA] is 0
+//       block(object = eax)            a text block's own draw: its outline copies, then its image, each through the
+//                                      object's blit routine [object+BLIT](sprite, ..) (cdecl, four arguments, set by the
+//                                      script's blend mode; 0 = nothing was drawn)
+//       draw(sprite, flags)    cdecl   the plain blit routine; returns 0 at once when the sprite's alpha [sprite+ALPHA] is 0
 //       dirty(sprite)          ecx     adds the sprite's screen quad (four corners in [[sprite+XF]+CX..], +CY..) to the dirty box
 //       clear()                edi = layout   wipes the block's image (a new page)
 //       destroy(&layout)       cdecl   frees the records
@@ -18,6 +21,9 @@
 //       push ebp; call ruby; add esp,8; mov ecx,[esi+CUR]; mov edx,[esi+ecx*4+COLOUR]; mov eax,[edi+RSPR]; mov ecx,[eax+SX];
 //       push ebx; push edx; mov edx,[eax+GIMG]; push ecx; mov ecx,[esi+IMG]; push edx; mov edx,[eax+SY]; push ecx; call blit;
 //       add esp,10h; cmp [esi+VERT],0; jne J;  ...  J: mov ecx,[ebp+OS]; call dirty
+//   the object draw routine sends an object with a layout to block (0x454c68):
+//       cmp [esi+OL],0; jne T; cmp [esi+..],0; jne; mov eax,[esi+..]; mov edx,[esi+..]; push eax; mov eax,[esi+OS];
+//       lea ecx,[esi+..]; push ecx; mov ecx,[esi+BLIT]; push edx; push eax; call ecx;  ...  T: mov eax,esi; call block; mov eax,1
 // Nothing is an absolute address. A build whose routines have another shape matches nothing and the observer stays off.
 #pragma once
 #include <cstdint>
@@ -26,9 +32,9 @@ namespace N2TextSig {
 struct Seg { std::uint32_t va; const unsigned char *b; size_t n; };
 struct Result {
   bool ok = false; const char *why = "";
-  std::uint32_t reveal = 0, draw = 0, dirty = 0, clear = 0, destroy = 0;
-  // object: its layout and its sprite. layout: current character, vertical flag, records, tables, image
-  std::uint32_t objLayout = 0, objSprite = 0, cur = 0, vertical = 0, stride = 0, chars = 0, rubyChars = 0, capacity = 0,
+  std::uint32_t reveal = 0, draw = 0, dirty = 0, clear = 0, destroy = 0, block = 0;
+  // object: its layout, its sprite and its blit routine. layout: current character, vertical flag, records, tables, image
+  std::uint32_t objLayout = 0, objSprite = 0, objBlit = 0, cur = 0, vertical = 0, stride = 0, chars = 0, rubyChars = 0, capacity = 0,
                 rubyStart = 0, rubyBase = 0, rubyCount = 0, pageBreak = 0, wait = 0, image = 0;
   // record: its glyph sprite. sprite: position, image, alpha, transform. transform: corner x / y (4 words each). image: size, pixels
   std::uint32_t recSprite = 0, spriteX = 0, spriteY = 0, spriteImage = 0, alpha = 0, clip = 0, xform = 0, cornerX = 0, cornerY = 0,
@@ -38,6 +44,8 @@ static const char REVEAL[] = "55 8b 6c 24 08 56 8b b5 ?? ?? ?? ?? 8b 46 ?? 8b c8
                              "8b 96 ?? ?? ?? ?? 52 55 e8 ?? ?? ?? ?? 83 c4 08 8b 4e ?? 8b 94 8e ?? ?? ?? ?? 8b 47 ?? 8b 48 ?? 53 52 8b 50 ?? 51 8b 8e ?? ?? ?? ?? 52 "
                              "8b 50 ?? 51 e8 ?? ?? ?? ?? 83 c4 10 83 7e ?? 00 75";
 static const char DRAW[] = "8b 44 24 04 83 ec ?? 80 78 ?? 00 75 06 33 c0 83 c4 ?? c3 8b 48 ?? 85 c9 75";
+static const char BLOCK[] = "83 be ?? ?? ?? ?? 00 0f 85 ?? ?? ?? ?? 83 be ?? ?? ?? ?? 00 75 ?? 8b 86 ?? ?? ?? ?? 8b 96 ?? ?? ?? ?? 50 8b 86 ?? ?? ?? ?? 8d 8e ?? ?? ?? ?? 51 8b 8e ?? ?? ?? ?? 52 50 ff d1";
+static const char BLOCKHEAD[] = "55 8b ec 83 e4 f8 83 ec ?? 56 8b f0 8b 86";
 static const char DIRTY[] = "83 ec ?? 85 c9 0f 84 ?? ?? ?? ?? 8b 41 ?? 8b 50 04 53 8b 18 55 8b 68 08 8b 40 0c 03 c2 89 54 24 ?? 8b 51 ?? 8b 49 ?? 56 0f b7 b1 ?? ?? ?? ?? 57 "
                             "66 8b ba ?? ?? ?? ?? 66 8b 92";
 static const char CLEAR[] = "8b 87 ?? ?? ?? ?? 56 8b 70 ?? 03 f6 03 f6 0f af 70 ?? 8b 40 ?? 56 50 e8 ?? ?? ?? ?? 8b 87 ?? ?? ?? ?? 83 c4 08 85 c0 74 0d 8b 48 ?? 56 51 e8";
@@ -89,6 +97,16 @@ inline Result Find(const Seg *s, int ns) {
   h = One(s, ns, DRAW, va, n);
   if (!h) { r.why = n ? "several sprite routines" : "no sprite routine"; return r; }
   r.draw = va; r.alpha = h[9];
+  h = One(s, ns, BLOCK, va, n);
+  if (!h) { r.why = n ? "several object draw routines" : "no object draw routine"; return r; }
+  if (U32(h + 2) != r.objLayout || U32(h + 37) != r.objSprite) { r.why = "object draw routine reads another object"; return r; }
+  r.objBlit = U32(h + 50);
+  // T: mov eax,esi; call block; mov eax,1
+  { const std::uint32_t to = va + 13 + U32(h + 9); const unsigned char *t = At(s, ns, to, 12);
+    if (!t || t[0] != 0x8b || t[1] != 0xc6 || t[2] != 0xe8 || t[7] != 0xb8 || U32(t + 8) != 1) { r.why = "no text block call in the object draw routine"; return r; }
+    r.block = to + 7 + U32(t + 3);
+    const unsigned char *b = At(s, ns, r.block, 18);
+    if (!b || !Match(b, 18, BLOCKHEAD) || U32(b + 14) != r.objSprite) { r.why = "text block routine has another shape"; return r; } }
   h = One(s, ns, CLEAR, va, n);
   if (!h) { r.why = n ? "several page clear routines" : "no page clear routine"; return r; }
   if (U32(h + 2) != r.image) { r.why = "page clear routine wipes another image"; return r; }

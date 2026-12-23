@@ -24,10 +24,11 @@ static Image Load(const N2TextBuild &build, bool withCaller = true) {
   std::vector<unsigned char> caller(hi - lo, 0x90);
   for (const auto &w : build.caller) { auto b = Bytes(w.hex); memcpy(caller.data() + (w.va - lo), b.data(), b.size()); }
   if (withCaller) m.data.push_back(caller);
-  for (size_t i = 0; i < m.data.size(); i++) m.segs.push_back({i < 6 ? build.windows[i].va : lo, m.data[i].data(), m.data[i].size()});
+  for (size_t i = 0; i < m.data.size(); i++) m.segs.push_back({i < 8 ? build.windows[i].va : lo, m.data[i].data(), m.data[i].size()});
   return m;
 }
-static int Index(const N2TextBuild &build, unsigned rva) { for (int i = 0; i < 6; i++) if (build.windows[i].va == build.base + rva) return i; return -1; }
+static int Index(const N2TextBuild &build, unsigned rva) { for (int i = 0; i < 8; i++) if (build.windows[i].va == build.base + rva) return i; return -1; }
+static int Holding(const N2TextBuild &build, unsigned rva) { for (int i = 0; i < 8; i++) if (build.windows[i].va <= build.base + rva && build.base + rva < build.windows[i].va + strlen(build.windows[i].hex) / 2) return i; return -1; }
 int main() {
   for (const auto &build : N2TextBuilds) {
     Image m = Load(build);
@@ -35,6 +36,7 @@ int main() {
     printf("[%s] %s\n", build.name, r.ok ? "found" : r.why);
     Check(r.ok && r.reveal - build.base == build.reveal && r.draw - build.base == build.draw, "typewriter and sprite routines");
     Check(r.ok && r.dirty - build.base == build.dirty && r.clear - build.base == build.clear && r.destroy - build.base == build.destroy, "dirty, page clear and destructor");
+    Check(r.ok && r.block - build.base == build.block && r.objBlit == 0x126c, "text block draw routine and the object's blit routine");
     Check(r.ok && r.objLayout == 0x1204 && r.objSprite == 0x1200 && r.cur == 0x2c && r.vertical == 0x24, "object and layout fields");
     Check(r.ok && r.stride == 0x54 && r.chars == 0x412c && r.capacity == 0x800 && r.rubyChars == 0x2e12c, "character records and their capacity");
     Check(r.ok && r.rubyStart == 0x5c12c && r.rubyBase == 0x5e12c && r.rubyCount == 0x6012c && r.pageBreak == 0x6412c && r.wait == 0x60, "ruby, page break and click wait tables");
@@ -50,6 +52,12 @@ int main() {
       Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, "dirty routine has another shape"), "another dirty routine is refused"); }
     { Image x = Load(build); int i = Index(build, build.draw); x.data[i][7] = 0x90; x.segs[i].b = x.data[i].data();
       Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, "no sprite routine"), "another sprite routine is refused"); }
+    { Image x = Load(build); int i = Holding(build, build.block); x.data[i][build.base + build.block - build.windows[i].va + 11] = 0xf1; x.segs[i].b = x.data[i].data();
+      Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, "text block routine has another shape"), "another text block routine is refused"); }
+    { Image x = Load(build); int i = Holding(build, build.block); x.data[i][1] = 0xc7; x.segs[i].b = x.data[i].data();
+      Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, "no text block call in the object draw routine"), "an object draw routine without the text block call is refused"); }
+    { Image x = Load(build); int i = Holding(build, build.block) - 1; x.data[i][37] ^= 0x10; x.segs[i].b = x.data[i].data();
+      Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, "object draw routine reads another object"), "an object draw routine of another object is refused"); }
     { Image x = Load(build); int i = Index(build, build.clear); x.data[i][2] ^= 0x10; x.segs[i].b = x.data[i].data();
       Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, "page clear routine wipes another image"), "a clear of another image is refused"); }
     { Image x = Load(build); int i = Index(build, build.destroy); x.data[i][37] ^= 0x10; x.segs[i].b = x.data[i].data();

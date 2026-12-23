@@ -7,9 +7,9 @@
 // the scene, composed in software, turned and moved by the script (a vertical block is laid out as rows and its sprite
 // turned a quarter). So the observer reports, per block, the sprite's screen quad and, per paragraph (the characters
 // between two click waits), every character's cell in the block's image. core/n2system-draw.cjs puts the two together.
-//   ToMe_DRAWRUN engine=n2system on: reveal=<rva> draw=<rva> clear=<rva> destroy=<rva>
+//   ToMe_DRAWRUN engine=n2system on: reveal=<rva> draw=<rva> clear=<rva> destroy=<rva>       (draw: the text blocks' own draw routine)
 //   ToMe_DRAWRUN engine=n2system off: <why>
-//   ToMe_DRAWRUN engine=n2system xf id=<block> v=<0|1> a=<0|1> img=<w>x<h> pos=<x>,<y> clip=<x0>,<y0>,<x1>,<y1> q=<x0>,<y0>,<x1>,<y1>,<x2>,<y2>,<x3>,<y3>
+//   ToMe_DRAWRUN engine=n2system xf id=<block> v=<0|1> a=<0|1> img=<w>x<h> pos=<x>,<y> clip=<x>,<y>,<w>,<h> q=<x0>,<y0>,<x1>,<y1>,<x2>,<y2>,<x3>,<y3>
 //       v: the block's font is a vertical one; a: the sprite's alpha is not 0; pos: the sprite's place; clip: the box it is composed into; q: its screen quad
 //   ToMe_DRAWRUN engine=n2system par id=<block> line=<n> at=<k> n=<count> hid=<0|1> cells=<x>,<y>,<w>,<h>;... raw=<6 hex digits a character>
 //       a paragraph in pieces of at most 12 characters, k = the piece's first character; cells in the block's image:
@@ -18,9 +18,11 @@
 //   ToMe_DRAWRUN engine=n2system end id=<block> line=<n>          the paragraph is complete
 //   ToMe_DRAWRUN engine=n2system clear id=<block>                 the engine wiped the block's image (a new page)
 //   ToMe_DRAWRUN engine=n2system gone id=<block>                  the block was freed
-// Hide (control file n2systemHide=1): the block's sprite is left out when the scene is composed (the sprite routine returns as
-// it does for alpha 0). Nothing of the game is changed: the image still holds the game's text, click waits, page breaks,
-// voices, the backlog and saves work on it, and with hide off the next composed frame shows it again.
+// Hide (control file n2systemHide=1): a reported block is left out when the scene is composed. The engine draws a text block
+// through the object's blit routine (the script's blend mode picks it); while the block's own draw routine runs, that slot
+// holds a routine that draws nothing and says so, as the engine's own do for alpha 0, and gets its value back when the draw
+// returns. Nothing else of the game is touched: the image still holds the game's text, click waits, page breaks, voices,
+// the backlog and saves work on it, and with hide off the next composed frame shows it again.
 // Opt-in: a program with .npa archives gets one thread that reads this process's control file
 // (%TEMP%\MeguLit\draw\<pid>.txt, core/engine-draw.cjs) every 2 s; the image is searched and hooked only once the file says
 // n2systemText=1 (draw.n2systemText, off in the kernel). x86 only.
@@ -37,7 +39,7 @@ static uintptr_t Base = 0;
 static volatile LONG Armed = 0, Installed = 0, On = 0, Hide = 0;
 static bool Tried = false;
 static CRITICAL_SECTION Lock;
-static void *OrigReveal = nullptr, *OrigDraw = nullptr, *OrigClear = nullptr, *OrigDestroy = nullptr;
+static void *OrigReveal = nullptr, *OrigBlock = nullptr, *OrigClear = nullptr, *OrigDestroy = nullptr;
 enum { MaxBlocks = 8, MaxPars = 32, Piece = 12 };
 // record fields (ints): the character, the glyph's offset from the pen and from the row's top, its advance, the font's height
 enum { RecCode = 0, RecLeft = 1, RecTop = 2, RecAdvance = 5, RecHeight = 7 };
@@ -47,7 +49,7 @@ struct Block {
   bool sent; int vertical, alpha, iw, ih; long px, py, clip[4]; short q[8];
 };
 static Block Blocks[MaxBlocks]; // under Lock
-static volatile LONG_PTR Sprites[MaxBlocks]; // the sprites of the live blocks, read by the sprite gate without the lock
+static volatile LONG_PTR Objects[MaxBlocks]; // the objects of the live blocks, read by the block gate without the lock
 static volatile LONG Composed[MaxBlocks], Redraw[MaxBlocks];
 static unsigned NextId = 0, NextLine = 0;
 template <class T> static T Rd(uintptr_t at) { return *(const T *)at; }
@@ -55,7 +57,7 @@ static Block *Of(uintptr_t layout) { for (Block &b : Blocks) if (b.layout == lay
 static void Drop(Block &b, const char *why) {
   if (!b.layout) return;
   Msg::Log("ToMe_DRAWRUN engine=n2system %s id=%u", why, b.id);
-  InterlockedExchangePointer((void **)&Sprites[&b - Blocks], nullptr);
+  InterlockedExchangePointer((void **)&Objects[&b - Blocks], nullptr);
   b = {};
 }
 // the sprite's place and quad, reported when it is new or has changed
@@ -103,7 +105,7 @@ static void RevealUnsafe(uintptr_t object) {
     for (Block &f : Blocks) if (!f.layout) { b = &f; break; }
     if (!b) { b = &Blocks[0]; for (Block &f : Blocks) if (f.id < b->id) b = &f; Drop(*b, "gone"); }
     *b = {}; b->layout = L; b->object = object; b->sprite = sprite; b->id = ++NextId;
-    InterlockedExchangePointer((void **)&Sprites[b - Blocks], (void *)sprite);
+    InterlockedExchangePointer((void **)&Objects[b - Blocks], (void *)object);
   }
   for (int i = 0; i < b->nPars; i++) if (cur >= b->pars[i].from && cur < b->pars[i].to) return;
   int to = cur + 1;
@@ -122,11 +124,14 @@ static void DestroyUnsafe(uintptr_t slot) { if (!slot) return; const uintptr_t L
 static void __cdecl OnReveal(uintptr_t object) { EnterCriticalSection(&Lock); __try { RevealUnsafe(object); } __except (EXCEPTION_EXECUTE_HANDLER) {} LeaveCriticalSection(&Lock); }
 static void __cdecl OnClear(uintptr_t layout) { EnterCriticalSection(&Lock); __try { ClearUnsafe(layout); } __except (EXCEPTION_EXECUTE_HANDLER) {} LeaveCriticalSection(&Lock); }
 static void __cdecl OnDestroy(uintptr_t slot) { EnterCriticalSection(&Lock); __try { DestroyUnsafe(slot); } __except (EXCEPTION_EXECUTE_HANDLER) {} LeaveCriticalSection(&Lock); }
-// 1 = leave this sprite out of the frame
-static int __cdecl OnSprite(LONG_PTR sprite) {
-  for (int i = 0; i < MaxBlocks; i++) if (Sprites[i] == sprite) { InterlockedIncrement(&Composed[i]); return Hide ? 1 : 0; }
+// 1 = leave this block out of the frame
+static int __cdecl OnBlock(LONG_PTR object) {
+  for (int i = 0; i < MaxBlocks; i++) if (Objects[i] == object) { InterlockedIncrement(&Composed[i]); return Hide ? 1 : 0; }
   return 0;
 }
+static int __cdecl NoBlit(void *, void *, void *, void *) { return 0; }
+static void *const NoBlitAt = (void *)NoBlit;
+static uintptr_t BlitSlot = 0; // S.objBlit
 static const DWORD Mxcsr = 0x1f80;
 // at the entry: [esp] the return address, [esp+4] the first argument; after pushfd and pushad they are 36 bytes further
 static __declspec(naked) void RevealGate() {
@@ -195,23 +200,34 @@ static __declspec(naked) void ClearGate() {
     jmp dword ptr [OrigClear]
   }
 }
-static __declspec(naked) void SpriteGate() {
+// the text block's draw: eax = the object, nothing on the stack. Hidden: the object's blit routine is NoBlit for this one call
+static __declspec(naked) void BlockGate() {
   __asm {
     pushfd
     pushad
-    mov eax,[esp+40]
     push eax
-    call OnSprite
+    call OnBlock
     add esp,4
     test eax,eax
-    jnz skip
+    jnz hidden
     popad
     popfd
-    jmp dword ptr [OrigDraw]
-  skip:
+    jmp dword ptr [OrigBlock]
+  hidden:
     popad
     popfd
-    xor eax,eax
+    push esi
+    push edi
+    mov esi,eax
+    mov edi,dword ptr [BlitSlot]
+    add edi,esi
+    push dword ptr [edi]
+    push dword ptr [NoBlitAt]
+    pop dword ptr [edi]
+    call dword ptr [OrigBlock]
+    pop dword ptr [edi]
+    pop edi
+    pop esi
     ret
   }
 }
@@ -232,11 +248,12 @@ static bool Scan() {
 static bool Install() {
   if (Installed) return true; if (Tried) return false; Tried = true;
   if (!Scan()) { Msg::Log("ToMe_DRAWRUN engine=n2system off: %s", S.why); return false; }
-  struct { std::uint32_t at; void *gate; void **orig; } hooks[] = {{S.reveal, (void *)RevealGate, &OrigReveal}, {S.draw, (void *)SpriteGate, &OrigDraw}, {S.clear, (void *)ClearGate, &OrigClear}, {S.destroy, (void *)DestroyGate, &OrigDestroy}};
+  BlitSlot = S.objBlit;
+  struct { std::uint32_t at; void *gate; void **orig; } hooks[] = {{S.reveal, (void *)RevealGate, &OrigReveal}, {S.block, (void *)BlockGate, &OrigBlock}, {S.clear, (void *)ClearGate, &OrigClear}, {S.destroy, (void *)DestroyGate, &OrigDestroy}};
   for (auto &h : hooks) if (MH_CreateHook((void *)(uintptr_t)h.at, h.gate, h.orig) != MH_OK) { Msg::Log("ToMe_DRAWRUN engine=n2system off: hook failed at %x", (unsigned)(h.at - Base)); return false; }
   for (auto &h : hooks) if (MH_EnableHook((void *)(uintptr_t)h.at) != MH_OK) { Msg::Log("ToMe_DRAWRUN engine=n2system off: hook failed at %x", (unsigned)(h.at - Base)); return false; }
   InterlockedExchange(&Installed, 1);
-  Msg::Log("ToMe_DRAWRUN engine=n2system on: reveal=%x draw=%x clear=%x destroy=%x", (unsigned)(S.reveal - Base), (unsigned)(S.draw - Base), (unsigned)(S.clear - Base), (unsigned)(S.destroy - Base));
+  Msg::Log("ToMe_DRAWRUN engine=n2system on: reveal=%x draw=%x clear=%x destroy=%x", (unsigned)(S.reveal - Base), (unsigned)(S.block - Base), (unsigned)(S.clear - Base), (unsigned)(S.destroy - Base));
   return true;
 }
 // first line "#cfg ... n2systemText=1 [n2systemHide=1] ..."
