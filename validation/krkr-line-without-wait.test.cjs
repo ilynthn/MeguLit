@@ -37,8 +37,8 @@ function stage(profile){
  h.base.children=[L];h.kag.fore.messages=[L];h.kag.back={messages:[]};h.st.ctl();h.st.install(L);
  const say=text=>{for(const ch of text)L.processCh(ch);};
  return {st:h.st,kag:h.kag,L,drawn,reports:h.reports,say,
-  /* KAG3: [r] goes to the next row; beginHyperLink sets inLink, endHyperLink puts it back to -1 */
-  option(i,text){L.lineLayerPos=0;L.lineLayerOriginY=ll.top=44*(i+1);L.inLink=i;say(text);L.inLink=-1;},
+  /* KAG3: [r] goes to the next row; beginHyperLink sets inLink to 0 for every link, endHyperLink puts it back to -1 and counts the link in numLinks */
+  option(i,text){L.lineLayerPos=0;L.lineLayerOriginY=ll.top=44*(i+1);L.inLink=0;L.numLinks=i;say(text);L.inLink=-1;L.numLinks=i+1;},
   chars:()=>h.reports.filter(r=>r.startsWith('ToMe_CHARS ')),tick:n=>{for(let i=0;i<n;i++)h.st.vis();}};
 }
 /* the options page as the script runs it: question, options, [s] */
@@ -70,11 +70,11 @@ test('a seeded game: the plug-in ends a sentence only at a click wait or a clear
 
 /* the records -> the kernel (HookNative, GalNative.hookEvent) -> what the window sends to the reader page. 2026-12-23, a cloud run of this
    branch: the options' record had no way through GalNative, so the page lacked them on a real game while a test that fed the placement passed */
-function pages(records,profile){
+function pages(records,profile,seen=()=>{}){
  const sent=[],P=new OverlayPlacement({send:m=>sent.push(m)});
  P.configure({textRenderer:'compositor'},{bound:true,clientWidth:1280,clientHeight:720});P.on=true;P.hiding=true;P.client=[1280,720];P.profile=profile;
  const h=Object.assign(Object.create(HookNative.prototype),{state:{},profile,gameProfile:profile,textPathActive:true,drawLog(){},engineDrawLine(){},nativeLineRuby(){},krkrLine(){},drawnSeen(){},trace(){},now:()=>1,notify(){},emit:m=>gal.hookEvent(m)});
- const gal=Object.assign(Object.create(GalNative.prototype),{placement:P,profile,state:{bound:true},preferences:{},hooks:h,onEvent(){},send(){}});
+ const gal=Object.assign(Object.create(GalNative.prototype),{placement:P,profile,state:{bound:true},preferences:{},hooks:h,onEvent:seen,send(){}});
  for(const r of records)h.charRects(r);
  return {P,page:sent.filter(m=>m.type==='textPlacePage'&&m.lines).at(-1)||null};
 }
@@ -103,6 +103,25 @@ test('on the window: the question is drawn in its place and 翻译暂不可用 l
   /* the options, as the game drew them: rows of 28 px glyphs */
   const options=s.chars().map(TP.parseChars).filter(r=>r.role==='choice').map(r=>[Math.min(...r.rects.map(q=>q[0])),Math.min(...r.rects.map(q=>q[1])),Math.max(...r.rects.map(q=>q[0]+q[2])),Math.max(...r.rects.map(q=>q[1]+q[3]))]);
   for(const o of options)assert.ok(out.row[2]<=o[0]||out.row[0]>=o[2]||out.row[3]<=o[1]||out.row[1]>=o[3],'the row lies on an option '+JSON.stringify(o)+' '+seen);
+ }finally{await browser.close();}
+});
+
+test('each option goes to the reader whole, on its own, for a translation beside its row',{timeout:60000},async()=>{
+ const profile=uncalibrated(),s=optionsPage(profile),tracker=new ED.UiTracker({defer(){}}),out=[];
+ pages(s.chars(),profile,m=>{if(m.type==='hookDrawUi')out.push(...tracker.feed(m));});
+ assert.deepEqual(out.map(m=>[m.text,m.role,m.beside]),OPTIONS.map(o=>[o,'choice',true]),'never the first character alone, never two options in one');
+ pages(optionsPage(seeded()).chars(),seeded(),m=>assert.notEqual(m.type,'hookDrawUi'));
+ if(!chromium)return;
+ const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
+ try{
+  const page=await browser.newPage({viewport:{width:1280,height:720}});
+  await page.setContent('<body class="megulit-gal-bound megulit-ui-translation"></body>');
+  await page.evaluate(()=>{window.__megulitChinese={galLayoutInfo:()=>({clientX:0,clientY:0,clientWidth:1280,clientHeight:720,workBottom:720})};});
+  await page.addScriptTag({path:path.join(root,'web','reader','modules','art-text.js')});
+  const boxes=await page.evaluate(items=>{for(const m of items)window.__megulitChinese.artText({...m,translation:'去看看'});
+   return new Promise(r=>setTimeout(()=>r([...document.querySelectorAll('.megulit-art-cn')].map(e=>{const q=e.getBoundingClientRect();return [q.left,q.top,q.right,q.bottom];})),300));},out);
+  assert.equal(boxes.length,2);
+  boxes.forEach((b,i)=>{const row=out[i].rows[0],mid=(b[1]+b[3])/2;assert.ok(b[0]>=row.x+row.w&&mid>row.y&&mid<row.y+row.h,'beside its own row '+JSON.stringify([b,row]));});
  }finally{await browser.close();}
 });
 

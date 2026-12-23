@@ -321,7 +321,7 @@ class UiTracker{
    const hidden=rec.hidden===true,shown=hidden&&/^#[0-9a-f]{6}$/i.test(rec.color||'')?rows.map(r=>({...r,color:rec.color})):rows;
    const sig=JSON.stringify([rec.text,shown,rec.localizationKey,hidden,rec.emb||0]);if(this.items.get(key)===sig)return out;this.items.set(key,sig);
    out.push({type:'artText',id:key,visible:true,source:'engine',role,text:String(rec.text||'').replace(/\n/g,''),rows:shown,sw:rec.sw,sh:rec.sh,...(hidden?{originalHidden:true}:{}),
-    ...(rec.localizationKey&&{localizationKey:rec.localizationKey}),...(typeof rec.sel==='boolean'?{selected:rec.sel}:{}),
+    ...(rec.localizationKey&&{localizationKey:rec.localizationKey}),...(typeof rec.sel==='boolean'?{selected:rec.sel}:{}),...(rec.beside===true?{beside:true}:{}),
     /* emb: the game drew MeguLit's text there, the reader keeps only its look-up copy */...(rec.emb?{embedded:true}:{})});
   return out;
  }

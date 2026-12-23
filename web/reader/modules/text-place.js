@@ -854,9 +854,9 @@
     for (const [p, v] of [['-webkit-text-fill-color', 'transparent'], ['-webkit-text-stroke-width', '0px'], ['text-shadow', 'none'], ['paint-order', 'normal'], ['background-image', 'none']]) t.style.setProperty(p, v, 'important');
   }
   const DASH = /^[‒-―─━⸺⸻]+$/;
-  function glyphSize(shown, boxes) {
+  function glyphSize(shown, boxes, emBox) {
     const cjk = boxes.filter((r, j) => r && shown[j] && /[^\x00-\x7f｡-ﾟ]/.test(shown[j].textContent)).map(r => r[2]);
-    return Math.max(6, median(cjk) || median(boxes.filter(Boolean).map(r => r[3])));
+    return fontPx(boxes, cjk, emBox);
   }
   function placeGlyphs(sentence, place, size, geom, reported = place, vertical = false) {
     let rubyMoved = false;
@@ -933,10 +933,10 @@
   }
   b.measureVerticalRuby = sentence => { if (sentence?.classList.contains('megulit-vertical')) schedule(); };
   /* put a sentence's character tokens on their boxes (boxes[j] for the j-th shown token; a missing box = not drawn yet) */
-  function layout(sentence, boxes, geom, visible = boxes.length, nativeCells = null, vertical = false) {
+  function layout(sentence, boxes, geom, visible = boxes.length, nativeCells = null, vertical = false, emBox = 0) {
     const tokens = [...sentence.querySelectorAll('.char-token')].filter(t => !t.closest('.megulit-page-lines'));
     const shown = tokens.filter(t => !t.hasAttribute('data-megulit-leading-space') && !blank(t.textContent));
-    const size = glyphSize(shown, boxes);
+    const size = glyphSize(shown, boxes, emBox);
     for (const t of tokens) if (!shown.includes(t)) t.classList.add('megulit-unplaced');
     const place = new Map(), reported = new Map();
     shown.forEach((t, j) => {
@@ -1179,14 +1179,14 @@
       growing = have < n;
       if (asTyped) { onScreen.set(cur.id, cur.rects.length > at + n ? cur.rects.length /* the rest of the row, drawn plain below */ : at + visible); if (!growing) wholeRow = sentenceKey(sentence, readerText); }
       const boxes = cur.rects.slice(at, at + (page.engineRows ? have : visible)).map(map);
-      const revealed = layout(sentence, boxes, geom, visible, cur.nativeCells?.slice(at), cur.vertical === true);
+      const revealed = layout(sentence, boxes, geom, visible, cur.nativeCells?.slice(at), cur.vertical === true, cur.emBox);
       const row = win.querySelector('.megulit-cn-row');
       // Anchor and size a native row's translation from its report, including the still-unrevealed glyphs.
       const all = page.engineRows ? boxes.filter(Boolean) : [...revealed.place.values()];
       if (row && row.classList.contains('megulit-vertical-row') !== (cur.vertical === true)) clearVerticalRow(row, cur.vertical === true);
-      if (row && all.length && cur.vertical) verticalRow(row, all, page.lines.flatMap(l => l.rects).map(map).filter(Boolean), map.bounds, page.engineRows ? glyphSize(revealed.shown, boxes) : revealed.size);
+      if (row && all.length && cur.vertical) verticalRow(row, all, page.lines.flatMap(l => l.rects).map(map).filter(Boolean), map.bounds, page.engineRows ? glyphSize(revealed.shown, boxes, cur.emBox) : revealed.size);
       else if (row && all.length) {
-        const size = page.engineRows ? glyphSize(revealed.shown, boxes) : revealed.size;
+        const size = page.engineRows ? glyphSize(revealed.shown, boxes, cur.emBox) : revealed.size;
         const x0 = Math.min(...all.map(r => r[0])), y0 = Math.min(...all.map(r => r[1])), x1 = Math.max(...all.map(r => r[0] + r[2])), y1 = Math.max(...all.map(r => r[1] + r[3]));
         const only = body.classList.contains('megulit-gal-zh-only');
         const scrollTop = resetClip(row), gap = size * .25;
@@ -1239,7 +1239,7 @@
       let node = [...win.querySelectorAll(':scope>.megulit-line-rest')].find(x => x.__megulitLine === l.id);
       if (!idx.length) { node?.remove(); return; }
       if (!node || node.__megulitKey !== key) { node?.remove(); node = plain(idx.map(i => all[i]).join('')); node.classList.add('megulit-old-line', 'megulit-line-rest'); node.__megulitKey = key; node.__megulitLine = l.id; win.append(node); }
-      keep.add(node); layout(node, idx.map(i => map(l.rects[i])), geom, undefined, idx.map(i => l.nativeCells?.[i]), l.vertical === true);
+      keep.add(node); layout(node, idx.map(i => map(l.rects[i])), geom, undefined, idx.map(i => l.nativeCells?.[i]), l.vertical === true, l.emBox);
     };
     if (cur) rest(cur, typedOf ? 0 : [...cur.text.slice(0, cur.text.indexOf(readerText))].length, [...readerText].length);
     /* the translation stands under the sentence's last row: until that row is there it would move down with every new one */
@@ -1264,7 +1264,7 @@
       }
       keep.add(node);
       const start = node.__megulitAt, end = start + [...node.__megulitText].length;
-      layout(node, l.rects.slice(start, end).map(map), geom, undefined, l.nativeCells?.slice(start, end), l.vertical === true);
+      layout(node, l.rects.slice(start, end).map(map), geom, undefined, l.nativeCells?.slice(start, end), l.vertical === true, l.emBox);
       if (!bases) readOldLine(l.id, src, node);
       if (asTyped) onScreen.set(l.id, l.rects.length);
       rest(l, node.__megulitAt, [...node.__megulitText].length);
