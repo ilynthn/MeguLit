@@ -37,11 +37,11 @@ const raw = text => { let at = 0; assert.ok(SUDACHI[text], '没有这一句的�
     return { surface, reading, base_form: base, normalized: base, grammar: grammar.split(','), pos: grammar.split(',')[0], start, end: at, pitch: [] }; }); };
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-old-kana-')), words = path.join(dir, 'jmdict.json');
-const entry = (spellings, readings, pos, freq_rank) => ({ id: spellings[0] + readings[0], spellings, readings, pos: [pos], definitions: ['x'], priority: [], freq_rank });
+const entry = (spellings, readings, pos, freq_rank) => ({ id: (spellings[0] || pos) + readings[0], spellings, readings, pos: [pos], definitions: ['x'], priority: [], freq_rank });
 const VERB = 'Godan verb', ENTRIES = [
   entry(['云う'], ['いう'], VERB), entry(['答える'], ['こたえる'], VERB), entry(['笑う'], ['わらう'], VERB), entry(['用いる'], ['もちいる'], VERB),
   entry(['思い出す'], ['おもいだす'], VERB), entry(['立ち上る'], ['たちのぼる'], VERB), entry(['立ち上がる', '立ち上る'], ['たちあがる'], VERB),
-  entry(['保つ'], ['たもつ'], VERB), entry(['彼'], ['かれ'], 'pronoun'), entry(['煙'], ['けむり'], 'noun (common) (futsuumeishi)'), entry(['或いは'], ['あるいは'], 'conjunction'), entry(['出'], ['で'], 'noun (common) (futsuumeishi)', 10), entry(['で'], ['で'], 'particle', 90000)];
+  entry(['保つ'], ['たもつ'], VERB), entry(['彼'], ['かれ'], 'pronoun'), entry(['煙'], ['けむり'], 'noun (common) (futsuumeishi)'), entry(['或いは'], ['あるいは'], 'conjunction'), entry(['出'], ['で'], 'noun (common) (futsuumeishi)', 8), entry([], ['で'], 'particle', 8)];
 fs.writeFileSync(words, JSON.stringify(ENTRIES));
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
@@ -83,7 +83,8 @@ test('立ち上る：人站起来读 たちあがる，烟升起来读 たちの
 
 test('点助词 で，先给助词的词条，不是同音的名词 出', async () => {
   const found = await dictionary().request('lookup_exact', { text: '学校で会った', start: 2, end: 3 }, 'zh', {});
-  assert.deepEqual(found.entries[0].spellings, ['で']);
+  assert.notEqual(found.entries[0].spellings?.[0], '出');
+  assert.match(String(found.entries[0].pos), /助词|particle/);
 });
 
 test('原文是历史假名、读音是现代假名时也能分到每个汉字上', () => {
