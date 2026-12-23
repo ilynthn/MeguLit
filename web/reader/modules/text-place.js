@@ -252,7 +252,7 @@
       const boxes = inlineTranslation ? [] : [...sentence.querySelectorAll('.char-token')].filter(t => !t.closest('.megulit-page-lines')).map(t => t.getBoundingClientRect()).filter(r => r.width > 0).map(r => [r.left, r.top, r.width, r.height]);
       // GPU anchors keep their measured pitch and size. Other anchors can shrink by 20 %.
       clipAt(row, bounds, scrollTop, {
-        gap, shrink: anchor.gpu && !page ? [] : parts.length ? parts : [row], foot: cy0 + chc, line: boxes.length ? lastRow(boxes, !anchor.center) : undefined
+        gap, shrink: anchor.gpu && !page ? [] : parts.length ? parts : [row], foot: cy0 + chc, line: boxes.length ? lastRow(boxes, !anchor.center) : undefined, above: severalLines() ? undefined : sentence.getBoundingClientRect().top
       });
     }
   }
@@ -337,6 +337,8 @@
     return plate && row.left < plate.right && row.right > plate.left &&
       edge > plate.top - gap && edge - row.height < plate.bottom + gap ? plate.top - gap : edge;
   };
+  // An armed page that shows more than one of its lines.
+  const severalLines = () => !!page?.armed && page.awake && page.lines.filter(l => l.rects.some(Boolean)).length > 1;
   function placeBand(win, sentence, region, text) {
     const client = b.gameArea?.(), rect = b.gameReferenceRect(region, client);
     if (!rect) return false;
@@ -347,7 +349,7 @@
     if (right - left < 40 || bottom - top < 12) return false;
     const records = page?.lines || [], cur = records.findLast(l => [...l.text].filter(c => !blank(c)).join('').includes(text));
     // An armed page can hold several visible native lines at once. Keep their own rows and move the page as a unit.
-    if (cur && page.armed && page.awake && records.filter(l => l.rects.some(Boolean)).length > 1) return false;
+    if (cur && severalLines()) return false;
     if (bandWindow !== win) { const oldPage = page; page = null; release(true, false); page = oldPage; }
     bandWindow = win;
     win.classList.add('megulit-dialogue-band', 'megulit-anchor-window');
@@ -631,15 +633,16 @@
     return { x: Math.max(...row.map(r => r[0] + r[2])), y: Math.min(...row.map(r => r[1])), h: Math.max(...row.map(r => r[3])), beside };
   }
   /* One fit for pinned rows, native Japanese, NVL pages and individual glyphs. A short translation stays at its natural
-     position, including the configured gap. One that does not fit stays with its line and never goes above it, onto the
-     lines already read (owner, 2026-12-23, as island-page.js does on its pages). In this order:
+     position, including the configured gap. One that does not fit takes the first of these places that holds a whole row:
      1. under the line, down to the strip kept for the game's buttons; the configured gap gives way before the place does;
-     2. the rest of the line's own last row, right of its last character (line: where that row is; for a centred line after 3);
-     3. under the line, down to the foot of the game (foot);
-     4. the lowest row of the game, on a plate.
+     2. the rest of the line's own last row, right of its last character (line: where that row is; for a centred line after 4);
+     3. above a line that is alone on the screen (above: its top edge), clear of the speaker's name. On a page of several
+        paragraphs never: the lines already read are there (owner, 2026-12-23, as island-page.js does on its pages);
+     4. under the line, down to the foot of the game (foot);
+     5. the lowest row of the game, on a plate.
      In each place 译文自动缩小 may take the size down to .8 if that shows all of it; otherwise the user's size stands, the
      whole rows that fit are shown and the wheel brings the rest. */
-  function clipAt(row, bounds, scrollTop, { gap = 4, shrink = [], others = [], align, foot = bounds[3], line } = {}) {
+  function clipAt(row, bounds, scrollTop, { gap = 4, shrink = [], others = [], align, foot = bounds[3], line, above } = {}) {
     const [left, top, right, bottom] = bounds;
     let rb = row.getBoundingClientRect();
     if (!rb.height || bottom <= top) return;
@@ -683,8 +686,12 @@
       if (width) set(row, 'max-width', width); else row.style.removeProperty('max-width');
       return null;
     };
+    const over = () => {
+      const got = freeBand(row, first, b.translationUpperEdge(Math.min(last, above - gap), rb, gap), [], gap);
+      return got && { ...got, y: got.hi - got.height };
+    };
     const plate = () => { const height = Math.min(rb.height, b.translationRow(row)); return { y: low - height, height, whole: height === rb.height, plate: true }; };
-    const band = fitted(under(last)) || line?.beside && fitted(beside) || low > last && fitted(under(low)) || line && !line.beside && fitted(beside) || fitted(plate);
+    const band = fitted(under(last)) || line?.beside && fitted(beside) || above !== undefined && fitted(over) || low > last && fitted(under(low)) || line && !line.beside && fitted(beside) || fitted(plate);
     if (band.plate) row.classList.add('megulit-cn-plate');
     const dx = band.x !== undefined ? band.x - rb.left : Math.min(edge - rb.right, Math.max(0, Math.max(0, left) - rb.left));
     if (!band.whole) {
@@ -818,13 +825,15 @@
     if (!page.retainedBitmap && !(page.engineRows && profileOn('page.engineRowsFit'))) return [];
     return page.lines.filter(l => l !== cur).flatMap(l => l.rects).map(map).filter(Boolean).sort((a, b) => a[1] - b[1]);
   }
+  // The page shows nothing besides this stretch of the line: what is above it is the game's picture.
+  const alone = (cur, at, count) => page.lines.reduce((n, l) => n + l.rects.filter(Boolean).length, 0) <= cur.rects.slice(at, at + count).filter(Boolean).length;
   function underGameLine(win, sentence) {
     const text = readerLine(), row = win?.querySelector('.megulit-cn-row'); if (!text || !row || !page) return;
     let cur = null; for (let i = page.lines.length - 1; i >= 0; i--) if (page.lines[i].text.includes(text) && page.lines[i].rects.length) { cur = page.lines[i]; break; }
     if (!cur) return;
     const map = pageMap(), at = [...cur.text.slice(0, cur.text.indexOf(text))].length, rs = cur.rects.slice(at, at + [...text].length).map(map).filter(Boolean); if (!rs.length) return;
     const all = page.lines.flatMap(l => l.rects).map(map).filter(Boolean);
-    const x0 = Math.min(...rs.map(r => r[0])), y1 = Math.max(...rs.map(r => r[1] + r[3]));
+    const x0 = Math.min(...rs.map(r => r[0])), y0 = Math.min(...rs.map(r => r[1])), y1 = Math.max(...rs.map(r => r[1] + r[3]));
     const h = median(rs.map(r => r[3])) || 24, gap = h * .25;
     const [L, T, R, B] = map.bounds, right = Math.max(...all.map(r => r[0] + r[2]));
     document.body.classList.add('megulit-anchored'); win.classList.add('megulit-anchor-window');
@@ -837,7 +846,7 @@
     const place = () => { const wr = win.getBoundingClientRect(), rr = row.getBoundingClientRect(); set(win, 'left', (wr.left + x0 - rr.left) + 'px'); set(win, 'top', (wr.top + y1 + gap - rr.top) + 'px'); };
     place(); place();
     clipAt(row, [L, T, R, b.translationLimit(B, h)], scrollTop, {
-      gap, shrink: parts.length ? parts : [row], align: place, others: neighbours(cur, map), foot: B, line: lastRow(rs)
+      gap, shrink: parts.length ? parts : [row], align: place, others: neighbours(cur, map), foot: B, line: lastRow(rs), above: alone(cur, at, [...text].length) ? y0 : undefined
     });
   }
   function pageMap() {
@@ -944,7 +953,7 @@
            .megulit-cn-output rule (!important) kept its own line height, so a spacing set here only moved the outer row */
         for (const o of row.querySelectorAll('*')) { set(o, 'font-size', 'inherit'); if (own.lineHeight) set(o, 'line-height', 'inherit'); else o.style.removeProperty('line-height'); }
         clipAt(row, [L, T, R, b.translationLimit(B, size)], scrollTop, {
-          gap, shrink: only ? [] : [row], others: neighbours(cur, map), foot: B, line: only ? undefined : lastRow(all)
+          gap, shrink: only ? [] : [row], others: neighbours(cur, map), foot: B, line: only ? undefined : lastRow(all), above: alone(cur, at, n) ? y0 : undefined
         });
       }
       const copy = sentence.cloneNode(true); copy.__megulitText = readerText; copy.__megulitAt = at; clones.set(cur.id, copy);
@@ -1321,7 +1330,7 @@
       row.style.visibility = shown.filter(t => !t.classList.contains('megulit-unplaced')).length < shown.length * .85 ? 'hidden' : '';
       const limit = b.translationLimit(B, tall), gap = size * .2;
       set(row, 'top', Math.max(T, only ? y0 : y1 + gap) + 'px');
-      const options = { gap, shrink: [row], foot: B, line: only ? undefined : lastRow(all, !rowsCentred) }, compact = autoShrink() && row.getBoundingClientRect().bottom > limit;
+      const options = { gap, shrink: [row], foot: B, line: only ? undefined : lastRow(all, !rowsCentred), above: y0 }, compact = autoShrink() && row.getBoundingClientRect().bottom > limit;
       if (compact) {
         // Try the existing compact pitch and wider measure before reducing the font.
         if (lineHeight > 1.1) set(row, 'line-height', '1.1');

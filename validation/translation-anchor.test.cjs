@@ -59,12 +59,23 @@ for (const center of [false, true]) for (const grows of [false, true]) {
   });
 }
 
-test('real anchored pin stays with a centred line if less than one row fits below it', () => {
+test('real anchored pin puts the translation above the Japanese if less than one row fits below', () => {
   const r = anchored({ center: true, y: 670 });
   const pending = r.show(20), delivered = r.show(200);
   assert.equal(delivered.jp, pending.jp);
-  assert.equal(delivered.scroll, 'auto');
-  assert.ok(delivered.cn.height >= 32 && delivered.cn.bottom <= 720 && delivered.cn.top >= pending.jp - 8, 'a row of it shows, never above the Japanese');
+  assert.equal(delivered.cap, '');
+  assert.ok(delivered.cn.top >= 0 && delivered.cn.bottom < pending.jp, 'the translation is visible above the same Japanese glyph');
+});
+
+test('an anchored translation above the Japanese clears only an intersecting speaker area', () => {
+  const plate = { client: [640, 360], x: 10, y: 313, w: 80, h: 20 };
+  const at = speakerArea => anchored({ y: 670, grows: true, speakerArea }).show(24);
+  const original = at(null), placed = at(plate);
+  assert.ok(original.cn.bottom < original.jp && original.cn.bottom > plate.y * 2);
+  assert.equal(placed.jp, original.jp);
+  assert.ok(placed.cn.bottom <= plate.y * 2 - 4, 'the translation must clear the scaled name plate');
+  assert.deepEqual(at({ ...plate, x: 400 }).cn, original.cn);
+  assert.deepEqual(at({ ...plate, y: 250 }).cn, original.cn);
 });
 
 test('normal calibrated reader plan never shifts JP for a late or streaming translation', () => {
