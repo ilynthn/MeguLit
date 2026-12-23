@@ -23,7 +23,7 @@ test('Windows PowerShell 5.1 reads the release page download label and Chinese h
   // Parse only (no execution): the string literals Release.ps1 writes into the release body, as powershell.exe sees them.
   const env = { ...process.env };
   delete env.PSModulePath; // pwsh's module path breaks 5.1 module loading (same as release-unsigned.test.cjs)
-  const file = path.join(__dirname, '..', 'Release.ps1').replace(/'/g, "''");
+  const file = path.join(__dirname, '..', 'tools', 'Release.ps1').replace(/'/g, "''");
   const script = "$t=$null;$e=$null;$a=[System.Management.Automation.Language.Parser]::ParseFile('" + file + "',[ref]$t,[ref]$e);" +
     "$v=$a.FindAll({param($n) $n -is [System.Management.Automation.Language.StringConstantExpressionAst] -or " +
     "$n -is [System.Management.Automation.Language.ExpandableStringExpressionAst]},$true)|ForEach-Object{$_.Value};" +

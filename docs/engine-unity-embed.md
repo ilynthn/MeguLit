@@ -128,7 +128,7 @@ Mono 插件（`native/unitytext`）原来只认 TextMeshPro 和 uGUI。`draw.uni
 
 ## 参考
 
-- LunaHook Unity 引擎（GPL-3.0，本仓库 `preserved/source/lunahoook-adapted`）：setter 钩子和写回。
+- LunaHook Unity 引擎（GPL-3.0，本仓库 `vendor/source/lunahoook-adapted`）：setter 钩子和写回。
 - XUnity.AutoTranslator v5.6.4（MIT）：组件族的划分、按组件保存状态、重复赋值和还原的做法，以及各框架的类名和成员名。没有复制代码。
 - Fungus（MIT）：`SayDialog`、`MenuDialog`、`Writer`、`NarrativeLogMenu` 的字段名和方法名，没有复制代码。
 - Utage、Naninovel 是商业闭源资产：类名、字段名和方法名取自本机游戏自带的元数据（Mono 程序集的元数据、IL2CPP 的 global-metadata），只记名字。

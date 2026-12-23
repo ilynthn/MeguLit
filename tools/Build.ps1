@@ -1,6 +1,6 @@
 ﻿param([switch]$Check,[switch]$TestsOnly,[switch]$TestsChanged)
 $ErrorActionPreference = 'Stop'
-$taskRoot = $PSScriptRoot
+$taskRoot = Split-Path -Parent $PSScriptRoot
 # Toolchain discovery (local offline tools folder, or a standard Windows setup); see tools/build-env.ps1.
 . (Join-Path $taskRoot 'tools/build-env.ps1')
 if ($taskProblems.Count) { $taskProblems | ForEach-Object { Write-Error "MISSING: $_" -ErrorAction Continue }; throw 'Build environment incomplete; run tools/check-env.ps1 for details' }

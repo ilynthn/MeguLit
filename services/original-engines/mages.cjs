@@ -5,7 +5,7 @@ const kit=require('./kit.cjs');/* E577 shared engine kit */
    "SC3\0", the offset of its string table, the offset of the table after it; each string runs to 0xFF. A byte 0x80-0xAF
    starts a two-byte glyph: (big-endian word & 0x7FFF) is an index into the game's font sheet, so the text is only
    readable with that sheet's character list (mages-charset-sghd.txt: LunaHook's charset_SGHD, the same list the hook
-   uses for this game, copied from preserved/source/lunahoook-adapted/.../resource/mages, GPL like LunaHook). Control bytes follow the hook's reader (native/mages/readString.cpp):
+   uses for this game, copied from vendor/source/lunahoook-adapted/.../resource/mages, GPL like LunaHook). Control bytes follow the hook's reader (native/mages/readString.cpp):
    01 name 02, 09 ruby base 0A reading 0B, 04/15 expression, 0C/11/12/13 one 16-bit argument, 00 line break.
    A speaker name is its own line (【倫太郎】), so a hooked line with or without the name lines up (the matcher joins
    consecutive lines). Localized releases replace script.mpk. The original reader uses the Japanese release. */

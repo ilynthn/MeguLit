@@ -46,7 +46,7 @@ test('status: verified / owner-ok / read are the official game layer (read in re
 });
 
 test('release, hot package and hot install carry The Seed/',()=>{
- const rel=fs.readFileSync(path.join(root,'Release.ps1'),'utf8');
+ const rel=fs.readFileSync(path.join(root,'tools','Release.ps1'),'utf8');
  assert.match(rel,/git ls-files --cached --others --exclude-standard core services web setup 'The Seed'\)/);assert.match(rel,/\^\(web\|services\|core\|setup\|The Seed\)\//);
  assert.match(fs.readFileSync(path.join(root,'services','hot-update.cjs'),'utf8'),/const ALLOWED=\/\^\(web\|services\|core\|setup\|The Seed\)\\\/\//);
  assert.equal(Seed.SEED_DIR,DIR,'MeguLit/core/profiles -> MeguLit/The Seed');
