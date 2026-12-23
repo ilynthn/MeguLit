@@ -83,6 +83,12 @@ While the component is on screen (`core/hook-native.cjs`):
   for a two-option choice.
 - `page.engineRows` puts every character on the game's own box, and `input.choicesToGame` hands a press on a choice's words to the
   game's hidden button below them.
+- `page.rowsAsTyped` (also on for uncalibrated TyranoScript and RPG Maker): while the game types, its record holds only the shown
+  characters, so the page row is a prefix of the reader's sentence. That row is the sentence's: the characters already up are drawn on
+  their own boxes from the first one, never in the reader's own box, and the translation waits for the last row.
+- A choice's record carries its button as `box` (the renderer's bounds, cut to the window; the text's box when no button is round it).
+  The choice overlay keeps the translation in it, right under the text, all choices at one size; `draw.placedRubyFit` keeps the
+  readings off the characters.
 
 Not covered: IL2CPP builds of the component, and a KEMCO game whose Assembly-CSharp lacks any of the names above (it keeps the
 ordinary Unity path).
