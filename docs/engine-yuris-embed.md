@@ -167,6 +167,8 @@ HookBridge 重启后再连上同一个游戏进程时，原来的钩子都已撤
 
 已见构建的字段偏移：euphoria 0x248 / 0x250，女装山脈 0x58 / 0x60，euphoria HD 1.474 0x68 / 0x70，OZMAFIA!! 0x60 / 0x68。
 
+2026-12-23 又见到两种写法。一种 `CG` 处理函数在 `test eax, eax` 之后是 `jnz` 跳到那条取数指令，取进哪个寄存器也不固定（字段 0x68 / 0x70）；`FieldOf` 顺着跳转去看，两种都认。另一种在取当前字体之后先读几张字节表，才读到按字体编号取的指针表；`YurisRedraw.h FontOf` 只要求那张指针表紧跟在字体变量后面。以前这两种构建分别没有逐字位置、不能当场把原文画回来。
+
 测试：`validation/yuris-uncalibrated.test.cjs`（未校准层、控制文件、落位、游戏数据里的表）、`validation/yuris-stream-choice.test.cjs`（用真的 HookBridge 看选了哪条流）、`validation/engine-sig-yuris-layer.test.cjs` 和 `native/megulithook/selftest/yurisbody.cpp`、`yurismessage.cpp`（提前藏和还回、每种读错的情形）、`yurisredraw.cpp`（重画、擦回、放弃的条件；四个构建的 `CG` 处理函数片段，夹具 `validation/fixtures/engine-sigs/yuris-layer.json`）。
 
 没做的：名字牌和选项在未校准的游戏上还没有位置（`draw.yurisName` / `draw.yurisChoice` 要版本层的布局表）；0.555 起的宏剧本正文不经过 `RETURNCODE`，这条路管不到。所以 YU-RIS2 / YU-RIS 只在消息流真的出过字之后才不参加自动选流（`native/HookBridge.cs BodyMessageSpoke`）：宏剧本的版本照旧走 YU-RIS2，别的版本就算标题画面先选中了 YU-RIS2，第一句对白也会换到消息流。
