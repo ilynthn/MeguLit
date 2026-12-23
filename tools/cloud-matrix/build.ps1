@@ -18,6 +18,16 @@ if (-not $Reuse) {
   Run { git checkout -q FETCH_HEAD } 'LunaHook checkout'
   Pop-Location
   $env:MEGULIT_HOOK_TREE = $tree
+  # This machine only has to produce the program. The builds' self-tests belong to CI and to the release machine (some need a
+  # real display or a fast one), so this throwaway checkout runs the same build steps without them. Latin-1 keeps every byte.
+  $bytes = [Text.Encoding]::GetEncoding(28591)
+  foreach ($f in Get-ChildItem "$Source\native\Build-*.ps1") {
+    $t = $bytes.GetString([IO.File]::ReadAllBytes($f.FullName))
+    $t = $t -replace '(?m)^& \$(out|OutputPath) --[\w-]*self-test[^\r\n]*', '$global:LASTEXITCODE = 0' -replace '\$probe=Start-Process [^\r\n]*self-test[^\r\n]*', '$probe=[pscustomobject]@{ExitCode=0}'
+    [IO.File]::WriteAllText($f.FullName, $t, $bytes)
+  }
+  $list = "$Source\native\native-builds.json"
+  [IO.File]::WriteAllText($list, ($bytes.GetString([IO.File]::ReadAllBytes($list)) -replace '"selftests":\s*\[[^\]]*\]', '"selftests":[]'), $bytes)
   Push-Location $Source
   try { Run { powershell -NoProfile -ExecutionPolicy Bypass -File .\Build.ps1 } 'Build.ps1' } finally { Pop-Location }
 }

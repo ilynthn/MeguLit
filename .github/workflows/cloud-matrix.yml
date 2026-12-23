@@ -1,14 +1,43 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 name: Cloud game matrix
+run-name: "Cloud matrix: ${{ inputs.ref || github.ref_name }} (${{ inputs.samples || 'trial' }}) ${{ inputs.tag }}"
 on:
+  workflow_dispatch:
+    inputs:
+      ref: { description: "Branch or commit of this repository to test", required: true, default: main }
+      samples: { description: "Sample numbers: S01-S04,S09 or all", required: true, default: all }
+      parallel: { description: "Machines at the same time (the account has 20, pull requests need some)", required: true, default: "12" }
+      own_text: { description: "Also turn on MeguLit's own text output (off for players)", type: boolean, default: false }
+      tag: { description: "Filled in by the local tool to find its own run", required: false, default: "" }
   push:
     branches: [t3/cloud-windows-matrix]
     paths: ['.github/workflows/cloud-matrix.yml', 'tools/cloud-matrix/**']
 permissions:
   contents: read
+# Results and the sample list are private: logs carry sample numbers only, results leave encrypted.
 jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs: { sha: "${{ steps.ref.outputs.sha }}", samples: "${{ steps.samples.outputs.list }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0, filter: "tree:0", sparse-checkout: tools/cloud-matrix, persist-credentials: false }
+      - id: ref
+        name: Commit to test, only from a branch of this repository
+        env: { REF: "${{ inputs.ref || github.ref_name }}" }
+        run: |
+          if sha=$(git rev-parse --verify --quiet --end-of-options "refs/remotes/origin/$REF^{commit}"); then :
+          elif [[ "$REF" =~ ^[0-9a-f]{7,40}$ ]] && sha=$(git rev-parse --verify --quiet "$REF^{commit}") && [ -n "$(git branch -r --contains "$sha")" ]; then :
+          else echo "::error::not a branch of this repository, or a commit on one"; exit 1; fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - id: samples
+        env: { WANTED: "${{ inputs.samples || 'S01,S03' }}", CLOUD_MATRIX_SAMPLES: "${{ secrets.CLOUD_MATRIX_SAMPLES }}" }
+        run: echo "list=$(node tools/cloud-matrix/samples.cjs plan "$WANTED")" >> "$GITHUB_OUTPUT"
   build:
     name: Build MeguLit
+    needs: plan
     runs-on: windows-2022
     timeout-minutes: 75
     steps:
@@ -17,7 +46,7 @@ jobs:
         with: { path: harness, sparse-checkout: tools/cloud-matrix, persist-credentials: false }
       - name: Source to test
         uses: actions/checkout@v4
-        with: { path: src, ref: "${{ github.sha }}", persist-credentials: false }
+        with: { path: src, ref: "${{ needs.plan.outputs.sha }}", persist-credentials: false }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - uses: actions/cache/restore@v4
@@ -47,3 +76,48 @@ jobs:
           key: ${{ steps.binaries.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@v4
         with: { name: app, path: out, retention-days: 3, if-no-files-found: error }
+  play:
+    name: "${{ matrix.sample }}"
+    needs: [plan, build]
+    runs-on: windows-2025
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(inputs.parallel || '12') }}
+      matrix: { sample: "${{ fromJSON(needs.plan.outputs.samples) }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: harness, sparse-checkout: tools/cloud-matrix, persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: app, path: app }
+      - name: Prepare the machine
+        shell: powershell
+        run: ./harness/tools/cloud-matrix/prepare-machine.ps1 -App app/MeguLit -OwnText:('${{ inputs.own_text }}' -eq 'true')
+      - name: Play
+        shell: pwsh
+        timeout-minutes: 30
+        env: { CLOUD_MATRIX_SAMPLES: "${{ secrets.CLOUD_MATRIX_SAMPLES }}" }
+        run: node harness/tools/cloud-matrix/run-sample.cjs ${{ matrix.sample }} app/MeguLit result
+      - name: Encrypt the result
+        if: always()
+        shell: pwsh
+        env: { CLOUD_MATRIX_KEY: "${{ secrets.CLOUD_MATRIX_KEY }}" }
+        run: if (Test-Path result) { node harness/tools/cloud-matrix/seal.cjs seal result ${{ matrix.sample }}.sealed }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "result-${{ matrix.sample }}", path: "${{ matrix.sample }}.sealed", retention-days: 3, compression-level: 0 }
+  summary:
+    name: Summary
+    needs: [plan, play]
+    if: always() && needs.play.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: tools/cloud-matrix, persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { pattern: result-*, path: sealed, merge-multiple: true }
+      - env: { CLOUD_MATRIX_KEY: "${{ secrets.CLOUD_MATRIX_KEY }}", PLANNED: "${{ needs.plan.outputs.samples }}" }
+        run: node tools/cloud-matrix/summary.cjs sealed "$PLANNED" >> "$GITHUB_STEP_SUMMARY"
