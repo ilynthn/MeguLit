@@ -14,6 +14,7 @@ module.exports={
  /* no seed and no calibration: the message window's characters stay undrawn and the engine says where each one goes
     (native/megulithook/NexasBody.h, docs/engine-nexas-embed.md); a build it does not know is left alone */
  uncalibrated:{draw:{sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true},
+  input:{choicesToGame:true},/* the options stay the game's; what is drawn over them takes no press */
   hide:{awayWithoutLine:true},
   page:{engineRows:true,reportClear:true,rowContinues:true,engineRowsFit:true,pageVerdict:true},
   source:{labelRecheck:true,joinWraps:true}},

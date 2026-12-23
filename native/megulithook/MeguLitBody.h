@@ -3,6 +3,8 @@
 // (MalieBody.h, NexasBody.h). The upstream streams stay for the games calibrated on them.
 #pragma once
 #include "MalieBody.h"
+#include "MinHook.h"
+#define DIRECT_MOUSE_HOOK // the selftests take the decision only
 #include "NexasBody.h"
 class MeguLitMalie : public Malie {
 public:
