@@ -36,6 +36,8 @@ module.exports={engine:'majiro',nameLayout,choiceLayout,logLayout,roleMask,combi
  /* no seed and no calibration: the message's own pieces are drawn as blanks of the same width and the engine says where each
     character goes (native/megulithook/MajiroBody.h); the speaker, the options and the history stay the game's */
  uncalibrated:{draw:{sourceHide:1,engineBody:true,placedRubyFit:true},
-  hide:{preflight:false,drawsHidden:true,glyphTrial:false,awayWithoutLine:true},
+  hide:{awayWithoutLine:true},
   page:{engineRows:true,reportClear:true,rowContinues:true,engineRowsFit:true,pageVerdict:true},
-  source:{labelRecheck:true,joinWraps:true}}};
+  source:{labelRecheck:true,joinWraps:true}},
+ /* only once the engine side found this build's text layout (core/profiles/index.cjs) */
+ uncalibratedReady:{hide:{preflight:false,drawsHidden:true,glyphTrial:false}}};

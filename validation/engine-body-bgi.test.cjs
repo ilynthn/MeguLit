@@ -60,6 +60,20 @@ test('长句分几条记录到达：拼成一句；中间丢了一条就只画�
  assert.deepEqual(h.page().lines.map(l=>l.text),[a]);
 });
 
+test('游戏重开：新进程的句子从头编号，和旧进程的号相同也照画',t=>{
+ const g=live(t,UNSEEDED);
+ feed(g,`body=1 at=0 canvas=1280,720 size=24 color=ffffffff pen=${row(3,100,80)} text=朝だ。`);
+ g.hook.target={pid:525252,started:'2'};
+ feed(g,`body=1 at=0 canvas=1280,720 size=24 color=ffffffff pen=${row(2,100,80)} text=夜。`);
+ assert.deepEqual(g.page().lines.map(l=>l.text),['夜。']);
+});
+
+test('两千字以上的一句：引擎藏了多少，阅读层就画多少',t=>{
+ const g=live(t,UNSEEDED),n=2100;
+ for(let at=0;at<n;at+=10)feed(g,`body=1 at=${at} canvas=1280,720 size=4 color=ffffffff pen=${Array.from({length:10},(_,i)=>`${(at%300+i)*4},${Math.floor(at/300)*8},4`).join(';')} text=${'あいうえおかきくけこ'}`);
+ assert.equal(g.page().lines.reduce((s,l)=>s+l.text.length,0),n);
+});
+
 test('没在隐藏原文、记录不完整：都不画',t=>{
  const g=live(t,UNSEEDED,{hiding:false});
  feed(g,`body=1 at=0 canvas=1280,720 size=24 color=ffffffff pen=${row(2,100,80)} text=夜。`);assert.deepEqual(g.sent,[]);
