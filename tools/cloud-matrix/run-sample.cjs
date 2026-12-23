@@ -12,7 +12,7 @@ const installshield = require('./installshield.cjs');
 const [id, appArg, outArg] = process.argv.slice(2), APP = path.resolve(appArg), OUT = path.resolve(outArg), GAMES = path.resolve(APP, '..', 'games', id);
 const S = require('./samples.cjs').samples().find(s => s.id === id);
 const through = n => Array.from({ length: n }, () => ['c .5 .5', 'w 2']).flat(); // tmp: the way from the logos to a new game
-if (id === 'S45' && !S.steps) S.steps = [...through(16), 'c .892 .54', 'w 6']; if (id === 'S46' && !S.steps) S.steps = [...through(14), 'c .76 .297', 'w 6'];
+if (id === 'S45') S.steps = [...through(16), 'c .892 .54', 'w 6']; if (id === 'S46') S.steps = [...through(14), 'c .76 .297', 'w 6'];
 for (const k of Object.keys(process.env)) if (/^CLOUD_MATRIX_/.test(k)) delete process.env[k]; // nothing started from here inherits them
 fs.mkdirSync(OUT, { recursive: true });
 const started = Date.now(), LIMIT = (S.minutes || 17) * 60000, left = () => LIMIT - (Date.now() - started);
