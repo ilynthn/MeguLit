@@ -79,8 +79,8 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | N2System 引擎族原位显示，含竖排：装甲悪鬼村正（装甲恶鬼村正） | — | t3/n2system-vertical-rendering | 12-23 | 开工 |
 | 魚魚棟 · Claude | AliceSoft System4 / System 3.x 引擎族原位显示：ランス全系列（兰斯系列） | — | t3/alicesoft-native-dialogue-rendering | 12-23 | 开工 |
 | 魚魚棟 · Claude | KEMCO 的 Unity 逐字精灵对白原位显示：レイジングループ（人狼村之谜） | — | t3/kemco-unity-sprites | 12-23 | 草稿 PR #2687 |
-| 魚魚棟 · Claude | 没有画字观察器的引擎：前一两句原文照常显示并用来校准位置，校准通过后藏原文、原位画字（校准结果只存本机） | — | t3/calibrate-then-hide | 12-23 | 开工 |
-| 魚魚棟 · Claude | 12-21 复测时改好但没提交的修复补进 main（接手 t3/desktop-retest-1221 留在本机的改动，逐项对照现在的 main 后移植） | — | t3/retest-1221-salvage | 12-23 | 草稿 PR #2688：原位换字等待、沙耶の唄（沙耶之歌）半角字和回想页、分页段落出网格、例句注音长帧、DAI_SYSTEM 识别 |
+| 魚魚棟 · Claude | 没有画字观察器的引擎：前一两句原文照常显示并用来校准位置，校准通过后藏原文、原位画字（校准结果只存本机） | — | t3/calibrate-then-hide | 12-23 | 草稿 PR #2689 |
+| 魚魚棟 · Claude | 12-21 复测时改好但没提交的修复补进 main（接手 t3/desktop-retest-1221 留在本机的改动，逐项对照现在的 main 后移植） | — | t3/retest-1221-salvage | 12-23 | PR #2688：原位换字等待、沙耶の唄（沙耶之歌）半角字和回想页、例句注音长帧、DAI_SYSTEM 识别、YU-RIS / BGI 重复句；分页段落出网格那项评审后撤出，另行重做 |
 | 魚魚棟 · Claude | 清单条目的作品页按所在那一栏挑发行（日文原版那一栏不再挑成更大的中文版）；带大写字母的标记词在比较作品名时生效 | — | t3/pick-release-by-column | 12-23 | 已合并 #2685 |
 | 魚魚棟 · Claude | 书架「登录或验证」「在浏览器打开」报无法连接：MeguLit 以管理员运行时 Edge 启动即退出；后台会话 UA 与验证窗口不一致；连不上时说明具体原因 | — | t3/website-source-elevated-browser | 12-07 | 等合并 #1959 |
 | 魚魚棟 · Codex | 跟进原有实测反馈，处理原位换字等待、隐藏与记录同步、旧版分页和校准、例句注音长帧 | — | t3/desktop-retest-1221 | 12-21 | 实测中，补首次导入的引擎窗口识别与回归测试 |
