@@ -240,6 +240,9 @@ module.exports={
      it stood in neither until an option was picked. true = the sentence is reported when its options begin or the script stops, and the
      options' places with it (core/overlay-placement.cjs optionRow). false = the kernel: a sentence ends at a click wait or a clear */
   lineWithoutWait:false,
+  /* 2026-12-23 KiriKiri: while the script has stopped and no message layer is on the screen (a settings page, the title), what the game
+     draws is not a line of the story: not read, not hidden. false = the kernel: only the layer of the last sentence is watched */
+  scriptWindow:false,
   /* the lines of one page (an engine that reports each line with its boxes: KiriKiri ToMe_CHARS) are drawn together, each on its own
      row: a line goes on the page when the game has not cleared it since (page.reportClear) and it starts below the page's rows; false
      (core/overlay-placement.cjs rows). true = every line goes through the page (ファタモルガーナの館); null = only when a line has stacked
@@ -321,6 +324,9 @@ module.exports={
   /* KiriKiri: text drawn hidden is drawn after all when the hiding stops (Alt+H, reading layer gone), on the sentence already on
      screen, and taken back when it starts again. false = the kernel: the game shows its text from the next sentence on */
   giveBack:false,
+  /* 2026-12-23 KiriKiri 2: texts that arrive while the engine side has a line open are that line, however slowly the game draws it.
+     false = the kernel: only the texts of engineTrial.clickMs belong together, a slower line counts as several nobody hid */
+  engineOpenLine:false,
   /* KiriKiri: while the engine side draws the line invisible itself, the font layer is not armed for the same line. The blanks it serves
      stay in the engine's glyph cache, and the backlog the player opens later has holes where they were. The font layer comes back
      when the engine side stops hiding or was not confirmed. A GPU page that is not up is no news about the engine's lines either. false = the kernel: both layers hide the line */
@@ -549,6 +555,16 @@ module.exports={
   /* KiriKiri 2 before TJS2 2.25 (stdcall engine interface): the engine layer goes on through MeguLitKrkr32Std.dll, built from the
      same source. false = the kernel: such an engine is left to the text streams */
   krkrStdcall:false,
+  /* 2026-12-23 KiriKiri: a script may give the message layer a whole string at once ([emb], a name macro). Each of its characters gets a box
+     of its own. false = the kernel: one box for the string, and a sentence with such a string has no place */
+  krkrStrings:false,
+  /* 2026-12-23 KiriKiri: a row that another message layer gets right above the sentence, with no click wait in between, is its name plate,
+     however tall that layer is; it stays the game's own like every name plate (draw.hideNames hides it with them).
+     false = the kernel: only a layer under a fifth of the screen's height is a name plate */
+  krkrNameLayers:false,
+  /* 2026-12-23 the fill the engine's draw call used is the text's colour even when it is black over a light text setting.
+     false = the kernel: near black over a light setting is taken for an outline or an unset field */
+  ownFill:false,
   /* 2026-12-08 (owner: 「对话框里不要出现任何游戏原文」; web engines) while the original is hidden, the web engine layers hide the
      speaker's name and the choices too (TyranoScript's name area and glink buttons, RPG Maker MV/MZ's name box and choice
      list) and report their characters' boxes; the reader draws them in place (core/web-ui-text.cjs). The click areas stay the

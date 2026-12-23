@@ -13,7 +13,7 @@ const profileWith=(...keys)=>Profiles.apply(Profiles.profileFor({}),on(...keys),
 
 const LAYOUT=['siglus','bgi','majiro','mages'];/* the engine's own text layout hides the dialogue and says where it goes */
 test('the keys are on for a game of these engines nobody calibrated, off for a seeded one and every other engine',()=>{
- const kiri=['page.rowContinues','page.engineRowsFit','page.pageVerdict','source.labelRecheck','source.joinWraps','hide.awayWithoutLine','hide.engineResync','draw.placedRubyFit','draw.krkrAnyPackage','draw.krkrStdcall'];
+ const kiri=['page.rowContinues','page.engineRowsFit','page.pageVerdict','source.labelRecheck','source.joinWraps','hide.awayWithoutLine','hide.engineResync','draw.placedRubyFit','draw.krkrAnyPackage','draw.krkrStdcall','draw.krkrStrings','draw.krkrNameLayers','draw.ownFill','page.scriptWindow','hide.engineOpenLine'];
  const nscr=['page.rowContinues','source.labelRecheck','source.joinWraps','hide.awayWithoutLine','draw.placedRubyFit'];
  for(const k of kiri){assert.equal(Profiles.get(Profiles.profileFor({engine:'kirikiri'}),k,null),true,k);assert.equal(Profiles.get(seededFor('kirikiri'),k,null),false,k);}
  for(const k of nscr){assert.equal(Profiles.get(Profiles.profileFor({engine:'nscripter'}),k,null),true,k);assert.equal(Profiles.get(seededFor('nscripter'),k,null),false,k);}
@@ -61,7 +61,7 @@ test('page.rowContinues on: the line that goes on in the same row stays on the p
 /* hide.engineResync, source.labelRecheck, draw.krkrAnyPackage, draw.krkrStdcall reach the bridge only when on */
 test('the bridge is told the new switches only when the profile turns them on',t=>{
  const hook=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},()=>{},()=>{},()=>0);hook.trace=()=>{};t.after(()=>hook.stop());
- const keys={'hide.engineResync':'engineResync','source.labelRecheck':'labelRecheck','draw.krkrAnyPackage':'krkrAnyPackage','draw.krkrStdcall':'krkrStdcall'};
+ const keys={'hide.engineResync':'engineResync','source.labelRecheck':'labelRecheck','draw.krkrAnyPackage':'krkrAnyPackage','draw.krkrStdcall':'krkrStdcall','page.scriptWindow':'scriptWindow','hide.engineOpenLine':'engineOpenLine'};
  for(const profile of [Profiles.profileFor({}),seededFor('kirikiri'),seededFor('renpy'),seededFor('unity')]){
   hook.profile=profile;const sent=hook.bridgeProfile();for(const f of Object.values(keys))assert.ok(!(f in sent),profile.engine+' '+f);
  }

@@ -26,7 +26,7 @@ LR"MGLT((function(){
      KiriKiri builds; typeof does not */
   var st=(typeof global.__megulitKrkrState=='Object')?global.__megulitKrkrState:void;
   if(st===void) {
-   st=%['skipped'=>0,'drawArgs'=>void,'drawOp'=>0,'drawLo'=>256,'drawQuiet'=>0,'lastEnd'=>void,'charsSent'=>0,'charsErr'=>'','trWrapped'=>0,'trLine'=>0,'trText'=>'','trKey'=>'','trOp'=>void,'trT'=>void,'trOwner'=>void,'trRec'=>void,'skippedCls'=>'','lastFont'=>'','pfontName'=>void,'art'=>0,'artText'=>'','artSeen'=>[],'calls'=>0,'hid'=>0,'link'=>0,'choiceDraws'=>0,'clears'=>0,'wrapped'=>[],'recs'=>[],'active'=>void,'lastVis'=>-1,'timer'=>void,'line'=>0,'report'=>global.__megulitKrkrReport,'kag'=>k,'hooked'=>0,'oldLB'=>void,'oldPB'=>void,'oldPBC'=>void];
+   st=%['winOff'=>0,'skipped'=>0,'drawArgs'=>void,'drawOp'=>0,'drawLo'=>256,'drawQuiet'=>0,'lastEnd'=>void,'charsSent'=>0,'charsErr'=>'','trWrapped'=>0,'trLine'=>0,'trText'=>'','trKey'=>'','trOp'=>void,'trT'=>void,'trOwner'=>void,'trRec'=>void,'skippedCls'=>'','lastFont'=>'','pfontName'=>void,'art'=>0,'artText'=>'','artSeen'=>[],'calls'=>0,'hid'=>0,'link'=>0,'choiceDraws'=>0,'clears'=>0,'wrapped'=>[],'recs'=>[],'active'=>void,'lastVis'=>-1,'timer'=>void,'line'=>0,'report'=>global.__megulitKrkrReport,'kag'=>k,'hooked'=>0,'oldLB'=>void,'oldPB'=>void,'oldPBC'=>void];
    st.screen=function(){
     var sw=+this.kag.scWidth,sh=+this.kag.scHeight;
     if(!(sw>0) || !(sh>0)) {sw=+this.kag.primaryLayer.width;sh=+this.kag.primaryLayer.height;}
@@ -106,6 +106,8 @@ LR"MGLT((function(){
      if(role=='line') this.fontReport(L);
      /* the name plate over this sentence is complete: reported now, not at the click wait */
      if(role=='line' && this.cfg.hideName) for(var ni=0;ni<this.recs.count;ni++) {var nr=this.recs[ni];if(nr!==rec && nr.n>0 && nr.role=='name') this.flush(nr);}
+     /* #namelayer: the row another message layer got right above this sentence, with no click wait in between, is its name plate */
+     if(role=='line' && this.cfg.nameRows && !choice) this.plateSeen(rec,cy);
      rec.role=role;rec.rb=[];rec.nh=0;
      rec.line=++this.line;this.active=rec;rec.x0=cx;rec.y0=cy;rec.x1=cx;rec.y1=cy;rec.size=size;rec.text='';rec.sw=sw;rec.sh=sh;
      rec.nvl=L.height>=sh*0.45?1:0;rec.same=rec.cleared?0:1;rec.cleared=false;rec.rs='';rec.cn=0;rec.hc=0;
@@ -117,7 +119,8 @@ LR"MGLT((function(){
      rec.bx0=cx;rec.bx1=right;rec.settled=0;
      this.send('begin',rec,cx,right);
     }
-    if(ch!='\n' && ch!='\r') {
+    if(this.cfg.strings && ch.length>1) cx=this.stringBoxes(rec,ch,L,cx,cy,size,role,sw,sh);
+    else if(ch!='\n' && ch!='\r') {
      if(rec.n>0 && cy!=rec.ly) rec.text+='\n';rec.text+=ch;
      var cw=size;try {cw=+this.drawFont(L).getTextWidth(ch);} catch(e) {cw=size;}if(!(cw>0)) cw=size;
      /* blanks get no box (the record's text has none); a character counts as hidden when it was drawn while hiding was on */
@@ -290,21 +293,26 @@ LR"MGLT((function(){
     var g=this.given;this.given=void;if(g===void) return;
     for(var i=0;i<g.pairs.count;i++) try {if(isvalid g.pairs[i][1]) invalidate g.pairs[i][1];} catch(e) {}
    } incontextof st;
+   /* one hidden draw, drawn as the game asked for it: on the line layer while it still stands on that row, else on the message layer */
+   st.giveOne=function(k,g){
+    var T=k[0],d=[];d.assign(k[4]);
+    if(!isvalid T || !isvalid k[1]) return;
+    if(+T.left!=k[2] || +T.top!=k[3]) {T=k[1];d[0]=+d[0]+k[2];d[1]=+d[1]+k[3];}
+    if(g!==void) {
+     var seen=0;for(var j=0;j<g.pairs.count;j++) if(g.pairs[j][0]===T) {seen=1;break;}
+     if(!seen) {var c=new global.Layer(this.kag,this.kag.primaryLayer);c.visible=false;c.assignImages(T);g.pairs.add([T,c]);}
+    }
+    var was=this.fontOf(T.font),face=T.face;
+    /* KAG leaves the message layer's drawing face on the link map (dfProvince) */
+    try {if(T!==k[0]) T.face=global.dfAuto;this.fontTo(T.font,k[5]);(global.Layer.drawText incontextof T)(d*);} catch(e) {this.charsErr='give '+e.message;}
+    this.fontTo(T.font,was);if(T!==k[0]) T.face=face;
+   } incontextof st;
+   st.giveLayer=function(P){for(var i=0;i<this.kept.count;i++) if(this.kept[i][1]===P) this.giveOne(this.kept[i],void);this.keepClear(P);} incontextof st;
    st.giveTick=function(){
     var on=this.hideOn(),g=this.given;
     if(!on && g===void && this.kept.count>0) {
      g=%['pairs'=>[],'dirty'=>0];this.given=g;
-     for(var i=0;i<this.kept.count;i++) {
-      var k=this.kept[i],T=k[0],d=[];d.assign(k[4]);
-      if(!isvalid T || !isvalid k[1]) continue;
-      if(+T.left!=k[2] || +T.top!=k[3]) {T=k[1];d[0]=+d[0]+k[2];d[1]=+d[1]+k[3];}
-      var seen=0;for(var j=0;j<g.pairs.count;j++) if(g.pairs[j][0]===T) {seen=1;break;}
-      if(!seen) {var c=new global.Layer(this.kag,this.kag.primaryLayer);c.visible=false;c.assignImages(T);g.pairs.add([T,c]);}
-      var was=this.fontOf(T.font),face=T.face;
-      /* KAG leaves the message layer's drawing face on the link map (dfProvince) */
-      try {if(T!==k[0]) T.face=global.dfAuto;this.fontTo(T.font,k[5]);(global.Layer.drawText incontextof T)(d*);} catch(e) {this.charsErr='give '+e.message;}
-      this.fontTo(T.font,was);if(T!==k[0]) T.face=face;
-     }
+     for(var i=0;i<this.kept.count;i++) this.giveOne(this.kept[i],g);
     } else if(on && g!==void) {
      if(!g.dirty) for(var i=0;i<g.pairs.count;i++) {var p=g.pairs[i];if(isvalid p[0]) p[0].assignImages(p[1]);}
      else {
@@ -369,9 +377,9 @@ LR"MGLT((function(){
     if(typeof L.clear=='Object') {rec.oldClear=L.clear;L.clear=rec.clr;}
     this.recs.add(rec);
    } incontextof st;
-   st.lb=function(){if(typeof this.oldLB!='Object') return (global.KAGWindow.showLineBreak incontextof this)(...);try {this.flushAll();} catch(e) {} return (this.oldLB incontextof this.kag)(...);} incontextof st;
-   st.pb=function(){if(typeof this.oldPB!='Object') return (global.KAGWindow.showPageBreak incontextof this)(...);try {this.flushAll();} catch(e) {} return (this.oldPB incontextof this.kag)(...);} incontextof st;
-   st.pbc=function(){if(typeof this.oldPBC!='Object') return (global.KAGWindow.showPageBreakAndClear incontextof this)(...);try {this.flushAll();} catch(e) {} return (this.oldPBC incontextof this.kag)(...);} incontextof st;
+   st.lb=function(){if(typeof this.oldLB!='Object') return (global.KAGWindow.showLineBreak incontextof this)(...);try {this.flushAll();this.plateWait();} catch(e) {} return (this.oldLB incontextof this.kag)(...);} incontextof st;
+   st.pb=function(){if(typeof this.oldPB!='Object') return (global.KAGWindow.showPageBreak incontextof this)(...);try {this.flushAll();this.plateWait();} catch(e) {} return (this.oldPB incontextof this.kag)(...);} incontextof st;
+   st.pbc=function(){if(typeof this.oldPBC!='Object') return (global.KAGWindow.showPageBreakAndClear incontextof this)(...);try {this.flushAll();this.plateWait();} catch(e) {} return (this.oldPBC incontextof this.kag)(...);} incontextof st;
    /* 2026-11-12 (user, ファタモルガーナの館: the last line stayed on screen through the opening, where the game had hidden its
       text window): every 100 ms the layer of the latest sentence is checked on the front page, itself and every parent
       visible and not transparent; a change is reported as ToMe_DIALOG engine=krkr visible=0|1. */
@@ -563,7 +571,41 @@ LR"MGLT((function(){
       are reported as ToMe_CHARS with role / id / box. Older headers and replacement rows can still be read. */
    st.cfg=%['roles'=>0];st.ctlRaw='';st.ctlTick=0;st.uiLine=0;st.btnKey='';st.nameKey='';st.trLinkKey='';st.trAll=void;st.trAllL=void;
    /* KAG3 has no name role. Both processCh and drawText must agree about the small message layer. */
-   st.nameLayer=function(P,sh){return sh>0 && P.height<sh*0.2;} incontextof st;
+   /* #strings (2026-12-23, a KAG3 name macro): [emb] hands its whole string to one processCh, which draws it with one drawText. One box for
+      several characters made the record unreadable and the sentence (a name, or a line with the player's name in it) had no place at all. */
+   st.stringBoxes=function(rec,ch,L,cx,cy,size,role,sw,sh){
+    var f=this.drawFont(L),at=cx,x=cx;if(rec.n>0 && cy!=rec.ly) rec.text+="\n";
+    for(var i=0;i<ch.length;i++) {
+     var c=ch.charAt(i),to=x+size;try {to=cx+(+f.getTextWidth(ch.substring(0,i+1)));} catch(e) {to=x+size;}if(!(to>x)) to=x+size;
+     if(c!="\n" && c!="\r") {rec.text+=c;at=x;
+      if(c!=' ' && c!='　' && c!="\t") {rec.rs+=(rec.cn>0?';':'')+int(x)+','+int(cy)+','+int(to-x)+','+int(size);rec.cn++;if(role=='line' && this.hideMsg()) rec.hc++;if(role=='name' && this.nameHide()) rec.nh++;}}
+     x=to;
+    }
+    return at;
+   } incontextof st;
+   /* #namelayer (2026-12-23, a KAG3 game whose name plate is a message layer as tall as a text window, so its height does not tell):
+      every sentence is [current layer=message1] name [current layer=message0] sentence. The name went out as a sentence of its own, was
+      hidden with it and nothing drew it. Such a layer is a name plate from then on, on both pages, and goes the way of every name plate
+      (nameLayer); what was already hidden on it is drawn as the game asked. A click wait on the layer says it carries sentences after all. */
+   st.plates=[];
+   st.isPlate=function(P){for(var i=0;i<this.plates.count;i++) if(this.plates[i]===P) return true;return false;} incontextof st;
+   st.plateSeen=function(rec,cy){
+    for(var i=0;i<this.recs.count;i++) {
+     var r=this.recs[i];if(r===rec || r.n==0 || r.role!='line' || r.cn==0 || r.cn>16 || r.text.indexOf("\n")>=0) continue;
+     if(!isvalid r.target || this.isPlate(r.target) || r.y0>=cy) continue;
+     this.plates.add(r.target);
+     var ps=[this.kag.fore.messages,this.kag.back.messages];
+     for(var p=0;p<2;p++) for(var j=0;j<ps[p].count;j++) if(ps[p][j]===r.target && j<ps[1-p].count) this.plates.add(ps[1-p][j]);
+     r.n=0;r.text='';r.rs='';r.cn=0;r.hc=0;if(!this.nameHide()) this.giveLayer(r.target);
+    }
+   } incontextof st;
+   st.plateWait=function(){
+    var c=this.kag.current;if(!this.plates.count || !this.isPlate(c)) return;
+    var ps=[this.kag.fore.messages,this.kag.back.messages],o=void;
+    for(var p=0;p<2;p++) for(var j=0;j<ps[p].count;j++) if(ps[p][j]===c && j<ps[1-p].count) o=ps[1-p][j];
+    for(var i=this.plates.count-1;i>=0;i--) if(this.plates[i]===c || this.plates[i]===o) this.plates.erase(i);
+   } incontextof st;
+   st.nameLayer=function(P,sh){return sh>0 && P.height<sh*0.2 || this.plates.count>0 && this.isPlate(P);} incontextof st;
    /* ruby-v1, shared with TextRender: [[rect codepoint start,length,reading],...]. No pixel/hide authority. */
    st.rubyWire=function(spans){
     if(typeof spans!='Object' || spans===void || spans===null || spans.count==0 || spans.count>64) return '';
@@ -610,6 +652,9 @@ LR"MGLT((function(){
       if(t=='#clearline') c.clear=1;
       else if(t=='#giveback') c.giveBack=1;
       else if(t=='#linenowait') c.lineNoWait=1;
+      else if(t=='#strings') c.strings=1;
+      else if(t=='#namelayer') c.nameRows=1;
+      else if(t=='#window') c.window=1;
       else if(t=='#hidename') c.hideName=1;
       else if(t=='#krkrlinks') c.hideLinks=1;
       else if(t=='#backlog') c.backlog=1;
@@ -931,6 +976,11 @@ LR"MGLT((function(){
     try {if(on && this.cfg.historyRows && this.hideOn() && this.historyScan()) return;} catch(e) {}
     if(this.historyPaint!==void || this.historyKey!='') this.historyRestore();
    } incontextof st;
+   st.noWindow=function(){
+    if(!this.kag.inSleep) return 0;
+    var ms=this.kag.fore.messages;for(var i=0;i<ms.count;i++) if(this.shown(ms[i])) return 0;
+    return 1;
+   } incontextof st;
    st.vis=function(){
     try {if(this.cfg.backlog || this.logOpen) this.logTick();} catch(e) {}
     try {if(this.ctlTick%5==2) {if(this.cfg.roles || this.cfg.hideName) this.nameScan();if(this.cfg.roles || this.cfg.hideLinks) this.trLinkScan();if(this.cfg.hideName) this.nameTick();}} catch(e) {this.linkRestore();}
@@ -946,8 +996,11 @@ LR"MGLT((function(){
     try {this.fade();} catch(e) {}
     try {this.trSample();} catch(e) {this.trTry=99;}
     try {
-     var r=this.active;if(r===void || r===null || !isvalid r.target) return;
-     var v=this.shown(r.target);
+     var r=this.active,own=r!==void && r!==null && isvalid r.target;if(!own && !this.cfg.window) return;
+     var v=own?this.shown(r.target):1;
+     /* #window (2026-12-23, a settings page's own text preview was read, hidden and drawn as the dialogue, before any line of the story):
+        the script has stopped ([s]) and no message layer is on the front page, so what is drawn now is no sentence of the story */
+     if(this.cfg.window) {if(this.noWindow()) v=0;else if(!own && !this.winOff) return;this.winOff=v?0:1;}
      if(v!=this.lastVis) {this.lastVis=v;this.report('ToMe_DIALOG engine=krkr visible='+v);}
     } catch(e) {}
    } incontextof st;
@@ -984,7 +1037,7 @@ LR"MGLT((function(){
       if(typeof ms!='Object' || ms===void || ms===null) continue;
       for(var j=0;j<ms.count && j<32;j++) this.install(ms[j]);
      }
-     return 'ok layers='+this.recs.count+' lines='+this.line+' wait='+(this.oldLB!==void?1:0)+(this.oldPB!==void?1:0)+' wrapped='+this.wrapped.count+' tr='+(this.trWrapped?1:0)+(typeof this.trWhy=='Object' && this.trWhy!==void?'/layer'+(+this.trWhy.layer)+'/own'+(+this.trWhy.own)+'/scr'+(+this.trWhy.scr)+'/small'+(+this.trWhy.small)+'/hid'+(+this.trWhy.hid)+'/empty'+(+this.trWhy.empty)+'/blank'+(+this.trWhy.blank):'')+'/sent'+(+this.charsSent)+(this.charsErr!==void?'/err:'+this.charsErr:'')+' draws='+this.calls+' hidden='+this.hid+' link='+this.link+' choice='+(+this.choiceDraws)+' clr='+(+this.clears)+' art='+this.art+' artLayers='+this.artSeen.count+' font='+this.fontNow()+' chars='+this.charsSent+(this.charsErr!=''?' charsErr='+this.charsErr:'')+' skipped='+this.skipped+(this.skippedCls!=''?'('+this.skippedCls+')':'');
+     return 'ok layers='+this.recs.count+' lines='+this.line+' wait='+(this.oldLB!==void?1:0)+(this.oldPB!==void?1:0)+' wrapped='+this.wrapped.count+' tr='+(this.trWrapped?1:0)+(typeof this.trWhy=='Object' && this.trWhy!==void?'/layer'+(+this.trWhy.layer)+'/own'+(+this.trWhy.own)+'/scr'+(+this.trWhy.scr)+'/small'+(+this.trWhy.small)+'/hid'+(+this.trWhy.hid)+'/empty'+(+this.trWhy.empty)+'/blank'+(+this.trWhy.blank):'')+'/sent'+(+this.charsSent)+(this.charsErr!==void?'/err:'+this.charsErr:'')+' draws='+this.calls+' hidden='+this.hid+' link='+this.link+' choice='+(+this.choiceDraws)+' clr='+(+this.clears)+' art='+this.art+' artLayers='+this.artSeen.count+' font='+this.fontNow()+' chars='+this.charsSent+(this.charsErr!=''?' charsErr='+this.charsErr:'')+' stop='+(this.kag.inSleep?1:0)+(this.noWindow()?'/nowindow':'')+' plates='+this.plates.count+' skipped='+this.skipped+(this.skippedCls!=''?'('+this.skippedCls+')':'');
     } catch(e) {return 'error '+e.message;}
    } incontextof st;
    global.__megulitKrkrState=st;
