@@ -111,6 +111,8 @@ function unpack(file) {
   if (!x) throw new Stop('no-program'); log('program', path.relative(GAMES, x.f)); return x.f;
 }
 
+const x86 = f => { const b = Buffer.alloc(4096), d = fs.openSync(f, 'r'); fs.readSync(d, b, 0, 4096, 0); fs.closeSync(d); const p = b.readUInt32LE(60); return p < 4090 && b.readUInt16LE(p + 4) === 0x14C; };
+
 /* ---- MeguLit starts from a one-shot task: this desktop session, a clean environment, no secrets ---- */
 function startTask(args) {
   const task = 'cloud-matrix-up', file = path.join(APP, '..', 'up.cmd'), out = path.join(APP, '..', 'up.txt');
@@ -133,12 +135,12 @@ async function dialogs() { for (const w of (await desk('wins')).filter(w => insi
 async function reachText() {
   for (const s of S.steps || []) await step(s);
   let last = '', seen = 0, gone = 0;
-  for (let i = 0; i < (S.tries || 48) && left() > 6 * 60000; i++) {
+  for (let i = 0; i < (S.tries || 70) && left() > 6 * 60000; i++) {
     await dialogs(); const g = await game();
     if (!g) { if (!alive() && ++gone >= 3) throw new Stop('game-exited'); await sleep(1500); continue; } gone = 0;
     const p = await probe();
     if (body(p) && p.text !== last) { log('text', p.text); last = p.text; if (++seen >= 2) return p; }
-    if (i < 30 || i % 3 === 0) await shot('way', { box: g.client, max: 800 });
+    if (i < 12 || i % 4 === 0) await shot('way', { box: g.client, max: 800 });
     if (seen) await advance(p); else if (i % 3 === 2) { await front(g); await desk('key', VK.enter); } else await at(g, ...(S.at || [.5, .5]));
     await sleep(2000);
   }
@@ -200,6 +202,8 @@ const EARLY = new Set(['download', 'unpack', 'no-program', 'no-window', 'game-ex
     const title = path.basename(path.dirname(exe)); const saved = await call('save_game', { title, executable: exe, titleAuto: true }); await sleep(4000);
     const home = JSON.parse(String(await svc('home', {}))); const rec = home.games?.find(g => g.id === saved.id); R.found = rec && { engine: rec.engine, title: rec.title }; log('library', rec || 'not listed'); await shot('library', { max: 1280 });
     await call('launch_display_save', { id: saved.id, display: 'embed' }).catch(e => log('display', e.detail));
+    // The machine's code page is Western: a 32-bit game starts through the Japanese locale helper, the switch a player has in the library
+    if (S.locale !== false && x86(exe)) await call('game_locale_mode', { id: saved.id, japanese: true });
     say('launch'); await call('launch_prepare', { id: saved.id, mode: 'learn' }); R.launch = await call('launch', { id: saved.id, mode: 'learn' });
     let g = null; for (let t = 0; t < 40 && !g; t++) { await sleep(1500); await dialogs(); g = await game(); } await shot('window', { max: 1280 });
     if (!g) throw new Stop(alive() ? 'no-window' : 'game-exited', JSON.stringify((await desk('wins')).filter(w => w.client[2] > 60).map(w => [w.title, w.cls, w.client]))); R.window = g.client; save();

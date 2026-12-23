@@ -15,6 +15,9 @@ $pf = Join-Path $data 'preferences.json'
 $p = if (Test-Path $pf) { Get-Content $pf -Raw | ConvertFrom-Json } else { [pscustomobject]@{} }
 $p | Add-Member -NotePropertyName ownTextOutput -NotePropertyValue ($env:MVM_OWN_TEXT -eq '1') -Force
 [IO.File]::WriteAllText($pf, ($p | ConvertTo-Json -Depth 20), (New-Object Text.UTF8Encoding($false)))
+# The first-run tour lies over the game and takes the clicks: this copy has seen it.
+$ui = Join-Path $data 'ui-state.json'
+if (-not (Test-Path $ui)) { [IO.File]::WriteAllText($ui, '{"megulit-onboarding":"{\"stopped\":true,\"seen\":true}"}', (New-Object Text.UTF8Encoding($false))) }
 # Test copies must not reach translation services: block every program in the copy outbound.
 Get-NetFirewallRule -DisplayName 'mvm-block-megulit-*' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
 $i = 0
