@@ -76,6 +76,8 @@ static void Text() {
   Check(Blank("\\fs28;" A "\\pc500;", false) == "\\fs28;" SP "\\pc500;", "blank: codes with a number are left");
   Check(Blank("\xe3\x81\x82" "ab", true) == "\xe3\x80\x80  ", "blank: UTF-8");
   Check(Clean("[" A I "/" I "]" A "\\n" I "\\@", false) == A I A "\n" I, "read: the word without its reading, no codes");
+  Check(Blank(A "\xff", false) == SP "\xff" && Clean(A "\xff" I, false) == A I && Clean("\xff", false).empty() && OnlyBlank(SP "\xff", false), "0xff is a mark: kept for the engine, no character of the line");
+  Check(Blank("\xff\xe3\x81\x82", true) == "\xff\xe3\x80\x80" && Clean("\xff\xe3\x81\x82", true) == "\xe3\x81\x82", "in UTF-8 it does not take the character after it");
   Check(Sentence(A MARU, false) && !Sentence(A I, false), "a name is not a sentence");
   Check(OnlyBlank(SP " \n" SP, false) && !OnlyBlank(SP A, false), "a blank answer is told from text");
   auto line = [](const char *t) { std::vector<unsigned char> r; for (; *t; t++) { r.push_back((unsigned char)*t); r.push_back(0); } r.push_back('\n'); r.push_back(0); return r; };
@@ -136,6 +138,10 @@ static void Layer() {
   Check(name.shown == A I, "the name's plane is left");
   Host = Hides; Send(w, Clear); Send(w, AddText, LINE2); Send(w, AddText, LINE1);
   Check(w.shown == BLANK2 BLANK1 && Heard == LINE2 LINE1, "a page in two pieces is hidden and read as one");
+  { int heards = Heards; Send(w, AddText, "\xff"); Send(w, AddText, "\xff"); // as the engine ends every line
+    Check(Heards == heards, "the marks after a line do not give the page again");
+    Check(w.shown == BLANK2 BLANK1 "\xff\xff", "and the engine gets them"); Draws(w); Check(w.shown == BLANK2 BLANK1 "\xff\xff" && w.all == 0, "the line stays hidden"); }
+  Send(w, Clear); Send(w, AddText, LINE2); Send(w, AddText, LINE1);
   Keep = 1; Draws(w);
   Check(w.shown == LINE2 LINE1 && w.all == 1, "hide switched off: the page is back at the next frame, all of it");
   { int all = w.all; Draws(w); Check(w.all == all, "and is drawn again once"); }
