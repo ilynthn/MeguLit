@@ -22,7 +22,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
         document.querySelector('.sentence-text').innerHTML = [...text].filter(c => c !== '　').map(c => `<span class="char-token">${c}</span>`).join('');
         window.__megulitChinese.textPlacePage({ awake: true, armed: true, engineRows: true, client: [1280, 720], lines: [{ id, text, rects: [...text].map((c, i) => [x + i * 30, y, 30, 30]) }] });
       }, [id, text, x, y]);
-      await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
+      await page.waitForTimeout(500); // the line is revealed character by character
       return page.evaluate(() => [...document.querySelectorAll('.sentence-text:not(.megulit-old-line) .char-token')].map(t => { const r = t.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top)]; }));
     };
     const near = (got, want, why) => { assert.equal(got.length, want.length, why); got.forEach(([x, y], i) => assert.ok(Math.abs(x - want[i][0]) <= 3 && Math.abs(y - want[i][1]) <= 3, `${why}: 第 ${i + 1} 个字在 ${x},${y}，应在 ${want[i]}`)); };
