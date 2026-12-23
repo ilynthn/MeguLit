@@ -57,7 +57,7 @@ function loadPrefs() {
     prefs.type = cleanType(prefs.type);
     if (prefs.translationSource === 'local') prefs.translationSource = 'edition';
     if (prefs.translationSource === 'software') prefs.translationSource = 'api';
-    if (prefs.dir === 's' || prefs.turn === 'scroll') { prefs.dir = 's'; prefs.turn = 'scroll'; }
+    if (prefs.dir === 's' || (prefs.dir !== 'v' && prefs.turn === 'scroll')) { prefs.dir = 's'; prefs.turn = 'scroll'; }
     else if (!pageTurns.includes(prefs.turn)) prefs.turn = DEFAULTS.turn;
     return prefs;
   } catch {
@@ -2347,6 +2347,18 @@ export async function openReader(host, ctx) {
     close.onclick = () => closePanel();
     panelEl.querySelector('.nr-panel-head').append(close);
     if (!refresh) glass.openPanel(panelEl);
+    makeRoom();
+  }
+
+  /* 面板开着时把版心往左让，最多让到左边只剩一条窄边；关了就移回来。只平移，不重排，页码和进度都不动 */
+  function makeRoom() {
+    let shift = 0;
+    if (panel && chapter && prefs.dir === 'h') {
+      const pad = getComputedStyle(stage);
+      const left = parseFloat(pad.paddingLeft) || 0, right = stage.clientWidth - (parseFloat(pad.paddingRight) || 0);
+      shift = Math.round(Math.max(0, Math.min(right + 24 - panelEl.offsetLeft, left - 24)));
+    }
+    stage.style.translate = shift ? `${-shift}px 0` : '';
   }
 
   /* ---------------- 点读 ---------------- */
@@ -2526,6 +2538,7 @@ export async function openReader(host, ctx) {
     clearTimeout(queryTimer);
     const version = ++panelVersion;
     panel = '';
+    makeRoom();
     glass.closePanel(panelEl, () => {
       if (version !== panelVersion) return;
       panelEl.replaceChildren();
@@ -2675,16 +2688,19 @@ export async function openReader(host, ctx) {
         if (setting === 'typography') { drawer('typography'); return; }
         applySize();
         const changesMetrics = (setting === 'turn' && prefs.dir !== (value === 'scroll' ? 's' : 'h')) ||
-          setting === 'spread' || (setting === 'paper' && (prefs.paper === 'bold') !== (value === 'bold'));
+          setting === 'spread' || setting === 'writing' || (setting === 'paper' && (prefs.paper === 'bold') !== (value === 'bold'));
         const anchor = changesMetrics ? offsetOfPage() : 0;
-        if (setting === 'paper' || setting === 'turn') { readerCurl.finish(); stopReaderTurn(root); }
-        prefs[setting] = value;
+        if (setting === 'paper' || setting === 'turn' || setting === 'writing') { readerCurl.finish(); stopReaderTurn(root); }
+        /* 竖排永远是从右往左滚着看，翻页方式留着不动，换回横排时还是原来那种 */
+        if (setting === 'writing') prefs.dir = value === 'v' ? 'v' : prefs.turn === 'scroll' ? 's' : 'h';
+        else prefs[setting] = value;
         if (setting === 'turn') prefs.dir = value === 'scroll' ? 's' : 'h';
         for (const option of panelEl.querySelectorAll(`[data-setting="${setting}"]`)) {
           option.setAttribute('aria-pressed', String(option === button));
         }
         button.closest('details')?.removeAttribute('open');
-        panelEl.querySelector('.nr-layout-choice').hidden = prefs.dir !== 'h';
+        panelEl.querySelector('.nr-spread-choice').hidden = prefs.dir !== 'h';
+        panelEl.querySelector('.nr-setting-pop-group').hidden = prefs.dir === 'v';
         applyPrefs();
         if (changesMetrics) relayout(anchor);
       };
@@ -2697,6 +2713,7 @@ export async function openReader(host, ctx) {
     layout();
     if (prefs.dir !== 'h') scrollToOffset(anchor);
     else goTo(pageOfOffset(anchor), { silent: true });
+    makeRoom();
     refreshSelection();
     queueProgress();
   }
