@@ -206,7 +206,7 @@ const asked = {}; // a question box, or a small window before the game's own (wi
 async function dialogs() {
   for (const w of (await desk('wins')).filter(w => inside(w.path) && !w.min && (w.cls === '#32770' || w.client[2] > 120 && w.client[3] > 60 && w.client[3] < 200 && w.client[2] < 640))) {
     const n = asked[w.title] = (asked[w.title] || 0) + 1; if (n > 12) throw new Stop('dialog', w.title); log('dialog', w.title, w.cls); if (n < 4) await shot('dialog', { box: w.rect });
-    await desk('front', w.hwnd); if (n % 2 || w.cls === '#32770') await desk('key', VK.enter); else await desk('click', w.client[0] + (w.client[2] >> 1), w.client[1] + Math.round(w.client[3] * .86)); await sleep(800);
+    await desk('front', w.hwnd); if (n % 2 || w.cls === '#32770') await desk('key', VK[S.dialog || 'enter']); else await desk('click', w.client[0] + (w.client[2] >> 1), w.client[1] + Math.round(w.client[3] * .86)); await sleep(800);
   }
 }
 /* A title screen that stands still: hover over the window, what lights up under the pointer is a button (not the top row: MeguLit's own capsule opens there). "Start" is the first
@@ -325,19 +325,26 @@ function finish() {
     await call('launch_display_save', { id: saved.id, display: 'embed' }).catch(e => log('display', e.detail));
     // The machine's code page is Western: a 32-bit game starts through the Japanese locale helper, the switch a player has in the library
     if (S.locale !== false && x86(exe)) await call('game_locale_mode', { id: saved.id, japanese: true });
-    say('launch'); await call('launch_prepare', { id: saved.id, mode: 'learn' }); 
-    R.launch = await call('launch', { id: saved.id, mode: 'learn' }).catch(async e => { // a slow start: MeguLit gave up, the game goes on. A player would press the button again once it is there
-      if (!/GAME_WINDOW_NOT_READY/.test(e.detail)) throw e; let g; for (let t = 0; t < 40 && !g; t++) { await sleep(1500); await dialogs(); g = await game(); } R.slowStart = !!g; log('slow start', !!g); if (!g) throw e;
-      await sleep(5000); return call('launch', { id: saved.id, mode: 'learn' }); });
-    let g = null; for (let t = 0; t < 40 && !g; t++) { await sleep(1500); await dialogs(); g = await game(); } await shot('window', { max: 1280 });
-    if (!g) throw new Stop(alive() ? 'no-window' : 'game-exited', JSON.stringify((await desk('wins')).filter(w => w.client[2] > 60).map(w => [w.title, w.cls, w.client]))); R.window = g.client; save();
-    say('to the dialogue'); await sleep(3000); let p = await reachText(); R.steps.text = Math.round((Date.now() - started) / 1000); save();
+    const begin = async () => {
+      say('launch'); await call('launch_prepare', { id: saved.id, mode: 'learn' }); 
+      R.launch = await call('launch', { id: saved.id, mode: 'learn' }).catch(async e => { // a slow start: MeguLit gave up, the game goes on. A player would press the button again once it is there
+        if (!/GAME_WINDOW_NOT_READY/.test(e.detail)) throw e; let g; for (let t = 0; t < 40 && !g; t++) { await sleep(1500); await dialogs(); g = await game(); } R.slowStart = !!g; log('slow start', !!g); if (!g) throw e;
+        await sleep(5000); return call('launch', { id: saved.id, mode: 'learn' }); });
+      let g = null; for (let t = 0; t < 40 && !g; t++) { await sleep(1500); await dialogs(); g = await game(); } await shot('window', { max: 1280 });
+      if (!g) throw new Stop(alive() ? 'no-window' : 'game-exited', JSON.stringify((await desk('wins')).filter(w => w.client[2] > 60).map(w => [w.title, w.cls, w.client]))); R.window = g.client; save();
+      say('to the dialogue'); await sleep(3000); const p = await reachText(); R.steps.text = Math.round((Date.now() - started) / 1000); save(); return p;
+    };
+    // some games end by themselves the first time they start on a new machine, with or without MeguLit: judged by the second start, both are in the result
+    let p = await begin().catch(async e => {
+      if (!(e instanceof Stop) || !['no-window', 'game-exited', 'megulit-launch'].includes(e.code) || alive() || left() < 8 * 60000) throw e;
+      R.firstStart = { code: e.code, detail: String(e.detail || '').slice(0, 300), crash: crashes() }; log('first start', R.firstStart); await shot('first-start', { max: 1280 }); await sleep(8000); return begin();
+    });
     say('lines'); let prev = '', back = 0; const met = new Map();
     const round = () => { if (p.text === prev) return false; const n = (met.get(p.text) || 0) + 1; met.set(p.text, n); return p.text && n > 2 && met.size < 5; }; // the same few sentences again and again: a settings screen's sample text, not the story
     const leaveSettings = async () => { why('settings-screen', p.text.slice(0, 30)); if (back++ > 1) throw new Stop('settings-stuck'); await shot('settings'); R.lines.length = 0; met.clear(); const g = await game(); if (MENU) { await front(g); await desk('key', VK.esc); } else await at(g, .5, .5, 'right'); await sleep(2500); p = await reachText(); prev = ''; };
     for (let i = 0; i < 8 && left() > 4 * 60000; i++) {
       if (isChoice(p)) await choice(p); p = await inspect(i, prev); save();
-      if (i === 2 && p.text) await learningOff(p); if (i === 3 && p.text) { await clickWord(p); p = await probe(); }
+      if (i >= 2 && !R.off && p.text && !/dialog-hidden/.test(p.cls)) await learningOff(p); /* a title card has no line to give back */ if (i === 3 && p.text) { await clickWord(p); p = await probe(); }
       if (round()) { await leaveSettings(); i = -1; continue; }
       prev = p.text; await advance(p); await sleep(900);
     }
