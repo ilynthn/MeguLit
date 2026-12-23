@@ -78,5 +78,11 @@ static void Wolf() {
 static void DxLib() {
   DxText::Take = DxLibBody::Take; DxText::Pump = nullptr; Logs.clear(); DxLibBody::Hide = 1;
   Screen.clear(); Print("\x82\xa0", 40, 360); Check(Screen == "\x82\xa0", "drawn for a window of another shape (here: none), the text stays the game's");
+  // a window of the canvas' shape that nobody sees; the game draws its first character once and goes on to wait for messages
+  DxLibBody::Window = CreateWindowExA(0, "STATIC", "", WS_POPUP, 0, 0, 640, 480, nullptr, nullptr, nullptr, nullptr);
+  Screen.clear(); Print("\x82\xa2", 40, 400); Check(Screen.empty(), "the first character that may be the dialogue is held");
+  DxLibBody::OnFrame(); Sleep(80); DxLibBody::OnFrame(); Check(Screen == "\x82\xa2", "not drawn again by the game, it is drawn after all, with the game's own arguments");
+  Print("\x82\xa4", 64, 400); Check(Screen == "\x82\xa2\x82\xa4", "the next one on that row is the game's at once");
+  DestroyWindow(DxLibBody::Window);
 }
 int main() { Signatures(); Wolf(); DxLib(); return Result(); }

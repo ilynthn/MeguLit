@@ -292,7 +292,7 @@ test('对照版本在远程书库时，点「开始匹配」之前不读它的�
   } }, async ({ browser, until }) => {
     await browser.evaluate('window.reader();true');
     await until(`!document.querySelector('.nv-pair-switch').hidden && sheet(1)?.querySelector('.nv-pair-missing')`);
-    assert.equal(await browser.evaluate(`sheet(1).querySelector('.nv-pair-missing').textContent`), '远程书库的书，在菜单里点「开始匹配」后对照');
+    assert.equal(await browser.evaluate(`sheet(1).querySelector('.nv-pair-missing').textContent`), 'NAS 或网盘上的漫画，在菜单里点「开始匹配」后对照');
     assert.match(await browser.evaluate(`document.querySelector('[data-pair-status]').textContent`), /点「开始匹配」后才读取/);
     await new Promise(resolve => setTimeout(resolve, 1500));
     assert.deepEqual(reads, [], '没读远程那本');

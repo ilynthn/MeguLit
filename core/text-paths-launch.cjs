@@ -55,6 +55,12 @@ async function prepare({root,exe,profile={},original=null,gameId=null,title='',e
   }catch(error){session?.stop();trace('text-paths-rgss-skipped',{error:error.message});return null;}
  }
  if(W.chromiumShell(exe)&&canary.allowed('web')){
+  const L=require('./nw-link.cjs'),pkg=L.linkable(exe);
+  if(pkg){const session=new W.WebTextPath({link:true,canary});
+   try{const {port,token}=await session.listen();if(require('./library-mode.cjs').libraryOnly(root)){await session.stop();return null;}
+    const sh=L.makeShadow({exe,pkg,port,token,shadowRoot});trace('text-paths-web-linked',{shadow:sh.shadow,links:sh.links,junctions:sh.junctions});
+    return {path:'web',exe:sh.exe,args:[],env:steamEnv,cwd:sh.shadow,session,connect:()=>session.attach().then(ok=>{trace('text-paths-web',{attached:ok,linked:true,...session.discovery});return ok;})};
+   }catch(error){await session.stop().catch(()=>{});trace('text-paths-web-link-skipped',{error:String(error?.code||error?.message||error).slice(0,80)});return null;}}
   const port=await W.freePort();if(require('./library-mode.cjs').libraryOnly(root))return null;const session=new W.WebTextPath({port,canary});
   const args=W.launchArgs(port);trace('text-paths-web-prepared',{exe:path.basename(exe),args});
   return {path:'web',exe,args,env:steamEnv,cwd:path.dirname(exe),session,

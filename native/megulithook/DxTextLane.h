@@ -4,6 +4,8 @@
 //   - the place where such a row grew is the message window from then on: its font, its first row, its left edge;
 //   - a row that has just begun anywhere before that is held back for the moment it takes to see whether it grows, so the first message
 //     does not flash in the game's own letters; one that does not grow is given back and its place is never held again;
+//   - a game that draws each character once, on a picture it keeps, never shows a held one by itself: what is not drawn again is handed back
+//     to be drawn for it (lost), and such a game is left alone from then on (once): nothing in it says when its page is cleared;
 //   - text that stands in the window all at once (options, a page set to instant) is not known to be dialogue: it stays the game's. The
 //     same page coming back (the window was put away for a moment) is.
 // No Windows call and no clock in here (selftest/bodypage.cpp).
@@ -13,7 +15,7 @@
 #include <vector>
 #include "PaintedText.h"
 namespace DxTextLane {
-struct Piece { unsigned font; long x, y, size; unsigned rgb; int width, height; bool odd; std::vector<EngineBody::Cell> cells; };
+struct Piece { unsigned font; long x, y, size; unsigned rgb; int width, height; bool odd; std::vector<EngineBody::Cell> cells; unsigned id = 0; };
 struct Row { unsigned font; long x, y, size; std::string text; size_t n; bool japanese; std::vector<PaintedText::Letter> letters; };
 struct Track { unsigned font; long x, y; std::string text; size_t n; bool brief, still, japanese; int steps; size_t most; unsigned long begun, grown; unsigned seen; };
 enum : unsigned long { Hold = 200 };
@@ -27,6 +29,7 @@ struct Lane {
   std::vector<Piece> now; std::vector<Track> tracks; unsigned frame = 0;
   bool known = false, fresh = false, instant = false, odd = false; unsigned font = 0; long x = 0, y = 0, size = 0, bottom = 0; size_t step = 1; int without = 0; unsigned long away = 0;
   std::string last;                             // all the text of the page before, to know it again
+  bool once = false; std::vector<Piece> held, holding, lost; unsigned long heldAt = 0; Piece given{}; // given: the last one handed back
   explicit Lane(BodyPage::Page &p) : page(p) {}
 
   bool inWindow(unsigned f, long px, long py, long s) const { return known && f == font && s == size && py >= y - 1 && py <= bottom + size * 5 / 2 && px >= x - size * 2; }
@@ -43,8 +46,24 @@ struct Lane {
   // one draw of the game. true: it draws nothing
   bool draw(const Piece &p, bool hide, unsigned long t) {
     if (now.size() < 4000) now.push_back(p);
-    if (!hide || odd) return false;
-    return inWindow(p.font, p.x, p.y, p.size) ? !instant : holds(p, t);
+    if (!hide || odd || once) return false;
+    if (inWindow(p.font, p.x, p.y, p.size)) return !instant;
+    if (!given.cells.empty() && goesOn(given, p)) { once = true; return false; }
+    if (!holds(p, t)) return false;
+    holding.push_back(p); return true;
+  }
+  static bool goesOn(const Piece &a, const Piece &b) { const EngineBody::Cell &c = a.cells.back(); return b.font == a.font && std::labs(b.y - a.y) <= 1 && b.x >= c.x + c.w - 2 && b.x <= c.x + c.w + a.size / 2; }
+  // the held pieces of the frame before: drawn again in this one, or the game counts on the picture it has
+  void owed(unsigned long t) {
+    if (!held.empty() && now.empty() && t - heldAt < 60) return;
+    for (const Piece &h : held) {
+      bool again = false;
+      for (const Piece &p : now) { again |= p.font == h.font && std::labs(p.x - h.x) <= 1 && std::labs(p.y - h.y) <= 1; once |= goesOn(h, p) && now.size() == 1; }
+      if (!again) { lost.push_back(h); given = h; }
+    }
+    held.clear();
+    if (once) { lost.insert(lost.end(), holding.begin(), holding.end()); holding.clear(); }
+    if (!holding.empty()) { held.swap(holding); heldAt = t; }
   }
   static std::vector<Row> rows(const std::vector<Piece> &pieces) {
     std::vector<Row> out;
@@ -61,6 +80,7 @@ struct Lane {
   static bool starts(const std::string &s, const std::string &with) { return s.compare(0, with.size(), with) == 0; }
   // the frame is over. hide: the reader asked for the dialogue
   void settle(bool hide, unsigned long t) {
+    owed(t);
     if (now.empty() && !known) return;
     frame++; const std::vector<Row> all = rows(now); int width = 0, height = 0;
     for (const Piece &p : now) { width = p.width; height = p.height; }
