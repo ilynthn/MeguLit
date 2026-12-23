@@ -60,6 +60,7 @@ function dllOf(kind,libs,wanted,dir){
 function system3(dir){
  try{return require('node:fs').readdirSync(dir).some(name=>/SA\.ALD$/i.test(name));}catch{return false;}
 }
+const scriptMachine=dir=>require('node:fs').existsSync(path.join(dir,'DLL','Sys42VM.dll'));
 /* the control file's lines for the game whose exe is `exe`; [] when its .ain does not carry a pair of libraries the observer knows */
 function controlLines(exe){
  if(typeof exe!=='string'||!exe)return [];
@@ -71,8 +72,10 @@ function controlLines(exe){
  if(parts&&log)return [parts,log];
  const sact=dllOf('sact',libs,SACT,path.dirname(exe)),said=dllOf('sactlog',libs,SACTLOG,path.dirname(exe));
  if(sact&&said)return [sact,said];
+ /* no log library: the messages are what the script machine is told to say */
+ if(sact&&scriptMachine(path.dirname(exe))&&require('../services/original-engines/system4-hll.cjs').messagesOf(path.dirname(exe)))return [sact];
  const sprite=dllOf('sprite',libs,SPRITE,path.dirname(exe));
- if(sprite&&require('node:fs').existsSync(path.join(path.dirname(exe),'DLL','Sys42VM.dll')))return [sprite];
+ if(sprite&&scriptMachine(path.dirname(exe)))return [sprite];
  const view=lineOf('view',libs,VIEW);
  return view?[view]:[];
 }

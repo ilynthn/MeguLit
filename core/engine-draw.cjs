@@ -47,7 +47,7 @@ function alice(profile){
  const gdi=lines.length===1&&lines[0].startsWith('#alice gdi ');
  /* System 3.x: the windows the reader found the dialogue in (core/alice-draw.cjs AlicePage); only what stands in one is hidden */
  const windows=gdi?profile.aliceCalls.filter(l=>typeof l==='string'&&/^#alice window x=\d{1,4} y=\d{1,4} w=\d{1,4} h=\d{1,4} site=[0-9a-f]{8}$/.test(l)).slice(0,8):[];
- return Profiles.get(profile,'draw.aliceText',false)===true&&(lines.length===2||gdi||lines.length===1&&/^#alice (?:view|sprite) /.test(lines[0]))?{aliceText:true,aliceCalls:[...lines,...windows]}:{};
+ return Profiles.get(profile,'draw.aliceText',false)===true&&(lines.length===2||gdi||lines.length===1&&/^#alice (?:view|sprite|sact) /.test(lines[0]))?{aliceText:true,aliceCalls:[...lines,...windows]}:{};
 }
 function majiroRows(profile){
  const mask=profile?.engine==='majiro'&&Profiles.loadEngine('majiro').roleMask(profile.draw);

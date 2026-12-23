@@ -455,6 +455,13 @@ int main()
     Check(Sprites[7].ink == first + second && Sprites[7].x == 96 && S::NBack == 0, "a library that asks for more than was kept: the first string is drawn by the game's own call, never missing");
     Check(Logged("hid=0") && !Logged("hid=1") && Logged("could not be drawn"), "and it is told as shown");
     S::Broken = false;
+    // the same library without a log: the script machine says the message
+    S::OnTextClear(7); AliceDraw::Q = Queue{}; S::FromVm = true; AliceDraw::Drain(); Logs.clear(); mode(0, 1);
+    Sprites[9].ink.clear(); S::OnTextDraw(9, &button, &font); AliceDraw::Drain();
+    Check(Sprites[9].ink == second && Logs.empty(), "the title's menu is the game's: drawn, and nothing is told");
+    AliceDraw::VmSaid(first.c_str(), first.size()); { Text t; t.p = first.c_str(); S::OnTextDraw(7, &t, &font); } AliceDraw::Drain();
+    Check(Sprites[7].ink == blank && Logged("on: the script machine") && Logged("ev=msg m=1") && Logged("ev=g m=1 hid=1"), "the first message is told with its text and place, and held");
+    S::FromVm = false; AliceDraw::VmProven = false;
     InterlockedExchange(&AliceDraw::On, 0); mode(0, 0); S::Forget(0, true);
     DeleteDC(PenDc);
   }
@@ -508,11 +515,11 @@ int main()
     auto text = [](int sp, const char *s) { Text t; t.p = s; return S::OnSetText(sp, &t); };
     auto frames = [](int n) { for (int i = 0; i < n; i++) { Sleep(20); S::OnFrame(); } AliceDraw::Drain(); };
     const char *a = "\x82\xa0", *i = "\x82\xa2", *line = "\x82\xa0\n\x82\xa2";
-    S::Said("\x81\x79\x82\xa0\x81\x7a\n", 7);
+    AliceDraw::VmSaid("\x81\x79\x82\xa0\x81\x7a\n", 7);
     text(5100, i); frames(3);
     Check(Logs.empty(), "no message's character has a sprite yet: nothing is told, the game keeps its text streams");
-    S::Said(line, 5); text(5000, a); text(5001, i); frames(3);
-    Check(Logged("on: a sprite a character") && Logged("ev=msg m=2") && !Logged("ev=msg m=1") && Logged("5000:0:1:100:560:28:30") && Logged("5001:1:1:128:560:28:30"), "the message and its characters are told, the speaker's plate is not taken for them");
+    AliceDraw::VmSaid(line, 5); text(5000, a); text(5001, i); frames(3);
+    Check(Logged("on: the script machine") && Logged("ev=msg m=2") && !Logged("ev=msg m=1") && Logged("5000:0:1:100:560:28:30") && Logged("5001:1:1:128:560:28:30"), "the message and its characters are told, the speaker's plate is not taken for them");
     Logs.clear(); InterlockedExchange(&AliceDraw::Hide, 1); frames(2);
     Check(Alpha[5000] == 0 && Alpha[5001] == 0 && Alpha[5100] == 255, "hidden: only the message's sprites");
     Check(S::OnSetRate(5000, 128) == 1 && Alpha[5000] == 0 && S::OnRate(5000) == 128, "the script is answered what it set");
@@ -520,7 +527,7 @@ int main()
     Check(Alpha[5000] == 128 && Alpha[5001] == 255, "shown again as the script wants them");
     Logs.clear(); S::OnDelete(5000); S::OnDeleteAll(); AliceDraw::Drain();
     Check(Logged("ev=gone ids=5000,5001") && AliceDraw::NP == 0, "sprites that are deleted are gone");
-    Logs.clear(); InterlockedExchange(&AliceDraw::Hide, 1); S::Said(a, 2); text(5000, a); InterlockedExchange(&AliceDraw::On, 0); S::OnFrame();
+    Logs.clear(); InterlockedExchange(&AliceDraw::Hide, 1); AliceDraw::VmSaid(a, 2); text(5000, a); InterlockedExchange(&AliceDraw::On, 0); S::OnFrame();
     Check(Alpha[5000] == 255 && AliceDraw::NP == 0, "MeguLit is gone: the sprites are given back with the next frame");
     AliceDraw::Hide = 0;
     /* the library itself, with LunaHook's own hook on SP_SetTextSprite */
@@ -533,14 +540,14 @@ int main()
       TextHookAt = (FARPROC)setText;
       MH_CreateHook((void *)setText, (void *)&TextHookGate, (void **)&TextHookNext); MH_EnableHook((void *)setText);
       Control c = {}; c.lib[K_SPRITE].set = true; strcpy_s(c.lib[K_SPRITE].name, "StoatSpriteEngine");
-      S::Proven = false; AliceDraw::NP = 0; AliceDraw::Q = Queue{}; AliceDraw::Failed = false;
+      AliceDraw::VmProven = false; AliceDraw::NP = 0; AliceDraw::Q = Queue{}; AliceDraw::Failed = false;
       Text t; t.p = a;
       Check(!S::Install(c) && setText(1, &t) == 1 && TextHookSaw == 1, "no script machine found: the game's only text hook is left alone");
       MeguLitVmHooked = 1;
       Check(S::Install(c) && !TextHookAt, "the script machine is hooked: the sprite call is taken over");
       InterlockedExchange(&AliceDraw::On, 1); AliceDraw::Drain(); Logs.clear();
       MeguLitVmMessage(line, 5); setText(5000, &t); AliceDraw::Drain();
-      Check(Logged("on: a sprite a character") && Logged("ev=msg"), "a character the game sets is seen through the library's own export");
+      Check(Logged("on: the script machine") && Logged("ev=msg"), "a character the game sets is seen through the library's own export");
       InterlockedExchange(&AliceDraw::On, 0);
     }
   }
