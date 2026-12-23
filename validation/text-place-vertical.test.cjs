@@ -105,7 +105,7 @@ test('a page of columns: characters in their cells, readings right of the words,
   } finally { await browser.close(); }
 });
 
-test('a translation longer than the room left of the columns shows what fits and scrolls with the wheel', { skip: !chromium }, async () => {
+test('a translation longer than the room left of the columns shows what fits and scrolls for the rest', { skip: !chromium }, async () => {
   const browser = await chromium.launch({ channel: 'msedge', args: ['--mute-audio'] });
   try {
     const page = await open(browser);
@@ -115,12 +115,10 @@ test('a translation longer than the room left of the columns shows what fits and
     assert.equal(got.row.vertical, true);
     assert.equal(got.row.scroll, true);
     assert.ok(got.row.rect[0] >= 0 && got.row.rect[0] + got.row.rect[2] <= Math.min(...far[2].rects.map(r => r[0])) + .5, JSON.stringify(got.row));
-    const moved = await page.evaluate(async () => {
-      const row = document.querySelector('.megulit-cn-row'), before = row.scrollLeft, r = row.getBoundingClientRect();
-      row.dispatchEvent(new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true, clientX: r.left + 4, clientY: r.top + 4 }));
-      return [before, row.scrollLeft];
-    });
-    assert.notEqual(moved[0], moved[1]);
+    /* the wheel itself is interaction.js's, for every translation that scrolls (validation/page-translation-fit.test.cjs, columns) */
+    const rest = await page.evaluate(() => { const row = document.querySelector('.megulit-cn-row'); row.scrollLeft = -1e6; const r = row.getBoundingClientRect(), out = row.querySelector('.megulit-cn-output') || row, range = document.createRange(); range.selectNodeContents(out);
+      const last = [...range.getClientRects()].at(-1); return [row.scrollLeft, last.left - r.left]; });
+    assert.ok(rest[0] < 0 && rest[1] >= -1, 'its last column comes into view ' + JSON.stringify(rest));
     /* the page has reached the left edge of the game: the translation stands right of the page's first column */
     const edge = shift(17), beside = await show(page, edge, '说到底，那不过是消极的选择罢了。');
     assert.ok(beside.row.visible && beside.row.rect[0] >= Math.max(...edge[0].rects.map(r => r[0] + r[2])) && beside.row.rect[0] + beside.row.rect[2] <= W, JSON.stringify(beside.row));

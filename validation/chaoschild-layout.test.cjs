@@ -1,12 +1,12 @@
 /* CHAOS;CHILD acceptance (2026-11-20): two-row box lines stay above the game's button strip; a centred line re-measures its middle while typing; a cleared page hides the placed line */
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path');
 const src = fs.readFileSync(path.join(__dirname, '../web/reader/modules/text-place.js'), 'utf8');
-test('box line: Japanese-only fitting is separate from translation overflow, with an 85% translation floor', () => {
+test('box line: Japanese-only fitting is separate from translation overflow, with an 80% translation floor', () => {
   assert.match(src, /uiLimit = cy0 \+ chc - glyph \* 2/);
   assert.match(src, /set\(sentence, 'line-height', closeRows\(sentence\)\)/); /* rows close up, never under 1.45 and never so far the furigana sits on the row above */
   assert.match(src, /Math\.max\(1\.45, Math\.round\(\(1 \+ rs \+ \.12\)/);
   assert.match(src, /\.megulit-anchor-window\.megulit-game-rows \.sentence-text\{white-space:nowrap!important\}/, 'a line on the game rows breaks only where the game did');
-  assert.match(src, /Math\.ceil\(base \* \.85\)/);
+  assert.match(src, /Math\.ceil\(base \* \.8\)/);
   assert.match(src, /b\.translationRows\(row, hi - lo\)/);
   assert.match(src, /!anchor\.center && tr && tr\.height/);
 });
