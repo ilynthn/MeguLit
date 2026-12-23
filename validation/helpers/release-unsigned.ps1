@@ -64,7 +64,7 @@ try {
 }
 
 # Release.ps1 keeps the signed flow by default and takes -Unsigned only where it means something.
-$release = Join-Path $PSScriptRoot '../../Release.ps1'
+$release = Join-Path $PSScriptRoot '../../tools/Release.ps1'
 foreach ($case in @(
   @{ args = @('-Version', '9.1.0', '-Notes', 'x.md'); want = 'Pass -SignedRunId*' },
   @{ args = @('-Version', '9.1.0', '-Prepare', '-Unsigned'); want = '-Unsigned is for publishing or -DryRun*' },

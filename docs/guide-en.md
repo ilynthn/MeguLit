@@ -144,7 +144,7 @@ QQ group: **1131267542** ([join on the web](https://qm.qq.com/q/C95LXYb5Sg)), al
 - `tools/`: build, release, adaptation and maintenance tools
 - `validation/`: tests
 - `docs/`: design notes and session notes, starting at [docs/README.md](README.md)
-- `preserved/`: adapted LunaHook source and the old app, kept for reference
+- `vendor/`: adapted LunaHook source and the old app, kept for reference
 - `.github/`: CI and signing workflows
 
 GPL-3.0-or-later · [LICENSE](../LICENSE) · [THIRD-PARTY.md](../THIRD-PARTY.md)

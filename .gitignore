@@ -108,7 +108,7 @@ Thumbs.db
 
 # Local dev notes
 ENGINE-ADAPTATION-NOTES.md
-preserved/ENGINE-ADAPTATION-NOTES.md
+vendor/ENGINE-ADAPTATION-NOTES.md
 .impeccable/
 .claude/
 web/preview/*.local.js
