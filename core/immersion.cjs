@@ -134,7 +134,10 @@ class Immersion{
  // after Hide W., a menu or the backlog closed): show the layer again instead of waiting for the next line.
  // The engine signal covers only the window it watches (ISLAND: the narration page). Lines drawn elsewhere (ADV box,
  // OP credits) report no visibility at all: for those lines fall back to the wait marker instead of never hiding.
- engineLive(){return this.engineSignal!=null&&(this.engineAt||0)>=this.lineAt-1500;}
+ /* boxKnown (reader service, HookNative.textBoxKnown): an engine that reports every change of its text window is asked for as long as the
+    line stands. 2026-12-24 (CatSystem2 live): its wait marker blinks, the picture took that for a closed window 1.4 s into a line, and the
+    game's text was hidden: an empty box. */
+ engineLive(){return this.boxKnown?.()===true||this.engineSignal!=null&&(this.engineAt||0)>=this.lineAt-1500;}
  /* settled (2026-12-06, Artemis): the sender has already waited out a window that only blinks (core/artemis-dialog-layer.cjs), so its "away" hides at once instead of after the 600 ms a raw engine signal waits */
  engine(visible,engine,settled=false){if(!/^[a-z][a-z0-9_-]{1,40}$/i.test(engine||'')||typeof visible!=='boolean')return;this.engineAt=this.now();this.engineSignal=visible;/* 2026-11-12 (user: our text must do what the game's does) when the engine itself shows or hides its text window, so do our lines, whatever the immersion setting */if(!this.enabled){this.set(visible,visible?'':'engine','engine');return;}if(visible){this.drawn();if(this.sceneHidden||this.skipAt!=null)return;this.pending=null;if(this.visible)this.set(true,'','engine');else if(!this.resumeAt)this.resumeAt=this.now()+150;}else{this.resumeAt=0;if(settled===true){this.pending=null;this.set(false,'engine','engine');}else this.evidence(false,'engine');}}
  // E263: the auto-calibrated box probe (any game, no setup). A visible wait marker or an engine signal wins.
