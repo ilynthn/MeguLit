@@ -42,3 +42,7 @@ test('2001 到 3.07 的九个构建都找得到文字窗口的全局量；对不
  }
  assert.equal(fs.readFileSync(F.HEADER,'utf8').replace(/\r/g,''),F.header(files));
 });
+test('NScripterText.h 用到的每个头文件都会被复制进钩子的构建目录',()=>{
+ const dir=path.join(__dirname,'../native/megulithook'),build=fs.readFileSync(path.join(dir,'build-x86.cmd'),'utf8');
+ for(const [,h] of fs.readFileSync(path.join(dir,'NScripterText.h'),'utf8').matchAll(/#include "([^"]+)"/g))if(fs.existsSync(path.join(dir,h)))assert.ok(new RegExp('[( ]'+h.replace('.','\\.')+'[ )]').test(build),h);
+});
