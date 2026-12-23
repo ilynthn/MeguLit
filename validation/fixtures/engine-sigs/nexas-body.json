@@ -36,7 +36,8 @@
     "update": "0x698af0",
     "draw": "0x698ed0",
     "end": "0x6a03b0",
-    "current": "0x9d66d0"
+    "current": "0x9d66d0",
+    "typing": "0x69e9d0"
    }
   },
   "utf8-2025": {
@@ -75,7 +76,8 @@
     "update": "0x6c2f30",
     "draw": "0x6c3310",
     "end": "0x6caa90",
-    "current": "0xa90f90"
+    "current": "0xa90f90",
+    "typing": "0x6c8e10"
    }
   }
  }
