@@ -51,7 +51,8 @@ test('a build that keeps no positions where they are read goes back to the strea
  const before=h.bridgeProfile();
  assert.equal(h.hookDrawProfile().draw.yurisBody,true);
  require('../core/yuris-draw.cjs').receive(h,'ToMe_DRAWRUN engine=yuris body=off');
- assert.doesNotMatch(h.profile.layers,/engine-uncalibrated/,'the whole layer goes, its hide keys too');
+ assert.match(h.profile.layers,/engine-uncalibrated\+advice-off/,'only what holds for every engine stays');
+ assert.equal(h.profile.hide.preflight,Profiles.profileFor({}).hide.preflight,'its hide keys go too');
  assert.equal(h.hookDrawProfile().draw.yurisMessage,false,'the hook is asked for nothing');
  assert.deepEqual(chosen(before,[['EmbedYURISMessage',LINE],['profile',JSON.stringify(h.bridgeProfile())],['YU-RIS2',NEXT],['YU-RIS2',THIRD]]),
   ['EmbedYURISMessage','-','YU-RIS2','YU-RIS2']);

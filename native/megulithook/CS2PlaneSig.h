@@ -8,6 +8,7 @@
 // moves from build to build, the order behind it does not:
 //   kcTaskStringPlane2:   +0 a new text object, +2 text (l), +3 clear, +5 show all of it at once
 //   kcTaskStringPlaneNv:  +0 a new text object, +2 text (l), +3 text of the second kind (l), +4 clear, +6 show all, +13 a new paragraph
+// Below 100h are the messages of every task; the one that puts the plane on screen or takes it off is found the same way (Shown).
 #pragma once
 #include <cstdint>
 #include <cstring>
@@ -21,7 +22,7 @@ struct Image { const unsigned char *at; std::uint32_t va, size; // the loaded pr
   bool has(std::uint32_t p, std::uint32_t n) const { return p >= va && n <= size && p - va <= size - n; }
   const unsigned char *of(std::uint32_t p) const { return at + (p - va); }
   std::uint32_t word(std::uint32_t p) const { std::uint32_t v; memcpy(&v, of(p), 4); return v; } };
-struct Hit { std::uint32_t vtable = 0, update = 0, message = 0, first = 0; };
+struct Hit { std::uint32_t vtable = 0, update = 0, message = 0, first = 0, shown = 0; }; // shown: the number of "on screen or not" (l), 0 = not found
 
 // the vtable of exactly this class: its type descriptor (".?AV<name>@@" 8 bytes in), the locator that names it, the vtable after it
 inline std::uint32_t Vtable(const Image &im, const char *name) {
@@ -97,6 +98,31 @@ inline std::uint32_t First(const Image &im, std::uint32_t routine, const Class &
   }
   return found;
 }
+// "disp": the plane goes on screen or off it (l). A message of every task, so it is below 100h, and its number moves too (2Ch, 2Dh, 2Fh).
+// The first table of the routine sends exactly one number to a case that begins with "is there a text object":
+//   lea r, [r' - lo] | cmp r, n | ja | movzx r, byte [r + index] | jmp [r * 4 + table];  the case: cmp dword [self + disp32], 0 | je
+inline std::uint32_t Shown(const Image &im, std::uint32_t routine) {
+  if (!im.has(routine, 0x100)) return 0;
+  const unsigned char *c = im.of(routine);
+  for (int j = 0; j < 0xc0; j++) {
+    if (c[j] != 0x8d || (c[j + 1] & 0xc0) != 0x40 || c[j + 3] != 0x83 || (c[j + 4] & 0xf8) != 0xf8 || c[j + 6] != 0x0f || c[j + 7] != 0x87) continue;
+    if (c[j + 12] != 0x0f || c[j + 13] != 0xb6 || (c[j + 14] & 0xc0) != 0x80 || c[j + 19] != 0xff || c[j + 20] != 0x24 || (c[j + 21] & 0xc7) != 0x85) continue;
+    const int lo = -(signed char)c[j + 2], n = c[j + 5]; std::uint32_t index, table, found = 0; memcpy(&index, c + j + 15, 4); memcpy(&table, c + j + 22, 4);
+    if (lo < 0 || n > 0x7f || !im.has(index, n + 1)) return 0;
+    for (int i = 0; i <= n; i++) {
+      const std::uint32_t slot = table + 4 * *im.of(index + i);
+      if (!im.has(slot, 4)) return 0;
+      const std::uint32_t at = im.word(slot);
+      if (!im.has(at, 9)) continue;
+      const unsigned char *b = im.of(at); std::uint32_t field; memcpy(&field, b + 2, 4);
+      if (b[0] != 0x83 || (b[1] & 0xf8) != 0xb8 || field < 0x300 || field > 0x800 || b[6] || b[7] != 0x0f || b[8] != 0x84) continue;
+      if (found) return 0;
+      found = lo + i;
+    }
+    return found;
+  }
+  return 0;
+}
 inline bool Find(const Image &im, const Class &k, Hit *hit) {
   Hit h; h.vtable = Vtable(im, k.name);
   if (!h.vtable || !im.has(h.vtable, 4 * (MessageSlot + 1))) return false;
@@ -104,6 +130,7 @@ inline bool Find(const Image &im, const Class &k, Hit *hit) {
   if (!im.has(h.update, 0x20)) return false;
   h.first = First(im, h.message, k);
   if (!h.first) return false;
+  h.shown = Shown(im, h.message);
   *hit = h;
   return true;
 }
