@@ -204,6 +204,7 @@ static bool SafeToUnload()
 }
 void MeguLitArtemisBeforeDetach();
 void MeguLitUiHideBeforeDetach();
+void MeguLitUiHideAttached();
 #ifdef _WIN64
 void MeguLitYuzuBeforeDetach();
 void MeguLitVita3kBeforeDetach(); /* Vita3kEngine.cpp */
@@ -238,6 +239,7 @@ DWORD WINAPI Pipe(LPVOID)
 		if (!ready)
 			continue;
 		HIJACK();
+		MeguLitUiHideAttached();
 		host_connected = true;
 		while (running)
 			ParseCommand(hostPipe, running);
