@@ -258,9 +258,13 @@ async function inspect(i, prev) {
 const DOM = `(()=>{const f=e=>{const c=getComputedStyle(e),b=e.getBoundingClientRect();return{tag:e.tagName,cls:String(e.className).slice(0,80),st:(e.getAttribute('style')||'').slice(0,300),t:(e.childElementCount?'':e.textContent).slice(0,8),b:[b.x,b.y,b.width,b.height].map(v=>+v.toFixed(2)),color:c.color,fill:c.webkitTextFillColor,sh:c.textShadow.slice(0,200),sk:c.webkitTextStroke,po:c.paintOrder,ff:c.fontFamily.slice(0,90),fs:c.fontSize,fw:c.fontWeight,fl:c.filter,tr:c.transform,op:c.opacity,bg:c.backgroundImage.slice(0,40),bef:getComputedStyle(e,'::before').content.slice(0,20),aft:getComputedStyle(e,'::after').content.slice(0,20)}};const w=[...document.querySelectorAll('.sentence-text')].filter(e=>e.getBoundingClientRect().width>0);return JSON.stringify({body:document.body.className,n:w.length,html:w.map(e=>e.outerHTML.slice(0,6000)),win:w.map(e=>f(e.closest('.sentence-window')||e)),el:w.flatMap(e=>[f(e),...[...e.querySelectorAll('*')].slice(0,40).map(f)])})})()`;
 async function dom(n) { try { fs.writeFileSync(path.join(OUT, 'dom-' + n + '.json'), String(await cdp('/reader/', DOM, 8000))); } catch (e) { log('dom', n, String(e)); } }
 async function watchAlt(p) { // what the game's thread does after each Alt+H
-  const g = await game(); await front(g); const look = async (n, k) => { for (let i = 0; i < k; i++) { log('gui ' + n + ' ' + i, JSON.stringify(await desk('gui', g.hwnd))); await sleep(150); } };
+  const g = await game(); await front(g); let caught = 0;
+  const pid = g.pid, dbg = ['x86', 'x64'].map(x => 'C:\\Program Files (x86)\\Windows Kits\\10\\Debuggers\\' + x + '\\cdb.exe').find(f => fs.existsSync(f)); log('cdb', dbg || 'none', pid);
+  const stacks = tag => { if (!dbg || !pid || caught >= 3) return; const r = cp.spawnSync(dbg, ['-pv', '-p', String(pid), '-c', '.effmach x86; ~*kb 60; q'], { encoding: 'utf8', timeout: 20000, windowsHide: true, maxBuffer: 1 << 26 }); fs.writeFileSync(path.join(OUT, 'stack-' + tag + '-' + caught++ + '.txt'), String(r.stdout) + String(r.stderr) + (r.error || '')); };
+  const look = async (n, k) => { for (let i = 0; i < k; i++) { const v = await desk('gui', g.hwnd); log('gui ' + n + ' ' + i, JSON.stringify(v)); if (n !== 'rest' && !v.ok) { log('stack', n, i); stacks(n); log('stack end'); } await sleep(150); } };
   await look('rest', 2);
   for (let i = 0; i < 4; i++) { log('press', i); await desk('key', VK.h, 'alt'); await look('press' + i, 10); await shot('alt' + i, { box: g.client }); }
+  if (!caught) stacks('idle');
 }
 async function learningOff(p) { // Alt+H: the game's own picture, then MeguLit's again
   await watchAlt(p);
