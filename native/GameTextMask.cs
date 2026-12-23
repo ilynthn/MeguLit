@@ -163,7 +163,7 @@ public sealed class GameTextMask : IDisposable {
         if(width<1||height<1||width>7680||height>4320)throw new InvalidOperationException("游戏画面尺寸暂不支持局部遮字");
         using(var client=new Bitmap(width,height,PixelFormat.Format24bppRgb)){
             {
-                bool ok=verify?EvidenceCapture.Read(hwnd,client):CaptureSchedule.For(hwnd).Run(use,()=>GameCapture.ScheduledBlt(hwnd,client),group:group);
+                bool ok=verify?EvidenceCapture.Read(hwnd,client):CaptureSchedule.For(hwnd).Run(use,()=>GameCapture.ScheduledBlt(hwnd,client)||use==CaptureSchedule.Use.Layout&&GameCapture.Into(hwnd,client,3,false),group:group);
                 if(!ok&&verify)return null;
                 if(!ok)throw new OperationCanceledException();
             }
@@ -662,12 +662,19 @@ public sealed class GameTextMask : IDisposable {
         if(on)CoverWarm(LastWidth,LastHeight);else if(!(CoverOn&&(CoverLocate||CoverInPlace)))TextDetect.Release();
     }
     public void CalibrateLine(string text){if(!LayoutOn||String.IsNullOrWhiteSpace(text))return;LayoutSource=text;LayoutEpoch++;LayoutStill.Reset();LayoutPending=true;LayoutTries=0;LayoutDue=DateTime.UtcNow.AddMilliseconds(250);}
+    /* the frames of one line's reading: Settle compares pictures of the same page, which gives every other reader one frame */
+    CaptureSchedule.FrameGroup LayoutFrames;int LayoutFramesFor;
+    CaptureSchedule.FrameGroup LayoutGroup(IntPtr target,int epoch){
+        int page=CaptureSchedule.For(target).Epoch;
+        if(LayoutFrames==null||LayoutFrames.Epoch!=page||LayoutFramesFor!=epoch){LayoutFrames=new CaptureSchedule.FrameGroup(page,TextErase.Settle.MaxReads+2);LayoutFramesFor=epoch;}
+        return LayoutFrames;
+    }
     void LayoutRead(IntPtr target,int width,int height){
         LayoutPending=false;if(width<64||height<64)return;
-        string source=LayoutSource;int epoch=LayoutEpoch,chars=0;foreach(char c in source)if(!Char.IsWhiteSpace(c))chars++;LayoutBusy=true;
+        string source=LayoutSource;int epoch=LayoutEpoch,chars=0;var frames=LayoutGroup(target,epoch);foreach(char c in source)if(!Char.IsWhiteSpace(c))chars++;LayoutBusy=true;
         new System.Threading.Thread(delegate(){
             try{object answer=null;
-                using(Bitmap capture=Capture(target,width,height,new Rectangle(0,0,width,height),false,CaptureSchedule.Use.Cover))answer=LayoutRows(capture,source,chars,epoch);
+                using(Bitmap capture=Capture(target,width,height,new Rectangle(0,0,width,height),false,CaptureSchedule.Use.Layout,frames))answer=LayoutRows(capture,source,chars,epoch);
                 if(answer!=null&&epoch==LayoutEpoch)CoverOut.Enqueue(answer);}
             /* no frame now (another capture holds the turn): a few more tries for this line, then it is given up as unread */
             catch(OperationCanceledException){if(epoch==LayoutEpoch&&source==LayoutSource){if(++LayoutTries<6){LayoutPending=true;LayoutDue=DateTime.UtcNow.AddMilliseconds(160);}else CoverOut.Enqueue(new{type="layoutRows",source=source,rows=(object)null,reason="read failed"});}}
@@ -675,6 +682,7 @@ public sealed class GameTextMask : IDisposable {
             finally{LayoutBusy=false;}
         }){IsBackground=true,Priority=System.Threading.ThreadPriority.BelowNormal}.Start();
     }
+    // a window BitBlt gives no picture of (a flip-model D3D game) is printed instead: a few pictures per line, only while calibrating
     object LayoutRows(Bitmap capture,string source,int chars,int epoch){
         int w=capture.Width,h=capture.Height;byte[] px=Bytes(capture);var size=capture.Size;
         string reader="model";var clock=System.Diagnostics.Stopwatch.StartNew();var lines=Locator!=null?Locator(capture):null;

@@ -26,7 +26,9 @@ function replay(t) {
   assert.equal(compiled.status, 0, compiled.stdout + compiled.stderr);
   const ran = spawnSync(exe, [], { encoding: 'utf8', windowsHide: true, timeout: 120000, env: { ...process.env, MEGULIT_WORK: work, MEGULIT_ROOT: work, MEGULIT_NO_HOTKEYS: '1' } });
   assert.equal(ran.status, 0, ran.stdout + ran.stderr);
-  cases = Object.fromEntries(ran.stdout.trim().split(/\r?\n/).filter(l => /^[A-Z]+ \{/.test(l)).map(l => { const i = l.indexOf(' '); return [l.slice(0, i), JSON.parse(l.slice(i + 1))]; }));
+  const window = spawnSync(process.execPath, [path.join(root, 'tools', 'run-isolated.cjs'), exe, '--capture'], { encoding: 'utf8', windowsHide: true, timeout: 120000, env: { ...process.env, MEGULIT_WORK: work, MEGULIT_ROOT: work, MEGULIT_NO_HOTKEYS: '1' } });
+  assert.equal(window.status, 0, window.stdout + window.stderr);
+  cases = Object.fromEntries((ran.stdout + '\n' + window.stdout).trim().split(/\r?\n/).filter(l => /^[A-Z]+ \{/.test(l)).map(l => { const i = l.indexOf(' '); return [l.slice(0, i), JSON.parse(l.slice(i + 1))]; }));
   return cases;
 }
 function fitted(c) {
@@ -54,4 +56,10 @@ test('on a page the line before stays on screen: only the new line\'s rows are s
 test('a picture without text says so, and nothing is calibrated from it', { skip: !windows, timeout: 400000 }, t => {
   const c = replay(t).NONE;
   assert.equal(c.sent.rows, null); assert.equal(c.sent.reason, 'no text');
+});
+
+test('a line on a game window that stands still is read, and the next one too', { skip: !windows, timeout: 400000 }, t => {
+  const { lines } = replay(t).WINDOW;
+  assert.equal(lines.length, 2);
+  for (const c of lines) { assert.ok(c.sent?.rows, c.text + ': ' + JSON.stringify(c.sent)); fitted(c); }
 });

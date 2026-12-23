@@ -343,7 +343,7 @@ class HookNative{
   /* E285 (user: Alt+H also switched off the translation the game draws itself): Alt+H hides MeguLit's own layers; the
      game keeps drawing the written-back translation until its own switch is turned off. */
   /* Text architecture: with 文字显示 = compositor the game's own drawing must turn into glyph dots, so replacement is on and the bridge is in dot mode (write-back streams included) */
-  /* E610: overlay placement keeps write-back on between calibrations because the engine reports glyph positions. 2026-11-15 (死に逝く君、館に芽吹く憎悪, 1.4.9/1.4.10: 「本次校准未完成」 every time): a calibration measures the game's own pixels, so while one runs (calibrating + preflight) the game must draw its original like any embed stream; placement kept the KiriKiri line invisible and the probe never saw it */const layoutWaits=this.layoutWaits;const showOriginal=this.calibrating===true&&this.preflight===true||layoutWaits;/* 2026-11-21 (1.4.22 test, ファタモルガーナの館: read mode lost the Japanese and the render mode flapped custom <-> read) read mode
+  /* E610: overlay placement keeps write-back on between calibrations because the engine reports glyph positions. 2026-11-15 (死に逝く君、館に芽吹く憎悪, 1.4.9/1.4.10: 「本次校准未完成」 every time): a calibration measures the game's own pixels, so while one runs (calibrating + preflight) the game must draw its original like any embed stream; placement kept the KiriKiri line invisible and the probe never saw it */const layoutWaits=this.layoutWaits;this.syncGlyphUse();const showOriginal=this.calibrating===true&&this.preflight===true||layoutWaits;/* 2026-11-21 (1.4.22 test, ファタモルガーナの館: read mode lost the Japanese and the render mode flapped custom <-> read) read mode
      (隐藏游戏原文 off: the user's switch, text effects, a read seed or calibration) means the game keeps its own text: MeguLit's own
      text output no longer forces the hide on (it did, whenever the selected stream was not GDI-less, so the KiriKiri page DLL kept
      drawing at opacity 0 and the glyph layer kept blanking while the reader drew the translation only) */
@@ -738,7 +738,7 @@ class HookNative{
  charRects(raw){const tp=require('./text-paths.cjs'),rec=tp.parseChars(raw);if(!rec)return;this.drawLog(raw);if(require('./engine-draw.cjs').routeOf(rec)!=='ui'){if(rec.text)this.drawnSeen(rec.text,rec.engine==='gpu'?'gpu':'engine',rec);else this.drawnProof?.cleared(rec.engine,rec.line);}/* engine-draw (docs/engine-draw-protocol.md): a UI item (name, choice, button, menu, system) is annotated beside its box, never hidden or replaced; a dialogue line may ask for its in-game replacement */if(require('./engine-draw.cjs').routeOf(rec)==='ui'){/* a web name / choice the engine layer hid with the line (draw.webUiHide): drawn in place by the reader (core/web-ui-text.cjs) *//* page.lineWithoutWait without draw.roles: the options are the game's own text; the page only keeps its translations off them */if(rec.engine==='krkr'&&rec.role==='choice'&&Profiles.get(this.profile,'page.lineWithoutWait',false)===true&&Profiles.get(this.profile,'draw.roles',false)!==true){this.emit({...rec,type:'hookOptionRow'});return;}if(!require('./web-ui-text.cjs').receive(this,rec))this.emit({...rec,type:'hookDrawUi'});return;}/* a dialogue line with its boxes; a name plate or a choice says nothing about where the text is */if(rec.rects?.length)this.layoutNotNeeded(rec.engine==='gpu'?'gpu':'engine');if(rec.engine==='krkr')this.krkrLine(rec);this.nativeLineRuby(rec);this.engineDrawLine(rec);const gate=this.charGates||(this.charGates=new Map());if(!gate.has(rec.engine))gate.set(rec.engine,new tp.HiddenGate());rec.hidden=gate.get(rec.engine).report(rec)&&rec.hidden;rec.at=this.now();if(!this.textPathActive&&(rec.engine==='unity'||rec.engine==='web')){this.textPathActive=true;this.syncGlyphMode?.();}this.emit(rec);
   if(rec.engine==='renpy')RenpyAdvSource.draw(this,rec);
  }
- glyphHide(m){if(!m||!['ready','hit','key','cached'].includes(m.state))return;this.layoutGlyph(m);const v={hookGlyphHide:m.state==='key'||m.state==='ready'?(this.state.hookGlyphHide||'learning'):m.state};if(m.state==='ready'&&Number.isFinite(m.version))v.hookGlyphVersion=Number(m.version);if(m.state==='hit'&&typeof m.path==='string')v.hookGlyphPath=m.path.slice(0,16);if(m.state==='key'&&typeof m.face==='string'&&Number.isFinite(m.size))v.hookGlyphFont={face:m.face.slice(0,64),size:Number(m.size)};this.trace('glyph hide '+m.state+(m.path?' '+String(m.path).slice(0,16):'')+(m.size?' '+Number(m.size)+'px':''));this.notify(v);}
+ glyphHide(m){if(!m||!['ready','hit','key','cached','watch'].includes(m.state))return;this.layoutGlyph(m);if(m.state==='watch')return;const v={hookGlyphHide:m.state==='key'||m.state==='ready'?(this.state.hookGlyphHide||'learning'):m.state};if(m.state==='ready'&&Number.isFinite(m.version))v.hookGlyphVersion=Number(m.version);if(m.state==='hit'&&typeof m.path==='string')v.hookGlyphPath=m.path.slice(0,16);if(m.state==='key'&&typeof m.face==='string'&&Number.isFinite(m.size))v.hookGlyphFont={face:m.face.slice(0,64),size:Number(m.size)};this.trace('glyph hide '+m.state+(m.path?' '+String(m.path).slice(0,16):'')+(m.size?' '+Number(m.size)+'px':''));this.notify(v);}
  markScriptSource(){try{if(this.state&&!this.state.scriptSource)this.notify({scriptSource:true});}catch{}}
  /* 2026-11-28 per-speaker colours: the speaker the game's script names for this line (services/original-text.cjs withSpeaker), for engines
     whose hook gives the line without its name (アイキス3 sexy, NeXAS: the name plate is a picture). '' when the line is not found exactly or was not resolved yet. */
@@ -2055,20 +2055,24 @@ class HookNative{
     the layout was read off the lines it drew; then the hide comes on and each line is laid out from that layout. Not for a game
     whose engine, GPU layer or glyph layer reports where its characters are (layoutNotNeeded), nor a page game. */
  layoutFor(){
-  if(this.profile?.placement?.calibrateThenHide!==true||this.layoutOther||this.flowPage||this.pageMode||this.textPathActive)return null;
+  /* a page the engine itself reports; what the screen locator took a page or a line for (ocr) is no place to draw at */
+  const page=this.pageMode?.mode==='nvl'&&this.pageMode.engine!=='ocr'||this.profile?.page?.flowPage===true;
+  if(this.profile?.placement?.calibrateThenHide!==true||this.layoutOther||page||this.textPathActive)return null;
   /* the layout file is this exe's (services/self-check-live.cjs binds it once the program's hash is known, for this run of the game) */
   const store=this.layoutStorage?.run===HookNative.runOf(this.pid,this.started)?this.layoutStorage:null;
   const old=this.layoutLearn&&this.layoutLearn.identity===this.identity?this.layoutLearn:null;
   if(old&&(old.store||!store||old.layout||old.state!=='learning')){old.serial=this.serial;return old;}
   const {LayoutLearn}=require('./layout-learn.cjs');let stored=null;try{stored=store?.load?.()||null;}catch{}
-  const learn=this.layoutLearn=new LayoutLearn({stored,save:l=>{try{const now=this.layoutStorage?.run===HookNative.runOf(this.pid,this.started)?this.layoutStorage:null;now?.save?.(l);}catch{}},read:t=>{try{this.layoutRead?.(t);}catch{}},trace:t=>this.trace(t),
+  const learn=this.layoutLearn=new LayoutLearn({stored,counts:old?.counts||null,save:l=>{try{const now=this.layoutStorage?.run===HookNative.runOf(this.pid,this.started)?this.layoutStorage:null;now?.save?.(l);}catch{}},read:t=>{try{this.layoutRead?.(t);}catch{}},trace:t=>this.trace(t),
    /* said once in the reader (hookNotice) and kept in the settings panel (hookMessage); the display mode stays the player's choice */
-   hint:code=>{const text=code==='layoutKept'?'这部游戏的原文藏不住，照常显示；可以在设置里改用悬浮框':code==='layoutOff'?'这部游戏认不出文字位置，原文照常显示；可以在设置里改用悬浮框':'这个游戏会记住画过的字，这一次原文不隐藏；重新启动游戏后从第一句开始隐藏';this.notify({hookMessage:text,hookNotice:text,hookNoticeAt:this.now()});}});
+   hint:code=>{const text=code==='layoutKept'?'这部游戏的原文藏不住，照常显示；可以在设置里改用悬浮框':'这部游戏认不出文字位置，原文照常显示；可以在设置里改用悬浮框';this.notify({hookMessage:text,hookNotice:text,hookNoticeAt:this.now()});}});
   learn.serial=this.serial;learn.identity=this.identity;learn.store=!!store;if(old?.font)learn.fontIs(...old.font.split('|'));return learn;
  }
  get layoutWaits(){const learn=this.layoutFor();return !!learn&&learn.waits===true;}
  layoutClient(){const w=this.windowState,size=w?.layout?.clientWidth?w.layout:w;return size?.clientWidth>0&&size?.clientHeight>0?[size.clientWidth,size.clientHeight]:null;}
- layoutSync(before){const learn=this.layoutLearn;if(learn&&!learn.waits&&!learn.proving&&learn.reading){learn.reading=false;try{this.layoutRead?.(null);}catch{}}if(this.layoutWaits!==before&&this.preferences&&this.windowState)this.configure(this.preferences,this.windowState);}
+ /* before the switch of the hide: what the glyph layer may do with this game's glyphs (HookBridge GlyphUseSet) */
+ syncGlyphUse(){if(!this.process)return;const use=this.layoutFor()?.glyphUse||'';if(this.glyphUseSent===this.serial+'|'+use||!use&&!this.glyphUseSent)return;this.glyphUseSent=this.serial+'|'+use;this.send({type:'glyphUse',use});}
+ layoutSync(before){const learn=this.layoutLearn;this.syncGlyphUse();if(learn&&!learn.waits&&!learn.proving&&learn.reading){learn.reading=false;try{this.layoutRead?.(null);}catch{}}if(this.layoutWaits!==before&&this.preferences&&this.windowState)this.configure(this.preferences,this.windowState);}
  /* the hide comes on: the next lines show whether it reaches the game's text; the line on screen is one the game drew itself, so the
     reader does not draw it over that */
  layoutHideOn(){const learn=this.layoutLearn;if(!learn||learn.identity!==this.identity)return;learn.hideOn();if(learn.gameDrew===true)this.layoutHold(true);}
@@ -2090,8 +2094,8 @@ class HookNative{
  /* the window bridge's reading of the line the game drew (native/GameTextMask.cs Calibrate) */
  layoutRows(m){
   const learn=this.layoutLearn;if(!learn||learn.serial!==this.serial)return;
-  const selected=(this.state?.hookThreads||[]).find(t=>t&&t.selected===true),before=learn.waits;
-  const r=learn.rows(m,{writable:selected?.embeddable===true,cached:this.state?.hookGlyphHide==='cached',font:Number(this.state?.hookGlyphFont?.size)||0});
+  const before=learn.waits;
+  const r=learn.rows(m,{font:Number(this.state?.hookGlyphFont?.size)||0});
   /* a held line: no text of the game in its place, so it is drawn; else it stays the game's */
   if(r&&'place' in r){this.layoutHold(false);const client=this.layoutClient();if(r.place&&client)this.layoutPlaced(r.place,client);}
   if(r?.kept)learn.gameDrew=true;
@@ -2108,7 +2112,8 @@ class HookNative{
  layoutRecheck(){const learn=this.layoutLearn;if(!learn)return;const before=learn.waits;learn.recheck();this.layoutSync(before);}
  layoutGlyph(m){
   const learn=this.layoutFor();if(!learn)return;const before=learn.waits;
-  if(m.state==='cached'){const selected=(this.state?.hookThreads||[]).find(t=>t&&t.selected===true);learn.cached(selected?.embeddable===true);}
+  if(m.state==='cached')learn.cached();
+  if(m.state==='watch')learn.glyphs(m);
   if(m.state==='key'&&typeof m.face==='string')learn.fontIs(m.face,m.size);
   this.layoutSync(before);
  }

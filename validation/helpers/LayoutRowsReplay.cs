@@ -5,6 +5,8 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
+using System.Threading;
+using System.Windows.Forms;
 using System.Reflection;
 using System.Web.Script.Serialization;
 
@@ -14,6 +16,8 @@ using System.Web.Script.Serialization;
 //  LINE  a line of two rows in a dialogue box: what the host is sent once the picture stands still, with the cells it was drawn at
 //  PAGE  a page: the next line arrives under the first, which stays on screen; only the new line's rows are sent
 //  NONE  a picture without text
+// With --capture (on a desktop of its own, tools/run-isolated.cjs) the pictures come from a window through the capture schedule:
+//  WINDOW  two lines after each other on a game that stands still, asked for as the host asks (CalibrateLine), read on the bridge's tick
 static class LayoutRowsReplay {
  const BindingFlags Flags=BindingFlags.NonPublic|BindingFlags.Instance|BindingFlags.Static|BindingFlags.Public;
  const int W=1280,H=720,Em=28;
@@ -48,9 +52,25 @@ static class LayoutRowsReplay {
  static void Print(string name,Dictionary<string,object> sent,Drawn d){
   Console.WriteLine(name+" "+Json.Serialize(new{sent=sent,text=d==null?"":d.Text,advances=d==null?null:d.Advances,truth=d==null?null:new{pens=d.Pens,cross=d.Cross,breaks=d.Breaks}}));
  }
+ /* a window the size of the game that shows the picture */
+ static int Window(){
+  using(var form=new Form{ClientSize=new Size(W,H),FormBorderStyle=FormBorderStyle.None,StartPosition=FormStartPosition.Manual,Location=new Point(0,0)}){
+   var size=new Size(W,H);Bitmap picture=Scene(false);form.Paint+=delegate(object s,PaintEventArgs e){e.Graphics.DrawImageUnscaled(picture,0,0);};
+   form.Show();form.Update();Application.DoEvents();CaptureSchedule.For(form.Handle).Bind();
+   var got=new List<object>();var mask=new GameTextMask(o=>{lock(got)got.Add(o);});mask.Calibrate(true);
+   var answers=new List<object>();
+   foreach(var line in new[]{new[]{"「昨日の夜、駅前の本屋で偶然先生に会ったんだけ","ど、なんだか様子がおかしくて声をかけたんだ」"},new[]{"窓の外では雨が降り続いていて、遠くの街灯だけが","ぼんやりと光っていた。"}}){
+    boxes=new List<Rectangle>();var next=Scene(false);var d=Draw(next,line,170,545,44);picture=next;form.Invalidate();form.Update();Application.DoEvents();
+    CaptureSchedule.For(form.Handle).Next();mask.CalibrateLine(d.Text);Dictionary<string,object> sent=null;
+    for(var clock=DateTime.UtcNow;sent==null&&(DateTime.UtcNow-clock).TotalSeconds<15;){Application.DoEvents();mask.Tick(form.Handle,0,0,size.Width,size.Height,true,0,0);
+     lock(got)foreach(var o in got){var m=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(o));if(m.ContainsKey("type")&&(string)m["type"]=="layoutRows"&&(string)m["source"]==d.Text)sent=m;}Thread.Sleep(15);}
+    answers.Add(new{sent,text=d.Text,advances=d.Advances,truth=new{pens=d.Pens,cross=d.Cross,breaks=d.Breaks}});}
+   Console.WriteLine("WINDOW "+Json.Serialize(new{lines=answers}));return 0;}
+ }
  [STAThread] static int Main(string[] args){
   Console.OutputEncoding=new System.Text.UTF8Encoding(false);
   try{
+   if(args.Length>0&&args[0]=="--capture"){GameTextMask.Locator=delegate(Bitmap shot){return new List<Rectangle>(boxes);};return Window();}
    GameTextMask.Locator=delegate(Bitmap shot){return new List<Rectangle>(boxes);};
    string[] one={"「昨日の夜、駅前の本屋で偶然先生に会ったんだけ","ど、なんだか様子がおかしくて声をかけたんだ」"};
    {var mask=new GameTextMask(o=>{});boxes.Clear();using(var picture=Scene(false)){var d=Draw(picture,one,170,545,44);Print("LINE",Read(mask,picture,d.Text),d);}}
