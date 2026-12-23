@@ -58,5 +58,5 @@ test('a game without the key keeps the kernel\'s 1.5 rows: an 18 px translation 
   const seed = settings(Profiles.profileFor({ engine: 'MAGES', title: 'CHAOS;CHILD' }));
   const upper = await place(browser.page, 18, seed, 607);
   assert.equal(upper.jpBottom, m.jpBottom);
-  assert.ok(upper.cnTop >= upper.rowTop - 8 && upper.cnBottom <= BUTTONS + 1, 'the seed\'s two rows stay free, and it does not go above: ' + JSON.stringify(upper));
+  assert.ok(upper.cnTop >= upper.rowTop - 8 && upper.cnBottom <= BUTTONS + 1 + upper.cnSize * .3 /* the blank leading of its last row */, 'the seed\'s two rows stay free, and it does not go above: ' + JSON.stringify(upper));
 });

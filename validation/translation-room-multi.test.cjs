@@ -39,8 +39,10 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>:root{--ga
       if (m.gap <= -19) assert.ok(under(m), 'recorded slider range stays under the Japanese ' + seen);
     }
     const switches = sweep.filter((m, i) => i && under(m) !== under(sweep[i - 1])).length;
-    /* the recording: 50 px free under the line, a row of 34. The old rule moved it away once each way as the gap grew */
-    assert.strictEqual(switches, 0, 'a row fits under this line at every gap: it never leaves ' + JSON.stringify(sweep.map(m => [m.gap, m.cnTop])));
+    /* how tall a row is depends on the machine's font. Where one fits right under the line, no gap sends the translation away;
+       where it only fits with a negative gap, it leaves once as the gap grows and comes back once */
+    const fits = sweep[0].jpBottom + (sweep[0].cnBottom - sweep[0].cnTop) <= strip;
+    assert.strictEqual(switches, fits ? 0 : 2, 'one switch each way, none where a row fits under the line ' + JSON.stringify(sweep.map(m => [m.gap, m.cnTop])));
     for (let i = 1; i < sweep.length; i++) {
       /* 2026-12-23: a gap with no room left stops at the strip instead of sending the translation elsewhere, so a step of the
          slider moves it by the step, or by what is left to the strip */
