@@ -7,6 +7,7 @@
 #include "MeguLitDrawSkip.h"
 #include "MeguLitMarks.h"
 #include "MeguLitBlankMerge.h"
+#include "EngineBodyControl.h"
 int MeguLitEmbedArm(HookParam &hp, TextBuffer &buff, const ThreadParam &tp);
 void ObserveNaninovelDrop(hook_context *context, const HookParam &hp, const ThreadParam &tp, const TextBuffer &buffer);
 ThreadParam MeguLitEmbedTp{};
@@ -467,6 +468,8 @@ void TextHook::Send(hook_context *context)
 						memset((char *)lpDataIn + size_origin - zeros, 0, zeros);
 					}
 				}
+				else if (hp.embed_fun && EngineBody::Keeps(hp.name))
+					; /* MeguLit (EngineBodyControl.h KeepText): the engine lays the text out as written and draws none of it */
 				else if (hp.embed_fun)
 				{
 					MeguLitEmbedTp = tp; /* MeguLit (Il2cppUiHide.h): the stream the bridge switched on, for an embed function that hides instead of writing */

@@ -78,6 +78,7 @@ bool safeattach(ENGINE *m, const char *enginename)
 #include "DrawSites.h" /* engine-draw 2026-11-21: GDI draw sites of the native engines (opt-in, docs/engine-draw-native.md) */
 #include "MajiroDraw.h" /* complete-string path: observe only after draw.roles opt-in */
 #include "MinoriInput.h"
+#include "AdvhdBody.h" /* draw.engineBody: the message layer of an AdvHD game nobody calibrated */
 #include "AdvhdDraw.h" /* version-pinned diagnostic only, independent advhdInput opt-in */
 #include "CmvsDraw.h" /* both pinned full-input draw entries, diagnostics only */
 #ifdef _WIN64
@@ -91,6 +92,7 @@ bool checkengine()
     DrawSites::Arm();
     MajiroDraw::Arm();
     AdvhdDraw::Arm();
+    AdvhdBody::Arm();
     CmvsDraw::Arm();
     FvpDraw::Arm();
     MinoriInput::Arm();
