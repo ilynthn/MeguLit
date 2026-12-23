@@ -6,7 +6,7 @@ function fixture(){
  const script=fs.readFileSync(path.join(__dirname,'../native/krkrtext/script.inc'),'utf8'),out=[];
  let layer={height:200,marginL:0,marginT:0,textLayer:{opacity:255}};
  const st={trT:undefined,trOp:undefined,trRec:undefined,trOwner:undefined,trText:'',trKey:'',trLine:0,charsSent:0,
-  trLayer:()=>layer,screen:()=>[640,480],shown:()=>true,abs:()=>[0,280],hideOn:()=>true,report:s=>out.push(s)};
+  trLayer:()=>layer,screen:()=>[640,480],shown:()=>true,abs:()=>[0,280],hideOn:()=>true,cfg:{roles:0},report:s=>out.push(s)};
  const ctx=vm.createContext({st,int:Math.trunc});
  for(const name of ['trOwn','trRestore','trUi','trHide','trNote','trClear','trDone','trTwin']){
   const body=new RegExp('st\\.'+name+'=function\\(([^)]*)\\)\\{([\\s\\S]*?)\\} incontextof st;').exec(script);
