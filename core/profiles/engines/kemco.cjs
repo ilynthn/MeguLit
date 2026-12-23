@@ -20,4 +20,4 @@ function matches(exe){
 }
 /* for a game nobody calibrated: the plugin reads the component, hides its glyphs while MeguLit hides, and the reader draws the line,
    the name plate and the choices in place, a press on a choice going to the game's own hidden button (native/unitytext/MeguLitUnityText.Kemco.cs, core/web-ui-text.cjs) */
-module.exports={engine:'kemco',parent:'unity',matches,settings:{},uncalibrated:{draw:{kemcoSprites:true,placedRubyFit:true},page:{engineRows:true,engineRowsFit:true,rowsAsTyped:true},input:{choicesToGame:true}}};
+module.exports={engine:'kemco',parent:'unity',matches,settings:{},uncalibrated:{/* the plugin reports the places */placement:{calibrateThenHide:false},draw:{kemcoSprites:true,placedRubyFit:true},page:{engineRows:true,engineRowsFit:true,rowsAsTyped:true},input:{choicesToGame:true}}};

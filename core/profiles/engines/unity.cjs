@@ -14,6 +14,7 @@ module.exports={
     so what that component laid out is the line and the page. Other setters (NGUI, UI Toolkit, 3D text) keep the write-back and the
     player's own calibration, so hide.preflight and hide.drawsHidden stay the kernel's. */
  uncalibrated:{
+  /* the hook reports the places */placement:{calibrateThenHide:false},
   source:{engineLines:true,labelRecheck:true,joinWraps:true},
   page:{engineRows:true,reportClear:true,engineRowsFit:true,pageVerdict:true},
   hide:{glyphTrial:false,engineAlone:true,awayWithoutLine:true,engineResync:true},

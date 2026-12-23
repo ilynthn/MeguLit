@@ -412,7 +412,7 @@ class HookNative{
    // Every engine toggles hiding in place (E215): the bridge only flips its replacement switch. Detaching and
    // re-injecting the same game process on each mode change (calibration, preflight) made the overlay flicker and
    // crashed CLANNAD HD (Siglus) without an error; it also dropped the first line after calibration.
-   if(route!==this.route)this.trace('render mode switched in place '+this.route+' -> '+route);else this.trace('replacement '+(enabled?'resumed':'paused')+(this.preflight?' for baseline':''));this.enabled=enabled;this.route=route;this.verified=false;this.notify({hookSpeakerPlate:this.speakerPlate(this.state.hookSpeaker)});if(enabled)this.send({type:'enable'});else this.send({type:'disable',reason:preferences.hookProfile==='read'?'reader-profile':layoutWaits?'layout-calibration':this.preflight?'reader-preflight':state.bound!==true?'reader-unbound':'cover-disabled'});
+   if(route!==this.route)this.trace('render mode switched in place '+this.route+' -> '+route);else this.trace('replacement '+(enabled?'resumed':'paused')+(this.preflight?' for baseline':''));this.enabled=enabled;this.route=route;this.verified=false;this.notify({hookSpeakerPlate:this.speakerPlate(this.state.hookSpeaker)});if(enabled){this.layoutHideOn();this.send({type:'enable'});}else this.send({type:'disable',reason:preferences.hookProfile==='read'?'reader-profile':layoutWaits?'layout-calibration':this.preflight?'reader-preflight':state.bound!==true?'reader-unbound':'cover-disabled'});
    }
   const needsRenderer=this.profile?.engine==='nscripter'||(this.profile?.engine==='majiro'&&Profiles.loadEngine('majiro').roleMask(this.profile.draw)>0)||
    (this.profile?.engine==='cmvs'&&this.profile.draw?.cmvsBacklog===true);
@@ -2129,7 +2129,7 @@ class HookNative{
     the layout was read off the lines it drew; then the hide comes on and each line is laid out from that layout. Not for a game
     whose engine, GPU layer or glyph layer reports where its characters are (layoutNotNeeded), nor a page game. */
  layoutFor(){
-  if(this.profile?.placement?.calibrateThenHide!==true||this.layoutOther||this.flowPage||this.pageMode||this.textPathActive)return null;
+  if(this.profile?.placement?.calibrateThenHide!==true||this.layoutOther||this.engineOwnsText||this.flowPage||this.pageMode||this.textPathActive)return null;
   /* the layout file is this exe's (services/self-check-live.cjs binds it once the program's hash is known, for this run of the game) */
   const store=this.layoutStorage?.run===HookNative.runOf(this.pid,this.started)?this.layoutStorage:null;
   const old=this.layoutLearn&&this.layoutLearn.identity===this.identity?this.layoutLearn:null;
@@ -2137,18 +2137,28 @@ class HookNative{
   const {LayoutLearn}=require('./layout-learn.cjs');let stored=null;try{stored=store?.load?.()||null;}catch{}
   const learn=this.layoutLearn=new LayoutLearn({stored,save:l=>{try{const now=this.layoutStorage?.run===HookNative.runOf(this.pid,this.started)?this.layoutStorage:null;now?.save?.(l);}catch{}},read:t=>{try{this.layoutRead?.(t);}catch{}},trace:t=>this.trace(t),
    /* said once in the reader (hookNotice) and kept in the settings panel (hookMessage); the display mode stays the player's choice */
-   hint:code=>{const text=code==='layoutOff'?'这部游戏认不出文字位置，原文照常显示；可以在设置里改用悬浮框':'这个游戏会记住画过的字，这一次原文不隐藏；重新启动游戏后从第一句开始隐藏';this.notify({hookMessage:text,hookNotice:text,hookNoticeAt:this.now()});}});
+   hint:code=>{const text=code==='layoutKept'?'这部游戏的原文藏不住，照常显示；可以在设置里改用悬浮框':code==='layoutOff'?'这部游戏认不出文字位置，原文照常显示；可以在设置里改用悬浮框':'这个游戏会记住画过的字，这一次原文不隐藏；重新启动游戏后从第一句开始隐藏';this.notify({hookMessage:text,hookNotice:text,hookNoticeAt:this.now()});}});
   learn.serial=this.serial;learn.identity=this.identity;learn.store=!!store;if(old?.font)learn.fontIs(...old.font.split('|'));return learn;
  }
  get layoutWaits(){const learn=this.layoutFor();return !!learn&&learn.waits===true;}
  layoutClient(){const w=this.windowState,size=w?.layout?.clientWidth?w.layout:w;return size?.clientWidth>0&&size?.clientHeight>0?[size.clientWidth,size.clientHeight]:null;}
- layoutSync(before){const learn=this.layoutLearn;if(learn&&!learn.waits&&learn.reading){learn.reading=false;try{this.layoutRead?.(null);}catch{}}if(this.layoutWaits!==before&&this.preferences&&this.windowState)this.configure(this.preferences,this.windowState);}
- layoutLine(text){
-  const learn=this.layoutFor(),client=this.layoutClient();if(!learn||!client)return;
-  const before=learn.waits,placed=learn.line(text,{client,hidden:this.enabled===true&&!this.preflight});
-  if(learn.pending)learn.reading=true;
+ layoutSync(before){const learn=this.layoutLearn;if(learn&&!learn.waits&&!learn.proving&&learn.reading){learn.reading=false;try{this.layoutRead?.(null);}catch{}}if(this.layoutWaits!==before&&this.preferences&&this.windowState)this.configure(this.preferences,this.windowState);}
+ /* the hide comes on: the next lines show whether it reaches the game's text; the line on screen is one the game drew itself, so the
+    reader does not draw it over that */
+ layoutHideOn(){const learn=this.layoutLearn;if(!learn||learn.identity!==this.identity)return;learn.hideOn();if(learn.gameDrew===true)this.layoutHold(true);}
+ /* hookGameDraws: the line on screen is the game's own; the reader does not draw it over that (the floating box, which covers it, does) */
+ layoutHold(on){if((this.state?.hookGameDraws===true)!==on)this.notify({hookGameDraws:on});}
+ layoutPlaced(placed,client){
   /* the place of a hidden line, as an engine reports one (core/overlay-placement.cjs hookCharRects): one cell per character, client px */
-  if(placed)this.emit({type:'hookCharRects',engine:'layout',line:this.state.hookSequence|0,text:placed.text,rects:placed.cells.map(c=>[c.x,c.y,c.w,c.h]),sw:client[0],sh:client[1],viewport:[0,0,0,0],hidden:true,at:this.now()});
+  this.emit({type:'hookCharRects',engine:'layout',line:this.state.hookSequence|0,text:placed.text,rects:placed.cells.map(c=>[c.x,c.y,c.w,c.h]),sw:client[0],sh:client[1],viewport:[0,0,0,0],hidden:true,at:this.now()});
+ }
+ layoutLine(text){
+  const learn=this.layoutFor(),client=this.layoutClient();if(!learn||!client){this.layoutHold(false);return;}
+  const before=learn.waits,placed=learn.line(text,{client,hidden:this.enabled===true&&!this.preflight});
+  learn.gameDrew=!(this.enabled===true&&!this.preflight);
+  if(learn.pending||learn.held)learn.reading=true;
+  this.layoutHold(placed?.hold===true||before&&this.preferences?.hookHide!==false&&this.preferences?.hookProfile!=='read');
+  if(placed?.cells)this.layoutPlaced(placed,client);
   this.layoutSync(before);
  }
  /* the window bridge's reading of the line the game drew (native/GameTextMask.cs Calibrate) */
@@ -2156,6 +2166,9 @@ class HookNative{
   const learn=this.layoutLearn;if(!learn||learn.serial!==this.serial)return;
   const selected=(this.state?.hookThreads||[]).find(t=>t&&t.selected===true),before=learn.waits;
   const r=learn.rows(m,{writable:selected?.embeddable===true,cached:this.state?.hookGlyphHide==='cached',font:Number(this.state?.hookGlyphFont?.size)||0});
+  /* a held line: no text of the game in its place, so it is drawn; else it stays the game's */
+  if(r&&'place' in r){this.layoutHold(false);const client=this.layoutClient();if(r.place&&client)this.layoutPlaced(r.place,client);}
+  if(r?.kept)learn.gameDrew=true;
   /* a line that fits is a line the game is drawing (source.drawnOnly, core/drawn-proof.cjs) */
   if(r?.seen)this.drawnSeen?.(r.seen,'layout');
   this.layoutSync(before);
@@ -2163,7 +2176,7 @@ class HookNative{
  layoutNotNeeded(layer){
   if(require('./engine-body.cjs').ENGINES.has(layer))this.layoutFound(layer);
   if(this.layoutOther||this.profile?.placement?.calibrateThenHide!==true)return;
-  const before=this.layoutLearn?this.layoutLearn.waits:false;this.layoutOther=layer;
+  const before=this.layoutLearn?this.layoutLearn.waits:false;this.layoutOther=layer;if(this.layoutLearn?.held)this.layoutHold(false);
   if(this.layoutLearn){this.trace('layout: the '+layer+' layer reports where this game\'s characters are; not calibrated from the picture');try{this.layoutRead?.(null);}catch{}this.layoutLearn=null;}
   if(before&&this.preferences&&this.windowState)this.configure(this.preferences,this.windowState);
  }
@@ -2832,7 +2845,7 @@ class HookNative{
   // Launch can bind the Lua token before Reader's asynchronous profile lookup reaches this hook
   if(this.textPath instanceof require('./artemis-session.cjs').ArtemisSession)tasks.push(attempt(()=>this.textPath.stop()));
   tasks.push(attempt(()=>draw?.stop()).then(()=>{if(this.engineDraw===draw)this.engineDraw=null;}));
-  tasks.push(attempt(()=>{this.probing=false;if(this.lineUnreadable){this.lineUnreadable=false;this.notify({hookLineUnreadable:false});}if(this.state?.scriptSource)this.notify({scriptSource:false});if(this.state?.embedTranslating)this.notify({embedTranslating:false});clearTimeout(this.skipBurst?.settle);clearTimeout(this.skipBurst?.cap);this.skipBurst=null;this.skipKey=false;if(this.state?.hookSourcePreview)this.notify({hookSourcePreview:false});this.pageReset();this.krkrChars=null;this.islandSources.clear();this.islandDraw=null;this.islandDraws=[];this.islandDelivered=0;clearTimeout(this.islandTimer);clearTimeout(this.sourceTimer);clearTimeout(this.sourceDeadline);this.sourceDeadline=null;this.pendingSource=null;this.verified=false;this.retryAt=0;this.attempt=0;this.markerKey='';this.waitTarget=null;}));
+  tasks.push(attempt(()=>{this.probing=false;if(this.lineUnreadable){this.lineUnreadable=false;this.notify({hookLineUnreadable:false});}this.layoutHold(false);if(this.state?.scriptSource)this.notify({scriptSource:false});if(this.state?.embedTranslating)this.notify({embedTranslating:false});clearTimeout(this.skipBurst?.settle);clearTimeout(this.skipBurst?.cap);this.skipBurst=null;this.skipKey=false;if(this.state?.hookSourcePreview)this.notify({hookSourcePreview:false});this.pageReset();this.krkrChars=null;this.islandSources.clear();this.islandDraw=null;this.islandDraws=[];this.islandDelivered=0;clearTimeout(this.islandTimer);clearTimeout(this.sourceTimer);clearTimeout(this.sourceDeadline);this.sourceDeadline=null;this.pendingSource=null;this.verified=false;this.retryAt=0;this.attempt=0;this.markerKey='';this.waitTarget=null;}));
   // Even failed control revocation must request and await the owned helper's shutdown.
   // HookBridge checks game exit and releases the hide layers before its final stdout drain (up to 2 s).
   if(old)this.stoppingBridge={child:old,pid:this.pid,started:this.started};
