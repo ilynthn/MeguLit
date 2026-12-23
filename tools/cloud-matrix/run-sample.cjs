@@ -129,9 +129,9 @@ function runtimes() {
   });
 }
 /* A setup program with its own pictures and no silent switch: its windows are answered like a player does, Enter first, then its buttons */
-async function wizard() {
-  const old = new Set((await desk('wins')).map(w => w.hwnd)), s = find(walk(GAMES), S.wizard); if (!s) throw new Stop('unpack', 'no ' + S.wizard);
-  const name = path.basename(S.exe), look = (d, depth) => { try { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isFile() && e.name.toLowerCase() === name.toLowerCase()) return path.join(d, e.name); if (e.isDirectory() && depth && !/^(Windows|\$.*|ProgramData|hostedtoolcache|Microsoft.*|a)$/i.test(e.name)) { const f = look(path.join(d, e.name), depth - 1); if (f) return f; } } } catch { } return null; };
+async function wizard(file) {
+  const old = new Set((await desk('wins')).map(w => w.hwnd)), s = S.wizard === true ? { f: file } : find(walk(GAMES), S.wizard); if (!s) throw new Stop('unpack', 'no ' + S.wizard);
+  const name = path.basename(S.exe), look = (d, depth) => { try { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isFile() && wild(name).test(e.name)) return path.join(d, e.name); if (e.isDirectory() && depth && !/^(Windows|\$.*|ProgramData|hostedtoolcache|Microsoft.*|a)$/i.test(e.name)) { const f = look(path.join(d, e.name), depth - 1); if (f) return f; } } } catch { } return null; };
   cp.spawn(s.f, [], { cwd: path.dirname(s.f), stdio: 'ignore', detached: true }).unref(); let quiet = 0, last = '', size = -1;
   for (let i = 0, k = 0; i < 100 && quiet < 5; i++) {
     await sleep(3000); const w = (await desk('wins')).filter(w => !old.has(w.hwnd) && !w.min && w.client[2] > 120 && w.client[3] > 40 && !/\\(explorer|MeguLit|msedgewebview2)\.exe$/i.test(w.path)); if (!w.length) { quiet++; continue; } quiet = 0;
@@ -203,7 +203,7 @@ async function reachText() {
     await desk('grab', 'now'); still = i && await desk('diff', 'now', 'before', ...g.client) < .004 ? still + 1 : 0; if (!still) changed++; await desk('grab', 'before');
     if (still < 2 || i % 6 === 0) await shot('way', { box: g.client, max: 800, frame: 'now' });
     if (still >= 3) { // also when a title's own labels were read as a line
-      seen = 0; still = 0; if (await pressButton(g)) continue; await at(g, .5, .5, 'right'); await sleep(1500); }
+      seen = 0; still = 0; for (const s of S.whenStill || []) await step(s); if (await pressButton(g)) continue; await at(g, .5, .5, 'right'); await sleep(1500); }
     if (seen) await advance(p); else if (i % 3 === 2) { await front(g); await desk('key', VK.enter); } else await at(g, ...(p.rects.length ? freePoint(g, p, await origin()) : S.at || [.5, .5]));
     await sleep(2000);
   }
@@ -266,7 +266,8 @@ function finish() {
 (async () => {
   let exe; deskStart(); await desk('minimize');
   try {
-    say('download'); const file = fetchSample(); say('unpack'); runtimes(); exe = unpack(file); fs.rmSync(file, { force: true }); if (S.wizard) { say('setup'); exe = await wizard(); }
+    say('download'); const file = fetchSample(); say('unpack'); runtimes(); let setup = file; if (S.wizard === true) { setup = path.join(GAMES, 'setup.exe'); fs.mkdirSync(GAMES, { recursive: true }); fs.renameSync(file, setup); } else { exe = unpack(file); fs.rmSync(file, { force: true }); }
+    if (S.wizard) { say('setup'); exe = await wizard(setup); }
     clock = Date.now(); setTimeout(() => { why('hung', now); R.early = !R.lines.length; finish(); }, LIMIT + 3 * 60000).unref();
     say('megulit'); if (!startTask(['up', APP])) throw new Stop('megulit-start', 'no debugging port'); await sleep(5000);
     const title = path.basename(path.dirname(exe)); const saved = await call('save_game', { title, executable: exe, titleAuto: true }); await sleep(4000);
@@ -274,7 +275,10 @@ function finish() {
     await call('launch_display_save', { id: saved.id, display: 'embed' }).catch(e => log('display', e.detail));
     // The machine's code page is Western: a 32-bit game starts through the Japanese locale helper, the switch a player has in the library
     if (S.locale !== false && x86(exe)) await call('game_locale_mode', { id: saved.id, japanese: true });
-    say('launch'); await call('launch_prepare', { id: saved.id, mode: 'learn' }); R.launch = await call('launch', { id: saved.id, mode: 'learn' });
+    say('launch'); await call('launch_prepare', { id: saved.id, mode: 'learn' }); 
+    R.launch = await call('launch', { id: saved.id, mode: 'learn' }).catch(async e => { // a slow start: MeguLit gave up, the game goes on. A player would press the button again once it is there
+      if (!/GAME_WINDOW_NOT_READY/.test(e.detail)) throw e; let g; for (let t = 0; t < 40 && !g; t++) { await sleep(1500); await dialogs(); g = await game(); } R.slowStart = !!g; log('slow start', !!g); if (!g) throw e;
+      await sleep(5000); return call('launch', { id: saved.id, mode: 'learn' }); });
     let g = null; for (let t = 0; t < 40 && !g; t++) { await sleep(1500); await dialogs(); g = await game(); } await shot('window', { max: 1280 });
     if (!g) throw new Stop(alive() ? 'no-window' : 'game-exited', JSON.stringify((await desk('wins')).filter(w => w.client[2] > 60).map(w => [w.title, w.cls, w.client]))); R.window = g.client; save();
     say('to the dialogue'); await sleep(3000); let p = await reachText(); R.steps.text = Math.round((Date.now() - started) / 1000); save();
