@@ -1844,7 +1844,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
  /* 2026-11-20 (#483 Fate/stay night REMASTERED, Steam: "打开就闪退"; every failed run was injected 1-3 s after the process
     started, the one good run long after: the GPU layer's threads never ran and a later LoadLibrary timed out, so the loader
     lock stayed taken once LunaHook put its generic kernel32/user32 hooks on a game still loading its modules). A game in its
-    first seconds is injected only once it has loaded a graphics module (d3d9/d3d11/d3d12/dxgi/opengl32/vulkan-1) and its
+    first seconds is injected only once it has loaded a graphics module (a GDI game has none to load, StartupSettle.cs) and its
     window answers, or after StartupSettleMs at most; a game already running is injected at once. */
  const int StartupSettleMs=10000;
  [DllImport("kernel32.dll",SetLastError=true)] static extern IntPtr CreateToolhelp32Snapshot(uint flags,uint pid);
@@ -1852,8 +1852,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
  [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern bool Module32NextW(IntPtr snap,ref ModuleEntry32 e);
  [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] struct ModuleEntry32{public uint dwSize,th32ModuleID,th32ProcessID,GlblcntUsage,ProccntUsage;public IntPtr modBaseAddr;public uint modBaseSize;public IntPtr hModule;[MarshalAs(UnmanagedType.ByValTStr,SizeConst=256)]public string szModule;[MarshalAs(UnmanagedType.ByValTStr,SizeConst=260)]public string szExePath;}
  [DllImport("user32.dll")] static extern IntPtr SendMessageTimeoutW(IntPtr h,uint msg,IntPtr w,IntPtr l,uint flags,uint timeout,out IntPtr result);
- internal static bool GraphicsModule(string name){return System.Text.RegularExpressions.Regex.IsMatch(name??"",@"^(d3d9|d3d11|d3d12|dxgi|opengl32|vulkan-1)\.dll$",System.Text.RegularExpressions.RegexOptions.IgnoreCase);}
- static bool HasGraphicsModule(uint pid){IntPtr snap=CreateToolhelp32Snapshot(0x18,pid);if(snap==IntPtr.Zero||snap==new IntPtr(-1))return false;try{var e=new ModuleEntry32();e.dwSize=(uint)Marshal.SizeOf(typeof(ModuleEntry32));if(!Module32FirstW(snap,ref e))return false;do{if(GraphicsModule(e.szModule))return true;}while(Module32NextW(snap,ref e));}finally{CloseHandle(snap);}return false;}
+ static List<string> ModuleNames(uint pid){var names=new List<string>();IntPtr snap=CreateToolhelp32Snapshot(0x18,pid);if(snap==IntPtr.Zero||snap==new IntPtr(-1))return names;try{var e=new ModuleEntry32();e.dwSize=(uint)Marshal.SizeOf(typeof(ModuleEntry32));if(Module32FirstW(snap,ref e))do names.Add(e.szModule);while(Module32NextW(snap,ref e));}finally{CloseHandle(snap);}return names;}
  [DllImport("user32.dll")] static extern bool IsHungAppWindow(IntPtr h);
  /* the wait is only for the generic-hook path: no remembered stream or engine-specific address, no Unity/KiriKiri runtime next to
     the program, and no thread of the game still suspended (MeguLit's own suspended start injects before the game runs) */
@@ -1866,11 +1865,10 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
  static bool StartedSuspended(uint pid){try{foreach(ProcessThread t in Process.GetProcessById((int)pid).Threads)if(t.ThreadState==System.Diagnostics.ThreadState.Wait&&t.WaitReason==ThreadWaitReason.Suspended)return true;}catch{}return false;}
  static bool GenericHookStart(){string why=Resume!=null?"remembered stream":KnownIsland?"known island":MagesAddress!=0?"MAGES address":(RememberedCode??"")!=""?"remembered hook code":"";if(why==""){string f=EngineFileNear(HookTarget.ExePath);if(f!="")why="engine file "+f;}if(why==""&&StartedSuspended(Pid))why="started suspended";if(why!=""){Diagnostic("startup settle not needed ("+why+")");return false;}return true;}
  static void WaitStartupSettled(uint pid){try{var p=Process.GetProcessById((int)pid);double age=(DateTime.Now-p.StartTime).TotalMilliseconds;if(age>=StartupSettleMs)return;var sw=Stopwatch.StartNew();
-  string missing="";Diagnostic("startup settle: generic-hook game "+(int)age+" ms old, waiting for graphics module + answering window (at most "+StartupSettleMs+" ms)");
-  while(sw.ElapsedMilliseconds+age<StartupSettleMs){if(p.HasExited)return;p.Refresh();IntPtr w=p.MainWindowHandle,r;bool g=HasGraphicsModule(pid);
-   missing=w==IntPtr.Zero?"no main window":!g?"no graphics module":IsHungAppWindow(w)?"window hung":SendMessageTimeoutW(w,0,IntPtr.Zero,IntPtr.Zero,2/* SMTO_ABORTIFHUNG */,500,out r)==IntPtr.Zero?"window does not answer":"";
-   if(missing==""){Diagnostic("startup settled: waited "+sw.ElapsedMilliseconds+" ms, process "+(int)(age+sw.ElapsedMilliseconds)+" ms old (graphics module loaded, window answers)");return;}Thread.Sleep(150);}
-  Diagnostic("startup settle: waited "+sw.ElapsedMilliseconds+" ms, still "+missing+"; injecting as before");}catch(Exception e){Diagnostic("startup settle skipped "+e.Message);}}
+  var draws=StartupSettle.DrawsWith(HookTarget.ExePath);Diagnostic("startup settle: generic-hook game "+(int)age+" ms old, draws with "+draws+", waiting for "+(draws==StartupSettle.Draws.Gdi?"":"graphics module + ")+"answering window (at most "+StartupSettleMs+" ms)");
+  string missing=StartupSettle.Wait(draws,age,StartupSettleMs,()=>sw.Elapsed.TotalMilliseconds,()=>p.HasExited,()=>{p.Refresh();IntPtr w=p.MainWindowHandle,r;
+   return w==IntPtr.Zero?"no main window":IsHungAppWindow(w)?"window hung":SendMessageTimeoutW(w,0,IntPtr.Zero,IntPtr.Zero,2/* SMTO_ABORTIFHUNG */,500,out r)==IntPtr.Zero?"window does not answer":"";},()=>ModuleNames(pid),Thread.Sleep);
+  Diagnostic(missing==""?"startup settled: waited "+sw.ElapsedMilliseconds+" ms, process "+(int)(age+sw.ElapsedMilliseconds)+" ms old":"startup settle: waited "+sw.ElapsedMilliseconds+" ms, still "+missing+"; injecting as before");}catch(Exception e){Diagnostic("startup settle skipped "+e.Message);}}
  /* 2026-11-20 (#483 fallback while the root cause is an inference): a game that vanishes within QuickVanishMs of being joined,
     with no line read and no exit code seen, twice in a row, runs in the safe mode from then on: no GPU layer, nothing hidden
     or written in the game, MeguLit only reads (and says so). A run that lasts or reads a line clears the count. Kept in the
