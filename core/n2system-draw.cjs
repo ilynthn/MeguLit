@@ -150,9 +150,9 @@ function show(h,st,b,p){
  const l=layout(b,p);
  if(!l)return;
  const {shown,rects,ruby,sw,sh}=l;
- st.canvas=[sw,sh];
+ st.canvas=[sw,sh];st.framed=h.n2systemFramed===true;
  if(!p.up){p.up=true;st.shown++;}
- h.charRects(formatChars({engine:'n2system',line:number(p),sw,sh,hidden:p.hid,rects,text:shown,
+ h.charRects(formatChars({engine:'n2system',line:number(p),sw,sh,hidden:p.hid||st.framed,rects,text:shown,
   ...(b.xf.v?{vertical:true}:{}),...(ruby.length?{ruby}:{})}));
  if(p.sent)return;
  p.sent=true;
@@ -164,6 +164,13 @@ function show(h,st,b,p){
  h.emitSource(shown,'live','n2system',p.line);
  /* said for every sentence: the reader takes the engine's word only while it is as new as the line */
  say(h,st,true);
+}
+/* 悬浮框 (cover mode): the game keeps its text and the frame lies over it, so for the page the paragraphs are the reader's own to draw,
+   as when they are hidden. Reported as the game's own they left the frame empty (装甲悪鬼村正 live, 2026-12-23) */
+function framed(h){
+ const st=h.n2system,on=h.n2systemFramed===true;
+ if(!st?.blocks||!st.shown||st.framed===on)return;
+ for(const b of st.blocks.values())if(!b.xf||b.xf.talk)for(const p of b.pars.values())if(p.up)show(h,st,b,p);
 }
 function block(st,id){
  let b=st.blocks.get(id);
@@ -238,4 +245,4 @@ function receive(h,raw){
   if(m[1]==='gone')st.blocks.delete(+m[2]);
  }
 }
-module.exports={receive,reset,skip,end,geometry,glyphs,AWAY,SKIP};
+module.exports={receive,reset,framed,skip,end,geometry,glyphs,AWAY,SKIP};

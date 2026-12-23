@@ -373,8 +373,8 @@ test('原文只在 MeguLit 原位画字时藏：阅读窗口、悬浮框不藏�
  const hides=(prefs={},state={})=>{h.configure({hookAutoStart:true,hookHide:true,bindEnabled:true,...prefs},{bound:true,gameProcessId:42,gameHwnd:'7',processName:'Game',gameStarted:'1',...state});return / n2systemText=1 n2systemHide=1/.test(line);};
  for(const hookProfile of ['read','embed']){
   assert.equal(hides({hookProfile}),true,hookProfile);
-  assert.equal(hides({hookProfile,coverFrame:true}),false,hookProfile+' with the frame over the text');
-  placed=false;assert.equal(hides({hookProfile}),false,hookProfile+' in the reader window');placed=true;
+  assert.equal(hides({hookProfile,coverFrame:true}),false,hookProfile+' with the frame over the text');assert.equal(h.n2systemFramed,true);
+  placed=false;assert.equal(hides({hookProfile}),false,hookProfile+' in the reader window');assert.equal(h.n2systemFramed,false);placed=true;
   assert.equal(hides({hookProfile,hookHide:false}),false,'隐藏游戏原文 off');
   assert.equal(hides({hookProfile},{coverEnabled:false}),false,'Alt+H');
   assert.equal(hides({hookProfile}),true);
@@ -385,4 +385,15 @@ test('原文只在 MeguLit 原位画字时藏：阅读窗口、悬浮框不藏�
   h.skipHeld(false);assert.match(line,/n2systemHide=1/);
  }
  h.engineDraw.stop();
+});
+
+/* 2026-12-23 (装甲悪鬼村正 live, 悬浮框 on): the frame lay empty and the reader's Japanese was nowhere: the paragraphs were reported as the
+   game's own, and the reader leaves such a line to the game. Under the frame the game's text is covered, so the line is the reader's */
+test('悬浮框：游戏原文不藏，框里的日文由阅读层画；中途打开当场换过来',t=>{
+ const n2=folder(t,'nss.npa','Game.exe'),{h,out,feed,page}=screen(Profiles.profileFor({engine:'Nitroplus (NPA)',exe:path.join(n2,'Game.exe'),folder:n2}));
+ const shown=PAGE.map(l=>l.replace('hid=1','hid=0')),own=()=>page().lines.map(l=>l.text);
+ feed(...shown);assert.equal(page(),undefined,'the game draws them');
+ h.n2systemFramed=true;D.framed(h);
+ assert.deepEqual([page().awake,page().armed,own()],[true,true,['善悪。','自分']]);
+ assert.equal(out.sources.length,2,'no new sentence');
 });
