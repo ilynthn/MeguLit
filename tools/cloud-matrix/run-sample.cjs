@@ -97,7 +97,8 @@ function unpack(file) {
   let files = walk(GAMES);
   if (S.inner) { // an archive or installer inside the archive
     const x = find(files, S.inner); if (!x) throw new Stop('unpack', 'inner ' + S.inner);
-    if (S.silent) { const dir = path.join(GAMES, 'installed'); const r = cp.spawnSync(x.f, S.silent.map(a => a.replace('{dir}', dir)), { cwd: path.dirname(x.f), timeout: 400000, windowsVerbatimArguments: true }); log('installer', r.status, String(r.error || '')); }
+    if (installshield.installer(x.f)) { log('installshield', installshield.unpack(x.f, path.join(GAMES, 'installed'))); fs.rmSync(x.f); }
+    else if (S.silent) { const dir = path.join(GAMES, 'installed'); const r = cp.spawnSync(x.f, S.silent.map(a => a.replace('{dir}', dir)), { cwd: path.dirname(x.f), timeout: 400000, windowsVerbatimArguments: true }); log('installer', r.status, String(r.error || '')); }
     else if (!extract(x.f, path.join(GAMES, 'installed'))) throw new Stop('unpack', 'inner');
     files = walk(GAMES);
   }
