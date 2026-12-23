@@ -22,7 +22,8 @@
 // blanks of the same length. What was already drawn into a sprite cannot be taken back, so a string of the message is held
 // back from the first one on (aliceHold=1: the user wants the game's text hidden, MeguLit has no line yet), with what the
 // call was given. MeguLit has the line: it stays held. It does not come within a moment, or the user switches hiding off:
-// the held strings are drawn into their sprites as the game asked. Switching it on again applies from the next string on.
+// the held strings are drawn into their sprites as the game asked. A library that cannot draw from what was kept shows that
+// on the first string: the game's own call is made then and there, and nothing is held any more. Switching it on again applies from the next string on.
 // Opt-in: nothing is hooked until the control file %TEMP%\MeguLit\draw\<pid>.txt says aliceText=1 and names the libraries.
 #pragma once
 #ifndef _WIN64
@@ -117,6 +118,7 @@ namespace AliceDraw
         i = k;
       }
       else if (e.kind == 'h') { Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=hid v=%d", e.id); i++; }
+      else if (e.kind == 'b') { Msg::Log("ToMe_ALICE a kept string could not be drawn, the game's text stays"); i++; }
       else if (e.kind == 'r') { Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=reset"); i++; }
       else if (e.kind == 't')
       {
@@ -376,10 +378,11 @@ namespace AliceDraw
     }
     static void Patch() { RealTextOut = (BOOL(WINAPI *)(HDC, int, int, LPCSTR, int))GetProcAddress(GetModuleHandleW(L"gdi32.dll"), "TextOutA"); InterlockedExchange(&Patched, Import("TextOutA", (void *)&OnTextOut)); }
     // ---- strings held back, in the order the game drew them (the game's thread) ----
-    enum { Metrics = 13, MaxHeld = 128, HeldFor = 1500 };
+    enum { Metrics = 13, MaxHeld = 512, HeldFor = 1500 };
     struct Held { int sp; long x, y; int len; int tm[Metrics]; char text[MaxPiece + 1]; };
     static Held Back[MaxHeld]; static int NBack = 0;
     static DWORD HeldAt = 0; static bool Late = false;   // Late: MeguLit did not take a line in time, nothing is held until it does
+    static bool Broken = false;                          // the library did not take a kept string: nothing is held or hidden any more
     static void Forget(int sp, bool all)
     {
       for (int i = NG - 1; i >= 0; i--) if (all || G[i].sp == sp) { PutSimple('x', G[i].id); G[i] = G[--NG]; }
@@ -389,7 +392,8 @@ namespace AliceDraw
       NBack = kept;
     }
     // the two objects SP_TextDraw is given: it asks the string for its bytes (first virtual function) and the font for its
-    // values (fourth one, from index 0)
+    // values (fourth one, from index 0), and reads the 13 values at 0x00 to 0x30. Read out of both SACT2.dll seen (Rance VI,
+    // Sengoku Rance): it asks nothing else of them. Another build that does is found out by DrawKept below
     struct Said1 { void **calls; const char *text; const char *__thiscall Text() { return text; } };
     struct Font1 { void **calls; int *values; int *__thiscall Values(int) { return values; } };
     static int *FontValues(void *font) { typedef int *(__thiscall *Get)(void *, int); return ((Get)(*(void ***)font)[3])(font, 0); }
@@ -406,24 +410,35 @@ namespace AliceDraw
       }
       __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
     }
-    static void DrawHeld()
+    // the string as it was kept, drawn at the sprite's pen; false: the library wanted more than was kept
+    static bool DrawKept(Held &h, int *result)
     {
       const char *(__thiscall Said1::*text)() = &Said1::Text; int *(__thiscall Font1::*values)(int) = &Font1::Values;
       void *said[4] = {}, *font[4] = {};
       said[0] = *(void **)&text; font[3] = *(void **)&values;
-      for (int i = 0; i < NBack; i++)
+      Said1 s = {said, h.text}; Font1 f = {font, h.tm};
+      __try { *result = TextDraw(h.sp, &s, &f); return true; }
+      __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    }
+    static void Break() { Broken = true; PutSimple('b'); }
+    static bool Redraw(Held &h)
+    {
+      bool drawn = false; int result = 0;
+      __try
       {
-        Held &h = Back[i];
         const int x = TextPosX(h.sp), y = TextPosY(h.sp);
-        Said1 s = {said, h.text}; Font1 f = {font, h.tm};
-        SetTextPos(h.sp, (void *)(intptr_t)h.x, (void *)(intptr_t)h.y);
-        TextDraw(h.sp, &s, &f);
-        SetTextPos(h.sp, (void *)(intptr_t)x, (void *)(intptr_t)y);
+        __try { SetTextPos(h.sp, (void *)(intptr_t)h.x, (void *)(intptr_t)h.y); drawn = DrawKept(h, &result); }
+        __finally { SetTextPos(h.sp, (void *)(intptr_t)x, (void *)(intptr_t)y); }
       }
+      __except (EXCEPTION_EXECUTE_HANDLER) { drawn = false; }
+      return drawn;
+    }
+    static void GiveBackHeld()
+    {
+      for (int i = 0; i < NBack; i++) if (!Redraw(Back[i]) && !Broken) Break();
       NBack = 0;
       PutSimple('h', 0);
     }
-    static void GiveBackHeld() { __try { DrawHeld(); } __except (EXCEPTION_EXECUTE_HANDLER) { NBack = 0; } }
     // the game draws a frame: held strings MeguLit did not take, or the user wants to see, go into their sprites now
     static int __cdecl OnFrame()
     {
@@ -476,10 +491,20 @@ namespace AliceDraw
       if (!BeginSafe(sp, text, Now)) return TextDraw(sp, text, tm);
       const DWORD thread = GetCurrentThreadId();
       if (Hide) Late = false;
-      const bool hide = (Hide || (Hold && !Late)) && NBack < MaxHeld && Keep(sp, text, tm, Back[NBack]);
-      Height = 0; Blanked = 0; Measuring = thread; if (hide) Blanking = thread;
-      const int result = TextDraw(sp, text, tm);
-      Measuring = Blanking = 0;
+      bool hide = !Broken && (Hide || (Hold && !Late)) && NBack < MaxHeld && Keep(sp, text, tm, Back[NBack]);
+      int result = 0;
+      Height = 0; Blanked = 0; Measuring = thread;
+      if (hide)
+      {
+        // already this first time the library draws from what was kept: when it can, the same call brings the string back
+        // later. When it cannot, the game's own call follows at once and the game keeps its text from here on
+        Blanking = thread;
+        hide = DrawKept(Back[NBack], &result);
+        Blanking = 0;
+        if (!hide) { SetTextPos(sp, (void *)(intptr_t)Back[NBack].x, (void *)(intptr_t)Back[NBack].y); Break(); }
+      }
+      if (!hide) { Height = 0; result = TextDraw(sp, text, tm); }
+      Measuring = 0;
       // hidden only when the glyphs really went through here: a build that draws another way is reported as shown
       if (hide && Blanked > 0) { NBack++; HeldAt = GetTickCount(); }
       EndSafe(sp, Now, hide && Blanked > 0);

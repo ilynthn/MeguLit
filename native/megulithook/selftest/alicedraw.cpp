@@ -116,12 +116,14 @@ static int SprClear(int sp) { Sprites[sp] = Sprite(); return 1; }
 static int SprFrame() { return 1; }
 static int SprLog(int, void *) { return 1; }
 static Sprite *Drawing;
+static int AsksMore = 0;   // 1: this build also asks the font's second function; 2: it fails halfway through a string
 static BOOL WINAPI SprInk(HDC, int, int, LPCSTR s, int n) { Drawing->ink.append(s, n); return TRUE; }
 static int SprDraw(int sp, void *text, void *font)
 {
   const char *s = AliceDraw::Str(text); const int *v = AliceDraw::Sact::FontValues(font);
   Drawing = &Sprites[sp]; Drawing->font.assign(v, v + 13);
-  for (; *s; s += 2) { AliceDraw::Sact::OnTextOut(PenDc, Drawing->x, Drawing->y, s, 2); Drawing->x += v[1]; }
+  if (AsksMore == 1) ((FontValues *)font)->B();
+  for (int n = 0; *s; s += 2) { if (AsksMore == 2 && n++) RaiseException(0xE0000001, 0, 0, nullptr); AliceDraw::Sact::OnTextOut(PenDc, Drawing->x, Drawing->y, s, 2); Drawing->x += v[1]; }
   return 1;
 }
 
@@ -425,6 +427,16 @@ int main()
     Check(Sprites[7].ink.empty(), "a sprite the game cleared gets nothing back");
     Text button; button.p = second.c_str(); mode(1, 0); S::OnTextDraw(9, &button, &font);
     Check(Sprites[9].ink == second, "a string that is not the message's is drawn as ever");
+    S::OnTextClear(7); mode(1, 0); say(first, 7); say(second, 7); AliceDraw::Drain(); Logs.clear();
+    AsksMore = 2; mode(0, 0); Sprites[7].ink.clear(); S::OnFrame(); AsksMore = 0; AliceDraw::Drain();
+    Check(Sprites[7].x == 96 && S::NBack == 0 && Logged("could not be drawn"), "drawing back fails halfway: the pen is where the game left it");
+    mode(1, 0); S::OnTextClear(7); say(first, 7);
+    Check(Sprites[7].ink == first, "after a failure the game's text is not held any more");
+    S::Broken = false; S::OnTextClear(7); mode(0, 1); AsksMore = 1; AliceDraw::Drain(); Logs.clear();
+    say(first, 7); say(second, 7); AsksMore = 0; AliceDraw::Drain();
+    Check(Sprites[7].ink == first + second && Sprites[7].x == 96 && S::NBack == 0, "a library that asks for more than was kept: the first string is drawn by the game's own call, never missing");
+    Check(Logged("hid=0") && !Logged("hid=1") && Logged("could not be drawn"), "and it is told as shown");
+    S::Broken = false;
     InterlockedExchange(&AliceDraw::On, 0); mode(0, 0); S::Forget(0, true);
     DeleteDC(PenDc);
   }
