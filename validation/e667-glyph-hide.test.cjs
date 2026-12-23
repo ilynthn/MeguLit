@@ -84,10 +84,10 @@ test('packaged MeguLitFont32/64.dll are the glyph-hide build (version export >= 
   assert.ok(fs.existsSync(f),n+' missing: run Build.ps1 (native/fontprobe/build.cmd)');const buf=fs.readFileSync(f);
   const ex=peExports(buf);assert.ok(ex.includes('MeguLitFontVersion')&&ex.includes('MeguLitFontVersionTag'),n+' has no MeguLitFontVersion export: stale DLL from before the glyph hide');
   const tag=/MeguLitFont version=(\d+)/.exec(buf.toString('latin1'));assert.ok(tag&&Number(tag[1])>=want,n+' version '+(tag?tag[1]:'none')+' < '+want);}
- const b=read('Build.ps1');assert.ok(b.includes("foreach ($taskNb in (Get-Content -LiteralPath (Join-Path $taskRoot 'native/native-builds.json')"),'Build.ps1 builds every listed native binary');
+ const b=read('tools/Build.ps1');assert.ok(b.includes("foreach ($taskNb in (Get-Content -LiteralPath (Join-Path $taskRoot 'native/native-builds.json')"),'Build.ps1 builds every listed native binary');
  assert.ok(b.includes('throw "Native self-test failed:'),'self-tests fail the build');assert.match(b,/tools\/native-stale\.cjs'\)( @\w+)?; if \(\$LASTEXITCODE -ne 0\) \{ throw/,'staleness check fails the build');
  const ci=read('.github/workflows/ci.yml');assert.ok(ci.includes('native\\native-builds.json'));assert.ok(ci.includes('node tools/native-stale.cjs --ci'));
- assert.match(read('Release.ps1'),/& node tools\/native-stale\.cjs;(\$ErrorActionPreference=\$ea;)?if\(\$LASTEXITCODE -ne 0\)\{throw/,'Release stops on a stale native binary even when it reuses a build');
+ assert.match(read('tools/Release.ps1'),/& node tools\/native-stale\.cjs;(\$ErrorActionPreference=\$ea;)?if\(\$LASTEXITCODE -ne 0\)\{throw/,'Release stops on a stale native binary even when it reuses a build');
  const h=read('native/HookBridge.cs');assert.ok(h.includes('hideTrying=item.Key==Selected&&c.gdiProbe&&!c.hideOnly&&(ReplacementEnabled||ProbeWanted)&&!GlyphCached'));
  const g=read('web/reader/modules/gal.js');assert.ok(g.includes("item.hideOnly?' [隐藏原文]':item.embeddable?' [可清空]':item.hideTrying?' [仅读取 · 尝试隐藏原文]':' [仅读取]'"),'three-state stream label');});
 
@@ -99,4 +99,4 @@ test('no shipped native binary is older than its sources (tools/native-stale.cjs
  const names=r.entries.flatMap(e=>e.outputs);
  for(const n of ['native/MeguLitFont32.dll','native/MeguLitFont64.dll','native/megulithook/MeguLitHook32.dll','native/megulithook/MeguLitHook64.dll','native/MeguLitScn32.dll','native/MeguLitKrkr64.dll','native/MeguLitRenpy64.dll','native/MeguLitDpDecline32.dll','native/GalWindowBridge.exe'])assert.ok(names.includes(n),n+' listed');
  assert.equal(r.entries.find(e=>e.name==='megulithook').marker,'MeguLit_GDIHIDE armed version=2');assert.ok(read('native/megulithook/MeguLitGdiHide.h').includes('Msg::Log("MeguLit_GDIHIDE armed version=2")'),'the marker is the string the hook logs');
- const rel=read('Release.ps1');for(const n of names.filter(n=>/\.dll$/.test(n)))assert.ok(rel.includes("'"+n+"'"),n+' is packaged');});
+ const rel=read('tools/Release.ps1');for(const n of names.filter(n=>/\.dll$/.test(n)))assert.ok(rel.includes("'"+n+"'"),n+' is packaged');});

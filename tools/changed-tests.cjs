@@ -31,7 +31,7 @@ const SELF_DIR=/readdirSync\(\s*__dirname|\b(dir|DIR)\s*=\s*__dirname/;
 /* Shared ground: a change here can fail tests that never name it. */
 const FULL=[
  [/^tools\/(run-isolated\.cjs|RunOnTestDesktop\.cs|test-(resume|shards|discovery)\.cjs|changed-tests\.cjs)$/,'test runner changed'],
- [/^Build\.ps1$/,'Build.ps1 runs the tests'],
+ [/^tools\/Build\.ps1$/,'tools/Build.ps1 runs the tests'],
  [/^\.github\//,'CI configuration changed'],
  [/(^|\/)package(-lock)?\.json$|^\.nvmrc$/,'Node dependencies or version changed'],
 ];

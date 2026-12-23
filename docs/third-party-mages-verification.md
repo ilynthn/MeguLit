@@ -6,7 +6,7 @@
 
 | 来源 | 固定 git blob | 本轮用途及许可证边界 |
 | --- | --- | --- |
-| `preserved/source/lunahoook-adapted/NativeImpl/LunaHook/LunaHook/engines/mages/mages.cpp` | `1a8ff0275576a330072ba61eee13c06cd11e2f54` | 只读区分上游 SC3 字符串 hook 与画字 hook；仓库 THIRD-PARTY.md 声明 LunaHook GPL-3.0；未新复制源码 |
+| `vendor/source/lunahoook-adapted/NativeImpl/LunaHook/LunaHook/engines/mages/mages.cpp` | `1a8ff0275576a330072ba61eee13c06cd11e2f54` | 只读区分上游 SC3 字符串 hook 与画字 hook；仓库 THIRD-PARTY.md 声明 LunaHook GPL-3.0；未新复制源码 |
 | `native/megulithook/MagesEngine.cpp` | `76363af74d13c7b91917b9e02ea19832eb9d6599` | 本地 LunaHook 改编，核对 x64 分支已存在；未改该引擎实现 |
 | `native/megulithook/MagesDrawSig.h` | `e5717af1bfaa6de1079671c68a93e440b33f50d8` | 既有 GPL-3.0-or-later 自有扫描器，本次只补字节范围检查 |
 | `tools/engine-sigs/mages-draw.cjs` | `24e7367bb259edad21d294c4591411a3f45cc5d9` | 既有 GPL-3.0-or-later JS 扫描器，对称边界修复 |
