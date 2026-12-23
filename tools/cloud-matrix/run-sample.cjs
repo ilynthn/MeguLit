@@ -255,7 +255,13 @@ async function inspect(i, prev) {
   L.outside = p.rects.filter(r => r[2] <= 0 || r[0] + o[0] < g.client[0] - 4 || r[1] + o[1] < g.client[1] - 4 || r[0] + r[2] + o[0] > g.client[0] + g.client[2] + 4 || r[1] + r[3] + o[1] > g.client[1] + g.client[3] + 4).length;
   L.stale = p.extras.filter(e => /place-line/.test(e.c)).map(e => e.t.slice(0, 20)); L.box = p.rects[0]; return p;
 }
+async function watchAlt(p) { // what the game's thread does after each Alt+H
+  const g = await game(); await front(g); const look = async (n, k) => { for (let i = 0; i < k; i++) { log('gui ' + n + ' ' + i, JSON.stringify(await desk('gui', g.hwnd))); await sleep(150); } };
+  await look('rest', 2);
+  for (let i = 0; i < 4; i++) { log('press', i); await desk('key', VK.h, 'alt'); await look('press' + i, 10); await shot('alt' + i, { box: g.client }); }
+}
 async function learningOff(p) { // Alt+H: the game's own picture, then MeguLit's again
+  await watchAlt(p);
   const g = await game(), o = await origin(); await front(g); await desk('key', VK.h, 'alt'); await sleep(1500); await desk('grab', 'off'); await shot('learning-off', { box: g.client, frame: 'off' });
   const q = await probe(); R.off = { ink: median(await ink('off', p.rects, o)), diff: await desk('diff', 'on', 'off', ...g.client), cls: q.cls };
   await desk('key', VK.h, 'alt'); await sleep(1800); await shot('learning-on-again', { box: g.client }); const b = await probe(); R.off.back = b.text === p.text;

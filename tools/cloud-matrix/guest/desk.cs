@@ -30,6 +30,9 @@ static class Desk {
   [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h, ref POINT p);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [StructLayout(LayoutKind.Sequential)] struct GUITHREAD { public int size, flags; public IntPtr active, focus, capture, menu, move, caret; public RECT r; }
+  [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint t, ref GUITHREAD i);
+  [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, IntPtr l, uint f, uint ms, out IntPtr r);
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
   [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int n);
@@ -76,6 +79,7 @@ static class Desk {
       case "res": { var m = new DEVMODE(); m.size = (short)Marshal.SizeOf(typeof(DEVMODE)); EnumDisplaySettings(null, -1, ref m); m.w = n(1); m.h = n(2); m.fields = 0x180000; return ChangeDisplaySettings(ref m, 0); }
       case "minimize": { int c = 0; EnumWindows((h, l) => { var s = new StringBuilder(256); GetClassName(h, s, 256); if (IsWindowVisible(h) && (s.ToString() == "CASCADIA_HOSTING_WINDOW_CLASS" || s.ToString() == "ConsoleWindowClass")) { ShowWindow(h, 6); c++; } return true; }, IntPtr.Zero); return c; }
       case "wins": return Wins();
+      case "gui": { var h = new IntPtr(long.Parse(a[1])); uint pid; var i = new GUITHREAD(); i.size = Marshal.SizeOf(typeof(GUITHREAD)); GetGUIThreadInfo(GetWindowThreadProcessId(h, out pid), ref i); IntPtr z; var c = System.Diagnostics.Stopwatch.StartNew(); bool ok = SendMessageTimeout(h, 0, IntPtr.Zero, IntPtr.Zero, 2, 300, out z) != IntPtr.Zero; return new { i.flags, menu = i.menu.ToInt64(), active = i.active.ToInt64(), focus = i.focus.ToInt64(), capture = i.capture.ToInt64(), fg = GetForegroundWindow().ToInt64(), ok, ms = c.ElapsedMilliseconds }; }
       case "front": { var w = new IntPtr(long.Parse(a[1])); var t = new Thread(() => Front(w)) { IsBackground = true }; t.Start(); t.Join(4000); } // a game that is not answering would hold this thread for good
         Thread.Sleep(120); return GetForegroundWindow().ToInt64();
       case "click": { bool right = a.Length > 3 && a[3] == "right"; SetCursorPos(n(1), n(2)); Thread.Sleep(120); Mouse(right ? 8u : 2u, 0); Thread.Sleep(70); Mouse(right ? 16u : 4u, 0); return true; }
