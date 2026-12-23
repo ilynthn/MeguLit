@@ -168,6 +168,20 @@ int main()
     Check(!again.Rerasterises(true), "raster verdict: never once the matcher saw a cache");
     Check(!cache.Rerasterises(false) && cache.chances >= 10 && cache.hits == 0, "raster verdict: an engine that rasterises a character once (glyph cache) gets no marks");
     Check(!half.Rerasterises(false), "raster verdict: a small cache that keeps half of the repeats gets no marks");
+    // WATCH: an engine that rasterises again, one that keeps its bitmaps, one that rasterises a line before its text arrives
+    RasterWatch redraws, keeps, early;
+    std::set<wchar_t> kept;
+    std::string a, b, c;
+    for (const wchar_t *l : {L"雨が降る", L"雨が止む"})
+    {
+      for (const wchar_t *p = l; *p; p++) early.Asked(*p);
+      redraws.Next(l); keeps.Next(l); early.Next(l);
+      for (const wchar_t *p = l; *p; p++) { redraws.Asked(*p); if (kept.insert(*p).second) keeps.Asked(*p); }
+    }
+    a = redraws.Next(L""); b = keeps.Next(L""); early.Asked(L'終'); c = early.Next(L"");
+    Check(a == "ToMe_GLYPHHIDE watch seq=2 fresh=2 late=0 repeat=2 kept=0", "raster watch: every character rasterised again");
+    Check(b == "ToMe_GLYPHHIDE watch seq=2 fresh=2 late=0 repeat=2 kept=2", "raster watch: the engine shows the bitmaps it has, new characters are asked for in time");
+    Check(c == "ToMe_GLYPHHIDE watch seq=2 fresh=2 late=2 repeat=2 kept=2", "raster watch: rasterised before the line was known");
     RasterVerdict text;
     for (const wchar_t *l : lines) text.NextLine(l);
     text.NextLine(L"終");
