@@ -7,7 +7,7 @@
 //     mov r32, offset "PartsEngine" ; call compare ; test al,al ; je next ; mov eax, offset call ; ret
 // So a library routine is found by name and structure in any build, and which number means what comes from that game's
 // own .ain (services/original-engines/system4-hll.cjs), written into the control file by core/alice-draw.cjs:
-//     #alice parts <library> n=<functions> text=<i> alpha=<i> getalpha=<i> release=<i> x=<i>[f] y=<i>[f] w=<i>[f] h=<i>[f]
+//     #alice parts <library> n=<functions> text=<i> alpha=<i> getalpha=<i> release=<i> exist=<i> x=<i>[f] y=<i>[f] w=<i>[f] h=<i>[f]
 //     #alice log <library> n=<functions> add=<i>
 // (an `f` after a number: the function returns a float). Nothing here is an address of one build.
 // The games before that (2004 to 2006) carry each library as a DLL that exports its functions by name; there the two lines
@@ -30,8 +30,8 @@
 namespace AliceDrawSig
 {
   struct Seg { uint32_t va; const uint8_t *b; uint32_t n; };
-  enum Role { R_TEXT, R_ALPHA, R_GETALPHA, R_RELEASE, R_X, R_Y, R_W, R_H, R_ADD, R_COUNT };
-  inline const char *const RoleName[R_COUNT] = {"text", "alpha", "getalpha", "release", "x", "y", "w", "h", "add"};
+  enum Role { R_TEXT, R_ALPHA, R_GETALPHA, R_RELEASE, R_EXIST, R_X, R_Y, R_W, R_H, R_ADD, R_COUNT };
+  inline const char *const RoleName[R_COUNT] = {"text", "alpha", "getalpha", "release", "exist", "x", "y", "w", "h", "add"};
   enum Kind { K_PARTS, K_LOG, K_SACT, K_SACTLOG, K_GDI, K_VIEW, K_SPRITE, K_COUNT };
   struct Lib { bool set; char name[40]; int count; int fn[R_COUNT]; bool real[R_COUNT]; };
   struct Win { int x, y, w, h; uint32_t site; };
@@ -55,7 +55,7 @@ namespace AliceDrawSig
   inline bool Complete(const Lib &l, Kind k)
   {
     if (!l.set || l.count < 1) return false;
-    static const int need[K_COUNT][R_COUNT] = {{R_TEXT, R_ALPHA, R_GETALPHA, R_RELEASE, R_X, R_Y, R_W, R_H, -1}, {R_ADD, -1}, {-1}, {-1}, {-1}, {R_TEXT, -1}, {-1}};
+    static const int need[K_COUNT][R_COUNT] = {{R_TEXT, R_ALPHA, R_GETALPHA, R_RELEASE, R_EXIST, R_X, R_Y, R_W, R_H, -1}, {R_ADD, -1}, {-1}, {-1}, {-1}, {R_TEXT, -1}, {-1}};
     for (int i = 0; i < R_COUNT && need[k][i] >= 0; i++)
       if (l.fn[need[k][i]] < 0 || l.fn[need[k][i]] >= l.count) return false;
     return true;

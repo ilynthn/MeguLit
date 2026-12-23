@@ -19,6 +19,7 @@ const PARTS=[
  ['alpha',['SetComponentAlpha','Parts_SetAlpha'],f=>f.args.length===2&&whole(f.args[0])&&whole(f.args[1])],
  ['getalpha',['GetComponentAlpha','Parts_GetPartsAlpha'],f=>f.args.length===1&&whole(f.args[0])&&whole(f.ret)],
  ['release',['Release'],f=>f.args.length===1&&whole(f.args[0])],
+ ['exist',['IsExist'],f=>f.args.length===1&&whole(f.args[0])&&whole(f.ret)],
  ['x',['Parts_GetPartsUpperLeftPosX'],null],['y',['Parts_GetPartsUpperLeftPosY'],null],
  ['w',['Parts_GetPartsWidth'],null],['h',['Parts_GetPartsHeight'],null],
 ];

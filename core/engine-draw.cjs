@@ -43,7 +43,7 @@ function nscripter(profile){
 /* draw.aliceText (AliceSoft System4, native/megulithook/AliceDraw.h): the observer is asked for only when the game's own .ain
    named the two libraries it needs (core/hook-native.cjs hookDrawProfile puts their control lines on the profile) */
 function alice(profile){
- const lines=Array.isArray(profile?.aliceCalls)?profile.aliceCalls.filter(l=>typeof l==='string'&&/^#alice (?:parts|log|sact|sactlog|gdi|view|sprite) [A-Za-z0-9_]{1,39}(?: [a-z]{1,8}=\d{1,5}f?){1,9}$/.test(l)):[];
+ const lines=Array.isArray(profile?.aliceCalls)?profile.aliceCalls.filter(l=>typeof l==='string'&&/^#alice (?:parts|log|sact|sactlog|gdi|view|sprite) [A-Za-z0-9_]{1,39}(?: [a-z]{1,8}=\d{1,5}f?){1,10}$/.test(l)):[];
  const gdi=lines.length===1&&lines[0].startsWith('#alice gdi ');
  /* System 3.x: the windows the reader found the dialogue in (core/alice-draw.cjs AlicePage); only what stands in one is hidden */
  const windows=gdi?profile.aliceCalls.filter(l=>typeof l==='string'&&/^#alice window x=\d{1,4} y=\d{1,4} w=\d{1,4} h=\d{1,4} site=[0-9a-f]{8}$/.test(l)).slice(0,8):[];
