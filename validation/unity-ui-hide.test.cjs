@@ -44,7 +44,7 @@ test('隐藏只改 CanvasRenderer 透明度、记住原值并在关掉、断开�
  assert.match(hide,/Hidden h\{component, renderer, Keep\(component\), saved, name, line, 0\}/);
  assert.match(hide,/SetAlpha\(h\.renderer, h\.saved\)/);
  assert.match(hide,/if \(Detaching \|\| !Names\(\) \|\| !HaveStream \|\| !check_embed_able\(Stream\)\) \{ RestoreAll\(\);/);
- assert.match(read('native/megulithook/main.cc'),/ParseCommand\(hostPipe, running\);\s*MeguLitUiHideBeforeDetach\(\);/);
+ assert.match(read('native/megulithook/main.cc'),/ParseCommand\(hostPipe, running\);\s*(?:MeguLitArtemisBeforeDetach\(\);[^\n]*\n\s*)?MeguLitUiHideBeforeDetach\(\);/);
  assert.match(read('native/megulithook/texthook.cc'),/MeguLitEmbedTp = tp;[^\n]*\n\s*hp\.embed_fun\(context, buff, &hp\);/);
  for(const b of ['build-x86.cmd','build-x64.cmd'])assert.match(read('native/megulithook/'+b),/Il2cppDraw\.h Il2cppDrawRoles\.h Il2cppUiHide\.h/);
 });
