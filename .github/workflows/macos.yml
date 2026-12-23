@@ -7,11 +7,11 @@
 name: macOS
 on:
   pull_request:
-    paths-ignore: [HANDOFF.md, HANDOFF-done.md]
+    paths-ignore: [HANDOFF.md, docs/HANDOFF-done.md]
   push:
     branches: [main, 'release/**', 'release-*']
     tags: ['v*']
-    paths-ignore: [HANDOFF.md, HANDOFF-done.md]
+    paths-ignore: [HANDOFF.md, docs/HANDOFF-done.md]
   workflow_dispatch:
     inputs:
       tag:

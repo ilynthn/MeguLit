@@ -11,18 +11,19 @@
        matches a keyword; the PR for the current branch is skipped
      - HANDOFF.md 进行中 rows that match a keyword, and rows whose pushed branch (no PR yet) changes the same files
      - HANDOFF.md 已适配的游戏 rows for each VNDB work
-     - HANDOFF-done.md lines and merged PRs that match a keyword (already done: do not redo)
+     - docs/HANDOFF-done.md lines and merged PRs that match a keyword (already done: do not redo)
    Exit code 1 when an open PR or in-progress row collides, 0 otherwise.
    A 进行中 row whose PRs (the #numbers in its 状态 cell, or the PRs of its branches) are all merged or closed, and whose
    状态 says neither 在做 nor 暂停, is stale: it is not reported as a collision, only counted.
      node tools/claim-check.cjs --sweep
-   moves the stale rows from HANDOFF.md to the top of HANDOFF-done.md in the working tree (rule 3 of HANDOFF.md); commit
+   moves the stale rows from HANDOFF.md to the top of docs/HANDOFF-done.md in the working tree (rule 3 of HANDOFF.md); commit
    the two files and push them to main. */
 const fs = require('node:fs'), path = require('node:path');
 const { execFile, execFileSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const LIMIT = 5;
+const DONE = 'docs/HANDOFF-done.md';
 
 function git(args) {
   return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
@@ -147,7 +148,7 @@ async function main() {
   const files = autoFiles ? myFiles() : opt.files;
   const slug = repoSlug();
   const show = (p) => { try { return git(['show', `origin/main:${p}`]); } catch { return fs.existsSync(path.join(ROOT, p)) ? fs.readFileSync(path.join(ROOT, p), 'utf8') : ''; } };
-  const handoff = show('HANDOFF.md'), done = show('HANDOFF-done.md');
+  const handoff = show('HANDOFF.md'), done = show(DONE);
 
   const [openJson, allJson] = await Promise.all([
     opt.sweep ? '[]' : run('gh', ['pr', 'list', '-R', slug, '--state', 'open', '--limit', '200',
@@ -162,8 +163,8 @@ async function main() {
     if (!allJson) { console.error('gh pr list 失败，没挪任何行'); return 2; }
     const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
     const norm = (s) => s.replace(/\r\n/g, '\n');
-    if (norm(read('HANDOFF.md')) !== norm(handoff) || norm(read('HANDOFF-done.md')) !== norm(done)) {
-      console.error('工作区的 HANDOFF.md / HANDOFF-done.md 和 origin/main 不一样：先更新到 origin/main 再挪'); return 2;
+    if (norm(read('HANDOFF.md')) !== norm(handoff) || norm(read(DONE)) !== norm(done)) {
+      console.error('工作区的 HANDOFF.md / docs/HANDOFF-done.md 和 origin/main 不一样：先更新到 origin/main 再挪'); return 2;
     }
     const stale = [];
     for (const row of tableLines(handoff, '进行中')) {
@@ -171,9 +172,9 @@ async function main() {
       if (refs) stale.push({ line: row.line, done: doneLine(row.cells, refs) });
     }
     if (!stale.length) { console.log('没有过期的行'); return 0; }
-    const out = sweep(read('HANDOFF.md'), read('HANDOFF-done.md'), stale);
+    const out = sweep(read('HANDOFF.md'), read(DONE), stale);
     fs.writeFileSync(path.join(ROOT, 'HANDOFF.md'), out.handoff);
-    fs.writeFileSync(path.join(ROOT, 'HANDOFF-done.md'), out.done);
+    fs.writeFileSync(path.join(ROOT, DONE), out.done);
     stale.forEach((s) => console.log(clip(s.done, 100)));
     console.log(`挪走 ${stale.length} 行。看一眼 git diff，再只提交这两个文件直推 main。`);
     return 0;

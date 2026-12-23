@@ -1,16 +1,16 @@
 ﻿# SPDX-License-Identifier: GPL-3.0-or-later
 # Prepare and package locally, or publish artifacts from an approved Signed build workflow.
 #
-#   .\Release.ps1 -Version 1.1.3 -Notes notes.md -SignedRunId 123
-#   .\Release.ps1 -Version 1.1.3 -Notes notes.md -DryRun  # bump, build, test and package only; nothing is pushed
-#   .\Release.ps1 -Version 1.1.6 -Prepare                 # bump, build and test before submitting the version commit
+#   .\tools\Release.ps1 -Version 1.1.3 -Notes docs\release-notes.md -SignedRunId 123
+#   .\tools\Release.ps1 -Version 1.1.3 -Notes docs\release-notes.md -DryRun  # bump, build, test and package only; nothing is pushed
+#   .\tools\Release.ps1 -Version 1.1.6 -Prepare                 # bump, build and test before submitting the version commit
 #   -SkipBuild                                            # reuse an unchanged local build with -DryRun
 #   -PackageOnly -PackageOutput <path>                     # build the ZIP, hot delta and unsigned installer in sign.yml
-#   .\Release.ps1 -Version 1.4.27 -Notes notes.md -Unsigned [-SkipBuild]  # publish a local unsigned build (version merged first)
+#   .\tools\Release.ps1 -Version 1.4.27 -Notes docs\release-notes.md -Unsigned [-SkipBuild]  # publish a local unsigned build (version merged first)
 #
 # Dry runs remember the version bump and can retry a timing-sensitive self-test once.
 #
-# notes.md: Chinese first, then a line with only ---, then English (the in-app update card shows the reader's half).
+# docs/release-notes.md: Chinese first, then a line with only ---, then English (the in-app update card shows the reader's half).
 # The package keeps the updater contract: MeguLit-vX.Y.Z-win-x64.zip with every entry under MeguLit/ (see
 # services/update.cjs). Its file list is the previous release's list plus newly tracked files under core/, services/,
 # web/ and setup/; files that are not in the repository (prebuilt helpers) are carried over from the previous zip.
@@ -32,7 +32,7 @@ param(
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version 2
 $Repo='ilynthn/MeguLit'
-$Root=$PSScriptRoot
+$Root=Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 Add-Type -AssemblyName System.IO.Compression,System.IO.Compression.FileSystem
 function Step($m){Write-Host "== $m" -ForegroundColor Yellow}
@@ -62,7 +62,7 @@ if ($TrustMainCi -and ($SignedRunId -or $PackageOnly)) { throw '-TrustMainCi req
 if(-not $DryRun -and -not $Prepare){$ea=$ErrorActionPreference;$ErrorActionPreference='Continue';& node (Join-Path $Root 'tools/adapt-component-release-keys.cjs');$ErrorActionPreference=$ea;if($LASTEXITCODE -ne 0){throw 'services/adapt-component-keys.json still trusts the development key; the maintainer replaces c1 with the release public key first'}}
 $Body=''
 if($publish -or $Unsigned){
- if(-not $Notes){throw 'Pass -Notes notes.md (or -Prepare to only build)'}
+ if(-not $Notes){throw 'Pass -Notes docs\release-notes.md (or -Prepare to only build)'}
  $NotesPath=(Resolve-Path $Notes).Path
  $Body=[IO.File]::ReadAllText($NotesPath,[Text.Encoding]::UTF8)
  if($Body -notmatch "(?m)^---\s*$"){throw 'Notes need a --- line between the Chinese and English halves'}
@@ -111,7 +111,7 @@ if ($publish -and $Unsigned) {
   if ((Get-ReleaseVersionLabel $Root) -cne $Label) { throw "Merge the version $Label into $Branch through a PR before an unsigned release" }
   G fetch -q origin $Branch
   if ((G rev-parse HEAD) -ne (G rev-parse "origin/$Branch")) { throw "An unsigned release publishes origin/$Branch; check it out first" }
-  Assert-CleanReleaseInputs @('web', 'services', 'core', 'setup', 'The Seed', 'desktop', 'engine', 'native', 'Install MeguLit.cmd')
+  Assert-CleanReleaseInputs @('web', 'services', 'core', 'setup', 'The Seed', 'desktop', 'engine', 'native')
 }
 
 # ---------- resume state ----------
@@ -275,7 +275,7 @@ else{
    $ea=$ErrorActionPreference
    try {
      $ErrorActionPreference='Continue'
-     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'Build.ps1')
+     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'tools/Build.ps1')
      if ($LASTEXITCODE -ne 0) { throw 'Build.ps1 failed' }
    } finally { $ErrorActionPreference=$ea }
  } else {
@@ -286,7 +286,7 @@ else{
  # Test resume (user 2026-11-21): one state file per tag. Build.ps1 exits 3 when the build was good and only tests failed;
  # the retry then reruns just the failed test files (-TestsOnly), never the build. Any other failure retries the whole build.
  $env:MEGULIT_TEST_STATE=Join-Path $env:TEMP "megulit-release-tests-$Tag.json"
- try{$args1=@('-Check');for($try=1;$try -le 2;$try++){& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'Build.ps1') @args1;if($LASTEXITCODE -eq 0){break};if($try -eq 1){if($LASTEXITCODE -eq 3){$args1=@('-TestsOnly');Write-Host '  tests failed; rerunning only the failed test files (no rebuild)' -ForegroundColor Yellow}else{Write-Host '  build failed; retrying once (unstable self-test?)' -ForegroundColor Yellow}}}}finally{$ErrorActionPreference=$ea}
+ try{$args1=@('-Check');for($try=1;$try -le 2;$try++){& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'tools/Build.ps1') @args1;if($LASTEXITCODE -eq 0){break};if($try -eq 1){if($LASTEXITCODE -eq 3){$args1=@('-TestsOnly');Write-Host '  tests failed; rerunning only the failed test files (no rebuild)' -ForegroundColor Yellow}else{Write-Host '  build failed; retrying once (unstable self-test?)' -ForegroundColor Yellow}}}}finally{$ErrorActionPreference=$ea}
  if($LASTEXITCODE -ne 0){throw 'Build or tests failed (twice)'}
  }
  @{version=$Version;exe=(Get-FileHash $exePath -Algorithm SHA256).Hash} | ConvertTo-Json | Set-Content $stampFile
@@ -329,11 +329,14 @@ foreach ($n in $eraseFiles.Keys) { $vcFiles[$n] = $eraseFiles[$n] }
 foreach($n in $prevNames){if($vcFiles.ContainsKey($n)){continue};if($dropped -contains $n){Write-Host "  dropped deleted $n"}else{[void]$names.Add($n)}}
 $noticeFeed = 'site/public/assets/updates.json'
 $noticeEntry = 'setup/site-updates.json'
+# The installer's entry point sits at the top of the package and next to its scripts in the repository.
+$launcherEntry = 'Install MeguLit.cmd'
+$launcherSource = "setup/$launcherEntry"
 [void]$names.Remove($noticeEntry) # Always take the release commit's feed, including in a hot delta.
-[void]$names.Add('Install MeguLit.cmd')
+[void]$names.Add($launcherEntry)
 # --others: files added in this release are not tracked yet when the list is built (-IncludeWorkingChanges)
 <# 2026-11-21 The Seed/ (owner): the built-in game diffs ship with the code, one folder in MeguLit/ #>
-foreach($f in (git ls-files --cached --others --exclude-standard core services web setup 'The Seed')){if($f -notlike 'web/fonts/*' -and $f -notlike 'setup/SetupLauncher.*'){[void]$names.Add($f)}}
+foreach($f in (git ls-files --cached --others --exclude-standard core services web setup 'The Seed')){if($f -notlike 'web/fonts/*' -and $f -notlike 'setup/SetupLauncher.*' -and $f -ne $launcherSource){[void]$names.Add($f)}}
 # Prebuilt native helpers added after the previous package (not tracked: *.dll is ignored); E293 scene capture.
 # E301 Ren'Py positions: the DLLs run native/MeguLitRenpy.py, which must ship next to them.
 # E297 cold run helpers (built by Build.ps1, *.exe is not tracked).
@@ -356,7 +359,7 @@ if ($publish -and $Unsigned) {
   # Written by the build itself from tracked sources (tools/prepare-reader.cjs, run by Build.ps1), ignored by git and
   # shipped in every package: not a local input (1.4.29 release, 2026-12-04).
   $buildOutputs = @('web/reader/modules/local-font.js')
-  $sources = @($names | Where-Object { $_ -notin $binaries -and $_ -notin $buildOutputs -and -not $vcFiles.ContainsKey($_) })
+  $sources = @($names | ForEach-Object { if ($_ -eq $launcherEntry) { $launcherSource } else { $_ } } | Where-Object { $_ -notin $binaries -and $_ -notin $buildOutputs -and -not $vcFiles.ContainsKey($_) })
   Assert-CleanReleaseInputs ($sources + $noticeFeed) -IncludeIgnored
 }
 foreach ($f in $names) {
@@ -392,7 +395,7 @@ $out=[IO.Compression.ZipFile]::Open($zipPath,'Create')
 try{
  foreach($n in $names){
   if ($vcFiles.ContainsKey($n)) { continue }
-  $local=Join-Path $Root ($n -replace '/','\')
+  $local=Join-Path $Root ($(if($n -eq $launcherEntry){$launcherSource}else{$n}) -replace '/','\')
   if(Test-Path -LiteralPath $local -PathType Leaf){[void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($out,$local,"MeguLit/$n",[IO.Compression.CompressionLevel]::Optimal)}
   else{
    $src=$old.GetEntry("MeguLit/$n");if(-not $src){throw "No source for $n"}

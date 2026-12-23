@@ -4,9 +4,9 @@
 
 ## 现行
 
-- **开始使用**　[简体中文](guide-zh.md) · [English](guide-en.md) · [日本語](guide-ja.md) · [最新更新](../notes.md) · [支持项目](support.md)
+- **开始使用**　[简体中文](guide-zh.md) · [English](guide-en.md) · [日本語](guide-ja.md) · [最新更新](release-notes.md) · [支持项目](support.md)
 - **平台与兼容**　[macOS 安装与 Wine](macos-wine.md) · [Wine 原文隐藏验证](macos-wine-hide.md) · [各版本适配数据](../The%20Seed/)
-- **开发入口**　[从源码构建](guide-zh.md#从源码构建) · [产品定位](../PRODUCT.md) · [学习词典构建](study-dictionaries.md) · [第三方许可](../THIRD-PARTY.md)
+- **开发入口**　[从源码构建](guide-zh.md#从源码构建) · [产品定位](PRODUCT.md) · [学习词典构建](study-dictionaries.md) · [第三方许可](../THIRD-PARTY.md)
 - **阅读层与适配**　[文字架构](text-architecture.md) · [隐藏层](hide-layers.md) · [绘制协议](engine-draw-protocol.md) · [差分层](diff-layers.md) · [适配包](ADAPTER-PACKS.md)
 - **界面与验收**　[设置规范](settings-design.md) · [动效](animations.md) · [回放评分](cardinal.md)
 
@@ -125,7 +125,7 @@
 | 2026-12-13 | [原生绘制缺口](engine-draw-native.md) | [绘制协议](engine-draw-protocol.md) |
 | 2026-12-12 | [画字函数矩阵](engine-draw-matrix.md) | [绘制协议](engine-draw-protocol.md) |
 | 2026-11-14 | [开源调研](oss-survey.md) | [现用第三方组件](../THIRD-PARTY.md) |
-| 2026-11-22 | [1.4.23 强制更新交付](force-update-1.4.23.md) | [当前更新说明](../notes.md) |
+| 2026-11-22 | [1.4.23 强制更新交付](force-update-1.4.23.md) | [当前更新说明](release-notes.md) |
 | 2026-11-22 | [旧版回想设计](story-progress.md) | [回想 v2](story-progress-v2.md) |
 | 2026-11-22 | [安装器隔离验收准备](installer-owner-test.md) | [当前安装器](../setup/) |
 | 2026-11-22 | [运行组件收尾](installer-runtime-finalize.md) | [当前安装器](../setup/) |
