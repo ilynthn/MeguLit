@@ -36,6 +36,7 @@ static void Check(bool ok, const char *what) { printf("%s %s\n", ok ? "PASS" : "
 static int Col, Row, PitchX = 26, PitchY = 30, OriginX = 24, OriginY = 24, CanvasW = 640, CanvasH = 480, FontH = 26, Tate, Cols = 4;
 static HDC Screen;
 static bool LeavesSpaces = false;
+static int RubyRoom = 0, TallRows = 0; // the script's rubyon: characters at the bottom of their rows
 // `bridge`: the answer for the piece; empty = blanks (hide it)
 static void Play(const char *piece, const char *bridge = "")
 {
@@ -43,6 +44,7 @@ static void Play(const char *piece, const char *bridge = "")
   static TextBuffer text; text.size = 0; uintptr_t role = 0;
   Show(&s, nullptr, &text, &role);
   if (role) { TextBuffer reply; reply.from(*bridge ? bridge : std::string(text.size, ' ')); Answer(&s, reply, nullptr); }
+  if (RubyRoom) Raise(nullptr, nullptr, nullptr, nullptr); // where the routine takes the font's height off the row's
   NScripterTextSig::Tok t[256];
   const int n = NScripterTextSig::Tokens((const uint8_t *)piece, strlen(piece), t, 256);
   for (int i = 0; i < n; i++)
@@ -53,7 +55,7 @@ static void Play(const char *piece, const char *bridge = "")
     Glyph<0>(&g, nullptr, nullptr, nullptr);
     auto draw = (decltype(&TextOutA))g.esi;
     if (!(LeavesSpaces && !memcmp(c, "\x81\x40", 2)))
-      for (int bold = 0; bold < 2; bold++) draw(Screen, Col * PitchX + OriginX, Row * PitchY + OriginY, c, 2);
+      for (int bold = 0; bold < 2; bold++) draw(Screen, Col * PitchX + OriginX, Row * PitchY + OriginY + (RubyRoom ? PitchY - FontH : 0), c, 2);
     if (++Col >= Cols) { Col = 0; Row++; }
   }
 }
@@ -71,6 +73,8 @@ static std::string Spoke(const char *kind) // every record of a kind, one a line
   for (auto &r : Records) if (r.find(std::string("engine=nscripter ") + kind) != std::string::npos) all += r.substr(r.find(kind)) + "\n";
   return all;
 }
+static HWND Shown;
+static DWORD WINAPI Watcher(void *stop) { while (!*(volatile LONG *)stop) Tend(true); return 0; }
 static void Fresh() { Records.clear(); Wipe(); }
 
 int main()
@@ -83,14 +87,14 @@ int main()
   auto at = [](int &v) { return (uint32_t)(uintptr_t)&v; };
   F = {};
   for (uint8_t c : NScripterTextSig::Controls) F.command[c] = true;
-  F.show = 0x401000; F.end = 0x402000; F.ruby = 0x403000; F.rubyGlyph = 0x403100; F.draws = 2;
+  F.show = 0x401000; F.end = 0x402000; F.ruby = 0x403000; F.rubyGlyph = 0x403100; F.draws = 2; F.raise = 0x401080;
   F.draw[0].at = 0x401100; F.draw[0].reg = 6; F.draw[1].at = 0x401200; F.draw[1].reg = 6;
   F.pen.col = at(Col); F.pen.row = at(Row); F.pen.pitchX = at(PitchX); F.pen.pitchY = at(PitchY); F.pen.originX = at(OriginX); F.pen.originY = at(OriginY);
   F.pen.canvasW = at(CanvasW); F.pen.canvasH = at(CanvasH); F.pen.fontH = at(FontH); F.pen.tate = at(Tate);
   C.cell = 0x404000; C.select = 0x405000;
 
   // ---- installed as a whole or not at all ----
-  const int all = F.draws + 3;
+  const int all = F.draws + 4;
   bool whole = true;
   for (int i = 0; i < all; i++) { Hooks.clear(); Refuse = i; HasChoice = false; whole = !Install() && Hooks.empty() && whole; }
   Check(whole, "whichever hook cannot be installed, the ones before it are taken out again");
@@ -127,6 +131,14 @@ int main()
   Check(Spoke("cleared=") == "cleared=3\n" && Spoke("body=") == "body=4 at=0 canvas=640,480 size=26 color=ffffffff pen=24,24,13;37,24,13;50,24,26 text=OK\xe3\x81\x82\n",
         "two half-width characters share their cell; the page before is said gone first");
 
+  // rubyon: 6 pixels between the row's height and the font's, all of it above the character
+  Clear(); RubyRoom = 1; Fresh(); Play("\x82\xa0\x82\xa2\\");
+  Check(!Lit() && Spoke("body=") == "body=5 at=0 canvas=640,480 size=26 color=ffffffff pen=24,28,26;50,28,26 text=\xe3\x81\x82\xe3\x81\x84\n",
+        "a script that leaves room for ruby: the characters are where the game puts them, at the bottom of the row");
+  F.grow = at(TallRows); TallRows = 1; Clear(); Fresh(); Play("\x82\xa0\x82\xa2\\");
+  Check(Lit() > 60 && Spoke("body=").empty() && Spoke("typing=").empty(), "rows that grow with their ruby: not guessed, the game keeps its text");
+  TallRows = 0; RubyRoom = 0;
+
   // whatever the reader cannot place or draw stays on screen, drawn by the game
   Clear(); Tate = 1; Fresh(); Play("\x82\xa0\x82\xa2\\");
   Check(Lit() > 60 && Spoke("body=").empty() && Spoke("typing=").empty(), "vertical text: the game's own characters stay on screen");
@@ -147,6 +159,35 @@ int main()
   Check(Page.count == 6 && Lit(24, 24, 128, 54) > 120 && Lit(24, 54, 76, 84) > 60, "and the page is given back at the game's own cells when the hide goes off");
   Clear(); Turned();
   Check(!Page.count && Spoke("cleared=").empty(), "a page the game cleared is not given back");
+  Clear(); RubyRoom = 1; Fresh(); Play("\x82\xa0\x82\xa2\\");
+  Check(Page.count == 2 && Page.marks[0].y == 28, "given back where the game would have put it, room for ruby or not");
+  RubyRoom = 0;
+
+  // ---- a game whose window is painted again and again (an animated cursor), the page given back meanwhile. On a desktop of its own ----
+  HDESK desk = CreateDesktopA("megulit-nscripter-selftest", nullptr, nullptr, 0, GENERIC_ALL, nullptr);
+  if (desk && SetThreadDesktop(desk))
+  {
+    Shown = CreateWindowExA(WS_EX_NOACTIVATE, "STATIC", "", WS_POPUP | WS_VISIBLE, 0, 0, 640, 480, nullptr, nullptr, nullptr, nullptr);
+    HDC dc = GetDC(Shown);
+    RECT r; GetClientRect(Shown, &r);
+    PageWindow = Shown;
+    volatile LONG stop = 0; int seen = 0;
+    HANDLE t = CreateThread(nullptr, 0, Watcher, (void *)&stop, 0, nullptr);
+    Sleep(400);
+    for (int i = 0; i < 20; i++)
+    {
+      FillRect(dc, &r, (HBRUSH)GetStockObject(BLACK_BRUSH)); GdiFlush();
+      Sleep(60);
+      bool lit = false;
+      for (int y = 24; y < 54 && !lit; y++) for (int x = 24; x < 76 && !lit; x++) { const COLORREF c = GetPixel(dc, x, y); lit = c && c != CLR_INVALID; }
+      seen += lit;
+      Sleep(40);
+    }
+    stop = 1; WaitForSingleObject(t, 2000);
+    printf("on screen %d of 20 looks\n", seen);
+    Check(seen >= 17, "the text given back does not blink while the game paints over it ten times a second");
+  }
+  else Check(false, "a desktop for the window");
   printf("NScripter game: %d failure(s)\n", Failures);
   return Failures;
 }

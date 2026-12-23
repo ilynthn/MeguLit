@@ -241,6 +241,18 @@ test('笔位：每个构建都找到「列×横距+原点、行×纵距+原点�
  assert.deepEqual(['col','pitchX','originX','row','pitchY','originY','canvasW','fontH','tate'].map(abs),['5c34b8','4adde8','4ed5bc','5dbc80','56838c','4f2a44','46a348','567e58','7a99fc']);
 });
 
+test('脚本留了注音行距（rubyon）时字落在行底：每个构建都找到那条「行高减字高」；做法认不出就不给位置，不猜', () => {
+ const want={'build-2001':[0,0],'build-2002':[1,0],'build-2006':[1,0]};
+ for(const f of fixture){const img=T.windowsImage(f.base,f.slots,f.windows),r=T.find(img),e=T.rva(img,r);
+  assert.deepEqual([e.raise,e.grow],[f.expect.raise,f.expect.grow],f.name);
+  assert.deepEqual([+!!e.raise,+!!e.grow],want[f.name]||[1,1],f.name);
+  if(!e.raise)continue;
+  const w=f.windows.map(x=>({va:x.va,hex:x.hex})),b=Buffer.from(w[0].hex,'hex'),at=r.raise-w[0].va;
+  assert.equal(b[at],0x2b,f.name);assert.equal(b.readUInt32LE(at+2),r.pen.fontH,f.name);
+  assert.equal(b[at-2],0x74);b[at-2]=0x75;w[0].hex=b.toString('hex');
+  const g=T.find(T.windowsImage(f.base,f.slots,w));assert.equal(g.ok,true);assert.equal(g.pen,null,f.name);}
+});
+
 test('笔位进内核：变成阅读层不用校准就能放的画布位置（nscripter_adv_v1，带画面尺寸）；乱的行不认', () => {
  const {HookNative}=require('../core/hook-native.cjs');
  assert.deepEqual(HookNative.nscripterPos('ToMe_NSCRIPTER_POS line=3 x0=26 y0=50 x1=390 y1=76 size=24 n=14 canvas=640x480'),{line:3,x0:26,y0:50,x1:390,y1:76,size:24,n:14,sw:640,sh:480});

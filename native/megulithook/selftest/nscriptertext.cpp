@@ -61,6 +61,7 @@ int main()
       same = f.pen.pitchX != 0;
       for (int k = 0; k < 10; k++) same = same && rva(got[k]) == build.pen[k];
       Check(same, "pen: vertical flag, column, row, pitch, origin, canvas, font height");
+      Check(rva(f.raise) == build.raise && rva(f.grow) == build.grow, "where a character is put at the bottom of its row to leave room for ruby");
     }
     for (int k = 0; k < f.draws; k++) if (f.draw[k].reg >= 0) seenReg[f.draw[k].reg] = true; else seenDirect = true;
     int ret = 0;

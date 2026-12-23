@@ -27,10 +27,10 @@ function header(files){
   '// the NScripter text routine (with its jump and class tables), ruby, cell and select routines, no script text. Do not edit.','#pragma once','#include <cstdint>',
   '#include "../NScripterTextSig.h"',
   '// windows: the text routine, ruby (hex null: a build without), the start of cell, select, one call of select; offsets from base',
-  'struct NScripterTextBuild { const char *name; uint32_t base, slot, show, end, ruby, rubyGlyph; bool pieceInEcx; const char *controls; int draws; NScripterTextSig::Draw draw['+MAX_DRAWS+']; uint32_t pen['+T.PEN_KEYS.length+']; bool registers; uint32_t choice['+T.CHOICE_KEYS.length+']; struct { uint32_t va; const char *hex; } windows[5]; };',
+  'struct NScripterTextBuild { const char *name; uint32_t base, slot, show, end, ruby, rubyGlyph; bool pieceInEcx; const char *controls; int draws; NScripterTextSig::Draw draw['+MAX_DRAWS+']; uint32_t pen['+T.PEN_KEYS.length+'], raise, grow; bool registers; uint32_t choice['+T.CHOICE_KEYS.length+']; struct { uint32_t va; const char *hex; } windows[5]; };',
   'static const NScripterTextBuild NScripterTextBuilds[] = {'];
  for(const f of files){const e=f.expect;
-  lines.push(' {"'+f.name+'", '+[f.base,f.slots[0],e.show,e.end,e.ruby,e.rubyGlyph].map(x).join(', ')+', '+e.pieceInEcx+', "'+e.controls+'", '+e.draws.length+', {'+e.draws.map(([at,reg])=>'{'+x(at)+', '+reg+'}').join(', ')+'}, {'+T.PEN_KEYS.map(k=>x((e.pen||{})[k]||0)).join(', ')+'}, '+f.choice.registers+', {'+T.CHOICE_KEYS.map(k=>x(f.choice[k])).join(', ')+'}, {');
+  lines.push(' {"'+f.name+'", '+[f.base,f.slots[0],e.show,e.end,e.ruby,e.rubyGlyph].map(x).join(', ')+', '+e.pieceInEcx+', "'+e.controls+'", '+e.draws.length+', {'+e.draws.map(([at,reg])=>'{'+x(at)+', '+reg+'}').join(', ')+'}, {'+T.PEN_KEYS.map(k=>x((e.pen||{})[k]||0)).join(', ')+'}, '+x(e.raise||0)+', '+x(e.grow||0)+', '+f.choice.registers+', {'+T.CHOICE_KEYS.map(k=>x(f.choice[k])).join(', ')+'}, {');
   ['show','ruby','cell','select','call'].forEach((kind,i)=>{const w=f.windows.find(w=>w.kind===kind);lines.push('  {'+(w?x(w.va)+',\n   '+hex(w.hex):'0, nullptr')+'}'+(i<4?',':'}},'));});}
  lines.push('};','');return lines.join('\n');
 }

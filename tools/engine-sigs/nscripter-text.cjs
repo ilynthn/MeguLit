@@ -93,6 +93,19 @@ function penOf(f,grid){
  return {...pen,...canvas,fontH};
 }
 
+/* with room for ruby above the text (the script's rubyon) a character stands at the bottom of its row: `raise` runs then and only
+   then, `sub r32,[fontH]` after pitchY was loaded, jumped over by a short je. grow: the global that also makes the rows taller (not
+   in every build). 0: the build has none. null: done in another way, the row alone does not say where a character is. */
+function raiseOf(image,f,fontH){
+ const w=window(image,f.show),b=w.bytes,from=f.show-w.va,end=f.end-w.va;let last=0,lastOp=0;
+ for(let i=from,d;i<end&&(d=X.decode(b,i));last=i,lastOp=d.op,i+=d.n){
+  if(d.op!==0x2b||!d.abs||d.disp>>>0!==fontH)continue;
+  const past=i+b[last+1];if(lastOp!==0x74||past<=i||past>i+0x30||!X.hookable(b,w.va,from,end,i))return null;
+  let grow=0;for(let k=i+d.n,q;k<past&&(q=X.decode(b,k));k+=q.n)if(q.abs){grow=q.disp>>>0;break;}
+  return {raise:w.va+i,grow};}
+ return {raise:0,grow:0};
+}
+
 function find(image){
  const hits=[],why=[];
  for(const c of image.code){const b=c.bytes;
@@ -132,7 +145,8 @@ function find(image){
   }}
  if(hits.length!==1)return {ok:false,reason:hits.length?hits.length+' text routines':(why[0]||'no text switch')};
  const {facts:f,...hit}=hits[0],choice=findChoice(image);
- return {ok:true,...hit,pen:penOf(f,choice.ok?choice:null)};
+ const pen=penOf(f,choice.ok?choice:null),raise=pen&&raiseOf(image,hit,pen.fontH);
+ return {ok:true,...hit,pen:raise?pen:null,raise:0,grow:0,...raise};
 }
 /* ---- the choice routines ----
    cell(this, text, int *x, int *y, colour) draws a string at a cell of the text window: a coordinate below zero is pixels (`neg`),
@@ -171,7 +185,7 @@ const PEN_KEYS=['tate','col','row','pitchX','originX','pitchY','originY','canvas
 /* 0 stays 0: a build without vertical text has no such flag, one without ruby no such routine */
 const rva=(image,f)=>({show:f.show-image.base,end:f.end-image.base,range:f.range,pieceInEcx:f.pieceInEcx,controls:f.controls.map(v=>v.toString(16)).join(' '),
  glyph:f.glyph.at-image.base,glyphReg:f.glyph.reg,draws:f.draws.map(g=>[g.at-image.base,g.reg]),ruby:f.ruby?f.ruby.va-image.base:0,rubyGlyph:f.ruby?f.ruby.glyph-image.base:0,
- ...(f.pen?{pen:Object.fromEntries(PEN_KEYS.map(k=>[k,f.pen[k]?f.pen[k]-image.base:0]))}:{})});
+ ...(f.pen?{pen:Object.fromEntries(PEN_KEYS.map(k=>[k,f.pen[k]?f.pen[k]-image.base:0])),raise:f.raise?f.raise-image.base:0,grow:f.grow?f.grow-image.base:0}:{})});
 function scanFile(file){const image=imageOf(fs.readFileSync(file)),f=find(image);if(!f.ok)return f;const c=findChoice(image);return {ok:true,base:image.base,...rva(image,f),choice:c.ok?rvaChoice(image,c):{ok:false,reason:c.reason}};}
 
 /* ---- one piece of a text line -> what the player reads, and the piece again with other characters ----

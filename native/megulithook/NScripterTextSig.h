@@ -40,6 +40,10 @@ namespace NScripterTextSig
     // where the routine starts drawing a piece (addresses of int globals; all 0 = not found; tate alone 0 = a build without
     // vertical text)
     struct Pen { uint32_t tate, col, row, pitchX, originX, pitchY, originY, canvasW, canvasH, fontH; } pen = {};
+    // with room for ruby above the text (the script's rubyon) a character stands at the bottom of its row: `raise` runs then and
+    // only then, `sub r32,[fontH]` after pitchY was loaded. grow: the global that also makes the rows themselves taller (not in
+    // every build). 0 = the build has none
+    uint32_t raise = 0, grow = 0;
   };
 
   inline const Window *At(const Window *w, int n, uint32_t va)
@@ -177,6 +181,24 @@ namespace NScripterTextSig
     return true;
   }
 
+  // the first `sub r32,[fontH]` of the routine, jumped over by a short je when there is no room for ruby (Found::raise). -> false
+  // when a build does it in another way: then the row alone does not say where a character is
+  inline bool RaiseOf(const Window &w, Found *f)
+  {
+    const size_t from = f->show - w.va, end = f->end - w.va;
+    X86Flow::Insn d; size_t last = 0; int lastOp = 0;
+    for (size_t i = from; i < end && X86Flow::Decode(w.bytes, w.size, i, &d); last = i, lastOp = d.op, i += d.n)
+    {
+      if (d.op != 0x2b || !d.abs || (uint32_t)d.disp != f->pen.fontH) continue;
+      const size_t past = i + (size_t)w.bytes[last + 1];
+      if (lastOp != 0x74 || past <= i || past > i + 0x30 || !X86Flow::Hookable(w.bytes, w.size, from, end, i)) return false;
+      f->raise = w.va + (uint32_t)i;
+      for (size_t k = i + d.n; k < past && X86Flow::Decode(w.bytes, w.size, k, &d); k += d.n) if (d.abs) { f->grow = (uint32_t)d.disp; break; }
+      return true;
+    }
+    return true;
+  }
+
   // slots: the module's import slots of TextOutA. -> true with *out when the image holds exactly one such routine;
   // otherwise false and *why says what was missing.
   inline bool Find(const Window *w, int windows, const uint32_t *slots, int nslots, Found *out, const char **why)
@@ -257,7 +279,7 @@ namespace NScripterTextSig
     if (hits != 1) { if (why) *why = hits ? "more than one text routine" : reason ? reason : "no text switch"; return false; }
     Choice choice; const char *unused = nullptr;
     const bool grid = FindChoice(w, windows, &choice, &unused);
-    if (!PenOf(kept, grid ? &choice : nullptr, &found.pen)) found.pen = {};
+    if (!PenOf(kept, grid ? &choice : nullptr, &found.pen) || !RaiseOf(*At(w, windows, found.show), &found)) found.pen = {};
     *out = found;
     return true;
   }
