@@ -134,6 +134,18 @@ namespace AliceDraw
   static Part P[MaxParts]; static int NP = 0;
   static Queue Q = {};
   static DWORD Ticked = 0, Looked = 0; static LONG Applied = 0;
+  // the user wants the game's text hidden and MeguLit has no line yet (Hold): hidden for a moment from the first character on,
+  // shown when no line came by then, until MeguLit takes one
+  enum { HoldFor = 1500 };
+  static DWORD HoldFrom = 0; static bool HoldOver = false;
+  static LONG Wanted(DWORD now)
+  {
+    if (Hide) { HoldOver = false; return 1; }
+    if (!Hold || HoldOver) return 0;
+    if (!NP) HoldFrom = now;
+    else if (now - HoldFrom >= HoldFor) HoldOver = true;
+    return !HoldOver;
+  }
   static Part *Find(int id) { for (int i = 0; i < NP; i++) if (P[i].id == id) return &P[i]; return nullptr; }
   static void Drop(Part *p) { *p = P[--NP]; }
   // the library's string argument: an object whose first virtual function returns its bytes
@@ -177,7 +189,7 @@ namespace AliceDraw
   static void GiveBack()
   {
     for (int i = 0; i < NP; i++) if (P[i].hidden) SetAlpha(P[i].id, P[i].want);
-    NP = 0; Q = Queue{}; Applied = 0;
+    NP = 0; Q = Queue{}; Applied = 0; HoldOver = false;
     PutSimple('r');
   }
   static void Tick()
@@ -186,7 +198,7 @@ namespace AliceDraw
     const DWORD now = GetTickCount();
     if (now - Ticked < 10) return;
     Ticked = now;
-    const LONG hide = Hide;
+    const LONG hide = Wanted(now);
     if (hide != Applied)
     {
       Applied = hide;

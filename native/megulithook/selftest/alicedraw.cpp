@@ -385,6 +385,18 @@ int main()
       ReleaseDC(win, screen); DestroyWindow(win); DeleteDC(mem); DeleteObject(bm); DeleteObject(font);
     }
   }
+  {
+    // the first line of a game whose libraries are in the exe: unseen from its first character, seen again when no line comes
+    InterlockedExchange(&AliceDraw::Hide, 0); InterlockedExchange(&AliceDraw::Hold, 1); InterlockedExchange(&AliceDraw::On, 1); Frames(2);
+    Say("\x82\xa0"); Draw(5900, "\x82\xa0"); const int first = Alpha[5900]; Frames(3);
+    Check(first == 0 && Alpha[5900] == 0, "held: the first character is at alpha 0 before MeguLit has a line");
+    Sleep(1600); Frames(2);
+    Check(Alpha[5900] == 255, "no line came: the game shows it");
+    InterlockedExchange(&AliceDraw::Hide, 1); Frames(2);
+    Check(Alpha[5900] == 0, "MeguLit has a line: hidden");
+    InterlockedExchange(&AliceDraw::Hide, 0); InterlockedExchange(&AliceDraw::Hold, 0); InterlockedExchange(&AliceDraw::On, 0); Frames(2);
+    Check(Alpha[5900] == 255, "switched off: the part has its alpha back");
+  }
   /* 5. the first string of a SACT game */
   {
     namespace S = AliceDraw::Sact;

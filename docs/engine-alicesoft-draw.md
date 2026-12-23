@@ -17,7 +17,7 @@
 
 ## 控制文件
 
-沿用 `%TEMP%\MeguLit\draw\<pid>.txt`（`core/engine-draw.cjs` `krkrControlText`）。`#cfg` 行加 ` aliceText=1`，隐藏原文时再加 ` aliceHide=1`（用户要隐藏、阅读层还没拿到第一条完整的行时是 ` aliceHold=1`，`SP_TextDraw` 和引擎排版这两条路用它）；末尾跟观察器要的行：
+沿用 `%TEMP%\MeguLit\draw\<pid>.txt`（`core/engine-draw.cjs` `krkrControlText`）。`#cfg` 行加 ` aliceText=1`，隐藏原文时再加 ` aliceHide=1`（用户要隐藏、阅读层还没拿到第一条完整的行时是 ` aliceHold=1`，System4 的三条路用它）；末尾跟观察器要的行：
 
 ```
 #alice parts <库名> n=<函数个数> text=<序号> alpha= getalpha= release= x=<序号>[f] y= w= h=
