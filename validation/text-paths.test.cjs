@@ -364,7 +364,7 @@ test('dot font in the normal launch: rides along MeguLitLaunch, crash canary, co
   assert.match(c,/memcpy\(f\.at, o->bytes\.data\(\), o->bytes\.size\(\)\)/,'original fonts back when the gate closes');
   assert.match(c,/if \(any && Live && /,'file reads served as they are when the gate is closed');
   assert.match(c,/needs-relaunch/);
-  assert.ok(read('Release.ps1').includes("'native/MeguLitFontDot64.dll'"));
+  assert.ok(read('tools/Release.ps1').includes("'native/MeguLitFontDot64.dll'"));
   assert.match(read('native/native-builds.json'),/"name":"fontdot"/);
   fs.rmSync(base,{recursive:true,force:true});
  });

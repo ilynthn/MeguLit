@@ -107,7 +107,7 @@ test('reader: where the hook cannot hide the game text, MeguLit does not paint a
  assert.match(g,/body\.megulit-gal-bound\.megulit-readonly-hook \.sentence-window:not\(\.megulit-island-page\) \.sentence-text \.char-token \{ -webkit-text-fill-color:transparent!important;/);
  assert.match(g,/megulit-ruby-base\[data-megulit-reading\]::before \{ -webkit-text-fill-color:var\(--megulit-gal-color/,'ruby keeps its own fill');});
 test('release stops on a hook or font DLL older than the hide sources it ships with',()=>{
- const r=read('Release.ps1');
+ const r=read('tools/Release.ps1');
  assert.match(r,/'native\/megulithook\/MeguLitGdiHide\.h','native\/megulithook\/MeguLitHook32\.dll','MeguLit_GDIHIDE'/);
  assert.match(r,/'native\/fontprobe\/GlyphMatch\.h','native\/MeguLitFont32\.dll','ToMe_GLYPHHIDE'/);
  assert.match(r,/is an old build: it lacks/);});

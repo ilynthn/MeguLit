@@ -17,7 +17,7 @@
 3. XUnity.AutoTranslator，本机08324a58dcb26b76fc08e0fb2121098164579e73：README和MIT许可确认Unity/BepInEx/IPA插件；MV/MZ的NW.js Canvas不适用，不移植
 4. Textractor，本机df5b830d1757a66aa162f8081e99d42c9bd50488：实际读 texthook/engine/match64.cc 的InsertV8Hook及engine.cc中x86 V8路径；Write/WriteToFlat是字符串观察，不携逐字位置或name/choice角色；GPL3，仅参考入口
 5. 脚本/资源工具：SExtractor 8d8d976fd04ae54e7c677705af937273d04a376a 的src/extract_RPGMV.py 1-165（GPL3），JSON事件命令/键提取；GARbro-crsky 009c09de1ba67754d9aa8a580a7b2e21a1831cd6 的Experimental/RPGMaker/ImageRPGMV.cs 1-75（MIT头），是图像解码，不提供live文字坐标；均未复制
-6. 本仓库preserved/source/lunahoook-adapted/.../resource/lunajspatch.js与本机Luna版本字节一致，SHA256 29ae017e3214d09c487774a3d152c57c6ebc3d8bc0e5f643f4e333ee9ddbb66c；V8.cpp从JSSOURCE资源装入，单改JS文件不会更新已编译DLL。RPGMakerTrans实际仓库dreamsavior/rpgmakertrans 796aa941d14131093d92b389d2ce627e55f4e027，读README.md、rpgmakertrans/README.txt和workers/rbpatcher/rubyscripts/matcher.rb；GPL3，面向2k/XP/VX/VXAce事件/Ruby，不是MV/MZ运行时方案，仅参考事件来源概念
+6. 本仓库vendor/source/lunahoook-adapted/.../resource/lunajspatch.js与本机Luna版本字节一致，SHA256 29ae017e3214d09c487774a3d152c57c6ebc3d8bc0e5f643f4e333ee9ddbb66c；V8.cpp从JSSOURCE资源装入，单改JS文件不会更新已编译DLL。RPGMakerTrans实际仓库dreamsavior/rpgmakertrans 796aa941d14131093d92b389d2ce627e55f4e027，读README.md、rpgmakertrans/README.txt和workers/rbpatcher/rubyscripts/matcher.rb；GPL3，面向2k/XP/VX/VXAce事件/Ruby，不是MV/MZ运行时方案，仅参考事件来源概念
 
 补充官方API：rpgtkoolmv/corescript 182e31449707ba7e406db0485c44c2a9d11e2dcd（MIT）实际读Bitmap.js/Window.js/Window_Message.js及LICENSE；只参考Canvas maxWidth收缩、contents sprite frame、分页生命周期，没有复制源码。MZ官方Window.js在线源码确认_clientArea已减origin、_contentsSprite frame从0开始，不能把MV的scroll偏移重复套到MZ
 

@@ -78,7 +78,7 @@ jobs:
         run: ./tools/check-env.ps1
       - name: Build and test
         shell: pwsh
-        run: ./Build.ps1 -Check
+        run: ./tools/Build.ps1 -Check
 
       - name: Collect MeguLit and first-party helpers
         if: inputs.sign
@@ -122,7 +122,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           $output = Join-Path $env:RUNNER_TEMP 'megulit-package'
-          ./Release.ps1 -Version $env:RELEASE_VERSION -PackageOnly -PackageOutput $output -Hotfix:($env:RELEASE_HOTFIX -eq 'true') -Beta:($env:GITHUB_REF_NAME -eq 'beta')
+          ./tools/Release.ps1 -Version $env:RELEASE_VERSION -PackageOnly -PackageOutput $output -Hotfix:($env:RELEASE_HOTFIX -eq 'true') -Beta:($env:GITHUB_REF_NAME -eq 'beta')
           $setup = Get-ChildItem -LiteralPath $output -Filter '*-setup.exe' -File
           if (@($setup).Count -ne 1) { throw 'Expected one installer EXE' }
           "setup-name=$($setup.Name)" >> $env:GITHUB_OUTPUT
