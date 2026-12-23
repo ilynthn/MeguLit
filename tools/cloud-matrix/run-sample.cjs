@@ -53,9 +53,9 @@ async function settle(prev, ms = 5000) { // the line on screen, once it stopped 
   while (Date.now() < end) { await sleep(500); const b = await probe(); if (b.text && b.text === a.text && b.text !== prev) return b; a = b; }
   return a;
 }
-/* a point of the game's client that lies on none of MeguLit's characters: a click there is the game's */
+/* a point of the game's client that lies on none of MeguLit's characters and not on the word card: a click there is the game's */
 function freePoint(g, p, o) {
-  const hit = (x, y) => [...p.rects, ...p.extras.flatMap(e => e.r)].some(r => x > r[0] + o[0] - 14 && x < r[0] + o[0] + r[2] + 14 && y > r[1] + o[1] - 14 && y < r[1] + o[1] + r[3] + 14);
+  const hit = (x, y) => [...p.rects, ...(p.cards || []), ...p.extras.flatMap(e => e.r)].some(r => x > r[0] + o[0] - 14 && x < r[0] + o[0] + r[2] + 14 && y > r[1] + o[1] - 14 && y < r[1] + o[1] + r[3] + 14);
   for (const [fx, fy] of [...(S.at ? [S.at] : []), [.5, .35], [.5, .2], [.8, .45], [.2, .45], [.93, .5], [.07, .5], [.5, .55], [.5, .08]]) if (!hit(g.client[0] + g.client[2] * fx, g.client[1] + g.client[3] * fy)) return [fx, fy];
   return [.5, .35];
 }
