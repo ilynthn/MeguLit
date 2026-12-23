@@ -2,6 +2,8 @@
   'use strict';
   const kana = s => [...String(s || '')].map(c => { const n = c.codePointAt(0); return n >= 0x30a1 && n <= 0x30f6 ? String.fromCodePoint(n - 0x60) : c; }).join('');
   const kanji = c => /[\p{Script=Han}々〆]/u.test(c);
+  /* historical spelling and modern reading of the same kana (答へ こたえ, 云は いわ, 賣つ うっ): used only when the kana as written do not fit */
+  const OLD = { は: 'わ', ひ: 'い', ゐ: 'い', ふ: 'う', へ: 'え', ゑ: 'え', ほ: 'お', っ: 'つ' }, fold = s => [...s].map(c => OLD[c] || c).join('');
   function splitReading(surface, reading) {
     reading = kana(reading);
     if (!reading || reading === '*' || ![...surface].some(kanji) || kana(surface) === reading) return [];
@@ -16,20 +18,20 @@
     // Each kanji run takes at least one kana, and the kana after it must match the next run at that point: the first
     // match was taken before, so 目覚め (めざめ) found the leading め, failed, and put めざめ over the whole word including
     // the okurigana (user, 2026-11-03). Backtracking tries every split until the whole reading is used.
-    const match = (i, r, offset) => {
+    const match = (i, r, offset, same) => {
       if (i === runs.length) return r === reading.length ? [] : null;
       const run = runs[i], length = [...run.text].length;
       /* a line break the game put inside a word (黒⏎ずんで) reads as nothing; one between two kanji leaves no way to split them */
-      if (!run.kanji) { const plain = kana(run.text).replace(/\s/g, ''); if (!plain && i > 0 && i < runs.length - 1) return null; if (reading.slice(r, r + plain.length) !== plain) return null; return match(i + 1, r + plain.length, offset + length); }
+      if (!run.kanji) { const plain = kana(run.text).replace(/\s/g, ''); if (!plain && i > 0 && i < runs.length - 1) return null; if (same(reading.slice(r, r + plain.length)) !== same(plain)) return null; return match(i + 1, r + plain.length, offset + length, same); }
       const last = i === runs.length - 1;
       for (let end = last ? reading.length : r + 1; end <= reading.length; end++) {
         if (end <= r) continue;
-        const rest = match(i + 1, end, offset + length);
+        const rest = match(i + 1, end, offset + length, same);
         if (rest) return [{ start: offset, end: offset + length, reading: reading.slice(r, end) }, ...rest];
       }
       return null;
     };
-    return match(0, 0, 0) || fallback();
+    return match(0, 0, 0, s => s) || match(0, 0, 0, fold) || fallback();
   }
   function annotations(text, tokens) {
     const result = [];

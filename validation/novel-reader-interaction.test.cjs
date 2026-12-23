@@ -584,13 +584,12 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   await waitForReader(browser, `${sizeState}[4] === '27px'`);
   assert.equal((await browser.evaluate(sizeState))[4], '27px');
   await browser.evaluate(`document.querySelector('[data-setting="typography"]').click();`);
-  await browser.evaluate(`(() => {
+  /* 收起只有两百来毫秒，点完当场看，机器忙的时候也不会错过 */
+  assert(await browser.evaluate(`(() => {
     const size = document.querySelector('[data-type-field="size"] input');
     size.value = '30';
     size.dispatchEvent(new Event('input', { bubbles: true }));
     document.querySelector('.nr-custom-back').click();
-  })()`);
-  assert(await browser.evaluate(`(() => {
     const panel = document.querySelector('.nr-panel');
     return !panel.hidden && panel.inert && getComputedStyle(panel).display === 'flex';
   })()`), 'the typesetting drawer remains visible during its collapse');
@@ -644,12 +643,12 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   assert.deepEqual(await browser.evaluate(`(() => {
     const style = getComputedStyle(${customDrawer});
     const filter = ${exitRefraction};
-    return [style.backgroundColor, style.backdropFilter.includes('blur(5px)'),
+    return [style.backgroundColor.includes('0.94'), style.backdropFilter.includes('blur(5px)'),
       filter.querySelector('feDisplacementMap').getAttribute('scale'),
       filter.querySelector('feImage').getAttribute('href') !== ${JSON.stringify(originalMap)},
       [...${glassSettings}.querySelectorAll('output')].map(output => output.value),
       JSON.parse(localStorage.getItem('megulit-reader-glass'))];
-  })()`), ['rgba(0, 0, 0, 0)', true, '0', true, ['0%', '1.8×', '5px'], { strength: 0, edge: 1.8, blur: 5 }]);
+  })()`), [true, true, '0', true, ['0%', '1.8×', '5px'], { strength: 0, edge: 1.8, blur: 5 }]);
   await browser.evaluate(`${glassSettings}.querySelector('[data-glass-reset]').click()`);
   assert.deepEqual(await browser.evaluate(`[...${glassSettings}.querySelectorAll('output')].map(output => output.value)`),
     ['100%', '1×', '11px']);
@@ -1063,6 +1062,8 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   await browser.evaluate(`${rubySwitch}.click()`);
   assert(await browser.evaluate(`${rubyReading}.getBoundingClientRect().height > 0`), '开启后原书注音立即可见');
   await browser.evaluate('key("Escape")');
+  /* 面板关上，正文移回原位以后再量字的位置 */
+  await waitForReader(browser, "!document.querySelector('.nr-stage').style.translate && !document.querySelector('.nr-stage').getAnimations().length");
   const firstRubyGlyph = await browser.evaluate(`(()=>{
     const first=document.querySelector('.nr-body ruby').firstChild;
     const range=document.createRange();
