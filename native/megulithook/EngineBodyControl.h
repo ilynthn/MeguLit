@@ -37,5 +37,7 @@ inline bool Control() { return Mask() != 0; }
 // the text streams (their names start with this) whose write-back stands aside while the engine itself leaves the text undrawn: it needs
 // the text as written to lay it out. One for the whole hook; set by the engine's layer, read by texthook.cc.
 inline const char *volatile KeepText = nullptr;
+// while KeepText stands: what such a stream's string is (1 dialogue, 3 anything else), for an engine whose one print call writes them all
+inline uintptr_t (*volatile Kind)(const char *) = nullptr;
 inline bool Keeps(const char *stream) { const char *k = KeepText; return k && stream && !std::strncmp(stream, k, std::strlen(k)); }
 }

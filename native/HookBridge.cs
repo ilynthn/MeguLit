@@ -1686,6 +1686,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
   if (name == "MeguLitHigurashi") { HigurashiOutput(tp, text, probe); return; }
   if (SadisticPageRedraw(name, tp)) return;
   if (RealLiveExtra(name,tp) && (!ManualPick || Selected!=tp.Key())) return;
+  NoteBodyStream(tp);
   // An opted-in UI body stays outside stream selection and the write-back pipeline.
   if (NaninovelUiCode(code)) {
    bool probing;
@@ -2593,13 +2594,18 @@ static bool KeepStreamSelfTest(){var saved=ProfileKeepStream;try{ProfileKeepStre
   uint site=RealLiveDialogue;
   return site!=0&&name=="RealLive"&&tp.ctx!=site;
  }
+ // FVP marks its dialogue only once the reader asks for the places (native/megulithook/FvpBody.h Kind). A stream of that hook chosen
+ // before, without a role, says nothing from then on: the marked one takes its place when it first speaks.
+ static volatile string BodyStreamSpoke="";
+ static bool BodyStreamUnmarked(Candidate c){string body=BodyStreamSpoke;return body!=""&&body==ProfileBodyStream&&c.role==0&&body.StartsWith(c.name+":",StringComparison.Ordinal);}
+ static void NoteBodyStream(ThreadParam tp){string body=ProfileBodyStream;if(body==""||body==BodyStreamSpoke)return;lock(Gate){Candidate c;if(!Candidates.TryGetValue(tp.Key(),out c)||c.role==0||c.name+":"+c.role!=body)return;}BodyStreamSpoke=body;DropSkippedSelection();}
  static bool AutoSelectSkipped(string name){foreach(var r in ProfileAutoSelectSkip)if(r.IsMatch(name??""))return true;return false;}
  /* 2026-12-01 制服カノジョ3（制服女友3）, test pack 1201a: the game profile reached HookBridge 0.3 s after the lone-stream shortcut had
     taken the mscorlib String stream (spawned before the reader resolved the game), so its float vectors stayed the dialogue up to the
     title. A list that arrives late applies to the stream already chosen too: an automatic choice it names is left (as when the stream
     goes away) and the next dialogue line chooses again; the reader clears the line that stream gave (core hookStreamLeft). A stream the
     user picked stays. */
- static void DropSkippedSelection(){string left="",code="",reason="autoSelectSkip";lock(Gate){Candidate c;if(Selected==""||ManualPick||!Candidates.TryGetValue(Selected,out c)||(!AutoSelectSkipped(c.name)&&!RealLiveExtra(c.name,c.tp)&&!LogStreams.Contains(Selected)))return;if(LogStreams.Contains(Selected))reason="logStream";left=Selected;code=c.code??"";MarkEmbedDirty(Selected);LeaveSelected();EndGdiPages();Selected="";Enabled=false;FromMemory=false;MemorySaved=false;ReceivedText=false;SelectedUnreadableRun=0;SelectedReadableRun=0;FlushFit();SyncGpuRenderers();List();}
+ static void DropSkippedSelection(){string left="",code="",reason="autoSelectSkip";lock(Gate){Candidate c;if(Selected==""||ManualPick||!Candidates.TryGetValue(Selected,out c)||(!AutoSelectSkipped(c.name)&&!RealLiveExtra(c.name,c.tp)&&!BodyStreamUnmarked(c)&&!LogStreams.Contains(Selected)))return;if(LogStreams.Contains(Selected))reason="logStream";left=Selected;code=c.code??"";MarkEmbedDirty(Selected);LeaveSelected();EndGdiPages();Selected="";Enabled=false;FromMemory=false;MemorySaved=false;ReceivedText=false;SelectedUnreadableRun=0;SelectedReadableRun=0;FlushFit();SyncGpuRenderers();List();}
   if(reason=="logStream")Diagnostic("leave "+left+": a log console (the profile's logStreamLines)");else Diagnostic("leave "+left+": the profile's autoSelectSkip names it");Emit(new{type="hookStreamLeft",id=left,code=code,to="",reason=reason});Status("文本流已按作品配置撤下，等待台词文本流");ScheduleEmbedSync();}
  // DrainOutput releases OutputGate before its caller resumes. Check every self-test
  // read deterministically instead of relying on a concurrent append to corrupt a snapshot.
@@ -2661,6 +2667,20 @@ static bool KeepStreamSelfTest(){var saved=ProfileKeepStream;try{ProfileKeepStre
    if(Selected!="")return fail("backlog or restored page cannot become the live sentence");
    OnOutput(rl,"RealLive",body,"「今日もよろしくお願いします！」");
    if(Selected!=body.Key())return fail("the RealLive dialogue remains selectable");
+   // FVP: the stream chosen before its dialogue was marked gives way to the marked one; names and menus never take over.
+   const string fv="HS4@32D30:World.exe";
+   var before=new ThreadParam{processId=42,addr=0x432d30,ctx=0x4381a0,ctx2=0};
+   var said=new ThreadParam{processId=42,addr=0x432d30,ctx=0x4381a0,ctx2=1};
+   var other=new ThreadParam{processId=42,addr=0x432d30,ctx=0x4381a0,ctx2=3};
+   ApplyProfile(new Dictionary<string,object>());Selected="";
+   OnCreate(fv,"EmbedFVP",before,true);OnOutput(fv,"EmbedFVP",before,"「おはようございます、先輩」");
+   if(Selected!=before.Key())return fail("an unmarked FVP stream is chosen by its text");
+   ApplyProfile(new Dictionary<string,object>{{"bodyStream","EmbedFVP:1"}});
+   OnCreate(fv,"EmbedFVP",other,true);OnOutput(fv,"EmbedFVP",other,"設定の変更を保存しますか？");
+   if(Selected!=before.Key())return fail("text beside the dialogue does not take the stream");
+   OnCreate(fv,"EmbedFVP",said,true);OnOutput(fv,"EmbedFVP",said,"夜。");
+   if(Selected!=said.Key())return fail("the marked FVP dialogue takes over from its first line");
+   ApplyProfile(layout);Selected=body.Key();
    // The emulator's read-only side stream has a split, not an embed flag.
    const string guest="HQXN2@817E7DA8:JIT:YUZU";
    var actor=new ThreadParam{processId=42,addr=0x5200,ctx2=0x4E414D45};
@@ -2746,7 +2766,7 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
   RealLiveDialogue=d!=null&&d.TryGetValue("realliveDialogue",out av)&&UInt32.TryParse(Convert.ToString(av),out liveSite)?liveSite:0;
   ProfileKeepGameDialogue=d!=null&&d.TryGetValue("keepGameDialogue",out av)&&true.Equals(av);
   ProfileNscripterBody=d!=null&&d.TryGetValue("nscripterBody",out av)&&true.Equals(av);
-  ProfileBodyStream=d!=null&&d.TryGetValue("bodyStream",out av)&&av is string&&((string)av).Length<=40?(string)av:"";
+  BodyStreamSpoke="";ProfileBodyStream=d!=null&&d.TryGetValue("bodyStream",out av)&&av is string&&((string)av).Length<=40?(string)av:"";
   if(RealLiveDialogue==0&&ProfileBodyStream=="RealLive")RealLiveDialogue=RealLiveLearned;
   ApplyGuestProfile(d);
   ProfileBgiQuoteSpans=d!=null&&d.TryGetValue("bgiQuoteSpans",out av)&&true.Equals(av);
@@ -3133,7 +3153,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
     if(s!=null && s.Length<=420 && s.StartsWith("ToMe_DRAWRUN engine=spikechunsoft ",StringComparison.Ordinal))
       return new{type="hookEngineDraw",engine="spikechunsoft",line=s};
     // draw.engineBody (core/engine-body.cjs): the hidden dialogue's characters, readings and page end; the observation rows (run=) stay diagnostics
-    {var body=Regex.Match(s??"","^ToMe_DRAWRUN engine=(bgi|majiro|reallive|softpal|advhd) (?:(?:body|typing|ruby|cleared)=[0-9]|ready$)");
+    {var body=Regex.Match(s??"","^ToMe_DRAWRUN engine=(bgi|majiro|reallive|softpal|advhd|fvp) (?:(?:body|typing|ruby|cleared)=[0-9]|ready$)");
      if(body.Success)return s.Length<=1000?new{type="hookEngineDraw",engine=body.Groups[1].Value,line=s}:null;}
     // engine-draw SiglusEngine (native/megulithook/SiglusDraw.h): runs, clears, screen origins and choice items go to the kernel as they are
     // (core/siglus-draw.cjs); the hook's own on / off notes stay diagnostics
@@ -3196,7 +3216,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
   if(Convert.ToString(siglusRun["type"])!="hookEngineDraw"||Convert.ToString(siglusRun["engine"])!="siglus"||Convert.ToString(siglusRun["line"])!="ToMe_DRAWRUN engine=siglus clear id=16b77234"||
      EngineInfo("ToMe_DRAWRUN engine=siglus on: push e54a00")!=null||EngineInfo("ToMe_DRAWRUN engine=siglus off: no bracket check")!=null||EngineInfo("ToMe_DRAWRUN engine=siglus sel gone id=1")==null||EngineInfo("ToMe_DRAWRUN engine=siglus origin gone id=1")==null||EngineInfo("ToMe_DRAWRUN engine=siglus origin id=1 ox=2 oy=3")==null||
      EngineInfo("ToMe_DRAWRUN engine=siglus run=1 role=line "+new string('a',1000))!=null)return false;
-  foreach(string engine in new[]{"bgi","majiro","reallive","softpal","advhd"}){
+  foreach(string engine in new[]{"bgi","majiro","reallive","softpal","advhd","fvp"}){
    string row="ToMe_DRAWRUN engine="+engine+" body=3 at=0 canvas=1280,720 size=27 color=ffffffff pen=238,520,25;263,520,25 text=ドア";
    var run=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo(row)));
    if(Convert.ToString(run["type"])!="hookEngineDraw"||Convert.ToString(run["engine"])!=engine||Convert.ToString(run["line"])!=row||

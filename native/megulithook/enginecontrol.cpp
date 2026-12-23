@@ -79,6 +79,7 @@ bool safeattach(ENGINE *m, const char *enginename)
 #include "MajiroDraw.h" /* complete-string path: observe only after draw.roles opt-in */
 #include "MinoriInput.h"
 #include "AdvhdBody.h" /* draw.engineBody: the message layer of an AdvHD game nobody calibrated */
+#include "FvpBody.h" /* draw.engineBody: the dialogue slot of an FVP game nobody calibrated */
 #include "AdvhdDraw.h" /* version-pinned diagnostic only, independent advhdInput opt-in */
 #include "CmvsDraw.h" /* both pinned full-input draw entries, diagnostics only */
 #ifdef _WIN64
@@ -93,6 +94,7 @@ bool checkengine()
     MajiroDraw::Arm();
     AdvhdDraw::Arm();
     AdvhdBody::Arm();
+    FvpBody::Arm();
     CmvsDraw::Arm();
     FvpDraw::Arm();
     MinoriInput::Arm();

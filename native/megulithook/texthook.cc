@@ -326,6 +326,8 @@ void TextHook::Send(hook_context *context)
 			buff.size = GetLength(context, lpDataIn);
 		}
 
+		if (EngineBody::Kind && EngineBody::Keeps(hp.name))
+			lpSplit = EngineBody::Kind((const char *)lpDataIn); /* MeguLit (EngineBodyControl.h) */
 		if (buff.size <= 0)
 			__leave;
 		if (buff.size > TEXT_BUFFER_SIZE)
@@ -446,7 +448,9 @@ void TextHook::Send(hook_context *context)
 				zeros = 4;
 			if (waitfornotify(&buff, tp))
 			{
-				if (hp.type & EMBED_AFTER_NEW)
+				if (EngineBody::Keeps(hp.name))
+					; /* MeguLit (EngineBodyControl.h KeepText): the engine lays the text out as written and draws none of it */
+				else if (hp.type & EMBED_AFTER_NEW)
 				{
 					auto size = max(size_origin, buff.size + zeros);
 					auto _ = new char[size];
@@ -468,8 +472,6 @@ void TextHook::Send(hook_context *context)
 						memset((char *)lpDataIn + size_origin - zeros, 0, zeros);
 					}
 				}
-				else if (hp.embed_fun && EngineBody::Keeps(hp.name))
-					; /* MeguLit (EngineBodyControl.h KeepText): the engine lays the text out as written and draws none of it */
 				else if (hp.embed_fun)
 				{
 					MeguLitEmbedTp = tp; /* MeguLit (Il2cppUiHide.h): the stream the bridge switched on, for an embed function that hides instead of writing */

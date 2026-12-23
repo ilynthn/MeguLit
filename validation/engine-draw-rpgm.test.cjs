@@ -280,7 +280,8 @@ test('engine profiles enable only their declared draw permissions, including Uta
   /* the engine's own text layout leaves the line undrawn and says where it stood (core/engine-body.cjs) */
   reallive:{...expected,sourceHide:3,sourceHideProbe:true,engineBody:true,placedRubyFit:true},
   softpal:{...expected,sourceHide:1,engineBody:true,softpalMessage:true,placedRubyFit:true},
-  advhd:{...expected,sourceHide:3,engineBody:true,placedRubyFit:true}};
+  advhd:{...expected,sourceHide:3,engineBody:true,placedRubyFit:true},
+  fvp:{...expected,sourceHide:1,engineBody:true,placedRubyFit:true}};
  for(const engine of ['rpgmaker','tyrano'])assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seededInput({engine}).draw,expected,engine+' under a seed');
  assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seeded().draw,expected,'KiriKiri under a seed');
  for(const engine of engines)assert.deepEqual(P.profileFor({engine}).draw,declared[engine]||expected,engine);

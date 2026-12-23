@@ -19,7 +19,7 @@ function profileOf(engine,record,extra={}){
  assert.equal(base,undefined);
  return Profiles.profileFor(inputOf({key:HASH,exe:EXE,input:{engine,exe:EXE},script:SCRIPT,stored:{...old,...extra},profile:Profiles.profileFor({engine,exe:EXE}),shared:null}));
 }
-for(const engine of ['reallive','softpal','advhd'])for(const [name,record] of Object.entries(RECORDS)){
+for(const engine of ['reallive','softpal','advhd','fvp'])for(const [name,record] of Object.entries(RECORDS)){
  test(`${engine}：旧版本的自动校准记录（${name}）没验证过，原位显示照旧，一句只画一份`,t=>{
   const p=profileOf(engine,record);
   assert.match(p.layers,/engine-uncalibrated\+auto$/);

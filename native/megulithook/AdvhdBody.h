@@ -173,11 +173,7 @@ static __declspec(naked) void OnAdd() {
   }
 }
 static bool Locate() {
-  const uintptr_t base = (uintptr_t)GetModuleHandleW(nullptr); auto nt = (IMAGE_NT_HEADERS *)(base + ((IMAGE_DOS_HEADER *)base)->e_lfanew); auto s = IMAGE_FIRST_SECTION(nt);
-  Image m{(const unsigned char *)base, (unsigned)base, 0, 0, 0};
-  // up to the end of the last section with data in it: resources and relocations say nothing here
-  for (int i = 0; i < nt->FileHeader.NumberOfSections; i++) { if (s[i].Characteristics & IMAGE_SCN_MEM_EXECUTE) { if (!m.text) { m.text = m.va + s[i].VirtualAddress; m.textSize = s[i].Misc.VirtualSize; } } if (std::strncmp((const char *)s[i].Name, ".rsrc", 5) && std::strncmp((const char *)s[i].Name, ".reloc", 6) && s[i].VirtualAddress + s[i].Misc.VirtualSize > m.size) m.size = s[i].VirtualAddress + s[i].Misc.VirtualSize; }
-  m.size &= ~3u; if (!m.text || m.size < 0x10000) return false;
+  const Image m = Loaded(); if (!m.text) return false;
   if (String(m, ".?AVCTextLayer@@") && String(m, "getMessageWindowKey")) Sig = FindAll(m); else return false; // another engine: nothing to say
   if (!Sig.ok) { Msg::Log("ToMe_DRAWRUN engine=advhd body off: %s", Sig.why.c_str()); return false; }
   return true;
