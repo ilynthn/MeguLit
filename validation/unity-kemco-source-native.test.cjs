@@ -16,6 +16,7 @@ class Check {
  ${method('void KemcoScope(')}
  ${method('void KemcoSendSource(')}
  ${method('void KemcoSource(')}
+ ${method('bool KemcoFull(')}
  static KemcoSpriteSnapshot.Page Page(bool complete){var rows=new List<IList<KemcoSpriteSnapshot.Glyph>>{new List<KemcoSpriteSnapshot.Glyph>{new KemcoSpriteSnapshot.Glyph{id=1,text="日",shown=true,box=new float[]{1,2,10,20}},new KemcoSpriteSnapshot.Glyph{id=2,text="本",shown=complete,box=new float[]{11,2,10,20}}}};return KemcoSpriteSnapshot.Read(rows,1280,720);}
  void Run(){
   var m=new Component{LastMes="日本\\n"};KemcoControl(true);KemcoScope(new string('a',32));kemcoObservedEpoch=kemcoEpoch;

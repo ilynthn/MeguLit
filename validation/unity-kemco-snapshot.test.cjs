@@ -28,6 +28,7 @@ class Check {
  ${method('void KemcoSend(')}
  static KemcoSpriteSnapshot.Glyph G(int id,string s="日",bool shown=true,float x=2){return new KemcoSpriteSnapshot.Glyph{id=id,text=s,shown=shown,box=new float[]{x,4,10,20}};}
  static List<IList<KemcoSpriteSnapshot.Glyph>> R(params KemcoSpriteSnapshot.Glyph[] gs){return new List<IList<KemcoSpriteSnapshot.Glyph>>{new List<KemcoSpriteSnapshot.Glyph>(gs)};}
+ static KemcoSpriteSnapshot.Glyph Z(int id,float x){return new KemcoSpriteSnapshot.Glyph{id=id,text="　",shown=true,box=new float[]{x,14,0,0}};}
  static KemcoSpriteSnapshot.Page Read(IList<IList<KemcoSpriteSnapshot.Glyph>> r){return KemcoSpriteSnapshot.Read(r,4096,4096);}
  static KemcoSpriteSnapshot.Item I(string text,params float[] xs){var rects=new List<float[]>();foreach(var x in xs)rects.Add(new float[]{x,300,20,24});return new KemcoSpriteSnapshot.Item{text=text,rects=xs.Length==0?null:rects,box=new float[]{xs.Length==0?100:xs[0],300,20*Math.Max(1,xs.Length),24}};}
  void Run(){
@@ -51,8 +52,10 @@ class Check {
   state.Role("choice",0,new KemcoSpriteSnapshot.Item[0],true,1280,720,sink);
   // 10: a name whose boxes do not match its characters is taken back
   state.Role("name",20,new[]{I("人物",40)},true,1280,720,sink);
-  // 11: a choice without per-character boxes stays the game's (hidden=0)
-  state.Role("choice",40,new[]{I("はい")},true,1280,720,sink);
+  // a set the reader cannot draw as a whole is not one to hide (unity-kemco-hide.test.cjs hides by this)
+  Is(KemcoSpriteSnapshot.Drawable(new[]{I("はい",100,120)},1280,720)&&!KemcoSpriteSnapshot.Drawable(new[]{I("はい",100,120),I("はい")},1280,720)&&!KemcoSpriteSnapshot.Drawable(new KemcoSpriteSnapshot.Item[0],1280,720),"drawable set");
+  var spaced=Read(R(G(1),Z(2,12),G(3,"本",true,30)));Is(spaced!=null&&spaced.rects.Count==3&&spaced.rects[1][0]==12&&spaced.rects[1][2]==18&&spaced.rects[1][3]==20,"a space takes the room between its neighbours");
+  Is(Read(R(G(1),G(2,"本",true,-3)))==null&&Read(R(new KemcoSpriteSnapshot.Glyph{id=1,text="日",shown=true,box=new float[]{2,4,0,0}}))==null,"only a space may have no size");
   bool rejected=false;try{state.Role("menu",1,null,false,1280,720,sink);}catch(ArgumentException){rejected=true;}Is(rejected,"roles bound");
   Is(!KemcoFlag("DRAW roles=1 embed=1 zh=1"),"no optin");Is(KemcoFlag("DRAW roles=0 embed=0 kemcoSprites=1"),"explicit optin");
   foreach(var token in new[]{"kemcoSprites=0","kemcoSprites=true","xkemcoSprites=1","kemcoSprites=1 kemcoSprites=1"})Is(!KemcoFlag("DRAW "+token),"strict flag");
@@ -84,7 +87,6 @@ test('the name plate and the choices come as hidden snapshots with one box per c
  assert.equal(r[7].text,'','a new set clears the old one');assert.equal(r[8].text,'逃げる');assert.notEqual(r[8].line,r[5].line);
  assert.equal(r[9].text,'');assert.equal(r[9].role,'choice');
  assert.equal(r[10].text,'');assert.equal(r[10].role,'name','boxes that do not fit the characters are not drawn');
- assert.equal(r[11].text,'はい');assert.equal(r[11].hidden,false,'without its boxes a choice stays the game\'s');
 });
 
 /* the reader channel the web engines use (core/web-ui-text.cjs): with draw.kemcoSprites a Unity name / choice record is drawn in

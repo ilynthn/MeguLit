@@ -12,7 +12,8 @@ Recognition, by shape and never by hash:
   names in the metadata string heap, each followed by NUL (the heap shares suffixes, so a name is matched by its end):
   `MainScene Message messageSprite parentObject LastMes nameMessage dialogList waitArray CurrentFrame rubyArray fontSprite`
 - `core/profiles/index.cjs` `unityComponent(exe)` adds the layer `engine-kemco-uncalibrated` (`draw.kemcoSprites:true`) only when
-  the game has no seed, no seed version and no relay diff, like every engine's uncalibrated layer. It is not a scenario framework
+  the game has no seed, no seed version and no relay diff, like every engine's uncalibrated layer. A calibration measured over it and
+  verified on this PC stays over it (`core/auto-profile.cjs` baseOf). It is not a scenario framework
   (`unityFramework` stays empty), so the scripts stay with the Unity readers.
 - `core/text-paths-launch.cjs` starts the Unity Mono plugin path when that profile has `draw.kemcoSprites`, the same way
   `hide.legacyUnityDialogue` does for the 07th TextArea.
@@ -37,7 +38,18 @@ choices' Text get vertex alpha 0 through `TextMesh.color`. The original colours 
 ends, the page changes, the socket drops or the plugin is destroyed. Renderers stay enabled because Message.FixedUpdate lays the
 next glyph out from `Renderer.bounds.size`; disabling them would collapse the layout. The game fades through the material colour,
 never through `TextMesh.color` after creation, so the two do not fight. Layers were not used: the main camera renders Everything.
-The body is published hidden=1 only when every glyph of the page is held.
+A colour the game sets while its text is held becomes the one to give back; one it set after the last held frame is left alone.
+
+Only what the reader can draw is hidden, decided each frame (`KemcoLook`) and told to the reader in the same step; the rest stays,
+or goes back to, the game's:
+
+- the body: every shown glyph has a box (none half outside the window, one camera, no gap in the reveal) and the line goes out as
+  source (`LastMes` equals the page). A space has no renderer size; it takes the room between its neighbours.
+- the name plate: complete, with a box per character.
+- the choices, all or none: each needs a box per character and at most 200 of them, because one record left to the game takes
+  the whole set back in the reader (`core/web-ui-text.cjs`).
+
+`validation/unity-kemco-hide.test.cjs` replays this with the real plugin source: hiding, page turns, hide off, a dropped connection.
 
 Name and choices: `KemcoSpriteSnapshot.Role` sends them as role records (`role=name id=Kname:0`, `role=choice id=Kchoice:N`, all
 on one line per set) with per-character rectangles. Choice text is split by the font's `CharacterInfo.advance`. They reach the

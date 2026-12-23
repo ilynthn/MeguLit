@@ -52,12 +52,24 @@ test('learning mode starts a KEMCO game with the Unity text plugin without the o
  }
 });
 
-test('other Unity games, and a KEMCO game somebody calibrated, keep the switch off',()=>{
+/* 2026-12-23 (review of #2687: the second play of a KEMCO game lost its in-place text) a calibration measured over the component's
+   layer and verified on this PC stays over it, as KiriKiri's does over its engine file's advice */
+test('a KEMCO game whose own calibration was verified here keeps its text hidden and drawn in place',()=>{
+ const auto=require('../core/auto-profile.cjs'),g=game(KEMCO);
+ try{
+  const input={engine:'Unity',exe:g.exe},rec=auto.record({key:'k',engine:'unity',exe:g.exe,result:{mode:'hide',settings:{page:{effectFrames:2}}},base:auto.baseOf(P.profileFor(input))});
+  const next=P.profileFor({...input,verifiedLocal:rec.settings,...(rec.base?{verifiedLocalBase:rec.base}:{})});
+  assert.equal(P.get(next,'draw.kemcoSprites'),true);assert.equal(next.layers,'core+engine+engine-kemco-uncalibrated+verified-local');
+  assert.equal(auto.baseOf(P.profileFor({engine:'Unity',exe:'D:/g/none.exe'})),'','a run without advice is not marked');
+ }finally{fs.rmSync(g.dir,{recursive:true,force:true});}
+});
+
+test('other Unity games, and a KEMCO game with a diff of its own, keep the switch off',()=>{
  const other=game(KEMCO.filter(n=>n!=='waitArray')),g=game(KEMCO);
  try{
   for(const engine of ['Unity','']){const p=P.profileFor({engine,exe:other.exe});assert.equal(P.get(p,'draw.kemcoSprites'),false);assert.ok(!p.layers.includes('engine-kemco-uncalibrated'));}
-  /* a diff made for this game (here verified on this PC) ends the advice, as for every engine's uncalibrated layer */
-  const calibrated=P.profileFor({engine:'Unity',exe:g.exe,verifiedLocal:{draw:{roles:false}}});
+  /* a diff somebody made for this game ends the advice, as for every engine's uncalibrated layer */
+  const calibrated=P.profileFor({engine:'Unity',exe:g.exe,official:{draw:{roles:false}}});
   assert.equal(P.get(calibrated,'draw.kemcoSprites'),false);assert.ok(!calibrated.layers.includes('engine-kemco-uncalibrated'));
   /* another engine's program never gets it */
   assert.equal(P.get(P.profileFor({engine:'KiriKiri',exe:g.exe}),'draw.kemcoSprites'),false);
