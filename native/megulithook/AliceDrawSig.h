@@ -19,6 +19,8 @@
 // and one line for each window MeguLit found the dialogue in (core/alice-draw.cjs AlicePage): its place on the game's screen
 // and the routine of the engine that draws its characters. Only characters of such a window are ever hidden:
 //     #alice window x=<n> y=<n> w=<n> h=<n> site=<8 hex digits>
+// The games of 2018 on (Rance X) lay the message window's text out inside the engine; there one line only asks for it:
+//     #alice view <library> n=<functions> text=<i>
 #pragma once
 #include <cstdint>
 #include <cstdlib>
@@ -28,7 +30,7 @@ namespace AliceDrawSig
   struct Seg { uint32_t va; const uint8_t *b; uint32_t n; };
   enum Role { R_TEXT, R_ALPHA, R_GETALPHA, R_RELEASE, R_X, R_Y, R_W, R_H, R_ADD, R_COUNT };
   inline const char *const RoleName[R_COUNT] = {"text", "alpha", "getalpha", "release", "x", "y", "w", "h", "add"};
-  enum Kind { K_PARTS, K_LOG, K_SACT, K_SACTLOG, K_GDI, K_COUNT };
+  enum Kind { K_PARTS, K_LOG, K_SACT, K_SACTLOG, K_GDI, K_VIEW, K_COUNT };
   struct Lib { bool set; char name[40]; int count; int fn[R_COUNT]; bool real[R_COUNT]; };
   struct Win { int x, y, w, h; uint32_t site; };
   enum { MaxWins = 8 };
@@ -51,7 +53,7 @@ namespace AliceDrawSig
   inline bool Complete(const Lib &l, Kind k)
   {
     if (!l.set || l.count < 1) return false;
-    static const int need[K_COUNT][R_COUNT] = {{R_TEXT, R_ALPHA, R_GETALPHA, R_RELEASE, R_X, R_Y, R_W, R_H, -1}, {R_ADD, -1}, {-1}, {-1}, {-1}};
+    static const int need[K_COUNT][R_COUNT] = {{R_TEXT, R_ALPHA, R_GETALPHA, R_RELEASE, R_X, R_Y, R_W, R_H, -1}, {R_ADD, -1}, {-1}, {-1}, {-1}, {R_TEXT, -1}};
     for (int i = 0; i < R_COUNT && need[k][i] >= 0; i++)
       if (l.fn[need[k][i]] < 0 || l.fn[need[k][i]] >= l.count) return false;
     return true;
@@ -66,6 +68,7 @@ namespace AliceDrawSig
     else if (Word(p, end, "#alice sact ", &q)) k = K_SACT;
     else if (Word(p, end, "#alice sactlog ", &q)) k = K_SACTLOG;
     else if (Word(p, end, "#alice gdi ", &q)) k = K_GDI;
+    else if (Word(p, end, "#alice view ", &q)) k = K_VIEW;
     else return;
     Lib l = {};
     for (int i = 0; i < R_COUNT; i++) l.fn[i] = -1;
@@ -211,6 +214,75 @@ namespace AliceDrawSig
         }
     }
     return found;
+  }
+
+  // the virtual function table of the class whose type name is `name` (".?AVName@space@@"), as the compiler writes them: the
+  // type's record holds the name at +8; the class's locator is {0, 0, x, type, ...}; the word before the table points at it.
+  // 0 when the name leads to no table, or to two
+  inline uint32_t Word32(const Seg *s, int n, uint32_t value, uint32_t from)
+  {
+    for (int i = 0; i < n; i++)
+      for (uint32_t at = 0; at + 4 <= s[i].n; at += 4)
+        if (s[i].va + at > from && U32(s[i].b + at) == value) return s[i].va + at;
+    return 0;
+  }
+  inline uint32_t ClassTable(const Seg *s, int n, const char *name)
+  {
+    const size_t len = strlen(name) + 1;
+    uint32_t type = 0, table = 0;
+    for (int i = 0; i < n && !type; i++)
+      for (uint32_t at = 8; at + len <= s[i].n && !type; at++)
+        if (s[i].b[at] == '.' && !memcmp(s[i].b + at, name, len)) type = s[i].va + at - 8;
+    if (!type) return 0;
+    for (uint32_t at = 0; (at = Word32(s, n, type, at)) != 0;)
+    {
+      const uint8_t *col = At(s, n, at - 12, 20);
+      if (!col || U32(col) || U32(col + 4)) continue;
+      const uint32_t ref = Word32(s, n, at - 12, 0);
+      if (!ref) continue;
+      if (table) return 0;
+      table = ref + 4;
+    }
+    return table;
+  }
+  inline bool Has(const uint8_t *p, uint32_t n, const uint8_t *what, uint32_t len)
+  {
+    for (uint32_t i = 0; i + len <= n; i++) if (!memcmp(p + i, what, len)) return true;
+    return false;
+  }
+  // the routine every glyph of a text sprite goes through: called with its alpha, its source, its y, the draw call and the
+  // glyph pushed (movss [esp],xmm0 ; push [ebp+n] ; push r32 ; call); it sets the source's place and multiplies the
+  // draw call's alpha (+a4). 0 when that is not exactly one routine
+  inline uint32_t FindGlyph(const Seg *code, int ncode)
+  {
+    static const uint8_t head[] = {0xf3, 0x0f, 0x11, 0x04, 0x24, 0xff, 0x75}, alpha[] = {0x0f, 0xaf, 0x86, 0xa4, 0, 0, 0}, source[] = {0x89, 0x46, 0x58};
+    uint32_t found = 0;
+    for (int s = 0; s < ncode; s++)
+      for (uint32_t i = 0; i + 14 <= code[s].n; i++)
+      {
+        const uint8_t *p = code[s].b + i;
+        if (p[0] != 0xf3 || memcmp(p, head, sizeof head) || p[8] < 0x50 || p[8] > 0x57 || p[9] != 0xe8) continue;
+        const uint32_t target = code[s].va + i + 14 + U32(p + 10);
+        const uint8_t *t = At(code, ncode, target, 0x120);
+        if (!t || !Has(t, 0x120, alpha, sizeof alpha) || !Has(t, 0x120, source, sizeof source)) continue;
+        if (found && found != target) return 0;
+        found = target;
+      }
+    return found;
+  }
+  // CTextSprite's draw: walks the runs (+9c, +a0), each with its glyphs at +b4 and its text at +4, one argument
+  inline bool IsTextDraw(const Seg *code, int ncode, uint32_t va)
+  {
+    static const uint8_t runs[] = {0x8b, 0xb7, 0x9c, 0, 0, 0}, end[] = {0x3b, 0xb7, 0xa0, 0, 0, 0}, glyphs[] = {0x8d, 0xbb, 0xb4, 0, 0, 0}, text[] = {0x8d, 0x4b, 0x04}, ret[] = {0xc2, 4, 0};
+    const uint8_t *p = At(code, ncode, va, 0x3e4);
+    return p && Has(p, 0x3e4, runs, 6) && Has(p, 0x3e4, end, 6) && Has(p, 0x3e4, glyphs, 6) && Has(p, 0x3e4, text, 3) && Has(p, 0x3e4, ret, 3);
+  }
+  // CGUIMessageWindowView's Update: four arguments
+  inline bool IsWindowUpdate(const Seg *code, int ncode, uint32_t va)
+  {
+    static const uint8_t ret[] = {0xc2, 0x10, 0};
+    const uint8_t *p = At(code, ncode, va, 0xa9);
+    return p && p[0] == 0x55 && p[1] == 0x8b && p[2] == 0xec && Has(p, 0xa9, ret, 3);
   }
 
   // ---- which drawn characters are the message's ----

@@ -64,6 +64,14 @@ test('the observer is told this game\'s own library calls',t=>{
   '#alice log AnteaterADVEngine n=2 add=1']);
 });
 
+test('the games of 2018 on: the message window lays its text out inside the engine, one line asks for it',t=>{
+ const view=['PartsEngine',[...filler(4),['SetMessageWindowText',0,[10,12,10,12,10,10]]]];
+ const calls=A.controlLines(game(t,'Rance10',packed(sections(12,[['AnteaterADVLogList',[['AddText',0,[12,12]]]],view]))));
+ assert.deepEqual(calls,['#alice view PartsEngine n=5 text=4']);
+ const p=Profiles.profileFor({engine:'system4'});
+ assert.match(ED.krkrControlText(ED.settings({...p,aliceCalls:calls})),/ aliceText=1\r\n(?:.*\n)*#alice view PartsEngine n=5 text=4/);
+});
+
 test('a game whose .ain does not carry both libraries asks for nothing',t=>{
  /* the 2006 games draw through SACT2.dll: no parts library */
  assert.deepEqual(A.controlLines(game(t,'Sengoku',HLL.mtBytes(sections(5,[['SACT2',[['SP_TextDraw',0,[10,12,10]]]],['MsgLogManager',[['AddString',0,[10,12]]]]]),0x5D3E3),'System40.ini')),[]);

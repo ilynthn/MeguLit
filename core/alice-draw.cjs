@@ -23,6 +23,8 @@ const PARTS=[
  ['w',['Parts_GetPartsWidth'],null],['h',['Parts_GetPartsHeight'],null],
 ];
 const LOG=[['add',['ADVLogList_AddText'],f=>f.args.length===2&&string(f.args[0])&&whole(f.args[1])]];
+/* the games of 2018 on: the engine lays the message window's text out itself (native/megulithook/AliceDrawView.h) */
+const VIEW=[['text',['SetMessageWindowText'],f=>f.args.length>1&&whole(f.args[0])&&string(f.args[1])]];
 const measure=f=>f.args.length===2&&whole(f.args[0])&&whole(f.args[1])&&(whole(f.ret)||f.ret===FLOAT);
 function lineOf(kind,libs,wanted){
  for(const [name,fns] of libs){
@@ -63,7 +65,9 @@ function controlLines(exe){
  const parts=lineOf('parts',libs,PARTS),log=lineOf('log',libs,LOG);
  if(parts&&log)return [parts,log];
  const sact=dllOf('sact',libs,SACT,path.dirname(exe)),said=dllOf('sactlog',libs,SACTLOG,path.dirname(exe));
- return sact&&said?[sact,said]:[];
+ if(sact&&said)return [sact,said];
+ const view=lineOf('view',libs,VIEW);
+ return view?[view]:[];
 }
 function viewOf(exe){
  try{return require('../services/original-engines/system4-hll.cjs').viewOf(path.dirname(exe));}catch{return null;}

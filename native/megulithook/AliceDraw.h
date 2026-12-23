@@ -30,6 +30,7 @@
 #include <tlhelp32.h>
 #include <cstdio>
 #include <cstring>
+#include <cmath>
 #include "MinHook.h"
 #include "AliceDrawSig.h"
 namespace AliceDraw
@@ -799,6 +800,22 @@ namespace AliceDraw
     }
   }
 
+  // the exe's sections: the ones with code, and every one that is there in memory
+  static void Segments(Seg *code, int mcode, int *ncode, Seg *all, int mall, int *nall)
+  {
+    const uint32_t base = (uint32_t)(uintptr_t)GetModuleHandleW(nullptr);
+    auto dos = (IMAGE_DOS_HEADER *)(uintptr_t)base; auto nt = (IMAGE_NT_HEADERS32 *)(uintptr_t)(base + dos->e_lfanew);
+    auto sec = IMAGE_FIRST_SECTION(nt);
+    for (int i = 0; i < nt->FileHeader.NumberOfSections; i++)
+    {
+      if (!sec[i].Misc.VirtualSize) continue;
+      const Seg s = {base + sec[i].VirtualAddress, (const uint8_t *)(uintptr_t)(base + sec[i].VirtualAddress), sec[i].Misc.VirtualSize};
+      if ((sec[i].Characteristics & IMAGE_SCN_MEM_EXECUTE) && *ncode < mcode) code[(*ncode)++] = s;
+      if (*nall < mall) all[(*nall)++] = s;
+    }
+  }
+#include "AliceDrawView.h"
+
   // ---- the watcher thread ----
   static bool Find(const Control &c, const char **why)
   {
@@ -867,12 +884,13 @@ namespace AliceDraw
         last = now;
         Control c;
         const bool asked = LoadControl(c) && c.on;
-        const bool on = asked && (c.lib[K_PARTS].set && c.lib[K_LOG].set ? Install(c) : c.lib[K_SACT].set && c.lib[K_SACTLOG].set ? Sact::Install(c) : c.lib[K_GDI].set && Gdi::Install(c));
+        const bool on = asked && (c.lib[K_PARTS].set && c.lib[K_LOG].set ? Install(c) : c.lib[K_SACT].set && c.lib[K_SACTLOG].set ? Sact::Install(c) : c.lib[K_VIEW].set ? View::Install(c) : c.lib[K_GDI].set && Gdi::Install(c));
         InterlockedExchange(&Trace, on && c.trace);
         InterlockedExchange(&Hold, on && c.hold);
         InterlockedExchange(&Hide, on && c.hide);
         InterlockedExchange(&On, on);
         Gdi::Tick(c);
+        View::Tick();
       }
       if (Installed) Drain();
       Sleep(On ? 30 : 250);

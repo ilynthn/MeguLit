@@ -9,7 +9,9 @@
       while the script is answered the alpha it set; a button's part is never touched; showing the game's text again and
       switching off give every part its alpha back;
    5. a stand-in SACT library: the first message string is held back before MeguLit has a line, stays held once it has, and
-      is drawn into its sprite as the game asked when no line comes or the user wants the game's text.
+      is drawn into its sprite as the game asked when no line comes or the user wants the game's text;
+   6. a stand-in message window of the 2018 generation: the class tables by name, a character where the draw call's matrix puts
+      it, ruby passed over, the draw call's alpha 0 only while hidden, a page that grows, a new page, a window drawn no more.
    Exit code = failures. */
 #include <windows.h>
 #include <cstdio>
@@ -122,6 +124,55 @@ static int SprDraw(int sp, void *text, void *font)
   for (; *s; s += 2) { AliceDraw::Sact::OnTextOut(PenDc, Drawing->x, Drawing->y, s, 2); Drawing->x += v[1]; }
   return 1;
 }
+
+// ---- 6. a stand-in message window of the 2018 generation ----
+struct Raw { uint8_t b[0x220] = {}; void Set(size_t at, const void *p) { memcpy(b + at, &p, 4); } void Int(size_t at, int v) { memcpy(b + at, &v, 4); } };
+struct Run2 { Raw r; std::vector<Raw *> glyphs; std::string text; };
+static std::vector<Run2 *> List;
+static Raw Text2, Frame2, State2, Holder2, Window2, Call2;
+static std::vector<int> Alphas;
+static void __cdecl SeenGlyph(const uint8_t *param) { Alphas.push_back(*(const int *)(param + 0xa4)); }
+static __declspec(naked) void EngineGlyph() { __asm { mov eax, [esp + 8] } __asm { push eax } __asm { call SeenGlyph } __asm { add esp, 4 } __asm { ret 0x14 } }
+static void GlyphCall(const void *glyph, const void *param, float x, float y)
+{
+  __asm
+  {
+    movss xmm3, x
+    push 0
+    push 0
+    push y
+    push param
+    push glyph
+    call AliceDraw::View::OnGlyph
+  }
+}
+static void SetRuns(const std::vector<std::string> &texts)
+{
+  List.clear();
+  static Raw image;
+  for (auto &t : texts)
+  {
+    Run2 *run = new Run2; run->text = t; run->text.reserve(32);
+    memset(run->r.b, 0, sizeof run->r.b);
+    run->r.Set(4, run->text.c_str()); run->r.Int(0x14, (int)t.size()); run->r.Int(0x18, 32);
+    if (t != "\n") for (size_t i = 0; i < t.size(); i += 2) { Raw *g = new Raw; g->Set(0, &image); g->b[0x16] = 1; g->Int(0x2c, 24); g->Int(0x30, 26); run->glyphs.push_back(g); }
+    run->r.Set(0xb4, run->glyphs.data()); run->r.Set(0xb8, run->glyphs.data() + run->glyphs.size());
+    List.push_back(run);
+  }
+  Text2.Set(0x9c, List.data()); Text2.Set(0xa0, List.data() + List.size());
+}
+static int __fastcall EngineDraw(uint8_t *, void *, uint8_t *param)
+{
+  static Raw ruby;
+  volatile float x = 0, y = 0;   // the calls below use the registers the compiler would keep them in
+  for (auto *run : List)
+  {
+    if (run->text == "\n") { x = 0; y += 30; continue; }
+    for (auto *g : run->glyphs) { GlyphCall(g, param, x, y); GlyphCall(&ruby, param, x, y - 10); x += 25; }
+  }
+  return 1;
+}
+static int __fastcall EngineUpdate(uint8_t *, void *, int, int, int, int) { return 1; }
 
 int main()
 {
@@ -368,6 +419,44 @@ int main()
     Check(Sprites[9].ink == second, "a string that is not the message's is drawn as ever");
     InterlockedExchange(&AliceDraw::On, 0); mode(0, 0); S::Forget(0, true);
     DeleteDC(PenDc);
+  }
+  /* 6. the message window of the 2018 generation */
+  {
+    namespace V = AliceDraw::View;
+    // the class tables as a compiler writes them
+    std::vector<uint8_t> mem(0x400, 0xee); const uint32_t va = 0x600000;
+    const char *name = ".?AVCTextSprite@partsengine@@"; memcpy(&mem[0x108], name, strlen(name) + 1);
+    auto locator = [&](size_t at, uint32_t offset, uint32_t table) { Put32(mem, at, 0); Put32(mem, at + 4, offset); Put32(mem, at + 8, 0); Put32(mem, at + 12, va + 0x100); Put32(mem, at + 16, va + 0x300); Put32(mem, table - 4, va + (uint32_t)at); };
+    locator(0x200, 8, 0x344); locator(0x220, 0, 0x364);
+    const Seg seg = {va, mem.data(), (uint32_t)mem.size()};
+    Check(ClassTable(&seg, 1, name) == va + 0x364, "the class's own table is found by its name, not the one of a second base");
+    Check(!ClassTable(&seg, 1, ".?AVCGUIMessageWindowView@partsengine@@"), "a name that is not there leads nowhere");
+
+    InitializeCriticalSection(&V::Guard);
+    V::Draw = EngineDraw; V::Update = EngineUpdate; V::Glyph = (void *)&EngineGlyph; V::Ready = 1;
+    V::SpriteTable = 0x1234; V::WindowTable = 0x5678; Text2.Int(0, 0x1234); Window2.Int(0, 0x5678);
+    Window2.Set(0xa4, Holder2.b); Holder2.Set(0x74, State2.b); State2.Set(0x44, Frame2.b); Frame2.Set(0x80, Text2.b);
+    float *m = (float *)(Call2.b + 8); m[0] = m[5] = m[10] = m[15] = 1; m[12] = 200; m[13] = 600; Call2.Int(0xa4, 230);
+    auto frame = [&](int n = 1) { while (n--) { V::OnUpdate(Window2.b, nullptr, 0, 0, 0, 0); V::OnDraw(Text2.b, nullptr, Call2.b); } AliceDraw::Drain(); };
+    const std::string a = "\x82\xa0", i = "\x82\xa2", u = "\x82\xa4";
+    AliceDraw::Hide = 0; AliceDraw::Hold = 0; InterlockedExchange(&AliceDraw::On, 1); AliceDraw::Drain(); Logs.clear();
+    SetRuns({a + i, "\n", u}); frame(2);
+    Check(Logged("on: message window view") && Logged("0:1:200:600:24:26") && Logged("1:1:225:600:24:26") && Logged("0:1:200:630:24:26"), "every character is told where the draw call's matrix puts it, row by row");
+    Check(Alphas.size() == 12 && Alphas[0] == 230 && Logged("hid=0"), "shown: the engine draws with its own alpha, ruby is passed over");
+    Alphas.clear(); Logs.clear(); InterlockedExchange(&AliceDraw::Hide, 1); frame();
+    Check(Alphas[0] == 0 && *(int *)(Call2.b + 0xa4) == 230 && Logged("ev=hid v=1"), "hidden: alpha 0 for the length of the draw call only");
+    Logs.clear(); SetRuns({a + i, "\n", u + a}); frame(2);
+    Check(!Logged("ev=gone") && Logged("1:1:225:630") && !Logged("0:1:200:600"), "a page that grows tells only what is new");
+    Logs.clear(); SetRuns({i}); frame(2);
+    Check(Logged("ev=gone") && Logged("0:1:200:600"), "another text is a new page");
+    Logs.clear(); InterlockedExchange(&AliceDraw::Hide, 0); InterlockedExchange(&AliceDraw::Hold, 1); Alphas.clear();
+    SetRuns({u}); frame(2); const int held = Alphas.back(); Sleep(1600); frame();
+    Check(held == 0 && Alphas.back() == 230, "held back from its first frame, shown when no line comes");
+    Logs.clear(); Sleep(600); V::Tick(); AliceDraw::Drain();
+    Check(Logged("ev=gone"), "a window that is drawn no more has no characters");
+    Text2.Int(0, 0x9999); SetRuns({a}); Logs.clear(); frame(2);
+    Check(!Logged("ev=g "), "a window that does not lead to a text sprite tells nothing");
+    InterlockedExchange(&AliceDraw::On, 0); InterlockedExchange(&AliceDraw::Hold, 0); V::Tick(); V::Ready = 0;
   }
   printf("%d checks, %d failures\n", Checks, Failures);
   return Failures;
