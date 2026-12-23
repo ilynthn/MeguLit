@@ -22,6 +22,14 @@ test('review copies and rechecks script-qualified calibration for this executabl
  fs.writeFileSync(file,'{"changed":true}');
  await assert.rejects(I.verify(proof,{data:h.data,game:h.game}),/CARDINAL_IDENTITY_CHANGED/);
 });
+test('the layout read off the game is part of its identity; another program\'s is not',async()=>{
+ const h=fixture(),dir=path.join(h.data,'config','auto-profiles');fs.mkdirSync(dir);
+ const name=h.key+'.layout.json';fs.writeFileSync(path.join(dir,name),'{"em":28}');fs.writeFileSync(path.join(dir,'f'.repeat(64)+'.layout.json'),'{}');
+ const proof=await I.prepare(h.capture(),{data:h.data,game:h.game});
+ assert.deepEqual(proof.config.entries.map(e=>e.path).filter(p=>p.includes('.layout.')),['config/auto-profiles/'+name]);
+ fs.writeFileSync(path.join(dir,name),'{"em":30}');
+ await assert.rejects(I.verify(proof,{data:h.data,game:h.game}),/CARDINAL_IDENTITY_CHANGED/);
+});
 for(const kind of ['config','candidate','script','new-script','exe'])test('queued '+kind+' change is rejected before replay preparation',async()=>{const h=fixture(),captured=h.capture();
  if(kind==='config')fs.writeFileSync(h.setting,JSON.stringify({japaneseSize:32}));if(kind==='candidate')fs.writeFileSync(h.cache,JSON.stringify({version:1,key:h.key,diff:{rev:2}}));if(kind==='script')fs.appendFileSync(h.script,'\n次の台詞');if(kind==='new-script')fs.writeFileSync(path.join(path.dirname(h.script),'new.ks'),'新章');if(kind==='exe')fs.appendFileSync(h.exe,'changed');
  await assert.rejects(I.prepare(captured,{data:h.data,game:h.game}),/CARDINAL_IDENTITY_CHANGED/);});

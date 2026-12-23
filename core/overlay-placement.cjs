@@ -12,6 +12,7 @@
    forced for tests (MEGULIT_CAPTURE_COMPOSITOR=1). */
 const fs = require('node:fs'), path = require('node:path');
 const { rectsToClient } = require('./compositor-host.cjs');
+const { frameScale } = require('./glyph-place.cjs');
 
 class OverlayPlacement {
   constructor({ root, send = () => {}, trace = () => {}, replaced = () => false, hidden = () => {}, blanking = () => false, skipping = () => false } = {}) {
@@ -103,7 +104,7 @@ class OverlayPlacement {
     if (m.type === 'hookOptionRow') return this.optionRow(m);
     if (m.type === 'hookCharRects') {
       if (m.engine === 'gpu' && m.hidden !== true && this.ownsEngineRows()) return;
-      if (m.engine !== 'gpu') this.engineSeen = true; /* an engine reports this game's lines with their places (krkr, renpy, …) */
+      if (m.engine !== 'gpu' && m.engine !== 'layout') this.engineSeen = true; /* an engine reports this game's lines with their places (krkr, renpy, …) */
       const chars = [...String(m.text || '')].map(c => c === '\u001f' ? '\n' : c), flat = [];
       for (const c of chars) if (c !== '\n' && c !== '\r') flat.push(c);
       const rects = rectsToClient(m, this.client[0], this.client[1]);
@@ -207,7 +208,7 @@ class OverlayPlacement {
       }
       if (m.hidden !== true) { this.why('shown:' + id, 'not placed: line ' + (Number(m.line) || 0) + ' is drawn by the game itself (hidden=0)'); if (this.current?.id === id) this.clear(); const vis = flat.join(''), vkey = vis + (m.emb ? '|emb' + m.emb : ''); if (vis && vkey !== this.visibleKey) { this.visibleKey = vkey; this.send({ type: 'textPlace', visible: true, text: vis, ...(this.hiding === true ? { hiding: true } : {}), ...(m.emb === 1 || m.emb === 2 ? { embedded: m.emb } : {}) }); } return; }
       if (m.engine === 'gpu') this.gpuHiding = Date.now();
-      else this.engineHidden = true;
+      else if (m.engine !== 'layout') this.engineHidden = true;
       this.visibleKey = ''; this.why('placed:' + id + ':' + rects.length, 'placed: line ' + (Number(m.line) || 0) + ', ' + rects.length + ' characters, first box ' + (rects[0] ? [].concat(rects[0]).map(v => Math.round(Number(v) || 0)).join(',') : '-') + ' in client ' + this.client.join('x'));
       this.emitLine({ id, engine: m.engine, text, rects, client: this.client.slice(), ...(m.currentOnly === true && { currentOnly: true }), ...style });
       if (m.nameRow && Array.isArray(m.nameRow.rects))
@@ -354,6 +355,9 @@ class OverlayPlacement {
     if (this.ownsEngineRows() || this.nativeEmbed?.text === table.text) return;
     // A glyph table can arrive after the GPU has placed the same line, with fragments from the previous box.
     if (this.current?.engine === 'gpu' && this.current.rects && this.current.text === table.text) return;
+    /* laid out from the calibrated layout (core/layout-learn.cjs): the glyph layer of such a game has no screen position, its estimate
+       or fallback of the same line would take the line off its place */
+    if (this.current?.engine === 'layout' && this.current.rects && this.current.text.replace(/\s/g, '') === table.text.replace(/\s/g, '')) return;
     if (this.current?.sourceToken != null && this.current.rects && this.current.text === table.text) return;
     /* 2026-11-16 (死に逝く君、館に芽吹く憎悪, KiriKiri: 「間　側　法律　当　　ば　ほとんど　犯罪行」): an engine with a glyph
        cache rasterises a character once and reuses the bitmap, so a character an earlier line used has no record in
@@ -427,16 +431,14 @@ class OverlayPlacement {
       if (d.ch && d.ch !== chars[d.i]) continue;
       drawn.add(d.i); if (d.h > 0) sizes.push([d.h, d.a > 0 ? d.a : d.h, d.b > 0 ? d.b : 0]);
       if (!d.at || kinds[d.i] === accept[0]) continue; /* first kind-d record of an index wins (shadow / outline passes, redraws) */
-      const sp = String(d.at.space || ''), m = /^[mt](\d+)x(\d+)$/.exec(sp);
-      let kx = 1, ky = 1;
+      const sp = String(d.at.space || '');
       /* 2026-11-19 (素晴らしき日々, voiced 「」 lines at the top of the game): a memory surface stands for the screen only when it
          is the frame (the game's back buffer: the client's shape, any scale). Any other surface (a line or name sprite the
          game blits somewhere later) has its own origin: its boxes are no screen position, the line is laid out from the
          anchor of the last exactly placed line like an engine without device positions. */
-      if (m) { const w = +m[1], h = +m[2]; if (!(w > 0 && h > 0 && cw > 0 && ch > 0)) continue;
-        if (Math.abs(w / h - cw / ch) > 0.03 * (cw / ch)) { this.offFrame = sp; continue; }
-        kx = cw / w; ky = ch / h; }
-      else if (sp !== 'c') continue;
+      const scale = frameScale(sp, this.client);
+      if (!scale) { if (cw > 0 && ch > 0 && /^[mt][1-9]\d*x[1-9]\d*$/.test(sp)) this.offFrame = sp; continue; }
+      const [kx, ky] = scale;
       const hgt = d.h > 0 ? d.h : 0, adv = d.a > 0 ? d.a : hgt;
       if (!hgt) continue;
       rects[d.i] = [d.at.x * kx, d.at.y * ky, adv * kx, hgt * ky]; kinds[d.i] = d.k;

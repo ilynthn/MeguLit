@@ -56,6 +56,7 @@ const settingNames = {
  'placement.orphanDraw':'重绘未配对的隐藏行',
  'placement.translationAbove':'译文放不下时可移到日文上方',
  'placement.translationPastBox':'译文换行宽度可越过阅读框，延伸到游戏窗口右边',
+ 'placement.calibrateThenHide':'前几句原文照常显示并用来校准版面，校准通过后再隐藏原文、在原位画字',
  'layout.defaultLineOffset':'无注音时的默认日文行距偏移（em）',
  'layout.defaultRubyLineOffset':'有注音时的默认日文行距偏移（em）',
  'page.probeDialogRecovery':'输入后检查游戏对话框是否重新出现',
@@ -236,6 +237,7 @@ export const foreignNames = {
  'hide.webMarkStays':['Web-engine games: keep the text hidden between lines, so a new line never flashes','Web 系エンジンのゲームは文と文の間も非表示を保ち、新しい文を最初から隠す'],
  'hide.webRehide':['Hide the line already on the page when the original is hidden again','原文を再び隠すとき、表示中の文も隠す'],
  'placement.insideClient':['Keep long lines inside the game window and scroll them in place','長い文はゲーム画面内に収め、その場でスクロールする'],
+ 'placement.calibrateThenHide':['Leave the first lines visible to measure the text layout, then hide the original and draw in its place','最初の数文は原文のまま表示して文字位置を測り、合ってから原文を隠して同じ位置に描く'],
  'page.lineWithoutWait':['Place a question that goes straight into its options','クリック待ちなしで選択肢が続く質問文も元の位置に表示する'],
  'draw.rpgmUiSize':['RPG Maker: draw names and options at the game\'s own text size','RPG ツクールの名前と選択肢をゲームの文字サイズで描く'],
 };
