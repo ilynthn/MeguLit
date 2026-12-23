@@ -6,6 +6,7 @@ const Profiles=require('./profiles/index.cjs');
 const {spansForLine}=require('./source-color-spans.cjs');
 const {dialogueQuotes}=require('./translation-format.cjs');
 const RenpyAdvSource=require('./renpy-adv-source.cjs');
+const EngineLines=require('./engine-lines.cjs');
 const {parseGlyphPos,fillPlaces}=require('./gpu-glyph-pos.cjs');const {identifierNoise}=require('./text-noise.cjs');const {ChoiceCapture,placeChoices,SYMBOL_OPTION}=require('./choice-capture.cjs');const {DoubleLine}=require('./double-line.cjs');
 /* #148 (WHITE ALBUM2, AQUAPLUS: phone lines came as 「<F16「やぁ…」>」): inline engine tags of one ASCII letter (+ up to 3
    digits) wrapped straight around Japanese text are unwrapped for every engine; <R漢字|かな> keeps its base. HTML-like tags
@@ -197,11 +198,13 @@ class HookNative{
   if(this.profile?.hide?.engineAlone===true)profile.engineAlone=true;
   /* the engine reports each line it left undrawn at once: the selected stream's text need not wait 180 ms (native/HookBridge.cs ReaderFlushDelay) */
   if(this.profile?.draw?.engineBody===true)profile.engineBody=true;
+  if(this.profile?.hide?.engineOnly===true)profile.engineOnly=true;
   /* 2026-12-22 the bridge's own switches for a game nobody calibrated (core/profiles/defaults.cjs): off unless the profile turns them on */
   if(this.profile?.hide?.engineResync===true)profile.engineResync=true;
   if(this.profile?.source?.labelRecheck===true)profile.labelRecheck=true;
   if(this.profile?.draw?.krkrAnyPackage===true)profile.krkrAnyPackage=true;
   if(this.profile?.draw?.krkrStdcall===true)profile.krkrStdcall=true;
+  if(this.profile?.draw?.rgssLines===true)profile.rgssLines=true;
   /* 2026-12-22 HookBridge makes its one-time KiriKiri choices (krkrAnyPackage, krkrStdcall: native/HookBridge.cs KrkrText) only once the
      profile is settled (profileSettled): this game's, its engine known and its exe hash step done, so a seed or a verified calibration
      that knows the game by that hash has had its say */
@@ -279,7 +282,7 @@ class HookNative{
   this.catching=true;try{if(!this.reprofile?.(run))this.setProfile(Profiles.profileFor(this.runInput(this.profileInput,run)),undefined,run);}finally{this.catching=false;}return true;}
  runInput(input,run){const f=factsOf(this,run),out={...(input||{})};if(f.engine&&!Profiles.loadEngine(Profiles.engineId(out.engine||'')))out.engine=f.engine;if(f.hash)out.exeSha256=f.hash;if(f.ready)out.layoutReady=f.ready;return out;}
  /* the engine side found this build's own text layout (`ToMe_DRAWRUN engine=<e> ready`, core/engine-body.cjs): for a game nobody
-    calibrated nothing has to be measured before the hide (the engine file's uncalibratedReady); from layoutNotNeeded */
+    calibrated nothing has to be measured before the hide (the engine file's uncalibratedReady) */
  layoutFound(engine,run=this.identity||targetOf(this.target)){const id=Profiles.engineId(engine);if(!id||factsOf(this,run).ready===id)return;
   const was=this.profile;this.runFact(run,'ready',id);if(this.profile!==was)this.reapplyConfig();}
  /* the result of a run's exe hash step (services/self-check-live.cjs hashStep): the hash, or '' when it could not be made. A failed
@@ -541,6 +544,7 @@ class HookNative{
    if(m.type==='hookGuestPlace'){require('./yuzu-placement.cjs').receive(this,m);return;}
    if(m.type==='hookChars'){this.charRects(m.line);return;}
    if(m.type==='hookEngineDraw'&&/ ready$/.test(m.line)){require('./engine-body.cjs').ready(this,m.engine);return;}
+   if(m.type==='hookEngineDraw'&&m.engine==='unity'){require('./unity-lines.cjs').receive(this,m.line);return;}
    if(m.type==='hookEngineDraw'&&m.engine==='nitroplus'){require('./nitroplus-draw.cjs').receive(this,m.line);return;}
    if(m.type==='hookEngineDraw'&&m.engine==='spikechunsoft'){require('./spike-draw.cjs').receive(this,m.line);return;}
    if(m.type==='hookEngineDraw'&&m.engine==='reallive'&&!require('./engine-body.cjs').asked(this.profile)){require('./reallive-draw.cjs').receive(this,m.line);return;}
@@ -605,6 +609,7 @@ class HookNative{
    // v1.1.4: speaker names from a name-role stream, for every engine that reports one (user: the log showed every line as narration).
    if(m.type==='hookPageText'&&typeof m.text==='string'){this.auxPage(m);return;}if(m.type==='hookAuxText'&&typeof m.text==='string'&&m.text.length<=400){this.auxText(m);return;}
    if(m.type==='hookName'&&typeof m.text==='string'){this.recordSpeaker(m.text);return;}
+   if(m.type==='hookEngineLost'){EngineLines.lost(this,m.what==='run'?'run':'line');return;}
    if(m.type==='hookThreads'&&Array.isArray(m.hookThreads)){
    this.updateTextTarget(m.hookThreads);
    const pending=this.pendingTextTarget;
@@ -758,6 +763,7 @@ class HookNative{
  }
  charRects(raw){const tp=require('./text-paths.cjs'),rec=tp.parseChars(raw);if(!rec)return;this.drawLog(raw);if(require('./engine-draw.cjs').routeOf(rec)!=='ui'){if(rec.text)this.drawnSeen(rec.text,rec.engine==='gpu'?'gpu':'engine',rec);else this.drawnProof?.cleared(rec.engine,rec.line);}/* engine-draw (docs/engine-draw-protocol.md): a UI item (name, choice, button, menu, system) is annotated beside its box, never hidden or replaced; a dialogue line may ask for its in-game replacement */if(require('./engine-draw.cjs').routeOf(rec)==='ui'){/* a web name / choice the engine layer hid with the line (draw.webUiHide): drawn in place by the reader (core/web-ui-text.cjs) *//* page.lineWithoutWait without draw.roles: the options are the game's own text; the page only keeps its translations off them */if(rec.engine==='krkr'&&rec.role==='choice'&&Profiles.get(this.profile,'page.lineWithoutWait',false)===true&&Profiles.get(this.profile,'draw.roles',false)!==true){this.emit({...rec,type:'hookOptionRow'});return;}if(!require('./web-ui-text.cjs').receive(this,rec))this.emit({...rec,type:'hookDrawUi'});return;}/* a dialogue line with its boxes; a name plate or a choice says nothing about where the text is */if(rec.rects?.length)this.layoutNotNeeded(rec.engine==='gpu'?'gpu':'engine');if(rec.engine==='krkr')this.krkrLine(rec);this.nativeLineRuby(rec);this.engineDrawLine(rec);const gate=this.charGates||(this.charGates=new Map());if(!gate.has(rec.engine))gate.set(rec.engine,new tp.HiddenGate());rec.hidden=gate.get(rec.engine).report(rec)&&rec.hidden;rec.at=this.now();if(!this.textPathActive&&(rec.engine==='unity'||rec.engine==='web')){this.textPathActive=true;this.syncGlyphMode?.();}this.emit(rec);
   if(rec.engine==='renpy')RenpyAdvSource.draw(this,rec);
+  EngineLines.receive(this,rec);
  }
  glyphHide(m){if(!m||!['ready','hit','key','cached'].includes(m.state))return;this.layoutGlyph(m);const v={hookGlyphHide:m.state==='key'||m.state==='ready'?(this.state.hookGlyphHide||'learning'):m.state};if(m.state==='ready'&&Number.isFinite(m.version))v.hookGlyphVersion=Number(m.version);if(m.state==='hit'&&typeof m.path==='string')v.hookGlyphPath=m.path.slice(0,16);if(m.state==='key'&&typeof m.face==='string'&&Number.isFinite(m.size))v.hookGlyphFont={face:m.face.slice(0,64),size:Number(m.size)};this.trace('glyph hide '+m.state+(m.path?' '+String(m.path).slice(0,16):'')+(m.size?' '+Number(m.size)+'px':''));this.notify(v);}
  markScriptSource(){try{if(this.state&&!this.state.scriptSource)this.notify({scriptSource:true});}catch{}}
@@ -1645,10 +1651,11 @@ class HookNative{
   // A normal ADV begin also occurs between overlapping layers. Only an
   // explicit page boundary or active skip retires a pending draw here.
   if(m.phase==='begin'&&(this.skipKey||m.nvl&&m.same===false))clearTimeout(this.advTextTimer);
-  RenpyAdvSource.begin(this,m);
+  const engineLines=engine!=='ocr'&&EngineLines.active(this);
+  if(engineLines)RenpyAdvSource.reset(this);else RenpyAdvSource.begin(this,m);
   const pieces=engine==='krkr'?DrawnPieces.of(this,ENGINE_DRAW):null;
   if(pieces&&m.phase==='begin')pieces.begin();
-  if(!m.nvl||pieces){if(this.pageMode?.mode==='nvl')this.trace(engine+' page mode off');this.pageMode={mode:'adv',engine,at:now};this.releasePageHeld();
+  if(!m.nvl||pieces||engineLines){if(this.pageMode?.mode==='nvl')this.trace(engine+' page mode off');this.pageMode={mode:'adv',engine,at:now};this.releasePageHeld();
    /* E550 ADV sentence: where the engine draws it (canvas pixels, with the canvas size) and its colour, so the reader places and
       paints each line like the game without calibration (web text-position.js, <engine>_adv_v1). */
    if(engine!=='ocr'&&m.sw>0&&m.sh>0){const sourceToken=m.phase==='end'?this.drawSourceToken(m.text):null;this.emit({type:'hookTextPos',engine:engine+'_adv_v1',line:m.line,token:m.line,phase:m.phase,x0:m.x0,y0:m.y0,x1:m.x1,y1:m.y1,size:m.size,sw:m.sw,sh:m.sh,count:m.count,...(sourceToken!==null?{sourceToken}:{}),...(typeof m.color==='string'&&/^#[0-9a-f]{6}$/i.test(m.color)?{color:m.color}:{}),...HookNative.paintField(m.paint),at:now});}
@@ -1656,7 +1663,7 @@ class HookNative{
       the hook picked (a name-entry label) said nothing for it, so the reader stayed on 「めのう輝夜」. When no hook source arrived
       while this line was drawn, its drawn text is the line (same-text dedupe in emitSource keeps a late hook copy out). */
    if(pieces&&m.phase==='end'&&pieces.end(m.text))return;
-   if(engine!=='ocr'){if(m.phase==='begin')this.advBeginAt=now;else{const drawn=String(m.text||'').replace(/^\n+|\n+$/g,''),began=this.advBeginAt||now;
+   if(engine!=='ocr'&&!engineLines){if(m.phase==='begin')this.advBeginAt=now;else{const drawn=String(m.text||'').replace(/^\n+|\n+$/g,''),began=this.advBeginAt||now;
     const heard=()=>this.lastSourceAt>=began&&this.lastSourceAt!==this.advOwnAt;if(drawn.trim()&&!heard()){clearTimeout(this.advTextTimer);this.advTextTimer=setTimeout(()=>{if(heard()||HookNative.flat(this.lastSource)===HookNative.flat(drawn))return;this.trace(engine+' adv line '+m.line+' from the engine draw (stream silent)');this.emitSource(this.originalTextFor(drawn),'live','',0,pieces?ENGINE_DRAW:undefined);this.advOwnAt=this.lastSourceAt;},400);this.advTextTimer.unref?.();}}}
    return;}
   if(this.pageMode?.mode!=='nvl')this.trace(engine+' page mode on');this.pageMode={mode:'nvl',engine,at:now};
@@ -2341,7 +2348,7 @@ class HookNative{
    L.seen.push({text,at:now});if(L.seen.length>12)L.seen.shift();}
   /* 2026-11-20 core/page-text.cjs: the rest of a sentence that the last line left open with a comma is shown with it, as one sentence */
   const part=text;
-  let continues=row?.continuesFrom && row.continuesFrom===this.state.hookScriptId ? this.lastSource.length : 0;
+  let continues=row?.continuesFrom && row.continuesFrom===this.state.hookScriptId ? this.lastSource.length : authority?.continues&&text.startsWith(this.lastSource) ? this.lastSource.length : 0;
   /* not when the engine named a new speaker after the last line, nor for an engine whose box holds one sentence (page.textPages false: the box was cleared, the earlier half is gone from the game too) */if(paged&&Profiles.get(this.profile,'page.textPages',true)!==false&&!this.filterHookRedraws()&&!(this.speaker&&this.speaker.at>(this.lastSourceAt||0))){const c=this.pageText.continuation(text,this.now());if(c){this.trace('sentence continues the shown line ('+c.continues+' chars before)');text=c.text;continues=c.continues;}}
   if(higurashi){
    const before=HookNative.flat(this.lastSource),next=HookNative.flat(text);
@@ -2383,7 +2390,7 @@ class HookNative{
    typeof this.state.hookSourceRead==='boolean'?{hookSourceRead:null,hookSourceReadOrigin:''}:{};
   const readInk=gameRead===true&&/^#[\da-f]{6}$/i.test(authority.hookReadColor||'')?authority.hookReadColor:'';
   const matchedWindow=authority?.[MATCHED_WINDOW];
-  const sourceLayout=this.profile?.placement?.scriptLayout?(row?.layout??(matchedWindow?.text===text?matchedWindow.layout:null)):null;
+  const sourceLayout=(this.profile?.placement?.scriptLayout?(row?.layout??(matchedWindow?.text===text?matchedWindow.layout:null)):null)??(this.profile?.placement?.engineBody?this.engineBodyLayout(text):null);
   // A prefix on unclassified live text can key a colour. It cannot
   // establish a name plate or shorten the clickable sentence.
   const colorSpeaker=!speaker&&!authored&&(origin||'live')==='live'?require('../web/reader/modules/speaker-colors.js').nameIn(text):'';
@@ -2438,7 +2445,7 @@ class HookNative{
   if(!replace&&!hiddenInline&&!Profiles.loadEngine(this.profile?.engine)?.combinedMessage?.(draw,this.dialogueHook))return false;
   if(this.route==='embed'&&(!this.sourceHidesName()||this.namePlaced()))return false;
   // These paths deliver the name at its own coordinates (art-text).
-  return draw?.hideNames!==true&&draw?.embedAll!==true&&!(replace&&draw?.renpyNameHide===true);
+  return draw?.hideNames!==true&&draw?.embedAll!==true&&!(replace&&(draw?.renpyNameHide===true||draw?.unityLines===true));
  }
  /* the engine layer said where the game's own name stands and the reader draws it there (glyphExtra 'placed', kind n): the plate above the line would be a second name */
  /* the engine layer really leaves the game's name undrawn: the name bit of draw.sourceHide as it reaches the engine, i.e. only while the user's
@@ -2587,7 +2594,7 @@ class HookNative{
    if(this.process)this.send({type:'profile',...this.bridgeProfile()});
   }
   /* a game whose diff turns draw.* on gets its control file at once (YU-RIS arms its glyph loop hook from it before any line) */
-  try{const pid=this.gamePid();if(pid&&(cfg.roles||cfg.clear||cfg.guestNames===true||cfg.embedAll===true||cfg.renpyNameHide||cfg.renpyChoiceHide||cfg.renpyBacklog||cfg.spikechunsoftInput===true||cfg.advhdInput===true||cfg.cmvsInput===true||cfg.majiroMessage===true||cfg.majiroRows>0||cfg.cmvsMessage===true||cfg.cmvsBacklog===true||cfg.softpalMessage===true||cfg.fvpInput===true||cfg.minoriInput===true||cfg.unityUiHide===true||cfg.unityBacklog===true||cfg.unityChoiceHide===true||cfg.unityNameHide===true||(cfg.unityComponents||[]).length>0||cfg.nscripterText===true||cfg.hideNames===true||cfg.krkrLinkHide===true||cfg.backlogSignal===true||cfg.yurisMessage===true||cfg.yurisName===true||cfg.yurisChoice===true||cfg.yurisBacklog===true||cfg.realliveBacklog===true||cfg.sourceHide>0||(cfg.layerRoles||[]).length||(cfg.choiceFrames||[]).length||cfg.yuzuUnity===true||(cfg.yuzuMethods||[]).length))this.ensureEngineDraw(pid);else this.engineDraw?.setProfile(drawProfile);}catch{}}
+  try{const pid=this.gamePid();if(pid&&(cfg.roles||cfg.clear||cfg.guestNames===true||cfg.embedAll===true||cfg.renpyNameHide||cfg.renpyChoiceHide||cfg.renpyBacklog||cfg.spikechunsoftInput===true||cfg.advhdInput===true||cfg.cmvsInput===true||cfg.majiroMessage===true||cfg.majiroRows>0||cfg.cmvsMessage===true||cfg.cmvsBacklog===true||cfg.softpalMessage===true||cfg.fvpInput===true||cfg.minoriInput===true||cfg.unityUiHide===true||cfg.unityLines===true||cfg.rgssLines===true||cfg.unityBacklog===true||cfg.unityChoiceHide===true||cfg.unityNameHide===true||(cfg.unityComponents||[]).length>0||cfg.nscripterText===true||cfg.hideNames===true||cfg.krkrLinkHide===true||cfg.backlogSignal===true||cfg.yurisMessage===true||cfg.yurisName===true||cfg.yurisChoice===true||cfg.yurisBacklog===true||cfg.realliveBacklog===true||cfg.sourceHide>0||(cfg.layerRoles||[]).length||(cfg.choiceFrames||[]).length||cfg.yuzuUnity===true||(cfg.yuzuMethods||[]).length))this.ensureEngineDraw(pid);else this.engineDraw?.setProfile(drawProfile);}catch{}}
  send(v){if(v?.type==='enable'&&this.textPath?.formActive)v={type:'disable',reason:'interface-form'};if(v&&(v.type==='enable'||v.type==='disable'))try{this.textPath?.hide(v.type==='enable');}catch{}if(this.process?.stdin.writable)this.process.stdin.write(JSON.stringify(v)+'\n');}
  /* engine-draw: one control file per game process (KiriKiri, Ren'Py and the native readers) */
  /* the control file of this game process (every engine DLL that reads draw.* reads it: KiriKiri, Ren'Py, YU-RIS) */
@@ -2637,9 +2644,17 @@ class HookNative{
     the hook blanks whatever layer it is given a role for, so the lines are the switch. probe entries blank nothing and always go out. */
  /* what the engine paths are handed: engineDrawProfile() (the user's name switch applied) with draw.layerRoles resolved below */
  hookDrawProfile(){const p=this.layerRoleProfile(this.engineDrawProfile());return p?.engine==='spikechunsoft'?require('./spike-draw.cjs').profile(this,p):p?.engine==='mages'?require('./mages-draw.cjs').profile(this,p):p;}
+ /* placement.engineBody: the box of the engine's own text layer this line stands in (core/engine-body-row.cjs), and its character size where the game's scripts gave none */
+ engineBodyLayout(text){
+  const at=require('./engine-body-row.cjs').layout(this,text,engine=>require('./engine-text-rows.cjs').canvasOf(this,engine));if(!at)return null;
+  const {size,...box}=at,width=box.client[0],told=this.state.hookDialogueMetrics;
+  if(!this.dialogueMetrics&&(told?.size!==size||told?.width!==width))this.notify({hookDialogueMetrics:{width,size}});
+  return box;
+ }
  layerRolesHiding(){return this.enabled===true&&this.preferences?.hookHide!==false;}
  layerRoleProfile(profile){const roles=profile?.draw?.layerRoles,backlog=profile?.draw?.artemisBacklog===true;
-  if(!Array.isArray(roles)||(!roles.length&&!backlog))return profile;
+  const body=profile?.placement?.engineBody===true&&Profiles.loadEngine(Profiles.engineId(profile.engine))?.probesLayers===true;
+  if(!Array.isArray(roles)||(!roles.length&&!backlog&&!body))return profile;
   const folder=this.profileInput?.folder,engine=folder&&Profiles.loadEngine(Profiles.engineId(profile.engine)),reader=engine?.layerRoles;
   // The old combined grant only covered IET. Keep it separate from explicit role grants, including on reload.
   if(this.layerRoleFolder!==folder||this.layerRoleReader!==reader){
@@ -2664,6 +2679,7 @@ class HookNative{
    const explicit=roles.includes('auto-log'),logs=resolve(explicit?'log':'iet-log',engine.backlogRoles,explicit);
    if(out.length+logs.length<=16)out.push(...logs);
   }
+  if(body&&!out.includes('**=probe')&&out.length<16)out.push('**=probe');/* last: a layer with a role of its own keeps it */
   return out.length===roles.length&&out.every((r,i)=>r===roles[i])?profile:Profiles.apply(profile,{draw:{layerRoles:out}},'layer-roles');}
  syncLayerRoles(){const d=this.profile?.draw;if(!d?.layerRoles?.length&&!d?.artemisBacklog)return;const on=this.layerRolesHiding();if(on===this.layerRolesOn)return;this.layerRolesOn=on;this.drawSync();}
  /* 2026-12-08 (owner) 设置 → 读取与显示「名字牌也换成 MeguLit 的字」: the one switch for every engine's name plate hide (core/name-plate.cjs).

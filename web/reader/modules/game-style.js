@@ -148,12 +148,16 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
     if (!t) return '';
     return /^(?:[^\s　「『（(“"]{1,16}[\s　]*)?[「『（(“"]/.test(t) && /[」』）)”"][\s　。、！？!?…―ー]*$/.test(t) ? 'speech' : 'narration';
   }
+  /* near black over a light text setting: an outline, a shadow or a field nobody set (ISLAND sometimes came out black), unless the engine
+     says the colour of its own text component (draw.inkIsText) */
+  const outlineInk = (settings, c, lum) => lum(c) < 48 && !(/^#[0-9a-f]{6}$/i.test(String(settings.textColor || '')) && lum(settings.textColor) < 96)
+    && globalThis.MeguLitProfile?.get?.('draw.inkIsText', false) !== true;
   function lineColor(settings, text='', engineColor='') {
     if (!settings || settings.autoGameStyle === false || settings.colorSource === 'user') return '';
     const own = settings.textGradient || settings.readTextGradient || !!settings.readTextColor && String(settings.readTextColor).toLowerCase() !== String(settings.textColor).toLowerCase();
     const hex = c => /^#[0-9a-f]{6}$/i.test(String(c || ''));
     const lum = c => { const v = [1,3,5].map(i => parseInt(String(c).slice(i, i + 2), 16)); return v[0] * .2126 + v[1] * .7152 + v[2] * .0722; };
-    if (hex(engineColor) && !(lum(engineColor) < 48 && !(hex(settings.textColor) && lum(settings.textColor) < 96))) return engineColor.toLowerCase();
+    if (hex(engineColor) && !outlineInk(settings, engineColor, lum)) return engineColor.toLowerCase();
     if (own) return '';
     const kind = lineKind(text), learned = kind && settings[kind + 'TextColor'];
     return hex(learned) ? learned.toLowerCase() : '';
@@ -174,7 +178,7 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
   function paintFor(settings, read=false, engineColor='') {
     // An actual engine colour takes priority over a learned/manual gradient for that sentence.
     /* Saved read colours can come from calibration; they must not suppress this sentence's draw evidence. */
-    /* An engine colour near black over a light text setting is a shadow/outline or an unset field, not the text (user: ISLAND sometimes came out black) */const lum=c=>{const v=[1,3,5].map(i=>parseInt(String(c).slice(i,i+2),16));return v[0]*.2126+v[1]*.7152+v[2]*.0722;};if(/^#[0-9a-f]{6}$/i.test(engineColor)&&lum(engineColor)<48&&!(/^#[0-9a-f]{6}$/i.test(settings.textColor)&&lum(settings.textColor)<96))engineColor='';
+    /* An engine colour near black over a light text setting is a shadow/outline or an unset field, not the text (user: ISLAND sometimes came out black) */const lum=c=>{const v=[1,3,5].map(i=>parseInt(String(c).slice(i,i+2),16));return v[0]*.2126+v[1]*.7152+v[2]*.0722;};if(/^#[0-9a-f]{6}$/i.test(engineColor)&&outlineInk(settings,engineColor,lum))engineColor='';
     if(settings.autoGameStyle!==false&&settings.colorSource!=='user'&&/^#[0-9a-f]{6}$/i.test(engineColor))return {color:engineColor,gradient:'none',fill:'currentColor'};
     const prefix=read?'readText':'text',on=settings[prefix+'Gradient'];
     return {color:read?(settings.readTextColor||settings.textColor):settings.textColor,

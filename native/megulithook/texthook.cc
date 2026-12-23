@@ -11,6 +11,7 @@
 int MeguLitEmbedArm(HookParam &hp, TextBuffer &buff, const ThreadParam &tp);
 void ObserveNaninovelDrop(hook_context *context, const HookParam &hp, const ThreadParam &tp, const TextBuffer &buffer);
 ThreadParam MeguLitEmbedTp{};
+bool (*MeguLitKeepText)(const ThreadParam &tp, const char *answer, size_t size) = nullptr; /* ArtemisBody.h: the engine keeps its words, the layer that holds them is not drawn */
 extern WinMutex viewMutex;
 
 // - Unnamed helpers -
@@ -450,6 +451,8 @@ void TextHook::Send(hook_context *context)
 			{
 				if (EngineBody::Keeps(hp.name))
 					; /* MeguLit (EngineBodyControl.h KeepText): the engine lays the text out as written and draws none of it */
+				else if (MeguLitKeepText && MeguLitKeepText(tp, (const char *)buff.data, buff.size))
+					; /* hidden another way: nothing is written */
 				else if (hp.type & EMBED_AFTER_NEW)
 				{
 					auto size = max(size_origin, buff.size + zeros);

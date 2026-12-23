@@ -33,6 +33,9 @@ module.exports={
   /* KiriKiri: the message layer's own report of what it drew up to each click wait is the line; a text stream that hands over a whole
      script row is cut there (core/drawn-pieces.cjs). false = the kernel: the stream's row is the line */
   drawnPieces:false,
+  /* 2026-12-23 (Ren'Py and Unity games nobody calibrated): the sentence the engine laid out is the line, the text streams are only
+     read until the engine reported one (core/engine-lines.cjs). false = the kernel: the selected stream is the line */
+  engineLines:false,
   /* 2026-12-22 (塩味の夢の中, TyranoScript on NW.js, never calibrated: the web path hid the dialogue, no generic hook stream said it, and the
      reader stayed empty) a web engine's own page (core/text-paths-web.cjs: TyranoScript's message layer, RPG Maker MV/MZ's
      Window_Message) is the line: the path is prepared at launch without the owner switch, every finished sentence it reads is the
@@ -157,6 +160,9 @@ module.exports={
   // Use both authored text layers and prefer existing dialogue write-back over a trial glyph line.
   messageWindow:false,
   scriptLayout:false, // Use the text window authored for the active script record.
+  /* 2026-12-23 a line without a scripted window stands where the engine's own text layer that holds it stands, in that layer's
+     character size (core/engine-body-row.cjs; an engine whose hook probes its layers). false = the kernel: the default box */
+  engineBody:false,
   /* Native name box in reference canvas pixels, reserved when a translation goes above the Japanese. */
   speakerArea:null,
   /* 2026-12-18 cover mode (the user turns it on in Alt+T; the program never does): a reader frame over the game's dialogue box, with
@@ -315,6 +321,11 @@ module.exports={
      stay in the engine's glyph cache, and the backlog the player opens later has holes where they were. The font layer comes back
      when the engine side stops hiding or was not confirmed. A GPU page that is not up is no news about the engine's lines either. false = the kernel: both layers hide the line */
   engineAlone:false,
+  /* 2026-12-23 (Ren'Py: LunaHook's stream is the Python string the script itself goes on using; written back blank, the sentence
+     came back as spaces after a rollback and stood blank in the save): the engine side is the only one that hides, a stream is never
+     written back. A line the engine side cannot hide stays the game's. false = the kernel: a stream whose lines the engine side did not
+     confirm hidden is written back blank (native/HookBridge.cs EngineAllOk) */
+  engineOnly:false,
   /* 2026-12-22 (TRUE REMEMBRANCE live): while the reading layer is away and has no line at all (before the first one, after a page was
      retired), the game's text stays hidden: a title screen's marker went, 1.6 s of "lost" samples passed and the game drew the first
      line itself. false = the kernel: a layer away with no line gives the text back to the game like any other absence */
@@ -464,6 +475,16 @@ module.exports={
      instead of having its text written back, and gets its own value back when switched off (native/megulithook/Il2cppUiHide.h, control file '#cfg ... unityUiHide=1'); false = the kernel:
      the write-back as before */
   unityUiHide:false,
+  /* 2026-12-23 (Unity, a game nobody calibrated): the hook finds the dialogue component of the scene (a component of the message window's
+     framework, else the text of the stream MeguLit reads), reports each character it laid out with its place on screen
+     (ToMe_UNITYLINE, core/unity-lines.cjs) and covers that component while the original is hidden; the game's string is never
+     rewritten (native/megulithook/UnityLines.h, control file '#cfg ... unityLines=1' reports, '=2' also hides). false = the kernel:
+     the write-back, or unityUiHide */
+  unityLines:false,
+  /* 2026-12-23 (RPG Maker XP, VX and VX Ace, a game nobody calibrated): a Ruby script in the game's own interpreter (RGSSEval, native/
+     megulithook/RgssLines.h and RgssPage.rb.h, control file '#cfg ... rgssLines=1') follows the message window's bitmap: the characters
+     drawn into it with their places, and the bitmap without them while the original is hidden. false = the kernel: text streams only */
+  rgssLines:false,
   /* 2026-12-08 (Unity, every framework): the name plate of the message window whose dialogue line the bridge has written back
      draws nothing (TextMeshPro: its own alpha; uGUI: its CanvasRenderer) and gets its value back when the hide is switched off or
      the game draws a line the bridge left alone (native/megulithook/Il2cppUiHide.h Written, control file '#cfg ... unityNameHide=1';
@@ -509,6 +530,10 @@ module.exports={
      room the game left between the two rows and gets smaller (down to 6 px), over the player's ruby offsets for that row.
      false = the kernel: the reading keeps its size and the player's offsets */
   placedRubyFit:false,
+  /* 2026-12-23 (a Unity game with black text on light paper: MeguLit's line was white): the colour reported with a line is the text
+     component's own, so a colour near black is the text. false = the kernel: near black over a light text setting is taken for an
+     outline or a field nobody set, and the player's text colour stays */
+  inkIsText:false,
   /* KiriKiri: the engine layer goes in also when no .xp3 sits next to the program: an archive appended to the program itself or a plain
      data folder with startup.tjs (native/HookBridge.cs KrkrPackage). false = the kernel: only with .xp3 archives next to the program */
   krkrAnyPackage:false,
@@ -598,6 +623,10 @@ module.exports={
      kernel: only the dialogue stream is written back, names and choices are drawn by the game */
   layerRoles:[],
   artemisBacklog:false,
+  /* 2026-12-23 (Artemis, a game nobody calibrated): the dialogue layer the bridge blanks is drawn with alpha 0 instead (native/megulithook/
+     ArtemisBody.h, control line '#layerhide'), so the engine keeps its words and the sentence on screen comes back at once when the
+     hide ends. false = the kernel: the layout call gets blanks and the line comes back with the next one */
+  artemisLayerHide:false,
  },
  /* 2026-11-21 (owner: 英文学习模式 + 多语言译文) settings that depend on the language of the game's text, one block per BCP 47 tag
     ('ja', 'en', 'zh-Hans'): {annotation:'ruby'|'ipa'|'pinyin'|'none', pairing:'script'|'patch'|'machine'|'none', dictionary:<id>,

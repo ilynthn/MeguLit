@@ -1175,6 +1175,27 @@ static volatile bool SkipHeld;static int BurstRun;const int BurstSkipLines=8;sta
  internal static int EmbedAnswerBucket(double ms){return ms<1?0:ms<5?1:ms<20?2:ms<50?3:ms<100?4:5;}
  static void EmbedAnswerNote(long ticks){double ms=ticks*1000.0/System.Diagnostics.Stopwatch.Frequency;string line=null;lock(EmbedAnswerGate){EmbedAnswerBuckets[EmbedAnswerBucket(ms)]++;if(ticks>EmbedAnswerWorstTicks)EmbedAnswerWorstTicks=ticks;if((DateTime.UtcNow-EmbedAnswerReported).TotalSeconds>=30){EmbedAnswerReported=DateTime.UtcNow;line="embed answer ms <1:"+EmbedAnswerBuckets[0]+" <5:"+EmbedAnswerBuckets[1]+" <20:"+EmbedAnswerBuckets[2]+" <50:"+EmbedAnswerBuckets[3]+" <100:"+EmbedAnswerBuckets[4]+" >=100:"+EmbedAnswerBuckets[5]+" worst="+(EmbedAnswerWorstTicks*1000.0/System.Diagnostics.Stopwatch.Frequency).ToString("0.0");Array.Clear(EmbedAnswerBuckets,0,6);EmbedAnswerWorstTicks=0;}}if(line!=null)Diagnostic(line);}
  static void OnEmbed(string text,ThreadParam tp){long t0=System.Diagnostics.Stopwatch.GetTimestamp();try{OnEmbedAnswer(text,tp);}finally{EmbedAnswerNote(System.Diagnostics.Stopwatch.GetTimestamp()-t0);}}
+ /* draw.unityLines (native/megulithook/UnityLines.h): while the hook covers the dialogue component itself, the setters' and the
+    printer's strings go back as they are: nothing of the game's text is rewritten, so there is no veil a typewriter could read
+    back and no colour inside a line that could show through it. */
+ static volatile bool UnityLinesOn;
+ static void UnityLinesInfo(string s){
+  if(s=="ToMe_UNITYLINE on")UnityLinesOn=true;
+  else if(s=="ToMe_UNITYLINE off")UnityLinesOn=false;
+ }
+ static bool UnityLinesAnswer(ThreadParam tp,string text){
+  if(!UnityLinesOn)return false;
+  bool selected;
+  lock(Gate){
+   Candidate candidate;
+   if(!Candidates.TryGetValue(tp.Key(),out candidate)||!(UnitySetter(candidate.code)||Printer(candidate.code)))return false;
+   Luna_EmbedCallback(tp,text,"");
+   selected=tp.Key()==Selected;
+   if(selected){ReplacementCallback=true;ReceivedText=true;}
+  }
+  if(selected)RememberStream();
+  return true;
+ }
  static void OnEmbedAnswer(string text,ThreadParam tp){SyncEmbedGeneration();
   bool redraw=false;
   if(NaninovelRedrawSite!=0)lock(Gate){
@@ -1203,6 +1224,7 @@ static volatile bool SkipHeld;static int BurstRun;const int BurstSkipLines=8;sta
    }
   }
   if(GuestAnswer(tp,text))return;
+  if(UnityLinesAnswer(tp,text))return;
   if(AnswerFromMemo(tp,text))return;if((tp.Key()==Selected||redraw)&&DialogueLike(text)){bool wasZh=HookTarget.ChineseText;HookTarget.ConfirmJapanese(text);if(HookTarget.ChineseText!=wasZh){lock(Gate)MarkAllEmbedDirty();ScheduleEmbedSync();}}
   string askedState=AnswerState();
   if(GlyphAll&&Selected!=""&&tp.Key()==Selected&&GlyphAllOk(text)){ReportWriteback(tp,text,false);GlyphLine(text);GlyphDrain(8);try{Luna_EmbedCallback(tp,text,text);}catch(Exception e){Diagnostic("glyph dots embed passthrough failed "+e.Message);return;}RememberAnswer(tp,text,text,askedState,false,false);lock(Gate){ReceivedText=true;ReplacementCallback=true;}RememberStream();/* the next launch pre-selects this stream before the first line, so caching engines never rasterise a real dialogue glyph */return;}
@@ -2036,9 +2058,18 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
     switched off and on again in between (85 ms at the reader's preflight) looked unchanged here, the event stayed cleared, and the game
     drew every line of the run itself under MeguLit's. The event is what the game reads, so it is brought in line at every sample, in a
     game whose profile asks for it (hide.engineResync). */
- static volatile bool ProfileEngineResync,ProfileLabelRecheck,ProfileKrkrAnyPackage,ProfileKrkrStdcall,ProfileSettled;
+ static volatile bool ProfileEngineResync,ProfileLabelRecheck,ProfileKrkrAnyPackage,ProfileKrkrStdcall,ProfileSettled,ProfileRgssLines;static volatile bool RgssReady;
  static void EngineHideKeep(System.Threading.EventWaitHandle hide,bool want){try{if(hide.WaitOne(0)==want)return;if(want)hide.Set();else hide.Reset();}catch{}}
- static void PagePipe(string name,string tag){string label=tag.ToLowerInvariant(),status="ToMe_"+tag+" status ";if(tag=="KRKR"||tag=="RENPY")StartEngineHide(tag);new Thread(()=>{while(!Quit){try{using(var pipe=new System.IO.Pipes.NamedPipeServerStream(name+Pid,System.IO.Pipes.PipeDirection.In,1)){pipe.WaitForConnection();Diagnostic(label+" positions connected");using(var reader=new StreamReader(pipe,new System.Text.UTF8Encoding(false))){string line;while((line=reader.ReadLine())!=null){if(line.Length<=28000&&line.StartsWith("ToMe_CHARS ",StringComparison.Ordinal)&&line.IndexOf(" hidden=1 ",StringComparison.Ordinal)>0)EngineHideProof(label);if(line.StartsWith("ToMe_CHARS ",StringComparison.Ordinal)){if(line.Length<=28000)Emit(new{type="hookChars",line=line});continue;}if(line.Length>12000)continue;/* the backlog channel (docs/hide-layers.md): an engine page DLL says when the game's backlog page is up; the same parser as the hook DLL's lines */if(line.StartsWith("ToMe_ENGINE_LOG ",StringComparison.Ordinal)){var log=EngineInfo(line);if(log!=null)Emit(log);continue;}if(line.StartsWith(status,StringComparison.Ordinal)){string said=line.Substring(status.Length);if(tag=="KRKR")KrkrKagStatus(said);Diagnostic(label+" "+said);continue;}/* what the glyph colour sampler saw for a sentence (native/krkrtext/script.inc): log only */if(line.StartsWith("ToMe_KRKR colorlog ",StringComparison.Ordinal)){Diagnostic(label+" "+line.Substring(10));continue;}/* the game's own read flag at a click wait (KAG getCurrentRead): the sentence on screen is read / new, also when it was written back hidden and nothing is drawn */if(line=="ToMe_KRKR read v=0"||line=="ToMe_KRKR read v=1"||line=="ToMe_RENPY read v=0"||line=="ToMe_RENPY read v=1"){Emit(new{type="hookEngineRead",engine=label,read=line.EndsWith("1",StringComparison.Ordinal)});continue;}var info=PageInfo(line);if(info!=null)Emit(info);else{var dialog=System.Text.RegularExpressions.Regex.Match(line,@"^ToMe_DIALOG engine=(\w+) visible=([01])$");if(dialog.Success){EngineDialogHidden=dialog.Groups[2].Value=="0";Diagnostic(label+" dialog visible="+dialog.Groups[2].Value);Emit(new{type="hookDialog",engine=dialog.Groups[1].Value,visible=dialog.Groups[2].Value=="1"});}else{var font=System.Text.RegularExpressions.Regex.Match(line,@"^ToMe_KRKR font size=(\d+) bold=([01])(?: pfont=(\S{1,80}))? face=(.{1,64})$");if(font.Success){/* a Japanese game on a Chinese system reads its own font name through code page 936: read it back as 932 */string face=font.Groups[4].Value,back=Unmojibake(face);if(back.Length>0&&back!=face&&System.Text.RegularExpressions.Regex.IsMatch(back,"[ぁ-ヿＡ-Ｚ]|ゴシック|明朝"))face=back;Diagnostic(label+" font "+face+" "+font.Groups[1].Value+"px");Emit(new{type="hookFont",engine=label,face=face,size=Int32.Parse(font.Groups[1].Value),bold=font.Groups[2].Value=="1",prerendered=font.Groups[3].Value});}}}}}}}catch(Exception e){Diagnostic(label+" pipe "+e.Message);Thread.Sleep(1000);}}}){IsBackground=true}.Start();}
+ static object PageSays(string line,string tag){string who="ToMe_"+tag+" who text=",lost="ToMe_"+tag+" lost what=";if(tag!="RENPY"&&tag!="RGSS")return null;
+  if(line.StartsWith(who,StringComparison.Ordinal)&&line.Length>who.Length&&line.Length<=80)return new{type="hookName",text=line.Substring(who.Length)};
+  if(line=="ToMe_DRAWRUN engine="+tag.ToLowerInvariant()+" ready")return new{type="hookEngineDraw",engine=tag.ToLowerInvariant(),line=line};
+  if(line==lost+"line"||line==lost+"run"){Diagnostic(tag.ToLowerInvariant()+" lost "+line.Substring(lost.Length));return new{type="hookEngineLost",engine=tag.ToLowerInvariant(),what=line.Substring(lost.Length)};}
+  return null;}
+ /* draw.rgssLines (RPG Maker XP, VX, VX Ace): the script the hook DLL puts into the game's Ruby writes into this pipe. The hide event comes with it,
+    so only a game whose profile asks for it has one; a profile that asks later starts it then */
+ static int RgssPiped;
+ static void RgssText(){if(ProfileRgssLines&&Pid!=0&&Interlocked.Exchange(ref RgssPiped,1)==0)PagePipe("MeguLitRgss-","RGSS");}
+ static void PagePipe(string name,string tag){string label=tag.ToLowerInvariant(),status="ToMe_"+tag+" status ";if(tag=="KRKR"||tag=="RENPY"||tag=="RGSS")StartEngineHide(tag);new Thread(()=>{while(!Quit){try{using(var pipe=new System.IO.Pipes.NamedPipeServerStream(name+Pid,System.IO.Pipes.PipeDirection.In,1,System.IO.Pipes.PipeTransmissionMode.Byte,System.IO.Pipes.PipeOptions.None,65536,0)){pipe.WaitForConnection();Diagnostic(label+" positions connected");using(var reader=new StreamReader(pipe,new System.Text.UTF8Encoding(false))){string line;while((line=reader.ReadLine())!=null){if(line.Length<=28000&&line.StartsWith("ToMe_CHARS ",StringComparison.Ordinal)&&line.IndexOf(" hidden=1 ",StringComparison.Ordinal)>0)EngineHideProof(label);if(line.StartsWith("ToMe_CHARS ",StringComparison.Ordinal)){if(line.Length<=28000)Emit(new{type="hookChars",line=line});continue;}if(line.Length>12000)continue;/* the backlog channel (docs/hide-layers.md): an engine page DLL says when the game's backlog page is up; the same parser as the hook DLL's lines */if(line.StartsWith("ToMe_ENGINE_LOG ",StringComparison.Ordinal)){var log=EngineInfo(line);if(log!=null)Emit(log);continue;}if(line.StartsWith(status,StringComparison.Ordinal)){string said=line.Substring(status.Length);if(tag=="KRKR")KrkrKagStatus(said);Diagnostic(label+" "+said);continue;}/* a game nobody calibrated (native/MeguLitRenpy.py #clearline, native/megulithook/RgssPage.rb.h): the speaker of the next sentence; a sentence or a game the script cannot follow */{var said=PageSays(line,tag);if(said!=null){Emit(said);continue;}}/* what the glyph colour sampler saw for a sentence (native/krkrtext/script.inc): log only */if(line.StartsWith("ToMe_KRKR colorlog ",StringComparison.Ordinal)){Diagnostic(label+" "+line.Substring(10));continue;}/* the game's own read flag at a click wait (KAG getCurrentRead): the sentence on screen is read / new, also when it was written back hidden and nothing is drawn */if(line=="ToMe_KRKR read v=0"||line=="ToMe_KRKR read v=1"||line=="ToMe_RENPY read v=0"||line=="ToMe_RENPY read v=1"){Emit(new{type="hookEngineRead",engine=label,read=line.EndsWith("1",StringComparison.Ordinal)});continue;}var info=PageInfo(line);if(info!=null)Emit(info);else{var dialog=System.Text.RegularExpressions.Regex.Match(line,@"^ToMe_DIALOG engine=(\w+) visible=([01])$");if(dialog.Success){EngineDialogHidden=dialog.Groups[2].Value=="0";Diagnostic(label+" dialog visible="+dialog.Groups[2].Value);Emit(new{type="hookDialog",engine=dialog.Groups[1].Value,visible=dialog.Groups[2].Value=="1"});}else{var font=System.Text.RegularExpressions.Regex.Match(line,@"^ToMe_KRKR font size=(\d+) bold=([01])(?: pfont=(\S{1,80}))? face=(.{1,64})$");if(font.Success){/* a Japanese game on a Chinese system reads its own font name through code page 936: read it back as 932 */string face=font.Groups[4].Value,back=Unmojibake(face);if(back.Length>0&&back!=face&&System.Text.RegularExpressions.Regex.IsMatch(back,"[ぁ-ヿＡ-Ｚ]|ゴシック|明朝"))face=back;Diagnostic(label+" font "+face+" "+font.Groups[1].Value+"px");Emit(new{type="hookFont",engine=label,face=face,size=Int32.Parse(font.Groups[1].Value),bold=font.Groups[2].Value=="1",prerendered=font.Groups[3].Value});}}}}}}}catch(Exception e){Diagnostic(label+" pipe "+e.Message);Thread.Sleep(1000);}}}){IsBackground=true}.Start();}
  static string BoundExe(){string exe="";IntPtr h=OpenProcess(0x1000,false,Pid);if(h==IntPtr.Zero)return "";try{var sb=new System.Text.StringBuilder(32768);int size=sb.Capacity;if(QueryFullProcessImageName(h,0,sb,ref size))exe=sb.ToString();}finally{CloseHandle(h);}return exe;}
  static void PageDll(string dll,string pipe,string tag,string loader,string[] args){string label=tag.ToLowerInvariant();PagePipe(pipe,tag);var start=new ProcessStartInfo(loader,Pid+" "+args[1]+" \""+args[2]+"\" "+args[3]+" \""+dll+"\""){UseShellExecute=false,CreateNoWindow=true,RedirectStandardError=true};
   using(var child=Process.Start(start)){if(!child.WaitForExit(12000)){Diagnostic(label+" positions load timed out");return;}Diagnostic(child.ExitCode==0?label+" positions loaded":label+" positions failed: "+child.StandardError.ReadToEnd().Trim());}}
@@ -2145,6 +2176,10 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
    UnsafeFileFor=file;SessionFileFor=session;MemorySaved=true;Connected=true;Enabled=true;ReplacementEnabled=true;HookTarget.ChineseText=false;
    /* the selected line veiled, both twins veiled with it */
    reset();if(String.IsNullOrEmpty(ask(line,S))||String.IsNullOrEmpty(ask(line,T))||String.IsNullOrEmpty(ask(line,W))||cover())return false;
+   /* draw.unityLines: the hook covers the component, so the same line goes back as it is, also with a colour of its own inside; off again = the veil */
+   reset();UnityLinesInfo("ToMe_UNITYLINE on");
+   if(ask(line,S)!=""||ask(line,T)!=""||ask("<color=#ff0000>"+line.Substring(0,4)+"</color>"+line.Substring(4),S)!=""||cover())return false;
+   UnityLinesInfo("ToMe_UNITYLINE off");reset();if(String.IsNullOrEmpty(ask(line,S)))return false;
    /* #696 review: the hook keeps every answer 500 ms, so the selected line's redraws ask again. They get the same answer from the memo without the work of a first answer (the skip-burst count stays as it was: a first answer of a line already shown sets it to 0); a twin asking the same line is decided again every time (its JaTwinHiddenAt moves); LeaveGen, the generation or a switch in the state misses */
    reset();{string first=ask(line,S);if(String.IsNullOrEmpty(first))return false;lock(Gate)BurstRun=5;lock(answers)answers.Clear();
     if(ask(line,S)!=first)return false;lock(Gate){if(BurstRun!=5)return false;}
@@ -2343,6 +2378,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
  static bool GlyphLineStandDown(Candidate c){return c!=null&&c.embed&&!c.hideOnly&&(GlyphPassLeaked||!ProfileGlyphTrial&&!GlyphProven);}
  /* the engine side already draws this line invisible (hide.engineAlone): a glyph blanked as well stays blank in the engine's glyph cache */
  static volatile bool ProfileEngineAlone;
+ static volatile bool ProfileEngineOnly;
  static bool EngineAlone(){return ProfileEngineAlone&&Volatile.Read(ref EngineHideOn)>0&&!EngineTrialFailed;}
  static bool GlyphWanted(){lock(Gate){Candidate c;return !EngineAlone()&&!GpuSact2Ready&&!HookTarget.ChineseText&&!GlyphCached&&Enabled&&(ReplacementEnabled||ProbeWanted)&&Selected!=""&&Candidates.TryGetValue(Selected,out c)&&(c.gdiProbe||GlyphAll||RememberedHide(c));}}
  /* is the font layer in the game connected and armed for the selected stream's lines? Sent with every hookSource line (glyphWatch):
@@ -2829,10 +2865,12 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
   {bool was=ProfileHistoryAfterLive;ProfileHistoryAfterLive=!(d!=null&&d.TryGetValue("historyAfterLive",out av)&&false.Equals(av));if(was!=ProfileHistoryAfterLive)Diagnostic("profile historyAfterLive "+ProfileHistoryAfterLive);}
   {var cues=d!=null&&d.TryGetValue("movieCues",out av)?MovieCuesFrom(av):new string[0];if(String.Join(",",cues)!=String.Join(",",ProfileMovieCues))Diagnostic("profile movieCues "+cues.Length);ProfileMovieCues=cues;}
   {bool was=ProfileEngineAlone;ProfileEngineAlone=d!=null&&d.TryGetValue("engineAlone",out av)&&true.Equals(av);if(was!=ProfileEngineAlone)Diagnostic("profile engineAlone "+ProfileEngineAlone);}
+  {bool was=ProfileEngineOnly;ProfileEngineOnly=d!=null&&d.TryGetValue("engineOnly",out av)&&true.Equals(av);if(was!=ProfileEngineOnly)Diagnostic("profile engineOnly "+ProfileEngineOnly);}
   {bool was=ProfileEngineResync;ProfileEngineResync=d!=null&&d.TryGetValue("engineResync",out av)&&true.Equals(av);if(was!=ProfileEngineResync)Diagnostic("profile engineResync "+ProfileEngineResync);}
   {bool was=ProfileLabelRecheck;ProfileLabelRecheck=d!=null&&d.TryGetValue("labelRecheck",out av)&&true.Equals(av);if(was!=ProfileLabelRecheck)Diagnostic("profile labelRecheck "+ProfileLabelRecheck);}
   {bool was=ProfileKrkrAnyPackage;ProfileKrkrAnyPackage=d!=null&&d.TryGetValue("krkrAnyPackage",out av)&&true.Equals(av);if(was!=ProfileKrkrAnyPackage)Diagnostic("profile krkrAnyPackage "+ProfileKrkrAnyPackage);}
   {bool was=ProfileKrkrStdcall;ProfileKrkrStdcall=d!=null&&d.TryGetValue("krkrStdcall",out av)&&true.Equals(av);if(was!=ProfileKrkrStdcall)Diagnostic("profile krkrStdcall "+ProfileKrkrStdcall);}
+  {bool was=ProfileRgssLines;ProfileRgssLines=d!=null&&d.TryGetValue("rgssLines",out av)&&true.Equals(av);if(was!=ProfileRgssLines)Diagnostic("profile rgssLines "+ProfileRgssLines);if(RgssReady)RgssText();}
   {bool was=ProfileSettled;lock(KrkrWait)ProfileSettled=d!=null&&d.TryGetValue("profileSettled",out av)&&true.Equals(av);if(was!=ProfileSettled)Diagnostic("profile settled "+ProfileSettled);if(ProfileSettled)KrkrSettled();}
   {bool was=ProfileGlyphTrial;ProfileGlyphTrial=!(d!=null&&d.TryGetValue("glyphTrial",out av)&&false.Equals(av));if(was!=ProfileGlyphTrial)Diagnostic("profile glyphTrial "+ProfileGlyphTrial);}
   string target=d!=null&&d.TryGetValue("textTarget",out av)?Convert.ToString(av):"";
@@ -2871,6 +2909,7 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
 ]{1,16}】\s*$");
  static bool EngineAside(string text){return text.Length>0&&(EngineNamePlate.IsMatch(text)||EmbedTextPolicy.Label(text)&&!SpokenPiece(text));}
  static bool EngineAllOk(string text){text=text??"";DateTime now=DateTime.UtcNow;
+  if(ProfileEngineOnly)return true; /* hide.engineOnly: the stream is a string the game goes on using, it is never written back */
   if(ProfileTrial==0)return false; /* this game's diff: no engine pass-through, lines are written back hidden */
   if(ProfileSkipAside&&Volatile.Read(ref EngineHideOn)>0&&!EngineTrialFailed&&EngineAside(text))return true;
   if(EngineHideProven){
@@ -2948,6 +2987,14 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
    lock(KrkrWait){ProfileSettled=false;KrkrWaiting=null;}
    reset("{}");if(ProfileTrial!=-1||ProfileUnconfirmed!=2||ProfileClickMs!=EngineBatchMs||!ProfileSkipAside||!EngineAllOk("「一行目。」"))return false;
    reset("{\"engineTrial\":{\"enabled\":false}}");if(EngineAllOk("「一行目。」"))return false;
+   reset("{\"rgssLines\":true}");if(!ProfileRgssLines||RgssPiped!=0)return false;reset("{}");if(ProfileRgssLines)return false;
+   foreach(string tag in new[]{"RENPY","RGSS"}){string pre="ToMe_"+tag+" ",engine=tag.ToLowerInvariant();Func<string,Dictionary<string,object>> says=l=>Json.Deserialize<Dictionary<string,object>>(Json.Serialize(PageSays(l,tag)));
+    var said=says(pre+"who text=アリス");if(said==null||(string)said["type"]!="hookName"||(string)said["text"]!="アリス")return false;
+    said=says(pre+"lost what=line");if(said==null||(string)said["type"]!="hookEngineLost"||(string)said["engine"]!=engine||(string)said["what"]!="line")return false;
+    said=says("ToMe_DRAWRUN engine="+engine+" ready");if(said==null||(string)said["type"]!="hookEngineDraw"||(string)said["engine"]!=engine)return false;
+    if(PageSays(pre+"who text=",tag)!=null||PageSays("ToMe_DRAWRUN engine=bgi ready",tag)!=null)return false;}
+   if(PageSays("ToMe_KRKR who text=アリス","KRKR")!=null)return false;
+   reset("{\"engineOnly\":true}");EngineHideOn=0;EngineTrialFailed=true;if(!EngineAllOk("「一行目。」")||!EngineAllOk("「二行目。」"))return false;reset("{}");if(ProfileEngineOnly)return false;
    reset("{\"engineTrial\":{\"skipAside\":false}}");if(!EngineAllOk("■自動車（車内／走行）")||EngineTrialText!="■自動車（車内／走行）")return false;
    reset("{\"engineTrial\":{\"unconfirmedLines\":1,\"clickMs\":200}}");if(ProfileUnconfirmed!=1||ProfileClickMs!=200)return false;
    EngineHideProven=true;if(!EngineAllOk("「一行目。」"))return false;EngineBatchAt=DateTime.UtcNow.AddSeconds(-5);if(EngineAllOk("「二行目。」")||!EngineTrialFailed)return false;
@@ -3192,6 +3239,9 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
       return new{type="hookEngineDraw",engine="reallive",line=s};
     if(s!=null && s.Length<=420 && s.StartsWith("ToMe_DRAWRUN engine=spikechunsoft ",StringComparison.Ordinal))
       return new{type="hookEngineDraw",engine="spikechunsoft",line=s};
+    // the dialogue component's characters and places (native/megulithook/UnityLines.h -> core/unity-lines.cjs); on / off stay the bridge's (UnityLinesInfo)
+    if(s!=null&&s.Length<=490&&(s.StartsWith("ToMe_UNITYLINE cells\t",StringComparison.Ordinal)||s.StartsWith("ToMe_UNITYLINE gone\t",StringComparison.Ordinal)||s.StartsWith("ToMe_UNITYLINE who\t",StringComparison.Ordinal)||s=="ToMe_UNITYLINE lost"))
+      return new{type="hookEngineDraw",engine="unity",line=s};
     // draw.engineBody (core/engine-body.cjs): the hidden dialogue's characters, readings and page end; the observation rows (run=) stay diagnostics
     {var ready=Regex.Match(s??"",@"^ToMe_DRAWRUN engine=([a-z]{2,16}) ready$");if(ready.Success)return new{type="hookEngineDraw",engine=ready.Groups[1].Value,line=s};}
     {var body=Regex.Match(s??"","^ToMe_DRAWRUN engine=(bgi|majiro|malie|nexas|reallive|softpal|advhd|fvp) (?:body|typing|ruby|cleared)=[0-9]");
@@ -3228,6 +3278,8 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
   const string spike="ToMe_DRAWRUN engine=spikechunsoft line=1 tag=82d95b1c n=1 at=0 cells=36,388,32,32";
   if(EngineInfo(spike)==null||EngineInfo("ToMe_DRAWRUN engine=spikechunsoft clear=1")==null||EngineInfo(spike+new string('0',420))!=null)return false;
   const string logRow="ToMe_CHARS engine=unity line=3 hidden=1 sw=800 sh=600 vx=0 vy=0 vw=800 vh=600 n=1 rects=40,60,20,24 role=log id=Nlog:19_0 text=声";
+  const string unityLine="ToMe_UNITYLINE cells\tline\t1\t1\t1280\t720\t24\tffffff\t0\t1\t100,500,24,24,54b2;";
+  if(EngineInfo(unityLine)==null||EngineInfo("ToMe_UNITYLINE gone\tline\t1")==null||EngineInfo("ToMe_UNITYLINE who\t82b9;")==null||EngineInfo("ToMe_UNITYLINE on")!=null||EngineInfo(unityLine+new string('0',450))!=null)return false;
   if(EngineInfo(logRow)==null||EngineInfo(logRow.Replace("Nlog:","Other:"))!=null)return false;
   const string ui="UnityEngine.UI:UnityEngine.UI:Text:set_text:1:JIT:UNITY",line="駅に着いた。";
   const uint token=994590436u;
@@ -3344,7 +3396,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
    IntPtr process=OpenProcess(0x1000,false,Pid);if(process==IntPtr.Zero)throw new Win32Exception(Marshal.GetLastWin32Error(),"无法读取绑定游戏的位数");bool wow;try{if(!IsWow64Process(process,out wow))throw new Win32Exception(Marshal.GetLastWin32Error(),"无法识别游戏位数");}finally{CloseHandle(process);}string bit=Environment.Is64BitOperatingSystem&&!wow?"64":"32";
    string adaptHook=AdaptHook(root,bit),hook=adaptHook??(File.Exists(Path.Combine(root,"MeguLitHook"+bit+".dll"))?Path.Combine(root,"MeguLitHook"+bit+".dll"):Path.Combine(root,"LunaHook"+bit+".dll")),loader=Path.Combine(folder,"HookInjector"+bit+".exe");if(!File.Exists(hook)||!File.Exists(loader))throw new Exception("缺少当前游戏所需的 LunaHook"+bit+".dll 或注入组件");
    FlushDiagnostics();try{string diagnostic=Under("logs","hook-diagnostics.log");if(File.Exists(diagnostic)){string archived=Under("logs","hook-diagnostics-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff")+".log");File.Move(diagnostic,archived);}}catch{}Diagnostic("runtime "+root);
-   ProcessEvent connected=OnConnect,disconnected=OnDisconnect;CreateEvent create=OnCreate;DestroyEvent destroy=OnDestroy;OutputEvent output=OnOutput;InfoEvent info=(t,s)=>{if(GuestInfo(s)||UtageReadInfo(s)||HigurashiSceneInfo(s)||NaninovelDrops.AcceptNative(s))return;Diagnostic("info "+t+" "+s);var match=System.Text.RegularExpressions.Regex.Match(s??"",@"(?:Euphoria474_DRAW skip|ToMeSG_EMBED cleared) #(\d+)");if(match.Success)Emit(new{type="hookRender",count=Int64.Parse(match.Groups[1].Value),at=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()});
+   ProcessEvent connected=OnConnect,disconnected=OnDisconnect;CreateEvent create=OnCreate;DestroyEvent destroy=OnDestroy;OutputEvent output=OnOutput;InfoEvent info=(t,s)=>{UnityLinesInfo(s);if(GuestInfo(s)||UtageReadInfo(s)||HigurashiSceneInfo(s)||NaninovelDrops.AcceptNative(s))return;Diagnostic("info "+t+" "+s);var match=System.Text.RegularExpressions.Regex.Match(s??"",@"(?:Euphoria474_DRAW skip|ToMeSG_EMBED cleared) #(\d+)");if(match.Success)Emit(new{type="hookRender",count=Int64.Parse(match.Groups[1].Value),at=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()});
     // Where the game draws the current line, in the engine's own units (ToMeTextPos.h); MeguLit maps it to the screen.
     var engineInfo=EngineInfo(s);if(engineInfo!=null)Emit(engineInfo);if((s??"").StartsWith("ToMe_DRAWRUN engine=",StringComparison.Ordinal)&&s.EndsWith(" ready",StringComparison.Ordinal)&&!EngineLayoutReady){EngineLayoutReady=true;lock(Gate)FlushFit();}if((s??"").StartsWith("MeguLit_GDIHIDE hit",StringComparison.Ordinal))GdiHideHit(s.Substring(20));if((s??"").StartsWith("MeguLit_SRCHIDE hit",StringComparison.Ordinal))SourceHideHit(s);if((s??"").StartsWith("MeguLit_MARKS hit",StringComparison.Ordinal))MarksHit(s.Substring(18));if((s??"").StartsWith("MeguLit_DRAWSKIP ready",StringComparison.Ordinal))DrawSkipReady(s);if((s??"").StartsWith("MeguLit_DRAWSKIP hit",StringComparison.Ordinal))DrawSkipHit(s);};InsertEvent insert=OnInsert;EmbedEvent embed=OnEmbed;QueryEvent query=s=>IntPtr.Zero;GameEvent game=GuestGame;Keep.AddRange(new Delegate[]{connected,disconnected,create,destroy,output,info,insert,embed,query,game});
    if(GenericHookStart())WaitStartupSettled(Pid);
@@ -3358,6 +3410,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
    PreArmSignature();
    KrkrText(bit,loader,args);
    RenpyText(bit,loader,args);
+   RgssReady=true;RgssText();
    FontProbe(bit,loader,args);
    if(GpuDrawProbe)GpuHide(bit,loader,args);
    ScnCapture(bit,loader,args);

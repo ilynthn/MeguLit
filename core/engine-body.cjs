@@ -69,7 +69,7 @@ function ready(h,engine){
  const pid=h.gamePid?.()||0;
  if(engine)h.engineLayout={pid,engine};
  const e=h.engineLayout?.pid===pid?h.engineLayout.engine:'';
- if(e&&(!PLACES[e]||PLACES[e](h)))h.layoutNotNeeded(e);
+ if(e&&(!PLACES[e]||PLACES[e](h))){h.layoutFound(e);h.layoutNotNeeded(e);}
 }
 /* -> {ruby|body|cleared: <message>, ...}, null for anything else */
 function parse(line){

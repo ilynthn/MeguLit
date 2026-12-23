@@ -202,6 +202,7 @@ static bool SafeToUnload()
 	   host (which runs engine detection again, MeguLitRehijack). No thread is ever suspended on this path. */
 	return false;
 }
+void MeguLitArtemisBeforeDetach();
 void MeguLitUiHideBeforeDetach();
 #ifdef _WIN64
 void MeguLitYuzuBeforeDetach();
@@ -236,6 +237,7 @@ DWORD WINAPI Pipe(LPVOID)
 		host_connected = true;
 		while (running)
 			ParseCommand(hostPipe, running);
+		MeguLitArtemisBeforeDetach(); /* ArtemisBody.h: the hidden dialogue layer gets its alpha back first */
 		MeguLitUiHideBeforeDetach(); /* Il2cppUiHide.h (UnityEngine.cpp): renderers hidden at alpha 0 get their alpha back first */
 #ifdef _WIN64
 		MeguLitYuzuBeforeDetach(); /* YuzuGuestText.h (YuzuEngine.cpp): guest strings blanked by the yuzu hook get their text back */

@@ -19,7 +19,23 @@ test('the keys are on for a game of these engines nobody calibrated, off for a s
  for(const k of nscr){assert.equal(Profiles.get(Profiles.profileFor({engine:'nscripter'}),k,null),true,k);assert.equal(Profiles.get(seededFor('nscripter'),k,null),false,k);}
  for(const e of LAYOUT)for(const k of ['page.engineRows','page.reportClear','page.rowContinues','page.engineRowsFit','page.pageVerdict','source.labelRecheck','source.joinWraps','hide.awayWithoutLine','draw.placedRubyFit','draw.engineBody'])
   {assert.equal(Profiles.get(Profiles.profileFor({engine:e}),k,null),true,e+' '+k);assert.notEqual(Profiles.get(seededFor(e),k,null),true,e+' '+k);}
- for(const e of ['renpy','unity'])for(const k of kiri)assert.equal(Profiles.get(Profiles.profileFor({engine:e}),k,null),false,e+' '+k);
+ const renpy=['page.engineRowsFit','page.pageVerdict','source.labelRecheck','source.joinWraps','source.engineLines','hide.awayWithoutLine','hide.engineResync','hide.engineOnly','draw.placedRubyFit','draw.inkIsText'];
+ for(const k of renpy){assert.equal(Profiles.get(Profiles.profileFor({engine:'renpy'}),k,null),true,k);assert.equal(Profiles.get(seededFor('renpy'),k,null),false,k);}
+ const unity=['page.engineRowsFit','page.pageVerdict','source.labelRecheck','source.joinWraps','source.engineLines','hide.awayWithoutLine','hide.engineResync','draw.unityLines','draw.placedRubyFit','draw.inkIsText'];
+ for(const e of ['unity','utage','naninovel'])for(const k of unity){assert.equal(Profiles.get(Profiles.profileFor({engine:e}),k,null),true,e+' '+k);assert.equal(Profiles.get(seededFor(e),k,null),false,e+' '+k);}
+ for(const k of ['page.engineRowsFit','page.pageVerdict','source.labelRecheck','source.joinWraps','source.engineLines','hide.awayWithoutLine','hide.engineResync','hide.engineOnly','draw.rgssLines','draw.placedRubyFit','draw.inkIsText']){assert.equal(Profiles.get(Profiles.profileFor({engine:'rgss'}),k,null),true,k);assert.equal(Profiles.get(seededFor('rgss'),k,null),false,k);}
+ for(const k of ['source.labelRecheck','placement.engineBody','draw.artemisBacklog','draw.artemisLayerHide','draw.placedRubyFit']){assert.equal(Profiles.get(Profiles.profileFor({engine:'artemis'}),k,null),true,k);assert.equal(Profiles.get(seededFor('artemis'),k,null),false,k);}
+});
+
+/* draw.inkIsText: black text on light paper, the reader's own text setting is light */
+test('draw.inkIsText off takes near black for an outline (main); on, the engine\'s own text colour is painted; the player\'s colour stays first',t=>{
+ const S=require('../web/reader/modules/game-style.js'),paint=(ink,settings={},color='#000000')=>{globalThis.MeguLitProfile={get:(k,d)=>k==='draw.inkIsText'?ink:d};
+  const s={...S.defaults,...settings};return [S.linePaint(s,'俺は人間だ。',color)?.color??null,S.paintFor(s,false,color).color];};
+ t.after(()=>delete globalThis.MeguLitProfile);
+ assert.equal(paint(false)[0],null);assert.notEqual(paint(false)[1],'#000000');
+ assert.deepEqual(paint(true),['#000000','#000000']);
+ assert.equal(paint(true,{colorSource:'user'})[0],null);
+ for(const ink of [false,true])assert.deepEqual(paint(ink,{},'#3c4a6a'),['#3c4a6a','#3c4a6a']);
 });
 
 /* page.rowContinues (KAG [l]: a click wait inside a row, the next line goes on in the same row, right of it) */
@@ -46,7 +62,7 @@ test('page.rowContinues on: the line that goes on in the same row stays on the p
 test('the bridge is told the new switches only when the profile turns them on',t=>{
  const hook=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},()=>{},()=>{},()=>0);hook.trace=()=>{};t.after(()=>hook.stop());
  const keys={'hide.engineResync':'engineResync','source.labelRecheck':'labelRecheck','draw.krkrAnyPackage':'krkrAnyPackage','draw.krkrStdcall':'krkrStdcall'};
- for(const profile of [Profiles.profileFor({}),seededFor('kirikiri'),Profiles.profileFor({engine:'renpy'})]){
+ for(const profile of [Profiles.profileFor({}),seededFor('kirikiri'),seededFor('renpy'),seededFor('unity')]){
   hook.profile=profile;const sent=hook.bridgeProfile();for(const f of Object.values(keys))assert.ok(!(f in sent),profile.engine+' '+f);
  }
  hook.profile=Profiles.profileFor({engine:'kirikiri'});const sent=hook.bridgeProfile();for(const f of Object.values(keys))assert.equal(sent[f],true,f);
