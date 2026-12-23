@@ -106,6 +106,23 @@ test('库里拖动毛玻璃的 Alt+T 面板：拖动中模糊垫片跟着面板�
   assert.ok(plate, `拖动中垫片在面板正下方（面板 ${during.rect}，垫片 ${JSON.stringify(during.plates.map(p => p.rect))}）`);
 });
 
+/* 2026-12-23：浅色书页上的点读框底色只有八九成不透明，正文的大字清楚地透进卡片，压在释义下面。不选毛玻璃也要把底下的书页模糊掉。
+   「句中：」一行把原文的片假名写成平假名（ラグビー部 → らぐびーぶ），和词条读音 ラグビーぶ 看着像两个读音 */
+test('库里的点读框总是模糊掉底下的书页；片假名照原文写', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
+  const cdp = await open(t, '/page.html', 'plain');
+  const card = (word, base, reading, entry) => cdp.evaluate(inside(`const b=window.__megulitChinese;b.closeLocalSelection?.();
+    b.localLookup=async()=>(${JSON.stringify({ surface: word, morphology: { surface: word, base, reading, wordClass: '名词' }, entries: [{ id: 1, spellings: [base], readings: [entry], pos: ['名词'], definitions: ['释义'] }] })});
+    const s=document.createElement('span');s.textContent=${JSON.stringify(word)};s.style.cssText='position:fixed;left:300px;top:200px';document.body.append(s);
+    b.openLocalSelection({text:${JSON.stringify(word)},start:0,end:${[...word].length}},s);await new Promise(r=>setTimeout(r,1500));
+    return document.querySelector('.megulit-selection-card .megulit-word-reading')?.textContent`));
+  assert.equal(await card('ラグビー部', 'ラグビー部', 'らぐびーぶ', 'ラグビーぶ'), 'ラグビーぶ', '两个读音一样，不再多写一行');
+  const look = await cdp.evaluate(LOOKS('.megulit-selection-card'));
+  const plate = look.plates.find(p => p.rect.every((v, i) => Math.abs(v - look.rect[i]) <= 2));
+  assert.ok(plate, `点读框正下方垫着模糊（卡片 ${look.rect}，垫片 ${JSON.stringify(look.plates)}）`);
+  assert.match(plate.filter, /blur\(1[2-9]px\)/);
+  assert.match(await card('ジャム瓶', 'ジャム瓶', 'じゃむびん', 'ジャムびん・ジャムかめ'), /句中：ジャムびん/);
+});
+
 /* 音量、语速滑条的长度和它所在设置页内容区的宽度 */
 const SLIDERS = inside(`const pane=document.querySelector('.megulit-cn-dialog [data-menu-category=voice]');if(!pane)return null;
  return {pane:Math.round(pane.getBoundingClientRect().width),sliders:['aivisVolume','aivisSpeed'].map(k=>Math.round(pane.querySelector('input[data-v4-key='+k+']')?.getBoundingClientRect().width||0))};`);

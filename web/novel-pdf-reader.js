@@ -318,7 +318,7 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
     clearTimeout(scrubTimer);
     scrubRender?.abort();
     scrubRender = null;
-    indicator.textContent = doc ? `${number ?? activePage} / ${doc.numPages}` : '';
+    indicator.textContent = number && doc ? `${number} / ${doc.numPages}` : pageLabel();
     if (!number) {
       scrubStarted = -Infinity;
       // Keep the final preview visible until the full page replaces it.
@@ -507,6 +507,7 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
 
   const isWide = page => (sizes.get(page)?.aspect||typical)>1.15;
   /* the pages on screen in a paged mode: one, or two side by side */
+  const pageLabel = () => doc ? `${activePage}${lastShown()>activePage?'–'+lastShown():''} / ${doc.numPages}` : '';
   function pagesAt(page) {
     return mode().double&&doc?pdfSpread(page,doc.numPages,{cover:prefs().cover,wide:isWide}):[page];
   }
@@ -745,7 +746,7 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
     button('fit').disabled=!doc;
     button('favorite').disabled=!rendered.has(activePage);
     indicator.hidden=!doc||!prefs().pageNumber;
-    indicator.textContent=doc?`${activePage}${lastShown()>activePage?'–'+lastShown():''} / ${doc.numPages}`:'';
+    indicator.textContent=pageLabel();
     const horizontalReverse=mode().reverse;
     button('previous').textContent=mode().vertical?'⌃':horizontalReverse?'›':'‹';
     button('next').textContent=mode().vertical?'⌄':horizontalReverse?'‹':'›';

@@ -1662,6 +1662,8 @@ html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7
 }
 .nr-body p { margin: 0 0 .85em; text-indent: 2em; word-break: break-word; }
 .novel-reader[data-mode="paged"] .nr-viewport { contain: paint; }
+/* 滚动容器也要竖排：起点才在右边，scrollLeft 往左为负。只有正文竖排时，一打开就停在最左边，也就是章末 */
+.novel-reader[data-dir="v"] .nr-viewport { writing-mode: vertical-rl; }
 .novel-reader[data-dir="v"] .nr-body { writing-mode: vertical-rl; text-orientation: upright; height: 100%; }
 .novel-reader[data-dir="v"] .nr-body p { text-indent: 1.6em; margin: 0 0 0 .8em; }
 .novel-reader[data-mode="scroll"] .nr-body {
@@ -2260,7 +2262,7 @@ body.nv-reading-body {
   animation: nr-menu-enter 210ms cubic-bezier(.17,.8,.27,1) both;
 }
 .nr-reader-ui .nr-panel[hidden] { display: none; }
-.novel-reader[data-panel="type"] .nr-panel { width: min(550px, calc(100% - 28px)); }
+.novel-reader[data-panel="type"] .nr-panel { width: min(400px, calc(100% - 28px)); }
 .nr-reader-ui .nr-panel-head { border: 0; padding: 11px 13px 6px 17px; }
 .nr-panel-head b { font-size: 15px; }
 .nr-panel-head span { margin-left: auto; }
@@ -2479,7 +2481,8 @@ body > .nr-host.nr-fullscreen {
       animation: none;
     }
     /* 正文就在面板底下：底色要实到字透不出来 */
-    .nr-reader-ui[data-reader-glass] .nr-panel { background: color-mix(in srgb, var(--nr-glass-halo) 94%, transparent); }
+    .nr-reader-ui[data-reader-glass] .nr-panel,
+    .nv-pdf .nr-reader-ui[data-reader-glass] .nr-menu-list { background: color-mix(in srgb, var(--nr-glass-halo) 94%, transparent); }
     .nr-reader-ui[data-reader-glass] [data-glass-moving="close"] { pointer-events: none; }
     .nr-menu:has(> [data-glass-moving]) { z-index: 7; }
     .nr-reader-ui[data-reader-glass] :is(.nr-menu-list, .nr-panel) :is(button, input, select):not(.nr-presets button) {
@@ -2936,7 +2939,8 @@ dialog.nv-import-dialog { width: min(520px, calc(100vw - 32px)); }
   translate: -50% 0;
   inset-block-end: max(7px, var(--nr-control-vertical) - 10px);
   box-sizing: border-box;
-  width: calc(100% - clamp(320px, 24vw, 400px));
+  /* 两边各留出右下角阅读菜单的宽度，菜单开着时条不压在它上面 */
+  width: max(400px, calc(100% - 720px));
   padding: 8px 20px;
   border-radius: 16px;
   pointer-events: auto;

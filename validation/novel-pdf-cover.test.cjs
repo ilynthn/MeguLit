@@ -569,7 +569,7 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     assert(await browser.evaluate(`(()=>{
       const menu=document.querySelector('[data-reader-menu]');
       return !menu.hidden&&menu.querySelector('[data-pdf-setting=mode]').closest('details').open&&
-        menu.querySelector('[data-pdf-setting=mode]').options.length===6&&menu.scrollHeight>=menu.clientHeight;
+        menu.querySelector('[data-pdf-setting=mode]').options.length===8&&menu.scrollHeight>=menu.clientHeight;
     })()`));
     const pdfOptions = 'document.querySelector(".nv-pdf-options")';
     assert.deepEqual(await browser.evaluate(`(() => {
@@ -612,6 +612,20 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     await browser.evaluate('turn("ArrowLeft")');
     await waitUntil(()=>pageIs(2));
     await waitForColor('0,0,255');
+    /* 双页：第一页单独显示，之后两页一对，右边是前一页；翻一下走两页 */
+    await setting('mode','double-rtl');
+    await browser.evaluate('turn("Home")');
+    const pairText=()=>browser.evaluate('document.querySelector("[data-pdf-indicator]").textContent');
+    await waitForReader(browser, 'document.querySelector("[data-pdf-indicator]").textContent.startsWith("1 /")');
+    await browser.evaluate('turn("ArrowLeft")');
+    await waitForReader(browser, 'document.querySelector("[data-pdf-indicator]").textContent.startsWith("2–3 /")');
+    assert.match(await pairText(),/^2–3 \/ /);
+    const shownPages=()=>browser.evaluate(`[...document.querySelectorAll('.nv-pdf-stage canvas')].filter(c=>c.checkVisibility()&&c.width).map(c=>[c.getBoundingClientRect().left,[...c.getContext('2d').getImageData(0,0,1,1).data].slice(0,3).join(',')]).sort((a,b)=>a[0]-b[0]).map(c=>c[1])`);
+    await waitUntil(async()=>(await shownPages()).length===2);
+    assert.deepEqual(await shownPages(),['0,0,0','0,0,255'],'从右往左：第 2 页在右，第 3 页在左');
+    await browser.evaluate('turn("ArrowRight")');
+    await waitForReader(browser, 'document.querySelector("[data-pdf-indicator]").textContent.startsWith("1 /")');
+    await browser.evaluate('turn("ArrowLeft")');
     await setting('mode','page-down');
     await waitUntil(()=>pageIs(2));
     await browser.evaluate('turn("ArrowDown")');
@@ -844,9 +858,9 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     'extra thumbnails sharpen as the ruler expands');
     assert(await browser.evaluate(`(() => {
       const transform = new DOMMatrix(getComputedStyle(${track}).transform);
-      return Math.abs(transform.m41 % 38) === 16;
+      return Math.abs(transform.m41 % 72) === 16;
     })()`), 'a partial-page drag moves the ruler by pixels');
-    await mouse('mouseMoved', -334, 1);
+    await mouse('mouseMoved', -634, 1);
     await waitForReader(browser, `${center}.dataset.filmPage === '16'`);
     const dense = await tiles();
     assert(dense.length > 5);
@@ -860,10 +874,10 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     assert.equal(await browser.evaluate(scrubColor), '255,0,0', 'the PDF viewport shows the red target page while dragging');
     await snapshotFilmstrip('pdf-gallery-scrubbing');
     assert(await pageIs(7), 'a drag previews the page while the committed position stays put');
-    await mouse('mouseMoved', -215, 1);
+    await mouse('mouseMoved', -407, 1);
     await waitForReader(browser, `${scrubColor} === '0,0,0'`);
-    await mouse('mouseMoved', -334, 1);
-    await mouse('mouseReleased', -334, 0);
+    await mouse('mouseMoved', -634, 1);
+    await mouse('mouseReleased', -634, 0);
     await waitUntil(() => pageIs(16));
     assert(await browser.evaluate(`[...${track}.querySelectorAll('[data-retiring]')].some(tile =>
       tile.getAnimations().some(animation => animation.transitionProperty === 'filter'))`),
@@ -877,9 +891,9 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
       stage.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:box.left+box.width/2,clientY:box.top+box.height/2}));
     })()`);
     const bottom = await browser.evaluate(`${film}.getBoundingClientRect().bottom`);
-    assert(await browser.evaluate(`${film}.offsetHeight <= 54 && parseFloat(getComputedStyle(${film}).bottom) < 16`),
-      'the desktop capsule is thinner and sits closer to the bottom edge');
-    assert(await browser.evaluate(`parseFloat(getComputedStyle(${film}).borderRadius) >= ${film}.offsetHeight / 2`));
+    assert(await browser.evaluate(`${film}.offsetHeight <= 120 && parseFloat(getComputedStyle(${film}).bottom) < 16`),
+      'the strip stays low and close to the bottom edge');
+    assert(await browser.evaluate(`${center}.offsetWidth >= 64 && ${center}.offsetHeight >= 88`), 'a thumbnail is large enough to recognise the page');
     await toggleFilm();
     assert(await browser.evaluate(`!${film}.hidden && ${film}.inert && ${film}.getAnimations().length > 0`));
     await waitForReader(browser, `${film}.hidden`);

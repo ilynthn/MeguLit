@@ -290,7 +290,8 @@ export async function openReader(host, ctx) {
     if (vertical) {
       /* 竖排首版走横向滚动：vertical-rl 的多栏在"页↔栏"映射上不稳，
          滚动容器天然保持右→左的阅读顺序，翻页键滚一屏就是下一页 */
-      stage.style.padding = '26px 30px';
+      /* 右边让出退出和菜单两个按钮的位置 */
+      stage.style.padding = '28px 88px 28px 48px';
       const W = viewport.clientWidth;
       const H = viewport.clientHeight;
       setTranslationCapacity(H);
@@ -302,8 +303,9 @@ export async function openReader(host, ctx) {
       body.style.columnGap = '0';
       paras = [...body.querySelectorAll('[data-off]')];
       columns = [];
-      stride = W;
-      pages = Math.max(1, Math.round(body.scrollWidth / Math.max(1, W)));
+      /* 一屏翻过去留一列重叠：压在边上只露半个字的那一列，下一屏是完整的 */
+      stride = Math.max(1, W - Math.ceil((parseFloat(getComputedStyle(body).lineHeight) || 0) * 1.5));
+      pages = 1 + Math.ceil(Math.max(0, body.scrollWidth - W - 1) / stride);
       delete root.dataset.spread;
       observeFigures(viewport);
       return;
@@ -553,10 +555,13 @@ export async function openReader(host, ctx) {
       return;
     }
     const right = viewport.getBoundingClientRect().right;
-    viewport.scrollLeft += right - el.getBoundingClientRect().right;
-    page = Math.max(0, Math.min(pages - 1, Math.round(Math.abs(viewport.scrollLeft) / Math.max(1, stride))));
+    viewport.scrollLeft -= right - el.getBoundingClientRect().right;
+    page = verticalPage();
     scheduleTranslation();
   }
+
+  const verticalEnd = () => Math.abs(viewport.scrollLeft) >= viewport.scrollWidth - viewport.clientWidth - 2;
+  const verticalPage = () => verticalEnd() ? pages - 1 : Math.max(0, Math.min(pages - 1, Math.round(Math.abs(viewport.scrollLeft) / Math.max(1, stride))));
 
   function pageOfOffset(offset) {
     if (prefs.dir === 'v') {
@@ -2820,7 +2825,7 @@ export async function openReader(host, ctx) {
       return;
     }
     event.preventDefault();
-    if (prefs.dir === 'v' && ((event.deltaY > 0 && page < pages - 1) || (event.deltaY < 0 && page > 0))) {
+    if (prefs.dir === 'v' && ((event.deltaY > 0 && !verticalEnd()) || (event.deltaY < 0 && viewport.scrollLeft < -2))) {
       viewport.scrollLeft -= event.deltaY;
       return;
     }
@@ -2970,7 +2975,7 @@ export async function openReader(host, ctx) {
     if (exiting || prefs.dir !== 'v') return;
     resetHover();
     lastTurnAt = performance.now();
-    page = Math.max(0, Math.min(pages - 1, Math.round(Math.abs(viewport.scrollLeft) / Math.max(1, stride))));
+    page = verticalPage();
     queueProgress();
     scheduleRuby();
     scheduleTranslation();
@@ -2996,8 +3001,10 @@ export async function openReader(host, ctx) {
       return;
     }
     if (panel || glass.menuOpen || event.ctrlKey || event.altKey || event.metaKey) return;
-    const nextKeys = ['ArrowRight', 'ArrowDown', 'PageDown', ' '];
-    const prevKeys = ['ArrowLeft', 'ArrowUp', 'PageUp'];
+    /* 竖排往左读：左箭头是下一屏 */
+    const vertical = prefs.dir === 'v';
+    const nextKeys = [vertical ? 'ArrowLeft' : 'ArrowRight', 'ArrowDown', 'PageDown', ' '];
+    const prevKeys = [vertical ? 'ArrowRight' : 'ArrowLeft', 'ArrowUp', 'PageUp'];
     if (nextKeys.includes(event.key) || prevKeys.includes(event.key)) {
       event.preventDefault();
       if (!event.repeat) stepPage(nextKeys.includes(event.key));
