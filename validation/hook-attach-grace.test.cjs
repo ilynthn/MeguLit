@@ -52,6 +52,18 @@ for (const stall of [12500, 8 * 3600 * 1000]) test('a bridge that was heard unti
   } finally { r.h.stop?.(); fs.rmSync(r.dir, { recursive: true, force: true }); }
 });
 
+test('MeguLit stands still before its first timer: the bridge that had already reported is kept too', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const r = rig({ timer: true });
+  try {
+    r.say({ type: 'hookStatus', processAttached: true, hookActive: true }); await new Promise(res => setImmediate(res));
+    r.pass(13500); t.mock.timers.tick(1000);
+    assert.deepEqual(r.kills, [], 'nothing was read meanwhile: that is not the silence of the bridge');
+    for (let i = 0; i < 13; i++) { r.pass(1000); t.mock.timers.tick(1000); }
+    assert.equal(r.kills.length, 1, 'silent for more than 12 s while MeguLit listens: ended as before');
+  } finally { r.h.stop?.(); fs.rmSync(r.dir, { recursive: true, force: true }); }
+});
+
 test('a failed bridge ends dialogue probing and records the last startup error even if it arrives after exit', () => {
   const r = rig();
   try {
