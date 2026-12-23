@@ -144,7 +144,10 @@ function runtimes() {
 }
 /* An old setup program that only works on a Japanese Windows: MeguLit's own copy of Locale Emulator starts it, from a path without Japanese in it */
 function japaneseStart(file) {
-  const dir = path.join(APP, '..', 'dl', 'le'); if (!extract(path.join(APP, 'cache', 'Locale.Emulator.2.5.0.1.zip'), dir)) throw new Stop('unpack', 'locale helper'); const le = walk(dir).find(x => /^LEProc\.exe$/i.test(path.basename(x.f))).f, id = '6f2b0a52-7d11-4b7e-9d0a-1c5f0c7a9e21';
+  const dir = path.join(APP, '..', 'dl', 'le'); if (!extract(path.join(APP, 'cache', 'Locale.Emulator.2.5.0.1.zip'), dir)) throw new Stop('unpack', 'locale helper');
+  const at = walk(dir).find(x => /^LEInstaller\.exe$/i.test(path.basename(x.f))).f; // two of its libraries are inside its installer
+  cp.execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(APP, 'core', 'extract-locale.ps1'), '-Installer', at, '-OutputDirectory', path.dirname(at)], { windowsHide: true });
+  const le = walk(dir).find(x => /^LEProc\.exe$/i.test(path.basename(x.f))).f, id = '6f2b0a52-7d11-4b7e-9d0a-1c5f0c7a9e21';
   fs.writeFileSync(path.join(path.dirname(le), 'LEConfig.xml'), `<?xml version="1.0" encoding="utf-8"?><LEConfig><Profiles><Profile Name="Japanese" Guid="${id}" MainMenu="false"><Parameter></Parameter><Location>ja-JP</Location><Timezone>Tokyo Standard Time</Timezone><RunAsAdmin>false</RunAsAdmin><RedirectRegistry>true</RedirectRegistry><IsAdvancedRedirection>false</IsAdvancedRedirection><RunWithSuspend>false</RunWithSuspend></Profile></Profiles></LEConfig>`);
   const plain = path.join(GAMES, 'setup'); fs.renameSync(path.dirname(file), plain); return [le, ['-runas', id, path.join(plain, path.basename(file))], plain];
 }
@@ -231,7 +234,7 @@ async function reachText() {
   if (seen) return probe();
   throw new Stop('no-text', `the picture changed ${changed} times`);
 }
-const TRANSLATED = s => !!s && !/翻译暂不可用|暂时无法翻译/.test(s);
+const TRANSLATED = s => !!s && !/翻译暂不可用|暂时无法翻译|翻译中/.test(s);
 async function inspect(i, prev) {
   const p = await settle(prev), g = await game(), o = await origin(), L = { i, text: p.text, n: p.rects.length, cls: p.cls }; R.lines.push(L);
   if (!g) throw new Stop('game-exited');
