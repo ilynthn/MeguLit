@@ -564,6 +564,9 @@ module.exports={
      component's own, so a colour near black is the text. false = the kernel: near black over a light text setting is taken for an
      outline or a field nobody set, and the player's text colour stays */
   inkIsText:false,
+  /* 2026-12-24 (塩味の夢の中: pink letters with a pale shadow were set with a black outline): the page tells the outline and the shadows
+     of its own letters and the reader draws the same. false = the kernel: the reader's own outline and glow */
+  webLook:false,
   /* KiriKiri: the engine layer goes in also when no .xp3 sits next to the program: an archive appended to the program itself or a plain
      data folder with startup.tjs (native/HookBridge.cs KrkrPackage). false = the kernel: only with .xp3 archives next to the program */
   krkrAnyPackage:false,

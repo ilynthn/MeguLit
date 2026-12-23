@@ -19,7 +19,7 @@ test('a region report overtaken by a later one is dropped; another page and an u
 test('the page numbers every region report it sends',()=>{
  const source=fs.readFileSync(path.join(__dirname,'..','web','reader','bootstrap.js'),'utf8');
  const line=source.split(/\r?\n/).filter(l=>/^const (?:regionPage|numbered)=/.test(l)).join('\n');
- const numbered=new Function('performance',line+'\nreturn numbered;')({timeOrigin:1});
+ const numbered=new Function(line+'\nreturn numbered;')();
  const a=numbered({type:'galHitRegions',regions:[]}),b=numbered({type:'galHitRegions',regions:[]});
  assert.ok(a.page&&a.page===b.page&&b.order>a.order);
  assert.deepEqual(numbered({type:'galLookup'}),{type:'galLookup'});

@@ -29,7 +29,7 @@ function snapshot(){const values={...uiState};for(let i=0;i<localStorage.length;
 /* 2026-12-24 (ハロルドの冒険第1話: a short sentence was typed out, went, and was typed again): every message is a service call of its own on
    a thread of its own, and a typing line reports its region at each character. Calls overtake each other, so an older, shorter region
    could be put on the window after the whole line's. The reports of this page are numbered; the service drops one that comes late. */
-const regionPage=String(performance.timeOrigin)+':'+Math.random();let regionOrder=0;
+const regionPage=Date.now()+':'+Math.random();let regionOrder=0;
 const numbered=message=>message.type==='galHitRegions'?{...message,page:regionPage,order:++regionOrder}:message;
 window.__megulitTranslateRequest=payload=>{let message;try{message=JSON.parse(payload);}catch{return;}
  if(message.type==='loadGalPreferences'){restorePreferences().catch(error=>{status.textContent=String(error);});return;}
