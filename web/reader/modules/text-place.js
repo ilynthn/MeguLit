@@ -1026,6 +1026,11 @@
     if (!page?.lines?.length) return null;
     const map = mapper(page.client);
     let bottom = null;
+    /* over: the lower edge of the row the game draws itself right above the line (a name on a layer of its own) */
+    for (const l of page.lines) {
+      const edge = l.over > 0 && map([0, l.over - 1, 1, 1]), low = edge && edge[1] + edge[3];
+      if (edge && low < top + height / 2 && (bottom === null || low > bottom)) bottom = low;
+    }
     for (const l of page.lines) for (const r of l.rects) {
       const m = r && map(r);
       if (m && m[3] >= height * .7 && m[1] + m[3] / 2 < top && (bottom === null || m[1] + m[3] * (1 + fill) / 2 > bottom)) bottom = m[1] + m[3] * (1 + fill) / 2;
