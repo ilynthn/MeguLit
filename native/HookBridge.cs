@@ -763,16 +763,17 @@ static bool DialogueLike(string text){return text!=null&&text.Length<=600&&Syste
 /* 2026-12-23 (euphoria, no seed: the opening line 「――…………………。」 has no kana, so its stream was chosen only at the second
    line, 66 s later; until then the game's own first line stood there and the reader was empty) profile source.firstSentence: with
    no stream chosen yet, a line of a stream that writes back (it sits on the engine's display call) chooses it when it ends as a
-   sentence, whatever it is made of. A label, a path or a file name (any Latin letter, digit or sign) is not such a line. */
+   sentence, whatever it is made of. A label, a path or a file name (any Latin letter, digit or sign) is not such a line, nor is a
+   sentence with Han and no kana: a Chinese patch's 「你好。」 would choose its stream (the kana rule kept it out before). */
  static volatile bool ProfileFirstSentence;
- static bool FirstSentence(Candidate c,string text){if(!ProfileFirstSentence||Selected!=""||c==null||!c.embed)return false;string t=(text??"").Trim();return t.Length>=2&&t.Length<=600&&"。！？」』）".IndexOf(t[t.Length-1])>=0&&!Regex.IsMatch(t,"[\\x21-\\x7e]");}
+ static bool FirstSentence(Candidate c,string text){if(!ProfileFirstSentence||Selected!=""||c==null||!c.embed)return false;string t=(text??"").Trim();return t.Length>=2&&t.Length<=600&&"。！？」』）".IndexOf(t[t.Length-1])>=0&&!Regex.IsMatch(t,"[\\x21-\\x7e]")&&(!Regex.IsMatch(t,"[㐀-鿿豈-﫿]")||Regex.IsMatch(t,"[ぁ-ゖァ-ヺ]"));}
  static bool FirstSentenceSelfTest(){bool was=ProfileFirstSentence;string selected=Selected;try{Selected="";
   var writes=new Candidate{embed=true,name="EmbedYURISMessage"};var reads=new Candidate{embed=false,name="YU-RIS"};string pause="――…………………。";
   ProfileFirstSentence=false;if(FirstDialoguePiece(writes,pause))return false;/* the kernel: such a line never chooses a stream */
   if(!FirstDialoguePiece(writes,"ここは…どこだ。"))return false;
-  ProfileFirstSentence=true;if(!FirstDialoguePiece(writes,pause)||!FirstDialoguePiece(writes,"「……！」")||!FirstDialoguePiece(writes,"ここは…どこだ。"))return false;
+  ProfileFirstSentence=true;if(!FirstDialoguePiece(writes,pause)||!FirstDialoguePiece(writes,"「……！」")||!FirstDialoguePiece(writes,"「誰？　私は」")||!FirstDialoguePiece(writes,"ここは…どこだ。"))return false;
   if(FirstDialoguePiece(reads,pause))return false;/* a read-only stream speaks from anywhere: the kana rule stays */
-  foreach(string label in new[]{"……","―","。","LOAD。","bg01.png","(C)2011。","第1章。","セーブ"})if(FirstDialoguePiece(writes,label))return false;
+  foreach(string label in new[]{"……","―","。","LOAD。","bg01.png","(C)2011。","第1章。","セーブ","你好。","第一章。","「什么？」"})if(FirstDialoguePiece(writes,label))return false;
   Selected="self-test";return !FirstSentence(writes,pause);}finally{ProfileFirstSentence=was;Selected=selected;}}
  static bool FirstDialoguePiece(Candidate c,string text){
   if(FirstSentence(c,text))return true;
@@ -1061,7 +1062,7 @@ static bool DialogueLike(string text){return text!=null&&text.Length<=600&&Syste
  static void Status(string message){lock(Gate){Emit(new{type="hookStatus",hookMessage=message,hookActive=Enabled&&Selected!=""&&Connected,processAttached=Connected,streamSelected=Selected!="",receivedText=ReceivedText,replacementState=!ReplacementEnabled?"disabled":ReplacementCallback?"callback-acknowledged":Enabled&&Selected!=""&&Candidates.ContainsKey(Selected)&&Candidates[Selected].embed?"clear-requested":"unverified"});}}
  static void Heartbeat(){if((DateTime.UtcNow-LastHeartbeat).TotalSeconds<2)return;LastHeartbeat=DateTime.UtcNow;lock(Gate){if(GdiPages!=null)GdiPages.FlushExpired((long)GetTickCount64());List();Emit(new{type="hookHeartbeat",hookActive=Enabled&&Selected!=""&&Connected,processAttached=Connected,streamSelected=Selected!="",receivedText=ReceivedText,replacementState=!ReplacementEnabled?"disabled":ReplacementCallback?"callback-acknowledged":Enabled&&Selected!=""&&Candidates.ContainsKey(Selected)&&Candidates[Selected].embed?"clear-requested":"unverified"});}}
  static void Rescan(){Candidate c=null;long probe;lock(Gate){List();if(StreamProbePending)return;probe=StreamProbe;if(Selected!=""&&Candidates.ContainsKey(Selected)&&Candidates[Selected].created)c=Candidates[Selected];}if(c!=null&&c.name!="EmbedToMeCS2_DrawPreserve"&&c.name!="EmbedEuphoria474_DrawHide_TEST2"){
- HistoryEvent history=s=>{s=SetterHistory(c.code,c.name,s);lock(Gate){if(probe==StreamProbe&&Selected==c.tp.Key()&&!ReceivedText&&!String.IsNullOrWhiteSpace(s)&&!(ProfileLabelRecheck&&UnshownLabel(s))){if(!ProfileHistoryAfterLive&&!HistoryCurrent(LastLiveSourceAt,DateTime.UtcNow)){Diagnostic("history not sent "+c.name+": a live line of this click is newer");return;}ReceivedText=true;Emit(new{type="hookSource",text=s,origin="history",sourceName=c.name,sourceCode=c.code,hookActive=true});}}};Luna_QueryThreadHistory(c.tp,true,history);GC.KeepAlive(history);}}
+ HistoryEvent history=s=>{s=SetterHistory(c.code,c.name,s);lock(Gate){if(probe==StreamProbe&&Selected==c.tp.Key()&&!ReceivedText&&!String.IsNullOrWhiteSpace(s)&&!(ProfileLabelRecheck&&UnshownLabel(s))){if(!ProfileHistoryAfterLive&&!HistoryCurrent(LastLiveSourceAt,DateTime.UtcNow)){Diagnostic("history not sent "+c.name+": a live line of this click is newer");return;}ReceivedText=true;Emit(new{type="hookSource",text=s,origin="history",sourceName=c.name,sourceCode=c.code,hookActive=true,glyphWatch=GlyphWatching()});}}};Luna_QueryThreadHistory(c.tp,true,history);GC.KeepAlive(history);}}
  static long StreamProbe, SelectingProbe;
  static bool StreamProbePending;
  static void ProbeStreams(long id){
@@ -1792,10 +1793,10 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
     else {
      List<string> pageParts=null;double pageAge=0;
      if(final==text&&!SkipHeld&&!artemisJoined)pageParts=bgiJoined?null:EmbedBatch.Parts(text,DateTime.UtcNow,out pageAge);
-     if(pageParts!=null){Diagnostic("source parts="+pageParts.Count+" age="+(int)pageAge);Emit(new{type="hookSource",text=text,sourceName=name,sourceCode=code,hookActive=true,streamProbe=probe,parts=pageParts.ToArray(),partsAgeMs=(int)pageAge});}
-     else if(ietPacket)Emit(new{type="hookSource",text=text,sourceName=name,sourceCode=code,hookActive=true,streamProbe=probe,ietPages=Interlocked.Exchange(ref IetPagePieces,0)});
+     if(pageParts!=null){Diagnostic("source parts="+pageParts.Count+" age="+(int)pageAge);Emit(new{type="hookSource",text=text,sourceName=name,sourceCode=code,hookActive=true,glyphWatch=GlyphWatching(),streamProbe=probe,parts=pageParts.ToArray(),partsAgeMs=(int)pageAge});}
+     else if(ietPacket)Emit(new{type="hookSource",text=text,sourceName=name,sourceCode=code,hookActive=true,glyphWatch=GlyphWatching(),streamProbe=probe,ietPages=Interlocked.Exchange(ref IetPagePieces,0)});
      else if(IsTextOut(name))EmitGdiPage(text,name,code,probe);
-     else Emit(new{type="hookSource",text=text,sourceName=name,sourceCode=code,hookActive=true,streamProbe=probe});
+     else Emit(new{type="hookSource",text=text,sourceName=name,sourceCode=code,hookActive=true,glyphWatch=GlyphWatching(),streamProbe=probe});
     }
     if(File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"enable-hook-probe.flag"))&&Interlocked.Exchange(ref ProbePending,1)==0)new Thread(delegate(){try{Thread.Sleep(250);CaptureProbe();}finally{ProbePending=0;}}){IsBackground=true,Priority=ThreadPriority.BelowNormal}.Start();}}}
  /* 2026-11-13 (ファタモルガーナの館: the two options 「……おはよう……」「…………」 came on the dialogue stream itself, one right after
@@ -2333,6 +2334,10 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
  static volatile bool ProfileEngineAlone;
  static bool EngineAlone(){return ProfileEngineAlone&&Volatile.Read(ref EngineHideOn)>0&&!EngineTrialFailed;}
  static bool GlyphWanted(){lock(Gate){Candidate c;return !EngineAlone()&&!GpuSact2Ready&&!HookTarget.ChineseText&&!GlyphCached&&Enabled&&(ReplacementEnabled||ProbeWanted)&&Selected!=""&&Candidates.TryGetValue(Selected,out c)&&(c.gdiProbe||GlyphAll||RememberedHide(c));}}
+ /* is the font layer in the game connected and armed for the selected stream's lines? Sent with every hookSource line (glyphWatch):
+    only then can a missing glyph mean that the game did not draw the line (core/drawn-proof.cjs). Read mode, the floating frame, no
+    window, hiding off, a layer that stood down or never loaded: false, and the line is shown as it comes. */
+ static bool GlyphWatching(){lock(GlyphGate){if(GlyphCtl==null)return false;}return !SkipHeld&&GlyphWanted()&&!GlyphLineDisabled();}
  static bool GlyphLineDisabled(){lock(Gate){Candidate c;return Selected!=""&&Candidates.TryGetValue(Selected,out c)&&GlyphLineStandDown(c);}}
  /* 2026-11-15 (user, 沙耶の唄: 「保存了设置的游戏从开游戏开始就绑定，第一句就替换」): a stream the front end selects with replacement on that cannot
     write back (a hide-only stream remembered from an earlier run) is hidden by the glyph / GPU layers from its first line; the probe is not

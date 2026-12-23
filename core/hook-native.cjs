@@ -693,7 +693,7 @@ class HookNative{
   if(m.state==='dots'&&Array.isArray(m.dots)){const dots=[...next.dots];for(const d of m.dots.slice(0,1024))if(d&&Number.isInteger(d.i)&&typeof d.ch==='string'&&/^[dcprb]$/.test(d.k)&&!dots.some(o=>o.i===d.i&&o.k===d.k&&(d.i>=0||o.ch===d.ch&&o.h===d.h)))dots.push({i:d.i,ch:d.ch.slice(0,2),h:d.h|0,b:d.b|0,a:d.a|0,x:d.x|0,y:d.y|0,s:d.s|0,k:d.k,path:String(m.path||'').slice(0,8),...(d.at&&typeof d.at.space==='string'&&/^(c|g|[mt]\d{1,5}x\d{1,5})$/.test(d.at.space)?{at:{x:d.at.x|0,y:d.at.y|0,space:d.at.space}}:{})});next.dots=dots.slice(0,2048);}
   this.state={...this.state,hookGlyphDots:this.state.hookGlyphPos?fillPlaces(next,this.state.hookGlyphPos):next};
   /* the game rasterised characters of the line it was pushed (source.drawnOnly) */
-  if(next.text&&next.dots.some(d=>d.i>=0&&/^[dcb]$/.test(d.k)))this.drawnSeen(next.text,'glyph');
+  if(this.profile?.source?.drawnOnly===true&&next.text&&require('./drawn-proof.cjs').glyphsDraw(next.text,next.dots.filter(d=>/^[dcb]$/.test(d.k)).map(d=>d.i)))this.drawnSeen(next.text,'glyph');
   this.emit(m);}
  magesDraw(line){if(line.length>1000)return;const pid=this.gamePid?.()||0;if(!this.magesLive||this.magesLive.pid!==pid){const D=require('./mages-draw.cjs'),t=Profiles.get(this.profile,'draw.engineTable',null);this.magesLive=new D.MagesLive({table:t&&t.engine==='mages'?t:{}});this.magesLive.pid=pid;}for(const rec of this.magesLive.feed(line))this.charRects(rec);}
  clearNativeRuby(){const own=this.nativeRuby;if(own)for(const key of own.keys)if(this.sourceRuby?.get(key)===own.pairs)this.sourceRuby.delete(key);this.nativeRuby=null;}
@@ -2037,7 +2037,7 @@ class HookNative{
  /* true: no layer has seen the game draw this line; it waits, and a line shown before it leaves the reader (the page moved on) */
  undrawn(text,origin,authority){
   const P=this.drawnProof||(this.drawnProof=new (require('./drawn-proof.cjs').DrawnProof)());
-  if(P.layerFor(text,this.now()))return false;
+  if(P.layerFor(text,this.now())||P.blind)return false;
   P.hold({text,origin,authority,serial:this.serial});
   this.trace('source held: no layer has seen the game draw this line chars='+text.length);
   if(this.state?.hookSource&&HookNative.flat(this.state.hookSource)!==HookNative.flat(text)&&!this.lineUnreadable){this.lineUnreadable=true;this.notify({hookLineUnreadable:true});}

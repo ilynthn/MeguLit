@@ -8,19 +8,20 @@
    logs kept. */
 const test=require('node:test'),assert=require('node:assert/strict');
 const Profiles=require('../core/profiles/index.cjs'),{replay}=require('./helpers/hook-replay.cjs'),{seededInput}=require('./helpers/kirikiri-seeded.cjs');
-const {covers,flat}=require('../core/drawn-proof.cjs');
+const {covers,glyphsDraw,flat}=require('../core/drawn-proof.cjs');
 
 const LOADED='ysr003\n==\nysr001\nysr007\nysr008\nysr031\nプレートラント王国\n白炎\n死霊使い\n炎の女神\n闇の神\nヴァラディス帝国\n「アナタの名字を入力してください」';
 const game={engine:'yuris',exe:'D:/g/MonochromeEmpire.exe'};
 const uncalibrated=()=>Profiles.profileFor(game);
 const readOnly={type:'hookThreads',hookThreads:[{id:'45bcb0:0:0',name:'yuris9',selected:true,embeddable:false}]};
 const writable={type:'hookThreads',hookThreads:[{id:'43c0d8:0:0',name:'EmbedYURISMessage',selected:true,embeddable:true}]};
-const line=(text,origin='live')=>({type:'hookSource',sourceName:'yuris9',origin,text});
+/* glyphWatch: the bridge says the font layer in the game is connected and armed for this line, as it was in that run */
+const line=(text,origin='live',glyphWatch=true)=>({type:'hookSource',sourceName:'yuris9',origin,text,glyphWatch});
 const pushed=(seq,text)=>({type:'hookGlyphDots',state:'line',seq,text:flat(text)});
 const rasterised=(seq,text,n=3)=>({type:'hookGlyphDots',state:'dots',seq,path:'text',dots:[...flat(text)].slice(0,n).map((ch,i)=>({i,ch,h:28,b:24,a:28,x:0,y:0,s:0,k:'d'}))});
 const found=(n,text)=>({type:'hookEngineLine',engine:'ocr',phase:'end',line:n,same:false,nvl:false,x0:100,y0:500,x1:900,y1:500,size:28,sw:1024,sh:576,count:flat(text).length,text,at:0});
-function play(messages,profile=uncalibrated()){
- const {events,times,traces}=replay(messages.map((m,i)=>({m,t:1000+i*40})),{profile,name:'MonochromeEmpire.exe'});
+function play(messages,profile=uncalibrated(),gap=40){
+ const {events,times,traces}=replay(messages.map((m,i)=>({m,t:1000+i*gap})),{profile,name:'MonochromeEmpire.exe'});
  return {shown:events.filter(e=>e&&typeof e.hookSource==='string'&&e.hookSource).map(e=>e.hookSource),at:events.flatMap((e,i)=>e&&e.hookSource?[times[i]]:[]),
   aside:events.filter(e=>e&&typeof e.hookLineUnreadable==='boolean').map(e=>e.hookLineUnreadable),traces};
 }
@@ -74,6 +75,37 @@ test('the page moved on to a line nobody saw drawn: the line before it leaves th
  const r=play([readOnly,pushed(1,a),rasterised(1,a),line(a),line(LOADED),pushed(3,c),rasterised(3,c),line(c)]);
  assert.deepEqual(r.shown,[a,c]);
  assert.deepEqual(r.aside,[true,false],'the reader steps aside for the unseen line and comes back with the next');
+});
+
+/* 2026-12-23 review of #2686: BGI, Siglus, CatSystem2 or an unknown engine with a read-only stream, in read mode, with the floating
+   frame, with no window bound or with hiding off: no layer runs that could report a draw, and the reader showed no line all game */
+const THREE=['朝の光が窓から差し込んでいる。','「……もう起きる時間よ」','私はゆっくりと体を起こした。'];
+for(const [engine,name] of [['bgi','BGI.exe'],['siglus','SiglusEngine.exe'],['catsystem2','cs2.exe'],['','Unknown.exe']])
+ test('no layer is there to see a draw ('+(engine||'unknown engine')+'): every line of a read-only stream is shown',()=>{
+  const profile=Profiles.profileFor({...(engine?{engine}:{}),exe:'D:/g/'+name});assert.equal(profile.source.drawnOnly,true);
+  for(const watch of [false,null]){
+   const r=play([readOnly,...THREE.map(text=>line(text,'live',watch))],profile,900);
+   assert.deepEqual(r.shown,THREE,'glyphWatch='+watch);assert.deepEqual(r.aside,[]);
+  }
+ });
+
+test('the font layer is armed but sees nothing of this game (kept glyphs, textures): the lines come back, they do not stay away all game',()=>{
+ const more=[...THREE,'カーテンを開けると、雪が積もっていた。','「綺麗ね」'];
+ const r=play([readOnly,...more.flatMap((text,i)=>[pushed(i+1,text),line(text)])],undefined,900);
+ assert.deepEqual(r.shown,more.slice(2),'two lines wait, then the layer is no witness');assert.equal(r.aside.includes(true),false);
+ /* a name the engine layer reports with every line says nothing about the lines themselves */
+ const named=play([readOnly,...more.flatMap((text,i)=>[found(i+1,'美雪'),pushed(i+1,text),line(text)])],undefined,900);
+ assert.deepEqual(named.shown,more.slice(2));
+});
+
+test('one common kana or one word a menu drew does not let a long loaded text through',()=>{
+ const at=(text,word)=>[...word].map((_,k)=>text.indexOf(word)+k),dots=(seq,text,word)=>({type:'hookGlyphDots',state:'dots',seq,path:'text',dots:at(text,word).map(i=>({i,ch:text[i],h:28,b:24,a:28,x:0,y:0,s:0,k:'d'}))});
+ for(const word of ['の','炎の女神','プレートラント王国'])assert.deepEqual(play([readOnly,pushed(1,LOADED),line(LOADED),dots(1,flat(LOADED),word)]).shown,[],word);
+ const text='その日の空は、とても高かった。';
+ assert.equal(glyphsDraw(text,[2]),false);assert.equal(glyphsDraw(text,[2,5,9]),false,'scattered');
+ assert.equal(glyphsDraw(text,[0,1,2]),true,'the line as it is being typed');
+ assert.equal(glyphsDraw(text,[3,4,5,6,7,8,9,10]),true,'most of the line');
+ assert.equal(glyphsDraw('ええ',[0]),true);assert.equal(glyphsDraw('',[0]),false);
 });
 
 test('one draw is one line: more than the line, or at least half of it',()=>{

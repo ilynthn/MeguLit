@@ -23,6 +23,15 @@ test('a game nobody calibrated hands firstSentence to HookBridge, whatever its e
  assert.deepEqual(clean({source:{firstSentence:'true'}}),{value:{},rejected:['source.firstSentence']});
 });
 
+test('a Chinese sentence never chooses the stream: Han without kana is refused, and the self-test covers it',()=>{
+ const rule=SRC.match(/static bool FirstSentence\(Candidate c,string text\)\{.*/)[0];
+ const [,han]=rule.match(/!Regex\.IsMatch\(t,"(\[㐀[^"]*\])"\)/)||[],[,kana]=rule.match(/\|\|Regex\.IsMatch\(t,"(\[ぁ[^"]*\])"\)/)||[];
+ assert.ok(han&&kana,rule);const passes=t=>!new RegExp(han).test(t)||new RegExp(kana).test(t);
+ for(const t of ['你好。','第一章。','「什么？」','约翰・史密斯。'])assert.equal(passes(t),false,t);
+ for(const t of ['――…………………。','「……！」','「誰？　私は」','え？'])assert.equal(passes(t),true,t);
+ assert.match(SRC,/foreach\(string label in new\[\]\{[^}]*"你好。","第一章。"/);
+});
+
 test('HookBridge: the key is read from the profile, decides the first line of a stream that writes back, and is self-tested',()=>{
  assert.match(SRC,/TryGetValue\("firstSentence",out av\)/,'read from the bridge profile');
  assert.match(SRC,/static bool FirstDialoguePiece\(Candidate c,string text\)\{\r?\n\s*if\(FirstSentence\(c,text\)\)return true;/,'the first-line rule asks it');
