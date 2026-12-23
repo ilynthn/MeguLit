@@ -133,14 +133,15 @@ async function step(line) { // the sample's own way to the dialogue: "c .5 .6" c
   await shot('step-' + k, { max: 800 });
 }
 async function dialogs() { for (const w of (await desk('wins')).filter(w => inside(w.path) && w.cls === '#32770')) { log('dialog', w.title); await shot('dialog', { box: w.rect }); R.dialogs = (R.dialogs || 0) + 1; await desk('front', w.hwnd); await desk('key', VK.enter); await sleep(800); } }
-/* A title screen that stands still: hover over the window, what lights up under the pointer is a button. "Start" is the first
+/* A title screen that stands still: hover over the window, what lights up under the pointer is a button (not the top row: MeguLit's own capsule opens there). "Start" is the first
    one, top to bottom and left to right, so they are tried in that order; the ones tried before are left alone. */
-const tried = [];
+const tried = []; let scans = 0;
 async function pressButton(g) {
+  if (scans++ > 6) return false;
   await front(g); const [X, Y, W, H] = g.client, cols = 14, rows = 14, hot = [];
   await desk('move', X + 3, Y + 3); await sleep(400); await desk('grab', 'still'); await sleep(300); await desk('grab', 'still2');
   const box = (fx, fy) => { const w = Math.round(W * .16), h = Math.round(H * .08); return [Math.max(X, Math.round(X + W * fx - w / 2)), Math.max(Y, Math.round(Y + H * fy - h / 2)), w, h]; };
-  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+  for (let r = 1; r < rows; r++) for (let c = 0; c < cols; c++) {
     const fx = (c + .5) / cols, fy = (r + .5) / rows, b = box(fx, fy); await desk('move', Math.round(X + W * fx), Math.round(Y + H * fy)); await sleep(90); await desk('grab', 'hover');
     const d = await desk('diff', 'still', 'hover', ...b) - await desk('diff', 'still', 'still2', ...b); if (d > .02 && !hot.some(q => Math.abs(q[0] - fx) < .13 && Math.abs(q[1] - fy) < .05)) hot.push([fx, fy, d]);
   }
