@@ -460,8 +460,10 @@
         const own = previous ? previous.bottom : -Infinity, above = Math.max(own, placed ? bridge.placedRowAbove?.(glyph.top, glyph.height, fill) ?? -Infinity : -Infinity);
         const slack = glyph.height * .04, low = above - slack + Math.max(1, strokeGap), high = glyph.top + glyph.height * (1 - fill) / 2 + slack;
         if (Number.isFinite(above) && boxTop - (lift + font) * scaleY < low) {
-          font = Math.max(6, Math.min(font, (high - low) / scaleY));
-          lift = (boxTop - Math.min(high, low + font * scaleY)) / scaleY;
+          /* never the whole room (2026-12-24, 22 px text on 35 px rows: a 12 px reading in 13 px read as part of the row above): a
+             fifth of it stays free, most of that under the row above, so the reading belongs to its own characters */
+          font = Math.max(6, Math.min(font, (high - low) * .8 / scaleY));
+          lift = (boxTop - high + Math.max(0, high - low - font * scaleY) * .25) / scaleY;
         }
       }
       /* E396 (群友: 按行微调 X) this row's own horizontal offset, added to the global X */
