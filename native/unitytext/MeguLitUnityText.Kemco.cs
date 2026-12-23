@@ -343,7 +343,7 @@ internal sealed partial class UnityTextCore {
    bool many; var plate=choice.button.GetComponent<Renderer>(); var camera=KemcoCamera(choice.button.layer,out many);
    var over=plate==null || !plate.enabled || camera==null?box:KemcoBounds(plate,camera); if (over!=null) buttons.Add(over);
    v.choiceTexts.Add(choice.text); if (box==null) { read=false; continue; }
-   v.items.Add(new KemcoSpriteSnapshot.Item { text=mesh.text,rects=KemcoSplit(mesh,box),box=box });
+   v.items.Add(new KemcoSpriteSnapshot.Item { text=mesh.text,rects=KemcoSplit(mesh,box),box=KemcoSpriteSnapshot.Own(over,box,w,h) });
    set=set*31+choice.id;
   }
   v.choiceSet=set==0?1:set;

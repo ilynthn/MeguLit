@@ -15,7 +15,7 @@ internal sealed class KemcoSpriteSnapshot {
  internal sealed class Page {
   internal string text, whole; internal bool complete; internal readonly List<float[]> rects = new List<float[]>();
  }
- // one name plate or choice: its text, one box per character (null: none known) and the box of the whole text
+ // one name plate or choice: its text, one box per character (null: none known) and its own box: a name's text, a choice's button (Own)
  internal sealed class Item {
   internal string text; internal List<float[]> rects; internal float[] box;
  }
@@ -26,6 +26,12 @@ internal sealed class KemcoSpriteSnapshot {
   if (b == null || b.Length != 4 || width <= 0 || height <= 0) return false;
   foreach (float n in b) if (float.IsNaN(n) || float.IsInfinity(n)) return false;
   return b[0] >= 0 && b[1] >= 0 && Math.Round(b[2],1) > 0 && Math.Round(b[3],1) > 0 && b[0]+b[2] <= width && b[1]+b[3] <= height;
+ }
+ // the box a choice is sent with: its button, the room its reading and translation have, cut to the window; its text's box when there is no button round it
+ internal static float[] Own(float[] button, float[] text, int width, int height) {
+  if (button == null || text == null) return text;
+  float x=Math.Max(0,button[0]), y=Math.Max(0,button[1]), r=Math.Min(width,button[0]+button[2]), b=Math.Min(height,button[1]+button[3]);
+  return x <= text[0] && y <= text[1] && r >= text[0]+text[2] && b >= text[1]+text[3] ? new[]{x,y,r-x,b-y} : text;
  }
  internal static bool Text(string s, int max) {
   if (string.IsNullOrEmpty(s) || s.Length > max) return false;

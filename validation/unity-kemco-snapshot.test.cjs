@@ -56,6 +56,10 @@ class Check {
   Is(KemcoSpriteSnapshot.Drawable(new[]{I("はい",100,120)},1280,720)&&!KemcoSpriteSnapshot.Drawable(new[]{I("はい",100,120),I("はい")},1280,720)&&!KemcoSpriteSnapshot.Drawable(new KemcoSpriteSnapshot.Item[0],1280,720),"drawable set");
   var spaced=Read(R(G(1),Z(2,12),G(3,"本",true,30),Z(4,1290)));Is(spaced!=null&&spaced.text=="日本"&&spaced.rects.Count==2&&spaced.rects[1][0]==30&&spaced.whole=="日　本　"&&spaced.complete,"a space has no box and spoils nothing; the source keeps it");
   Is(Read(R(G(1),G(2,"本",true,-3)))==null&&Read(R(new KemcoSpriteSnapshot.Glyph{id=1,text="日",shown=true,box=new float[]{2,4,0,0}}))==null,"only a space may have no size");
+  // the reader is told the room round a choice: its button, cut to the window; no button round the text, then the text
+  var label=new float[]{100,40,200,30};Func<float[],string> own=b=>string.Join(",",KemcoSpriteSnapshot.Own(b,label,1280,720));
+  Is(own(new float[]{60,20,400,80})=="60,20,400,80"&&own(new float[]{-10,-5,2000,100})=="0,0,1280,95","a choice comes with its button");
+  Is(own(null)=="100,40,200,30"&&own(new float[]{120,20,400,80})=="100,40,200,30"&&KemcoSpriteSnapshot.Own(label,null,1280,720)==null,"no button round the text");
   bool rejected=false;try{state.Role("menu",1,null,false,1280,720,sink);}catch(ArgumentException){rejected=true;}Is(rejected,"roles bound");
   Is(!KemcoFlag("DRAW roles=1 embed=1 zh=1"),"no optin");Is(KemcoFlag("DRAW roles=0 embed=0 kemcoSprites=1"),"explicit optin");
   foreach(var token in new[]{"kemcoSprites=0","kemcoSprites=true","xkemcoSprites=1","kemcoSprites=1 kemcoSprites=1"})Is(!KemcoFlag("DRAW "+token),"strict flag");

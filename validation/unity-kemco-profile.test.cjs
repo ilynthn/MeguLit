@@ -20,6 +20,7 @@ test('an uncalibrated game built on the KEMCO message component gets the compone
   const p=P.profileFor({engine:'Unity',exe:g.exe,title:'',folder:g.dir});
   assert.ok(p.layers.includes('engine-kemco-uncalibrated'),p.layers);assert.equal(P.get(p,'draw.kemcoSprites'),true);
   assert.equal(P.get(p,'page.engineRows'),true,'every character on its own place, not only the line\'s start');
+  assert.equal(P.get(p,'draw.placedRubyFit'),true,'a choice\'s reading stands off its characters');
   assert.equal(P.get(p,'input.choicesToGame'),true,'a press on a choice\'s words picks it: the game\'s button is under them');
   assert.equal(P.unityFramework(g.exe),'','not a scenario framework: its scripts stay with the Unity readers');
  }finally{fs.rmSync(g.dir,{recursive:true,force:true});}

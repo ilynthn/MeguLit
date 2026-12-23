@@ -297,16 +297,29 @@
    const rows=current.items.map(i=>mapBox({x0:i.row[0],y0:i.row[1],x1:i.row[2],y1:i.row[3]},current.sw,current.sh,info,dpr));
    const game=mapBox({x0:0,y0:0,x1:current.sw,y1:current.sh},current.sw,current.sh,info,dpr);
    const shown=nodes.map(n=>n.querySelector('.megulit-choice-cn')).map(cn=>cn&&!cn.hidden?cn:null);
-   for(const [i,n] of nodes.entries()){n.classList.remove('megulit-choice-side','megulit-choice-beside');if(shown[i])Object.assign(shown[i].style,{left:'',top:'',transform:'',width:'',maxWidth:'',whiteSpace:''});}
+   for(const [i,n] of nodes.entries()){n.classList.remove('megulit-choice-side','megulit-choice-beside');if(shown[i])Object.assign(shown[i].style,{left:'',top:'',transform:'',width:'',maxWidth:'',whiteSpace:'',lineHeight:''});}
    const fits=side=>nodes.every((n,i)=>{const cn=shown[i];if(!cn)return true;n.classList.toggle('megulit-choice-side',side);const r=cn.getBoundingClientRect(),row=rows[i];
     return r.left>=row.x-1&&r.right<=row.x+row.width+1&&r.top>=row.y-1&&r.bottom<=row.y+row.height+1;});
-   if(fits(false)||fits(true))return;
+   if(fits(false)||underRows(nodes,rows,shown,p)||fits(true))return;
    for(const n of nodes)n.classList.remove('megulit-choice-side');
    const x0=Math.min(...rows.map(r=>r.x)),x1=Math.max(...rows.map(r=>r.x+r.width)),before=x0-game.x,after=game.x+game.width-x1,left=before>after,room=Math.max(1,(left?before:after)-12);
    nodes.forEach((n,i)=>{const cn=shown[i];if(!cn)return;n.classList.add('megulit-choice-beside');const box=n.getBoundingClientRect(),row=rows[i];
     Object.assign(cn.style,{width:'max-content',maxWidth:room+'px',whiteSpace:'normal',transform:'none'});const r=cn.getBoundingClientRect();
     const x=left?x0-8-r.width:x1+8,y=Math.max(game.y,Math.min(game.y+game.height-r.height,row.y+(row.height-r.height)/2));
     Object.assign(cn.style,{left:(x-box.left)+'px',top:(y-box.top)+'px'});});
+  }
+  /* 2026-12-23 (レイジングループ（人狼村之谜）: 122 px buttons round 48 px text) a button with room under its text, though not for the
+     translation at the player's size: 译文自动缩小 makes all of them one smaller size that stays in the button, off its frame. */
+  function underRows(nodes,rows,shown,p){
+   if(p.translationAutoShrink===false||!shown.some(Boolean))return false;
+   let size=Infinity;
+   for(const n of nodes)n.classList.remove('megulit-choice-side');
+   nodes.forEach((n,i)=>{const cn=shown[i];if(!cn)return;
+    const own=parseFloat(getComputedStyle(cn).fontSize)||0,wide=cn.getBoundingClientRect().width,row=rows[i],frame=row.height*.08;
+    size=Math.min(size,own,(row.y+row.height-frame-n.getBoundingClientRect().bottom)/1.1,own*(row.width-frame*2)/Math.max(1,wide));});
+   if(!(size>=12))return false;
+   for(const cn of shown)if(cn)Object.assign(cn.style,{fontSize:size+'px',top:'100%',lineHeight:'1.1'});
+   return true;
   }
   function accept(value,refresh=false){
    const geometryPending=value?.geometryPending===true;
