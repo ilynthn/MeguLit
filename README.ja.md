@@ -41,7 +41,7 @@ MeguLit は表示中の台詞をゲームから読み取り、同じ位置にふ
 
 ボイスのある台詞は元の音声を、ない台詞は合成音声を再生します。
 
-<img src="docs/images/readme/reader.webp" width="100%" alt="CLANNAD のテキスト欄にふりがなと訳文が付き、「ラグビー部」の辞書カードが出ている">
+<img src="docs/images/readme/reader.webp" width="100%" alt="CLANNAD のテキスト欄にふりがなと訳文が付き、「側」の辞書カードが出ている">
 
 小説にも同じようにふりがなが付き、クリックで単語を調べられます。範囲をドラッグすると訳文が出ます。
 

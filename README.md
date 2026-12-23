@@ -50,7 +50,7 @@ MeguLit 从游戏里读出正在显示的台词，在原来的位置画上带注
 
 有配音的句子放游戏原声，没有配音的用语音合成读给你听。
 
-<img src="docs/images/readme/reader.webp" width="100%" alt="CLANNAD 的对话框里，日文带着注音，下面是译文，点「ラグビー部」弹出查词卡">
+<img src="docs/images/readme/reader.webp" width="100%" alt="CLANNAD 的对话框里，日文带着注音，下面是译文，点「側」弹出查词卡">
 
 <a id="发现书籍详情和小说阅读器"></a>
 

@@ -41,7 +41,7 @@ MeguLit reads the line the game is showing and draws it again in the same place,
 
 Voiced lines play the original recording. Unvoiced ones are read aloud with speech synthesis.
 
-<img src="docs/images/readme/reader.webp" width="100%" alt="The CLANNAD text box with furigana, a translation and the lookup card for ラグビー部">
+<img src="docs/images/readme/reader.webp" width="100%" alt="The CLANNAD text box with furigana, a translation and the lookup card for 側">
 
 Novels get the same furigana and lookup. Drag across a passage to translate it.
 
