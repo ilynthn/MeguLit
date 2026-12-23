@@ -35,10 +35,11 @@ function cmvsMessage(profile){
 function nscripter(profile){
  const legacy=Profiles.get(profile,'draw.nscripterText',false)===true;
  const log=Profiles.get(profile,'draw.nscripterBacklog',false)===true&&Profiles.loadEngine('nscripter').logLayout(profile.draw);
- if(legacy&&!log)return {nscripterText:true};
+ const placed=Profiles.get(profile,'draw.nscripterPlacedOnly',false)===true?{nscripterPlaced:true}:{};
+ if(legacy&&!log)return {nscripterText:true,...placed};
  const roles=(legacy||Profiles.get(profile,'draw.nscripterBody',false)===true?1:0)|
   (legacy||Profiles.get(profile,'draw.nscripterChoice',false)===true?2:0)|(log?4:0);
- return roles?{nscripterText:true,nscripterRoles:roles}:{};
+ return roles?{nscripterText:true,nscripterRoles:roles,...placed}:{};
 }
 function majiroRows(profile){
  const mask=profile?.engine==='majiro'&&Profiles.loadEngine('majiro').roleMask(profile.draw);
@@ -120,6 +121,7 @@ function krkrControlText(cfg){
   +(cfg.unityNameHide===true?' unityNameHide=1':'')
   +(cfg.nscripterText===true?(cfg.nscripterRoles?' nscripterRoles='+cfg.nscripterRoles:' nscripterText=1'):'')
   +(cfg.nscripterText===true&&cfg.nscripterHide===true?' nscripterHide=1':'')
+  +(cfg.nscripterText===true&&cfg.nscripterPlaced===true?' nscripterPlaced=1':'')
   +(cfg.softpalMessage===true?' softpalMessage=1':'')
   +(cfg.embedAll===true?' embedAll=1':'')
   +RENPY_ROLES.filter(k=>cfg[k]===true).map(k=>' '+k+'=1').join('')

@@ -505,6 +505,9 @@ module.exports={
   nscripterText:false, // legacy grant for both the dialogue and standard select menus
   nscripterBody:false,
   nscripterChoice:false,
+  /* 2026-12-23 a piece is left undrawn only when the interpreter's own pen said where it stands (vertical text, or a build whose pen
+     was not found, stays the game's). false = the kernel: every piece the reader hides is left undrawn, its place is the seed's */
+  nscripterPlacedOnly:false,
   nscripterBacklog:false, // a measured logsp sprite, independent of dialogue and choices
   /* draw.embed / draw.embedTranslation (the game drew MeguLit's ruby and Chinese) are gone: the game never draws MeguLit's text
      (owner 2026-12-10). A diff that still carries them has them dropped by core/profiles/domains.cjs clean() */

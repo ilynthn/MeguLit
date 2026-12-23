@@ -180,6 +180,7 @@ const settingNames = {
  'draw.nscripterBody':'NScripter 正文在引擎显示处读取、隐藏时不画',
  'draw.nscripterChoice':'NScripter 标准选项由阅读层原位显示',
  'draw.nscripterBacklog':'NScripter 回想页由阅读层逐行原位显示',
+ 'draw.nscripterPlacedOnly':'NScripter 正文只在引擎报出位置时才隐藏',
  "draw.renpyNameHide":"Ren'Py 阅读层原位显示名字牌",
  "draw.renpyChoiceHide":"Ren'Py 阅读层原位显示选项",
  "draw.renpyBacklog":"Ren'Py 阅读层原位显示回想",

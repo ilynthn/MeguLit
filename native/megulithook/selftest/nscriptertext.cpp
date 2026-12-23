@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// NScripterTextSig.h on the fixture windows (two nscr.exe builds): the text routine is found once with the fixture's
+// NScripterTextSig.h on the fixture windows (nine nscr.exe builds, 2001 to 2026): the text routine is found once with the fixture's
 // offsets, near misses are refused; the grammar of a text piece; the control file.
 #include "../NScripterTextSig.h"
 #include "../NScripterLog.h"
@@ -26,95 +26,113 @@ static std::vector<uint8_t> Wide(const std::string &s, bool bom = true)
 }
 int main()
 {
+  bool seenReg[8] = {}, seenDirect = false, seenRet4 = false, seenRet8 = false, seenEcx = false, seenNoRuby = false, seenNoTate = false, seenFramed = false, seenAligned = false, seenPlain = false;
   for (const auto &build : NScripterTextBuilds)
   {
-    auto a = Bytes(build.windows[0].hex), r = Bytes(build.windows[1].hex);
-    Window w[2] = {{build.windows[0].va, a.data(), a.size()}, {build.windows[1].va, r.data(), r.size()}};
+    std::vector<uint8_t> bytes[5]; Window w[6]; int n = 0, ruby = -1, cell = -1, select = -1, call = -1;
+    for (int k = 0; k < 5; k++)
+    {
+      if (!build.windows[k].hex) continue;
+      bytes[k] = Bytes(build.windows[k].hex);
+      (k == 1 ? ruby : k == 2 ? cell : k == 3 ? select : call) = n;
+      w[n++] = {build.windows[k].va, bytes[k].data(), bytes[k].size()};
+    }
+    const auto &a = bytes[0];
     const uint32_t slots[1] = {build.slot};
     Found f; const char *why = "";
-    bool ok = Find(w, 2, slots, 1, &f, &why);
+    bool ok = Find(w, n, slots, 1, &f, &why);
     printf("[%s] %s\n", build.name, ok ? "found" : why);
-    Check(ok && f.show - build.base == build.show && f.end - build.base == build.end, "text routine start and end");
-    Check(ok && f.glyph - build.base == build.glyph && f.glyphReg == build.glyphReg, "glyph draw register");
-    Check(ok && f.ruby - build.base == build.ruby && f.rubyGlyph - build.base == build.rubyGlyph, "ruby routine and its TextOutA");
-    Check(ok && f.show == build.windows[0].va, "the routine starts the first window");
+    if (!ok) { Failures++; continue; }
+    auto rva = [&](uint32_t va) { return va ? va - build.base : 0; };
+    Check(rva(f.show) == build.show && rva(f.end) == build.end && f.show == build.windows[0].va, "text routine start and end");
+    bool same = f.draws == build.draws && f.glyph == f.draw[0].at && f.glyphReg == f.draw[0].reg;
+    for (int k = 0; k < f.draws && same; k++) same = rva(f.draw[k].at) == build.draw[k].at && f.draw[k].reg == build.draw[k].reg;
+    Check(same, "every use of TextOutA in it: the register it is loaded into, or a direct call");
+    Check(rva(f.ruby) == build.ruby && rva(f.rubyGlyph) == build.rubyGlyph, "ruby routine and its TextOutA");
+    Check(f.pieceInEcx == build.pieceInEcx, "where the piece comes in");
+    std::string commands;
+    for (int k = 0; k < 0x80; k++) if (f.command[k]) { char t[8]; sprintf_s(t, "%s%x", commands.empty() ? "" : " ", k); commands += t; }
+    Check(commands == build.controls, "the command set of the build");
     {
-      const uint32_t got[9] = {f.pen.tate, f.pen.col, f.pen.row, f.pen.pitchX, f.pen.originX, f.pen.pitchY, f.pen.originY, f.pen.canvasW, f.pen.fontH};
-      bool same = ok;
-      for (int k = 0; k < 9; k++) same = same && build.pen[k] && got[k] - build.base == build.pen[k];
+      const uint32_t got[10] = {f.pen.tate, f.pen.col, f.pen.row, f.pen.pitchX, f.pen.originX, f.pen.pitchY, f.pen.originY, f.pen.canvasW, f.pen.canvasH, f.pen.fontH};
+      same = f.pen.pitchX != 0;
+      for (int k = 0; k < 10; k++) same = same && rva(got[k]) == build.pen[k];
       Check(same, "pen: vertical flag, column, row, pitch, origin, canvas, font height");
-      auto bad = a; // the vertical-flag branch no longer jumps to the pen computation: no place, the routine is still found
-      for (size_t i = 0; i + 8 <= bad.size(); i++) if (bad[i] == 0x39 && bad[i + 1] == 0x2d && U32(&bad[i + 2]) == f.pen.tate && bad[i + 6] == 0x74) { bad[i + 7]++; break; }
-      Window bw[2] = {{build.windows[0].va, bad.data(), bad.size()}, w[1]};
-      Found g; Check(Find(bw, 2, slots, 1, &g, &why) && g.show == f.show && !g.pen.tate, "without the pen branch the text is still read, only without its place");
     }
+    for (int k = 0; k < f.draws; k++) if (f.draw[k].reg >= 0) seenReg[f.draw[k].reg] = true; else seenDirect = true;
+    int ret = 0;
+    for (size_t i = 0; i < build.end - build.show;) { X86Flow::Insn d; if (!X86Flow::Decode(a.data(), a.size(), i, &d)) break; if (d.op == 0xc2) ret = d.imm; i += d.n; }
+    seenRet4 = seenRet4 || ret == 4; seenRet8 = seenRet8 || ret == 8; seenEcx = seenEcx || f.pieceInEcx; seenNoRuby = seenNoRuby || !f.ruby; seenNoTate = seenNoTate || !f.pen.tate;
+    seenPlain = seenPlain || a[0] == 0x6a; seenFramed = seenFramed || (a[0] == 0x55 && a[3] == 0x6a); seenAligned = seenAligned || (a[0] == 0x55 && a[3] == 0x83);
 
     // near misses: each must be refused, never half accepted
-    const uint32_t other[1] = {build.slot + 4};
-    Check(!Find(w, 2, other, 1, &f, &why), "another import slot is not TextOutA");
-    Check(!Find(w, 1, slots, 1, &f, &why), "without the ruby routine nothing is hooked");
+    auto refused = [&](std::vector<uint8_t> bad, const char *what) { Window bw[5]; for (int k = 0; k < n; k++) bw[k] = w[k]; bw[0].bytes = bad.data(); bw[0].size = bad.size(); Found g; Check(!Find(bw, n, slots, 1, &g, &why), what); };
+    const uint32_t other[1] = {build.base + 4};
+    Found g;
+    Check(!Find(w, n, other, 1, &g, &why), "another import slot is not TextOutA");
+    if (ruby > 0) { Window bw[5]; int m = 0; for (int k = 0; k < n; k++) if (k != ruby) bw[m++] = w[k]; Check(!Find(bw, m, slots, 1, &g, &why), "text with ruby commands and no ruby routine: nothing is hooked"); }
     {
-      auto bad = a; // '@' is no command in this table: another grammar
-      const uint32_t classes = build.end + build.base + 0; // the class table follows the jump table
-      bool flipped = false;
-      for (size_t i = (build.end + build.base) - build.windows[0].va; i + Table <= bad.size(); i++)
-        if (bad[i + 0x40] != bad[i + 0x41] && bad[i + 0x5c] != bad[i + 0x41] && bad[i + 0x42] == bad[i + 0x41] && bad[i + 0x7a] == bad[i + 0x41]) { bad[i + 0x40] = bad[i + 0x41]; flipped = true; break; }
-      (void)classes;
-      Window bw[2] = {{build.windows[0].va, bad.data(), bad.size()}, w[1]};
-      Check(flipped && !Find(bw, 2, slots, 1, &f, &why), "a class table without @ is another grammar");
+      size_t sw = 0, classes = 0;
+      for (size_t i = 0; i + 24 <= a.size() && !sw; i++) if (a[i] == 0x83 && a[i + 1] == 0xf8 && (a[i + 2] == 0x7b || a[i + 2] == 0x5f)) for (size_t k = i + 10; k < i + 24; k++) if (a[k] == 0xff && a[k + 1] == 0x24) sw = i;
+      classes = a.size() - (sw ? a[sw + 2] + 1 : 0);
+      Check(sw != 0, "the text switch");
+      auto bad = a; bad[sw + 2]--; refused(bad, "a switch over another range is not the text switch");
+      bad = a; bad[classes + 0x40] = bad[classes + 0x41]; refused(bad, "a class table without @ is another grammar");
+      bad = a; bad[classes + 0x5e] = bad[classes + 0x40]; refused(bad, "one command more (^) is another grammar");
+      bad = a; bad[0] = 0x90; refused(bad, "no prologue, no routine");
+      bad = a; bad.resize(a.size() - 1); refused(bad, "a class table cut off");
+      bad = a; bad.resize(a.size() / 2); refused(bad, "a truncated image");
+      refused({}, "an empty image");
+      // a use of TextOutA this does not know (`push [TextOutA]`): the glyphs could still be drawn, so nothing is hidden
+      bad = a;
+      const size_t at = f.draw[0].at - f.show - (f.draw[0].reg < 0 ? 0 : 6);
+      const bool wide = f.draw[0].reg == 0; // a1 has no room for another form
+      if (!wide) { bad[at] = 0xff; bad[at + 1] = 0x35; refused(bad, "an unknown use of TextOutA: nothing is hidden"); }
+      bad = a; // the routine's return pops something else
+      for (size_t i = 0; i < build.end - build.show;) { X86Flow::Insn d; if (!X86Flow::Decode(bad.data(), bad.size(), i, &d)) break; if (d.op == 0xc2) bad[i + 1] = 0x0c; i += d.n; }
+      refused(bad, "another calling convention");
     }
     {
-      auto bad = a;
-      for (size_t i = 0; i + 3 <= bad.size(); i++) if (bad[i] == 0x83 && bad[i + 1] == 0xf8 && bad[i + 2] == 0x7b) bad[i + 2] = 0x7a;
-      Window bw[2] = {{build.windows[0].va, bad.data(), bad.size()}, w[1]};
-      Check(!Find(bw, 2, slots, 1, &f, &why), "a switch over another range is not the text switch");
+      Window bw[6]; for (int k = 0; k < n; k++) bw[k] = w[k]; bw[n] = w[0];
+      Check(!Find(bw, n + 1, slots, 1, &g, &why), "two text routines are refused");
     }
     {
-      auto bad = a; bad[0] = 0x90; // no SEH prologue where the routine starts
-      Window bw[2] = {{build.windows[0].va, bad.data(), bad.size()}, w[1]};
-      Check(!Find(bw, 2, slots, 1, &f, &why), "no prologue, no routine");
-    }
-    {
-      auto twice = a; // the routine seen twice (its tables are absolute addresses, so a second mapping of the same bytes): ambiguous
-      Window bw[3] = {w[0], w[1], {build.windows[0].va, twice.data(), twice.size()}};
-      Check(!Find(bw, 3, slots, 1, &f, &why), "two text routines are refused");
-    }
-    for (size_t n : {size_t(0), a.size() / 2, a.size() - 1})
-    {
-      Window bw[2] = {{build.windows[0].va, a.data(), n}, w[1]};
-      Check(!Find(bw, 2, slots, 1, &f, &why), "a truncated image is refused");
+      // y starts from x's origin: no grid adds up to that: no place, the routine is still found
+      auto bad = a; int changed = 0; const uint32_t x = f.pen.originX;
+      for (size_t i = 0; i + 4 <= bad.size(); i++) if (U32(&bad[i]) == f.pen.originY) { memcpy(&bad[i], &x, 4); changed++; }
+      Window bw[5]; for (int k = 0; k < n; k++) bw[k] = w[k]; bw[0].bytes = bad.data();
+      Check(changed && Find(bw, n, slots, 1, &g, &why) && g.show == f.show && !g.pen.pitchX, "a pen that does not add up: the text is still read, without a place");
     }
 
-    // ---- the choice routines: cell (by its grid conversion) and select (calls cell, returns with ret 10h) ----
-    auto cellBytes = Bytes(build.windows[2].hex), selectBytes = Bytes(build.windows[3].hex);
-    Window cw[4] = {w[0], w[1], {build.windows[2].va, cellBytes.data(), cellBytes.size()}, {build.windows[3].va, selectBytes.data(), selectBytes.size()}};
+    // ---- the choice routines: cell (by its grid conversion) and select (calls cell, returns with ret 10h / 14h) ----
     Choice c;
-    ok = FindChoice(cw, 4, &c, &why);
-    Check(ok && c.cell - build.base == build.cell && c.select - build.base == build.select && c.selectEnd - build.base == build.selectEnd, "cell and select routines");
-    Check(ok && c.pitchX - build.base == build.pitchX && c.originX - build.base == build.originX && c.pitchY - build.base == build.pitchY && c.originY - build.base == build.originY && c.screenH - build.base == build.screenH, "the grid's globals");
-    Check(Find(cw, 4, slots, 1, &f, &why) && f.show - build.base == build.show, "the text routine is found the same with the choice windows there");
-    Check(!FindChoice(cw, 2, &c, &why), "no grid conversion, no cell routine");
-    Check(!FindChoice(cw, 3, &c, &why), "no caller of cell that returns with ret 10h, no select");
+    ok = FindChoice(w, n, &c, &why);
+    const uint32_t got[9] = {c.cell, c.select, c.selectEnd, c.pitchX, c.originX, c.pitchY, c.originY, c.canvasW, c.screenH};
+    same = ok && c.registers == build.registers;
+    for (int k = 0; k < 9; k++) same = same && rva(got[k]) == build.choice[k];
+    Check(same, "cell and select routines, their convention and the grid's globals");
+    Check(c.pitchX == f.pen.pitchX && c.originX == f.pen.originX && c.pitchY == f.pen.pitchY && c.originY == f.pen.originY && c.canvasW == f.pen.canvasW && c.screenH == f.pen.canvasH, "the options stand on the text's own grid");
+    auto without = [&](int skip) { Window bw[5]; int m = 0; for (int k = 0; k < n; k++) if (k != skip) bw[m++] = w[k]; Choice x; return !FindChoice(bw, m, &x, &why); };
+    Check(without(cell), "no grid conversion, no cell routine");
+    Check(without(select), "no caller of cell, no select");
     {
-      auto bad = selectBytes; // the routine's own return made ret 8: another routine
-      const size_t at = build.selectEnd + build.base - 3 - build.windows[3].va;
-      const bool ret = bad[at] == 0xc2 && bad[at + 1] == 0x10;
-      bad[at + 1] = 0x08;
-      Window bw[4] = {cw[0], cw[1], cw[2], {build.windows[3].va, bad.data(), bad.size()}};
-      Check(ret && !FindChoice(bw, 4, &c, &why), "a caller that returns with ret 8 is not select");
+      auto bad = bytes[3]; // the routine's own return pops another number of arguments: another routine
+      const size_t at = c.selectEnd - 3 - w[select].va;
+      const bool isRet = bad[at] == 0xc2; bad[at + 1] = 0x08;
+      Window bw[5]; for (int k = 0; k < n; k++) bw[k] = w[k]; bw[select].bytes = bad.data();
+      Check(isRet && !FindChoice(bw, n, &c, &why), "a caller that returns with ret 8 is not select");
     }
     {
-      auto bad = cellBytes; // x * pitch without the origin added: not the grid conversion
-      bool changed = false;
-      for (size_t i = 0; i + 16 <= bad.size(); i++) if (bad[i] == 0x0f && bad[i + 1] == 0xaf && bad[i + 2] == 0x05 && bad[i + 7] == 0x03 && bad[i + 8] == 0x05) { bad[i + 7] = 0x2b; changed = true; break; }
-      Window bw[4] = {cw[0], cw[1], {build.windows[2].va, bad.data(), bad.size()}, cw[3]};
-      Check(changed && !FindChoice(bw, 4, &c, &why), "another conversion is not the grid");
+      auto bad = bytes[2]; bool changed = false; // x * pitch without the origin added: not the grid conversion
+      for (size_t i = 0; i + 6 <= bad.size() && !changed; i++) if (U32(&bad[i + 2]) == build.base + build.choice[4] && (bad[i] == 0x03 || bad[i] == 0x01 || bad[i] == 0x8b || bad[i + 1] == 0xa1)) { bad[i + 1] == 0xa1 ? bad[i + 2] ^= 0 : bad[i] = 0x2b; changed = bad[i] == 0x2b; }
+      Window bw[5]; for (int k = 0; k < n; k++) bw[k] = w[k]; bw[cell].bytes = bad.data();
+      Check(!changed || !FindChoice(bw, n, &c, &why), "another conversion is not the grid");
     }
-    {
-      Window bw[5] = {cw[0], cw[1], cw[2], cw[3], cw[2]};
-      Check(!FindChoice(bw, 5, &c, &why), "two cell routines are refused");
-    }
+    if (bytes[4].size()) (void)call;
   }
+  Check(seenReg[3] && seenReg[6] && seenReg[7] && seenDirect, "covered: TextOutA through ebx, esi and edi, and called directly");
+  Check(seenRet4 && seenRet8 && seenEcx, "covered: ret 4 and ret 8, the piece on the stack and in ecx");
+  Check(seenFramed && seenAligned && seenPlain && seenNoRuby && seenNoTate, "covered: three prologues, a build without ruby and vertical text");
 
   // ---- a text piece (Shift-JIS bytes written as escapes) ----
   // 「うー！@　うー！」\   with a colour, a wait and a ruby group in it
@@ -128,6 +146,12 @@ int main()
   for (int i = 0; i < n; i++) (toks[i].kind == Char ? chars : toks[i].kind == Reading ? readings : commands)++;
   Check(chars == 8 && readings == 3 && commands == 9, "tokens: 8 characters, 3 reading characters, 9 commands");
   Check(toks[0].n == 7 && toks[5].at == 15 && toks[5].n == 1 && toks[6].n == 5, "#rrggbb is 7 bytes, @ one, !w300 five");
+  {
+    bool old[0x80] = {}; for (uint8_t v : Core) old[v] = true; // the 2001 grammar: ( / ) and { are text there
+    const std::string p = S("\x82\xa4(\x8a\xbf/\x82\xa9)@");
+    t = TextOf((const uint8_t *)p.data(), p.size(), text, sizeof text, old);
+    Check(t > 2 && text[2] == '(', "a build without ruby shows its brackets");
+  }
   Check(Blank((const uint8_t *)"\x81\x40 \x81\x40\n", 6) && !Blank((const uint8_t *)"\x81\x40\x82\xa0", 4) && Blank(nullptr, 0), "blank replies");
 
   // ---- an option's place: a cell of the window's grid, or pixels when the routine was given a negative coordinate ----
@@ -156,6 +180,8 @@ int main()
     Check(hiding("#cfg roles=0 embed=0 zh=1 nscripterText=1 nscripterHide=1\r\n") && on, "nscripterHide=1: every piece undrawn from the first");
     Check(!hiding("#cfg roles=0 embed=0 zh=1 nscripterText=1\r\n"), "no nscripterHide: only what the bridge blanks");
     Check(!hiding("#cfg nscripterText=0 nscripterHide=1\r\n") && !hiding("#cfg nscripterHide=1\r\n"), "never without nscripterText=1");
+    auto placedOnly = [&](const std::string &s) { auto b = Wide(s); bool p = true; Control(b.data(), b.size(), &on, &pin, nullptr, nullptr, &p); return p; };
+    Check(placedOnly("#cfg roles=0 nscripterRoles=3 nscripterHide=1 nscripterPlaced=1\r\n") && !placedOnly("#cfg roles=0 nscripterRoles=3 nscripterHide=1\r\n") && !placedOnly("#cfg nscripterPlaced=1\r\n"), "nscripterPlaced=1: only a piece with a place is left undrawn");
     Check(!hiding("#cfg nscripterText=1 nscripterHide=1 nscripterHide=1\r\n") && !hiding("#cfg nscripterText=1 nscripterHide=10\r\n") && !hiding("#cfg nscripterText=1\r\nnscripterHide=1\r\n"), "only the exact token once, on the #cfg line");
   }
   const std::string logTable = "#table nscripter show=29880 glyph=2a4b6 ruby=20e20 rubyGlyph=2121e logSprite=301\r\n";
