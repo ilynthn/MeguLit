@@ -66,6 +66,12 @@ test('hook source: base and reading form redrawn as separate frames are one line
  f.line('「あー……すみません。アタシはここいらに詳しくないんですよ」');assert.equal(f.shown.at(-1),'「あー……すみません。アタシはここいらに詳しくないんですよ」');
 });
 
+/* 2026-12-23 (a YU-RIS game, live): the third line never reached the reader, 「source duplicate ignored」; the second stayed on screen */
+test('hook source: the next line is shown although each of the two has kanji where the other has kana',t=>{
+ const f=hookFixture(t);
+ for(const s of ['きらきら光って暖かい朝。','君はだれかと座ってなにかを待っている。']){f.line(s);assert.equal(f.shown.at(-1),s);}
+});
+
 test('hook source: stage notes never reach the reader',t=>{
  const f=hookFixture(t);
  f.line('■自動車（車内／走行）■自動車（車内／走');
