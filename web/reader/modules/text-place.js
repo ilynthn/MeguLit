@@ -68,7 +68,7 @@
     'html body .sentence-window .megulit-cn-row.megulit-vertical-row{writing-mode:vertical-rl!important;text-align:start!important;overflow-wrap:anywhere;width:auto!important}',
     'body.megulit-placed .megulit-place-window .megulit-cn-row.megulit-vertical-row{left:auto!important}',
     'html body .sentence-window .megulit-cn-row.megulit-vertical-row .megulit-cn-output{text-align:start!important}',
-    'html body .sentence-window .megulit-cn-row.megulit-vertical-row[data-vscroll]{overflow-x:auto;overflow-y:hidden;overscroll-behavior:contain;scrollbar-width:none;-webkit-mask-image:linear-gradient(to right,transparent,#000 1.6em);mask-image:linear-gradient(to right,transparent,#000 1.6em)}',
+    'html body .sentence-window .megulit-cn-row.megulit-vertical-row[data-vscroll]{overflow-x:auto;overflow-y:hidden;overscroll-behavior:contain;scrollbar-width:none}',
     'body.megulit-place-garbled .sentence-window.megulit-hook-reader{visibility:hidden!important}', /* a broken copy of the game's Japanese line: the game's own text is drawn instead */
     /* fallback (the game drew its line blank but said nowhere where): the reader keeps its own place, without any plate */
     'body.megulit-place-fallback .sentence-window.megulit-hook-reader,body.megulit-place-fallback .sentence-window.megulit-hook-reader .megulit-cn-row,body.megulit-place-game-drawn .sentence-window.megulit-hook-reader,body.megulit-place-game-drawn .sentence-window.megulit-hook-reader .megulit-cn-row{background:none!important;border-color:transparent!important;box-shadow:none!important;backdrop-filter:none!important}',
@@ -943,7 +943,7 @@
   function clearVerticalRow(row, vertical) {
     row.classList.toggle('megulit-vertical-row', vertical);
     for (const p of ['left', 'right', 'top', 'width', 'height', 'max-width', 'max-height', 'translate', 'font-size', 'line-height']) row.style.removeProperty(p);
-    row.removeAttribute('data-vscroll'); row.removeAttribute('data-scroll');
+    for (const k of ['data-vscroll', 'data-scroll', 'data-more', 'data-fade-top']) row.removeAttribute(k);
     for (const o of row.querySelectorAll('*')) { o.style.removeProperty('font-size'); o.style.removeProperty('line-height'); }
   }
   function verticalRow(row, rs, all, bounds, size, win = null) {
@@ -967,10 +967,15 @@
     for (const o of row.querySelectorAll('*')) { set(o, 'font-size', 'inherit'); set(o, 'line-height', 'inherit'); }
     const fits = () => row.scrollWidth <= room + 1;
     if (!fits() && !only) shrinkTo([row], base, Math.ceil(base * .85), fits);
-    if (!fits()) { set(row, 'max-width', room + 'px'); row.setAttribute('data-vscroll', ''); if (had && scroll) row.scrollLeft = scroll; }
+    /* whole columns: a column cut down the middle reads as another character */
+    if (!fits()) {
+      const pitch = parseFloat(getComputedStyle(row).lineHeight), columns = Math.floor(room / pitch);
+      set(row, 'max-width', (columns > 0 ? columns * pitch : room) + 'px'); row.setAttribute('data-vscroll', ''); if (had && scroll) row.scrollLeft = scroll;
+    }
     if (right) edge = before + Math.min(room, row.getBoundingClientRect().width);
     if (!win) set(row, 'right', Math.max(0, innerWidth - edge) + 'px');
     place(); place();
+    b.gameFit?.refreshScroll?.(row);
   }
   function pageMap() {
     const map = mapper(page.client), prefs = b.galPreferences?.() || {};

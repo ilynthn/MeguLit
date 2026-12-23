@@ -61,7 +61,7 @@ async function show(page, lines, translation) {
         hit: (() => { const r = t.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === t; })() })),
       readings: [...sentence.querySelectorAll('.megulit-ruby-base[data-megulit-reading]')].map(x => { const s = getComputedStyle(x, '::before');
         return { reading: x.dataset.megulitReading, base: rect(x), left: parseFloat(s.left), size: parseFloat(s.fontSize), mode: s.writingMode }; }),
-      row: { rect: rect(row), vertical: row.classList.contains('megulit-vertical-row'), mode: getComputedStyle(row).writingMode, scroll: row.dataset.vscroll !== undefined,
+      row: { rect: rect(row), vertical: row.classList.contains('megulit-vertical-row'), mode: getComputedStyle(row).writingMode, pitch: parseFloat(getComputedStyle(row).lineHeight), scroll: row.dataset.vscroll !== undefined,
         fits: row.scrollWidth <= row.clientWidth + 1, visible: row.checkVisibility({ visibilityProperty: true }) },
       old: [...document.querySelectorAll('.megulit-old-line')].map(o => ({ vertical: o.classList.contains('megulit-vertical') || !!o.querySelector('.megulit-vertical'),
         tokens: [...o.querySelectorAll('.char-token')].map(t => rect(t)) })),
@@ -114,6 +114,7 @@ test('a translation longer than the room left of the columns shows what fits and
     const got = await show(page, far, '长'.repeat(400));
     assert.equal(got.row.vertical, true);
     assert.equal(got.row.scroll, true);
+    assert.ok(Math.abs(got.row.rect[2] / got.row.pitch - Math.round(got.row.rect[2] / got.row.pitch)) < .02, 'whole columns, none cut down the middle: ' + JSON.stringify(got.row));
     assert.ok(got.row.rect[0] >= 0 && got.row.rect[0] + got.row.rect[2] <= Math.min(...far[2].rects.map(r => r[0])) + .5, JSON.stringify(got.row));
     /* the wheel itself is interaction.js's, for every translation that scrolls (validation/page-translation-fit.test.cjs, columns) */
     const rest = await page.evaluate(() => { const row = document.querySelector('.megulit-cn-row'); row.scrollLeft = -1e6; const r = row.getBoundingClientRect(), out = row.querySelector('.megulit-cn-output') || row, range = document.createRange(); range.selectNodeContents(out);
