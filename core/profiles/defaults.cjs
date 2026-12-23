@@ -198,6 +198,10 @@ module.exports={
      the client: the rows that fit, a fade at the lower edge, the rest on the wheel (web/reader/modules/game-fit.js). false = the
      kernel: only the translation gives way, the Japanese wraps downwards as far as it goes */
   insideClient:false,
+  /* 2026-12-23 (旧夜今宵譚 -Trace tag-, RPG Maker MZ on NW.js: every line stood a title bar too high) a web page shorter than its window's
+     client stands at the client's bottom: NW.js draws the title bar inside the client (core/text-paths-web.cjs pageTop). false = the
+     page's own pixels are taken for the client's. */
+  webPageBottom:false,
  },
  page:{
   // Paint a complete source box in one frame when the game already delivered the whole sentence.

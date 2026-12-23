@@ -159,6 +159,7 @@ const settingNames = {
  'source.labelRecheck':'历史和刚选中的文本流也过滤菜单和文件名',
  'source.joinWraps':'送去翻译前合并对话框自动换行',
  'source.drawnOnly':'只读文本流的句子要等游戏画出来才显示和翻译',
+ 'placement.webPageBottom':'网页游戏的画面贴着窗口底部时，按画面所在的位置对齐',
  'placement.insideClient':'过长的句子留在游戏窗口内原位滚动',
  'page.lineWithoutWait':'提问后直接出选项时也按位置显示提问句',
  'page.rowContinues':'同一行内接着写的句子留在当前页',
