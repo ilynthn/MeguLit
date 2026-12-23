@@ -320,7 +320,9 @@
   b.textPlaceUsesDialogueArea = () => on && anchorMode && !!dialogueArea();
   /* the one reading of where the game's dialogue box is for the line on screen (cover-frame.js lays its frame on it too) */
   b.textPlaceDialogueArea = dialogueArea;
-  let fitBottom = null;
+  let fitBottom = null, ownBottom = null;
+  /* where the game's own data ends the window's text (placeBand `text`): its buttons are outside of it */
+  b.textPlaceOwnBottom = win => win === bandWindow ? ownBottom : null;
   b.textPlaceDialogueBottom = win => win === bandWindow ? fitBottom : null;
   function clearBandFit(win) {
     if (fitBottom == null) return;
@@ -438,6 +440,7 @@
     const bandTop = clamp(t - lead, minY, maxY - jpHeight);
     set(win,'top',bandTop+'px');
     set(win,'max-height',Math.max(height, maxY - bandTop)+'px');
+    ownBottom = own ? bandTop + lead + bottom - top : null;
     appliedOffset = {x:(l-left)/client.width*100,y:(bandTop-top)/client.height*100};
     b.gameFit?.schedule();
     document.getElementById('megulit-page-ahead')?.replaceChildren();
