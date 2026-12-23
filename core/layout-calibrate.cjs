@@ -250,7 +250,13 @@ function scaled(layout, client) {
 function agrees(layout, result, tolerance) {
   if (!layout || !result || !result.ok) return false;
   const t = tolerance || 2, first = result.lines[0];
-  return Math.abs(first.origin - layout.origin[0]) <= t && Math.abs((first.across[0] + first.across[1]) / 2 - layout.origin[1]) <= t && Math.abs(result.em - layout.em) <= t;
+  return Math.abs(first.origin - layout.origin[0]) <= t && Math.abs((first.across[0] + first.across[1]) / 2 - layout.origin[1]) <= t && Math.abs(result.em - layout.em) <= t &&
+    drift(layout, result, Math.max(...result.lines.map(l => l.end - l.start))) <= t;
 }
+/* how far apart the last characters of a row of n are. The em and the letter spacing are only known together, as the step from one
+   character to the next (an em one pixel short with one pixel of spacing is the same step) */
+function drift(layout, result, n) { return Math.abs(result.em + result.spacing - layout.em - layout.spacing) * Math.max(0, n - 1); }
+/* a line that agrees, but is too short to tell: its step would put the end of a full row off its place */
+function unsettled(layout, result, tolerance) { return drift(layout, result, Math.floor(layout.width[0] / (layout.em + layout.spacing))) > (tolerance || 2); }
 
-module.exports = {calibrate, fitLine, observe, place, scaled, agrees, estimateAdvances, MIN_CHARS, MIN_HIT};
+module.exports = {calibrate, fitLine, observe, place, scaled, agrees, unsettled, estimateAdvances, MIN_CHARS, MIN_HIT};

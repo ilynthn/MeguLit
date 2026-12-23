@@ -39,7 +39,7 @@ class LayoutLearn {
     this.state = usable(this.layout) ? 'ready' : 'learning';
     /* a stored layout is used from the first line: it is this exe's (an updated game is another key), and the font it was read in
        is stored with it, so a font changed in the game's settings is noticed */
-    this.through = false; this.pending = null; this.misses = 0; this.streak = 0; this.unread = 0; this.told = false; this.unplaced = 0; this.patience = UNPLACED;
+    this.through = false; this.pending = null; this.misses = 0; this.streak = 0; this.unread = 0; this.told = false; this.doubt = false; this.unplaced = 0; this.patience = UNPLACED;
     this.fonts = Array.isArray(this.layout?.fonts) ? this.layout.fonts.slice(-FONTS) : []; this.font = '';
     if (this.layout) this.trace('layout: stored for this game, ' + this.describe());
   }
@@ -60,7 +60,7 @@ class LayoutLearn {
     this.pending = null;
     if (this.state !== 'ready') return null;
     const layout = L.scaled(this.layout, client);
-    if (layout !== this.layout && !this.resizeNoted) { this.resizeNoted = true; this.through = true; this.trace('layout: the window is ' + client.join('x') + ', calibrated at ' + this.layout.client.join('x') + '; scaled, and the next line is checked'); }
+    if (layout !== this.layout && !this.resizeNoted) { this.resizeNoted = true; this.through = this.doubt = true; this.trace('layout: the window is ' + client.join('x') + ', calibrated at ' + this.layout.client.join('x') + '; scaled, and the next line is checked'); }
     const placed = L.place(layout, s.text, L.estimateAdvances(s.text, layout.em), s.forced);
     if (!placed.cells) {
       const check = ++this.unplaced >= this.patience;
@@ -92,11 +92,12 @@ class LayoutLearn {
       return {seen: p.text};
     }
     this.streak = 0; this.misses = 0; this.unread = 0;
+    if (checking && this.doubt && L.unsettled(known, fit)) { this.trace('layout: the line agrees but is too short to tell the letter spacing; the next line is checked too'); return {seen: p.text}; }
     this.layout = L.observe(known && known !== this.layout ? known : this.layout, fit, {text: p.text, advances: fit.advances, client, forced: p.forced});
     this.resizeNoted = false;
     this.keepFonts();
     this.trace('layout: line fitted hit=' + fit.hit.toFixed(2) + ' rows=' + fit.lines.length + ' chars=' + p.text.length + '; ' + this.describe());
-    if (checking) { this.through = false; this.save(this.layout); return {seen: p.text}; }
+    if (checking) { this.through = this.doubt = false; this.save(this.layout); return {seen: p.text}; }
     if (!usable(this.layout)) return {seen: p.text};
     this.save(this.layout);
     if (context.writable !== true && context.cached === true) {
@@ -111,14 +112,21 @@ class LayoutLearn {
   }
   missed(reason, p) {
     this.trace('layout: line not fitted (' + reason + ') chars=' + p.text.length);
-    /* a check: a short line or a moving picture cannot be read; after three such lines the check is left for later */
-    if (this.state === 'ready') { if (++this.unread >= 3) { this.unread = 0; this.through = false; } return null; }
+    /* a check: a short line or a moving picture cannot be read. With another font or window size the layout is not known to hold:
+       it is never drawn from again until a line was read; after three lines that do not fit it is dropped and learned again (a
+       font that never fits ends in `off`). A check for lines that could not be laid out says nothing against the layout */
+    if (this.state === 'ready') {
+      if (this.doubt && reason === 'short' || ++this.unread < 3) return null;
+      this.unread = 0;
+      if (this.doubt) { this.trace('layout: three lines in a row could not be read with the new font or window size; learning again'); this.forget(); } else this.through = false;
+      return null;
+    }
     if (this.state === 'learning' && reason !== 'short' && ++this.misses >= GIVE_UP) { this.state = 'off'; this.trace('layout: ' + GIVE_UP + ' lines in a row did not fit; this game keeps its own text for this run'); this.hint('layoutOff'); return {off: true}; }
     return null;
   }
-  forget() { this.layout = null; this.state = 'learning'; this.through = false; this.streak = 0; this.misses = 0; this.unplaced = 0; this.patience = UNPLACED; this.fonts = this.font ? [this.font] : []; this.save(null); }
+  forget() { this.layout = null; this.state = 'learning'; this.through = this.doubt = false; this.unread = 0; this.streak = 0; this.misses = 0; this.unplaced = 0; this.patience = UNPLACED; this.fonts = this.font ? [this.font] : []; this.save(null); }
   /* 重新校准: a layout in use is compared on the next line; a game that was given up on is learned again */
-  recheck() { if (this.state === 'ready') this.through = true; else if (this.state === 'off') this.forget(); }
+  recheck() { if (this.state === 'ready') this.through = this.doubt = true; else if (this.state === 'off') this.forget(); }
   /* the fonts the layout was read in, stored with it */
   keepFonts() { if (this.font && !this.fonts.includes(this.font)) this.fonts = [...this.fonts, this.font].slice(-FONTS); if (this.fonts.length) this.layout.fonts = this.fonts.slice(); }
   /* the engine turned out to keep its glyphs after the hide came on (the glyph layer's report): what was shown stays visible */
@@ -136,7 +144,7 @@ class LayoutLearn {
     const known = this.fonts.includes(font), first = !this.fonts.length; this.font = font;
     if (this.state !== 'ready' || known) return false;
     this.fonts = [...this.fonts, font].slice(-FONTS); if (first) return false;
-    this.through = true; this.trace('layout: the game draws with another font (' + font + '); the next line is checked'); return true;
+    this.through = this.doubt = true; this.trace('layout: the game draws with another font (' + font + '); the next line is checked'); return true;
   }
 }
 module.exports = {LayoutLearn, shape, usable, NEED, ROWS_ENOUGH, GIVE_UP, UNPLACED};

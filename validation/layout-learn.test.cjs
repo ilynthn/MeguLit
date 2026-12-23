@@ -22,13 +22,13 @@ function wrap(text, g = GAME) {
   if (row.length) rows.push(row); return rows;
 }
 /* what the window bridge sends for a line the game drew that way */
-function reading(text, g = GAME, shift = [0, 0]) {
+function reading(text, g = GAME, shift = [0, 0], glyph = g.em) {
   const rows = wrap(text, g).map((row, k) => {
     const y = g.y0 + shift[1] + k * g.pitch, spans = [];
-    row.forEach((ch, i) => { if (/\s/.test(ch)) return; const x = g.x0 + shift[0] + i * g.em, a = START[ch] === undefined ? .04 : START[ch], b = END[ch] === undefined ? .96 : END[ch]; spans.push([Math.round(x + a * g.em), Math.round(x + b * g.em)]); });
+    row.forEach((ch, i) => { if (/\s/.test(ch)) return; const x = g.x0 + shift[0] + i * g.em, a = START[ch] === undefined ? .04 : START[ch], b = END[ch] === undefined ? .96 : END[ch]; spans.push([Math.round(x + a * glyph), Math.round(x + b * glyph)]); });
     const from = spans[0][0] - 3, to = spans.at(-1)[1] + 3, cols = new Array(to - from).fill('0');
     for (const [a, b] of spans) for (let q = a; q < b; q++) cols[q - from] = '1';
-    return {box: [from - 2, y - 3, to - from + 4, g.em + 6], ink: [spans[0][0], y + 2, spans.at(-1)[1] - spans[0][0], g.em - 4], from, cols: cols.join('')};
+    return {box: [from - 2, y - 3, to - from + 4, glyph + 6], ink: [spans[0][0], y + 2, spans.at(-1)[1] - spans[0][0], glyph - 4], from, cols: cols.join('')};
   });
   return {type: 'layoutRows', source: text, cw: g.client[0], ch: g.client[1], vertical: false, rows};
 }
@@ -50,10 +50,10 @@ function rig({profile = {placement: {calibrateThenHide: true}}, threads = [{id: 
   if (storage) hook.layoutStorage = {run: HookNative.runOf(123, '1'), ...storage};
   hook.configure(preferences, state);
   const resize = client => { hook.configure(preferences, {...state, layout: {clientWidth: client[0], clientHeight: client[1]}}); };
-  const game = (text, shift, g = GAME) => {
+  const game = (text, shift, g = GAME, read = null) => {
     /* the game gets the line, hidden or not; then the bridge reads what the game drew */
     const hidden = hook.enabled === true; hook.state = {...hook.state, hookSequence: (hook.state.hookSequence || 0) + 1}; hook.layoutLine(text);
-    if (!hidden && reads.at(-1) === text.replace(/\n/g, '')) hook.layoutRows(reading(text, g, shift));
+    if (!hidden && reads.at(-1) === text.replace(/\n/g, '')) hook.layoutRows(read || reading(text, g, shift));
     return {hidden, placed: events.filter(e => e && e.type === 'hookCharRects' && e.engine === 'layout').at(-1)};
   };
   return {hook, sent, events, traces, reads, game, resize, switches: () => sent.filter(m => m.type === 'enable' || m.type === 'disable'),
@@ -243,4 +243,24 @@ test('glyphs drawn on the frame are a screen position: the picture is not calibr
   const r = rig(); r.game(LINES[0]);
   r.hook.glyphDots({state: 'line', seq: 1, text: LINES[0]}); r.hook.glyphDots(dots(LINES[0], 1, 'm1280x720'));
   assert.equal(r.game(LINES[1]).hidden, true); assert.deepEqual(r.placed(), []);
+});
+
+test('another font with the same start and size but wider letter spacing: the lines after the check stand where the game draws them', () => {
+  const r = rig(), font = face => r.hook.glyphHide({state: 'key', face, size: 28}); font('Mincho'); r.game(LINES[0]); r.game(LINES[1]);
+  assert.equal(r.game(LINES[2]).hidden, true);
+  const wide = {...GAME, em: 29}, spaced = (text, shift) => reading(text, wide, shift, 28);
+  font('Gothic');
+  const seen = [];
+  for (const text of [LINES[0], LINES[1], LINES[4], LINES[2]]) {
+    const g = r.game(text, undefined, wide, spaced(text)); if (!g.hidden) { seen.push(text); continue; }
+    cellsOf(text, wide).forEach(([x, y], i) => assert.ok(Math.abs(g.placed.rects[i][0] - x) <= 2 && Math.abs(g.placed.rects[i][1] - y) <= 2, text + ' character ' + i + ': ' + g.placed.rects[i].slice(0, 2) + ' for ' + [x, y]));
+  }
+  assert.ok(seen.length >= 1 && seen.length < 4, 'shown to be read: ' + seen.length);
+});
+
+test('a font that cannot be read: the old font\'s layout is never used for it, the game keeps showing its text', () => {
+  const r = rig(), font = face => r.hook.glyphHide({state: 'key', face, size: 28}); font('Mincho'); r.game(LINES[0]); r.game(LINES[1]);
+  const n = r.placed().length; font('Proportional');
+  for (let i = 0; i < 20; i++) { const g = r.game(LINES[i % 5], undefined, GAME, {type: 'layoutRows', source: LINES[i % 5], cw: 1280, ch: 720, rows: null, reason: 'no text'}); assert.equal(g.hidden, false, 'line ' + i); }
+  assert.equal(r.placed().length, n);
 });
