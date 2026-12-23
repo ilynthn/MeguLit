@@ -33,7 +33,8 @@ test('RGSSAD v1 script replacement preserves later payload keys, names and all n
 
 test('RGSS aliases and archive fingerprints stay separate from MV/MZ and consume the complete default-off contract',()=>{
  for(const name of ['RGSS','RGSS1','RGSS2','RGSS3','RGSS1-3','RPG Maker XP','RPG Maker VX','RPG Maker VX/XP','RPG Maker VX Ace / VX / XP']){
-  const p=P.profileFor({engine:name});assert.equal(p.engine,'rgss',name);assert.equal(p.layers,'core+engine');assert.deepEqual(p.draw,P.profileFor({}).draw,name);}
+  const p=P.profileFor({engine:name});assert.equal(p.engine,'rgss',name);assert.equal(p.layers,'core+engine+engine-uncalibrated');
+  const seeded=require('./helpers/kirikiri-seeded.cjs').seededInput({engine:name});assert.equal(seeded.layers,'core+engine');assert.deepEqual(seeded.draw,P.profileFor({}).draw,name+' under a seed');}
  for(const name of ['RPG Maker MV/MZ','RPG Maker MV','RPG Maker MZ','rpgm'])assert.equal(P.engineId(name),'rpgmaker');
  const fp=require('../services/engine-fingerprint.cjs'),probe=require('../tools/diff-maker/probe.cjs');
  for(const name of ['Game.rgssad','Game.rgss2a','Game.rgss3a']){assert.equal(fp.archiveInfo(name,'5247535341440001').engine,'rgss');assert.equal(probe.detectEngine({}, {hookEvents:'',extra:''},[name]).engine,'rgss');}

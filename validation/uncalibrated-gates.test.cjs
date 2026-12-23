@@ -11,7 +11,7 @@ const {HookNative}=require('../core/hook-native.cjs');
 const on=(...keys)=>{const o={};for(const k of keys){const [a,b]=k.split('.');(o[a]||(o[a]={}))[b]=true;}return o;};
 const profileWith=(...keys)=>Profiles.apply(Profiles.profileFor({}),on(...keys),'test');
 
-test('the keys are on for a KiriKiri, NScripter, Ren\'Py or Unity game nobody calibrated, off for a seeded one and every other engine',()=>{
+test('the keys are on for a KiriKiri, NScripter, Ren\'Py, Unity or RPG Maker XP-VX Ace game nobody calibrated, off for a seeded one and every other engine',()=>{
  const kiri=['page.rowContinues','page.engineRowsFit','page.pageVerdict','source.labelRecheck','source.joinWraps','hide.awayWithoutLine','hide.engineResync','draw.placedRubyFit','draw.krkrAnyPackage','draw.krkrStdcall'];
  const nscr=['page.rowContinues','source.labelRecheck','source.joinWraps','hide.awayWithoutLine','draw.placedRubyFit'];
  for(const k of kiri){assert.equal(Profiles.get(Profiles.profileFor({engine:'kirikiri'}),k,null),true,k);assert.equal(Profiles.get(seededFor('kirikiri'),k,null),false,k);}
@@ -20,6 +20,7 @@ test('the keys are on for a KiriKiri, NScripter, Ren\'Py or Unity game nobody ca
  for(const k of renpy){assert.equal(Profiles.get(Profiles.profileFor({engine:'renpy'}),k,null),true,k);assert.equal(Profiles.get(seededFor('renpy'),k,null),false,k);}
  const unity=['page.engineRowsFit','page.pageVerdict','source.labelRecheck','source.joinWraps','source.engineLines','hide.awayWithoutLine','hide.engineResync','draw.unityLines','draw.placedRubyFit'];
  for(const e of ['unity','utage','naninovel'])for(const k of unity){assert.equal(Profiles.get(Profiles.profileFor({engine:e}),k,null),true,e+' '+k);assert.equal(Profiles.get(seededFor(e),k,null),false,e+' '+k);}
+ for(const k of ['page.engineRowsFit','page.pageVerdict','source.labelRecheck','source.joinWraps','source.engineLines','hide.awayWithoutLine','hide.engineResync','hide.engineOnly','draw.rgssLines','draw.placedRubyFit']){assert.equal(Profiles.get(Profiles.profileFor({engine:'rgss'}),k,null),true,k);assert.equal(Profiles.get(seededFor('rgss'),k,null),false,k);}
  for(const k of ['source.labelRecheck','placement.engineBody','draw.artemisBacklog','draw.placedRubyFit']){assert.equal(Profiles.get(Profiles.profileFor({engine:'artemis'}),k,null),true,k);assert.equal(Profiles.get(seededFor('artemis'),k,null),false,k);}
  for(const e of ['mages','bgi','siglus'])for(const k of kiri)assert.equal(Profiles.get(Profiles.profileFor({engine:e}),k,null),false,e+' '+k);
 });

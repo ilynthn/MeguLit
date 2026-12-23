@@ -157,6 +157,7 @@ const DOMAINS={
  'draw.kemcoSprites':{bool:true,layer:'version'},
  'draw.unityUiHide':{bool:true},
  'draw.unityLines':{bool:true},
+ 'draw.rgssLines':{bool:true},
  'draw.unityNameHide':{bool:true},
  'draw.yuzuTextTitles':{titleIds:true},
  'draw.yuzuNameTitles':{titleIds:true},

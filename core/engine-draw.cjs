@@ -62,6 +62,7 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  /* one of the two hides a line: with unityLines on, unityUiHide (an older record, a player's switch) stands back */
  ...(Profiles.get(profile,'draw.unityUiHide',false)===true&&Profiles.get(profile,'draw.unityLines',false)!==true?{unityUiHide:true}:{}),
  ...(Profiles.get(profile,'draw.unityLines',false)===true?{unityLines:true}:{}),
+ ...(Profiles.get(profile,'draw.rgssLines',false)===true?{rgssLines:true}:{}),
  ...(Profiles.get(profile,'draw.unityBacklog',false)===true?{unityBacklog:true}:{}),
  ...unityComponents(Profiles.get(profile,'draw.unityComponents',[])),
  ...(Profiles.get(profile,'draw.unityChoiceHide',false)===true?{unityChoiceHide:true}:{}),
@@ -117,6 +118,7 @@ function krkrControlText(cfg){
   +(cfg.spikechunsoftInput===true?' spikechunsoftInput=1':'')
   +(cfg.unityUiHide===true?' unityUiHide=1':'')
   +(cfg.unityLines===true?' unityLines='+(cfg.unityLinesHide===true?2:1):'')
+  +(cfg.rgssLines===true?' rgssLines=1':'')
   +(cfg.unityBacklog===true?' unityBacklog=1':'')
   +((cfg.unityComponents||[]).length?' unityComponents='+cfg.unityComponents.join(','):'')
   +(cfg.unityChoiceHide===true?' unityChoiceHide=1':cfg.unityChoiceBoxes===true?' unityChoiceBoxes=1':'')
@@ -228,7 +230,7 @@ class EngineDraw{
   ||this.cfg.cmvsMessage===true||this.cfg.cmvsBacklog===true
   ||this.cfg.fvpInput===true
   ||this.cfg.minoriInput===true
-  ||this.cfg.unityUiHide===true||this.cfg.unityLines===true
+  ||this.cfg.unityUiHide===true||this.cfg.unityLines===true||this.cfg.rgssLines===true
   ||this.cfg.unityBacklog===true||this.cfg.unityChoiceHide===true||this.cfg.unityChoiceBoxes===true
   ||this.cfg.unityNameHide===true
   ||(this.cfg.unityComponents||[]).length>0

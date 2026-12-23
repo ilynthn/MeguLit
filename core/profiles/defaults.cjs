@@ -437,6 +437,10 @@ module.exports={
      rewritten (native/megulithook/UnityLines.h, control file '#cfg ... unityLines=1' reports, '=2' also hides). false = the kernel:
      the write-back, or unityUiHide */
   unityLines:false,
+  /* 2026-12-23 (RPG Maker XP, VX and VX Ace, a game nobody calibrated): a Ruby script in the game's own interpreter (RGSSEval, native/
+     megulithook/RgssLines.h and RgssPage.rb.h, control file '#cfg ... rgssLines=1') follows the message window's bitmap: the characters
+     drawn into it with their places, and the bitmap without them while the original is hidden. false = the kernel: text streams only */
+  rgssLines:false,
   /* 2026-12-08 (Unity, every framework): the name plate of the message window whose dialogue line the bridge has written back
      draws nothing (TextMeshPro: its own alpha; uGUI: its CanvasRenderer) and gets its value back when the hide is switched off or
      the game draws a line the bridge left alone (native/megulithook/Il2cppUiHide.h Written, control file '#cfg ... unityNameHide=1';
