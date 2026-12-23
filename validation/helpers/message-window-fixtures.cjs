@@ -10,13 +10,14 @@ function archive(dir,name,entry,data){
  });
  fs.writeFileSync(path.join(dir,name+'.int'),Buffer.concat([header,...records,...names.map(()=>data)]));
 }
-function cs2(dir,shift='550',direct=false,files){
+function cs2(dir,shift='550',direct=false,files,layout=[]){
  fs.mkdirSync(path.join(dir,'config'),{recursive:true});
  fs.writeFileSync(path.join(dir,'config/startup.xml'),'<SCREEN><width>1600</width><height>900</height></SCREEN>');
  archive(dir,'config',files||(direct?'meswnd01.xml':'meswnd.xml'),Buffer.from('<document><default><mes><script>window.fes</script><img00>msg</img00></mes></default></document>'));
  const lines=['#MACRO','PX 10','PY '+shift,'#DEFINE','PLANE pl','STRING8 str','STRING8 name',
   '#OBJECT VRAM POS2 SIZE2 PRI DISP PARENT','str 0,5050 $str900:13 $str900:13 58000 0 pl',
   '#OBJECT VRAM POS2 SIZE2 PRI DISP PARENT','name 0,5000 $str900:14 $str900:14 58000 0 pl',
+  ...(layout.length?['#STRLAYOUT','str reset',...layout]:[]),
   '#MES_SHIFT','if (\\0==0)','\\94 = PX','\\95 = PY','endif','pl pos \\94 \\95'];
  if(direct)lines.splice(lines.indexOf('#MES_SHIFT')+1,5,'pl pos PX PY');
  const script=Buffer.from(lines.map(l=>direct?l.replace(/\bpl\b/g,'pl_base'):l).join('\n'));
