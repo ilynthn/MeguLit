@@ -26,13 +26,19 @@ function paragraph(row,length,translation,{rows=true,vertical=false,cells=vertic
 }
 const words=n=>[...'早晨的阳光从窗户照进来，静静地照亮了整个房间。她合上书，向外面望去。'.repeat(20)].slice(0,n).join('');
 
-async function reader(t){
- const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-page-fit-'));let web,browser;
- t.after(async()=>{await browser?.close();if(web)await new Promise(r=>web.close(r));fs.rmSync(temp,{recursive:true,force:true,maxRetries:5,retryDelay:200});});
+/* one browser for the file, the page opened anew for each test: a start of Edge each would be a dozen on a busy runner */
+let shared,temp,web,browser;
+test.after(async()=>{await browser?.close();if(web)await new Promise(r=>web.close(r));if(temp)fs.rmSync(temp,{recursive:true,force:true,maxRetries:5,retryDelay:200});});
+const start=()=>shared??=(async()=>{
+ temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-page-fit-'));
  web=await startWeb({call(){}});browser=await launch({viewport:VIEW,profileDir:path.join(temp,'edge')});const {page}=browser;
  await page.addInitScript(()=>{window.__TAURI_INTERNALS__={transformCallback:()=>1,invoke:async(cmd,args)=>{const r=args?.request||{};
   if(cmd==='service'&&r.action==='home')return {preferences:{language:'zh',themeMode:'dark'},games:[]};if(cmd==='service'&&r.action==='reader_bootstrap')return {engines:[],native:{}};return {replies:[]};}};});
- await openAppPage(page,'reader','http://127.0.0.1:'+web.address().port+'/reader/index.html');
+ return {page,url:'http://127.0.0.1:'+web.address().port+'/reader/index.html'};
+})();
+async function reader(){
+ const {page,url}=await start();
+ await openAppPage(page,'reader',url);
  await page.evaluate(([w,h])=>{const b=window.__megulitChinese,send=window.__megulitTranslateRequest;window.__asked=[];
   window.__megulitTranslateRequest=m=>{try{window.__asked.push(JSON.parse(m));}catch{}return send?.(m);};
   window.__megulitMode.set('translation');window.__megulitReaderIntervals.setBound(true);
@@ -90,14 +96,14 @@ for(const vertical of [false,true]){
  const spaced=(a,b)=>[paragraph(0,40,words(a),{vertical}),paragraph(3,34,words(b),{vertical})];
 
  test(way+': a translation that just fits stands whole, at the size asked for, on both settings',options,async t=>{
-  const page=await reader(t),lines=spaced(20,20);
+  const page=await reader(),lines=spaced(20,20);
   for(const shrink of [true,false]){await show(page,lines,{shrink,from:shrink?0:10});const shown=await look(page);
    check(shown,lines);
    for(const s of shown){assert.equal(s.size,24);assert.equal(s.seen.length,s.chars);assert.equal(s.scrolls,false);}}
  });
 
  test(way+': far too long with 译文自动缩小 off: size and row distance as set, whole rows shown, the wheel reaches the last character',options,async t=>{
-  const page=await reader(t),lines=spaced(300,20);await show(page,lines,{shrink:false});let shown=await look(page);
+  const page=await reader(),lines=spaced(300,20);await show(page,lines,{shrink:false});let shown=await look(page);
   check(shown,lines);
   const long=shown.find(s=>s.text===lines[0].text),other=shown.find(s=>s.text===lines[1].text);
   assert.equal(long.size,24,'the size the user set');assert.equal(long.line,other.line,'the row distance the user set');
@@ -107,7 +113,7 @@ for(const vertical of [false,true]){
  });
 
  test(way+': too long with 译文自动缩小 on: made smaller first, scrolled only when that is not enough',options,async t=>{
-  const page=await reader(t);let lines=spaced(vertical?46:80,20);await show(page,lines,{shrink:true});let shown=await look(page),long=shown.find(s=>s.text===lines[0].text);
+  const page=await reader();let lines=spaced(vertical?46:80,20);await show(page,lines,{shrink:true});let shown=await look(page),long=shown.find(s=>s.text===lines[0].text);
   check(shown,lines);
   assert.ok(long.size<24&&long.size>=14.4,'smaller, still readable: '+long.size);assert.equal(long.seen.length,long.chars,'and whole');assert.equal(long.scrolls,false);
   assert.equal(shown.find(s=>s.text===lines[1].text).size,24,'a translation with room keeps its size');
@@ -116,7 +122,7 @@ for(const vertical of [false,true]){
  });
 
  test(way+': one paragraph low on the page keeps its translation in the game',options,async t=>{
-  const page=await reader(t),low=vertical?14:11;
+  const page=await reader(),low=vertical?14:11;
   for(const [i,[count,shrink]] of [[12,true],[12,false],[400,true],[400,false]].entries()){const lines=[paragraph(low,40,words(count),{vertical})];
    await show(page,lines,{shrink,from:i*10});const shown=await look(page);check(shown,lines);
    assert.ok(shown[0].seen.length>0,'some of it shows');if(!shrink)assert.equal(shown[0].size,24);if(count===12)assert.equal(shown[0].seen.length,12);
@@ -126,7 +132,7 @@ for(const vertical of [false,true]){
 
 /* 沙耶の唄 writes its paragraphs without a blank row; ISLAND names no row breaks */
 for(const [engine,rows] of [['nitroplus',true],['cs2',false]])test(engine+': paragraphs row on row: the earlier translation takes the rest of its own last row',options,async t=>{
- const page=await reader(t);
+ const page=await reader();
  for(const [i,shrink] of [true,false].entries()){const lines=[paragraph(0,36,words(90),{rows}),paragraph(2,58,words(26),{rows}),paragraph(5,30,words(26),{rows})];
   await show(page,lines,{shrink,engine,from:i*10});const shown=await look(page);check(shown,lines);
   for(const l of lines){const s=shown.find(x=>x.text===l.text);assert.ok(s.seen.length>=8,'the translation of every paragraph can be seen');if(!shrink)assert.equal(s.size,24);
@@ -134,12 +140,12 @@ for(const [engine,rows] of [['nitroplus',true],['cs2',false]])test(engine+': par
 });
 
 test('a paragraph that fills its last row, with the next right under it, shows no translation rather than one on the next paragraph',options,async t=>{
- const page=await reader(t),lines=[paragraph(0,52,words(30)),paragraph(2,30,words(20))];await show(page,lines,{shrink:false});const shown=await look(page);
+ const page=await reader(),lines=[paragraph(0,52,words(30)),paragraph(2,30,words(20))];await show(page,lines,{shrink:false});const shown=await look(page);
  check(shown,lines);assert.equal(shown.find(s=>s.text===lines[1].text).seen.length,20);
 });
 
 test('the wheel over a translation is MeguLit\'s, beside it the game\'s; a page turn and the reader going away leave nothing behind',options,async t=>{
- const page=await reader(t),lines=[paragraph(0,40,words(300)),paragraph(3,34,words(20))];await show(page,lines,{shrink:false});
+ const page=await reader(),lines=[paragraph(0,40,words(300)),paragraph(3,34,words(20))];await show(page,lines,{shrink:false});
  const long=(await look(page)).find(s=>s.text===lines[0].text),decide=(x,y)=>page.evaluate(([x,y])=>{window.__megulitResolveWheel(7,x,y);return window.__asked.findLast(m=>m.type==='galWheelDecision').panel;},[x,y]);
  assert.ok(long.scrolls,'it scrolls');
  assert.equal(await decide((long.box[0]+long.box[2])/2,(long.box[1]+long.box[3])/2),true);
