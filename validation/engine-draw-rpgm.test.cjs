@@ -282,7 +282,7 @@ test('engine profiles enable only their declared draw permissions, including Uta
   majiro:{...expected,sourceHide:1,engineBody:true,placedRubyFit:true},mages:{...expected,roles:true,sourceHide:1,engineBody:true,placedRubyFit:true},
   malie:{...expected,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true},nexas:{...expected,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true},
   /* YU-RIS: the same, for the message instruction and the engine's own pens (validation/yuris-uncalibrated.test.cjs) */
-  yuris:{...expected,yurisMessage:true,yurisBody:true,placedRubyFit:true},
+  yuris:{...expected,yurisMessage:true,yurisBody:true,placedRubyFit:true,inkIsText:true},
   /* CatSystem2: the message window's text plane (validation/cs2-uncalibrated.test.cjs) */
   catsystem2:{...expected,cs2Plane:true},
   /* the same, and asked for from the first line: the observer brings the text along (native/megulithook/BodyStream.h) */
