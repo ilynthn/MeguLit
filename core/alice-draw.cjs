@@ -74,27 +74,31 @@ const GLYPHS=/^g m=(\d{1,10}) hid=([01]) g=([\d:,-]{1,360}) text=([^\u0000-\u001
 const GONE=/^gone ids=([\d,]{1,400})$/;
 const MSG=/^msg m=(\d{1,10}) win=(-?\d{1,6}) text=([^\u0000-\u001f]{0,400})$/u;
 const blank=ch=>/^[\s　]$/u.test(ch);
-/* One game process. emit(record) gets ToMe_CHARS lines; a piece is given out when every character of it is placed, or when
-   the window stopped adding characters for `quiet` ms (a piece the record could not carry whole, a character the font left out) */
+/* a quoted line is whole when its bracket is closed */
+const closed=t=>/^[「『（(].*[」』）)]$/u.test(t);
+/* One game process. A piece is one row; the pieces in the window together are the page, and the page is one line of the
+   protocol. emit(record) gets its ToMe_CHARS line once every piece the script announced has all its characters, or when the
+   window stopped adding characters for `quiet` ms (a piece the record could not carry whole, a character the font left out).
+   say(text) gets the page's sentence once: at once when its quote is closed, else when the window has been still for `quiet` ms
+   (the script hands the next row over only after the row before it) */
 class AliceLive{
- constructor({view,emit,quiet=250,timers={set:setTimeout,clear:clearTimeout}}){
+ constructor({view,emit,say=()=>{},quiet=250,timers={set:setTimeout,clear:clearTimeout}}){
   this.view=Array.isArray(view)&&view.length===2&&view.every(v=>Number.isInteger(v)&&v>=320&&v<=8192)?view:null;
-  this.emit=emit;this.quiet=quiet;this.timers=timers;
+  this.emit=emit;this.say=say;this.quiet=quiet;this.timers=timers;
   this.parts=new Map();   // part -> {m,index,chars,x,y,w,h,text,hid}
-  this.pieces=new Map();  // piece -> {line,want,sent,timer}
-  this.line=0;
- }
- piece(m){
-  let p=this.pieces.get(m);
-  if(!p){p={line:++this.line,want:0,sent:'',timer:null};this.pieces.set(m,p);
-   if(this.pieces.size>32){const [old,o]=this.pieces.entries().next().value;this.timers.clear(o.timer);this.pieces.delete(old);}}
-  return p;
+  this.pieces=new Map();  // piece -> how many characters it has to show
+  this.page=null;         // what is in the window now: {first,line,sent,said}
+  this.line=0;this.timer=null;this.telling=null;
  }
  feed(raw){
   if(typeof raw!=='string'||raw.length>1000||!raw.startsWith(HEAD)||!this.view)return;
   const body=raw.slice(HEAD.length);
   let m;
-  if((m=MSG.exec(body))){this.piece(Number(m[1])).want=[...m[3]].filter(ch=>!blank(ch)).length;return;}
+  if((m=MSG.exec(body))){
+   this.pieces.set(Number(m[1]),[...m[3]].filter(ch=>!blank(ch)).length);
+   if(this.pieces.size>64)this.pieces.delete(this.pieces.keys().next().value);
+   return;
+  }
   if((m=GLYPHS.exec(body))){
    const piece=Number(m[1]),hid=m[2]==='1',chars=[...m[4]];
    let at=0;
@@ -102,62 +106,64 @@ class AliceLive{
     const v=cell.split(':').map(Number);
     if(v.length!==7||v.some(n=>!Number.isInteger(n))||v[2]<1||at+v[2]>chars.length)return;
     const [id,index,n,x,y,w,h]=v;
-    const before=this.parts.get(id);
     this.parts.set(id,{m:piece,index,chars:n,x,y,w,h,text:chars.slice(at,at+n).join(''),hid});
     at+=n;
-    if(before&&before.m!==piece)this.changed(before.m);
    }
-   this.changed(piece);
-   return;
+   return this.changed();
   }
   if((m=GONE.exec(body))){
-   const touched=new Set();
-   for(const id of m[1].split(',').map(Number)){const p=this.parts.get(id);if(p){touched.add(p.m);this.parts.delete(id);}}
-   for(const piece of touched)this.changed(piece);
+   let any=false;
+   for(const id of m[1].split(',').map(Number))any=this.parts.delete(id)||any;
+   if(any)this.changed();
    return;
   }
   if(/^hid v=[01]$/.test(body)){
    const hid=body.endsWith('1');
    for(const p of this.parts.values())p.hid=hid;
-   for(const piece of new Set([...this.parts.values()].map(p=>p.m)))this.send(piece);
-   return;
+   return this.send();
   }
   if(body.startsWith('reset'))this.reset();
  }
- glyphs(piece){return [...this.parts.values()].filter(p=>p.m===piece).sort((a,b)=>a.index-b.index);}
- changed(piece){
-  const p=this.piece(piece),g=this.glyphs(piece);
-  this.timers.clear(p.timer);p.timer=null;
-  const drawn=g.reduce((n,x)=>n+x.chars,0);
-  if(!g.length||(p.want&&drawn>=p.want))return this.send(piece);
-  p.timer=this.timers.set(()=>{p.timer=null;this.send(piece);},this.quiet);
-  p.timer?.unref?.();
+ /* the pieces that have characters in the window, in the order the script gave them: one piece is one row of the sentence */
+ rows(){
+  const by=new Map();
+  for(const p of this.parts.values()){if(!by.has(p.m))by.set(p.m,[]);by.get(p.m).push(p);}
+  return [...by].sort((a,b)=>a[0]-b[0]).map(([m,g])=>({m,g:g.sort((a,b)=>a.index-b.index),drawn:g.reduce((n,x)=>n+x.chars,0)}));
  }
- send(piece){
-  const p=this.pieces.get(piece);
-  if(!p)return;
-  this.timers.clear(p.timer);p.timer=null;
-  const g=this.glyphs(piece),[sw,sh]=this.view,rects=[];
-  let text='';
-  for(const x of g){
-   /* a part that carries several characters: its box in equal shares */
-   for(let i=0;i<x.chars;i++)rects.push([Math.round(x.x+x.w*i/x.chars),x.y,Math.round(x.w/x.chars),x.h]);
-   text+=x.text;
-  }
-  const hidden=g.length>0&&g.every(x=>x.hid);
+ changed(){
+  this.timers.clear(this.timer);this.timer=null;
+  const rows=this.rows();
+  /* given out at once when every piece the script announced for this window has all its characters, or the window is empty */
+  const waiting=rows.length>0&&[...this.pieces].some(([m,want])=>m>=rows[0].m&&want>0&&(rows.find(r=>r.m===m)?.drawn||0)<want);
+  if(!waiting)return this.send();
+  this.timer=this.timers.set(()=>{this.timer=null;this.send();},this.quiet);
+  this.timer?.unref?.();
+ }
+ send(){
+  this.timers.clear(this.timer);this.timer=null;
+  const rows=this.rows(),[sw,sh]=this.view;
+  const empty=line=>this.emit(formatChars({engine:'alicesoft',line,sw,sh,hidden:false,rects:[],text:''}));
+  if(!rows.length||this.page&&this.page.first!==rows[0].m){if(this.page?.sent)empty(this.page.line);this.page=null;this.timers.clear(this.telling);this.telling=null;}
+  if(!rows.length)return;
+  const page=this.page||(this.page={first:rows[0].m,line:++this.line,sent:'',said:''});
+  const rects=[],all=rows.flatMap(r=>r.g);
+  /* a part that carries several characters: its box in equal shares */
+  for(const x of all)for(let i=0;i<x.chars;i++)rects.push([Math.round(x.x+x.w*i/x.chars),x.y,Math.round(x.w/x.chars),x.h]);
+  const text=rows.map(r=>r.g.map(x=>x.text).join('')).join('\n'),hidden=all.every(x=>x.hid);
   const key=text+'|'+hidden+'|'+rects.join(';');
-  if(key===p.sent||(!text&&!p.sent))return;
-  p.sent=key;
-  this.emit(formatChars({engine:'alicesoft',line:p.line,sw,sh,hidden,rects,text}));
+  if(key===page.sent)return;
+  page.sent=key;
+  this.emit(formatChars({engine:'alicesoft',line:page.line,sw,sh,hidden,rects,text}));
+  const whole=text.replace(/\n/g,'');
+  this.timers.clear(this.telling);this.telling=null;
+  if(whole===page.said)return;
+  const tell=()=>{this.telling=null;page.said=whole;this.say(whole);};
+  if(closed(whole))return tell();
+  this.telling=this.timers.set(tell,this.quiet);
+  this.telling?.unref?.();
  }
- reset(){
-  for(const [piece,p] of this.pieces){this.timers.clear(p.timer);p.timer=null;
-   if(p.sent&&!p.sent.startsWith('|')){const [sw,sh]=this.view;this.emit(formatChars({engine:'alicesoft',line:p.line,sw,sh,hidden:false,rects:[],text:''}));}
-   this.pieces.delete(piece);}
-  this.parts.clear();
- }
+ reset(){this.parts.clear();this.pieces.clear();this.send();}
 }
-
 const CHARS=/^c hid=([01]) sw=(\d{3,4}) sh=(\d{3,4}) g=([\d:,-]{1,360}) text=([^\u0000-\u001f]{1,40})$/u;
 /* System 3.x: the observer reports every character the game draws into its screen (ev=c) and when one is gone. The characters
    on screen are laid out here as the eye reads them: rows, a row cut where two windows stand side by side, rows stacked

@@ -184,6 +184,8 @@ class HookNative{
   {const hides=(Array.isArray(this.profile?.draw?.unityComponents)?this.profile.draw.unityComponents:[]).filter(f=>f==='ngui');if(hides.length)profile.unityPluginHides=hides;}
   if(this.configuredTextTarget)profile.textTarget='unityTmp';
   if(this.nitroplusOwnsText)profile.textTarget='nitroplus';
+  /* the observer of the game's own text calls says what the sentence is: the bridge selects no text stream of this game and writes nothing back */
+  if(this.aliceOwnsText)profile.textTarget='alicesoft';
   if(this.profile?.engine==='cmvs'&&this.profile.hide?.gpuBodyRecheck===true)profile.gpuBodyRecheck=true;
   /* 2026-12-06 (WHITE ALBUM2) this game's text never goes through Windows glyph calls: no pass-through trial line (native/HookBridge.cs GlyphAllOk) */
   if(this.profile?.hide?.glyphTrial===false)profile.glyphTrial=false;
@@ -355,7 +357,7 @@ class HookNative{
   const allowEmbed=preferences.hookProfile!=='read'&&!this.preflight&&coverOn;
   /* 2026-12-19 (owner, 沙耶の唄 with 文字显示 = 阅读窗口: no reader line): an engine-table hide that needs no dialogue stream leaves the line
      to the reader, in the game picture or in the reader window alike; it follows 隐藏游戏原文 and Alt+H, not the 文字显示 choice */
-  const engineTableBody=coverOn&&!showOriginal&&this.profile?.draw?.engineTable?.engine==='nitroplus'&&Profiles.get(this.profile,'draw.sourceHide',0)>0;
+  const engineTableBody=coverOn&&!showOriginal&&(this.profile?.draw?.engineTable?.engine==='nitroplus'&&Profiles.get(this.profile,'draw.sourceHide',0)>0||this.aliceOwnsText);
   let enabled=state.bound===true&&(rendererOwnsText||allowEmbed||engineTableBody&&preferences.hookHide===true&&preferences.hookAutoStart===true&&!this.streamProbe);/* 2026-11-16 (QQ group, Fate/stay night with a Traditional Chinese patch: neither the game's text nor MeguLit's): the selected stream carries no Japanese the reader can draw, so hiding the game's own line leaves nothing on screen. Every engine: the game keeps its text until a Japanese line comes again (japaneseGuard). */if(this.noJapaneseSource===true&&this.noJapanesePid===pid)enabled=false;const route=this.renderRoute(preferences,enabled);if(this.process&&(enabled!==this.enabled||route!==this.route)){
    // Every engine toggles hiding in place (E215): the bridge only flips its replacement switch. Detaching and
    // re-injecting the same game process on each mode change (calibration, preflight) made the overlay flicker and
@@ -472,7 +474,7 @@ class HookNative{
    // A calibrated dialogue bitmap owns the whole line. ANSI font probes can
    // otherwise publish a second copy or turn the font name into a nameplate.
    if(['hookSource','hookAuxText','hookName','hookPageText'].includes(m.type)&&
-      (this.textPath?.formActive||this.nitroplusOwnsText))return;
+      (this.textPath?.formActive||this.nitroplusOwnsText||this.aliceOwnsText))return;
    // Stamp selected-thread output on arrival so queued copies share its withdrawal state.
    if(m.sourceCode&&selectedHook(m)){
     if(!streamSelections.has(m.sourceCode))streamSelections.set(m.sourceCode,{withdrawn:false,shownSequence:null});
@@ -2118,6 +2120,7 @@ class HookNative{
  }
  emitSource(text,origin,engine='',nativeLine=0,authority,preview=false){if(require('./source-gates.cjs').blocks(this,authority,origin,require))return;
   if(engine!=='nitroplus'&&this.nitroplusOwnsText)return;
+  if(engine!=='alicesoft'&&this.aliceOwnsText)return;
   if(this.semanticPending){this.semanticHeld=[text,origin,engine,nativeLine,authority,preview];return;}
   const selected=selectedHook(authority);
   const reading=this.scriptSync&&this.profile?.source?.scriptReading===true;
@@ -2399,7 +2402,7 @@ class HookNative{
   else if(threads.some(t=>H.legacyScript(t.code)))this.legacyScriptBridge=this.process;
  }
  get configuredTextTarget(){return this.profile?.hide?.textTarget==='unityTmp';}
- get separateTextTarget(){return this.nitroplusOwnsText||this.configuredTextTarget&&!(this.process&&this.legacyScriptBridge===this.process);}
+ get separateTextTarget(){return this.nitroplusOwnsText||this.aliceOwnsText||this.configuredTextTarget&&!(this.process&&this.legacyScriptBridge===this.process);}
  keepsSource(name){return this.profile?.source?.keepStream?.some(pattern=>new RegExp(pattern,'u').test(name));}
  select(id,manual){
   const threads=this.state.hookThreads,selected=threads.find(t=>t.selected);
@@ -2456,8 +2459,8 @@ class HookNative{
  drawSync(){if(this.disposed||this.stopPending||this.stopError)return;this.profile=require('./owner-tests.cjs').apply(this.profile,this.ownerTestGrant,{exe:this.profileInput?.exe,engine:this.profile?.engine});const ED=require('./engine-draw.cjs'),drawProfile=this.hookDrawProfile(),cfg=ED.settings(drawProfile);try{this.textPath?.drawConfig?.({...cfg,kemcoSprites:Profiles.get(this.profile,'draw.kemcoSprites',false)===true,...Object.fromEntries(['tyranoBacklog','rpgmBacklog','webUiHide','webNameHide','webChoiceHide'].filter(key=>Profiles.get(this.profile,'draw.'+key,false)===true).map(key=>[key,true]))});}catch{}
   // A provider or the user's switch can change the target without
   // changing the resolved profile or restarting the bridge.
-  const nitro=this.nitroplusOwnsText;
-  if(nitro!==!!this.nitroplusBridge){
+  const nitro=this.nitroplusOwnsText?'nitroplus':this.aliceOwnsText?'alicesoft':'';
+  if(nitro!==(this.nitroplusBridge||'')){
    this.nitroplusBridge=nitro;
    if(this.process)this.send({type:'profile',...this.bridgeProfile()});
   }
@@ -2503,7 +2506,10 @@ class HookNative{
  hookDrawProfile(){const p=this.layerRoleProfile(this.engineDrawProfile());if(Profiles.get(p,'draw.aliceText',false)===true)return this.aliceProfile(p);return p?.engine==='spikechunsoft'?require('./spike-draw.cjs').profile(this,p):p;}
  /* AliceSoft System4 (core/alice-draw.cjs): the library calls of this game's own .ain ride on the draw profile, read once a game */
  aliceProfile(p){const exe=String(this.profileInput?.exe||'');if(this.aliceCalls?.exe!==exe)this.aliceCalls={exe,lines:require('./alice-draw.cjs').controlLines(exe)};return {...p,aliceCalls:this.aliceCalls.lines};}
- aliceDraw(line){const pid=this.gamePid?.()||0;if(!this.aliceLive||this.aliceLive.pid!==pid){const D=require('./alice-draw.cjs');this.aliceLive?.reset();this.aliceLive=new D.AliceReader({view:D.viewOf(String(this.profileInput?.exe||'')),emit:rec=>this.charRects(rec),say:text=>this.emitSource(this.originalTextFor(text),'live','',0)});this.aliceLive.pid=pid;}this.aliceLive.feed(line);}
+ /* the observer of the game's own text calls was asked for: it alone says what the sentence is (the text streams of these engines carry
+    script names and resource strings), until it reports that it could not be installed in this process */
+ get aliceOwnsText(){if(Profiles.get(this.profile,'draw.aliceText',false)!==true)return false;this.aliceProfile({});return this.aliceCalls.lines.length>0&&this.aliceOff!==(this.gamePid?.()||0);}
+ aliceDraw(line){const pid=this.gamePid?.()||0;if(line.startsWith('ToMe_DRAWRUN engine=alicesoft off:')){this.aliceOff=pid;this.trace('alicesoft observer off, text streams take over');this.drawSync();return;}if(!this.aliceLive||this.aliceLive.pid!==pid){const D=require('./alice-draw.cjs');this.aliceLive?.reset();this.aliceLive=new D.AliceReader({view:D.viewOf(String(this.profileInput?.exe||'')),emit:rec=>this.charRects(rec),say:text=>this.emitSource(this.originalTextFor(text),'live','alicesoft',0)});this.aliceLive.pid=pid;}this.aliceLive.feed(line);}
  layerRolesHiding(){return this.enabled===true&&this.preferences?.hookHide!==false;}
  layerRoleProfile(profile){const roles=profile?.draw?.layerRoles,backlog=profile?.draw?.artemisBacklog===true;
   if(!Array.isArray(roles)||(!roles.length&&!backlog))return profile;

@@ -150,11 +150,99 @@ test('a piece the window stops adding to is given out as far as it was drawn',()
  quiet();
  assert.equal(out[0].text,'これ');
  assert.equal(out[0].hidden,false,'drawn by the game and not hidden: the reader must not claim it is');
- /* the next piece is another line */
+ /* the page is turned: what comes next is another line */
+ l.feed(R+'gone ids=10,11');
+ assert.deepEqual([out[1].text,out[1].line],['',out[0].line]);
  l.feed(R+'msg m=2 win=0 text=次');
  l.feed(R+'g m=2 hid=0 g=12:0:1:100:530:24:24 text=次');
- assert.equal(out[1].text,'次');
- assert.notEqual(out[1].line,out[0].line);
+ assert.equal(out[2].text,'次');
+ assert.notEqual(out[2].line,out[0].line);
+});
+
+/* 2026-12-23 Rance 03 in the test VM, its first line 「ん……そうみたいね。/ 外が下品な足音だらけで、うるさいったら」: the script hands a
+   sentence over one row at a time, and each row was taken for a sentence of its own. The second row replaced the first in the
+   reader, so the game's first row was hidden with nothing drawn in its place. */
+test('the rows of a page are one line and one sentence, told once the page is whole',()=>{
+ const out=[],said=[],pending=[];
+ const timers={set(f){const t={f};pending.push(t);return t;},clear(t){const i=pending.indexOf(t);if(i>=0)pending.splice(i,1);}};
+ const l=new A.AliceLive({view:[1024,768],emit:r=>out.push(parseChars(r)),say:t=>said.push(t),timers});
+ l.feed(R+'msg m=10 win=1 text=「ん。');
+ l.feed(R+'g m=10 hid=1 g=1:0:1:27:630:26:36,2:1:1:52:630:26:36,3:2:1:77:630:26:36 text=「ん。');
+ assert.deepEqual(said,[],'an open quote is not a sentence yet');
+ l.feed(R+'msg m=11 win=1 text=　外」');
+ l.feed(R+'g m=11 hid=1 g=4:1:1:52:671:26:36,5:2:1:77:671:26:36 text=外」');
+ assert.deepEqual(said,['「ん。外」']);
+ assert.equal(out.at(-1).text,'「ん。\n外」');
+ assert.deepEqual(out.at(-1).rects,[[27,630,26,36],[52,630,26,36],[77,630,26,36],[52,671,26,36],[77,671,26,36]]);
+ assert.equal(new Set(out.map(r=>r.line)).size,1,'both rows are the same line of the reader');
+ /* rows that are only spaces (the script pads the window with them) change nothing */
+ const before=out.length;
+ l.feed(R+'msg m=12 win=1 text=　　　');
+ assert.equal(out.length,before);
+ for(const t of pending.splice(0))t.f();
+ assert.deepEqual(said,['「ん。外」'],'told once');
+ /* narration has no quote to close: told when the window has been still */
+ l.feed(R+'gone ids=1,2,3,4,5');
+ l.feed(R+'msg m=20 win=1 text=夜。');
+ l.feed(R+'g m=20 hid=1 g=6:0:1:27:630:26:36,7:1:1:52:630:26:36 text=夜。');
+ l.feed(R+'msg m=21 win=1 text=雨。');
+ l.feed(R+'g m=21 hid=1 g=8:0:1:27:671:26:36,9:1:1:52:671:26:36 text=雨。');
+ assert.equal(said.length,1);
+ for(const t of pending.splice(0))t.f();
+ assert.deepEqual(said,['「ん。外」','夜。雨。']);
+});
+
+/* 2026-12-23 Rance 03 in the test VM. With no seed the kernel also selected the text-hook stream of the engine (resource and
+   setting names such as Ｅ＿システム効果音設定), showed them as the sentence and began writing blanks back into them; the game
+   window then stopped answering. The observer alone says what the sentence is and the bridge is told to leave the streams be. */
+function hooked(t,engine,files,name){
+ const {EventEmitter}=require('node:events'),{PassThrough}=require('node:stream');
+ const {HookNative}=require('../core/hook-native.cjs');
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-alice-own-'));
+ for(const [file,body] of Object.entries(files))fs.writeFileSync(path.join(dir,file),body);
+ for(const file of ['HookBridge.exe','LunaHost64.dll','LunaHook32.dll','LunaHook64.dll'])fs.writeFileSync(path.join(dir,file),'');
+ const exe=path.join(dir,name),events=[],bridge=new EventEmitter();
+ Object.assign(bridge,{stdout:new PassThrough(),stderr:new PassThrough(),stdin:new PassThrough(),kill(){}});
+ bridge.stdin.on('finish',()=>bridge.emit('exit',0));
+ let env=null;
+ const h=new HookNative({native:dir,hook:dir,logs:dir},m=>events.push(m),(file,args,options)=>{env=options?.env||null;return bridge;});
+ t.after(()=>{h.stop();fs.rmSync(dir,{recursive:true,force:true});});
+ const prefs={hookAutoStart:true,bindEnabled:true,hookProfile:'read',hookHide:true};
+ const state={gameProcessId:process.pid,gameHwnd:'123',processName:path.parse(name).name,gameStarted:'6393074252169613',bound:true,clientWidth:640,clientHeight:480};
+ h.setProfile(Profiles.profileFor({engine,exe,title:'zz-no-seed'}),{exe});
+ h.configure(prefs,state);
+ const send=m=>bridge.stdout.write(JSON.stringify(m)+'\n');
+ send({type:'hookProcess',path:exe});
+ const settle=()=>new Promise(done=>setTimeout(done,60));
+ return {h,events,send,settle,prefs,state,env:()=>env};
+}
+test('with the observer asked for, it alone gives the sentence: the bridge selects no stream and hiding follows the user\'s switch',async t=>{
+ const {h,events,send,settle,prefs,state,env}=hooked(t,'system3',{'X3SA.ALD':''},'SYSTEM35.EXE');
+ await settle();
+ assert.equal(JSON.parse(env().MEGULIT_PROFILE).textTarget,'alicesoft','the bridge starts knowing it');
+ assert.equal(h.hidingWanted,true,'no stream is needed for 隐藏游戏原文 to reach the observer');
+ send({type:'hookSource',hookSource:'Ｅ＿システム効果音設定',sourceName:'System43',sourceCode:'EDNHSN4'});
+ send({type:'hookEngineDraw',engine:'alicesoft',line:R+'c hid=1 sw=640 sh=480 g=1:16:400:16:16,2:32:400:16:16 text=あい'});
+ await new Promise(done=>setTimeout(done,300));
+ assert.deepEqual(events.filter(m=>m.hookSource).map(m=>m.hookSource),['あい']);
+ assert.deepEqual(events.filter(m=>m.type==='hookCharRects').map(m=>[m.engine,m.text,m.hidden]),[['alicesoft','あい',true]]);
+ /* the user shows the game's text again */
+ h.configure({...prefs,hookHide:false},state);
+ assert.equal(h.hidingWanted,false);
+ /* the observer could not be installed in this process: the text streams are the source again, as before */
+ send({type:'hookEngineDraw',engine:'alicesoft',line:'ToMe_DRAWRUN engine=alicesoft off: no text call found'});
+ await settle();
+ assert.equal(h.bridgeProfile().textTarget,undefined);
+});
+test('a game the observer is not asked for keeps the text streams',async t=>{
+ /* no scenario archive, no .ain: nothing to observe */
+ const bare=hooked(t,'system4',{},'Game.exe');
+ await bare.settle();
+ assert.equal(JSON.parse(bare.env().MEGULIT_PROFILE).textTarget,undefined);
+ /* a diff that turns the key off */
+ const off=hooked(t,'system3',{'X3SA.ALD':''},'SYSTEM35.EXE');
+ off.h.setProfile(Profiles.apply(off.h.profile,{draw:{aliceText:false}},'test'));
+ assert.equal(off.h.bridgeProfile().textTarget,undefined);
 });
 
 test('hiding and showing the game\'s text re-states the lines on screen; a reset withdraws them',()=>{

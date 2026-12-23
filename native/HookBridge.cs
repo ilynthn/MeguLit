@@ -2616,6 +2616,10 @@ static bool KeepStreamSelfTest(){var saved=ProfileKeepStream;try{ProfileKeepStre
    OnCreate(S,SN,a,false);
    OnOutput(S,SN,a,"「最初の台詞です」");
    if(Selected!="")return fail("the drawing profile discards generic input before selection");
+   ApplyProfile(new Dictionary<string,object>{{"textTarget","alicesoft"}});
+   OnCreate(S,SN,a,false);
+   OnOutput(S,SN,a,"「最初の台詞です」");
+   if(Selected!="")return fail("the AliceSoft observer profile discards generic input before selection");
    ApplyProfile(new Dictionary<string,object>());
    /* the WARNING screen: one stream so far, the profile not there yet */
    OnCreate(S,SN,a,false);OnOutput(S,SN,a,"0.330.111.51.50.330.331.51.50.10.11.401298E-45");if(Selected!=a.Key())return fail("the lone stream is taken while no list is known");
@@ -2767,7 +2771,7 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
   {bool was=ProfileSettled;lock(KrkrWait)ProfileSettled=d!=null&&d.TryGetValue("profileSettled",out av)&&true.Equals(av);if(was!=ProfileSettled)Diagnostic("profile settled "+ProfileSettled);if(ProfileSettled)KrkrSettled();}
   {bool was=ProfileGlyphTrial;ProfileGlyphTrial=!(d!=null&&d.TryGetValue("glyphTrial",out av)&&false.Equals(av));if(was!=ProfileGlyphTrial)Diagnostic("profile glyphTrial "+ProfileGlyphTrial);}
   string target=d!=null&&d.TryGetValue("textTarget",out av)?Convert.ToString(av):"";
-  NitroplusDrawTarget=target=="nitroplus";
+  NitroplusDrawTarget=target=="nitroplus"||target=="alicesoft";
   bool rendererOnly=target=="unityTmp";
   if(rendererOnly!=SeparateTmpTarget){
    lock(Gate){SeparateTmpTarget=rendererOnly;MarkAllEmbedDirty();}
@@ -3121,7 +3125,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
         return new{type="hookEngineDraw",engine="nitroplus",line=s};
     // engine-draw AliceSoft System4 (native/megulithook/AliceDraw.h): the message pieces, their placed characters and what went away go to the kernel
     // as they are (core/alice-draw.cjs); the hook's own on / off notes stay diagnostics
-    if(s!=null && s.Length<=1000 && s.StartsWith("ToMe_DRAWRUN engine=alicesoft ev=",StringComparison.Ordinal))
+    if(s!=null && s.Length<=1000 && (s.StartsWith("ToMe_DRAWRUN engine=alicesoft ev=",StringComparison.Ordinal)||s.StartsWith("ToMe_DRAWRUN engine=alicesoft off:",StringComparison.Ordinal)))
       return new{type="hookEngineDraw",engine="alicesoft",line=s};
     if(s!=null && s.Length<=420 && s.StartsWith("ToMe_DRAWRUN engine=reallive line=",StringComparison.Ordinal))
       return new{type="hookEngineDraw",engine="reallive",line=s};
@@ -3187,7 +3191,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
   const string aliceRow="ToMe_DRAWRUN engine=alicesoft ev=g m=3 hid=1 g=4001:0:1:120:560:28:28 text=\u3042";
   var aliceRun=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo(aliceRow)));
   if(aliceRun==null||Convert.ToString(aliceRun["type"])!="hookEngineDraw"||Convert.ToString(aliceRun["engine"])!="alicesoft"||Convert.ToString(aliceRun["line"])!=aliceRow||
-     EngineInfo("ToMe_DRAWRUN engine=alicesoft on: parts=PartsEngine@e86d0 log=AnteaterADVEngine@3db80")!=null||EngineInfo("ToMe_DRAWRUN engine=alicesoft ev=gone ids=1,2")==null||
+     EngineInfo("ToMe_DRAWRUN engine=alicesoft on: parts=PartsEngine@e86d0 log=AnteaterADVEngine@3db80")!=null||EngineInfo("ToMe_DRAWRUN engine=alicesoft ev=gone ids=1,2")==null||EngineInfo("ToMe_DRAWRUN engine=alicesoft off: hook failed at 1")==null||
      EngineInfo(aliceRow+new string('a',1000))!=null)return false;
   var siglusRun=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_DRAWRUN engine=siglus clear id=16b77234")));
   if(Convert.ToString(siglusRun["type"])!="hookEngineDraw"||Convert.ToString(siglusRun["engine"])!="siglus"||Convert.ToString(siglusRun["line"])!="ToMe_DRAWRUN engine=siglus clear id=16b77234"||
