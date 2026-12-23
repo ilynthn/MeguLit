@@ -17,7 +17,7 @@ module.exports={
   source:{engineLines:true,labelRecheck:true,joinWraps:true},
   page:{engineRows:true,reportClear:true,engineRowsFit:true,pageVerdict:true},
   hide:{glyphTrial:false,engineAlone:true,awayWithoutLine:true,engineResync:true},
-  draw:{unityLines:true,unityNameHide:true,unityChoiceHide:true,unityBacklog:true,placedRubyFit:true},
+  draw:{unityLines:true,unityNameHide:true,unityChoiceHide:true,unityBacklog:true,placedRubyFit:true,inkIsText:true},
  },
  families:[{
   id:'07th-higurashi',

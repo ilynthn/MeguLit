@@ -526,6 +526,10 @@ module.exports={
      room the game left between the two rows and gets smaller (down to 6 px), over the player's ruby offsets for that row.
      false = the kernel: the reading keeps its size and the player's offsets */
   placedRubyFit:false,
+  /* 2026-12-23 (a Unity game with black text on light paper: MeguLit's line was white): the colour reported with a line is the text
+     component's own, so a colour near black is the text. false = the kernel: near black over a light text setting is taken for an
+     outline or a field nobody set, and the player's text colour stays */
+  inkIsText:false,
   /* KiriKiri: the engine layer goes in also when no .xp3 sits next to the program: an archive appended to the program itself or a plain
      data folder with startup.tjs (native/HookBridge.cs KrkrPackage). false = the kernel: only with .xp3 archives next to the program */
   krkrAnyPackage:false,

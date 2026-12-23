@@ -11,8 +11,8 @@ const Profiles = require('./profiles/index.cjs');
 const OWN = Symbol('a sentence the engine laid out'), WAITED = Symbol('the engine had its time to report these words');
 const KEPT = 64, RECENT = 8, HOLD_MS = 400;
 const flat = text => String(text || '').replace(/[\s\u200b\ufeff]/gu, '');
-/* the words of a stream's text without its tags and the places a script fills in */
-const words = text => String(text || '').split(/<[^<>]*>|\{[^{}]*\}|\[[^\[\]]*\]|%(?:\(\w+\))?[sdr]/u).map(flat).filter(Boolean);
+/* the words of a stream's text without its tags, the readings Ren'Py sets over a word ({rt}, {art}) and the places a script fills in */
+const words = text => String(text || '').replace(/\{(rt|art)\}.*?\{\/\1\}/gsu, '').split(/<[^<>]*>|\{[^{}]*\}|\[[^\[\]]*\]|%(?:\(\w+\))?[sdr]/u).map(flat).filter(Boolean);
 
 const enabled = hooks => Profiles.get(hooks.profile, 'source.engineLines', false) === true;
 /* the engine reports the sentences now, or is still expected to: the older ways to a line (HookNative.pageLine) stand back */

@@ -128,6 +128,13 @@ test('each sentence is read once, stands where the game put it, and leaves with 
   assert.deepEqual(r.page(), []);
 });
 
+test('a script that sets readings over its words: the stream says the same sentence with its tags, it is not read a second time', { skip }, t => {
+  const r = reader(t, bare);
+  r.step('line');
+  r.stream('{rb}今日{/rb}{rt}きょう{/rt}は{rb}晴{/rb}{rt}は{/rt}れ'); r.wait(1500);
+  assert.deepEqual([r.said(), r.page()], [[FIRST], [FIRST]]);
+});
+
 test('a sentence only its text stream carries still reaches the reader; one the engine reports as well is read once', { skip }, t => {
   const r = reader(t, bare);
   r.step('line');
