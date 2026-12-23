@@ -1,0 +1,196 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 2026-12-23 Nitroplus N2System (装甲悪鬼村正（装甲恶鬼村正）, CHAOS;HEAD): a game no seed knows showed its vertical page through the
+   generic text hooks, one glyph call at a time, with no place for any character. Now the engine's own text blocks are read
+   (native/megulithook/N2Text.h): the block's sprite quad and each paragraph's cells in the block's image, put on the screen here
+   (core/n2system-draw.cjs). This test replays the observer's records without the game and pins:
+   - the key: off in the kernel, advised only for a game whose folder holds nss.npa and that nobody calibrated;
+   - the control file tokens, and the hide following the reader's hiding;
+   - a vertical page: columns right to left, one box a character, punctuation, the two-in-one cell, ruby, the page cleared;
+   - a horizontal block through the same arithmetic;
+   - who supplies the sentence: the observer once it is on, the generic hooks before that and in a build it does not know. */
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+const D=require('../core/n2system-draw.cjs'),ED=require('../core/engine-draw.cjs'),Profiles=require('../core/profiles/index.cjs'),TP=require('../core/text-paths.cjs');
+const P='ToMe_DRAWRUN engine=n2system ';
+const sjis=s=>[...s].map(c=>{
+ const pair={'　':'8140','自':'8ea9','分':'95aa','善':'9150','悪':'88ab','。':'8142','、':'8141','「':'8175','」':'8176','は':'82cd','じ':'82b6','ぶ':'82d4','ん':'82f1','あ':'82a0','い':'82a2'}[c];
+ return pair?'00'+pair:'0000'+c.charCodeAt(0).toString(16).padStart(2,'0');
+}).join('');
+/* a block of w x h image pixels turned a quarter (the engine's Rotate 90) with its origin at (x,y): image (u,v) -> screen (x-v, y+u) */
+const quarter=(id,x,y,w,h,a=1)=>`xf id=${id} v=1 a=${a} img=${w}x${h} pos=${x},${y} clip=0,0,1024,576 q=${[x,y,x,y+w,x-h,y+w,x-h,y].join(',')}`;
+const flat=(id,x,y,w,h)=>`xf id=${id} v=0 a=1 img=${w}x${h} pos=${x},${y} clip=0,0,1280,720 q=${[x,y,x+w,y,x+w,y+h,x,y+h].join(',')}`;
+const cells=(n,x0,y,pitch=20,size=20)=>Array.from({length:n},(_,i)=>[x0+i*pitch,y,pitch,size].join(',')).join(';');
+function hook(profile={draw:{n2systemText:true}}){
+ const out={chars:[],sources:[],syncs:0};
+ const h={profile,gamePid:()=>7,charRects:l=>out.chars.push(TP.parseChars(l)),emitSource:(text,origin,engine,line)=>out.sources.push({text,origin,engine,line}),
+  drawSync(){out.syncs++;},reapplyConfig(){},trace(){}};
+ return {h,out,feed:(...lines)=>{for(const l of lines)D.receive(h,P+l);}};
+}
+function folder(t,...names){
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'n2system-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ for(const n of names)fs.writeFileSync(path.join(dir,n),'');
+ return dir;
+}
+
+test('配置键默认关，只有带 nss.npa 且没人校准过的游戏由引擎层建议打开',t=>{
+ assert.equal(Profiles.get(Profiles.profileFor({}),'draw.n2systemText',null),false);
+ const n2=folder(t,'nss.npa','system.npa','Game.exe'),pak=folder(t,'sound.pak','system.dll','Game.exe');
+ const on=Profiles.profileFor({engine:'Nitroplus (NPA)',exe:path.join(n2,'Game.exe'),folder:n2});
+ assert.match(on.layers,/engine-uncalibrated/);assert.equal(on.draw.n2systemText,true);assert.equal(on.page.engineRows,true);
+ /* the folder is found from the program's path too */
+ assert.equal(Profiles.profileFor({engine:'Nitroplus (NPA)',exe:path.join(n2,'Game.exe')}).draw.n2systemText,true);
+ for(const input of [{engine:'Nitroplus (NPA)',exe:path.join(pak,'Game.exe'),folder:pak},{engine:'Nitroplus (NPA)',exe:'Game.exe'},{engine:'nitropak',exe:path.join(pak,'Game.exe'),folder:pak}]){
+  const off=Profiles.profileFor(input);
+  assert.doesNotMatch(off.layers,/engine-uncalibrated/);assert.equal(off.draw.n2systemText,false);assert.equal(off.page.engineRows,false);
+ }
+ /* somebody's diff for this game ends the advice, as for every engine */
+ const calibrated=Profiles.profileFor({engine:'Nitroplus (NPA)',exe:path.join(n2,'Game.exe'),folder:n2,official:{placement:{lineOffsetY:0}}});
+ assert.doesNotMatch(calibrated.layers,/engine-uncalibrated/);assert.equal(calibrated.draw.n2systemText,false);
+ /* an engine file with plain advice still gives it */
+ assert.match(Profiles.profileFor({engine:'kirikiri',exe:'a.exe'}).layers,/engine-uncalibrated/);
+});
+
+test('控制文件：打开时写 n2systemText=1，阅读层在隐藏时再加 n2systemHide=1；别的游戏不带这两个词',t=>{
+ const n2=folder(t,'nss.npa','Game.exe');
+ const profile=Profiles.profileFor({engine:'Nitroplus (NPA)',exe:path.join(n2,'Game.exe'),folder:n2});
+ const writes=[],transport={write(cfg,entries){writes.push(ED.krkrControlText(cfg,entries));},stop(){}};
+ const draw=new ED.EngineDraw({profile,transport});
+ assert.equal(draw.active,true);
+ assert.match(writes.at(-1),/^#cfg[^\n]* n2systemText=1(?! n2systemHide)/);
+ draw.setHiding(true);assert.match(writes.at(-1),/^#cfg[^\n]* n2systemText=1 n2systemHide=1/);
+ draw.setHiding(false);assert.doesNotMatch(writes.at(-1),/n2systemHide/);
+ const other=[];new ED.EngineDraw({profile:Profiles.profileFor({engine:'Nitroplus (NPA)',exe:'Game.exe'}),transport:{write(cfg,e){other.push(ED.krkrControlText(cfg,e));},stop(){}},hiding:true});
+ assert.doesNotMatch(other.join('\n'),/n2system/);
+});
+
+test('竖排页：一段一句，列从右到左，每个字一个格，行首空格不算，标点和注音都在',()=>{
+ const {h,out,feed}=hook();
+ feed('on: reveal=87510 draw=15da0 clear=87fd0 destroy=87400');
+ assert.equal(h.n2system.on,true);assert.equal(out.syncs,1);
+ /* 550 x 150 block at (575,55): the first row of the image is the rightmost column */
+ feed(quarter(1,575,55,550,150),
+  `par id=1 line=1 at=0 n=6 hid=1 cells=${cells(6,0,0)} raw=${sjis('　自分は')}00817521003f`,
+  'ruby id=1 line=1 at=1 n=2 raw='+sjis('じぶん'),
+  'end id=1 line=1');
+ assert.equal(out.chars.length,1);
+ const a=out.chars[0];
+ assert.equal(a.engine,'n2system');assert.equal(a.line,1);assert.equal(a.hidden,true);assert.equal(a.vertical,true);
+ assert.equal(a.text,'自分は「!?');assert.deepEqual([a.sw,a.sh],[1024,576]);
+ /* the column is 20 wide at x 555..575; the characters go down from y 75 (the indent took the first cell) */
+ assert.deepEqual(a.rects.slice(0,4),[[555,75,20,20],[555,95,20,20],[555,115,20,20],[555,135,20,20]]);
+ /* two single-byte characters the engine sets in one cell stand side by side in it */
+ assert.deepEqual(a.rects.slice(4),[[555,155,10,20],[565,155,10,20]]);
+ assert.deepEqual(a.ruby,[[0,2,'じぶん']]);
+ assert.deepEqual(out.sources,[{text:'自分は「!?',origin:'live','engine':'n2system',line:1}]);
+ /* the next paragraph on the page: the second row of the image is the column to the left */
+ feed(`par id=1 line=2 at=0 n=3 hid=1 cells=${cells(3,0,29)} raw=${sjis('善悪。')}`,'end id=1 line=2');
+ const b=out.chars[1];
+ assert.equal(b.text,'善悪。');assert.deepEqual(b.rects,[[526,55,20,20],[526,75,20,20],[526,95,20,20]]);
+ assert.ok(Math.max(...b.rects.map(r=>r[0]+r[2]))<=Math.min(...a.rects.map(r=>r[0])),'left of the first column');
+ assert.equal(h.n2system.shown,2);
+ /* the engine wiped the block: both lines leave the page */
+ feed('clear id=1');
+ assert.deepEqual(out.chars.slice(2).map(c=>[c.line,c.rects.length,c.text]),[[1,0,''],[2,0,'']]);
+ assert.equal(h.n2system.shown,0);assert.equal(out.sources.length,2);
+});
+
+test('长段分片到齐才出字；显示开关切换时同一句只换隐藏状态，不当成新句',()=>{
+ const {out,feed}=hook();
+ const text='あい'.repeat(10),raw=sjis(text);
+ feed(quarter(3,575,55,550,150),
+  `par id=3 line=9 at=0 n=20 hid=1 cells=${cells(12,0,0)} raw=${raw.slice(0,72)}`);
+ assert.equal(out.chars.length,0);
+ feed(`par id=3 line=9 at=12 n=20 hid=1 cells=${cells(8,240,0)} raw=${raw.slice(72)}`);
+ assert.equal(out.chars.length,0,'not before the paragraph is complete');
+ feed('end id=3 line=9');
+ assert.equal(out.chars[0].text,text);assert.equal(out.chars[0].rects.length,20);assert.deepEqual(out.chars[0].rects[19],[555,435,20,20]);
+ /* Alt+H: the observer reports the paragraph again, shown by the game now */
+ feed(`par id=3 line=9 at=0 n=20 hid=0 cells=${cells(12,0,0)} raw=${raw.slice(0,72)}`,`par id=3 line=9 at=12 n=20 hid=0 cells=${cells(8,240,0)} raw=${raw.slice(72)}`,'end id=3 line=9');
+ assert.equal(out.chars[1].hidden,false);assert.equal(out.chars[1].text,text);
+ assert.equal(out.sources.length,1,'one sentence');
+ /* a piece out of order, a broken cell list and a line of another engine are not taken */
+ feed(`par id=3 line=10 at=12 n=20 hid=1 cells=${cells(8,240,0)} raw=${raw.slice(72)}`,'end id=3 line=10',
+  `par id=3 line=11 at=0 n=2 hid=1 cells=0,0,20;20,0,20,20 raw=${sjis('あい')}`,'end id=3 line=11');
+ assert.equal(out.chars.length,2);
+});
+
+test('文字块不在画面上时不显示；块移动后字跟着走；块释放后清掉',()=>{
+ const {h,out,feed}=hook();
+ feed(quarter(1,575,134,550,150),`par id=1 line=4 at=0 n=2 hid=1 cells=${cells(2,0,0)} raw=${sjis('自分')}`,'end id=1 line=4');
+ assert.deepEqual(out.chars[0].rects,[[555,134,20,20],[555,154,20,20]]);
+ /* the script hid the block (alpha 0): nothing of it is on the screen */
+ feed(quarter(1,575,134,550,150,0));
+ assert.deepEqual([out.chars[1].line,out.chars[1].rects.length],[4,0]);assert.equal(h.n2system.shown,0);
+ /* shown again 79 px higher */
+ feed(quarter(1,575,55,550,150));
+ assert.deepEqual(out.chars[2].rects,[[555,55,20,20],[555,75,20,20]]);
+ feed('gone id=1');
+ assert.deepEqual([out.chars[3].line,out.chars[3].rects.length],[4,0]);
+ assert.equal(h.n2system.blocks.size,0);assert.equal(out.sources.length,1);
+});
+
+test('横排文字块走同一套换算',()=>{
+ const {out,feed}=hook();
+ feed(flat(2,100,500,800,120),`par id=2 line=5 at=0 n=4 hid=1 cells=0,0,24,24;24,0,24,24;48,0,12,24;60,0,24,24 raw=${sjis('自分a。')}`,'end id=2 line=5');
+ const a=out.chars[0];
+ assert.equal(a.vertical,undefined);assert.equal(a.text,'自分a。');assert.deepEqual([a.sw,a.sh],[1280,720]);
+ assert.deepEqual(a.rects,[[100,500,24,24],[124,500,24,24],[148,500,12,24],[160,500,24,24]]);
+});
+
+test('没开键的游戏不理这些记录；观察器报 off 后交还给通用路径',()=>{
+ const off=hook({draw:{n2systemText:false}});
+ off.feed('on: reveal=1',quarter(1,575,55,550,150));
+ assert.equal(off.h.n2system,undefined);assert.equal(off.out.syncs,0);
+ const {h,out,feed}=hook();
+ feed(quarter(1,575,55,550,150),`par id=1 line=1 at=0 n=2 hid=1 cells=${cells(2,0,0)} raw=${sjis('自分')}`,'end id=1 line=1');
+ assert.equal(h.n2system.on,true,'a record of a running observer is as good as its first word');
+ feed('off: no typewriter routine');
+ assert.equal(h.n2system.on,false);assert.equal(h.n2system.shown,0);assert.equal(out.chars.at(-1).rects.length,0);assert.equal(out.syncs,2);
+});
+
+test('句子归属：观察器开着时正文只来自它，没开或没找到例程时通用钩子照旧',t=>{
+ const {HookNative}=require('../core/hook-native.cjs');
+ const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'n2-own-'));
+ t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
+ const n2=folder(t,'nss.npa','Game.exe');
+ const h=new HookNative(tmp,()=>{});clearInterval(h.timer);
+ Object.assign(h,{pid:42,started:'',drawPid:42,process:null,send(){},trace(){}});
+ h.profile=Profiles.profileFor({engine:'Nitroplus (NPA)',exe:path.join(n2,'Game.exe'),folder:n2});
+ h.gamePid=()=>42;
+ assert.equal(h.n2systemOwnsText,false);assert.equal(h.engineOwnsText,false);assert.notEqual(h.bridgeProfile().textTarget,'nitroplus');
+ h.n2system={pid:42,on:true,blocks:new Map(),shown:0};
+ assert.equal(h.n2systemOwnsText,true);assert.equal(h.bridgeProfile().textTarget,'nitroplus');
+ /* another process, or the key off: not its text */
+ h.n2system.pid=41;assert.equal(h.n2systemOwnsText,false);h.n2system.pid=42;
+ h.profile=Profiles.profileFor({engine:'Nitroplus (NPA)',exe:'Game.exe'});
+ assert.equal(h.n2systemOwnsText,false);
+});
+
+test('ToMe_CHARS 的竖排标记往返不变，没有标记的行和以前一样',()=>{
+ const line=TP.formatChars({engine:'n2system',line:3,hidden:true,sw:1024,sh:576,rects:[[555,55,20,20],[555,75,20,20]],text:'自分',vertical:true,ruby:[[0,2,'じぶん']]});
+ assert.match(line,/ dir=v text=自分$/);
+ const back=TP.parseChars(line);
+ assert.equal(back.vertical,true);assert.deepEqual(back.rects,[[555,55,20,20],[555,75,20,20]]);assert.deepEqual(back.ruby,[[0,2,'じぶん']]);
+ const plain=TP.formatChars({engine:'krkr',line:3,hidden:true,sw:1024,sh:576,rects:[[10,10,20,20]],text:'自'});
+ assert.doesNotMatch(plain,/dir=/);assert.equal(TP.parseChars(plain).vertical,undefined);assert.equal(TP.parseChars(plain).text,'自');
+});
+
+test('竖排页的归并：往左接的新段留在同一页并带竖排标记，回到右边起头的段另起一页',t=>{
+ const {OverlayPlacement}=require('../core/overlay-placement.cjs');
+ const n2=folder(t,'nss.npa','Game.exe');
+ const sent=[],p=new OverlayPlacement({send:m=>sent.push(m)});p.wanted=()=>true;
+ p.profile=Profiles.profileFor({engine:'Nitroplus (NPA)',exe:path.join(n2,'Game.exe'),folder:n2});
+ p.configure({hookProfile:'embed',hookHide:true},{bound:true,clientWidth:1024,clientHeight:576});
+ const column=(line,x,text)=>({type:'hookCharRects',engine:'n2system',line,hidden:true,text,sw:1024,sh:576,vertical:true,rects:[...text].map((_,i)=>[x,55+i*20,20,20])});
+ const page=()=>sent.filter(m=>m.type==='textPlacePage').at(-1);
+ p.hook(column(1,555,'自分は'));p.hook(column(2,526,'善悪。'));p.hook(column(3,497,'あい'));
+ assert.deepEqual(page().lines.map(l=>[l.id,l.text,l.vertical]),[['n2system:1','自分は',true],['n2system:2','善悪。',true],['n2system:3','あい',true]]);
+ assert.deepEqual(page().lines[1].rects[0],[526,55,20,20]);
+ /* the engine turned the page without a word: the next paragraph starts at the right again */
+ p.hook(column(4,555,'あいあい'));
+ assert.deepEqual(page().lines.map(l=>l.id),['n2system:4']);
+ /* a line the game cleared leaves the page */
+ p.hook({type:'hookCharRects',engine:'n2system',line:4,hidden:false,text:'',sw:1024,sh:576,rects:[]});
+ assert.deepEqual(page().lines,[]);
+});
