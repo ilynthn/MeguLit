@@ -11,8 +11,8 @@
 //   ToMe_DRAWRUN engine=n2system off: <why>
 //   ToMe_DRAWRUN engine=n2system xf id=<block> v=<0|1> a=<0|1> log=<0|1> talk=<0|1> run=<0|1> img=<w>x<h> pos=<x>,<y> scr=<w>x<h> q=<x0>,<y0>,<x1>,<y1>,<x2>,<y2>,<x3>,<y3>
 //       v: the block's font is a vertical one; a: the engine draws the object (its alpha is not 0, the script shows it, the player
-//       has not erased the text window); log: the engine writes this text to its backlog; talk: the layout has a click wait, so the
-//       reader is asked to click it on: dialogue, logged or not; run: 0 while the script has stopped the block
+//       has not erased the text window); log: the engine writes this text to its backlog; talk: dialogue: the layout has a click wait,
+//       logged or not, or the text is logged and belongs to the text window (it moves on by itself, with the voice); run: 0 while the script has stopped the block
 //       at a click wait (the backlog, a menu or a dialog stands in front of it); pos: the sprite's place; scr: the screen the engine composes for; q: the block's quad on it
 //   ToMe_DRAWRUN engine=n2system par id=<block> line=<n> at=<k> n=<count> hid=<0|1> cells=<x>,<y>,<w>,<h>;... raw=<6 hex digits a character>
 //       a paragraph in pieces of at most 12 characters, k = the piece's first character; cells in the block's image:
@@ -27,8 +27,8 @@
 // block through the object's blit routine (the script's blend mode picks it); while the block's own draw routine runs, that slot
 // holds a routine that draws nothing and says so, as the engine's own do for alpha 0, and gets its value back when the draw
 // ends, an exception included. Nothing else of the game is touched: the image still holds the game's text, click waits, page
-// breaks, voices, the backlog and saves work on it, and with hide off the next composed frame shows it again. Text without a click
-// wait (options, names of places on a map, the captions of the save screen) is reported but always stays the game's.
+// breaks, voices, the backlog and saves work on it, and with hide off the next composed frame shows it again. Any other
+// text (options, names of places on a map, the captions of the save screen) is reported but always stays the game's.
 // MeguLit gone (its pipe closed, whether it ended or was killed) or the control file taken away: the hide goes first, and the
 // observer goes on asking for the frames until every block was composed with its text again; only then it lets go of them.
 // Everything of the engine is read, and its dirty box widened, on the engine's own threads, inside the hooked routines. The
@@ -99,6 +99,9 @@ static void Transform(Block &b) {
 static bool Glyph(uintptr_t L, int k) { return k < (int)S.capacity && Rd<uintptr_t>(L + S.chars + (uintptr_t)k * S.stride + S.recSprite) != 0; }
 // the script waits for a click somewhere in the text: the engine marks the records of the whole block when it lays it out
 static bool Waits(uintptr_t L) { for (std::uint32_t k = 0; k < S.capacity; k++) if (Rd<long>(L + S.wait + 4 * k)) return true; return false; }
+// a voiced prologue goes on by itself, by script between its characters: no click wait, but the engine logs it and the player's
+// key for the text window takes it off with the window (the script's Request Hideable). The captions of a menu belong to no text window
+static bool Dialogue(uintptr_t object, uintptr_t L) { return Waits(L) || (Rd<long>(L + S.log) && Rd<long>(object + S.objWindow)); }
 // a click wait or a page break stands at the record
 static bool Stops(uintptr_t L, int k) { return k >= (int)S.capacity || Rd<long>(L + S.wait + 4 * (uintptr_t)k) || Rd<long>(L + S.pageBreak + 4 * (uintptr_t)k); }
 // the character as Shift_JIS; two bytes in the two halves (core/n2system-draw.cjs glyphs) are a pair, or two single ones: the second
@@ -169,7 +172,7 @@ static void RevealUnsafe(uintptr_t object) {
     for (Block &f : Blocks) if (!f.layout) { b = &f; break; }
     // full: the oldest text of a screen goes before any dialogue
     if (!b) { b = &Blocks[0]; for (Block &f : Blocks) if (f.talk != b->talk ? !f.talk : f.id < b->id) b = &f; Drop(*b, "gone"); }
-    *b = {}; b->layout = L; b->object = object; b->sprite = sprite; b->id = ++NextId; b->run = 1; b->talk = Waits(L); b->mark = -1; b->stepped = GetTickCount();
+    *b = {}; b->layout = L; b->object = object; b->sprite = sprite; b->id = ++NextId; b->run = 1; b->talk = Dialogue(object, L); b->mark = -1; b->stepped = GetTickCount();
     InterlockedExchange(&Talk[b - Blocks], b->talk);
     InterlockedExchangePointer((void **)&Objects[b - Blocks], (void *)object);
   }

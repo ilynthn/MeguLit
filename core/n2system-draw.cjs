@@ -6,8 +6,9 @@
    are put together: a cell goes through the sprite's quad to the screen, so a vertical page (a block laid out as rows and turned a
    quarter) and a horizontal box come out of the same arithmetic. A paragraph is one sentence for the reader; the page keeps every
    paragraph until the engine wipes the block (clear), frees it (gone) or stops it (run=0: the backlog or a menu is open).
-   A block is dialogue when its script waits for a click in it (talk=1), whether the engine writes it to its backlog or not (some
-   sixty paragraphs of 装甲悪鬼村正 are not logged). Without a click wait it is text of the screen and stays the game's own: not logged
+   A block is dialogue (talk=1) when its script waits for a click in it, whether the engine writes it to its backlog or not (some
+   sixty paragraphs of 装甲悪鬼村正 are not logged), or when it is logged text of the text window that goes on by itself (a voiced
+   prologue). Anything else is text of the screen and stays the game's own: not logged
    (the options of a choice, place names on a map) it is reported as a UI item and gets its translation beside it, logged (the
    captions of the save screen) it is left alone.
    The blocks also say whether there is dialogue on the screen at all (visible): the reader leaves with the text (the backlog, a

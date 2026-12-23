@@ -147,8 +147,11 @@ int main() {
   // 2026-12-23 (its script says @text NoLog for some sixty paragraphs): body text the backlog does not keep still waits for the click
   { Fake c; c.Char(0, 0x82a0, 0, 0); c.Wait(1, 1); Fake::W(Fake::P(c.object) + S.objBlit, own); OnReveal(Fake::P(c.object)); Draw(c);
     Check(Last("xf ").find(" log=0 talk=1 ") != std::string::npos && Last("par ").find("hid=1") != std::string::npos && SlotSeen == (uintptr_t)NoBlit, "a paragraph the engine does not log is dialogue all the same"); c.Free(); }
-  // the captions of the save screen are logged text without a click wait
+  // 2026-12-23: a voiced prologue that goes on by itself was left to the game
   { Fake c; c.Char(0, 0x82a0, 0, 0); Fake::W<long>(Fake::P(c.layout) + S.log, 1); Fake::W(Fake::P(c.object) + S.objBlit, own); OnReveal(Fake::P(c.object)); Draw(c);
+    Check(Last("xf ").find(" log=1 talk=1 ") != std::string::npos && Last("par ").find("hid=1") != std::string::npos && SlotSeen == (uintptr_t)NoBlit, "logged text of the text window is dialogue without a click wait"); c.Free(); }
+  // the captions of the save screen are logged text without a click wait and outside the text window
+  { Fake c; c.Char(0, 0x82a0, 0, 0); Fake::W<long>(Fake::P(c.object) + S.objWindow, 0); Fake::W<long>(Fake::P(c.layout) + S.log, 1); Fake::W(Fake::P(c.object) + S.objBlit, own); OnReveal(Fake::P(c.object)); Draw(c);
     Check(Last("xf ").find(" log=1 talk=0 ") != std::string::npos && Last("par ").find("hid=0") != std::string::npos && SlotSeen == own, "a caption of the save screen stays the game's own"); c.Free(); }
   // the player erases the text window (space) and brings it back
   { OnStep(Fake::P(f.object)); f.Erase(true); OnStep(Fake::P(f.object)); Check(Last("xf ").find(" a=0 ") != std::string::npos, "the text window erased by the player: the block is not on the screen");
