@@ -170,6 +170,7 @@ async function wizard(file) {
     const g = w.find(x => x.cls === '#32770') || w[0], key = g.hwnd + g.title; await desk('front', g.hwnd); await desk('grab', 'setup');
     const same = key === last && await desk('diff', 'setup', 'setup-old', ...g.client) < .003; await desk('grab', 'setup-old'); last = key; if (!same) { k = 0; if (i < 60) await shot('setup', { box: g.rect, max: 700, frame: 'setup' }); }
     const step = (S.wizardSteps || [])[0]; if (step) { S.wizardSteps.shift(); log('setup step', step); const [c, a, b] = step.split(' '); if (c === 'c') await desk('click', Math.round(g.client[0] + g.client[2] * a), Math.round(g.client[1] + g.client[3] * b)); else if (c === 'k') await desk('key', VK[a]); else if (c === 'w') await sleep(a * 1000); continue; }
+    if (i % 4 === 3 && !w.some(x => x.cls === '#32770') && ['C:\\', 'D:\\'].some(d => look(d, 5))) break; // back at a menu that stays open, the game is there
     if (++k % 3 === 2) await desk('key', VK.enter); else if (k % 9 === 0) { scans = 0; await pressButton(g); }
   }
   const x = ['C:\\', 'D:\\'].map(d => look(d, 5)).find(Boolean); log('installed', x || 'nothing'); if (!x) throw new Stop('unpack', 'setup'); roots.push(path.dirname(x)); return x;
@@ -180,7 +181,7 @@ const x86 = f => { const b = Buffer.alloc(4096), d = fs.openSync(f, 'r'); fs.rea
 /* ---- MeguLit starts from a one-shot task: this desktop session, a clean environment, no secrets ---- */
 function startTask(args) {
   const task = 'cloud-matrix-up', file = path.join(APP, '..', 'up.cmd'), out = path.join(APP, '..', 'up.txt');
-  fs.writeFileSync(file, `@echo off\r\n"${process.execPath}" "${path.join(__dirname, 'guest', 'mrig.cjs')}" ${args.map(a => `"${a}"`).join(' ')} > "${out}" 2>&1\r\n`);
+  fs.writeFileSync(file, `@echo off\r\nset RENPY_PERFORMANCE_TEST=0\r\n"${process.execPath}" "${path.join(__dirname, 'guest', 'mrig.cjs')}" ${args.map(a => `"${a}"`).join(' ')} > "${out}" 2>&1\r\n`);
   const ps = `$ErrorActionPreference='Stop'; $a=New-ScheduledTaskAction -Execute cmd.exe -Argument '/c "${file}"'; $p=New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\\$env:USERNAME" -LogonType Interactive -RunLevel Limited; $s=New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries; Register-ScheduledTask -TaskName ${task} -Action $a -Principal $p -Settings $s -Force | Out-Null; Start-ScheduledTask -TaskName ${task}; Start-Sleep 1; $n=0; while ((Get-ScheduledTask -TaskName ${task}).State -eq 'Running' -and $n++ -lt 240) { Start-Sleep -Milliseconds 500 }`;
   cp.execFileSync('powershell', ['-NoProfile', '-Command', ps], { windowsHide: true }); const t = fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : ''; log('up:', t.trim()); return /^up /m.test(t);
 }
@@ -204,6 +205,7 @@ async function step(line) { // the sample's own way to the dialogue: "c .5 .6" c
 }
 const asked = {}; // a question box, or a small window before the game's own (windowed or full screen): Enter, then its lowest button
 async function dialogs() {
+  if (S.dialog === 'none') return; // a window of the game's that only looks like a question
   for (const w of (await desk('wins')).filter(w => inside(w.path) && !w.min && (w.cls === '#32770' || w.client[2] > 120 && w.client[3] > 60 && w.client[3] < 200 && w.client[2] < 640))) {
     const n = asked[w.title] = (asked[w.title] || 0) + 1; if (n > 12) throw new Stop('dialog', w.title); log('dialog', w.title, w.cls); if (n < 4) await shot('dialog', { box: w.rect });
     await desk('front', w.hwnd); if (n % 2 || w.cls === '#32770') await desk('key', VK[S.dialog || 'enter']); else await desk('click', w.client[0] + (w.client[2] >> 1), w.client[1] + Math.round(w.client[3] * .86)); await sleep(800);
