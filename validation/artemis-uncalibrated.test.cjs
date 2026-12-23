@@ -23,7 +23,7 @@ async function game(t,profile=bare,files={}){
  clearInterval(h.timer);
  h.start({pid:process.pid,hwnd:'1',name:'game.exe',started:'1234567890123'});h.process=child;h.send=()=>{};h.trace=()=>{};
  h.setProfile(profile,{folder:dir});
- t.after(()=>{clearInterval(h.timer);require('../core/engine-body-row.cjs').reset(h);for(const d of [dir,native,hook,logs])fs.rmSync(d,{recursive:true,force:true});});
+ t.after(()=>{clearInterval(h.timer);clearTimeout(h.engineBodyRows?.timer);for(const d of [dir,native,hook,logs])fs.rmSync(d,{recursive:true,force:true});});
  return {h,events,
   async tell(...lines){for(const line of lines)out.write(JSON.stringify({type:'hookEngineText',line})+'\n');for(let i=0;i<3;i++)await new Promise(r=>setImmediate(r));},
   say(text){clock+=2000;h.sourcePage({sourceName:'Artemis2',sourceCode:'HS8@0:game.exe',origin:'live',text},'game');
