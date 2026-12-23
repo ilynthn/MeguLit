@@ -1,6 +1,6 @@
 # Animation contract
 
-Values inventoried from the existing custom code and original host before replacement. Source evidence is in `preserved/`. No generic full-page fade was found, so none was invented.
+Values inventoried from the existing custom code and original host before replacement. Source evidence is in `vendor/`. No generic full-page fade was found, so none was invented.
 
 | Scene | Contract |
 |---|---|

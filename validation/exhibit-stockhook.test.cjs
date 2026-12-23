@@ -2,7 +2,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const fixture=require('./fixtures/engine-sigs/exhibit-retouch-stock.json'),PE=require('../tools/engine-sigs/draw-sites.cjs');
-const root=path.join(__dirname,'..'),stock=path.join(root,'preserved/source/lunahoook-adapted/NativeImpl/LunaHook/LunaHook/engine32');
+const root=path.join(__dirname,'..'),stock=path.join(root,'vendor/source/lunahoook-adapted/NativeImpl/LunaHook/LunaHook/engine32');
 const source=n=>fs.readFileSync(path.join(root,n),'utf8');
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 function gitBlob(text){const b=Buffer.from(text.replace(/\r\n/g,'\n'));return crypto.createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex');}
@@ -36,14 +36,14 @@ test('Retouch ordinary source matches the inspected upstream blobs and is alread
 });
 test('contract fixture compiles retained stock source without introducing a runtime implementation',()=>{
  const contract=source('native/megulithook/selftest/retouch-stock-contract.cpp');
- assert.match(contract,/#include "\.\.\/\.\.\/\.\.\/preserved\/source\/.+\/Retouch\.cpp"/);
+ assert.match(contract,/#include "\.\.\/\.\.\/\.\.\/vendor\/source\/.+\/Retouch\.cpp"/);
  assert.match(contract,/fake Win32 discovery and NewHook/);assert.match(contract,/static bool NewHook/);
  assert.equal(fixture.newHookImplementation,false);assert.equal(fixture.runtimeVerified,false);assert.equal(fixture.readerVerified,false);
 });
 test('retained custom callback splits are thread identities and are not Reader role certification',()=>{
  const adapter=fs.readFileSync(path.join(stock,'Retouch.cpp'),'utf8');
  assert.match(adapter,/FIXED_SPLIT_VALUE \* 2/);assert.match(adapter,/FIXED_SPLIT_VALUE \* 1/);assert.match(adapter,/FIXED_SPLIT_VALUE \* 3/);
- const constant=source('preserved/source/lunahoook-adapted/NativeImpl/LunaHook/include/const.h');assert.match(constant,/FIXED_SPLIT_VALUE = 0x10001/);
+ const constant=source('vendor/source/lunahoook-adapted/NativeImpl/LunaHook/include/const.h');assert.match(constant,/FIXED_SPLIT_VALUE = 0x10001/);
  const policy=source('native/EmbedTextPolicy.cs');assert.match(policy,/ctx2 >= 1 && ctx2 <= 3/);
  const runtime=source('native/megulithook/texthook.cc');assert.match(runtime,/text_fun\(context, &hp, &buff, &lpSplit\)/);assert.match(runtime,/ThreadParam tp\{GetCurrentProcessId\(\), address, lpRetn, lpSplit\}/);assert.match(runtime,/TextOutput\(tp, hp, buffer, buff.size\)/);
 });

@@ -76,7 +76,7 @@ test('cold run helper: suspended start, minimised without focus, muted, ended af
  assert.match(cs,/CREATE_SUSPENDED\|CREATE_UNICODE_ENVIRONMENT/);assert.match(cs,/SW_SHOWMINNOACTIVE/);assert.match(cs,/public static void Mute\(int pid\)\{Set\(pid,true\);\}/);assert.match(cs,/GetSessionInstanceIdentifier\(out instancePointer\)/);assert.match(cs,/RememberAndSet\([^;]*\(ISimpleAudioVolume\)s,mute\)/);assert.match(cs,/Checked\(v.GetMute\(out was\)/);assert.match(cs,/Checked\(v.SetMute\(mute,ref none\)/);assert.match(cs,/TerminateProcess\(pi\.hProcess,0\)/);
  assert.match(cs,/env\["MEGULIT_COLD"\]="1"/);assert.match(cs,/"steam":"exited"/);
  assert.match(cpp,/GetEnvironmentVariableW\(L"MEGULIT_COLD"/);assert.match(cpp,/Report\("done"\)/);assert.match(cpp,/Report\("no-hx"\)/);assert.match(cpp,/Report\("no-exporter"\)/);
- const build=fs.readFileSync(path.join(__dirname,'..','Build.ps1'),'utf8'),rel=fs.readFileSync(path.join(__dirname,'..','Release.ps1'),'utf8');
+ const build=fs.readFileSync(path.join(__dirname,'..','tools','Build.ps1'),'utf8'),rel=fs.readFileSync(path.join(__dirname,'..','tools','Release.ps1'),'utf8');
  assert.match(build,/'ColdCapture32\.exe','\/platform:x86','ColdCapture\.cs'/);assert.match(rel,/'native\/ColdCapture32\.exe','native\/ColdCapture64\.exe'/);
 });
 test('cold run setting: on by default, explained, wired to the scan and the dialog',()=>{
