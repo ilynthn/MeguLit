@@ -198,11 +198,15 @@
  function spellings(result,entry,parent){const list=[...new Set(entry?.spellings||[])];if(list.length<2)return;const m=result.morphology||{},written=[m.base,result.surface].find(s=>list.includes(s))||list[0];
   /* RRFZ #1192: its own class, so '.megulit-alternative select' (the 其他同形词条 list, #1154) never picks this one */const label=el('label','megulit-spellings','异表记 '),select=el('select');for(const s of list){const o=el('option','',s);o.value=s;o.selected=s===written;select.append(o);}
   select.onchange=()=>{const head=parent.querySelector('.megulit-word-heading strong');if(head&&select.value)head.textContent=select.value;};label.append(select);parent.append(label);}
- function wordHeader(result,entry,parent){const m=result.morphology||{},line=el('div','megulit-word-heading'),word=el('strong','',m.base||entry?.spellings?.[0]||result.surface);
+ /* The analyzer gives every reading in hiragana. A part the text writes in katakana keeps it: ラグビー部 is ラグビーぶ, not らぐびーぶ. */
+ function readingAsWritten(surface,reading){let out='',rest=reading;for(const kata of String(surface||'').match(/[ァ-ヶー]+/g)||[]){
+  const at=rest.indexOf(kata.replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96)));if(at<0)continue;out+=rest.slice(0,at)+kata;rest=rest.slice(at+kata.length);}
+  return out+rest;}
+ function wordHeader(result,entry,parent){const m=result.morphology||{},inLine=readingAsWritten(m.surface,m.reading||''),line=el('div','megulit-word-heading'),word=el('strong','',m.base||entry?.spellings?.[0]||result.surface);
   line.append(word);if(m.forms?.length){const shape=el('span','megulit-word-form');shape.append(el('b','',m.surface+' · '+m.forms.join(' · ')),el('small','',m.rules.join('；')));
   shape.title=m.source||'本地活用规则';line.append(shape);}else line.append(el('span'));const posCell=el('span','megulit-word-pos',m.wordClass||entry?.pos?.join('、')||'');line.append(posCell);
-  parent.append(line);if(!result.studyLanguage)mojiFacts(word.textContent,entry?.readings?.[0]||m.reading||'').then(f=>{if(f&&line.isConnected)paintFacts(posCell,f);});const reading=el('div','megulit-word-reading',entry?.readings?.[0]||m.reading||'');if(m.reading&&entry?.readings?.[0]&&m.reading!==entry.readings[0])reading.append(el('small',
-  '',`句中：${m.reading}`));parent.append(reading);if(m.ambiguity)parent.append(el('small','megulit-muted',m.ambiguity));if(result.colloquial)parent.append(colloquialLine(result.colloquial));if(result.match_note)parent.append(el('small',
+  parent.append(line);if(!result.studyLanguage)mojiFacts(word.textContent,entry?.readings?.[0]||m.reading||'').then(f=>{if(f&&line.isConnected)paintFacts(posCell,f);});const reading=el('div','megulit-word-reading',entry?.readings?.[0]||m.reading||'');if(inLine&&entry?.readings?.[0]&&inLine!==entry.readings[0])reading.append(el('small',
+  '',`句中：${inLine}`));parent.append(reading);if(m.ambiguity)parent.append(el('small','megulit-muted',m.ambiguity));if(result.colloquial)parent.append(colloquialLine(result.colloquial));if(result.match_note)parent.append(el('small',
   'megulit-muted megulit-match-note',result.match_note));}
  /* QQ group (舐めんなし, ええやん): a word read colloquially (core/colloquial.cjs). A cut dialect ending is tagged 「方言语尾」; when only a
     prefix was found, the found part is bold and the rest is shown as not looked up. */

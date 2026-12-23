@@ -746,8 +746,11 @@
  let glassKey='',glassFrame=0,glassGesture=null;
  /* during a drag or resize the panel list cannot change: kept instead of a selector query every frame and every picture */
  let glassLive=null;const panelLayers=()=>glassLive&&glassLive.every(l=>l.isConnected&&l.parentElement?.matches('.megulit-menu-resizing,.megulit-menu-dragging,[data-lookup-drag]'))?glassLive:(glassLive=null,glassQuery());
+ const glassSurface=k=>['glass','both'].includes(document.documentElement.dataset['megulit'+k[0].toUpperCase()+k.slice(1)+'Surface']);
+ /* On a book page the lookup card always blurs what is under it: the page text is as large and as sharp as the card's own,
+    and showed through a card that is only 88% opaque. In a game the card stays as the user set it. */
  const glassQuery=()=>[...document.querySelectorAll('.megulit-cn-dialog[open]:not(.megulit-menu-docked)>.megulit-menu-bg,.megulit-cn-dialog[data-leaving]>.megulit-menu-bg,.megulit-backlog[data-open]>.megulit-menu-bg,.megulit-backlog[data-leaving]>.megulit-menu-bg,body>.megulit-selection-card>.megulit-menu-bg')].filter(l=>{
-  const k=l.parentElement.matches('.megulit-cn-dialog')?'menu':l.parentElement.matches('.megulit-backlog')?'log':'card';return ['glass','both'].includes(document.documentElement.dataset['megulit'+k[0].toUpperCase()+k.slice(1)+'Surface']);
+  const k=l.parentElement.matches('.megulit-cn-dialog')?'menu':l.parentElement.matches('.megulit-backlog')?'log':'card';return glassSurface(k)||k==='card'&&document.body.classList.contains('megulit-library-host');
   });
  /* Keep the resident capsule after the movable panels, outside their drag cache. */
  const glassPanels=()=>{
@@ -799,7 +802,8 @@
    if(edge.includes('w'))fl=0;if(edge.includes('e'))fr=innerWidth;if(edge.includes('n'))ft=0;if(edge.includes('s'))fb=innerHeight;
    const rect={x:Math.round(r.left*scale),y:Math.round(r.top*scale),width:Math.round(r.width*scale),height:Math.round(r.height*scale),fx:Math.round(fl*scale),
    fy:Math.round(ft*scale),fw:Math.round((fr-fl)*scale),fh:Math.round((fb-ft)*scale),alpha:Math.round((Number.isFinite(op)?op:1)*100),radius:Math.round((parseFloat(getComputedStyle(p).borderTopLeftRadius)||0)*scale),
-   blur:Math.round((Number(v.glassBlur)||0)*scale),dim:Number(v.glassDim)||0,saturate:Number.isFinite(Number(v.glassSaturate))?Number(v.glassSaturate):100};return rect;}).filter(r=>r.width>2&&r.height>2).slice(0,
+   blur:Math.round((Number(v.glassBlur)||0)*scale),dim:Number(v.glassDim)||0,saturate:Number.isFinite(Number(v.glassSaturate))?Number(v.glassSaturate):100};
+   if(library&&p.matches('.megulit-selection-card')&&!glassSurface('card'))Object.assign(rect,{blur:Math.round(16*scale),dim:0,saturate:100});return rect;}).filter(r=>r.width>2&&r.height>2).slice(0,
    16);
   /* 2026-12-18 the cover-mode frame (cover-frame.js) reads the game under it through the same one read per frame */
   if(document.body.classList.contains('megulit-ui-translation'))for(const r of b.coverFrameGlass?.()||[])if(rects.length<16)rects.push(r);

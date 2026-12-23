@@ -5,6 +5,7 @@
 #include <windows.h>
 #include <string>
 namespace BodyStream {
+static const char *const Name = "MeguLitBody"; // also of a hook on the engine's own text draw that reads the line itself (MalieBody.h, NexasBody.h)
 static const char *volatile Said = nullptr;
 static __declspec(noinline) void __cdecl Speak(const char *text) { Said = text; }
 static void Read(hook_context *s, HookParam *, TextBuffer *buffer, uintptr_t *) {
@@ -13,8 +14,8 @@ static void Read(hook_context *s, HookParam *, TextBuffer *buffer, uintptr_t *) 
 // a new bridge has none of the old one's text hooks: called again for each
 static bool Open() {
   HookParam hp; hp.address = (uintptr_t)&Speak; hp.type = USING_STRING | CODEC_UTF8 | NO_CONTEXT; hp.text_fun = Read;
-  return NewHook(hp, "MeguLitBody");
+  return NewHook(hp, Name);
 }
 // the game leaves this stream's lines undrawn, so nothing is written back for them (native/HookBridge.cs SourceHideHit)
-static void Undrawn(const char *engine) { Msg::Log("MeguLit_SRCHIDE hit engine=%s stream=%x:0:0 n=1", engine, (unsigned)(uintptr_t)&Speak); }
+static void Undrawn(const char *engine, uintptr_t hook = (uintptr_t)&Speak) { Msg::Log("MeguLit_SRCHIDE hit engine=%s stream=%x:0:0 n=1", engine, (unsigned)hook); }
 }

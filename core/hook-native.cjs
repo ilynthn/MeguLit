@@ -252,6 +252,9 @@ class HookNative{
    if(stream)profile.bodyStream=stream;
    if(require('./engine-body.cjs').ownStream(this.profile))include('autoSelectSkip','^(?!'+stream+'$)',16);
   }
+  /* a game with a seed or a calibration keeps the streams it was measured on: the hook of the layer's own stream sits in the game
+     whether or not the layer is asked for (native/megulithook/MeguLitBody.h) */
+  else if(this.profile?.engine&&Profiles.loadEngine(this.profile.engine)?.bodyStream===require('./engine-body.cjs').OWN_STREAM)include('autoSelectSkip','^'+require('./engine-body.cjs').OWN_STREAM+'$',16);
   if(this.profile?.engine==='catsystem2'){
    const plane=require('./cs2-plane.cjs');
    /* draw.cs2Plane: the bridge takes the text plane's stream as the dialogue at its first line, and no other from then on (the script

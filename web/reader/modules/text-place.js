@@ -577,12 +577,45 @@
     typing = item;
     if (item) typingTimer = setTimeout(() => { typing = null; schedule(); }, 1200);
   }
+  /* The characters of a sentence this layer already showed while the game typed it, as an extra or as a row of the page that the reader
+     had not read yet. The reader starts its own typing after them (hook-reader.js), so a sentence that stood on the screen does not go
+     blank and type a second time. */
+  let shownAhead = null;
+  const flatRow = v => [...String(v || '')].filter(c => !blank(c)).join('');
+  /* page.rowsAsTyped: the page's rows arrive after the sentence was already drawn from its typing. Rows that still hold less than that wait behind it, or the sentence would shrink and type again. */
+  function pageBehindTyping() {
+    if (!typing || !page?.awake || !profileOn('page.rowsAsTyped')) return false;
+    const rows = page.lines.map(l => flatRow(l.text)).join(''), drawn = flatRow(typing.text);
+    return rows.length < drawn.length && drawn.startsWith(rows);
+  }
+  function takeRowsAhead() {
+    const was = shownAhead; if (!was || !page?.lines.length) return; shownAhead = null;
+    if (performance.now() - was.at > 1500) return;
+    let left = was.text;
+    for (const l of page.lines) {
+      const row = flatRow(l.text); if (!row) continue;
+      const n = left.startsWith(row) ? [...row].length : row.startsWith(left) ? [...left].length : 0; if (!n) return;
+      onScreen.set(l.id, Math.max(onScreen.get(l.id) || 0, n)); left = left.slice(row.length); if (!left) return;
+    }
+  }
+  b.takeShownAhead = text => {
+    const now = performance.now(), flat = v => [...String(v || '')].filter(c => !blank(c)).join(''), T = flat(text), was = shownAhead; shownAhead = null;
+    if (!on || !T) return 0;
+    let shown = was && now - was.at <= 1500 && T.startsWith(was.text) ? [...was.text].length : 0;
+    for (const l of page?.lines || []) {
+      const src = clones.get(l.id); if (!src?.__megulitAhead || !src.__megulitShown?.isConnected) continue;
+      const L = flat(l.text), at = L.includes(T) ? L.indexOf(T) : T.startsWith(L) ? 0 : -1; if (at < 0) continue;
+      shown = Math.min([...T].length, [...L.slice(at)].length); reveal = { id: l.id, n: shown, t: now };
+    }
+    let n = 0; for (const c of text) { if (!shown) break; n++; if (!blank(c)) shown--; }
+    return n;
+  };
   /* the line's look for the names and options: kept, since options come back from the game's log or menu with no line on screen yet
      (2026-12-23 レイジングループ（人狼村之谜）: they were drawn in the page's plain font then) */
   const EXTRA_LOOK = ['color', 'font-family', 'font-weight', 'text-shadow', '-webkit-text-stroke', 'paint-order']; let extraLook = null;
   function drawExtras() {
     let layer = document.getElementById('megulit-place-extras');
-    if (typing && (!on || page || extras.items.some(i => i.kind === 'b') || readerLine() === typing.text.replace(/\s/g, ''))) typePreview(null);
+    if (typing && (!on || page && !pageBehindTyping() || extras.items.some(i => i.kind === 'b') || readerLine() === typing.text.replace(/\s/g, ''))) typePreview(null);
     // A single dialogue surface can turn pages faster than the sentence stream.
     // Show that draw only until its own tokens arrive. Never queue a skipped page.
     const ahead = on && !page && !drawnByGame && line?.currentOnly && !line.cleared && !extras.items.some(i => i.kind === 'b') &&
@@ -592,7 +625,8 @@
     // A hidden backlog page (kind b) is drawn even with the placement off: a paged engine lays its dialogue out elsewhere.
     const all = !on ? extras.items.filter(item => item.kind === 'b') :
       preview ? extras.items.concat(preview) : extras.items.concat(orphanItems());
-    const key = on || all.length ? String(on) + JSON.stringify(extras) + JSON.stringify(orphans) + (preview ? JSON.stringify(preview) : '') + innerWidth + 'x' + innerHeight + JSON.stringify(b.galLayoutInfo?.() || null) : '';
+    /* what is drawn, not what is known: an orphan the reader has taken over since leaves the layer */
+    const key = on || all.length ? String(on) + JSON.stringify(extras) + JSON.stringify(all) + (preview ? JSON.stringify(preview) : '') + innerWidth + 'x' + innerHeight + JSON.stringify(b.galLayoutInfo?.() || null) : '';
     if (key === extraKey) return; extraKey = key;
     if (!all.length) { if (layer) { layer.remove(); window.__megulitHitRegionsRefresh?.(true); } return; }
     if (!layer) { layer = document.createElement('div'); layer.id = 'megulit-place-extras'; layer.setAttribute('aria-hidden', 'true'); document.body.append(layer); }
@@ -608,6 +642,7 @@
       const boxes = cells.map(item.client ? mapper(item.client) : map);
       if (!boxes.length || !boxes.every(Boolean)) continue;
       const size = fontPx(boxes, boxes.map(r => r[2]), item.emBox);
+      if (item.kind === 'l') shownAhead = { text: chars.join(''), at: performance.now() };
       const group = document.createElement('div'); group.className = 'megulit-place-extra megulit-place-' + (item.kind === 'n' ? 'name' : item.kind === 'l' ? 'line' : item.kind === 'b' ? 'backlog' : 'choice');
       chars.forEach((c, i) => { const r = boxes[i]; if (!r) return; const span = document.createElement('span'); span.textContent = c;
         span.style.cssText = 'position:absolute;left:' + r[0] + 'px;top:' + r[1] + 'px;width:' + r[2] + 'px;height:' + r[3] + 'px;line-height:' + r[3] + 'px;font-size:' + size + 'px;text-align:center;white-space:pre';
@@ -1074,7 +1109,8 @@
     const map = pageMap(), geom = [];
     body.classList.toggle('megulit-native-cells', page.lines.some(l => Array.isArray(l.nativeCells)));
     let cur = null; if (readerText) for (let i = page.lines.length - 1; i >= 0; i--) if (page.lines[i].text.includes(readerText)) { cur = page.lines[i]; break; }
-    const asTyped = profileOn('page.rowsAsTyped'), typedOf = !cur && readerText ? typedPart(page.lines[page.lines.length - 1], readerText, sentence) : 0;
+    const asTyped = profileOn('page.rowsAsTyped'); if (asTyped && !pageBehindTyping()) takeRowsAhead();
+    const typedOf = !cur && readerText ? typedPart(page.lines[page.lines.length - 1], readerText, sentence) : 0;
     if (typedOf) cur = page.lines[page.lines.length - 1];
     if (cur && !cur.vertical && !page.retainedBitmap && anchorMode && document.body.classList.contains('megulit-inline-translation')) {
       const canvas = mapper(page.client);
@@ -1192,7 +1228,7 @@
       if (waitsForSource(l)) continue;
       let src = clones.get(l.id);
       if (src && asTyped && !l.text.slice([...l.text].slice(0, src.__megulitAt).join('').length).startsWith(src.__megulitText)) src = null; /* the row went on as another sentence */
-      if (!src) { src = plain(l.text); src.__megulitText = l.text; src.__megulitAt = 0; clones.set(l.id, src); }
+      if (!src) { src = plain(l.text); src.__megulitText = l.text; src.__megulitAt = 0; src.__megulitAhead = true; clones.set(l.id, src); }
       /* the kept copy stays out of the document; what is shown is a copy of it, made again when the reader's own passes
          (a new sentence's ruby pass clears every base in the window) took its ruby away */
       const bases = src.querySelectorAll('.megulit-ruby-base').length;
