@@ -176,3 +176,36 @@ test('a line that ends in two half-width kana on one position keeps the cell wid
  const {placed}=replay('ToMe_DRAWRUN engine=nitroplus run=1 site=347c0 role=log win=1 n=2 x0=0 y0=12 x1=24 y1=12 hid=1 acp=936 raw=82a0bebe','あｾｾ');
  assert.deepEqual(placed[0].rects.map(r=>[r[0],r[2]]),[[37,24],[61,12],[73,12]]);
 });
+
+/* 2026-12-23, live on 沙耶の唄（沙耶之歌）: 文字显示 switched to the other way and back left the reader blank for good while the
+   game's own text stayed hidden. The next line met the places of the line before it, was judged a broken copy of the game's, and
+   no page after it took that back. */
+test('the reader shows its line again after 文字显示 is switched away and back',{timeout:60000},async t=>{
+ let chromium=null;try{({chromium}=require('./helpers/playwright.cjs'));}catch{}
+ if(!chromium)return t.skip('no playwright-core');
+ const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
+ t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:1280,height:900}});
+ await page.setContent('<body class="megulit-gal-bound"><div class="sentence-window"></div></body>');
+ await page.evaluate(profile=>{
+  window.MeguLitProfile={get:(k,d)=>k.split('.').reduce((o,p)=>o?.[p],profile)??d};
+  window.__megulitChinese={galStatus(){},galLayoutInfo:()=>({clientX:236,clientY:135,clientWidth:800,clientHeight:600,workBottom:900})};
+ },JSON.parse(JSON.stringify(Profiles.profileFor({exeSha256:SAYA,exe:'saya.exe'}))));
+ for(const f of ['island-page.js','hook-reader.js','text-place.js'])await page.addScriptTag({path:path.join(root,'web','reader','modules',f)});
+ const seen=await page.evaluate(async()=>{
+  const b=window.__megulitChinese,wait=()=>new Promise(r=>setTimeout(r,300)),out={};
+  const boxes=(text,y)=>[...text].map((_,i)=>[68+i*24,y,24,24]);
+  const read=(text,seq)=>b.galStatus({hookActive:true,hookSource:text,hookSourceEngine:'nitroplus',hookSourceLine:seq,hookSequence:seq});
+  const show=lines=>b.textPlacePage({awake:true,armed:true,client:[800,600],lines:lines.map((text,i)=>({id:'nitro:'+text,text,rects:boxes(text,60+i*32)}))});
+  const visible=()=>{const w=document.querySelector('.megulit-hook-reader');return !!w&&getComputedStyle(w).visibility==='visible'&&w.querySelectorAll('.sentence-text:not(.megulit-old-line) .char-token').length>0;};
+  const first='窓の外は雨だった。',second='誰かが廊下を歩いてくる。',third='足音は扉の前で止まった。';
+  b.textPlaceMode({on:true,game:'1'});read(first,1);show([first]);await wait();out.before=visible();
+  b.textPlaceMode({on:false,game:'1'});b.textPlacePage(null);await wait();
+  read(second,2);b.textPlaceMode({on:true,game:'1'});b.textPlace({text:first,client:[800,600],rects:boxes(first,60)});await wait();
+  out.judged=document.body.classList.contains('megulit-place-garbled');
+  show([first,second]);await wait();out.after=visible();
+  read(third,3);show([first,second,third]);await wait();out.next=visible();
+  return out;
+ });
+ assert.deepEqual(seen,{before:true,judged:true,after:true,next:true});
+});
