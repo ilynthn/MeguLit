@@ -2235,6 +2235,7 @@ class HookNative{
  }
  deliverSource(text,origin,engine='',nativeLine=0,authority){if(require('./source-gates.cjs').blocks(this,authority,origin,require))return;
   /* #1248 last guard: every path into the reader (native line, page route, history, OCR) carries no rich-text markup */if(typeof text==='string'&&text.includes('<')){const bare=require('./rich-text.cjs').stripRichTextInJapanese(text);if(bare!==text){if(!bare.trim())return;text=bare;}}
+  {const spoken=EngineLines.spoken(this,text);if(spoken!==text){if(!spoken.trim())return;text=spoken;}}
   if(require('./drawn-proof.cjs').waits(this,origin,engine,nativeLine,authority)&&this.undrawn(text,origin,authority))return;
   this.drawnProof?.release();
   if(!engine&&!nativeLine&&(origin||'live')==='live'&&selectedHook(authority)&&this.krkrChars?.n>0&&this.krkrChars.pid===this.gamePid()&&

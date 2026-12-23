@@ -485,6 +485,15 @@ def follow(fakes, ctl, control, out):
     d._layout = None
     say('no glyphs', None, d.text_parameter, [(d, (60, 500)), (save, (900, 600))])
     frame('still no glyphs', 3)
+    # a font with one glyph for \u2026\u2026 and for \u2014\u2014 (Ren'Py 8 shapes with HarfBuzz; the glyph names its first character), beside ruby tags
+    e = text(u'\u2026\u2026\u3042\u2014\u2014{rb}\u6d6e{/rb}{rt}\u3046{/rt}\u304f\u2014\u2014\u3002', u'\u2026\u3042\u2014\u6d6e\u304f\u2014\u3002')
+    at = 0
+    for g in e._layout.lines[0].glyphs[:7]:
+        g.x, g.advance = at, 96 if g.character in (0x2026, 0x2014) else 48
+        at += g.advance
+    say('ligatures', None, e.text_parameter, [(e, (60, 600)), (save, (900, 600))])
+    screen((save, (900, 600)))
+    frame('left on its own', 260)
     rows = [text(ch * 3) for ch in u'\u4e00\u4e8c\u4e09\u56db']
     for i in range(3):
         store.nvl_list = [('n', t.text_parameter, {}) for t in rows[:i + 1]]

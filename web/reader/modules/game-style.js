@@ -167,8 +167,7 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
      light box. The reader's own stroke and glow are dark too and would only make them fat */
   function bareInk(settings, color) {
     if (globalThis.MeguLitProfile?.get?.('draw.inkIsText', false) !== true || !color || lineColor(settings, '', color) !== String(color).toLowerCase()) return false;
-    const v = [1,3,5].map(i => parseInt(color.slice(i, i + 2), 16));
-    return (v[0] * .2126 + v[1] * .7152 + v[2] * .0722) / 255 < .35;
+    return darkInk(color);
   }
   /* What to paint one sentence with, from what the game drew it with (style: fill, alpha, edge... from the engine's draw call or
      the game's pixels). color: #rrggbb or #rrggbbaa (the game dims or fades read text), edge: the outline colour or ''.
@@ -310,12 +309,14 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
     }
     return parts.join(',');
   }
+  function darkInk(color) {
+    const v = [1,3,5].map(i => parseInt(color.slice(i, i + 2), 16));
+    return v[0] * .2126 + v[1] * .7152 + v[2] * .0722 < 120;
+  }
   function shadowFor(color, kind) {
     if (kind === 'none') return 'none';
     const valid = /^#[0-9a-f]{6}$/i.test(color) ? color : defaults.textColor;
-    const values = [1,3,5].map(i => parseInt(valid.slice(i,i+2),16));
-    const dark = values[0]*.2126 + values[1]*.7152 + values[2]*.0722 < 120;
-    if (!dark) return shadows[kind] || shadows.outline;
+    if (!darkInk(valid)) return shadows[kind] || shadows.outline;
     return kind === 'soft' ? '0 1px 3px #fff9' : '-1px 0 0 #fff9,1px 0 0 #fff9,0 -1px 0 #fff9,0 1px 0 #fff9';
   }
   return { defaults, layerRanges, clean, lineKind, lineColor, linePaint, bareInk, paintFor, paintVariables, lineOffsetFor, lineHeightFor, defaultLineOffsetFor, insets, scaleForViewport, gameScaleFor, fonts, shadows, shadowFor, japaneseFonts,chineseFonts,englishFonts,fontOptions,outlineFor };

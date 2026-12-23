@@ -49,9 +49,11 @@ test('dark text the engine drew without an outline gets neither the reader\'s ou
  assert.deepEqual([f.color(),f.edge(),f.glow()],['#000000','transparent','none']);
  f.source('濃い紺色の字で書かれた文章です。');f.draw(2,'#22304e');
  assert.deepEqual([f.color(),f.edge(),f.glow()],['#22304e','transparent','none']);
- f.source('暗い窓に白い字で書かれた文章です。');f.draw(3,'#ffffff');
+ f.source('灰色がかった青い字で書かれた文章です。');f.draw(3,'#545a74');
+ assert.deepEqual([f.color(),f.edge(),f.glow()],['#545a74','transparent','none']);
+ f.source('暗い窓に白い字で書かれた文章です。');f.draw(4,'#ffffff');
  assert.deepEqual([f.color(),f.edge(),f.glow()],['#ffffff',undefined,undefined]);
- f.profile({});f.source('別のエンジンの濃い紺色の文章です。');f.draw(4,'#3c4a6a');
+ f.profile({});f.source('別のエンジンの濃い紺色の文章です。');f.draw(5,'#3c4a6a');
  assert.deepEqual([f.color(),f.edge(),f.glow()],['#3c4a6a',undefined,undefined]);
 });
 
