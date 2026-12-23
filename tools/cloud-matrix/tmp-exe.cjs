@@ -7,7 +7,8 @@ const curl=a=>cp.execFileSync('curl',['-sSfL','--retry','2','-A','Mozilla/5.0 (W
 const m=new RegExp(S.link).exec(curl([S.page]).toString('utf8'));if(!m)throw Error('no link');
 curl(['-e',S.page,'-o','s.bin',new URL(m[1].replace(/&amp;/g,'&'),S.page).href]);
 const r=cp.spawnSync('7z',['x','-y','-bso0','-bsp0','-ogame','s.bin']);console.log('7z',r.status);
-let n=0;fs.mkdirSync('out');const names=[];
-for(const e of fs.readdirSync('game',{recursive:true,withFileTypes:true})){if(!e.isFile())continue;const f=path.join(e.parentPath||e.path,e.name),size=fs.statSync(f).size;names.push(size+'\t'+path.relative('game',f));
- if(size<16e6&&(/\.(exe|dll|xml|dat|ini)$/i.test(e.name)||/^(config|kcs|fes|scene|mot|kx2)\.int$/i.test(e.name)||/^(ysbin|bn)\.ypf$/i.test(e.name))){fs.copyFileSync(f,path.join('out',(n++)+'-'+e.name.replace(/[^\w.-]/g,'_')));}}
-fs.writeFileSync('out/names.txt',names.join('\n'));console.log('files',n);
+fs.mkdirSync('out');
+const {kif,gameKey}=require('../../services/original-engines/catsystem2.cjs')._internal;
+for(const e of fs.readdirSync('game',{recursive:true,withFileTypes:true})){if(!e.isFile()||!/^image\d*\.int$/i.test(e.name))continue;
+ const dir=e.parentPath||e.path,rows=kif(path.join(dir,e.name),gameKey(dir)).filter(x=>/meswnd/i.test(x.name));
+ for(const x of rows)fs.writeFileSync(path.join('out',e.name+'-'+x.name.replace(/[^\w.-]/g,'_')),x.read().subarray(0,4<<20));console.log('entries',rows.length);}

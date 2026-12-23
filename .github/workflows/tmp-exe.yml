@@ -8,10 +8,10 @@ jobs:
   exe:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    strategy: { matrix: { sample: [S12, S13, S14, S15] } }
+    strategy: { matrix: { sample: [S14, S15] } }
     steps:
       - uses: actions/checkout@v4
-        with: { sparse-checkout: tools/cloud-matrix, persist-credentials: false }
+        with: { persist-credentials: false }
       - env: { CLOUD_MATRIX_SAMPLES: "${{ secrets.CLOUD_MATRIX_SAMPLES }}" }
         run: node tools/cloud-matrix/tmp-exe.cjs ${{ matrix.sample }}
       - env: { CLOUD_MATRIX_KEY: "${{ secrets.CLOUD_MATRIX_KEY }}" }
