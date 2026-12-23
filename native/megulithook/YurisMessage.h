@@ -463,7 +463,14 @@ static DWORD WINAPI Watch(void *) {
 }
 // called from Yuris::attach_function; never fails the engine
 static void Arm(uintptr_t imageBase, UINT codepage, void (*clean)(TextBuffer *, HookParam *), volatile LONG *drawInstalled, volatile LONG *drawWanted) {
-  if (InterlockedExchange(&Armed, 1)) return;
+  /* Engine detection runs again when a new bridge connects to this process (enginecontrol.cpp MeguLitRehijack): the old connection took
+     every hook out with it. Without this the watcher took them for present: no message came any more, and the glyphs of the last hidden
+     message went on being blanked in later ones (euphoria, after the bridge was restarted). The watcher puts them in again */
+  if (InterlockedExchange(&Armed, 1)) {
+    GiveBack(); InterlockedExchange(&LogOpen, 0);
+    InterlockedExchange(&CallHooked, 0); InterlockedExchange(&CgHooked, 0); InterlockedExchange(&Hooked, 0);
+    return;
+  }
   Codepage = codepage; Clean = clean; DrawInstalled = drawInstalled; DrawWanted = drawWanted;
   bool found = false;
   __try { found = FindInImage(imageBase); } __except (EXCEPTION_EXECUTE_HANDLER) { found = false; }

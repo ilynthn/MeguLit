@@ -142,6 +142,8 @@ ERIS 的文字例程通过「系统字符串变量读取函数」拿消息文字
 
 前两项宿主读不出来，这次运行关掉这个键（`yuris body off`），其余照 `draw.yurisMessage` 走。原生读不出字段，或有一个字没通过检查，就停下：不报位置，也不藏字，这一句由游戏画，并报一次 `ToMe_DRAWRUN engine=yuris body=off`（日志 `YURIS_MESSAGE body off: …`）。宿主收到后这次运行不再用 `uncalibrated` 层（运行事实 `advice`，见 `core/hook-native.cjs runInput`），撤下消息流，回到没有这一层时的读取和隐藏方式。
 
+HookBridge 重启后再连上同一个游戏进程时，原来的钩子都已撤掉，引擎检测会重跑一遍：`YurisMessage::Arm` 第二次被调用时撤下上一句的隐藏，巡检线程把消息钩子重新装上。
+
 已见构建的字段偏移：euphoria 0x248 / 0x250，女装山脈 0x58 / 0x60，euphoria HD 1.474 0x68 / 0x70，OZMAFIA!! 0x60 / 0x68。
 
 测试：`validation/yuris-uncalibrated.test.cjs`（未校准层、控制文件、落位、游戏数据里的表）、`validation/yuris-stream-choice.test.cjs`（用真的 HookBridge 看选了哪条流）、`validation/engine-sig-yuris-layer.test.cjs` 和 `native/megulithook/selftest/yurisbody.cpp`、`yurismessage.cpp`（提前藏和还回、每种读错的情形；四个构建的 `CG` 处理函数片段，夹具 `validation/fixtures/engine-sigs/yuris-layer.json`）。

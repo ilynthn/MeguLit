@@ -260,7 +260,14 @@ static void Replay(const YurisMessageSnippet &s, const YurisMessageSig::Hit &fou
     next(); object = 0; memcpy(node + 0x34, &object, 4); off("no layer in the node");
     YurisMessage::Roles = YurisMessage::Body; YurisMessage::BodyOff = 0; YurisMessage::BodyReady = 0;
   }
-  YurisMessage::DrawInstalled = nullptr;
+  // the bridge was restarted: its hooks are gone, engine detection runs again in the same process
+  YurisMessage::Text(nullptr, nullptr, &read, nullptr); YurisMessage::Embed(nullptr, hide, nullptr);
+  YurisMessage::Armed = 1; YurisMessage::Hooked = 1; InsertedName.clear();
+  Check(YurisMessage::Hiding == 1 && YurisMessage::Install() && InsertedName.empty(), n + ": the hook is in once while the bridge stays");
+  YurisMessage::Arm(0, 932, nullptr, &drawInstalled, nullptr);
+  Check(YurisMessage::Hiding == 0 && drawn(line) == line, n + ": a new bridge: the last message's glyphs are not blanked in later ones");
+  Check(YurisMessage::Install() && InsertedName == "EmbedYURISMessage", n + ": a new bridge: the message hook goes in again");
+  YurisMessage::DrawInstalled = nullptr; YurisMessage::Hooked = 0; YurisMessage::Armed = 0;
   VirtualFree(code, 0, MEM_RELEASE);
 }
 #endif
