@@ -187,7 +187,8 @@ module.exports={
      true = calibrate, then hide (core/layout-learn.cjs, core/layout-calibrate.cjs): the game draws its first lines itself; each is
      read off the settled picture (rows, ink, the gaps between the glyphs) and fitted to the line's known characters. Once the
      lines agree on the layout the hide comes on and every line is laid out from it, character by character, where the game
-     would draw it; a line whose row breaks are not certain is not laid out, and the next line is left to the game and read.
+     would draw it; a line whose row breaks are not certain is not laid out. The game's text shows again for one line only when the
+     window's size or the game's font changed, or several lines in a row could not be laid out.
      The layout is kept on this PC beside the calibration (data/config/auto-profiles/<exe key>.layout.json), never uploaded.
      false = the kernel: the hide is on from the first line and the reader places the line as before */
   calibrateThenHide:false,

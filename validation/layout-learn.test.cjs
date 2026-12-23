@@ -9,8 +9,9 @@
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const { HookNative } = require('../core/hook-native.cjs');
 const Profiles = require('../core/profiles/index.cjs');
-const { LayoutLearn, CHECK_EVERY, GIVE_UP } = require('../core/layout-learn.cjs');
+const { LayoutLearn, GIVE_UP, UNPLACED } = require('../core/layout-learn.cjs');
 const auto = require('../core/auto-profile.cjs');
+const { OverlayPlacement } = require('../core/overlay-placement.cjs');
 
 const GAME = {x0: 170, y0: 545, em: 28, pitch: 44, perRow: 23, client: [1280, 720]};
 const START = {'「': .5, '『': .5, '（': .5}, END = {'。': .42, '、': .4, '」': .5, '』': .5, '）': .5};
@@ -48,13 +49,14 @@ function rig({profile = {placement: {calibrateThenHide: true}}, threads = [{id: 
   hook.state.hookThreads = threads; hook.layoutRead = t => reads.push(t);
   if (storage) hook.layoutStorage = {run: HookNative.runOf(123, '1'), ...storage};
   hook.configure(preferences, state);
-  const game = (text, shift) => {
+  const resize = client => { hook.configure(preferences, {...state, layout: {clientWidth: client[0], clientHeight: client[1]}}); };
+  const game = (text, shift, g = GAME) => {
     /* the game gets the line, hidden or not; then the bridge reads what the game drew */
     const hidden = hook.enabled === true; hook.state = {...hook.state, hookSequence: (hook.state.hookSequence || 0) + 1}; hook.layoutLine(text);
-    if (!hidden && reads.at(-1) === text.replace(/\n/g, '')) hook.layoutRows(reading(text, GAME, shift));
+    if (!hidden && reads.at(-1) === text.replace(/\n/g, '')) hook.layoutRows(reading(text, g, shift));
     return {hidden, placed: events.filter(e => e && e.type === 'hookCharRects' && e.engine === 'layout').at(-1)};
   };
-  return {hook, sent, events, traces, reads, game, switches: () => sent.filter(m => m.type === 'enable' || m.type === 'disable'),
+  return {hook, sent, events, traces, reads, game, resize, switches: () => sent.filter(m => m.type === 'enable' || m.type === 'disable'),
     placed: () => events.filter(e => e && e.type === 'hookCharRects' && e.engine === 'layout')};
 }
 
@@ -83,45 +85,66 @@ test('the first lines stay the game\'s and are read; then the hide comes on and 
   }
 });
 
-test('a line whose row breaks are not certain is not laid out, and the next line is left to the game and read', () => {
+test('lines whose row breaks are not certain are not laid out; after several in a row the next line is left to the game and read', () => {
   const r = rig();
-  /* two one-row lines, then four more: no line has wrapped, so how wide a row may get is not known */
+  /* six one-row lines: no line has wrapped, so how wide a row may get is not known */
   const short = ['彼女はしばらく黙ったまま手元の本を見ていた', '窓の外では雨が静かに降り続いていた', '時計の音だけが部屋に響いていたのだった', '「それで結局どうすることにしたのかな」', '返事を待つあいだ紅茶はすっかり冷めていた', '遠くの街灯だけがぼんやりと光っていた'];
   for (const l of short) assert.equal(r.game(l).hidden, false);
   assert.equal(r.switches().at(-1).type, 'enable');
-  const before = r.placed().length, long = r.game(LINES[4]);
-  assert.equal(long.hidden, true);
+  const before = r.placed().length;
+  for (let i = 0; i < UNPLACED; i++) assert.equal(r.game(LINES[4]).hidden, true, 'one such line does not bring the game\'s text back');
   assert.equal(r.placed().length, before, 'not drawn at a guessed place');
-  assert.ok(r.traces.some(t => /^layout: line not laid out \(width unknown\)/.test(t)), r.traces.at(-1));
   assert.deepEqual(r.switches().at(-1), {type: 'disable', reason: 'layout-calibration'});
   assert.equal(r.game(LINES[0]).hidden, false, 'the game draws the next line, and it is read');
   assert.equal(r.switches().at(-1).type, 'enable');
-  const again = r.game(LINES[4]);
-  assert.equal(again.placed.text, LINES[4], 'the same long line is laid out now that a line was seen to wrap');
+  assert.equal(r.game(LINES[4]).placed.text, LINES[4], 'the same long line is laid out now that a line was seen to wrap');
 });
 
-test('a layout that no longer holds is found on the line that is let through, dropped, and learned again', () => {
-  const r = rig();
-  r.game(LINES[0]); r.game(LINES[1]);
-  for (let i = 0; i < CHECK_EVERY - 1; i++) assert.equal(r.game(LINES[2 + i % 3]).hidden, true);
-  assert.equal(r.game(LINES[3]).hidden, true);
-  /* the game moved its text box down by 60 px: the line that is let through shows it */
-  const moved = r.game(LINES[0], [0, 60]);
-  assert.equal(moved.hidden, false, 'every ' + CHECK_EVERY + ' lines one is left to the game');
+test('once hidden the game\'s text does not come back on its own, however long the player reads', () => {
+  const r = rig(); r.game(LINES[0]); r.game(LINES[1]);
+  const n = r.switches().length;
+  for (let i = 0; i < 200; i++) assert.equal(r.game(LINES[i % 5]).hidden, true, 'line ' + i);
+  assert.equal(r.switches().length, n, 'the hide is never switched off and on again');
+});
+
+test('another window size: the next line is compared; one that is somewhere else drops the layout and it is learned again', () => {
+  const r = rig(); r.game(LINES[0]); r.game(LINES[1]);
+  r.resize([1920, 1080]);
+  assert.equal(r.game(LINES[2]).hidden, true);
+  const big = {x0: 255, y0: 900, em: 42, pitch: 66, perRow: 23, client: [1920, 1080]};
+  assert.equal(r.game(LINES[0], undefined, big).hidden, false, 'one line is the game\'s');
   assert.ok(r.traces.some(t => /is not where the layout puts it/.test(t)));
-  const n = r.placed().length;
-  assert.equal(r.game(LINES[1], [0, 60]).hidden, false, 'learning again: the game keeps its text');
-  assert.equal(r.placed().length, n);
-  const after = r.game(LINES[2], [0, 60]);
-  assert.equal(after.hidden, true); assert.ok(Math.abs(after.placed.rects[0][1] - (GAME.y0 + 60)) <= 2, 'laid out at the new place');
+  assert.equal(r.game(LINES[1], undefined, big).hidden, false, 'learning again');
+  const after = r.game(LINES[2], undefined, big);
+  assert.equal(after.hidden, true); assert.ok(Math.abs(after.placed.rects[0][1] - big.y0) <= 2, 'laid out at the new place');
+});
+
+test('another font: one line is compared, once per font; the font of a stored layout is known on the next start', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'layout-learn-')), key = 'b'.repeat(64);
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  const storage = {load: () => auto.layoutLoad(root, key), save: l => auto.layoutStore(root, key, l)};
+  const font = (r, face) => r.hook.glyphHide({state: 'key', face, size: 28});
+  const r = rig({storage}); font(r, 'Mincho'); r.game(LINES[0]); r.game(LINES[1]);
+  assert.equal(r.game(LINES[2]).hidden, true);
+  font(r, 'Gothic'); assert.equal(r.game(LINES[0]).hidden, false); assert.equal(r.game(LINES[1]).hidden, true);
+  for (const face of ['Mincho', 'Gothic', 'Mincho']) { font(r, face); assert.equal(r.game(LINES[2]).hidden, true, 'back to a font that was compared: ' + face); }
+  const same = rig({storage}); font(same, 'Mincho'); assert.equal(same.game(LINES[0]).hidden, true);
+  const other = rig({storage}); font(other, 'Kaisho'); assert.equal(other.game(LINES[0]).hidden, false);
 });
 
 test('lines that never fit: the game keeps its own text for the run and nothing is hidden', () => {
-  const r = rig();
-  for (let i = 0; i < GIVE_UP; i++) { r.hook.state = {...r.hook.state, hookSequence: i + 1}; r.hook.layoutLine(LINES[i % 5]); r.hook.layoutRows({type: 'layoutRows', source: LINES[i % 5], cw: 1280, ch: 720, rows: null, reason: 'no text'}); }
+  const r = rig(), notices = [], notify = r.hook.notify.bind(r.hook), before = JSON.stringify(r.hook.preferences);
+  r.hook.notify = m => { if (m.hookNotice) notices.push(m.hookNotice); notify(m); };
+  for (let i = 0; i < GIVE_UP + 5; i++) { r.hook.state = {...r.hook.state, hookSequence: i + 1}; r.hook.layoutLine(LINES[i % 5]); r.hook.layoutRows({type: 'layoutRows', source: LINES[i % 5], cw: 1280, ch: 720, rows: null, reason: 'no text'}); }
   assert.ok(r.traces.some(t => /this game keeps its own text for this run/.test(t)));
   assert.equal(r.hook.layoutWaits, true, 'the hide stays away'); assert.deepEqual(r.placed(), []);
   assert.deepEqual(r.switches().filter(m => m.type === 'enable').length, 0);
+  assert.equal(notices.length, 1, 'said once in the reader'); assert.match(notices[0], /悬浮框/);
+  const i18n = fs.readFileSync(path.join(__dirname, '../web/reader/modules/i18n.js'), 'utf8'), row = i18n.split("'" + notices[0] + "':[")[1];
+  assert.match(row.slice(0, 400), /floating box[\s\S]*フローティング枠/, 'in English and Japanese too');
+  assert.equal(JSON.stringify(r.hook.preferences), before, 'the display mode is the player\'s: nothing is switched');
+  r.hook.layoutRecheck(); r.game(LINES[0]); r.game(LINES[1]);
+  assert.equal(r.game(LINES[2]).hidden, true, '重新校准 learns the game again');
 });
 
 test('a read-only stream on an engine that keeps its glyphs: stored, this run keeps the game\'s text, one notice; hidden from the first line of the next start', t => {
@@ -141,17 +164,20 @@ test('a read-only stream on an engine that keeps its glyphs: stored, this run ke
   assert.equal(first.hidden, true); assert.equal(first.placed.text, LINES[2]);
 });
 
-test('a stored layout is checked on the first line of a run, then used; 重新校准 drops it', t => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'layout-learn-')), key = 'd'.repeat(64);
+test('a stored layout is used from the first line of the next start; 重新校准 compares it; clearing one script keeps it', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'layout-learn-')), key = 'd'.repeat(64), script = 'a'.repeat(64);
   t.after(() => fs.rmSync(root, {recursive: true, force: true}));
   const storage = {load: () => auto.layoutLoad(root, key), save: l => auto.layoutStore(root, key, l)};
   const a = rig({storage}); a.game(LINES[0]); a.game(LINES[1]);
   assert.ok(auto.layoutLoad(root, key), 'kept on this PC');
-  const b = rig({storage});
-  assert.equal(b.game(LINES[3]).hidden, false, 'the first line is the game\'s and is compared with the stored layout');
-  assert.equal(b.game(LINES[2]).hidden, true);
-  auto.store(root, key, {schema: auto.SCHEMA, key, settings: {}});
-  assert.deepEqual(auto.list(root).map(r => r.key), [key], 'the layout file is not a calibration record');
+  const b = rig({storage}), first = b.game(LINES[3]);
+  assert.equal(first.hidden, true); assert.equal(first.placed.text, LINES[3]);
+  b.hook.layoutRecheck();
+  assert.equal(b.game(LINES[0]).hidden, false); assert.equal(b.game(LINES[2]).hidden, true);
+  auto.store(root, key, {schema: auto.SCHEMA, key, settings: {}}); auto.store(root, key, {schema: auto.SCHEMA, key, settings: {}}, script);
+  assert.ok(auto.list(root).every(r => r.key === key) && auto.list(root).length <= 2, 'the layout file is not a calibration record');
+  auto.clear(root, key, script);
+  assert.equal(auto.load(root, key, script), null); assert.ok(auto.layoutLoad(root, key), 'the layout is the whole program\'s');
   auto.clear(root, key); assert.equal(auto.layoutLoad(root, key), null);
 });
 
@@ -171,10 +197,29 @@ test('the layout never leaves this PC: a calibration report carries none of it',
   assert.equal(JSON.stringify(auto.load(root, key)).includes('linePitch'), false, 'the record a report is made from holds no layout');
 });
 
+const record = (role = '') => 'ToMe_CHARS engine=krkr line=1 hidden=0 sw=1280 sh=720 vx=0 vy=0 vw=0 vh=0 n=2 rects=170,545,28,28;198,545,28,28' + (role && ' role=' + role + ' id=L0:0 box=170,545,56,28') + ' text=時計';
+test('an engine that reports only where its names and choices are: the lines are still calibrated and drawn in place', () => {
+  const r = rig();
+  for (const role of ['name', 'choice']) r.hook.charRects(record(role));
+  assert.deepEqual(r.events.filter(e => e.type === 'hookDrawUi').map(e => e.role), ['name', 'choice'], 'the engine\'s reports arrived');
+  r.game(LINES[0]); r.game(LINES[1]);
+  const {hidden, placed} = r.game(LINES[2]);
+  assert.equal(hidden, true); assert.equal(placed?.text, LINES[2]);
+});
+
+test('the laid out line reaches the reader overlay with every character on the game\'s own cell', () => {
+  const r = rig(), sent = [], place = new OverlayPlacement({send: m => sent.push(m)});
+  place.configure({textRenderer: 'compositor', hookProfile: 'embed', hookHide: true}, {bound: true, gameProcessId: 123, layout: {clientWidth: GAME.client[0], clientHeight: GAME.client[1]}});
+  for (const l of LINES) { const n = r.placed().length; r.game(l); for (const m of r.placed().slice(n)) place.hook(m); }
+  const got = sent.filter(m => m.type === 'textPlace' && m.rects);
+  assert.deepEqual(got.map(m => m.text), LINES.slice(2));
+  for (const m of got) cellsOf(m.text).forEach(([x, y], i) => assert.ok(Math.abs(m.rects[i][0] - x) <= 2 && Math.abs(m.rects[i][1] - y) <= 2, m.text + ' character ' + i));
+});
+
 test('a game whose engine reports where its characters are is not calibrated from the picture', () => {
   const r = rig();
   r.game(LINES[0]);
-  r.hook.layoutNotNeeded('engine');
+  r.hook.charRects(record());
   assert.equal(r.hook.layoutWaits, false); assert.equal(r.switches().at(-1).type, 'enable', 'the hide is back as before');
   assert.equal(r.game(LINES[1]).hidden, true); assert.deepEqual(r.placed(), []);
 });

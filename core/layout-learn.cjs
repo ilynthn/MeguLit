@@ -10,16 +10,17 @@
                   ROWS_ENOUGH lines were seen: before that a long line's row breaks are not known. GIVE_UP readings in a row
                   that do not fit end it for this run (`off`): the game stays as it is.
      ready        The hide is on. A line is laid out from the layout (cells) and drawn there. A line whose row breaks are not
-                  certain is not laid out (the reader shows it as it shows a line without a place), and the next line is let
-                  through to be read: what the game does with it narrows the layout. Every CHECK_EVERY hidden lines, and when
-                  the window's size or the game's font changes, one line is let through and compared: one that disagrees
-                  drops the layout and the learning starts again, so a layout that went wrong is not drawn from for long.
+                  certain is not laid out (the reader shows it as it shows a line without a place). One line is let through,
+                  read and compared only for a reason: the window's size changed, the game draws with a font this layout was
+                  not read in, UNPLACED lines in a row could not be laid out (twice as many before each further check of this
+                  kind), or the player asked for 重新校准. A line that disagrees drops the layout and the learning starts
+                  again. There is no check on a timer: the game's own text coming up every now and then looks like a fault.
      next launch  The text stream cannot write back and the engine keeps the glyphs it rasterised: the lines this run has
                   shown stay visible whatever is hidden now. The layout is stored, this run keeps the game's text, and the
                   player is told once that the text is hidden from the first line after the game is started again.
    Nothing here changes the reading mode or the display mode; those are the player's. */
 const L = require('./layout-calibrate.cjs');
-const NEED = 2, ROWS_ENOUGH = 6, GIVE_UP = 12, CHECK_EVERY = 25;
+const NEED = 2, ROWS_ENOUGH = 6, GIVE_UP = 12, UNPLACED = 3, FONTS = 8;
 const flat = s => String(s || '').replace(/\s+/g, '');
 /* the line as the game lays it out: no carriage returns; a newline is a row the script starts (forced) */
 function shape(text) {
@@ -36,10 +37,11 @@ class LayoutLearn {
     this.save = save; this.read = read; this.trace = trace; this.hint = hint;
     this.layout = stored && stored.em > 0 ? stored : null; this.fresh = !this.layout;
     this.state = usable(this.layout) ? 'ready' : 'learning';
-    /* a stored layout is checked on this run's first line: the game may have been updated, or its settings changed. Not
-       when the engine keeps its glyphs (fromStart): a first line it drew would stay on screen, so that one is hidden too */
-    this.through = this.state === 'ready' && this.layout.fromStart !== true; this.pending = null; this.misses = 0; this.hidden = 0; this.streak = 0; this.unread = 0; this.told = false;
-    if (this.layout) this.trace('layout: stored for this game, ' + this.describe() + (this.through ? '; checked on the first line' : ''));
+    /* a stored layout is used from the first line: it is this exe's (an updated game is another key), and the font it was read in
+       is stored with it, so a font changed in the game's settings is noticed */
+    this.through = false; this.pending = null; this.misses = 0; this.streak = 0; this.unread = 0; this.told = false; this.unplaced = 0; this.patience = UNPLACED;
+    this.fonts = Array.isArray(this.layout?.fonts) ? this.layout.fonts.slice(-FONTS) : []; this.font = '';
+    if (this.layout) this.trace('layout: stored for this game, ' + this.describe());
   }
   describe() { const l = this.layout; return l ? 'origin ' + l.origin.map(v => Math.round(v)).join(',') + ' em ' + l.em + ' spacing ' + (+l.spacing).toFixed(1) + ' pitch ' + (l.linePitch == null ? '-' : Math.round(l.linePitch)) + ' width ' + Math.round(l.width[0]) + '..' + (l.width[1] == null ? '?' : Math.round(l.width[1])) + ' client ' + l.client.join('x') + ' seen ' + l.seen : 'none'; }
   /* true: the game draws the coming line itself (every layer that hides its text gives way) */
@@ -61,11 +63,12 @@ class LayoutLearn {
     if (layout !== this.layout && !this.resizeNoted) { this.resizeNoted = true; this.through = true; this.trace('layout: the window is ' + client.join('x') + ', calibrated at ' + this.layout.client.join('x') + '; scaled, and the next line is checked'); }
     const placed = L.place(layout, s.text, L.estimateAdvances(s.text, layout.em), s.forced);
     if (!placed.cells) {
-      this.through = true;
-      this.trace('layout: line not laid out (' + placed.reason + ') chars=' + s.text.length + '; the next line is left to the game and read');
+      const check = ++this.unplaced >= this.patience;
+      if (check) { this.through = true; this.unplaced = 0; this.patience *= 2; }
+      this.trace('layout: line not laid out (' + placed.reason + ') chars=' + s.text.length + (check ? '; the next line is left to the game and read' : ''));
       return null;
     }
-    if (++this.hidden % CHECK_EVERY === 0) this.through = true;
+    this.unplaced = 0;
     return {cells: placed.cells, text: s.text, em: layout.em};
   }
   /* the bridge's reading of a line the game drew: {source, rows|null, reason, cw, ch, vertical}. context: {writable, cached, font}.
@@ -91,6 +94,7 @@ class LayoutLearn {
     this.streak = 0; this.misses = 0; this.unread = 0;
     this.layout = L.observe(known && known !== this.layout ? known : this.layout, fit, {text: p.text, advances: fit.advances, client, forced: p.forced});
     this.resizeNoted = false;
+    this.keepFonts();
     this.trace('layout: line fitted hit=' + fit.hit.toFixed(2) + ' rows=' + fit.lines.length + ' chars=' + p.text.length + '; ' + this.describe());
     if (checking) { this.through = false; this.save(this.layout); return {seen: p.text}; }
     if (!usable(this.layout)) return {seen: p.text};
@@ -101,7 +105,7 @@ class LayoutLearn {
       if (!this.told) { this.told = true; this.hint('layoutNextLaunch'); }
       return {seen: p.text};
     }
-    this.state = 'ready'; this.through = false; this.hidden = 0;
+    this.state = 'ready'; this.through = false;
     this.trace('layout: ready after ' + this.layout.seen + ' lines; the game\'s text is hidden from the next line');
     return {seen: p.text, ready: true};
   }
@@ -109,10 +113,14 @@ class LayoutLearn {
     this.trace('layout: line not fitted (' + reason + ') chars=' + p.text.length);
     /* a check: a short line or a moving picture cannot be read; after three such lines the check is left for later */
     if (this.state === 'ready') { if (++this.unread >= 3) { this.unread = 0; this.through = false; } return null; }
-    if (this.state === 'learning' && reason !== 'short' && ++this.misses >= GIVE_UP) { this.state = 'off'; this.trace('layout: ' + GIVE_UP + ' lines in a row did not fit; this game keeps its own text for this run'); return {off: true}; }
+    if (this.state === 'learning' && reason !== 'short' && ++this.misses >= GIVE_UP) { this.state = 'off'; this.trace('layout: ' + GIVE_UP + ' lines in a row did not fit; this game keeps its own text for this run'); this.hint('layoutOff'); return {off: true}; }
     return null;
   }
-  forget() { this.layout = null; this.state = 'learning'; this.through = false; this.hidden = 0; this.streak = 0; this.save(null); }
+  forget() { this.layout = null; this.state = 'learning'; this.through = false; this.streak = 0; this.misses = 0; this.unplaced = 0; this.patience = UNPLACED; this.fonts = this.font ? [this.font] : []; this.save(null); }
+  /* 重新校准: a layout in use is compared on the next line; a game that was given up on is learned again */
+  recheck() { if (this.state === 'ready') this.through = true; else if (this.state === 'off') this.forget(); }
+  /* the fonts the layout was read in, stored with it */
+  keepFonts() { if (this.font && !this.fonts.includes(this.font)) this.fonts = [...this.fonts, this.font].slice(-FONTS); if (this.fonts.length) this.layout.fonts = this.fonts.slice(); }
   /* the engine turned out to keep its glyphs after the hide came on (the glyph layer's report): what was shown stays visible */
   cached(writable) {
     if (this.state !== 'ready' || writable === true) return false;
@@ -121,7 +129,14 @@ class LayoutLearn {
     if (!this.told) { this.told = true; this.hint('layoutNextLaunch'); }
     return true;
   }
-  /* the game's font changed (face or size): the next line is let through and compared */
-  fontChanged() { if (this.state === 'ready' && !this.through) { this.through = true; this.trace('layout: the game\'s font changed; the next line is checked'); return true; } return false; }
+  /* the font the game draws with (face and size, the glyph layer's report). One this layout was not read in: the next line is let
+     through and compared, once per font: a game that draws names in one font and lines in another goes back and forth */
+  fontIs(face, size) {
+    const font = String(face).slice(0, 64) + '|' + Number(size); if (font === this.font) return false;
+    const known = this.fonts.includes(font), first = !this.fonts.length; this.font = font;
+    if (this.state !== 'ready' || known) return false;
+    this.fonts = [...this.fonts, font].slice(-FONTS); if (first) return false;
+    this.through = true; this.trace('layout: the game draws with another font (' + font + '); the next line is checked'); return true;
+  }
 }
-module.exports = {LayoutLearn, shape, usable, NEED, ROWS_ENOUGH, GIVE_UP, CHECK_EVERY};
+module.exports = {LayoutLearn, shape, usable, NEED, ROWS_ENOUGH, GIVE_UP, UNPLACED};

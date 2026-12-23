@@ -49,22 +49,22 @@ async function exeKey(root,executable){const known=exeKeySync(root,executable);i
 function recordName(key,script){return key+(/^[a-f0-9]{64}$/.test(script)?'.'+script:'')+'.json';}
 function load(root,key,script){if(!key)return null;try{const v=JSON.parse(fs.readFileSync(path.join(dir(root),recordName(key,script)),'utf8').replace(/^﻿/,''));return v&&v.schema===SCHEMA?v:null;}catch{return null;}}
 function store(root,key,value,script){if(!key)return;const d=dir(root);fs.mkdirSync(d,{recursive:true});const f=path.join(d,recordName(key,script));fs.writeFileSync(f+'.tmp',JSON.stringify(value,null,2));fs.renameSync(f+'.tmp',f);}
-function clear(root,key,script){if(!key)return false;layoutStore(root,key,null);try{fs.unlinkSync(path.join(dir(root),recordName(key,script)));return true;}catch{return false;}}
+function clear(root,key,script){if(!key)return false;/* one script's record: the layout is the whole exe's, its other scripts still use it */if(!/^[a-f0-9]{64}$/.test(script))layoutStore(root,key,null);try{fs.unlinkSync(path.join(dir(root),recordName(key,script)));return true;}catch{return false;}}
 /* 2026-12-23 calibrate, then hide (placement.calibrateThenHide, core/layout-learn.cjs): where this exe draws its text, read off the
    lines it drew on this PC. Kept beside the calibration record, in a file of its own (<key>.layout.json): the record is replaced
    whole by every calibration and is what a report uploads; the layout is neither. It never leaves this PC (sharing it is the
-   maintainer's decision, not taken). 重新校准 (clear) drops it with the record. */
+   maintainer's decision, not taken). Clearing the exe's record drops it too; clearing one script's record does not. */
 const LAYOUT='megulit.layout/1';
 const layoutFile=(root,key)=>path.join(dir(root),key+'.layout.json');
 const num=v=>typeof v==='number'&&Number.isFinite(v);
 function layoutValid(l){return !!l&&typeof l==='object'&&Array.isArray(l.client)&&l.client.length===2&&l.client.every(v=>num(v)&&v>0&&v<=16384)&&
  Array.isArray(l.origin)&&l.origin.length===2&&l.origin.every(v=>num(v)&&Math.abs(v)<=16384)&&num(l.em)&&l.em>=6&&l.em<=400&&num(l.spacing)&&Math.abs(l.spacing)<=40&&
  (l.linePitch==null||num(l.linePitch)&&l.linePitch>0&&l.linePitch<=2000)&&Array.isArray(l.width)&&num(l.width[0])&&(l.width[1]==null||num(l.width[1]))&&
- (l.startRule==null||['hang','pull','none'].includes(l.startRule))&&Number.isInteger(l.seen)&&Number.isInteger(l.wrapped);}
+ (l.startRule==null||['hang','pull','none'].includes(l.startRule))&&(l.fonts==null||Array.isArray(l.fonts)&&l.fonts.length<=8&&l.fonts.every(f=>typeof f==='string'&&f.length<=80))&&Number.isInteger(l.seen)&&Number.isInteger(l.wrapped);}
 function layoutLoad(root,key){if(!KEY.test(String(key||'')))return null;try{const v=JSON.parse(fs.readFileSync(layoutFile(root,key),'utf8'));return v&&v.schema===LAYOUT&&layoutValid(v.layout)?v.layout:null;}catch{return null;}}
 function layoutStore(root,key,layout){if(!KEY.test(String(key||'')))return false;const f=layoutFile(root,key);
  try{if(!layout){fs.unlinkSync(f);return true;}if(!layoutValid(layout))return false;
-  const l={client:layout.client.slice(0,2),vertical:layout.vertical===true,origin:layout.origin.slice(0,2),em:layout.em,spacing:layout.spacing,linePitch:layout.linePitch??null,width:[layout.width[0],layout.width[1]??null],startRule:layout.startRule??null,seen:layout.seen,wrapped:layout.wrapped,...(layout.fromStart===true?{fromStart:true}:{})};
+  const l={client:layout.client.slice(0,2),vertical:layout.vertical===true,origin:layout.origin.slice(0,2),em:layout.em,spacing:layout.spacing,linePitch:layout.linePitch??null,width:[layout.width[0],layout.width[1]??null],startRule:layout.startRule??null,seen:layout.seen,wrapped:layout.wrapped,...(layout.fonts?.length?{fonts:layout.fonts.slice()}:{}),...(layout.fromStart===true?{fromStart:true}:{})};
   fs.mkdirSync(dir(root),{recursive:true});fs.writeFileSync(f+'.tmp',JSON.stringify({schema:LAYOUT,key,at:new Date().toISOString(),layout:l},null,2));fs.renameSync(f+'.tmp',f);return true;}catch{return false;}}
 
 
