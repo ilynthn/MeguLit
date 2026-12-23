@@ -581,6 +581,23 @@
      had not read yet. The reader starts its own typing after them (hook-reader.js), so a sentence that stood on the screen does not go
      blank and type a second time. */
   let shownAhead = null;
+  const flatRow = v => [...String(v || '')].filter(c => !blank(c)).join('');
+  /* page.rowsAsTyped: the page's rows arrive after the sentence was already drawn from its typing. Rows that still hold less than that wait behind it, or the sentence would shrink and type again. */
+  function pageBehindTyping() {
+    if (!typing || !page?.awake || !profileOn('page.rowsAsTyped')) return false;
+    const rows = page.lines.map(l => flatRow(l.text)).join(''), drawn = flatRow(typing.text);
+    return rows.length < drawn.length && drawn.startsWith(rows);
+  }
+  function takeRowsAhead() {
+    const was = shownAhead; if (!was || !page?.lines.length) return; shownAhead = null;
+    if (performance.now() - was.at > 1500) return;
+    let left = was.text;
+    for (const l of page.lines) {
+      const row = flatRow(l.text); if (!row) continue;
+      const n = left.startsWith(row) ? [...row].length : row.startsWith(left) ? [...left].length : 0; if (!n) return;
+      onScreen.set(l.id, Math.max(onScreen.get(l.id) || 0, n)); left = left.slice(row.length); if (!left) return;
+    }
+  }
   b.takeShownAhead = text => {
     const now = performance.now(), flat = v => [...String(v || '')].filter(c => !blank(c)).join(''), T = flat(text), was = shownAhead; shownAhead = null;
     if (!on || !T) return 0;
@@ -598,7 +615,7 @@
   const EXTRA_LOOK = ['color', 'font-family', 'font-weight', 'text-shadow', '-webkit-text-stroke', 'paint-order']; let extraLook = null;
   function drawExtras() {
     let layer = document.getElementById('megulit-place-extras');
-    if (typing && (!on || page || extras.items.some(i => i.kind === 'b') || readerLine() === typing.text.replace(/\s/g, ''))) typePreview(null);
+    if (typing && (!on || page && !pageBehindTyping() || extras.items.some(i => i.kind === 'b') || readerLine() === typing.text.replace(/\s/g, ''))) typePreview(null);
     // A single dialogue surface can turn pages faster than the sentence stream.
     // Show that draw only until its own tokens arrive. Never queue a skipped page.
     const ahead = on && !page && !drawnByGame && line?.currentOnly && !line.cleared && !extras.items.some(i => i.kind === 'b') &&
@@ -1087,7 +1104,8 @@
     const map = pageMap(), geom = [];
     body.classList.toggle('megulit-native-cells', page.lines.some(l => Array.isArray(l.nativeCells)));
     let cur = null; if (readerText) for (let i = page.lines.length - 1; i >= 0; i--) if (page.lines[i].text.includes(readerText)) { cur = page.lines[i]; break; }
-    const asTyped = profileOn('page.rowsAsTyped'), typedOf = !cur && readerText ? typedPart(page.lines[page.lines.length - 1], readerText, sentence) : 0;
+    const asTyped = profileOn('page.rowsAsTyped'); if (asTyped && !pageBehindTyping()) takeRowsAhead();
+    const typedOf = !cur && readerText ? typedPart(page.lines[page.lines.length - 1], readerText, sentence) : 0;
     if (typedOf) cur = page.lines[page.lines.length - 1];
     if (cur && !cur.vertical && !page.retainedBitmap && anchorMode && document.body.classList.contains('megulit-inline-translation')) {
       const canvas = mapper(page.client);
