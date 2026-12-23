@@ -12,7 +12,7 @@
 const fs=require('node:fs'),path=require('node:path');
 
 /* gpu: layer 4 (native/gpuhide, feat/hide-gpu-proxy) speaks the same record, rects in back-buffer px */
-const ENGINES=new Set(['krkr','renpy','web','unity','gpu','littlecheese','rpgm','rgss','reallive','nitroplus',/* engine-draw MAGES (core/mages-draw.cjs) */'mages',/* the hidden dialogue at the engine's own places (core/engine-body.cjs) */'siglus','bgi','majiro']);
+const ENGINES=new Set(['krkr','renpy','web','unity','gpu','littlecheese','rpgm','rgss','reallive','nitroplus',/* engine-draw MAGES (core/mages-draw.cjs) */'mages',/* the hidden dialogue at the engine's own places (core/engine-body.cjs) */'siglus','bgi','majiro','malie','nexas']);
 /* engine-draw (docs/engine-draw-protocol.md): what a drawn run is in the game. Only `line` may be hidden or replaced; the
    others are annotated beside their box and their click area stays the game's */
 const ROLES=new Set(['line','name','choice','button','menu','system','log']);
