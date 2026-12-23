@@ -7,7 +7,7 @@
 // the scene, composed in software, turned and moved by the script (a vertical block is laid out as rows and its sprite
 // turned a quarter). So the observer reports, per block, the sprite's screen quad and, per paragraph (the characters
 // between two click waits), every character's cell in the block's image. core/n2system-draw.cjs puts the two together.
-//   ToMe_DRAWRUN engine=n2system on: reveal=<rva> step=<rva> draw=<rva> clear=<rva> destroy=<rva>       (draw: the text blocks' own draw routine)
+//   ToMe_DRAWRUN engine=n2system on: reveal=<rva> step=<rva> draw=<rva> clear=<rva> destroy=<rva>       (draw: the text blocks' own draw routine; clear 0: none, see S.flat)
 //   ToMe_DRAWRUN engine=n2system off: <why>
 //   ToMe_DRAWRUN engine=n2system xf id=<block> v=<0|1> a=<0|1> log=<0|1> talk=<0|1> run=<0|1> img=<w>x<h> pos=<x>,<y> scr=<w>x<h> q=<x0>,<y0>,<x1>,<y1>,<x2>,<y2>,<x3>,<y3>
 //       v: the block's font is a vertical one; a: the engine draws the object (its alpha is not 0, the script shows it, the player
@@ -21,6 +21,8 @@
 //   ToMe_DRAWRUN engine=n2system end id=<block> line=<n>          the paragraph is complete
 //   ToMe_DRAWRUN engine=n2system clear id=<block>                 the engine wiped the block's image (a new page)
 //   ToMe_DRAWRUN engine=n2system gone id=<block>                  the block was freed
+// The engine of 2008 (S.flat, N2TextSig.h) has no routine for the page clear and no draw of its own for a text block: its clear is read
+// from the layout's own marks (Wiped), and the hide stands in the draw every object goes through, for the reported blocks only.
 // Hide (control file n2systemHide=1): a reported dialogue block is left out when the scene is composed. The engine draws a text
 // block through the object's blit routine (the script's blend mode picks it); while the block's own draw routine runs, that slot
 // holds a routine that draws nothing and says so, as the engine's own do for alpha 0, and gets its value back when the draw
@@ -56,7 +58,8 @@ enum { RecCode = 0, RecLeft = 1, RecTop = 2, RecAdvance = 5, RecHeight = 7 };
 struct Par { int from, to; unsigned line; }; // to: past its last record, the empty records of line breaks inside it included
 struct Block {
   uintptr_t layout, object, sprite; unsigned id; int nPars; Par pars[MaxPars];
-  bool sent, hid, waiting, talk, again; DWORD stepped; int vertical, alpha, log, run, iw, ih; long px, py; short q[8];
+  bool sent, hid, waiting, talk, again, asked; int mark; // asked, mark: a page clear the engine still has to do (S.flat); mark: the record whose page break asks for it, or -1
+  DWORD stepped; int vertical, alpha, log, run, iw, ih; long px, py; short q[8];
 };
 static Block Blocks[MaxBlocks]; // under Lock
 // the objects of the live blocks and whether each is dialogue and may be hidden, read by the block gate without the lock
@@ -87,7 +90,7 @@ static void Transform(Block &b) {
   if (!xf || !img) return;
   short q[8]; for (int i = 0; i < 4; i++) { q[2 * i] = Rd<short>(xf + S.cornerX + 2 * i); q[2 * i + 1] = Rd<short>(xf + S.cornerY + 2 * i); }
   const long px = Rd<long>(sp + S.spriteX), py = Rd<long>(sp + S.spriteY);
-  const int alpha = Shown(b.object, sp) ? 1 : 0, vertical = Rd<long>(b.layout + S.vertical) ? 1 : 0, log = Rd<long>(b.layout + S.log) ? 1 : 0, iw = Rd<long>(img + S.imageW), ih = Rd<long>(img + S.imageH);
+  const int alpha = Shown(b.object, sp) ? 1 : 0, vertical = !S.flat && Rd<long>(b.layout + S.vertical) ? 1 : 0, log = Rd<long>(b.layout + S.log) ? 1 : 0, iw = Rd<long>(img + S.imageW), ih = Rd<long>(img + S.imageH);
   if (Drawing[&b - Blocks] != drawing) return; // read across a draw: the next look reads it whole
   if (b.sent && !memcmp(q, b.q, sizeof q) && px == b.px && py == b.py && alpha == b.alpha && vertical == b.vertical && log == b.log && iw == b.iw && ih == b.ih) return;
   memcpy(b.q, q, sizeof q); b.px = px; b.py = py; b.alpha = alpha; b.vertical = vertical; b.log = log; b.iw = iw; b.ih = ih; b.sent = true;
@@ -141,6 +144,19 @@ static void Paragraph(Block &b, const Par &p) {
   }
   Msg::Log("ToMe_DRAWRUN engine=n2system end id=%u line=%u", b.id, p.line);
 }
+static void ClearUnsafe(uintptr_t layout) {
+  Block *b = Of(layout); if (!b) return;
+  b->nPars = 0;
+  Msg::Log("ToMe_DRAWRUN engine=n2system clear id=%u", b->id);
+}
+// the engine of 2008 wipes the image inside its step: where the layout asks for it, or where the current record has a page break. It takes
+// the request back as it does so; the page break's mark stays when it types that very character next (reveal: this call precedes the copy)
+static void Wiped(Block &b, long cur, bool reveal) {
+  if (!S.flat) return;
+  const uintptr_t L = b.layout; const bool asks = Rd<long>(L + S.asked) >= 0, breaks = Rd<long>(L + S.pageBreak + 4 * (uintptr_t)cur) != 0;
+  if ((b.asked && !asks) || (b.mark >= 0 && !Rd<long>(L + S.pageBreak + 4 * (uintptr_t)b.mark)) || (reveal && breaks)) if (b.nPars) ClearUnsafe(L);
+  b.asked = asks; b.mark = breaks && !reveal ? (int)cur : -1;
+}
 // before the typewriter copies the glyph of [layout+cur]: a character outside the paragraphs on the page starts the next one
 static void RevealUnsafe(uintptr_t object) {
   if (!On || !object) return;
@@ -153,21 +169,17 @@ static void RevealUnsafe(uintptr_t object) {
     for (Block &f : Blocks) if (!f.layout) { b = &f; break; }
     // full: the oldest text of a screen goes before any dialogue
     if (!b) { b = &Blocks[0]; for (Block &f : Blocks) if (f.talk != b->talk ? !f.talk : f.id < b->id) b = &f; Drop(*b, "gone"); }
-    *b = {}; b->layout = L; b->object = object; b->sprite = sprite; b->id = ++NextId; b->run = 1; b->talk = Waits(L); b->stepped = GetTickCount();
+    *b = {}; b->layout = L; b->object = object; b->sprite = sprite; b->id = ++NextId; b->run = 1; b->talk = Waits(L); b->mark = -1; b->stepped = GetTickCount();
     InterlockedExchange(&Talk[b - Blocks], b->talk);
     InterlockedExchangePointer((void **)&Objects[b - Blocks], (void *)object);
   }
+  Wiped(*b, cur, true);
   for (int i = 0; i < b->nPars; i++) if (cur >= b->pars[i].from && cur < b->pars[i].to) return;
   Transform(*b);
   if (!b->nPars) b->hid = Hide && b->talk;
   if (b->nPars == MaxPars) { memmove(b->pars, b->pars + 1, sizeof(Par) * (MaxPars - 1)); b->nPars--; }
   Par &p = b->pars[b->nPars++]; p.from = cur; p.to = End(L, cur); p.line = ++NextLine;
   Paragraph(*b, p);
-}
-static void ClearUnsafe(uintptr_t layout) {
-  Block *b = Of(layout); if (!b) return;
-  b->nPars = 0;
-  Msg::Log("ToMe_DRAWRUN engine=n2system clear id=%u", b->id);
 }
 static void DestroyUnsafe(uintptr_t slot) { if (!slot) return; const uintptr_t L = Rd<uintptr_t>(slot); if (!L) return; if (Block *b = Of(L)) Drop(*b, "gone"); }
 static void __cdecl OnReveal(uintptr_t object) { EnterCriticalSection(&Lock); __try { RevealUnsafe(object); } __except (EXCEPTION_EXECUTE_HANDLER) {} LeaveCriticalSection(&Lock); }
@@ -179,8 +191,9 @@ static void Dirty(uintptr_t sprite) { const std::uint32_t fn = S.dirty; __asm { 
 static uintptr_t StepUnsafe(uintptr_t object) {
   const uintptr_t L = object ? Rd<uintptr_t>(object + S.objLayout) : 0; Block *b = On && L ? Of(L) : nullptr; if (!b) return 0;
   if (b->object != object || b->sprite != Rd<uintptr_t>(object + S.objSprite)) { Drop(*b, "gone"); return 0; }
-  const long cur = Rd<long>(L + S.cur);
-  b->stepped = GetTickCount(); b->waiting = cur >= 0 && cur < (long)S.capacity && Rd<long>(L + S.wait + 4 * (uintptr_t)cur);
+  const long cur = Rd<long>(L + S.cur); const bool in = cur >= 0 && cur < (long)S.capacity;
+  b->stepped = GetTickCount(); b->waiting = in && Rd<long>(L + S.wait + 4 * (uintptr_t)cur);
+  if (in) Wiped(*b, cur, false);
   if (!b->run) { b->run = 1; Place(*b); }
   Transform(*b);
   return b->again || b->hid != (Hide && b->talk) ? b->sprite : 0;
@@ -209,7 +222,10 @@ static void OnBlockDone(int token) {
 static int __cdecl NoBlit(void *, void *, void *, void *) { return 0; }
 static void *const NoBlitAt = (void *)NoBlit;
 static uintptr_t BlitSlot = 0; // S.objBlit
-static int CallBlock(uintptr_t object) { int drawn; __asm { mov eax,object } __asm { call dword ptr [OrigBlock] } __asm { mov drawn,eax } return drawn; }
+static int CallBlock(uintptr_t object) {
+  if (S.flat) return ((int(__cdecl *)(uintptr_t))OrigBlock)(object);
+  int drawn; __asm { mov eax,object } __asm { call dword ptr [OrigBlock] } __asm { mov drawn,eax } return drawn;
+}
 // a reported block's draw. Hidden: the object's blit routine is NoBlit for this one call; it gets its own back however the draw ends
 static int __cdecl DrawBlock(uintptr_t object, int token) {
   void **slot = (void **)(object + BlitSlot), *own = *slot; int drawn = 0;
@@ -309,6 +325,29 @@ static __declspec(naked) void ClearGate() {
     jmp dword ptr [OrigClear]
   }
 }
+// the engine of 2008: the object in eax, pushad keeps it at the top
+static __declspec(naked) void FlatRevealGate() {
+  __asm {
+    pushfd
+    pushad
+    mov ebx,esp
+    mov eax,[ebx+28]
+    sub esp,527
+    and esp,0xfffffff0
+    fxsave [esp]
+    fninit
+    ldmxcsr Mxcsr
+    cld
+    push eax
+    call OnReveal
+    add esp,4
+    fxrstor [esp]
+    mov esp,ebx
+    popad
+    popfd
+    jmp dword ptr [OrigReveal]
+  }
+}
 // the text block's draw: eax = the object, nothing on the stack; ecx and edx come back as they were
 static __declspec(naked) void BlockGate() {
   __asm {
@@ -336,6 +375,30 @@ static __declspec(naked) void BlockGate() {
     ret
   }
 }
+// the engine of 2008: the draw of every object, cdecl; what is not a reported block goes straight on
+static __declspec(naked) void ObjectGate() {
+  __asm {
+    push eax
+    push ecx
+    push edx
+    push dword ptr [esp+16]
+    call OnBlock
+    add esp,4
+    test eax,eax
+    jne reported
+    pop edx
+    pop ecx
+    pop eax
+    jmp dword ptr [OrigBlock]
+  reported:
+    push eax
+    push dword ptr [esp+20]
+    call DrawBlock
+    add esp,8
+    add esp,12
+    ret
+  }
+}
 static bool Scan() {
   __try {
     const uintptr_t base = (uintptr_t)processStartAddress; auto dos = (IMAGE_DOS_HEADER *)base;
@@ -354,11 +417,11 @@ static bool Install() {
   if (Installed) return true; if (Tried) return false; Tried = true;
   if (!Scan()) { Msg::Log("ToMe_DRAWRUN engine=n2system off: %s", S.why); return false; }
   BlitSlot = S.objBlit;
-  struct { std::uint32_t at; void *gate; void **orig; } hooks[] = {{S.reveal, (void *)RevealGate, &OrigReveal}, {S.step, (void *)StepGate, &OrigStep}, {S.block, (void *)BlockGate, &OrigBlock}, {S.clear, (void *)ClearGate, &OrigClear}, {S.destroy, (void *)DestroyGate, &OrigDestroy}};
-  for (auto &h : hooks) if (MH_CreateHook((void *)(uintptr_t)h.at, h.gate, h.orig) != MH_OK) { Msg::Log("ToMe_DRAWRUN engine=n2system off: hook failed at %x", (unsigned)(h.at - Base)); return false; }
-  for (auto &h : hooks) if (MH_EnableHook((void *)(uintptr_t)h.at) != MH_OK) { Msg::Log("ToMe_DRAWRUN engine=n2system off: hook failed at %x", (unsigned)(h.at - Base)); return false; }
+  struct { std::uint32_t at; void *gate; void **orig; } hooks[] = {{S.reveal, S.flat ? (void *)FlatRevealGate : (void *)RevealGate, &OrigReveal}, {S.step, (void *)StepGate, &OrigStep}, {S.block, S.flat ? (void *)ObjectGate : (void *)BlockGate, &OrigBlock}, {S.clear, (void *)ClearGate, &OrigClear}, {S.destroy, (void *)DestroyGate, &OrigDestroy}};
+  for (auto &h : hooks) if (h.at) if (MH_CreateHook((void *)(uintptr_t)h.at, h.gate, h.orig) != MH_OK) { Msg::Log("ToMe_DRAWRUN engine=n2system off: hook failed at %x", (unsigned)(h.at - Base)); return false; }
+  for (auto &h : hooks) if (h.at) if (MH_EnableHook((void *)(uintptr_t)h.at) != MH_OK) { Msg::Log("ToMe_DRAWRUN engine=n2system off: hook failed at %x", (unsigned)(h.at - Base)); return false; }
   InterlockedExchange(&Installed, 1);
-  Msg::Log("ToMe_DRAWRUN engine=n2system on: reveal=%x step=%x draw=%x clear=%x destroy=%x", (unsigned)(S.reveal - Base), (unsigned)(S.step - Base), (unsigned)(S.block - Base), (unsigned)(S.clear - Base), (unsigned)(S.destroy - Base));
+  Msg::Log("ToMe_DRAWRUN engine=n2system on: reveal=%x step=%x draw=%x clear=%x destroy=%x", (unsigned)(S.reveal - Base), (unsigned)(S.step - Base), (unsigned)(S.block - Base), (unsigned)(S.clear ? S.clear - Base : 0), (unsigned)(S.destroy - Base));
   return true;
 }
 // first line "#cfg ... n2systemText=1 [n2systemHide=1] ..."

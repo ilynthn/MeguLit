@@ -26,12 +26,12 @@ static void Check(bool ok, const char *why) { printf("%s %s\n", ok ? "PASS" : "F
 static size_t Count(const char *head) { size_t n = 0; for (auto &l : Lines) if (!l.compare(0, strlen(head), head)) n++; return n; }
 static std::string Last(const char *head) { for (size_t i = Lines.size(); i--;) if (!Lines[i].compare(0, strlen(head), head)) return Lines[i]; return ""; }
 // the offsets, out of the fixture windows
-static N2TextSig::Result Offsets() {
-  const auto &build = N2TextBuilds[0]; std::vector<std::vector<unsigned char>> data; std::vector<N2TextSig::Seg> segs; unsigned lo = 0xffffffff, hi = 0;
-  auto bytes = [](const char *hex) { std::vector<unsigned char> b; for (; hex[0] && hex[1]; hex += 2) { unsigned x; sscanf(hex, "%2x", &x); b.push_back((unsigned char)x); } return b; };
+static N2TextSig::Result Offsets(const N2TextBuild &build = N2TextBuilds[0]) {
+  std::vector<std::vector<unsigned char>> data; std::vector<N2TextSig::Seg> segs; unsigned lo = 0xffffffff, hi = 0;
+  auto bytes = [](const char *hex) { std::vector<unsigned char> b; for (; hex && hex[0] && hex[1]; hex += 2) { unsigned x; sscanf(hex, "%2x", &x); b.push_back((unsigned char)x); } return b; };
   for (const auto &w : build.windows) data.push_back(bytes(w.hex));
-  for (const auto &w : build.caller) { unsigned n = (unsigned)strlen(w.hex) / 2; if (w.va < lo) lo = w.va; if (w.va + n > hi) hi = w.va + n; }
-  std::vector<unsigned char> caller(hi - lo, 0x90); for (const auto &w : build.caller) { auto b = bytes(w.hex); memcpy(caller.data() + (w.va - lo), b.data(), b.size()); }
+  for (const auto &w : build.caller) if (w.hex) { unsigned n = (unsigned)strlen(w.hex) / 2; if (w.va < lo) lo = w.va; if (w.va + n > hi) hi = w.va + n; }
+  std::vector<unsigned char> caller(hi - lo, 0x90); for (const auto &w : build.caller) if (w.hex) { auto b = bytes(w.hex); memcpy(caller.data() + (w.va - lo), b.data(), b.size()); }
   data.push_back(caller); size_t i = 0;
   for (const auto &w : build.windows) { segs.push_back({w.va, data[i].data(), data[i].size()}); i++; }
   segs.push_back({lo, data[i].data(), data[i].size()});
@@ -43,7 +43,7 @@ struct Fake {
   template <class T> static void W(uintptr_t at, T v) { *(T *)at = v; }
   Fake() : object(0x1400), layout(0x73000), sprite(0x100), xform(0x100), image(0x40) {
     W(P(object) + S.objLayout, P(layout)); W(P(object) + S.objSprite, P(sprite)); W(P(sprite) + S.xform, P(xform)); W(P(layout) + S.image, P(image));
-    W<long>(P(image) + S.imageW, 504); W<long>(P(image) + S.imageH, 127); W<unsigned char>(P(sprite) + S.alpha, 255); W<long>(P(object) + S.objShown, 1); W<long>(P(object) + S.objWindow, 1); W<long>(P(layout) + S.vertical, 1);
+    W<long>(P(image) + S.imageW, 504); W<long>(P(image) + S.imageH, 127); W<unsigned char>(P(sprite) + S.alpha, 255); W<long>(P(object) + S.objShown, 1); W<long>(P(object) + S.objWindow, 1); if (S.flat) W<long>(P(layout) + S.asked, -1); else W<long>(P(layout) + S.vertical, 1);
     for (unsigned k = 0; k < S.capacity; k++) W<long>(P(layout) + S.rubyStart + 4 * k, -1);
     Corners(575, 55);
   }
@@ -76,6 +76,32 @@ static bool Throws(Fake &f) { __try { Draw(f); return false; } __except (GetExce
 static int Dirtied; static DWORD DirtyThread; static bool DirtyHeld;
 static void __cdecl NoteDirty() { Dirtied++; DirtyThread = GetCurrentThreadId(); DirtyHeld = Lock.RecursionCount > 0; }
 static __declspec(naked) void EngineDirty() { __asm { jmp NoteDirty } }
+// the engine of 2008: reveal takes the object in eax, every object goes through one cdecl draw, a page clear is only the layout's marks
+static int __cdecl EngineObject(uintptr_t object) { return Compose(object); }
+static int DrawObject(uintptr_t object) { return ((int(__cdecl *)(uintptr_t))(void *)ObjectGate)(object); }
+static int Typed; static void __cdecl NoteTyped() { Typed++; }
+static __declspec(naked) void EngineReveal() { __asm { push eax } __asm { call NoteTyped } __asm { pop eax } __asm { ret } }
+static uintptr_t Reveal(uintptr_t object) { uintptr_t r; __asm { mov eax,object } __asm { call FlatRevealGate } __asm { mov r,eax } return r; }
+static void Flat() {
+  S = Offsets(N2TextFlatBuilds[0]); Check(S.ok && S.flat, "the engine of 2008"); if (!S.ok) return;
+  BlitSlot = S.objBlit; OrigBlock = (void *)EngineObject; OrigReveal = (void *)EngineReveal; S.dirty = (std::uint32_t)(uintptr_t)EngineDirty; S.erased = (std::uint32_t)(uintptr_t)&Erased; Erased = 0;
+  On = 1; Hide = 1; Leaving = false; Move = Throw = false; Lines.clear();
+  const uintptr_t own = (uintptr_t)EngineBlit; Fake f; Now = &f; Fake::W(Fake::P(f.object) + S.objBlit, own); const uintptr_t o = Fake::P(f.object), L = Fake::P(f.layout);
+  for (int k = 0; k < 4; k++) f.Char(k, 0x82a0 + 2 * k, 20 * k, 10); f.Wait(2, 1); Fake::W<long>(L + S.pageBreak + 4 * 2, 1);
+  Check(Reveal(o) == o && Typed == 1, "2008: the typewriter gets its object and goes on");
+  Check(Count("par ") == 1 && Last("par ").find(" n=2 ") != std::string::npos && Last("xf ").find(" v=0 ") != std::string::npos && Last("xf ").find(" talk=1 ") != std::string::npos && Last("xf ").find("scr=800x600") != std::string::npos, "2008: the sentence up to the click wait, horizontal, on its own screen");
+  Check(DrawObject(o) == 7 && SlotSeen == (uintptr_t)NoBlit && Rd<uintptr_t>(o + S.objBlit) == own, "2008: a hidden block is drawn through the empty routine and gets its own back");
+  { Fake pic; Fake::W(Fake::P(pic.object) + S.objBlit, own); Check(DrawObject(Fake::P(pic.object)) == 7 && SlotSeen == own, "2008: an object that is not a reported block is drawn as ever"); }
+  // the click: the step wipes the image and takes the page break's mark back
+  f.At(2); OnStep(o); OnStep(o); Check(!Count("clear "), "2008: the page stands while the script waits for the click");
+  f.Wait(2, 0); Fake::W<long>(L + S.pageBreak + 4 * 2, 0); OnStep(o); Check(Count("clear ") == 1, "2008: the page is gone after the click");
+  Reveal(o); f.At(3); Reveal(o); Check(Count("clear ") == 1 && Count("par ") == 2, "2008: the next page is one sentence, cleared once");
+  // skipping: the wipe and the next character in one turn, the mark stays
+  Fake::W<long>(L + S.pageBreak + 4 * 3, 1); f.At(3); Reveal(o); f.At(4); OnStep(o); OnStep(o); Check(Count("clear ") == 2, "2008: a page break passed in the middle of a turn clears once");
+  // the script asks for the clear itself
+  Fake::W<long>(L + S.pageBreak + 4 * 3, 0); f.At(0); Reveal(o); Fake::W<long>(L + S.asked, 4); OnStep(o); const size_t n = Count("clear "); Fake::W<long>(L + S.asked, -1); OnStep(o); Check(Count("clear ") == n + 1, "2008: a clear the layout asked for");
+  f.Free(); Check(Last("gone ") != "", "2008: the block is freed");
+}
 int main() {
   S = Offsets(); if (!S.ok) { printf("FAIL offsets: %s\n", S.why); return 1; }
   InitializeCriticalSection(&Lock); BlitSlot = S.objBlit; OrigBlock = (void *)EngineBlock; S.dirty = (std::uint32_t)(uintptr_t)EngineDirty; Installed = On = 1;
@@ -148,6 +174,7 @@ int main() {
     host_connected = false; Refresh(true); host_connected = true; const size_t xf = Count("xf "), par = Count("par "); Refresh(true); OnStep(Fake::P(f.object)); Draw(f);
     Check(Count("xf ") > xf && Count("par ") > par && SlotSeen == (uintptr_t)NoBlit, "off and on again: the block and its paragraph are reported again");
     DeleteFileW(file); Refresh(true); Draw(f); Refresh(true); Check(!On && SlotSeen == own, "the control file taken away: the game's text is back"); }
+  Flat();
 #endif
   printf(Failures ? "N2TEXT RUN SELFTEST FAILED (%d)\n" : "N2TEXT RUN SELFTEST OK\n", Failures);
   return Failures ? 1 : 0;

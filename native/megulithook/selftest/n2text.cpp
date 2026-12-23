@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// N2TextSig.h on the fixture windows (装甲悪鬼村正 1.0): the typewriter's routines are found once, every offset the observer
+// N2TextSig.h on the fixture windows (装甲悪鬼村正（装甲恶鬼村正） 1.0 and its trial 2.0, the web trial of CHAOS;HEAD): the typewriter's routines are found once, every offset the observer
 // reads comes out of the matched instructions, and a build with another shape is refused with its reason.
 #include "../N2TextSig.h"
 #include "n2text-snippets.h"
@@ -11,7 +11,7 @@ static int Failures;
 static void Check(bool ok, const char *why) { printf("%s %s\n", ok ? "PASS" : "FAIL", why); if (!ok) Failures++; }
 static std::vector<unsigned char> Bytes(const char *hex) {
   std::vector<unsigned char> b;
-  for (size_t i = 0; hex[i] && hex[i + 1]; i += 2) { unsigned x; sscanf(hex + i, "%2x", &x); b.push_back((unsigned char)x); }
+  for (size_t i = 0; hex && hex[i] && hex[i + 1]; i += 2) { unsigned x; sscanf(hex + i, "%2x", &x); b.push_back((unsigned char)x); }
   return b;
 }
 struct Image { std::vector<std::vector<unsigned char>> data; std::vector<Seg> segs; };
@@ -20,32 +20,40 @@ static Image Load(const N2TextBuild &build, bool withCaller = true) {
   Image m;
   for (const auto &w : build.windows) m.data.push_back(Bytes(w.hex));
   unsigned lo = 0xffffffff, hi = 0;
-  for (const auto &w : build.caller) { unsigned n = (unsigned)strlen(w.hex) / 2; if (w.va < lo) lo = w.va; if (w.va + n > hi) hi = w.va + n; }
+  for (const auto &w : build.caller) if (w.hex) { unsigned n = (unsigned)strlen(w.hex) / 2; if (w.va < lo) lo = w.va; if (w.va + n > hi) hi = w.va + n; }
   std::vector<unsigned char> caller(hi - lo, 0x90);
-  for (const auto &w : build.caller) { auto b = Bytes(w.hex); memcpy(caller.data() + (w.va - lo), b.data(), b.size()); }
+  for (const auto &w : build.caller) if (w.hex) { auto b = Bytes(w.hex); memcpy(caller.data() + (w.va - lo), b.data(), b.size()); }
   if (withCaller) m.data.push_back(caller);
   for (size_t i = 0; i < m.data.size(); i++) m.segs.push_back({i < 10 ? build.windows[i].va : lo, m.data[i].data(), m.data[i].size()});
   return m;
 }
 static int Index(const N2TextBuild &build, unsigned rva) { for (int i = 0; i < 10; i++) if (build.windows[i].va == build.base + rva) return i; return -1; }
-static int Holding(const N2TextBuild &build, unsigned rva) { for (int i = 0; i < 10; i++) if (build.windows[i].va <= build.base + rva && build.base + rva < build.windows[i].va + strlen(build.windows[i].hex) / 2) return i; return -1; }
+static int Holding(const N2TextBuild &build, unsigned rva) { for (int i = 0; i < 10; i++) if (build.windows[i].hex && build.windows[i].va <= build.base + rva && build.base + rva < build.windows[i].va + strlen(build.windows[i].hex) / 2) return i; return -1; }
 int main() {
   for (const auto &build : N2TextBuilds) {
+    const bool trial = &build != N2TextBuilds; const unsigned d = trial ? 4 : 0; // the trial's layout has one word less before its records
     Image m = Load(build);
     Result r = Find(m.segs.data(), (int)m.segs.size());
     printf("[%s] %s\n", build.name, r.ok ? "found" : r.why);
     Check(r.ok && r.reveal - build.base == build.reveal && r.draw - build.base == build.draw, "typewriter and sprite routines");
     Check(r.ok && r.dirty - build.base == build.dirty && r.clear - build.base == build.clear && r.destroy - build.base == build.destroy, "dirty, page clear and destructor");
     Check(r.ok && r.block - build.base == build.block && r.objBlit == 0x126c, "text block draw routine and the object's blit routine");
-    Check(r.ok && r.erased == 0x5d4068 && r.objWindow == 0x994 && r.objShown == 0x988, "the erased text window and whether an object is shown");
+    Check(r.ok && r.erased == (trial ? 0x5c4f68u : 0x5d4068u) && r.objWindow == 0x994 && r.objShown == 0x988, "the erased text window and whether an object is shown");
     Check(r.ok && r.objLayout == 0x1204 && r.objSprite == 0x1200 && r.cur == 0x2c && r.vertical == 0x24, "object and layout fields");
-    Check(r.ok && r.stride == 0x54 && r.chars == 0x412c && r.capacity == 0x800 && r.rubyChars == 0x2e12c, "character records and their capacity");
-    Check(r.ok && r.rubyStart == 0x5c12c && r.rubyBase == 0x5e12c && r.rubyCount == 0x6012c && r.pageBreak == 0x6412c && r.wait == 0x60, "ruby, page break and click wait tables");
-    Check(r.ok && r.image == 0x72134 && r.recSprite == 0x50 && r.spriteX == 0xc && r.spriteY == 0x10 && r.spriteImage == 0x28, "block image and glyph sprite");
+    Check(r.ok && r.stride == 0x54 && r.chars == 0x412c - d && r.capacity == 0x800 && r.rubyChars == 0x2e12c - d, "character records and their capacity");
+    Check(r.ok && r.rubyStart == 0x5c12c - d && r.rubyBase == 0x5e12c - d && r.rubyCount == 0x6012c - d && r.pageBreak == 0x6412c - d && r.wait == 0x60 - d, "ruby, page break and click wait tables");
+    Check(r.ok && r.image == 0x72134 - d && r.recSprite == 0x50 && r.spriteX == 0xc && r.spriteY == 0x10 && r.spriteImage == 0x28, "block image and glyph sprite");
     Check(r.ok && r.alpha == 0x18 && r.xform == 0x24 && r.cornerX == 0x80 && r.cornerY == 0x88, "sprite alpha and quad");
     Check(r.ok && r.screenW == 1024 && r.screenH == 576, "the screen the engine composes for");
     Check(r.ok && r.imageW == 8 && r.imageH == 0xc && r.imageBits == 0x28, "image size and pixels");
     Check(r.ok && r.step - build.base == build.step && r.log == 0xc, "the typewriter's turn and the backlog flag");
+    if (trial) {
+      { Image x = Load(build); int i = Index(build, build.step); x.data[i][12] ^= 0x10; x.segs[i].b = x.data[i].data();
+        Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, "typewriter step of another object"), "the trial's step of another object is refused"); }
+      { Image x = Load(build); x.data.push_back(Bytes(N2TextBuilds[0].windows[3].hex)); x.segs.push_back({0x700000, x.data.back().data(), x.data.back().size()});
+        Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, "several typewriter steps"), "both forms of the step in one program are refused"); }
+      continue;
+    }
     // another shape
     { Image x = Load(build); int i = Index(build, build.reveal); x.data[i][0] = 0x56; x.segs[i].b = x.data[i].data();
       Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, "no typewriter routine"), "a typewriter with another head is refused"); }
@@ -79,6 +87,27 @@ int main() {
       Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, "no backlog flag"), "a typewriter without the backlog flag is refused"); }
     { Image x = Load(build, false);
       Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, "no caller of the typewriter routine"), "no caller, no click wait table"); }
+  }
+  // the engine of 2008
+  for (const auto &build : N2TextFlatBuilds) {
+    Image m = Load(build); Result r = Find(m.segs.data(), (int)m.segs.size());
+    printf("[%s] %s\n", build.name, r.ok ? "found" : r.why);
+    Check(r.ok && r.flat && r.reveal - build.base == build.reveal && r.step - build.base == build.step && r.draw - build.base == build.draw && r.block - build.base == build.block, "2008: typewriter, its turn, sprite and object draw routines");
+    Check(r.ok && r.dirty - build.base == build.dirty && !r.clear && r.destroy - build.base == build.destroy, "2008: dirty and destructor, no page clear routine");
+    Check(r.ok && r.objLayout == 0x808 && r.objSprite == 0x804 && r.objBlit == 0x854 && r.objShown == 0x388 && r.objWindow == 0x394 && r.erased == 0x566bd8, "2008: object fields");
+    Check(r.ok && r.cur == 0x24 && r.asked == 0x2c && r.log == 0xc && r.wait == 0x4c && r.pageBreak == 0x64118 && r.image == 0x6c120, "2008: layout fields and tables");
+    Check(r.ok && r.stride == 0x54 && r.capacity == 0x800 && r.chars == 0x4118 && r.rubyChars == 0x2e118 && r.rubyStart == 0x5c118 && r.rubyBase == 0x5e118 && r.rubyCount == 0x60118, "2008: records and ruby tables");
+    Check(r.ok && r.recSprite == 0x50 && r.spriteX == 0xc && r.spriteY == 0x10 && r.spriteImage == 0x24 && r.alpha == 0x14 && r.xform == 0x20 && r.cornerX == 0x80 && r.cornerY == 0x88, "2008: sprites");
+    Check(r.ok && r.imageW == 8 && r.imageH == 0xc && r.imageBits == 0x28 && r.screenW == 800 && r.screenH == 600, "2008: images and the screen");
+    auto refused = [&](unsigned rva, int at, unsigned char with, const char *why, const char *what) { Image x = Load(build); int i = Index(build, rva); x.data[i][at] = with; x.segs[i].b = x.data[i].data();
+      Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, why), what); };
+    refused(build.reveal, 0, 0x90, "no typewriter routine", "2008: another typewriter is refused");
+    refused(build.reveal, 96, 0x08, "page clear wipes another image", "2008: a page clear of another object is refused");
+    refused(build.step, 10, 0x18, "typewriter step of another object", "2008: a step of another object is refused");
+    refused(build.dirty, 27, 0x24, "dirty routine reads two transforms", "2008: a dirty routine of two transforms is refused");
+    refused(build.block, 22, 0x50, "object draw routine has another head", "2008: an object draw routine with two ways out is refused");
+    refused(build.destroy, 37, 0x78, "layout destructor frees other records", "2008: a destructor of other records is refused");
+    { Image x = Load(build, false); Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, "no page clear"), "2008: no page clear in the step"); }
   }
   // nothing of the engine: plain code
   { std::vector<unsigned char> plain(4096, 0x90); Seg s{0x401000, plain.data(), plain.size()};

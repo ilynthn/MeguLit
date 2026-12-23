@@ -31,6 +31,15 @@
 //       cmp [erased],0; push esi; mov esi,[esp+8]; je +13; cmp [esi+WIN],0; jne none; cmp [esi+VIS],0; je none;
 //       cmp [esi+OL],0; jne T; cmp [esi+..],0; jne; mov eax,[esi+..]; mov edx,[esi+..]; push eax; mov eax,[esi+OS];
 //       lea ecx,[esi+..]; push ecx; mov ecx,[esi+BLIT]; push edx; push eax; call ecx;  ...  T: mov eax,esi; call block; mov eax,1
+//
+// The engine of 2008 (CHAOS;HEAD, its web trial, base 0x400000) keeps the same records and tables, at other offsets, and differs in four routines:
+//   reveal(object = eax), 0x46f440: push ebx; push esi; push edi; mov edi,eax; mov esi,[edi+OL]; .. the same reads, the copy through [esi+..]
+//   no routine for the page clear: the step wipes the image in line where [layout+cur*4+PB] is set or [layout+ASK] is not negative, then
+//   [layout+ASK] = -1 (and, unless it types the next character in the same turn, [layout+cur*4+PB] = 0), 0x46c5f9:
+//       mov ecx,[ebx+CUR]; cmp [ebx+ecx*4+PB],esi; jne +5; cmp [ebx+ASK],esi; jl; mov eax,[ebx+IMG]; mov edx,[eax+W]; add edx,edx; add edx,edx;
+//       imul edx,[eax+H]; mov eax,[eax+BITS]; push edx; push eax; call wipe; mov ecx,[esp+..]; mov ecx,[ecx+OS]; add esp,8; call dirty
+//   no draw of its own for a text block: the object draw routine (cdecl, 0x444fb0) sends every object to its blit routine
+//   no vertical text
 // Nothing is an absolute address. A build whose routines have another shape matches nothing and the observer stays off.
 #pragma once
 #include <cstdint>
@@ -48,6 +57,9 @@ struct Result {
                 imageW = 0, imageH = 0, imageBits = 0;
   // the screen the scene is composed for
   std::uint32_t screenW = 0, screenH = 0;
+  // the engine of 2008: reveal takes the object in eax, block is the draw of every object (cdecl), there is no clear and no vertical;
+  // asked: the layout's own request for a page clear, not negative while it stands
+  bool flat = false; std::uint32_t asked = 0;
   // the address of the engine's own flag: the player has erased the text window (space, right click)
   std::uint32_t erased = 0;
 };
@@ -65,6 +77,20 @@ static const char CLEAR[] = "8b 87 ?? ?? ?? ?? 56 8b 70 ?? 03 f6 03 f6 0f af 70 
 static const char DESTROY[] = "56 8b 74 24 08 83 3e 00 75 04 33 c0 5e c3 53 55 8b 2d ?? ?? ?? ?? 57 33 db bf ?? ?? ?? ?? 8b ff 8b 06 8b 8c 03 ?? ?? ?? ??";
 static const char STEP[] = "8b 44 24 04 83 ec ?? 53 8b 98 ?? ?? ?? ?? 55 56 33 f6 3b de 57 0f 84";
 static const char LOGGED[] = "39 73 ?? 0f 85 ?? ?? ?? ?? 39 73 ?? 0f 84 ?? ?? ?? ?? 81 3d ?? ?? ?? ?? 90 01 00 00";
+// the same two as the compiler wrote them for the trial 2.0: the object kept in esi, the zero in ebp
+static const char STEP2[] = "83 ec ?? 53 55 56 8b 74 24 ?? 8b 9e ?? ?? ?? ?? 33 ed 3b dd 57 0f 84";
+static const char LOGGED2[] = "39 6b ?? 0f 85 ?? ?? ?? ?? 39 6b ?? 0f 84 ?? ?? ?? ?? 81 3d ?? ?? ?? ?? 90 01 00 00";
+static const char FLATREVEAL[] = "53 56 57 8b f8 8b b7 ?? ?? ?? ?? 8b 46 ?? 8b c8 6b c9 ?? 83 bc 86 ?? ?? ?? ?? 00 8d 9c 31 ?? ?? ?? ?? 7c ?? 8b 96 ?? ?? ?? ?? 52 e8 ?? ?? ?? ?? 83 c4 04 "
+                                 "8b 43 ?? 8b 48 ?? 8b 50 ?? 8b 40 ?? 55 51 8b 8e ?? ?? ?? ?? 52 8b 96 ?? ?? ?? ?? 50 51 ff d2 8b 43 ?? 8b 48 ?? 8b 69 ?? 8b 49 ?? 8b 97";
+static const char FLATDRAW[] = "8b 44 24 04 80 78 ?? 00 75 03 33 c0 c3 8b 4c 24";
+static const char FLATOBJECT[] = "83 3d ?? ?? ?? ?? 00 56 8b 74 24 08 74 09 83 be ?? ?? ?? ?? 00 75 ?? 83 be ?? ?? ?? ?? 00 74 ?? 8b 86 ?? ?? ?? ?? 8b 96 ?? ?? ?? ?? 50 "
+                                 "8b 86 ?? ?? ?? ?? 8d 8e ?? ?? ?? ?? 51 8b 8e ?? ?? ?? ?? 52 50 ff d1 83 c4 10 85 c0 75 06 89 86";
+static const char FLATDIRTY[] = "83 ec ?? 8b 41 ?? 8b 50 04 53 8b 18 55 8b 68 08 8b 40 0c 03 c2 89 54 24 ?? 8b 51 ?? 8b 49 ?? 56 0f b7 b1 ?? ?? ?? ?? 57 66 8b ba ?? ?? ?? ?? 66 8b 92";
+static const char FLATSCREEN[] = "3d ?? ?? ?? ?? 89 0d ?? ?? ?? ?? 7d 03 83 c0 01 81 fe ?? ?? ?? ?? a3 ?? ?? ?? ?? 8d 46 01 7c 02 8b c6 a3";
+static const char FLATCLEAR[] = "8b 4b ?? 39 b4 8b ?? ?? ?? ?? 75 05 39 73 ?? 7c ?? 8b 83 ?? ?? ?? ?? 8b 50 ?? 03 d2 03 d2 0f af 50 ?? 8b 40 ?? 52 50 e8 ?? ?? ?? ?? "
+                                "8b 4c 24 ?? 8b 89 ?? ?? ?? ?? 83 c4 08 e8";
+static const char FLATWAIT[] = "8b 4b ?? 8b 44 8b ?? 3b c6 8b 3d ?? ?? ?? ?? bd 90 01 00 00 0f 84";
+static const char FLATLOGGED[] = "39 73 ?? 75 ?? 39 73 ?? 74 ?? 39 2d ?? ?? ?? ?? 74 ?? 33 d2 e8";
 inline int Hex(char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; }
 inline bool Match(const unsigned char *b, size_t avail, const char *p) {
   size_t i = 0;
@@ -85,13 +111,76 @@ inline const unsigned char *One(const Seg *s, int ns, const char *pattern, std::
     if (s[k].b[i] == first && Match(s[k].b + i, s[k].n - i, pattern)) { if (!count) { at = s[k].b + i; va = s[k].va + (std::uint32_t)i; } count++; }
   return count == 1 ? at : nullptr;
 }
+// the one place either of two forms matches
+inline const unsigned char *Either(const Seg *s, int ns, const char *a, const char *b, std::uint32_t &va, int &count, bool &second) {
+  std::uint32_t vb = 0; int nb = 0; const unsigned char *h = One(s, ns, a, va, count), *k = One(s, ns, b, vb, nb);
+  count += nb; second = !h && k; if (second) va = vb;
+  return count == 1 ? (second ? k : h) : nullptr;
+}
 inline const unsigned char *At(const Seg *s, int ns, std::uint32_t va, size_t need) {
   for (int k = 0; k < ns; k++) if (va >= s[k].va && va - s[k].va + need <= s[k].n) return s[k].b + (va - s[k].va);
   return nullptr;
 }
+// records and tables stand one after another: CAP records, CAP ruby records, two tables of CAP ints, then the ruby tables
+inline bool Tables(Result &r) {
+  if (!r.stride || r.rubyStart <= r.chars || (r.rubyStart - r.chars) % (2 * r.stride + 8)) { r.why = "layout tables have another order"; return false; }
+  r.capacity = (r.rubyStart - r.chars) / (2 * r.stride + 8);
+  if (r.capacity < 64 || r.capacity > 0x4000) { r.why = "layout capacity out of range"; return false; }
+  r.rubyChars = r.chars + r.capacity * r.stride; r.rubyBase = r.rubyStart + 4 * r.capacity; r.rubyCount = r.rubyStart + 8 * r.capacity;
+  return true;
+}
+inline bool Destructor(const Seg *s, int ns, Result &r) {
+  int n = 0; std::uint32_t va = 0; const unsigned char *h = One(s, ns, DESTROY, va, n);
+  if (!h) { r.why = n ? "several layout destructors" : "no layout destructor"; return false; }
+  if (U32(h + 37) != r.chars + r.recSprite) { r.why = "layout destructor frees other records"; return false; }
+  r.destroy = va; return true;
+}
+// the engine of 2008; h: its reveal routine
+inline Result FindFlat(const Seg *s, int ns, const unsigned char *h, std::uint32_t reveal) {
+  Result r; int n = 0; std::uint32_t va = 0; r.flat = true;
+  r.reveal = reveal; r.objLayout = U32(h + 7); r.cur = h[13]; r.stride = h[18]; r.rubyStart = U32(h + 22); r.chars = U32(h + 30); r.image = U32(h + 38);
+  r.recSprite = h[53]; r.spriteY = h[56]; r.spriteX = h[59]; r.spriteImage = h[62]; r.imageH = h[90]; r.imageW = h[93]; r.objSprite = U32(h + 96);
+  if (U32(h + 67) != r.image || h[84] != r.recSprite || h[87] != r.spriteImage) { r.why = "typewriter routine reads two layouts"; return r; }
+  if (!Tables(r)) return r;
+  bool second = false; h = Either(s, ns, STEP, STEP2, va, n, second);
+  if (!h) { r.why = n ? "several typewriter steps" : "no typewriter step"; return r; }
+  if (U32(h + (second ? 12 : 10)) != r.objLayout) { r.why = "typewriter step of another object"; return r; }
+  r.step = va;
+  h = One(s, ns, FLATCLEAR, va, n);
+  if (!h) { r.why = n ? "several page clears" : "no page clear"; return r; }
+  if (h[2] != r.cur || U32(h + 19) != r.image || h[25] != r.imageW || h[33] != r.imageH || U32(h + 50) != r.objSprite || va <= r.step || va - r.step > 0x1000) { r.why = "page clear wipes another image"; return r; }
+  r.pageBreak = U32(h + 6); r.asked = h[14]; r.imageBits = h[36]; r.dirty = va + 62 + U32(h + 58);
+  h = One(s, ns, FLATWAIT, va, n);
+  if (!h) { r.why = n ? "two click wait tables" : "no click wait table"; return r; }
+  if (h[2] != r.cur || va <= r.step || va - r.step > 0x1000) { r.why = "click wait table of another layout"; return r; }
+  r.wait = h[6];
+  h = One(s, ns, FLATLOGGED, va, n);
+  if (!h) { r.why = n ? "several backlog flags" : "no backlog flag"; return r; }
+  if (va <= r.step || va - r.step > 0x1000) { r.why = "backlog flag outside the typewriter step"; return r; }
+  r.log = h[7];
+  const unsigned char *d = At(s, ns, r.dirty, 56);
+  if (!d || !Match(d, 56, FLATDIRTY)) { r.why = "dirty routine has another shape"; return r; }
+  if (d[27] != d[30] || U32(d + 35) != U32(d + 43)) { r.why = "dirty routine reads two transforms"; return r; }
+  r.xform = d[27]; r.cornerX = U32(d + 35); r.cornerY = U32(d + 50);
+  h = One(s, ns, FLATSCREEN, va, n);
+  if (!h || va <= r.dirty || va - r.dirty >= 0x400) { r.why = "no screen size in the dirty routine"; return r; }
+  r.screenW = U32(h + 1); r.screenH = U32(h + 18);
+  if (r.screenW < 320 || r.screenW > 4096 || r.screenH < 200 || r.screenH > 4096) { r.why = "no screen size in the dirty routine"; return r; }
+  h = One(s, ns, FLATDRAW, va, n);
+  if (!h) { r.why = n ? "several sprite routines" : "no sprite routine"; return r; }
+  r.draw = va; r.alpha = h[6];
+  h = One(s, ns, FLATOBJECT, va, n);
+  if (!h) { r.why = n ? "several object draw routines" : "no object draw routine"; return r; }
+  if (U32(h + 47) != r.objSprite) { r.why = "object draw routine reads another object"; return r; }
+  if (23 + h[22] != 32 + h[31]) { r.why = "object draw routine has another head"; return r; } // both ways out lead to the same place
+  r.block = va; r.erased = U32(h + 2); r.objWindow = U32(h + 16); r.objShown = U32(h + 25); r.objBlit = U32(h + 60);
+  if (!Destructor(s, ns, r)) return r;
+  r.ok = true; return r;
+}
 inline Result Find(const Seg *s, int ns) {
   Result r; int n = 0; std::uint32_t va = 0;
   const unsigned char *h = One(s, ns, REVEAL, va, n);
+  if (!n) { const unsigned char *f = One(s, ns, FLATREVEAL, va, n); if (f) return FindFlat(s, ns, f, va); }
   if (!h) { r.why = n ? "several typewriter routines" : "no typewriter routine"; return r; }
   r.reveal = va; r.objLayout = U32(h + 8); r.cur = h[14]; r.stride = h[19]; r.rubyStart = U32(h + 23); r.chars = U32(h + 32); r.image = U32(h + 46);
   r.recSprite = h[72]; r.spriteX = h[75]; r.spriteImage = h[80]; r.spriteY = h[91]; r.vertical = h[103];
@@ -113,11 +202,7 @@ inline Result Find(const Seg *s, int ns) {
       r.screenW = U32(c + 2); r.screenH = U32(c + 20); cuts++;
     }
     if (cuts != 1 || r.screenW < 320 || r.screenW > 4096 || r.screenH < 200 || r.screenH > 4096) { r.why = "no screen size in the dirty routine"; return r; } }
-  // records and tables stand one after another: CAP records, CAP ruby records, two tables of CAP ints, then the ruby tables
-  if (!r.stride || r.rubyStart <= r.chars || (r.rubyStart - r.chars) % (2 * r.stride + 8)) { r.why = "layout tables have another order"; return r; }
-  r.capacity = (r.rubyStart - r.chars) / (2 * r.stride + 8);
-  if (r.capacity < 64 || r.capacity > 0x4000) { r.why = "layout capacity out of range"; return r; }
-  r.rubyChars = r.chars + r.capacity * r.stride; r.rubyBase = r.rubyStart + 4 * r.capacity; r.rubyCount = r.rubyStart + 8 * r.capacity;
+  if (!Tables(r)) return r;
   h = One(s, ns, DRAW, va, n);
   if (!h) { r.why = n ? "several sprite routines" : "no sprite routine"; return r; }
   r.draw = va; r.alpha = h[9];
@@ -139,10 +224,7 @@ inline Result Find(const Seg *s, int ns) {
   if (!h) { r.why = n ? "several page clear routines" : "no page clear routine"; return r; }
   if (U32(h + 2) != r.image) { r.why = "page clear routine wipes another image"; return r; }
   r.clear = va; r.imageW = h[9]; r.imageH = h[17]; r.imageBits = h[20];
-  h = One(s, ns, DESTROY, va, n);
-  if (!h) { r.why = n ? "several layout destructors" : "no layout destructor"; return r; }
-  if (U32(h + 37) != r.chars + r.recSprite) { r.why = "layout destructor frees other records"; return r; }
-  r.destroy = va;
+  if (!Destructor(s, ns, r)) return r;
   // the page break table: cmp [layout+cur*4+PB],reg; jne +5; cmp [layout+..],reg; jl; mov edi,layout; call clear
   int breaks = 0; std::uint32_t first = 0;
   for (int k = 0; k < ns; k++) for (size_t i = 16; i + 5 <= s[k].n; i++) {
@@ -168,11 +250,11 @@ inline Result Find(const Seg *s, int ns) {
   if (!waits) { r.why = "no click wait table"; return r; }
   r.wait = w;
   // step: the head of that routine; the backlog flag stands between it and its first call of the typewriter
-  h = One(s, ns, STEP, va, n);
+  bool second = false; h = Either(s, ns, STEP, STEP2, va, n, second);
   if (!h) { r.why = n ? "several typewriter steps" : "no typewriter step"; return r; }
-  if (U32(h + 10) != r.objLayout || va >= lo || lo - va > 0x1000) { r.why = "typewriter step of another object"; return r; }
+  if (U32(h + (second ? 12 : 10)) != r.objLayout || va >= lo || lo - va > 0x1000) { r.why = "typewriter step of another object"; return r; }
   r.step = va;
-  h = One(s, ns, LOGGED, va, n);
+  h = Either(s, ns, LOGGED, LOGGED2, va, n, second);
   if (!h) { r.why = n ? "several backlog flags" : "no backlog flag"; return r; }
   if (va <= r.step || va >= lo) { r.why = "backlog flag outside the typewriter step"; return r; }
   r.log = h[11];
