@@ -1,0 +1,27 @@
+name: tmp yuris native
+on:
+  push:
+    branches: [tmp/yuris-cs2]
+permissions:
+  contents: read
+concurrency:
+  group: tmp-yuris
+  cancel-in-progress: true
+jobs:
+  selftest:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - shell: cmd
+        working-directory: native/megulithook/selftest
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\Common7\Tools\VsDevCmd.bat" -arch=x86 -host_arch=x64 -no_logo
+          set FAIL=0
+          for %%f in (yurisbody yurisredraw yurismessage yurisdraw-gate yurisdraw-control) do (
+            echo ==== %%f
+            cl /nologo /O2 /EHsc /std:c++17 /utf-8 %%f.cpp user32.lib /Fe:%%f.exe && %%f.exe > %%f.log
+            if errorlevel 1 (set FAIL=1& type %%f.log | findstr /v PASS)
+            type %%f.log | findstr /c:"failure"
+          )
+          exit /b %FAIL%
