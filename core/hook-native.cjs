@@ -376,6 +376,8 @@ class HookNative{
   const nscripter=this.profile?.engine==='nscripter';
   const pendingBody=preferences.hookProfile==='read'&&preferences.hookHide===true&&preferences.hookAutoStart===true&&!this.streamProbe&&(
    nscripter&&require('./profiles/engines/nscripter.cjs').pendingBody(this.profile.draw,this.state)||
+   /* draw.yurisBody: the message is hidden at its own instruction, before any stream is chosen (core/profiles/engines/yuris.cjs) */
+   this.profile?.engine==='yuris'&&Profiles.loadEngine('yuris').pendingBody(this.profile.draw,this.state)||
    engineTableBody);
   // The separate reader window replaces dialogue but cannot draw on buttons or history rows.
   this.nscripterBodyOnly=nscripter&&(preferences.textRenderer==='overlay'||pendingBody);

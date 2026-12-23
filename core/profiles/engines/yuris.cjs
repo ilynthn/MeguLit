@@ -34,6 +34,11 @@ module.exports={
    &&Number.isInteger(t.nameSize)&&t.nameSize>=8&&t.nameSize<=200&&Array.isArray(t.nameAt)&&t.nameAt.length===2
    &&t.nameAt.every((n,i)=>Number.isInteger(n)&&n>=0&&n<t.canvas[i]);
  },
+ /* The message hook answers for itself at its instruction, so the first message can be hidden while the host has chosen no stream yet
+    (core/hook-native.cjs; as NScripter's): from the moment the game is attached until a stream is selected */
+ pendingBody(draw,state){
+  return draw?.yurisBody===true&&draw.yurisMessage===true&&state?.processAttached===true&&!state.streamSelected&&!state.receivedText;
+ },
  /* draw.yurisBody: the build's CG instruction and its X / Y arguments, with the canvas (core/yuris-draw.cjs reads them from the game) */
  bodyLayout(draw){
   const t=draw?.engineTable,arg=n=>Number.isInteger(n)&&n>=0&&n<=255;
@@ -54,7 +59,9 @@ module.exports={
     (draw.yurisBody). Nothing is shown first to be checked, and no line is passed back unchanged to try the font layer: the
     engine itself draws the line blank. A build whose handlers or whose CG arguments are not found keeps the kernel's behaviour */
  uncalibrated:{
-  draw:{yurisMessage:true,yurisBody:true},
+  draw:{yurisMessage:true,yurisBody:true,placedRubyFit:true},
+  /* the glyph loop names every character's cell: the reader keeps the engine's rows and pitch, not its own font's */
+  page:{engineRows:true,engineRowsFit:true},
   hide:{preflight:false,drawsHidden:true,glyphTrial:false,awayWithoutLine:true},
  },
  settings:{
