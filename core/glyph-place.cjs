@@ -19,6 +19,13 @@ function scaleOf(space, client) {
   return w > 0 && h > 0 ? [client[0] / w, client[1] / h] : null;
 }
 
+/* The same, for a surface that stands for the screen: only one of the client's shape (any scale) is the frame. A small
+   surface of its own (one glyph, a line sprite) is blitted somewhere later, its coordinates are no screen position: null. */
+function frameScale(space, client) {
+  const s = scaleOf(space, client);
+  return !s || space !== 'c' && Math.abs(s[1] / s[0] - 1) > 0.03 ? null : s;
+}
+
 /* table: {seq, text, dots:[{i,ch,h,b,a,k,at:{x,y,space}}]} (a line), or an extra line from state.hookGlyphExtras
    ({id, kind:'n'|'o', text, dots}); client: [width, height] of the game's client area.
    Returns {seq, text, rects:[{x,y,w,h,baseline}], space} or null. */
@@ -60,4 +67,4 @@ function extraRects(extras, client) {
   return out;
 }
 
-module.exports = {glyphRects, scaleOf, clickPoint, extraRects};
+module.exports = {glyphRects, scaleOf, frameScale, clickPoint, extraRects};

@@ -260,3 +260,85 @@ test('unread dashes follow read/unread line colour changes instead of freezing i
     try { fs.rmSync(temp, { recursive: true, force: true }); } catch {}
   }
 });
+
+/* 2026-12-23 (euphoria, a gradient text style: 「――…………。」 showed two lines, the upper one paler than the rest of the sentence).
+   A gradient style paints each glyph with a background clipped to the text; hiding the dash's fill left that glyph on screen and the
+   stroke over it was drawn in the plain text colour. Read from the pixels, with the reader's own stylesheet (gal.js). */
+test('a dash under a gradient style is one line in the colour of its neighbours; none where the game draws the text', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async () => {
+  const { decodePNG } = require('./contrast-check.cjs');
+  const gal = fs.readFileSync(path.join(ROOT, 'web', 'reader', 'modules', 'gal.js'), 'utf8');
+  const from = gal.indexOf('style.textContent = `') + 'style.textContent = `'.length;
+  const sheet = gal.slice(from, gal.indexOf('`;', from));
+  assert.ok(from > 100 && sheet.includes('--megulit-gal-gradient'), 'the reader stylesheet was found in gal.js');
+  const html = `<!doctype html><html><head><meta charset="utf-8"><style>${sheet}</style><style>
+html,body{background:#000;margin:0}
+:root{--megulit-gal-jp-font:"MS Gothic",monospace;--megulit-gal-jp-size:60px;--megulit-gal-jp-spacing:0px;--megulit-gal-color:#fffaf2;--megulit-gal-shadow:none;
+  --megulit-gal-gradient:linear-gradient(to bottom, rgb(255,40,40) 0%, rgb(40,40,255) 100%);--megulit-gal-fill:transparent}
+.sentence-window{position:fixed;left:60px;top:200px;width:1000px}</style></head><body class="megulit-game-style">
+<main><div class="sentence-window megulit-hook-reader"><div class="sentence-text">${[...'■――■'].map(c => `<span class="char-token">${c}</span>`).join('')}</div><div class="megulit-cn-row"></div></div></main>
+<script>window.__megulitChinese={};</script><script>${code}</script></body></html>`;
+  const temp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'megulit-dash-gradient-'));
+  let server;
+  let cdp;
+  try {
+    server = await servePages({ '/gradient': html });
+    cdp = await startEdge(path.join(temp, 'edge'));
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+    await cdp.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/gradient` });
+    await sleep(300);
+    const BOXES = `[...document.querySelectorAll('.sentence-text .char-token')].map(t => { const r = t.getBoundingClientRect(); return [r.left, r.top, r.width, r.height, parseFloat(getComputedStyle(t).fontSize)]; })`;
+    const shoot = async () => { const r = await cdp.send('Page.captureScreenshot', { format: 'png' }); return decodePNG(Buffer.from(r.data, 'base64')); };
+    const at = (img, x, y) => [0, 1, 2].map(k => img.px[(y * img.w + x) * 3 + k]);
+    const lit = c => Math.max(...c) > 70;
+    /* the rows of a column strip that hold ink, as bands [first row, last row] */
+    const bands = (img, x0, x1, y0, y1) => {
+      const out = [];
+      for (let y = y0; y <= y1; y++) {
+        let ink = false;
+        for (let x = x0; x <= x1 && !ink; x++) ink = lit(at(img, x, y));
+        if (ink && out.length && out[out.length - 1][1] === y - 1) out[out.length - 1][1] = y;
+        else if (ink) out.push([y, y]);
+      }
+      return out;
+    };
+
+    await cdp.evaluate(FRAME);
+    const boxes = await cdp.evaluate(BOXES);
+    let img = await shoot();
+    const [block, d1, d2] = boxes, size = d1[4];
+    const x0 = Math.ceil(d1[0]) + 2, x1 = Math.floor(d2[0] + d2[2]) - 2, y0 = Math.floor(d1[1]) - 4, y1 = Math.ceil(d1[1] + d1[3]) + 4;
+    const found = bands(img, x0, x1, y0, y1);
+    assert.equal(found.length, 1, 'one line across the two dashes, found bands at rows ' + JSON.stringify(found));
+    const thick = found[0][1] - found[0][0] + 1;
+    assert.ok(thick >= size * .06 - 1 && thick <= size * .085 + 1, 'the line is one stroke thick, about 7 % of the size (' + thick + ' px at ' + size + ')');
+    /* every pixel of the line has the colour the neighbouring ■ has on the same rows */
+    const mid = Math.round((found[0][0] + found[0][1]) / 2);
+    const neighbour = at(img, Math.round(block[0] + block[2] / 2), mid);
+    assert.ok(lit(neighbour) && neighbour[0] - neighbour[1] > 40 && neighbour[2] - neighbour[1] > 40, 'the neighbour is painted with the gradient at that height (' + neighbour + ')');
+    for (let y = found[0][0]; y <= found[0][1]; y++) {
+      for (const x of [x0 + 4, Math.round((x0 + x1) / 2), x1 - 4]) {
+        const c = at(img, x, y);
+        if (!lit(c)) continue; /* an antialiased edge row */
+        const far = Math.max(...c.map((v, k) => Math.abs(v - neighbour[k])));
+        assert.ok(far <= 40, 'the dash at ' + [x, y] + ' is ' + c + ', its neighbour ' + neighbour);
+      }
+    }
+
+    /* where the hook cannot hide the game's text the game's own dash is on screen: the reader paints neither glyph nor stroke.
+       The bound reader's page is transparent: with nothing painted the whole picture is one colour. */
+    await cdp.evaluate(`(() => { document.documentElement.style.setProperty('--megulit-gal-color', '#00a000'); document.body.className = 'megulit-gal-bound megulit-readonly-hook'; return 1; })()`);
+    await cdp.evaluate(FRAME);
+    const again = await cdp.evaluate(BOXES);
+    assert.ok(again.length === 4 && again.every(r => r[2] > 0 && r[3] > 0), 'the sentence is still laid out for look-ups');
+    img = await shoot();
+    const blank = at(img, 0, 0);
+    let painted = 0;
+    for (let i = 0; i < img.px.length; i++) if (img.px[i] !== blank[i % 3]) painted++;
+    assert.equal(painted, 0, 'the reader paints nothing over the game\'s own line');
+  } finally {
+    await cdp?.stop();
+    server?.close();
+    await sleep(400);
+    try { fs.rmSync(temp, { recursive: true, force: true }); } catch {}
+  }
+});

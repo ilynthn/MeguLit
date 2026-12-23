@@ -57,6 +57,6 @@ test('actual local load/choose/inputOf/profileFor ignore unmeasured hide without
   }
   assert.ok(logs.some(x=>x.includes('calibration pending')&&x.includes('positionPx')));
   AP.store(root,key,valid);let s=live.start(reader,exe,profile,input,{key,skipFeed:true});assert.equal(live.choose(s).mode,'hide');assert.equal(P.profileFor(live.inputOf(s)).calibrate.hideMethod,'hide');live.stop();
-  for(const [source,mode] of [['manual','hide'],['gate','read'],['calibration','read']]){AP.store(root,key,{...valid,source,mode,score:{},settings:{calibrate:{hideMethod:mode},hide:{textEffectsRead:mode==='read'}}});s=live.start(reader,exe,profile,input,{key,skipFeed:true});assert.equal(live.choose(s).mode,mode);assert.equal(live.choose(s).from,source==='gate'?'local-gate':'local');assert.equal(P.profileFor(live.inputOf(s)).calibrate.hideMethod,mode);live.stop();}
+  for(const [source,mode] of [['manual','hide'],['gate','read'],['calibration','read']]){AP.store(root,key,{...valid,source,mode,score:{},settings:{calibrate:{hideMethod:mode},hide:{textEffectsRead:mode==='read'}}});s=live.start(reader,exe,profile,input,{key,skipFeed:true});assert.equal(live.choose(s).mode,mode);assert.equal(live.choose(s).from,source==='gate'?'local-gate':'local');/* 2026-12-23 a calibration that says read mode is a diagnosis: chosen (the hint), not laid on the profile */assert.equal(P.profileFor(live.inputOf(s)).calibrate.hideMethod,source==='calibration'&&mode==='read'?null:mode);live.stop();}
  }finally{live.stop();fs.rmSync(root,{recursive:true,force:true});}
 });
