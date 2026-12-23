@@ -204,7 +204,10 @@ function profileFor(input={}){input=input||{};const hit=findGame(input);const ga
     core/auto-profile.cjs record base). One verified by a build before this layer has no such mark: as before, it ends the advice. */
  const overAdvice=f=>f==='verifiedLocal'&&input.verifiedLocalBase==='engine-uncalibrated';
  const relayDiff=['sharedGame','shared','officialGame','official','verifiedLocal'].some(f=>plain(input[f])&&!clean(input[f]).rejected.length&&!overAdvice(f));
- if(eng?.uncalibrated&&!game&&!seedVersion&&!relayDiff){s=merge(s,clone(eng.uncalibrated));layers.push('engine-uncalibrated');}
+ if(eng?.uncalibrated&&!game&&!seedVersion&&!relayDiff){s=merge(s,clone(eng.uncalibrated));layers.push('engine-uncalibrated');
+  /* what holds only while the engine's own text layout hides the dialogue (hide.preflight, drawsHidden, glyphTrial): a build whose layout
+     was not found is measured and calibrated like any other game. input.layoutReady: the engine that said it found it (HookNative layoutNotNeeded) */
+  if(eng.uncalibratedReady&&input.layoutReady===engine){s=merge(s,clone(eng.uncalibratedReady));layers.push('engine-uncalibrated-ready');}}
  const family=eng?.families?.find(f=>f.matches(game?.key,exeName(input.exe)));
  if(family){s=merge(s,clone(family.settings));layers.push('engine-'+family.id);}
  // A Unity library entry can have a more specific scenario engine.

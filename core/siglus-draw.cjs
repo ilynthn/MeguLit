@@ -166,13 +166,16 @@ function body(h,s,m){
  const place=(r,o)=>{const rects=shift(boxes(r),o.ox,o.oy);return [...r.text].slice(0,r.n).map((ch,i)=>({ch:ch>='\ue000'&&ch<'\uf900'||ch==='\ufffc'?'　':ch,rect:rects[i]}));};/* a picture character stays the game's */
  const put=(r,o)=>Body.add(h,{engine:'siglus',message:r.msg,canvas,cells:place(r,o),color:r.color,ruby:r.ruby});
  if(m.ev==='run'&&m.role==='line'&&m.layout==='print'&&m.hidden&&m.msg){
-  if(s.bodyRuns?.msg!==m.msg)s.bodyRuns={msg:m.msg,area:m.area,runs:[]};
-  s.bodyRuns.runs.push(m);
+  /* the messages still waiting for the place of their area, and the last one */
+  let one=s.bodyRuns?.at(-1);
+  if(one?.msg!==m.msg)s.bodyRuns=[...(s.bodyRuns||[]).filter(b=>b.waits),one={msg:m.msg,area:m.area,runs:[],waits:false}].slice(-64);
+  one.runs.push(m);
   const o=s.tracker.origins.get(m.area)||(m.ox!==undefined?m:null);
-  if(o)put(m,o);
- }else if(m.ev==='origin'&&s.bodyRuns?.area===m.area){
-  if(h.engineBody?.message?.key===s.bodyRuns.msg)Body.move(h,s.bodyRuns.runs.flatMap(r=>place(r,m)));
-  else for(const r of s.bodyRuns.runs)put(r,m);
+  if(o)put(m,o);else one.waits=true;
+ }else if(m.ev==='origin')for(const b of s.bodyRuns||[]){
+  if(b.area!==m.area)continue;
+  if(b.waits){b.waits=false;for(const r of b.runs)put(r,m);}
+  else if(h.engineBody?.message?.key===b.msg)Body.move(h,b.runs.flatMap(r=>place(r,m)));
  }
 }
 function receive(h,line){

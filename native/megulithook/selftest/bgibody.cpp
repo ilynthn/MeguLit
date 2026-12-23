@@ -71,6 +71,10 @@ int main(){
   Check(Count("text=\xe3\x81\x82\xe3\x81\x84")==1&&AllHidden(),"nodes between two characters keep the line whole, reading glyphs are hidden with it");m.Free();}
  {Logs.clear();Drew.clear();Chain m;for(int i=0;i<40;i++)m.Add(0x82a0,i%20*24,i/20*32);m.Type();size_t longest=0;for(auto &l:Logs)longest=max(longest,l.size());
   Check(Logs.size()==3&&Count(" at=0 ")==1&&Count(" at=16 ")==1&&Count(" at=32 ")==1&&longest<500,"a long message goes out in records that fit the pipe");m.Free();}
+ {// a font whose pictures are twice as wide as their step: 18 characters on a row, two on the next, then a message of one
+  Logs.clear();Chain m;for(int i=0;i<20;i++)m.Add(0x82a0,i%18*34,i/18*45,68,51);m.Type();
+  Check(Logs.size()==2&&Count("650,520,34 text=")==1&&Count("pen=684,520,34;718,520,34;140,565,34;174,565,34 text=")==1&&!Count(",68"),"the last character of a record, a row and a message is as wide as the others");m.Free();
+  Logs.clear();Chain n;n.Add(0x82a2,0,0,68,51);n.Type();Check(Count("pen=140,520,34 text=")==1,"so is a message of one character");n.Free();}
  {Logs.clear();Drew.clear();Chain m;m.Add(0x82a0,0,0);m.Add(0x82a2,24,0);m.Type(0,1);InterlockedExchange(&BgiBody::Hide,0);m.Type(1);Check(AllHidden(),"a message is hidden as a whole: switching off shows the game's text from the next one");m.Free();
   Drew.clear();Chain n;n.Add(0x82a0,0,0);n.Type();Check(NoneHidden(),"off: the game draws its own text again");n.Free();InterlockedExchange(&BgiBody::Hide,1);}
  {Logs.clear();Drew.clear();Global=0;Chain m;m.Add(0x82a0,0,0);m.Type();Check(NoneHidden()&&Logs.empty(),"without the screen's size nothing is hidden");m.Free();Global=(DWORD)Display;}

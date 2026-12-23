@@ -17,7 +17,7 @@ test('the keys are on for a game of these engines nobody calibrated, off for a s
  const nscr=['page.rowContinues','source.labelRecheck','source.joinWraps','hide.awayWithoutLine','draw.placedRubyFit'];
  for(const k of kiri){assert.equal(Profiles.get(Profiles.profileFor({engine:'kirikiri'}),k,null),true,k);assert.equal(Profiles.get(seededFor('kirikiri'),k,null),false,k);}
  for(const k of nscr){assert.equal(Profiles.get(Profiles.profileFor({engine:'nscripter'}),k,null),true,k);assert.equal(Profiles.get(seededFor('nscripter'),k,null),false,k);}
- for(const e of LAYOUT)for(const k of ['page.engineRows','page.reportClear','page.rowContinues','page.engineRowsFit','page.pageVerdict','source.labelRecheck','source.joinWraps','hide.awayWithoutLine','hide.drawsHidden','draw.placedRubyFit','draw.engineBody'])
+ for(const e of LAYOUT)for(const k of ['page.engineRows','page.reportClear','page.rowContinues','page.engineRowsFit','page.pageVerdict','source.labelRecheck','source.joinWraps','hide.awayWithoutLine','draw.placedRubyFit','draw.engineBody'])
   {assert.equal(Profiles.get(Profiles.profileFor({engine:e}),k,null),true,e+' '+k);assert.notEqual(Profiles.get(seededFor(e),k,null),true,e+' '+k);}
  for(const e of ['renpy','unity'])for(const k of kiri)assert.equal(Profiles.get(Profiles.profileFor({engine:e}),k,null),false,e+' '+k);
 });

@@ -54,14 +54,24 @@ test('字表里没有对应文字的图形字留给游戏画，阅读层在它�
  commit(g,1,0,'の'+cs[at]+'声',150,900);assert.deepEqual(g.page().lines.map(l=>l.text),['の　声']);
 });
 
-test('字码表从游戏自己的剧本量出来；剧本读不出时引擎照常画字，不藏',t=>{
+test('剧本量出来的字码表先和文本流对上两句才藏；对不上、没对过时引擎照常画字，阅读层不画认错的字',t=>{
  const {mpk}=require('./helpers/scenario-containers.cjs'),M=require('../services/original-engines/mages.cjs')._internal,list=[...M.charset('sgmde')];
  const text=[...'俺は大きな声で言った。前に出て、上を見て、下を見た。'],body=Buffer.alloc(text.length*2+1,0xff);text.forEach((c,i)=>body.writeUInt16BE(0x8000|list.indexOf(c),i*2));
  const n=700,head=Buffer.alloc(16+n*4);head.write('SC3\0',0,'latin1');head.writeUInt32LE(12,4);head.writeUInt32LE(12+n*4,8);for(let i=0;i<n;i++)head.writeUInt32LE(head.length+i*body.length,12+i*4);
+ const page=(seq,s)=>{const c=[...s].map(ch=>list.indexOf(ch).toString(16).padStart(4,'0')).join(''),k=[...s].length;
+  g.hook.magesDraw(`ToMe_DRAWRUN engine=mages ev=add page=0 seq=${seq} role=line from=0 n=${k} scale=1.5 codes=${c}`);
+  g.hook.magesDraw(`ToMe_DRAWBOX engine=mages page=0 seq=${seq} at=0 rects=${Array.from({length:k},(_,i)=>`${30*i},900,30,45`).join(';')} color=${Array(k).fill('ffffff').join(',')} flag=${Array(k).fill(0).join(',')}`);};
+ const kana='あのひとはだれなのでしょうか',kana2='それはここにありますからね';
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-mages-cs-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
  const g=live(t,UNSEEDED),first=()=>ED.krkrControlText(ED.settings(g.hook.hookDrawProfile())).split('\r\n')[0];
  g.hook.enabled=true;g.hook.profileInput={folder:dir};assert.equal(first(),'#cfg roles=1 embed=0 zh=1');
  fs.mkdirSync(path.join(dir,'USRDIR'));fs.writeFileSync(path.join(dir,'USRDIR','script.mpk'),mpk([['STORY.SCX',Buffer.concat([head,...Array(n).fill(body)])]]));
- assert.equal(D.charsetOf(dir),'sgmde');const unread=/^#cfg roles=1 embed=0 zh=1 srcHide=1 body=1 unread=([\d,-]+)$/.exec(first())?.[1];
+ assert.equal(D.charsetOf(dir),'sgmde');
+ g.hook.state.hookSource=kana;page(1,kana);g.hook.state.hookSource=kana2;page(2,kana2);assert.equal(first(),'#cfg roles=1 embed=0 zh=1','各字码表的假名都一样，只对上假名不算');
+ page(1,'俺は大きな声で言った。');g.hook.state.hookSource='まったく別の言葉だった。';page(2,'前に出て、上を見て。');
+ assert.equal(first(),'#cfg roles=1 embed=0 zh=1','没对上：不藏');assert.equal(g.sent.filter(m=>m.type==='textPlacePage'&&m.lines.length).length,0);
+ g.hook.state.hookSource='前に出て、上を見て。';page(3,'下を見た大きな声だ');assert.equal(first(),'#cfg roles=1 embed=0 zh=1','对上一句还不够');
+ g.hook.state.hookSource='下を見た大きな声だ';g.hook.magesDraw('ToMe_DRAWRUN engine=mages ev=clear page=0 seq=3');
+ const unread=/^#cfg roles=1 embed=0 zh=1 srcHide=1 body=1 unread=([\d,-]+)$/.exec(first())?.[1];
  const last=list.length;assert.ok(unread?.startsWith('102-127,')&&unread.endsWith(','+last+'-'),'没有文字的图形字和字表以外的字由游戏画：'+unread);
 });

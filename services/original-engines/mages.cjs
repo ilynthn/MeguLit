@@ -23,15 +23,16 @@ const COMMON=/言|思|見|自分|何|今|人|私|俺|時間|気|前|手|目|声|
 function charsetScores(buf){const out={};if(buf.length<12||buf.toString('latin1',0,4)!=='SC3\0')return out;const so=buf.readUInt32LE(4),ro=buf.readUInt32LE(8);if(so<12||ro<so||ro>buf.length)return out;
  for(const id of CHARSETS){const cs=charset(id);let hit=0;for(let q=so;q+4<=ro;q+=4){const at=buf.readUInt32LE(q);if(at<buf.length)hit+=(decodeString(buf,at,cs).text.match(COMMON)||[]).length;}out[id]=hit;}
  return out;}
+function kanjiIn(buf,cs){if(buf.length<12||buf.toString('latin1',0,4)!=='SC3\0')return 0;const so=buf.readUInt32LE(4),ro=buf.readUInt32LE(8);let n=0;if(so<12||ro<so||ro>buf.length)return 0;for(let q=so;q+4<=ro;q+=4){const at=buf.readUInt32LE(q);if(at<buf.length)n+=(decodeString(buf,at,cs).text.match(/\p{Script=Han}/gu)||[]).length;}return n;}
 /* another list must clearly beat the default sghd: a few common characters also turn up by chance in scrambled text */
 const bestOf=sc=>{const base=sc.sghd||0;let best='sghd',score=base;for(const id of CHARSETS)if(id!=='sghd'&&(sc[id]||0)>score&&(sc[id]||0)>=base*1.2+3){score=sc[id];best=id;}return best;};
 /* a game uses one list: decided once per script.mpk over a sample of scenes (a short menu scene alone can mislead) */
 const gameMemo=new Map();
 function gameCharset(file){return measured(file).id;}
-/* the list and how many common words it read: none = the scripts say nothing about it */
-function measured(file){const key=file+'|'+stat(file);if(gameMemo.has(key))return gameMemo.get(key);const sum={};
- try{const list=mpkList(file).filter(e=>SCX(e.name)&&e.size>4000);for(const e of list.filter((_,k)=>k%Math.max(1,Math.floor(list.length/12))===0).slice(0,12)){const sc=charsetScores(mpkRead(file,e));for(const id in sc)sum[id]=(sum[id]||0)+sc[id];}}catch{}
- const id=bestOf(sum),out={id,hits:sum[id]||0};gameMemo.set(key,out);return out;}
+/* the list, how many common words it read and in how many kanji: none = the scripts say nothing about it */
+function measured(file){const key=file+'|'+stat(file);if(gameMemo.has(key))return gameMemo.get(key);const sum={},bufs=[];
+ try{const list=mpkList(file).filter(e=>SCX(e.name)&&e.size>4000);for(const e of list.filter((_,k)=>k%Math.max(1,Math.floor(list.length/12))===0).slice(0,12)){const buf=mpkRead(file,e),sc=charsetScores(buf);bufs.push(buf);for(const id in sc)sum[id]=(sum[id]||0)+sc[id];}}catch{}
+ const id=bestOf(sum),out={id,hits:sum[id]||0,kanji:bufs.reduce((n,b)=>n+kanjiIn(b,charset(id)),0)};gameMemo.set(key,out);return out;}
 const tagged=(file,e)=>{const b=mpkRead(file,e);b.magesCharset=gameCharset(file);return b;};
 function pickCharset(buf){return charset(buf&&CHARSETS.includes(buf.magesCharset)?buf.magesCharset:bestOf(charsetScores(buf)));}
 // MPK v2: "MPK\0", version 2.0, entry count (u64), index at 0x40 of 256-byte entries (compression, id, offset, size,

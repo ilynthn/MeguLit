@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
 #include "MinHook.h"
 #include "BgiDrawSig.h"
@@ -84,8 +85,29 @@ static bool Whole(const std::vector<Cell> &cells) {
   }
   return size > 0 && size < 1000;
 }
+/* A character's picture can be wider than its step (this font's outline doubles it): the reader is told the step. It is where the next
+   character on the row stands; the last one of a row has the step the others with a picture that wide have, in this message or an earlier one */
+static std::vector<std::pair<long, long>> Steps;
+static long StepTo(const std::vector<Cell> &cells, size_t i) {
+  return i + 1 < cells.size() && cells[i + 1].y == cells[i].y && cells[i + 1].x > cells[i].x ? cells[i + 1].x - cells[i].x : 0;
+}
+static void Learn(const std::vector<Cell> &cells) {
+  for (size_t i = 0; i < cells.size(); i++) {
+    const long wide = *(const long *)(cells[i].node + 0x28), step = StepTo(cells, i); size_t k = 0;
+    if (!step || step > wide) continue;
+    while (k < Steps.size() && Steps[k].first != wide) k++;
+    if (k == Steps.size()) Steps.push_back({wide, step}); else Steps[k].second = step;
+  }
+  if (Steps.size() > 64) Steps.erase(Steps.begin(), Steps.end() - 64);
+}
+static long Wide(const std::vector<Cell> &cells, size_t i) {
+  const long wide = *(const long *)(cells[i].node + 0x28), step = StepTo(cells, i);
+  if (step) return step < wide ? step : wide;
+  for (const auto &s : Steps) if (s.first == wide) return s.second;
+  return wide;
+}
 static void Say(const std::vector<Cell> &cells, long dx, long dy, int w, int h) {
-  long size = 0;
+  long size = 0; Learn(cells);
   for (size_t i = 0; i < cells.size(); i++) {
     const long high = *(const long *)(cells[i].node + 0x2c); if (high > size) size = high;
     const char *reading = *(const char *const *)(cells[i].node + 0x38); long wide = *(const long *)(cells[i].node + 0x3c);
@@ -98,7 +120,7 @@ static void Say(const std::vector<Cell> &cells, long dx, long dy, int w, int h) 
     char head[160]; sprintf_s(head, "ToMe_DRAWRUN engine=bgi body=%u at=%u canvas=%d,%d size=%ld color=%08x pen=", Serial, (unsigned)i, w, h, size, OpenColor);
     std::string pens, text;
     for (int k = 0; k < 16 && i < cells.size(); k++, i++) {
-      char pen[48]; sprintf_s(pen, "%s%ld,%ld,%ld", k ? ";" : "", cells[i].x + dx, cells[i].y + dy, *(const long *)(cells[i].node + 0x28));
+      char pen[48]; sprintf_s(pen, "%s%ld,%ld,%ld", k ? ";" : "", cells[i].x + dx, cells[i].y + dy, Wide(cells, i));
       pens += pen; text += CharOf(cells[i].code);
     }
     Msg::Log("%s%s text=%s", head, pens.c_str(), text.c_str());

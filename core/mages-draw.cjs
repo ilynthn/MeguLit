@@ -110,12 +110,53 @@ function viewport({bb=[0,0],client=[0,0]}={}){
    reported again with more text (CHAOS;CHILD's split lines); a clear (or the page starting over) reports that line once more,
    empty and not hidden (the protocol's "gone"); choices are one UI snapshot per page (group C / Y<page>) and an empty snapshot at
    the clear; the speaker is role=name (group N). Only complete units go out (every character has its box). */
-/* the charset of a game no version table names: its own script says (services/original-engines/mages.cjs), 'sghd' when it has none to read */
-function charsetOf(folder){try{const m=require('../services/original-engines/mages.cjs'),f=folder?m.sources(folder)[0]:null,c=f?m._internal.measured(f):null;return c?.hits>=10?c.id:null;}catch{return null;}}
+/* the charset of a game no version table names: its own script says (services/original-engines/mages.cjs), 'sghd' when it has none to read.
+   One kanji in six or so of real dialogue is a common word's; in a scrambled reading one in sixty */
+function charsetOf(folder){try{const m=require('../services/original-engines/mages.cjs'),f=folder?m.sources(folder)[0]:null,c=f?m._internal.measured(f):null;return c?.hits>=10&&c.hits>=c.kanji*0.05?c.id:null;}catch{return null;}}
+/* A list guessed from the script can be the wrong one, and the reader would then draw other characters than the game: until a list read
+   the engine's own pages the way the text stream reads them (a reader of its own, with its own lists) the pages are only watched and
+   the game draws its dialogue. Two different lines have to agree, and enough different kanji in them: the lists share their kana, a wrong
+   one only shows in the kanji. Where several lists agree, the script's own one is taken */
+const uncalibrated=p=>p?.draw?.engineBody===true&&!p.draw.engineTable;
+const plain=s=>[...String(s||'').normalize('NFKC')].filter(c=>/[\p{L}\p{N}]/u.test(c)).join('');
+function check(h){const pid=h.gamePid?.()||0;if(h.magesCheck?.pid!==pid)h.magesCheck={pid,id:null,texts:[],pages:new Map(),agreed:new Map()};return h.magesCheck;}
+function watch(h,line){
+ const c=check(h);if(c.id)return;
+ const r=parse(line);
+ if(r&&['add','more','clear'].includes(r.kind)){
+  const key=r.page+':'+r.seq;let page=c.pages.get(key);
+  if(!page){c.pages.set(key,page={stream:[]});if(c.pages.size>6)c.pages.delete(c.pages.keys().next().value);}
+  if(r.kind==='add'&&r.from===0)page.stream=[];
+  if(r.codes)page.stream.push(...r.codes);
+ }
+ const text=plain(h.state?.hookSource);
+ if([...text].length>=5&&c.texts.at(-1)!==text){c.texts.push(text);if(c.texts.length>4)c.texts.shift();}
+ const lists=require('../services/original-engines/mages.cjs')._internal;
+ for(const page of c.pages.values())for(const id of lists.CHARSETS){
+  const t=new PageTracker({charset:lists.charset(id)});t.feed({kind:'add',page:0,seq:1,from:0,codes:page.stream});
+  const read=plain(t.view(0)?.text);
+  if(/\p{Script=Han}/u.test(read)&&c.texts.includes(read)){if(!c.agreed.has(id))c.agreed.set(id,new Set());c.agreed.get(id).add(read);}
+ }
+ const good=[...c.agreed].filter(([,lines])=>lines.size>=2&&new Set([...lines].join('').match(/\p{Script=Han}/gu)).size>=4).map(([id])=>id),own=charsetOf(h.profileInput?.folder);
+ const id=good.includes(own)?own:good.length===1?good[0]:null;if(!id)return;
+ c.id=id;h.trace?.('mages: the text stream confirms the character list '+id+', the dialogue can be left to the reader');h.magesLive=null;h.drawSync?.();require('./engine-body.cjs').ready(h);
+}
+const confirmed=h=>!!check(h).id;
+/* the character list the live records are read with */
+const listFor=h=>check(h).id||charsetOf(h.profileInput?.folder)||'sghd';
+function receive(h,line){
+ if(line.length>1000)return;
+ const t=h.profile?.draw?.engineTable,ours=uncalibrated(h.profile);if(ours)watch(h,line);
+ const pid=h.gamePid?.()||0;
+ if(!h.magesLive||h.magesLive.pid!==pid){h.magesLive=new MagesLive({table:t&&t.engine==='mages'?t:{charset:listFor(h)}});h.magesLive.pid=pid;}
+ const out=h.magesLive.feed(line);
+ if(ours&&!check(h).id&&!h.magesLive.hidden)return;/* what an unconfirmed list reads is nobody's text */
+ for(const rec of out)h.charRects(rec);
+}
 /* its characters would come out as other characters: the game keeps drawing its dialogue */
 function profile(h,p){
- if(p?.draw?.engineBody!==true||p.draw.engineTable)return p;
- const id=charsetOf(h.profileInput?.folder);
+ if(!uncalibrated(p))return p;
+ const id=check(h).id;
  return {...p,draw:{...p.draw,...(id?{unread:unreadOf(id)}:{sourceHide:0,engineBody:false})}};
 }
 /* a glyph the list has no letter for (a heart, a button picture, a code past its end): the game keeps drawing it on a hidden page
@@ -149,6 +190,7 @@ class MagesLive{
   else{out.push(this.rec({line,rects:[],text:''}));if(this.sent.get(key+'/name'))out.push(this.rec({line,rects:[],text:'',role:'name',id:'N:',box:[0,0,0,0]}));}
   for(const k of [...this.sent.keys()])if(k===key||k.startsWith(key+'/'))this.sent.delete(k);
   return out;}
+ get hidden(){return [...this.t.pages.values()].some(u=>u.hidden);}
  feed(raw){const r=typeof raw==='string'?parse(raw):raw;if(!r)return [];
   if(r.kind==='view'){this.view={bb:r.bb,client:r.client};return [];}
   if(r.kind==='glyph'||r.kind==='on'||r.kind==='off'||r.kind==='note'||r.kind==='show')return [];
@@ -171,4 +213,4 @@ class MagesLive{
   return out;}
 }
 
-module.exports={parse,PageTracker,toChars,viewport,MagesLive,charsetOf,profile,SEL_PAGE,SYSSEL_PAGE};
+module.exports={parse,PageTracker,toChars,viewport,MagesLive,charsetOf,profile,confirmed,receive,SEL_PAGE,SYSSEL_PAGE};

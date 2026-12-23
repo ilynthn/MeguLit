@@ -23,7 +23,8 @@ async function throughBridge(t,profile,lines){
  for(const f of ['HookBridge.exe','LunaHost64.dll','LunaHook32.dll','LunaHook64.dll'])fs.writeFileSync(path.join(dir,f),'test');
  t.mock.method(HookNative,'syncShippedHook',()=>{});t.mock.method(HookNative,'fetchRuntimeDump',()=>{});
  g.hook.spawn=()=>child;g.hook.wanted=true;g.hook.windowState={bound:true};
- g.hook.start({pid:424243,hwnd:'123',name:'game.exe',started:'1797256526000'});g.hook.hidingWanted=true;
+ const game={pid:424243,hwnd:'123',name:'game.exe',started:'1797256526000'};g.hook.target=game;g.hook.setProfile(profile,{engine:profile.engine,exe:'game.exe'});
+ g.hook.start(game);g.hook.hidingWanted=true;
  for(const line of lines)child.stdout.write(JSON.stringify({type:'hookEngineDraw',engine:profile.engine,line})+'\n');
  await new Promise(r=>setTimeout(r,50));
  const texts=g.page()?.lines.map(l=>l.text)||[];
