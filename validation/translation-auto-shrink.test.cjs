@@ -86,8 +86,8 @@ test('a placed translation shrinks only when it does not fit, and Alt+T can turn
   const inside = m => assert.ok(m.bottom <= BOTTOM + .5 && m.inkBottom <= BOTTOM + 4, JSON.stringify(m));
 
   /* the kernel keeps 1.5 rows free above the client's bottom for a game's own buttons (placement.translationButtonRows): there a
-     two-row translation is made smaller, but never below 85 % */
-  const reserved = await measure('今日は晴れ', long, 570);
+     two-row translation is made smaller when .8 of its size shows all of it (2026-12-23); what is longer keeps its size and scrolls */
+  const reserved = await measure('今日は晴れ', long, 570), little = await measure('明日も晴れ', long, 562);
   // a game whose diff says nothing sits under its text box gets the whole height
   const reserveLines = lines => page.evaluate(lines => { const p = window.MeguLitProfile || {}, get = p.get; window.MeguLitProfile = { ...p, get: (key, fallback) => key === 'placement.translationButtonRows' ? lines : get ? get.call(p, key, fallback) : fallback }; }, lines);
   await reserveLines(0);
@@ -99,8 +99,10 @@ test('a placed translation shrinks only when it does not fit, and Alt+T can turn
   const off = await measure('雨が止んだ', long, 625);
   t.diagnostic(JSON.stringify({ reserved, fit, tight, after, control, off }));
 
-  await t.test('the button reserve shrinks a two-row translation by at most 15 %', () => {
-    assert.ok(reserved.size < 24 && reserved.size >= Math.ceil(24 * .85), JSON.stringify(reserved));
+  await t.test('the button reserve shrinks a two-row translation by at most 20 %, or leaves its size alone', () => {
+    assert.ok(little.size < 24 && little.size >= Math.ceil(24 * .8), JSON.stringify(little));
+    inside(little);
+    assert.equal(reserved.size, 24, JSON.stringify(reserved));
     assert.ok(reserved.bottom <= BOTTOM - 1.5 * 40 + .5, JSON.stringify(reserved));
     inside(reserved);
   });

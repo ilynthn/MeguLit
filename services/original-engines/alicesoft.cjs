@@ -108,7 +108,7 @@ function walk(sco,{ain=null,utf8=null}={},offsets){const c=sco,hdr=c.readUInt32L
      if(menu){p+=4;/* inline item: $label text$ */const [t,q]=messageRun(c,p,utf8);if(c[q]===0x24){if(t.length)say(t,'choice');p=q+1;menu=false;ev.push({page:true});}}break;
     case 0x23:p+=4;p=cali(c,p);break;
     case 0x7e:{const pg=c.readUInt16LE(p);p+=2;if(pg===0||pg===0xffff)p=cali(c,p);else p+=4;break;}
-    case 0x41:ev.push(offsets?{page:true,wait:true}:{page:true});break;
+    case 0x41:ev.push({page:true,wait:true});break;
     case 0x52:ev.push({br:true});break;
     case MSG:{const e=c.indexOf(0,p);if(e<0)throw Error('SCO_STR');const t=c.subarray(p,e);p=e+1;if(t.length)say(utf8?t.toString('utf8'):t,'text');break;}
     case AIN_MSG:{const id=c.readUInt32LE(p);p+=4;const m=ain?.messages?.[id];if(offsets&&!m)return null;if(m&&m.length)say(offsets&&utf8?m.toString('utf8'):m,'text');break;}

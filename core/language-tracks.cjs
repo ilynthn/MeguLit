@@ -129,7 +129,17 @@ function stuttered(text){if(repeatedFrames(text))return true;const c=[...String(
    a run of growing prefixes of one string (each step may come twice, every character may be doubled). Three or more steps of
    three or more lengths growing one character at a time are a typewriter dump, never a line: a stammer has its comma (「わ、わた、わたし」) and a line
    said twice is two equal pieces. */
-function typedOut(text){let s=[...String(text||'').replace(/\s+/g,'')];if(s.length<6||s.length>400)return false;
+/* 2026-12-23 (a YU-RIS game's two options): the engine hands its drawing call the text from the current glyph on, so LunaHook's YU-RIS2
+   gives 「公園へ行く園へ行くへ行く行くく」, often without its beginning, and that became a third option. Read from the end: the last character, the
+   last two, the last three, … each of them ending with the one after it; the whole text may repeat them (one pass per outline stroke) and
+   its first piece may be cut. Three pieces are needed, the last two characters different (「うああああああ」 is a voice). */
+function fromEachGlyph(s){const tail=(t,of)=>t.length<=of.length&&t.every((c,i)=>c===of[of.length-t.length+i]);
+ for(let stop=s.length,chain=null;;){let at=stop,n=0;while(at>n&&tail(s.slice(at,at+n),s.slice(at-n-1,at))){n++;at-=n;}
+  if(n<3)return !!chain&&tail(s.slice(0,stop),chain);/* the pass before this one, cut */
+  if(s[stop-1]===s[stop-3])return false;
+  if(tail(s.slice(0,at),s.slice(at,at+n)))return true;/* its first piece, cut or nothing */
+  chain=s.slice(at,stop);stop=at;}}
+function typedOut(text){let s=[...String(text||'').replace(/\s+/g,'')];if(s.length<6||s.length>400)return false;if(fromEachGlyph(s))return true;
  const halved=s.length%2===0&&s.every((c,i)=>i%2===0||c===s[i-1])?s.filter((c,i)=>i%2===0):null;
  const steps=t=>{const n=t.length;for(let L=Math.min(n-1,120);L>=2;L--){const F=t.slice(n-L),lens=[L];if(F[0]===F[1])continue;/* 「ああああ！」 is a voice, not steps */let end=n-L,ok=true;
    while(end>0){let found=0;for(let l=Math.min(end,lens[lens.length-1]);l>=1;l--){let eq=true;for(let k=0;k<l;k++)if(t[end-l+k]!==F[k]){eq=false;break;}if(eq){found=l;break;}}if(!found){ok=false;break;}lens.push(found);end-=found;}

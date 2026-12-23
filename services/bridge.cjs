@@ -288,6 +288,10 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
      DirectPlay is prepared while the game runs, anything else is remembered for this folder */
   if(!privateLaunchPolicy)featureWatch=require('../core/windows-features.cjs').watch(gameDir,{trace,onFeature:feature=>{if(/^directplay$/i.test(feature)){const dp=require('../core/directplay.cjs').prepare(gameDir,{root,exe:game.executable,all:true});trace('directplay',dp);}}});
   const prepareEnginePath=async()=>{if(disabled())return;try{let ownerTestGrant=null;try{const P=require('../core/profiles/index.cjs'),engine=P.engineId(profile.engine||game.engine||require('../core/library.cjs').engineOf(path.dirname(game.executable))?.name);ownerTestGrant=await require('../core/owner-tests.cjs').resolve(root,{exe:game.executable,engine});}catch{}let prefs={};try{prefs=JSON.parse(fs.readFileSync(path.join(root,'data','preferences.json'),'utf8'))||{};}catch{}textPath=await require('../core/text-paths-launch.cjs').prepare({root,exe:game.executable,profile,original,gameId:game.id,title:game.title,ownerTestGrant,unityPlugin:name=>require('./adapt-components.cjs').useNative(componentGame,'runtime/unity-text/'+name),enabled:prefs.ownTextOutput===true||(()=>{try{return JSON.parse(fs.readFileSync(path.join(root,'data','config','gal-preferences.json'),'utf8')).textRenderer==='compositor';}catch{return false;}})(),trace});}catch(error){textPath=null;trace('text-paths-failed',{error:String(error?.message||error).slice(0,160)});}};
+  const processGone=pid=>{try{process.kill(Number(pid),0);return null;}catch(error){return error.code==='ESRCH'?0:null;}};
+  /* gone() gives the game's exit code once it has ended, null while it runs */
+  const joinEnginePath=gone=>{try{const tp=require('../core/text-paths-launch.cjs');const join=(n=0)=>{if(!currentLaunch()||disabled()){textPath.session.stop();return;}const hook=runtime?.reader?.gal?.hooks;if(hook){if(textPath.path==='web')textPath.owner=state;tp.attach(textPath,hook);return;}if(n<20)setTimeout(()=>join(n+1),1500).unref?.();};join();textPath.connect().catch(()=>{});
+    const exitWatch=setInterval(()=>{const code=gone();if(code!==null){clearInterval(exitWatch);try{textPath.session.exited(code);Promise.resolve(textPath.session.stop()).then(()=>runtime?.forgetTextPath?.(textPath.session),()=>{});}catch{}}},2000);exitWatch.unref?.();}catch(error){trace('text-paths-attach-failed',{error:String(error?.message||error).slice(0,160)});}};
   if(rgssPath&&!launchVia&&!elevation&&!windowsLaunch){await prepareEnginePath();if(componentGame)require('./adapt-components.cjs').bindAlias(textPath?.exe,componentGame);}
   let state;
   // "Japanese system environment": non-Unicode Japanese games (WA2) show their own dialogs garbled under a Chinese locale.
@@ -357,9 +361,12 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
    /* 2026-12-23 a program that asks for administrator rights (RealLive ships <exe>.manifest) starts in the Japanese environment too: the
       Windows start below carries no locale, and the game stopped at 「This Game is Japan Only」. LEProc passes MeguLit's rights on, and
       asks Windows itself when MeguLit has none. */
-   const localeExe=textPath?.path==='rgss'?textPath.exe:game.executable;let result=await lib.locale.launch(localeExe,{trace,playOnly:disabled(),cancelled});
-   if(result.needLocaleEmulator){trace('locale-emulator-install',{});await lib.locale.ensure();result=await lib.locale.launch(localeExe,{trace,playOnly:disabled(),cancelled});if(result.needLocaleEmulator)throw Error('LOCALE_EMULATOR_REQUIRED');}
+   /* a web game's page is read through its debugging port, whichever way the program is started */
+   if(!rgssPath&&!privateLaunchPolicy&&require('../core/text-paths-web.cjs').chromiumShell(game.executable)){await prepareEnginePath();if(textPath){runtime?.trackTextPath?.(textPath);if(disabled()){await textPath.session.stop();textPath=null;}}}
+   const localeExe=textPath?.path==='rgss'?textPath.exe:game.executable,options={trace,playOnly:disabled(),cancelled,args:textPath?.path==='web'?textPath.args:[]};let result=await lib.locale.launch(localeExe,options);
+   if(result.needLocaleEmulator){trace('locale-emulator-install',{});await lib.locale.ensure();result=await lib.locale.launch(localeExe,options);if(result.needLocaleEmulator)throw Error('LOCALE_EMULATOR_REQUIRED');}
    state={pid:result.gamePid,started:result.started,locale:'japanese'};
+   if(textPath?.path==='web')joinEnginePath(()=>processGone(state.pid));
   }else if(elevation||windowsLaunch){
    stage='windows-launch';
    await require('./game-process.cjs').shellOpen(root,game.executable);
@@ -456,7 +463,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
     const LE=require('../core/locale-emulator.cjs'),fallbackExe=textPath?.path==='rgss'?textPath.exe:game.executable;
     if(error.message!=='GAME_PROCESS_EXITED'||followed?.followed()||steam||elevation||windowsLaunch||((error.exitedAt??error.absenceStartedAt??Date.now())-startedAt>3000&&error.detail!=='HELPER_FINISHED_WITHOUT_GAME')||!LE.x86(fallbackExe)||LE.steamApi(fallbackExe))throw error;
     const lib=runtime?.library?.()||new(require('../core/library.cjs').Library)(require('../core/layout.cjs'));
-    trace('locale-fallback',error.detail?{reason:error.detail}:{});stage='locale-start';const result=await lib.locale.launch(fallbackExe,{trace,playOnly:disabled(),cancelled});if(result.needLocaleEmulator)throw error;
+    trace('locale-fallback',error.detail?{reason:error.detail}:{});stage='locale-start';const result=await lib.locale.launch(fallbackExe,{trace,playOnly:disabled(),cancelled,args:textPath?.path==='web'?textPath.args:[]});if(result.needLocaleEmulator)throw error;
     state={pid:result.gamePid,started:result.started,locale:'japanese'};
     }
    }
@@ -464,8 +471,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
    /* ③ dot font: the game must live 20 s with it, or the crash canary turns it off for this game */
    if(fontDot)fontDot.watch(state?.pid);
    /* ③ the engine path joins the hook reader once the game is up; its exit code goes to the crash canary */
-   if(textPath&&textPath.path!=='rgss'){try{const tp=require('../core/text-paths-launch.cjs');const join=(n=0)=>{if(!currentLaunch()||disabled()){textPath.session.stop();return;}const hook=runtime?.reader?.gal?.hooks;if(hook){if(textPath.path==='web')textPath.owner=state;tp.attach(textPath,hook);return;}if(n<20)setTimeout(()=>join(n+1),1500).unref?.();};join();textPath.connect().catch(()=>{});
-    const exitWatch=setInterval(()=>{if(child.exit){clearInterval(exitWatch);try{textPath.session.exited(child.exit.code??-1);Promise.resolve(textPath.session.stop()).then(()=>runtime?.forgetTextPath?.(textPath.session),()=>{});}catch{}}},2000);exitWatch.unref?.();}catch(error){trace('text-paths-attach-failed',{error:String(error?.message||error).slice(0,160)});}}
+   if(textPath&&textPath.path!=='rgss')joinEnginePath(()=>state?.locale==='japanese'?processGone(state.pid):child.exit?child.exit.code??-1:null);
   }
   if(textPath?.path==='rgss'){runtime?.trackTextPath?.(textPath);const tp=require('../core/text-paths-launch.cjs');const join=(n=0)=>{if(textPath.session.stopped)return;if(!currentLaunch()||disabled()){textPath.session.stop();return;}const hook=runtime?.reader?.gal?.hooks;if(hook){tp.attach(textPath,hook);return;}if(n<20)setTimeout(()=>join(n+1),1500).unref?.();};textPath.session.watch(state?.pid);join();}
   if(ownerPublisher&&(!Number.isSafeInteger(state?.pid)||state.pid<1||state.unverified))throw Error('OWNER_PUBLISHER_CHILD_UNCONFIRMED');

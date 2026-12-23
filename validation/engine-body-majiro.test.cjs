@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 2026-12-23 没有种子、没人校准过的 Majiro（旧版）游戏：以前正文靠 GDI 字形藏，重复的字藏不掉，位置要靠校准。
+   引擎文件的未校准层打开 draw.sourceHide（只有正文）和 draw.engineBody：剧本交给引擎的这一句，每一段照画，但画的是等宽空白，
+   字的位置由引擎的字体对象报出来。记录行由 native/megulithook/MajiroBody.h 发出（selftest/majiromessage-off.cpp 断言同样的格式）；
+   这里走真实的 HookNative → OverlayPlacement，断言阅读层收到的内容。 */
+const test=require('node:test'),assert=require('node:assert/strict');
+const Profiles=require('../core/profiles/index.cjs'),ED=require('../core/engine-draw.cjs'),B=require('../core/engine-body.cjs');
+const {live,throughBridge}=require('./helpers/engine-body-live.cjs');
+const P='ToMe_DRAWRUN engine=majiro ';
+const UNSEEDED=Profiles.profileFor({engine:'majiro',exe:'game.exe'});
+const feed=(g,...lines)=>{for(const l of lines)B.receive(g.hook,P+l);};
+const row=(n,x,y)=>Array.from({length:n},(_,i)=>`${x+i*24},${y},24`).join(';');
+const body=(m,at,n,x,y,text)=>`body=${m} at=${at} canvas=1024,768 size=24 color=ffddeeff pen=${row(n,x,y)} text=${text}`;
+
+test('没有种子的 Majiro 游戏：控制文件只要求藏正文并上报位置；选项、名字、历史的开关都不动',()=>{
+ assert.match(UNSEEDED.layers,/engine-uncalibrated/);
+ assert.equal(ED.krkrControlText(ED.settings(UNSEEDED)).split('\r\n')[0],'#cfg roles=0 embed=0 zh=1 srcHide=1 body=1');
+ const {HookNative}=require('../core/hook-native.cjs'),h=Object.create(HookNative.prototype);h.profile=UNSEEDED;h.profileInput={};h.state={};
+ assert.equal(h.bridgeProfile().bodyStream,'Majiro');
+});
+
+test('有种子的 STARLESS（STARLESS）与原来一字不差',()=>{
+ const p=Profiles.profileFor({engine:'majiro',exe:'starless.exe',title:'STARLESS'});
+ assert.doesNotMatch(p.layers,/engine-uncalibrated/);
+ assert.equal(Profiles.get(p,'draw.engineBody',null),false);
+ assert.doesNotMatch(ED.krkrControlText(ED.settings(p)),/ body=| srcHide=/);
+});
+
+test('一句分两行画：阅读层画成一句，位置和颜色是引擎的',t=>{
+ const g=live(t,UNSEEDED,{client:[1024,768]});
+ feed(g,body(1,0,3,100,600,'「春の'),body(1,3,3,100,640,'風。」'));
+ const p=g.page();
+ assert.equal(p.engineRows,true);
+ assert.deepEqual(p.lines.map(l=>l.text),['「春の風。」']);
+ assert.deepEqual(p.lines[0].rects.map(r=>r.slice(0,2)),[[100,600],[124,600],[148,600],[100,640],[124,640],[148,640]]);
+});
+
+test('全屏文字页：几句同时在页上；剧本清页时整页收走，再画出来的重新报',t=>{
+ const g=live(t,UNSEEDED,{client:[1024,768]});
+ feed(g,body(1,0,2,100,60,'朝。'),body(2,0,2,100,100,'夜。'));
+ assert.deepEqual(g.page().lines.map(l=>[l.text,l.rects[0][1]]),[['朝。',60],['夜。',100]]);
+ feed(g,'cleared=2');assert.deepEqual(g.page().lines,[]);
+ feed(g,body(2,0,2,100,60,'夜。'));assert.deepEqual(g.page().lines.map(l=>[l.text,l.rects[0][1]]),[['夜。',60]]);
+});
+
+test('桥转发的记录真的走到阅读层；没在隐藏原文时不画',async t=>{
+ const h=live(t,UNSEEDED,{hiding:false});feed(h,body(1,0,2,100,60,'朝。'));assert.deepEqual(h.sent,[]);
+ assert.deepEqual(await throughBridge(t,UNSEEDED,[P+body(1,0,2,100,60,'朝。')]),['朝。']);
+});

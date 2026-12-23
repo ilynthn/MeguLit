@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// NeXAS (UTF-8 builds), x86: the message window's text left undrawn, and where each of its characters goes (draw.engineBody,
+// docs/engine-nexas-embed.md). Every text of the game is one CString object, laid out as a whole when it is made; the message
+// window's is the one its own global names (NexasBodySig.h), at the time it is first drawn. Names, options, the backlog and the
+// menus are objects that global never names: they stay the game's.
+//   - hidden = the object draws itself with its place moved off the picture, for that one call; nothing in the game is changed, and
+//     without this hook (MeguLit gone, the bridge gone) the next frame shows the text again;
+//   - a text with something the reader cannot draw (a picture of the game's own) stays the game's as a whole;
+//   - the engine updates the object each frame, drawn or not: a text updated and not drawn is not on the screen any more.
+#pragma once
+#include <windows.h>
+#include <cstdint>
+#include <string>
+#include <vector>
+#include "NexasBodySig.h"
+#include "EngineBodyControl.h"
+#include "EngineBodyRows.h"
+namespace NexasBody {
+struct Text { std::uintptr_t self; unsigned serial; bool whole, said, gone; int missed, dx, dy; std::vector<EngineBody::Glyph> all; EngineBody::Page page; };
+static NexasBodySig::Hit Sig; static bool Found = false, Watching = false;
+static volatile LONG Hide = 0, Fresh = 0;
+static std::vector<Text> Texts; static unsigned Serial = 0; // the game's own thread only
+static const int Away = 100000;
+
+template <class T> static T At(std::uintptr_t p, int off) { return *(const T *)(p + off); }
+static bool Char(std::uintptr_t c, char (&ch)[5], int *n, int *box, std::uintptr_t *before, unsigned *color, bool *picture) {
+  __try {
+    const std::uintptr_t s = c + 0xa8; const unsigned size = At<unsigned>(s, 0x10); if (!size || size > 4) return false;
+    const char *p = At<unsigned>(s, 0x14) > 15 ? At<const char *>(s, 0) : (const char *)s;
+    for (unsigned i = 0; i < size; i++) ch[i] = p[i];
+    ch[size] = 0; *n = (int)size;
+    box[0] = At<int>(c, 0x28); box[1] = At<int>(c, 0x2c); box[2] = At<int>(c, 0x40); box[3] = At<int>(c, 0x44);
+    *before = At<std::uintptr_t>(c, 0xa4); *color = At<unsigned>(c, 0xd0); *picture = At<unsigned char>(c, 0xf4) != 0; return true;
+  } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+static size_t Chars(std::uintptr_t self, std::uintptr_t *list, size_t room) {
+  __try {
+    const std::uintptr_t *a = At<const std::uintptr_t *>(self, 0xa0), *b = At<const std::uintptr_t *>(self, 0xa4);
+    if (!a || b <= a || (size_t)(b - a) > room) return 0;
+    for (size_t i = 0; i < (size_t)(b - a); i++) list[i] = a[i];
+    return b - a;
+  } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+static bool Readable(const char *ch, int n) {
+  wchar_t w[4]; const int m = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, ch, n, w, 4);
+  return m > 0 && w[0] >= 0x20 && !(w[0] >= 0xe000 && w[0] < 0xf900);
+}
+// the characters as the engine laid them out; a reading's row has a chain of its own behind its base (CChar +a4)
+static void Read(Text *t) {
+  static std::uintptr_t list[2000]; const size_t n = Chars(t->self, list, 2000);
+  t->all.clear(); t->whole = n > 0; t->page = {0, 0, 0, 0xffffffff};
+  std::uintptr_t reading = 0;
+  for (size_t i = 0; i < n && t->whole; i++) {
+    char ch[5]; int bytes, box[4]; std::uintptr_t before; unsigned color; bool picture;
+    if (!Char(list[i], ch, &bytes, box, &before, &color, &picture) || picture || !Readable(ch, bytes)) { t->whole = false; break; }
+    const bool reads = i && (!before || before == reading);
+    if (reads) reading = list[i];
+    else { if (box[3] > t->page.size) t->page.size = box[3]; if (!i) t->page.color = 0xff000000 | (color & 0xffffff); }
+    t->all.push_back({box[0], box[1], box[2], reads, std::string(ch, bytes)});
+  }
+  if (t->page.size < 8 || t->page.size > 200) t->whole = false;
+}
+static bool Shows(std::uintptr_t self, bool *body, bool *current) {
+  __try {
+    *body = (At<unsigned>(self, 0x154) & 0x200003) != 0; *current = *(const std::uintptr_t *)Sig.current == self;
+    if (At<unsigned char>(self, 0x1fd) || At<unsigned char>(self, 0x206) || !At<std::uintptr_t>(self, 4)) return false;
+    const int from = At<int>(self, 0x118), to = At<int>(self, 0x11c), at = At<int>(self, 0x110), of = At<int>(self, 0x10c);
+    return !of || from + (int)((double)(to - from) * at / of) > 0;
+  } __except (EXCEPTION_EXECUTE_HANDLER) { *body = *current = false; return false; }
+}
+// the picture the text is drawn on, as the game's own clip rectangle has it before a text sets one of its own
+static bool Canvas(std::uintptr_t graphics, int *w, int *h) {
+  __try {
+    const float *r = (const float *)(graphics + 0x5c);
+    if (r[0] != 0 || r[1] != 0) return false;
+    *w = (int)r[2]; *h = (int)r[3];
+  } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+  return *w >= 320 && *w <= 8192 && *h >= 240 && *h <= 8192;
+}
+static void Out(const std::string &row) { Msg::Log("%s", row.c_str()); }
+// the page is empty: whatever is still drawn after this is said again
+static void Leave() {
+  for (Text &t : Texts) if (t.said) { Msg::Log("ToMe_DRAWRUN engine=nexas cleared=%u", t.serial); break; }
+  for (Text &t : Texts) t.said = false;
+}
+static bool Covers(const Text &a, const Text &b) {
+  for (const auto &p : a.all) for (const auto &q : b.all)
+    if (p.x + a.dx < q.x + b.dx + q.w && q.x + b.dx < p.x + a.dx + p.w && p.y + a.dy < q.y + b.dy + b.page.size && q.y + b.dy < p.y + a.dy + a.page.size) return true;
+  return false;
+}
+static void Say(Text &t) {
+  std::vector<EngineBody::Glyph> base; std::vector<EngineBody::Reading> readings;
+  EngineBody::Split(t.all, &base, &readings);
+  for (auto &g : base) { g.x += t.dx; g.y += t.dy; }
+  EngineBody::Rows("nexas", t.serial, t.page, base, readings, Out); t.said = true;
+}
+static void Forget() { Texts.clear(); }
+// a draw of any text. true = it goes off the picture; `line` = its words, the first time it is seen
+static bool Draw(std::uintptr_t self, std::uintptr_t graphics, int dx, int dy, std::string *line) {
+  if (InterlockedExchange(&Fresh, 0)) Forget();
+  bool body, current; const bool shows = Shows(self, &body, &current);
+  if (!body || !shows) return false;
+  Text *t = nullptr; for (Text &k : Texts) if (k.self == self) t = &k;
+  if (!t) {
+    if (!current) return false;
+    if (Texts.size() >= 64) Texts.erase(Texts.begin());
+    Texts.push_back({self, ++Serial}); t = &Texts.back(); Read(t); t->dx = dx; t->dy = dy;
+    for (const auto &g : t->all) if (!g.reading) *line += g.ch;
+  }
+  t->missed = 0;
+  if (!Hide || !host_connected) { for (Text &k : Texts) k.said = false; return false; }
+  if (!t->whole) return false;
+  if (t->gone) return true;
+  if (t->said && (t->dx != dx || t->dy != dy)) Leave();
+  if (!t->said) {
+    int w, h; if (!Canvas(graphics, &w, &h)) return false;
+    t->page.w = w; t->page.h = h; t->dx = dx; t->dy = dy;
+    // the last message is still fading out where this one stands
+    for (Text &k : Texts) if (&k != t && k.serial < t->serial && !k.gone && Covers(k, *t)) { if (k.said) Leave(); k.gone = true; }
+    Say(*t);
+  }
+  return true;
+}
+static void Update(std::uintptr_t self) {
+  for (Text &t : Texts) if (t.self == self) { if (++t.missed > 3 && t.said) Leave(); return; }
+}
+static void End(std::uintptr_t self) {
+  for (size_t i = 0; i < Texts.size(); i++) if (Texts[i].self == self) { if (Texts[i].said) Leave(); Texts.erase(Texts.begin() + i); return; }
+}
+static bool FindIn(std::uintptr_t base) {
+  __try {
+    const auto *dos = (const IMAGE_DOS_HEADER *)base; const auto *nt = (const IMAGE_NT_HEADERS32 *)(base + dos->e_lfanew); const auto *s = IMAGE_FIRST_SECTION(nt);
+    return NexasBodySig::Find({(const unsigned char *)base, base, nt->OptionalHeader.SizeOfImage, s->VirtualAddress, s->VirtualAddress + s->Misc.VirtualSize}, &Sig);
+  } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+static DWORD WINAPI Watch(void *) {
+  for (;;) { EngineBody::Ready("nexas", Found); InterlockedExchange(&Hide, EngineBody::Control() ? 1 : 0); Sleep(250); }
+}
+// a new bridge installs the hooks again and knows nothing of the page
+static bool Attach(std::uintptr_t base) {
+  if (!Found && !(Found = FindIn(base))) return false;
+  InterlockedExchange(&Fresh, 1); EngineBody::Renew();
+  HookParam draw; draw.address = Sig.draw; draw.type = CODEC_UTF8 | USING_STRING | NO_CONTEXT;
+  draw.text_fun = [](hook_context *context, HookParam *, TextBuffer *buffer, uintptr_t *) {
+    std::string line;
+    if (Draw(context->ecx, context->stack[1], (int)context->stack[2], (int)context->stack[3], &line)) context->stack[2] -= Away;
+    if (!line.empty()) buffer->from(line);
+  };
+  HookParam update; update.address = Sig.update; update.type = CODEC_UTF8 | USING_STRING | NO_CONTEXT;
+  update.text_fun = [](hook_context *context, HookParam *, TextBuffer *, uintptr_t *) { Update(context->ecx); };
+  HookParam end; end.address = Sig.end; end.type = CODEC_UTF8 | USING_STRING | NO_CONTEXT;
+  end.text_fun = [](hook_context *context, HookParam *, TextBuffer *, uintptr_t *) { End(context->ecx); };
+  if (!NewHook(end, "NexasBodyEnd") || !NewHook(update, "NexasBodyUpdate") || !NewHook(draw, "NexasBody")) return false;
+  if (!Watching) { Watching = true; HANDLE t = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr); if (t) CloseHandle(t); }
+  return true;
+}
+}

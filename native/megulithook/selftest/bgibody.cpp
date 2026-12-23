@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// draw.engineBody on BGI (BgiBody.h): the real MinHook detours on a stand-in Draw and a stand-in "clear the text layer", fed with
+// glyph chains laid out the way the engine lays them. What the checks look at is what the player would see: which glyphs the
+// game still draws, and which places the reader is told. Exit code = failures.
+#include <windows.h>
+#include <cstdio>
+#include <cstdarg>
+#include <string>
+#include <vector>
+static std::vector<std::string> Logs;
+namespace Msg{static void Log(const char *f,...){char b[1200];va_list a;va_start(a,f);vsnprintf(b,sizeof b,f,a);va_end(a);Logs.push_back(b);}}
+static bool host_connected=true;
+#include "../BgiBody.h"
+#include "bgibody-snippets.h"
+static int Failures=0,Checks=0;
+static void Check(bool ok,const char *s){Checks++;printf("%s %s\n",ok?"PASS":"FAIL",s);if(!ok)Failures++;}
+// the engine's text window: Draw puts a picture on its text layer and says where on the screen it went
+static unsigned char Pixel(std::uintptr_t image){const DWORD *p=(const DWORD *)image;__try{return ((const unsigned char *)p[0])[p[1]*(p[3]-1)];}__except(EXCEPTION_EXECUTE_HANDLER){return 0;}}
+static const long LayerX=140,LayerY=520;
+struct Drawn{std::uintptr_t image;int mode,fade;long x,y;unsigned char pixel;};static std::vector<Drawn> Drew;static int DrawFails=0;static std::uintptr_t LastCaller=0;
+static __declspec(noinline) int __stdcall Draw(std::uintptr_t,long *out,long x,long y,std::uintptr_t image,int mode,int fade){
+ LastCaller=(std::uintptr_t)_ReturnAddress();Drew.push_back({image,mode,fade,x,y,fade?(unsigned char)0:Pixel(image)});if(DrawFails)return 1;out[0]=x+LayerX;out[1]=y+LayerY;out[2]=out[0]+24;out[3]=out[1]+24;return 0;}
+static volatile BgiBody::DrawFn DrawCall=&Draw;
+// the typewriter's own call of Draw; DrawCall used anywhere else is some other caller
+static __declspec(noinline) int TypeCall(std::uintptr_t w,long *out,long x,long y,std::uintptr_t image,int fade){const int r=DrawCall(w,out,x,y,image,1,fade);return r+Drew.empty()*0;}
+static int Cleared=0;static __declspec(noinline) void __cdecl Wipe(){Cleared++;}
+static __declspec(naked) void Clear(){__asm{
+ push esi
+ mov esi,[esp+8]
+ lea eax,[esi+194h]
+ xor edx,edx
+ call Wipe
+ pop esi
+ ret
+}}
+static void(__cdecl *volatile ClearCall)()=&Clear;
+static void ClearWindow(std::uintptr_t w){((void(__cdecl *)(std::uintptr_t))ClearCall)(w);}
+// the window object: its vtable says which plane it is on, and the layer sits at +194h. The display is told what changed in eax / ecx / stack
+static __declspec(noinline) int __fastcall Plane(std::uintptr_t,int){return 7;}
+static DWORD VTable[16]={};static DWORD WindowObject[128]={};
+static long Changed[4]={};static DWORD ChangedPlane=0,ChangedOn=0;static int Reports=0;
+static void __cdecl Told(const long *rect,DWORD plane,DWORD display){memcpy(Changed,rect,sizeof Changed);ChangedPlane=plane;ChangedOn=display;Reports++;}
+static __declspec(naked) void Update(){__asm{
+ push ebp
+ mov ebp,esp
+ push dword ptr [ebp+8]
+ push ecx
+ push eax
+ call Told
+ add esp,12
+ pop ebp
+ ret 4
+}}
+// what the control file's watcher does, while the game's thread sits in its message loop
+static DWORD WINAPI Watcher(void *){BgiBody::Return();return 0;}
+static void Wait(){HANDLE t=CreateThread(nullptr,0,Watcher,nullptr,0,nullptr);MSG m;while(WaitForSingleObject(t,1)==WAIT_TIMEOUT)while(PeekMessageW(&m,nullptr,0,0,PM_REMOVE))DispatchMessageW(&m);CloseHandle(t);}
+static void Switch(bool on){InterlockedExchange(&BgiBody::Hide,on?1:0);if(!on)Wait();}
+struct Node{unsigned char raw[0x48];};
+static DWORD &At(Node &n,int o){return *(DWORD *)(n.raw+o);}
+static std::uintptr_t Ptr(Node &n){return (std::uintptr_t)&n;}
+static const std::uintptr_t Window=(std::uintptr_t)WindowObject;static unsigned char Pixels[64][0x4000];
+// a chain as the layout makes it: each node linked and reported before the next one exists
+struct Chain{Node n[64];int count=0;
+ Chain(){memset(n,0,sizeof n);}
+ Node &Add(unsigned code,long x,long y,long w=24,long h=24,bool say=true){Node &m=n[count];At(m,0x10)=x;At(m,0x14)=y;At(m,0x20)=(DWORD)Pixels[count];Pixels[count][w*4*(h>0?h-1:0)]=(unsigned char)(code&0xff);At(m,0x24)=w*4;At(m,0x28)=w;At(m,0x2c)=h;At(m,0x34)=4;
+  std::uintptr_t prev=count?Ptr(n[count-1]):0;if(say)BgiBody::OnLink(Ptr(m),prev,code,0xffffff,x,y);if(prev)At(n[count-1],0x44)=(DWORD)Ptr(m);count++;return m;}
+ int Type(int from=0,int to=-1){long out[4]={};int r=0;for(int i=from;i<(to<0?count:to);i++){if(At(n[i],0x40)&0x80000000)continue;for(int fade=0xc0;fade>=0;fade-=0xc0)r|=TypeCall(Window,out,At(n[i],0x10),At(n[i],0x14),Ptr(n[i])+0x20,fade);}return r;}
+ void Free(){BgiBody::OnFree(Ptr(n[0]));memset(n,0xdd,sizeof n);memset(Pixels,0xdd,sizeof Pixels);count=0;}
+};
+static bool AllHidden(){for(auto &d:Drew)if(d.mode==1&&d.fade!=0x100)return false;return !Drew.empty();}
+static bool NoneHidden(){for(auto &d:Drew)if(d.fade==0x100)return false;return !Drew.empty();}
+static int Count(const char *what){int n=0;for(auto &l:Logs)if(l.find(what)!=std::string::npos)n++;return n;}
+int main(){
+ // the engine's display chain: [[[display]+14h]+54h]+18h is the screen rectangle
+ static DWORD Screen[16]={},Updates[32]={},Display[8]={},Global=0;Screen[6]=0;Screen[7]=0;Screen[8]=1279;Screen[9]=719;Updates[0x54/4]=(DWORD)Screen;Display[0x14/4]=(DWORD)Updates;Global=(DWORD)Display;
+ const unsigned char *c=(const unsigned char *)&Clear;while(!(c[0]==0x8d&&c[6]==0x33))c++;
+ BgiBody::Text=0;BgiBody::Sig.draw=(std::ptrdiff_t)&Draw;BgiBody::Sig.clear[0]=(std::ptrdiff_t)c;BgiBody::Sig.clears=1;BgiBody::Sig.layer=0x194;BgiBody::Sig.display=(DWORD)&Global;BgiBody::Sig.update=(std::ptrdiff_t)&Update;BgiBody::Sig.plane=0x1c;VTable[7]=(DWORD)&Plane;WindowObject[0]=(DWORD)VTable;WindowObject[0x194/4]=0x5000;BgiBody::Found=true;
+ {long out[4];TypeCall(Window,out,0,0,0x20,0);BgiBody::Sig.call[0]=(std::ptrdiff_t)LastCaller-5;BgiBody::Sig.calls=1;}
+ Check(MH_Initialize()==MH_OK&&BgiBody::Install(),"both hooks go in");Logs.clear();
+ {Chain m;m.Add(0x82a0,0,0);m.Add(0x82a2,24,0);m.Type();Check(NoneHidden()&&Logs.empty(),"nothing is hidden or said while MeguLit does not hide");m.Free();}
+ InterlockedExchange(&BgiBody::Hide,1);
+ {Drew.clear();Logs.clear();Chain m;Node &a=m.Add(0x89c4,0,10);m.Add(0x82aa,24,10);m.Add(0x8142,0,50);At(a,0x38)=(DWORD)"\x82\xc8\x82\xc2";At(a,0x3c)=24;
+  m.Type(0,1);Check(Logs.size()==2,"the whole message is said with its first glyph");
+  Check(Logs.size()==2&&Logs[0]=="ToMe_DRAWRUN engine=bgi ruby=1 at=0 n=1 text=\xe3\x81\xaa\xe3\x81\xa4","the reading comes first, over its own character");
+  Check(Logs.size()==2&&Logs[1]=="ToMe_DRAWRUN engine=bgi body=1 at=0 canvas=1280,720 size=24 color=ffffffff pen=140,530,24;164,530,24;140,570,24 text=\xe5\xa4\x8f\xe3\x81\x8c\xe3\x80\x82","each character has its place on the screen");
+  m.Type(1);Check(AllHidden()&&Logs.size()==2,"every glyph of the message stays invisible and nothing is said twice");m.Free();}
+ {// a page that keeps its paragraphs: the next message goes below, the clear is one for both
+  Logs.clear();Drew.clear();Chain m;m.Add(0x8ae7,0,90);m.Type();Check(Count("body=2 ")==1&&!Count("cleared=")&&AllHidden(),"the next paragraph of the page is said without a clear in between");m.Free();
+  ClearWindow(0x123456);Check(!Count("cleared="),"another window's clear is not the page's");int before=Cleared;ClearWindow(Window);
+  Check(Count("cleared=2")==1&&Cleared==before+1,"clearing the text layer ends the page, and the engine's own clear still runs");ClearWindow(Window);Check(Count("cleared=")==1,"a page is ended once");}
+ {// names, options and the backlog are laid out by the same function and drawn in one go through another path
+  Logs.clear();Drew.clear();Chain name;name.Add(0x8ae7,0,0);name.Free();Chain m;m.Add(0x82a0,0,0);m.Type();Check(Count("text=\xe3\x81\x82")==1&&Logs.size()==1&&AllHidden(),"a chain nobody typed leaves nothing behind");m.Free();
+  long out[4];Drew.clear();Chain other;other.Add(0x82a0,0,0,24,24,false);DrawCall(Window,out,0,0,Ptr(other.n[0])+0x20,1,0);Check(NoneHidden(),"a picture that is no message glyph (the click-wait mark) is drawn as it is");}
+ {// mark nodes and reading glyphs stand between the characters
+  Logs.clear();Drew.clear();Chain m;m.Add(0x82a0,0,0);At(m.Add(0,0,0,0,0,false),0x40)=0x80000000;m.Add(0,4,-12,10,10,false);m.Add(0x82a2,24,0);m.Type();
+  Check(Count("text=\xe3\x81\x82\xe3\x81\x84")==1&&AllHidden(),"nodes between two characters keep the line whole, reading glyphs are hidden with it");m.Free();}
+ {Logs.clear();Drew.clear();Chain m;for(int i=0;i<40;i++)m.Add(0x82a0,i%20*24,i/20*32);m.Type();size_t longest=0;for(auto &l:Logs)longest=max(longest,l.size());
+  Check(Logs.size()==3&&Count(" at=0 ")==1&&Count(" at=16 ")==1&&Count(" at=32 ")==1&&longest<500,"a long message goes out in records that fit the pipe");m.Free();}
+ {// a font whose pictures are twice as wide as their step: 18 characters on a row, two on the next, then a message of one
+  Logs.clear();Chain m;for(int i=0;i<20;i++)m.Add(0x82a0,i%18*34,i/18*45,68,51);m.Type();
+  Check(Logs.size()==2&&Count("650,520,34 text=")==1&&Count("pen=684,520,34;718,520,34;140,565,34;174,565,34 text=")==1&&!Count(",68"),"the last character of a record, a row and a message is as wide as the others");m.Free();
+  Logs.clear();Chain n;n.Add(0x82a2,0,0,68,51);n.Type();Check(Count("pen=140,520,34 text=")==1,"so is a message of one character");n.Free();}
+ {ClearWindow(Window);Reports=0;Logs.clear();Drew.clear();Chain m;m.Add(0x82a0,0,0);m.Add(0x82a2,24,0);m.Type(0,1);Check(AllHidden(),"the first glyph is left out");Drew.clear();Switch(false);
+  Check(Drew.size()==1&&Drew[0].fade==0&&Drew[0].pixel==0xa0&&Reports==1,"switched off while the message is typed: what is there appears at once");
+  Drew.clear();m.Type(1);Check(NoneHidden(),"and the rest is typed for all to see");m.Free();
+  Drew.clear();Chain n;n.Add(0x82a0,0,0);n.Type();Check(NoneHidden(),"off: the game draws its own text again");n.Free();InterlockedExchange(&BgiBody::Hide,1);}
+ {// a page of two messages, both typed to the end and their nodes freed: the player switches the hide off, closes the reader or ends MeguLit
+  for(int how=0;how<2;how++){ClearWindow(Window);Logs.clear();Drew.clear();Reports=0;
+   {Chain a;a.Add(0x82a0,0,0);a.Add(0x82a2,24,0);a.Type();a.Free();Chain b;b.Add(0x82a4,0,32);b.Type();b.Free();}
+   Check(AllHidden()&&Count("body=")==2,"a page of two messages is hidden");Drew.clear();
+   if(how){host_connected=false;Wait();}else Switch(false);
+   Check(Drew.size()==3&&NoneHidden()&&Drew[0].pixel==0xa0&&Drew[1].pixel==0xa2&&Drew[1].x==24&&Drew[2].pixel==0xa4&&Drew[2].y==32,how?"MeguLit is gone: the whole page is the game's again at once":"switched off: the whole page is the game's again at once");
+   Check(Reports==1&&ChangedPlane==7&&ChangedOn==(DWORD)Display&&Changed[0]==140&&Changed[1]==520&&Changed[2]==188&&Changed[3]==576,"and the engine is told which part of the screen changed");
+   Check(Count("restored=")==1,"the reader is told that the page is the game's");Drew.clear();Wait();Check(Drew.empty(),"once");
+   host_connected=true;InterlockedExchange(&BgiBody::Hide,1);}
+  {Chain a;a.Add(0x82a0,0,0);a.Type();a.Free();}ClearWindow(Window);Drew.clear();Switch(false);Check(Drew.empty(),"a page the engine emptied does not come back");InterlockedExchange(&BgiBody::Hide,1);
+  {Chain a;a.Add(0x82a0,0,0);a.Type();a.Free();}WindowObject[0x194/4]=0x6000;Drew.clear();Switch(false);Check(Drew.empty(),"nor one whose window has another layer now");WindowObject[0x194/4]=0x5000;InterlockedExchange(&BgiBody::Hide,1);}
+ {Logs.clear();Drew.clear();Global=0;Chain m;m.Add(0x82a0,0,0);m.Type();Check(NoneHidden()&&Logs.empty(),"without the screen's size nothing is hidden");m.Free();Global=(DWORD)Display;}
+ {Logs.clear();Drew.clear();DrawFails=1;Chain m;m.Add(0x82a0,0,0);m.Add(0x82a2,24,0);m.Type(0,1);bool quiet=Logs.empty();DrawFails=0;m.Type(1);Check(quiet&&Count("body=")==1&&Count("pen=140,520,24;164,520,24")==1,"the place is taken from the first glyph the engine could draw");m.Free();}
+ {Logs.clear();Drew.clear();Chain m;m.Add(0x82a0,0,0);m.Add(0xf040,24,0);m.Type();Check(NoneHidden()&&Logs.empty(),"a message with a character only the game's font has stays the game's");m.Free();
+  Chain n;n.Add(0x82a0,0,0,24,0);n.Type();Check(NoneHidden()&&Logs.empty(),"so does one whose size cannot be told");n.Free();Drew.clear();Chain o;o.Add(0x82a0,0,0);o.Type();Check(AllHidden(),"the next message is hidden again");o.Free();}
+ {// a name, an option or a row of the backlog that another part of the engine draws glyph by glyph
+  Logs.clear();Drew.clear();Chain m;m.Add(0x82a0,0,0);long out[4];DrawCall(Window,out,0,0,Ptr(m.n[0])+0x20,1,0);Check(NoneHidden()&&Logs.empty(),"a glyph some other part of the engine draws is drawn, and is no line");
+  Drew.clear();m.Type();Check(AllHidden()&&Count("body=")==1,"the typewriter's own message is still hidden and said");m.Free();}
+ {// a build that keeps the reading somewhere else: what is read there is no pointer, or no text
+  for(DWORD bad:{(DWORD)16,(DWORD)"\x81\x01\xff"}){Logs.clear();Drew.clear();Chain m;Node &a=m.Add(0x82a0,0,0);m.Add(0x82a2,24,0);At(a,0x38)=bad;At(a,0x3c)=24;m.Type();
+   Check(AllHidden()&&Count("body=")==1&&!Count("ruby="),"a reading that cannot be read is left out, the line itself is said");m.Free();}}
+ {// MeguLit ended without taking its control file along
+  host_connected=false;Logs.clear();Drew.clear();Chain m;m.Add(0x82a0,0,0);m.Type();Check(NoneHidden()&&Logs.empty()&&!EngineBody::Control(),"nobody listens: the game draws its dialogue");m.Free();
+  host_connected=true;Drew.clear();Chain n;n.Add(0x82a0,0,0);n.Type();Check(AllHidden(),"connected again: hidden again");n.Free();}
+ {// the engine side says once a connection that it found the layout
+  Logs.clear();EngineBody::Ready("bgi",false);Check(Logs.empty(),"a build that was not found is not ready");
+  EngineBody::Ready("bgi",true);EngineBody::Ready("bgi",true);Check(Logs.size()==1&&Logs[0]=="ToMe_DRAWRUN engine=bgi ready","ready is said once");
+  host_connected=false;EngineBody::Ready("bgi",true);host_connected=true;EngineBody::Ready("bgi",true);Check(Logs.size()==2,"and again to the next connection");
+  EngineBody::Renew();EngineBody::Ready("bgi",true);Check(Logs.size()==3,"also when the break was too short to be seen");}
+ Check(BgiBody::Keeps()&&BgiBody::Blank("\x81\x40\r\n ")&&BgiBody::Blank("")&&!BgiBody::Blank("\x82\xa0"),"a blank answer is told from a text");
+ {unsigned char none[0x400];memset(none,0x90,sizeof none);BgiBodySig::Hit h;Check(!BgiBodySig::Find(none,sizeof none,&h),"no typewriter in the code: nothing is found");}
+ {// the real bytes of 素晴らしき日々 HD, each piece at its own address
+  const unsigned base=0x431000;std::vector<unsigned char> code(0x19000,0xcc);
+  for(auto &p:Subahibi)for(size_t i=0;p.hex[2*i];i++){unsigned v=0;sscanf_s(p.hex+2*i,"%2x",&v);code[p.va-base+i]=(unsigned char)v;}
+  BgiBodySig::Hit h;Check(BgiBodySig::Find(code.data(),code.size(),&h)&&h.draw+base==0x431b60&&h.layer==0x194&&h.display==0x5722bc&&h.clears==1&&h.update+base==0x4495e0&&h.plane==0x1c&&h.clear[0]+base==0x431f63&&h.calls>=2&&code[h.call[0]]==0xe8&&code[h.call[1]]==0xe8,"the message window of a real build is found where the reference finds it");
+  code[0x431b60-base]=0x90;Check(!BgiBodySig::Find(code.data(),code.size(),&h),"a call that goes to no function is not it");}
+ MH_DisableHook(MH_ALL_HOOKS);MH_Uninitialize();
+ printf("BGI body: %d checks, %d failures\n",Checks,Failures);return Failures;
+}

@@ -4,6 +4,22 @@
 
 已核对完整游戏归档和实际 Ruby 类，完成副本加载、正文与选项分流、权限撤销回放。还没有在原版 RGSS 运行时或真实 Reader 中验收，不能据此宣布 XP、VX、VX Ace 全部适配完成
 
+## 没有种子的游戏
+
+维护者 2026-12-23 批准的写入方式：在游戏自己的 Ruby 里定义一个常量模块 `::MeguLitRgssLines`（`native/megulithook/RgssPage.rb.h`），不复制、不修改 `Game.exe`、`Data` 或加密包，退出游戏就没有了。引擎文件的 `uncalibrated` 块用 `draw.rgssLines` 打开它；有种子的游戏不开
+
+- 装入（`native/megulithook/RgssLines.h`，32 位）：找导出 `RGSSEval` 的模块（RGSS 1、2、3 都有，文件名不限），从 `draw_text` 这个方法名的登记指令找到它的函数。对不上、或者找到两个不同的函数，就不装。游戏第一次画字时在游戏自己的线程上执行脚本，执行完撤掉钩子
+- 只包内置方法：`Bitmap` 的 `draw_text`、`clear`、`blt`、`stretch_blt`、`fill_rect`、`gradient_fill_rect`、`clear_rect`、`set_pixel`，`Window#contents=`，`Graphics.update`。游戏的脚本和插件怎样改写 `Window_Message` 的内部都不影响，不认插件名，不按游戏写特例
+- 对话窗：`Window_Message` 和 VX Ace 的 `Window_ChoiceList`，子类也算。逐字坐标取自 `draw_text` 的参数、窗口坐标、`contents` 的滚动、内边距和 viewport
+- 隐藏：文字停下来（等按键、出选项、整句一次画完、或 75 帧没有新字）才报给阅读层，同一帧把 `contents` 换成没有字的那一份。打字期间是游戏自己的字。立绘框、背景、按键提示都是另外的精灵，不动
+- 恢复：关「隐藏游戏原文」、Alt+H、关阅读层、管道断开，下一次 `Graphics.update` 就换回有字的那一份
+- 名字行（`【名】`，或「前面不超过 12 个字）留给游戏显示，另报说话人；小字按注音上报；同一处画两遍的影子只算一次；选项只报位置，不隐藏；菜单、商店、战斗窗口不报
+- 脚本装好后报 `ToMe_DRAWRUN engine=rgss ready`，内核这时才加 `uncalibratedReady`；没有这一句，照通用钩子和校准走。一页字量不出位置时报 `ToMe_RGSS lost what=line`，那一页留给游戏显示，文字从通用钩子来
+
+已知限制：游戏窗口不在前台时 RGSS 停止 `Graphics.update`，恢复原文要等它回到前台的第一帧；一页里的多种颜色按第一种报；自己画对话、不用 `Window_Message` 的游戏跟不到，走通用路径
+
+测试：`validation/rgss-uncalibrated.test.cjs` 在标准 Ruby 里跑正式脚本（`validation/helpers/rgss-lines-standin.rb` 模拟三代的内置类）；`native/megulithook/selftest/rgsslines.cpp` 测装入。随游戏发行的 Ruby 1.8、1.9 没有实机跑过
+
 ## 版本与加载路径
 
 版本哈希见 [rgss-vx.json](../validation/fixtures/engine-draw-rgss-vx.json)。启动同时要求主程序、RGSS202J.dll 和压缩脚本表都匹配，其他版本返回普通启动路径

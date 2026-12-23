@@ -42,7 +42,7 @@ NScripter（高橋直樹的 nscr.exe，各作品把它改名后随游戏发行�
 | show 里装载 TextOutA 的寄存器 | edi，钩子在 0x26ab5 | esi，钩子在 0x2a4b6 |
 | 注音例程 / 它的 `call [TextOutA]` | 0x1db00 / 0x1defe | 0x20e20 / 0x2121e |
 | 笔位全局量：列 / 行 / 横距 / 纵距 / 横原点 / 纵原点 | 0x1c34b8 / 0x1dbc80 / 0xadde8 / 0x16838c / 0xed5bc / 0xf2a44 | 0x199910 / 0x199a34 / 0x88228 / 0x13e7d4 / 0xc79fc / 0xc8e88 |
-| 画面宽（高在其后 4 字节）/ 字高 / 竖排开关 | 0x6a348 / 0x167e58 / 0x3a99fc | 0x70560 / 0x13e2a0 / 0x363870 |
+| 画面宽（这两个构建的高在其后 4 字节）/ 字高 / 竖排开关 | 0x6a348 / 0x167e58 / 0x3a99fc | 0x70560 / 0x13e2a0 / 0x363870 |
 | 格子画字 cell | 0x22610 | 0x25af0 |
 | 选项界面 select | 0x28740–0x29295 | 0x2be10–0x2c965 |
 | 回想界面 | 0x1f9f0 | 0x22e40 |
@@ -52,20 +52,50 @@ NScripter（高橋直樹的 nscr.exe，各作品把它改名后随游戏发行�
 | 格子换算的全局量：横距 / 横原点 / 纵距 / 纵原点 / 画面高（宽在它前 4 字节） | 0xadde8 / 0xed5bc / 0x16838c / 0xf2a44 / 0x6a34c | 0x88228 / 0xc79fc / 0x13e7d4 / 0xc8e88 / 0x70564 |
 | 文本行指令集 | `@ \ ! # & ( ) / < > _ {` 和空白 | 同左 |
 
-两个构建的地址、寄存器、分类表的类号都不同，结构一样。月姬 v1.4 / v1.6（Tsukihime.exe，2000 年的构建）本轮没有重新读，现有的只有 `DrawSites` 的 mode 1 字形点（[engine-draw-native.md](engine-draw-native.md)），正文显示例程是不是同一结构**未验证**
+两个构建的地址、寄存器、分类表的类号都不同，结构一样
+
+### 其余构建（2026-12-23）
+
+2001 年到 3.07 的构建由同一套代码认出，下表是找到的地址，代码里没有按构建分的分支。夹具名是 `validation/fixtures/engine-sigs/nscripter-text.json` 里的名字，SHA-256 也在那里
+
+| | build-2001 | build-2002 | build-2006 | build-2015 | build-2018 | build-3.05 | 3.06 | build-3.07 |
+|---|---|---|---|---|---|---|---|---|
+| 来源 | 2001-07 的作品 | 月姫（月姬）2002-12 的构建 | 月姫（月姬）v1.4 / v1.6 用的 2006-01 构建 | 官网 2015-09 版 | 官网 2018-02「旧ビルド環境」版 | 官网 2026-08 | 官网 2026-08 | 官网 2026-11 |
+| 正文 show | 12ca0–13e48 | 1b100–1c80c | 23780–253c4 | 4bdc0–4e3f8 | 4fe90–525a8 | 2f3f0–31d34 | 2f210–31b54 | 2f0f0–319c8 |
+| 这一段从哪里进 | `[esp+4]`，没有 noWait（`ret 4`） | `[esp+4]`（`ret 8`） | 同左 | ecx，this 在栈上（`ret 4`，链接时优化） | 同左 | `[esp+4]`（`ret 8`） | 同左 | 同左 |
+| 画字处用的 TextOutA | 两处直接 `call [TextOutA]` | esi、直接、esi | edi | esi、直接、esi | esi、直接、esi | ebx | ebx | ebx |
+| 注音例程 / 它的 `call [TextOutA]` | 没有注音 | 1af40 / 1b055 | 1c730 / 1cb2e | 43f10 / 442e0 | 47ed0 / 482a0 | 2e1f0 / 2e5d3 | 2e010 / 2e3f3 | 2ded0 / 2e2b3 |
+| 列 / 行 | 1523f4 / 1523fc | 1b0354 / 1b035c | 1f2e60 / 20b624 | 144b7c / 144d9c | 14fb84 / 14fda4 | 16a074 / 15cbb4 | 同左 | 同左 |
+| 横距 / 横原点 | 1522e8 / 1521dc | 1b0248 / 1b013c | a3dc8 / 121d9c | ab6cc / ebfc8 | b26d4 / f6fd0 | 151b84 / 16b480 | 同左 | 同左 |
+| 纵距 / 纵原点 | 1522ec / 1521e4 | 1b024c / 1b0144 | 19c964 / 127024 | edb80 / ed550 | f8b88 / f8558 | 108aac / 15e6cc | 同左 | 同左 |
+| 画面宽 / 高 | 495f0 / 495f4 | 44680 / 44684 | 60330 / 60334 | 965ec / 967f0 | 9d5e4 / 9d7e8 | aeafc / aeaf8 | 同左 | 同左 |
+| 字高 / 竖排开关 | 152400 / 没有竖排 | 1b0360 / 2bd52c | 19c438 / 3d6f24 | ed660 / 18fe34 | f8668 / 19ce44 | 1524b8 / 1707d0 | 同左 | 1524b8 / 171094 |
+| 格子画字 cell | 16250 | 1fc80 | 20240 | 45d20 | 49ce0 | 36720 | 36540 | 363c0 |
+| 选项界面 select | 15940–1620e | 1f0e0–1fc65 | 25460–25fb4 | 4b210–4bdbf | 4f2e0–4fe8f | 35b40–36717 | 35960–36537 | 357e0–363b7 |
+| 文本行指令集里没有的 | `& ( ) {` | `& {` | `{` | — | — | — | — | — |
+
+- 画面高不一定在宽的后 4 字节，单独找
+- 链接时优化的两个构建：cell 的纵坐标指针在 ecx、this 在 edx（`ret 0Ch`），select 的 this 也在栈上，后面的参数都往后一格（`ret 14h`）
+- 2007-09 的 Moonlight Wedding 和 EP1 是同一代编译结果，地址不同（show 267d0）
 
 ## MeguLit 在哪里读、怎么隐藏
 
 | 项 | 读取点 | 隐藏 / 写回 | 清页 | 状态 |
 |---|---|---|---|---|
-| 正文 | show 入口，`[esp+4]` 是这一段。流名 `NScripter`，角色 = 正文，文本 = 去掉文本行指令和注音读音后的字。位置：同一入口按引擎自己的算法读笔位（`列 × 横距 + 横原点`，`行 × 纵距 + 纵原点`，游戏画布像素）、画面宽高和字高，文字发出去之前先报 `ToMe_NSCRIPTER_POS`，内核转成 `nscripter_adv_v1` 画布位置，阅读层不用校准就把这一句放在游戏原本要画的地方。竖排（开关不为 0）不报 | 阅读层在隐藏时（内核在控制文件第一行写 `nscripterHide=1`，跟着用户的隐藏开关走，0.25 秒内生效），从第一段起每一段都不画，不等桥选流、也不等桥的答复：这一段原样交给引擎，只把 show 里装着 TextOutA 的寄存器换成一个什么都不画的函数，注音例程从 show 进来时把它那次 TextOutA 的长度改成 0。等待、换页、文字速度、回想日志都照引擎自己的走。桥回空白时再核对一次隐藏开关，切回原文或校准后到达的空白答复不能再次隐藏。桥回别的（原样放行：快进、标签、用户要看原文；或译文）都交给游戏照原样画：这一段从不改写，所以任何代码页、任何长度都不会弄坏它的等待和换页。嵌入译文不由这里写 | 引擎自己清页；每一段进 show 时先恢复成「画」，再按隐藏开关和答复决定 | 见下节 |
+| 正文 | show 入口，`[esp+4]` 是这一段（链接时优化的构建在 ecx）。流名 `NScripter`，角色 = 正文，文本 = 去掉文本行指令和注音读音后的字。位置：同一入口按引擎自己的算法读笔位（`列 × 横距 + 横原点`，`行 × 纵距 + 纵原点`，游戏画布像素）、画面宽高和字高，文字发出去之前先报 `ToMe_NSCRIPTER_POS`，内核转成 `nscripter_adv_v1` 画布位置，阅读层不用校准就把这一句放在游戏原本要画的地方。竖排（开关不为 0）不报 | 阅读层在隐藏时（内核在控制文件第一行写 `nscripterHide=1`，跟着用户的隐藏开关走，0.25 秒内生效），从第一段起每一段都不画，不等桥选流、也不等桥的答复：这一段原样交给引擎，只把 show 里装着 TextOutA 的寄存器换成一个什么都不画的函数，注音例程从 show 进来时把它那次 TextOutA 的长度改成 0。等待、换页、文字速度、回想日志都照引擎自己的走。桥回空白时再核对一次隐藏开关，切回原文或校准后到达的空白答复不能再次隐藏。桥回别的（原样放行：快进、标签、用户要看原文；或译文）都交给游戏照原样画：这一段从不改写，所以任何代码页、任何长度都不会弄坏它的等待和换页。嵌入译文不由这里写 | 引擎自己清页；每一段进 show 时先恢复成「画」，再按隐藏开关和答复决定 | 见下节 |
 | 名字 | 引擎没有名字框，名字写在正文里（如「【戦人】」或对话的引号前） | 随正文 | — | 不单独处理 |
-| 选项（select / selgosub / selnum） | select 入口：`[esp+4]` 项数、`[esp+16]` 各项字符串的指针数组；它每画一项调一次 cell（`[esp+4]` 字串、`[esp+8]` / `[esp+12]` 指向格子坐标，负数是像素） | 获得选项权限且阅读层在隐藏时（`nscripterHide=1`）：cell 收到的字串换成等长全角空白（select 的命中区按字数算，不变），每一项按格子换算出画布位置后报一行不分引擎的 `ToMe_ENGINE_TEXT engine=nscripter ev=text role=choice id=s<菜单>.<序号> x= y= size= canvas=WxH hidden=1 text=`（#2072，`core/engine-text-rows.cjs`），阅读层经 `hookGlyphExtra placed`（#2065）在原位画。没在隐藏时照报 `hidden=0`，阅读层不画第二遍。菜单含单字节或损坏的标签、超过 16 项或每项 120 字节时不动。单项越出画布时该项交回游戏，高亮重画时复核权限和位置 | select 返回时每一项报 `ev=gone`（入口处把返回地址换成一小段转发） | 见下节 |
+| 选项（select / selgosub / selnum） | select 入口：`[esp+4]` 项数、`[esp+16]` 各项字符串的指针数组（链接时优化的构建各往后一格）；它每画一项调一次 cell（`[esp+4]` 字串、`[esp+8]` / `[esp+12]` 指向格子坐标，负数是像素） | 获得选项权限且阅读层在隐藏时（`nscripterHide=1`）：cell 收到的字串换成等长全角空白（select 的命中区按字数算，不变），每一项按格子换算出画布位置后报一行不分引擎的 `ToMe_ENGINE_TEXT engine=nscripter ev=text role=choice id=s<菜单>.<序号> x= y= size= canvas=WxH hidden=1 text=`（#2072，`core/engine-text-rows.cjs`），阅读层经 `hookGlyphExtra placed`（#2065）在原位画。没在隐藏时照报 `hidden=0`，阅读层不画第二遍。菜单含单字节或损坏的标签、超过 16 项或每项 120 字节时不动。单项越出画布时该项交回游戏，高亮重画时复核权限和位置 | select 返回时每一项报 `ev=gone`（入口处把返回地址换成一小段转发） | 见下节 |
 | 选项（csel） | 剧本用文字精灵自己画，每部作品不同 | 未做 | — | 未做 |
 | 脚本回想 | 2009-05 构建的样本用 `getlog` 取记录、`logsp` 画到精灵。版本表指定 `logSprite` | 只对能完整定位的整页向绘制例程传等格空白副本，原记录不改。阅读层按 `role=log` 逐行画 | 同一精灵重画时先撤销旧行。`vsp` 负责显隐，`csp` 删除单个或全部时撤销 | 见下节 |
 | 内置回想 | `systemcall lookback` 的模态循环 | 保留原字 | — | **未做** |
 
 第一轮实机（12-08）看到海猫的第一段原文漏出：这一段建出了桥里的 `NScripter` 流，桥只等已选中的流，所以没人答它，照常画了。现在由 `nscripterHide` 决定，不再依赖选流（`validation/engine-draw-nscripter-text.test.cjs`「第一段也不画」）。
+
+没有种子的游戏（引擎层的 `uncalibrated`）带 `draw.engineBody`，控制文件写 `nscripterPlaced=1`。引擎照常排版、折行、打字，每个字在被画的那一刻读出列和行，位置就是游戏自己排的格子，不另算折行（`NScripterBody.h`）。记录和其他引擎同一套（`core/engine-body.cjs`）：打字时 `typing=`，整段到齐后 `ruby=` 和 `body=`，引擎清页（列和行回到 0）后 `cleared=`。脚本用 `rubyon` 给注音留了行距时，字落在行底，比「行 × 纵距 + 纵原点」低「纵距 − 字高」。正文例程只在这种时候执行 `sub r32,[字高]`，这条指令上的钩子（`NScripterRaise`）就是依据。紧跟着读的另一个全局量会让行本身也变高，它开着时不猜位置，留给游戏画。竖排、找不到笔位的构建、含有自定义外字或解不出的字的段，都留给游戏画。找到笔位后报一次 `ready`，阅读层才免去校准；没报的照旧先校准。有种子的游戏控制文件一字不变，也不发这些记录。
+
+引擎对每个字只画一次，画进自己的文字层，漏掉的字要到换页才会再有。所以没画的字连同位置、颜色和游戏自己的字体按页记下（`NScripterGive.h`），有没有种子都一样，条件是找到了笔位。玩家关掉隐藏、按 Alt+H 或者 MeguLit 退出后，0.25 秒内把这一页用游戏自己的字画回游戏窗口，期间每帧看一次，游戏重绘盖掉了马上再画（有动态光标的游戏一秒重绘好几次，隔 0.25 秒才补会一闪一闪）；引擎清页后不再画。注音读音不画回。MeguLit 重新连上时钩子会重新装上，上一次连接时藏掉的字新的阅读层没见过，继续由画回显示到换页。
+
+钩子要么全部装上，要么一个不留：中途有一处挂不上，前面挂好的都撤掉。
 
 打开正文后，桥忽略窗口菜单和转码产生的副本，保持 `NScripter` 正文流，并用 `skipHidden` 在快进时继续隐藏。只开标准选项时仅排除转码流，防止多条标签连成一句正文。两项都关时沿用原来的选流规则。
 
@@ -77,15 +107,16 @@ NScripter（高橋直樹的 nscr.exe，各作品把它改名后随游戏发行�
 ToMe_NSCRIPTER found: show=26340 glyph=26ab5 reg=7 ruby=1db00 rubyGlyph=1defe     找到例程（每个 NScripter 游戏一行）
 ToMe_NSCRIPTER on: …                                                             钩子装上了
 ToMe_NSCRIPTER off: <原因>                                                        这个构建不认 / 版本表不一致 / 钩子没装上
-ToMe_NSCRIPTER pen: col=1c34b8 row=1dbc80 …                                      笔位全局量也找到了（否则 pen: not found，只读和隐藏、没有位置）
+ToMe_NSCRIPTER pen: col=1c34b8 row=1dbc80 …                                      笔位全局量也找到了（否则 pen: not found，没有种子的游戏就不藏）
 ToMe_NSCRIPTER_POS line=3 x0=26 y0=50 x1=390 y1=76 size=24 n=14 canvas=640x480  下一段从哪里开始画
+ToMe_DRAWRUN engine=nscripter body=3 at=0 canvas=640,480 size=26 color=ffffffff pen=24,54,26;… text=…   这一段每个字画在哪
 ToMe_NSCRIPTER hidden pieces: about N characters not drawn                       隐藏在生效
 ToMe_NSCRIPTER choices found: cell=22610 select=28740-29295                      选项例程也找到了（否则 choices off: <原因>，只做正文）
 ToMe_ENGINE_TEXT engine=nscripter ev=text role=choice id=s1.0 x=60 y=220 size=26 canvas=640x480 hidden=1 text=…   一项选项和它在画布上的位置
 ToMe_ENGINE_TEXT engine=nscripter ev=gone id=s1.0                                 选项界面返回（每一项一行）
 ```
 
-选项例程的找法：cell 里「格子 → 像素」那段换算（先 x 后 y，除了五个全局量的地址，两个构建字节相同）定位 cell 和窗口格子的全局量；select 是调用 cell 至少三次、自己以 `ret 10h` 返回的那一个（它没有异常帧，起点取 16 字节对齐的 `sub esp,imm32`）。
+选项例程的找法：直接调用三次以上的例程里，把坐标取负两次（负数是像素）、又各做一次「格子 × 间距 + 原点」的那个是 cell，横坐标是紧跟字串的那个指针；select 是调用 cell 至少三次、以 `ret 10h`（链接时优化的构建 `ret 14h`）返回的唯一一个。
 
 ### 脚本回想的识别与换行
 
@@ -100,11 +131,19 @@ ToMe_ENGINE_TEXT engine=nscripter ev=gone id=s1.0                               
 |---|---|---|---|
 | うみねこのなく頃に（海猫鸣泣之时）EP1 | 整个 exe 里签名只命中一处 | `validation/engine-draw-nscripter-text.test.cjs`、`native/megulithook/selftest/run-nscripter.cmd` | 见 PR |
 | ほたるゆき -SnowSky Edition- | 同上 | 同上 | 见 PR |
-| 月姬 v1.4 / v1.6 | 未读 | 无 | 无 |
+| 2001 / 2002 / 2006 / 2015 / 2018 / 3.05 / 3.07 | 整个 exe 里各只命中一处 | 同上 | 见 PR |
+| 3.06、Moonlight Wedding | 整个 exe 里各只命中一处 | 无夹具 | 见 PR |
 
-笔位的找法：show 里横排分支的 `mov eax,[横距]; imul eax,[列]; mov edi,[横原点]; … mov eax,[纵距]; mov ebx,eax; imul ebx,[行]; add ebx,esi` 一段（两个构建除地址外字节相同），它前面那条 `cmp [竖排开关],ebp; je` 必须正好跳到这里；`esi` 是前面 `mov ecx,[画面宽]; … mov esi,[纵原点]; lea eax,[ecx+ecx*2]` 装的；字高取 CreateFontA 之前 `mov esi,[字宽]; mov ecx,[字高]; mov eax,[竖排开关]; test; jne` 里的那个，开关地址要和前面一致。
+正文例程的找法：先找「`cmp eax,7Bh`（或 5Fh）、查字节分类表、经跳转表跳走」，分类表的指令集必须是已知的那些。例程里要用到的东西不按某个编译器的字节去匹配，而是从例程实际计算的内容读出来（`tools/engine-sigs/x86-flow.cjs` 和 `native/megulithook/X86Flow.h` 是同一套：小型 x86-32 解码器，加上一遍从前往后的数据流）：
 
-新构建怎么加：`node tools/engine-sigs/nscripter-text.cjs <exe>` 看认不认；认就 `node tools/engine-sigs/nscripter-text-fixture.cjs <名字>=<exe>` 把它加进夹具，再在上表补一列。不认时它会说差在哪（指令集不同、找不到序言、字形调用不是经寄存器……），那是新的一种构建，要重新读
+- 这一段是「例程按字节读的那个参数」，栈上或 ecx，和 `ret` 的字节数对得上才算
+- 画字处是例程里对 TextOutA 的每一次使用，有一处不认得就整个不挂
+- 画面宽是算 24 位行距用的那个全局量；之后第一个被减一比较的别的全局量是画面高
+- 列和行都归零时，待定的竖排开关写进生效的那个，这一处同时给出列、行、竖排开关；没有竖排的 2001 版用 cell 的格子区分横竖
+- 横坐标是「列 × 横距 + 横原点」，纵坐标是「行 × 纵距 + 纵原点」；字高是放大三倍的两个全局量里的第二个
+- 有一项对不上或不唯一就没有笔位，只读字
+
+新构建怎么加：`node tools/engine-sigs/nscripter-text.cjs <exe>` 看认不认；认就 `node tools/engine-sigs/nscripter-text-fixture.cjs <名字>=<exe>` 把它加进夹具，再在上表补一列。不认时它会说差在哪（指令集不同、找不到序言、画字处不认得、参数和返回对不上……），那是新的一种构建，要重新读
 
 ## ONScripter 系
 

@@ -31,7 +31,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
     assert.strictEqual(a.onUi, false, 'no automatic shadow, only the user outline');
     await at(620, '在百货商店购物，在餐厅用餐，在公园悠闲地度过……'.repeat(6)); await frame();
     const c = await cn();
-    assert.ok(c.size >= 30 * .85 && c.size < 30, 'smaller once ' + JSON.stringify(c));
+    assert.strictEqual(c.size, 30, 'far too long: the size the user set, and the wheel ' + JSON.stringify(c));
     assert.ok(c.top >= c.jp.bottom - 1 && c.bottom <= limit + 1 && c.scroll > 0, 'scroll under the source ' + JSON.stringify(c));
     await at(620, '谢谢。'); await frame();
     const short = await cn(); assert.strictEqual(short.size, 30); assert.strictEqual(short.scroll, 0);

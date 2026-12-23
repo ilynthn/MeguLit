@@ -2,6 +2,8 @@
 #include "ToMeTextPos.h"
 #include "PalTextBounds.h"
 #include "PalMessage.h"
+#include "PalBody.h"
+#include "EngineBodyThread.h"
 // MeguLit (issues 120/121): where Pal draws its text, for MeguLit's position following (E422). Every Pal.dll export is
 // cdecl. The layout routine locks a text sprite (PalSpriteLock(sprite,&w,&h) returns its pixels), draws the text one
 // glyph per PalFontDrawText(buffer,glyph,x,y,w,h,...) call in sprite pixels, with the size from PalFontGetFontSize(),
@@ -22,6 +24,8 @@ namespace PalPos
   static uintptr_t Sprite = 0;
   static std::vector<Glyph> Glyphs;
   static std::unordered_map<uintptr_t, std::pair<long, long>> Placed;
+  static PalBody::Page Body; // under Lock
+  static __declspec(thread) bool Repainting = false; // the exports called from here
   static long CallFontSize(FARPROC fn)
   {
     __try
@@ -68,10 +72,60 @@ namespace PalPos
   }
   static void Locked(hook_context *s, HookParam *, TextBuffer *, uintptr_t *)
   {
+    if (Repainting)
+      return;
     AcquireSRWLockExclusive(&Lock);
     Sprite = s->stack[1];
     Glyphs.clear();
+    long w = 0, h = 0; // no canvas, no places: the game draws
+    if (PalMessage::Canvas(&w, &h))
+      Body.locked(GetCurrentThreadId(), s->stack);
     ReleaseSRWLockExclusive(&Lock);
+  }
+  /* PalBody.h: the dialogue's sprite gets its picture with or without the text. On the game's thread, nothing of ours locked: the
+     exports are the game's own (E422) and end up in the observers above */
+  static uintptr_t CallLock(FARPROC fn, uintptr_t sprite, int *w, int *h)
+  {
+    __try
+    {
+      return ((uintptr_t(__cdecl *)(uintptr_t, int *, int *))fn)(sprite, w, h);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+      return 0;
+    }
+  }
+  static void CallUnlock(FARPROC fn, uintptr_t sprite)
+  {
+    __try
+    {
+      ((void(__cdecl *)(uintptr_t))fn)(sprite);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+  }
+  static void Repaint()
+  {
+    auto pal = GetModuleHandleW(L"Pal.dll");
+    FARPROC lock = pal ? GetProcAddress(pal, "PalSpriteLock") : nullptr, unlock = pal ? GetProcAddress(pal, "PalSpriteUnlock") : nullptr;
+    const std::vector<PalBody::Pixel> *now, *next;
+    AcquireSRWLockShared(&Lock);
+    uintptr_t sprite = Body.plan(&now, &next) ? Body.sprite : 0;
+    ReleaseSRWLockShared(&Lock);
+    if (!lock || !unlock || !sprite || Repainting)
+      return;
+    Repainting = true;
+    int w = 0, h = 0;
+    if (uintptr_t pixels = CallLock(lock, sprite, &w, &h))
+    {
+      AcquireSRWLockExclusive(&Lock);
+      if (Body.sprite == sprite)
+        Body.repaint((PalBody::Pixel *)pixels, w, h);
+      ReleaseSRWLockExclusive(&Lock);
+      CallUnlock(unlock, sprite);
+    }
+    Repainting = false;
   }
   static void Placing(hook_context *s, HookParam *, TextBuffer *, uintptr_t *)
   {
@@ -84,7 +138,10 @@ namespace PalPos
     if (Placed.size() > 4096)
       Placed.clear();
     Placed[s->stack[1]] = {(long)x, (long)y};
+    const bool first = Body.placed(s->stack[1], (long)x, (long)y);
     ReleaseSRWLockExclusive(&Lock);
+    if (first)
+      Repaint();
   }
   static void Drawn(hook_context *s, HookParam *, TextBuffer *buffer, uintptr_t *)
   {
@@ -96,11 +153,15 @@ namespace PalPos
     AcquireSRWLockExclusive(&Lock);
     if (Sprite && Glyphs.size() < 2000 && x > -20000 && x < 20000 && y > -20000 && y < 20000)
       Glyphs.push_back({x, y, size > 0 && size < 400 ? size : 0, glyph});
+    if (Sprite)
+      Body.glyph((PalBody::Pixel *)s->stack[1], (long)(int)s->stack[5], (long)(int)s->stack[6], x, y, size > 0 && size < 400 ? size : 0, WideStringToString(glyph, CP_UTF8));
     ReleaseSRWLockExclusive(&Lock);
     buffer->from(text);
   }
   static void Unlocked(hook_context *s, HookParam *, TextBuffer *, uintptr_t *)
   {
+    if (Repainting)
+      return;
     std::vector<Glyph> glyphs;
     long px = 0, py = 0;
     AcquireSRWLockExclusive(&Lock);
@@ -108,9 +169,13 @@ namespace PalPos
     {
       glyphs.swap(Glyphs);
       auto at = Placed.find(Sprite);
-      if (at != Placed.end())
+      const bool known = at != Placed.end();
+      if (known)
         px = at->second.first, py = at->second.second;
       Sprite = 0;
+      long w = 0, h = 0;
+      if (PalMessage::Canvas(&w, &h))
+        Body.unlocked(s->stack[1], known, px, py, w, h);
     }
     ReleaseSRWLockExclusive(&Lock);
     if (glyphs.empty())
@@ -141,6 +206,71 @@ namespace PalPos
         PalMessage::Placed(px + g.x, py + g.y, g.size ? g.size : largest);
         break;
       }
+  }
+  static DWORD WINAPI WatchBody(void *)
+  {
+    for (;; Sleep(250))
+    {
+      EngineBody::Ready("softpal", true);
+      bool on = EngineBody::Control();
+      AcquireSRWLockExclusive(&Lock);
+      bool owed = Body.enable(on);
+      DWORD thread = Body.thread;
+      ReleaseSRWLockExclusive(&Lock);
+      if (owed)
+        EngineBody::OnGameThread(thread, Repaint);
+    }
+  }
+  // the readings the line's own markup sets over it: <r reading>characters</r>
+  static std::vector<PalBody::Reading> Readings(const std::string &text)
+  {
+    std::vector<PalBody::Reading> all;
+    for (size_t at = 0; (at = text.find("<r", at)) != std::string::npos;)
+    {
+      size_t end = text.find('>', at);
+      if (end == std::string::npos)
+        break;
+      PalBody::Reading reading;
+      for (size_t i = at + 2; i < end;)
+      {
+        int n = IsDBCSLeadByteEx(932, (BYTE)text[i]) && i + 1 < end ? 2 : 1;
+        std::string one = text.substr(i, n);
+        i += n;
+        if (one != " " || !reading.empty())
+          reading.push_back(WideStringToString(Wide(one.c_str()), CP_UTF8));
+      }
+      if (!reading.empty())
+        all.push_back(reading);
+      at = end + 1;
+    }
+    return all;
+  }
+  // the text routine is called: for the dialogue (text: as the game wrote it) or for anything else
+  static bool BodyLine(hook_context *s, const char *text, size_t bytes)
+  {
+    bool dialogue = PalMessage::IsLine(s);
+    std::vector<PalBody::Reading> readings;
+    if (dialogue)
+      readings = Readings(std::string(text, bytes));
+    AcquireSRWLockExclusive(&Lock);
+    bool ours = false;
+    if (dialogue)
+      ours = Body.line({GetCurrentThreadId(), s->stack, s->stack[0]}, readings);
+    else
+      Body.other();
+    ReleaseSRWLockExclusive(&Lock);
+    return ours;
+  }
+  static void BodyReady()
+  {
+    long w = 0, h = 0;
+    if (!PalMessage::Ready || !PalMessage::Canvas(&w, &h))
+      return;
+    EngineBody::Renew();
+    static volatile LONG watching = 0; // engine detection runs again for the next MeguLit in the same game
+    if (!InterlockedExchange(&watching, 1))
+      if (HANDLE watch = CreateThread(nullptr, 0, WatchBody, nullptr, 0, nullptr))
+        CloseHandle(watch);
   }
   static void Observe(const char *function, void (*fn)(hook_context *, HookParam *, TextBuffer *, uintptr_t *))
   {
@@ -245,6 +375,7 @@ namespace
 {
   /* The embed wait may overlap another thread; a single owned snapshot also rejects stale/nested answers */
   static __declspec(thread) PalTextBounds::Snapshot Pending = {};
+  static __declspec(thread) bool KeepText = false;
   static bool CaptureText(const char *text)
   {
     __try
@@ -281,9 +412,13 @@ namespace
     /* MeguLit 2026-12-08 (PalMessage.h): the host has the text; the speaker's name row is handed to the routine as blanks while
        the line is hidden (off unless draw.softpalMessage is on and the build is recognised) */
     PalMessage::Row(s);
+    /* PalBody.h: the text stays as the game wrote it; its picture is taken out of the sprite */
+    KeepText = PalPos::BodyLine(s, Pending.bytes + Pending.slice.prefix, Pending.slice.body);
   }
   void after(hook_context *s, TextBuffer buffer, HookParam *)
   {
+    if (KeepText)
+      return;
     std::string newData = buffer.strA();
     auto text = (LPSTR)s->stack[2]; // text in arg2
     /* An unknown allocation cannot safely grow, so a longer translation leaves the original span intact */
@@ -331,6 +466,8 @@ static bool InsertNewPal1Hook()
   bool hooked = NewHook(hp, "Pal");
   if (hooked)
     PalMessage::Arm(addr);
+  if (hooked)
+    PalPos::BodyReady();
   return hooked;
 }
 // Eguni 2016/11/06
