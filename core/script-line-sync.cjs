@@ -304,6 +304,14 @@ class ScriptLineSync {
     }
     return false;
   }
+  // Check the displayed line and its literal successor without advancing
+  // the cursor. The local index resets when the scene changes.
+  nextLiteralBody(previous,text) {
+    const row=this.currentRow, next=this.rows[this.position+1];
+    const fixed=r=>isBody(r) && !r.condition && !r.conditional && !r.branches?.length && !r.refs?.length;
+    return this.partialAnchor===this.position && fixed(row) && fixed(next) &&
+      next.index===row.index+1 && row.text===previous && next.text===text;
+  }
   /* a text the script holds only as a speaker name (no line of any other kind has it) */
   nameOnly(text) {
     const rows = this.byText.get(key(text));
