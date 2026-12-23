@@ -151,6 +151,7 @@ LR"MGLT((function(){
     if(rec.role!='name' && this.cfg.giveBack && this.wires.count<64) this.wires.add([rec.target,rec.line,prefix.substring(prefix.indexOf(' sw='))+' text='+t]);
     if(rec.role!='name') rec.sentLine=rec.line; else if(this.cfg.hideName) {rec.nameSent=1;rec.nameOff=0;rec.nameTail=prefix.substring(prefix.indexOf(' hidden='))+' text='+t;}
    } incontextof st;
+)MGLT", LR"MGLT(
    /* draw.hideNames (owner 2026-12-08: nothing of the game's own text in the dialogue box): the name plate's text is drawn at opacity 0 like
       the dialogue and reported hidden=1 with its colour, so the reader draws the name at its place. The reader's name must leave with the
       game's: an empty name snapshot when the plate is cleared or its layer is no longer shown, the record again when it is back */
