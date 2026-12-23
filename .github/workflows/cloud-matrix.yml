@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Cloud game matrix
+on:
+  push:
+    branches: [t3/cloud-windows-matrix]
+    paths: ['.github/workflows/cloud-matrix.yml', 'tools/cloud-matrix/**']
+permissions:
+  contents: read
+jobs:
+  build:
+    name: Build MeguLit
+    runs-on: windows-2022
+    timeout-minutes: 75
+    steps:
+      - name: Harness
+        uses: actions/checkout@v4
+        with: { path: harness, sparse-checkout: tools/cloud-matrix, persist-credentials: false }
+      - name: Source to test
+        uses: actions/checkout@v4
+        with: { path: src, ref: "${{ github.sha }}", persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/cache/restore@v4
+        id: binaries
+        with:
+          path: |
+            src/native/*.exe
+            src/native/*.dll
+            src/native/megulithook/*.dll
+            src/MeguLit.exe
+            src/WebView2Loader.dll
+            src/build-manifest.json
+          key: cloud-matrix-${{ hashFiles('src/native/**', 'src/engine/src/**', 'src/engine/Cargo.*', 'src/services/original-engines/cx*schemes.json', 'src/desktop/src/**', 'src/desktop/build.rs', 'src/desktop/Cargo.*', 'src/desktop/tauri.conf.json', 'src/desktop/capabilities/**', 'src/web/**/*.html', 'src/web/fonts/**', 'src/Build.ps1', 'harness/tools/cloud-matrix/build.ps1') }}
+      - name: Build
+        shell: pwsh
+        run: ./harness/tools/cloud-matrix/build.ps1 -Source src -Out out -Reuse:('${{ steps.binaries.outputs.cache-hit }}' -eq 'true')
+      - uses: actions/cache/save@v4
+        if: steps.binaries.outputs.cache-hit != 'true'
+        with:
+          path: |
+            src/native/*.exe
+            src/native/*.dll
+            src/native/megulithook/*.dll
+            src/MeguLit.exe
+            src/WebView2Loader.dll
+            src/build-manifest.json
+          key: ${{ steps.binaries.outputs.cache-primary-key }}
+      - uses: actions/upload-artifact@v4
+        with: { name: app, path: out, retention-days: 3, if-no-files-found: error }
