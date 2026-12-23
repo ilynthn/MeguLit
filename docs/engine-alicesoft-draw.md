@@ -1,0 +1,49 @@
+# AliceSoft：System4 和 System 3.x 的对白位置与隐藏
+
+没有 Seed 的 AliceSoft 游戏，对白每个字的位置和「这一刻画了哪些字」取自引擎自己的调用，不认像素，也不按 exe 钉地址。开关是 `draw.aliceText`（默认关），只在 `core/profiles/engines/system4.cjs`、`system3.cjs` 的未校准层打开；有 Seed 的游戏不受影响。
+
+代码：`native/megulithook/AliceDraw.h`（观察器）、`AliceDrawSig.h`（不依赖进程的部分）、`core/alice-draw.cjs`（控制行和把记录拼成行）、`services/original-engines/system4-hll.cjs`（读 .ain 的库表）。
+
+## 三种画字方式
+
+| 年代 | 例 | 对白怎么画 | 观察器怎么取 |
+|---|---|---|---|
+| System 3.x | Rance 1–4.2、鬼畜王ランス（SYSTEM35.EXE）、Rance5D（System39.exe） | 每个字一次 GDI `TextOutA`，画进游戏自己的屏幕位图，再 `BitBlt` / `StretchBlt` 到窗口 | 改写游戏模块导入表里的这三个函数 |
+| System4，库是 DLL（2004–2006） | Rance VI、戦国ランス | 脚本调 `SACT2.SP_TextDraw` 把字画进精灵，画之前把这段文字交给 `MsgLogManager.AddString` | 挂这两个 DLL 按名导出的函数 |
+| System4，库在 exe 里（2011 年起） | Rance 01、Rance IX、Rance 03 | 脚本自己排版，一个字一个部件（`Parts_SetText`），画之前把这段文字交给 `ADVLogList_AddText` | 按库名在 exe 里找到库的分发函数，函数序号取自这部游戏自己的 .ain |
+
+哪一种由游戏文件决定：游戏目录有 `*SA.ALD`（System 3.x 的剧本档）走第一种；否则读 .ain 的库表（HLL0），带部件库和回想库的走第三种，带 SACT 库和 `DLL\<库名>.dll` 的走第二种。都不是就不请求观察器，照旧走通用文字钩子。
+
+## 控制文件
+
+沿用 `%TEMP%\MeguLit\draw\<pid>.txt`（`core/engine-draw.cjs` `krkrControlText`）。`#cfg` 行加 ` aliceText=1`，隐藏原文时再加 ` aliceHide=1`；末尾跟观察器要的行：
+
+```
+#alice parts <库名> n=<函数个数> text=<序号> alpha= getalpha= release= x=<序号>[f] y= w= h=
+#alice log <库名> n=<函数个数> add=<序号>
+#alice sact <库名> n=<函数个数>
+#alice sactlog <库名> n=<函数个数>
+#alice gdi <任意名> n=1
+```
+
+序号是该函数在这部游戏 .ain 库表里的下标，`f` 表示返回浮点。观察器只在控制文件要求时才挂钩。
+
+## 记录
+
+观察器经 `ToMe_DRAWRUN engine=alicesoft ev=...` 上报，HookBridge 原样转给 `core/hook-native.cjs`，`core/alice-draw.cjs` 拼成 `ToMe_CHARS engine=alicesoft`（[engine-draw-protocol.md](engine-draw-protocol.md)）：
+
+- `ev=msg m= win= text=`：脚本交给回想库的一段文字（System4）
+- `ev=g m= hid= g=<部件>:<第几个字>:<字数>:<x>:<y>:<w>:<h>,... text=`：这段文字里已经摆好的字（System4）
+- `ev=c hid= sw= sh= g=<id>:<x>:<y>:<w>:<h>,... text=`：画进屏幕位图的字（System 3.x）
+- `ev=gone ids=`：这些字没了；`ev=hid v=`：隐藏开关变了；`ev=reset`：不再观察
+
+## 隐藏
+
+- 库在 exe 里的 System4：对白的部件保持透明度 0，脚本问透明度时照它设过的值回答，淡入和等待照常。别的部件（按钮、菜单、战斗文字、回想）不是对白文字，不动。开关即时生效。
+- 库是 DLL 的 System4：`SP_TextDraw` 画对白时，把这一次调用里的 `TextOutA` 换成等长空格。已经画进精灵的字收不回，开关从下一段文字起生效。
+- System 3.x：游戏的位图不改。每个字记下画之前和画之后的像素；显示位图的那一次 `BitBlt` 期间把画之前的像素放回去，拷完立刻还原。像素和画完时不一样了，就是游戏把字清掉了。开关即时生效。
+
+## 自检和测试
+
+- `native/megulithook/selftest/run-alicedraw.cmd`：控制行、按库名找分发函数（合成映像）、对白文字归属、部件库的藏字和还原、GDI 位图上的盖字和还原
+- `validation/alice-draw.test.cjs`：.ain 读取、控制行、profile 门控、记录拼行
