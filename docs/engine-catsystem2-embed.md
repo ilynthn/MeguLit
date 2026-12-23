@@ -55,7 +55,7 @@ CatSystem2 有两个能读到文字的地方：
 - 平面空了 0.3 秒没有新的一句，上报 `ToMe_DIALOG engine=cs2 visible=0`，阅读层跟着消失（章节标题、换场景）；下一句来时再出现。
 - 程序里没有认得的平面，或剧本过了 16 句还没有一句到达平面：上报 `ToMe_DRAWRUN engine=cs2 plane=off`，这次运行拿掉整个 `uncalibrated` 层，回到 `EmbedCS2`。
 
-藏掉的那句由阅读层逐字画在原位（`core/cs2-plane.cjs place`）：引擎这时什么都没画，没有逐字位置可读，所以按消息窗自己的数据排。文字区左上角来自 `placement.messageWindow`（见下文「默认消息窗口」），窗口 FES 脚本里 `str layout size` 的中间一档是字号，`str layout margin` 的第二个数是行距、第三个是右边留的空。全角占一个字号宽，半角占一半，行首禁则按「把前一个字带下来」处理，和引擎自己断行的位置可能差一个字。数据里没有字号，或者排出来会超出画面时，用阅读框原来的位置。
+藏掉的那句由阅读层排在原位：引擎这时什么都没画，没有逐字位置可读，所以按消息窗自己的数据排。文字区来自 `placement.messageWindow`（见下文「默认消息窗口」），窗口 FES 脚本里 `str layout move` 是第一个字离文字区左上角的距离，`str layout size` 的中间一档是字号，`str layout margin` 的第二个数是行距、第三个是右边留的空。这些放在 `dialogueArea.text`，阅读层（`text-place.js placeBand`）用同样的字号和行宽换行，第一行落在游戏的第一行上，注音在它上面；开着注音时行距不够放注音就放宽。数据里没有字号时，按整个文字区排，字号用阅读层自己的。
 
 选项记录仍从 `EmbedCS2` 读（`choice.selectRecords`）。名字、选项、回想仍由游戏自己画。签名在 2012 年前后、2014、2015（ISLAND）、2023（アマカノ2+）四个程序的字节上核对，藏、还原、放弃在 `selftest/cs2plane.cpp` 用假平面跑。
 

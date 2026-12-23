@@ -401,7 +401,6 @@ class HookNative{
   this.hidingWanted=HookNative.nscripterHiding({enabled,hookHide:preferences.hookHide,hookProfile:preferences.hookProfile,showOriginal,rendererReady,pendingBody});
   this.engineDraw?.setHiding?.(this.hidingWanted,this.nscripterBodyOnly);
   if(this.process&&this.profile?.engine==='spikechunsoft')require('./spike-draw.cjs').sync(this);
-  if(this.profile?.draw?.cs2Plane===true)require('./cs2-plane.cjs').sync(this);
   require('./yuzu-placement.cjs').sync(this);if(!this.process&&this.now()>=this.retryAt)this.start(this.target);this.syncMarker();this.syncGlyphMode();this.syncSourceHide();this.syncLayerRoles();}
  renderRoute(p,enabled){
   if(!this.configuredTextTarget&&!(this.noJapaneseSource&&this.noJapanesePid===this.pid))return enabled?(p?.hookProfile==='embed'?'embed':'custom'):'read';
@@ -2411,7 +2410,7 @@ class HookNative{
   if(packet?.labels.length)this.showScriptOptions(packet.labels);
   if(authority?.streamSelection)authority.streamSelection.shownSequence=this.state.hookSequence;
   this.il2cppShown=require('./unity-il2cpp-source.cjs').tagged(authority)?{authority,sequence:this.state.hookSequence}:null;
-  if(!engine&&!nativeLine&&(origin||'live')==='live'){this.layoutLine(text);if(this.profile?.draw?.cs2Plane===true)require('./cs2-plane.cjs').place(this,text);}
+  if(!engine&&!nativeLine&&(origin||'live')==='live')this.layoutLine(text);
  }
  /* #141 (CLANNAD: a bare name sent as its own string, with no brackets, before the 「…」 line). A short name-like line
     followed within 2 s by a quoted line is a name candidate; the second time it happens the name is learned, so from then
