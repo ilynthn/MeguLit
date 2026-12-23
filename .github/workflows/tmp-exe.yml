@@ -1,0 +1,20 @@
+name: tmp sample programs
+on:
+  push:
+    branches: [tmp/yuris-cs2-exe]
+permissions:
+  contents: read
+jobs:
+  exe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy: { matrix: { sample: [S12, S13, S14, S15] } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: tools/cloud-matrix, persist-credentials: false }
+      - env: { CLOUD_MATRIX_SAMPLES: "${{ secrets.CLOUD_MATRIX_SAMPLES }}" }
+        run: node tools/cloud-matrix/tmp-exe.cjs ${{ matrix.sample }}
+      - env: { CLOUD_MATRIX_KEY: "${{ secrets.CLOUD_MATRIX_KEY }}" }
+        run: node tools/cloud-matrix/seal.cjs seal out ${{ matrix.sample }}.sealed
+      - uses: actions/upload-artifact@v4
+        with: { name: "exe-${{ matrix.sample }}", path: "${{ matrix.sample }}.sealed", retention-days: 1, compression-level: 0 }
