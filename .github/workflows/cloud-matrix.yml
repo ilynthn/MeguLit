@@ -33,7 +33,7 @@ jobs:
           else echo "::error::not a branch of this repository, or a commit on one"; exit 1; fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - id: samples
-        env: { WANTED: "${{ inputs.samples || 'S01,S03' }}", CLOUD_MATRIX_SAMPLES: "${{ secrets.CLOUD_MATRIX_SAMPLES }}" }
+        env: { WANTED: "${{ inputs.samples || 'S51,S52' }}", CLOUD_MATRIX_SAMPLES: "${{ secrets.CLOUD_MATRIX_SAMPLES }}" }
         run: echo "list=$(node tools/cloud-matrix/samples.cjs plan "$WANTED")" >> "$GITHUB_OUTPUT"
   build:
     name: Build MeguLit

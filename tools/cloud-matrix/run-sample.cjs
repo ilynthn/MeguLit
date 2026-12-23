@@ -83,6 +83,8 @@ const seven = 'C:\\Program Files\\7-Zip\\7z.exe';
 const extract = (file, to) => { const r = cp.spawnSync(seven, ['x', '-y', '-bso0', '-bsp0', ...(S.utf8 ? [] : ['-mcp=932']), '-o' + to, file], { encoding: 'utf8', windowsHide: true }); log('7z', r.status, (r.stderr || '').slice(0, 400)); return r.status === 0 || r.status === 1; };
 function walk(d, out = [], depth = 0) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) { if (depth < 8) walk(f, out, depth + 1); } else out.push({ f, size: fs.statSync(f).size, depth }); } return out; }
 const wild = p => new RegExp('^' + p.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$', 'i');
+// not fs.cpSync: Node 22 crashes in it on Japanese paths
+function copy(a, b, max = Infinity) { const st = fs.statSync(a); if (st.isDirectory()) { fs.mkdirSync(b, { recursive: true }); for (const n of fs.readdirSync(a)) copy(path.join(a, n), path.join(b, n), max); } else if (st.size < max) { fs.mkdirSync(path.dirname(b), { recursive: true }); fs.copyFileSync(a, b); } }
 const find = (files, p) => files.find(x => wild(p).test(path.relative(GAMES, x.f)) || wild(p).test(path.basename(x.f)));
 function unpack(file) {
   fs.mkdirSync(GAMES, { recursive: true });
@@ -95,10 +97,15 @@ function unpack(file) {
     else if (!extract(x.f, path.join(GAMES, 'installed'))) throw new Stop('unpack', 'inner');
     files = walk(GAMES);
   }
+  (S.add || []).forEach((url, i) => { const f = path.join(APP, '..', 'dl', `${id}-${i}.bin`); curl(['-o', f, url]); if (!extract(f, GAMES)) throw new Stop('unpack', 'add ' + i); fs.rmSync(f); });
+  if (S.copy) { // parts of an engine's package put where a game has them
+    const all = fs.readdirSync(GAMES, { recursive: true }).map(String).sort((x, y) => x.length - y.length);
+    for (const [from, to] of S.copy) { const x = all.find(p => wild(from).test(p.replace(/\\/g, '/'))); if (!x) throw new Stop('unpack', 'no ' + from); copy(path.join(GAMES, x), path.join(GAMES, to)); }
+  }
   for (const w of S.files || []) { // an engine's own free package plus a short script written for the test
     const f = path.join(GAMES, w.path); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, w.base64 ? Buffer.from(w.base64, 'base64') : w.text);
   }
-  if (S.files) files = walk(GAMES);
+  if (S.files || S.copy) files = walk(GAMES);
   fs.writeFileSync(path.join(OUT, 'files.txt'), files.map(x => x.size + '\t' + path.relative(GAMES, x.f)).join('\n'));
   const x = S.exe ? find(files, S.exe) : files.filter(x => /\.exe$/i.test(x.f) && !/unins|setup|install|config|conf\.|設定|update|crash|notification_helper|redist|patch|readme|dxweb|python|pythonw|zsync|oggdec|elevate/i.test(path.basename(x.f))).sort((a, b) => a.depth - b.depth || b.size - a.size)[0];
   if (!x) throw new Stop('no-program'); log('program', path.relative(GAMES, x.f)); return x.f;
@@ -213,6 +220,6 @@ const EARLY = new Set(['download', 'unpack', 'no-program', 'no-window', 'game-ex
   } catch (e) { if (!(e instanceof Stop)) log(e.stack); why(e.code && e instanceof Stop ? e.code : 'harness', e.detail || e.message); await shot('stopped').catch(() => 0); R.early = EARLY.has(e.code) || /^megulit/.test(e.code) || !(e instanceof Stop); }
   if (R.lines.length) judge();
   R.verdict = !R.reasons.length ? 'pass' : R.lines.some(l => l.text) ? 'partial' : R.early ? 'not-run' : 'fail'; R.seconds = Math.round((Date.now() - started) / 1000); save();
-  for (const [from, to] of [['logs', 'logs'], ['data/config', 'config'], ['data/text-paths', 'text-paths']]) try { fs.cpSync(path.join(APP, from), path.join(OUT, to), { recursive: true, filter: f => !fs.statSync(f).isFile() || fs.statSync(f).size < 3e7 }); } catch (e) { log('copy', from, e.message); }
+  for (const [from, to] of [['logs', 'logs'], ['data/config', 'config'], ['data/text-paths', 'text-paths']]) try { copy(path.join(APP, from), path.join(OUT, to), 3e7); } catch (e) { log('copy', from, e.message); }
   console.log(id, 'verdict', R.verdict, R.reasons.map(r => r.code).join(' ')); logFile.end(() => process.exit(0));
 })();
