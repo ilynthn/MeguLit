@@ -1609,12 +1609,17 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     document.querySelector('.nr-host .nr-exit-trigger').click();
     releaseBookChapter({idx: 0, paragraphs: ['Late chapter text']});
     await expansion.ready;
-    return expansion.playbackRate < 0;
+    const reversed = expansion.playbackRate < 0;
+    /* the way back takes under 0.3 s, and a busy machine needs longer to ask the next question: hold it there until it was asked */
+    expansion.pause();
+    window.heldExpansion = expansion;
+    return reversed;
   })()`), 'exiting during the opening expansion reverses from the current frame');
   await browser.evaluate('new Promise(resolve => requestAnimationFrame(resolve))');
   assert(await browser.evaluate(`Boolean(document.querySelector('.nr-book-opening')) &&
     !document.querySelector('.nr-host').textContent.includes('Late chapter text')`),
     'a chapter that loads after exit begins cannot change the visible reader');
+  await browser.evaluate('window.heldExpansion.play()');
   await waitForReader(browser, '!document.querySelector(".nr-host")');
   assert(await browser.evaluate(`!document.querySelector('.nr-host') &&
     document.querySelector('.nv-detail') === window.detailBeforeExit`));
