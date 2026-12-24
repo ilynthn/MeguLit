@@ -647,8 +647,9 @@ class Reader{
   if(selected)return study.choices(this,selected,texts,request);
   if(request.studyMenu!=null)return {target:'',rows:[]};
   const options=this.requestOptions(request),target=this.targetLanguage(options),hooks=this.gal?.hooks;
-  const token=this.choiceRequest={},generation=this.visualGeneration,index=hooks?.originalText?.translationIndex;
-  const current=()=>this.choiceRequest===token&&this.gal?.hooks===hooks&&this.visualGeneration===generation&&this.active()&&target===this.targetLanguage();
+  const token=this.choiceRequest={texts:new Set(texts)},generation=this.visualGeneration,index=hooks?.originalText?.translationIndex;
+  /* the options of one question can come one by one (a page that draws them slowly): an option the next list still has is worth its answer */
+  const current=(asked=texts)=>(this.choiceRequest===token||asked.some(text=>this.choiceRequest?.texts?.has(text)))&&this.gal?.hooks===hooks&&this.visualGeneration===generation&&this.active()&&target===this.targetLanguage();
   if(target==='zh'&&hooks?.semanticPending&&hooks.semanticBinding?.work){
    await hooks.semanticBinding.work;
    if(!current())return {target,rows:[]};
@@ -659,7 +660,7 @@ class Reader{
   }
   await Promise.all(texts.map(async (text,index)=>{
    if(rows[index])return;
-   try{const r=await this.chainTranslate(text,options,{current});rows[index]={text:r.text,source:r.source,provider:r.provider};}
+   try{const r=await this.chainTranslate(text,options,{current:()=>current([text])});rows[index]={text:r.text,source:r.source,provider:r.provider};}
    catch{rows[index]={text:'',source:'unavailable'};}
   }));
   if(!current()||hooks?.originalText?.translationIndex!==index)return {target,rows:[]};

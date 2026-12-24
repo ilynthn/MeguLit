@@ -58,14 +58,21 @@
    set('--mg-choice-cn-x',num(p.choiceCnX,0)+'px');set('--mg-choice-cn-y',num(p.choiceCnY,0)+'px');
    set('--mg-choice-ruby-scale',String(num(p.choiceRubyScale,100)/100));set('--mg-choice-ruby-font',p.choiceRubyFont&&(gameStyle?.japaneseFonts?.[p.choiceRubyFont]||(p.choiceRubyFont==='round'?'Meiryo,sans-serif':p.choiceRubyFont==='gothic'?'"MS Gothic",sans-serif':p.choiceRubyFont==='mincho'?'"MS Mincho",serif':''))||'');
    set('--mg-choice-ruby-x',num(p.choiceRubyX,0)+'px');set('--mg-choice-ruby-y',num(p.choiceRubyY,0)+'px');}
-  function clear(){d.body.classList.remove('megulit-choice-covers-line','megulit-choices-up');current=null;key='';layoutKey='';translations=[];++request;layer?.remove();layer=null;w.__megulitHitRegionsRefresh?.();}
+  function clear(){d.body.classList.remove('megulit-choice-covers-line','megulit-choices-up');current=null;key='';layoutKey='';translations=[];known.clear();asked.clear();++request;layer?.remove();layer=null;w.__megulitHitRegionsRefresh?.();}
   const rubyOn=()=>b.galPreferences?.()?.furigana!==false;
+  /* 2026-12-25 (RPG Maker MZ, a cloud run) the six options of one question came one after another over half a minute. Every new one began
+     the list again: the translations on the screen went, those on their way no longer belonged to the list, and at the end the options
+     had none. A translation belongs to the option's words: it stays while the question is up, in the language it was asked in. */
+  const known=new Map(),asked=new Map();let context='';
   function translate(texts){
    if(current?.studyMenu){
     ++request;
     if(translationOn()||rubyOn())send({type:'choiceTranslations',request,items:texts,studyMenu:current.studyMenu,
      translate:translationOn(),furigana:rubyOn(),options:b.options?.()||{}});
-   }else if(translationOn())send({type:'choiceTranslations',request:++request,items:texts,options:b.options?.()||{}});
+   }else if(translationOn()&&(texts=texts.filter(text=>!known.get(text)?.text)).length){
+    asked.set(++request,texts);if(asked.size>12)asked.delete(asked.keys().next().value);
+    send({type:'choiceTranslations',request,items:texts,options:b.options?.()||{}});
+   }
   }
   // The game's button already supplies one of the tracks (or a third language).
   // Only append missing tracks, preserving the launch order and the original hit area.
@@ -338,10 +345,18 @@
    const geometry=JSON.stringify(next);
    if(!refresh&&nextKey===key&&geometry===layoutKey)return;
    layoutKey=geometry;current=next;
-   if(nextKey!==key){key=nextKey;translations=[];translate(items.map(i=>i.text));}
+   if(nextKey!==key){key=nextKey;
+    const now=JSON.stringify([b.translationTarget?.(),studyMenu]);if(now!==context){context=now;known.clear();asked.clear();}
+    translations=studyMenu?[]:items.map(i=>translationOn()?known.get(i.text):undefined);translate(items.map(i=>i.text));}
    place();
   }
   b.deliverChoiceTranslations=(id,result)=>{
+   if(current&&!current.studyMenu&&asked.has(id)&&!result?.studyMenu){
+    const texts=asked.get(id);
+    if(!translationOn()||result?.rows?.length!==texts.length||b.acceptTranslationTarget?.(result)===false)return;
+    texts.forEach((text,i)=>{if(result.rows[i]?.text||!known.has(text)&&result.rows[i])known.set(text,result.rows[i]);});
+    translations=current.items.map(i=>known.get(i.text));place();return;
+   }
    if(id!==request||!current||result?.rows?.length!==current.items.length)return;
    if(current.studyMenu){
     if(result.studyMenu!==current.studyMenu||result.languages?.join()!==current.languages?.join())return;
