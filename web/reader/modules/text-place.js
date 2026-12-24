@@ -808,8 +808,8 @@
       rb = row.getBoundingClientRect();
       const end = Math.min(Math.max(last, line.y + line.h), ...others.filter(o => o[1] > line.y + 1 && o[0] < x + room && o[0] + o[2] > x).map(o => o[1]));
       // The blank leading of its rows may reach past the Japanese row; its characters stay beside it, centred on it: larger ones (24 px
-      // beside 20 px) reach past it by half the difference (装甲悪鬼村正（装甲恶鬼村正）: 4 px short, it went over the paragraph above).
-      const lead = leading() + Math.max(0, (parseFloat(getComputedStyle(row.querySelector('.megulit-cn-output') || row).fontSize) || base) - line.h) / 2;
+      // beside 20 px) reach past it by half the difference (装甲悪鬼村正（装甲恶鬼村正）: 4 px short, it went over the paragraph above). With nothing above the line it goes there as before.
+      const lead = leading() + (others.some(o => o[1] < line.y - 1) ? 1 : 0) * Math.max(0, (parseFloat(getComputedStyle(row.querySelector('.megulit-cn-output') || row).fontSize) || base) - line.h) / 2;
       const got = freeBand(row, line.y - lead, Math.max(line.y, end) + lead, [], gap);
       if (got && (got.whole || !aboveFirst)) return { ...got, x, y: Math.max(first, line.y + Math.max(-lead, (line.h - got.height) / 2)) };
       row.classList.remove('megulit-cn-tail');
