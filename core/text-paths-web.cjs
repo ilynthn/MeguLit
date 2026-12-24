@@ -137,6 +137,15 @@ const PAGE_SCRIPT=String.raw`(function(){
    for(var n;(n=w.nextNode());){if(!norm(n.data))continue;var g=document.createRange();g.selectNodeContents(n);var b=g.getBoundingClientRect(),y=b.bottom*d;
     if(b.width>0&&b.left*d<right&&b.right*d>left&&b.top*d<top&&y<(top+low)/2&&y>top-(low-top)*2)edge=Math.max(edge,y);}});
   return edge;}
+ /* 2026-12-25 (a sentence broken with [r] low in its window: the strip every game keeps free for buttons nobody told MeguLit of
+    (placement.translationButtonRows) left one row of a two-row translation): the lower edge of the box the message is set in, client pixels.
+    The room down to it is the text's own; the buttons the engine keeps on its fixed layer end it where they stand under the message
+    (foot=, core/text-paths.cjs). */
+ function textFoot(el,m){if(!S.cfg.line||!m.rects.length)return 0;var d=window.devicePixelRatio||1,box=el.getBoundingClientRect(),foot=Math.min(box.bottom,innerHeight)*d,low=0;
+  m.rects.forEach(function(r){low=Math.max(low,r[1]+r[3]);});
+  Array.prototype.slice.call(document.querySelectorAll('.fixlayer'),0,60).forEach(function(n){if(!visible(n))return;var b=n.getBoundingClientRect();
+   if(b.width>0&&b.left<box.right&&b.right>box.left&&b.bottom*d>low)foot=Math.min(foot,b.top*d);});
+  return foot>low?foot:0;}
  function clearBody(){S.done=true;if(S.live)send({line:S.line,hidden:false,sw:innerWidth*(window.devicePixelRatio||1),sh:innerHeight*(window.devicePixelRatio||1),rects:[],text:''});S.live=false;S.last='';S.key='';S.first=null;}
  function scan(){S.timer=0;try{
   var el=pick();if(el!==S.el){clearBody();S.el=el;}apply();
@@ -151,10 +160,10 @@ const PAGE_SCRIPT=String.raw`(function(){
   if(!(S.last&&(flat.indexOf(S.last)===0||S.last.indexOf(flat)===0)))S.line++;
   /* TyranoScript says when the sentence is typed out (stat.is_adding_text): MeguLit takes the line then (core/rpgm-source.cjs) */
   var k=kag(),done=k?k.stat.is_adding_text!==true:undefined;S.done=done!==false;
-  var over=nameOver(m);
-  var key=S.line+'|'+m.text+'|'+m.hidden+'|'+m.color+'|'+m.em+'|'+done+'|'+Math.round(over)+'|'+m.rects.map(function(q){return q.map(Math.round).join(',');}).join(';');
+  var over=nameOver(m),foot=textFoot(el,m);
+  var key=S.line+'|'+m.text+'|'+m.hidden+'|'+m.color+'|'+m.em+'|'+done+'|'+Math.round(over)+'|'+Math.round(foot)+'|'+m.rects.map(function(q){return q.map(Math.round).join(',');}).join(';');
   if(key===S.key)return;S.key=key;S.last=flat;S.live=true;
-  var o={line:S.line,hidden:m.hidden,sw:m.sw,sh:m.sh,rects:m.rects,text:m.text,em:m.em,color:m.color};if(done!==undefined)o.done=done;if(over)o.over=over;send(o);
+  var o={line:S.line,hidden:m.hidden,sw:m.sw,sh:m.sh,rects:m.rects,text:m.text,em:m.em,color:m.color};if(done!==undefined)o.done=done;if(over)o.over=over;if(foot)o.foot=foot;send(o);
  }catch(e){send({status:'error '+(e&&e.message)});}}
  function later(){if(!S.timer)S.timer=setTimeout(function(){scan();if(uiHiding()||uiNames()||S.cfg.log)uiScan();},40);}
  /* Engine-owned UI stays visible and clickable; glyph rects keep wrapped rows out of the space between them. */
@@ -361,7 +370,7 @@ class WebTextPath{
     page fills, is taken as it was. */
  pageTop(o){if(!this.pageAtBottom?.()||!this.client)return 0;const [cw,ch]=this.client,d=ch-o.sh;return Math.abs(cw-o.sw)<=2&&d>2&&d<ch/3?d:0;}
  wire(o){const top=this.pageTop(o),down=r=>Array.isArray(r)?[r[0],r[1]+top,r[2],r[3]]:r;
-  return formatChars({engine:o.engine==='rpgm'?'rpgm':'web',line:o.line,hidden:o.hidden,sw:o.sw,sh:o.sh+top,viewport:[0,0,o.sw,o.sh+top],rects:top?o.rects.map(down):o.rects,text:o.text,em:o.em,color:o.color,look:o.look,over:o.over>0?o.over+top:0,role:o.role,id:o.id,box:top&&o.box&&o.text?down(o.box):o.box,sel:o.sel});}
+  return formatChars({engine:o.engine==='rpgm'?'rpgm':'web',line:o.line,hidden:o.hidden,sw:o.sw,sh:o.sh+top,viewport:[0,0,o.sw,o.sh+top],rects:top?o.rects.map(down):o.rects,text:o.text,em:o.em,color:o.color,look:o.look,over:o.over>0?o.over+top:0,foot:o.foot>0?o.foot+top:0,role:o.role,id:o.id,box:top&&o.box&&o.text?down(o.box):o.box,sel:o.sel});}
  /* the window's client changed: what stands on the page is told again on its new place (the page itself saw no change to report) */
  setClient(w,h){if(!(w>0&&h>0)||this.client&&this.client[0]===w&&this.client[1]===h)return;const was=this.client;
   const tops=[...this.rows.values()].map(o=>[o,this.pageTop(o)]);this.client=[w,h];if(this.stopped||!was)return;

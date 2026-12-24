@@ -377,6 +377,10 @@ def _megulit_renpy_main():
                     if m.get('sent'):
                         self.ui_empty('choice', 'C:')
                     self.menu = None
+                elif m is not None and self.cfg.get('clear') and get_screen and m.get('sent'):
+                    # the script still waits for the answer, but another page (the game menu) stands where its captions were
+                    self.ui_empty('choice', 'C:')
+                    m['sent'], m['frames'] = None, 0
                 return
             if m is not None:
                 return
@@ -630,6 +634,12 @@ def _megulit_renpy_main():
             page = [c for c in self.shown if c not in self.page] + self.page
             places = list(self.walk(rv)) if page else []
             who = self.widget('who')
+            if self.name_visible and not (who is not None and any(at[0] is who for at in places)):
+                # The name leaves with its Text, like the sentence (the game menu, a hidden window), and is told again when it is back.
+                self.ui_empty('name', 'N:')
+                self.name_visible = False
+                if self.cur is not None:
+                    self.cur['who_sent'] = False
             claimed, found, unmeasured = set(), {}, False
             for exact in (True, False):
                 for c in page:

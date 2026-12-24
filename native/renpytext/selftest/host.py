@@ -190,6 +190,9 @@ def install_fakes():
             leaf[0].render_of.insert(0, Button(entry.action))
         for _ in range(2):
             renpy.display.render.render_screen(state['tree'], 1280, 720)
+        during = state.pop('during_menu', None)
+        if during:
+            during()
         state['choice_screen'] = None
         return items[0][1]
     exports.display_menu = display_menu
@@ -438,7 +441,7 @@ def follow(fakes, ctl, control, out):
         node, drawn = [state['tree']], []
         while node:
             n = node.pop()
-            drawn += [d for d in n.render_of]
+            drawn += [d for d in n.render_of if isinstance(d, Text)]
             node.extend(e[0] for e in reversed(n.children))
         steps.append([name, out[:], [d.text_parameter[:1] if getattr(d, 'slow', False) else d.text_parameter for d in drawn if d not in cache or cache[d].alpha != 0.0]])
         del out[:]
@@ -507,6 +510,34 @@ def follow(fakes, ctl, control, out):
     frame('hide on', 3)
     screen((save, (900, 600)))
     frame('page gone')
+    # the speaker's name and a choice's captions, and the game menu opened over them
+    who, said = text(u'\u6625\u9999'), text(u'\u5bcc\u58eb\u5c71')
+    state['who'] = who
+    say('named', who.text_parameter, said.text_parameter, [(who, (60, 460)), (said, (60, 500)), (save, (900, 600))])
+    screen((save, (900, 600)))
+    state['who'] = None
+    frame('named, game menu')
+    who = state['who'] = text(who.text_parameter)
+    screen((who, (60, 460)), (said, (60, 500)), (save, (900, 600)))
+    frame('named, back', 2)
+    screen((save, (900, 600)))
+    state['who'] = None
+    frame('named, gone')
+    yes, no = text(u'\u306f\u3044'), text(u'\u3044\u3044\u3048')
+    screen((yes, (400, 200)), (no, (400, 260)))
+
+    def game_menu():
+        asked, tree = state['choice_screen'], state['tree']
+        frame('choice')
+        state['choice_screen'] = None
+        screen((save, (900, 600)))
+        frame('choice, game menu')
+        state['choice_screen'], state['tree'] = asked, tree
+        frame('choice, back', 2)
+    state['during_menu'] = game_menu
+    renpy.exports.display_menu([(yes.text_parameter, 1), (no.text_parameter, 2)])
+    screen((save, (900, 600)))
+    frame('choice, answered')
     # a game whose screens the script cannot walk: a look fails once
     core, walk = sys._megulit_renpy, sys._megulit_renpy.walk
     say('before the fault', None, first, [(text(first), (60, 500)), (save, (900, 600))])

@@ -164,9 +164,11 @@
   b.textPlaceUserRowLayout = userRowLayout; /* the one reading of these two settings: game-fit.js uses it for the reader's own box */
   // One bottom edge for positioned lines, pages and the reader's own box (game-fit.js).
   // A windowed game never borrows space from the desktop below its buttons.
+  // The strip is a guess at buttons nobody told of. A line whose engine tells the lower edge of its text box (foot) has the room down to it.
   b.translationLimit = (bottom, glyph) => {
     const rows = Number(window.MeguLitProfile?.get?.('placement.translationButtonRows', 1.5));
-    return Math.min(innerHeight, bottom - glyph * (Number.isFinite(rows) && rows >= 0 ? rows : 1.5));
+    const told = page?.lines.findLast(l => l.foot > 0), own = told ? pageMap().bounds[1] + told.foot * (pageMap().bounds[3] - pageMap().bounds[1]) / page.client[1] : 0;
+    return Math.min(innerHeight, Math.max(bottom - glyph * (Number.isFinite(rows) && rows >= 0 ? rows : 1.5), Math.min(bottom, own)));
   };
   /* The line being read shows a row of its translation wherever it stands. With no free place for one, the row goes right above
      the line's first row, over lines already read; only a line that starts at the top of the game has it on its own first row.

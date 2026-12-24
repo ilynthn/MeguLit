@@ -130,6 +130,36 @@ test('each sentence is read once, stands where the game put it, and leaves with 
   assert.deepEqual(r.page(), []);
 });
 
+/* the names and captions the reader draws in their places (services/reader.cjs) */
+function placed(r) {
+  const plates = new Map(), tracker = new ED.UiTracker(), emit = r.hook.emit.bind(r.hook);
+  const put = m => (m.visible ? plates.set(m.id, m) : plates.delete(m.id));
+  r.hook.emit = message => { if (message.type === 'hookDrawUi') tracker.feed(message, gone => gone.forEach(put)).forEach(put); return emit(message); };
+  return { plates, names: () => [...plates.values()].map(p => p.text) };
+}
+
+test('the speaker\'s name leaves with the sentence when a page of the game stands there, and comes back with it', { skip }, t => {
+  const r = reader(t, bare), { plates, names } = placed(r);
+  r.step('named');
+  assert.deepEqual([r.page(), names()], [['富士山'], ['春香']]);
+  assert.equal([...plates.values()][0].originalHidden, true, 'drawn by the reader in its place');
+  r.step('named, game menu');
+  assert.deepEqual([r.page(), names()], [[], []], 'nothing of the line, nor of its speaker, over the settings page');
+  r.step('named, back');
+  assert.deepEqual([r.said(), r.page(), names()], [['富士山'], ['富士山'], ['春香']], 'both are back, not read again');
+  for (const name of ['named', 'named, back']) assert.deepEqual(steps().get(name).drawn, [SAVE], name);
+  r.step('named, gone');
+  assert.deepEqual(names(), []);
+});
+
+test('the captions of a choice leave the same way', { skip }, t => {
+  const r = reader(t, bare), { names } = placed(r), both = ['はい', 'いいえ'];
+  r.step('choice'); assert.deepEqual(names(), both);
+  r.step('choice, game menu'); assert.deepEqual(names(), []);
+  r.step('choice, back'); assert.deepEqual(names(), both);
+  r.step('choice, answered'); assert.deepEqual(names(), []);
+});
+
 test('a glyph that stands for two characters: the sentence is whole, every character has its place, and the stream with the script\'s tags stays out', { skip }, t => {
   const whole = '……あ——浮く——。', r = reader(t, bare), rec = TP.parseChars(steps().get('ligatures').lines.find(l => /text=…/.test(l)));
   assert.equal(rec?.text, whole);
