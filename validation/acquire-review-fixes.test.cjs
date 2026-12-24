@@ -29,7 +29,8 @@ test('a failed deploy says what happened to the game files: half replaced, not s
   const browser = await modulePage(t);
   const out = JSON.parse(await browser.evaluate(`(async () => {
     const m = await import('/japanese-fetch.js'); ${UNTIL}
-    const run = async failure => {
+    let undone = 0, changed = 0;
+    const run = async (failure, undo) => {
       let job = { status:'idle' };
       const api = async (action, req = {}) => {
         if (action === 'remote_game_library') return req.operation === 'list' ? { libraries:[] } : { sites:[], accepted:true };
@@ -37,19 +38,26 @@ test('a failed deploy says what happened to the game files: half replaced, not s
         if (action === 'jp_fetch_find') return { candidates:[{ candidateId:'c1', source:'catalog', trust:'high', name:'ja.7z', size:1e8 }], sources:[{ source:'catalog', count:1 }], selectedId:'c1' };
         if (action === 'jp_fetch_start') { job = { status:'preview', preview:{ replace:[{ file:'data.xp3', size:1e8 }], add:[], remove:[] } }; return job; }
         if (action === 'jp_fetch_apply') { job = { status:'error', ...failure }; return job; }
+        if (action === 'jp_fetch_restore') { undone++; if (undone === 1) throw Error('GAME_RUNNING'); return { restored:3, skipped:undone === 2 ? ['data.xp3'] : [] }; }
         return {};
       };
-      const d = await m.openJapaneseFetch({ api, locale:'zh', id:'g1', title:'雨音カレイドスコープ', onHave:() => {} });
+      const d = await m.openJapaneseFetch({ api, locale:'zh', id:'g1', title:'雨音カレイドスコープ', onHave:() => {}, onChanged:() => { changed++; } });
       await until(() => d.querySelector('.jf-candidates'), 'choose');
       [...d.querySelectorAll('[data-jf-actions] button')].find(b => b.textContent === '下载并部署').click();
       await until(() => d.querySelector('.jf-preview'), 'preview');
       [...d.querySelectorAll('[data-jf-actions] button')].find(b => b.textContent === '备份并换成日文').click();
       const box = await until(() => d.querySelector('.dl-fail'), 'failure');
       const r = { reason:box.dataset.reason, text:box.textContent, buttons:[...box.querySelectorAll('button')].map(b => b.textContent), footer:[...d.querySelectorAll('[data-jf-actions] button')].map(b => b.textContent) };
+      if (undo) {
+        const press = () => [...d.querySelectorAll('[data-jf-actions] button')].find(b => b.textContent === '还原成原来的版本').click(), title = () => box.querySelector('strong').textContent;
+        press(); r.waiting = [...d.querySelectorAll('[data-jf-actions] button')].find(b => b.textContent === '还原成原来的版本').disabled; r.refused = await until(() => /正在运行/.test(title()) && title(), 'refused');
+        press(); r.partly = await until(() => /没能把文件全部放回去/.test(title()) && title(), 'partly put back'); changed = 0;
+        press(); r.undone = await until(() => title() === '已还原' && box.textContent, 'undone'); r.after = [...d.querySelectorAll('[data-jf-actions] button')].map(b => b.textContent); r.changed = changed;
+      }
       d.close(); d.remove(); return r;
     };
     return JSON.stringify({
-      half:await run({ reasonCode:'incompatible', diagnostic:'IMPORT_ROLLBACK_INCOMPLETE', details:{ zh:'游戏正在运行或数据与当前版本不匹配' } }),
+      half:await run({ reasonCode:'incompatible', diagnostic:'IMPORT_ROLLBACK_INCOMPLETE', details:{ zh:'游戏正在运行或数据与当前版本不匹配' } }, true),
       running:await run({ reasonCode:'busy', details:{ zh:'文件正在使用中，请关闭相关程序或等待任务完成' } }),
       jobBusy:await run({ reasonCode:'busy', diagnostic:'JP_BUSY', details:{ zh:'文件正在使用中，请关闭相关程序或等待任务完成' } }),
       changed:await run({ reasonCode:'changed', diagnostic:'JP_SOURCE_CHANGED', details:{ zh:'文件已变化，请重新确认' } }),
@@ -63,6 +71,12 @@ test('a failed deploy says what happened to the game files: half replaced, not s
   assert.doesNotMatch(out.half.text, /已恢复原样/);
   assert.deepEqual(out.half.buttons, ['打开帮助 · 提取日志']);
   assert.ok(!out.half.footer.includes('我手上有日文原版'), 'no second import over a half replaced game');
+  assert.ok(out.half.footer.includes('还原成原来的版本'), '#2190: the import kept a record, so the undo is one click');
+  assert.equal(out.half.waiting, true, 'a second press does not start a second undo'); assert.match(out.half.refused, /游戏正在运行/);
+  assert.match(out.half.partly, /没能把文件全部放回去/, 'a file that stays behind is not called undone');
+  assert.doesNotMatch(out.half.undone, /一部分/); assert.equal(out.half.changed, 1, 'the library is told');
+  assert.deepEqual(out.half.after, ['关闭']);
+  assert.ok(!out.running.footer.includes('还原成原来的版本'), 'nothing was written, nothing to undo');
   assert.ok(out.running.footer.includes('我手上有日文原版'));
   for (const k of ['running', 'jobBusy']) {
     assert.equal(out[k].reason, 'busy', k);

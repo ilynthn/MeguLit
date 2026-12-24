@@ -1172,10 +1172,13 @@ const uninstallerWords={
  })[locale];
  Object.assign(t.errs,IWD.errs||{},archiveWords.errors,localArchiveWords.errors);
  const restoredFiles={zh:'恢复文件已记录，启动后的正文语言待确认',en:'Restored files recorded. Dialogue language is pending launch verification',ja:'復元ファイルを記録しました。起動後の本文言語は未確認です'}[locale];
+ const unfinishedImport={zh:'上次导入没有做完，游戏里只换了一部分文件，先别启动。点「还原」把原来的文件放回去，再重新导入',
+  en:'The last import did not finish: only part of the game files were replaced, so do not start the game yet. Choose Undo to put the original files back, then import again',
+  ja:'前回の取り込みが途中で止まり、ゲームファイルの一部だけが置き換わっています。まだ起動しないでください。「元に戻す」で元のファイルに戻してから、もう一度取り込んでください'}[locale];
  const staleSetting={zh:'当前语言设置和保存的恢复记录不一致，可检查并还原',en:'Current language settings differ from the restore record. Undo is available',ja:'現在の言語設定は復元時の記録と異なります。元に戻せます'}[locale];
  Object.assign(t.st,{resources:()=>archiveWords.resources,'language-unverified':()=>archiveWords.unverified,'language-setting':()=>archiveWords.setting,'applied-unverified':()=>staleSetting,
   already:()=>archiveWords.setting,applied:r=>r.adapter==='language-switch'?archiveWords.saved:restoredFiles,importable:()=>IWD.lead,
-  imported:r=>r.archive?r.verified?archiveWords.done+' · '+archiveWords.counts(r.coverage):archiveWords.stale:restoredFiles});
+  imported:r=>r.archive?r.verified?archiveWords.done+' · '+archiveWords.counts(r.coverage):archiveWords.stale:r.unfinished?unfinishedImport:restoredFiles});
  {const sw=setWords[locale]||setWords.zh,restorable=t.st.restorable,applied=t.st.applied;t.st.restorable=n=>n?.adapter==='language-file-set'?sw.restorable(n):restorable(n);t.st.applied=n=>n?.adapter==='language-file-set'?sw.applied(n):applied(n);}
  /* 2026-12-19 the launcher loads the Chinese patch itself at start (core/launcher-imports.cjs): moving the patch aside would leave a program that cannot start */
  {const b=p=>String(p||'').split(/[/\\]/).pop(),nw=({zh:{st:r=>b(r.executable)+' 启动时会加载汉化补丁 '+(r.files||[]).join('、')+'，移走补丁后它就打不开了，所以这个版本不能靠移走补丁换成日文。有日文原版的话，可以从日文原版导入',err:'启动程序启动时要加载这个汉化补丁，移走后游戏会打不开，没有做任何改动'},en:{st:r=>b(r.executable)+' loads the Chinese patch '+(r.files||[]).join(', ')+' when it starts and cannot start without it, so this release cannot switch to Japanese by moving the patch aside. If you have the Japanese release, import from it',err:'The program loads this Chinese patch when it starts and would not start without it. Nothing was changed'},ja:{st:r=>b(r.executable)+' は起動時に中国語パッチ '+(r.files||[]).join('、')+' を読み込むため、パッチを外すと起動できません。この版はパッチを外して日本語にすることはできません。日本語版があれば取り込んでください',err:'起動プログラムが起動時にこの中国語パッチを読み込むため、外すと起動できなくなります。何も変更していません'}})[locale]||{};
