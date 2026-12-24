@@ -173,18 +173,16 @@ test('the choices of the scenario: the observer is told what to look for, the re
  const lines=A.choiceLines(A.choicesOf(exe));
  assert.match(lines.join(),/^#alice choices [0-9a-f]{8}$/);
  assert.deepEqual(ED.settings({engine:'alicesoft',draw:{aliceText:true},aliceCalls:[...A.controlLines(exe),...lines]}).aliceCalls.slice(2),lines);
- const out=[],l=new A.AliceLive({view:[800,600],captions:()=>A.choicesOf(exe),emit:r=>out.push(r)});
+ const out=[],l=new A.AliceLive({view:[800,600],captions:()=>A.choicesOf(exe),emit(){},choices:m=>out.push(m)});
  l.feed(R+'opt i=0 n=3 at=120:300:72:24 text=いいえ');l.feed(R+'opt i=1 n=3 at=120:260:48:24 text=はい');
  assert.equal(out.length,0,'told whole');
  l.feed(R+'opt i=2 n=3 at=10:10:40:20 text=装備');
- const got=out.map(r=>parseChars(r));
- assert.deepEqual(got.map(c=>[c.text,c.role,c.hidden]),[['はい','choice',false],['いいえ','choice',false]],'a text that only shares the hash is not one');
- assert.deepEqual(got[1].rects,[[120,300,24,24],[144,300,24,24],[168,300,24,24]]);
+ assert.deepEqual(out,[{items:[{text:'はい',x0:120,y0:260,x1:168,y1:284},{text:'いいえ',x0:120,y0:300,x1:192,y1:324}],drawn:true,sw:800,sh:600}],
+  'from the top down; a text that only shares the hash is not one');
  l.feed(R+'opt i=0 n=0');
- assert.equal(parseChars(out[2]).text,'');
- assert.equal(out.length,3);
+ assert.deepEqual(out.slice(1),[null]);
  /* 戦国ランス（战国兰斯）: a skill's name in a battle has 腕 in it, which is a choice elsewhere */
- const alone=[],b=new A.AliceLive({view:[800,600],captions:()=>['腕','頭'],emit:r=>alone.push(parseChars(r).text)});
+ const alone=[],b=new A.AliceLive({view:[800,600],captions:()=>['腕','頭'],emit(){},choices:m=>alone.push(...m.items.map(o=>o.text))});
  b.feed(R+'opt i=0 n=1 at=233:269:24:24 text=腕');
  assert.deepEqual(alone,[]);
  b.feed(R+'opt i=0 n=2 at=233:269:24:24 text=腕');b.feed(R+'opt i=1 n=2 at=233:299:24:24 text=頭');
@@ -316,6 +314,31 @@ function hooked(t,engine,files,name){
 const ON='ToMe_DRAWRUN engine=alicesoft on: parts=PartsEngine@1 log=AnteaterADVEngine@2';
 const AIN=()=>packed(sections(6,[PARTS03,LOG]));
 const draw=(h,send,line)=>send({type:'hookEngineDraw',engine:'alicesoft',line});
+/* ランスX（兰斯10） live: the game closes its text window when the options come up; the reader left with it, and they had neither readings
+   nor translations. hookChoices is what keeps the reader up (services/reader.cjs) and gives the options both (choice-overlay.js) */
+test('the options are choices on screen for the reader until the observer says they are gone',async t=>{
+ const {h,events,send,settle}=hooked(t,'system4',{'Game.ain':choiceScript(),'AliceStart.ini':'CodeName = "Game.ain"\r\n'},'Game.exe');
+ await settle();draw(h,send,ON);await settle();
+ const shown=()=>events.filter(m=>'hookChoices' in m).at(-1)?.hookChoices;
+ draw(h,send,R+'opt i=0 n=2 at=300:200:32:16 text=はい');draw(h,send,R+'opt i=1 n=2 at=300:240:48:16 text=いいえ');
+ await settle();
+ assert.deepEqual(shown()?.items,[{text:'はい',x0:300,y0:200,x1:332,y1:216},{text:'いいえ',x0:300,y0:240,x1:348,y1:256}]);
+ assert.deepEqual([shown().sw,shown().sh],[640,480]);
+ /* the sentence before them is told once its window is still, after them */
+ h.emitSource('「どうする？」','live','alicesoft',0);await settle();
+ assert.equal(shown()?.items.length,2,'a sentence told late does not take them away');
+ draw(h,send,R+'opt i=0 n=0');await settle();
+ assert.equal(shown(),null);
+});
+/* 戦国ランス（战国兰斯）: a speaker whose name is an option elsewhere got a translation on the name plate; and a click on an option's text did nothing */
+test('the name of who speaks is not an option, and a press on an option goes to the game',()=>{
+ let menu=null;const live=new A.AliceLive({view:[800,600],captions:()=>['ランス','謙信'],emit(){},choices:m=>menu=m});
+ live.feed(R+'msg m=1 win=1001 text=【ランス】');live.feed(R+'opt i=0 n=1 at=20:345:48:16 text=ランス');
+ assert.equal(menu?.items?.length||0,0);
+ live.feed(R+'opt i=0 n=2 at=300:200:48:16 text=ランス');live.feed(R+'opt i=1 n=2 at=300:240:32:16 text=謙信');
+ assert.equal(menu.items.length,2);
+ for(const engine of ['system4','system3'])assert.equal(Profiles.get(Profiles.profileFor({engine}),'input.choicesToGame',false),true,engine);
+});
 /* review of #2691: with no picture size in the ini (or no ini at all) the game's text was hidden and the reader got nothing */
 for(const [what,files] of [['an ini without the picture size',{'AliceStart.ini':'CodeName = "Game.ain"\r\n'}],['no ini at all',{}]])
 test('System4 with '+what+': the streams stay until the observer is at work, the window gives the size, hiding waits for the first line',async t=>{
@@ -473,9 +496,9 @@ const PAGE=[sjis('あいうえ、おはなす。'),Buffer.from([0x41]),sjis('ね
 function drawn(next,site,x,y,text,hid=0){const ids=[],cells=[...text].map((ch,i)=>{const id=next.id++;ids.push(id);return id+':'+(x+16*i)+':'+y+':16:16';});return {ids,line:R+'c hid='+hid+' s='+site+' sw=640 sh=480 g='+cells.join(',')+' text='+text};}
 function screen(t){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-alice3-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));scenario(dir,PAGE);
- const out=[],said=[],told=[];let fire=null;
- const p=new A.AlicePage({emit:r=>out.push(parseChars(r)),say:x=>said.push(x),windows:l=>told.push(l),script:()=>A.scriptOf(dir),timers:{set:f=>(fire=f,1),clear(){fire=null;}}});
- return {p,out,said,told,fire(){const f=fire;fire=null;f?.();},get waiting(){return !!fire;}};
+ const menus=[],out=[],said=[],told=[];let fire=null;
+ const p=new A.AlicePage({emit:r=>out.push(parseChars(r)),choices:m=>menus.push(m),say:x=>said.push(x),windows:l=>told.push(l),script:()=>A.scriptOf(dir),timers:{set:f=>(fire=f,1),clear(){fire=null;}}});
+ return {p,out,menus,said,told,fire(){const f=fire;fire=null;f?.();},get waiting(){return !!fire;}};
 }
 /* review of #2691: a menu, the choices and the status line were hidden and told as sentences like the dialogue; the last block on
    screen (HP) became the current sentence */
@@ -488,9 +511,9 @@ test('System 3.x: only what the script prints as a message is dialogue; a menu a
  assert.equal(S.out.length,0,'nothing is given out while the game is still drawing');
  S.fire();
  assert.deepEqual(S.said,['あいうえ、\nおはなす。'],'one sentence');
- const lines=S.out.filter(r=>!r.role||r.role==='line'),choices=S.out.filter(r=>r.role==='choice');
+ const lines=S.out;
  assert.deepEqual(lines.map(r=>[r.text,r.rects.length,r.rects[0],r.rects[5]]),[['あいうえ、\nおはなす。',10,[16,400,16,16],[16,418,16,16]]]);
- assert.deepEqual(choices.map(r=>[r.text,r.hidden,r.box]),[['はなす',false,[440,20,48,16]],['にげる',false,[440,38,48,16]]]);
+ assert.deepEqual(S.menus.at(-1).items,[{text:'はなす',x0:440,y0:20,x1:488,y1:36},{text:'にげる',x0:440,y0:38,x1:488,y1:54}]);
  assert.ok(!S.out.some(r=>/ＨＰ/.test(r.text)),'a block nobody can name is not reported at all');
  /* the observer hears of the message window only */
  assert.deepEqual(S.told.at(-1),['#alice window x=16 y=400 w=80 h=34 site='+MSG]);

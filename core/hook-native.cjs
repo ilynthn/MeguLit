@@ -2515,7 +2515,8 @@ class HookNative{
    this.speaker=null;
    (this.choice||(this.choice=this.newChoiceCapture())).noteDialogue(text,speaker);
    // Panel events can arrive before the buffered dialogue that precedes the buttons.
-   if(!this.naninovelOptions&&text.replace(/\s+/g,'')!==String(this.lastSource||'').replace(/\s+/g,''))this.clearChoices('new dialogue line',400,text);
+   /* AliceSoft's observer says itself when the options leave the screen; the sentence before them may be told after them */
+   if(!this.naninovelOptions&&!this.aliceNow?.choices&&text.replace(/\s+/g,'')!==String(this.lastSource||'').replace(/\s+/g,''))this.clearChoices('new dialogue line',400,text);
   }
   const speakerColors=this.profile?.source?.speakerColors===true;
   let spans=row?(row.colors||[]):spansForLine(authority?.colorSource,text);
@@ -2826,12 +2827,13 @@ class HookNative{
  get aliceOwnsText(){const now=this.aliceNow;return now?.on===true&&!now.off&&Profiles.get(this.profile,'draw.aliceText',false)===true;}
  aliceDraw(line){
   const pid=this.gamePid?.()||0;
-  if(this.aliceState?.pid!==pid){this.aliceState?.reader.reset();this.aliceState=null;const D=require('./alice-draw.cjs'),exe=String(this.profileInput?.exe||''),now={pid,on:false,off:false,ready:false,windows:[]};
+  if(this.aliceState?.pid!==pid){this.aliceState?.reader.reset();this.aliceState=null;const D=require('./alice-draw.cjs'),exe=String(this.profileInput?.exe||''),now={pid,on:false,off:false,ready:false,windows:[],choices:null};
    const off=()=>{if(now.off)return;now.off=true;this.trace('alicesoft observer off, text streams take over');this.aliceSync();};
    now.reader=new D.AliceReader({
     captions:()=>D.choicesOf(exe),
     view:()=>D.viewOf(exe)||[Math.round(Number(this.windowState?.clientWidth)||0),Math.round(Number(this.windowState?.clientHeight)||0)],
     emit:rec=>{if(!now.ready&&/ n=[1-9]/.test(rec)&&!/ role=/.test(rec)){now.ready=true;this.drawSync();}this.charRects(rec);},
+    choices:menu=>{now.choices=menu;this.notify({hookChoices:menu&&{...menu,at:this.now()}});},
     say:text=>this.emitSource(this.originalTextFor(text),'live','alicesoft',0),
     script:()=>D.scriptOf(require('node:path').dirname(exe)),none:off,
     windows:lines=>{now.windows=lines;this.drawSync();}});

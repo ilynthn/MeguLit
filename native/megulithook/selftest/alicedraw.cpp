@@ -554,6 +554,18 @@ int main()
     Check(Sprites[11].ink == Yes && Logged("ev=opt i=0 n=1 at=40:300:48:24 ") && Logged(YesUtf8), "a choice is drawn by the game and told with its place");
     Logs.clear(); S::OnDelete(11); look();
     Check(Logged("ev=opt i=0 n=0"), "its sprite deleted, it is gone");
+    // drawn into one sprite, copied to the one the game shows
+    S::TextCopy = [](int to, int from) { Sprites[to] = Sprites[from]; return 1; };
+    Logs.clear(); Sprites[11] = Sprite(); draw(Yes, 11); S::OnTextCopy(12, 11); S::OnDelete(11); look();
+    Check(Logged("ev=opt i=0 n=1 at=40:300:48:24 ") && Logged(YesUtf8), "a choice copied to another sprite is told where the copy stands");
+    Logs.clear(); S::OnDelete(12); look();
+    Check(Logged("ev=opt i=0 n=0"), "the copy deleted, it is gone");
+    // a character a call
+    Logs.clear(); Sprites[13] = Sprite(); draw("\x82\xcd", 13); draw("\x82\xa2", 13); look();
+    Check(Logged("ev=opt i=0 n=1 at=40:300:48:24 ") && Logged(YesUtf8), "a choice drawn one character a call is told whole");
+    Logs.clear(); draw("\x82\xa6", 13); look();
+    Check(Logged("ev=opt i=0 n=0"), "with more after it in the row it is another text");
+    S::OnDelete(13);
     // the same library without a log: the script machine says the message
     S::OnTextClear(7); AliceDraw::Q = Queue{}; S::FromVm = true; AliceDraw::Drain(); Logs.clear(); mode(0, 1);
     Sprites[9].ink.clear(); S::OnTextDraw(9, &button, &font); AliceDraw::Drain();

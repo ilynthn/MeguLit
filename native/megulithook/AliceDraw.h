@@ -171,6 +171,7 @@ namespace AliceDraw
     static uint32_t Last = 0, Told = 0; static DWORD At = 0;
     static bool Due() { if ((!N && !Told) || GetTickCount() - At < 100) return false; At = GetTickCount(); return true; }
     static void Drop(uintptr_t id) { for (int i = N - 1; i >= 0; i--) if (O[i].id == id) O[i] = O[--N]; }
+    static void Drop(uintptr_t id, long dy) { for (int i = N - 1; i >= 0; i--) if (O[i].id == id && O[i].dy == dy) O[i] = O[--N]; }
     // a text at `dy` in `id`: the one that stood there is replaced
     static Opt *Add(uintptr_t id, long dy, const char *text, int len)
     {
@@ -180,6 +181,13 @@ namespace AliceDraw
       if (i == N) N++;
       Opt &o = O[i]; o = Opt{}; o.id = id; o.dy = dy; o.len = len; memcpy(o.text, text, (size_t)len);
       return &o;
+    }
+    // the texts of `from` are now in `to` as well, in place of what stood there
+    static void Copy(uintptr_t to, uintptr_t from)
+    {
+      if (to == from) return;
+      Drop(to);
+      for (int i = 0, n = N; i < n && N < MaxOpts; i++) if (O[i].id == from) { O[N] = O[i]; O[N++].id = to; }
     }
     // what is up now, once two looks agree (a menu that slides or fades in is told where it comes to rest)
     static void Tell()
@@ -850,18 +858,31 @@ namespace AliceDraw
       }
       Options::Tell();
     }
-    // a text that is not the message's
+    // a text that is not the message's; the scripts of 戦国ランス（战国兰斯） draw theirs a character at a time, so what stands in
+    // a row so far is the text
+    struct Row { int sp, len; long x, y, end; char text[MaxCaption + 2]; };
+    static Row R = {-1};
     static int DrawOther(int sp, void *text, void *font)
     {
       Options::Opt *o = nullptr;
       __try
       {
         const char *s = Str(text); const int len = s ? (int)strnlen(s, MaxCaption + 1) : 0; const int *v = FontValues(font);
-        if (v && IsCaption(s, len) && (o = Options::Add((uintptr_t)sp, TextPosY(sp), s, len)) != nullptr) { o->dx = TextPosX(sp); o->h = v[3]; }
+        if (v && len && len <= MaxCaption)
+        {
+          const long x = TextPosX(sp), y = TextPosY(sp);
+          const bool goesOn = len <= 2 && R.sp == sp && R.y == y && labs(x - R.end) <= v[3] / 2 && R.len + len <= MaxCaption;
+          if (!goesOn) { R.sp = sp; R.x = x; R.y = y; R.len = 0; }
+          else Options::Drop((uintptr_t)sp, y);   // the row so far was a caption itself
+          memcpy(R.text + R.len, s, (size_t)len); R.len += len;
+          if (IsCaption(R.text, R.len) && (o = Options::Add((uintptr_t)sp, y, R.text, R.len)) != nullptr) { o->dx = R.x; o->h = v[3]; }
+        }
+        else R.sp = -1;
       }
       __except (EXCEPTION_EXECUTE_HANDLER) { o = nullptr; }
       SetForeign(sp, true);
       const int result = TextDraw(sp, text, font);
+      if (R.sp == sp) R.end = TextPosX(sp);
       if (o) o->w = TextPosX(sp) - o->dx;
       return result;
     }
@@ -943,7 +964,10 @@ namespace AliceDraw
       EndSafe(sp, Now, hide);
       return result;
     }
-    static int __cdecl OnTextClear(int sp) { if (NG || NBound || NBack) Forget(sp, false); Options::Drop((uintptr_t)sp); SetForeign(sp, false); return TextClear(sp); }
+    static int __cdecl OnTextClear(int sp) { if (NG || NBound || NBack) Forget(sp, false); Options::Drop((uintptr_t)sp); if (R.sp == sp) R.sp = -1; SetForeign(sp, false); return TextClear(sp); }
+    // 戦国ランス（战国兰斯）: a button is drawn once, copied to the sprite that is shown, and the first one deleted
+    static int(__cdecl *TextCopy)(int, int) = nullptr;
+    static int __cdecl OnTextCopy(int to, int from) { Options::Copy((uintptr_t)to, (uintptr_t)from); return TextCopy(to, from); }
     static int __cdecl OnDelete(int sp) { if (NG || NBound || NBack) Forget(sp, false); Options::Drop((uintptr_t)sp); SetForeign(sp, false); return Delete(sp); }
     static void Said(void *text, int type)
     {
@@ -987,6 +1011,7 @@ namespace AliceDraw
       if (!Hook(sact, "SP_TextClear", (void *)&OnTextClear, (void **)&TextClear) || !Hook(sact, "SP_Delete", (void *)&OnDelete, (void **)&Delete) ||
           !Hook(sact, "Update", (void *)&OnFrame, (void **)&FrameUpdate) || (!FromVm && !Hook(log, "AddString", (void *)&OnAddString, (void **)&AddString)) || !Hook(sact, "SP_TextDraw", (void *)&OnTextDraw, (void **)&TextDraw))
       { Failed = true; State("ToMe_DRAWRUN engine=alicesoft off: hook failed in %s.dll", c.lib[K_SACT].name); return false; }
+      if (GetProcAddress(sact, "SP_TextCopy")) Hook(sact, "SP_TextCopy", (void *)&OnTextCopy, (void **)&TextCopy);
       Covers::Load(sact);
       InterlockedExchange(&Ready, 1);
       InterlockedExchange(&Installed, 1);

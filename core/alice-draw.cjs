@@ -108,26 +108,32 @@ const OPTION=/^opt i=(\d{1,2}) n=(\d{1,2})(?: at=(-?\d{1,5}):(-?\d{1,5}):(\d{1,5
 const blank=ch=>/^[\s　]$/u.test(ch);
 /* a quoted line is whole when its bracket is closed */
 const closed=t=>/^[「『（(].*[」』）)]$/u.test(t);
+/* the options on the screen as the reader's choice overlay takes them (hookChoices), null when there are none. The engine's box is the
+   whole text part, taller than its characters (ランスX（兰斯10）: 36 px for 25 px glyphs); the option is its characters, in the middle of it */
+const menuOf=([sw,sh],list)=>list.length?{items:list.map(({text,box:[x,y,w,h]})=>{
+ const cell=Math.min(h,Math.round(w/[...text].reduce((n,ch)=>n+(/[ -~｡-ﾟ]/.test(ch)?.5:1),0))),top=y+Math.round((h-cell)/2);
+ return {text,x0:x,y0:top,x1:x+w,y1:top+cell};}),drawn:true,sw,sh}:null;
 /* One game process. A piece is one row; the pieces in the window together are the page, and the page is one line of the
    protocol. emit(record) gets its ToMe_CHARS line once every piece the script announced has all its characters, or when the
    window stopped adding characters for `quiet` ms (a piece the record could not carry whole, a character the font left out).
    say(text) gets the page's sentence once: at once when its quote is closed, else when the window has been still for `quiet` ms
    (the script hands the next row over only after the row before it) */
 class AliceLive{
- constructor({view,emit,say=()=>{},captions=()=>[],quiet=250,timers={set:setTimeout,clear:clearTimeout}}){
+ constructor({view,emit,choices=()=>{},say=()=>{},captions=()=>[],quiet=250,timers={set:setTimeout,clear:clearTimeout}}){
   this.viewed=typeof view==='function'?view:()=>view;this.view=null;
   this.emit=emit;this.say=say;this.quiet=quiet;this.timers=timers;
   this.parts=new Map();   // part -> {m,index,chars,x,y,w,h,text,hid}
   this.pieces=new Map();  // piece -> how many characters it has to show
   this.page=null;         // what is in the window now: {first,line,sent,said}
   this.line=0;this.timer=null;this.telling=null;
-  this.captions=captions;this.known=null;this.options=[];this.menu='';
+  this.offer=choices;this.captions=captions;this.known=null;this.options=[];this.menu='';this.speaker='';
  }
  feed(raw){
   if(typeof raw!=='string'||raw.length>1000||!raw.startsWith(HEAD))return;
   const body=raw.slice(HEAD.length);
   let m;
   if((m=MSG.exec(body))){
+   const who=/^【(.+)】$/u.exec(m[3].trim());if(who)this.speaker=who[1].trim();
    this.pieces.set(Number(m[1]),[...m[3]].filter(ch=>!blank(ch)).length);
    if(this.pieces.size>64)this.pieces.delete(this.pieces.keys().next().value);
    return;
@@ -171,15 +177,11 @@ class AliceLive{
   if(!this.known)this.known=new Set(this.captions());
   const bare=o=>o.text.replace(/^[\s\u3000]+|[\s\u3000]+$/gu,''),found=this.options.filter(o=>this.known.has(bare(o)));
   /* a single character alone is more likely a piece of another text (a skill's name in a battle) than a menu of one */
-  const list=(found.length===1&&[...bare(found[0])].length===1?[]:found).sort((a,b)=>a.box[1]-b.box[1]||a.box[0]-b.box[0]),key=JSON.stringify(list);
+  const alone=found.length===1?bare(found[0]):'';   /* and the name of who speaks is on the name plate (戦国ランス（战国兰斯）) */
+  const list=(alone&&([...alone].length===1||alone===this.speaker)?[]:found).sort((a,b)=>a.box[1]-b.box[1]||a.box[0]-b.box[0]),key=JSON.stringify(list);
   if(!this.sized()||key===(this.menu||'[]'))return;
-  const [sw,sh]=this.view,line=++this.line,out=(id,text,box,rects)=>this.emit(formatChars({engine:'alicesoft',line,sw,sh,hidden:false,role:'choice',id,rects,text,box}));
   this.menu=key;
-  if(!list.length)return out('menu:','',[0,0,0,0],[]);
-  list.forEach(({text,box:[x,y,w,h]},i)=>{
-   const chars=[...text];
-   out('menu:'+i,text,[x,y,w,h],chars.map((_,k)=>[Math.round(x+w*k/chars.length),y,Math.round(w/chars.length),h]));
-  });
+  this.offer(menuOf(this.view,list));
  }
  sized(){
   if(!this.view){const v=this.viewed();if(!Array.isArray(v)||v.length!==2||!v.every(n=>Number.isInteger(n)&&n>=320&&n<=8192))return false;this.view=v;}
@@ -261,12 +263,12 @@ const MOST=48;
    windows(lines), hidden by the observer. A block whose rows are captions of the script's menus is reported as choices, left as
    the game drew them. Anything else is neither hidden nor told. */
 class AlicePage{
- constructor({emit,say=()=>{},script=()=>null,windows=()=>{},none=()=>{},quiet=150,timers={set:setTimeout,clear:clearTimeout}}){
+ constructor({emit,choices=()=>{},say=()=>{},script=()=>null,windows=()=>{},none=()=>{},quiet=150,timers={set:setTimeout,clear:clearTimeout}}){
   this.emit=emit;this.say=say;this.quiet=quiet;this.timers=timers;
   this.glyphs=new Map();  // id -> {id,x,y,w,h,ch,hid}
   this.blocks=new Map();  // first character's id -> {line,sent,said}
   this.view=null;this.line=0;this.timer=null;
-  this.load=script;this.script=undefined;this.none=none;
+  this.offer=choices;this.load=script;this.script=undefined;this.none=none;
   this.told=windows;this.windows=[];   // {x,y,w,h,site,cell}
   this.mixed=new Set();                // routines that also draw menus in the dialogue's window
   this.menu=null;                      // {line,key,ids}
@@ -372,13 +374,10 @@ class AlicePage{
  }
  tell(){this.told(this.windows.map(w=>'#alice window x='+w.x+' y='+w.y+' w='+w.w+' h='+w.h+' site='+w.site));}
  choices(rows){
-  const [sw,sh]=this.view,key=rows.map(g=>g.map(x=>x.ch+x.x+','+x.y).join('')).join('|');
+  const key=rows.map(g=>g.map(x=>x.ch+x.x+','+x.y).join('')).join('|');
   if(key===(this.menu?.key||''))return;
-  const out=(line,id,g)=>this.emit(formatChars({engine:'alicesoft',line,sw,sh,hidden:false,role:'choice',id,rects:g.map(x=>[x.x,x.y,x.w,x.h]),text:g.map(x=>x.ch).join(''),
-   box:g.length?[g[0].x,g[0].y,g.at(-1).x+g.at(-1).w-g[0].x,Math.max(...g.map(x=>x.h))]:[0,0,0,0]}));
-  if(!rows.length){out(++this.line,'menu:',[]);this.menu=null;return;}
-  this.menu={line:++this.line,key};
-  rows.forEach((g,i)=>out(this.menu.line,'menu:'+i,g));
+  this.menu=rows.length?{key}:null;
+  this.offer(menuOf(this.view,rows.map(g=>({text:g.map(x=>x.ch).join(''),box:[g[0].x,g[0].y,g.at(-1).x+g.at(-1).w-g[0].x,Math.max(...g.map(x=>x.h))]}))));
  }
  reset(){this.glyphs.clear();this.flush();}
 }
