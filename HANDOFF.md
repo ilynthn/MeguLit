@@ -43,7 +43,6 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| RRFZ | 注音：「金を払え」读 かね，「側にいて」读 そば | — | rrfz/kane-reading | 12-24 | 在做 |
 | RRFZ | 文库：青空文庫的生僻字按 JIS X 0213 编号还原，不再显示〓 · services/novel/parse-aozora.cjs | — | rrfz/aozora-gaiji | 12-24 | 在做 |
 | RRFZ | 文库：青空文庫的部名（大見出し）带进章名 · services/novel/parse-aozora.cjs | — | rrfz/aozora-parts | 12-24 | 在做 |
 | RRFZ | 文库：青空文庫英文和假名上的注音 · services/novel/parse-aozora.cjs | — | rrfz/aozora-ruby | 12-24 | 在做 |
