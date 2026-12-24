@@ -19,7 +19,7 @@ $kind = @{}; $start = Get-Date
 while ($true) {
   $t = [int]((Get-Date) - $start).TotalSeconds; $m = Get-CimInstance Win32_PerfRawData_PerfOS_Memory
   "$t nonpagedMB=$([int]($m.PoolNonpagedBytes/1MB)) pagedMB=$([int]($m.PoolPagedBytes/1MB)) commitMB=$([int]($m.CommittedBytes/1MB)) freeMB=$([int]($m.AvailableBytes/1MB)) tags $([Pool]::Top(16))" | Add-Content -Encoding utf8 "$Out\system.txt"
-  $all = @(Get-Process); foreach ($p in $all | Where-Object { -not $kind.ContainsKey($_.Id) }) { $c = (Get-CimInstance Win32_Process -Filter "ProcessId=$($p.Id)").CommandLine; $kind[$p.Id] = if ($c -match '--type=([\w-]+)(?:.*--utility-sub-type=([\w.]+))?') { $matches[1] + $(if ($matches[2]) { ':' + $matches[2] }) } elseif ($p.Name -eq 'msedgewebview2') { 'browser' } else { '' } }
+  $all = @(Get-Process); if ($all | Where-Object { -not $kind.ContainsKey($_.Id) }) { foreach ($q in Get-CimInstance Win32_Process) { $c = $q.CommandLine; $kind[[int]$q.ProcessId] = if ($c -match '--type=([\w-]+)') { $a = $matches[1]; if ($c -match '--utility-sub-type=([\w.]+)') { $a + ':' + $matches[1] } else { $a } } elseif ($q.Name -eq 'msedgewebview2.exe') { 'browser' } else { '' } } }
   $all | ForEach-Object { "$t`t$($_.Name)`t$($_.Id)`t$($kind[$_.Id])`t$($_.HandleCount)`t$($_.NonpagedSystemMemorySize64/1KB)`t$([int]($_.WorkingSet64/1MB))`t$([int]($_.PrivateMemorySize64/1MB))`t$($_.Threads.Count)" } | Add-Content -Encoding utf8 "$Out\process.txt"
   Start-Sleep -Seconds ([Math]::Max(1, $Every - ([int]((Get-Date) - $start).TotalSeconds - $t)))
 }

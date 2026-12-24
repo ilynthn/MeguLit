@@ -12,7 +12,7 @@ const [id, appArg, outArg] = process.argv.slice(2), APP = path.resolve(appArg), 
 const S = require('./samples.cjs').samples().find(s => s.id === id);
 for (const k of Object.keys(process.env)) if (/^CLOUD_MATRIX_/.test(k)) delete process.env[k]; // nothing started from here inherits them
 fs.mkdirSync(OUT, { recursive: true });
-const started = Date.now(), LIMIT = (S.minutes || 17) * 60000, left = () => LIMIT - (Date.now() - started);
+const started = Date.now(), LIMIT = 60 * 60000, left = () => LIMIT - (Date.now() - started);
 const logFile = fs.createWriteStream(path.join(OUT, 'run.log'));
 const log = (...a) => logFile.write(((Date.now() - started) / 1000).toFixed(1) + ' ' + a.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ') + '\n');
 const say = step => { log('##', step); console.log(id, step); };
@@ -212,7 +212,7 @@ function judge() {
 const EARLY = new Set(['download', 'unpack', 'no-program', 'no-window', 'game-exited']);
 
 (async () => {
-  deskStart(); await desk('minimize');
+  deskStart(); await desk('minimize'); cp.spawn('powershell',['-NoProfile','-ExecutionPolicy','Bypass','-File',path.join(__dirname,'guest','watch.ps1'),'-Out',OUT],{windowsHide:true,stdio:'ignore'}).unref();
   try {
     say('download'); const file = fetchSample(); say('unpack'); const exe = unpack(file); fs.rmSync(file, { force: true });
     say('megulit'); if (!startTask(['up', APP])) throw new Stop('megulit-start', 'no debugging port'); await sleep(5000);
@@ -225,19 +225,14 @@ const EARLY = new Set(['download', 'unpack', 'no-program', 'no-window', 'game-ex
     let g = null; for (let t = 0; t < 40 && !g; t++) { await sleep(1500); await dialogs(); g = await game(); } await shot('window', { max: 1280 });
     if (!g) throw new Stop(alive() ? 'no-window' : 'game-exited', JSON.stringify((await desk('wins')).filter(w => w.client[2] > 60).map(w => [w.title, w.cls, w.client]))); R.window = g.client; save();
     say('to the dialogue'); await sleep(3000); let p = await reachText(); R.steps.text = Math.round((Date.now() - started) / 1000); save();
-    say('lines'); let prev = '';
-    for (let i = 0; i < 8 && left() > 4 * 60000; i++) {
-      if (isChoice(p)) await choice(p); p = await inspect(i, prev); save();
-      if (i === 2 && p.text) await learningOff(p); if (i === 3 && p.text) { await clickWord(p); p = await probe(); }
-      prev = p.text; await advance(p); await sleep(900);
-    }
-    say('pages'); let stuck = 0;
-    for (let i = 0; i < 40 && left() > 2.5 * 60000; i++) {
-      p = await settle(prev, 3500); if (isChoice(p)) { await choice(p); if (R.choices.length >= 3) break; prev = ''; stuck = 0; continue; }
-      if (p.text === prev || !p.text) { if (++stuck === 3) await shot('stuck'); if (stuck > 5) { R.stuck = true; break; } } else stuck = 0;
-      if (i % 10 === 5) p = await inspect(100 + i, prev); prev = p.text; const gone = !(await advance(p)); if (gone) throw new Stop('game-exited', 'while turning pages'); await sleep(500);
-    }
-    p = await settle('', 2500); say('close MeguLit'); await leaveMeguLit(p);
+    // the same clicking for a long time, first with MeguLit, then without it
+    const clicks = async (name, minutes) => { say(name); const end = Date.now() + minutes * 60000; let k = 0, last = '', lines = 0, slow = 0;
+      while (Date.now() < end) { const g = await game(); if (!g) throw new Stop('game-exited', name);
+        if (name === 'with') { const t0 = Date.now(), q = await probe(); slow = Math.max(slow, Date.now() - t0); if (q.text && q.text !== last) { lines++; last = q.text; } if (isChoice(q) && k % 4 === 0) { const c = q.extras.find(e => /choice/.test(e.c) && e.r.length), o = await origin(); if (c) { const v = c.r[c.r.length >> 1]; await desk('click', v[0] + o[0] + (v[2] >> 1), v[1] + o[1] + (v[3] >> 1)); } } else await advance(q); }
+        else await at(g, ...(S.at || [.5, .35]));
+        if (++k % 60 === 0) { log(name, 'clicks', k, 'lines', lines, 'slowest probe ms', slow); slow = 0; await shot(name, { box: g.client, max: 800 }); } if (k % 25 === 0) { await front(g); await desk('key', VK.enter); } await sleep(1600); } log(name, 'clicks', k, 'lines', lines); };
+    await clicks('with', 24);
+    p = await settle('', 2500); say('close MeguLit'); await leaveMeguLit(p); await sleep(65000); await clicks('without', 12);
   } catch (e) { if (!(e instanceof Stop)) log(e.stack); why(e.code && e instanceof Stop ? e.code : 'harness', e.detail || e.message); await shot('stopped').catch(() => 0); R.early = EARLY.has(e.code) || /^megulit/.test(e.code) || !(e instanceof Stop); }
   if (R.lines.length) judge();
   R.verdict = !R.reasons.length ? 'pass' : R.lines.some(l => l.text) ? 'partial' : R.early ? 'not-run' : 'fail'; R.seconds = Math.round((Date.now() - started) / 1000); save();
