@@ -19,7 +19,7 @@ const ALIASES={'bgi':'bgi','ethornell':'bgi','bgi/ethornell':'bgi','yuris':'yuri
 /* 2026-12-10 seed engine folders the adapter names apart from the library's engine names (tools/megulit-adapter/engines.cjs ALIAS):
    The Seed/nitropak/ is the library's "Nitroplus (NPA)" */
 ALIASES.nitropak='nitroplus';
-Object.assign(ALIASES,{wolf:'wolf',wolfrpg:'wolf',wolfrpgeditor:'wolf',dxlib:'dxlib',ddsystem:'ddsystem',bootup:'ddsystem',lightvn:'lightvn','light.vn':'lightvn',horkeye:'horkeye',med:'med',luca:'luca',lucasystem:'luca'});/* the library's names (services/original-engines/registry.cjs) */
+Object.assign(ALIASES,{wolf:'wolf',wolfrpg:'wolf',wolfrpgeditor:'wolf',dxlib:'dxlib',ddsystem:'ddsystem',bootup:'ddsystem',lightvn:'lightvn','light.vn':'lightvn',horkeye:'horkeye',med:'med',luca:'luca',lucasystem:'luca',silky:'silky'/* only what the engine side says (native/megulithook/SilkyBody.h): the library's "Silky's" is a family, and its older programs stay as they are */});/* the library's names (services/original-engines/registry.cjs) */
 Object.assign(ALIASES,{rgss:'rgss',rgss1:'rgss',rgss2:'rgss',rgss3:'rgss',rgss13:'rgss',rpgmakerxp:'rgss',rpgmakervx:'rgss',rpgmakervxace:'rgss',rpgmakervxxp:'rgss'});
 /* program names many unrelated games share: they count as a weak sign only */
 const GENERIC_EXE=new Set(['game.exe','bgi.exe','siglusengine.exe','advhd.exe','malie.exe','cs2.exe','start.exe','launcher.exe','system.exe','reallive.exe','krkr.exe','krkrz.exe','tvpwin32.exe','nscripter.exe','nscr.exe','gamepro.exe','main.exe','play.exe','run.exe','setup.exe','config.exe','avg32.exe','avg3216d.exe','avg3217d.exe','sys4.exe','system4.exe','livemaker.exe','windows.exe','nw.exe','ruby.exe','soft.exe','pal.exe','renpy.exe','python.exe','cmvs32.exe','cmvs64.exe','cmvs.exe','siglusengine_steam.exe']);
@@ -221,7 +221,8 @@ function profileFor(input={}){input=input||{};const hit=findGame(input);const ga
     new release): once the engine side says it found this build's own text layout (input.layoutReady), nothing measured on the other
     build decides, and the seed's values go in under the advice. */
  const named=game?.seed&&!seedVersion&&(game.settings?.source?.versionMatch??s.source.versionMatch)==='prints'?require('./seed.cjs').versionFor({exeSha256:input.exeSha256,gameKey:game.key,prints:input.versionPrints||copyPrints(input),fallback:true}):null;
- const otherBuild=game?.seed&&game.status==='skeleton'&&!seedVersion&&!named&&!!eng?.uncalibratedReady&&input.layoutReady===engine&&input.advice!==false&&/^[0-9a-f]{64}$/.test(String(input.exeSha256||''))&&!game.match.exeSha256.includes(input.exeSha256);
+ const layoutDecides=!!game?.seed&&game.status==='skeleton'&&!seedVersion&&!named&&!!eng?.uncalibratedReady&&input.advice!==false&&/^[0-9a-f]{64}$/.test(String(input.exeSha256||''))&&!game.match.exeSha256.includes(input.exeSha256),
+  otherBuild=layoutDecides&&input.layoutReady===engine;
  if(otherBuild){s=merge(s,clone(game.settings||{}));layers.push('seed-other-build');}
  const uncalibrated=(!game||otherBuild)&&!seedVersion&&!relayDiff,advice=uncalibrated&&(eng||input.exe)?[require('./uncalibrated.cjs'),input.advice!==false&&(typeof eng?.uncalibrated==='function'?eng.uncalibrated(input):eng?.uncalibrated)].filter(part=>plain(part)&&Object.keys(part).length):[];
  if(advice.length){for(const part of advice)s=merge(s,clone(part));layers.push('engine-uncalibrated');if(input.advice===false)layers.push('advice-off');}
@@ -280,7 +281,7 @@ function profileFor(input={}){input=input||{};const hit=findGame(input);const ga
  /* how the game was recognised, most exact first (docs/diff-layers.md): input.match is the relay's ('exe' | 'bin' | 'game:<basis>');
     else the repo game file's ('exe' when it lists this exe hash, game:<why> otherwise); else 'engine' or 'none' */
  const match=/^(exe|head|pe|game:[a-z~(),]{2,40})$/.test(String(input.match||''))?String(input.match):hit?(hit.why.includes('sha256')?'exe':'game:'+hit.why.filter(w=>w!=='sha256').map(w=>/^exe/.test(w)?'name':w.replace('~','')).join(',')):eng?'engine':'none';
- return freeze({application,versionMatch:seedVersion?'exe':candidate?candidate.match:'',vndbLayout:exe&&input.vndbLayoutKey===exe&&['adv','nvl','mixed'].includes(input.vndbLayout)?input.vndbLayout:null,gameKey:game?game.key:autoKey(input),seedStatus:game?.seed?game.status:'',sourceLangs:game?.sourceLangs||['ja'],engine:engine||'unknown',exeSha256:exe,match,layers:layers.join('+'),matched:hit?hit.why.join(','):'',rejected:rejected.join('; '),...s});}
+ return freeze({application,versionMatch:seedVersion?'exe':candidate?candidate.match:'',vndbLayout:exe&&input.vndbLayoutKey===exe&&['adv','nvl','mixed'].includes(input.vndbLayout)?input.vndbLayout:null,gameKey:game?game.key:autoKey(input),seedStatus:game?.seed?game.status:'',sourceLangs:game?.sourceLangs||['ja'],engine:engine||'unknown',exeSha256:exe,match,layers:layers.join('+'),matched:hit?hit.why.join(','):'',rejected:rejected.join('; '),...(layoutDecides&&!otherBuild&&{layoutDecides:true}/* the engine's `ready` makes it again (core/hook-native.cjs readyMissing) */),...s});}
 /* the trace line every run writes once (hook-events.log), so the owner's log tells which layers this game ran with */
 const traceLine=p=>'profile '+p.gameKey+' match='+(p.match||'none')+' exe='+(p.exeSha256?p.exeSha256.slice(0,8):'-')+' layers='+p.layers+' engine='+p.engine+(p.rejected?' rejected='+p.rejected:'');
 /* a dotted key of a profile, with the fallback when the profile or the key is missing */
