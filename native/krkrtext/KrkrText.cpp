@@ -111,7 +111,8 @@ public:
    // ToMe_CHARS: text architecture ③, one record per sentence with every character's box (up to 28000 characters)
    size_t len = text ? wcslen(text) : 0;
    // ToMe_ENGINE_LOG: the backlog channel (docs/hide-layers.md), one short line; HookBridge hands it to its EngineInfo parser
-   if (text && ((wcsncmp(text, L"ToMe_KRKR ", 10) == 0 && len < 8192) || (wcsncmp(text, L"ToMe_CHARS ", 11) == 0 && len < 28000) || (wcsncmp(text, L"ToMe_ENGINE_LOG ", 16) == 0 && len < 64))) {
+   // ToMe_SCRIPT: #window, the script stands or goes on again (script.inc st.stopSay)
+   if (text && ((wcsncmp(text, L"ToMe_KRKR ", 10) == 0 && len < 8192) || (wcsncmp(text, L"ToMe_CHARS ", 11) == 0 && len < 28000) || (wcsncmp(text, L"ToMe_ENGINE_LOG ", 16) == 0 && len < 64) || (wcsncmp(text, L"ToMe_SCRIPT ", 12) == 0 && len < 64))) {
     std::string line = Utf8(text);
     for (char &c : line) if (c == '\n') c = '\x1f'; else if (c == '\r') c = ' '; // one protocol line; HookBridge restores the breaks
     Push(line);
@@ -196,10 +197,7 @@ const char *const Needed[] = {
  "tTJSVariant::~ tTJSVariant()",
  "void tTJSVariant::Clear()",
  "tTJSVariantType tTJSVariant::Type()",
-#ifndef MEGULIT_KRKR_STDCALL
- // The const overload came with a later engine; nothing here calls it on a const value.
- "tTJSVariantType tTJSVariant::Type() const",
-#endif
+ // Not "Type() const": that overload came later than the cdecl interface itself (2.28.2 has none), and nothing here calls it.
  "iTJSDispatch2 * tTJSVariant::AsObjectNoAddRef() const",
  "tTJSString::tTJSString(const tTJSVariant &)",
  "const tjs_char * tTJSString::c_str() const",
@@ -266,7 +264,7 @@ void *FindExporter(std::string &why) {
   for (const char *name : Needed) {
    int r = Probe(e, name);
    if (r < 0) { why = OtherInterface; return NULL; }
-   if (r == 0) { all = false; missing = name; break; }
+   if (r == 0) { if (all) missing.clear(); else missing += "; "; all = false; missing += name; } // every one, so one log names them all
   }
   if (all) {
    HasTryBlock = Probe(e, TryBlock) == 1;

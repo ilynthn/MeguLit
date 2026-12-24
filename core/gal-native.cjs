@@ -119,18 +119,7 @@ class GalNative {
       if(message.type==='pageLocateStatus'){this.hooks.trace?.('ocr page '+message.status);const c=GalNative.artScanCount(message.status);if(c!==undefined)this.hooks.artScanCount?.(...(c||[null]));return;}
       if(message.type==='artScreen'){this.hooks.artScreen?.(message);return;}
       /* 2026-11-19 (素晴らしき日々: the opening quotes are pictures) what the art scan reads becomes a read-only line of the reader (hook-native ocrLine); drawing it over the picture stays with 文字图片翻译 (artText) */
-      if(message.type==='artText'&&!this.state.gameProcessId)return;
-      if(message.type==='artText'&&message.source==='image'){
-        this.namedArt(message);
-        return;
-      }
-      if(message.type==='artText'&&message.source==='engine'&&message.role==='menu'){this.onEvent(message);return;}
-      if(message.type==='artText'&&this.hooks.sayaOcrGroup(message))return;
-      if(message.type==='artText'&&this.preferences?.artText===true&&message.once!==true){
-        const preset=require('./art-filter.cjs').presetArt(message,this.hooks.profile?.draw);
-        if(preset){this.onEvent(preset);return;}
-      }
-      if(message.type==='artText'){if(this.preferences?.artText===true&&message.once!==true)this.onEvent(message);this.hooks.ocrLine(message);return;}
+      if(message.type==='artText'){this.pictureText(message);return;}
       if(message.type==='markerTarget'){this.hooks.markerTarget(message);this.onEvent({type:'markerDebug',markerDebug:message.active?`found at ${message.x},${message.y} ${message.width}x${message.height} in ${message.clientWidth}x${message.clientHeight}`:'not active'});return;}
       if (message.type === 'layout') { this.notify({ layout:message }); return; }
       /* 2026-11-27 the bridge writes its hints with Alt+H / Alt+M; the player may have chosen other keys (core/hotkeys.cjs) */
@@ -209,7 +198,7 @@ class GalNative {
     if(!own&&this.preferences)value={...value,...this.hookPrefs()};/* 文字显示 (textRenderer) is app-wide: written by the settings page only, kept through the reader's own saves */if(value&&value.textRenderer===undefined){try{const cur=JSON.parse(fs.readFileSync(path.join(this.folder,'gal-preferences.json'),'utf8').replace(/^\uFEFF/,'')).textRenderer;if(cur)value={...value,textRenderer:cur};}catch{}}/* 名字牌也换成 MeguLit 的字 (hookHideNames) is app-wide and the settings page's only: a reader save keeps the stored value */if(value){let names=false;try{names=JSON.parse(fs.readFileSync(path.join(this.folder,'gal-preferences.json'),'utf8').replace(/^\uFEFF/,'')).hookHideNames===true;}catch{}value={...value,hookHideNames:names};}this.preferences = cleanGal(value);if(this.textEffectsHold)this.preferences={...this.preferences,hookHide:false};this.previewPreferences=null; const file=path.join(this.folder,'gal-preferences.json'),{translationPrompt,...global}=this.preferences;fs.writeFileSync(file+'.tmp',JSON.stringify(this.textEffectsHold?{...global,hookHide:this.textEffectsHold.hookHide}:global,null,2));require('./json-file.cjs').keepUnreadable(file);fs.renameSync(file+'.tmp',file); if(configure)this.send({type:'configure',...this.preferences,...(resume?{windowRequest:this.windowRequest}:{})});this.styleSync.configure(this.preferences,this.state);this.hooks.configure(this.preferences,this.state);this.compositor?.configure(this.preferences,this.state);this.placement?.configure(this.preferences,this.state); }
   /* what the picture says about the dialogue window, not taken: the engine says it itself (core/hook-native.cjs windowKnown), or an engine's own
      observer has a newer word (core/profiles/engines/nitroplus.cjs) */
-  staleScene(message){return message.type==='dialogScene'&&(this.hooks?.windowKnown===true||this.backlogObserver?.staleScene?.(message)===true);}
+  staleScene(message){return message.type==='dialogScene'&&(this.hooks?.windowKnown===true||message.visible===false&&message.box===true&&this.hooks?.textBoxKnown===true||this.backlogObserver?.staleScene?.(message)===true);}
   preview(value) { if(this.stopped)return; /* 2026-11-16 Alt+T (user video, 死に逝く君、館に芽吹く憎悪): the route (hookProfile) belongs to HookControl; a page snapshot taken before the embed was restored sent 'read' back and switched embedding off */this.previewPreferences=cleanGal({...value,...this.hookPrefs(),hookProfile:this.preferences.hookProfile,hookHideNames:this.preferences.hookHideNames===true});this.send({type:'configure',...this.previewPreferences});this.hooks.configure(this.previewPreferences,this.state);this.compositor?.configure(this.previewPreferences,this.state);this.placement?.configure(this.previewPreferences,this.state);this.styleSync.configure(this.previewPreferences,this.state); }
   /* the Alt+T menu closed: its unsaved values are dropped, the saved preferences (the host's own state) apply again */
   endPreview() { if(this.stopped)return; if(!this.previewPreferences)return;this.previewPreferences=null;this.send({type:'configure',...this.preferences});this.hooks.configure(this.preferences,this.state);this.compositor?.configure(this.preferences,this.state);this.placement?.configure(this.preferences,this.state);this.styleSync.configure(this.preferences,this.state); }
@@ -256,6 +245,24 @@ class GalNative {
     if(this.scriptArtPid&&this.scriptArtPid===this.state.gameProcessId)return;
     this.hooks.trace?.('named art '+(message.visible?message.image:'cleared'));
     this.onEvent(message);
+  }
+  /* text the picture scan or an engine read off the game's screen (type artText) */
+  pictureText(message){
+    if(!this.state.gameProcessId)return;
+    if(message.source==='image'){
+      this.namedArt(message);
+      return;
+    }
+    if(message.source==='engine'&&message.role==='menu'){this.onEvent(message);return;}
+    if(this.hooks.sayaOcrGroup(message))return;
+    /* the dialogue the game draws itself while its places are read off the picture (core/layout-learn.cjs): nothing of MeguLit's over it, a translation neither */
+    if(message.source==='ocr'&&message.visible===true&&this.hooks.gameDrawsText?.(message.text)){this.onEvent({type:'artText',source:'ocr',id:message.id,visible:false});return;}
+    if(this.preferences?.artText===true&&message.once!==true){
+      const preset=require('./art-filter.cjs').presetArt(message,this.hooks.profile?.draw);
+      if(preset){this.onEvent(preset);return;}
+    }
+    if(this.preferences?.artText===true&&message.once!==true)this.onEvent(message);
+    this.hooks.ocrLine(message);
   }
   hookEvent(message){if(this.stopped)return;
     if(((this.rebinding||this.unbinding||this.retiredWindow)&&!this.state.bound||windowFailed(this.state))&&message.hookSource!==null)return;
@@ -530,14 +537,19 @@ class GalNative {
     // A dialogue-only game has no art scan to run. Keep it paused, but
     // leave the scheduled scene comparison available on explicit opt-in.
     const skip=!!(flags.skip||flags.burst||(flags.dialogScene&&!flags.fullscreenMenu&&!pictureScene&&!this.backlogObserver?.probeWhileHidden));
+    /* 2026-12-24 (素晴らしき日々: the menu, the backlog out of it, then back: the line never returned, and the game leaves its own text out).
+       While the engine says the line still stands on its page (core/engine-body.cjs) a changed picture is something over it, so what the
+       player does next may bring it back: the scene probe looks after each input. Everything else stays paused as for any scene */
+    const lineStands=skip&&!flags.skip&&!flags.burst&&require('./engine-body.cjs').standing(this.hooks);
     const hiddenBox=!skip&&!!(flags.hookDialog||flags.dialogBox||flags.fullscreenMenu);
-    if(paused!==!!this.visualPaused||skip!==!!this.visualSkip||hiddenBox!==!!this.visualHiddenBox||pictureScene!==!!this.visualPictureScene||readScene!==!!this.visualReadScene){
+    if(paused!==!!this.visualPaused||skip!==!!this.visualSkip||lineStands!==!!this.visualLineStands||hiddenBox!==!!this.visualHiddenBox||pictureScene!==!!this.visualPictureScene||readScene!==!!this.visualReadScene){
       this.visualPictureScene=pictureScene;
       this.visualReadScene=readScene;
       this.visualHiddenBox=hiddenBox;
       this.visualSkip=skip;
+      this.visualLineStands=lineStands;
       this.visualPaused=paused;
-      this.send({type:'visualActivity',paused,skip,...(pictureScene&&{pictureScene:true}),...(readScene&&{readScene:true}),...(hiddenBox&&{hiddenBox:true})});
+      this.send({type:'visualActivity',paused,skip,...(pictureScene&&{pictureScene:true}),...(readScene&&{readScene:true}),...(hiddenBox&&{hiddenBox:true}),...(lineStands&&{lineStands:true})});
       clearTimeout(this.artScanTimer);
       if(!paused)boundary=true;
     }

@@ -22,4 +22,13 @@ module.exports={
  // Dialogue can move between boxes that draw small spacers and frame tiles alongside the text.
  // アオイトリ: one context of the dialogue hook sends only newly drawn glyphs; its sibling sends the whole line.
  settings:{hide:{gpuBodyRecheck:true},source:{firstGlyphSiblings:true,scriptSemantics:true}},
+ bodyStream:'MeguLitBody',/* the message window's own text object; the name, options and the backlog are never in it */
+ /* no seed and no calibration, and the engine side knows this build's text objects (native/megulithook/CmvsBody.h, 32-bit,
+    docs/engine-cmvs-embed.md): the line and the name stay unpainted and the engine says where each character stands. Any other build
+    keeps what it had. engineAlone: as in malie.cjs */
+ uncalibratedReady:{draw:{sourceHide:3,sourceHideProbe:true,engineBody:true,placedRubyFit:true},
+  input:{choicesToGame:true},
+  hide:{preflight:false,drawsHidden:true,glyphTrial:false,engineAlone:true,awayWithoutLine:true},
+  page:{engineRows:true,reportClear:true,rowContinues:true,engineRowsFit:true,pageVerdict:true},
+  source:{labelRecheck:true,joinWraps:true}},
 };

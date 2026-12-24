@@ -204,7 +204,14 @@ test('one launch, a saved launch, a legacy launch and an error each replace the 
    {id:'order',mode:'play',languages:['zh-Hans']});
   assert.deepEqual(await options.run(db,root,runtime,'order',{},launch),{id:'order',mode:'learn',languages:['ko','en']});
   assert.deepEqual(await options.run(db,root,runtime,'order',{mode:'learn'},launch),{id:'order',mode:'learn'});
+  /* what a main window loaded again asks: which start is on, and how it ended */
+  let open;const held=options.run(db,root,runtime,'order',{mode:'play'},()=>new Promise(resolve=>{open=resolve;}));
+  while(!open)await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(options.running(runtime),{id:'order',mode:'play',running:true,action:'',error:''});
+  open({action:'launched'});await held;
+  assert.deepEqual(options.running(runtime),{id:'order',mode:'play',running:false,action:'launched',error:''});
   await assert.rejects(options.run(db,root,runtime,'order',{},()=>{throw Error('FAILED');}),/FAILED/);
+  assert.equal(options.running(runtime).running,false);assert.equal(options.running(runtime).error,'FAILED');
   assert.equal(runtime.launchChoice,null);
   assert.throws(()=>options.save(db,root,'order',{mode:'play',languages:['en','ko']}),/LAUNCH_MODE_INVALID/);
  }finally{db.close();}
@@ -231,6 +238,36 @@ test('saved learning stays dormant until the global switch is enabled',async()=>
   await runtime.autoAnki();
   assert.equal(log.filter(([s])=>s==='anki').length,1);
  }finally{db.close();}
+});
+test('learning mode switched off and on again while a game runs reads that game at once',async t=>{
+ const db=store.openStore(root),runtime=service(),bound=[],exe=path.join(root,'running.exe');
+ t.after(()=>db.close());
+ insert(db,'running',exe);insert(db,'only-play',exe);options.save(db,root,'running',{mode:'learn'});
+ runtime.prepareGame=file=>bound.push(['prepare',file]);runtime.bindLaunched=(pid,started)=>bound.push(['bind',pid,started]);
+ const read=()=>{runtime.reader={gamePid:process.pid,gameBirth:'77',gameId:'running',gameExe:exe,stop(){}};};
+ const both=[['prepare',exe],['bind',process.pid,'77']];
+ await options.setDefault(root,runtime,true,db);read();
+ const chosen=runtime.launchChoice={id:'running',mode:'learn',languages:['ko']};
+ await options.setDefault(root,runtime,false,db);
+ assert.equal(runtime.libraryOnly(),true);assert.deepEqual(bound,[],'off: nothing is read');
+ await options.setDefault(root,runtime,true,db);
+ assert.deepEqual(bound,both,'on: the running game, no new start from the library');
+ assert.equal(runtime.launchChoice,chosen,'with the languages chosen for it');
+ bound.length=0;
+ await options.setDefault(root,runtime,true,db);
+ assert.deepEqual(bound,[],'already on: nothing changes');
+ /* started while learning mode was off (services/bridge.cjs bindReady) */
+ runtime.launchChoice=null;await options.setDefault(root,runtime,false,db);
+ runtime.playing={id:'running',executable:exe,pid:process.pid,started:'77'};
+ await options.setDefault(root,runtime,true,db);
+ assert.deepEqual(bound,both);assert.equal(runtime.launchChoice.mode,'learn');
+ /* a work kept as play only stays so; a game that has ended is not looked for */
+ options.save(db,root,'only-play',{mode:'play'});
+ for(const playing of [{id:'only-play',executable:exe,pid:process.pid,started:'77'},{id:'running',executable:exe,pid:2**30,started:'77'}]){
+  bound.length=0;runtime.launchChoice=null;await options.setDefault(root,runtime,false,db);
+  runtime.playing=playing;await options.setDefault(root,runtime,true,db);
+  assert.deepEqual(bound,[]);
+ }
 });
 test('elevation keeps this game’s one-off learning override without changing its saved play-only mode',async t=>{
  const E=require('../services/elevation.cjs'),before=service(),db=store.openStore(root);

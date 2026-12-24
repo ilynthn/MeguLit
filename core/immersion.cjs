@@ -37,10 +37,12 @@ class Immersion{
  /* 2026-12-22 (TRUE REMEMBRANCE live): so does a layer with no line at all, before the first one or after a page was retired, in a game
     whose profile says so (hide.awayWithoutLine, awayWithoutLine() set by the reader service). The title screen's marker went, 1.6 s of
     "lost" samples passed over a black screen, and the game drew the first line itself. */
+ /* 2026-12-24 (NScripter): and one that left with the game's own text window, said by the engine, in the same games: a line that
+    comes after a menu or a scene without the window was drawn by the game itself. */
  /* enginePage (reader service, core/overlay-placement.cjs): an engine that reports its cleared line knows better than the wait marker. While
     it says the line stands, a marker that blinks out after a click hides nothing (the page was hidden 1.2 s into a line still on screen,
     and the game drew the next one itself); once it says the line is gone, there is nothing to give back. */
- awayByDialog(){return this.visible===false&&(this.currentText===''&&this.awayWithoutLine?.()===true||this.enginePage?.()===false||this.reason==='skip'||this.skipAt==null&&(this.windowHidden===true||this.sceneHidden===true||this.coverHidden===true));}
+ awayByDialog(){return this.visible===false&&((this.currentText===''||this.engineSignal===false&&this.reason==='engine')&&this.awayWithoutLine?.()===true||this.enginePage?.()===false||this.reason==='skip'||this.skipAt==null&&(this.windowHidden===true||this.sceneHidden===true||this.coverHidden===true));}
  /* an inference that arrived while frozen: a hide is dropped, a "shown again" of the text window or the scene is kept for the thaw */
  refuse(source,visible,why=''){if(visible&&(source==='window'||source==='scene'||source==='cover'))this.deferred[source]=why;else delete this.deferred[source];this.onDecision?.({refused:true,source,visible,why,frozen:this.contextActive===false?'context':this.menuOpen?'menu':'settling'});return false;}
  /* the menu was opened or closed (reader service): frozen while it is open and for a while after, with or without a native context report */
@@ -72,7 +74,11 @@ class Immersion{
     MeguLit's own text means the line is being read: a marker that left meanwhile (many engines drop it while the pointer
     moves) does not hide the layer, and a marker hide already in place is lifted. */
  reading(){this.readingAt=this.now();if(this.enabled&&this.hiddenByMarker&&!this.visible&&!this.sceneHidden&&this.skipAt==null){this.hiddenByMarker=false;this.markerGoneAt=0;this.set(true,'','input');}}
- skip(held){if(!this.enabled)return;if(held){this.skipAt??=this.now();}else this.skipAt=null;}
+ skip(held){if(!this.enabled)return;if(held){this.skipAt??=this.now();}else{if(this.skipAt!=null)this.skipped={from:this.skipAt,to:this.now()};this.skipAt=null;}}
+ /* 2026-12-24 live test (沙耶の唄 (沙耶之歌)): Ctrl alone skips nothing there; the key let go, the same sentence still stood on the page and the
+    layer stayed away until the next one. Two seconds without a new line after the key: nothing was skipped, the line is back. */
+ skipEnded(){const s=this.skipped;if(!s||this.skipAt!=null||this.now()-s.to<2000)return;this.skipped=null;
+  if(!this.visible&&this.reason==='skip'&&this.currentText&&this.lineAt<s.from&&!this.sceneHidden&&!this.windowHidden&&!this.coverHidden)this.set(true,'','input');}
  /* E422 (user, WoH: the layer still hid by itself; reader log: "scene changed 98%"). A scene hide that came before the first
     page line stayed: once the game was known as a page game every "scene back" was ignored. The page game is known from
     the hook (flowGame) before any line, and a hide already in place is lifted. */
@@ -117,7 +123,8 @@ class Immersion{
     screen, and the layer showed before the game drew a single character. While the layer is auto-hidden, a new line
     shows it only once something proves it is on screen (wait marker, dialog box, engine signal, scene) or after
     0.7 s at the latest, so games without those signals still show it. */
- showWhenDrawn(){if(!this.enabled||this.visible){this.set(true,'','line');return;}this.showAt=this.now()+700;}
+ /* engineDrew (reader service, draw.engineBody): the engine has already said where the line it left undrawn stands on its page */
+ showWhenDrawn(){if(!this.enabled||this.visible||!this.sceneHidden&&this.skipAt==null&&this.engineDrew?.()===true){this.set(true,'','line');return;}this.showAt=this.now()+700;}
  /* 2026-12-23 (塩味の夢の中（在咸味的梦中）, TyranoScript: the reader's text went away in the middle of every sentence) a page that reports its line
     while it types (page.lineAhead) clears it and types the next one at once, while its text arrives as a source only when it is typed out. The
     clear alone hid the reader 350 ms into the typing, and the game's text is hidden: nobody drew the sentence. The page drawing a
@@ -132,7 +139,10 @@ class Immersion{
  // after Hide W., a menu or the backlog closed): show the layer again instead of waiting for the next line.
  // The engine signal covers only the window it watches (ISLAND: the narration page). Lines drawn elsewhere (ADV box,
  // OP credits) report no visibility at all: for those lines fall back to the wait marker instead of never hiding.
- engineLive(){return this.engineSignal!=null&&(this.engineAt||0)>=this.lineAt-1500;}
+ /* boxKnown (reader service, HookNative.textBoxKnown): an engine that reports every change of its text window is asked for as long as the
+    line stands. 2026-12-24 (CatSystem2 live): its wait marker blinks, the picture took that for a closed window 1.4 s into a line, and the
+    game's text was hidden: an empty box. */
+ engineLive(){return this.boxKnown?.()===true||this.engineSignal!=null&&(this.engineAt||0)>=this.lineAt-1500;}
  /* settled (2026-12-06, Artemis): the sender has already waited out a window that only blinks (core/artemis-dialog-layer.cjs), so its "away" hides at once instead of after the 600 ms a raw engine signal waits */
  engine(visible,engine,settled=false){if(!/^[a-z][a-z0-9_-]{1,40}$/i.test(engine||'')||typeof visible!=='boolean')return;this.engineAt=this.now();this.engineSignal=visible;/* 2026-11-12 (user: our text must do what the game's does) when the engine itself shows or hides its text window, so do our lines, whatever the immersion setting */if(!this.enabled){this.set(visible,visible?'':'engine','engine');return;}if(visible){this.drawn();if(this.sceneHidden||this.skipAt!=null)return;this.pending=null;if(this.visible)this.set(true,'','engine');else if(!this.resumeAt)this.resumeAt=this.now()+150;}else{this.resumeAt=0;if(settled===true){this.pending=null;this.set(false,'engine','engine');}else this.evidence(false,'engine');}}
  // E263: the auto-calibrated box probe (any game, no setup). A visible wait marker or an engine signal wins.
@@ -160,6 +170,7 @@ class Immersion{
   if(this.thawAt&&this.contextActive!==false&&!this.menuOpen&&this.now()>=this.thawAt)this.thaw();
   if(!this.enabled)return;
   if(this.skipAt!=null&&this.now()-this.skipAt>=350){this.set(false,'skip','input');return;}
+  this.skipEnded();
   if(this.sceneHidden)return;
   if(this.showAt&&this.now()>=this.showAt){this.set(true,'','line');return;}
   // A show precedes a new line. Let its confirmed source replace the old page before restoring the layer.

@@ -31,6 +31,10 @@ public sealed class GameSceneProbe : IDisposable {
  DateTime tickedAt;
  int[] last, baseline, lastBox, baseBox;
  int[] lastView,baseView;
+ // 2026-12-24 (素晴らしき日々 live: right click, LOG, back; the line never came back): the picture before the input that led to the hide
+ // can be a menu that was open already. The one before the FIRST input of a line had the line's text window on it, so the picture
+ // matching that one, text window included, is the return as well.
+ int[] linePicture,lineBox;
  Size lastClient,baseClient;
  double referenceAspect;
  public double ReferenceAspect {
@@ -52,10 +56,20 @@ public sealed class GameSceneProbe : IDisposable {
  public long InputMillis { get { return inputAt==DateTime.MinValue?0:new DateTimeOffset(inputAt).ToUnixTimeMilliseconds(); } }
  public bool AwaitingChange { get { return baseline!=null; } }
  // The probe itself hid the text window (E578, box band only) and waits to see it back.
+ // The line still stands on the engine's page (CaptureSchedule.LineStands): what hid it lies over it, and one such screen can open out
+ // of another (the menu closes, the dialogue shows for a moment, the backlog comes up). The picture has to hold this long to count as
+ // back, and is watched on as if the player had just done something.
+ const int HoldMs=500;
+ DateTime returnedAt;
+ public bool LineStands;
+ public bool Hidden { get { return hidden; } }
  public bool BoxHidden { get { return hidden&&boxHidden; } }
 
- public void Reset(){ReferenceAspect=0;last=null;baseline=null;lastBox=null;baseBox=null;changed=returned=0;hidden=boxHidden=false;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
- public void Line(){baseline=null;baseBox=null;changed=returned=seen=0;hidden=boxHidden=false;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
+ public void Reset(){ReferenceAspect=0;last=null;baseline=null;lastBox=null;baseBox=null;linePicture=lineBox=null;changed=returned=0;hidden=boxHidden=false;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
+ // the game's next line, or nothing
+ public void Line(){linePicture=lineBox=null;Settle();}
+ // the comparison is over, the line is still the same
+ void Settle(){baseline=null;baseBox=null;changed=returned=seen=0;hidden=boxHidden=false;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
  public void Input(){Input(DateTime.UtcNow);}
  // The first observation of a line can still show the previous animation.
  // Reuse a settled probe only until the next input freezes the comparison.
@@ -65,6 +79,7 @@ public sealed class GameSceneProbe : IDisposable {
  public void Input(DateTime at){
   if(hidden||baseline!=null||last==null)return;
   baseView=lastView;baseClient=lastClient;
+  if(linePicture==null){linePicture=last;lineBox=lastBox;}
   baseline=last;baseBox=lastBox;inputAt=at;changed=seen=0;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;
  }
  public static double Difference(int[] a,int[] b){return Difference(a,b,108);}
@@ -129,8 +144,11 @@ public sealed class GameSceneProbe : IDisposable {
    if(!boxHidden&&baseView!=null&&lastView!=null&&(long)baseClient.Width*h!=(long)baseClient.Height*w)
     delta=Difference(baseView,lastView);
    /* a hidden text window comes back: the box band looks as it did before the input again */
-   returned=(boxHidden?Difference(baseBox,box,BandCell):delta)<=Returned?returned+1:0;
-   if(returned>=2){Box=boxHidden;Reason=boxHidden?"text window back":"scene back";Line();return true;}
+   bool back=(boxHidden?Difference(baseBox,box,BandCell):delta)<=Returned||
+    linePicture!=null&&Difference(linePicture,pixels)<=Returned&&Difference(lineBox,box,BandCell)<=Returned;
+   returned=back?returned+1:0;if(returned==1)returnedAt=now;
+   if(LineStands&&returned>=2&&(now-returnedAt).TotalMilliseconds<HoldMs)return null;
+   if(returned>=2){Box=boxHidden;Reason=boxHidden?"text window back":"scene back";Settle();if(LineStands){baseline=pixels;baseBox=box;inputAt=now;}return true;}
    return null;
   }
   if(candidateAt==DateTime.MinValue){
@@ -146,7 +164,7 @@ public sealed class GameSceneProbe : IDisposable {
    if(candidateAt==DateTime.MinValue){
     /* 2026-11-21 (user, Aokana): a window read by PrintWindow gives a picture every 2 s (GameCapture, frozen BitBlt); the change
        after an input is looked for over at least three pictures, not only 1.9 s */
-    if((now-inputAt).TotalMilliseconds>1900&&seen>=3){Line();return null;}
+    if((now-inputAt).TotalMilliseconds>1900&&seen>=3){Settle();return null;}
     return null;
    }
   }
@@ -156,7 +174,7 @@ public sealed class GameSceneProbe : IDisposable {
   double boxDelta=Difference(baseBox,box);
   if(boxDelta>=BoxGone){hidden=true;Box=false;Reason="scene changed "+Math.Round(delta*100)+"%, box "+Math.Round(boxDelta*100)+"%";return false;}
   // The picture changed but the dialogue-box band did not: a background or CG behind a box that is still there.
-  Reason="kept: picture changed "+Math.Round(delta*100)+"% but box only "+Math.Round(boxDelta*100)+"%";Line();return null;
+  Reason="kept: picture changed "+Math.Round(delta*100)+"% but box only "+Math.Round(boxDelta*100)+"%";Settle();return null;
  }
  // #714 review: the probe was not called for longer than RecentMs (paused: not settled, busy). Pictures counted toward a
  // decision before the pause say nothing about the picture now, so the counting starts again with the first one after it,
@@ -170,7 +188,7 @@ public sealed class GameSceneProbe : IDisposable {
   var now=DateTime.UtcNow;Resumed(now);
   if(w!=width||h!=height){
    // A resize invalidates the old pixels, but must not re-show a hidden line.
-   last=null;baseline=null;lastBox=null;baseBox=null;changed=returned=0;candidateAt=DateTime.MinValue;width=w;height=h;
+   last=null;baseline=null;lastBox=null;baseBox=null;linePicture=lineBox=null;changed=returned=0;candidateAt=DateTime.MinValue;width=w;height=h;
    if(frame!=null){frame.Dispose();frame=null;}
   }
   if(now<next)return null;
@@ -228,6 +246,15 @@ public sealed class GameSceneProbe : IDisposable {
    // slow frames: old, new, a pause, new, new hides: giving up counts the pictures after the pause only (#714 review)
    p.Line();slow(day,1);p.Input(t);if(slow(day,1)!=null||slow(cg,1)!=null)return false;p.Resumed(t);t=t.AddMilliseconds(3000);p.Resumed(t);
    if(slow(cg,2)!=false||slow(day,2)!=true)return false;
+   // a menu over part of the line's picture, the backlog out of that menu, then the line again: back, though the picture before the
+   // backlog was the menu. The scene without its text window is not the line, and the last line's picture is no return for the next.
+   using(var menu=pic(Color.SkyBlue,Color.FromArgb(30,30,60)))using(var bare5=pic(Color.SkyBlue,Color.SkyBlue)){
+    using(var g=Graphics.FromImage(menu))g.FillRectangle(Brushes.Black,0,0,280,360);
+    p.Line();run(day,170);p.Input(t);if(run(menu,2600)==false)return false;p.Input(t);
+    if(run(cg,2000)!=false||run(bare5,600)==true||run(day,600)!=true)return false;
+    // the menu closes, the dialogue shows for a moment, the backlog comes up: not back; and what comes up right after it was back hides it
+    p.LineStands=true;p.Line();run(day,170);p.Input(t);if(run(cg,2000)!=false||run(day,170)==true||run(cg,600)==true||run(day,900)!=true||run(cg,2000)!=false||run(day,900)!=true)return false;p.LineStands=false;
+    p.Line();run(night,170);p.Input(t);run(night,2600);p.Input(t);if(run(cg,2000)!=false||run(day,600)==true||run(night,600)!=true)return false;}
    // E578: with immersion off (Full=false) a scene change is left alone, the text window is still followed.
    using(var bare2=pic(Color.SkyBlue,Color.SkyBlue)){p.Full=false;p.Line();run(day,170);p.Input();if(run(cg,2000)==false)return false;p.Line();run(day,170);p.Input();if(run(bare2,1000)!=false||!p.Box)return false;if(run(day,600)!=true)return false;p.Full=true;}
   }

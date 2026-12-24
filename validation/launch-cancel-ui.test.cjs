@@ -21,7 +21,8 @@ test('a long start stays on the button and can be cancelled there',async t=>{
  for(const language of Object.keys(words))await t.test(language,async()=>{
   const page=await browser.newPage({viewport:{width:1480,height:900},reducedMotion:'reduce'});page.setDefaultTimeout(20000);
   await page.clock.install();
-  const calls=[];let end;
+  const calls=[];let end,start={id:'',running:false};
+  const finish=answer=>{start={...start,running:false,action:answer.action||'',error:answer.error||''};end(answer);};
   await page.route('**/*',route=>{
    const url=new URL(route.request().url()),file=path.resolve(web,'.'+(url.pathname==='/'?'/index.html':decodeURIComponent(url.pathname)));
    if(url.origin!==origin||!file.startsWith(web+path.sep)||!fs.existsSync(file))return route.abort();
@@ -34,8 +35,9 @@ test('a long start stays on the button and can be cancelled there',async t=>{
     case 'home':return {...home,preferences:{...home.preferences,language},launchDefaults:{learningMode:true,locked:false}};
     case 'launch_options':return {learningMode:true,mode:'play',saved:{mode:'play'},ask:false,studyTools:[]};
     case 'launch_prepare':return {mode:'play'};
-    case 'launch':return new Promise(resolve=>{end=resolve;});
-    case 'launch_cancel':end({error:'LAUNCH_CANCELLED'});return {cancelled:true};
+    case 'launch':start={id:r.id,mode:'play',running:true,action:'',error:''};return new Promise(resolve=>{end=resolve;});
+    case 'launch_running':return start;
+    case 'launch_cancel':finish({error:'LAUNCH_CANCELLED'});return {cancelled:true};
     case 'launch_progress':return {p:.36,key:'request',state:'run',next:.5};
     case 'reader_status':return {ready:true};
     case 'game_detail':{const game=games.find(g=>g.id===r.id);return {game,info:{source:'本地'},counts:{sessions:0},sessions:[],sentences:[],words:[],reception:{reviews:[]},synopsis:{source:'',text:''}};}
@@ -68,13 +70,23 @@ test('a long start stays on the button and can be cancelled there',async t=>{
   if(process.env.MEGULIT_LAUNCH_SCREENSHOTS)await page.screenshot({path:path.join(process.env.MEGULIT_LAUNCH_SCREENSHOTS,'cancel-'+language+'.png')});
   /* the page drawn again */
   await page.evaluate(()=>{window.__megulitTest.navigate('home');window.__megulitTest.navigate('game');});
-  await says(idle);await play.click();await says(words[language][0]);
+  await page.clock.runFor(500);await says(words[language][0]);
   assert.equal(calls.filter(c=>c.startsWith('launch:')).length,1,'not started a second time');
   await page.clock.runFor(5000);await says(words[language][1]);
   await play.click();await page.clock.runFor(1000);await says(idle);
   assert.equal(calls.filter(c=>c.startsWith('launch_cancel')).length,1);
   assert.equal(await play.isDisabled(),false);
   assert.equal(await page.locator('dialog[open]').count(),0,'cancelling is not reported as a failure');
+  /* the window loaded again while the service still waits for the game */
+  const again=async()=>{await play.click();await says(words[language][0]);await page.reload();await page.waitForFunction(()=>window.__MEGULIT_READY__);
+   await page.evaluate(()=>window.__megulitTest.navigate('game'));await page.clock.runFor(500);await says(words[language][0]);};
+  await again();await page.clock.runFor(5000);await says(words[language][1]);
+  await play.click();await page.clock.runFor(1000);await says(idle);
+  assert.equal(calls.filter(c=>c.startsWith('launch_cancel')).length,2,'cancelled from the window loaded again');
+  assert.equal(await page.locator('dialog[open]').count(),0);
+  await again();finish({error:'GAME_PROCESS_EXITED'});await page.clock.runFor(1000);
+  await page.locator('dialog[open] [data-launch-close]').waitFor();
+  assert.equal(calls.filter(c=>c.startsWith('launch:')).length,3,'every start was asked for once');
   await page.close();
  });
 });

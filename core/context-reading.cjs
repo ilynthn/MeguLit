@@ -11,8 +11,9 @@
 
    Phrases (user 2026-11-26: 何時の間にか annotated なんじのあいだ, it is いつのまにか) are JMdict words; LocalLearning.dictionaryWords
    joins the tokens of any JMdict word before this runs (何時の間にか, いつの間にっ, 一寸 from 一 + 寸), so no phrase is listed here.
-   何 is なに before a particle that does not start with t / d / n (何を, 何が, 何より, 何やら, 何かしら; SudachiDict: なん); なん is only
-   said before those sounds (何で, 何だ, 何の, 何と) and in 何か. 言う read ゆう by SudachiDict is いう, the reading JMdict lists first
+   何 is なに wherever it is the pronoun and nothing said with it needs なん (何を, 何か, 何、, 何その顔, 何してるの, 何食べる): see saidNan.
+   SudachiDict reads the pronoun ナン everywhere. JMdict lists なにか first for 何か; a writer who means なんか writes it in kana (308,573
+   lines of 11 games: なんか 2241 times, なにか 1201). 言う read ゆう by SudachiDict is いう, the reading JMdict lists first
    (って言う, と言うか); ゆう is how it is said, and a writer who means ゆう writes it in kana.
    何時 alone is いつ (when) or なんじ (what time); SudachiDict reads it イツ or ナンドキ, which is never the clock time of today.
    It is なんじ only where the time of day is plain: 今(、/は/って) 何時, 何日の / 明日の 何時, 何時？ / 何時だ。 / 何時だと思ってる,
@@ -33,6 +34,54 @@ const touches = (a, b) => !!a && !!b && (!Number.isInteger(a.end) || !Number.isI
 const surf = t => String(t?.surface || '');
 const fixed = t => !t || typeof t.surface !== 'string' || t.readingSource === 'name' || t.readingSource === 'number' || t.readingSource === 'game';
 
+/* 何 stays なん:
+   - before a counter or a noun (何匹, 何種類; 何色 is a word of its own), also where SudachiDict takes the counter for a verb (何｜回し｜た,
+     何｜発し｜た) or an adjective (何クール), and in 何か国語;
+   - before a particle or an ending that starts with t / d / n (何で, 何だ, 何の, 何と, 何つった), before じゃ, や, っす, す, っつう and the
+     particles ぞ, ば, ばい (何じゃそりゃ, 何やねん, 何やそれ, 何すか, 何ぞ), in either kana (何スか, 何ンだ);
+   - before だ, です, な after a pause (何……だと, 何、ですって), and 何……でもない;
+   - as a digit (3対何, 十何; not after a count: 三人何を話してた).
+   何やんだ and 何やろう are 何(を)やる.
+   何やかや is なにやかや. Everything else (か, を, a verb, an adjective, an adverb, a mark, the end of the line) follows なに. */
+const WORDS = new Set(['動詞', '形容詞', '形状詞', '副詞', '連体詞', '代名詞', '接続詞', '補助記号']);
+const PAUSE = /^[…‥．.―—─ー～〜、，,。っッ\s]*$/; // SudachiDict splits … into three tokens, two of them empty
+function saidNan(tokens, i) {
+  const at = k => touches(tokens[k - 1], tokens[k]) ? tokens[k] : null, prev = i > 0 && at(i) ? tokens[i - 1] : null;
+  if (/^(?:対|[0-9０-９一二三四五六七八九十百千]+)$/.test(surf(prev))) return true;
+  const next = at(i + 1);
+  if (!next) return false;
+  const [kind] = next.grammar || [], n = kanaOf(surf(next)), after = kanaOf(surf(at(i + 2)));
+  if (PAUSE.test(surf(next))) {
+    let k = i + 1;
+    while (at(k) && PAUSE.test(surf(tokens[k]))) k++;
+    const said = kanaOf(surf(at(k)));
+    if (said === 'で' && kanaOf(surf(at(k + 1))) === 'も') return /^(?:な|無|ね[えぇ])/.test(kanaOf(surf(at(k + 2))));
+    return at(k)?.grammar?.[0] === '助動詞' && /^(?:だ|で|な$)/.test(said);
+  }
+  if (/^(?:回[しせ]|点し|着し|発[しす]|倍す)/.test(n) || n === 'くーる') return true;
+  // なのっ, のっ, だーっ, じゃぁ, やとっ: an ending drawn out or cut short, which SudachiDict takes for a verb, an adverb or a conjunction
+  if (/^(?:な?のっ|だー|じゃ|やとっ)/.test(n)) return true;
+  if (WORDS.has(kind)) return false;
+  if (!['助詞', '助動詞', '感動詞'].includes(kind)) return n !== 'さ';
+  if (n === 'か') return after === '国語' && surf(at(i + 3)) !== 'の';
+  if (/^か[国月所条]/.test(n) || /^[たちつてとだぢづでどなにぬねのん]/.test(n)) return true;
+  if (/^(?:じゃ|っ[すつち]|ぞ$|ばい?$)/.test(n)) return true;
+  if (n === 'す') return after === 'か' || after === 'よ';
+  if (n === 'やろう' || n === 'や' && after === 'ん' && kanaOf(surf(at(i + 3))) === 'だ') return false;
+  return /^や/.test(n) && (kind === '助動詞' || n === 'や') && !/^か/.test(after);
+}
+
+/* 中 after a place, a body part, a season or the people around one means all over it and is じゅう (教室中に響く, 部屋中, 夏中). SudachiDict
+   has a few of these as words (世界中, 日本中, 一日中) and reads every other one ちゅう, which is "during" (授業中, 試合中).
+   A one-kanji place that makes another word with 中 stays out: 市中 しちゅう, 館中, 車中. What one does stays ちゅう though it ends like a place
+   (閉店中, 入寮中, 没頭中, 見まわり中), and so does one of so many (五クラス中四位, 全部屋中); 教室中ほど is なかほど. */
+const ALL_OVER = /(?:教室|部屋|[校構店車船艦園院社室]内|校舎|校庭|廊下|屋敷|クラス|学年|学[園校院]|寮|病院|(?<![出入退全])店|商店街|広場|広間|[^開閉満空]室|(?<!オーバー)ホール|グラウンド|食堂|酒場|教会|工場|宮殿|会[場社]|公園|神社|ホテル|旅館|ビル|マンション|アパート|デパート|[書育]館|基地|隠れ里|都市|大陸|宇宙|地球|惑星|王[国都宮]|帝国|^周り|^まわり|周囲|近所|親戚|家族|背中|^頭|^[春夏秋冬])$/;
+function allOver(prev, next, tokens, i) {
+  if (!ALL_OVER.test(surf(prev)) || prev.grammar?.[2] === 'サ変可能' || surf(prev) === '周り' && prev.grammar?.[0] === '接尾辞' || /^(?:程|ほど)$/.test(surf(next))) return false;
+  const count = tokens[i - 2];
+  return !(touches(count, prev) && (/^[全在]$/.test(surf(count)) || count.grammar?.[1] === '数詞'));
+}
+
 const RULES = [
   { surface: '生', from: 'なま', to: 'せい', when: (prev, next, after) => {
     const n = surf(next);
@@ -47,7 +96,11 @@ const RULES = [
   { surface: '矢張', from: 'やばり', to: 'やはり', alone: true, when: () => true },
   { surface: '一寸', from: 'ちょっと', to: 'いっすん', when: (prev, next, after) => surf(next) === 'たり' || (surf(next) === 'の' && /^(?:虫|光陰|先|身)/.test(surf(after))) },
   { surface: '出来', from: 'しゅったい', to: 'でき', when: (prev, next) => /^[なずまたてるれよそ]/.test(surf(next)) },
-  { surface: '何', from: 'なん', to: 'なに', when: (prev, next) => ['助詞', '助動詞'].includes(next?.grammar?.[0]) && /^[\p{Script=Hiragana}]/u.test(surf(next)) && !/^[たちつてとだぢづでどなにぬねのん]/.test(surf(next)) && surf(next) !== 'か' },
+  { surface: '何', from: 'なん', to: 'なに', pitch: [1], alone: true, when: (prev, next, after, tokens, i) => tokens[i].grammar?.[0] === '代名詞' && !saidNan(tokens, i) },
+  { surface: '中', from: 'ちゅう', to: 'じゅう', alone: true, when: (prev, next, after, tokens, i) => allOver(prev, next, tokens, i) },
+  { surface: '身体中', from: 'しんたいじゅう', to: 'からだじゅう', alone: true, when: () => true },
+  { surface: '家中', from: 'かちゅう', to: 'うちじゅう', alone: true, when: (prev, next, after) =>
+    !/^[御ご]$/.test(surf(prev)) && prev?.grammar?.[1] !== '固有名詞' && !(surf(next) === 'の' && /^(?:[者侍士]|武士|家臣|家老|若侍|方々)/.test(surf(after))) },
   { surface: '言う', from: 'ゆう', to: 'いう', alone: true, when: () => true },
 ];
 
@@ -99,11 +152,137 @@ function standsUp(tokens, i) {
   return false;
 }
 
+/* Verbs written alike whose reading SudachiDict always gives the same way; the words of the clause tell which one it is, and where they do not
+   the usual reading stays (抱く だく, 弾く ひく, 摘む つむ).
+   抱く: だく holds a person or a thing (胸に抱く, 抱いてもらう); いだく a feeling or a thought (疑問を抱く, 抱いてる気持ち, 感情すら抱かない).
+   弾く: ひく plays an instrument; はじく flicks or throws off (指で軽く弾く, 後ろに弾かれる, 雨を弾く).
+   瞬く: またたく for a star or a light; 目を瞬かせる stays しばたたかせる.
+   摘む: つまむ takes between the fingers (指で摘む, 裾を摘む); つむ picks a flower or a bud. */
+const FEELING = /(?:[感心念意情望想観識欲志夢恋憎怒怨恨]|.愛|感覚|[思想憂願]い|おもい|気持ち?|キモチ|疑問|疑い|疑惑|不安|不満|不審|不信|興味|期待|印象|イメージ|嫉妬|憧れ|怒り|憎しみ|憎悪|嫌悪|恨み|恐怖|恐れ|畏れ|怯え|危惧|懸念|確信|自信|誇り|プライド|トラウマ|コンプレックス|悩み|苦悩|迷い|焦り|焦燥|苛立ち|[悲哀]しみ|悲哀|苦しみ|孤独|喜び|幸せ|感傷|興奮|敬い|尊敬|軽蔑|愛着|嬉しさ|楽しさ|考え|決意|覚悟|誤解|偏見|執着|未練|後悔|感慨|感動|憤り|祈り|秘密|謎|欲求|信頼|警戒|葛藤|衝動|ロマン|誓い|復讐|敬慕|思慕|恋慕|憐れみ|哀れみ|反発|感謝|勇気|見解|意見|主義|戸惑い|躊躇い|ためらい|親しみ|慈しみ|妬み|怖れ|驚き|望み|のぞみ|わくわく|ワクワク|心理|心境|呵責|憧憬|憂鬱|信仰|思い出|想い出|記憶|罪|闇|共感|哀愁|痛み|異論|嫌気|胸中|母性)$/;
+const PLAYED = /ピアノ|ギター|エレキ|アコギ|[ヴバ][ァア]?イオリン|ヴィオラ|ベース|チェロ|ハープ|オルガン|キーボード|三味線|琴|琵琶|ウクレレ|楽器|鍵盤|弦|演奏|伴奏|楽譜|音楽|ソナタ|メロディ|旋律|和音|コード|ショパン|マンドリン|譜面|音色|低音|高音|澄んだ音|発表会|セッション|[曲歌唄]/;
+const FLICKED = /^(?:雨|雨粒|雨音|水|水滴|水しぶき|汗|光|弾|銃弾|弾丸|コイン|硬貨|小石|石|身体|体|剣|刀|刃|攻撃|矢|球|ボール|額|お?でこ|乳首|突起|陰核|クリトリス|引き金|そろばん|算盤)$/;
+const FLICK = /^(?:軽く|[ぴピ][んン]|[ぱパ][ちチ]|デコピン)/;
+const PINCHED = /^(?:裾|袖|端|服|布|頬|鼻|耳|髪|襟|乳首|突起|陰核|クリトリス|ベル|お菓子|菓子|肉)$/;
+const PICKED = /(?:[花芽葉草苺茶実枝菊桜桃梅]|バラ|薔薇|百合|スミレ|タンポポ|ミント|ハーブ|ベリー|イチゴ|いちご)$/;
+const EYE = /(?:[目瞳眼瞼眸]|まぶた|睫毛|まつ毛|まつげ)$/;
+const QUOTED = /^[”’〟）)」』]$/;
+const STOP = /^[。！？!?「」『』…―]/;
+const is = (token, ...kinds) => kinds.includes(token?.grammar?.[0]);
+/* the words of the clause before i, nearest first: 彼女を見て、疑問も抱かない starts at 疑問 */
+function clauseBefore(tokens, i) {
+  const words = [];
+  for (let k = i - 1; k >= 0; k--) {
+    const t = tokens[k];
+    if (STOP.test(surf(t)) && !(QUOTED.test(surf(t)) && is(tokens[k + 1], '助詞')) || t.grammar?.[1] === '接続助詞' || surf(t) === '、' && is(tokens[k - 1], '動詞', '助動詞', '形容詞')) break;
+    words.push(t);
+  }
+  return words;
+}
+/* the noun a particle at before[k] follows; 寂し｜さ is one noun, “情” and 「望み」 are quoted */
+function nounAt(before, k) {
+  while (QUOTED.test(surf(before[k]))) k++;
+  return surf(before[k]) === 'さ' && is(before[k], '接尾辞') ? '嬉しさ' : surf(before[k]);
+}
+/* what を marks, where no verb stands between (身体を揺らす手で弾く) */
+function objectOf(before) {
+  const k = before.findIndex(t => surf(t) === 'を' || is(t, '動詞'));
+  if (surf(before[k]) !== 'を') return '';
+  return nounAt(before, k + (is(before[k + 1], '助詞') ? 2 : 1));
+}
+const TOPIC = new Set(['も', 'は', 'が', 'すら', 'さえ', 'など', 'なんて', 'なんか', 'ばかり', 'だけ', 'でも', 'しか', 'くらい', 'ぐらい', 'こそ', 'なら', '、', '']);
+/* 恋心みたいなもの, 疑問の一つ: the feeling is the word before */
+const WRAP = /(?:もの|モノ|何か|一つ|ひとつ|欠片|カケラ|かけら)$/;
+/* 抱いた時の気持ち is felt, not held */
+const TIME = /(?:[時後前間夜日際]|とき|あと|瞬間|相手)$/;
+/* the noun the verb phrase at i modifies: 抱いてる気持ち, 抱いたことのない感情, 抱いていた彼女への想い, 抱いた物語の印象, 抱いたのは恐怖だ */
+function modified(tokens, i) {
+  for (let k = i + 1, last = null; tokens[k]; last = tokens[k++]) {
+    const t = tokens[k], s = surf(t);
+    if (is(t, '名詞', '代名詞', '接尾辞') || FEELING.test(s)) {
+      if (last ? ['て', 'で'].includes(surf(last)) : !/[くる]$/.test(surf(tokens[i]))) return '';
+      let noun = s;
+      while (is(tokens[k + 1], '名詞', '接尾辞')) noun += surf(tokens[++k]);
+      const next = surf(tokens[k + 1]);
+      if (FEELING.test(noun)) return noun;
+      if (next === 'へ' && surf(tokens[k + 2]) === 'の' || next === 'と' && surf(tokens[k + 2]) === 'いう') k += 2;
+      else if (next === 'という' || next === 'な' && !/^[のん]/.test(surf(tokens[k + 2])) || next === 'は' && /^(?:もの|それ|これ)$/.test(noun) || next === 'の' && !isPerson(tokens[k]) && !TIME.test(noun)) k++;
+      else return noun;
+      continue;
+    }
+    if (is(t, '助動詞') ? /^(?:れ|られ|たい|たく|たが)/.test(s) : is(t, '助詞') ? !['て', 'で', 'は', 'の'].includes(s) && !(s === 'と' && surf(last) === 'の') :
+      is(t, '動詞') ? !['いる', 'いける', 'なる', 'ある', 'くる', 'しまう', 'ちゃう', '続ける', 'つづける', '始める', 'はじめる'].includes(t.base_form) : is(t, '形容詞') ? /^(?:欲し|ほし)/.test(s) : !(s === '、' && surf(last) === 'は' && surf(tokens[k - 2]) !== 'て') && !is(t, '連体詞', '形状詞', '副詞')) return '';
+  }
+  return '';
+}
+function holdsFeeling(tokens, i) {
+  const before = clauseBefore(tokens, i), object = objectOf(before), felt = k => FEELING.test(nounAt(before, k)) || WRAP.test(surf(before[k])) && before.slice(k + 1).some(t => FEELING.test(surf(t)));
+  if (object && object !== '両方') return FEELING.test(object) || WRAP.test(object) && before.some(t => FEELING.test(surf(t)));
+  /* the particle after it, nearest the verb: 疑問も, 疑問とか, 畏敬の念でも */
+  const topic = k => TOPIC.has(k ? surf(before[k - 1]) : '') || ['とか', 'でも'].includes(surf(before[k - 1]) + surf(before[k - 2]));
+  if (before.some((t, k) => felt(k) && !QUOTED.test(surf(t)) && topic(k))) return true;
+  return FEELING.test(modified(tokens, i));
+}
+const byFinger = (before, tool) => before.some((t, k) => surf(t) === 'で' && tool.test(surf(before[k + 1])));
+/* 止める: とめる brings something to a halt (足を止める, 誰か止めて); やめる gives up what one does or was about to do. Only the clear cases are やめる:
+   a thing that is done (考えるのを止めた, 冗談は止めろ), 止めておく, and a plea with nothing to halt (もう止めて！). */
+const HALTED = /(?:[手足腰指息血口涙車船音声曲火水湯雨計]|バス|動き|時間|呼吸|機械|列車|電車|エンジン|ボール|心臓|アラーム|タイマー|目覚まし|テレビ|ラジオ|ストーブ|換気扇|エレベーター|放送|BGM|ビデオ|カメラ|録画|動画|音楽|シャワー|エアコン|冷房|暖房|ガス|出血|バイク|タクシー|洗濯機|点滴|暴走|侵攻|進行|敵|戦い)$/;
+/* who tells or keeps somebody from it, beside the people isPerson knows: みんなは止めろと言う */
+const OTHERS = /^(?:みんな|皆|両?親|家族|周り|まわり|周囲|[先後]輩|店長|部長|会長|医者|警察)$/;
+/* what runs over by itself */
+const HELPLESS = /^(?:溢れ|あふれ|零れ|こぼれ|漏れ|もれ|震え|ふるえ|流れ)/;
+const PLEA = /^(?:くだ|下さ|[よ。！!」っ]|$)/;
+function givesUp(tokens, i) {
+  const before = clauseBefore(tokens, i), said = surf(tokens[i]), next = surf(tokens[i + 1]), after = surf(tokens[i + 2]), then = tokens[i + 2]?.base_form;
+  const k = ['を', 'は', 'も', 'なんて', 'なんか'].includes(surf(before[0])) ? 1 : 0, noun = surf(before[k]);
+  /* 止めてくれた, 止めてくれなかった tells of somebody who held one back; 止めてくれ asks */
+  const told = next === 'て' && ['くれる', 'もらう', 'くださる'].includes(then) && /^(?:た|て|なかっ|ず|なけれ)/.test(surf(tokens[i + 3]));
+  /* doing it, by the one who stops. Not another's doing (俺が怒って出ていくのを止めた, 殴ろうとしているのを止めた, 飛び降りるのを止めてくれた, 喧嘩するのを
+     止めに入った, 帰るのは止めないけど), nor what one cannot help (感じてしまうのを止めることができない, 涙の溢れるのを止めたい) */
+  if (/^(?:の|こと|事)$/.test(noun) && is(before[k + 1], '動詞')) {
+    const verb = before[k + 1].base_form, to = i - k - 1; // to: the の
+    if (['いく', 'くる', 'なる', 'しまう'].includes(verb) || ['行く', '来る'].includes(verb) && /^[てで]$/.test(surf(tokens[to - 2])) || verb.endsWith('かかる') || HELPLESS.test(verb)) return false;
+    /* past a て in the same breath: 妹が怒って出かけるのを止めた */
+    for (let n = to - 1; n >= 0 && !STOP.test(surf(tokens[n])) && surf(tokens[n]) !== '、' && (tokens[n].grammar?.[1] !== '接続助詞' || /^[てで]$/.test(surf(tokens[n]))); n--)
+      if (surf(tokens[n]) === 'が') return false;
+    if (/うと(?:する|して(?:い|く).*)$/.test(tokens.slice(Math.max(0, to - 5), to).map(surf).join(''))) return false;
+    if (/^(?:こと|事)$/.test(next) && /^(?:[がはもの]|さえ|すら)$/.test(after) || /^(?:術|すべ|手立て|手だて|権利|理由)$/.test(next) || next === 'は') return false;
+    if (said === '止めよう' && next === 'と' && then === 'する' && !/^(?:な|ず|ま)/.test(surf(tokens[i + 3]))) return false; // 喋るのを止めようとしない is やめる
+    return !/^られ|^に$/.test(next) && !told && !(next === 'て' && then === 'あげる') && !(surf(before[0]) === 'は' && next === 'ない');
+  }
+  const keep = next === 'て' && /^[おと置]/.test(after) || /^と[いくけこ]/.test(next);
+  /* 止めようと手を伸ばす is stopping somebody */
+  const plea = said === '止めろ' || said === '止めよう' && (next !== 'と' || ['いう', '言う', '決める'].includes(then)) || said === '止め' && (/^(?:なさい|ましょ)/.test(next) || next === 'な' && is(tokens[i + 1], '助詞') || keep);
+  if (surf(before[0]) === 'は' || surf(before[0]) === 'なんて')
+    return !told && (plea || next === 'て' && (PLEA.test(after) || /^(?:くれ|ほし|欲し|ちょうだい)/.test(after))) && !isPerson(before[k]) && !OTHERS.test(noun) && !HALTED.test(noun) && !/(?:時|とき)$/.test(noun);
+  /* 早く止めろ, しっかり止めておけ: there is something to halt or to fasten */
+  if (before.some(t => is(t, '名詞', '代名詞') || is(t, '助詞') && t.grammar[1] !== '終助詞' || /^(?:早く|すぐ|直ちに|必ず|しっかり|きちんと)$/.test(surf(t))) || /^(?:なら|たら)$/.test(surf(tokens[i - 1]) === '、' ? surf(tokens[i - 2]) : surf(tokens[i - 1]))) return false;
+  /* 誰か！　止めて！ and 見てないで止めてよ call for somebody to step in */
+  if (tokens.slice(Math.max(0, i - 5), i).some(t => surf(t) === '誰') || surf(tokens[i - 1]) === 'で' && surf(tokens[i - 2]) === 'ない') return false;
+  return plea || next === 'て' && (PLEA.test(after) || after === 'くれ' && /^(?:[よ。！!」っ]|$)/.test(surf(tokens[i + 3])));
+}
+const HOLD = { from: 'いだ', to: 'だ', when: (tokens, i) => !holdsFeeling(tokens, i) };
+const VERBS = {
+  '抱く': HOLD, '抱ける': HOLD,
+  '弾く': { from: 'ひ', to: 'はじ', when: (tokens, i) => {
+    if (PLAYED.test(tokens.map(surf).join(''))) return false;
+    const before = clauseBefore(tokens, i), thrown = surf(tokens[i]) === '弾か' && /^れ/.test(surf(tokens[i + 1]));
+    if (FLICKED.test(objectOf(before))) return true;
+    if (thrown && (before.some((t, k) => surf(t) === 'に' && is(before[k + 1], '名詞', '接尾辞') && !isPerson(before[k + 1]) && !/^(?:先|次|久しぶり|ため|時|最初|最後|ふう|風)$/.test(surf(before[k + 1]))) || tokens.slice(i + 2, i + 4).some(t => surf(t) === 'よう'))) return true;
+    return byFinger(before, /^(?:指先?|デコピン)$/) && (thrown || before.some(t => FLICK.test(surf(t))));
+  } },
+  '瞬く': { from: 'しばたた', to: 'またた', when: (tokens, i) => !clauseBefore(tokens, i).some((t, k, before) => k && EYE.test(surf(t)) && ['を', 'も'].includes(surf(before[k - 1]))) },
+  '止める': { from: 'と', to: 'や', when: givesUp },
+  '摘む': { from: 'つ', to: 'つま', when: (tokens, i) => {
+    const before = clauseBefore(tokens, i), object = objectOf(before);
+    return PINCHED.test(object) || !before.some(t => PICKED.test(surf(t))) && byFinger(before, /^(?:指先?|本|ピンセット|布)$/);
+  } },
+};
+
 function contextReadings(tokens) {
   if (!Array.isArray(tokens)) return tokens;
   const out = tokens.slice();
   /* the UniDic accent belonged to the old reading; speech estimates the new one */
-  const set = (i, reading) => { if (kanaOf(out[i].reading) !== reading) out[i] = { ...out[i], reading, readingSource: 'context', pitch: [], lexeme: null, reading_ambiguous: false }; };
+  const set = (i, reading, pitch = []) => { if (kanaOf(out[i].reading) !== reading) out[i] = { ...out[i], reading, readingSource: 'context', pitch, lexeme: null, reading_ambiguous: false }; };
   for (let i = 0; i < out.length; i++) {
     const token = out[i];
     if (fixed(token) || token.readingSource === 'context') continue;
@@ -118,12 +297,17 @@ function contextReadings(tokens) {
       out[i] = { ...out[i], base_form: '立ち上がる', normalized: '立ち上がる' };
       continue;
     }
+    const verb = Object.hasOwn(VERBS, token.base_form) && token.surface[0] === token.base_form[0] ? VERBS[token.base_form] : null;
+    if (verb) {
+      const said = kanaOf(token.reading);
+      if (said.startsWith(verb.from) && !said.startsWith(verb.to) && verb.when(out, i)) set(i, verb.to + said.slice(verb.from.length));
+    }
     const rule = RULES.find(r => r.surface === token.surface && kanaOf(token.reading) === r.from);
     if (!rule) continue;
     const prev = out[i - 1], next = out[i + 1], after = out[i + 2];
     if (!rule.alone && (!touches(token, next) || (after && !touches(next, after) && rule.surface === '人気'))) continue;
-    if (!rule.when(prev && touches(prev, token) ? prev : null, next, after)) continue;
-    set(i, rule.to);
+    if (!rule.when(prev && touches(prev, token) ? prev : null, next, after, out, i)) continue;
+    set(i, rule.to, rule.pitch);
   }
   return out;
 }

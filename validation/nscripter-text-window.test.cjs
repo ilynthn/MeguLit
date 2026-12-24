@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 2026-12-24 没有种子的 NScripter 游戏（实测样本 S04）：打开回想后，MeguLit 的当前句和译文还盖在回想列表上。剧本自己画的回想、右键菜单、
+   存读档都先用 textoff / texthide 收走文字窗口，解释器把「窗口在不在」记在自己的全局量里。原生侧看这个量报 window=0 / window=1
+   （native/megulithook/NScripterText.h Follow，selftest/nscriptergame.cpp），阅读层跟着收走、回来。 */
+process.env.MEGULIT_RELAY_BASE??='off';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const Profiles=require('../core/profiles/index.cjs'),B=require('../core/engine-body.cjs'),{Immersion}=require('../core/immersion.cjs');
+const W=require('../tools/engine-sigs/nscripter-window.cjs'),F=require('../tools/engine-sigs/nscripter-window-fixture.cjs');
+const {live}=require('./helpers/engine-body-live.cjs');
+const P='ToMe_DRAWRUN engine=nscripter ',BODY=P+'body=1 at=0 canvas=800,600 size=17 color=ffffffff pen=193,490,17;210,490,17;227,490,17 text=朝だ。';
+const UNSEEDED=Profiles.profileFor({engine:'nscripter',exe:'nscr.exe'});
+
+for(const immersion of [true,false])test('游戏收走文字窗口时当前句跟着收走，窗口回来时原样回来（沉浸'+(immersion?'开':'关')+'）',t=>{
+ const g=live(t,UNSEEDED,{client:[800,600]});let now=1e6;const shown=[];
+ const reader=new Immersion(m=>{if(typeof m.dialogVisible==='boolean')shown.push(m.dialogVisible);},()=>now);
+ reader.configure({immersion,dialogDetection:'marker'});reader.awayWithoutLine=()=>true;reader.source('朝だ。','nscripter','live');now+=5000;
+ const feed=line=>{const n=g.events.length;B.receive(g.hook,line);for(const m of g.events.slice(n))if(m.type==='hookDialog')reader.engine(m.visible,m.engine,m.settled===true);};
+ feed(BODY);assert.deepEqual(g.page().lines.map(l=>l.text),['朝だ。']);
+ feed(P+'window=0');assert.equal(reader.visible,false,'回想、菜单打开：当前句不在画面上');assert.equal(reader.awayByDialog(),true,'这时没有原文要还给游戏');
+ feed(P+'window=0');now+=5000;
+ feed(P+'window=1');now+=200;reader.tick?.();
+ assert.equal(reader.visible,true);assert.deepEqual(shown.slice(-2),[false,true],'只收一次、只回来一次');
+ assert.deepEqual(g.page().lines.map(l=>l.text),['朝だ。'],'还是那一页，不用等下一句');
+});
+test('换了一个游戏进程时，收走的当前句不会一直收着',t=>{
+ const g=live(t,UNSEEDED);B.receive(g.hook,P+'window=0');B.reset(g.hook);
+ assert.deepEqual(g.events.filter(m=>m.type==='hookDialog').map(m=>m.visible),[false,true]);
+});
+test('只认 0 和 1；桥把这条记录转过来',()=>{
+ assert.deepEqual(B.parse(P+'window=0'),{engine:'nscripter',window:0});assert.equal(B.parse(P+'window=2'),null);assert.equal(B.parse(P+'window=1 x'),null);
+ assert.match(fs.readFileSync(path.join(__dirname,'../native/HookBridge.cs'),'utf8'),/engine=\([a-z|]*\bnscripter\b[a-z|]*\) \(\?:[a-z|]*\|window\)=\[0-9\]/);
+});
+test('2001 到 3.07 的九个构建都找得到文字窗口的全局量；对不上就当没有，不猜',()=>{
+ const files=JSON.parse(fs.readFileSync(F.JSON_FILE,'utf8')).files,parts=l=>l.map(w=>({va:w.va,bytes:Buffer.from(w.hex,'hex')}));
+ assert.equal(files.length,9);
+ for(const f of files){
+  const code=parts(f.code),data=parts(f.data),r=W.find(code,data);
+  assert.deepEqual([r.shown-f.base,r.hidden&&r.hidden-f.base],[f.shown,f.hidden],f.name);
+  assert.equal(!!f.hidden,!['build-2001','build-2002'].includes(f.name),f.name+' texthide');
+  assert.deepEqual(W.find(code,[]),{shown:r.shown,hidden:0});assert.deepEqual(W.find([],data),{shown:0,hidden:0});
+ }
+ assert.equal(fs.readFileSync(F.HEADER,'utf8').replace(/\r/g,''),F.header(files));
+});
+test('NScripterText.h 用到的每个头文件都会被复制进钩子的构建目录',()=>{
+ const dir=path.join(__dirname,'../native/megulithook'),build=fs.readFileSync(path.join(dir,'build-x86.cmd'),'utf8');
+ for(const [,h] of fs.readFileSync(path.join(dir,'NScripterText.h'),'utf8').matchAll(/#include "([^"]+)"/g))if(fs.existsSync(path.join(dir,h)))assert.ok(new RegExp('[( ]'+h.replace('.','\\.')+'[ )]').test(build),h);
+});

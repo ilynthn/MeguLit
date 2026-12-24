@@ -72,6 +72,28 @@ function save(db,root,id,request,runtime){
  write(root,options);
  return get(db,root,id);
 }
+/* The switch is the player's: turned on while a game runs, that game is read at once, without starting it again from the library.
+   runtime.playing: the game MeguLit started (bridge.cjs bindReady) or was reading when the switch went off. */
+function rememberPlaying(runtime){
+ const reader=runtime.reader;
+ if(reader?.gamePid)runtime.playing={id:reader.gameId||'',executable:reader.gameExe||'',pid:Number(reader.gamePid),started:reader.gameBirth};
+ if(runtime.playing&&runtime.launchChoice?.id===runtime.playing.id&&runtime.launchChoice.mode==='learn')runtime.playing.choice=runtime.launchChoice;
+}
+const alive=pid=>{try{process.kill(pid,0);return true;}catch(error){return error.code==='EPERM';}};
+async function reconnect(root,runtime,db){
+ const game=runtime.playing;
+ if(!game)return;
+ if(!alive(game.pid)){runtime.playing=null;return;}
+ if(game.choice)runtime.launchChoice=game.choice;
+ else if(db&&game.id&&db.prepare('SELECT 1 FROM games WHERE id=?').get(game.id)){
+  const selected=resolve(db,root,game.id,{});
+  if(selected.mode==='play')return;
+  await study(db,root,runtime,game.id,selected);
+ }
+ if(game.executable)runtime.prepareGame(game.executable);
+ /* the start time goes along: a program that got the number of an ended game is not bound */
+ runtime.bindLaunched(game.pid,game.started);
+}
 async function setDefault(root,runtime,enabled,db){
  if(typeof enabled!=='boolean')throw Error('LAUNCH_MODE_INVALID');
  if(enabled&&libraryOnly(root))throw Error('LIBRARY_ONLY');
@@ -87,8 +109,11 @@ async function setDefault(root,runtime,enabled,db){
  }
  write(root,{...options,learningMode:enabled});
  if(runtime){
+  if(!enabled)rememberPlaying(runtime);
+  const wasOff=enabled&&runtime.libraryOnly();
   runtime.defaultLearning=enabled;
   await runtime.setLaunchMode(null);
+  if(wasOff)await reconnect(root,runtime,db);
   if(!enabled)await require('./background-games.cjs').foreground();
  }
  return defaults(root);
@@ -111,18 +136,29 @@ async function refreshStudy(db,root,runtime,id){
   sources.attach({root,db,id},selected);
  }
 }
+/* the languages chosen for this game go with what the reader shows */
+async function study(db,root,runtime,id,selected,inventory){
+ if(selected.languages&&!inventory)inventory=await require('./language-source.cjs').inventory({root,db,id});
+ if(runtime)runtime.launchChoice={id,...selected,...(inventory?.scriptLanguages.length?{inventory}:{})};
+ if(runtime&&selected.languages)require('./language-source.cjs').attach({root,db,id},runtime.launchChoice);
+ return inventory;
+}
+/* the last start and how it ended, for a main window that was loaded again while the start still waits */
+const starts=new Map();
+const running=runtime=>({...starts.get(runtime)||{id:'',mode:'',running:false,action:'',error:''}});
 async function run(db,root,runtime,id,request,launch){
  if(runtime?.launchBusy)throw Error('LAUNCH_BUSY');
  if(runtime){runtime.launchBusy=true;runtime.launchCancelled=false;}
+ const start={id,mode:'play',running:true,action:'',error:''};starts.set(runtime,start);
  let transaction;
  try{
   const selected=resolve(db,root,id,request);
+  start.mode=selected.mode;
   await runtime?.setLaunchMode?.(selected.mode);
   const last=inspected.get(runtime),playOnly=selected.mode==='play';
   let inventory=last?.id===id?last.inventory:null;
-  if(!playOnly&&selected.languages&&!inventory)inventory=await require('./language-source.cjs').inventory({root,db,id});
-  if(runtime)runtime.launchChoice={id,...selected,...(inventory?.scriptLanguages.length?{inventory}:{})};
-  if(runtime&&!playOnly&&selected.languages)require('./language-source.cjs').attach({root,db,id},runtime.launchChoice);
+  if(!playOnly)inventory=await study(db,root,runtime,id,selected,inventory);
+  else if(runtime)runtime.launchChoice={id,...selected,...(inventory?.scriptLanguages.length?{inventory}:{})};
   const prepareScripts=playOnly&&selected.languages?async dir=>{
    const language=selected.languages[0],edition=selected.edition||inventory?.edition;
    transaction=await require('./launch-language.cjs').begin({root,db,id,language,edition,source:require('./language-source.cjs')},dir);
@@ -132,11 +168,13 @@ async function run(db,root,runtime,id,request,launch){
    transaction.commit();
    if(runtime?.launchChoice)runtime.launchChoice.inventory=transaction.inventory;
   }else transaction?.rollback();
+  start.action=result?.action||'';
   return result;
  }catch(error){
   if(runtime)runtime.launchChoice=null;
   transaction?.rollback();
+  start.error=error.message;
   throw error;
- }finally{if(runtime){inspected.delete(runtime);runtime.launchBusy=false;}}
+ }finally{start.running=false;if(runtime){inspected.delete(runtime);runtime.launchBusy=false;}}
 }
-module.exports={read,defaults,mayStudy,normalizeLanguage,get,details,save,setDefault,resolve,refreshStudy,run};
+module.exports={read,defaults,mayStudy,normalizeLanguage,get,details,save,setDefault,resolve,refreshStudy,run,running};

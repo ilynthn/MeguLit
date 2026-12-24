@@ -19,7 +19,7 @@ test('an unlisted Utage game reads its scenario tables and requests choices and 
  const writes=[],unity=new UnityTextPath({});
  unity.sock={write:line=>writes.push(line)};
  unity.drawConfig(Draw.settings(profile));
- assert.deepEqual(writes,['DRAW roles=1 embed=0 zh=1 unityBacklog=1\n']);
+ assert.deepEqual(writes,['DRAW roles=1 embed=0 zh=1\n']);
  assert.equal(profile.engine,'unity');
  assert.equal(Profiles.profileFor({engine:'unity'}).draw.roles,false);
 });

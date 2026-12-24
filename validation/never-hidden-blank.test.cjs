@@ -18,7 +18,7 @@ test('short lines, names and English mapped back to Japanese do not count',()=>{
 });
 test('configure keeps the game text when the source has no Japanese',()=>{
  const src=require('node:fs').readFileSync(require('node:path').join(__dirname,'../core/hook-native.cjs'),'utf8');
- assert.match(src,/if\(this\.noJapaneseSource===true&&this\.noJapanesePid===pid\)enabled=false;const route=/);
+ assert.match(src,/if\(this\.noJapaneseSource===true&&this\.noJapanesePid===pid\)enabled=false;/);
  assert.match(src,/this\.languageCheck\(m\.text\);this\.japaneseGuard\(m\.text\);/);
 });
 const place=()=>{const out=[],p=new OverlayPlacement({send:m=>out.push(m)});p.wanted=()=>true;p.configure({},{bound:true,layout:{clientWidth:1280,clientHeight:720}});out.length=0;return {p,out};};

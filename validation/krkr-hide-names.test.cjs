@@ -15,7 +15,7 @@ rig.filename=file;rig.paths=Module._nodeModulePaths(path.dirname(file));rig._com
 const {harness,toJs,script}=rig.exports;
 const SEAM=')MGLT", LR"MGLT(';
 /* one stretch of the script, from a marker to the next seam or to an end marker */
-const slice=(from,to)=>{const a=script.indexOf(from);assert.ok(a>0,'script has '+from);const b=to?script.indexOf(to,a):script.indexOf(SEAM,a);assert.ok(b>a,'end of '+from);return script.slice(a,b);};
+const slice=(from,to)=>{const a=script.indexOf(from);assert.ok(a>0,'script has '+from);const b=to?script.indexOf(to,a):script.indexOf(SEAM,a);assert.ok(b>a,'end of '+from);return script.slice(a,b).split(SEAM).join('');};
 const js=src=>toJs(src).replace(/\(a\*\)/g,'(...a)').replace(/\(\.\.\.\)/g,'(...arguments)');
 
 /* a KAG3 message window (message0) with a name layer (message1, under 20 % of the screen), each drawing on its own lineLayer */
@@ -26,7 +26,7 @@ function stage({ctl}){
  vm.runInContext('Array.prototype.assign=function(o){this.length=0;if(Array.isArray(o))this.push(...o);else for(const k of Object.keys(o))this.push(k,o[k]);return this;};',S);
  Object.assign(h.st,{line:0,uiLine:0,charsSent:0,clears:0,calls:0,hid:0,link:0,choiceDraws:0,art:0,skipped:0,skippedCls:'',drawOp:0,drawLo:256,drawQuiet:0,lastFont:'',fontReport:()=>{}});
  vm.runInContext('st.recs=[];st.wrapped=[];st.artSeen=[];',S); /* arrays of the script's own realm (count / add) */
- for(const part of [slice('st.send=function'),slice('st.track=function'),slice('st.flush=function','   /* the finished sentence was drawn again'),
+ for(const part of [slice('st.send=function'),slice('st.track=function','   st.flush=function'),slice('st.flush=function','   /* the finished sentence was drawn again'),
   slice('st.hideOn=function','   /* engine-draw roles: a name plate or [link] text is never hidden'),slice('st.choicePage=function'),
   slice('st.install=function','   st.lb=function'),slice('st.shown=function','   /* Text architecture')])vm.runInContext(js(part),S);
  const drawn=[];

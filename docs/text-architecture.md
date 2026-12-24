@@ -220,6 +220,15 @@ fallback for every other launch path (Steam, Locale Emulator, shell open). The f
 font yet unless the line stream taught one; HookBridge stores the probe's dialogue font (`BlindSeed`) for the next one.
 Self-test: `run-dots.cmd` starts `earlyhost.exe` through the launcher (x86 and x64); its first glyph must be a dot.
 
+Programs made for Japanese Windows only (RealLive discs, 「This Game is Japan Only」, 2026-12-24) use the same start with
+`MEGULIT_JAPANESE_WINDOWS`: `1` with the DLL's other hooks, `only` (只玩) nothing but these answers. Such a program asks for the
+system locale (LE answers), the language in kernel32.dll's version resource and the name of the time zone. The DLL answers
+the last two as Japanese Windows does, for files of the system folder and for that name; the rest is Windows' own
+(native/fontprobe/JapaneseWindows.h). It is used when the exe carries the message; a packed exe is known by the message box it
+shows: the launcher presses its OK (`MEGULIT_LAUNCH_REPLACE=<pid>`), starts the program again and MeguLit remembers it in
+data/japanese-windows.json. When the program asks for administrator rights the launcher asks Windows for them itself.
+Self-test: `run-japan.cmd`.
+
 ### Placement (`MODE blank`, spec 3)
 
 For the reader overlay (feat/overlay-placement), which draws MeguLit's text over the game window where the game's own

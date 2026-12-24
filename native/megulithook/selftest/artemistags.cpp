@@ -294,6 +294,14 @@ int main()
     Check(Places::Blank("A\xe5\xae\xa4 1", blank, sizeof(blank)) && !strcmp(blank, " \xe3\x80\x80  "), "ASCII becomes ASCII spaces: the layer keeps its width");
     Check(Places::Blank("\xf0\x9f\x98\x80", blank, sizeof(blank)) && !strcmp(blank, "\xe3\x80\x80"), "a character outside the basic plane is one blank");
     Check(!Places::Blank("\xe3\x83", blank, sizeof(blank)) && !Places::Blank("\xff", blank, sizeof(blank)), "a text that is not UTF-8 is left to the engine");
+    /* 2026-12-24 a game with Shift-JIS scripts: 名前「A」 */
+    char said[64];
+    bool ansi;
+    Check(Places::BlankAnsi("\x96\xbc\x91\x4f\x81\x75" "A\xb1\x81\x76", blank, sizeof(blank)) && !strcmp(blank, "\x81\x40\x81\x40\x81\x40  \x81\x40"), "Shift-JIS becomes blanks of the same width");
+    Check(!Places::BlankAnsi("\x96", blank, sizeof(blank)), "half a character is left to the engine");
+    Check(ArtemisTags::Wire("\x96\xbc\x91\x4f", said, sizeof(said), ansi) && ansi && !strcmp(said, "\xe5\x90\x8d\xe5\x89\x8d"), "a Shift-JIS name goes out as UTF-8");
+    Check(ArtemisTags::Wire("\xe5\x90\x8d", said, sizeof(said), ansi) && !ansi && !strcmp(said, "\xe5\x90\x8d"), "a UTF-8 name as it is");
+    Check(!ArtemisTags::Wire("\xff\xff", said, sizeof(said), ansi), "a text that is neither is no text");
     char tiny[4];
     Check(!Places::Blank("\xe3\x83\x9e\xe3\x83\xab", tiny, sizeof(tiny)), "blanks that do not fit are not cut");
     Said.clear();

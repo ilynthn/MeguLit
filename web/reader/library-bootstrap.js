@@ -4,7 +4,7 @@
    这里只换宿主：消息走文库作用域（services/library-reader.cjs），不连游戏、不碰阅读层窗口；文字在主窗口的页面里，
    由 lookup-host.js 把「点了哪句的第几个字、字在屏幕上哪里」交进来。 */
 import {modules} from './module-list.js';
-import {stateKey,withOldNames} from './storage-names.js';
+import {stateKey,sendable,withOldNames} from './storage-names.js';
 import {installLearningNotice} from './learning-notice.js';
 import {installHostTransport} from './host-transport.js';
 const internal=window.__TAURI_INTERNALS__,native=internal.invoke.bind(internal),api=(action,params={})=>native('service',{request:{action,...params}});
@@ -30,7 +30,7 @@ let pageControls=()=>[];
 window.__megulitReaderHost={kind:'library',view:()=>area,menu:{key:'megulit-menu-tab-library',tabs:['translate','learn','voice','misc']},capsule:{key:'megulit-capsule-library',home:{out:{on:true,x:1e5,y:1e5}},visible:()=>capsule.shown&&!capsule.docked,
  area:()=>({w:innerWidth-capsule.right,h:innerHeight-capsule.bottom}),obstacles:()=>{try{return pageControls()||[];}catch{return [];}}}};
 function deliver(result){for(const reply of result?.replies||[]){const fn=window.__megulitChinese?.[reply.method];if(typeof fn==='function')fn(...reply.args);}}
-function snapshot(){const values={...uiState};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(stateKey(key))values[key]=localStorage.getItem(key);}return withOldNames(values);}
+function snapshot(){const values={...uiState};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i),value=localStorage.getItem(key);if(sendable(key,value))values[key]=value;}return withOldNames(values);}
 const preserve=()=>{uiState=snapshot();api('preserve_ui',{values:uiState,megulitKeys:2}).catch(()=>{});};
 window.__megulitTranslateRequest=payload=>{let message;try{message=JSON.parse(payload);}catch{return;}
  if(message.type==='uiState'){preserve();return;}

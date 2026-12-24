@@ -15,15 +15,15 @@
 //   ToMe_DRAWRUN engine=alicesoft ev=gone ids=<part>,...
 //   ToMe_DRAWRUN engine=alicesoft ev=hid v=<0|1>          the parts on screen were hidden / given back
 //   ToMe_DRAWRUN engine=alicesoft ev=reset                nothing is observed any more
-// The games of 2004 to 2006 (Rance VI, Sengoku Rance) carry the libraries as DLLs and draw text into a sprite through GDI
-// (SACT2.dll SP_TextDraw). The same idea with their own calls (namespace Sact below): a piece given to MsgLogManager is
+// The games of 2004 to 2006 (Rance VI, Sengoku Rance) carry the libraries as DLLs and draw text into a sprite
+// (SACT2.dll, SACTDX.dll SP_TextDraw). The same idea with their own calls (namespace Sact below): a piece given to MsgLogManager is
 // remembered, a string drawn into a sprite that continues it is the message's, its place is the sprite's place plus the
-// sprite's text pen, and while MeguLit hides the game's text the TextOutA calls made inside that one SP_TextDraw draw
-// blanks of the same length. What was already drawn into a sprite cannot be taken back, so a string of the message is held
+// sprite's text pen, and while MeguLit hides the game's text SP_TextDraw is given blanks of the same length. What was already drawn into a sprite cannot be taken back, so a string of the message is held
 // back from the first one on (aliceHold=1: the user wants the game's text hidden, MeguLit has no line yet), with what the
 // call was given. MeguLit has the line: it stays held. It does not come within a moment, or the user switches hiding off:
 // the held strings are drawn into their sprites as the game asked. A library that cannot draw from what was kept shows that
-// on the first string: the game's own call is made then and there, and nothing is held any more. Switching it on again applies from the next string on.
+// on the first string: the game's own call is made then and there, and nothing is held any more. Switching it on again
+// applies from the next string on. A game of these without MsgLogManager is told its messages as the next kind is.
 // The games of 2007 to 2010 (StoatSpriteEngine.dll) give each character of the message a sprite: the parts again, as functions
 // the DLL exports by name (namespace Stoat). They have no log library; the message is what the script machine's message
 // instruction carries, which LunaHook's own System42 hook reads on the game's thread (MeguLitVmMessage, texthook.cc).
@@ -52,7 +52,7 @@ namespace AliceDraw
   static CRITICAL_SECTION Lock;
 
   // ---- the records ----
-  struct Ev { char kind; bool hid; unsigned m; /* 'c': the drawing routine */ int id, index, chars; long x, y, w, h; int len; uint8_t text[MaxPiece]; };
+  struct Ev { char kind; bool hid; unsigned m; /* 'c': the drawing routine */ int id, index, chars; long x, y, w, h; int color; /* 'g': 0x1rrggbb, 0 not known */ int len; uint8_t text[MaxPiece]; };
   enum { MaxEv = 192 };
   static Ev Evs[MaxEv]; static int NEv = 0; static LONG Lost = 0; // under Lock
   static void Put(const Ev &e)
@@ -60,6 +60,14 @@ namespace AliceDraw
     EnterCriticalSection(&Lock);
     if (NEv < MaxEv) Evs[NEv++] = e; else InterlockedIncrement(&Lost);
     LeaveCriticalSection(&Lock);
+  }
+  // whether the observer reads this game: said once, and again to every MeguLit that comes later (learning mode switched on again,
+  // MeguLit started again while the game runs), which has heard nothing yet
+  static char Answer[256] = {};
+  template <typename... A> static void State(const char *format, A... args)
+  {
+    _snprintf_s(Answer, sizeof Answer, _TRUNCATE, format, args...);
+    Msg::Log("%s", Answer);
   }
   static void PutSimple(char kind, int id = 0) { Ev e = {}; e.kind = kind; e.id = id; Put(e); }
   static int Utf8(const uint8_t *text, int len, char *out, int room)
@@ -95,13 +103,14 @@ namespace AliceDraw
       else if (e.kind == 'g')
       {
         char cells[360]; int used = 0, t = 0, k = i;
-        for (; k < n && k - i < 8 && Out[k].kind == 'g' && Out[k].m == e.m && Out[k].hid == e.hid; k++)
+        for (; k < n && k - i < 8 && Out[k].kind == 'g' && Out[k].m == e.m && Out[k].hid == e.hid && Out[k].color == e.color; k++)
         {
           const Ev &g = Out[k];
           used += sprintf_s(cells + used, sizeof cells - used, "%s%d:%d:%d:%ld:%ld:%ld:%ld", k > i ? "," : "", g.id, g.index, g.chars, g.x, g.y, g.w, g.h);
           t += Utf8(g.text, g.len, text + t, (int)sizeof text - t);
         }
-        Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=g m=%u hid=%d g=%s text=%s", e.m, e.hid ? 1 : 0, cells, text);
+        char color[12] = ""; if (e.color) sprintf_s(color, " c=%06x", e.color & 0xffffff);
+        Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=g m=%u hid=%d g=%s%s text=%s", e.m, e.hid ? 1 : 0, cells, color, text);
         i = k;
       }
       else if (e.kind == 'x')
@@ -124,7 +133,8 @@ namespace AliceDraw
         i = k;
       }
       else if (e.kind == 'h') { Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=hid v=%d", e.id); i++; }
-      else if (e.kind == 'o') { Msg::Log("ToMe_DRAWRUN engine=alicesoft on: the script machine's message"); i++; }
+      else if (e.kind == 'o') { State("ToMe_DRAWRUN engine=alicesoft on: the script machine's message"); i++; }
+      else if (e.kind == 'v') { Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=view w=%ld h=%ld", e.w, e.h); i++; }
       else if (e.kind == 'b') { Msg::Log("ToMe_ALICE a kept string could not be drawn, the game's text stays"); i++; }
       else if (e.kind == 'r') { Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=reset"); i++; }
       else if (e.kind == 't')
@@ -401,7 +411,7 @@ namespace AliceDraw
       const char *name = c.lib[K_SPRITE].name;
       char file[48]; sprintf_s(file, "%s.dll", name);
       HMODULE m = GetModuleHandleA(file);
-      if (!m) { if (++Tries >= 240) { Failed = true; Msg::Log("ToMe_DRAWRUN engine=alicesoft off: %s is not loaded", file); } return false; }
+      if (!m) { if (++Tries >= 240) { Failed = true; State("ToMe_DRAWRUN engine=alicesoft off: %s is not loaded", file); } return false; }
       PosX = (F1)GetProcAddress(m, "SP_GetPosX"); PosY = (F1)GetProcAddress(m, "SP_GetPosY");
       Width = (F1)GetProcAddress(m, "SP_GetWidth"); Height = (F1)GetProcAddress(m, "SP_GetHeight");
       const struct { const char *name; void *gate; void **orig; } hooks[] = {
@@ -417,7 +427,7 @@ namespace AliceDraw
         RemoveHook((uintptr_t)GetProcAddress(m, "SP_SetTextSprite"), 0);
         for (const auto &h : hooks) { void *at = (void *)GetProcAddress(m, h.name); ok = ok && MH_CreateHook(at, h.gate, h.orig) == MH_OK && MH_EnableHook(at) == MH_OK; }
       }
-      if (!ok) { Failed = true; Msg::Log("ToMe_DRAWRUN engine=alicesoft off: %s does not export the sprite calls", file); return false; }
+      if (!ok) { Failed = true; State("ToMe_DRAWRUN engine=alicesoft off: %s does not export the sprite calls", file); return false; }
       MeguLitVmMessage = VmSaid;
       InterlockedExchange(&Ready, 1);
       InterlockedExchange(&Installed, 1);
@@ -483,33 +493,11 @@ namespace AliceDraw
     static volatile LONG Ready = 0;
     static bool FromVm = false;   // no log library: VmSaid has the messages
     static int Tries = 0;
-    static BOOL(WINAPI *RealTextOut)(HDC, int, int, LPCSTR, int) = nullptr;
-    static volatile LONG Patched = 0;
-    // inside one SP_TextDraw of the message, on the thread that draws it
-    static DWORD Measuring = 0, Blanking = 0;
-    static long Height = 0, Blanked = 0;
     struct Glyph { int sp, id; };
     enum { MaxGlyphs = 1024, MaxBound = 16 };
     static Glyph G[MaxGlyphs]; static int NG = 0, NextId = 0;
     static struct { int sp; unsigned m; } Bound[MaxBound]; static int NBound = 0;
 
-    static BOOL WINAPI OnTextOut(HDC dc, int x, int y, LPCSTR s, int n)
-    {
-      const DWORD thread = GetCurrentThreadId();
-      if (s && n > 0 && n <= 64)
-      {
-        if (Measuring == thread) { SIZE z; if (GetTextExtentPoint32A(dc, s, n, &z) && z.cy > Height) Height = z.cy; }
-        if (Blanking == thread)
-        {
-          uint8_t blank[64];
-          Blanks((const uint8_t *)s, n, blank);
-          Blanked++;
-          return RealTextOut(dc, x, y, (LPCSTR)blank, n);
-        }
-      }
-      return RealTextOut(dc, x, y, s, n);
-    }
-    static void Patch() { RealTextOut = (BOOL(WINAPI *)(HDC, int, int, LPCSTR, int))GetProcAddress(GetModuleHandleW(L"gdi32.dll"), "TextOutA"); InterlockedExchange(&Patched, Import("TextOutA", (void *)&OnTextOut)); }
     // ---- strings held back, in the order the game drew them (the game's thread) ----
     enum { Metrics = 13, MaxHeld = 512, HeldFor = 1500 };
     struct Held { int sp; long x, y; int len; int tm[Metrics]; char text[MaxPiece + 1]; };
@@ -543,13 +531,18 @@ namespace AliceDraw
       }
       __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
     }
-    // the string as it was kept, drawn at the sprite's pen; false: the library wanted more than was kept
-    static bool DrawKept(Held &h, int *result)
+    // the string as it was kept, or as many blanks, drawn at the sprite's pen; false: the library wanted more than was kept.
+    // Blanks go in as the text itself: the library keeps the glyphs it has rasterised, so a character of an earlier line never
+    // reaches GDI again
+    static bool DrawKept(const Held &h, bool blank, int *result)
     {
+      char blanks[MaxPiece + 1];
+      if (blank) { Blanks((const uint8_t *)h.text, h.len, (uint8_t *)blanks); blanks[h.len] = 0; }
       const char *(__thiscall Said1::*text)() = &Said1::Text; int *(__thiscall Font1::*values)(int) = &Font1::Values;
       void *said[4] = {}, *font[4] = {};
       said[0] = *(void **)&text; font[3] = *(void **)&values;
-      Said1 s = {said, h.text}; Font1 f = {font, h.tm};
+      int tm[Metrics]; memcpy(tm, h.tm, sizeof tm);
+      Said1 s = {said, blank ? blanks : h.text}; Font1 f = {font, tm};
       __try { *result = TextDraw(h.sp, &s, &f); return true; }
       __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
     }
@@ -560,7 +553,7 @@ namespace AliceDraw
       __try
       {
         const int x = TextPosX(h.sp), y = TextPosY(h.sp);
-        __try { SetTextPos(h.sp, (void *)(intptr_t)h.x, (void *)(intptr_t)h.y); drawn = DrawKept(h, &result); }
+        __try { SetTextPos(h.sp, (void *)(intptr_t)h.x, (void *)(intptr_t)h.y); drawn = DrawKept(h, false, &result); }
         __finally { SetTextPos(h.sp, (void *)(intptr_t)x, (void *)(intptr_t)y); }
       }
       __except (EXCEPTION_EXECUTE_HANDLER) { drawn = false; }
@@ -579,15 +572,17 @@ namespace AliceDraw
       else if (NBack && (!On || !Hold || GetTickCount() - HeldAt >= HeldFor)) { Late = On && Hold; GiveBackHeld(); }
       return FrameUpdate();
     }
-    struct Run { bool mine, report; unsigned m; int index, len; long x0, y0; uint8_t text[MaxPiece]; };
-    static void Begin(int sp, void *text, Run &r)
+    struct Run { bool mine, report; unsigned m; int index, len, color; long x0, y0, size; uint8_t text[MaxPiece]; };
+    static void Begin(int sp, void *text, void *font, Run &r)
     {
       const char *s = Str(text);
       const int len = s ? (int)strnlen(s, MaxPiece + 1) : 0;
       if (!len || len > MaxPiece) return;
       int at = 0;
       while (at < NBound && Bound[at].sp != sp) at++;
-      r.report = Take(Q, (const uint8_t *)s, len, &r.m, &r.index);
+      const int *v = FontValues(font); r.size = v ? v[3] : 0;   // sact_text_metrics_t of the games: red, green, blue, size, weight, face, ...
+      r.color = v ? 0x1000000 | (v[0] & 255) << 16 | (v[1] & 255) << 8 | (v[2] & 255) : 0;
+      r.report = Take(Q, (const uint8_t *)s, len, &r.m, &r.index, (unsigned)sp * 1000u + (unsigned)r.size);
       // anything else drawn into a sprite that holds the message (its ruby) is hidden with it, and not reported
       r.mine = r.report || at < NBound;
       if (!r.mine) return;
@@ -600,7 +595,7 @@ namespace AliceDraw
       if (!r.report) return;
       const long x1 = TextPosX(sp), left = PosX(sp), top = PosY(sp);
       long xs[MaxPiece], ws[MaxPiece]; int n = 0;
-      long height = Height;
+      long height = r.size;
       if (height <= 0) { int units = 0; for (int i = 0; i < r.len;) { const int c = CharLen(r.text + i, r.len - i); units += c; i += c; } height = x1 > r.x0 && units ? (x1 - r.x0) * 2 / units : 0; }
       if (height <= 0) return;
       Cells(r.text, r.len, r.x0, x1, height, xs, ws, MaxPiece, &n);
@@ -608,40 +603,34 @@ namespace AliceDraw
       {
         const int c = CharLen(r.text + at, r.len - at);
         if (NG == MaxGlyphs) break;
-        Ev e = {}; e.kind = 'g'; e.hid = hidden; e.m = r.m; e.id = ++NextId; e.index = r.index + i; e.chars = 1;
+        Ev e = {}; e.kind = 'g'; e.hid = hidden; e.m = r.m; e.id = ++NextId; e.index = r.index + i; e.chars = 1; e.color = r.color;
         e.x = left + xs[i]; e.y = top + r.y0; e.w = ws[i]; e.h = height; e.len = c; memcpy(e.text, r.text + at, (size_t)c);
         if (!Blank(r.text + at, c)) { G[NG].sp = sp; G[NG++].id = e.id; Put(e); }
         at += c;
       }
     }
-    static bool BeginSafe(int sp, void *text, Run &r) { __try { Begin(sp, text, r); } __except (EXCEPTION_EXECUTE_HANDLER) { r.mine = false; } return r.mine; }
+    static bool BeginSafe(int sp, void *text, void *font, Run &r) { __try { Begin(sp, text, font, r); } __except (EXCEPTION_EXECUTE_HANDLER) { r.mine = false; } return r.mine; }
     static void EndSafe(int sp, const Run &r, bool hidden) { __try { End(sp, r, hidden); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
     static Run Now;
     static int __cdecl OnTextDraw(int sp, void *text, void *tm)
     {
       if (!On) { if (NBack) GiveBackHeld(); if (NG || NBound) { Forget(0, true); Q = Queue{}; PutSimple('r'); } return TextDraw(sp, text, tm); }
       Now.mine = Now.report = false;
-      if (!BeginSafe(sp, text, Now)) return TextDraw(sp, text, tm);
+      if (!BeginSafe(sp, text, tm, Now)) return TextDraw(sp, text, tm);
       if (FromVm && !VmProven && Now.report) VmProve(Now.m);
-      const DWORD thread = GetCurrentThreadId();
       if (Hide) Late = false;
       bool hide = !Broken && (Hide || (Hold && !Late)) && NBack < MaxHeld && Keep(sp, text, tm, Back[NBack]);
       int result = 0;
-      Height = 0; Blanked = 0; Measuring = thread;
       if (hide)
       {
         // already this first time the library draws from what was kept: when it can, the same call brings the string back
         // later. When it cannot, the game's own call follows at once and the game keeps its text from here on
-        Blanking = thread;
-        hide = DrawKept(Back[NBack], &result);
-        Blanking = 0;
+        hide = DrawKept(Back[NBack], true, &result);
         if (!hide) { SetTextPos(sp, (void *)(intptr_t)Back[NBack].x, (void *)(intptr_t)Back[NBack].y); Break(); }
       }
-      if (!hide) { Height = 0; result = TextDraw(sp, text, tm); }
-      Measuring = 0;
-      // hidden only when the glyphs really went through here: a build that draws another way is reported as shown
-      if (hide && Blanked > 0) { NBack++; HeldAt = GetTickCount(); }
-      EndSafe(sp, Now, hide && Blanked > 0);
+      if (!hide) result = TextDraw(sp, text, tm);
+      else { NBack++; HeldAt = GetTickCount(); }
+      EndSafe(sp, Now, hide);
       return result;
     }
     static int __cdecl OnTextClear(int sp) { if (On && (NG || NBound)) Forget(sp, false); return TextClear(sp); }
@@ -675,30 +664,29 @@ namespace AliceDraw
       char file[48];
       sprintf_s(file, "%s.dll", c.lib[K_SACT].name); HMODULE sact = GetModuleHandleA(file);
       sprintf_s(file, "%s.dll", c.lib[K_SACTLOG].name); HMODULE log = FromVm ? sact : GetModuleHandleA(file);
-      if (!sact || !log) { if (++Tries >= 240) { Failed = true; Msg::Log("ToMe_DRAWRUN engine=alicesoft off: %s.dll or %s.dll is not loaded", c.lib[K_SACT].name, c.lib[K_SACTLOG].name); } return false; }
+      if (!sact || !log) { if (++Tries >= 240) { Failed = true; State("ToMe_DRAWRUN engine=alicesoft off: %s.dll or %s.dll is not loaded", c.lib[K_SACT].name, c.lib[K_SACTLOG].name); } return false; }
       TextPosX = (F1)GetProcAddress(sact, "SP_GetTextPosX"); TextPosY = (F1)GetProcAddress(sact, "SP_GetTextPosY");
       PosX = (F1)GetProcAddress(sact, "SP_GetPosX"); PosY = (F1)GetProcAddress(sact, "SP_GetPosY");
       SetTextPos = (F3)GetProcAddress(sact, "SP_SetTextPos");
       if (!TextPosX || !TextPosY || !PosX || !PosY || !SetTextPos || !GetProcAddress(sact, "Update") || !GetProcAddress(sact, "SP_TextDraw") || !GetProcAddress(sact, "SP_TextClear") || !GetProcAddress(sact, "SP_Delete") || (!FromVm && !GetProcAddress(log, "AddString")))
-      { Failed = true; Msg::Log("ToMe_DRAWRUN engine=alicesoft off: %s.dll does not export the text calls", c.lib[K_SACT].name); return false; }
+      { Failed = true; State("ToMe_DRAWRUN engine=alicesoft off: %s.dll does not export the text calls", c.lib[K_SACT].name); return false; }
       // the first routine SP_TextDraw calls: LunaHook's hook there gives every string the game draws, its menus too. The
       // messages alone come from the script machine, so that stream is taken away with it
       const uint8_t *every = (const uint8_t *)GetProcAddress(sact, "SP_TextDraw");
       { const uint8_t *const end = every + 0x100; while (every < end && *every != 0xe8) every++; every = every < end ? every + 5 + *(const int *)(every + 1) : nullptr; }
-      Patch();
       if (!Hook(sact, "SP_TextClear", (void *)&OnTextClear, (void **)&TextClear) || !Hook(sact, "SP_Delete", (void *)&OnDelete, (void **)&Delete) ||
           !Hook(sact, "Update", (void *)&OnFrame, (void **)&FrameUpdate) || (!FromVm && !Hook(log, "AddString", (void *)&OnAddString, (void **)&AddString)) || !Hook(sact, "SP_TextDraw", (void *)&OnTextDraw, (void **)&TextDraw))
-      { Failed = true; Msg::Log("ToMe_DRAWRUN engine=alicesoft off: hook failed in %s.dll", c.lib[K_SACT].name); return false; }
+      { Failed = true; State("ToMe_DRAWRUN engine=alicesoft off: hook failed in %s.dll", c.lib[K_SACT].name); return false; }
       InterlockedExchange(&Ready, 1);
       InterlockedExchange(&Installed, 1);
       if (FromVm)
       {
         MeguLitVmMessage = VmSaid;
         if (every) RemoveHook((uintptr_t)every, 0);
-        Msg::Log("ToMe_ALICE sact=%s waiting for a message, textout=%ld", c.lib[K_SACT].name, Patched);
+        Msg::Log("ToMe_ALICE sact=%s waiting for a message", c.lib[K_SACT].name);
         return true;
       }
-      Msg::Log("ToMe_DRAWRUN engine=alicesoft on: sact=%s log=%s textout=%ld", c.lib[K_SACT].name, c.lib[K_SACTLOG].name, Patched);
+      State("ToMe_DRAWRUN engine=alicesoft on: sact=%s log=%s", c.lib[K_SACT].name, c.lib[K_SACTLOG].name);
       return true;
     }
   }
@@ -986,10 +974,10 @@ namespace AliceDraw
       InitializeCriticalSection(&Guard);
       const LONG text = RealTextOut ? Import("TextOutA", (void *)&OnTextOut) : 0;
       const LONG blit = (RealBitBlt ? Import("BitBlt", (void *)&OnBitBlt) : 0) + (RealStretchBlt ? Import("StretchBlt", (void *)&OnStretchBlt) : 0);
-      if (!text || !blit) { Failed = true; Msg::Log("ToMe_DRAWRUN engine=alicesoft off: the game does not draw its text through GDI (textout=%ld blit=%ld)", text, blit); return false; }
+      if (!text || !blit) { Failed = true; State("ToMe_DRAWRUN engine=alicesoft off: the game does not draw its text through GDI (textout=%ld blit=%ld)", text, blit); return false; }
       InterlockedExchange(&Ready, 1);
       InterlockedExchange(&Installed, 1);
-      Msg::Log("ToMe_DRAWRUN engine=alicesoft on: gdi textout=%ld blit=%ld", text, blit);
+      State("ToMe_DRAWRUN engine=alicesoft on: gdi textout=%ld blit=%ld", text, blit);
       return true;
     }
   }
@@ -1045,14 +1033,14 @@ namespace AliceDraw
     if (Installed) return true;
     if (Failed) return false;
     const char *why = "";
-    if (!Find(c, &why)) { Failed = true; Msg::Log("ToMe_DRAWRUN engine=alicesoft off: %s (%s, %s)", why, c.lib[K_PARTS].name, c.lib[K_LOG].name); return false; }
+    if (!Find(c, &why)) { Failed = true; State("ToMe_DRAWRUN engine=alicesoft off: %s (%s, %s)", why, c.lib[K_PARTS].name, c.lib[K_LOG].name); return false; }
     static const LPVOID gates[2] = {(LPVOID)&Gate<K_PARTS>, (LPVOID)&Gate<K_LOG>};
     for (int k = 0; k < 2; k++)
-      if (MH_CreateHook((LPVOID)(uintptr_t)H[k].at, gates[k], (LPVOID *)&H[k].orig) != MH_OK) { Failed = true; Msg::Log("ToMe_DRAWRUN engine=alicesoft off: hook failed at %x", H[k].at - Base); return false; }
+      if (MH_CreateHook((LPVOID)(uintptr_t)H[k].at, gates[k], (LPVOID *)&H[k].orig) != MH_OK) { Failed = true; State("ToMe_DRAWRUN engine=alicesoft off: hook failed at %x", H[k].at - Base); return false; }
     for (int k = 0; k < 2; k++)
-      if (MH_EnableHook((LPVOID)(uintptr_t)H[k].at) != MH_OK) { Failed = true; Msg::Log("ToMe_DRAWRUN engine=alicesoft off: hook failed at %x", H[k].at - Base); return false; }
+      if (MH_EnableHook((LPVOID)(uintptr_t)H[k].at) != MH_OK) { Failed = true; State("ToMe_DRAWRUN engine=alicesoft off: hook failed at %x", H[k].at - Base); return false; }
     InterlockedExchange(&Installed, 1);
-    Msg::Log("ToMe_DRAWRUN engine=alicesoft on: parts=%s@%x log=%s@%x", H[K_PARTS].lib.name, H[K_PARTS].at - Base, H[K_LOG].lib.name, H[K_LOG].at - Base);
+    State("ToMe_DRAWRUN engine=alicesoft on: parts=%s@%x log=%s@%x", H[K_PARTS].lib.name, H[K_PARTS].at - Base, H[K_LOG].lib.name, H[K_LOG].at - Base);
     return true;
   }
   static bool LoadControl(Control &c)
@@ -1067,6 +1055,18 @@ namespace AliceDraw
     else { DWORD i = got >= 3 && bytes[0] == 0xef && bytes[1] == 0xbb && bytes[2] == 0xbf ? 3 : 0; for (; i < got; i++) text[len++] = bytes[i] > 0x7e ? '?' : (char)bytes[i]; }
     return ParseControl(text, len, c);
   }
+  static int Reader = 0;
+  // A new reader: what is observed is let go for one round, so that it is told from the start; then the state is said again.
+  // false: this round is the pause
+  static bool Welcome(const Control &c)
+  {
+    if (c.reader == Reader) return true;
+    if (On) return false;
+    Reader = c.reader;
+    if (Answer[0]) Msg::Log("%s", Answer);
+    View::Again();
+    return true;
+  }
   static DWORD WINAPI Watch(void *)
   {
     DWORD last = GetTickCount() - 250;
@@ -1077,7 +1077,7 @@ namespace AliceDraw
       {
         last = now;
         Control c;
-        const bool asked = LoadControl(c) && c.on;
+        const bool asked = LoadControl(c) && c.on && Welcome(c);
         const bool on = asked && (c.lib[K_PARTS].set && c.lib[K_LOG].set ? Install(c) : c.lib[K_SACT].set ? Sact::Install(c) : c.lib[K_VIEW].set ? View::Install(c) : c.lib[K_SPRITE].set ? Stoat::Install(c) : c.lib[K_GDI].set && Gdi::Install(c));
         InterlockedExchange(&Trace, on && c.trace);
         InterlockedExchange(&Hold, on && c.hold);

@@ -51,8 +51,17 @@ function earlyStart(root, exe, args, x86, baseEnv = process.env) {
 /* 日文环境: the launcher creates the game through Locale Emulator's LoaderDll (ja-JP, cp932), still suspended. LoaderDll
    finds LocaleEmulator.dll beside the process that calls it, so a copy of MeguLitLaunch32.exe is kept in the LE folder
    (refreshed when the shipped one changes). Returns null when off or when the copy cannot be placed (LEProc is used). */
-function earlyLocale(root, leDir, exe, baseEnv = process.env, args = []) {
-  const start = earlyStart(root, exe, args, true, baseEnv);
+/* japanese: a program made for Japanese Windows only (core/locale-emulator.cjs). The launcher then serves it with 文字显示 off as well,
+   and with playOnly the DLL answers the program's two questions and touches nothing else. replace: the pid of a copy that stands at
+   the program's message; the launcher closes it with its own OK first (native/fontprobe/Launch.cpp). */
+function japaneseStart(root, exe, args, baseEnv, {playOnly = false, replace = 0} = {}) {
+  const start = playOnly ? null : earlyStart(root, exe, args, true, baseEnv), file = path.join(root, 'native', 'MeguLitLaunch32.exe'), dll = path.join(root, 'native', 'MeguLitFont32.dll');
+  if (!start && (!fs.existsSync(file) || !fs.existsSync(dll))) return null;
+  const plain = {...baseEnv}; delete plain.MEGULIT_GLYPH_MODE; delete plain.MEGULIT_GLYPH_FONT;
+  return {file, args: [dll, exe, ...args], env: {...(start?.env || plain), MEGULIT_JAPANESE_WINDOWS: playOnly ? 'only' : '1', ...(replace ? {MEGULIT_LAUNCH_REPLACE: String(replace)} : {})}};
+}
+function earlyLocale(root, leDir, exe, baseEnv = process.env, args = [], japanese = null) {
+  const start = japanese ? japaneseStart(root, exe, args, baseEnv, japanese) : earlyStart(root, exe, args, true, baseEnv);
   if (!start || !leDir) return null;
   try {
     const copy = path.join(leDir, 'MeguLitLaunch32.exe'), a = fs.statSync(start.file);

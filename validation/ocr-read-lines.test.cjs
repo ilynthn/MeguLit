@@ -172,7 +172,7 @@ test('素晴らしき日々 user build: groups read once on the MeguLit menu do 
  }finally{r.done();}});
 test('wiring: the scan runs without artText (5 s quiet), artText only decides the drawing over the picture; the scan reports dialogSeen and others',()=>{
  const g=fs.readFileSync(path.join(__dirname,'..','core','gal-native.cjs'),'utf8');
- assert.match(g,/if\(message\.type==='artText'\)\{if\(this\.preferences\?\.artText===true&&message\.once!==true\)this\.onEvent\(message\);this\.hooks\.ocrLine\(message\);return;\}/);
+ {const {GalNative}=require('../core/gal-native.cjs');for(const on of [true,false]){const drawn=[],lines=[],g=Object.assign(Object.create(GalNative.prototype),{state:{gameProcessId:1},preferences:{artText:on},onEvent:m=>drawn.push(m),hooks:{sayaOcrGroup:()=>false,ocrLine:m=>lines.push(m)}});g.pictureText({type:'artText',source:'ocr',id:'a',visible:true,text:'第一章　始まりの朝'});assert.equal(drawn.length,on?1:0);assert.equal(lines.length,1);}}
  assert.match(g,/const art=this\.preferences\?\.artText===true,read=this\.preferences\?\.ocrReadLines!==false;const s=this\.state\.bound===true&&\(art\|\|read\)\?this\.hooks\.artScanState\(undefined,art\?2000:5000\)/);
  const p=fs.readFileSync(path.join(__dirname,'..','native','PageLocator.cs'),'utf8');
  assert.match(p,/dialogSeen = dialog != null && Find\(rows, dialog\) != null;/);

@@ -5,7 +5,8 @@
    Only what the matcher reads is kept: the interpreter's lookup of a category, the directory entry and table entry of the
    message function (2, 2), the handler, and the two functions it calls that reach the host text routine. Everything else
    of the image is left zero.
-   node tools/engine-sigs/softpal-message-fixture.cjs <game.exe> <game name for the fixture> */
+   node tools/engine-sigs/softpal-message-fixture.cjs <game.exe> <game name for the fixture> [later]
+   later: a program of the later generation, whose text routine takes the text in edx (…-later.json, …-later-snippet.h) */
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const M=require('./softpal-message.cjs');
 function fixture(file,name){
@@ -14,7 +15,8 @@ function fixture(file,name){
  const regions=new Map(),keep=(from,to)=>{for(let a=from;a<to;a++)regions.set(a,image[a]);};
  for(let p=lo;p+0x30<=hi;p++)if(image[p]===0x8b&&(image[p+1]&0xc7)===0x04&&(image[p+2]&0xc7)===0x85&&image.readUInt32LE(p+3)-base===R.dir)keep(p,p+0x30);
  keep(R.dir+M.CATEGORY*4,R.dir+M.CATEGORY*4+4);keep(R.table+M.INDEX*4,R.table+M.INDEX*4+4);
- for(const f of [R.handler,R.nameFn,R.lineFn])keep(f-2,V.end(f));
+ for(const f of [R.handler,R.nameFn,R.lineFn])keep(f-6,V.end(f));
+ const lead=image.indexOf(M.LEADING_BREAK,lo);if(lead>=0&&lead<hi){keep(R.text-6,R.text+16);keep(lead,lead+M.LEADING_BREAK.length);}
  const blocks=[];let start=-1,prev=-2,bytes=[];
  for(const a of [...regions.keys()].sort((x,y)=>x-y)){if(a!==prev+1){if(bytes.length)blocks.push({rva:start,hex:Buffer.from(bytes).toString('hex')});start=a;bytes=[];}bytes.push(regions.get(a));prev=a;}
  if(bytes.length)blocks.push({rva:start,hex:Buffer.from(bytes).toString('hex')});
@@ -32,9 +34,9 @@ function header(fx){
 }
 module.exports={fixture,header};
 if(require.main===module){
- const [file,name]=process.argv.slice(2);if(!file||!name){console.error('usage: node tools/engine-sigs/softpal-message-fixture.cjs <game.exe> <game name>');process.exit(2);}
+ const [file,name,later]=process.argv.slice(2),as=later?'-later':'';if(!file||!name){console.error('usage: node tools/engine-sigs/softpal-message-fixture.cjs <game.exe> <game name>');process.exit(2);}
  const fx=fixture(file,name),root=path.join(__dirname,'..','..');
- fs.writeFileSync(path.join(root,'validation/fixtures/engine-sigs/softpal-message.json'),JSON.stringify(fx,null,1)+'\n');
- fs.writeFileSync(path.join(root,'native/megulithook/selftest/palmessage-snippet.h'),header(fx));
+ fs.writeFileSync(path.join(root,'validation/fixtures/engine-sigs/softpal-message'+as+'.json'),JSON.stringify(fx,null,1)+'\n');
+ fs.writeFileSync(path.join(root,'native/megulithook/selftest/palmessage'+as+'-snippet.h'),header(fx));
  console.log(fx.blocks.length+' blocks, '+fx.blocks.reduce((n,b)=>n+b.hex.length/2,0)+' bytes; name '+fx.name.toString(16)+' line '+fx.line.toString(16));
 }

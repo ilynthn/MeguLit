@@ -64,7 +64,7 @@ function layoutValid(l){return !!l&&typeof l==='object'&&Array.isArray(l.client)
 function layoutLoad(root,key){if(!KEY.test(String(key||'')))return null;try{const v=JSON.parse(fs.readFileSync(layoutFile(root,key),'utf8'));return v&&v.schema===LAYOUT&&layoutValid(v.layout)?v.layout:null;}catch{return null;}}
 function layoutStore(root,key,layout){if(!KEY.test(String(key||'')))return false;const f=layoutFile(root,key);
  try{if(!layout){fs.unlinkSync(f);return true;}if(!layoutValid(layout))return false;
-  const l={client:layout.client.slice(0,2),vertical:layout.vertical===true,origin:layout.origin.slice(0,2),em:layout.em,spacing:layout.spacing,linePitch:layout.linePitch??null,width:[layout.width[0],layout.width[1]??null],startRule:layout.startRule??null,seen:layout.seen,wrapped:layout.wrapped,...(layout.fonts?.length?{fonts:layout.fonts.slice()}:{}),...(layout.fromStart===true?{fromStart:true}:{})};
+  const l={client:layout.client.slice(0,2),vertical:layout.vertical===true,origin:layout.origin.slice(0,2),em:layout.em,spacing:layout.spacing,linePitch:layout.linePitch??null,width:[layout.width[0],layout.width[1]??null],startRule:layout.startRule??null,seen:layout.seen,wrapped:layout.wrapped,...(layout.fonts?.length?{fonts:layout.fonts.slice()}:{}),...(layout.redraws===true?{redraws:true}:{})};
   fs.mkdirSync(dir(root),{recursive:true});fs.writeFileSync(f+'.tmp',JSON.stringify({schema:LAYOUT,key,at:new Date().toISOString(),layout:l},null,2));fs.renameSync(f+'.tmp',f);return true;}catch{return false;}}
 
 
@@ -95,8 +95,10 @@ function textBox(recording){const b=recording.filter(e=>e.kind==='box');if(b.len
    required when choices exist; the ordinary choice mismatch threshold still applies to those events. */
 function missingHideObservations(r,t){const missing=[];
  if(r.lines<t.minLines)missing.push('lines');if(!r.drawn)missing.push('drawn');
- for(const k of ['hideVisible','positionPx','pairRate'])if(r.metrics[k]==null)missing.push(k);
+ for(const k of ['hideVisible','positionPx','pairRate'])if(r.metrics[k]==null&&!(k==='hideVisible'&&unchecked(r)))missing.push(k);
  return missing;}
+/* without Japanese OCR on this PC nothing can be read off the picture; a game whose engine reports its own places is judged by those */
+const unchecked=r=>r?.noOcr===true&&typeof r.metrics?.positionPx==='number';
 const OBSERVATIONS={lines:'正文行数',drawn:'阅读层绘制',hideVisible:'隐藏检测',positionPx:'位置测量',pairRate:'配对测量'};
 /* Old records did not store sensor counts. A finite metric records that its original sample minimum was met;
    repeatRate was only produced after reader drawing. Do not demand new fields from a measured old record. */
@@ -106,7 +108,7 @@ function calibrationAdmission(rec,{thresholds={}}={}){
  if(!Number.isInteger(rec.score?.lines)||rec.score.lines<min)missing.push('lines');
  const ratio=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1;
  if(!ratio(m.repeatRate))missing.push('drawn');
- if(!ratio(m.hideVisible))missing.push('hideVisible');
+ if(!ratio(m.hideVisible)&&!unchecked(rec.score))missing.push('hideVisible');
  if(typeof m.positionPx!=='number'||!Number.isFinite(m.positionPx)||m.positionPx<0)missing.push('positionPx');
  if(!ratio(m.pairRate))missing.push('pairRate');
  return {eligible:missing.length===0,missing};}
@@ -114,7 +116,7 @@ function calibrationAdmission(rec,{thresholds={}}={}){
 /* the calibration: returns {mode,settings,score,candidates,reason} */
 function calibrate(recording,{thresholds={}}={}){const t={...DEFAULTS};for(const [k,v] of Object.entries(thresholds||{}))if(k in DEFAULTS&&Number.isFinite(+v))t[k]=+v;
  const sources=recording.some(e=>e.kind==='box')?['engine']:[];
- const all=candidates(sources).map(c=>{const r=predict(recording,c,t),missing=c.hideMethod==='hide'?missingHideObservations(r,t):[];return {params:c,metrics:r.metrics,over:r.over,missing,pass:r.pass&&missing.length===0,lines:r.lines,cost:cost(r,t)};});
+ const all=candidates(sources).map(c=>{const r=predict(recording,c,t),missing=c.hideMethod==='hide'?missingHideObservations(r,t):[];return {params:c,metrics:r.metrics,over:r.over,missing,pass:r.pass&&missing.length===0,lines:r.lines,noOcr:r.noOcr,cost:cost(r,t)};});
  const hide=all.filter(c=>c.params.hideMethod==='hide'),passing=hide.filter(c=>c.pass).sort((a,b)=>a.cost-b.cost||changes(a.params)-changes(b.params));
  const best=passing[0]||null,read=all.find(c=>c.params.hideMethod==='read');
  const pick=best||read;const p=pick.params;
@@ -122,7 +124,7 @@ function calibrate(recording,{thresholds={}}={}){const t={...DEFAULTS};for(const
  if(p.filters==='none')settings.choice={filters:[]};/* the kernel reads the anchor from placement.firstLineAnchor; 'engine' is the kernel's own first choice (krkr-state 2026-11-21) */if(p.positionSource==='glyph')settings.placement={firstLineAnchor:'glyph'};else if(p.positionSource==='ocr')settings.placement={firstLineAnchor:'box'};
  const worst=hide.slice().sort((a,b)=>a.cost-b.cost)[0];
  const reason=best?'':[reasonText(worst?.over||[]),worst?.missing.length?'观测不足：'+worst.missing.map(k=>OBSERVATIONS[k]).join('、'):''].filter(Boolean).join('；');
- return {mode:p.hideMethod,settings,score:{metrics:pick.metrics,cost:pick.cost,lines:pick.lines},reason,
+ return {mode:p.hideMethod,settings,score:{metrics:pick.metrics,cost:pick.cost,lines:pick.lines,...(pick.noOcr&&{noOcr:true})},reason,
   candidates:all.sort((a,b)=>a.cost-b.cost).slice(0,8).map(c=>({params:c.params,pass:c.pass,cost:c.cost,over:c.over,missing:c.missing,metrics:c.metrics}))};}
 const changes=p=>(p.effectFrames!==null)+(p.filters!=='kernel');
 

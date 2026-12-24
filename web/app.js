@@ -3,7 +3,7 @@ import {followElevationResume,elevationWords,bindElevationAction,bindSteamSteps}
 import {openPlayReader,standbyPlayReader} from './library-mode.js';
 import {chooseLaunch,mountLearningMode,showLearningMode} from './launch-options.js';
 import {mountTitlebarQQ} from './qq-group.js';
-import {MARK,stateKey,withOldNames} from './reader/storage-names.js';
+import {MARK,sendable,withOldNames} from './reader/storage-names.js';
 import './idle-gate.js';
 import {mountOriginalScan,originalScanPresentation,originalScanWords,restoreEstimate} from './original-scan.js';
 import {mountOriginalExecutable,originalLabel} from './game-language.js';
@@ -481,16 +481,19 @@ const LAUNCHING={zh:'启动中…',ja:'起動中…',en:'Starting…'};
 const CANCEL_LAUNCH={zh:'启动中，点击取消',ja:'起動中（クリックで中止）',en:'Starting… click to cancel'};
 const launchLabel=button=>[...button.childNodes].filter(n=>(n.nodeType===3||(n.nodeType===1&&n.tagName!=='svg'))&&n.textContent.trim()).pop();
 let runningLaunch=null;/* {id,press(button)} */
+const playButton=id=>document.querySelector(`#main [data-play="${CSS.escape(id)}"],#main [data-launch="${CSS.escape(id)}"]`);
 const LAUNCH_FAILED={zh:'启动失败',ja:'起動に失敗',en:'Launch failed'};
 function trackLaunch(button,id){
  let shown=0,alive=true,state={p:0,next:.08,at:Date.now()};const set=v=>{shown=Math.max(shown,Math.min(1,v));button?.style.setProperty('--lp-progress',shown.toFixed(4));};set(.02);
  let since=Date.now(),cancelled=false;const say=words=>{const node=launchLabel(button);if(node)node.textContent=words[locale]||words.zh;};
  const offer=()=>{if(!button||cancelled||'launchCancel' in button.dataset||state.state!=='run'||state.p<.36||Date.now()-since<4000)return;button.dataset.launchCancel='';button.disabled=false;say(CANCEL_LAUNCH);};
  const poll=async()=>{if(!alive)return;try{const r=await api('launch_progress',{id});if(r&&r.state!=='idle')state={...r,got:Date.now()};}catch{}if(alive)setTimeout(poll,350);};poll();
- const tick=setInterval(()=>{if(!alive)return;const age=Date.now()-(state.at||Date.now()),ease=1-Math.exp(-age/5000),p=state.p||0,next=state.next||1;
+ const tick=setInterval(()=>{if(!alive)return;
+  if(!button?.isConnected){const drawn=playButton(id);if(drawn)runningLaunch?.press(drawn);}/* the page was drawn again: its button shows the start */
+  const age=Date.now()-(state.at||Date.now()),ease=1-Math.exp(-age/5000),p=state.p||0,next=state.next||1;
   offer();if(state.state==='done')set(1);else if(state.state!=='failed')set(p+(Math.max(p,Math.min(next,.98))-p)*.9*ease);},120);
  return {stop(){alive=false;clearInterval(tick);if(button)delete button.dataset.launchCancel;},
-  /* pressed again: this button cancels; a button drawn since (the page was left and opened again) shows the running start */
+  /* pressed again: this button cancels; another button of the same game (one drawn since) shows the running start */
   press(next){if(next!==button){button=next;since=Date.now();next.disabled=true;markLaunching(next,true);set(shown);return;}
    if(!('launchCancel' in button.dataset))return;cancelled=true;delete button.dataset.launchCancel;button.disabled=true;say(LAUNCHING);api('launch_cancel',{id}).catch(error=>toast(errorMessage(error)));}};
 }
@@ -500,7 +503,12 @@ function markLaunching(button,on){
  if(on){button.setAttribute('aria-busy','true');if(node){button.dataset.idleLabel??=node.textContent;node.textContent=LAUNCHING[locale]||LAUNCHING.zh;}return;}
  button.removeAttribute('aria-busy');if(node&&button.dataset.idleLabel!==undefined){node.textContent=button.dataset.idleLabel;delete button.dataset.idleLabel;}
 }
-async function startGame(id,button,force=false,retryChoice=null){
+/* this window was loaded again while the service still starts a game: the same start goes on here, seen, cancellable, and reported when it ends */
+async function followLaunch(id){
+ for(;;){const now=await api('launch_running');if(now?.id!==id)return {action:''};if(!now.running){if(now.error)throw Error(now.error);return now;}await new Promise(resolve=>setTimeout(resolve,350));}
+}
+async function resumeLaunch(){const now=await api('launch_running').catch(()=>null);if(now?.running&&!launchInFlight)startGame(now.id,null,false,{mode:now.mode},true);}
+async function startGame(id,button,force=false,retryChoice=null,resumed=false){
  if(launchInFlight){if(runningLaunch?.id===id){if(button)runningLaunch.press(button);}else if(runningLaunch)toast(launchReason('LAUNCH_BUSY',locale));return;}
  let choice=retryChoice;
  if(!choice){
@@ -514,11 +522,11 @@ async function startGame(id,button,force=false,retryChoice=null){
  gameStarting=true;launchInFlight=true;if(button)button.disabled=true;markLaunching(button,true);const tracker=trackLaunch(button,id);runningLaunch={id,press:next=>{tracker.press(next);button=next;}};
  let started=false,failed=false;
  try{
-  if(choice.mode==='learn'){
+  if(choice.mode==='learn'&&!resumed){
    choice=await api('launch_prepare',{id,...choice});
    if(choice.mode==='learn')await openPlayReader({api,invoke});
   }
-  const result=await api('launch',{id,...choice});started=true;
+  const result=resumed?await followLaunch(id):await api('launch',{id,...choice});started=true;
   if(choice.mode==='learn')await waitReader();
   else readerNotice('');
   toast(result.action==='focused'?text.focusDone:result.action==='running'?text.runningDone:text.launchDone);
@@ -1182,10 +1190,13 @@ const uninstallerWords={
  })[locale];
  Object.assign(t.errs,IWD.errs||{},archiveWords.errors,localArchiveWords.errors);
  const restoredFiles={zh:'恢复文件已记录，启动后的正文语言待确认',en:'Restored files recorded. Dialogue language is pending launch verification',ja:'復元ファイルを記録しました。起動後の本文言語は未確認です'}[locale];
+ const unfinishedImport={zh:'上次导入没有做完，游戏里只换了一部分文件，先别启动。点「还原」把原来的文件放回去，再重新导入',
+  en:'The last import did not finish: only part of the game files were replaced, so do not start the game yet. Choose Undo to put the original files back, then import again',
+  ja:'前回の取り込みが途中で止まり、ゲームファイルの一部だけが置き換わっています。まだ起動しないでください。「元に戻す」で元のファイルに戻してから、もう一度取り込んでください'}[locale];
  const staleSetting={zh:'当前语言设置和保存的恢复记录不一致，可检查并还原',en:'Current language settings differ from the restore record. Undo is available',ja:'現在の言語設定は復元時の記録と異なります。元に戻せます'}[locale];
  Object.assign(t.st,{resources:()=>archiveWords.resources,'language-unverified':()=>archiveWords.unverified,'language-setting':()=>archiveWords.setting,'applied-unverified':()=>staleSetting,
   already:()=>archiveWords.setting,applied:r=>r.adapter==='language-switch'?archiveWords.saved:restoredFiles,importable:()=>IWD.lead,
-  imported:r=>r.archive?r.verified?archiveWords.done+' · '+archiveWords.counts(r.coverage):archiveWords.stale:restoredFiles});
+  imported:r=>r.archive?r.verified?archiveWords.done+' · '+archiveWords.counts(r.coverage):archiveWords.stale:r.unfinished?unfinishedImport:restoredFiles});
  {const sw=setWords[locale]||setWords.zh,restorable=t.st.restorable,applied=t.st.applied;t.st.restorable=n=>n?.adapter==='language-file-set'?sw.restorable(n):restorable(n);t.st.applied=n=>n?.adapter==='language-file-set'?sw.applied(n):applied(n);}
  /* 2026-12-19 the launcher loads the Chinese patch itself at start (core/launcher-imports.cjs): moving the patch aside would leave a program that cannot start */
  {const b=p=>String(p||'').split(/[/\\]/).pop(),nw=({zh:{st:r=>b(r.executable)+' 启动时会加载汉化补丁 '+(r.files||[]).join('、')+'，移走补丁后它就打不开了，所以这个版本不能靠移走补丁换成日文。有日文原版的话，可以从日文原版导入',err:'启动程序启动时要加载这个汉化补丁，移走后游戏会打不开，没有做任何改动'},en:{st:r=>b(r.executable)+' loads the Chinese patch '+(r.files||[]).join(', ')+' when it starts and cannot start without it, so this release cannot switch to Japanese by moving the patch aside. If you have the Japanese release, import from it',err:'The program loads this Chinese patch when it starts and would not start without it. Nothing was changed'},ja:{st:r=>b(r.executable)+' は起動時に中国語パッチ '+(r.files||[]).join('、')+' を読み込むため、パッチを外すと起動できません。この版はパッチを外して日本語にすることはできません。日本語版があれば取り込んでください',err:'起動プログラムが起動時にこの中国語パッチを読み込むため、外すと起動できなくなります。何も変更していません'}})[locale]||{};
@@ -1978,7 +1989,7 @@ async function start(){
     for(const[key,value]of Object.entries(saved))if(localStorage.getItem(key)===null)localStorage.setItem(key,value);
     manageUI.restorePreferences();
     restoreLibraryFilters();
-    const recovered={};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(stateKey(key))recovered[key]=localStorage.getItem(key);}
+    const recovered={};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i),value=localStorage.getItem(key);if(sendable(key,value))recovered[key]=value;}
     /* the home page only passes the keys on: it writes the old names too (and says so) only when the reader has already switched to the new ones */
     if(saved[MARK]==='1')await api('preserve_ui',{values:withOldNames(recovered),megulitKeys:2});else await api('preserve_ui',{values:recovered});
     model=await api('home');setAppearance();document.documentElement.classList.add('app-boot-pre');shell();
@@ -2006,7 +2017,7 @@ async function start(){
       const seek=(n=0)=>{const sec=document.querySelector('.ab-support');if(sec)sec.scrollIntoView({block:'start',behavior:'smooth'});else if(n<20)setTimeout(()=>seek(n+1),100);};seek();});
      window.addEventListener('pagehide',()=>clearInterval(quotaTimer),{once:true});
     }
-    await renderRoute();bootEntrance();
+    await renderRoute();bootEntrance();void resumeLaunch();
     const callback=window.__TAURI_INTERNALS__?.transformCallback(response=>{playHomeMotion(response.payload);if(response.payload==='hidden'&&pendingHomeGame){const id=pendingHomeGame;
      pendingHomeGame='';api('focus_game',{id}).catch(error=>toast(errorMessage(error)));}});if(callback)await invoke('plugin:event|listen',{event:'overlay-home',
      target:{kind:'Any'},handler:callback});const healthCallback=window.__TAURI_INTERNALS__?.transformCallback(response=>{const state=response.payload;if(state.ready)readerNotice('');

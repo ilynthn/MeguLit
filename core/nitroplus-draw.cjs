@@ -185,7 +185,15 @@ function reset(h) {
 }
 
 function receive(h, line, replay=false) {
- if (typeof line !== 'string' || line.length > 490 || !(h.sourceHideWanted() & 1)) return;
+ if (typeof line !== 'string' || line.length > 490) return;
+ if (!(h.sourceHideWanted() & 1)) {
+  // 2026-12-24 live test: read on with the hide off, switched back on: the page from before lay over the line the game
+  // had drawn itself. A row the game drew visibly ends the reader's page.
+  const own=RUN.exec(line);
+  if (own && own[3]==='line' && !own[10] && +own[1]>0 && h.ownTextFn?.()!==true)
+   h.emit({type:'hookPage',engine:'nitroplus',line:+own[1],same:false,token:0,at:h.now()});
+  return;
+ }
  const close=/^ToMe_DRAWRUN engine=nitroplus run=(\d{1,10}) log=closed$/.exec(line);
  if(close){
   const state=h.nitroplusDraw;

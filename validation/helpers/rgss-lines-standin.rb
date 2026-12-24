@@ -4,6 +4,11 @@
 require 'json'
 Encoding.default_external='UTF-8'
 $env={}; $bridge=nil; $gate=false; $wire=''.b
+# RGSS301.dll: "unknown encoding name - BINARY"
+class String
+ alias standin_force_encoding force_encoding
+ def force_encoding(e);raise ArgumentError,'unknown encoding name - BINARY' if e.to_s=='BINARY';standin_force_encoding(e);end
+end
 class Win32API
  def initialize(dll,name,args,result);@name=name;end
  def call(*a)

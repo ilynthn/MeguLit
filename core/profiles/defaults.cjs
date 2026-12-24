@@ -105,6 +105,11 @@ module.exports={
   /* 2026-12-22 (TRUE REMEMBRANCE: 「…尋ね／る。」 came back as two rows): a Japanese row the game's box wrapped is joined before it goes to
      the translator (core/translation-format.cjs joinWraps). false = the kernel: the line goes out with its breaks */
   joinWraps:false,
+  /* 2026-12-24 (a RealLive game nobody calibrated: 「灰色の雲に覆われている空が、…」 came as 「てい」「空が、目の」「た。」, so no line was the
+     one the engine's layout reported and the box stayed empty) true = the text stream hands over each character as the game types it,
+     so the bridge waits its usual rest for the whole line, also where it would cut that short (native/HookBridge.cs ReaderFlushDelay).
+     false = the kernel */
+  typedStream:false,
   /* 2026-12-06 (#1872 WHITE ALBUM2（白色相簿2）: the opening monologue is eight cards inside the video mv01, no script line carries
      them) subtitle tracks of videos whose text is part of the picture: [{cue, skip?, lines:[{start, end, ja, zh?}]}]. cue = the
      script string that plays the video, as the hook reports it; start / end = milliseconds from the video's first frame; ja = the
@@ -195,6 +200,11 @@ module.exports={
      false enables the engine's compact layout trials (55 % Japanese-size floor, tighter pitch,
      wider measure) before scrolling. Both settings keep the translation in the game client. */
   translationAbove:true,
+  /* 2026-12-24 (レイジングループ（人狼村之谜）: under a box of three rows and a button bar the translation had half a sentence right of the last
+     row, on the game's page mark) a line alone on the screen whose translation has no whole row under it: above it first, over the name;
+     right of its last row only for one that shows whole there. false = the kernel: right of the last row first, as many rows as fit
+     (web/reader/modules/text-place.js clipAt) */
+  translationAboveFirst:false,
   /* the user's 译文换行宽度 (% of the game client) in the reader's own box (game-fit.js): false = the kernel: the translation never runs
      past the box's right edge (2026-12-06, たいせつなきみのために、ぼくにできるいちばんのこと: it ran onto the game's menu right of the box);
      true = it may run on to the client's right edge, past a box narrower than the game's text rows (ピオフィオーレの晩鐘 -Ricordo-, #1888) */
@@ -564,6 +574,9 @@ module.exports={
      component's own, so a colour near black is the text. false = the kernel: near black over a light text setting is taken for an
      outline or a field nobody set, and the player's text colour stays */
   inkIsText:false,
+  /* 2026-12-24 (塩味の夢の中: pink letters with a pale shadow were set with a black outline): the page tells the outline and the shadows
+     of its own letters and the reader draws the same. false = the kernel: the reader's own outline and glow */
+  webLook:false,
   /* KiriKiri: the engine layer goes in also when no .xp3 sits next to the program: an archive appended to the program itself or a plain
      data folder with startup.tjs (native/HookBridge.cs KrkrPackage). false = the kernel: only with .xp3 archives next to the program */
   krkrAnyPackage:false,
@@ -571,7 +584,8 @@ module.exports={
      same source. false = the kernel: such an engine is left to the text streams */
   krkrStdcall:false,
   /* 2026-12-23 KiriKiri: a script may give the message layer a whole string at once ([emb], a name macro). Each of its characters gets a box
-     of its own. false = the kernel: one box for the string, and a sentence with such a string has no place */
+     of its own, and the sentence's font size goes with its boxes. false = the kernel: one box for the string, and a sentence with such a
+     string has no place; the size is read off the boxes */
   krkrStrings:false,
   /* 2026-12-23 KiriKiri: a row that another message layer gets right above the sentence, with no click wait in between, is its name plate,
      however tall that layer is; it stays the game's own like every name plate (draw.hideNames hides it with them).

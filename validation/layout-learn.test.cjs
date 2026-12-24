@@ -97,7 +97,7 @@ test('lines whose row breaks are not certain are not laid out; after several in 
   assert.equal(r.switches().at(-1).type, 'enable');
   const before = r.placed().length;
   for (let i = 0; i < UNPLACED; i++) assert.equal(r.game(LINES[4]).hidden, true, 'one such line does not bring the game\'s text back');
-  assert.equal(r.placed().length, before, 'not drawn at a guessed place');
+  assert.deepEqual(r.placed().slice(before).map(p => p.approx), Array(UNPLACED).fill(true), 'only sent as a guess: where it starts');
   assert.deepEqual(r.switches().at(-1), {type: 'disable', reason: 'layout-calibration'});
   assert.equal(r.game(LINES[0]).hidden, false, 'the game draws the next line, and it is read');
   assert.equal(r.switches().at(-1).type, 'enable');
@@ -151,21 +151,48 @@ test('lines that never fit: the game keeps its own text for the run and nothing 
   assert.equal(r.game(LINES[2]).hidden, true, '重新校准 learns the game again');
 });
 
-test('a read-only stream on an engine that keeps its glyphs: stored, this run keeps the game\'s text, one notice; hidden from the first line of the next start', t => {
+/* 2026-12-23 あやかしびと（妖人）体験版, live: the hide was tried, did not reach the whole line and was taken back; the glyphs blanked
+   meanwhile stayed in the engine's sheet and the game's own lines had holes until it was restarted. An engine is a sheet of glyphs
+   here: a character is rasterised on first use, blank while the layer blanks (keeps), or for every line (redraws). */
+function sheet(r, keeps) {
+  const have = new Map(), seen = new Set(), shown = [];
+  const use = () => r.sent.filter(m => m.type === 'glyphUse').at(-1)?.use;
+  return {shown, use, line(text, left = null) {
+    const blanking = r.hook.enabled === true && use() === 'blank', watching = use() === 'watch';
+    let repeat = 0, kept = 0;
+    for (const c of new Set(text)) { if (seen.has(c)) { repeat++; if (keeps) kept++; } if (!keeps || !have.has(c)) have.set(c, !blanking); }
+    for (const c of text) seen.add(c);
+    if (watching) r.hook.glyphHide({state: 'watch', fresh: 1, late: 0, repeat, kept});
+    const visible = [...text].map(c => have.get(c) ? c : '_').join(''); shown.push(visible);
+    return {...r.game(text, undefined, GAME, null, /[^_]/.test(visible) ? {...reading(text), ...(left || {})} : null), visible};
+  }};
+}
+test('an engine that keeps its glyphs: none is ever blanked, so the lines the game goes on drawing are whole', () => {
+  const r = rig({threads: [{id: 'a', name: 'stream', selected: true, embeddable: false}]}), game = sheet(r, true);
+  for (let k = 0; k < 3; k++) for (const l of LINES) { const g = game.line(l); assert.equal(g.visible, l, 'the line on screen has no holes'); assert.equal(g.placed, undefined, 'and nothing is drawn over it'); }
+  assert.equal(r.hook.layoutLearn.state, 'off'); assert.equal(game.use(), 'keep');
+  assert.match(r.hook.state.hookNotice, /原文藏不住/);
+});
+
+test('an engine that rasterises every line again: its glyphs are blanked once that was seen, on the next start from the first line', t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'layout-learn-')), key = 'c'.repeat(64);
   t.after(() => fs.rmSync(root, {recursive: true, force: true}));
   const storage = {load: () => auto.layoutLoad(root, key), save: l => auto.layoutStore(root, key, l)}, threads = [{id: 'a', name: 'stream', selected: true, embeddable: false}];
-  const r = rig({threads, storage}); const notices = [];
-  r.hook.notify = m => { if (m.hookMessage) notices.push(m.hookMessage); };
-  r.hook.state.hookGlyphHide = 'cached';
-  for (const l of LINES) assert.equal(r.game(l).hidden, false, 'this run: ' + l);
-  assert.deepEqual(r.switches().filter(m => m.type === 'enable'), []);
-  assert.equal(notices.length, 1, 'one notice'); assert.match(notices[0], /重新启动游戏后从第一句开始隐藏/);
-  assert.equal(auto.layoutLoad(root, key).fromStart, true);
-  const next = rig({threads, storage});
-  assert.equal(next.switches().at(-1)?.type !== 'disable', true, 'the next start does not give way');
-  const first = next.game(LINES[2]);
-  assert.equal(first.hidden, true); assert.equal(first.placed.text, LINES[2]);
+  const r = rig({threads, storage}), game = sheet(r, false);
+  assert.equal(game.use(), 'watch', 'before the first line');
+  assert.equal(game.line(LINES[0]).visible, LINES[0]);
+  let k = 1; while (game.use() === 'watch' && k < 12) game.line(LINES[k++ % LINES.length]);
+  assert.ok(k <= 6, 'told after ' + k + ' lines');
+  const g = game.line(LINES[4]); assert.match(g.visible, /^_+$/); assert.equal(g.placed.text, LINES[4]);
+  const at = r.sent.findIndex(m => m.type === 'glyphUse' && m.use === 'blank'), on = r.sent.map(m => m.type).lastIndexOf('enable');
+  assert.ok(at >= 0 && at < on, 'said before the hide comes on');
+  const next = rig({threads, storage}), first = sheet(next, false);
+  const f = first.line(LINES[2]); assert.match(f.visible, /^_+$/, 'the next start hides the first line'); assert.equal(f.placed.text, LINES[2]);
+});
+
+test('a game that is not calibrated keeps its glyph layer as it was', () => {
+  const r = rig({profile: {placement: {}}}); r.game(LINES[0]);
+  assert.deepEqual(r.sent.filter(m => m.type === 'glyphUse'), []);
 });
 
 test('a stored layout is used from the first line of the next start; 重新校准 compares it; clearing one script keeps it', t => {
@@ -253,7 +280,7 @@ test('glyphs drawn on the frame are a screen position: the picture is not calibr
 const started = input => Profiles.profileFor({exe: 'C:/x/none.exe', ...input}).placement;
 const OWN_PLACES = ['kirikiri', 'rpgmaker', 'tyrano', 'unity', 'utage', 'naninovel', 'yuris', 'catsystem2'];
 /* the engine side says when it found this build's own text layout (input.layoutReady); a build it does not know is calibrated like any other */
-const SAYS_READY = ['nscripter', 'renpy', 'rgss', 'reallive', 'siglus', 'bgi', 'majiro', 'mages', 'softpal', 'advhd', 'fvp', 'malie', 'nexas', 'wolf', 'livemaker', 'dxlib'];
+const SAYS_READY = ['nscripter', 'renpy', 'rgss', 'reallive', 'siglus', 'bgi', 'majiro', 'mages', 'softpal', 'advhd', 'fvp', 'malie', 'nexas', 'wolf', 'livemaker', 'dxlib', 'cmvs'];
 test('a game nobody calibrated starts with it, unless its engine reports where a line is; a calibrated game is as before', () => {
   for (const engine of ['qlie', 'nitroplus', undefined]) assert.equal(started({engine}).calibrateThenHide, true, engine || 'an unknown engine');
   for (const engine of OWN_PLACES) assert.equal(started({engine}).calibrateThenHide, false, engine);
@@ -342,4 +369,69 @@ test('MeguLit\'s layer switched off and on again: the next line is looked at bef
 test('an engine that starts reporting while a line is held: the reader is let back in', () => {
   const r = rig(); r.game(LINES[0]); r.game(LINES[1]); r.hook.layoutLine(LINES[2]); assert.equal(r.aside(), true);
   r.hook.charRects(record()); assert.equal(r.aside(), false);
+});
+
+test('while the game draws the line, what the picture scan reads of it is not translated over it; other text on the picture still is', () => {
+  const {GalNative} = require('../core/gal-native.cjs');
+  const r = rig(), shown = [], gal = Object.create(GalNative.prototype);
+  Object.assign(gal, {state: {gameProcessId: 123}, preferences: {artText: true}, hooks: r.hook, onEvent: m => shown.push(m)});
+  r.hook.sayaOcrGroup = () => false; r.hook.ocrLine = () => {};
+  const line = LINES[1]; r.hook.state = {...r.hook.state, hookSource: line}; r.game(line);
+  assert.equal(r.aside(), true);
+  const read = text => { shown.length = 0; gal.pictureText({type: 'artText', source: 'ocr', id: 'a1', visible: true, text, rows: []}); return shown.some(m => m.type === 'artText' && m.visible === true); };
+  assert.equal(read(line), false, 'the whole line'); assert.equal(read(line.slice(0, 15)), false, 'its first row');
+  assert.equal(read(line.replace('遠', '速').replace('雨', '南')), false, 'read with slips');
+  assert.equal(read('第一章　始まりの朝'), true, 'a title card');
+  r.hook.layoutHold(false); assert.equal(read(line), true, 'the rule holds only while the game draws the line');
+});
+
+test('the screen locator taking the line for its own does not end the calibration; a picture that could not be taken is asked for again', () => {
+  const r = rig(), failed = {type: 'layoutRows', source: LINES[0], rows: null, reason: 'read failed'};
+  r.hook.state = {...r.hook.state, hookSequence: 1}; r.hook.layoutLine(LINES[0]);
+  r.hook.pageLine({engine: 'ocr', nvl: false, phase: 'begin', line: 1, text: LINES[0]}); r.hook.pageLine({engine: 'ocr', nvl: false, phase: 'end', line: 1, text: LINES[0]});
+  r.hook.configure(r.hook.preferences, r.hook.windowState);
+  assert.equal(r.switches().at(-1).type, 'disable', 'the game still draws its text'); assert.equal(r.aside(), true);
+  r.hook.layoutRows(failed); r.hook.layoutRows(failed); r.hook.layoutRows(reading(LINES[0]));
+  r.game(LINES[1]); const g = r.game(LINES[2]);
+  assert.equal(g.hidden, true); assert.equal(g.placed.text, LINES[2]);
+});
+
+test('the indent of a paragraph that is missing from some lines (あやかしびと（妖人） trial): every character still stands where the game draws it, and rows break where the game breaks them', () => {
+  const narration = LINES.filter(l => l[0] !== '「'), r = rig(), whole = l => '　' + l;
+  /* the game draws every paragraph with its indent; the line that comes in has lost it */
+  for (const l of narration) r.game(l, [0, 0], GAME, {...reading(whole(l)), source: l});
+  r.game('そして朝になっても、誰ひとりとして部屋から出てくる者はいなかった。', [0, 0]); /* settles the two lines watched after the hide came on */
+  const next = '彼を含む十数名の警備員は、監視カメラの映像を何度も見返していたが、手がかりは見つからなかった。';
+  for (const text of [next, whole(next)]) {
+    for (let i = 0; i < 2; i++) r.game('問う' + 'かどうか'.repeat(i + 1), [0, 0]);
+    const {placed} = r.game(text), drawn = cellsOf(whole(next)).slice(text === next ? 1 : 0);
+    assert.equal(placed?.text, text, r.traces.join('\n'));
+    placed.rects.forEach((c, i) => assert.ok(Math.abs(c[0] - drawn[i][0]) <= 2 && Math.abs(c[1] - drawn[i][1]) <= 3, [text[i], c, drawn[i]].join(' ')));
+  }
+  /* a spoken line opens at the edge of the box */
+  assert.ok(Math.abs(r.game('「問う」').placed.rects[0][0] - GAME.x0) <= 2);
+});
+
+test('a reading that comes when the player is a line further is learned from: a machine without a graphics card needs seconds for one', () => {
+  const r = rig();
+  for (let i = 0; i < 4; i++) {
+    r.hook.state = {...r.hook.state, hookSequence: i + 1}; r.hook.layoutLine(LINES[i]);
+    if (i) r.hook.layoutRows(reading(LINES[i - 1]));
+  }
+  const g = r.game(LINES[4]);
+  assert.equal(g.hidden, true, r.traces.join('\n')); assert.equal(g.placed.text, LINES[4]);
+  const drawn = cellsOf(LINES[4]); g.placed.rects.forEach((c, i) => assert.ok(Math.abs(c[0] - drawn[i][0]) <= 2, [i, c, drawn[i]].join(' ')));
+});
+
+test('a hidden line that cannot be laid out for certain is still sent to be drawn from where lines start', () => {
+  const r = rig(); r.game(LINES[0]); r.game(LINES[1]);
+  /* a row that would end one character past the longest one seen, and may or may not wrap there */
+  r.hook.layoutLearn.layout.width = [GAME.em * 21, GAME.em * 24]; r.hook.layoutLearn.layout.startRule = null;
+  const text = '彼女はしばらく黙ったまま、手元の本の表紙を指でなぞっていたが、やがて口を開いた';
+  for (let i = 0; i < 2; i++) r.game('問うかどうか');
+  const {hidden, placed} = r.game(text);
+  assert.equal(hidden, true); assert.equal(placed.text, text); assert.equal(placed.approx, true);
+  assert.ok(Math.abs(placed.rects[0][0] - GAME.x0) <= 2 && Math.abs(placed.rects[0][1] - GAME.y0) <= 2, String(placed.rects[0]));
+  const sent = [], place = new OverlayPlacement({send: m => sent.push(m)}); place.wanted = () => true; place.configure({}, {bound: true, clientWidth: GAME.client[0], clientHeight: GAME.client[1]}); place.hook(placed);
+  assert.deepEqual([sent.at(-1).text, sent.at(-1).approx], [text, true]);
 });

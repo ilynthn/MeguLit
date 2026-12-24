@@ -24,7 +24,7 @@ test('the keys are on for a game of these engines nobody calibrated, off for a s
  const unity=['page.engineRowsFit','page.pageVerdict','source.labelRecheck','source.joinWraps','source.engineLines','hide.awayWithoutLine','hide.engineResync','draw.unityLines','draw.placedRubyFit','draw.inkIsText'];
  for(const e of ['unity','utage','naninovel'])for(const k of unity){assert.equal(Profiles.get(Profiles.profileFor({engine:e}),k,null),true,e+' '+k);assert.equal(Profiles.get(seededFor(e),k,null),false,e+' '+k);}
  for(const k of ['page.engineRowsFit','page.pageVerdict','source.labelRecheck','source.joinWraps','source.engineLines','hide.awayWithoutLine','hide.engineResync','hide.engineOnly','draw.rgssLines','draw.placedRubyFit','draw.inkIsText']){assert.equal(Profiles.get(Profiles.profileFor({engine:'rgss'}),k,null),true,k);assert.equal(Profiles.get(seededFor('rgss'),k,null),false,k);}
- for(const k of ['source.labelRecheck','placement.engineBody','draw.artemisBacklog','draw.artemisLayerHide','draw.placedRubyFit']){assert.equal(Profiles.get(Profiles.profileFor({engine:'artemis'}),k,null),true,k);assert.equal(Profiles.get(seededFor('artemis'),k,null),false,k);}
+ for(const k of ['source.labelRecheck','placement.engineBody','draw.artemisLayerHide','draw.placedRubyFit']){assert.equal(Profiles.get(Profiles.profileFor({engine:'artemis'}),k,null),true,k);assert.equal(Profiles.get(seededFor('artemis'),k,null),false,k);}
 });
 
 /* draw.inkIsText: black text on light paper, the reader's own text setting is light */
@@ -128,29 +128,29 @@ test('page.engineRowsFit and page.pageVerdict on a full KiriKiri page, off (main
 });
 
 /* draw.placedRubyFit: 20 px text on 28 px rows, the readings of the second row and the row above it */
-async function rubyOn(browser,fit){
+async function rubyOn(browser,fit,[cw,ch,em,step]=[20,20,20,28]){
  const page=await browser.newPage({viewport:{width:1280,height:720}});
  await page.route('http://reader.test/**',route=>{const asset=path.join(root,'web',new URL(route.request().url()).pathname);return fs.existsSync(asset)?route.fulfill({path:asset}):route.fulfill({status:404});});
  await page.addInitScript(()=>{let handler;window.__TAURI_INTERNALS__={transformCallback(fn){handler=fn;return 1;},async invoke(cmd,args){if(args?.event==='reader-event'){const l=handler;window.readerEvent=m=>l({payload:m});}
   switch(args?.request?.action){case 'home':return {preferences:{language:'zh',themeMode:'dark'},games:[]};case 'reader_bootstrap':return {engines:[],native:{}};case 'reader_message':return {replies:[]};default:return {};}}};});
  await require('./helpers/edge-page-ready.cjs').openAppPage(page,'reader','http://reader.test/reader/index.html');
- const out=await page.evaluate(async fit=>{const b=window.__megulitChinese,send=window.readerEvent;
+ const out=await page.evaluate(async([fit,cw,ch,em,step])=>{const b=window.__megulitChinese,send=window.readerEvent;
   const ruby=[['少女','しょうじょ'],['名前','なまえ'],['尋','たず']],kata=s=>s.replace(/[ぁ-ゖ]/g,c=>String.fromCharCode(c.charCodeAt(0)+0x60));
   b.localTokenize=async text=>{const out=[];for(let i=0;i<text.length;){const hit=ruby.find(([w])=>text.startsWith(w,i));if(hit){out.push({surface:hit[0],reading:kata(hit[1]),pos:'名詞',source:'SudachiDict Full'});i+=hit[0].length;continue;}const c=text[i++];out.push({surface:c,reading:/[ぁ-ヿ]/.test(c)?kata(c):'',pos:'助詞',source:'SudachiDict Full'});}return out;};
   window.__megulitMode.set('translation');send({bound:true});
   send({gameProfile:{engine:'kirikiri',gameKey:'x',page:{engineRows:true},draw:{placedRubyFit:fit}}});
   b.galLayout({clientX:0,clientY:0,clientWidth:1280,clientHeight:720,readerX:282,readerY:536,readerWidth:998,readerHeight:194});
   b.galStatus?.({bound:true,interfaceMode:'translation',dialogVisible:true,hookActive:true});
-  b.applyGalPreferences({furigana:true,japaneseSize:20,rubyScale:0.5,typewriterSpeed:0},{persist:false});
+  b.applyGalPreferences({furigana:true,japaneseSize:em,rubyScale:em===20?.5:.55,typewriterSpeed:0},{persist:false});
   const prev='いつも三時の鐘が鳴る街。',cur='少女の名前を尋ねる。';
   b.textPlaceMode({on:true,game:'1'});
   send({hookActive:true,hookSource:cur,hookSequence:2,hookSourceOrigin:'live',hookSourceEngine:'krkr',hookSourceLine:2});
-  const line=(id,text,y)=>({id,text,rects:[...text].map((_,i)=>[100+i*20,y,20,20])});
+  const line=(id,text,y)=>({id,text,rects:[...text].map((_,i)=>[100+i*cw,y,cw,ch]),...(ch>em&&{emBox:em/ch})});
   await new Promise(r=>setTimeout(r,300));
-  b.textPlacePage({awake:true,armed:true,engineRows:true,client:[1280,720],lines:[line('krkr:1',prev,500),line('krkr:2',cur,528)]});
+  b.textPlacePage({awake:true,armed:true,engineRows:true,client:[1280,720],lines:[line('krkr:1',prev,500),line('krkr:2',cur,500+step)]});
   await new Promise(r=>setTimeout(r,1200));
   const s=document.querySelector('.megulit-hook-reader .sentence-text:not(.megulit-old-line)');
-  return {placed:document.body.classList.contains('megulit-placed'),bases:[...s.querySelectorAll('.megulit-ruby-base')].map(n=>({w:n.textContent,size:parseFloat(getComputedStyle(n,'::before').fontSize),top:n.getBoundingClientRect().top+parseFloat(getComputedStyle(n,'::before').top)}))};},fit);
+  return {placed:document.body.classList.contains('megulit-placed'),bases:[...s.querySelectorAll('.megulit-ruby-base')].map(n=>({w:n.textContent,size:parseFloat(getComputedStyle(n,'::before').fontSize),top:n.getBoundingClientRect().top+parseFloat(getComputedStyle(n,'::before').top)}))};},[fit,cw,ch,em,step]);
  await page.close();return out;
 }
 test('draw.placedRubyFit off keeps the player\'s reading size over the row above (main); on fits the readings between the rows',{skip:!chromium,timeout:60000},async()=>{
@@ -161,5 +161,8 @@ test('draw.placedRubyFit off keeps the player\'s reading size over the row above
   /* the row above ends at 520, the line's glyphs start at 528 */
   for(const r of off.bases){assert.equal(r.size,10,'off: rubyScale 0.5 of 20 px '+JSON.stringify(r));assert.ok(r.top<520,'off: printed over the row above '+JSON.stringify(r));}
   for(const r of on.bases){assert.ok(r.size<10&&r.size>=6,'on: smaller '+JSON.stringify(r));assert.ok(r.top>=519,'on: between the rows '+JSON.stringify(r));}
+  /* 22 px text in boxes of 35 px, one under the other: the row above ends at 528.5, the line's characters start at 541.5 */
+  const close=await rubyOn(browser,true,[22,35,22,35]);assert.equal(close.bases.length,3);
+  for(const r of close.bases){const above=r.top-r.size-528.5,below=541.5-r.top;assert.ok(above>=1.5&&above>below&&below>=-1.5,'free under the row above, beside its own characters '+JSON.stringify(r));}
  }finally{await browser.close();}
 });

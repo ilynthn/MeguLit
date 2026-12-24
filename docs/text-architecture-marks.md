@@ -56,7 +56,7 @@ Marks mode no longer needs `MeguLitGpu<bit>.dll` to be present.
   `{"type":"hookTextMarks","state":"hit","path":"char","mark":"middle-dot"}` when the hook DLL confirms a marked
   per-character line (`MeguLit_MARKS hit char version=1`, once per line).
 - The crash canary of layer 4 covers it (`data/gpu-hide/<exe>-<size>.json`): a game that died by an exception
-  (0xC0000000–0xCFFFFFFF) while it was on gets it refused next time. A forced kill (0xFFFFFFFF) is not a crash.
+  (0xC0000000–0xCFFFFFFF) after it had done something gets it refused next time (rules: docs/hide-layers.md, "Crash canary"). A forced kill (0xFFFFFFFF) is not a crash.
 
 ## Live (2026-11-14, muted, new game)
 

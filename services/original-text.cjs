@@ -457,7 +457,8 @@ function isEvb(file){
 }
 function evbData(file){try{const fd=fs.openSync(file,'r');try{const b=Buffer.alloc(4);return fs.readSync(fd,b,0,4,0)===4&&b.toString('latin1')==='EVB\0';}finally{fs.closeSync(fd);}}catch{return false;}}
 // Everything a patch offers: loose files by lower-case name (read lazily), fonts, folders, packed programs.
-function collect(source,depth=3){
+/* running: only the program that runs is unpacked (a patched exe beside the original one says nothing about what the original reads) */
+function collect(source,depth=3,running=''){
  const out={files:new Map(),backups:[],fonts:[],dirs:[],sources:[]};
  const addEvb=file=>{let t;try{t=evb.list(file);}catch{return;}if(!t?.files.length)return;out.sources.push(file);
   for(const e of t.files){const key=e.name.toLowerCase();if(FONT.test(e.name)){if(e.original<64<<20)try{out.fonts.push(evb.read(file,e));}catch{}}else if(!out.files.has(key))out.files.set(key,{name:e.name,packed:file,read:()=>evb.read(file,e)});}};
@@ -465,7 +466,7 @@ function collect(source,depth=3){
   for(const e of entries){const full=path.join(dir,e.name);
    if(e.isDirectory()){if(d>0&&!SKIP_DIR.test(e.name))walk(full,d-1);continue;}
    if(!e.isFile())continue;
-   if(/\.exe$/i.test(e.name)){if(isEvb(full))addEvb(full);continue;}
+   if(/\.exe$/i.test(e.name)){if((!running||sameDir(full,running))&&isEvb(full))addEvb(full);continue;}
    // E449 a bare Enigma Virtual Box container next to the game (2030汉化组's 2030.xp, loaded by its own exe).
    if(evbData(full)){addEvb(full);continue;}
    if(FONT.test(e.name)){try{if(fs.statSync(full).size<64<<20)out.fonts.push(fs.readFileSync(full));}catch{}continue;}

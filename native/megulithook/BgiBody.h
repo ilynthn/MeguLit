@@ -10,9 +10,10 @@
 // Records (MESSAGE_SIZE caps a line at 500 bytes; the readings of a message come before its characters):
 //   ToMe_DRAWRUN engine=bgi ruby=<message> at=<first character> n=<characters> text=<reading, UTF-8>
 //   ToMe_DRAWRUN engine=bgi body=<message> at=<characters before this record> canvas=<w>,<h> size=<glyph height> color=<aarrggbb>
-//     pen=<x,y,w;...> text=<UTF-8, one character a pen>
+//     [edge=<rrggbb>: the outline its glyph pictures carry] pen=<x,y,w;...> text=<UTF-8, one character a pen>
+//   ToMe_DRAWRUN engine=bgi shown=<message> at= ... the same for a message the game draws itself while the reader waits (the skip key)
 //   ToMe_DRAWRUN engine=bgi restored=<message>    the page up to that message is the game's own again
-//   ToMe_DRAWRUN engine=bgi cleared=<message>     the engine emptied the text layer of that message
+//   ToMe_DRAWRUN engine=bgi cleared=<message>     the engine emptied the text layer; the page may have been the game's own (a skip, the hide off)
 #pragma once
 #include <windows.h>
 #include <intrin.h>
@@ -35,7 +36,7 @@ static bool Found = false; static volatile LONG Installed = 0, Hide = 0;
 static void *DrawOriginal = nullptr; void *ClearOriginal = nullptr;
 static std::vector<Cell> Open; static unsigned OpenColor = 0; static bool Over = false;    // the chain being laid out (or finished, and not drawn yet)
 static std::vector<std::uintptr_t> Shown;                       // every node of the message being typed, readings included
-static bool Hidden = false; static unsigned Serial = 0; static std::uintptr_t Window = 0; static bool Said = false;
+static bool Hidden = false; static unsigned Serial = 0; static std::uintptr_t Window = 0; static bool Typed = false; // the window's page has text on it, hidden or not
 
 static std::uintptr_t Next(std::uintptr_t node) { return *(const std::uintptr_t *)(node + 0x44); }
 static std::string Utf8(const char *sjis, int bytes) {
@@ -50,6 +51,7 @@ static bool Follows(std::uintptr_t prev) {
   return false;
 }
 static void OnLink(std::uintptr_t node, std::uintptr_t prev, unsigned code, unsigned color, long x, long y) {
+  Typed = true;
   if (Open.empty() || !Follows(prev)) { Open.clear(); Over = false; OpenColor = color | 0xff000000u; }
   if (Open.size() < MaxCells) Open.push_back({node, x, y, code}); else Over = true;
 }
@@ -120,8 +122,31 @@ static int ReadingOf(std::uintptr_t node, char *to, int room, long *wide) {
     return n && n < room && MultiByteToWideChar(932, MB_ERR_INVALID_CHARS, to, n, nullptr, 0) > 0 ? n : 0;
   } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
+/* The outline is part of a glyph's picture (32 bits a pixel, blue first): the solid pixels that are clearly not the text colour, when one
+   colour of them makes up a fair part of the message's ink. -1: no outline, or pictures of another format */
+static long EdgeOf(const std::vector<Cell> &cells) {
+  __try {
+    static struct { unsigned n, r, g, b; } bin[512]; memset(bin, 0, sizeof bin); unsigned solid = 0;
+    const int fill[3] = {(int)(OpenColor & 255), (int)(OpenColor >> 8 & 255), (int)(OpenColor >> 16 & 255)};
+    for (size_t i = 0; i < cells.size() && i < 12; i++) {
+      const DWORD *p = (const DWORD *)(cells[i].node + 0x20);
+      if (!p[0] || p[5] != 4 || !p[2] || !p[3] || p[2] > 400 || p[3] > 400 || p[1] < p[2] * 4 || p[1] > 16000) return -1;
+      for (DWORD y = 0; y < p[3]; y++) for (DWORD x = 0; x < p[2]; x++) {
+        const unsigned char *c = (const unsigned char *)p[0] + y * p[1] + x * 4;
+        if (c[3] < 0x80) continue; // an outline can be drawn weaker than the text (70% in one game)
+        solid++; int far_ = 0; for (int k = 0; k < 3; k++) { const int d = abs((int)c[k] - fill[k]); if (d > far_) far_ = d; }
+        if (far_ < 0x60) continue;
+        auto &t = bin[(c[2] >> 5) << 6 | (c[1] >> 5) << 3 | c[0] >> 5]; t.n++; t.r += c[2]; t.g += c[1]; t.b += c[0];
+      }
+    }
+    int best = 0; for (int k = 1; k < 512; k++) if (bin[k].n > bin[best].n) best = k;
+    const auto &t = bin[best]; if (!t.n || t.n * 10 < solid) return -1;
+    return (long)((t.r / t.n) << 16 | (t.g / t.n) << 8 | t.b / t.n);
+  } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
+}
 static void Say(const std::vector<Cell> &cells, long dx, long dy, int w, int h) {
   long size = 0; Learn(cells);
+  char edge[16] = ""; { const long c = EdgeOf(cells); if (c >= 0) sprintf_s(edge, " edge=%06lx", c); }
   for (size_t i = 0; i < cells.size(); i++) {
     const long high = *(const long *)(cells[i].node + 0x2c); if (high > size) size = high;
     char reading[200]; long wide = 0; const int bytes = ReadingOf(cells[i].node, reading, sizeof reading, &wide);
@@ -131,7 +156,7 @@ static void Say(const std::vector<Cell> &cells, long dx, long dy, int w, int h) 
     if (!text.empty() && text.size() <= 300) Msg::Log("ToMe_DRAWRUN engine=bgi ruby=%u at=%u n=%u text=%s", Serial, (unsigned)i, (unsigned)n, text.c_str());
   }
   for (size_t i = 0; i < cells.size();) {
-    char head[160]; sprintf_s(head, "ToMe_DRAWRUN engine=bgi body=%u at=%u canvas=%d,%d size=%ld color=%08x pen=", Serial, (unsigned)i, w, h, size, OpenColor);
+    char head[160]; sprintf_s(head, "ToMe_DRAWRUN engine=bgi %s=%u at=%u canvas=%d,%d size=%ld color=%08x%s pen=", Hidden ? "body" : "shown", Serial, (unsigned)i, w, h, size, OpenColor, edge);
     std::string pens, text;
     for (int k = 0; k < 16 && i < cells.size(); k++, i++) {
       char pen[48]; sprintf_s(pen, "%s%ld,%ld,%ld", k ? ";" : "", cells[i].x + dx, cells[i].y + dy, Wide(cells, i));
@@ -148,16 +173,17 @@ static bool Before(std::uintptr_t window, std::uintptr_t image) {
   if (!ours) {
     std::vector<Cell> cells;
     if (!Take(node, &cells)) return false;
-    Hidden = Hide && host_connected && Whole(cells) && ScreenSafe(&Width, &Height); // the whole message is hidden, or none of it
-    if (Hidden) { Serial++; Waiting.swap(cells); } else Waiting.clear();
-    if (Hidden) Window = window;
+    const bool known = (Hide || EngineBody::Waits) && host_connected && Whole(cells) && ScreenSafe(&Width, &Height);
+    Hidden = Hide && known; // the whole message is hidden, or none of it
+    if (known) { Serial++; Waiting.swap(cells); } else Waiting.clear();
+    Window = window;
   }
   return Hidden;
 }
 static void After(const long *out, long x, long y) {
   if (Waiting.empty()) return;
   std::vector<Cell> cells; cells.swap(Waiting);
-  Said = true; Say(cells, out[0] - x, out[1] - y, Width, Height);
+  Say(cells, out[0] - x, out[1] - y, Width, Height);
 }
 // what a hidden glyph looks like: the engine's picture {pixels, bytes a row, width, height, format, bytes a pixel}, its pixels copied (the
 // node is freed when the message is done), and the arguments it was drawn with
@@ -209,14 +235,14 @@ static int __stdcall DrawHook(std::uintptr_t window, long *out, long x, long y, 
   const bool hidden = Typewriter((std::uintptr_t)_ReturnAddress()) && BeforeSafe(window, image);
   if (hidden && mode == 1) KeepSafe(window, x, y, image);
   const int r = ((DrawFn)DrawOriginal)(window, out, x, y, image, mode, hidden && mode == 1 ? 0x100 : fade);
-  if (hidden && !r) AfterSafe(out, x, y);
+  if (!Waiting.empty() && !r) AfterSafe(out, x, y);
   return r;
 }
 static void OnClear(std::uintptr_t window) {
   if (window != Window) return;
   Forget();
-  if (!Said) return;
-  Said = false; Msg::Log("ToMe_DRAWRUN engine=bgi cleared=%u", Serial);
+  if (!Typed) return;
+  Typed = false; Msg::Log("ToMe_DRAWRUN engine=bgi cleared=%u", Serial);
 }
 static int ClearRegister = 0; // the register that holds the window, as pushad stores it
 static void __cdecl ClearHit(const DWORD *regs) { __try { OnClear(regs[7 - ClearRegister]); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
@@ -256,7 +282,7 @@ static bool Install() {
   return true;
 }
 // the dialogue goes to the engine as the script wrote it: a blank answer in its place would lay out nothing
-static bool Keeps() { return Installed && Hide; }
+static bool Keeps() { return Installed && (Hide || EngineBody::Waits); }
 // a CP932 answer with nothing to read in it (spaces of either width, line ends)
 static bool Blank(const std::string &s) {
   for (size_t i = 0; i < s.size(); i++) {

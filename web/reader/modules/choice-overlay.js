@@ -353,7 +353,7 @@
   let lineTimer=0,lastLine='',checkState='';
   function lineDiagnostic(text){
    const win=[...d.querySelectorAll('.sentence-window')].find(n=>!n.classList.contains('megulit-island-page')),jp=win?.querySelector('.sentence-text');if(!jp)return;
-   const cs=getComputedStyle(jp),first=jp.querySelector('.char-token')?.getBoundingClientRect(),box=jp.getBoundingClientRect(),root=getComputedStyle(d.documentElement),info=b.galLayoutInfo?.()||{},dpr=w.devicePixelRatio||1,p=b.galPreferences?.()||{};
+   const cs=getComputedStyle(jp),first=jp.querySelector('.char-token:not([data-megulit-leading-space])')?.getBoundingClientRect(),box=jp.getBoundingClientRect(),root=getComputedStyle(d.documentElement),info=b.galLayoutInfo?.()||{},dpr=w.devicePixelRatio||1,p=b.galPreferences?.()||{};
    const gameRuby=b.gameRuby&&typeof b.gameRuby==='object'?Object.keys(b.gameRuby).filter(k=>text.includes(k)):[];
    const cn=win.querySelector('.megulit-cn-output'),cr=cn?.getBoundingClientRect();
    send({type:'layoutDiagnostic',chars:[...text].length,furigana:jp.classList.contains('megulit-furigana'),rubyNodes:jp.querySelectorAll('[data-megulit-reading]').length,gameRuby:gameRuby.join(',').slice(0,200),

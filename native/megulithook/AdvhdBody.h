@@ -44,10 +44,10 @@ struct Page {
     if (layer != body.layer) { cleared(); body = Shown(); body.layer = layer; page++; }
     else if (!count(layer)) page++;
   }
-  void cleared() { if (told) EngineBody::Cleared("advhd", message); told = 0; had.clear(); }
+  void cleared(bool restored = false) { if (told) (restored ? EngineBody::Restored : EngineBody::Cleared)("advhd", message); told = 0; had.clear(); }
   void dialog(bool visible) { if (body.shut == !visible) return; body.shut = !visible; Msg::Log("ToMe_DIALOG engine=advhd visible=%d", visible ? 1 : 0); }
   void dropName() { if (!nameSaid.empty()) Msg::Log("ToMe_ENGINE_TEXT engine=advhd ev=gone id=name"); nameSaid.clear(); }
-  void configure(int now) { if (now == mask) return; if (!(now & Body)) { dialog(true); cleared(); body.up = false; } if (!(now & Name)) { dropName(); name.up = false; } mask = now; }
+  void configure(int now) { if (now == mask) return; if (!(now & Body)) { dialog(true); cleared(true); body.up = false; } if (!(now & Name)) { dropName(); name.up = false; } mask = now; }
 
   bool upright(uintptr_t layer) const { for (int at = 0x14; at <= 0x1c; at += 4) if (Read<float>(layer + at) != 0) return false; const float a = Read<float>(layer + 0x20), b = Read<float>(layer + 0x24); return a > 0 && a < 16 && b > 0 && b < 16; }
   bool sound(uintptr_t line) const { int n; if (!Text(line, &n) || n > MaxChars) return false; return Read<DWORD>(line + o.cellsEnd) - Read<DWORD>(line + o.cells) == (DWORD)n * CellBytes; }
@@ -83,7 +83,9 @@ struct Page {
         if ((s[i] & 0xfc00) == 0xdc00 && i && !line.cells.empty()) { line.cells.back().text = Utf8(s + i - 1, 2); continue; }
         const float *b = (const float *)(boxes + 16 * i); float x, y, x2, y2;
         if (!toScreen(layer, w, h, b[0] + pad, b[1] + pad, &x, &y) || !toScreen(layer, w, h, b[0] + pad + b[2], b[1] + pad + Read<int>(c + CellStep), &x2, &y2)) return false;
-        if (s[i] >= 0x3000 && y2 - y > em) em = (int)std::lround(y2 - y);
+        const int step = Read<int>(c + CellStep), font = MulDiv(Read<short>(c + CellPoints), 96, 72); // as the engine asks for the font
+        const float tall = step > 0 && font * 4 >= step && font <= step * 2 ? (y2 - y) * font / step : y2 - y;
+        if (s[i] >= 0x3000 && tall > em) em = (int)std::lround(tall);
         // a colour of the character's own: four bits each of red, green, blue and opacity
         if (const unsigned ink = Read<WORD>(c + CellInk)) if (line.cells.empty()) rgb = (ink >> 12) * 17 << 16 | (ink >> 8 & 15) * 17 << 8 | (ink >> 4 & 15) * 17;
         line.cells.push_back({std::lround(x), std::lround(y), std::lround(x2 - x), s[i] == L' ' ? std::string("\xe3\x80\x80") : Utf8(s + i, 1)});
