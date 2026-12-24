@@ -215,6 +215,10 @@ static void Replay(const YurisMessageSnippet &s, const YurisMessageSig::Hit &fou
   Check(drawn(name) == "\x81\x40\x81\x40\x81\x40", n + ": the name plate's run is drawn blank");
   Check(drawn(line) == std::string("\x81\x40\x81\x40\x81\x40\x81\x40\x81\x40\x81\x40"), n + ": a line of the body is drawn blank");
   Check(drawn("\x8a\xbf\x8e\x9a") == "\x81\x40\x81\x40" && drawn("\x82\xa9\x82\xf1\x82\xb6") == "\x81\x40\x81\x40\x81\x40", n + ": a ruby base and its reading are drawn blank");
+  /* YU-RIS 0.495 hands the glyph loop one character at a time, each from its own buffer, and draws a reading's characters right
+     after their base: every character is a run of its own. None of か, ん, じ is in the name or the line */
+  auto alone = [&](const char *ch) { const std::string one(ch, 2); return drawn(one); };
+  Check(alone("\x82\xa9") == "\x81\x40" && alone("\x82\xf1") == "\x81\x40" && alone("\x82\xb6") == "\x81\x40", n + ": a reading drawn one character at a time is drawn blank");
   const std::string ui = "\x83\x5a\x81\x5b\x83\x75"; // セーブ
   Check(drawn(ui) == ui && drawn("A") == "A", n + ": text that is not part of the message is drawn as it is");
   // a mark answer: a dot per character instead of a blank
@@ -455,6 +459,8 @@ int main() {
     Check(!Belongs("\x82\xa0\x82\xa0", shown, readings, false) && !Belongs("a", shown, readings, false) && !Belongs("", shown, readings, false), "belongs: other text, one half-width character, nothing");
     // a second byte of one character followed by a first byte of the next is not a character of the message
     Check(!Belongs("\x73\x90", shown, readings, false), "belongs: only on character boundaries");
+    Check(Belongs("\x82\xa9", shown, readings, false) && Belongs("\x82\xf1\x82\xb6", shown, readings, false), "belongs: a piece of a reading (a build that draws it a character at a time)");
+    Check(!Belongs("\xa9\x82", shown, readings, false) && !Belongs("\x82\xa2", shown, readings, false), "belongs: a reading's piece only on character boundaries, not another character");
     bool marks = true;
     Check(OnlyBlank(" \x81\x40", 3, false, &marks, {}) && !marks && OnlyBlank("\x81\x45\xa5 ", 4, false, &marks, {}) && marks && !OnlyBlank("\x82\xa0", 2, false, nullptr, {}) && !OnlyBlank("", 0, false, nullptr, {}), "the hide answer: blanks, or blanks and marks");
     const std::string utf8Layout = u8"\r\n\t　\u00A0\u2028\uE001", utf8Source = u8"日\r\n\t　\u00A0\u2028\uE001本";
@@ -578,6 +584,15 @@ int main() {
     Check(!table(L"#cfg yurisMessage=1\r\n#table bgi logOpen=ES.LOG.INIT logClose=ES.LOG.END\r\n").on, "backlog: another engine's table is not read");
     Check(At(c, "es.log.init") == Open && At(c, "ES.LOG.END") == Close && At(c, "ES.LOG.LOOP") == None && At(c, "ES.SEL.SET") == None && At(Config(), "ES.LOG.INIT") == None, "backlog: the page's labels, not other routines, nothing without the table");
     Check(!strcmp(Line(Open), "ToMe_ENGINE_LOG engine=yuris ev=open") && !strcmp(Line(Close), "ToMe_ENGINE_LOG engine=yuris ev=close"), "backlog: the lines of the backlog channel");
+    // the library's other pages over the dialogue (pages=): .INIT or .LOOP up, .END down, said on the backlog channel
+    Config pages = table(L"#cfg yurisMessage=1\r\n#table yuris logOpen=ES.LOG.INIT logClose=ES.LOG.END pages=ES.CONFIG,ES.SAVE\r\n");
+    Check(pages.on && pages.pages == 2 && At(pages, "ES.CONFIG.LOOP") == PageUp && At(pages, "es.save.init") == PageUp && At(pages, "ES.CONFIG.END") == PageDown,
+          "pages: a listed mode's .INIT / .LOOP and .END");
+    Check(At(pages, "ES.CONFIG.INITIALIZE") == None && At(pages, "ES.CONFIGINITCONF.INIT") == None && At(pages, "ES.LOAD.LOOP") == None && At(pages, "ES.LOG.LOOP") == None,
+          "pages: other routines, a longer mode name and a mode not listed say nothing");
+    Check(table(L"#cfg yurisMessage=1\r\n#table yuris pages=ES.CONFIG\r\n").pages == 1 && !table(L"#cfg yurisMessage=1\r\n#table yuris pages=ES.CONFIG,ES.CONFIG\r\n").pages &&
+          !table(L"#cfg yurisMessage=1\r\n#table yuris pages=a+b\r\n").pages, "pages: alone; a name twice or a bad name is no list");
+    Check(!strcmp(Line(PageUp), Line(Open)) && !strcmp(Line(PageDown), Line(Close)), "pages: the backlog channel's lines");
 #ifdef _M_IX86
     // through the GOSUB hook, the way the mode manager calls the labels: page up, a glyph of the hidden current line, page down
     static unsigned char types[64]; static const char *values[32];
@@ -597,6 +612,20 @@ int main() {
     Check(Logs.size() == 1 && Logs[0] == "ToMe_ENGINE_LOG engine=yuris ev=close" && YurisMessage::LogOpen == 0, "backlog: the page going away is said");
     YurisMessage::HideRuns.Reset();
     Check(YurisMessage::Glyph((const unsigned char *)current.c_str()) != nullptr, "backlog: after the page the hide is back");
+    // a page of settings over the line, through the GOSUB hook: the mode manager calls its .LOOP every frame, then its .END
+    {
+      YurisMessage::Log = pages; Logs.clear();
+      values[3] = "ES.CONFIG.LOOP"; YurisMessage::ChoiceText(nullptr, nullptr, &read, &role); YurisMessage::ChoiceText(nullptr, nullptr, &read, &role);
+      Check(Logs.size() == 1 && Logs[0] == "ToMe_ENGINE_LOG engine=yuris ev=open" && YurisMessage::LogOpen == 1 && read.size == 0, "pages: the settings page coming up is said once");
+      values[3] = "ES.CONFIG.INITIALIZE"; YurisMessage::ChoiceText(nullptr, nullptr, &read, &role);
+      values[3] = "ES.CONFIG.END"; YurisMessage::ChoiceText(nullptr, nullptr, &read, &role);
+      Check(Logs.size() == 2 && Logs[1] == "ToMe_ENGINE_LOG engine=yuris ev=close" && YurisMessage::LogOpen == 0, "pages: the settings page going away is said");
+      values[3] = "ES.CONFIG.END"; YurisMessage::ChoiceText(nullptr, nullptr, &read, &role);
+      Check(Logs.size() == 2, "pages: an .END with no page up says nothing");
+      YurisMessage::HideRuns.Reset();
+      Check(YurisMessage::Glyph((const unsigned char *)current.c_str()) != nullptr, "pages: after the page the hide is back");
+      YurisMessage::Log = c; Logs.clear();
+    }
     // a page left without its .END: the uncalibrated layer takes the next message's end for it, a calibrated game keeps its own labels
     {
       auto left = [&](LONG roles) {

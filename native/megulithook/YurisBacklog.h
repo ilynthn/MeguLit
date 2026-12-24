@@ -9,7 +9,13 @@
    it says
      ToMe_ENGINE_LOG engine=yuris ev=open      /      ToMe_ENGINE_LOG engine=yuris ev=close
    A page event alone never hides a glyph. The additional layer description and the independent backlog switch
-   enable YurisLogRows.h for the ERIS font commands of a confirmed version. */
+   enable YurisLogRows.h for the ERIS font commands of a confirmed version.
+   2026-12-25 (official free YU-RIS 0.495 sample, cloud run: the settings page came up and MeguLit's line stayed over it): the game's
+   other pages over the dialogue are ERIS modes too (ES.CONFIG, ES.SAVE, ES.LOAD). The mode manager runs <mode>.INIT when it exists,
+   <mode>.LOOP every frame and <mode>.END when the page goes (es_ERIS.yst); the settings mode has no .INIT. With the modes in the table
+     #table yuris ... pages=ES.CONFIG,ES.SAVE,ES.LOAD
+   the first .INIT or .LOOP of one says the same open line, its .END the close: the reader's line goes under the page and comes back.
+   Their rows are never the backlog's (no YurisLogRows.h page for them). */
 #include "YurisNamePlate.h"
 #include <cstring>
 #include <string>
@@ -21,13 +27,26 @@ struct Config {
   bool choices = false; char choiceLayer[32] = {0}, target[24] = {0};
   bool rows = false; int cg = -1, w = 0, h = 0;
   char layer[24] = {0}, draw[48] = {0}, ready[48] = {0};
+  // other pages of the game's own over the dialogue: their ERIS mode names (pages=)
+  int pages = 0; char page[6][24] = {{0}};
 };
-enum Event { None = 0, Open = 1, Close = 2 };
+enum Event { None = 0, Open = 1, Close = 2, PageUp = 3, PageDown = 4 };
 
 static bool Label(const std::string &v, char *out, size_t cap) {
   if (v.empty() || v.size() >= cap) return false;
   for (char ch : v) if (!(ch == '_' || ch == '.' || ch == '-' || (ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z'))) return false;
   memcpy(out, v.c_str(), v.size() + 1); return true;
+}
+// pages=<mode>,<mode>,...: up to six mode names, each a label, no name twice
+static bool Pages(const std::string &v, Config *c) {
+  int n = 0;
+  for (size_t begin = 0; begin <= v.size();) {
+    size_t end = v.find(',', begin); if (end == std::string::npos) end = v.size();
+    if (n >= 6 || !Label(v.substr(begin, end - begin), c->page[n], sizeof c->page[n])) return false;
+    for (int i = 0; i < n; i++) if (!_stricmp(c->page[i], c->page[n])) return false;
+    n++; begin = end + 1;
+  }
+  c->pages = n; return true;
 }
 // one "#table yuris ..." line (ASCII): both labels or nothing; the line's other fields are other features'
 static bool Parse(const std::string &line, Config *c) {
@@ -48,11 +67,12 @@ static bool Parse(const std::string &line, Config *c) {
     else if (k == "canvas") { canvas = !(layout & 16) && YurisNamePlate::Pair(v, &out.w, &out.h); layout |= 16; }
     else if (k == "choiceLayer") { choices &= !(buttons & 1) && Label(v, out.choiceLayer, sizeof out.choiceLayer); buttons |= 1; }
     else if (k == "choiceTarget") { choices &= !(buttons & 2) && Label(v, out.target, sizeof out.target); buttons |= 2; }
+    else if (k == "pages") { Config list; if (!out.pages && Pages(v, &list)) { out.pages = list.pages; memcpy(out.page, list.page, sizeof out.page); } }
   }
   canvas = canvas && out.w >= 320 && out.w <= 8192 && out.h >= 240 && out.h <= 8192;
   out.choices = choices && canvas && buttons == 3;
   out.on = fields == 3 && _stricmp(out.open, out.close);
-  if (!out.on && !out.choices) return false;
+  if (!out.on && !out.choices && !out.pages) return false;
   out.rows = out.on && valid && layout == 31 && canvas &&
              _stricmp(out.draw, out.ready) && _stricmp(out.draw, out.open) && _stricmp(out.draw, out.close) &&
              _stricmp(out.ready, out.open) && _stricmp(out.ready, out.close);
@@ -72,10 +92,17 @@ static Config FromControl(const unsigned char *raw, size_t bytes) {
 }
 // the label a GOSUB was evaluated to: the page coming up, going away, or neither
 static Event At(const Config &c, const char *label) {
-  if (!c.on || !label) return None;
-  if (!_stricmp(label, c.open)) return Open;
-  if (!_stricmp(label, c.close)) return Close;
+  if (!label) return None;
+  if (c.on && !_stricmp(label, c.open)) return Open;
+  if (c.on && !_stricmp(label, c.close)) return Close;
+  for (int i = 0; i < c.pages && i < 6; i++) {
+    size_t n = strlen(c.page[i]);
+    if (_strnicmp(label, c.page[i], n) || label[n] != '.') continue;
+    const char *part = label + n + 1;
+    if (!_stricmp(part, "INIT") || !_stricmp(part, "LOOP")) return PageUp;
+    if (!_stricmp(part, "END")) return PageDown;
+  }
   return None;
 }
-static const char *Line(Event e) { return e == Open ? "ToMe_ENGINE_LOG engine=yuris ev=open" : e == Close ? "ToMe_ENGINE_LOG engine=yuris ev=close" : ""; }
+static const char *Line(Event e) { return e == Open || e == PageUp ? "ToMe_ENGINE_LOG engine=yuris ev=open" : e == Close || e == PageDown ? "ToMe_ENGINE_LOG engine=yuris ev=close" : ""; }
 }

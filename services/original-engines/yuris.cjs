@@ -488,7 +488,11 @@ const yuris={
      (ysbin\ysl.ybn) has them. The hook then knows when that page is up and leaves its rows alone, the newest one is the current line. */
   let names=[];try{names=require('../story-discovery.cjs').yurisLabels(read('ysl.ybn')).map(l=>l.label);}catch{}
   const log=names.includes('ES.LOG.INIT')&&names.includes('ES.LOG.END')?{logOpen:'ES.LOG.INIT',logClose:'ES.LOG.END'}:{};
-  return {cg:cg.op,cgX:cg.args[0],cgY:cg.args[1],canvas,...log};
+  /* The library's other pages over the dialogue (settings, save, load): the mode manager runs <mode>.LOOP every frame and <mode>.END when
+     the page goes (es_ERIS.yst; the settings mode has no .INIT). The hook says them as the backlog's open and close, so the reader's line
+     goes under the page and comes back (2026-12-25, YU-RIS 0.495 sample: the line stayed over the settings page) */
+  const pages=['ES.CONFIG','ES.SAVE','ES.LOAD'].filter(m=>names.includes(m+'.LOOP')&&names.includes(m+'.END'));
+  return {cg:cg.op,cgX:cg.args[0],cgY:cg.args[1],canvas,...log,...(pages.length?{pages}:{})};
  },
  _internal:{maiCodec,ypfList,ypfRead,ypfScenes,ystb,words,loaderCodec,codecFor,unpackUpx,amanoPack,moleBox,yscmArguments},
 };
