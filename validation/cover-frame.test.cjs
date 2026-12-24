@@ -1233,11 +1233,12 @@ test('a game whose text nobody can place yet: the translation alone stands at th
  await host({type:'hookStatus',hookGameDraws:true,hookTranslationApart:'top'});
  await host({hookSource:jp,hookSequence:31,hookSourceOrigin:'live',hookActive:true});
  await page.evaluate(([jp,zh])=>window.__megulitChinese.deliverBackfill(jp,zh,'better',{source:'machine',target:'zh'}),[jp,zh]);await settle(page);
- const at=()=>page.evaluate(()=>{const e=document.querySelector('.megulit-apart'),r=e?.getBoundingClientRect();return {text:e&&e.checkVisibility()?e.textContent:'',bottom:r?.bottom,press:e?getComputedStyle(e).pointerEvents:''};});
+ const at=()=>page.evaluate(()=>{const e=document.querySelector('.megulit-apart'),r=e?.getBoundingClientRect();return {text:e&&e.checkVisibility()?e.textContent:'',bottom:r?.bottom,x:r&&r.x+r.width/4,y:r&&r.y+r.height/2,press:e?getComputedStyle(e).pointerEvents:''};});
  let v=await at();assert.equal(v.text,zh);assert.ok(v.bottom<CLIENT.height*.25,JSON.stringify(v));assert.equal(v.press,'none');
  assert.equal((await seen(page)).lineVisible,false,'the original is the game\'s alone');
- const region=(await page.evaluate(()=>window.__sent.filter(m=>m.type==='galHitRegions').at(-1)))?.regions.find(r=>r.y<v.bottom);
- assert.equal(region?.pass,true,'painted, and a press on it goes to the game');
+ /* not beside it: the handle of the menu stands at the same edge */
+ const over=((await page.evaluate(()=>window.__sent.filter(m=>m.type==='galHitRegions').at(-1)))?.regions||[]).filter(r=>r.x<=v.x&&r.x+r.width>=v.x&&r.y<=v.y&&r.y+r.height>=v.y);
+ assert.ok(over.length&&over.every(r=>r.pass===true),JSON.stringify([v,over])+' painted, and a press on it goes to the game');
  await host({type:'hookStatus',hookGameDraws:false,hookTranslationApart:''});assert.equal((await at()).text,'','placed: gone');
 });
 
