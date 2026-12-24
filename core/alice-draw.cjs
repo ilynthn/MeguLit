@@ -137,6 +137,8 @@ class AliceLive{
    for(const p of this.parts.values())p.hid=hid;
    return this.send();
   }
+  /* the engine's own picture size (ランスX: its ini does not say) */
+  if((m=/^view w=(\d{3,4}) h=(\d{3,4})$/.exec(body))){this.view=[Number(m[1]),Number(m[2])];return this.changed();}
   if(body.startsWith('reset'))this.reset();
  }
  /* the pieces that have characters in the window, in the order the script gave them: one piece is one row of the sentence */

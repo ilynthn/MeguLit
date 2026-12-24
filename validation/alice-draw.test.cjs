@@ -315,6 +315,20 @@ test('the observer gives the line: the idle text streams\' heartbeat does not re
  draw(h,send,'ToMe_DRAWRUN engine=alicesoft off: no text call found');await settle();await beat();
  assert.equal(h.state.hookActive,false,'from here on the streams speak for themselves');
 });
+/* ランスX: the ini has no picture size and the window's was not known; the title's buttons came as a sentence just before the takeover */
+test('the engine tells the picture size: its lines are given with it; what a stream gave before the takeover is withdrawn',async t=>{
+ const {h,events,send,settle}=hooked(t,'system4',{'Game.ain':AIN()},'Game.exe');
+ h.configure({hookAutoStart:true,bindEnabled:true,hookProfile:'read',hookHide:true},{...h.windowState,clientWidth:0,clientHeight:0});
+ await settle();
+ h.notify({hookSource:'最初からロード',hookActive:true,hookSequence:1});
+ draw(h,send,ON);await settle();
+ assert.equal(h.state.hookSource,'');
+ draw(h,send,R+'view w=1920 h=1080');
+ draw(h,send,R+'msg m=1 win=0 text=大陸');draw(h,send,R+'g m=1 hid=0 g=1:0:1:337:922:42:58,2:1:1:377:922:42:58 text=大陸');
+ await settle();
+ const rec=events.find(m=>m.type==='hookCharRects'&&m.text);
+ assert.deepEqual([rec?.text,rec?.sw,rec?.sh],['大陸',1920,1080]);
+});
 /* a game this machine calibrated before the update (auto): the reader changes to the observer without a hidden line nobody draws */
 test('an auto-calibrated game after the update: no blank page on the way, and the line is hidden once, with its replacement',async t=>{
  const {h,events,send,settle}=hooked(t,'system4',{'Game.ain':AIN(),'AliceStart.ini':'ViewWidth = 1024\r\nViewHeight = 768\r\nCodeName = "Game.ain"\r\n'},'Game.exe');

@@ -126,6 +126,7 @@ namespace AliceDraw
       }
       else if (e.kind == 'h') { Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=hid v=%d", e.id); i++; }
       else if (e.kind == 'o') { Msg::Log("ToMe_DRAWRUN engine=alicesoft on: the script machine's message"); i++; }
+      else if (e.kind == 'v') { Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=view w=%ld h=%ld", e.w, e.h); i++; }
       else if (e.kind == 'b') { Msg::Log("ToMe_ALICE a kept string could not be drawn, the game's text stays"); i++; }
       else if (e.kind == 'r') { Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=reset"); i++; }
       else if (e.kind == 't')

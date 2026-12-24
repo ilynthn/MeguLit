@@ -489,12 +489,16 @@ int main()
     InitializeCriticalSection(&V::Guard);
     V::Draw = EngineDraw; V::Update = EngineUpdate; V::Glyph = (void *)&EngineGlyph; V::Ready = 1;
     V::SpriteTable = 0x1234; V::WindowTable = 0x5678; Text2.Int(0, 0x1234); Window2.Int(0, 0x5678);
-    Window2.Set(0xa4, Holder2.b); Holder2.Set(0x74, State2.b); State2.Set(0x44, Frame2.b); Frame2.Set(0x80, Text2.b);
-    float *m = (float *)(Call2.b + 8); m[0] = m[5] = m[10] = m[15] = 1; m[12] = 200; m[13] = 600; Call2.Int(0xa4, 230);
+    Window2.Set(0xa4, Holder2.b); Holder2.Set(0x74, State2.b);
+    // the camera of a 1920x1080 game (Rance X): 179.137 pixels a unit
+    { const float camera[][2] = {{0x164, 20}, {0x174, 960}, {0x178, 540}, {0x184, 10}, {0x190, 2.67949f}, {0x194, 1.50721f}}; for (auto &c : camera) *(float *)(Holder2.b + (int)c[0]) = c[1]; }
+    State2.Set(0x44, Frame2.b); Frame2.Set(0x80, Text2.b);
+    float *m = (float *)(Call2.b + 8); m[0] = m[5] = m[10] = m[15] = 1; m[12] = 200 / 179.137f; m[13] = -600 / 179.137f; Call2.Int(0xa4, 230);
     auto frame = [&](int n = 1) { while (n--) { V::OnUpdate(Window2.b, nullptr, 0, 0, 0, 0); V::OnDraw(Text2.b, nullptr, Call2.b); } AliceDraw::Drain(); };
     const std::string a = "\x82\xa0", i = "\x82\xa2", u = "\x82\xa4";
     AliceDraw::Hide = 0; AliceDraw::Hold = 0; InterlockedExchange(&AliceDraw::On, 1); AliceDraw::Drain(); Logs.clear();
     SetRuns({a + i, "\n", u}); frame(2);
+    Check(Logged("ev=view w=1920 h=1080"), "the picture's size is told once, before the first character");
     Check(Logged("0:1:200:600:24:26") && Logged("1:1:225:600:24:26") && Logged("0:1:200:630:24:26"), "every character is told where the draw call's matrix puts it, row by row");
     Check(Alphas.size() == 12 && Alphas[0] == 230 && Logged("hid=0"), "shown: the engine draws with its own alpha, ruby is passed over");
     Alphas.clear(); Logs.clear(); InterlockedExchange(&AliceDraw::Hide, 1); frame();
