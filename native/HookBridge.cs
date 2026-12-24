@@ -135,7 +135,7 @@ public static partial class HookBridge {
  [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr dest,int x,int y,int w,int h,IntPtr src,int sx,int sy,int rop);
  static readonly object Gate=new object(),OutputGate=new object();static readonly JavaScriptSerializer Json=new JavaScriptSerializer();
  static DateTime SelectedTextAt=DateTime.MinValue;static readonly Dictionary<string,int> SameHookHits=new Dictionary<string,int>();static readonly Dictionary<string,DateTime> SameHookSeen=new Dictionary<string,DateTime>();
- class Candidate {public GuestSite guestSite;public ThreadParam tp;public string name,code,sample="",prevSample="";public bool embed,guestWriter,created,hideOnly,gdiProbe,glyphHide,announced;public int role;public readonly TypewriterCadence cadence=new TypewriterCadence();/* FirstGlyphEcho: the line each character first came in, the stream's last line, its number and time; firstGlyphs marks a context that only sends newly drawn glyphs */public readonly Dictionary<char,int> firstLine=new Dictionary<char,int>();public int lines;public string last="";public DateTime lastAt=DateTime.MinValue;public bool firstGlyphs;/* sameLines: a sibling that sent the selected line unchanged although a first-glyph context would have left characters out of it */public bool sameLines;/* the selected stream's line waiting for the sibling (HoldForSibling) */public HeldLine pending;/* the last line it sent, as handed to OutputFrame (a sibling's whole line taken over after it came) */public HeldLine frame;}
+ class Candidate {public GuestSite guestSite;public ThreadParam tp;public string name,code,sample="",prevSample="";public bool embed,guestWriter,created,hideOnly,undrawn,gdiProbe,glyphHide,announced;public int role;public readonly TypewriterCadence cadence=new TypewriterCadence();/* FirstGlyphEcho: the line each character first came in, the stream's last line, its number and time; firstGlyphs marks a context that only sends newly drawn glyphs */public readonly Dictionary<char,int> firstLine=new Dictionary<char,int>();public int lines;public string last="";public DateTime lastAt=DateTime.MinValue;public bool firstGlyphs;/* sameLines: a sibling that sent the selected line unchanged although a first-glyph context would have left characters out of it */public bool sameLines;/* the selected stream's line waiting for the sibling (HoldForSibling) */public HeldLine pending;/* the last line it sent, as handed to OutputFrame (a sibling's whole line taken over after it came) */public HeldLine frame;}
  static readonly Dictionary<string,Candidate> Candidates=new Dictionary<string,Candidate>();static readonly List<Delegate> Keep=new List<Delegate>();
  static bool ReceivedText,ReplacementCallback,OfficialRuntime,KnownNaninovel;static string NaninovelHide="size0";
  // Naninovel keeps its own copy of each line for the backlog and auto-advance; the printer only gets the line drawn
@@ -1460,7 +1460,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
     probe stands down for it: the engine layer owns the hide, and a glyph left out there would be cached blank by the engine. */
  internal static string SourceHideStream(string line){var m=System.Text.RegularExpressions.Regex.Match(line??"",@"^MeguLit_SRCHIDE hit engine=[a-z0-9]{1,16} stream=([0-9a-f]{1,16}:[0-9a-f]{1,16}:[0-9a-f]{1,16}) n=\d{1,12}\s*$");return m.Success?m.Groups[1].Value:"";}
  /* caller holds Gate. -> true when the stream turned hide-only now */
- static bool SourceHideApply(Candidate c){if(c==null||c.role==2||c.role==3||c.embed&&!c.hideOnly)return false;bool first=!c.embed;c.embed=true;c.hideOnly=true;c.gdiProbe=false;c.glyphHide=false;return first;}
+ static bool SourceHideApply(Candidate c){if(c==null||c.role==2||c.role==3||c.embed&&!c.hideOnly)return false;bool first=!c.embed;c.embed=true;c.hideOnly=c.undrawn=true;c.gdiProbe=false;c.glyphHide=false;return first;}
  /* streams whose hit came before their first text (a launch with the hide already on: the first character is left undrawn before LunaHook
     has sent anything); OnCreate applies it. One bridge serves one game process, so the keys never outlive it */
  static readonly HashSet<string> SourceHideEarly=new HashSet<string>();
@@ -1477,6 +1477,8 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
   /* a stream that writes back keeps writing back; a name or history stream is never the dialogue */
   var writes=new Candidate{embed=true};if(SourceHideApply(writes)||writes.hideOnly)return false;
   if(SourceHideApply(new Candidate{role=2})||SourceHideApply(new Candidate{role=3})||SourceHideApply(null))return false;
+  /* its glyphs are left whole where the engine side does the hiding of an uncalibrated game, and blanked as before everywhere else */
+  bool body=ProfileEngineBody,all=GlyphAll;try{GlyphAll=true;ProfileEngineBody=true;if(GlyphFor(read)||!GlyphFor(writes)||!GlyphFor(new Candidate{gdiProbe=true}))return false;ProfileEngineBody=false;if(!GlyphFor(read))return false;}finally{ProfileEngineBody=body;GlyphAll=all;}
   return true;}
  static bool DrawSkipSelfTest(){
   if(DrawSkipReadyAddr("MeguLit_DRAWSKIP ready addr=538f14")!=0x538f14UL||DrawSkipReadyAddr("MeguLit_DRAWSKIP ready addr=")!=0||DrawSkipReadyAddr("MeguLit_GDIHIDE hit fn=x")!=0)return false;
@@ -2392,7 +2394,11 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
  static bool GlyphRests{get{return GlyphUse=="watch"||GlyphUse=="keep";}}
  static void GlyphUseSet(string use){use=use=="watch"||use=="keep"||use=="blank"?use:"";if(use==GlyphUse)return;bool watched=GlyphUse=="watch";GlyphUse=use;Diagnostic("glyph use "+(use==""?"free":use));if(watched)GlyphSend("OFF");else if(GlyphRests)GlyphOff();}
  public static bool GlyphUseSelfTest(){string u=GlyphUse;bool p=GlyphProven,e=EngineTrialFailed;int on=EngineHideOn;try{if(GpuWanted())return true;EngineHideOn=0;GlyphProven=true;GlyphUse="";if(!GlyphAllOk("一行目。"))return false;GlyphUse="keep";if(GlyphAllOk("二行目。")||GlyphWanted()||!GlyphCannotBlank())return false;GlyphUse="blank";return GlyphAllOk("三行目。");}finally{GlyphUse=u;GlyphProven=p;EngineTrialFailed=e;EngineHideOn=on;}}
- static bool GlyphWanted(){lock(Gate){Candidate c;return !GlyphRests&&!EngineAlone()&&!GpuSact2Ready&&!HookTarget.ChineseText&&!GlyphCached&&Enabled&&(ReplacementEnabled||ProbeWanted)&&Selected!=""&&Candidates.TryGetValue(Selected,out c)&&(c.gdiProbe||GlyphAll||RememberedHide(c));}}
+ static bool GlyphWanted(){lock(Gate){Candidate c;return !GlyphRests&&!EngineAlone()&&!GpuSact2Ready&&!HookTarget.ChineseText&&!GlyphCached&&Enabled&&(ReplacementEnabled||ProbeWanted)&&Selected!=""&&Candidates.TryGetValue(Selected,out c)&&GlyphFor(c);}}
+ /* 2026-12-24 (NeXAS on its own text object: with the hide off, only the first characters of each paragraph came back, and the backlog had
+    holes) a game nobody calibrated whose engine side leaves the dialogue undrawn (draw.engineBody) gets its glyphs whole: the engine keeps
+    them in its own picture, and one blanked while the line was typed is still blank when the original is shown again. */
+ static bool GlyphFor(Candidate c){return !(ProfileEngineBody&&c.undrawn)&&(c.gdiProbe||GlyphAll||RememberedHide(c));}
  /* is the font layer in the game connected and armed for the selected stream's lines? Sent with every hookSource line (glyphWatch):
     only then can a missing glyph mean that the game did not draw the line (core/drawn-proof.cjs). Read mode, the floating frame, no
     window, hiding off, a layer that stood down or never loaded: false, and the line is shown as it comes. */

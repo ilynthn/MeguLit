@@ -46,7 +46,10 @@ test('DLL: every covered path asks the matcher only while a line is pushed, and 
 
 test('HookBridge: pushes only for a selected stream that cannot write back, with replacement on or while the reader probes (E578)',()=>{
  const b=read('native/HookBridge.cs');
- assert.ok(b.includes('static bool GlyphWanted(){lock(Gate){Candidate c;return !GlyphRests&&!EngineAlone()&&!GpuSact2Ready&&!HookTarget.ChineseText&&!GlyphCached&&Enabled&&(ReplacementEnabled||ProbeWanted)&&Selected!=""&&Candidates.TryGetValue(Selected,out c)&&(c.gdiProbe||GlyphAll||RememberedHide(c));}}'));
+ assert.ok(b.includes('static bool GlyphWanted(){lock(Gate){Candidate c;return !GlyphRests&&!EngineAlone()&&!GpuSact2Ready&&!HookTarget.ChineseText&&!GlyphCached&&Enabled&&(ReplacementEnabled||ProbeWanted)&&Selected!=""&&Candidates.TryGetValue(Selected,out c)&&GlyphFor(c);}}'));
+ /* 2026-12-24 (NeXAS, uncalibrated): the engine side already leaves the line undrawn; blanking its glyphs too left holes in the original
+    once it was shown again. Self-tested in HookBridge (SourceHideSelfTest) */
+ assert.ok(b.includes('static bool GlyphFor(Candidate c){return !(ProfileEngineBody&&c.undrawn)&&(c.gdiProbe||GlyphAll||RememberedHide(c));}'),'glyphs stay whole where the engine side hides');
  /* hide.engineAlone (KiriKiri, a game nobody calibrated): off unless the profile asks, so every other game pushes as before */
  assert.ok(b.includes('static volatile bool ProfileEngineAlone;')&&b.includes('static bool EngineAlone(){return ProfileEngineAlone&&Volatile.Read(ref EngineHideOn)>0&&!EngineTrialFailed;}'),'only on request, only while the engine side hides and its proof stands');
  assert.ok(b.includes('ProfileEngineAlone=d!=null&&d.TryGetValue("engineAlone",out av)&&true.Equals(av);'),'left out of the profile = off');
