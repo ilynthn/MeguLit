@@ -294,15 +294,16 @@ static DWORD WINAPI Watch(void *stop) {
     DWORD delay = Placing || Bodying ? 16 : Observing ? 50 : Installed || Window.ok ? 250 : 2000; if (stop) { if (WaitForSingleObject((HANDLE)stop, delay) == WAIT_OBJECT_0) return 0; } else Sleep(delay);
   }
 }
-// Reallive::attach_function calls this; never fails the engine. The image is read here, before LunaHook's own hook goes
+// Reallive::attach_function calls this; never fails the engine. false: the routine is not in this build (RealliveMaxBody.h looks next). The image is read here, before LunaHook's own hook goes
 // on the routine's first instruction (it is inserted later, at the first GetGlyphOutlineA).
-static void Arm(uintptr_t imageBase) {
-  if (InterlockedExchange(&Armed, 1)) { EngineBody::Renew(); return; } // the next MeguLit in the same game
+static bool Arm(uintptr_t imageBase) {
+  if (InterlockedExchange(&Armed, 1)) { EngineBody::Renew(); return Prepared != 0; } // the next MeguLit in the same game
   ImageBase = imageBase;
-  __try { if (!FindInImage(imageBase)) return; } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
+  __try { if (!FindInImage(imageBase)) return false; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
   InterlockedExchange(&Prepared, 1);
   InitializeCriticalSection(&Lock);
   HANDLE t = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr); if (t) CloseHandle(t);
+  return true;
 }
 }
 #endif

@@ -251,9 +251,10 @@ class HookNative{
   }
   /* draw.engineBody: the stream of the engine's own text layout is the dialogue from its first line (native/HookBridge.cs FirstDialoguePiece) */
   if(require('./engine-body.cjs').asked(this.profile)){
-   const stream=Profiles.loadEngine(this.profile.engine).bodyStream;
+   const B=require('./engine-body.cjs'),own=B.ownStream(this.profile,this),stream=own?B.OWN_STREAM:Profiles.loadEngine(this.profile.engine).bodyStream;
    if(stream)profile.bodyStream=stream;
-   if(require('./engine-body.cjs').ownStream(this.profile))include('autoSelectSkip','^(?!'+stream+'$)',16);
+   if(own)delete profile.typedStream;/* whole lines */
+   if(own)include('autoSelectSkip','^(?!'+stream+'$)',16);
   }
   /* a game with a seed or a calibration keeps the streams it was measured on: the hook of the layer's own stream sits in the game
      whether or not the layer is asked for (native/megulithook/MeguLitBody.h) */
@@ -591,7 +592,7 @@ class HookNative{
    /* Text architecture ③ (core/text-paths.cjs): a char-rect record from an engine path; hidden only once the game side confirmed it */
    if(m.type==='hookGuestPlace'){require('./yuzu-placement.cjs').receive(this,m);return;}
    if(m.type==='hookChars'){this.charRects(m.line);return;}
-   if(m.type==='hookEngineDraw'&&/ ready$/.test(m.line)){require('./engine-body.cjs').ready(this,m.engine);return;}
+   {const ready=m.type==='hookEngineDraw'&&/ ready(?: stream=(own))?$/.exec(m.line);if(ready){require('./engine-body.cjs').ready(this,m.engine,!!ready[1]);return;}}
    if(m.type==='hookEngineDraw'&&m.engine==='unity'){require('./unity-lines.cjs').receive(this,m.line);return;}
    if(m.type==='hookEngineDraw'&&m.engine==='nitroplus'){require('./nitroplus-draw.cjs').receive(this,m.line);return;}
    if(m.type==='hookEngineDraw'&&m.engine==='n2system'){require('./n2system-draw.cjs').receive(this,m.line);return;}
