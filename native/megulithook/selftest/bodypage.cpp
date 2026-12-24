@@ -118,4 +118,43 @@ static void Lanes() {
   Check(held && back == std::string("こんにちは").substr(0, held * 3), "a character that is drawn only once is handed back, in order");
   Check(single.once && !later && !single.known, "and the game is left alone from then on");
 }
-int main() { Pages(); Reset(); Log(); Reset(); Painted(); Reset(); Lanes(); return Result(); }
+// options in the message window under their question, in the dialogue's font: they stand there at once, so they are the game's, with
+// the colour that shows which one is chosen; the question is still the reader's
+static void Typed(DxTextLane::Lane &lane, unsigned long &t, const char *s, long y) {
+  std::string cur; for (const std::string &c : Letters(s)) { cur += c; lane.draw(Piece(cur.c_str(), 40, y), true, t); lane.settle(true, t); t += 33; }
+}
+static void Options() {
+  BodyPage::Page page("test", Speak); DxTextLane::Lane lane(page); unsigned long t = 1000;
+  Typed(lane, t, "こんにちは", 360); for (int i = 0; i < 30; i++, t += 33) { lane.draw(Piece("こんにちは", 40, 360), true, t); lane.settle(true, t); }
+  for (int i = 0; i < 10; i++, t += 33) lane.settle(true, t);
+  for (int pass = 0; pass < 3; pass++) { // the options come 0: after the question rests; 1: with the frame after its last character;
+    const char *asks[] = {"どちらにしますか", "どこへいきますか", "なにをたべますか"}, *ask = asks[pass]; // 2: with its last character
+    Reset(); std::string cur; std::vector<std::string> l = Letters(ask); // another question each time: the same page coming back says nothing new
+    for (size_t n = 0; n + (pass == 2) < l.size(); n++) { cur += l[n]; lane.draw(Piece(cur.c_str(), 40, 360), true, t); lane.settle(true, t); t += 33; }
+    if (!pass) for (int i = 0; i < 30; i++, t += 33) { lane.draw(Piece(ask, 40, 360), true, t); lane.settle(true, t); }
+    int hidden = 0; bool question = true;
+    for (int i = 0; i < 60; i++, t += 33) {
+      question &= lane.draw(Piece(ask, 40, 360), true, t);
+      DxTextLane::Piece a = Piece("みぎへいく", 64, 392), b = Piece("ひだりへいく", 64, 424); (i / 10 % 2 ? b : a).rgb = 0xffff00; // the cursor moves
+      hidden += lane.draw(a, true, t); hidden += lane.draw(b, true, t); lane.settle(true, t);
+      lane.settle(true, t + 1); // the game looks for messages twice before its next picture
+    }
+    const char *what[] = {"options under a question that rests: the game draws them, the question stays the reader's",
+                          "options right after the question: the game draws them, the question stays the reader's",
+                          "options with the question's last character: the game draws them, the question stays the reader's"};
+    Check(question && hidden <= 2, what[pass]);
+    bool said = true; for (const std::string &l : Said) said &= l == ask;
+    Check(Said.size() == 1 && said && !Logged("text=みぎ") && !Logged("text=ひだり"), "only the question is said, the options are no message");
+    for (int i = 0; i < 10; i++, t += 33) lane.settle(true, t);
+  }
+  // the next page has its own rows where the options were
+  Reset(); bool all = true; std::string cur;
+  for (const std::string &c : Letters("あいうえおかきくけこ")) { cur += c; all &= lane.draw(Piece("さしすせそ", 40, 360), true, t); all &= lane.draw(Piece(cur.c_str(), 40, 392), true, t); lane.settle(true, t); t += 33; }
+  Check(all, "a message typed where the options stood is the reader's");
+  // a line the player clicks through while it is typed comes whole at once, on its next row too: still the reader's, said once
+  for (int i = 0; i < 30; i++, t += 33) lane.settle(true, t);
+  Reset(); all = true; Typed(lane, t, "たちつ", 360);
+  for (int i = 0; i < 30; i++, t += 33) { all &= lane.draw(Piece("たちつてとなにぬねのはひふへほまみむめ", 40, 360), true, t); all &= lane.draw(Piece("もやゆよ", 40, 392), true, t); lane.settle(true, t); }
+  Check(all && Said.size() == 1 && Said[0] == "たちつてとなにぬねのはひふへほまみむめ\nもやゆよ", "a line clicked through is still the reader's");
+}
+int main() { Pages(); Reset(); Log(); Reset(); Painted(); Reset(); Lanes(); Reset(); Options(); return Result(); }
