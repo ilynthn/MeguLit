@@ -93,6 +93,7 @@ bool safeattach(ENGINE *m, const char *enginename)
 #include "DxLibBody.h" /* draw.engineBody: the typed text of a game on DxLib alone nobody calibrated */
 #include "LiveMakerBody.h" /* draw.engineBody: the message box of a LiveMaker game nobody calibrated */
 #include "DDSystemBody.h" /* draw.engineBody: the message window of a DDSystem game nobody calibrated */
+#include "LightVnBody.h" /* draw.engineBody: the dialogue box of a Light.vn game nobody calibrated */
 #include "NitroDraw.h" /* Nitroplus system.dll glyph routine: run records and the dialogue left undrawn, opt-in (draw.roles / draw.sourceHide) */
 #include "N2Text.h" /* Nitroplus N2System text blocks: paragraph records and the block left out of the frame, opt-in (draw.n2systemText) */
 #include "AliceDraw.h" /* AliceSoft System4 library calls: the message window's characters placed and kept unseen, opt-in (draw.aliceText) */
@@ -115,6 +116,7 @@ bool checkengine()
     WolfBody::Arm();
     LiveMakerBody::Arm();
     DDSystemBody::Arm();
+    LightVnBody::Arm();
 
     auto engines = check_engines();
     std::vector<const char *> infomations = {
