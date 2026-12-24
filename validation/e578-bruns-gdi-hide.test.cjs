@@ -101,7 +101,7 @@ test('host: the probe switches the probed stream on without replacement, keeps i
  assert.ok(b.includes('if(key==Selected)return Armed(c)&&(ReplacementEnabled||ProbeWanted&&c.gdiProbe)&&(!DotsOwn(c)||YurisGdiOwn(key));'));
  const onConnect=b.slice(b.indexOf('static void OnConnect('),b.indexOf('static void OnDisconnect('));
  assert.match(onConnect,/if\(pid!=Pid\)return;Connected=true;ReattachHooks\(\);ApplySettings\(\);StartGuard\(\);\s*lock\(Gate\)\{[\s\S]*?if\(Selected!=""\)MarkEmbedDirty\(Selected\);\s*\}\s*FlushEmbedSync\(\);/,'on connect too');
- assert.match(b,/static bool GlyphWanted\(\)\{lock\(Gate\)\{Candidate c;return !GlyphRests&&!EngineAlone\(\)&&!GpuSact2Ready&&!HookTarget\.ChineseText&&!GlyphCached&&Enabled&&\(ReplacementEnabled\|\|ProbeWanted\)&&Selected!=""/,'glyph hide lines are pushed while probing unless the engine has its own painter or displays Chinese');});
+ assert.match(b,/static bool GlyphWanted\(\)\{lock\(Gate\)\{Candidate c;return !GlyphRests&&!GpuSact2Ready&&!HookTarget\.ChineseText&&!GlyphCached&&Enabled&&\(ReplacementEnabled\|\|ProbeWanted\)&&Selected!=""&&Candidates\.TryGetValue\(Selected,out c\)&&!EngineAlone\(c\)&&/,'glyph hide lines are pushed while probing unless the engine has its own painter or displays Chinese');});
 test('reader: where the hook cannot hide the game text, MeguLit does not paint a second copy of the Japanese line over it',()=>{
  const g=read('web/reader/modules/gal.js');
  assert.match(g,/body\.megulit-gal-bound\.megulit-readonly-hook \.sentence-window:not\(\.megulit-island-page\) \.sentence-text \.char-token \{ -webkit-text-fill-color:transparent!important;/);
