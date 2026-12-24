@@ -577,7 +577,7 @@ namespace AliceDraw
       if (r.report && at == NBound && NBound < MaxBound) { Bound[NBound].sp = sp; Bound[NBound++].m = r.m; }
       r.len = len; memcpy(r.text, s, (size_t)len);
       r.x0 = TextPosX(sp); r.y0 = TextPosY(sp);
-      const int *v = FontValues(font); r.size = v ? v[1] : 0;   // the values are the face, the size, the weight, ...
+      const int *v = FontValues(font); r.size = v ? v[3] : 0;   // sact_text_metrics_t of the games: red, green, blue, size, weight, face, ...
     }
     static void End(int sp, const Run &r, bool hidden)
     {
