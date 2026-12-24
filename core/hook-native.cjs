@@ -859,13 +859,13 @@ class HookNative{
  /* the line the engine says is on its page, until it says that line was cleared (page.reportClear) */
  pageStands(rec){
   if(rec.engine==='gpu'||require('./engine-draw.cjs').routeOf(rec)==='ui')return;
-  const pid=this.gamePid?.()||0,on=this.pageLine;
-  if(rec.text)this.pageLine={pid,engine:rec.engine,line:rec.line,text:HookNative.flat(rec.text)};
-  else if(on&&on.engine===rec.engine&&on.line===rec.line)this.pageLine=null;
+  const pid=this.gamePid?.()||0,on=this.standsOnPage;
+  if(rec.text)this.standsOnPage={pid,engine:rec.engine,line:rec.line,text:HookNative.flat(rec.text)};
+  else if(on&&on.engine===rec.engine&&on.line===rec.line)this.standsOnPage=null;
  }
  /* that line is the one the reader shows */
  lineStands(){
-  const on=this.pageLine;if(!on||on.pid!==(this.gamePid?.()||0)||Profiles.get(this.profile,'page.reportClear',false)!==true)return false;
+  const on=this.standsOnPage;if(!on||on.pid!==(this.gamePid?.()||0)||Profiles.get(this.profile,'page.reportClear',false)!==true)return false;
   const said=HookNative.flat(this.lastSource);return !!said&&(on.text.includes(said)||said.includes(on.text));
  }
  charRects(raw){const tp=require('./text-paths.cjs'),rec=tp.parseChars(raw);if(!rec)return;

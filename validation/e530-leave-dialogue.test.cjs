@@ -26,7 +26,9 @@ test('a page the engine says it has not cleared is not left while its options ar
  const option=(f,i,text)=>f.h.charRects(TP.formatChars({engine:'krkr',line:i+1,hidden:false,sw:640,sh:480,rects:[...text].map((c,k)=>[24+k*20,60+i*30,20,24]),role:'choice',id:'L0:'+i,text}));
  const read=f=>{for(const sample of ['海を見','を見','行く','を見に行','行く','を見']){f.tick(4000);f.threads([sel,{id:'k',sample}]);}};
  const start=()=>{const f=fixture();f.h.profile=Profiles.profileFor({engine:'kirikiri'});f.h.lastSource='どちらへ行こうか。';f.h.lastSourceAt=1000;say(f,10,'どちらへ行こうか。');option(f,0,'海を見に行く');option(f,1,'山を見に行く');return f;};
- const f=start();read(f);assert.equal(f.cleared(),false);assert.equal(f.h.lastSource,'どちらへ行こうか。');
+ const f=start();read(f);assert.equal(f.cleared(),false);
+ /* the text locator's lines still come in beside the engine's own */
+ assert.doesNotThrow(()=>f.h.pageLine({type:'hookEngineLine',engine:'krkr',text:'海を見に行く'}));assert.equal(f.h.lastSource,'どちらへ行こうか。');
  /* the game cleared it and went on to a menu: inferred as before */
  say(f,10,'');read(f);assert.equal(f.cleared(),true);
  /* another line stands: it says nothing about the one the reader shows */
