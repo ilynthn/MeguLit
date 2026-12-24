@@ -189,6 +189,10 @@ public static class BridgeHotkeys {
        reader_pointer.rs), the way clicks on the layer reach it. Alt and Win (Alt+Tab, Alt+T, the Start menu) stay with the system and
        MeguLit's hotkeys. A key whose press was typed into the page also gives its release to the page. */
     public static volatile bool Typing;
+    /* 2026-12-25 (live, a word card open and Esc pressed: the game took the key too and asked whether to end). While something of MeguLit's
+       that Esc closes is open over the game in front, Esc goes to the page alone; every other key stays the game's. Set by the bridge each tick */
+    public static volatile bool Closing;
+    public static void SetClosing(bool on){if(on==Closing)return;Closing=on;UpdateKeyHook(NoHotkeysNow);}
     public static readonly ConcurrentQueue<object> Typed=new ConcurrentQueue<object>();
     static readonly bool[] TypedDown=new bool[256];
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
@@ -203,7 +207,9 @@ public static class BridgeHotkeys {
         if(vk>255)return false;
         bool down=message==0x100||message==0x104,up=message==0x101||message==0x105;
         if(up){if(!TypedDown[vk])return false;TypedDown[vk]=false;Typed.Enqueue(KeyEvent(false,vk,"",TypedModifiers(),false));return true;}
-        if(!down||!Typing||!TypedKey(vk,GetAsyncKeyState(0x12)<0||GetAsyncKeyState(0x5B)<0||GetAsyncKeyState(0x5C)<0))return false;
+        if(!down)return false;
+        bool altOrWin=GetAsyncKeyState(0x12)<0||GetAsyncKeyState(0x5B)<0||GetAsyncKeyState(0x5C)<0;
+        if(!(Typing&&TypedKey(vk,altOrWin)||Closing&&vk==0x1B&&!altOrWin&&GetAsyncKeyState(0x11)>=0))return false;
         bool repeat=TypedDown[vk];TypedDown[vk]=true;int mods=TypedModifiers();
         Typed.Enqueue(KeyEvent(true,vk,(mods&2)!=0?"":KeyText(vk,scan,(mods&8)!=0),mods,repeat));return true;
     }
@@ -246,7 +252,7 @@ public static class BridgeHotkeys {
     }
     /* the hook runs while some action is on a keyboard key, and while the page has the caret in a field (typing) */
     static bool NoHotkeysNow;
-    public static void UpdateKeyHook(bool noHotkeys){bool want=!noHotkeys&&(Keys[0]|Keys[1]|Keys[2]|Keys[3]|Keys[4])!=0||Typing;NoHotkeysNow=noHotkeys;if(want&&KeyThread==null)StartKeyHook();else if(!want&&KeyThread!=null)StopKeyHook();}
+    public static void UpdateKeyHook(bool noHotkeys){bool want=!noHotkeys&&(Keys[0]|Keys[1]|Keys[2]|Keys[3]|Keys[4])!=0||Typing||Closing;NoHotkeysNow=noHotkeys;if(want&&KeyThread==null)StartKeyHook();else if(!want&&KeyThread!=null)StopKeyHook();}
     public static void SetTyping(bool on){if(on==Typing)return;Typing=on;UpdateKeyHook(NoHotkeysNow);}
     /* the page's word on its caret (GalWindowBridge {type:'typing'}) and what ends it on the bridge's side, each the owner of its own
        state: the page ends it when its field is hidden or its panel closes; the bridge when the menu (or log) is closed, the reading layer

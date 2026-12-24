@@ -1034,12 +1034,13 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         if(GameDialogFront(w))return ReaderLayerPolicy.Foreign;
         return ReaderLayerPolicy.Classify(true,target&&fg==GetAncestor(Target,3),target&&fgPid!=0&&(fgPid==gamePid||ImeHost(ProcessName(fgPid))),Overlay!=IntPtr.Zero&&GetAncestor(w,2)==Overlay,fgPid!=0&&fgPid==(uint)OverlayPid,target&&CaptureSurfaceFront(fg));}
     /* is the foreground a dialog of the game's own over the game (ReaderLayerPolicy.GameDialog)? */
+    [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr h);
     static bool GameDialogFront(IntPtr w){
         if(w==IntPtr.Zero||Target==IntPtr.Zero||!IsWindow(Target))return false;
         IntPtr root=GetAncestor(w,2);uint pid,game;GetWindowThreadProcessId(w,out pid);GetWindowThreadProcessId(Target,out game);
         if(root==GetAncestor(Target,2)||pid!=game)return false;
         Rect d,c;var o=new Point();if(!GetWindowRect(root,out d)||!GetClientRect(Target,out c)||!ClientToScreen(Target,ref o))return false;
-        return ReaderLayerPolicy.GameDialog(false,true,GetAncestor(w,3)==GetAncestor(Target,3),(GetWindowLong(root,-16)&0x00C00000)==0x00C00000,
+        return ReaderLayerPolicy.GameDialog(false,true,GetAncestor(w,3)==GetAncestor(Target,3),(GetWindowLong(root,-16)&0x00C00000)==0x00C00000,!IsWindowEnabled(GetAncestor(Target,2)),
             d.Left<o.X+c.Right&&d.Right>o.X&&d.Top<o.Y+c.Bottom&&d.Bottom>o.Y);}
     /* #468: is this foreground root a screenshot surface over the game (ReaderLayerPolicy.CaptureSurface)? */
     static bool CaptureSurfaceFront(IntPtr fg){
@@ -1069,6 +1070,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             if(gameReturned||switched||pressed||!IsShown||IsIconic(Overlay)||!IsWindow(Target))EndReaderTyping();
         }
         BridgeHotkeys.TypingTick(foregroundGame,IsShown);
+        BridgeHotkeys.SetClosing(foregroundGame&&IsShown&&(LookupOpen||MenuOpen));
         bool mouse=(GetAsyncKeyState(0x01)&0x8000)!=0,space=(GetAsyncKeyState(0x20)&0x8000)!=0,enter=(GetAsyncKeyState(0x0d)&0x8000)!=0;
         bool allowed=foregroundGame&&!MenuOpen&&!LookupOpen&&CoverEnabled&&!IsIconic(Target);
         /* the probes are believed only after the game has been back in front, menu and word card closed, for the settle time; a click or key below is a fact and is reported at once */
