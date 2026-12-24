@@ -57,12 +57,16 @@ function typing(h,m){
  t.cells.push(...m.cells);
  h.emit({type:'hookCharRects',engine:m.engine,line:s.message?.key===m.typing?s.message.line:s.line+1,hidden:true,typing:true,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:t.cells.map(c=>c.rect),color:m.color,look:m.look,text:t.cells.map(c=>c.ch).join('')});
 }
+/* the same font size, and the letters of a proportional font moved the middle width (a Majiro game nobody calibrated, cloud run: 31, two characters
+   more and 32, and the whole line changed its size): the size first seen for boxes as high stays */
+const SAME_EM=.15;
 /* the font size of a row with no full-width character (「>>8」 on 素晴らしき日々's message boards): its boxes are half as wide and higher than
    the font, so the size is the one the last row with boxes as high was set in; 0: the boxes say it themselves, or nothing is known */
 const WIDE=/[\u3000-\u30ff\u3400-\u9fff\uff01-\uff60]/,middle=v=>v.sort((a,b)=>a-b)[v.length>>1];
 function emOf(s,cells){
  const high=middle(cells.map(c=>c.rect[3])),wide=cells.filter(c=>WIDE.test(c.ch)).map(c=>c.rect[2]);
- if(wide.length){(s.ems??=new Map()).set(high,middle(wide));if(s.ems.size>32)s.ems.delete(s.ems.keys().next().value);return 0;}
+ if(wide.length){const em=middle(wide),was=(s.ems??=new Map()).get(high);if(was&&was!==em&&Math.abs(em-was)<=was*SAME_EM)return was;s.ems.set(high,em);if(s.ems.size>32)s.ems.delete(s.ems.keys().next().value);
+  return wide.filter(w=>w!==em).length*3>wide.length?em:0;}/* told for every row of such a font: a sentence over two messages has one size */
  return s.ems?.get(high)||0;
 }
 /* the message's places are said again (its text window moved) */
@@ -119,6 +123,15 @@ function whole(h,text){
  if(own&&from===at+1)return text;
  const rows=page.slice(from);for(const p of rows)p.given=true;
  return rows.map(p=>p.text).join('');
+}
+/* the line that goes to the reader now begins with the very row the last one began with, and says more: that line went on (a Majiro game nobody
+   calibrated, cloud run: the script sets the second half a pause later, and the reader took the whole for a new line, emptied it and typed it again) */
+function grown(h,text){
+ const s=h.engineBody,page=s?.page;if(!page?.length||!allowed(h))return false;
+ const bare=t=>String(t||'').replace(/[\s\u3000]+/g,''),want=bare(text);let at=page.length,tail='';
+ while(at-->0&&tail.length<want.length)tail=bare(page[at].text)+tail;
+ const was=s.said;s.said=want&&tail===want?{row:page[at+1],text:want}:null;
+ return !!was&&!!s.said&&was.row===s.said.row&&want.length>was.text.length&&want.startsWith(was.text);
 }
 /* the text is a message the engine has just put on the page and nobody read yet, whatever it says: 「…」 after 「…」 is the next piece of the
    sentence, not the last one drawn again (core/sentence-pieces.cjs) */
@@ -223,4 +236,4 @@ function receive(h,line){
 }
 /* a line this module placed is on the game's page now */
 const standing=h=>!!h&&allowed(h)&&!!h.engineBody?.shown;
-module.exports={whole,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,turned,unsaid,reset};
+module.exports={whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,turned,unsaid,reset};
