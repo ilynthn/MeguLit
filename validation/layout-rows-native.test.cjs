@@ -66,14 +66,19 @@ test('a line in a box one can see a moving picture through is read too, and only
   for (const c of [MOVING, MOVINGTYPED]) { assert.equal(c.sent?.rows?.length, 2, JSON.stringify(c.sent)); fitted(c); }
 });
 
+test('a line of a game whose window DC is black (flip model) is read from the window\'s own surface', { skip: !windows, timeout: 400000 }, t => {
+  const c = replay(t).FLIP;
+  assert.equal(c.sent?.rows?.length, 2, JSON.stringify(c.sent)); fitted(c);
+});
+
 test('on a page the line before stays on screen: only the new line\'s rows are sent', { skip: !windows, timeout: 400000 }, t => {
   const c = replay(t).PAGE;
   assert.equal(c.sent.rows.length, 1, JSON.stringify(c.sent));
   fitted(c);
 });
 
-test('a name plate above the line and a wait mark after it are not the line; a row the detector cut at a space is read whole', { skip: !windows, timeout: 400000 }, t => {
-  for (const c of [replay(t).PLATE, replay(t).CUT]) {
+test('a name plate above the line and a wait mark after it are not the line; a row the detector cut at a space is read whole, one beside a bright picture ends where the text does', { skip: !windows, timeout: 400000 }, t => {
+  for (const c of [replay(t).PLATE, replay(t).CUT, replay(t).WALL]) {
     const r = L.fitLine({ text: c.text, rows: c.sent.rows, vertical: false, em: 0 });
     assert.equal(r.ok, true, c.text + ': ' + r.reason);
     const off = r.cells.map((cell, i) => Math.abs(cell.x - c.truth.pens[i]));
@@ -91,4 +96,9 @@ test('a line on a game window that stands still is read, and the next one too', 
   const { lines } = replay(t).WINDOW;
   assert.equal(lines.length, 2);
   for (const c of lines) { assert.ok(c.sent?.rows, c.text + ': ' + JSON.stringify(c.sent)); fitted(c); }
+});
+
+test('a hidden line is seen to be gone soon, also where each picture takes long', { skip: !windows, timeout: 400000 }, t => {
+  const { sent } = replay(t).GONE;
+  assert.equal(sent?.reason, 'no text', JSON.stringify(sent)); assert.ok(sent.waited < 7000, sent.waited + ' ms');
 });

@@ -161,7 +161,7 @@ function parse(line){
 }
 function receive(h,line){
  const m=parse(line);if(!m||m.engine!==h.profile?.engine||m.ready)return;
- if(m.cleared!==undefined){clear(h);h.pageEmptied();return;}
+ if(m.cleared!==undefined){clear(h);h.pageClearedAt=h.now?.()||0;h.pageEmptied();return;}
  if(m.restored!==undefined){restored(h);return;}
  if(m.shown!==undefined){shown(h,m);return;}
  if(m.window!==undefined){textWindow(h,m.engine,m.window===1);return;}

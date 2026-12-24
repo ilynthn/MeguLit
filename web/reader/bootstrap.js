@@ -79,6 +79,7 @@ function event(message){
  if(typeof message.hookLineUnreadable==='boolean'||message.type==='gameClosed'){document.body.classList.toggle('megulit-line-unreadable',message.hookLineUnreadable===true);window.__megulitHitRegionsRefresh?.(true);}
  /* the game draws this line itself (core/hook-native.cjs layoutHold) */
  if(typeof message.hookGameDraws==='boolean'||message.type==='gameClosed'){document.body.classList.toggle('megulit-game-draws',message.hookGameDraws===true);window.__megulitHitRegionsRefresh?.(true);}
+ if(typeof message.hookTranslationApart==='string'||message.type==='gameClosed'){window.__megulitApartSide=message.hookTranslationApart||'';b.apartTranslation?.(window.__megulitApartSide);}
  if(message.type==='dialogVisibility'){document.body.classList.toggle('megulit-dialog-hidden',message.visible===false);/* 2026-11-13 choices on screen while the game hid its text box: the reader shows them, not the old line */document.body.classList.toggle('megulit-choice-only',message.choiceOnly===true);return;}
  if(message.type==='fonts'){b.gameFonts?.(message.fonts);return;}
  /* which hotkeys the bridge holds (ready / hotkeyState): those keys have their single path there (settings.js) */if(typeof message.hotkey==='boolean')b.nativeHotkeys={menu:message.hotkey,cover:message.coverHotkey===true};

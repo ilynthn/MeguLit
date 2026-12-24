@@ -61,7 +61,7 @@ const targetOf=t=>t?runOf(t.pid,t.started):'';
 /* what a run has learned about its game (HookNative runFact): engine, the engine the hook named; hash, the exe hash step's result
    ('' when it failed) */
 /* placesDue: lines, and how long after the last of them */
-const NO_PLACES=3,PLACES_LATE_MS=1200;
+const NO_PLACES=3,PLACES_LATE_MS=1200,HELD_MS=1200;
 const factsOf=(hook,run)=>hook.runFacts?.get(run)||{};
 const readyMissing=(p,f)=>{if(!f.ready||p?.engine!==f.ready||!Profiles.loadEngine(f.ready)?.uncalibratedReady)return false;const on=String(p.layers||'').split('+');return on.includes('engine-uncalibrated')&&!on.includes('engine-uncalibrated-ready');};
 /* settled: the bound game's profile, its engine known (the library's, or the one the hook named), and its exe hash step done: the
@@ -84,6 +84,9 @@ function scriptSource(text){
  /* ライムライト・レモネードジャム（聚光灯下的青柠恋曲）: 「……うっふ～ん……%f$ハート$;#00ffadd6;♥%r」 was cut at $ハート, the font name of a
     TextRender inline command; those commands only style the text and go first (core/language-tracks.cjs inlineCommands) */
  if(typeof text==='string'&&/[%#]/.test(text))text=require('./language-tracks.cjs').inlineCommands(text);
+ /* 2026-12-24 (LOOPERS, Luca System: 「$A0「そうして魔法の力で…」 came to nothing, and the reader kept the line before): a display command in front
+    of the line's own text, not a variable the text ends at */
+ if(typeof text==='string')text=text.replace(/^(\s*(?:【[^【】]{1,20}】)?)\$[A-Z]\d{1,2}(?=[^\u0000-\u024f])/,'$1');
  // Script VM syntax left in a hooked string (variable references, ％Ａ/＊Ｂ commands); "50％OFF" is ordinary text (E215).
  /* 2026-11-15 (沙耶の唄 「青海$ｰャン」 was cut at the $): a $ before half-width katakana is the line's own text, not a variable */
  const marker=/[【《\[][\$＄]|[%％*＊][A-ZＡ-Ｚ](?![A-Za-zＡ-Ｚａ-ｚ])|[\$＄](?![\uff61-\uff9f])[\p{L}_＿]/u.exec(text);
@@ -2198,7 +2201,7 @@ class HookNative{
   const old=this.layoutLearn&&this.layoutLearn.identity===this.identity?this.layoutLearn:null;
   if(old&&(old.store||!store||old.layout||old.state!=='learning')){old.serial=this.serial;return old;}
   const {LayoutLearn}=require('./layout-learn.cjs');let stored=null;try{stored=store?.load?.()||null;}catch{}
-  const learn=this.layoutLearn=new LayoutLearn({stored,counts:old?.counts||null,save:l=>{try{const now=this.layoutStorage?.run===HookNative.runOf(this.pid,this.started)?this.layoutStorage:null;now?.save?.(l);}catch{}},read:t=>{try{this.layoutRead?.(t);}catch{}},trace:t=>this.trace(t),
+  const learn=this.layoutLearn=new LayoutLearn({stored,counts:old?.counts||null,save:l=>{try{const now=this.layoutStorage?.run===HookNative.runOf(this.pid,this.started)?this.layoutStorage:null;now?.save?.(l);}catch{}},read:t=>{try{this.layoutRead?.(t,!!(this.layoutLearn?.held||this.layoutLearn?.giving));}catch{}},trace:t=>this.trace(t),
    /* said once in the reader (hookNotice) and kept in the settings panel (hookMessage); the display mode stays the player's choice */
    hint:code=>{const text=code==='layoutKept'?'这部游戏的原文藏不住，照常显示；可以在设置里改用悬浮框':'这部游戏认不出文字位置，原文照常显示；可以在设置里改用悬浮框';this.notify({hookMessage:text,hookNotice:text,hookNoticeAt:this.now()});}});
   learn.serial=this.serial;learn.identity=this.identity;learn.store=!!store;if(old?.font)learn.fontIs(...old.font.split('|'));return learn;
@@ -2209,10 +2212,16 @@ class HookNative{
  syncGlyphUse(){if(!this.process)return;const learn=this.layoutFor(),use=learn?.glyphUse||'',waits=!!use&&learn.waits===true,key=this.serial+'|'+use+'|'+waits;if(this.glyphUseSent===key||!use&&!this.glyphUseSent)return;this.glyphUseSent=key;this.send({type:'glyphUse',use,waits});}
  layoutSync(before){const learn=this.layoutLearn;this.syncGlyphUse();if(learn&&!learn.waits&&!learn.proving&&learn.reading){learn.reading=false;try{this.layoutRead?.(null);}catch{}}if(this.layoutWaits!==before&&this.preferences&&this.windowState)this.configure(this.preferences,this.windowState);}
  /* the hide comes on: the next lines show whether it reaches the game's text; the line on screen is one the game drew itself, so the
-    reader does not draw it over that */
- layoutHideOn(){const learn=this.layoutLearn;if(!learn||learn.identity!==this.identity)return;learn.hideOn();if(learn.gameDrew===true)this.layoutHold(true);}
+    reader does not draw it over that. Not once the engine side reports the places (the profile no longer calibrates): it leaves out the line
+    on screen as well, and nothing would let the reader back in (Light.vn: off and on again, and the line was nowhere) */
+ layoutHideOn(){const learn=this.layoutLearn;if(!learn||learn.identity!==this.identity||!this.layoutFor())return;learn.hideOn();if(learn.gameDrew===true)this.layoutHold(true);}
  /* hookGameDraws: the line on screen is the game's own; the reader does not draw it over that (the floating box, which covers it, does) */
- layoutHold(on){if((this.state?.hookGameDraws===true)!==on)this.notify({hookGameDraws:on});}
+ /* hookTranslationApart: nobody knows where that line stands (learning its place, or given up), so its translation is shown alone, at the
+    edge of the picture the game's text is not at (web/reader/modules/apart-translation.js); '' while the first hidden lines are checked */
+ layoutHold(on){
+  const learn=this.layoutLearn,apart=on&&learn&&!learn.held&&!learn.giving?learn.textSide:'',was=this.state?.hookTranslationApart||'';
+  if((this.state?.hookGameDraws===true)!==on||was!==apart)this.notify({hookGameDraws:on,hookTranslationApart:apart});
+ }
  /* text read off the picture that is the line the game is drawing, or part of it, however the recognition slipped */
  gameDrawsText(text){
   if(this.state?.hookGameDraws!==true)return false;
@@ -2259,21 +2268,28 @@ class HookNative{
   if(learn.pending||learn.held)learn.reading=true;
   /* hookProfile is no choice of the player's: `read` is also what a stream that cannot be written back is given */
   this.layoutHold(placed?.hold===true||before&&this.preferences?.hookHide!==false);
+  /* 2026-12-24 (LOOPERS: a picture takes 0.6 s there, and to see that a line is not on it took ten seconds; the player clicked on, and twelve
+     lines were neither the game's nor the reader's): at any time one whole line is on the screen, so the wait for the picture has an end */
+  clearTimeout(this.layoutHeldTimer);
+  if(placed?.hold===true){const run=this.identity;this.layoutHeldTimer=setTimeout(()=>{if(this.identity===run&&this.layoutLearn===learn)this.layoutDraw(learn.overdue());},HELD_MS);this.layoutHeldTimer.unref?.();}
   if(placed?.cells)this.layoutPlaced(placed,client);
   this.layoutSync(before);
  }
+ /* a held line is drawn */
+ layoutDraw(r){if(!r)return;this.layoutHold(false);const client=this.layoutClient();if(r.place&&client)this.layoutPlaced(r.place,client);}
  /* the window bridge's reading of the line the game drew (native/GameTextMask.cs Calibrate) */
  layoutRows(m){
   const learn=this.layoutLearn;if(!learn||learn.serial!==this.serial)return;
   const before=learn.waits;
   const r=learn.rows(m,{font:Number(this.state?.hookGlyphFont?.size)||0});
   /* a held line: no text of the game in its place, so it is drawn; else it stays the game's */
-  if(r&&'place' in r){this.layoutHold(false);const client=this.layoutClient();if(r.place&&client)this.layoutPlaced(r.place,client);}
-  if(r?.kept)learn.gameDrew=true;
+  if(r&&'place' in r)this.layoutDraw(r);
+  if(r?.kept){learn.gameDrew=true;this.layoutHold(true);}
   /* the hide goes off first, then the picture is read: is the line the game's again */
-  if(r?.giveBack){this.layoutSync(before);learn.reading=true;try{this.layoutRead?.(r.giveBack);}catch{}return;}
+  if(r?.giveBack){this.layoutSync(before);learn.reading=true;try{this.layoutRead?.(r.giveBack,true);}catch{}return;}
   /* a line that fits is a line the game is drawing (source.drawnOnly, core/drawn-proof.cjs) */
   if(r?.seen)this.drawnSeen?.(r.seen,'layout');
+  if(this.state?.hookGameDraws===true)this.layoutHold(true);
   this.layoutSync(before);
  }
  layoutNotNeeded(layer){
@@ -2535,7 +2551,7 @@ class HookNative{
   /* 2026-11-20 core/page-text.cjs: the rest of a sentence that the last line left open with a comma is shown with it, as one sentence */
   const part=text;
   let continues=row?.continuesFrom && row.continuesFrom===this.state.hookScriptId ? this.lastSource.length : authority?.continues&&text.startsWith(this.lastSource) ? this.lastSource.length : 0;
-  /* not when the engine named a new speaker after the last line, nor for an engine whose box holds one sentence (page.textPages false: the box was cleared, the earlier half is gone from the game too) */if(paged&&Profiles.get(this.profile,'page.textPages',true)!==false&&!this.filterHookRedraws()&&!(this.speaker&&this.speaker.at>(this.lastSourceAt||0))){const c=this.pageText.continuation(text,this.now());if(c){this.trace('sentence continues the shown line ('+c.continues+' chars before)');text=c.text;continues=c.continues;}}
+  /* not when the engine named a new speaker after the last line, nor for an engine whose box holds one sentence (page.textPages false: the box was cleared, the earlier half is gone from the game too), nor when the engine said it cleared the box since (core/engine-body.cjs) */if(paged&&!((this.pageClearedAt||0)>(this.lastSourceAt||0))&&Profiles.get(this.profile,'page.textPages',true)!==false&&!this.filterHookRedraws()&&!(this.speaker&&this.speaker.at>(this.lastSourceAt||0))){const c=this.pageText.continuation(text,this.now());if(c){this.trace('sentence continues the shown line ('+c.continues+' chars before)');text=c.text;continues=c.continues;}}
   if(higurashi){
    const before=HookNative.flat(this.lastSource),next=HookNative.flat(text);
    if(higurashi.previous&&before&&HookNative.flat(higurashi.previous).startsWith(before)&&next.startsWith(before)&&next.length>before.length)continues=[...before].length;

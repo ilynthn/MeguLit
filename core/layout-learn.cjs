@@ -52,7 +52,7 @@ class LayoutLearn {
     this.state = this.layout?.returns === false ? 'off' : usable(this.layout) ? 'ready' : 'learning';
     /* a stored layout is used from the first line: it is this exe's (an updated game is another key), and the font it was read in
        is stored with it, so a font changed in the game's settings is noticed */
-    this.held = null; this.giving = null; this.untold = 0; this.resume = false; this.proof = 0; this.hideFails = 0;
+    this.held = null; this.giving = null; this.untold = 0; this.resume = false; /* the edge the game's text is not at */ this.textSide = 'top'; this.proof = 0; this.hideFails = 0;
     this.counts = counts || {repeat: 0, kept: 0}; this.blank = this.layout?.redraws === true;
     this.through = false; this.pending = null; this.misses = 0; this.streak = 0; this.unread = 0; this.doubt = false; this.unplaced = 0; this.patience = UNPLACED;
     this.fonts = Array.isArray(this.layout?.fonts) ? this.layout.fonts.slice(-FONTS) : []; this.font = '';
@@ -86,13 +86,13 @@ class LayoutLearn {
     if (this.state !== 'ready') return null;
     const layout = L.scaled(this.layout, client);
     if (layout !== this.layout && !this.resizeNoted) { this.resizeNoted = true; this.through = this.doubt = true; this.trace('layout: the window is ' + client.join('x') + ', calibrated at ' + this.layout.client.join('x') + '; scaled, and the next line is checked'); }
-    const placed = L.place(layout, s.text, L.estimateAdvances(s.text, layout.em), s.forced);
+    const placed = L.place(layout, s.text, L.estimateAdvances(s.text, layout.em, layout.blank), s.forced);
     if (!placed.cells) {
       const check = ++this.unplaced >= this.patience;
       if (check) { this.through = true; this.unplaced = 0; this.patience *= 2; }
       this.trace('layout: line not laid out (' + placed.reason + ') chars=' + s.text.length + (check ? '; the next line is left to the game and read' : ''));
       /* where its rows break is a guess, where it starts is not: it is drawn from there (approx), or a hidden line would be on nobody's screen */
-      const rough = L.place(layout, s.text, L.estimateAdvances(s.text, layout.em), s.forced, true).cells;
+      const rough = L.place(layout, s.text, L.estimateAdvances(s.text, layout.em, layout.blank), s.forced, true).cells;
       return this.hold(s, null, layout, rough) || (rough ? {cells: rough, text: s.text, em: layout.em, approx: true} : null);
     }
     this.unplaced = 0;
@@ -120,6 +120,8 @@ class LayoutLearn {
     if (off) { this.state = 'off'; this.hint('layoutKept'); } else this.through = true;
     return {kept: true};
   }
+  /* the picture has not answered yet, and nobody's text is on the screen: the line is drawn after all, and the answer still counts when it comes */
+  overdue() { const h = this.held || this.giving; return h ? this.placeOf(h) : null; }
   placeOf(h) { return {place: h.cells ? {cells: h.cells, text: h.text, em: h.layout.em} : h.rough ? {cells: h.rough, text: h.text, em: h.layout.em, approx: true} : null}; }
   /* the reading of a hidden line after the hide went off: is it the game's again? */
   returned(m) {
@@ -137,6 +139,8 @@ class LayoutLearn {
   /* the bridge's reading of a line the game drew: {source, rows|null, reason, cw, ch, vertical}. context: {font, glyphs: the glyph layer counts}.
      Returns {seen: text} when the reading is proof that the game is drawing this line. */
   rows(m, context = {}) {
+    const tops = Array.isArray(m?.rows) && m.ch > 0 ? m.rows.map(r => r.box?.[1]).filter(Number.isFinite) : [];
+    if (tops.length) this.textSide = Math.min(...tops) < m.ch * .25 ? 'bottom' : 'top';
     if (this.held && m && flat(m.source) === this.held.key) return this.checked(m);
     if (this.giving && m && flat(m.source) === flat(this.giving.text)) return this.returned(m);
     /* a reading that comes when the next line is up already is still one of a line the game drew: it is learned from */
@@ -150,10 +154,14 @@ class LayoutLearn {
     const client = m.cw > 0 && m.ch > 0 ? [m.cw, m.ch] : p.client;
     /* the glyph layer's font size is the em when the game draws at that size; a game that scales its picture does not */
     let fit = {ok: false, reason: [m.reason || 'no rows', m.message].filter(Boolean).join(': ')};
-    if (Array.isArray(m.rows)) { fit = context.font > 0 ? L.fitLine({text: p.text, rows: m.rows, vertical: m.vertical === true, forced: p.forced, em: context.font}) : fit; if (!fit.ok) fit = L.fitLine({text: p.text, rows: m.rows, vertical: m.vertical === true, forced: p.forced}); }
+    const known = this.layout && L.scaled(this.layout, client);
+    /* a layout is known: the line is read at its em and letter spacing first. A row on its own fits a few px more or less a character as
+       well as its own step, and would be taken for another layout (LOOPERS, 2026-12-24); it is also the quick way */
+    const same = known && Array.isArray(m.rows) ? L.fitLine({text: p.text, rows: m.rows, vertical: m.vertical === true, forced: p.forced, em: known.em, spacing: known.spacing, blank: known.blank}) : null;
+    if (same?.ok && L.agrees(known, same, 0, p.text)) fit = same;
+    else if (Array.isArray(m.rows)) { fit = context.font > 0 ? L.fitLine({text: p.text, rows: m.rows, vertical: m.vertical === true, forced: p.forced, em: context.font}) : fit; if (!fit.ok) fit = L.fitLine({text: p.text, rows: m.rows, vertical: m.vertical === true, forced: p.forced}); }
     if (!fit.ok) return this.missed(fit.reason, p);
     const checking = this.state === 'ready';
-    const known = this.layout && L.scaled(this.layout, client);
     if (known && !L.agrees(known, fit, 0, p.text)) {
       /* a page that puts each line under the last, a second text box, or a layout that changed: none of them is one origin */
       if (checking || ++this.streak >= 2) { this.trace('layout: a line the game drew is not where the layout puts it (origin ' + Math.round(fit.lines[0].origin) + ' em ' + fit.em + '); learning again'); this.forget(); }

@@ -91,6 +91,18 @@ test('the first lines stay the game\'s and are read; then the hide comes on and 
   }
 });
 
+test('while nobody knows where the game\'s text stands its translation is shown alone, at the edge the text is not at', () => {
+  assert.ok(JSON.parse(fs.readFileSync(path.join(__dirname, '../web/reader/modules.json'), 'utf8')).includes('apart-translation'), 'the reader loads what draws it');
+  const r = rig(), apart = () => r.hook.state.hookTranslationApart || '';
+  r.game(LINES[0], null, GAME, {type: 'layoutRows', source: LINES[0], rows: null, reason: 'no picture'});
+  assert.deepEqual([r.aside(), apart()], [true, 'top'], 'no picture of the line: the original is the game\'s, the translation is there');
+  r.game(LINES[0]); assert.equal(apart(), 'top', 'text at the bottom, translation at the top');
+  r.game(LINES[1]); assert.equal(apart(), 'top', 'the line that settles it is still the game\'s');
+  r.game(LINES[2]); assert.deepEqual([r.aside(), apart()], [false, ''], 'the first line on its own place');
+  const high = rig(), g = {...GAME, y0: 60};
+  high.game(LINES[0], undefined, g); assert.equal(high.hook.state.hookTranslationApart, 'bottom', 'a page that starts at the top');
+});
+
 test('lines whose row breaks are not certain are not laid out; after several in a row the next line is left to the game and read', () => {
   const r = rig();
   /* six one-row lines: no line has wrapped, so how wide a row may get is not known */
@@ -402,6 +414,15 @@ test('MeguLit\'s layer switched off and on again: the next line is looked at bef
   r.game(LINES[2]); assert.equal(r.game(LINES[3]).placed.text, LINES[3], 'and hidden again on the lines after');
 });
 
+test('an engine side that hides the line on screen itself (Light.vn): switched off and on again, the reader is not kept off that line', () => {
+  const r = rig(), set = on => r.hook.configure(r.hook.preferences, {...r.hook.windowState, coverEnabled: on});
+  r.game(LINES[0]); assert.equal(r.aside(), true, 'the first line came before the engine side was found');
+  /* found: the profile takes the places from the engine (core/profiles/index.cjs uncalibratedReady) */
+  r.hook.profile = {...r.hook.profile, placement: {...r.hook.profile.placement, calibrateThenHide: false}};
+  r.hook.layoutLine(LINES[1]); assert.equal(r.aside(), false);
+  set(false); set(true); assert.equal(r.aside(), false, 'the game leaves the line out again: it is the reader\'s to draw');
+});
+
 test('an engine that starts reporting while a line is held: the reader is let back in', () => {
   const r = rig(); r.game(LINES[0]); r.game(LINES[1]); r.hook.layoutLine(LINES[2]); assert.equal(r.aside(), true);
   r.hook.charRects(record()); assert.equal(r.aside(), false);
@@ -470,4 +491,16 @@ test('a hidden line that cannot be laid out for certain is still sent to be draw
   assert.ok(Math.abs(placed.rects[0][0] - GAME.x0) <= 2 && Math.abs(placed.rects[0][1] - GAME.y0) <= 2, String(placed.rects[0]));
   const sent = [], place = new OverlayPlacement({send: m => sent.push(m)}); place.wanted = () => true; place.configure({}, {bound: true, clientWidth: GAME.client[0], clientHeight: GAME.client[1]}); place.hook(placed);
   assert.deepEqual([sent.at(-1).text, sent.at(-1).approx], [text, true]);
+});
+
+/* LOOPERS: a picture took 0.6 s, the player clicked on before one was read, and twelve lines were neither the game's nor the reader's */
+test('a hidden line nobody has read off the picture yet is drawn after a moment, and stays the game\'s when the picture still shows it', t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const r = rig(); r.game(LINES[0]); r.game(LINES[1]);
+  for (const [k, text] of [LINES[2], LINES[3], LINES[4]].entries()) {
+    r.hook.state = {...r.hook.state, hookSequence: 9 + k}; r.hook.layoutLine(text); assert.equal(r.aside(), true);
+    t.mock.timers.tick(1500);
+    assert.equal(r.aside(), false, 'one whole line is on the screen'); assert.equal(r.placed().at(-1)?.text, text);
+  }
+  r.hook.layoutRows(reading(LINES[4])); assert.equal(r.aside(), true, 'the hide did not reach it: the game\'s line alone');
 });
