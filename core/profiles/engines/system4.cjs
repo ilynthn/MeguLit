@@ -8,6 +8,6 @@
    them only the first character was the game's, and a two-row line in a low box was pushed up out of it (ランス03（兰斯03）: 29 px).
    translationButtonRows: the message window reaches down to the window's edge; with the usual strip kept free there the translation
    of a two-row line found no room below it and ran out of the window to the right. */
-const OBSERVED={placement:{calibrateThenHide:false,translationButtonRows:.2},page:{engineRows:true,engineRowsFit:true,pageVerdict:true},draw:{aliceText:true,placedRubyFit:true}};
+const OBSERVED={placement:{calibrateThenHide:false,translationButtonRows:.2},page:{engineRows:true,engineRowsFit:true,pageVerdict:true},draw:{aliceText:true,placedRubyFit:true,inkIsText:true}};
 module.exports={engine:'system4',OBSERVED,
  uncalibrated:input=>!input?.exe||require('../../alice-draw.cjs').controlLines(String(input.exe)).length?OBSERVED:null};
