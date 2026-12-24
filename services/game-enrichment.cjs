@@ -18,17 +18,19 @@ function candidates(game){const lib=game.original.library||{},exeName=path.win32
 const {steamAppidFor}=require('../core/library.cjs');
 // Exact title (case/width-insensitive, symbols kept) or "title + subtitle" first; symbol-stripped equality
 // only for titles long enough not to collide ("eden*" must not become "Eden"). VNDB aliases count like other
-// titles: a folder is often named by one (千恋万花 for 千恋＊万花).
+// titles: a folder is often named by one (千恋万花 for 千恋＊万花). A few Latin letters that are one work's alias and begin another
+// work's title (SSD) name neither.
 const plain=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/\s+/g,' ').trim();
 function pickVn(results,title){
  const q=plain(title),loose=normalize(title),main=v=>[v.title,v.alttitle].filter(Boolean),all=v=>[...main(v),...(v.titles||[]).map(x=>x.title),...(v.aliases||[])].filter(Boolean);
  // append discs, fan discs, trials: only when nothing else fits
  const extra=v=>main(v).some(n=>/append|fan ?disc|ファンディスク|追加ディスク|特典|体験版|trial|demo|re:graphic/i.test(n));
- const prefix=n=>{const t=plain(n);return q.length>=3&&(t.startsWith(q+' ')||t.startsWith(q+':')||t.startsWith(q+' -')||t.startsWith(q+' －'));};
+ const {beginsAnother,oneWord}=require('../core/library-title.cjs'),short=q.length<=4&&oneWord(q)&&results.some(v=>main(v).some(n=>beginsAnother(q,n)));
+ const prefix=n=>{const t=plain(n);return q.length>=3&&!beginsAnother(q,n)&&(t.startsWith(q+' ')||t.startsWith(q+':')||t.startsWith(q+' -')||t.startsWith(q+' －'));};
  return results.find(v=>main(v).some(n=>plain(n)===q))
   ||results.find(v=>!extra(v)&&main(v).some(prefix))
-  ||results.find(v=>!extra(v)&&all(v).some(n=>plain(n)===q))
-  ||results.find(v=>all(v).some(n=>plain(n)===q))
+  ||(short?null:results.find(v=>!extra(v)&&all(v).some(n=>plain(n)===q))
+  ||results.find(v=>all(v).some(n=>plain(n)===q)))
   ||(loose.length>=6?results.find(v=>all(v).some(n=>normalize(n)===loose)):null)||null;
 }
 async function json(fetcher,url,options={},timeoutMs=10000){const r=await fetcher(url,{...options,signal:AbortSignal.timeout(timeoutMs)});if(!r.ok)throw Error('METADATA_NETWORK');return r.json();}

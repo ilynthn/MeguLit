@@ -207,10 +207,11 @@ function requestDeadline(ms,signal){
  return signal?AbortSignal.any([signal,timeout]):timeout;
 }
 async function vndb(title,strict,signal,fetcher=fetch){
+ const {beginsAnother}=require('./library-title.cjs');
  try{const r=await fetcher('https://api.vndb.org/kana/vn',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filters:['search','=',title],fields:'title,alttitle,titles.title,image.url,image.sexual',sort:'searchrank',results:20}),signal:requestDeadline(8000,signal)});
   if(!r.ok)return undefined;const data=await r.json();const want=norm(title);if(!want)return null;
-  for(const vn of data.results||[]){const names=[vn.title,vn.alttitle,...(vn.titles||[]).map(t=>t.title)].map(norm).filter(Boolean);
-   if(names.some(n=>n===want||(!strict&&want.length>=4&&(n.startsWith(want)||want.startsWith(n))&&Math.min(n.length,want.length)/Math.max(n.length,want.length)>=.5)))return {id:vn.id,title:vn.alttitle||vn.title,cover:vn.image?.url||''};}
+  for(const vn of data.results||[]){const names=[vn.title,vn.alttitle,...(vn.titles||[]).map(t=>t.title)].filter(Boolean);
+   if(names.some(name=>{const n=norm(name);return n&&(n===want||(!strict&&!beginsAnother(title,name)&&want.length>=4&&(n.startsWith(want)||want.startsWith(n))&&Math.min(n.length,want.length)/Math.max(n.length,want.length)>=.5));}))return {id:vn.id,title:vn.alttitle||vn.title,cover:vn.image?.url||''};}
   return null;}catch{return undefined;}
 }
 async function vndbSteam(appid,signal){
@@ -502,4 +503,4 @@ class Synopses{
   return out;
  }
 }
-module.exports={steamArtFiles,_moegirlText:moegirlText,norm,searchNames,machine,restoreTool,Library,libraryScanFields,Synopses,engineOf,findGame,steamGames,steamAppidFor,folderGames,findSteam,registryString,findVariants,steamParts,isTranslated,playableGame};
+module.exports={steamArtFiles,_vndb:vndb,_moegirlText:moegirlText,norm,searchNames,machine,restoreTool,Library,libraryScanFields,Synopses,engineOf,findGame,steamGames,steamAppidFor,folderGames,findSteam,registryString,findVariants,steamParts,isTranslated,playableGame};
