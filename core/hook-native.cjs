@@ -601,7 +601,7 @@ class HookNative{
    if(m.type==='hookEngineDraw'&&m.engine==='spikechunsoft'){require('./spike-draw.cjs').receive(this,m.line);return;}
    if(m.type==='hookEngineDraw'&&m.engine==='reallive'&&!require('./engine-body.cjs').asked(this.profile)){require('./reallive-draw.cjs').receive(this,m.line);return;}
    /* draw.engineBody (native/megulithook/*Body.h): the hidden dialogue's characters at the engine's own places (core/engine-body.cjs) */
-   if(m.type==='hookEngineDraw'&&['bgi','majiro','malie','nexas','reallive','softpal','advhd','fvp','nscripter','wolf','livemaker','dxlib','cmvs','med'].includes(m.engine)){require('./engine-body.cjs').receive(this,m.line);return;}
+   if(m.type==='hookEngineDraw'&&['bgi','majiro','malie','nexas','reallive','softpal','advhd','fvp','nscripter','wolf','livemaker','dxlib','cmvs','ddsystem','lightvn','horkeye','med','qlie'].includes(m.engine)){require('./engine-body.cjs').receive(this,m.line);return;}
    /* engine-draw YU-RIS (native/megulithook/YurisBody.h): the hidden message's characters at the engine's own pens (core/yuris-draw.cjs) */
    if(m.type==='hookEngineDraw'&&m.engine==='cs2'){require('./cs2-plane.cjs').receive(this,m.line);return;}
    if(m.type==='hookEngineDraw'&&m.engine==='yuris'){require('./yuris-draw.cjs').receive(this,m.line);return;}
@@ -2192,7 +2192,7 @@ class HookNative{
  get layoutWaits(){const learn=this.layoutFor();return !!learn&&learn.waits===true;}
  layoutClient(){const w=this.windowState,size=w?.layout?.clientWidth?w.layout:w;return size?.clientWidth>0&&size?.clientHeight>0?[size.clientWidth,size.clientHeight]:null;}
  /* before the switch of the hide: what the glyph layer may do with this game's glyphs (HookBridge GlyphUseSet) */
- syncGlyphUse(){if(!this.process)return;const use=this.layoutFor()?.glyphUse||'';if(this.glyphUseSent===this.serial+'|'+use||!use&&!this.glyphUseSent)return;this.glyphUseSent=this.serial+'|'+use;this.send({type:'glyphUse',use});}
+ syncGlyphUse(){if(!this.process)return;const learn=this.layoutFor(),use=learn?.glyphUse||'',waits=!!use&&learn.waits===true,key=this.serial+'|'+use+'|'+waits;if(this.glyphUseSent===key||!use&&!this.glyphUseSent)return;this.glyphUseSent=key;this.send({type:'glyphUse',use,waits});}
  layoutSync(before){const learn=this.layoutLearn;this.syncGlyphUse();if(learn&&!learn.waits&&!learn.proving&&learn.reading){learn.reading=false;try{this.layoutRead?.(null);}catch{}}if(this.layoutWaits!==before&&this.preferences&&this.windowState)this.configure(this.preferences,this.windowState);}
  /* the hide comes on: the next lines show whether it reaches the game's text; the line on screen is one the game drew itself, so the
     reader does not draw it over that */
@@ -2256,6 +2256,8 @@ class HookNative{
   /* a held line: no text of the game in its place, so it is drawn; else it stays the game's */
   if(r&&'place' in r){this.layoutHold(false);const client=this.layoutClient();if(r.place&&client)this.layoutPlaced(r.place,client);}
   if(r?.kept)learn.gameDrew=true;
+  /* the hide goes off first, then the picture is read: is the line the game's again */
+  if(r?.giveBack){this.layoutSync(before);learn.reading=true;try{this.layoutRead?.(r.giveBack);}catch{}return;}
   /* a line that fits is a line the game is drawing (source.drawnOnly, core/drawn-proof.cjs) */
   if(r?.seen)this.drawnSeen?.(r.seen,'layout');
   this.layoutSync(before);

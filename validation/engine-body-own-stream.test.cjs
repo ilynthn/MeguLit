@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 2026-12-23 没有种子、没人校准过的 Wolf RPG Editor、LiveMaker、DxLib、MED、Malie、NeXAS 游戏：以前只有悬浮框，原文一直留在游戏窗口里。
-   引擎侧（native/megulithook/WolfBody.h、LiveMakerBody.h、DxLibBody.h、MedBody.h）认出这一版画正文的地方后说 ready，把正文按自己的文本流
+/* 2026-12-23 没有种子、没人校准过的 Wolf RPG Editor、LiveMaker、DxLib、Malie、NeXAS 游戏：以前只有悬浮框，原文一直留在游戏窗口里。
+   引擎侧（native/megulithook/WolfBody.h、LiveMakerBody.h、DxLibBody.h）认出这一版画正文的地方后说 ready，把正文按自己的文本流
    MeguLitBody 交出来，每个字的位置随记录行上报；这里走真实的 HookNative → OverlayPlacement。 */
 const test=require('node:test'),assert=require('node:assert/strict');
 const Profiles=require('../core/profiles/index.cjs'),ED=require('../core/engine-draw.cjs'),B=require('../core/engine-body.cjs');
 const {HookNative}=require('../core/hook-native.cjs');
 const {live,throughBridge}=require('./helpers/engine-body-live.cjs');
-const ENGINES=['wolf','livemaker','dxlib','med','malie','nexas'];
+const ENGINES=['wolf','livemaker','dxlib','ddsystem','lightvn','horkeye','med','qlie','malie','nexas'];
 const row=(n,x,y)=>Array.from({length:n},(_,i)=>`${x+i*24},${y},24`).join(';');
 const body=(e,m,at,n,x,y,text)=>`ToMe_DRAWRUN engine=${e} body=${m} at=${at} canvas=640,480 size=24 color=ffffffff pen=${row(n,x,y)} text=${text}`;
 const unseeded=(engine,ready)=>Profiles.profileFor({engine,exe:'game.exe',...(ready&&{layoutReady:engine})});
@@ -103,6 +103,6 @@ for(const engine of ENGINES){
 }
 
 test('库里写的引擎名都认得出来',()=>{
- for(const [name,id] of [['Wolf RPG','wolf'],['Wolf RPG Editor','wolf'],['LiveMaker','livemaker'],['DxLib','dxlib'],['MED','med']])
+ for(const [name,id] of [['Wolf RPG','wolf'],['Wolf RPG Editor','wolf'],['LiveMaker','livemaker'],['DxLib','dxlib'],['DDSystem','ddsystem'],['Bootup','ddsystem'],['Light.vn','lightvn'],['LightVN','lightvn'],['QLIE','qlie'],['MED','med'],['HorkEye','horkeye']])
   assert.equal(unseeded(name).engine,id,name);
 });

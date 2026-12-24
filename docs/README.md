@@ -51,9 +51,13 @@
   - CMVS：[engine-cmvs-embed.md](engine-cmvs-embed.md) **[权威]** 内嵌读码表：按脚本指令号认正文、名字行、选项，名字行和选项怎么隐藏
   - Majiro：[engine-majiro-embed.md](engine-majiro-embed.md) **[权威]** 内嵌读码表：旧 Majiro 在 proc 操作码的逐字绘制处留白（字形缓存之前）
   - Wolf RPG Editor：[engine-wolf-embed.md](engine-wolf-embed.md) 没校准过的游戏怎么认出文字窗口、藏正文、报位置
+  - DDSystem：[engine-ddsystem-embed.md](engine-ddsystem-embed.md) 字只画一次的引擎，正文在进对话框那一步扣下，关隐藏时补回
   - LiveMaker：[engine-livemaker-embed.md](engine-livemaker-embed.md) 按类名找消息组件和字，正文、选项、名牌怎么分
-  - MED：[engine-med-embed.md](engine-med-embed.md) 从机器码里找一页的字、怎么藏、什么时候算清页
   - DxLib（没有引擎、直接画字的游戏）：[engine-dxlib-embed.md](engine-dxlib-embed.md) 靠「一个字一个字打出来」认正文
+  - Light.vn：[engine-lightvn-embed.md](engine-lightvn-embed.md) 每帧重画的 64 位引擎，靠打字过程认正文框，画单字时跳过
+  - HorkEye：[engine-horkeye-embed.md](engine-horkeye-embed.md) 正文是每帧重画的字符串对象，不画它就藏住了
+  - MED：[engine-med-embed.md](engine-med-embed.md) 正文是每帧重画的字表，用全透明画就藏住了
+  - QLIE：[engine-qlie-embed.md](engine-qlie-embed.md) 正文写在一张图上，不把图贴到画面就藏住了；按程序自带的类名找函数
   - NScripter：[engine-nscripter-embed.md](engine-nscripter-embed.md) 逐构建读码表（正文显示例程、选项、回想在哪）
   - CatSystem2：[engine-catsystem2-embed.md](engine-catsystem2-embed.md) **[权威]** 内嵌读码表：逐版本的剧本文字拷贝点、逐字合成点，正文、名字、选项现在各在哪一层
   - AdvHD / WillPlus：[engine-advhd-embed.md](engine-advhd-embed.md) **[权威]** 内嵌读码表：各代的文本入口，AdvHD 1.3 字形缓存之上的整串输入点（静态）；旧版输入诊断见 [re-advhd-input.md](re-advhd-input.md)

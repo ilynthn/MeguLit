@@ -94,13 +94,15 @@ const SOURCES = ['local', 'syosetu', 'bangumi', 'jump-plus', 'aozora', 'hosted:n
 let browser, page;
 async function fresh() {
   page = await browser.newPage({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' });
-  /* the harness module runs before the load event page.goto waits for: not ready then means it failed, and this says why */
+  /* CI 2026-12-24 (#2720, shard 4): the load event was there, no request or script had failed, and window.ready was not set yet. The
+     harness module says itself when it has run: that is waited for, and a page whose module failed says why */
   const problems = [];
   page.on('pageerror', error => problems.push('page error: ' + error.message));
   page.on('response', reply => { if (reply.status() >= 400 && !reply.url().endsWith('/favicon.ico')) problems.push(reply.status() + ' ' + reply.url()); });
   page.on('requestfailed', request => problems.push('failed ' + request.url() + ' ' + request.failure()?.errorText));
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
-  assert.equal(await page.evaluate(() => window.ready), true, 'the harness did not start: ' + (problems.join('; ') || 'no error reported'));
+  await page.waitForFunction(() => window.ready === true, null, { timeout: 15000 })
+    .catch(error => assert.fail('the harness did not start: ' + (problems.join('; ') || error.message)));
   await page.evaluate(({ results, sources }) => {
     let tasks = [];
     Object.assign(window.handlers, {
