@@ -290,7 +290,8 @@ class VisualCheckReplay {
    else guard.Invoke(null,new object[]{3u});
    bool actualLayer=IsWindowVisible(layer.Handle),actualDialogue=IsWindowVisible(layer.Dialogue.Handle);
    bool top=TopmostGuard.IsTopmost(layer.Handle)&&TopmostGuard.IsAbove(layer.Handle,game.Handle);
-   bool expect=cover&&dialogue&&fullscreen;
+   // 2026-12-24: a reader window hidden from outside comes back over a windowed game too, with the next placement (GalWindowBridge.PlaceReader)
+   bool expect=cover&&dialogue&&(fullscreen||tick);
    Console.WriteLine("foreground {0} cover={1} dialog={2} fullscreen={3} layerVisible={4} dialogVisible={5} observedLayer={6} observedDialog={7} aboveGame={8}",
     tick?"tick":"event",cover,dialogue,fullscreen,actualLayer,actualDialogue,layer.LayerShown,layer.DialogueShown,top);
    return actualLayer==expect&&actualDialogue==expect&&layer.LayerShown==expect&&layer.DialogueShown==expect&&(!expect||top);
