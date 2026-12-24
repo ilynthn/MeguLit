@@ -82,16 +82,21 @@ public static class LayoutInk {
             var c = new double[3]; for (int k = 0; k < 3; k++) c[k] = (double)bin[k + 1] / bin[0];
             if (!centres.Exists(o => Math.Abs(o[0] - c[0]) + Math.Abs(o[1] - c[1]) + Math.Abs(o[2] - c[2]) < Same * 2)) centres.Add(c);
         }
-        foreach (var c in centres) foreach (var r in rows) r.Cores.Add(Core(px, W, H, r.Box, vertical, c));
+        // Each colour twice: followed, and the box alone. A picture beside the text box can have the text's own colour (LOOPERS,
+        // 2026-12-24: a white wall 90 px right of white text joined every full row, and no line of two rows fitted). The host tries both.
+        foreach (var c in centres) {
+            foreach (var r in rows) r.Cores.Add(Core(px, W, H, r.Box, vertical, c, 2.4));
+            foreach (var r in rows) r.Cores.Add(Core(px, W, H, r.Box, vertical, c, .3));
+        }
     }
-    static Row Core(byte[] px, int W, int H, Rectangle box, bool vertical, double[] centre) {
+    static Row Core(byte[] px, int W, int H, Rectangle box, bool vertical, double[] centre, double follow) {
         int limA = vertical ? H : W, limC = vertical ? W : H, c0 = Math.Max(0, vertical ? box.Left : box.Top), c1 = Math.Min(limC, vertical ? box.Right : box.Bottom);
         int b0 = Math.Max(0, vertical ? box.Top : box.Left), b1 = Math.Min(limA, vertical ? box.Bottom : box.Right); var on = new bool[limA]; var across = new int[Math.Max(1, c1 - c0)];
         Func<int, int, bool> hit = (a, c) => { int p = At(a, c, vertical, W); return Math.Abs(px[p] - centre[0]) + Math.Abs(px[p + 1] - centre[1]) + Math.Abs(px[p + 2] - centre[2]) <= Same; };
         for (int a = 0; a < limA; a++) for (int c = c0; c < c1; c++) if (hit(a, c)) { on[a] = true; break; }
         int from = -1, to = -1; for (int a = b0; a < b1; a++) if (on[a]) { if (from < 0) from = a; to = a; }
         if (from < 0) return null;
-        int reach = (int)((c1 - c0) * 2.4);
+        int reach = (int)((c1 - c0) * follow);
         for (int a = from - 1, gap = 0; a >= 0 && gap <= reach; a--) if (on[a]) { from = a; gap = 0; } else gap++;
         for (int a = to + 1, gap = 0; a < limA && gap <= reach; a++) if (on[a]) { to = a; gap = 0; } else gap++;
         for (int a = from; a <= to; a++) for (int c = c0; c < c1; c++) if (hit(a, c)) across[c - c0]++;

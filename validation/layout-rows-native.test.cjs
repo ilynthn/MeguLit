@@ -77,8 +77,8 @@ test('on a page the line before stays on screen: only the new line\'s rows are s
   fitted(c);
 });
 
-test('a name plate above the line and a wait mark after it are not the line; a row the detector cut at a space is read whole', { skip: !windows, timeout: 400000 }, t => {
-  for (const c of [replay(t).PLATE, replay(t).CUT]) {
+test('a name plate above the line and a wait mark after it are not the line; a row the detector cut at a space is read whole, one beside a bright picture ends where the text does', { skip: !windows, timeout: 400000 }, t => {
+  for (const c of [replay(t).PLATE, replay(t).CUT, replay(t).WALL]) {
     const r = L.fitLine({ text: c.text, rows: c.sent.rows, vertical: false, em: 0 });
     assert.equal(r.ok, true, c.text + ': ' + r.reason);
     const off = r.cells.map((cell, i) => Math.abs(cell.x - c.truth.pens[i]));

@@ -17,6 +17,7 @@ using System.Windows.Forms;
 //  PAGE  a page: the next line arrives under the first, which stays on screen; only the new line's rows are sent
 //  NONE  a picture without text
 //  PLATE  the speaker's name above the line and a wait mark after it, both found by the detector as rows like the line's own
+//  WALL  a picture of the text's own colour begins right of the text, and dots of it stand left of it
 //  CUT  the detector cut a row in two at a full-width space and found its second half only
 // With --capture (on a desktop of its own, tools/run-isolated.cjs) the pictures come from a window through the capture schedule, read
 // the way the bridge reads a game: picture after picture of one page until the line stands still.
@@ -119,6 +120,9 @@ static class LayoutRowsReplay {
    {var mask=new GameTextMask(o=>{});boxes.Clear();using(var picture=Scene(false)){Draw(picture,new[]{"先生"},120,505,44);var d=Draw(picture,one,170,545,44);
      using(var g=Graphics.FromImage(picture))g.FillPolygon(Brushes.White,new[]{new Point(170+22*Em+14,602),new Point(170+22*Em+30,602),new Point(170+22*Em+22,614)});
      Print("PLATE",Read(mask,picture,d.Text),d);}}
+   {var mask=new GameTextMask(o=>{});boxes.Clear();using(var picture=Scene(false)){Sea(picture,3);using(var g=Graphics.FromImage(picture))using(var b=new LinearGradientBrush(new Rectangle(0,480,17,13),Color.FromArgb(40,44,60),Color.FromArgb(205,205,200),50f))g.FillRectangle(b,90,500,1100,200);var d=Draw(picture,one,170,545,44);
+     using(var g=Graphics.FromImage(picture))using(var b=new SolidBrush(Color.FromArgb(250,250,246))){g.FillRectangle(b,850,500,430,200);g.FillRectangle(b,120,552,3,3);g.FillRectangle(b,132,604,3,3);}
+     Print("WALL",Read(mask,picture,d.Text),d);}}
    {var mask=new GameTextMask(o=>{});boxes.Clear();using(var picture=Scene(false)){var d=Draw(picture,new[]{"「どうして　そんな所に一人で立っているんだろう」"},170,545,44);
      boxes.Clear();boxes.Add(Rectangle.FromLTRB(170+6*Em-5,542,170+24*Em+6,577));Print("CUT",Read(mask,picture,d.Text),d);}}
    {var mask=new GameTextMask(o=>{});boxes.Clear();using(var picture=Scene(false))Print("NONE",Read(mask,picture,"「昨日の夜、駅前の本屋で偶然先生に会った」"),null);}
