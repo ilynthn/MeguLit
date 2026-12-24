@@ -122,7 +122,7 @@ static int SprDraw(int sp, void *text, void *font)
   const char *s = AliceDraw::Str(text); const int *v = AliceDraw::Sact::FontValues(font);
   Drawing = &Sprites[sp]; Drawing->font.assign(v, v + 13);
   if (AsksMore == 1) ((FontValues *)font)->B();
-  for (int n = 0; *s; s += 2) { if (AsksMore == 2 && n++) RaiseException(0xE0000001, 0, 0, nullptr); Drawing->ink.append(s, 2); Drawing->x += v[1]; }   // glyphs kept from before: no GDI call to be seen
+  for (int n = 0; *s; s += 2) { if (AsksMore == 2 && n++) RaiseException(0xE0000001, 0, 0, nullptr); Drawing->ink.append(s, 2); Drawing->x += v[3]; }   // glyphs kept from before: no GDI call to be seen
   return 1;
 }
 
@@ -143,6 +143,26 @@ static int S7Y(int sp) { return Role2(91, sp); }
 static int S7W(int sp) { return Role2(100, sp); }
 static int S7H(int sp) { return Role2(101, sp); }
 static int S7Frame() { return 1; }
+struct Layer { int z; bool show, alpha; int at; };   // `at`: what its alpha map says everywhere
+static std::map<int, Layer> Layers;
+static int S7Count() { return (int)Layers.size(); }
+static int S7Using(int sp) { return Layers.count(sp) != 0; }
+static int S7Show(int sp) { return Layers[sp].show; }
+static int S7Z(int sp) { return Layers[sp].z; }
+static int S7Method(int) { return 0; }
+static int S7HasAlpha(int sp) { return Layers[sp].alpha; }
+static int S7AlphaAt(int sp, int, int) { return Layers[sp].at; }
+static int S7PageX(int sp) { return sp == 9000 ? 0 : S7X(sp); }
+static int S7PageY(int sp) { return sp == 9000 ? 0 : S7Y(sp); }
+static int S7PageW(int sp) { return sp == 9000 ? 800 : S7W(sp); }
+static int S7PageH(int sp) { return sp == 9000 ? 600 : S7H(sp); }
+static int S7PageRate(int sp) { return sp == 9000 ? 255 : S7Rate(sp); }
+static void CoverCalls(bool on)
+{
+  namespace C = AliceDraw::Covers;
+  C::Using = S7Using; C::Show = S7Show; C::Z = S7Z; C::Method = S7Method; C::ExistAlpha = S7HasAlpha; C::AlphaAt = S7AlphaAt;
+  C::X = S7PageX; C::Y = S7PageY; C::W = S7PageW; C::H = S7PageH; C::Rate = S7PageRate; C::Count = on ? S7Count : nullptr;
+}
 
 // ---- 6. a stand-in message window of the 2018 generation ----
 struct Raw { uint8_t b[0x220] = {}; void Set(size_t at, const void *p) { memcpy(b + at, &p, 4); } void Int(size_t at, int v) { memcpy(b + at, &v, 4); } };
@@ -262,6 +282,22 @@ int main()
     AliceDraw::H[K_PARTS].lib = c.lib[K_PARTS]; AliceDraw::H[K_PARTS].orig = FakeParts;
     AliceDraw::H[K_LOG].lib = c.lib[K_LOG]; AliceDraw::H[K_LOG].orig = FakeLog;
     InterlockedExchange(&AliceDraw::Installed, 1);
+
+    // learning mode switched on again, or MeguLit started again, while the game runs: the new reader has heard nothing yet
+    {
+      Control r{}; const char *again = "#cfg roles=0 aliceReader=41 aliceText=1\r\n";
+      Check(ParseControl(again, strlen(again), r) && r.on && r.reader == 41, "the session's number is read");
+      Check(AliceDraw::Welcome(r), "the first reader is taken at once");
+      AliceDraw::State("ToMe_DRAWRUN engine=alicesoft on: %s", "test");
+      InterlockedExchange(&AliceDraw::On, 1);
+      Logs.clear();
+      Check(AliceDraw::Welcome(r) && Logs.empty(), "the same reader is told nothing twice");
+      r.reader = 42;
+      Check(!AliceDraw::Welcome(r) && Logs.empty(), "another reader: what is observed is let go first");
+      InterlockedExchange(&AliceDraw::On, 0);
+      Check(AliceDraw::Welcome(r) && Logged("on: test"), "then it is told that the game is read");
+      Logs.clear();
+    }
 
     // off: everything passes
     Say("\x82\xa0\x82\xa2"); Draw(5000, "\x82\xa0");
@@ -419,13 +455,14 @@ int main()
     S::TextPosX = SprX; S::TextPosY = SprY; S::PosX = SprLeft; S::PosY = SprTop;
     PenDc = CreateCompatibleDC(nullptr);
     const std::string first = "\x82\xa0\x82\xa2", second = "\x82\xa4\x82\xa6", blank = "\x81\x40\x81\x40";
-    FontValues font; for (int i = 0; i < 13; i++) font.v[i] = i == 1 ? 24 : 100 + i;
+    FontValues font; for (int i = 0; i < 13; i++) font.v[i] = i == 3 ? 24 : i < 3 ? 64 >> i : 100 + i;   // sact_text_metrics_t: red, green, blue, size, weight, face, ...
     auto say = [&](const std::string &s, int sp) { Text t; t.p = s.c_str(); S::OnAddString(0, &t); S::OnTextDraw(sp, &t, &font); };
     auto mode = [](LONG hide, LONG hold) { InterlockedExchange(&AliceDraw::Hide, hide); InterlockedExchange(&AliceDraw::Hold, hold); };
     InterlockedExchange(&AliceDraw::On, 1); AliceDraw::Q = Queue{}; AliceDraw::Drain(); Logs.clear();
     mode(0, 1);
     say(first, 7); S::OnFrame(); AliceDraw::Drain();
-    Check(Sprites[7].ink == blank && Logged("ev=g m=1 hid=1 g=1:0:1:40:300:24"), "held: the first string is not drawn, and is told with its place");
+    Check(Sprites[7].ink == blank && Logged("ev=g m=1 hid=1 g=1:0:1:40:300:24:24,"), "held: the first string is not drawn, and is told with its place");
+    Check(Logged(" c=402010 text="), "and in the colour the game asked for");
     mode(1, 0); Sleep(1600); S::OnFrame();
     Check(Sprites[7].ink == blank, "MeguLit has the line: it stays held");
     Sprites[7].ink.clear(); mode(0, 0); S::OnFrame(); AliceDraw::Drain();
@@ -446,14 +483,46 @@ int main()
     Check(Sprites[9].ink == second, "a string that is not the message's is drawn as ever");
     S::OnTextClear(7); mode(1, 0); say(first, 7); say(second, 7); AliceDraw::Drain(); Logs.clear();
     AsksMore = 2; mode(0, 0); Sprites[7].ink.clear(); S::OnFrame(); AsksMore = 0; AliceDraw::Drain();
-    Check(Sprites[7].x == 96 && S::NBack == 0 && Logged("could not be drawn"), "drawing back fails halfway: the pen is where the game left it");
+    Check(Sprites[7].x == 96 && !S::Any(false) && Logged("could not be drawn"), "drawing back fails halfway: the pen is where the game left it");
     mode(1, 0); S::OnTextClear(7); say(first, 7);
     Check(Sprites[7].ink == first, "after a failure the game's text is not held any more");
     S::Broken = false; S::OnTextClear(7); mode(0, 1); AsksMore = 1; AliceDraw::Drain(); Logs.clear();
     say(first, 7); say(second, 7); AsksMore = 0; AliceDraw::Drain();
-    Check(Sprites[7].ink == first + second && Sprites[7].x == 96 && S::NBack == 0, "a library that asks for more than was kept: the first string is drawn by the game's own call, never missing");
+    Check(Sprites[7].ink == first + second && Sprites[7].x == 96 && !S::Any(false), "a library that asks for more than was kept: the first string is drawn by the game's own call, never missing");
     Check(Logged("hid=0") && !Logged("hid=1") && Logged("could not be drawn"), "and it is told as shown");
     S::Broken = false;
+    // the user shows the game's text and hides it again, over and over
+    S::OnTextClear(7); mode(1, 0); say(first, 7); say(second, 7); mode(0, 0); S::OnFrame(); AliceDraw::Drain(); Logs.clear();
+    mode(1, 0); S::OnFrame(); AliceDraw::Drain();
+    Check(Sprites[7].ink.empty() && Sprites[7].x == 96 && Logged("ev=hid v=1"), "hidden again: the line that was brought back is taken off the screen, the pen stays");
+    mode(0, 0); S::OnFrame();
+    Check(Sprites[7].ink == first + second && Sprites[7].x == 96, "and shown again: whole, each character once");
+    S::OnTextClear(7); say(first, 7); AliceDraw::Drain(); Logs.clear(); mode(1, 0); S::OnFrame(); AliceDraw::Drain();
+    Check(Sprites[7].ink.empty() && Logged("ev=hid v=1"), "a line drawn before MeguLit had it is hidden once it has");
+    mode(0, 0); S::OnFrame(); Check(Sprites[7].ink == first, "and comes back");
+    S::OnTextClear(7); S::OnTextDraw(7, &button, &font); say(first, 7); AliceDraw::Drain(); Logs.clear(); mode(1, 0); S::OnFrame(); AliceDraw::Drain();
+    Check(Sprites[7].ink == second + first && !Logged("ev=hid v=1"), "a sprite with other text of the game in it is not emptied");
+    S::OnTextClear(7); say(first, 7); InterlockedExchange(&AliceDraw::On, 0); S::OnFrame();
+    Check(Sprites[7].ink == blank + first && !S::NBack, "MeguLit is closed: the game has its text, nothing is kept");
+    InterlockedExchange(&AliceDraw::On, 1); mode(1, 0); S::OnFrame(); say(second, 7); mode(0, 0); S::OnFrame(); mode(1, 0); S::OnFrame();
+    Check(Sprites[7].ink == blank + first + blank + second, "opened again: a text it does not know is never emptied");
+    // the game opens its settings over the message and closes them
+    S::OnTextClear(7); mode(1, 0); say(first, 7); AliceDraw::Drain(); Logs.clear();
+    CoverCalls(true); Layers = {{7, {50, true, true, 0}}, {9000, {10000, true, false, 0}}};
+    S::OnFrame(); AliceDraw::Drain();
+    Check(Logged("ev=gone ids="), "a settings page in front of the message: its characters are not on the screen");
+    Logs.clear(); Layers.erase(9000); Sleep(120); S::OnFrame(); AliceDraw::Drain();
+    Check(Logged("hid=1") && Logged(":0:1:40:300:24:24,") && !Logged("ev=gone"), "the page is closed: they are back, still hidden, where they were");
+    CoverCalls(false);
+    // a message drawn one character a call, then a caption drawn the same way elsewhere that has the message's first character in it
+    S::OnTextClear(7); S::OnTextClear(9); mode(1, 0); AliceDraw::Drain(); Logs.clear();
+    auto draw = [&](const char *c, int sp) { Text t; t.p = c; S::OnTextDraw(sp, &t, &font); };
+    { Text t; t.p = first.c_str(); S::OnAddString(0, &t); } draw("\x82\xa0", 7); draw("\x82\xa2", 7);
+    S::OnTextClear(7); AliceDraw::Drain(); Logs.clear();
+    Sprites[9].ink.clear(); draw("\x82\xa4", 9); draw("\x82\xa0", 9); draw("\x82\xa6", 9); AliceDraw::Drain();
+    Check(Sprites[9].ink == "\x82\xa4\x82\xa0\x82\xa6" && !Logged("ev=g "), "a caption with the last message's first character in it stays the game's, whole");
+    Sprites[7].ink.clear(); draw("\x82\xa0", 7); draw("\x82\xa2", 7); AliceDraw::Drain();
+    Check(Sprites[7].ink == blank && Logged("ev=g ") && Logged("hid=1"), "the message's own window draws it again: still the message");
     // the same library without a log: the script machine says the message
     S::OnTextClear(7); AliceDraw::Q = Queue{}; S::FromVm = true; AliceDraw::Drain(); Logs.clear(); mode(0, 1);
     Sprites[9].ink.clear(); S::OnTextDraw(9, &button, &font); AliceDraw::Drain();
@@ -479,13 +548,17 @@ int main()
     InitializeCriticalSection(&V::Guard);
     V::Draw = EngineDraw; V::Update = EngineUpdate; V::Glyph = (void *)&EngineGlyph; V::Ready = 1;
     V::SpriteTable = 0x1234; V::WindowTable = 0x5678; Text2.Int(0, 0x1234); Window2.Int(0, 0x5678);
-    Window2.Set(0xa4, Holder2.b); Holder2.Set(0x74, State2.b); State2.Set(0x44, Frame2.b); Frame2.Set(0x80, Text2.b);
-    float *m = (float *)(Call2.b + 8); m[0] = m[5] = m[10] = m[15] = 1; m[12] = 200; m[13] = 600; Call2.Int(0xa4, 230);
+    Window2.Set(0xa4, Holder2.b); Holder2.Set(0x74, State2.b);
+    // the camera of a 1920x1080 game (Rance X): 179.137 pixels a unit
+    { const float camera[][2] = {{0x164, 20}, {0x174, 960}, {0x178, 540}, {0x184, 10}, {0x190, 2.67949f}, {0x194, 1.50721f}}; for (auto &c : camera) *(float *)(Holder2.b + (int)c[0]) = c[1]; }
+    State2.Set(0x44, Frame2.b); Frame2.Set(0x80, Text2.b);
+    float *m = (float *)(Call2.b + 8); m[0] = m[5] = m[10] = m[15] = 1; m[12] = 200 / 179.137f; m[13] = -600 / 179.137f; Call2.Int(0xa4, 230);
     auto frame = [&](int n = 1) { while (n--) { V::OnUpdate(Window2.b, nullptr, 0, 0, 0, 0); V::OnDraw(Text2.b, nullptr, Call2.b); } AliceDraw::Drain(); };
     const std::string a = "\x82\xa0", i = "\x82\xa2", u = "\x82\xa4";
     AliceDraw::Hide = 0; AliceDraw::Hold = 0; InterlockedExchange(&AliceDraw::On, 1); AliceDraw::Drain(); Logs.clear();
     SetRuns({a + i, "\n", u}); frame(2);
-    Check(Logged("on: message window view") && Logged("0:1:200:600:24:26") && Logged("1:1:225:600:24:26") && Logged("0:1:200:630:24:26"), "every character is told where the draw call's matrix puts it, row by row");
+    Check(Logged("ev=view w=1920 h=1080"), "the picture's size is told once, before the first character");
+    Check(Logged("0:1:200:600:24:26") && Logged("1:1:225:600:24:26") && Logged("0:1:200:630:24:26"), "every character is told where the draw call's matrix puts it, row by row");
     Check(Alphas.size() == 12 && Alphas[0] == 230 && Logged("hid=0"), "shown: the engine draws with its own alpha, ruby is passed over");
     Alphas.clear(); Logs.clear(); InterlockedExchange(&AliceDraw::Hide, 1); frame();
     Check(Alphas[0] == 0 && *(int *)(Call2.b + 0xa4) == 230 && Logged("ev=hid v=1"), "hidden: alpha 0 for the length of the draw call only");
@@ -499,6 +572,10 @@ int main()
     Check(Logged("ev=gone"), "a window that is drawn no more has no characters");
     Text2.Int(0, 0x9999); SetRuns({a}); Logs.clear(); frame(2);
     Check(!Logged("ev=g "), "a window that does not lead to a text sprite tells nothing");
+    Check(!Logged(" off: "), "after it led there once, a window without text for a while is no reason to give up");
+    V::Led = 0; V::Since = 0; frame(); Check(!Logged(" off: "), "a window that never led to its text: a moment is waited");
+    Sleep(2100); frame(2);
+    Check(Logged(" off: the message window does not lead to its text"), "then the text streams are the source again");
     InterlockedExchange(&AliceDraw::On, 0); InterlockedExchange(&AliceDraw::Hold, 0); V::Tick(); V::Ready = 0;
   }
   /* 7. a sprite a character (2007 to 2010) */
@@ -524,6 +601,16 @@ int main()
     Check(S::OnSetRate(5000, 128) == 1 && Alpha[5000] == 0 && S::OnRate(5000) == 128, "the script is answered what it set");
     InterlockedExchange(&AliceDraw::Hide, 0); frames(2);
     Check(Alpha[5000] == 128 && Alpha[5001] == 255, "shown again as the script wants them");
+    // the game opens a page over its message, closes it, and the player hides the window
+    S::PosX = S7PageX; S::PosY = S7PageY; S::Width = S7PageW; S::Height = S7PageH; S::Rate = S7PageRate;
+    CoverCalls(true);
+    Layers = {{5000, {50, true, true, 0}}, {5001, {50, true, true, 0}}, {9000, {40, true, false, 0}}};
+    Logs.clear(); frames(8); Check(!Logged("ev=gone"), "the window behind the message covers nothing");
+    Layers[9000] = {10000, true, true, 90}; frames(8); Check(!Logged("ev=gone"), "nor does a sprite in front that can be seen through");
+    Layers[9000] = {10000, true, false, 0}; frames(8); Check(Logged("ev=gone ids=5000,5001"), "a settings page in front of the message: its characters are not on the screen");
+    Logs.clear(); Layers.erase(9000); frames(10); Check(Logged("5000:0:1:") && Logged("5001:1:1:") && !Logged("ev=gone"), "the page is closed: they are back");
+    Logs.clear(); Layers[5000].show = Layers[5001].show = false; frames(8); Check(Logged("ev=gone ids=5000,5001"), "the window is hidden: gone");
+    Layers[5000].show = Layers[5001].show = true; frames(10); CoverCalls(false); S::Rate = S7Rate;
     Logs.clear(); S::OnDelete(5000); S::OnDeleteAll(); AliceDraw::Drain();
     Check(Logged("ev=gone ids=5000,5001") && AliceDraw::NP == 0, "sprites that are deleted are gone");
     Logs.clear(); InterlockedExchange(&AliceDraw::Hide, 1); AliceDraw::VmSaid(a, 2); text(5000, a); InterlockedExchange(&AliceDraw::On, 0); S::OnFrame();

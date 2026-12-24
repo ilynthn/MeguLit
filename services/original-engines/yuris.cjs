@@ -466,6 +466,13 @@ const yuris={
    any=true;return {...scene,patched:true,lines:w.raw.map(b=>codec.decode(b))};});
   return any?list:null;
  },
+ /* The window title the game gives itself: the last field of ysbin\yscfg.ybn, its length before it (core/own-title.cjs). */
+ caption(dir){
+  const file=ysbinOf(dir),e=file&&ypfList(file)?.find(e=>/(^|[\\/])yscfg\.ybn$/i.test(e.name));if(!e||e.packed>1<<16)return '';
+  const cfg=ypfRead(file,e,1<<16);if(cfg.toString('latin1',0,4)!=='YSCF')return '';
+  for(let at=40;at+2<cfg.length;at++)if(cfg.readUInt16LE(at)===cfg.length-at-2)try{return new TextDecoder('shift_jis',{fatal:true}).decode(cfg.subarray(at+2));}catch{return '';}
+  return '';
+ },
  /* What the game's own compiled tables say about drawing, for the glyph loop reader (native/megulithook/YurisDraw.h): the number of
     the CG instruction and the argument numbers of its X / Y (ysbin\ysc.ybn, the YSCM instruction table: the engine fills its
     argument tables in that order), and the game's canvas (ysbin\yscfg.ybn, YSCF: width and height). null when either is not there

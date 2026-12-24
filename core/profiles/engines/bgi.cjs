@@ -44,7 +44,7 @@ module.exports={
  bodyStream:'EmbedBGI:1',/* the message window; the names, options and menus of the same hook are role 0 */
  /* no seed and no calibration: the message window's glyphs stay undrawn (names, options and the backlog are drawn another way and stay
     the game's) and the engine says where each one goes (native/megulithook/BgiBody.h); a build it does not know is left alone */
- uncalibrated:{draw:{sourceHide:1,engineBody:true,placedRubyFit:true},
+ uncalibrated:{draw:{sourceHide:1,engineBody:true,placedRubyFit:true,inkIsText:true},
   hide:{awayWithoutLine:true},
   page:{engineRows:true,reportClear:true,rowContinues:true,newestWaits:true,engineRowsFit:true,pageVerdict:true},
   source:{labelRecheck:true,joinWraps:true}},

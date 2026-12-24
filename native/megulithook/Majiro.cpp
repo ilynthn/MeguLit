@@ -172,7 +172,7 @@ namespace
   void SpecialHookMajiro(hook_context *context, HookParam *hp, TextBuffer *buffer, uintptr_t *split)
   {
     // Page labels and history use the exact same draw as the current line.
-    if (!hp->user_value && MajiroRows::Piece(context))
+    if (MajiroBody::Returning || !hp->user_value && MajiroRows::Piece(context))
       return buffer->clear();
     DWORD arg3 = context->stack[3]; // text
     buffer->from((LPCSTR)arg3);
@@ -240,7 +240,16 @@ bool InsertMajiroHook()
   if (newMajiro)
   {
     hp.type = NO_CONTEXT; // do not use return address for new majiro
-    return NewHook(hp, "Majiro2");
+    const bool hooked = NewHook(hp, "Majiro2");
+    if (hooked)
+      MajiroMessage::Arm(addr, []
+                         {
+        HookParam later;
+        later.address = MajiroBody::Draw;
+        later.text_fun = SpecialHookMajiro;
+        later.user_value = 0;
+        return NewHook(later, "Majiro"); });
+    return hooked;
   }
   else
   {

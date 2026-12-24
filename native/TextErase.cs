@@ -266,7 +266,8 @@ public static class TextErase{
     public static string Device="";public static double LastMs;
     public static void Open(string path){lock(Gate){Close();ModelPath=path;}}
     static void Close(){if(Session!=null)Session.Dispose();if(Model!=null)Model.Dispose();Session=null;Model=null;Tried=false;Device="";}
-    public static void Release(){lock(Gate)Close();}
+    // off the caller's thread, as TextDetect.Release
+    public static void Release(Func<bool> wanted){new System.Threading.Thread(delegate(){lock(Gate)if(!wanted())Close();}){IsBackground=true}.Start();}
     // Whether a line's textured patch can be refined here: the model and a hardware GPU (DirectML) to run it on.
     public static bool Available{get{lock(Gate)return Load();}}
     static bool Load(){

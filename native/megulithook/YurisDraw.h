@@ -71,7 +71,7 @@ static void OnGlyphSafe(const unsigned char *ch,const unsigned char *callerEsp){
 // The pen of the character the loop is about to draw, for YurisBody.h: inside its layer, with the font's cell (FONT SX / SY) and
 // the layer's node. The slots sit at fixed distances from the pen in the builds seen; PenOf checks what it reads there.
 static void ReadPen(const unsigned char *callerEsp){
- YurisBody::Pen=YurisBody::PenOf(callerEsp,XSlot,YSlot);
+ YurisBody::Pen=YurisBody::PenOf(callerEsp,XSlot,YSlot,*(const std::uint32_t *)(callerEsp-16)); // EDX in Gate's pushad block
  Frame=callerEsp;
 }
 static const unsigned char *HideSafe(const unsigned char *ch){

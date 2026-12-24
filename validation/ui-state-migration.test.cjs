@@ -59,6 +59,15 @@ test('keys that could hold secrets or are not state keys are still dropped',()=>
   const clean=cleanUiState({[`${prior}-ok`]:'1',[`${prior}-api-key`]:'x','megulit-token-x':'x','other-thing':'x',[`${prior}-big`]:'x'.repeat(50001),'megulit-ok':'2'});
   assert.deepEqual(Object.keys(clean).sort(),['megulit-ok',`${prior}-ok`]);
 });
+test('the pages send no value the service would not keep (a long reading history stays in the browser)',async()=>{
+  const S=await import('../web/reader/storage-names.js'),{cleanUiState}=require('../services/bridge.cjs');
+  for(const [size,kept] of [[S.MAX_VALUE,true],[S.MAX_VALUE+1,false]]){
+    const value='あ'.repeat(size);
+    assert.equal(S.sendable('megulit-backlog-session',value),kept);
+    assert.equal('megulit-backlog-session' in cleanUiState({'megulit-backlog-session':value}),kept,'the same limit on both sides');
+  }
+});
+
 test('ui_state hands the page the renamed keys; preserve_ui keeps the old file once and writes the upgraded one',async()=>{
   write({[`${prior}-gal-settings`]:'{"size":30}',[`${prior}-onboarding`]:'{"seen":true}','tome-ui-language':'zh'});
   const seen=await dispatch({action:'ui_state'});

@@ -16,6 +16,9 @@ class RpgmSource{
 }
 /* source.textPath and a page that reads its own line (WebTextPath.ownsLine: a record that knows its sentence) */
 function owns(h,s){return !!s&&s.ownsLine===true&&h?.textPath===s&&!s.stopped&&Profiles.get(h.profile,'source.textPath',false)===true;}
+/* 2026-12-24 (ハロルドの冒険第1話: the first sentence in the game's own letters, then typed again by the reader): the reader is lowered on the
+   title too, before the page has said any sentence. A page whose engine is known will own its first one: its text stays hidden. */
+function holds(h,s){return owns(h,s)||!!s?.engineKnown&&h?.textPath===s&&!s.stopped&&Profiles.get(h.profile,'source.textPath',false)===true;}
 /* source-gates.cjs: while the page owns the line, no other source (generic hook stream, placement, OCR) replaces it */
 function shouldBlock(h,origin){return owns(h,h?.textPath)&&origin!=='web'&&origin!=='rpgm';}
 const owned=new WeakMap();
@@ -35,4 +38,4 @@ function deliver(h,s,m){
  if(sequence>before&&h.state.hookSourceOrigin===m.engine&&h.state.hookSourceLine===m.line){owned.set(s,{pid,birth,sequence,line:m.line,owner:m.owner,engine:m.engine});return true;}
  return false;
 }
-module.exports={RpgmSource,deliver,clear,owns,shouldBlock};
+module.exports={RpgmSource,deliver,clear,owns,holds,shouldBlock};

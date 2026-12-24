@@ -312,7 +312,7 @@ internal sealed class ReaderPointerGate {
            window. The same button pressed again means that release never reached the hook (Windows drops a late hook without a
            word, see Guard): the handing is over, and this press is decided like any other. */
         if(handed!=null){
-            if(up==handed.Button){var h=handed;handed=null;PostButton(h.Window,message,mouse.Position,0);GameClick(h.Context,message,mouse);return true;}
+            if(up==handed.Button){var h=handed;handed=null;PostButton(h.Window,message,mouse.Position,0);GameClick(h.Context,message,mouse);return false;}
             if(index==handed.Button)handed=null;
         }
         if(gesture.Owner==null&&index<0)return false;
@@ -346,12 +346,15 @@ internal sealed class ReaderPointerGate {
            an option MeguLit drew in place of the game's hidden one did nothing). The option is painted through a pass region, so
            Windows delivers the press to the overlay, and the rule below (#133) made it MeguLit's: relayed to the page, which has
            nothing there. A press only on pass regions is the game's: the gate hands it, and its release, to the game's window under
-           that point, as if MeguLit painted nothing there. */
+           that point, as if MeguLit painted nothing there.
+           2026-12-24 live test (WHITE ALBUM2 (白色相簿2)): a game that asks Windows for the button's state and never reads the message
+           did not move on. The press is posted and also left to Windows: the state is the real one, and the overlay, which gets the
+           message Windows sends, never takes the foreground (ReaderActivationPolicy) and has nothing there. */
         if(gesture.Owner==null&&index>=0&&handed==null&&!context.Lookup&&context.Game!=IntPtr.Zero&&context.PassedOn(point.X,point.Y)&&
            IsWindowVisible(context.Overlay)&&GetAncestor(WindowFromPoint(mouse.Position),2)==context.Overlay){
             var window=GameWindowAt(context.Game,mouse.Position);
             if(window!=IntPtr.Zero){handed=new Handed{Window=window,Button=index,Context=context};
-                PostButton(window,Move,mouse.Position,0);PostButton(window,message,mouse.Position,ButtonFlags[index]);GameClick(context,message,mouse);return true;}
+                PostButton(window,Move,mouse.Position,0);PostButton(window,message,mouse.Position,ButtonFlags[index]);GameClick(context,message,mouse);return false;}
         }
         if(gesture.Owner==null){
             /* (user, issue #133: the speaker button still advanced the game) a click Windows delivers to the overlay is

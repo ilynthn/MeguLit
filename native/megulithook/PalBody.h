@@ -12,6 +12,8 @@
 // line's own markup has that reading, else a character of the line; a small one over the line that is no reading of it, a glyph of
 // unknown size, a sprite whose place or picture is not understood: the whole line stays the game's. Both pictures are kept while the
 // line stands, so the text comes back at once when the hide goes off.
+// A picture of the engine's own in the line (its code %0: a heart) is no character and has nothing to say to the reader: it stays in the
+// sprite, drawn by the game, and the characters after it keep their places.
 // A build whose dialogue call was not found never gets here: the write-back hides its line as before.
 #pragma once
 #include <cstdint>
@@ -40,27 +42,36 @@ struct Page {
   uintptr_t sprite = 0; unsigned long thread = 0; // of the dialogue
   long px = 0, py = 0, canvasW = 0, canvasH = 0; unsigned message = 0;
   std::vector<Glyph> glyphs;
-  Pixel *pixels = nullptr; long width = 0, height = 0; std::vector<Pixel> empty, full; // the sprite without the line and with it
+  Pixel *pixels = nullptr; long width = 0, height = 0; std::vector<Pixel> empty, full, before; // the sprite without the line and with it
   std::vector<EngineBody::Cell> cells; std::vector<long> sizes; struct Over { size_t at, n; std::string text; }; std::vector<Over> readings;
 
-  void clear() { if (shown) EngineBody::Cleared("softpal", message); shown = false; }
+  void clear(bool restored = false) { if (shown) (restored ? EngineBody::Restored : EngineBody::Cleared)("softpal", message); shown = false; }
   void forget() { clear(); call = Call(); drawing = waiting = sure = hidden = false; sprite = 0; glyphs.clear(); empty.clear(); full.clear(); }
   // -> the picture on the screen is not the one asked for: repaint() on the game's thread
   bool enable(bool value) {
     if (on == value) return false;
-    on = value; if (!on) { clear(); call = Call(); drawing = false; }
+    on = value; if (!on) { clear(true); call = Call(); drawing = false; }
     return sure && sprite && !waiting && hidden != on;
   }
   // the routine is called for the dialogue; -> the write-back stands aside
   bool line(const Call &from, const std::vector<Reading> &over) { if (!on) return false; forget(); call = from; markup = over; return true; }
   // the routine is called for something else
   void other() { call = Call(); }
-  void locked(unsigned long now, const uintptr_t *stack) { drawing = on && call.holds(now, stack); if (drawing) { thread = now; call = Call(); sure = true; glyphs.clear(); pixels = nullptr; empty.clear(); full.clear(); } }
+  void locked(unsigned long now, const uintptr_t *stack) { drawing = on && call.holds(now, stack); if (drawing) { thread = now; call = Call(); sure = true; glyphs.clear(); pixels = nullptr; empty.clear(); full.clear(); before.clear(); } }
+  static bool code(const std::string &t) { return t.size() > 1 && t[0] == '%' && t.find_first_not_of("0123456789", 1) == std::string::npos; }
+  // what the picture code drawn last changed is part of the sprite without the line
+  void keep() {
+    if (before.empty()) return;
+    std::vector<Pixel> now(before.size()); sure = sure && Copy(now.data(), pixels, now.size() * sizeof(Pixel));
+    for (size_t i = 0; sure && i < now.size(); i++) if (now[i] != before[i]) empty[i] = now[i];
+    before.clear();
+  }
   // before the glyph is drawn
   void glyph(Pixel *into, long w, long h, long x, long y, long size, const std::string &text) {
     if (!drawing || !sure) return;
     if (!pixels) { pixels = into; width = w; height = h; sure = into && w > 0 && h > 0 && w <= 8192 && h <= 8192 && w * h <= MaxPixels; if (sure) { empty.resize((size_t)w * h); sure = Copy(empty.data(), into, empty.size() * sizeof(Pixel)); } }
     if (!sure || into != pixels || w != width || h != height || size <= 0 || text.empty() || glyphs.size() >= MaxGlyphs) { sure = false; return; }
+    keep(); if (code(text)) { before.resize(empty.size()); sure = Copy(before.data(), into, before.size() * sizeof(Pixel)); return; }
     // an outline or a shadow draws the same glyph again a few pixels off, one by one or the whole line over again
     for (const Glyph &g : glyphs) if (g.text == text && g.size == size && std::labs(g.x - x) <= 4 && std::labs(g.y - y) <= 4) return;
     glyphs.push_back({x, y, size, text});
@@ -69,7 +80,8 @@ struct Page {
   // it does (placed)
   void unlocked(uintptr_t of, bool known, long x, long y, long cw, long ch) {
     if (!drawing) return;
-    drawing = false; if (!sure || !pixels || glyphs.empty()) { sure = false; return; }
+    drawing = false; if (sure && pixels) keep();
+    if (!sure || !pixels || glyphs.empty()) { sure = false; return; }
     full.resize(empty.size()); sure = Copy(full.data(), pixels, full.size() * sizeof(Pixel)) && inside() && layout(); if (!sure) return;
     sprite = of; waiting = !known; canvasW = cw; canvasH = ch; px = x; py = y;
     if (known && Copy(pixels, empty.data(), empty.size() * sizeof(Pixel))) { hidden = true; say(); }

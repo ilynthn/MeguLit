@@ -138,7 +138,7 @@ class OverlayPlacement {
       const blankStream = this.profile.placement?.drawWhileBlanking === true;
       const readerDraw = m.engine === 'krkr' && blankStream;
       const style = { ...(readerDraw && text ? { sourceToken: require('./island-source.js').token(text) } : {}),
-        ...(m.color ? { color: m.color } : {}), ...(typeof m.read === 'boolean' ? { read: m.read } : {}), ...(require('./text-paths.cjs').emBox(m) ? { emBox: require('./text-paths.cjs').emBox(m) } : {}),
+        ...(m.color ? { color: m.color } : {}), ...(m.color && m.look ? { look: m.look } : {}), ...(typeof m.read === 'boolean' ? { read: m.read } : {}), ...(require('./text-paths.cjs').emBox(m) ? { emBox: require('./text-paths.cjs').emBox(m) } : {}),
         /* the line stands in columns (ToMe_CHARS dir=v): the reader sets it top to bottom on the same boxes */
         ...(m.vertical === true ? { vertical: true } : {}) };
       /* 2026-11-21 (ファタモルガーナの館, owner's recording 02:57Z: the line just read came back in white for 0.7 s after each click): an
@@ -157,6 +157,8 @@ class OverlayPlacement {
         }
         // An engine page already knows the full sentence during typing.
         // Retire it before the empty page, even when no line was committed.
+        /* a page of lines the game draws itself (below) has no placed line; it goes with its rows */
+        if (this.current?.id !== id && this.rowPage?.some(r => r.id === id && r.nativeCells)) { this.visibleKey = ''; this.rowsCleared(id); return; }
         const pageRow = m.retire === true && this.ownsEngineRows() && this.rowPage?.at(-1);
         const retiring = pageRow || this.current;
         if (retiring?.id === id && !retiring.fallback && this.goneId !== id) {
@@ -227,14 +229,20 @@ class OverlayPlacement {
         this.rows({ id, text, rects: cells, nativeCells, bitmapPage: m.bitmapPage }, true);
         return;
       }
-      if (m.hidden !== true) { this.why('shown:' + id, 'not placed: line ' + (Number(m.line) || 0) + ' is drawn by the game itself (hidden=0)'); if (this.current?.id === id) this.clear(); const vis = flat.join(''); this.gameLine = vis ? { id, text: vis } : null; const vkey = vis + (m.emb ? '|emb' + m.emb : ''); if (vis && vkey !== this.visibleKey) { this.visibleKey = vkey; this.send({ type: 'textPlace', visible: true, text: vis, ...(this.hiding === true ? { hiding: true } : {}), ...(m.emb === 1 || m.emb === 2 ? { embedded: m.emb } : {}) }); } return; }
+      if (m.hidden !== true) { this.why('shown:' + id, 'not placed: line ' + (Number(m.line) || 0) + ' is drawn by the game itself (hidden=0)'); if (this.current?.id === id) this.clear(); const vis = flat.join(''); this.gameLine = vis ? { id, text: vis } : null; const vkey = vis + (m.emb ? '|emb' + m.emb : ''); if (vis && vkey !== this.visibleKey) { this.visibleKey = vkey; this.send({ type: 'textPlace', visible: true, text: vis, ...(this.hiding === true ? { hiding: true } : {}), ...(m.emb === 1 || m.emb === 2 ? { embedded: m.emb } : {}) }); }
+        /* 2026-12-24 (装甲悪鬼村正, 隐藏游戏原文 off): a page of columns the game draws itself. The reader's own box lay across the columns with its
+           translation; told where they stand, it sets the translation in a column beside them, as beside a bitmap the game keeps (littlecheese) */
+        /* the same for one line the game keeps while the rest is hidden (素晴らしき日々 after the skip key): from the reader's own box the translation
+           lay across the game's buttons */
+        if (m.vertical === true || m.beside === true) this.rows({ id, text, rects: OverlayPlacement.sane(rects, this.client), nativeCells: flat.map(() => true), canvas: m, ...(m.vertical === true && { vertical: true }) }, true);
+        return; }
       if (m.engine === 'gpu') this.gpuHiding = Date.now();
       else if (m.engine !== 'layout') this.engineHidden = true;
       /* 2026-12-23 source.engineLines: the engine follows its sentences on screen, so one it reports hidden again after it was gone is back
          (the player closed the game menu) and is placed anew, also on exactly the same boxes */
       if (id === this.goneId && this.profile?.source?.engineLines === true) { this.goneId = ''; this.lastKey = ''; }
       this.visibleKey = ''; this.why('placed:' + id + ':' + rects.length, 'placed: line ' + (Number(m.line) || 0) + ', ' + rects.length + ' characters, first box ' + (rects[0] ? [].concat(rects[0]).map(v => Math.round(Number(v) || 0)).join(',') : '-') + ' in client ' + this.client.join('x'));
-      this.emitLine({ id, engine: m.engine, text, rects, client: this.client.slice(), ...(m.currentOnly === true && { currentOnly: true }), ...style });
+      this.emitLine({ id, engine: m.engine, text, rects, client: this.client.slice(), ...(m.currentOnly === true && { currentOnly: true }), ...(m.approx === true && { approx: true }), ...style });
       if (m.nameRow && Array.isArray(m.nameRow.rects))
         this.rows({ id: id + '.name', text: m.nameRow.text, rects: rectsToClient({ ...m, rects: m.nameRow.rects }, this.client[0], this.client[1]) });
       if (m.engine !== 'gpu') this.rows({ id, text, rects: this.current && !this.current.fallback && this.current.id === id ? this.current.rects : null, /* N2System reports a paragraph once, however long it stays: its page follows the window to full screen */canvas: (m.reproject || m.engine === 'n2system') && m, vertical: m.vertical === true, ...(style.emBox ? { emBox: style.emBox } : {}),

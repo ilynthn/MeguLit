@@ -102,7 +102,7 @@ const PAGE_SCRIPT=String.raw`(function(){
     if(!/[\s　​﻿]/.test(ch)){var r=document.createRange();r.setStart(n,i);r.setEnd(n,i+len);var b=r.getClientRects();
      if(b.length&&b[0].width>0&&b[0].height>0){var q=b[0];if(!em)em=(parseFloat(cs.fontSize)||0)*dpr;if(prevTop!==null&&Math.abs(q.top-prevTop)>q.height/2)text+='\n';prevTop=q.top;text+=ch;rects.push([q.left*dpr,q.top*dpr,q.width*dpr,q.height*dpr]);}}
     i+=len;}}
-  return {rects:rects,text:text,hidden:hidden&&rects.length>0,sw:innerWidth*dpr,sh:innerHeight*dpr,em:em,color:gameColor(el,body)};}
+  return {rects:rects,text:text,hidden:hidden&&rects.length>0,sw:innerWidth*dpr,sh:innerHeight*dpr,em:em,color:gameColor(el,body),look:body?S.look:''};}
  /* The colour the game gives this line (read / unread colours), also while MeguLit hides it: the hide rule is lifted for one
     synchronous style read (nothing is painted in between) and put back. The first visible text node speaks for the line.
     2026-12-22 a name or a choice is read with the walk it is measured with (the dialogue's walk leaves their text out), and their
@@ -113,11 +113,18 @@ const PAGE_SCRIPT=String.raw`(function(){
     A glyph whose fill is transparent and only its text-shadow shows (塩味の夢の中's choice buttons on hover: color:transparent,
     text-shadow #ff859d) looks the shadow's colour; that is the colour the player sees. */
  function hex(c){var m=/rgba?\(([^)]*)\)/.exec(c||'');if(!m)return '';var p=m[1].split(/[ ,\/]+/).filter(Boolean);if(p.length<3||p.length>=4&&+p[3]===0)return '';var s='';for(var i=0;i<3;i++){var v=Math.max(0,Math.min(255,Math.round(+p[i])));if(!(v>=0))return '';s+=(v<16?'0':'')+v.toString(16);}return s;}
- function gameColor(el,body){var on=el.hasAttribute('data-megulit-hide'),h=document.documentElement,root=['data-megulit-uihide','data-megulit-uihide-v4','data-megulit-uinames'].filter(function(a){return h.hasAttribute(a);}),c='';
+ /* cfg.look (draw.webLook, 2026-12-24, 塩味の夢の中: pink letters with a pale shadow came back with a black outline): the outline and the
+    shadows of the same text node, in shares of its font size: s:<width>:<rrggbbaa> and h:<x>:<y>:<blur>:<rrggbbaa>, 'none' = bare letters */
+ function hexa(c){var a=/rgba?\(([^)]*)\)/.exec(c||''),h=hex(c);if(!h||!a)return '';var p=a[1].split(/[ ,\/]+/).filter(Boolean),v=p.length>=4?Math.max(0,Math.min(255,Math.round(+p[3]*255))):255;return h+(v<16?'0':'')+v.toString(16);}
+ function lookOf(cs){var em=parseFloat(cs.fontSize)||0,out=[],w=parseFloat(cs.webkitTextStrokeWidth)||0,k,re=/(rgba?\([^)]*\))\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px/g,m,n=function(v){return Math.round(v/em*1000)/1000;};if(!(em>0))return '';
+  if(w>0&&(k=hexa(cs.webkitTextStrokeColor)))out.push('s:'+n(w)+':'+k);
+  while((m=re.exec(cs.textShadow||''))&&out.length<16)if((k=hexa(m[1])))out.push('h:'+n(+m[2])+':'+n(+m[3])+':'+n(+m[4])+':'+k);
+  return out.join(';')||'none';}
+ function gameColor(el,body){S.look='';var on=el.hasAttribute('data-megulit-hide'),h=document.documentElement,root=['data-megulit-uihide','data-megulit-uihide-v4','data-megulit-uinames'].filter(function(a){return h.hasAttribute(a);}),c='';
   if(on||root.length){ensureStyle();var st=S.style;if(st.textContent.indexOf('data-megulit-still')<0)st.textContent+='html[data-megulit-still] *{transition:none!important}';h.setAttribute('data-megulit-still','');}
   try{if(on)el.removeAttribute('data-megulit-hide');root.forEach(function(a){h.removeAttribute(a);});
    var w=walker(el,body!==false),n;while((n=w.nextNode()))if(/\S/.test(n.data)&&painted(n.parentElement))break;
-   if(n){var cs=getComputedStyle(n.parentElement);c=hex(cs.webkitTextFillColor)||hex(cs.color)||hex(cs.textShadow);}}catch(e){}
+   if(n){var cs=getComputedStyle(n.parentElement);if(S.cfg.look&&body)S.look=lookOf(cs);c=hex(cs.webkitTextFillColor)||hex(cs.color)||hex(cs.textShadow);}}catch(e){}
   try{if(on)el.setAttribute('data-megulit-hide','');root.forEach(function(a){h.setAttribute(a,'');});if(on||root.length)getComputedStyle(el).color;}catch(e){}
   h.removeAttribute('data-megulit-still');return c;}
  function clearBody(){S.done=true;if(S.live)send({line:S.line,hidden:false,sw:innerWidth*(window.devicePixelRatio||1),sh:innerHeight*(window.devicePixelRatio||1),rects:[],text:''});S.live=false;S.last='';S.key='';S.first=null;}
@@ -189,7 +196,7 @@ const PAGE_SCRIPT=String.raw`(function(){
  /* cfg.line (the page is the line): showing the original is no new sentence; the line stays and is reported again, shown by the game
     (review of #2684: cleared and read again under a new number, the reader took it for a new line) */
  window.__megulitText={hide:function(on){on=!!on;if(S.on&&!on){if(!S.cfg.line)clearBody();clearUi();}S.on=on;apply();S.key='';later();return S.on;},want:function(t){S.wanted=String(t||'');later();},scan:scan,
-  config:function(c){c=c||{};var cfg={roles:c.roles===true,uiHide:c.uiHide===true,names:c.names===true,log:c.log===true,line:c.line===true,stay:c.stay===true};if(S.cfg.roles&&!cfg.roles||S.cfg.log&&!cfg.log)clearUi();S.cfg=cfg;apply();S.key='';later();return S.cfg;},
+  config:function(c){c=c||{};var cfg={roles:c.roles===true,uiHide:c.uiHide===true,names:c.names===true,log:c.log===true,line:c.line===true,stay:c.stay===true,look:c.look===true};if(S.cfg.roles&&!cfg.roles||S.cfg.log&&!cfg.log)clearUi();S.cfg=cfg;apply();S.key='';later();return S.cfg;},
   stop:function(){this.config({});this.hide(false);}};
  /* cfg.stay: a sentence may arrive in the very task that closes the menu, while nothing is marked: the observer runs before that task is
     painted, so the message layer is marked there and not 40 ms later */
@@ -308,7 +315,7 @@ class WebTextPath{
   const names=(legacy||cfg?.webNameHide===true)&&cfg?.names===true,choices=legacy||cfg?.webChoiceHide===true;
   const roles=cfg?.roles===true||names||choices||cfg?.rpgmBacklog===true;
   const c={roles,...(cfg?.textPath===true?{line:true}:{}),...(roles&&!cfg.roles?{uiOnly:true}:{}),...(cfg?.roles===true&&cfg?.rpgmMessageOnly===true?{windows:false}:{}),...(cfg?.tyranoBacklog===true?{log:true}:{}),
-   ...(cfg?.rpgmBacklog===true?{rpgmLog:true}:{}),...(choices?{uiHide:true}:{}),...(names?{names:true}:{}),...(cfg?.webMarkStays===true?{stay:true}:{}),...(cfg?.webRehide===true?{rehide:true}:{}),...(cfg?.rpgmUiSize===true?{uiSize:true}:{})};
+   ...(cfg?.rpgmBacklog===true?{rpgmLog:true}:{}),...(choices?{uiHide:true}:{}),...(names?{names:true}:{}),...(cfg?.webMarkStays===true?{stay:true}:{}),...(cfg?.webRehide===true?{rehide:true}:{}),...(cfg?.webLook===true?{look:true}:{}),...(cfg?.rpgmUiSize===true?{uiSize:true}:{})};
   if(JSON.stringify(c)===JSON.stringify(this.drawCfg))return;this.drawCfg=c;for(const p of this.pages.values())await this.sync(p);}
  async hide(on){this.on=!!on;if(this.on&&this.canary&&!this.canary.allowed('web')){this.on=false;this.onStatus('web invisible drawing off for this game (crash canary)');}
   for(const c of this.pages.values())await this.sync(c);}
@@ -319,13 +326,13 @@ class WebTextPath{
     page fills, is taken as it was. */
  pageTop(o){if(!this.pageAtBottom?.()||!this.client)return 0;const [cw,ch]=this.client,d=ch-o.sh;return Math.abs(cw-o.sw)<=2&&d>2&&d<ch/3?d:0;}
  wire(o){const top=this.pageTop(o),down=r=>Array.isArray(r)?[r[0],r[1]+top,r[2],r[3]]:r;
-  return formatChars({engine:o.engine==='rpgm'?'rpgm':'web',line:o.line,hidden:o.hidden,sw:o.sw,sh:o.sh+top,viewport:[0,0,o.sw,o.sh+top],rects:top?o.rects.map(down):o.rects,text:o.text,em:o.em,color:o.color,role:o.role,id:o.id,box:top&&o.box&&o.text?down(o.box):o.box,sel:o.sel});}
+  return formatChars({engine:o.engine==='rpgm'?'rpgm':'web',line:o.line,hidden:o.hidden,sw:o.sw,sh:o.sh+top,viewport:[0,0,o.sw,o.sh+top],rects:top?o.rects.map(down):o.rects,text:o.text,em:o.em,color:o.color,look:o.look,role:o.role,id:o.id,box:top&&o.box&&o.text?down(o.box):o.box,sel:o.sel});}
  /* the window's client changed: what stands on the page is told again on its new place (the page itself saw no change to report) */
  setClient(w,h){if(!(w>0&&h>0)||this.client&&this.client[0]===w&&this.client[1]===h)return;const was=this.client;
   const tops=[...this.rows.values()].map(o=>[o,this.pageTop(o)]);this.client=[w,h];if(this.stopped||!was)return;
   for(const [o,top] of tops)if(this.pageTop(o)!==top)this.onChars(this.wire(o));}
  report(payload,connection){if(this.stopped)return;let o;try{o=JSON.parse(payload);}catch{return;}if(o.status){this.onStatus(o.status);return;}
-  if(typeof o.engineName==='string'){this.onEngine?.(o.engineName);return;}
+  if(typeof o.engineName==='string'){this.engineKnown=true;this.onEngine?.(o.engineName);return;}
   if(!Array.isArray(o.rects))return;
   if(o.hidden&&this.canary){if(!this.armed){this.canary.arm('web');this.armed=true;}else this.canary.alive('web');}
   const key=o.role||o.ui?String(o.id||o.role):'line';if(o.text)this.rows.set(key,o);else for(const k of [...this.rows.keys()])if(k===key||key!=='line'&&k.startsWith(key))this.rows.delete(k);

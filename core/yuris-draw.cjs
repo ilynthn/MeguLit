@@ -11,7 +11,7 @@
 const path=require('path');
 const Profiles=require('./profiles/index.cjs');
 const {formatChars}=require('./text-paths.cjs');
-const RUN=/^ToMe_DRAWRUN engine=yuris body=(\d{1,10}) at=(\d{1,5}) layer=([0-9a-f]{1,8}) size=(\d{1,3}),(\d{1,3}) canvas=(\d{3,4}),(\d{3,4}) pen=([-\d,;]{3,300}) text=([^\u0000-\u001f]{1,80})$/u;
+const RUN=/^ToMe_DRAWRUN engine=yuris body=(\d{1,10}) at=(\d{1,5}) layer=([0-9a-f]{1,8}) size=(\d{1,3}),(\d{1,3}) canvas=(\d{3,4}),(\d{3,4})(?: ink=([0-9a-f]{6}(?:,[0-9a-f]{6}){0,3}):([0-3]{1,16}))? pen=([-\d,;]{3,300}) text=([^\u0000-\u001f]{1,80})$/u;
 const strip=s=>String(s||'').replace(/[\s　\u001f]/g,'');
 const half=c=>/^[\x20-\x7e｡-ﾟ]$/.test(c);
 function allowed(h){
@@ -51,7 +51,7 @@ function cells(draws){
  for(const d of draws){
   const near=Math.max(2,Math.round(d.sx/5));
   const old=out.find(c=>c.ch===d.ch&&c.layer===d.layer&&c.sx===d.sx&&c.sy===d.sy&&Math.abs(c.x-d.x)<=near&&Math.abs(c.y-d.y)<=near);
-  if(old){old.x=d.x;old.y=d.y;}else out.push({...d});
+  if(old)Object.assign(old,{x:d.x,y:d.y,ink:d.ink,under:old.ink&&old.ink!==d.ink?{ink:old.ink,x:old.x-d.x,y:old.y-d.y,twice:old.under?.ink===old.ink}:old.under});else out.push({...d});
  }
  return out;
 }
@@ -115,6 +115,16 @@ function waited(h,page){
  const [sw,sh]=page.canvas;
  h.charRects(formatChars({engine:'yuris',line:page.serial,hidden:true,sw,sh,rects:paused(h,page,got,body),text:body}));
 }
+/* the colour the engine draws most of the line in. What it drew under it in another colour goes along: at the glyph's own place, or more
+   than once, it is an outline; once and beside it, a shadow. Without either, dark text gets no outline here (draw.inkIsText) */
+function colour(h,page,got){
+ const count=new Map();
+ for(const c of got)if(c.ink)count.set(c.ink,(count.get(c.ink)||0)+1);
+ const ink=[...count].sort((a,b)=>b[1]-a[1])[0]?.[0],under=got.find(c=>c.ink===ink&&c.under)?.under,ring=under&&(under.twice||!under.x&&!under.y),key=h.lastSourceAt+'|'+ink+'|'+(under?.ink||'')+ring;
+ if(!ink||page.ink===key)return;
+ page.ink=key;
+ h.emit({type:'lineStyleSample',text:h.lastSource,style:{fill:'#'+ink,alpha:1,own:true,...(ring?{edge:'#'+under.ink,edgeAlpha:1}:under?{shadow:'#'+under.ink,shadowAlpha:1,shadowX:under.x,shadowY:under.y}:{})},origin:'draw-yuris'});
+}
 function place(h){
  const page=h.yurisBody;
  // draws that came before their line did: the hook's last line is still the message before this one
@@ -126,6 +136,7 @@ function place(h){
  if(got.some(c=>!onCanvas(c,page.canvas))){page.broken=true;return;}
  const text=[...body].slice(0,got.length).join('');
  const rects=got.map(c=>[c.x,c.y,half(c.ch)?Math.max(1,Math.round(c.sx/2)):c.sx,c.sy]);
+ colour(h,page,got);
  const key=text+'|'+rects.map(r=>r.join(',')).join(';');
  const done=got.length===[...body].length;
  if(page.sent===key&&page.done===done)return;
@@ -161,12 +172,12 @@ function receive(h,raw){
  if(page.broken)return;
  // a record that does not continue the last one: part of this message's draws is missing, nothing of it is placed
  if(at!==page.draws.length||page.canvas[0]!==canvas[0]||page.canvas[1]!==canvas[1]){page.broken=true;return;}
- const pens=m[8].split(';'),chars=[...m[9]];
+ const pens=m[10].split(';'),chars=[...m[11]],inks=m[8]?.split(',');
  if(pens.length!==chars.length||page.draws.length+chars.length>4000){page.broken=true;return;}
  for(let i=0;i<pens.length;i++){
   const pen=/^(-?\d{1,5}),(-?\d{1,5})$/.exec(pens[i]);
   if(!pen){page.broken=true;return;}
-  page.draws.push({ch:chars[i],x:Number(pen[1]),y:Number(pen[2]),sx,sy,layer:m[3]});
+  page.draws.push({ch:chars[i],x:Number(pen[1]),y:Number(pen[2]),sx,sy,layer:m[3],ink:inks?.[Number(m[9][i])]||''});
  }
  place(h);
 }

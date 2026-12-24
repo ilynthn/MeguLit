@@ -8,7 +8,7 @@ module.exports={engine:'siglus',bodyStream:'EmbedSiglus',settings:{source:{scrip
  /* 2026-12-23 a game nobody calibrated (no seed of its own): the glyph function is found by its structure in each build (a build where
     it is not found gets no hook). It leaves the dialogue, the options and, with the player's name-plate switch, the name undrawn, and
     says where its layout put them: the lines of a page stand on the engine's own rows until the engine clears it */
- uncalibrated:{draw:{sourceHide:7,engineBody:true,placedRubyFit:true},
+ uncalibrated:{draw:{sourceHide:7,engineBody:true,placedRubyFit:true,inkIsText:true},
   hide:{awayWithoutLine:true},
   page:{engineRows:true,reportClear:true,rowContinues:true,newestWaits:true,engineRowsFit:true,pageVerdict:true},source:{labelRecheck:true,joinWraps:true}},
  /* only once the engine side found this build's text layout (core/profiles/index.cjs) */

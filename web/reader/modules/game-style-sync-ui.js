@@ -113,7 +113,7 @@
  // Moves the box until MeguLit's first glyph ink sits where the game's first glyph ink was measured (client pixels).
  function correct(target){
   if(document.body.classList.contains('megulit-style-probing'))return false;
-  const text=document.querySelector('.sentence-text'),tok=text?.querySelector('.char-token');if(!tok)return false;const rect=tok.getBoundingClientRect();if(!rect.width||!rect.height)return false;
+  const text=document.querySelector('.sentence-text'),tok=text?.querySelector('.char-token:not([data-megulit-leading-space])');if(!tok)return false;const rect=tok.getBoundingClientRect();if(!rect.width||!rect.height)return false;
   const cs=getComputedStyle(tok),c=document.createElement('canvas').getContext('2d');c.font=cs.fontWeight+' '+cs.fontSize+' '+cs.fontFamily;
   const line=(text.textContent||'').split('\n')[0].slice(0,40)||tok.textContent,ml=c.measureText(line),m1=c.measureText(tok.textContent||line[0]||'あ');
   // An inline token's box is the font's content area; an inline-block one is centred in its line box.

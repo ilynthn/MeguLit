@@ -228,6 +228,8 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
     found:exe=>{gameProcessExe=exe;try{require('../core/game-handoff.cjs').remember(root,exe,game.executable);}catch(error){trace('handoff-not-kept',{error:error.message});}
      if(!playOnly&&currentLaunch()){runtime?.prepareGame(exe,{enter:true});preparedGeneration=runtime?.bindGeneration;}}});
   const bindReady=state=>{
+   /* switching learning mode on while the game runs binds it (launch-options.cjs reconnect), however it was started */
+   if(runtime&&!privateLaunchPolicy&&Number(state?.pid)>0)runtime.playing={id,executable:gameProcessExe,pid:Number(state.pid),started:state.started};
    if(playOnly||!currentLaunch())return;
    runtime?.prepareGame(gameProcessExe);
    preparedGeneration=runtime?.bindGeneration;
@@ -257,6 +259,14 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   const cancelled=()=>runtime?.launchCancelled===true;
   const waitForVisibleGame=(query,options)=>require('./game-readiness.cjs').waitForVisibleGame(query,{alive:rows=>rows.length>0,cancelled,...options});
   const ready=options=>waitForVisibleGame(()=>gameProcesses(root,focusExe),options);
+  /* 2026-12-24 a program made for Japanese Windows only stands at 「This Game is Japan Only」 with 日文区域 off as well: that copy is
+     closed and the Japanese environment starts it, for this launch only */
+  const japaneseStart=async(exe,refused,options={})=>{
+   trace('locale-fallback',{reason:'japanese-windows-only',pid:refused.pid});stage='locale-start';
+   const lib=runtime?.library?.()||new(require('../core/library.cjs').Library)(require('../core/layout.cjs')),start=()=>lib.locale.launch(exe,{trace,playOnly:disabled(),cancelled,...options,replace:refused.pid});
+   let result=await start();if(result.needLocaleEmulator){await lib.locale.ensure();result=await start();if(result.needLocaleEmulator)throw Error('LOCALE_EMULATOR_REQUIRED');}
+   return {pid:result.gamePid,started:result.started,locale:'japanese'};
+  };
   // Paths are passed as literal process arguments, never interpolated into a shell.
   /* If MeguLit cannot query processes here, launch anyway: a single-instance game handles a second start itself (v1.1.0). */
   let processQueryFailed=false,focused='absent';if(privateSteamPolicy){const running=await gameProcesses(root,game.executable);if(running.length)throw Error('RESTART_FROM_OWNER_TEST_ENTRY');}else if(!scriptStarted)try{focused=await require('./game-process.cjs').gameProcess(root,focusExe,{focus:true});}catch(error){if(error.message!=='PROCESS_QUERY_FAILED')throw error;processQueryFailed=true;trace('process-check-unavailable');}
@@ -374,7 +384,9 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   }else if(elevation||windowsLaunch){
    stage='windows-launch';
    await require('./game-process.cjs').shellOpen(root,game.executable);
-   stage='window-wait';state=await ready();
+   stage='window-wait';
+   try{state=await ready({japaneseOnly:!steamAppid&&!privateLaunchPolicy});}
+   catch(error){if(error.message!=='GAME_JAPANESE_ONLY')throw error;state=await japaneseStart(game.executable,error.refused);}
   }else{
    stage='process-start';markLaunch(id,'process-start');
    const steamApp=!!steamAppid;
@@ -439,9 +451,10 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
    /* E303: Steam may prepare a first start (cloud sync, install scripts) for longer than 15 s; wait up to 45 s for its window. */
    const startedAt=Date.now();
    const checkHelperHandoff=!!early&&!steamApp&&require('./locale-launch.cjs').josouOriginal(game.executable);
-   try{state=await waitForVisibleGame(anyProcess,{helper:steam||!!early,indirect:steam,checkHelperHandoff,helperError:'GAME_LAUNCH_FAILED',exit:()=>child.exit,trace,alive:rows=>rows.length>0||!!early&&!child.exit,...(steam?{attempts:180,timeout:45000}:textPath?{attempts:720,timeout:180000}:require('./emulator-games.cjs').emulatorOf(game.executable)?{attempts:240,timeout:60000}:{})});}/* an emulator opens its window after loading its game list or the game *//* ③ shadow start: BepInEx (IL2CPP) builds its interop assemblies on the first start, minutes before the game window */
+   try{state=await waitForVisibleGame(anyProcess,{helper:steam||!!early,indirect:steam,checkHelperHandoff,japaneseOnly:!steamApp&&!textPath&&!emulatorPlan,helperError:'GAME_LAUNCH_FAILED',exit:()=>child.exit,trace,alive:rows=>rows.length>0||!!early&&!child.exit,...(steam?{attempts:180,timeout:45000}:textPath?{attempts:720,timeout:180000}:require('./emulator-games.cjs').emulatorOf(game.executable)?{attempts:240,timeout:60000}:{})});}/* an emulator opens its window after loading its game list or the game *//* ③ shadow start: BepInEx (IL2CPP) builds its interop assemblies on the first start, minutes before the game window */
    catch(error){
     if(error.message==='LAUNCH_CANCELLED')throw error;
+    if(error.message==='GAME_JAPANESE_ONLY')state=await japaneseStart(game.executable,error.refused,{follow:followStart});else{
     if(textPath?.session.form&&child.exit){textPath.session.exited(child.exit.code??-1);await textPath.session.stop();}
     if(ownerSteam)throw Object.assign(Error('RESTART_FROM_OWNER_TEST_ENTRY'),{detail:error.code||error.message});
     /* E333 (user 2026-11-10, 女装山脈 with 以日文系统环境启动 off): many Japanese x86 games quit at once, without a window,
@@ -466,7 +479,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
     const lib=runtime?.library?.()||new(require('../core/library.cjs').Library)(require('../core/layout.cjs'));
     trace('locale-fallback',error.detail?{reason:error.detail}:{});stage='locale-start';const result=await lib.locale.launch(fallbackExe,{trace,playOnly:disabled(),cancelled,args:textPath?.path==='web'?textPath.args:[],follow:textPath?null:followStart});if(result.needLocaleEmulator)throw error;
     state={pid:result.gamePid,started:result.started,locale:'japanese'};
-    }
+    }}
    }
    if(ownerSteam)await ownerSteam.confirm(state?.pid);
    /* ③ dot font: the game must live 20 s with it, or the crash canary turns it off for this game */

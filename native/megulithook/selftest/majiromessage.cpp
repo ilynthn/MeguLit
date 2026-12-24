@@ -5,6 +5,7 @@
 #include "../MajiroMessageSig.h"
 #include "majiromessage-snippet.h"
 #include <cstdio>
+#include <initializer_list>
 #include <string>
 #include <vector>
 static int Failures = 0, Checks = 0;
@@ -48,6 +49,20 @@ int main() {
  Blanked("", &ok); Check(!ok, "an empty piece is left alone");
  Blanked("\x82", &ok); Check(!ok, "a piece cut inside a character is left alone");
  char small[2]; Check(!MajiroMessageSig::Blank("\x82\xdc", small, sizeof small), "a piece longer than the room is left alone");
+ { // a later build: mask 0x900, string draw 0x300 its one caller, proc 0x500 with the slot, the clear event and the bracket
+  std::vector<unsigned char> code(0x1000, 0xcc);
+  auto put = [&](unsigned at, std::initializer_list<int> b) { for (int v : b) code[at++] = (unsigned char)v; };
+  auto call = [&](unsigned at, unsigned to) { code[at] = 0xe8; Put(code, at + 1, to - at - 5); };
+  for (unsigned f : {0x300u, 0x500u, 0x700u}) put(f, {0x55, 0x8b, 0xec});
+  call(0x340, 0x900); put(0x506, {0x8b, 0x0d, 0x20, 0x0f, 0x40, 0, 0x85, 0xc9}); put(0x540, {0x68, 0x0b, 0x8a, 0xb3, 0x93}); call(0x545, 0xa00);
+  put(0x560, {0x68, 0x75, 0x81, 0, 0}); call(0x580, 0x300); call(0x720, 0x300);
+  auto later = [&](const std::vector<unsigned char> &c, MajiroMessageSig::Later *l) { return MajiroMessageSig::BuildLater(c.data(), c.size(), 0x400000, 0x100, 0xf00, 0x900, l); };
+  MajiroMessageSig::Later l;
+  Check(later(code, &l) && l.draw == 0x300 && l.proc == 0x500 && l.ret == 0x585 && l.slot == 0xf20 && l.events == 0xa00, "a later build: the string draw, proc, its slot and the event sender");
+  { auto bad = code; bad[0x561] = 0x76; Check(!later(bad, &l), "a later build without the bracket check: off"); }
+  { auto bad = code; bad[0x541] = 0x0c; Check(!later(bad, &l), "a later build without the clear event: off"); }
+  { auto bad = code; bad[0x760] = 0xe8; Put(bad, 0x761, 0x900 - 0x765); Check(!later(bad, &l), "two callers of the mask: off"); }
+ }
  printf("Majiro message: %d checks, %d failures\n", Checks, Failures);
  return Failures;
 }

@@ -57,20 +57,22 @@ internal sealed class CaptureSchedule : IDisposable {
  public void Next(){int epoch=Epoch;if(epoch>0)state.Write(0,epoch+1);}
  /* mode 5 (2026-12-07, 素晴らしき日々 ～不連続存在～ opening quotes): a picture scene of a game whose pictures carry text while the dialogue
     box is away (profile source.ocrScenePages); mode 4 is the same scene for a game with named picture templates (draw.artPages) */
- public void Activity(bool paused,bool skip=false,bool hiddenBox=false,bool pictureScene=false,bool readScene=false){state.Write(4,skip?2:readScene?5:pictureScene?4:paused?(hiddenBox?3:1):0);Next();}
+ public void Activity(bool paused,bool skip=false,bool hiddenBox=false,bool pictureScene=false,bool readScene=false,bool lineStands=false){state.Write(4,skip?(lineStands?6:2):readScene?5:pictureScene?4:paused?(hiddenBox?3:1):0);Next();}
  public bool ChoicesVisible{get{return state.ReadBoolean(24);}}
  public void ChoicePanel(bool visible){state.Write(24,visible);}
  public void Recovery(bool allowed){state.Write(8,allowed);}
  public void CloseBinding(){state.Write(0,-Math.Abs(Epoch));}
  public int Epoch{get{return state.ReadInt32(0);}}
  public bool Paused{get{return state.ReadInt32(4)!=0;}}
+ // the scene around the line is away while the engine still has the line on its page (core/gal-native.cjs lineStands)
+ public bool LineStands{get{return state.ReadInt32(4)==6;}}
  public void Search(bool active){state.Write(12,active);}
  bool Blocked(Use use,bool recovery){
   // Dialogue evidence belongs to the preceding line. The choices locator
   // still takes one frame for the group and user-initiated reads stay available.
   if(ChoicesVisible&&(use==Use.Verify||use==Use.Scene||use==Use.Art||use==Use.Dialog||use==Use.Marker))return true;
   int mode=state.ReadInt32(4);
-  if(mode==2)return true;
+  if(mode==2||mode==6&&use!=Use.BoxReturn)return true;
   /* 2026-12-18 live test (euphoria, cover mode off: the player hid the box with a right click and showed it again): the
      probe's hide paused every capture, its own with them, so the line came back only with the next line. Never while skipping. */
   if(use==Use.BoxReturn)return false;

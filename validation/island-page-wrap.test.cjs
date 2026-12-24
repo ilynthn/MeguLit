@@ -76,3 +76,28 @@ test('ISLAND: a one-row line stays one row and keeps its translation width; noth
     assert.ok(m.charRight <= 1280 && m.right <= 1281, 'nothing past the game client: ' + JSON.stringify(m));
   } finally { await browser.close(); }
 });
+
+/* 2026-12-24 live test (沙耶の唄 (沙耶之歌)): the game's glyphs are 24 px high and about 22 px apart; the reading font at 24 px ran past the
+   game's right edge, the last characters cut. A failed translation showed its bare code under the line. */
+test('Nitroplus page: every row is as wide as the game drew it at the game\'s size, and a failure is said in words', { skip: !chromium }, async () => {
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    await page.setContent(html); await page.addStyleTag({ content: '.megulit-island-pair .sentence-text{letter-spacing:var(--megulit-gal-jp-spacing,.035em)!important}' }); await page.addScriptTag({ content: code });
+    const nitro = (text, line, count, y) => page.evaluate(([text, line, rows, x1, y]) => {
+      const b = window.__megulitChinese, token = new window.MeguLitIslandPage.Page().source(text, 1, 0).token, n = [...text].length;
+      b.islandPage.page({ engine: 'nitroplus', line, same: line > 1, token });
+      b.islandPage.accept({ hookSourceEngine: 'nitroplus', hookSource: text, hookSequence: line, hookSourceLine: line });
+      b.islandPage.position({ engine: 'nitroplus_screen_v1', token, line, rows, x0: 60, x1, y0: y, y1: rows.at(-1)[2], size: 24, sw: 1280, sh: 720, count: n });
+    }, [text, line, [...Array(count)].map((_, i) => [i * 31, 60, y + i * 36]), 60 + 30 * 22, y]);
+    const two = '注意すれば、こいつらの会話の意味を酌み取れないこともないのだ。おかげで僕は辛うじてこいつらの不信感を誤魔化せるのだろう。', one = '注意すれば、こいつらの会話の意味を酌み取れないこともないのだ。';
+    await nitro(two, 1, 2, 60); await nitro(one, 2, 1, 200); await frames(page);
+    for (const text of [two, one]) {
+      const m = await measure(page, text), size = await page.evaluate(text => getComputedStyle([...document.querySelectorAll('.megulit-island-pair .sentence-text')].find(n => n.textContent === text)).fontSize, text);
+      assert.ok(m.charRight <= 60 + 30 * 22 + 24 + 2, 'inside the game\'s row: ' + JSON.stringify(m)); assert.equal(size, '24px', 'at the game\'s size');
+    }
+    await page.waitForFunction(text => window.__sent.some(m => m.text === text), one, { timeout: 5000 });
+    const shown = await page.evaluate(text => { const m = window.__sent.find(m => m.text === text); window.__megulitChinese.deliverPageTranslation(m.id, '', true, 'TRANSLATION_UNAVAILABLE'); return document.body.innerText; }, one);
+    assert.doesNotMatch(shown, /TRANSLATION_/); assert.match(shown, /翻译暂不可用/);
+  } finally { await browser.close(); }
+});

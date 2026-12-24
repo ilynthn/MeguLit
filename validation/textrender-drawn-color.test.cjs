@@ -61,7 +61,15 @@ test('the KiriKiri text path samples the drawn glyphs and the reader is wired to
  const s=read('native/krkrtext/script.inc');
  assert.match(s,/st\.trSample=function\(\)\{/);assert.match(s,/T\.getMainPixel\(x,y\)/);assert.match(s,/try \{this\.trSample\(\);\}/);
  assert.match(s,/this\.trTailA\+' color='\+h\+this\.trTailB/);
- assert.match(read('web/reader/modules/text-place.js'),/b\.lineColorDrawn\?\.\(m\.text, m\.color, draw\)/);
+ assert.match(read('web/reader/modules/text-place.js'),/b\.lineColorDrawn\?\.\(m\.text, m\.color, draw, m\.look\)/);
+});
+
+test('一页几句一起画出来、台词随后一句句到：每一句都是游戏的颜色',()=>{
+ const r=reader({textColor:'#ffffff'}),page=['朝の教室は静かだった。','だれもいない。','窓の外は青い。'];
+ r.b.lineColorFor('前の台詞です。',1);r.b.lineColorDrawn('前の台詞です。','#ffffff');
+ for(const t of page)r.b.lineColorDrawn(t,'#ff9090');
+ page.forEach((t,i)=>{r.b.lineColorFor(t,i+2);assert.equal(r.color(),'#ff9090',t);});
+ r.b.lineColorFor('関係のない台詞。',9);assert.equal(r.color(),'');
 });
 
 test('a source with ruby readings or a stage note still matches the drawn line; an unrelated line does not',()=>{

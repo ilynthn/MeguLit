@@ -71,7 +71,9 @@ test('binding a game and showing its first line loads no system font family in t
  const steps=[...attachSteps(game,0),{page:bound,pageTimeoutMs:25000},{t:400,hb:{type:'hookSource',text,sourceName:'hook',sourceCode:'',hookActive:true}},
   {page:drawn,pageTimeoutMs:25000},{page:report},{mark:'first line drawn',settle:0},{t:1600}];
  /* keep: the replay's logs stay in work (removed by t.after) so a failure can quote them */
- const out=await replay({game,steps,before:[seen],models:false,sampleEvery:90,fontLoads:true},{work,keep:true});
+ /* no engine is named for this game: with the hide on, the first line would be the game's own to show while MeguLit learns its places from it,
+    and the reader would draw nothing. With the hide off the reader draws beside the game from the first line, the frame this test is about */
+ const out=await replay({game,steps,galPreferences:{hookAutoStart:false,bindEnabled:true,maskMode:'hook',hookProfile:'read',hookHide:false},before:[seen],models:false,sampleEvery:90,fontLoads:true},{work,keep:true});
  assert.deepEqual(out.errors,[]);
  const drewLine=out.samples.some(s=>s.hookSource===text&&(s.glyphs||[]).some(g=>g.text&&text.includes(g.text)));
  /* not drawn (cause still unknown, see above): say what the page received, the hook state, what the reader showed and its last log lines */

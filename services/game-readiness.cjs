@@ -38,8 +38,9 @@ async function startProcess(file,args,cwd,errorCode,spawnProcess=spawn,env=null)
 /* A start is over when nothing of it is left, not when a clock says so (2026-12-23, a cold PC: the locale helper needed 13 s to start
    the game, the window was up 0.6 s later and the wait gave up 1.5 s after that). `alive(processes)` says whether what was started still
    runs (its helper or the game itself): attempts and timeout then count from the last sample that found it running. Without `alive` they
-   bound the whole wait. cancelled(): the player stopped waiting. */
-async function waitForVisibleGame(query,{alive=()=>false,cancelled=()=>false,attempts=60,interval=250,stableSamples=4,timeout=15000,exit,helper=false,helperError='LE_HELPER_FAILED',checkHelperHandoff=false,indirect=false,trace=()=>{},sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
+   bound the whole wait. cancelled(): the player stopped waiting. japaneseOnly: the caller can start the program again when it stands at
+   its own 「This Game is Japan Only」 message (GAME_JAPANESE_ONLY, core/locale-emulator.cjs). */
+async function waitForVisibleGame(query,{alive=()=>false,cancelled=()=>false,attempts=60,interval=250,stableSamples=4,timeout=15000,exit,helper=false,helperError='LE_HELPER_FAILED',checkHelperHandoff=false,indirect=false,japaneseOnly=false,trace=()=>{},sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
  let pid=null,started='',pending=null,stable=0,seenProcess=false,exitLogged=false,answered=false,lastError=null;
  let absentAfterHandoff=0,sawWindow=false,absenceStartedAt,cleanExitAt=null;
  let deadline=Date.now()+timeout;
@@ -53,6 +54,7 @@ async function waitForVisibleGame(query,{alive=()=>false,cancelled=()=>false,att
   const priorExit=exit?.();
   const handoffComplete=priorExit?.code===0&&!priorExit.signal;
   let processes;try{processes=await query();answered=true;}catch(error){absentAfterHandoff=0;lastError=error;if(!lastError.logged){trace('process-query-failed',{error:error.message});lastError.logged=true;}running([]);if(i+1<attempts)await sleep(interval);continue;}
+  const refused=japaneseOnly&&processes.find(p=>p.japaneseOnly);if(refused)throw Object.assign(Error('GAME_JAPANESE_ONLY'),{refused});
   const visible=processes.filter(p=>p.visible);
   pending=processes[0]||null;
   if(pending&&!seenProcess){seenProcess=true;trace('game-process-seen',{pid:pending.pid,started:pending.started});}

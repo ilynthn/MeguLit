@@ -36,7 +36,7 @@
     'body.megulit-placed .sentence-window.megulit-place-window{left:0!important;top:0!important;right:auto!important;bottom:auto!important;width:100vw!important;height:100vh!important;max-height:none!important;margin:0!important;padding:0!important;background:none!important;border:0!important;box-shadow:none!important;outline:0!important;backdrop-filter:none!important;overflow:visible!important;transform:none!important;pointer-events:none}',
     'body.megulit-placed .sentence-window.megulit-place-window::before,body.megulit-placed .sentence-window.megulit-place-window::after{display:none!important}',
     'body.megulit-placed .megulit-box-deco,body.megulit-placed .sentence-window:not(.megulit-place-window){display:none!important}',
-    'body.megulit-placed .megulit-place-window .sentence-text{position:absolute!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;margin:0!important;padding:0!important;transform:var(--megulit-gal-jp-outlines,none)!important;overflow:visible!important}',
+    'body.megulit-placed .megulit-place-window .sentence-text{position:absolute!important;font-variant-ligatures:none!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;margin:0!important;padding:0!important;transform:var(--megulit-gal-jp-outlines,none)!important;overflow:visible!important}',
     'body.megulit-native-cells .megulit-place-window .char-token.megulit-native-cell,body.megulit-placed .megulit-place-window .sentence-text.megulit-native-sentence{opacity:0!important}',
     'body.megulit-placed .megulit-place-window .megulit-page-lines{display:none!important}',
     /* 2026-11-21 (ファタ two-row page: every placed row 11 px under its box): the reader's line-height margin (gal.js, a more specific
@@ -68,7 +68,7 @@
     'html body .sentence-window .megulit-cn-row.megulit-vertical-row{writing-mode:vertical-rl!important;text-align:start!important;overflow-wrap:anywhere;width:auto!important}',
     'body.megulit-placed .megulit-place-window .megulit-cn-row.megulit-vertical-row{left:auto!important}',
     'html body .sentence-window .megulit-cn-row.megulit-vertical-row .megulit-cn-output{text-align:start!important}',
-    'html body .sentence-window .megulit-cn-row.megulit-vertical-row[data-vscroll]{overflow-x:auto;overflow-y:hidden;overscroll-behavior:contain;scrollbar-width:none;-webkit-mask-image:linear-gradient(to right,transparent,#000 1.6em);mask-image:linear-gradient(to right,transparent,#000 1.6em)}',
+    'html body .sentence-window .megulit-cn-row.megulit-vertical-row[data-vscroll]{overflow-x:auto;overflow-y:hidden;overscroll-behavior:contain;scrollbar-width:none}',
     'body.megulit-place-garbled .sentence-window.megulit-hook-reader{visibility:hidden!important}', /* a broken copy of the game's Japanese line: the game's own text is drawn instead */
     /* fallback (the game drew its line blank but said nowhere where): the reader keeps its own place, without any plate */
     'body.megulit-place-fallback .sentence-window.megulit-hook-reader,body.megulit-place-fallback .sentence-window.megulit-hook-reader .megulit-cn-row,body.megulit-place-game-drawn .sentence-window.megulit-hook-reader,body.megulit-place-game-drawn .sentence-window.megulit-hook-reader .megulit-cn-row{background:none!important;border-color:transparent!important;box-shadow:none!important;backdrop-filter:none!important}',
@@ -80,6 +80,9 @@
     'body.megulit-place-game-drawn.megulit-anchored .sentence-window.megulit-hook-reader .sentence-text:not(.megulit-old-line),body.megulit-place-game-drawn.megulit-placed .sentence-window.megulit-hook-reader .sentence-text:not(.megulit-old-line){visibility:hidden!important}',
     'body.megulit-place-game-drawn.megulit-game-line-brief .sentence-window.megulit-hook-reader .sentence-text:not(.megulit-old-line){visibility:hidden!important}',
     'body.megulit-place-game-drawn .sentence-window.megulit-hook-reader .megulit-cn-row{visibility:visible!important}',
+    /* not while the game's text is learned from its picture (host-surface.css megulit-game-draws): nobody knows yet where that text is,
+       and the translation stood across it (あやかしびと（妖人） trial, 2026-12-24) */
+    'body.megulit-place-game-drawn.megulit-game-draws:not(.megulit-cover-frame-on) .sentence-window.megulit-hook-reader .megulit-cn-row{visibility:hidden!important}',
     'body.megulit-place-game-drawn.megulit-game-embedded .sentence-window.megulit-hook-reader .megulit-cn-row{visibility:hidden!important}',
     /* layer 4 page model: older lines of the page (their own .sentence-text, placed like the current one) */
     'body.megulit-cleared-translation .megulit-hook-reader .megulit-cn-row{display:none!important}',
@@ -221,7 +224,7 @@
        the box ends; the box takes its widest row, so the box's centring and the translation's auto margins stay centred with it */
     if (anchor.center && win.classList.contains('megulit-game-rows')) { const bounds = tokenBounds(), cs = getComputedStyle(win), room = win.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
       if (bounds && bounds[1] - bounds[0] > room + .5) set(win, 'min-width', Math.ceil(parseFloat(cs.width) + bounds[1] - bounds[0] - room) + 'px'); }
-    const tok = sentence.querySelector('.char-token'), wr = win.getBoundingClientRect(), tr = tok?.getBoundingClientRect();
+    const tok = sentence.querySelector('.char-token:not([data-megulit-leading-space])'), wr = win.getBoundingClientRect(), tr = tok?.getBoundingClientRect();
     let left = anchor[0] - wr.width / 2;
     if (tr?.width && fitRow && !inlineTranslation) {
       const bounds = tokenBounds();
@@ -323,6 +326,8 @@
   let fitBottom = null, ownBottom = null;
   /* where the game's own data ends the window's text (placeBand `text`): its buttons are outside of it */
   b.textPlaceOwnBottom = win => win === bandWindow ? ownBottom : null;
+  /* a page the layer hides in the game and MeguLit draws on its places (cover-frame.js) */
+  b.textPlacePageHeld = () => !!(on && page?.armed && page.awake);
   b.textPlaceDialogueBottom = win => win === bandWindow ? fitBottom : null;
   function clearBandFit(win) {
     if (fitBottom == null) return;
@@ -999,7 +1004,7 @@
   function clearVerticalRow(row, vertical) {
     row.classList.toggle('megulit-vertical-row', vertical);
     for (const p of ['left', 'right', 'top', 'width', 'height', 'max-width', 'max-height', 'translate', 'font-size', 'line-height']) row.style.removeProperty(p);
-    row.removeAttribute('data-vscroll'); row.removeAttribute('data-scroll');
+    for (const k of ['data-vscroll', 'data-scroll', 'data-more', 'data-fade-top']) row.removeAttribute(k);
     for (const o of row.querySelectorAll('*')) { o.style.removeProperty('font-size'); o.style.removeProperty('line-height'); }
   }
   function verticalRow(row, rs, all, bounds, size, win = null) {
@@ -1023,10 +1028,15 @@
     for (const o of row.querySelectorAll('*')) { set(o, 'font-size', 'inherit'); set(o, 'line-height', 'inherit'); }
     const fits = () => row.scrollWidth <= room + 1;
     if (!fits() && !only) shrinkTo([row], base, Math.ceil(base * .85), fits);
-    if (!fits()) { set(row, 'max-width', room + 'px'); row.setAttribute('data-vscroll', ''); if (had && scroll) row.scrollLeft = scroll; }
+    /* whole columns: a column cut down the middle reads as another character */
+    if (!fits()) {
+      const pitch = parseFloat(getComputedStyle(row).lineHeight), columns = Math.floor(room / pitch);
+      set(row, 'max-width', (columns > 0 ? columns * pitch : room) + 'px'); row.setAttribute('data-vscroll', ''); if (had && scroll) row.scrollLeft = scroll;
+    }
     if (right) edge = before + Math.min(room, row.getBoundingClientRect().width);
     if (!win) set(row, 'right', Math.max(0, innerWidth - edge) + 'px');
     place(); place();
+    b.gameFit?.refreshScroll?.(row);
   }
   function pageMap() {
     const map = mapper(page.client), prefs = b.galPreferences?.() || {};
@@ -1650,7 +1660,7 @@
     if (m?.gone === true) { pageCleared(m.text); return; } if (m && Array.isArray(m.rects) && m.text && [...String(m.text)].filter(c => !blank(c)).join('') !== goneText) goneText = '';
     const draw = Number.isSafeInteger(m?.sourceToken) ? m.id + '/' + m.sourceToken : undefined;
     if (m?.text && typeof m.read === 'boolean') b.lineReadDrawn?.(m.text, m.read, draw);
-    if (m?.text && typeof m.color === 'string') { b.lineColorDrawn?.(m.text, m.color, draw); if (profileOn('page.lineAhead')) b.lineColorAhead?.(m.text, m.color); }
+    if (m?.text && typeof m.color === 'string') { b.lineColorDrawn?.(m.text, m.color, draw, m.look); if (profileOn('page.lineAhead')) b.lineColorAhead?.(m.text, m.color, m.look); }
     /* core/overlay-placement.cjs sourceShown: the line it said the game drew is no longer the game's (the next one came hidden) */
     if (m?.visible === false) { if (drawnByGame && drawnByGame === [...String(m.text || '')].filter(c => !blank(c)).join('')) { drawnByGame = ''; drawnHiding = false; drawnEmbedded = 0; } schedule(); return; }
     if (m?.visible === true) { const vis = [...String(m.text || '')].filter(c => !blank(c)).join(''), cur = line && !line.fallback ? [...String(line.text || '')].filter(c => !blank(c)).join('') : '';

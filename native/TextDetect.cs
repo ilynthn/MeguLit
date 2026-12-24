@@ -33,7 +33,10 @@ public static class TextDetect{
         }
     }
     // Cover off (or a box given again): the session and the model let go, the GPU memory they hold with them.
-    public static void Release(){lock(Gate)Close();}
+    // Off the caller's thread, which is the bridge's own: a warm-up or a run holds Gate for as long as it takes (2026-12-23 live
+    // test: 14 s on a busy PC), and the bridge waited there with its click regions, layout and layer not moving. wanted is asked
+    // under the lock as for Warm: cover turned on again before this ran, the model stays.
+    public static void Release(Func<bool> wanted){new System.Threading.Thread(delegate(){lock(Gate)if(!wanted())Close();}){IsBackground=true}.Start();}
     static void Shape(int width,int height,out int w,out int h){
         double scale=Math.Min(1.0,(double)Side/Math.Max(width,height));
         w=Math.Max(32,(int)Math.Round(width*scale/32)*32);h=Math.Max(32,(int)Math.Round(height*scale/32)*32);

@@ -15,11 +15,12 @@
     typedef int(__fastcall *DrawFn)(uint8_t *, void *, uint8_t *);
     static UpdateFn Update = nullptr; static DrawFn Draw = nullptr; static void *Glyph = nullptr;
     static uint32_t SpriteTable = 0, WindowTable = 0;
-    static volatile LONG Ready = 0, Told = 0, Shown = 0;
+    static volatile LONG Ready = 0, Led = 0, Shown = 0;
+    static DWORD Since = 0;   // the first update of a message window, while none has led to its text yet
     static CRITICAL_SECTION Guard;
     struct Cell { const void *glyph; int id, row, index, len; uint8_t text[2]; long x, y, w, h; bool placed, told; };
     enum { MaxCells = 600, MaxRows = 40, MaxPages = 4 };
-    struct Page { const uint8_t *sprite; int n, rows; unsigned m[MaxRows]; DWORD drawn; Cell c[MaxCells]; };
+    struct Page { const uint8_t *sprite; float unit; int n, rows; unsigned m[MaxRows]; DWORD drawn; Cell c[MaxCells]; };
     static Page Pages[MaxPages]; static int NPages = 0, NextId = 0;   // under Guard
     // inside one draw of a message's text, on the thread that draws
     static Page *Now = nullptr; static int At = 0; static DWORD Thread = 0;
@@ -37,6 +38,24 @@
         return *(const uint32_t *)p == SpriteTable ? p : nullptr;
       }
       __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+    }
+    // The engine draws its 2D in a 3D scene: a draw call's matrix moves in units of the scene, y up from the picture's top, while a
+    // glyph's own pen and size are pixels. This is how many pixels of the picture one unit is, out of the camera the text's
+    // component carries: its distance from the picture, the near plane and half its width, half the picture's width in pixels.
+    // Rance X: 960 * 10 / (2.67949 * 20) = 179.137, and its text at 337, 920 has the matrix 1.88123, -5.13569. 0: not readable
+    static float UnitOf(const uint8_t *window, long *w, long *h)
+    {
+      __try
+      {
+        const uint8_t *c = Ptr(window, 0xa4);
+        const float distance = *(const float *)(c + 0x164), half = *(const float *)(c + 0x174), high = *(const float *)(c + 0x178);
+        const float near_ = *(const float *)(c + 0x184), wide = *(const float *)(c + 0x190), tall = *(const float *)(c + 0x194);
+        if (!(distance > 0 && near_ > 0 && wide > 0 && tall > 0 && half >= 160 && half <= 4096 && high >= 120 && high <= 4096)) return 0;
+        const float unit = half * near_ / (wide * distance), other = high * near_ / (tall * distance);
+        *w = (long)(half * 2 + 0.5f); *h = (long)(high * 2 + 0.5f);   // the picture every place is told in
+        return fabsf(unit - other) <= unit * 0.01f ? unit : 0;
+      }
+      __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
     }
     // the sprite's characters in order; -1 when it does not read as text
     static int Read(const uint8_t *sprite, Cell *out)
@@ -83,7 +102,7 @@
     static Cell Fresh[MaxCells];
     // what the window's text is now. It grows while the script adds to it: what was there keeps its characters. Anything else is a
     // new page
-    static void Follow(const uint8_t *sprite)
+    static void Follow(const uint8_t *sprite, float unit)
     {
       Page *p = PageOf(sprite);
       const int n = Read(sprite, Fresh);
@@ -93,6 +112,7 @@
         if (NPages == MaxPages) { Clear(Pages[0]); memmove(Pages, Pages + 1, sizeof(Page) * (MaxPages - 1)); NPages--; }
         p = &Pages[NPages++]; p->sprite = sprite; p->n = p->rows = 0;
       }
+      p->unit = unit;
       if (n < 0) { Clear(*p); return; }
       bool grows = p->n > 0 && n >= p->n;
       for (int i = 0; grows && i < p->n; i++) { const Cell &a = p->c[i], &b = Fresh[i]; grows = a.row == b.row && a.index == b.index && a.len == b.len && !memcmp(a.text, b.text, (size_t)a.len); }
@@ -132,7 +152,7 @@
         }
         const float *m = (const float *)(param + 8);
         const float sx = m[0], sy = m[5];
-        const long left = (long)floorf(x * sx + y * m[4] + m[12] + 0.5f), top = (long)floorf(x * m[1] + y * sy + m[13] + 0.5f);
+        const long left = (long)floorf(x * sx - y * m[4] + m[12] * Now->unit + 0.5f), top = (long)floorf(y * sy - x * m[1] - m[13] * Now->unit + 0.5f);
         w = (long)(w * sx + 0.5f); h = (long)(h * sy + 0.5f);
         if (w < 1 || h < 1 || w > 2000 || h > 2000 || labs(left) > 20000 || labs(top) > 20000) return;
         const bool same = c.placed && c.x == left && c.y == top && c.w == w && c.h == h;
@@ -217,13 +237,27 @@
     {
       const int result = Update(window, edx, a, b, c, d);
       if (!On || *(const uint32_t *)window != WindowTable) return result;
-      if (const uint8_t *sprite = SpriteOf(window))
+      long w = 0, h = 0;
+      const float unit = UnitOf(window, &w, &h);
+      const uint8_t *sprite = unit > 0 ? SpriteOf(window) : nullptr;
+      if (!sprite && !Led)
       {
-        if (!InterlockedExchange(&Told, 1)) Msg::Log("ToMe_DRAWRUN engine=alicesoft on: message window view");
-        EnterCriticalSection(&Guard); Follow(sprite); LeaveCriticalSection(&Guard);
+        // the known window leads to its text from its first frame on. One that does not is another build: the text streams are
+        // the source again
+        const DWORD now = GetTickCount();
+        if (!Since) Since = now | 1;
+        else if (now - Since > 2000 && InterlockedCompareExchange(&Led, 2, 0) == 0) State("ToMe_DRAWRUN engine=alicesoft off: the message window does not lead to its text");
+      }
+      if (sprite && Led != 2)
+      {
+        if (!Led) { Ev e = {}; e.kind = 'v'; e.w = w; e.h = h; Put(e); }
+        Led = 1;
+        EnterCriticalSection(&Guard); Follow(sprite, unit); LeaveCriticalSection(&Guard);
       }
       return result;
     }
+    // a new reader does not know the picture size: the next window tells it again
+    static void Again() { InterlockedCompareExchange(&Led, 0, 1); }
     // the watcher thread: a window that is not drawn any more has no characters on the screen
     static void Tick()
     {
@@ -265,9 +299,11 @@
         void *at[3] = {(void *)(uintptr_t)glyph, draw, update}, *gate[3] = {(void *)&OnGlyph, (void *)&OnDraw, (void *)&OnUpdate}, **orig[3] = {&Glyph, (void **)&Draw, (void **)&Update};
         for (int i = 0; i < 3 && !why; i++) if (MH_CreateHook(at[i], gate[i], orig[i]) != MH_OK || MH_EnableHook(at[i]) != MH_OK) why = "hook failed";
       }
-      if (why) { Failed = true; Msg::Log("ToMe_DRAWRUN engine=alicesoft off: %s", why); return false; }
+      if (why) { Failed = true; State("ToMe_DRAWRUN engine=alicesoft off: %s", why); return false; }
       InterlockedExchange(&Ready, 1);
       InterlockedExchange(&Installed, 1);
+      // told now, not with the first window: until then LunaHook's stream gives the title's buttons as a sentence (Rance X)
+      State("ToMe_DRAWRUN engine=alicesoft on: message window view");
       return true;
     }
   }

@@ -2,7 +2,7 @@
 import {performanceDiagnostic} from './performance-diagnostic.js';
 import {installPermissionCard} from './permission-card.js';
 import {modules} from './module-list.js';
-import {persisted,stateKey,withOldNames} from './storage-names.js';
+import {persisted,stateKey,sendable,withOldNames} from './storage-names.js';
 import {hostRegionMessage,installHostRegions} from './host-regions.js';
 import {installHostTransport} from './host-transport.js';
 import {installLearningNotice} from './learning-notice.js';
@@ -25,14 +25,19 @@ async function restorePreferences(){
  if(request===restoring){restoring=null;deliver(result);}
  else deliver({replies:result?.replies?.filter(r=>r.method!=='galStatus')});
 }
-function snapshot(){const values={...uiState};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(stateKey(key))values[key]=localStorage.getItem(key);}return withOldNames(values);}
+function snapshot(){const values={...uiState};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i),value=localStorage.getItem(key);if(sendable(key,value))values[key]=value;}return withOldNames(values);}
+/* 2026-12-24 (ハロルドの冒険第1話: a short sentence was typed out, went, and was typed again): every message is a service call of its own on
+   a thread of its own, and a typing line reports its region at each character. Calls overtake each other, so an older, shorter region
+   could be put on the window after the whole line's. The reports of this page are numbered; the service drops one that comes late. */
+const regionPage=Date.now()+':'+Math.random();let regionOrder=0;
+const numbered=message=>message.type==='galHitRegions'?{...message,page:regionPage,order:++regionOrder}:message;
 window.__megulitTranslateRequest=payload=>{let message;try{message=JSON.parse(payload);}catch{return;}
  if(message.type==='loadGalPreferences'){restorePreferences().catch(error=>{status.textContent=String(error);});return;}
  if(message.type==='galLookup'&&window.__megulitLookupDismissing)message={...message,open:true};
  if(message.type==='uiState'){uiState=snapshot();api('preserve_ui',{values:uiState,megulitKeys:2}).catch(()=>{});return;}
  /* a message that never reached the service is said to the page, so a module waiting on the bridge's answer to it asks again
     (interaction.js: a region report and its regionShown) */
- api('reader_message',{message:hostRegionMessage(message)}).then(deliver).catch(error=>{status.textContent=String(error);dispatchEvent(new CustomEvent('megulit-request-failed',{detail:{message,error:String(error)}}));});
+ api('reader_message',{message:numbered(hostRegionMessage(message))}).then(deliver).catch(error=>{status.textContent=String(error);dispatchEvent(new CustomEvent('megulit-request-failed',{detail:{message,error:String(error)}}));});
 };
 // A lone Alt press would put the reader window into Windows menu mode and draw a frame at its top (user, E215.2).
 addEventListener('keydown',e=>{if(e.key==='Alt'&&!e.ctrlKey&&!e.shiftKey)e.preventDefault();},true);addEventListener('keyup',e=>{if(e.key==='Alt')e.preventDefault();},true);
@@ -117,7 +122,7 @@ try{
  // Load the configured Japanese face while game events are still queued. A missing face uses the normal CSS fallback.
  await document.fonts?.load('16px '+document.documentElement.style.getPropertyValue('--megulit-gal-jp-font'),'あ').catch(()=>{});
  loaded=true;for(const message of queued.splice(0))event(message);
- installHostRegions(message=>api('reader_message',{message}).catch(error=>{status.textContent=String(error);}));
+ installHostRegions(message=>api('reader_message',{message:numbered(message)}).catch(error=>{status.textContent=String(error);}));
  installGameUiScan(window.__megulitChinese);
  await restorePreferences();
  // The faces a bound game shows are loaded now, not inside its first frame (font-warmup.js).

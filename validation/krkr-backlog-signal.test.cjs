@@ -48,6 +48,16 @@ test('KAG: the history page opened and closed is said once each, paging inside i
  const r=producer('#cfg roles=0 embed=0 zh=1\r\n#backlog\r\n');delete r.h.kag.historyShowing;r.tick(10);assert.deepEqual(r.logs(),[]);
 });
 
+/* 2026-12-24, a KAGEX game of the cloud run: its history page never sets historyShowing, and the reader's line stood across it. KAGEX opens
+   such pages as the window's dialog */
+test('KAGEX, a game nobody calibrated: a page opened as the window\'s dialog is one too; a calibrated game is as before',()=>{
+ const p=producer('#cfg roles=0 embed=0 zh=1\r\n#backlog\r\n#giveback\r\n');p.h.kag.currentDialog=undefined;
+ p.tick(3);assert.deepEqual(p.logs(),[]);
+ p.h.kag.currentDialog={};p.tick(3);assert.deepEqual(p.logs(),['ToMe_ENGINE_LOG engine=krkr ev=open']);
+ p.h.kag.currentDialog=undefined;p.tick(3);assert.deepEqual(p.logs(),['ToMe_ENGINE_LOG engine=krkr ev=open','ToMe_ENGINE_LOG engine=krkr ev=close']);
+ const q=producer('#cfg roles=0 embed=0 zh=1\r\n#backlog\r\n');q.h.kag.currentDialog={};q.tick(5);assert.deepEqual(q.logs(),[]);
+});
+
 test('KAG: the key leaving the control file while the history page is up says close once',()=>{
  const p=producer('#cfg roles=0 embed=0 zh=1\r\n#backlog\r\n');p.h.kag.historyShowing=true;p.tick(1);
  fs.writeFileSync(p.h.ctlFile,Buffer.concat([Buffer.from([0xff,0xfe]),Buffer.from('#cfg roles=0 embed=0 zh=1\r\n','utf16le')]));

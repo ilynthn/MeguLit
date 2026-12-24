@@ -76,7 +76,18 @@ test('before 2.25: a hidden draw is the game\'s own draw at opacity 0 without sh
  for(const args of DRAWS){
   const now=play(forOldEngine(),true,args),ref=play(joined,true,args);
   assert.equal(now.given.length,1);assert.deepEqual(now.given,ref.given,'the same draw as on an engine from 2.25 on');
-  assert.deepEqual([now.given[0].slice(0,4),now.given[0][4],now.given[0][6]],[args.slice(0,4),0,0],'same place, text and colour; opacity 0, shadow off');
+  assert.deepEqual([now.given[0].slice(0,4),now.given[0][4],now.given[0][6]],[[-32000,...args.slice(1,4)],0,0],'same text and colour, off the layer; opacity 0, shadow off');
   assert.deepEqual(now.kept,ref.kept);assert.deepEqual([now.result,now.hid,now.seen,now.drawOp],[ref.result,ref.hid,ref.seen,ref.drawOp]);
  }
+});
+
+/* 2026-12-24 (a KiriKiri 2 game on engine 2.28.2, cdecl like the later ones): the observer gave up after a minute with
+     krkr off: the exporter lacks a needed function: tTJSVariantType tTJSVariant::Type() const
+   That overload came later than the interface. The DLL only ever calls the non-const one, so it must not ask for the other; and what
+   it does ask for and miss is named in full. */
+test('the observer asks an engine only for functions it calls: KiriKiri 2.28 has no Type() const',()=>{
+ const needed=cpp.slice(cpp.indexOf('const char *const Needed[] = {'),cpp.indexOf('};',cpp.indexOf('const char *const Needed[] = {'))).split('\n').filter(l=>/^\s*"/.test(l)).join('\n');
+ assert.match(needed,/"tTJSVariantType tTJSVariant::Type\(\)"/);
+ assert.doesNotMatch(needed,/Type\(\) const/,'an engine without it still has everything the observer calls');
+ assert.doesNotMatch(read('native/krkrtext/selftest/host.cpp'),/Table\["tTJSVariantType tTJSVariant::Type\(\) const"\]/,'the stand-in engine of the self-test is such an engine');
 });

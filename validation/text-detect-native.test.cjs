@@ -83,6 +83,18 @@ test('cover mode: the text detection model is made ready when cover mode is turn
  assert.equal(run.status,0,run.stdout+run.stderr);
 });
 
+/* 2026-12-23 live test (沙耶の唄 (沙耶之歌), a busy PC): cover mode stopped looking for its box while the model was still being warmed
+   (14 s), and the bridge's thread waited for the warm-up: the click regions, the layout and the layer stood still all that time */
+test('cover mode turned off while the model is being warmed: the bridge does not wait for it, and the model is let go afterwards',{skip:process.platform!=='win32',timeout:300000},t=>{
+ const {exe,work}=build(t);
+ const run=spawnSync(exe,['--release-busy',work],{encoding:'utf8',windowsHide:true,timeout:120000});
+ const [report]=line(run.stdout,'RELEASEBUSY');
+ assert.ok(report,run.stdout+run.stderr);
+ assert.equal(report.prompt,true,'turned off at once '+JSON.stringify(report));
+ assert.equal(report.after,'','the model is let go once the warm-up is done');
+ assert.equal(run.status,0,run.stdout+run.stderr);
+});
+
 test('cover mode: a game with vertical text has its box found from its columns, not from a row of buttons',{skip:process.platform!=='win32',timeout:300000},t=>{
  const {exe}=build(t);
  const run=spawnSync(exe,['--vertical',...(fs.existsSync(model)?[model]:[])],{encoding:'utf8',windowsHide:true,timeout:120000});

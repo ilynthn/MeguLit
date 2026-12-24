@@ -9,7 +9,7 @@
    Nothing here touches the game, and nothing goes out while MeguLit does not hide the game's text.
    All of them but Siglus say it in one record format (HookBridge EngineInfo 'hookEngineDraw'; the readings of a message come first):
      ToMe_DRAWRUN engine=<e> ruby=<message> at=<first character> n=<characters> text=<reading>
-     ToMe_DRAWRUN engine=<e> body=<message> at=<characters before this record> canvas=<w>,<h> size=<h> color=<aarrggbb|-: not known>
+     ToMe_DRAWRUN engine=<e> body=<message> at=<characters before this record> canvas=<w>,<h> size=<h> color=<aarrggbb|-: not known> [edge=<rrggbb: its outline>]
        pen=<x,y,w;...> text=<one character a pen>
      ToMe_DRAWRUN engine=<e> typing=<message> at= ...   like body=, for characters still being typed: painted, never read as a line
      ToMe_DRAWRUN engine=<e> shown=<message> at= ...    like body=, for a message the game draws itself while nothing is hidden
@@ -17,13 +17,16 @@
      ToMe_DRAWRUN engine=<e> restored=<message>         the hide was withdrawn: the page up to that message is the game's own again
      ToMe_DRAWRUN engine=<e> window=0|1                 the game took its text window away with the page still on it (a menu, its backlog,
                                                         save and load) or put it back: the reader's page goes and comes with it
-     ToMe_DRAWRUN engine=<e> ready                      the text layout of this build was found, said once a connection */
+     ToMe_DRAWRUN engine=<e> ready [stream=own]         the text layout of this build was found, said once a connection; own: its line comes
+                                                        from the observer's stream too */
 const {formatChars}=require('./text-paths.cjs'),Profiles=require('./profiles/index.cjs');
-const ENGINES=new Set(['siglus','bgi','majiro','mages','reallive','softpal','advhd','fvp','malie','nexas','nscripter','wolf','livemaker','dxlib','med']);
-/* the observers that read the message window themselves (native/megulithook/WolfBody.h, LiveMakerBody.h, DxLibBody.h, MedBody.h, MalieBody.h, NexasBody.h) and the stream they
-   write its text to (BodyStream.h): with it there, the engine's other text hooks only repeat or cut up the same line */
+const ENGINES=new Set(['siglus','bgi','majiro','mages','reallive','softpal','advhd','fvp','malie','nexas','nscripter','wolf','livemaker','dxlib','cmvs','med']);
+/* the observers that read the message window themselves (native/megulithook/WolfBody.h, LiveMakerBody.h, DxLibBody.h, MalieBody.h, NexasBody.h, CmvsBody.h, MedBody.h) and the stream they
+   write its text to (BodyStream.h): with it there, the engine's other text hooks only repeat or cut up the same line. An engine whose
+   builds differ in this (RealLive: RealliveMaxBody.h) says so when it is ready, `ready stream=own` */
 const OWN_STREAM='MeguLitBody';
-const ownStream=profile=>asked(profile)&&profile.hide?.drawsHidden===true&&Profiles.loadEngine(profile.engine).bodyStream===OWN_STREAM;
+const ownStream=(profile,h)=>asked(profile)&&profile.hide?.drawsHidden===true&&
+ (Profiles.loadEngine(profile.engine).bodyStream===OWN_STREAM||h?.engineLayout?.own===true&&h.engineLayout.engine===profile.engine&&h.engineLayout.pid===(h.gamePid?.()||0));
 const MAX_CELLS=2000;/* of one record; a longer message goes on as another line of the page */
 /* the profile asks for it: the engine's dialogue left undrawn at the source, its places reported */
 function asked(profile){const d=profile?.draw;return ENGINES.has(profile?.engine)&&d?.engineBody===true&&(profile.engine==='nscripter'?Profiles.loadEngine('nscripter').bodyEnabled(d):(d.sourceHide&1)===1);}
@@ -34,15 +37,15 @@ const allowed=h=>asked(h.profile)&&(h.hidingWanted===true||(h.sourceHideSent&1)=
 const state=h=>{const pid=h.gamePid?.()||0;return h.engineBody?.pid===pid?h.engineBody:h.engineBody={pid,line:0,message:null,shown:null};};
 /* cells = [{ch, rect:[x,y,w,h]}] of `message` (any key that names it), on a canvas [w,h]; more cells of the same message go on it.
    ruby = [[first cell, cells, reading]] the game sets over them */
-function add(h,{engine,message,canvas,cells,color,ruby=[]}){
+function add(h,{engine,message,canvas,cells,color,look,ruby=[]}){
  if(!allowed(h)||engine!==h.profile.engine||!Array.isArray(canvas)||!cells.length)return;
  const s=state(h);
  const last=s.message?.key===message?s.message:null;
  if(!last||last.cells.length+cells.length>MAX_CELLS)s.message={key:message,line:++s.line,from:last?last.from+last.cells.length:0,cells:[],ruby:[]};
  const m=s.message;
  m.ruby.push(...ruby.map(([at,n,reading])=>[at+m.cells.length,n,reading]));
- m.cells.push(...cells);m.canvas=canvas;m.color=color||m.color;
- publish(h);
+ m.cells.push(...cells);m.canvas=canvas;m.color=color||m.color;m.look=look||m.look;s.last=m;
+ publish(h);unsaid(h);
 }
 /* characters of a message the game is still typing: a prefix for painting only, under the number the whole line will have. It must never
    enter recognition, translation or history */
@@ -52,18 +55,27 @@ function typing(h,m){
  const t=s.typing;
  if(!t||t.key!==m.typing||t.cells.length!==m.at||m.at+m.cells.length>MAX_CELLS)return;
  t.cells.push(...m.cells);
- h.emit({type:'hookCharRects',engine:m.engine,line:s.message?.key===m.typing?s.message.line:s.line+1,hidden:true,typing:true,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:t.cells.map(c=>c.rect),color:m.color,text:t.cells.map(c=>c.ch).join('')});
+ h.emit({type:'hookCharRects',engine:m.engine,line:s.message?.key===m.typing?s.message.line:s.line+1,hidden:true,typing:true,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:t.cells.map(c=>c.rect),color:m.color,look:m.look,text:t.cells.map(c=>c.ch).join('')});
+}
+/* the font size of a row with no full-width character (「>>8」 on 素晴らしき日々's message boards): its boxes are half as wide and higher than
+   the font, so the size is the one the last row with boxes as high was set in; 0: the boxes say it themselves, or nothing is known */
+const WIDE=/[\u3000-\u30ff\u3400-\u9fff\uff01-\uff60]/,middle=v=>v.sort((a,b)=>a-b)[v.length>>1];
+function emOf(s,cells){
+ const high=middle(cells.map(c=>c.rect[3])),wide=cells.filter(c=>WIDE.test(c.ch)).map(c=>c.rect[2]);
+ if(wide.length){(s.ems??=new Map()).set(high,middle(wide));if(s.ems.size>32)s.ems.delete(s.ems.keys().next().value);return 0;}
+ return s.ems?.get(high)||0;
 }
 /* the message's places are said again (its text window moved) */
 function move(h,cells){const m=h.engineBody?.message;if(!m||!allowed(h)||cells.length!==m.from+m.cells.length)return;m.cells=cells.slice(m.from);publish(h);}
 function publish(h){
  const s=state(h),m=s.message,text=m.cells.map(c=>c.ch).join('');
  if(!text.trim())return;
- const line={engine:h.profile.engine,line:m.line,hidden:true,sw:m.canvas[0],sh:m.canvas[1],rects:m.cells.map(c=>c.rect),color:m.color,text};
+ const em=emOf(s,m.cells),line={engine:h.profile.engine,line:m.line,hidden:true,...(em?{em}:{}),sw:m.canvas[0],sh:m.canvas[1],rects:m.cells.map(c=>c.rect),color:m.color,look:m.look,text};
  let record;
  try{record=formatChars({...line,ruby:m.ruby});}catch{record=formatChars(line);}/* a reading the record cannot carry: the line goes without */
  if(m.sent===record)return;
- m.sent=record;s.shown={engine:line.engine,line:m.line,hidden:false,sw:line.sw,sh:line.sh,rects:[],text:''};h.charRects(record);
+ m.sent=record;{h.emptiedAt=0;const page=s.page??=[],row=page.find(p=>p.key===m.key&&p.from===m.from);if(row)row.text=text;else page.push({key:m.key,from:m.from,text,given:false});if(page.length>64)page.shift();}
+ s.shown={engine:line.engine,line:m.line,hidden:false,sw:line.sw,sh:line.sh,rects:[],text:''};h.charRects(record);
 }
 /* a message the game draws itself (nothing is hidden now): the reader leaves the Japanese to it, and takes its readings and translation
    away with it when the page is cleared (clear) */
@@ -71,20 +83,47 @@ function shown(h,m){
  const s=state(h),was=s.game?.key===m.shown?s.game:null;
  if(m.at!==(was?was.cells.length:0)||m.at+m.cells.length>MAX_CELLS)return;
  const g=s.game=was||{key:m.shown,line:++s.line,cells:[]};
- g.cells.push(...m.cells);
- h.emit({type:'hookCharRects',engine:m.engine,line:g.line,hidden:false,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:g.cells.map(c=>c.rect),color:m.color,text:g.cells.map(c=>c.ch).join('')});
+ g.cells.push(...m.cells);s.last=g;h.emptiedAt=0;unsaid(h);
+ h.emit({type:'hookCharRects',engine:m.engine,line:g.line,hidden:false,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:g.cells.map(c=>c.rect),color:m.color,text:g.cells.map(c=>c.ch).join(''),...(allowed(h)&&{beside:true})});/* one line left to the game while it is being hidden (the skip key): its translation goes under it */
+}
+/* one click can put several messages on the page (素晴らしき日々's message boards: the poster's row, then the post) while the text stream hands
+   over only the last of them. The ones before it are lines too and come before it: -> their texts, each given once */
+function before(h,text){
+ const page=h.engineBody?.page;if(!page||!allowed(h))return [];
+ const bare=t=>String(t||'').replace(/[\s\u3000]+/g,''),want=bare(text);if(!want)return [];
+ let at=page.length;while(at-->0&&bare(page[at].text)!==want);
+ if(at<0)return [];
+ const out=page.slice(0,at).filter(p=>!p.given&&/[\p{L}\p{N}]/u.test(p.text)).map(p=>p.text);
+ for(const p of page.slice(0,at+1))p.given=true;
+ return out;
+}
+/* A fast skip can end on a line the text stream never hands over (素晴らしき日々: the last lines before a choice). The engine's own record says
+   which message is on the page: once the skip key is up and it has stood there without its line, it is delivered from the record */
+const UNSAID_MS=700,letters=t=>String(t||'').replace(/[^\p{L}\p{N}]/gu,'');
+function unsaid(h){
+ const s=h.engineBody;if(!s)return;
+ clearTimeout(s.owed);
+ if(!s.last||h.skipKey||!Profiles.loadEngine(h.profile?.engine)?.bodyStream)return;
+ const {last}=s;
+ s.owed=setTimeout(()=>{
+  if(h.engineBody!==s||s.last!==last||h.skipKey)return;
+  const text=last.cells.map(c=>c.ch).join(''),want=letters(text),said=letters(h.state.hookSource);
+  if(last.from||!want||said&&(said.includes(want)||want.includes(said)))return;
+  h.trace?.('the line on the page never came as text: '+JSON.stringify(text.slice(0,24)));
+  h.deliverBody(text);
+ },UNSAID_MS);s.owed.unref?.();
 }
 /* the engine cleared the page */
 function clear(h){
  const s=h.engineBody;if(!s)return;
  if(s.game){const line=s.game.line;s.game=null;h.emit({type:'hookCharRects',engine:h.profile.engine,line,hidden:false,rects:[],text:'',gameDrawn:true});}
- const shown=s.shown;s.message=null;s.shown=null;
+ const shown=s.shown;s.message=null;s.shown=null;s.page=null;s.last=null;clearTimeout(s.owed);
  if(shown)h.charRects(formatChars(shown));
 }
 /* the engine painted the page it had left out: the reader keeps to its translation, as for any line the game shows itself */
 function restored(h){
  const s=h.engineBody,m=s?.message;clear(h);if(!m)return;
- const line={engine:h.profile.engine,line:++s.line,hidden:false,sw:m.canvas[0],sh:m.canvas[1],rects:m.cells.map(c=>c.rect),color:m.color,text:m.cells.map(c=>c.ch).join('')};
+ const line={engine:h.profile.engine,line:++s.line,hidden:false,sw:m.canvas[0],sh:m.canvas[1],rects:m.cells.map(c=>c.rect),color:m.color,look:m.look,text:m.cells.map(c=>c.ch).join('')};
  s.shown={...line,rects:[],text:''};h.charRects(formatChars(line));
 }
 /* the game's text window: the reader follows it whatever the immersion setting (core/immersion.cjs engine); the page itself stands */
@@ -98,9 +137,9 @@ function reset(h){if(h.engineBodyAway!==undefined)textWindow(h,h.engineBodyAway,
 /* the engine side found the text layout of this build. Siglus also needs the game's canvas, MAGES the character list its codes are read
    with: those say it again (no engine) when they have it */
 const PLACES={siglus:h=>require('./siglus-draw.cjs').canPlace(h),mages:h=>require('./mages-draw.cjs').confirmed(h)};
-function ready(h,engine){
+function ready(h,engine,own=false){
  const pid=h.gamePid?.()||0;
- if(engine)h.engineLayout={pid,engine};
+ if(engine)h.engineLayout={pid,engine,own};
  const e=h.engineLayout?.pid===pid?h.engineLayout.engine:'';
  if(e&&(!PLACES[e]||PLACES[e](h))){h.layoutFound(e);h.layoutNotNeeded(e);}
 }
@@ -111,18 +150,18 @@ function parse(line){
  if((m=/^ToMe_DRAWRUN engine=([a-z]+) (cleared|restored)=(\d{1,10})$/.exec(s)))return {engine:m[1],[m[2]]:Number(m[3])};
  if((m=/^ToMe_DRAWRUN engine=([a-z]+) window=([01])$/.exec(s)))return {engine:m[1],window:Number(m[2])};
  if((m=/^ToMe_DRAWRUN engine=([a-z]+) ruby=(\d{1,10}) at=(\d{1,4}) n=(\d{1,2}) text=(.+)$/u.exec(s)))return {engine:m[1],ruby:Number(m[2]),at:Number(m[3]),n:Number(m[4]),text:m[5]};
- if((m=/^ToMe_DRAWRUN engine=([a-z]+) ready$/.exec(s)))return {engine:m[1],ready:true};
- m=/^ToMe_DRAWRUN engine=([a-z]+) (body|typing|shown)=(\d{1,10}) at=(\d{1,4}) canvas=(\d{3,4}),(\d{3,4}) size=(\d{1,3}) color=(?:-|[0-9a-f]{2}([0-9a-f]{6})) pen=([-\d,;]+) text=(.*)$/u.exec(s);
+ if((m=/^ToMe_DRAWRUN engine=([a-z]+) ready(?: stream=own)?$/.exec(s)))return {engine:m[1],ready:true};
+ m=/^ToMe_DRAWRUN engine=([a-z]+) (body|typing|shown)=(\d{1,10}) at=(\d{1,4}) canvas=(\d{3,4}),(\d{3,4}) size=(\d{1,3}) color=(?:-|[0-9a-f]{2}([0-9a-f]{6}))(?: edge=([0-9a-f]{6}))? pen=([-\d,;]+) text=(.*)$/u.exec(s);
  if(!m)return null;
- const pens=m[9].split(';').map(p=>p.split(',').map(Number)),chars=[...m[10]],size=Number(m[7]);
+ const pens=m[10].split(';').map(p=>p.split(',').map(Number)),chars=[...m[11]],size=Number(m[7]);
  if(pens.length!==chars.length||!size||pens.some(p=>p.length!==3||!p.every(Number.isFinite)||p[2]<0))return null;
  /* a glyph's picture can be wider than its step (an outline, a shadow): the next character on the row starts where the engine put it */
  const cells=pens.map(([x,y,w],i)=>{const next=pens[i+1],step=next&&next[1]===y&&next[0]>x?next[0]-x:w;return {ch:chars[i],rect:[x,y,Math.max(1,Math.min(w||step,step)),size]};});
- return {engine:m[1],[m[2]]:Number(m[3]),at:Number(m[4]),canvas:[Number(m[5]),Number(m[6])],color:m[8],cells};
+ return {engine:m[1],[m[2]]:Number(m[3]),at:Number(m[4]),canvas:[Number(m[5]),Number(m[6])],color:m[8],...(m[9]?{look:'s:0.03:'+m[9]+'ff'}:{}),cells};
 }
 function receive(h,line){
  const m=parse(line);if(!m||m.engine!==h.profile?.engine||m.ready)return;
- if(m.cleared!==undefined){clear(h);return;}
+ if(m.cleared!==undefined){clear(h);h.pageEmptied();return;}
  if(m.restored!==undefined){restored(h);return;}
  if(m.shown!==undefined){shown(h,m);return;}
  if(m.window!==undefined){textWindow(h,m.engine,m.window===1);return;}
@@ -133,6 +172,8 @@ function receive(h,line){
  /* a record that was lost would shift every reading after it: the message goes on only where the last record ended */
  if(m.at!==(s.message?.key===m.body?s.message.from+s.message.cells.length:0))return;
  const list=s.readings?.message===m.body?s.readings.list:[];
- add(h,{engine:m.engine,message:m.body,canvas:m.canvas,cells:m.cells,color:m.color,ruby:list.filter(r=>r[0]>=m.at&&r[0]<m.at+m.cells.length).map(r=>[r[0]-m.at,r[1],r[2]])});
+ add(h,{engine:m.engine,message:m.body,canvas:m.canvas,cells:m.cells,color:m.color,look:m.look,ruby:list.filter(r=>r[0]>=m.at&&r[0]<m.at+m.cells.length).map(r=>[r[0]-m.at,r[1],r[2]])});
 }
-module.exports={OWN_STREAM,ownStream,parse,receive,ready,ENGINES,asked,allowed,add,move,clear,reset};
+/* a line this module placed is on the game's page now */
+const standing=h=>!!h&&allowed(h)&&!!h.engineBody?.shown;
+module.exports={OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,unsaid,reset};

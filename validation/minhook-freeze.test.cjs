@@ -18,7 +18,7 @@ test('one MinHook copy, patched to walk only this process\'s threads (the snapsh
 });
 test('batches are queued and switched on with one freeze',()=>{
  const probe=read('native/fontprobe/FontProbe.cpp'),gpu=read('native/gpuhide/GpuHide.cpp');
- assert.doesNotMatch(probe,/MH_EnableHook\(/);assert.match(probe,/MH_QueueEnableHook\(fn\)/);assert.match(probe,/if \(!Apply\(\)\) n = 0;\n Send\("ToMe_FONT status gdi hooks "/);
+ assert.doesNotMatch(probe,/MH_EnableHook\(/);assert.match(probe,/MH_QueueEnableHook\(fn\)/);assert.match(probe,/if \(!Apply\(\)\) \{ n = 0; japanese = false; \}\n Send\("ToMe_FONT status gdi hooks "/);
  for(const f of ['native/gpuhide/GpuHide.cpp','native/gpuhide/GpuHide11.h','native/gpuhide/GpuHideGL.h','native/gpuhide/FontDots.h'])assert.doesNotMatch(read(f).replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g,''),/MH_EnableHook\(/,f);
  assert.match(gpu,/static bool Apply\(\) \{ return MH_ApplyQueued\(\) == MH_OK; \}/);assert.match(gpu,/if \(!Apply\(\)\) HookCount = 0;\n return devices;/);
 });

@@ -91,7 +91,7 @@ test('launch: exit 53 waits for Steam instead of a locale retry, Steam prompts a
  const src=fs.readFileSync(path.join(__dirname,'..','services','bridge.cjs'),'utf8');
  /* 2026-11-21 a part of the work in a subfolder (BALDR SKY Dive1) starts from the install root, and the wait follows the whole install tree */
  assert.match(src,/const siblings=steamApp&&!textPath\?\(\(\)=>\{try\{return require\('\.\.\/core\/steam-owned\.cjs'\)\.installPrograms\(game\.executable\)/);
- const i=src.indexOf("if(error.message==='GAME_PROCESS_EXITED'&&steamApp&&restart.restarted(child.exit)){"),j=src.indexOf("trace('locale-fallback'");
+ const i=src.indexOf("if(error.message==='GAME_PROCESS_EXITED'&&steamApp&&restart.restarted(child.exit)){"),j=src.indexOf("trace('locale-fallback',error.detail");
  assert.ok(i>0&&j>i,'restart branch before the locale retry');
  assert.match(src.slice(i,j),/waitForVisibleGame\(anyProcess,\{helper:true,indirect:true,exit:\(\)=>null,trace,attempts:480,timeout:120000\}\)/);
  assert.match(src.slice(i,j),/Error\('STEAM_CONFIRM_ARGS'\)/);assert.match(src.slice(i,j),/\}else\{/);

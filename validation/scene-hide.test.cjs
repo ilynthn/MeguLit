@@ -51,7 +51,7 @@ test('a BitBlt picture that stays the same while the screen moves is frozen and 
  assert.match(probe,/const int RecentMs=1000;/);
  assert.match(probe,/var now=DateTime\.UtcNow;Resumed\(now\);/,'a pause between ticks starts the counting again (self-tested in GameSceneProbe.SelfTest)');
  assert.match(cap,/c\.LastAt<=after\|\|\(now-c\.LastAt\)\.TotalMilliseconds>maxAgeMs\|\|/,'Recent: a print older than the caller allows is not given (self-tested in FreezeSelfTest)');
- assert.match(probe,/>1900&&seen>=3\)\{Line\(\);return null;\}/,'sparse pictures: at least three after an input');
+ assert.match(probe,/>1900&&seen>=3\)\{Settle\(\);return null;\}/,'sparse pictures: at least three after an input');
  assert.match(bridge,/if\(!GameCapture\.FreezeSelfTest\(\)\)return 10;/);
 });
 
@@ -68,4 +68,18 @@ test('GameCapture.cs builds on its own; its freeze rules and the scene probe pas
   let code=0;try{execFileSync(exe,[],{windowsHide:true,timeout:30000});}catch(e){code=e.status;}
   assert.equal(code,0,'1: GameCapture.FreezeSelfTest failed, 2: GameSceneProbe.SelfTest failed');}
  finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('引擎说台词还在页上时，菜单和回想盖住它只停别的截图，场景检查继续看台词回来',()=>{
+ const {GalNative}=require('../core/gal-native.cjs'),{profileFor}=require('../core/profiles/index.cjs');
+ const run=shown=>{
+  const sent=[],hooks={profile:profileFor({engine:'bgi',exe:'BGI.exe'}),engineBody:{shown}},gal={hooks,send:m=>sent.push(m),artScan(){}};
+  hooks.hidingWanted=true;hooks.wanted=true;
+  GalNative.prototype.visualEvent.call(gal,{type:'dialogScene',visible:false});
+  return sent.filter(m=>m.type==='visualActivity').at(-1);
+ };
+ assert.equal(run(['いる']).lineStands,true);
+ assert.equal(run(null).lineStands,undefined);
+ const cap=read('native/CaptureSchedule.cs');
+ assert.match(cap,/mode==6&&use!=Use\.BoxReturn\)return true;/);
 });

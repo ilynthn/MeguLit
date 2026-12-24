@@ -107,6 +107,8 @@ static bool Draw(const char *piece, int x, int y, int *dest = Screen, uintptr_t 
  hook_context c{}; c.stack[0] = ret ? ret : processStartAddress + 0x1a2a0; c.stack[1] = (uintptr_t)Font; c.stack[2] = (uintptr_t)dest; c.stack[3] = (uintptr_t)piece; c.stack[5] = 1;
  MajiroMessage::Piece(&c); return c.stack[3] != (uintptr_t)piece;
 }
+static std::string Painted;
+static int __cdecl StringDraw(void *font, void *, const char *piece, void *, uintptr_t) { char at[32]; sprintf_s(at, "@%d,%d", ((int *)font)[18], ((int *)font)[19]); Painted += piece; Painted += at; return 0; }
 static void Body() {
  static int *root = Screen; const uintptr_t proc = processStartAddress + 0x1f559;
  InterlockedExchange(&MajiroMessage::On, 0); MajiroBody::Root = (uintptr_t)&root; Keep = &Lines;
@@ -135,6 +137,19 @@ static void Body() {
  Lines.clear(); MajiroBody::Message("\x89\xc4\xf0\x40"); Check(!Draw("\x89\xc4\xf0\x40", 100, 640) && Lines.empty(), "a message with a character only the game's font has stays the game's");
  MajiroBody::Message("\x89\xc4\x81\x42");
  Check(!Draw("\x89\xc4\x81\x42", 0, 0, Small) && Lines.size() == 1 && Lines[0].find("600x40") != std::string::npos, "a surface with no known place on the screen: the game draws, the size is noted");
+ // a later build: proc takes a message and comes back with what is left of it for every row
+ MajiroBody::ByRow = true; Lines.clear(); MajiroBody::Message(said); MajiroBody::Message("\x81\x75\x8f\x74\x82\xcc\x95\x97\x81\x42\x81\x76");
+ Check(Draw(line, 100, 600), "its first row"); MajiroBody::Message(rest);
+ Check(Draw(rest, 100, 640) && Lines.size() == 3 && Lines[2].find("at=3 ") != std::string::npos, "its next row belongs to the same message");
+ MajiroBody::ByRow = false;
+ // the hide is withdrawn: every blanked piece is drawn by the game's own function again
+ Painted.clear(); MajiroBody::Draw = (uintptr_t)&StringDraw; MajiroBody::Message("\x8a\x43\x81\x42"); Draw("\x8a\x43\x81\x42", 100, 600);
+ InterlockedExchange(&MajiroBody::Hide, 0); MajiroBody::GiveBack();
+ Check(Painted == "\x8a\x43\x81\x42@100,600" && Lines.back().find("restored=") != std::string::npos, "the hide off: the line on the page is drawn again at once");
+ Painted.clear(); MajiroBody::GiveBack(); Check(Painted.empty(), "once");
+ InterlockedExchange(&MajiroBody::Hide, 1); MajiroBody::Message("\x89\xc4\x81\x42"); Draw("\x89\xc4\x81\x42", 100, 600); MajiroBody::Clear();
+ InterlockedExchange(&MajiroBody::Hide, 0); MajiroBody::GiveBack(); Check(Painted.empty(), "a page the script has cleared stays cleared");
+ InterlockedExchange(&MajiroBody::Hide, 1); MajiroBody::Draw = 0;
  root = nullptr; MajiroBody::Message("\x89\xc4\x81\x42"); Check(!Draw("\x89\xc4\x81\x42", 100, 600), "no screen to measure against: nothing is hidden");
  InterlockedExchange(&MajiroBody::Hide, 0); Keep = nullptr;
  // call root() ; mov [ebp+44h],eax   and   root: mov eax,[43000c] ; ret

@@ -135,6 +135,15 @@ test('a System4 game without a seed asks for the engine\'s reader; the control f
  assert.match(written,/ aliceText=1 aliceHide=1\r\n/);
  draw.setHiding(false);
  assert.match(written,/ aliceText=1\r\n/);
+ /* learning mode switched on again while the game runs: the observer sees that this is another session and says again what it reads */
+ const session=text=>/ aliceReader=(\d{1,5}) aliceText=1/.exec(text)?.[1];
+ const first=session(written);
+ assert.ok(first);
+ draw.setHiding(true);
+ assert.equal(session(written),first,'one session keeps its number');
+ const numbers=new Set([first]);
+ for(let i=0;i<5;i++){new ED.EngineDraw({profile:{...p,aliceCalls:calls},transport:{write(c){written=ED.krkrControlText(c);},stop(){}}});numbers.add(session(written));}
+ assert.ok(numbers.size>1);
  /* a line that is not a library call never reaches the file */
  assert.ok(!('aliceText' in ED.settings({...p,aliceCalls:['#alice parts PartsEngine n=1 text=0\r\n#cfg embedAll=1','#alice log X n=1 add=0']})));
 });
@@ -185,6 +194,18 @@ test('the characters of a piece become one line with the boxes the engine gave t
  assert.equal(out.length,3);
 });
 
+test('the line carries the colour the game draws it in: the one most of its characters have; none where the engine does not say',()=>{
+ const {l,out}=live([800,600]);
+ l.feed(R+'msg m=1 win=1 text=ああう');
+ l.feed(R+'g m=1 hid=1 g=1:0:1:0:0:24:24,2:1:1:24:0:24:24 c=402010 text=ああ');l.feed(R+'g m=1 hid=1 g=3:2:1:48:0:24:24 c=ff0000 text=う');
+ assert.deepEqual(out.map(r=>[r.text,r.color]),[['ああう','#402010']]);
+ l.feed(R+'gone ids=1,2,3');l.feed(R+'msg m=2 win=1 text=え');l.feed(R+'g m=2 hid=1 g=4:0:1:0:0:24:24 text=え');
+ assert.equal(out.at(-1).text,'え');assert.equal(out.at(-1).color,undefined);
+ /* dark brown text on a light message window is painted in its own colour, not taken for an outline */
+ const Style=require('../web/reader/modules/game-style.js'),profile=Profiles.profileFor({engine:'system4'});
+ globalThis.MeguLitProfile={get:(key,fallback)=>Profiles.get(profile,key,fallback)};
+ try{assert.equal(Style.linePaint({...Style.defaults},'も、もう！','#400e11')?.color,'#400e11');}finally{delete globalThis.MeguLitProfile;}
+});
 test('a piece the window stops adding to is given out as far as it was drawn',()=>{
  const {l,out,quiet}=live();
  l.feed(R+'msg m=1 win=0 text=これは長い');
@@ -293,6 +314,33 @@ test('System4 with '+what+': the streams stay until the observer is at work, the
  send({type:'hookEngineDraw',engine:'alicesoft',line:'ToMe_DRAWRUN engine=alicesoft off: no text call found'});
  await settle();
  assert.equal(h.bridgeProfile().textTarget,undefined);
+});
+/* 戦国ランス: every line lost its translation and its reader window at the next two-second heartbeat of the bridge */
+test('the observer gives the line: the idle text streams\' heartbeat does not retire it, the end of the observer does',async t=>{
+ const {h,send,settle}=hooked(t,'system4',{'Game.ain':AIN()},'Game.exe');
+ const beat=async()=>{send({type:'hookHeartbeat',processAttached:true,streamSelected:false,receivedText:false,hookActive:false});await settle();};
+ await settle();draw(h,send,ON);
+ draw(h,send,R+'msg m=1 win=1 text=「あ」');draw(h,send,R+'g m=1 hid=0 g=1:0:1:16:400:16:16,2:1:1:32:400:16:16,3:2:1:48:400:16:16 text=「あ」');
+ await settle();
+ assert.equal(h.state.hookActive,true);
+ await beat();await beat();
+ assert.deepEqual([h.state.hookActive,h.state.receivedText,h.state.hookSource],[true,true,'「あ」']);
+ draw(h,send,'ToMe_DRAWRUN engine=alicesoft off: no text call found');await settle();await beat();
+ assert.equal(h.state.hookActive,false,'from here on the streams speak for themselves');
+});
+/* ランスX: the ini has no picture size and the window's was not known; the title's buttons came as a sentence just before the takeover */
+test('the engine tells the picture size: its lines are given with it; what a stream gave before the takeover is withdrawn',async t=>{
+ const {h,events,send,settle}=hooked(t,'system4',{'Game.ain':AIN()},'Game.exe');
+ h.configure({hookAutoStart:true,bindEnabled:true,hookProfile:'read',hookHide:true},{...h.windowState,clientWidth:0,clientHeight:0});
+ await settle();
+ h.notify({hookSource:'最初からロード',hookActive:true,hookSequence:1});
+ draw(h,send,ON);await settle();
+ assert.equal(h.state.hookSource,'');
+ draw(h,send,R+'view w=1920 h=1080');
+ draw(h,send,R+'msg m=1 win=0 text=大陸');draw(h,send,R+'g m=1 hid=0 g=1:0:1:337:922:42:58,2:1:1:377:922:42:58 text=大陸');
+ await settle();
+ const rec=events.find(m=>m.type==='hookCharRects'&&m.text);
+ assert.deepEqual([rec?.text,rec?.sw,rec?.sh],['大陸',1920,1080]);
 });
 /* a game this machine calibrated before the update (auto): the reader changes to the observer without a hidden line nobody draws */
 test('an auto-calibrated game after the update: no blank page on the way, and the line is hidden once, with its replacement',async t=>{

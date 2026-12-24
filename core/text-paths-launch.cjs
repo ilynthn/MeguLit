@@ -100,7 +100,7 @@ function attach(prepared,hook){if(!prepared?.session||!hook)return;const s=prepa
  if(prepared.path==='web'&&prepared.owner){
   s.owner=prepared.owner;
   /* source.textPath: the page keeps the game's text hidden while the reader only lowers its window between lines (WebTextPath.setSurface) */
-  s.holdLowered=()=>require('./rpgm-source.cjs').owns(hook,s);
+  s.holdLowered=()=>require('./rpgm-source.cjs').holds(hook,s);
   s.setSurface?.(hook.readerSurface);
  }
  let rgssShown=null;

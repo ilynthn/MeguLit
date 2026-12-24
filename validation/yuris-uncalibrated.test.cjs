@@ -19,6 +19,7 @@ function records(serial,draws,{layer='2f3a9c0',size=[20,21],canvas=[800,600]}={}
  for(let at=0;at<draws.length;at+=16){
   const part=draws.slice(at,at+16);
   out.push('ToMe_DRAWRUN engine=yuris body='+serial+' at='+at+' layer='+(part[0].layer||layer)+' size='+(part[0].size||size).join(',')+' canvas='+canvas.join(',')
+   +(part.every(d=>d.ink)?' ink='+[...new Set(part.map(d=>d.ink))].join(',')+':'+part.map(d=>[...new Set(part.map(d=>d.ink))].indexOf(d.ink)).join(''):'')
    +' pen='+part.map(d=>d.x+','+d.y).join(';')+' text='+part.map(d=>d.ch).join(''));
  }
  return out;
@@ -351,4 +352,43 @@ test('the name in front of a script\'s own text goes to the speaker: the line is
  h.setScriptModel([{records:['？？？「おはようございます」','私は「はい」と答えた。'].map((text,index)=>({id:'a/'+index,index,kind:'dialogue',text})),choices:[]}]);
  for(const text of ['？？？「おはようございます」','私は「はい」と答えた。'])h.emitSource(text,'live','',0,{type:'hookSource',sourceName:'EmbedYURISMessage'});
  assert.deepEqual(shown.map(s=>s.join('|')),['？？？|「おはようございます」','|私は「はい」と答えた。']);
+});
+
+/* 2026-12-24, a game with black text on a light box: MeguLit's line was white with a grey rim on every line */
+test('the line has the colour the glyph loop draws it in, black included, with an outline only where the game has one',()=>{
+ const p=Profiles.profileFor({engine:'yuris'}),text='丘の上に白い塔がある。',paint=draws=>{const r=rig(p);r.say(text,1);r.feed(records(1,draws));return r.sent.filter(m=>m.type==='lineStyleSample');};
+ const black=paint(typed(text,{shadow:false}).map(d=>({...d,ink:'000000'})));
+ assert.equal(black.length,1,'told once a line');
+ assert.equal(black[0].text,text);
+ assert.deepEqual(black[0].style,{fill:'#000000',alpha:1,own:true});
+ assert.equal(Profiles.get(p,'draw.inkIsText',null),true,'near black is the text, not a rim');
+ const shadowed=paint(typed(text).map((d,i)=>({...d,ink:i%2?'ffffff':'202020'})));
+ assert.deepEqual(shadowed.at(-1).style,{fill:'#ffffff',alpha:1,own:true,shadow:'#202020',shadowAlpha:1,shadowX:1,shadowY:1});
+ const ring=paint(typed(text,{shadow:false}).flatMap(d=>[{...d,ink:'334455'},{...d,ink:'ffeedd'}]));
+ assert.equal(ring.at(-1).style.edge,'#334455');assert.equal(ring.at(-1).style.fill,'#ffeedd');
+ assert.equal(paint(typed(text)).length,0,'a hook that tells no colour: as before');
+});
+
+test('a quotation inside a narration line is not a speaker: the whole line is read',()=>{
+ const split=t=>Profiles.loadEngine('yuris').splitSpeaker(t,'EmbedYURISMessage');
+ assert.equal(split('森の奥にある『昼の国』と『夜の国』'),undefined);
+ assert.equal(split('母は「はい」と答えた。'),undefined);
+ assert.deepEqual(split('母「おかえり」'),{name:'母',text:'「おかえり」'});
+ assert.deepEqual(split('母「『昼』と『夜』よ」'),{name:'母',text:'「『昼』と『夜』よ」'});
+ assert.deepEqual(split('母「おかえり」（小さな声で）'),{name:'母',text:'「おかえり」（小さな声で）'});
+});
+
+/* Seen on the same game: a line that ended in a comma, the next line from the script, then a third one: the reader drew the first and the
+   third as one sentence over four rows, out of the box. */
+test('the next message is never joined to an earlier one that ended in a comma',t=>{
+ const read=(profile,script)=>{
+  let now=10000;const shown=[],h=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},m=>{if(m.hookSource)shown.push(m.hookSource);},()=>{},()=>now);
+  h.trace=()=>{};h.identity='1|1';h.profile=profile;t.after(()=>h.stop());
+  if(script)h.setScriptModel([{records:[{id:'a/0',index:0,kind:'dialogue',text:script}],choices:[]}]);
+  for(const text of ['丘の上には白い塔が建っていたが、','塔には鐘がなかった。','そして、誰もそれを知らなかった。']){now+=3000;h.emitSource(text,'live','',0,{type:'hookSource',sourceName:'EmbedYURISMessage'});}
+  return shown;
+ };
+ const lines=['丘の上には白い塔が建っていたが、','塔には鐘がなかった。','そして、誰もそれを知らなかった。'];
+ assert.deepEqual(read(Profiles.profileFor({engine:'yuris'})),lines,'a message is all its box holds');
+ assert.deepEqual(read(seededFor('yuris'),lines[1]).at(-1),lines[2],'a line of the script came between: the first one is over in every game');
 });

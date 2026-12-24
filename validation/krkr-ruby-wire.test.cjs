@@ -53,7 +53,7 @@ test('KAG actual ruby serializer retains UTF16 exactly and refuses ambiguous/bou
 
 function trackRig(){const h=harness({ctl:'#cfg roles=1\n'});h.st.ctl();Object.assign(h.st,{send:()=>{},line:0,charsSent:0,paintOf:()=>'',fontReport:()=>{},hideMsg:()=>true});
  const cp=script.indexOf('st.choicePage=function'),ce=script.indexOf('} incontextof st;',cp)+18;vm.runInContext(toJs(script.slice(cp,ce)),h.sandbox);
- const a=script.indexOf('st.track=function'),b=script.indexOf('/* 2026-11-21',script.indexOf('st.chars=function',a));vm.runInContext(toJs(script.slice(a,b)),h.sandbox);return h;}
+ const a=script.indexOf('st.track=function'),b=script.indexOf('/* 2026-11-21',script.indexOf('st.chars=function',a));vm.runInContext(toJs(script.slice(a,b).split(')MGLT", LR"MGLT(').join('')),h.sandbox);return h;}
 
 test('KAG actual track routes a small link before name geometry and never claims a kept name hidden',()=>{
  for(const link of [-1,0]){const h=trackRig();h.L.height=60;h.L.inLink=link;h.L.x=28;h.L.y=0;const rec={target:h.L,n:0,cleared:true};h.st.track(rec,'日',false,0,0,'ひ');
