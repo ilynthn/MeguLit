@@ -136,6 +136,11 @@ template <class Rect> struct PageAdds {
   return out;
  }
 
+ // a small letter from another sheet than the page's: the ruby of the character it stands on goes with that character
+ bool Ruby(const Rect &x, unsigned now) const { const float h = x.y1 - x.y0, w = x.x1 - x.x0; if (height <= 0 || h > height * 0.65f || h < height * 0.15f || w > height * 0.8f) return false; const Char *at = nullptr; float best = 1e30f;
+  for (auto &p : page) { const float gap = p.r.y0 - x.y1, dx = std::fabs(p.r.x0 + p.r.x1 - x.x0 - x.x1) / 2; if (std::fabs(p.r.y1 - p.r.y0 - height) <= height * 0.25f && gap >= -height * 0.3f && gap <= height * 0.4f && dx < (p.r.x1 - p.r.x0 + w) / 2 + height * 0.25f && dx < best) { best = dx; at = &p; } }
+  return at && (at->line > 0 || (!at->line && Hold(now))); }
+
  /* Where the letters of a sentence stand. Quads as tall as their ink say nothing about the letter's size, and a 、 none about its place in
     the row: each letter gets a cell as wide as the letters stand apart, a small one between its neighbours. em: the letters' size. */
  std::vector<Rect> Cells(const Said &s, float &em) const {

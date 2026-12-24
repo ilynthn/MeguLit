@@ -122,6 +122,10 @@ int main() {
     ok(at(L"それは、稲妻のような切っ先だった。").tail.find(" old=1") != std::string::npos && at(L"心臓を串刺しにせんと繰り出される槍の穂先。").tail.find(" old") == std::string::npos, "page adds: the sentence above is told as an older one of the page");
     ok(at(L"心臓を串刺しにせんと繰り出される槍の穂先。").rects.find("419,268,51,51;470,268,51,51") == 0, "page adds: through two pictures into the window, a cell as wide as the letters stand apart");
     flash = 0; line(c); frames(40, page({ a, b, c }, 358, 210)); ok(at(L"躱そうとする試みは、無意味だろう。").n == 17 && !shown && !flash, "page adds: the readings over a word are no letters of the sentence and go with it, no frame shows a new one");
+    // the readings from a sheet of their own, in a draw call of their own; the same small letters elsewhere are not the sentence's
+    { auto tiny = [&](float x, float y) { std::vector<Quad> v; for (int k = 0; k < 2; k++) { Quad r{}; r.x0 = x + k * 26; r.y0 = y; r.x1 = r.x0 + 20; r.y1 = y + 18; r.u0 = k * 30 / 1024.f; r.u1 = r.u0 + 20 / 1024.f; r.v1 = 18 / 1024.f; r.first = (unsigned)k; v.push_back(r); } return v; };
+      const auto body = page({ a, b, c }, 358, 210); G.Draw(sheet, 1024, 1024, text, 1920, 1080, 1920, 1061, body, now); const size_t over = G.Draw((void *)11, 1024, 1024, text, 1920, 1080, 1920, 1061, tiny(body[3].x0, body[3].y0 - 20), now).size(), away = G.Draw((void *)11, 1024, 1024, text, 1920, 1080, 1920, 1061, tiny(1500, 900), now).size(); G.Frame(now, 1920, 1061); now += 16;
+      ok(over == 2 && !away, "page adds: readings drawn from a sheet of their own go with the word they stand on"); }
     line(d); frames(2, page({ a, b, c, d + e }, 358, 210)); frames(35, page({ a, b, c, d + e }, 358, 210)); line(e); frames(40, page({ a, b, c, d + e }, 358, 210));
     ok(at(L"それが稲妻である以上、").n == 11 && at(L"人の目では捉えられない。").n == 12 && !shown, "page adds: a sentence handed over in two parts is placed in two parts");
     frames(60, page({ a, b, c, d + e, f }, 358, 210)); ok(shown == 3, "page adds: what no sentence fits stays on the screen");

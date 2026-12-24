@@ -141,6 +141,7 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
  void SetPageAdds(bool enabled) { if (adds.on == enabled) return; adds.on = enabled; adds.Reset(); firstCalls.clear(); pageCallFrame = 0; }
  // per quad: 0 = the rules below decide, 1 = stays, 2 = left out, 3 = a character of the text however small it is
  void PageDraw(const std::vector<Quad> &q, void *tex, unsigned tw, unsigned th, void *rt, long long gk, unsigned now, std::vector<char> &verdict) {
+  if (adds.on && adds.grows && !bodyRecheck && !texRt && learned && rt == areaRt && !LearnedAtlas(tex) && q.size() > 0 && std::all_of(q.begin(), q.end(), [&](const Quad &x) { return adds.Ruby(Rect{ x.x0, x.y0, x.x1, x.y1 }, now) || (x.x1 - x.x0 < 1 && x.y1 - x.y0 < 1); })) { verdict.assign(q.size(), 2); return; }
   if (!adds.on || bodyRecheck || texRt || (learned ? rt != areaRt || !LearnedAtlas(tex) : q.size() < 2)) return; typename Adds::Call c; if (!adds.Read(q, tw, th, c)) return;
   if (!learned) {
    if (firstCalls.size() > 64) firstCalls.clear(); auto it = firstCalls.find(gk); if (it == firstCalls.end()) { firstCalls[gk] = Candidate{ std::move(c), frameNo, now, batchNo }; return; }
