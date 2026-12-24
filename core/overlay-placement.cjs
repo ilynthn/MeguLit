@@ -226,7 +226,7 @@ class OverlayPlacement {
          (the player closed the game menu) and is placed anew, also on exactly the same boxes */
       if (id === this.goneId && this.profile?.source?.engineLines === true) { this.goneId = ''; this.lastKey = ''; }
       this.visibleKey = ''; this.why('placed:' + id + ':' + rects.length, 'placed: line ' + (Number(m.line) || 0) + ', ' + rects.length + ' characters, first box ' + (rects[0] ? [].concat(rects[0]).map(v => Math.round(Number(v) || 0)).join(',') : '-') + ' in client ' + this.client.join('x'));
-      this.emitLine({ id, engine: m.engine, text, rects, client: this.client.slice(), ...(m.currentOnly === true && { currentOnly: true }), ...style });
+      this.emitLine({ id, engine: m.engine, text, rects, client: this.client.slice(), ...(m.currentOnly === true && { currentOnly: true }), ...(m.approx === true && { approx: true }), ...style });
       if (m.nameRow && Array.isArray(m.nameRow.rects))
         this.rows({ id: id + '.name', text: m.nameRow.text, rects: rectsToClient({ ...m, rects: m.nameRow.rects }, this.client[0], this.client[1]) });
       if (m.engine !== 'gpu') this.rows({ id, text, rects: this.current && !this.current.fallback && this.current.id === id ? this.current.rects : null, /* N2System reports a paragraph once, however long it stays: its page follows the window to full screen */canvas: (m.reproject || m.engine === 'n2system') && m, vertical: m.vertical === true,

@@ -1228,4 +1228,9 @@ test('a calibrated game, line by line as the core sends it: while the game draws
  await send({hookSource:indented,hookSequence:23,hookSourceOrigin:'live',hookActive:true});
  await send({type:'textPlace',id:'layout:23',engine:'layout',text:indented,client:[1280,720],rects:[...indented].map((c,i)=>[80+i*24,447,24,24])});await cn(indented,'包括他在内的十几名警卫反复查看了录像。');
  v=await at();assert.equal(v.jp,true);assert.ok(Math.abs(v.x-80)<=2&&Math.abs(v.y-447)<=8,JSON.stringify(v));
+ /* a line whose rows are only guessed (approx) still starts there. Left unplaced, it was taken for a broken copy of the line before and hidden: nobody showed it */
+ const long='監視カメラの映像を見る限り、男性患者はそのまま船着場までぼんやりと見守り続けていたのだという。';
+ await send({hookSource:long,hookSequence:24,hookSourceOrigin:'live',hookActive:true});
+ await send({type:'textPlace',id:'layout:24',engine:'layout',approx:true,text:long,client:[1280,720],rects:[...long].map((c,i)=>[80+i%26*24,447+32*Math.floor(i/26),24,24])});await cn(long,'从监控录像来看。');
+ v=await at();assert.equal(v.jp,true);assert.ok(Math.abs(v.x-80)<=2&&Math.abs(v.y-447)<=8,JSON.stringify(v));
 });

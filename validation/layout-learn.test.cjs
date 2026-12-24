@@ -97,7 +97,7 @@ test('lines whose row breaks are not certain are not laid out; after several in 
   assert.equal(r.switches().at(-1).type, 'enable');
   const before = r.placed().length;
   for (let i = 0; i < UNPLACED; i++) assert.equal(r.game(LINES[4]).hidden, true, 'one such line does not bring the game\'s text back');
-  assert.equal(r.placed().length, before, 'not drawn at a guessed place');
+  assert.deepEqual(r.placed().slice(before).map(p => p.approx), Array(UNPLACED).fill(true), 'only sent as a guess: where it starts');
   assert.deepEqual(r.switches().at(-1), {type: 'disable', reason: 'layout-calibration'});
   assert.equal(r.game(LINES[0]).hidden, false, 'the game draws the next line, and it is read');
   assert.equal(r.switches().at(-1).type, 'enable');
@@ -410,4 +410,28 @@ test('the indent of a paragraph that is missing from some lines (あやかしび
   }
   /* a spoken line opens at the edge of the box */
   assert.ok(Math.abs(r.game('「問う」').placed.rects[0][0] - GAME.x0) <= 2);
+});
+
+test('a reading that comes when the player is a line further is learned from: a machine without a graphics card needs seconds for one', () => {
+  const r = rig();
+  for (let i = 0; i < 4; i++) {
+    r.hook.state = {...r.hook.state, hookSequence: i + 1}; r.hook.layoutLine(LINES[i]);
+    if (i) r.hook.layoutRows(reading(LINES[i - 1]));
+  }
+  const g = r.game(LINES[4]);
+  assert.equal(g.hidden, true, r.traces.join('\n')); assert.equal(g.placed.text, LINES[4]);
+  const drawn = cellsOf(LINES[4]); g.placed.rects.forEach((c, i) => assert.ok(Math.abs(c[0] - drawn[i][0]) <= 2, [i, c, drawn[i]].join(' ')));
+});
+
+test('a hidden line that cannot be laid out for certain is still sent to be drawn from where lines start', () => {
+  const r = rig(); r.game(LINES[0]); r.game(LINES[1]);
+  /* a row that would end one character past the longest one seen, and may or may not wrap there */
+  r.hook.layoutLearn.layout.width = [GAME.em * 21, GAME.em * 24]; r.hook.layoutLearn.layout.startRule = null;
+  const text = '彼女はしばらく黙ったまま、手元の本の表紙を指でなぞっていたが、やがて口を開いた';
+  for (let i = 0; i < 2; i++) r.game('問うかどうか');
+  const {hidden, placed} = r.game(text);
+  assert.equal(hidden, true); assert.equal(placed.text, text); assert.equal(placed.approx, true);
+  assert.ok(Math.abs(placed.rects[0][0] - GAME.x0) <= 2 && Math.abs(placed.rects[0][1] - GAME.y0) <= 2, String(placed.rects[0]));
+  const sent = [], place = new OverlayPlacement({send: m => sent.push(m)}); place.wanted = () => true; place.configure({}, {bound: true, clientWidth: GAME.client[0], clientHeight: GAME.client[1]}); place.hook(placed);
+  assert.deepEqual([sent.at(-1).text, sent.at(-1).approx], [text, true]);
 });

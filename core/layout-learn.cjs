@@ -67,14 +67,14 @@ class LayoutLearn {
   /* the picture is still needed: the next hidden line is checked */
   get proving() { return this.state === 'ready' && this.proof < PROOF; }
   /* A line arrives. context: {client:[w,h], hidden: the hide was on when the game got this line}.
-     Returns {cells:[{x,y,w,h}], text} for a line to draw in place, {hold: true} for one not to be drawn before rows() says so, else null. */
+     Returns {cells:[{x,y,w,h}], text, approx?} for a line to draw in place, {hold: true} for one not to be drawn before rows() says so, else null. */
   line(raw, context = {}) {
     if (this.state === 'off') return null;
     const s = shape(raw), client = context.client; this.held = null;
     if (!s.text.trim()) return null;
     if (!context.hidden) {
       /* the game drew it: read it */
-      this.pending = {key: flat(s.text), text: s.text, forced: s.forced, client}; this.read(s.text);
+      this.pending = {key: flat(s.text), text: s.text, forced: s.forced, client}; this.shown = [...(this.shown || []).filter(p => p.key !== this.pending.key), this.pending].slice(-3); this.read(s.text);
       return null;
     }
     this.pending = null;
@@ -86,14 +86,16 @@ class LayoutLearn {
       const check = ++this.unplaced >= this.patience;
       if (check) { this.through = true; this.unplaced = 0; this.patience *= 2; }
       this.trace('layout: line not laid out (' + placed.reason + ') chars=' + s.text.length + (check ? '; the next line is left to the game and read' : ''));
-      return this.hold(s.text, null, layout);
+      /* where its rows break is a guess, where it starts is not: it is drawn from there (approx), or a hidden line would be on nobody's screen */
+      const rough = L.place(layout, s.text, L.estimateAdvances(s.text, layout.em), s.forced, true).cells;
+      return this.hold(s.text, null, layout, rough) || (rough ? {cells: rough, text: s.text, em: layout.em, approx: true} : null);
     }
     this.unplaced = 0;
     return this.hold(s.text, placed.cells, layout) || {cells: placed.cells, text: s.text, em: layout.em};
   }
-  hold(text, cells, layout) {
+  hold(text, cells, layout, rough = null) {
     if (this.proof >= PROOF) return null;
-    this.held = {key: flat(text), text, cells, layout, reads: 0, failed: 0}; this.read(text);
+    this.held = {key: flat(text), text, cells, rough, layout, reads: 0, failed: 0}; this.read(text);
     return {hold: true};
   }
   /* the reading of a held line: {place} draws it there, {place: null} draws it as a line without a place, {kept: true} is the game's */
@@ -105,7 +107,7 @@ class LayoutLearn {
     if (none ? m.reason === 'no text' : !L.stillShown(h.layout, h.text, h.cells, m.rows, m.vertical === true)) {
       if (++this.proof === PROOF) this.trace('layout: the hide reaches the game\'s text (' + PROOF + ' lines seen without it)');
       this.hideFails = 0;
-      return {place: h.cells ? {cells: h.cells, text: h.text, em: h.layout.em} : null};
+      return {place: h.cells ? {cells: h.cells, text: h.text, em: h.layout.em} : h.rough ? {cells: h.rough, text: h.text, em: h.layout.em, approx: true} : null};
     }
     this.proof = 0; const off = ++this.hideFails >= HIDE_FAILS;
     this.trace('layout: the game\'s text is still there with the hide on (' + (m.reason || 'rows ' + m.rows.length) + ') chars=' + h.text.length + (off ? '; this game keeps its own text for this run' : '; the next line is left to the game'));
@@ -116,15 +118,18 @@ class LayoutLearn {
      Returns {seen: text} when the reading is proof that the game is drawing this line. */
   rows(m, context = {}) {
     if (this.held && m && flat(m.source) === this.held.key) return this.checked(m);
-    const p = this.pending;
-    if (!p || !m || flat(m.source) !== p.key || this.state === 'off') return null;
+    /* a reading that comes when the next line is up already is still one of a line the game drew: it is learned from */
+    let p = this.pending; const late = !!m && flat(m.source) !== p?.key;
+    if (late) p = this.state === 'learning' && Array.isArray(m.rows) ? (this.shown || []).find(s => s.key === flat(m.source)) : null;
+    if (!p || !m || this.state === 'off') return null;
+    this.shown = (this.shown || []).filter(s => s !== p);
     /* no picture (another reader of the window held the turn): says nothing about the line, asked for again */
     if (unseen(m)) { p.failed = (p.failed || 0) + 1; if (p.failed < FAILED_READS) this.read(p.text); else { this.pending = null; this.trace('layout: no picture of a line' + (m.message ? ' (' + String(m.message).slice(0, 80) + ')' : '')); } return null; }
-    this.pending = null;
+    if (!late) this.pending = null;
     const client = m.cw > 0 && m.ch > 0 ? [m.cw, m.ch] : p.client;
     /* the glyph layer's font size is the em when the game draws at that size; a game that scales its picture does not */
     let fit = {ok: false, reason: [m.reason || 'no rows', m.message].filter(Boolean).join(': ')};
-    if (Array.isArray(m.rows)) { fit = context.font > 0 ? L.fitLine({text: p.text, rows: m.rows, vertical: m.vertical === true, em: context.font}) : fit; if (!fit.ok) fit = L.fitLine({text: p.text, rows: m.rows, vertical: m.vertical === true}); }
+    if (Array.isArray(m.rows)) { fit = context.font > 0 ? L.fitLine({text: p.text, rows: m.rows, vertical: m.vertical === true, forced: p.forced, em: context.font}) : fit; if (!fit.ok) fit = L.fitLine({text: p.text, rows: m.rows, vertical: m.vertical === true, forced: p.forced}); }
     if (!fit.ok) return this.missed(fit.reason, p);
     const checking = this.state === 'ready';
     const known = this.layout && L.scaled(this.layout, client);
