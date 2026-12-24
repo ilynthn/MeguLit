@@ -137,6 +137,9 @@ function frontMatter(raw) {
   return out;
 }
 
+/* 目录里的一行和正文里的章名：空格不同，或者目录里带着「……12」这样的页码，也算同一个 */
+const titleKey = title => title.replace(/\s+/g, '').replace(/[.．…・‥]{2,}[0-9０-９]*$/, '');
+
 /* 返回 [{title, text}]。三级回退：标题行切分 → 目录式切分（已在标题行规则里覆盖）→ 等比切分。 */
 function splitChapters(raw, { size = 8000 } = {}) {
   const text = normalize(raw);
@@ -163,7 +166,20 @@ function splitChapters(raw, { size = 8000 } = {}) {
     previousBlank = !line.trim() ? true : false;
   }
   flush();
-  const cleaned = chapters.filter(ch => ch.text.length || ch.title);
+  /* 开头的目录也是一行行章名，底下没有正文。连着的一串空章名，加上后面第一个有正文的，
+     第一个章名在里面又出现了，它之前的就是目录。隔着正文再出现的不算：各部都从「第一章」重新数。
+     夹在中间、后面不再出现的不是目录：正文开头的卷名 */
+  const keys = chapters.map(ch => titleKey(ch.title));
+  const last = new Map(keys.map((key, index) => [key, index]));
+  const contents = new Set();
+  for (let i = 0; i < chapters.length; i++) {
+    let end = i;
+    while (end < chapters.length - 1 && !chapters[end].text.length) end++;
+    const again = keys.lastIndexOf(keys[i], end);
+    for (let k = i; k < again; k++) if (last.get(keys[k]) > k) contents.add(k);
+    i = end;
+  }
+  const cleaned = chapters.filter((ch, index) => (ch.text.length || ch.title) && !contents.has(index));
   /* 第一个标题之前的书名/作者/简介不是一章：短的整块丢掉（元信息另外解析），长的留成"前言" */
   while (cleaned.length > 1 && !cleaned[0].title) {
     if (cleaned[0].text.length <= 400) cleaned.shift();
