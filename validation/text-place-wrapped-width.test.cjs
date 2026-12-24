@@ -31,6 +31,11 @@ test('译文不超过游戏自己换行的宽度', { skip: !chromium && 'no play
       await page.addScriptTag({ content: code });
       await page.evaluate(() => { const b = window.__megulitChinese; b.textPlaceMode({ on: true }); b.textPlaceAnchor(true); });
       const edge = X + CELLS * SIZE + SIZE, long = await right(page, 'u:1', 'あ'.repeat(40)), short = await right(page, 'u:2', 'い'.repeat(9));
+      if (on) { /* 剧本自己在句读处换的行不是对话框的宽度：译文照旧有地方 */
+        const other = await browser.newPage({ viewport: { width: 1280, height: 720 } }); await other.setContent(html);
+        await other.evaluate(() => { window.MeguLitProfile = { get: (k, d) => k === 'page.engineRowsFit' ? true : d }; const b = window.__megulitChinese = {}; b.galPreferences = () => ({}); b.galLayoutInfo = () => ({ clientX: 0, clientY: 0, clientWidth: 1280, clientHeight: 720 }); });
+        await other.addScriptTag({ content: code }); await other.evaluate(() => { const b = window.__megulitChinese; b.textPlaceMode({ on: true }); b.textPlaceAnchor(true); });
+        const scripted = await right(other, 'u:3', 'あ'.repeat(CELLS - 1) + '、' + 'い'.repeat(6)); assert.ok(scripted > edge, '剧本换的行 ' + scripted); await other.close(); }
       if (on) { assert.ok(long <= edge, '换了行的那一句 ' + long); assert.ok(short <= edge, '后面只有一行的句子 ' + short); }
       else assert.ok(long > edge, '有种子的游戏照旧 ' + long);
       await page.close();

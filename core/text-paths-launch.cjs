@@ -94,7 +94,7 @@ async function prepare({root,exe,profile={},original=null,gameId=null,title='',e
 /* Connect a prepared session to the hook reader (core/hook-native.cjs): records in, replacement switch and lines out. */
 function attach(prepared,hook){if(!prepared?.session||!hook)return;const s=prepared.session;
  /* the engine the page names (TyranoScript, RPG Maker MV/MZ) is learned like the engine a hook names: the run's one entry for it */
- if(prepared.path==='web'){s.onEngine=name=>hook.learnEngine?.(name);
+ if(prepared.path==='web'){s.onEngine=name=>hook.learnEngine?.(name);if(s.engineName)hook.learnEngine?.(s.engineName);
   s.pageAtBottom=()=>require('./profiles/index.cjs').get(hook.profile,'placement.webPageBottom',false)===true;
   const size=hook.windowState?.layout?.clientWidth?hook.windowState.layout:hook.windowState;s.setClient?.(size?.clientWidth,size?.clientHeight);}
  if(prepared.path==='web'&&prepared.owner){
@@ -231,4 +231,14 @@ function steamDirect({exe,appid,base=null,shadowRoot=null,trace=()=>{}}){
  return {exe:path.join(shadow,rel),cwd:shadow,env,shadow};
 }
 
-module.exports={prepare,attach,unityPack,fontDot,steamDirect};
+/* The reader that opened after learning mode was switched off takes a resting session over once it is bound to that game and knows the
+   game's profile: the profile says whether the page is the line, and a line told before it would be refused. False: not yet. */
+function resume(prepared,hook){
+ const s=prepared?.session,owner=prepared?.owner,run=hook?.target;if(!s?.resting||s.stopped||!run||hook.disposed||hook.wanted!==true)return false;
+ if(owner?.pid&&(Number(owner.pid)!==Number(run.pid)||owner.started&&run.started&&String(owner.started)!==String(run.started)))return false;
+ if(s.engineName)hook.learnEngine?.(s.engineName);
+ if(!hook.profileReady?.(!!s.engineName))return false;
+ attach(prepared,hook);s.wake().catch(()=>{});return true;
+}
+
+module.exports={prepare,attach,resume,unityPack,fontDot,steamDirect};
