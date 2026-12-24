@@ -43,7 +43,6 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| RRFZ | 注音：明後日、素性、無性に、身近 等读音固定的词 · core/context-reading.cjs、core/reading.cjs | — | rrfz/fixed-readings | 12-24 | 在做 |
 | RRFZ | 注音：今日は 后面还有话时读きょうは，今日一日 读きょう · core/context-reading.cjs | — | rrfz/today-reading | 12-24 | 在做 |
 | RRFZ | 查词：点假名词不再出来同音的别的词（どう→波動、なのか→七日） · core/learning-native.cjs | — | rrfz/particle-lookup | 12-24 | 在做 |
 | 魚魚棟 · Claude | 没有种子的游戏通用层：屏幕上游戏没在画的字不显示也不翻译、阅读层不画出游戏窗口、渐变字风格下破折号画成两条、第一句缺失与选错流、TyranoScript 新句闪原文、RPG Maker 关开显示后原文不重新藏、自动校准自己降成读模式 | — | t3/generic-onscreen-rules | 12-23 | 已合并 PR #2686 |
