@@ -45,6 +45,7 @@
 |---|---|---|---|---|---|
 | RRFZ | 查词：点「すみません」「いけない」先出这个词自己的意思 | — | rrfz/listed-form-lookup | 12-24 | 在做 |
 | RRFZ | 查词：点助词时先出句子里的意思 | — | rrfz/particle-first-sense | 12-24 | 在做 |
+| RRFZ | 查词：点「いいと言った」的 と 先出「诸如…之类」 | — | rrfz/quoted-say | 12-24 | 在做 |
 | RRFZ | 查词：点感叹的「ああ」「いえ」先出感叹词 | — | rrfz/interjection-first | 12-24 | 在做 |
 | RRFZ | 注音：「箸で摘む」读 つまむ | — | rrfz/pinch-reading | 12-24 | 在做 |
 | RRFZ | 注音：「空の部屋」读 から | — | rrfz/empty-things-reading | 12-24 | 在做 |
