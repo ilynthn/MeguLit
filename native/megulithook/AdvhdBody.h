@@ -14,6 +14,7 @@
 #include "AdvhdBodySig.h"
 #include "EngineBodyRows.h"
 #include "EngineBodyControl.h"
+#include "BodyAway.h"
 #ifndef ADVHD_BODY_NO_HOOK
 #include "MinHook.h"
 #endif
@@ -31,7 +32,7 @@ struct Page {
   Offsets o{}; uintptr_t vtable = 0;
   int mask = 0;
   std::map<uintptr_t, int> roles;           // of the layers written last; 0: this page of it could not be read, the game draws it
-  struct Shown { uintptr_t layer = 0; DWORD tick = 0; unsigned page = 0; bool up = false, shut = false; } body, name;
+  struct Shown { uintptr_t layer = 0; BodyAway::Absence gone; unsigned page = 0; bool up = false, shut = false; } body, name;
   unsigned page = 1, told = 0, message = 0; std::vector<std::wstring> had; std::string nameSaid; // had: the lines said for this page
 
   int wanted(uintptr_t layer) const { const auto i = roles.find(layer); return i == roles.end() || layer != (i->second == Body ? body.layer : name.layer) ? 0 : i->second & mask & (Body | Name); }
@@ -106,7 +107,7 @@ struct Page {
   void drawn(uintptr_t layer, int role, int w, int h, DWORD now) {
     std::vector<Line> all; if (!read(layer, w, h, &all)) { roles[layer] = None; if (role == Name) dropName(); else cleared(); return; }
     if (role == Name) {
-      name.tick = now; name.up = true;
+      name.gone.here(now); name.up = true;
       std::string text; const EngineBody::Cell *at = nullptr; int size = 0; for (const Line &l : all) { if (!at && !l.cells.empty()) { at = &l.cells[0]; size = l.size; } for (const auto &c : l.cells) text += c.text; }
       if (!at) { dropName(); return; }
       if (text.size() > 200) { roles[layer] = None; dropName(); return; }
@@ -115,7 +116,7 @@ struct Page {
       const std::string row = std::string(head) + " hidden=1 text=" + text; if (row == nameSaid) return;
       nameSaid = row; Msg::Log("ToMe_ENGINE_TEXT engine=advhd ev=text role=name id=name %s", row.c_str()); return;
     }
-    body.tick = now; body.up = true; dialog(true);
+    body.gone.here(now); body.up = true; dialog(true);
     // the page is the one said before while its lines say the same; the last one may have been written on
     auto written = [&](size_t i) { const std::wstring &now = all[i].text; return now == had[i] || (i + 1 == had.size() && !had[i].empty() && now.size() > had[i].size() && !now.compare(0, had[i].size(), had[i])); };
     { bool same = all.size() >= had.size(); for (size_t i = 0; same && i < had.size(); i++) same = written(i); if (!same) page++; }
@@ -131,10 +132,11 @@ struct Page {
     for (const auto &r : readings) if (r.n < 100) Msg::Log("ToMe_DRAWRUN engine=advhd ruby=%u at=%d n=%d text=%s", message, r.first, r.n, r.text.c_str());
     EngineBody::Say("advhd", "body", message, cells, 0, w, h, size, rgb);
   }
-  // some layer was drawn: ours, when it has not been for a while, is off the screen
+  // some layer was drawn: ours, when the game goes on without it, is off the screen, however slowly the game draws (BodyAway.h)
   void alive(DWORD now) {
-    if (name.up && now - name.tick > Unseen) { name.up = false; dropName(); }
-    if (!body.up || now - body.tick <= Unseen) return;
+    name.gone.turn(now); body.gone.turn(now);
+    if (name.up && name.gone.without > Unseen) { name.up = false; dropName(); }
+    if (!body.up || body.gone.without <= Unseen) return;
     body.up = false; if (Read<DWORD>(body.layer) == vtable && count(body.layer) > 0) dialog(false); else cleared();
   }
 };

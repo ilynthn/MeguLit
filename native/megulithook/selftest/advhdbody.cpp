@@ -61,6 +61,8 @@ struct Scene {
 using namespace AdvhdBodySig;
 static AdvhdBody::Page *P;
 static DWORD Now = 1000;
+// other layers go on being drawn, ours is not
+static void Away(int frames = 13, DWORD each = 16) { for (int i = 0; i < frames; i++) { Now += each; P->alive(Now); } }
 // what the draw detour does -> the layer was ours to leave undrawn
 static bool Frame(Scene &s) {
   std::vector<AdvhdBody::Saved> was; const int role = P->wanted(s.at()); bool blank = true;
@@ -100,19 +102,21 @@ int main() {
   Logs.clear(); p.writes(menu.at(), None); menu.line(L"はい", 0); Check(!Frame(menu) && Logs.empty(), "an option or a menu stays the game's");
   p.configure(1); Check(Said("ToMe_ENGINE_TEXT engine=advhd ev=gone id=name") && !Frame(name) && Frame(box), "names not hidden: the game draws the name, the dialogue stays the reader's"); p.configure(3);
   // the window goes away and comes back; the page ends
-  Logs.clear(); Now += 200; p.alive(Now); Check(Said("ToMe_DIALOG engine=advhd visible=0"), "not drawn for a while: the window is away");
+  Logs.clear(); Away(); Check(Said("ToMe_DIALOG engine=advhd visible=0"), "not drawn for a while: the window is away");
   Frame(box); Check(Said("ToMe_DIALOG engine=advhd visible=1"), "and back");
+  Logs.clear(); for (int i = 0; i < 6; i++) { Away(1, 200); Frame(box); } Check(Logs.empty(), "a game that draws a picture every 200 ms: the window is there");
+  Away(6, 200); Check(Logs.size() == 1 && Said("ToMe_DIALOG engine=advhd visible=0"), "and away when it draws on without it"); Frame(box);
   Logs.clear(); box.empty(); p.writes(box.at(), Body); box.line(L"朝。", 0); Frame(box);
   Check(Logs.size() == 2 && Said("ToMe_DRAWRUN engine=advhd cleared=2") && Said("ToMe_DRAWRUN engine=advhd body=3 at=0 canvas=1280,720 size=24 color=ffffffff pen=100,500,26;126,500,26 text=朝。"), "a new page takes the last one off");
-  Logs.clear(); box.empty(); Now += 200; p.alive(Now); Check(Said("ToMe_DRAWRUN engine=advhd cleared=3"), "an emptied window ends the page");
+  Logs.clear(); box.empty(); Away(); Check(Said("ToMe_DRAWRUN engine=advhd cleared=3"), "an emptied window ends the page");
   // the engine writes on in a line it has, or fills the same line anew
   Logs.clear(); p.writes(box.at(), Body); box.line(L"夜", 0); Frame(box); box.retext(0, L"夜の海", 0); Frame(box);
   Check(Logs.size() == 2 && Said("ToMe_DRAWRUN engine=advhd body=5 at=0 canvas=1280,720 size=24 color=ffffffff pen=126,500,26;152,500,26 text=の海"), "a line written on: what was added is the next message");
   Logs.clear(); box.retext(0, L"別の夜", 0); Frame(box); Check(Logs.size() == 2 && Said("ToMe_DRAWRUN engine=advhd cleared=5") && Said("ToMe_DRAWRUN engine=advhd body=6 at=0 canvas=1280,720 size=24 color=ffffffff pen=100,500,26;126,500,26;152,500,26 text=別の夜"), "another text in as many lines: a new page");
-  Logs.clear(); box.empty(); Now += 200; p.alive(Now);
+  Logs.clear(); box.empty(); Away();
   p.writes(box.at(), Body); box.line(L"夜。", 0); box.points(0, 15); Frame(box);
   Check(Said("ToMe_DRAWRUN engine=advhd body=7 at=0 canvas=1280,720 size=20 color=ffffffff pen=100,500,26;126,500,26 text=夜。"), "characters set wider apart than their font is tall: the size is the font's");
-  Logs.clear(); box.empty(); Now += 200; p.alive(Now);
+  Logs.clear(); box.empty(); Away();
   // what cannot be said is drawn by the game
   Logs.clear(); p.writes(box.at(), Body); box.line(L"夜。", 0); box.real(0xc, 90000); Frame(box);
   Check(Logs.empty() && !Frame(box), "a page whose places cannot be read is left to the game from then on");
