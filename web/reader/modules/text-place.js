@@ -284,7 +284,7 @@
   let placedEm = 0;
   const clientWide = () => { const i = b.galLayoutInfo?.(); return i?.clientWidth ? i.clientWidth / (devicePixelRatio || 1) : innerWidth; };
   function keepSize() {
-    const w = target(); if (!w) return;
+    const w = target(); if (!w || w === measuredWindow) return; // measuredSize below has this game's size from its picture
     if (on && placedEm > 0 && profileOn('placement.unplacedKeepsSize') && b.galPreferences?.()?.sizeSource !== 'user') set(w, '--megulit-gal-jp-size', Math.round(placedEm * clientWide() * 100) / 100 + 'px');
     else w.style.removeProperty('--megulit-gal-jp-size');
   }
