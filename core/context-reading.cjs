@@ -214,6 +214,14 @@ function retainers(prev, next, after, tokens, i) {
   if (/藩$/.test(surf(lord)) || lord?.grammar?.[1] === '固有名詞' && surf(next) === 'じゃ' && /^終止形/.test(next.grammar?.[5])) return true;
   return /^(?:一同|一統|一般|屈指|随一)$/.test(surf(next)) || surf(next) === 'の' && /^(?:[者侍士]|武士|家臣|家老|若侍|方々|武芸|重臣|面々)/.test(surf(after));
 }
+/* 人気のない廊下 is ひとけ, nobody about; 人気のない歌手, 人気のない朝の番組 is にんき: the very next noun is who or what is liked. 人気のない作家の家 may be either */
+const LIKED = /(?:歌手|俳優|女優|声優|タレント|アイドル|作家|画家|選手|力士|教授|教師|先生|監督|政治家|議員|候補者?|モデル|バンド|チーム|球団|キャラ|キャラクター|ヒロイン|番組|映画|ドラマ|アニメ|漫画|マンガ|小説|雑誌|作品|曲|ゲーム|ジャンル|商品|製品|メニュー|料理|授業|科目|講義|教科|スポーツ|競技|種目|職業|職種|アプリ|ブランド|車種|デザイン|銘柄|政策|政党)$/;
+const HOUR = /^(?:夜|朝|昼|夕方|深夜|早朝|今|昔|当時)$/;
+function unpopular(tokens, i) {
+  let k = HOUR.test(surf(tokens[i])) && surf(tokens[i + 1]) === 'の' ? i + 2 : i, noun = surf(tokens[k]);
+  while (is(tokens[k], '名詞') && is(tokens[k + 1], '名詞', '接尾辞')) noun += surf(tokens[++k]);
+  return LIKED.test(noun) && /^(?:[がはをと、。！？!?」』]|だ|です|なら|って|)$/.test(surf(tokens[k + 1]));
+}
 const RULES = [
   /* 今日は止めにする; not 止めに入る, 止めになる, ピン止めにする */
   { surface: '止め', from: 'とめ', to: 'やめ', alone: true, when: (prev, next, after) =>
@@ -230,8 +238,8 @@ const RULES = [
     if (['を', 'に', 'へ'].includes(n)) return true;
     return ['が', 'は', 'も', 'と'].includes(n) && surf(prev) === 'の';
   } },
-  { surface: '人気', from: 'にんき', to: 'ひとけ', when: (prev, next, after) =>
-    surf(next) === 'の' && /^(?:な[いくかけ]|無[いくかけし]|少な|絶え|途絶え)/.test(surf(after)) },
+  { surface: '人気', from: 'にんき', to: 'ひとけ', when: (prev, next, after, tokens, i) =>
+    surf(next) === 'の' && /^(?:な[いくかけ]|無[いくかけし]|少な|絶え|途絶え)/.test(surf(after)) && !unpopular(tokens, i + 3) },
   { surface: '彼処', from: 'あすこ', to: 'あそこ', alone: true, when: () => true },
   { surface: '矢張', from: 'やばり', to: 'やはり', alone: true, when: () => true },
   /* 素性 is そせい, a feature or being prime, in the words of mathematics and linguistics (素性判定, 主辞素性) */
@@ -369,13 +377,14 @@ function modified(tokens, i) {
   return '';
 }
 /* held in the heart only as what is held (不平を抱く, 計画を抱く); beside the verb they say something else: 抱いた感じ, 今夜抱く計画 */
-const HELD = /^(?:感じ|不平|不服|不快|盲信|過信|迷信|精神|説|信条|計画|目標|秘策|戦慄|殺気|あこがれ|うらみ|怨み|鬱憤|憤慨|郷愁|共鳴|畏敬|畏怖|屈辱|錯覚|ジレンマ|矛盾|悔い|疑|恐|懼)$/;
+const HELD = /^(?:感じ|不平|不服|不快|盲信|過信|迷信|精神|説|信条|計画|目標|秘策|戦慄|殺気|あこがれ|うらみ|怨み|鬱憤|憤慨|郷愁|共鳴|畏敬|畏怖|屈辱|錯覚|ジレンマ|矛盾|悔い|疑|恐|懼|情熱|抱負|使命|宿命|運命|責任|疑義|懐疑|ビジョン|ときめき|トキメキ|幻滅|緊張|憐憫|好悪|違和|魅力|才能|動悸)$/;
 /* held as by arms that are not there: 大自然に抱かれる, 自然の懐に抱かれる */
 const AROUND = /^(?:大自然|大海原|静寂|闇|宇宙|山々)$/;
 /* 計画を理由に抱く, 不快を承知で抱かれる: somebody is held, for or in spite of it */
 function heldAtHeart(tokens, i, before) {
   const k = before.findIndex(t => surf(t) === 'を');
-  return HELD.test(objectOf(before)) && !before.slice(0, k).some((t, j) => ['に', 'で'].includes(surf(t)) && is(before[j + 1], '名詞') && (surf(before[j + 1]) !== '胸' || /^れ/.test(surf(tokens[i + 1]))));
+  return HELD.test(objectOf(before)) && !before.slice(0, k).some((t, j) => ['に', 'で'].includes(surf(t)) && is(before[j + 1], '名詞') && (!/^[胸心内]$/.test(surf(before[j + 1])) || /^れ/.test(surf(tokens[i + 1]))))
+    && !before.slice(0, k).some((t, j) => /^(?:上|うえ|まま)$/.test(surf(t)) && surf(before[j + 1]) === 'の'); // 責任を承知の上、抱いた
 }
 function wrapped(tokens, i, before) {
   if (!/^れ/.test(surf(tokens[i + 1])) || surf(before[0]) !== 'に') return false;
