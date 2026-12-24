@@ -251,6 +251,8 @@ internal sealed class ReaderPointerGate {
         return overOverlay||overGame&&gameActive&&(lookupOpen||inPanel);
     }
 
+    // Every vertical wheel, told before it is routed: the window under it and its delta (the scene probe, page.coveredByPage).
+    internal static Action<IntPtr,int> WheelSeen;
     bool RouteWheel(int message,Mouse mouse){
         // A click's captured geometry belongs to that gesture. A wheel uses the live surface.
         var context=Current;
@@ -258,6 +260,7 @@ internal sealed class ReaderPointerGate {
         var point=mouse.Position;
         if(!ScreenToClient(context.Overlay,ref point))return false;
         var under=GetAncestor(WindowFromPoint(mouse.Position),2);
+        var seen=WheelSeen;if(seen!=null&&message==Wheel)seen(under,unchecked((short)(mouse.Data>>16)));
         var foreground=GetAncestor(GetForegroundWindow(),2);
         bool active=context.Game!=IntPtr.Zero&&(foreground==context.Game||foreground==context.Overlay);
         // The card can move before the native window region catches up. Resolve against the live card in that gap.
