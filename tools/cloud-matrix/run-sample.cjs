@@ -260,11 +260,10 @@ async function dom(n) { try { fs.writeFileSync(path.join(OUT, 'dom-' + n + '.jso
 async function watchAlt(p) { // what the game's thread does after each Alt+H
   const g = await game(); await front(g); let caught = 0;
   const pid = g.pid, dbg = ['x86', 'x64'].map(x => 'C:\\Program Files (x86)\\Windows Kits\\10\\Debuggers\\' + x + '\\cdb.exe').find(f => fs.existsSync(f)); log('cdb', dbg || 'none', pid);
-  const stacks = tag => { if (!dbg || !pid || caught >= 3) return; const r = cp.spawnSync(dbg, ['-pv', '-p', String(pid), '-c', '.effmach x86; ~*kb 60; q'], { encoding: 'utf8', timeout: 20000, windowsHide: true, maxBuffer: 1 << 26 }); fs.writeFileSync(path.join(OUT, 'stack-' + tag + '-' + caught++ + '.txt'), String(r.stdout) + String(r.stderr) + (r.error || '')); };
+  const stacks = tag => { if (!dbg || !pid || caught >= 3) return; const r = cp.spawnSync(dbg, ['-pv', '-p', String(pid), '-c', '~*kb 60;q'], { encoding: 'utf8', timeout: 20000, windowsHide: true, maxBuffer: 1 << 26 }); fs.writeFileSync(path.join(OUT, 'stack-' + tag + '-' + caught++ + '.txt'), String(r.stdout) + String(r.stderr) + (r.error || '')); };
   const look = async (n, k) => { for (let i = 0; i < k; i++) { const v = await desk('gui', g.hwnd); log('gui ' + n + ' ' + i, JSON.stringify(v)); if (n !== 'rest' && !v.ok) { log('stack', n, i); stacks(n); log('stack end'); } await sleep(150); } };
   await look('rest', 2);
   for (let i = 0; i < 4; i++) { log('press', i); await desk('key', VK.h, 'alt'); await look('press' + i, 10); await shot('alt' + i, { box: g.client }); }
-  if (!caught) stacks('idle');
 }
 async function learningOff(p) { // Alt+H: the game's own picture, then MeguLit's again
   await watchAlt(p);
