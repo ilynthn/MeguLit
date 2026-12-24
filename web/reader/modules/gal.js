@@ -330,6 +330,7 @@
   `;
   (document.head || document.documentElement).appendChild(style);
   function sourceText(sentence) { return Array.from(sentence?.querySelectorAll('.char-token') || [], node => node.textContent).join(''); }
+  let rubyShown=[]; /* the last sentences drawn on the game's places: {text, sizes: reading and place -> its size and lift} */
   function clearRuby(scope=document) {
     /* the page's older lines (text-place.js, .megulit-old-line) keep their ruby: they are copies of finished lines */
     for(const base of scope.querySelectorAll('.megulit-ruby-base'))if(!base.closest('.megulit-old-line'))base.replaceWith(...base.childNodes);
@@ -487,16 +488,18 @@
       node.style.setProperty('--megulit-ruby-row-x',rowX+'px');
       node.style.setProperty('--megulit-ruby-lift',lift+'px');
       canvas.font=font+'px '+family;
-      items.push({node,reading,own:alone,sizeKey:fits&&placed&&rect.width>0&&glyph.height>0&&(waits||!first.classList.contains('megulit-unplaced'))?reading+'@'+Math.round(rect.left)+','+Math.round(rect.top)+'/'+Math.round(baseFont*scaleY*10)+'*'+preferences.rubyScale:'',left:rect.left+(offset+rowX)*scale,right:rect.right+(offset+rowX-trailing)*scale,
+      items.push({node,reading,lift,own:alone,sizeKey:fits&&placed&&rect.width>0&&glyph.height>0&&(waits||!first.classList.contains('megulit-unplaced'))?reading+'@'+Math.round(rect.left)+','+Math.round(rect.top)+'/'+Math.round(baseFont*scaleY*10)+'*'+preferences.rubyScale:'',left:rect.left+(offset+rowX)*scale,right:rect.right+(offset+rowX-trailing)*scale,
         top:glyph.top,font,width:(canvas.measureText(reading).width+([...reading].length-1)*spacing*font)*scale,
         limitLeft,limitRight,priority:node.childElementCount});
     }
     // One reading size for the whole sentence (user: 一样大最好): the smallest that fits any of its rows.
-    const common=Math.min(...items.map(i=>i.font)),before=sentence.__megulitRubySizes,text=sourceText(sentence),grows=before?.text&&text.includes(before.text)?before.sizes:null,sizes=new Map();
+    const common=Math.min(...items.map(i=>i.font)),text=sourceText(sentence),grows=rubyShown.find(b=>text.includes(b.text))?.sizes,sizes=new Map();
     /* 2026-12-25 the engine can add a row to a sentence that is already on screen (NScripter: one sentence in two messages). What is there keeps
-       the size it was shown at as long as its own row has the room; only the new rows get smaller */
-    for(const i of items){const was=i.sizeKey&&grows?.get(i.sizeKey),size=was>common&&was<=i.own+.05?was:common;i.width*=size/i.font;i.font=size;if(i.sizeKey)sizes.set(i.sizeKey,size);}
-    if(sizes.size)sentence.__megulitRubySizes={text,sizes}; /* nothing stands yet: what was shown before still counts */
+       the size it was shown at as long as its own row has the room; only the new rows get smaller. The sentence
+       can go on as a line of the page (text-place.js, .megulit-old-line) while the added one has this element */
+    for(const i of items){const was=i.sizeKey&&grows?.get(i.sizeKey),keep=was?.font>common&&was.font<=i.own+.05,font=keep?was.font:common;
+     if(keep)i.node.style.setProperty('--megulit-ruby-lift',(i.lift=was.lift)+'px');i.width*=font/i.font;i.font=font;if(i.sizeKey)sizes.set(i.sizeKey,{font,lift:i.lift});}
+    if(text&&sizes.size)rubyShown=[{text,sizes},...rubyShown.filter(b=>b.text!==text)].slice(0,12); /* nothing stands yet: what was shown before still counts */
     {const n=Math.min(16,rows.length);if(n&&n!==window.__megulitRubyRows){window.__megulitRubyRows=n;dispatchEvent(new Event('megulit-ruby-rows'));}} /* E270: the rows of the current sentence, not the most ever seen */
     if (placed) {
       // The game fixes every word's centre. Keep the requested height and fit only readings that
