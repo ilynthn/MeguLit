@@ -41,6 +41,10 @@ function writeManifest(dir,manifest){const file=manifestPath(dir),tmp=file+'.meg
 function readManifest(dir){try{const m=JSON.parse(fs.readFileSync(manifestPath(dir),'utf8'));return m?.state==='writing'?{...m,files:withJournal(dir,m.files)}:m;}catch{return null;}}
 const stat=f=>{try{return fs.statSync(f);}catch{return null;}};
 
+// The original files a backup still holds; a folder that cannot be read is an error, never an empty one.
+function originals(dir){const root=path.join(dir,BACKUP_DIR,'files');let list;try{list=fs.readdirSync(root,{recursive:true,withFileTypes:true});}catch(error){if(error.code==='ENOENT')return [];throw error;}
+ return list.filter(e=>e.isFile()).map(e=>path.relative(root,path.join(e.parentPath||e.path,e.name)));}
+
 // All files under root as relative paths (save folders and MeguLit's own folders skipped).
 function walk(root,limit=MAX_FILES){const out=[],stack=[''];
  while(stack.length){const rel=stack.pop();let list;try{list=fs.readdirSync(path.join(root,rel),{withFileTypes:true});}catch{continue;}
@@ -233,9 +237,13 @@ async function apply(gameDir,source,previousExe='',{archiveToken,beforeWrite,dat
  let told=0;const counted=n=>{bytes+=n;if(bytes-told>=8<<20){told=bytes;tell();}};
  tell();
  beforeWrite?.();
+ // an import closed before its first file moved leaves empty folders behind (rmdir takes nothing else)
+ if(!readManifest(p.gameDir)){fs.rmSync(manifestPath(p.gameDir)+'.megulit-tmp',{force:true});for(const d of ['files',''])try{fs.rmdirSync(path.join(p.gameDir,BACKUP_DIR,d));}catch{}}
  await fsp.mkdir(path.join(p.gameDir,BACKUP_DIR));
  const manifest={version:1,adapter:ADAPTER,at:new Date().toISOString(),exe:p.exe,previousExe:path.basename(String(previousExe||''))};
  try{
+  // files leave the unpacked archive from here on: it is not taken for whole again after a failure
+  for(const d of ['','disc'])await fsp.rm(path.join(p.gameDir,STAGING_DIR,d,'.source.json'),{force:true});
   await fsp.mkdir(backup);
   writeManifest(p.gameDir,{...manifest,state:'writing',files:todo.map(({file,kind})=>({file,kind}))});
   for(const [kind,rows] of [['replace',p.replace],['remove',p.remove],['add',p.add]]){
@@ -307,6 +315,7 @@ function restore(gameDir){
    /* cut off: the file may never have moved, or have moved with nothing in its place yet */
    if(e.kind==='add'?!s:!stat(keep))continue;
    if(!s){fs.renameSync(keep,target);restored++;continue;}
+   if(e.originalSha256&&hash(target)===e.originalSha256){if(e.kind!=='add')fs.rmSync(keep);restored++;continue;} // the player put it back
   }
   const ours=e.kind==='remove'?!s:s&&s.size===e.size&&(e.patchedSha256?hash(target)===e.patchedSha256:Math.abs(s.mtimeMs-e.mtime)<2);
   if(!ours||(e.kind!=='add'&&!stat(keep))){skipped.push(e.file);continue;}
@@ -315,10 +324,10 @@ function restore(gameDir){
   /* E409: a file whose original hash was recorded must come back byte for byte */
   if(e.originalSha256&&hash(target)!==e.originalSha256)throw Error('RESTORE_HASH_MISMATCH');
   restored++;}
- /* whatever the list says, an original that is still in the backup is not deleted */
- if(m.state&&!skipped.length)skipped.push(...walk(path.join(gameDir,BACKUP_DIR,'files')));
+ /* cut off: done when the backup holds no original, whatever the list says; a new file that is not known as ours stays in the game */
+ if(m.state){const left=originals(gameDir);skipped.splice(0,skipped.length,...left.length?new Set([...skipped,...left]):[]);}
  if(!skipped.length){fs.rmSync(path.join(gameDir,BACKUP_DIR),{recursive:true,force:true});if(m.state)cleanup(gameDir);}
- else if(restored)fs.writeFileSync(manifestPath(gameDir),JSON.stringify({...m,files:m.files.filter(e=>skipped.includes(e.file))},null,1));
+ else if(restored)writeManifest(gameDir,{...m,files:m.files.filter(e=>skipped.includes(e.file))});
  return {restored,skipped,exe:m.previousExe?path.join(gameDir,m.previousExe):''};}
 
 function cleanup(gameDir){fs.rmSync(path.join(path.resolve(String(gameDir||'')),STAGING_DIR),{recursive:true,force:true});}

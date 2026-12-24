@@ -195,8 +195,7 @@ test('MeguLit closed at any moment of an import: restore puts every file back, a
    if(run.code===0)return;
    assert.equal(run.code,9,at+' '+run.err);last=Math.max(last,n);
    if(jio.readManifest(game)){const u=jio.restore(game);assert.deepEqual(u.skipped,[],at);assert.equal(u.exe,path.join(game,'女装山脉cn1.1.exe'));undone++;}
-   else fs.rmSync(path.join(game,jio.BACKUP_DIR),{recursive:true,force:true});
-   assert.deepEqual(tree(game),before,at);
+   assert.deepEqual(Object.fromEntries(Object.entries(tree(game)).filter(([f])=>!f.endsWith('.megulit-tmp'))),before,at);
    await jio.apply(game,jp,'');
   }finally{fs.rmSync(base,{recursive:true,force:true});}
  };
@@ -227,7 +226,7 @@ test('a journal that is gone, cut short or unreadable never costs an original',(
     const back=fs.existsSync(path.join(game,file))&&fs.readFileSync(path.join(game,file),'utf8')===originals[i],kept=fs.existsSync(path.join(B,'files',file))&&fs.readFileSync(path.join(B,'files',file),'utf8')===originals[i];
     assert.ok(back||kept,name+': '+file);assert.equal(back,!u.skipped.includes(file),name+': '+file+' is reported while it is not back');
    }
-   assert.equal(fs.existsSync(B),u.skipped.length>0,name);assert.equal(u.skipped.length===0,name==='whole',name);
+   assert.equal(fs.existsSync(B),u.skipped.length>0,name);assert.equal(u.skipped.length===0,['whole','last line cut','first line only'].includes(name),name);
   }finally{fs.rmSync(base,{recursive:true,force:true});}
  }
 });
@@ -284,4 +283,37 @@ test('a game file another program holds stops the import and the game stays as i
  t.mock.method(fsp,'rename',async(from,to)=>{if(from===path.join(game,'update1.ypf'))throw Object.assign(Error('EBUSY'),{code:'EBUSY'});return rename(from,to);});
  await assert.rejects(jio.apply(game,jp,''),/EBUSY/);
  assert.deepEqual(tree(game),before);
+});
+test('an archive import that failed is unpacked again, so the second try leaves nothing out',async t=>{
+ const {base,game,jp}=setup(),zip=path.join(base,'jp.zip'),fsp=require('node:fs/promises'),rename=fsp.rename;
+ t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
+ fs.writeFileSync(zip,zipOf(jp,'女装山脈'));
+ t.mock.method(fsp,'rename',async(from,to)=>{if(from===path.join(game,'pac','ysbin.ypf'))throw Object.assign(Error('EBUSY'),{code:'EBUSY'});return rename(from,to);});
+ await assert.rejects(jio.apply(game,zip,''),/EBUSY/);t.mock.restoreAll();
+ const r=await jio.apply(game,zip,'');assert.equal(r.replaced,1);assert.equal(r.added,1);
+ assert.equal(fs.readFileSync(path.join(game,'pac','ysbin.ypf'),'utf8'),'script-jp');
+});
+test('restore after a cut-off import: originals the player put back count as restored, a new file of the player stays',()=>{
+ const {base,game,B,journal,lines,originals}=half(),script=path.join('pac','ysbin.ypf');
+ try{
+  fs.writeFileSync(journal,lines.slice(0,2).join(''));fs.writeFileSync(path.join(game,script),originals[0]);put(game,{'pac/voice.ypf':'my voice'});
+  const u=jio.restore(game);assert.deepEqual(u.skipped,[]);assert.equal(u.restored,2);
+  assert.equal(fs.readFileSync(path.join(game,script),'utf8'),originals[0]);assert.equal(fs.readFileSync(path.join(game,'update1.ypf'),'utf8'),originals[1]);
+  assert.equal(fs.readFileSync(path.join(game,'pac','voice.ypf'),'utf8'),'my voice');assert.equal(fs.existsSync(B),false,'the game is whole again, the record is gone');
+ }finally{fs.rmSync(base,{recursive:true,force:true});}
+});
+test('a cut-off import whose backup the player deleted is over: nothing is left to put back',()=>{
+ const {base,game,B,journal,lines}=half();
+ try{
+  fs.writeFileSync(journal,lines.join(''));fs.rmSync(path.join(B,'files'),{recursive:true});
+  assert.deepEqual(jio.restore(game).skipped,[]);assert.equal(fs.existsSync(B),false);
+ }finally{fs.rmSync(base,{recursive:true,force:true});}
+});
+test('a backup folder that cannot be read is not taken for an empty one',t=>{
+ const {base,game,B,journal,lines}=half(),read=fs.readdirSync;
+ t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
+ fs.writeFileSync(journal,lines.join(''));
+ t.mock.method(fs,'readdirSync',(dir,...a)=>{if(dir===path.join(B,'files'))throw Object.assign(Error('EPERM'),{code:'EPERM'});return read(dir,...a);});
+ assert.throws(()=>jio.restore(game),/EPERM/);t.mock.restoreAll();
+ assert.equal(fs.existsSync(B),true);assert.deepEqual(jio.restore(game).skipped,[]);
 });
