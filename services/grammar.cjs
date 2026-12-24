@@ -226,7 +226,7 @@ async function levels(){if(!levelsMod){try{levelsMod=await import(require('url')
    clause after a word it can attach to. Each match gets a confidence; below MIN it is not an example (one line fewer
    beats a wrong one). Without the tokenizer only long, clearly bounded forms pass. Results are kept per line in
    grammar_level_lines so each line is tokenized once. */
-const MATCH_V=3,MIN_CONF=0.6;
+const MATCH_V=4,MIN_CONF=0.6;
 const CONTENT=new Set(['名詞','代名詞','感動詞','副詞','接続詞','連体詞','形状詞']);
 const ATTACH=new Set(['名詞','代名詞','動詞','形容詞','形状詞','助動詞','接尾辞']);
 const FINAL_GROUPS=new Set(['ending']);
@@ -244,7 +244,7 @@ const POINT_RULES={
   /* ってば／ったら as the topic-calling particle, not the conditional だったら */
   'n0-tteba':({core,P})=>P(core)==='助詞',
   /* として, not 〜ようとして (trying to) */
-  'n2-toshite':({prev})=>!/意志推量形/.test(form(prev))&&!(prev&&/^(う|よう)$/.test(prev.surface)),
+  'n2-toshite':({prev,P})=>!['動詞','助動詞','形容詞'].includes(P(prev||{}))&&!/意志推量形/.test(form(prev))&&!(prev&&/^(う|よう)$/.test(prev.surface)),
   /* ので／んで: の or ん followed by the auxiliary で (したいので, 途中なんで), not a te-form (痛んで) or なんで (why) */
   'n4-node':({core,after,next,P})=>(core.surface==='ので'||['の','ん'].includes(core.surface)&&P(core)!=='動詞'&&after?.surface==='で'&&P(after)==='助動詞')&&
     /* のである／のであれば／のではない／のでもいい: の + で…, not the reason ので (2026-11-15, 証なのであろうか) */
@@ -271,21 +271,26 @@ const WORDING={
   'n4-tara':(l,r)=>!/^し(?:[いく]|かっ)/.test(r), // 危うかったらしい
   'n4-ba':(l,r)=>!/[っん]て$/.test(l)&&!/^れ/.test(r), // 言ってるってば, 藤林さんてば, いずればれる
   'n4-tewaikenai':l=>!/なく$/.test(l),
-  /* ないと: the clause ends there or goes on with いけない, not ないと思う, ないという or みさきがいないと、つまらない (if … not) */
-  'n4-nakereba':(l,r,h)=>h!=='ないと'||!/じゃ$/.test(l)&&(/^(?:[。！!？?…―ー〜～」』）)♡]|$)/.test(r)||/^、?(?:いけ|いか|だめ|ダメ|駄目|なら|まず|マズ|困|やば|ヤバ|間に合)/.test(r)||/^(?:です|だ[なねよし]|な[ぁあ]|ね[ぇえっ]|[なねさ](?:[。、！!？?…―ー〜～」』]|$))/.test(r)),
+  /* ないと, なきゃ, なくちゃ: the clause ends there or goes on with いけない, not ないと思う, ないという or みさきがいないと、つまらない (if … not) */
+  'n4-nakereba':(l,r,h)=>!['ないと','なきゃ','なくちゃ'].includes(h)||!/じゃ$/.test(l)&&(h!=='ないと'&&/^(?:[─—]+(?:[。！!？?…」』]|$)|♪|って|と(?!も)|だ(?:っ|から|けど)|なり(?!た)|なん(?:ない|ね|です|だ(?!って|と))|なの|なって)/.test(r)||/^(?:[。！!？?…―ー〜～」』）)♡]|$)/.test(r)||/^、?(?:いけ|いか|だめ|ダメ|駄目|なら|まず|マズ|困|やば|ヤバ|間に合)/.test(r)||/^(?:です|だ[なねよし]|な[ぁあ]|ね[ぇえっ]|[なねさ](?:[。、！!？?…―ー〜～」』]|$))/.test(r)),
   'n4-teoku':(l,r,h)=>h!=='とく'||!/ご$/.test(l)&&!/^っつ/.test(r), // ごとく, ぴったりとくっついて
   /* on or after something, sitting down, falling asleep; not 自分自身について, その後について */
-  'n2-nitsuite':(l,r)=>!/(?:^|[のを、。])[手身目床]$|(?:^|[^欠出主首座議空客同])席$|[^そこあ]の後$|(?:後ろ|眠り|帰路|ポジション)$/.test(l)&&!/^(?:い(?:[るた]|ない|ます|け|こう|く(?![つら])|っ[たて])|行(?!わ)|こ(?:い|ない(?!だ))|しま|き[たて]|くる)/.test(r), // 手についている, 眠りについてしまった, 授業についていけない
-  'n2-nishitewa':(l,r,h)=>!/^(?:だめ|ダメ|駄目|いけ|いられ|なら|どう(?!し)|いかが)/.test(r)&&(h!=='にしちゃ'||!/^(?:う(?!ま)|っ|え|お(?:う|[。、！!…]|$)|い[まそ])/.test(r)), // 女の子にしちゃだめ, 台無しにしちゃった
+  'n2-nitsuite':(l,r,h)=>!(h==='について'&&/(?:学園|学校|駅|家|寮|部屋|教室|会場|現地)$/.test(l))&&!/^る/.test(r)&&!/わず$|(?:^|[のはが])(?:上|下|前|横|隣|傍|脇|そば)$|[口手足目胸首]元$|(?:^|[のを、。])[手身目床]$|(?:^|[^欠出主首座議空客同])席$|[^そこあ]の後$|(?:後ろ|眠り|帰路|ポジション)$/.test(l)&&!/^(?:い(?:[るた]|ない|ます|け|こう|く(?![つら])|っ[たて])|行(?!わ)|こ(?:い|ない(?!だ))|しま|き[たて]|くる)/.test(r), // 手についている, 眠りについてしまった, 授業についていけない
+  /* 呆然として, 淡々として (in a way); ひとつとして…ない (not one), 他の男としている (does with) */
+  'n2-toshite':(l,r,h)=>!/[々然朧]$|(?:(?<!の)|(?:ただ|たった|唯)の)(?:ひと|一)(?:つ|り|人|度|言|匹)$/.test(l)&&!/^(?:い[るたなま]|ない|ます)/.test(r)&&(h!=='としても'||!/^いい/.test(r)),
+  'n2-nishitewa':(l,r,h)=>!/[そこあど]んな$/.test(l)&&!/^(?:だめ|ダメ|駄目|いけ|いられ|なら|どう(?!し)|いかが)/.test(r)&&(h!=='にしちゃ'||!/^(?:う(?!ま)|っ|え|お(?:う|[。、！!…]|$)|い[まそ])/.test(r)), // 女の子にしちゃだめ, 台無しにしちゃった
   'n2-gachi':(l,r)=>!/っち$/.test(l)&&!/^(?:[げ●]|っ[^た]|ら[つり])/.test(r), // がっちがち, 意味がちげーよ, 影がちらつく
-  'n2-monoda':l=>!/その$/.test(l), // そのもの
-  'n1-womotte':(l,r)=>!/^(?:い[るたなま]|く[れる]|き[たてま]|来|帰)/.test(r), // 興味をもっている
-  'n1-dearou':(l,r,h)=>h==='であれ'?!/^(?:だけ|ほど|た)/.test(r):!/^(?:し|する|努|思|」)/.test(r), // ことであれだけ, 良い子であろうとしてた
-  'n0-teka':(l,r,h)=>h!=='てか'||OPENS.test(l), // どうしてか
+  'n2-monoda':(l,r,h)=>/ね$/.test(h)?!/(?:その|だ|です|ます|ました|ません)$/.test(l): // 年に一回ですもんね gives a reason
+    !/(?:パチ|の[…、―]*|べき|みたいな|ような|どんな|による)$/.test(l)&&!/^(?:と(?!も)|ろ|が|けど|って|なん|か)/.test(r)&&(h==='もんだ'||!/^った/.test(r)&&!/[ただ]$/.test(l)||/(?:よく|昔|頃|ころ)[^。]*[ただ]$|(?:困っ|大し|たいし|ことがあっ)た$/.test(l)), // そのもの, 祝うためのものだ, 鎧みたいなものだから, 友達から借りたものだ: a thing
+  'n1-womotte':(l,r,h)=>!/(?:頭|腕|荷物|鍵)$/.test(l)&&!/^(?:る|い[るたなまっれ]|く[れる]|こ[さいよ]|き[たてま]|来|帰|欲し|ほし|もら|[なね][。！!」])/.test(r)&&(h==='を以て'||!/^、?[^、。]{0,8}(?:向か|行[かきくけこっ])/.test(r)), // 頭をもって, 報告書をもって向かう (holding it), 興味をもっている, 鍵をもってる
+  'n1-dearou':(l,r,h)=>h==='であれ'?!/^(?:ほど|た|ど|です|だ|[。」])/.test(r):(h==='であろうと'||/(?:誰|何|どんな|どこ|いつ|どう|たとえ|いかなる)[^。]*$/.test(l)||/であろうが/.test(r))&&!/(?:[のたいうくぐすぬぶむる]|[^い]つ)$/.test(l)&&!/^(?:し|する|努|見|聞|」)/.test(r)&&!/^[^、。]{0,8}?(?:分か|判断|云|言|思|考え|推測|予想)/.test(r), // ことであれだけ, 良い子であろうとしてた
+  'n0-teka':(l,r,h)=>h!=='てか'?h!=='ってか'||OPENS.test(l)||!/^(?:[」？?！!。…]|わいい|まわ|ない|$)/.test(r):OPENS.test(l), // どうしてか
   'n0-toka':l=>!/(?:なん|何)$/.test(l), // なんとか
-  'n0-meccha':(l,r,h,tokenized)=>tokenized||h!=='めちゃ'||!/[㐀-鿿]$/.test(l), // 止めちゃ
+  'n0-meccha':(l,r,h,tokenized)=>!/ひっちゃか$/.test(l)&&!(h==='めちゃくちゃ'&&/^(?:する|さ[れせ]|し[たてよ]|な|だ|で[すしあは])/.test(r))&&(tokenized||h!=='めちゃ'||!/[㐀-鿿]$/.test(l)), // めちゃくちゃになる (a mess), 止めちゃ
   'n0-ssho':l=>!/ん$/.test(l), // んっしょ
   /* net words whose plain meaning is far more common in a story */
+  /* わかりやすいったらない: no end */
+  'n0-tteba':(l,r,h)=>h!=='ったら'||!/^(?:ね[ぇえー]|な(?:い|かっ|く)|あり(?:ゃ|は|ませ))/.test(r),
   'n0-kusa':(l,r,h)=>h==='www'||h==='草'&&(/^(?:生え|不可避|[wｗ])/.test(r)||/それは?$/.test(l)&&CLOSES.test(r)),
   'n0-numa':(l,r,h)=>h!=='沼'||/^(?:落ち|に?ハマ|に?はま)/.test(r)&&!/の$/.test(l),
   'n0-oshi':(l,r,h)=>h!=='推し'||!/^(?:て|量|進|出|通|切|付|つけ)/.test(r),
@@ -304,7 +309,7 @@ const WORDING={
   'n0-dokinawa-9i49jp9oc':(l,r,h)=>h!=='るさー'||!/う$/.test(l), // うるさーい
   'n0-dtohoku-9lf9k0':(l,r,h)=>h!=='んだんだ'||OPENS.test(l),
   'n0-dtohoku-9i49kp':(l,r,h)=>h!=='だべ'||!/^[っらりるろん]/.test(r), // ダベる
-  'n0-dhokkaido-9jr9jz9k39jl':l=>OPENS.test(l), // 何でしたっけ
+  'n0-dhokkaido-9jr9jz9k39jl':(l,r)=>OPENS.test(l)&&/^、?(?:また|じゃあ?ね|明日(?!香)|おやすみ|バイバイ)/.test(r), // 何でしたっけ, したっけ？ (did I?)
 };
 /* lines whose explicit wording should not open a lesson (they can still be examples further down) */
 const EXPLICIT=/[●○〇◯]{1,}|ちんぽ|チンポ|おちんちん|オチンチン|まんこ|マンコ|精液|ザーメン|膣|子宮|クリトリス|乳首|おっぱい|フェラ|射精|中出し|勃起|ペニス|♡/;
