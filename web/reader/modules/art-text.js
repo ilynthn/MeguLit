@@ -337,9 +337,12 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
    for(const [k,v] of Object.entries(cn.place))set(k,v);
    for(const k of ['max-height','overflow-y','overflow-wrap'])cn.style.removeProperty(k);
    cn.removeAttribute('data-scroll');cn.removeAttribute('data-more');cn.removeAttribute('data-fade-top');
-   const ink=()=>{const n=document.createRange();n.selectNodeContents(cn);const r=n.getBoundingClientRect(),box=cn.getBoundingClientRect();return {left:r.left-dx,right:r.right-dx,top:box.top-dy,bottom:box.bottom-dy};};
+   /* the characters themselves: the leading over the first line and under the last may reach into another text's place */
+   const ink=()=>{const n=document.createRange();n.selectNodeContents(cn);const r=n.getBoundingClientRect(),box=cn.getBoundingClientRect(),s=getComputedStyle(cn),lead=Math.max(0,(parseFloat(s.lineHeight)-parseFloat(s.fontSize))/2||0);return {left:r.left-dx,right:r.right-dx,top:box.top-dy+lead,bottom:box.bottom-dy-lead};};
    const hits=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
-   const box=ink();
+   let box=ink();
+   /* it reaches a little into the text below: up by that much, as long as its characters stay under its own words */
+   const over=Math.max(0,...others.filter(r=>r.top>=bottom&&hits(box,r)).map(r=>box.bottom-r.top));if(over&&box.top-over>=bottom-.5){set('top',parseFloat(cn.style.top)-over+'px');box=ink();box.bottom-=.5;}
    if(others.some(r=>hits(box,r))){
     const line=parseFloat(getComputedStyle(cn).lineHeight)||1,size=parseFloat(getComputedStyle(cn).fontSize);
     const sides=[true,false].map(onRight=>{
