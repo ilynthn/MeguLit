@@ -120,7 +120,35 @@ function closeBy(prev, next, after, tokens, i) {
   return (n === 'を' || n === 'から') && LEAVE.test(verb);
 }
 
+/* 身体, 空 and 表 alone: SudachiDict mostly reads them しんたい, そら and ひょう. The ruby printed in Aozora Bunko's texts (1636 files) says
+   身体 is からだ 528 times and しんたい 5.
+   身体 is しんたい only in front of the noun it makes a word with (身体機能, 身体面) and in 分身体; 身体全体 and 身体ごと are からだ.
+   空 is から, empty, where a thing becomes, is made or is so (皿が空になる, 箱は空だった) and before a container (空の弁当箱); 青い空になる, 上の空だ
+   and 外は空だった stay そら.
+   表 is おもて where one goes out or something shows (表に出る, 感情を表に出す), in 表の顔, 表の看板 and beside 裏; トーナメント表 stays ひょう. */
+const ownBody = (prev, next) => surf(prev) !== '分' && !/^(?!全)\p{Script=Han}/u.test(surf(next));
+const CONTAINER = /(?:箱|缶|瓶|壜|びん|ビン|ボトル|グラス|コップ|カップ|ジョッキ|皿|器|椀|碗|杯|盃|鍋|袋|籠|カゴ|かご|樽|桶|バケツ|ケース|ポット|水筒|徳利|封筒|財布|鞄|カバン|バッグ|弁当|トレイ?|トレー|お盆|薬莢|弾倉|注射器|棺)$/;
+const ABOVE = /^(?:上|うわ|外|前|先|下|頭上|向こう|窓|の|あれ)$/;
+function empty(prev, next, after, tokens, i) {
+  const n = surf(next), p = surf(prev), a = after?.base_form || '';
+  if (n === 'の') return CONTAINER.test(surf(after));
+  if (n === 'に' && p === 'を' && surf(tokens[i - 2]) === '足') return false; // 足を空に走る
+  if (n === 'に' && /^(?:なる|する|できる)$/.test(a)) return !prev || is(prev, '補助記号', '副詞') || is(prev, '助詞') && p !== 'の' || prev.grammar?.[2] === '副詞可能'; // もうほとんど空になる
+  return /^[はがも]$/.test(p) && !ABOVE.test(surf(tokens[i - 2])) && is(next, '助動詞');
+}
+const FRONT = /^(?:顔|道|通り|看板|張り紙|貼り紙|扉|ドア|戸|門|入口|入り口|世界|社会|舞台|稼業)$/;
+function outside(prev, next, after, tokens, i) {
+  const n = surf(next), a = after?.base_form || '';
+  if (is(prev, '名詞', '接尾辞') || is(prev, '動詞') && surf(prev) !== prev.base_form) return false; // シフト表, 読み取り表
+  if (surf(after) === '裏' && /^[とかもやに]$/.test(n) || surf(tokens[i - 2]) === '裏' && /^[とかもやに]$/.test(surf(prev))) return true;
+  if (n === 'に' || n === 'へ') return /^(?:出る|でる|出す|出せる|出かける|出掛ける|飛び出す|飛び出る|回る|まわる|連れ出す)$/.test(a);
+  return n === 'の' ? FRONT.test(surf(after)) : n === 'で' && a === '待つ';
+}
+
 const RULES = [
+  { surface: '身体', from: 'しんたい', to: 'からだ', pitch: [0], alone: true, when: ownBody },
+  { surface: '空', from: 'そら', to: 'から', alone: true, when: empty },
+  { surface: '表', from: 'ひょう', to: 'おもて', pitch: [3], alone: true, when: outside },
   { surface: '側', from: 'がわ', to: 'そば', alone: true, when: closeBy },
   { surface: '金', from: 'きん', to: 'かね', alone: true, when: isMoney },
   { surface: '生', from: 'なま', to: 'せい', when: (prev, next, after) => {
