@@ -7,6 +7,7 @@
                                 [rgb=] [ox= oy=] [hid=1] [gw=<px>x<count>,…] [ruby=…] text=
      ToMe_DRAWRUN engine=siglus clear id=<text area>                    a text area cleared for a new page
                                 (a hidden dialogue run also says msg=<add_msg call> while the control file has body=1)
+     ToMe_DRAWRUN engine=siglus restored id=<text area>                 body=1: the hide went off, its characters are the game's own again
      ToMe_DRAWRUN engine=siglus origin id=<text area> ox= oy=           where a text area sits on the game's screen
      ToMe_DRAWRUN engine=siglus origin gone id=<text area>              the name window left the screen with its name still in it
      ToMe_DRAWRUN engine=siglus sel id=<item> n= box=l,t,r,b ox= oy=    a choice item on screen (its click rect, its glyph origin)
@@ -30,6 +31,7 @@ function parse(line){
  const s=String(line||'');if(!s.startsWith(HEAD)||s.length>1000)return null;
  const b=s.slice(HEAD.length);let m;
  if((m=/^clear id=([0-9a-f]{1,8})$/.exec(b)))return {ev:'clear',area:m[1]};
+ if((m=/^restored id=([0-9a-f]{1,8})$/.exec(b)))return {ev:'restored',area:m[1]};
  if((m=/^origin id=([0-9a-f]{1,8}) ox=(-?\d{1,6}) oy=(-?\d{1,6})$/.exec(b)))return {ev:'origin',area:m[1],ox:Number(m[2]),oy:Number(m[3])};
  if((m=/^origin gone id=([0-9a-f]{1,8})$/.exec(b)))return {ev:'origingone',area:m[1]};
  if((m=/^sel gone id=([0-9a-f]{1,8})$/.exec(b)))return {ev:'selgone',item:m[1]};
@@ -185,6 +187,7 @@ function receive(h,line){
  // after a skip. Only a clear of the actual message buffer ends that page.
  if(m.role==='line'&&m.layout==='print')s.messageArea=m.area;
  if(m.ev==='clear'&&s.messageArea===m.area){s.messageArea=null;s.bodyRuns=null;Body.clear(h);h.pageText?.reset();}
+ if(m.ev==='restored'){s.bodyRuns=null;Body.restored(h);return;}
  for(const e of s.tracker.feed(m))send(h,e);
  body(h,s,m);
 }

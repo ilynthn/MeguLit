@@ -53,6 +53,36 @@ inline bool Build(const unsigned char *image, std::size_t size, std::uint32_t ba
  out->slot = slot - base;
  return out->ok = true;
 }
+/* The later builds (another compiler, no opcode table of the old shape: Closed GAME, 2015). The hooked function with the TextOutA calls only
+   fills the mask of a string there; its one caller is the string draw with the arguments and the font object of the old engine. proc is the
+   only function that looks for the opening bracket and calls that draw; it begins with the message slot, and it sends the script's
+   「console cleared」 event by its hash, which names the event sender. */
+struct Later { bool ok; std::uint32_t draw, proc, slot, ret, events; };
+inline bool BuildLater(const unsigned char *image, std::size_t size, std::uint32_t base, std::uint32_t lo, std::uint32_t hi, std::uint32_t mask, Later *out) {
+ std::memset(out, 0, sizeof *out);
+ if (!image || hi > size || lo + 64 > hi) return false;
+ auto target = [&](std::uint32_t p) -> std::uint32_t { return image[p] == 0xe8 ? p + 5 + Word(image, p + 1) : 0; };
+ auto start = [&](std::uint32_t p) -> std::uint32_t {
+  for (std::uint32_t q = p; q > lo && p - q < Reach; q--) if (image[q] == 0x55 && image[q + 1] == 0x8b && image[q + 2] == 0xec && (image[q - 1] == 0xcc || image[q - 1] == 0xc3 || image[q - 1] == 0x90)) return q;
+  return 0; };
+ for (std::uint32_t p = lo; p + 5 <= hi; p++) if (target(p) == mask) { const std::uint32_t f = start(p); if (!f || (out->draw && out->draw != f)) return false; out->draw = f; }
+ if (!out->draw) return false;
+ const unsigned char bracket[] = {0x68, 0x75, 0x81, 0x00, 0x00}, cleared[] = {0x68, 0x0b, 0x8a, 0xb3, 0x93};
+ for (std::uint32_t p = lo; p + 5 <= hi; p++) {
+  if (target(p) != out->draw) continue;
+  const std::uint32_t f = start(p); if (!f) return false;
+  bool looks = false; std::uint32_t events = 0;
+  for (std::uint32_t q = f; q + 10 <= p; q++) {
+   looks |= !std::memcmp(image + q, bracket, sizeof bracket);
+   if (!std::memcmp(image + q, cleared, sizeof cleared)) events = target(q + 5);
+  }
+  if (!looks) continue;
+  if (out->proc) return false;
+  out->proc = f; out->ret = p + 5; out->events = events;
+  for (std::uint32_t q = f; q < f + 0x40 && !out->slot; q++) if (image[q] == 0x8b && image[q + 1] == 0x0d && image[q + 6] == 0x85 && image[q + 7] == 0xc9) out->slot = Word(image, q + 2) - base;
+ }
+ return out->ok = out->proc && out->events >= lo && out->events < hi && out->slot && out->slot < size;
+}
 // What the engine draws for a piece MeguLit hides: every character becomes a blank of the same width (CP932, same length).
 inline bool Blank(const char *piece, char *out, std::size_t room) {
  std::size_t n = std::strlen(piece); if (!n || n + 1 > room) return false;
