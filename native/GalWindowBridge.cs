@@ -996,7 +996,10 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
     static IntPtr PassedWindow; // the reader's window that has the property now: a new window starts without it
     static void ShowPassed(){
         var gate=PointerGate.Current;Point p;bool on=gate!=null&&Overlay!=IntPtr.Zero&&GetCursorPos(out p)&&ClientPoint(ref p)&&gate.PassedOn(p.X,p.Y);
-        IntPtr window=on?Overlay:IntPtr.Zero;if(window==PassedWindow)return;
+        MarkPassed(on?Overlay:IntPtr.Zero);
+    }
+    static void MarkPassed(IntPtr window){
+        if(window==PassedWindow)return;
         if(PassedWindow!=IntPtr.Zero)RemoveProp(PassedWindow,"MeguLitPassed");if(window!=IntPtr.Zero)SetProp(window,"MeguLitPassed",new IntPtr(1));PassedWindow=window;
     }
     static bool ClientPoint(ref Point p){var o=new Point();if(!ClientToScreen(Overlay,ref o))return false;p.X-=o.X;p.Y-=o.Y;return true;}

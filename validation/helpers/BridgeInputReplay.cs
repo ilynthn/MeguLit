@@ -8,12 +8,16 @@ static class BridgeInputReplay{
  static object Get(string n){return typeof(GalWindowBridge).GetField(n,All).GetValue(null);}
  static void Set(string n,object v){typeof(GalWindowBridge).GetField(n,All).SetValue(null,v);}
  static object Call(Type t,string n,params object[] a){return t.GetMethod(n,All).Invoke(null,a);}
+ /* the pointer is over a place whose presses are the game's, on this window; a desktop without input has no pointer position to ask for */
+ static void Passed(IntPtr window){var mark=typeof(GalWindowBridge).GetMethod("MarkPassed",All);if(mark!=null)mark.Invoke(null,new object[]{window});else Call(typeof(GalWindowBridge),"ShowPassed");}
  static readonly System.Text.StringBuilder Out=new System.Text.StringBuilder();
  static void Say(string n,object v){Out.Append(Out.Length==0?"":",").Append('"').Append(n).Append("\":").Append(v is bool?((bool)v?"true":"false"):v.ToString());}
  /* two presses 1.7 s apart that the main loop handles together, then two 100 ms apart: how often the layer was toggled */
  static int Toggles(string proc,int message,Func<uint,byte[]> info,int up){
   int count=0;bool before=(bool)Get("CoverEnabled");
   foreach(uint time in new uint[]{5000,6700,9000,9100}){var bytes=info(time);IntPtr p=Marshal.AllocHGlobal(bytes.Length);Marshal.Copy(bytes,0,p,bytes.Length);
+   /* whatever modifiers are held on this machine right now are the hotkey's */
+   ((uint[])typeof(BridgeHotkeys).GetField("Mods",All).GetValue(null))[1]=(uint)Call(typeof(BridgeHotkeys),"ModsNow");
    Call(typeof(BridgeHotkeys),proc,0,new IntPtr(message),p);Call(typeof(BridgeHotkeys),proc,0,new IntPtr(up),p);Marshal.FreeHGlobal(p);}
   Set("CoverToggled",false);
   /* the main loop's own drain (GalWindowBridge.Main), with the time a queued entry carries, or now when it carries none */
@@ -38,9 +42,9 @@ static class BridgeInputReplay{
     var gate=System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(ReaderPointerGate));Set("PointerGate",gate);
     var context=typeof(ReaderPointerGate).GetField("Current",All);
     Func<IntPtr,object> over=w=>new ReaderPointerGate.Context(w,IntPtr.Zero,wide,false,new GalWindowBridge.Rect[0],null,null,null,null,false,new[]{wide});
-    Set("Overlay",a);context.SetValue(gate,over(a));Call(typeof(GalWindowBridge),"ShowPassed");Say("first",GetProp(a,"MeguLitPassed")!=IntPtr.Zero);
-    Set("Overlay",z);context.SetValue(gate,over(z));Call(typeof(GalWindowBridge),"ShowPassed");Say("second",GetProp(z,"MeguLitPassed")!=IntPtr.Zero);
-    context.SetValue(gate,null);Call(typeof(GalWindowBridge),"ShowPassed");Say("left",GetProp(z,"MeguLitPassed")!=IntPtr.Zero);
+    Set("Overlay",a);context.SetValue(gate,over(a));Passed(a);Say("first",GetProp(a,"MeguLitPassed")!=IntPtr.Zero);
+    Set("Overlay",z);context.SetValue(gate,over(z));Passed(z);Say("second",GetProp(z,"MeguLitPassed")!=IntPtr.Zero);
+    context.SetValue(gate,null);Passed(IntPtr.Zero);Say("left",GetProp(z,"MeguLitPassed")!=IntPtr.Zero);
     Set("Overlay",IntPtr.Zero);}
   }
   output.WriteLine("{"+Out+"}");return 0;
