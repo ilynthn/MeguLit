@@ -4,8 +4,10 @@
 //   ToMe_DRAWRUN engine=<e> body=<message> at=<characters before this record> canvas=<w>,<h> size=<h> color=<aarrggbb|->
 //     pen=<x,y,w;...> text=<UTF-8, one character a pen>
 //   ToMe_DRAWRUN engine=<e> typing=<message> at= ...   the same for characters of a message the game is still typing (drawn, not read)
+//   ToMe_DRAWRUN engine=<e> shown=<message> at= ...    the same for a message the game draws itself (nothing is hidden now)
 //   ToMe_DRAWRUN engine=<e> ruby=<message> at=<first character> n=<characters> text=<reading>
 //   ToMe_DRAWRUN engine=<e> cleared=<message>          the engine emptied the page
+//   ToMe_DRAWRUN engine=<e> restored=<message>         the hide was withdrawn: the page up to that message is the game's own again
 //   ToMe_DRAWRUN engine=<e> ready                      this build's text layout was found: its places come from here
 #pragma once
 #include <cstdio>
@@ -38,6 +40,7 @@ inline void Say(const char *engine, const char *kind, unsigned message, const st
   Records(engine, kind, message, cells, from, to, width, height, size, color, [](const std::string &record) { Msg::Log("%s", record.c_str()); });
 }
 inline void Cleared(const char *engine, unsigned message) { Msg::Log("ToMe_DRAWRUN engine=%s cleared=%u", engine, message); }
+inline void Restored(const char *engine, unsigned message) { Msg::Log("ToMe_DRAWRUN engine=%s restored=%u", engine, message); }
 struct Reading { size_t at, n; std::string text; };
 // An engine whose laid out text is one list: a reading's characters come right after the ones they are set over.
 // The base of a reading: both are centred on each other, and the base ends right before it on one row. The number of characters whose

@@ -112,7 +112,7 @@ struct Line { std::string text; bool taken; };
 static std::vector<Plane> Planes; static std::vector<Line> Script;
 static SRWLOCK Lock = SRWLOCK_INIT;
 static volatile LONG Armed = 0, Hooked = 0, On = 0, Keep = 0, Off = 0, Leaving = 0, Spoke = 0, Inside = 0, Unseen = 0;
-static std::uintptr_t Speaker = 0; static int SpeakerClass = 0; static bool Away = false; // the plane that spoke last; the reader was told its window is empty
+static std::uintptr_t Speaker = 0; static int SpeakerClass = 0; static bool Away = true; // the plane that spoke last; the reader was told its window is empty (or nothing yet)
 static DWORD Replaying = 0; // the thread that is sending a plane its own messages again
 // the message the hook runtime is in, for the host's answer to it
 static hook_context *Now = nullptr; static std::uintptr_t NowText = 0, NowSelf = 0;
@@ -362,7 +362,7 @@ static void Arm(std::uintptr_t base) {
      was not seen */
   if (InterlockedExchange(&Armed, 1)) {
     AcquireSRWLockExclusive(&Lock); Planes.clear(); Script.clear(); ReleaseSRWLockExclusive(&Lock);
-    InterlockedExchange(&Spoke, 0); InterlockedExchange(&Unseen, 0); InterlockedExchange(&Leaving, 0); InterlockedExchange(&Off, 0); InterlockedExchange(&Hooked, 0);
+    InterlockedExchange(&Spoke, 0); InterlockedExchange(&Unseen, 0); InterlockedExchange(&Leaving, 0); InterlockedExchange(&Off, 0); InterlockedExchange(&Hooked, 0); Away = true;
     return;
   }
   HANDLE t = CreateThread(nullptr, 0, Start, (void *)base, 0, nullptr); if (t) CloseHandle(t);

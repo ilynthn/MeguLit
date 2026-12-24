@@ -75,6 +75,13 @@ static std::string Spoke(const char *kind) // every record of a kind, one a line
 }
 static HWND Shown;
 static DWORD WINAPI Watcher(void *stop) { while (!*(volatile LONG *)stop) Tend(true); return 0; }
+static void Control(const wchar_t *dir, const std::string &tokens) // what core/engine-draw.cjs writes for this process
+{
+  const std::string line = "#cfg roles=0 " + tokens + "\r\n";
+  const std::wstring text = L"\xfeff" + std::wstring(line.begin(), line.end());
+  HANDLE f = CreateFileW((std::wstring(dir) + L"\\MeguLit\\draw\\" + std::to_wstring(GetCurrentProcessId()) + L".txt").c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, 0, nullptr);
+  DWORD wrote = 0; WriteFile(f, text.data(), (DWORD)text.size() * 2, &wrote, nullptr); CloseHandle(f);
+}
 static void Fresh() { Records.clear(); Wipe(); }
 
 int main()
@@ -139,6 +146,25 @@ int main()
   Check(Lit() > 60 && Spoke("body=").empty() && Spoke("typing=").empty(), "rows that grow with their ruby: not guessed, the game keeps its text");
   TallRows = 0; RubyRoom = 0;
 
+  // the game's own text window: a menu, the backlog, save and load take it away with the page still on it
+  int window = 1, textHidden = 0;
+  W.shown = at(window); W.hidden = at(textHidden);
+  Clear(); Fresh(); Play("\x82\xa0\x82\xa2\\"); Turned();
+  window = 0; Turned();
+  Check(Spoke("window=").empty(), "a window taken down for one look is a picture change");
+  Turned(); Turned();
+  Check(Spoke("window=") == "window=0\n" && Spoke("cleared=").empty(), "the window is away: said once, the page itself stands");
+  Check(!GiveBack(true), "and the page is not painted over the menu when the hide goes off meanwhile");
+  window = 1; Turned(); Turned();
+  Check(Spoke("window=") == "window=0\nwindow=1\n", "back with the window");
+  Records.clear(); textHidden = 1; Turned(); Turned(); textHidden = 0; Turned();
+  Check(Spoke("window=") == "window=0\nwindow=1\n", "texthide takes the text alone: the same for the reader");
+  Records.clear(); window = 0; Turned(); Turned(); Clear(); Play("\x82\xa0\x82\xa2\\");
+  Check(Spoke("window=") == "window=0\nwindow=1\n", "a new piece brings the reader back before its first character");
+  Records.clear(); Turned(); Turned();
+  Check(Spoke("window=").empty(), "the game has not put its window up for that piece yet: not away again");
+  window = 1; Turned(); W = {};
+
   // whatever the reader cannot place or draw stays on screen, drawn by the game
   Clear(); Tate = 1; Fresh(); Play("\x82\xa0\x82\xa2\\");
   Check(Lit() > 60 && Spoke("body=").empty() && Spoke("typing=").empty(), "vertical text: the game's own characters stay on screen");
@@ -188,6 +214,27 @@ int main()
     Check(seen >= 17, "the text given back does not blink while the game paints over it ten times a second");
   }
   else printf("SKIP the page given back in a window: CI only\n");
+
+  // ---- the drawing of the page given back stands still in GDI (a font used for the first time) ----
+  wchar_t temp[MAX_PATH]; GetTempPathW(MAX_PATH, temp);
+  const std::wstring dir = std::wstring(temp) + L"megulit-nscripter-" + std::to_wstring(GetCurrentProcessId());
+  for (auto sub : {L"", L"\\MeguLit", L"\\MeguLit\\draw"}) CreateDirectoryW((dir + sub).c_str(), nullptr);
+  SetEnvironmentVariableW(L"TMP", dir.c_str());
+  PageWindow = nullptr; Page.count = 0;
+  Control(dir.c_str(), "nscripterRoles=3 nscripterPlaced=1");
+  Start(); Sleep(600);
+  Clear(); Wipe(); Play("\x82\xa0\x82\xa2\\");
+  const bool original = Lit() > 60;
+  AcquireSRWLockExclusive(&PageLock); // held by the drawing as long as it takes
+  Sleep(300);
+  Control(dir.c_str(), "nscripterRoles=3 nscripterPlaced=1 nscripterHide=1");
+  Sleep(700);
+  const bool reached = SourceHide != 0;
+  ReleaseSRWLockExclusive(&PageLock);
+  Clear(); Wipe(); Play("\x82\xa0\x82\xa2\\");
+  Check(original && reached && !Lit(), "hidden again while the page given back is still being drawn: the next line is not the game's");
+  DeleteFileW((dir + L"\\MeguLit\\draw\\" + std::to_wstring(GetCurrentProcessId()) + L".txt").c_str());
+  for (auto sub : {L"\\MeguLit\\draw", L"\\MeguLit", L""}) RemoveDirectoryW((dir + sub).c_str());
   printf("NScripter game: %d failure(s)\n", Failures);
   return Failures;
 }

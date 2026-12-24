@@ -38,6 +38,7 @@ int main() {
     Check(r.ok && r.reveal - build.base == build.reveal && r.draw - build.base == build.draw, "typewriter and sprite routines");
     Check(r.ok && r.dirty - build.base == build.dirty && r.clear - build.base == build.clear && r.destroy - build.base == build.destroy, "dirty, page clear and destructor");
     Check(r.ok && r.block - build.base == build.block && r.objBlit == 0x126c, "text block draw routine and the object's blit routine");
+    Check(r.ok && r.sides == 0x2088 - d, "the font's copies under the glyphs");
     Check(r.ok && r.erased == (trial ? 0x5c4f68u : 0x5d4068u) && r.objWindow == 0x994 && r.objShown == 0x988, "the erased text window and whether an object is shown");
     Check(r.ok && r.objLayout == 0x1204 && r.objSprite == 0x1200 && r.cur == 0x2c && r.vertical == 0x24, "object and layout fields");
     Check(r.ok && r.stride == 0x54 && r.chars == 0x412c - d && r.capacity == 0x800 && r.rubyChars == 0x2e12c - d, "character records and their capacity");
@@ -69,6 +70,8 @@ int main() {
       Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, "no sprite routine"), "another sprite routine is refused"); }
     { Image x = Load(build); int i = Holding(build, build.block); x.data[i][build.base + build.block - build.windows[i].va + 11] = 0xf1; x.segs[i].b = x.data[i].data();
       Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, "text block routine has another shape"), "another text block routine is refused"); }
+    { Image x = Load(build); int i = Holding(build, build.block); x.data[i][build.base + build.block - build.windows[i].va + 32] = 0xb8; x.segs[i].b = x.data[i].data();
+      Result q = Find(x.segs.data(), (int)x.segs.size()); Check(q.ok && !q.sides, "a text block routine that asks for the copies in another way still works, without the look"); }
     { Image x = Load(build); int i = Holding(build, build.block); x.data[i][1] = 0xc7; x.segs[i].b = x.data[i].data();
       Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, "no text block call in the object draw routine"), "an object draw routine without the text block call is refused"); }
     { Image x = Load(build); int i = Holding(build, build.block) - 1; x.data[i][77] ^= 0x10; x.segs[i].b = x.data[i].data();
@@ -99,6 +102,7 @@ int main() {
     Check(r.ok && r.stride == 0x54 && r.capacity == 0x800 && r.chars == 0x4118 && r.rubyChars == 0x2e118 && r.rubyStart == 0x5c118 && r.rubyBase == 0x5e118 && r.rubyCount == 0x60118, "2008: records and ruby tables");
     Check(r.ok && r.recSprite == 0x50 && r.spriteX == 0xc && r.spriteY == 0x10 && r.spriteImage == 0x24 && r.alpha == 0x14 && r.xform == 0x20 && r.cornerX == 0x80 && r.cornerY == 0x88, "2008: sprites");
     Check(r.ok && r.imageW == 8 && r.imageH == 0xc && r.imageBits == 0x28 && r.screenW == 800 && r.screenH == 600, "2008: images and the screen");
+    Check(r.ok && !r.sides, "2008: the look is not read");
     auto refused = [&](unsigned rva, int at, unsigned char with, const char *why, const char *what) { Image x = Load(build); int i = Index(build, rva); x.data[i][at] = with; x.segs[i].b = x.data[i].data();
       Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, why), what); };
     refused(build.reveal, 0, 0x90, "no typewriter routine", "2008: another typewriter is refused");

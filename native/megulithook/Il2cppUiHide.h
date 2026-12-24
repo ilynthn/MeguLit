@@ -44,7 +44,7 @@ namespace Il2cppUiHide
   static Api A{};
   static bool GcNarrow = false; // Mono: 32-bit handles, the upper half of the returned register is not part of it
   static uintptr_t Keep(void *obj) { uintptr_t h = A.gc_new(obj, false); return GcNarrow ? (uint32_t)h : h; }
-  static volatile LONG Armed = 0, On = 0, NameOn = 0, ChoiceBoxes = 0, ChoiceHide = 0, BacklogHide = 0, Detaching = 0;
+  static volatile LONG Armed = 0, On = 0, NameOn = 0, ChoiceBoxes = 0, ChoiceHide = 0, BacklogHide = 0, Detaching = 0, HooksGone = 0;
   /* draw.unityLines: the dialogue component itself is followed, hidden and told with its characters' places (UnityLines.h).
      LinesHide: the reader hides the game's text now */
   static volatile LONG LinesOn = 0, LinesHide = 0;
@@ -369,6 +369,7 @@ namespace Il2cppUiHide
     for (;;)
     {
       int asked = Asked();
+      if (InterlockedExchange(&HooksGone, 0)) frame = owners = tried = false; // a second MeguLit in the same game: this file's hooks went with the first
       InterlockedExchange(&FairyRead, (asked & 32) ? 1 : 0);
       if ((asked & (31 | 64)) && !frame && !tried)
       {
@@ -419,7 +420,7 @@ namespace Il2cppUiHide
   // UnityEngine.cpp, when GameAssembly.dll is there; never fails the engine
   static void Arm(HMODULE gameAssembly, bool (*installFrame)(), void (*installOwners)() = nullptr)
   {
-    if (InterlockedExchange(&Armed, 1)) return;
+    if (InterlockedExchange(&Armed, 1)) { InterlockedExchange(&HooksGone, 1); return; }
     if (!Get(gameAssembly, "il2cpp_object_get_class", A.class_of) || !Get(gameAssembly, "il2cpp_class_get_method_from_name", A.method) || !Get(gameAssembly, "il2cpp_class_get_parent", A.parent) ||
         !Get(gameAssembly, "il2cpp_runtime_invoke", A.invoke) || !Get(gameAssembly, "il2cpp_object_unbox", A.unbox) ||
         !Get(gameAssembly, "il2cpp_gchandle_new", A.gc_new) || !Get(gameAssembly, "il2cpp_gchandle_free", A.gc_free) ||
@@ -433,7 +434,7 @@ namespace Il2cppUiHide
   // internal-call lookup by name and strips no managed method, so the methods are always there.
   static void ArmMono(HMODULE mono, bool (*installFrame)(), void (*installOwners)() = nullptr)
   {
-    if (InterlockedExchange(&Armed, 1)) return;
+    if (InterlockedExchange(&Armed, 1)) { InterlockedExchange(&HooksGone, 1); return; }
     A.icall = nullptr;
     GcNarrow = true;
     if (!Get(mono, "mono_object_get_class", A.class_of) || !Get(mono, "mono_class_get_method_from_name", A.method) || !Get(mono, "mono_class_get_parent", A.parent) ||
@@ -884,13 +885,15 @@ namespace Il2cppUiHide
     }
     __except (EXCEPTION_EXECUTE_HANDLER) {}
   }
-  // main.cc, before the hooks are removed when the host goes away: the next frame gives every alpha back
+  /* main.cc, before the hooks are removed when the host goes away: the next frame gives every alpha back. Nothing is hidden from then
+     on until a host is there again (Attached): frames keep coming while the hooks are taken out one by one, and the control file of a
+     MeguLit that has just closed still asks for the hide. */
   static void BeforeDetach()
   {
     InterlockedIncrement(&Epoch);
     if (!Restored) return;
     InterlockedExchange(&Detaching, 1);
-    WaitForSingleObject(Restored, 1000); // one frame normally; a game that stopped drawing frames keeps its renderers as they are
-    InterlockedExchange(&Detaching, 0);
+    WaitForSingleObject(Restored, 1000); // one frame normally; a game that stopped drawing frames gets them back with its next one
   }
+  static void Attached() { InterlockedExchange(&Detaching, 0); }
 }

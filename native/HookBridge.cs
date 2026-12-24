@@ -2449,8 +2449,10 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
     before the glyph hide, the reader and translation see it; a pattern's first capture group is kept (ruby base) */
  static System.Text.RegularExpressions.Regex[] ProfileStripCodes=new System.Text.RegularExpressions.Regex[0];
  static string StripCodes(string t){if(String.IsNullOrEmpty(t))return t;foreach(var r in ProfileStripCodes){try{t=r.Replace(t,m=>m.Groups.Count>1?m.Groups[1].Value:"");}catch{}}return t;}
- static volatile bool EngineLayoutReady,ProfileEngineBody;
+ static volatile bool EngineLayoutReady,ProfileEngineBody,ProfileTypedStream;
  static int ReaderFlushDelay(Candidate selected,bool glyphAll,bool gpuPage){
+  /* source.typedStream: each character comes as the game types it, a shorter wait would cut the line up */
+  if(ProfileTypedStream)return 180;
   /* the engine's own text layout reports the line it left undrawn at once (`ToMe_DRAWRUN engine=<e> ready`): the reader has its place and
      waits for its text; the engine's write-back hook hands the message over in one go */
   if(selected!=null&&EngineLayoutReady&&ProfileEngineBody&&selected.embed&&!ReaderTypewriters.Contains(ReaderStreamKey(selected)))return 30;
@@ -2497,6 +2499,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
    var engineLine=new Candidate{embed=true};bool body=ProfileEngineBody,layout=EngineLayoutReady,fast;
    try{ProfileEngineBody=true;EngineLayoutReady=false;fast=ReaderFlushDelay(engineLine,false,false)==180;EngineLayoutReady=true;fast=fast&&ReaderFlushDelay(engineLine,false,false)==30;ProfileEngineBody=false;fast=fast&&ReaderFlushDelay(engineLine,false,false)==180;}
    finally{ProfileEngineBody=body;EngineLayoutReady=layout;}
+   bool typed=ProfileTypedStream;try{ProfileTypedStream=true;fast=fast&&ReaderFlushDelay(engineLine,true,false)==180&&ReaderFlushDelay(otherContext,true,true)==180;}finally{ProfileTypedStream=typed;}
    if(!fast)return false;
    return ReaderFlushDelay(unknown,true,false)==180&&ReaderFlushDelay(unknown,false,true)==180&&
     ReaderFlushDelay(otherContext,true,false)==30&&ReaderFlushDelay(wholeLine,false,true)==30&&
@@ -2885,7 +2888,7 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
   ProfileCs2Plane=d!=null&&d.TryGetValue("cs2Plane",out av)&&true.Equals(av);
   ApplyGuestProfile(d);
   ProfileBgiQuoteSpans=d!=null&&d.TryGetValue("bgiQuoteSpans",out av)&&true.Equals(av);
-  {bool body=d!=null&&d.TryGetValue("engineBody",out av)&&true.Equals(av);if(body!=ProfileEngineBody){ProfileEngineBody=body;FlushFit();}}
+  {bool body=d!=null&&d.TryGetValue("engineBody",out av)&&true.Equals(av);bool typed=d!=null&&d.TryGetValue("typedStream",out av)&&true.Equals(av);if(body!=ProfileEngineBody||typed!=ProfileTypedStream){ProfileEngineBody=body;ProfileTypedStream=typed;FlushFit();}}
   {var hides=new List<string>();var list=d!=null&&d.TryGetValue("unityPluginHides",out av)?av as System.Collections.IList:null;if(list!=null)foreach(object f in list){string n=Convert.ToString(f);if(n=="ngui"&&!hides.Contains(n))hides.Add(n);}ProfileUnityPluginHides=hides.ToArray();}
   ProfileArtemisIet=d!=null&&d.TryGetValue("artemisIetPages",out av)&&true.Equals(av);
   string ietPath=ProfileArtemisIet&&d.TryGetValue("artemisIndex",out av)?Convert.ToString(av):"";
@@ -3319,7 +3322,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
     // a game the library names no engine for: its exe is on DxLib alone (native/megulithook/DxLibBody.h), known once it runs
     if(s=="ToMe_DRAWRUN engine=dxlib found")return new{type="hookEnginePackage",engine="dxlib"};
     {var ready=Regex.Match(s??"",@"^ToMe_DRAWRUN engine=([a-z]{2,16}) ready$");if(ready.Success)return new{type="hookEngineDraw",engine=ready.Groups[1].Value,line=s};}
-    {var body=Regex.Match(s??"","^ToMe_DRAWRUN engine=(bgi|majiro|malie|nexas|reallive|softpal|advhd|fvp|nscripter|wolf|livemaker|dxlib) (?:body|typing|ruby|cleared|restored)=[0-9]");
+    {var body=Regex.Match(s??"","^ToMe_DRAWRUN engine=(bgi|majiro|malie|nexas|reallive|softpal|advhd|fvp|nscripter|wolf|livemaker|dxlib) (?:body|shown|typing|ruby|cleared|restored|window)=[0-9]");
      if(body.Success)return s.Length<=1000?new{type="hookEngineDraw",engine=body.Groups[1].Value,line=s}:null;}
     // engine-draw SiglusEngine (native/megulithook/SiglusDraw.h): runs, clears, screen origins and choice items go to the kernel as they are
     // (core/siglus-draw.cjs); the hook's own on / off notes stay diagnostics
@@ -3400,7 +3403,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
    string row="ToMe_DRAWRUN engine="+engine+" body=3 at=0 canvas=1280,720 size=27 color=ffffffff pen=238,520,25;263,520,25 text=ドア";
    var run=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo(row)));
    if(Convert.ToString(run["type"])!="hookEngineDraw"||Convert.ToString(run["engine"])!=engine||Convert.ToString(run["line"])!=row||
-      EngineInfo("ToMe_DRAWRUN engine="+engine+" cleared=3")==null||EngineInfo(row.Replace(" body="," typing="))==null||EngineInfo("ToMe_DRAWRUN engine="+engine+" run=1 row=0 n=2 text=ドア")!=null)return false;}
+      EngineInfo("ToMe_DRAWRUN engine="+engine+" cleared=3")==null||EngineInfo(row.Replace(" body="," typing="))==null||EngineInfo(row.Replace(" body="," shown="))==null||EngineInfo("ToMe_DRAWRUN engine="+engine+" run=1 row=0 n=2 text=ドア")!=null)return false;}
   {string was=ProfileBodyStream,sel=Selected;try{Selected="";var body=new Candidate{name="EmbedBGI",embed=true,role=1};
    ProfileBodyStream="";if(FirstDialoguePiece(body,"……。"))return false;
    ProfileBodyStream="EmbedBGI:1";if(!FirstDialoguePiece(body,"……。")||FirstDialoguePiece(new Candidate{name="EmbedBGI",embed=true,role=0},"……。")||FirstDialoguePiece(new Candidate{name="BGI",embed=true,role=1},"……。"))return false;

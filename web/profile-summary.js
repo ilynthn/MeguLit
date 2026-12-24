@@ -146,6 +146,7 @@ const settingNames = {
  'draw.unityUiHide':'Unity 正文改为渲染层隐藏',
  'draw.unityLines':'Unity 按文字组件读取正文位置并隐藏',
  'draw.inkIsText':'引擎报的近黑色就是正文颜色',
+ 'draw.webLook':'描边和阴影照网页类游戏自己的画',
  'draw.rgssLines':'RPG Maker XP、VX、VX Ace 按对话窗读取正文位置并隐藏',
  'draw.unityBacklog':'Unity 阅读层原位显示回想',
  'draw.unityComponents':'Unity 阅读层接管的文字组件（NGUI、FairyGUI、IMGUI、Utage）',
@@ -167,6 +168,7 @@ const settingNames = {
  'hide.engineResync':'每次采样都校正引擎隐藏开关',
  'source.labelRecheck':'历史和刚选中的文本流也过滤菜单和文件名',
  'source.joinWraps':'送去翻译前合并对话框自动换行',
+ 'source.typedStream':'文本流逐字送出时，等整句打完再读',
  'source.drawnOnly':'只读文本流的句子要等游戏画出来才显示和翻译',
  'placement.webPageBottom':'网页游戏的画面贴着窗口底部时，按画面所在的位置对齐',
  'placement.insideClient':'过长的句子留在游戏窗口内原位滚动',
@@ -255,6 +257,7 @@ const settingNames = {
 /* the same names for the English and Japanese receipts (first-player.js): key -> [English, Japanese]. A key added to settingNames is added
    here too; validation/profile-setting-names.test.cjs holds the list of old keys that still have none */
 export const foreignNames = {
+ 'source.typedStream':['The text stream sends each character as it is typed: read the line once it is complete','一文字ずつ届くテキストストリームは、文が表示し終わってから読み取る'],
  'draw.yurisBody':['YU-RIS: draw each character where the game itself would put it','YU-RIS：本文の各文字をゲームが描く位置に表示する'],
  'draw.cs2Plane':['CatSystem2: read and hide the message text where the message window receives it','CatSystem2：メッセージウィンドウが受け取る本文を読み取り、原文を隠す'],
  'draw.aliceText':['AliceSoft (System 3.x, System4): take the place of each dialogue character from the engine, and do not show the original while it is hidden','AliceSoft（System 3.x、System4）：本文の一文字ずつの位置をエンジンから取得し、非表示中は原文を出さない'],
@@ -280,6 +283,7 @@ export const foreignNames = {
  'draw.rpgmUiSize':['RPG Maker: draw names and options at the game\'s own text size','RPG ツクールの名前と選択肢をゲームの文字サイズで描く'],
  'placement.engineBody':['Place the dialogue where the engine\'s own text layer stands','本文をエンジン自身のテキストレイヤーの位置に置く'],
  'draw.unityLines':['Unity: read the dialogue\'s place from its text component and hide it there','Unity の本文をテキスト部品から読み取り、その部品で隠す'],
+ 'draw.webLook':['Draw the outline and shadow a web-based game gives its own text','ウェブ系ゲームの縁取りと影をそのまま使う'],
  'draw.inkIsText':['A near-black colour from the engine is the text colour','エンジンが示す黒に近い色を本文の色として使う'],
  'draw.rgssLines':['RPG Maker XP, VX, VX Ace: read the dialogue\'s place from the message window and hide it there','RPG ツクール XP・VX・VX Ace の本文を会話ウィンドウから読み取って隠す'],
  'source.engineLines':['Use the sentences the engine laid out; a text stream only fills in what the engine did not report','エンジンが並べた文を使い、報告のない文だけテキストストリームで補う'],

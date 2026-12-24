@@ -53,6 +53,13 @@ int main() {
   Check(page.Line(table).find(" body=1 at=2 ") != std::string::npos, "the next record of the message continues the count");
   for (int i = 0; i < 15; i++) page.Add(0x1a2b3c, 20, 21, 125 + 21 * i, 484, "\xe3\x80\x82");
   Check(!page.Fits(0x1a2b3c, 20, 21) && page.Line(table).size() < 490, "a full record stays under the message size");
+  page.Drop(); page.Add(0x1a2b3c, 20, 21, 63, 485, "\xe3\x83\x89", 0x808080); page.Add(0x1a2b3c, 20, 21, 62, 484, "\xe3\x83\x89", 0x000000);
+  Check(page.Line(table).find(" canvas=800,600 ink=808080,000000:01 pen=63,485;62,484 ") != std::string::npos, "the colour of every draw: a shadow, then the glyph in black");
+  for (int i = 1; i < 3; i++) page.Add(0x1a2b3c, 20, 21, 62, 484, "\xe3\x83\x89", i);
+  Check(page.Fits(0x1a2b3c, 20, 21, 2) && !page.Fits(0x1a2b3c, 20, 21, 3), "a fifth colour starts a new record");
+  page.Drop(); for (int i = 0; i < 16; i++) page.Add(0x1a2b3c, 20, 21, 1125 + 21 * i, 1484, "\xe3\x80\x82", i % 4);
+  Check(page.Line(table).size() < 490, "a full record with four colours stays under the message size");
+  Check(YurisBody::InkOf(0xffffff) == 0xffffff && YurisBody::InkOf(0) == 0 && YurisBody::InkOf(0xff000000) == -1, "a register that holds no colour is none");
   page.Begin();
   Check(page.serial == 2 && page.count == 0 && page.Line(table).empty(), "a new message starts its own serial at character 0");
 

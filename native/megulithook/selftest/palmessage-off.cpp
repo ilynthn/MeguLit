@@ -24,7 +24,7 @@ static void Check(bool ok, const char *why) { Checks++; if (!ok) { Failures++; p
 static void Same(const char *what, const char *text, uintptr_t ret) {
  hook_context c{}; c.stack[0] = ret; c.stack[1] = 0x1111; c.stack[2] = (uintptr_t)text; c.stack[3] = 1; c.stack[4] = 0x2222;
  hook_context before = c; int logged = Logged;
- PalMessage::Row(&c);
+ PalMessage::Row(&c, &c.stack[2]);
  PalMessage::Placed(96, 518, 26);
  char why[160];
  snprintf(why, sizeof why, "%s: the engine's stack untouched", what); Check(!memcmp(&c, &before, sizeof c), why);
@@ -46,13 +46,13 @@ int main() {
  InterlockedExchange(&PalMessage::On, 1); Hiding = false;
  {
   const char *text = "\x97\x4a\x8f\x8f"; hook_context c{}; c.stack[0] = processStartAddress + 0x26173; c.stack[2] = (uintptr_t)text;
-  PalMessage::Row(&c); Check(c.stack[2] == (uintptr_t)text, "on, line not hidden: the engine draws its own name");
+  PalMessage::Row(&c, &c.stack[2]); Check(c.stack[2] == (uintptr_t)text, "on, line not hidden: the engine draws its own name");
  }
  // switched on and hiding: the routine is given a blank copy, the engine's buffer is not written
  Hiding = true;
  {
   char buffer[] = "\x97\x4a\x8f\x8f"; hook_context c{}; c.stack[0] = processStartAddress + 0x26173; c.stack[2] = (uintptr_t)buffer;
-  PalMessage::Row(&c);
+  PalMessage::Row(&c, &c.stack[2]);
   Check(c.stack[2] != (uintptr_t)buffer && !strcmp((const char *)c.stack[2], "\x81\x40\x81\x40"), "on, hiding: the routine gets a blank copy");
   Check(!strcmp(buffer, "\x97\x4a\x8f\x8f"), "on, hiding: the engine's own name buffer is unchanged");
  }
@@ -70,7 +70,7 @@ int main() {
   // off by the control file: the name row's bytes reach the engine unchanged and nothing is said
   {
    char buffer[] = "\x97\x4a\x8f\x8f"; hook_context c{}; c.stack[0] = processStartAddress + 0x26173; c.stack[2] = (uintptr_t)buffer; int logged = Logged;
-   PalMessage::Row(&c); PalMessage::Placed(96, 518, 26);
+   PalMessage::Row(&c, &c.stack[2]); PalMessage::Placed(96, 518, 26);
    Check(c.stack[2] == (uintptr_t)buffer && !strcmp(buffer, "\x97\x4a\x8f\x8f") && Logged == logged, "no #names: the engine draws its own name, nothing said");
   }
   Check(control(L"#cfg roles=0 embed=1 zh=1 softpalMessage=1\r\n#clearline\r\n#names\r\nあ\t\t\r\n"), "softpalMessage=1 and #names: on");

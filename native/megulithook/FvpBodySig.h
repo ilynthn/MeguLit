@@ -39,6 +39,10 @@ static const char Again[] = "83 ec 0c 53 56 8b f1 33 db 38 9e {used} 0f 84 ?? ??
 static const char ClearOf[] = "8b 0d {app} 8b 8c 81 {slots} e8 {>clear}";
 static const char Clear[] = "83 ec 08 56 8b f1 80 be ?? ?? ?? ?? 00 0f 84 ?? ?? ?? ?? 8d 4e 04 e8 ?? ?? ?? ?? 8b 86 {pixels}";
 static const char Queue[] = "56 8b f1 8b 96 {queueEnd} 2b 96 {queue} 8d 8e ?? ?? ?? ?? b8 ab aa aa 2a f7 ea";
+// the typewriter's turn: a slot whose print is still waited for by the script (its thread goes on only when the last row was shown from
+// here), and the mark a click leaves to have the rest shown at once
+static const char Tick[] = "51 53 56 8b f1 33 db 38 9e {waiting} 0f 84 ?? ?? ?? ?? 38 9e ?? ?? ?? ?? 0f 85";
+static const char Skip[] = "85 91 ?? ?? ?? ?? 74 ?? c6 86 {skip} 01";
 // a node of the scene that shows a slot, and what is done with its place, middle, depth, turn and scale; the canvas
 static const char Node[] = "0f bf 4e 32 a1 {app} 8b 94 88 {slots} 8b 4c 24 14 83 c2 04 52 8b 54 24 14 56 51 8b 88 ?? ?? ?? ?? 52 e8 {>sprite}";
 static const char Sprite[] = "55 8b ec 83 e4 f8 81 ec ?? ?? ?? ?? 53 8b 5d 14 80 bb ?? ?? ?? ?? 00 56 57 8b f1 0f 84 ?? ?? ?? ?? 8b 7d 10 80 7f 07 00 0f 84";
@@ -77,6 +81,7 @@ inline Result FindAll(const Image &m) {
   if (!Find(m, Again, &r.f, &where)) return no("no way to draw a slot again");
   r.f.set("again", where);
   if (!in(Handler(m, "TextClear"), HandlerBytes, ClearOf) || !at(r.f.get("clear"), Clear) || !Find(m, Queue, &r.f, &where)) return no("another way of clearing");
+  if (!Find(m, Tick, &r.f, &where) || !Find(m, Skip, &r.f, &where)) return no("another typewriter");
   if (!Find(m, Node, &r.f, &where) || !at(r.f.get("sprite"), Sprite)) return no("another scene");
   for (const char *p : {Turn, Depth, Scale, Middle, Place, Screen}) if (!in(r.f.get("sprite"), SpriteBytes, p)) return no("another way to the screen");
   if (!Find(m, Charset, &r.f, &where)) return no("not a Shift-JIS font");

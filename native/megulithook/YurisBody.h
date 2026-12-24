@@ -91,11 +91,14 @@ inline bool Fields(const unsigned char *code, size_t size, std::uint32_t types, 
 }
 // the pen of the character the glyph loop is about to draw (written by YurisDraw.h at its hook, read by YurisMessage.h): inside
 // its layer, with the font's cell (FONT SX / SY) and the layer's node
-struct PenAt { long x, y, sx, sy; std::uintptr_t node; bool ok; };
+// ink = the colour the blitter is called with (EDX, 0xRRGGBB); -1 = the register holds no colour
+struct PenAt { long x, y, sx, sy; std::uintptr_t node; bool ok; long ink; };
 static PenAt Pen = {};
 // frame = the stack at the glyph loop's call; the pen's two slots are the signature's
-inline PenAt PenOf(const unsigned char *frame, int xSlot, int ySlot) {
-  PenAt p = {};
+// edx: the register at that call
+inline long InkOf(std::uint32_t edx) { return edx <= 0xffffff ? (long)edx : -1; }
+inline PenAt PenOf(const unsigned char *frame, int xSlot, int ySlot, std::uint32_t edx = 0xffffffff) {
+  PenAt p = {}; p.ink = InkOf(edx);
   if (ySlot != xSlot + 4 || xSlot < 0x14) return p;
   __try {
     std::uint32_t node;
@@ -128,13 +131,17 @@ inline bool OnCanvas(const Config &c, long x, long y, long sx, long sy) {
 // ---- the records of one message ----
 struct Cell { long x, y; char text[5]; };
 struct Page {
-  unsigned serial = 0, count = 0, at = 0; std::uintptr_t layer = 0; long sx = 0, sy = 0; std::string pens, text; int cells = 0;
+  unsigned serial = 0, count = 0, at = 0; std::uintptr_t layer = 0; long sx = 0, sy = 0; long inks[4] = {}; int colours = 0; std::string pens, text, which; int cells = 0;
   void Begin() { serial++; count = 0; Drop(); }
-  void Drop() { pens.clear(); text.clear(); cells = 0; }
-  // false = the record is full or belongs to another layer / font: the caller flushes and adds again
-  bool Fits(std::uintptr_t node, long fx, long fy) const { return !cells || (node == layer && fx == sx && fy == sy && cells < 16 && text.size() < 100); }
-  void Add(std::uintptr_t node, long fx, long fy, long x, long y, const char *utf8) {
+  void Drop() { pens.clear(); text.clear(); which.clear(); cells = colours = 0; }
+  // a script draws a shadow and its glyph in turn, so a record keeps up to four colours: the index of this one, 4 = no room
+  int Ink(long colour) const { int i = 0; while (i < colours && inks[i] != colour) i++; return i; }
+  // false = the record is full or belongs to another layer / font, or has its four colours: the caller flushes and adds again
+  bool Fits(std::uintptr_t node, long fx, long fy, long colour = -1) const { return !cells || (node == layer && fx == sx && fy == sy && Ink(colour) < 4 && cells < 16 && text.size() < 100); }
+  void Add(std::uintptr_t node, long fx, long fy, long x, long y, const char *utf8, long colour = -1) {
     if (!cells) { layer = node; sx = fx; sy = fy; at = count; }
+    int i = Ink(colour); if (i == colours && i < 4) inks[colours++] = colour;
+    which += (char)('0' + i);
     char pen[32]; sprintf_s(pen, "%s%ld,%ld", cells ? ";" : "", x, y);
     pens += pen; text += utf8; cells++; count++;
   }
@@ -142,8 +149,14 @@ struct Page {
   std::string Line(const Config &c) const {
     if (!cells) return std::string();
     char head[160];
-    sprintf_s(head, "ToMe_DRAWRUN engine=yuris body=%u at=%u layer=%x size=%ld,%ld canvas=%d,%d pen=", serial, at, (unsigned)layer, sx, sy, c.w, c.h);
-    return std::string(head) + pens + " text=" + text;
+    sprintf_s(head, "ToMe_DRAWRUN engine=yuris body=%u at=%u layer=%x size=%ld,%ld canvas=%d,%d", serial, at, (unsigned)layer, sx, sy, c.w, c.h);
+    std::string ink; // " ink=<colour>[,<colour>...]:<the index of each character's>", nothing when a register held no colour
+    for (int i = 0; i < colours; i++) {
+      if (inks[i] < 0) { ink.clear(); break; }
+      char one[16]; sprintf_s(one, "%s%06lx", i ? "," : " ink=", inks[i]); ink += one;
+    }
+    if (!ink.empty()) ink += ":" + which;
+    return std::string(head) + ink + " pen=" + pens + " text=" + text;
   }
 };
 }

@@ -12,8 +12,11 @@
      ToMe_DRAWRUN engine=<e> body=<message> at=<characters before this record> canvas=<w>,<h> size=<h> color=<aarrggbb|-: not known>
        pen=<x,y,w;...> text=<one character a pen>
      ToMe_DRAWRUN engine=<e> typing=<message> at= ...   like body=, for characters still being typed: painted, never read as a line
+     ToMe_DRAWRUN engine=<e> shown=<message> at= ...    like body=, for a message the game draws itself while nothing is hidden
      ToMe_DRAWRUN engine=<e> cleared=<message>
      ToMe_DRAWRUN engine=<e> restored=<message>         the hide was withdrawn: the page up to that message is the game's own again
+     ToMe_DRAWRUN engine=<e> window=0|1                 the game took its text window away with the page still on it (a menu, its backlog,
+                                                        save and load) or put it back: the reader's page goes and comes with it
      ToMe_DRAWRUN engine=<e> ready                      the text layout of this build was found, said once a connection */
 const {formatChars}=require('./text-paths.cjs'),Profiles=require('./profiles/index.cjs');
 const ENGINES=new Set(['siglus','bgi','majiro','mages','reallive','softpal','advhd','fvp','malie','nexas','nscripter','wolf','livemaker','dxlib']);
@@ -62,9 +65,19 @@ function publish(h){
  if(m.sent===record)return;
  m.sent=record;s.shown={engine:line.engine,line:m.line,hidden:false,sw:line.sw,sh:line.sh,rects:[],text:''};h.charRects(record);
 }
+/* a message the game draws itself (nothing is hidden now): the reader leaves the Japanese to it, and takes its readings and translation
+   away with it when the page is cleared (clear) */
+function shown(h,m){
+ const s=state(h),was=s.game?.key===m.shown?s.game:null;
+ if(m.at!==(was?was.cells.length:0)||m.at+m.cells.length>MAX_CELLS)return;
+ const g=s.game=was||{key:m.shown,line:++s.line,cells:[]};
+ g.cells.push(...m.cells);
+ h.emit({type:'hookCharRects',engine:m.engine,line:g.line,hidden:false,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:g.cells.map(c=>c.rect),color:m.color,text:g.cells.map(c=>c.ch).join('')});
+}
 /* the engine cleared the page */
 function clear(h){
  const s=h.engineBody;if(!s)return;
+ if(s.game){const line=s.game.line;s.game=null;h.emit({type:'hookCharRects',engine:h.profile.engine,line,hidden:false,rects:[],text:'',gameDrawn:true});}
  const shown=s.shown;s.message=null;s.shown=null;
  if(shown)h.charRects(formatChars(shown));
 }
@@ -74,7 +87,14 @@ function restored(h){
  const line={engine:h.profile.engine,line:++s.line,hidden:false,sw:m.canvas[0],sh:m.canvas[1],rects:m.cells.map(c=>c.rect),color:m.color,text:m.cells.map(c=>c.ch).join('')};
  s.shown={...line,rects:[],text:''};h.charRects(formatChars(line));
 }
-function reset(h){h.engineBody=null;}
+/* the game's text window: the reader follows it whatever the immersion setting (core/immersion.cjs engine); the page itself stands */
+function textWindow(h,engine,shown){
+ if((h.engineBodyAway===undefined)===shown)return;
+ h.engineBodyAway=shown?undefined:engine;
+ h.trace?.('text window '+(shown?'back':'away')+' ('+engine+')');
+ h.emit({type:'hookDialog',engine,visible:shown,settled:true,reason:'window'});
+}
+function reset(h){if(h.engineBodyAway!==undefined)textWindow(h,h.engineBodyAway,true);h.engineBody=null;}
 /* the engine side found the text layout of this build. Siglus also needs the game's canvas, MAGES the character list its codes are read
    with: those say it again (no engine) when they have it */
 const PLACES={siglus:h=>require('./siglus-draw.cjs').canPlace(h),mages:h=>require('./mages-draw.cjs').confirmed(h)};
@@ -84,14 +104,15 @@ function ready(h,engine){
  const e=h.engineLayout?.pid===pid?h.engineLayout.engine:'';
  if(e&&(!PLACES[e]||PLACES[e](h))){h.layoutFound(e);h.layoutNotNeeded(e);}
 }
-/* -> {ruby|body|cleared|restored: <message>, ...}, null for anything else */
+/* -> {ruby|body|shown|cleared|restored: <message>, ...} or {window: 0|1}, null for anything else */
 function parse(line){
  const s=String(line||'');let m;
  if(s.length>1000)return null;
  if((m=/^ToMe_DRAWRUN engine=([a-z]+) (cleared|restored)=(\d{1,10})$/.exec(s)))return {engine:m[1],[m[2]]:Number(m[3])};
+ if((m=/^ToMe_DRAWRUN engine=([a-z]+) window=([01])$/.exec(s)))return {engine:m[1],window:Number(m[2])};
  if((m=/^ToMe_DRAWRUN engine=([a-z]+) ruby=(\d{1,10}) at=(\d{1,4}) n=(\d{1,2}) text=(.+)$/u.exec(s)))return {engine:m[1],ruby:Number(m[2]),at:Number(m[3]),n:Number(m[4]),text:m[5]};
  if((m=/^ToMe_DRAWRUN engine=([a-z]+) ready$/.exec(s)))return {engine:m[1],ready:true};
- m=/^ToMe_DRAWRUN engine=([a-z]+) (body|typing)=(\d{1,10}) at=(\d{1,4}) canvas=(\d{3,4}),(\d{3,4}) size=(\d{1,3}) color=(?:-|[0-9a-f]{2}([0-9a-f]{6})) pen=([-\d,;]+) text=(.*)$/u.exec(s);
+ m=/^ToMe_DRAWRUN engine=([a-z]+) (body|typing|shown)=(\d{1,10}) at=(\d{1,4}) canvas=(\d{3,4}),(\d{3,4}) size=(\d{1,3}) color=(?:-|[0-9a-f]{2}([0-9a-f]{6})) pen=([-\d,;]+) text=(.*)$/u.exec(s);
  if(!m)return null;
  const pens=m[9].split(';').map(p=>p.split(',').map(Number)),chars=[...m[10]],size=Number(m[7]);
  if(pens.length!==chars.length||!size||pens.some(p=>p.length!==3||!p.every(Number.isFinite)||p[2]<0))return null;
@@ -103,6 +124,8 @@ function receive(h,line){
  const m=parse(line);if(!m||m.engine!==h.profile?.engine||m.ready)return;
  if(m.cleared!==undefined){clear(h);return;}
  if(m.restored!==undefined){restored(h);return;}
+ if(m.shown!==undefined){shown(h,m);return;}
+ if(m.window!==undefined){textWindow(h,m.engine,m.window===1);return;}
  if(!allowed(h))return;
  if(m.typing!==undefined){typing(h,m);return;}
  const s=state(h);

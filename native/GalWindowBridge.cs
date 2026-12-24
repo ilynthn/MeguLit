@@ -154,7 +154,7 @@ public class GalWindowBridge {
     static void UninstallShowWatch(){if(ShowEventHook!=IntPtr.Zero)UnhookShowEvent(ShowEventHook);ShowEventHook=IntPtr.Zero;}
     static DateTime NextAutoBind=DateTime.MinValue;
     static DateTime LastModeToggle=DateTime.MinValue;
-    static DateTime LastCoverToggle=DateTime.MinValue;
+    static uint LastCoverToggle;static bool CoverToggled;
     static GameTextMask TextMask;
     static PageLocator PageLocate; // E306: OCR sentence positions for engines without their own
     static GameWaitMarker WaitMarker;
@@ -165,8 +165,8 @@ public class GalWindowBridge {
     // the input thread calls it directly, so a dragged panel's glass does not wait for the next bridge loop (E139).
     static void GlassCommand(Dictionary<string,object> d){var boxes=new List<GlassLayer.Box>();object rects;if(d.TryGetValue("rects",out rects)&&rects is System.Collections.ArrayList){foreach(object item in (System.Collections.ArrayList)rects){var rect=item as Dictionary<string,object>;if(rect==null||boxes.Count>=16)continue;double x=Num(rect,"x",0),y=Num(rect,"y",0),w=Num(rect,"width",0),h=Num(rect,"height",0);if(w>0&&h>0&&w<=16384&&h<=16384&&Math.Abs(x)<32768&&Math.Abs(y)<32768){var box=new GlassLayer.Box((int)x,(int)y,(int)w,(int)h,(int)Num(rect,"radius",Num(d,"radius",0)),(int)Math.Max(0,Math.Min(60,Num(rect,"blur",18))),(int)Math.Max(0,Math.Min(95,Num(rect,"dim",0))),(int)Math.Max(0,Math.Min(300,Num(rect,"saturate",100))),(int)Math.Max(0,Math.Min(100,Num(rect,"alpha",100))),(int)Num(rect,"fx",x),(int)Num(rect,"fy",y),(int)Math.Max(0,Math.Min(16384,Num(rect,"fw",w))),(int)Math.Max(0,Math.Min(16384,Num(rect,"fh",h))));box.Every=(int)Math.Max(0,Math.Min(1000,Num(rect,"every",0)));boxes.Add(box);}}}
         Glass.Set(boxes,(int)Num(d,"radius",0));}
-    /* E533: Pass = painted (inside the window region) but never takes the pointer: art-text translations over game buttons */sealed class HitRegion{public Rect Bounds;public bool Pass;public bool ToGame;public bool Menu;public bool Lookup;public bool Relay;public bool NativeSpot;}
-    static readonly List<HitRegion> HitRegions=new List<HitRegion>();static string RegionKey="";static int LookupDragRegion;
+    /* E533: Pass = painted (inside the window region) but never takes the pointer: art-text translations over game buttons *//* Empty = room kept for a text that is not there yet: nothing painted, left open under the pointer (ReaderPointerGate.Opening) */sealed class HitRegion{public Rect Bounds;public bool Pass;public bool Empty;public bool ToGame;public bool Menu;public bool Lookup;public bool Relay;public bool NativeSpot;}
+    static readonly List<HitRegion> HitRegions=new List<HitRegion>();static string RegionKey="";static int LookupDragRegion;static Rect RegionOpening;
     static bool KeepPhysicalWheelOutsideLookup;
     static ReaderPointerGate.LookupGrip LookupGrip;
     static bool ReadHitBounds(Dictionary<string,object> value,out Rect bounds){
@@ -195,19 +195,26 @@ public class GalWindowBridge {
     static void MaskOutput(object value){var d=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(value));if(Str(d,"type")!="maskFrame"){Emit(value);return;}if(Bool(d,"clear")){MaskLayer.Hide();return;}try{MaskLayer.Frame(Str(d,"png"),(int)Num(d,"x",0),(int)Num(d,"y",0),(int)Num(d,"width",0),(int)Num(d,"height",0));}catch{MaskLayer.Hide();}}
     static void ResetRegion(){RegionKey="";LookupDragRegion=0;LookupGrip=null;HitRegions.Clear();if(Overlay!=IntPtr.Zero){SetWindowRgn(Overlay,OriginalRegion,true);OriginalRegion=IntPtr.Zero;}}
     public static Rect Clip(Rect r,int width,int height){return new Rect(Math.Max(0,r.Left),Math.Max(0,r.Top),Math.Min(width,r.Right),Math.Min(height,r.Bottom));}
+    static void AddRegion(IntPtr region,Rect h,int dx,int dy,int width,int height,int mode){
+        var rect=Clip(new Rect(h.Left+dx,h.Top+dy,h.Right+dx,h.Bottom+dy),width,height);
+        if(rect.Right<=rect.Left||rect.Bottom<=rect.Top)return;
+        // Keep the CSS corner pixels; a Win32 rounded region has only binary coverage and clips away antialiasing.
+        IntPtr part=CreateRectRgn(rect.Left,rect.Top,rect.Right,rect.Bottom);
+        try{CombineRgn(region,region,part,mode);}finally{DeleteObject(part);}
+    }
     static void ApplyRegion(int width,int height){
         int dx=0,dy=0;Rect wr;Point co=new Point();
         if(GetWindowRect(Overlay,out wr)&&ClientToScreen(Overlay,ref co)){dx=Math.Max(0,Math.Min(64,co.X-wr.Left));dy=Math.Max(0,Math.Min(64,co.Y-wr.Top));}
         width+=dx;height+=dy;
-        string key=width+":"+height+":"+dx+":"+dy+":"+(LookupDragRegion>0?"lookup-drag":String.Join(";",HitRegions.ConvertAll(h=>h.Bounds.Left+","+h.Bounds.Top+","+h.Bounds.Right+","+h.Bounds.Bottom)));
+        /* room nobody has painted on is open where the pointer is; a text drawn there has a region of its own, which stays */
+        var empty=HitRegions.FindAll(h=>h.Empty).ConvertAll(h=>h.Bounds);Point pointer;
+        RegionOpening=empty.Count>0&&GetCursorPos(out pointer)?ReaderPointerGate.Opening(empty,pointer.X-co.X,pointer.Y-co.Y,RegionOpening):new Rect(0,0,0,0);
+        string key=RegionOpening.Left+","+RegionOpening.Top+","+RegionOpening.Right+":"+width+":"+height+":"+dx+":"+dy+":"+(LookupDragRegion>0?"lookup-drag":String.Join(";",HitRegions.ConvertAll(h=>h.Bounds.Left+","+h.Bounds.Top+","+h.Bounds.Right+","+h.Bounds.Bottom)));
         if(key==RegionKey){RegionShown();return;}
         IntPtr region=LookupDragRegion>0?CreateRectRgn(0,0,width,height):CreateRectRgn(0,0,0,0);
-        if(LookupDragRegion==0)foreach(var hit in HitRegions){var h=hit.Bounds;var rect=Clip(new Rect(h.Left+dx,h.Top+dy,h.Right+dx,h.Bottom+dy),width,height);
-            if(rect.Right<=rect.Left||rect.Bottom<=rect.Top)continue;
-            // Keep the CSS corner pixels; a Win32 rounded region has only binary coverage and clips away antialiasing.
-            IntPtr part=CreateRectRgn(rect.Left,rect.Top,rect.Right,rect.Bottom);
-            try{CombineRgn(region,region,part,2);}finally{DeleteObject(part);}
-        }
+        if(LookupDragRegion==0)foreach(var hit in HitRegions.FindAll(h=>h.Empty))AddRegion(region,hit.Bounds,dx,dy,width,height,2);
+        if(LookupDragRegion==0&&RegionOpening.Right>RegionOpening.Left)AddRegion(region,RegionOpening,dx,dy,width,height,4);
+        if(LookupDragRegion==0)foreach(var hit in HitRegions.FindAll(h=>!h.Empty))AddRegion(region,hit.Bounds,dx,dy,width,height,2);
         // Chromium-based programs (browsers, Discord, CEF/Electron players) treat a window whose region is one plain
         // rectangle as opaque over its whole window rectangle. With the menu open the overlay spans the desktop, so they
         // marked themselves occluded and paused or blanked their video. A region that is never a single rectangle is
@@ -488,6 +495,13 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             return p.StartTime.ToUniversalTime().Ticks.ToString()==started;
         }}catch{return false;}
     }
+    /* 2026-12-24 (ハロルドの冒険第1話: the first sentence stood in the game's own letters without reading or translation, and the second was
+       typed twice): the reader's window had been hidden by something other than this bridge while IsShown still said it was up. Nothing
+       showed it again, so no surface was reported and the game's text was not hidden until the reader went down and up once. The
+       window itself is asked, like its place above. */
+    static void PlaceReader(Rect box,bool strayed){
+        if(strayed||!HasLastRect||!IsShown||!IsWindowVisible(Overlay)||box.Left!=LastRect.Left||box.Top!=LastRect.Top||box.Right!=LastRect.Right||box.Bottom!=LastRect.Bottom){SetWindowPos(Overlay,Layer.Float?new IntPtr(-1):TopmostGuard.Slot(Overlay,GetAncestor(Target,2)),box.Left,box.Top,box.Right-box.Left,box.Bottom-box.Top,(uint)(0x0010|0x0040|(!HasLastRect?0x0020:0)));LastRect=box;HasLastRect=true;}
+    }
     static bool SurfaceVisible(ReaderLayerPolicy.State layer,bool above,bool shown,bool cover){
         // A non-topmost reader can still be visible directly above the game.
         return layer.Context&&above&&shown&&cover;
@@ -670,16 +684,18 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         string key=String.Join(",",taken);if(key==LastTaken)return;LastTaken=key;Emit(new{type="hotkeyTaken",taken=taken});}
     static bool GameKeyInFront(){IntPtr front=GetForegroundWindow();return TranslationMode&&Target!=IntPtr.Zero&&front!=IntPtr.Zero&&(GetAncestor(front,3)==GetAncestor(Target,3)||Overlay!=IntPtr.Zero&&GetAncestor(front,3)==GetAncestor(Overlay,3));}
     /* one place for what a key does, whether it came as WM_HOTKEY or from a mouse button (BridgeHotkeys) */
-    static void HotkeyAction(ulong id){if(id==0x545){Emit(new{type="followHotkey"});}else if(id==0x544){Emit(new{type="backlogHotkey"});}else if(id==0x543){BindHotkey();}else if(id==0x542){ToggleCover();}else if(id==0x541){Emit(new{type="hotkey"});}}
+    static void HotkeyAction(ulong id,uint pressed){if(id==0x545){Emit(new{type="followHotkey"});}else if(id==0x544){Emit(new{type="backlogHotkey"});}else if(id==0x543){BindHotkey();}else if(id==0x542){ToggleCover(pressed);}else if(id==0x541){Emit(new{type="hotkey"});}}
     static volatile bool HotkeysDirty;
     /* the keys as wanted now; tells the service when menu / cover / bind became held or lost (E476 "Alt+T is taken") */
     static void HotkeysApplied(bool noHotkeys,ref bool hotkey,ref bool coverHotkey,ref bool modeHotkey){BridgeHotkeys.ApplyGlobal(noHotkeys);bool h=!noHotkeys&&BridgeHotkeys.SlotOk(0),c=!noHotkeys&&BridgeHotkeys.SlotOk(1),m=!noHotkeys&&BridgeHotkeys.SlotOk(2);
         if(h==hotkey&&c==coverHotkey&&m==modeHotkey)return;hotkey=h;coverHotkey=c;modeHotkey=m;Emit(new{type="hotkeyState",hotkey=h,coverHotkey=c,modeHotkey=m});}
     /* a mouse key works only while the bound game, or MeguLit's own layer over it, is the window in front (called on the hook thread) */
     static bool MouseKeysInFront(){IntPtr front=GetForegroundWindow();if(front==IntPtr.Zero)return false;front=GetAncestor(front,3);IntPtr t=Target,o=Overlay;return t!=IntPtr.Zero&&(front==GetAncestor(t,3)||o!=IntPtr.Zero&&front==GetAncestor(o,3));}
-    static void ToggleCover(){
-        if((DateTime.UtcNow-LastCoverToggle).TotalMilliseconds<180)return;
-        LastCoverToggle=DateTime.UtcNow;CoverEnabled=!CoverEnabled;
+    /* pressed: when the key went down (Msg.time, GetTickCount). 2026-12-24 (a slow machine: Alt+H off and, 1.7 s later, on again; both waited in
+       the queue and were handled together, so the second counted as a bounce of the first and the layer stayed hidden). */
+    static void ToggleCover(uint pressed){
+        if(CoverToggled&&unchecked(pressed-LastCoverToggle)<180)return;
+        LastCoverToggle=pressed;CoverToggled=true;CoverEnabled=!CoverEnabled;
         if(!CoverEnabled)LookupOpen=false;
         Emit(new{type="cover",coverEnabled=CoverEnabled,message=CoverEnabled?"MeguLit 覆盖已显示；Alt+H 可隐藏":"MeguLit 覆盖已隐藏；Alt+H 可恢复"});
     }
@@ -805,7 +821,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             CoverText.Quick=Bool(d,"on")&&Bool(d,"inplace");
             if(Bool(d,"on"))CoverText.Wake(DateTime.UtcNow);else if(CoverText.Off())Emit(new{type="dialogCover",visible=true,reason="cover off"});}
         else if(type=="source"){if(TextMask!=null)TextMask.SetSource(Str(d,"text"));if(WaitMarker!=null)WaitMarker.SetSource(Str(d,"text"));}
-        else if(type=="toggleCover")ToggleCover();
+        else if(type=="toggleCover")ToggleCover(unchecked((uint)Environment.TickCount));
         else if(type=="toggleMode")PageToggleMode();
         else if(type=="enterGame")EnterGamePending=!Bool(d,"cancel");
         /* the reader window is there (OverlayLater): it becomes the hosted overlay, and a game waiting for it binds on the next tick */
@@ -844,12 +860,12 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         // The page passes where the button went down, so the strip stays under the same spot of the cursor even though
         // the drag only starts after a few pixels of movement.
         else if(type=="floatDrag"){if(TranslationMode&&Target==IntPtr.Zero&&Overlay!=IntPtr.Zero&&GetCursorPos(out DragStart)&&GetWindowRect(Overlay,out DragRect)){if(d.ContainsKey("x")&&d.ContainsKey("y")){DragStart.X=(int)Num(d,"x",DragStart.X);DragStart.Y=(int)Num(d,"y",DragStart.Y);}Dragging=true;}}
-        else if(type=="menu"){LastReaderContext=null;ReaderLayerPolicy.Unsettle();bool open=Bool(d,"open");if(open!=MenuOpen)RegionAckPending=false;if(open&&!MenuOpen){MenuFocusPending=true;FindOverlay();if(Overlay!=IntPtr.Zero&&IsIconic(Overlay))ShowWindow(Overlay,4);}bool returning=MenuOpen&&!open&&TranslationMode&&Target!=IntPtr.Zero&&TypingGame==IntPtr.Zero;MenuOpen=open;if(!open)EndReaderTyping();ReaderActivationPolicy();RefreshReaderPointer();if(returning)HandKeyboard(Overlay,GetAncestor(Target,2));if(!open){MenuRegionReady=false;MenuFocusPending=false;}if(open&&!TranslationMode&&PreferredOverlay==IntPtr.Zero){FindOverlay();if(Overlay!=IntPtr.Zero){
+        else if(type=="menu"){LastReaderContext=null;ReaderLayerPolicy.Unsettle();bool open=Bool(d,"open");if(open!=MenuOpen)RegionAckPending=false;if(open&&!MenuOpen){MenuFocusPending=true;FindOverlay();if(Overlay!=IntPtr.Zero&&IsIconic(Overlay))ShowWindow(Overlay,4);}bool returning=MenuOpen&&!open&&TranslationMode&&Target!=IntPtr.Zero&&TypingGame==IntPtr.Zero;MenuOpen=open;if(!open)EndReaderTyping();ReaderActivationPolicy();RefreshReaderPointer();if(PointerGate!=null)ShowPassed();if(returning)HandKeyboard(Overlay,GetAncestor(Target,2));if(!open){MenuRegionReady=false;MenuFocusPending=false;}if(open&&!TranslationMode&&PreferredOverlay==IntPtr.Zero){FindOverlay();if(Overlay!=IntPtr.Zero){
             // Only when needed: re-showing and re-activating the already visible, already active main window made it
             // hide and reappear once (with the Windows open animation) on the first menu after start.
             bool keepGame=FullscreenTarget()&&GetAncestor(GetForegroundWindow(),3)==GetAncestor(Target,3);if(!IsWindowVisible(Overlay))ShowWindow(Overlay,keepGame?4:5);if(!keepGame&&GetAncestor(GetForegroundWindow(),3)!=GetAncestor(Overlay,3))SetForegroundWindow(Overlay);IsShown=true;MenuFocusPending=false;}}}
         else if(type=="typing")ReaderTyping(Bool(d,"active"));
-        else if(type=="hitRegions"){MenuRegionReady=Bool(d,"menuOpen");KeepPhysicalWheelOutsideLookup=Bool(d,"keepPhysicalWheelOutsideLookup");HitRegions.Clear();object regions;if(d.TryGetValue("regions",out regions)&&regions is System.Collections.ArrayList){foreach(object item in (System.Collections.ArrayList)regions){var rect=item as Dictionary<string,object>;Rect bounds;if(HitRegions.Count>=256)break;if(ReadHitBounds(rect,out bounds))HitRegions.Add(new HitRegion{Bounds=bounds,Pass=Bool(rect,"pass"),ToGame=Bool(rect,"toGame"),Menu=Bool(rect,"menu"),Lookup=Bool(rect,"lookup"),Relay=Bool(rect,"relay"),NativeSpot=Bool(rect,"nativeSpot")});}}
+        else if(type=="hitRegions"){MenuRegionReady=Bool(d,"menuOpen");KeepPhysicalWheelOutsideLookup=Bool(d,"keepPhysicalWheelOutsideLookup");HitRegions.Clear();object regions;if(d.TryGetValue("regions",out regions)&&regions is System.Collections.ArrayList){foreach(object item in (System.Collections.ArrayList)regions){var rect=item as Dictionary<string,object>;Rect bounds;if(HitRegions.Count>=256)break;if(ReadHitBounds(rect,out bounds))HitRegions.Add(new HitRegion{Bounds=bounds,Pass=Bool(rect,"pass"),Empty=Bool(rect,"empty"),ToGame=Bool(rect,"toGame"),Menu=Bool(rect,"menu"),Lookup=Bool(rect,"lookup"),Relay=Bool(rect,"relay"),NativeSpot=Bool(rect,"nativeSpot")});}}
             LookupGrip=ReadLookupGrip(d);
             LookupDragRegion=TranslationMode&&HitRegions.Exists(h=>h.Lookup)?(int)Math.Max(0,Math.Min(Int32.MaxValue,Num(d,"lookupDrag",0))):0;
             RegionAckPending=MenuRegionReady;long seq=(long)Math.Max(0,Math.Min(1e15,Num(d,"seq",0)));if(seq!=0&&seq==RegionSeqShown)RegionSeqShown=0;RegionSeq=seq;
@@ -953,6 +969,18 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
        click on the reader's text went to the game. The gate stays on while the menu is open: the panel and the text regions
        are both MeguLit's (HitRegions carries both), everything else still reaches the game. */
     internal static bool PointerGateOn(bool translation,bool menuOpen,bool overlay,bool shown){return translation&&overlay&&shown;}
+    /* A game that reads its mouse through DirectInput gets the press whatever the gate does; its own side keeps a press over the reader's
+       window from it (native/megulithook/DirectMouse.h). This window property says the place under the pointer is one whose presses are
+       handed to the game. */
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern bool SetProp(IntPtr window,string name,IntPtr value);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern IntPtr RemoveProp(IntPtr window,string name);
+    static bool PassedShown;
+    static void ShowPassed(){
+        var gate=PointerGate.Current;Point p;bool on=gate!=null&&Overlay!=IntPtr.Zero&&GetCursorPos(out p)&&ClientPoint(ref p)&&gate.PassedOn(p.X,p.Y);
+        if(on==PassedShown||Overlay==IntPtr.Zero)return;
+        PassedShown=on;if(on)SetProp(Overlay,"MeguLitPassed",new IntPtr(1));else RemoveProp(Overlay,"MeguLitPassed");
+    }
+    static bool ClientPoint(ref Point p){var o=new Point();if(!ClientToScreen(Overlay,ref o))return false;p.X-=o.X;p.Y-=o.Y;return true;}
     static void RefreshReaderPointer(){
         if(PointerGate==null)return;
         Rect client;
@@ -999,7 +1027,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         return s;}
     static void ReaderInputTick(bool foregroundGame){
         if(Interlocked.Exchange(ref MenuScrollPending,0)!=0&&foregroundGame&&PageLocate!=null)PageLocate.RelocateMenu(Target);
-        ReaderActivationPolicy();RefreshReaderPointer();
+        ReaderActivationPolicy();RefreshReaderPointer();if(PointerGate!=null)ShowPassed();
         // Never turn the relay back on after a borrowed edit lost focus. The
         // existing layer classification keeps IME candidate windows in context.
         if(BridgeHotkeys.PageTypingOn){
@@ -1280,7 +1308,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
            the opening and first lines never showed, while the game hid its own text): the cached LastRect said the window
            was already placed. The real window rect is checked too, so a window moved by any other path is put back. */
         Rect placed;bool strayed=HasLastRect&&GetWindowRect(Overlay,out placed)&&(placed.Left!=box.Left||placed.Top!=box.Top||placed.Right!=box.Right||placed.Bottom!=box.Bottom);
-        if(strayed||!HasLastRect||!IsShown||box.Left!=LastRect.Left||box.Top!=LastRect.Top||box.Right!=LastRect.Right||box.Bottom!=LastRect.Bottom){SetWindowPos(Overlay,Layer.Float?new IntPtr(-1):TopmostGuard.Slot(Overlay,GetAncestor(Target,2)),box.Left,box.Top,box.Right-box.Left,box.Bottom-box.Top,(uint)(0x0010|0x0040|(!HasLastRect?0x0020:0)));LastRect=box;HasLastRect=true;}IsShown=true;AckRegion();
+        PlaceReader(box,strayed);IsShown=true;AckRegion();
         FocusMenuOnce();
         /* 2026-11-14 (user, beta.36: a translation drawn big over MeguLit's own game page while a file picker was open):
            with a MeguLit window in front the layer went directly under that window. An unowned window of MeguLit (the file
@@ -1324,6 +1352,16 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
                     SurfaceVisible(layer,true,false,true)||SurfaceVisible(layer,true,shown,false))
                     failure="reader surface follows focus instead of visibility, front="+front;
             }
+            using(var window=new System.Windows.Forms.Form{StartPosition=System.Windows.Forms.FormStartPosition.Manual,Location=new System.Drawing.Point(-32000,-32000),ShowInTaskbar=false}){
+                Overlay=window.Handle;var spot=new Rect(-32000,-32000,-31800,-31900);IsShown=false;
+                PlaceReader(spot,false);IsShown=true;
+                if(!IsWindowVisible(Overlay))failure="the reader window was not shown";
+                ShowWindow(Overlay,0);PlaceReader(spot,false);
+                if(!IsWindowVisible(Overlay))failure="a reader window hidden from outside stayed hidden";
+                Overlay=IntPtr.Zero;HasLastRect=false;
+            }
+            {bool cover=CoverEnabled;ToggleCover(5000);ToggleCover(6700);if(CoverEnabled!=cover)failure="Alt+H pressed again while the first press waited in the queue was dropped";
+                ToggleCover(9000);ToggleCover(9100);if(CoverEnabled==cover)failure="one bouncing Alt+H toggled the layer twice";}
             Emit(new{type="layer-policy-selftest",passed=failure=="",failure=failure});return failure==""?0:1;}
         if(args.Length>0&&args[0]=="--host-frame-self-test"){
             int original=0x16cf0000,hosted=HostedStyle(original);
@@ -1416,7 +1454,7 @@ if(args.Length==2&&args[0]=="--art-scan-file"){Console.OutputEncoding=Encoding.U
         Emit(new{type="ready",hotkey=hotkey,coverHotkey=coverHotkey,modeHotkey=modeHotkey,coverEnabled=true,interfaceMode="normal"});
         DateTime nextHotkeyTry=DateTime.UtcNow.AddSeconds(2);
         var input=new Thread(delegate(){string line;while((line=Console.ReadLine())!=null){try{var command=Json.Deserialize<Dictionary<string,object>>(line);if(Str(command,"type")=="glass"){GlassCommand(command);continue;}Commands.Enqueue(command);}catch{}}Running=false;});input.IsBackground=true;input.Start();
-        try{while(Running){Dictionary<string,object> command;while(Commands.TryDequeue(out command)){try{Command(command);}catch(Exception error){Emit(new{type="error",message=error.Message});}}Msg message;while(PeekMessage(out message,IntPtr.Zero,0,0,1)){if(message.message==0x0312)MaskAltRelease();if(message.message==0x0312){HotkeyAction(message.wParam.ToUInt64());}else{TranslateMessage(ref message);DispatchMessage(ref message);}}int fired;while(BridgeHotkeys.Fired.TryDequeue(out fired)){MaskAltRelease();HotkeyAction((ulong)BridgeHotkeys.Ids[fired]);};object typed;while(BridgeHotkeys.Typed.TryDequeue(out typed))Emit(typed);
+        try{while(Running){Dictionary<string,object> command;while(Commands.TryDequeue(out command)){try{Command(command);}catch(Exception error){Emit(new{type="error",message=error.Message});}}Msg message;while(PeekMessage(out message,IntPtr.Zero,0,0,1)){if(message.message==0x0312)MaskAltRelease();if(message.message==0x0312){HotkeyAction(message.wParam.ToUInt64(),message.time);}else{TranslateMessage(ref message);DispatchMessage(ref message);}}int fired;while(BridgeHotkeys.Fired.TryDequeue(out fired)){MaskAltRelease();HotkeyAction((ulong)BridgeHotkeys.Ids[fired],unchecked((uint)Environment.TickCount));};object typed;while(BridgeHotkeys.Typed.TryDequeue(out typed))Emit(typed);
           if(HotkeysDirty||BridgeHotkeys.PauseChanged()){HotkeysDirty=false;HotkeysApplied(noHotkeys,ref hotkey,ref coverHotkey,ref modeHotkey);BridgeHotkeys.UpdateMouseHook(noHotkeys);BridgeHotkeys.UpdateKeyHook(noHotkeys);}try{ModeRequestTick();PickTick();Tick();}catch{}try{BacklogHotkeyTick(noHotkeys);}catch{}try{HotkeyTakenTick(noHotkeys);}catch{}try{FollowKeyHold.Tick(!noHotkeys&&GameKeyInFront()&&!BridgeHotkeys.Paused);}catch{}
           /* E476: keys another program held are taken as soon as it lets go, so "not ready" heals by itself */
           if(!noHotkeys&&(!hotkey||!coverHotkey||!modeHotkey)&&DateTime.UtcNow>=nextHotkeyTry){nextHotkeyTry=DateTime.UtcNow.AddSeconds(2);HotkeysApplied(noHotkeys,ref hotkey,ref coverHotkey,ref modeHotkey);}

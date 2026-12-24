@@ -11,8 +11,9 @@
 
    Phrases (user 2026-11-26: 何時の間にか annotated なんじのあいだ, it is いつのまにか) are JMdict words; LocalLearning.dictionaryWords
    joins the tokens of any JMdict word before this runs (何時の間にか, いつの間にっ, 一寸 from 一 + 寸), so no phrase is listed here.
-   何 is なに before a particle that does not start with t / d / n (何を, 何が, 何より, 何やら, 何かしら; SudachiDict: なん); なん is only
-   said before those sounds (何で, 何だ, 何の, 何と) and in 何か. 言う read ゆう by SudachiDict is いう, the reading JMdict lists first
+   何 is なに wherever it is the pronoun and nothing said with it needs なん (何を, 何か, 何、, 何その顔, 何してるの, 何食べる): see saidNan.
+   SudachiDict reads the pronoun ナン everywhere. JMdict lists なにか first for 何か; a writer who means なんか writes it in kana (308,573
+   lines of 11 games: なんか 2241 times, なにか 1201). 言う read ゆう by SudachiDict is いう, the reading JMdict lists first
    (って言う, と言うか); ゆう is how it is said, and a writer who means ゆう writes it in kana.
    何時 alone is いつ (when) or なんじ (what time); SudachiDict reads it イツ or ナンドキ, which is never the clock time of today.
    It is なんじ only where the time of day is plain: 今(、/は/って) 何時, 何日の / 明日の 何時, 何時？ / 何時だ。 / 何時だと思ってる,
@@ -33,6 +34,43 @@ const touches = (a, b) => !!a && !!b && (!Number.isInteger(a.end) || !Number.isI
 const surf = t => String(t?.surface || '');
 const fixed = t => !t || typeof t.surface !== 'string' || t.readingSource === 'name' || t.readingSource === 'number' || t.readingSource === 'game';
 
+/* 何 stays なん:
+   - before a counter or a noun (何匹, 何種類; 何色 is a word of its own), also where SudachiDict takes the counter for a verb (何｜回し｜た,
+     何｜発し｜た) or an adjective (何クール), and in 何か国語;
+   - before a particle or an ending that starts with t / d / n (何で, 何だ, 何の, 何と, 何つった), before じゃ, や, っす, す, っつう and the
+     particles ぞ, ば, ばい (何じゃそりゃ, 何やねん, 何やそれ, 何すか, 何ぞ), in either kana (何スか, 何ンだ);
+   - before だ, です, な after a pause (何……だと, 何、ですって), and 何……でもない;
+   - as a digit (3対何, 十何; not after a count: 三人何を話してた).
+   何やんだ and 何やろう are 何(を)やる.
+   何やかや is なにやかや. Everything else (か, を, a verb, an adjective, an adverb, a mark, the end of the line) follows なに. */
+const WORDS = new Set(['動詞', '形容詞', '形状詞', '副詞', '連体詞', '代名詞', '接続詞', '補助記号']);
+const PAUSE = /^[…‥．.―—─ー～〜、，,。っッ\s]*$/; // SudachiDict splits … into three tokens, two of them empty
+function saidNan(tokens, i) {
+  const at = k => touches(tokens[k - 1], tokens[k]) ? tokens[k] : null, prev = i > 0 && at(i) ? tokens[i - 1] : null;
+  if (/^(?:対|[0-9０-９一二三四五六七八九十百千]+)$/.test(surf(prev))) return true;
+  const next = at(i + 1);
+  if (!next) return false;
+  const [kind] = next.grammar || [], n = kanaOf(surf(next)), after = kanaOf(surf(at(i + 2)));
+  if (PAUSE.test(surf(next))) {
+    let k = i + 1;
+    while (at(k) && PAUSE.test(surf(tokens[k]))) k++;
+    const said = kanaOf(surf(at(k)));
+    if (said === 'で' && kanaOf(surf(at(k + 1))) === 'も') return /^(?:な|無|ね[えぇ])/.test(kanaOf(surf(at(k + 2))));
+    return at(k)?.grammar?.[0] === '助動詞' && /^(?:だ|で|な$)/.test(said);
+  }
+  if (/^(?:回[しせ]|点し|着し|発[しす]|倍す)/.test(n) || n === 'くーる') return true;
+  // なのっ, のっ, だーっ, じゃぁ, やとっ: an ending drawn out or cut short, which SudachiDict takes for a verb, an adverb or a conjunction
+  if (/^(?:な?のっ|だー|じゃ|やとっ)/.test(n)) return true;
+  if (WORDS.has(kind)) return false;
+  if (!['助詞', '助動詞', '感動詞'].includes(kind)) return n !== 'さ';
+  if (n === 'か') return after === '国語' && surf(at(i + 3)) !== 'の';
+  if (/^か[国月所条]/.test(n) || /^[たちつてとだぢづでどなにぬねのん]/.test(n)) return true;
+  if (/^(?:じゃ|っ[すつち]|ぞ$|ばい?$)/.test(n)) return true;
+  if (n === 'す') return after === 'か' || after === 'よ';
+  if (n === 'やろう' || n === 'や' && after === 'ん' && kanaOf(surf(at(i + 3))) === 'だ') return false;
+  return /^や/.test(n) && (kind === '助動詞' || n === 'や') && !/^か/.test(after);
+}
+
 const RULES = [
   { surface: '生', from: 'なま', to: 'せい', when: (prev, next, after) => {
     const n = surf(next);
@@ -47,7 +85,7 @@ const RULES = [
   { surface: '矢張', from: 'やばり', to: 'やはり', alone: true, when: () => true },
   { surface: '一寸', from: 'ちょっと', to: 'いっすん', when: (prev, next, after) => surf(next) === 'たり' || (surf(next) === 'の' && /^(?:虫|光陰|先|身)/.test(surf(after))) },
   { surface: '出来', from: 'しゅったい', to: 'でき', when: (prev, next) => /^[なずまたてるれよそ]/.test(surf(next)) },
-  { surface: '何', from: 'なん', to: 'なに', when: (prev, next) => ['助詞', '助動詞'].includes(next?.grammar?.[0]) && /^[\p{Script=Hiragana}]/u.test(surf(next)) && !/^[たちつてとだぢづでどなにぬねのん]/.test(surf(next)) && surf(next) !== 'か' },
+  { surface: '何', from: 'なん', to: 'なに', pitch: [1], alone: true, when: (prev, next, after, tokens, i) => tokens[i].grammar?.[0] === '代名詞' && !saidNan(tokens, i) },
   { surface: '言う', from: 'ゆう', to: 'いう', alone: true, when: () => true },
 ];
 
@@ -103,7 +141,7 @@ function contextReadings(tokens) {
   if (!Array.isArray(tokens)) return tokens;
   const out = tokens.slice();
   /* the UniDic accent belonged to the old reading; speech estimates the new one */
-  const set = (i, reading) => { if (kanaOf(out[i].reading) !== reading) out[i] = { ...out[i], reading, readingSource: 'context', pitch: [], lexeme: null, reading_ambiguous: false }; };
+  const set = (i, reading, pitch = []) => { if (kanaOf(out[i].reading) !== reading) out[i] = { ...out[i], reading, readingSource: 'context', pitch, lexeme: null, reading_ambiguous: false }; };
   for (let i = 0; i < out.length; i++) {
     const token = out[i];
     if (fixed(token) || token.readingSource === 'context') continue;
@@ -122,8 +160,8 @@ function contextReadings(tokens) {
     if (!rule) continue;
     const prev = out[i - 1], next = out[i + 1], after = out[i + 2];
     if (!rule.alone && (!touches(token, next) || (after && !touches(next, after) && rule.surface === '人気'))) continue;
-    if (!rule.when(prev && touches(prev, token) ? prev : null, next, after)) continue;
-    set(i, rule.to);
+    if (!rule.when(prev && touches(prev, token) ? prev : null, next, after, out, i)) continue;
+    set(i, rule.to, rule.pitch);
   }
   return out;
 }
