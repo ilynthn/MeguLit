@@ -706,6 +706,22 @@ int main()
     Check(Logged("5001:1:2:") && Logged("5002:3:1:") && Logged("5003:4:2:") && Logged("5004:6:1:"), "and told, the dashes as the two characters they stand for");
     S::OnSetDash(5300, 56, 30); frames(2); Check(Alpha[5300] == 255, "a line drawn elsewhere stays the game's");
     S::OnDeleteAll(); AliceDraw::Drain();
+    // S49: a look back at the scene before draws another sentence with some of the page's characters in it, all at once, then the page again
+    AliceDraw::Restart = S::Never;
+    const char *open = "\x81\x75", *chi = "\x88\xe1", *u = "\x82\xa4", *so = "\x82\xbb", *q = "\x81\x48", *close = "\x81\x76";
+    AliceDraw::VmSaid("\x81\x75\x88\xe1\x82\xa4\x81\x48\x81\x76", 10); text(5000, open); text(5001, chi); text(5002, u); text(5003, q); text(5004, close); frames(3);
+    Logs.clear(); S::OnDeleteAll(); text(5000, open); text(5001, so); text(5002, chi); text(5003, u); text(5004, close); frames(3);
+    Check(!Logged("ev=g ") && Alpha[5000] == 255 && Alpha[5002] == 255 && Alpha[5003] == 255, "the scene before a page of one row is the game's own picture");
+    S::OnDeleteAll();
+    AliceDraw::VmSaid("\x81\x75\x88\xe1\x82\xa4", 6); AliceDraw::VmSaid("\x81\x40\x81\x5c\x81\x5c\x81\x48\x81\x76", 10);
+    auto page = [&] { text(5000, open); text(5001, chi); text(5002, u); S::OnSetDash(5003, 56, 30); text(5005, q); text(5006, close); };
+    page(); frames(3); Check(Alpha[5000] == 0 && Alpha[5006] == 0, "a page of two rows is hidden");
+    Logs.clear(); S::OnDeleteAll(); text(5000, open); text(5001, so); text(5002, chi); text(5003, u); text(5004, close); frames(3);
+    Check(!Logged("ev=g ") && Alpha[5000] == 255 && Alpha[5002] == 255 && Alpha[5003] == 255 && Alpha[5004] == 255, "the scene before is the game's own picture: none of its characters is taken for the page's");
+    S::OnDeleteAll(); page(); text(5007, u); frames(3); Check(Alpha[5000] == 255, "nor is a sentence that only begins like the page");
+    Logs.clear(); S::OnDeleteAll(); page(); frames(3);
+    Check(Alpha[5000] == 0 && Alpha[5002] == 0 && Alpha[5003] == 0 && Alpha[5006] == 0 && Logged("5000:0:1:") && Logged("5003:0:2:") && Logged("5006:3:1:"), "back at the page: both of its rows are hidden and told again");
+    S::OnDeleteAll(); AliceDraw::Drain();
     Logs.clear(); InterlockedExchange(&AliceDraw::Hide, 1); AliceDraw::VmSaid(a, 2); text(5000, a); InterlockedExchange(&AliceDraw::On, 0); S::OnFrame();
     Check(Alpha[5000] == 255 && AliceDraw::NP == 0, "MeguLit is gone: the sprites are given back with the next frame");
     AliceDraw::Hide = 0;
@@ -742,7 +758,7 @@ int main()
     Check(FindNamed(&code, 1, data, "SetShow", 0) == 0, "a name two libraries have is refused without a neighbour");
     Check(FindNamed(&code, 1, data, "SetShow", where) == 0x404000, "of two, the one beside its own library's others");
 
-    Alpha.clear(); Shown.clear(); Released.clear(); AliceDraw::NP = 0; AliceDraw::Q = Queue{}; AliceDraw::Applied = 0; AliceDraw::LookLoose = nullptr;
+    Alpha.clear(); Shown.clear(); Released.clear(); AliceDraw::NP = 0; AliceDraw::Q = Queue{}; AliceDraw::Applied = 0; AliceDraw::LookLoose = nullptr; AliceDraw::Restart = nullptr;
     for (int r = 0; r < R_COUNT; r++) AliceDraw::H[K_PARTS].lib.fn[r] = AliceDraw::H[K_LOG].lib.fn[r] = r;
     AliceDraw::H[K_PARTS].orig = C::Named;
     C::SetChar = C8Char; C::SetPos = C8Pos; C::SetRate = C8Rate; C::Rate = S7Rate; C::SetShow = C8Show; C::Delete = S7Delete; C::Drop = S7Delete;
