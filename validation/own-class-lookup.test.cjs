@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* A kana word heads its card with the entry of its own part of speech: そう in そう思う is the adverb, not the そう of 嬉しそう, and よって is no
-   夜 (core/learning-native.cjs, entries). そうだ after 降り is that そう too, not そうだ, yes. The words are SudachiDict Full 20261015 output
+/* A kana word heads its card with the entry of its own part of speech: そう in そう思う is the adverb, not the そう of 嬉しそう, and おいた is
+   置く, not 奥 (core/learning-native.cjs, entries). そうだ after 降り is that そう too, not そうだ, yes; after 行く it is hearsay, which JMdict lists under そうだ. The words are SudachiDict Full 20261015 output
    (surface/part of speech/dictionary form/normalized form), the entries those of JMdict. */
 const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),os=require('node:os');
 const {LocalLearning}=require('../core/learning-native.cjs');
@@ -9,11 +9,10 @@ const ENTRIES=[
  {id:1003000,spellings:[],readings:['からから','カラカラ','カラッカラ'],pos:['adjectival nouns or quasi-adjectives (keiyodoshi)','adverb (fukushi)',"adverb taking the 'to' particle","nouns which may take the genitive case particle 'no'"],freq_rank:17657},
  {id:1006610,spellings:[],readings:['そう','そっ','そー','そ〜','そお','そーお','そーう','そおお','そぅ'],pos:['adjectival nouns or quasi-adjectives (keiyodoshi)','auxiliary'],freq_rank:27},
  {id:1006650,spellings:[],readings:['そうだ','そだ'],pos:['expressions (phrases, clauses, etc.)','interjection (kandoushi)'],freq_rank:8286},
+ {id:1007870,spellings:['点々','点点'],readings:['ちょぼちょぼ','チョボチョボ'],pos:['adjectival nouns or quasi-adjectives (keiyodoshi)','adverb (fukushi)',"adverb taking the 'to' particle",'noun (common) (futsuumeishi)'],freq_rank:184445},
  {id:1158880,spellings:['違う'],readings:['ちがう'],pos:["Godan verb with 'u' ending",'expressions (phrases, clauses, etc.)','intransitive verb'],freq_rank:120},
- {id:1168660,spellings:['依る','因る','拠る','由る'],readings:['よる'],pos:["Godan verb with 'ru' ending",'intransitive verb'],freq_rank:29302},
  {id:1179320,spellings:['奥','奧'],readings:['おく'],pos:['noun (common) (futsuumeishi)'],freq_rank:249},
  {id:1219510,spellings:['嬉しい','欣しい'],readings:['うれしい'],pos:['adjective (keiyoushi)'],freq_rank:275},
- {id:1219680,spellings:['寄る','倚る','凭る'],readings:['よる'],pos:["Godan verb with 'ru' ending",'intransitive verb'],freq_rank:1299},
  {id:1220210,spellings:['机','案'],readings:['つくえ','つき'],pos:['noun (common) (futsuumeishi)'],freq_rank:1282},
  {id:1265320,spellings:['古訓'],readings:['こくん'],pos:['noun (common) (futsuumeishi)'],freq_rank:7295},
  {id:1293700,spellings:['最も','尤も'],readings:['もっとも','もとも'],pos:['adverb (fukushi)'],freq_rank:2601},
@@ -26,8 +25,8 @@ const ENTRIES=[
  {id:1430620,spellings:['直ぐに'],readings:['すぐに'],pos:['adverb (fukushi)'],freq_rank:231},
  {id:1529520,spellings:['無い'],readings:['ない'],pos:['adjective (keiyoushi)','auxiliary adjective'],freq_rank:37},
  {id:1535810,spellings:['尤も'],readings:['もっとも'],pos:['adjectival nouns or quasi-adjectives (keiyodoshi)','conjunction','noun (common) (futsuumeishi)'],freq_rank:3224},
- {id:1536350,spellings:['夜'],readings:['よる','よ'],pos:['adverb (fukushi)','noun (common) (futsuumeishi)'],freq_rank:332},
  {id:1587610,spellings:['嫌','厭'],readings:['いや','や','イヤ'],pos:['adjectival nouns or quasi-adjectives (keiyodoshi)','interjection (kandoushi)'],freq_rank:94},
+ {id:1598460,spellings:['点々','点点'],readings:['てんてん'],pos:['adverb (fukushi)',"adverb taking the 'to' particle",'noun (common) (futsuumeishi)'],freq_rank:18826},
  {id:1605840,spellings:['様'],readings:['よう'],pos:['noun (common) (futsuumeishi)','noun, used as a suffix'],freq_rank:152},
  {id:1616370,spellings:['嬉しそう'],readings:['うれしそう'],pos:['adjectival nouns or quasi-adjectives (keiyodoshi)'],freq_rank:1054},
  {id:1628500,spellings:[],readings:['です'],pos:['auxiliary verb','copula'],freq_rank:18},
@@ -36,6 +35,7 @@ const ENTRIES=[
  {id:1746400,spellings:['国利'],readings:['こくり'],pos:['noun (common) (futsuumeishi)'],freq_rank:204778},
  {id:1896380,spellings:['出'],readings:['で'],pos:['noun (common) (futsuumeishi)','noun, used as a suffix'],freq_rank:8},
  {id:2008080,spellings:[],readings:['こっくり','コックリ','こくり','コクリ'],pos:['adverb (fukushi)',"adverb taking the 'to' particle",'noun or participle which takes the aux. verb suru','noun or verb acting prenominally'],freq_rank:0},
+ {id:2008670,spellings:[],readings:['そうですね'],pos:['expressions (phrases, clauses, etc.)'],freq_rank:971},
  {id:2028970,spellings:[],readings:['か'],pos:['adverb (fukushi)','particle','prefix','suffix'],freq_rank:12},
  {id:2028980,spellings:[],readings:['で'],pos:['conjunction','particle'],freq_rank:8},
  {id:2028990,spellings:[],readings:['に'],pos:['particle'],freq_rank:3},
@@ -76,11 +76,11 @@ const APART=[
  ['まだ|そう思う。','そう',2137720,'まだ/副詞/まだ/未だ そう/副詞 思う/動詞-一般 。/補助記号-句点'],
  ['「|そう、それだ」','そう',2137720,'「/補助記号-括弧開 そう/副詞 、/補助記号-読点 それ/代名詞/それ/其れ だ/助動詞-助動詞-ダ 」/補助記号-括弧閉'],
  ['雨が降り|そうだ。','そう',1006610,'雨/名詞-普通名詞 が/助詞-格助詞 降り/動詞-一般/降る そう/形状詞-助動詞語幹 だ/助動詞-助動詞-ダ 。/補助記号-句点'],
- ['行く|そうです。','そう',1006610,'行く/動詞-非自立可能 そう/名詞-助動詞語幹 です/助動詞-助動詞-デス 。/補助記号-句点'],
+ ['医者だ|そうですね。','そうです',2837492,'医者/名詞-普通名詞 だ/助動詞-助動詞-ダ そう/名詞-助動詞語幹 です/助動詞-助動詞-デス ね/助詞-終助詞 。/補助記号-句点'],
+ ['降り|そうです。','そう',1006610,'降り/動詞-一般/降る そう/形状詞-助動詞語幹 です/助動詞-助動詞-デス 。/補助記号-句点'],
  ['楽し|そうだね。','そう',1006610,'楽し/形容詞-一般/楽しい そう/形状詞-助動詞語幹 だ/助動詞-助動詞-ダ ね/助詞-終助詞 。/補助記号-句点'],
  ['勝て|そうだね。','そう',1006610,'勝て/動詞-一般/勝てる/勝つ そう/形状詞-助動詞語幹 だ/助動詞-助動詞-ダ ね/助詞-終助詞 。/補助記号-句点'],
  ['泣き|そうな顔だ。','そう',1006610,'泣き/動詞-一般/泣く そう/形状詞-助動詞語幹 な/助動詞-助動詞-ダ/だ 顔/名詞-普通名詞 だ/助動詞-助動詞-ダ 。/補助記号-句点'],
- ['|よって、解任する。','よって',1219680,'よっ/動詞-一般/よる て/助詞-接続助詞 、/補助記号-読点 解任/名詞-普通名詞 する/動詞-非自立可能/する/為る 。/補助記号-句点'],
  ['机に|おいた本。','おいた',1421850,'机/名詞-普通名詞 に/助詞-格助詞 おい/動詞-非自立可能/おく た/助動詞-助動詞-タ 本/名詞-普通名詞 。/補助記号-句点'],
  ['「|で、それは？」','で',2028980,'「/補助記号-括弧開 で/接続詞 、/補助記号-読点 それ/代名詞/それ/其れ は/助詞-係助詞 ？/補助記号-句点/? 」/補助記号-括弧閉'],
  ['|こくりと頷く。','こくり',2008080,'こくり/副詞 と/助詞-格助詞 頷く/動詞-一般 。/補助記号-句点'],
@@ -93,6 +93,9 @@ const ONE=[
  ['「|そうかな」','そうか',2093030,'「/補助記号-括弧開 そう/副詞 か/助詞-終助詞 な/助詞-終助詞 」/補助記号-括弧閉'],
  ['「|そうだ！」','そうだ',1006650,'「/補助記号-括弧開 そう/副詞 だ/助動詞-助動詞-ダ ！/補助記号-句点/! 」/補助記号-括弧閉'],
  ['嬉し|そうだ。','嬉しそう',1616370,'嬉し/形容詞-一般/嬉しい そう/形状詞-助動詞語幹 だ/助動詞-助動詞-ダ 。/補助記号-句点'],
+ ['行く|そうです。','そうです',2837492,'行く/動詞-非自立可能 そう/名詞-助動詞語幹 です/助動詞-助動詞-デス 。/補助記号-句点'],
+ ['来ない|そうだ。','そうだ',1006650,'来/動詞-非自立可能/来る ない/助動詞-助動詞-ナイ そう/名詞-助動詞語幹 だ/助動詞-助動詞-ダ 。/補助記号-句点'],
+ ['シーツに|点々と染みを作る。','点々',1598460,'シーツ/名詞-普通名詞 に/助詞-格助詞 点々/形状詞-タリ と/助詞-格助詞 染み/名詞-普通名詞 を/助詞-格助詞 作る/動詞-一般 。/補助記号-句点'],
  ['勝て|そうにない。','そうにない',2141080,'勝て/動詞-一般/勝てる/勝つ そう/形状詞-助動詞語幹 に/助動詞-助動詞-ダ/だ ない/形容詞-非自立可能/ない/無い 。/補助記号-句点'],
  ['負け|そうになる。','そうになる',2861922,'負け/動詞-一般/負ける そう/形状詞-助動詞語幹 に/助動詞-助動詞-ダ/だ なる/動詞-非自立可能/なる/成る 。/補助記号-句点'],
  ['見える|ようだ。','ようだ',2409190,'見える/動詞-一般 よう/形状詞-助動詞語幹 だ/助動詞-助動詞-ダ 。/補助記号-句点'],
