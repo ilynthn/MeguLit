@@ -268,11 +268,19 @@ async function learningOff(p) { // Alt+H: the game's own picture, then MeguLit's
   const q = await probe(); R.off = { ink: median(await ink('off', p.rects, o)), diff: await desk('diff', 'on', 'off', ...g.client), cls: q.cls };
   await desk('key', VK.h, 'alt'); await sleep(1800); await shot('learning-on-again', { box: g.client }); const b = await probe(); R.off.back = b.text === p.text;
 }
+/* The word card goes by its own ×, never by a key: where the game takes Esc as "open the settings", everything after it was judged on that screen */
+async function shutCard() {
+  for (let i = 0; i < 4; i++) {
+    const p = await probe(); if (!p.card && !p.popup) return; const o = await origin(); log('close card', p.cardX);
+    if (p.cardX) await desk('click', p.cardX[0] + o[0] + (p.cardX[2] >> 1), p.cardX[1] + o[1] + (p.cardX[3] >> 1)); await sleep(900);
+  }
+  const p = await probe(); if (p.card || p.popup) { why('card-open'); await shot('card-open'); }
+}
 async function clickWord(p) {
   const chars = [...p.text], k = chars.findIndex((c, i) => /[一-龠]/.test(c) && p.rects[i]), i = k < 0 ? 0 : k, g = await game(), o = await origin(), r = p.rects[i]; if (!r) return;
   await front(g); await desk('click', r[0] + o[0] + (r[2] >> 1), r[1] + o[1] + (r[3] >> 1)); let q; for (let t = 0; t < 8; t++) { await sleep(600); q = await probe(); if (q.popup) break; }
   await sleep(1200); await shot('word'); R.word = { at: i, char: chars[i], popup: !!q.popup, sameLine: q.text === p.text };
-  await at(g, ...freePoint(g, q, o)); await sleep(700); if ((await probe()).popup) { await desk('key', VK.esc); await sleep(500); }
+  await shutCard();
 }
 async function choice(p) {
   const g = await game(), o = await origin(), c = p.extras.filter(e => /choice/.test(e.c) && e.r.length); await shot('choice', { box: g.client });
@@ -282,10 +290,15 @@ async function choice(p) {
 }
 /* The game's own log: wheel up over the window, then back */
 async function backlog(p) {
-  const g = await game(); if (!g) return; await front(g); await desk('move', g.client[0] + (g.client[2] >> 1), g.client[1] + (g.client[3] >> 1)); await sleep(300); await desk('grab', 'nolog');
+  const g = await game(); if (!g) return; await front(g); await desk('move', g.client[0] + (g.client[2] >> 1), g.client[1] + (g.client[3] >> 1)); await sleep(300); await desk('grab', 'nolog0'); await sleep(1800); await desk('grab', 'nolog'); const calm = await desk('diff', 'nolog0', 'nolog', ...g.client); // how much the scene moves by itself
   for (let k = 0; k < 3; k++) { await desk('wheel', 1); await sleep(300); } await sleep(900); await desk('grab', 'log'); const d = await desk('diff', 'nolog', 'log', ...g.client), q = await probe(); await shot('backlog', { box: g.client, frame: 'log' });
-  R.backlog = { changed: d, text: q.text.slice(0, 40), chars: q.rects.length }; if (d < .05) return; /* no log on the wheel: nothing to leave, and a right click would open the menu */
-  if (MENU) for (let k = 0; k < 6; k++) { await desk('wheel', -1); await sleep(300); } else await at(g, .5, .35, 'right'); await sleep(1500); const b = await probe(); R.backlog.back = b.text === p.text; await shot('backlog-closed', { box: g.client });
+  const L = R.backlog = { changed: d, calm, text: q.text.slice(0, 40), chars: q.rects.length }; if (d < calm * 1.5 + .01) return; /* no log on the wheel: nothing to leave, and a right click would open the menu */
+  await shutOwn(); // MeguLit's own log may be the one that came
+  const back = async () => { await desk('grab', 'after'); return L.left = await desk('diff', 'nolog', 'after', ...g.client), L.back = L.left < calm * 1.5 + .006 && L.left < d * .5; };
+  // down the wheel first, one turn at a time (some logs go back line by line in the text box itself and end there); a log of its own page closes on a right click
+  await back(); for (let k = 0; k < 6 && !L.back; k++) { await desk('wheel', -1); await sleep(900); await back(); }
+  for (let k = 0; k < 2 && !MENU && !L.back; k++) { await at(g, .5, .35, 'right'); await sleep(1500); await back(); }
+  await shot('backlog-closed', { box: g.client, frame: 'after' });
 }
 /* What is left of a game after MeguLit went: its processes and windows, and what Windows wrote down about a crash */
 function processes() { try { return cp.execFileSync('powershell', ['-NoProfile', '-Command', "Get-Process | Where-Object Path | ForEach-Object { \"$($_.Id)|$($_.Path)\" }"], { encoding: 'utf8' }).split(/\r?\n/).filter(x => inside(x.split('|')[1])).map(x => x.split('|')[0] + ' ' + path.basename(x)); } catch { return ['?']; } }
@@ -307,10 +320,11 @@ function judge() {
   if (part(l => !TRANSLATED(l.cn), .3)) why('no-translation', L.filter(l => !TRANSLATED(l.cn)).length + '/' + L.length);
   if (part(l => l.outside, 0)) why('outside'); if (part(l => l.stale.length, 0)) why('ghost', L.find(l => l.stale.length).stale[0]);
   if (R.off) { if (R.off.diff < .001) why('hotkey-dead'); else if (R.off.ink < .03 || R.off.ink < median(L.map(l => l.on)) * .3) why('offset', R.off.ink); if (!R.off.back) why('not-back-after-off'); }
+  if (R.backlog && R.backlog.back === false) why('log-open', R.backlog.left);
   if (R.word && !R.word.popup) why('word-dead'); if (R.word && !R.word.sameLine) why('word-click-advanced'); if (R.stuck) why('stuck');
   if (R.choices.some(c => c.items.length && !c.taken)) why('choice-dead');
   if (R.exit && (!R.exit.megulitGone || !R.exit.gameAlive)) why('exit', JSON.stringify({ megulitGone: R.exit.megulitGone, gameAlive: R.exit.gameAlive, after: R.exit.after }));
-  else if (R.exit && !R.reasons.some(r => r.code === 'original-visible')) { if (R.exit.altH < .0008) why('not-back-alt-h', R.exit.altH); else if (R.exit.toOwn > R.exit.toHidden) why('not-restored', R.exit.toOwn + ' > ' + R.exit.toHidden); }
+  else if (R.exit && !R.reasons.some(r => r.code === 'original-visible' || r.code === 'log-open')) { /* with the log still up neither picture is of the line */ if (R.exit.altH < .0008) why('not-back-alt-h', R.exit.altH); else if (R.exit.toOwn > R.exit.toHidden) why('not-restored', R.exit.toOwn + ' > ' + R.exit.toHidden); }
 }
 const EARLY = new Set(['dialog', 'hung', 'download', 'unpack', 'no-program', 'no-window', 'game-exited']);
 
