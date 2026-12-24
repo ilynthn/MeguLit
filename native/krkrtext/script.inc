@@ -262,7 +262,8 @@ LR"MGLT((function(){
        if(st.hideMsg() && ui=='') {
         var a=[];a.assign(args);
         while(a.count<7) a.add(a.count==4?255:(a.count==5?true:0));
-        if(st.cfg.giveBack) st.keep(self,a);
+        /* off the layer too: one engine's drawText paints its stroke whatever the opacity and the level say */
+        if(st.cfg.giveBack) {st.keep(self,a);a[0]=-32000;}
         a[4]=0;a[6]=0;st.hid++;
         return (old incontextof self)(a*);
        }
@@ -993,6 +994,8 @@ LR"MGLT((function(){
 )MGLT", LR"MGLT(
    st.logTick=function(){
     var on=0;if(this.cfg.backlog) {try {if(typeof this.kag.historyShowing!='undefined' && this.kag.historyShowing) on=1;} catch(e) {on=0;}}
+    /* KAGEX opens its history, save and settings pages as dialogs of the window: no line of the dialogue belongs over one */
+    if(!on && this.cfg.giveBack) {try {var D=this.kag.currentDialog;if(typeof D=='Object' && D!==void && D!==null && isvalid D) on=1;} catch(e) {}}
     if(on!=this.logOpen) {
      this.logOpen=on;
      this.report('ToMe_ENGINE_LOG engine=krkr ev='+(on?'open':'close'));

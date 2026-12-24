@@ -2226,7 +2226,8 @@ class HookNative{
   const before=learn.waits,placed=learn.line(text,{client,hidden:this.enabled===true&&!this.preflight});
   learn.gameDrew=!(this.enabled===true&&!this.preflight);
   if(learn.pending||learn.held)learn.reading=true;
-  this.layoutHold(placed?.hold===true||before&&this.preferences?.hookHide!==false&&this.preferences?.hookProfile!=='read');
+  /* hookProfile is no choice of the player's: `read` is also what a stream that cannot be written back is given */
+  this.layoutHold(placed?.hold===true||before&&this.preferences?.hookHide!==false);
   if(placed?.cells)this.layoutPlaced(placed,client);
   this.layoutSync(before);
  }
