@@ -66,14 +66,14 @@ int main() {
   }
   /* the box pages through old lines (a log) without a line of the hook: that text is the game's own; a run of dots handed over as one
      character; as many characters in the key help under the box */
-  { std::vector<std::string> box; std::string chars; GlyphLearner G; G.followText = G.drawBatches = true; G.emit = [&](const std::string &s) { if (s.find("ToMe_GPUHIDE box ") == 0) box.push_back(s.substr(17)); if (s.find("ToMe_CHARS") == 0) chars = s; };
+  { std::vector<std::string> box{ "-" }; std::string chars; GlyphLearner G; G.followText = G.drawBatches = true; G.emit = [&](const std::string &s) { if (s.find("ToMe_GPUHIDE box ") == 0) box.push_back(s.substr(17)); if (s.find("ToMe_CHARS") == 0) chars = s; };
     unsigned now = 1000; int left = 0; void *tex = (void *)1;
     auto row = [](float x, float y, float h, int count, int cell, bool same) { std::vector<Quad> v; for (int i = 0; i < count; i++) { Quad q{}; q.x0 = x + i * (h - 2); q.y0 = y; q.x1 = q.x0 + h; q.y1 = y + h; q.u0 = (cell + (same ? 0 : i)) / 56.f; q.u1 = q.u0 + 1 / 56.f; q.v1 = 1 / 47.f; q.first = i; v.push_back(q); } return v; };
     auto frames = [&](int f, int count, int cell, bool same, bool typed) { for (int k = 0; k < f; k++, now += 16) { const int c = typed ? (std::min)(count, k / 3) : count;
         if (c) { auto q = row(340, 550, 32, c, cell, same); left = c - (int)G.Draw(tex, 1792, 1504, nullptr, 1280, 720, 1280, 720, q, now).size(); }
         G.Draw(tex, 1792, 1504, nullptr, 1280, 720, 1280, 720, row(600, 686, 20, 6, 40, false), now); G.Frame(now, 1280, 720); } };
-    G.Line(L"もう大丈夫…", now); frames(100, 6, 0, false, true); ok(chars.find(" n=6 rects=340,550,32,32") != std::string::npos && !left, "as many characters in the key help are not the line");
-    frames(60, 8, 10, false, false); ok(!box.empty() && box.back() == "0" && left == 8, "follow text: old text paged through in the box is left to the game, the reader's line goes");
+    frames(30, 0, 0, false, false); G.Line(L"もう大丈夫…", now); frames(100, 6, 0, false, true); ok(chars.find(" n=6 rects=340,550,32,32") != std::string::npos && !left, "as many characters in the key help are not the line");
+    frames(60, 8, 10, false, false); ok(box.back() == "0" && left == 8, "follow text: old text paged through in the box is left to the game, the reader's line goes");
     frames(10, 6, 0, false, false); ok(box.back() == "1" && !left, "follow text: the line back in the box is hidden and read again");
     chars.clear(); G.Line(L"‥", now); frames(100, 9, 20, true, true); ok(chars.find(" n=1 rects=340,550,32,32") != std::string::npos && !left, "a run of one character that came as a single one is placed on its first glyph");
     chars.clear(); G.Line(L"ココは‥ド", now); frames(60, 5, 30, false, true); ok(chars.find(" n=5 rects=340,550,32,32") != std::string::npos && !left && box.back() == "1", "the line after it is placed whole"); }

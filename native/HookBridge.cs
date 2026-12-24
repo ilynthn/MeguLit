@@ -2424,7 +2424,9 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
     second one. One rule for both sides: on a selected stream that has been hidden before and has had two readable lines, a line of
     dialogue length with kana (DialogueLike) is a line, whatever else is in it. Short labels (ロード, 最初から) are not. */
  static bool ProvenStreamLine(string text){return SelectedReadableRun>=2&&DialogueLike(text);}
- static bool HideDialogueLine(string text){if(IsDialogueText(text))return true;lock(Gate){return Selected!=""&&DialogueHideReady.Contains(Selected)&&(System.Text.RegularExpressions.Regex.IsMatch(text??"", "^[ぁ-ゖー～っ…‥。！？!?、　 \t]+$")||ProvenStreamLine(text));}}
+ /* hide.twoDotLine: a short line written with the two-dot leader (水‥‥) is a line as one with … is; the reader draws it either way */
+ static volatile bool ProfileTwoDotLine;
+ static bool HideDialogueLine(string text){if(ProfileTwoDotLine&&text!=null)text=text.Replace('\u2025','\u2026');if(IsDialogueText(text))return true;lock(Gate){return Selected!=""&&DialogueHideReady.Contains(Selected)&&(System.Text.RegularExpressions.Regex.IsMatch(text??"", "^[ぁ-ゖー～っ…‥。！？!?、　 \t]+$")||ProvenStreamLine(text));}}
  /* 2026-11-19 (user, 素晴らしき日々 again: the original kept showing in pieces and some lines jumped to the top of the window). After the
     pass-through was taken back every line was still handed to the font layer (GlyphLine on each source): log "glyph hide line seq=5 ...
     placed=0 requested=2", "seq=7 placed=1 requested=1". It went on serving blank glyphs into the engine's cache and reporting places of
@@ -3007,6 +3009,7 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
   InsertNaninovelUiHooks();
   SetGpuOption(ref GpuIndexRead,"indexRead",d!=null&&d.TryGetValue("gpuIndexRead",out av)&&true.Equals(av));
   SetGpuOption(ref GpuDrawBatches,"drawBatches",d!=null&&d.TryGetValue("gpuDrawBatches",out av)&&true.Equals(av));
+  ProfileTwoDotLine=d!=null&&d.TryGetValue("twoDotLine",out av)&&true.Equals(av);
   ProfileBoxLineWave=d!=null&&d.TryGetValue("boxLineWave",out av)&&true.Equals(av);
   ProfileBracketRuby=d!=null&&d.TryGetValue("bracketRuby",out av)&&true.Equals(av);
   SetGpuOption(ref GpuFollowText,"followText",d!=null&&d.TryGetValue("gpuFollowText",out av)&&true.Equals(av));

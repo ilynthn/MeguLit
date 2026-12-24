@@ -101,6 +101,7 @@ public static partial class HookBridge {
     ApplyProfile(Json.Deserialize<Dictionary<string,object>>(on));
     GpuLine(line);if(!sent("LINE "+line))return false;
     if(BracketRubyBase("[\u8eb0*\u30ab\u30e9\u30c0]\u30ac")!="[\u8eb0*\u30ab\u30e9\u30c0]\u30ac")return false;
+    if(HideDialogueLine("\u6c34\u2025\u2025"))return false;ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{\"twoDotLine\":true}"));if(!HideDialogueLine("\u6c34\u2025\u2025")||HideDialogueLine("\u30ed\u30fc\u30c9"))return false;
     ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{\"gpuByConvertedText\":true,\"bracketRuby\":true,\"boxLineWave\":true}"));if(BracketRubyBase("[\u8eb0*\u30ab\u30e9\u30c0]\u30ac[1*2]")!="\u8eb0\u30ac[1*2]"||BoxLineWave("\u266a\u2514\u2500\u2510\u2514\u2510\u2500")!="\u266a\uff5e\uff5e\uff5e\uff5e\uff5e\u2500")return false;
     ApplyProfile(Json.Deserialize<Dictionary<string,object>>(on));
     if(c.gdiProbe||Armed(c)||GdiProbeable(c)||RememberedHide(c))return false; /* read-only: nothing blanks its text */

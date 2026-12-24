@@ -407,6 +407,8 @@ module.exports={
   /* 2026-12-25: the reader's line goes while the game's text box is away: its glyphs, drawn every frame so far, are not drawn any more,
      or the game blurs its own picture with the text in it under a menu (native/gpuhide/GlyphQuads.h, followText). false = the kernel */
   gpuFollowText:false,
+  /* 2026-12-25: a short line written with ‥ (水‥‥) is hidden as one written with … is. false = the kernel: it counts as a label */
+  twoDotLine:false,
   // A dedicated script reader can leave dialogue rendering to the existing Unity TMP setter.
   textTarget:null,
   legacyUnityDialogue:false,

@@ -40,6 +40,7 @@ const DOMAINS={
  'hide.gpuDrawBatches':{bool:true,layer:'game'},
  'hide.gpuHoldLine':{bool:true,layer:'game'},
  'hide.gpuFollowText':{bool:true,layer:'game'},
+ 'hide.twoDotLine':{bool:true,layer:'game'},
  'source.labelRecheck':{bool:true,layer:'game'},
  'source.joinWraps':{bool:true,layer:'game'},
  'source.typedStream':{bool:true,layer:'game'},

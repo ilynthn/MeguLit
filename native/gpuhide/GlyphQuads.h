@@ -62,10 +62,14 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
  bool drawBatches = false; static const unsigned StillMs = 150;
  bool batched = false; float batchTop = 0; unsigned batchNo = 0, upFrame = 0, upSince = 0; size_t upN = 0; std::vector<Rect> up; long long upKey = 0; // up: the calls above the text in the latest frame that had one
  // the one draw call of several quads that holds exactly the line (the lowest one when a name is as long as the line)
- bool OneBatch(const std::vector<Rect> &live, std::vector<Rect> &out) const {
+ bool OneBatch(const std::vector<Rect> &live, const std::vector<Rect> &fresh, std::vector<Rect> &out, unsigned now, unsigned firstAt) const {
   std::map<unsigned, std::vector<Rect>> by; for (auto &r : live) by[r.batch].push_back(r);
   bool found = false, foundIn = false;
   for (auto &b : by) { if (b.second.size() < 2 && n > 1) continue; std::vector<Rect> keep, c = Chars(b.second); const std::vector<Rect> *hit = Match(c, {}, keep); if (!hit) continue;
+   if (!learned) { /* nothing tells the text's place yet: labels that came with the box (key help) are smaller than its text, or older than the line */
+    const float h = (*hit)[0].y1 - (*hit)[0].y0; if (std::none_of(fresh.begin(), fresh.end(), [&](const Rect &f) { return SamePlace(f, (*hit)[0]); })) continue;
+    if (std::any_of(live.begin(), live.end(), [&](const Rect &r) { return r.y1 - r.y0 > h * 1.15f && std::any_of(fresh.begin(), fresh.end(), [&](const Rect &f) { return SamePlace(f, r); }); })) continue;
+    if ((int)(firstAt - lineAt) < -200 && now - lineAt < 1000) continue; }
    const bool in = learned && BodyInBand((*hit)[0]); if (!found || (in && !foundIn) || (in == foundIn && (*hit)[0].y0 > out[0].y0)) { out = *hit; found = true; foundIn = in; } }
   return found;
  }
@@ -587,9 +591,10 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
    bool one = false;
    if (drawBatches && n == 1) hit = Single(live, now, newest, keep) ? &keep : nullptr;
    else if (drawBatches && SeveralBatches(live)) {
-    if (OneBatch(live, keep)) { hit = &keep; one = true; }
+    if (OneBatch(live, fresh, keep, now, newest)) { hit = &keep; one = true; }
     else if (now - newest < StillMs) hit = nullptr;
    } else if (drawBatches && hit == &a && a.size() > 1) one = std::all_of(a.begin(), a.end(), [&](const Rect &r) { return r.batch == a[0].batch; });
+   if (one && !learned) hit = OneBatch(live, fresh, keep, now, newest) ? &keep : nullptr;
    bool moved = canMove && !hitSent && Relocated(a, b);
    if (recover) {
     // A stale atlas can drop toolbar art. Move only when live and recently written glyph cells agree.
