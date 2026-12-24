@@ -1045,7 +1045,7 @@ class Reader{
    const pending=event&&config.ankiGameMedia!==false?voice.resolve(this.root,event,this).catch(()=>({})):null;
    // The dictionary page's Anki button comes here too (args.dictionary): it is no game text, so no game names.
    const word=selection?selection.word:await this.runtime.learning().word(args,args.entryId,{names:!args.dictionary});
-   const reading=!selection&&(!line||line.original===line.text)&&this.gal?.gameRuby?.dict(this.gal?.styleSync?.profileKey)?.[word.surface];if(reading){word.reading=reading;word.ambiguous=false;word.pitch=[];}
+   const reading=!selection&&(!line||line.original===line.text)&&this.gal?.gameRuby?.dict(this.gal?.styleSync?.profileKey)?.[word.surface];if(reading){word.reading=reading;word.ambiguous=false;word.pitch=[];delete word.baseReading;}
    if(args.pitchChoice!==undefined){if(!word.pitch.includes(args.pitchChoice))throw Error('INVALID_PITCH');word.pitch=[args.pitchChoice];}
    /* 2026-11-15 学习 › 词典 「加入 Anki」 (args.dictionary): the same card, made from a dictionary entry outside the game. The card's
       sentence is the example the page passes (a MOJi example, or none), never the word itself; no game picture or game voice is taken,
@@ -1053,6 +1053,7 @@ class Reader{
    if(args.dictionary){word.sentence=String(args.sentence||'').slice(0,1000);word.ambiguous=false;}
    if(action==='word')return word;let audio;
    if(['speak','prefetch'].includes(action)){await this.runtime.services().ensureSpeech(config.aivisUrl,config.aivisGpu);/* word.spoken: the whole number word the selection is part of (分 of 10分 says じゅっぷん, as the furigana shows) */const audio=await this.runtime.speech().synthesize(word.spoken?{...word,...word.spoken}:word,config,{prefetch:action==='prefetch'});return action==='prefetch'?{ready:true}:audio;}
+   const card=selection||!word.baseReading?word:await this.runtime.learning().card(word);
    const picked=args.dictionary?{translation:String(args.translation||'').slice(0,1000),translationSource:args.translation?'dictionary':''}:
     line?{translation:line.assist?.text||'',translationSource:line.assist?.source||''}:this.sentenceTranslation(args.text,String(args.translation||'').slice(0,1000));
    args={...args,translation:picked.translation};args.translationSource=picked.translationSource;const extra={aiNote:args.aiNote&&typeof args.aiNote.text==='string'?{kind:args.aiNote.kind==='summary'?'summary':'explain',text:args.aiNote.text.slice(0,2000)}:null,translation:picked.translation.slice(0,1000),translationSource:picked.translationSource,gameTitle:args.dictionary?(args.bookTitle||''):gameTitle};
@@ -1077,14 +1078,14 @@ class Reader{
    }else if(config.ankiAudio){
     const speechReady=await this.runtime.services().ensureSpeech(config.aivisUrl,config.aivisGpu).then(()=>true,()=>false);
     if(speechReady){
-     try{audio=await this.runtime.speech().synthesize(word,config);}catch{}
+     try{audio=await this.runtime.speech().synthesize(card,config);}catch{}
      if(!extra.sentenceAudio&&(!args.dictionary||word.sentence))try{extra.sentenceAudio=await this.runtime.speech().synthesize({surface:args.dictionary?word.sentence:args.text,reading:'',pitch:[]},config);}catch{}
     }
    }
    if(!selection)await this.prepareMiningModel(config);
    const client=()=>new(require('../core/anki.cjs').Anki)(fetch,{mediaDir:require('../core/anki-media-cache.cjs').dirFor(this.root)});
    const anki=selection?(this.runtime.studyAnki??=client()):client();
-   const result=await anki.sync(word,config,audio,extra);
+   const result=await anki.sync(card,config,audio,extra);
    let entry=selection?.entry;
    if(!selection){
     const entries=(await this.invoke('lookup_exact',args,studyLanguage)).entries||[];

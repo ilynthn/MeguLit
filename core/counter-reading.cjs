@@ -151,6 +151,8 @@ const HOW_MANY = { '匹': 'びき', '本': 'ぼん', '杯': 'ばい', '発': '�
 /* 何分 is なんぷん (minutes), なにぶん (anyhow: 何分、急な話で, 何分慣れないもので) or なんぶん (何分の一). It is minutes only where the words
    around say so: あと何分, 何分 at the end of the sentence, before a particle or だ, 何分後, or a verb that takes a length of time. */
 const LASTS = new Set(['経つ', 'たつ', '立つ', '待つ', 'かかる', '掛かる', '過ぎる', '耐える', '持つ', 'もつ', '遅れる', '続く', '残る', '寝る', '眠る', '休む', '走る', '歩く', '潜る', '煮る', '茹でる']);
+/* どうぞ何分。: be so kind */
+const please = (prev, next) => /^(?:どうぞ|なにとぞ|何卒)$/.test(prev?.surface) && (!next || next.grammar?.[0] === '補助記号');
 function minutes(prev, next, after) {
   if (prev?.surface === 'あと' || prev?.surface === '後') return true;
   if (!next || /^[。！？!?」』]/.test(next.surface)) return true;
@@ -160,9 +162,34 @@ function minutes(prev, next, after) {
   return kind === '助動詞' || (kind === '動詞' && LASTS.has(next.base_form));
 }
 /* 十分 is one word read じゅうぶん (enough). It is ten minutes, じゅっぷん, before a word that measures time (十分前, 十分後, 十分くらい) and in
-   あと十分, but not in このあと十分気をつけて. */
-function tenMinutes(before, prev, next, after) {
-  const n = next?.surface || '';
+   あと十分, but not in このあと十分気をつけて. So it is
+   - after an hour: 二時十分, 午後七時十分発 (朝の六時十分明るい is enough);
+   - for the way there: 徒歩十分, 歩いて十分の駅, 駅から歩いて十分です (車で十分だ, 駅まで十分だ may be enough);
+   - before what only a time goes with: 十分しかない, 十分足らず, 十分も待った, 十分だけ休む;
+   - at the head of the sentence, 十分かかる, 十分遅刻した, 十分で着く (圧力が十分かかっている, 余裕十分で勝つ are enough). */
+const SPENT = ['待つ', '休む', '寝る', '眠る', '歩く', '走る'], PASSES = ['経つ', 'たつ', '過ぎる'];
+const DONE = ['着く', '終わる', '終える', '済む', '済ませる', '戻る', '帰る', '片付く', '片付ける', '支度', '食べる'];
+const RIDE = /^(?:車|バス|電車|自転車|タクシー|バイク|徒歩)$/;
+const PLACE = /^(?:所|ところ|場所|距離|道のり|駅|町|街|村|公園|学校|店)$/;
+const BREAK = /^(?:休憩|仮眠|昼寝|遅刻|遅れ|後)$/;
+const TIMED = /^(?:頃|ころ|ごろ|前|過ぎ|すぎ|発|着|集合|出発|到着|発車|開始|開演|起床)$/;
+const isTime = t => t?.readingSource === 'number' && /時$/.test(t.surface);
+const isMark = t => t?.grammar?.[0] === '補助記号';
+const isHead = t => !t || /^[。！？!?「『（]/.test(t.surface); // 手間は……十分かかった goes on
+const onFoot = (tokens, i, how = ['て', 'と']) => how.includes(tokens[i - 1]?.surface) && ['歩く', '走る'].includes(tokens[i - 2]?.base_form);
+/* 駅から歩いて: the clause says from where; 近いから歩いて says why, 朝から歩いて since when, 店からの帰りは歩いて may mean enough */
+const START = /^(?:駅|公園|学校|店|家|うち|会社|高校|大学|病院|空港|ホテル|バス停|ここ|そこ|あそこ)$/;
+const fromThere = (tokens, i) => tokens[i - 3]?.surface === 'から' && START.test(tokens[i - 4]?.surface);
+function tenMinutes(before, prev, next, after, tokens, i) {
+  const n = next?.surface || '', a = after?.surface || '', p = tokens[i - 1]?.surface;
+  if (isTime(prev)) return !next || isMark(next) || TIMED.test(n) || ['助詞', '助動詞'].includes(next.grammar?.[0]) && n !== 'な';
+  if ((p === '徒歩' || onFoot(tokens, i) && fromThere(tokens, i)) && (!next || isMark(next) || /^(?:です|でし|だ|だっ)$/.test(n))) return true;
+  if (n === '未満' || n === 'しか' || n === '足ら' && a === 'ず' && !/^[がはもに]$/.test(p)) return true;
+  if (n === 'も') return [...SPENT, ...PASSES, 'かかる', '遅れる'].includes(after?.base_form);
+  if (n === 'が') return PASSES.includes(after?.base_form);
+  if (n === 'だけ') return SPENT.includes((a === 'で' && tokens[i + 3]?.surface === 'も' ? tokens[i + 4] : after)?.base_form);
+  if (isHead(tokens[i - 1]) && (n === '遅刻' || n === 'で' && DONE.includes(after?.base_form))) return true;
+  if (next?.base_form === 'かかる' && !/^て/.test(a) && (isHead(tokens[i - 1]) || onFoot(tokens, i, ['て', 'と', 'ば']))) return true;
   // 十分強そう is strong enough (強 a suffix in 十分強で着く), もう十分前を向いてる looks ahead
   if (/^(?:弱|強)$/.test(n)) return next.grammar?.[0] === '接尾辞';
   if (/^(?:前|後|以内|おき|ごと|毎|くらい|ぐらい|ほど|程|刻み)$/.test(n)) return !/^[をへ]$/.test(after?.surface || '');
@@ -183,8 +210,16 @@ function roughCount(token, counter) {
 function wholeCount(tokens, i) {
   const at = k => tokens[k] && tokens[k - 1] && (!Number.isInteger(tokens[k - 1].end) || tokens[k - 1].end === tokens[k].start) ? tokens[k] : null;
   const token = tokens[i], prev = at(i) && tokens[i - 1], next = at(i + 1), after = next && at(i + 2);
-  if (token?.surface === '十分' && (!token.readingSource || token.readingSource === 'dictionary')) return tenMinutes(prev && at(i - 1) && tokens[i - 2], prev, next, after) ? ['じゅっぷん', 1] : null;
+  if (token?.surface === '十分' && (!token.readingSource || token.readingSource === 'dictionary')) return tenMinutes(prev && at(i - 1) && tokens[i - 2], prev, next, after, tokens, i) ? ['じゅっぷん', 1] : null;
+  /* SudachiDict cuts 二十分待つ as 二 + 十分, enough; not FF7十分面白い, 選択肢二十分な */
+  if (next?.surface === '十分' && !(after?.surface === 'な' && !/^[のん]/.test(at(i + 3)?.surface || '')) && isNumeral(token) && !/[0-9０-９]/.test(token.surface)) {
+    const minutes = counterReading(token.surface + '十', '分');
+    if (minutes) return [minutes, 2, 1];
+  }
   if (!token || token.readingSource) return null;
+  if (token.surface === '八十' && next?.surface === '分') return ['はちじゅっぷん', 2]; // the name やそ in 八十分で終わる
+  /* 徒歩十分の所 and 十分の休憩 are cut 十 + 分 */
+  if (token.surface === '十' && next?.surface === '分' && after?.surface === 'の' && (isTime(prev) || prev?.surface === '徒歩' || (onFoot(tokens, i) || prev?.surface === 'で' && RIDE.test(tokens[i - 2]?.surface)) && PLACE.test(at(i + 3)?.surface) || BREAK.test(at(i + 3)?.surface))) return ['じゅっぷん', 2];
   if (token.surface === '一回') return ['いっかい', 1];
   // SudachiDict has 三軒 and 四軒 only as the names みのき and しけん. 四軒茶屋 is しけん, 三軒茶屋 さんげん.
   if (/^[三四]軒$/.test(token.surface)) return /^(?:さん|くん|ちゃん|君|様|氏|先輩|先生|屋)$/.test(next?.surface || '') || token.surface === '四軒' && /^茶/.test(next?.surface || '') ? null : [counterReading(token.surface[0], '軒'), 1];
@@ -195,15 +230,21 @@ function wholeCount(tokens, i) {
   }
   if (token.surface === '数百' && roughNumber(token) !== kana(token.reading)) return [roughNumber(token), 1];
   if (token.surface === '話') return /^第[一二三四五六七八九十]+$/.test(prev?.surface || '') && !/^(?:が[違合通]|にな)/.test((next?.surface || '') + (after?.surface || '')) ? ['わ', 1] : null;
-  if (token.surface === '何分') return minutes(prev, next, after) ? ['なんぷん', 1] : null;
+  if (token.surface === '何分') return !please(prev, next) && minutes(prev, next, after) ? ['なんぷん', 1] : null;
   if (token.surface !== '何' || !next || next.readingSource) return null;
   // the episode of a series; 何話 is otherwise what they are talking about (何話してるの)
   if (next.surface === '話') return prev?.surface === '第' || /^(?:まで|から|目|も|ある|分)$/.test(after?.surface || '') ? ['なんわ', 2] : null;
-  if (next.surface === '分') return minutes(prev, after, after && at(i + 3)) ? ['なんぷん', 2] : null;
+  if (next.surface === '分') return please(prev, after) ? ['なにぶん', 2] : minutes(prev, after, after && at(i + 3)) ? ['なんぷん', 2] : null;
   const form = HOW_MANY[next.surface];
   return form && form !== kana(next.reading) ? ['なん' + form, 2] : null;
 }
 
+/* 二 + 十分 as 二十 + 分, so that a click finds the number and the minutes, not 十分 enough */
+function recut(token, next) {
+  const at = Number.isInteger(next.start) ? next.start + 1 : next.start, tens = token.surface + '十', part = { pitch: [], lexeme: null, reading_ambiguous: false };
+  return [{ ...token, ...part, surface: tens, reading: readNumber(parseNumber(tens)), base_form: tens, normalized: tens, end: at },
+    { ...next, ...part, surface: '分', reading: 'フン', base_form: '分', normalized: '分', pos: '名詞', grammar: ['名詞', '普通名詞', '助数詞可能', '*', '*', '*'], start: at }];
+}
 /* Tokens with numbers read by value and a number + counter joined into one word (readingSource 'number'), so furigana,
    the speech button and cards share one reading. The pieces stay as subtokens for dictionary lookup; the UniDic accent of
    the pieces does not fit the word, so speech estimates it. A numeral is a 数詞 token, or plain digits without part of
@@ -229,7 +270,8 @@ function numberTokens(tokens, late = false) {
     const joins = typeof next?.surface === 'string' && next.readingSource !== 'game' && (!Number.isInteger(token?.end) || token.end === next.start);
     const whole = late && wholeCount(tokens, i);
     if (whole) {
-      if (whole[1] === 2) out.push(join(token, tokens[++i], whole[0]));
+      if (whole[2]) out.push(join(...recut(token, tokens[++i]), whole[0]));
+      else if (whole[1] === 2) out.push(join(token, tokens[++i], whole[0]));
       else out.push({ ...token, reading: whole[0], pitch: [], lexeme: null, readingSource: 'number' });
       continue;
     }

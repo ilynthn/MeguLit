@@ -211,6 +211,11 @@ test('何分 is なんぷん as minutes, stays なにぶん as anyhow and ぶん
  assert.equal(late(['後','アト',N],W,['…','…',MARK]),'後:アト 何分:なんぷん …:…');
  assert.equal(late(W,['、','、',MARK],['急','キュウ',N]),'何分:ナニブン 、:、 急:キュウ');
  assert.equal(late(W,['に','ニ',G],['も','モ',P]),'何分:ナニブン に:ニ も:モ');
+ for(const please of ['どうぞ','なにとぞ','何卒']){
+  const P=[please,'カナ','副詞,*,*'];
+  assert.equal(late(P,W,['。','。',END]),please+':カナ 何分:ナニブン 。:。');assert.equal(late(P,W),please+':カナ 何分:ナニブン');assert.equal(late(P,['何','ナン',HOW],['分','フン',COUNT],['」','」','補助記号,括弧閉,*']),please+':カナ 何分:なにぶん 」:」');
+  assert.equal(late(P,W,['でも','デモ','助詞,副助詞,*']),please+':カナ 何分:なんぷん でも:デモ');
+ }
  assert.equal(late(W,['後ろ盾','ウシロダテ',N]),'何分:ナニブン 後ろ盾:ウシロダテ');
  assert.equal(late(WHAT,PART,['、','、',MARK]),'何:ナン 分:ブン 、:、');
  assert.equal(late(WHAT,PART,['の','ノ',G],['一','イチ',NUM]),'何:ナン 分:ブン の:ノ 一:イチ','何分の一');

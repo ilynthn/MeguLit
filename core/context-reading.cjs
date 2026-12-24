@@ -153,11 +153,39 @@ function empty(prev, next, after, tokens, i) {
 }
 const LISTED = /(?:データ|結果|数値|数字|(?<!価)値|項目|一覧|集計|合計|金額|成績|エクセル|Excel)$/;
 const FRONT = /^(?:顔|道|看板|張り紙|貼り紙|扉|ドア|戸|門|入口|入り口|世界|社会|舞台|稼業)$/;
+/* the front of what has two sides: 封筒の表に住所を書く, コインの表が出た (封筒の表に住所を入力する may be a table) */
+function faced(tokens, i) {
+  const what = surf(tokens[i - 2]), p = surf(tokens[i + 1]), then = tokens[i + 2], verb = tokens[i + 4]?.base_form;
+  if (surf(tokens[i - 1]) !== 'の') return false;
+  if (/^(?:コイン|硬貨)$/.test(what)) return p === 'が' && then?.base_form === '出る' && !named(tokens, i + 2);
+  if (!/^(?:封筒|便箋|葉書|ハガキ|はがき|絵葉書|手紙|名刺)$/.test(what) || p !== 'に') return false;
+  return then?.base_form === '書く' && /^(?:れ|て)$/.test(surf(tokens[i + 3])) || /^(?:住所|宛名|宛先|差出人|名前|切手)$/.test(surf(then)) && surf(tokens[i + 3]) === 'を' && /^(?:書く|貼る)$/.test(verb);
+}
+/* the street before the house: 表を歩く, 表が騒がしい, 表で物音がする. Not 表は雨、グラフは…, 表に車を停めていた時間を書く */
+const STREET = new Map([['が', /^(?:騒がしい|騒々しい)$/], ['を', /^(?:歩く|掃く)$/], ['から', /^(?:入る|回る)$/], ['で', /^(?:遊ぶ|騒ぐ)$/]]);
+/* the verb at k, with its た and ている, says which: 停めていた時間, 騒いだ回数 */
+function named(tokens, k) {
+  do k++; while (is(tokens[k], '助動詞') || /^[てで]$/.test(surf(tokens[k])) || /^(?:いる|ある)$/.test(tokens[k]?.base_form));
+  return is(tokens[k], '名詞');
+}
+const ends = t => !t || /^(?!なら|など|より)[。！？!?…」』よねなぞわ]/.test(surf(t));
+function street(tokens, i) {
+  const n = surf(tokens[i + 1]), after = tokens[i + 2], a = after?.base_form, then = tokens[i + 3], last = tokens[i + 4]?.base_form;
+  if (surf(tokens[i - 1]) === 'の') return false;
+  if (STREET.get(n)?.test(a)) return !named(tokens, i + 2);
+  if (n === 'は') return /^(?:寒い|暑い)$/.test(a) && ends(then);
+  if (/^(?:で|から)$/.test(n) && /^(?:声|物音)$/.test(a)) return /^(?:する|聞こえる)$/.test(last) && !named(tokens, i + 4);
+  if (n === 'を') return surf(tokens[i - 1]) === 'から' && surf(tokens[i - 2]) === '窓' && /^(?:見る|眺める|覗く)$/.test(a);
+  if (n !== 'に' || named(tokens, i + 4)) return false;
+  if (/^[誰何]$/.test(surf(after)) && surf(then) === 'か') return last === 'いる' && ends(tokens[i + 5]);
+  return /^(?:車|バイク|自転車|タクシー|トラック)$/.test(surf(after)) && surf(then) === 'を' && /^(?:止める|停める)$/.test(last);
+}
 function outside(prev, next, after, tokens, i) {
   const n = surf(next), a = after?.base_form || '', p = surf(prev), before = surf(tokens[i - 2]), then = surf(tokens[i + 3]);
   if (is(prev, '名詞', '接尾辞') || is(prev, '動詞') && surf(prev) !== prev.base_form) return false; // シフト表, 読み取り表
   if (surf(after) === '裏' && /^[とかもやに]$/.test(n) || before === '裏' && /^[とかもや]$/.test(p)) return true;
   if (n !== 'の' && /^(?:この|その|どの)$/.test(p) || p === 'の' && /^(?:次|下|上|左|右|以下|下記|上記|別紙)$/.test(before) || /^[をがはの]$/.test(p) && LISTED.test(before)) return false;
+  if (faced(tokens, i) || street(tokens, i)) return true;
   if (n === 'に' || n === 'へ') return /^(?:出る|でる|出す|出せる|出かける|出掛ける|飛び出す|飛び出る|回る|まわる|連れ出す)$/.test(a);
   if (n === 'の' && surf(after) === '通り') return /^(?:[をがはへも]|から|まで)$/.test(then) || then === 'で' && is(tokens[i + 3], '助詞') && is(tokens[i + 4], '名詞', '代名詞', '動詞') || then === 'に' && /^(?:出る|面する)$/.test(tokens[i + 4]?.base_form || ''); // 表の通りです: as the table says
   return n === 'の' ? FRONT.test(surf(after)) : n === 'で' && a === '待つ';
@@ -168,7 +196,7 @@ function outside(prev, next, after, tokens, i) {
    縁 is ふち, the rim, after a thing that has one (ベッドの縁, 窓の縁); 何かの縁, 縁がない stay えん.
    傍 is そば with a particle of place; 傍から is, unless one leaves it, はたから.
    大分 is だいぶ unless a particle or a mark makes it the place (大分に行く, 大分の温泉). */
-const FRAMED = /^(?:壁|絵|写真|油絵|木|金縁|山門|欄間|鴨居|床の間|座敷|書|楕円|正面|本堂|堂|廟)$/;
+const FRAMED = /^(?:壁|絵|写真|油絵|木|金縁|山門|欄間|鴨居|床の間|座敷|書|楕円|正面|本堂|堂|廟|観音堂|寺|神社|絵像)$/;
 /* what is done to a forehead, whatever else the line says: 額に汗, 額を押さえる */
 const BROW = /^(?:手|掌|手のひら|汗|冷や汗|脂汗|指|指先|人差し指|唇|口|口づけ|口付け|くちづけ|キス|皺|しわ|シワ|皴|青筋|血管|傷|角|前髪|髪|熱|そっと|触れる|押さえる|押える|おさえる|抑える|拭う|拭く|ぬぐう|ふく|撫でる|なでる|小突く|こづく|突く|つつく|擦る|こする|叩く|たたく|寄せる|合わせる|くっつける|打ち付ける|ぶつける|擦りつける|かかる|掛かる|垂れる|浮かぶ|張り付く|押しつける|押し付ける|預ける|当てる|つける|付ける)$/;
 /* done to a sum as well: 費用の額を抑える, 額をつける */
@@ -180,13 +208,15 @@ const BRUSHED = /(?:髪|汗|埃|ほこり|雪|塵|砂|泥|露|手|血|注意|犠
 const spendsMoney = (t, k, tokens) => is(t, '名詞', '動詞', '接尾辞') && MONEY.test(surf(t)) && !(/払/.test(surf(t)) && BRUSHED.test(surf(tokens[k - 2])));
 function forehead(prev, next, after, tokens, i) {
   const n = surf(next), p = surf(prev), then = after?.base_form || '';
-  if (/^[のな]$/.test(p) && FRAMED.test(surf(tokens[i - 2]))) return false;
+  if (/^[のな]$/.test(p) && FRAMED.test(surf(tokens[i - 2])) && kanaOf(tokens[i - 2].reading) !== 'じ') return false;
+  /* 北辰という額, なんという額: not 痛いという額 */
+  const called = p === 'いう' && (is(tokens[i - 3], '名詞', '代名詞') || /^[」』”]$/.test(surf(tokens[i - 3])));
   let before = '';
   for (let k = i - 1; k >= 0 && touches(tokens[k], tokens[k + 1]) && !is(tokens[k], '補助記号'); k--) before = surf(tokens[k]) + before;
   if (SUM.test(before) || prev?.pos === '連体詞' && !/^(?:[こそあ]の|我が|わが|大きな|小さな)$/.test(p)) return false; // 同じ額, そんな額
   if (/^(?:目標|希望|落札)$/.test(p) || p === '大きな' && EITHER.test(then)) return false;
   if (/^[にをへの]$/.test(n) && BROW.test(then) && !(EITHER.test(then) && tokens.some(spendsMoney))) return true;
-  if (is(prev, '名詞', '接尾辞', '接頭辞') || p === 'が' && surf(tokens[i - 2]) === '額') return false; // 請求額, 額が額だ: what a sum
+  if (called || is(prev, '名詞', '接尾辞', '接頭辞') || p === 'が' && surf(tokens[i - 2]) === '額') return false; // 請求額, 額が額だ: what a sum
   if (/^(?:大きな|小さな)$/.test(p) || /壁[にの].*(?:掛|懸|かか|かけ)/.test(before)) return false;
   if (/^(?:なら|ならば|だけ|だと|なの|分)$/.test(n) || /^[がはもでをに]$/.test(n) && /^(?:額|違う|大きい|多い|少ない|高い|低い|高|大き|足りる|合う|増える|減る|増やす|減らす|上げる|下げる|問う|数える|跳ね上がる|変わる|決まる|決める|掛かる|かかる|懸かる|飾る|掛ける|懸ける|かける|入れる|入る|はいる|収める|収まる|納める|はめる|嵌める|のぼる|上る|昇る|達する|なる|よる|応ずる|応じる|見合う|見合った|外す|はずす|仰ぐ|見上げる|聞く|訊く|確認|計算|用意|払う|支払う|提示|請求|書く|言う)$/.test(then)) return false;
   if (n === 'の' && /^(?:絵|写真|小遣い|中|字|文字|裏|うら|ガラス|大小|問題)$/.test(surf(after))) return false;
@@ -205,7 +235,37 @@ const properNoun = t => t?.grammar?.[1] === '固有名詞';
 const quite = (prev, next, after, tokens, i) => !!next && !is(next, '助詞', '接尾辞') && !properNoun(next) && !/^(?:[県市駅産弁港]|空港|方面|出身|生まれ|育ち|名物|名産|土産|旅行|出張|大学|高校|中学|医大|市民|中央|新聞|川|グルメ|帰り|支店|支社|本社|工場|自動車道|ローカル|[。」』）)・！？!?].*)$/.test(surf(next))
   && !(/^[、,]$/.test(surf(next)) && properNoun(after)) && !(/^[、,]$/.test(surf(prev)) && properNoun(tokens[i - 2]));
 
+/* the men who serve a lord: 御家中, 島津家中, 尾張藩の家中, 島津の家中じゃ (but 岡崎の家中じゃなくて), 家中一同, 家中の侍 */
+function retainers(prev, next, after, tokens, i) {
+  if (/^[御ご]$/.test(surf(prev)) || prev?.grammar?.[1] === '固有名詞') return true;
+  const lord = surf(prev) === 'の' ? tokens[i - 2] : null;
+  if (/藩$/.test(surf(lord)) || lord?.grammar?.[1] === '固有名詞' && surf(next) === 'じゃ' && /^終止形/.test(next.grammar?.[5])) return true;
+  return /^(?:一同|一統|一般|屈指|随一)$/.test(surf(next)) || surf(next) === 'の' && /^(?:[者侍士]|武士|家臣|家老|若侍|方々|武芸|重臣|面々)/.test(surf(after));
+}
+/* 人気のない廊下 is ひとけ, nobody about; 人気のない歌手, 人気のない朝の番組 is にんき: the very next noun is who or what is liked. 人気のない作家の家 may be either */
+const LIKED = /(?:歌手|俳優|女優|声優|タレント|アイドル|作家|画家|選手|力士|教授|教師|先生|監督|政治家|議員|候補者?|モデル|バンド|チーム|球団|キャラ|キャラクター|ヒロイン|番組|映画|ドラマ|アニメ|漫画|マンガ|小説|雑誌|作品|曲|ゲーム|ジャンル|商品|製品|メニュー|料理|授業|科目|講義|教科|スポーツ|競技|種目|職業|職種|アプリ|ブランド|車種|デザイン|銘柄|政策|政党)$/;
+const HOUR = /^(?:夜|朝|昼|夕方|深夜|早朝|今|昔|当時)$/;
+function unpopular(tokens, i) {
+  let k = HOUR.test(surf(tokens[i])) && surf(tokens[i + 1]) === 'の' ? i + 2 : i, noun = surf(tokens[k]);
+  while (is(tokens[k], '名詞') && is(tokens[k + 1], '名詞', '接尾辞')) noun += surf(tokens[++k]);
+  return LIKED.test(noun) && /^(?:[がはをと、。！？!?」』]|だ|です|なら|って|)$/.test(surf(tokens[k + 1]));
+}
+/* 今日 is きょう, this day; こんにち, the present age, only where the line says so: 江戸時代から今日に至るまで, 今日における, 今日の国際社会.
+   What may be either stays: 昨日から今日に至るまで, 今日に至るまで目を覚まさない, 今日の世界情勢, 今日では, 今日の日本. */
+const LONG_AGO = /(?:昔|古く|古来|太古|創業|創立|建国|開国|時代|世紀|明治|大正|昭和|戦前|戦後|(?:千[一二三四五六七八九十百]*|[1１][0-9０-９]{3})年)から$/;
+const OTHER_DAY = /昨日|きのう|おととい|先週|明日|あした/;
+function nowadays(prev, next, after, tokens, i) {
+  const n = surf(next), a = surf(after), then = surf(tokens[i + 3]), text = tokens.slice(0, i).map(surf).join('');
+  if (n === 'の') return /^(?:隆盛|繁栄|国際社会|日本社会)[はがをにもでと]/.test(tokens.slice(i + 2, i + 5).map(surf).join(''));
+  if (n !== 'に') return false;
+  if (/^(?:おい|於い)$/.test(a)) return /^[はも]$/.test(surf(tokens[i + 4])) && !OTHER_DAY.test(tokens.map(surf).join(''));
+  if (/^(?:おけ|於け)$/.test(a)) return then === 'る';
+  return /^(?:至る|いたる)$/.test(after?.base_form) && LONG_AGO.test(text);
+}
 const RULES = [
+  /* 今日は止めにする; not 止めに入る, 止めになる, ピン止めにする */
+  { surface: '止め', from: 'とめ', to: 'やめ', alone: true, when: (prev, next, after) =>
+    surf(next) === 'に' && ['する', '致す', 'いたす', 'なさる'].includes(after?.base_form) && (!prev || is(prev, '助詞', '助動詞', '接頭辞', '補助記号') || surf(prev) === 'もう') && !/^[をの]$/.test(surf(prev)) },
   { surface: '身体', from: 'しんたい', to: 'からだ', pitch: [0], alone: true, when: ownBody },
   { surface: '空', from: 'そら', to: 'から', alone: true, when: empty },
   { surface: '表', from: 'ひょう', to: 'おもて', pitch: [3], alone: true, when: outside },
@@ -218,8 +278,8 @@ const RULES = [
     if (['を', 'に', 'へ'].includes(n)) return true;
     return ['が', 'は', 'も', 'と'].includes(n) && surf(prev) === 'の';
   } },
-  { surface: '人気', from: 'にんき', to: 'ひとけ', when: (prev, next, after) =>
-    surf(next) === 'の' && /^(?:な[いくかけ]|無[いくかけし]|少な|絶え|途絶え)/.test(surf(after)) },
+  { surface: '人気', from: 'にんき', to: 'ひとけ', when: (prev, next, after, tokens, i) =>
+    surf(next) === 'の' && /^(?:な[いくかけ]|無[いくかけし]|少な|絶え|途絶え)/.test(surf(after)) && !unpopular(tokens, i + 3) },
   { surface: '彼処', from: 'あすこ', to: 'あそこ', alone: true, when: () => true },
   { surface: '矢張', from: 'やばり', to: 'やはり', alone: true, when: () => true },
   /* 素性 is そせい, a feature or being prime, in the words of mathematics and linguistics (素性判定, 主辞素性) */
@@ -238,10 +298,15 @@ const RULES = [
   { surface: '何', from: 'なん', to: 'なに', pitch: [1], alone: true, when: (prev, next, after, tokens, i) => tokens[i].grammar?.[0] === '代名詞' && !saidNan(tokens, i) },
   /* SudachiDict reads 今日一日, 今日最後の試合 こんにち, nowadays: that is 今日市場では, 今日人情として */
   { surface: '今日', from: 'こんにち', to: 'きょう', pitch: [1], alone: true, when: (prev, next) => !/^(?!(?!一[般流種])[一二三四五六七八九十何最0-9０-９]|学校(?!教育|制度)|学園|部活|授業|日直|当番|台本|仕事|試験|試合).*\p{Script=Han}.*(?<![式祭])$/u.test(surf(next)) },
+  { surface: '今日', from: 'きょう', to: 'こんにち', pitch: [1], alone: true, when: nowadays },
+  /* 寒気がする, 寒気が走る, 寒気を覚える: a chill in the body; not 寒気がするすると南へ下りる, 寒気がさせる業, 寒気が走り抜ける, cold air */
+  { surface: '寒気', from: 'かんき', to: 'さむけ', pitch: [3], alone: true, when: (prev, next, after, tokens, i) =>
+    /^[がはもの]$/.test(surf(next)) && after?.base_form === 'する' && !/^(?:する|せる)$/.test(tokens[i + 3]?.base_form) ||
+    surf(next) === 'が' && /^[走奔]る$/.test(after?.base_form) || surf(next) === 'を' && /^(?:覚える|憶える|催す)$/.test(after?.base_form) },
   { surface: '中', from: 'ちゅう', to: 'じゅう', alone: true, when: (prev, next, after, tokens, i) => allOver(prev, next, tokens, i) },
   { surface: '身体中', from: 'しんたいじゅう', to: 'からだじゅう', alone: true, when: () => true },
-  { surface: '家中', from: 'かちゅう', to: 'うちじゅう', alone: true, when: (prev, next, after) =>
-    !/^[御ご]$/.test(surf(prev)) && prev?.grammar?.[1] !== '固有名詞' && !(surf(next) === 'の' && /^(?:[者侍士]|武士|家臣|家老|若侍|方々)/.test(surf(after))) },
+  { surface: '家中', from: 'かちゅう', to: 'うちじゅう', alone: true, when: (...at) => !retainers(...at) },
+  { surface: '家中', from: 'うちじゅう', to: 'かちゅう', alone: true, when: (...at) => retainers(...at) },
   { surface: '言う', from: 'ゆう', to: 'いう', alone: true, when: () => true },
   ...SAID,
 ];
@@ -356,9 +421,34 @@ function modified(tokens, i) {
   }
   return '';
 }
+/* held in the heart only as what is held (不平を抱く, 計画を抱く); beside the verb they say something else: 抱いた感じ, 今夜抱く計画 */
+const HELD = /^(?:感じ|不平|不服|不快|盲信|過信|迷信|精神|説|信条|計画|目標|秘策|戦慄|殺気|あこがれ|うらみ|怨み|鬱憤|憤慨|郷愁|共鳴|畏敬|畏怖|屈辱|錯覚|ジレンマ|矛盾|悔い|疑|恐|懼|情熱|抱負|使命|宿命|運命|責任|疑義|懐疑|ビジョン|ときめき|トキメキ|幻滅|緊張|憐憫|好悪|違和|魅力|才能|動悸)$/;
+/* held as by arms that are not there: 大自然に抱かれる, 自然の懐に抱かれる */
+const AROUND = /^(?:大自然|大海原|静寂|闇|宇宙|山々)$/;
+/* 計画を理由に抱く, 不快を承知で抱かれる: somebody is held, for or in spite of it */
+function heldAtHeart(tokens, i, before) {
+  const k = before.findIndex(t => surf(t) === 'を');
+  return HELD.test(objectOf(before)) && !before.slice(0, k).some((t, j) => ['に', 'で'].includes(surf(t)) && is(before[j + 1], '名詞') && (!/^[胸心内]$/.test(surf(before[j + 1])) || /^れ/.test(surf(tokens[i + 1]))))
+    && !before.slice(0, k).some((t, j) => /^(?:上|うえ|まま)$/.test(surf(t)) && surf(before[j + 1]) === 'の'); // 責任を承知の上、抱いた
+}
+function wrapped(tokens, i, before) {
+  if (!/^れ/.test(surf(tokens[i + 1])) || surf(before[0]) !== 'に') return false;
+  if (AROUND.test(surf(before[1]))) return true;
+  const whose = surf(before[2]) === 'の' ? surf(before[3]) : '';
+  return /^大?自然$/.test(whose) && surf(before[1]) === '胸' || /^(?:懐|中)$/.test(surf(before[1])) && (AROUND.test(whose) || /^(?:自然|大地|海|山|森)$/.test(whose)); // 大地の胸 may be a boy's
+}
+/* 疑問を拭えず、抱いたまま: the doubt of the clause before is what is held */
+function keptDoubt(tokens, i) {
+  if (surf(tokens[i + 1]) !== 'た' || surf(tokens[i + 2]) !== 'まま') return false;
+  let j = i - 1;
+  if (surf(tokens[j]) === '、') j--;
+  if (surf(tokens[j]) === 'に') j--;
+  return surf(tokens[j]) === 'ず' && /^(?:拭|晴ら)/.test(surf(tokens[j - 1])) && /^(?:疑問|疑念|疑い|疑惑)$/.test(objectOf(clauseBefore(tokens, j).filter(t => !is(t, '動詞'))));
+}
 function holdsFeeling(tokens, i) {
   const before = clauseBefore(tokens, i), object = objectOf(before), felt = k => FEELING.test(nounAt(before, k)) || WRAP.test(surf(before[k])) && before.slice(k + 1).some(t => FEELING.test(surf(t)));
-  if (object && object !== '両方') return FEELING.test(object) || WRAP.test(object) && before.some(t => FEELING.test(surf(t)));
+  if (wrapped(tokens, i, before) || keptDoubt(tokens, i)) return true;
+  if (object && object !== '両方') return FEELING.test(object) || heldAtHeart(tokens, i, before) || WRAP.test(object) && before.some(t => FEELING.test(surf(t)));
   /* the particle after it, nearest the verb: 疑問も, 疑問とか, 畏敬の念でも */
   const topic = k => TOPIC.has(k ? surf(before[k - 1]) : '') || ['とか', 'でも'].includes(surf(before[k - 1]) + surf(before[k - 2]));
   if (before.some((t, k) => felt(k) && !QUOTED.test(surf(t)) && topic(k))) return true;
@@ -366,7 +456,8 @@ function holdsFeeling(tokens, i) {
 }
 const byFinger = (before, tool) => before.some((t, k) => surf(t) === 'で' && tool.test(surf(before[k + 1])));
 /* 止める: とめる brings something to a halt (足を止める, 誰か止めて); やめる gives up what one does or was about to do. Only the clear cases are やめる:
-   a thing that is done (考えるのを止めた, 冗談は止めろ), 止めておく, and a plea with nothing to halt (もう止めて！). */
+   a thing that is done (考えるのを止めた, 冗談は止めろ), 止めにする, 止めておく, and a plea with nothing to halt (もう止めて！).
+   酒を止める is left alone: one gives it up, or keeps another from it. */
 const HALTED = /(?:[手足腰指息血口涙車船音声曲火水湯雨計]|バス|動き|時間|呼吸|機械|列車|電車|エンジン|ボール|心臓|アラーム|タイマー|目覚まし|テレビ|ラジオ|ストーブ|換気扇|エレベーター|放送|BGM|ビデオ|カメラ|録画|動画|音楽|シャワー|エアコン|冷房|暖房|ガス|出血|バイク|タクシー|洗濯機|点滴|暴走|侵攻|進行|敵|戦い)$/;
 /* who tells or keeps somebody from it, beside the people isPerson knows: みんなは止めろと言う */
 const OTHERS = /^(?:みんな|皆|両?親|家族|周り|まわり|周囲|[先後]輩|店長|部長|会長|医者|警察)$/;
@@ -394,7 +485,7 @@ function givesUp(tokens, i) {
   const keep = next === 'て' && /^[おと置]/.test(after) || /^と[いくけこ]/.test(next);
   /* 止めようと手を伸ばす is stopping somebody */
   const plea = said === '止めろ' || said === '止めよう' && (next !== 'と' || ['いう', '言う', '決める'].includes(then)) || said === '止め' && (/^(?:なさい|ましょ)/.test(next) || next === 'な' && is(tokens[i + 1], '助詞') || keep);
-  if (surf(before[0]) === 'は' || surf(before[0]) === 'なんて')
+  if (surf(before[0]) === 'は' || surf(before[0]) === 'なんて' || noun === '冗談' && surf(before[k + 1]) !== 'の' && !before.some(t => surf(t) === '誰'))
     return !told && (plea || next === 'て' && (PLEA.test(after) || /^(?:くれ|ほし|欲し|ちょうだい)/.test(after))) && !isPerson(before[k]) && !OTHERS.test(noun) && !HALTED.test(noun) && !/(?:時|とき)$/.test(noun);
   /* 早く止めろ, しっかり止めておけ: there is something to halt or to fasten */
   if (before.some(t => is(t, '名詞', '代名詞') || is(t, '助詞') && t.grammar[1] !== '終助詞' || /^(?:早く|すぐ|直ちに|必ず|しっかり|きちんと)$/.test(surf(t))) || /^(?:なら|たら)$/.test(surf(tokens[i - 1]) === '、' ? surf(tokens[i - 2]) : surf(tokens[i - 1]))) return false;
@@ -402,10 +493,26 @@ function givesUp(tokens, i) {
   if (tokens.slice(Math.max(0, i - 5), i).some(t => surf(t) === '誰') || surf(tokens[i - 1]) === 'で' && surf(tokens[i - 2]) === 'ない') return false;
   return plea || next === 'て' && (PLEA.test(after) || after === 'くれ' && /^(?:[よ。！!」っ]|$)/.test(surf(tokens[i + 3])));
 }
+/* 吐く: つく lets out a sigh or tells a lie (ため息を吐く, 嘘は吐かない, 肩で息を吐く); はく is anything else that comes out (血を吐く, 弱音を吐く). */
+const LET_OUT = /^(?:溜め?息|ため息|[嘆歎太]息|一息|大?嘘|ウソ|うそ|嘘八百|悪態|悪体)$/;
+/* what may stand between it and the verb; not に, で, と: 煙を一息に吐く */
+const STILL = /^(?:[はもがの]|なんて|なんか|など|とか|ばっかり|ばかり|しか|だけ|すら|さえ|くらい|ぐらい)*(?:(?:一つ|ひとつ|一度|二度|絶対|決して)[もにと]?)*$/;
+const SAID_OUT = { from: 'は', to: 'つ', when: (tokens, i) => {
+  if (/^(?:捨て|棄て|すて)る$/.test(surf(tokens[i + 2]))) return false; // 掃いて捨てるほど
+  const before = clauseBefore(tokens, i), clause = before.map(surf).reverse().join(''), object = objectOf(before);
+  if (LET_OUT.test(object) || /肩で(?:大きく|荒く|荒い)?息を$/.test(clause)) return true;
+  if (surf(before[0]) === 'も' && surf(before[1]) === '息' && !is(before[2], '形容詞', '助動詞', '動詞') && surf(before[2]) !== 'の') return /^[ずせ]/.test(surf(tokens[i + 1])); // 息も吐かせぬ
+  const k = before.findIndex(t => LET_OUT.test(surf(t)));
+  if (k >= 0 && STILL.test(before.slice(0, k).map(surf).reverse().join(''))) return true;
+  let j = i + 1;
+  while (is(tokens[j], '助動詞')) j++;
+  return /^(?:た|てる)$/.test(surf(tokens[j - 1])) && !object && /^(?:嘘|ウソ|うそ|溜め?息|ため息)$/.test(surf(tokens[j])) && !/^(?:みたい|よう)$/.test(surf(tokens[j + 1])) && surf(tokens[j + 2]) !== 'よう'; // 俺が吐いた嘘
+} };
 const HOLD = { from: 'いだ', to: 'だ', when: (tokens, i) => !holdsFeeling(tokens, i) };
 const VERBS = {
   '間近い': { from: 'まじか', to: 'まぢか', when: () => true },
   '抱く': HOLD, '抱ける': HOLD,
+  '吐く': SAID_OUT, '吐ける': SAID_OUT,
   '弾く': { from: 'ひ', to: 'はじ', when: (tokens, i) => {
     if (PLAYED.test(tokens.map(surf).join(''))) return false;
     const before = clauseBefore(tokens, i), thrown = surf(tokens[i]) === '弾か' && /^れ/.test(surf(tokens[i + 1]));
