@@ -6,7 +6,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const Profiles=require('../core/profiles/index.cjs'),ED=require('../core/engine-draw.cjs'),B=require('../core/engine-body.cjs');
 const S=require('../tools/engine-sigs/advhd-body.cjs');
-const {live,throughBridge}=require('./helpers/engine-body-live.cjs'),{seededFor}=require('./helpers/kirikiri-seeded.cjs');
+const {live,throughBridge,readerPage}=require('./helpers/engine-body-live.cjs'),{seededFor}=require('./helpers/kirikiri-seeded.cjs');
 const P='ToMe_DRAWRUN engine=advhd ',at='canvas=1280,720 size=24 color=ffffffff pen=';
 const UNSEEDED=Profiles.profileFor({engine:'advhd',exe:'AdvHD.exe'});
 const row=(n,x,y)=>Array.from({length:n},(_,i)=>`${x+i*26},${y},26`).join(';');
@@ -45,6 +45,14 @@ test('深色字白描边的游戏：阅读层照游戏的字色和描边画，�
  globalThis.MeguLitProfile={get:(k,d)=>k.split('.').reduce((o,n)=>o?.[n],UNSEEDED)??d};t.after(()=>{delete globalThis.MeguLitProfile;});
  const paint=G.linePaint(G.clean({}),line.text,line.color,{fill:line.color,look:line.look});
  assert.equal(paint?.color,'#36100e');assert.match(paint.edge,/^#ffffff/);
+});
+
+/* 2026-12-25 新一代 AdvHD 云端实测：游戏用比例字体，字号一直是 21；满是假名的句子画成 16，汉字多的画成 23。字宽照那次的引擎记录 */
+test('比例字体：假名多的句子和汉字多的句子都按引擎报的字号画，不跟着字宽变大变小',{timeout:90000},async t=>{
+ const say=(m,widths,text)=>{let x=240;return `body=${m} at=0 canvas=1920,1080 size=21 color=ff36100e edge=ffffff pen=${widths.map(w=>{const p=`${x},595,${w}`;x+=w;return p;}).join(';')} text=${text}`;};
+ const kana='（ちゃんと聞いてた',kanji='在校生代表歓迎申上';
+ const r=await readerPage(t,UNSEEDED,feed,[{lines:[say(1,[13,18,17,19,15,23,16,17,18],kana)],read:kana},{lines:['cleared=1',say(2,[23,23,23,23,23,23,23,23,23],kanji)],read:kanji}]);if(!r)return;
+ assert.deepEqual(r.out.map(o=>[o.text,o.fonts]),[[kana,[21]],[kanji,[21]]],JSON.stringify(r));
 });
 
 test('桥转发的记录走到阅读层',async t=>{
