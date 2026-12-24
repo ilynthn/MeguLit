@@ -201,6 +201,10 @@ test('the line carries the colour the game draws it in: the one most of its char
  assert.deepEqual(out.map(r=>[r.text,r.color]),[['ああう','#402010']]);
  l.feed(R+'gone ids=1,2,3');l.feed(R+'msg m=2 win=1 text=え');l.feed(R+'g m=2 hid=1 g=4:0:1:0:0:24:24 text=え');
  assert.equal(out.at(-1).text,'え');assert.equal(out.at(-1).color,undefined);
+ /* dark brown text on a light message window is painted in its own colour, not taken for an outline */
+ const Style=require('../web/reader/modules/game-style.js'),profile=Profiles.profileFor({engine:'system4'});
+ globalThis.MeguLitProfile={get:(key,fallback)=>Profiles.get(profile,key,fallback)};
+ try{assert.equal(Style.linePaint({...Style.defaults},'も、もう！','#400e11')?.color,'#400e11');}finally{delete globalThis.MeguLitProfile;}
 });
 test('a piece the window stops adding to is given out as far as it was drawn',()=>{
  const {l,out,quiet}=live();
