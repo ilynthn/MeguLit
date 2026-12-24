@@ -292,7 +292,7 @@ test('engine profiles enable only their declared draw permissions, including Uta
   /* the engine's own text layout leaves the line undrawn and says where it stood (core/engine-body.cjs) */
   reallive:{...expected,sourceHide:3,sourceHideProbe:true,engineBody:true,placedRubyFit:true},
   softpal:{...expected,sourceHide:1,engineBody:true,softpalMessage:true,placedRubyFit:true},
-  advhd:{...expected,sourceHide:3,engineBody:true,placedRubyFit:true},
+  advhd:{...expected,sourceHide:3,engineBody:true,placedRubyFit:true,inkIsText:true},
   fvp:{...expected,sourceHide:1,engineBody:true,placedRubyFit:true},
   /* Ren'Py nobody calibrated: the game's Python hides the sentence, the names and the options itself */
   unity:{...expected,...UNITY},utage:{...utage,...UNITY},naninovel:{...expected,...UNITY},

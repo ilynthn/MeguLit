@@ -97,6 +97,10 @@ int main() {
   P.read(night.c_str()); page.print(night); Check(page.drawn, "a line of the backlog stays the game's");
   page.frame(); Check(Said("ToMe_ENGINE_LOG engine=fvp ev=open"), "and says that the backlog is open"); Logs.clear();
   for (int i = 0; i < 12; i++) box.frame(); Check(Logs.size() == 1 && Said("ToMe_ENGINE_LOG engine=fvp ev=close"), "closed again");
+  // a game that draws a picture every 200 ms: the backlog and the window it stood over are told all the same
+  { auto slow = [](Slot &s, int n) { for (int i = 0; i < n; i++) { Now += 184; s.frame(); } };
+    Logs.clear(); slow(page, 8); Check(Logs.size() == 2 && Said("ToMe_ENGINE_LOG engine=fvp ev=open") && Said("ToMe_DIALOG engine=fvp visible=0"), "a slow game: the backlog opens over the window");
+    Logs.clear(); slow(box, 8); Check(Logs.size() == 2 && Said("ToMe_ENGINE_LOG engine=fvp ev=close") && Said("ToMe_DIALOG engine=fvp visible=1") && !box.drawn, "a slow game: the backlog is closed, the line is back"); }
   // the window goes and comes back, and moves
   Logs.clear(); for (int i = 0; i < 12; i++) menu.frame(); Check(Logs.size() == 1 && Said("ToMe_DIALOG engine=fvp visible=0"), "not shown for a while: the window is away");
   box.frame(); Check(Said("ToMe_DIALOG engine=fvp visible=1"), "and back");
