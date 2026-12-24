@@ -45,6 +45,8 @@
 |---|---|---|---|---|---|
 | RRFZ | 注音：「金を払え」读 かね，「側にいて」读 そば | — | rrfz/kane-reading | 12-24 | 在做 |
 | RRFZ | 文库：青空文庫的生僻字按 JIS X 0213 编号还原，不再显示〓 · services/novel/parse-aozora.cjs | — | rrfz/aozora-gaiji | 12-24 | 在做 |
+| RRFZ | 文库：青空文庫的部名（大見出し）带进章名 · services/novel/parse-aozora.cjs | — | rrfz/aozora-parts | 12-24 | 在做 |
+| RRFZ | 文库：青空文庫英文和假名上的注音 · services/novel/parse-aozora.cjs | — | rrfz/aozora-ruby | 12-24 | 在做 |
 | RRFZ | 注音：一対一、十分前、数十分、三軒目 · core/counter-reading.cjs | — | rrfz/count-readings | 12-24 | 在做 |
 | RRFZ | 我的辞典：表格里有单个引号，后面的词条不再丢 | — | rrfz/user-dict-quotes | 12-24 | 在做 |
 | 魚魚棟 · Claude | 没有种子的游戏通用层：屏幕上游戏没在画的字不显示也不翻译、阅读层不画出游戏窗口、渐变字风格下破折号画成两条、第一句缺失与选错流、TyranoScript 新句闪原文、RPG Maker 关开显示后原文不重新藏、自动校准自己降成读模式 | — | t3/generic-onscreen-rules | 12-23 | 已合并 PR #2686 |
