@@ -687,7 +687,9 @@ class HookNative{
       hook says of its own stream stays as it says it, so the diagnostics tell who gives the line (review of #2684) */
    if(['hookStatus','hookHeartbeat'].includes(m.type)&&m.processAttached===true&&
      /* 2026-12-23 (レイジングループ: each line went within two seconds) KEMCO's component gives the line, no generic stream is selected */
-     (require('./rpgm-source.cjs').owns(this,this.textPath)||this.kemcoOwnsText)){
+     (require('./rpgm-source.cjs').owns(this,this.textPath)||this.kemcoOwnsText||
+      /* 2026-12-24 (戦国ランス) the same with AliceSoft's observer: it gives the line, LunaHook's streams are left unselected */
+      this.aliceOwnsText)){
     m={...m,hookActive:true};delete m.receivedText;}
    if(['hookStatus','hookError','hookHeartbeat'].includes(m.type)){const value={};for(const k of ['processAttached','streamSelected','receivedText'])if(typeof m[k]==='boolean')value[k]=m[k];if(value.processAttached===true&&this.state.hookBlockedNotice)value.hookBlockedNotice=null;if(this.streamProbe||this.state.hookRecovering)value.receivedText=false;if(typeof m.replacementState==='string')value.replacementState=this.verified&&this.enabled?'user-verified':m.replacementState;if(typeof m.hookActive==='boolean')value.hookActive=m.hookActive;if(m.hookMessage)value.hookMessage=String(m.hookMessage).slice(0,400);if(m.type!=='hookError'&&(value.receivedText??this.state.receivedText)&&(value.processAttached??this.state.processAttached)&&(value.streamSelected??this.state.streamSelected))value.hookMessage='已收到真实游戏台词；'+((value.replacementState||this.state.replacementState)==='user-verified'?'原文隐藏已由用户确认':'原文替换状态请见分阶段诊断');this.notify(value);if(m.type==='hookError')this.retryAt=this.now()+1000;this.syncMarker();}
   });this.notify({hookActive:false,processAttached:false,streamSelected:false,receivedText:false,replacementState:'unverified',hookSource:null,hookRecovering:this.state.hookRecovering===true,hookFramework:this.state.hookFramework||null,hookMessage:'正在连接 LunaHook；等待实际文本流'});

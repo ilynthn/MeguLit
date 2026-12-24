@@ -294,6 +294,19 @@ test('System4 with '+what+': the streams stay until the observer is at work, the
  await settle();
  assert.equal(h.bridgeProfile().textTarget,undefined);
 });
+/* 戦国ランス: every line lost its translation and its reader window at the next two-second heartbeat of the bridge */
+test('the observer gives the line: the idle text streams\' heartbeat does not retire it, the end of the observer does',async t=>{
+ const {h,send,settle}=hooked(t,'system4',{'Game.ain':AIN()},'Game.exe');
+ const beat=async()=>{send({type:'hookHeartbeat',processAttached:true,streamSelected:false,receivedText:false,hookActive:false});await settle();};
+ await settle();draw(h,send,ON);
+ draw(h,send,R+'msg m=1 win=1 text=「あ」');draw(h,send,R+'g m=1 hid=0 g=1:0:1:16:400:16:16,2:1:1:32:400:16:16,3:2:1:48:400:16:16 text=「あ」');
+ await settle();
+ assert.equal(h.state.hookActive,true);
+ await beat();await beat();
+ assert.deepEqual([h.state.hookActive,h.state.receivedText,h.state.hookSource],[true,true,'「あ」']);
+ draw(h,send,'ToMe_DRAWRUN engine=alicesoft off: no text call found');await settle();await beat();
+ assert.equal(h.state.hookActive,false,'from here on the streams speak for themselves');
+});
 /* a game this machine calibrated before the update (auto): the reader changes to the observer without a hidden line nobody draws */
 test('an auto-calibrated game after the update: no blank page on the way, and the line is hidden once, with its replacement',async t=>{
  const {h,events,send,settle}=hooked(t,'system4',{'Game.ain':AIN(),'AliceStart.ini':'ViewWidth = 1024\r\nViewHeight = 768\r\nCodeName = "Game.ain"\r\n'},'Game.exe');
