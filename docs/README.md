@@ -52,6 +52,7 @@
   - Majiro：[engine-majiro-embed.md](engine-majiro-embed.md) **[权威]** 内嵌读码表：旧 Majiro 在 proc 操作码的逐字绘制处留白（字形缓存之前）
   - Wolf RPG Editor：[engine-wolf-embed.md](engine-wolf-embed.md) 没校准过的游戏怎么认出文字窗口、藏正文、报位置
   - LiveMaker：[engine-livemaker-embed.md](engine-livemaker-embed.md) 按类名找消息组件和字，正文、选项、名牌怎么分
+  - MED：[engine-med-embed.md](engine-med-embed.md) 从机器码里找一页的字、怎么藏、什么时候算清页
   - DxLib（没有引擎、直接画字的游戏）：[engine-dxlib-embed.md](engine-dxlib-embed.md) 靠「一个字一个字打出来」认正文
   - NScripter：[engine-nscripter-embed.md](engine-nscripter-embed.md) 逐构建读码表（正文显示例程、选项、回想在哪）
   - CatSystem2：[engine-catsystem2-embed.md](engine-catsystem2-embed.md) **[权威]** 内嵌读码表：逐版本的剧本文字拷贝点、逐字合成点，正文、名字、选项现在各在哪一层

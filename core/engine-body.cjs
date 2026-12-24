@@ -19,8 +19,8 @@
                                                         save and load) or put it back: the reader's page goes and comes with it
      ToMe_DRAWRUN engine=<e> ready                      the text layout of this build was found, said once a connection */
 const {formatChars}=require('./text-paths.cjs'),Profiles=require('./profiles/index.cjs');
-const ENGINES=new Set(['siglus','bgi','majiro','mages','reallive','softpal','advhd','fvp','malie','nexas','nscripter','wolf','livemaker','dxlib']);
-/* the observers that read the message window themselves (native/megulithook/WolfBody.h, LiveMakerBody.h, DxLibBody.h, MalieBody.h, NexasBody.h) and the stream they
+const ENGINES=new Set(['siglus','bgi','majiro','mages','reallive','softpal','advhd','fvp','malie','nexas','nscripter','wolf','livemaker','dxlib','med']);
+/* the observers that read the message window themselves (native/megulithook/WolfBody.h, LiveMakerBody.h, DxLibBody.h, MedBody.h, MalieBody.h, NexasBody.h) and the stream they
    write its text to (BodyStream.h): with it there, the engine's other text hooks only repeat or cut up the same line */
 const OWN_STREAM='MeguLitBody';
 const ownStream=profile=>asked(profile)&&profile.hide?.drawsHidden===true&&Profiles.loadEngine(profile.engine).bodyStream===OWN_STREAM;

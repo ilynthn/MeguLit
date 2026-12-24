@@ -286,7 +286,7 @@ test('engine profiles enable only their declared draw permissions, including Uta
   /* CatSystem2: the message window's text plane (validation/cs2-uncalibrated.test.cjs) */
   catsystem2:{...expected,cs2Plane:true},
   /* the same, and asked for from the first line: the observer brings the text along (native/megulithook/BodyStream.h) */
-  wolf:{...expected,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true},livemaker:{...expected,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true},dxlib:{...expected,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true},
+  wolf:{...expected,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true},livemaker:{...expected,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true},dxlib:{...expected,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true},med:{...expected,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true},
   /* web engines nobody calibrated: the page reads the line (source.textPath), choices and names drawn in place */
   rpgmaker:{...expected,roles:true,webChoiceHide:true,webNameHide:true,rpgmMessageOnly:true,rpgmUiSize:true,placedRubyFit:true},tyrano:{...expected,webChoiceHide:true,webNameHide:true,placedRubyFit:true},
   /* the engine's own text layout leaves the line undrawn and says where it stood (core/engine-body.cjs) */

@@ -1,5 +1,5 @@
 @echo off
-rem draw.engineBody of Wolf RPG Editor, DxLib and LiveMaker: the page and dialogue rules, the signatures, and the real detours on stand-ins; 32-bit as the engines
+rem draw.engineBody of Wolf RPG Editor, DxLib, LiveMaker and MED: the page and dialogue rules, the signatures, and the real detours on stand-ins; 32-bit as the engines
 setlocal
 cd /d "%~dp0"
 if "%MEGULIT_VS%"=="" set "MEGULIT_VS=E:\Apps\build-tools\vs2022\Common7\Tools\VsDevCmd.bat"
@@ -7,7 +7,7 @@ set "OUT=%TEMP%\megulit-ownstream"
 if not exist "%OUT%" mkdir "%OUT%"
 call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo || exit /b 1
 set "MH=%~dp0..\..\shared\minhook"
-for %%T in (bodypage dxtext livemakerbody) do (
+for %%T in (bodypage dxtext livemakerbody medbody) do (
  cl /nologo /O2 /EHsc /Oy- /std:c++17 /utf-8 /I"%MH%\include" %%T.cpp "%MH%\src\hook.c" "%MH%\src\buffer.c" "%MH%\src\trampoline.c" "%MH%\src\hde\hde32.c" /Fe:"%OUT%\%%T.exe" /Fo"%OUT%\\" /link user32.lib || exit /b 1
  "%OUT%\%%T.exe" || exit /b 1
 )
