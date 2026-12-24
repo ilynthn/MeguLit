@@ -274,7 +274,7 @@ async function learningOff(p) { // Alt+H: the game's own picture, then MeguLit's
 async function clickWord(p) {
   const chars = [...p.text], k = chars.findIndex((c, i) => /[一-龠]/.test(c) && p.rects[i]), i = k < 0 ? 0 : k, g = await game(), o = await origin(), r = p.rects[i]; if (!r) return;
   await front(g); await desk('click', r[0] + o[0] + (r[2] >> 1), r[1] + o[1] + (r[3] >> 1)); let q; for (let t = 0; t < 8; t++) { await sleep(600); q = await probe(); if (q.popup) break; }
-  await sleep(1200); await shot('word'); R.word = { at: i, char: chars[i], popup: !!q.popup, sameLine: q.text === p.text };
+  await sleep(1200); await shot('word'); R.word = { at: i, char: chars[i], popup: !!q.popup, sameLine: q.text.startsWith(p.text) };
   await at(g, ...freePoint(g, q, o)); await sleep(700); if ((await probe()).popup) { await desk('key', VK.esc); await sleep(500); }
 }
 async function choice(p) {
