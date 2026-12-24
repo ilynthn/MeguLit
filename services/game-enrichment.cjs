@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const normalize=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu,'');
 /* E290 (user, 2026-11-10: 月姬 v1.4 / 月姬 v1.6 / 月姬PLUS+DISC had no cover): folder titles from Chinese releases carry
    release tags ([001229][TYPE-MOON]), version suffixes (v1.6) and Chinese forms of Japanese kanji (姬 for 姫). The search
-   also tries the cleaned title, its Japanese spelling, and a program name that is itself a title (Tsukihime.exe). */
+   also tries the cleaned title, its Japanese spelling, and a program name that is itself a title (Tsukihime.exe, 月姫.exe). */
 const JP_FORMS={'姬':'姫','樱':'桜','櫻':'桜','剑':'剣','劍':'剣','战':'戦','戰':'戦','乐':'楽','樂':'楽','圣':'聖','龙':'竜','龍':'竜','恶':'悪','惡':'悪','灵':'霊','靈':'霊','恋':'恋','戀':'恋','变':'変','變':'変','亚':'亜','亞':'亜','缘':'縁','緣':'縁','壳':'殻','殼':'殻','饰':'飾','实':'実','實':'実','学':'学','學':'学','国':'国','國':'国','经':'経','經':'経','县':'県','縣':'県','杀':'殺','狱':'獄','嘱':'嘱','囑':'嘱'};
 const cleanTitle=t=>String(t||'').replace(/^\s*(?:[\[［【(（][^\]］】)）]{1,40}[\]］】)）]\s*)+/,'').replace(/\s*(?:[vV]er(?:sion)?\.?\s*|[vV])\d+(?:\.\d+)*[a-z]?\s*$/,'').replace(/\s*[\[［【(（](?:汉化|漢化|中文|简体|繁體|繁体|完全汉化)[^\]］】)）]*[\]］】)）]\s*$/,'').trim();
 const jpForm=t=>Array.from(t,c=>JP_FORMS[c]||c).join('');
@@ -11,26 +11,31 @@ const GENERIC_EXE=/^(?:game|gamepro|start|launcher|play|main|setup|config|bgi|si
 function candidates(game){const lib=game.original.library||{},exeName=path.win32.basename(game.row.executable).replace(/\.exe$/i,''),exe=exeName.toLowerCase();const precise={rance01:'ランス01 光をもとめて',rance02:'ランス02改 反逆の少女たち',rance03:'ランス03 リーザス陥落'};
  const raw=[precise[exe],game.row.title,...(lib.names||[]),game.original.media?.title].filter(Boolean).flatMap(t=>[t,...String(t).split(/\s+\/\s+/)]);
  const cleaned=raw.map(cleanTitle).filter(Boolean),spelled=cleaned.map(jpForm);
- const program=/^[A-Za-z][A-Za-z0-9 +'!-]{4,40}$/.test(exeName)&&!GENERIC_EXE.test(exeName)&&!/_(?:chs|cht|cn|sc|tc|en)$/i.test(exeName)?[exeName]:[];
- return [...new Set([...spelled.filter((t,i)=>t!==cleaned[i]),...raw,...cleaned,...program])].filter(t=>t.length>2||t.length===2&&/[぀-鿿]/.test(t)).slice(0,8);}
+ const program=/^[A-Za-z][A-Za-z0-9 +'!-]{4,40}$/.test(exeName)&&!GENERIC_EXE.test(exeName)&&!/_(?:chs|cht|cn|sc|tc|en)$/i.test(exeName)||/[ぁ-ゖァ-ヺ一-鿿]/.test(exeName)&&exeName.length<=40&&!/設定|设置|設置|起動|启动|啟動|体験版|汉化|漢化|中文|補丁|补丁|パッチ|ツール|マニュアル|インスト/.test(exeName)?[exeName]:[];
+ const {meaningless}=require('../core/own-title.cjs');
+ return [...new Set([...spelled.filter((t,i)=>t!==cleaned[i]),...raw,...cleaned,...program])].filter(t=>!meaningless(t)&&(t=>t.length>2||t.length===2&&/[぀-鿿]/.test(t))(t)).slice(0,8);}
 // Games under <Steam>\steamapps\common\<dir> carry their appid in steamapps\appmanifest_<id>.acf, even when the
 // library found them through a plain folder scan. The appid is the most reliable key for VNDB and covers.
 const {steamAppidFor}=require('../core/library.cjs');
 // Exact title (case/width-insensitive, symbols kept) or "title + subtitle" first; symbol-stripped equality
 // only for titles long enough not to collide ("eden*" must not become "Eden"). VNDB aliases count like other
-// titles: a folder is often named by one (千恋万花 for 千恋＊万花). A few Latin letters that are one work's alias and begin another
-// work's title (SSD) name neither.
+// titles: a folder is often named by one (千恋万花 for 千恋＊万花). Up to four Latin letters are initials that many works share: as an
+// alias they count only when the game's own title agrees (core/own-title.cjs), and a match that title speaks against does not count.
 const plain=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/\s+/g,' ').trim();
-function pickVn(results,title){
+function pickVn(found,title,own=null,names=[]){
+ const O=require('../core/own-title.cjs'),{beginsAnother,oneWord}=require('../core/library-title.cjs'),results=own?found.filter(v=>!O.contradicts(own,v,names)):found;
  const q=plain(title),loose=normalize(title),main=v=>[v.title,v.alttitle].filter(Boolean),all=v=>[...main(v),...(v.titles||[]).map(x=>x.title),...(v.aliases||[])].filter(Boolean);
+ const short=q.length<=4&&oneWord(q);
  // append discs, fan discs, trials: only when nothing else fits
  const extra=v=>main(v).some(n=>/append|fan ?disc|ファンディスク|追加ディスク|特典|体験版|trial|demo|re:graphic/i.test(n));
- const {beginsAnother,oneWord}=require('../core/library-title.cjs'),short=q.length<=4&&oneWord(q)&&results.some(v=>main(v).some(n=>beginsAnother(q,n)));
  const prefix=n=>{const t=plain(n);return q.length>=3&&!beginsAnother(q,n)&&(t.startsWith(q+' ')||t.startsWith(q+':')||t.startsWith(q+' -')||t.startsWith(q+' －'));};
+ /* one word that begins the names of several works (Umineko) says which series, not which work */
+ const shared=oneWord(q)&&!q.includes(' ')&&results.filter(v=>!extra(v)&&main(v).some(n=>{const t=plain(n);return t.startsWith(q)&&!/^[a-z0-9]/.test(t.slice(q.length));})).length>1;
+ const aliased=v=>all(v).some(n=>plain(n)===q)&&(!short||!!own&&O.confirms(own,v));
  return results.find(v=>main(v).some(n=>plain(n)===q))
-  ||results.find(v=>!extra(v)&&main(v).some(prefix))
-  ||(short?null:results.find(v=>!extra(v)&&all(v).some(n=>plain(n)===q))
-  ||results.find(v=>all(v).some(n=>plain(n)===q)))
+  ||(shared?null:results.find(v=>!extra(v)&&main(v).some(prefix)))
+  ||results.find(v=>!extra(v)&&aliased(v))
+  ||results.find(aliased)
   ||(loose.length>=6?results.find(v=>all(v).some(n=>normalize(n)===loose)):null)||null;
 }
 async function json(fetcher,url,options={},timeoutMs=10000){const r=await fetcher(url,{...options,signal:AbortSignal.timeout(timeoutMs)});if(!r.ok)throw Error('METADATA_NETWORK');return r.json();}
@@ -95,7 +100,8 @@ class GameEnrichment{
   const key=await require('../core/auto-profile.cjs').exeKey(this.root,game.row.executable);
   const manualVnid=vndbIdFrom(game.original.vndbManual||'');
   const lib=game.original.library||{},knownAppid=String(lib.appid||'')||steamAppidFor(game.row.executable);
-  let vn=null,appid=knownAppid,cover='';const titles=candidates(game),previousVnid=String(lib.vndbId||'');
+  const O=require('../core/own-title.cjs'),T=require('../core/library-title.cjs'),own=O.ownTitles(game.row.executable),given=T.fallbackNames(game.row.executable),stated=[...own.engine,...own.program].slice(0,3);
+  let vn=null,appid=knownAppid,cover='',rejected=false;let titles=[...new Set([...candidates(game),...stated])];const previousVnid=String(lib.vndbId||'');
   let vndbSteamAppid=appid&&lib.vndbSteamAppid===appid?appid:null;
   const seedVnid=manualVnid?'':require('./library-profile.cjs').seedVndb(this.root,game.row,game.original,key);
   let vnid=manualVnid||(vndbSteamAppid&&previousVnid)||seedVnid||(!appid?previousVnid:'');
@@ -119,11 +125,17 @@ class GameEnrichment{
   const layoutKnown=require('./presentation.cjs').known(this.root,key,game.row,lib,vnid);
   /* the work's library facts (brand, tags, length, languages) ride on the same request; services/game-metadata.cjs keeps them */
   const tagFields=','+require('./game-metadata.cjs').FIELDS;
-  try{if(/^v?\d+$/.test(vnid)){const r=await json(this.fetch,'https://api.vndb.org/kana/vn',post({filters:['id','=',vnid.startsWith('v')?vnid:'v'+vnid],fields:'title,alttitle,titles.title,image.url,rating,votecount,extlinks.url'+tagFields}));vn=r.results?.[0];}
-   else if(!appid)for(const title of titles){const r=await json(this.fetch,'https://api.vndb.org/kana/vn',post({filters:['search','=',title],fields:'title,alttitle,titles.title,aliases,image.url,rating,votecount,extlinks.url'+tagFields,results:8,sort:'searchrank'}));vn=pickVn(r.results||[],title);if(vn)break;}
+  const byId=async v=>{const r=await json(this.fetch,'https://api.vndb.org/kana/vn',post({filters:['id','=',v.startsWith('v')?v:'v'+v],fields:'title,alttitle,titles.title,aliases,image.url,rating,votecount,extlinks.url'+tagFields}));return r.results?.[0];};
+  try{if(/^v?\d+$/.test(vnid))vn=await byId(vnid);
+   /* an earlier automatic match the game's own title speaks against is taken back, with the names it left here */
+   if(vn&&!manualVnid&&!seedVnid&&!steamAppidFor(game.row.executable)&&lib.source!=='steam'&&O.contradicts(own,vn,given)){rejected=true;vn=null;vnid='';appid='';vndbSteamAppid=null;/* a Steam id here came from that work's store link */
+    titles=[...new Set([...candidates({row:{...game.row,title:path.win32.basename(path.win32.dirname(game.row.executable))},original:{}}),...stated])];}
+   if(!vn&&!vnid&&!appid)for(const title of titles){const r=await json(this.fetch,'https://api.vndb.org/kana/vn',post({filters:['search','=',title],fields:'title,alttitle,titles.title,aliases,image.url,rating,votecount,extlinks.url'+tagFields,results:8,sort:'searchrank'}));vn=pickVn(r.results||[],title,own,given);if(vn)break;}
+   /* a refresh searched without looking at the recorded match: the same question for it */
+   if(refresh&&!rejected&&!manualVnid&&!appid&&previousVnid&&vn?.id!==previousVnid){const before=vnid===previousVnid?null:await byId(previousVnid);if(before)rejected=O.contradicts(own,before,given);}
   }catch{}
   // A failed title recheck leaves the recorded non-Steam match in place. The synopsis cache uses that same identity.
-  if(!vn&&!appid&&!vnid)vnid=previousVnid;
+  if(!vn&&!appid&&!vnid&&!rejected)vnid=previousVnid;
   if(vn){vnid=vn.id;cover=vn.image?.url||'';const steam=(vn.extlinks||[]).map(x=>x.url).find(u=>/^https:\/\/store\.steampowered\.com\/app\/\d+/.test(u));if(steam&&!appid)appid=/\/app\/(\d+)/.exec(steam)[1];}
   if(vnid&&!appid)try{const r=await json(this.fetch,'https://api.vndb.org/kana/release',post({filters:['vn','=', ['id','=',vnid]],fields:'extlinks.url',results:20}));const steam=(r.results||[]).flatMap(v=>v.extlinks||[]).map(v=>v.url).find(u=>/^https:\/\/store\.steampowered\.com\/app\/\d+/.test(u));if(steam)appid=/\/app\/(\d+)/.exec(steam)[1];}catch{}
   // VNDB linked this work to the store page, including when we found the work by its folder title.
@@ -142,7 +154,7 @@ class GameEnrichment{
   let file='';if(!coverPresent||replaceCover){const folder=path.dirname(game.row.executable);for(const name of ['cover.jpg','cover.png','folder.jpg','jacket.jpg','封面.jpg','封面.png']){const p=path.join(folder,name);try{const src=require('./assets.cjs').preview(p);file=this.saveCover(id,src);if(file)break;}catch{}}for(const url of [steamCover,cover]){if(file||!url)continue;try{const r=await this.fetch(url,{signal:AbortSignal.timeout(12000)});if(r.ok){const bytes=Buffer.from(await r.arrayBuffer());if(bytes.length<=12*1024*1024){const ext=bytes[0]===255&&bytes[1]===216?'jpeg':bytes.subarray(0,8).toString('hex')==='89504e470d0a1a0a'?'png':'';if(ext)file=this.saveCover(id,`data:image/${ext};base64,`+bytes.toString('base64'));}}}catch{}}}
   /* the library's work ids for the 合集, judged a slice at a time before the write below (series.cjs gameWorks) */
   const known=await require('./series.cjs').gameWorks(this.root);
-  if(this.closed)throw Error('RUNTIME_STOPPED');db=store.openStore(this.root);try{const current=db.prepare('SELECT original FROM games WHERE id=?').get(id);if(!current)throw Error('GAME_NOT_FOUND');const original=JSON.parse(current.original||'{}');if(vn)require('./game-metadata.cjs').save(db,vn);original.library={...original.library,vndbId:vnid||(appid?null:original.library?.vndbId),appid:appid||original.library?.appid,...(appid?{vndbSteamAppid}:{}),...(vn?{...(key&&!layoutKnown&&Array.isArray(vn.tags)?{presentation:{key,vnid:vn.id,mode:layoutFromTags(vn.tags)}}:{}),names:[...new Set([...(original.library?.names||[]),vn.title,vn.alttitle,...(vn.titles||[]).map(t=>t.title)].filter(Boolean))],release_date:vn.released,developer:(vn.developers||[]).map(d=>d.name).join(' / ')}:{})};db.prepare("UPDATE games SET original=?,cover=CASE WHEN cover='' OR cover=? THEN ? ELSE cover END WHERE id=?").run(JSON.stringify(original),coverPresent&&!(replaceCover&&file)?'__keep__':game.row.cover,file||game.row.cover,id);
+  if(this.closed)throw Error('RUNTIME_STOPPED');db=store.openStore(this.root);try{const current=db.prepare('SELECT original FROM games WHERE id=?').get(id);if(!current)throw Error('GAME_NOT_FOUND');const original=JSON.parse(current.original||'{}');if(rejected){this.forget(db,id,original,own);if(!original.coverCustom){game.row.cover='';db.prepare("UPDATE games SET cover='' WHERE id=?").run(id);}}if(vn)require('./game-metadata.cjs').save(db,vn);original.library={...original.library,vndbId:vnid||(appid||rejected?null:original.library?.vndbId),appid:appid||(rejected?null:original.library?.appid),...(appid?{vndbSteamAppid}:{}),...(vn?{...(key&&!layoutKnown&&Array.isArray(vn.tags)?{presentation:{key,vnid:vn.id,mode:layoutFromTags(vn.tags)}}:{}),names:[...new Set([...(rejected?[]:original.library?.names||[]),vn.title,vn.alttitle,...(vn.titles||[]).map(t=>t.title)].filter(Boolean))],release_date:vn.released,developer:(vn.developers||[]).map(d=>d.name).join(' / ')}:{})};db.prepare("UPDATE games SET original=?,cover=CASE WHEN cover='' OR cover=? THEN ? ELSE cover END WHERE id=?").run(JSON.stringify(original),coverPresent&&!(replaceCover&&file)?'__keep__':game.row.cover,file||game.row.cover,id);
    if(vn?.released&&/^\d{4}-\d{2}-\d{2}$/.test(vn.released))db.prepare("UPDATE series_memberships SET released_on=? WHERE game_id=? AND released_on='' AND release_order IS NULL").run(vn.released,id);
    require('./series.cjs').autoGroup(db,this.root,known);
   }finally{db.close();}
@@ -159,6 +171,15 @@ class GameEnrichment{
   if(refresh||!now||now.title!==game.row.title||now.cover!==game.row.cover||now.original!==game.row.original||saved(value)!==saved(savedCache))updated();
   return this.result(id,locale,value);
  }
+ /* what a match that was taken back left on the game: its names, dates and title. The title is then the game's own, or the folder's. */
+ forget(db,id,original,own){
+  const T=require('../core/library-title.cjs'),row=db.prepare('SELECT title,executable FROM games WHERE id=?').get(id),lib={...original.library},wrong=new Set([original.vndbTitle,...(lib.names||[])].filter(Boolean));
+  for(const k of ['names','release_date','developer','presentation'])delete lib[k];original.library=lib;delete original.vndbTitle;
+  if(Array.isArray(original.titleAliases))original.titleAliases=original.titleAliases.filter(t=>!wrong.has(t));
+  if(T.sourceOf(row.title,row.executable,original)==='user'&&!(!original.titleSource&&wrong.has(row.title)))return;
+  const title=own.engine[0]||path.win32.basename(path.win32.dirname(row.executable));original.titleSource=own.engine[0]?'own':'folder';
+  db.prepare('UPDATE games SET title=? WHERE id=?').run(title,id);
+ }
  /* the library title follows the work once the seed match or the VNDB match is known (core/library-title.cjs): a folder or
     program name, or a scan's name, becomes the work's name; a name the user typed stays. VNDB's name is remembered in
     original.vndbTitle, so a run that answers from the cache still has it. true when the title changed */
@@ -167,7 +188,8 @@ class GameEnrichment{
   const original=JSON.parse(row.original||'{}'),lib=original.library||{},named=T.vndbTitle(vn);
   if(named)original.vndbTitle=named;
   const seed=T.seedTitle({executable:row.executable,title:row.title,engine:lib.engine,exeSha256:key,vndb:vnid||lib.vndbId||''});
-  const up=T.upgrade({title:row.title,executable:row.executable,original},T.workTitle({seed,vn:original.vndbTitle?{title:original.vndbTitle}:null}));
+  const work=T.workTitle({seed,vn:original.vndbTitle?{title:original.vndbTitle}:null}),O=require('../core/own-title.cjs');
+  const up=T.upgrade({title:row.title,executable:row.executable,original},work||O.better(O.ownTitles(row.executable),row.title),work?'work':'own');
   if(up){db.prepare('UPDATE games SET title=?,original=? WHERE id=?').run(up.title,JSON.stringify(up.original),id);return true;}
   if(named)db.prepare('UPDATE games SET original=? WHERE id=?').run(JSON.stringify(original),id);
   return false;}catch{return false;}finally{db.close();}}
@@ -193,15 +215,18 @@ async function vndbReleases({titles=[],appid='',vnid=''}={},fetcher=globalThis.f
  const ja=vn?.alttitle||(vn?.titles||[]).find(t=>t.lang==='ja')?.title||'';
  return {vnid:id,how,title:vn?.title||'',ja,zh,releases};}
 /* the name the add dialog fills in for a picked program (bridge game_title_lookup): the seed's work name when this copy matches a
-   seed, else VNDB's original-script name for the folder or program name, else the folder name. -> {title, source:'seed'|'vndb'|'folder'} */
+   seed, else VNDB's original-script name for the folder or program name, else the title the game states, else the folder name.
+   -> {title, source:'seed'|'vndb'|'own'|'folder'} */
 async function lookupTitle(root,executable,fetcher=globalThis.fetch,{timeoutMs=6000}={}){
  const T=require('../core/library-title.cjs'),folder=(String(executable).split(/[\\/]+/).filter(Boolean).at(-2)||'').trim();
- const fallback={title:folder,source:'folder'};
+ let fallback={title:folder,source:'folder'};
  if(!path.isAbsolute(executable)||!/\.exe$/i.test(executable)||!fs.statSync(executable,{throwIfNoEntry:false})?.isFile())return fallback;
+ const O=require('../core/own-title.cjs'),own=O.ownTitles(executable),given=T.fallbackNames(executable);
+ if(O.better(own,folder))fallback={title:O.better(own,folder),source:'own'};
  const key=await require('../core/auto-profile.cjs').exeKey(root,executable);
  const seed=T.seedTitle({executable,title:folder,exeSha256:key});if(seed)return {title:seed,source:'seed'};
- try{for(const title of candidates({row:{executable,title:folder},original:{}}).slice(0,3)){
+ try{for(const title of new Set([...candidates({row:{executable,title:folder},original:{}}).slice(0,3),...own.engine,...own.program].slice(0,5))){
   const r=await json(fetcher,'https://api.vndb.org/kana/vn',post({filters:['search','=',title],fields:'title,alttitle,titles.title,aliases',results:8,sort:'searchrank'}),timeoutMs);
-  const vn=pickVn(r.results||[],title);if(vn&&T.vndbTitle(vn))return {title:T.vndbTitle(vn),source:'vndb'};}}catch{}
+  const vn=pickVn(r.results||[],title,own,given);if(vn&&T.vndbTitle(vn))return {title:T.vndbTitle(vn),source:'vndb'};}}catch{}
  return fallback;}
 module.exports={lookupTitle,layoutFromTags,GameEnrichment,candidates,steamAppidFor,pickVn,vndbIdFrom,cleanTitle,jpForm,vndbReleases};
