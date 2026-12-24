@@ -35,6 +35,13 @@ const html = `<!doctype html><html><head><meta charset="utf-8"></head><body><mai
       b.textPlacePage(lines('別の行')); await new Promise(r => setTimeout(r, 1500));
       return document.querySelector('.sentence-window').style.getPropertyValue('--megulit-gal-jp-size'); }, [keep, prefs]);
     assert.strictEqual(await unplaced(true), '30px'); assert.strictEqual(await unplaced(true, { sizeSource: 'user' }), ''); assert.strictEqual(await unplaced(false), '');
+    /* the first sentence of a game: none stood on its places yet, the engine's own rows say the size (45 px reported, drawn at 51) */
+    const first = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    await first.setContent(html); await first.addScriptTag({ content: code });
+    assert.strictEqual(await first.evaluate(async () => { const b = window.__megulitChinese;
+      window.MeguLitProfile = { get: (k, d) => k === 'placement.unplacedKeepsSize' ? true : d }; b.galPreferences = () => ({}); b.textPlaceMode({ on: true });
+      b.textPlacePage({ awake: true, armed: true, client: [1280, 720], lines: [{ id: 1, text: '別の行', rects: [[10, 500, 30, 32], [40, 500, 30, 32], [70, 500, 30, 32]] }] });
+      await new Promise(r => setTimeout(r, 1500)); return document.querySelector('.sentence-window').style.getPropertyValue('--megulit-gal-jp-size'); }), '30px');
     console.log('ok text-place armed unmatched');
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exit(1); });

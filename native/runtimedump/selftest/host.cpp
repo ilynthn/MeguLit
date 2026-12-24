@@ -9,8 +9,25 @@
 MEGULIT_SELFTEST_CASES
 #undef CASE
 
+// host.exe <dll> <dump root> exit: a game that reads a file and is closed while MeguLit is watching (run.ps1 runs it apart, the
+// cases above switch modules off on purpose). LateReader.dll is loaded first, so its DLL_PROCESS_DETACH runs after
+// MeguLitDump's and still opens, reads and closes files, as MeguLitHook64's own shutdown does. The modules' tables are
+// destroyed by then: their hooks must only call through. 2026-12-24: 乙女理論とその周辺 (乙女理论及其周边) ended with 0xC0000409 when closed.
+static int Exiting(char **argv) {
+ Put("late.dat", std::string(4096, 'x'));
+ if (!LoadLibraryA("LateReader.dll")) { printf("LateReader.dll missing %lu\n", GetLastError()); return 5; }
+ FakeGame g; if (int e = g.Start(argv[1], argv[2])) return e;
+ for (int i = 0; i < 100; i++) {
+  DWORD n = 0; char *log = ReadAll(g.dir + "voice\\voice.log", &n); bool hooked = log && std::string(log, n).find("file reads hooked") != std::string::npos; free(log);
+  if (hooked) { free(ReadAll("late.dat", &n)); printf("exit case: file hooks in, leaving\n"); fflush(stdout); return 0; } // a crash from here on is the exit code
+  Sleep(100);
+ }
+ printf("FAIL voice file hooks never came in\n"); return 6;
+}
+
 int main(int argc, char **argv) {
  if (argc < 3) return 2;
+ if (argc > 3 && !strcmp(argv[3], "exit")) return Exiting(argv);
  // A KiriKiri-looking folder (an .xp3 next to the exe), so the krkr module waits for V2Link (cases/Krkr.cpp).
  Put("data.xp3", "XP3 archive stand-in");
  FakeGame g; if (int e = g.Start(argv[1], argv[2])) return e;
