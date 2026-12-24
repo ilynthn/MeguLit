@@ -5,7 +5,7 @@
 // composed (without MeguLit's own overlay windows), so it is used; PrintWindow is only for a window BitBlt is proven
 // blind to, and rate limited (see Choice). Nothing is read while the window is dragged or minimised (see Into).
 // C# 5 only (the .NET Framework csc that ships with Windows).
-using System;using System.Collections.Generic;using System.Drawing;using System.Drawing.Imaging;using System.Runtime.InteropServices;
+using System;using System.Collections.Generic;using System.Diagnostics;using System.IO;using System.Threading;using System.Drawing;using System.Drawing.Imaging;using System.Runtime.InteropServices;
 public static class GameCapture{
  [DllImport("user32.dll",SetLastError=true)]static extern bool PrintWindow(IntPtr hwnd,IntPtr dc,uint flags);
  [DllImport("user32.dll",SetLastError=true)]static extern IntPtr GetDC(IntPtr hwnd);
@@ -307,11 +307,25 @@ public static class GameCapture{
     the game and without MeguLit's layer. No picture this moment is a cancelled turn, not a failure that starts a cooldown. */
  public static bool LayoutFrame(IntPtr hwnd,Bitmap image){
   if(BltOnly(hwnd,image))return true;
-  if(!Busy(hwnd)&&WgcInto(hwnd,image)==null&&!Blank(image)){Skipped=false;return true;}
+  if(!Busy(hwnd)&&LayoutPicture(hwnd,image)&&!Blank(image)){Skipped=false;return true;}
   if(Into(hwnd,image,3,false))return true;
   if(Skipped)throw new OperationCanceledException();
   return false;
  }
+ /* 2026-12-25: one helper with one session from a calibration's first picture to its end. A helper started for every picture (up to 59 of one
+    line, 80 ms apart) took 29 s of processor time and 683 ms a picture where the session takes 1.7 s and 20 ms (1920x1080, measured), and
+    each new session may flash Windows 10's yellow border. */
+ static readonly object LayoutGate=new object();static WgcFrames LayoutSession;
+ static bool LayoutPicture(IntPtr hwnd,Bitmap image){
+  uint pid;if(GetWindowThreadProcessId(hwnd,out pid)==0)return false;
+  lock(LayoutGate){
+   if(LayoutSession==null)LayoutSession=new WgcFrames(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"MeguLitWgcShot.exe"));
+   /* any time will do: the session keeps the window's newest picture */
+   try{return LayoutSession.Read(hwnd,(int)pid,"",0,1,image);}
+   catch(System.ComponentModel.Win32Exception){return false;}
+  }
+ }
+ public static void EndLayout(){lock(LayoutGate){if(LayoutSession!=null)LayoutSession.Dispose();LayoutSession=null;}}
  // Calibration only: after the renderer acknowledges its reader/menu are hidden, prefer what the user actually sees.
  public static bool ScreenInto(IntPtr hwnd,Bitmap image){
   Skipped=false;Choice c;long ticket=TakeTicket(hwnd,out c);
@@ -614,5 +628,72 @@ public static class GameCapture{
   try{var row=new byte[w*4];for(int y=h/16;y<h;y+=Math.Max(1,h/16)){Marshal.Copy(IntPtr.Add(d.Scan0,y*d.Stride),row,0,w*4);for(int x=w/16;x<w;x+=Math.Max(1,w/16)){int i=x*4,l=(row[i]+row[i+1]+row[i+2])/3;if(l<lo)lo=l;if(l>hi)hi=l;}}}
   finally{image.UnlockBits(d);}
   return hi-lo<6;
+ }
+}
+/* One Windows.Graphics.Capture session of the helper (--session, native/wgcshot) for many pictures of one window: the style probe's requests of
+   one game, and a layout calibration. Dispose ends the helper; it also ends with this process (its input closes). */
+internal sealed class WgcFrames : IDisposable {
+ readonly string helper;
+ Process process;
+ BinaryReader input;
+ BinaryWriter output;
+ IntPtr window;
+ int pid;
+ string started;
+ long line=-1,cutoff;
+ byte[] pixels;
+ public WgcFrames(string helper){this.helper=helper;}
+ public static long ObservedAt(double ageMs){
+  long now=(long)((decimal)Stopwatch.GetTimestamp()*TimeSpan.TicksPerSecond/Stopwatch.Frequency);
+  return (long)Math.Max(1,now-ageMs*TimeSpan.TicksPerMillisecond);
+ }
+ public bool Read(IntPtr target,int targetPid,string targetStarted,long generation,long observedAt,Bitmap frame){
+  if(process!=null&&(process.HasExited||window!=target||pid!=targetPid||started!=targetStarted))Dispose();
+  if(process==null){
+   if(!File.Exists(helper))return false;
+   var start=new ProcessStartInfo(helper,"--session --hwnd "+target.ToInt64()+" --pid "+targetPid+" --timeout-ms 1800"){
+    UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true};
+   process=Process.Start(start);
+   input=new BinaryReader(process.StandardOutput.BaseStream);output=new BinaryWriter(process.StandardInput.BaseStream);
+   window=target;pid=targetPid;started=targetStarted;
+  }
+  if(generation!=line){
+   // Only an elapsed duration crosses the JS/native boundary. Both the cutoff and WGC frame stamps use system QPC.
+   cutoff=observedAt;
+   line=generation;
+  }
+  var child=process;int waiting=1;
+  using(var watchdog=new Timer(delegate{
+   if(Interlocked.Exchange(ref waiting,0)!=0)try{child.Kill();}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
+  },null,4500,Timeout.Infinite)){
+   try{
+    output.Write(cutoff);output.Write(frame.Width);output.Write(frame.Height);output.Flush();
+    long stamp=input.ReadInt64();int width=input.ReadInt32(),height=input.ReadInt32();
+    if(stamp==0&&width==0&&height==0)return false;
+    if(stamp<cutoff||width!=frame.Width||height!=frame.Height)throw new IOException("unexpected WGC frame");
+    int length=checked(width*height*4);
+    if(pixels==null||pixels.Length!=length)pixels=new byte[length];
+    for(int offset=0;offset<length;){
+     int count=input.Read(pixels,offset,length-offset);
+     if(count==0)throw new EndOfStreamException();
+     offset+=count;
+    }
+    var data=frame.LockBits(new Rectangle(0,0,width,height),ImageLockMode.WriteOnly,PixelFormat.Format32bppRgb);
+    try{
+     if(data.Stride==width*4)Marshal.Copy(pixels,0,data.Scan0,length);
+     else for(int y=0;y<height;y++)Marshal.Copy(pixels,y*width*4,IntPtr.Add(data.Scan0,y*data.Stride),width*4);
+    }finally{frame.UnlockBits(data);}
+    return true;
+   }catch(IOException){Dispose();return false;}
+   finally{Interlocked.Exchange(ref waiting,0);}
+  }
+ }
+ public void Dispose(){
+  var child=process;process=null;line=-1;pixels=null;
+  if(child==null)return;
+  try{
+   try{if(output!=null)output.Close();}catch(IOException){}
+   if(!child.WaitForExit(500)){try{child.Kill();child.WaitForExit(500);}catch(InvalidOperationException){}}
+  }finally{if(input!=null)input.Close();child.Dispose();input=null;output=null;}
  }
 }
