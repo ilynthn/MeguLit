@@ -98,6 +98,24 @@ for(const engine of ['MV','MZ'])test('RPG Maker '+engine+': a hidden sentence is
  assert.deepEqual([...g.c.ink],[],'the game\'s own glyphs never reach the canvas');
 });
 
+/* 2026-12-24 (げぼくライフ！ on a slow machine): 「ん……？」 waits for a key (\!), then the same page goes on. The second half counted as a
+   redraw of the page: the game's own text came back under MeguLit's, and the reader kept the first half. */
+for(const engine of ['MV','MZ'])test('RPG Maker '+engine+': a message that waits for a key in its middle and goes on stays hidden, in place, and is read whole',t=>{
+ const r=rig(t,'rpgmaker',{client:[816,624]}),g=game(engine,r.web.drawCfg),FIRST='ん……？',NEXT='どうしたの？';
+ const pass=()=>{for(const s of g.take())r.report(s);r.wait(50);},rows=()=>r.drawn().map(l=>l.text).join('').replace(/\n/g,'');
+ g.start(FIRST);for(let n=0;n<=[...FIRST].length;n++){g.frame();pass();}
+ assert.deepEqual(r.read,[FIRST]);
+ g.c.msg.contents.drawText('',300,0,60,36);pass();/* what MZ flushes when the wait ends */
+ assert.equal(g.c.ink.join(''),'');assert.equal(rows(),FIRST);
+ for(const [i,ch] of [...NEXT].entries()){g.c.msg.contents.drawText(ch,i*28,36,60,36);g.c.msg.updateMessage();pass();
+  assert.equal(g.c.ink.join(''),'','the game\'s own glyphs stay off the canvas');
+  assert.equal(rows(),FIRST+[...NEXT].slice(0,i+1).join(''),'what is typed so far stands on the page');}
+ g.c.msg.startPause();pass();
+ assert.deepEqual(r.read.map(s=>s.replace(/\n/g,'')),[FIRST,FIRST+NEXT]);
+ g.c.msg.contents.drawText('ん',0,0,60,36);
+ assert.ok(g.c.ink.join('')!=='','a page drawn over from its start is the game\'s again');
+});
+
 test('RPG Maker: the original shown again in mid-sentence, and a scene left in mid-sentence, are told at once',()=>{
  const g=game('MV',{roles:true,line:true}),last=()=>JSON.parse(g.take().at(-1));g.start('待ちやがれ！');g.frame();g.frame();
  assert.equal(last().hidden,true);
