@@ -20,7 +20,7 @@ const ROOM=(n,name)=>{const rows=['「あー、ダメじゃん！','　そこ、
  return {rows,cells:rows.flatMap((row,r)=>[...row].map((c,k)=>({c,box:[445+k*36,y+r*51,36,36]}))).filter(cell=>cell.c!=='　'),client:[1920,1080],size:46,...(name&&{over:name})};};
 async function place(page,way,on,name,scene={}){
  const {over,...own}=scene;
- return page.evaluate(async({way,on,name,cells,rows,zh,profile,client,size,over})=>{
+ return page.evaluate(async({way,on,name,cells,rows,zh,profile,client,size,over,tag=''})=>{
   const b=window.__megulitChinese,send=window.readerEvent,wait=ms=>new Promise(r=>setTimeout(r,ms)),text=cells.map(c=>c.c).join(''),rects=cells.map(c=>c.box);
   profile.placement.translationAboveFirst=on;profile.page.engineRows=way==='page';/* the pinned line stays on the game's rows */profile.placement.translationGrowsDown=way==='anchor';
   window.__megulitMode.set('translation');send({bound:true});send({gameProfile:profile});
@@ -30,7 +30,7 @@ async function place(page,way,on,name,scene={}){
   b.applyGalPreferences({furigana:true,japaneseSize:54,translationSize:size,rubyScale:.45,typewriter:false,translationAutoShrink:true},{persist:false});
   b.textPlaceMode({on:true,game:'1'});b.textPlaceAnchor(way==='anchor');
   if(name)b.textPlaceExtra({client,items:[name]});
-  if(way==='page')b.textPlacePage({awake:true,armed:true,engineRows:true,client,lines:[{id:1,text,rects,...(over&&{over})}]});
+  if(way==='page')b.textPlacePage({awake:true,armed:true,engineRows:true,client,lines:[{id:1,text:tag+text,rects:[...[...tag].map((_,i)=>[rects[0][0]-([...tag].length-i)*rects[0][2],...rects[0].slice(1)]),...rects],...(over&&{over})}]});
   else b.textPlace({text,engine:'engine',client,rects});
   send({hookActive:true,hookSource:rows.join('\n'),hookSequence:5,hookSourceOrigin:'live',hookSourceEngine:'unity',hookSourceLine:1});
   for(let i=0;i<200&&!document.querySelector('.megulit-hook-reader .char-token');i++)await wait(20);
@@ -77,6 +77,13 @@ test('a line alone on the screen with no room under it',{skip:!chromium&&'playwr
    const page=await open();try{
     const m=await place(page,'page',false,NAME),at=JSON.stringify(m);t.diagnostic(at);
     assert.ok(m.left>=m.jpRight&&m.bottom>m.lastTop&&m.bottom<=BAR+H&&m.scrolls,at);
+   }finally{await page.close();}
+  });
+  /* 2026-12-25, rUGP: the box says 【武】「…」 in one row and the reader's line is what he says */
+  await t.test('the name in brackets at the head of the row is no text over the line',async t=>{
+   const page=await open();try{
+    const m=await place(page,'page',true,null,{tag:'【武】'}),at=JSON.stringify(m);t.diagnostic(at);
+    assert.ok(m.shown&&!m.scrolls&&m.ink[3]<=Math.min(m.jpTop,m.read)+1,'over the line, not beside its last row '+at);
    }finally{await page.close();}
   });
  }finally{await browser.close();}

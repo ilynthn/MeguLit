@@ -117,11 +117,28 @@ function isMoney(prev, next, after, tokens, i) {
    - 言った側から is そばから, no sooner than. */
 const STAY = /^(?:いる|いれる|いられる|居る|居れる|おる|置く|おく|寄る|来る|くる|くれる|行く|いく|控える|座る|寝る|寄り添う|駆け寄る|歩み寄る|近寄る|近づく|近付く|いらっしゃる|仕える|付き添う|戻る)$/;
 const LEAVE = /^(?:離れる|はなれる|離す)$/;
+/* 駅の側に住む, 駅の側の交番: near it. 学校の側に責任がある, 店の側の都合 are the side they are on */
+const LANDMARK = /^(?:駅|学校|公園|病院|神社|教会|図書館|大学|ホテル)$/, SHOP = /^(?:交番|店|喫茶店|カフェ|本屋|コンビニ|アパート|マンション)$/;
+/* nothing hangs on the verb: 忘れていく。, not 食べ方, 食べる楽しさ, 食べてもらう */
+function lastSaid(tokens, i) {
+  while (is(tokens[i], '助動詞') || /^(?:て|いる|いく|しまう)$/.test(tokens[i]?.base_form)) i++;
+  return !tokens[i] || is(tokens[i], '補助記号') || /^(?:接続|終)助詞$/.test(tokens[i].grammar?.[1]) && surf(tokens[i + 1]) !== 'と'; // 散らかすなと怒られた
+}
+/* 聞いた側から忘れる: no sooner heard than forgotten. 見た側から言えば, 読む側から忘れられた作家 are the side of who sees or reads */
+const NO_SOONER = /^(?:(?:聞く|覚える|習う|読む)忘れる|作る食べる|(?:片付ける|片づける)(?:散らかす|散らかる)|(?:洗う|拭く)(?:汚す|汚れる)|稼ぐ使う)$/;
 function closeBy(prev, next, after, tokens, i) {
   const n = surf(next), p = surf(prev), verb = after?.base_form || '';
   if (n === 'から' && surf(tokens[i - 2]) === '言っ' && !/^[をに]$/.test(surf(tokens[i - 3])) && !/^[のはも]$/.test(surf(after)) && !/^(?:する|見る|みる|言う|いう)$/.test(verb)) return true;
   if (!prev || /^[「『（(、。，…！？!?―　 ]+$/.test(p) || is(prev, '副詞', '感動詞', '接続詞') || /^(?:いつも|何時も|今|いま|昔|普段|ふだん|毎日|毎晩|一生|たら|なら|ば)$/.test(p) || is(prev, '助詞') && /^(?:が|は|も|に|て|で|を)$/.test(p))
     return n === 'に' || n === 'へ' || n === 'で' || (n === 'を' || n === 'から') && LEAVE.test(verb);
+  const did = is(prev, '動詞') ? prev : /^[ただ]$/.test(p) ? tokens[i - 2] : null;
+  /* 作る側から食べる側へ, 北口ではなく駅の側に住む: one side against another */
+  const against = tokens.some((t, k) => k !== i && /側$/.test(surf(t))) || /(?:で|じゃ)は?なく|挟んで|はさんで|分かれ|のうち|より(?:駅|学校|公園|病院|神社|教会|図書館|大学|ホテル)の側/.test(tokens.map(surf).join(''));
+  if (did && n === 'から') {
+    const k = tokens.findIndex((t, j) => j > i + 1 && (is(t, '動詞') || STOP.test(surf(t))));
+    return NO_SOONER.test(did.base_form + tokens[k]?.base_form) && !against && !/^(?:先|最初|はじめ|初め)$/.test(surf(tokens[i - (did === prev ? 3 : 4)])) && !/^ら?れ/.test(surf(tokens[k + 1])) && lastSaid(tokens, k + 1);
+  }
+  if (LANDMARK.test(surf(tokens[i - 2]))) return !against && surf(tokens[i - 3]) !== 'の' && (n === 'に' && /^(?:住む|すむ|引っ越す|建つ)$/.test(verb) || n === 'を' && /^(?:通る|通りかかる)$/.test(verb) || n === 'まで' && /^(?:来る|行く)$/.test(verb) || n === 'の' && SHOP.test(surf(after)));
   // 俺たちの側, 労働者の側: the side they are on
   const who = tokens[i - 2];
   if (p !== 'の' || !(isPerson(who) || /^(?:[こそあ]いつ|あんた|センパイ)$/.test(surf(who))) || /(?:者|家|側|[達等]|たち|ども|人間|大人|我々|我ら)$/.test(surf(who))) return false;
@@ -140,12 +157,19 @@ function closeBy(prev, next, after, tokens, i) {
 const ownBody = (prev, next, after, tokens, i) => surf(prev) !== '分' && !(surf(tokens[i - 2]) === '生命' && /^(?:[、・･やと]|及び)$/.test(surf(prev))) && !/^(?:(?!全)\p{Script=Han}|(?:スキャン|データ|ステータス|パラメータ|テスト|チェック|サイズ))/u.test(surf(next)) &&
   !(/^[のに]$/.test(surf(next)) && surf(after) === '障害');
 const CONTAINER = /(?:箱|缶|瓶|壜|びん|ビン|ボトル|グラス|コップ|カップ|ジョッキ|皿|器|椀|碗|杯|盃|鍋|袋|籠|カゴ|かご|樽|桶|バケツ|ケース|ポット|水筒|徳利|封筒|財布|鞄|カバン|バッグ|弁当|トレイ?|トレー|お盆|薬莢|弾倉|棺)$/;
+/* 空の部屋, 空の椅子 may be the sky's or a girl's named そら: only with nobody or nothing in them. 青い空のタンク, 海と空のテープ are the sky */
+const HOLDS = /(?:冷蔵庫|金庫|タンク|浴槽|胃|テープ)$/, HAD = /(?:部屋|ベッド|椅子|イス|棚|引き出し|引出し|ロッカー)$/;
 const ABOVE = /^(?:上|うわ|外|前|先|下|頭上|向こう|窓|天井|足元|背景|視界|戦場|敵|空|の|もの|あれ|名)$/;
 /* isPerson goes by the last character */
 const THING = /(?:椅子|菓子|銚子|厨子|[神宮御]殿)$/;
 function empty(prev, next, after, tokens, i) {
   const n = surf(next), p = surf(prev), a = after?.base_form || '', topic = /^[はがも]$/.test(p) ? tokens[i - 2] : null;
-  if (n === 'の') return CONTAINER.test(surf(after));
+  if (n === 'の') {
+    if (CONTAINER.test(surf(after))) return true;
+    if (/(?:誰も(?:い|居)|(?<!も)何も(?:入ってい?|な))な?い$/.test(tokens.slice(0, i).map(surf).join(''))) return HAD.test(surf(after)) || HOLDS.test(surf(after));
+    if (/^(?:から|に入っ)/.test(surf(tokens[i + 3]) + surf(tokens[i + 4]))) return false; // 空の冷蔵庫から牛乳を取り出す
+    return HOLDS.test(surf(after)) && !is(prev, '形容詞', '連体詞', '動詞', '助動詞') && !/^[のとや]$/.test(p);
+  }
   if (n === 'に' && p === 'を' && surf(tokens[i - 2]) === '足') return false; // 足を空に走る
   if (surf(topic) === '名前' && p === 'は' && a !== 'できる' || isPerson(topic) && !THING.test(surf(topic)) && (n !== 'に' || tokens[i + 3]?.base_form === 'たい')) return false; // 私は空です, 僕は空になりたい
   if (n === 'に' && (/^(?:なる|する)$/.test(a) || a === 'できる' && p === 'を')) return !prev || is(prev, '補助記号', '副詞') || is(prev, '助詞') && p !== 'の' || prev.grammar?.[2] === '副詞可能'; // もうほとんど空になる
@@ -262,11 +286,28 @@ function nowadays(prev, next, after, tokens, i) {
   if (/^(?:おけ|於け)$/.test(a)) return then === 'る';
   return /^(?:至る|いたる)$/.test(after?.base_form) && LONG_AGO.test(text);
 }
+/* 分別 is ふんべつ, good sense, only where a word beside it is about judgement: whose it is (分別のある大人, 分別のつく年), what is told apart (善悪の分別) or a
+   verb said of nothing else (分別をわきまえる, 分別に欠ける). A line about sorting rubbish need not name it (うちの町は分別がない), so 分別がある, 分別もない and
+   分別する stay ぶんべつ, as SudachiDict reads them, and so does a line that names rubbish (分別のない人の袋は残される). */
+const SENSIBLE = /^(?:人|大人|人間|男|女|子|子供|若者|者|年頃|歳)$/, JUDGED = /^(?:善悪|是非|理非|物事|後先)$/;
+function goodSense(prev, next, after, tokens, i) {
+  if (/ゴミ|ごみ|袋|回収/.test(tokens.map(surf).join(''))) return false;
+  if (surf(prev) === 'の' && JUDGED.test(surf(tokens[i - 2]))) return true;
+  if (surf(prev) === 'の') return false; // 缶の分別のない人
+  const n = surf(next), a = after?.base_form, noun = surf(tokens[i + 3]);
+  if (n === 'を') return /^(?:わきまえる|弁える|失う)$/.test(a);
+  if (n === 'に') return a === '欠ける';
+  if (n !== 'の') return /^(?:ある|ない)$/.test(next?.base_form) && SENSIBLE.test(surf(after));
+  if (!/^(?:ある|有る|ない|無い|つく|付く)$/.test(a)) return false;
+  return SENSIBLE.test(noun) || noun === '年' && /く$/.test(a) || /^(?:こと|事)$/.test(noun) && /[無な]い$/.test(a) && surf(tokens[i + 4]) === 'を' && /^(?:言う|いう|する)$/.test(tokens[i + 5]?.base_form);
+}
+
 const RULES = [
   /* 今日は止めにする; not 止めに入る, 止めになる, ピン止めにする */
   { surface: '止め', from: 'とめ', to: 'やめ', alone: true, when: (prev, next, after) =>
     surf(next) === 'に' && ['する', '致す', 'いたす', 'なさる'].includes(after?.base_form) && (!prev || is(prev, '助詞', '助動詞', '接頭辞', '補助記号') || surf(prev) === 'もう') && !/^[をの]$/.test(surf(prev)) },
   { surface: '身体', from: 'しんたい', to: 'からだ', pitch: [0], alone: true, when: ownBody },
+  { surface: '分別', from: 'ぶんべつ', to: 'ふんべつ', alone: true, when: goodSense },
   { surface: '空', from: 'そら', to: 'から', alone: true, when: empty },
   { surface: '表', from: 'ひょう', to: 'おもて', pitch: [3], alone: true, when: outside },
   { surface: '側', from: 'がわ', to: 'そば', alone: true, when: closeBy },
@@ -364,13 +405,14 @@ function standsUp(tokens, i) {
    抱く: だく holds a person or a thing (胸に抱く, 抱いてもらう); いだく a feeling or a thought (疑問を抱く, 抱いてる気持ち, 感情すら抱かない).
    弾く: ひく plays an instrument; はじく flicks or throws off (指で軽く弾く, 後ろに弾かれる, 雨を弾く).
    瞬く: またたく for a star or a light; 目を瞬かせる stays しばたたかせる.
-   摘む: つまむ takes between the fingers (指で摘む, 裾を摘む); つむ picks a flower or a bud. */
+   摘む: つまむ takes between the fingers or chopsticks (指で摘む, 裾を摘む, 寿司を摘む) and is what a fox does (狐に摘まれる, bewitched); つむ picks a flower
+   or a bud. */
 const FEELING = /(?:[感心念意情望想観識欲志夢恋憎怒怨恨]|.愛|感覚|[思想憂願]い|おもい|気持ち?|キモチ|疑問|疑い|疑惑|不安|不満|不審|不信|興味|期待|印象|イメージ|嫉妬|憧れ|怒り|憎しみ|憎悪|嫌悪|恨み|恐怖|恐れ|畏れ|怯え|危惧|懸念|確信|自信|誇り|プライド|トラウマ|コンプレックス|悩み|苦悩|迷い|焦り|焦燥|苛立ち|[悲哀]しみ|悲哀|苦しみ|孤独|喜び|幸せ|感傷|興奮|敬い|尊敬|軽蔑|愛着|嬉しさ|楽しさ|考え|決意|覚悟|誤解|偏見|執着|未練|後悔|感慨|感動|憤り|祈り|秘密|謎|欲求|信頼|警戒|葛藤|衝動|ロマン|誓い|復讐|敬慕|思慕|恋慕|憐れみ|哀れみ|反発|感謝|勇気|見解|意見|主義|戸惑い|躊躇い|ためらい|親しみ|慈しみ|妬み|怖れ|驚き|望み|のぞみ|わくわく|ワクワク|心理|心境|呵責|憧憬|憂鬱|信仰|思い出|想い出|記憶|罪|闇|共感|哀愁|痛み|異論|嫌気|胸中|母性)$/;
 const PLAYED = /ピアノ|ギター|エレキ|アコギ|[ヴバ][ァア]?イオリン|ヴィオラ|ベース|チェロ|ハープ|オルガン|キーボード|三味線|琴|琵琶|ウクレレ|楽器|鍵盤|弦|演奏|伴奏|楽譜|音楽|ソナタ|メロディ|旋律|和音|コード|ショパン|マンドリン|譜面|音色|低音|高音|澄んだ音|発表会|セッション|[曲歌唄]/;
 const FLICKED = /^(?:雨|雨粒|雨音|水|水滴|水しぶき|汗|光|弾|銃弾|弾丸|コイン|硬貨|小石|石|身体|体|剣|刀|刃|攻撃|矢|球|ボール|額|お?でこ|乳首|突起|陰核|クリトリス|引き金|そろばん|算盤)$/;
 const FLICK = /^(?:軽く|[ぴピ][んン]|[ぱパ][ちチ]|デコピン)/;
-const PINCHED = /^(?:裾|袖|端|服|布|頬|鼻|耳|髪|襟|乳首|突起|陰核|クリトリス|ベル|お菓子|菓子|肉)$/;
-const PICKED = /(?:[花芽葉草苺茶実枝菊桜桃梅]|バラ|薔薇|百合|スミレ|タンポポ|ミント|ハーブ|ベリー|イチゴ|いちご)$/;
+const PINCHED = /^(?:裾|袖|端|服|布|頬|鼻|耳|髪|襟|乳首|突起|陰核|クリトリス|ベル|お菓子|菓子|肉|唐揚げ|から揚げ|からあげ|寿司|すし|鮨|刺身|煮豆|ポテト|チョコ|チョコレート|クッキー|おかず|料理|塩|要点)$/;
+const PICKED = /(?:[花芽葉草苺茶実枝菊桜桃梅]|バラ|薔薇|百合|スミレ|タンポポ|ミント|ハーブ|ベリー|イチゴ|いちご|蕾|つぼみ)$/;
 const EYE = /(?:[目瞳眼瞼眸]|まぶた|睫毛|まつ毛|まつげ)$/;
 const QUOTED = /^[”’〟）)」』]$/;
 const STOP = /^[。！？!?「」『』…―]/;
@@ -524,7 +566,11 @@ const VERBS = {
   '止める': { from: 'と', to: 'や', when: givesUp },
   '摘む': { from: 'つ', to: 'つま', when: (tokens, i) => {
     const before = clauseBefore(tokens, i), object = objectOf(before);
-    return PINCHED.test(object) || !before.some(t => PICKED.test(surf(t))) && byFinger(before, /^(?:指先?|本|ピンセット|布)$/);
+    if (PINCHED.test(object)) return true;
+    const passive = /^れ/.test(surf(tokens[i + 1])), by = surf(before[0]) === 'も' ? 2 : 0;
+    const end = tokens.findIndex((t, k) => k > i && STOP.test(surf(t))), rest = tokens.slice(i + 1, end < 0 ? undefined : end), other = rest.some(t => is(t, '名詞') && !PINCHED.test(surf(t))); // 指先で摘まれた茶葉
+    if (passive && (!other || /^れた(?:よう|みたい|気分|気が|顔)/.test(rest.map(surf).join(''))) && surf(before[by]) === 'に' && /^(?:狐|きつね|キツネ)$/.test(surf(before[by + 1]))) return true; // 狐にでも摘まれたような
+    return !(other && /^[れせ]/.test(surf(tokens[i + 1]))) && !before.some(t => PICKED.test(surf(t))) && byFinger(before, other || object ? /^(?:指先?|ピンセット|布|箸|トング)$/ : /^(?:指先?|[二三23２３]本|ピンセット|布|箸|トング)$/);
   } },
 };
 
@@ -570,7 +616,8 @@ function contextReadings(tokens) {
     const verb = Object.hasOwn(VERBS, token.base_form) && token.surface[0] === token.base_form[0] ? VERBS[token.base_form] : null;
     if (verb) {
       const said = kanaOf(token.reading);
-      if (said.startsWith(verb.from) && !said.startsWith(verb.to) && verb.when(out, i)) set(i, verb.to + said.slice(verb.from.length));
+      // つま of 摘ま｜れる is つむ, not yet つまむ
+      if (said.startsWith(verb.from) && !(said.startsWith(verb.to) && said !== verb.to) && verb.when(out, i)) set(i, verb.to + said.slice(verb.from.length));
     }
     const rule = RULES.find(r => r.surface === token.surface && kanaOf(token.reading) === r.from);
     if (!rule) continue;

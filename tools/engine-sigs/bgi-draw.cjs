@@ -24,6 +24,18 @@
 const LAYOUT_SCAN=0x1400;
 const isMovStore=(b,i,base,disp)=>b[i]===0x89&&((b[i+1]>>6)===1)&&((b[i+1]&7)===base)&&b[i+2]===disp;
 
+/* the 2015 build (サクラノ詩) compares no character with 0x8140 and keeps the colour in a register for longer:
+     lea esi,[esp+S] ; mov [esp+..],0 ; call <read a character> ; mov ebx,[esp+S] ; mov esi,eax ; mov eax,ebx
+     mov r,[ebp+C] ; mov ..,[..+30h] ; push r ; ... call <draw the glyph> ; ... or r,0xff000000 */
+function charRead(b,i){
+ return i>=0x14&&b[i]===0x8b&&b[i+1]===0x5c&&b[i+2]===0x24&&b[i+4]===0x8b&&b[i+5]===0xf0&&b[i+6]===0x8b&&b[i+7]===0xc3&&b[i-5]===0xe8&&b[i-20]===0x8d&&b[i-19]===0x74&&b[i-18]===0x24&&b[i-17]===b[i+3]?b[i+3]:-1;
+}
+function inkColor(b,i){
+ if((b[i+1]&0xf8)!==0xc8||b[i+2]||b[i+3]||b[i+4]||b[i+5]!==0xff)return -1;
+ const r=b[i+1]&7;
+ for(let j=Math.max(0,i-0xa0);j+7<i;j++)if(b[j]===0x8b&&b[j+1]===(0x45|r<<3)&&b[j+3]===0x8b&&(b[j+4]>>6)===1&&b[j+5]===0x30&&b[j+6]===(0x50|r))return b[j+2];
+ return -1;
+}
 /* one glyph link site ending at the call at `at` (the call's E8), or null */
 function linkSite(code,at){
  if(code[at]!==0xe8)return null;
@@ -53,13 +65,16 @@ function linkSite(code,at){
  }
  if(prev<0)return null;
  /* the character slot and the colour argument, nearest before the site in the same layout function */
- let ch=-1,color=-1;
+ let ch=-1,color=-1,ch2=-1,color2=-1;
  for(let i=at-8;i>=Math.max(0,at-LAYOUT_SCAN);i--){
   if(ch<0&&code[i]===0x81&&code[i+1]===0x7c&&code[i+2]===0x24&&code[i+4]===0x40&&code[i+5]===0x81&&code[i+6]===0&&code[i+7]===0)ch=code[i+3];
   if(color<0&&code[i]===0x81&&(code[i+1]&0xf8)===0xc8&&code[i+2]===0&&code[i+3]===0&&code[i+4]===0&&code[i+5]===0xff){
    const r=code[i+1]&7;for(let j=i-3;j>=i-8;j--)if(code[j]===0x8b&&code[j+1]===(0x45|r<<3)){color=code[j+2];break;}}
+  if(ch2<0)ch2=charRead(code,i);
+  if(color2<0&&code[i]===0x81)color2=inkColor(code,i);
   if(ch>=0&&color>=0)break;
  }
+ if(ch<0)ch=ch2;if(color<0)color=color2;
  if(ch<0||color<0)return null;
  return {node,ch:ch+4*pushes,prev:prev,color,pushes};
 }

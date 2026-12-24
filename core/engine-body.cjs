@@ -21,8 +21,8 @@
      ToMe_DRAWRUN engine=<e> ready [stream=own]         the text layout of this build was found, said once a connection; own: its line comes
                                                         from the observer's stream too */
 const {formatChars}=require('./text-paths.cjs'),Profiles=require('./profiles/index.cjs');
-const ENGINES=new Set(['siglus','bgi','majiro','mages','reallive','softpal','advhd','fvp','malie','nexas','nscripter','wolf','livemaker','dxlib','cmvs','ddsystem','lightvn','horkeye','med','qlie','luca','silky']);
-/* the observers that read the message window themselves (native/megulithook/WolfBody.h, LiveMakerBody.h, DxLibBody.h, DDSystemBody.h, MalieBody.h, NexasBody.h, CmvsBody.h) and the stream they
+const ENGINES=new Set(['siglus','bgi','majiro','mages','reallive','softpal','advhd','fvp','malie','nexas','nscripter','wolf','livemaker','dxlib','cmvs','ddsystem','lightvn','horkeye','med','qlie','luca','silky','rugp']);
+/* the observers that read the message window themselves (native/megulithook/WolfBody.h, LiveMakerBody.h, DxLibBody.h, DDSystemBody.h, MalieBody.h, NexasBody.h, CmvsBody.h, RugpBody.h) and the stream they
    write its text to (BodyStream.h): with it there, the engine's other text hooks only repeat or cut up the same line. An engine whose
    builds differ in this (RealLive: RealliveMaxBody.h) says so when it is ready, `ready stream=own` */
 const OWN_STREAM='MeguLitBody';
@@ -157,10 +157,15 @@ function grown(h,text){
 /* the text is a message the engine has just put on the page and nobody read yet, whatever it says: 「…」 after 「…」 is the next piece of the
    sentence, not the last one drawn again (core/sentence-pieces.cjs) */
 function fresh(h,text){
- const s=h.engineBody;if(!s||!allowed(h))return false;
+ const m=current(h,text);if(!m||m.key===h.engineBody.heard)return false;
+ h.engineBody.heard=m.key;return true;
+}
+/* the message the engine put on the page last, when the text is that one. So 「…」, an answer, 「…」 again is a line of its own and not the one
+   before the answer drawn again (core/page-text.cjs) */
+function current(h,text){
+ const s=h.engineBody;if(!s||!allowed(h))return null;
  const m=s.message&&!(s.typing?.key>s.message.key)?s.message:s.typing,bare=t=>String(t||'').replace(/[\s\u3000]+/g,'');
- if(!m||m.key===s.heard||bare(m.cells.map(c=>c.ch).join(''))!==bare(text))return false;
- s.heard=m.key;return true;
+ return m&&bare(m.cells.map(c=>c.ch).join(''))===bare(text)?m:null;
 }
 /* A fast skip can end on a line the text stream never hands over (素晴らしき日々: the last lines before a choice). The engine's own record says
    which message is on the page: once the skip key is up and it has stood there without its line, it is delivered from the record */
@@ -258,4 +263,4 @@ function receive(h,line){
 }
 /* a line this module placed is on the game's page now */
 const standing=h=>!!h&&allowed(h)&&!!h.engineBody?.shown;
-module.exports={whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,turned,unsaid,reset};
+module.exports={whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,current,turned,unsaid,reset};
