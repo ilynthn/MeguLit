@@ -241,6 +241,7 @@ test('an original the list does not name stays in the backup',()=>{
 test('restore after a cut-off import leaves what the player changed since, and finishes later',()=>{
  const {base,game,B,journal,lines,originals}=half(),script=path.join('pac','ysbin.ypf'),voice=path.join('pac','voice.ypf');
  try{
+  const staging=path.join(game,'.megulit-japanese-staging');put(staging,{'left.ypf':'unpacked'});
   fs.writeFileSync(journal,lines.join(''));put(game,{'pac/ysbin.ypf':'mine too!','pac/voice.ypf':'my voice'});
   assert.deepEqual(jio.restore(game).skipped.sort(),[voice,script].sort());
   assert.equal(fs.readFileSync(path.join(game,script),'utf8'),'mine too!');assert.equal(fs.readFileSync(path.join(game,voice),'utf8'),'my voice');
@@ -248,6 +249,7 @@ test('restore after a cut-off import leaves what the player changed since, and f
   put(game,{'update1.ypf':'a newer patch'});fs.rmSync(path.join(game,script));fs.rmSync(path.join(game,voice));
   assert.deepEqual(jio.restore(game).skipped,[],'the patch that came back the first time is no longer asked for');
   assert.equal(fs.readFileSync(path.join(game,script),'utf8'),originals[0]);assert.equal(fs.readFileSync(path.join(game,'update1.ypf'),'utf8'),'a newer patch');assert.equal(fs.existsSync(B),false);
+  assert.equal(fs.existsSync(staging),false,'what the cut-off import had unpacked is gone too');
  }finally{fs.rmSync(base,{recursive:true,force:true});}
 });
 test('a damaged backup stops the restore of a cut-off import before anything moves',()=>{
@@ -275,4 +277,11 @@ test('a finished import is not called unfinished and leaves no half copied file 
  assert.equal(fs.existsSync(path.join(game,jio.BACKUP_DIR,'part')),false);assert.equal(fs.readFileSync(path.join(game,'pac','voice.ypf'),'utf8'),'voice');
  for(const e of jio.readManifest(game).files)assert.deepEqual(Object.keys(e).filter(k=>!['file','kind','originalSha256','size','mtime','patchedSha256'].includes(k)),[]);
  assert.deepEqual(jio.restore(game).skipped,[]);assert.deepEqual(tree(game),before);
+});
+test('a game file another program holds stops the import and the game stays as it was',async t=>{
+ const {base,game,jp}=setup(),before=tree(game),fsp=require('node:fs/promises'),rename=fsp.rename;
+ t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
+ t.mock.method(fsp,'rename',async(from,to)=>{if(from===path.join(game,'update1.ypf'))throw Object.assign(Error('EBUSY'),{code:'EBUSY'});return rename(from,to);});
+ await assert.rejects(jio.apply(game,jp,''),/EBUSY/);
+ assert.deepEqual(tree(game),before);
 });

@@ -264,7 +264,7 @@ async function apply(gameDir,source,previousExe='',{archiveToken,beforeWrite,dat
   // Undo what was already done so a failed import never leaves the game half replaced. What cannot be put back now stays in the
   // manifest, so restore() can finish it later.
   let failed=false;
-  for(const e of done.reverse()){const target=path.join(p.gameDir,e.file),keep=path.join(backup,e.file);try{if(e.placed&&stat(target))fs.rmSync(target);if(e.moved)fs.renameSync(keep,target);}catch{failed=true;}}
+  for(const e of done.reverse()){const target=path.join(p.gameDir,e.file),keep=path.join(backup,e.file);try{if(e.placed)fs.rmSync(target,{force:true});if(e.moved)fs.renameSync(keep,target);}catch{failed=true;}}
   if(failed)throw Error('IMPORT_ROLLBACK_INCOMPLETE');
   fs.rmSync(path.join(p.gameDir,BACKUP_DIR),{recursive:true,force:true});throw error;}
  await fsp.rm(path.join(p.gameDir,STAGING_DIR),{recursive:true,force:true});
