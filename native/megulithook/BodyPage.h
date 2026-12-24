@@ -27,13 +27,16 @@ struct Page {
 
   Page(const char *e, void (*s)(const char *)) : engine(e), speak(s) {}
   size_t size() const { return page.glyphs.size(); }
+  // the characters are the same ones: a place worked out from the first few letters alone may be corrected by a little (Light.vn: a comma
+  // moved 2 px with each letter after it, and every letter was a new page)
   static bool Same(const Frame &a, const Frame &b, long *dx, long *dy) { // b begins with a; dx, dy: how far it moved
     if (a.glyphs.empty() || b.glyphs.size() < a.glyphs.size() || a.width != b.width || a.height != b.height) return false;
     *dx = b.glyphs[0].at.x - a.glyphs[0].at.x; *dy = b.glyphs[0].at.y - a.glyphs[0].at.y;
     if (std::labs(*dx) > Shake || std::labs(*dy) > Shake) return false;
     for (size_t i = 0; i < a.glyphs.size(); i++) {
       const EngineBody::Cell &p = a.glyphs[i].at, &q = b.glyphs[i].at;
-      if (p.text != q.text || std::labs(q.x - p.x - *dx) > 1 || std::labs(q.y - p.y - *dy) > 1) return false;
+      const long slack = a.glyphs[i].size / 6 > 1 ? a.glyphs[i].size / 6 : 1;
+      if (p.text != q.text || std::labs(q.x - p.x - *dx) > slack || std::labs(q.y - p.y - *dy) > slack) return false;
     }
     return true;
   }

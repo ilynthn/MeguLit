@@ -2,7 +2,8 @@
 // Light.vn (docs/engine-lightvn-embed.md): which of the engine's text boxes is the dialogue, and where its characters stand. Rules only,
 // without the engine (selftest/lightvntext.cpp).
 //   - every text box is drawn anew each frame, character by character; only the scenario's own boxes are typed out. The one that has
-//     held the longest text is the dialogue: a name plate is typed too, and stays short;
+//     held the longest text is the dialogue: a name plate is typed too, and stays short. A new scene brings new boxes, some at the
+//     address of an old one: what a box held before it was away counts no more;
 //   - a box of small letters over the rows of the dialogue is a reading of it; every other box stays the game's.
 #pragma once
 #include <algorithm>
@@ -14,20 +15,26 @@ namespace LightVnText {
 struct Ink { wchar_t ch; double left, top, right, bottom, em; unsigned rgb; }; // the letter's picture on the canvas, the font's size there
 enum Kind { Unknown, Dialogue, Reading, Other };
 enum : size_t { Long = 8 };               // so many characters are a sentence, not a name
+enum : unsigned long { Away = 500 };      // ms without being drawn (every box on the screen is, each frame) after which a box is another one, or none
+enum : unsigned long { Gone = 200 };      // ms after which the dialogue is not on the screen: the next box that types a sentence is
 enum : unsigned long { Alone = 2000 };    // ms after which the only box that types is the dialogue, however short its text
 inline bool Whole(wchar_t c) { return (c >= 0x3041 && c < 0x3100 && c != 0x30fb) || (c >= 0x3400 && c < 0xa000) || c == 0x3005; } // fills its cell
 inline double Middle(double a, double b) { return (a + b) / 2; }
 inline double Median(std::vector<double> v) { if (v.empty()) return 0; std::sort(v.begin(), v.end()); return v[v.size() / 2]; }
 struct Boxes {
-  struct Box { size_t most = 0; unsigned long typed = 0; };
+  struct Box { size_t most = 0; unsigned long typed = 0, drawn = 0; bool back = false; };
   std::map<const void *, Box> all; const void *dialogue = nullptr;
   // a box was drawn: n characters, still being typed or whole
   void drawn(const void *box, size_t n, bool typing, unsigned long now) {
     auto known = all.find(box); if (known == all.end()) { if (!typing || !n) return; if (all.size() > 256) all.clear(); known = all.emplace(box, Box()).first; known->second.typed = now; }
-    Box &b = known->second; b.most = (std::max)(b.most, n);
+    Box &b = known->second; if (b.drawn && now - b.drawn >= Away) { b.most = 0; b.back = true; }
+    b.drawn = now; b.most = (std::max)(b.most, n);
     if (box == dialogue) return;
     if (!dialogue) { size_t others = 0; for (const auto &o : all) if (o.first != box) others++; if (b.most >= Long || (!others && now - b.typed >= Alone)) dialogue = box; return; }
-    auto now_ = all.find(dialogue); if (typing && (now_ == all.end() || b.most * 2 > now_->second.most * 3)) dialogue = box;
+    if (!typing) return;
+    auto held = all.find(dialogue); if (held == all.end()) { dialogue = box; return; }
+    const Box &d = held->second; const bool away = now - d.drawn >= Gone;
+    if (away ? b.most >= Long : b.most * 2 > d.most * 3 && (!d.back || b.most >= Long)) dialogue = box;
   }
 };
 // a row ends where the next character stands to the left of the one before it

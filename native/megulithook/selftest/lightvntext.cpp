@@ -11,8 +11,15 @@ static void WhichBox() {
   b.drawn(&name, 1, true, 100); b.drawn(&line, 1, true, 100); b.drawn(&name, 4, true, 200); b.drawn(&line, 4, true, 200);
   Check(!b.dialogue, "a name and a line that both type: nothing is said yet");
   b.drawn(&line, 8, true, 400); Check(b.dialogue == &line, "the one that grows to a sentence is the dialogue");
-  b.drawn(&name, 9, true, 900); b.drawn(&name, 9, false, 5000); Check(b.dialogue == &line, "a long name does not take its place");
+  b.drawn(&line, 8, false, 890); b.drawn(&name, 9, true, 900); b.drawn(&name, 9, false, 5000); Check(b.dialogue == &line, "a long name does not take its place");
   b.drawn(&other, 30, true, 9000); Check(b.dialogue == &other, "a scenario that goes on in another box is followed");
+  // a new scene: the old box is gone, the name plate comes first, and may stand at the old one's address
+  Boxes next; next.drawn(&line, 33, true, 1000); next.drawn(&line, 0, false, 1500); Check(next.dialogue == &line, "the first scene's box");
+  next.drawn(&name, 2, true, 9000); Check(next.dialogue == &line, "a name in the new scene is not the dialogue");
+  next.drawn(&other, 7, true, 9100); next.drawn(&other, 8, true, 9130); Check(next.dialogue == &other, "the box that types a sentence is, though the old one held a longer one");
+  Boxes same; same.drawn(&line, 48, true, 1000); same.drawn(&line, 2, true, 9000); same.drawn(&other, 5, true, 9100);
+  Check(same.dialogue == &line, "five letters are not told from a name yet"); same.drawn(&line, 2, false, 9300); same.drawn(&other, 20, true, 9400);
+  Check(same.dialogue == &other, "a name plate at the address of the old dialogue does not stay it");
   Boxes alone; alone.drawn(&line, 2, true, 100); alone.drawn(&line, 2, false, 1000); Check(!alone.dialogue, "a short text waits"); alone.drawn(&line, 2, false, 2100); Check(alone.dialogue == &line, "the only box that types is the dialogue, however short");
 }
 static void Cells() {
@@ -29,4 +36,11 @@ static void Cells() {
   std::vector<Ink> plate{At(0x5c11, 100, 420, 30, 30, 34)}, far_{At(0x304d, 104, 300, 14, 14, 16)};
   Check(!Over(plate, g).n && !Over(far_, g).n, "a name plate and small letters elsewhere are not");
 }
-int main() { WhichBox(); Cells(); return Result(); }
+// これは、そん typed out: the first letters are of different widths, and the comma's cell follows them
+static void Typing() {
+  std::vector<Ink> ink{At(0x3053, 144, 606, 22, 20, 30), At(0x308c, 166, 604, 27, 26, 30), At(0x306f, 200, 604, 26, 26, 30), At(0x3001, 232, 622, 8, 8, 30), At(0x305d, 260, 604, 26, 26, 30), At(0x3093, 290, 604, 27, 26, 30), At(0x306a, 320, 603, 27, 27, 30)};
+  BodyPage::Page page("lightvn", [](const char *) {}); page.hide = true; unsigned long now = 1000;
+  for (size_t n = 1; n <= ink.size(); n++, now += 20) { BodyPage::Frame f; f.width = 1280; f.height = 720; Place(std::vector<Ink>(ink.begin(), ink.begin() + n), &f.glyphs); page.show(f, now); }
+  Check(page.serial == 1 && page.size() == ink.size(), "a line that types stays one page while its cells settle");
+}
+int main() { WhichBox(); Cells(); Typing(); return Result(); }

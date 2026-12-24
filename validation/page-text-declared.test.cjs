@@ -50,3 +50,15 @@ test('an engine that declares nothing is still guessed: no resend, no page (STEI
 test('an engine that declares one sentence per box (Ciel) never keeps a page',()=>{
  for(const above of replay(Profiles.profileFor({engine:'Ciel'})))assert.deepEqual(above,[]);
 });
+
+test('a sentence left open with a comma goes on with the next line only while its first half is still in the game\'s box',()=>{
+ const run=cleared=>{const clock={now:1e6},shown=[];
+  const h=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},m=>{if(typeof m.hookSource==='string'&&m.hookSource)shown.push(m.hookSource);},()=>{},()=>clock.now);
+  h.trace=()=>{};h.send=()=>{};h.state={...h.state,hookActive:true,receivedText:true};h.setProfile(Profiles.profileFor({engine:'lightvn'}));
+  for(const text of ['これは、いつもの朝の様子を、','さっぱりと描いた物語である。']){clock.now+=2000;
+   h.sourcePage({type:'hookSource',sourceName:'MeguLitBody',sourceCode:'HQ@0:Game.exe',origin:'live',text},'lightvn');
+   clock.now+=500;if(cleared)require('../core/engine-body.cjs').receive(h,'ToMe_DRAWRUN engine=lightvn cleared=1');}
+  return shown.at(-1);};
+ assert.equal(run(false),'これは、いつもの朝の様子を、さっぱりと描いた物語である。');
+ assert.equal(run(true),'さっぱりと描いた物語である。','the box was emptied: the first half would be written where the game shows nothing');
+});
