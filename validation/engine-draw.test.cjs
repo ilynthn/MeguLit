@@ -87,3 +87,14 @@ test('a game whose diff turns draw.roles on gets its control file when the profi
   h.setProfile(prof({roles:true}));assert.equal(h.engineDraw.pid,4321);assert.deepEqual(written.at(-1),{clear:false,choiceFrames:[],roles:true});
  }finally{ED.KrkrTransport.prototype.write=orig;h.engineDraw?.stop?.();}
 });
+
+/* 2026-12-24 live test (沙耶の唄 (沙耶之歌)): with the control file gone the engine reported nothing while the hide was off */
+test('Nitroplus keeps its row table once it has hidden; never hidden, nothing is written',()=>{
+ const engineTable={engine:'nitroplus',surface:[722,488]},t=fake();
+ const d=new ED.EngineDraw({profile:prof({engineTable}),transport:t});
+ assert.equal(t.calls.at(-1)[0],'stop','never hidden: no control file');
+ d.setProfile(prof({engineTable,sourceHide:1}));assert.equal(t.calls.at(-1)[1].sourceHide,1);
+ d.setProfile(prof({engineTable}));
+ assert.equal(t.calls.at(-1)[0],'write','the hide off: rows still asked for');assert.equal(t.calls.at(-1)[1].sourceHide,undefined,'and nothing hidden');
+ assert.match(ED.krkrControlText(t.calls.at(-1)[1]),/#table nitroplus surface=722,488/);
+});

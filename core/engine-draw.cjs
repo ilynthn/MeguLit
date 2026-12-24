@@ -238,11 +238,13 @@ class EngineDraw{
   ||this.cfg.backlogSignal===true
   ||this.cfg.embedAll===true||RENPY_ROLES.some(k=>this.cfg[k]===true)
   ||this.cfg.realliveBacklog===true||this.cfg.sourceHide>0
+  /* Nitroplus: once hidden in this process, the rows keep coming with the hide off, so a page read past is known to be gone (core/nitroplus-draw.cjs) */
+  ||this.hidOnce===true&&/^#table nitroplus /.test(this.cfg.table||'')
   ||(this.cfg.layerRoles||[]).length>0
   ||(this.cfg.choiceFrames||[]).length>0
   ||this.cfg.yuzuUnity===true
   ||(this.cfg.yuzuMethods||[]).length>0);}
- sync(){if(this.closed)return;if(this.active)this.transport.write(this.cfg);else this.transport.stop();}
+ sync(){if(this.closed)return;if(this.cfg.sourceHide>0)this.hidOnce=true;if(this.active)this.transport.write(this.cfg);else this.transport.stop();}
  stop(){this.closed=true;return this.transport.stop({terminal:true});}
 }
 
