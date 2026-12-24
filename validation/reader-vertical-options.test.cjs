@@ -49,3 +49,17 @@ test('MS Gothic: a character is there at once and never as its thin bitmap; anot
  const gothic=await fade('originalGothic');assert.match(gothic.skew,/matrix/);assert.equal(gothic.fade,'0s');
  assert.equal((await fade('yuMincho')).fade,'0.07s');
 });
+test('MS Gothic: the characters after a dash are drawn like the ones before it',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t),text='このまま――僕を、見るな。';
+ await page.evaluate(text=>{const b=window.__megulitChinese,z=document.createElement('style');z.textContent='.sentence-text .char-token{-webkit-text-stroke:0!important;text-shadow:none!important}body.no-dash .megulit-dash::after{display:none!important}';document.head.append(z);
+  b.localTokenize=async text=>[{surface:text,reading:text,pos:'助詞',source:'SudachiDict Full'}];b.applyGalPreferences({japaneseFont:'originalGothic',typewriter:false},{persist:false});
+  b.galStatus({hookActive:true,dialogVisible:true,hookSequence:3,hookSourceOrigin:'live',hookSource:text});b.textPlaceMode({on:true,game:'x'});
+  b.textPlacePage({awake:true,armed:true,engineRows:true,client:[1024,576],lines:[{id:'n2system:1',text,rects:[...text].map((_,i)=>[100+i*20,258,20,20])}]});},text);
+ await page.waitForFunction(()=>document.body.classList.contains('megulit-placed')&&document.querySelectorAll('.sentence-text .megulit-dash').length===2);
+ /* the same characters with the stroke of the dash taken off the page: nothing may change in them */
+ const after=async()=>{await new Promise(r=>setTimeout(r,600));return (await page.c.send('Page.captureScreenshot',{format:'png',clip:{x:224,y:254,width:140,height:28,scale:1}})).data;};
+ const withDash=await after();await page.evaluate(()=>document.body.classList.add('no-dash'));const without=await after();
+ await page.evaluate(()=>document.querySelector('.sentence-text').style.setProperty('visibility','hidden','important'));
+ assert.notEqual(await after(),without,'the characters are in the picture');
+ assert.ok(withDash===without,'the characters after the dash changed when its stroke was drawn');
+});
