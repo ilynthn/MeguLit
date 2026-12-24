@@ -484,11 +484,12 @@ static bool Install() {
 }
 // the dialogue goes to the engine as the script wrote it: a blank answer in its place would lay out nothing
 static bool Keeps() { return Installed && (Hide || EngineBody::Waits); }
-// a CP932 answer with nothing to read in it (spaces of either width, line ends)
+// a CP932 answer with nothing to read in it (spaces of either width, line ends, the engine's own marks: \x05 opens a text that goes on on the
+// page, and its blanks laid out in place of サクラノ詩's second sentences took them off the screen)
 static bool Blank(const std::string &s) {
   for (size_t i = 0; i < s.size(); i++) {
     if ((unsigned char)s[i] == 0x81 && i + 1 < s.size() && s[i + 1] == 0x40) { i++; continue; }
-    if (s[i] != ' ' && s[i] != '\r' && s[i] != '\n') return false;
+    if ((unsigned char)s[i] > ' ') return false;
   }
   return true;
 }

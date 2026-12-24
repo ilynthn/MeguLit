@@ -171,7 +171,7 @@ int main(){
   Check(!off&&BgiBody::Keeps(),"while the hide stands aside for the skip key a blank answer is not written either");
   {Logs.clear();Drew.clear();Chain m;m.Add(0x82a0,0,0);m.Type();Check(NoneHidden()&&Count("shown=")==1&&!Count("body=")&&Count("pen=140,520,24")==1,"the message the game draws then is said with its place, as the game's own");m.Free();}
   EngineBody::AskedMask((const unsigned char *)L"\xfeff#cfg roles=0\r\n",24);Check(!BgiBody::Keeps(),"without the layer it is");BgiBody::Hide=was;}
- Check(BgiBody::Keeps()&&BgiBody::Blank("\x81\x40\r\n ")&&BgiBody::Blank("")&&!BgiBody::Blank("\x82\xa0"),"a blank answer is told from a text");
+ Check(BgiBody::Keeps()&&BgiBody::Blank("\x81\x40\r\n ")&&BgiBody::Blank("")&&BgiBody::Blank("\x05\x81\x40\x81\x40")&&!BgiBody::Blank("\x05\x82\xa0")&&!BgiBody::Blank("\x82\xa0"),"a blank answer is told from a text");
  {unsigned char none[0x400];memset(none,0x90,sizeof none);BgiBodySig::Hit h;Check(!BgiBodySig::Find(none,sizeof none,&h),"no typewriter in the code: nothing is found");}
  {// the real bytes of 素晴らしき日々 HD, each piece at its own address
   const unsigned base=0x431000;std::vector<unsigned char> code(0x19000,0xcc);
