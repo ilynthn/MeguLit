@@ -12,6 +12,10 @@ const PATTERNS=Object.fromEntries([...fs.readFileSync(path.join(root,'native','m
 const compiled=name=>{const names=[],src=PATTERNS[name].split(' ').map(t=>t==='??'?'[\\s\\S]':t[0]==='{'?(names.push(t.slice(1,-1)),'([\\s\\S]{4})'):'\\x'+t).join('');return {names,rx:new RegExp(src,'g'),length:PATTERNS[name].split(' ').reduce((n,t)=>n+(t[0]==='{'?4:1),0)};};
 const u32=s=>(s.charCodeAt(0)|s.charCodeAt(1)<<8|s.charCodeAt(2)<<16|s.charCodeAt(3)<<24)>>>0;
 const DRAW_SLOT=8;
+const FIRST=[['Typing',true,'no line records'],['Boxes',false,'no character boxes'],['Pad',false,'another line layout'],['Ink',false,'another line layout'],['Ruby',true,'another reading list'],['World',true,'another way to the screen'],['Camera',true,'another way to the screen']];
+const LATER=[['LateTyping',true,'no line records'],['LateBoxes',false,'no character boxes'],['LateBlock',true,'another line layout'],['LateRow',false,'another line layout'],['LatePad',false,'another line layout'],['LateFade',true,'another line layout'],['LateFirst',true,'another line layout'],['LateRuby',true,'another reading list'],['LateWorld',true,'another way to the screen'],['LateCamera',false,'another way to the screen']];
+/* the first argument, a number, of the call at i: the last thing pushed, one register may be loaded or put away after it */
+const askedFor=(b,i)=>{for(const k of [0,2,3,6])if(b[i-k-2]===0x6a&&b[i-k-1]<=1&&(!k||(b[i-k]|2)===0x8b&&b[i-k+1]>>6===(k===2?3:k===3?1:2)))return b[i-k-1];return -1;};
 /* image: {va, mem: Buffer, text, textSize} */
 function find(image){
  const {va,mem,text,textSize}=image,r={ok:false,why:'',fields:{},ranges:[]},need=(a,n)=>r.ranges.push([a,a+n]),no=why=>{r.why=why;return r;};
@@ -28,14 +32,11 @@ function find(image){
  if(!(r.vtable=vtable('.?AVCTextLayer@@')))return no('no text layer class');
  const plain=vtable('.?AVLayerBase@@');if(!plain)return no('no layer class');
  r.draw=U(r.vtable+4*DRAW_SLOT);r.base=U(plain+4*DRAW_SLOT);if(r.draw===r.base)return no('no drawing of its own');
- {const {rx,length}=compiled('Draw'),s=latin.slice(r.draw-text,r.draw-text+0x60+length);rx.lastIndex=0;const m=rx.exec(s);if(!m)return no('another way of drawing');need(r.draw+m.index,length);set('changed',u32(m[1]));}
- if(!pattern('Typing',true))return no('no line records');
- if(!pattern('Boxes'))return no('no character boxes');
- if(!pattern('Pad')||!pattern('Ink'))return no('another line layout');
- if(!pattern('Ruby',true))return no('another reading list');
- if(!pattern('World',true)||!pattern('Camera',true))return no('another way to the screen');
- if(!(r.add=pattern('Add',true)))return no('no line writer');
- const at=pattern('Key',true);if(!at||r.fields.nameKey!==string('getNameWindowKey')||r.fields.bodyKey!==string('getMessageWindowKey'))return no('no message layer key');
+ const stands=name=>{const {rx,length}=compiled(name),s=latin.slice(r.draw-text,r.draw-text+0x60+length);rx.lastIndex=0;const m=rx.exec(s);if(!m)return false;need(r.draw+m.index,length);return set('changed',u32(m[1]));};
+ const late=!stands('Draw');if(late&&!stands('LateDraw'))return no('another way of drawing');
+ for(const [name,once,why] of late?LATER:FIRST)if(!pattern(name,once))return no(why);
+ if(!(r.add=pattern(late?'LateAdd':'Add',true)))return no('no line writer');
+ const at=pattern(late?'LateKey':'Key',true);if(!at||r.fields.nameKey!==string('getNameWindowKey')||r.fields.bodyKey!==string('getMessageWindowKey'))return no('no message layer key');
  const calls=[];for(let i=latin.indexOf('\xe8');i>=0&&i+5<=textSize;i=latin.indexOf('\xe8',i+1)){const to=(text+i+5+body.readUInt32LE(i+1))>>>0;if(code(to)&&!(to&15))calls.push({at:text+i,to});}
  const owner=a=>{let f=null;for(const c of calls)if(c.to<=a&&a-c.to<0x1000&&(!f||c.to>f.to))f=c;if(f)need(f.at,5);return f?f.to:0;};
  const key=owner(at);let choice=0;{const s=string('getSelectTextKey');if(s){const b=Buffer.alloc(5);b[0]=0x68;b.writeUInt32LE(s,1);for(let i=body.indexOf(b);i>=0;i=body.indexOf(b,i+1)){need(text+i,5);choice=owner(text+i);}}}
@@ -45,7 +46,7 @@ function find(image){
  for(const c of calls){if(c.to!==r.add)continue;need(c.at,5);const writer=owner(c.at);if(!writer)continue;
   for(const w of calls){if(w.to!==writer)continue;need(w.at,5);
    const asked=calls.filter(k=>(k.to===key||choice&&k.to===choice)&&k.at<w.at&&w.at-k.at<0xc00).at(-1);let role=0;
-   if(asked){need(asked.at-2,w.at-asked.at+2);const i=asked.at-text;if(!latin.slice(i,w.at-text).includes('\xcc\xcc\xcc'))role=asked.to!==key?4:body[i-2]===0x6a&&body[i-1]===1?2:1;}
+   if(asked){need(asked.at-8,w.at-asked.at+8);const i=asked.at-text;if(!latin.slice(i,w.at-text).includes('\xcc\xcc\xcc'))role=asked.to!==key?4:askedFor(body,i)===1?2:1;}
    r.sites.push([w.at+5,role]);}}
  if(!r.sites.some(s=>s[1]===1)||!r.sites.some(s=>s[1]===2))return no('no message writer');
  r.ok=true;return r;
@@ -64,12 +65,12 @@ function load(buf){
 const image=g=>{const va=g.va,mem=Buffer.alloc(g.size);for(const [a,hex] of g.segments)Buffer.from(hex,'hex').copy(mem,a-va);return {va,mem,text:g.text,textSize:g.textSize};};
 const read=()=>fs.existsSync(JSON_FILE)?JSON.parse(fs.readFileSync(JSON_FILE,'utf8')):{note:'AdvHD text layer (tools/engine-sigs/advhd-body.cjs): the ranges that decide, static, read only',games:{}};
 function header(fx=read()){
- const id=n=>n.replace(/-/g,'_'),FIELDS=['lines','linesEnd','typing','shown','cells','cellsEnd','boxes','boxesEnd','pad','ink','middleX','middleY','projection','changed'];
+ const id=n=>n.replace(/-/g,'_'),FIELDS=['lines','linesEnd','typing','shown','cells','cellsEnd','boxes','boxesEnd','pad','ink','middleX','middleY','projection','changed',/* the later builds' only: 0 */'scale','vertical','top','gap','rubyHigh','rubyTimes','rowHigh','rowTimes','below','fade','first'];
  const out=['// generated from validation/fixtures/engine-sigs/advhd-body.json (tools/engine-sigs/advhd-body.cjs header)','#pragma once','struct AdvhdWindow{unsigned va;const char*hex;};'];
  for(const [n,g] of Object.entries(fx.games)){out.push('static const AdvhdWindow AdvhdBody_'+id(n)+'[]={',g.segments.map(s=>' {'+s[0]+',"'+s[1]+'"}').join(',\n')+'};','static const unsigned AdvhdSites_'+id(n)+'[][2]={'+g.expect.sites.map(s=>'{'+s+'}').join(',')+'};');}
  out.push('static const char *const AdvhdFields[]={'+FIELDS.map(f=>'"'+f+'"').join(',')+'};');
  out.push('struct AdvhdBodyGame{const char*name;unsigned va,size,text,textSize;const AdvhdWindow*w;int n;unsigned vtable,draw,base,add;const unsigned(*sites)[2];int ns;unsigned f['+FIELDS.length+'];};','static const AdvhdBodyGame AdvhdBodyGames[]={');
- out.push(Object.entries(fx.games).map(([n,g])=>' {"'+n+'",'+[g.va,g.size,g.text,g.textSize,'AdvhdBody_'+id(n),g.segments.length,g.expect.vtable,g.expect.draw,g.expect.base,g.expect.add,'AdvhdSites_'+id(n),g.expect.sites.length].join(',')+',{'+FIELDS.map(f=>g.expect.fields[f]).join(',')+'}}').join(',\n')+'};');
+ out.push(Object.entries(fx.games).map(([n,g])=>' {"'+n+'",'+[g.va,g.size,g.text,g.textSize,'AdvhdBody_'+id(n),g.segments.length,g.expect.vtable,g.expect.draw,g.expect.base,g.expect.add,'AdvhdSites_'+id(n),g.expect.sites.length].join(',')+',{'+FIELDS.map(f=>g.expect.fields[f]||0).join(',')+'}}').join(',\n')+'};');
  return out.join('\r\n').replace(/\r?\n/g,'\r\n')+'\r\n';
 }
 module.exports={find,describe,load,image,header,JSON_FILE,HEADER};

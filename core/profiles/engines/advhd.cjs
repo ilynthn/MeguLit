@@ -11,7 +11,7 @@ const uncalibrated={
 };
 /* only once the engine side found this build's text layout (core/profiles/index.cjs) */
 const uncalibratedReady={hide:{preflight:false,drawsHidden:true,glyphTrial:false}};
-module.exports={engine:'advhd',bodyStream:'EmbedWillplusW1',uncalibrated,uncalibratedReady,
+module.exports={engine:'advhd',bodyStream:'EmbedWillplusW1|EmbedWillplus3:1',/* the later builds' hook: 1 for the typed message, 0 for a name */uncalibrated,uncalibratedReady,
  windowFiles:()=>['Script.arc'],
  messageWindow:dir=>require('../../../services/original-engines/advhd-window.cjs')(dir),
  settings:{source:{scriptSemantics:true}}};
