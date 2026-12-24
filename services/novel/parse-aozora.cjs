@@ -11,7 +11,10 @@
 const RULE = /^-{20,}$/;
 const NOTE = /［＃[^］]*］/g;
 const KANJI = '\\p{Script=Han}々〆〇ヶヵ仝〓\\u{f0000}-\\u{10ffff}';
-const RUBY = new RegExp(`｜([^｜《》]+)《([^《》]+)》|([${KANJI}]+)《([^《》]+)》`, 'gu');
+/* 没写｜的，注音属于《前面同一种字连成的一串：answer《アンサー》、Ｋ《ケー》、ロンドン《倫敦》。几种字和青空文庫自己的转换器
+   aozora2html 分得一样；都不是的只取一个字（？《クエスチョンマーク》） */
+const RUNS = [`[${KANJI}]+`, `[A-Za-z0-9#\\-&',]+[.;"?!)]?`, '[Ａ-Ｚａ-ｚ０-９Α-Ωα-ωА-Яа-я−＆’，．]+', '[ァ-ヴーヽヾ]+', '[ぁ-んゝゞ]+', '[^\\s《》｜［］]'];
+const RUBY = new RegExp(`｜([^｜《》]+)《([^《》]+)》|(${RUNS.join('|')})《([^《》]+)》`, 'gu');
 
 function detect(text) {
   const head = String(text || '').slice(0, 6000);
