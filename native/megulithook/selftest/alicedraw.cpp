@@ -263,6 +263,22 @@ int main()
     AliceDraw::H[K_LOG].lib = c.lib[K_LOG]; AliceDraw::H[K_LOG].orig = FakeLog;
     InterlockedExchange(&AliceDraw::Installed, 1);
 
+    // learning mode switched on again, or MeguLit started again, while the game runs: the new reader has heard nothing yet
+    {
+      Control r{}; const char *again = "#cfg roles=0 aliceReader=41 aliceText=1\r\n";
+      Check(ParseControl(again, strlen(again), r) && r.on && r.reader == 41, "the session's number is read");
+      Check(AliceDraw::Welcome(r), "the first reader is taken at once");
+      AliceDraw::State("ToMe_DRAWRUN engine=alicesoft on: %s", "test");
+      InterlockedExchange(&AliceDraw::On, 1);
+      Logs.clear();
+      Check(AliceDraw::Welcome(r) && Logs.empty(), "the same reader is told nothing twice");
+      r.reader = 42;
+      Check(!AliceDraw::Welcome(r) && Logs.empty(), "another reader: what is observed is let go first");
+      InterlockedExchange(&AliceDraw::On, 0);
+      Check(AliceDraw::Welcome(r) && Logged("on: test"), "then it is told that the game is read");
+      Logs.clear();
+    }
+
     // off: everything passes
     Say("\x82\xa0\x82\xa2"); Draw(5000, "\x82\xa0");
     Check(Logged2.size() == 1 && Shown[5000] == "\x82\xa0" && AliceDraw::NP == 0, "switched off, the calls pass and nothing is kept");

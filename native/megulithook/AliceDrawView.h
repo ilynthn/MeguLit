@@ -246,7 +246,7 @@
         // the source again
         const DWORD now = GetTickCount();
         if (!Since) Since = now | 1;
-        else if (now - Since > 2000 && InterlockedCompareExchange(&Led, 2, 0) == 0) Msg::Log("ToMe_DRAWRUN engine=alicesoft off: the message window does not lead to its text");
+        else if (now - Since > 2000 && InterlockedCompareExchange(&Led, 2, 0) == 0) State("ToMe_DRAWRUN engine=alicesoft off: the message window does not lead to its text");
       }
       if (sprite && Led != 2)
       {
@@ -256,6 +256,8 @@
       }
       return result;
     }
+    // a new reader does not know the picture size: the next window tells it again
+    static void Again() { InterlockedCompareExchange(&Led, 0, 1); }
     // the watcher thread: a window that is not drawn any more has no characters on the screen
     static void Tick()
     {
@@ -297,11 +299,11 @@
         void *at[3] = {(void *)(uintptr_t)glyph, draw, update}, *gate[3] = {(void *)&OnGlyph, (void *)&OnDraw, (void *)&OnUpdate}, **orig[3] = {&Glyph, (void **)&Draw, (void **)&Update};
         for (int i = 0; i < 3 && !why; i++) if (MH_CreateHook(at[i], gate[i], orig[i]) != MH_OK || MH_EnableHook(at[i]) != MH_OK) why = "hook failed";
       }
-      if (why) { Failed = true; Msg::Log("ToMe_DRAWRUN engine=alicesoft off: %s", why); return false; }
+      if (why) { Failed = true; State("ToMe_DRAWRUN engine=alicesoft off: %s", why); return false; }
       InterlockedExchange(&Ready, 1);
       InterlockedExchange(&Installed, 1);
       // told now, not with the first window: until then LunaHook's stream gives the title's buttons as a sentence (Rance X)
-      Msg::Log("ToMe_DRAWRUN engine=alicesoft on: message window view");
+      State("ToMe_DRAWRUN engine=alicesoft on: message window view");
       return true;
     }
   }

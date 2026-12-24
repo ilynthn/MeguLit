@@ -135,6 +135,15 @@ test('a System4 game without a seed asks for the engine\'s reader; the control f
  assert.match(written,/ aliceText=1 aliceHide=1\r\n/);
  draw.setHiding(false);
  assert.match(written,/ aliceText=1\r\n/);
+ /* learning mode switched on again while the game runs: the observer sees that this is another session and says again what it reads */
+ const session=text=>/ aliceReader=(\d{1,5}) aliceText=1/.exec(text)?.[1];
+ const first=session(written);
+ assert.ok(first);
+ draw.setHiding(true);
+ assert.equal(session(written),first,'one session keeps its number');
+ const numbers=new Set([first]);
+ for(let i=0;i<5;i++){new ED.EngineDraw({profile:{...p,aliceCalls:calls},transport:{write(c){written=ED.krkrControlText(c);},stop(){}}});numbers.add(session(written));}
+ assert.ok(numbers.size>1);
  /* a line that is not a library call never reaches the file */
  assert.ok(!('aliceText' in ED.settings({...p,aliceCalls:['#alice parts PartsEngine n=1 text=0\r\n#cfg embedAll=1','#alice log X n=1 add=0']})));
 });
