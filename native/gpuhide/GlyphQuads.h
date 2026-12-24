@@ -86,22 +86,30 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
     A third: the box shows other text than the line's for half a second and no line came for it (a log that pages through old lines
     in the same box): that text is left to the game. The cells of the sheet the line was drawn from tell the two apart. */
  bool followText = false, boxAway = false, boxNext = false, postAtFirst = false;
- bool otherText = false; std::set<long long> drawnCells, lineCells, lastCells; unsigned cellsAt = 0;
+ std::wstring boxText; bool otherText = false; std::set<long long> drawnCells, lineCells, lastCells; unsigned cellsAt = 0;
  unsigned textFrame = 0, postFrame = 0, boxSeq = 0, boxFrames = 0, boxSince = 0, boxAt = 0; std::set<void *> tookText;
  void Sampled(void *tex, void *rt) {
   if (!followText || !learned || textFrame != frameNo || tex == rt) return;
   if (tex == areaRt) tookText.insert(rt); else if (rt == areaRt && tookText.count(tex)) postFrame = frameNo;
  }
  void SayBox(bool away) { boxAway = boxNext = away; if (emit) emit(std::string("ToMe_GPUHIDE box ") + (away ? "0" : "1")); }
+ /* the sheets that show something, but nothing in the text's rows, while a line stands in the box (the key help under it). When the box
+    comes back they are up before the first character, sliding in, and a line as long as them was placed on them */
+ std::set<void *> labelTex;
+ void NoteLabels() {
+  labelTex.clear(); if (!drawBatches) return;
+  for (auto &kv : groups) { const Group &g = kv.second; if (g.prevFrame != frameNo - 1 || g.rt != areaRt || g.frame.empty() || LearnedAtlas(g.tex)) continue;
+   if (std::none_of(g.frame.begin(), g.frame.end(), [&](const Rect &r) { return BodyInBand(r); })) labelTex.insert(g.tex); } }
  void FollowText(unsigned now) {
   tookText.clear(); if (!followText) return;
   const bool drawn = textFrame && textFrame == frameNo - 1, post = postFrame && postFrame == frameNo - 1;
-  if (boxSeq != seq) { boxSeq = seq; boxFrames = 0; boxNext = otherText = false; lineCells.clear(); lastCells.clear(); cellsAt = now; if (boxAway) SayBox(false); }
+  if (boxSeq != seq && text == boxText) boxSeq = seq; // the same line armed again (hiding switched off and on): a box that was put away still is
+  if (boxSeq != seq) { boxSeq = seq; boxText = text; boxFrames = 0; boxNext = otherText = false; lineCells.clear(); lastCells.clear(); cellsAt = now; if (boxAway) SayBox(false); }
   bool strange = false;
   if (drawn) {
    if (drawnCells != lastCells) { lastCells = drawnCells; cellsAt = now; }
-   const bool still = now - cellsAt >= 500; if (lineCells.empty() && still) lineCells = drawnCells;
-   if (!lineCells.empty()) { size_t same = 0; for (long long c : drawnCells) same += lineCells.count(c); if (same == lineCells.size()) lineCells = drawnCells; /* typed on after a pause */ else strange = same * 2 < drawnCells.size(); }
+   const bool still = now - cellsAt >= 500; if (lineCells.empty() && still) { lineCells = drawnCells; NoteLabels(); }
+   if (!lineCells.empty()) { size_t same = 0; for (long long c : drawnCells) same += lineCells.count(c); if (same == lineCells.size()) lineCells = drawnCells; /* typed on after a pause */ else strange = same * 2 < (std::max)(drawnCells.size(), lineCells.size()); }
    otherText = strange && (still || otherText);
   }
   if (!boxFrames) { if (!drawn) return; postAtFirst = post; boxSince = now; }
@@ -613,6 +621,7 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
    if (drawBatches && learned && fromAtlas && hit && textFrame == frameNo - 1 && !BodyInBand((*hit)[0])) hit = nullptr; // the text box still shows text: as many characters elsewhere are not the line
    if (!hit) continue;
    if (learned && !fromAtlas) {
+    if (labelTex.count(g.tex)) continue;
     if (moved && movedGroup) ambiguousMove = true;
     else if (moved) { movedGroup = &g; movedRects.swap(a); }
     continue;
@@ -646,8 +655,10 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
   for (auto &kv : byRt) {
    if (kv.second.size() < 2 || (learned && (kv.second[0]->rtW != areaW || kv.second[0]->rtH != areaH))) continue;
    std::vector<Rect> fresh, live; Group *big = kv.second[0]; size_t most = 0;
-   for (Group *g : kv.second) { const std::vector<Rect> &last = g->prevFrame == frameNo - 1 ? g->frame : g->prev; for (auto &r : last) if (earlierRects.empty() || !Earlier(r)) live.push_back(r); if (last.size() > most) { most = last.size(); big = g; }
+   for (Group *g : kv.second) { if (learned && labelTex.count(g->tex)) continue; const std::vector<Rect> &last = g->prevFrame == frameNo - 1 ? g->frame : g->prev; for (auto &r : last) if (earlierRects.empty() || !Earlier(r)) live.push_back(r); if (last.size() > most) { most = last.size(); big = g; }
     for (auto &s : g->keys) if ((int)(s.second.firstAt - since) >= 0 && !EarlierGlyph(GroupKey(g->rt, g->tex), s.first)) fresh.push_back(s.second.r); }
+   if (drawBatches && learned) { /* labels in the game's small letters, with their icons from another sheet, are no characters of the line here either */
+    auto other = [&](const Rect &r) { return !BodyHeight(r); }; live.erase(std::remove_if(live.begin(), live.end(), other), live.end()); fresh.erase(std::remove_if(fresh.begin(), fresh.end(), other), fresh.end()); }
    std::vector<Rect> a = Chars(Cluster(Chars(live))), b = Chars(Cluster(Chars(fresh)));
    if (log && (now / 500) != ((now - 17) / 500)) log("frame %u target rt=%p pages=%u live=%u fresh=%u n=%u", frameNo, kv.first, (unsigned)kv.second.size(), (unsigned)a.size(), (unsigned)b.size(), n);
    std::vector<Rect> keep; const std::vector<Rect> *hit = Match(a, b, keep); if (!hit) continue;

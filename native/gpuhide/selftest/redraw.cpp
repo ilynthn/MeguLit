@@ -58,10 +58,11 @@ int main() {
         G.Frame(now, 1280, 720); } };
     G.Line(L"もう大丈夫…", now); frames(60, true, always); const size_t still = box.size(); frames(4, false, always); frames(20, true, always); const size_t blink = box.size();
     frames(30, true, true); const std::string menu = box.empty() ? "" : box.back(); frames(10, true, always); const std::string left = box.empty() ? "" : box.back();
-    frames(40, false, false); const std::string gone = box.empty() ? "" : box.back(); G.Line(L"次の台詞です", now); frames(1, true, always); const std::string next = box.empty() ? "" : box.back();
+    frames(40, false, false); const std::string gone = box.empty() ? "" : box.back(); G.Off(); G.Line(L"もう大丈夫…", now); frames(20, false, always); const std::string again = box.empty() ? "" : box.back(); G.Line(L"次の台詞です", now); frames(1, true, always); const std::string next = box.empty() ? "" : box.back();
     if (!on) { ok(box.empty(), "the box is not followed without the option (the kernel)"); continue; }
     ok(!still && !blink, "follow text: a line that stands, and one missing for four frames, says nothing");
     if (always) ok(menu.empty(), "follow text: a game that repaints its picture on every frame is not under a menu"); else ok(menu == "0" && left == "1", "follow text: a menu over the blurred picture takes the line away and gives it back");
+    ok(again == "0", "follow text: the same line armed again does not bring back a box that is still away");
     ok(gone == "0" && next == "1", "follow text: the box put away takes the line away, the next line brings it back");
   }
   /* the box pages through old lines (a log) without a line of the hook: that text is the game's own; a run of dots handed over as one
@@ -75,7 +76,21 @@ int main() {
     frames(30, 0, 0, false, false); G.Line(L"もう大丈夫…", now); frames(100, 6, 0, false, true); ok(chars.find(" n=6 rects=340,550,32,32") != std::string::npos && !left, "as many characters in the key help are not the line");
     frames(60, 8, 10, false, false); ok(box.back() == "0" && left == 8, "follow text: old text paged through in the box is left to the game, the reader's line goes");
     frames(10, 6, 0, false, false); ok(box.back() == "1" && !left, "follow text: the line back in the box is hidden and read again");
+    frames(60, 7, 5, true, false); ok(box.back() == "0" && left == 7, "follow text: an old line of one character that the line has too is old text all the same"); frames(10, 6, 0, false, false);
     chars.clear(); G.Line(L"‥", now); frames(100, 9, 20, true, true); ok(chars.find(" n=1 rects=340,550,32,32") != std::string::npos && !left, "a run of one character that came as a single one is placed on its first glyph");
     chars.clear(); G.Line(L"ココは‥ド", now); frames(60, 5, 30, false, true); ok(chars.find(" n=5 rects=340,550,32,32") != std::string::npos && !left && box.back() == "1", "the line after it is placed whole"); }
+  /* the box comes back after a scene change: the key help, from a sheet of its own or small letters of the text's sheet with icons from
+     another, slides in before the first character of the line and has as many quads as the line has characters */
+  for (bool own : { true, false }) { std::string first, last; GlyphLearner G; G.followText = G.drawBatches = true; G.emit = [&](const std::string &s) { if (s.find("ToMe_CHARS") == 0) { if (first.empty()) first = s; last = s; } };
+    unsigned now = 1000; int left = 0;
+    auto row = [](float x, float y, float h, int count, int cell) { std::vector<Quad> v; for (int i = 0; i < count; i++) { Quad q{}; q.x0 = x + i * (h - 2); q.y0 = y; q.x1 = q.x0 + h; q.y1 = y + h; q.u0 = (cell + i) / 56.f; q.u1 = q.u0 + 1 / 56.f; q.v1 = 1 / 47.f; q.first = i; v.push_back(q); } return v; };
+    auto frames = [&](int f, int count, int cell, bool help, int text) { for (int k = 0; k < f; k++, now += 16) { const int c = k < text ? 0 : (std::min)(count, (k - text) / 3);
+        if (c) left = c - (int)G.Draw((void *)1, 1792, 1504, nullptr, 1280, 720, 1280, 720, row(340, 550, 32, c, cell), now).size();
+        const float y = 686.f + (std::max)(0, 12 - k * 3);
+        if (help) G.Draw((void *)2, 1024, 1024, nullptr, 1280, 720, 1280, 720, row(600, y, 20, own ? 12 : 6, 30), now);
+        if (help && !own) G.Draw((void *)1, 1792, 1504, nullptr, 1280, 720, 1280, 720, row(720, y, 20, 6, 40), now); G.Frame(now, 1280, 720); } };
+    G.Line(L"もう大丈夫だよ…", now); frames(100, 8, 0, true, 0); frames(60, 0, 0, false, 0); first.clear();
+    G.Line(L"♪～～♪～♪～♪～～～…", now); frames(120, 12, 10, true, 20);
+    ok(first.find(" n=12 rects=340,550,32,32") != std::string::npos && last.find(" n=12 rects=340,550,32,32") != std::string::npos && !left, "as many quads in the key help that comes back first are not the line"); }
   return fail ? 1 : 0;
 }

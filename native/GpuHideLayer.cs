@@ -43,7 +43,7 @@ public static partial class HookBridge {
  /* hide.gpuHoldLine: the DLL lets go of a line 60 s after the last push (its guard against a MeguLit that stopped answering). While the line
     is still armed here it is pushed again every 30 s, so a line read for longer than a minute stays hidden. */
  static volatile bool ProfileGpuHold;static string GpuArmedLine="";static DateTime GpuArmedAt;
- /* the line on screen, armed again as soon as the original is to be hidden again (Alt+H back): the game sends no new line for it */
+ /* the line on screen, armed again as soon as the original is to be hidden again (Alt+H back): the game sends no new line for it. */
  static volatile string GpuLastText="";
  static void GpuHold(DateTime now){string last=GpuLastText;if(ProfileGpuHold&&!GpuSent&&!SkipHeld&&!String.IsNullOrEmpty(last)&&GpuWanted())GpuLine(last);lock(GpuGate){if(ProfileGpuHold&&GpuSent&&GpuArmedLine!=""&&(now-GpuArmedAt).TotalSeconds>=30){GpuArmedAt=now;GpuSend(GpuArmedLine);}}}
  static void GpuControlConnected(StreamWriter writer){
@@ -111,6 +111,8 @@ public static partial class HookBridge {
     ReplacementEnabled=true;GpuLine(line);if(!sent("LINE "+line))return false;
     var later=DateTime.UtcNow.AddSeconds(31);GpuHold(later);if(!sent(""))return false; /* without gpuHoldLine a line is pushed once */
     ProfileGpuHold=true;GpuHold(DateTime.UtcNow);if(!sent(""))return false;GpuHold(later);if(!sent("LINE "+line))return false;
+    string mode=GlyphMode;try{GlyphMode="blank";c.gdiProbe=true;ReplacementEnabled=false;CoverOff=true;GpuDisarm();if(!sent("OFF"))return false;GpuHold(DateTime.UtcNow);GpuLine(line);if(!sent(""))return false; /* Alt+H: this line and the next stay the game's own */
+     ReplacementEnabled=true;GpuDisarm();GpuHold(DateTime.UtcNow);if(!sent("LINE "+line))return false;}finally{GlyphMode=mode;c.gdiProbe=false;CoverOff=false;} /* and back: hidden again without a new line */
     c.role=2;GpuLine(line);if(!sent("OFF"))return false;GpuHold(later.AddSeconds(60));return sent("");
    }finally{
     lock(GpuGate){GpuCtlPipe=null;GpuSent=false;}
@@ -119,7 +121,8 @@ public static partial class HookBridge {
   }
  }
  // The same streams the glyph hide (E667) serves: the selected stream without write-back, with replacement on or probing.
- static bool GpuWanted(){lock(Gate){Candidate c;bool blank=GlyphMode=="blank";return !GpuSact2Ready&&!HookTarget.ChineseText&&Enabled&&(ReplacementEnabled||ProbeWanted||blank)&&Selected!=""&&Candidates.TryGetValue(Selected,out c)&&(c.gdiProbe||RememberedHide(c)||blank&&GdiProbeable(c)||ConvertedLine(c)||GlyphMode=="dot"&&GlyphAll);}} /* 2026-11-15 (沙耶の唄 with in-place drawing on: nothing was hidden): 文字显示 in place sends glyph mode blank, which means the line must vanish;
+ static volatile bool CoverOff; /* the user switched hiding off (Alt+H): glyph mode blank alone hides nothing any more, the next line is the game's own again */
+ static bool GpuWanted(){lock(Gate){Candidate c;bool blank=GlyphMode=="blank";return !GpuSact2Ready&&!HookTarget.ChineseText&&Enabled&&(ReplacementEnabled||ProbeWanted||blank&&!(ProfileGpuHold&&CoverOff))&&Selected!=""&&Candidates.TryGetValue(Selected,out c)&&(c.gdiProbe||RememberedHide(c)||blank&&GdiProbeable(c)||ConvertedLine(c)||GlyphMode=="dot"&&GlyphAll);}} /* 2026-11-15 (沙耶の唄 with in-place drawing on: nothing was hidden): 文字显示 in place sends glyph mode blank, which means the line must vanish;
     a game whose glyphs the font layer cannot blank (rasterised once and reused) is hidden here instead, also without replacement or probe. */ /* text-arch: in ①'s dot mode (compositor) the GDI probe is never switched on, the stream is still the dialogue */
  static int GpuWantLog=-1;static string GpuPageLog="";static volatile bool GpuPageOn;
  static void GpuLine(string text){GpuLastText=text??"";bool w=GpuWanted();if((w?1:0)!=GpuWantLog){GpuWantLog=w?1:0;string why;lock(Gate){Candidate c;Candidates.TryGetValue(Selected??"",out c);why="enabled="+Enabled+" replace="+ReplacementEnabled+" probe="+ProbeWanted+" mode="+GlyphMode+" gdiProbe="+(c!=null&&c.gdiProbe)+" embed="+(c!=null&&c.embed)+" probeable="+(c!=null&&GdiProbeable(c))+" converted="+ConvertedLine(c);}Diagnostic("gpu hide wanted="+w+" ("+why+")");}if(w){string s;lock(Gate){s=Selected;}GpuArm(s,text);}else GpuDisarm();}
