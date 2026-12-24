@@ -444,6 +444,7 @@
       let font=Math.max(6,baseFont*preferences.rubyScale);
       const maxLift=Math.max(minGap,space-minGap-font);
       const rest=Math.min(Math.max(minGap+travel,baseFont*.22),maxLift);
+      let alone=font,fits=false; /* the size this row alone has room for */
       const rowOffset=(Number(String(preferences.rubyRowOffsets||'').split(',')[rowIndex])||0)*(parseFloat(root.getPropertyValue('--megulit-ruby-unit'))||1);
       let lift=rest-yOffset-rowOffset; /* E255 free ±100; E264 plus this row's own offset */
       if (compact && previous) {
@@ -462,14 +463,18 @@
         /* the room is measured between the rows' font boxes: a box can be taller than its font (2026-12-22 TyranoScript: 27 px text on
            34 px boxes left 5 px between the boxes and 12 px between the text) */
         const cur = rows[rowIndex], fill = cur?.height > 0 && cur.em > 0 ? Math.min(1, cur.em / cur.height) : 1;
+        fits = true;
         const own = previous ? previous.bottom : -Infinity, above = Math.max(own, placed ? bridge.placedRowAbove?.(glyph.top, glyph.height, fill) ?? -Infinity : -Infinity);
         const slack = glyph.height * .04, high = glyph.top + glyph.height * (1 - fill) / 2 + slack;
         let low = above - slack + Math.max(1, strokeGap);
         /* 2026-12-25 (NScripter, 20 px text on 28 px rows): measured on boxes that stand on whole pixels, the same room came out 1 or 2 px apart
            from row to row, and the readings of a page were 8.8, 10 and 10.8 px and changed as sentences were added. On rows the engine spaces
-           evenly the room is its own spacing, the same for all of them */
+           evenly the room is its own spacing, the same for all of them; rows of different spacing all take the narrowest. A row with less room
+           than that (a name on a layer of its own above it) keeps its own */
         const even = placed && Number.isFinite(above) ? bridge.placedRowRoom?.(fill) : null, room = even > 0 ? even + 2 * slack - Math.max(1, strokeGap) : 0;
-        if (room > 0 && Math.abs(high - low - room) <= Math.max(2, glyph.height * .1)) low = high - room;
+        const loose = Math.max(2, glyph.height * .1);
+        if (Number.isFinite(above)) alone = Math.min(font, (high - low + loose) * .8 / scaleY);
+        if (room > 0 && high - low >= room - loose) low = high - room;
         if (Number.isFinite(above) && boxTop - (lift + font) * scaleY < low) {
           /* never the whole room (2026-12-24, 22 px text on 35 px rows: a 12 px reading in 13 px read as part of the row above): a
              fifth of it stays free, most of that under the row above, so the reading belongs to its own characters */
@@ -482,12 +487,16 @@
       node.style.setProperty('--megulit-ruby-row-x',rowX+'px');
       node.style.setProperty('--megulit-ruby-lift',lift+'px');
       canvas.font=font+'px '+family;
-      items.push({node,reading,left:rect.left+(offset+rowX)*scale,right:rect.right+(offset+rowX-trailing)*scale,
+      items.push({node,reading,own:alone,sizeKey:fits&&placed&&rect.width>0&&glyph.height>0&&(waits||!first.classList.contains('megulit-unplaced'))?reading+'@'+Math.round(rect.left)+','+Math.round(rect.top)+'/'+Math.round(baseFont*scaleY*10)+'*'+preferences.rubyScale:'',left:rect.left+(offset+rowX)*scale,right:rect.right+(offset+rowX-trailing)*scale,
         top:glyph.top,font,width:(canvas.measureText(reading).width+([...reading].length-1)*spacing*font)*scale,
         limitLeft,limitRight,priority:node.childElementCount});
     }
     // One reading size for the whole sentence (user: 一样大最好): the smallest that fits any of its rows.
-    const common=Math.min(...items.map(i=>i.font));for(const i of items){i.width*=common/i.font;i.font=common;}
+    const common=Math.min(...items.map(i=>i.font)),before=sentence.__megulitRubySizes,text=sourceText(sentence),grows=before?.text&&text.includes(before.text)?before.sizes:null,sizes=new Map();
+    /* 2026-12-25 the engine can add a row to a sentence that is already on screen (NScripter: one sentence in two messages). What is there keeps
+       the size it was shown at as long as its own row has the room; only the new rows get smaller */
+    for(const i of items){const was=i.sizeKey&&grows?.get(i.sizeKey),size=was>common&&was<=i.own+.05?was:common;i.width*=size/i.font;i.font=size;if(i.sizeKey)sizes.set(i.sizeKey,size);}
+    if(sizes.size)sentence.__megulitRubySizes={text,sizes}; /* nothing stands yet: what was shown before still counts */
     {const n=Math.min(16,rows.length);if(n&&n!==window.__megulitRubyRows){window.__megulitRubyRows=n;dispatchEvent(new Event('megulit-ruby-rows'));}} /* E270: the rows of the current sentence, not the most ever seen */
     if (placed) {
       // The game fixes every word's centre. Keep the requested height and fit only readings that
