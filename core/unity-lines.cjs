@@ -18,6 +18,7 @@
 const TP = require('./text-paths.cjs');
 
 const ROLES = new Set(['line', 'name']);
+const PLATE = 910001; // the game's own name plate among the reader's extra rows
 const MAX_CELLS = 4000;
 const CLOSED = /[。！？!?」』）)♪】〉》…―—]\s*$/u;
 const KANJI = /[㐀-鿿々〆ヶ]/u;
@@ -171,6 +172,16 @@ function receive(hooks, raw) {
   if (hooks.unityLines?.pid !== pid) hooks.unityLines = { pid };
   const artemis = hooks.profile?.engine === 'artemis', canvas = artemis ? require('./engine-text-rows.cjs').canvasOf(hooks, 'artemis') : null;
   for (const r of feed(hooks.unityLines, raw)) {
+    /* the name plate the game goes on drawing itself: only its place counts, a translation above the line keeps off it */
+    if (r.role === 'name' && !artemis) {
+      const plate = hooks.unityLines.plate;
+      if (r.rects.length && !r.hidden) {
+        hooks.unityLines.plate = true;
+        hooks.glyphExtra({ type: 'hookGlyphExtra', state: 'placed', kind: 'n', id: PLATE, game: true, text: r.text.replace(/\n/g, ''), rects: r.rects, canvas: [r.sw, r.sh] });
+        continue;
+      }
+      if (plate) { hooks.unityLines.plate = false; hooks.glyphExtra({ type: 'hookGlyphExtra', state: 'gone', id: PLATE }); }
+    }
     if (artemis) {
       r.engine = 'artemis';
       /* 1x1: places in the picture the engine composes. Any other size is the window's, which the engine had already fitted them to */

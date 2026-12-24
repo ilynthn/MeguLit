@@ -1184,6 +1184,8 @@ static volatile bool SkipHeld;static int BurstRun;const int BurstSkipLines=8;sta
   if(s=="ToMe_UNITYLINE on")UnityLinesOn=true;
   else if(s=="ToMe_UNITYLINE off")UnityLinesOn=false;
  }
+ /* so what a write-back into such a setter once broke (a colour of its own per character) says nothing about the component being covered */
+ static bool UnsafeFor(string name,int role,string code){return !(UnityLinesOn&&(UnitySetter(code)||Printer(code)))&&Unsafe(name,role);}
  static bool UnityLinesAnswer(ThreadParam tp,string text){
   if(!UnityLinesOn)return false;
   bool selected;
@@ -1388,7 +1390,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
   if(liveGuest&&tp.ctx2==0x4E414D45&&code.EndsWith(":JIT:YUZU",StringComparison.Ordinal))role=2;
   // AVG32's streams cannot write back; what each character is comes from the engine (native/megulithook/Avg32Body.h).
   if((name=="avg3216d"||name=="avg3217d")&&tp.ctx2>=1&&tp.ctx2<=3)role=(int)tp.ctx2;
-  if(embed&&!EmbedTextPolicy.Writable(role)){embed=false;Diagnostic("role "+role+" "+name+" read-only: the engine marks it as name/other text, not the displayed dialogue");}if(embed&&Unsafe(name,role)){embed=false;Diagnostic("embed unsafe (learned) "+name+" role "+role+": read-only");}if(IsSharedResourceStream(name)){bool first=!SharedResourceStream;SharedResourceStream=true;Diagnostic("shared stream "+name+": dialogue-only embed");if(first&&Connected)ApplySettings();}if(tp.processId!=Pid)return;if((code??"").Contains(":Naninovel.UI:RevealableText:SetTextValue:"))name="Naninovel:RevealableText.SetTextValue";
+  if(embed&&!EmbedTextPolicy.Writable(role)){embed=false;Diagnostic("role "+role+" "+name+" read-only: the engine marks it as name/other text, not the displayed dialogue");}if(embed&&UnsafeFor(name,role,code)){embed=false;Diagnostic("embed unsafe (learned) "+name+" role "+role+": read-only");}if(IsSharedResourceStream(name)){bool first=!SharedResourceStream;SharedResourceStream=true;Diagnostic("shared stream "+name+": dialogue-only embed");if(first&&Connected)ApplySettings();}if(tp.processId!=Pid)return;if((code??"").Contains(":Naninovel.UI:RevealableText:SetTextValue:"))name="Naninovel:RevealableText.SetTextValue";
   lock(Gate){
    bool guestWriter=liveGuest&&embed;
    GuestSite guestSite=liveGuest?GuestSiteFor(code,name,tp):null;
@@ -2187,7 +2189,9 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
    /* draw.unityLines: the hook covers the component, so the same line goes back as it is, also with a colour of its own inside; off again = the veil */
    reset();UnityLinesInfo("ToMe_UNITYLINE on");
    if(ask(line,S)!=""||ask(line,T)!=""||ask("<color=#ff0000>"+line.Substring(0,4)+"</color>"+line.Substring(4),S)!=""||cover())return false;
-   UnityLinesInfo("ToMe_UNITYLINE off");reset();if(String.IsNullOrEmpty(ask(line,S)))return false;
+   /* a setter an earlier run learned not to write back to is still the dialogue the hook covers */
+   MarkUnsafe("self-test");if(!Unsafe("TMP_Text.set_text",0)||UnsafeFor("TMP_Text.set_text",0,tmp))return false;
+   UnityLinesInfo("ToMe_UNITYLINE off");if(!UnsafeFor("TMP_Text.set_text",0,tmp))return false;var written=new ManualResetEvent(false);DiskLater(()=>written.Set());if(!written.WaitOne(5000))return false;File.Delete(file);reset();if(String.IsNullOrEmpty(ask(line,S)))return false;
    /* #696 review: the hook keeps every answer 500 ms, so the selected line's redraws ask again. They get the same answer from the memo without the work of a first answer (the skip-burst count stays as it was: a first answer of a line already shown sets it to 0); a twin asking the same line is decided again every time (its JaTwinHiddenAt moves); LeaveGen, the generation or a switch in the state misses */
    reset();{string first=ask(line,S);if(String.IsNullOrEmpty(first))return false;lock(Gate)BurstRun=5;lock(answers)answers.Clear();
     if(ask(line,S)!=first)return false;lock(Gate){if(BurstRun!=5)return false;}
