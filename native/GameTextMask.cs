@@ -678,7 +678,7 @@ public sealed class GameTextMask : IDisposable {
     // null with a reason when there is nothing to read ("no text", "moving": the picture did not stand still, "no picture": the window gave no frame, "read failed" with the message).
     // Read only when the host asks, never on a timer; the game's own text is on screen then (the hide has given way), and
     // MeguLit draws nothing over it. No pixels leave the bridge.
-    volatile bool LayoutBusy;bool LayoutOn,LayoutPending;string LayoutSource="";int LayoutTries,LayoutEpoch;DateTime LayoutDue;
+    volatile bool LayoutBusy,LayoutOn;bool LayoutPending;string LayoutSource="";int LayoutTries,LayoutEpoch;DateTime LayoutDue;
     byte[] LayoutPrev;Size LayoutPrevSize;List<Rectangle> LayoutPrevLines,LayoutShown;
     readonly TextErase.Settle LayoutStill=new TextErase.Settle();
     /* what was found on this line's last picture and how it looked there: a next picture that is the same is not searched again
@@ -712,8 +712,11 @@ public sealed class GameTextMask : IDisposable {
     public void Calibrate(bool on){
         if(on==LayoutOn)return;LayoutOn=on;LayoutEpoch++;LayoutPrev=null;LayoutPrevLines=null;LayoutShown=null;LayoutStill.Reset();
         LayoutPending=false;LayoutSource="";
+        if(!on&&!LayoutBusy)LayoutEnd();
         if(on)CoverWarm(LastWidth,LastHeight);else if(!(CoverOn&&(CoverLocate||CoverInPlace)))TextDetect.Release(DetectWanted);
     }
+    /* the capture session of the calibration goes with it; not on the bridge's loop: the helper may take a moment to end */
+    static void LayoutEnd(){System.Threading.ThreadPool.QueueUserWorkItem(delegate{GameCapture.EndLayout();});}
     public void CalibrateLine(string text,bool hidden=false){if(!LayoutOn||String.IsNullOrWhiteSpace(text))return;LayoutHidden=hidden;LayoutSource=text;LayoutEpoch++;LayoutStill.Reset();LayoutPending=true;LayoutTries=0;LayoutDue=DateTime.UtcNow.AddMilliseconds(250);}
     /* the frames of one line's reading: Settle compares pictures of the same page, which gives every other reader one frame */
     CaptureSchedule.FrameGroup LayoutFrames;int LayoutFramesFor;
@@ -733,7 +736,7 @@ public sealed class GameTextMask : IDisposable {
             /* no frame now (another capture holds the turn): a few more tries for this line, then it is given up as unread */
             catch(OperationCanceledException){if(epoch==LayoutEpoch&&source==LayoutSource){if(++LayoutTries<6){LayoutPending=true;LayoutDue=DateTime.UtcNow.AddMilliseconds(160);}else CoverOut.Enqueue(new{type="layoutRows",source=source,rows=(object)null,reason="no picture"});}}
             catch(Exception error){if(epoch==LayoutEpoch)CoverOut.Enqueue(new{type="layoutRows",source=source,rows=(object)null,reason="read failed",message=error is InvalidOperationException?error.Message:error.GetType().Name});}
-            finally{LayoutBusy=false;}
+            finally{LayoutBusy=false;if(!LayoutOn)LayoutEnd();}
         }){IsBackground=true,Priority=System.Threading.ThreadPriority.BelowNormal}.Start();
     }
     // a window BitBlt gives no picture of (a flip-model D3D game): GameCapture.LayoutFrame; a few pictures per line, only while calibrating

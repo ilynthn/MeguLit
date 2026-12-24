@@ -302,7 +302,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
      DirectPlay is prepared while the game runs, anything else is remembered for this folder */
   if(!privateLaunchPolicy)featureWatch=require('../core/windows-features.cjs').watch(gameDir,{trace,onFeature:feature=>{if(/^directplay$/i.test(feature)){const dp=require('../core/directplay.cjs').prepare(gameDir,{root,exe:game.executable,all:true});trace('directplay',dp);}}});
   const prepareEnginePath=async()=>{if(disabled())return;try{let ownerTestGrant=null;try{const P=require('../core/profiles/index.cjs'),engine=P.engineId(profile.engine||game.engine||require('../core/library.cjs').engineOf(path.dirname(game.executable))?.name);ownerTestGrant=await require('../core/owner-tests.cjs').resolve(root,{exe:game.executable,engine});}catch{}let prefs={};try{prefs=JSON.parse(fs.readFileSync(path.join(root,'data','preferences.json'),'utf8'))||{};}catch{}textPath=await require('../core/text-paths-launch.cjs').prepare({root,exe:game.executable,profile,original,gameId:game.id,title:game.title,ownerTestGrant,unityPlugin:name=>require('./adapt-components.cjs').useNative(componentGame,'runtime/unity-text/'+name),enabled:prefs.ownTextOutput===true||(()=>{try{return JSON.parse(fs.readFileSync(path.join(root,'data','config','gal-preferences.json'),'utf8')).textRenderer==='compositor';}catch{return false;}})(),trace});}catch(error){textPath=null;trace('text-paths-failed',{error:String(error?.message||error).slice(0,160)});}};
-  const processGone=pid=>{try{process.kill(Number(pid),0);return null;}catch(error){return error.code==='ESRCH'?0:null;}};
+  const processGone=pid=>require('./process-gone.cjs').watchGone(pid,{list:()=>require('./game-process.cjs').processList(root)});
   /* gone() gives the game's exit code once it has ended, null while it runs */
   const joinEnginePath=gone=>{try{const tp=require('../core/text-paths-launch.cjs');const join=(n=0)=>{if(!currentLaunch()||disabled()){textPath.session.stop();return;}const hook=runtime?.reader?.gal?.hooks;if(hook){if(textPath.path==='web')textPath.owner=state;tp.attach(textPath,hook);return;}if(n<20)setTimeout(()=>join(n+1),1500).unref?.();};join();textPath.connect().catch(()=>{});
     const exitWatch=setInterval(()=>{const code=gone();if(code!==null){clearInterval(exitWatch);try{textPath.session.exited(code);Promise.resolve(textPath.session.stop()).then(()=>runtime?.forgetTextPath?.(textPath.session),()=>{});}catch{}}},2000);exitWatch.unref?.();}catch(error){trace('text-paths-attach-failed',{error:String(error?.message||error).slice(0,160)});}};
@@ -380,7 +380,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
    const localeExe=['rgss','web'].includes(textPath?.path)?textPath.exe:game.executable,options={trace,playOnly:disabled(),cancelled,args:textPath?.path==='web'?textPath.args:[],follow:textPath?null:followStart};let result=await lib.locale.launch(localeExe,options);
    if(result.needLocaleEmulator){trace('locale-emulator-install',{});await lib.locale.ensure();result=await lib.locale.launch(localeExe,options);if(result.needLocaleEmulator)throw Error('LOCALE_EMULATOR_REQUIRED');}
    state={pid:result.gamePid,started:result.started,locale:'japanese'};
-   if(textPath?.path==='web')joinEnginePath(()=>processGone(state.pid));
+   if(textPath?.path==='web')joinEnginePath(processGone(state.pid));
   }else if(elevation||windowsLaunch){
    stage='windows-launch';
    await require('./game-process.cjs').shellOpen(root,game.executable);
@@ -485,7 +485,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
    /* ③ dot font: the game must live 20 s with it, or the crash canary turns it off for this game */
    if(fontDot)fontDot.watch(state?.pid);
    /* ③ the engine path joins the hook reader once the game is up; its exit code goes to the crash canary */
-   if(textPath&&textPath.path!=='rgss')joinEnginePath(()=>state?.locale==='japanese'?processGone(state.pid):child.exit?child.exit.code??-1:null);
+   if(textPath&&textPath.path!=='rgss')joinEnginePath(state?.locale==='japanese'?processGone(state.pid):()=>child.exit?child.exit.code??-1:null);
   }
   if(textPath?.path==='rgss'){runtime?.trackTextPath?.(textPath);const tp=require('../core/text-paths-launch.cjs');const join=(n=0)=>{if(textPath.session.stopped)return;if(!currentLaunch()||disabled()){textPath.session.stop();return;}const hook=runtime?.reader?.gal?.hooks;if(hook){tp.attach(textPath,hook);return;}if(n<20)setTimeout(()=>join(n+1),1500).unref?.();};textPath.session.watch(state?.pid);join();}
   if(ownerPublisher&&(!Number.isSafeInteger(state?.pid)||state.pid<1||state.unverified))throw Error('OWNER_PUBLISHER_CHILD_UNCONFIRMED');
