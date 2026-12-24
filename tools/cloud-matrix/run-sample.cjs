@@ -324,6 +324,8 @@ async function pressOwn(p) {
   const said = clicks().reverse().find(l => Math.abs(l.x - x) < 3 && Math.abs(l.y - y) < 3);
   const B = { name: b.name, rows: rows(p), kept: said ? !!said.isolated : null, changed: await desk('diff', 'before', 'after', ...g.client) }; (R.buttons ||= []).push(B); log('button', B); await shot('button-' + b.name + '-after', { box: g.client, frame: 'after' });
   if (b.toggle) { await desk('click', x, y); await sleep(900); }
+  if (b.leave) for (let k = 0; k < 3 && !B.kept; k++) { // it opened a page of the game's: out of it again with a right click, or everything after is judged on that page
+    if (await desk('diff', 'before', 'after', ...g.client) < .02) break; await at(g, .5, .35, 'right'); await sleep(1500); await desk('grab', 'after'); B.left = await desk('diff', 'before', 'after', ...g.client); }
 }
 const rows = p => { const ys = []; for (const r of p.rects) if (!ys.some(y => Math.abs(y - r[1]) < r[3] * .6)) ys.push(r[1]); return ys.length; };
 /* The game's own log: wheel up over the window, then back. "Back" is decided by the picture of the line taken before (nothing is switched off for it: some engines take a line up again only from the next one on) */
@@ -395,7 +397,7 @@ function judge() {
   if (R.backlog && R.backlog.back === false) why('log-open', R.backlog.left); if (R.backlog && (R.backlog.reader === false || R.backlog.after && !R.backlog.after.includes(true))) why('lost-after-log', R.backlog.after.includes(true) ? 'back on a later line' : 'nor on the next lines');
   if (R.backlog?.over?.drawn > .01 && R.backlog.over.share >= .3) why('log-overlap', JSON.stringify(R.backlog.over));
   if (R.backlog?.line) { const b = R.backlog.line; if (b.ruby[0] && !b.ruby[1] || b.cn[0] && !b.cn[1]) why('log-line-bare', JSON.stringify(b)); }
-  if (R.steady) { const s = R.steady; if (s.retyped.length) why('twitch-retyped', `${s.retyped.length} in ${s.lines} lines, ${s.retyped[0].gap} ms`); if (s.sizes.length) why('twitch-size', `${s.sizes.length}: ${s.sizes[0].c} ${s.sizes[0].from} > ${s.sizes[0].to}${s.sizes[0].reading ? ' (reading)' : ''}`); }
+  if (R.steady) { const s = R.steady; if (s.retyped.length) why('twitch-retyped', `${s.retyped.length} in ${s.lines} lines, ${s.retyped[0].gap} ms`); if (!s.sizes.length && s.across?.length) why('twitch-size', `${s.across.length}: ${s.across[0].from} > ${s.across[0].to} (readings of like lines)`); if (s.sizes.length) why('twitch-size', `${s.sizes.length}: ${s.sizes[0].c} ${s.sizes[0].from} > ${s.sizes[0].to}${s.sizes[0].reading ? ' (reading)' : ''}`); }
   if (R.buttons?.some(b => b.kept)) why('button-dead', R.buttons.filter(b => b.kept).map(b => b.name).join(' '));
   if (R.word && !R.word.popup) why('word-dead'); if (R.word && !R.word.sameLine) why('word-click-advanced'); if (R.stuck) why('stuck'); if (R.lost && L.length < 4) why('walk-lost');
   if (R.choices.some(c => c.items.length && !c.taken)) why('choice-dead');
