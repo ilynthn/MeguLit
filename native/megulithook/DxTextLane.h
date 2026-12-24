@@ -7,7 +7,9 @@
 //   - a game that draws each character once, on a picture it keeps, never shows a held one by itself: what is not drawn again is handed back
 //     to be drawn for it (lost), and such a game is left alone from then on (once): nothing in it says when its page is cleared;
 //   - text that stands in the window all at once (options, a page set to instant) is not known to be dialogue: it stays the game's. The
-//     same page coming back (the window was put away for a moment) is.
+//     same page coming back (the window was put away for a moment) is;
+//   - a reading (ruby) is drawn with a font of its own, smaller, just over a row of the window: it goes with the dialogue, and
+//     PaintedText.h tells the reader which characters it reads.
 // No Windows call and no clock in here (selftest/bodypage.cpp).
 #pragma once
 #include <cstdlib>
@@ -29,10 +31,18 @@ struct Lane {
   std::vector<Piece> now; std::vector<Track> tracks; unsigned frame = 0;
   bool known = false, fresh = false, instant = false, odd = false; unsigned font = 0; long x = 0, y = 0, size = 0, bottom = 0; size_t step = 1; int without = 0; unsigned long away = 0;
   std::string last;                             // all the text of the page before, to know it again
+  std::vector<long> lines;                      // the rows of the window in the frame before (its first row while there were none)
   bool once = false; std::vector<Piece> held, holding, lost; unsigned long heldAt = 0; Piece given{}; // given: the last one handed back
   explicit Lane(BodyPage::Page &p) : page(p) {}
 
   bool inWindow(unsigned f, long px, long py, long s) const { return known && f == font && s == size && py >= y - 1 && py <= bottom + size * 5 / 2 && px >= x - size * 2; }
+  // small characters just over a row of the window: its reading (the same rule as PaintedText::Frame)
+  bool over(long px, long py, long s) const {
+    if (!known || s * 10 > size * 7 || px < x - size * 2) return false;
+    if (lines.empty()) return y >= py + s / 2 && y - py <= s * 2;
+    for (long r : lines) if (r >= py + s / 2 && r - py <= s * 2) return true;
+    return false;
+  }
   Track *track(unsigned f, long px, long py) { for (Track &t : tracks) if (t.font == f && std::labs(t.x - px) <= 1 && std::labs(t.y - py) <= 1) return &t; return nullptr; }
   // a row that begins here may be the dialogue: not known yet
   bool holds(const Piece &p, unsigned long t) {
@@ -47,7 +57,7 @@ struct Lane {
   bool draw(const Piece &p, bool hide, unsigned long t) {
     if (now.size() < 4000) now.push_back(p);
     if (!hide || odd || once) return false;
-    if (inWindow(p.font, p.x, p.y, p.size)) return !instant;
+    if (inWindow(p.font, p.x, p.y, p.size) || (!p.cells.empty() && over(p.cells[0].x, p.cells[0].y, p.size))) return !instant;
     if (!given.cells.empty() && goesOn(given, p)) { once = true; return false; }
     if (!holds(p, t)) return false;
     holding.push_back(p); return true;
@@ -104,7 +114,11 @@ struct Lane {
   }
   void window(const std::vector<Row> &all, int width, int height, bool hide, unsigned long t) {
     std::vector<PaintedText::Letter> letters; long low = y; std::string text; bool strange = false;
-    for (const Row &r : all) if (inWindow(r.font, r.x, r.y, r.size)) { letters.insert(letters.end(), r.letters.begin(), r.letters.end()); text += r.text; if (r.y > low) low = r.y; }
+    std::vector<long> rows;
+    for (const Row &r : all)
+      if (inWindow(r.font, r.x, r.y, r.size)) { letters.insert(letters.end(), r.letters.begin(), r.letters.end()); text += r.text; if (r.y > low) low = r.y; rows.push_back(r.y); }
+      else if (over(r.x, r.y, r.size)) { for (PaintedText::Letter l : r.letters) { l.reading = true; letters.push_back(l); } text += r.text; }
+    lines.swap(rows);
     for (const Piece &p : now) if (p.odd && inWindow(p.font, p.x, p.y, p.size)) strange = true;
     odd = strange;
     if (letters.empty()) {

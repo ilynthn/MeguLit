@@ -15,11 +15,19 @@ struct Program {
     put({0x90, 0x90, 0x6a, flag, 0xe8}); const unsigned rel = to - (unsigned)(at + 4); memcpy(&b[at], &rel, 4); at += 4;
     put({0x90}); if (clean < 0x80) put({0x83, 0xc4, (int)clean}); else { put({0x81, 0xc4}); memcpy(&b[at], &clean, 4); at += 4; }
   }
-  Program() {
+  // the GCC way (a game built with the library's MinGW package): every argument written with mov, the first one last, the place of
+  // the text as two floats in the 4th and 5th (xy); after the call at most the caller's own room is freed (room: an add esp of that size)
+  void gcc(int flag, unsigned to, unsigned args, unsigned room, bool xy) {
+    for (unsigned d = args - 4; d; d -= 4) if (xy && (d == 12 || d == 16)) put({0xd9, 0x5c, 0x24, (int)d}); else put({0xc7, 0x44, 0x24, (int)d, 0, 0, 0, 0});
+    put({0xc7, 0x04, 0x24, flag, 0, 0, 0, 0xe8}); const unsigned rel = to - (unsigned)(at + 4); memcpy(&b[at], &rel, 4); at += 4;
+    if (room) { put({0x81, 0xc4}); memcpy(&b[at], &room, 4); at += 4; put({0x5b, 0xc3}); }
+  }
+  explicit Program(bool calls = true) {
     for (unsigned f : {0x1200u, 0x1300u, 0x1400u}) b[f] = 0x55;
     memcpy(&b[Say], "Can't Draw Message.", 20); memcpy(&b[Name], "\x82\x63\x82\x77\x83\x89\x83\x43\x83\x75\x83\x89\x83\x8a", 15);
     const unsigned say = Va + Say; b[0x1290] = 0x68; memcpy(&b[0x1291], &say, 4);
     for (int i = 0; i < 0x40; i++) put({0x90});
+    if (!calls) return;
     for (int k = 0; k < 4; k++) call(k & 1, 0x1400, 0x48);
     for (int k = 0; k < 4; k++) call(k & 1, 0x1300, 0x30);
   }
@@ -34,6 +42,9 @@ static void Signatures() {
   Check(w.draw == 0x401200 && w.render > w.update && w.update > 0x403000, "the message window's two calls are the first pair");
   p.windows(); m = p.image(); calls = DxTextSig::Calls(m); Check(!WolfBodySig::Find(m, calls, say).draw, "two places that fit: nothing is taken over");
   Program q; for (int k = 0; k < 4; k++) q.call(k & 1, 0x1200, 0x54); m = q.image(); Check(!DxTextSig::Find(m, DxTextSig::Calls(m)).at, "two string draws: nothing is taken over");
+  Program g(false); for (int k = 0; k < 5; k++) g.gcc(k & 1, 0x1400, 0x80, k < 2 ? 0x8c : 0, true); for (int k = 0; k < 3; k++) g.gcc(k & 1, 0x1300, 0x34, 0, false);
+  m = g.image(); d = DxTextSig::Find(m, DxTextSig::Calls(m));
+  Check(d.at == 0x401400 && d.abi && d.abi->clean == 0x80, "built with MinGW: the stores before the call tell the arguments, not the add esp after it; a helper without the place is not it");
 }
 
 // ---- a stand-in library (the 18 arguments of the older versions) and a game's screen
