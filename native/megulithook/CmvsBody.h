@@ -49,11 +49,16 @@ static void Unsay(Object &o) {
   for (size_t i = 0; i < o.said.size(); i++) if (!o.said[i].empty()) Msg::Log("ToMe_ENGINE_TEXT engine=cmvs ev=gone id=o%d.%u", (int)(&o - Objects), (unsigned)i);
   o.said.clear();
 }
+// objects pushed out of their slot while characters of theirs were left unpainted: painted again at their own next turn (the engine
+// gives a turn only to an object that is there, so it is not touched before)
+static BYTE *Owed[MaxObjects]; static int OwedNext = 0;
+static bool Owes(BYTE *at) { for (BYTE *&o : Owed) if (o == at) { o = nullptr; return true; } return false; }
 static Object *Slot(BYTE *at, bool make) {
   Object *old = Objects;
   for (Object &o : Objects) { if (o.at == at) return &o; if (o.used < old->used) old = &o; }
   if (!make) return nullptr;
-  Unsay(*old); *old = Object(); old->at = at; return old;
+  if (old->taken && old->at) { Owed[OwedNext] = old->at; OwedNext = (OwedNext + 1) % MaxObjects; }
+  Unsay(*old); *old = Object(); old->at = at; old->taken = Owes(at); return old;
 }
 static void NameGone() { if (!NameSaid.empty()) Msg::Log("ToMe_ENGINE_TEXT engine=cmvs ev=gone id=name"); NameSaid.clear(); }
 static void SayName(const Letter &first, const std::string &text) {
@@ -107,9 +112,10 @@ static void Adopt(BYTE *object, Object &o) {
 }
 // the object's turn is over
 static void Look_(BYTE *object) {
-  Turned = GetTickCount(); Object *o = Slot(object, false); if (!o) return;
-  o->used = Turned | 1;
+  Turned = GetTickCount(); Object *o = Slot(object, false);
   auto paint = [&](BYTE *c, bool on) { if (Read<int>(c, Appearing) && Read<int>(c, Wait)) return; if (BYTE *s = Sprite(Read<BYTE *>(object, 0), nullptr, Read<DWORD>(c, Handle))) *(int *)(s + Found.f.get("flag")) = on; };
+  if (!o) { if (Owes(object)) Chain(object, [&](BYTE *c, size_t) { paint(c, true); }); return; }
+  o->used = Turned | 1;
   auto game = [&] { if (o->taken) Chain(object, [&](BYTE *c, size_t) { paint(c, true); }); o->taken = false; };
   if (!o->roles.empty() && o->roles[0] >= Option) { if (!Options(object, *o, paint)) { Unsay(*o); game(); } return; }
   if (!Current && o->window && Read<BYTE *>(object, (int)Found.f.get("list")) && Read<int>(object, (int)Found.f.get("shown"))) { Adopt(object, *o); Current = object; }
