@@ -16,6 +16,12 @@ namespace NScripterGive
   {
     Mark marks[MaxMarks]; int count = 0, w = 0, h = 0, cell = 0; // w x h: the game's canvas; cell: the font's height on it
     LOGFONTA font = {}; bool hasFont = false;
+    // a copy of what is on the page
+    void Take(const Page &p)
+    {
+      memcpy(marks, p.marks, p.count * sizeof(Mark));
+      count = p.count; w = p.w; h = p.h; cell = p.cell; font = p.font; hasFont = p.hasFont;
+    }
     // the glyph is drawn enlarged and once more for bold: the same character at the same place is one mark
     void Add(const char *s, int bytes, int x, int y, COLORREF ink, int id = 0)
     {
@@ -53,21 +59,55 @@ namespace NScripterGive
     }
     return n;
   }
+  inline bool Drawable(const Page &p, int count, int cw, int ch) { return count > 0 && p.w > 0 && p.h > 0 && cw > 0 && ch > 0; }
+  // The font the page is drawn with on a client cw x ch, kept as long as it stays the same. The first text GDI draws with a font can
+  // stand for seconds: MakeReady lets that happen while the page is still hidden, so showing the original does not wait for it.
+  struct Pen
+  {
+    HFONT font = nullptr; LOGFONTA made = {};
+    int ready = 0; // so many marks of the page were drawn with it before
+    bool Take(const Page &p, int cw, int ch) // true: another font than before
+    {
+      LOGFONTA lf = p.font;
+      // the game's font is made three times the size (it is smoothed by hand): back to the size on the canvas
+      const int big = p.hasFont && lf.lfHeight ? abs(lf.lfHeight) : 0, size = cw == p.w ? p.cell : MulDiv(p.cell, ch, p.h);
+      lf.lfWidth = big ? MulDiv(lf.lfWidth, size, big) : 0;
+      lf.lfHeight = lf.lfHeight > 0 ? size : -size;
+      lf.lfCharSet = SHIFTJIS_CHARSET;
+      lf.lfQuality = ANTIALIASED_QUALITY;
+      if (font && !memcmp(&lf, &made, sizeof lf)) return false;
+      if (font) DeleteObject(font);
+      font = CreateFontIndirectA(&lf); made = lf; ready = 0;
+      return true;
+    }
+  };
+  // the characters of the hidden page, drawn once where nobody sees them
+  inline void MakeReady(const Page &p, HWND window, int cw, int ch, Pen &pen)
+  {
+    if (!Drawable(p, p.count, cw, ch)) return;
+    if (p.count < pen.ready) pen.ready = 0; // another page
+    if (!pen.Take(p, cw, ch) && pen.ready == p.count) return;
+    HDC screen = GetDC(window);
+    if (!screen) return;
+    HDC dc = CreateCompatibleDC(screen);
+    HBITMAP bmp = CreateCompatibleBitmap(screen, 2 * abs(pen.made.lfHeight) + 1, 2 * abs(pen.made.lfHeight) + 1);
+    HGDIOBJ was = SelectObject(dc, bmp), old = SelectObject(dc, pen.font);
+    SetBkMode(dc, TRANSPARENT);
+    for (int i = pen.ready; i < p.count; i++) TextOutA(dc, 0, 0, p.marks[i].text, (int)strlen(p.marks[i].text));
+    GdiFlush();
+    pen.ready = p.count;
+    SelectObject(dc, old); SelectObject(dc, was);
+    DeleteObject(bmp); DeleteDC(dc);
+    ReleaseDC(window, screen);
+  }
   // the marks on a device context whose client is cw x ch. A client as wide as the canvas is not scaled (a window menu takes the
   // canvas's last rows, NScripterTextSig::VisibleHeight). `count`: the first so many marks.
-  inline void Draw(const Page &p, int count, HDC dc, int cw, int ch)
+  inline void Draw(const Page &p, int count, HDC dc, int cw, int ch, Pen &pen)
   {
-    if (!count || p.w <= 0 || p.h <= 0 || cw <= 0 || ch <= 0) return;
+    if (!Drawable(p, count, cw, ch)) return;
     const bool one = cw == p.w;
-    LOGFONTA lf = p.font;
-    // the game's font is made three times the size (it is smoothed by hand): back to the size on the canvas
-    const int made = p.hasFont && lf.lfHeight ? abs(lf.lfHeight) : 0, size = one ? p.cell : MulDiv(p.cell, ch, p.h);
-    lf.lfWidth = made ? MulDiv(lf.lfWidth, size, made) : 0;
-    lf.lfHeight = lf.lfHeight > 0 ? size : -size;
-    lf.lfCharSet = SHIFTJIS_CHARSET;
-    lf.lfQuality = ANTIALIASED_QUALITY;
-    HFONT font = CreateFontIndirectA(&lf);
-    HGDIOBJ old = SelectObject(dc, font);
+    pen.Take(p, cw, ch);
+    HGDIOBJ old = SelectObject(dc, pen.font);
     SetBkMode(dc, TRANSPARENT);
     SetTextAlign(dc, TA_LEFT | TA_TOP);
     for (int pass = 0; pass < 2; pass++)
@@ -79,7 +119,6 @@ namespace NScripterGive
         TextOutA(dc, x, y, m.text, (int)strlen(m.text));
       }
     SelectObject(dc, old);
-    DeleteObject(font);
   }
   // a few pixels of what was drawn: the game painting over it shows as another colour there
   struct Seen { int n = 0; POINT at[MaxProbes]; COLORREF c[MaxProbes]; };

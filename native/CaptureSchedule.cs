@@ -4,6 +4,14 @@ using System.IO.MemoryMappedFiles;
 using System.Runtime.InteropServices;
 using System.Threading;
 
+// A lock the window loop also takes, held by a worker below normal priority. With every core busy such a worker gets a turn only every
+// few seconds, and the loop would wait that long for the lock: while it holds the lock it runs at the loop's priority.
+internal sealed class LoopLock : IDisposable {
+ readonly object gate;readonly Thread thread=Thread.CurrentThread;readonly ThreadPriority own;
+ internal LoopLock(object gate){this.gate=gate;own=thread.Priority;if(own<ThreadPriority.Normal)thread.Priority=ThreadPriority.Normal;Monitor.Enter(gate);}
+ public void Dispose(){Monitor.Exit(gate);if(thread.Priority!=own)thread.Priority=own;}
+}
+
 // The bridge publishes the current page and activity. All helpers share the
 // same capture mutex and per-purpose cooldowns. No pixels leave the caller.
 internal sealed class CaptureSchedule : IDisposable {

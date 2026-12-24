@@ -578,19 +578,27 @@ namespace NScripterText
   {
     static bool given = false;
     static NScripterGive::Seen seen;
+    static NScripterGive::Page page;
+    static NScripterGive::Pen pen;
     static int drawn = 0, painted = 0;
+    RECT client;
     AcquireSRWLockShared(&PageLock);
     HWND window = PageWindow;
+    page.Take(Page);
+    ReleaseSRWLockShared(&PageLock);
+    // without PageLock: the game takes it for every character, and would stand still as long as GDI does
+    if (window && GetClientRect(window, &client)) NScripterGive::MakeReady(page, window, client.right, client.bottom, pen);
+    AcquireSRWLockShared(&PageLock);
+    window = PageWindow;
     // the page was turned since: nothing of it is on screen any more
     const int marks = back ? Page.count : Orphans < Page.count ? Orphans : Page.count;
     const int count = window && marks && !Away() && (!PageStart() || Page.marks[Page.count - 1].id) ? marks : 0;
-    RECT client;
     if (count && GetClientRect(window, &client))
       if (HDC dc = GetDC(window))
       {
         if (!given || drawn != count || NScripterGive::Gone(dc, seen))
         {
-          NScripterGive::Draw(Page, count, dc, client.right, client.bottom);
+          NScripterGive::Draw(Page, count, dc, client.right, client.bottom, pen);
           NScripterGive::Look(Page, count, dc, client.right, client.bottom, &seen);
           if (!given) { painted = 0; Msg::Log("ToMe_NSCRIPTER gave the page back: %d characters", count); }
           painted++;
@@ -606,7 +614,8 @@ namespace NScripterText
     return given;
   }
   // Drawing on the window has its own thread: the first TextOut of a font can stand for seconds in GDI, and the hide switch must
-  // reach the game meanwhile (a line shown then stayed the game's). While the page is given back it is looked after every frame:
+  // reach the game meanwhile (a line shown then stayed the game's). It also gets that first use over while the page is still hidden
+  // (MakeReady). While the page is given back it is looked after every frame:
   // a game with an animated cursor paints its whole window several times a second, and the text would blink
   inline volatile LONG Back = 0; // the game's text is to be seen
   inline void Tend(bool back)

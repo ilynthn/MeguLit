@@ -23,11 +23,28 @@ namespace Util { inline bool CheckFile(const wchar_t *) { return false; } }
 static bool host_connected = true;
 static uintptr_t processStartAddress = 0;
 static std::vector<std::string> Records;
-namespace Msg { inline void Log(const char *f, ...) { char s[4096]; va_list a; va_start(a, f); vsnprintf(s, sizeof s, f, a); va_end(a); Records.push_back(s); } }
+static volatile LONG Gave = 0; // the page was given back
+namespace Msg { inline void Log(const char *f, ...) { char s[4096]; va_list a; va_start(a, f); vsnprintf(s, sizeof s, f, a); va_end(a); if (strstr(s, "gave the page back")) InterlockedExchange(&Gave, 1); Records.push_back(s); } }
 static std::vector<uint64_t> Hooks;
 static int Refuse = -1; // the hook that cannot be installed
 static bool NewHook(HookParam p, const char *) { if (Refuse >= 0 && !Refuse--) return false; Hooks.push_back(p.address); return true; }
 static void RemoveHook(uint64_t at, int) { for (size_t i = 0; i < Hooks.size(); i++) if (Hooks[i] == at) { Hooks.erase(Hooks.begin() + i); return; } }
+// GDI on a machine where the first text of a font stands still: every font that another thread than the game's draws with for the
+// first time costs so many ms
+static DWORD Game = GetCurrentThreadId(), FirstUse = 0;
+static BOOL WINAPI DrawText1(HDC dc, int x, int y, LPCSTR s, int n)
+{
+  static LOGFONTA used[32]; static int count = 0;
+  if (FirstUse && GetCurrentThreadId() != Game)
+  {
+    LOGFONTA lf = {}; GetObjectA(GetCurrentObject(dc, OBJ_FONT), sizeof lf, &lf);
+    bool seen = false;
+    for (int i = 0; i < count && !seen; i++) seen = !memcmp(&used[i], &lf, sizeof lf);
+    if (!seen) { if (count < 32) used[count++] = lf; Sleep(FirstUse); }
+  }
+  return TextOutA(dc, x, y, s, n);
+}
+#define TextOutA DrawText1
 #include "../NScripterText.h"
 using namespace NScripterText;
 
@@ -181,7 +198,8 @@ int main()
   // ---- a game with a seed: hidden as before, nothing new for the reader, but the page can be given back ----
   PlacedOnly = 0; Clear(); Fresh(); Play(six);
   Check(!Lit() && Spoke("body=").empty() && Spoke("typing=").empty(), "a calibrated game: hidden, its place is the seed's");
-  NScripterGive::Draw(Page, Page.count, Screen, 640, 480);
+  NScripterGive::Pen pen;
+  NScripterGive::Draw(Page, Page.count, Screen, 640, 480, pen);
   Check(Page.count == 6 && Lit(24, 24, 128, 54) > 120 && Lit(24, 54, 76, 84) > 60, "and the page is given back at the game's own cells when the hide goes off");
   Clear(); Turned();
   Check(!Page.count && Spoke("cleared=").empty(), "a page the game cleared is not given back");
@@ -233,6 +251,27 @@ int main()
   ReleaseSRWLockExclusive(&PageLock);
   Clear(); Wipe(); Play("\x82\xa0\x82\xa2\\");
   Check(original && reached && !Lit(), "hidden again while the page given back is still being drawn: the next line is not the game's");
+
+  // ---- the same first use of a font, now with a page the player asks to see (Alt+H) ----
+  HWND hidden = CreateWindowExA(WS_EX_NOACTIVATE, "STATIC", "", WS_POPUP, 0, 0, 640, 480, nullptr, nullptr, nullptr, nullptr);
+  auto page = [&](const char *piece) { Clear(); Turned(); Play(piece); AcquireSRWLockExclusive(&PageLock); PageWindow = hidden; ReleaseSRWLockExclusive(&PageLock); };
+  FirstUse = 1500; FontH = 25;
+  page("\x82\xa0\x82\xa2\\");
+  Sleep(2500); // the player reads the line
+  InterlockedExchange(&Gave, 0);
+  Control(dir.c_str(), "nscripterRoles=3 nscripterPlaced=1");
+  DWORD since = GetTickCount();
+  while (!InterlockedCompareExchange(&Gave, 0, 0) && GetTickCount() - since < 4000) Sleep(10);
+  const DWORD waited = GetTickCount() - since;
+  printf("given back after %lu ms\n", waited);
+  Check(waited < 1000, "the original is back at once, however long GDI takes for the first text of its font");
+  Control(dir.c_str(), "nscripterRoles=3 nscripterPlaced=1 nscripterHide=1"); Sleep(500);
+  FontH = 24; page("\x82\xa0\x82\xa2\\"); // a font not used yet
+  Control(dir.c_str(), "nscripterRoles=3 nscripterPlaced=1"); Sleep(600); // it is being drawn for the first time now
+  since = GetTickCount(); Play("\x82\xa0\x82\xa2\\"); const DWORD held = GetTickCount() - since;
+  printf("the game's next piece took %lu ms\n", held);
+  Check(held < 300, "the game goes on meanwhile");
+  FirstUse = 0; DestroyWindow(hidden);
   DeleteFileW((dir + L"\\MeguLit\\draw\\" + std::to_wstring(GetCurrentProcessId()) + L".txt").c_str());
   for (auto sub : {L"\\MeguLit\\draw", L"\\MeguLit", L""}) RemoveDirectoryW((dir + sub).c_str());
   printf("NScripter game: %d failure(s)\n", Failures);

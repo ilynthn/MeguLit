@@ -255,7 +255,17 @@ public class GalWindowBridge {
     static string Str(Dictionary<string,object> d,string key,string fallback=""){object v;return d.TryGetValue(key,out v)?Convert.ToString(v):fallback;}
     static double Num(Dictionary<string,object> d,string key,double fallback){object v;double n;return d.TryGetValue(key,out v)&&Double.TryParse(Convert.ToString(v),out n)?n:fallback;}
     static bool Bool(Dictionary<string,object> d,string key){object v;return d.TryGetValue(key,out v)&&v is bool&&(bool)v;}
-    static void Emit(object value){lock(OutputLock){Console.WriteLine(Json.Serialize(value));Console.Out.Flush();}}
+    // Only the writer thread waits for the pipe (as in HookBridge): a thread below normal priority that wrote a picture itself held the
+    // window loop, and with it Alt+H, for the seconds Windows leaves such a thread without a turn on a machine with every core busy.
+    static readonly ConcurrentQueue<string> OutQueue=new ConcurrentQueue<string>();
+    static readonly AutoResetEvent OutSignal=new AutoResetEvent(false);
+    static readonly object OutputGate=new object();
+    static Thread OutWriter;
+    static void Emit(object value){OutQueue.Enqueue(Json.Serialize(value));if(OutWriter==null)StartOutWriter();OutSignal.Set();}
+    static void StartOutWriter(){lock(OutputGate){if(OutWriter!=null)return;
+        AppDomain.CurrentDomain.ProcessExit+=(s,e)=>{var last=new Thread(DrainOutput){IsBackground=true};last.Start();last.Join(2000);};
+        var writer=new Thread(()=>{while(true){OutSignal.WaitOne();DrainOutput();}}){IsBackground=true,Name="MeguLit stdout"};writer.Start();OutWriter=writer;}}
+    static void DrainOutput(){lock(OutputGate){string line;while(OutQueue.TryDequeue(out line)){try{Console.WriteLine(line);Console.Out.Flush();}catch(IOException){}}}}
         [DllImport("kernel32.dll")]static extern IntPtr OpenProcess(uint access,bool inherit,uint pid);
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode)]static extern bool QueryFullProcessImageName(IntPtr process,int flags,StringBuilder image,ref int length);
     [DllImport("kernel32.dll")]static extern bool CloseHandle(IntPtr handle);
@@ -808,7 +818,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             Action<System.Drawing.Bitmap> sampled=null;
             if(SceneBackEnabled&&Bool(d,"settled")&&Schedule!=null){
                 var owner=Schedule;int epoch=owner.Epoch;
-                sampled=image=>{lock(Scene){
+                sampled=image=>{using(new LoopLock(Scene)){
                     if(SceneBackEnabled&&Target==target&&Schedule==owner&&epoch==owner.Epoch&&!owner.Paused&&!owner.ChoicesVisible)
                         Scene.SettledFrame(image);
                 }};
@@ -1132,7 +1142,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
                     if(game!=null&&game==TrackedGame&&started!=0&&Interlocked.Exchange(ref FirstSceneStarted,started)!=started)
                         Emit(new{type="firstGameFrame",pid=framePid,started=started.ToString(),width=width,height=height,at=DateTime.UtcNow.ToString("o")});
                     bool confirm;
-                    lock(Scene){
+                    using(new LoopLock(Scene)){
                         string old=Scene.Reason;
                         bool? visible=Scene.Step(frame,DateTime.UtcNow);
                         if(visible.HasValue)Emit(new{type="dialogScene",visible=visible.Value,page=Scene.Page,reason=Scene.Reason,box=Scene.Box,inputAt=Scene.InputMillis});
@@ -1143,7 +1153,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
                     /* cover mode: a scene frame due for the text check is read by it too */
                     CoverStep(frame,System.Drawing.Point.Empty,width,height);
                     if(VisualDetection){GameCapture.Observation=frame;
-                        try{lock(Dialog){bool? present=Dialog.Tick(window,width,height);if(present.HasValue)Emit(new{type="dialogEvidence",visible=present.Value});confirm|=Dialog.NeedsConfirmation(first);}}
+                        try{using(new LoopLock(Dialog)){bool? present=Dialog.Tick(window,width,height);if(present.HasValue)Emit(new{type="dialogEvidence",visible=present.Value});confirm|=Dialog.NeedsConfirmation(first);}}
                         finally{GameCapture.Observation=null;}
                     }
                     // One input may need a changed frame, 800 ms of stability, and a final scene decision.
@@ -1170,7 +1180,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
                 using(var frame=new System.Drawing.Bitmap(width,height,System.Drawing.Imaging.PixelFormat.Format32bppArgb)){
                     if(!GameCapture.ScheduledBlt(window,frame))return false;
                     if(Schedule!=schedule||schedule.Epoch!=epoch)return true;
-                    lock(Scene){
+                    using(new LoopLock(Scene)){
                         Scene.LineStands=schedule.LineStands;
                         bool? visible=Scene.Step(frame,DateTime.UtcNow);Scene.LineStands=false;
                         if(visible.HasValue)Emit(new{type="dialogScene",visible=visible.Value,page=Scene.Page,reason=Scene.Reason,box=Scene.Box,inputAt=Scene.InputMillis});
