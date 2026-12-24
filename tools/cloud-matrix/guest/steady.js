@@ -3,9 +3,9 @@
    No picture shows this, a frame or two is enough for a person to see it twitch. Off again with window.__cloudSteady.stop() */
 (()=>{window.__cloudSteady?.stop();const out={frames:0,lines:0,retyped:[],sizes:[],across:[],moves:0,away:0};let run=true,peak=null,drop=null;const usual=new Map();
 const px=v=>Math.round(v*10)/10,one=(a,b)=>a.length>1&&b.length>1&&(a.startsWith(b)||b.startsWith(a)),keep=(l,v)=>{if(l.length<40)l.push(v)};
-/* where a line stands: how many rows, which row or column of the page it begins in, and whether older lines are above it. Not for upright text: its box grows sideways, the same spot is now the first column, now the third */
+/* where a line stands: how many rows and how far apart, which row or column of the page it begins in, and whether older lines are above it. Not for upright text: its box grows sideways, the same spot is now the first column, now the third */
 const first=l=>l.now.get(Math.min(...l.now.keys()));
-const place=l=>{const v=[...l.now.values()],a=first(l),f=a.f,up=v.some((q,i)=>i&&Math.abs(q.x-v[i-1].x)<f*.3&&q.y-v[i-1].y>f*.6&&q.y-v[i-1].y<f*2),rows=[];for(const q of v){const p=up?q.x:q.y;if(!rows.some(o=>Math.abs(o-p)<f*.6))rows.push(p)}return up?'':[Math.round(f),rows.length,Math.round(a.y/f),l.old].join()};
+const place=l=>{const v=[...l.now.values()],a=first(l),f=a.f,up=v.some((q,i)=>i&&Math.abs(q.x-v[i-1].x)<f*.3&&q.y-v[i-1].y>f*.6&&q.y-v[i-1].y<f*2),rows=[];for(const q of v){const p=up?q.x:q.y;if(!rows.some(o=>Math.abs(o-p)<f*.6))rows.push(p)}rows.sort((p,q)=>p-q);return up?'':[Math.round(f),rows.length,rows.length>1?Math.round(rows[1]-rows[0]):0,Math.round(a.y/f),l.old].join()};
 /* the readings of a whole line, against the lines before it that stand the same way: a long reading over one letter is squeezed, the largest of several is not */
 const across=l=>{const v=[...l.now.values()].filter(q=>q.r);if(v.length<3)return;const r=Math.max(...v.map(q=>q.r)),k=place(l);if(!k)return;const was=usual.get(k);if(was===undefined)usual.set(k,r);else if(Math.abs(was-r)>.6){keep(out.across,{line:out.lines,text:l.text.slice(0,16),from:px(was),to:px(r)});usual.set(k,r)}};
 /* the same words once more in the next row or column are another line */

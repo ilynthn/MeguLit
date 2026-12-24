@@ -346,6 +346,23 @@ async function pressOwn(p) {
     if (await desk('diff', 'before', 'after', ...g.client) < .02) break; await at(g, .5, .35, 'right'); await sleep(1500); await desk('grab', 'after'); B.left = await desk('diff', 'before', 'after', ...g.client); }
 }
 const rows = p => { const ys = []; for (const r of p.rects) if (!ys.some(y => Math.abs(y - r[1]) < r[3] * .6)) ys.push(r[1]); return ys.length; };
+/* Is a line on the screen now, drawn by MeguLit? After a title comes back or a film starts the reader still knows the last sentence, but nothing of it shows: there is nothing to judge then */
+async function lineUp(p) {
+  const g = await game(); if (!g || !body(p)) return false; const o = await origin(), x = Math.min(...p.rects.map(r => r[0])), y = Math.min(...p.rects.map(r => r[1])), box = [x + o[0], y + o[1], Math.max(...p.rects.map(r => r[0] + r[2])) - x, Math.max(...p.rects.map(r => r[1] + r[3])) - y];
+  await desk('move', g.client[0] + g.client[2] - 6, g.client[1] + 6); await sleep(300); await desk('grab', 'up1'); await readerVisible(false); await sleep(350); await desk('grab', 'up2'); await sleep(350); await desk('grab', 'up3'); await readerVisible(true); await sleep(350);
+  const d = await desk('diff', 'up1', 'up2', ...box), calm = await desk('diff', 'up2', 'up3', ...box), up = d > calm * 1.5 + .01; log('line on the screen', up, d, calm); return up;
+}
+const unjudged = what => { (R.notJudged ||= []).push(what); log('not judged, no line on the screen:', what); };
+/* a way out along the edges of a page (BACK, もどる, ×): whatever lights up under the pointer there */
+async function edgeButtons(g) {
+  const [X, Y, W, H] = g.client, own = await probe(), o = await origin(), hot = [], n = 16; await desk('move', X + (W >> 1), Y + (H >> 1)); await sleep(500); await desk('grab', 'edge0'); await sleep(200); await desk('grab', 'edge1');
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+    const fx = (c + .5) / n, fy = (r + .5) / n; if (fx > .16 && fx < .84 && fy > .12 && fy < .88) continue; const x = Math.round(X + W * fx), y = Math.round(Y + H * fy); if (onOwn(own, o, x, y)) continue;
+    await desk('move', x, y); await sleep(90); await desk('grab', 'edge'); const w = Math.round(W * .14), h = Math.round(H * .08), b = [Math.max(X, x - (w >> 1)), Math.max(Y, y - (h >> 1)), w, h], d = await desk('diff', 'edge0', 'edge', ...b) - await desk('diff', 'edge0', 'edge1', ...b);
+    if (d > .02) { const near = hot.find(q => Math.abs(q[0] - fx) < .13 && Math.abs(q[1] - fy) < .1); if (!near) hot.push([fx, fy, d]); else if (d > near[2]) near.splice(0, 3, fx, fy, d); }
+  }
+  log('edge buttons', hot); return hot.sort((a, b) => b[2] - a[2]).slice(0, 5);
+}
 /* The game's own log: wheel up over the window, then back. "Back" is decided by the picture of the line taken before (nothing is switched off for it: some engines take a line up again only from the next one on) */
 async function backlog(p) {
   const g = await game(); if (!g) return; await front(g); const o = await origin(), [X, Y, W, H] = g.client, middle = [X + (W >> 1), Y + (H >> 1)], ys = p.rects.map(r => r[1] + o[1]);
@@ -376,6 +393,7 @@ async function backlog(p) {
   for (let k = 0; k < 12 && !at_; k++) { at_ = await act('wheel', () => desk('wheel', -1)); if (!at_ && await differ('turn', 'after') < calm * 1.5 + .001) break; } // nothing left to turn
   if (!at_) await shot('log-end', { box: g.client, frame: 'after' });
   for (let k = 0; k < 2 && !at_ && page && !MENU; k++) at_ = await act('right', () => at(g, .5, .35, 'right'));
+  if (!at_ && page) for (const b of await edgeButtons(g)) { at_ = await act('edge', () => at(g, b[0], b[1])); if (at_) break; }
   if (!at_ && S.logClose) at_ = await act('button', () => at(g, ...S.logClose));
   await desk('grab', 'last'); // the log's last page: the line itself, in the log's colours
   for (let k = 0; k < 3 && !at_ && !page; k++) { // inside the text box a click ends it, on the same line; the next click would turn the page
@@ -399,7 +417,7 @@ function crashes() { try { return cp.execFileSync('powershell', ['-NoProfile', '
 async function leaveMeguLit(p) {
   const g = await game(); if (!g) throw new Stop('game-exited', 'before closing MeguLit'); await front(g);
   await readerVisible(false); await sleep(350); await desk('grab', 'hidden'); await readerVisible(true); await desk('key', VK.h, 'alt'); await sleep(1500); await desk('grab', 'own'); await shot('before-close-alt-h', { box: g.client, frame: 'own' }); await desk('key', VK.h, 'alt'); await sleep(1500); await shot('before-close', { box: g.client });
-  const X = R.exit = { altH: await desk('diff', 'own', 'hidden', ...g.client), noLine: !body(p), before: processes(), trace: [] }, t0 = Date.now(); await cdp('main', 'window.__TAURI_INTERNALS__.invoke("window_action",{action:"exit"})', 5000).catch(() => 0);
+  const X = R.exit = { altH: await desk('diff', 'own', 'hidden', ...g.client), noLine: !(await lineUp(p)), before: processes(), trace: [] }, t0 = Date.now(); await cdp('main', 'window.__TAURI_INTERNALS__.invoke("window_action",{action:"exit"})', 5000).catch(() => 0);
   let up = true, seen = ''; for (let t = 0; t < 40 && (up || t < 8); t++) { const w = await desk('wins'); up = w.some(w => /\\MeguLit\.exe$/i.test(w.path)); const s = JSON.stringify([up ? 'MeguLit' : '', w.filter(w => inside(w.path)).map(w => [w.title, w.cls, w.min])]); if (s !== seen) { X.trace.push([Date.now() - t0, s]); seen = s; } await sleep(500); }
   await sleep(1500); const h = await game(); X.megulitGone = !up; X.gameAlive = !!h; X.after = processes(); if (!h) { X.crash = crashes(); await shot('megulit-closed-no-game'); log('exit', X); return; }
   await desk('grab', 'left'); await shot('megulit-closed', { box: h.client, frame: 'left' }); X.toOwn = await desk('diff', 'left', 'own', ...h.client); X.toHidden = await desk('diff', 'left', 'hidden', ...h.client);
@@ -425,7 +443,7 @@ function judge() {
   if (R.choices.some(c => c.items.length && !c.taken)) why('choice-dead');
   if (R.choiceLog?.after) { const { before: b, after: a } = R.choiceLog; if (a.text !== b.text || a.items.length < b.items.length || b.cn && !a.cn) why('choice-after-log', `${a.text === b.text ? '' : 'line '}${a.items.length}/${b.items.length} options`); }
   if (R.exit && (!R.exit.megulitGone || !R.exit.gameAlive)) why('exit', JSON.stringify({ megulitGone: R.exit.megulitGone, gameAlive: R.exit.gameAlive, after: R.exit.after }));
-  else if (R.exit && !R.exit.noLine && !R.reasons.some(r => r.code === 'original-visible' || r.code === 'log-open') && !(R.backlog && R.backlog.after && !R.backlog.after.includes(true))) { /* with the log still up, or MeguLit gone since the log (said above), neither picture shows what is asked */ if (R.exit.altH < .0008) why('not-back-alt-h', R.exit.altH); else if (R.exit.toOwn > R.exit.toHidden) why('not-restored', R.exit.toOwn + ' > ' + R.exit.toHidden); }
+  else if (R.exit?.noLine) unjudged('Alt+H and closing'); else if (R.exit && !R.reasons.some(r => r.code === 'original-visible' || r.code === 'log-open') && !(R.backlog && R.backlog.after && !R.backlog.after.includes(true))) { /* with the log still up, or MeguLit gone since the log (said above), neither picture shows what is asked */ if (R.exit.altH < .0008) why('not-back-alt-h', R.exit.altH); else if (R.exit.toOwn > R.exit.toHidden) why('not-restored', R.exit.toOwn + ' > ' + R.exit.toHidden); }
 }
 const EARLY = new Set(['dialog', 'hung', 'download', 'unpack', 'no-program', 'no-window', 'game-exited']);
 
@@ -482,7 +500,7 @@ function finish() {
       if (i % 10 === 5) p = await inspect(100 + i, prev); prev = p.text; const gone = !(await advance(p)); if (gone) throw new Stop('game-exited', 'while turning pages'); await sleep(500);
     }
     p = await settle('', 2500); for (let i = 0; i < 4 && [...p.text].filter(c => /[ぁ-んァ-ヶ一-龠]/.test(c)).length < 8 && !isChoice(p); i++) { const was = p.text; await advance(p); p = await nextLine(was, 3500); } // 「……」 is too little to see come and go
-    if (R.stuck && body(p) && p.text !== prev) R.stuck = false; /* a film, over by now */ say('log'); if (!WALK) await backlog(p); /* RPG Maker has none */ p = await probe(); say('close MeguLit'); await leaveMeguLit(p);
+    if (R.stuck && body(p) && p.text !== prev) R.stuck = false; /* a film, over by now */ say('log'); const up = await lineUp(p); if (!up && R.stuck) { R.stuck = false; log('stuck without a line: a title or a film'); } if (!WALK) { if (up) await backlog(p); else unjudged('log'); } /* RPG Maker has none */ p = await probe(); say('close MeguLit'); await leaveMeguLit(p);
   } catch (e) { if (!(e instanceof Stop)) log(e.stack); why(e.code && e instanceof Stop ? e.code : 'harness', e.detail || e.message); await shot('stopped').catch(() => 0); R.early = EARLY.has(e.code) || /^megulit/.test(e.code) || !(e instanceof Stop);
     if (exe && ['no-window', 'game-exited', 'megulit-launch'].includes(e.code) && !R.lines.length) await alone(exe).catch(x => log('alone', x.message)); }
   finish();
