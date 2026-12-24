@@ -112,6 +112,19 @@ static void Say() {
     return 0;
   });
 }
+static void Dump(const BYTE *c, int depth, int *left) {
+  if (!c || depth > 12 || --*left < 0) return;
+  const BYTE *name = At(U32(At(U32(c)) - 44)); char s[40] = {}; const int len = name[0] < 39 ? name[0] : 39; memcpy(s, name + 1, len);
+  const BYTE *list = At(U32(c + Hit.kids)); const DWORD n = list ? U32(list + 8) : 0;
+  Msg::Log("ToMe_DRAWRUN engine=livemaker tree %d %p %s v%d %ld,%ld %ldx%ld kids%u%s", depth, c, s, c[Hit.shown], U32(c + 0x18), U32(c + 0x1c), U32(c + 0x20), U32(c + 0x24), n, U32(c) == Hit.menu ? " MENU" : U32(c) == Hit.button ? " BUTTON" : "");
+  for (DWORD i = 0; i < n && i < 60; i++) Dump(At(U32(At(U32(list + 4)) + i * 4)), depth + 1, left);
+}
+static void DumpAll() {
+  static DWORD last = 0; static int times = 0; if (GetTickCount() - last < 4000 || times > 40) return; last = GetTickCount(); times++;
+  Msg::Log("ToMe_DRAWRUN engine=livemaker tree start hide=%ld host=%d menu=%x root=%p known=%d said=%p n=%u canvas=%ldx%ld controls=%p,%p,%p", Hide, (int)host_connected, Hit.menu, Root, 0, Said.menu, (unsigned)Said.at.size(), CanvasW, CanvasH, Controls[0], Controls[1], Controls[2]);
+  int left = 150; const int ok = Alone([&] { if (Root) Dump(Root, 0, &left); return 1; }); const int c = Alone([&] { return Choice(false).menu ? 2 : 1; });
+  Msg::Log("ToMe_DRAWRUN engine=livemaker tree end ok=%d left=%d choice=%d", ok, left, c);
+}
 // every 100 ms, from the observer's thread: a menu is told once it was there twice in a row
 static void Pictures() {
   static const BYTE *was = nullptr; const BYTE *menu = nullptr;
@@ -248,7 +261,7 @@ static DWORD WINAPI Watch(void *) {
     Alone([&] { if (Journal && !OnScreen(Journal)) { Journal = nullptr; owed = true; } return 0; }); // the log is closed: the line under it is painted again
     if (owed && (!Box || EngineBody::OnGameThread(Thread, Again))) owed = false;
     Alone([] { if (!Hide) Page.setHide(false); if (Page.size() && !OnScreen(Box)) Page.gone(); Page.tick(GetTickCount()); return 0; });
-    Pictures();
+    Pictures(); if (!Page.size()) DumpAll();
   }
 }
 static void Arm() {
