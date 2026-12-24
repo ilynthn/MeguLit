@@ -95,6 +95,18 @@
    const overlap=rects.some(r=>r.width>0&&boxes.some(q=>q.x<r.right&&q.x+q.width>r.left&&q.y<r.bottom&&q.y+q.height>r.top));
    d.body.classList.toggle('megulit-choice-covers-line',!!overlap);
   }
+  /* 2026-12-25 (NScripter: a question on y 16, its options on 44 and 72; the last option's translation stood on the question's) a placed
+     line with its options right under it has its translation below the last of them, with nothing kept free for theirs (text-place.js
+     neighbours): theirs follow the options on their rows. Judged by the game's own rows, whichever translation comes first. */
+  function underLine(boxes){
+   const win=d.querySelector('.sentence-window:not(.megulit-island-page)');
+   if(!win||!boxes.length||!d.body.matches('.megulit-placed,.megulit-anchored'))return false;
+   const top=Math.min(...boxes.map(q=>q.y)),first=boxes.filter(q=>q.y<top+q.height/2),tall=Math.min(...boxes.map(q=>q.height));
+   const over=[...win.querySelectorAll('.sentence-text .char-token')].map(n=>n.getBoundingClientRect()).filter(r=>r.width>0&&r.height>0&&(r.top+r.bottom)/2<top&&first.some(q=>q.x<r.right&&q.x+q.width>r.left));
+   if(!over.length)return false;
+   const own=win.querySelector('.megulit-cn-row')?.getBoundingClientRect().height||0;
+   return top-Math.max(...over.map(r=>r.bottom))<Math.max(own,tall)+tall*.5;
+  }
   // The choice scale is relative to the game's caption, not the dialogue font.
   // Keep that size when fitting is off, wrapping or moving the label inside the client.
   function keepSize(cn,game,box,side){
@@ -236,7 +248,7 @@
    /* 2026-12-24 (戦国ランス（战国兰斯）: 18 px options 32 px apart) options the engine places, with no room between them for a translation and
       the next one's reading: all the translations follow their options on the row */
    const boxesNow=current.drawn?current.items.map(it=>mapBox(it,current.sw,current.sh,info,dpr)):[],lowSize=Math.max(10,low*.86);
-   const crowded=boxesNow.some((a,i)=>boxesNow.some((c,j)=>j!==i&&c.y>a.y+a.height/2&&c.x<a.x+a.width&&c.x+c.width>a.x&&c.y-a.y-a.height<Math.max(12,lowSize*.8)*cnScale(p)*1.25+lowSize*.5));
+   const crowded=underLine(current.items.map(it=>mapBox(it,current.sw,current.sh,info,dpr)))||boxesNow.some((a,i)=>boxesNow.some((c,j)=>j!==i&&c.y>a.y+a.height/2&&c.x<a.x+a.width&&c.x+c.width>a.x&&c.y-a.y-a.height<Math.max(12,lowSize*.8)*cnScale(p)*1.25+lowSize*.5));
    current.items.forEach((item,i)=>{
     let node=nodes[i];if(!node){node=d.createElement('div');node.className='megulit-choice';node.innerHTML='<div class="megulit-choice-jp"></div><div class="megulit-choice-cn"></div>';layer.append(node);}
     const box=mapBox(item,current.sw,current.sh,info,dpr),size=Math.max(10,low*.86);
