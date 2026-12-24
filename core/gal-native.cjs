@@ -196,9 +196,10 @@ class GalNative {
       if(this.process&&windowFailed(this.state))this.state.error='';
     }
     if(!own&&this.preferences)value={...value,...this.hookPrefs()};/* 文字显示 (textRenderer) is app-wide: written by the settings page only, kept through the reader's own saves */if(value&&value.textRenderer===undefined){try{const cur=JSON.parse(fs.readFileSync(path.join(this.folder,'gal-preferences.json'),'utf8').replace(/^\uFEFF/,'')).textRenderer;if(cur)value={...value,textRenderer:cur};}catch{}}/* 名字牌也换成 MeguLit 的字 (hookHideNames) is app-wide and the settings page's only: a reader save keeps the stored value */if(value){let names=false;try{names=JSON.parse(fs.readFileSync(path.join(this.folder,'gal-preferences.json'),'utf8').replace(/^\uFEFF/,'')).hookHideNames===true;}catch{}value={...value,hookHideNames:names};}this.preferences = cleanGal(value);if(this.textEffectsHold)this.preferences={...this.preferences,hookHide:false};this.previewPreferences=null; const file=path.join(this.folder,'gal-preferences.json'),{translationPrompt,...global}=this.preferences;fs.writeFileSync(file+'.tmp',JSON.stringify(this.textEffectsHold?{...global,hookHide:this.textEffectsHold.hookHide}:global,null,2));require('./json-file.cjs').keepUnreadable(file);fs.renameSync(file+'.tmp',file); if(configure)this.send({type:'configure',...this.preferences,...(resume?{windowRequest:this.windowRequest}:{})});this.styleSync.configure(this.preferences,this.state);this.hooks.configure(this.preferences,this.state);this.compositor?.configure(this.preferences,this.state);this.placement?.configure(this.preferences,this.state); }
-  /* what the picture says about the dialogue window, not taken: the engine says it itself (core/hook-native.cjs windowKnown), or an engine's own
+  /* what the picture says about the dialogue window, not taken: the engine says it itself (core/hook-native.cjs windowKnown; it knows its
+     window, not a page the player opened over it: message.page), or an engine's own
      observer has a newer word (core/profiles/engines/nitroplus.cjs) */
-  staleScene(message){return message.type==='dialogScene'&&(this.hooks?.windowKnown===true||message.visible===false&&message.box===true&&this.hooks?.textBoxKnown===true||this.backlogObserver?.staleScene?.(message)===true);}
+  staleScene(message){return message.type==='dialogScene'&&(this.hooks?.windowKnown===true&&message.page!==true||message.visible===false&&message.box===true&&this.hooks?.textBoxKnown===true||this.backlogObserver?.staleScene?.(message)===true);}
   preview(value) { if(this.stopped)return; /* 2026-11-16 Alt+T (user video, 死に逝く君、館に芽吹く憎悪): the route (hookProfile) belongs to HookControl; a page snapshot taken before the embed was restored sent 'read' back and switched embedding off */this.previewPreferences=cleanGal({...value,...this.hookPrefs(),hookProfile:this.preferences.hookProfile,hookHideNames:this.preferences.hookHideNames===true});this.send({type:'configure',...this.previewPreferences});this.hooks.configure(this.previewPreferences,this.state);this.compositor?.configure(this.previewPreferences,this.state);this.placement?.configure(this.previewPreferences,this.state);this.styleSync.configure(this.previewPreferences,this.state); }
   /* the Alt+T menu closed: its unsaved values are dropped, the saved preferences (the host's own state) apply again */
   endPreview() { if(this.stopped)return; if(!this.previewPreferences)return;this.previewPreferences=null;this.send({type:'configure',...this.preferences});this.hooks.configure(this.preferences,this.state);this.compositor?.configure(this.preferences,this.state);this.placement?.configure(this.preferences,this.state);this.styleSync.configure(this.preferences,this.state); }
@@ -479,11 +480,11 @@ class GalNative {
       this.backlogObserver=this.recoverHiddenScene&&engine?.menuObserver?engine.menuObserver(this,profile):
        this.recoverHiddenScene&&profile?.page?.sideBacklog===true?engine?.backlogObserver?.(this):null;
       const client=profile?.placement?.dialogueArea?.client;
-      this.sceneOptions={...(this.backlogObserver&&{sceneBack:true})};
+      this.sceneOptions={...(this.backlogObserver&&{sceneBack:true}),...(profile?.page?.coveredByPage===true&&{coveredByPage:true})};
       if(this.recoverHiddenScene&&client?.[0]>0&&client[1]>0)this.sceneOptions.sceneAspect=client[0]/client[1];
       this.send({type:'captureProfile',recovery:this.sceneRecovery,...this.sceneOptions});
     }
-    if(m.bound===false||m.type==='gameClosed'){this.backlogObserver=null;this.recoverHiddenScene=false;}
+    if(m.bound===false||m.type==='gameClosed'){this.hooks.pageOver=false;this.backlogObserver=null;this.recoverHiddenScene=false;}
     if(m.type==='bound'||m.bound===false){
       clearTimeout(this.artScanTimer);
       this.visualFlags={};this.visualPaused=false;this.visualPage=null;
@@ -502,6 +503,7 @@ class GalNative {
     const flags=this.visualFlags||(this.visualFlags={});
     if(m.type==='readerInput'){
       if(typeof m.skipHeld==='boolean')flags.skip=m.skipHeld;
+      if(m.complete===true)this.hooks.pageOver=false;
       // A click may only finish the typewriter. An engine page/scene event is
       // authoritative; use advance input only on a picture-only page.
       boundary=m.complete===true&&!this.hooks.lastSource;
@@ -510,6 +512,8 @@ class GalNative {
       if(typeof m.visible==='boolean'){
         boundary=m.visible&&(flags[m.type]===true||m.type==='dialogScene'&&flags.dialogBox);
         flags[m.type]=!m.visible;
+        /* a page the player opened stands over the line (page.coveredByPage): the lines it draws again are not read (core/hook-native.cjs) */
+        if(m.type==='dialogScene')this.hooks.pageOver=m.page===true&&!m.visible;
         if(m.type==='dialogScene'){flags.dialogBox=!m.visible&&m.box===true;flags.dialogScene=!m.visible&&!flags.dialogBox;}
       }
     }
