@@ -968,7 +968,10 @@
     return { place, size, shown };
   }
   /* a line (or part of one) the reader has no tokens for: plain characters, in the reader sentence's own classes so they sit and look like its characters */
-  function plain(text) { const s = document.createElement('div'), like = target()?.querySelector('.sentence-text:not(.megulit-old-line)'); s.className = like ? like.className : 'sentence-text'; [...text].forEach((c, i) => { const span = document.createElement('span'); span.className = 'char-token'; span.dataset.index = String(i); span.textContent = c; s.append(span); }); return s; }
+  /* 2026-12-24 (装甲悪鬼村正 live, Alt+H off and on): of two paragraphs the engine hides the first one a moment earlier. While the reader's
+     sentence is still the game's to draw, its class went onto the paragraph above, which then stood nowhere: hidden in the game, blank here */
+  const OWN_BY_GAME = 'megulit-native-sentence';
+  function plain(text) { const s = document.createElement('div'), like = target()?.querySelector('.sentence-text:not(.megulit-old-line)'); s.className = like ? like.className : 'sentence-text'; s.classList.remove(OWN_BY_GAME); [...text].forEach((c, i) => { const span = document.createElement('span'); span.className = 'char-token'; span.dataset.index = String(i); span.textContent = c; s.append(span); }); return s; }
   function dropOld(win, keep) { for (const n of document.querySelectorAll('.megulit-old-line')) if (!keep || !keep.has(n) || n.parentElement !== win) n.remove(); }
   /* layer 4 page model: the whole page on the game's own places. The reader's line is the page line with its text; the
      page's other lines are drawn from the copy kept when they were the reader's line (ruby, word tokens), or as plain
@@ -1139,6 +1142,7 @@
      copied in between lost its readings the next time it was put back (Alt+H off and on) */
   function copyLine(line) {
     const copy = line.cloneNode(true), to = copy.querySelectorAll('.megulit-ruby-base');
+    copy.classList.remove(OWN_BY_GAME);
     line.querySelectorAll('.megulit-ruby-base').forEach((base, i) => { to[i].__megulitReading = base.__megulitReading || base.dataset.megulitReading; });
     return copy;
   }
