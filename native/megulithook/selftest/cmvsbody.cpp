@@ -38,11 +38,11 @@ struct Text_ { BYTE object[0x240]; std::deque<std::vector<BYTE>> chars; std::deq
 static Text_ Box, Other;
 static int &Int(BYTE *p, int at) { return *(int *)(p + at); }
 static BYTE *__fastcall SpriteOf_(BYTE *parent, void *, DWORD handle) { return ((Text_ *)parent)->sprites[handle].field; }
-static std::string Line;
+static std::string Line; static BYTE Machine[0x4000]; static const wchar_t *Options_[] = {L"はい", L"いいえ"}; static int At_ = 0;
 static void Setup(Text_ &t) { memset(t.object, 0, sizeof t.object); *(Text_ **)t.object = &t; Int(t.object, PlaceX) = 200; Int(t.object, PlaceY) = 560; Int(t.object, 0x90) = 1; }
 static int &Flag(Text_ &t, size_t i) { return Int(t.sprites[i].field, 0x102c); }
 // the engine writes a string: every character goes through append, and appears `step` after the one before
-static void Write(Text_ &t, const wchar_t *s, Role role, int x, int y, int size = 26, int step = 0) {
+static void Write(Text_ &t, const wchar_t *s, int role, int x, int y, int size = 26, int step = 0) {
   int wait = 0;
   for (; *s; s++) {
     char b[4] = {}; const int n = WideCharToMultiByte(932, 0, s, 1, b, 4, nullptr, nullptr);
@@ -67,6 +67,10 @@ int main() {
     Copy c(g); const Result r = FindAll(c.m); Check(r.ok, r.why);
     bool same = r.ok; for (int i = 0; same && i < (int)(sizeof g.f / 4); i++) same = r.f.get(CmvsBodyFields[i]) == g.f[i];
     Check(same, "the text object and its functions are the reference tool's"); Found = r;
+    for (const char *part : {Level, Window}) {
+      Copy other(g); for (unsigned i = 0; i < g.textSize; i++) if (Fields own; At(other.m.at(g.text + i), other.m.at(g.text) + g.textSize, part, &own, g.text + i)) other.mem[g.text + i - g.va] ^= 1;
+      const Result o = FindAll(other.m); Check(o.ok && !o.f.get(part == Level ? "level" : "restored"), "another script machine or window: the line all the same, without the options or the loaded page");
+    }
     for (const char *part : {Tick, Due, Show, Append, Fields_, Look, Pen, Code}) {
       Copy broken(g); int n = 0; for (unsigned i = 0; i < g.textSize; i++) if (Fields own; At(broken.m.at(g.text + i), broken.m.at(g.text) + g.textSize, part, &own, g.text + i)) { broken.mem[g.text + i - g.va] ^= 1; n++; }
       Check(n && !FindAll(broken.m).ok, "a part changed: nothing is found");
@@ -85,7 +89,24 @@ int main() {
   Logs.clear(); Write(Box, L"うん", Role::Body, 0, 100); Frame_(); Check(Painted() == 0 && Line == "うん" && !Said("cleared="), "after a click wait the line goes on: the next message of the page");
   Clear(); Logs.clear(); Write(Box, L"にほ", Role::Body, 16, 28, 10); Write(Box, L"日本", Role::Body, 0, 40); Frame_(); Check(Painted() == 0 && Said("n=2 text=にほ") && Line == "日本", "small characters over a row are its reading");
   Logs.clear(); Int(Box.object, 0x90) = 0; Frame_(); Check(Said("cleared="), "the window is put away: the reader's page goes with it"); Line.clear(); Int(Box.object, 0x90) = 1; Frame_(); Check(Painted() == 0 && Line.empty() && Said("text=日本"), "and comes back with it, read only once");
-  Write(Other, L"はい", Role::Object, 0, 0); Frame_(Other); Check(Painted(Other) == 2 && Painted() == 0, "an option is the game's");
+  Write(Other, L"保存", Role::Object, 0, 0); Frame_(Other); Check(Painted(Other) == 2 && Painted() == 0, "a row of a system page is the game's"); Clear(Other);
+  // the options: strings a script draws on its own object, at the level the lines come from
+  Logs.clear(); Mask = 3; Machine[Found.f.get("level")] = 0; TheLine = TheRelease = [](BYTE *, void *) -> int { return 7; }; OnLine(Machine, nullptr);
+  TheOption = [](BYTE *, void *) -> int { Write(Other, Options_[At_], Role::Object, 100, 60 * At_, 24); At_++; return 9; };
+  Machine[Found.f.get("level")] = 1; Check(OnOption(Machine, nullptr) == 9, "the command goes on"); Frame_(Other); Check(Painted(Other) == 2 && Logs.empty(), "a script called over the story: its rows are the game's");
+  Clear(Other); At_ = 0; Machine[Found.f.get("level")] = 0; OnOption(Machine, nullptr); OnOption(Machine, nullptr); Frame_(Other);
+  Check(Painted(Other) == 0 && Said("role=choice id=o1.0 x=300 y=560 size=24 canvas=1280x720 hidden=1 text=はい") && Said("role=choice id=o1.1 x=300 y=620 size=24 canvas=1280x720 hidden=1 text=いいえ"), "the options: not painted, each said with its place");
+  { const size_t n = Logs.size(); Frame_(Other); Check(Logs.size() == n, "said once"); }
+  Mask = 0; Frame_(Other); Check(Painted(Other) == 5 && Said("ev=gone id=o1.0") && Said("ev=gone id=o1.1"), "the hide goes off: the game paints them in the next frame"); Mask = 3; Frame_(Other); Check(Painted(Other) == 0, "and on again");
+  Logs.clear(); Check(OnRelease(Machine, nullptr) == 7 && Said("ev=gone id=o1.1"), "chosen: the options go at once"); Clear(Other);
+  Write(Other, L"\uE000", Role::Object, 0, 0); Clear(Other); Options_[0] = L"は\uE000"; At_ = 0; Logs.clear(); OnOption(Machine, nullptr); Frame_(Other); Check(Painted(Other) == 2 && Logs.empty(), "an option the reader cannot draw stays the game's"); Clear(Other); Mask = 3;
+  // a saved game is loaded: every object's characters are made again, then the message window gets its object
+  auto loaded = [](const wchar_t *name, const wchar_t *line, const wchar_t *more) { Clear(); Line.clear(); if (*name) Write(Box, name, Restored, 0, 0); Write(Box, line, Restored, 0, *name ? 40 : 0); if (*more) Write(Box, more, Restored, 0, (*name ? 40 : 0) + 30); };
+  Int(Box.object, ObjectSize) = 26; Int(Box.object, RowSpace) = 4;
+  Write(Other, L"前の", Role::Body, 0, 0); Frame_(Other); loaded(L"少女", L"続き", L"だ"); Frame_(); Check(Painted() == 5, "no window has it yet: the game's"); Logs.clear(); Attached(Box.object); Frame_();
+  Check(Painted() == 0 && Line == "続き\nだ" && Said("role=name id=name x=200 y=560") && Said("200,600,26;226,600,26;200,630,26 text=続きだ"), "the window has it: the loaded page is read and drawn at once, its name apart");
+  loaded(L"", L"二行", L"目"); Attached(Box.object); Frame_(); Check(Painted() == 0 && Line == "二行\n目", "a page without a name: both rows are the line");
+  Write(Box, L"次", Role::Body, 0, 60); Frame_(); Check(Painted() == 0 && Line == "次", "and the story goes on from there"); Clear(Other);
   Clear(); Write(Box, L"設定", Role::Other, 0, 0); Frame_(); Check(Painted() == 2, "so is what another command writes into the window");
   Clear(); Write(Box, L"一", Role::Body, 0, 0); Frame_(); Check(Painted() == 0, "the next line is ours again"); Write(Box, L"\uE000", Role::Body, 26, 0); Frame_(); Check(Painted() == 2, "a character the reader does not have: the whole page is the game's");
   Clear(); Write(Box, L"二", Role::Body, 0, 0); Frame_(); Clear(Other); Write(Other, L"三", Role::Body, 0, 0); Frame_(); Frame_(Other); Check(Painted() == 1 && Painted(Other) == 0, "another window speaks: the first is given back");
