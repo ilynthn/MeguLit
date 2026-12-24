@@ -768,7 +768,7 @@
      line on two rows: one row of its translation under it took the place before the whole of it right of the last row, or above it.)
      In each place 译文自动缩小 may take the size down to .8 if that shows all of it; otherwise the user's size stands, the
      whole rows that fit are shown and the wheel brings the rest. */
-  function clipAt(row, bounds, scrollTop, { gap = 4, shrink = [], others = [], align, line, upper = bounds[1], alone = false } = {}) {
+  function clipAt(row, bounds, scrollTop, { side = Infinity /* the right edge of the text box */, gap = 4, shrink = [], others = [], align, line, upper = bounds[1], alone = false } = {}) {
     const [left, top, right, bottom] = bounds;
     let rb = row.getBoundingClientRect();
     if (!rb.height || bottom <= top) return;
@@ -813,7 +813,7 @@
     };
     const beside = () => {
       const x = line.x + line.h * .5, beyond = others.concat(pressed).filter(o => o[0] >= line.x - 1 && o[1] < line.y + line.h && o[1] + o[3] > line.y);
-      const room = Math.min(edge, ...beyond.map(o => o[0] - gap)) - x;
+      const room = Math.min(edge, side, ...beyond.map(o => o[0] - gap)) - x;
       if (room < base * 6) return null;
       const width = row.style.getPropertyValue('max-width');
       row.classList.add('megulit-cn-tail');
@@ -1329,7 +1329,9 @@
         const pageRight = Math.max(...page.lines.flatMap(l => l.rects).map(map).filter(Boolean).map(r => r[0] + r[2]));
         const own = userRowLayout(b.galPreferences?.() || {}), [L, T, R, B] = map.bounds;
         const free = Math.max(1, R - x0 - 8);
-        const width = own.width > 0 ? userRowWidth(own, x0, L, R, size) :
+        /* the text box the engine told of is as wide as it says, whatever its rows were broken at */
+        const told = cur.side > 0 ? map([cur.side - 1, 0, 1, 1]) : null;
+        const width = own.width > 0 ? userRowWidth(own, x0, L, R, size) : told ? Math.max(told[0] + told[2], x1) - x0 :
           page.retainedBitmap ? free : Math.max(pageRight - x0, x1 - x0, wrapWidth(boxes, [...readerText], x0, size) || size * 34);
         set(row, 'width', Math.min(free, width) + 'px');
         if (own.lineHeight) set(row, 'line-height', String(Math.max(.9, 1.25 + own.lineHeight))); else row.style.removeProperty('line-height');
@@ -1340,7 +1342,7 @@
            .megulit-cn-output rule (!important) kept its own line height, so a spacing set here only moved the outer row */
         for (const o of row.querySelectorAll('*')) { set(o, 'font-size', 'inherit'); if (own.lineHeight) set(o, 'line-height', 'inherit'); else o.style.removeProperty('line-height'); }
         clipAt(row, [L, T, R, b.translationLimit(B, size)], scrollTop, {
-          gap, shrink: only ? [] : [row], others: neighbours(cur, map), line: only ? undefined : lastRow(under), upper: y0, alone: alone(cur, at, n)
+          gap, side: x0 + Math.min(free, width), shrink: only ? [] : [row], others: neighbours(cur, map), line: only ? undefined : lastRow(under), upper: y0, alone: alone(cur, at, n)
         });
       }
       const copy = copyLine(sentence); copy.__megulitText = readerText; copy.__megulitAt = at; clones.set(cur.id, copy);

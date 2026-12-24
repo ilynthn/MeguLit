@@ -133,7 +133,7 @@ for(const vertical of [false,true])test('N2System：Alt+H 关了再开，这一�
 /* 2026-12-25 装甲悪鬼村正（装甲恶鬼村正）, its horizontal box: 24 px translations beside 20 px Japanese. The second paragraph of a page filled the box to
    its last row, 「ろう」」. The rest of that row was free, but the translation was 4 px too tall for it and went over the paragraph above; and
    where it does have to go there, the paragraph it covers was drawn on top of its plate. */
-for(const [name,last] of [['末行后面还有位置：译文接在末行后面，不压上一段','ろう」'],['末行也占满：译文盖在上一段上时，底板在上一段的字上面','首を合わせる上も多くなるだろう。僕も首を合わせる上も多くなる」']])
+for(const [name,last] of [['末行后面还有位置：译文接在末行后面，不压上一段','ろう」'],['末行写到一半：译文接在后面，到对话框右边为止','首を合わせる上も多くなる」'],['末行也占满：译文盖在上一段上时，底板在上一段的字上面','首を合わせる上も多くなるだろう。僕も首を合わせる上も多くなる」']])
  test('N2System：译文比日文大、日文写到对话框底，'+name,{skip:!chromium&&'playwright-core unavailable',timeout:90000},async t=>{
  const profile=profileIn(t),feed=feeder(profile);
  const steps=[feed(['xf id=1 v=0 a=1 log=1 talk=1 run=1 img=640x150 pos=90,473 scr=800x600 q=90,473,730,473,730,623,90,623',...par(1,['「背中の瓦礫だ。'],10)]),feed(par(2,['　瓦礫に関する身体は主に僕にしてもらう','ことになる。首を合わせる上も多くなるだ',last],39))];
@@ -148,10 +148,11 @@ for(const [name,last] of [['末行后面还有位置：译文接在末行后面�
   const chars=[...document.querySelectorAll('.sentence-window .char-token')].filter(n=>n.textContent.trim()).map(n=>({n,r:n.getBoundingClientRect(),old:!!n.closest('.megulit-old-line')})).filter(c=>c.r.width);
   /* the characters under the ink of its row, not under its blank leading */
   const mid=(row.top+row.bottom)/2,ink=font(document.querySelector('.megulit-cn-output'))/2,met=chars.filter(c=>c.r.left<row.right&&c.r.right>row.left&&c.r.top<mid+ink-1&&c.r.bottom>mid-ink+1);
-  return {larger:ink*2>font(chars[0].n),old:chars.filter(c=>c.old).length,met:met.map(c=>[c.n.textContent,c.old]),onTop:met.filter(c=>!document.elementFromPoint(c.r.left+c.r.width/2,mid)?.closest('.megulit-cn-row')).map(c=>c.n.textContent)};
+  return {right:Math.round(row.right),larger:ink*2>font(chars[0].n),old:chars.filter(c=>c.old).length,met:met.map(c=>[c.n.textContent,c.old]),onTop:met.filter(c=>!document.elementFromPoint(c.r.left+c.r.width/2,mid)?.closest('.megulit-cn-row')).map(c=>c.n.textContent)};
  },{steps});
  const seen=JSON.stringify(out);assert.ok(out.larger&&out.old===8,seen);
- if(last.length<4)assert.deepEqual(out.met,[],'nothing of the page is under the translation '+seen);
+ /* the box ends at 730 of 800 */assert.ok(out.right<=731,'the translation ends with the text box '+seen);
+ if(last.length<15)assert.deepEqual(out.met,[],'nothing of the page is under the translation '+seen);
  else{assert.ok(out.met.length>0&&out.met.every(([,old])=>old),'only the paragraph already read is covered '+seen);assert.deepEqual(out.onTop,[],'and it does not show over the translation '+seen);}
 });
 
@@ -184,4 +185,33 @@ test('N2System：从菜单回来，这一句的注音不闪',{skip:!chromium&&'p
  const seen=JSON.stringify(out);assert.ok(out.whole[1]>=8,seen);assert.ok(out.away.every(n=>n===0),seen);assert.ok(out.stands.every(n=>n===[...out.whole,1].join(' ')),'the page stands there as a line already read '+seen);
  assert.deepEqual(out.loose,[0],'no reading stands away from its word '+seen);
  assert.deepEqual(out.seen,[out.whole.join(' ')],'every frame has the sentence with all its readings '+seen);
+});
+
+/* 2026-12-25 CHAOS;HEAD（混沌之脑）, a chat log on the picture: rows of 16 px, 23 px apart, a message of two rows among them. The observer's records
+   go through the real reader of them, the tracker of screen text and the reader page. */
+test('N2System：画面上的聊天记录，译文不盖住别的行，放不下就露整行加滚动，菜单打开时收走',{skip:!chromium&&'playwright-core unavailable',timeout:90000},async t=>{
+ const {UiTracker}=require('../core/engine-draw.cjs'),profile=profileIn(t),tracker=new UiTracker(),out=[];
+ const h={profile,gamePid:()=>7,charRects:l=>{const rec=TP.parseChars(l);if(rec.role==='choice')out.push(...tracker.feed(rec,gone=>out.push(...gone)));},emitSource(){},drawSync(){},reapplyConfig(){},trace(){},emit(){},notify(){}};
+ const chat=[['誰もいない。それから逃げるように、','僕は首を持ち上げる。'],['身体の震えが止まらない。'],['雨の冷たさより、背中を預けている瓦礫の'],['誰もいない。']],xf=(i,run)=>`xf id=${i+1} v=0 a=1 log=0 talk=0 run=${run} img=376x${chat[i].length*23} pos=335,${at[i]} scr=800x600 q=335,${at[i]},711,${at[i]},711,${at[i]+chat[i].length*23},335,${at[i]+chat[i].length*23}`,at=[152,198,221,244];
+ const send=l=>D.receive(h,'ToMe_DRAWRUN engine=n2system '+l);
+ chat.forEach((rows,i)=>{send(xf(i,1));const cells=[],raw=[];rows.forEach((row,y)=>[...row].forEach((c,x)=>{cells.push([x*16,2+y*23,16,16].join(','));raw.push(codes.get(c));}));
+  for(let k=0;k<raw.length;k+=12)send(`par id=${i+1} line=1 at=${k} n=${raw.length} hid=0 cells=${cells.slice(k,k+12).join(';')} raw=${raw.slice(k,k+12).join('')}`);send(`end id=${i+1} line=1`);});
+ assert.deepEqual(out.map(m=>m.rows.length),chat.map(r=>r.length),'a message of two rows is two rows');
+ const long='这里谁也没有。我像是要从那里逃开一样抬起头来，雨水顺着瓦砾往下淌，身体怎么也止不住地发抖，背后靠着的石头冷得像冰一样，可是我还是没有办法站起来，只能一直坐在这里等天亮。';
+ const messages=out.map((m,i)=>({...m,translation:['这里谁也没有。我像是要逃开一样抬起头。','身体抖个不停。',long,'没有人。'][i]}));
+ const seen=await readerPage(profile,async({profile,messages})=>{const b=window.__megulitChinese,send=window.readerEvent,wait=ms=>new Promise(r=>setTimeout(r,ms));
+  b.localTokenize=async text=>[...text].map(c=>({surface:c,reading:'',pos:'助詞',source:'SudachiDict Full'}));
+  window.__megulitMode.set('translation');send({bound:true});send({gameProfile:profile});b.galLayout({clientX:0,clientY:0,clientWidth:800,clientHeight:600,readerX:60,readerY:440,readerWidth:680,readerHeight:160});
+  for(const m of messages)send(m);await wait(700);
+  const cns=[...document.querySelectorAll('.megulit-art-cn')];
+  return cns.map(n=>{const q=document.createRange();q.selectNodeContents(n);let r=q.getBoundingClientRect();const scroll=n.hasAttribute('data-scroll'),box=n.getBoundingClientRect(),line=parseFloat(getComputedStyle(n).lineHeight);if(scroll)r=box;return {text:n.textContent.slice(0,6),left:r.left,right:r.right,top:box.top,bottom:box.bottom,size:parseFloat(getComputedStyle(n).fontSize),scroll,rows:box.height/line};});
+ },{messages});
+ const say=JSON.stringify(seen),rows=messages.flatMap(m=>m.rows).map(r=>({left:r.x,right:r.x+r.w,top:r.y,bottom:r.y+r.h})),hits=(a,b)=>a.left<b.right-.5&&a.right>b.left+.5&&a.top<b.bottom-.5&&a.bottom>b.top+.5;
+ assert.equal(seen.length,4,say);
+ for(const [i,c] of seen.entries()){assert.deepEqual(rows.filter(r=>hits(c,r)),[],'no text of the game is covered '+JSON.stringify(c)+say);
+  assert.ok(c.size<=16,'not larger than the words '+say);assert.ok(c.left>=0&&c.right<=800,say);for(const d of seen.slice(i+1))assert.ok(!hits(c,d),'nor another translation '+say);}
+ assert.deepEqual(seen.map(c=>c.scroll),[false,false,true,false],say);assert.ok(Math.abs(seen[2].rows-Math.round(seen[2].rows))<.05,'whole rows '+say);
+ out.length=0;for(let i=0;i<4;i++)send(xf(i,0));await new Promise(r=>setTimeout(r,120));
+ assert.deepEqual(out.filter(m=>m.visible===false).length,4,'the menu came in front of them '+JSON.stringify(out));assert.ok(!out.some(m=>m.visible));
+ out.length=0;for(let i=0;i<4;i++)send(xf(i,1));assert.equal(out.filter(m=>m.visible).length,4,'and they are back after it');
 });
