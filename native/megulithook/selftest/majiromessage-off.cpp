@@ -118,6 +118,7 @@ static int __cdecl FitsBoth(uintptr_t, int *, uintptr_t, int *) { return 0; }
 static int __cdecl PixelDraw(void *font, void *page, const char *piece, void *, uintptr_t) {
  const int *f = (const int *)font, *p = (const int *)page; unsigned *bits = *(unsigned **)((char *)page + 0x28);
  for (int y = 0; y < f[10]; y++) for (int x = 0; x < (int)strlen(piece) * f[11]; x++) bits[(f[19] + y) * p[0] + f[18] + x] = 2; return 0; }
+static int Asked; static void __cdecl WideFont(const void *, const char *one, int widths, int *size) { Asked += widths + 1; size[0] = strlen(one) == 2 ? 40 : 20; size[1] = 24; }
 static void Fresh() { MajiroBody::Said.clear(); MajiroBody::LogAt = 0; }
 static void Copying(int *sprite, int *shownBy) {
  static std::vector<unsigned> ink(400 * 100), window(400 * 100, 7u); static int hidden[17] = {400, 100, 1600}, shown[17] = {400, 100, 1600};
@@ -199,6 +200,12 @@ static void Copying(int *sprite, int *shownBy) {
   MajiroBody::ByRow = false; MajiroBody::Clear(); sprite[0] = (int)shown; sprite[3] = 400; sprite[6] = 200; sprite[7] = 600;
  }
  MajiroBody::Draw = (uintptr_t)&StringDraw;
+ // a font wider than it is high (Closed GAME): the tail of a line stands further right than its size says
+ { MajiroBody::Measure = (uintptr_t)&WideFont; Asked = 0;
+  InterlockedExchange(&MajiroBody::Hide, 1); MajiroBody::Clear(); Fresh(); std::fill(window.begin(), window.end(), 7u); Lines.clear(); const char *three = "\x81\x75\x89\xc4\x81\x76"; for (auto &c : MajiroLayers::Copies) c = {}; MajiroLayers::Remember((uintptr_t)hidden, (uintptr_t)shown, 0, 30);
+  MajiroBody::Message(three); Draw(three, 20, 10, hidden); Check(Asked == 3 && Lines.size() == 1 && Lines[0].find("pen=220,640,40;260,640,40;300,640,40") != std::string::npos, "each character stands where the font's own widths put it");
+  copy(102, 0, 38, 60, 102, 30, 9); Check(count(9) == 0, "the copy of the last character alone is left out");
+  InterlockedExchange(&MajiroBody::Hide, 0); MajiroBody::GiveBack(); MajiroBody::Clear(); MajiroBody::Measure = 0; std::fill(window.begin(), window.end(), 7u); }
  // the page is copied somewhere else (the backlog, a page of its own): not the place that was said
  InterlockedExchange(&MajiroBody::Hide, 1); MajiroBody::Clear(); std::fill(window.begin(), window.end(), 7u); Fresh(); MajiroBody::Message(line); Draw(line, 20, 10, hidden); copy(0, 0, 400, 60, 0, 0, 3);
  Check(count(3) == 400 * 60, "a copy to another place goes through"); copy(0, 0, 400, 60, 0, 30, 9); InterlockedExchange(&MajiroBody::Hide, 0); MajiroBody::GiveBack();

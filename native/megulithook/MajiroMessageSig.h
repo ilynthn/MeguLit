@@ -83,6 +83,29 @@ inline bool BuildLater(const unsigned char *image, std::size_t size, std::uint32
  }
  return out->ok = out->proc && out->events >= lo && out->events < hi && out->slot && out->slot < size;
 }
+/* The string draw places every character by the width its font gives it, not by the font's size (Closed GAME: 30 high, 32 wide). The engine's
+   function of (font, string, widths wanted, size), old build or later: the one function called with four arguments that goes to GetTextExtentPoint32A. */
+inline std::uint32_t ImportSlot(const unsigned char *image, std::size_t size, const char *name) {
+ const std::uint32_t pe = size > 0x40 ? Word(image, 0x3c) : 0; if (!pe || pe + 0x88 > size || std::memcmp(image + pe, "PE\0\0", 4)) return 0;
+ for (std::uint32_t d = Word(image, pe + 0x80); d && d + 20 <= size && Word(image, d + 16); d += 20) {
+  const std::uint32_t names = Word(image, d), slots = Word(image, d + 16);
+  for (std::uint32_t i = 0; names && names + i + 4 <= size; i += 4) {
+   const std::uint32_t at = Word(image, names + i); if (!at) break;
+   if (!(at & 0x80000000) && at + 2 + std::strlen(name) < size && !std::strcmp((const char *)image + at + 2, name)) return slots + i;
+  }
+ }
+ return 0;
+}
+inline std::uint32_t Measure(const unsigned char *image, std::size_t size, std::uint32_t base, std::uint32_t lo, std::uint32_t hi) {
+ const std::uint32_t slot = ImportSlot(image, size, "GetTextExtentPoint32A"); std::uint32_t one = 0; if (!slot || hi > size) return 0;
+ for (std::uint32_t p = lo; p + 8 <= hi; p++) {
+  if (image[p] != 0xe8 || std::memcmp(image + p + 5, "\x83\xc4\x10", 3)) continue;
+  const std::uint32_t f = p + 5 + Word(image, p + 1); if (f < lo || f + 6 > hi) continue;
+  bool asks = false; for (std::uint32_t q = f; q < f + 0x200 && q + 6 <= hi && !(image[q] == 0xcc && image[q + 1] == 0xcc); q++) asks |= image[q] == 0xff && image[q + 1] == 0x15 && Word(image, q + 2) == base + slot;
+  if (asks) { if (one && one != f) return 0; one = f; }
+ }
+ return one;
+}
 // What the engine draws for a piece MeguLit hides: every character becomes a blank of the same width (CP932, same length).
 inline bool Blank(const char *piece, char *out, std::size_t room) {
  std::size_t n = std::strlen(piece); if (!n || n + 1 > room) return false;

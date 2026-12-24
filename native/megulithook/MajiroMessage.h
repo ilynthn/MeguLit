@@ -187,6 +187,10 @@ namespace MajiroMessage
       Sleep(ProcHooked && MajiroBody::Root ? 250 : 1000);
     }
   }
+  static std::uintptr_t Widths(std::uint32_t lo, std::uint32_t hi, std::uint32_t size) {
+    const std::uint32_t at = MajiroMessageSig::Measure((const unsigned char *)Image, size, (std::uint32_t)Image, lo, hi);
+    Msg::Log("ToMe_MAJIRO_MESSAGE widths %s at=%x", at ? "found" : "not found", at); return at ? Image + at : 0;
+  }
   static void Layers(std::uint32_t lo, std::uint32_t hi, size_t size)
   {
     MajiroLayers::Known = MajiroLayers::Find((const unsigned char *)Image, Image, lo, hi, size);
@@ -234,6 +238,7 @@ namespace MajiroMessage
       MajiroRows::site.events = Image + later.events;
       MajiroBody::Draw = Image + later.draw;
       MajiroBody::ByRow = true;
+      MajiroBody::Measure = Widths(lo, hi, nt->OptionalHeader.SizeOfImage);
       MajiroBody::Root = MajiroBody::FindRoot((const unsigned char *)Image, Image, lo, hi, nt->OptionalHeader.SizeOfImage);
       Layers(lo, hi, nt->OptionalHeader.SizeOfImage);
       LaterDraw = hook;
@@ -248,6 +253,7 @@ namespace MajiroMessage
       return;
     InterlockedExchange(&Ready, 1);
     MajiroBody::Draw = draw;
+    MajiroBody::Measure = Widths(lo, hi, nt->OptionalHeader.SizeOfImage);
     MajiroRows::site = MajiroRows::Find((const unsigned char *)Image, nt->OptionalHeader.SizeOfImage, Image, lo, hi);
     MajiroBody::Root = MajiroBody::FindRoot((const unsigned char *)Image, Image, lo, hi, nt->OptionalHeader.SizeOfImage);
     Layers(lo, hi, nt->OptionalHeader.SizeOfImage);

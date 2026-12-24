@@ -108,7 +108,9 @@ const SCRIPT_PAGE_ROW=Symbol('script page row');
    「セーブしました。」, is not dialogue there). */
 const DrawnPieces=require('./drawn-pieces.cjs');
 const ENGINE_DRAW=Symbol('drawn by the engine message layer');
-const drawnBody=(profile,authority)=>authority===ENGINE_DRAW&&Profiles.get(profile,'source.drawnPieces',false)===true;
+/* a line taken off the engine's own page (core/engine-body.cjs): the game left it undrawn, so it is dialogue whatever the script file says */
+const PAGE_BODY=Object.freeze({pageBody:true});
+const drawnBody=(profile,authority)=>authority===PAGE_BODY||authority===ENGINE_DRAW&&Profiles.get(profile,'source.drawnPieces',false)===true;
 const MATCHED_WINDOW=Symbol('matched script window');
 /* E305 full-screen (NVL) games whose engine reports no line positions or page turns (魔法使いの夜 / WITCH ON THE HOLY NIGHT,
    HuneX, LunaHook typemoon): their lines go out as engine 'nvl', and the reader stacks each one under the last inside
@@ -2437,7 +2439,7 @@ class HookNative{
   if(panel)this.requestChoices(0,false,null,panel);
  }
  /* a line known only from the engine's own layout record */
- deliverBody(line){try{this.originalTextFor(line);}catch{}this.deliverSource(line,'placement');}
+ deliverBody(line){try{this.originalTextFor(line);}catch{}this.deliverSource(line,'placement','',0,PAGE_BODY);}
  emitSource(text,origin,engine='',nativeLine=0,authority,preview=false){
   if(!engine&&!nativeLine&&!preview&&(origin||'live')==='live')for(const line of require('./engine-body.cjs').before(this,text))this.deliverBody(line);
   if(require('./source-gates.cjs').blocks(this,authority,origin,require))return;

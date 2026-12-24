@@ -62,3 +62,13 @@ test('桥转发的记录真的走到阅读层；没在隐藏原文时不画',asy
  const h=live(t,UNSEEDED,{hiding:false});feed(h,body(1,0,2,100,60,'朝。'));assert.deepEqual(h.sent,[]);
  assert.deepEqual(await throughBridge(t,UNSEEDED,[P+body(1,0,2,100,60,'朝。')]),['朝。']);
 });
+
+/* 2026-12-24 一部没有种子的 Majiro 游戏云端实测：头几句 Hook 选到的是只画名字的那一路，引擎已经把正文藏了，按引擎记录补交时却因为剧本文件里没有一字不差的一行被丢掉，画面上十秒没有字 */
+test('文字流没给出正文：按引擎记录补交的那句一定给阅读层，剧本里对不上也给',async t=>{
+ const {ScriptLineSync}=require('../core/script-line-sync.cjs');
+ const g=live(t,UNSEEDED,{client:[1024,768]});g.hook.enabled=true;
+ g.hook.scriptSync=new ScriptLineSync([{records:['別の場面の台詞です。','もう一つの台詞です。'].map((text,index)=>({text,index,kind:'narration'})),choices:[]}]);
+ feed(g,body(1,0,9,100,600,'退屈なのはいやよ？'));
+ await new Promise(r=>setTimeout(r,900));
+ assert.deepEqual(g.events.map(m=>m.hookSource).filter(Boolean),['退屈なのはいやよ？']);
+});

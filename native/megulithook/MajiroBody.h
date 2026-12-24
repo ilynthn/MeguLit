@@ -89,18 +89,19 @@ inline bool Whole(const std::string &s) {
 }
 /* What the string draw was asked to paint and did not: the font object as it was (pen, size, ink), the surface, the piece. When the hide is
    withdrawn the game's own draw is called with it again, on the game's thread. */
-struct Kept { unsigned char font[0x80]; std::uintptr_t dest; int w, h; std::string piece; std::uintptr_t flags; };
+struct Kept { unsigned char font[0x80]; std::uintptr_t dest; int w, h; std::string piece; std::uintptr_t flags; int wide; };
 static std::vector<Kept> Left; static volatile LONG Owed = 0; static volatile DWORD Thread = 0;
 static std::uintptr_t Draw = 0;                                 // the string draw itself
+static std::uintptr_t Measure = 0;                              // the engine's own: how wide its font makes a string
 static bool ByRow = false;                                      // a later build: proc comes back for every row
 static volatile bool Returning = false;                         // it is called from here: no text for the host, nothing to hide
 static bool KeepRaw(const std::uintptr_t *stack, Kept *k) {
   __try { std::memcpy(k->font, (const void *)stack[1], sizeof k->font); k->dest = stack[2]; k->w = ((const int *)stack[2])[0]; k->h = ((const int *)stack[2])[1]; k->flags = stack[5]; return true; }
   __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
-static void Keep(const std::uintptr_t *stack, const char *piece) {
+static void Keep(const std::uintptr_t *stack, const char *piece, int wide) {
   Kept k{}; if (!Draw || Left.size() >= 400 || !KeepRaw(stack, &k)) return;
-  k.piece = piece; Thread = GetCurrentThreadId(); Left.push_back(k); InterlockedExchange(&Owed, 1);
+  k.piece = piece; k.wide = wide; Thread = GetCurrentThreadId(); Left.push_back(k); InterlockedExchange(&Owed, 1);
 }
 static bool Paint(Kept &k, const char *piece) {
   __try {
@@ -123,10 +124,10 @@ static void Add(Patch &&n, std::vector<Patch> &all = Copied) {
 }
 /* A message whose place is not known while it is drawn: its pieces with their pictures, and the copies of them (LateCopies). `Later`: this
    message is such a one; `Doubt`: it may be a row of the backlog, so only the place of the dialogue proves it is not */
-struct Late { std::uintptr_t surface; int px, py, size, half, ink; std::string piece; Patch patch; };
+struct Late { std::uintptr_t surface; int px, py, size, half, ink; std::string piece; std::vector<int> widths; int wide; Patch patch; };
 static std::vector<Late> Waiting; static std::vector<Patch> LateCopies; static bool Later = false, Doubt = false, HalfLate = false, GoingLate = false;
 static volatile LONG Due = 0; static int LateX = -1, LateY = -1, Looks = 0;
-static Box Place(const Late &l) { return {l.px, l.py, (int)l.piece.size() * l.half, l.size}; }
+static Box Place(const Late &l) { return {l.px, l.py, l.wide, l.size}; }
 static bool Pixels(std::uintptr_t page, EngineBody::Plane *to) {
   __try {
     const int *p = (const int *)page; const int span = p[2] < 0 ? -p[2] : p[2];
@@ -202,7 +203,7 @@ static void __cdecl GiveBack() {
     Returning = true;
     for (Patch &c : Copied) if (EngineBody::PutOn(c, Look)) { any = true; Changed(c); }
     for (Kept &k : page) {
-      const int *font = (const int *)k.font; Patch p; const bool under = SameSize(k.dest, k.w, k.h) && Start(&p, k.dest, Around(k.dest, font[18], font[19], (int)k.piece.size() * font[11], font[10]));
+      const int *font = (const int *)k.font; Patch p; const bool under = SameSize(k.dest, k.w, k.h) && Start(&p, k.dest, Around(k.dest, font[18], font[19], k.wide, font[10]));
       if (Paint(k, k.piece.c_str())) { any = true; if (under && End(&p)) Add(std::move(p)); }
     }
     Returning = false;
@@ -270,6 +271,17 @@ inline size_t Where(const char *piece, size_t n) {
   return std::string::npos;
 }
 struct Pen { int x, y, size, half, ink, w, h; };
+// how far the engine moves on after each character of a piece; on the game's thread, before it draws. -> the whole of it
+static int Widths[384];
+static int Spread(const void *font, const char *piece, const Pen &p) {
+  int all = 0;
+  for (size_t i = 0, n = 0; piece[i]; n++) {
+    const int bytes = Lead(piece[i]) && piece[i + 1] ? 2 : 1; int box[2] = {}; char one[3] = {piece[i], bytes == 2 ? piece[i + 1] : (char)0, 0};
+    __try { if (Measure) ((void(__cdecl *)(const void *, const char *, int, int *))Measure)(font, one, 0, box); } __except (EXCEPTION_EXECUTE_HANDLER) { box[0] = 0; }
+    all += Widths[n] = box[0] > 0 && box[0] <= p.size * 2 ? box[0] : bytes == 2 ? p.size : p.half; i += bytes;
+  }
+  return all;
+}
 static bool Capture(const std::uintptr_t *stack, Pen *p, char (&piece)[384]) {
   __try {
     const int *font = (const int *)stack[1], *dest = (const int *)stack[2]; const char *s = (const char *)stack[3];
@@ -290,16 +302,16 @@ static bool OnScreen(const std::uintptr_t *stack, Pen *p, const MajiroLayers::Co
   p->w = w; p->h = h; return true;
 }
 static std::string Utf8(const wchar_t *w, int n) { char u[16]; int m = WideCharToMultiByte(CP_UTF8, 0, w, n, u, sizeof u, nullptr, nullptr); return m > 0 ? std::string(u, m) : std::string(" "); }
-static void Say(const char *piece, const Pen &p, std::uintptr_t surface, int sx, int sy, const MajiroLayers::Copy *by) {
+static void Say(const char *piece, const int *widths, const Pen &p, std::uintptr_t surface, int sx, int sy, const MajiroLayers::Copy *by) {
   const int color = 0xff000000 | (p.ink & 255) << 16 | (p.ink & 0xff00) | (p.ink >> 16 & 255);
   const char *kind = Hidden ? "body" : EngineBody::Waits ? "shown" : nullptr; int x = p.x;
   if (!Hidden) { InterlockedExchange(&Shows, 1); Skipped |= kind != nullptr; Tries = 0; Thread = GetCurrentThreadId(); }
-  for (size_t i = 0; piece[i];) {
+  for (size_t i = 0, at = 0; piece[i];) {
     char head[120]; sprintf_s(head, "at=%u canvas=%d,%d size=%d color=%08x pen=", (unsigned)Count, p.w, p.h, p.size, color);
     std::string pens, text;
     for (int k = 0; k < 16 && piece[i]; k++) {
       const int bytes = Lead(piece[i]) ? 2 : 1; wchar_t w[2]; int n = MultiByteToWideChar(932, 0, piece + i, bytes, w, 2);
-      const int wide = bytes == 2 ? p.size : p.half; char pen[48];
+      const int wide = widths[at++]; char pen[48];
       sprintf_s(pen, "%s%d,%d,%d", k ? ";" : "", x, p.y, wide); pens += pen; text += n > 0 ? Utf8(w, n) : std::string(" ");
       Page.push_back({x, p.y, {piece[i], bytes == 2 ? piece[i + 1] : (char)0}, Serial, surface, sx + x - p.x, sy, wide, p.size, by ? by->to : 0, by ? by->dx : 0, by ? by->dy : 0, Hidden}); Count++; x += wide; i += bytes;
     }
@@ -310,7 +322,7 @@ static void Leave() {
   if (!Page.empty()) Msg::Log("ToMe_DRAWRUN engine=majiro cleared=%u", Page.back().message);
   Page.clear(); Own.clear(); Count = 0; Forget();
 }
-static void Other(std::uintptr_t surface, int x, int y, const Pen &p, size_t bytes) { if (Own.size() < 300) Own.push_back({surface, {x - 2, y - 2, (int)bytes * p.half + 4, p.size + 4}}); }
+static void Other(std::uintptr_t surface, int x, int y, const Pen &p, int wide) { if (Own.size() < 300) Own.push_back({surface, {x - 2, y - 2, wide + 4, p.size + 4}}); }
 // the same characters in the same place: the page is painted again
 static bool Again(const char *piece, const Pen &p) {
   for (size_t c = 0; c < Page.size(); c++) {
@@ -339,13 +351,13 @@ static bool Logged(const Pen &p) {
   Said.push_back({Text, p.x, p.y}); return false;
 }
 // a piece the game draws for now: kept with its picture until its page has settled
-static bool Wait(const std::uintptr_t *stack, const char *piece, size_t n, int px, int py, const Pen &p) {
+static bool Wait(const std::uintptr_t *stack, const char *piece, size_t n, int wide, int px, int py, const Pen &p) {
   size_t at = Where(piece, n); if (at == std::string::npos && ByRow && Cursor + n <= Text.size()) at = Cursor;
   if (at == std::string::npos) return false;
   Cursor = at + n; if (Cursor <= NameEnd) return false;
-  if (p.size < 8 || p.size > 200 || Waiting.size() >= 200 || !Start(&Half, stack[2], Around(stack[2], px, py, (int)n * p.half, p.size))) { Drop(); return false; }
-  const Box mine{px, py, (int)n * p.half, p.size}; for (size_t i = Own.size(); i-- > 0;) if (Own[i].surface == stack[2] && Meet(Own[i].at, mine)) Own.erase(Own.begin() + i);
-  Waiting.push_back({stack[2], px, py, p.size, p.half, p.ink, piece, {}}); Halved = HalfLate = true; Looks = 0; Thread = GetCurrentThreadId(); InterlockedExchange(&Due, 1); return true;
+  if (p.size < 8 || p.size > 200 || Waiting.size() >= 200 || !Start(&Half, stack[2], Around(stack[2], px, py, wide, p.size))) { Drop(); return false; }
+  const Box mine{px, py, wide, p.size}; for (size_t i = Own.size(); i-- > 0;) if (Own[i].surface == stack[2] && Meet(Own[i].at, mine)) Own.erase(Own.begin() + i);
+  Waiting.push_back({stack[2], px, py, p.size, p.half, p.ink, piece, std::vector<int>(Widths, Widths + n), wide, {}}); Halved = HalfLate = true; Looks = 0; Thread = GetCurrentThreadId(); InterlockedExchange(&Due, 1); return true;
 }
 /* Where the page stands now: at the place of the last line at once, elsewhere when it stayed there from one look to the next. The line is
    then one the game drew itself, and TakeBack leaves it out. */
@@ -371,7 +383,7 @@ static void __cdecl Settle() {
         Known = true; Hidden = false;
         for (size_t i = 0; i < page.size(); i++) {
           Late &l = page[i];
-          Say(l.piece.c_str(), pens[i], l.surface, l.px, l.py, copies[i]); if (!copies[i] && l.patch.page) Add(std::move(l.patch));
+          Say(l.piece.c_str(), l.widths.data(), pens[i], l.surface, l.px, l.py, copies[i]); if (!copies[i] && l.patch.page) Add(std::move(l.patch));
         }
         for (Patch &p : shownBy) for (const MajiroLayers::Copy *by : copies) if (by && by->to == p.page) { Add(std::move(p)); break; }
       }
@@ -385,8 +397,9 @@ static bool Take(std::uintptr_t *stack, bool own) {
   Pen p; char piece[384];
   if (Returning || !Capture(stack, &p, piece)) return false;
   const size_t n = std::strlen(piece); const int px = p.x, py = p.y;
-  if (!Follows()) { if (own && MajiroLayers::ClipOriginal) { AcquireSRWLockExclusive(&Lock); Other(stack[2], px, py, p, n); ReleaseSRWLockExclusive(&Lock); } return false; }
+  if (!Follows()) { if (own && MajiroLayers::ClipOriginal) { AcquireSRWLockExclusive(&Lock); Other(stack[2], px, py, p, Spread((const void *)stack[1], piece, p)); ReleaseSRWLockExclusive(&Lock); } return false; }
   if (!own && n < 2) return false;
+  const int wide = Spread((const void *)stack[1], piece, p);
   const int sw = p.w, sh = p.h; const MajiroLayers::Copy *copied = nullptr; bool taken = false; const bool plate = Plate(p), screen = !plate && OnScreen(stack, &p, &copied);
   AcquireSRWLockExclusive(&Lock); Finish();
   if (Known && screen && !plate && !Begun && (own || Where(piece, n) != std::string::npos) && !Again(piece, p) && Logged(p)) { Known = Hidden = false; Later = Doubt = true; }
@@ -400,16 +413,16 @@ static bool Take(std::uintptr_t *stack, bool own) {
     if ((again || at + n > NameEnd) && screen && p.size >= 8 && p.size <= 200 && Page.size() + n < 2000 && MajiroMessageSig::Blank(piece, blank, sizeof Blanks[0])) {
       if (!again) {
         if (Taken(p)) Leave();
-        const Box at{px, py, (int)n * p.half, p.size}; for (size_t i = Own.size(); i-- > 0;) if (Own[i].surface == stack[2] && Meet(Own[i].at, at)) Own.erase(Own.begin() + i);
-        Say(piece, p, stack[2], px, py, copied);
-        if (!copied && !Hidden) Halved = Start(&Half, stack[2], Around(stack[2], px, py, (int)n * p.half, p.size));
+        const Box at{px, py, wide, p.size}; for (size_t i = Own.size(); i-- > 0;) if (Own[i].surface == stack[2] && Meet(Own[i].at, at)) Own.erase(Own.begin() + i);
+        Say(piece, Widths, p, stack[2], px, py, copied);
+        if (!copied && !Hidden) Halved = Start(&Half, stack[2], Around(stack[2], px, py, wide, p.size));
       }
       if (copied) taken = Hidden;
-      else if (Hidden) { if (!again) Keep(stack, piece); NextBlank++; stack[3] = (std::uintptr_t)blank; taken = true; }
+      else if (Hidden) { if (!again) Keep(stack, piece, wide); NextBlank++; stack[3] = (std::uintptr_t)blank; taken = true; }
     }
-    else { if (screen || plate || !own || at + n <= NameEnd) Other(stack[2], px, py, p, n); if (!screen && !plate) { Known = Hidden = false; Later = true; Doubt = LogAt && GetTickCount() - LogAt < 150; Cursor = at; } } // a line is left out as a whole or not at all; the speaker on a plate says nothing about it
+    else { if (screen || plate || !own || at + n <= NameEnd) Other(stack[2], px, py, p, wide); if (!screen && !plate) { Known = Hidden = false; Later = true; Doubt = LogAt && GetTickCount() - LogAt < 150; Cursor = at; } } // a line is left out as a whole or not at all; the speaker on a plate says nothing about it
   }
-  if (Later && own && !plate && !Wait(stack, piece, n, px, py, p) && !Doubt && Cursor > NameEnd) Other(stack[2], px, py, p, n);
+  if (Later && own && !plate && !Wait(stack, piece, n, wide, px, py, p) && !Doubt && Cursor > NameEnd) Other(stack[2], px, py, p, wide);
   ReleaseSRWLockExclusive(&Lock);
   return taken;
 }
