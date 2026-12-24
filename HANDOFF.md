@@ -43,7 +43,6 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| RRFZ | Anki：手动标的单词状态被 Anki 同步改回去 | — | rrfz/anki-keep-word-status | 12-24 | 在做 |
 | RRFZ | 账号同步：一台标的掌握程度被另一台的旧状态盖掉 | — | rrfz/sync-keep-word-status | 12-24 | 在做 |
 | RRFZ | 文库：EPUB 里写在 svg 里的插图导入后不见 | — | rrfz/epub-svg-images | 12-24 | 在做 |
 | RRFZ | 文库：UTF-8 的 TXT 坏一个字节就整本乱码 | — | rrfz/txt-damaged-utf8 | 12-24 | 在做 |
