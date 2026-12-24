@@ -2578,6 +2578,7 @@ class HookNative{
   const part=text;
   let continues=row?.continuesFrom && row.continuesFrom===this.state.hookScriptId ? this.lastSource.length : authority?.continues&&text.startsWith(this.lastSource) ? this.lastSource.length : 0;
   /* not when the engine named a new speaker after the last line, nor for an engine whose box holds one sentence (page.textPages false: the box was cleared, the earlier half is gone from the game too), nor when the engine turned the page since (core/engine-body.cjs) */if(paged&&Profiles.get(this.profile,'page.textPages',true)!==false&&!this.filterHookRedraws()&&!(this.speaker&&this.speaker.at>(this.lastSourceAt||0))&&!require('./engine-body.cjs').turned(this,this.lastSource)){const c=this.pageText.continuation(text,this.now());if(c){this.trace('sentence continues the shown line ('+c.continues+' chars before)');text=c.text;continues=c.continues;}}
+  if(require('./engine-body.cjs').grown(this,text)&&!continues)continues=this.lastSource.length;
   if(higurashi){
    const before=HookNative.flat(this.lastSource),next=HookNative.flat(text);
    if(higurashi.previous&&before&&HookNative.flat(higurashi.previous).startsWith(before)&&next.startsWith(before)&&next.length>before.length)continues=[...before].length;

@@ -250,7 +250,11 @@ static void __cdecl TakeBack() {
 static void __cdecl Settle();
 // from the thread that reads the control file
 static void Return() {
-  if (!(Hide && host_connected)) { if (Owed) EngineBody::OnGameThread(Thread, GiveBack); return; }
+  if (!(Hide && host_connected)) {
+    static bool said = false; // the game's thread takes no message (seen in the cloud: up to 2.7 s, with no frame either): it is asked again
+    if (!Owed || EngineBody::OnGameThread(Thread, GiveBack)) said = false; else if (!said) { said = true; Msg::Log("ToMe_DRAWRUN engine=majiro body waits: the game takes no message"); }
+    return;
+  }
   if (Due) EngineBody::OnGameThread(Thread, Settle);
   if (Shows) EngineBody::OnGameThread(Thread, TakeBack);
   if (!InterlockedExchange(&Repeat, 0)) return;
