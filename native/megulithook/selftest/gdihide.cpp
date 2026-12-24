@@ -282,6 +282,60 @@ int main()
   MeguLitGdiHide::CharsInOrder = false;
   UnmapViewOfFile(decl);
   CloseHandle(span);
+  // DDSystem (樟屋敷の物語, blind test): each character is drawn once, its picture is kept and used in every later line
+  {
+    wchar_t name[64];
+    swprintf_s(name, L"Local\\MeguLitGdiWatch-%lu", GetCurrentProcessId());
+    HANDLE m = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, 12, name);
+    auto *watch = (DWORD *)MapViewOfFile(m, FILE_MAP_WRITE, 0, 0, 12);
+    watch[0] = 0x5747474D, watch[1] = 1, watch[2] = 1;
+    Sleep(1100); // the DLL looks for it at most once a second
+    struct Game
+    {
+      bool keeps;
+      std::map<wchar_t, bool> kept; // character -> has a picture (false: the hole)
+      std::wstring show(HDC dc, const wchar_t *line)
+      {
+        std::wstring screen;
+        for (const wchar_t *p = line; *p; p++)
+        {
+          if (!keeps || !kept.count(*p))
+            kept[*p] = !SkipW(dc, std::wstring(1, *p).c_str());
+          screen += kept[*p] ? *p : L'_';
+        }
+        return screen;
+      }
+    };
+    const wchar_t *script[] = {L"夜の庭はとても静かだ。", L"庭の奥で猫が鳴いた。", L"猫はとても小さかった。", L"夜の奥から声がした。", L"静かな声だった。"};
+    const auto play = [&](Game &game, DWORD ctx, DWORD mode) {
+      std::wstring screen;
+      watch[2] = mode;
+      for (const wchar_t *line : script)
+      {
+        Sleep(450);
+        FeedChars({1, 0x7000, ctx, 0}, line);
+        screen += game.show(body, line);
+      }
+      return screen;
+    };
+    std::wstring all;
+    for (const wchar_t *line : script)
+      all += line;
+    Game caching{true};
+    Check(play(caching, 1, 1) == all, "while its places are learned the game draws every line whole");
+    Check(play(caching, 1, 2) == all, "a game that keeps its characters' pictures is never given a hole to keep");
+    selected = false;
+    Check(play(caching, 1, 1) == all, "hide switched off: every line is whole");
+    selected = true;
+    // a new game: the counts begin again
+    MeguLitGdiHide::DrawnAt.clear(), MeguLitGdiHide::Known.clear(), MeguLitGdiHide::Repeats = MeguLitGdiHide::Kept = 0, MeguLitGdiHide::Keeps = false;
+    Game drawing{false};
+    Check(play(drawing, 2, 1) == all, "a game that draws every character anew: whole while its places are learned");
+    Check(play(drawing, 2, 2) == std::wstring(all.size(), L'_'), "then its lines are left out");
+    Check(play(drawing, 2, 1) == all, "and they are whole again when the game is to draw them");
+    UnmapViewOfFile(watch);
+    CloseHandle(m);
+  }
   printf("%d failure(s)\n", failures);
   return failures;
 }

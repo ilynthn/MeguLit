@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CatSystem2: the text plane, the task a message window keeps its text in (docs/engine-catsystem2-embed.md, CS2Plane.h).
 // Found by the program's own type names (MSVC RTTI) and by the shape of its message routine, so no addresses per build. Checked on
-// four programs from about 2012 to 2023 (selftest/cs2plane.cpp has their bytes).
+// programs from about 2012 to 2023 (selftest/cs2plane.cpp has their bytes).
 //   vtable slot 2  the update of every frame:  int (this; a, b)
 //   vtable slot 7  the message routine:        int (this; id, message, w, l, x, y), ret 18h
 // The routine hands message numbers above 100h to a second jump table that starts at the plane's own first message. That number
@@ -9,6 +9,7 @@
 //   kcTaskStringPlane2:   +0 a new text object, +2 text (l), +3 clear, +5 show all of it at once,
 //                         +7 draw it up to a pause (l): a page is given piece by piece with a mark after each, l counts the marks passed.
 //                         "show all" stops there too, and a clear puts it back to the first one
+//                         kcTaskStringPlaneUTF8 (STRING8 in a window script, a game in several languages) is the same with UTF-8 text
 //   kcTaskStringPlaneNv:  +0 a new text object, +2 text (l), +3 text of the second kind (l), +4 clear, +6 show all, +13 a new paragraph
 // Below 100h are the messages of every task; the one that puts the plane on screen or takes it off is found the same way (Shown).
 #pragma once
@@ -18,8 +19,9 @@
 namespace CS2PlaneSig {
 struct Class { const char *name; bool wide; int more, clear, show, paragraph, draw; }; // wide: its text is UTF-8; more / paragraph / draw: -1 = none
 static const Class Classes[] = {
-  {"kcTaskStringPlane2", false, -1, 3, 5, -1, 7}, {"kcTaskStringPlaneNv", false, 3, 4, 6, 13, -1}, {"kcTaskStringPlaneNvUTF8", true, 3, 4, 6, 13, -1}};
-enum { Count = 3, Setup = 0, Text = 2, UpdateSlot = 2, MessageSlot = 7 };
+  {"kcTaskStringPlane2", false, -1, 3, 5, -1, 7}, {"kcTaskStringPlaneNv", false, 3, 4, 6, 13, -1}, {"kcTaskStringPlaneNvUTF8", true, 3, 4, 6, 13, -1},
+  {"kcTaskStringPlaneUTF8", true, -1, 3, 5, -1, 7}};
+enum { Count = 4, Setup = 0, Text = 2, UpdateSlot = 2, MessageSlot = 7 };
 struct Image { const unsigned char *at; std::uint32_t va, size; // the loaded program, `at` = the byte at address `va`
   bool has(std::uint32_t p, std::uint32_t n) const { return p >= va && n <= size && p - va <= size - n; }
   const unsigned char *of(std::uint32_t p) const { return at + (p - va); }
@@ -71,17 +73,19 @@ inline int Stores(const unsigned char *c, size_t n) {
   return count;
 }
 inline bool PushesAll(const unsigned char *c, size_t n) { for (size_t i = 0; i + 2 <= n; i++) if (c[i] == 0x6a && c[i + 1] == 0xff) return true; return false; }
-// the first number of the second table: "lea r, [r' - first]" (or sub / add), "cmp r, n", "ja", "jmp [r * 4 + table]"
+// the first number of the second table: "lea r, [r' - first]" (or sub / add), "cmp r, n", "ja", "jmp [r * 4 + table]". Compilers put
+// a load between them, or the lea a second time behind the ja; what the table's cases do is what decides
 inline std::uint32_t First(const Image &im, std::uint32_t routine, const Class &k) {
   std::uint32_t found = 0;
-  if (!im.has(routine, 0x200)) return 0;
+  if (!im.has(routine, 0x500)) return 0;
   const unsigned char *c = im.of(routine);
-  for (int j = 0x20; j < 0x180; j++) {
+  for (int j = 0x20; j < 0x400; j++) {
     if (c[j] != 0xff || c[j + 1] != 0x24 || (c[j + 2] & 0xc7) != 0x85) continue;
-    const int r = (c[j + 2] >> 3) & 7, ja = c[j - 6] == 0x0f && c[j - 5] == 0x87 ? j - 6 : c[j - 2] == 0x77 ? j - 2 : 0;
-    if (!ja || c[ja - 3] != 0x83 || c[ja - 2] != (0xf8 | r) || c[ja - 1] < 0x10 || c[ja - 1] > 0x20) continue;
+    int cmp = 0, r = 0;
+    for (int q = j - 5; q > j - 24 && !cmp; q--) if (c[q] == 0x83 && (c[q + 1] & 0xf8) == 0xf8 && c[q + 2] >= 0x10 && c[q + 2] <= 0x20) { cmp = q; r = c[q + 1] & 7; }
+    if (!cmp) continue;
     std::uint32_t first = 0, table; memcpy(&table, c + j + 3, 4);
-    for (int q = ja - 8; q > ja - 24 && q > 0 && !first; q--) {
+    for (int q = cmp - 5; q > cmp - 21 && q > 0 && !first; q--) {
       std::uint32_t v; memcpy(&v, c + q + 2, 4);
       if (c[q] == 0x8d && (c[q + 1] & 0xc0) == 0x80 && ((c[q + 1] >> 3) & 7) == r && (c[q + 1] & 7) != 4) first = 0u - v;
       else if (c[q] == 0x81 && c[q + 1] == (0xe8 | r)) first = v;
@@ -92,7 +96,7 @@ inline std::uint32_t First(const Image &im, std::uint32_t routine, const Class &
     if (!first || !im.has(table, 4 * 0x10)) continue;
     const std::uint32_t text = im.word(table + 4 * Text), clear = im.word(table + 4 * k.clear), show = im.word(table + 4 * k.show);
     const size_t nText = CaseSize(im, text), nClear = CaseSize(im, clear), nShow = CaseSize(im, show);
-    if (!nText || nText > 0x60 || !nClear || !nShow) continue;
+    if (!nText || nText > (k.wide ? 0xa0u : 0x60u) || !nClear || !nShow) continue;
     // a clear forgets three counters, the text's case one, and "show all" asks for -1 characters
     if (Stores(im.of(clear), nClear) != 3 || Stores(im.of(text), nText) != 1 || !PushesAll(im.of(show), nShow)) continue;
     if (k.draw >= 0) { // it keeps the pause in one counter
@@ -106,15 +110,21 @@ inline std::uint32_t First(const Image &im, std::uint32_t routine, const Class &
 }
 // "disp": the plane goes on screen or off it (l). A message of every task, so it is below 100h, and its number moves too (2Ch, 2Dh, 2Fh).
 // The first table of the routine sends exactly one number to a case that begins with "is there a text object":
-//   lea r, [r' - lo] | cmp r, n | ja | movzx r, byte [r + index] | jmp [r * 4 + table];  the case: cmp dword [self + disp32], 0 | je
+//   lea r, [r' - lo] | cmp r, n | ja | movzx r, byte [r + index] | jmp [r * 4 + table], maybe with loads and stores between them;
+//   the case: cmp dword [self + disp32], 0 | je
 inline std::uint32_t Shown(const Image &im, std::uint32_t routine) {
-  if (!im.has(routine, 0x100)) return 0;
+  if (!im.has(routine, 0x200)) return 0;
   const unsigned char *c = im.of(routine);
-  for (int j = 0; j < 0xc0; j++) {
-    if (c[j] != 0x8d || (c[j + 1] & 0xc0) != 0x40 || c[j + 3] != 0x83 || (c[j + 4] & 0xf8) != 0xf8 || c[j + 6] != 0x0f || c[j + 7] != 0x87) continue;
-    if (c[j + 12] != 0x0f || c[j + 13] != 0xb6 || (c[j + 14] & 0xc0) != 0x80 || c[j + 19] != 0xff || c[j + 20] != 0x24 || (c[j + 21] & 0xc7) != 0x85) continue;
-    const int lo = -(signed char)c[j + 2], n = c[j + 5]; std::uint32_t index, table, found = 0; memcpy(&index, c + j + 15, 4); memcpy(&table, c + j + 22, 4);
-    if (lo < 0 || n > 0x7f || !im.has(index, n + 1)) return 0;
+  for (int j = 0x20; j < 0x180; j++) {
+    if (c[j] != 0xff || c[j + 1] != 0x24 || (c[j + 2] & 0xc7) != 0x85 || c[j - 7] != 0x0f || c[j - 6] != 0xb6 || (c[j - 5] & 0xc0) != 0x80) continue;
+    int cmp = 0, lo = 0, n = 0; std::uint32_t index, table, found = 0; memcpy(&index, c + j - 4, 4); memcpy(&table, c + j + 3, 4);
+    for (int q = j - 12; q > j - 32 && q > 0 && !cmp; q--) if (c[q] == 0x83 && (c[q + 1] & 0xf8) == 0xf8 && c[q + 2] >= 0x28 && c[q + 2] <= 0x7f) { cmp = q; n = c[q + 2]; }
+    for (int q = cmp - 3; cmp && q > cmp - 12 && q > 0 && !lo; q--) {
+      if (c[q] == 0x8d && (c[q + 1] & 0xc0) == 0x40 && (c[q + 1] & 7) != 4) lo = -(signed char)c[q + 2]; // lea r, [r' - lo]
+      else if (c[q] == 0x83 && (c[q + 1] & 0xf8) == 0xc0) lo = -(signed char)c[q + 2]; // add r, -lo
+      if (lo < 0 || lo > 0x20) lo = 0;
+    }
+    if (!lo || !im.has(index, n + 1)) continue;
     for (int i = 0; i <= n; i++) {
       const std::uint32_t slot = table + 4 * *im.of(index + i);
       if (!im.has(slot, 4)) return 0;

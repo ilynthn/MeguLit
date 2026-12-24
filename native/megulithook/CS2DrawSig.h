@@ -76,9 +76,9 @@ inline int Find(const unsigned char *b, size_t n, Hit *out, int cap) {
   return count;
 }
 // ---- which composers a build is read through (CS2Draw.h hooks them; tools/engine-sigs/cs2-draw.cjs pick() is the same rule) ----
-// Slots 0..3: origin composers (the message windows; a build with *UTF8 string classes has one per encoding), slot 4: the
-// direct one. A build is read when it has 1 to 4 origin composers and at most one direct one, all with the same record layout.
-enum { OriginMax = 4, DirectSlot = 4, Slots = 5 };
+// Slots 0..3: origin composers (the message windows; a build with *UTF8 string classes has one per encoding), slots 4 and 5:
+// the direct ones (one per encoding too). A build is read when it has 1 to 4 origin composers and at most two direct ones, all with the same record layout.
+enum { OriginMax = 4, DirectSlot = 4, DirectMax = 2, Slots = 6 };
 inline bool SameRecord(const Hit &a, const Hit &b) { return a.x == b.x && a.y == b.y && a.chr == b.chr && a.size == b.size && a.colour == b.colour; }
 // hits[0..n) of `counted` found -> slot[s] = index into hits, or -1; false (every slot -1) when the build cannot be read
 inline bool Assign(const Hit *hits, int n, int counted, int *slot, int &origin, int &direct, bool &same) {
@@ -87,9 +87,9 @@ inline bool Assign(const Hit *hits, int n, int counted, int *slot, int &origin, 
   for (int k = 0; k < n; k++) {
     if (k && !SameRecord(hits[0], hits[k])) same = false;
     if (hits[k].shape == Origin) { if (origin < OriginMax) slot[origin] = k; origin++; }
-    else { if (!direct) slot[DirectSlot] = k; direct++; }
+    else { if (direct < DirectMax) slot[DirectSlot + direct] = k; direct++; }
   }
-  if (counted > n || origin < 1 || origin > OriginMax || direct > 1 || !same) { for (int s = 0; s < Slots; s++) slot[s] = -1; return false; }
+  if (counted > n || origin < 1 || origin > OriginMax || direct > DirectMax || !same) { for (int s = 0; s < Slots; s++) slot[s] = -1; return false; }
   return true;
 }
 // ---- a run's code units: Shift-JIS characters or UTF-16 code units ----

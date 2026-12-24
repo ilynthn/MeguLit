@@ -229,7 +229,7 @@ static void RefreshControl(){
 static DWORD WINAPI Watch(void *stop){for(;;){RefreshControl();const DWORD wait=BgiBody::Installed?100:2000;if(stop){if(WaitForSingleObject((HANDLE)stop,wait)==WAIT_OBJECT_0)return 0;}else Sleep(wait);}}
 // called from BGI::attach_function; never fails the engine
 static void Arm(uintptr_t imageBase) {
-  EngineBody::Renew(); InterlockedExchange(&Spoken, 0);
+  EngineBody::Renew(); InterlockedExchange(&Spoken, 0); InterlockedExchange(&BgiBody::Repeat, 1); // the page that is left out is told to a new bridge
   if (InterlockedExchange(&Armed, 1)) return;
   InitializeCriticalSection(&Lock);
   __try { if (!FindInImage(imageBase)) return; } __except (EXCEPTION_EXECUTE_HANDLER) { return; }

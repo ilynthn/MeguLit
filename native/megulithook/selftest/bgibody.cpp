@@ -18,8 +18,10 @@ static void Check(bool ok,const char *s){Checks++;printf("%s %s\n",ok?"PASS":"FA
 static unsigned char Pixel(std::uintptr_t image){const DWORD *p=(const DWORD *)image;__try{return ((const unsigned char *)p[0])[p[1]*(p[3]-1)];}__except(EXCEPTION_EXECUTE_HANDLER){return 0;}}
 static const long LayerX=140,LayerY=520;
 struct Drawn{std::uintptr_t image;int mode,fade;long x,y;unsigned char pixel;};static std::vector<Drawn> Drew;static int DrawFails=0;static std::uintptr_t LastCaller=0;
+// a layer with pixels: a glyph is as wide as two steps, its ink reaches into the next one's picture; a fade step mixes with what is there
+static std::vector<DWORD> LayerBits;static void Ink(long x,long y,const DWORD *p,int fade){if(LayerBits.empty()||fade>=0x100)return;for(DWORD j=2;j<p[3];j++)for(DWORD i=0;i<p[2];i++)if((i+j)%3){DWORD &to=LayerBits[(y+j)*400+x+i];to=fade?to+1:0xff000000u|*(const unsigned char *)(p[0]+p[1]*(p[3]-1));}}
 static __declspec(noinline) int __stdcall Draw(std::uintptr_t,long *out,long x,long y,std::uintptr_t image,int mode,int fade){
- LastCaller=(std::uintptr_t)_ReturnAddress();Drew.push_back({image,mode,fade,x,y,fade?(unsigned char)0:Pixel(image)});if(DrawFails)return 1;out[0]=x+LayerX;out[1]=y+LayerY;out[2]=out[0]+24;out[3]=out[1]+24;return 0;}
+ LastCaller=(std::uintptr_t)_ReturnAddress();Drew.push_back({image,mode,fade,x,y,fade?(unsigned char)0:Pixel(image)});if(DrawFails)return 1;Ink(x,y,(const DWORD *)image,fade);out[0]=x+LayerX;out[1]=y+LayerY;out[2]=out[0]+24;out[3]=out[1]+24;return 0;}
 static volatile BgiBody::DrawFn DrawCall=&Draw;
 // the typewriter's own call of Draw; DrawCall used anywhere else is some other caller
 static __declspec(noinline) int TypeCall(std::uintptr_t w,long *out,long x,long y,std::uintptr_t image,int fade){const int r=DrawCall(w,out,x,y,image,1,fade);return r+Drew.empty()*0;}
@@ -126,6 +128,19 @@ int main(){
    host_connected=true;InterlockedExchange(&BgiBody::Hide,1);}
   {Chain a;a.Add(0x82a0,0,0);a.Type();a.Free();}ClearWindow(Window);Drew.clear();Switch(false);Check(Drew.empty(),"a page the engine emptied does not come back");InterlockedExchange(&BgiBody::Hide,1);
   {Chain a;a.Add(0x82a0,0,0);a.Type();a.Free();}WindowObject[0x194/4]=0x6000;Drew.clear();Switch(false);Check(Drew.empty(),"nor one whose window has another layer now");WindowObject[0x194/4]=0x5000;InterlockedExchange(&BgiBody::Hide,1);}
+ {// the hide goes on again while the page stands there: the learning mode off and on, MeguLit started again
+  LayerBits.assign(400*120,0x11223344);DWORD *layer=&WindowObject[0x194/4];const DWORD was[6]={layer[0],layer[1],layer[2],layer[3],layer[4],layer[5]};layer[0]=(DWORD)LayerBits.data();layer[1]=1600;layer[2]=400;layer[3]=120;layer[4]=0;layer[5]=4;
+  auto clean=[]{for(DWORD p:LayerBits)if(p!=0x11223344)return false;return true;};auto on=[]{InterlockedExchange(&BgiBody::Hide,1);Wait();};
+  for(int own=0;own<2;own++){ClearWindow(Window);LayerBits.assign(400*120,0x11223344);layer[0]=(DWORD)LayerBits.data();if(own)Switch(false);else InterlockedExchange(&BgiBody::Hide,1);Logs.clear();
+   {Chain a;Node &r=a.Add(0x82a0,0,0,48);a.Add(0x82a2,24,0,48);At(r,0x38)=(DWORD)"\x82\xc8";At(r,0x3c)=24;a.Type();a.Free();Chain b;b.Add(0x82a4,0,32,48);b.Type();b.Free();}
+   Check(own?!clean()&&Logs.empty():clean()&&Count("body=")==2,own?"off: the game draws its page, nobody is told":"the page is left out");Switch(false);const std::vector<DWORD> page=LayerBits;Check(!clean(),"the game's page");
+   for(int i=0;i<2;i++){Logs.clear();Reports=0;on();
+    Check(clean()&&Reports==1&&Count("body=")==2&&Count("ruby=")==1&&Count("pen=140,520,24;164,520,48 ")+Count("pen=140,520,24;164,520,24 ")==1&&!Count("restored="),own?"the hide on: a page the game had drawn is taken over at once and said":"the hide on again: the page is taken back at once and said again");
+    Wait();Check(Reports==1&&Count("body=")==2,"once");Switch(false);Check(LayerBits==page&&Count("restored=")==1,"off: the same page, pixel for pixel");}
+   on();Logs.clear();InterlockedExchange(&BgiBody::Repeat,1);Wait();Check(clean()&&Count("body=")==2,"a new bridge is told the page that is left out");
+   {Chain c;c.Add(0x82a6,0,64,48);c.Type();c.Free();}Check(clean()&&Count("body=")==3,"the next line of the page is left out as ever");Switch(false);Check(!clean(),"and all of it comes back");
+   LayerBits.assign(400*120,0x55555555);layer[0]=(DWORD)LayerBits.data();BgiBody::Layer=layer[0];Logs.clear();on();Check(LayerBits==std::vector<DWORD>(400*120,0x55555555)&&Logs.empty(),"something else stands on the layer: it is not touched");}
+  ClearWindow(Window);memcpy(layer,was,sizeof was);LayerBits.clear();InterlockedExchange(&BgiBody::Hide,1);}
  {// the player holds the skip key: the game's own page, and it stops at a choice with the window emptied
   Switch(false);Logs.clear();{Chain a;a.Add(0x82a0,0,0);a.Free();}ClearWindow(Window);Check(Count("cleared=")==1,"the end of a page the game drew itself is said too");ClearWindow(Window);Check(Count("cleared=")==1,"once");InterlockedExchange(&BgiBody::Hide,1);}
  {Logs.clear();Drew.clear();Global=0;Chain m;m.Add(0x82a0,0,0);m.Type();Check(NoneHidden()&&Logs.empty(),"without the screen's size nothing is hidden");m.Free();Global=(DWORD)Display;}

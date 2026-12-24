@@ -11,6 +11,8 @@ cl /nologo /O2 /EHsc /Oy- /std:c++17 /utf-8 cmvsmessage.cpp /Fe:"%OUT%\message32
 "%OUT%\message32.exe" || exit /b 1
 cl /nologo /O2 /EHsc /Oy- /std:c++17 /utf-8 cmvsmessage-off.cpp /Fe:"%OUT%\off32.exe" /Fo"%OUT%\\" || exit /b 1
 "%OUT%\off32.exe" || exit /b 1
+cl /nologo /O2 /EHsc /Oy- /std:c++20 /utf-8 /I"%~dp0..\..\shared\minhook\include" cmvsbody.cpp "%~dp0..\..\shared\minhook\src\hook.c" "%~dp0..\..\shared\minhook\src\buffer.c" "%~dp0..\..\shared\minhook\src\trampoline.c" "%~dp0..\..\shared\minhook\src\hde\hde32.c" /Fe:"%OUT%\body32.exe" /Fo"%OUT%\\" /link user32.lib || exit /b 1
+"%OUT%\body32.exe" || exit /b 1
 cl /nologo /O2 /EHsc /Oy- /std:c++17 /utf-8 /I"%~dp0..\..\shared\minhook\include" cmvsdraw-gate.cpp "%~dp0..\..\shared\minhook\src\hook.c" "%~dp0..\..\shared\minhook\src\buffer.c" "%~dp0..\..\shared\minhook\src\trampoline.c" "%~dp0..\..\shared\minhook\src\hde\hde32.c" /Fe:"%OUT%\gate32.exe" /Fo"%OUT%\\" /link user32.lib || exit /b 1
 if "%MEGULIT_CMVS_SAMPLE%"=="" ("%OUT%\gate32.exe") else ("%OUT%\gate32.exe" "%MEGULIT_CMVS_SAMPLE%")
 if errorlevel 1 exit /b 1

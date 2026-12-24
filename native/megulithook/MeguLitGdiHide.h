@@ -12,9 +12,15 @@
 // characters, blanks and line breaks around it, then a quote or nothing; anything else leaves the line whole), the draws of that name in
 // order are the plate's and stay drawn, and the rest of the line is what the draws are matched against (so a plate character the line
 // itself also has, 隼人 named in the line or 人 in 人が多い, is still the plate's). Without a declaration: unchanged.
+// A game whose text places are still read off its own picture (core/layout-learn.cjs, handed over in Local\MeguLitGdiWatch-<pid>): while
+// the game is to draw its line itself nothing is left out here, and afterwards a single character is left out only once the game was seen
+// to draw it anew for every line. One that draws each character once and keeps the picture would keep the hole: every later line, also one
+// the game shows itself, would miss that character until the game is started again (DDSystem). A whole string is no kept character.
 // The first hidden string of each line is reported as "MeguLit_GDIHIDE" so the host can mark the stream hide-only.
 #pragma once
 #include "MeguLitGdiHideFlags.h"
+#include <map>
+#include <set>
 void attachFunction(uintptr_t _hook_font_flag);
 namespace MeguLitGdiHide
 {
@@ -56,6 +62,72 @@ namespace MeguLitGdiHide
         return true;
     return false;
   }
+
+  inline bool Blank(wchar_t c) { return c <= 0x20 || c == 0x3000 || c == 0x200b; }
+
+  // Local\MeguLitGdiWatch-<pid> {magic 'MGGW', version 1, mode} (native/HookBridge.cs SyncGdiWatch). Free: a game with known places,
+  // everything as before. Watch: the game draws its line itself. Careful: single characters only when they are drawn anew every time.
+  enum : DWORD { Free = 0, Watch = 1, Careful = 2 };
+#pragma pack(push, 4)
+  struct WatchMode
+  {
+    DWORD magic, version, mode;
+  };
+#pragma pack(pop)
+  inline volatile const WatchMode *ModeView = nullptr;
+  inline DWORD ModeTried = 0;
+  inline DWORD Mode()
+  {
+    if (!ModeView)
+    {
+      DWORD now = GetTickCount();
+      if (ModeTried && now - ModeTried < 1000)
+        return Free;
+      ModeTried = now ? now : 1;
+      wchar_t name[64];
+      swprintf_s(name, L"Local\\MeguLitGdiWatch-%lu", GetCurrentProcessId());
+      HANDLE m = OpenFileMappingW(FILE_MAP_READ, FALSE, name);
+      if (!m)
+        return Free;
+      void *v = MapViewOfFile(m, FILE_MAP_READ, 0, 0, sizeof(WatchMode));
+      if (v && InterlockedCompareExchangePointer((PVOID *)&ModeView, v, NULL) != NULL)
+        UnmapViewOfFile(v);
+      CloseHandle(m);
+      if (!ModeView)
+        return Free;
+    }
+    return ModeView->magic == 0x5747474D && ModeView->version == 1 ? ModeView->mode : Free;
+  }
+  // which characters the game drew one by one, and whether those an earlier line had were drawn again for a later one (Lock held)
+  inline std::map<wchar_t, DWORD> DrawnAt;
+  inline std::set<wchar_t> Known;
+  inline DWORD LineAt = 0;
+  inline long Repeats = 0, Kept = 0;
+  inline bool Keeps = false;
+  constexpr long EnoughRepeats = 8;
+  constexpr DWORD BeforeFeed = 500; // the text hook may speak a little after the game drew the line
+  inline bool LineOver()
+  {
+    std::set<wchar_t> seen;
+    for (wchar_t c : Current)
+    {
+      if (Blank(c) || !seen.insert(c).second)
+        continue;
+      auto at = DrawnAt.find(c);
+      if (Known.count(c))
+      {
+        Repeats++;
+        if ((LONG)(at->second + BeforeFeed - LineAt) < 0)
+          Kept++;
+      }
+      else if (at != DrawnAt.end())
+        Known.insert(c);
+    }
+    if (Keeps || Kept * 10 <= (Repeats > EnoughRepeats ? Repeats : EnoughRepeats))
+      return false;
+    return Keeps = true;
+  }
+  inline bool DrawsAnew() { return !Keeps && Repeats >= EnoughRepeats && Kept * 10 <= Repeats; }
 
   inline std::wstring Decode(const HookParam &hp, const TextBuffer &buff)
   {
@@ -102,9 +174,14 @@ namespace MeguLitGdiHide
     if (text.empty())
       return;
     DWORD now = GetTickCount();
+    bool keeps = false;
+    const bool counts = Mode() != Free;
     AcquireSRWLockExclusive(&Lock);
     if (!(Tp == tp) || now - LastFeed > NewLineGap)
     {
+      if (counts)
+        keeps = LineOver();
+      LineAt = now;
       Previous = Current;
       Current.clear();
       Line++;
@@ -115,14 +192,14 @@ namespace MeguLitGdiHide
     if (Current.size() > MaxLine)
       Current.erase(0, Current.size() - MaxLine);
     ReleaseSRWLockExclusive(&Lock);
+    if (keeps)
+      Msg::Log("MeguLit_GDIHIDE keeps glyphs kept=%ld of=%ld", Kept, Repeats);
     if (!Attached.exchange(true))
     {
       attachFunction(F_TextOutA | F_TextOutW | F_ExtTextOutA | F_ExtTextOutW | F_DrawTextA | F_DrawTextW | F_DrawTextExA | F_DrawTextExW);
       Msg::Log("MeguLit_GDIHIDE armed version=2"); // version marker: tools/native-stale.cjs checks both hook DLLs carry it
     }
   }
-
-  inline bool Blank(wchar_t c) { return c <= 0x20 || c == 0x3000 || c == 0x200b; }
 
   // The engine's declared name brackets (profile hide.nameBrackets via HookBridge): {magic 'MGNB', version 1, open, close}. Looked up
   // at most once a second until the host made it; open == 0 = no declaration.
@@ -316,6 +393,15 @@ namespace MeguLitGdiHide
       return false;
     std::wstring drawn(s + b, e - b);
     DWORD now = GetTickCount();
+    const DWORD mode = Mode();
+    bool leave = mode == Watch;
+    if (mode != Free && drawn.size() == 1)
+    {
+      AcquireSRWLockExclusive(&Lock);
+      DrawnAt[drawn[0]] = now;
+      leave = leave || !DrawsAnew();
+      ReleaseSRWLockExclusive(&Lock);
+    }
     ThreadParam tp;
     bool hit = false, ruby = false;
     long line, height = 0;
@@ -389,7 +475,7 @@ namespace MeguLitGdiHide
       Seen++;
       Msg::Log("MeguLit_GDIHIDE seen fn=%s n=%d first=%04x hit=%d ruby=%d on=%d", fn, (int)drawn.size(), (unsigned)drawn[0], (int)hit, (int)ruby, (int)check_embed_able(tp));
     }
-    if (!armed || !(hit || ruby) || !check_embed_able(tp))
+    if (leave || !armed || !(hit || ruby) || !check_embed_able(tp))
       return false;
     TEXTMETRICW tm;
     if (!height && hdc && GetTextMetricsW(hdc, &tm))
@@ -429,7 +515,7 @@ namespace MeguLitGdiHide
   inline wchar_t BlankChar(wchar_t c)
   {
     wchar_t b = BlankFor(c);
-    if (b == c)
+    if (b == c || Mode() == Watch)
       return c;
     bool report = false;
     AcquireSRWLockExclusive(&Lock);

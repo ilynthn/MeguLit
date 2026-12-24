@@ -115,6 +115,9 @@ static std::string Composed;
 static void __cdecl Invalidate(uintptr_t page, int *rect) { char at[64]; sprintf_s(at, "%dx%d(%d,%d,%d,%d)", ((int *)page)[0], ((int *)page)[1], rect[0], rect[1], rect[2], rect[3]); Composed += at; }
 // The scripts draw a line on a page nothing shows and copy it (with its outline) onto one that is shown. Closed GAME, Strawberry Feels
 static int __cdecl FitsBoth(uintptr_t, int *, uintptr_t, int *) { return 0; }
+static int __cdecl PixelDraw(void *font, void *page, const char *piece, void *, uintptr_t) {
+ const int *f = (const int *)font, *p = (const int *)page; unsigned *bits = *(unsigned **)((char *)page + 0x28);
+ for (int y = 0; y < f[10]; y++) for (int x = 0; x < (int)strlen(piece) * f[11]; x++) bits[(f[19] + y) * p[0] + f[18] + x] = 2; return 0; }
 static void Fresh() { MajiroBody::Said.clear(); MajiroBody::LogAt = 0; }
 static void Copying(int *sprite, int *shownBy) {
  static std::vector<unsigned> ink(400 * 100), window(400 * 100, 7u); static int hidden[17] = {400, 100, 1600}, shown[17] = {400, 100, 1600};
@@ -137,7 +140,33 @@ static void Copying(int *sprite, int *shownBy) {
  copy(300, 70, 20, 20, 300, 80, 5); Check(count(5) == 400, "a copy of a part without the line goes through");
  InterlockedExchange(&MajiroBody::Hide, 0); MajiroBody::GiveBack();
  Check(count(9) == 80 * 60 && Lines.back().find("restored=") != std::string::npos, "the hide off: the line is back as the scripts made it");
- copy(10, 0, 80, 60, 10, 30, 4); Check(count(4) == 80 * 60, "and later copies are the game's");
+ // the hide on again with the line still there (the learning mode off and on): out at once, and the reader is told it again
+ auto body = [&] { int n = 0; for (auto &l : Lines) n += l.find(" body=") != std::string::npos; return n; };
+ for (int i = 0; i < 2; i++) {
+  Lines.clear(); InterlockedExchange(&MajiroBody::Hide, 1); MajiroBody::TakeBack();
+  Check(count(7) == 400 * 100 - 400 && body() == 1 && Lines[0].find("at=0 canvas=1024,768 size=24 color=ffddeeff pen=220,640,24;244,640,24") != std::string::npos, "the hide on again: the line on the page is taken back at once and said again");
+  InterlockedExchange(&MajiroBody::Hide, 0); MajiroBody::GiveBack(); Check(count(9) == 80 * 60 && count(7) == 400 * 100 - 400 - 80 * 60, "and given back again, as often as the player wants");
+ }
+ // a line the game drew itself while the hide was off, typed in two steps, the speaker on the same page
+ MajiroBody::Clear(); copy(0, 0, 400, 60, 0, 30, 7); std::fill(window.begin(), window.end(), 7u); Lines.clear(); Fresh(); const char *named = "\x94\xfc\x97\xa2\x81\x40\x81\x75\x89\xc4\x81\x42";
+ MajiroBody::Message(named); Draw("\x94\xfc\x97\xa2", 200, 10, hidden, processStartAddress + 0x1f559); Check(!Draw("\x81\x75\x89\xc4\x81\x42", 20, 10, hidden) && Lines.empty(), "off: the game draws, nobody is told");
+ copy(0, 0, 60, 60, 0, 30, 6); copy(0, 0, 300, 60, 0, 30, 9); Check(count(9) == 300 * 60, "off: the copies are the game's");
+ InterlockedExchange(&MajiroBody::Hide, 1); MajiroBody::TakeBack(); Check(count(9) > 40 * 20 && count(9) < 60 * 30 && window[42 * 400 + 210] == 9 && window[42 * 400 + 30] == 7 && body() == 1, "the hide on: the line the game had drawn is taken over, its speaker stays");
+ InterlockedExchange(&MajiroBody::Hide, 0); MajiroBody::GiveBack(); Check(count(9) == 300 * 60, "and is whole again when it goes off");
+ std::fill(window.begin(), window.end(), 3u); Lines.clear(); InterlockedExchange(&MajiroBody::Hide, 1); MajiroBody::TakeBack(); Check(count(3) == 400 * 100 && Lines.empty(), "something else stands on the page now: it is not touched, nothing is said");
+ InterlockedExchange(&MajiroBody::Hide, 0); MajiroBody::Clear(); std::fill(window.begin(), window.end(), 7u);
+ // drawn on the shown page itself
+ MajiroBody::Draw = (uintptr_t)&PixelDraw; for (int off = 0; off < 2; off++) {
+  Lines.clear(); Fresh(); InterlockedExchange(&MajiroBody::Hide, off ? 0 : 1); MajiroBody::Message(line);
+  if (Draw(line, 20, 10, shown) == !!off) Check(false, "drawn as blanks only while it is hidden"); if (off) PixelDraw(Font, shown, line, nullptr, 0);
+  if (!off) { Check(count(7) == 400 * 100, "hidden: blanks"); InterlockedExchange(&MajiroBody::Hide, 0); MajiroBody::GiveBack(); }
+  Check(count(2) == 48 * 24, "the game's line"); Lines.clear(); InterlockedExchange(&MajiroBody::Hide, 1); MajiroBody::TakeBack();
+  Check(count(7) == 400 * 100 && body() == 1, "a line drawn on the shown page is taken back at once too"); InterlockedExchange(&MajiroBody::Hide, 0); MajiroBody::GiveBack(); Check(count(2) == 48 * 24, "and given back");
+  // MeguLit is started again: a new bridge knows nothing of the page
+  InterlockedExchange(&MajiroBody::Hide, 1); MajiroBody::TakeBack(); Lines.clear(); MajiroBody::Renew(); MajiroBody::Return(); Check(body() == 1 && count(7) == 400 * 100, "a new bridge is told the page that is left out");
+  InterlockedExchange(&MajiroBody::Hide, 0); MajiroBody::GiveBack(); MajiroBody::Clear(); std::fill(window.begin(), window.end(), 7u);
+ }
+ MajiroBody::Draw = (uintptr_t)&StringDraw;
  // the page is copied somewhere else (the backlog, a page of its own): not the place that was said
  InterlockedExchange(&MajiroBody::Hide, 1); MajiroBody::Clear(); std::fill(window.begin(), window.end(), 7u); Fresh(); MajiroBody::Message(line); Draw(line, 20, 10, hidden); copy(0, 0, 400, 60, 0, 0, 3);
  Check(count(3) == 400 * 60, "a copy to another place goes through"); copy(0, 0, 400, 60, 0, 30, 9); InterlockedExchange(&MajiroBody::Hide, 0); MajiroBody::GiveBack();

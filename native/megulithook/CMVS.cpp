@@ -1,5 +1,6 @@
 #include "CMVS.h"
 #include "CmvsMessage.h"
+#include "CmvsBody.h"
 namespace
 { // unnamed
   /********************************************************************************************
@@ -1590,6 +1591,8 @@ bool CMVS::attach_function()
     return NewHook(hp, "CMVSClear");
   };
   CmvsMessage::Arm(TextFunction[0], TextFunction[1]);
+  if (!CmvsMessage::CanvasW) CmvsMessage::ReadCanvas();
+  CmvsBody::Arm(CmvsMessage::CanvasW, CmvsMessage::CanvasH);
   embed |= h2();
   return InsertCMVSHook() || embed;
 }

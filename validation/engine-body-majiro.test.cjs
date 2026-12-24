@@ -44,6 +44,20 @@ test('全屏文字页：几句同时在页上；剧本清页时整页收走，�
  feed(g,body(2,0,2,100,60,'夜。'));assert.deepEqual(g.page().lines.map(l=>[l.text,l.rects[0][1]]),[['夜。',60]]);
 });
 
+test('学习模式关了再开：屏幕上停着的那一页当场接回，不用等下一句',t=>{
+ const g=live(t,UNSEEDED,{client:[1024,768]}),page=[body(1,0,2,100,60,'朝。'),body(2,0,2,100,100,'夜。')];
+ for(let i=0;i<2;i++){
+  feed(g,...page);assert.deepEqual(g.page().lines.map(l=>[l.text,l.rects[0][1]]),[['朝。',60],['夜。',100]]);
+  feed(g,'restored=2');assert.ok(!g.sent.at(-1)?.hidden);
+ }
+ feed(g,...page,'cleared=2');assert.deepEqual(g.page().lines,[]);
+});
+test('Majiro、BGI 停着的那一页由同一个部件接回；组件进构建',()=>{
+ const fs=require('node:fs'),path=require('node:path'),read=f=>fs.readFileSync(path.join(__dirname,'../native/megulithook',f),'utf8');
+ for(const f of ['MajiroBody.h','BgiBody.h'])assert.match(read(f),/EngineBody::TakeOff\(/,f);
+ assert.match(read('build-x86.cmd'),/EngineBodyStanding\.h/);
+});
+
 test('桥转发的记录真的走到阅读层；没在隐藏原文时不画',async t=>{
  const h=live(t,UNSEEDED,{hiding:false});feed(h,body(1,0,2,100,60,'朝。'));assert.deepEqual(h.sent,[]);
  assert.deepEqual(await throughBridge(t,UNSEEDED,[P+body(1,0,2,100,60,'朝。')]),['朝。']);

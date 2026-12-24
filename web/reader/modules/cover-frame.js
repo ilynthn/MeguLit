@@ -199,12 +199,15 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   const shape=client.width/client.height;if(pageArea&&Math.abs(pageArea.shape/shape-1)>.01)pageArea=null;
   const shown=a=>a&&{left:client.left+a.left*client.width,top:client.top+a.top*client.height,right:client.left+a.right*client.width,bottom:client.top+a.bottom*client.height,scale:1};
   const apart=(a,z)=>a.top>z.bottom||a.bottom<z.top,join=(a,z)=>!a||apart(a,z)?z:{left:Math.min(a.left,z.left),top:Math.min(a.top,z.top),right:Math.max(a.right,z.right),bottom:Math.max(a.bottom,z.bottom)};
-  if(!boxes.length)return shown(pageArea&&join(pageArea.before,pageArea.line));const g=glyph()*.5,up=pairs===placed?g*2.2:g;/* readings of the first row */
+  if(!boxes.length)return shown(pageArea&&join(pageArea.before,pageArea.line));const g=glyph()*.5,columns=pairs===placed&&!!document.querySelector('.sentence-window.megulit-hook-reader .sentence-text.megulit-vertical:not(.megulit-old-line)'),up=pairs===placed&&!columns?g*2.2:g,beside=columns?g*2.2:g;/* readings of the first row, of the first column */
   const r={left:Math.max(client.left,Math.min(...boxes.map(x=>x.left))-g),top:Math.max(client.top,Math.min(...boxes.map(x=>x.top))-up),
-   right:Math.min(client.left+client.width,Math.max(...boxes.map(x=>x.right))+g),bottom:Math.min(client.top+client.height,Math.max(...boxes.map(x=>x.bottom))+g)};
+   right:Math.min(client.left+client.width,Math.max(...boxes.map(x=>x.right))+beside),bottom:Math.min(client.top+client.height,Math.max(...boxes.map(x=>x.bottom))+g)};
   if(r.right<=r.left||r.bottom<=r.top)return shown(pageArea&&join(pageArea.before,pageArea.line));/* the client moved, the text not yet */
   const line={left:(r.left-client.left)/client.width,top:(r.top-client.top)/client.height,right:(r.right-client.left)/client.width,bottom:(r.bottom-client.top)/client.height};
   const text=pairs===placed?document.querySelector('.sentence-window.megulit-hook-reader .sentence-text:not(.megulit-old-line)')?.textContent||'':pairs.map(n=>n.querySelector('.sentence-text')?.textContent||'').join('\n');
+  /* 2026-12-24 live test (装甲悪鬼村正 (装甲恶鬼村正)): a vertical box with a name plate has its columns begin under it, narration at the top of the
+     same box. The frame kept narration's top and lay over the name. Columns that begin elsewhere start the area over */
+  if(columns&&pageArea&&pageArea.text!==text&&Math.abs(line.top-pageArea.line.top)*client.height>glyph()*2)pageArea=null;
   const before=pageArea?pageArea.text===text?pageArea.before:join(pageArea.before,pageArea.line):null;pageArea={shape,text,before,line,placed:pairs===placed};
   return shown(join(before,line));}
  /* 2026-12-23 one place where the game's own px are put on the screen. A picture (what the bridge read, a place kept for the work) has
