@@ -34,6 +34,15 @@ const touches = (a, b) => !!a && !!b && (!Number.isInteger(a.end) || !Number.isI
 const surf = t => String(t?.surface || '');
 const fixed = t => !t || typeof t.surface !== 'string' || t.readingSource === 'name' || t.readingSource === 'number' || t.readingSource === 'game';
 
+/* Words SudachiDict gives a reading that is not the one said today, wherever they stand: 明後日 みょうごにち, 素性 そせい, 正気 せいき,
+   一物 いちぶつ; and じ where the word is written ぢ (身近 is み + ちか). Against the ruby printed in 1,636 Aozora Bunko files:
+   跫音 あしおと 280 of 283, 明後日 あさって 73 of 77, 素性 すじょう 45 of 48, 一物 いちもつ 13 of 16, 頭数 あたまかず 5 of 6. */
+const SAID = [
+  ['間近', 'まじか', 'まぢか', [0, 1]], ['身近', 'みじか', 'みぢか', [0]], ['手近', 'てじか', 'てぢか'], ['鼻血', 'はなじ', 'はなぢ', [0]],
+  ['明後日', 'みょうごにち', 'あさって', [2]], ['昼飯', 'ちゅうはん', 'ひるめし', [0]], ['正気', 'せいき', 'しょうき', [0, 1]],
+  ['一物', 'いちぶつ', 'いちもつ'], ['跫音', 'きょうおん', 'あしおと', [0, 3, 4]], ['転生', 'てんしょう', 'てんせい', [0]], ['近々', 'ちかじか', 'ちかぢか'],
+].map(([surface, from, to, pitch]) => ({ surface, from, to, pitch, alone: true, when: () => true }));
+
 /* 何 stays なん:
    - before a counter or a noun (何匹, 何種類; 何色 is a word of its own), also where SudachiDict takes the counter for a verb (何｜回し｜た,
      何｜発し｜た) or an adjective (何クール), and in 何か国語;
@@ -120,7 +129,86 @@ function closeBy(prev, next, after, tokens, i) {
   return (n === 'を' || n === 'から') && LEAVE.test(verb);
 }
 
+/* 身体, 空 and 表 alone: SudachiDict mostly reads them しんたい, そら and ひょう. The ruby printed in Aozora Bunko's texts (1636 files) says
+   身体 is からだ 528 times and しんたい 5.
+   身体 is しんたい only in front of the noun it makes a word with (身体機能, 身体データ), in 分身体, and in what laws and forms say (生命・身体, 身体の
+   障害); 身体全体 and 身体ごと are からだ.
+   空 is から, empty, where a thing becomes, is made or is so (皿が空になる, 箱は空だった) and before a container (空の弁当箱); 青い空になる, 上の空だ,
+   外は空だった and somebody called 空 (私は空です) stay そら.
+   表 is おもて where one goes out or something shows (表に出る, 感情を表に出す), in 表の顔, 表の看板 and beside 裏; トーナメント表, 次の表の通り
+   and データを表に出す stay ひょう. */
+const ownBody = (prev, next, after, tokens, i) => surf(prev) !== '分' && !(surf(tokens[i - 2]) === '生命' && /^(?:[、・･やと]|及び)$/.test(surf(prev))) && !/^(?:(?!全)\p{Script=Han}|(?:スキャン|データ|ステータス|パラメータ|テスト|チェック|サイズ))/u.test(surf(next)) &&
+  !(/^[のに]$/.test(surf(next)) && surf(after) === '障害');
+const CONTAINER = /(?:箱|缶|瓶|壜|びん|ビン|ボトル|グラス|コップ|カップ|ジョッキ|皿|器|椀|碗|杯|盃|鍋|袋|籠|カゴ|かご|樽|桶|バケツ|ケース|ポット|水筒|徳利|封筒|財布|鞄|カバン|バッグ|弁当|トレイ?|トレー|お盆|薬莢|弾倉|棺)$/;
+const ABOVE = /^(?:上|うわ|外|前|先|下|頭上|向こう|窓|天井|足元|背景|視界|戦場|敵|空|の|もの|あれ|名)$/;
+/* isPerson goes by the last character */
+const THING = /(?:椅子|菓子|銚子|厨子|[神宮御]殿)$/;
+function empty(prev, next, after, tokens, i) {
+  const n = surf(next), p = surf(prev), a = after?.base_form || '', topic = /^[はがも]$/.test(p) ? tokens[i - 2] : null;
+  if (n === 'の') return CONTAINER.test(surf(after));
+  if (n === 'に' && p === 'を' && surf(tokens[i - 2]) === '足') return false; // 足を空に走る
+  if (surf(topic) === '名前' && p === 'は' && a !== 'できる' || isPerson(topic) && !THING.test(surf(topic)) && (n !== 'に' || tokens[i + 3]?.base_form === 'たい')) return false; // 私は空です, 僕は空になりたい
+  if (n === 'に' && (/^(?:なる|する)$/.test(a) || a === 'できる' && p === 'を')) return !prev || is(prev, '補助記号', '副詞') || is(prev, '助詞') && p !== 'の' || prev.grammar?.[2] === '副詞可能'; // もうほとんど空になる
+  return !!topic && !ABOVE.test(surf(topic)) && is(next, '助動詞');
+}
+const LISTED = /(?:データ|結果|数値|数字|(?<!価)値|項目|一覧|集計|合計|金額|成績|エクセル|Excel)$/;
+const FRONT = /^(?:顔|道|看板|張り紙|貼り紙|扉|ドア|戸|門|入口|入り口|世界|社会|舞台|稼業)$/;
+function outside(prev, next, after, tokens, i) {
+  const n = surf(next), a = after?.base_form || '', p = surf(prev), before = surf(tokens[i - 2]), then = surf(tokens[i + 3]);
+  if (is(prev, '名詞', '接尾辞') || is(prev, '動詞') && surf(prev) !== prev.base_form) return false; // シフト表, 読み取り表
+  if (surf(after) === '裏' && /^[とかもやに]$/.test(n) || before === '裏' && /^[とかもや]$/.test(p)) return true;
+  if (n !== 'の' && /^(?:この|その|どの)$/.test(p) || p === 'の' && /^(?:次|下|上|左|右|以下|下記|上記|別紙)$/.test(before) || /^[をがはの]$/.test(p) && LISTED.test(before)) return false;
+  if (n === 'に' || n === 'へ') return /^(?:出る|でる|出す|出せる|出かける|出掛ける|飛び出す|飛び出る|回る|まわる|連れ出す)$/.test(a);
+  if (n === 'の' && surf(after) === '通り') return /^(?:[をがはへも]|から|まで)$/.test(then) || then === 'で' && is(tokens[i + 3], '助詞') && is(tokens[i + 4], '名詞', '代名詞', '動詞') || then === 'に' && /^(?:出る|面する)$/.test(tokens[i + 4]?.base_form || ''); // 表の通りです: as the table says
+  return n === 'の' ? FRONT.test(surf(after)) : n === 'で' && a === '待つ';
+}
+
+/* 額, 縁, 傍 and 大分 alone: SudachiDict mostly reads them がく, えん, かたわら and おおいた.
+   額 is ひたい, the forehead, unless it is a sum (かなりの額, 額が足りない, a line that speaks of money) or a framed picture (壁の額, 額を飾る).
+   縁 is ふち, the rim, after a thing that has one (ベッドの縁, 窓の縁); 何かの縁, 縁がない stay えん.
+   傍 is そば with a particle of place; 傍から is, unless one leaves it, はたから.
+   大分 is だいぶ unless a particle or a mark makes it the place (大分に行く, 大分の温泉). */
+const FRAMED = /^(?:壁|絵|写真|油絵|木|金縁|山門|欄間|鴨居|床の間|座敷|書|楕円|正面|本堂|堂|廟)$/;
+/* what is done to a forehead, whatever else the line says: 額に汗, 額を押さえる */
+const BROW = /^(?:手|掌|手のひら|汗|冷や汗|脂汗|指|指先|人差し指|唇|口|口づけ|口付け|くちづけ|キス|皺|しわ|シワ|皴|青筋|血管|傷|角|前髪|髪|熱|そっと|触れる|押さえる|押える|おさえる|抑える|拭う|拭く|ぬぐう|ふく|撫でる|なでる|小突く|こづく|突く|つつく|擦る|こする|叩く|たたく|寄せる|合わせる|くっつける|打ち付ける|ぶつける|擦りつける|かかる|掛かる|垂れる|浮かぶ|張り付く|押しつける|押し付ける|預ける|当てる|つける|付ける)$/;
+/* done to a sum as well: 費用の額を抑える, 額をつける */
+const EITHER = /^(?:つける|付ける|預ける|合わせる|抑える|当てる|かかる|掛かる)$/;
+/* the words in front of a sum: とんでもない額, 提示された額, 家賃の額 */
+const SUM = /(?:かなり|半分|[一二三四五六七八九十数]?倍|相当|全部|同じ|ぴったり|多く|少し|最低|最高|請求|残り|通常|当初|予定|予想|想定|規定|目標|希望|指定|程度|ほど|くらい|ぐらい|だけ|それなり|それ相応|けっこう|結構|莫大|膨大|法外|多大|巨大|高額|大変|十分|充分|妥当|適正|適当|わずか|僅か|必要|可能|厳しそう|桁違い|一回|一月|月々|毎月|言い値|[^っ]た分|賞品|保険|損害|被害|賭け|そう|好き)[のな]$|(?:とんでもない|途方もない|ものすごい|物凄い|まとまった|決まった|欲しい|ほしい|たいした|(?:示|指定|要求|請求|記載|入金|設定)(?:された|した|されている|されていた|してきた)|言われた|書かれた|書いてある|使った|使える|出せる|払う|払える|返せる|返せない|貰える|もらえる|貰った|もらった|稼いだ|借りた|稼げる|思える)$/;
+const MONEY = /(?:金(?![髪色銀属魚])|円|億(?!劫)|給料|年俸|値段|貯|稼|払|課金|借り?た|請求|予算|料金|家賃|小遣い|お年玉|慰謝料|遺産|香典|小切手|通帳|値札|バイト代|資金|費用|ドル|収入|売上|寄付|報酬|税|割引|[万千]単?位?$)/;
+const BRUSHED = /(?:髪|汗|埃|ほこり|雪|塵|砂|泥|露|手|血|注意|犠牲)$/;
+const spendsMoney = (t, k, tokens) => is(t, '名詞', '動詞', '接尾辞') && MONEY.test(surf(t)) && !(/払/.test(surf(t)) && BRUSHED.test(surf(tokens[k - 2])));
+function forehead(prev, next, after, tokens, i) {
+  const n = surf(next), p = surf(prev), then = after?.base_form || '';
+  if (/^[のな]$/.test(p) && FRAMED.test(surf(tokens[i - 2]))) return false;
+  let before = '';
+  for (let k = i - 1; k >= 0 && touches(tokens[k], tokens[k + 1]) && !is(tokens[k], '補助記号'); k--) before = surf(tokens[k]) + before;
+  if (SUM.test(before) || prev?.pos === '連体詞' && !/^(?:[こそあ]の|我が|わが|大きな|小さな)$/.test(p)) return false; // 同じ額, そんな額
+  if (/^(?:目標|希望|落札)$/.test(p) || p === '大きな' && EITHER.test(then)) return false;
+  if (/^[にをへの]$/.test(n) && BROW.test(then) && !(EITHER.test(then) && tokens.some(spendsMoney))) return true;
+  if (is(prev, '名詞', '接尾辞', '接頭辞') || p === 'が' && surf(tokens[i - 2]) === '額') return false; // 請求額, 額が額だ: what a sum
+  if (/^(?:大きな|小さな)$/.test(p) || /壁[にの].*(?:掛|懸|かか|かけ)/.test(before)) return false;
+  if (/^(?:なら|ならば|だけ|だと|なの|分)$/.test(n) || /^[がはもでをに]$/.test(n) && /^(?:額|違う|大きい|多い|少ない|高い|低い|高|大き|足りる|合う|増える|減る|増やす|減らす|上げる|下げる|問う|数える|跳ね上がる|変わる|決まる|決める|掛かる|かかる|懸かる|飾る|掛ける|懸ける|かける|入れる|入る|はいる|収める|収まる|納める|はめる|嵌める|のぼる|上る|昇る|達する|なる|よる|応ずる|応じる|見合う|見合った|外す|はずす|仰ぐ|見上げる|聞く|訊く|確認|計算|用意|払う|支払う|提示|請求|書く|言う)$/.test(then)) return false;
+  if (n === 'の' && /^(?:絵|写真|小遣い|中|字|文字|裏|うら|ガラス|大小|問題)$/.test(surf(after))) return false;
+  if (surf(tokens[i - 2]) === '壁' || surf(tokens[i + 2]) === '壁') return false; // 壁に額が, 額を壁に
+  return !tokens.some(spendsMoney);
+}
+const RIM = /(?:ベッド|ベット|寝台|窓|窓枠|階段|石段|段々|皿|碗|椀|杯|盃|カップ|グラス|コップ|器|鍋|桶|樽|箱|机|テーブル|卓|池|湖|沼|川|崖|穴|溝|井戸|プール|湯船|湯槽|浴槽|バスタブ|風呂|炎|眼鏡|メガネ|レンズ|唇|停留所|帽子|屋根|屋上|火鉢|傷|傷口|[目眼瞼]|まぶた|紙|盆|壺|鏡|噴水|ソファー?|椅子|便器|ホーム|ステージ|舞台|船|舟|ボート|布団|棺|歩道)$/;
+/* 小川の縁, a name; 手紙の縁, 二度目の縁: what brings people together */
+const TIE = /^(?:手紙|楽器|.*[度代]目)$/;
+const rim = (prev, next, after, tokens, i) => surf(prev) === 'の' && is(tokens[i - 2], '名詞', '接尾辞') && tokens[i - 2].grammar?.[1] !== '固有名詞' && RIM.test(surf(tokens[i - 2])) && !TIE.test(surf(tokens[i - 2])) || surf(next) === 'の' && /^(?:欠け|大きな|太い|細い)/.test(surf(after));
+/* 傍から見れば is はたから; 俺の傍から離れるな is そばから */
+const besideIt = (prev, next, after) => /^(?:に|で|へ|を|は|まで)$/.test(surf(next)) || surf(next) === 'から' && surf(prev) === 'の' && /^(?:離れる|はなれる|離す|消える|居なくなる|いなくなる|去る|立ち去る|逃げる)$/.test(after?.base_form || '');
+
+/* 大分 the place: 大分に行く, 大分空港, 大分、熊本 */
+const properNoun = t => t?.grammar?.[1] === '固有名詞';
+const quite = (prev, next, after, tokens, i) => !!next && !is(next, '助詞', '接尾辞') && !properNoun(next) && !/^(?:[県市駅産弁港]|空港|方面|出身|生まれ|育ち|名物|名産|土産|旅行|出張|大学|高校|中学|医大|市民|中央|新聞|川|グルメ|帰り|支店|支社|本社|工場|自動車道|ローカル|[。」』）)・！？!?].*)$/.test(surf(next))
+  && !(/^[、,]$/.test(surf(next)) && properNoun(after)) && !(/^[、,]$/.test(surf(prev)) && properNoun(tokens[i - 2]));
+
 const RULES = [
+  { surface: '身体', from: 'しんたい', to: 'からだ', pitch: [0], alone: true, when: ownBody },
+  { surface: '空', from: 'そら', to: 'から', alone: true, when: empty },
+  { surface: '表', from: 'ひょう', to: 'おもて', pitch: [3], alone: true, when: outside },
   { surface: '側', from: 'がわ', to: 'そば', alone: true, when: closeBy },
   { surface: '金', from: 'きん', to: 'かね', alone: true, when: isMoney },
   { surface: '生', from: 'なま', to: 'せい', when: (prev, next, after) => {
@@ -134,14 +222,28 @@ const RULES = [
     surf(next) === 'の' && /^(?:な[いくかけ]|無[いくかけし]|少な|絶え|途絶え)/.test(surf(after)) },
   { surface: '彼処', from: 'あすこ', to: 'あそこ', alone: true, when: () => true },
   { surface: '矢張', from: 'やばり', to: 'やはり', alone: true, when: () => true },
+  /* 素性 is そせい, a feature or being prime, in the words of mathematics and linguistics (素性判定, 主辞素性) */
+  { surface: '素性', from: 'そせい', to: 'すじょう', alone: true, when: (prev, next, after) => !is(prev, '名詞', '接尾辞') && !/^(?:判定|テスト|抽出|ベクトル|原理|規約|文字)$/.test(surf(next)) && surf(after) !== '抽出' },
+  /* 頭数 counts people; of animals it is とうすう (飼育頭数, 牛の頭数) */
+  { surface: '頭数', from: 'とうすう', to: 'あたまかず', alone: true, when: prev => !(is(prev, '名詞', '接頭辞', '接尾辞') && /\p{Script=Han}/u.test(surf(prev))) && surf(prev) !== 'の' },
+  /* その隙に, 隙だらけ; older novels also write ひま, free time, with it (隙な晩, 隙がない) */
+  { surface: '隙', from: 'ひま', to: 'すき', pitch: [0], when: (prev, next) => /^(?:に|だらけ)$/.test(surf(next)) },
+  { surface: '木偶', from: 'もくぐう', to: 'でく', when: (prev, next) => surf(next) === '人形' },
   { surface: '一寸', from: 'ちょっと', to: 'いっすん', when: (prev, next, after) => surf(next) === 'たり' || (surf(next) === 'の' && /^(?:虫|光陰|先|身)/.test(surf(after))) },
+  { surface: '額', from: 'がく', to: 'ひたい', pitch: [0], alone: true, when: forehead },
+  { surface: '縁', from: 'えん', to: 'ふち', pitch: [2], alone: true, when: rim },
+  { surface: '傍', from: 'かたわら', to: 'そば', pitch: [1], alone: true, when: besideIt },
+  { surface: '大分', from: 'おおいた', to: 'だいぶ', pitch: [0], alone: true, when: quite },
   { surface: '出来', from: 'しゅったい', to: 'でき', when: (prev, next) => /^[なずまたてるれよそ]/.test(surf(next)) },
   { surface: '何', from: 'なん', to: 'なに', pitch: [1], alone: true, when: (prev, next, after, tokens, i) => tokens[i].grammar?.[0] === '代名詞' && !saidNan(tokens, i) },
+  /* SudachiDict reads 今日一日, 今日最後の試合 こんにち, nowadays: that is 今日市場では, 今日人情として */
+  { surface: '今日', from: 'こんにち', to: 'きょう', pitch: [1], alone: true, when: (prev, next) => !/^(?!(?!一[般流種])[一二三四五六七八九十何最0-9０-９]|学校(?!教育|制度)|学園|部活|授業|日直|当番|台本|仕事|試験|試合).*\p{Script=Han}.*(?<![式祭])$/u.test(surf(next)) },
   { surface: '中', from: 'ちゅう', to: 'じゅう', alone: true, when: (prev, next, after, tokens, i) => allOver(prev, next, tokens, i) },
   { surface: '身体中', from: 'しんたいじゅう', to: 'からだじゅう', alone: true, when: () => true },
   { surface: '家中', from: 'かちゅう', to: 'うちじゅう', alone: true, when: (prev, next, after) =>
     !/^[御ご]$/.test(surf(prev)) && prev?.grammar?.[1] !== '固有名詞' && !(surf(next) === 'の' && /^(?:[者侍士]|武士|家臣|家老|若侍|方々)/.test(surf(after))) },
   { surface: '言う', from: 'ゆう', to: 'いう', alone: true, when: () => true },
+  ...SAID,
 ];
 
 const DAYS = new Set(['何日', '明日', '今日', '昨日', '明後日', '今夜', '今晩']);
@@ -302,6 +404,7 @@ function givesUp(tokens, i) {
 }
 const HOLD = { from: 'いだ', to: 'だ', when: (tokens, i) => !holdsFeeling(tokens, i) };
 const VERBS = {
+  '間近い': { from: 'まじか', to: 'まぢか', when: () => true },
   '抱く': HOLD, '抱ける': HOLD,
   '弾く': { from: 'ひ', to: 'はじ', when: (tokens, i) => {
     if (PLAYED.test(tokens.map(surf).join(''))) return false;
@@ -318,12 +421,32 @@ const VERBS = {
   } },
 };
 
+/* 今日は and 今晩は are one word, the greeting, only where they are all that is said: 「今日は」, 今晩は！. SudachiDict takes them for it after
+   a mark too (……今日は天ぷら, 「今日は……すみません」), where they are きょう and は, こんばん and は. */
+const GREETINGS = new Map([['今日は', ['こんにちは', 'きょう', 1]], ['今晩は', ['こんばんは', 'こんばん', 1]]]);
+const GREETS = /^(?:[。．！!♪～〜☆★♡♥」』）)”’"〉》】〕］\]＞>≫]|\s*)$/;
+const greets = next => GREETS.test(surf(next));
+/* 今日 and は side by side are not looked up as the greeting either (core/learning-native.cjs) */
+const dayAndWa = (surface, next) => GREETINGS.has(surface) && !greets(next);
+function apart(tokens, i) {
+  const t = tokens[i], [said, day, accent] = GREETINGS.get(surf(t)) || [];
+  if (!said || fixed(t) || kanaOf(t.reading) !== said || greets(tokens[i + 1])) return null;
+  const at = Number.isInteger(t.start) ? t.start + 2 : undefined, word = surf(t).slice(0, 2);
+  const { subtokens, reading_source, readingSource, ...own } = t, part = { lexeme: null, reading_ambiguous: false };
+  return [
+    { ...own, ...part, surface: word, base_form: word, normalized: word, reading: day, readingSource: 'context', grammar: ['名詞', '普通名詞', '副詞可能'], pos: '名詞', pitch: [accent], end: at },
+    { ...own, ...part, surface: 'は', base_form: 'は', normalized: 'は', reading: 'は', grammar: ['助詞', '係助詞', '*'], pos: '助詞', pitch: [], start: at },
+  ];
+}
+
 function contextReadings(tokens) {
   if (!Array.isArray(tokens)) return tokens;
   const out = tokens.slice();
   /* the UniDic accent belonged to the old reading; speech estimates the new one */
   const set = (i, reading, pitch = []) => { if (kanaOf(out[i].reading) !== reading) out[i] = { ...out[i], reading, readingSource: 'context', pitch, lexeme: null, reading_ambiguous: false }; };
   for (let i = 0; i < out.length; i++) {
+    const two = apart(out, i);
+    if (two) out.splice(i, 1, ...two);
     const token = out[i];
     if (fixed(token) || token.readingSource === 'context') continue;
     if (ITSU.test(token.surface)) {
@@ -352,4 +475,4 @@ function contextReadings(tokens) {
   return out;
 }
 
-module.exports = { contextReadings };
+module.exports = { contextReadings, dayAndWa };
