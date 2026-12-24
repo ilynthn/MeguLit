@@ -157,6 +157,12 @@ static int S7PageY(int sp) { return sp == 9000 ? 0 : S7Y(sp); }
 static int S7PageW(int sp) { return sp == 9000 ? 800 : S7W(sp); }
 static int S7PageH(int sp) { return sp == 9000 ? 600 : S7H(sp); }
 static int S7PageRate(int sp) { return sp == 9000 ? 255 : S7Rate(sp); }
+static void CoverCalls(bool on)
+{
+  namespace C = AliceDraw::Covers;
+  C::Using = S7Using; C::Show = S7Show; C::Z = S7Z; C::Method = S7Method; C::ExistAlpha = S7HasAlpha; C::AlphaAt = S7AlphaAt;
+  C::X = S7PageX; C::Y = S7PageY; C::W = S7PageW; C::H = S7PageH; C::Rate = S7PageRate; C::Count = on ? S7Count : nullptr;
+}
 
 // ---- 6. a stand-in message window of the 2018 generation ----
 struct Raw { uint8_t b[0x220] = {}; void Set(size_t at, const void *p) { memcpy(b + at, &p, 4); } void Int(size_t at, int v) { memcpy(b + at, &v, 4); } };
@@ -500,6 +506,14 @@ int main()
     Check(Sprites[7].ink == blank + first && !S::NBack, "MeguLit is closed: the game has its text, nothing is kept");
     InterlockedExchange(&AliceDraw::On, 1); mode(1, 0); S::OnFrame(); say(second, 7); mode(0, 0); S::OnFrame(); mode(1, 0); S::OnFrame();
     Check(Sprites[7].ink == blank + first + blank + second, "opened again: a text it does not know is never emptied");
+    // the game opens its settings over the message and closes them
+    S::OnTextClear(7); mode(1, 0); say(first, 7); AliceDraw::Drain(); Logs.clear();
+    CoverCalls(true); Layers = {{7, {50, true, true, 0}}, {9000, {10000, true, false, 0}}};
+    S::OnFrame(); AliceDraw::Drain();
+    Check(Logged("ev=gone ids="), "a settings page in front of the message: its characters are not on the screen");
+    Logs.clear(); Layers.erase(9000); Sleep(120); S::OnFrame(); AliceDraw::Drain();
+    Check(Logged("hid=1") && Logged(":0:1:40:300:24:24,") && !Logged("ev=gone"), "the page is closed: they are back, still hidden, where they were");
+    CoverCalls(false);
     // a message drawn one character a call, then a caption drawn the same way elsewhere that has the message's first character in it
     S::OnTextClear(7); S::OnTextClear(9); mode(1, 0); AliceDraw::Drain(); Logs.clear();
     auto draw = [&](const char *c, int sp) { Text t; t.p = c; S::OnTextDraw(sp, &t, &font); };
@@ -589,14 +603,14 @@ int main()
     Check(Alpha[5000] == 128 && Alpha[5001] == 255, "shown again as the script wants them");
     // the game opens a page over its message, closes it, and the player hides the window
     S::PosX = S7PageX; S::PosY = S7PageY; S::Width = S7PageW; S::Height = S7PageH; S::Rate = S7PageRate;
-    S::Count = S7Count; S::Using = S7Using; S::Show = S7Show; S::Z = S7Z; S::Method = S7Method; S::ExistAlpha = S7HasAlpha; S::AlphaAt = S7AlphaAt;
+    CoverCalls(true);
     Layers = {{5000, {50, true, true, 0}}, {5001, {50, true, true, 0}}, {9000, {40, true, false, 0}}};
     Logs.clear(); frames(8); Check(!Logged("ev=gone"), "the window behind the message covers nothing");
     Layers[9000] = {10000, true, true, 90}; frames(8); Check(!Logged("ev=gone"), "nor does a sprite in front that can be seen through");
     Layers[9000] = {10000, true, false, 0}; frames(8); Check(Logged("ev=gone ids=5000,5001"), "a settings page in front of the message: its characters are not on the screen");
     Logs.clear(); Layers.erase(9000); frames(10); Check(Logged("5000:0:1:") && Logged("5001:1:1:") && !Logged("ev=gone"), "the page is closed: they are back");
     Logs.clear(); Layers[5000].show = Layers[5001].show = false; frames(8); Check(Logged("ev=gone ids=5000,5001"), "the window is hidden: gone");
-    Layers[5000].show = Layers[5001].show = true; frames(10); S::Count = nullptr; S::Rate = S7Rate;
+    Layers[5000].show = Layers[5001].show = true; frames(10); CoverCalls(false); S::Rate = S7Rate;
     Logs.clear(); S::OnDelete(5000); S::OnDeleteAll(); AliceDraw::Drain();
     Check(Logged("ev=gone ids=5000,5001") && AliceDraw::NP == 0, "sprites that are deleted are gone");
     Logs.clear(); InterlockedExchange(&AliceDraw::Hide, 1); AliceDraw::VmSaid(a, 2); text(5000, a); InterlockedExchange(&AliceDraw::On, 0); S::OnFrame();

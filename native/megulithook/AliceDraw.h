@@ -312,6 +312,59 @@ namespace AliceDraw
   }
 
   // ---- the games of 2007 to 2010: a sprite a character, through functions StoatSpriteEngine.dll exports ----
+  // ---- what stands in front of the message (the sprite libraries that are DLLs) ----
+  // A page the game opens over its message (its settings) leaves the message's sprites as they are and draws an opaque sprite
+  // over them; a window the player hides has its sprites switched off. The library knows both. A library that does not
+  // export all of this is not asked, and its message counts as visible
+  namespace Covers
+  {
+    static int(__cdecl *Count)() = nullptr;
+    static int(__cdecl *Using)(int) = nullptr, (__cdecl *Show)(int) = nullptr, (__cdecl *Z)(int) = nullptr, (__cdecl *Rate)(int) = nullptr, (__cdecl *Method)(int) = nullptr, (__cdecl *ExistAlpha)(int) = nullptr;
+    static int(__cdecl *X)(int) = nullptr, (__cdecl *Y)(int) = nullptr, (__cdecl *W)(int) = nullptr, (__cdecl *H)(int) = nullptr;
+    static int(__cdecl *AlphaAt)(int, int, int) = nullptr;
+    struct Cover { int sp, z; long x, y, w, h; bool alpha; };
+    static Cover Over[32]; static int N = 0;
+    static DWORD At = 0;
+    static void Load(HMODULE m)
+    {
+      const struct { const char *name; void **to; } calls[] = {
+        {"SP_IsUsing", (void **)&Using}, {"SP_GetShow", (void **)&Show}, {"SP_GetZ", (void **)&Z}, {"SP_GetBlendRate", (void **)&Rate},
+        {"SP_GetDrawMethod", (void **)&Method}, {"SP_ExistAlpha", (void **)&ExistAlpha}, {"SP_GetPosX", (void **)&X}, {"SP_GetPosY", (void **)&Y},
+        {"SP_GetWidth", (void **)&W}, {"SP_GetHeight", (void **)&H}, {"SP_GetAMapValue", (void **)&AlphaAt}};
+      bool all = true;
+      for (const auto &c : calls) all = (*c.to = (void *)GetProcAddress(m, c.name)) != nullptr && all;
+      Count = all ? (int(__cdecl *)())GetProcAddress(m, "SP_Count") : nullptr;
+    }
+    static bool Due() { if (!Count || GetTickCount() - At < 100) return false; At = GetTickCount(); return true; }
+    // the opaque sprites above `low` that are not the message's own
+    template <typename Own> static void Collect(int low, Own own)
+    {
+      N = 0;
+      for (int sp = 0, left = Count(); sp < 0x10000 && left > 0 && N < 32; sp++)
+      {
+        if (!Using(sp)) continue;
+        left--;
+        const int z = Z(sp);
+        if (z <= low || own(sp) || !Show(sp) || Rate(sp) < 255 || Method(sp)) continue;
+        Over[N++] = Cover{sp, z, X(sp), Y(sp), W(sp), H(sp), ExistAlpha(sp) != 0};
+      }
+    }
+    // whether the point of the message's sprite is not on the screen; `shown`: the sprite was on it before (a script may draw
+    // the text first and show the sprite after)
+    static bool Hidden(int sp, long x, long y, bool &shown)
+    {
+      const bool show = Show(sp) != 0; shown = shown || show;
+      if (shown && !show) return true;
+      const int z = Z(sp);
+      for (int k = 0; k < N; k++)
+      {
+        const Cover &c = Over[k]; const long dx = x - c.x, dy = y - c.y;
+        if (c.z > z && dx >= 0 && dy >= 0 && dx < c.w && dy < c.h && (!c.alpha || AlphaAt(c.sp, dx, dy) >= 255)) return true;
+      }
+      return false;
+    }
+  }
+
   // ---- games without a log library: the message is what the script machine hands over ----
   static bool VmProven = false;   // a character of such a message was drawn by the calls that are watched: `on:` is told with it
   static void VmTell(const Piece &p)
@@ -394,47 +447,23 @@ namespace AliceDraw
       NP = 0;
       return DeleteAll();
     }
-    // A page the game opens over its message (its settings) leaves the message's sprites as they are and draws an opaque sprite
-    // over them; a window the player hides has its sprites switched off. The library knows both. What it says of a sprite:
-    // null in a library that does not export them all, and then neither is looked for
-    static F0 Count = nullptr;
-    static F1 Using = nullptr, Show = nullptr, Z = nullptr, Method = nullptr, ExistAlpha = nullptr;
-    static int(__cdecl *AlphaAt)(int, int, int) = nullptr;
-    struct Cover { int sp, z; long x, y, w, h; bool alpha; };
-    static DWORD Covered = 0;
     static void CoverUp()
     {
-      if (!Count || !NP || GetTickCount() - Covered < 100) return;
-      Covered = GetTickCount();
+      if (!NP || !Covers::Due()) return;
       int low = 0x7fffffff;
-      for (int i = 0; i < NP; i++) { const int z = Z(P[i].id); if (z < low) low = z; }
-      Cover over[32]; int n = 0;
-      for (int sp = 0, left = Count(); sp < 0x10000 && left > 0 && n < 32; sp++)
-      {
-        if (!Using(sp)) continue;
-        left--;
-        const int z = Z(sp);
-        if (z <= low || !Show(sp) || Rate(sp) < 255 || Method(sp) || Find(sp)) continue;
-        over[n++] = Cover{sp, z, PosX(sp), PosY(sp), Width(sp), Height(sp), ExistAlpha(sp) != 0};
-      }
+      for (int i = 0; i < NP; i++) { const int z = Covers::Z(P[i].id); if (z < low) low = z; }
+      Covers::Collect(low, [](int sp) { return Find(sp) != nullptr; });
       for (int i = 0; i < NP; i++)
       {
         AliceDraw::Part &p = P[i];
-        const bool show = Show(p.id) != 0; p.shown = p.shown || show;
-        bool covered = p.shown && !show;
-        const int z = Z(p.id); const long x = PosX(p.id) + Width(p.id) / 2, y = PosY(p.id) + Height(p.id) / 2;
-        for (int k = 0; k < n && !covered; k++)
-        {
-          const Cover &c = over[k]; const long dx = x - c.x, dy = y - c.y;
-          covered = c.z > z && dx >= 0 && dy >= 0 && dx < c.w && dy < c.h && (!c.alpha || AlphaAt(c.sp, dx, dy) >= 255);
-        }
+        const bool covered = Covers::Hidden(p.id, PosX(p.id) + Width(p.id) / 2, PosY(p.id) + Height(p.id) / 2, p.shown);
         if (covered == p.covered) continue;
         p.covered = covered;
         if (p.reported) PutSimple('x', p.id);
         p.seen = p.reported = false;
       }
     }
-    static void CoverUpSafe() { __try { CoverUp(); } __except (EXCEPTION_EXECUTE_HANDLER) { Count = nullptr; } }
+    static void CoverUpSafe() { __try { CoverUp(); } __except (EXCEPTION_EXECUTE_HANDLER) { Covers::Count = nullptr; } }
     static int __cdecl OnFrame()
     {
       void *argv[4] = {};
@@ -470,10 +499,7 @@ namespace AliceDraw
         for (const auto &h : hooks) { void *at = (void *)GetProcAddress(m, h.name); ok = ok && MH_CreateHook(at, h.gate, h.orig) == MH_OK && MH_EnableHook(at) == MH_OK; }
       }
       if (!ok) { Failed = true; State("ToMe_DRAWRUN engine=alicesoft off: %s does not export the sprite calls", file); return false; }
-      Using = (F1)GetProcAddress(m, "SP_IsUsing"); Show = (F1)GetProcAddress(m, "SP_GetShow"); Z = (F1)GetProcAddress(m, "SP_GetZ");
-      Method = (F1)GetProcAddress(m, "SP_GetDrawMethod"); ExistAlpha = (F1)GetProcAddress(m, "SP_ExistAlpha");
-      AlphaAt = (int(__cdecl *)(int, int, int))GetProcAddress(m, "SP_GetAMapValue");
-      Count = Using && Show && Z && Method && ExistAlpha && AlphaAt ? (F0)GetProcAddress(m, "SP_Count") : nullptr;
+      Covers::Load(m);
       MeguLitVmMessage = VmSaid;
       InterlockedExchange(&Ready, 1);
       InterlockedExchange(&Installed, 1);
@@ -539,7 +565,7 @@ namespace AliceDraw
     static volatile LONG Ready = 0;
     static bool FromVm = false;   // no log library: VmSaid has the messages
     static int Tries = 0;
-    struct Glyph { int sp, id; };
+    struct Glyph { int sp, id; bool shown, covered; unsigned m; int index, color, len; long x, y, w, h; uint8_t text[4]; };
     enum { MaxGlyphs = 1024, MaxBound = 16 };
     static Glyph G[MaxGlyphs]; static int NG = 0, NextId = 0;
     static struct { int sp; unsigned m; } Bound[MaxBound]; static int NBound = 0;
@@ -557,7 +583,7 @@ namespace AliceDraw
     static bool Any(bool shown) { for (int i = 0; i < NBack; i++) if (Back[i].shown == shown) return true; return false; }
     static void Forget(int sp, bool all)
     {
-      for (int i = NG - 1; i >= 0; i--) if (all || G[i].sp == sp) { PutSimple('x', G[i].id); G[i] = G[--NG]; }
+      for (int i = NG - 1; i >= 0; i--) if (all || G[i].sp == sp) { if (!G[i].covered) PutSimple('x', G[i].id); G[i] = G[--NG]; }
       for (int i = NBound - 1; i >= 0; i--) if (all || Bound[i].sp == sp) Bound[i] = Bound[--NBound];
       int kept = 0;
       for (int i = 0; i < NBack; i++) if (!all && Back[i].sp != sp) { if (kept != i) Back[kept] = Back[i]; kept++; }
@@ -642,12 +668,32 @@ namespace AliceDraw
       for (int i = 0; i < NBack; i++) SetForeign(Back[i].sp, true);
       Forget(0, true); Q = Queue{}; PutSimple('r');
     }
+    static void CoverUp()
+    {
+      if (!NG || !Covers::Due()) return;
+      int low = 0x7fffffff;
+      for (int i = 0; i < NG; i++) if (!i || G[i].sp != G[i - 1].sp) { const int z = Covers::Z(G[i].sp); if (z < low) low = z; }
+      Covers::Collect(low, [](int sp) { for (int i = 0; i < NBound; i++) if (Bound[i].sp == sp) return true; return false; });
+      for (int i = 0; i < NG; i++)
+      {
+        Glyph &g = G[i];
+        const bool covered = Covers::Hidden(g.sp, g.x + g.w / 2, g.y + g.h / 2, g.shown);
+        if (covered == g.covered) continue;
+        g.covered = covered;
+        if (covered) { PutSimple('x', g.id); continue; }
+        Ev e = {}; e.kind = 'g'; e.hid = NBack && !Any(true); e.m = g.m; e.id = g.id; e.index = g.index; e.chars = 1; e.color = g.color;
+        e.x = g.x; e.y = g.y; e.w = g.w; e.h = g.h; e.len = g.len; memcpy(e.text, g.text, (size_t)g.len);
+        Put(e);
+      }
+    }
+    static void CoverUpSafe() { __try { CoverUp(); } __except (EXCEPTION_EXECUTE_HANDLER) { Covers::Count = nullptr; } }
     // the game draws a frame: held strings MeguLit did not take, or the user wants to see, go into their sprites now
     static int __cdecl OnFrame()
     {
       if (!On) LetGo();
       else if (Hide) { Late = false; if (!Broken && Any(true)) HideShown(); }
       else if (Any(false) && (!Hold || GetTickCount() - HeldAt >= HeldFor)) { Late = Hold != 0; GiveBackHeld(); }
+      if (On) CoverUpSafe();
       return FrameUpdate();
     }
     struct Run { bool mine, report; unsigned m; int index, len, color; long x0, y0, size; uint8_t text[MaxPiece]; };
@@ -683,7 +729,11 @@ namespace AliceDraw
         if (NG == MaxGlyphs) break;
         Ev e = {}; e.kind = 'g'; e.hid = hidden; e.m = r.m; e.id = ++NextId; e.index = r.index + i; e.chars = 1; e.color = r.color;
         e.x = left + xs[i]; e.y = top + r.y0; e.w = ws[i]; e.h = height; e.len = c; memcpy(e.text, r.text + at, (size_t)c);
-        if (!Blank(r.text + at, c)) { G[NG].sp = sp; G[NG++].id = e.id; Put(e); }
+        if (!Blank(r.text + at, c))
+        {
+          Glyph &g = G[NG++]; g = Glyph{sp, e.id, false, false, e.m, e.index, e.color, c, e.x, e.y, e.w, e.h};
+          memcpy(g.text, e.text, (size_t)c); Put(e);
+        }
         at += c;
       }
     }
@@ -758,6 +808,7 @@ namespace AliceDraw
       if (!Hook(sact, "SP_TextClear", (void *)&OnTextClear, (void **)&TextClear) || !Hook(sact, "SP_Delete", (void *)&OnDelete, (void **)&Delete) ||
           !Hook(sact, "Update", (void *)&OnFrame, (void **)&FrameUpdate) || (!FromVm && !Hook(log, "AddString", (void *)&OnAddString, (void **)&AddString)) || !Hook(sact, "SP_TextDraw", (void *)&OnTextDraw, (void **)&TextDraw))
       { Failed = true; State("ToMe_DRAWRUN engine=alicesoft off: hook failed in %s.dll", c.lib[K_SACT].name); return false; }
+      Covers::Load(sact);
       InterlockedExchange(&Ready, 1);
       InterlockedExchange(&Installed, 1);
       if (FromVm)
