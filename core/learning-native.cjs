@@ -44,6 +44,30 @@ const closedWord=t=>CLOSED.has(t.pos)||t.grammar?.[1]==='助動詞語幹';
 const SMALL_KANJI={だけ:'丈',ほど:'程',ぐらい:'位',くらい:'位',まで:'迄',よう:'様',ばかり:'許り',きり:'切り',っきり:'っ切り',そう:'然う',どう:'如何'};
 /* そう in そう言う is the adverb, not the そう of 嬉しそう; おいた is 置く, not 奥 */
 const OPEN=new Set(['副詞','動詞','形容詞','接続詞','形状詞']);
+/* それは is それ and は wherever a line says it, not the adverb (very); をして is not the old causative */
+const APART=new Set(['それは','それを','をして']);
+/* 着地の時に, できることに, 胸のところで: after what describes it the noun is a noun, not the adverb 時に (by the way) or 殊に. 優しく, 優しくて and 簡単に describe
+   nothing that follows. */
+const describes=t=>!!t&&!/(?:^に|[てで])$/.test(t.surface)&&!(t.pos==='形容詞'&&t.surface.endsWith('く'))&&(['動詞','形容詞','連体詞','助動詞'].includes(t.pos)||t.pos==='接尾辞'&&t.surface.endsWith('い'));
+const PLAIN=new Set(['ことに','ことなく','時に','ときに','時には','ときには','所で','ところで','ところが','ところを','ものを']);
+function literally(key,before,after,clause,rest){
+ if(APART.has(key))return true;
+ if(!PLAIN.has(key)||!describes(before)&&!(before?.pos==='助詞'&&(/^(?:の|って)$/.test(before.surface)||before.surface==='なんて'&&!/^(?:時|とき)/.test(key))))return false;
+ if(key==='ところで'||key==='所で')return !/[ただ]$/.test(before.surface); // 言ったところで: even if
+ if(key==='ところを')return !/^[\s、…]*(?:本当に|大変|誠に|まことに|わざわざ)?(?:すみま|すいま|済みま|申し訳|申しわけ|失礼|ごめ|恐れ入)/.test(rest); // お忙しいところをすみません: although
+ if(key!=='ものを'||after&&!/^[、。」』！？…]/.test(after.surface))return true;
+ /* 言えばいいものを、 早く来たものを。 although; 大切なものを、 お好きなものを」 things */
+ return !/ば(?!か)|なら|たら/.test(clause)&&(after?.surface==='、'||/^[なの]$/.test(before.surface));
+}
+/* 外に (そとに), 誰が (だれが) and 神様に are not 外に ほかに, 誰が たが and 様に ように, written alike */
+const MISREAD=new Set(['素で','如何に','有体に','直に','愛しの','徒に','何時まで','今日は']); // the tokenizer reads 直に ちょくに and 愛しの あいしの; dayAndWa() tells 今日は apart
+function saidOtherwise(entry,key,run,before,inflected){
+ const last=run.at(-1);
+ if(last.pos==='助詞'?/^(?:ちゃ|い|ばかり)$/.test(last.surface):!['だ','です'].includes(last.base_form))return false; // 守護る is まもる
+ if(MISREAD.has(key)||/^[時後]に$/.test(key)&&!(before&&(['名詞','接尾辞'].includes(before.pos)||/[ただの]$/.test(before.surface))))return false; // 時に強い, それが後に: not ランチ時に, 食べた後に
+ const read=t=>(t.parts||[t]).map(p=>p.reading||p.surface).join(''),said=kana(run.slice(0,-1).map(read).join('')+(inflected?last.base_form:read(last)));
+ return !/\p{Script=Han}/u.test(said)&&!entry.readings.some(r=>kana(r)===said); // a word nobody read decides nothing
+}
 function meansWords(entry,key,run){
  const pos=entry?.pos||[],small=run.filter(t=>closedWord(t)||t.pos==='副詞'&&/^[そこど]う$/.test(t.surface));
  if(run[0].surface==='そう'&&run[0].grammar?.[1]==='助動詞語幹'&&run.slice(1).every(closedWord)&&!(run[0].pos==='名詞'&&/^そう(?:だ|です)$/.test(key)))return false; // 降りそうだ is not そうだ, yes; 降るそうだ is its 'I heard'
@@ -491,7 +515,7 @@ class LocalLearning{
  /* #1131 (user 2026-11-24: the speech button, the furigana and the lookup card each said another reading): the line is read
     as furigana and lookup read it, without the game's line breaks (tokenizeWhole), so a word the game wrapped is one word here too. */
  async word(args,entryId,options){
-  const result=await this.request('lookup_exact',args,'zh',options),tokens=await this.tokenizeWhole(args.text,options),token=tokens.find(t=>t.start===args.start&&t.end===args.end),head=tokens.find(t=>t.start===args.start),entry=result.entries?.find(e=>e.id===entryId)||result.entries?.[0],m=result.morphology||{};
+  const result=await this.request('lookup_exact',{...args,entryId},'zh',options),tokens=await this.tokenizeWhole(args.text,options),token=tokens.find(t=>t.start===args.start&&t.end===args.end),head=tokens.find(t=>t.start===args.start),entry=result.entries?.find(e=>e.id===entryId)||result.entries?.[0],m=result.morphology||{};
   let chosen=token,reading=token?.reading||m.reading||'',surface=result.surface,pronunciationForm='surface';
   if(!chosen&&head?.lexeme?.base===m.base&&entry?.readings?.some(r=>kana(r)===kana(head.lexeme.reading))){chosen=head;reading=head.lexeme.reading;surface=m.base;pronunciationForm='lemma';}
   /* 2026-11-19 (user, 千恋＊万花: うたたね could not be mined, 「当前词没有确定读音」): Sudachi cut the line うたた｜ねし, so a selection
@@ -553,8 +577,12 @@ class LocalLearning{
   const blankGroup=t=>t.pos==='空白'||/^[\s　]+$/u.test(t.surface||'');
   const lemmaOf=(run)=>{const last=run[run.length-1],base=last.base_form||last.surface;return run.slice(0,-1).map(t=>t.surface).join('')+base;};
   if(command==='lookup_at_position'&&group){const index=groups.indexOf(group);let best=group;for(let a=Math.max(0,index-5);a<=index;a++){if(blankGroup(groups[a]))continue;let surface='',parts=[],run=[];for(let z=a;z<Math.min(groups.length,a+8);z++){const t=groups[z];if(z>a&&groups[z-1].end!==t.start&&[...text].slice(groups[z-1].end,t.start).join('').trim()||t.pos==='補助記号')break;if(blankGroup(t))continue;surface+=t.surface;run.push(t);parts.push(...(t.parts||[t]));if(surface.length>60)break;
-    if(z<index||surface.length<=best.surface.length||dayAndWa(surface,groups[z+1]))continue;const key=this.index.has(surface)?surface:run.length>1&&this.index.has(lemmaOf(run))?lemmaOf(run):'';if(!key)continue;
-    const words=run.slice();if(!this.index.get(key).some(id=>meansWords(this.byId.get(id),key,words)))continue;
+    if(z<index||surface.length<=best.surface.length||dayAndWa(surface,groups[z+1]))continue;let key=this.index.has(surface)?surface:run.length>1&&this.index.has(lemmaOf(run))?lemmaOf(run):'';if(!key)continue;
+    /* the game's own line break may stand after 俺の, 好きな or そんな, which end no sentence as なんなの and あの do */
+    const last=groups[a-1],before=last&&(last.end===groups[a].start||last.surface==='の'&&last.grammar?.[1]==='格助詞'||last.surface==='な'||last.pos==='連体詞'&&last.surface!=='あの')?last:null,after=groups[z+1]?.start===t.end?groups[z+1]:null;
+    if(run.length>1&&literally(key,before,after,[...text].slice(0,groups[a].start).join('').split(/[、。」』！？…]/).at(-1),[...text].slice(t.end).join('')))continue;
+    if(/^(?:わけない|訳ない|訳無い)$/.test(key)&&describes(before))key=key[0]==='訳'?'訳がない':'わけがない'; // そんなわけない: impossible, not easy
+    const words=run.slice();if(!this.index.get(key).some(id=>meansWords(this.byId.get(id),key,words)&&!saidOtherwise(this.byId.get(id),key,words,before,key!==surface)))continue;
     const readings=[...new Set(this.index.get(key).flatMap(id=>this.byId.get(id).readings))];best={...groups[a],derived_from:undefined,derivation:undefined,start:groups[a].start,end:t.end,surface,base_form:key,normalized:key,reading:readings.length===1?readings[0]:parts.map(p=>p.reading||'').join(''),parts:parts.slice(),aux:[],run:words};}}group=best;}
   if(command==='lookup_at_position'&&Number(args.skip)>0)return null;
   if(command==='lookup_at_position'&&group){const found=make(group);if(found.entries.length)return found;
@@ -572,6 +600,8 @@ class LocalLearning{
       inside are already listed it must not replace them (赤｜らめ over a line break is 赤らめる, not 赤らむ). */
    if(!exact.entries.length){const hit=spoken(surface.replace(/[\s　]+/gu,''),args.start,inside.flatMap(t=>t.parts||[t]));if(hit&&(hit.colloquial.rewritten&&!hit.colloquial.prefix||!analysis.some(a=>a.entries.length))){exact=hit;wholeMatch=!hit.colloquial.prefix;}}
    if(!exact.entries.length)exact.entries=[...new Map(analysis.flatMap(a=>a.entries).map(e=>[e.id,e])).values()].slice(0,20);
+   /* the card names the entry clicked in the line, which the selection alone may not find: そんな|わけない is 訳がない */
+   if(this.byId.has(args.entryId)&&!exact.entries.some(e=>e.id===args.entryId))exact.entries=[...exact.entries,this.adapt(this.byId.get(args.entryId),language)];
    exact.selection_analysis={surface,exact:wholeMatch,parts:analysis,source:'SudachiDict Full ＋ JMdict（本地）'};return exact;
   }
   return group?make(group):null;
