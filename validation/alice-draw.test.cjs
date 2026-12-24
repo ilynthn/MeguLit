@@ -159,13 +159,13 @@ test('every other game keeps the kernel: the key is off',()=>{
 });
 
 /* a scenario that hands はい and いいえ to the function that registers a choice, and another text to another function */
-function choiceScript(){
+function choiceScript(name='選択肢',said=['はい','いいえ']){
  const sjis=HLL.sjis,op=(code,...args)=>{const b=Buffer.alloc(2);b.writeUInt16LE(code);return Buffer.concat([b,...args.map(i32)]);};
- const texts=['はい','いいえ','ログ'].map(t=>Buffer.concat([sjis(t),Buffer.from([0])]));
+ const texts=[...said,'ログ'].map(t=>Buffer.concat([sjis(t),Buffer.from([0])]));
  const code=Buffer.concat([op(97,1),op(97,2),op(0,1),op(65,0),op(48,1),op(0,2),op(65,1),op(48,1),op(65,2),op(48,2)]);
  const fn=(at,name)=>Buffer.concat([i32(at),sjis(name),Buffer.from([0])]);
  const section=(tag,body)=>Buffer.concat([Buffer.from(tag),i32(body.length),body]);
- return packed(Buffer.concat([sections(6,[PARTS03,LOG]),section('CODE',code),Buffer.from('FUNC'),fn(6,'選択肢'),fn(12,'記録'),Buffer.from('STR0'),i32(texts.length),...texts]));
+ return packed(Buffer.concat([sections(6,[PARTS03,LOG]),section('CODE',code),Buffer.from('FUNC'),fn(6,name),fn(12,'記録'),Buffer.from('STR0'),i32(texts.length),...texts]));
 }
 test('the choices of the scenario: the observer is told what to look for, the reader gets each one with its place and leaves the game its own',t=>{
  const exe=game(t,'Rance03',choiceScript());
@@ -329,6 +329,30 @@ test('the options are choices on screen for the reader until the observer says t
  assert.equal(shown()?.items.length,2,'a sentence told late does not take them away');
  draw(h,send,R+'opt i=0 n=0');await settle();
  assert.equal(shown(),null);
+});
+/* ランス01（兰斯01） and ランス03（兰斯03） register theirs with 制御／選択肢: 11 of 118 captions were found */
+test('the choices of a game whose function has a longer name',t=>{
+ assert.deepEqual(A.choicesOf(game(t,'Rance01',choiceScript('制御／選択肢'))),['はい','いいえ']);
+ assert.deepEqual(A.choicesOf(game(t,'Other',choiceScript('選択肢を消す'))),[],'only a name that ends so');
+});
+/* 戦国ランス（战国兰斯）: what the characters shout in a battle is in a box of its own; it had neither readings nor a translation */
+test('a line said in a battle: the reader gets the whole line beside its rows, and nothing once it is gone',async t=>{
+ const exe=game(t,'Sengoku',choiceScript('Ｐ合戦会話',['負けるつもりは@ないんだから！','参る！']));
+ assert.deepEqual(A.talkOf(exe),[['負けるつもりは','ないんだから！'],['参る！']]);assert.deepEqual(A.choicesOf(exe),[]);
+ const {h,events,send,settle}=hooked(t,'system4',{'Game.ain':choiceScript('Ｐ合戦会話',['負けるつもりは@ないんだから！','参る！']),'AliceStart.ini':'CodeName = "Game.ain"\r\n'},'Game.exe');
+ await settle();draw(h,send,ON);await settle();
+ const shown=()=>events.filter(m=>m.type==='hookDrawUi').at(-1),gone=[],ui=new ED.UiTracker({defer:fn=>fn()});
+ draw(h,send,R+'opt i=0 n=2 at=60:90:168:24 c=201008 text=負けるつもりは');draw(h,send,R+'opt i=1 n=2 at=60:120:168:24 c=201008 text=ないんだから！');await settle();
+ const [art]=ui.feed(shown());
+ assert.equal(art.text,'負けるつもりはないんだから！','translated as one line');assert.equal(art.role,'menu');assert.ok(!art.originalHidden,'the game keeps drawing it');
+ assert.deepEqual(art.rows,[{text:'負けるつもりは',x:60,y:90,w:168,h:24,color:'#201008'},{text:'ないんだから！',x:60,y:120,w:168,h:24,color:'#201008'}]);
+ assert.equal(events.some(m=>m.hookChoices),false,'not options');
+ draw(h,send,R+'opt i=0 n=1 at=60:90:80:24 c=201008 text=参る！');await settle();
+ const next=ui.feed(shown(),list=>gone.push(...list));
+ assert.deepEqual(gone,[{type:'artText',id:art.id,visible:false}],'the line before is taken down without waiting for the next translation');assert.notEqual(next[0].id,art.id);
+ assert.ok([art,next[0]].every(m=>m.speech===true));
+ draw(h,send,R+'opt i=0 n=0');await settle();
+ assert.equal(shown().text,'');
 });
 /* 戦国ランス（战国兰斯）: a speaker whose name is an option elsewhere got a translation on the name plate; and a click on an option's text did nothing */
 test('the name of who speaks is not an option, and a press on an option goes to the game',()=>{

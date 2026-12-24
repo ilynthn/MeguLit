@@ -106,34 +106,43 @@ function messages(buf){
  return 0;
 }
 /* The captions of the game's choices: the texts its scenario hands to the function every one of these games registers a choice
-   with (選択肢, in Rance X ■選択肢, in some 選択肢登録 or ＣＧ選択肢 as well). A caption the scenario puts together while it runs is not
-   among them. A caption with line breaks counts row by row, as it is drawn. */
-const CHOICE=['選択肢','■選択肢','選択肢登録','Ａ＿選択肢登録','ＣＧ選択肢'];
+   with: 選択肢, in Rance X ■選択肢, in ランス01（兰斯01） and ランス03（兰斯03） 制御／選択肢, in some 選択肢登録 or ＣＧ選択肢 as well, so
+   any name that ends so. A caption the scenario puts together while it runs is not among them. A caption with line breaks counts row
+   by row, as it is drawn. */
+const CHOICE=['選択肢','選択肢登録'];
+/* What the characters say in a battle: not messages, a box of its own that goes after two seconds. 戦国ランス（战国兰斯） hands them to
+   Ｐ合戦会話 with `@` between the rows, ランス・クエスト（兰斯任务） to セリフ登録 and 敵台詞登録 with `r`. */
+const TALK=['合戦会話','合戦会話２','セリフ登録','敵台詞登録'],ROW_END=/[@r\n]|\\n/;
 const OP={push:0,callfunc:48,string:65,func:97,aref:121};
 const section=(b,tag,from)=>{for(let at=b.indexOf(tag,from,'latin1');at>=0&&at+8<=b.length;at=b.indexOf(tag,at+1,'latin1')){const n=b.readUInt32LE(at+4);if(n>0&&n<b.length-at)return {at:at+8,n};}return null;};
 /* half-width katakana lead no pair, so a search in the bytes needs the name whole: NUL behind it, the function's address before it */
 const sjis=(()=>{let table=null;return text=>{
  if(!table){table=new Map();const d=new TextDecoder('shift_jis');for(let hi=0x81;hi<0xfd;hi++)if(hi<0xa0||hi>=0xe0)for(let lo=0x40;lo<0xfd;lo++){const c=d.decode(Uint8Array.of(hi,lo));if(c.length===1&&c!=='\ufffd'&&!table.has(c))table.set(c,[hi,lo]);}}
  return Buffer.from([...text].flatMap(c=>table.get(c)||[c.charCodeAt(0)&255]));};})();
-function choices(buf){
- const b=plain(buf);if(!b)return [];
+/* the texts the script hands as constants to the functions whose name ends in one of `names` */
+function handed(b,names){
  const code=section(b,'CODE',0),strings=code&&section(b,'STR0',code.at+code.n);if(!strings)return [];
  const op=at=>b.readUInt16LE(code.at+at),arg=at=>b.readInt32LE(code.at+at+2);
  const starts=[];let p=strings.at;for(let i=0;i<strings.n;i++){const e=b.indexOf(0,p);if(e<0)return [];starts.push(p);p=e+1;}
  const wanted=new Set();
- for(const name of CHOICE){const bytes=Buffer.concat([sjis(name),Buffer.from([0])]);
-  for(let q=b.indexOf(bytes,code.at+code.n);q>=4;q=b.indexOf(bytes,q+1)){const a=b.readInt32LE(q-4);if(a>=6&&a<code.n&&op(a-6)===OP.func)wanted.add(arg(a-6));}}
+ for(const name of names){const bytes=Buffer.concat([sjis(name),Buffer.from([0])]);
+  for(let q=b.indexOf(bytes,code.at+code.n);q>=0;q=b.indexOf(bytes,q+1))
+   for(let from=q;from>=q-40&&from>=code.at+code.n+4;from--){const a=b.readInt32LE(from-4);if(a>=6&&a<code.n&&op(a-6)===OP.func){wanted.add(arg(a-6));break;}if(from<q&&!b[from])break;}}
  const found=new Set(),decode=new TextDecoder('shift_jis');
  for(const index of wanted){const call=Buffer.alloc(6);call.writeUInt16LE(OP.callfunc);call.writeInt32LE(index,2);
   for(let k=b.indexOf(call,code.at);k>=0&&k<code.at+code.n;k=b.indexOf(call,k+1)){const at=k-code.at;
    /* the caption is the last argument, or the one before a number; a reference is turned into a value in between */
    for(const [back,ok] of [[6,true],[12,at>=6&&op(at-6)===OP.push],[8,at>=2&&op(at-2)===OP.aref]])if(ok&&at>=back&&op(at-back)===OP.string){
     const s=starts[arg(at-back)];if(s===undefined)break;
-    for(const row of decode.decode(b.subarray(s,b.indexOf(0,s))).split(/\\n|\n/)){const t=row.replace(/^[ \u3000]+|[ \u3000]+$/g,'');if(t)found.add(t);}
+    found.add(decode.decode(b.subarray(s,b.indexOf(0,s))));
     break;}
   }}
  return [...found];
 }
+const rowsOf=(text,end)=>text.split(end).map(r=>r.replace(/^[ \u3000]+|[ \u3000]+$/g,'')).filter(Boolean);
+function choices(buf){const b=plain(buf);return b?[...new Set(handed(b,CHOICE).flatMap(t=>rowsOf(t,/\\n|\n/)))]:[];}
+/* the battle lines, each as its rows */
+function talk(buf){const b=plain(buf);return b?handed(b,TALK).map(t=>rowsOf(t,ROW_END)).filter(r=>r.length&&r.length<=4&&/[\u3041-\u30ff\u4e00-\u9fff]/.test(r.join(''))):[];}
 const memo=new Map();
 function read(dir){
  const file=ainOf(dir);if(!file)return null;
@@ -141,14 +150,14 @@ function read(dir){
  if(st.size>MAX_FILE)return null;
  const key=file+'|'+st.size+'|'+st.mtimeMs,hit=memo.get(dir);
  if(hit&&hit.key===key)return hit;
- const got={key,libs:null,messages:0,choices:[]};
- try{const buf=fs.readFileSync(file);got.libs=libraries(buf);got.messages=messages(buf);got.choices=choices(buf);}catch{}
+ const got={key,libs:null,messages:0,choices:[],talk:[]};
+ try{const buf=fs.readFileSync(file);got.libs=libraries(buf);got.messages=messages(buf);got.choices=choices(buf);got.talk=talk(buf);}catch{}
  memo.set(dir,got);
  return got;
 }
 const librariesOf=dir=>read(dir)?.libs||null;
 const messagesOf=dir=>read(dir)?.messages||0;
-const choicesOf=dir=>read(dir)?.choices||[];
+const choicesOf=dir=>read(dir)?.choices||[],talkOf=dir=>read(dir)?.talk||[];
 /* the view the game was authored for: ViewWidth / ViewHeight of System40.ini or AliceStart.ini */
 function viewOf(dir){
  for(const ini of ['System40.ini','AliceStart.ini']){
@@ -158,4 +167,4 @@ function viewOf(dir){
  }
  return null;
 }
-module.exports={plain,libraries,librariesOf,messages,messagesOf,choices,choicesOf,sjis,ainOf,viewOf,mtBytes};
+module.exports={plain,libraries,librariesOf,messages,messagesOf,choices,choicesOf,talk,talkOf,sjis,ainOf,viewOf,mtBytes};

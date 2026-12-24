@@ -48,7 +48,7 @@ function alice(profile){
  const gdi=lines.length===1&&lines[0].startsWith('#alice gdi ');
  /* System 3.x: the windows the reader found the dialogue in (core/alice-draw.cjs AlicePage); only what stands in one is hidden */
  const windows=gdi?profile.aliceCalls.filter(l=>typeof l==='string'&&/^#alice window x=\d{1,4} y=\d{1,4} w=\d{1,4} h=\d{1,4} site=[0-9a-f]{8}$/.test(l)).slice(0,8):[];
- const choices=gdi?[]:(profile?.aliceCalls||[]).filter(l=>typeof l==='string'&&/^#alice choices (?:[0-9a-f]{4}){1,64}$/.test(l)).slice(0,24);
+ const choices=gdi?[]:(profile?.aliceCalls||[]).filter(l=>typeof l==='string'&&/^#alice choices (?:[0-9a-f]{4}){1,64}$/.test(l)).slice(0,96);
  return Profiles.get(profile,'draw.aliceText',false)===true&&(lines.length===2||gdi||lines.length===1&&/^#alice (?:view|sprite|sact) /.test(lines[0]))?{aliceText:true,aliceCalls:[...lines,...windows,...choices]}:{};
 }
 function majiroRows(profile){
@@ -327,10 +327,11 @@ class UiTracker{
   const key='ui:'+group+':'+(id||rows[0].text),cur=this.groups.get(group);cur.ids.add(key);
    /* hidden=1 on a UI item: the engine layer took the game's own text off the screen (draw.hideNames), so the reader draws that row
       itself (art-text originalHidden), in the colour the engine reports */
-   const hidden=rec.hidden===true,shown=hidden&&/^#[0-9a-f]{6}$/i.test(rec.color||'')?rows.map(r=>({...r,color:rec.color})):rows;
+   const hidden=rec.hidden===true,speech=group==='menu:talk',shown=(hidden||speech)&&/^#[0-9a-f]{6}$/i.test(rec.color||'')?rows.map(r=>({...r,color:rec.color})):rows;
    const sig=JSON.stringify([rec.text,shown,rec.localizationKey,hidden,rec.emb||0]);if(this.items.get(key)===sig)return out;this.items.set(key,sig);
    out.push({type:'artText',id:key,visible:true,source:'engine',role,text:String(rec.text||'').replace(/\n/g,''),rows:shown,sw:rec.sw,sh:rec.sh,...(hidden?{originalHidden:true}:{}),
     ...(rec.localizationKey&&{localizationKey:rec.localizationKey}),...(typeof rec.sel==='boolean'?{selected:rec.sel}:{}),...(rec.beside===true?{beside:true}:{}),
+    /* what a character says, in rows the game keeps drawn (core/alice-draw.cjs): one text, gone with the game's */...(speech?{speech:true}:{}),
     /* emb: the game drew MeguLit's text there, the reader keeps only its look-up copy */...(rec.emb?{embedded:true}:{})});
   return out;
  }

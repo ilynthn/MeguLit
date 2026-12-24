@@ -86,10 +86,17 @@ function controlLines(exe){
 /* The captions of the game's choices, as the observer looks for them among the texts the game draws: two bytes of a hash each, so
    it reports only what may be one (feed() below knows them whole). A System 3.x game has its menus from the script itself. */
 const hash=bytes=>{let h=0x811c9dc5;for(const b of bytes)h=Math.imul(h^b,0x01000193)>>>0;return ((h>>>16)^h)&0xffff;};
-const MOST_CHOICES=1536;
+const MOST_CHOICES=1536,MOST_ROWS=4608;
 function choicesOf(exe){
  if(typeof exe!=='string'||!exe||system3(path.dirname(exe)))return [];
  try{return require('../services/original-engines/system4-hll.cjs').choicesOf(path.dirname(exe)).slice(0,MOST_CHOICES);}catch{return [];}
+}
+/* what the characters say in a battle, each line as its rows */
+function talkOf(exe){
+ if(typeof exe!=='string'||!exe||system3(path.dirname(exe)))return [];
+ const out=[];let rows=0;
+ try{for(const line of require('../services/original-engines/system4-hll.cjs').talkOf(path.dirname(exe))){if((rows+=line.length)>MOST_ROWS)break;out.push(line);}}catch{}
+ return out;
 }
 function choiceLines(captions){
  const {sjis}=require('../services/original-engines/system4-hll.cjs'),out=[],all=[...new Set(captions.map(t=>hash(sjis(t)).toString(16).padStart(4,'0')))];
@@ -104,7 +111,7 @@ const HEAD='ToMe_DRAWRUN engine=alicesoft ev=';
 const GLYPHS=/^g m=(\d{1,10}) hid=([01]) g=([\d:,-]{1,360})(?: c=([0-9a-f]{6}))? text=([^\u0000-\u001f]{1,200})$/u;
 const GONE=/^gone ids=([\d,]{1,400})$/;
 const MSG=/^msg m=(\d{1,10}) win=(-?\d{1,6}) text=([^\u0000-\u001f]{0,400})$/u;
-const OPTION=/^opt i=(\d{1,2}) n=(\d{1,2})(?: at=(-?\d{1,5}):(-?\d{1,5}):(\d{1,5}):(\d{1,5}) text=([^\u0000-\u001f]{1,120}))?$/u;
+const OPTION=/^opt i=(\d{1,2}) n=(\d{1,2})(?: at=(-?\d{1,5}):(-?\d{1,5}):(\d{1,5}):(\d{1,5})(?: c=([0-9a-f]{6}))? text=([^\u0000-\u001f]{1,120}))?$/u;
 const blank=ch=>/^[\s　]$/u.test(ch);
 /* a quoted line is whole when its bracket is closed */
 const closed=t=>/^[「『（(].*[」』）)]$/u.test(t);
@@ -119,7 +126,7 @@ const menuOf=([sw,sh],list)=>list.length?{items:list.map(({text,box:[x,y,w,h]})=
    say(text) gets the page's sentence once: at once when its quote is closed, else when the window has been still for `quiet` ms
    (the script hands the next row over only after the row before it) */
 class AliceLive{
- constructor({view,emit,choices=()=>{},say=()=>{},captions=()=>[],quiet=250,timers={set:setTimeout,clear:clearTimeout}}){
+ constructor({view,emit,choices=()=>{},say=()=>{},captions=()=>[],talk=()=>[],quiet=250,timers={set:setTimeout,clear:clearTimeout}}){
   this.viewed=typeof view==='function'?view:()=>view;this.view=null;
   this.emit=emit;this.say=say;this.quiet=quiet;this.timers=timers;
   this.parts=new Map();   // part -> {m,index,chars,x,y,w,h,text,hid}
@@ -127,6 +134,7 @@ class AliceLive{
   this.page=null;         // what is in the window now: {first,line,sent,said}
   this.line=0;this.timer=null;this.telling=null;
   this.offer=choices;this.captions=captions;this.known=null;this.options=[];this.menu='';this.speaker='';
+  this.battle=talk;this.openings=null;this.shouts='[]';this.shout=0;
  }
  feed(raw){
   if(typeof raw!=='string'||raw.length>1000||!raw.startsWith(HEAD))return;
@@ -141,7 +149,7 @@ class AliceLive{
   if((m=OPTION.exec(body))){
    const i=Number(m[1]),n=Number(m[2]);
    if(!i)this.options=[];
-   if(m[7])this.options.push({text:m[7],box:[m[3],m[4],m[5],m[6]].map(Number)});
+   if(m[8])this.options.push({text:m[8],box:[m[3],m[4],m[5],m[6]].map(Number),...(m[7]?{color:m[7]}:{})});
    if(!n||i===n-1)this.choices();
    return;
   }
@@ -175,13 +183,36 @@ class AliceLive{
  /* The choices on the screen, all at once, as the game draws them: its own text stays, the reader adds readings and translations */
  choices(){
   if(!this.known)this.known=new Set(this.captions());
-  const bare=o=>o.text.replace(/^[\s\u3000]+|[\s\u3000]+$/gu,''),found=this.options.filter(o=>this.known.has(bare(o)));
+  const bare=o=>o.text.replace(/^[\s\u3000]+|[\s\u3000]+$/gu,''),spoken=this.spoken(bare),found=this.options.filter(o=>!spoken.has(o)&&this.known.has(bare(o)));
   /* a single character alone is more likely a piece of another text (a skill's name in a battle) than a menu of one */
   const alone=found.length===1?bare(found[0]):'';   /* and the name of who speaks is on the name plate (戦国ランス（战国兰斯）) */
   const list=(alone&&([...alone].length===1||alone===this.speaker)?[]:found).sort((a,b)=>a.box[1]-b.box[1]||a.box[0]-b.box[0]),key=JSON.stringify(list);
   if(!this.sized()||key===(this.menu||'[]'))return;
   this.menu=key;
   this.offer(menuOf(this.view,list));
+ }
+ /* The lines of a battle among them: the game keeps them drawn, two seconds each in a box of its own, and the reader puts the
+    readings and the translation of the whole line beside its rows (a `menu` record, core/engine-draw.cjs UiTracker) */
+ spoken(bare){
+  if(!this.openings){this.openings=new Map();for(const line of this.battle()){const first=line[0];if(!this.openings.has(first))this.openings.set(first,[]);this.openings.get(first).push(line);}
+   for(const list of this.openings.values())list.sort((a,b)=>b.length-a.length);}
+  const taken=new Set(),said=[];
+  for(const o of [...this.options].sort((a,b)=>a.box[1]-b.box[1])){
+   if(taken.has(o)||this.known.has(bare(o)))continue;
+   for(const line of this.openings.get(bare(o))||[]){
+    const rows=[o];
+    for(const text of line.slice(1)){const last=rows.at(-1).box,next=this.options.find(p=>!taken.has(p)&&bare(p)===text&&p.box[1]>last[1]&&p.box[1]<last[1]+last[3]*2.5&&Math.abs(p.box[0]-o.box[0])<=last[3]*2);if(!next)break;rows.push(next);}
+    if(rows.length!==line.length)continue;
+    rows.forEach(r=>taken.add(r));said.push(rows.map(r=>({...r,text:bare(r)})));break;
+   }
+  }
+  const key=JSON.stringify(said);
+  if(key!==this.shouts&&this.sized()){
+   this.shouts=key;this.shout++;const [sw,sh]=this.view,at=(id,rects,text,color='')=>this.emit(formatChars({engine:'alicesoft',line:this.shout,sw,sh,hidden:false,role:'menu',id:'talk:'+this.shout%10000+'.'+id,rects,text,color}));
+   said.forEach((rows,i)=>at(i,rows.flatMap(({text,box:[x,y,w,h]})=>{const n=[...text].length;return Array.from({length:n},(_,k)=>[Math.round(x+w*k/n),y,Math.round(w/n),h]);}),rows.map(r=>r.text).join('\n'),rows[0].color));
+   if(!said.length)at(0,[],'');
+  }
+  return taken;
  }
  sized(){
   if(!this.view){const v=this.viewed();if(!Array.isArray(v)||v.length!==2||!v.every(n=>Number.isInteger(n)&&n>=320&&n<=8192))return false;this.view=v;}
@@ -387,4 +418,4 @@ class AliceReader{
  feed(raw){this.live.feed(raw);this.page.feed(raw);}
  reset(){this.live.reset();this.page.reset();}
 }
-module.exports={controlLines,choicesOf,choiceLines,viewOf,scriptOf,AliceLive,AlicePage,AliceReader};
+module.exports={controlLines,choicesOf,talkOf,choiceLines,viewOf,scriptOf,AliceLive,AlicePage,AliceReader};

@@ -142,7 +142,11 @@ namespace AliceDraw
       else if (e.kind == 'q')
       {
         if (!e.index) Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=opt i=0 n=0");
-        else { Utf8(e.text, e.len, text, sizeof text); Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=opt i=%d n=%d at=%ld:%ld:%ld:%ld text=%s", e.id, e.index, e.x, e.y, e.w, e.h, text); }
+        else
+        {
+          char color[12] = ""; if (e.color) sprintf_s(color, " c=%06x", e.color & 0xffffff);
+          Utf8(e.text, e.len, text, sizeof text); Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=opt i=%d n=%d at=%ld:%ld:%ld:%ld%s text=%s", e.id, e.index, e.x, e.y, e.w, e.h, color, text);
+        }
         i++;
       }
       else if (e.kind == 'h') { Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=hid v=%d", e.id); i++; }
@@ -165,7 +169,7 @@ namespace AliceDraw
   // screen, all of them at once: MeguLit adds readings and the translation beside it, and the mouse stays with the game
   namespace Options
   {
-    struct Opt { uintptr_t id; int state; bool up; DWORD seen; long dx, dy, x, y, w, h; int len; char text[MaxCaption]; };
+    struct Opt { uintptr_t id; int state; bool up; DWORD seen; long dx, dy, x, y, w, h; int color /* as Ev */, len; char text[MaxCaption]; };
     enum { MaxOpts = 64, MaxTold = 24 };
     static Opt O[MaxOpts]; static int N = 0;
     static uint32_t Last = 0, Told = 0; static DWORD At = 0;
@@ -211,7 +215,7 @@ namespace AliceDraw
       if (!n) { PutSimple('q'); return; }
       for (int i = 0; i < n; i++)
       {
-        Ev e = {}; e.kind = 'q'; e.id = i; e.index = n; e.x = up[i]->x; e.y = up[i]->y; e.w = up[i]->w; e.h = up[i]->h; e.len = up[i]->len; memcpy(e.text, up[i]->text, (size_t)e.len);
+        Ev e = {}; e.kind = 'q'; e.id = i; e.index = n; e.x = up[i]->x; e.y = up[i]->y; e.w = up[i]->w; e.h = up[i]->h; e.color = up[i]->color; e.len = up[i]->len; memcpy(e.text, up[i]->text, (size_t)e.len);
         Put(e);
       }
     }
@@ -761,6 +765,7 @@ namespace AliceDraw
     struct Said1 { void **calls; const char *text; const char *__thiscall Text() { return text; } };
     struct Font1 { void **calls; int *values; int *__thiscall Values(int) { return values; } };
     static int *FontValues(void *font) { typedef int *(__thiscall *Get)(void *, int); return ((Get)(*(void ***)font)[3])(font, 0); }
+    static int Ink(const int *v) { return 0x1000000 | (v[0] & 255) << 16 | (v[1] & 255) << 8 | (v[2] & 255); }
     static bool Keep(int sp, void *text, void *font, Held &h)
     {
       __try
@@ -881,7 +886,7 @@ namespace AliceDraw
           if (!goesOn) { R.sp = sp; R.x = x; R.y = y; R.len = 0; }
           else Options::Drop((uintptr_t)sp, y);   // the row so far was a caption itself
           memcpy(R.text + R.len, s, (size_t)len); R.len += len;
-          if (IsCaption(R.text, R.len) && (o = Options::Add((uintptr_t)sp, y, R.text, R.len)) != nullptr) { o->dx = R.x; o->h = v[3]; }
+          if (IsCaption(R.text, R.len) && (o = Options::Add((uintptr_t)sp, y, R.text, R.len)) != nullptr) { o->dx = R.x; o->h = v[3]; o->color = Ink(v); }
         }
         else R.sp = -1;
       }
@@ -911,7 +916,7 @@ namespace AliceDraw
       int at = 0;
       while (at < NBound && Bound[at].sp != sp) at++;
       const int *v = FontValues(font); r.size = v ? v[3] : 0;   // sact_text_metrics_t of the games: red, green, blue, size, weight, face, ...
-      r.color = v ? 0x1000000 | (v[0] & 255) << 16 | (v[1] & 255) << 8 | (v[2] & 255) : 0;
+      r.color = v ? Ink(v) : 0;
       r.report = Take(Q, (const uint8_t *)s, len, &r.m, &r.index, (unsigned)sp * 1000u + (unsigned)r.size);
       // anything else drawn into a sprite that holds the message (its ruby) is hidden with it, and not reported
       r.mine = r.report || at < NBound;
@@ -1391,8 +1396,8 @@ namespace AliceDraw
     wchar_t tmp[MAX_PATH], file[MAX_PATH + 64]; const DWORD n = GetTempPathW(MAX_PATH, tmp); if (!n || n >= MAX_PATH) return false;
     swprintf_s(file, L"%sMeguLit\\draw\\%lu.txt", tmp, GetCurrentProcessId());
     HANDLE h = CreateFileW(file, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr); if (h == INVALID_HANDLE_VALUE) return false;
-    static uint8_t bytes[32768]; DWORD got = 0; const BOOL ok = ReadFile(h, bytes, sizeof bytes, &got, nullptr); CloseHandle(h); if (!ok) return false;
-    static char text[32768]; size_t len = 0;
+    static uint8_t bytes[131072]; DWORD got = 0; const BOOL ok = ReadFile(h, bytes, sizeof bytes, &got, nullptr); CloseHandle(h); if (!ok) return false;
+    static char text[131072]; size_t len = 0;
     if (got >= 2 && bytes[0] == 0xff && bytes[1] == 0xfe) { for (DWORD i = 2; i + 1 < got; i += 2) text[len++] = bytes[i + 1] || bytes[i] > 0x7e ? '?' : (char)bytes[i]; }
     else { DWORD i = got >= 3 && bytes[0] == 0xef && bytes[1] == 0xbb && bytes[2] == 0xbf ? 3 : 0; for (; i < got; i++) text[len++] = bytes[i] > 0x7e ? '?' : (char)bytes[i]; }
     return ParseControl(text, len, c);
