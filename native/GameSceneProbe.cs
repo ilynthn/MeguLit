@@ -56,6 +56,13 @@ public sealed class GameSceneProbe : IDisposable {
  public long InputMillis { get { return inputAt==DateTime.MinValue?0:new DateTimeOffset(inputAt).ToUnixTimeMilliseconds(); } }
  public bool AwaitingChange { get { return baseline!=null; } }
  // The probe itself hid the text window (E578, box band only) and waits to see it back.
+ // The line still stands on the engine's page (CaptureSchedule.LineStands): what hid it lies over it, and one such screen can open out
+ // of another (the menu closes, the dialogue shows for a moment, the backlog comes up). The picture has to hold this long to count as
+ // back, and is watched on as if the player had just done something.
+ const int HoldMs=500;
+ DateTime returnedAt;
+ public bool LineStands;
+ public bool Hidden { get { return hidden; } }
  public bool BoxHidden { get { return hidden&&boxHidden; } }
 
  public void Reset(){ReferenceAspect=0;last=null;baseline=null;lastBox=null;baseBox=null;linePicture=lineBox=null;changed=returned=0;hidden=boxHidden=false;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
@@ -139,8 +146,9 @@ public sealed class GameSceneProbe : IDisposable {
    /* a hidden text window comes back: the box band looks as it did before the input again */
    bool back=(boxHidden?Difference(baseBox,box,BandCell):delta)<=Returned||
     linePicture!=null&&Difference(linePicture,pixels)<=Returned&&Difference(lineBox,box,BandCell)<=Returned;
-   returned=back?returned+1:0;
-   if(returned>=2){Box=boxHidden;Reason=boxHidden?"text window back":"scene back";Settle();return true;}
+   returned=back?returned+1:0;if(returned==1)returnedAt=now;
+   if(LineStands&&returned>=2&&(now-returnedAt).TotalMilliseconds<HoldMs)return null;
+   if(returned>=2){Box=boxHidden;Reason=boxHidden?"text window back":"scene back";Settle();if(LineStands){baseline=pixels;baseBox=box;inputAt=now;}return true;}
    return null;
   }
   if(candidateAt==DateTime.MinValue){
@@ -244,6 +252,8 @@ public sealed class GameSceneProbe : IDisposable {
     using(var g=Graphics.FromImage(menu))g.FillRectangle(Brushes.Black,0,0,280,360);
     p.Line();run(day,170);p.Input(t);if(run(menu,2600)==false)return false;p.Input(t);
     if(run(cg,2000)!=false||run(bare5,600)==true||run(day,600)!=true)return false;
+    // the menu closes, the dialogue shows for a moment, the backlog comes up: not back; and what comes up right after it was back hides it
+    p.LineStands=true;p.Line();run(day,170);p.Input(t);if(run(cg,2000)!=false||run(day,170)==true||run(cg,600)==true||run(day,900)!=true||run(cg,2000)!=false||run(day,900)!=true)return false;p.LineStands=false;
     p.Line();run(night,170);p.Input(t);run(night,2600);p.Input(t);if(run(cg,2000)!=false||run(day,600)==true||run(night,600)!=true)return false;}
    // E578: with immersion off (Full=false) a scene change is left alone, the text window is still followed.
    using(var bare2=pic(Color.SkyBlue,Color.SkyBlue)){p.Full=false;p.Line();run(day,170);p.Input();if(run(cg,2000)==false)return false;p.Line();run(day,170);p.Input();if(run(bare2,1000)!=false||!p.Box)return false;if(run(day,600)!=true)return false;p.Full=true;}

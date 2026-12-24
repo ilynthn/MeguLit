@@ -708,7 +708,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         else if(type=="dialogSceneLine"){lock(Scene){Scene.Line();Recovering=false;if(Schedule!=null)Schedule.Search(false);}CoverText.Line(DateTime.UtcNow);GameUi.Clear();}
         else if(type=="dialogVisibility"){DialogVisible=Bool(d,"visible");}
         else if(type=="visualActivity"){
-            bool paused=Bool(d,"paused");if(Schedule!=null)Schedule.Activity(paused,Bool(d,"skip"),Bool(d,"hiddenBox"),Bool(d,"pictureScene"),Bool(d,"readScene"));
+            bool paused=Bool(d,"paused");if(Schedule!=null)Schedule.Activity(paused,Bool(d,"skip"),Bool(d,"hiddenBox"),Bool(d,"pictureScene"),Bool(d,"readScene"),Bool(d,"lineStands"));
             if(paused){if(HookVerifier!=null)HookVerifier.Cancel();if(PageLocate!=null)PageLocate.Scan(Target,false,null,null,false);}
         }
         else if(type=="visualPage"){if(Schedule!=null){if(Bool(d,"settled")){Recovering=false;Schedule.Search(false);if(PageLocate!=null)PageLocate.ClearScannedText();}Schedule.Next();}}
@@ -1113,7 +1113,8 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
     // the player the probe reads the game's picture again until it sees the box back (Use.BoxReturn, never while skipping). Only
     // the probe's step runs on these frames, and the cover text check when one is due. Returns whether it took the frame.
     static bool ObserveBoxReturn(IntPtr window,int width,int height,CaptureSchedule schedule,int epoch){
-        bool boxHidden;lock(Scene)boxHidden=Scene.BoxHidden;
+        /* lineStands: the engine still has the line on its page, so a scene hide can end the same way (a menu or the backlog over it) */
+        bool boxHidden;lock(Scene)boxHidden=Scene.BoxHidden||schedule.LineStands&&Scene.Hidden;
         if(!boxHidden||Interlocked.CompareExchange(ref ObservationBusy,1,0)!=0)return false;
         CaptureSchedule.FrameGroup group;
         if(!ProbeFrames.TakeBoxReturn(epoch,boxHidden,DateTime.UtcNow,out group)){Interlocked.Exchange(ref ObservationBusy,0);return false;}
@@ -1123,7 +1124,8 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
                     if(!GameCapture.ScheduledBlt(window,frame))return false;
                     if(Schedule!=schedule||schedule.Epoch!=epoch)return true;
                     lock(Scene){
-                        bool? visible=Scene.Step(frame,DateTime.UtcNow);
+                        Scene.LineStands=schedule.LineStands;
+                        bool? visible=Scene.Step(frame,DateTime.UtcNow);Scene.LineStands=false;
                         if(visible.HasValue)Emit(new{type="dialogScene",visible=visible.Value,reason=Scene.Reason,box=Scene.Box,inputAt=Scene.InputMillis});
                     }
                     CoverStep(frame,System.Drawing.Point.Empty,width,height);
