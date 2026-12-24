@@ -45,7 +45,6 @@
 |---|---|---|---|---|---|
 | RRFZ | 查词：点「すみません」「いけない」先出这个词自己的意思 | — | rrfz/listed-form-lookup | 12-24 | 在做 |
 | RRFZ | 查词：点感叹的「ああ」「いえ」先出感叹词 | — | rrfz/interjection-first | 12-24 | 在做 |
-| RRFZ | 注音：「二十分待つ」「二時十分」读成 じゅうぶん | — | rrfz/ten-minutes | 12-24 | 在做 |
 | RRFZ | 注音：「今日に至るまで」读 こんにち | — | rrfz/today-reading | 12-24 | 在做 |
 | RRFZ | 注音：「封筒の表」「表を歩く」读 おもて | — | rrfz/front-reading | 12-24 | 在做 |
 | 魚魚棟 · Claude | 没有种子的游戏通用层：屏幕上游戏没在画的字不显示也不翻译、阅读层不画出游戏窗口、渐变字风格下破折号画成两条、第一句缺失与选错流、TyranoScript 新句闪原文、RPG Maker 关开显示后原文不重新藏、自动校准自己降成读模式 | — | t3/generic-onscreen-rules | 12-23 | 已合并 PR #2686 |
