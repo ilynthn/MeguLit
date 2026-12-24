@@ -90,3 +90,33 @@ test('the options of a choice still come from the script stream, once',t=>{
  h.selectBatch.flush();
  assert.deepEqual(got,['俺は俺だ\nわからない\n……せつな']);
 });
+
+/* Seen on a real game: back from the backlog, the picture probe took the changed text box for a closed window ("text window hidden:
+   box 68%, picture 0%") and the reader went away with the game's text still hidden: no line at all */
+test('back from the backlog the reader stays: the engine says its window is open, not the picture',t=>{
+ const {GalNative}=require('../core/gal-native.cjs'),h=reader(t),gal=Object.assign(Object.create(GalNative.prototype),{hooks:h});
+ const box={type:'dialogScene',visible:false,box:true,reason:'text window hidden: box 68%, picture 0%'};
+ assert.equal(gal.staleScene(box),false,'before the engine has said anything the picture is asked');
+ h.dialogState(true);assert.equal(gal.staleScene(box),true);
+ assert.equal(gal.staleScene({type:'dialogScene',visible:false,reason:'scene changed 90%'}),false,'a menu over the scene still takes the reader away');
+ assert.equal(gal.staleScene({type:'dialogScene',visible:true}),false);
+ h.dialogState(false);assert.equal(gal.staleScene(box),false);
+ const other=reader(t,seededFor('catsystem2'));other.dialogState(true);
+ assert.equal(Object.assign(Object.create(GalNative.prototype),{hooks:other}).staleScene(box),false,'a game with a seed: as before');
+});
+
+/* Seen on the same game, two lines of twelve: the blinking wait marker left the picture 1.4 s into a line and the reader with it, while the
+   game's text was hidden: an empty box */
+test('the wait marker blinking out does not take the line away while the engine says its window is open',t=>{
+ const {Immersion}=require('../core/immersion.cjs');
+ const run=known=>{
+  let now=1000;const im=new Immersion(()=>{},()=>now),h=reader(t);if(known)h.dialogState(true);
+  im.boxKnown=()=>h.textBoxKnown;im.configure({immersion:true,dialogDetection:'marker'});im.context(true);now+=600;im.tick();
+  im.input();im.source('春の風に揺れる木々を眺めながら歩いた。','cs2');
+  now+=300;im.marker(true);now+=600;im.tick();im.marker(false);
+  for(let i=0;i<120;i++){now+=100;im.tick();}
+  return im.visible;
+ };
+ assert.equal(run(true),true);
+ assert.equal(run(false),false,'an engine that has said nothing: the marker decides as before');
+});

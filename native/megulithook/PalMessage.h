@@ -26,6 +26,7 @@ namespace PalMessage
 {
   static PalMessageSig::Map Message;
   static uintptr_t Image = 0, Routine = 0;
+  static bool WithCaller = false; // the hook on the routine names its streams by the caller too
   static volatile LONG Ready = 0, On = 0;
   enum { NameId = 1 };
   static char BlankRing[8][128];
@@ -34,7 +35,7 @@ namespace PalMessage
   // the name row the routine is about to lay out: its text and whether the engine was handed blanks
   static __declspec(thread) struct { bool valid, hidden; ULONGLONG at; char text[128]; } Pending = {};
   // The dialogue stream the host switched on is the one whose line is being hidden (the Pal hook: no context, role = scenario).
-  static bool HideRequested() { return check_embed_able(ThreadParam{GetCurrentProcessId(), Routine, 0, Engine::ScenarioRole}); }
+  static bool HideRequested() { return check_embed_able(ThreadParam{GetCurrentProcessId(), Routine, WithCaller ? Message.line : 0u, Engine::ScenarioRole}); }
   static bool Canvas(long *w, long *h)
   {
     static long cw = 0, ch = 0;
@@ -45,7 +46,15 @@ namespace PalMessage
         auto module = GetModuleHandleW(L"Pal.dll");
         auto fn = module ? (void(__cdecl *)(int *, int *))GetProcAddress(module, "GetMinWindowSize") : nullptr;
         int qw = 0, qh = 0;
-        if (fn)
+        PalMessageSig::PageSize at;
+        if (fn && PalMessageSig::FindPageSize((const unsigned char *)fn, 0x60, &at))
+        {
+          const uintptr_t page = *(const uintptr_t *)(uintptr_t)at.object;
+          const int w = page ? *(const int *)(page + at.width) : 0, h = page ? *(const int *)(page + at.height) : 0;
+          if (w >= 320 && w <= 8192 && h >= 240 && h <= 8192)
+            cw = w, ch = h;
+        }
+        else if (fn)
           fn(&qw, &qh);
         if (qw >= 80 && qw <= 2048 && qh >= 60 && qh <= 2048)
           cw = qw * 4, ch = qh * 4;
@@ -58,14 +67,16 @@ namespace PalMessage
     *h = ch;
     return cw > 0;
   }
+  static bool IsName(const uintptr_t *stack) { return InterlockedCompareExchange(&Ready, 0, 0) && (std::uint32_t)(stack[0] - Image) == Message.name; }
   static bool IsLine(hook_context *s) { return InterlockedCompareExchange(&Ready, 0, 0) && (std::uint32_t)(s->stack[0] - Image) == Message.line; }
-  // Called by the text routine's text_fun after the text went to the host: arg2 is the CP932 text.
-  static void Row(hook_context *s)
+  // Called by the text routine's text_fun after the text went to the host. argument: where the routine takes the CP932 text from (arg2;
+  // in the later generation edx).
+  static void Row(hook_context *s, uintptr_t *argument)
   {
     if (!InterlockedCompareExchange(&Ready, 0, 0) || !InterlockedCompareExchange(&On, 0, 0))
       return;
     std::uint32_t ret = (std::uint32_t)(s->stack[0] - Image);
-    auto text = (const char *)s->stack[2];
+    auto text = (const char *)*argument;
     if (!text)
       return;
     if (ret == Message.line)
@@ -90,7 +101,7 @@ namespace PalMessage
     if (hidden)
     {
       BlankNext++;
-      s->stack[2] = (uintptr_t)blank;
+      *argument = (uintptr_t)blank;
     }
     NameShown = true;
     NameSinceLine = true;

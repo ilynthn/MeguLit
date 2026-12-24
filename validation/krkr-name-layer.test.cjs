@@ -98,10 +98,26 @@ test('back from a settings page the game draws its page again and waits on: the 
  s.h.kag.inStable=true;tick(1);const now=s.records().filter(r=>r.text);assert.equal(now.length,before+1);assert.deepEqual([now.at(-1).text,now.at(-1).hidden],['三か月後',true]);
 });
 
-test('black dialogue is painted black with a light glow: the fill of the game\'s own draw call',()=>{
+test('black dialogue is painted black with no dark outline: the fill of the game\'s own draw call',()=>{
  const ctx={window:{},globalThis:{}};vm.runInNewContext(fs.readFileSync(path.join(root,'web/reader/modules/game-style.js'),'utf8'),ctx);
  const gs=ctx.window.MeguLitGameStyle||ctx.globalThis.MeguLitGameStyle,prefs={textColor:'#ffffff',shadow:'outline'};
  const paint=engine=>{const h=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},()=>{},()=>{},()=>0);h.trace=()=>{};h.profile=engine;const {style}=h.drawnPaint?h.drawnPaint('f:000000ff'):HookNative.paintField('f:000000ff');h.stop();return gs.linePaint(prefs,'「はい」','#000000',style);};
  const p=paint(Profiles.profileFor({engine:'kirikiri'}));assert.equal(p?.color,'#000000');assert.equal(p.shadow,gs.shadowFor('#000000','outline'));assert.doesNotMatch(p.shadow,/#171721|#000/);
+ assert.equal(p.bare,true,'the game drew no outline: a dark stroke round black bitmap glyphs leaves them hollow');
  assert.equal(paint(require('./helpers/kirikiri-seeded.cjs').seeded()),null,'a seeded game: as before');
+});
+
+test('sentences in a proportional face keep one font size: the game\'s own, whatever the widths of their characters',()=>{
+ const OverlayPlacement=require('../core/overlay-placement.cjs').OverlayPlacement,src=fs.readFileSync(path.join(root,'web/reader/modules/text-place.js'),'utf8').replace(/\r\n/g,'\n');
+ const part=(from,to)=>{const a=src.indexOf(from);assert.ok(a>0,from);return src.slice(a,src.indexOf(to,a)+to.length);};
+ const ctx={};vm.runInNewContext(part('const median = ',';\n')+part('const fontPx = ','; };\n')+part('function glyphSize','\n  }')+';this.sizeOf=glyphSize;',ctx);
+ const sizes=['「街も浮かれて」','「どっちかいったら」'].map((text,k)=>{
+  const s=on();s.say(s.msg,text);wait(s);const r=s.records().find(x=>x.text);assert.equal(r.em,24,'the font height the script asked for');
+  /* the advances of ＭＳ Ｐゴシック: the kana of the second sentence are narrower */
+  r.rects=r.rects.map(q=>[q[0],q[1],k?20:23,q[3]]);
+  const sent=[],p=new OverlayPlacement({send:m=>sent.push(m)});p.on=true;p.client=[1600,1200];p.profile=Profiles.profileFor({engine:'kirikiri'});p.trace=()=>{};p.hook({...r,sw:800,sh:600});
+  const line=sent.filter(m=>m.type==='textPlacePage').at(-1).lines[0];
+  return ctx.sizeOf([...line.text].map(c=>({textContent:c})),line.rects,line.emBox);
+ });
+ assert.deepEqual(sizes,[48,48]);
 });

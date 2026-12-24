@@ -10,7 +10,7 @@ const fs=require('node:fs'),path=require('node:path');
 const {load,image}=require('./advhd-body.cjs');
 const root=path.join(__dirname,'..','..'),JSON_FILE=path.join(root,'validation','fixtures','engine-sigs','fvp-body.json'),HEADER=path.join(root,'native','megulithook','selftest','fvpbody-snippets.h');
 const PATTERNS=Object.fromEntries([...fs.readFileSync(path.join(root,'native','megulithook','FvpBodySig.h'),'utf8').matchAll(/static const char (\w+)\[\] = "([^"]+)";/g)].map(m=>[m[1],m[2]]));
-const FIELDS=['app','slots','words','wordsEnd','styles','stylesEnd','queue','queueEnd','width','height','penX','penY','originX','originY','logSet','logGet','layout','put','again','clear','sprite'];
+const FIELDS=['app','slots','words','wordsEnd','styles','stylesEnd','queue','queueEnd','width','height','penX','penY','originX','originY','waiting','skip','logSet','logGet','layout','put','again','clear','sprite'];
 const HANDLER_BYTES=0x180,SPRITE_BYTES=0x900;
 const compiled=name=>{const names=[],tokens=PATTERNS[name].split(' ');let length=0;
  const src=tokens.map(t=>{const at=length;length+=t[0]==='{'?4:1;if(t==='??')return '[\\s\\S]';if(t[0]!=='{')return '\\x'+t;const call=t[1]==='>';names.push({name:t.slice(call?2:1,-1),call,at});return '([\\s\\S]{4})';}).join('');
@@ -36,6 +36,7 @@ function find({va,mem,text,textSize}){
  if(!pattern('PutChar',false)||!pattern('PutReading')||!at(f.put,'Put')||!pattern('Point')||!pattern('Step'))return no('another way of drawing a character');
  if(!(again=pattern('Again'))||!set('again',again))return no('no way to draw a slot again');
  if(!within(handler('TextClear'),HANDLER_BYTES,'ClearOf')||!at(f.clear,'Clear')||!pattern('Queue'))return no('another way of clearing');
+ if(!pattern('Tick')||!pattern('Skip'))return no('another typewriter');
  if(!pattern('Node')||!at(f.sprite,'Sprite'))return no('another scene');
  if(!['Turn','Depth','Scale','Middle','Place','Screen'].every(p=>within(f.sprite,SPRITE_BYTES,p)))return no('another way to the screen');
  if(!pattern('Charset'))return no('not a Shift-JIS font');

@@ -54,11 +54,14 @@ test('backlog says which wheels are its own',()=>{
  const run=(panel,cfg,target)=>new Function('panel','cfg','OTHER_PANELS','target',scrolled+src)(panel,cfg,others,target);
  const line=el('.char-token',away,['.sentence-window']),card=el('.megulit-selection-card',away),list=el('.megulit-log-list',away,['.megulit-backlog']);
  assert.equal(run(null,{wheel:true},line),'up');
- const scroll={scrollTop:36,closest:s=>s==='.sentence-window'?line:null};
- const translated={closest:s=>s==='[data-scroll]'?scroll:line.closest(s)};
+ const scroll={scrollTop:36,scrollLeft:0,hasAttribute:()=>false,closest:s=>s==='.sentence-window'?line:null};
+ const translated={closest:s=>s.includes('[data-scroll]')?scroll:line.closest(s)};
  assert.equal(run(null,{wheel:true},translated),'','let the translation scroll back first');
  scroll.scrollTop=0;
  assert.equal(run(null,{wheel:true},translated),'up','a new wheel at the top can open the log');
+ /* a translation set in columns scrolls sideways (装甲悪鬼村正: the notch that brought it back opened the log as well) */
+ const columns={closest:s=>s.includes('[data-vscroll]')?{scrollTop:0,scrollLeft:-43,hasAttribute:k=>k==='data-vscroll',closest:()=>line}:line.closest(s)};
+ assert.equal(run(null,{wheel:true},columns),'','the columns scroll back first');
  assert.equal(run(null,{wheel:false},line),'');
  assert.equal(run(null,{wheel:true},card),'');
  assert.equal(run({},{wheel:true},line),'all');

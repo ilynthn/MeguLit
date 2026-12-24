@@ -28,7 +28,8 @@ module ::MeguLitRgssLines
   rescue StandardError
    nil
   end
-  def binary(s); s=s.dup; s.force_encoding('BINARY') if s.respond_to?(:force_encoding); s; end
+  # not force_encoding('BINARY'): the Ruby of RGSS3 does not know that name
+  def binary(s); [s].pack('a*'); end
   def size(s); s.respond_to?(:bytesize) ? s.bytesize : s.size; end
   def api(name,args); Win32API.new('kernel32',name,args,'l'); end
   def start
@@ -156,8 +157,10 @@ module ::MeguLitRgssLines
   end
 )RGSS"
 R"RGSS(
+  # Font#size is the height of the font's row; a kanji of VL Gothic, the font of RGSS3, is a quarter smaller
+  def letter(bmp); em=bmp.font.size; w=bmp.text_size([0x56fd].pack('U')).width; w>em/2 && w<em ? w : em; end
   def measure(bmp,box,text,align)
-   x,y,w,h=box; em=bmp.font.size; full=bmp.text_size(text).width
+   x,y,w,h=box; em=letter(bmp); full=bmp.text_size(text).width
    return [] if w<=0 || full<=0
    scale=full>w ? [w.to_f/full,0.6].max : 1.0
    left=x; left+=(w-full*scale)/2.0 if align==1; left+=w-full*scale if align==2

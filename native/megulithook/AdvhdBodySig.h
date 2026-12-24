@@ -13,7 +13,8 @@ using namespace CodePattern;
 static const char Typing[] = "53 55 8b 6c 24 0c 8b 9d {linesEnd} 2b 9d {lines} 56 57 c1 fb 02 33 ff 85 db 76 ?? 8d 49 00 8b 85 {linesEnd} 2b 85 {lines} c1 f8 02 3b f8 72 05 e8 ?? ?? ?? ?? 8b 8d {lines} 8b 34 b9 83 be {typing} 00 74 ?? 8b 8e {cellsEnd} 2b 8e {cells} b8 93 24 49 92 f7 e9 03 d1 c1 fa 04 8b c2 c1 e8 1f 03 c2 39 86 {shown} 75";
 // the shown rows of a line are joined from the character boxes (16 bytes each: x, y, width, height)
 static const char Boxes[] = "8b 8e {boxesEnd} 2b 8e {boxes} 8b 96 {cells} 0f bf 04 2a c1 f9 04";
-// a box starts this far left of and above its character (room for the outline); the character's step is at +10h of its record
+// a box starts this far left of and above its character (room for the outline); the character's step is at +10h of its record and the
+// size of its font, in points, at +8 (the step can be wider: the script may space the characters out)
 static const char Pad[] = "f3 0f 2a 85 {pad} f3 0f 5a 4c 24 ?? 8b 85 ?? ?? ?? ?? f3 0f 2a 5e 10";
 static const char Ink[] = "f3 0f 7e 85 {ink} 66 0f d6 44 24 7c";
 // the readings of a line: pointers at +28h..+2Ch to {first character, characters, text}
@@ -29,7 +30,7 @@ static const char Add[] = "6a ff 68 ?? ?? ?? ?? 64 a1 00 00 00 00 50 83 ec 14 53
 // the script's name for the message layer or (first argument) the name layer
 static const char Key[] = "b8 {nameKey} 39 5d 08 75 05 b8 {bodyKey}";
 enum Role { None = 0, Body = 1, Name = 2, Choice = 4 };
-enum { DrawSlot = 8, CellBytes = 28, CellStep = 0x10, CellInk = 6, CellSkip = 0x18 };
+enum { DrawSlot = 8, CellBytes = 28, CellStep = 0x10, CellPoints = 8, CellInk = 6, CellSkip = 0x18 };
 
 struct Site { unsigned ret; int role; }; // the call that comes back here writes this kind of text
 struct Result {

@@ -110,9 +110,12 @@ int main() {
   Fake f; Now = &f; Fake::W(Fake::P(f.object) + S.objBlit, own);
   f.Char(0, 0x82a0, 0, 10); f.Char(1, 0x82a2, 20, 10); f.Wait(2, 1);
 #ifndef N2TEXT_MOVE_ONLY
-  Fake::W<long>(Fake::P(f.layout) + S.log, 1);
+  Fake::W<long>(Fake::P(f.layout) + S.log, 1); { const uintptr_t font = Fake::P(f.layout) + S.sides; Fake::W<DWORD>(font, 0x110); Fake::W<DWORD>(font + 4, 0xfff0e0); Fake::W<DWORD>(font + 8, 0x222222); }
 #endif
   OnReveal(Fake::P(f.object));
+#ifndef N2TEXT_MOVE_ONLY
+  Check(Count("look ") == 1 && Last("look ").find("line=1 sides=0110 fill=fff0e0 side=222222") != std::string::npos, "the font's colours and the copies under its glyphs");
+#endif
   Check(Count("xf ") == 1 && Count("par ") == 1 && Count("end ") == 1, "a paragraph and its block's place are reported once");
   // 2026-12-23: the outline copies are drawn with the sprite moved by up to 2 px; the page jumped with them
   { const size_t before = Count("xf "); Move = true; Draw(f); Move = false; Draw(f);

@@ -68,10 +68,13 @@ struct Page {
         Msg::Log("ToMe_DRAWRUN engine=%s ruby=%u at=%u n=%u text=%s", engine, serial, (unsigned)(r.at - from), (unsigned)r.n, r.text.c_str());
     say("body", from, to, from); shown = true;
   }
+  // the message is on the screen: left out by the game for the reader to draw, or drawn by the game itself. The reader is told of both, or
+  // what it wrote beside the game's own line (readings, the translation) would stay when the window is emptied
+  void stands(size_t from, size_t to) { if (hide) body(from, to); else { say("shown", from, to, from); shown = true; } }
   void finish() {
     if (!open) return;
     open = false; const size_t from = told, to = size();
-    if (hide) body(from, to);
+    stands(from, to);
     starts.push_back(from); told = typed = to;
     const std::string line = text(from, to); if (!away || line != put) speak(line.c_str()); // a window put away and brought back says nothing new
     away = false;
@@ -99,8 +102,8 @@ struct Page {
   void setHide(bool on) {
     if (on == hide) return;
     hide = on;
-    if (!on) { cleared(); return; }
-    for (size_t i = 0; i < starts.size(); i++) { serial++; body(starts[i], i + 1 < starts.size() ? starts[i + 1] : told); }
+    if (!on) cleared();
+    for (size_t i = 0; i < starts.size(); i++) { serial++; stands(starts[i], i + 1 < starts.size() ? starts[i + 1] : told); }
     if (open) { serial++; typed = told; typing(); }
   }
 };
