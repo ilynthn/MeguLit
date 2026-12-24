@@ -67,7 +67,7 @@
      document.head.append(st);}
     document.body.append(box);
   }
-  bridge.onSourceText = text => {if(text!==lastText&&!bridge.pageTranslationActive?.()){renderSerial++;clearRuby();}checkStoryLanguage(text);alignText();send({ type:'galSource',
+  bridge.onSourceText = text => {if(text!==lastText&&!bridge.pageTranslationActive?.()){renderSerial++;if(!goesOn(document.querySelector('.sentence-text'),text))clearRuby();}checkStoryLanguage(text);alignText();send({ type:'galSource',
    text });};
   if (bridge.sourceText) bridge.onSourceText(bridge.sourceText);
   function placeLayers() {
@@ -351,9 +351,18 @@
       .filter(({start,end})=>chars[start]&&chars[end-1]&&!chars.slice(start,end).some(n=>n.textContent.includes('\n')));
     const key=JSON.stringify(annotations),bases=()=>[...sentence.querySelectorAll('.megulit-ruby-base')];
     if(sentence.__megulitRubyBases!==key||bases().length!==annotations.length){
-      clearRuby(sentence);sentence.__megulitRubyBases=key;
+      /* a reading that is there already and stays the same is not made again: it would fade in once more */
+      const stays=new Set();
+      for(const annotation of annotations){
+        const base=chars[annotation.start].parentElement;
+        if(base.classList.contains('megulit-ruby-base')&&base.__megulitReading===annotation.reading&&base.children.length===annotation.end-annotation.start&&
+          chars.slice(annotation.start,annotation.end).every((n,i)=>base.children[i]===n))stays.add(base);
+      }
+      for(const base of bases())if(!stays.has(base)&&!base.closest('.megulit-old-line'))base.replaceWith(...base.childNodes);
+      sentence.__megulitRubyBases=key;
       for(const annotation of annotations){
         const nodes=chars.slice(annotation.start,annotation.end),first=nodes[0];
+        if(stays.has(first.parentElement))continue;
         if(nodes.some((n,i)=>i>0&&nodes[i-1].nextSibling!==n))continue;
         const base=document.createElement('span');
         base.className='megulit-ruby-base';base.__megulitReading=annotation.reading;base.style.setProperty('--megulit-ruby-chars',String(nodes.length));
@@ -362,6 +371,7 @@
         first.before(base);base.append(...nodes);
       }
     }
+    sentence.__megulitRubyLine=text;
     measureRuby(sentence, chars, bases());
   }
   bridge.measurePlacedRuby = sentence => measureRuby(sentence, [...sentence.querySelectorAll('.char-token')], sentence.querySelectorAll('.megulit-ruby-base'));
@@ -606,11 +616,15 @@
     if (tokenCache.size > 400) tokenCache.delete(tokenCache.keys().next().value);
     return result;
   }
+  /* the line on screen with more text after it: its readings stay until those of the whole line are there (paint takes away the ones that changed).
+     inject.js hands the text over without its spaces and breaks.
+     A new line that happens to begin the same has characters of its own, without any */
+  const goesOn = (sentence,text) => {const bare=t=>(t||'').replace(/\s/gu,''),had=bare(sentence?.__megulitRubyLine);return !!had && bare(text).startsWith(had);};
   async function updateLineRuby() {
     const sentence=document.querySelector('.sentence-text'),text=sourceText(sentence),id=++renderSerial;
     if(!preferences.furigana||!text){paint([],sentence);return;}
     preserveNativeBreaks(sentence,text);
-    if(text!==lastText)clearRuby(sentence);
+    if(text!==lastText&&!goesOn(sentence,text))clearRuby(sentence);
     const current=()=>id===renderSerial&&preferences.furigana&&document.querySelector('.sentence-text')===sentence&&sourceText(sentence)===text;
     try {
       const tokens=await rubyTokens(text);

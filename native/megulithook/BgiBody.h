@@ -169,6 +169,13 @@ static long EdgeOf(const std::vector<Cell> &cells) {
     return (long)((t.r / t.n) << 16 | (t.g / t.n) << 8 | t.b / t.n);
   } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
 }
+/* How tall a character stands. The late build's pictures are half as tall again as its font (42 for 28), the character at the top and clear
+   pixels below it: the height told is the font's, which is the step of a full-width character, with the outline above and below it */
+static long Tall(const std::vector<Cell> &cells, long high, bool edged) {
+  long step = 0;
+  if (Own && Build.late) for (size_t i = 0; i < cells.size(); i++) if ((cells[i].code & 0xffff) > 0xff) step = max(step, Wide(cells, i));
+  const long tall = step + (edged ? 2 : 0); return step > 0 && tall < high ? tall : high;
+}
 static EngineBody::Records Told{"bgi"};
 static volatile LONG Follow = 0, Shows = 0, Repeat = 0; static bool Known = false, Skipped = false; // Known: the message being typed was measured; Shows: the game draws a page we know; Skipped: with the skip key held, the reader has it as the game's
 static bool Follows() { if (Hide) InterlockedExchange(&Follow, 1); return (Hide || EngineBody::Waits) && host_connected || Follow; }
@@ -185,6 +192,7 @@ static void Say(const std::vector<Cell> &cells, long dx, long dy, int w, int h) 
     char head[48]; sprintf_s(head, "at=%u n=%u text=", (unsigned)i, (unsigned)n);
     if (!text.empty() && text.size() <= 300) Told.say(kind, Serial, true, head + text);
   }
+  size = Tall(cells, size, edge[0] != 0);
   for (size_t i = 0; i < cells.size();) {
     char head[120]; sprintf_s(head, "at=%u canvas=%d,%d size=%ld color=%08x%s pen=", (unsigned)i, w, h, size, OpenColor, edge);
     std::string pens, text;

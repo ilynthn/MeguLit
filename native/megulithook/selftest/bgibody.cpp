@@ -113,6 +113,16 @@ int main(){
   Logs.clear();Chain m;for(int i=0;i<20;i++)m.Add(0x82a0,i%18*34,i/18*45,68,51);m.Type();
   Check(Logs.size()==2&&Count("650,520,34 text=")==1&&Count("pen=684,520,34;718,520,34;140,565,34;174,565,34 text=")==1&&!Count(",68"),"the last character of a record, a row and a message is as wide as the others");m.Free();
   Logs.clear();Chain n;n.Add(0x82a2,0,0,68,51);n.Type();Check(Count("pen=140,520,34 text=")==1,"so is a message of one character");n.Free();}
+ {// the late build's pictures are 42 tall for a font of 28, the character at the top: its height is the font's, its place and step stay.
+  // Every other build is told as before, whatever its pictures are like
+  auto say=[](bool late,bool edge){Logs.clear();Chain m;m.Add(0x8df7,0,0,42,42);m.Add(0x82cc,28,0,42,42);m.Add(0x8142,0,42,42,42);
+   for(int i=0;i<m.count;i++){memset(Pixels[i],0,42*42*4);for(int y=1;y<29;y++)for(int x=1;x<29;x++){const bool core=y>3&&y<26&&x>3&&x<26;if(!core&&!edge)continue;unsigned char *c=Pixels[i]+(y*42+x)*4;c[0]=c[1]=c[2]=core?255:16;c[3]=255;}}
+   std::vector<BgiBody::Cell> cells;cells.swap(BgiBody::Open);BgiBody::Own=BgiBody::Build.late=late;BgiBody::Hidden=true;BgiBody::OpenColor=0xffffffffu;BgiBody::Say(cells,90,586,1280,720);
+   BgiBody::Own=BgiBody::Build.late=false;m.Free();return Logs.size()==1?Logs[0].substr(Logs[0].find("size="),Logs[0].find(" text=")-Logs[0].find("size=")):std::string();};
+  const std::string pens=" pen=90,586,28;118,586,28;90,628,28";
+  Check(say(true,true)=="size=30 color=ffffffff edge=101010"+pens,"the late build: as tall as its font and outline, on the same places");
+  Check(say(true,false)=="size=28 color=ffffffff"+pens,"without an outline: as tall as its font");
+  Check(say(false,true)=="size=42 color=ffffffff edge=101010"+pens,"another build with such pictures is told as before");BgiBody::Steps.clear();}
  {// a build without a text hook: the message goes to the host as the layer's own stream, hidden or not
   static std::vector<std::string> Heard;BgiBody::Voice=[](const char *s){Heard.push_back(s);};
   {Chain m;m.Add(0x82a0,0,0);m.Add(0x82a2,24,0);m.Type();m.Free();}InterlockedExchange(&BgiBody::Hide,0);{Chain m;m.Add(0x82a2,0,0);m.Type();m.Free();}InterlockedExchange(&BgiBody::Hide,1);
