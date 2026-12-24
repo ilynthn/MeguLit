@@ -22,10 +22,10 @@ function chinesePos(tag){
  return extra[tag]||tag;
 }
 /* The dictionary-form reading of an inflected token, from its own reading: 止め とめ + 止める is とめる, 潜っ もぐっ + 潜る is もぐる */
-const OKURIGANA=/[ぁ-ゖー]*$/u;
+const OKURIGANA=/[ぁ-ゖ]*$/u;
 function baseReading(token){
  const said=kana(token.reading||''),surface=kana((token.parts?.[0]||token).surface||''),base=kana(token.base_form||''),tail=surface.match(OKURIGANA)[0];
- return said.endsWith(tail)?said.slice(0,said.length-tail.length)+base.match(OKURIGANA)[0]:'';
+ return said.slice(0,said.length-tail.length)+base.match(OKURIGANA)[0];
 }
 class LocalLearning{
  constructor(folder,onStatus=()=>{}){this.folder=folder;this.onStatus=onStatus;this.pending=new Map();this.serial=0;this.cache=new Map();this.readings=defaultReadingResolver();this.names=new Map();this.progress={stage:this.installed()?'ready':'idle',percent:this.installed()?100:null};}
@@ -424,7 +424,7 @@ class LocalLearning{
   /* a particle or an auxiliary (で, でし, に) is never the noun that only sounds alike (出, 弟子, 荷): the entries of its own class lead */
   const closed=['助詞','助動詞'].includes(token.pos),fits=e=>!closed||(e.pos||[]).some(p=>/particle|auxiliary|copula/.test(p))?0:1;
   /* an inflected word is read as its dictionary form is: 回転を止めた (とめ) headed the card with 止める やめる, 鈍く (にぶく) with 遅い */
-  const read=new Set([kana(token.reading||''),baseReading(token)].filter(Boolean)),order=list=>[...list].sort((a,b)=>{
+  const read=new Set([kana(token.reading||''),baseReading(token)]),order=list=>[...list].sort((a,b)=>{
    const left=this.byId.get(a),right=this.byId.get(b),match=e=>e.readings.some(r=>read.has(kana(r)))?0:1;
    return fits(left)-fits(right)||match(left)-match(right)||(left.freq_rank||999999)-(right.freq_rank||999999);
   });

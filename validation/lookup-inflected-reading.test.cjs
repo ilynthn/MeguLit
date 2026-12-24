@@ -13,6 +13,7 @@ const JM=[
  row(6,['潜る'],['くぐる'],V5('ru'),500),row(7,['潜る'],['もぐる'],V5('ru'),900),
  row(8,['弾ける'],['はじける'],V1,900),row(9,['弾く'],['ひく'],V5('ku'),400),row(10,['弾く'],['はじく'],V5('ku'),300),
  row(11,['来る'],['きたる'],V5('ru'),30),row(12,['来る'],['くる'],['Kuru verb - special class'],10),
+ row(15,['惚ける','呆ける'],['ぼける'],V1,900),row(16,['惚ける'],['とぼける'],V1,100),row(17,['僕'],['ぼく'],['pronoun'],20),row(18,['僕'],['しもべ'],['noun'],5000),
  row(13,['捲る'],['まくる'],V5('ru'),100),row(14,['捲る'],['めくる'],V5('ru'),900),
 ];
 const VERB='動詞,一般,*,*,',TA=['た','タ','助動詞,*,*,*,助動詞-タ,終止形-一般','た'];
@@ -24,6 +25,8 @@ const LINES={
  '潜った':[['潜っ','モグッ',VERB+'五段-ラ行,連用形-促音便','潜る'],TA],
  '弾いた':[['弾い','ヒイ',VERB+'五段-カ行,連用形-イ音便','弾く'],TA],
  '来た':[['来','キ','動詞,非自立可能,*,*,カ行変格,連用形-一般','来る'],TA],
+ 'ボケた':[['ボケ','ボケ',VERB+'下一段-カ行,連用形-一般','ボケる','惚ける'],TA],
+ 'ｼﾓﾍﾞ':[['ｼﾓﾍﾞ','シモベ','名詞,普通名詞,一般,*,*,*','シモベ','僕']],
  'めくった':[['めくっ','メクッ',VERB+'五段-ラ行,連用形-促音便','めくる','捲る'],TA],
 };
 function learning(){
@@ -40,9 +43,11 @@ test('the entry read as the word is read heads the card for an inflected word',a
  assert.deepEqual(await card('鈍く'),[4,3,5]);
  assert.deepEqual(await card('潜った'),[7,6]);
  assert.deepEqual(await card('弾いた'),[9,10],'a stem that ends in a sound change (ひい)');
+ assert.deepEqual(await card('ボケた'),[15,16],'katakana');
  assert.deepEqual((await card('めくった'))[0],14,'a word in kana: 捲る めくる, not まくる');
 });
 test('the dictionary form and an irregular verb are ordered as before',async()=>{
  assert.deepEqual(await card('止める'),[2,1]);
+ assert.equal((await card('ｼﾓﾍﾞ'))[0],18,'half-width katakana');
  assert.deepEqual(await card('来た'),[12,11],'き + 来る matches no entry, the frequent one leads');
 });
