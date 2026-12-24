@@ -78,3 +78,11 @@ test('认出这个版本的画字位置之后才免校准；没认出的照旧�
  const ready=Profiles.profileFor({engine:'nscripter',exe:'nscr.exe',layoutReady:'nscripter'});
  assert.match(ready.layers,/engine-uncalibrated-ready/);assert.equal(ready.hide.preflight,false);assert.equal(ready.hide.drawsHidden,true);
 });
+/* 2026-12-25 云端实测 S04：整段分几条记录来，第一条只有前十个字，已经打出 30 个字的一句退回 10 个字，二三十毫秒后又补全 */
+test('打完字后整段分几条到：已经显示的字不会退回去再补',t=>{
+ const g=live(t,UNSEEDED,{client:[640,461]}),text='可愛い。だがやると怒られ',pens=row(12,24,24).split(';');
+ [...text].forEach((c,i)=>feed(g,`typing=1 at=${i} ${HEAD}${pens[i]} text=${c}`));
+ const n=g.events.length;
+ feed(g,`body=1 at=0 ${HEAD}${pens.slice(0,10).join(';')} text=${text.slice(0,10)}`,`body=1 at=10 ${HEAD}${pens.slice(10).join(';')} text=${text.slice(10)}`);
+ assert.deepEqual(g.events.slice(n).filter(m=>m.type==='hookCharRects').map(m=>m.text),[text]);assert.deepEqual(g.page().lines.map(l=>l.text),[text]);
+});
