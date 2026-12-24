@@ -78,7 +78,7 @@ function event(message){
  /* 2026-11-15 the game shows a line MeguLit cannot read (core/hook-native.cjs): no stale furigana or translation over it */
  if(typeof message.hookLineUnreadable==='boolean'||message.type==='gameClosed'){document.body.classList.toggle('megulit-line-unreadable',message.hookLineUnreadable===true);window.__megulitHitRegionsRefresh?.(true);}
  /* the game draws this line itself (core/hook-native.cjs layoutHold) */
- if(typeof message.hookGameDraws==='boolean'||message.type==='gameClosed'){document.body.classList.toggle('megulit-game-draws',message.hookGameDraws===true);window.__megulitHitRegionsRefresh?.(true);}
+ if(typeof message.hookGameDraws==='boolean'||message.type==='gameClosed'){const placed=message.hookGameLinePlaced===true;document.body.classList.toggle('megulit-game-draws',message.hookGameDraws===true&&!placed);document.body.classList.toggle('megulit-game-line-placed',message.hookGameDraws===true&&placed);window.__megulitHitRegionsRefresh?.(true);}
  if(typeof message.hookTranslationApart==='string'||message.type==='gameClosed'){window.__megulitApartSide=message.hookTranslationApart||'';b.apartTranslation?.(window.__megulitApartSide);}
  if(message.type==='dialogVisibility'){document.body.classList.toggle('megulit-dialog-hidden',message.visible===false);/* 2026-11-13 choices on screen while the game hid its text box: the reader shows them, not the old line */document.body.classList.toggle('megulit-choice-only',message.choiceOnly===true);return;}
  if(message.type==='fonts'){b.gameFonts?.(message.fonts);return;}

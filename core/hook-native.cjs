@@ -61,7 +61,7 @@ const targetOf=t=>t?runOf(t.pid,t.started):'';
 /* what a run has learned about its game (HookNative runFact): engine, the engine the hook named; hash, the exe hash step's result
    ('' when it failed) */
 /* placesDue: lines, and how long after the last of them */
-const NO_PLACES=3,PLACES_LATE_MS=1200,HELD_MS=1200;
+const NO_PLACES=3,PLACES_LATE_MS=1200,HELD_MS=1200,PAGE_ADDS_MS=900;
 const factsOf=(hook,run)=>hook.runFacts?.get(run)||{};
 const readyMissing=(p,f)=>{if(!f.ready||p?.engine!==f.ready||!Profiles.loadEngine(f.ready)?.uncalibratedReady)return false;const on=String(p.layers||'').split('+');return p.layoutDecides===true||on.includes('engine-uncalibrated')&&!on.includes('engine-uncalibrated-ready');};
 /* settled: the bound game's profile, its engine known (the library's, or the one the hook named), and its exe hash step done: the
@@ -1650,10 +1650,12 @@ class HookNative{
       sentence again in one frame (redraw, base/reading variant, whole run repeated) is one sentence; readings go to the ruby */
    if(typeof drawn==='string'){const once=LineOnce.collapse(drawn,{min:this.doubles?.drawsTwice?.(stream)?0:3});if(once.doubled)this.doubles?.noteDoubled?.(stream);if(once.collapsed){this.trace('source repeat collapsed chars='+drawn.length+'->'+once.text.length);drawn=once.text;for(const pair of once.ruby)if(!ruby.some(q=>q[0]===pair[0]))ruby.push(pair);}}
   }
-  /* 2026-11-19 (素晴らしき日々: 「やっぱり……いい女には、」「たばこと」「屋上と」… one sentence the game adds to its box piece by piece) a piece of an open quotation grows the line (core/sentence-pieces.cjs) */if(!semanticBody&&!this.filterHookRedraws()&&typeof drawn==='string'&&drawn.trim()){const grown=(this.sentencePieces||(this.sentencePieces=new SentencePieces(()=>this.now()))).take(this.sourceStream||'',drawn,this.speaker&&this.now()-this.speaker.at<2500?this.speaker.text:'',this.speaker?.at??Infinity,require('./engine-body.cjs').fresh(this,drawn));if(grown!==drawn){this.trace('sentence piece joined chars='+drawn.length+'->'+grown.length);drawn=grown;}}
+  /* 2026-11-19 (素晴らしき日々: 「やっぱり……いい女には、」「たばこと」「屋上と」… one sentence the game adds to its box piece by piece) a piece of an open quotation grows the line (core/sentence-pieces.cjs) */const paged=/^\x05/.test(String(m.text||''))&&!!this.layoutFor(),pieces=this.sentencePieces||(this.sentencePieces=new SentencePieces(()=>this.now()));if(paged)this.pageAdds=this.identity;if((!semanticBody||paged)&&!this.filterHookRedraws()&&typeof drawn==='string'&&drawn.trim()){const grown=pieces.take(this.sourceStream||'',drawn,this.speaker&&this.now()-this.speaker.at<2500?this.speaker.text:'',this.speaker?.at??Infinity,require('./engine-body.cjs').fresh(this,drawn),paged);this.pageGrown=grown!==drawn&&/^\x05/.test(String(m.text||''))?HookNative.flat(grown):'';if(grown!==drawn){this.trace('sentence piece joined chars='+drawn.length+'->'+grown.length);drawn=grown;}}else{this.pageGrown='';if(typeof drawn==='string')pieces.onPage(this.sourceStream||'',drawn);}
   const matched=this.profile?.placement?.scriptLayout?{}:null;
   let text=String(this.originalTextFor(String(drawn??'').replace(/\n+$/,''),m,matched)??'').replace(/\n+$/,'');
   if(matched?.layout)m={...m,[MATCHED_WINDOW]:{text,layout:matched.layout}};
+  /* a line the script holds comes without the blank before it, any other with it: where the game draws none, neither has one */
+  if(/^　/.test(text)&&this.layoutFor()?.layout?.flush===true)text=text.replace(/^　+/,'');this.cameIndented=/^[\x05\s]*　/.test(String(m.text||''));
   if(!text.trim())return;
   /* 2026-11-13 multi-language container (サノバウィッチ 日简繁): the game's own Chinese track is this line's official translation */{const zh=require('./language-tracks.cjs').chineseTrack(scriptSource(cleanSource(m.text,name,String(m.sourceCode||''))),text);if(zh){const k=text.replace(/\s+/g,'');(this.trackPairs||(this.trackPairs=new Map())).set(k,zh);if(this.trackPairs.size>4000)this.trackPairs.delete(this.trackPairs.keys().next().value);}}
   /* E320 WITCH ON THE HOLY NIGHT (flow page): its title-screen help ("Change text display speed.Change auto-scroll speed." ...) came through the dialogue hook
@@ -2244,19 +2246,22 @@ class HookNative{
  /* hookGameDraws: the line on screen is the game's own; the reader does not draw it over that (the floating box, which covers it, does) */
  /* hookTranslationApart: nobody knows where that line stands (learning its place, or given up), so its translation is shown alone, at the
     edge of the picture the game's text is not at (web/reader/modules/apart-translation.js); '' while the first hidden lines are checked */
- layoutHold(on){
-  const back=this.handedBack?.run===this.identity?this.handedBack:null;if(back){back.hold=on;on=false;}
-  const learn=this.layoutLearn,apart=on&&learn&&!learn.held&&!learn.giving?learn.textSide:'',was=this.state?.hookTranslationApart||'';
-  if((this.state?.hookGameDraws===true)!==on||was!==apart)this.notify({hookGameDraws:on,hookTranslationApart:apart});
+ /* hookGameLinePlaced: that line's own characters have known places (a game given up on after its layout was read): the reader lays its copy on
+    them unpainted, for lookups, readings and the translation (web/reader/modules/gal.js), and the Japanese on screen is the game's alone */
+ layoutHold(on,over=on&&this.state?.hookGameLinePlaced===true){
+  const back=this.handedBack?.run===this.identity?this.handedBack:null;if(back){back.hold=on;on=over=false;}
+  const learn=this.layoutLearn,apart=on&&!over&&learn&&!learn.held&&!learn.giving?learn.textSide:'',was=this.state?.hookTranslationApart||'';
+  if((this.state?.hookGameDraws===true)!==on||was!==apart||(this.state?.hookGameLinePlaced===true)!==over)this.notify({hookGameDraws:on,hookTranslationApart:apart,...(over||this.state?.hookGameLinePlaced===true?{hookGameLinePlaced:over}:{})});
  }
  /* 2026-12-25 (an old KiriKiri 2 game without KAG): the hide went off so that the game's lines could be read, the reader stepped aside in the
     same moment, and the hook that leaves the text out went on doing so: four lines were on nobody's screen. A hide that is switched off is no
     text drawn. From there until a layer has seen the game draw (the hide's own hook, an engine side, the glyph layer, the picture), the
     reader keeps the line. Not for a line the game drew all along, nor where this game was seen to have its line back at once (layout.returns). */
- handBack(){this.handedBack=this.lineHidden!==true||this.layoutLearn?.layout?.returns===true||!this.skippedAtSource()?null:{run:this.identity,glyphs:this.state?.hookGlyphDots?.seq,hold:false};}
+ handBack(){this.handedBack=this.lineHidden!==true||this.layoutLearn?.layout?.returns===true||!this.skippedAtSource()&&!this.originalBlank(this.lastSource)?null:{run:this.identity,glyphs:this.state?.hookGlyphDots?.seq,hold:false};}
  /* the wait above is for a hook that leaves the game's own drawing out at the source (KiriKiri 2 without KAG, MeguLit_DRAWSKIP: drawSkipped on the
     selected stream). Any other hide gives the line back as soon as it goes off, and a game no layer is seen drawing again would keep the
-    reader in front of its own text for the whole run (PR 2720 review: two copies of the Japanese on screen) */
+    reader in front of its own text for the whole run (PR 2720 review: two copies of the Japanese on screen). A line the game was given as
+    blanks (BGI) stays blank until the next one comes: the reader keeps that one line (layoutLine) */
  skippedAtSource(){return (this.state?.hookThreads||[]).some(t=>t&&t.selected===true&&Number(t.drawSkipped)>0);}
  /* gameLine: the line on screen is the game's, drawn while the hide was off (Alt+H). The hide comes on for the lines after it: until then the
     reader does not draw over it, as in a calibrated game (layoutHideOn) */
@@ -2273,7 +2278,11 @@ class HookNative{
   let same=0;for(let i=0;i+1<read.length;i++)if(line.includes(read.slice(i,i+2)))same++;
   return same*2>=read.length-1;
  }
+ /* the bridge answered this very line with blanks, however the switch stands by now */
+ originalBlank(text){const r=this.writeback;return !!r&&r.serial===this.serial&&r.replaced===true&&r.text===cleanSource(text).replace(/\s+/g,'');}
  layoutPlaced(placed,client){
+  /* the colour the game's lines were read in (LayoutLearn.inkOf), for a line of which nothing is drawn to measure */
+  const ink=this.layoutLearn?.layout?.ink;if(ink){const edge=require('./game-style-sync.cjs').combine.outlineFor({textColor:ink});this.emit({type:'lineStyleSample',text:placed.text,style:{fill:ink,alpha:1,own:true,...(edge&&{edge,edgeAlpha:1})},origin:'layout'});}
   /* the place of a hidden line, as an engine reports one (core/overlay-placement.cjs hookCharRects): one cell per character, client px */
   this.emit({type:'hookCharRects',engine:'layout',line:this.state.hookSequence|0,text:placed.text,rects:placed.cells.map(c=>[c.x,c.y,c.w,c.h]),sw:client[0],sh:client[1],viewport:[0,0,0,0],hidden:true,...(placed.approx&&{approx:true}),at:this.now()});
  }
@@ -2307,16 +2316,24 @@ class HookNative{
   this.lineHidden=this.enabled===true&&!this.preflight;if(this.lineHidden)this.gameLine=false;
   this.placesDue(text);
   const learn=this.layoutFor(),client=this.layoutClient();if(!learn||!client){this.layoutHold(false);return;}
-  const before=learn.waits,placed=learn.line(text,{client,hidden:this.enabled===true&&!this.preflight});
+  /* what the hide left undone on the line before is no matter of this one: it came while the hide was off, so the game draws it. Only a
+     hook that skips the game's own draws may go on skipping (KiriKiri 2 without KAG); there the reader waits until the game was seen drawing */
+  if(!this.lineHidden&&this.handedBack&&!this.originalBlank(text)&&!this.skippedAtSource()){this.handedBack=null;this.trace('layout: a line came with the hide off: the game draws it');}
+  const before=learn.waits||!!this.layoutResume,placed=learn.line(text,{client,hidden:this.enabled===true&&!this.preflight,bare:this.cameIndented===true&&!/^\s/.test(text)});
   learn.gameDrew=!(this.enabled===true&&!this.preflight);
   if(learn.pending||learn.held)learn.reading=true;
   /* hookProfile is no choice of the player's: `read` is also what a stream that cannot be written back is given */
-  this.layoutHold(placed?.hold===true||before&&this.preferences?.hookHide!==false);
+  const over=!this.lineHidden&&!this.handedBack&&this.preferences?.hookHide!==false?learn.over(text,client):null;
+  this.layoutHold(placed?.hold===true||before&&this.preferences?.hookHide!==false,!!over);
   /* 2026-12-24 (LOOPERS: a picture takes 0.6 s there, and to see that a line is not on it took ten seconds; the player clicked on, and twelve
      lines were neither the game's nor the reader's): at any time one whole line is on the screen, so the wait for the picture has an end */
   clearTimeout(this.layoutHeldTimer);
   if(placed?.hold===true){const run=this.identity;this.layoutHeldTimer=setTimeout(()=>{if(this.identity===run&&this.layoutLearn===learn)this.layoutDraw(learn.overdue());},HELD_MS);this.layoutHeldTimer.unref?.();}
-  if(placed?.cells)this.layoutPlaced(placed,client);
+  if(placed?.cells||over)this.layoutPlaced(placed?.cells?placed:over,client);
+  /* an engine that adds to a page with a message of its own (BGI \x05, 0.4 s later): the hide does not come back on between the two, or the
+     game would draw the first half and the second would be on nobody's screen */
+  const due=before&&!learn.waits&&!this.lineHidden;clearTimeout(this.layoutResume);this.layoutResume=null;
+  if(due&&this.pageAdds===this.identity){const run=this.identity;this.layoutResume=setTimeout(()=>{this.layoutResume=null;if(this.identity===run&&this.layoutLearn===learn)this.layoutSync(true);},PAGE_ADDS_MS);this.layoutResume.unref?.();return;}
   this.layoutSync(before);
  }
  /* a held line is drawn */
@@ -2553,7 +2570,8 @@ class HookNative{
     if(this.windowState?.bound&&!this.originalReplaced())engine='saya-script-read';
    }
   }
-  const paged=!higurashi&&!row&&!sideBody&&!nativeLine&&!scriptStep&&!this.flowPage&&!['saya-page-ocr','saya-script-read'].includes(engine);
+  const paged=!higurashi&&!row&&!sideBody&&!nativeLine&&!scriptStep&&!this.flowPage&&!['saya-page-ocr','saya-script-read'].includes(engine)&&
+   /* the engine said that this piece goes on the page of the last one: the page so far is the line, not only its new part */!(this.pageGrown&&this.pageGrown===HookNative.flat(text));
   if(paged){
    const P=this.pageText||(this.pageText=new PageText());
    // An engine can declare a text page without waiting for resends.
