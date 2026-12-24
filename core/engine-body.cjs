@@ -56,7 +56,7 @@ function typing(h,m){
  const t=s.typing;
  if(!t||t.key!==m.typing||t.cells.length!==m.at||m.at+m.cells.length>MAX_CELLS)return;
  t.cells.push(...m.cells);
- const em=knownEm(s,t.cells);/* the size the whole line will have: 21 px boxes of a 22 px font were typed at 21 and grew when the line was whole */
+ const em=fontOf(h,t.cells)||knownEm(s,t.cells);/* the size the whole line will have: 21 px boxes of a 22 px font were typed at 21 and grew when the line was whole */
  const row={type:'hookCharRects',engine:m.engine,...(em?{em}:{}),line:s.message?.key===m.typing?s.message.line:s.line+1,hidden:true,typing:true,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:t.cells.map(c=>c.rect),color:m.color,look:m.look,text:t.cells.map(c=>c.ch).join('')};
  h.lineOnPage?.(row);h.emit(row);
 }
@@ -66,6 +66,8 @@ const SAME_EM=.15;
 /* the font size of a row with no full-width character (「>>8」 on 素晴らしき日々's message boards): its boxes are half as wide and higher than
    the font, so the size is the one the last row with boxes as high was set in; 0: the boxes say it themselves, or nothing is known */
 const WIDE=/[\u3000-\u30ff\u3400-\u9fff\uff01-\uff60]/,middle=v=>v.sort((a,b)=>a-b)[v.length>>1];
+/* the engine side's own word for it (draw.bodySizeIsFont): the boxes are as high as the font it set */
+const fontOf=(h,cells)=>h.profile.draw.bodySizeIsFont===true?middle(cells.map(c=>c.rect[3])):0;
 function emOf(s,cells){
  const high=middle(cells.map(c=>c.rect[3])),wide=cells.filter(c=>WIDE.test(c.ch)).map(c=>c.rect[2]);
  if(wide.length){const em=middle(wide),was=(s.ems??=new Map()).get(high);if(was&&was!==em&&Math.abs(em-was)<=was*SAME_EM)return was;s.ems.set(high,em);if(s.ems.size>32)s.ems.delete(s.ems.keys().next().value);
@@ -95,7 +97,7 @@ function typed(s,m){
 function publish(h){
  const s=state(h),m=s.message,cells=typed(s,m),text=cells.map(c=>c.ch).join('');
  if(!text.trim())return;
- const em=emOf(s,cells),line={engine:h.profile.engine,line:m.line,hidden:true,...(em?{em}:{}),sw:m.canvas[0],sh:m.canvas[1],rects:cells.map(c=>c.rect),color:m.color,look:m.look,text};
+ const em=fontOf(h,cells)||emOf(s,cells),line={engine:h.profile.engine,line:m.line,hidden:true,...(em?{em}:{}),sw:m.canvas[0],sh:m.canvas[1],rects:cells.map(c=>c.rect),color:m.color,look:m.look,text};
  let record;
  try{record=formatChars({...line,ruby:m.ruby});}catch{record=formatChars(line);}/* a reading the record cannot carry: the line goes without */
  if(m.sent===record)return;

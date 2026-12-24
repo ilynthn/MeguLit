@@ -605,6 +605,10 @@ module.exports={
      component's own, so a colour near black is the text. false = the kernel: near black over a light text setting is taken for an
      outline or a field nobody set, and the player's text colour stays */
   inkIsText:false,
+  /* 2026-12-25 (an AdvHD game with a proportional font: 21 px text, a sentence of kana was drawn at 16, one of kanji at 23): the size the
+     engine side reports with its own text (draw.engineBody, `size=`) is the font's, and every line is drawn at it.
+     false = the kernel: the size is the usual width of the line's full-width characters */
+  bodySizeIsFont:false,
   /* 2026-12-24 (塩味の夢の中: pink letters with a pale shadow were set with a black outline): the page tells the outline and the shadows
      of its own letters and the reader draws the same. false = the kernel: the reader's own outline and glow */
   webLook:false,
