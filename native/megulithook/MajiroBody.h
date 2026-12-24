@@ -9,6 +9,8 @@
 //   - a surface the scripts copy onto a shown one (outline, shadow, typing) is drawn as always; what is left out is the copy
 //     (OnCopy / OnChange): the shown page gets its own picture back and the copied one is kept, so it can return pixel for pixel;
 //   - a message of before in another place is a row of the backlog, and so is what `proc` draws in the same breath: the game's;
+//   - a message drawn on a page that is not shown yet, or not in its place yet (the first line of a scene, the line drawn anew when the
+//     player leaves the backlog), is the game's until the page has settled, and is taken over there (Settle);
 //   - from the first hide on the page is followed while the game draws it too, so the line standing there is left out at once when the hide
 //     comes back (EngineBodyStanding.h);
 //   - a surface with room for one row only is the speaker's plate, the game's too.
@@ -142,7 +144,15 @@ static bool Start(Patch *p, std::uintptr_t page, const Box &at) {
 static bool End(Patch *p) { EngineBody::Surface s; return Look(p->page, &s) && s.plane[0].w == p->w && s.plane[0].h == p->h && EngineBody::Read(s, p->at, p->text); }
 // a piece on a shown page: with the shadow its script may give it
 static Box Around(std::uintptr_t page, int x, int y, int wide, int size) { EngineBody::Surface s; const int m = size / 4 + 2; return Look(page, &s) ? EngineBody::Clip(s.plane[0], {x - m, y - m, wide + 2 * m, size + 2 * m}) : Box{}; }
-static void Finish() { if (Halved && End(&Half)) Add(std::move(Half)); Halved = false; }
+/* A message whose place is not known while it is drawn: its pieces with their pictures. `Later`: this message is such a one; `Doubt`: it may
+   be a row of the backlog, so only the place of the dialogue proves it is not */
+struct Late { std::uintptr_t surface; int px, py, size, half, ink; std::string piece; Patch patch; };
+static std::vector<Late> Waiting; static bool Later = false, Doubt = false, HalfLate = false; static volatile LONG Due = 0; static int LateX = -1, LateY = -1, Looks = 0;
+static void Drop() { if (HalfLate) Halved = HalfLate = false; Waiting.clear(); Later = Doubt = false; Looks = 0; LateX = LateY = -1; InterlockedExchange(&Due, 0); }
+static void Finish() {
+  if (Halved && End(&Half)) { if (!HalfLate) Add(std::move(Half)); else if (!Waiting.empty()) Waiting.back().patch = std::move(Half); }
+  Halved = HalfLate = false;
+}
 static void OnCopy(std::uintptr_t from, const int *src, std::uintptr_t to, const int *dst) {
   if (Returning || Page.empty() && !Going) return;
   AcquireSRWLockExclusive(&Lock); Going = false;
@@ -218,20 +228,22 @@ static void __cdecl TakeBack() {
   ReleaseSRWLockExclusive(&Lock);
   if (taken) EnumThreadWindows(Thread, Refresh, 0);
 }
+static void __cdecl Settle();
 // from the thread that reads the control file
 static void Return() {
   if (!(Hide && host_connected)) { if (Owed) EngineBody::OnGameThread(Thread, GiveBack); return; }
+  if (Due) EngineBody::OnGameThread(Thread, Settle);
   if (Shows) EngineBody::OnGameThread(Thread, TakeBack);
   if (!InterlockedExchange(&Repeat, 0)) return;
   AcquireSRWLockExclusive(&Lock); if (Owed) Told.again(); ReleaseSRWLockExclusive(&Lock);
 }
 /* `proc` took a message. The later builds come back for every row with what is left of it (the speaker or a row taken off its front): that is
-   the same message going on */
+   the same message going on. All of it once more is the message drawn anew */
 static void Message(const char *text) {
   AcquireSRWLockExclusive(&Lock);
   int w, h; const size_t n = std::strlen(text);
-  if (ByRow && n && Cursor < Text.size() && n <= Text.size() - Cursor && !Text.compare(Text.size() - n, n, text)) { Cursor = Text.size() - n; ReleaseSRWLockExclusive(&Lock); return; }
-  Text = text; NameEnd = NameOf(Text); Cursor = Count = 0; Serial++; Begun = false;
+  if (ByRow && n && n < Text.size() && Cursor < Text.size() && n <= Text.size() - Cursor && !Text.compare(Text.size() - n, n, text)) { Cursor = Text.size() - n; ReleaseSRWLockExclusive(&Lock); return; }
+  Drop(); Text = text; NameEnd = NameOf(Text); Cursor = Count = 0; Serial++; Begun = false;
   Known = Follows() && Root && Whole(Text) && Screen(&w, &h); Hidden = Known && Hide;
   ReleaseSRWLockExclusive(&Lock);
 }
@@ -311,6 +323,45 @@ static bool Logged(const Pen &p) {
   Begun = true; if (Said.size() >= 600) Said.erase(Said.begin(), Said.begin() + 200);
   Said.push_back({Text, p.x, p.y}); return false;
 }
+// a piece the game draws for now: kept with its picture until its page has settled
+static void Wait(const std::uintptr_t *stack, const char *piece, size_t n, int px, int py, const Pen &p) {
+  size_t at = Where(piece, n); if (at == std::string::npos && ByRow && Cursor + n <= Text.size()) at = Cursor;
+  if (at == std::string::npos) return;
+  Cursor = at + n; if (Cursor <= NameEnd) return;
+  if (p.size < 8 || p.size > 200 || Waiting.size() >= 200 || !Start(&Half, stack[2], Around(stack[2], px, py, (int)n * p.half, p.size))) { Drop(); return; }
+  Waiting.push_back({stack[2], px, py, p.size, p.half, p.ink, piece, {}}); Halved = HalfLate = true; Looks = 0; Thread = GetCurrentThreadId(); InterlockedExchange(&Due, 1);
+}
+/* Where the page stands now: at the place of the last line at once, elsewhere when it stayed there from one look to the next. The line is
+   then one the game drew itself, and TakeBack leaves it out. */
+static void __cdecl Settle() {
+  AcquireSRWLockExclusive(&Lock);
+  if (Due && Hide && host_connected) {
+    Finish(); std::vector<Pen> pens; bool copied = false;
+    for (const Late &l : Waiting) {
+      std::uintptr_t stack[3] = {0, 0, l.surface}; const MajiroLayers::Copy *by; int w, h; Pen p{l.px, l.py, l.size, l.half, l.ink, 0, 0}; if (Screen(&w, &h) && SameSize(l.surface, w, h)) { p.w = w; p.h = h; }
+      if (!OnScreen(stack, &p, &by)) break;
+      copied |= by != nullptr; pens.push_back(p);
+    }
+    const bool shown = !pens.empty() && pens.size() == Waiting.size(), home = shown && !Said.empty() && pens[0].x == Said.back().x && pens[0].y == Said.back().y;
+    const bool stays = home || shown && pens[0].x == LateX && pens[0].y == LateY;
+    LateX = shown ? pens[0].x : -1; LateY = shown ? pens[0].y : -1;
+    if (copied || ++Looks > 40) Drop();
+    else if (stays) {
+      std::vector<Late> page; page.swap(Waiting); const bool doubt = Doubt; const DWORD log = LogAt; Drop();
+      if ((home || !doubt) && !Logged(pens[0])) {
+        for (const Pen &p : pens) if (Taken(p)) { Leave(); break; }
+        Known = true; Hidden = false;
+        for (size_t i = 0; i < page.size(); i++) {
+          Late &l = page[i]; const Box at{l.px, l.py, (int)l.piece.size() * l.half, l.size};
+          for (size_t k = Own.size(); k-- > 0;) if (Own[k].surface == l.surface && Meet(Own[k].at, at)) Own.erase(Own.begin() + k);
+          Say(l.piece.c_str(), pens[i], l.surface, l.px, l.py, nullptr); if (l.patch.page) Add(std::move(l.patch));
+        }
+      }
+      LogAt = log;
+    }
+  }
+  ReleaseSRWLockExclusive(&Lock);
+}
 // one call of the string draw, its stack as the hook sees it; `own` = the call inside proc. true = the piece is not drawn
 static bool Take(std::uintptr_t *stack, bool own) {
   Pen p; char piece[384];
@@ -320,7 +371,7 @@ static bool Take(std::uintptr_t *stack, bool own) {
   if (!own && n < 2) return false;
   const int sw = p.w, sh = p.h; const MajiroLayers::Copy *copied = nullptr; bool taken = false; const bool plate = Plate(p), screen = !plate && OnScreen(stack, &p, &copied);
   AcquireSRWLockExclusive(&Lock); Finish();
-  if (Known && screen && !plate && !Begun && (own || Where(piece, n) != std::string::npos) && !Again(piece, p) && Logged(p)) Known = Hidden = false;
+  if (Known && screen && !plate && !Begun && (own || Where(piece, n) != std::string::npos) && !Again(piece, p) && Logged(p)) { Known = Hidden = false; Later = Doubt = true; }
   const bool again = Known && Again(piece, p);
   size_t at = Known && !again ? Where(piece, n) : std::string::npos;
   if (ByRow && own && Known && !again && at == std::string::npos && Cursor + n <= Text.size()) at = Cursor; // a row proc has rewritten (「@」 and the like) is still the message's
@@ -338,21 +389,22 @@ static bool Take(std::uintptr_t *stack, bool own) {
       if (copied) taken = Hidden;
       else if (Hidden) { if (!again) Keep(stack, piece); NextBlank++; stack[3] = (std::uintptr_t)blank; taken = true; }
     }
-    else { Other(stack[2], px, py, p, n); if (!screen && !plate) Known = Hidden = false; } // a line is left out as a whole or not at all; the speaker on a plate says nothing about it
+    else { Other(stack[2], px, py, p, n); if (!screen && !plate) { Known = Hidden = false; Later = true; Doubt = LogAt && GetTickCount() - LogAt < 150; Cursor = at; } } // a line is left out as a whole or not at all; the speaker on a plate says nothing about it
   }
+  if (Later && own && !plate) Wait(stack, piece, n, px, py, p);
   ReleaseSRWLockExclusive(&Lock);
   return taken;
 }
 // a new bridge: it knows nothing of the page, which is told again; the message on it goes on as the game's
 static void Renew() {
   AcquireSRWLockExclusive(&Lock);
-  Said.clear(); LogAt = 0; Text.clear(); NameEnd = Cursor = Count = 0; Known = Hidden = false; InterlockedExchange(&Repeat, 1);
+  Drop(); Said.clear(); LogAt = 0; Text.clear(); NameEnd = Cursor = Count = 0; Known = Hidden = false; InterlockedExchange(&Repeat, 1);
   ReleaseSRWLockExclusive(&Lock);
 }
 // the script cleared or closed its text window; a message painted again after it is said again
 static void Clear() {
   AcquireSRWLockExclusive(&Lock);
-  Leave(); Cursor = 0;
+  Drop(); Leave(); Cursor = 0;
   ReleaseSRWLockExclusive(&Lock);
 }
 }

@@ -167,6 +167,28 @@ static void Copying(int *sprite, int *shownBy) {
   InterlockedExchange(&MajiroBody::Hide, 0); MajiroBody::GiveBack(); MajiroBody::Clear(); std::fill(window.begin(), window.end(), 7u);
  }
  MajiroBody::Draw = (uintptr_t)&StringDraw;
+ // a message drawn before its page stands in its place: the line drawn anew when the player leaves the backlog (S42), the first of a scene
+ {
+  static std::vector<unsigned> late(1024 * 100); static int page[17] = {1024, 100, 4096}; *(unsigned **)((char *)page + 0x28) = late.data(); std::fill(late.begin(), late.end(), 7u);
+  const uintptr_t proc = processStartAddress + 0x1f559; const char *full = "\x81\x79\x94\xfc\x81\x7a\x81\x75\x89\xc4\x81\x42", *part = "\x81\x75\x89\xc4\x81\x42", *old = "\x90\xc2\x81\x42";
+  auto lines = [&](unsigned color) { int n = 0; for (unsigned p : late) n += p == color; return n; };
+  auto place = [&](int *of, int x, int y) { sprite[0] = (int)of; sprite[3] = 1024; sprite[6] = x; sprite[7] = y; };
+  auto game = [&](const char *text, int x, int y) { const bool out = Draw(text, x, y, page, proc); if (!out) PixelDraw(Font, page, text, nullptr, 0); return out; };
+  auto look = [] { if (MajiroBody::Due) MajiroBody::Settle(); if (MajiroBody::Shows) MajiroBody::TakeBack(); }; // Return, without a game thread
+  MajiroBody::Draw = (uintptr_t)&PixelDraw; MajiroBody::ByRow = true; MajiroBody::Clear(); Fresh(); Lines.clear(); InterlockedExchange(&MajiroBody::Hide, 1);
+  place(nullptr, 0, 600); MajiroBody::Message(full); MajiroBody::Message(part); Check(!game(part, 30, 10) && lines(2) == 72 * 24 && !body(), "its page is not shown yet: the game draws it, nothing is said");
+  look(); Check(lines(2) == 72 * 24 && !body(), "still not shown: the game's"); place(page, 0, 600); look(); Check(!body(), "seen there once: it may be sliding in");
+  look(); Check(body() == 1 && lines(7) == 1024 * 100 && Lines.back().find("pen=30,610,24") != std::string::npos, "the first line of a scene is taken over once its page stays");
+  // the backlog on the same page, then the line again: a pass on a page nothing shows, the whole message once more, the page not in its place
+  MajiroBody::Clear(); std::fill(late.begin(), late.end(), 7u); Lines.clear(); place(page, 40, 200);
+  MajiroBody::Message(full); MajiroBody::Message(part); Check(!game(part, 30, 10), "the last line's row"); MajiroBody::Message(old); Check(!game(old, 30, 40), "and the one above"); for (int i = 0; i < 3; i++) look(); Check(!body() && !MajiroBody::Due, "the backlog is open: its rows stay the game's");
+  std::fill(late.begin(), late.end(), 7u); place(nullptr, 0, 0); MajiroBody::Message(full); MajiroBody::Message(part); game(part, 30, 10);
+  std::fill(late.begin(), late.end(), 7u); place(page, 0, 0); MajiroBody::Message(full); MajiroBody::Message(part); game(part, 30, 10); Check(!body(), "back from it, the page not in its place yet");
+  place(page, 0, 600); look(); Check(body() == 1 && lines(7) == 1024 * 100 && Lines.back().find("pen=30,610,24") != std::string::npos, "back in the dialogue the line is taken back where it stands");
+  InterlockedExchange(&MajiroBody::Hide, 0); MajiroBody::GiveBack(); Check(lines(2) == 72 * 24, "and given back when the hide goes off");
+  MajiroBody::ByRow = false; MajiroBody::Clear(); sprite[0] = (int)shown; sprite[3] = 400; sprite[6] = 200; sprite[7] = 600;
+ }
+ MajiroBody::Draw = (uintptr_t)&StringDraw;
  // the page is copied somewhere else (the backlog, a page of its own): not the place that was said
  InterlockedExchange(&MajiroBody::Hide, 1); MajiroBody::Clear(); std::fill(window.begin(), window.end(), 7u); Fresh(); MajiroBody::Message(line); Draw(line, 20, 10, hidden); copy(0, 0, 400, 60, 0, 0, 3);
  Check(count(3) == 400 * 60, "a copy to another place goes through"); copy(0, 0, 400, 60, 0, 30, 9); InterlockedExchange(&MajiroBody::Hide, 0); MajiroBody::GiveBack();
