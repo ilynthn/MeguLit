@@ -717,12 +717,14 @@
   }
   // Retained bitmaps can have neighbours on either side. Take the nearest free band under the line
   // that holds a row even if another band would hold the entire translation.
+  // others: boxes to stay clear of, by gap or by a distance of their own ([x, y, w, h, distance]).
   function freeBand(row, start, end, others, gap) {
     const intervals = [];
     let from = start;
     for (const r of others) {
-      if (r[1] - gap > from) intervals.push([from, Math.min(end, r[1] - gap)]);
-      from = Math.max(from, r[1] + r[3] + gap);
+      const off = r[4] ?? gap;
+      if (r[1] - off > from) intervals.push([from, Math.min(end, r[1] - off)]);
+      from = Math.max(from, r[1] + r[3] + off);
       if (from >= end) break;
     }
     if (from < end) intervals.push([from, end]);
@@ -779,13 +781,16 @@
     }
     /* A button of the game takes no part of the translation: rows that would run into one end left of it, and where that leaves
        less than half their width they end above it. */
-    const pressed = buttons.rects.length ? buttons.rects.map(mapper(buttons.client)).filter(Boolean) : [], keys = pressed.filter(k => k[0] < rb.right && k[0] + k[2] > rb.left);
+    const pressed = b.gameButtonBoxes(), keys = pressed.filter(k => k[0] < rb.right && k[0] + k[2] > rb.left);
     const met = keys.filter(k => k[1] < Math.min(rb.bottom, last) && k[1] + k[3] > rb.top);
     if (met.length) {
       const room = Math.min(...met.map(k => k[0])) - gap - Math.max(0, rb.left);
       if (room >= rb.width / 2) { set(row, 'max-width', room + 'px'); rb = row.getBoundingClientRect(); }
       else others = others.concat(met).sort((a, z) => a[1] - z[1]);
     }
+    /* The same for the place and the width a row is tried at, whichever that is: the buttons under or over it bound its room. */
+    const keysIn = (from, to) => pressed.filter(k => k[0] < to && k[0] + k[2] > from);
+    const clear = () => others.concat(keysIn(rb.left, rb.right).map(k => [...k.slice(0, 4), 0])).sort((a, z) => a[1] - z[1]);
     const aboveFirst = alone && window.MeguLitProfile?.get?.('placement.translationAboveFirst', false) === true;
     const base = parseFloat(getComputedStyle(shrink[0] || row).fontSize) || 16;
     const measured = find => { align?.(); rb = row.getBoundingClientRect(); return find(); };
@@ -801,13 +806,13 @@
     // The blank leading over (and under) the characters of a row.
     const leading = () => Math.max(0, b.translationRow(row) - (parseFloat(getComputedStyle(row.querySelector('.megulit-cn-output') || row).fontSize) || base)) / 2;
     const under = () => {
-      const got = freeBand(row, Math.max(first, rb.top), last, others, gap);
+      const got = freeBand(row, Math.max(first, rb.top), last, clear(), gap);
       if (aboveFirst && line && !got?.whole) {
-        const lead = leading(), more = freeBand(row, Math.max(first, line.y + line.h - lead), Math.min(innerHeight, last + lead), others, gap);
+        const lead = leading(), more = freeBand(row, Math.max(first, line.y + line.h - lead), Math.min(innerHeight, last + lead), clear(), gap);
         if (more && more.height > (got?.height || 0)) return { ...more, y: more.hi - more.height };
       }
       if (got || !line || line.y + line.h >= rb.top) return got;
-      const near = freeBand(row, Math.max(first, line.y + line.h), last, others, gap);
+      const near = freeBand(row, Math.max(first, line.y + line.h), last, clear(), gap);
       return near && { ...near, y: near.hi - near.height };
     };
     const beside = () => {
@@ -821,7 +826,9 @@
       const end = Math.min(Math.max(last, line.y + line.h), ...others.filter(o => o[1] > line.y + 1 && o[0] < x + room && o[0] + o[2] > x).map(o => o[1]));
       // The blank leading of its rows may reach past the Japanese row; its characters stay beside it.
       const lead = leading();
-      const got = freeBand(row, line.y - lead, Math.max(line.y, end) + lead, [], gap);
+      /* 2026-12-25 (an AliceSoft game, a short last row): its second row lay on BACK, SKIP and AUTO right under the message, which took no press. */
+      const stop = Math.min(Math.max(line.y, end) + lead, ...keysIn(x, x + room).filter(k => k[1] > line.y + 1).map(k => k[1]));
+      const got = freeBand(row, line.y - lead, stop, [], gap);
       if (got && (got.whole || !aboveFirst)) return { ...got, x, y: Math.max(first, line.y + Math.max(-lead, (line.h - got.height) / 2)) };
       row.classList.remove('megulit-cn-tail');
       if (width) set(row, 'max-width', width); else row.style.removeProperty('max-width');
@@ -832,7 +839,8 @@
       return aboveFirst ? clearAbove(row, edge, upper, gap, rb, line?.h || base) : edge;
     };
     const over = () => {
-      const got = freeBand(row, first, ceiling(), [], gap);
+      const end = ceiling(), floor = Math.max(first, ...keysIn(rb.left, rb.right).filter(k => k[1] < end).map(k => k[1] + k[3]));
+      const got = freeBand(row, floor, end, [], gap);
       return got && { ...got, y: got.hi - got.height };
     };
     const plate = () => { const height = Math.min(rb.height, b.translationRow(row)); return { y: b.translationRowOver(ceiling(), first, last, height), height, whole: height === rb.height, plate: true }; };
@@ -1851,7 +1859,9 @@
     } else if (had) pageGone();
     schedule();
   };
-  b.textPlaceButtons = m => { buttons = { rects: Array.isArray(m?.rects) ? m.rects : [], client: Array.isArray(m?.client) ? m.client : null }; schedule(); };
+  b.textPlaceButtons = m => { buttons = { rects: Array.isArray(m?.rects) ? m.rects : [], client: Array.isArray(m?.client) ? m.client : null }; schedule(); window.__megulitHitRegionsRefresh?.(); };
+  /* where they are on the screen: a press there is the game's, also where a translation found no other place (interaction.js) */
+  b.gameButtonBoxes = () => buttons.rects.length ? buttons.rects.map(mapper(buttons.client)).filter(Boolean) : [];
   b.textPlaceExtra = m => { extras = { items: Array.isArray(m?.items) ? m.items.filter(i => i && typeof i.text === 'string' && Array.isArray(i.rects)) : [], client: Array.isArray(m?.client) ? m.client : null }; schedule(); };
   let modeGame = null;
   b.textPlaceMode = m => { on = m?.on === true; if (!on) placedEm = reportedEm = 0; document.body.classList.toggle('megulit-anchor-mode', on && anchorMode); if (on) bindAdvance(); if (!on) stale.clear(); if (!on) waits.clear(); if (!on) { orphans = []; orphanWait = null; } const g = m && 'game' in m ? String(m.game || '') : modeGame; if (g !== modeGame) buttons = { rects: [], client: null }; if (!on || g !== modeGame) { typePreview(null); measuredSize(null, []); anchor = null; anchorLine = ''; } modeGame = g; if (!on) { document.body.classList.remove('megulit-place-gone'); if (pageOwn) { pageOwn = false; briefSync(false); } line = null; drawnByGame = ''; if (page) { page = null; pageGone(); } } schedule(); };
