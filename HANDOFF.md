@@ -43,7 +43,6 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| RRFZ | 账号同步：一台标的掌握程度被另一台的旧状态盖掉 | — | rrfz/sync-keep-word-status | 12-24 | 在做 |
 | RRFZ | 注音：「金を払え」读 かね，「側にいて」读 そば | — | rrfz/kane-reading | 12-24 | 在做 |
 | RRFZ | 注音：一対一、十分前、数十分、三軒目 · core/counter-reading.cjs | — | rrfz/count-readings | 12-24 | 在做 |
 | RRFZ | 我的辞典：表格里有单个引号，后面的词条不再丢 | — | rrfz/user-dict-quotes | 12-24 | 在做 |
