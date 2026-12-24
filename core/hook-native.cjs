@@ -2369,7 +2369,9 @@ class HookNative{
   const panel=this.scriptSync.readingPanel(labels);
   if(panel)this.requestChoices(0,false,null,panel);
  }
- emitSource(text,origin,engine='',nativeLine=0,authority,preview=false){if(require('./source-gates.cjs').blocks(this,authority,origin,require))return;
+ emitSource(text,origin,engine='',nativeLine=0,authority,preview=false){
+  if(!engine&&!nativeLine&&!preview&&(origin||'live')==='live')for(const line of require('./engine-body.cjs').before(this,text)){try{this.originalTextFor(line);}catch{}this.deliverSource(line,'placement');}
+  if(require('./source-gates.cjs').blocks(this,authority,origin,require))return;
   if(engine!=='nitroplus'&&this.nitroplusOwnsText||engine!=='n2system'&&this.n2systemOwnsText)return;
   if(engine!=='alicesoft'&&this.aliceOwnsText)return;
   /* a line the engine left undrawn is on no side of the screen until it is delivered: it does not wait for the script to be read */
@@ -2731,7 +2733,7 @@ class HookNative{
    if(this.process)this.send({type:'profile',...this.bridgeProfile()});
   }
   /* a game whose diff turns draw.* on gets its control file at once (YU-RIS arms its glyph loop hook from it before any line) */
-  try{const pid=this.gamePid();if(pid&&(cfg.roles||cfg.clear||cfg.guestNames===true||cfg.embedAll===true||cfg.renpyNameHide||cfg.renpyChoiceHide||cfg.renpyBacklog||cfg.spikechunsoftInput===true||cfg.advhdInput===true||cfg.cmvsInput===true||cfg.majiroMessage===true||cfg.majiroRows>0||cfg.cmvsMessage===true||cfg.cmvsBacklog===true||cfg.softpalMessage===true||cfg.aliceText===true||cfg.fvpInput===true||cfg.minoriInput===true||cfg.unityUiHide===true||cfg.unityLines===true||cfg.rgssLines===true||cfg.unityBacklog===true||cfg.unityChoiceHide===true||cfg.unityNameHide===true||(cfg.unityComponents||[]).length>0||cfg.nscripterText===true||cfg.n2systemText===true||cfg.hideNames===true||cfg.krkrLinkHide===true||cfg.backlogSignal===true||cfg.cs2Plane===true||cfg.yurisMessage===true||cfg.yurisName===true||cfg.yurisChoice===true||cfg.yurisBacklog===true||cfg.realliveBacklog===true||cfg.sourceHide>0||(cfg.layerRoles||[]).length||(cfg.choiceFrames||[]).length||cfg.yuzuUnity===true||(cfg.yuzuMethods||[]).length))this.ensureEngineDraw(pid);else this.engineDraw?.setProfile(drawProfile);}catch{}}
+  try{const pid=this.gamePid();if(pid&&(cfg.roles||cfg.clear||cfg.guestNames===true||cfg.embedAll===true||cfg.renpyNameHide||cfg.renpyChoiceHide||cfg.renpyBacklog||cfg.spikechunsoftInput===true||cfg.advhdInput===true||cfg.cmvsInput===true||cfg.majiroMessage===true||cfg.majiroRows>0||cfg.cmvsMessage===true||cfg.cmvsBacklog===true||cfg.softpalMessage===true||cfg.aliceText===true||cfg.fvpInput===true||cfg.minoriInput===true||cfg.unityUiHide===true||cfg.unityLines===true||cfg.rgssLines===true||cfg.unityBacklog===true||cfg.unityChoiceHide===true||cfg.unityNameHide===true||(cfg.unityComponents||[]).length>0||cfg.nscripterText===true||cfg.n2systemText===true||cfg.hideNames===true||cfg.krkrLinkHide===true||cfg.backlogSignal===true||cfg.cs2Plane===true||cfg.yurisMessage===true||cfg.yurisName===true||cfg.yurisChoice===true||cfg.yurisBacklog===true||cfg.realliveBacklog===true||cfg.sourceHide>0||cfg.engineBodyWaits===true||(cfg.layerRoles||[]).length||(cfg.choiceFrames||[]).length||cfg.yuzuUnity===true||(cfg.yuzuMethods||[]).length))this.ensureEngineDraw(pid);else this.engineDraw?.setProfile(drawProfile);}catch{}}
  send(v){if(v?.type==='enable'&&this.textPath?.formActive)v={type:'disable',reason:'interface-form'};if(v&&(v.type==='enable'||v.type==='disable'))try{this.textPath?.hide(v.type==='enable');}catch{}if(this.process?.stdin.writable)this.process.stdin.write(JSON.stringify(v)+'\n');}
  /* engine-draw: one control file per game process (KiriKiri, Ren'Py and the native readers) */
  /* the control file of this game process (every engine DLL that reads draw.* reads it: KiriKiri, Ren'Py, YU-RIS) */
@@ -2740,6 +2742,9 @@ class HookNative{
  engineDrawProfile(){let p=this.profile?.draw?.spikechunsoftInput===true&&!require('./danganronpa-pc-source.cjs').allowed(this)?Profiles.apply(this.profile,{draw:{spikechunsoftInput:false}},'private-input-off'):this.profile;
   const want=Profiles.get(p,'draw.sourceHide',0);
   if(want>0){const mask=this.sourceHideWanted(p);this.sourceHideSent=mask;if(mask!==want)p=Profiles.apply(p,{draw:{sourceHide:mask}},'source-hide-limited');
+   /* the first line after the skip key can reach the engine before the engine has read that the hide is on again: it is then the game's to draw,
+      never written back blank (素晴らしき日々: an empty box until the next click) */
+   if(this.skipKey===true&&!mask&&require('./engine-body.cjs').asked(this.profile))p={...p,draw:{...p.draw,engineBody:'waits'}};
   }
   const effective=require('./name-plate.cjs').profile(p,this.namePlateHideWanted());
   if(this.siglusDraw)require('./siglus-draw.cjs').retain(this,effective?.draw?.sourceHide||0);

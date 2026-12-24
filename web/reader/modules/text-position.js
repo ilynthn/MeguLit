@@ -177,10 +177,11 @@
  const retired=x=>x?.draw&&placementClaims.has(x.draw)&&placementClaims.get(x.draw)!==sourceGeneration;
  const matchesSample=(x,src)=>!!x&&!!src&&!retired(x)&&(!x.draw||!currentPlacement||currentPlacement===x.draw)&&(x.token!=null?x.token===sourceToken(src):x.draw?compact(src)===compact(x.text):sameText(src,x.text));
  function claimPlacement(x){if(!x?.draw)return;currentPlacement=x.draw;placementClaims.set(x.draw,sourceGeneration);if(placementClaims.size>64)placementClaims.delete(placementClaims.keys().next().value);}
- const pixelFor=src=>matchesSample(pixelPaint,src)?pixelPaint:null;let pixelEarly=null;
+ const pixelFor=src=>matchesSample(pixelPaint,src)?pixelPaint:null;let pixelEarly=[];
  /* a sample that is not the current sentence's is either late (dropped at the next source) or early (its source comes next): it waits
-    beside the current one and never replaces it */
- const pixelSeen=(sample)=>{if(retired(sample))return;if(matchesSample(sample,colorSource)||!pixelFor(colorSource))pixelPaint=sample;else pixelEarly=sample;const own=pixelFor(colorSource);claimPlacement(own);if(own&&!(colorDraw?.claimed&&(colorDraw.color||colorDraw.style)))paintLine(own.color,colorSource,own.style);};
+    beside the current one and never replaces it. A page can be drawn several sentences at a time before the first of them
+    arrives (素晴らしき日々, full-screen pages: only the last kept its colour, the rest stood in the reader's white), so each of them waits */
+ const pixelSeen=(sample)=>{if(retired(sample))return;if(matchesSample(sample,colorSource))pixelPaint=sample;else{pixelEarly.push(sample);if(pixelEarly.length>24)pixelEarly.shift();}const own=pixelFor(colorSource);claimPlacement(own);if(own&&!(colorDraw?.claimed&&(colorDraw.color||colorDraw.style)))paintLine(own.color,colorSource,own.style);};
  /* look (core/text-paths.cjs): the engine's own outline and shadows of these letters */
  const lookStyle=(color,look)=>typeof look==='string'&&look?{fill:color,look}:null;
  b.lineColorDrawn=(text,color,draw,look)=>{if(!/^#[0-9a-f]{6}$/i.test(String(color)))return;pixelSeen({text:String(text||''),token:draw?sourceToken(text):null,draw,color,style:lookStyle(color,look)});};
@@ -204,7 +205,7 @@
   if(draw&&!matchesSample(sample,colorSource)){readEarly=sample;return;}
   engineRead=sample;if(applyRead())repaintCurrent();
  };
- b.lineColorReset=()=>{placementClaims.clear();currentPlacement=null;engineRead=readEarly=null;pixelPaint=pixelEarly=null;colorSource='';colorSequence=null;colorDraw=latestDraw=retiredDraw=null;waitingDraw=false;paintLine('','');};
+ b.lineColorReset=()=>{placementClaims.clear();currentPlacement=null;engineRead=readEarly=null;pixelPaint=null;pixelEarly=[];colorSource='';colorSequence=null;colorDraw=latestDraw=retiredDraw=null;waitingDraw=false;paintLine('','');};
  b.lineColorFor=(text,sequence)=>{const next=String(text||''),seq=Number.isSafeInteger(sequence)?sequence:null;
   if(next===colorSource&&(seq===null||seq===colorSequence))return;
   const previousNativeRead=engineRead?.draw&&matchesSample(engineRead,colorSource);
@@ -212,8 +213,8 @@
   if(matchesSample(readEarly,next))engineRead=readEarly;
   readEarly=null;
   if(!applyRead()&&previousNativeRead)document.body.classList.toggle('megulit-line-read',false);
-  if(!pixelFor(next))pixelPaint=matchesSample(pixelEarly,next)?pixelEarly:null;
-  claimPlacement(pixelPaint);pixelEarly=null; /* pixels seen before their source arrived stay; another sentence's never carry over */
+  if(!pixelFor(next)){let at=pixelEarly.findLastIndex(x=>matchesSample(x,next)&&compact(x.text)===compact(next));if(at<0&&matchesSample(pixelEarly.at(-1),next))at=pixelEarly.length-1; /* a loose match (ruby, a stage note) only for the newest */pixelPaint=at>=0?pixelEarly[at]:null;}
+  claimPlacement(pixelPaint); /* pixels seen before their source arrived stay; another sentence's never carry over */
   if(colorDraw&&!colorDraw.claimed&&colorDraw.sourceToken!=null&&colorDraw.sourceToken===sourceToken(next)){colorDraw.claimed=true;waitingDraw=false;paintLine(colorDraw.color,next,colorDraw.style);return;}
   /* A draw already claimed by the previous sequence is retired: a late end for it must not recolour this one, even with the same text. */
   retiredDraw=colorDraw?.claimed?{engine:colorDraw.engine,line:colorDraw.line}:null;colorDraw=null;waitingDraw=true;{const own=pixelFor(next);paintLine(own?.color||'',next,own?.style);}

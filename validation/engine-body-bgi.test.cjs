@@ -93,3 +93,30 @@ test('字的描边跟引擎的字形图走；没有描边的不加',t=>{
  feed(g,'cleared=1',`body=2 at=0 canvas=1280,720 size=24 color=ff000000 pen=${row(3,100,80)} text=夜だ。`);
  assert.equal(drawn().text,'夜だ。');assert.equal(drawn().look,undefined);
 });
+
+test('只有半角字的一行（掲示板的 >>8）：字号跟同样高的全角行一样，不按框高放大',t=>{
+ const g=live(t,UNSEEDED);
+ feed(g,`body=1 at=0 canvas=1280,720 size=24 color=ffffffff pen=${[0,1,2].map(i=>`${100+i*20},80,20`).join(';')} text=朝だ。`,
+  `body=2 at=0 canvas=1280,720 size=24 color=ffffffff pen=100,120,10;110,120,10;120,120,10 text=>>8`);
+ const [wide,narrow]=g.page().lines,high=narrow.rects[0][3];
+ assert.equal(wide.emBox,undefined);assert.equal(Math.round(narrow.emBox*high),20);
+});
+
+test('按住快进时控制文件写 body=0：松开后的第一句引擎还没读到新状态也不写成空白，由游戏自己画',t=>{
+ const g=live(t,UNSEEDED);g.hook.enabled=true;
+ const first=()=>ED.krkrControlText(ED.settings(g.hook.hookDrawProfile())).split('\r\n')[0];
+ assert.match(first(),/ srcHide=1 body=1$/);
+ g.hook.skipKey=true;assert.match(first(),/ body=0$/);assert.doesNotMatch(first(),/srcHide/);
+ g.hook.skipKey=false;assert.match(first(),/ srcHide=1 body=1$/);
+});
+
+test('一次点击出两条（掲示板的投稿者行和正文），文字流只给最后一条：先交前一条，最后停在正文上',async t=>{
+ const g=live(t,UNSEEDED);g.hook.enabled=true;
+ feed(g,`body=1 at=0 canvas=1280,720 size=24 color=ffffffff pen=${row(6,100,80)} text=名無しの生徒`,
+  `body=2 at=0 canvas=1280,720 size=24 color=ffffffff pen=${row(5,100,120)} text=予言って。`);
+ g.hook.deliverSource('予言って。','live');
+ const lines=()=>g.events.map(m=>m.hookSource).filter(Boolean);
+ assert.deepEqual(lines(),['名無しの生徒','予言って。']);
+ await new Promise(r=>setTimeout(r,800));
+ assert.deepEqual(lines(),['名無しの生徒','予言って。'],'之后不再回头补交前一条');
+});

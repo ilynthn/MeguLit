@@ -280,7 +280,7 @@ static bool Install() {
   return true;
 }
 // the dialogue goes to the engine as the script wrote it: a blank answer in its place would lay out nothing
-static bool Keeps() { return Installed && Hide; }
+static bool Keeps() { return Installed && (Hide || EngineBody::Waits); }
 // a CP932 answer with nothing to read in it (spaces of either width, line ends)
 static bool Blank(const std::string &s) {
   for (size_t i = 0; i < s.size(); i++) {

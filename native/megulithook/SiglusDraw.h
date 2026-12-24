@@ -669,10 +669,10 @@ static bool BodyFromControl(const unsigned char *bytes,size_t length){
 static LONG ControlHide=0;
 static bool BodyFound(){return Sig.ok&&Stride&&LineHooked&&!Blocked&&(Installed?FrameHooked!=0:Sig.frame!=0);}
 static bool LoadControl(){
- ControlHide=0;wchar_t tmp[MAX_PATH],file[MAX_PATH+64];DWORD n=GetTempPathW(MAX_PATH,tmp);if(!n||n>=MAX_PATH)return false;
+ ControlHide=0;InterlockedExchange(&EngineBody::Waits,0);wchar_t tmp[MAX_PATH],file[MAX_PATH+64];DWORD n=GetTempPathW(MAX_PATH,tmp);if(!n||n>=MAX_PATH)return false;
  swprintf_s(file,L"%sMeguLit\\draw\\%lu.txt",tmp,GetCurrentProcessId());HANDLE h=CreateFileW(file,GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,0,nullptr);if(h==INVALID_HANDLE_VALUE)return false;
  unsigned char bytes[512];DWORD got=0;BOOL ok=ReadFile(h,bytes,sizeof bytes,&got,nullptr);CloseHandle(h);
- ControlHide=ok?HideFromControl(bytes,got):0;
+ ControlHide=ok?HideFromControl(bytes,got):0;if(ok)EngineBody::AskedMask(bytes,got);if(!ok||!host_connected)InterlockedExchange(&EngineBody::Waits,0);
  bool body=(ControlHide&HIDE_LINE)&&BodyFromControl(bytes,got);
  if(body&&!host_connected){ControlHide=0;body=false;} // nobody listens: the game draws everything itself
  if(body&&!BodyFound()){ControlHide&=~HIDE_LINE;body=false;}
@@ -726,7 +726,8 @@ static bool BlankReply(const wchar_t *text, size_t length) {
 static void LineEntry() { ReplyArea = 0; InterlockedIncrement(&Message); }
 // true = leave the engine's string alone (the hide does the work); false = write the reply, its area shows MeguLit's text
 static bool KeepLine(uintptr_t msg, const wchar_t *text, size_t length) {
-  if (!Installed || !(HideMask & HIDE_LINE)) return false;
+  if (!Installed) return false;
+  if (!(HideMask & HIDE_LINE)) return EngineBody::Waits && BlankReply(text, length);
   if (BlankReply(text, length)) return true;
   ReplyArea = msg + (uintptr_t)Sig.vec; return false;
 }

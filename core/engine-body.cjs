@@ -54,16 +54,25 @@ function typing(h,m){
  t.cells.push(...m.cells);
  h.emit({type:'hookCharRects',engine:m.engine,line:s.message?.key===m.typing?s.message.line:s.line+1,hidden:true,typing:true,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:t.cells.map(c=>c.rect),color:m.color,look:m.look,text:t.cells.map(c=>c.ch).join('')});
 }
+/* the font size of a row with no full-width character (「>>8」 on 素晴らしき日々's message boards): its boxes are half as wide and higher than
+   the font, so the size is the one the last row with boxes as high was set in; 0: the boxes say it themselves, or nothing is known */
+const WIDE=/[\u3000-\u30ff\u3400-\u9fff\uff01-\uff60]/,middle=v=>v.sort((a,b)=>a-b)[v.length>>1];
+function emOf(s,cells){
+ const high=middle(cells.map(c=>c.rect[3])),wide=cells.filter(c=>WIDE.test(c.ch)).map(c=>c.rect[2]);
+ if(wide.length){(s.ems??=new Map()).set(high,middle(wide));if(s.ems.size>32)s.ems.delete(s.ems.keys().next().value);return 0;}
+ return s.ems?.get(high)||0;
+}
 /* the message's places are said again (its text window moved) */
 function move(h,cells){const m=h.engineBody?.message;if(!m||!allowed(h)||cells.length!==m.from+m.cells.length)return;m.cells=cells.slice(m.from);publish(h);}
 function publish(h){
  const s=state(h),m=s.message,text=m.cells.map(c=>c.ch).join('');
  if(!text.trim())return;
- const line={engine:h.profile.engine,line:m.line,hidden:true,sw:m.canvas[0],sh:m.canvas[1],rects:m.cells.map(c=>c.rect),color:m.color,look:m.look,text};
+ const em=emOf(s,m.cells),line={engine:h.profile.engine,line:m.line,hidden:true,...(em?{em}:{}),sw:m.canvas[0],sh:m.canvas[1],rects:m.cells.map(c=>c.rect),color:m.color,look:m.look,text};
  let record;
  try{record=formatChars({...line,ruby:m.ruby});}catch{record=formatChars(line);}/* a reading the record cannot carry: the line goes without */
  if(m.sent===record)return;
- m.sent=record;s.shown={engine:line.engine,line:m.line,hidden:false,sw:line.sw,sh:line.sh,rects:[],text:''};h.charRects(record);
+ m.sent=record;{const page=s.page??=[],row=page.find(p=>p.key===m.key&&p.from===m.from);if(row)row.text=text;else page.push({key:m.key,from:m.from,text,given:false});if(page.length>64)page.shift();}
+ s.shown={engine:line.engine,line:m.line,hidden:false,sw:line.sw,sh:line.sh,rects:[],text:''};h.charRects(record);
 }
 /* a message the game draws itself (nothing is hidden now): the reader leaves the Japanese to it, and takes its readings and translation
    away with it when the page is cleared (clear) */
@@ -74,11 +83,22 @@ function shown(h,m){
  g.cells.push(...m.cells);
  h.emit({type:'hookCharRects',engine:m.engine,line:g.line,hidden:false,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:g.cells.map(c=>c.rect),color:m.color,text:g.cells.map(c=>c.ch).join('')});
 }
+/* one click can put several messages on the page (素晴らしき日々's message boards: the poster's row, then the post) while the text stream hands
+   over only the last of them. The ones before it are lines too and come before it: -> their texts, each given once */
+function before(h,text){
+ const page=h.engineBody?.page;if(!page||!allowed(h))return [];
+ const bare=t=>String(t||'').replace(/[\s\u3000]+/g,''),want=bare(text);if(!want)return [];
+ let at=page.length;while(at-->0&&bare(page[at].text)!==want);
+ if(at<0)return [];
+ const out=page.slice(0,at).filter(p=>!p.given&&/[\p{L}\p{N}]/u.test(p.text)).map(p=>p.text);
+ for(const p of page.slice(0,at+1))p.given=true;
+ return out;
+}
 /* the engine cleared the page */
 function clear(h){
  const s=h.engineBody;if(!s)return;
  if(s.game){const line=s.game.line;s.game=null;h.emit({type:'hookCharRects',engine:h.profile.engine,line,hidden:false,rects:[],text:'',gameDrawn:true});}
- const shown=s.shown;s.message=null;s.shown=null;
+ const shown=s.shown;s.message=null;s.shown=null;s.page=null;
  if(shown)h.charRects(formatChars(shown));
 }
 /* the engine painted the page it had left out: the reader keeps to its translation, as for any line the game shows itself */
@@ -137,4 +157,4 @@ function receive(h,line){
 }
 /* a line this module placed is on the game's page now */
 const standing=h=>!!h&&allowed(h)&&!!h.engineBody?.shown;
-module.exports={OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,reset};
+module.exports={OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,reset};
