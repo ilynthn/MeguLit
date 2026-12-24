@@ -186,6 +186,16 @@ static void Copying(int *sprite, int *shownBy) {
   std::fill(late.begin(), late.end(), 7u); place(page, 0, 0); MajiroBody::Message(full); MajiroBody::Message(part); game(part, 30, 10); Check(!body(), "back from it, the page not in its place yet");
   place(page, 0, 600); look(); Check(body() == 1 && lines(7) == 1024 * 100 && Lines.back().find("pen=30,610,24") != std::string::npos, "back in the dialogue the line is taken back where it stands");
   InterlockedExchange(&MajiroBody::Hide, 0); MajiroBody::GiveBack(); Check(lines(2) == 72 * 24, "and given back when the hide goes off");
+  // the same with a page that is copied onto the shown one (Closed GAME): drawn before any copy, typed in two copies, drawn twice
+  MajiroBody::Clear(); Fresh(); Lines.clear(); InterlockedExchange(&MajiroBody::Hide, 1); sprite[0] = (int)shown; sprite[3] = 400; sprite[6] = 200; sprite[7] = 600;
+  for (auto &c : MajiroLayers::Copies) c = {};
+  for (int pass = 0; pass < 2; pass++) {
+   std::fill(window.begin(), window.end(), 7u); MajiroBody::Message(full); MajiroBody::Message(part); if (pass) for (auto &c : MajiroLayers::Copies) c = {};
+   Check(!Draw(part, 20, 10, hidden, proc), "never copied yet: the game's"); copy(10, 0, 40, 60, 10, 30, 9); copy(10, 0, 120, 60, 10, 30, 9);
+  }
+  look(); look(); Check(body() == 1 && count(7) == 400 * 100 && Lines.back().find("pen=220,640,24") != std::string::npos, "taken over from the page it was copied to");
+  copy(10, 0, 120, 60, 10, 30, 9); Check(count(7) == 400 * 100, "and a later copy of it is left out");
+  InterlockedExchange(&MajiroBody::Hide, 0); MajiroBody::GiveBack(); Check(count(9) == 120 * 60, "and given back as the scripts made it"); std::fill(window.begin(), window.end(), 7u);
   MajiroBody::ByRow = false; MajiroBody::Clear(); sprite[0] = (int)shown; sprite[3] = 400; sprite[6] = 200; sprite[7] = 600;
  }
  MajiroBody::Draw = (uintptr_t)&StringDraw;
