@@ -73,15 +73,23 @@
  function view(){const w={left:0,top:0,right:innerWidth,bottom:innerHeight};/* another host (books, comics, the daily paper) says which part of its window the card may use: below its title bar */{const own=window.__megulitReaderHost?.view?.();if(own)return {left:Math.max(0,Number(own.left)||0),top:Math.max(0,Number(own.top)||0),right:Math.min(innerWidth,Number(own.right)||innerWidth),bottom:Math.min(innerHeight,Number(own.bottom)||innerHeight)};}try{const sx=Number(window.screenX)||0,sy=Number(window.screenY)||0,al=Number(screen.availLeft),at=Number(screen.availTop),
   aw=Number(screen.availWidth),ah=Number(screen.availHeight);if(![al,at,aw,ah].every(Number.isFinite)||aw<200||ah<200)return w;const v={left:Math.max(0,al-sx),top:Math.max(0,at-sy),
   right:Math.min(innerWidth,al+aw-sx),bottom:Math.min(innerHeight,at+ah-sy)};return v.right-v.left>=240&&v.bottom-v.top>=160?v:w;}catch{return w;}}
+ /* 2026-12-24 (an 800x600 game in a 1920x1080 reader window: the card of a short line at the left hung out over the desktop): the reader
+    window covers the monitor, the game only a part of it, so the card goes by the part of view() the game is shown in. A window mostly
+    off the monitor leaves nothing to place a card in: view() then. */
+ function gameView(){const v=view(),a=window.__megulitReaderHost?.view?null:b.gameArea?.();if(!a)return v;
+  const g={left:Math.max(v.left,a.left),top:Math.max(v.top,a.top),right:Math.min(v.right,a.left+a.width),bottom:Math.min(v.bottom,a.top+a.height)};
+  return g.right-g.left>=240&&g.bottom-g.top>=160?g:v;}
  /* last word on placement: whatever the rules above chose, the whole card stays inside the visible area */
  function keepInside(V,margin){if(!card)return;const r=card.getBoundingClientRect();const room=V.bottom-V.top-2*margin;if(r.height>room)card.style.setProperty('max-height',Math.max(120,Math.round(room))+'px','important');
   const s=card.getBoundingClientRect();if(s.top<V.top+margin||s.bottom>V.bottom-margin){card.style.bottom='';card.style.top=Math.round(Math.max(V.top+margin,Math.min(V.bottom-margin-s.height,s.top)))+'px';}
   if(s.left<V.left+margin||s.right>V.right-margin)card.style.left=Math.round(Math.max(V.left+margin,Math.min(V.right-margin-s.width,s.left)))+'px';}
  function more(){if(!card)return;const left=card.scrollHeight-card.clientHeight-card.scrollTop;card.toggleAttribute('data-more',left>4);}
- function place(){if(!card||stopDrag)return;const V=view();
-  // A log lookup shares the log's native visible area, including when its contents reflow.
+ function place(){if(!card||stopDrag)return;
   const node=anchor?.startContainer||anchor;
   const panel=(node?.nodeType===1?node:node?.parentElement)?.closest?.('.megulit-backlog[data-open]')?.getBoundingClientRect();
+  // The log and a card the player dragged may both lie outside the game: they keep to the monitor.
+  const V=panel||card.__megulitMoved?view():gameView();
+  // A log lookup shares the log's native visible area, including when its contents reflow.
   if(panel&&panel.width>48&&panel.height>48){
    V.left=Math.max(V.left,panel.left);V.right=Math.min(V.right,panel.right);
    V.top=Math.max(V.top,panel.top);V.bottom=Math.min(V.bottom,panel.bottom);
@@ -91,7 +99,8 @@
   if(card.__megulitMoved){keepInside(V,12);window.__megulitHitRegionsRefresh?.();return;}
   const rects=hitRects(),u=rects.length?{left:Math.min(...rects.map(r=>r.left)),right:Math.max(...rects.map(r=>r.right)),top:Math.min(...rects.map(r=>r.top)),bottom:Math.max(...rects.map(r=>r.bottom))}:{
    left:innerWidth/2,right:innerWidth/2,top:innerHeight/2,bottom:innerHeight/2};
-  {const line=sentenceRect();if(line&&line.top<=u.bottom&&line.bottom>=u.top){u.top=Math.min(u.top,line.top);u.bottom=Math.max(u.bottom,line.bottom);}}
+  // A page of text can leave no room for a card over or under it: then only the word itself is kept clear.
+  {const line=sentenceRect();if(line&&line.top<=u.bottom&&line.bottom>=u.top&&Math.max(line.top-V.top,V.bottom-line.bottom)>=120+22){u.top=Math.min(u.top,line.top);u.bottom=Math.max(u.bottom,line.bottom);}}
   const keep=anchor?.__megulitKeep||null;if(keep){u.left=Math.min(u.left,keep.left);u.right=Math.max(u.right,keep.right);u.top=Math.min(u.top,keep.top);u.bottom=Math.max(u.bottom,keep.bottom);}
   card.style.removeProperty('max-height');const cap=keep?Math.max(160,Math.round(V.bottom-V.top-24)):cardCap();
   const point=anchorPoint,size=card.getBoundingClientRect(),gap=10,margin=12;

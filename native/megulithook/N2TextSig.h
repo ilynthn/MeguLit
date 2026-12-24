@@ -62,6 +62,8 @@ struct Result {
   bool flat = false; std::uint32_t asked = 0;
   // the address of the engine's own flag: the player has erased the text window (space, right click)
   std::uint32_t erased = 0;
+  // the address of the engine's own state: 190h while a menu, the backlog or a dialog of the game has the screen and the script waits
+  std::uint32_t mode = 0;
   // what the script's font draws around its glyphs, in the layout's own font: the sides (bits), behind it the glyphs' colour and
   // the sides' colour. 0 = the build was not understood there; the observer then leaves the look out and works as before
   std::uint32_t sides = 0;
@@ -162,7 +164,7 @@ inline Result FindFlat(const Seg *s, int ns, const unsigned char *h, std::uint32
   h = One(s, ns, FLATLOGGED, va, n);
   if (!h) { r.why = n ? "several backlog flags" : "no backlog flag"; return r; }
   if (va <= r.step || va - r.step > 0x1000) { r.why = "backlog flag outside the typewriter step"; return r; }
-  r.log = h[7];
+  r.log = h[7]; r.mode = U32(h + 12);
   const unsigned char *d = At(s, ns, r.dirty, 56);
   if (!d || !Match(d, 56, FLATDIRTY)) { r.why = "dirty routine has another shape"; return r; }
   if (d[27] != d[30] || U32(d + 35) != U32(d + 43)) { r.why = "dirty routine reads two transforms"; return r; }
@@ -264,7 +266,7 @@ inline Result Find(const Seg *s, int ns) {
   h = Either(s, ns, LOGGED, LOGGED2, va, n, second);
   if (!h) { r.why = n ? "several backlog flags" : "no backlog flag"; return r; }
   if (va <= r.step || va >= lo) { r.why = "backlog flag outside the typewriter step"; return r; }
-  r.log = h[11];
+  r.log = h[11]; r.mode = U32(h + 20);
   r.ok = true; return r;
 }
 }

@@ -391,6 +391,22 @@ namespace AliceDraw
   // The message's own first sprite still stands, so that is the log's
   static int Setting = 0;   // the sprite whose text is set now
   static bool Standing(unsigned m) { for (int i = 0; i < NP; i++) if (P[i].m == m && !P[i].index && P[i].id != Setting) return true; return false; }
+  // part `id` shows characters of message m from now on
+  static void Own(int id, int state, unsigned m, int index, const char *s, int len)
+  {
+    Part *p = Find(id);
+    if (!p)
+    {
+      if (NP == MaxParts) return;
+      p = &P[NP++]; *p = Part{}; p->id = id; p->want = AskInt(R_GETALPHA, id, 0); p->color = InkOf(id);
+    }
+    p->state = state; p->m = m; p->index = index; p->len = len; memcpy(p->text, s, (size_t)len);
+    p->chars = 0;
+    for (int i = 0; i < len;) { i += CharLen((const uint8_t *)s + i, len - i); p->chars++; }
+    p->seen = p->reported = false;
+    if (Applied) { p->hidden = true; SetAlpha(id, 0); }
+  }
+  static bool (*Restart)(unsigned seq) = nullptr;   // whether a message may not begin again by its characters (Take, standing)
   static void After(int kind, int fn, void **argv, void *ret)
   {
     if (kind != K_PARTS) return;
@@ -408,7 +424,7 @@ namespace AliceDraw
     Part *p = Find(id);
     unsigned m = 0; int index = 0;
     Setting = id;
-    const bool mine = len > 0 && len <= 16 && Take(Q, (const uint8_t *)s, len, &m, &index, 0, LookLoose ? Standing : nullptr);
+    const bool mine = len > 0 && len <= 16 && Take(Q, (const uint8_t *)s, len, &m, &index, 0, Restart ? Restart : LookLoose ? Standing : nullptr);
     if (Trace && len)
     {
       Ev e = {}; e.kind = 't'; e.id = id; e.index = (int)(intptr_t)argv[2]; e.chars = mine; e.len = len > 16 ? 16 : len; memcpy(e.text, s, (size_t)e.len);
@@ -421,16 +437,7 @@ namespace AliceDraw
       return;
     }
     Options::Drop((uintptr_t)id);   // a character of the message that is a caption too
-    if (!p)
-    {
-      if (NP == MaxParts) return;
-      p = &P[NP++]; *p = Part{}; p->id = id; p->want = AskInt(R_GETALPHA, id, 0); p->color = InkOf(id);
-    }
-    p->state = (int)(intptr_t)argv[2]; p->m = m; p->index = index; p->len = len; memcpy(p->text, s, (size_t)len);
-    p->chars = 0;
-    for (int i = 0; i < len;) { i += CharLen((const uint8_t *)s + i, len - i); p->chars++; }
-    p->seen = p->reported = false;
-    if (Applied) { p->hidden = true; SetAlpha(id, 0); }
+    Own(id, (int)(intptr_t)argv[2], m, index, s, len);
   }
   static bool BeforeSafe(int kind, int fn, void **argv)
   {
@@ -545,6 +552,8 @@ namespace AliceDraw
     static F1 Rate = nullptr, Delete = nullptr, PosX = nullptr, PosY = nullptr, Width = nullptr, Height = nullptr;
     static F2 SetRate = nullptr;
     static FT SetText = nullptr;
+    typedef int(__cdecl *F3)(int, int, int);
+    static F3 SetDash = nullptr;
     static volatile LONG Ready = 0;
     static int Tries = 0;
     // the parts library's routine, with the roles as its function numbers
@@ -566,7 +575,7 @@ namespace AliceDraw
     }
     // the characters that are not the message's, in the order the game set them: a caption is a row of them, whole. Where they
     // stand is set after the text, so the rows are put together when they are looked at
-    struct Loose { int sp, len; char text[4]; };
+    struct Loose { int sp, len /* 0: a line drawn for dashes */; char text[4]; };
     enum { MaxLoose = 384 };
     static Loose L[MaxLoose]; static int NL = 0;
     static void Unloose(int sp) { for (int i = 0; i < NL; i++) if (L[i].sp == sp) { memmove(L + i, L + i + 1, sizeof(Loose) * (size_t)(--NL - i)); return; } }
@@ -592,6 +601,7 @@ namespace AliceDraw
         const long x = PosX(first), y = PosY(first), h = Height(first); long right = x;
         for (; i < NL && n + L[i].len <= MaxCaption; i++)
         {
+          if (!L[i].len) break;
           const long at = PosX(L[i].sp);
           if (labs(PosY(L[i].sp) - y) > 2 || at + 2 < right || at - right > h) break;
           memcpy(row + n, L[i].text, (size_t)L[i].len); n += L[i].len; right = at + Width(L[i].sp);
@@ -605,6 +615,69 @@ namespace AliceDraw
       }
       Options::Tell();
     }
+    // The page the player reads: the rows of it that have been drawn. A look back at the scene before (S49: BACK) deletes its
+    // characters and draws another sentence, all at once and with no message of the script machine, and going on draws the page
+    // again in the same way. A character alone does not tell the two apart, the whole page does: only then it is the message's
+    static Piece Page[8]; static int Rows = 0;
+    static bool Never(unsigned) { return true; }
+    static bool Stands(int but)
+    {
+      for (int i = 0; i < NP; i++) if (P[i].id != but) for (int k = 0; k < Rows; k++) if (Page[k].seq == P[i].m) return true;
+      return false;
+    }
+    static void NotePage(int sp)
+    {
+      const AliceDraw::Part *p = Find(sp);
+      if (!p) return;
+      if (!Stands(sp)) Rows = 0;
+      for (int k = 0; k < Rows; k++) if (Page[k].seq == p->m) return;
+      for (int i = 0; i < Q.n && Rows < 8; i++) if (Q.q[i].seq == p->m) { Page[Rows++] = Q.q[i]; return; }
+    }
+    static bool Beside(int left, int right)
+    {
+      const long h = Height(left), gap = PosX(right) - PosX(left) - Width(left);
+      return labs(PosY(left) - PosY(right)) <= 2 && gap >= -2 && gap <= h;
+    }
+    // how many characters loose from `from` on are the whole page; own: they are taken
+    static int Whole(int from, bool own)
+    {
+      int k = from;
+      for (int r = 0; r < Rows; r++)
+      {
+        const Piece &p = Page[r];
+        for (int cur = 0, index = 0; cur < p.len;)
+        {
+          int n = CharLen(p.text + cur, p.len - cur);
+          if (Blank(p.text + cur, n)) { cur += n; continue; }
+          while (k < NL && L[k].len && Blank((const uint8_t *)L[k].text, L[k].len)) k++;
+          if (k == NL) return 0;
+          if (L[k].len) { n = L[k].len; if (p.len - cur < n || memcmp(p.text + cur, L[k].text, (size_t)n)) return 0; }
+          else
+          {
+            n = 0;
+            while (n < 16 && p.len - cur - n >= 2 && p.text[cur + n] == 0x81 && p.text[cur + n + 1] == 0x5c) n += 2;
+            if (!n) return 0;
+          }
+          if (own) Own(L[k].sp, 0, p.seq, index, (const char *)p.text + cur, n);
+          for (int i = 0; i < n;) { i += CharLen(p.text + cur + i, n - i); index++; }
+          cur += n; k++;
+        }
+      }
+      return k - from;
+    }
+    static void LookPage()
+    {
+      if (!Rows || !NL || Stands(-1)) return;
+      for (int i = 0; i < NL; i++)
+      {
+        const int n = Whole(i, false);
+        if (!n || (i && Beside(L[i - 1].sp, L[i].sp)) || (i + n < NL && Beside(L[i + n - 1].sp, L[i + n].sp))) continue;
+        Whole(i, true);
+        memmove(L + i, L + i + n, sizeof(Loose) * (size_t)(NL - i - n)); NL -= n;
+        return;
+      }
+    }
+    static void LookPageSafe() { __try { LookPage(); } __except (EXCEPTION_EXECUTE_HANDLER) { Rows = 0; } }
     static int __cdecl OnSetText(int sp, void *text)
     {
       const int r = SetText(sp, text);
@@ -615,7 +688,26 @@ namespace AliceDraw
       AfterSafe(K_PARTS, R_TEXT, argv, &unused);
       const AliceDraw::Part *p = VmProven ? nullptr : Find(sp);
       if (p) VmProve(p->m);
-      if (Find(sp)) Unloose(sp);
+      if (Find(sp)) { Unloose(sp); NotePage(sp); }
+      return r;
+    }
+    // several dashes in a row are one sprite, a line of a width and a height: the text it stands for is the message's
+    struct Line { virtual const char *Get() { return text; } char text[20]; };
+    static int __cdecl OnSetDash(int sp, int width, int height)
+    {
+      const int r = SetDash(sp, width, height);
+      Unloose(sp);
+      if (NL == MaxLoose) memmove(L, L + 1, sizeof(Loose) * (size_t)--NL);
+      L[NL] = Loose{}; L[NL++].sp = sp;
+      if (!On) return r;
+      Line line = {}; const int n = Dashes(Q);
+      for (int i = 0; i < n; i += 2) { line.text[i] = (char)0x81; line.text[i + 1] = 0x5c; }
+      void *argv[4] = {(void *)(intptr_t)sp, &line, nullptr, nullptr};
+      int unused = r;
+      AfterSafe(K_PARTS, R_TEXT, argv, &unused);
+      const AliceDraw::Part *p = VmProven ? nullptr : Find(sp);
+      if (p) VmProve(p->m);
+      if (Find(sp)) { Unloose(sp); NotePage(sp); }
       return r;
     }
     static int __cdecl OnSetRate(int sp, int rate)
@@ -664,6 +756,7 @@ namespace AliceDraw
     static int __cdecl OnFrame()
     {
       void *argv[4] = {};
+      if (On) LookPageSafe();
       if (On) CoverUpSafe();
       if (On) BeforeSafe(K_PARTS, -1, argv); else if (NP || Applied) GiveBackSafe();
       return Frame();
@@ -694,10 +787,13 @@ namespace AliceDraw
         H[K_PARTS].orig = Named;
         RemoveHook((uintptr_t)GetProcAddress(m, "SP_SetTextSprite"), 0);
         for (const auto &h : hooks) { void *at = (void *)GetProcAddress(m, h.name); ok = ok && MH_CreateHook(at, h.gate, h.orig) == MH_OK && MH_EnableHook(at) == MH_OK; }
+        // an older library may not have it
+        void *dash = (void *)GetProcAddress(m, "SP_SetDashTextSprite");
+        if (dash) ok = ok && MH_CreateHook(dash, (void *)&OnSetDash, (void **)&SetDash) == MH_OK && MH_EnableHook(dash) == MH_OK;
       }
       if (!ok) { Failed = true; State("ToMe_DRAWRUN engine=alicesoft off: %s does not export the sprite calls", file); return false; }
       Covers::Load(m);
-      LookLoose = LookRows;
+      LookLoose = LookRows; Restart = Never;
       MeguLitVmMessage = VmSaid;
       InterlockedExchange(&Ready, 1);
       InterlockedExchange(&Installed, 1);

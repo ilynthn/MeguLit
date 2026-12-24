@@ -10,7 +10,7 @@
 |---|---|---|---|
 | System 3.x | Rance 1–4.2、鬼畜王ランス（SYSTEM35.EXE）、Rance5D（System39.exe） | 每个字一次 GDI `TextOutA`，画进游戏自己的屏幕位图，再 `BitBlt` / `StretchBlt` 到窗口 | 改写游戏模块导入表里的这三个函数 |
 | System4，库是 DLL（2004–2006） | Rance VI、戦国ランス | 脚本调 `SACT2.SP_TextDraw` 把字画进精灵，画之前把这段文字交给 `MsgLogManager.AddString` | 挂这两个 DLL 按名导出的函数 |
-| System4，一个字一个精灵的 DLL（2007–2010） | 带 `DLL\StoatSpriteEngine.dll` 的作品 | 脚本自己排版，一个字一个精灵（`SP_SetTextSprite`），引擎把每个字的图缓存起来，重复的字不再经过 GDI | 挂这个 DLL 按名导出的函数；没有回想库，对白文字取自脚本虚拟机的消息指令（LunaHook 的 System42 钩子，在游戏线程上） |
+| System4，一个字一个精灵的 DLL（2007–2010） | 带 `DLL\StoatSpriteEngine.dll` 的作品 | 脚本自己排版，一个字一个精灵（`SP_SetTextSprite`）；连着的破折号「――」是一个精灵，只给宽高不给文字（`SP_SetDashTextSprite`），按台词接下来的那几个破折号认；回看上一幕时脚本删掉当前句、一次画出别的句子，也没有新的消息指令，所以重画的字要整页都对得上才接回，引擎把每个字的图缓存起来，重复的字不再经过 GDI | 挂这个 DLL 按名导出的函数；没有回想库，对白文字取自脚本虚拟机的消息指令（LunaHook 的 System42 钩子，在游戏线程上） |
 | System4，一个字一个精灵、库在 exe 里（2010–2012） | ランス・クエスト | 脚本先问每个字多宽（`SP_GetFontWidth`），再给每个字一个精灵（`CharSprite_SetChar` / `SetPos`），画之前把这段文字交给 `ADVLogList_AddText` | exe 按名字查库函数，照名字找到每个函数各自挂上；同名函数取离本库最近的 |
 | System4，库在 exe 里（2011 年起） | Rance 01、Rance IX、Rance 03 | 脚本自己排版，一个字一个部件（`Parts_SetText`），画之前把这段文字交给 `ADVLogList_AddText` | 按库名在 exe 里找到库的分发函数，函数序号取自这部游戏自己的 .ain |
 | System4，引擎排版（2018 年起，D3D11） | ランスX | 脚本把整段文字交给 `PartsEngine.SetMessageWindowText`，引擎自己排版，每帧重画 | 按 exe 里自带的类名（RTTI）找到对白窗口 `CGUIMessageWindowView` 和文字精灵 `CTextSprite`，挂窗口的更新、文字精灵的绘制和每个字都要经过的画字函数 |
