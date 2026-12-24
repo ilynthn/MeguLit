@@ -239,8 +239,11 @@ class OverlayPlacement {
       if (m.engine === 'gpu') this.gpuHiding = Date.now();
       else if (m.engine !== 'layout') this.engineHidden = true;
       /* 2026-12-23 source.engineLines: the engine follows its sentences on screen, so one it reports hidden again after it was gone is back
-         (the player closed the game menu) and is placed anew, also on exactly the same boxes */
-      if (id === this.goneId && this.profile?.source?.engineLines === true) { this.goneId = ''; this.lastKey = ''; }
+         (the player closed the game menu) and is placed anew, also on exactly the same boxes.
+         2026-12-25 every engine (cloud runs of RPG Maker MV, Unity: a page of the game's own over the line, closed, then another one): a line the
+         game cleared and reports hidden again with its boxes is on its page again. Kept as gone, it was not placed again after the first page,
+         and the next clear (a save page opening) was taken for one already done: MeguLit's line stayed over that page */
+      if (id === this.goneId) { this.goneId = ''; this.lastKey = ''; }
       this.visibleKey = ''; this.why('placed:' + id + ':' + rects.length, 'placed: line ' + (Number(m.line) || 0) + ', ' + rects.length + ' characters, first box ' + (rects[0] ? [].concat(rects[0]).map(v => Math.round(Number(v) || 0)).join(',') : '-') + ' in client ' + this.client.join('x'));
       this.emitLine({ id, engine: m.engine, text, rects, client: this.client.slice(), ...(m.currentOnly === true && { currentOnly: true }), ...(m.approx === true && { approx: true }), ...style });
       if (m.nameRow && Array.isArray(m.nameRow.rects))
