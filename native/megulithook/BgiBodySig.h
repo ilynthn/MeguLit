@@ -15,6 +15,8 @@ inline std::ptrdiff_t Called(const unsigned char *b, size_t n, size_t at) {
   std::ptrdiff_t t = (std::ptrdiff_t)at + 5 + (std::int32_t)U32(b + at + 1);
   return t >= 0 && (size_t)t + 3 < n && b[t] == 0x55 && b[t + 1] == 0x8b && b[t + 2] == 0xec ? t : -1;
 }
+// the page clear, `p` = its lea r,[window+LAYER]: the build of 2015 hands the colour over in ecx, 1.647 in edx
+inline bool ColorInEcx(const unsigned char *p) { return p[6] == 0x33 && p[7] == 0xc9; }
 // how the typewriter reports the changed rectangle, `j` = its mov eax,[DISPLAY]: mov r,[vtable+PLANE] ; call r ; mov ecx,eax ;
 // mov eax,[DISPLAY] ; push eax ; lea eax,[rect] ; call Update (ret 4)
 inline bool UpdateAt(const unsigned char *b, size_t n, size_t j, Glyph *g) {
