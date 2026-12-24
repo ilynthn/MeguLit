@@ -24,6 +24,8 @@ static volatile LONG Hide = 0, Named = 0; static bool Installed = false;
 static bool Now = false, Leave = false, Typing = false, OddPage = false; static int Rows = 0, Told = 0; static DWORD Drawn = 0; static std::vector<LucaText::Ink> Ink;
 enum : DWORD { Away = 200 }; // ms without the message window: a menu or the log lies over it, or the scene is over
 
+// a menu lies over the window and the game goes on drawing the line under it, darker: the line is the game's as long
+static bool Covered() { return Base[At.nested] && *(u8 **)(Base + At.front) != Base + At.scene; }
 static LucaText::Cell Measure(const u8 *row, const u8 *glyph, wchar_t ch) {
   const u8 *font = LucaText::At<const u8 *>(row, 0x68); const signed char set = (signed char)glyph[0x12];
   if (!font) font = ((FontOf)(Base + At.font))(set < 0 ? -set : 0, glyph[0x16], -1, (signed char)row[0x25]);
@@ -43,7 +45,8 @@ static void End() {
 }
 template <class F> static void Alone(F f) { AcquireSRWLockExclusive(&Lock); __try { f(); } __except (EXCEPTION_EXECUTE_HANDLER) {} ReleaseSRWLockExclusive(&Lock); }
 static void *TextGate(void *text, int alpha, int flag, void *more) {
-  const bool message = (u8 *)_ReturnAddress() == Base + At.said && alpha;
+  bool message = (u8 *)_ReturnAddress() == Base + At.said && alpha;
+  if (message && Covered()) { Alone([] { Page.gone(); }); message = false; }
   if (message) Alone([] { Now = true; Leave = Hide && host_connected && !OddPage; Typing = false; Rows = 0; Ink.clear(); });
   void *r = TextAs(text, alpha, flag, more);
   if (message) { Alone([] { End(); }); Now = false; }

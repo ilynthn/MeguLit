@@ -25,6 +25,8 @@ struct Program {
     height(0x1310); go(0x1340, 0xe8, 0x1100);
     go(0x1510, 0xe8, 0x1100); go(0x1530, 0xe8, 0x1700); go(0x1550, 0xe8, 0x1700); // the name, a second language, the message
     go(0x1704, 0xe9, 0x1300); go(0x1810, 0xe8, 0x1300);                            // the log draws texts and no row of its own
+    put(0x1570, {0x44, 0x38, 0x25, 0, 0, 0, 0, 0x74, 0x13, 0x48, 0x8d, 0x0d, 0, 0, 0, 0, 0x48, 0x39, 0x0d, 0, 0, 0, 0, 0x0f, 0x94, 0xc0});
+    u32(0x1573, 0x3f10 - 0x1577); u32(0x157c, 0x3f20 - 0x1580); u32(0x1583, 0x3f30 - 0x1587);
     const char mark[] = "$C(%d,%d,%d)"; for (size_t i = 0; i < sizeof mark; i++) b[0x3100 + 2 * i] = (unsigned char)mark[i];
   }
   const char *find(LucaBodySig::Found *f) { LucaBodySig::Image m{b.data(), (uint32_t)b.size()}; if (!m.open()) return "not opened"; if (!LucaBodySig::Marked(m)) return "another engine"; return LucaBodySig::Find(m, f); }
@@ -33,12 +35,14 @@ static void Shapes() {
   LucaBodySig::Found f; Program ok; const char *why = ok.find(&f); if (why) printf("%s\n", why);
   Check(!why && f.row == 0x1100 && f.glyphs == 0xd0 && f.font == 0x1080, "the row, its glyphs and the font are found by shape");
   Check(!why && f.text == 0x1700 && f.said == 0x1555 && f.height == 0x3f04, "the message is the last text the window with a name draws");
+  Check(!why && f.nested == 0x3f10 && f.scene == 0x3f20 && f.front == 0x3f30, "the scene, and what stands in front of it");
   auto refused = [](const char *want, std::function<void(Program &)> change) { Program p; change(p); LucaBodySig::Found x; const char *w = p.find(&x); return w && !strcmp(w, want); };
   Check(refused("another engine", [](Program &p) { p.b[0x3100] = 'X'; }), "a program without the colour command is another engine");
   Check(refused("no glyph list", [](Program &p) { p.put(0x1020, {0x48, 0x63, 0xc2, 0x48, 0x6b, 0xc0, 0x1c, 0x48, 0x03, 0x81, 0xd0, 0, 0, 0, 0xc3}); }), "two glyph lists: left alone");
   Check(refused("no opacity", [](Program &p) { p.b[0x1133] = 7; }), "another glyph layout: left alone");
   Check(refused("no message window", [](Program &p) { p.go(0x1820, 0xe8, 0x1100); }), "two windows with a name: left alone");
   Check(refused("no picture size", [](Program &p) { p.b[0x1310] = 0x90; }), "no picture size: left alone");
+  Check(refused("no scene", [](Program &p) { p.b[0x1577] = 0x90; }), "no telling whether a menu is open: left alone");
   Program x86; x86.u16(0x84, 0x14c); Check(!strcmp(x86.find(&f), "not opened"), "a 32-bit program is not read");
 }
 // a row in the engine's layout
@@ -69,7 +73,7 @@ static void Rows() {
   Line e(0, 0); e.add(0xe001, 0, 40); Check(LucaText::Odd(Read(e, &typing)), "a letter of the game's own: the page stays the game's");
 }
 // the gates, on stand-ins: one call site for the message, as in the window's routine
-static int Drew = 0; static Line *Shown = nullptr; static int Screen[2] = {1920, 1080}; static unsigned char Font[0x60000];
+static int Drew = 0; static Line *Shown = nullptr; static int Screen[2] = {1920, 1080}; static unsigned char Scene = 1, *Front = &Scene, Font[0x60000];
 static void *FakeRow(const unsigned char *, int, int, void *) { Drew++; return nullptr; }
 static void *FakeText(void *, int, int, void *) { return LucaBody::RowGate(Shown->row, 255, 1, nullptr); }
 static const unsigned char *FakeFont(int, int, int, int) { return Font; }
@@ -81,12 +85,15 @@ static void Gates() {
   const int cell[2] = {48, 40}; memcpy(Font + 4, cell, 8);
   LucaBody::Base = (unsigned char *)GetModuleHandleW(nullptr); auto rva = [](const void *p) { return (uint32_t)((unsigned char *)p - LucaBody::Base); };
   LucaBody::At.glyphs = 0xd0; LucaBody::At.font = rva((void *)FakeFont); LucaBody::At.height = rva(&Screen[1]); LucaBody::At.said = rva(Message(Where));
+  LucaBody::At.nested = LucaBody::At.scene = rva(&Scene); LucaBody::At.front = rva(&Front);
   LucaBody::RowAs = FakeRow; LucaBody::TextAs = FakeText;
   Check(Frame() == 1, "nobody asked: the game draws its line");
   LucaBody::Hide = 1; Check(Frame() == 0, "asked: from the first frame the line is not drawn"); Sleep(120); Frame();
   Check(Logged("engine=luca body=", "canvas=1920,1080") && Logged("pen=100,516,40;140,516,40"), "and its characters are told with their places");
   LucaBody::RowGate(l.row, 255, 1, nullptr); Check(Drew == 1, "a row outside the message (a name, the log) is drawn");
   Drew = 0; LucaBody::TextGate(nullptr, 255, 1, nullptr); Check(Drew == 1, "a text of another caller is drawn");
+  Logs.clear(); Front = Font; Check(Frame() == 1 && Logged("engine=luca cleared="), "a menu over the window: the line under it is the game's, and the reader's goes");
+  Front = &Scene; Check(Frame() == 0, "the menu closed: hidden again"); Sleep(120); Frame(); Check(Logged("engine=luca body="), "and told again");
   LucaBody::Hide = 0; Check(Frame() == 1, "hide off: the next frame has the line");
   LucaBody::Hide = 1; Check(Frame() == 0, "hide on again"); host_connected = false; Check(Frame() == 1, "MeguLit gone: the next frame has the line"); host_connected = true;
   Frame(); l.g[0x12] = 2; Frame(); Check(Frame() == 1, "a page with a picture in it is the game's");
