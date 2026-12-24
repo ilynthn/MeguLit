@@ -775,7 +775,7 @@
     }
     /* A button of the game takes no part of the translation: rows that would run into one end left of it, and where that leaves
        less than half their width they end above it. */
-    const keys = buttons.rects.length ? buttons.rects.map(mapper(buttons.client)).filter(k => k && k[0] < rb.right && k[0] + k[2] > rb.left) : [];
+    const pressed = buttons.rects.length ? buttons.rects.map(mapper(buttons.client)).filter(Boolean) : [], keys = pressed.filter(k => k[0] < rb.right && k[0] + k[2] > rb.left);
     const met = keys.filter(k => k[1] < Math.min(rb.bottom, last) && k[1] + k[3] > rb.top);
     if (met.length) {
       const room = Math.min(...met.map(k => k[0])) - gap - Math.max(0, rb.left);
@@ -807,7 +807,7 @@
       return near && { ...near, y: near.hi - near.height };
     };
     const beside = () => {
-      const x = line.x + line.h * .5, beyond = others.concat(buttons.rects.map(mapper(buttons.client)).filter(Boolean)).filter(o => o[0] >= line.x - 1 && o[1] < line.y + line.h && o[1] + o[3] > line.y);
+      const x = line.x + line.h * .5, beyond = others.concat(pressed).filter(o => o[0] >= line.x - 1 && o[1] < line.y + line.h && o[1] + o[3] > line.y);
       const room = Math.min(edge, ...beyond.map(o => o[0] - gap)) - x;
       if (room < base * 6) return null;
       const width = row.style.getPropertyValue('max-width');
