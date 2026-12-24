@@ -156,3 +156,67 @@ test('disc images: files are read from a raw bin, an installer disc becomes an i
  assert.equal(await disc.extract(iso,path.join(base,'out2')),2);
  fs.rmSync(base,{recursive:true,force:true});
 });
+
+/* #2190: an import that stops halfway keeps saying what to put back. The first test lets the rollback fail, the second kills the
+   process in the middle of each step, as closing MeguLit during a long copy does. */
+test('a rollback that could not finish can be finished later by restore',async t=>{
+ const {base,game,jp}=setup(),before=tree(game),fsp=require('node:fs/promises');
+ t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
+ const copy=fsp.copyFile,rename=fs.renameSync;
+ t.mock.method(fsp,'copyFile',async(from,to)=>{if(to.endsWith('voice.ypf')){fs.writeFileSync(to,'vo');throw Object.assign(Error('ENOSPC'),{code:'ENOSPC'});}return copy(from,to);});
+ t.mock.method(fs,'renameSync',(from,to)=>{if(to===path.join(game,'pac','ysbin.ypf'))throw Object.assign(Error('EBUSY'),{code:'EBUSY'});return rename(from,to);});
+ await assert.rejects(jio.apply(game,jp,path.join(game,'女装山脉cn1.1.exe')),/IMPORT_ROLLBACK_INCOMPLETE/);
+ t.mock.restoreAll();
+ assert.equal(fs.existsSync(path.join(game,'pac','ysbin.ypf')),false,'the game is half replaced');
+ assert.equal(jio.readManifest(game).adapter,jio.ADAPTER);
+ assert.equal(require('../core/japanese-import.cjs').detect(game,path.join(game,'女装山脈.exe')).state,'imported','the page offers the undo button');
+ await assert.rejects(jio.preview(game,jp),/ALREADY_IMPORTED/,'no second import over a half replaced game');
+ const u=jio.restore(game);
+ assert.deepEqual(u.skipped,[]);assert.equal(u.exe,path.join(game,'女装山脉cn1.1.exe'));
+ assert.deepEqual(tree(game),before);
+});
+
+const CUT=`const fsp=require('node:fs/promises'),fs=require('node:fs'),path=require('node:path');
+const [lib,game,source,exe,step]=process.argv.slice(1),jio=require(lib),copy=fsp.copyFile,rename=fsp.rename;
+const at=(name,to)=>step===name&&!!to;
+fsp.rename=async(a,b)=>{if(at('before-move',b))process.exit(9);await rename(a,b);if(at('after-move',b))process.exit(9);if(at('after-remove',b)&&/update1/.test(b))process.exit(9);};
+fsp.copyFile=async(a,b)=>{if(at('half-replace',b)||at('half-add',b)&&/voice/.test(b)){fs.writeFileSync(b,'scr');process.exit(9);}await copy(a,b);if(at('after-copy',b))process.exit(9);};
+jio.apply(game,source,exe).then(()=>process.exit(step==='none'?0:1),e=>{console.error(e);process.exit(2);});`;
+test('MeguLit closed in the middle of an import: restore puts every file back',async t=>{
+ const {spawnSync}=require('node:child_process'),lib=path.join(__dirname,'..','core','japanese-import-original.cjs');
+ for(const step of ['before-move','after-move','half-replace','after-copy','after-remove','half-add'])await t.test(step,()=>{
+  const {base,game,jp}=setup(),before=tree(game);
+  try{
+   const run=spawnSync(process.execPath,['-e',CUT,lib,game,jp,path.join(game,'女装山脉cn1.1.exe'),step],{encoding:'utf8',windowsHide:true});
+   assert.equal(run.status,9,run.stderr);
+   const u=jio.restore(game);
+   assert.deepEqual(u.skipped,[]);assert.equal(u.exe,path.join(game,'女装山脉cn1.1.exe'));
+   assert.deepEqual(tree(game),before);
+  }finally{fs.rmSync(base,{recursive:true,force:true});}
+ });
+});
+
+test('restore after a cut-off import leaves what the player changed since, and the rest of the undo still works',async()=>{
+ const {base,game,jp}=setup(),{spawnSync}=require('node:child_process'),lib=path.join(__dirname,'..','core','japanese-import-original.cjs');
+ try{
+  assert.equal(spawnSync(process.execPath,['-e',CUT,lib,game,jp,'','half-add'],{windowsHide:true}).status,9);
+  put(game,{'pac/ysbin.ypf':'the player put another file here','update1.ypf':'a new patch'});
+  const u=jio.restore(game);
+  assert.deepEqual(u.skipped.sort(),[path.join('pac','ysbin.ypf'),'update1.ypf']);
+  assert.equal(fs.existsSync(path.join(game,'pac','voice.ypf')),false,'the half copied file is gone');
+  assert.equal(fs.readFileSync(path.join(game,'pac','ysbin.ypf'),'utf8'),'the player put another file here');
+  assert.equal(fs.readFileSync(path.join(game,jio.BACKUP_DIR,'files','pac','ysbin.ypf'),'utf8'),'script-cn','the original stays in the backup');
+  fs.rmSync(path.join(game,'pac','ysbin.ypf'));fs.rmSync(path.join(game,'update1.ypf'));
+  assert.deepEqual(jio.restore(game).skipped,[],'a second try finishes');
+  assert.equal(fs.readFileSync(path.join(game,'pac','ysbin.ypf'),'utf8'),'script-cn');assert.equal(fs.existsSync(path.join(game,jio.BACKUP_DIR)),false);
+ }finally{fs.rmSync(base,{recursive:true,force:true});}
+});
+
+test('a damaged backup stops the restore of a cut-off import before anything moves',async()=>{
+ const {base,game,jp}=setup(),{spawnSync}=require('node:child_process'),lib=path.join(__dirname,'..','core','japanese-import-original.cjs');
+ try{
+  assert.equal(spawnSync(process.execPath,['-e',CUT,lib,game,jp,'','after-remove'],{windowsHide:true}).status,9);
+  put(game,{[path.join(jio.BACKUP_DIR,'files','pac','ysbin.ypf')]:'broken'});const now=tree(game);
+  assert.throws(()=>jio.restore(game),/RESTORE_HASH_MISMATCH/);assert.deepEqual(tree(game),now);
+ }finally{fs.rmSync(base,{recursive:true,force:true});}
+});

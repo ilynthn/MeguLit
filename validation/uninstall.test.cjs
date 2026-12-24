@@ -211,3 +211,18 @@ test('the uninstaller ships: setup\\uninstall.ps1 (UTF-8 with BOM) and services\
  assert.match(fs.readFileSync(path.join(repo,'setup','setup-runtime.ps1'),'utf8'),/Register-Uninstall/);
  assert.match(fs.readFileSync(path.join(repo,'services','bridge.cjs'),'utf8'),/case 'uninstall_open'/);
 });
+
+test('uninstalling undoes an import that was cut off, and never deletes originals it cannot place (#2190)',()=>{
+ const base=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-uninstall-cut-')),B='.megulit-japanese-import';
+ const undo=dir=>U.execute({games:[U._internal.gamePlan(base,{dir,ids:new Set(),title:''})].filter(Boolean),registry:[],shortcuts:[],external:[],root:{path:base,remove:[]},keepData:true},{leaveRoot:true,registry:fakeRegistry()});
+ try{
+  const cut=path.join(base,'cut');w(path.join(cut,'a.xp3'),'half');w(path.join(cut,B,'files','a.xp3'),'original');
+  w(path.join(cut,B,'manifest.json'),JSON.stringify({version:1,adapter:'original-files',state:'writing',previousExe:'',files:[]}));
+  w(path.join(cut,B,'files.jsonl'),JSON.stringify({file:'a.xp3',kind:'replace',originalSha256:sha('original')})+'\n');
+  undo(cut);assert.equal(r(path.join(cut,'a.xp3')),'original');assert.equal(has(path.join(cut,B)),false);
+  const old=path.join(base,'old');w(path.join(old,B,'files','a.xp3'),'original');
+  undo(old);assert.equal(r(path.join(old,B,'files','a.xp3')),'original','an older cut-off import has no manifest; this is the only copy');
+  const empty=path.join(base,'empty');fs.mkdirSync(path.join(empty,B,'files'),{recursive:true});
+  undo(empty);assert.equal(has(path.join(empty,B)),false,'an empty backup folder is still removed');
+ }finally{fs.rmSync(base,{recursive:true,force:true});}
+});
