@@ -402,6 +402,9 @@ DWORD WINAPI Writer(void *) {
   }
   std::deque<std::string> batch;
   EnterCriticalSection(&Gate); batch.swap(Out); LeaveCriticalSection(&Gate);
+  // 2026-12-24 (KiriKiri2 live: MeguLit ended by force, the text window stayed empty). A sentence that waits for its click writes nothing, so
+  // a pipe nobody reads any more was never noticed and the hide stayed on. An empty line a second asks; HookBridge passes over it.
+  if (batch.empty()) batch.push_back("");
   for (auto &line : batch) {
    std::string data = line + "\n";
    DWORD done = 0;

@@ -6,6 +6,8 @@
    for the engine and only the drawn piece is delivered. A row the engine never begins to draw is delivered by itself after a moment. */
 const QUIET_MS = 1500;
 const flat = v => String(v || '').replace(/[\s　]/gu, '');
+/* a game that draws its shadow first hands every character over twice */
+const single = v => { const c = [...v]; return c.length % 2 || c.some((x, i) => x !== c[i ^ 1]) ? v : c.filter((_, i) => i % 2).join(''); };
 
 class DrawnPieces {
   constructor(hooks, draw) {
@@ -24,11 +26,19 @@ class DrawnPieces {
     this.timer = setTimeout(() => this.release(), QUIET_MS); this.timer.unref?.();
     return true;
   }
+  /* the last line of a stream picked while the game runs on. true = the engine has said what is on screen since, so it is an old line */
+  history() {
+    if (this.pid !== this.h.gamePid?.() || !this.said) return false;
+    this.h.trace?.('drawn pieces: the last line of the new stream is not shown, the engine drew a later one');
+    return true;
+  }
   release() {
     const held = this.held; this.held = null;
     /* the engine is drawing a sentence and will answer, or this is a late piece of the one it just finished */
     if (!held || this.beganAt > this.endedAt || this.beganAt >= held.at - 300) return;
-    if (held.at - this.endedAt < QUIET_MS && this.said.includes(flat(held.text))) return;
+    /* the engine says its backlog page is up: the row is that page being laid out */
+    if (this.h.engineLog?.open) { this.h.trace?.('drawn pieces: a row of the backlog page is not the line'); return; }
+    if (held.at - this.endedAt < QUIET_MS && this.said.includes(single(flat(held.text)))) return;
     this.h.trace?.('drawn pieces: nothing drawn for the stream row, delivered as it is');
     this.h.emitSource(held.text, held.origin, '', 0, held.authority);
   }

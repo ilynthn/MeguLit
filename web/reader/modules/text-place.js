@@ -278,8 +278,18 @@
       });
     }
   }
+  /* placement.unplacedKeepsSize (2026-12-24, a line of a KiriKiri game drawn at 51 px between lines of 36): the characters of a sentence that
+     stood on the game's own places say how large this game's text is; a line without places is drawn at that size, not at the reader's
+     general one. Kept as a share of the client, so a resized game keeps it too. A size the player chose stays the player's. */
+  let placedEm = 0;
+  const clientWide = () => { const i = b.galLayoutInfo?.(); return i?.clientWidth ? i.clientWidth / (devicePixelRatio || 1) : innerWidth; };
+  function keepSize() {
+    const w = target(); if (!w) return;
+    if (on && placedEm > 0 && profileOn('placement.unplacedKeepsSize') && b.galPreferences?.()?.sizeSource !== 'user') set(w, '--megulit-gal-jp-size', Math.round(placedEm * clientWide() * 100) / 100 + 'px');
+    else w.style.removeProperty('--megulit-gal-jp-size');
+  }
   function release(fallback = false, repin = true) {
-    clearBand();
+    clearBand(); keepSize();
     document.querySelector('.megulit-script-history')?.remove();
     document.body.classList.remove('megulit-native-cells', 'megulit-row-typing');
     if (!page) document.body.classList.remove('megulit-placed');
@@ -864,6 +874,7 @@
     return fontPx(boxes, cjk, emBox);
   }
   function placeGlyphs(sentence, place, size, geom, reported = place, vertical = false) {
+    if (size > 0 && !sentence.classList.contains('megulit-old-line')) placedEm = size / clientWide();
     let rubyMoved = false;
     if (sentence.classList.contains('megulit-vertical') !== vertical) {
       sentence.classList.toggle('megulit-vertical', vertical); rubyMoved = true;
@@ -1708,7 +1719,7 @@
   };
   b.textPlaceExtra = m => { extras = { items: Array.isArray(m?.items) ? m.items.filter(i => i && typeof i.text === 'string' && Array.isArray(i.rects)) : [], client: Array.isArray(m?.client) ? m.client : null }; schedule(); };
   let modeGame = null;
-  b.textPlaceMode = m => { on = m?.on === true; document.body.classList.toggle('megulit-anchor-mode', on && anchorMode); if (on) bindAdvance(); if (!on) stale.clear(); if (!on) waits.clear(); if (!on) { orphans = []; orphanWait = null; } const g = m && 'game' in m ? String(m.game || '') : modeGame; if (!on || g !== modeGame) { typePreview(null); anchor = null; anchorLine = ''; } modeGame = g; if (!on) { document.body.classList.remove('megulit-place-gone'); if (pageOwn) { pageOwn = false; briefSync(false); } line = null; drawnByGame = ''; if (page) { page = null; pageGone(); } } schedule(); };
+  b.textPlaceMode = m => { on = m?.on === true; if (!on) placedEm = 0; document.body.classList.toggle('megulit-anchor-mode', on && anchorMode); if (on) bindAdvance(); if (!on) stale.clear(); if (!on) waits.clear(); if (!on) { orphans = []; orphanWait = null; } const g = m && 'game' in m ? String(m.game || '') : modeGame; if (!on || g !== modeGame) { typePreview(null); anchor = null; anchorLine = ''; } modeGame = g; if (!on) { document.body.classList.remove('megulit-place-gone'); if (pageOwn) { pageOwn = false; briefSync(false); } line = null; drawnByGame = ''; if (page) { page = null; pageGone(); } } schedule(); };
   /* 2026-11-21 (owner's recording 08:28, 千恋＊万花): game-fit.js measured the reader on its own place in the gap between two lines and cut the
      next line's translation; while this module anchors lines on the game's place it owns their layout, gaps included */
   b.textPlaceOwns = () => on && anchorMode && (!!anchor || !!bandWindow);

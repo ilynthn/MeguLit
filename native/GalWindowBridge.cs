@@ -87,6 +87,10 @@ public class GalWindowBridge {
     static CaptureSchedule.FrameGroup ScriptRowFrames;
     static readonly ObservationPlan ProbeFrames=new ObservationPlan();
     static bool SceneBackEnabled;
+    // page.coveredByPage: the wheel over the game since the last tick (1 up, 2 down) and the log keys, inputs that open or close its pages
+    static bool ScenePages,PageKeyDown;
+    static int SceneWheel;
+    static void GameWheel(IntPtr under,int delta){if(delta!=0&&under!=IntPtr.Zero&&(under==GetAncestor(Target,2)||under==GetAncestor(Overlay,2)))Interlocked.Exchange(ref SceneWheel,delta>0?1:2);}
     static void BindCapture(IntPtr target){
         SceneBackEnabled=false;
         CaptureSchedule.Diagnostic=s=>Emit(new{type="pageLocateStatus",status=s});
@@ -735,7 +739,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         else if(type=="visualPage"){if(Schedule!=null){if(Bool(d,"settled")){Recovering=false;Schedule.Search(false);if(PageLocate!=null)PageLocate.ClearScannedText();}Schedule.Next();}}
         else if(type=="choicePanel"){if(Schedule!=null)Schedule.ChoicePanel(Bool(d,"visible"));}
         else if(type=="captureProfile"){
-            SceneBackEnabled=Bool(d,"sceneBack");
+            SceneBackEnabled=Bool(d,"sceneBack");ScenePages=Bool(d,"coveredByPage");ReaderPointerGate.WheelSeen=ScenePages?GameWheel:(Action<IntPtr,int>)null;
             lock(Scene)Scene.ReferenceAspect=Num(d,"sceneAspect",0);
             if(Schedule!=null)Schedule.Recovery(Bool(d,"recovery"));
         }
@@ -1099,8 +1103,9 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
     static int ObservationBusy;
     static System.Drawing.Bitmap MarkerObservation;
     // The player's click or key on the game (Tick's input edge): the scene probe's comparison and its frames start from it.
-    static void SceneInput(DateTime now){
-        lock(Scene){Scene.Input(now);Recovering=Schedule!=null&&Schedule.MayRecover&&Scene.AwaitingChange;}
+    static void SceneInput(DateTime now){SceneInput(now,false);}
+    static void SceneInput(DateTime now,bool page){
+        lock(Scene){Scene.Input(now,page);Recovering=Schedule!=null&&Schedule.MayRecover&&Scene.AwaitingChange;}
         ProbeFrames.Input(now);
         if(Schedule!=null){Schedule.Next();Schedule.Search(Recovering);}
     }
@@ -1112,8 +1117,8 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         if(schedule.Paused&&!recovery){if(!ObserveBoxReturn(window,width,height,schedule,epoch)&&schedule.Allows(CaptureSchedule.Use.Presence)&&CoverDue()&&Interlocked.CompareExchange(ref ObservationBusy,1,0)==0)ObserveCover(window,width,height,schedule,epoch);return;}
         if(recovery&&!schedule.RecoveryDue)return;
         if(Interlocked.CompareExchange(ref ObservationBusy,1,0)!=0)return;
-        CaptureSchedule.Use use;CaptureSchedule.FrameGroup group;bool first;
-        if(!ProbeFrames.Take(epoch,recovery,WaitMarker!=null&&WaitMarker.WantsPicture,DateTime.UtcNow,out use,out group,out first)){
+        CaptureSchedule.Use use;CaptureSchedule.FrameGroup group;bool first,looking;lock(Scene)looking=Scene.Looking;
+        if(!ProbeFrames.Take(epoch,recovery,WaitMarker!=null&&WaitMarker.WantsPicture||looking,DateTime.UtcNow,out use,out group,out first)){
             if(recovery||!CoverDue()){Interlocked.Exchange(ref ObservationBusy,0);return;}
             ObserveCover(window,width,height,schedule,epoch);return;
         }
@@ -1130,7 +1135,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
                     lock(Scene){
                         string old=Scene.Reason;
                         bool? visible=Scene.Step(frame,DateTime.UtcNow);
-                        if(visible.HasValue)Emit(new{type="dialogScene",visible=visible.Value,reason=Scene.Reason,box=Scene.Box,inputAt=Scene.InputMillis});
+                        if(visible.HasValue)Emit(new{type="dialogScene",visible=visible.Value,page=Scene.Page,reason=Scene.Reason,box=Scene.Box,inputAt=Scene.InputMillis});
                         else if(Scene.Reason!=old&&Scene.Reason.StartsWith("kept"))Emit(new{type="dialogSceneKept",reason=Scene.Reason});
                         if(!Scene.AwaitingChange){Recovering=false;schedule.Search(false);}
                         confirm=Scene.AwaitingChange&&!visible.HasValue;
@@ -1168,7 +1173,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
                     lock(Scene){
                         Scene.LineStands=schedule.LineStands;
                         bool? visible=Scene.Step(frame,DateTime.UtcNow);Scene.LineStands=false;
-                        if(visible.HasValue)Emit(new{type="dialogScene",visible=visible.Value,reason=Scene.Reason,box=Scene.Box,inputAt=Scene.InputMillis});
+                        if(visible.HasValue)Emit(new{type="dialogScene",visible=visible.Value,page=Scene.Page,reason=Scene.Reason,box=Scene.Box,inputAt=Scene.InputMillis});
                     }
                     CoverStep(frame,System.Drawing.Point.Empty,width,height);
                 }
@@ -1244,10 +1249,15 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             else{sceneBack=GetAsyncKeyState(0x1B)<0;sceneInput=sceneBack||GetAsyncKeyState(0x20)<0||GetAsyncKeyState(0x0D)<0;}
         }
         if(sceneInput&&!ReaderMenuDown){
-            GameUi.Clear();SceneInput(DateTime.UtcNow);
+            GameUi.Clear();SceneInput(DateTime.UtcNow,ScenePages&&sceneBack);
             if(sceneBack&&SceneBackEnabled&&CoverEnabled&&!IsIconic(Target))Emit(new{type="sceneBack"});
         }
         ReaderMenuDown=sceneInput;
+        int wheel=Interlocked.Exchange(ref SceneWheel,0);
+        if(ScenePages&&foregroundGame&&!MenuOpen&&!LookupOpen){
+            bool key=GetAsyncKeyState(0x21)<0||GetAsyncKeyState(0x26)<0,keyed=key&&!PageKeyDown;PageKeyDown=key;
+            if(!sceneInput&&(wheel!=0||keyed))SceneInput(DateTime.UtcNow,wheel==1||keyed);
+        }
 
         Rect uiRect;var uiOrigin=new Point();
         if(Target!=IntPtr.Zero&&GetClientRect(Target,out uiRect)&&ClientToScreen(Target,ref uiOrigin))GameUi.Tick(Target,new System.Drawing.Rectangle(uiOrigin.X,uiOrigin.Y,uiRect.Right,uiRect.Bottom),foregroundGame&&!MenuOpen&&!LookupOpen&&!IsIconic(Target));

@@ -96,3 +96,18 @@ test('source() still runs its entry steps: the source gates, the video stop, Uta
  r.clock.now+=3000;r.line('四行目、旅の前の日<dash=2>。');
  assert.equal(r.read().at(-1),'四行目、旅の前の日――。','Utage <dash=2> becomes two dashes (core/utage-text.cjs), only source() does that');
 });
+
+/* 2026-12-24 cloud runs of two KiriKiri games nobody calibrated: rows of the page (「嫌い」女性教師「…」, a layer's name) had never been read
+   as they stood, were taken for the story going on, and were the current line once the page closed. There the engine's own drawing is the
+   line (source.drawnPieces), and it draws nothing while its page is up. */
+test('backlog open, the engine draws its own lines: what the stream says meanwhile is never the line, nor is a row held from just before',async t=>{
+ const r=await rig(t);r.h.setProfile(require('../core/profiles/index.cjs').profileFor({engine:'kirikiri'}));r.h.krkrChars={pid:r.h.gamePid(),n:5};
+ const {DrawnPieces}=require('../core/drawn-pieces.cjs');
+ r.line('「大っ嫌い」');await r.settle(50);const n=r.read().length;
+ r.clock.now+=5000;await r.log('open');
+ r.clock.now+=300;r.line('「嫌い」女性教師「そんな乱暴な人、嫌いよね？」');await r.settle(50);
+ assert.equal(r.read().length,n);assert.deepEqual(dialog(r),[false],'the page is still open');
+ const pieces=new DrawnPieces(r.h,Symbol('draw'));
+ pieces.split=true;pieces.pid=r.h.gamePid();pieces.stream('「嫌い」女性教師「そんな乱暴な人、嫌いよね？」','live');clearTimeout(pieces.timer);pieces.release();
+ assert.equal(r.read().length,n);
+});

@@ -40,6 +40,14 @@ public sealed class GameSceneProbe : IDisposable {
  public double ReferenceAspect {
   set{if(value!=referenceAspect){referenceAspect=value;lastView=baseView=null;}}
  }
+ // page.coveredByPage: the input was one a player opens the game's own pages with (wheel up, Page Up, right click, Escape), never one that
+ // completes a line. Such a page is often see-through (the backlog over the darkened scene), so each cell changes less than for a new scene;
+ // it hides the line like the text window going away, and the band under the line looking as it did is the return.
+ const int PageMs=300;
+ bool look;
+ DateTime pageAt;
+ public bool Page;
+ public bool Looking { get { return look&&!hidden&&baseline!=null; } }
  DateTime inputAt, next, candidateAt;
  bool hidden,boxHidden;
  DateTime boxAt;
@@ -65,19 +73,22 @@ public sealed class GameSceneProbe : IDisposable {
  public bool Hidden { get { return hidden; } }
  public bool BoxHidden { get { return hidden&&boxHidden; } }
 
- public void Reset(){ReferenceAspect=0;last=null;baseline=null;lastBox=null;baseBox=null;linePicture=lineBox=null;changed=returned=0;hidden=boxHidden=false;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
+ public void Reset(){ReferenceAspect=0;last=null;baseline=null;lastBox=null;baseBox=null;linePicture=lineBox=null;changed=returned=0;hidden=boxHidden=look=Page=false;pageAt=DateTime.MinValue;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
  // the game's next line, or nothing
  public void Line(){linePicture=lineBox=null;Settle();}
  // the comparison is over, the line is still the same
- void Settle(){baseline=null;baseBox=null;changed=returned=seen=0;hidden=boxHidden=false;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
+ void Settle(){baseline=null;baseBox=null;changed=returned=seen=0;hidden=boxHidden=look=false;pageAt=DateTime.MinValue;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
  public void Input(){Input(DateTime.UtcNow);}
  // The first observation of a line can still show the previous animation.
  // Reuse a settled probe only until the next input freezes the comparison.
  public void SettledFrame(Bitmap image){
   if(!hidden&&baseline==null)Step(image,DateTime.UtcNow);
  }
- public void Input(DateTime at){
+ public void Input(DateTime at){Input(at,false);}
+ public void Input(DateTime at,bool page){
+  if(page&&!hidden&&baseline!=null){look=true;inputAt=at;seen=0;return;}
   if(hidden||baseline!=null||last==null)return;
+  look=page;pageAt=DateTime.MinValue;
   baseView=lastView;baseClient=lastClient;
   if(linePicture==null){linePicture=last;lineBox=lastBox;}
   baseline=last;baseBox=lastBox;inputAt=at;changed=seen=0;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;
@@ -153,7 +164,18 @@ public sealed class GameSceneProbe : IDisposable {
   }
   if(candidateAt==DateTime.MinValue){
    double bandDelta=Difference(baseBox,box,BandCell);
-   if(delta<=StillPicture&&bandDelta>=BoxOnly){if(boxAt==DateTime.MinValue)boxAt=now;else if((now-boxAt).TotalMilliseconds>=BoxSettleMs){hidden=boxHidden=true;Box=true;returned=0;Reason="text window hidden: box "+Math.Round(bandDelta*100)+"%, picture "+Math.Round(delta*100)+"%";return false;}return null;}
+   if(look){
+    // the page that was up before this input is closed: the line's own picture is no page
+    bool page=bandDelta>=BoxGone&&Difference(baseline,pixels,BandCell)>=Changed&&
+     !(Difference(linePicture,pixels)<=Returned&&Difference(lineBox,box,BandCell)<=Returned);
+    if(page){
+     if(pageAt==DateTime.MinValue)pageAt=now;
+     else if((now-pageAt).TotalMilliseconds>=PageMs){hidden=boxHidden=Box=Page=true;returned=0;Reason="a page of the game over the line: box "+Math.Round(bandDelta*100)+"%";return false;}
+     return null;
+    }
+    pageAt=DateTime.MinValue;
+   }
+   if(delta<=StillPicture&&bandDelta>=BoxOnly){if(boxAt==DateTime.MinValue)boxAt=now;else if((now-boxAt).TotalMilliseconds>=BoxSettleMs){hidden=boxHidden=true;Box=true;Page=false;returned=0;Reason="text window hidden: box "+Math.Round(bandDelta*100)+"%, picture "+Math.Round(delta*100)+"%";return false;}return null;}
    boxAt=DateTime.MinValue;
    if(Full){
     if(delta>=Changed){if(changed==0)changedAt=now;changed++;}else changed=0;
@@ -172,7 +194,7 @@ public sealed class GameSceneProbe : IDisposable {
   if(delta<Changed){candidateAt=DateTime.MinValue;changed=0;return null;}
   if((now-candidateAt).TotalMilliseconds<SettleMs)return null;
   double boxDelta=Difference(baseBox,box);
-  if(boxDelta>=BoxGone){hidden=true;Box=false;Reason="scene changed "+Math.Round(delta*100)+"%, box "+Math.Round(boxDelta*100)+"%";return false;}
+  if(boxDelta>=BoxGone){hidden=true;Box=Page=false;Reason="scene changed "+Math.Round(delta*100)+"%, box "+Math.Round(boxDelta*100)+"%";return false;}
   // The picture changed but the dialogue-box band did not: a background or CG behind a box that is still there.
   Reason="kept: picture changed "+Math.Round(delta*100)+"% but box only "+Math.Round(boxDelta*100)+"%";Settle();return null;
  }
@@ -180,7 +202,7 @@ public sealed class GameSceneProbe : IDisposable {
  // decision before the pause say nothing about the picture now, so the counting starts again with the first one after it,
  // the pictures seen since the input too (giving up needs three, Step). The baseline and a line already hidden stay.
  internal void Resumed(DateTime now){
-  if(tickedAt!=DateTime.MinValue&&(now-tickedAt).TotalMilliseconds>RecentMs){changed=returned=seen=0;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
+  if(tickedAt!=DateTime.MinValue&&(now-tickedAt).TotalMilliseconds>RecentMs){changed=returned=seen=0;candidateAt=DateTime.MinValue;boxAt=pageAt=DateTime.MinValue;}
   tickedAt=now;
  }
  public bool? Tick(IntPtr target,int w,int h){
@@ -255,6 +277,17 @@ public sealed class GameSceneProbe : IDisposable {
     // the menu closes, the dialogue shows for a moment, the backlog comes up: not back; and what comes up right after it was back hides it
     p.LineStands=true;p.Line();run(day,170);p.Input(t);if(run(cg,2000)!=false||run(day,170)==true||run(cg,600)==true||run(day,900)!=true||run(cg,2000)!=false||run(day,900)!=true)return false;p.LineStands=false;
     p.Line();run(night,170);p.Input(t);run(night,2600);p.Input(t);if(run(cg,2000)!=false||run(day,600)==true||run(night,600)!=true)return false;}
+   // a page the player opened over the line (the backlog on a wheel up), see-through: gone at once with or without immersion, back when
+   // the band is, though a sprite moved meanwhile. The same change after a click is no page, nor is a background change behind the box,
+   // nor the line's own picture when that input closes a page.
+   using(var log=pic(Color.FromArgb(95,155,185),Color.FromArgb(55,70,85)))using(var moved=pic(Color.SkyBlue,Color.FromArgb(30,30,60)))using(var menu2=pic(Color.Black,Color.Black)){
+    using(var g=Graphics.FromImage(moved))g.FillRectangle(Brushes.Black,240,0,160,250);
+    foreach(bool full in new[]{true,false}){p.Full=full;
+     p.Line();run(day,170);p.Input(t,true);if(!p.Looking||run(log,700)!=false||!p.Box||!p.Page||p.Looking)return false;
+     if(run(log,3000)==true||run(moved,600)!=true||!p.Page)return false;
+     p.Line();run(day,170);p.Input(t);if(p.Looking||run(log,2600)==false)return false;
+     p.Line();run(day,170);p.Input(t,true);if(run(night,2600)==false)return false;}
+    p.Line();run(day,170);p.Input(t);run(menu2,170);p.Settle();run(menu2,170);p.Input(t,true);if(run(day,2600)==false)return false;}
    // E578: with immersion off (Full=false) a scene change is left alone, the text window is still followed.
    using(var bare2=pic(Color.SkyBlue,Color.SkyBlue)){p.Full=false;p.Line();run(day,170);p.Input();if(run(cg,2000)==false)return false;p.Line();run(day,170);p.Input();if(run(bare2,1000)!=false||!p.Box)return false;if(run(day,600)!=true)return false;p.Full=true;}
   }

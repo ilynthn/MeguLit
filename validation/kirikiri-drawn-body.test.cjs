@@ -32,3 +32,28 @@ test('a game nobody calibrated (source.drawnPieces): what the message layer drew
  const profile=Profiles.profileFor({engine:'kirikiri'});assert.equal(profile.source.drawnPieces,true);
  assert.deepEqual(play(t,profile),['セーブしました。','ロードしました。']);
 });
+
+/* 2026-12-24 live 沖縄スレイブアイランド (KiriKiri2): the selected stream was left for another one, whose last line (the sentence before) came as
+   history and became the line on screen; and its 「。。」, every character twice, was taken for a line the engine had not drawn. */
+function drawn(t){
+ t.mock.timers.enable({apis:['setTimeout']});let now=100000;const events=[];
+ const hook=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},m=>events.push(m),()=>{},()=>now);
+ clearInterval(hook.timer);hook.trace=()=>{};hook.send=()=>{};t.after(()=>hook.stop());
+ hook.setProfile(Profiles.profileFor({engine:'kirikiri'}));
+ const {DrawnPieces}=require('../core/drawn-pieces.cjs'),shown=[],h=Object.assign(Object.create(hook),{emitSource:text=>shown.push(text),originalTextFor:text=>text,gamePid:()=>7,lastSource:'',lastSourceAt:0});
+ return {hook,h,pieces:new DrawnPieces(h,Symbol('draw')),shown,tick:ms=>{now+=ms;t.mock.timers.tick(ms);}};
+}
+test('the last line of a stream picked later is not the line on screen once the engine has drawn one',t=>{
+ const {pieces,tick}=drawn(t);
+ assert.equal(pieces.history(),false,'nothing drawn yet: the history line is all there is');
+ pieces.stream('前の文です。','live');pieces.begin();tick(100);pieces.end('今の文です。');
+ assert.equal(pieces.history(),true);
+});
+test('a late piece of the drawn sentence with every character twice is not a line of its own',t=>{
+ const {pieces,shown,tick}=drawn(t);
+ pieces.stream('静かだ。次だ。','live');pieces.begin();tick(100);pieces.end('静かだ。');shown.length=0;
+ tick(400);pieces.stream('。。','live');tick(2000);
+ assert.deepEqual(shown,[]);
+ tick(2000);pieces.stream('別の行。','live');tick(2000);
+ assert.deepEqual(shown,['別の行。'],'a row the engine never drew still comes');
+});
