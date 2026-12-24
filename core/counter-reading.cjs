@@ -153,7 +153,7 @@ const HOW_MANY = { '匹': 'びき', '本': 'ぼん', '杯': 'ばい', '発': '�
 const LASTS = new Set(['経つ', 'たつ', '立つ', '待つ', 'かかる', '掛かる', '過ぎる', '耐える', '持つ', 'もつ', '遅れる', '続く', '残る', '寝る', '眠る', '休む', '走る', '歩く', '潜る', '煮る', '茹でる']);
 function minutes(prev, next, after) {
   if (prev?.surface === 'あと' || prev?.surface === '後') return true;
-  if (/^(?:どうぞ|どうか|なにとぞ|何卒)$/.test(prev?.surface)) return false; // どうぞ何分、よろしく
+  if (/^(?:どうぞ|なにとぞ|何卒)$/.test(prev?.surface) && (!next || next.grammar?.[0] === '補助記号')) return false; // どうぞ何分。
   if (!next || /^[。！？!?」』]/.test(next.surface)) return true;
   if (['後', '前', '間', '何'].includes(next.surface)) return true;
   const [kind] = next.grammar || [];
