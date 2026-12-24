@@ -18,6 +18,7 @@
 const fs=require('node:fs'),path=require('node:path'),net=require('node:net'),http=require('node:http');
 const {formatChars}=require('./text-paths.cjs');
 /* engine-draw: the RPG Maker MV/MZ reader (engine layer) rides along with the DOM page script */
+const {evaluate}=require('./cdp-report.cjs');
 const {RPGM_SCRIPT}=require('./text-paths-rpgm.cjs');
 
 /* ---- which games: a Chromium shell next to the program (generic, any web engine) ---------------------------------- */
@@ -127,6 +128,15 @@ const PAGE_SCRIPT=String.raw`(function(){
    if(n){var cs=getComputedStyle(n.parentElement);if(S.cfg.look&&body)S.look=lookOf(cs);c=hex(cs.webkitTextFillColor)||hex(cs.color)||hex(cs.textShadow);}}catch(e){}
   try{if(on)el.setAttribute('data-megulit-hide','');root.forEach(function(a){h.setAttribute(a,'');});if(on||root.length)getComputedStyle(el).color;}catch(e){}
   h.removeAttribute('data-megulit-still');return c;}
+ /* 2026-12-24 (MAMIYA: the reading of 花 stood on the name 老婆, centred right above the message): the lower edge of the name over the line's
+    first row, client pixels; the reader's readings stay under it (over=, core/text-paths.cjs) */
+ function nameOver(m){if(!S.cfg.line||!m.rects.length)return 0;var top=Infinity,low=0,left=Infinity,right=0;
+  m.rects.forEach(function(r){if(r[1]<top){top=r[1];low=r[1]+r[3];}left=Math.min(left,r[0]);right=Math.max(right,r[0]+r[2]);});
+  var list=nameAreas().concat(Array.prototype.slice.call(document.querySelectorAll('.chara_name_area'),0,40)),edge=0;
+  list.forEach(function(el){if(!el||!visible(el))return;var d=window.devicePixelRatio||1,w=walker(el,false);
+   for(var n;(n=w.nextNode());){if(!norm(n.data))continue;var g=document.createRange();g.selectNodeContents(n);var b=g.getBoundingClientRect(),y=b.bottom*d;
+    if(b.width>0&&b.left*d<right&&b.right*d>left&&b.top*d<top&&y<(top+low)/2&&y>top-(low-top)*2)edge=Math.max(edge,y);}});
+  return edge;}
  function clearBody(){S.done=true;if(S.live)send({line:S.line,hidden:false,sw:innerWidth*(window.devicePixelRatio||1),sh:innerHeight*(window.devicePixelRatio||1),rects:[],text:''});S.live=false;S.last='';S.key='';S.first=null;}
  function scan(){S.timer=0;try{
   var el=pick();if(el!==S.el){clearBody();S.el=el;}apply();
@@ -141,9 +151,10 @@ const PAGE_SCRIPT=String.raw`(function(){
   if(!(S.last&&(flat.indexOf(S.last)===0||S.last.indexOf(flat)===0)))S.line++;
   /* TyranoScript says when the sentence is typed out (stat.is_adding_text): MeguLit takes the line then (core/rpgm-source.cjs) */
   var k=kag(),done=k?k.stat.is_adding_text!==true:undefined;S.done=done!==false;
-  var key=S.line+'|'+m.text+'|'+m.hidden+'|'+m.color+'|'+m.em+'|'+done+'|'+m.rects.map(function(q){return q.map(Math.round).join(',');}).join(';');
+  var over=nameOver(m);
+  var key=S.line+'|'+m.text+'|'+m.hidden+'|'+m.color+'|'+m.em+'|'+done+'|'+Math.round(over)+'|'+m.rects.map(function(q){return q.map(Math.round).join(',');}).join(';');
   if(key===S.key)return;S.key=key;S.last=flat;S.live=true;
-  var o={line:S.line,hidden:m.hidden,sw:m.sw,sh:m.sh,rects:m.rects,text:m.text,em:m.em,color:m.color};if(done!==undefined)o.done=done;send(o);
+  var o={line:S.line,hidden:m.hidden,sw:m.sw,sh:m.sh,rects:m.rects,text:m.text,em:m.em,color:m.color};if(done!==undefined)o.done=done;if(over)o.over=over;send(o);
  }catch(e){send({status:'error '+(e&&e.message)});}}
  function later(){if(!S.timer)S.timer=setTimeout(function(){scan();if(uiHiding()||uiNames()||S.cfg.log)uiScan();},40);}
  /* Engine-owned UI stays visible and clickable; glyph rects keep wrapped rows out of the space between them. */
@@ -197,6 +208,8 @@ const PAGE_SCRIPT=String.raw`(function(){
     (review of #2684: cleared and read again under a new number, the reader took it for a new line) */
  window.__megulitText={hide:function(on){on=!!on;if(S.on&&!on){if(!S.cfg.line)clearBody();clearUi();}S.on=on;apply();S.key='';later();return S.on;},want:function(t){S.wanted=String(t||'');later();},scan:scan,
   config:function(c){c=c||{};var cfg={roles:c.roles===true,uiHide:c.uiHide===true,names:c.names===true,log:c.log===true,line:c.line===true,stay:c.stay===true,look:c.look===true};if(S.cfg.roles&&!cfg.roles||S.cfg.log&&!cfg.log)clearUi();S.cfg=cfg;apply();S.key='';later();return S.cfg;},
+  /* what stands on the page is told once more, as it is (WebTextPath.wake) */
+  again:function(){S.key='';S.uiKey={};later();},
   stop:function(){this.config({});this.hide(false);}};
  /* cfg.stay: a sentence may arrive in the very task that closes the menu, while nothing is marked: the observer runs before that task is
     painted, so the message layer is marked there and not 40 ms later */
@@ -308,7 +321,29 @@ class WebTextPath{
   this.surfaceReady=ready;
   for(const page of this.pages.values())this.sync(page).catch(()=>{});
  }
- sync(c){if(this.stopped)return Promise.resolve();const hide=this.on&&this.surfaceReady!==false;return this.evaluate(c,'window.__megulitText&&(window.__megulitText.want('+JSON.stringify(this.wanted)+'),window.__megulitText.hide('+(hide?'true':'false')+'));'+(this.drawCfg?'window.__megulitRpgm&&window.__megulitRpgm.config('+JSON.stringify(this.drawCfg)+');window.__megulitText&&window.__megulitText.config&&window.__megulitText.config('+JSON.stringify(this.drawCfg)+');':'')+'window.__megulitRpgm&&window.__megulitRpgm.hide('+ (hide?'true':'false')+');');}
+ /* 2026-12-24 (MAMIYA, TyranoScript: learning mode switched off and on again, and no sentence was read any more, only the game's own text
+    stayed): switching it off ended this session, and only a start of the game makes one; the port and the token belong to that start.
+    rest(): the page draws its own text, nothing it says is taken, the connection stays. wake(): the reader that opened since then has
+    taken the session over (core/text-paths-launch.cjs attach); each page tells again what stands on it. */
+ async rest(){
+  if(this.stopped)return this.stop();if(this.resting)return;
+  this.resting=true;this.on=false;this.surfaceReady=undefined;this.rows.clear();
+  this.onSource({engine:'rpgm',clear:true,terminal:true});this.onSource({engine:'web',clear:true,terminal:true});
+  let timer;
+  try{
+   const work=(async()=>{await Promise.allSettled([...(this.attaching||[])]);
+    await Promise.all([...this.pages.values()].map(c=>evaluate(c,'window.__megulitText&&window.__megulitText.hide(false);window.__megulitRpgm&&window.__megulitRpgm.hide(false);')));})();
+   work.catch(()=>{});await Promise.race([work,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('READER_REST_TIMEOUT')),2000);})]);
+  }catch{return this.stop();}finally{clearTimeout(timer);}
+ }
+ async wake(){
+  if(this.stopped||!this.resting)return false;this.resting=false;
+  const {RpgmSource}=require('./rpgm-source.cjs');
+  for(const c of this.pages.values()){c.rpgmSource=new RpgmSource('rpgm');c.webSource=new RpgmSource('web');}
+  await Promise.allSettled([...this.pages.values()].map(c=>this.sync(c).then(()=>evaluate(c,'window.__megulitRpgm&&window.__megulitRpgm.again();window.__megulitText&&window.__megulitText.again();'))));
+  return true;
+ }
+ sync(c){if(this.stopped)return Promise.resolve();const hide=this.on&&!this.resting&&this.surfaceReady!==false;return this.evaluate(c,'window.__megulitText&&(window.__megulitText.want('+JSON.stringify(this.wanted)+'),window.__megulitText.hide('+(hide?'true':'false')+'));'+(this.drawCfg?'window.__megulitRpgm&&window.__megulitRpgm.config('+JSON.stringify(this.drawCfg)+');window.__megulitText&&window.__megulitText.config&&window.__megulitText.config('+JSON.stringify(this.drawCfg)+');':'')+'window.__megulitRpgm&&window.__megulitRpgm.hide('+ (hide?'true':'false')+');');}
  /* Role permissions for the page scripts. */
  async drawConfig(cfg){
   const legacy=cfg?.roles===true&&cfg?.webUiHide===true;
@@ -326,14 +361,14 @@ class WebTextPath{
     page fills, is taken as it was. */
  pageTop(o){if(!this.pageAtBottom?.()||!this.client)return 0;const [cw,ch]=this.client,d=ch-o.sh;return Math.abs(cw-o.sw)<=2&&d>2&&d<ch/3?d:0;}
  wire(o){const top=this.pageTop(o),down=r=>Array.isArray(r)?[r[0],r[1]+top,r[2],r[3]]:r;
-  return formatChars({engine:o.engine==='rpgm'?'rpgm':'web',line:o.line,hidden:o.hidden,sw:o.sw,sh:o.sh+top,viewport:[0,0,o.sw,o.sh+top],rects:top?o.rects.map(down):o.rects,text:o.text,em:o.em,color:o.color,look:o.look,role:o.role,id:o.id,box:top&&o.box&&o.text?down(o.box):o.box,sel:o.sel});}
+  return formatChars({engine:o.engine==='rpgm'?'rpgm':'web',line:o.line,hidden:o.hidden,sw:o.sw,sh:o.sh+top,viewport:[0,0,o.sw,o.sh+top],rects:top?o.rects.map(down):o.rects,text:o.text,em:o.em,color:o.color,look:o.look,over:o.over>0?o.over+top:0,role:o.role,id:o.id,box:top&&o.box&&o.text?down(o.box):o.box,sel:o.sel});}
  /* the window's client changed: what stands on the page is told again on its new place (the page itself saw no change to report) */
  setClient(w,h){if(!(w>0&&h>0)||this.client&&this.client[0]===w&&this.client[1]===h)return;const was=this.client;
   const tops=[...this.rows.values()].map(o=>[o,this.pageTop(o)]);this.client=[w,h];if(this.stopped||!was)return;
   for(const [o,top] of tops)if(this.pageTop(o)!==top)this.onChars(this.wire(o));}
  report(payload,connection){if(this.stopped)return;let o;try{o=JSON.parse(payload);}catch{return;}if(o.status){this.onStatus(o.status);return;}
-  if(typeof o.engineName==='string'){this.engineKnown=true;this.onEngine?.(o.engineName);return;}
-  if(!Array.isArray(o.rects))return;
+  if(typeof o.engineName==='string'){this.engineKnown=true;this.engineName=o.engineName;this.onEngine?.(o.engineName);return;}
+  if(this.resting||!Array.isArray(o.rects))return;
   if(o.hidden&&this.canary){if(!this.armed){this.canary.arm('web');this.armed=true;}else this.canary.alive('web');}
   const key=o.role||o.ui?String(o.id||o.role):'line';if(o.text)this.rows.set(key,o);else for(const k of [...this.rows.keys()])if(k===key||key!=='line'&&k.startsWith(key))this.rows.delete(k);
   const wire=this.wire(o);this.onChars(wire);

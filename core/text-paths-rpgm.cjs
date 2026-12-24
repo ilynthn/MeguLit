@@ -256,6 +256,7 @@ const RPGM_SCRIPT=String.raw`(function(){
    var redraw=next.roles&&['uiHide','names','rpgmLog'].some(function(k){return next[k]&&!(S.cfg.roles&&S.cfg[k]);});
    S.cfg=next;observe(uiRestore);if(active())startInstaller();if(redraw&&S.patched)observe(uiRedraw);return S.cfg;},
   hide:function(on){on=on===true;var was=S.hide;if(!on){if(S.cur&&S.cur.hidden&&S.cur.ink.length)observe(function(){picture(S.cur);});restore(S.cur);S.hide=false;uiRestore();}S.hide=on;if(on&&!was)observe(function(){rehide(S.cur);});if(on&&!was&&S.patched)observe(uiRedraw);if(S.cur&&S.cur.sent)publish(S.cur);return {requested:on,hidden:!!(S.cur&&S.cur.hidden&&S.cur.ink.length)};},
+  again:function(){for(var k in S.wins)S.wins[k].sig='';if(S.cur&&S.cur.sent&&!S.cur.cleared)observe(function(){S.cur.sig='';publish(S.cur);});if(S.patched&&active())observe(uiRedraw);},
   state:function(){return {patched:S.patched,line:S.line,ui:S.ui,cfg:S.cfg};}
  };
  var tries=0,t=0;

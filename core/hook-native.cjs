@@ -347,6 +347,8 @@ class HookNative{
  /* 2026-11-21 (engine-draw, Fata v5: #choiceframe and #clearline never reached the game): the game's pid lives in configure()'s window
     state and the target, never in this.state (the hook's notify state); reading this.state.gameProcessId gave 0, so the engine-draw
     control file (%TEMP%\MeguLit\draw\<pid>.txt) was never written */
+ /* the profile is this run's; known: its engine is known too (text-paths-launch.cjs resume) */
+ profileReady(known){return known?profileSettled(this):!!this.profile&&!!this.target&&this.profileRun===targetOf(this.target);}
  gamePid(){return Number(this.target?.pid||this.windowState?.gameProcessId||this.state?.gameProcessId)||0;}
  resetSourceSession(){
   // Page and OCR history belong to the bound process, even if no HookBridge could start for it.
@@ -2443,12 +2445,16 @@ class HookNative{
   let row=unidentified?{kind:'dialogue',text,colors:spansForLine(authority.colorSource,text)}
    :this.scriptSync?.observe(text,selected,named,packet?.conflict);
   /* 2026-12-22 a page that reads its own line (source.textPath) shows a message kept over a click wait whole: the script's rows on both sides, joined (ScriptLineSync.continued) */
+  const pageLine=(origin==='web'||origin==='rpgm')&&require('./rpgm-source.cjs').owns(this,this.textPath);
   if(!row&&!unidentified&&(origin==='web'||origin==='rpgm'))row=this.scriptSync?.continued(text)||row;
+  /* 2026-12-24 (MAMIYA: back from the log or the settings, the sentence stayed the game's own): what such a page has in its message is the
+     dialogue, whether or not the script holds it as one row or the cursor is past it */
+  if(pageLine&&row&&!require('./script-line-sync.cjs').isBody(row))row=undefined;
   if(this.scriptSync){
    const {accepts,isBody}=require('./script-line-sync.cjs');
-   const observedOption=!isBody(row)&&this.semanticPartialLabels?.has(HookNative.flat(text));
+   const observedOption=!pageLine&&!isBody(row)&&this.semanticPartialLabels?.has(HookNative.flat(text));
    if(reading&&row?.kind==='choice')this.showScriptOptions([text]);
-   if(observedOption||!accepts(row,false,selected||drawnBody(this.profile,authority))){
+   if(observedOption||!accepts(row,false,selected||pageLine||drawnBody(this.profile,authority))){
     this.notify({hookObservationKind:row?.kind||(observedOption?'choice':'unknown')});return;
    }
    if(row)text=row.text;

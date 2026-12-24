@@ -18,6 +18,7 @@ const W=require('../core/text-paths-web.cjs'),L=require('../core/text-paths-laun
 const {seededInput:seeded}=require('./helpers/kirikiri-seeded.cjs');
 let chromium;try{({chromium}=require('./helpers/playwright.cjs'));}catch{}
 
+const {parseChars}=require('../core/text-paths.cjs');
 const LINE='「ふふ、僕だよ」';
 function rig(t,profile=Profiles.profileFor({engine:'tyrano'}),owned=false){
  const dir=fs.mkdtempSync(path.join(root,'bridge-'));
@@ -128,6 +129,51 @@ test('the reader lowered on the title: the first sentence of a known engine is t
   r.web.setSurface(null,true);assert.equal(hides.at(-1),kept);
   r.web.setSurface(owner);r.web.setSurface(null);assert.equal(hides.at(-1),false,'the reader put away: the game shows its own text');
  }
+});
+
+/* 2026-12-24 MAMIYA: learning mode switched off and on again while the game runs: the page's connection had ended with the reader, so every
+   sentence after that stood in the game's own text alone */
+test('learning mode off and on again: the sentence on screen is read at once, and the next ones as before',async t=>{
+ const {Runtime}=require('../services/runtime.cjs');
+ const a=rig(t,undefined,true),web=a.web,commands=[];let standing='',line=1;
+ const c={rpgmSource:new RpgmSource('rpgm'),webSource:new RpgmSource('web'),closed:new Promise(()=>{}),close(){},
+  send:async(method,p)=>{const e=p?.expression||'';commands.push(e);
+   if(e.includes('__megulitText.again()')&&standing)setImmediate(()=>web.report(JSON.stringify({...typed(standing,true),line}),c));return {result:{value:true}};}};
+ web.pages.set('game',c);(web.connections=new Set()).add(c);
+ const say=text=>{standing=text;web.report(JSON.stringify({...typed(text,true),line:++line}),c);};
+ web.report(JSON.stringify({engineName:'tyrano'}),c);say(LINE);assert.deepEqual(a.shown(),[LINE]);
+ let off=false;const runtime=Object.assign(Object.create(Runtime.prototype),{libraryOnly:()=>off,stopped:false,reader:{stop:()=>a.h.stop()}});
+ const prepared={path:'web',session:web,owner:a.h.target};runtime.trackTextPath(prepared);
+ off=true;await runtime.stopReading();
+ assert.match(commands.at(-1),/__megulitText\.hide\(false\)/,'the game shows its own text while it is off');
+ say('「切っている間の台詞」');assert.deepEqual(a.shown(),[LINE],'nothing is read while it is off');
+ off=false;const b=rig(t,undefined,true);b.h.profileReady=()=>true;runtime.reader={gal:{hooks:b.h},stop:()=>b.h.stop()};runtime.resumeTextPaths();
+ await new Promise(r=>setTimeout(r,500));
+ assert.deepEqual(b.shown(),['「切っている間の台詞」'],'the sentence on screen');
+ say('「まあ……先輩は」');assert.deepEqual(b.shown().slice(1),['「まあ……先輩は」'],'and the next one');
+ /* MeguLit ends: the connection ends too */
+ runtime.stopped=true;await runtime.stopReading();
+ assert.equal(web.stopped,true);assert.equal(runtime.textPaths.size,0);
+});
+
+/* 2026-12-24 MAMIYA: back from the log, the settings or a save page, the sentence the page still shows stayed the game's own text */
+test('back from the game\'s menu: the same sentence is read again although the script does not hold it as one row',t=>{
+ const r=rig(t),{ScriptLineSync}=require('../core/script-line-sync.cjs');
+ r.h.scriptSync=new ScriptLineSync([{id:'s',records:[{id:'1',index:0,kind:'dialogue',text:'別の台詞。',langs:{}}]}]);
+ r.report({...typed('「まあ……先輩は」',true),line:1});
+ r.report({line:1,hidden:false,sw:1280,sh:720,rects:[],text:''});assert.equal(r.h.state.hookSource,'');
+ r.report({...typed('「まあ……先輩は」',true),line:2});
+ assert.equal(r.h.state.hookSource,'「まあ……先輩は」');
+});
+
+test('a sentence that comes while the script is still being read, and is gone before it is ready, is not shown afterwards',t=>{
+ const r=rig(t);r.h.semanticPending=true;
+ r.report({...typed(LINE,true),line:1});assert.deepEqual(r.shown(),[]);
+ r.report({line:1,hidden:false,sw:1280,sh:720,rects:[],text:''});
+ assert.equal(r.h.semanticHeld,null);
+ r.report({...typed('次',true),line:2});const held=r.h.semanticHeld;r.h.semanticPending=false;r.h.semanticHeld=null;r.h.emitSource(...held);
+ assert.equal(r.h.state.hookSource,'次');
+ r.report({line:2,hidden:false,sw:1280,sh:720,rects:[],text:''});assert.equal(r.h.state.hookSource,'','a line that waited is cleared like any other');
 });
 
 test('a TyranoScript game with a seed of its own keeps the kernel: the page does not take the line',t=>{
@@ -328,6 +374,21 @@ test('showing the original while a sentence stays does not make it a new line',{
  assert.deepEqual(r.shown(),[LINE],'read once');
  assert.equal(r.h.state.hookSequence,sequence,'the reader\'s line is the same line');
  assert.equal(body.at(-2).hidden,false,'the game showed its own text while the original was shown');
+});
+
+/* 2026-12-24 MAMIYA: the name stands centred right above the message, and the reading of a word under it was drawn on the name */
+test('a name right above the message: the line says where the name ends; one that stands beside it changes nothing',{skip:!chromium&&'playwright-core unavailable'},async t=>{
+ const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:1280,height:720}});
+ await page.setContent(`<!doctype html><style>body{margin:0}.message_inner{position:absolute;left:250px;top:580px;width:900px;font:27px/1.3 monospace}#n{margin:0;position:absolute;left:400px;top:555px;font:20px/1 monospace}</style><div class="tyrano_base"><div class="message_inner" id="m">「それだったら、お花だけでも」</div><p class="chara_name_area" id="n">老婆</p></div>`);
+ await page.evaluate(()=>{window.reports=[];window.__megulitReport=s=>reports.push(s);window.TYRANO={kag:{stat:{is_adding_text:false},getMessageInnerLayer(){return [document.querySelector('#m')];},chara:{getCharaNameArea(){return [];}}}};});
+ await page.addScriptTag({content:W.PAGE_SCRIPT});const r=rig(t);
+ const last=async()=>{await page.evaluate(()=>new Promise(res=>setTimeout(res,450)));return (await page.evaluate(()=>reports.splice(0))).map(s=>JSON.parse(s)).filter(o=>o.text&&!o.role).at(-1);};
+ await page.evaluate(c=>{__megulitText.config(c);__megulitText.hide(true);},r.web.drawCfg);
+ const o=await last();assert.ok(Math.abs(o.over-575)<=4,'the lower edge of the name: '+o.over);
+ assert.equal(parseChars(r.web.wire(o)).over,Math.round(o.over*100)/100,'and it goes on to the reader');
+ await page.evaluate(()=>{document.querySelector('#n').style.left='100px';});
+ assert.equal((await last()).over,undefined);
 });
 
 /* 2026-12-22 review of #2684: a choice that only changes its colour on hover (塩味の夢の中（在咸味的梦中）'s buttons) was never reported

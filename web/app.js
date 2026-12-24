@@ -305,14 +305,17 @@ async function waitReader(){let state;const deadline=Date.now()+(readerWaits++?2
  }
 async function retryReader(button){button.disabled=true;try{await invoke('reader_restart');await waitReader();}catch(error){readerFailures++;readerNotice(error.message||error);
  }finally{button.disabled=false;}}
+let learningChanges=0;
 async function changeLearningMode(enabled){
  /* only a game that is really starting holds the switch; the launch picker is modal and, once closed, its choice ends a task
     later (the close event), so a press in that gap must still count (2026-12-16) */
  if(gameStarting)return;
  try{
   if(route==='settings')await flushSettings();
-  model.launchDefaults=await api('learning_mode',{enabled});
-  showLearningMode(model.launchDefaults,locale);
+  /* the press also brings the window to the front, and the home refresh that follows (refreshFocusedHome) replaces `model` meanwhile:
+     the confirmed state goes to the model that is there when the answer comes, and an older refresh cannot take it back */
+  const confirmed=await api('learning_mode',{enabled});learningChanges++;model.launchDefaults=confirmed;
+  showLearningMode(confirmed,locale);
   readerNotice('');
   if(enabled)standbyPlayReader({api,invoke,wait:waitReader}).catch(error=>readerNotice(error.message||error));
  }catch(error){
@@ -464,7 +467,7 @@ const homeView=()=>route==='home'?pageToken:null;
 const refreshHomeActivity=createHomeRefresh({load:()=>{const target=document.querySelector('#home-activity'),date=target?.dataset.activityDate,range=target?.dataset.activityRange;
  return range==='day'?api('statistics',{range,date}).then(data=>data.buckets):api('learning_activity',{range,date});},view:()=>route==='home'?pageToken+':'+(document.querySelector('#home-activity')?.dataset.activityRange||'year')+':'+(document.querySelector('#home-activity')?.dataset.activityDate||''):null,
  apply:records=>{const target=document.querySelector('#home-activity');if(target)renderActivity(target,records,{locale,esc,duration,number},api);}});
-const refreshFocusedHome=createHomeRefresh({load:()=>api('home'),view:homeView,apply:next=>{model=next;home();}});
+const refreshFocusedHome=createHomeRefresh({load:async()=>{const asked=learningChanges,next=await api('home');if(asked!==learningChanges)next.launchDefaults=model.launchDefaults;return next;},view:homeView,apply:next=>{model=next;home();}});
 
 function attachGameActions(main){
   main.querySelectorAll('[data-game]').forEach(button=>button.addEventListener('click',()=>gameDetail(button.dataset.game)));
