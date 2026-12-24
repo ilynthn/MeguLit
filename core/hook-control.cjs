@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {ownStream,OWN_STREAM}=require('./engine-body.cjs');
 const naninovelStream=t=>/Naninovel.*RevealableText|:Naninovel\.UI:RevealableText:SetTextValue:/i.test((t.name||'')+' '+(t.code||''));
 const streamRank=t=>naninovelStream(t)?300:/^Embed/.test(t.name||'')||t.embeddable===true?200:/TMP_Text|TextMeshPro|TextElement|TextField/.test(t.name||'')?10:100;
 const HIDDEN_REDRAWN='原文已隐藏：游戏的字由 MeguLit 在原位重画';
@@ -190,7 +191,10 @@ class HookControl{
      隐藏原文 on is the default plan before a stream is found, not the user's read mode (that is hookHide off, handled above); the
      07th TMP text target is upgraded to embed like every other game's dialogue stream. */
   const targets=separate?threads.filter(x=>x.textTarget):threads;
-  const left=h.hooks.leftCodes||new Set(),foreignPicked=h.hooks.foreignPicked&&targets.find(x=>x.id===h.hooks.foreignPicked&&x.embeddable&&!left.has(x.code));/* E610: a hook the bridge left for carrying no dialogue is never ranked back */const t=foreignPicked||targets.filter(x=>x.embeddable&&!left.has(x.code)&&(!/DrawHide/.test(x.name)||h.state.hookExact474===true)&&(!naninovel||naninovelStream(x))).sort((a,b)=>streamRank(b)-streamRank(a))[0];
+  /* the engine side leaves the line undrawn and says it in a stream of its own: another hook of the same text that can write back (EmbedSilkysX)
+     is not taken, however early it speaks; its blanks would be all the engine side gets to read */
+  const own=ownStream(h.hooks.profile,h.hooks)?OWN_STREAM:null;
+  const left=h.hooks.leftCodes||new Set(),foreignPicked=h.hooks.foreignPicked&&targets.find(x=>x.id===h.hooks.foreignPicked&&x.embeddable&&!left.has(x.code));/* E610: a hook the bridge left for carrying no dialogue is never ranked back */const t=foreignPicked||targets.filter(x=>x.embeddable&&(!own||x.name===own)&&!left.has(x.code)&&(!/DrawHide/.test(x.name)||h.state.hookExact474===true)&&(!naninovel||naninovelStream(x))).sort((a,b)=>streamRank(b)-streamRank(a))[0];
   // Naninovel's shared TMP setters also carry menus, names and backlog entries. Its printer is the dialogue source.
   if(naninovel&&!t){this.ocr(false);this.status({hookCheckState:'waiting',hookCheckMessage:'已识别 Naninovel，等待剧情台词流；推进一句后自动内嵌'});return;}
   // A hiding plan carried over from another game (the plan is saved) stays only while this game offers a stream

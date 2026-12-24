@@ -123,7 +123,9 @@ const ENGINES=[
  {name:'CMVS (Purple Software)',hook:true,test:f=>f.magicAny(/\.cpz$/i,'CPZ')||f.inspect(dir=>require('./cmvs.cjs').packed(dir))||f.has(/^cmvs(32|64)\.exe$/i)||f.has(/^cmvs\.cfg$/i)&&f.has(/\.exe$/i)},
  {name:'EAGLS',hook:true,test:f=>f.has(/^eagles\.dll$/i)||f.has(/^scpack\.(pak|idx)$/i)||f.sub('script',/^scpack\.(pak|idx)$/i)},
  {name:'Ikura GDL',hook:null,test:f=>f.magicAny(/^[A-Za-z0-9_]{2,12}$/,'SM2MPX10')},
- {name:"Silky's",hook:null,test:f=>f.magicAny(/\.ifl$/i,'IFLS')||f.has(/^ai[56]win\.exe$/i)},
+ {name:"Silky's",hook:null,test:f=>f.magicAny(/\.ifl$/i,'IFLS')||f.has(/^ai[56]win\.exe$/i)
+  /* the later programs, under any name: the script's archive has an index of its own form */
+  ||f.has(/^script\.arc$/i)&&f.has(/^data\.arc$/i)&&f.inspect(dir=>require('./silky.cjs').indexed(dir))},
  /* E570 System-NNN keeps its story scripts loose in spt\ (beside nya\, init\ and the dwq / vaw packs) */
  {name:'System-NNN',hook:null,test:f=>f.has(/\.gtb$/i)&&f.has(/\.gpk$/i)||f.has(/\.vtb$/i)&&f.has(/\.vpk$/i)||f.sub('spt',/\.spt$/i)&&(f.has(/^nya$/i)||f.has(/^init2?$/i)||f.has(/^dwq$/i))},
  /* E571 codeX RScript (Liar-soft and its sister brands): scr.xfl / grp.xfl ... "LB\x01\0" archives */

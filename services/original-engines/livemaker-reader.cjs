@@ -16,11 +16,17 @@ function isArchive(file){
  const head=readAt(file,offset,6);
  return head.toString('latin1',0,2)==='vf'&&head.readUInt32LE(2)<256;
 }
+// A VF archive is a script source only when its directory lists a script. The game's own save (save.dat beside the exe) is a VF
+// archive of screenshots and state, never read for text; taking it as a source refused the whole game over its entry names. An
+// archive whose directory cannot be listed stays a source, so a broken game archive is still reported, not skipped.
+function holdsScripts(file){
+ try{return vf.archive(file,undefined,{names:true}).some(script);}catch{return true;}
+}
 function sources(dir){
  return fs.readdirSync(dir,{withFileTypes:true}).filter(e=>e.isFile()&&/\.(lsb|dat|ext|exe)$/i.test(e.name))
   .map(e=>path.join(dir,e.name)).filter(f=>{
    if(script(f))return true;
-   try{return isArchive(f);}catch{return false;}
+   try{return isArchive(f)&&holdsScripts(f);}catch{return false;}
   }).sort();
 }
 function parse(bytes){

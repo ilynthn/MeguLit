@@ -119,3 +119,52 @@ test('一句占三行：整句马上给阅读层；文字流没来时补交的�
   assert.deepEqual(g.events.map(m=>m.hookSource).filter(Boolean),[rows[0],all]);
  }
 });
+
+/* 2026-12-24 旧版 Majiro 云端实测：12 句里 9 次，下半句接上来的那一刻整句清空 60–280 毫秒再从头打。引擎的记录里字一直在，是接好的整句被当成了新的一句。
+   位置和字宽照那次实测的引擎记录（比例字体，每个字宽窄不一）；下面的页面是真实的阅读层，无头 Edge */
+const W=[18,29,26,36,29,31,31,26,36,32,36,36,36,33,29,36,31,33,29,33,36,29,31,24,33,29,34,35,26,31,33,31,24,32,34,36,28,31,32,29];
+const uneven=(m,at,x,y,text,w=W)=>{let left=x;return `body=${m} at=${at} canvas=1920,1080 size=30 color=ffffffff pen=${[...text].map((_,i)=>{const p=`${left},${y},${w[i]}`;left+=w[i];return p;}).join(';')} text=${text}`;};
+async function stage(t,steps){
+ let chromium;try{({chromium}=require('./helpers/playwright.cjs'));}catch{t.skip('playwright-core unavailable');return null;}
+ const fs=require('node:fs'),path=require('node:path'),root=path.join(__dirname,'..'),g=live(t,UNSEEDED,{client:[1920,1080]}),sent=[];g.hook.enabled=true;
+ for(const s of steps){const n=[g.events.length,g.sent.length];feed(g,...s.lines);if(s.read)g.hook.deliverSource(s.read,'live');await new Promise(r=>setTimeout(r,1000));
+  sent.push([...g.sent.slice(n[1]).filter(m=>/^textPlace/.test(m.type)),...g.events.slice(n[0]).filter(m=>m.hookSource)]);}
+ const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
+ try{
+  const page=await browser.newPage({viewport:{width:1920,height:1080}});
+  await page.route('http://reader.test/**',route=>{const asset=path.join(root,'web',new URL(route.request().url()).pathname);return fs.existsSync(asset)?route.fulfill({path:asset}):route.fulfill({status:404});});
+  await page.addInitScript(()=>{let handler;window.__TAURI_INTERNALS__={transformCallback(fn){handler=fn;return 1;},async invoke(cmd,args){if(args?.event==='reader-event'){const l=handler;window.readerEvent=m=>l({payload:m});}
+   switch(args?.request?.action){case 'home':return {preferences:{language:'zh',themeMode:'dark'},games:[]};case 'reader_bootstrap':return {engines:[],native:{}};case 'reader_message':return {replies:[]};default:return {};}}};});
+  await require('./helpers/edge-page-ready.cjs').openAppPage(page,'reader','http://reader.test/reader/index.html');
+  return await page.evaluate(async({profile,sent})=>{const b=window.__megulitChinese,send=window.readerEvent,wait=ms=>new Promise(r=>setTimeout(r,ms));
+   window.__megulitMode.set('translation');send({bound:true});send({gameProfile:profile});
+   b.galLayout({clientX:0,clientY:0,clientWidth:1920,clientHeight:1080,readerX:180,readerY:840,readerWidth:1560,readerHeight:206});
+   b.galStatus?.({bound:true,interfaceMode:'translation',dialogVisible:true,hookActive:true});
+   b.applyGalPreferences({typewriter:true,typewriterSpeed:60},{persist:false});b.textPlaceMode({on:true,game:'1'});
+   const look=()=>[...document.querySelectorAll('.sentence-window .sentence-text:not(.megulit-old-line) .char-token')].filter(e=>e.textContent.trim()&&e.getBoundingClientRect().width&&e.checkVisibility({opacityProperty:true,visibilityProperty:true}));
+   const out=[];let least=Infinity,sizes=new Set(),run=true;
+   const frame=()=>{const now=look();least=Math.min(least,now.length);for(const e of now)sizes.add(parseFloat(getComputedStyle(e).fontSize));if(run)requestAnimationFrame(frame);};
+   for(const s of sent){const all=[...(s.filter(m=>m.hookSource).at(-1)?.hookSource||'')].length;if(out.length){least=look().length;if(out.length===1)frame();}
+    for(const m of s)send(m);for(let n=0;n<300&&look().length<all;n++)await wait(20);await wait(300);out.push({all,shown:look().length,least,text:look().map(e=>e.textContent).join('')});}
+   run=false;return {out,sizes:[...sizes]};
+  },{profile:UNSEEDED,sent});
+ }finally{await browser.close();}
+}
+test('下半句停一下接上来：已经出来的字一帧都不空，只接着打后面的；字号整句不变',{timeout:90000},async t=>{
+ const a='心臓の音、タイヤが鳴らす甲高い',b='音。俺は走る。';
+ const r=await stage(t,[{lines:[uneven(1,0,312,908,a)],read:a},{lines:[uneven(2,0,330,955,b)],read:b}]);if(!r)return;
+ assert.deepEqual(r.out.map(o=>o.text),[a,a+b],JSON.stringify(r));
+ assert.equal(r.out[1].least,[...a].length,'字数不许往回掉 '+JSON.stringify(r));
+});
+test('比例字体：同一句后面又来两个字，前面的字不变大小',{timeout:90000},async t=>{
+ const a='「もう笑っちゃうほど胴体がガラ空きだったからよ、そこにズドンだよ。まあ殺しちまっ',b='たら';
+ const rest='報酬が減っちまうし、咄嗟に急所を外したけどよ」',R=[36,36,36,36,29,31,32,26,28,24,36,36,34,36,36,31,36,28,33,34,32,31,18];
+ const r=await stage(t,[{lines:[uneven(1,0,312,908,a)],read:a},{lines:[uneven(1,40,330,955,b,[33,29])],read:b},{lines:[uneven(2,0,330,1002,rest,R)],read:rest}]);if(!r)return;
+ assert.equal(r.out[2].text,a+b+rest,JSON.stringify(r));assert.equal(r.sizes.length,1,JSON.stringify(r));
+});
+test('接着来的一句恰好以上一句开头，但不是同一行：照旧当新的一句',async t=>{
+ const g=live(t,UNSEEDED,{client:[1024,768]});g.hook.enabled=true;const wait=()=>new Promise(r=>setTimeout(r,1000)),cont=()=>g.events.filter(m=>m.hookSource).map(m=>[m.hookSource,Number(m.hookSourceContinues)>0]);
+ feed(g,body(1,0,3,100,600,'走る。'));g.hook.deliverSource('走る。','live');await wait();
+ feed(g,body(2,0,7,100,640,'走る。まだだ。'));g.hook.deliverSource('走る。まだだ。','live');await wait();
+ assert.deepEqual(cont(),[['走る。',false],['走る。まだだ。',false]]);
+});
