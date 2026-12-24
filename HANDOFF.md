@@ -63,7 +63,7 @@
 | 魚魚棟 · Claude | README 重做、换成现在的界面图，官网补上空着的配图 | — | t3/readme-site-1223、t3/ui-fix-1223 | 12-23 | 已合并 PR #2700、#2713，官网已更新 |
 | 魚魚棟 · Claude | 仓库根目录整理归类，第一步只动没有在途 PR 碰到的文件，第二步等在途 PR 合完 | — | t3/repo-tidy-1、t3/repo-tidy-2 | 12-23 | 第一步已合并 PR #2693；第二步等在途 PR 合完 |
 | 魚魚棟 · Claude | NScripter 2001 到 3.07 以及 2015、2018 官方构建都能认出正文、藏原文、原位画字 | — | t3/nscripter-builds | 12-23 | 草稿 PR #2698，实测中 |
-| 魚魚棟 · Claude | 悬浮框（手动开启的兜底显示）：窗口跟随、置顶、不抢焦点、点击不漏给游戏重做一遍，任何游戏都能盖稳 | — | t3/stabilize-overlay-coverage、t3/overlay-live-fixes | 12-23 | 已合并 PR #2702；实测发现的问题在草稿 PR #2716 修，WHITE ALBUM2（白色相簿2）和 Magpie 待实测 |
+| 魚魚棟 · Claude | 悬浮框（手动开启的兜底显示）：窗口跟随、置顶、不抢焦点、点击不漏给游戏重做一遍，任何游戏都能盖稳 | — | t3/stabilize-overlay-coverage、t3/overlay-live-fixes | 12-23 | 已合并 PR #2702、#2716；Magpie 保持比例模式未测 |
 | 魚魚棟 · Claude | 12-21 复测时改好但没提交的修复补进 main（接手 t3/desktop-retest-1221 留在本机的改动，逐项对照现在的 main 后移植） | — | t3/retest-1221-salvage | 12-23 | 已合并 PR #2688；分页段落出网格那项在 PR #2701 重做 |
 | 魚魚棟 · Claude | 磁盘忙的时候 MeguLit 停住几秒，随后把正常的 HookBridge 当成没响应结束掉，那一句丢失 | — | t3/host-stall-heartbeat | 12-23 | 已合并 PR #2708 |
 | 魚魚棟 · Claude | 修漏句：不相干的两句被当成同一句的汉字版和注音版，后一句被丢掉 | — | t3/line-once-one-reading | 12-23 | 已合并 PR #2711 |
