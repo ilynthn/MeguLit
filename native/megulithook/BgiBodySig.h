@@ -61,10 +61,13 @@ inline int LayerOf(const unsigned char *b, size_t n, std::ptrdiff_t at) {
 /* Two other generations of the engine, told by whole pieces of their code (Early: 2007, frames on ESP; Late: 2019, text in UTF-16).
    The node, the picture in it and the screen are the ones above; the text drawing is a method (this, rect, x, y, picture, mode, fade ;
    ret 18h), the changed rectangle goes through the window's own method, and the link to the next node is `next`. */
-struct Other { std::ptrdiff_t link = -1, free = -1; int next = 0, reading = 0, ch = 0, color = 0; bool late = false; };
+struct Other { std::ptrdiff_t link = -1, free = -1; int next = 0, reading = 0, ch = 0, color = 0; bool late = false; std::ptrdiff_t link2 = -1; int ch2 = 0, color2 = 0; }; // link2: Early lays the text of its message window out in a function of its own
 static const char EARLY_NODE[] = "6a 48 e8 ?? ?? ?? ?? 8b 54 24 ?? 8b f0 33 c0 57 89 56 04 89 06 89 46 08 8b 0d ?? ?? ?? ?? 8d 54 24 ?? 89 4e 0c 52 89 46 38 89 46 3c 89 46 44 e8"; // new node ; its character is read into the slot
 static const char EARLY_INK[] = "8b 8c 24 ?? ?? ?? ?? 8b 94 24 ?? ?? ?? ?? 8b 44 24 ?? 51 52 8d 8c 24 ?? ?? ?? ?? 50"; // the glyph renderer's colour, face, character
 static const char EARLY_LINK[] = "8b 54 24 ?? 89 74 24 ?? 89 72 44 a1";                              // last->next = node
+static const char ROWS_NODE[] = "6a 48 e8 ?? ?? ?? ?? 8b 4c 24 ?? 8b e8 33 f6 8d 44 24 ?? 89 75 00 89 4d 04 89 75 08";       // the message window's: node in ebp
+static const char ROWS_INK[] = "8b bc 24 ?? ?? ?? ?? 8b 4c 24 ?? 57 8b 42 30 8d 94 24 ?? ?? ?? ?? 50 51";
+static const char ROWS_LINK[] = "89 ac 24 ?? ?? ?? ?? 89 6a 44 a1";
 static const char EARLY_FREE[] = "56 57 8b 7c 24 0c 8b 77 44 85 f6 74 ?? 53 8b de 8b 76 44 8b 43 38";
 static const char LATE_CHAR[] = "89 85 ?? ?? ff ff 89 8d ?? ?? ff ff 0f b7 00 83 f8 0e";            // where the character being laid out stands
 static const char LATE_LINK[] = "8b 85 ?? ?? ff ff 89 bd ?? ?? ff ff 89 78 5c 8b 85";
@@ -108,6 +111,10 @@ inline bool FindOther(const unsigned char *b, size_t n, Hit *out, Other *other) 
     o.ch = b[node + 33] - 8;                                                  // two pushes stand on the stack there, six before the renderer's
     for (std::ptrdiff_t i = node; i < node + 0x100; i++) if (Like(b, n, i, EARLY_INK) && b[i + 17] == o.ch + 0x18) { ink = i; break; }
     if (ink < 0) return false;
+    const std::ptrdiff_t rows = Only(b, n, ROWS_NODE), last = Only(b, n, ROWS_LINK);
+    if (rows >= 0 && last > rows && last - rows < 0x1000) for (std::ptrdiff_t i = rows; i < rows + 0x100; i++) if (Like(b, n, i, ROWS_INK) && b[i + 10] == b[rows + 18] + 0x10) { // one push there, five here
+      o.link2 = last + 7; o.ch2 = b[rows + 18] - 4; o.color2 = (int)U32(b + i + 3) - 0x14; break;
+    }
     o.link = early + 8; o.next = 0x44; o.reading = 0x38; o.color = (int)U32(b + ink + 3) - 0x18; o.free = Only(b, n, EARLY_FREE);
   }
   if (o.free < 0) return false;

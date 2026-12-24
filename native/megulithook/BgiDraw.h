@@ -217,6 +217,7 @@ static void RefreshControl(){
  const bool found=BgiBody::Found&&FreeAt;EngineBody::Ready("bgi",found);
  const bool body=found&&EngineBody::Control();
  InterlockedExchange(&BgiBody::Hide,body&&Install()&&BgiBody::Install()?1:0);BgiBody::Return();
+ if(BgiBody::Own)EngineBody::KeepText=BgiBody::Hide?"BGI":nullptr; // the later builds' stream can write back: blanks there would be laid out in the text's place
  if(!BgiBody::Own&&ReadControl()&&Install()){EnterCriticalSection(&Lock);if(Permitted)InterlockedExchange(&Observing,1);LeaveCriticalSection(&Lock);}
 }
 static DWORD WINAPI Watch(void *stop){for(;;){RefreshControl();const DWORD wait=BgiBody::Installed?100:2000;if(stop){if(WaitForSingleObject((HANDLE)stop,wait)==WAIT_OBJECT_0)return 0;}else Sleep(wait);}}

@@ -311,7 +311,7 @@ static __declspec(naked) void ClearGate() {
 /* The other generations: the instruction that links a node after the last one, and the function that frees a chain. Early: esi = node,
    edx = last, the character and the colour in stack slots. Late: edi = node, eax = last, the character stands in UTF-16 where a slot of the
    frame points (told as CP932, the text of these games; one that has no code there keeps the message the game's) */
-static void *LinkOriginal = nullptr, *FreeOriginal = nullptr;
+static void *LinkOriginal = nullptr, *RowsOriginal = nullptr, *FreeOriginal = nullptr;
 static void __cdecl LinkHit(const DWORD *regs) {
   __try {
     const unsigned char *esp = (const unsigned char *)regs + 36; unsigned code; const std::uintptr_t node = regs[Build.late ? 0 : 1];
@@ -344,6 +344,33 @@ static __declspec(naked) void LinkGate() {
     jmp dword ptr [LinkOriginal]
   }
 }
+static void __cdecl RowsHit(const DWORD *regs) {
+  __try {
+    const unsigned char *esp = (const unsigned char *)regs + 36; const std::uintptr_t node = regs[2];
+    OnLink(node, regs[5], *(const unsigned *)(esp + Build.ch2), *(const unsigned *)(esp + Build.color2), *(const long *)(node + 0x10), *(const long *)(node + 0x14));
+  } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+static __declspec(naked) void RowsGate() {
+  __asm {
+    pushfd
+    pushad
+    mov ebx,esp
+    sub esp,527
+    and esp,0xfffffff0
+    fxsave [esp]
+    fninit
+    ldmxcsr PlainMxcsr
+    cld
+    push ebx
+    call RowsHit
+    add esp,4
+    fxrstor [esp]
+    mov esp,ebx
+    popad
+    popfd
+    jmp dword ptr [RowsOriginal]
+  }
+}
 static void FreeSafe(std::uintptr_t head) { __try { OnFree(head); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
 static void __cdecl EarlyFree(std::uintptr_t head) { FreeSafe(head); ((void(__cdecl *)(std::uintptr_t))FreeOriginal)(head); }
 static void __fastcall LateFree(std::uintptr_t head, int) { FreeSafe(head); ((void(__fastcall *)(std::uintptr_t, int))FreeOriginal)(head, 0); }
@@ -354,6 +381,7 @@ static bool InstallOther() {
       MH_EnableHook(free) != MH_OK || MH_EnableHook(link) != MH_OK) {
     MH_RemoveHook(link); MH_RemoveHook(free); Found = false; Msg::Log("ToMe_DRAWRUN engine=bgi body off: hook failed"); return false;
   }
+  if (void *rows = Build.link2 < 0 ? nullptr : (void *)(Text + Build.link2)) if (MH_CreateHook(rows, (void *)RowsGate, &RowsOriginal) == MH_OK) MH_EnableHook(rows);
   return in = true;
 }
 static bool FindOther(const unsigned char *code, size_t size) { Text = (std::uintptr_t)code; Own = BgiBodySig::FindOther(code, size, &Sig, &Build); return Found = Own; }

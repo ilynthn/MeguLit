@@ -12,6 +12,9 @@ const builds={
   EARLY_INK:'8b8c24500900008b9424000100008b44245051528d8c240c01000050',
   EARLY_LINK:'8b54244889742448897244a120b24a00',
   EARLY_FREE:'56578b7c240c8b774485f6742d538bde8b76448b433885c0',
+  ROWS_NODE:'6a48e8dd1d05008b4c24408be833f68d442430897500894d04897508',
+  ROWS_INK:'8bbc24640d00008b4c2440578b42308d9424bc01000050518d8424f40000',
+  ROWS_LINK:'89ac24c8000000896a44a120b24a00',
   CLEAR_PUSH:'6a008d866c01000050e89f7efeff',
   SHOW:'508b11ff52188b0dd4e84b0050e8785e00008b07'},
  late:{
@@ -32,4 +35,14 @@ test('BGI, the early generation: the character and the colour are read where the
  const node=Buffer.from(builds.early.EARLY_NODE,'hex'),ink=Buffer.from(builds.early.EARLY_INK,'hex');
  assert.equal(node[33]-8,ink[17]-0x18,'the slot the character is read into is the one the glyph is made from');
  assert.match(header,/o\.ch = b\[node \+ 33\] - 8;/);assert.match(header,/b\[i \+ 17\] == o\.ch \+ 0x18/);
+});
+test('BGI, the early generation: a message window laid out by a function of its own is followed too',()=>{
+ const node=Buffer.from(builds.early.ROWS_NODE,'hex'),ink=Buffer.from(builds.early.ROWS_INK,'hex');
+ assert.equal(node[18]+0x10,ink[10],'the slot the character is read into is the one the glyph is made from');
+ assert.match(header,/o\.link2 = last \+ 7; o\.ch2 = b\[rows \+ 18\] - 4; o\.color2 = \(int\)U32\(b \+ i \+ 3\) - 0x14;/);
+ const body=fs.readFileSync(path.join(root,'native/megulithook/BgiBody.h'),'utf8');
+ assert.match(body,/MH_CreateHook\(rows, \(void \*\)RowsGate, &RowsOriginal\)/);
+});
+test('BGI, the other generations: nothing is written back into the text while the layer hides the picture of it',()=>{
+ assert.match(fs.readFileSync(path.join(root,'native/megulithook/BgiDraw.h'),'utf8'),/if\(BgiBody::Own\)EngineBody::KeepText=BgiBody::Hide\?"BGI":nullptr;/,'blanks written into the text would be laid out as the line: one glyph, and blanks when the text is given back');
 });

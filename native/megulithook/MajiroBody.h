@@ -6,6 +6,8 @@
 //   - the speaker in front of 「　「」 stays the game's (the name switch is the player's);
 //   - a message is hidden as a whole or not at all, decided when `proc` takes it;
 //   - a piece on a surface nothing puts on the screen has no known place: it stays the game's, and the size is logged once;
+//   - a surface the scripts copy onto a shown one (outline, shadow, typing) is drawn as always; what is left out is the copy
+//     (OnCopy / OnChange): the shown page gets its own picture back and the copied one is kept, so it can return pixel for pixel;
 //   - a surface with room for one row only is the speaker's plate, the game's too.
 // Records (the format of BgiBody.h):
 //   ToMe_DRAWRUN engine=majiro body=<message> at=<characters before this record> canvas=<w>,<h> size=<font size>
@@ -25,7 +27,7 @@
 #include "EngineBodyThread.h"
 #include "MajiroLayers.h"
 namespace MajiroBody {
-struct Cell { int x, y; char ch[2]; unsigned message; };
+struct Cell { int x, y; char ch[2]; unsigned message; std::uintptr_t surface; int sx, sy, w, h; }; // surface: the page its copies are left out of, and its place there; 0 = it was drawn as a blank
 static std::uintptr_t Root = 0;                                 // the variable that holds the screen's surface
 static volatile LONG Hide = 0;
 static SRWLOCK Lock = SRWLOCK_INIT;
@@ -82,7 +84,6 @@ static std::vector<Kept> Left; static volatile LONG Owed = 0; static volatile DW
 static std::uintptr_t Draw = 0;                                 // the string draw itself
 static bool ByRow = false;                                      // a later build: proc comes back for every row
 static volatile bool Returning = false;                         // it is called from here: no text for the host, nothing to hide
-static void Forget() { Left.clear(); InterlockedExchange(&Owed, 0); }
 static bool KeepRaw(const std::uintptr_t *stack, Kept *k) {
   __try { std::memcpy(k->font, (const void *)stack[1], sizeof k->font); k->dest = stack[2]; k->w = ((const int *)stack[2])[0]; k->h = ((const int *)stack[2])[1]; k->flags = stack[5]; return true; }
   __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
@@ -99,16 +100,72 @@ static bool Paint(Kept &k, const char *piece) {
     return true;
   } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
+/* The copies of a page that holds a line the reader draws. `under`: what stood on the shown page before, `text`: what the copy made of it */
+struct Box { int x, y, w, h; };
+inline bool Meet(const Box &a, const Box &b) { return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h; }
+struct Patch { std::uintptr_t page; int w, h; Box at; std::string under[2], text[2]; std::vector<Box> keep; };
+static std::vector<Patch> Copied; static Patch Coming{}; static bool Going = false;
+struct Plain { std::uintptr_t surface; Box at; };               // the game's own pieces on such a page (the speaker, a row from before the hide)
+static std::vector<Plain> Own;
+static bool Pixels(std::uintptr_t page, const Box &at, std::string *get, const std::string *put, const Box *part = nullptr) {
+  __try {
+    const int *p = (const int *)page; const int alpha = MajiroLayers::Known.alpha, pitch = p[2], span = pitch < 0 ? -pitch : pitch, unit = p[0] > 0 ? span / p[0] : 0;
+    unsigned char *bits = *(unsigned char *const *)(page + alpha + 0xc);
+    if (!bits || unit < 1 || unit > 4 || at.x < 0 || at.y < 0 || at.w <= 0 || at.h <= 0 || at.x + at.w > p[0] || at.y + at.h > p[1]) return false;
+    const size_t row = (size_t)at.w * unit; if (get) get->resize(row * at.h); else if (put->size() != row * at.h) return false;
+    for (int y = 0; y < at.h; y++) {
+      int from = 0, wide = at.w;
+      if (part) { if (at.y + y < part->y || at.y + y >= part->y + part->h) continue; from = part->x > at.x ? part->x - at.x : 0; const int end = part->x + part->w - at.x; wide = (end < at.w ? end : at.w) - from; if (wide <= 0) continue; }
+      unsigned char *line = bits + (std::ptrdiff_t)(at.y + y) * pitch + (std::ptrdiff_t)(at.x + from) * unit; char *mine = (get ? &(*get)[0] : const_cast<char *>(put->data())) + row * y + (size_t)from * unit;
+      if (get) std::memcpy(mine, line, (size_t)wide * unit); else std::memcpy(line, mine, (size_t)wide * unit);
+    }
+    return true;
+  } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+static std::uintptr_t AlphaOf(std::uintptr_t page) { __try { return *(const std::uintptr_t *)(page + MajiroLayers::Known.alpha); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }
+static bool SameSize(std::uintptr_t page, int *w, int *h, bool take) { __try { const int *p = (const int *)page; if (take) *w = p[0], *h = p[1]; return p[0] == *w && p[1] == *h; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+static bool Get(std::uintptr_t page, const Box &at, std::string (&to)[2]) { if (!Pixels(page, at, &to[0], nullptr)) return false; if (const auto alpha = AlphaOf(page)) if (!Pixels(alpha, at, &to[1], nullptr)) to[1].clear(); return true; }
+static void Put(std::uintptr_t page, const Box &at, const std::string (&from)[2], const Box *part = nullptr) { if (!from[0].empty()) Pixels(page, at, nullptr, &from[0], part); const auto alpha = AlphaOf(page); if (alpha && !from[1].empty()) Pixels(alpha, at, nullptr, &from[1], part); }
+static void Forget() { Left.clear(); Copied.clear(); Going = false; InterlockedExchange(&Owed, 0); }
+static void OnCopy(std::uintptr_t from, const int *src, std::uintptr_t to, const int *dst) {
+  if (Page.empty() && !Going) return;
+  AcquireSRWLockExclusive(&Lock); Going = false;
+  const Box s{src[0], src[1], src[2], src[3]}; bool text = false;
+  if (Hide && host_connected) for (const Cell &c : Page) if (c.surface == from && Meet(s, {c.sx, c.sy, c.w, c.h})) { text = true; break; }
+  if (text) {
+    Coming = Patch{}; Coming.page = to; Coming.at = {dst[0], dst[1], src[2], src[3]};
+    for (const Plain &p : Own) if (p.surface == from && Meet(s, p.at)) Coming.keep.push_back({p.at.x + dst[0] - src[0], p.at.y + dst[1] - src[1], p.at.w, p.at.h});
+    Going = SameSize(to, &Coming.w, &Coming.h, true) && Get(to, Coming.at, Coming.under);
+  }
+  ReleaseSRWLockExclusive(&Lock);
+}
+static void OnChange(std::uintptr_t page, const int *rect) {
+  if (!Going || page != Coming.page || !rect || rect[0] != Coming.at.x || rect[1] != Coming.at.y) return;
+  AcquireSRWLockExclusive(&Lock);
+  if (Going && Get(page, Coming.at, Coming.text)) {
+    Put(page, Coming.at, Coming.under); for (const Box &k : Coming.keep) Put(page, Coming.at, Coming.text, &k);
+    const Box n = Coming.at;
+    for (size_t i = Copied.size(); i-- > 0;) { const Patch &o = Copied[i]; if (o.page == page && o.at.x >= n.x && o.at.y >= n.y && o.at.x + o.at.w <= n.x + n.w && o.at.y + o.at.h <= n.y + n.h) Copied.erase(Copied.begin() + i); }
+    if (Copied.size() < 3000) Copied.push_back(std::move(Coming));
+    Thread = GetCurrentThreadId(); InterlockedExchange(&Owed, 1);
+  }
+  Going = false;
+  ReleaseSRWLockExclusive(&Lock);
+}
 static BOOL CALLBACK Refresh(HWND window, LPARAM) { InvalidateRect(window, nullptr, FALSE); return TRUE; }
 static void __cdecl GiveBack() {
-  std::vector<Kept> page; unsigned upto = 0;
+  std::vector<Kept> page; std::vector<Patch> copies; unsigned upto = 0;
   AcquireSRWLockExclusive(&Lock);
-  if (Owed && !(Hide && host_connected)) { page.swap(Left); Forget(); Hidden = Known = false; upto = Serial; Page.clear(); Count = 0; }
+  if (Owed && !(Hide && host_connected)) { page.swap(Left); copies.swap(Copied); Forget(); Hidden = Known = false; upto = Serial; Page.clear(); Count = 0; }
   ReleaseSRWLockExclusive(&Lock);
-  if (page.empty()) return;
+  if (page.empty() && copies.empty()) return;
+  for (const Patch &c : copies) {
+    int w = c.w, h = c.h, rect[4] = {c.at.x, c.at.y, c.at.w, c.at.h}; if (!SameSize(c.page, &w, &h, false)) continue;
+    Put(c.page, c.at, c.text); if (MajiroLayers::ChangeOriginal) MajiroLayers::ChangeOriginal(c.page, rect);
+  }
   Returning = true; bool any = false; for (Kept &k : page) any |= Paint(k, k.piece.c_str()); Returning = false;
   std::uintptr_t last = 0; for (Kept &k : page) if (k.dest != last) MajiroLayers::Redraw(last = k.dest);
-  if (any) EnumThreadWindows(Thread, Refresh, 0);
+  if (any || !copies.empty()) EnumThreadWindows(Thread, Refresh, 0);
   Msg::Log("ToMe_DRAWRUN engine=majiro restored=%u", upto);
 }
 // from the thread that reads the control file
@@ -141,16 +198,16 @@ static bool Capture(const std::uintptr_t *stack, Pen *p, char (&piece)[384]) {
   } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 // the pen as a point of the screen. A build whose sprites are not known has only the surface of the screen's size
-static bool OnScreen(const std::uintptr_t *stack, Pen *p) {
-  int w, h; if (!Screen(&w, &h)) return false;
+static bool OnScreen(const std::uintptr_t *stack, Pen *p, bool *copied) {
+  int w, h; *copied = false; if (!Screen(&w, &h)) return false;
   bool placed = p->w == w && p->h == h;
-  __try { if (MajiroLayers::Known.list) placed = (placed || p->h * 2 >= p->size * 5) && MajiroLayers::Place(stack[2], *(const std::uintptr_t *)Root, &p->x, &p->y); }
+  __try { if (MajiroLayers::Known.list) placed = (placed || p->h * 2 >= p->size * 5) && MajiroLayers::Place(stack[2], *(const std::uintptr_t *)Root, &p->x, &p->y, copied); }
   __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
   if (!placed || p->x < 0 || p->y < 0 || p->x >= w || p->y >= h) return false;
   p->w = w; p->h = h; return true;
 }
 static std::string Utf8(const wchar_t *w, int n) { char u[16]; int m = WideCharToMultiByte(CP_UTF8, 0, w, n, u, sizeof u, nullptr, nullptr); return m > 0 ? std::string(u, m) : std::string(" "); }
-static void Say(const char *piece, const Pen &p) {
+static void Say(const char *piece, const Pen &p, std::uintptr_t surface, int sx, int sy) {
   const int color = 0xff000000 | (p.ink & 255) << 16 | (p.ink & 0xff00) | (p.ink >> 16 & 255);
   int x = p.x;
   for (size_t i = 0; piece[i];) {
@@ -160,15 +217,16 @@ static void Say(const char *piece, const Pen &p) {
       const int bytes = Lead(piece[i]) ? 2 : 1; wchar_t w[2]; int n = MultiByteToWideChar(932, 0, piece + i, bytes, w, 2);
       const int wide = bytes == 2 ? p.size : p.half; char pen[48];
       sprintf_s(pen, "%s%d,%d,%d", k ? ";" : "", x, p.y, wide); pens += pen; text += n > 0 ? Utf8(w, n) : std::string(" ");
-      Page.push_back({x, p.y, {piece[i], bytes == 2 ? piece[i + 1] : (char)0}, Serial}); Count++; x += wide; i += bytes;
+      Page.push_back({x, p.y, {piece[i], bytes == 2 ? piece[i + 1] : (char)0}, Serial, surface, sx + x - p.x, sy, wide, p.size}); Count++; x += wide; i += bytes;
     }
     Msg::Log("%s%s text=%s", head, pens.c_str(), text.c_str());
   }
 }
 static void Leave() {
   if (!Page.empty()) Msg::Log("ToMe_DRAWRUN engine=majiro cleared=%u", Page.back().message);
-  Page.clear(); Count = 0; Forget();
+  Page.clear(); Own.clear(); Count = 0; Forget();
 }
+static void Other(std::uintptr_t surface, int x, int y, const Pen &p, size_t bytes) { if (Own.size() < 300) Own.push_back({surface, {x - 2, y - 2, (int)bytes * p.half + 4, p.size + 4}}); }
 // the same characters in the same place: the page is painted again
 static bool Again(const char *piece, const Pen &p) {
   for (size_t c = 0; c < Page.size(); c++) {
@@ -184,10 +242,11 @@ static bool Taken(const Pen &p) { for (const Cell &c : Page) if (c.x == p.x && c
 // one call of the string draw, its stack as the hook sees it; `own` = the call inside proc. true = the piece is not drawn
 static bool Take(std::uintptr_t *stack, bool own) {
   Pen p; char piece[384];
-  if (Returning || !(Hide || EngineBody::Waits) || !Capture(stack, &p, piece)) return false;
-  const size_t n = std::strlen(piece);
+  if (Returning || !Capture(stack, &p, piece)) return false;
+  const size_t n = std::strlen(piece); const int px = p.x, py = p.y;
+  if (!(Hide || EngineBody::Waits)) { if (own && MajiroLayers::ClipOriginal) { AcquireSRWLockExclusive(&Lock); Other(stack[2], px, py, p, n); ReleaseSRWLockExclusive(&Lock); } return false; }
   if (!own && n < 2) return false;
-  const int sw = p.w, sh = p.h; const bool screen = OnScreen(stack, &p); bool taken = false;
+  const int sw = p.w, sh = p.h; bool copied, taken = false; const bool screen = OnScreen(stack, &p, &copied);
   AcquireSRWLockExclusive(&Lock);
   const bool again = Known && Again(piece, p);
   size_t at = Known && !again ? Where(piece, n) : std::string::npos;
@@ -197,9 +256,15 @@ static bool Take(std::uintptr_t *stack, bool own) {
     char *blank = Blanks[NextBlank % 16];
     if (!screen && !Odd) { Odd = true; Msg::Log("ToMe_DRAWRUN engine=majiro body off: the message is drawn on a %dx%d surface", sw, sh); }
     if ((again || at + n > NameEnd) && screen && p.size >= 8 && p.size <= 200 && Page.size() + n < 2000 && MajiroMessageSig::Blank(piece, blank, sizeof Blanks[0])) {
-      if (!again) { if (Taken(p)) Leave(); Say(piece, p); }
-      if (Hidden) { if (!again) Keep(stack, piece); NextBlank++; stack[3] = (std::uintptr_t)blank; taken = true; }
+      if (!again) {
+        if (Taken(p)) Leave();
+        const Box at{px, py, (int)n * p.half, p.size}; for (size_t i = Own.size(); i-- > 0;) if (Own[i].surface == stack[2] && Meet(Own[i].at, at)) Own.erase(Own.begin() + i);
+        Say(piece, p, copied && Hidden ? stack[2] : 0, px, py);
+      }
+      if (copied) taken = Hidden;
+      else if (Hidden) { if (!again) Keep(stack, piece); NextBlank++; stack[3] = (std::uintptr_t)blank; taken = true; }
     }
+    else { Other(stack[2], px, py, p, n); if (!screen) Known = Hidden = false; } // a message is left out as a whole or not at all
   }
   ReleaseSRWLockExclusive(&Lock);
   return taken;
@@ -207,7 +272,7 @@ static bool Take(std::uintptr_t *stack, bool own) {
 // a new bridge: it knows nothing of the page, and the message on it is not hidden any more
 static void Renew() {
   AcquireSRWLockExclusive(&Lock);
-  Page.clear(); Forget(); Text.clear(); NameEnd = Cursor = Count = 0; Known = Hidden = false;
+  Page.clear(); Own.clear(); Forget(); Text.clear(); NameEnd = Cursor = Count = 0; Known = Hidden = false;
   ReleaseSRWLockExclusive(&Lock);
 }
 // the script cleared or closed its text window; a message painted again after it is said again

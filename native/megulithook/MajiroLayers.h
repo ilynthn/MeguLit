@@ -3,6 +3,8 @@
 // screen, and a sprite puts that page somewhere else: 「Closed GAME」 draws at y=78 what stands at the bottom of the screen.
 // The engine's own script functions name themselves in their error messages, the same in every build looked at (2008-2015, two compilers):
 //   sprite_get_pos_x : ...   walks the list of sprites:  mov eax,[LIST]; cmp eax,ecx; mov eax,[eax+628h]
+//   grp_copy : ...         fits the rectangle into both pages first (CLIP), as every other copy of the scripts does, and says at the end
+//                            that the page changed (INVALIDATE): the two calls around any copy, whatever it blends on the way
 //   invalidate_rect : ...    ends in  push rect; push page; call INVALIDATE; push 0   -> the sprites that show that page are composed again
 // A sprite: +0 its page, +4/+8 the page's point at its corner, +0C/+10 its size, +14 the page it is put on, +18/+1C where it stands (100000
 // before the first time), +3C it was moved, +4C/+54 and +50/+58 where to, +3AC it is turned or scaled, +628 the next one.
@@ -10,8 +12,14 @@
 #include <windows.h>
 #include <cstdint>
 #include <cstring>
+#include "MinHook.h"
 namespace MajiroLayers {
-struct Map { std::uintptr_t list, invalidate; };
+struct Map { std::uintptr_t list, invalidate, clip; int alpha; };   // alpha: where a page holds the page of its alpha channel, its pixels 0Ch further
+struct Copy { std::uintptr_t from, to; int dx, dy; };
+static Copy Copies[256];                                            // the last copy of every page; the game's thread only
+// a copy between two pages is about to happen, with its two rectangles x,y,w,h ; the page has changed there
+static void (*OnCopy)(std::uintptr_t from, const int *src, std::uintptr_t to, const int *dst) = nullptr;
+static void (*OnChange)(std::uintptr_t page, const int *rect) = nullptr;
 static Map Known{};
 inline size_t Named(const unsigned char *image, std::uintptr_t base, size_t lo, size_t hi, size_t size, const char *name) {
   const size_t n = std::strlen(name); std::uint32_t at = 0; size_t one = 0;
@@ -37,19 +45,52 @@ inline Map Find(const unsigned char *image, std::uintptr_t base, size_t lo, size
       std::int32_t rel; std::memcpy(&rel, image + i + 3, 4); fn = (std::ptrdiff_t)i + 7 + rel;
     }
   if (fn < (std::ptrdiff_t)lo || fn >= (std::ptrdiff_t)hi) return m;
+  const size_t copy = Named(image, base, lo, hi, size, "grp_copy : ");
+  for (size_t i = copy; copy && i + 0x60 <= hi && i < copy + 0x100 && !m.clip; i++) {
+    if (image[i] != 0xe8 || std::memcmp(image + i + 5, "\x83\xc4\x10\x85\xc0\x75", 6)) continue;
+    std::int32_t rel; std::memcpy(&rel, image + i + 1, 4); const std::ptrdiff_t clip = (std::ptrdiff_t)i + 5 + rel;
+    for (size_t k = i + 11; k < i + 0x40 && !m.alpha; k++) if (image[k] == 0x8b && (image[k + 1] >> 6) == 1 && (image[k + 1] & 7) >= 6 && (image[k + 2] == 0x1c || image[k + 2] == 0x20)) m.alpha = image[k + 2];
+    if (m.alpha && clip >= (std::ptrdiff_t)lo && clip < (std::ptrdiff_t)hi) m.clip = base + clip;
+  }
   m.list = list; m.invalidate = base + fn;
   return m;
 }
+typedef int(__cdecl *ClipFn)(std::uintptr_t from, int *src, std::uintptr_t to, int *dst);
+typedef void(__cdecl *ChangeFn)(std::uintptr_t page, int *rect);
+static ClipFn ClipOriginal = nullptr; static ChangeFn ChangeOriginal = nullptr;
+inline Copy *CopyOf(std::uintptr_t from, bool take) {
+  const unsigned at = (unsigned)(from >> 4) * 2654435761u >> 24;
+  for (unsigned i = 0; i < 8; i++) { Copy &c = Copies[(at + i) & 255]; if (c.from == from || (take && !c.from)) return &c; }
+  return take ? &Copies[at] : nullptr;
+}
+static int __cdecl ClipHook(std::uintptr_t from, int *src, std::uintptr_t to, int *dst) {
+  const int none = ClipOriginal(from, src, to, dst);
+  if (!none && from != to) { *CopyOf(from, true) = {from, to, dst[0] - src[0], dst[1] - src[1]}; if (OnCopy) OnCopy(from, src, to, dst); }
+  return none;
+}
+static void __cdecl ChangeHook(std::uintptr_t page, int *rect) { if (OnChange) OnChange(page, rect); ChangeOriginal(page, rect); }
+static bool Watch() {
+  static bool in = false; if (in || !Known.clip) return in;
+  const MH_STATUS ready = MH_Initialize(); if (ready != MH_OK && ready != MH_ERROR_ALREADY_INITIALIZED) return false;
+  void *clip = (void *)Known.clip, *change = (void *)Known.invalidate;
+  if (MH_CreateHook(clip, (void *)ClipHook, (void **)&ClipOriginal) != MH_OK || MH_CreateHook(change, (void *)ChangeHook, (void **)&ChangeOriginal) != MH_OK) return false;
+  return in = MH_EnableHook(change) == MH_OK && MH_EnableHook(clip) == MH_OK;
+}
 // a point of `page` as a point of `screen`; false = nothing shows that part of the page on the screen, or not upright and at its own size
-static bool Place(std::uintptr_t page, std::uintptr_t screen, int *x, int *y) {
+// `copied`: the page itself is not shown, the scripts copy it onto one that is
+static bool Place(std::uintptr_t page, std::uintptr_t screen, int *x, int *y, bool *copied) {
   __try {
-    int px = *x, py = *y;
+    int px = *x, py = *y; *copied = false;
     for (int depth = 0; depth < 4; depth++) {
       if (page == screen) { *x = px; *y = py; return true; }
       const int *s = *(const int *const *)Known.list; int left = 4096;
       for (; s && left; s = (const int *)s[0x628 / 4], left--)
         if ((std::uintptr_t)s[0] == page && !s[0x3ac / 4] && px >= s[1] && py >= s[2] && px < s[1] + s[3] && py < s[2] + s[4]) break;
-      if (!s || !left) return false;
+      if (!s || !left) {
+        const Copy *c = CopyOf(page, false); if (!c) return false;
+        if (!depth) *copied = true;
+        px += c->dx; py += c->dy; page = c->to; continue;
+      }
       const bool to = s[0x3c / 4] || s[0x18 / 4] == 100000;
       px += (to ? s[0x4c / 4] + s[0x54 / 4] : s[0x18 / 4]) - s[1];
       py += (to ? s[0x50 / 4] + s[0x58 / 4] : s[0x1c / 4]) - s[2];

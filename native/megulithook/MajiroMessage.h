@@ -21,6 +21,7 @@
 #include <cstdio>
 #include <cstring>
 #include "MajiroMessageSig.h"
+#include "MeguLitGdiHideFlags.h"
 bool isPauseKeyPressed();
 #include "MajiroRows.h"
 namespace MajiroMessage
@@ -170,6 +171,8 @@ namespace MajiroMessage
     }
     if (body && LaterDraw && !InterlockedCompareExchange(&LaterHooked, 1, 0) && !LaterDraw()) InterlockedExchange(&LaterHooked, 0), body = false;
     body = body && MajiroRows::WatchEvents(); // without the script's own word on a cleared page a hidden one would stay up
+    if (body && MajiroLayers::Watch()) { MajiroLayers::OnCopy = MajiroBody::OnCopy; MajiroLayers::OnChange = MajiroBody::OnChange; }
+    MeguLitGdiHide::EngineHides = body; // the string draw keeps its glyphs: one the GDI hide left out would be missing from then on
     if (InterlockedExchange(&MajiroBody::Hide, body ? 1 : 0) != (body ? 1 : 0))
       Msg::Log("ToMe_DRAWRUN engine=majiro body %s", body ? "on" : "stopped");
     MajiroBody::Return();
@@ -187,7 +190,7 @@ namespace MajiroMessage
   static void Layers(std::uint32_t lo, std::uint32_t hi, size_t size)
   {
     MajiroLayers::Known = MajiroLayers::Find((const unsigned char *)Image, Image, lo, hi, size);
-    Msg::Log("ToMe_MAJIRO_MESSAGE sprites %s list=%x redraw=%x", MajiroLayers::Known.list ? "found" : "not found", (unsigned)(MajiroLayers::Known.list ? MajiroLayers::Known.list - Image : 0), (unsigned)(MajiroLayers::Known.list ? MajiroLayers::Known.invalidate - Image : 0));
+    Msg::Log("ToMe_MAJIRO_MESSAGE sprites %s list=%x redraw=%x copy=%x", MajiroLayers::Known.list ? "found" : "not found", (unsigned)(MajiroLayers::Known.list ? MajiroLayers::Known.list - Image : 0), (unsigned)(MajiroLayers::Known.list ? MajiroLayers::Known.invalidate - Image : 0), (unsigned)(MajiroLayers::Known.clip ? MajiroLayers::Known.clip - Image : 0));
   }
   // draw: the old string draw the engine's hook sits on; of a later build (`hook` given) the function under it, `hook` puts the hook on its caller
   static void Arm(uintptr_t draw, bool (*hook)() = nullptr)
