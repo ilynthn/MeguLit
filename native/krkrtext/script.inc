@@ -262,7 +262,8 @@ LR"MGLT((function(){
        if(st.hideMsg() && ui=='') {
         var a=[];a.assign(args);
         while(a.count<7) a.add(a.count==4?255:(a.count==5?true:0));
-        if(st.cfg.giveBack) st.keep(self,a);
+        /* off the layer too: one engine's drawText paints its stroke whatever the opacity and the level say */
+        if(st.cfg.giveBack) {st.keep(self,a);a[0]=-32000;}
         a[4]=0;a[6]=0;st.hid++;
         return (old incontextof self)(a*);
        }
