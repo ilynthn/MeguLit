@@ -104,14 +104,14 @@ LR"MGLT((function(){
     if(this.cfg.roles) {if(il>=0) {this.linkCh(rec,L,il,ch,cx,cy,size,sw,sh);return;}if(this.choicePage(L)) {this.linkCh(rec,L,'R'+int(cy),ch,cx,cy,size,sw,sh);return;}}
     if(rec.n==0) {
      if(role=='line') this.fontReport(L);
-     /* the name plate over this sentence is complete: reported now, not at the click wait */
+     /* the name plate over it is complete: reported now */
      if(role=='line' && this.cfg.hideName) for(var ni=0;ni<this.recs.count;ni++) {var nr=this.recs[ni];if(nr!==rec && nr.n>0 && nr.role=='name') this.flush(nr);}
      /* #namelayer: the row another message layer got right above this sentence, with no click wait in between, is its name plate */
      if(role=='line' && this.cfg.nameRows && !choice) this.plateSeen(rec,cy);
      rec.role=role;rec.rb=[];rec.nh=0;
      rec.line=++this.line;this.active=rec;rec.x0=cx;rec.y0=cy;rec.x1=cx;rec.y1=cy;rec.size=size;rec.text='';rec.sw=sw;rec.sh=sh;
      rec.nvl=L.height>=sh*0.45?1:0;rec.same=rec.cleared?0:1;rec.cleared=false;rec.rs='';rec.cn=0;rec.hc=0;
-     rec.color=-1;rec.paint=''; /* a missing colour belongs to this sentence, never the previous draw */
+     rec.color=-1;rec.paint=''; /* never the previous draw's */
      {var pt=this.paintOf(L);if(pt!='') rec.paint=pt;}
      if(typeof L.chColor=='Integer') rec.color=L.chColor&0xffffff; /* E550: begin carries the colour too (narration grey / speech white), before the line is shown */
      var right=a[0]+L.width-(+L.marginR)-size;
@@ -234,7 +234,7 @@ LR"MGLT((function(){
       MessageLayer.frameGraphic; ファタモルガーナの館: ^選択肢$, the frame its [choice] macro puts on message0). No list = no choice page */
    st.choicePage=function(P){try {var rs=this.cfg.choiceFrames;if(typeof rs!='Object' || rs===void || rs.count==0 || typeof P.frameGraphic=='undefined') return false;var f=''+P.frameGraphic;if(f=='') return false;for(var i=0;i<rs.count;i++) if(rs[i].test(f)) return true;return false;} catch(e) {return false;}} incontextof st;
    st.uiDraw=function(ll){
-    try {var P=ll.parent;if(P===void || P===null || !isvalid P) return '';
+    try {var P=this.cfg.lineNoWait?this.ownerOf(ll):ll.parent;if(P===void || P===null || !isvalid P) return '';
      if(typeof P.inLink!='undefined' && +P.inLink>=0) return 'link';
      /* 2026-11-21 (1.4.22 owner test, ファタモルガーナの館: the option box empty but for its lines, krkr link=0 hidden=all): the
         options are plain message text on a choice page (no [link]), drawn as the game asks like link text */
@@ -280,14 +280,16 @@ LR"MGLT((function(){
    st.kept=[];st.wires=[];st.given=void;
    st.fontOf=function(f){return [''+f.face,+f.height,+f.bold,+f.italic,+f.strikeout,+f.underline,+f.angle];} incontextof st;
    st.fontTo=function(f,a){f.face=a[0];f.height=a[1];f.bold=a[2];f.italic=a[3];f.strikeout=a[4];f.underline=a[5];f.angle=a[6];} incontextof st;
+   /* the message layer a line layer writes for: not always its parent (KAGEX puts a text layer in between), and it is the one the game clears */
+   st.ownerOf=function(ll){return typeof ll.__mgOwner=='Object'?ll.__mgOwner:ll.parent;} incontextof st;
    st.keep=function(ll,a){
     try {
      if(this.kept.count>=2000) return;
-     var d=[];d.assign(a);this.kept.add([ll,ll.parent,+ll.left,+ll.top,d,this.fontOf(ll.font)]);
+     var d=[];d.assign(a);this.kept.add([ll,ll.parent,+ll.left,+ll.top,d,this.fontOf(ll.font),this.ownerOf(ll)]);
     } catch(e) {}
    } incontextof st;
    st.keepClear=function(P){
-    for(var i=this.kept.count-1;i>=0;i--) if(this.kept[i][1]===P) this.kept.erase(i);
+    for(var i=this.kept.count-1;i>=0;i--) if(this.kept[i][6]===P) this.kept.erase(i);
     for(var i=this.wires.count-1;i>=0;i--) if(this.wires[i][0]===P) this.wires.erase(i);
     if(this.kept.count==0) this.giveEnd();
    } incontextof st;
@@ -309,7 +311,7 @@ LR"MGLT((function(){
     try {if(T!==k[0]) T.face=global.dfAuto;this.fontTo(T.font,k[5]);(global.Layer.drawText incontextof T)(d*);} catch(e) {this.charsErr='give '+e.message;}
     this.fontTo(T.font,was);if(T!==k[0]) T.face=face;
    } incontextof st;
-   st.giveLayer=function(P){for(var i=0;i<this.kept.count;i++) if(this.kept[i][1]===P) this.giveOne(this.kept[i],void);this.keepClear(P);} incontextof st;
+   st.giveLayer=function(P){for(var i=0;i<this.kept.count;i++) if(this.kept[i][6]===P) this.giveOne(this.kept[i],void);this.keepClear(P);} incontextof st;
    st.giveTick=function(){
     var on=this.hideOn(),g=this.given;
     if(!on && g===void && this.kept.count>0) {
@@ -352,7 +354,7 @@ LR"MGLT((function(){
    } incontextof st;
 )MGLT", LR"MGLT(
    st.install=function(L){
-    try {if(typeof L.lineLayer=='Object') this.wrapDraw(L.lineLayer);} catch(e) {}
+    try {if(typeof L.lineLayer=='Object') {this.wrapDraw(L.lineLayer);if(typeof L.lineLayer.__mgKind=='String') L.lineLayer.__mgOwner=L;}} catch(e) {}
     for(var i=0;i<this.recs.count;i++) if(this.recs[i].target===L) return;
     if(typeof L.processCh!='Object') return;
     var rec=%['target'=>L,'st'=>this,'oldCh'=>L.processCh,'oldClear'=>void,'n'=>0,'text'=>'','line'=>0,'same'=>0,'cleared'=>true,'nvl'=>0,'x0'=>0,'y0'=>0,'x1'=>0,'y1'=>0,'size'=>0,'sw'=>0,'sh'=>0,'ly'=>0,'color'=>-1,'paint'=>'','role'=>'line','ra'=>[],'args'=>void,'lk'=>void,'lkDirty'=>0,'lkQuiet'=>0,'lkSw'=>0,'lkSh'=>0,'head'=>'','tt'=>'','sentLine'=>0,'nameSent'=>0,'nameOff'=>0,'nameTail'=>'','nq'=>0,'nh'=>0,'low'=>0];
@@ -375,6 +377,12 @@ LR"MGLT((function(){
      if(typeof this.oldClear!='Object') return (global.MessageLayer.clear incontextof this)(...);
      return (this.oldClear incontextof this.target)(...);
     } incontextof rec;
+    /* the page is also emptied without clear(): a text that runs over the page's end (KAG clearLayer) */
+    rec.wipe=function(){
+     try {this.st.keepClear(this.target);} catch(e) {}
+     return (this.oldWipe incontextof this.target)(...);
+    } incontextof rec;
+    if(this.cfg.giveBack && typeof L.clearLayer=='Object') {rec.oldWipe=L.clearLayer;L.clearLayer=rec.wipe;}
     L.processCh=rec.ch;
     if(typeof L.clear=='Object') {rec.oldClear=L.clear;L.clear=rec.clr;}
     this.recs.add(rec);
