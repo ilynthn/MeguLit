@@ -21,12 +21,12 @@
      ToMe_DRAWRUN engine=<e> ready [stream=own]         the text layout of this build was found, said once a connection; own: its line comes
                                                         from the observer's stream too */
 const {formatChars}=require('./text-paths.cjs'),Profiles=require('./profiles/index.cjs');
-const ENGINES=new Set(['siglus','bgi','majiro','mages','reallive','softpal','advhd','fvp','malie','nexas','nscripter','wolf','livemaker','dxlib','cmvs','ddsystem','lightvn','horkeye','med','qlie','luca','silky','rugp']);
+const ENGINES=new Set(['siglus','bgi','majiro','mages','reallive','softpal','advhd','fvp','malie','nexas','nscripter','wolf','livemaker','dxlib','cmvs','ddsystem','lightvn','horkeye','med','qlie','luca','silky','rugp','gdi']);
 /* the observers that read the message window themselves (native/megulithook/WolfBody.h, LiveMakerBody.h, DxLibBody.h, DDSystemBody.h, MalieBody.h, NexasBody.h, CmvsBody.h, RugpBody.h) and the stream they
    write its text to (BodyStream.h): with it there, the engine's other text hooks only repeat or cut up the same line. An engine whose
    builds differ in this (RealLive: RealliveMaxBody.h) says so when it is ready, `ready stream=own` */
 const OWN_STREAM='MeguLitBody';
-const ownStream=(profile,h)=>asked(profile)&&profile.hide?.drawsHidden===true&&
+const ownStream=(profile,h)=>asked(profile)&&(profile.hide?.drawsHidden===true||Profiles.loadEngine(profile.engine).streamFirst===true)&&/* streamFirst: the engine is only named once its stream is there */
  (Profiles.loadEngine(profile.engine).bodyStream===OWN_STREAM||h?.engineLayout?.own===true&&h.engineLayout.engine===profile.engine&&h.engineLayout.pid===(h.gamePid?.()||0));
 const MAX_CELLS=2000;/* of one record; a longer message goes on as another line of the page */
 /* the profile asks for it: the engine's dialogue left undrawn at the source, its places reported */

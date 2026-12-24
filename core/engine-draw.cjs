@@ -108,7 +108,7 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...(profile?.draw?.yurisBacklog===true&&Profiles.loadEngine('yuris').logLayout(profile.draw)?{yurisBacklog:true}:{}),
  ...sourceHide(Profiles.get(profile,'draw.sourceHide',0)),/* SiglusEngine / RealLive: the engine leaves a role's glyphs undrawn (docs/engine-siglus-embed.md) */
  ...(profile?.draw?.engineBody==='waits'?{engineBodyWaits:true}:{}),/* the hide stands aside for the skip key: the file says body=0 */
- ...(require('./engine-body.cjs').asked(profile)?{engineBody:true,...(profile.engine==='mages'&&profile.draw.unread?{unread:profile.draw.unread}:{})}:{}),
+ ...(require('./engine-body.cjs').asked(profile)?{engineBody:true,...(profile.engine==='mages'&&profile.draw.unread?{unread:profile.draw.unread}:{}),...(profile.engine==='gdi'?{bodyGlyphs:true}:{})}:{}),
  ...withTable(tableLine(Profiles.get(profile,'draw.engineTable',null))),
  ...(profile?.engine==='yuzu'&&Profiles.get(profile,'source.yuzuUnitySetters',false)===true?{yuzuUnity:true}:{}),
  ...yuzuMethods(profile?.engine==='yuzu'?Profiles.get(profile,'draw.yuzuGuestMethods',[]):[]),
@@ -165,7 +165,7 @@ function krkrControlText(cfg){
   +(cfg.yurisBacklog===true?' yurisBacklog=1'+(cfg.yurisLogHide===true?' yurisLogHide=1':''):'')
   +(cfg.realliveLogHide===true?' realliveLogHide=1':'')
   +(cfg.sourceHide>0?' srcHide='+cfg.sourceHide:'')
-  +(cfg.engineBody===true&&cfg.sourceHide&1?' body=1'+(cfg.unread?' unread='+cfg.unread:''):cfg.engineBodyWaits===true?' body=0':'')
+  +(cfg.engineBody===true&&cfg.sourceHide&1?' body=1'+(cfg.unread?' unread='+cfg.unread:'')+(cfg.bodyGlyphs===true?' glyphs=1':''):cfg.engineBodyWaits===true?' body=0':'')
  ];
  if(cfg.table)lines.push(cfg.table);
  if(cfg.clear)lines.push('#clearline');
