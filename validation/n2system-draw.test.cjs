@@ -409,17 +409,12 @@ test('原文只在 MeguLit 原位画字时藏：阅读窗口、悬浮框不藏�
  let line='';h.engineDraw=new ED.EngineDraw({profile:h.profile,transport:{write(c,e){line=ED.krkrControlText(c,e);},stop(){}}});h.engineDraw.pid=42;
  let placed=true;h.ownTextFn=()=>placed;
  const hides=(prefs={},state={})=>{h.configure({hookAutoStart:true,hookHide:true,bindEnabled:true,...prefs},{bound:true,gameProcessId:42,gameHwnd:'7',processName:'Game',gameStarted:'1',...state});return / n2systemText=1 n2systemHide=1/.test(line);};
- const reader={active:()=>true,gal:{hooks:h},visualIdentity:'42|1',logVisibility(){},emit(){},runtime:{config:()=>({}),services:()=>({gameEvent:async()=>{}})},immersion:{bind(){}}};
- const surface=(ready,between=false)=>require('../services/reader.cjs').Reader.prototype.event.call(reader,{type:'layerRaise',pid:42,started:'1',above:ready,ready,between});
  for(const hookProfile of ['read','embed']){
   assert.equal(hides({hookProfile}),true,hookProfile);
   assert.equal(hides({hookProfile,coverFrame:true}),false,hookProfile+' with the frame over the text');assert.equal(h.n2systemFramed,true);
   placed=false;assert.equal(hides({hookProfile}),false,hookProfile+' in the reader window');assert.equal(h.n2systemFramed,false);placed=true;
   assert.equal(hides({hookProfile,hookHide:false}),false,'隐藏游戏原文 off');
-  assert.equal(hides({hookProfile},{coverEnabled:false}),false,'Alt+H');surface(false);
-  /* on again: the game keeps its line until the reader's window is on the screen, or nobody draws it for a frame or two */
-  assert.equal(hides({hookProfile}),false,'Alt+H on, the reader not on the screen yet');
-  surface(hookProfile==='read',hookProfile!=='read');assert.match(line,/n2systemHide=1/,'the reader is there, or down only for want of a line');
+  assert.equal(hides({hookProfile},{coverEnabled:false}),false,'Alt+H');
   assert.equal(hides({hookProfile}),true);
   /* a tap of the skip key changes nothing; held, the game draws its own text until the key is let go */
   h.skipHeld(true);t.mock.timers.tick(50);h.skipHeld(false);t.mock.timers.tick(400);assert.match(line,/n2systemHide=1/);

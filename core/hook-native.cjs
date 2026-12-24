@@ -416,11 +416,7 @@ class HookNative{
      (隐藏游戏原文 off: the user's switch, text effects, a read seed or calibration) means the game keeps its own text: MeguLit's own
      text output no longer forces the hide on (it did, whenever the selected stream was not GDI-less, so the KiriKiri page DLL kept
      drawing at opacity 0 and the glyph layer kept blanking while the reader drew the translation only) */
-  /* 2026-12-25 (CHAOS;HEAD（混沌之脑）, 60 frames a second, Alt+H off and on): the engine left its standing line out of the next picture, the reader's
-     window came up 30 ms later, and for one or two frames there was no line at all. An engine whose own text blocks are hidden keeps its
-     line until the bridge says the reader's window is on the screen (readerSurfaceSaid) */
-  if(state.coverEnabled===false)this.coverWasOff=true;
-  const coverOn=state.coverEnabled!==false&&!(this.coverWasOff===true&&this.engineOwnsText);
+  const coverOn=state.coverEnabled!==false;
   // A renderer can take over the original only while its cover can draw the replacement.
   const rendererOwnsText=coverOn&&!showOriginal&&(!this.configuredTextTarget||preferences.hookProfile!=='read')&&preferences.hookHide!==false&&
    (this.compositedFn?.()===true||this.ownTextFn?.()===true&&!this.gdilessSelected());
@@ -463,11 +459,6 @@ class HookNative{
   this.syncEngineHide();
   if(this.process&&this.profile?.engine==='spikechunsoft')require('./spike-draw.cjs').sync(this);
   require('./yuzu-placement.cjs').sync(this);if(!this.process&&this.now()>=this.retryAt)this.start(this.target);this.syncMarker();this.syncGlyphMode();this.syncSourceHide();this.syncLayerRoles();}
- /* the bridge's word about the reader's window: up, or down only because no line is on show (between) */
- readerSurfaceSaid(up,between){
-  if(this.coverWasOff!==true||!(up||between)||!this.windowState||this.windowState.coverEnabled===false)return;
-  this.coverWasOff=false;if(this.engineOwnsText)this.configure(this.preferences,this.windowState);
- }
  renderRoute(p,enabled){
   if(!this.configuredTextTarget&&!(this.noJapaneseSource&&this.noJapanesePid===this.pid))return enabled?(p?.hookProfile==='embed'?'embed':'custom'):'read';
   return p?.hookProfile==='read'||p?.hookProfile==='off'?'read':p?.hookProfile==='embed'?'embed':'custom';}
