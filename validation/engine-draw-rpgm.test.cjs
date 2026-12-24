@@ -278,8 +278,8 @@ test('engine profiles enable only their declared draw permissions, including Uta
  const UNITY={unityLines:true,unityNameHide:true,unityChoiceHide:true,placedRubyFit:true,inkIsText:true};
  const declared={/* AliceSoft: the engine's own reader of its text calls (core/alice-draw.cjs) */system3:{...expected,aliceText:true,placedRubyFit:true},system4:{...expected,aliceText:true,placedRubyFit:true},kirikiri:{...expected,backlogSignal:true,engineWeight:true,placedRubyFit:true,krkrAnyPackage:true,krkrStdcall:true,krkrStrings:true,krkrNameLayers:true,ownFill:true},nscripter:{...expected,nscripterBody:true,nscripterChoice:true,engineBody:true,placedRubyFit:true},
   /* the engine's own text layout leaves the dialogue undrawn and says where each character goes (core/engine-body.cjs) */
-  siglus:{...expected,sourceHide:7,engineBody:true,placedRubyFit:true},bgi:{...expected,sourceHide:1,engineBody:true,placedRubyFit:true},
-  majiro:{...expected,sourceHide:1,engineBody:true,placedRubyFit:true},mages:{...expected,roles:true,sourceHide:1,engineBody:true,placedRubyFit:true},
+  siglus:{...expected,sourceHide:7,engineBody:true,placedRubyFit:true,inkIsText:true},bgi:{...expected,sourceHide:1,engineBody:true,placedRubyFit:true,inkIsText:true},
+  majiro:{...expected,sourceHide:1,engineBody:true,placedRubyFit:true,inkIsText:true},mages:{...expected,roles:true,sourceHide:1,engineBody:true,placedRubyFit:true,inkIsText:true},
   malie:{...expected,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true},nexas:{...expected,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true},
   /* YU-RIS: the same, for the message instruction and the engine's own pens (validation/yuris-uncalibrated.test.cjs) */
   yuris:{...expected,yurisMessage:true,yurisBody:true,placedRubyFit:true,inkIsText:true},
