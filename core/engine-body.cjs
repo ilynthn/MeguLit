@@ -86,14 +86,20 @@ function said(h,m){
  a.cells.push(...m.cells);if(a.cells.length<whole.from+whole.cells.length)return;
  s.again=null;if(!whole.from&&a.cells.every((c,i)=>c.ch===whole.cells[i]?.ch))move(h,a.cells);
 }
+/* a whole message comes in several records (NScripter: ten characters each) after its characters were typed one by one: the ones already typed
+   stay until the records have caught up, or the first of them took the rest off the screen for a frame or two */
+function typed(s,m){
+ const t=s.typing;
+ return !m.from&&t?.key===m.key&&t.cells.length>m.cells.length&&m.cells.every((c,i)=>c.ch===t.cells[i].ch)?[...m.cells,...t.cells.slice(m.cells.length)]:m.cells;
+}
 function publish(h){
- const s=state(h),m=s.message,text=m.cells.map(c=>c.ch).join('');
+ const s=state(h),m=s.message,cells=typed(s,m),text=cells.map(c=>c.ch).join('');
  if(!text.trim())return;
- const em=emOf(s,m.cells),line={engine:h.profile.engine,line:m.line,hidden:true,...(em?{em}:{}),sw:m.canvas[0],sh:m.canvas[1],rects:m.cells.map(c=>c.rect),color:m.color,look:m.look,text};
+ const em=emOf(s,cells),line={engine:h.profile.engine,line:m.line,hidden:true,...(em?{em}:{}),sw:m.canvas[0],sh:m.canvas[1],rects:cells.map(c=>c.rect),color:m.color,look:m.look,text};
  let record;
  try{record=formatChars({...line,ruby:m.ruby});}catch{record=formatChars(line);}/* a reading the record cannot carry: the line goes without */
  if(m.sent===record)return;
- m.sent=record;{h.emptiedAt=0;const page=s.page??=[],row=page.find(p=>p.key===m.key&&p.from===m.from);const box=c=>c.rect,at={top:box(m.cells[0]),low:box(m.cells.at(-1))};if(row)Object.assign(row,at,{text});else page.push({key:m.key,from:m.from,text,given:false,over:h.pageOver===true,...at});if(page.length>64)page.shift();}
+ m.sent=record;{h.emptiedAt=0;const page=s.page??=[],row=page.find(p=>p.key===m.key&&p.from===m.from);const box=c=>c.rect,at={top:box(cells[0]),low:box(cells.at(-1))};if(row)Object.assign(row,at,{text});else page.push({key:m.key,from:m.from,text,given:false,over:h.pageOver===true,...at});if(page.length>64)page.shift();}
  s.shown={engine:line.engine,line:m.line,hidden:false,sw:line.sw,sh:line.sh,rects:[],text:''};h.charRects(record);
 }
 /* a message the game draws itself (nothing is hidden now): the reader leaves the Japanese to it, and takes its readings and translation
