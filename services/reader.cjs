@@ -111,6 +111,7 @@ class Reader{
     hooks.readerSurface=message.ready&&message.above?{pid:target.pid,started:target.started}:null;
     /* between: down only because no line is on show, the bridge's own word (native/GalWindowBridge.cs LoweredBetweenLines) */
     hooks.textPath?.setSurface?.(hooks.readerSurface,message.between===true);
+    hooks.readerSurfaceSaid?.(!!hooks.readerSurface,message.between===true);
    }
   }
   if(message.type==='firstGameFrame'||message.type==='layerState'||message.type==='layerRaise'){this.logVisibility(message);return;}

@@ -244,3 +244,21 @@ for(const vertical of [false,true])test('N2System：换页清空的那一下，�
  const n=ROWS.join('').length+LAST.length;
  assert.deepEqual(out,{chars:n,drawn:0,kept:n,game:true,frames:true,typing:0,given:0});
 });
+
+/* the same recording, a long sentence after a short one: for a frame the top of its row was cut off past the end of the short one, the
+   shape being still that of the short sentence. The room of a page goes as far as the dialogue does, not as far as its last sentence. */
+for(const vertical of [false,true])test('N2System：短句之后换上长句，长句第一帧就在窗口形状里'+(vertical?'（竖排）':''),{skip:!chromium&&'playwright-core unavailable',timeout:90000},async t=>{
+ const profile=profileIn(t),row=[...ROWS[0]].map((_,i)=>vertical?[565-10-10,20+i*20+10]:[90+i*20+10,260+10+10]);
+ const feed=feeder(profile),xf=vertical?'xf id=1 v=1 a=1 log=1 talk=1 run=1 img=564x127 pos=575,20 scr=800x600 q=575,20,575,584,448,584,448,20':'xf id=1 v=0 a=1 log=1 talk=1 run=1 img=564x127 pos=90,260 scr=800x600 q=90,260,654,260,654,386,90,386';
+ const short=feed([xf,...par(1,[TURNED],10)]);
+ const out=await readerPage(profile,async({profile,short,row})=>{const b=window.__megulitChinese,send=window.readerEvent,wait=ms=>new Promise(r=>setTimeout(r,ms));
+  b.localTokenize=async text=>[...text].map(c=>({surface:c,reading:'',pos:'助詞',source:'SudachiDict Full'}));
+  window.__megulitMode.set('translation');send({bound:true});send({gameProfile:profile});
+  b.galLayout({clientX:0,clientY:0,clientWidth:800,clientHeight:600,readerX:60,readerY:240,readerWidth:680,readerHeight:200});
+  b.galStatus?.({bound:true,interfaceMode:'translation',dialogVisible:true,hookActive:true});b.applyGalPreferences({typewriterSpeed:0},{persist:false});b.textPlaceMode({on:true,game:'1'});
+  for(const m of short)send(m);await wait(700);
+  const page=short.findLast(m=>m.type==='textPlacePage'&&m.lines?.length),inside=()=>row.filter(([x,y])=>window.__regions.some(r=>x>=r.x&&x<r.x+r.width&&y>=r.y&&y<r.y+r.height)).length;
+  const standing=inside();send({...page,lines:[]});await wait(120);return {standing,cleared:inside()};
+ },{short,row});
+ assert.deepEqual(out,{standing:row.length,cleared:row.length});
+});

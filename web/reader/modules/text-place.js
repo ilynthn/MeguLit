@@ -1249,8 +1249,10 @@
   /* rooms: places the reader window paints although nothing is there yet; the pointer passes to the game (interaction.js).
      pageRoom: where the last page's text stood. 2026-12-25 (CHAOS;HEAD（混沌之脑）, 60 frames a second): the page was cleared, the next sentence was
      drawn 20 ms later, and the smaller window the clear had asked for came after it: the sentence was there, gone for a frame, there again.
-     A page keeps the room of all its text, and one the engine cleared keeps it for the next one. */
-  let pageRoom = [];
+     A page keeps the room of all its text, and one the engine cleared keeps it for the next one. A longer sentence after a short one lost
+     the top of its row past the short one's end for a frame: the room never gets smaller while the client keeps its size, and it goes as
+     far to the other side as the text stands from its own (a dialogue box has the same margin on both sides). */
+  let pageRoom = [], pageRoomOf = '';
   function rooms(boxes) {
     let ahead = document.getElementById('megulit-page-ahead');
     const key = boxes.map(r => r.map(Math.round).join(',')).join(';');
@@ -1372,7 +1374,11 @@
       }
       /* the translation streams in the same way: its row (three lines of room) is a region before the text is there */
       { const row = cur && win.querySelector('.megulit-cn-row'), rb = row && row.style.left ? row.getBoundingClientRect() : null; if (rb && rb.width > 0) { const fs = parseFloat(getComputedStyle(row).fontSize) || 16; boxes.push([rb.left - 6, rb.top - 4, rb.width + 12, Math.max(rb.height, fs * 1.6 * 3) + 8]); } }
-      if (all.length) { const h = median(all.map(r => Math.min(r[2], r[3]))); pageRoom = [[Math.min(...all.map(r => r[0])) - h, Math.min(...all.map(r => r[1])) - h, Math.max(...all.map(r => r[0] + r[2])) + h, Math.max(...all.map(r => r[1] + r[3])) + h]].map(([x, y, r, b]) => [x, y, r - x, b - y]); }
+      if (all.length) { const h = median(all.map(r => Math.min(r[2], r[3]))); const vertical = page.lines.some(l => l.vertical), of = [vertical, ...(page.client || [])].join(), [L, T, R, B] = map.bounds;
+        const at = [Math.min(...all.map(r => r[0])), Math.min(...all.map(r => r[1])), Math.max(...all.map(r => r[0] + r[2])), Math.max(...all.map(r => r[1] + r[3]))];
+        if (vertical) at[3] = Math.max(at[3], B - (at[1] - T)); else at[2] = Math.max(at[2], R - (at[0] - L));
+        const was = pageRoomOf === of ? pageRoom[0] : null, x = Math.min(at[0] - h, was ? was[0] : Infinity), y = Math.min(at[1] - h, was ? was[1] : Infinity);
+        pageRoomOf = of; pageRoom = [[x, y, Math.max(at[2] + h, was ? was[0] + was[2] : 0) - x, Math.max(at[3] + h, was ? was[1] + was[3] : 0) - y]]; }
       /* and from its first character on: a row typed out one by one asked for a shape a few characters long, which cut the row that was there already */
       if (asTyped && all.length) boxes.push(...pageRoom);
       rooms(boxes);
