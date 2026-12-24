@@ -179,6 +179,13 @@ int main() {
     // off and on again before the block was composed: the listener hears of it from the start
     host_connected = false; Refresh(true); host_connected = true; const size_t xf = Count("xf "), par = Count("par "); Refresh(true); OnStep(Fake::P(f.object)); Draw(f);
     Check(Count("xf ") > xf && Count("par ") > par && SlotSeen == (uintptr_t)NoBlit, "off and on again: the block and its paragraph are reported again");
+    // learning mode off and on again with the page standing at its click wait: nothing is typed, and the new session still gets the page
+    { host_connected = false; Refresh(true); Draw(f); Refresh(true); Check(!On && SlotSeen == own, "off: the game has its page"); Lines.clear(); OnStep(Fake::P(f.object)); Draw(f); Check(Lines.empty(), "nobody listens: nothing is said");
+      host_connected = true; Refresh(true); Dirtied = 0; OnStep(Fake::P(f.object)); Check(Dirtied == 1, "on again: the engine is asked for the frame"); Draw(f);
+      Check(Count("xf ") && Count("end ") && Last("par ").find("hid=1") != std::string::npos && SlotSeen == (uintptr_t)NoBlit, "on again: the standing page is reported and hidden");
+      const auto put = [&](const char *line) { FILE *o = nullptr; _wfopen_s(&o, file, L"wb"); if (o) { fputs(line, o); fclose(o); } };
+      put("#cfg roles=0 n2systemReader=7 n2systemText=1 n2systemHide=1\n"); Lines.clear(); Refresh(true); OnStep(Fake::P(f.object)); Draw(f); Check(Count("gone ") && Count("end "), "another session without a pause: the page is told from the start");
+      Lines.clear(); Refresh(true); OnStep(Fake::P(f.object)); Draw(f); Check(Lines.empty(), "the same session is told once"); }
     DeleteFileW(file); Refresh(true); Draw(f); Refresh(true); Check(!On && SlotSeen == own, "the control file taken away: the game's text is back"); }
   Flat();
 #endif
