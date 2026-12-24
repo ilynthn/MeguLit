@@ -10,15 +10,16 @@
 #include "QlieText.h"
 #include "HorkEyeText.h"
 #include "LightVnText.h"
+#include "BodyAway.h"
 #include "BodyStream.h"
 #include "EngineBodyControl.h"
 namespace QlieBody {
 static QlieText::Hit Hit; static void *RealAdd = nullptr, *RealClear = nullptr, *RealText = nullptr, *RealQuad = nullptr;
 struct Message { const BYTE *object; QlieText::Sheet sheet; };
 static std::map<const BYTE *, Message> All; // by the picture
-static LightVnText::Boxes Boxes; static bool Installed = false; static volatile LONG Hide = 0, Named = 0; static DWORD Drawn = 0; static int Told = 0;
+static LightVnText::Boxes Boxes; static bool Installed = false; static volatile LONG Hide = 0, Named = 0; static BodyAway::Absence Gone; static int Told = 0;
 static SRWLOCK Lock = SRWLOCK_INIT; static BodyPage::Page Page("qlie", BodyStream::Speak);
-enum : DWORD { Away = 150 }; // ms without the dialogue being drawn: another screen, or the window was put away
+enum : DWORD { Away = 150 }; // ms the game goes on without the dialogue being drawn: another screen, or the window was put away
 template <class F> static int Alone(F f) { AcquireSRWLockExclusive(&Lock); int r = 0; __try { r = f(); } __except (EXCEPTION_EXECUTE_HANDLER) {} ReleaseSRWLockExclusive(&Lock); return r; }
 static const BYTE *Picture(const BYTE *object) { return *(const BYTE *const *)(object + Hit.picture); }
 
@@ -57,9 +58,9 @@ static int Laid(const float *corner, const BYTE *texture, bool camera) {
   auto m = All.find(texture); if (m == All.end()) return 0;
   QlieText::Sheet &t = m->second.sheet; const DWORD now = GetTickCount(); const bool typing = m->second.object[Hit.state] == 1;
   t.shown(); Boxes.drawn(texture, t.all.size(), t.typed, now); if (texture != Boxes.dialogue) return 0;
-  Drawn = now; BodyPage::Frame f; std::vector<BodyPage::Glyph> tiny; QlieText::Quad q; int w = 0, h = 0; const int *screen = *(const int *const *)(uintptr_t)Hit.screen;
+  Gone.here(now); BodyPage::Frame f; std::vector<BodyPage::Glyph> tiny; QlieText::Quad q; int w = 0, h = 0; const int *screen = *(const int *const *)(uintptr_t)Hit.screen;
   f.width = screen[0]; f.height = screen[1];
-  const bool flat = QlieText::Corners(corner, &q), known = Size(texture, &w, &h);
+  const bool flat = QlieText::Corners(corner, f.width, f.height, &q), known = Size(texture, &w, &h);
   if (Told < 6 && t.all.size() > 3) { Told++; Msg::Log("ToMe_DRAWRUN engine=qlie picture=%d,%d on=%d,%d,%d,%d camera=%d screen=%d,%d first=%d,%d,%d", w, h, (int)corner[0], (int)corner[1], (int)corner[12], (int)corner[13], camera, f.width, f.height, t.all[0].x, t.all[0].y, t.all[0].size); }
   bool mine = flat && known && !camera && !t.odd && f.width >= 320 && f.width <= 8192 && f.height >= 240 && f.height <= 8192;
   if (mine) { std::vector<BodyPage::Glyph> line; QlieText::Place(t, q, w, h, &line, &tiny); for (const BodyPage::Glyph &g : line) HorkEyeText::Add(&f.glyphs, g); mine = HorkEyeText::Readings(tiny, f.glyphs, &f.readings); }
@@ -67,7 +68,7 @@ static int Laid(const float *corner, const BYTE *texture, bool camera) {
   if (!mine || f.glyphs.empty()) { Page.leave(); return leave; }
   f.rest = typing ? 600 : 80; Page.show(f, now); return leave;
 }
-static int __cdecl OnQuad(const float *corner, const DWORD *a) { return Alone([&] { return Laid(corner, (const BYTE *)(uintptr_t)a[10], (BYTE)a[0] != 0); }); }
+static int __cdecl OnQuad(const float *corner, const DWORD *a) { return Alone([&] { Gone.turn(GetTickCount()); return Laid(corner, (const BYTE *)(uintptr_t)a[10], (BYTE)a[0] != 0); }); }
 
 static __declspec(naked) void AddGate() { __asm {
   pushad
@@ -113,7 +114,7 @@ left:
 } }
 static bool Hook(unsigned at, void *gate, void **real) { void *p = (void *)(uintptr_t)at; return MH_CreateHook(p, gate, real) == MH_OK && MH_EnableHook(p) == MH_OK; }
 static bool Install() { Hook(Hit.add, (void *)AddGate, &RealAdd); return Hook(Hit.clear, (void *)ClearGate, &RealClear) && Hook(Hit.text, (void *)TextGate, &RealText) && Hook(Hit.quad, (void *)QuadGate, &RealQuad); }
-static void Tick(DWORD now) { Alone([&] { if (Page.size() && now - Drawn > Away) Page.gone(); else Page.tick(now); return 0; }); }
+static void Tick(DWORD now) { Alone([&] { if (Page.size() && Gone.gone(now, Away)) Page.gone(); else Page.tick(now); return 0; }); }
 static bool Locate() { __try { Hit = QlieText::Find(CodePattern::Loaded()); } __except (EXCEPTION_EXECUTE_HANDLER) { Hit.add = 0; } return Hit.add != 0; }
 static DWORD WINAPI Watch(void *) {
   for (;; Sleep(Installed ? 30 : 100)) {

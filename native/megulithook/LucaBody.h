@@ -7,6 +7,7 @@
 #include <windows.h>
 #include <intrin.h>
 #include "MinHook.h"
+#include "BodyAway.h"
 #include "BodyPage.h"
 #include "BodyStream.h"
 #include "EngineBodyControl.h"
@@ -21,8 +22,8 @@ static DrawRow RowAs = nullptr; static DrawText TextAs = nullptr;
 static SRWLOCK Lock = SRWLOCK_INIT; static BodyPage::Page Page("luca", BodyStream::Speak);
 static volatile LONG Hide = 0, Named = 0; static bool Installed = false;
 // the message being drawn now, on the game's thread
-static bool Now = false, Leave = false, Typing = false, OddPage = false; static int Rows = 0, Told = 0; static DWORD Drawn = 0; static std::vector<LucaText::Ink> Ink;
-enum : DWORD { Away = 200 }; // ms without the message window: a menu or the log lies over it, or the scene is over
+static bool Now = false, Leave = false, Typing = false, OddPage = false; static int Rows = 0, Told = 0; static BodyAway::Absence Gone; static std::vector<LucaText::Ink> Ink;
+enum : DWORD { Away = 200 }; // ms the game goes on without the message window: a menu or the log lies over it, or the scene is over
 
 // a menu lies over the window and the game goes on drawing the line under it, darker: the line is the game's as long
 static bool Covered() { return Base[At.nested] && *(u8 **)(Base + At.front) != Base + At.scene; }
@@ -38,7 +39,7 @@ static void Take(const u8 *row) {
   if (Told < 6 && Ink.size() > from) { Told++; const LucaText::Ink &k = Ink[from]; Msg::Log("ToMe_DRAWRUN engine=luca letter=%x at=%d,%d w=%d size=%d row=%d,%d,%d picture=%dx%d", k.ch, k.x, k.y, k.w, k.size, (int)LucaText::At<short>(row, 8), (int)(signed char)row[0x1e], (int)row[0x24], *(int *)(Base + At.height - 4), *(int *)(Base + At.height)); }
 }
 static void End() {
-  const DWORD now = GetTickCount(); Drawn = now; const bool odd = LucaText::Odd(Ink); OddPage = odd; Page.setHide(Leave && !odd);
+  const DWORD now = GetTickCount(); Gone.here(now); const bool odd = LucaText::Odd(Ink); OddPage = odd; Page.setHide(Leave && !odd);
   if (Ink.empty()) { if (Page.size()) Page.leave(); return; }
   BodyPage::Frame f; f.width = *(int *)(Base + At.height - 4); f.height = *(int *)(Base + At.height); f.rest = Typing ? 600 : 80;
   LucaText::Place(Ink, &f); Page.show(f, now);
@@ -64,7 +65,10 @@ static bool LocateSafe(const char **why) {
     return !(*why = LucaBodySig::Find(m, &At));
   } __except (EXCEPTION_EXECUTE_HANDLER) { *why = "unreadable"; return false; }
 }
+static void Turn() { Alone([] { Gone.turn(GetTickCount()); }); }
+static void Tick(DWORD now) { Alone([&] { if (Page.size() && !Now && Gone.gone(now, Away)) Page.gone(); else Page.tick(now); }); }
 static bool Install() {
+  BodyAway::InstallPump(Turn);
   void *row = Base + At.row, *text = Base + At.text;
   if (MH_CreateHook(row, (void *)RowGate, (void **)&RowAs) != MH_OK) return false;
   if (MH_CreateHook(text, (void *)TextGate, (void **)&TextAs) != MH_OK) { MH_RemoveHook(row); return false; }
@@ -84,7 +88,7 @@ static DWORD WINAPI Watch(void *) {
     if (!Installed) continue;
     EngineBody::Ready("luca", true);
     if (InterlockedExchange(&Hide, asked) != (LONG)asked && asked) BodyStream::Undrawn("luca");
-    Alone([] { const DWORD now = GetTickCount(); if (Page.size() && !Now && now - Drawn >= Away) Page.gone(); else Page.tick(now); });
+    Tick(GetTickCount());
   }
 }
 static void Arm() {

@@ -520,6 +520,7 @@ static volatile bool ProfileEmulatorGuestWrite;
  /* source.historyAfterLive of the game profile: false = the rule above; left out = the kernel (the history is sent as before) */
  static volatile bool ProfileHistoryAfterLive=true;
  static bool HistoryCurrent(DateTime lastLive,DateTime now){return (now-lastLive).TotalMilliseconds>=EngineBatchMs;}
+ static bool ScriptWindowSelfTest(){bool kept=ProfileScriptWindow,stood=EngineScriptStopped;try{ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{\"scriptWindow\":true}"));EngineScriptStopped=true;ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{\"scriptWindow\":true}"));if(!EngineScriptStopped)return false;ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{}"));return !EngineScriptStopped;}finally{ProfileScriptWindow=kept;EngineScriptStopped=stood;}}
  /// <summary>HookBridge --self-test: a stream's history is taken when no live line came in this click, not right after one.</summary>
  static bool HistoryCurrentSelfTest(){DateTime now=DateTime.UtcNow;bool kept=ProfileHistoryAfterLive;try{ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{\"historyAfterLive\":false}"));if(ProfileHistoryAfterLive)return false;ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{}"));if(!ProfileHistoryAfterLive)return false;}finally{ProfileHistoryAfterLive=kept;}return HistoryCurrent(DateTime.MinValue,now)&&HistoryCurrent(now.AddMilliseconds(-EngineBatchMs),now)&&!HistoryCurrent(now.AddMilliseconds(-16),now)&&!HistoryCurrent(now,now);}
  /* 2026-11-15 (user group, 1.4.9, 時計仕掛けのレイライン: the reader stayed on old lines with names glued on, "満琉憂緒鍔姫", while the game showed the next line; log: the backlog was opened, its pages came through the same hook's role-0 context, three of them "left the dialogue-less stream" and that context was remembered). The stream the engine itself marks as the displayed dialogue (role 1) is never left for an unmarked context of the same hook. */static bool EngineDialogueSibling(Candidate cur,Candidate sib){return cur!=null&&sib!=null&&cur.role==1&&sib.role==0&&cur.code!=null&&cur.code==sib.code&&cur.tp.addr==sib.tp.addr;}
@@ -1456,8 +1457,14 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
    foreach(var kv in new List<KeyValuePair<string,string>>(DrawPieces)){if(!DrawBodyMatch(DrawBodyText,kv.Value))continue;lock(DrawBody){added|=DrawBody.Add(kv.Key);}DrawPieces.Remove(kv.Key);MarkEmbedDirty(kv.Key);Diagnostic("draw skip: dialogue context locked "+kv.Key);}
    if(added)MarkEmbedDirty(key);return added;}
   if(!DrawSkippable(c))return false;lock(DrawBody){if(DrawBody.Contains(key))return false;}
-  if(DrawBodyMatch(DrawBodyText,text)){lock(DrawBody){DrawBody.Add(key);}DrawPieces.Remove(key);MarkEmbedDirty(key);Diagnostic("draw skip: dialogue context locked "+key);return true;}
-  string p=DrawPiece(text);if(p.Length>=DrawBodyMin){string was;DrawPieces.TryGetValue(key,out was);p=(was??"")+p;if(p.Length>200)p=p.Substring(p.Length-200);DrawPieces[key]=p;}return false;}
+  string was;DrawPieces.TryGetValue(key,out was);string run=DrawPieceRun(was,text);
+  if(DrawBodyMatch(DrawBodyText,text)||DrawBodyMatch(DrawBodyText,run)){lock(DrawBody){DrawBody.Add(key);}DrawPieces.Remove(key);MarkEmbedDirty(key);Diagnostic("draw skip: dialogue context locked "+key);return true;}
+  DrawPieces[key]=run;return false;}
+ /* 1225 row 14: a game that types its line one character a call sends this stream one or two characters at a time (30 ms reads, 70 ms a
+    character), and a piece under DrawBodyMin was dropped, so the dialogue layer was never locked and nothing was ever left out. The pieces
+    of one sentence are kept together and compared as one; a sentence that ended starts the next one afresh, so an earlier line that never
+    matched does not stand in front of the next one */
+ internal static string DrawPieceRun(string was,string text){string p=DrawPiece(text);if(was==null||SentenceEnd(was))was="";string run=was+p;return run.Length>200?run.Substring(run.Length-200):run;}
  static void DrawSkipReady(string line){ulong a=DrawSkipReadyAddr(line);if(a==0)return;lock(DrawSkipAddrs){DrawSkipAddrs.Add(a);}Diagnostic("draw skip ready at "+a.ToString("x"));}
  static void DrawSkipHit(string line){long n=DrawSkipHitCount(line);if(n<0)return;bool first=false;string name="",code="";
   lock(Gate){Interlocked.Exchange(ref DrawSkipped,n);Candidate c;if(!DrawSkipConfirmed&&Selected!=""&&Candidates.TryGetValue(Selected,out c)){DrawSkipConfirmed=true;first=true;name=c.name;code=c.code;if(!c.embed){c.embed=true;c.hideOnly=true;}}List();}
@@ -1495,6 +1502,31 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
   try{lock(Gate){Enabled=ReplacementEnabled=GlyphAll=true;GlyphCached=false;GlyphUse="";Selected=key;if(HookTarget.ChineseText||GpuSact2Ready||EngineHideOn>0)return true;
     Candidates[key]=read;ProfileEngineAlone=false;if(!GlyphWanted())return false;ProfileEngineAlone=true;if(GlyphWanted())return false;Candidates[key]=new Candidate();return GlyphWanted();}}
   finally{lock(Gate){Candidates.Remove(key);ProfileEngineAlone=alone;Enabled=on;GlyphAll=all;ReplacementEnabled=hides;GlyphCached=cached;Selected=sel;GlyphUse=use;}}}
+ /* 1225 row 14: a game that types its line one character a call. The dialogue layer's stream is locked from its one-character pieces,
+    whichever of the two streams sends a character first, and a sentence of it that the selected stream never had does not stand in the
+    way of the next one */
+ static bool DrawBodyTypedSelfTest(){
+  long keep=KrkrWaitKagAt;bool seen=KrkrKagSeen;string sel=Selected,body=DrawBodyText;var pieces=new Dictionary<string,string>(DrawPieces);
+  var s=new Candidate{tp=new ThreadParam{processId=1,addr=0xdead5eedUL,ctx=0,ctx2=0x21}};var a=new Candidate{tp=new ThreadParam{processId=1,addr=0xdead5ef0UL,ctx=0,ctx2=0x14}};var b=new Candidate{tp=new ThreadParam{processId=1,addr=0xdead5ef0UL,ctx=0,ctx2=0x42}};
+  string sk=s.tp.Key(),ak=a.tp.Key(),bk=b.tp.Key();
+  Func<string,bool> locked=k=>{lock(DrawBody){return DrawBody.Contains(k);}};
+  try{lock(Gate){
+   lock(DrawSkipAddrs){DrawSkipAddrs.Add(0xdead5ef0UL);}KrkrWaitKagAt=DateTime.UtcNow.AddSeconds(-30).Ticks;KrkrKagSeen=false;
+   Candidates[sk]=s;Candidates[ak]=a;Candidates[bk]=b;Selected=sk;DrawBodyText="";DrawPieces.Clear();
+   /* the layer's piece first, then the selected stream's, one character each */
+   foreach(char ch in "電車はいつもより混んでいた。"){DrawBodySeen(ak,ch.ToString());DrawBodySeen(sk,ch.ToString());}
+   if(!locked(ak))return false;
+   /* a sentence on the other row the selected stream never sent (a menu caption), then the next line typed there, selected stream first */
+   foreach(char ch in "設定を開く。")DrawBodySeen(bk,ch.ToString());
+   if(locked(bk))return false;
+   foreach(char ch in "「今日はどこへ行こうか」"){DrawBodySeen(sk,ch.ToString());DrawBodySeen(bk,ch.ToString());}
+   if(!locked(bk))return false;
+   /* pieces of one sentence are kept together; an ended sentence starts the next run afresh */
+   if(DrawPieceRun(null,"電")!="電"||DrawPieceRun("電車","は")!="電車は"||DrawPieceRun("設定を開く。","「今")!="「今")return false;}
+  }finally{lock(Gate){Candidates.Remove(sk);Candidates.Remove(ak);Candidates.Remove(bk);Selected=sel;DrawBodyText=body;DrawPieces.Clear();foreach(var kv in pieces)DrawPieces[kv.Key]=kv.Value;}
+   lock(DrawBody){DrawBody.Remove(ak);DrawBody.Remove(bk);DrawBody.Remove(sk);}lock(DrawSkipAddrs){DrawSkipAddrs.Remove(0xdead5ef0UL);}KrkrWaitKagAt=keep;KrkrKagSeen=seen;
+   lock(EmbedSyncGate){foreach(var k in new[]{ak,bk,sk})EmbedSyncPending.Remove(k);var rest=new List<string>(EmbedSyncQueue);EmbedSyncQueue.Clear();foreach(var k in rest)if(k!=ak&&k!=bk&&k!=sk)EmbedSyncQueue.Enqueue(k);}}
+  return true;}
  static bool DrawSkipSelfTest(){
   if(DrawSkipReadyAddr("MeguLit_DRAWSKIP ready addr=538f14")!=0x538f14UL||DrawSkipReadyAddr("MeguLit_DRAWSKIP ready addr=")!=0||DrawSkipReadyAddr("MeguLit_GDIHIDE hit fn=x")!=0)return false;
   if(DrawSkipHitCount("MeguLit_DRAWSKIP hit n=128 self=1a2b on=1")!=128||DrawSkipHitCount("MeguLit_DRAWSKIP hit n=x")!=-1||DrawSkipHitCount("MeguLit_DRAWSKIP ready addr=1")!=-1)return false;
@@ -1509,7 +1541,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
    if(GlyphWitness(probe,true,true,false)||GlyphWitness(probe,true,false,true)||!GlyphWitness(probe,false,true,false)||GlyphWitness(new Candidate{tp=probe.tp,embed=true,hideOnly=true},false,true,false)||GlyphWitness(null,false,true,false))return false;
    KrkrKagSeen=true;if(!GlyphWitness(probe,true,true,false))return false;if(DrawSkippable(probe))return false;KrkrKagSeen=false;probe.tp.addr=0xdead5eeeUL;if(DrawSkippable(probe))return false;
   }finally{lock(DrawSkipAddrs){DrawSkipAddrs.Remove(0xdead5eedUL);}KrkrWaitKagAt=keep;KrkrKagSeen=seen;}
-  return true;}
+  return DrawBodyTypedSelfTest();}
  /* every character twice in a row ("私私もも" -> "私も"); anything else unchanged */
  /* a typewriter that draws every glyph twice, completed by a click: the doubled prefix once, the rest as it is ("昇昇りり始始め
     めたた感感じ、ゆっくり" -> "昇り始めた感じ、ゆっくり"). One stray character between pairs is kept (a dash drawn three times). Needs two
@@ -2949,6 +2981,8 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
   {bool was=ProfileConvertedGpu;ProfileConvertedGpu=d!=null&&d.TryGetValue("gpuByConvertedText",out av)&&true.Equals(av);if(was!=ProfileConvertedGpu)Diagnostic("profile gpuByConvertedText "+ProfileConvertedGpu);}
   {bool was=ProfileOpenLine;ProfileOpenLine=d!=null&&d.TryGetValue("engineOpenLine",out av)&&true.Equals(av);if(was!=ProfileOpenLine)Diagnostic("profile engineOpenLine "+ProfileOpenLine);}
   {bool was=ProfileScriptWindow;ProfileScriptWindow=d!=null&&d.TryGetValue("scriptWindow",out av)&&true.Equals(av);if(was!=ProfileScriptWindow)Diagnostic("profile scriptWindow "+ProfileScriptWindow);}
+  /* #window gone in the run (advice turned off, the exe hash met a seed): a stop the plugin said before is not the script's any more; kept, it held the stream choice and every write-back for the rest of the run */
+  if(!ProfileScriptWindow&&EngineScriptStopped){EngineScriptStopped=false;Diagnostic("script stop dropped: the profile no longer asks for #window");}
   {bool was=ProfileSettled;lock(KrkrWait)ProfileSettled=d!=null&&d.TryGetValue("profileSettled",out av)&&true.Equals(av);if(was!=ProfileSettled)Diagnostic("profile settled "+ProfileSettled);if(ProfileSettled)KrkrSettled();}
   {bool was=ProfileGlyphTrial;ProfileGlyphTrial=!(d!=null&&d.TryGetValue("glyphTrial",out av)&&false.Equals(av));if(was!=ProfileGlyphTrial)Diagnostic("profile glyphTrial "+ProfileGlyphTrial);}
   string target=d!=null&&d.TryGetValue("textTarget",out av)?Convert.ToString(av):"";
@@ -3361,9 +3395,9 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
     // draw.engineBody (core/engine-body.cjs): the hidden dialogue's characters, readings and page end; the observation rows (run=) stay diagnostics
     // a game the library names no engine for: its exe is on DxLib alone (native/megulithook/DxLibBody.h), known once it runs
     if(s=="ToMe_DRAWRUN engine=dxlib found")return new{type="hookEnginePackage",engine="dxlib"};
-    if(s=="ToMe_DRAWRUN engine=lightvn found")return new{type="hookEnginePackage",engine="lightvn"};if(s=="ToMe_DRAWRUN engine=horkeye found")return new{type="hookEnginePackage",engine="horkeye"};if(s=="ToMe_DRAWRUN engine=med found")return new{type="hookEnginePackage",engine="med"};if(s=="ToMe_DRAWRUN engine=qlie found")return new{type="hookEnginePackage",engine="qlie"};if(s=="ToMe_DRAWRUN engine=luca found")return new{type="hookEnginePackage",engine="luca"};
+    if(s=="ToMe_DRAWRUN engine=lightvn found")return new{type="hookEnginePackage",engine="lightvn"};if(s=="ToMe_DRAWRUN engine=horkeye found")return new{type="hookEnginePackage",engine="horkeye"};if(s=="ToMe_DRAWRUN engine=med found")return new{type="hookEnginePackage",engine="med"};if(s=="ToMe_DRAWRUN engine=qlie found")return new{type="hookEnginePackage",engine="qlie"};if(s=="ToMe_DRAWRUN engine=luca found")return new{type="hookEnginePackage",engine="luca"};if(s=="ToMe_DRAWRUN engine=silky found")return new{type="hookEnginePackage",engine="silky"};
     {var ready=Regex.Match(s??"",@"^ToMe_DRAWRUN engine=([a-z]{2,16}) ready(?: stream=own)?$");if(ready.Success)return new{type="hookEngineDraw",engine=ready.Groups[1].Value,line=s};}
-    {var body=Regex.Match(s??"","^ToMe_DRAWRUN engine=(bgi|majiro|malie|nexas|reallive|softpal|advhd|fvp|nscripter|wolf|livemaker|dxlib|cmvs|ddsystem|lightvn|horkeye|med|qlie|luca) (?:body|shown|typing|ruby|cleared|restored|window)=[0-9]");
+    {var body=Regex.Match(s??"","^ToMe_DRAWRUN engine=(bgi|majiro|malie|nexas|reallive|softpal|advhd|fvp|nscripter|wolf|livemaker|dxlib|cmvs|ddsystem|lightvn|horkeye|med|qlie|luca|silky) (?:body|shown|typing|ruby|cleared|restored|window)=[0-9]");
      if(body.Success)return s.Length<=1000?new{type="hookEngineDraw",engine=body.Groups[1].Value,line=s}:null;}
     // engine-draw SiglusEngine (native/megulithook/SiglusDraw.h): runs, clears, screen origins and choice items go to the kernel as they are
     // (core/siglus-draw.cjs); the hook's own on / off notes stay diagnostics
@@ -3440,7 +3474,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
   if(Convert.ToString(siglusRun["type"])!="hookEngineDraw"||Convert.ToString(siglusRun["engine"])!="siglus"||Convert.ToString(siglusRun["line"])!="ToMe_DRAWRUN engine=siglus clear id=16b77234"||
      EngineInfo("ToMe_DRAWRUN engine=siglus on: push e54a00")!=null||EngineInfo("ToMe_DRAWRUN engine=siglus off: no bracket check")!=null||EngineInfo("ToMe_DRAWRUN engine=siglus sel gone id=1")==null||EngineInfo("ToMe_DRAWRUN engine=siglus origin gone id=1")==null||EngineInfo("ToMe_DRAWRUN engine=siglus origin id=1 ox=2 oy=3")==null||
      EngineInfo("ToMe_DRAWRUN engine=siglus run=1 role=line "+new string('a',1000))!=null)return false;
-  foreach(string engine in new[]{"bgi","majiro","malie","nexas","reallive","softpal","advhd","fvp","nscripter","wolf","livemaker","dxlib","cmvs","ddsystem","lightvn","horkeye","med","qlie","luca"}){
+  foreach(string engine in new[]{"bgi","majiro","malie","nexas","reallive","softpal","advhd","fvp","nscripter","wolf","livemaker","dxlib","cmvs","ddsystem","lightvn","horkeye","med","qlie","luca","silky"}){
    string row="ToMe_DRAWRUN engine="+engine+" body=3 at=0 canvas=1280,720 size=27 color=ffffffff pen=238,520,25;263,520,25 text=ドア";
    var run=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo(row)));
    if(Convert.ToString(run["type"])!="hookEngineDraw"||Convert.ToString(run["engine"])!=engine||Convert.ToString(run["line"])!=row||
@@ -3458,10 +3492,10 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
     RealLiveDialogue=0;ProfileBodyStream="";LearnRealLiveDialogue(hit,SourceHideStream(hit));if(RealLiveDialogue!=0)return false;
    }finally{RealLiveDialogue=site;RealLiveLearned=0;}
   }finally{ProfileBodyStream=was;Selected=sel;}}
-  foreach(string ready in new[]{"bgi","majiro","siglus","mages","malie","nexas","reallive","softpal","advhd","fvp","nscripter","wolf","livemaker","dxlib","cmvs","ddsystem","lightvn","horkeye","med","qlie","luca"}){var said=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_DRAWRUN engine="+ready+" ready")));
+  foreach(string ready in new[]{"bgi","majiro","siglus","mages","malie","nexas","reallive","softpal","advhd","fvp","nscripter","wolf","livemaker","dxlib","cmvs","ddsystem","lightvn","horkeye","med","qlie","luca","silky"}){var said=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_DRAWRUN engine="+ready+" ready")));
    if(said==null||Convert.ToString(said["type"])!="hookEngineDraw"||Convert.ToString(said["engine"])!=ready||Convert.ToString(said["line"])!="ToMe_DRAWRUN engine="+ready+" ready")return false;}
   if(EngineInfo("ToMe_DRAWRUN engine=bgi ready ")!=null||EngineInfo("ToMe_DRAWRUN engine=reallive ready stream=own")==null)return false;
-  {var found=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_DRAWRUN engine=dxlib found")));if(found==null||Convert.ToString(found["type"])!="hookEnginePackage"||Convert.ToString(found["engine"])!="dxlib"||EngineInfo("ToMe_DRAWRUN engine=lightvn found")==null||EngineInfo("ToMe_DRAWRUN engine=horkeye found")==null||EngineInfo("ToMe_DRAWRUN engine=med found")==null||EngineInfo("ToMe_DRAWRUN engine=qlie found")==null||EngineInfo("ToMe_DRAWRUN engine=luca found")==null||EngineInfo("ToMe_DRAWRUN engine=wolf found")!=null)return false;}
+  {var found=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_DRAWRUN engine=dxlib found")));if(found==null||Convert.ToString(found["type"])!="hookEnginePackage"||Convert.ToString(found["engine"])!="dxlib"||EngineInfo("ToMe_DRAWRUN engine=lightvn found")==null||EngineInfo("ToMe_DRAWRUN engine=horkeye found")==null||EngineInfo("ToMe_DRAWRUN engine=med found")==null||EngineInfo("ToMe_DRAWRUN engine=qlie found")==null||EngineInfo("ToMe_DRAWRUN engine=luca found")==null||EngineInfo("ToMe_DRAWRUN engine=silky found")==null||EngineInfo("ToMe_DRAWRUN engine=wolf found")!=null)return false;}
   var mages=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_DRAWRUN engine=mages ev=clear page=0 seq=1")));
   if(Convert.ToString(mages["type"])!="hookEngineDraw"||Convert.ToString(mages["line"])!="ToMe_DRAWRUN engine=mages ev=clear page=0 seq=1"||EngineInfo("ToMe_DRAWRUN engine=yuris run=1")!=null)return false;
   string yurisBody="ToMe_DRAWRUN engine=yuris body=3 at=0 layer=1a2b3c size=20,21 canvas=800,600 pen=62,484;83,484 text=ドア";
@@ -3509,6 +3543,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
   if(args.Length==1&&args[0]=="--self-test"){
    const string loadFailed="Game could not load LunaHook DLL";
    if(InjectorFailure(loadFailed)==null)return 3;
+   if(!ScriptWindowSelfTest()){Console.Error.WriteLine("FAIL a script stop kept after the profile dropped #window");return 3;}
    Connected=true;
    try{
     if(InjectorFailure(loadFailed)!=null){Console.Error.WriteLine("FAIL late loader result drops an established game connection");return 3;}

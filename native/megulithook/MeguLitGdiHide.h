@@ -15,7 +15,9 @@
 // A game whose text places are still read off its own picture (core/layout-learn.cjs, handed over in Local\MeguLitGdiWatch-<pid>): while
 // the game is to draw its line itself nothing is left out here, and afterwards a single character is left out only once the game was seen
 // to draw it anew for every line. One that draws each character once and keeps the picture would keep the hole: every later line, also one
-// the game shows itself, would miss that character until the game is started again (DDSystem). A whole string is no kept character.
+// the game shows itself, would miss that character until the game is started again (DDSystem). A whole string is no kept character, and
+// its characters were drawn anew: a name plate, 「…？」 drawn as one string or the rest of a line drawn at once after a click are no sign
+// of a kept picture. Only a line the game was seen to draw counts, and the verdict "keeps" takes a few kept characters, not one.
 // The first hidden string of each line is reported as "MeguLit_GDIHIDE" so the host can mark the stream hide-only.
 #pragma once
 #include "MeguLitGdiHideFlags.h"
@@ -104,26 +106,35 @@ namespace MeguLitGdiHide
   inline DWORD LineAt = 0;
   inline long Repeats = 0, Kept = 0;
   inline bool Keeps = false;
-  constexpr long EnoughRepeats = 8;
+  constexpr long EnoughRepeats = 8, EnoughKept = 3; // one or two odd characters (one the hook reads but the game shows otherwise) are no kept picture
   constexpr DWORD BeforeFeed = 500; // the text hook may speak a little after the game drew the line
+  inline bool DrawnNow(std::map<wchar_t, DWORD>::const_iterator at) { return at != DrawnAt.end() && (LONG)(at->second + BeforeFeed - LineAt) >= 0; }
   inline bool LineOver()
   {
+    // a line the game drew none of (shown another way, skipped, or not on screen) says nothing about kept pictures
+    bool drawn = false;
+    for (wchar_t c : Current)
+      if (!Blank(c) && DrawnNow(DrawnAt.find(c)))
+      {
+        drawn = true;
+        break;
+      }
     std::set<wchar_t> seen;
     for (wchar_t c : Current)
     {
-      if (Blank(c) || !seen.insert(c).second)
+      if (!drawn || Blank(c) || !seen.insert(c).second)
         continue;
       auto at = DrawnAt.find(c);
       if (Known.count(c))
       {
         Repeats++;
-        if ((LONG)(at->second + BeforeFeed - LineAt) < 0)
+        if (!DrawnNow(at))
           Kept++;
       }
       else if (at != DrawnAt.end())
         Known.insert(c);
     }
-    if (Keeps || Kept * 10 <= (Repeats > EnoughRepeats ? Repeats : EnoughRepeats))
+    if (Keeps || Kept < EnoughKept || Kept * 10 <= (Repeats > EnoughRepeats ? Repeats : EnoughRepeats))
       return false;
     return Keeps = true;
   }
@@ -395,11 +406,14 @@ namespace MeguLitGdiHide
     DWORD now = GetTickCount();
     const DWORD mode = Mode();
     bool leave = mode == Watch;
-    if (mode != Free && drawn.size() == 1)
+    if (mode != Free)
     {
       AcquireSRWLockExclusive(&Lock);
-      DrawnAt[drawn[0]] = now;
-      leave = leave || !DrawsAnew();
+      for (wchar_t c : drawn) // a whole string draws its characters anew as well
+        if (!Blank(c))
+          DrawnAt[c] = now;
+      if (drawn.size() == 1)
+        leave = leave || !DrawsAnew();
       ReleaseSRWLockExclusive(&Lock);
     }
     ThreadParam tp;

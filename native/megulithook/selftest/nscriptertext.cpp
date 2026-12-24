@@ -33,16 +33,26 @@ static void WindowFlags()
 {
   for (const auto &build : NScripterWindowBuilds)
   {
-    std::vector<uint8_t> bytes[8]; Window code[5], data[4]; int n = 0, m = 0;
-    for (int k = 0; k < 4; k++)
+    std::vector<uint8_t> bytes[4], names[6], loop(build.loopSize); Window code[6], data[6]; int n = 0, m = 0;
+    for (int k = 0; k < 6; k++)
     {
-      if (build.code[k].hex) { bytes[k] = Bytes(build.code[k].hex); code[n++] = {build.code[k].va, bytes[k].data(), bytes[k].size()}; }
-      if (build.data[k].hex) { bytes[4 + k] = Bytes(build.data[k].hex); data[m++] = {build.data[k].va, bytes[4 + k].data(), bytes[4 + k].size()}; }
+      if (k < 4 && build.code[k].hex) { bytes[k] = Bytes(build.code[k].hex); code[n++] = {build.code[k].va, bytes[k].data(), bytes[k].size()}; }
+      if (build.data[k].hex) { names[k] = Bytes(build.data[k].hex); data[m++] = {build.data[k].va, names[k].data(), names[k].size()}; }
     }
+    for (const auto &p : build.parts) if (p.hex) { auto b = Bytes(p.hex); memcpy(&loop[p.va], b.data(), b.size()); }
     auto f = NScripterWindow::Find(code, n, data, m);
     printf("[%s] window\n", build.name);
     Check(f.shown == build.base + build.shown && f.hidden == (build.hidden ? build.base + build.hidden : 0), "the globals of the text window and of its text");
     Check(!NScripterWindow::Find(code, n, data, 0).hidden && !NScripterWindow::Find(nullptr, 0, data, m).shown, "neither is guessed");
+    if (build.lookback)
+    {
+      Window all[6] = {code[0], code[1], code[2], code[3], {build.loop, loop.data(), loop.size()}}; const int at = n;
+      all[at] = {build.loop, loop.data(), loop.size()};
+      f = NScripterWindow::Find(all, at + 1, data, m);
+      Check(f.shown == build.base + build.shown && f.lookback == build.base + build.lookback, "the global of the built-in backlog");
+      for (size_t i = 2; i + 8 <= loop.size(); i++) if (U32(&loop[i]) == f.lookback && loop[i - 2] == 0xc7 && !U32(&loop[i + 4])) { loop[i + 4] = 1; break; }
+      Check(!NScripterWindow::Find(all, at + 1, data, m).lookback, "another routine that sets it: unknown");
+    }
     auto other = bytes[0]; const uint32_t g = f.shown + 4;
     for (size_t i = 0; i + 4 <= other.size(); i++) if (U32(&other[i]) == f.shown) memcpy(&other[i], &g, 4);
     code[n] = {1, other.data(), other.size()};
