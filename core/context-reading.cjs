@@ -82,7 +82,47 @@ function allOver(prev, next, tokens, i) {
   return !(touches(count, prev) && (/^[全在]$/.test(surf(count)) || count.grammar?.[1] === '数詞'));
 }
 
+/* 金 alone: SudachiDict reads it きん (gold) in half of the lines about money. It is かね only where a word beside it says so:
+   - what is done with money comes next (金がない, 金を払う, 金が足りない, 金と女);
+   - 金の before what costs or lasts, or before what money has (金のかかる, 金の話, 金の力).
+   A line without such a word stays as it is: 金の髪, 金で飾る, 沈黙は金, 金は休み. So does a compound (解雇金, 金ボタン), a day of the week
+   (月、水、金はない) and a line that names silver or a mine. */
+const SPENT = /^(?:ない|無い|ねえ|ねぇ|無し|なし|ある|有る|いる|要る|はいる|欲しい|ほしい|払う|払える|支払う|返す|返せる|貸す|借りる|稼ぐ|渡す|くれる|貰う|もらう|やる|あげる|よこす|寄越す|寄こす|奪う|盗む|積む|出す|払い込む|振り込む|巻き上げる|貯まる|貯める|溜まる|溜める|使う|使える|かかる|掛かる|かける|足りる|困る|尽きる|失う|無くす|なくす|立て替える|立替える|入れる|下ろす|持つ|持てる|持ち逃げ|必要|大事|大切|余裕|腐る|底|積もる|ちょうだい|頂戴|借金|権力|地位|名誉|暴力|女|時間|命|頼る|買う|買える|雇う|釣る|動く)$/;
+const COSTS = /^(?:かかる|掛かる|続く|ない|無い|ねえ|ねぇ|ある|要る|いる|足りる|絡む|話|力|チカラ|流れ|ため|為|無駄|無駄遣い|問題|心配|使い道|使い方|工面|貸し借り|やり取り|やりとり|出所|匂い|臭い|切れ目|管理|こと|事|価値|計算|勘定|亡者|奴隷|都合|余裕|支払い|回収|代わり|額|当て|あて|アテ)$/;
+function isMoney(prev, next, after, tokens, i) {
+  if (is(prev, '名詞', '接頭辞') && prev.grammar[2] !== '副詞可能' && !surf(prev).endsWith('度') || /^[月火水木土日]$/.test(surf(tokens[i - 2]))) return false;
+  if (/銀(?!行)|銅|金鉱|砂金|純金|鉱[山石脈]/.test(tokens.slice(Math.max(0, i - 12), i + 12).map(surf).join(''))) return false;
+  if (surf(next) === 'の') return COSTS.test(after?.base_form || '');
+  if (surf(tokens[i - 2]) === '沈黙') return false;
+  // the first word after 金 that is no particle or pause
+  let k = i + 1;
+  while (is(tokens[k], '助詞', '副詞', '助動詞', '連体詞', '接続詞') && !SPENT.test(tokens[k].base_form || '') || /^[、，…]+$/.test(surf(tokens[k]))) k++;
+  // 金がいない is a person or a day (居る, not 要る), 金が使われた指輪 the metal and 金は時間ある Friday
+  if (/^い$/.test(surf(tokens[k])) || /^使わ/.test(surf(tokens[k])) && /^れ/.test(surf(tokens[k + 1])) || surf(next) === 'は' && surf(tokens[k]) === '時間') return false;
+  return SPENT.test(tokens[k]?.base_form || '');
+}
+
+/* 側 alone: SudachiDict always reads がわ, a side (反対側, 教える側, 弱者の側に立つ, 責任は俺の側にある). It is そば, close by, where
+   - nothing says which side it is and something is, comes or leaves there (側にいて, ずっと側にいる, 顔が側にある);
+   - somebody stays with one person, comes to or leaves them (俺の側にいる, 彼女の側を離れる);
+   - 言った側から is そばから, no sooner than. */
+const STAY = /^(?:いる|いれる|いられる|居る|居れる|おる|置く|おく|寄る|来る|くる|くれる|行く|いく|控える|座る|寝る|寄り添う|駆け寄る|歩み寄る|近寄る|近づく|近付く|いらっしゃる|仕える|付き添う|戻る)$/;
+const LEAVE = /^(?:離れる|はなれる|離す)$/;
+function closeBy(prev, next, after, tokens, i) {
+  const n = surf(next), p = surf(prev), verb = after?.base_form || '';
+  if (n === 'から' && surf(tokens[i - 2]) === '言っ' && !/^[をに]$/.test(surf(tokens[i - 3])) && !/^[のはも]$/.test(surf(after)) && !/^(?:する|見る|みる|言う|いう)$/.test(verb)) return true;
+  if (!prev || /^[「『（(、。，…！？!?―　 ]+$/.test(p) || is(prev, '副詞', '感動詞', '接続詞') || /^(?:いつも|何時も|今|いま|昔|普段|ふだん|毎日|毎晩|一生|たら|なら|ば)$/.test(p) || is(prev, '助詞') && /^(?:が|は|も|に|て|で|を)$/.test(p))
+    return n === 'に' || n === 'へ' || n === 'で' || (n === 'を' || n === 'から') && LEAVE.test(verb);
+  // 俺たちの側, 労働者の側: the side they are on
+  const who = tokens[i - 2];
+  if (p !== 'の' || !(isPerson(who) || /^(?:[こそあ]いつ|あんた|センパイ)$/.test(surf(who))) || /(?:者|家|側|[達等]|たち|ども|人間|大人|我々|我ら)$/.test(surf(who))) return false;
+  if (n === 'に' || n === 'へ') return /^やっ/.test(surf(after)) || STAY.test(surf(after) === 'は' ? tokens[i + 3]?.base_form || '' : verb);
+  return (n === 'を' || n === 'から') && LEAVE.test(verb);
+}
+
 const RULES = [
+  { surface: '側', from: 'がわ', to: 'そば', alone: true, when: closeBy },
+  { surface: '金', from: 'きん', to: 'かね', alone: true, when: isMoney },
   { surface: '生', from: 'なま', to: 'せい', when: (prev, next, after) => {
     const n = surf(next);
     /* an order is beer: 生をもう１つ, 生を一つ, 生をください */

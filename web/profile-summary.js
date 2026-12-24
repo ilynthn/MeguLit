@@ -225,6 +225,7 @@ const settingNames = {
  'placement.messageWindow':'按游戏消息窗口原位显示正文',
  'draw.artemisBacklog':'Artemis 阅读层原位显示回想',
  'draw.artemisLayerHide':'Artemis 正文按层隐藏，关掉隐藏时当前句立刻恢复',
+ 'draw.artemisLines':'Artemis 按引擎排好的字读取正文和位置',
  'draw.layerRoles':'按文字层隐藏名字和选项',
  lang:'原文语言设置',
  'library.partLabels':'游戏分部名称',
@@ -293,6 +294,7 @@ export const foreignNames = {
  'source.engineLines':['Use the sentences the engine laid out; a text stream only fills in what the engine did not report','エンジンが並べた文を使い、報告のない文だけテキストストリームで補う'],
  'hide.engineOnly':['Hide the original only through the engine, never by rewriting a text stream','原文はエンジン側だけで隠し、テキストストリームを書き換えない'],
  'draw.artemisLayerHide':['Artemis: hide the dialogue as a layer, so the sentence on screen returns at once','Artemis の本文をレイヤーごと隠し、非表示をやめると表示中の文がすぐ戻る'],
+ 'draw.artemisLines':['Artemis: read the dialogue and its place from the characters the engine laid out','Artemis の本文と位置を、エンジンが並べた文字から読み取る'],
  'page.oldLineRuby':['Add readings to the earlier sentences of the same page','同じページの前の文にもルビを付ける'],
  'draw.n2systemText':['N2System: read and place the text by the engine\'s own text blocks, and leave them out of the picture while hidden','N2System の本文をエンジン自身の文字ブロックで読み取って配置し、非表示中は画面に合成しない'],
 };

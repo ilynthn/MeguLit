@@ -33,17 +33,28 @@ class Runtime {
   this.ankiAutoRequested=true;
   return this.ankiProcess().auto();
  }
- trackTextPath(prepared){if(!prepared?.session)return;this.textPaths??=new Set();this.textPaths.add(prepared.session);}
+ trackTextPath(prepared){if(!prepared?.session)return;this.textPaths??=new Set();this.textPaths.add(prepared.session);(this.preparedPaths??=new WeakMap()).set(prepared.session,prepared);}
  forgetTextPath(session){this.textPaths?.delete(session);}
+ /* A page MeguLit reads rests while learning mode is off (core/text-paths-web.cjs rest) and is handed to the next reader; every other
+    path, and all of them when MeguLit ends, stops. */
+ resumeTextPaths(){
+  if(this.resumeTimer)return;const resting=()=>[...(this.textPaths||[])].filter(s=>s.resting&&!s.stopped);
+  if(!resting().length)return;
+  this.resumeTimer=setInterval(()=>{const left=resting();
+   if(this.stopped||!left.length){clearInterval(this.resumeTimer);this.resumeTimer=null;return;}
+   if(this.libraryOnly()||this.readingStopPending)return;
+   const hook=this.reader?.gal?.hooks;if(hook)for(const s of left)try{require('../core/text-paths-launch.cjs').resume(this.preparedPaths.get(s),hook);}catch{}
+  },200);this.resumeTimer.unref?.();
+ }
  stopReading(){
   if(this.readingStopPending)return this.readingStopPending;
   if(this.macWine)require('./macos/wine-session.cjs').stop(this);
   this.macTextSession?.close();
   this.bindGeneration=(this.bindGeneration||0)+1;this.pendingGame='';this.pendingExecutable='';this.readerReady=false;this.readerPhase='not-started';const reader=this.reader,paths=[...(this.textPaths||[])];
   let resolve,reject;const result=new Promise((yes,no)=>{resolve=yes;reject=no;});this.readingStopPending=result;result.catch(()=>{});
-  const work=(async()=>{const results=await Promise.allSettled([()=>reader?.stop(),...paths.map(p=>()=>p.stop())].map(async stop=>stop()));
+  const work=(async()=>{const results=await Promise.allSettled([()=>reader?.stop(),...paths.map(p=>()=>!this.stopped&&typeof p.rest==='function'?p.rest():p.stop())].map(async stop=>stop()));
    const failed=results.find(item=>item.status==='rejected');if(failed)throw failed.reason;
-   for(const p of paths)this.textPaths.delete(p);if(this.reader===reader)this.reader=null;
+   for(const p of paths)if(!p.resting||p.stopped)this.textPaths.delete(p);if(this.reader===reader)this.reader=null;
   })();
   work.then(()=>{this.readingStopPending=null;this.readingStopFailed=false;this.readerError='';resolve();},error=>{this.readingStopPending=null;this.readingStopFailed=true;this.readerError='READER_STOP_INCOMPLETE';reject(error);});return result;
  }
@@ -170,7 +181,8 @@ class Runtime {
  async readerHealth(request){
   if(this.libraryOnly())return {saved:false,libraryOnly:true};
   const phase=String(request.phase||'').slice(0,100),error=String(request.error||'').slice(0,3000);
-  this.readerReady=phase==='ready'&&!error;this.readerPhase=phase;this.readerError=error;
+  const was=this.readerReady;this.readerReady=phase==='ready'&&!error;this.readerPhase=phase;this.readerError=error;
+  if(this.readerReady&&!was)this.reader?.gal?.hooks?.reapplyConfig?.();
   if(error)await this.reader?.stop();
   this.emit('reader-health',this.readerStatus());
   const log=require('../core/log-sink.cjs'),file=this.healthLog(phase,error);
@@ -245,10 +257,10 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
    case 'reader_detach':await this.stopReading();return {stopped:true};
    /* at start (web/library-mode.js): the window bridge alone; the reader window comes the first time it is needed */
    case 'reader_standby':{if(this.readingStopPending)await this.readingStopPending;if(this.reader?.stopping)await this.reader.stopping;if(this.readingStopFailed||this.reader?.stopFailed)await this.stopReading();if(this.libraryOnly())return {libraryOnly:true,started:false};if(!this.reader||this.reader.closed)this.reader=new(require('./reader.cjs').Reader)(this);
-    return this.reader.standby(request);}
+    this.resumeTextPaths();return this.reader.standby(request);}
    case 'reader_attach':{if(this.readingStopPending)await this.readingStopPending;if(this.reader?.stopping)await this.reader.stopping;if(this.readingStopFailed||this.reader?.stopFailed)await this.stopReading();if(this.libraryOnly())return {libraryOnly:true,attached:false};if(!this.reader||this.reader.closed)this.reader=new(require('./reader.cjs').Reader)(this);
     if(process.platform==='darwin')return require('./macos/wine-session.cjs').attach(this, request.macTarget, request.wineGame);
-    return this.reader.attach(request);}
+    this.resumeTextPaths();return this.reader.attach(request);}
    case 'study_model':return (this.studyModel??=new(require('./study-model.cjs').Deployment)(this)).request(request);
    case 'model_status':return {...this.models().status(),runtime:this.local().status()};
    /* 2026-11-29 what the 模型名 field offers for a model on this computer (core/local-models.cjs): MeguLit's own llama-server (Sakura,

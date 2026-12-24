@@ -213,8 +213,12 @@ put(m,'壊');step('lost',2)
   tell('off');
   tell('on');
   assert.equal(said.length, 1, 'the stream, Alt+H and back do not say it again');
+  /* 2026-12-24 the letters of a shadow with the measuring 国 between them, and the names of fonts, took the sentence's place */
+  stream('。。。。国。。');
+  stream('ＭＳゴシックの書体をさがす');
   tell('gone');
-  assert.deepEqual(page, []);
+  stream('。。。。国。。');
+  assert.deepEqual([said.length, page], [1, []], 'what the streams carry beside the engine is no line');
   tell('lost');
   stream('壊れた文です。');
   assert.equal(said.at(-1)[1], '壊れた文です。');

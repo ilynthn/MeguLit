@@ -151,12 +151,14 @@ static void __cdecl OnPrint(int window, int ch, int b, int c, int d, int e, int 
   Alone([&] { if (window >= 0 && window < (int)MaxWindows) Printing(window, script); return 0; });
   ThePrint(window, ch, b, c, d, e, f, g);
 }
-// the records a window is laid out from: its own, or a page of the backlog; the window's own page as the backlog's last has its colours
-static void LaidOut(const BYTE *records, bool log, const BYTE *window) {
+// a window is laid out from its own records or from a page of the history. In the backlog's colours it is a page of the backlog, its own
+// page there too; without them it is the live page, also when the records are the history's: the engine leaves the backlog that way, with the
+// newest page, and does not lay the window out again for the lines typed after it
+static void LaidOut(bool log, const BYTE *window) {
   const size_t index = (window - G.windows) / G.windowBytes;
-  if (index < MaxWindows && Mine((int)index, window)) Windows[index].log = log || records != Read<const BYTE *>(window, G.records);
+  if (index < MaxWindows && Mine((int)index, window)) Windows[index].log = log;
 }
-static void __cdecl OnLayout(const DWORD *regs) { Alone([&] { LaidOut((const BYTE *)(uintptr_t)regs[5], regs[10] != 0, (const BYTE *)(uintptr_t)regs[14]); return 0; }); }
+static void __cdecl OnLayout(const DWORD *regs) { Alone([&] { LaidOut(regs[10] != 0, (const BYTE *)(uintptr_t)regs[14]); return 0; }); }
 static __declspec(naked) void LayoutGate() {
   __asm {
     pushfd

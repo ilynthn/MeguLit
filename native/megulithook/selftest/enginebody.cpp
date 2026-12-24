@@ -102,7 +102,8 @@ struct Words { // a CString with its characters
     strcpy_s((char *)c->raw + 0xa8, 16, utf8); *(unsigned *)(c->raw + 0xb8) = (unsigned)strlen(utf8); *(unsigned *)(c->raw + 0xbc) = 15; *(unsigned *)(c->raw + 0xd0) = 0xffffffff;
     list.push_back(c); At<void *>(0xa0) = list.data(); At<void *>(0xa4) = list.data() + list.size(); return c;
   }
-  bool Seen(int dx = 0, int dy = 0) { static float graphics[0x20 + 4]; graphics[0x5c / 4 + 2] = 1280; graphics[0x5c / 4 + 3] = 720; Call("NexasBodyUpdate", {(std::uintptr_t)raw, {}}, 0);
+  bool Drawn() { return Seen(0, 0, false); }
+  bool Seen(int dx = 0, int dy = 0, bool updates = true) { static float graphics[0x20 + 4]; graphics[0x5c / 4 + 2] = 1280; graphics[0x5c / 4 + 3] = 720; if (updates) Call("NexasBodyUpdate", {(std::uintptr_t)raw, {}}, 0);
     return (int)Call("MeguLitBody", {(std::uintptr_t)raw, {0, (std::uintptr_t)graphics, (std::uintptr_t)dx, (std::uintptr_t)dy}}, 2) == dx; }
   void Delete() { Call("NexasBodyEnd", {(std::uintptr_t)raw, {}}, 0); }
 };
@@ -121,6 +122,11 @@ static void NexasChecks() {
   Words b(1); b.Put("夜", 200, 560); current = (std::uintptr_t)b.raw; Logs.clear(); Line.clear(); Check(!b.Seen() && Count("cleared=1") == 1 && Count(" body=2 ") == 1 && Line == "夜", "the next line in the same place: the old one goes");
   Logs.clear(); Check(!a.Seen() && !b.Seen() && Logs.empty(), "the old one fading out is neither seen nor said again"); a.Delete(); Check(Logs.empty(), "and its end does not take the new line away");
   Words c(1); c.Put("朝", 200, 600); current = (std::uintptr_t)c.raw; Logs.clear(); Check(!c.Seen() && !b.Seen() && !Count("cleared") && Count(" body=3 ") == 1, "a paragraph under it (a full screen page): both stay");
+  // the hide comes back on between the two draws of one frame (2026-12-24: the last paragraph was said before the first and lost its place)
+  const auto update = [&] { Sleep(8); Call("NexasBodyUpdate", {(std::uintptr_t)b.raw, {}}, 0); Call("NexasBodyUpdate", {(std::uintptr_t)c.raw, {}}, 0); };
+  InterlockedExchange(&NexasBody::Hide, 0); b.Drawn(); c.Drawn(); update(); b.Drawn(); InterlockedExchange(&NexasBody::Hide, 1); Logs.clear();
+  Check(c.Drawn() && Logs.empty(), "hidden again halfway through a frame: the rest of that frame stays the game's");
+  update(); Check(!b.Drawn() && !c.Drawn() && Logs.size() == 2 && Logs[0].find(" body=2 ") != std::string::npos && Logs[1].find(" body=3 ") != std::string::npos, "the next frame says the page from its first paragraph on");
   LARGE_INTEGER start; QueryPerformanceCounter(&start); LONGLONG clock = start.QuadPart + 1000000000; // ms
   const auto frames = [&](int n, int wait) { for (int i = 0; i < n; i++) { clock += wait; NexasBody::Update((std::uintptr_t)b.raw, clock, 1000); NexasBody::Update((std::uintptr_t)c.raw, clock, 1000); } };
   frames(1, 0); b.Seen(); c.Seen(); Logs.clear(); frames(60, 0); Check(Logs.empty() && !b.Seen() && !c.Seen() && Logs.empty(), "a late game updates many times in a row before it draws: the page stays");

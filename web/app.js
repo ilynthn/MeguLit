@@ -305,14 +305,17 @@ async function waitReader(){let state;const deadline=Date.now()+(readerWaits++?2
  }
 async function retryReader(button){button.disabled=true;try{await invoke('reader_restart');await waitReader();}catch(error){readerFailures++;readerNotice(error.message||error);
  }finally{button.disabled=false;}}
+let learningChanges=0;
 async function changeLearningMode(enabled){
  /* only a game that is really starting holds the switch; the launch picker is modal and, once closed, its choice ends a task
     later (the close event), so a press in that gap must still count (2026-12-16) */
  if(gameStarting)return;
  try{
   if(route==='settings')await flushSettings();
-  model.launchDefaults=await api('learning_mode',{enabled});
-  showLearningMode(model.launchDefaults,locale);
+  /* the press also brings the window to the front, and the home refresh that follows (refreshFocusedHome) replaces `model` meanwhile:
+     the confirmed state goes to the model that is there when the answer comes, and an older refresh cannot take it back */
+  const confirmed=await api('learning_mode',{enabled});learningChanges++;model.launchDefaults=confirmed;
+  showLearningMode(confirmed,locale);
   readerNotice('');
   if(enabled)standbyPlayReader({api,invoke,wait:waitReader}).catch(error=>readerNotice(error.message||error));
  }catch(error){
@@ -464,7 +467,7 @@ const homeView=()=>route==='home'?pageToken:null;
 const refreshHomeActivity=createHomeRefresh({load:()=>{const target=document.querySelector('#home-activity'),date=target?.dataset.activityDate,range=target?.dataset.activityRange;
  return range==='day'?api('statistics',{range,date}).then(data=>data.buckets):api('learning_activity',{range,date});},view:()=>route==='home'?pageToken+':'+(document.querySelector('#home-activity')?.dataset.activityRange||'year')+':'+(document.querySelector('#home-activity')?.dataset.activityDate||''):null,
  apply:records=>{const target=document.querySelector('#home-activity');if(target)renderActivity(target,records,{locale,esc,duration,number},api);}});
-const refreshFocusedHome=createHomeRefresh({load:()=>api('home'),view:homeView,apply:next=>{model=next;home();}});
+const refreshFocusedHome=createHomeRefresh({load:async()=>{const asked=learningChanges,next=await api('home');if(asked!==learningChanges)next.launchDefaults=model.launchDefaults;return next;},view:homeView,apply:next=>{model=next;home();}});
 
 function attachGameActions(main){
   main.querySelectorAll('[data-game]').forEach(button=>button.addEventListener('click',()=>gameDetail(button.dataset.game)));
@@ -1193,10 +1196,13 @@ const uninstallerWords={
  const unfinishedImport={zh:'上次导入没有做完，游戏里只换了一部分文件，先别启动。点「还原」把原来的文件放回去，再重新导入',
   en:'The last import did not finish: only part of the game files were replaced, so do not start the game yet. Choose Undo to put the original files back, then import again',
   ja:'前回の取り込みが途中で止まり、ゲームファイルの一部だけが置き換わっています。まだ起動しないでください。「元に戻す」で元のファイルに戻してから、もう一度取り込んでください'}[locale];
+ const unfinishedUndo={zh:'上次还原没有做完，先别启动游戏。再点一次「还原」就能接着做完',
+  en:'The last undo did not finish, so do not start the game yet. Choose Undo again to finish it',
+  ja:'前回の復元が途中で止まっています。まだ起動しないでください。もう一度「元に戻す」を選ぶと続きから戻せます'}[locale];
  const staleSetting={zh:'当前语言设置和保存的恢复记录不一致，可检查并还原',en:'Current language settings differ from the restore record. Undo is available',ja:'現在の言語設定は復元時の記録と異なります。元に戻せます'}[locale];
  Object.assign(t.st,{resources:()=>archiveWords.resources,'language-unverified':()=>archiveWords.unverified,'language-setting':()=>archiveWords.setting,'applied-unverified':()=>staleSetting,
   already:()=>archiveWords.setting,applied:r=>r.adapter==='language-switch'?archiveWords.saved:restoredFiles,importable:()=>IWD.lead,
-  imported:r=>r.archive?r.verified?archiveWords.done+' · '+archiveWords.counts(r.coverage):archiveWords.stale:r.unfinished?unfinishedImport:restoredFiles});
+  imported:r=>r.archive?r.verified?archiveWords.done+' · '+archiveWords.counts(r.coverage):archiveWords.stale:r.unfinished?unfinishedImport:r.undoing?unfinishedUndo:restoredFiles});
  {const sw=setWords[locale]||setWords.zh,restorable=t.st.restorable,applied=t.st.applied;t.st.restorable=n=>n?.adapter==='language-file-set'?sw.restorable(n):restorable(n);t.st.applied=n=>n?.adapter==='language-file-set'?sw.applied(n):applied(n);}
  /* 2026-12-19 the launcher loads the Chinese patch itself at start (core/launcher-imports.cjs): moving the patch aside would leave a program that cannot start */
  {const b=p=>String(p||'').split(/[/\\]/).pop(),nw=({zh:{st:r=>b(r.executable)+' 启动时会加载汉化补丁 '+(r.files||[]).join('、')+'，移走补丁后它就打不开了，所以这个版本不能靠移走补丁换成日文。有日文原版的话，可以从日文原版导入',err:'启动程序启动时要加载这个汉化补丁，移走后游戏会打不开，没有做任何改动'},en:{st:r=>b(r.executable)+' loads the Chinese patch '+(r.files||[]).join(', ')+' when it starts and cannot start without it, so this release cannot switch to Japanese by moving the patch aside. If you have the Japanese release, import from it',err:'The program loads this Chinese patch when it starts and would not start without it. Nothing was changed'},ja:{st:r=>b(r.executable)+' は起動時に中国語パッチ '+(r.files||[]).join('、')+' を読み込むため、パッチを外すと起動できません。この版はパッチを外して日本語にすることはできません。日本語版があれば取り込んでください',err:'起動プログラムが起動時にこの中国語パッチを読み込むため、外すと起動できなくなります。何も変更していません'}})[locale]||{};

@@ -34,7 +34,7 @@ for %%F in (BGI.cpp BgiDraw.h BgiDrawSig.h Siglus.cpp Yuris.cpp Pal.cpp ToMeIsla
 rem one hook runtime (2026-11-19): the exact-program adapters (ISLAND, STEINS;GATE) are engines our enginecollection32.cpp lists first, euphoria HD sits in Yuris.cpp;
 rem the STEINS;GATE adapter is compiled from native\mages under its own namespaces (MeguLitSg.cpp), upstream engines\mages untouched
 copy /y "%~dp0Artemis64.cpp" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engine64\Artemis.cpp" >nul || exit /b 1
-for %%F in (ArtemisTags.h ArtemisLayers.h ArtemisBody.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engine64\%%F" >nul || exit /b 1
+for %%F in (ArtemisTags.h ArtemisLayers.h ArtemisBody.h ArtemisLines.h UnityLineCells.h LineReport.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engine64\%%F" >nul || exit /b 1
 for %%F in (enginecollection32.cpp MeguLitEngines.h MeguLitMatch.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\%%F" >nul || exit /b 1
 for %%F in (MusicaBasic.h MusicaBasicSig.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\%%F" >nul || exit /b 1
 copy /y "%~dp0..\mages\readString.cpp" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engine32\MeguLitSg_readString.inc" >nul || exit /b 1
@@ -47,7 +47,7 @@ rem the upstream MAGES engine (5pb games: CHAOS;CHILD, STEINS;GATE 0, ...) with 
 copy /y "%~dp0MagesEngine.cpp" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engines\mages\mages.cpp" >nul || exit /b 1
 rem engine-draw Unity IL2CPP: LunaHook's Unity engine with the text setters observed (UnityEngine.cpp) and its roles reader
 copy /y "%~dp0UnityEngine.cpp" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engines\unity\unity.cpp" >nul || exit /b 1
-for %%F in (Il2cppDraw.h Il2cppDrawRoles.h Il2cppUiHide.h UnityRoles.h UnityChoiceText.h UnityLineCells.h UnityLines.h UtageRead.h UnityTextSetters.h NaninovelChoices.h NaninovelChoiceGeometry.h NaninovelCatalogGeometry.h NaninovelBacklogGeometry.h HigurashiTmp.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engines\unity\%%F" >nul || exit /b 1
+for %%F in (Il2cppDraw.h Il2cppDrawRoles.h Il2cppUiHide.h UnityRoles.h UnityChoiceText.h UnityLineCells.h LineReport.h UnityLines.h UtageRead.h UnityTextSetters.h NaninovelChoices.h NaninovelChoiceGeometry.h NaninovelCatalogGeometry.h NaninovelBacklogGeometry.h HigurashiTmp.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engines\unity\%%F" >nul || exit /b 1
 for %%F in (hde32.h pstdint.h) do copy /y "%~dp0..\shared\minhook\src\hde\%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engines\mages\%%F" >nul || exit /b 1
 rem yuzu and its forks (64-bit only): LunaHook's emulators/yuzu.cpp with the guest-string write-back (GuestText.h, GuestTextHook.h; YuzuGuestText.h lists the IL2CPP setters)
 copy /y "%~dp0YuzuEngine.cpp" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\emulators\yuzu.cpp" >nul || exit /b 1

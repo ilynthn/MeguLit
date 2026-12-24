@@ -365,6 +365,18 @@ int main()
     Check(place(0x4c, 0x05, function, 0xc3) == lower + function, "through r8");
     Check(!place(0x48, 0x35, function, 0xff), "bytes that neither the unwind table nor padding call a function start are none");
     Check(!place(0x48, 0x35, function + 4, 0xcc), "nor is an address off the 16 byte grid");
+    /* 2026-12-24 another build reads two flags between the name and the handler: lea rcx,[rbp+disp32] / call / nop /
+       movzx eax,[rip+flag] / mov [rsp+20h],al / movzx r9d,[rip+flag] / mov r8,rbx / lea rdx,[rip+handler] */
+    {
+      memset(wide64, 0x90, sizeof(wide64));
+      const unsigned char head[] = {0x48, 0x8d, 0x15, 0, 0, 0, 0, 0x48, 0x8d, 0x8d, 0xf0, 0x05, 0, 0, 0xe8, 0, 0, 0, 0, 0x90, 0x0f, 0xb6, 0x05, 0, 0, 0, 0,
+        0x88, 0x44, 0x24, 0x20, 0x44, 0x0f, 0xb6, 0x0d, 0, 0, 0, 0, 0x4c, 0x8b, 0xc3, 0x48, 0x8d, 0x15};
+      memcpy(wide64 + at, head, sizeof(head));
+      int disp = (int)(function - (at + sizeof(head) + 4));
+      memcpy(wide64 + at + sizeof(head), &disp, 4);
+      wide64[function - 1] = 0xcc;
+      Check(ArtemisTags::Handler64(wide64 + at, sizeof(wide64) - at, lower, upper) == lower + function, "a registration that hands two flags over before the handler");
+    }
   }
 #else
   const unsigned char prologue[] = {0x55, 0x8b, 0xec};

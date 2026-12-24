@@ -93,9 +93,12 @@ test('a hidden menu alone arms native recovery, skip and normal play leave the o
  emit({type:'readerInput',skipHeld:false});emit({type:'dialogScene',visible:true});
  assert.deepEqual(permissions(),[false,true,false,true,false]);
  clearTimeout(gal.artScanTimer);
+ assert.equal(profileFor(edition).page.coveredByPage,false,'a calibrated edition keeps the probe it had');
  for(const [gameProfile,recovery] of [[profileFor(edition),false],[{engine:'bruns'},true],
   [profileFor({engine:'bruns',user:{page:{probeDialogRecovery:false}}}),true],[{engine:'unknown'},false]]){
-  emit({gameProfile});assert.deepEqual(sent.at(-1),{type:'captureProfile',recovery});
+  /* a game nobody has calibrated also gets the probe for the pages it draws over the line (page.coveredByPage) */
+  const covered=gameProfile.page?.coveredByPage===true;
+  emit({gameProfile});assert.deepEqual(sent.at(-1),{type:'captureProfile',recovery,...(covered&&{coveredByPage:true})});
  }
 });
 

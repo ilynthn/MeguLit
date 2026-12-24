@@ -97,9 +97,13 @@ int main() {
   Clear(); Int(Settings, NameModeAt) = 1; NodeAt(Plate[0], 6, 6, 24); NodeAt(Plate[0] + NodeBytes, 30, 6, 24); Int(Window_(0), NameList + 0x10) = 2; Logs.clear(); Type_(0, L"少女は"); Rest();
   Check(Painted(0) + Painted(0, NameList) == 0 && Said("ToMe_ENGINE_TEXT engine=reallive ev=text role=name id=name x=141 y=436 size=24 canvas=800x600 hidden=1 text=少女") && Line == "少女は", "a name window: its name, and the line may begin with the same word");
 
-  Logs.clear(); LaidOut(Records[1], false, Window_(0)); Frame_(); Check(Painted(0) == 3 && Said("ToMe_ENGINE_LOG engine=reallive ev=open"), "a page of the backlog is the game's");
-  LaidOut(Records[0], true, Window_(0)); Frame_(); Check(Painted(0) == 3, "so is the own page in the backlog's colours");
-  Line.clear(); LaidOut(Records[0], false, Window_(0)); Frame_(); Rest(); Check(Painted(0) == 0 && Said("ToMe_ENGINE_LOG engine=reallive ev=close") && Line.empty(), "back: hidden again, and nothing is read twice");
+  // the engine lays every page of the backlog out from the history in the backlog's colours; it leaves the backlog with the newest page of the
+  // history, in the page's own colours, and types the next line without laying the window out again
+  auto laid = [&](const void *records, bool log) { DWORD regs[15] = {}; regs[5] = (DWORD)(uintptr_t)records; regs[10] = log; regs[14] = (DWORD)(uintptr_t)Window_(0); OnLayout(regs); };
+  Logs.clear(); laid(Records[1], true); Frame_(); Check(Painted(0) == 3 && Said("ToMe_ENGINE_LOG engine=reallive ev=open"), "a page of the backlog is the game's");
+  laid(Records[0], true); Frame_(); Check(Painted(0) == 3, "so is the own page in the backlog's colours");
+  Line.clear(); laid(Records[1], false); Frame_(); Rest(); Check(Painted(0) == 0 && Said("ToMe_ENGINE_LOG engine=reallive ev=close") && Line.empty(), "back: hidden again, and nothing is read twice");
+  Clear(); Logs.clear(); Type_(0, L"少女も"); Rest(); Check(Painted(0) == 0 && Line == "少女も", "the lines after the backlog are ours");
   Hidden = 1; Frame_(); Check(Said("ToMe_ENGINE_TEXT engine=reallive ev=gone id=name"), "the window is put away: the reader's page goes with it"); Hidden = 0; Frame_();
 
   *(char **)(Window_(0) + Name_) = nullptr; Clear(); Printing(0, false); Put(0, 0, 0, 0x82cd); Frame_(); Check(Painted(0) == 1, "options printed into the window stay the game's");
