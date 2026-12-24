@@ -253,7 +253,12 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
    const rows=(Array.isArray(found.lines)?found.lines:[]).map(l=>onClient(found,l,client)).filter(Boolean),g=glyph()*.5;
    if(rows.length)keep={left:Math.min(...rows.map(l=>l.left))-g,right:Math.max(...rows.map(l=>l.right))+g};}
   if(!r){const p=prefs(),num=(v,d)=>Number.isFinite(Number(v))?Number(v):d,x=num(p.x,4),y=num(p.y,70),w=num(p.width,92),h=num(p.height,27);
-   r={left:client.left+client.width*x/100,top:client.top+client.height*y/100,right:client.left+client.width*Math.min(100,x+w)/100,bottom:client.top+client.height*Math.min(100,y+h)/100,scale:1};source='box';}
+   r={left:client.left+client.width*x/100,top:client.top+client.height*y/100,right:client.left+client.width*Math.min(100,x+w)/100,bottom:client.top+client.height*Math.min(100,y+h)/100,scale:1};source='box';
+   /* 2026-12-24 live test (WHITE ALBUM2 (白色相簿2)): a row the game breaks itself is never wrapped and ran out of the frame's side, the
+      translation laid above for want of room under the line was outside it. The frame takes in what the line really covers */
+   if(chosen()!=='blend'){const all=placedText().filter(t=>t.width>0&&t.height>0),g=glyph();if(all.length){
+    const l=Math.min(...all.map(t=>t.left)),t=Math.min(...all.map(t=>t.top)),e=Math.max(...all.map(t=>t.right)),d=Math.max(...all.map(t=>t.bottom));
+    if(l<r.left)r.left=l-g*.6;if(t<r.top)r.top=t-g*.6;if(e>r.right)r.right=e+g*.6;if(d>r.bottom)r.bottom=d+g*.3;}}}
   const clientBottom=client.top+client.height;let bottom=Math.min(r.bottom,clientBottom);
   /* found from the text, not drawn for the box: keep the game's bottom button rows clear */
   /* 2026-12-22 live test (ピオフィオーレの晩鐘 -Ricordo- (晚钟物语)): the box's third row lies lower than that, and the frame's bottom
