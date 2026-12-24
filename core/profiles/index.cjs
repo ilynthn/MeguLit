@@ -194,8 +194,10 @@ function messageWindow(engine,folder){
 }
 /* a profile whose places are to come from an engine, glyph or GPU layer, and that gives way when none does (input.noPlaces) */
 const placesGivenUp=p=>String(p?.layers||'').split('+').includes('no-places');
+/* 2026-12-25 not for a game this PC's calibration hides (auto or verified-local, calibrate.hideMethod 'hide': the gate saw it hidden): it
+   was hidden from its first line before this check, as it is now */
 const placesExpected=p=>{const on=String(p?.layers||'').split('+');return p?.placement?.calibrateThenHide!==true&&!p?.placement?.dialogueArea&&
- (on.includes('engine-uncalibrated')||on.includes('seed-skeleton')&&!on.some(l=>/^(shared|auto|official|verified|seed$|seed-game|seed-version)/.test(l)));};
+ (on.includes('engine-uncalibrated')&&!(on.some(l=>/^(auto|verified-local)$/.test(l))&&p?.calibrate?.hideMethod==='hide')||on.includes('seed-skeleton')&&!on.some(l=>/^(shared|auto|official|verified|seed$|seed-game|seed-version)/.test(l)));};
 const OUTSIDE=[['sharedGame','shared-game'],['shared','shared'],['auto','auto'],['officialGame','official-game'],['official','official'],['verifiedLocal','verified-local'],['user','user'],['stepDown','stepdown']];
 function profileFor(input={}){input=input||{};const hit=findGame(input);const game=hit?.game||null;const {clean}=require('./domains.cjs');
  const engine=engineId(input.engine)||engineId(game?.engine)||(input.folder?lunaEngine(input.folder):'');const eng=loadEngine(engine);
@@ -229,6 +231,11 @@ function profileFor(input={}){input=input||{};const hit=findGame(input);const ga
   /* what holds only while the engine's own text layout hides the dialogue (hide.preflight, drawsHidden, glyphTrial): a build whose layout
      was not found is measured and calibrated like any other game. input.layoutReady: the engine that said it found it (HookNative layoutFound) */
   if(advice.length&&input.advice!==false&&eng?.uncalibratedReady&&input.layoutReady===engine){s=merge(merge(s,{placement:{calibrateThenHide:false}}),clone(eng.uncalibratedReady));layers.push('engine-uncalibrated-ready');}
+  /* this PC's own calibration (auto, or verified over this advice) that hides the game (calibrate.hideMethod 'hide') and was measured
+     without calibrate-then-hide (on a build before it, or over an engine block that says false): it hid the game from its first line,
+     and still does. input.localThenHide: it was measured with it on (core/auto-profile.cjs record thenHide) */
+  const hidesHere=c=>plain(c?.calibrate)&&c.calibrate.hideMethod==='hide';
+  if(advice.length&&input.localThenHide!==true&&(hidesHere(input.auto)||overAdvice('verifiedLocal')&&hidesHere(input.verifiedLocal)))s=merge(s,{placement:{calibrateThenHide:false}});
  if(uncalibrated&&input.advice!==false&&(!engine||engine==='unity')&&input.exe){const id=unityComponent(input.exe);if(id){s=merge(s,clone(loadEngine(id).uncalibrated));layers.push('engine-'+id+'-uncalibrated');}}
  const family=eng?.families?.find(f=>f.matches(game?.key,exeName(input.exe)));
  if(family){s=merge(s,clone(family.settings));layers.push('engine-'+family.id);}
