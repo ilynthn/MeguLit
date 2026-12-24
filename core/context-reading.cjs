@@ -34,6 +34,15 @@ const touches = (a, b) => !!a && !!b && (!Number.isInteger(a.end) || !Number.isI
 const surf = t => String(t?.surface || '');
 const fixed = t => !t || typeof t.surface !== 'string' || t.readingSource === 'name' || t.readingSource === 'number' || t.readingSource === 'game';
 
+/* Words SudachiDict gives a reading that is not the one said today, wherever they stand: 明後日 みょうごにち, 素性 そせい, 正気 せいき,
+   一物 いちぶつ; and じ where the word is written ぢ (身近 is み + ちか). Against the ruby printed in 1,636 Aozora Bunko files:
+   跫音 あしおと 280 of 283, 明後日 あさって 73 of 77, 素性 すじょう 45 of 48, 一物 いちもつ 13 of 16, 頭数 あたまかず 5 of 6. */
+const SAID = [
+  ['間近', 'まじか', 'まぢか', [0, 1]], ['間近い', 'まじかい', 'まぢかい'], ['身近', 'みじか', 'みぢか', [0]], ['手近', 'てじか', 'てぢか'], ['鼻血', 'はなじ', 'はなぢ', [0]],
+  ['明後日', 'みょうごにち', 'あさって', [2]], ['昼飯', 'ちゅうはん', 'ひるめし', [0]], ['素性', 'そせい', 'すじょう'], ['正気', 'せいき', 'しょうき', [0, 1]],
+  ['一物', 'いちぶつ', 'いちもつ'], ['頭数', 'とうすう', 'あたまかず'], ['跫音', 'きょうおん', 'あしおと', [0, 3, 4]], ['転生', 'てんしょう', 'てんせい', [0]],
+].map(([surface, from, to, pitch]) => ({ surface, from, to, pitch, alone: true, when: () => true }));
+
 /* 何 stays なん:
    - before a counter or a noun (何匹, 何種類; 何色 is a word of its own), also where SudachiDict takes the counter for a verb (何｜回し｜た,
      何｜発し｜た) or an adjective (何クール), and in 何か国語;
@@ -171,6 +180,9 @@ const RULES = [
     surf(next) === 'の' && /^(?:な[いくかけ]|無[いくかけし]|少な|絶え|途絶え)/.test(surf(after)) },
   { surface: '彼処', from: 'あすこ', to: 'あそこ', alone: true, when: () => true },
   { surface: '矢張', from: 'やばり', to: 'やはり', alone: true, when: () => true },
+  /* その隙に, 隙だらけ; older novels also write ひま, free time, with it (隙な晩, 隙がない) */
+  { surface: '隙', from: 'ひま', to: 'すき', pitch: [0], when: (prev, next) => /^(?:に|だらけ)$/.test(surf(next)) },
+  { surface: '木偶', from: 'もくぐう', to: 'でく', when: (prev, next) => surf(next) === '人形' },
   { surface: '一寸', from: 'ちょっと', to: 'いっすん', when: (prev, next, after) => surf(next) === 'たり' || (surf(next) === 'の' && /^(?:虫|光陰|先|身)/.test(surf(after))) },
   { surface: '出来', from: 'しゅったい', to: 'でき', when: (prev, next) => /^[なずまたてるれよそ]/.test(surf(next)) },
   { surface: '何', from: 'なん', to: 'なに', pitch: [1], alone: true, when: (prev, next, after, tokens, i) => tokens[i].grammar?.[0] === '代名詞' && !saidNan(tokens, i) },
@@ -179,6 +191,7 @@ const RULES = [
   { surface: '家中', from: 'かちゅう', to: 'うちじゅう', alone: true, when: (prev, next, after) =>
     !/^[御ご]$/.test(surf(prev)) && prev?.grammar?.[1] !== '固有名詞' && !(surf(next) === 'の' && /^(?:[者侍士]|武士|家臣|家老|若侍|方々)/.test(surf(after))) },
   { surface: '言う', from: 'ゆう', to: 'いう', alone: true, when: () => true },
+  ...SAID,
 ];
 
 const DAYS = new Set(['何日', '明日', '今日', '昨日', '明後日', '今夜', '今晩']);

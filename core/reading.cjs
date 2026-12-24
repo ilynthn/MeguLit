@@ -96,6 +96,8 @@ function createReadingResolver(file){
       if(token.base_form!==token.surface||g[1]==='固有名詞'||['接頭辞','接尾辞'].includes(g[0]))return token;
       if((kanjiAt(tokens[i-1],true)&&touches(tokens[i-1],token))||(kanjiAt(tokens[i+1],false)&&touches(token,tokens[i+1])))return token;
       const list=index.get(token.surface);if(!list||list.length!==1||list.some(r=>same(r,token.reading)))return token;
+      // The tokenizer read it as part of the word it makes with the next one: 無性 むしょう in 無性に, not 無性 むせい.
+      const next=tokens[i+1];if(next&&touches(token,next)&&index.get(token.surface+next.surface)?.some(r=>same(r,token.reading+next.reading)))return token;
       // The UniDic accent belonged to the old reading; speech estimates the accent of the new one.
       return {...token,reading:list[0],readingSource:'dictionary',pitch:[]};
     });
