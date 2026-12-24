@@ -19,7 +19,7 @@ const ALIASES={'bgi':'bgi','ethornell':'bgi','bgi/ethornell':'bgi','yuris':'yuri
 /* 2026-12-10 seed engine folders the adapter names apart from the library's engine names (tools/megulit-adapter/engines.cjs ALIAS):
    The Seed/nitropak/ is the library's "Nitroplus (NPA)" */
 ALIASES.nitropak='nitroplus';
-Object.assign(ALIASES,{wolf:'wolf',wolfrpg:'wolf',wolfrpgeditor:'wolf',dxlib:'dxlib'});/* the library's names (services/original-engines/registry.cjs) */
+Object.assign(ALIASES,{wolf:'wolf',wolfrpg:'wolf',wolfrpgeditor:'wolf',dxlib:'dxlib',ddsystem:'ddsystem',bootup:'ddsystem',lightvn:'lightvn','light.vn':'lightvn',horkeye:'horkeye',med:'med'});/* the library's names (services/original-engines/registry.cjs) */
 Object.assign(ALIASES,{rgss:'rgss',rgss1:'rgss',rgss2:'rgss',rgss3:'rgss',rgss13:'rgss',rpgmakerxp:'rgss',rpgmakervx:'rgss',rpgmakervxace:'rgss',rpgmakervxxp:'rgss'});
 /* program names many unrelated games share: they count as a weak sign only */
 const GENERIC_EXE=new Set(['game.exe','bgi.exe','siglusengine.exe','advhd.exe','malie.exe','cs2.exe','start.exe','launcher.exe','system.exe','reallive.exe','krkr.exe','krkrz.exe','tvpwin32.exe','nscripter.exe','nscr.exe','gamepro.exe','main.exe','play.exe','run.exe','setup.exe','config.exe','avg32.exe','avg3216d.exe','avg3217d.exe','sys4.exe','system4.exe','livemaker.exe','windows.exe','nw.exe','ruby.exe','soft.exe','pal.exe','renpy.exe','python.exe','cmvs32.exe','cmvs64.exe','cmvs.exe','siglusengine_steam.exe']);
@@ -187,7 +187,7 @@ function messageWindow(engine,folder){
   let window;try{window=eng.messageWindow(dir);}catch{}
   const fits=r=>r&&Array.isArray(r.client)&&r.client.length===2&&r.client.every(n=>Number.isInteger(n)&&n>0&&n<=16384)&&
    [r.x,r.y,r.w,r.h].every(Number.isInteger)&&r.x>=0&&r.y>=0&&r.w>=40&&r.h>=12&&r.x+r.w<=r.client[0]&&r.y+r.h<=r.client[1];
-  const value=fits(window?.dialogueArea)&&fits(window.speakerArea)?window:null;
+  const value=fits(window?.dialogueArea)&&(window.noSpeaker===true||fits(window.speakerArea))?window:null; // noSpeaker: this window has no text for the name (a picture)
   windowMemo.set(key,{stamp,value});if(windowMemo.size>64)windowMemo.delete(windowMemo.keys().next().value);
   return value&&clone(value);
  }catch{return null;}
@@ -268,7 +268,7 @@ function profileFor(input={}){input=input||{};const hit=findGame(input);const ga
   const window=messageWindow(engine,input.folder);
   if(window){
    s.placement.dialogueArea=window.dialogueArea;
-   s.placement.speakerArea=window.speakerArea;
+   s.placement.speakerArea=window.speakerArea||null;
    if(!owners.has('hide.glyphTrial')&&s.hide.glyphTrial===null)s.hide.glyphTrial=false;
   }
  }

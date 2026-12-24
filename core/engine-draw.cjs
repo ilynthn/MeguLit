@@ -104,6 +104,7 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...(profile?.engine==='reallive'&&profile.draw?.realliveBacklog===true&&Profiles.loadEngine('reallive').logLayout(profile.draw)?{realliveBacklog:true}:{}),
  ...(profile?.draw?.yurisBacklog===true&&Profiles.loadEngine('yuris').logLayout(profile.draw)?{yurisBacklog:true}:{}),
  ...sourceHide(Profiles.get(profile,'draw.sourceHide',0)),/* SiglusEngine / RealLive: the engine leaves a role's glyphs undrawn (docs/engine-siglus-embed.md) */
+ ...(profile?.draw?.engineBody==='waits'?{engineBodyWaits:true}:{}),/* the hide stands aside for the skip key: the file says body=0 */
  ...(require('./engine-body.cjs').asked(profile)?{engineBody:true,...(profile.engine==='mages'&&profile.draw.unread?{unread:profile.draw.unread}:{})}:{}),
  ...withTable(tableLine(Profiles.get(profile,'draw.engineTable',null))),
  ...(profile?.engine==='yuzu'&&Profiles.get(profile,'source.yuzuUnitySetters',false)===true?{yuzuUnity:true}:{}),
@@ -146,7 +147,7 @@ function krkrControlText(cfg){
   +(cfg.unityNameHide===true?' unityNameHide=1':'')
   +(cfg.nscripterText===true?(cfg.nscripterRoles?' nscripterRoles='+cfg.nscripterRoles:' nscripterText=1'):'')
   +(cfg.nscripterText===true&&cfg.nscripterHide===true?' nscripterHide=1':'')
-  +(cfg.n2systemText===true?' n2systemText=1'+(cfg.n2systemHide===true?' n2systemHide=1':''):'')
+  +(cfg.n2systemText===true?(cfg.n2systemReader>0?' n2systemReader='+cfg.n2systemReader:'')+' n2systemText=1'+(cfg.n2systemHide===true?' n2systemHide=1':''):'')
   +(cfg.nscripterText===true&&cfg.nscripterPlaced===true?' nscripterPlaced=1':'')
   +(cfg.softpalMessage===true?' softpalMessage=1':'')
   +(cfg.aliceText===true?(cfg.aliceReader>0?' aliceReader='+cfg.aliceReader:'')+' aliceText=1'+(cfg.aliceHide===true?' aliceHide=1':cfg.aliceHold===true?' aliceHold=1':'')+(cfg.aliceTrace===true?' aliceTrace=1':''):'')
@@ -161,7 +162,7 @@ function krkrControlText(cfg){
   +(cfg.yurisBacklog===true?' yurisBacklog=1'+(cfg.yurisLogHide===true?' yurisLogHide=1':''):'')
   +(cfg.realliveLogHide===true?' realliveLogHide=1':'')
   +(cfg.sourceHide>0?' srcHide='+cfg.sourceHide:'')
-  +(cfg.engineBody===true&&cfg.sourceHide&1?' body=1'+(cfg.unread?' unread='+cfg.unread:''):'')
+  +(cfg.engineBody===true&&cfg.sourceHide&1?' body=1'+(cfg.unread?' unread='+cfg.unread:''):cfg.engineBodyWaits===true?' body=0':'')
  ];
  if(cfg.table)lines.push(cfg.table);
  if(cfg.clear)lines.push('#clearline');
@@ -253,6 +254,7 @@ class EngineDraw{
   if(c.cmvsBacklog===true&&this.hiding)c.cmvsLogHide=true;
   if(c.realliveBacklog===true&&this.hiding)c.realliveLogHide=true;
   /* only where MeguLit draws the line in the text's own place (core/hook-native.cjs n2systemHide) */
+  if(c.n2systemText===true)c.n2systemReader=this.reader;
   if(c.n2systemText===true&&this.hiding&&this.textPlaced)c.n2systemHide=true;
   if(c.nscripterText===true&&this.hiding){
    // One hide flag applies to every requested role. The legacy token includes choices.
@@ -287,7 +289,7 @@ class EngineDraw{
   ||this.cfg.krkrLinkHide===true||this.cfg.lineWithoutWait===true
   ||this.cfg.backlogSignal===true
   ||this.cfg.embedAll===true||RENPY_ROLES.some(k=>this.cfg[k]===true)
-  ||this.cfg.realliveBacklog===true||this.cfg.sourceHide>0
+  ||this.cfg.realliveBacklog===true||this.cfg.sourceHide>0||this.cfg.engineBodyWaits===true
   /* Nitroplus: once hidden in this process, the rows keep coming with the hide off, so a page read past is known to be gone (core/nitroplus-draw.cjs) */
   ||this.hidOnce===true&&/^#table nitroplus /.test(this.cfg.table||'')
   ||(this.cfg.layerRoles||[]).length>0

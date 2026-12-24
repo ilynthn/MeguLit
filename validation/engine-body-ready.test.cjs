@@ -41,7 +41,7 @@ test('Siglus 读不到画面尺寸、MAGES 字码表没核对过：ready 先记�
 
 test('桥把任何引擎的 ready 转给内核（native/HookBridge.cs；--self-test 同样断言）',()=>{
  const bridge=fs.readFileSync(path.join(__dirname,'..','native','HookBridge.cs'),'utf8');
- assert.match(bridge,/\^ToMe_DRAWRUN engine=\(\[a-z\]\{2,16\}\) ready\$/);assert.match(bridge,/EngineInfo\("ToMe_DRAWRUN engine="\+ready\+" ready"\)/);
+ assert.match(bridge,/\^ToMe_DRAWRUN engine=\(\[a-z\]\{2,16\}\) ready\(\?: stream=own\)\?\$/);assert.match(bridge,/EngineInfo\("ToMe_DRAWRUN engine="\+ready\+" ready"\)/);
 });
 
 for(const engine of ENGINES)test(engine+'：游戏开着时关掉「隐藏游戏原文」，引擎立刻不再藏正文，阅读层也不画；打开后又藏',t=>{

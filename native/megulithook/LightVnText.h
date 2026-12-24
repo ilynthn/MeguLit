@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Light.vn (docs/engine-lightvn-embed.md): which of the engine's text boxes is the dialogue, and where its characters stand. Rules only,
+// without the engine (selftest/lightvntext.cpp).
+//   - every text box is drawn anew each frame, character by character; only the scenario's own boxes are typed out. The one that has
+//     held the longest text is the dialogue: a name plate is typed too, and stays short;
+//   - a box of small letters over the rows of the dialogue is a reading of it; every other box stays the game's.
+#pragma once
+#include <algorithm>
+#include <map>
+#include <string>
+#include <vector>
+#include "BodyPage.h"
+namespace LightVnText {
+struct Ink { wchar_t ch; double left, top, right, bottom, em; unsigned rgb; }; // the letter's picture on the canvas, the font's size there
+enum Kind { Unknown, Dialogue, Reading, Other };
+enum : size_t { Long = 8 };               // so many characters are a sentence, not a name
+enum : unsigned long { Alone = 2000 };    // ms after which the only box that types is the dialogue, however short its text
+inline bool Whole(wchar_t c) { return (c >= 0x3041 && c < 0x3100 && c != 0x30fb) || (c >= 0x3400 && c < 0xa000) || c == 0x3005; } // fills its cell
+inline double Middle(double a, double b) { return (a + b) / 2; }
+inline double Median(std::vector<double> v) { if (v.empty()) return 0; std::sort(v.begin(), v.end()); return v[v.size() / 2]; }
+struct Boxes {
+  struct Box { size_t most = 0; unsigned long typed = 0; };
+  std::map<const void *, Box> all; const void *dialogue = nullptr;
+  // a box was drawn: n characters, still being typed or whole
+  void drawn(const void *box, size_t n, bool typing, unsigned long now) {
+    auto known = all.find(box); if (known == all.end()) { if (!typing || !n) return; if (all.size() > 256) all.clear(); known = all.emplace(box, Box()).first; known->second.typed = now; }
+    Box &b = known->second; b.most = (std::max)(b.most, n);
+    if (box == dialogue) return;
+    if (!dialogue) { size_t others = 0; for (const auto &o : all) if (o.first != box) others++; if (b.most >= Long || (!others && now - b.typed >= Alone)) dialogue = box; return; }
+    auto now_ = all.find(dialogue); if (typing && (now_ == all.end() || b.most * 2 > now_->second.most * 3)) dialogue = box;
+  }
+};
+// a row ends where the next character stands to the left of the one before it
+inline std::vector<std::vector<Ink>> Rows(const std::vector<Ink> &ink) {
+  std::vector<std::vector<Ink>> rows;
+  for (const Ink &i : ink) { if (rows.empty() || i.right < rows.back().back().left) rows.emplace_back(); rows.back().push_back(i); }
+  return rows;
+}
+inline std::string Utf8(wchar_t c) {
+  if (c < 0x80) return std::string(1, (char)c);
+  if (c < 0x800) return {(char)(0xc0 | c >> 6), (char)(0x80 | (c & 63))};
+  return {(char)(0xe0 | c >> 12), (char)(0x80 | (c >> 6 & 63)), (char)(0x80 | (c & 63))};
+}
+// The engine hands over the picture of each letter, cut to its ink. The cells are worked out from the letters that fill theirs
+inline void Place(const std::vector<Ink> &ink, std::vector<BodyPage::Glyph> *out) {
+  for (const std::vector<Ink> &row : Rows(ink)) {
+    std::vector<double> steps, middles, sizes;
+    for (size_t k = 0; k < row.size(); k++) {
+      sizes.push_back(row[k].em); if (!Whole(row[k].ch)) continue;
+      middles.push_back(Middle(row[k].top, row[k].bottom));
+      if (k + 1 < row.size() && Whole(row[k + 1].ch)) steps.push_back(Middle(row[k + 1].left, row[k + 1].right) - Middle(row[k].left, row[k].right));
+    }
+    const double em = Median(sizes); double step = Median(steps); if (step < em * .8 || step > em * 2) step = em;
+    double middle = Median(middles); if (middles.empty()) middle = row[0].bottom - em * .5;
+    double next = 0;
+    for (size_t k = 0; k < row.size(); k++) {
+      const Ink &i = row[k]; const bool narrow = i.ch < 0x80 || (i.ch >= 0xff61 && i.ch < 0xffa0); const double wide = narrow ? (std::max)(i.right - i.left, step / 2) : step;
+      // a mark (a comma, a bracket) stands at one side of its cell: the cell follows the one before, or ends where the next begins
+      double x = Middle(i.left, i.right) - wide / 2;
+      if (!Whole(i.ch) && !narrow) { if (k) x = next; else if (row.size() > 1 && Whole(row[1].ch)) x = Middle(row[1].left, row[1].right) - step * 1.5; }
+      next = x + wide;
+      out->push_back({{(long)(x + .5), (long)(middle - em / 2 + .5), (long)(wide + .5), Utf8(i.ch)}, (long)(em + .5), i.rgb});
+    }
+  }
+}
+// a box of small letters: over which characters of the page it stands. n = 0: it is no reading of this page
+inline BodyPage::Reading Over(const std::vector<Ink> &tiny, const std::vector<BodyPage::Glyph> &page) {
+  BodyPage::Reading r{0, 0, ""}; if (tiny.empty() || page.empty()) return r;
+  const double left = tiny.front().left, right = tiny.back().right, bottom = tiny.front().bottom, em = tiny.front().em;
+  if (em * 10 > page[0].size * 7) return r;
+  for (size_t k = 0; k < page.size(); k++) {
+    const BodyPage::Glyph &g = page[k]; const double x = g.at.x + g.at.w / 2.;
+    if (bottom > g.at.y + g.size * .5 || bottom < g.at.y - g.size * .8 || x < left - em / 2 || x > right + em / 2) continue;
+    if (r.n && k != r.at + r.n) break;
+    if (!r.n) r.at = k; r.n++;
+  }
+  if (r.n) for (const Ink &i : tiny) r.text += Utf8(i.ch);
+  return r;
+}
+}

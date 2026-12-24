@@ -197,10 +197,7 @@ const char *const Needed[] = {
  "tTJSVariant::~ tTJSVariant()",
  "void tTJSVariant::Clear()",
  "tTJSVariantType tTJSVariant::Type()",
-#ifndef MEGULIT_KRKR_STDCALL
- // The const overload came with a later engine; nothing here calls it on a const value.
- "tTJSVariantType tTJSVariant::Type() const",
-#endif
+ // Not "Type() const": that overload came later than the cdecl interface itself (2.28.2 has none), and nothing here calls it.
  "iTJSDispatch2 * tTJSVariant::AsObjectNoAddRef() const",
  "tTJSString::tTJSString(const tTJSVariant &)",
  "const tjs_char * tTJSString::c_str() const",
@@ -267,7 +264,7 @@ void *FindExporter(std::string &why) {
   for (const char *name : Needed) {
    int r = Probe(e, name);
    if (r < 0) { why = OtherInterface; return NULL; }
-   if (r == 0) { all = false; missing = name; break; }
+   if (r == 0) { if (all) missing.clear(); else missing += "; "; all = false; missing += name; } // every one, so one log names them all
   }
   if (all) {
    HasTryBlock = Probe(e, TryBlock) == 1;
@@ -405,6 +402,9 @@ DWORD WINAPI Writer(void *) {
   }
   std::deque<std::string> batch;
   EnterCriticalSection(&Gate); batch.swap(Out); LeaveCriticalSection(&Gate);
+  // 2026-12-24 (KiriKiri2 live: MeguLit ended by force, the text window stayed empty). A sentence that waits for its click writes nothing, so
+  // a pipe nobody reads any more was never noticed and the hide stayed on. An empty line a second asks; HookBridge passes over it.
+  if (batch.empty()) batch.push_back("");
   for (auto &line : batch) {
    std::string data = line + "\n";
    DWORD done = 0;

@@ -388,7 +388,8 @@ namespace AliceDrawSig
   }
   // text `s` drawn now: true when it is the next of a message (seq, index of its first character among the message's drawn ones).
   // where: what the caller knows the place by (the sprite and the font's size), 0 when it has nothing that stays the same
-  inline bool Take(Queue &Q, const uint8_t *s, int n, unsigned *seq, int *index, unsigned where = 0)
+  // standing: a caller without one says whether the message's own characters still stand elsewhere: then this is a copy of them
+  inline bool Take(Queue &Q, const uint8_t *s, int n, unsigned *seq, int *index, unsigned where = 0, bool (*standing)(unsigned seq) = nullptr)
   {
     if (n <= 0 || Blank(s, n)) return false;
     int chars = 0;
@@ -397,7 +398,7 @@ namespace AliceDrawSig
     {
       Piece &p = Q.q[i];
       // where it stopped, else from its start again (the window redraws a page it already drew: a load, a setting)
-      if (!Continues(p, s, n, p.cur, where) && !(i == Q.n - 1 && Continues(p, s, n, 0, where))) continue;
+      if (!Continues(p, s, n, p.cur, where) && !(i == Q.n - 1 && !(standing && p.first && standing(p.seq)) && Continues(p, s, n, 0, where))) continue;
       *seq = p.seq; *index = p.index; p.index += chars;
       if (i) { memmove(Q.q, Q.q + i, sizeof(Piece) * (size_t)(Q.n - i)); Q.n -= i; } // an older piece was never drawn (skipped)
       return true;

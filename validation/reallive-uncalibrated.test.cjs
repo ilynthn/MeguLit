@@ -97,3 +97,39 @@ test('逐字送出的文本流：等整句打完再读，没校准的才这样',
  const measured=Profiles.profileFor({engine:'reallive',exe:'RealLive.exe',exeSha256:'0075c027058b0c2f68d486e730fb5fe7948f979452518cc13d28b2b860364f9a'});
  assert.equal(live(t,measured,{client}).hook.bridgeProfile().typedStream,undefined);
 });
+
+/* 2026-12-24 RealLiveMax 1.6（RealLive 的最后一代）：每个字各有自己的小图，旧版的画字例程不在程序里，原文一直没藏、译文落在量出来的偏位上。
+   引擎侧从窗口的字表读位置和正文（native/megulithook/RealliveMaxBody.h；记录和隐藏由 selftest/reallivemaxbody.cpp 断言），这一版的正文走自己的文本流 */
+test('RealLiveMax：引擎侧认出这一版后，正文走它自己的文本流，旧的读字流每次重排都会重复一遍，不再选它；旧版本照旧',t=>{
+ const ready=stream=>{const g=live(t,Profiles.profileFor({engine:'reallive',exe:'RealLiveMax.exe',layoutReady:'reallive'}),{client});
+  g.hook.layoutFound=()=>{};g.hook.layoutNotNeeded=()=>{};const m=B.parse(P+'ready'+stream);assert.equal(m?.ready,true);
+  B.ready(g.hook,'reallive',stream!=='');return g.hook.bridgeProfile();};
+ const max=ready(' stream=own'),skip=new RegExp(max.autoSelectSkip.join('|'));
+ assert.equal(max.bodyStream,'MeguLitBody');assert.equal(max.typedStream,undefined,'整句送出，不用等打字');
+ assert.equal(skip.test('MeguLitBody'),false);assert.equal(skip.test('RealLive'),true);
+ const old=ready('');
+ assert.equal(old.bodyStream,'RealLive|avg3216d:1|avg3217d:1');assert.equal(old.typedStream,true);assert.ok(!(old.autoSelectSkip||[]).some(s=>new RegExp(s).test('RealLive')));
+});
+
+/* 2026-12-24 云端实测：回想翻到最后一页（就是当前句）时汉字没了，剩「いを　かべ、　を　す。」。引擎重排这一页要重新取汉字字形，通用字形隐藏把它们当成
+   要藏的当前句给了空白，引擎存进缓存。桥这边由 HookBridge --self-test 的 SourceHideSelfTest 断言（引擎从源头不画的流，字形层一个字都不动） */
+test('引擎侧认出这一版后，通用字形隐藏不再动当前句的字形；没认出的和校准过的照旧',t=>{
+ const sent=p=>live(t,p,{client}).hook.bridgeProfile().engineAlone;
+ assert.equal(sent(Profiles.profileFor({engine:'reallive',exe:'RealLiveMax.exe',layoutReady:'reallive'})),true);
+ assert.equal(sent(UNSEEDED),undefined);
+ assert.equal(sent(Profiles.profileFor({engine:'reallive',exe:'RealLive.exe',exeSha256:'0075c027058b0c2f68d486e730fb5fe7948f979452518cc13d28b2b860364f9a',layoutReady:'reallive'})),undefined);
+});
+
+test('RealLiveMax：桥转发的 ready 记录走到同一条路，第一句就画在引擎报的位置',async t=>{
+ assert.deepEqual(await throughBridge(t,UNSEEDED,[P+'ready stream=own',P+`body=1 at=0 ${at}${row(3,135,470)} text=夜だ。`]),['夜だ。']);
+});
+
+test('RealLiveMax 签名：认出窗口、字表、色表；任何一处差一个字节就不认，不藏不画',()=>{
+ const A=require('../tools/engine-sigs/reallive-max-body.cjs'),fx=JSON.parse(fs.readFileSync(A.JSON_FILE,'utf8'));
+ assert.ok(Object.keys(fx.games).length);
+ for(const [name,g] of Object.entries(fx.games)){
+  const whole=A.find(A.image(g));assert.deepEqual(A.describe(whole),g.expect,name);
+  for(const [part,a] of Object.entries(whole.at)){const m=A.image(g);m.mem[a-g.va]^=1;assert.equal(A.find(m).ok,false,name+' '+part);}
+ }
+ assert.equal(fs.readFileSync(A.HEADER,'utf8').replace(/\r\n/g,'\n'),A.header(fx).replace(/\r\n/g,'\n'));
+});

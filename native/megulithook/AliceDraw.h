@@ -358,6 +358,11 @@ namespace AliceDraw
     }
     return false;
   }
+  // The log of a game with a sprite a character (cloud sample S49) opened over the message: its first character that was the last
+  // row's too was taken for the message begun again, one character too many, and the line lost its place at the next Alt+H.
+  // The message's own first sprite still stands, so that is the log's
+  static int Setting = 0;   // the sprite whose text is set now
+  static bool Standing(unsigned m) { for (int i = 0; i < NP; i++) if (P[i].m == m && !P[i].index && P[i].id != Setting) return true; return false; }
   static void After(int kind, int fn, void **argv, void *ret)
   {
     if (kind != K_PARTS) return;
@@ -374,7 +379,8 @@ namespace AliceDraw
     const int len = s ? (int)strnlen(s, 17) : 0;
     Part *p = Find(id);
     unsigned m = 0; int index = 0;
-    const bool mine = len > 0 && len <= 16 && Take(Q, (const uint8_t *)s, len, &m, &index);
+    Setting = id;
+    const bool mine = len > 0 && len <= 16 && Take(Q, (const uint8_t *)s, len, &m, &index, 0, LookLoose ? Standing : nullptr);
     if (Trace && len)
     {
       Ev e = {}; e.kind = 't'; e.id = id; e.index = (int)(intptr_t)argv[2]; e.chars = mine; e.len = len > 16 ? 16 : len; memcpy(e.text, s, (size_t)e.len);

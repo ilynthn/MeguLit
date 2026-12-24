@@ -84,6 +84,16 @@ test('the message window tells where its text starts, its size and its rows',t=>
  assert.equal(area([margin]).text,undefined,'a window whose data names no text size');
 });
 
+/* 2026-12-24, a game in Japanese, English and Chinese: its window was not known and the line stood nowhere */
+test('the window of a game in several languages is found by the columns its script names',t=>{
+ const fs=require('node:fs'),path=require('node:path'),{cs2Languages}=require('./helpers/message-window-fixtures.cjs');
+ const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'megulit-cs2-languages-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ cs2Languages(dir,['str layout size 18 22 25 28 32','str layout margin 0 10 25 0','str layout move 0 10','str layout fontind 1 Own-Bold.ttf']);
+ const area=Profiles.profileFor({engine:'catsystem2',folder:dir}).placement.dialogueArea;
+ assert.deepEqual([area.x,area.y,area.w,area.h],[250,580,780,110]);assert.deepEqual(area.text,{x:250,y:590,w:755,size:25,step:35});
+ assert.deepEqual(require('../services/original-engines/catsystem2-window.cjs').windowFonts(dir),['Own-Bold.ttf'],'and the font file it sets the line in');
+});
+
 test('the options of a choice still come from the script stream, once',t=>{
  const h=reader(t),got=[];h.newChoiceCapture=()=>({add:v=>{got.push(v);return [];}});
  for(const [i,s] of ['俺は俺だ','わからない','……せつな'].entries())h.auxText({type:'hookAuxText',sourceName:'EmbedCS2',text:i+' com01_selC_'+(i+1)+' '+s});
@@ -103,6 +113,14 @@ test('back from the backlog the reader stays: the engine says its window is open
  h.dialogState(false);assert.equal(gal.staleScene(box),false);
  const other=reader(t,seededFor('catsystem2'));other.dialogState(true);
  assert.equal(Object.assign(Object.create(GalNative.prototype),{hooks:other}).staleScene(box),false,'a game with a seed: as before');
+});
+
+/* ネコぱら vol.3: the backlog covers the whole picture, so closing it is a scene that changed. The engine had said its window is open again */
+test('the backlog closing is no scene change that takes the line away',t=>{
+ const {GalNative}=require('../core/gal-native.cjs'),h=reader(t),gal=Object.assign(Object.create(GalNative.prototype),{hooks:h});let now=1000;h.now=()=>now;
+ h.dialogState(true);h.dialogState(false);const closed={type:'dialogScene',visible:false,reason:'scene changed 88%, box 43%',inputAt:2000};
+ now=2100;h.dialogState(true);assert.equal(gal.staleScene(closed),true,'the window opened after the key that closed the backlog');
+ now=4000;h.dialogState(true);assert.equal(gal.staleScene({...closed,inputAt:3000}),false,'a menu opened later takes the reader away');
 });
 
 /* Seen on the same game, two lines of twelve: the blinking wait marker left the picture 1.4 s into a line and the reader with it, while the

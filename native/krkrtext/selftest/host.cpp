@@ -43,6 +43,8 @@ static int __stdcall V_Type(const V *v) { return v->vt; }
 static iTJSDispatch2 *__stdcall V_AsObj(const V *v) { return v->vt == tvtObject ? v->obj.o : NULL; }
 static VS *__stdcall V_AsStr(const V *v) { return v->vt == tvtString ? v->s : NULL; }
 static V *__stdcall V_Assign(V *v, const V *r) { if (v != r) { V t; Copy(&t, r); Drop(v); *v = t; } return v; }
+static int HideAnswer = -1; // the last number the DLL answered with
+static V *__stdcall V_AssignInt(V *v, tjs_int32 n) { Drop(v); v->vt = tvtInteger; v->i = n; HideAnswer = n; return v; }
 static void __stdcall S_FromVariant(VS **s, const V *v) { *s = v->vt == tvtString ? v->s : NULL; if (*s) F_AddRef(*s); }
 static void __stdcall S_FromChars(VS **s, const tjs_char *c) { *s = c && *c ? Alloc(c) : NULL; }
 static void __stdcall S_New(VS **s) { *s = NULL; }
@@ -57,14 +59,16 @@ static void __stdcall F_Try(tTVPTryBlockFunction t, tTVPCatchBlockFunction c, tT
  try { t(data); } catch (...) { tTVPExceptionDesc d; d.type = TJS_W("eTJS"); d.message = TJS_W("thrown"); if (c(data, d)) throw; }
  if (f) f(data);
 }
-static iTJSDispatch2 *Report;
+static iTJSDispatch2 *Report, *Hide;
+// the sentence waits for its click: the script has nothing to report
+static volatile bool Quiet;
 class Scripts : public tTJSDispatch {
 public:
  tjs_error TJS_INTF_METHOD FuncCall(tjs_uint32, const tjs_char *member, tjs_uint32 *, tTJSVariant *result, tjs_int n, tTJSVariant **param, iTJSDispatch2 *) {
   if (!member || wcscmp(member, L"eval") || n != 1 || param[0]->Type() != tvtString) return TJS_E_INVALIDPARAM;
   ttstr source(*param[0]);
   if (++Evals == 3) throw 1; // one eval fails inside the engine: the DLL must survive it through TVPDoTryBlock
-  if (Report) {
+  if (Report && !Quiet) {
    const wchar_t *lines[] = {L"ToMe_KRKR begin line=1 same=0 nvl=1 x0=60 y0=80 x1=1180 y1=80 size=28 sw=1280 sh=720 n=0",
                              L"ToMe_KRKR end line=1 same=0 nvl=1 x0=60 y0=80 x1=1150 y1=120 size=28 sw=1280 sh=720 n=12 text=一行目の文\n二行目の文。",
                              L"ToMe_CHARS engine=krkr line=1 hidden=1 sw=1280 sh=720 vx=0 vy=0 vw=0 vh=0 n=2 rects=60,80,28,28;88,80,28,28 text=一行",
@@ -83,8 +87,12 @@ public:
   return TJS_E_MEMBERNOTFOUND;
  }
  tjs_error TJS_INTF_METHOD PropSet(tjs_uint32, const tjs_char *member, tjs_uint32 *, const tTJSVariant *param, iTJSDispatch2 *) {
-  if (member && !wcscmp(member, L"__megulitKrkrReport") && param->Type() == tvtObject) {
+  if (member && !wcscmp(member, L"__megulitKrkrReport") && const_cast<tTJSVariant *>(param)->Type() == tvtObject) {
    iTJSDispatch2 *o = param->AsObjectNoAddRef(); if (o != Report) { if (Report) Report->Release(); Report = o; o->AddRef(); }
+   return TJS_S_OK;
+  }
+  if (member && !wcscmp(member, L"__megulitKrkrHide") && const_cast<tTJSVariant *>(param)->Type() == tvtObject) {
+   if (!Hide) { Hide = param->AsObjectNoAddRef(); Hide->AddRef(); }
    return TJS_S_OK;
   }
   return TJS_E_MEMBERNOTFOUND;
@@ -137,6 +145,13 @@ static DWORD WINAPI Listen(void *) {
    if (line.rfind("ToMe_CHARS engine=krkr line=1 hidden=1 ", 0) == 0 && line.find("rects=60,80,28,28;88,80,28,28") != std::string::npos) chars = true;
    if (line.find("not a protocol") != std::string::npos) junk = true;
   }
+  if (status && begin && end && chars && Evals >= 4 && !junk) {
+   // MeguLit goes away while nothing is reported: the hide is off within moments, though nothing was written since
+   auto hidden = []() { if (!Hide) return -1; tTJSVariant r; Hide->FuncCall(0, NULL, NULL, &r, 0, NULL, NULL); return (int)HideAnswer; };
+   Quiet = true; Sleep(300); int on = hidden(); CloseHandle(p); Sleep(2600); int off = hidden();
+   printf(on == 1 && off == 0 ? "PASS the game's text is given back when the pipe is gone\n" : "FAIL the hide outlived the pipe: %d %d\n", on, off);
+   if (on != 1 || off != 0) { fflush(stdout); ExitProcess(5); }
+  }
   if (status && begin && end && chars && Evals >= 4) { printf(junk ? "FAIL a non-protocol line was forwarded\n" : "PASS exporter, cdecl check, game-thread eval, failed eval survived, report function, pipe, line breaks, text architecture 3 char records\n"); fflush(stdout); ExitProcess(junk ? 3 : 0); }
  }
  printf("FAIL pipe closed\n"); ExitProcess(2);
@@ -150,6 +165,7 @@ int wmain(int argc, wchar_t **argv) {
  ExpectOff = argc == 3 && wcscmp(argv[2], L"--stdcall-off") == 0;
  if (argc != 2 && !wheel && !handover && !ExpectOff) { printf("usage: host <MeguLitKrkr.dll> [--wheel | --stdcall-handover | --stdcall-off]\n"); return 1; }
  if (handover) { wchar_t name[64]; swprintf_s(name, L"Local\\MeguLitKrkrStd-%lu", GetCurrentProcessId()); CreateEventW(NULL, TRUE, FALSE, name); }
+ { wchar_t name[64]; swprintf_s(name, L"Local\\MeguLitKrkrHide-%lu", GetCurrentProcessId()); CreateEventW(NULL, TRUE, TRUE, name); }
  Table["iTJSDispatch2 * ::TVPGetScriptDispatch()"] = (void *)&F_Global;
  Table["void ::TVPDoTryBlock(tTVPTryBlockFunction,tTVPCatchBlockFunction,tTVPFinallyBlockFunction,void *)"] = (void *)&F_Try;
  Table["tTJSVariantString * ::TJSAllocVariantString(const tjs_char *)"] = (void *)&F_Alloc;
@@ -167,10 +183,11 @@ int wmain(int argc, wchar_t **argv) {
  Table["tTJSVariant::~ tTJSVariant()"] = (void *)&V_Free;
  Table["void tTJSVariant::Clear()"] = (void *)&V_Free;
  Table["tTJSVariantType tTJSVariant::Type()"] = (void *)&V_Type;
- Table["tTJSVariantType tTJSVariant::Type() const"] = (void *)&V_Type;
+ // no "Type() const": KiriKiri 2.28.2 has none, and the DLL has to do without it
  Table["iTJSDispatch2 * tTJSVariant::AsObjectNoAddRef() const"] = (void *)&V_AsObj;
  Table["tTJSVariantString * tTJSVariant::AsStringNoAddRef() const"] = (void *)&V_AsStr;
  Table["tTJSVariant & tTJSVariant::operator =(const tTJSVariant &)"] = (void *)&V_Assign;
+ Table["tTJSVariant & tTJSVariant::operator =(tjs_int32)"] = (void *)&V_AssignInt;
  Table["tTJSString::tTJSString(const tTJSVariant &)"] = (void *)&S_FromVariant;
  Table["tTJSString::tTJSString(const tjs_char *)"] = (void *)&S_FromChars;
  Table["tTJSString::tTJSString()"] = (void *)&S_New;

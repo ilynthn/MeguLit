@@ -661,6 +661,9 @@ int main()
     Check(Logged("ev=opt i=0 n=1 at=380:560:56:30 ") && Logged(YesUtf8) && Alpha[5010] == 255, "a choice's row is told with its place");
     Logs.clear(); S::OnDelete(5010); S::OnDelete(5011); S::OnDelete(5020); S::OnDelete(5021); frames(20);
     Check(Logged("ev=opt i=0 n=0"), "its sprites deleted, it is gone");
+    // the log: the message's characters again in sprites of their own, while the message's still stand
+    text(5200, a); text(5201, i); frames(3);
+    Check(!Logged("5200:") && !Logged("5201:") && !Logged("ev=gone"), "the log over the message: its characters are not the message's");
     // the game opens a page over its message, closes it, and the player hides the window
     S::PosX = S7PageX; S::PosY = S7PageY; S::Width = S7PageW; S::Height = S7PageH; S::Rate = S7PageRate;
     CoverCalls(true);

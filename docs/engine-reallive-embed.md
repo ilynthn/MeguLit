@@ -73,8 +73,19 @@ call copy; add esp,8; push ebx; push ebp; push esi; lea eax,[esp+18h]; push edi;
 - 位置从引擎自己的消息窗对象读：`native/megulithook/RealliveBodySig.h` 按结构认出窗口坐标、笔位、名字面和边距的字段，`RealliveBody.h` 每个字读一次。两个样本的字段偏移不同（笔位 `3584h` / `3580h`，边距 0/−1 与 −6/−6），所以字段从代码里取，不写死
 - 整句画完或停在等点击处报一条完整记录；打字过程中报 `typing`，只让已画出的字占住位置，不当台词读；注音先于正文报 `ruby`；换页、窗口收起、进回想和菜单报 `cleared`。格式见 `native/megulithook/EngineBodyRows.h`，阅读层入口是 `core/engine-body.cjs`
 - 窗口对象认出来以后，每次连上 MeguLit 说一声 `ready`，这时才免去先看游戏自己的画面、试藏一句（引擎文件的 `uncalibratedReady` 块）。画字例程认得出、窗口对象认不出时日志写 `body off: <原因>`，什么都不藏，由「先看见再藏」或用户手动开的悬浮框接手
-- 关掉「隐藏游戏原文」、Alt+H、按住快进键、退出 MeguLit（包括崩溃）时不再藏，没画的字由引擎自己的例程在游戏线程上补画，原文当场回来
+- 关掉「隐藏游戏原文」、Alt+H、按住快进键、退出 MeguLit（包括崩溃）时不再藏，没画的字由引擎自己的例程在游戏线程上补画，再告诉引擎整屏要重画（打字例程自己画完每个字也这样告诉它），原文当场完整回来
 - 名字按全局名字开关决定藏不藏；没有名字时引擎把名字面释放，按这个撤名字
+
+两代都一样：引擎侧认出这一版以后，HookBridge 的通用字形隐藏不再动手（`hide.engineAlone`）。打开回想翻到最后一页就是当前句，引擎重排时重新取汉字字形，被它弄成空白会存进引擎自己的字形缓存，这一页就缺汉字。
+
+### RealLiveMax（最后一代）
+
+1.6 起的程序里没有旧版那个画字例程：窗口不再把整页画进一张图，每个字各有自己的小图。`native/megulithook/RealliveMaxBodySig.h` 按代码形状认出窗口数组、页面的字表、字的节点和每帧轮到一个窗口的例程，`RealliveMaxBody.h` 在旧例程找不到时接手
+
+- 每帧轮到窗口时引擎写好每个字的屏幕位置和不透明度，随后把阅读层有的字的不透明度改成 0，引擎自己把它们从画面上擦掉。关掉隐藏后不再改，下一帧原文自己回来，不需要补画
+- 位置、正文、字号、颜色都从节点和字表读。行上方的小字是读音。名字窗的名字、写在正文前面的名字单独报
+- 回想用的是历史里的字表，或者用回想色排自己的字表，两种都留给游戏。打进窗口的选项、带图片或带阅读层没有的字的一页，整页由游戏画
+- 正文走观察器自己的文本流：引擎每次重排窗口都会把整页再画一遍，画字例程上的文本钩子会重复。连上时说 `ready stream=own`，桥接这一版只认 `MeguLitBody`，旧版本仍用原来的流
 
 ### AVG32
 
@@ -94,6 +105,7 @@ RealLive 之前的 AVG32 用同一个引擎设置，观察器是另一份：`nat
 - `node --test validation/reallive-source-hide.test.cjs`：两个版本的签名、调用方种类和角色（只有 type、name 有角色）、差一点的不认、原生头文件和夹具同步、引擎层的键、探测期间下发 / 撤掉 `srcHide`、回报的流键和上游一致、`Reallive.cpp` 的钩子参数和上游一样。
 - `native\megulithook\selftest\run-reallive.cmd`（x86，无游戏）：同一份窗口上的 C++ 签名、隐藏闸门（每个掩码；`srcHide=3` 时整页重画和它的名字不变；`#role` 覆盖）、回报（流键、一次、换流再报）、控制文件。
 - `node --test validation/reallive-uncalibrated.test.cjs`：未校准层的控制文件、两个版本的窗口字段、记录走到阅读层的位置和注音、有种子的游戏不变。`run-reallive.cmd` 里的 BodyTest 断言原生一侧的记录。
+- RealLiveMax：签名对照 `node tools/engine-sigs/reallive-max-body.cjs scan <exe>`，夹具 `add` / `header`；`selftest/reallivemaxbody.cpp` 断言藏字、位置、名字、读音、回想、选项和关掉隐藏。
 - 新版本先跑 `node tools/engine-sigs/reallive-draw.cjs <exe>`；对得上再 `node tools/engine-sigs/reallive-draw-fixture.cjs add <名字> <exe>` 和 `… header`。
 
 ## 没做 / 未验证

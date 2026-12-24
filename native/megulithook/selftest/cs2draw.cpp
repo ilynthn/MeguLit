@@ -65,8 +65,9 @@ int main() {
   Check(Assign(five, 4, 4, slot, origin, direct, same) && slot[3] == 3, "four origin composers fill the four gates");
   Check(!Assign(five, 5, 5, slot, origin, direct, same) && slot[0] == -1, "more origin composers than gates: nothing is hooked");
   Check(!Assign(five, 4, 9, slot, origin, direct, same), "more composers found than could be kept: nothing is hooked");
-  Hit twoDirect[3] = {islandOrigin, islandDirect, islandDirect};
-  Check(!Assign(twoDirect, 3, 3, slot, origin, direct, same) && direct == 2, "two direct composers: nothing is hooked");
+  Hit directs[4] = {islandDirect, islandDirect, islandOrigin, islandDirect};
+  Check(Assign(directs, 3, 3, slot, origin, direct, same) && direct == 2 && slot[0] == 2 && slot[DirectSlot] == 0 && slot[DirectSlot + 1] == 1, "two direct composers, one per encoding (2017): both are read");
+  Check(!Assign(directs, 4, 4, slot, origin, direct, same) && slot[DirectSlot] == -1, "three: nothing is hooked");
   Hit other[2] = {islandOrigin, islandOrigin}; other[1].chr = 6;
   Check(!Assign(other, 2, 2, slot, origin, direct, same) && !same && slot[0] == -1, "composers that read different record layouts: nothing is hooked");
 
