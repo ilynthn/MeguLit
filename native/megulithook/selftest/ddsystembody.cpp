@@ -10,7 +10,7 @@ struct Surface { Picture p{}; std::vector<DWORD> bits; Surface(int w, int h) : b
 static std::map<wchar_t, DWORD> Kept; static int Rasterised = 0;
 static BYTE White[3] = {255, 128, 0}; static const BYTE *Colour = White;
 // the text layout's draw: every character is one pixel pattern of its own here (its code, in every pixel of its cell)
-static void __cdecl DrawC(const int *object, int x, int y, const wchar_t *text, const int *font) {
+static void __cdecl DrawC(const int *object, int x, int y, const int *font, const wchar_t *text) {
   if (!Kept.count(*text)) { Kept[*text] = 0xff000000u | *text; Rasterised++; }
   Picture *p = (Picture *)(uintptr_t)object[1];
   for (int j = 0; j < font[1]; j++) for (int i = 0; i < font[6]; i++) if (x + i < p->width && y + j < p->height) ((DWORD *)p->bits)[(y + j) * p->width + x + i] = Kept[*text];
@@ -46,7 +46,7 @@ static __declspec(naked) void CopyStub() { __asm { nop
   add esp, 12
   mov eax, 1
   ret } }
-static __declspec(naked) void __cdecl CallDraw(const int *, int, int, const wchar_t *, const int *) { __asm { push ebp
+static __declspec(naked) void __cdecl CallDraw(const int *, int, int, const int *, const wchar_t *) { __asm { push ebp
   mov ebp, esp
   push dword ptr [ebp + 24]
   push dword ptr [ebp + 20]
@@ -78,15 +78,15 @@ static __declspec(naked) void __cdecl CallCopy(Sprite *, int, Part) { __asm { pu
   pop esi
   pop ebp
   ret } }
-static void(__cdecl *volatile DoDraw)(const int *, int, int, const wchar_t *, const int *) = CallDraw; static void(__cdecl *volatile DoCopy)(Sprite *, int, Part) = CallCopy;
+static void(__cdecl *volatile DoDraw)(const int *, int, int, const int *, const wchar_t *) = CallDraw; static void(__cdecl *volatile DoCopy)(Sprite *, int, Part) = CallCopy;
 
 static Surface Screen(W, 160), Other(W, H), Frame(W, 160), Rows1(400, 36), Rows2(400, 36);
 static Sprite Message{&Screen.p, 1, {}, 0, 320}, History{&Other.p, 1, {}, 0, 0}; static Sprite *First = &History;
 static int ScreenW = W, ScreenH = H; static const int Font[10] = {0, Cell, 0, 0, 0, 0, Wide, 0, Wide, 36}, Small[10] = {0, 10, 0, 0, 0, 0, 10, 0, 10, 36};
 static void Text(Surface &row, const wchar_t *line, const wchar_t *reading = nullptr, int over = 0) {
   std::fill(row.bits.begin(), row.bits.end(), 0); const int object[2] = {2, (int)(uintptr_t)&row.p};
-  for (int i = 0; line[i]; i++) { const wchar_t one[2] = {line[i], 0}; DoDraw(object, 2 + i * Wide, 12, one, Font); }
-  for (int i = 0; reading && reading[i]; i++) { const wchar_t one[2] = {reading[i], 0}; DoDraw(object, 2 + over * Wide + i * 10, 0, one, Small); }
+  for (int i = 0; line[i]; i++) { const wchar_t one[2] = {line[i], 0}; DoDraw(object, 2 + i * Wide, 12, Font, one); }
+  for (int i = 0; reading && reading[i]; i++) { const wchar_t one[2] = {reading[i], 0}; DoDraw(object, 2 + over * Wide + i * 10, 0, Small, one); }
 }
 static void Clear() { DoCopy(&Message, 100, {40, 440, 100, &Frame.p, 100, 40, 440, 100, 0xff, 0xffffffff}); }
 static void Type(Surface &row, int y, int n, int from = 0) { for (int x = from; x < n * Wide + 2; x += 6) DoCopy(&Message, 100 + x, {y, 6, 36, &row.p, x, 0, 6, 36, 0xfe, 0xffffffff}); }

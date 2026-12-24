@@ -138,7 +138,7 @@ static int Copied(Sprite *sprite, int dx, const Part &p) {
 }
 static int __cdecl LeaveOut(Sprite *sprite, int dx, const Part *part) { return Alone([&] { return Copied(sprite, dx, *part); }); }
 // object: what the script draws into (2: a picture); font: its cell is [1] high, a full-width letter [6] wide
-static void __cdecl Drawn(const int *object, int x, int y, const wchar_t *text, const int *font, const BYTE *const *color) {
+static void __cdecl Drawn(const int *object, int x, int y, const int *font, const wchar_t *text, const BYTE *const *color) {
   Alone([&] {
     if (object[0] != 2 || !text || !text[0]) return 0;
     Row &row = Rows[(Picture *)(uintptr_t)object[1]]; const DWORD now = GetTickCount();
