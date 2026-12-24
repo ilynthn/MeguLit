@@ -293,7 +293,7 @@ namespace AliceDrawSig
   // whose text continues the oldest piece still being drawn is a character of the message; any other text (a button, a label,
   // the backlog's rows) is not.
   constexpr int MaxPiece = 400, Pieces = 8;
-  struct Piece { unsigned seq; int win, len, cur, index, first; uint8_t text[MaxPiece]; };
+  struct Piece { unsigned seq; int win, len, cur, index, first; unsigned where; uint8_t text[MaxPiece]; };
   struct Queue { Piece q[Pieces]; int n; unsigned seq; };
   inline int CharLen(const uint8_t *p, int left)
   {
@@ -337,19 +337,21 @@ namespace AliceDrawSig
     memcpy(p.text, text, (size_t)len);
     return p.seq;
   }
-  inline bool Continues(Piece &p, const uint8_t *s, int n, int from)
+  inline bool Continues(Piece &p, const uint8_t *s, int n, int from, unsigned where)
   {
     int cur = from;
     while (cur < p.len) { const int c = CharLen(p.text + cur, p.len - cur); if (!Blank(p.text + cur, c)) break; cur += c; }
     if (p.len - cur < n || memcmp(p.text + cur, s, (size_t)n)) return false;
     // from its start again only in the portions it was drawn in the first time: a button whose whole caption happens to be how
-    // the last sentence began (はい) is not that sentence
-    if (!from) { if (p.first && p.first != n) return false; p.index = 0; p.first = n; }
+    // the last sentence began (はい) is not that sentence. And only where it was drawn the first time: a caption drawn one
+    // character a call elsewhere has a character of the last row in it soon enough (Sengoku Rance: の of the place's name)
+    if (!from) { if (p.first && (p.first != n || p.where != where)) return false; p.index = 0; p.first = n; p.where = where; }
     p.cur = cur + n;
     return true;
   }
-  // text `s` drawn now: true when it is the next of a message (seq, index of its first character among the message's drawn ones)
-  inline bool Take(Queue &Q, const uint8_t *s, int n, unsigned *seq, int *index)
+  // text `s` drawn now: true when it is the next of a message (seq, index of its first character among the message's drawn ones).
+  // where: what the caller knows the place by (the sprite and the font's size), 0 when it has nothing that stays the same
+  inline bool Take(Queue &Q, const uint8_t *s, int n, unsigned *seq, int *index, unsigned where = 0)
   {
     if (n <= 0 || Blank(s, n)) return false;
     int chars = 0;
@@ -358,7 +360,7 @@ namespace AliceDrawSig
     {
       Piece &p = Q.q[i];
       // where it stopped, else from its start again (the window redraws a page it already drew: a load, a setting)
-      if (!Continues(p, s, n, p.cur) && !(i == Q.n - 1 && Continues(p, s, n, 0))) continue;
+      if (!Continues(p, s, n, p.cur, where) && !(i == Q.n - 1 && Continues(p, s, n, 0, where))) continue;
       *seq = p.seq; *index = p.index; p.index += chars;
       if (i) { memmove(Q.q, Q.q + i, sizeof(Piece) * (size_t)(Q.n - i)); Q.n -= i; } // an older piece was never drawn (skipped)
       return true;

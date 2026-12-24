@@ -570,14 +570,14 @@ namespace AliceDraw
       if (!len || len > MaxPiece) return;
       int at = 0;
       while (at < NBound && Bound[at].sp != sp) at++;
-      r.report = Take(Q, (const uint8_t *)s, len, &r.m, &r.index);
+      const int *v = FontValues(font); r.size = v ? v[3] : 0;   // sact_text_metrics_t of the games: red, green, blue, size, weight, face, ...
+      r.report = Take(Q, (const uint8_t *)s, len, &r.m, &r.index, (unsigned)sp * 1000u + (unsigned)r.size);
       // anything else drawn into a sprite that holds the message (its ruby) is hidden with it, and not reported
       r.mine = r.report || at < NBound;
       if (!r.mine) return;
       if (r.report && at == NBound && NBound < MaxBound) { Bound[NBound].sp = sp; Bound[NBound++].m = r.m; }
       r.len = len; memcpy(r.text, s, (size_t)len);
       r.x0 = TextPosX(sp); r.y0 = TextPosY(sp);
-      const int *v = FontValues(font); r.size = v ? v[3] : 0;   // sact_text_metrics_t of the games: red, green, blue, size, weight, face, ...
     }
     static void End(int sp, const Run &r, bool hidden)
     {

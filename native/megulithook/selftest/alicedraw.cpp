@@ -454,6 +454,15 @@ int main()
     Check(Sprites[7].ink == first + second && Sprites[7].x == 96 && S::NBack == 0, "a library that asks for more than was kept: the first string is drawn by the game's own call, never missing");
     Check(Logged("hid=0") && !Logged("hid=1") && Logged("could not be drawn"), "and it is told as shown");
     S::Broken = false;
+    // a message drawn one character a call, then a caption drawn the same way elsewhere that has the message's first character in it
+    S::OnTextClear(7); S::OnTextClear(9); mode(1, 0); AliceDraw::Drain(); Logs.clear();
+    auto draw = [&](const char *c, int sp) { Text t; t.p = c; S::OnTextDraw(sp, &t, &font); };
+    { Text t; t.p = first.c_str(); S::OnAddString(0, &t); } draw("\x82\xa0", 7); draw("\x82\xa2", 7);
+    S::OnTextClear(7); AliceDraw::Drain(); Logs.clear();
+    Sprites[9].ink.clear(); draw("\x82\xa4", 9); draw("\x82\xa0", 9); draw("\x82\xa6", 9); AliceDraw::Drain();
+    Check(Sprites[9].ink == "\x82\xa4\x82\xa0\x82\xa6" && !Logged("ev=g "), "a caption with the last message's first character in it stays the game's, whole");
+    Sprites[7].ink.clear(); draw("\x82\xa0", 7); draw("\x82\xa2", 7); AliceDraw::Drain();
+    Check(Sprites[7].ink == blank && Logged("ev=g ") && Logged("hid=1"), "the message's own window draws it again: still the message");
     // the same library without a log: the script machine says the message
     S::OnTextClear(7); AliceDraw::Q = Queue{}; S::FromVm = true; AliceDraw::Drain(); Logs.clear(); mode(0, 1);
     Sprites[9].ink.clear(); S::OnTextDraw(9, &button, &font); AliceDraw::Drain();
