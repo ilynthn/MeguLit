@@ -38,9 +38,9 @@ const fixed = t => !t || typeof t.surface !== 'string' || t.readingSource === 'n
    一物 いちぶつ; and じ where the word is written ぢ (身近 is み + ちか). Against the ruby printed in 1,636 Aozora Bunko files:
    跫音 あしおと 280 of 283, 明後日 あさって 73 of 77, 素性 すじょう 45 of 48, 一物 いちもつ 13 of 16, 頭数 あたまかず 5 of 6. */
 const SAID = [
-  ['間近', 'まじか', 'まぢか', [0, 1]], ['間近い', 'まじかい', 'まぢかい'], ['身近', 'みじか', 'みぢか', [0]], ['手近', 'てじか', 'てぢか'], ['鼻血', 'はなじ', 'はなぢ', [0]],
-  ['明後日', 'みょうごにち', 'あさって', [2]], ['昼飯', 'ちゅうはん', 'ひるめし', [0]], ['素性', 'そせい', 'すじょう'], ['正気', 'せいき', 'しょうき', [0, 1]],
-  ['一物', 'いちぶつ', 'いちもつ'], ['頭数', 'とうすう', 'あたまかず'], ['跫音', 'きょうおん', 'あしおと', [0, 3, 4]], ['転生', 'てんしょう', 'てんせい', [0]],
+  ['間近', 'まじか', 'まぢか', [0, 1]], ['身近', 'みじか', 'みぢか', [0]], ['手近', 'てじか', 'てぢか'], ['鼻血', 'はなじ', 'はなぢ', [0]],
+  ['明後日', 'みょうごにち', 'あさって', [2]], ['昼飯', 'ちゅうはん', 'ひるめし', [0]], ['正気', 'せいき', 'しょうき', [0, 1]],
+  ['一物', 'いちぶつ', 'いちもつ'], ['跫音', 'きょうおん', 'あしおと', [0, 3, 4]], ['転生', 'てんしょう', 'てんせい', [0]], ['近々', 'ちかじか', 'ちかぢか'],
 ].map(([surface, from, to, pitch]) => ({ surface, from, to, pitch, alone: true, when: () => true }));
 
 /* 何 stays なん:
@@ -180,6 +180,10 @@ const RULES = [
     surf(next) === 'の' && /^(?:な[いくかけ]|無[いくかけし]|少な|絶え|途絶え)/.test(surf(after)) },
   { surface: '彼処', from: 'あすこ', to: 'あそこ', alone: true, when: () => true },
   { surface: '矢張', from: 'やばり', to: 'やはり', alone: true, when: () => true },
+  /* 素性 is そせい, a feature or being prime, in the words of mathematics and linguistics (素性判定, 主辞素性) */
+  { surface: '素性', from: 'そせい', to: 'すじょう', alone: true, when: (prev, next, after) => !is(prev, '名詞', '接尾辞') && !/^(?:判定|テスト|抽出|ベクトル|原理|規約|文字)$/.test(surf(next)) && surf(after) !== '抽出' },
+  /* 頭数 counts people; of animals it is とうすう (飼育頭数, 牛の頭数) */
+  { surface: '頭数', from: 'とうすう', to: 'あたまかず', alone: true, when: prev => !is(prev, '名詞', '接頭辞', '接尾辞') && surf(prev) !== 'の' },
   /* その隙に, 隙だらけ; older novels also write ひま, free time, with it (隙な晩, 隙がない) */
   { surface: '隙', from: 'ひま', to: 'すき', pitch: [0], when: (prev, next) => /^(?:に|だらけ)$/.test(surf(next)) },
   { surface: '木偶', from: 'もくぐう', to: 'でく', when: (prev, next) => surf(next) === '人形' },
@@ -352,6 +356,7 @@ function givesUp(tokens, i) {
 }
 const HOLD = { from: 'いだ', to: 'だ', when: (tokens, i) => !holdsFeeling(tokens, i) };
 const VERBS = {
+  '間近い': { from: 'まじか', to: 'まぢか', when: () => true },
   '抱く': HOLD, '抱ける': HOLD,
   '弾く': { from: 'ひ', to: 'はじ', when: (tokens, i) => {
     if (PLAYED.test(tokens.map(surf).join(''))) return false;
