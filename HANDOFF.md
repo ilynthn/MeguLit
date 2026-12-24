@@ -43,7 +43,6 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| RRFZ | 文库：青空文庫的部名（大見出し）带进章名 · services/novel/parse-aozora.cjs | — | rrfz/aozora-parts | 12-24 | 在做 |
 | RRFZ | 文库：青空文庫英文和假名上的注音 · services/novel/parse-aozora.cjs | — | rrfz/aozora-ruby | 12-24 | 在做 |
 | RRFZ | 网文：成为小说家目录翻页后，接着的话丢了章名 · services/novel/webnovel/syosetu.cjs | — | rrfz/syosetu-volume | 12-24 | 在做 |
 | RRFZ | 注音：身体（からだ）、空（から）、表（おもて） · core/context-reading.cjs | — | rrfz/karada-reading | 12-24 | 在做 |
