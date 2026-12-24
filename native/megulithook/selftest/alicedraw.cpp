@@ -419,7 +419,7 @@ int main()
     S::TextPosX = SprX; S::TextPosY = SprY; S::PosX = SprLeft; S::PosY = SprTop;
     PenDc = CreateCompatibleDC(nullptr);
     const std::string first = "\x82\xa0\x82\xa2", second = "\x82\xa4\x82\xa6", blank = "\x81\x40\x81\x40";
-    FontValues font; for (int i = 0; i < 13; i++) font.v[i] = i == 1 ? 24 : 100 + i;
+    FontValues font; for (int i = 0; i < 13; i++) font.v[i] = i == 3 ? 24 : i < 3 ? 255 : 100 + i;   // sact_text_metrics_t: red, green, blue, size, weight, face, ...
     auto say = [&](const std::string &s, int sp) { Text t; t.p = s.c_str(); S::OnAddString(0, &t); S::OnTextDraw(sp, &t, &font); };
     auto mode = [](LONG hide, LONG hold) { InterlockedExchange(&AliceDraw::Hide, hide); InterlockedExchange(&AliceDraw::Hold, hold); };
     InterlockedExchange(&AliceDraw::On, 1); AliceDraw::Q = Queue{}; AliceDraw::Drain(); Logs.clear();
