@@ -208,6 +208,22 @@ function holdsFeeling(tokens, i) {
   return FEELING.test(modified(tokens, i));
 }
 const byFinger = (before, tool) => before.some((t, k) => surf(t) === 'で' && tool.test(surf(before[k + 1])));
+/* 止める: とめる brings something to a halt (足を止める, 誰か止めて); やめる gives up what one does or was about to do. Only the clear cases are やめる:
+   a thing that is done (考えるのを止めた, 冗談は止めろ), 止めておく, and a plea with nothing to halt (もう止めて！). */
+const HALTED = /(?:[手足腰指息血口涙車船声音曲]|動き|時間|呼吸|機械|列車|電車|エンジン|ボール|心臓)$/;
+function givesUp(tokens, i) {
+  const before = clauseBefore(tokens, i), said = surf(tokens[i]), next = surf(tokens[i + 1]), after = surf(tokens[i + 2]);
+  const k = ['を', 'は', 'も', 'なんて', 'なんか'].includes(surf(before[0])) ? 1 : 0, noun = surf(before[k]);
+  /* doing it, by the one who stops: not 俺が退出するのを止めた, 突っかかっていくのを止めずに */
+  if (/^(?:の|こと|事)$/.test(noun) && is(before[k + 1], '動詞') && !['いく', '行く', 'くる', '来る'].includes(before[k + 1].base_form))
+    return !/^られ/.test(next) && !before.slice(k + 1).some(t => surf(t) === 'が');
+  const keep = next === 'て' && /^[おと置]/.test(after) || /^と[いくけこ]/.test(next);
+  const plea = said === '止めろ' || said === '止めよう' && tokens[i + 2]?.base_form !== 'する' || said === '止め' && (/^(?:なさい|ましょ)/.test(next) || next === 'な' && is(tokens[i + 1], '助詞') || keep);
+  if (surf(before[0]) === 'は' || surf(before[0]) === 'なんて')
+    return (plea || next === 'て' && /^(?:くれ|くだ|下さ|ほし|欲し|ちょうだい|[よ。！!」っ]|$)/.test(after)) && !isPerson(before[k]) && !HALTED.test(noun);
+  if (before.some(t => is(t, '名詞', '代名詞') || is(t, '助詞') && t.grammar[1] !== '終助詞') || /(?:なら|たら)、?$/.test(tokens.slice(0, i).map(surf).join(''))) return false;
+  return plea || next === 'て' && (/^(?:くだ|下さ|[よ。！!」っ]|$)/.test(after) || after === 'くれ' && /^(?:[よ。！!」っ]|$)/.test(surf(tokens[i + 3])));
+}
 const HOLD = { from: 'いだ', to: 'だ', when: (tokens, i) => !holdsFeeling(tokens, i) };
 const VERBS = {
   '抱く': HOLD, '抱ける': HOLD,
@@ -219,6 +235,7 @@ const VERBS = {
     return byFinger(before, /^(?:指先?|デコピン)$/) && (thrown || before.some(t => FLICK.test(surf(t))));
   } },
   '瞬く': { from: 'しばたた', to: 'またた', when: (tokens, i) => !clauseBefore(tokens, i).some((t, k, before) => k && EYE.test(surf(t)) && ['を', 'も'].includes(surf(before[k - 1]))) },
+  '止める': { from: 'と', to: 'や', when: givesUp },
   '摘む': { from: 'つ', to: 'つま', when: (tokens, i) => {
     const before = clauseBefore(tokens, i), object = objectOf(before);
     return PINCHED.test(object) || !before.some(t => PICKED.test(surf(t))) && byFinger(before, /^(?:指先?|本|ピンセット|布)$/);
