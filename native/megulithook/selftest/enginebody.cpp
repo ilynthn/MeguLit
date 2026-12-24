@@ -25,7 +25,8 @@ static int Failures = 0, Checks = 0;
 static void Check(bool ok, const char *s) { Checks++; printf("%s %s\n", ok ? "PASS" : "FAIL", s); if (!ok) { Failures++; for (auto &l : Logs) printf("     %s\n", l.c_str()); } }
 static int Count(const std::string &what) { int n = 0; for (auto &l : Logs) if (l.find(what) != std::string::npos) n++; return n; }
 static std::string Line; // what the hook gave the text stream last
-static std::uintptr_t Call(const char *hook, hook_context c, int arg) { TextBuffer b; std::uintptr_t split = 0; Hooks[hook].text_fun(&c, &Hooks[hook], &b, &split); if (!b.line.empty()) Line = b.line; return c.stack[arg]; }
+static hook_context After;
+static std::uintptr_t Call(const char *hook, hook_context c, int arg) { TextBuffer b; std::uintptr_t split = 0; Hooks[hook].text_fun(&c, &Hooks[hook], &b, &split); if (!b.line.empty()) Line = b.line; After = c; return c.stack[arg]; }
 
 static std::vector<unsigned char> Load(const Program &p) {
   std::vector<unsigned char> m(p.size);
@@ -103,7 +104,8 @@ struct Words { // a CString with its characters
     list.push_back(c); At<void *>(0xa0) = list.data(); At<void *>(0xa4) = list.data() + list.size(); return c;
   }
   bool Seen(int dx = 0, int dy = 0) { static float graphics[0x20 + 4]; graphics[0x5c / 4 + 2] = 1280; graphics[0x5c / 4 + 3] = 720; Call("NexasBodyUpdate", {(std::uintptr_t)raw, {}}, 0);
-    return (int)Call("MeguLitBody", {(std::uintptr_t)raw, {0, (std::uintptr_t)graphics, (std::uintptr_t)dx, (std::uintptr_t)dy}}, 2) == dx; }
+    // the engine's draw leaves an object with +1fd set alone
+    return (int)Call("MeguLitBody", {(std::uintptr_t)raw, {0, (std::uintptr_t)graphics, (std::uintptr_t)dx, (std::uintptr_t)dy}}, 2) == dx && !((const unsigned char *)After.ecx)[0x1fd] && After.ecx == (std::uintptr_t)raw; }
   void Delete() { Call("NexasBodyEnd", {(std::uintptr_t)raw, {}}, 0); }
 };
 static void NexasChecks() {

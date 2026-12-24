@@ -3,7 +3,7 @@
 // docs/engine-nexas-embed.md). Every text of the game is one CString object, laid out as a whole when it is made; the message
 // window's is the one its own global names (NexasBodySig.h), at the time it is first drawn. Names, options, the backlog and the
 // menus are objects that global never names: they stay the game's.
-//   - hidden = the object draws itself with its place moved off the picture, for that one call; nothing in the game is changed, and
+//   - hidden = that one draw is made of an empty object with the game's own "not drawn" mark on it, so nothing is drawn; nothing in the game is changed, and
 //     without this hook (MeguLit gone, the bridge gone) the next frame shows the text again;
 //   - a text with something the reader cannot draw (a picture of the game's own) stays the game's as a whole;
 //   - the engine updates the object each frame, drawn or not: a text updated for some frames and not drawn is not on the screen any more.
@@ -22,7 +22,9 @@ struct Text { std::uintptr_t self; unsigned serial; bool whole, said, gone; int 
 static NexasBodySig::Hit Sig; static bool Found = false, Watching = false;
 static volatile LONG Hide = 0, Fresh = 0;
 static std::vector<Text> Texts; static unsigned Serial = 0; // the game's own thread only
-static const int Away = 100000;
+// Until 2026-12-24 the text drew itself 100000 to the left. Where Windows draws Direct3D 9 in software (no graphics driver: a virtual machine,
+// a remote desktop) characters written into the text's picture meanwhile were missing when it was shown again
+static unsigned char Nothing[0x240];
 
 template <class T> static T At(std::uintptr_t p, int off) { return *(const T *)(p + off); }
 static bool Char(std::uintptr_t c, char (&ch)[5], int *n, int *box, std::uintptr_t *before, unsigned *color, bool *picture) {
@@ -98,7 +100,7 @@ static void Say(Text &t) {
   EngineBody::Rows("nexas", t.serial, t.page, base, readings, Out); t.said = true;
 }
 static void Forget() { Texts.clear(); }
-// a draw of any text. true = it goes off the picture; `line` = its words, the first time it is seen
+// a draw of any text. true = it is not drawn; `line` = its words, the first time it is seen
 static bool Draw(std::uintptr_t self, std::uintptr_t graphics, int dx, int dy, std::string *line) {
   if (InterlockedExchange(&Fresh, 0)) Forget();
   bool body, current; const bool shows = Shows(self, &body, &current);
@@ -151,7 +153,7 @@ static bool Attach(std::uintptr_t base) {
   HookParam draw; draw.address = Sig.draw; draw.type = CODEC_UTF8 | USING_STRING | NO_CONTEXT;
   draw.text_fun = [](hook_context *context, HookParam *, TextBuffer *buffer, uintptr_t *) {
     std::string line;
-    if (Draw(context->ecx, context->stack[1], (int)context->stack[2], (int)context->stack[3], &line)) context->stack[2] -= Away;
+    if (Draw(context->ecx, context->stack[1], (int)context->stack[2], (int)context->stack[3], &line)) { Nothing[0x1fd] = 1; context->ecx = (std::uintptr_t)Nothing; }
     if (!line.empty()) buffer->from(line);
   };
   HookParam update; update.address = Sig.update; update.type = CODEC_UTF8 | USING_STRING | NO_CONTEXT;
