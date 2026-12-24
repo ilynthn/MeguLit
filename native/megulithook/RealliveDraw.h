@@ -155,7 +155,10 @@ static __declspec(naked) void DrawGate() {
 static void DrawOwed() {
   std::vector<RealliveBody::Call> all; EnterCriticalSection(&Lock); all.swap(Body.owed); LeaveCriticalSection(&Lock);
   typedef void(__cdecl *Drawer)(DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD); const Drawer draw = (Drawer)(uintptr_t)Sig.draw;
+  if (all.empty()) return;
   for (const auto &c : all) draw(c.a[0], c.a[1], c.a[2], c.a[3], c.a[4], c.a[5], c.a[6], c.a[7], c.a[8], c.a[9], c.a[10], c.a[11]);
+  typedef void(__cdecl *Repaint)(int, int, int, int); // the surface alone is not the screen
+  ((Repaint)(uintptr_t)Window.repaint)(0, 0, *(const int *)(uintptr_t)Window.width, *(const int *)(uintptr_t)Window.height);
 }
 static void DrawOwedSeh() { __try { DrawOwed(); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
 static bool FindInImage(uintptr_t base) {

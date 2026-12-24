@@ -73,7 +73,7 @@ call copy; add esp,8; push ebx; push ebp; push esi; lea eax,[esp+18h]; push edi;
 - 位置从引擎自己的消息窗对象读：`native/megulithook/RealliveBodySig.h` 按结构认出窗口坐标、笔位、名字面和边距的字段，`RealliveBody.h` 每个字读一次。两个样本的字段偏移不同（笔位 `3584h` / `3580h`，边距 0/−1 与 −6/−6），所以字段从代码里取，不写死
 - 整句画完或停在等点击处报一条完整记录；打字过程中报 `typing`，只让已画出的字占住位置，不当台词读；注音先于正文报 `ruby`；换页、窗口收起、进回想和菜单报 `cleared`。格式见 `native/megulithook/EngineBodyRows.h`，阅读层入口是 `core/engine-body.cjs`
 - 窗口对象认出来以后，每次连上 MeguLit 说一声 `ready`，这时才免去先看游戏自己的画面、试藏一句（引擎文件的 `uncalibratedReady` 块）。画字例程认得出、窗口对象认不出时日志写 `body off: <原因>`，什么都不藏，由「先看见再藏」或用户手动开的悬浮框接手
-- 关掉「隐藏游戏原文」、Alt+H、按住快进键、退出 MeguLit（包括崩溃）时不再藏，没画的字由引擎自己的例程在游戏线程上补画，原文当场回来
+- 关掉「隐藏游戏原文」、Alt+H、按住快进键、退出 MeguLit（包括崩溃）时不再藏，没画的字由引擎自己的例程在游戏线程上补画，再告诉引擎整屏要重画（打字例程自己画完每个字也这样告诉它），原文当场完整回来
 - 名字按全局名字开关决定藏不藏；没有名字时引擎把名字面释放，按这个撤名字
 
 ### RealLiveMax（最后一代）
