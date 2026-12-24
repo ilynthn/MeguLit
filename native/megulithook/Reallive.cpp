@@ -1,5 +1,6 @@
 #include "Reallive.h"
 #include "RealliveDraw.h" /* engine-draw 2026-12-08: every character of every text area by its caller, source hide (opt-in, docs/engine-reallive-embed.md) */
+#include "RealliveMaxBody.h" /* the last generation draws every character into a picture of its own */
 
 /********************************************************************************************
 Reallive hook:
@@ -211,7 +212,7 @@ namespace
 }
 bool Reallive::attach_function()
 {
-  RealliveDraw::Arm(processStartAddress); /* reads the image before LunaHook's own hook goes on the character routine */
+  if (!RealliveDraw::Arm(processStartAddress)) RealliveMaxBody::Arm(); /* reads the image before LunaHook's own hook goes on the character routine */
   InsertRealliveHook();
   InsertRlBabelHook() || clannad_en_steam() || veryold();
   return true;

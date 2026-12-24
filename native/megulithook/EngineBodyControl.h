@@ -39,12 +39,13 @@ inline int AskedMask(const unsigned char *raw, size_t bytes, std::string *first 
 }
 inline bool Asked(const unsigned char *raw, size_t bytes, std::string *first = nullptr) { return AskedMask(raw, bytes, first) != 0; }
 // `ToMe_DRAWRUN engine=<e> ready`: this build's text layout was found, so the reader measures nothing before the hide. Said once a
-// connection: engine detection runs again for a new bridge and calls the engine's Arm(), which renews it
+// connection: engine detection runs again for a new bridge and calls the engine's Arm(), which renews it. own: in this build the line comes
+// from the observer's stream (BodyStream.h), while other builds of the engine keep the text hook they have
 inline volatile LONG ReadySaid = 0;
 inline void Renew() { InterlockedExchange(&ReadySaid, 0); }
-inline void Ready(const char *engine, bool found) {
+inline void Ready(const char *engine, bool found, bool own = false) {
   if (!host_connected) { Renew(); return; }
-  if (found && !InterlockedExchange(&ReadySaid, 1)) Msg::Log("ToMe_DRAWRUN engine=%s ready", engine);
+  if (found && !InterlockedExchange(&ReadySaid, 1)) Msg::Log("ToMe_DRAWRUN engine=%s ready%s", engine, own ? " stream=own" : "");
 }
 // nobody listens (MeguLit was closed, or crashed and left its file behind): nothing is asked for, the game draws its own text
 inline int Mask(std::string *first = nullptr) {

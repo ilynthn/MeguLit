@@ -57,10 +57,10 @@ static void BodyTest() {
     const std::string n = g.name; Game w = Load(g);
     const Result d = Find(w.segs.data(), (int)w.segs.size()); S::Result r = S::Find(w.segs.data(), (int)w.segs.size(), d);
     Check(d.ok && r.ok && r.name, n + ": the text window is found (" + r.why + ")");
-    Check(r.winX == g.winX && r.penX == g.penX && r.width == g.width && r.height == g.height && r.hidden == g.hidden && r.hiddenByte == g.hiddenByte, n + ": its fields");
+    Check(r.winX == g.winX && r.penX == g.penX && r.width == g.width && r.height == g.height && r.hidden == g.hidden && r.hiddenByte == g.hiddenByte && r.repaint == g.repaint, n + ": its fields");
     Check(r.nameX == g.nameX && r.nameWinX == g.nameWinX && r.marginX == g.marginX && r.marginY == g.marginY && r.cfg == g.cfg, n + ": the name window's place");
-    for (int part = 0; part < 3; part++) { // one byte off in each part: no window, and the build stays undrawn upon
-      Game m = Load(g); static const char *const p[] = {S::COMPOSE, S::VISIBLE, S::ADVANCE}; const unsigned char *at = nullptr;
+    for (int part = 0; part < 4; part++) { // one byte off in each part: no window, and the build stays undrawn upon
+      Game m = Load(g); static const char *const p[] = {S::COMPOSE, S::VISIBLE, S::ADVANCE, S::REPAINT}; const unsigned char *at = nullptr;
       S::Count(m.segs.data(), (int)m.segs.size(), p[part], &at); if (at) *const_cast<unsigned char *>(at) ^= 1;
       Check(at && !S::Find(m.segs.data(), (int)m.segs.size(), d).ok, n + ": a build with another window is left alone");
     }
@@ -110,10 +110,14 @@ static void BodyTest() {
     draw(K_TYPE, 0, 29, 0x82a2); draw(K_TYPE, 25, 29, 0x82a4); draw(K_TYPE, 50, 29, 0x82a6);
     Check(draw(K_STRING, 400, 17, 0x82a9) == 0x82a9 && draw(K_STRING, 22, 17, 0x82a9) == 0x8140, n + ": a small string over no character of the row stays the game's");
     Logs.clear(); rest(60); Check(saw(" ruby=") && saw(" n=1 text=か"), n + ": a reading narrower than its character is said all the same");
-    Logs.clear(); body.configure(0);
-    static std::vector<DWORD> again; again.clear(); struct Routine { static void __cdecl Draw(DWORD dst, DWORD, DWORD, DWORD, DWORD ch, DWORD x, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD) { again.insert(again.end(), {dst, ch, x}); } };
+    put(win, S::Surface, 0x7000100); // the engine made the surface again after its backlog
+    Logs.clear(); body.configure(0); put(win, S::Surface, 0x7000000);
+    static int painted; static std::vector<DWORD> again; again.clear(); struct Routine { static void __cdecl Draw(DWORD dst, DWORD, DWORD, DWORD, DWORD ch, DWORD x, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD) { again.insert(again.end(), {dst, ch, x}); }
+      static void __cdecl Repaint(int l, int t, int right, int b) { painted = l == 0 && t == 0 && right == 800 && b == 600 ? (int)again.size() : -1; } };
+    painted = 0; RealliveDraw::Window.repaint = (DWORD)(uintptr_t)&Routine::Repaint;
     RealliveDraw::Sig.draw = (DWORD)(uintptr_t)&Routine::Draw; RealliveDraw::DrawOwed(); RealliveDraw::Sig = d;
-    Check(again.size() == 12 && again[0] == 0x7000000 && again[1] == 0x82a2 && again[2] == 0 && again[4] == 0x82a4 && again[10] == 0x82a9 && again[11] == 22, n + ": the game's own routine draws the page it has on the screen again");
+    Check(again.size() == 12 && again[0] == 0x7000100 && again[1] == 0x82a2 && again[2] == 0 && again[4] == 0x82a4 && again[10] == 0x82a9 && again[11] == 22, n + ": the game's own routine draws the page it has on the screen again");
+    Check(painted == 12, n + ": and the engine is told to put it on the screen");
     RealliveDraw::DrawOwed(); Check(again.size() == 12, n + ": once");
     Check(saw("restored=") && body.drawn.empty() && draw(K_TYPE, 25, 0, 0x82a2) == 0x82a2, n + ": the user turns hiding off: the game draws");
     RealliveDraw::Bodying = 0;
