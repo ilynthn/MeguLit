@@ -457,7 +457,10 @@ class LocalLearning{
      is いつのまにか, not いつのあいだにか). Nothing else: a token piece is never used, a rare word without an entry stays unread. */
   const selected=[...args.text].slice(args.start,args.end).join(''),fixed=!chosen?selectedReading(selected,entry):null;if(fixed){reading=fixed.reading;surface=selected;pronunciationForm=fixed.form;}
   // A selection spanning several tokens (e.g. 木曜日の空) reads as the sentence-context readings joined in order.
-  let phrase=false;if(!chosen&&!fixed){const inside=tokens.filter(t=>t.start>=args.start&&t.end<=args.end).sort((a,b)=>a.start-b.start);if(inside.length>1&&inside[0].start===args.start&&inside.at(-1).end===args.end&&inside.every((t,i)=>i===0||inside[i-1].end===t.start)&&inside.every(t=>t.reading||!/[一-龯々]/.test(t.surface))){reading=inside.map(t=>t.reading||t.surface).join('');surface=[...args.text].slice(args.start,args.end).join('');phrase=true;pronunciationForm='phrase';}}
+  let phrase=false;if(!chosen&&!fixed){const inside=tokens.filter(t=>t.start>=args.start&&t.end<=args.end).sort((a,b)=>a.start-b.start);if(inside.length>1&&inside[0].start===args.start&&inside.at(-1).end===args.end&&inside.every((t,i)=>i===0||inside[i-1].end===t.start)&&inside.every(t=>t.reading||!/[一-龯々]/.test(t.surface))){reading=inside.map(t=>t.reading||t.surface).join('');
+   /* readings settled here are hiragana, the tokenizer's katakana (生に縋る was せいニスガル on the card): one kana, katakana only as written */
+   if(/[ぁ-ゖ]/u.test(reading)&&/[ァ-ヶ]/u.test(reading))reading=inside.map(t=>{const said=kana(t.reading||t.surface);return kana(t.surface)===said?t.surface:said;}).join('');
+   surface=[...args.text].slice(args.start,args.end).join('');phrase=true;pronunciationForm='phrase';}}
   // Separate digit tokens lose the counter pronunciation in a multi-digit minute count.
   const minute = /^([1-9][0-9]?)分$/u.exec(selected.normalize('NFKC'));
   if (minute) {
