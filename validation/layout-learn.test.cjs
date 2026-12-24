@@ -419,7 +419,7 @@ test('a hidden line is written in the colour the game was seen to write in; more
   const styles = r => r.events.filter(e => e?.type === 'lineStyleSample');
   let r = rig(); r.game(LINES[0], undefined, GAME, ink(LINES[0], [8, 6, 7])); r.game(LINES[1], undefined, GAME, ink(LINES[1], [10, 8, 8]));
   assert.equal(r.game(LINES[2]).hidden, true);
-  assert.deepEqual([styles(r).at(-1)?.text, styles(r).at(-1)?.style], [LINES[2], {fill: '#080607', alpha: 1, edge: '#ffffff', edgeAlpha: 1}], 'black text, with the outline dark text gets');
+  assert.deepEqual([styles(r).at(-1)?.text, styles(r).at(-1)?.style], [LINES[2], {fill: '#080607', alpha: 1, own: true, edge: '#ffffff', edgeAlpha: 1}], 'black text, with the outline dark text gets');
   r = rig(); r.game(LINES[0], undefined, GAME, ink(LINES[0], [8, 6, 7])); r.game(LINES[1], undefined, GAME, ink(LINES[1], [90, 120, 250]));
   assert.equal(r.game(LINES[2]).hidden, true); assert.deepEqual(styles(r), []);
 });

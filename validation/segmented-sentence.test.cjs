@@ -136,3 +136,12 @@ test('a calibrating game: what the engine adds to the page (\\x05) goes on under
  const want=['　桜の花が静かに散っていた、','　桜の花が静かに散っていた、\nただ、それだけだった。','　彼は窓の外を見ている。','　彼は窓の外を見ている。\n返事はなかった。','　時計の音だけが響いていた。'];
  assert.deepEqual(shown,want);assert.deepEqual(laid,want);
 });
+/* live 2026-12-25: with the game's script loaded, the lines it holds whole never reached the page's memory; the addition went under a line three pages back */
+test('a calibrating game with its script loaded: an addition to the page goes under the line it follows, not under an earlier one',()=>{
+ const {ScriptLineSync}=require('../core/script-line-sync.cjs'),Profiles=require('../core/profiles/index.cjs');
+ const {h,shown,feed}=rig([],[]);h.setProfile(Profiles.profileFor({engine:'bgi',exe:'BGI.exe'}));h.layoutLine=()=>{};
+ const script=['　雨の音が、昨日よりも近くに聞こえた。','　彼は窓の外を見ている。','返事はなかった。','　時計の音だけが響いていた。'];
+ h.scriptSync=new ScriptLineSync([{records:script.map((text,index)=>({index,kind:'narration',text})),choices:[]}]);
+ for(const [t,gap] of [['　風の匂いも変わっていて、俺には',4000],[script[0],4000],[script[1],4000],['\x05'+script[2],400],[script[3],4000],['\x05針は動かない。',400]])feed(t,gap);
+ assert.deepEqual(shown.map(flat),['　風の匂いも変わっていて、俺には',script[0],script[1],script[1]+script[2],script[3],script[3]+'針は動かない。'].map(flat));
+});

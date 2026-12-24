@@ -244,14 +244,15 @@ function fillOf(row) {
   return ink;
 }
 /* thin strokes have more pixels of their edges, a mix of the letters' colour and the one behind them (the row's most frequent), than of
-   the letters' own: the farthest colour on the same line from the one behind */
+   the letters' own: the farthest colour the same way from the one behind. Behind a see-through box that one changes along the row, so the
+   way is not one exact line (サクラノ詩: black letters on green and brown, their edges' grey was taken for the letters' colour) */
 function whole(ink, row) {
   const back = (row.cores || []).find(c => c && Array.isArray(c.colour))?.colour; if (!Array.isArray(ink) || !back) return Array.isArray(ink) ? ink : null;
   const size = v => Math.hypot(...v), from = c => c.map((v, i) => v - back[i]); let best = ink, far = size(from(ink)); if (far < 30) return null;
   const way = from(ink).map(v => v / far);
   for (const c of row.cores) {
     if (!c || !Array.isArray(c.colour)) continue; const v = from(c.colour), along = v.reduce((s, x, i) => s + x * way[i], 0);
-    if (along > far && size(v.map((x, i) => x - along * way[i])) <= along * .12) { far = along; best = c.colour; }
+    if (along > far && size(v.map((x, i) => x - along * way[i])) <= along * .25) { far = along; best = c.colour; }
   }
   return best;
 }
