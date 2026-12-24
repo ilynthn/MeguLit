@@ -38,6 +38,18 @@ for(const [name,input] of [['a game nobody calibrated whose engine side said rea
   assert.equal(g.said().length,1);assert.equal(g.h.layoutLearn?.state,'learning','and its lines are read off the picture');
  });
 
+/* 2026-12-24, an old KiriKiri 2 game of the blind test: while it was being calibrated the stream left and the next one could not be written
+   back, so the mode became `read`; the game drew its line, and the reader drew the readings and the translation of it somewhere else */
+test('the calibrating game has only its own text on screen, also when its next stream can only be read',t=>{
+ const g=game(t,{engine:'fvp',exe:'Game.exe',layoutReady:'fvp'}),h=g.h,draws=()=>h.state.hookGameDraws===true;
+ for(const l of LINES.slice(0,4))g.line(l,none(g));
+ assert.equal(g.shown(),true);assert.equal(draws(),true,'the reader stays off the line the game draws');
+ const window=h.windowState;h.configure({...h.preferences,hookProfile:'read'},window);
+ g.line(LINES[4],none(g));assert.equal(draws(),true,'and off the next one');
+ h.configure({...h.preferences,hookHide:false},window);
+ g.line(LINES[5],none(g));assert.equal(draws(),false,'a player who turned the hide off reads along as before');
+});
+
 test('one place is enough for the whole run: a layer that reports is never taken back',t=>{
  const g=game(t,{engine:'fvp',exe:'Game.exe',layoutReady:'fvp'});
  g.line(LINES[0],none(g));
