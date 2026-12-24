@@ -170,10 +170,12 @@ async function wizard(file) {
     const g = w.find(x => x.cls === '#32770') || w[0], key = g.hwnd + g.title; await desk('front', g.hwnd); await desk('grab', 'setup');
     const same = key === last && await desk('diff', 'setup', 'setup-old', ...g.client) < .003; await desk('grab', 'setup-old'); last = key; if (!same) { k = 0; if (i < 60) await shot('setup', { box: g.rect, max: 700, frame: 'setup' }); }
     const step = (S.wizardSteps || [])[0]; if (step) { S.wizardSteps.shift(); log('setup step', step); const [c, a, b] = step.split(' '); if (c === 'c') await desk('click', Math.round(g.client[0] + g.client[2] * a), Math.round(g.client[1] + g.client[3] * b)); else if (c === 'k') await desk('key', VK[a]); else if (c === 'w') await sleep(a * 1000); continue; }
-    if (i % 4 === 3 && !w.some(x => x.cls === '#32770') && ['C:\\', 'D:\\'].some(d => look(d, 5))) break; // back at a menu that stays open, the game is there
+    if (S.wizardSteps && i % 4 === 3 && !w.some(x => x.cls === '#32770') && ['C:\\', 'D:\\'].some(d => look(d, 5))) break; // back at a menu that stays open, the game is there
     if (++k % 3 === 2) await desk('key', VK.enter); else if (k % 9 === 0) { scans = 0; await pressButton(g); }
   }
-  const x = ['C:\\', 'D:\\'].map(d => look(d, 5)).find(Boolean); log('installed', x || 'nothing'); if (!x) throw new Stop('unpack', 'setup'); roots.push(path.dirname(x)); return x;
+  const x = ['C:\\', 'D:\\'].map(d => look(d, 5)).find(Boolean); log('installed', x || 'nothing'); if (!x) throw new Stop('unpack', 'setup'); roots.push(path.dirname(x));
+  // some engines run once at a time and their setup program counts: it goes before the game starts
+  cp.spawnSync('powershell', ['-NoProfile', '-Command', `Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($env:SETUP_AT, 'OrdinalIgnoreCase') } | Stop-Process -Force`], { env: { ...process.env, SETUP_AT: cwd + path.sep } }); return x;
 }
 
 const x86 = f => { const b = Buffer.alloc(4096), d = fs.openSync(f, 'r'); fs.readSync(d, b, 0, 4096, 0); fs.closeSync(d); const p = b.readUInt32LE(60); return p < 4090 && b.readUInt16LE(p + 4) === 0x14C; };
@@ -353,7 +355,7 @@ function finish() {
     say('pages'); let stuck = 0;
     for (let i = 0; i < 40 && left() > 2.5 * 60000; i++) {
       p = await settle(prev, 3500); if (isChoice(p)) { await choice(p); if (R.choices.length >= 3) break; prev = ''; stuck = 0; continue; }
-      if (p.text === prev || !p.text) { if (++stuck === 3) { // maybe options MeguLit did not see as options: the player's way, point at one and click
+      if (p.text === prev || !p.text) { if (++stuck === 2) { const g = await game(); if (g) { await front(g); await desk('key', VK.enter); } } if (stuck === 3) { // maybe options MeguLit did not see as options: the player's way, point at one and click
         await shot('stuck'); scans = 0; tried.length = 0; const g = await game(), was = p.text; if (g && await pressButton(g)) { p = await settle(was, 4000); const taken = !!p.text && p.text !== was; R.choices.push({ items: [], unread: true, taken }); await shot('stuck-clicked', { box: g.client }); if (taken) { why('choice-unread'); stuck = 0; prev = ''; continue; } }
       } if (stuck > 5) { R.stuck = true; break; } } else stuck = 0;
       if (i % 10 === 5) p = await inspect(100 + i, prev); prev = p.text; const gone = !(await advance(p)); if (gone) throw new Stop('game-exited', 'while turning pages'); await sleep(500);
