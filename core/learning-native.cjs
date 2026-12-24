@@ -517,7 +517,8 @@ class LocalLearning{
   /* QQ group (舐めんなし, わかんねえ, ええやん: the card stayed empty): when neither SudachiDict nor JMdict knows the word, it is read
      colloquially (core/colloquial.cjs: dialect ending cut, contractions written out, deinflected), else its longest prefix that is
      listed. The card says which: colloquial.dialect / colloquial.prefix and match_note. */
-  const spoken=(surface,start,parts=[],word=Infinity)=>{let r=Colloquial.resolve(surface,key=>(this.index.get(key)||[]).map(id=>this.byId.get(id)).filter(Boolean));if(!r)return null;
+  const spoken=(surface,start,parts=[],word=Infinity)=>{const listed=key=>(this.index.get(key)||[]).map(id=>this.byId.get(id)).filter(Boolean);let r=Colloquial.resolve(surface,listed);if(!r)return null;
+   if(anotherWord(r,groups.find(t=>t.start===start),listed))return null;
    if(r.prefix&&[...r.matched].length>=word)r={...r,prefix:false,rest:''}; // a click reads on past its own token: what follows is the next word, not an unread rest
    const out=make({surface:r.matched,base_form:r.base,normalized:r.base,start,end:start+[...r.matched].length,aux:[],parts});if(!out.entries.length)return null;
    out.match_note=Colloquial.describe(r,language);out.colloquial={base:r.base,matched:r.matched,rest:r.rest,prefix:r.prefix,rewritten:!!(r.rules.length||r.dialect||r.cut),rules:r.rules,standard:r.standard||'',dialect:r.dialect?{ending:r.dialect.ending,region:r.dialect.region,note:r.dialect.note}:null};return out;};
@@ -554,6 +555,19 @@ class LocalLearning{
   return group?make(group):null;
  }
  stop(){this.closed=true;try{require('./jmdict-index.cjs').close();}catch{}this.worker?.stdin.end();for(const h of this.helpers||[]){clearTimeout(h.idle);try{h.child.stdin.end();}catch{}}this.installer?.kill();for(const p of this.pending.values()){clearTimeout(p.timer);p.reject(Error('本地辞书已关闭'));}this.pending.clear();this.inFlight?.clear();}
+}
+/* The first characters of an unlisted word are often another word: 岡崎 showed 岡 丘, 春原 春, ハチロク 蜂, くちゅ 口. A name is only the listed word that
+   begins with it (中出｜し) or the verb SudachiDict took for a name (渡｜さん is 渡す, なで is なでる). A kana word cut short is another word too, unless it is
+   the same word said longer (はははは, バカー, ばかばか) or the part is long enough to be sure (カロリーゼロ, ガンバレー).
+   A word with kanji keeps its first part (斜め下 is 斜め + 下). */
+const DRAWN=/[ーっッぁぃぅぇぉァィゥェォ]/gu;
+function anotherWord(hit,token,listed){
+ if(!token)return false;const surface=token.surface.replace(/\s+/gu,''),length=[...hit.matched].length,word=[...surface].length,kanaOnly=/^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u.test(surface);
+ if(token.readingSource==='name'||token.grammar?.[1]==='固有名詞'&&!(kanaOnly&&token.grammar[2]==='一般'))return length<word||!kana(hit.base).startsWith(kana(surface));
+ if(length>=word||!kanaOnly)return false;if(hit.dialect)return true;if(length>=4)return false;
+ const said=surface.replace(DRAWN,''),core=hit.matched.replace(DRAWN,''),times=said.length/(core.length||1),again=core.repeat(Math.ceil(times)).startsWith(said);
+ if(!again)return true;if(times>1&&Number.isInteger(times)||times===1&&/^[\p{Script=Katakana}ー]+$/u.test(surface))return false;
+ return listed(hit.base).some(e=>e.spellings?.length); // ははは is listed as a sound itself; じゅっ, しゅっ are sounds, not 呪, 種
 }
 /* {reading, parts} for a token from the JmdictFurigana map, or null (see withRuby) */
 function rubyParts(map,t){

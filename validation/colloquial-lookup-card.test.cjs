@@ -39,6 +39,8 @@ const JM=[
  {id:28,spellings:[],readings:['ええ'],pos:['interjection (kandoushi)'],freq_rank:1000},
  {id:29,spellings:['神様'],readings:['かみさま'],pos:['noun (common) (futsuumeishi)']},
  {id:30,spellings:['知る'],readings:['しる'],pos:V5('ru')},
+ ...[['丘','おか','岡'],['中出し','なかだし'],['中','なか'],['蜂','ハチ'],['口','くち'],['理','り'],['','カロリー'],['','ははは'],['','マジ'],['斜め','ななめ'],['馬鹿','ばか','バカ'],['襤褸','ぼろ','ボロ'],['礼','れい'],['呪','じゅ'],['','サード'],['義義','ギギ'],['明日','あした'],['','ちゅっ']].map(([s,r,alt],i)=>({id:40+i,spellings:[s,alt].filter(Boolean),readings:[r],pos:['noun (common) (futsuumeishi)'],freq_rank:100+i})),
+ {id:70,spellings:['渡す'],readings:['わたす'],pos:V5('su')},{id:71,spellings:['撫でる'],readings:['なでる'],pos:['Ichidan verb']},
 ];
 // The lookup card itself: SudachiDict leaves the word unknown (one token, not in JMdict); before core/colloquial.cjs the card was empty.
 const SUDACHI={
@@ -48,9 +50,19 @@ const SUDACHI={
  'ええやん':[['ええやん','エエヤン','名詞,普通名詞,一般,*,*,*']],
  '食べるぽよ':[['食べる','タベル','動詞,一般,*,*,下一段-バ行,終止形-一般'],['ぽよ','ポヨ','名詞,普通名詞,一般,*,*,*']],
  '食べるぽよ。':[['食べるぽよ','タベルポヨ','名詞,普通名詞,一般,*,*,*'],['。','。','補助記号,句点,*,*,*,*']],
+ '岡崎だ':[['岡崎','オカザキ','名詞,固有名詞,人名,姓,*,*'],['だ','ダ','助動詞,*,*,*,助動詞-ダ,終止形-一般']],
+ '明日香だ':[['明日香','アスカ','名詞,固有名詞,一般,*,*,*'],['だ','ダ','助動詞,*,*,*,助動詞-ダ,終止形-一般']],
+ '中出し':[['中出','ナカイデ','名詞,固有名詞,人名,姓,*,*'],['し','シ','動詞,非自立可能,*,*,サ行変格,連用形-一般','する']],
+ 'マジノだ':[['マジノ','マジノ','名詞,固有名詞,地名,一般,*,*'],['だ','ダ','助動詞,*,*,*,助動詞-ダ,終止形-一般']],
+ 'りっちゃん':[['りっちゃん','リッチャン','名詞,固有名詞,一般,*,*,*']],
+ 'れいなは':[['れいな','レイナ','名詞,固有名詞,人名,名,*,*'],['は','ハ','助詞,係助詞,*,*,*,*']],
+ '渡さん':[['渡','ワタル','名詞,固有名詞,人名,名,*,*'],['さん','サン','接尾辞,名詞的,一般,*,*,*']],
+ 'マジー':[['マジー','マジー','名詞,固有名詞,一般,*,*,*']],
+ 'なでで':[['なで','ナデ','名詞,固有名詞,地名,一般,*,*'],['で','デ','助詞,格助詞,*,*,*,*']],
+ ...Object.fromEntries(['ハチロク','くちゅ','はははは','カロリーゼロ','斜め下','口数','バカー','バカァッ','ばかばか','ちゅっちゅっ','ボロッボロ','じゅっ','サードブイ','ギギギ','カロリーナ','大口数','ハチ\nロク'].map(w=>[w,[[w,w,'名詞,普通名詞,一般,*,*,*']]])),
  'ぽよぽよ':[['ぽよぽよ','ポヨポヨ','名詞,普通名詞,一般,*,*,*']],
 };
-function tokens(text){let at=0;return (SUDACHI[text]||[]).map(([surface,reading,pos,base=surface])=>{const grammar=pos.split(','),t={surface,reading,grammar,pos:grammar[0],base_form:base,normalized:base,start:at,end:at+[...surface].length,pitch:[]};at=t.end;return t;});}
+function tokens(text){let at=0;return (SUDACHI[text]||[]).map(([surface,reading,pos,base=surface])=>{const grammar=pos.split(','),t={surface,reading,grammar,pos:grammar[0],base_form:base,normalized:base,start:at,end:at+[...surface].length,pitch:[]};if(surface==='カロリーナ')t.readingSource='name';at=t.end;return t;});}
 function learning(dir){
  const L=new LocalLearning(dir);L.ready=async()=>{};L.raw=async text=>tokens(text);
  L.readings=createReadingResolver(path.join(dir,'no-jmdict.json'));L.furigana=null;
@@ -78,6 +90,27 @@ test('the lookup card finds 舐めんなし and marks the dialect ending; a clic
   const none=await L.request('lookup_exact',{text:'ぽよぽよ',start:0,end:4},'zh');
   assert.deepEqual(none.entries,[]);assert.equal(none.colloquial,undefined);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('an unlisted name or kana word is not looked up as the word its first characters spell',async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-colloquial-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));const L=learning(dir);
+ for(const [text,word,found] of [['岡崎だ','岡崎',''],['マジノだ','マジノ',''],['明日香だ','明日香',''],['ハチロク','ハチロク',''],['くちゅ','くちゅ',''],['りっちゃん','りっちゃん',''],
+  ['じゅっ','じゅっ',''],['サードブイ','サードブイ',''],['ギギギ','ギギギ',''],['カロリーナ','カロリーナ',''],['ハチ\nロク','ハチ\nロク',''],
+  // the same word drawn out or repeated, a long first part, and a word with kanji keep the part that is listed
+  ['バカー','バカ','ばか'],['バカァッ','バカ','ばか'],['マジー','マジ','マジ'],['ばかばか','ばか','ばか'],['ボロッボロ','ボロ','ぼろ'],['ちゅっちゅっ','ちゅっ','ちゅっ'],
+  ['はははは','ははは','ははは'],['カロリーゼロ','カロリー','カロリー'],['斜め下','斜め','ななめ'],['口数','口','くち']]){
+  for(const r of [await L.request('lookup_at_position',{text,position:0},'zh'),await L.request('lookup_exact',{text,start:0,end:[...text].length-(text.endsWith('だ')?1:0)},'zh')])
+   assert.deepEqual([r.surface,r.entries[0]?.readings[0]||''],[word,found],text);
+ }
+ // れい is another word than れいな, but 渡さん and なでで are the verbs SudachiDict took for names
+ const read=async(command,args)=>{const x=await L.request(command,args,'zh');return x.entries[0]?.readings[0]||'';};
+ assert.equal(await read('lookup_at_position',{text:'れいなは',position:0}),'');assert.equal(await read('lookup_exact',{text:'れいなは',start:0,end:3}),'');
+ assert.equal(await read('lookup_at_position',{text:'渡さん',position:0}),'わたす');assert.equal(await read('lookup_exact',{text:'渡さん',start:0,end:3}),'わたす');
+ assert.equal(await read('lookup_at_position',{text:'なでで',position:0}),'なでる');
+ // a selection that begins inside a word is read as it stands
+ assert.equal(await read('lookup_exact',{text:'岡崎だ',start:1,end:2}),'');assert.equal(await read('lookup_exact',{text:'大口数',start:1,end:3}),'くち');
+ // a longer listed word that begins with what was taken for a name is still found
+ const click=await L.request('lookup_at_position',{text:'中出し',position:0},'zh');assert.deepEqual([click.surface,click.entries[0]?.readings[0]],['中出し','なかだし']);
 });
 
 test('AI gloss: one line from the context model, kind gloss, cached',async()=>{
