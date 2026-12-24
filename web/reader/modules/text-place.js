@@ -1105,6 +1105,14 @@
     move.bounds = map.bounds;
     return move;
   }
+  /* the distance the game keeps between two rows of glyphs as high as this one (0: no two rows seen yet), as a share of their height */
+  let rowPitch = 0;
+  b.placedRowPitch = height => {
+    const tops = [...new Set((page?.lines || []).filter(l => !l.vertical).flatMap(l => l.rects).filter(Boolean).map(r => r[1]))].sort((x, y) => x - y);
+    const high = median((page?.lines || []).flatMap(l => l.rects).filter(Boolean).map(r => r[3])), gaps = tops.slice(1).map((t, i) => t - tops[i]).filter(g => g >= high);
+    if (gaps.length) rowPitch = Math.min(...gaps) / high;
+    return rowPitch * height;
+  };
   /* bottom of the game's row right above a glyph on a page, or null: gal.js fits a reading between the two rows; fill: the part of
      a box its font takes (a box taller than its font leaves room the reading can take) */
   b.placedRowAbove = (top, height, fill = 1) => {

@@ -426,7 +426,12 @@
        is typed the later characters have no box yet, but their words already stand on the game's places. They are measured there, so the one
        reading size is that of the whole sentence from its first character on */
     const standing=placed&&chars.find(c=>!c.classList.contains('megulit-unplaced'));
+    /* 2026-12-25 (NScripter, a row typed character by character: 9.4 px, then 10.1 when the second word came): a word the game has given no
+       place yet stands in the text flow, where its room says nothing. Until all of them are placed the line counts on the distance this
+       game keeps between two rows, and it stays at the size it began with */
+    const fitted=placed&&window.MeguLitProfile?.get?.('draw.placedRubyFit',false)===true;let waiting=false;
     for(const node of bases){
+      if(fitted&&standing&&!node.__megulitOrigin){waiting=true;continue;}
       const first=node.firstElementChild,waits=standing&&node.offsetWidth>0&&first.classList.contains('megulit-unplaced'),style=getComputedStyle(waits?standing:first),rect=node.getBoundingClientRect(),glyph=waits?rect:first.getBoundingClientRect();
       const baseFont=parseFloat(style.fontSize)||16;
       const trailing=parseFloat(style.letterSpacing)||0,scale=rect.width/(node.offsetWidth||1)||1;
@@ -458,7 +463,7 @@
          game's own places the rows cannot move, so a reading takes the room the game left between the two rows. The row above
          can belong to an earlier sentence of the page. draw.placedRubyFit: only for a game whose profile asks for it. */
       /* 2026-12-23: a page line stands on the game's rows too (island-page.js settle); there the readings always take that room */
-      if (placed && window.MeguLitProfile?.get?.('draw.placedRubyFit', false) === true || !placed && sentence.closest('.megulit-island-rows')) {
+      if (fitted || !placed && sentence.closest('.megulit-island-rows')) {
         /* the room is measured between the rows' font boxes: a box can be taller than its font (2026-12-22 TyranoScript: 27 px text on
            34 px boxes left 5 px between the boxes and 12 px between the text) */
         const cur = rows[rowIndex], fill = cur?.height > 0 && cur.em > 0 ? Math.min(1, cur.em / cur.height) : 1;
@@ -479,11 +484,21 @@
       node.style.setProperty('--megulit-ruby-lift',lift+'px');
       canvas.font=font+'px '+family;
       items.push({node,reading,left:rect.left+(offset+rowX)*scale,right:rect.right+(offset+rowX-trailing)*scale,
-        top:glyph.top,font,width:(canvas.measureText(reading).width+([...reading].length-1)*spacing*font)*scale,
+        top:glyph.top,height:glyph.height,scaleY,font,width:(canvas.measureText(reading).width+([...reading].length-1)*spacing*font)*scale,
         limitLeft,limitRight,priority:node.childElementCount});
     }
     // One reading size for the whole sentence (user: 一样大最好): the smallest that fits any of its rows.
-    const common=Math.min(...items.map(i=>i.font));for(const i of items){i.width*=common/i.font;i.font=common;}
+    let common=Math.min(...items.map(i=>i.font));
+    if(fitted&&items.length){
+      const pitch=bridge.placedRowPitch?.(items[0].height)||0,row=rows[0],key=[sentence.textContent,parseFloat(getComputedStyle(standing||items[0].node.firstElementChild).fontSize),preferences.rubyScale].join('|'),held=sentence.__megulitRubyHeld;
+      if(held?.key===key)common=Math.min(common,held.font);
+      else if(waiting){
+        const fill=row?.height>0&&row.em>0?Math.min(1,row.em/row.height):1;
+        if(pitch)common=Math.max(6,Math.min(common,(pitch-items[0].height*(fill-.08)-Math.max(1,strokeGap))*.8/items[0].scaleY));
+      }
+      sentence.__megulitRubyHeld=waiting||held?.key===key?{key,font:common}:null;
+    }
+    for(const i of items){i.width*=common/i.font;i.font=common;}
     {const n=Math.min(16,rows.length);if(n&&n!==window.__megulitRubyRows){window.__megulitRubyRows=n;dispatchEvent(new Event('megulit-ruby-rows'));}} /* E270: the rows of the current sentence, not the most ever seen */
     if (placed) {
       // The game fixes every word's centre. Keep the requested height and fit only readings that
