@@ -5,7 +5,7 @@
    core/engine-body.cjs, docs/engine-lightvn-embed.md); the name plate, choices and the history stay the game's. The text comes from the
    same place, as its own stream. */
 module.exports={engine:'lightvn',bodyStream:'MeguLitBody',settings:{},
- uncalibrated:{draw:{sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true},
+ uncalibrated:{draw:{sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true,inkIsText:true},
   hide:{awayWithoutLine:true},
   page:{engineRows:true,reportClear:true,rowContinues:true,engineRowsFit:true,pageVerdict:true},
   source:{labelRecheck:true,joinWraps:true}},
