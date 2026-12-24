@@ -32,6 +32,7 @@
 #include <list>
 #include <memory>
 #include "dump_api.h"
+#include "modules.h"
 #include "../threadflag.h"
 #include "../../shared/minhook/include/MinHook.h" // MH_Initialize only; hooks go through DumpHook
 
@@ -592,6 +593,8 @@ bool StartUp(const wchar_t *out) {
   return true;
  } catch (...) { return false; }
 }
+// Process exit: a sound DLL that detaches after this one still stops and frees its voices, and the tables here are destroyed by then.
+void StandDown() { InterlockedExchange(&On, 0); }
 } // namespace voice
 
 // Module entry points (modules/modules.h): Start once with the game's dump folder (ends in '\'), Tick about every 120 ms
@@ -599,6 +602,7 @@ bool StartUp(const wchar_t *out) {
 void VoiceStart(const wchar_t *out) {
  using namespace voice;
  if (!StartUp(out)) return;
+ DumpOnStop("Voice", StandDown);
  On = 1;
  HookBusy.Raise(); // the watcher thread's own calls are never watched
  SafeStep();
