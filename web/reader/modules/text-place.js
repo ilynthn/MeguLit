@@ -96,8 +96,11 @@
        glyph is hidden and a stroke is drawn across the token's whole box at mid height, 7 % of the size thick, a hair
        past both edges so neighbours join. One rule for every path: the reader's own box, a flow page, in-place boxes.
        (2026-11-15: three attempts lived only in in-place mode and the last one was thinner than the game's.) */
+    /* border-radius: a plain one-colour rectangle gets a layer of its own in Chromium, and the characters after it go into another layer
+       that is rasterised without the skew of .sentence-text (gal.js --megulit-gal-jp-outlines): MS Gothic / MS Mincho fell back to
+       their thin bitmaps from the first 「――」 of a page on. A rounded box is not taken for one; the corner is too small to see. */
     '.sentence-text .char-token.megulit-dash{position:relative;-webkit-text-fill-color:transparent!important;text-shadow:none!important;-webkit-text-stroke:0!important;overflow:visible!important}',
-    '.sentence-text .char-token.megulit-dash::after{content:"";position:absolute;left:-.03em;right:-.03em;top:50%;height:max(1px,.07em);margin-top:calc(max(1px,.07em) / -2);background:var(--megulit-dash-color,currentColor);pointer-events:none}',
+    '.sentence-text .char-token.megulit-dash::after{content:"";position:absolute;left:-.03em;right:-.03em;top:50%;height:max(1px,.07em);margin-top:calc(max(1px,.07em) / -2);background:var(--megulit-dash-color,currentColor);border-radius:.02px;pointer-events:none}',
     'body.megulit-typing .sentence-window.megulit-hook-reader{visibility:hidden!important}',
     'html body.megulit-row-typing .sentence-window.megulit-hook-reader.megulit-place-window .megulit-cn-row.megulit-cn-row{visibility:hidden!important}',
     '#megulit-place-extras{position:fixed;inset:0;pointer-events:none;z-index:2147483000;background:none}',
