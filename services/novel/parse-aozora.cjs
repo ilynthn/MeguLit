@@ -78,8 +78,10 @@ function parse(raw, fallbackTitle = '') {
   };
   for (let raw of lines.slice(start, end)) {
     raw = gaiji(raw);
-    const heading = /［＃「([^」]+)」は(?:大|中)見出し］/.exec(raw) || /［＃(?:大|中)見出し］(.+?)［＃(?:大|中)見出し終わり］/.exec(raw);
+    const heading = /［＃「([^］]+)」は(?:大|中)見出し］/.exec(raw) || /［＃(?:大|中)見出し］(.+?)［＃(?:大|中)見出し終わり］/.exec(raw);
     const line = raw.replace(NOTE, '').replace(/[ \t]+$/, '').trim();
+    /* 这几种写法不分章，但是到这里前一部已经完了（『遠野物語』） */
+    if (/(?:同行|窓|ここから)大見出し］/.test(raw)) part = '';
     if (!line) continue;
     if (heading) {
       push();
