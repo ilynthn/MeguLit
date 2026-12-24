@@ -106,11 +106,11 @@ function singleResult(rows) {
 /* 2026-12-22 (TRUE REMEMBRANCE live: 「…少女の名前を尋ね／る。」 came back with a second row holding only 「.」, 「…坂道になっ／ていた。」 as
    two sentences): a Japanese row the game's box wrapped is one sentence for the translator. A break is the box's when the row before
    it is about as long as the longest one and does not end a sentence; every other break is the author's and stays. */
-function joinWraps(text){
+function joinWraps(text,ended=null){
  const rows=String(text??'').split(/\r?\n/);if(rows.length<2||!/[぀-ヿ]/.test(text))return text;
  const size=rows.map(r=>[...r.trim()].length),full=Math.max(...size);let out=rows[0];
  for(let i=1;i<rows.length;i++){const before=rows[i-1].trimEnd(),next=rows[i];
-  const wrapped=size[i-1]>=12&&size[i-1]>=full-3&&next.trim()&&!/[。．！？!?…―」』）】♪]$/u.test(before)&&!/^[\s　「『（【]/u.test(next);
+  const wrapped=(ended?ended[i-1]===true:size[i-1]>=12&&size[i-1]>=full-3)&&next.trim()&&!/[。．！？!?…―」』）】♪]$/u.test(before)&&!/^[\s　「『（【]/u.test(next);
   out=wrapped?out.trimEnd()+next:out+'\n'+next;}
  return out;
 }

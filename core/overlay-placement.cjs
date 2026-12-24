@@ -271,6 +271,8 @@ class OverlayPlacement {
     if (mode === false || !l || !Array.isArray(l.rects) || !l.rects.length) return;
     const ok = r => Array.isArray(r) && r.length >= 4, rs = l.rects.filter(ok); if (!rs.length) return;
     const top = Math.min(...rs.map(r => r[1])), P = this.rowPage || (this.rowPage = []);
+    if (l.vertical !== true && this.client[0] > 0) { const right = Math.max(...rs.map(r => r[0] + r[2])) / this.client[0], E = this.rowEnds || (this.rowEnds = new Map());
+      E.delete(l.id); E.set(l.id, right); if (E.size > 60) E.delete(E.keys().next().value); }
     const bitmap = retainedBitmap && Number.isSafeInteger(l.bitmapPage);
     if (bitmap && this.bitmapPage !== l.bitmapPage) { P.length = 0; this.bitmapPage = l.bitmapPage; }
     const entry = { id: l.id, text: l.text, rects: l.rects, ...(l.nativeCells ? { nativeCells: l.nativeCells } : {}), ...(l.canvas && { canvas: l.canvas }), ...(l.vertical === true && { vertical: true }), ...(l.emBox > 0 && { emBox: l.emBox }), ...(l.over > 0 && { over: l.over }), ...(l.foot > 0 && { foot: l.foot }) };
@@ -294,6 +296,21 @@ class OverlayPlacement {
       const armed = !retainedBitmap || P.some(row => !row.nativeCells || row.nativeCells.some(cell => !cell));
       this.page({ awake: true, armed, sw: this.client[0], sh: this.client[1], lines: P }, { engineRows: mode === true, retainedBitmap });
     } else this.rowsUnpage();
+  }
+  /* 2026-12-25 (KiriKiri live: 「…上げられた。人々／は砂や…」 went to the translator as two). Which rows of a line the window's width ended: how
+     far the other lines reach says where the window ends, and a row that had no room for two more characters was full, however few of its
+     characters are this line's. One boolean a break; null: no other line has shown the width yet, or the line is not on the page */
+  wraps(text) {
+    const flat = s => String(s ?? '').replace(/\s/g, ''), entry = (this.rowPage || []).find(l => flat(l.text) === flat(text));
+    if (!entry || entry.vertical === true || !(this.client[0] > 0)) return null;
+    const edge = Math.max(0, ...[...this.rowEnds || []].filter(([id]) => id !== entry.id).map(([, right]) => right)) * this.client[0];
+    if (!(edge >= this.client[0] * .4)) return null;
+    const rows = String(text).split(/\r?\n/).map(r => [...flat(r)].length), out = []; let at = 0;
+    if (rows.reduce((a, b) => a + b, 0) !== entry.rects.length) return null;
+    for (let i = 0; i < rows.length - 1; i++) { at += rows[i]; const last = entry.rects[at - 1], next = entry.rects[at];
+      if (!rows[i] || !rows[i + 1] || !Array.isArray(last) || !Array.isArray(next)) { out.push(false); continue; }
+      out.push(last[0] + last[2] + next[2] * 2 >= edge); }
+    return out;
   }
   /* page.lineWithoutWait: an option the game draws itself (KAG [link]) under the sentence of a page of engine rows. It is a row of the page
      with nothing for the reader to draw: the translation keeps off it (page.engineRowsFit). An empty record: the layer's options are gone */
@@ -688,7 +705,7 @@ class OverlayPlacement {
     this.anchorBox = null;
     this.gpuHiding = 0;
     this.hideSeen = false;
-    this.engineSeen = false;
+    this.engineSeen = false; this.rowEnds = null;
     this.engineHidden = false;
   }
 }
