@@ -606,8 +606,8 @@ class LocalLearning{
     if(/^(?:わけない|訳ない|訳無い)$/.test(key)&&describes(before))key=key[0]==='訳'?'訳がない':'わけがない'; // そんなわけない: impossible, not easy
     const words=run.slice();if(!this.index.get(key).some(id=>meansWords(this.byId.get(id),key,words)&&!saidOtherwise(this.byId.get(id),key,words,before,key!==surface)))continue;
     const readings=[...new Set(this.index.get(key).flatMap(id=>this.byId.get(id).readings))];best={...groups[a],derived_from:undefined,derivation:undefined,start:groups[a].start,end:t.end,surface,base_form:key,normalized:key,reading:readings.length===1?readings[0]:parts.map(p=>p.reading||'').join(''),parts:parts.slice(),aux:[],run:words};}}group=best;}
-  if(group){const next=groups.findIndex(t=>t.start>=group.end),at=groups.findIndex(t=>t.start===group.start);group=withSense(group,groups.slice(0,at),next<0?[]:groups.slice(next,next+12));}
   if(command==='lookup_at_position'&&Number(args.skip)>0)return null;
+  if(group){const next=groups.findIndex(t=>t.start>=group.end),at=groups.findIndex(t=>t.start===group.start);group=withSense(group,groups.slice(0,at),next<0?[]:groups.slice(next,next+12));}
   if(command==='lookup_at_position'&&group){const found=make(group);if(found.entries.length)return found;
    /* the clicked word and what follows it up to punctuation or a blank (舐め｜ん｜な｜し): the longest reading that covers the click */
    const chars=[...text];let end=group.start;while(end<chars.length&&end-group.start<24&&!/[\s　、。，．！？!?…‥「」『』（）()〔〕【】―─～〜・]/u.test(chars[end]))end++;
