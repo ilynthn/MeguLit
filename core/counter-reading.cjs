@@ -151,6 +151,8 @@ const HOW_MANY = { '匹': 'びき', '本': 'ぼん', '杯': 'ばい', '発': '�
 /* 何分 is なんぷん (minutes), なにぶん (anyhow: 何分、急な話で, 何分慣れないもので) or なんぶん (何分の一). It is minutes only where the words
    around say so: あと何分, 何分 at the end of the sentence, before a particle or だ, 何分後, or a verb that takes a length of time. */
 const LASTS = new Set(['経つ', 'たつ', '立つ', '待つ', 'かかる', '掛かる', '過ぎる', '耐える', '持つ', 'もつ', '遅れる', '続く', '残る', '寝る', '眠る', '休む', '走る', '歩く', '潜る', '煮る', '茹でる']);
+/* どうぞ何分。: be so kind */
+const please = (prev, next) => /^(?:どうぞ|なにとぞ|何卒)$/.test(prev?.surface) && (!next || next.grammar?.[0] === '補助記号');
 function minutes(prev, next, after) {
   if (prev?.surface === 'あと' || prev?.surface === '後') return true;
   if (!next || /^[。！？!?」』]/.test(next.surface)) return true;
@@ -195,11 +197,11 @@ function wholeCount(tokens, i) {
   }
   if (token.surface === '数百' && roughNumber(token) !== kana(token.reading)) return [roughNumber(token), 1];
   if (token.surface === '話') return /^第[一二三四五六七八九十]+$/.test(prev?.surface || '') && !/^(?:が[違合通]|にな)/.test((next?.surface || '') + (after?.surface || '')) ? ['わ', 1] : null;
-  if (token.surface === '何分') return minutes(prev, next, after) ? ['なんぷん', 1] : null;
+  if (token.surface === '何分') return !please(prev, next) && minutes(prev, next, after) ? ['なんぷん', 1] : null;
   if (token.surface !== '何' || !next || next.readingSource) return null;
   // the episode of a series; 何話 is otherwise what they are talking about (何話してるの)
   if (next.surface === '話') return prev?.surface === '第' || /^(?:まで|から|目|も|ある|分)$/.test(after?.surface || '') ? ['なんわ', 2] : null;
-  if (next.surface === '分') return minutes(prev, after, after && at(i + 3)) ? ['なんぷん', 2] : null;
+  if (next.surface === '分') return please(prev, after) ? ['なにぶん', 2] : minutes(prev, after, after && at(i + 3)) ? ['なんぷん', 2] : null;
   const form = HOW_MANY[next.surface];
   return form && form !== kana(next.reading) ? ['なん' + form, 2] : null;
 }
