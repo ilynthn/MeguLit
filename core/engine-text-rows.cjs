@@ -63,14 +63,26 @@ function readCanvas(h,S,engine){
 /* the numeric id of a row in the extras table: above the font layer's own ids and the Artemis layers (900000000+), one per
    engine row for this process */
 function idOf(S,key){let id=S.ids.get(key);if(!id){id=910000000+S.next++;S.ids.set(key,id);}return id;}
+/* 2026-12-24 (クナド国記（久那土国记）, CMVS: a choice of one option was drawn in place without its translation) in a game nobody calibrated whose
+   engine reports its text (draw.engineBody), the option rows are the choice on screen, one alone as well: guessing from the text streams needs
+   two. The list is set before the boxes go out, which come back through OverlayPlacement's placeChoiceBoxes (HookNative.choiceBoxes) and open
+   the reader's choice overlay (readings and translation under each option); it goes with the rows. */
+function offer(h,S,engine){
+ if(h.profile?.engine!==engine||!require('./engine-body.cjs').asked(h.profile))return;
+ const texts=[...S.rows.values()].filter(t=>t.engine===engine&&t.role==='choice'&&t.hidden&&t.shown&&t.text.trim()).map(t=>t.text);
+ if(texts.length){h.engineOptions=h.choiceOptions=h.choiceDisplayOptions=texts;h.choiceScriptItems=null;h.choice??=h.newChoiceCapture?.();}
+ else if(h.engineOptions)h.clearChoices?.('the engine took its options away');
+}
 /* the row is removed: its text leaves the screen and its id is free */
 function drop(h,S,key){
- S.rows.delete(key);const id=S.ids.get(key);if(id===undefined)return;
+ const t=S.rows.get(key);S.rows.delete(key);if(t?.role==='choice')offer(h,S,t.engine);
+ const id=S.ids.get(key);if(id===undefined)return;
  S.ids.delete(key);if(S.placed.delete(id))h.glyphExtra({type:'hookGlyphExtra',state:'gone',id});
 }
 function publish(h,S,key){
  const t=S.rows.get(key);if(!t)return;
  const id=idOf(S,key),c=t.canvas||readCanvas(h,S,t.engine);
+ if(t.role==='choice')offer(h,S,t.engine);
  const show=t.role!=='probe'&&t.hidden&&t.shown&&c&&t.text.trim();
  if(!show){if(S.placed.delete(id))h.glyphExtra({type:'hookGlyphExtra',state:'gone',id});return;}
  S.placed.add(id);
@@ -95,7 +107,7 @@ function reset(h){
  require('./engine-body-row.cjs').reset(h);
  const S=h.engineTextRows;if(!S)return;
  for(const id of S.placed)h.glyphExtra({type:'hookGlyphExtra',state:'gone',id});
- h.engineTextRows=null;
+ h.engineTextRows=null;if(h.engineOptions)h.clearChoices?.('another process');
 }
 /* A menu can remove an explicitly hidden name before a cached frame returns.
    Keep the row in this owner. A later native name always takes precedence. */

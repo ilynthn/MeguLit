@@ -10,7 +10,7 @@ const fs=require('node:fs'),path=require('node:path');
 const {load,image}=require('./advhd-body.cjs'),M=require('./cmvs-message.cjs');
 const root=path.join(__dirname,'..','..'),JSON_FILE=path.join(root,'validation','fixtures','engine-sigs','cmvs-body.json'),HEADER=path.join(root,'native','megulithook','selftest','cmvsbody-snippets.h');
 const PATTERNS=Object.fromEntries([...fs.readFileSync(path.join(root,'native','megulithook','CmvsBodySig.h'),'utf8').matchAll(/static const char (\w+)\[\] = "([^"]+)";/g)].map(m=>[m[1],m[2]]));
-const FIELDS=['list','shown','flag','tick','append','sprite','show','typed','atOnce'],TEXT_COMMANDS=[0x2152,0x2154,0x2157,0x2159,0x215c,0x210a,0x210b];
+const FIELDS=['list','shown','flag','tick','append','sprite','show','typed','atOnce','level','line','option','release','window','restored'],TEXT_COMMANDS=[0x2101,0x2152,0x2154,0x2157,0x2159,0x215c,0x210a,0x210b];
 const compiled=name=>{const names=[];let length=0;
  const src=PATTERNS[name].split(' ').map(t=>{const at=length;length+=t[0]==='{'?4:1;if(t==='??')return '[\\s\\S]';if(t[0]!=='{')return '\\x'+t;const call=t[1]==='>';names.push({name:t.slice(call?2:1,-1),call,at});return '([\\s\\S]{4})';}).join('');
  return {names,src,length};};
@@ -37,6 +37,10 @@ function find({va,mem,text,textSize}){
  const pairs=[];if(writers.size<=6)for(const typed of writers)for(const atOnce of writers)if(typed!==atOnce){const roles=M.build(mem,va,lo,hi,typed,atOnce);if(roles.ok)pairs.push({typed,atOnce,roles});}
  if(pairs.length!==1)return no('the script commands of the line and the name');
  const {typed,atOnce,roles}=pairs[0];r.roles=roles;f.typed=va+typed;f.atOnce=va+atOnce;
+ const handler=c=>va+V.callAt(mem.readUInt32LE(roles.table+(c-0x2000)*4)-va);
+ if(once('Level')){f.line=handler(0x2152);f.option=handler(0x210b);f.release=handler(0x2101);}else delete f.level;
+ if(writers.size===3&&once('Window')){let w=0;for(const s of starts)if(va+s<=r.at.Window)w=s;f.window=va+w;for(const s of writers)if(s!==typed&&s!==atOnce)f.restored=va+s;
+  for(const [p,to] of calls)if(to===w)r.ranges.push([va+p,va+p+5]);}
  /* for the fixture: the dispatcher, the table, the text commands' stubs and handlers, and every function between them and append */
  const need=(a,b)=>r.ranges.push([va+a,va+b]),whole=w=>need(w-4,V.end(w));
  for(const [p,to] of calls)if(writers.has(to)||to===f.append-va)need(p,p+5);
@@ -47,7 +51,7 @@ function find({va,mem,text,textSize}){
  for(const w of writers)whole(w);
  r.ok=true;return r;
 }
-const describe=r=>r.ok?{ok:true,fields:Object.fromEntries(FIELDS.map(k=>[k,r.fields[k]])),sites:r.roles.sites.map(s=>[s.ret,s.draw,s.role])}:{ok:false,why:r.why};
+const describe=r=>r.ok?{ok:true,fields:Object.fromEntries(FIELDS.map(k=>[k,r.fields[k]||0])),sites:r.roles.sites.map(s=>[s.ret,s.draw,s.role])}:{ok:false,why:r.why};
 const read=()=>fs.existsSync(JSON_FILE)?JSON.parse(fs.readFileSync(JSON_FILE,'utf8')):{note:'text objects of CMVS (tools/engine-sigs/cmvs-body.cjs): the ranges that decide, static, read only',games:{}};
 function header(fx=read()){
  const id=n=>n.replace(/[^a-z0-9]/g,'_'),out=['// generated from validation/fixtures/engine-sigs/cmvs-body.json (tools/engine-sigs/cmvs-body.cjs header)','#pragma once','struct CmvsBodyWindow{unsigned va;const char*hex;};'];
@@ -62,7 +66,7 @@ if(require.main===module){const [cmd,...a]=process.argv.slice(2);
  else if(cmd==='add'){const m=load(fs.readFileSync(a[1])),r=find(m);if(!r.ok)throw Error('no match: '+r.why);const fx=read(),merged=[],mem=Buffer.from(m.mem);
   /* the table names every other command's stub too: cleared, so the sparse copy has no call into nothing */
   for(let i=0;i<r.table[1];i++)if(!TEXT_COMMANDS.includes(0x2000+i))mem.writeUInt32LE(0,r.table[0]+i*4);
-  const first=0x210a-0x2000,last=0x215c-0x2000;r.ranges.push([m.va+r.table[0]+first*4,m.va+r.table[0]+last*4+4]);
+  const first=0x2101-0x2000,last=0x215c-0x2000;r.ranges.push([m.va+r.table[0]+first*4,m.va+r.table[0]+last*4+4]);
   for(const x of r.ranges.sort((p,q)=>p[0]-q[0])){const prev=merged.at(-1);if(prev&&x[0]<=prev[1]+8)prev[1]=Math.max(prev[1],x[1]);else merged.push([...x]);}
   fx.games[a[0]]={va:m.va,size:m.mem.length,text:m.text,textSize:m.textSize,segments:merged.map(([s,e])=>[s,mem.subarray(s-m.va,e-m.va).toString('hex')]),expect:describe(r)};
   if(JSON.stringify(describe(find(image(fx.games[a[0]]))))!==JSON.stringify(describe(r)))throw Error('the ranges alone give something else');
