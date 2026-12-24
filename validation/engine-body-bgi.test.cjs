@@ -157,6 +157,14 @@ test('选项是图片、每项都带条件，选完又跳回同一组（素晴�
  g.hook.skipHeld(false);t.mock.timers.tick(1000);assert.deepEqual(asked,[[labels,false]],'快进停在选项上，松开就找');
 });
 
+/* 2026-12-24 一部没有种子的 BGI 游戏云端实测：上一句以「、」结尾，点一下引擎清了页，后半句自己占一页；两句被拼成一句，比页上的字长，注音和译文都没了 */
+test('上一句以「、」结尾、引擎已经清页：新的一页只读新的一句；没清页接着往下写的照旧连成一句',async t=>{
+ const a='両手をあげた。だが、',b='目も眩むような闇だった。',drawn=(n,y,text)=>`body=${n} at=0 canvas=1280,720 size=24 color=ffffffff pen=${row([...text].length,100,y)} text=${text}`;
+ const wait=()=>new Promise(r=>setTimeout(r,1000)),said=async(...between)=>{const g=live(t,UNSEEDED);g.hook.enabled=true;feed(g,drawn(1,80,a));g.hook.deliverSource(a,'live');await wait();feed(g,...between);g.hook.deliverSource(b,'live');await wait();return g.events.map(m=>m.hookSource).filter(Boolean);};
+ assert.deepEqual(await said('cleared=1',drawn(2,80,b)),[a,b]);
+ assert.deepEqual(await said('cleared=1'),[a,b],'文字流比引擎的记录先到');
+ assert.deepEqual(await said(drawn(2,120,b)),[a,a+b]);
+});
 test('快进停下时文字流丢了屏幕上那一句：按引擎记录补交，只交一次；文字流给过的不重复',async t=>{
  const g=live(t,UNSEEDED);g.hook.enabled=true;const said=()=>g.events.map(m=>m.hookSource).filter(Boolean),wait=()=>new Promise(r=>setTimeout(r,800));
  const drawn=(n,text)=>`shown=${n} at=0 canvas=1280,720 size=24 color=ffffffff pen=${row([...text].length,100,80)} text=${text}`;

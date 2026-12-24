@@ -337,7 +337,11 @@ static void __cdecl TakeBack() {
 // from the thread that reads the control file
 static void SayAgain() { if (Owed && Hide) Told.again(); }
 static void Return() {
-  if (!(Hide && host_connected)) { if (Owed) EngineBody::OnGameThread(Thread, GiveBack); return; }
+  if (!(Hide && host_connected)) {
+    static bool said = false; if (!Owed) return;
+    if (EngineBody::OnGameThread(Thread, GiveBack)) said = false; else if (!said) { said = true; Msg::Log("ToMe_DRAWRUN engine=bgi body waits: the game takes no message"); }
+    return;
+  }
   if (Shows) EngineBody::OnGameThread(Thread, TakeBack);
   if (InterlockedExchange(&Repeat, 0) && Owed) EngineBody::OnGameThread(Thread, SayAgain);
 }

@@ -113,6 +113,14 @@ function unsaid(h){
   h.deliverBody(text);
  },UNSAID_MS);s.owed.unref?.();
 }
+/* the engine turned the page since this line was shown: it says when a page is cleared and what stands on it, and the line is not there.
+   (a BGI game nobody calibrated, cloud run: 「…だが、」, a click, 「目も眩むような…」 on a page of its own. The comma made one sentence of the two, longer
+   than the page, and the line stood there without its readings and translation) */
+function turned(h,line){
+ const s=h.engineBody;if(!s||s.page===undefined||!allowed(h))return false;
+ const bare=t=>String(t||'').replace(/[\s\u3000]+/g,''),want=bare(line);
+ return !!want&&!bare((s.page||[]).map(p=>p.text).join('')).includes(want);
+}
 /* the engine cleared the page */
 function clear(h){
  const s=h.engineBody;if(!s)return;
@@ -176,4 +184,4 @@ function receive(h,line){
 }
 /* a line this module placed is on the game's page now */
 const standing=h=>!!h&&allowed(h)&&!!h.engineBody?.shown;
-module.exports={OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,unsaid,reset};
+module.exports={OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,turned,unsaid,reset};
