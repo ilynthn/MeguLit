@@ -495,7 +495,7 @@ int main()
     const std::string a = "\x82\xa0", i = "\x82\xa2", u = "\x82\xa4";
     AliceDraw::Hide = 0; AliceDraw::Hold = 0; InterlockedExchange(&AliceDraw::On, 1); AliceDraw::Drain(); Logs.clear();
     SetRuns({a + i, "\n", u}); frame(2);
-    Check(Logged("on: message window view") && Logged("0:1:200:600:24:26") && Logged("1:1:225:600:24:26") && Logged("0:1:200:630:24:26"), "every character is told where the draw call's matrix puts it, row by row");
+    Check(Logged("0:1:200:600:24:26") && Logged("1:1:225:600:24:26") && Logged("0:1:200:630:24:26"), "every character is told where the draw call's matrix puts it, row by row");
     Check(Alphas.size() == 12 && Alphas[0] == 230 && Logged("hid=0"), "shown: the engine draws with its own alpha, ruby is passed over");
     Alphas.clear(); Logs.clear(); InterlockedExchange(&AliceDraw::Hide, 1); frame();
     Check(Alphas[0] == 0 && *(int *)(Call2.b + 0xa4) == 230 && Logged("ev=hid v=1"), "hidden: alpha 0 for the length of the draw call only");
@@ -509,6 +509,10 @@ int main()
     Check(Logged("ev=gone"), "a window that is drawn no more has no characters");
     Text2.Int(0, 0x9999); SetRuns({a}); Logs.clear(); frame(2);
     Check(!Logged("ev=g "), "a window that does not lead to a text sprite tells nothing");
+    Check(!Logged(" off: "), "after it led there once, a window without text for a while is no reason to give up");
+    V::Led = 0; V::Since = 0; frame(); Check(!Logged(" off: "), "a window that never led to its text: a moment is waited");
+    Sleep(2100); frame(2);
+    Check(Logged(" off: the message window does not lead to its text"), "then the text streams are the source again");
     InterlockedExchange(&AliceDraw::On, 0); InterlockedExchange(&AliceDraw::Hold, 0); V::Tick(); V::Ready = 0;
   }
   /* 7. a sprite a character (2007 to 2010) */

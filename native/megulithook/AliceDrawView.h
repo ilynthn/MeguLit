@@ -15,7 +15,8 @@
     typedef int(__fastcall *DrawFn)(uint8_t *, void *, uint8_t *);
     static UpdateFn Update = nullptr; static DrawFn Draw = nullptr; static void *Glyph = nullptr;
     static uint32_t SpriteTable = 0, WindowTable = 0;
-    static volatile LONG Ready = 0, Told = 0, Shown = 0;
+    static volatile LONG Ready = 0, Led = 0, Shown = 0;
+    static DWORD Since = 0;   // the first update of a message window, while none has led to its text yet
     static CRITICAL_SECTION Guard;
     struct Cell { const void *glyph; int id, row, index, len; uint8_t text[2]; long x, y, w, h; bool placed, told; };
     enum { MaxCells = 600, MaxRows = 40, MaxPages = 4 };
@@ -217,9 +218,18 @@
     {
       const int result = Update(window, edx, a, b, c, d);
       if (!On || *(const uint32_t *)window != WindowTable) return result;
-      if (const uint8_t *sprite = SpriteOf(window))
+      const uint8_t *sprite = SpriteOf(window);
+      if (!sprite && !Led)
       {
-        if (!InterlockedExchange(&Told, 1)) Msg::Log("ToMe_DRAWRUN engine=alicesoft on: message window view");
+        // the known window leads to its text from its first frame on. One that does not is another build: the text streams are
+        // the source again
+        const DWORD now = GetTickCount();
+        if (!Since) Since = now | 1;
+        else if (now - Since > 2000 && InterlockedCompareExchange(&Led, 2, 0) == 0) Msg::Log("ToMe_DRAWRUN engine=alicesoft off: the message window does not lead to its text");
+      }
+      if (sprite && Led != 2)
+      {
+        Led = 1;
         EnterCriticalSection(&Guard); Follow(sprite); LeaveCriticalSection(&Guard);
       }
       return result;
@@ -268,6 +278,8 @@
       if (why) { Failed = true; Msg::Log("ToMe_DRAWRUN engine=alicesoft off: %s", why); return false; }
       InterlockedExchange(&Ready, 1);
       InterlockedExchange(&Installed, 1);
+      // told now, not with the first window: until then LunaHook's stream gives the title's buttons as a sentence (Rance X)
+      Msg::Log("ToMe_DRAWRUN engine=alicesoft on: message window view");
       return true;
     }
   }
