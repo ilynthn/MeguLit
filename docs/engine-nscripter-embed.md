@@ -149,6 +149,25 @@ ToMe_ENGINE_TEXT engine=nscripter ev=gone id=s1.0                               
 
 新构建怎么加：`node tools/engine-sigs/nscripter-text.cjs <exe>` 看认不认；认就 `node tools/engine-sigs/nscripter-text-fixture.cjs <名字>=<exe>` 把它加进夹具，再在上表补一列。不认时它会说差在哪（指令集不同、找不到序言、画字处不认得、参数和返回对不上……），那是新的一种构建，要重新读
 
+## PONScripter
+
+PONScripter 是 ONScripter 的一支，SDL 和 FreeType 都静态链接在 exe 里，画字不经过 GDI，`MeguLit_GDIHIDE` 装上也藏不到东西。没人校准过的游戏由 `native/megulithook/PonscripterBody.h` 接手，库里仍认作 NScripter，用同一份配置（`core/profiles/engines/nscripter.cjs`）和同一组控制文件开关
+
+这个解释器把正文画在一张自己的图（`text_info`）上，每帧再叠到画面上，所以：
+
+- **藏**：`drawGlyph` 每画一个字（先影子后正字），把裁剪矩形换成图外的，图就一直是空的。文本缓冲、笔位、等待、回想都是游戏自己的，照常走
+- **位置**：横坐标是笔位，字号取字体信息；行里的字框高低用汉字实际画出来的位置学（汉字在字框正中），第一个汉字之前的字先等它
+- **换页**：图被清空、笔位也回到开头是新的一页；清空时笔位还在是菜单或回想占了位置，阅读层的页收走
+- **回来**：`restoreTextBuffer` 用文本缓冲把页重画一遍。缓冲就是当前页的那个，照样藏，阅读层的页回来；是别的缓冲就是回想里的旧页，留给游戏
+- **文字窗**：`display_mode` 和 `refresh_shadow_text_mode` 说文字窗在不在，阅读层跟着收放
+- **关隐藏、Alt+H、MeguLit 退出**：在游戏自己的线程上调它的 `restoreTextBuffer` 和 `textshow`，整页由游戏重画
+- **文本**：整句由观察器自己的文本流 `MeguLitBody` 给（`ready stream=own`），上游的 `PONScripter2` 流不当台词
+- 有阅读层画不出的字（字体自己的替换字形）的页、竖排，整页留给游戏
+
+位置全部按代码结构找，不写地址（`tools/engine-sigs/ponscripter-body.cjs`，原生 `PonscripterBodySig.h`，两边吃同一份夹具）：`drawGlyph`（退栈 28h）被 `drawChar`（退栈 1Ch）调两次；`blendText`（退栈 18h）被 `drawGlyph` 调两次；`restoreTextBuffer` 第一个调用用四个 0 清图，接着取当前页的缓冲；`textshow` 把显示方式写成 13 再调 `refreshMode`。有一处对不上或不唯一就整部放弃。GCC 4.8、10、12、13、15 编的七个构建都认得，加夹具用 `node tools/engine-sigs/ponscripter-body-fixture.cjs <名字>=<exe>`
+
+自测 `native/megulithook/selftest/run-ownstream.cmd`（`ponscripterbody.cpp`）
+
 ## ONScripter 系
 
-ONScripter、ONScripter-EN、ONScripter-jh、PONScripter、ONScripter-RU 是用 SDL 重写的开源解释器，二进制和上面完全不同：字形走 SDL_ttf，不经 GDI。仓库里只有 LunaHook 自带的只读钩子（`engine32/Onscripter.cpp`、`PONScripter.cpp`、`ONScripterru.cpp`），没有隐藏。本机没有 ONScripter 打包的日文作品，**未做**；要做时对照它们的源码（GPL）里 `ONScripter::processText` 和 `drawChar`，语法与上面的分类表基本相同
+ONScripter、ONScripter-EN、ONScripter-jh、ONScripter-RU 是用 SDL 重写的开源解释器，二进制和上面完全不同：字形走 SDL_ttf，不经 GDI。仓库里只有 LunaHook 自带的只读钩子（`engine32/Onscripter.cpp`、`ONScripterru.cpp`），没有隐藏。本机没有 ONScripter 打包的日文作品，**未做**；要做时对照它们的源码（GPL）里 `ONScripter::processText` 和 `drawChar`，语法与上面的分类表基本相同
