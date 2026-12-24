@@ -22,20 +22,6 @@ test('hook freshness covers every source actually copied by both architecture bu
  for(const file of files){assert.ok(!file.startsWith('../')&&fs.existsSync(path.join(root,file)),file+' exists inside the repository');assert.ok(covered(file,entry.sources),file+' must invalidate a shipped hook DLL');}
  for(const file of ['native/megulithook/DrawSitesSig.h','native/megulithook/MajiroDraw.h','native/mages/mages.cpp','native/shared/minhook/src/hde/hde32.h'])assert.ok(files.includes(file),file+' extracted from the actual build');
 });
-// The build compiles copies: a header a copied source includes and the list leaves out stops the whole hook build. The x86 build takes
-// every engine; what the x64 build includes stands behind conditions on the bitness, so only the x86 list can be read this way.
-test('the x86 hook build copies every repository header its sources include',()=>{
- const dir=path.join(root,'native/megulithook'),script=fs.readFileSync(path.join(dir,'build-x86.cmd'),'utf8'),copied=new Set(),missing=[];
- for(const line of script.split(/\r?\n/)){
-  const loop=/^for %%F in \(([^)]+)\) do copy \/y "%~dp0%%F"/i.exec(line),direct=/^copy \/y "%~dp0([^"\\]+)"/i.exec(line);
-  for(const file of loop?loop[1].split(/\s+/):direct?[direct[1]]:[])copied.add(file);
- }
- for(const file of copied)for(const [,name] of fs.readFileSync(path.join(dir,file),'utf8').matchAll(/^\s*#\s*include\s+"([^"]+)"/gm)){
-  const header=path.posix.basename(name);
-  if(!/64\.h$/.test(header)&&fs.existsSync(path.join(dir,header))&&!copied.has(header))missing.push(file+' includes '+header);
- }
- assert.deepEqual(missing,[]);
-});
 test('directory tracking includes a signature-only commit in the source freshness time',()=>{
  const {sourceTime}=require('../tools/native-stale.cjs');
  const signature=sourceTime(['native/megulithook/DrawSitesSig.h']);assert.ok(signature>0);

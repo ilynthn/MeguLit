@@ -55,8 +55,6 @@ static class Probe{static GalWindowBridge.Rect R(int l,int t,int r,int b){return
   /* the scenario: args[1] */
   string scenario=args.Length>1?args[1]:"";
   if(scenario=="click"){step("option-down",0x201,640,368);step("option-up",0x202,640,368);}
-  if(scenario=="hover"){foreach(var at in new[]{new[]{640,368},new[]{600,610},new[]{100,100}}){Desk.Posted.Clear();bool kept=gate.Send(0x200,at[0],at[1]);System.Threading.Thread.Sleep(30);
-    log.Add("move "+at[0]+","+at[1]+" kept="+kept+" game="+string.Join("+",Desk.Posted));}}
   if(scenario=="lost"){step("option-down",0x201,640,368);/* its release never reached the hook (Windows removed it for a while) */}
   step("word-down",0x201,600,610);step("word-up",0x202,600,610);
   Console.WriteLine(string.Join("\\n",log));return 0;}}`;
@@ -88,13 +86,6 @@ test('key on: a release the hook never saw does not take the next click on MeguL
   'option-down kept=False game=7:201 page=',
   'word-down kept=True game= page=down',
   'word-up kept=True game= page=up']);
-});
-
-/* 哥哥と一緒！: the option did not light up under the pointer, and the first click only lit it */
-test('the pointer over an option is told to the game before the press; over MeguLit\'s word, or with the key off, it is not',SKIP,t=>{
- const moves=key=>run(build(t),key,'hover').filter(l=>l.startsWith('move'));
- assert.deepEqual(moves('on'),['move 640,368 kept=False game=7:200','move 600,610 kept=False game=','move 100,100 kept=False game=']);
- assert.deepEqual(moves('off'),['move 640,368 kept=False game=','move 600,610 kept=False game=','move 100,100 kept=False game=']);
 });
 
 test('key off: the same presses go as before the key: the option is MeguLit\'s (#133), nothing is posted to the game',SKIP,t=>{

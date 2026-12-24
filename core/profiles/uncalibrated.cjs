@@ -7,15 +7,14 @@
    The rule these keys serve: the reader shows the sentence the game is drawing on its window right now, inside that window, where the
    game's own text is; when it cannot tell, the game is left as it is. */
 module.exports={
- source:{drawnOnly:true,firstSentence:true,bracketRuby:true,boxLineWave:true},
- hide:{webMarkStays:true,webRehide:true,gpuByConvertedText:true,gpuIndexRead:true,gpuDrawBatches:true,gpuHoldLine:true,gpuFollowText:true,twoDotLine:true},
+ source:{drawnOnly:true,firstSentence:true},
+ hide:{webMarkStays:true,webRehide:true},
  /* calibrateThenHide: the first lines stay the game's until its layout was read off them. For engines nothing reports a line's place in; an
     engine whose own layer does says false in its `uncalibrated` block, or its engine side says when it found this build's text
     (profileFor, input.layoutReady) */
  /* rowsAsTyped: whichever engine reports its rows (page.engineRows) while it types them: every character stands on the game's place at the
     game's size from its first frame, however the sentence's text arrives (whole, in pieces, or only once it is typed out) */
  /* coveredByPage: the game's backlog or settings page over the line, whichever engine */
- /* oldLineRuby: a sentence that left before its readings came still gets them on its place on the page (2026-12-25, KiriKiri clicked through fast) */
- page:{rowsAsTyped:true,coveredByPage:true,oldLineRuby:true},
+ page:{rowsAsTyped:true,coveredByPage:true},
  placement:{insideClient:true,translationAboveFirst:true,calibrateThenHide:true,webPageBottom:true,unplacedKeepsSize:true},
 };

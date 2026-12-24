@@ -49,8 +49,6 @@
     '.megulit-anchor-window.megulit-page-fresh .megulit-page-lines{display:none!important}',
     '.megulit-anchor-window.megulit-page-fresh:not(.megulit-anchor-center) .megulit-page-lines{display:none!important}',
     '.megulit-anchor-window.megulit-game-rows .sentence-text{white-space:nowrap!important}' +
-    /* 2026-12-25: the line's own newline does not break a second time where the game's row break stands (gal.js keeps newlines with a stronger rule): two rows stood three apart, the first above the text box */
-    'body.megulit-gal-bound .sentence-window.megulit-anchor-window.megulit-game-rows:not(.megulit-rows-predicted) .sentence-text[data-megulit-native-breaks]{white-space:nowrap!important}' +
     '.megulit-anchor-window.megulit-rows-predicted .sentence-text{white-space:normal!important;max-width:var(--megulit-centre-width)!important;margin-left:auto!important;margin-right:auto!important}', /* a line on the game's rows breaks where the game broke it, nowhere else */ /* dialogue lines never carry the dimmed page above them (2026-11-20 user: the old lines covered the screen) */
     'body.megulit-placed .megulit-place-window .megulit-ruby-base{position:absolute!important;display:block!important;margin:0!important;padding:0!important}',
     'body.megulit-placed .megulit-place-window .megulit-ruby-base:not(:has(.char-token:not(.megulit-unplaced)))::before{visibility:hidden}',
@@ -390,8 +388,6 @@
   };
   // An armed page that shows more than one of its lines.
   const severalLines = () => !!page?.armed && page.awake && page.lines.filter(l => l.rects.some(Boolean) && !(isName(l) && profileOn('placement.translationAboveFirst'))).length > 1;
-  /* where the game's own buttons are on the screen: a press there is the game's, also where a translation found no other place (interaction.js) */
-  b.gameButtonBoxes = () => buttons.rects.length ? buttons.rects.map(mapper(buttons.client)).filter(Boolean) : [];
   function placeBand(win, sentence, area, text) {
     /* `text`: the window's own data names the first character's place, the size and the row step (catsystem2-window.cjs). Its first row
        stands on the game's, the reading above it */
@@ -719,14 +715,12 @@
   }
   // Retained bitmaps can have neighbours on either side. Take the nearest free band under the line
   // that holds a row even if another band would hold the entire translation.
-  // others: boxes to stay clear of, by gap or by a distance of their own ([x, y, w, h, distance]).
   function freeBand(row, start, end, others, gap) {
     const intervals = [];
     let from = start;
     for (const r of others) {
-      const off = r[4] ?? gap;
-      if (r[1] - off > from) intervals.push([from, Math.min(end, r[1] - off)]);
-      from = Math.max(from, r[1] + r[3] + off);
+      if (r[1] - gap > from) intervals.push([from, Math.min(end, r[1] - gap)]);
+      from = Math.max(from, r[1] + r[3] + gap);
       if (from >= end) break;
     }
     if (from < end) intervals.push([from, end]);
@@ -783,16 +777,13 @@
     }
     /* A button of the game takes no part of the translation: rows that would run into one end left of it, and where that leaves
        less than half their width they end above it. */
-    const pressed = b.gameButtonBoxes(), keys = pressed.filter(k => k[0] < rb.right && k[0] + k[2] > rb.left);
+    const pressed = buttons.rects.length ? buttons.rects.map(mapper(buttons.client)).filter(Boolean) : [], keys = pressed.filter(k => k[0] < rb.right && k[0] + k[2] > rb.left);
     const met = keys.filter(k => k[1] < Math.min(rb.bottom, last) && k[1] + k[3] > rb.top);
     if (met.length) {
       const room = Math.min(...met.map(k => k[0])) - gap - Math.max(0, rb.left);
       if (room >= rb.width / 2) { set(row, 'max-width', room + 'px'); rb = row.getBoundingClientRect(); }
       else others = others.concat(met).sort((a, z) => a[1] - z[1]);
     }
-    /* The same for the place and the width a row is tried at, whichever that is: the buttons under or over it bound its room. */
-    const keysIn = (from, to) => pressed.filter(k => k[0] < to && k[0] + k[2] > from);
-    const clear = () => others.concat(keysIn(rb.left, rb.right).map(k => [...k.slice(0, 4), 0])).sort((a, z) => a[1] - z[1]);
     const aboveFirst = alone && window.MeguLitProfile?.get?.('placement.translationAboveFirst', false) === true;
     const base = parseFloat(getComputedStyle(shrink[0] || row).fontSize) || 16;
     const measured = find => { align?.(); rb = row.getBoundingClientRect(); return find(); };
@@ -808,13 +799,13 @@
     // The blank leading over (and under) the characters of a row.
     const leading = () => Math.max(0, b.translationRow(row) - (parseFloat(getComputedStyle(row.querySelector('.megulit-cn-output') || row).fontSize) || base)) / 2;
     const under = () => {
-      const got = freeBand(row, Math.max(first, rb.top), last, clear(), gap);
+      const got = freeBand(row, Math.max(first, rb.top), last, others, gap);
       if (aboveFirst && line && !got?.whole) {
-        const lead = leading(), more = freeBand(row, Math.max(first, line.y + line.h - lead), Math.min(innerHeight, last + lead), clear(), gap);
+        const lead = leading(), more = freeBand(row, Math.max(first, line.y + line.h - lead), Math.min(innerHeight, last + lead), others, gap);
         if (more && more.height > (got?.height || 0)) return { ...more, y: more.hi - more.height };
       }
       if (got || !line || line.y + line.h >= rb.top) return got;
-      const near = freeBand(row, Math.max(first, line.y + line.h), last, clear(), gap);
+      const near = freeBand(row, Math.max(first, line.y + line.h), last, others, gap);
       return near && { ...near, y: near.hi - near.height };
     };
     const beside = () => {
@@ -828,9 +819,7 @@
       const end = Math.min(Math.max(last, line.y + line.h), ...others.filter(o => o[1] > line.y + 1 && o[0] < x + room && o[0] + o[2] > x).map(o => o[1]));
       // The blank leading of its rows may reach past the Japanese row; its characters stay beside it.
       const lead = leading();
-      /* 2026-12-25 (an AliceSoft game, a short last row): its second row lay on BACK, SKIP and AUTO right under the message, which took no press. */
-      const stop = Math.min(Math.max(line.y, end) + lead, ...keysIn(x, x + room).filter(k => k[1] > line.y + 1).map(k => k[1]));
-      const got = freeBand(row, line.y - lead, stop, [], gap);
+      const got = freeBand(row, line.y - lead, Math.max(line.y, end) + lead, [], gap);
       if (got && (got.whole || !aboveFirst)) return { ...got, x, y: Math.max(first, line.y + Math.max(-lead, (line.h - got.height) / 2)) };
       row.classList.remove('megulit-cn-tail');
       if (width) set(row, 'max-width', width); else row.style.removeProperty('max-width');
@@ -841,8 +830,7 @@
       return aboveFirst ? clearAbove(row, edge, upper, gap, rb, line?.h || base) : edge;
     };
     const over = () => {
-      const end = ceiling(), floor = Math.max(first, ...keysIn(rb.left, rb.right).filter(k => k[1] < end).map(k => k[1] + k[3]));
-      const got = freeBand(row, floor, end, [], gap);
+      const got = freeBand(row, first, ceiling(), [], gap);
       return got && { ...got, y: got.hi - got.height };
     };
     const plate = () => { const height = Math.min(rb.height, b.translationRow(row)); return { y: b.translationRowOver(ceiling(), first, last, height), height, whole: height === rb.height, plate: true }; };
@@ -1232,8 +1220,7 @@
   /* page.rowsAsTyped: how many of the reader's characters the newest row shows when it is the start of the reader's sentence: the
      engine told the whole sentence at once and the row is still being typed; 0 = it is no part of it (a sentence that stood whole on an
      earlier row is not started again by a new one with the same first character) */
-  let wholeRow = '', tailRow = { key: '', at: 0 };
-  const TAIL_MS = 600;
+  let wholeRow = '';
   const sentenceKey = (sentence, text) => (sentence.dataset.sequence || '') + '|' + text;
   const typedPart = (l, text, sentence) => profileOn('page.rowsAsTyped') && l && wholeRow !== sentenceKey(sentence, text) && l === page.lines[page.lines.length - 1] && l.rects.length && l.text.length < text.length && text.startsWith(l.text) ? [...l.text].length : 0;
   /* characters of each row on screen, whichever copy of it drew them (reader sentence or plain row) */
@@ -1305,8 +1292,7 @@
          rest of the row stood there plain): what stands there stays, the typing goes on after it */
       const revealing = asTyped ? cur.id + '|' + sentenceKey(sentence, readerText) : cur.id;
       if (reveal.id !== revealing) reveal = { id: revealing, n: asTyped ? Math.max(0, (onScreen.get(cur.id) || 0) - at, shownBefore(sentence, readerText, cur.rects.slice(at, at + have))) : 0, t: nowT };
-      /* page.rowsAsTyped: the places come as the game draws them, so one that is there is drawn: nothing lags behind the game's wait mark */
-      if (reveal.n > have || asTyped) reveal.n = have;
+      if (reveal.n > have) reveal.n = have;
       else if (reveal.n < have && nowT - reveal.t >= 8) { reveal.n = Math.min(have, reveal.n + Math.max(1, (have - reveal.n) * (nowT - reveal.t) / 100)); reveal.t = nowT; }
       if (reveal.n < have) schedule(); else reveal.t = nowT;
       const visible = Math.floor(reveal.n);
@@ -1354,14 +1340,7 @@
     {
       const all = page.lines.flatMap(l => l.rects).map(map).filter(Boolean), last = cur && cur.rects.length ? map(cur.rects[cur.rects.length - 1]) : null;
       let ahead = document.getElementById('megulit-page-ahead'), boxes = [];
-      /* a row the game types before the reader has its sentence (nothing says how long it gets): the same, while characters keep coming */
-      const tail = asTyped && page.lines[page.lines.length - 1], tailKey = tail ? tail.id + ':' + tail.rects.length : '', nowT = performance.now();
-      if (tailRow.key !== tailKey) { tailRow = { key: tailKey, at: nowT }; if (tail) setTimeout(schedule, TAIL_MS + 20); }
-      const tailLast = tail && tail !== cur && !tail.vertical && tail.rects.length && nowT - tailRow.at < TAIL_MS ? map(tail.rects[tail.rects.length - 1]) : null;
-      if (tailLast && all.length) {
-        const x0 = Math.min(...all.map(r => r[0])), x1 = Math.max(Math.max(...all.map(r => r[0] + r[2])), x0 + tailLast[3] * 20), h = tailLast[3], pitch = h * 1.3;
-        boxes = [[tailLast[0] + tailLast[2], tailLast[1] - h * .5, Math.max(0, x1 - tailLast[0] - tailLast[2]), h * 1.6], [x0, tailLast[1] + pitch - h * .5, x1 - x0, h * 1.6]];
-      } else if (cur && last && all.length && (cur.rects.length < [...cur.text].length || typedOf)) {
+      if (cur && last && all.length && (cur.rects.length < [...cur.text].length || typedOf)) {
         const x0 = Math.min(...all.map(r => r[0])), x1 = Math.max(Math.max(...all.map(r => r[0] + r[2])), x0 + last[3] * 20), h = last[3], pitch = h * 1.3;
         /* a vertical line goes on down its column, then in the next column on the left */
         if (cur.vertical) { const y0 = Math.min(...all.map(r => r[1])), y1 = Math.max(Math.max(...all.map(r => r[1] + r[3])), y0 + last[2] * 20), w = last[2]; boxes = [[last[0] - w * .3, last[1] + last[3], w * 1.6, Math.max(0, y1 - last[1] - last[3])], [last[0] - w * 1.6, y0, w * 1.6, y1 - y0]]; }
@@ -1861,7 +1840,7 @@
     } else if (had) pageGone();
     schedule();
   };
-  b.textPlaceButtons = m => { buttons = { rects: Array.isArray(m?.rects) ? m.rects : [], client: Array.isArray(m?.client) ? m.client : null }; schedule(); window.__megulitHitRegionsRefresh?.(); };
+  b.textPlaceButtons = m => { buttons = { rects: Array.isArray(m?.rects) ? m.rects : [], client: Array.isArray(m?.client) ? m.client : null }; schedule(); };
   b.textPlaceExtra = m => { extras = { items: Array.isArray(m?.items) ? m.items.filter(i => i && typeof i.text === 'string' && Array.isArray(i.rects)) : [], client: Array.isArray(m?.client) ? m.client : null }; schedule(); };
   let modeGame = null;
   b.textPlaceMode = m => { on = m?.on === true; if (!on) placedEm = reportedEm = 0; document.body.classList.toggle('megulit-anchor-mode', on && anchorMode); if (on) bindAdvance(); if (!on) stale.clear(); if (!on) waits.clear(); if (!on) { orphans = []; orphanWait = null; } const g = m && 'game' in m ? String(m.game || '') : modeGame; if (g !== modeGame) buttons = { rects: [], client: null }; if (!on || g !== modeGame) { typePreview(null); measuredSize(null, []); anchor = null; anchorLine = ''; } modeGame = g; if (!on) { document.body.classList.remove('megulit-place-gone'); if (pageOwn) { pageOwn = false; briefSync(false); } line = null; drawnByGame = ''; if (page) { page = null; pageGone(); } } schedule(); };

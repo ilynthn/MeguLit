@@ -244,7 +244,7 @@ const RPGM_SCRIPT=String.raw`(function(){
  function clearUi(){var s=scr();for(var k in S.wins){send({ui:true,line:++S.ui,hidden:false,sw:s[0],sh:s[1],role:S.wins[k].role,id:'W'+k+':',box:[0,0,0,0],rects:[],text:''});delete S.wins[k];}}
  function scanWindow(w,seen,s){var snap=uiItems(w)||(!S.cfg.uiOnly&&itemsOf(w));if(!snap||!snap.items.length||S.cfg.windows===false&&['choice','name','log'].indexOf(snap.role)<0)return;var id=w.__mgId||(w.__mgId=++S.seq);seen[id]=1;
   var sig=JSON.stringify([snap.role,s,S.cfg.uiSize,snap.items.map(function(it){return [it.text,it.box.map(Math.round),it.sel,it.hidden===true,(it.rects||[]).map(function(r){return r.map(Math.round);})];})]);if(S.wins[id]&&S.wins[id].sig===sig)return;S.wins[id]={sig:sig,role:snap.role};var line=++S.ui;
-  snap.items.forEach(function(it,j){var o={ui:true,line:line,hidden:it.hidden===true,sw:s[0],sh:s[1],role:snap.role,id:'W'+id+':'+j,box:it.box,rects:it.rects||[],text:it.text,sel:it.sel===true};if(S.cfg.uiSize&&it.em>0)o.em=it.em;if(snap.items.length>1)o.of=snap.items.length;send(o);});}
+  snap.items.forEach(function(it,j){var o={ui:true,line:line,hidden:it.hidden===true,sw:s[0],sh:s[1],role:snap.role,id:'W'+id+':'+j,box:it.box,rects:it.rects||[],text:it.text,sel:it.sel===true};if(S.cfg.uiSize&&it.em>0)o.em=it.em;send(o);});}
  function scan(){
   if(!S.cfg.roles||!window.SceneManager)return;var list=[],seen={},s=scr();collect(SceneManager._scene,0,list);
   list.forEach(function(w){observe(function(){scanWindow(w,seen,s);});});

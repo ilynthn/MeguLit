@@ -135,8 +135,6 @@ LR"MGLT((function(){
     if(cx>rec.x1) rec.x1=cx;
     if(cy<rec.y0) rec.y0=cy;
     if(cy>rec.y1) rec.y1=cy;
-    /* #typed: told as it is drawn, not at the next 100 ms tick: the game's wait mark stood there before the last characters did */
-    if(this.cfg.typed && role=='line') {try {var T=global.System.getTickCount();if(!(T-this.typedAt<30)) {this.typedAt=T;this.typed();}} catch(e) {}}
    } incontextof st;
    st.chars=function(rec,typing){
     if(!(rec.cn>0)) return;

@@ -13,7 +13,6 @@
 #include "FvpBodySig.h"
 #include "EngineBodyRows.h"
 #include "EngineBodyControl.h"
-#include "BodyAway.h"
 #ifndef FVP_BODY_NO_HOOK
 #include "MinHook.h"
 #endif
@@ -40,8 +39,8 @@ struct Page {
   struct Spot { long x = 0, y = 0; int width = 0, height = 0, still = 0; bool ok = false; };
   std::map<uintptr_t, Spot> spots;
   Text armed, line;                         // the text just put into the backlog; the dialogue on screen
-  std::set<Text> taken; std::set<uintptr_t> logs; bool logOpen = false; BodyAway::Absence logGone;
-  uintptr_t body = 0, laying = 0; BodyAway::Absence gone;
+  std::set<Text> taken; std::set<uintptr_t> logs; bool logOpen = false; DWORD logTick = 0, lastTick = 0;
+  uintptr_t body = 0, laying = 0; DWORD tick = 0;
   bool hidden = false, refused = false, owed = false, up = false, shut = false, look = false; // look: the hide just went on, is the slot on the screen? owed: laid out without points and not handed over
   struct Item { std::string text; bool above; }; std::vector<Item> items;
   struct Pen { long x, y, w; bool above; }; std::vector<Pen> pens;
@@ -127,9 +126,9 @@ struct Page {
     const bool ok = !(Read<BYTE>(node + 6) & 7) && !Read<short>(node + 0x24) && Read<short>(node + 0x26) == 1000 && Read<short>(node + 0x28) == 1000 && w >= 320 && w <= 8192 && h >= 240 && h <= 8192 && x > -w && x < w && y > -h && y < h;
     s.still = ok && s.ok && s.x == x && s.y == y ? s.still + 1 : 0; s.x = x; s.y = y; s.width = w; s.height = h; s.ok = ok;
     const bool seen = Read<BYTE>(node + 7) != 0;
-    if (seen && mask & 1 && logs.count(slot)) { logGone.here(now); log(true); }
+    if (seen && mask & 1 && logs.count(slot)) { logTick = now; log(true); }
     if (slot != body || line.empty() || !seen) return false; // under a menu or put away: what it shows is settled when it comes back
-    gone.here(now); up = true; dialog(true);
+    tick = now; up = true; dialog(true);
     if (hidden) {
       if (!(mask & 1) || !ok) { cleared(); return typed(slot); }
       if (!told) say();
@@ -139,12 +138,12 @@ struct Page {
     if (owed) return typed(slot);
     return mask & 1 && ok && !refused && s.still >= 1 && !typing(slot);
   }
-  // some picture was drawn: what the game goes on without is off the screen, however slowly it draws (BodyAway.h)
+  // some picture was drawn: what has not been for a while is off the screen (unless nothing at all was drawn meanwhile)
   void alive(DWORD now) {
-    gone.turn(now); logGone.turn(now);
-    if (logOpen && logGone.without > Unseen) log(false);
-    if (look) { look = false; up = true; gone.here(now); }
-    if (up && gone.without > Unseen) { up = false; if (hidden || (mask & 1 && !refused && !line.empty())) dialog(false); }
+    if (now - lastTick > Unseen / 2) tick = logTick = now; lastTick = now;
+    if (logOpen && now - logTick > Unseen) log(false);
+    if (look) { look = false; up = true; tick = now; }
+    if (up && now - tick > Unseen) { up = false; if (hidden || (mask & 1 && !refused && !line.empty())) dialog(false); }
   }
 };
 static Page State;

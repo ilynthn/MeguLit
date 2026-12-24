@@ -11,25 +11,15 @@
   'html.megulit-translation-blur .megulit-apart{filter:blur(var(--mg-translation-blur,0px))}'+
   'body:not(.megulit-game-draws) .megulit-apart,body:is(.megulit-cover-frame-on,.megulit-dialog-hidden,.megulit-choice-only,.megulit-cover-hidden,.megulit-native-log,.megulit-line-unreadable) .megulit-apart{display:none!important}';
  document.head.append(style);
- /* the reader's notice about this game (hook-panel.js) sits at the lower edge too: beside the translation, never on it */
- let moved=null;
- function besideNotice(){
-  const notice=document.querySelector('.megulit-embed-feedback'),box=notice&&b.apartTranslationBox();
-  if(moved&&(moved.node!==notice||!box)){moved.node.style.top='';moved.node.style.bottom=moved.bottom;moved=null;}
-  if(!box)return;if(!moved)moved={node:notice,bottom:notice.style.bottom};
-  const at=side==='top'?{top:box.bottom+8+'px',bottom:'auto'}:{top:'auto',bottom:innerHeight-box.top+8+'px'};
-  for(const [k,v]of Object.entries(at))if(notice.style[k]!==v)notice.style[k]=v;
- }
  const text=()=>{if(!side||b.galPreferences?.()?.display==='japanese')return '';const out=document.querySelector('.sentence-window.megulit-hook-reader .megulit-cn-output');return out?.dataset.state==='ready'?out.textContent.trim():'';};
  function show(){
   queued=false;const words=text(),area=words&&b.gameArea?.();
-  if(!area){if(node){node.remove();node=null;}besideNotice();return;}
+  if(!area){if(node){node.remove();node=null;}return;}
   if(!node){node=document.createElement('div');node.className='megulit-apart';}
   if(node.textContent!==words)node.textContent=words;
   const at={left:area.left+area.width*.1+'px',width:area.width*.8+'px',top:side==='top'?area.top+area.height*.045+'px':'auto',bottom:side==='bottom'?innerHeight-area.top-area.height*.97+'px':'auto'};
   for(const [k,v]of Object.entries(at))if(node.style[k]!==v)node.style[k]=v;
   if(!node.isConnected)document.body.append(node);
-  besideNotice();
  }
  const schedule=()=>{if(!queued){queued=true;queueMicrotask(show);}};
  /* '' : the reader places the line, or shows nothing on purpose */

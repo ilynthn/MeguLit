@@ -134,18 +134,3 @@ test('the bridge hands the hook\'s rows on and nothing else of that prefix',()=>
  assert.match(reader,/if\(m\.type==='hookEngineText'\)\{require\('\.\/engine-text-rows\.cjs'\)\.receive\(this,String\(m\.line\|\|''\)\);return;\}/);
  assert.match(reader,/require\('\.\/engine-text-rows\.cjs'\)\.reset\(this\);/,'a new game starts without the last game\'s rows');
 });
-
-/* 2026-12-25 S39 (LiveMaker): both options are pictures; the game holds no text of them, the player got no reading and no translation */
-test('options that are pictures: their words are read at the places the engine said and go to the choice overlay; picked, they are gone',async t=>{
- const r=await rig(t),asked=[],P='ToMe_ENGINE_TEXT engine=livemaker ',wait=ms=>new Promise(f=>setTimeout(f,ms));
- r.h.profile={engine:'livemaker',draw:{engineBody:true,sourceHide:1}};r.h.readChoicePictures=(boxes,canvas)=>asked.push([boxes,canvas]);
- await r.say(P+'ev=picture id=p0 box=0,200,800,33 canvas=800x600',P+'ev=picture id=p1 box=0,304,800,33 canvas=800x600');await wait(120);
- assert.deepEqual(asked,[[[[0,200,800,33],[0,304,800,33]],[800,600]]],'both places in one reading');
- const one={index:0,text:'哥哥ダサい・・・',x0:290,y0:203,x1:512,y1:232},two={index:1,text:'哥哥大丈夫?',x0:314,y0:307,x1:487,y1:337},read=items=>Rows.picturesRead(r.h,{type:'hookChoiceBoxes',pictures:true,sw:800,sh:600,items});
- read([one]);assert.ok(!r.h.state.hookChoices,'one of them is still fading in: nothing yet');
- read([one,two]);
- assert.deepEqual(r.h.state.hookChoices?.items.map(i=>[i.text,i.x0,i.y0,i.x1,i.y1]),[[one.text,290,203,512,232],[two.text,314,307,487,337]]);
- assert.equal(r.h.state.hookChoices.drawn,true,'the reading goes over the letters, not on them');
- assert.deepEqual(r.drawn(),[],'the pictures stay the game\'s: no Japanese is drawn over them');
- await r.say(P+'ev=gone id=p0',P+'ev=gone id=p1');assert.equal(r.h.state.hookChoices,null);
-});

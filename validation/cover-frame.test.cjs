@@ -1242,17 +1242,6 @@ test('a game whose text nobody can place yet: the translation alone stands at th
  await host({type:'hookStatus',hookGameDraws:false,hookTranslationApart:''});assert.equal((await at()).text,'','placed: gone');
 });
 
-test('the notice that this game cannot hide its original yet stands beside the translation at that edge, never on it',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
- const page=await reader(t),host=m=>page.evaluate(m=>window.__host(m),m).then(()=>settle(page)),jp='彼女は静かに笑った。',zh='她静静地笑了。';
- await host({hookSource:jp,hookSequence:31,hookSourceOrigin:'live',hookActive:true});
- await page.evaluate(([jp,zh])=>window.__megulitChinese.deliverBackfill(jp,zh,'better',{source:'machine',target:'zh'}),[jp,zh]);
- await host({type:'hookStatus',hookEmbedUnsupported:true,hookGameDraws:true,hookTranslationApart:'bottom'});
- const boxes=()=>page.evaluate(()=>['.megulit-apart','.megulit-embed-feedback'].map(q=>{const r=document.querySelector(q)?.getBoundingClientRect();return r&&{top:r.top,bottom:r.bottom};}));
- let [cn,note]=await boxes();assert.ok(cn&&note,JSON.stringify([cn,note]));assert.ok(note.bottom<=cn.top&&note.top>CLIENT.height*.5,'above it '+JSON.stringify([cn,note]));
- await host({type:'hookStatus',hookTranslationApart:'top'});[cn,note]=await boxes();assert.ok(note.top>=cn.bottom&&note.bottom<CLIENT.height*.5,'below it '+JSON.stringify([cn,note]));
- await host({type:'hookStatus',hookGameDraws:false,hookTranslationApart:''});[cn,note]=await boxes();assert.ok(!cn&&note.top>CLIENT.height*.5,'back at its own place '+JSON.stringify([cn,note]));
-});
-
 test('a calibrated game, line by line as the core sends it: while the game draws a line nothing of ours is seen, the translation neither; the first hidden line stands on its place',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
  const page=await reader(t),send=m=>page.evaluate(m=>window.__host(m),m).then(()=>settle(page)),cn=(jp,zh)=>page.evaluate(([jp,zh])=>window.__megulitChinese.deliverBackfill(jp,zh,'better',{source:'machine',target:'zh'}),[jp,zh]).then(()=>settle(page));
  await prefs(page,{x:20,y:76,width:60,height:24});

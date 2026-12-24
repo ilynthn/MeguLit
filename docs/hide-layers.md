@@ -268,11 +268,6 @@ ToMe_CHARS engine=gpu line=N hidden=0|1 sw=W sh=H vx=0 vy=0 vw=W vh=H n=K rects=
 Control pipe `\\.\pipe\MeguLitGpuCtl-<pid>` (HookBridge → DLL): `LINE <text>`, `OFF`, `MODE read` (learn and report
 rectangles, never hide), `MODE hide` (default), `QUIT`.
 
-Options (`OPT <name> 1|0`, off by default, each from a profile key that only an uncalibrated game has on): `indexRead` (a Direct3D 11
-index buffer filled before the DLL came is read back once), `drawBatches` (a name plate drawn in its own call is not the
-line; key help and ruby on the same sheet are not either), `followText` (`ToMe_GPUHIDE box 0|1`: the text box was put away, is
-blurred under a menu, or shows other text than the line, and is back; HookBridge sends `hookGpuBox`, the reader hides its line).
-
 HookBridge events (stdout JSON): `{"type":"hookGpuHide","state":"ready|learn|hit",...}` and `ToMe_CHARS` passed on as
 `{"type":"hookChars","line":"ToMe_CHARS ..."}` (the ③ transport). A hit on the selected stream marks it hide-only through
 the same path as the GDI hide (`GdiHideHit`).

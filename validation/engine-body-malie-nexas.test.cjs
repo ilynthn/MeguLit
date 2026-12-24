@@ -50,21 +50,6 @@ for(const [engine,exe,stream] of [['malie','malie.exe','MeguLitBody'],['nexas','
   assert.deepEqual(pages.map(p=>p.lines.map(l=>[l.text,...l.rects[0].slice(0,2)])),[[[text,146,512]]]);
   assert.deepEqual(g.hook.sourceRuby.get(text),[['宇宙','そら',0]]);
  });
- /* 2026-12-25 虚拟机实测（この青空に約束を― Refine，只有中文）：连着三句没有日文，原文还给游戏；阅读层还拿着上一句那一页，
-    先按那一页排，「这句是游戏自己画的」不起作用，每句都叠成两份 */
- test(engine+'：原文还给游戏以后，手里那一页也收走，后面的句子只剩游戏自己画的',t=>{
-  const g=live(t,profile);feed(g,body(1,row(2,140,520),'夜。'));assert.equal(g.page().lines.length,1);
-  const before=g.sent.length;g.place.sourceShown('「喂！」',true);
-  assert.deepEqual(g.sent.slice(before).filter(m=>m.type==='textPlacePage').map(m=>m.lines),[null]);
-  const last=g.sent.at(-1);assert.equal(last.type,'textPlace');assert.equal(last.visible,true);assert.equal(last.text,'「喂！」');
-  feed(g,body(2,row(2,140,520),'朝。'));assert.deepEqual(g.page().lines.map(l=>l.text),['朝。']);
- });
- test(engine+'：停顿以后接着打出来的后半句，接在同一行上，读音还在',t=>{
-  const g=live(t,profile);feed(g,'ruby=1 at=0 n=2 text=そら',body(1,row(3,140,520),'宇宙…'));
-  feed(g,'ruby=1 at=3 n=1 text=うみ',body(1,row(2,212,520),'海。',3));
-  assert.deepEqual(g.page().lines.map(l=>[l.text,l.rects.length]),[['宇宙…海。',5]]);
-  assert.deepEqual(g.hook.sourceRuby.get('宇宙…海。'),[['宇宙','そら',0],['海','うみ',3]]);
- });
  test(engine+'：没在隐藏原文时什么都不画',t=>{
   const g=live(t,profile,{hiding:false});feed(g,body(1,row(2,100,80),'夜。'));assert.deepEqual(g.sent,[]);
  });

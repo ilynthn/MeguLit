@@ -152,9 +152,7 @@ class LayoutLearn {
      Returns {seen: text} when the reading is proof that the game is drawing this line. */
   rows(m, context = {}) {
     const tops = Array.isArray(m?.rows) && m.ch > 0 ? m.rows.map(r => r.box?.[1]).filter(Number.isFinite) : [];
-    /* the translation moves to the other edge only when text of the game is at its own and none at the other: a page that fills from the
-       top (each line under the last) sent it up and down with every line read */
-    if (tops.length) { const high = Math.min(...tops) < m.ch * .25, low = Math.max(...m.rows.map(r => r.box?.[1] + r.box?.[3]).filter(Number.isFinite)) > m.ch * .75; if (high !== low) this.textSide = high ? 'bottom' : 'top'; }
+    if (tops.length) this.textSide = Math.min(...tops) < m.ch * .25 ? 'bottom' : 'top';
     if (this.held && m && flat(m.source) === this.held.key) return this.checked(m);
     if (this.giving && m && flat(m.source) === flat(this.giving.text)) return this.returned(m);
     /* a reading that comes when the next line is up already is still one of a line the game drew: it is learned from */

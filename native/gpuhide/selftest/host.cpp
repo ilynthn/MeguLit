@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Self-test for MeguLitGpu32/64.dll (hide layer 4). Usage: host.exe <dll> <d3d9-up|d3d9-vb|d3d9-ivb|d3d9-quad4|d3d9-decl|d3d11|d3d11-index|gl|gl-ff|gdi> [png prefix]
+// Self-test for MeguLitGpu32/64.dll (hide layer 4). Usage: host.exe <dll> <d3d9-up|d3d9-vb|d3d9-ivb|d3d9-quad4|d3d9-decl|d3d11|gl|gl-ff|gdi> [png prefix]
 // The host plays the game and HookBridge at once: it renders a scene (one full-screen quad), a "name" (3 glyph quads
 // above the text box) and an 8-character dialogue line (8 glyph quads in a row) from one glyph atlas, loads the DLL
 // after its device exists (like a late injection), and talks to it over the real pipes.
@@ -114,7 +114,7 @@ static bool InitDecl() {
 // Positions in normalised device coordinates (the DLL maps them through the viewport), a dynamic vertex buffer written
 // with Map / Unmap, an input layout made before the DLL arrived (the DLL guesses it: position float2 at 0, texture
 // coordinate float2 in the last 8 bytes of the stride).
-static ID3D11Device *D11; static ID3D11DeviceContext *C11; static IDXGISwapChain *Sc; static ID3D11RenderTargetView *Rtv; static ID3D11Buffer *Vb11; static ID3D11ShaderResourceView *AtlasV, *SceneV; static ID3D11Texture2D *Stage; static ID3D11Buffer *Ib11; static bool Index11;
+static ID3D11Device *D11; static ID3D11DeviceContext *C11; static IDXGISwapChain *Sc; static ID3D11RenderTargetView *Rtv; static ID3D11Buffer *Vb11; static ID3D11ShaderResourceView *AtlasV, *SceneV; static ID3D11Texture2D *Stage;
 struct V2 { float x, y, u, v; };
 // Time the game's Unmap with the observer attached. Compare against an ordinary read
 // from the same driver mapping so the result also makes sense on WARP and UMA.
@@ -160,7 +160,7 @@ static void CheckUploadFrameBudget() {
   Check(unmaps[3] < (std::max)(8.0, reads[3] * 0.5), "Unmap avoids the write-combined read stall");
 }
 static void Q11(std::vector<V2> &o, float x, float y, float w, float h, float u0, float v0, float u1, float v1) { auto nx = [](float p) { return p / W * 2 - 1; }; auto ny = [](float p) { return 1 - p / H * 2; }; V2 a = { nx(x), ny(y), u0, v0 }, b = { nx(x + w), ny(y), u1, v0 }, c = { nx(x), ny(y + h), u0, v1 }, d = { nx(x + w), ny(y + h), u1, v1 }; o.insert(o.end(), { a, b, c, b, d, c }); }
-static void Draw11(const std::vector<V2> &v) { D3D11_MAPPED_SUBRESOURCE m; C11->Map(Vb11, 0, D3D11_MAP_WRITE_DISCARD, 0, &m); memcpy(m.pData, v.data(), v.size() * sizeof(V2)); C11->Unmap(Vb11, 0); if (Ib11) C11->DrawIndexed((UINT)v.size(), 0, 0); else C11->Draw((UINT)v.size(), 0); }
+static void Draw11(const std::vector<V2> &v) { D3D11_MAPPED_SUBRESOURCE m; C11->Map(Vb11, 0, D3D11_MAP_WRITE_DISCARD, 0, &m); memcpy(m.pData, v.data(), v.size() * sizeof(V2)); C11->Unmap(Vb11, 0); C11->Draw((UINT)v.size(), 0); }
 static void FrameD3D11(int first, DWORD *pixels) {
  float clear[4] = { 0, 0, 0, 1 }; C11->OMSetRenderTargets(1, &Rtv, NULL); C11->ClearRenderTargetView(Rtv, clear);
  D3D11_VIEWPORT vp = { 0, 0, (float)W, (float)H, 0, 1 }; C11->RSSetViewports(1, &vp);
@@ -188,8 +188,6 @@ static bool Init11() {
  D3D11_BUFFER_DESC b = {}; b.ByteWidth = 64 * 6 * sizeof(V2); b.Usage = D3D11_USAGE_DYNAMIC; b.BindFlags = D3D11_BIND_VERTEX_BUFFER; b.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE; D11->CreateBuffer(&b, NULL, &Vb11);
  D3D11_SAMPLER_DESC smp = {}; smp.Filter = D3D11_FILTER_MIN_MAG_MIP_POINT; smp.AddressU = smp.AddressV = smp.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP; smp.MaxLOD = D3D11_FLOAT32_MAX; ID3D11SamplerState *ss; D11->CreateSamplerState(&smp, &ss);
  D3D11_BLEND_DESC bl = {}; bl.RenderTarget[0].BlendEnable = TRUE; bl.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA; bl.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA; bl.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD; bl.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE; bl.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ZERO; bl.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD; bl.RenderTarget[0].RenderTargetWriteMask = 15; ID3D11BlendState *bs; D11->CreateBlendState(&bl, &bs);
- // d3d11-index: every batch goes through one 0,1,2,3... index list the game filled before the DLL arrived
- if (Index11) { USHORT order[64 * 6]; for (int i = 0; i < 64 * 6; i++) order[i] = (USHORT)i; D3D11_BUFFER_DESC ib = {}; ib.ByteWidth = sizeof order; ib.Usage = D3D11_USAGE_IMMUTABLE; ib.BindFlags = D3D11_BIND_INDEX_BUFFER; D3D11_SUBRESOURCE_DATA is = { order, 0, 0 }; if (FAILED(D11->CreateBuffer(&ib, &is, &Ib11))) return false; C11->IASetIndexBuffer(Ib11, DXGI_FORMAT_R16_UINT, 0); }
  UINT stride = sizeof(V2), off = 0; C11->IASetInputLayout(l); C11->IASetVertexBuffers(0, 1, &Vb11, &stride, &off); C11->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST); C11->VSSetShader(v, NULL, 0); C11->PSSetShader(p, NULL, 0); C11->PSSetSamplers(0, 1, &ss); float f[4] = {}; C11->OMSetBlendState(bs, f, 0xFFFFFFFF);
  AtlasV = Tex11(256, true); SceneV = Tex11(64, false); return true;
 }
@@ -272,7 +270,7 @@ static bool WaitForReplay(const wchar_t *path) {
 
 int wmain(int argc, wchar_t **argv) {
  if (argc < 3 || argc > 4) {
-  printf("usage: host <dll> <d3d9-up|d3d9-vb|d3d9-ivb|d3d9-quad4|d3d9-decl|d3d11|d3d11-index|gl|gl-ff|gdi> [new replay file]\n");
+  printf("usage: host <dll> <d3d9-up|d3d9-vb|d3d9-ivb|d3d9-quad4|d3d9-decl|d3d11|gl|gl-ff|gdi> [new replay file]\n");
   return 2;
  }
  const wchar_t *replay = argc == 4 ? argv[3] : nullptr;
@@ -280,7 +278,7 @@ int wmain(int argc, wchar_t **argv) {
   puts("FAIL could not reserve a new replay path");
   return 1;
  }
- char m[32]; WideCharToMultiByte(CP_UTF8, 0, argv[2], -1, m, sizeof m, NULL, NULL); Mode = m; if (Mode == "d3d11-index") { Index11 = true; Mode = "d3d11"; } printf("mode %s (%d-bit)\n", m, (int)sizeof(void *) * 8);
+ char m[32]; WideCharToMultiByte(CP_UTF8, 0, argv[2], -1, m, sizeof m, NULL, NULL); Mode = m; printf("mode %s (%d-bit)\n", m, (int)sizeof(void *) * 8);
  WNDCLASSW wc = {}; wc.lpfnWndProc = DefWindowProcW; wc.hInstance = GetModuleHandleW(NULL); wc.lpszClassName = L"GpuHideTest"; RegisterClassW(&wc);
  Win = CreateWindowExW(WS_EX_TOOLWINDOW, wc.lpszClassName, L"gpu hide test", WS_POPUP, -32000, -32000, W, H, NULL, NULL, wc.hInstance, NULL); // never shown
  if (Mode == "gdi") { DWORD *ab; AtlasDc = Dib(256, 256, &ab); for (int y = 0; y < 256; y++) for (int x = 0; x < 256; x++) { int cx = x % 32, cy = y % 32; ab[y * 256 + x] = (cx >= 4 && cx < 28 && cy >= 4 && cy < 28) ? 0xFFFFFF : 0; } BackDc = Dib(W, H, &BackBits); }
@@ -307,7 +305,6 @@ int wmain(int argc, wchar_t **argv) {
  for (int i = 0; i < 200 && !ctlUp; i++) Frame(0, nullptr); Check(ctlUp, "control pipe connected");
  Pixels(0, true, "before any line");
  if (Mode == "d3d11") CheckUploadFrameBudget();
- if (Index11) SendCtl("OPT indexRead 1");
  // 1. learn
  SendCtl(u8"LINE 吾輩は猫である。");
  std::string r; Check(WaitFor("ToMe_GPUHIDE learn", 0, 60, &r), "line 1: text area learned"); Check(WaitFor("ToMe_CHARS engine=gpu line=1 hidden=0", 0, 30, &r) && RectsOk(r), "line 1: 8 rects at the drawn places, hidden=0");

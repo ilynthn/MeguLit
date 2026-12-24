@@ -136,12 +136,6 @@ static void NexasChecks() {
   b.Delete(); c.Delete(); Words s(1); s.Put("い", 227, 560, 27, s.Put("痛", 200, 560)); current = (std::uintptr_t)s.raw; s.Seen(9, -4); Logs.clear();
   bool hid = true; for (int i = 0; i < 30; i++) { hid = !s.Seen(i * 7 % 23 - 11, i * 5 % 19 - 9) && hid; Sleep(8); } Check(hid && Logs.empty(), "the window shakes: the line stays on the reader's page, hidden in the game, and is not said again");
   for (int i = 0; i < 50; i++) { s.Seen(); Sleep(8); } Check(!Count("cleared=") && Count(" at=0 canvas=1280,720 size=27 color=ffffffff pen=200,560,27;227,560,27 text=痛い") == 1, "it rests: the line is said once more where it stands now, without being taken away");
-  // 2026-12-25 (この青空に約束を― Refine): the script sets the rest of a sentence a pause later, into the text that stands there already
-  s.Delete(); Words w(1); w.Put("…", 200, 560); current = (std::uintptr_t)w.raw; Logs.clear(); Line.clear(); Check(!w.Seen() && Count(" text=…") == 1 && Line == "…", "the first half of a sentence");
-  w.Put("空", 227, 560, 27, w.list.back()); w.Put("そ", 227, 548, 13); w.Put("ら", 240, 548, 13, w.list.back()); w.Put("だ", 254, 560, 27, w.list[1]); Logs.clear(); Line.clear();
-  Check(!w.Seen() && !Count("cleared=") && Count(" at=1 canvas=1280,720 size=27 color=ffffffff pen=227,560,27;254,560,27 text=空だ") == 1 && Count(" at=1 n=1 text=そら") == 1 && Line == "…空だ", "the rest of it, a pause later: it goes on the same line, and the whole sentence is read");
-  Logs.clear(); Line.clear(); Check(!w.Seen() && Logs.empty() && Line.empty(), "once");
-  w.list.clear(); w.Put("別", 200, 560); w.Put("だ", 227, 560, 27, w.list.back()); Logs.clear(); Line.clear(); Check(!w.Seen() && Count("cleared=") == 1 && Count(" at=0 canvas=1280,720 size=27 color=ffffffff pen=200,560,27;227,560,27 text=別だ") == 1 && Line == "別だ", "other words in the same text: a new line");
   Words t(1); t.Put("昼", 200, 560); t.At<int>(0x10c) = 6; t.At<int>(0x11c) = 0x100; current = (std::uintptr_t)t.raw; Logs.clear(); t.Seen(); Check(Logs.empty(), "a text not faded in yet is left as it is");
   t.At<int>(0x9c) = 77; Check(!t.Seen() && Count(" text=昼") == 1, "a line being typed (its characters fade in one by one) is hidden from its first draw");
   Words odd(1); odd.Put("絵", 200, 680)->raw[0xf4] = 1; current = (std::uintptr_t)odd.raw; Check(odd.Seen(), "a line with one of the game's own pictures stays the game's");

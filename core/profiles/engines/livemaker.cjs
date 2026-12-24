@@ -7,8 +7,7 @@ module.exports={engine:'livemaker',bodyStream:'MeguLitBody',settings:{},
  uncalibrated:{draw:{sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true},
   hide:{awayWithoutLine:true},
   page:{engineRows:true,reportClear:true,rowContinues:true,engineRowsFit:true,pageVerdict:true},
-  source:{labelRecheck:true,joinWraps:true},
-  input:{choicesToGame:true}},/* the options stay the game's; what is drawn over them takes no press */
+  source:{labelRecheck:true,joinWraps:true}},
  /* only once the engine side found this build's text layout (core/profiles/index.cjs). engineAlone: the engine side hides from the first
     line, before the text stream was chosen */
  uncalibratedReady:{hide:{preflight:false,drawsHidden:true,glyphTrial:false,engineAlone:true}}};

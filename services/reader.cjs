@@ -716,7 +716,7 @@ class Reader{
     if(!current())return '';
    }
    if(chain.isLocal(opts.provider))await this.localReady(opts,id,current);
-   /* source.joinWraps: the box's own wraps are joined for the translator in a game whose profile asks for it */const value=normalizeTranslation(await this.translator().translate(require('../core/profiles/index.cjs').get(this.gal?.hooks?.profile,'source.joinWraps',false)===true?joinWraps(text,this.gal?.placement?.wraps?.(text)):text,opts,current,foreground));
+   /* source.joinWraps: the box's own wraps are joined for the translator in a game whose profile asks for it */const value=normalizeTranslation(await this.translator().translate(require('../core/profiles/index.cjs').get(this.gal?.hooks?.profile,'source.joinWraps',false)===true?joinWraps(text):text,opts,current,foreground));
    if(key&&value&&generation===this.visualGeneration&&game===this.gameId){
     this.strictMtCache??=new Map();this.strictMtCache.set(key,value);
     if(this.strictMtCache.size>800)this.strictMtCache.delete(this.strictMtCache.keys().next().value);

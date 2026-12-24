@@ -209,3 +209,12 @@ test('同一页自动接上的后半句：和前半句读成一句，两行各�
   assert.deepEqual(later.read,['　彼は窓の外を見ている。','返事はなかった。']);assert.equal(later.rows.length,2);
  }
 });
+
+test('剧本里有的前半句不带行首空格，接上后半句时也不带：开头不变，阅读层只接后半句',async t=>{
+ const g=live(t,UNSEEDED),A='　桜の花が静かに散る中で、',HALF='木箱を見つめていた。';g.hook.enabled=true;g.hook.pid=424243;g.hook.layoutNotNeeded('bgi');
+ const script=g.hook.originalTextFor.bind(g.hook);g.hook.originalTextFor=(text,...rest)=>text===A?A.trimStart():script(text,...rest);
+ const src=text=>g.hook.source({type:'hookSource',text,sourceCode:'HS-1C@43B350:BGI.exe',sourceName:'EmbedBGI'},'EmbedBGI');
+ feed(g,`body=1 at=0 canvas=1280,720 size=30 color=ff000000 pen=${row([...A].length,90,586)} text=${A}`);src(A);
+ feed(g,`body=2 at=0 canvas=1280,720 size=30 color=ff000000 pen=${row([...HALF].length,118,628)} text=${HALF}`);src('\x05'+HALF);await new Promise(r=>setTimeout(r,50));
+ assert.deepEqual(g.events.map(m=>m.hookSource).filter(Boolean),[A.trimStart(),A.trimStart()+'\n'+HALF]);
+});
