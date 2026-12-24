@@ -155,9 +155,9 @@ test('the late counters join only where the two readings after each other are wr
  assert.equal(late(['二','ニ',NUM],['時半','ジハン',N]),'二:ニ 時半:ジハン');
  assert.equal(late(['三','サン',NUM],['種類','シュルイ',COUNT]),'三:サン 種類:シュルイ');
  assert.equal(late(['十','ジュウ',NUM],['分間','フンカン',N],['の','ノ','助詞,格助詞,*']),'十分間:じゅっぷんかん の:ノ');
- assert.equal(late(['十','ジュウ',NUM],['分間','フンカン',N],['違い','チガイ',N]),'十:ジュウ 分間:フンカン 違い:チガイ','十分 間違い');
+ assert.equal(late(['十','ジュウ',NUM],['分間','フンカン',N],['違い','チガイ',N]),'十:じゅう 分間:ぶんま 違い:チガイ','十分 間違い');
  assert.equal(late(['四','ヨン',NUM],['時半','ジハン',N],['に','ニ',P]),'四時半:よじはん に:ニ');
- assert.equal(late(['十','ジュウ',NUM],['分間','フンカン',N],['に','ニ','助詞,格助詞,*'],['合う','アウ','動詞,一般,*']),'十:ジュウ 分間:フンカン に:ニ 合う:アウ','十分 間に合う is enough time');
+ assert.equal(late(['十','ジュウ',NUM],['分間','フンカン',N],['に','ニ','助詞,格助詞,*'],['合う','アウ','動詞,一般,*']),'十:じゅう 分間:ぶんま に:ニ 合う:アウ','十分 間に合う is enough time');
  assert.equal(numberTokens(spread(['一','イチ',NUM],['章','ショウ',COUNT])).map(t=>t.surface).join(' '),'一 章','left for JMdict (第一章) in the first run');
 });
 
