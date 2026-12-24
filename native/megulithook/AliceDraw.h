@@ -52,7 +52,7 @@ namespace AliceDraw
   static CRITICAL_SECTION Lock;
 
   // ---- the records ----
-  struct Ev { char kind; bool hid; unsigned m; /* 'c': the drawing routine */ int id, index, chars; long x, y, w, h; int len; uint8_t text[MaxPiece]; };
+  struct Ev { char kind; bool hid; unsigned m; /* 'c': the drawing routine */ int id, index, chars; long x, y, w, h; int color; /* 'g': 0x1rrggbb, 0 not known */ int len; uint8_t text[MaxPiece]; };
   enum { MaxEv = 192 };
   static Ev Evs[MaxEv]; static int NEv = 0; static LONG Lost = 0; // under Lock
   static void Put(const Ev &e)
@@ -95,13 +95,14 @@ namespace AliceDraw
       else if (e.kind == 'g')
       {
         char cells[360]; int used = 0, t = 0, k = i;
-        for (; k < n && k - i < 8 && Out[k].kind == 'g' && Out[k].m == e.m && Out[k].hid == e.hid; k++)
+        for (; k < n && k - i < 8 && Out[k].kind == 'g' && Out[k].m == e.m && Out[k].hid == e.hid && Out[k].color == e.color; k++)
         {
           const Ev &g = Out[k];
           used += sprintf_s(cells + used, sizeof cells - used, "%s%d:%d:%d:%ld:%ld:%ld:%ld", k > i ? "," : "", g.id, g.index, g.chars, g.x, g.y, g.w, g.h);
           t += Utf8(g.text, g.len, text + t, (int)sizeof text - t);
         }
-        Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=g m=%u hid=%d g=%s text=%s", e.m, e.hid ? 1 : 0, cells, text);
+        char color[12] = ""; if (e.color) sprintf_s(color, " c=%06x", e.color & 0xffffff);
+        Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=g m=%u hid=%d g=%s%s text=%s", e.m, e.hid ? 1 : 0, cells, color, text);
         i = k;
       }
       else if (e.kind == 'x')
@@ -562,7 +563,7 @@ namespace AliceDraw
       else if (NBack && (!On || !Hold || GetTickCount() - HeldAt >= HeldFor)) { Late = On && Hold; GiveBackHeld(); }
       return FrameUpdate();
     }
-    struct Run { bool mine, report; unsigned m; int index, len; long x0, y0, size; uint8_t text[MaxPiece]; };
+    struct Run { bool mine, report; unsigned m; int index, len, color; long x0, y0, size; uint8_t text[MaxPiece]; };
     static void Begin(int sp, void *text, void *font, Run &r)
     {
       const char *s = Str(text);
@@ -571,6 +572,7 @@ namespace AliceDraw
       int at = 0;
       while (at < NBound && Bound[at].sp != sp) at++;
       const int *v = FontValues(font); r.size = v ? v[3] : 0;   // sact_text_metrics_t of the games: red, green, blue, size, weight, face, ...
+      r.color = v ? 0x1000000 | (v[0] & 255) << 16 | (v[1] & 255) << 8 | (v[2] & 255) : 0;
       r.report = Take(Q, (const uint8_t *)s, len, &r.m, &r.index, (unsigned)sp * 1000u + (unsigned)r.size);
       // anything else drawn into a sprite that holds the message (its ruby) is hidden with it, and not reported
       r.mine = r.report || at < NBound;
@@ -592,7 +594,7 @@ namespace AliceDraw
       {
         const int c = CharLen(r.text + at, r.len - at);
         if (NG == MaxGlyphs) break;
-        Ev e = {}; e.kind = 'g'; e.hid = hidden; e.m = r.m; e.id = ++NextId; e.index = r.index + i; e.chars = 1;
+        Ev e = {}; e.kind = 'g'; e.hid = hidden; e.m = r.m; e.id = ++NextId; e.index = r.index + i; e.chars = 1; e.color = r.color;
         e.x = left + xs[i]; e.y = top + r.y0; e.w = ws[i]; e.h = height; e.len = c; memcpy(e.text, r.text + at, (size_t)c);
         if (!Blank(r.text + at, c)) { G[NG].sp = sp; G[NG++].id = e.id; Put(e); }
         at += c;

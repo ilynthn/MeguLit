@@ -185,6 +185,14 @@ test('the characters of a piece become one line with the boxes the engine gave t
  assert.equal(out.length,3);
 });
 
+test('the line carries the colour the game draws it in: the one most of its characters have; none where the engine does not say',()=>{
+ const {l,out}=live([800,600]);
+ l.feed(R+'msg m=1 win=1 text=ああう');
+ l.feed(R+'g m=1 hid=1 g=1:0:1:0:0:24:24,2:1:1:24:0:24:24 c=402010 text=ああ');l.feed(R+'g m=1 hid=1 g=3:2:1:48:0:24:24 c=ff0000 text=う');
+ assert.deepEqual(out.map(r=>[r.text,r.color]),[['ああう','#402010']]);
+ l.feed(R+'gone ids=1,2,3');l.feed(R+'msg m=2 win=1 text=え');l.feed(R+'g m=2 hid=1 g=4:0:1:0:0:24:24 text=え');
+ assert.equal(out.at(-1).text,'え');assert.equal(out.at(-1).color,undefined);
+});
 test('a piece the window stops adding to is given out as far as it was drawn',()=>{
  const {l,out,quiet}=live();
  l.feed(R+'msg m=1 win=0 text=これは長い');

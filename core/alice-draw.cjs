@@ -85,7 +85,7 @@ function viewOf(exe){
 }
 
 const HEAD='ToMe_DRAWRUN engine=alicesoft ev=';
-const GLYPHS=/^g m=(\d{1,10}) hid=([01]) g=([\d:,-]{1,360}) text=([^\u0000-\u001f]{1,200})$/u;
+const GLYPHS=/^g m=(\d{1,10}) hid=([01]) g=([\d:,-]{1,360})(?: c=([0-9a-f]{6}))? text=([^\u0000-\u001f]{1,200})$/u;
 const GONE=/^gone ids=([\d,]{1,400})$/;
 const MSG=/^msg m=(\d{1,10}) win=(-?\d{1,6}) text=([^\u0000-\u001f]{0,400})$/u;
 const blank=ch=>/^[\s　]$/u.test(ch);
@@ -115,13 +115,13 @@ class AliceLive{
    return;
   }
   if((m=GLYPHS.exec(body))){
-   const piece=Number(m[1]),hid=m[2]==='1',chars=[...m[4]];
+   const piece=Number(m[1]),hid=m[2]==='1',color=m[4]||'',chars=[...m[5]];
    let at=0;
    for(const cell of m[3].split(',')){
     const v=cell.split(':').map(Number);
     if(v.length!==7||v.some(n=>!Number.isInteger(n))||v[2]<1||at+v[2]>chars.length)return;
     const [id,index,n,x,y,w,h]=v;
-    this.parts.set(id,{m:piece,index,chars:n,x,y,w,h,text:chars.slice(at,at+n).join(''),hid});
+    this.parts.set(id,{m:piece,index,chars:n,x,y,w,h,text:chars.slice(at,at+n).join(''),hid,color});
     at+=n;
    }
    return this.changed();
@@ -166,10 +166,13 @@ class AliceLive{
   /* a part that carries several characters: its box in equal shares */
   for(const x of all)for(let i=0;i<x.chars;i++)rects.push([Math.round(x.x+x.w*i/x.chars),x.y,Math.round(x.w/x.chars),x.h]);
   const text=rows.map(r=>r.g.map(x=>x.text).join('')).join('\n'),hidden=all.every(x=>x.hid);
-  const key=text+'|'+hidden+'|'+rects.join(';');
+  /* the colour most of the page is drawn in */
+  const inks=new Map();for(const x of all)if(x.color)inks.set(x.color,(inks.get(x.color)||0)+x.chars);
+  const color=[...inks].sort((a,b)=>b[1]-a[1])[0]?.[0]||'';
+  const key=text+'|'+hidden+'|'+color+'|'+rects.join(';');
   if(key===page.sent)return;
   page.sent=key;
-  this.emit(formatChars({engine:'alicesoft',line:page.line,sw,sh,hidden,rects,text}));
+  this.emit(formatChars({engine:'alicesoft',line:page.line,sw,sh,hidden,rects,text,color}));
   const whole=text.replace(/\n/g,'');
   this.timers.clear(this.telling);this.telling=null;
   if(whole===page.said)return;

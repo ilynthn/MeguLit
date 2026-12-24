@@ -419,13 +419,14 @@ int main()
     S::TextPosX = SprX; S::TextPosY = SprY; S::PosX = SprLeft; S::PosY = SprTop;
     PenDc = CreateCompatibleDC(nullptr);
     const std::string first = "\x82\xa0\x82\xa2", second = "\x82\xa4\x82\xa6", blank = "\x81\x40\x81\x40";
-    FontValues font; for (int i = 0; i < 13; i++) font.v[i] = i == 3 ? 24 : i < 3 ? 255 : 100 + i;   // sact_text_metrics_t: red, green, blue, size, weight, face, ...
+    FontValues font; for (int i = 0; i < 13; i++) font.v[i] = i == 3 ? 24 : i < 3 ? 64 >> i : 100 + i;   // sact_text_metrics_t: red, green, blue, size, weight, face, ...
     auto say = [&](const std::string &s, int sp) { Text t; t.p = s.c_str(); S::OnAddString(0, &t); S::OnTextDraw(sp, &t, &font); };
     auto mode = [](LONG hide, LONG hold) { InterlockedExchange(&AliceDraw::Hide, hide); InterlockedExchange(&AliceDraw::Hold, hold); };
     InterlockedExchange(&AliceDraw::On, 1); AliceDraw::Q = Queue{}; AliceDraw::Drain(); Logs.clear();
     mode(0, 1);
     say(first, 7); S::OnFrame(); AliceDraw::Drain();
     Check(Sprites[7].ink == blank && Logged("ev=g m=1 hid=1 g=1:0:1:40:300:24:24,"), "held: the first string is not drawn, and is told with its place");
+    Check(Logged(" c=402010 text="), "and in the colour the game asked for");
     mode(1, 0); Sleep(1600); S::OnFrame();
     Check(Sprites[7].ink == blank, "MeguLit has the line: it stays held");
     Sprites[7].ink.clear(); mode(0, 0); S::OnFrame(); AliceDraw::Drain();
