@@ -137,6 +137,7 @@ test('选项是图片、每项都带条件，选完又跳回同一组（素晴�
  g.hook.choiceBoxes({status:'found',items:[labels[1],labels[2]].map((text,i)=>({text,x0:100,y0:200+i*100,x1:400,y1:240+i*100})),missed:[labels[0],labels[3]],sw:1280,sh:960});
  assert.deepEqual(g.hook.state.hookChoices.items.map(i=>i.text),[labels[1],labels[2]],'去过的不再给出，就不画');
  asked.length=0;g.hook.state.hookChoices=null;g.hook.pageEmptied();feed(g,line(1));t.mock.timers.tick(9000);assert.deepEqual(asked,[],'下一句马上来了就不找');
+ g.hook.pageEmptied();feed(g,line(2).replace('body=','shown='));t.mock.timers.tick(9000);assert.deepEqual(asked,[],'游戏自己画的下一句也一样');
  g.hook.skipHeld(true);g.hook.pageEmptied();t.mock.timers.tick(9000);assert.deepEqual(asked,[],'快进中不看画面');
  g.hook.skipHeld(false);t.mock.timers.tick(1000);assert.deepEqual(asked,[[labels,false]],'快进停在选项上，松开就找');
 });
@@ -150,6 +151,14 @@ test('快进停下时文字流丢了屏幕上那一句：按引擎记录补交�
  feed(g,'cleared=1',drawn(2,'次の行。'));g.hook.deliverSource('次の行。','live');await wait();
  assert.deepEqual(said().slice(2),['次の行。']);
  feed(g,'cleared=2',drawn(3,'消えた行。'),'cleared=3');await wait();assert.equal(said().length,3,'已经清掉的不补');
+});
+
+test('快进停下的那一句由游戏自己画：阅读层知道它在哪，译文跟在它下面，日文不重画；清页时一起收走',t=>{
+ const g=live(t,UNSEEDED);
+ feed(g,`shown=1 at=0 canvas=1280,720 size=24 color=ffffffff pen=${row(5,100,80)} text=なるほど。`);
+ const l=g.page()?.lines;assert.equal(l?.length,1);assert.equal(l[0].text,'なるほど。');assert.ok(l[0].nativeCells.every(Boolean),'日文是游戏的');
+ assert.deepEqual(l[0].rects[0].slice(0,2),[100,80]);
+ feed(g,'cleared=1');assert.deepEqual(g.page().lines,[]);
 });
 
 test('快进松开时最后一句已经先给出来过：停下后照样查它后面的选项',t=>{

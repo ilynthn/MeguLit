@@ -80,8 +80,8 @@ function shown(h,m){
  const s=state(h),was=s.game?.key===m.shown?s.game:null;
  if(m.at!==(was?was.cells.length:0)||m.at+m.cells.length>MAX_CELLS)return;
  const g=s.game=was||{key:m.shown,line:++s.line,cells:[]};
- g.cells.push(...m.cells);s.last=g;unsaid(h);
- h.emit({type:'hookCharRects',engine:m.engine,line:g.line,hidden:false,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:g.cells.map(c=>c.rect),color:m.color,text:g.cells.map(c=>c.ch).join('')});
+ g.cells.push(...m.cells);s.last=g;h.emptiedAt=0;unsaid(h);
+ h.emit({type:'hookCharRects',engine:m.engine,line:g.line,hidden:false,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:g.cells.map(c=>c.rect),color:m.color,text:g.cells.map(c=>c.ch).join(''),...(allowed(h)&&{beside:true})});/* one line left to the game while it is being hidden (the skip key): its translation goes under it */
 }
 /* one click can put several messages on the page (素晴らしき日々's message boards: the poster's row, then the post) while the text stream hands
    over only the last of them. The ones before it are lines too and come before it: -> their texts, each given once */
