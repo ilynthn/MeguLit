@@ -69,6 +69,27 @@ test('青空文庫：头部记号说明、末尾书志去掉，注音转成 ruby
   assert.deepEqual(chapter.ruby[1].map(span => span[2]), ['にぬり', 'は', 'まるばしら', 'きりぎりす']);
 });
 
+test('青空文庫：大見出し下面的中見出し带上部名，部名不丢', () => {
+  const big = name => `［＃２字下げ］${name}［＃「${name}」は大見出し］`, mid = name => `［＃５字下げ］${name}［＃「${name}」は中見出し］`;
+  const titles = (title, ...body) => aozora.parse([title, '作者', '-'.repeat(55), '【テキスト中に現れる記号について】', '-'.repeat(55), ...body, '底本：「本」'].join('\n'))
+    .chapters.map(chapter => chapter.title + '/' + chapter.paragraphs.join(''));
+  /* 『こころ』的排法 */
+  assert.deepEqual(titles('こころ', big('上　先生と私'), '', mid('一'), 'ア', mid('二'), 'イ', big('中　両親と私'), mid('一'), 'ウ'),
+    ['上　先生と私　一/ア', '上　先生と私　二/イ', '中　両親と私　一/ウ']);
+  /* 『人間失格』：有的部不分章 */
+  assert.deepEqual(titles('人間失格', big('第二の手記'), 'ア', big('第三の手記'), mid('一'), 'イ', '［＃中見出し］二［＃中見出し終わり］', 'ウ', '［＃大見出し］あとがき［＃大見出し終わり］', 'エ'),
+    ['第二の手記/ア', '第三の手記　一/イ', '第三の手記　二/ウ', 'あとがき/エ']);
+  /* 书名写成大見出し，和只有中見出し的书 */
+  assert.deepEqual(titles('河童', big('河童'), mid('序'), 'ア', mid('一'), 'イ'), ['序/ア', '一/イ']);
+  assert.deepEqual(titles('坊っちゃん', mid('一'), 'ア', mid('二'), 'イ'), ['一/ア', '二/イ']);
+  /* 『三国志』：部名里有「」 */
+  assert.deepEqual(titles('三国志', big('春園走獣'), mid('一'), 'ア', big('白面郎「曹操」'), mid('一'), 'イ', big('牛と「いなご」'), mid('一'), 'ウ'),
+    ['春園走獣　一/ア', '白面郎「曹操」　一/イ', '牛と「いなご」　一/ウ']);
+  /* 『遠野物語』：認不出的大見出し后面，不再挂前一个部名 */
+  for (const note of ['一一九［＃「一一九」は同行大見出し］　遠野郷の', '［＃窓大見出し］一一九［＃窓大見出し終わり］　遠野郷の', '［＃ここから大見出し］\n一一九\n［＃ここで大見出し終わり］'])
+    assert.deepEqual(titles('遠野物語', big('題目'), mid('地勢'), 'ア', note, mid('橋ほめ'), 'イ').map(name => name.split('/')[0]), ['題目　地勢', '橋ほめ']);
+});
+
 test('导入书架：青空文庫 TXT 的第一段就是正文第一句', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'novel-aozora-'));
   const db = openStore(root);
