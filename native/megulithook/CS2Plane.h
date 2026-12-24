@@ -93,12 +93,31 @@ inline bool Sentence(const std::string &s, bool wide) {
   }
   return false;
 }
+// the same in a language with Latin letters: a letter, and what ends or parts a sentence
+inline bool LatinSentence(const std::string &s) {
+  bool letter = false, mark = false;
+  for (size_t i = 0; i < s.size(); i++) {
+    if (s[i] == '\\') { i += Code(s, i) - 1; continue; }
+    if ((s[i] | 0x20) >= 'a' && (s[i] | 0x20) <= 'z') letter = true;
+    else if (letter && strchr(".!?,\"", s[i])) mark = true;
+  }
+  return letter && mark;
+}
+// the engine's text from one of its two encodings to the other (a script in Shift-JIS, a window in UTF-8)
+inline std::string Recoded(const std::string &s, bool wide) {
+  std::wstring u(s.size(), 0); std::string out(s.size() * 3, 0);
+  u.resize(MultiByteToWideChar(wide ? CP_UTF8 : 932, 0, s.data(), (int)s.size(), &u[0], (int)u.size()));
+  if (u.empty()) return std::string();
+  out.resize(WideCharToMultiByte(wide ? 932 : CP_UTF8, 0, u.data(), (int)u.size(), &out[0], (int)out.size(), nullptr, nullptr));
+  return out;
+}
 
 // ---- the planes ----
 struct Said { std::uint32_t kind; std::uintptr_t a, w, x; std::string text, blank; bool hidden; }; // kind: the message, from the plane's first one
 struct Plane {
   std::uintptr_t self = 0; int cls = 0; std::vector<Said> said;
   bool dialogue = false;                      // it has shown a line of the script
+  bool second = false;                        // the same line in another language, under it: hidden with it, never read
   bool refused = false;                       // the host does not take the line on it: the game's text stays until it is cleared
   bool cleared = false; DWORD goneAt = 0;     // empty, or off the screen, since
   bool shown = true;                          // on screen (its "disp"); what was missed before the hook counts as shown
@@ -108,11 +127,14 @@ struct Plane {
 static CS2PlaneSig::Hit Hits[CS2PlaneSig::Count]; static std::uintptr_t Updates[CS2PlaneSig::Count] = {};
 // The script's last lines, as the engine wrote them. taken: a message window has it, so a plane that comes with it later is the
 // game's own list of what was said (the backlog, a save's preview)
-struct Line { std::string text; bool taken; };
+struct Line { std::string text, other; bool wide, taken; const std::string &in(bool w) const { return w == wide ? text : other; } }; // other: in the other encoding
 static std::vector<Plane> Planes; static std::vector<Line> Script;
 static SRWLOCK Lock = SRWLOCK_INIT;
 static volatile LONG Armed = 0, Hooked = 0, On = 0, Keep = 0, Off = 0, Leaving = 0, Spoke = 0, Inside = 0, Unseen = 0;
 static std::uintptr_t Speaker = 0; static int SpeakerClass = 0; static bool Away = true; // the plane that spoke last; the reader was told its window is empty (or nothing yet)
+// A game in several languages has a plane for each in the same window and gives them their lines one after the other, also the one it
+// does not show. The first is the window's; a plane that is given a line before the next frame of that one has the second language
+static std::uintptr_t First = 0; static int FirstClass = 0; static bool Given = false;
 static DWORD Replaying = 0; // the thread that is sending a plane its own messages again
 // the message the hook runtime is in, for the host's answer to it
 static hook_context *Now = nullptr; static std::uintptr_t NowText = 0, NowSelf = 0;
@@ -136,27 +158,28 @@ static void Leave(const char *why) {
   Msg::Log("ToMe_DRAWRUN engine=cs2 plane=off");
 }
 // A string of the script (EmbedCS2, not a name or an option); `dialogue` = the hook takes it for a line. Each line passes there
-// twice, once in another role and further ahead. True = this layer gives it when it goes on screen
+// twice, once in another role and further ahead. Latin text comes with dialogue=false and is only kept to know its plane by. True = this layer gives it when it goes on screen
 static bool Scenario(const char *raw, bool dialogue, bool wide) {
   if (!Owns()) return false;
   std::string line(raw); const bool sentence = Sentence(line, wide);
-  if (!dialogue && !sentence) return false;
+  if (!dialogue && !sentence && !LatinSentence(line)) return false;
+  const std::string other = Recoded(line, wide);
   AcquireSRWLockExclusive(&Lock);
   if (Script.size() >= 32) Script.erase(Script.begin());
   bool taken = false; for (const auto &s : Script) if (s.taken && s.text == line) taken = true; // its second pass
-  Script.push_back({line, taken});
+  Script.push_back({line, other, wide, taken});
   ReleaseSRWLockExclusive(&Lock);
   if (!Spoke && sentence && InterlockedIncrement(&Unseen) > MostUnseen) { Leave("the script's lines go to no text plane"); return false; }
   return true;
 }
 static bool Lives(std::uintptr_t self, int cls) { __try { return self && *(std::uint32_t *)self == Hits[cls].vtable; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
 // A line that no window has had yet makes a plane the message window. One it had already does so only when that window is made again
-static bool FromScript(std::uintptr_t self, const std::string &text) {
+static bool FromScript(std::uintptr_t self, const std::string &text, bool wide) {
   const bool again = self == Speaker || !Lives(Speaker, SpeakerClass);
-  for (const auto &s : Script) if ((again || !s.taken) && s.text.size() >= 4 && text.size() >= s.text.size() && !text.compare(0, s.text.size(), s.text)) return true;
+  for (const auto &s : Script) { const auto &line = s.in(wide); if ((again || !s.taken) && line.size() >= 4 && text.size() >= line.size() && !text.compare(0, line.size(), line)) return true; }
   return false;
 }
-static void Take(const std::string &text) { for (auto &s : Script) if (s.text.size() >= 4 && text.find(s.text) != std::string::npos) s.taken = true; }
+static void Take(const std::string &text, bool wide) { for (auto &s : Script) { const auto &line = s.in(wide); if (line.size() >= 4 && text.find(line) != std::string::npos) s.taken = true; } }
 static std::string PageOf(const Plane &p) {
   std::string page;
   for (const auto &s : p.said) if (!s.text.empty()) page += Clean(s.text, Classes[p.cls].wide);
@@ -181,7 +204,7 @@ static void Message(hook_context *c, HookParam *hp, TextBuffer *buffer, uintptr_
   AcquireSRWLockExclusive(&Lock);
   Plane *p = Of(self);
   if (!p) {
-    if (Planes.size() >= MostPlanes) { auto old = Planes.begin(); while (old != Planes.end() && old->dialogue) ++old; Planes.erase(old == Planes.end() ? Planes.begin() : old); } // a backlog has a plane for each row
+    if (Planes.size() >= MostPlanes) { auto old = Planes.begin(); while (old != Planes.end() && (old->dialogue || old->second)) ++old; Planes.erase(old == Planes.end() ? Planes.begin() : old); } // a backlog has a plane for each row
     Planes.emplace_back(); p = &Planes.back(); p->self = self; p->cls = k;
   }
   bool speaks = false;
@@ -191,7 +214,7 @@ static void Message(hook_context *c, HookParam *hp, TextBuffer *buffer, uintptr_
     if (on && !p->shown && p->dialogue && !p->cleared && Owns()) { if (p->waiting) speaks = true; else if (self == Speaker) Told(true); }
     p->shown = on;
   } else if (clear) {
-    if (kind == CS2PlaneSig::Setup) p->dialogue = false; // a new text object, maybe another window's: the script says again
+    if (kind == CS2PlaneSig::Setup) p->dialogue = p->second = false; // a new text object, maybe another window's: the script says again
     if (!p->said.empty() || !p->cleared) p->goneAt = GetTickCount();
     p->said.clear(); p->refused = p->waiting = p->drawn = false; p->cleared = true;
   } else if (draw) { p->drawn = true; p->pause = c->stack[TextArgument];
@@ -199,9 +222,11 @@ static void Message(hook_context *c, HookParam *hp, TextBuffer *buffer, uintptr_
     Said s = {kind, (std::uintptr_t)c->stack[1], (std::uintptr_t)c->stack[3], (std::uintptr_t)c->stack[5], raw, std::string(), false};
     if (text) {
       s.blank = Blank(raw, cls.wide); p->cleared = false;
-      if (!p->dialogue && Owns() && Sentence(raw, cls.wide) && FromScript(self, raw)) p->dialogue = true;
-      if (p->dialogue) Take(raw);
-      s.hidden = p->dialogue && !p->refused && !Shows();
+      const bool beside = Given && First != self && Lives(First, FirstClass);
+      if (!p->dialogue && Owns() && (Sentence(raw, cls.wide) || LatinSentence(raw)) && FromScript(self, raw, cls.wide)) (beside ? p->second : p->dialogue) = true;
+      if (p->dialogue || p->second) Take(raw, cls.wide);
+      if (p->dialogue && !beside) { First = self; FirstClass = k; Given = true; }
+      s.hidden = (p->dialogue || p->second) && !p->refused && !Shows();
     }
     p->said.push_back(s);
     if (s.hidden) c->stack[TextArgument] = (uintptr_t)p->said.back().blank.c_str(); // before any answer: the host cannot answer the line that makes it choose this stream
@@ -255,9 +280,11 @@ static void Tick(std::uintptr_t self) {
   if (Replaying == GetCurrentThreadId()) return;
   Plane again; bool stale = false;
   AcquireSRWLockExclusive(&Lock);
+  if (self == First) Given = false;
   Plane *p = Of(self);
-  if (p && p->dialogue) {
-    const bool hide = !Shows() && !p->refused;
+  if (p && (p->dialogue || p->second)) {
+    const Plane *main = p->second ? Of(First) : nullptr;
+    const bool hide = !Shows() && !p->refused && !(main && main->refused);
     for (auto &s : p->said) if (!s.text.empty() && s.hidden != hide) { s.hidden = hide; stale = true; }
     if (stale) again = *p;
     // the line left and none came that can be seen: the window is closed, a chapter title, a scene without text
@@ -283,7 +310,7 @@ static bool Slot(std::uint32_t vtable, std::uintptr_t value) {
 static bool Blanked() {
   bool any = false;
   AcquireSRWLockShared(&Lock);
-  for (const auto &p : Planes) if (p.dialogue) for (const auto &s : p.said) if (s.hidden) any = true;
+  for (const auto &p : Planes) for (const auto &s : p.said) if (s.hidden) any = true;
   ReleaseSRWLockShared(&Lock);
   return any;
 }
@@ -322,7 +349,7 @@ static bool Asked() {
 }
 static void Install() {
   if (Hooked || Off) return;
-  static const std::uintptr_t mine[CS2PlaneSig::Count] = {(std::uintptr_t)Update<0>, (std::uintptr_t)Update<1>, (std::uintptr_t)Update<2>};
+  static const std::uintptr_t mine[CS2PlaneSig::Count] = {(std::uintptr_t)Update<0>, (std::uintptr_t)Update<1>, (std::uintptr_t)Update<2>, (std::uintptr_t)Update<3>};
   int n = 0;
   for (int i = 0; i < CS2PlaneSig::Count; i++) {
     if (!Hits[i].message) continue;
@@ -362,7 +389,7 @@ static void Arm(std::uintptr_t base) {
   /* a new bridge connected to this process: the old one took every hook out with it (YurisMessage.h Arm). What went by meanwhile
      was not seen */
   if (InterlockedExchange(&Armed, 1)) {
-    AcquireSRWLockExclusive(&Lock); Planes.clear(); Script.clear(); ReleaseSRWLockExclusive(&Lock);
+    AcquireSRWLockExclusive(&Lock); Planes.clear(); Script.clear(); Given = false; ReleaseSRWLockExclusive(&Lock);
     InterlockedExchange(&Spoke, 0); InterlockedExchange(&Unseen, 0); InterlockedExchange(&Leaving, 0); InterlockedExchange(&Off, 0); InterlockedExchange(&Hooked, 0); Away = true;
     return;
   }

@@ -34,14 +34,14 @@ function translatedOnly(dir,exe){
 function detect(dir,exe){
  dir=path.resolve(String(dir||''));
  const manifest=readManifest(dir);
- if(manifest)return {state:'imported',adapter:manifest.adapter,files:manifest.files.length,exe:manifest.exe,...(manifest.state==='writing'?{unfinished:true}:{})};
+ if(manifest)return {state:'imported',adapter:manifest.adapter,files:manifest.files.length,exe:manifest.exe,...(manifest.state==='writing'?{unfinished:true}:manifest.state==='undoing'?{undoing:true}:{})};
  if(!translatedOnly(dir,exe))return null;
  const adapter=adapterOf(dir);
  if(!adapter)return {state:'translated-only'};
  return {state:'importable',adapter:adapter.id,scripts:names(dir).filter(n=>adapter.script.test(n))};
 }
 
-function writeAtomic(file,data){const tmp=file+'.megulit-tmp';fs.writeFileSync(tmp,data);fs.renameSync(tmp,file);}
+function writeAtomic(file,data){const tmp=file+'.megulit-tmp';try{fs.writeFileSync(tmp,data);fs.renameSync(tmp,file);}catch(error){fs.rmSync(tmp,{force:true});throw error;}}
 
 // source: the Japanese original's game program, picked by the user (usually in another folder or on another drive).
 function plan(dir,exe,source){
@@ -79,23 +79,27 @@ function preview(dir,exe,source){
  return {state:'preview',replace,add,remove:[],exe:p.exeName,changes:replace.length+add.length};
 }
 function apply(dir,exe,source){
- const p=plan(dir,exe,source),backup=path.join(p.dir,BACKUP_DIR);
+ const p=plan(dir,exe,source),backup=path.join(p.dir,BACKUP_DIR),done=[];
+ const entries=p.files.map(f=>({file:f.name,originalSha256:f.current?sha(f.current):'',importedSha256:sha(f.data)}));
+ const manifest={version:1,adapter:p.adapter.id,at:new Date().toISOString(),exe:p.exeName,addedExe:p.addExe,exeSha256:sha(p.exeData),previousExe:path.basename(String(exe||'')),files:entries};
+ const record=m=>writeAtomic(manifestPath(p.dir),Buffer.from(JSON.stringify(m,null,1)));
  fs.mkdirSync(backup,{recursive:true});
- const entries=[];
  try{
+  // before the first game file changes, so restore() can finish an import that was cut off (as #2190 for the other imports)
+  record({...manifest,state:'writing'});
   for(const f of p.files){
    if(f.current)fs.writeFileSync(path.join(backup,f.name),f.current);
-   writeAtomic(path.join(p.dir,f.name),f.data);
-   entries.push({file:f.name,originalSha256:f.current?sha(f.current):'',importedSha256:sha(f.data)});
+   writeAtomic(path.join(p.dir,f.name),f.data);done.push(f);
   }
-  if(p.addExe)writeAtomic(p.exeTarget,p.exeData);
+  if(p.addExe){writeAtomic(p.exeTarget,p.exeData);done.push({name:p.exeName,current:null});}
+  record(manifest);
  }catch(error){
-  // Put back what was already written so a half import never leaves the game unreadable.
-  for(const e of entries){const keep=path.join(backup,e.file),target=path.join(p.dir,e.file);try{if(e.originalSha256)writeAtomic(target,fs.readFileSync(keep));else fs.rmSync(target,{force:true});}catch{}}
+  // Put back what was already written so a half import never leaves the game unreadable. What cannot be put back now stays in the backup.
+  let failed=false;
+  for(const f of done){const target=path.join(p.dir,f.name);try{if(f.current)writeAtomic(target,f.current);else fs.rmSync(target,{force:true});}catch{failed=true;}}
+  if(failed)throw Error('IMPORT_ROLLBACK_INCOMPLETE');
   fs.rmSync(backup,{recursive:true,force:true});throw error;
  }
- const manifest={version:1,adapter:p.adapter.id,at:new Date().toISOString(),exe:p.exeName,addedExe:p.addExe,exeSha256:sha(p.exeData),previousExe:path.basename(String(exe||'')),files:entries};
- writeAtomic(manifestPath(p.dir),Buffer.from(JSON.stringify(manifest,null,1)));
  return {imported:entries.length,exe:p.exeTarget,previousExe:path.join(p.dir,manifest.previousExe)};
 }
 
@@ -103,9 +107,11 @@ function restore(dir){
  dir=path.resolve(String(dir||''));
  const manifest=readManifest(dir);if(!manifest)throw Error('NOT_APPLIED');
  const backup=path.join(dir,BACKUP_DIR),skipped=[];let restored=0;
+ if(manifest.state==='writing')for(const name of [...manifest.files.map(e=>e.file),manifest.exe])fs.rmSync(path.join(dir,name+'.megulit-tmp'),{force:true});
  for(const e of manifest.files){
   const target=path.join(dir,e.file),keep=path.join(backup,e.file),now=isFile(target)?sha(fs.readFileSync(target)):'';
   if(now===e.originalSha256){restored++;continue;}
+  if(!fs.existsSync(target)&&isFile(keep)&&sha(fs.readFileSync(keep))===e.originalSha256){writeAtomic(target,fs.readFileSync(keep));restored++;continue;} // the player deleted ours
   if(now!==e.importedSha256){skipped.push(e.file);continue;}
   if(e.originalSha256){if(!isFile(keep)){skipped.push(e.file);continue;}writeAtomic(target,fs.readFileSync(keep));}
   else fs.rmSync(target,{force:true});

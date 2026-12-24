@@ -39,6 +39,7 @@ function resolveHref(base, href) {
 }
 
 /* ---- 正文：<ruby> 先摘出来（EPUB 的注音比重新分词准），其余标签按块级换行 ---- */
+const SVG_MARK = /\u0000SVG\d+\u0000/g;
 function htmlToBlocks(html) {
   const found = [];
   const annotations = [];
@@ -50,7 +51,9 @@ function htmlToBlocks(html) {
   let text = String(html || '')
     .replace(/<\?xml[^>]*\?>/gi, '')
     .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<(script|style|head|svg|nav|math)\b[\s\S]*?<\/\1>/gi, ' ')
+    /* 整页插图常写成 <svg><image xlink:href="…"/></svg>。它不切开段落，也不单独算一章：段号、章号要和以前导入的一样 */
+    .replace(/<(?:[\w.-]+:)?image\b[^>]*>/gi, tag => `\u0000SVG${found.push({ src: attr(tag, 'href'), svg: true }) - 1}\u0000`)
+    .replace(/<(script|style|head|svg|nav|math)\b[\s\S]*?<\/\1>/gi, (block, tag) => ' ' + (/^svg$/i.test(tag) ? block.match(SVG_MARK) || [] : []).join(''))
     /* EPUB 里的插图先摘成占位符，等段落切完再按位置插回去 */
     .replace(/<img\b[^>]*>/gi, tag => {
       const src = attr(tag, 'src');
@@ -59,7 +62,7 @@ function htmlToBlocks(html) {
       return `\n\u0000IMG${found.length - 1}\u0000\n`;
     })
     .replace(/<ruby\b[^>]*>([\s\S]*?)<\/ruby>/gi, (_, inner) => {
-      const markup = inner.replace(/<rp\b[^>]*>[\s\S]*?<\/rp>/gi, '');
+      const markup = inner.replace(/<rp\b[^>]*>[\s\S]*?<\/rp>/gi, '').replace(SVG_MARK, '');
       let cursor = 0;
       let result = '';
       let parts = [];
@@ -91,7 +94,13 @@ function htmlToBlocks(html) {
       if (img) { img.after = paragraphs.length; images.push(img); }
       continue;
     }
-    const line = raw.replace(/[ \t\u3000]+/g, ' ').trim();
+    let written = false;
+    for (const part of raw.split(/(\u0000SVG\d+\u0000)/)) {
+      const id = /^\u0000SVG(\d+)\u0000$/.exec(part)?.[1];
+      if (id) images.push({ ...found[Number(id)], after: paragraphs.length + (written ? 1 : 0) });
+      else if (part.trim()) written = true;
+    }
+    const line = raw.replace(SVG_MARK, '').replace(/[ \t\u3000]+/g, ' ').trim();
     if (!line) continue;
     const spans = [];
     let cursor = 0;
@@ -295,6 +304,7 @@ async function readEpub(file, { textOnly = false, sourcesOnly = false } = {}) {
   for (const entry of toc) if (!tocMap.has(entry.href)) tocMap.set(entry.href, entry.title);
 
   const chapters = [];
+  let plates = []; // 只有 svg 插图的页，放到下一章开头；后面没有章了，放到最后一章末尾
   const byHref = new Map(items.filter(isDocument).map(item => [resolveHref(base, item.href), item]));
   const order = spine.order.length ? spine.order : [...new Set(toc.map(entry => byHref.get(entry.href)).filter(Boolean))];
   const squash = value => String(value || '').replace(/[\s\u3000]+/g, '');
@@ -304,22 +314,26 @@ async function readEpub(file, { textOnly = false, sourcesOnly = false } = {}) {
     if (!html) continue;
     const blocks = htmlToBlocks(html);
     const paragraphs = blocks.paragraphs;
-    if (!paragraphs.length && !blocks.images.length) continue;
+    const images = blocks.images.map(img => ({ ...img, href: resolveHref(path.posix.dirname(href), img.src) })).filter(img => !img.svg || find(img.href));
+    if (!paragraphs.length && images.every(img => img.svg)) { plates.push(...images); continue; }
     const chapterTitle = tocMap.get(href) || firstHeading(html) || '';
     /* 正文第一行常常就是章名本身，和目录标题重复，去掉 */
     if (chapterTitle && paragraphs.length > 1 && squash(paragraphs[0]) === squash(chapterTitle)) {
       paragraphs.shift();
       blocks.ruby.shift();
-      for (const img of blocks.images) img.after = Math.max(0, img.after - 1);
+      for (const img of images) img.after = Math.max(0, img.after - 1);
     }
     chapters.push({
       title: chapterTitle,
       paragraphs,
       ...(textOnly || blocks.ruby.some(spans => spans.length) ? { ruby: blocks.ruby } : {}),
-      images: blocks.images.map(img => ({ after: img.after, href: resolveHref(path.posix.dirname(href), img.src) }))
+      images: [...plates.map(({ href }) => ({ after: 0, href })), ...images.map(({ after, href }) => ({ after, href }))]
     });
+    plates = [];
   }
   if (!chapters.length) throw Error('NOVEL_EPUB_CONTENT');
+  const last = chapters.at(-1);
+  last.images.push(...plates.map(({ href }) => ({ after: last.paragraphs.length, href })));
   if (textOnly) return { chapters };
 
   /* 插图实体：按 href 去重，交给导入层落盘 */

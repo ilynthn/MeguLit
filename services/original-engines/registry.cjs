@@ -47,7 +47,8 @@ const ENGINES=[
  {name:'KiriKiri',hook:true,test:f=>f.has(/\.xp3$/i)},
  {name:'SiglusEngine',hook:true,test:f=>f.has(/^scene\.pck$/i)||f.has(/^siglusengine.*\.exe$/i)||f.has(/^scene.*\.pck$/i)&&!f.magicAny(/^scene.*\.pck$/i,'GDPC')},
  {name:'RealLive',hook:true,test:f=>f.has(/^seen\.txt$/i)||f.has(/^reallive.*\.exe$/i)},
- {name:'CatSystem2',hook:true,test:f=>f.has(/^cs2conf\.dll$/i)||(f.has(/\.int$/i)&&f.has(/^cs2.*\.exe$/i))},
+ /* 2026-12-24 NEKOPARA Vol. 3: the program renamed and only cs2confx.dll beside it; the scripts' own archive names the engine */
+ {name:'CatSystem2',hook:true,test:f=>f.has(/^cs2conf\.dll$/i)||(f.has(/\.int$/i)&&f.has(/^cs2.*\.exe$/i))||f.magic(/^scene\.int$/i,'KIF\0')&&program(f)},
  {name:'Artemis',hook:true,test:f=>f.has(/\.pfs(\.\d+)?$/i)},
  /* E578 or a data*.dat / *.lib that opens as a Malie archive (plain LIB / LIBU, or LIBP with one of the known title keys) */
  {name:'Malie',hook:true,test:f=>f.has(/^malie\.ini$/i)||f.has(/\.lib$/i)&&f.has(/^malie.*\.exe$/i)||(f.has(/^data\d*\.dat$|\.lib$/i)||f.sub('data',/^data\d*\.dat$|\.lib$/i))&&f.inspect(dir=>require('./malie.cjs').probe(dir))},

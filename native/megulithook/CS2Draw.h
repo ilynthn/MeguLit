@@ -32,7 +32,7 @@
 #include "MinHook.h"
 #include "CS2DrawSig.h"
 namespace CS2Draw {
-using CS2DrawSig::DirectSlot; using CS2DrawSig::OriginMax; using CS2DrawSig::Slots; // slots 0..3: origin composers, slot 4: the direct one
+using CS2DrawSig::DirectSlot; using CS2DrawSig::OriginMax; using CS2DrawSig::Slots; // slots 0..3: origin composers, slots 4 and 5: the direct ones
 static void *Original[Slots] = {};
 static uintptr_t HookAt[Slots] = {};
 static CS2DrawSig::Hit Sig[Slots] = {};
@@ -184,7 +184,7 @@ static bool ReadGlyph(int slot, const DWORD *frame, Glyph &g) {
 }
 static void __stdcall OnGlyph(int slot, const DWORD *frame) {
   Glyph g; if (!ReadGlyph(slot, frame, g)) return;
-  int shape = slot == DirectSlot ? 1 : 0;
+  int shape = slot >= DirectSlot ? 1 : 0;
   AcquireSRWLockExclusive(&Lock);
   RunState &r = Cur;
   bool same = r.chars && r.shape == shape && r.ox == g.ox && r.oy == g.oy && g.rec > r.last && g.rec - r.last <= 0x400;
@@ -222,7 +222,8 @@ CS2DRAW_GATE(GateOrigin0, 0)
 CS2DRAW_GATE(GateOrigin1, 1)
 CS2DRAW_GATE(GateOrigin2, 2)
 CS2DRAW_GATE(GateOrigin3, 3)
-CS2DRAW_GATE(GateDirect, 4)
+CS2DRAW_GATE(GateDirect0, 4)
+CS2DRAW_GATE(GateDirect1, 5)
 #undef CS2DRAW_GATE
 // the module's executable sections
 static bool FindInImage(uintptr_t base) {
@@ -236,7 +237,7 @@ static bool FindInImage(uintptr_t base) {
   }
   int slot[Slots], origin, direct; bool same;
   if (!CS2DrawSig::Assign(hits, n, counted, slot, origin, direct, same)) {
-    Msg::Log("ToMe_DRAWRUN engine=cs2 off: %d origin / %d direct composers%s (want 1 to %d / at most 1, one record layout)", origin, direct, counted > n ? " and more" : !same ? ", record layouts differ" : "", (int)OriginMax);
+    Msg::Log("ToMe_DRAWRUN engine=cs2 off: %d origin / %d direct composers%s (want 1 to %d / at most %d, one record layout)", origin, direct, counted > n ? " and more" : !same ? ", record layouts differ" : "", (int)OriginMax, (int)CS2DrawSig::DirectMax);
     return false;
   }
   for (int s = 0; s < Slots; s++) { HookAt[s] = slot[s] < 0 ? 0 : at[slot[s]]; if (slot[s] >= 0) Sig[s] = hits[slot[s]]; }
@@ -244,7 +245,7 @@ static bool FindInImage(uintptr_t base) {
 }
 static void Install() {
   if (InterlockedExchange(&Installed, 1)) return;
-  void *gates[Slots] = {(void *)GateOrigin0, (void *)GateOrigin1, (void *)GateOrigin2, (void *)GateOrigin3, (void *)GateDirect};
+  void *gates[Slots] = {(void *)GateOrigin0, (void *)GateOrigin1, (void *)GateOrigin2, (void *)GateOrigin3, (void *)GateDirect0, (void *)GateDirect1};
   for (int sh = 0; sh < Slots; sh++) {
     if (!HookAt[sh]) continue;
     if (MH_CreateHook((void *)HookAt[sh], gates[sh], &Original[sh]) != MH_OK || MH_EnableHook((void *)HookAt[sh]) != MH_OK) {
@@ -254,7 +255,7 @@ static void Install() {
     }
     const auto &s = Sig[sh];
     Msg::Log("ToMe_DRAWRUN engine=cs2 on: %s %p rec=%d char=+%x size=+%x x=+%x y=+%x colour=+%x origin=[esp+%x] classes=%d",
-             sh == DirectSlot ? "direct" : "origin", (void *)HookAt[sh], s.rec, s.chr, s.size, s.x, s.y, s.colour, s.ox, VtCount);
+             sh >= DirectSlot ? "direct" : "origin", (void *)HookAt[sh], s.rec, s.chr, s.size, s.x, s.y, s.colour, s.ox, VtCount);
   }
 }
 static bool RolesAsked() {

@@ -38,6 +38,13 @@ test('draw.inkIsText off takes near black for an outline (main); on, the engine\
  for(const ink of [false,true])assert.deepEqual(paint(ink,{},'#3c4a6a'),['#3c4a6a','#3c4a6a']);
 });
 
+/* Light.vn 2026-12-24: the engine side reads the colour of the text box itself; black text on a pale box came out white with an outline */
+test('Light.vn without a calibration: the black text of the game stays black',t=>{
+ const S=require('../web/reader/modules/game-style.js'),p={draw:{...require('../core/profiles/engines/lightvn.cjs').uncalibrated.draw}};
+ globalThis.MeguLitProfile={get:(k,d)=>Profiles.get(p,k,d)};t.after(()=>delete globalThis.MeguLitProfile);
+ assert.equal(S.linePaint({...S.defaults},'ん？　どしたの？','#000000')?.color,'#000000');
+});
+
 /* page.rowContinues (KAG [l]: a click wait inside a row, the next line goes on in the same row, right of it) */
 function rowsRig(profile){
  const pages=[],P=Object.create(OverlayPlacement.prototype);
