@@ -42,7 +42,7 @@ namespace Il2cppUiHide
     if (Get(runtime, (p + "domain_get").c_str(), LM.domain) && p == "mono_") Get(runtime, "mono_type_get_object", LM.objectIn);
     else Get(runtime, (p + "type_get_object").c_str(), LM.object);
   }
-  static void *CameraClass = nullptr, *GroupClass = nullptr; // UnityEngine.Camera and CanvasGroup, looked up with the owner hooks
+  static void *CameraClass = nullptr, *GroupClass = nullptr, *ClickClass = nullptr; // UnityEngine.Camera, CanvasGroup and IPointerClickHandler, looked up with the owner hooks
 
   /* A component taken for the dialogue. sentences: how many different texts stood in it; from the second one on it stays one when the
      bridge moves on to another stream (a game with an ADV and an NVL window). words: what it said when last set, without the tags;
@@ -296,11 +296,15 @@ namespace Il2cppUiHide
     bool shown = true;
     return canvas && (Read(canvas, "get_isActiveAndEnabled", shown) || Read(canvas, "get_enabled", shown)) && !shown;
   }
+  static void *TypeOf(void *klass)
+  {
+    void *type = klass && LM.type ? LM.type(klass) : nullptr;
+    return !type ? nullptr : LM.object ? LM.object(type) : LM.objectIn ? LM.objectIn(LM.domain(), type) : nullptr;
+  }
   // The alpha of the canvas groups above, asked one by one: a build that stripped GetInheritedAlpha still fades its windows with them
   static float GroupsAlpha(void *component)
   {
-    void *type = GroupClass && LM.type ? LM.type(GroupClass) : nullptr;
-    type = !type ? nullptr : LM.object ? LM.object(type) : LM.objectIn ? LM.objectIn(LM.domain(), type) : nullptr;
+    void *type = TypeOf(GroupClass);
     void *holder = type ? Call(component, "get_gameObject") : nullptr;
     float alpha = 1;
     for (int i = 0; holder && i < 16; i++)
@@ -382,6 +386,12 @@ namespace Il2cppUiHide
   }
 
   static std::wstring ObjectName(void *component) { return NameOf(Call(component, "get_gameObject")); }
+  // its own name and that of the object it sits in: tells a window's text from another text called as shortly ("Text")
+  static std::wstring PlaceName(void *component)
+  {
+    const auto above = Above(component, 1);
+    return ObjectName(component) + L"/" + (above.empty() ? std::wstring() : NameOf(Call(above[0], "get_gameObject")));
+  }
   /* One of several like it in the same place: a row of the backlog or of a list, all made from one template */
   static bool OneOfMany(const Plate &plate)
   {
@@ -413,18 +423,38 @@ namespace Il2cppUiHide
   static bool Aside(const Plate &p)
   {
     const std::wstring words = Words(p.component);
-    if (!Speaker(ObjectName(p.component))) return SystemText(words) || OneOfMany(p);
+    if (!Speaker(PlaceName(p.component))) return SystemText(words) || OneOfMany(p);
     return ((Read16.empty() || Read16.back() != words) && Logged(words)) || OneOfMany(p); // the last line again: its window was built anew
+  }
+  /* a box of the game's own: something to press sits right beside its text (「《資料》が更新されました！」 [更新ページを開く]) */
+  static bool Pressed(const Plate &p)
+  {
+    void *type = TypeOf(ClickClass);
+    if (!type) return false;
+    for (void *t : Above(p.component, 3))
+    {
+      for (auto &b : Bodies) for (void *over : Above(b.component, 12)) if (over == t) return false; // the whole screen's
+      bool all = false;
+      void *args[] = {type, &all}, *box = Call(t, "get_gameObject");
+      if (Call(box, "GetComponentInChildren", args, 2) || Call(box, "GetComponentInChildren", args, 1)) return true;
+    }
+    return false;
   }
   static void Learn(const Plate &p)
   {
     for (size_t i = Bodies.size(); i-- > 0;)
       if ((Bodies[i].sentences < 2 && !Seeable(Bodies[i].component)) || (Bodies.size() >= 4 && !i)) { A.gc_free(Bodies[i].handle); Bodies.erase(Bodies.begin() + i); }
-    Bodies.push_back({p.component, Keep(p.component), {}, 0, p.order, Words(p.component), p.order, ObjectName(p.component)});
-    Msg::Log(L"ToMe_UIHIDE dialogue component %p%ls %ls", p.component, p.owner ? L" (framework)" : L"", ObjectName(p.component).substr(0, 60).c_str());
+    Bodies.push_back({p.component, Keep(p.component), {}, 0, p.order, Words(p.component), p.order, PlaceName(p.component)});
+    Msg::Log(L"ToMe_UIHIDE dialogue component %p%ls %ls", p.component, p.owner ? L" (framework)" : L"", PlaceName(p.component).substr(0, 60).c_str());
   }
+  /* The text calls the bridge chose. It chooses one caller of the call (the context), and not always the window's: 2026-12-24 (live)
+     it stayed with the title's buttons in one start out of eight and moved to the log's rows with every look at them. Which component
+     speaks is found here. */
+  static std::vector<uint64_t> Setters;
   static void FindBodies()
   {
+    for (auto &p : Seen)
+      if (p.known && std::find(Setters.begin(), Setters.end(), p.tp.addr) == Setters.end() && check_embed_able(p.tp)) Setters.push_back(p.tp.addr);
     unsigned newest = 0;
     const Body *standing = nullptr; // a line on screen in a component that has said lines before
     for (auto &p : Seen)
@@ -446,10 +476,12 @@ namespace Il2cppUiHide
     {
       if (p.name || p.order <= newest || (found && p.order < found->order) || BodyOf(p.component)) continue;
       const bool framework = UnityRoles::RoleOf(p.component).role == UnityRoles::Line;
-      if (!framework && !(p.known && check_embed_able(p.tp))) continue;
+      if (!framework && !(p.known && std::find(Setters.begin(), Setters.end(), p.tp.addr) != Setters.end())) continue;
       if (!Seeable(p.component) || !Dialogue(TextOf(p.component)) || (!framework && Aside(p))) continue;
       /* a notice that opens beside the line (「資料が更新されました」): the line stands, and its window makes no text under that name */
-      if (!framework && standing && ObjectName(p.component) != standing->name) continue;
+      if (!framework && standing && PlaceName(p.component) != standing->name) continue;
+      /* nor is a box that opens while the window is away, once the game has shown where its lines are said */
+      if (!framework && !Speakers.empty() && !Speaker(PlaceName(p.component)) && Pressed(p)) continue;
       found = &p;
     }
     if (found) Learn(*found);
@@ -513,6 +545,16 @@ namespace Il2cppUiHide
   // a is drawn over b, two components in one place: sorting order, the canvas's own order, then nearer to the camera, then later in the scene's tree
   static bool Over(void *a, void *b, int sw, int sh)
   {
+    /* two canvases: one laid over the screen is above every camera's, then the sorting order; the depths below count inside one canvas */
+    void *root[2] = {Call(a, "get_canvas"), Call(b, "get_canvas")};
+    for (auto &r : root) if (void *top = r ? Call(r, "get_rootCanvas") : nullptr) r = top;
+    if (root[0] && root[1] && root[0] != root[1])
+    {
+      int mode[2] = {-1, -1}, sorted[2] = {};
+      for (int i = 0; i < 2; i++) { Read(root[i], "get_renderMode", mode[i]); Read(root[i], "get_sortingOrder", sorted[i]); }
+      if (!mode[0] != !mode[1]) return !mode[0];
+      if (sorted[0] != sorted[1]) return sorted[0] > sorted[1];
+    }
     void *drawn[2] = {Call(a, "get_renderer"), Call(b, "get_renderer")};
     int order[2] = {};
     if (drawn[0] && drawn[1] && Read(drawn[0], "get_sortingOrder", order[0]) && Read(drawn[1], "get_sortingOrder", order[1]) && order[0] != order[1]) return order[0] > order[1];
@@ -568,8 +610,51 @@ namespace Il2cppUiHide
     }
     return twins;
   }
+  static bool BoundsOf(const std::vector<std::wstring> &cells, RECT &box)
+  {
+    int x, y, w, h;
+    box = {LONG_MAX, LONG_MAX, LONG_MIN, LONG_MIN};
+    for (auto &c : cells)
+      if (swscanf_s(c.c_str(), L"%d,%d,%d,%d", &x, &y, &w, &h) == 4 && w > 0)
+        box = {(std::min)(box.left, (LONG)x), (std::min)(box.top, (LONG)y), (std::max)(box.right, (LONG)(x + w)), (std::max)(box.bottom, (LONG)(y + h))};
+    return box.left < box.right;
+  }
+  /* Other words stand on the line and are drawn after it: a page of the game (the menu, the log) lies over the message window, which
+     knows nothing of it and stays switched on. No game writes over a line that can still be read. */
+  static bool Under(void *line, const std::vector<std::wstring> &cells, int sw, int sh)
+  {
+    const std::wstring words = Words(line);
+    for (auto &p : Seen)
+    {
+      bool culled = false;
+      float colour[4] = {0, 0, 0, 1};
+      if (p.component == line || !Seeable(p.component) || Words(p.component).empty() || Words(p.component) == words || !Over(p.component, line, sw, sh)) continue;
+      if (BodyOf(p.component) || (Read(Call(p.component, "get_canvasRenderer"), "get_cull", culled) && culled)) continue; // scrolled out of its list
+      if (void *boxed = Call(p.component, "get_color")) memcpy(colour, A.unbox(boxed), sizeof colour);
+      Layout layout;
+      std::vector<std::wstring> other;
+      int em = 0;
+      RECT own, box;
+      if (colour[3] <= .3f || !Measure(p.component, layout) || !Place(p.component, layout, sw, sh, other, em) || !BoundsOf(other, box)) continue;
+      /* a character of the line that lies half under it, not a reading or an edge that touches */
+      for (auto &c : cells)
+      {
+        const std::vector<std::wstring> one{c};
+        if (!BoundsOf(one, own)) continue;
+        const LONG w = (std::min)(own.right, box.right) - (std::max)(own.left, box.left), h = (std::min)(own.bottom, box.bottom) - (std::max)(own.top, box.top);
+        if (w > 0 && h > 0 && w * 2 >= own.right - own.left && h * 2 >= own.bottom - own.top) return true;
+      }
+    }
+    return false;
+  }
+  static bool LineUnder = false;
+  static ULONGLONG UnderNext = 0;
   static void LinesLook(ULONGLONG now)
   {
+    /* 2026-12-24 (live): a game that builds its window anew for every line throws the old ones away, and opening its menu had their
+       memory cleaned up. Asking such a component faulted, and with the fault the line on screen was forgotten for good. */
+    for (size_t i = Seen.size(); i-- > 0;)
+      if (Seen[i].weak && !UnityRoles::M.target(Seen[i].weak)) { Unwatch(Seen[i]); Seen.erase(Seen.begin() + i); }
     FindBodies();
     Body *body = nullptr; // the newest dialogue text on screen
     for (auto &b : Bodies) if ((!body || b.order >= body->order) && Seeable(b.component)) body = &b;
@@ -587,6 +672,8 @@ namespace Il2cppUiHide
     }
     LineLost = false;
     const auto twins = TwinsOf(body->component, layout, cells, sw, sh, em);
+    if (LineUnder || now >= UnderNext) { UnderNext = now + 90; LineUnder = Under(body->component, cells, sw, sh); }
+    if (LineUnder) { Gone(L"line", ToldLine); Gone(L"name", ToldName); Uncover(kept); return; }
     std::wstring shown, signature;
     for (auto &c : layout.cells) if (!c.reading) shown += c.c;
     for (auto &c : cells) signature += c;
@@ -632,6 +719,7 @@ namespace Il2cppUiHide
   static void LinesForget()
   {
     for (auto *list : {&LineMesh, &LineText}) { for (auto &h : *list) Give(h); list->clear(); }
+    for (auto &p : Seen) Unwatch(p);
     Bodies.clear(); Seen.clear(); Named.clear(); Speakers.clear(); Read16.clear();
   }
   // once per frame (Il2cppUiHide::Frame, main thread)

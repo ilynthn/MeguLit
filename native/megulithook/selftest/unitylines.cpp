@@ -56,9 +56,9 @@ static Klass ListClass{"System.Collections.Generic", "List`1", nullptr, {{"_item
 static List *MakeList(Array *items, int size) { auto l = Block<List>(&ListClass); l->items = items; l->size = size; return l; }
 
 struct Group : Head { float alpha; bool alone; struct Transform *at; };
-struct Transform : Head { float matrix[16]; Transform *parent; int place; MonoString name; Group *group; };
+struct Transform : Head { float matrix[16]; Transform *parent; int place; MonoString name; Group *group; bool pressed; };
 struct Renderer : Head { float alpha, inherited; };
-struct Canvas : Head { int mode; bool shown; };
+struct Canvas : Head { int mode; bool shown; int order; };
 struct Text : Head {
   Renderer *renderer; Transform *transform; Canvas *canvas; bool active; int points; MonoString text; float alpha, pixels;
   void *m_textInfo, *m_TextCache, *textGenerator; };
@@ -99,7 +99,8 @@ static int OffsetOf(void *f) { return (int)(intptr_t)f - 1; }
 static const char *NameOfClass(void *k) { return ((Klass *)k)->name; }
 static const char *SpaceOfClass(void *k) { return ((Klass *)k)->ns; }
 static uintptr_t Weak(void *o, int) { return (uintptr_t)o; }
-static void *Target(uintptr_t h) { return (void *)h; }
+static std::vector<uintptr_t> swept; // objects the garbage collector took back
+static void *Target(uintptr_t h) { for (auto s : swept) if (s == h) return nullptr; return (void *)h; }
 static void Release(uintptr_t) {}
 static void *Element(void *k) { return ((Klass *)k)->element; }
 static int SizeOf(void *k, uint32_t *) { return ((Klass *)k)->size; }
@@ -110,9 +111,9 @@ static void *Method(void *k, const char *name, int)
   static const std::map<std::string, std::vector<std::string>> has = {
     {"Text", {"get_canvasRenderer", "get_transform", "get_canvas", "get_isActiveAndEnabled", "get_fontSize", "get_text", "get_gameObject", "get_pixelsPerUnit", "SetVerticesDirty"}},
     {"TMP_Text", {"get_canvasRenderer", "get_transform", "get_canvas", "get_isActiveAndEnabled", "get_text", "get_gameObject", "get_alpha", "set_alpha"}},
-    {"Transform", {"get_parent", "get_localToWorldMatrix", "get_gameObject", "get_name", "GetSiblingIndex", "GetComponentInParent"}},
+    {"Transform", {"get_parent", "get_localToWorldMatrix", "get_gameObject", "get_name", "GetSiblingIndex", "GetComponentInParent", "GetComponentInChildren"}},
     {"CanvasGroup", {"get_alpha", "get_ignoreParentGroups", "get_transform"}},
-    {"Canvas", {"get_rootCanvas", "get_renderMode", "get_isActiveAndEnabled"}},
+    {"Canvas", {"get_rootCanvas", "get_renderMode", "get_isActiveAndEnabled", "get_sortingOrder"}},
     {"CanvasRenderer", {"GetAlpha", "SetAlpha", "GetInheritedAlpha"}},
     {"Screen", {"get_width", "get_height"}}};
   if (stripFade && n == "GetInheritedAlpha") return nullptr;
@@ -135,6 +136,7 @@ static void *Invoke(const void *method, void *obj, void **args, void **exc)
     return g->at;
   }
   if (m == "GetComponentInParent") { for (; tr; tr = tr->parent) if (tr->group) return tr->group; return nullptr; }
+  if (m == "GetComponentInChildren") return tr->pressed ? tr : nullptr;
   if (m == "get_width") return &screen[0];
   if (m == "get_height") return &screen[1];
   if (m == "get_canvasRenderer") return t->renderer;
@@ -152,6 +154,7 @@ static void *Invoke(const void *method, void *obj, void **args, void **exc)
   if (m == "get_name") return &tr->name;
   if (m == "GetSiblingIndex") return &tr->place;
   if (m == "get_rootCanvas") return c;
+  if (m == "get_sortingOrder") return &c->order;
   if (m == "get_renderMode") { n = c->mode; return &n; }
   if (m == "GetAlpha") { f = r->alpha; return &f; }
   if (m == "SetAlpha") { r->alpha = *(float *)args[0]; return nullptr; }
@@ -317,6 +320,24 @@ int main()
   line->active = true; Frames();
   s = Now(L"line");
   Check(s.page == second && s.hidden == 1, "back: the same line again, not a new one");
+  {
+    auto old = Label(&TmpClass, L"Text", window, 100, 200);
+    LayTmp(old, L"捨てられた窓。"); old->active = false; Set(old, say); Frames();
+    swept.push_back((uintptr_t)old); old->klass = (Klass *)16; Frames();
+    Check(Now(L"line").page == second && line->renderer->alpha == 0, "the window of an earlier line was cleaned up: the line on screen stays");
+  }
+  {
+    /* 2026-12-24 (live): the menu with its log is a canvas of its own over the message window, which stays switched on under it */
+    auto over = Block<Canvas>(&CanvasClass); *over = *canvas; over->order = 10;
+    auto row = Label(&TmpClass, L"Row", menu, 120, 210); row->canvas = over;
+    LayTmp(row, L"前の台詞の一行。"); Set(row, ui); Frames();
+    Check(Now(L"line").text.empty() && row->alpha == 1, "a page of the game over the window: no line on it");
+    over->order = -1; Frames();
+    Check(Now(L"line").page == second, "the same words behind the window: the line stays");
+    over->order = 10; row->transform->matrix[13] = 700; Frames();
+    Check(Now(L"line").page == second && line->renderer->alpha == 0, "words that do not lie on the line: it stays");
+    row->active = false; Frames();
+  }
   line->renderer->inherited = 0; Frames();
   Check(Now(L"line").text.empty(), "faded out with its canvas group: gone as well");
   line->renderer->inherited = 1; Frames();
@@ -484,9 +505,21 @@ int main()
         Check(Now(L"line").text == L"画面の右上にご注目ください。" && anew->alpha == 0, "a window built anew for the line: a request in it is the character's");
         anew->active = false; Frames();
         auto again = Label(&TmpClass, L"Text", window, 100, 200);
-        LayTmp(again, L"画面の右上にご注目ください。"); Set(again, say); Frames();
+        LayTmp(again, L"画面の右上にご注目ください。"); on = {other}; Set(again, say); Frames();
         Check(Now(L"line").text == L"画面の右上にご注目ください。" && again->alpha == 0, "back from the log with the window built anew: the same line is the dialogue again");
-        again->active = false; Frames();
+        again->active = false; on = {say}; Frames();
+        {
+          /* 2026-12-24 (live): the window is away while the game says that a file changed, with a button under it */
+          static Klass Click{"UnityEngine.EventSystems", "IPointerClickHandler"};
+          ClickClass = &Click; LM.type = [](void *k) { return k; }; LM.object = [](void *k) { return k; };
+          auto box = Node(L"Dialog", nullptr); box->pressed = true;
+          auto told = Label(&TmpClass, L"Text", box, 400, 300);
+          LayTmp(told, L"《資料》が更新されました！"); Set(told, say); Frames();
+          Check(told->alpha == 1 && Now(L"line").text.empty(), "a box with a button in it, while the window is away: the game's");
+          box->pressed = false; Frames();
+          Check(told->alpha == 0 && Now(L"line").text == L"《資料》が更新されました！", "a second window of lines without one: a line");
+          told->active = false; ClickClass = nullptr; Frames();
+        }
         Check(!SystemText(L"ようこそお越しくださいました。") && SystemText(L"保護者の同意を得てからご利用ください。"), "a character's polite past is no request of the game");
       }
       line->transform->place = 0;

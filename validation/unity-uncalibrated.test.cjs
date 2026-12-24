@@ -205,6 +205,20 @@ test('what the text setters say beside the followed component is no line, until 
   assert.equal(r.said().at(-1), '影の付いた文字です。');
 });
 
+/* 2026-12-24 (live): the game's script commands ("ui.menu", "flg") passed for the labels of another screen, and a line read for 12 s went */
+test('a line that stands is not taken for a screen that was left; one gone with the menu is back whole after it', async t => {
+  const r = reader(t, bare), line = 'こちらのメニューでは記録を見られる。';
+  const menu = n => { r.hook.state = { ...r.hook.state, hookThreads: ['ui.menu', 'flg', 'ui.oat', 'タイトル'].map((s, i) => ({ id: 'x' + i, sample: s + n })) }; return r.hook.leaveCheck(); };
+  r.tell(cells('line', 1, [line]));
+  menu('a'); t.mock.timers.tick(15000);
+  assert.deepEqual([menu('b'), r.hook.state.hookSource], [false, line]);
+  r.tell(gone('line', 1));
+  menu('c'); t.mock.timers.tick(15000); menu('d');
+  r.tell(cells('line', 1, [line]));
+  await null;
+  assert.deepEqual([r.hook.state.hookSource, r.page()], [line, [line]]);
+});
+
 test('the name plate the game draws itself is told to the page as a place to keep clear of, not as a name to draw', t => {
   const r = reader(t, bare);
   r.tell(cells('line', 1, ['そうだね。']), cells('name', 1, ['美咲'], { x: 120, y: 440, hidden: 0 }));

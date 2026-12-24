@@ -83,6 +83,9 @@ function receive(hooks, record) {
   hooks.deliverSource(hooks.originalTextFor(record.text), 'live', '', 0, { [OWN]: true, ...(grew ? { continues: grew } : {}) });
 }
 
+/* the hook that follows the game's text component has the line on the screen, and says itself when it goes */
+function standing(hooks) { const state = run(hooks); return !!state && state.watched === true && !state.away && !state.lost && state.said.size > 0; }
+
 /* the engine reader gave a sentence up ('line') or follows this game's screens no longer ('run'): from here on the streams are read */
 function lost(hooks, what) {
   const pid = hooks.gamePid?.();
@@ -131,4 +134,4 @@ function shouldBlock(hooks, message, origin) {
 }
 
 const own = message => message?.[OWN] === true;
-module.exports = { note, past, own, spoken, receive, lost, shouldBlock, enabled, active, HOLD_MS };
+module.exports = { standing, note, past, own, spoken, receive, lost, shouldBlock, enabled, active, HOLD_MS };
