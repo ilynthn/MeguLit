@@ -205,10 +205,10 @@ static bool Cover(Page &p) {
   return Holds(p) && ArtemisBody::Hidden || ArtemisBody::Hold(p.name, true);
 }
 // [ruby text=]: the reading of the words the next layout call brings
-static void Ruby(const char *text) { NextReading = Asked ? Wide(text) : std::wstring(); }
+static void Ruby(const char *text) { NextReading = Asked || ArtemisBody::Following ? Wide(text) : std::wstring(); }
 // The layout call, before the engine takes the piece. `name`: the layer as ArtemisBody calls it
 static void Piece(uintptr_t object, const char *id, const char *name, const char *text) {
-  if (!Asked) return;
+  if (!Asked && !ArtemisBody::Following) return;
   const std::wstring piece = Wide(text), reading = NextReading; NextReading.clear();
   if (piece.empty()) return;
   uintptr_t table = 0; Peek(object, &table, W);
@@ -232,6 +232,22 @@ static bool Keeps(uintptr_t object) { Page *p = Asked ? PageOf(object) : nullptr
 // the watch thread: is there something to look at now (`often`), or only now and then
 static bool Due(bool often) { return Asked || On ? often || GetTickCount64() - LastPiece < 1500 : false; }
 
+/* A layer inside the window the standing line has its own layer in ("1.80.mw.bt.dc.help" beside "1.80.mw.adv_adv"), and one that never
+   had a line: what a button under the pointer does, or a name. It does not take the line's place while the line stands. */
+static uintptr_t Line = 0; // the layer of the line last told
+static bool Beside(const Page &line, const char *other, int sentences) {
+  const char *dot = strrchr(line.id, '.');
+  return dot && !sentences && strcmp(line.id, other) && !strncmp(line.id, other, dot - line.id + 1);
+}
+static Page *Standing() {
+  Page *line = PageOf(Line);
+  return line && !line->text.empty() && !line->lost && !line->broken && (!Shown || Shown(line->id)) ? line : nullptr;
+}
+// Such a sentence is not given to the text streams either: the reader would take it for the next line, and the write-back would blank it
+static bool Hint(uintptr_t object, const char *id, const char *text) {
+  Page *line = Asked ? Standing() : nullptr, *own = PageOf(object);
+  return line && Beside(*line, id, own ? own->sentences : 0) && LineReport::Dialogue(Wide(text));
+}
 static void GiveUp(const char *why) {
   LineReport::Gone(L"line", ToldLine); Uncover();
   if (!Lost) { Lost = true; Msg::Log("ToMe_UNITYLINE lost"); Msg::Log("ToMe_ENGINE_TEXT engine=artemis lines lost: %s", why); }
@@ -245,9 +261,9 @@ static void Look(ULONGLONG now) {
     if (!n) { p.text.clear(); p.readings.clear(); p.lost = false; }
     else if ((size_t)n != p.text.size()) p.lost = true;
   }
-  Page *body = nullptr;
+  Page *body = nullptr, *line = Standing();
   for (auto &p : Pages)
-    if (!p.text.empty() && (!body || p.order > body->order) && (!Shown || Shown(p.id)) && Dialogue(p.text) && (p.sentences || !SystemText(p.text))) body = &p;
+    if (!p.text.empty() && !(line && Beside(*line, p.id, p.sentences)) && (!body || p.order > body->order) && (!Shown || Shown(p.id)) && Dialogue(p.text) && (p.sentences || !SystemText(p.text))) body = &p;
   /* the game's log over the dialogue: a newer text that has a sentence just read somewhere inside */
   if (body) {
     const std::wstring own = Flat(body->text);
@@ -258,6 +274,8 @@ static void Look(ULONGLONG now) {
     }
   }
   if (!body) { Gone(L"line", ToldLine); Uncover(); return; }
+  /* a layer that never had a line (the settings page and its hints) cannot be followed: nothing is said about the dialogue by that */
+  if ((body->broken || body->lost) && !body->sentences) { const Page *own = PageOf(Line); if (own && own != body && !own->text.empty() && !own->lost && !own->broken) { Gone(L"line", ToldLine); return; } }
   if (body->broken || body->lost) { GiveUp(body->broken ? "layer" : "text"); return; }
   std::vector<std::wstring> cells; std::wstring signature; float em = 0; RECT client = {}; bool scaled = false;
   const Read read = Measure(*body, cells, em, signature, scaled);
@@ -277,20 +295,22 @@ static void Look(ULONGLONG now) {
     if (!body->pace.Hides()) Gone(L"line", ToldLine);
   }
   if (!ready) return;
-  Lost = false; Remember(body->text);
+  Lost = false; Line = body->object; Remember(body->text);
   GetClientRect(ArtemisBody::Window, &client);
   if (!Placed) { Placed = true; Msg::Log(L"ToMe_ENGINE_TEXT engine=artemis lines client=%dx%d scaled=%d em=%d first=%ls", (int)client.right, (int)client.bottom, scaled, (int)em, cells[0].c_str()); }
   if (client.right > 0 && client.bottom > 0) Tell(L"line", ToldLine, body->pace.page, hidden, scaled ? client.right : 1, scaled ? client.bottom : 1, (int)std::lround(em), -1, cells);
 }
-static void Forget() { Uncover(); LineReport::Gone(L"line", ToldLine); Pages.clear(); NextReading.clear(); }
+static void Forget() { Uncover(); LineReport::Gone(L"line", ToldLine); Pages.clear(); NextReading.clear(); Line = 0; }
 // ArtemisBody::Tick, on the thread of the scripts
 static void Frame() {
   if (!Asked || ArtemisBody::Stopping) {
     if (!On) return;
-    On = Lost = false; Forget(); Msg::Log("ToMe_UNITYLINE off");
+    /* the texts stay known: the engine lays a sentence out once, and the one on the screen is the line again when learning is switched on */
+    On = Lost = false; Uncover(); LineReport::Gone(L"line", ToldLine); for (auto &p : Pages) p.broken = false;
+    Msg::Log("ToMe_UNITYLINE off");
     return;
   }
-  if (!On) { On = true; Msg::Log("ToMe_UNITYLINE on"); }
+  if (!On) { On = ArtemisBody::Following = true; Msg::Log("ToMe_UNITYLINE on"); }
   Look(GetTickCount64());
 }
 }

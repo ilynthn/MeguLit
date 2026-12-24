@@ -84,6 +84,8 @@ namespace
         return; // nothing is seen of it: the engine keeps it, the reader is not given it
       if (Whole && !byLayer && Places.message[0])
         *split = LayerKey(Places.message);
+      if (*text && ArtemisLines::Hint(Self(context), Places.message, text))
+        return; // what a button says while the line stands: the game's own
     }
     buffer->from(text);
     if (!PlacesOn || !*text)

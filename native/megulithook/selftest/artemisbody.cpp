@@ -131,11 +131,21 @@ static void LineTests()
   Wait(); Check(Told(L"ToMe_UNITYLINE cells").find(L"\t2\t1\t") != std::wstring::npos, "said once it is, as the next page");
   GameTag fade = {}; fade.attrs["id"] = "5.1"; fade.attrs["param"] = "alpha"; fade.attrs["to"] = "200"; Tween((uintptr_t)&fade); layers["5.1"] = "90"; Frames();
   Check(layers["5.1"] == "0", "a window that fades in stays hidden");
+  /* the pointer on a button of the message window: its hint is a sentence, on a layer inside the same window */
+  wire.clear(); { TextLayer hint(300, 700);
+  Check(ArtemisLines::Hint((uintptr_t)&hint, "5.2.1", "\u30d0\u30c3\u30af\u30ed\u30b0\u3092\u958b\u304d\u307e\u3059\u3002") && !ArtemisLines::Hint((uintptr_t)&hint, "5.2.1", "\u5922") && !ArtemisLines::Hint((uintptr_t)&hint, "6.1", "\u30d0\u30c3\u30af\u30ed\u30b0\u3092\u958b\u304d\u307e\u3059\u3002") && !ArtemisLines::Hint((uintptr_t)&line, "5.1", "\u30d0\u30c3\u30af\u30ed\u30b0\u3092\u958b\u304d\u307e\u3059\u3002"), "it is no text stream; a name in the window, another window and the line itself are");
+  hint.Say("5.2.1", "\u30d0\u30c3\u30af\u30ed\u30b0\u3092\u958b\u304d\u307e\u3059\u3002", 11); Wait();
+  Check(wire.empty() && layers["5.1"] == "0", "a button's hint does not take the line's place");
+  hint.Clear(); Wait(); }
   /* the log: a newer text with the sentence inside */
   TextLayer log(50, 50); log.Say("9.1", "\u300c\u4eca\u65e5\u306f\u6674\u308c\u3060\u304b\u3089\u3001\u6563\u6b69\u3060\u3002\u300d\u6b21\u306e\u6587\u3067\u3059\u3002", 21);
   Wait(); Check(!Told(L"ToMe_UNITYLINE gone\tline").empty() && layers["5.1"] == "0", "the game's log is open: the line is off the screen");
   log.Clear(); wire.clear(); Wait();
   Check(!Told(L"ToMe_UNITYLINE cells").empty(), "closed: it is back");
+  /* the settings page over the dialogue: a sentence in it that cannot be followed */
+  { TextLayer page(50, 50); page.Say("500.1", "\u524d\u306e\u753b\u9762\u306b\u623b\u308a\u307e\u3059\u3002", 10); page.rows[0]->body[0]->body.push_back(new Node(CharClass, 200, 0, 15));
+  wire.clear(); Wait(); Check(Told(L"ToMe_UNITYLINE lost").empty(), "a page that cannot be read does not end the reading of the dialogue"); page.Clear(); }
+  wire.clear(); Wait(); Check(!Told(L"ToMe_UNITYLINE cells").empty() && layers["5.1"] == "0", "and the line is back when it is closed");
   /* a page with characters nobody told this file about */
   line.rows[0]->body[0]->body.push_back(new Node(CharClass, 200, 0, 15)); Wait();
   Check(!Told(L"ToMe_UNITYLINE lost").empty() && layers["5.1"] == "200" && !ArtemisLines::Keeps((uintptr_t)&line), "not all of the text is known: the game draws it, the streams are the line");
@@ -143,6 +153,14 @@ static void LineTests()
   Check(!Told(L"ToMe_UNITYLINE cells").empty() && layers["5.1"] == "0", "the next page is read again");
   ArtemisLines::Asked = 0; LinesHide = false; Frames();
   Check(layers["5.1"] == "200" && !Told(L"ToMe_UNITYLINE off").empty(), "learning mode off: given back");
+  /* switched on again: the sentence that stands there, laid out before or in between, is the line without another click */
+  wire.clear(); ArtemisLines::Asked = 2; LinesHide = true; Wait();
+  Check(Told(L"ToMe_UNITYLINE cells").find(L",307e;") != std::wstring::npos && layers["5.1"] == "0", "learning mode on again: the sentence on the screen is told and hidden");
+  ArtemisLines::Asked = 0; LinesHide = false; Asked = false; Frames(); line.Clear(); line.Say("5.1", "\u6b21\u306b\u9032\u3080\u3002", 5); Frames();
+  Check(layers["5.1"] == "200", "off: the next sentence is the game's"); wire.clear();
+  Asked = true; ArtemisLines::Asked = 2; LinesHide = true; Wait();
+  Check(Told(L"ToMe_UNITYLINE cells").find(L",9032;") != std::wstring::npos && layers["5.1"] == "0", "on: that sentence is told and hidden");
+  ArtemisLines::Asked = 0; LinesHide = false; Frames(); Following = false;
   Lines = nullptr; LinesDue = nullptr; Forget(); layers.clear();
 }
 int main()

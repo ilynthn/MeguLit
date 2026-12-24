@@ -45,5 +45,7 @@ module.exports={
  /* only once the hook said a line with its places (core/unity-lines.cjs): from then on it says when a line leaves as well. An older
     game's wait marker stands behind the last character, never twice in one place, and its absence took the reader off a line in full
     view (hide.engineAlone, core/immersion.cjs) */
- uncalibratedReady:{hide:{engineAlone:true,awayWithoutLine:true,engineResync:true}},
+ /* the line's characters say where it stands: the window the game's scripts describe (placement.scriptLayout) would only move the
+    sentence off them, into a box at the reader's own size (live: 49 px for a line the game draws at 33) */
+ uncalibratedReady:{placement:{scriptLayout:false},hide:{engineAlone:true,awayWithoutLine:true,engineResync:true}},
 };

@@ -39,6 +39,7 @@ typedef void (*Handler)(uintptr_t self, uintptr_t tag, int quiet);
 typedef void(__thiscall *Handler)(uintptr_t self, uintptr_t tag, int quiet);
 #endif
 volatile bool Asked = false, Ran = false, Stopping = false;
+volatile bool Following = false; // the characters were asked for once: which layer holds what is kept up to date with the reader switched off too
 bool Own = false;
 Handler Lyprop = nullptr;
 uintptr_t Self = 0;
@@ -103,7 +104,7 @@ static bool Drawn(const char *layer, float &alpha) { uintptr_t method; return He
 static void Name(char (&out)[24], const char *id, uintptr_t object) {
   uintptr_t method; strcpy_s(LaidId, id);
   if (!Thread) Thread = GetCurrentThreadId();
-  if (Asked && Field(object, method) && AlphaIn(object)) _snprintf_s(out, sizeof(out), _TRUNCATE, "@%llx", (unsigned long long)object); else strcpy_s(out, id);
+  if ((Asked || Following) && Field(object, method) && AlphaIn(object)) _snprintf_s(out, sizeof(out), _TRUNCATE, "@%llx", (unsigned long long)object); else strcpy_s(out, id);
 }
 static bool Put(float *alpha, float value) { __try { *alpha = value; ((unsigned *)alpha)[(0x2c - 0x10) / 4] |= 2; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
 static bool Call(uintptr_t tag) { __try { Lyprop(Self, tag, 1); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }

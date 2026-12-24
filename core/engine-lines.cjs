@@ -32,16 +32,47 @@ function run(hooks) {
   return pid > 0 && enabled(hooks) && hooks.engineLineRun?.pid === pid ? hooks.engineLineRun : null;
 }
 
+/* 2026-12-24 (Artemis live): the game's log lays every sentence out in a text layer of its own. Three of them were taken for the options of a
+   choice, and drawn over the game after the log was closed, in the line's place. A sentence that was read is no option (past), and options
+   that were found while the line was away belong to the page that is closed when the line comes back (receive). */
+const PAST = 4096;
+function note(hooks, text) {
+  if (!enabled(hooks)) return;
+  const pid = hooks.gamePid?.(), past = hooks.enginePast?.pid === pid ? hooks.enginePast : hooks.enginePast = { pid, texts: new Set() };
+  past.texts.add(flat(text));
+  if (past.texts.size > PAST) past.texts.delete(past.texts.values().next().value);
+}
+const past = (hooks, text) => enabled(hooks) && hooks.enginePast?.pid === hooks.gamePid?.() && hooks.enginePast?.texts.has(flat(text)) === true;
+
 /* A parsed record. The same sentence is reported again when it moves, is hidden or comes back after a menu: it is read once,
    and once more when it grew (a click wait inside the sentence). */
 function receive(hooks, record) {
   const pid = hooks.gamePid?.();
-  if (!(pid > 0) || !enabled(hooks) || record.engine === 'gpu' || !record.rects?.length || !record.text?.trim()) return;
+  if (!(pid > 0) || !enabled(hooks) || record.engine === 'gpu') return;
+  if (!record.rects?.length || !record.text?.trim()) {
+    const state = hooks.engineLineRun;
+    if (state?.pid === pid && record.role !== 'name') state.away = { choices: !!hooks.state?.hookChoices };
+    return;
+  }
   if (hooks.engineLineRun?.pid !== pid) hooks.engineLineRun = { pid, said: new Map() };
   const { said } = hooks.engineLineRun, key = record.engine + ':' + record.line, before = said.get(key);
   hooks.engineLineRun.quiet = false; hooks.engineLineRun.sole = record.engine === SOLE;
   if (hooks.engineLineRun.lost !== 'run') hooks.engineLineRun.lost = '';
-  if (before === record.text) return;
+  const away = hooks.engineLineRun.away; hooks.engineLineRun.away = null;
+  if (before === record.text) {
+    if (!away) return;
+    const state = hooks.engineLineRun;
+    if (!away.choices && hooks.state?.hookChoices) hooks.clearChoices('the line is back on the screen');
+    /* what a stream said meanwhile (the hint of a button on the settings page) is not the line; the last sentence of the page is */
+    drop(state); state.back = record;
+    queueMicrotask(() => {
+      if (state.back !== record || hooks.engineLineRun !== state) return;
+      state.back = null;
+      if (flat(hooks.lastSource) !== flat(record.text)) hooks.deliverSource(hooks.originalTextFor(record.text), 'live', '', 0, { [OWN]: true });
+    });
+    return;
+  }
+  hooks.engineLineRun.back = null;
   said.delete(key); said.set(key, record.text);
   if (said.size > KEPT) said.delete(said.keys().next().value);
   const { held } = hooks.engineLineRun;
@@ -97,4 +128,5 @@ function shouldBlock(hooks, message, origin) {
   return true;
 }
 
-module.exports = { spoken, receive, lost, shouldBlock, enabled, active, HOLD_MS };
+const own = message => message?.[OWN] === true;
+module.exports = { note, past, own, spoken, receive, lost, shouldBlock, enabled, active, HOLD_MS };
