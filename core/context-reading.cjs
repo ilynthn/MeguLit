@@ -174,6 +174,8 @@ const RULES = [
   { surface: '一寸', from: 'ちょっと', to: 'いっすん', when: (prev, next, after) => surf(next) === 'たり' || (surf(next) === 'の' && /^(?:虫|光陰|先|身)/.test(surf(after))) },
   { surface: '出来', from: 'しゅったい', to: 'でき', when: (prev, next) => /^[なずまたてるれよそ]/.test(surf(next)) },
   { surface: '何', from: 'なん', to: 'なに', pitch: [1], alone: true, when: (prev, next, after, tokens, i) => tokens[i].grammar?.[0] === '代名詞' && !saidNan(tokens, i) },
+  /* SudachiDict reads 今日一日, 今日最後の試合 こんにち, nowadays: that is 今日市場では, 今日人情として */
+  { surface: '今日', from: 'こんにち', to: 'きょう', pitch: [1], alone: true, when: (prev, next) => !/^(?![一二三四五六七八九十何最]|学校|学園|部活|授業|日直|当番|台本|仕事|試験|試合).*\p{Script=Han}.*(?<![式祭])$/u.test(surf(next)) },
   { surface: '中', from: 'ちゅう', to: 'じゅう', alone: true, when: (prev, next, after, tokens, i) => allOver(prev, next, tokens, i) },
   { surface: '身体中', from: 'しんたいじゅう', to: 'からだじゅう', alone: true, when: () => true },
   { surface: '家中', from: 'かちゅう', to: 'うちじゅう', alone: true, when: (prev, next, after) =>
@@ -355,12 +357,26 @@ const VERBS = {
   } },
 };
 
+/* 今日は is one word, こんにちは, only where it is all that is said: 「今日は」, 今日は！. SudachiDict takes it for the greeting after a mark too
+   (……今日は天ぷら, 「今日は……すみません」), where it is きょう and は. */
+const GREETS = /^(?:[。．！!♪～〜」』）)]|\s*)$/;
+function today(tokens, i) {
+  const t = tokens[i];
+  if (surf(t) !== '今日は' || kanaOf(t.reading) !== 'こんにちは' || GREETS.test(surf(tokens[i + 1]))) return null;
+  const at = Number.isInteger(t.start) ? t.start + 2 : undefined, part = { lexeme: null, reading_ambiguous: false };
+  return [
+    { ...t, ...part, surface: '今日', base_form: '今日', normalized: '今日', reading: 'きょう', readingSource: 'context', grammar: ['名詞', '普通名詞', '副詞可能'], pos: '名詞', pitch: [1], end: at },
+    { ...t, ...part, surface: 'は', base_form: 'は', normalized: 'は', reading: 'は', grammar: ['助詞', '係助詞', '*'], pos: '助詞', pitch: [], start: at },
+  ];
+}
+
 function contextReadings(tokens) {
   if (!Array.isArray(tokens)) return tokens;
   const out = tokens.slice();
   /* the UniDic accent belonged to the old reading; speech estimates the new one */
   const set = (i, reading, pitch = []) => { if (kanaOf(out[i].reading) !== reading) out[i] = { ...out[i], reading, readingSource: 'context', pitch, lexeme: null, reading_ambiguous: false }; };
   for (let i = 0; i < out.length; i++) {
+    if (surf(out[i]) === '今日は' && !fixed(out[i])) out.splice(i, 1, ...(today(out, i) || [out[i]]));
     const token = out[i];
     if (fixed(token) || token.readingSource === 'context') continue;
     if (ITSU.test(token.surface)) {
