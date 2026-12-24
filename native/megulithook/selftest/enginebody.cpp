@@ -34,7 +34,7 @@ static std::vector<unsigned char> Load(const Program &p) {
 }
 static void Matchers() {
   static const MalieBodySig::Hit malie[] = {{0x65a740, 0x65abc0, 0x65a700, 0x50841e, 0x7e0608}, {0x6502a0, 0x650720, 0x650260, 0x5039f5, 0x7ce208}};
-  static const NexasBodySig::Hit nexas[] = {{0x698af0, 0x698ed0, 0x6a03b0, 0x9d66d0, 0x69e9d0}, {0x6c2f30, 0x6c3310, 0x6caa90, 0xa90f90, 0x6c8e10}};
+  static const NexasBodySig::Hit nexas[] = {{0x698af0, 0x698ed0, 0x6a03b0, 0x9d66d0, 0x69e9d0}, {0x6c2f30, 0x6c3310, 0x6caa90, 0xa90f90, 0x6c8e10}, {0x6e8120, 0x6e8500, 0x6efc10, 0xac9d88, 0x6edfb0}};
   int i = 0;
   for (const Program &p : MaliePrograms) {
     auto m = Load(p); MalieBodySig::Hit h{}; NexasBodySig::Hit x{}; const MalieBodySig::Image im = {m.data(), p.base, m.size(), p.lo, p.hi};
