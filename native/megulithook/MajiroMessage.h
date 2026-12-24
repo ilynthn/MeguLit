@@ -184,6 +184,11 @@ namespace MajiroMessage
       Sleep(ProcHooked && MajiroBody::Root ? 250 : 1000);
     }
   }
+  static void Layers(std::uint32_t lo, std::uint32_t hi, size_t size)
+  {
+    MajiroLayers::Known = MajiroLayers::Find((const unsigned char *)Image, Image, lo, hi, size);
+    Msg::Log("ToMe_MAJIRO_MESSAGE sprites %s list=%x redraw=%x", MajiroLayers::Known.list ? "found" : "not found", (unsigned)(MajiroLayers::Known.list ? MajiroLayers::Known.list - Image : 0), (unsigned)(MajiroLayers::Known.list ? MajiroLayers::Known.invalidate - Image : 0));
+  }
   // draw: the old string draw the engine's hook sits on; of a later build (`hook` given) the function under it, `hook` puts the hook on its caller
   static void Arm(uintptr_t draw, bool (*hook)() = nullptr)
   {
@@ -227,6 +232,7 @@ namespace MajiroMessage
       MajiroBody::Draw = Image + later.draw;
       MajiroBody::ByRow = true;
       MajiroBody::Root = MajiroBody::FindRoot((const unsigned char *)Image, Image, lo, hi, nt->OptionalHeader.SizeOfImage);
+      Layers(lo, hi, nt->OptionalHeader.SizeOfImage);
       LaterDraw = hook;
       InterlockedExchange(&Ready, 1);
       if (HANDLE watch = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr))
@@ -241,6 +247,7 @@ namespace MajiroMessage
     MajiroBody::Draw = draw;
     MajiroRows::site = MajiroRows::Find((const unsigned char *)Image, nt->OptionalHeader.SizeOfImage, Image, lo, hi);
     MajiroBody::Root = MajiroBody::FindRoot((const unsigned char *)Image, Image, lo, hi, nt->OptionalHeader.SizeOfImage);
+    Layers(lo, hi, nt->OptionalHeader.SizeOfImage);
     if (MajiroRows::site.events) MajiroRows::releaseSite = MajiroRows::FindRelease((const unsigned char *)Image, Image, lo, hi);
     if (HANDLE watch = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr))
       CloseHandle(watch);

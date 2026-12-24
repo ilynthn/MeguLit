@@ -109,6 +109,36 @@ static bool Draw(const char *piece, int x, int y, int *dest = Screen, uintptr_t 
 }
 static std::string Painted;
 static int __cdecl StringDraw(void *font, void *, const char *piece, void *, uintptr_t) { char at[32]; sprintf_s(at, "@%d,%d", ((int *)font)[18], ((int *)font)[19]); Painted += piece; Painted += at; return 0; }
+// the engine's own 「this page changed」, and a sprite of its list
+static std::string Composed;
+static void __cdecl Invalidate(uintptr_t page, int *rect) { char at[64]; sprintf_s(at, "%dx%d(%d,%d,%d,%d)", ((int *)page)[0], ((int *)page)[1], rect[0], rect[1], rect[2], rect[3]); Composed += at; }
+static void Layers() {
+ static int page[17] = {1024, 768}, box[17] = {900, 200}, plate[17] = {300, 47}, sprites[3][0x62c / 4] = {}; static int *list = sprites[0];
+ int *text = sprites[0], *whole = sprites[1], *name = sprites[2];
+ auto put = [](int *s, int *of, int sx, int sy, int w, int h, int x, int y, int *next) { s[0] = (int)of; s[1] = sx; s[2] = sy; s[3] = w; s[4] = h; s[5] = (int)Screen; s[6] = x; s[7] = y; s[0x628 / 4] = (int)next; };
+ put(text, page, 0, 0, 1024, 768, 0, 520, whole); put(whole, box, 0, 0, 900, 200, 60, 540, name); put(name, plate, 0, 0, 300, 47, 60, 500, nullptr);
+ const char *line = "\x89\xc4\x81\x42"; auto said = [&](const char *places) { return Lines.size() && Lines.back().find(places) != std::string::npos; };
+ MajiroLayers::Known = {(uintptr_t)&list, (uintptr_t)&Invalidate}; MajiroBody::Draw = (uintptr_t)&StringDraw; MajiroBody::Odd = false; Lines.clear();
+ MajiroBody::Message(line); Check(Draw(line, 100, 60, page) && said("canvas=1024,768 size=24 color=ffddeeff pen=100,580,24;124,580,24"), "a page of the screen's size that stands lower: the places are where the player sees them");
+ Painted.clear(); Composed.clear(); InterlockedExchange(&MajiroBody::Hide, 0); MajiroBody::GiveBack();
+ Check(Painted == "\x89\xc4\x81\x42@100,60" && Composed == "1024x768(0,0,1024,768)", "the hide off: the line goes back on its own page, and the engine puts that page on the screen again");
+ InterlockedExchange(&MajiroBody::Hide, 1);
+ MajiroBody::Message(line); Check(Draw(line, 40, 20, box) && said("canvas=1024,768 size=24 color=ffddeeff pen=100,560,24"), "a page as large as the text window has its place too");
+ MajiroBody::Message(line); Check(!Draw(line, 10, 10, plate), "the speaker's plate stays the game's");
+ text[0x18 / 4] = text[0x1c / 4] = 100000; text[0x4c / 4] = 5; text[0x58 / 4] = 400; text[2] = 10; MajiroBody::Message(line);
+ Check(Draw(line, 100, 60, page) && said("pen=105,450,24"), "a sprite not shown yet: where the script puts it, from its own corner of the page");
+ text[0x3ac / 4] = 1; MajiroBody::Message(line); Check(!Draw(line, 100, 60, page), "a turned or scaled one: its places are not known, the game draws");
+ text[0] = 0; MajiroBody::Message(line); Check(!Draw(line, 100, 60, page), "a page nothing shows: the game draws");
+ MajiroBody::Message(line); Check(Draw(line, 100, 600) && said("pen=100,600,24"), "the screen's own page is where it says");
+ MajiroLayers::Known = {}; MajiroBody::Draw = 0; MajiroBody::Clear();
+ // the two script functions, found by the names in their error messages
+ std::vector<unsigned char> image(0x400, 0xcc); auto at = [&](size_t p, std::initializer_list<int> bytes) { for (int b : bytes) image[p++] = (unsigned char)b; };
+ at(0x108, {0xa1, 0, 3, 0x40, 0, 0x85, 0xc0, 0x74, 0x0e, 0x3b, 0xc1, 0x74, 0x1f, 0x8b, 0x80, 0x28, 6, 0, 0, 0x85, 0xc0, 0x75, 0xf2, 0x68, 1, 2, 0x40, 0}); at(0x13b, {0x8b, 0x41, 0x54, 3, 0x41, 0x4c});
+ at(0x150, {0x68, 0x21, 2, 0x40, 0}); at(0x1a0, {0x50, 0x56, 0xe8, 0x99, 0xfe, 0xff, 0xff, 0x6a, 0, 0xe8});
+ image[0x200] = image[0x220] = 0; strcpy_s((char *)&image[0x201], 0x1f, "sprite_get_pos_x : "); strcpy_s((char *)&image[0x221], 0x1f, "invalidate_rect : ");
+ auto found = MajiroLayers::Find(image.data(), 0x400000, 0x20, 0x1f0, image.size()); Check(found.list == 0x400300 && found.invalidate == 0x400040, "the sprites and the redraw are found by name");
+ image[0x116] = 0x24; Check(!MajiroLayers::Find(image.data(), 0x400000, 0x20, 0x1f0, image.size()).list, "another list: off");
+}
 static void Body() {
  static int *root = Screen; const uintptr_t proc = processStartAddress + 0x1f559;
  InterlockedExchange(&MajiroMessage::On, 0); MajiroBody::Root = (uintptr_t)&root; Keep = &Lines;
@@ -150,6 +180,7 @@ static void Body() {
  InterlockedExchange(&MajiroBody::Hide, 1); MajiroBody::Message("\x89\xc4\x81\x42"); Draw("\x89\xc4\x81\x42", 100, 600); MajiroBody::Clear();
  InterlockedExchange(&MajiroBody::Hide, 0); MajiroBody::GiveBack(); Check(Painted.empty(), "a page the script has cleared stays cleared");
  InterlockedExchange(&MajiroBody::Hide, 1); MajiroBody::Draw = 0;
+ Layers();
  root = nullptr; MajiroBody::Message("\x89\xc4\x81\x42"); Check(!Draw("\x89\xc4\x81\x42", 100, 600), "no screen to measure against: nothing is hidden");
  InterlockedExchange(&MajiroBody::Hide, 0); Keep = nullptr;
  // call root() ; mov [ebp+44h],eax   and   root: mov eax,[43000c] ; ret

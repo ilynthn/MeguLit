@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Old Majiro, x86: the current message left undrawn, and where each of its characters goes (draw.engineBody,
 // docs/engine-majiro-embed.md). MajiroMessage.h keeps the message the script's `proc` opcode took and hands over the string
-// draw's calls. A call that draws a piece of that message onto a surface as large as the game's screen is given blanks of the
+// draw's calls. A call that draws a piece of that message onto a surface the screen shows (MajiroLayers.h) is given blanks of the
 // same width, so the engine's timing and pen stay its own; the font object of the call holds the pen, the size and the ink.
 //   - the speaker in front of 「　「」 stays the game's (the name switch is the player's);
 //   - a message is hidden as a whole or not at all, decided when `proc` takes it;
-//   - a piece on a smaller surface has no known place on the screen: it stays the game's, and the size is logged once.
+//   - a piece on a surface nothing puts on the screen has no known place: it stays the game's, and the size is logged once;
+//   - a surface with room for one row only is the speaker's plate, the game's too.
 // Records (the format of BgiBody.h):
 //   ToMe_DRAWRUN engine=majiro body=<message> at=<characters before this record> canvas=<w>,<h> size=<font size>
 //     color=<aarrggbb> pen=<x,y,w;...> text=<UTF-8, one character a pen>
@@ -22,6 +23,7 @@
 #include "MajiroMessageSig.h"
 #include "EngineBodyControl.h"
 #include "EngineBodyThread.h"
+#include "MajiroLayers.h"
 namespace MajiroBody {
 struct Cell { int x, y; char ch[2]; unsigned message; };
 static std::uintptr_t Root = 0;                                 // the variable that holds the screen's surface
@@ -105,6 +107,7 @@ static void __cdecl GiveBack() {
   ReleaseSRWLockExclusive(&Lock);
   if (page.empty()) return;
   Returning = true; bool any = false; for (Kept &k : page) any |= Paint(k, k.piece.c_str()); Returning = false;
+  std::uintptr_t last = 0; for (Kept &k : page) if (k.dest != last) MajiroLayers::Redraw(last = k.dest);
   if (any) EnumThreadWindows(Thread, Refresh, 0);
   Msg::Log("ToMe_DRAWRUN engine=majiro restored=%u", upto);
 }
@@ -136,6 +139,15 @@ static bool Capture(const std::uintptr_t *stack, Pen *p, char (&piece)[384]) {
     size_t n = 0; while (n < sizeof piece - 1 && s[n]) { piece[n] = s[n]; n++; }
     piece[n] = 0; return n && !s[n];
   } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+// the pen as a point of the screen. A build whose sprites are not known has only the surface of the screen's size
+static bool OnScreen(const std::uintptr_t *stack, Pen *p) {
+  int w, h; if (!Screen(&w, &h)) return false;
+  bool placed = p->w == w && p->h == h;
+  __try { if (MajiroLayers::Known.list) placed = (placed || p->h * 2 >= p->size * 5) && MajiroLayers::Place(stack[2], *(const std::uintptr_t *)Root, &p->x, &p->y); }
+  __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+  if (!placed || p->x < 0 || p->y < 0 || p->x >= w || p->y >= h) return false;
+  p->w = w; p->h = h; return true;
 }
 static std::string Utf8(const wchar_t *w, int n) { char u[16]; int m = WideCharToMultiByte(CP_UTF8, 0, w, n, u, sizeof u, nullptr, nullptr); return m > 0 ? std::string(u, m) : std::string(" "); }
 static void Say(const char *piece, const Pen &p) {
@@ -175,15 +187,15 @@ static bool Take(std::uintptr_t *stack, bool own) {
   if (Returning || !(Hide || EngineBody::Waits) || !Capture(stack, &p, piece)) return false;
   const size_t n = std::strlen(piece);
   if (!own && n < 2) return false;
-  bool taken = false; int w, h;
+  const int sw = p.w, sh = p.h; const bool screen = OnScreen(stack, &p); bool taken = false;
   AcquireSRWLockExclusive(&Lock);
   const bool again = Known && Again(piece, p);
   size_t at = Known && !again ? Where(piece, n) : std::string::npos;
   if (ByRow && own && Known && !again && at == std::string::npos && Cursor + n <= Text.size()) at = Cursor; // a row proc has rewritten (「@」 and the like) is still the message's
   if (again || at != std::string::npos) {
     if (!again) Cursor = at + n;
-    char *blank = Blanks[NextBlank % 16]; const bool screen = Screen(&w, &h) && p.w == w && p.h == h;
-    if (!screen && !Odd) { Odd = true; Msg::Log("ToMe_DRAWRUN engine=majiro body off: the message is drawn on a %dx%d surface", p.w, p.h); }
+    char *blank = Blanks[NextBlank % 16];
+    if (!screen && !Odd) { Odd = true; Msg::Log("ToMe_DRAWRUN engine=majiro body off: the message is drawn on a %dx%d surface", sw, sh); }
     if ((again || at + n > NameEnd) && screen && p.size >= 8 && p.size <= 200 && Page.size() + n < 2000 && MajiroMessageSig::Blank(piece, blank, sizeof Blanks[0])) {
       if (!again) { if (Taken(p)) Leave(); Say(piece, p); }
       if (Hidden) { if (!again) Keep(stack, piece); NextBlank++; stack[3] = (std::uintptr_t)blank; taken = true; }
