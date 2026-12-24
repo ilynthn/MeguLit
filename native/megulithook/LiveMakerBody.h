@@ -174,7 +174,7 @@ static bool Install() {
   return MH_CreateHook(paint, (void *)PaintGate, &Paint) == MH_OK && MH_CreateHook(draw, (void *)DrawGate, &Draw) == MH_OK && MH_EnableHook(draw) == MH_OK && MH_EnableHook(paint) == MH_OK;
 }
 static DWORD WINAPI Watch(void *) {
-  for (bool owed = false;; Sleep(100)) {
+  for (bool owed = false, late = false;; Sleep(100)) {
     const bool asked = EngineBody::Control();
     if (asked && !Installed) {
       if (!Install()) { Msg::Log("ToMe_DRAWRUN engine=livemaker body off: hook failed"); return 0; }
@@ -185,7 +185,8 @@ static DWORD WINAPI Watch(void *) {
     EngineBody::Ready("livemaker", true);
     if (InterlockedExchange(&Hide, asked) != (LONG)asked) { owed = true; if (asked) BodyStream::Undrawn("livemaker"); }
     Alone([&] { if (Journal && !OnScreen(Journal)) { Journal = nullptr; owed = true; } return 0; }); // the log is closed: the line under it is painted again
-    if (owed && (!Box || EngineBody::OnGameThread(Thread, Again))) owed = false;
+    if (owed && (!Box || EngineBody::OnGameThread(Thread, Again, true))) owed = late = false;
+    else if (owed && !late) { late = true; Msg::Log("ToMe_DRAWRUN engine=livemaker body waits: the game takes no message"); }
     Alone([] { if (!Hide) Page.setHide(false); if (Page.size() && !OnScreen(Box)) Page.gone(); Page.tick(GetTickCount()); return 0; });
   }
 }
