@@ -273,6 +273,7 @@ public class GalWindowBridge {
         },IntPtr.Zero);return list;
     }
     [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int GetWindowTextLength(IntPtr h);
+    [DllImport("user32.dll")]static extern bool EnumChildWindows(IntPtr parent,EnumProc each,IntPtr value);
     [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int GetClassName(IntPtr h,StringBuilder s,int c);
     // 2026-11-15 Alt+M binds the window in front (no longer opens or closes the home window). Only the facts are sent;
     // services/bind-hotkey.cjs decides (MeguLit's own windows, the desktop and Explorer are refused) and binds through
@@ -401,6 +402,10 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
     static DateTime WindowGoneAt=DateTime.MinValue;
     static bool HasGameWindow(uint pid){bool found=false;EnumWindows(delegate(IntPtr hwnd,IntPtr unused){uint owner;GetWindowThreadProcessId(hwnd,out owner);if(owner==pid&&GetWindowTextLength(hwnd)>0){found=true;return false;}return true;},IntPtr.Zero);return found;}
     static bool HasVisibleWindow(uint pid){bool found=false;EnumWindows(delegate(IntPtr hwnd,IntPtr unused){uint owner;GetWindowThreadProcessId(hwnd,out owner);if(owner==pid&&IsWindowVisible(hwnd)){found=true;return false;}return true;},IntPtr.Zero);return found;}
+    /* the message box of a program made for Japanese Windows only (RealLive discs), by its text, which is ASCII, or its title */
+    static bool JapaneseWindowsOnly(uint pid){bool found=false;EnumWindows(delegate(IntPtr hwnd,IntPtr unused){uint owner;GetWindowThreadProcessId(hwnd,out owner);if(owner!=pid||!IsWindowVisible(hwnd))return true;
+        var text=new StringBuilder(128);GetClassName(hwnd,text,text.Capacity);if(text.ToString()!="#32770")return true;GetWindowText(hwnd,text,text.Capacity);found=text.ToString().Contains("日本語版Windows");
+        if(!found)EnumChildWindows(hwnd,delegate(IntPtr child,IntPtr none){var line=new StringBuilder(256);GetWindowText(child,line,line.Capacity);found=line.ToString().Contains("This Game is Japan Only");return !found;},IntPtr.Zero);return !found;},IntPtr.Zero);return found;}
     // Track the process separately from its HWND: minimizing or recreating a window is not a game exit.
     static bool CheckGameExit(){
         if(TrackedGame==null)return false;
@@ -1351,7 +1356,7 @@ if(args.Length==2&&args[0]=="--art-scan-file"){Console.OutputEncoding=Encoding.U
         if(args.Length==2&&args[0]=="--process-status"){
             string wanted=Path.GetFullPath(args[1]);var matches=new List<object>();
             foreach(var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(wanted)))using(process){try{
-                if(SameImage(ProcessImage((uint)process.Id),wanted))matches.Add(new{pid=process.Id,visible=HasVisibleWindow((uint)process.Id),started=process.StartTime.ToUniversalTime().Ticks.ToString()});
+                if(SameImage(ProcessImage((uint)process.Id),wanted))matches.Add(new{pid=process.Id,visible=HasVisibleWindow((uint)process.Id),japaneseOnly=JapaneseWindowsOnly((uint)process.Id),started=process.StartTime.ToUniversalTime().Ticks.ToString()});
             }catch{}}
             Emit(new{type="gameProcesses",processes=matches});return 0;
         }

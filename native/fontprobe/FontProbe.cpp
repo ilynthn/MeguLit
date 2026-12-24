@@ -46,6 +46,7 @@
 #include <algorithm>
 #include "../shared/minhook/include/MinHook.h"
 #include "GlyphMatch.h"
+#include "JapaneseWindows.h"
 
 #define MEGULIT_FONT_VERSION 3
 extern "C" __declspec(dllexport) const char MeguLitFontVersionTag[] = "MeguLitFont version=3";
@@ -810,7 +811,11 @@ DWORD WINAPI Writer(void *) {
  }
 }
 
+void HooksReady() { wchar_t ready[64]; swprintf_s(ready, L"MeguLitFontReady-%lu", GetCurrentProcessId()); HANDLE e = OpenEventW(EVENT_MODIFY_STATE, FALSE, ready); if (e) { SetEvent(e); CloseHandle(e); } }
+
 DWORD WINAPI Run(void *) {
+ wchar_t japan[8] = {}; GetEnvironmentVariableW(L"MEGULIT_JAPANESE_WINDOWS", japan, 8);
+ if (!wcscmp(japan, L"only")) { if (MH_Initialize() == MH_OK && JapaneseWindows::Install(Hook) && Apply()) HooksReady(); return 0; }
  { wchar_t self[1024], game[1024];
   if (GetModuleFileNameW(Self, self, 1024) && GetModuleFileNameW(NULL, game, 1024)) {
    for (int k = 0; k < 2; k++) { wchar_t *s = wcsrchr(self, L'\\'); if (s) *s = 0; }
@@ -823,6 +828,7 @@ DWORD WINAPI Run(void *) {
  HANDLE fl = CreateThread(NULL, 0, DotFlusher, NULL, 0, NULL); if (fl) CloseHandle(fl);
  HANDLE bw = CreateThread(NULL, 0, BeatWatch, NULL, 0, NULL); if (bw) CloseHandle(bw);
  if (MH_Initialize() != MH_OK) { Send("ToMe_FONT status off: minhook"); return 0; }
+ bool japanese = wcscmp(japan, L"1") != 0 || JapaneseWindows::Install(Hook);
  HMODULE gdi = GetModuleHandleW(L"gdi32.dll"); if (!gdi) gdi = LoadLibraryW(L"gdi32.dll");
  int n = 0;
  n += Hook(gdi, "CreateFontIndirectA", (void *)&HCreateFontIndirectA, (void **)&OCreateFontIndirectA);
@@ -836,14 +842,14 @@ DWORD WINAPI Run(void *) {
  n += Hook(gdi, "AddFontMemResourceEx", (void *)&HAddFontMemResourceEx, (void **)&OAddFontMemResourceEx);
  n += Hook(gdi, "AddFontResourceExW", (void *)&HAddFontResourceExW, (void **)&OAddFontResourceExW);
  n += Hook(gdi, "AddFontResourceExA", (void *)&HAddFontResourceExA, (void **)&OAddFontResourceExA);
- if (!Apply()) n = 0;
+ if (!Apply()) { n = 0; japanese = false; }
  Send("ToMe_FONT status gdi hooks " + std::to_string(n) + "/11");
  // Early injection (MeguLitLaunch<bit>.exe, docs/text-architecture.md): the starting mode and dialogue font come from the
  // game's environment, since HookBridge connects only later; then the launcher is told the hooks are in place.
  { wchar_t v[128]; if (GetEnvironmentVariableW(L"MEGULIT_GLYPH_MODE", v, 128) && (!wcscmp(v, L"dot") || !wcscmp(v, L"dot-blind") || !wcscmp(v, L"blank") || !wcscmp(v, L"blank-blind") || !wcscmp(v, L"place") || !wcscmp(v, L"place-blind"))) Command(std::string("MODE ") + Utf8(v));
   if (GetEnvironmentVariableW(L"MEGULIT_GLYPH_FONT", v, 128) && v[0]) Command("FONT " + Utf8(v));
   if (GetEnvironmentVariableW(L"MEGULIT_GLYPH_TRACE", v, 128) && v[0] == L'1') Trace = true;
-  wchar_t ready[64]; swprintf_s(ready, L"MeguLitFontReady-%lu", GetCurrentProcessId()); HANDLE e = OpenEventW(EVENT_MODIFY_STATE, FALSE, ready); if (e) { SetEvent(e); CloseHandle(e); } }
+  if (japanese) HooksReady(); else Send("ToMe_FONT status japanese windows: not hooked"); }
  HANDLE ctl = CreateThread(NULL, 0, Control, NULL, 0, NULL); if (ctl) CloseHandle(ctl); // after the hooks: a pushed line always meets them
  for (;;) { LateHooks(); Report(); AcquireSRWLockExclusive(&HideLock); Hide.Tick(GetTickCount()); ReleaseSRWLockExclusive(&HideLock); if (!GgoReported && GgoChar + GgoIndex + GgoMetrics >= 200) { GgoReported = 1; std::string top; EnterCriticalSection(&Gate); for (auto &sc : Scores) if (top.size() < 300) top += " " + sc.src + ":" + Utf8(sc.face.name) + "/" + std::to_string(sc.face.size) + "=" + std::to_string(sc.chars); LeaveCriticalSection(&Gate); Send("ToMe_FONT status ggo char=" + std::to_string(GgoChar) + " index=" + std::to_string(GgoIndex) + " metrics=" + std::to_string(GgoMetrics) + " mono=" + std::to_string(GgoFormat[GGO_BITMAP]) + " gray2=" + std::to_string(GgoFormat[GGO_GRAY2_BITMAP]) + " gray4=" + std::to_string(GgoFormat[GGO_GRAY4_BITMAP]) + " gray8=" + std::to_string(GgoFormat[GGO_GRAY8_BITMAP]) + " outline=" + std::to_string(GgoFormat[GGO_NATIVE] + GgoFormat[GGO_BEZIER]) + " scores" + top); } Sleep(1000); }
 }
