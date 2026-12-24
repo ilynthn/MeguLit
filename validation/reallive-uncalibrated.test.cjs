@@ -111,6 +111,15 @@ test('RealLiveMax：引擎侧认出这一版后，正文走它自己的文本流
  assert.equal(old.bodyStream,'RealLive|avg3216d:1|avg3217d:1');assert.equal(old.typedStream,true);assert.ok(!(old.autoSelectSkip||[]).some(s=>new RegExp(s).test('RealLive')));
 });
 
+/* 2026-12-24 云端实测：回想翻到最后一页（就是当前句）时汉字没了，剩「いを　かべ、　を　す。」。引擎重排这一页要重新取汉字字形，通用字形隐藏把它们当成
+   要藏的当前句给了空白，引擎存进缓存。桥这边由 HookBridge --self-test 的 SourceHideSelfTest 断言（引擎从源头不画的流，字形层一个字都不动） */
+test('引擎侧认出这一版后，通用字形隐藏不再动当前句的字形；没认出的和校准过的照旧',t=>{
+ const sent=p=>live(t,p,{client}).hook.bridgeProfile().engineAlone;
+ assert.equal(sent(Profiles.profileFor({engine:'reallive',exe:'RealLiveMax.exe',layoutReady:'reallive'})),true);
+ assert.equal(sent(UNSEEDED),undefined);
+ assert.equal(sent(Profiles.profileFor({engine:'reallive',exe:'RealLive.exe',exeSha256:'0075c027058b0c2f68d486e730fb5fe7948f979452518cc13d28b2b860364f9a',layoutReady:'reallive'})),undefined);
+});
+
 test('RealLiveMax：桥转发的 ready 记录走到同一条路，第一句就画在引擎报的位置',async t=>{
  assert.deepEqual(await throughBridge(t,UNSEEDED,[P+'ready stream=own',P+`body=1 at=0 ${at}${row(3,135,470)} text=夜だ。`]),['夜だ。']);
 });

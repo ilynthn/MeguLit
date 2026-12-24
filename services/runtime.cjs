@@ -170,7 +170,8 @@ class Runtime {
  async readerHealth(request){
   if(this.libraryOnly())return {saved:false,libraryOnly:true};
   const phase=String(request.phase||'').slice(0,100),error=String(request.error||'').slice(0,3000);
-  this.readerReady=phase==='ready'&&!error;this.readerPhase=phase;this.readerError=error;
+  const was=this.readerReady;this.readerReady=phase==='ready'&&!error;this.readerPhase=phase;this.readerError=error;
+  if(this.readerReady&&!was)this.reader?.gal?.hooks?.reapplyConfig?.();
   if(error)await this.reader?.stop();
   this.emit('reader-health',this.readerStatus());
   const log=require('../core/log-sink.cjs'),file=this.healthLog(phase,error);

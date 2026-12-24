@@ -78,6 +78,7 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...(Profiles.get(profile,'draw.unityLines',false)===true?{unityLines:true}:{}),
  ...(Profiles.get(profile,'draw.rgssLines',false)===true?{rgssLines:true}:{}),
  ...(Profiles.get(profile,'draw.artemisLayerHide',false)===true?{artemisLayerHide:true}:{}),
+ ...(Profiles.get(profile,'draw.artemisLines',false)===true&&Profiles.get(profile,'draw.artemisLayerHide',false)===true?{artemisLines:true}:{}),
  ...(Profiles.get(profile,'draw.unityBacklog',false)===true?{unityBacklog:true}:{}),
  ...unityComponents(Profiles.get(profile,'draw.unityComponents',[])),
  ...(Profiles.get(profile,'draw.unityChoiceHide',false)===true?{unityChoiceHide:true}:{}),
@@ -146,7 +147,7 @@ function krkrControlText(cfg){
   +(cfg.unityNameHide===true?' unityNameHide=1':'')
   +(cfg.nscripterText===true?(cfg.nscripterRoles?' nscripterRoles='+cfg.nscripterRoles:' nscripterText=1'):'')
   +(cfg.nscripterText===true&&cfg.nscripterHide===true?' nscripterHide=1':'')
-  +(cfg.n2systemText===true?' n2systemText=1'+(cfg.n2systemHide===true?' n2systemHide=1':''):'')
+  +(cfg.n2systemText===true?(cfg.n2systemReader>0?' n2systemReader='+cfg.n2systemReader:'')+' n2systemText=1'+(cfg.n2systemHide===true?' n2systemHide=1':''):'')
   +(cfg.nscripterText===true&&cfg.nscripterPlaced===true?' nscripterPlaced=1':'')
   +(cfg.softpalMessage===true?' softpalMessage=1':'')
   +(cfg.aliceText===true?(cfg.aliceReader>0?' aliceReader='+cfg.aliceReader:'')+' aliceText=1'+(cfg.aliceHide===true?' aliceHide=1':cfg.aliceHold===true?' aliceHold=1':'')+(cfg.aliceTrace===true?' aliceTrace=1':''):'')
@@ -185,6 +186,7 @@ function krkrControlText(cfg){
     # lines at the first one they do not know */
  for(const r of cfg.layerRoles||[])lines.push('#layer '+r);
  if(cfg.artemisLayerHide===true)lines.push('#layerhide');
+ if(cfg.artemisLines===true)lines.push('#layerlines'+(cfg.artemisLinesHide===true?' hide':''));
  if(cfg.names===true&&!cfg.cmvsChoiceOnly)lines.push('#names');
  /* yuzu/Eden alone reads these (YuzuGuestText.h); last, so no reader that stops at an unknown # line misses its own */
  if(cfg.yuzuUnity===true)lines.push('#yuzuunity');
@@ -241,6 +243,7 @@ class EngineDraw{
     line of a process, before the bridge has selected any stream; off again at once when the user shows the game's text */
  make(profile){this.profile=profile;const c=settings(profile);if(!this.hiding)delete c.unityBacklog;
   if(c.unityLines===true&&this.hiding)c.unityLinesHide=true;
+  if(c.artemisLines===true&&this.hiding)c.artemisLinesHide=true;
   if(c.unityChoiceHide&&!this.hiding){delete c.unityChoiceHide;c.unityChoiceBoxes=true;}
   if(!this.hiding&&(c.yurisMessage||c.yurisName||c.yurisChoice))c.yurisKeep=true;
   if(!this.hiding&&c.cs2Plane)c.cs2Keep=true;
@@ -253,6 +256,7 @@ class EngineDraw{
   if(c.cmvsBacklog===true&&this.hiding)c.cmvsLogHide=true;
   if(c.realliveBacklog===true&&this.hiding)c.realliveLogHide=true;
   /* only where MeguLit draws the line in the text's own place (core/hook-native.cjs n2systemHide) */
+  if(c.n2systemText===true)c.n2systemReader=this.reader;
   if(c.n2systemText===true&&this.hiding&&this.textPlaced)c.n2systemHide=true;
   if(c.nscripterText===true&&this.hiding){
    // One hide flag applies to every requested role. The legacy token includes choices.

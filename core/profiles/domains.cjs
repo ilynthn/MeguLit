@@ -16,6 +16,8 @@ const DOMAINS={
  'diagnostics.gpuDrawProbe':{enum:[true]}, // Only the local session may disable the draw probe.
  'page.probeDialogRecovery':{bool:true},
  'page.sceneAspectReturn':{bool:true},
+ 'page.coveredByPage':{bool:true},
+ 'placement.unplacedKeepsSize':{bool:true},
  'page.sideBacklog':{bool:true,layer:'game'},
  'page.clearSkippedLine':{bool:true,layer:'version'},
  'source.ocrDialogue':{bool:true},
@@ -220,6 +222,7 @@ const DOMAINS={
  'draw.viaRoles':{regexList:{max:16,chars:64},layer:'version'},
  'draw.artemisBacklog':{bool:true},
  'draw.artemisLayerHide':{bool:true},
+ 'draw.artemisLines':{bool:true},
  'draw.layerRoles':{layerRoles:true,layer:'game'},
  'lang':{langMap:true},
  'library.partLabels':{partLabels:true,nullable:true},

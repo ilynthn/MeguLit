@@ -2,6 +2,7 @@
 /* ArtemisBody.h without a game, 32- and 64-bit: the dialogue layer is hidden through a stand-in of the engine's [lyprop] handler that
    reads the tag's attributes with the real std::map, on the thread that owns the window. Run: run-artemisbody.cmd; exit code = failures. */
 #include <windows.h>
+#include <cstdarg>
 #include <cstdint>
 #include <cstdio>
 #include <map>
@@ -9,7 +10,15 @@
 struct ThreadParam { DWORD processId; uint64_t addr, ctx, ctx2; };
 static bool on = true; // MeguLit hides this stream
 #define ARTEMISBODY_ACTIVE(tp) (on && (tp).addr == 7)
+#define ARTEMISBODY_HOST on
+#include <vector>
+static std::vector<std::wstring> wire;
+namespace Msg {
+  void Log(const char *f, ...) { char b[600]; va_list a; va_start(a, f); _vsnprintf_s(b, _TRUNCATE, f, a); va_end(a); wire.push_back(std::wstring(b, b + strlen(b))); }
+  void Log(const wchar_t *f, ...) { wchar_t b[600]; va_list a; va_start(a, f); _vsnwprintf_s(b, _TRUNCATE, f, a); va_end(a); wire.push_back(b); }
+}
 #include "../ArtemisBody.h"
+#include "../ArtemisLines.h"
 bool (*MeguLitKeepText)(const ThreadParam &tp, const char *answer, size_t size) = nullptr;
 static int failures = 0;
 static void Check(bool ok, const char *what) { printf("%s %s\n", ok ? "PASS" : "FAIL", what); if (!ok) failures++; }
@@ -54,10 +63,110 @@ static void Frames() // the watch thread asks, the game pumps its messages
     while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&m);
   }
 }
+/* The engine's text layer: rows, blocks and characters as objects behind method tables with the compiler's class names */
+struct Class {
+  uintptr_t type[16]; uintptr_t col[8]; uintptr_t table[8];
+  Class(const char *name) {
+    memset(this, 0, sizeof(*this)); strcpy_s((char *)(type + 2), sizeof(type) - 2 * sizeof(uintptr_t), name);
+#ifdef _WIN64
+    unsigned *c = (unsigned *)col; c[0] = 1; c[3] = (unsigned)((char *)type - (char *)this); c[5] = (unsigned)((char *)col - (char *)this);
+#else
+    col[3] = (uintptr_t)type;
+#endif
+    table[0] = (uintptr_t)col;
+  }
+  uintptr_t Methods() { return (uintptr_t)(table + 1); }
+};
+static Class RowClass(".?AVCOneLine@CTextLayer@artemis@@"), BlockClass(".?AVCOneBlock@COneLine@CTextLayer@artemis@@"),
+  CharClass(".?AVCOneChar@COneBlock@COneLine@CTextLayer@artemis@@"), MatrixClass(".?AVCMatrix2D@artemis@@"), LayerClass(".?AVCTextLayer@artemis@@");
+struct Node {
+  uintptr_t words[2]; float place[8]; uintptr_t pad[5]; std::vector<Node *> body, above;
+  Node(Class &c, float x, float y, float half = 0) : words{c.Methods(), 0}, place{x, y, 1, half, half} { memset(pad, 0, sizeof(pad)); }
+};
+struct TextLayer {
+  uintptr_t words[2]; float place[8]; uintptr_t matrix; float m[6]; uintptr_t pad[40]; std::vector<Node *> rows;
+  float pen = 0; bool laid = true;
+  TextLayer(float x, float y) : words{LayerClass.Methods(), 0}, place{x, y}, matrix(MatrixClass.Methods()), m{1, 0, x, 0, 1, y} { memset(pad, 0, sizeof(pad)); }
+  void Clear() { rows.clear(); pen = 0; }
+  /* the layout call: the hook first, then the engine takes the words, 10 characters of 30 pixels to a row */
+  void Say(const char *id, const char *text, int count, const char *reading = nullptr, int readings = 0) {
+    char key[24]; if (reading) ArtemisLines::Ruby(reading);
+    ArtemisBody::Name(key, id, (uintptr_t)this); ArtemisLines::Piece((uintptr_t)this, id, key, text);
+    if (rows.empty() || pen >= 300) { rows.push_back(new Node(RowClass, 0, 40.f * rows.size())); pen = 0; }
+    Node *block = new Node(BlockClass, laid ? pen : 0, 0);
+    for (int i = 0; i < count; i++) block->body.push_back(new Node(CharClass, laid ? 30.f * i : 0, 0, 15));
+    for (int i = 0; i < readings; i++) block->above.push_back(new Node(CharClass, 12.f * i, -14, 6));
+    rows.back()->body.push_back(block); pen += 30.f * count;
+  }
+};
+// the last of these, a line said in several messages put together
+static std::wstring Told(const wchar_t *start) { std::wstring s; for (auto &l : wire) if (l.rfind(start, 0) == 0) { const size_t cells = l.rfind(L'\t') + 1; if (l.find(L"\t0\t") == std::wstring::npos && !s.empty()) s += l.substr(cells); else s = l; } return s; }
+static void Wait() { for (int i = 0; i < 30; i++) { Frames(); Sleep(15); } }
+static void LineTests()
+{
+  using namespace ArtemisBody;
+  Forget(); on = true; Asked = true; LinesHide = true; ArtemisLines::Asked = 2; LinesDue = ArtemisLines::Due; Lines = ArtemisLines::Frame;
+  layers.clear(); GameSets("5.1", "255");
+  TextLayer line(100, 500);
+  for (auto c : {"\u300c", "\u4eca", "\u65e5"}) line.Say("5.1", c, 1);
+  line.Say("5.1", "\u306f\u6674\u308c\u3060\u304b\u3089", 6);
+  line.Say("5.1", "\u3001", 1); line.Say("5.1", "\u6563\u6b69", 2, "\u3055\u3093\u307d", 3); line.Say("5.1", "\u3060\u3002\u300d", 3);
+  Check(layers["5.1"] == "255", "nothing is hidden before the reader has it");
+  Wait();
+  std::wstring said = Told(L"ToMe_UNITYLINE cells\tline");
+  Check(said.find(L"\t1\t1\t") != std::wstring::npos && said.find(L"\t30\tffffff\t0\t") != std::wstring::npos && said.find(L"\t100,500,30,30,300c;130,500,30,30,4eca;") != std::wstring::npos, "the line with the place of each character, in the size it stands in");
+  Check(said.find(L"0,0,0,0,a;100,540,30,30,6563;") != std::wstring::npos && said.find(L"100,526,12,12,3055r;112,526,12,12,3093r;124,526,12,12,307dr;") != std::wstring::npos, "the second row where the engine broke it, and the game's reading above its word");
+  Check(said.find(L"\t1\t1\t1\t1\t30\t") != std::wstring::npos, "places in the canvas: no size of the window goes with them");
+  Check(layers["5.1"] == "0", "told, and hidden");
+  Check(ArtemisLines::Keeps((uintptr_t)&line), "the write-back's blanks are not put into it");
+  LinesHide = false; ArtemisLines::Asked = 1; Frames();
+  Check(layers["5.1"] == "255", "Alt+H: the whole sentence is back at once");
+  LinesHide = true; ArtemisLines::Asked = 2; Wait();
+  Check(layers["5.1"] == "0", "and hidden again");
+  wire.clear(); line.Clear(); line.laid = false;
+  line.Say("5.1", "\u6b21\u306e\u6587\u3067\u3059\u3002", 6);
+  Check(layers["5.1"] == "0", "the next page is hidden from its first frame");
+  Frames(); Check(Told(L"ToMe_UNITYLINE cells").empty(), "not placed by the engine yet: nothing is said");
+  { float x = 0; for (auto c : line.rows[0]->body[0]->body) { c->place[0] = x; x += 30; } }
+  Wait(); Check(Told(L"ToMe_UNITYLINE cells").find(L"\t2\t1\t") != std::wstring::npos, "said once it is, as the next page");
+  GameTag fade = {}; fade.attrs["id"] = "5.1"; fade.attrs["param"] = "alpha"; fade.attrs["to"] = "200"; Tween((uintptr_t)&fade); layers["5.1"] = "90"; Frames();
+  Check(layers["5.1"] == "0", "a window that fades in stays hidden");
+  /* the pointer on a button of the message window: its hint is a sentence, on a layer inside the same window */
+  wire.clear(); { TextLayer hint(300, 700);
+  Check(ArtemisLines::Hint((uintptr_t)&hint, "5.2.1", "\u30d0\u30c3\u30af\u30ed\u30b0\u3092\u958b\u304d\u307e\u3059\u3002") && !ArtemisLines::Hint((uintptr_t)&hint, "5.2.1", "\u5922") && !ArtemisLines::Hint((uintptr_t)&hint, "6.1", "\u30d0\u30c3\u30af\u30ed\u30b0\u3092\u958b\u304d\u307e\u3059\u3002") && !ArtemisLines::Hint((uintptr_t)&line, "5.1", "\u30d0\u30c3\u30af\u30ed\u30b0\u3092\u958b\u304d\u307e\u3059\u3002"), "it is no text stream; a name in the window, another window and the line itself are");
+  hint.Say("5.2.1", "\u30d0\u30c3\u30af\u30ed\u30b0\u3092\u958b\u304d\u307e\u3059\u3002", 11); Wait();
+  Check(wire.empty() && layers["5.1"] == "0", "a button's hint does not take the line's place");
+  hint.Clear(); Wait(); }
+  /* the log: a newer text with the sentence inside */
+  TextLayer log(50, 50); log.Say("9.1", "\u300c\u4eca\u65e5\u306f\u6674\u308c\u3060\u304b\u3089\u3001\u6563\u6b69\u3060\u3002\u300d\u6b21\u306e\u6587\u3067\u3059\u3002", 21);
+  Wait(); Check(!Told(L"ToMe_UNITYLINE gone\tline").empty() && layers["5.1"] == "0", "the game's log is open: the line is off the screen");
+  log.Clear(); wire.clear(); Wait();
+  Check(!Told(L"ToMe_UNITYLINE cells").empty(), "closed: it is back");
+  /* the settings page over the dialogue: a sentence in it that cannot be followed */
+  { TextLayer page(50, 50); page.Say("500.1", "\u524d\u306e\u753b\u9762\u306b\u623b\u308a\u307e\u3059\u3002", 10); page.rows[0]->body[0]->body.push_back(new Node(CharClass, 200, 0, 15));
+  wire.clear(); Wait(); Check(Told(L"ToMe_UNITYLINE lost").empty(), "a page that cannot be read does not end the reading of the dialogue"); page.Clear(); }
+  wire.clear(); Wait(); Check(!Told(L"ToMe_UNITYLINE cells").empty() && layers["5.1"] == "0", "and the line is back when it is closed");
+  /* a page with characters nobody told this file about */
+  line.rows[0]->body[0]->body.push_back(new Node(CharClass, 200, 0, 15)); Wait();
+  Check(!Told(L"ToMe_UNITYLINE lost").empty() && layers["5.1"] == "200" && !ArtemisLines::Keeps((uintptr_t)&line), "not all of the text is known: the game draws it, the streams are the line");
+  line.Clear(); line.laid = true; wire.clear(); line.Say("5.1", "\u307e\u305f\u8aad\u3081\u308b\u3002", 6); Wait();
+  Check(!Told(L"ToMe_UNITYLINE cells").empty() && layers["5.1"] == "0", "the next page is read again");
+  ArtemisLines::Asked = 0; LinesHide = false; Frames();
+  Check(layers["5.1"] == "200" && !Told(L"ToMe_UNITYLINE off").empty(), "learning mode off: given back");
+  /* switched on again: the sentence that stands there, laid out before or in between, is the line without another click */
+  wire.clear(); ArtemisLines::Asked = 2; LinesHide = true; Wait();
+  Check(Told(L"ToMe_UNITYLINE cells").find(L",307e;") != std::wstring::npos && layers["5.1"] == "0", "learning mode on again: the sentence on the screen is told and hidden");
+  ArtemisLines::Asked = 0; LinesHide = false; Asked = false; Frames(); line.Clear(); line.Say("5.1", "\u6b21\u306b\u9032\u3080\u3002", 5); Frames();
+  Check(layers["5.1"] == "200", "off: the next sentence is the game's"); wire.clear();
+  Asked = true; ArtemisLines::Asked = 2; LinesHide = true; Wait();
+  Check(Told(L"ToMe_UNITYLINE cells").find(L",9032;") != std::wstring::npos && layers["5.1"] == "0", "on: that sentence is told and hidden");
+  ArtemisLines::Asked = 0; LinesHide = false; Frames(); Following = false;
+  Lines = nullptr; LinesDue = nullptr; Forget(); layers.clear();
+}
 int main()
 {
   using namespace ArtemisBody;
-  Window = CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 1, 1, HWND_MESSAGE, nullptr, nullptr, nullptr);
+  Window = CreateWindowExW(0, L"STATIC", L"", WS_POPUP, 0, 0, 1280, 720, HWND_MESSAGE, nullptr, nullptr, nullptr);
   ArtemisBody::Lyprop = (Handler)(void *)&Engine;
   GameSets("900.1", "255");
   Check(!Piece("900.1", Blanks) && layers["900.1"] == "255", "not asked for: the blanks are written as before");
@@ -89,6 +198,7 @@ int main()
   Check(Piece("900.1", Blanks) && layers["900.1"] == "0", "hidden before MeguLit takes its hooks out");
   Stopping = true; Frames();
   Check(layers["900.1"] == "255" || layers["900.1"] == "128", "given back while it does");
+  Stopping = false; Frames(); LineTests();
   ArtemisBody::BeforeDetach();
   Check(!Pump && !Asked, "nothing of ours stays in the game's message queue");
 #ifdef _WIN64
@@ -114,9 +224,13 @@ int main()
     for (auto &m : table) m = (uintptr_t)exec + 0x100;
     for (auto &m : other) m = (uintptr_t)exec + 0x100;
     table[0x58 / 4] = (uintptr_t)exec;
-    struct Object { uintptr_t *table; unsigned char body[0x200]; } line = {table}, name = {table}, strange = {other};
-    auto drawn = [](Object &o) -> unsigned char & { return ((unsigned char *)&o)[0xc4]; };
-    drawn(line) = drawn(name) = drawn(strange) = 255;
+    struct Object { uintptr_t *table; unsigned char body[0x200]; } line = {table}, name = {table}, strange = {other}, bare = {table};
+    // the display part stands behind the first word pair, its matrix 3ch further on
+    auto drawn = [](Object &o) -> float & { return *(float *)((char *)&o + 8 + 0x10); };
+    auto marks = [](Object &o) -> unsigned & { return *(unsigned *)((char *)&o + 8 + 0x2c); };
+    for (Object *o : {&line, &name, &strange}) *(uintptr_t *)((char *)o + 8 + 0x3c) = MatrixClass.Methods();
+    drawn(line) = drawn(name) = drawn(strange) = 1;
+    MatrixOf = ArtemisLines::MatrixIn;
     unsigned char engine[0x400] = {};
     engine[0x10] = 0x68; memcpy(engine + 0x11, &alpha, 4); engine[0x60] = 0xff; engine[0x61] = 0x56; engine[0x62] = 0x58; // push "alpha" … call [esi+58h]
     engine[0x200] = 0x68; memcpy(engine + 0x201, &alpha, 4); engine[0x240] = 0xff; engine[0x241] = 0x50; engine[0x242] = 0xe8;
@@ -127,22 +241,25 @@ int main()
     Check(SlotCount == 1 && Slots[0] == 0x58, "the method the engine hands an alpha to");
     Name(key, "", (uintptr_t)&strange);
     Check(!key[0], "an object whose method is another one is left alone");
+    Name(key, "", (uintptr_t)&strange); { Object &o = bare; uintptr_t own[0x40]; memcpy(own, table, sizeof(own)); o.table = own; Name(key, "", (uintptr_t)&o); }
+    Check(!key[0], "an object without a display part is left alone");
     auto piece = [&](Object &o, const char *id, const char *answer) { Name(key, id, (uintptr_t)&o); return Piece(key, answer); };
     Frames();
     Check(piece(line, "", "\x81\x40") && piece(line, "", "\x81\x40\x81\x40") && !drawn(line), "Shift-JIS blanks for the bracket and the words: the nameless layer is not drawn");
+    Check(marks(line) == 2, "and the engine is told that its alpha changed");
     on = false; Frames();
-    Check(drawn(line) == 255, "Alt+H: the sentence is drawn again at once");
+    Check(drawn(line) == 1, "Alt+H: the sentence is drawn again at once");
     on = true; Frames();
-    drawn(line) = 200; Frames();
+    drawn(line) = .75f; Frames();
     Check(!drawn(line), "the game sets an alpha of its own: hidden again");
     on = false; Frames();
-    Check(drawn(line) == 200, "what the game set in between is what it gets back");
+    Check(drawn(line) == .75f, "what the game set in between is what it gets back");
     on = true; Frames();
-    Check(!piece(name, "name", nullptr) && drawn(name) == 255 && !drawn(line), "the name in a layer of its own is drawn, the sentence stays hidden");
-    drawn(name) = 255; Frames();
-    Check(piece(name, "name", Blanks) && !drawn(name) && drawn(line) == 200, "the line moves to a layer with an id: hidden there");
+    Check(!piece(name, "name", nullptr) && drawn(name) == 1 && !drawn(line), "the name in a layer of its own is drawn, the sentence stays hidden");
+    drawn(name) = 1; Frames();
+    Check(piece(name, "name", Blanks) && !drawn(name) && drawn(line) == .75f, "the line moves to a layer with an id: hidden there");
     Tween("name");
-    Check(drawn(name) == 255 && !piece(name, "name", Blanks), "and left to the blanks once the game fades it");
+    Check(drawn(name) == 1 && !piece(name, "name", Blanks), "and left to the blanks once the game fades it");
     Check(piece(line, "", Blanks) && !drawn(line), "back in the first layer");
     line.table = other; Frames();
     Check(!Held[0], "the engine put another object there: nothing is written to it");

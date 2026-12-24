@@ -96,8 +96,11 @@
        glyph is hidden and a stroke is drawn across the token's whole box at mid height, 7 % of the size thick, a hair
        past both edges so neighbours join. One rule for every path: the reader's own box, a flow page, in-place boxes.
        (2026-11-15: three attempts lived only in in-place mode and the last one was thinner than the game's.) */
+    /* border-radius: a plain one-colour rectangle gets a layer of its own in Chromium, and the characters after it go into another layer
+       that is rasterised without the skew of .sentence-text (gal.js --megulit-gal-jp-outlines): MS Gothic / MS Mincho fell back to
+       their thin bitmaps from the first 「――」 of a page on. A rounded box is not taken for one; the corner is too small to see. */
     '.sentence-text .char-token.megulit-dash{position:relative;-webkit-text-fill-color:transparent!important;text-shadow:none!important;-webkit-text-stroke:0!important;overflow:visible!important}',
-    '.sentence-text .char-token.megulit-dash::after{content:"";position:absolute;left:-.03em;right:-.03em;top:50%;height:max(1px,.07em);margin-top:calc(max(1px,.07em) / -2);background:var(--megulit-dash-color,currentColor);pointer-events:none}',
+    '.sentence-text .char-token.megulit-dash::after{content:"";position:absolute;left:-.03em;right:-.03em;top:50%;height:max(1px,.07em);margin-top:calc(max(1px,.07em) / -2);background:var(--megulit-dash-color,currentColor);border-radius:.02px;pointer-events:none}',
     'body.megulit-typing .sentence-window.megulit-hook-reader{visibility:hidden!important}',
     'html body.megulit-row-typing .sentence-window.megulit-hook-reader.megulit-place-window .megulit-cn-row.megulit-cn-row{visibility:hidden!important}',
     '#megulit-place-extras{position:fixed;inset:0;pointer-events:none;z-index:2147483000;background:none}',
@@ -278,8 +281,18 @@
       });
     }
   }
+  /* placement.unplacedKeepsSize (2026-12-24, a line of a KiriKiri game drawn at 51 px between lines of 36): the characters of a sentence that
+     stood on the game's own places say how large this game's text is; a line without places is drawn at that size, not at the reader's
+     general one. Kept as a share of the client, so a resized game keeps it too. A size the player chose stays the player's. */
+  let placedEm = 0;
+  const clientWide = () => { const i = b.galLayoutInfo?.(); return i?.clientWidth ? i.clientWidth / (devicePixelRatio || 1) : innerWidth; };
+  function keepSize() {
+    const w = target(); if (!w || w === measuredWindow) return; // measuredSize below has this game's size from its picture
+    if (on && placedEm > 0 && profileOn('placement.unplacedKeepsSize') && b.galPreferences?.()?.sizeSource !== 'user') set(w, '--megulit-gal-jp-size', Math.round(placedEm * clientWide() * 100) / 100 + 'px');
+    else w.style.removeProperty('--megulit-gal-jp-size');
+  }
   function release(fallback = false, repin = true) {
-    clearBand();
+    clearBand(); keepSize();
     document.querySelector('.megulit-script-history')?.remove();
     document.body.classList.remove('megulit-native-cells', 'megulit-row-typing');
     if (!page) document.body.classList.remove('megulit-placed');
@@ -864,6 +877,7 @@
     return fontPx(boxes, cjk, emBox);
   }
   function placeGlyphs(sentence, place, size, geom, reported = place, vertical = false) {
+    if (size > 0 && !sentence.classList.contains('megulit-old-line')) placedEm = size / clientWide();
     let rubyMoved = false;
     if (sentence.classList.contains('megulit-vertical') !== vertical) {
       sentence.classList.toggle('megulit-vertical', vertical); rubyMoved = true;
@@ -1099,6 +1113,17 @@
     return performance.now() - newest.at < UNMATCHED_MS;
   }
   const joined = new Map(); let newest = null;
+  /* page.engineRowsFit: how wide the game's text box is, from the widest row a sentence of this page or an earlier one was broken at (the
+     same left edge, the same size); 0 = no sentence was broken yet. Without it a translation got 34 characters of room, and ran out of a
+     box that takes 28 */
+  let wrapped = null;
+  function wrapWidth(boxes, x0, size) {
+    if (!profileOn('page.engineRowsFit')) return 0;
+    if (wrapped && (Math.abs(wrapped.x0 - x0) > size * 1.5 || Math.abs(wrapped.size - size) > size * .06)) wrapped = null;
+    const last = Math.max(...boxes.map(r => r[1])), above = boxes.filter(r => r[1] < last - size * .6);
+    if (above.length) { const width = Math.max(...above.map(r => r[0] + r[2])) - x0 + size / 2; if (width >= size * 12 && !(wrapped?.width >= width)) wrapped = { x0, size, width }; }
+    return wrapped?.width || 0;
+  }
   /* page.oldLineRuby: a line that left the reader before its readings came (the game's next paragraph follows at once) has none on its
      kept copy. They are asked for once for each copy on the page and kept the moment they are there: the readings of the reader's own
      line, often of the same answer, take every reading of the window away, and the next pass makes the copy again from what is kept */
@@ -1193,11 +1218,13 @@
       const row = win.querySelector('.megulit-cn-row');
       // Anchor and size a native row's translation from its report, including the still-unrevealed glyphs.
       const all = page.engineRows ? boxes.filter(Boolean) : [...revealed.place.values()];
+      /* the game went on typing after a wait inside the sentence: the reader's text ends at the wait, the rows below it are the game's already */
+      const under = asTyped && !cur.vertical ? all.concat(cur.rects.slice(at + n).map(map).filter(Boolean)) : all;
       if (row && row.classList.contains('megulit-vertical-row') !== (cur.vertical === true)) clearVerticalRow(row, cur.vertical === true);
       if (row && all.length && cur.vertical) verticalRow(row, all, page.lines.flatMap(l => l.rects).map(map).filter(Boolean), map.bounds, page.engineRows ? glyphSize(revealed.shown, boxes, cur.emBox) : revealed.size);
       else if (row && all.length) {
         const size = page.engineRows ? glyphSize(revealed.shown, boxes, cur.emBox) : revealed.size;
-        const x0 = Math.min(...all.map(r => r[0])), y0 = Math.min(...all.map(r => r[1])), x1 = Math.max(...all.map(r => r[0] + r[2])), y1 = Math.max(...all.map(r => r[1] + r[3]));
+        const x0 = Math.min(...all.map(r => r[0])), y0 = Math.min(...all.map(r => r[1])), x1 = Math.max(...all.map(r => r[0] + r[2])), y1 = Math.max(...under.map(r => r[1] + r[3]));
         const only = body.classList.contains('megulit-gal-zh-only');
         const scrollTop = resetClip(row), gap = size * .25;
         row.style.removeProperty('max-width');
@@ -1207,7 +1234,7 @@
         const own = userRowLayout(b.galPreferences?.() || {}), [L, T, R, B] = map.bounds;
         const free = Math.max(1, R - x0 - 8);
         const width = own.width > 0 ? userRowWidth(own, x0, L, R, size) :
-          page.retainedBitmap ? free : Math.max(pageRight - x0, x1 - x0, size * 34);
+          page.retainedBitmap ? free : Math.max(pageRight - x0, x1 - x0, wrapWidth(all, x0, size) || size * 34);
         set(row, 'width', Math.min(free, width) + 'px');
         if (own.lineHeight) set(row, 'line-height', String(Math.max(.9, 1.25 + own.lineHeight))); else row.style.removeProperty('line-height');
         const userCn = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--megulit-gal-cn-size'));
@@ -1217,7 +1244,7 @@
            .megulit-cn-output rule (!important) kept its own line height, so a spacing set here only moved the outer row */
         for (const o of row.querySelectorAll('*')) { set(o, 'font-size', 'inherit'); if (own.lineHeight) set(o, 'line-height', 'inherit'); else o.style.removeProperty('line-height'); }
         clipAt(row, [L, T, R, b.translationLimit(B, size)], scrollTop, {
-          gap, shrink: only ? [] : [row], others: neighbours(cur, map), line: only ? undefined : lastRow(all), upper: y0, alone: alone(cur, at, n)
+          gap, shrink: only ? [] : [row], others: neighbours(cur, map), line: only ? undefined : lastRow(under), upper: y0, alone: alone(cur, at, n)
         });
       }
       const copy = copyLine(sentence); copy.__megulitText = readerText; copy.__megulitAt = at; clones.set(cur.id, copy);
@@ -1726,7 +1753,7 @@
   };
   b.textPlaceExtra = m => { extras = { items: Array.isArray(m?.items) ? m.items.filter(i => i && typeof i.text === 'string' && Array.isArray(i.rects)) : [], client: Array.isArray(m?.client) ? m.client : null }; schedule(); };
   let modeGame = null;
-  b.textPlaceMode = m => { on = m?.on === true; document.body.classList.toggle('megulit-anchor-mode', on && anchorMode); if (on) bindAdvance(); if (!on) stale.clear(); if (!on) waits.clear(); if (!on) { orphans = []; orphanWait = null; } const g = m && 'game' in m ? String(m.game || '') : modeGame; if (!on || g !== modeGame) { typePreview(null); measuredSize(null, []); anchor = null; anchorLine = ''; } modeGame = g; if (!on) { document.body.classList.remove('megulit-place-gone'); if (pageOwn) { pageOwn = false; briefSync(false); } line = null; drawnByGame = ''; if (page) { page = null; pageGone(); } } schedule(); };
+  b.textPlaceMode = m => { on = m?.on === true; if (!on) placedEm = 0; document.body.classList.toggle('megulit-anchor-mode', on && anchorMode); if (on) bindAdvance(); if (!on) stale.clear(); if (!on) waits.clear(); if (!on) { orphans = []; orphanWait = null; } const g = m && 'game' in m ? String(m.game || '') : modeGame; if (!on || g !== modeGame) { typePreview(null); measuredSize(null, []); anchor = null; anchorLine = ''; } modeGame = g; if (!on) { document.body.classList.remove('megulit-place-gone'); if (pageOwn) { pageOwn = false; briefSync(false); } line = null; drawnByGame = ''; if (page) { page = null; pageGone(); } } schedule(); };
   /* 2026-11-21 (owner's recording 08:28, 千恋＊万花): game-fit.js measured the reader on its own place in the gap between two lines and cut the
      next line's translation; while this module anchors lines on the game's place it owns their layout, gaps included */
   b.textPlaceOwns = () => on && anchorMode && (!!anchor || !!bandWindow);

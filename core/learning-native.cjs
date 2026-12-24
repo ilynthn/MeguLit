@@ -21,6 +21,20 @@ function chinesePos(tag){
  const extra={"'ku' adjective (archaic)":'ク活用形容词（古语）',"'shiku' adjective (archaic)":'シク活用形容词（古语）',"'taru' adjective":'タリ形容动词','adjective (keiyoushi) - yoi/ii class':'い形容词（良い／いい特殊型）','adverb taking the \'to\' particle':'副词（可接と）','archaic/formal form of na-adjective':'な形容词（古语／正式形式）','auxiliary adjective':'补助形容词','copula':'断定助动词','irregular nu verb':'ナ变动词（古语）','irregular ru verb, plain form ends with -ri':'ラ变动词（古语）','noun or participle which takes the aux. verb suru':'名词／サ变动词','noun or verb acting prenominally':'连体用名词／动词','noun, used as a prefix':'名词（接头用法）',"nouns which may take the genitive case particle 'no'":'名词（可接の）','numeric':'数词','su verb - precursor to the modern suru':'サ变动词（す，古语）','verb unspecified':'动词（类别未指定）'};
  return extra[tag]||tag;
 }
+/* The dictionary-form reading of an inflected token, from its own reading: 止め とめ + 止める is とめる, 潜っ もぐっ + 潜る is もぐる */
+const OKURIGANA=/[ぁ-ゖ]*$/u;
+function baseReading(token){
+ const said=kana(token.reading||''),surface=kana((token.parts?.[0]||token).surface||''),base=kana(token.derived_from||token.base_form||''),tail=surface.match(OKURIGANA)[0];
+ return said.slice(0,said.length-tail.length)+base.match(OKURIGANA)[0];
+}
+/* 持たす → 持つ, 行かす → 行く, 食べさす → 食べる; listed(key, class) says whether JMdict has key as a verb of that class */
+const A_ROW={'わ':'う','か':'く','が':'ぐ','さ':'す','た':'つ','な':'ぬ','ば':'ぶ','ま':'む','ら':'る'};
+const GODAN_ROW={'う':'ワア行','く':'カ行','ぐ':'ガ行','す':'サ行','つ':'タ行','ぬ':'ナ行','ぶ':'バ行','む':'マ行','る':'ラ行'};
+function causativeRoot(base,listed){
+ const chars=[...base],end=A_ROW[chars.at(-2)];if(chars.at(-1)!=='す'||!end)return '';
+ const head=chars.slice(0,-2).join('');if(listed(head+end,'Godan verb'))return head+end;
+ return chars.at(-2)==='さ'&&listed(head+'る','Ichidan verb')?head+'る':'';
+}
 class LocalLearning{
  constructor(folder,onStatus=()=>{}){this.folder=folder;this.onStatus=onStatus;this.pending=new Map();this.serial=0;this.cache=new Map();this.readings=defaultReadingResolver();this.names=new Map();this.progress={stage:this.installed()?'ready':'idle',percent:this.installed()?100:null};}
  python(){const layout=require('./layout.cjs');if(process.platform==='darwin')return require('./macos-reading.cjs').python(layout.root);return fs.existsSync(layout.python)?layout.python:'python.exe';}
@@ -417,8 +431,9 @@ class LocalLearning{
   else{const written=keys.find(k=>/^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u.test(k));if(written)homophones=sameKana(written).filter(id=>!ids.includes(id)&&!lemma.includes(id));}
   /* a particle or an auxiliary (で, でし, に) is never the noun that only sounds alike (出, 弟子, 荷): the entries of its own class lead */
   const closed=['助詞','助動詞'].includes(token.pos),fits=e=>!closed||(e.pos||[]).some(p=>/particle|auxiliary|copula/.test(p))?0:1;
-  const reading=kana(token.reading||''),order=list=>[...list].sort((a,b)=>{
-   const left=this.byId.get(a),right=this.byId.get(b),match=e=>e.readings.some(r=>kana(r)===reading)?0:1;
+  /* an inflected word is read as its dictionary form is: 回転を止めた (とめ) headed the card with 止める やめる, 鈍く (にぶく) with 遅い */
+  const read=new Set([kana(token.reading||''),baseReading(token)]),order=list=>[...list].sort((a,b)=>{
+   const left=this.byId.get(a),right=this.byId.get(b),match=e=>e.readings.some(r=>read.has(kana(r)))?0:1;
    return fits(left)-fits(right)||match(left)-match(right)||(left.freq_rank||999999)-(right.freq_rank||999999);
   });
   const reached=new Set(homophones);ids=[...order(ids),...order(lemma),...order(homophones)];
@@ -426,6 +441,9 @@ class LocalLearning{
  }
  entryFor(id,token,language){
   const entry=this.adapt(this.byId.get(id),language),conjugation=token.grammar?.[4]||'';
+  if(language==='zh'&&token.derived_from){ // the token's class is that of 勝てる or 持たす; 勝つ and 持つ have their own
+   const row=GODAN_ROW[[...token.derived_from].at(-1)];return {...entry,pos:entry.pos.map(p=>/五段动词/.test(p)?'五段动词（一类动词 · '+row+'）':p)};
+  }
   if(language==='zh'&&/上一段|下一段|五段/.test(conjugation)){
    const match=conjugation.match(/(上一段|下一段|五段)(?:-(.+))?/),label=match[1]+'动词（'+(match[1]==='五段'?'一类':'二类')+'动词'+(match[2]?' · '+match[2]:'')+'）';
    return {...entry,pos:entry.pos.map(p=>/一段动词|五段动词/.test(p)?label:p)};
@@ -442,6 +460,10 @@ class LocalLearning{
    if(this.suruNoun(t,tokens[i+1])){const n=tokens[i+1];t={...n,start:t.start,surface:t.surface+n.surface,base_form:t.base_form+'する',normalized:(t.normalized||t.base_form)+'する',reading:(t.reading||'')+(n.reading||''),lookup_from:t.base_form,suru_noun:t};i++;}let end=t.end,surface=t.surface,aux=[],parts=[t];
    if(['動詞','形容詞','助動詞'].includes(t.pos))while(i+1<tokens.length){const n=tokens[i+1],connect=n.pos==='助詞'&&['て','で','ば'].includes(n.surface),support=parts.some(p=>['て','で'].includes(p.surface))&&n.pos==='動詞'&&n.grammar?.[1]==='非自立可能'&&['いる','居る','おく','置く','しまう','みる','見る','くる','来る','いく','行く'].includes(n.base_form);if(n.start!==end||!(n.pos==='助動詞'||connect||support||t.pos==='形容詞'&&n.pos==='形容詞'&&n.grammar?.[1]==='非自立可能'&&n.base_form==='ない'))break;i++;end=n.end;surface+=n.surface;aux.push(n.base_form);parts.push(n);}
    const group={...t,end,surface,aux,parts};if(!this.index?.has(t.base_form)&&/[上下]一段/.test(t.grammar?.[4]||'')&&t.base_form.endsWith('る')){const chars=[...t.base_form],e=chars.at(-2),map={'え':'う','け':'く','げ':'ぐ','せ':'す','て':'つ','ね':'ぬ','べ':'ぶ','め':'む','れ':'る'},last=map[e];if(last){const root=chars.slice(0,-2).join('')+last;const ids=this.index?.get(root)||[];if(ids.some(id=>this.byId.get(id).pos.some(p=>p.includes('Godan verb')))){group.derived_from=root;group.derivation='potential';}}}
+   /* the short causative (持たされる, 座らす, 食べさす) is one verb in す to SudachiDict; JMdict lists it only for some verbs, and the card
+      of 持たされた showed 持 じ: it is looked up as the verb it is made from. Its imperative stays out: SudachiDict also
+      cuts 笑わせ｜てる there, which is 笑わせる */
+   if(t.grammar?.[4]==='五段-サ行'&&!/命令/.test(t.grammar[5]||'')&&![t.base_form,t.normalized,surface].some(k=>this.index?.has(k))){const root=causativeRoot(t.base_form,(key,kind)=>(this.index?.get(key)||[]).some(id=>this.byId.get(id).pos.some(p=>p.includes(kind))));if(root){group.derived_from=root;group.derivation='causative';}}
    groups.push(group);
   }return groups;
  }
@@ -495,7 +517,8 @@ class LocalLearning{
   /* QQ group (舐めんなし, わかんねえ, ええやん: the card stayed empty): when neither SudachiDict nor JMdict knows the word, it is read
      colloquially (core/colloquial.cjs: dialect ending cut, contractions written out, deinflected), else its longest prefix that is
      listed. The card says which: colloquial.dialect / colloquial.prefix and match_note. */
-  const spoken=(surface,start,parts=[],word=Infinity)=>{let r=Colloquial.resolve(surface,key=>(this.index.get(key)||[]).map(id=>this.byId.get(id)).filter(Boolean));if(!r)return null;
+  const spoken=(surface,start,parts=[],word=Infinity)=>{const listed=key=>(this.index.get(key)||[]).map(id=>this.byId.get(id)).filter(Boolean);let r=Colloquial.resolve(surface,listed);if(!r)return null;
+   if(anotherWord(r,groups.find(t=>t.start===start),listed))return null;
    if(r.prefix&&[...r.matched].length>=word)r={...r,prefix:false,rest:''}; // a click reads on past its own token: what follows is the next word, not an unread rest
    const out=make({surface:r.matched,base_form:r.base,normalized:r.base,start,end:start+[...r.matched].length,aux:[],parts});if(!out.entries.length)return null;
    out.match_note=Colloquial.describe(r,language);out.colloquial={base:r.base,matched:r.matched,rest:r.rest,prefix:r.prefix,rewritten:!!(r.rules.length||r.dialect||r.cut),rules:r.rules,standard:r.standard||'',dialect:r.dialect?{ending:r.dialect.ending,region:r.dialect.region,note:r.dialect.note}:null};return out;};
@@ -510,7 +533,7 @@ class LocalLearning{
   const lemmaOf=(run)=>{const last=run[run.length-1],base=last.base_form||last.surface;return run.slice(0,-1).map(t=>t.surface).join('')+base;};
   if(command==='lookup_at_position'&&group){const index=groups.indexOf(group);let best=group;for(let a=Math.max(0,index-5);a<=index;a++){if(blankGroup(groups[a]))continue;let surface='',parts=[],run=[];for(let z=a;z<Math.min(groups.length,a+8);z++){const t=groups[z];if(z>a&&groups[z-1].end!==t.start&&[...text].slice(groups[z-1].end,t.start).join('').trim()||t.pos==='補助記号')break;if(blankGroup(t))continue;surface+=t.surface;run.push(t);parts.push(...(t.parts||[t]));if(surface.length>60)break;
     if(z<index||surface.length<=best.surface.length)continue;const key=this.index.has(surface)?surface:run.length>1&&this.index.has(lemmaOf(run))?lemmaOf(run):'';if(!key)continue;
-    const readings=[...new Set(this.index.get(key).flatMap(id=>this.byId.get(id).readings))];best={...groups[a],start:groups[a].start,end:t.end,surface,base_form:key,normalized:key,reading:readings.length===1?readings[0]:parts.map(p=>p.reading||'').join(''),parts:parts.slice(),aux:[]};}}group=best;}
+    const readings=[...new Set(this.index.get(key).flatMap(id=>this.byId.get(id).readings))];best={...groups[a],derived_from:undefined,derivation:undefined,start:groups[a].start,end:t.end,surface,base_form:key,normalized:key,reading:readings.length===1?readings[0]:parts.map(p=>p.reading||'').join(''),parts:parts.slice(),aux:[]};}}group=best;}
   if(command==='lookup_at_position'&&Number(args.skip)>0)return null;
   if(command==='lookup_at_position'&&group){const found=make(group);if(found.entries.length)return found;
    /* the clicked word and what follows it up to punctuation or a blank (舐め｜ん｜な｜し): the longest reading that covers the click */
@@ -532,6 +555,19 @@ class LocalLearning{
   return group?make(group):null;
  }
  stop(){this.closed=true;try{require('./jmdict-index.cjs').close();}catch{}this.worker?.stdin.end();for(const h of this.helpers||[]){clearTimeout(h.idle);try{h.child.stdin.end();}catch{}}this.installer?.kill();for(const p of this.pending.values()){clearTimeout(p.timer);p.reject(Error('本地辞书已关闭'));}this.pending.clear();this.inFlight?.clear();}
+}
+/* The first characters of an unlisted word are often another word: 岡崎 showed 岡 丘, 春原 春, ハチロク 蜂, くちゅ 口. A name is only the listed word that
+   begins with it (中出｜し) or the verb SudachiDict took for a name (渡｜さん is 渡す, なで is なでる). A kana word cut short is another word too, unless it is
+   the same word said longer (はははは, バカー, ばかばか) or the part is long enough to be sure (カロリーゼロ, ガンバレー).
+   A word with kanji keeps its first part (斜め下 is 斜め + 下). */
+const DRAWN=/[ーっッぁぃぅぇぉァィゥェォ]/gu;
+function anotherWord(hit,token,listed){
+ if(!token)return false;const surface=token.surface.replace(/\s+/gu,''),length=[...hit.matched].length,word=[...surface].length,kanaOnly=/^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u.test(surface);
+ if(token.readingSource==='name'||token.grammar?.[1]==='固有名詞'&&!(kanaOnly&&token.grammar[2]==='一般'))return length<word||!kana(hit.base).startsWith(kana(surface));
+ if(length>=word||!kanaOnly)return false;if(hit.dialect)return true;if(length>=4)return false;
+ const said=surface.replace(DRAWN,''),core=hit.matched.replace(DRAWN,''),times=said.length/(core.length||1),again=core.repeat(Math.ceil(times)).startsWith(said);
+ if(!again)return true;if(times>1&&Number.isInteger(times)||times===1&&/^[\p{Script=Katakana}ー]+$/u.test(surface))return false;
+ return listed(hit.base).some(e=>e.spellings?.length); // ははは is listed as a sound itself; じゅっ, しゅっ are sounds, not 呪, 種
 }
 /* {reading, parts} for a token from the JmdictFurigana map, or null (see withRuby) */
 function rubyParts(map,t){

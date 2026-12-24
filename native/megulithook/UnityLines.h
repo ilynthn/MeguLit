@@ -22,9 +22,11 @@
 //   ToMe_UNITYLINE who <TAB> code;code;...      the speaker, before the first cells of a page (UTF-16, hex)
 //   ToMe_UNITYLINE lost                         the dialogue on screen cannot be placed
 #include "UnityLineCells.h"
+#include "LineReport.h"
 
 namespace Il2cppUiHide
 {
+  using namespace LineReport;
   struct LineMeta
   {
     void *(*element)(void *klass);
@@ -38,12 +40,10 @@ namespace Il2cppUiHide
   }
   static void *CameraClass = nullptr; // UnityEngine.Camera, looked up with the owner hooks
 
-  struct Told { std::wstring signature; unsigned page = 0; };
   /* A component taken for the dialogue. sentences: how many different texts stood in it; from the second one on it stays one when the
      bridge moves on to another stream (a game with an ADV and an NVL window). */
   struct Body { void *component; uintptr_t handle; UnityLineCells::Pace pace; int sentences; unsigned order; };
   static std::vector<Body> Bodies;
-  static std::vector<std::wstring> Read16; // the last sentences told
   static std::vector<Hidden> LineMesh, LineText; // what is undrawn for the line and its name: the renderer, the TextMeshPro alpha
   static UnityLineCells::Pace NamePace;
   static Told ToldLine, ToldName;
@@ -316,30 +316,6 @@ namespace Il2cppUiHide
     return inside > 0 && outside * 4 <= inside;
   }
 
-  static void Gone(const wchar_t *role, Told &told)
-  {
-    if (told.signature.empty()) return;
-    told.signature.clear();
-    Msg::Log(L"ToMe_UNITYLINE gone\t%ls\t%u", role, told.page);
-  }
-  static void Tell(const wchar_t *role, Told &told, unsigned page, bool hidden, int sw, int sh, int em, int colour, const std::vector<std::wstring> &cells)
-  {
-    wchar_t head[128];
-    swprintf_s(head, L"%ls\t%u\t%d\t%d\t%d\t%d\t%06x", role, page, hidden ? 1 : 0, sw, sh, em, colour < 0 ? 0xffffff : colour);
-    std::wstring signature = head;
-    for (auto &c : cells) signature += c;
-    if (told.signature == signature) return;
-    if (told.page != page) Gone(role, told);
-    told.signature = signature; told.page = page;
-    for (size_t at = 0; at < cells.size();)
-    {
-      const size_t start = at;
-      std::wstring chunk;
-      while (at < cells.size() && chunk.size() + cells[at].size() < 320) chunk += cells[at++];
-      Msg::Log(L"ToMe_UNITYLINE cells\t%ls\t%u\t%u\t%ls", head, (unsigned)start, (unsigned)cells.size(), chunk.c_str());
-    }
-  }
-
   /* everything undrawn but the components in keep is drawn again */
   static void Uncover(const std::vector<void *> &keep)
   {
@@ -370,19 +346,6 @@ namespace Il2cppUiHide
     return covered;
   }
 
-  static bool Dialogue(const std::wstring &s)
-  {
-    bool kana = false, sentence = false;
-    int letters = 0;
-    for (wchar_t c : s)
-    {
-      const bool k = c >= 0x3041 && c <= 0x30fe;
-      kana = kana || k;
-      if (k || (c >= 0x3400 && c <= 0x9fff)) letters++;
-      if (wcschr(L"。、！？…「『（", c)) sentence = true;
-    }
-    return kana && (sentence || letters >= 10);
-  }
   static std::wstring ObjectName(void *component) { return NameOf(Call(component, "get_gameObject")); }
   /* One of several like it in the same place: a row of the backlog or of a list, all made from one template */
   static bool OneOfMany(const Plate &plate)
@@ -397,27 +360,6 @@ namespace Il2cppUiHide
     return false;
   }
   static Body *BodyOf(void *component) { for (auto &b : Bodies) if (b.component == component) return &b; return nullptr; }
-  static std::wstring Flat(std::wstring s)
-  {
-    s.erase(std::remove_if(s.begin(), s.end(), [](wchar_t c) { return c == L'\n' || c == L'\r' || c == L' ' || c == L'　'; }), s.end());
-    return s;
-  }
-  /* A question of the game's own windows (「セーブしますか？」), or its log (a text with a sentence in it that was just read): neither is
-     the dialogue. Asked only of a component that is not known as one: a character's question is said where the lines are. */
-  static bool SystemText(const std::wstring &shown)
-  {
-    const std::wstring s = Flat(shown);
-    if (s.empty() || s.back() == L'？' || s.back() == L'?' || s.find(L"ください") != std::wstring::npos) return true;
-    for (auto &read : Read16) if (read.size() >= 6 && s.find(read) != std::wstring::npos) return true;
-    return false;
-  }
-  static void Remember(const std::wstring &shown)
-  {
-    const std::wstring s = Flat(shown);
-    if (!Read16.empty() && s.find(Read16.back()) == 0) { Read16.back() = s; return; }
-    Read16.push_back(s);
-    if (Read16.size() > 16) Read16.erase(Read16.begin());
-  }
   static void Learn(const Plate &p)
   {
     for (size_t i = Bodies.size(); i-- > 0;)

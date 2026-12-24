@@ -56,7 +56,7 @@ test('学习 and 社区: one shared tab component, a wide dictionary search, rea
    return q.action in STUB?structuredClone(STUB[q.action]):(/^(vocabulary|unknown_words|learning_activity|sentences)/.test(q.action)?[]:{});};`});
  await openAppPage(browser,'home','http://127.0.0.1:'+server.address().port+'/');
  const ev=expr=>browser.evaluate(expr);
- const until=async(expr,label)=>{for(let i=0;i<300;i++){if(await ev(expr).catch(()=>false))return;await new Promise(r=>setTimeout(r,50));}throw Error('timed out: '+label);};
+ const until=async(expr,label)=>{for(let i=0;i<300;i++){if(await ev(expr).catch(()=>false))return;await new Promise(r=>setTimeout(r,50));}throw Error('timed out: '+label+' '+await ev("JSON.stringify({page:document.querySelector('#main')?.innerText.slice(0,300),dialogs:[...document.querySelectorAll('dialog[open]')].map(d=>d.className),tab:document.querySelector('#main>.tabs [aria-selected=true],#main>.tabs .active')?.dataset.tab})").catch(String));};
  await ev("document.querySelectorAll('dialog').forEach(d=>{try{d.close()}catch{}d.remove()}),1");
  await ev("document.querySelector('[data-route=\"learning\"]').click()");
  await until("!!document.querySelector('#main>.tabs [data-tab=\"dictionary\"]')",'the study tabs');

@@ -65,6 +65,9 @@ test('控制文件：打开时写 n2systemText=1，阅读层在隐藏时再加 n
  const draw=new ED.EngineDraw({profile,transport});
  assert.equal(draw.active,true);
  assert.match(writes.at(-1),/^#cfg[^\n]* n2systemText=1(?! n2systemHide)/);
+ /* learning mode switched on again while the game runs: the observer sees another session and tells it the page that stands there */
+ const session=/ n2systemReader=(\d{1,5}) n2systemText=1/;
+ assert.match(writes.at(-1),session);
  draw.setHiding(true);assert.doesNotMatch(writes.at(-1),/n2systemHide/,'MeguLit draws elsewhere: the game keeps its text');
  draw.setHiding(true,false,true);assert.match(writes.at(-1),/^#cfg[^\n]* n2systemText=1 n2systemHide=1/);
  draw.setHiding(false);assert.doesNotMatch(writes.at(-1),/n2systemHide/);

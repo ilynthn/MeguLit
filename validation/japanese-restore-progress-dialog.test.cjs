@@ -195,9 +195,9 @@ test('2026-12-19 a launcher per language (ファタモルガーナの館) says w
   assert.deepEqual(errors, []);
 });
 
-test('#2190: an import that did not finish says so and offers the undo, a finished one keeps the recorded-files status', async () => {
-  for (const [unfinished, text] of [[true, /上次导入没有做完.*点「还原」/], [false, /^恢复文件已记录，启动后的正文语言待确认$/]]) {
-    await open({ detect: { state: 'imported', files: 3, exe: '', ...(unfinished ? { unfinished } : {}) } });
+test('#2190: an import or an undo that did not finish says so and offers the undo, a finished one keeps the recorded-files status', async () => {
+  for (const [mark, text] of [[{ unfinished: true }, /上次导入没有做完.*点「还原」/], [{ undoing: true }, /上次还原没有做完.*再点一次「还原」/], [{}, /^恢复文件已记录，启动后的正文语言待确认$/]]) {
+    await open({ detect: { state: 'imported', files: 3, exe: '', ...mark } });
     await page.waitForFunction(() => document.querySelector('dialog[open] [data-jr-status]')?.dataset.state === 'imported', null, { timeout: 5000 }).catch(() => {});
     assert.match(await status(), text);
     assert.equal(await visible('[data-jr-undo]'), true);

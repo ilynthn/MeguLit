@@ -65,7 +65,7 @@ test('upgrading MeguLit keeps legacy Anki paths, collection files and review dat
  }finally{db.close();}
  const dbFile=path.join(root,'data','megulit.sqlite');
  const originalTables=ankiTables(dbFile),originalFiles=fileHashes(profile),originalConfig=fs.readFileSync(config);
- assert.deepEqual(Object.keys(originalTables.rows),['anki_actions','anki_links','anki_review_events','anki_synced_reviews']);
+ assert.deepEqual(Object.keys(originalTables.rows),['anki_actions','anki_links','anki_review_events','anki_synced_reviews','anki_word_status']);
  assert.equal(Object.keys(originalFiles).length,4);
 
  const {Runtime}=require('../services/runtime.cjs'),{dispatch}=require('../services/bridge.cjs');

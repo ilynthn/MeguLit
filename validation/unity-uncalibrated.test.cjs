@@ -230,7 +230,7 @@ test('games with a seed read the text stream as before', t => {
 });
 
 test('the DLL and the bridge speak this wire, and the self-test of the DLL side runs with the native builds', () => {
-  assert.match(read('native/megulithook/UnityLines.h'), /ToMe_UNITYLINE cells\\t%ls\\t%u\\t%u\\t%ls/);
+  assert.match(read('native/megulithook/LineReport.h'), /ToMe_UNITYLINE cells\\t%ls\\t%u\\t%u\\t%ls/);
   assert.match(read('native/HookBridge.cs'), /ToMe_UNITYLINE cells\\t/);
   assert.match(read('core/hook-native.cjs'), /m\.type==='hookEngineDraw'&&m\.engine==='unity'\)\{require\('\.\/unity-lines\.cjs'\)\.receive\(this,m\.line\)/);
   assert.match(read('native/native-builds.json'), /run-unitylines\.cmd/);

@@ -228,6 +228,8 @@ module.exports={
      The layout is kept on this PC beside the calibration (data/config/auto-profiles/<exe key>.layout.json), never uploaded.
      false = the kernel: the hide is on from the first line and the reader places the line as before */
   calibrateThenHide:false,
+  /* a line the engine gave no places for is drawn at the size of the lines that had them (web/reader/modules/text-place.js); false = the reader's own size */
+  unplacedKeepsSize:false,
  },
  page:{
   // Paint a complete source box in one frame when the game already delivered the whole sentence.
@@ -236,6 +238,10 @@ module.exports={
   probeDialogRecovery:false,
   // Verify a return from a hidden scene against the original content area.
   sceneAspectReturn:false,
+  // The game's own page the player opened over the line (backlog, settings) is seen on the picture after the input that opens one, and the
+  // line goes away under it, for engines that do not say when their pages are up. false = only a whole new scene or a hidden text window
+  // after a click hides the line.
+  coveredByPage:false,
   // Let the engine recognize backlog pages replayed on a secondary text stream.
   sideBacklog:false,
   // With the BGI side-stream observer, retire a stale dialogue after a script-confirmed native skip.
@@ -700,6 +706,10 @@ module.exports={
      ArtemisBody.h, control line '#layerhide'), so the engine keeps its words and the sentence on screen comes back at once when the
      hide ends. false = the kernel: the layout call gets blanks and the line comes back with the next one */
   artemisLayerHide:false,
+  /* 2026-12-24 (Artemis, a game nobody calibrated; needs artemisLayerHide): the characters of the dialogue layer and their places are
+     read off the engine's own rows and reported, and the layer is hidden as soon as they were (native/megulithook/ArtemisLines.h,
+     control line '#layerlines'). false = the kernel: the text streams are the line */
+  artemisLines:false,
  },
  /* 2026-11-21 (owner: 英文学习模式 + 多语言译文) settings that depend on the language of the game's text, one block per BCP 47 tag
     ('ja', 'en', 'zh-Hans'): {annotation:'ruby'|'ipa'|'pinyin'|'none', pairing:'script'|'patch'|'machine'|'none', dictionary:<id>,

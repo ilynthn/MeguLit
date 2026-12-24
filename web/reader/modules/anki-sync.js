@@ -44,14 +44,15 @@
   syncing=(async()=>{
    const request=window.__megulitV4Request;if(!request)throw Error('学习组件尚未就绪');
    await tables();const links=await sel('SELECT word_id, note_id FROM tome_anki_links');const byNote=new Map(links.map(l=>[Number(l.note_id),Number(l.word_id)]));
-   const notes=await request('ankiStats',{linked:[...byNote.keys()]});let imported=0,reviews=0,status=0;
+   const notes=await request('ankiStats',{linked:[...byNote.keys()]}),levels=new Map();let imported=0,reviews=0,status=0;
    for(const n of notes){
     let wordId=byNote.get(n.noteId);
     if(!wordId&&n.entry){const s=n.sentence||'',w=n.word||'',at=s.indexOf(w);wordId=await mine({entry:n.entry,sentence:s,start:at>=0?[...s.slice(0,at)].length:0,end:at>=0?[...s.slice(0,at)].length+[...w].length:0,noteId:n.noteId,createdAt:Math.floor(n.noteId/1000),media:null});if(wordId){byNote.set(n.noteId,wordId);imported++;}}
     if(!wordId)continue;
-    const r=await run('UPDATE words SET status = $1, status_updated_at = unixepoch() WHERE id = $2 AND status != $1',[n.status,wordId]);if(changed(r))status++;
+    levels.set(wordId,[n.status,n.noteId]); // two notes of one word: the last one counts, as in services/anki-sync.cjs
     for(const rid of n.reviews||[]){const ins=await run('INSERT OR IGNORE INTO tome_anki_reviews (review_id, word_id) VALUES ($1, $2)',[rid,wordId]);if(changed(ins)){await run("INSERT INTO review_log (review_type, item_key, media_id, reviewed_at) VALUES ('word', $1, NULL, $2)",[String(wordId),Math.floor(rid/1000)]);reviews++;}}
    }
+   for(const [wordId,[level,noteId]] of levels){const r=await run('UPDATE words SET status = $1, status_updated_at = unixepoch() WHERE id = $2 AND status != $1',[level,wordId,noteId]);if(changed(r))status++;}
    last={at:Date.now(),words:byNote.size,imported,reviews,status,error:''};return last;
   })().catch(e=>{last={...last,at:Date.now(),error:e.message||String(e)};throw e;}).finally(()=>{syncing=null;paint();});
   return syncing;

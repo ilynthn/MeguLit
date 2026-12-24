@@ -317,7 +317,7 @@ class VisualCheckReplay {
   var observe=bridge.GetMethod("ObserveWindow",flags);
   var scene=(GameSceneProbe)bridge.GetField("Scene",flags).GetValue(null);
   var schedule=(CaptureSchedule)bridge.GetField("Schedule",flags).GetValue(null);
-  var input=bridge.GetMethod("SceneInput",flags);
+  var input=bridge.GetMethod("SceneInput",flags,null,new[]{typeof(DateTime)},null);
   var json=new System.Web.Script.Serialization.JavaScriptSerializer();
   var answers=json.Deserialize<Dictionary<string,Dictionary<string,object>[]>>(System.IO.File.ReadAllText(tape));
   Action<string> host=key=>{foreach(var message in answers[key])command.Invoke(null,new object[]{message});};
