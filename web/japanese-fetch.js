@@ -20,7 +20,7 @@ const WORDS = {
     deploying:'正在备份并写入…', done:'已换成日文，可以开始玩', launch:'启动游戏', undo:'还原成原来的版本', undone:'已还原', from:src => `已从「${src}」换成日文`,
     noneTitle:'没有自动找到日文数据', noneText:'可以到下面这些入口里搜这部作品的日文原版。下好以后点「我手上有日文原版」选它。', request:'申请收录这部作品的日文数据', requested:'已提交，收录后会出现在资源清单里',
     sitesNote:'这些入口来自本机清单，与 MeguLit 无关。', rolledBack:'部署中途出错，游戏文件已恢复原样。',
-    halfTitle:'部署中途出错，没能把文件全部放回去', halfText:'游戏现在一部分换成了日文、一部分还是原样。原来的文件备份在游戏目录的 .megulit-japanese-import 文件夹里，请先别删它，也先别玩这部游戏，然后在「帮助」里提取日志发给我们。',
+    halfTitle:'部署中途出错，没能把文件全部放回去', halfText:'游戏现在一部分换成了日文、一部分还是原样。原来的文件备份在游戏目录的 .megulit-japanese-import 文件夹里，请先别删它，也先别玩这部游戏。关掉游戏和占用这些文件的程序，再点「还原成原来的版本」；还是不行就在「帮助」里提取日志发给我们。',
     busyTitle:'游戏正在运行，或这部游戏还有别的任务没做完', busyText:'关掉游戏、等任务结束后再部署。游戏文件没有改动。',
     changedTitle:'日文数据在你确认之后有变化，为安全没有部署', changedText:'游戏文件没有改动。请重新查找来源再试。' },
   en: { cardTitle:'This release has no Japanese script', auto:'✦ Get the Japanese data', have:'I have the Japanese original',
@@ -36,7 +36,7 @@ const WORDS = {
     deploying:'Backing up and writing…', done:'Switched to Japanese. Ready to play', launch:'Start the game', undo:'Undo, back to the previous version', undone:'Undone', from:src => `Switched to Japanese from ${src}`,
     noneTitle:'No Japanese data found automatically', noneText:'Search these entries for the Japanese original of this work. When it is downloaded, use I have the Japanese original.', request:'Ask for this work’s Japanese data to be added', requested:'Sent. Once added it will appear in the resource list',
     sitesNote:'These entries come from your local lists and have no connection to MeguLit.', rolledBack:'Installing failed halfway; your game files were put back as they were.',
-    halfTitle:'Installing failed halfway and not every file could be put back', halfText:'Your game is now partly switched to Japanese and partly as before. The original files are backed up in the .megulit-japanese-import folder inside the game folder: keep it, hold off playing this game, and export the logs under Help to send to us.',
+    halfTitle:'Installing failed halfway and not every file could be put back', halfText:'Your game is now partly switched to Japanese and partly as before. The original files are backed up in the .megulit-japanese-import folder inside the game folder: keep it and hold off playing this game. Close the game and anything else using its files, then press “Undo, back to the previous version”. If that does not work, export the logs under Help and send them to us.',
     busyTitle:'The game is running, or another task is still working on it', busyText:'Close the game or wait for the task to finish, then install again. Your game files were not touched.',
     changedTitle:'The Japanese data changed after you reviewed it, so nothing was installed', changedText:'Your game files were not touched. Look for the source again and retry.' },
   ja: { cardTitle:'この版には日本語のシナリオが入っていません', auto:'✦ 日本語データを自動で取得', have:'日本語版を持っている',
@@ -52,7 +52,7 @@ const WORDS = {
     deploying:'バックアップして書き込み中…', done:'日本語に切り替えました。プレイできます', launch:'ゲームを起動', undo:'元の版に戻す', undone:'元に戻しました', from:src => `「${src}」から日本語に切り替え済み`,
     noneTitle:'日本語データが自動では見つかりませんでした', noneText:'次の入口でこの作品の日本語版を探してください。ダウンロードしたら「日本語版を持っている」で選びます。', request:'この作品の日本語データの追加をリクエスト', requested:'送信しました。追加されるとリソース一覧に出ます',
     sitesNote:'これらの入口はローカルリストのもので、MeguLit とは無関係です。', rolledBack:'配置の途中で失敗したため、ゲームファイルを元に戻しました。',
-    halfTitle:'配置の途中で失敗し、ファイルをすべて元に戻せませんでした', halfText:'ゲームは一部だけ日本語に置き換わった状態です。元のファイルはゲームフォルダの .megulit-japanese-import にバックアップしてあります。消さずに残し、このゲームはまだ起動せず、「ヘルプ」でログを書き出して送ってください。',
+    halfTitle:'配置の途中で失敗し、ファイルをすべて元に戻せませんでした', halfText:'ゲームは一部だけ日本語に置き換わった状態です。元のファイルはゲームフォルダの .megulit-japanese-import にバックアップしてあります。消さずに残し、このゲームはまだ起動しないでください。ゲームやファイルを使っているソフトを閉じてから「元の版に戻す」を押し、それでも戻らないときは「ヘルプ」でログを書き出して送ってください。',
     busyTitle:'ゲームが起動中か、このゲームで別の処理がまだ終わっていません', busyText:'ゲームを閉じるか処理の完了を待ってから、もう一度配置してください。ゲームファイルは変更していません。',
     changedTitle:'確認後に日本語データが変わったため、安全のため配置していません', changedText:'ゲームファイルは変更していません。もう一度ソースを探してください。' }
 };
@@ -272,8 +272,14 @@ export async function openJapaneseFetch({ api, locale = 'zh', id, title = '', on
       if (wrote && !/^(JP|IMPORT)_/.test(diagnostic)) { const note = document.createElement('p'); note.textContent = t.rolledBack; box.querySelector('strong').after(note); }
     }
     body.append(box);
-    /* a half replaced game is not a place for another import: only close, and the log button in the box */
-    setActions(closeButton(), !half && onHave && button(t.have, 'secondary', () => { d.close(); onHave(); }));
+    /* a half replaced game is not a place for another import: only close and undo (the import keeps a record of what to put back), and the log button in the box */
+    const undo = half && button(t.undo, 'secondary', async () => {
+      undo.disabled = true;
+      const left = await call('restore').catch(e => ({ error:e }));
+      if (left?.error || left?.skipped?.length) { undo.disabled = false; box.querySelector('strong').textContent = /GAME_RUNNING|BUSY/.test(left.error?.message) ? t.busyTitle : t.halfTitle; return; }
+      box.querySelector('strong').textContent = t.undone; box.querySelector('p').remove(); void onChanged?.(); setActions(closeButton());
+    });
+    setActions(closeButton(), undo, !half && onHave && button(t.have, 'secondary', () => { d.close(); onHave(); }));
   }
 
 

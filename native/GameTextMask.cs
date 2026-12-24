@@ -452,21 +452,23 @@ public sealed class GameTextMask : IDisposable {
         lock(CoverPlates)CoverShown=null;
         if(!on)Emit(new{type="coverPlate",clear=true});
         if(find&&!finding)CoverWarm(locate?LastWidth:box.Width,locate?LastHeight:box.Height);
-        else if(finding&&!find&&!LayoutOn)TextDetect.Release();
+        else if(finding&&!find&&!LayoutOn)TextDetect.Release(DetectWanted);
         if(erase&&!erasing)EraseWarm();
-        else if(erasing&&!erase)TextErase.Release();
+        else if(erasing&&!erase)TextErase.Release(EraseWanted);
     }
     // The text detection model warmed when cover mode starts finding its box, off the bridge's thread, so the first line is read at
     // the speed of the lines after it. Only then: cover off, or a game with its box, loads nothing. Released when that stops
     // (cover off, the game's box given): see TextDetect.Release.
     System.Threading.Thread CoverWarming;
+    bool DetectWanted(){return LayoutOn||CoverOn&&(CoverLocate||CoverInPlace);}
+    bool EraseWanted(){return CoverOn&&CoverInPlace;}
     void CoverWarm(int width,int height){
-        CoverWarming=new System.Threading.Thread(delegate(){TextDetect.Warm(width,height,()=>LayoutOn||CoverOn&&(CoverLocate||CoverInPlace));}){IsBackground=true,Priority=System.Threading.ThreadPriority.Lowest};
+        CoverWarming=new System.Threading.Thread(delegate(){TextDetect.Warm(width,height,DetectWanted);}){IsBackground=true,Priority=System.Threading.ThreadPriority.Lowest};
         CoverWarming.Start();
     }
     // The text erase model (AOT) loaded and run once at each of its fixed sizes when 像游戏原框 in place is turned on, off the bridge's
     // thread, on a hardware GPU only (TextErase.Available); released when it is turned off.
-    void EraseWarm(){new System.Threading.Thread(delegate(){TextErase.Warm(()=>CoverOn&&CoverInPlace);}){IsBackground=true,Priority=System.Threading.ThreadPriority.Lowest}.Start();}
+    void EraseWarm(){new System.Threading.Thread(delegate(){TextErase.Warm(EraseWanted);}){IsBackground=true,Priority=System.Threading.ThreadPriority.Lowest}.Start();}
     void CoverReset(){lock(CoverPlates){CoverPlates.Clear();CoverSamples.Clear();CoverKey=null;CoverShown=null;CoverOpaqueKnown=false;}}
     // A stillness check compares consecutive captures of the same line.
     // Ordinary plates keep their one frame per page.
@@ -708,7 +710,7 @@ public sealed class GameTextMask : IDisposable {
     public void Calibrate(bool on){
         if(on==LayoutOn)return;LayoutOn=on;LayoutEpoch++;LayoutPrev=null;LayoutPrevLines=null;LayoutShown=null;LayoutStill.Reset();
         LayoutPending=false;LayoutSource="";
-        if(on)CoverWarm(LastWidth,LastHeight);else if(!(CoverOn&&(CoverLocate||CoverInPlace)))TextDetect.Release();
+        if(on)CoverWarm(LastWidth,LastHeight);else if(!(CoverOn&&(CoverLocate||CoverInPlace)))TextDetect.Release(DetectWanted);
     }
     public void CalibrateLine(string text){if(!LayoutOn||String.IsNullOrWhiteSpace(text))return;LayoutSource=text;LayoutEpoch++;LayoutStill.Reset();LayoutPending=true;LayoutTries=0;LayoutDue=DateTime.UtcNow.AddMilliseconds(250);}
     /* the frames of one line's reading: Settle compares pictures of the same page, which gives every other reader one frame */

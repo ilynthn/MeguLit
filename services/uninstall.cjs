@@ -68,6 +68,7 @@ function gameDirs(root,games){
  for(const [id,s] of Object.entries(patchStates(root)))if(s&&typeof s==='object')add(s.gameDir||(s.backup?path.dirname(s.backup):''),id,'');
  return [...map.values()];
 }
+function hasFiles(dir){try{return fs.readdirSync(dir,{recursive:true,withFileTypes:true}).some(e=>e.isFile());}catch{return true;}}
 function compatFiles(dir){
  for(const n of ['.megulit-compat.json','.megulit-directplay.json']){const m=readJSON(path.join(dir,n));if(!m)continue;
   const files=(Array.isArray(m.files)?m.files:[]).map(String).filter(f=>{const t=path.resolve(dir,f);return inside(t,dir)&&exists(t);});
@@ -85,7 +86,8 @@ function gamePlan(root,entry){
  else if(!launch&&isDir(path.join(dir,'.megulit-japanese'))&&!list(path.join(dir,'.megulit-japanese')).length)actions.push({kind:'remove',path:path.join(dir,'.megulit-japanese'),what:'jp-restore-empty'});
  const im=readJSON(path.join(dir,'.megulit-japanese-import','manifest.json'));
  if(im)actions.push({kind:im.adapter==='original-files'?'jp-import-original':'jp-import'});
- else if(isDir(path.join(dir,'.megulit-japanese-import')))actions.push({kind:'remove',path:path.join(dir,'.megulit-japanese-import'),what:'jp-import-empty'});
+ /* originals without a readable manifest (an import cut off by an older version, #2190) are the player's only copy: they stay */
+ else if(isDir(path.join(dir,'.megulit-japanese-import'))&&!hasFiles(path.join(dir,'.megulit-japanese-import')))actions.push({kind:'remove',path:path.join(dir,'.megulit-japanese-import'),what:'jp-import-empty'});
  if(isDir(path.join(dir,'.megulit-japanese-staging')))actions.push({kind:'remove',path:path.join(dir,'.megulit-japanese-staging'),what:'staging'});
  const compat=compatFiles(dir);if(compat)actions.push({kind:'compat',...compat});
  for(const n of list(dir))if(LEFTOVER.test(n))actions.push({kind:'remove',path:path.join(dir,n),what:'leftover'});

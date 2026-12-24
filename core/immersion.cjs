@@ -74,7 +74,11 @@ class Immersion{
     MeguLit's own text means the line is being read: a marker that left meanwhile (many engines drop it while the pointer
     moves) does not hide the layer, and a marker hide already in place is lifted. */
  reading(){this.readingAt=this.now();if(this.enabled&&this.hiddenByMarker&&!this.visible&&!this.sceneHidden&&this.skipAt==null){this.hiddenByMarker=false;this.markerGoneAt=0;this.set(true,'','input');}}
- skip(held){if(!this.enabled)return;if(held){this.skipAt??=this.now();}else this.skipAt=null;}
+ skip(held){if(!this.enabled)return;if(held){this.skipAt??=this.now();}else{if(this.skipAt!=null)this.skipped={from:this.skipAt,to:this.now()};this.skipAt=null;}}
+ /* 2026-12-24 live test (沙耶の唄 (沙耶之歌)): Ctrl alone skips nothing there; the key let go, the same sentence still stood on the page and the
+    layer stayed away until the next one. Two seconds without a new line after the key: nothing was skipped, the line is back. */
+ skipEnded(){const s=this.skipped;if(!s||this.skipAt!=null||this.now()-s.to<2000)return;this.skipped=null;
+  if(!this.visible&&this.reason==='skip'&&this.currentText&&this.lineAt<s.from&&!this.sceneHidden&&!this.windowHidden&&!this.coverHidden)this.set(true,'','input');}
  /* E422 (user, WoH: the layer still hid by itself; reader log: "scene changed 98%"). A scene hide that came before the first
     page line stayed: once the game was known as a page game every "scene back" was ignored. The page game is known from
     the hook (flowGame) before any line, and a hide already in place is lifted. */
@@ -166,6 +170,7 @@ class Immersion{
   if(this.thawAt&&this.contextActive!==false&&!this.menuOpen&&this.now()>=this.thawAt)this.thaw();
   if(!this.enabled)return;
   if(this.skipAt!=null&&this.now()-this.skipAt>=350){this.set(false,'skip','input');return;}
+  this.skipEnded();
   if(this.sceneHidden)return;
   if(this.showAt&&this.now()>=this.showAt){this.set(true,'','line');return;}
   // A show precedes a new line. Let its confirmed source replace the old page before restoring the layer.

@@ -72,17 +72,18 @@ function build(t){
 const run=(exe,...args)=>{const r=spawnSync(exe,args,{encoding:'utf8',windowsHide:true,timeout:20000});assert.equal(r.status,0,r.stderr);return r.stdout.trim().split(/\r?\n/);};
 const SKIP={skip:!csc&&'no .NET Framework C# compiler'};
 
+/* kept=False: the press is left to Windows too, or a game that asks for the button's state (WHITE ALBUM2 (白色相簿2)) sees none */
 test('key on: a press on an option MeguLit drew over the game\'s hidden one, and its release, go to the game; a click on MeguLit\'s word after it is all the page\'s',SKIP,t=>{
  assert.deepEqual(run(build(t),'on','click'),[
-  'option-down kept=True game=7:201 page=',
-  'option-up kept=True game=7:202 page=',
+  'option-down kept=False game=7:201 page=',
+  'option-up kept=False game=7:202 page=',
   'word-down kept=True game= page=down',
   'word-up kept=True game= page=up']);
 });
 
 test('key on: a release the hook never saw does not take the next click on MeguLit\'s word from the page',SKIP,t=>{
  assert.deepEqual(run(build(t),'on','lost'),[
-  'option-down kept=True game=7:201 page=',
+  'option-down kept=False game=7:201 page=',
   'word-down kept=True game= page=down',
   'word-up kept=True game= page=up']);
 });

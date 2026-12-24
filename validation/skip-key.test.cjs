@@ -42,3 +42,15 @@ test('reader layer: hidden while the key is held, back with the next line, three
     now += 2000;
   }
 });
+
+/* 2026-12-24 live test (沙耶の唄 (沙耶之歌)): Ctrl alone skips nothing in that game; the layer stayed away over a page with the text hidden */
+test('reader layer: a held key that skipped nothing gives the same line back, a real skip waits for its line', () => {
+  let now = 1000; const im = new Immersion(() => {}, () => now), step = ms => { for (const end = now + ms; now < end;) { now += 100; im.tick(); } };
+  im.configure({ immersion: true, dialogDetection: 'hook' });
+  im.source('同じ台詞がまだ画面にある。', 'nitroplus', 'hook'); step(2000);
+  im.skip(true); step(1500); assert.equal(im.visible, false, 'away while held');
+  im.skip(false); step(1000); assert.equal(im.visible, false, 'a skipped line may still be on its way');
+  step(1500); assert.equal(im.visible, true, 'none came: the line is back');
+  im.skip(true); step(1000); im.window(false, 'text window hidden'); im.skip(false); step(4000);
+  assert.equal(im.visible, false, 'the game\'s own window gone: still away');
+});

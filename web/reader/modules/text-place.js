@@ -326,6 +326,8 @@
   let fitBottom = null, ownBottom = null;
   /* where the game's own data ends the window's text (placeBand `text`): its buttons are outside of it */
   b.textPlaceOwnBottom = win => win === bandWindow ? ownBottom : null;
+  /* a page the layer hides in the game and MeguLit draws on its places (cover-frame.js) */
+  b.textPlacePageHeld = () => !!(on && page?.armed && page.awake);
   b.textPlaceDialogueBottom = win => win === bandWindow ? fitBottom : null;
   function clearBandFit(win) {
     if (fitBottom == null) return;

@@ -34,7 +34,7 @@ function translatedOnly(dir,exe){
 function detect(dir,exe){
  dir=path.resolve(String(dir||''));
  const manifest=readManifest(dir);
- if(manifest)return {state:'imported',adapter:manifest.adapter,files:manifest.files.length,exe:manifest.exe};
+ if(manifest)return {state:'imported',adapter:manifest.adapter,files:manifest.files.length,exe:manifest.exe,...(manifest.state==='writing'?{unfinished:true}:{})};
  if(!translatedOnly(dir,exe))return null;
  const adapter=adapterOf(dir);
  if(!adapter)return {state:'translated-only'};
