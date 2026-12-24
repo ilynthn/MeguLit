@@ -301,9 +301,6 @@ int main()
   Check(Page.count == 2 && Page.marks[0].y == 28, "given back where the game would have put it, room for ruby or not");
   RubyRoom = 0;
 
-  Clear(); Turned();
-  Choices();
-
   // ---- a game whose window is painted again and again (an animated cursor), the page given back meanwhile ----
   // pixels of a window are only there on the desktop that is shown: on CI's machine, never on somebody's screen
   if (GetEnvironmentVariableA("CI", nullptr, 0))
@@ -329,6 +326,9 @@ int main()
     Check(seen >= 17, "the text given back does not blink while the game paints over it ten times a second");
   }
   else printf("SKIP the page given back in a window: CI only\n");
+
+  Clear(); Turned();
+  Choices();
 
   // ---- the drawing of the page given back stands still in GDI (a font used for the first time) ----
   wchar_t temp[MAX_PATH]; GetTempPathW(MAX_PATH, temp);
