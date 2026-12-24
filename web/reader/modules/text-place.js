@@ -1222,7 +1222,8 @@
   /* page.rowsAsTyped: how many of the reader's characters the newest row shows when it is the start of the reader's sentence: the
      engine told the whole sentence at once and the row is still being typed; 0 = it is no part of it (a sentence that stood whole on an
      earlier row is not started again by a new one with the same first character) */
-  let wholeRow = '';
+  let wholeRow = '', tailRow = { key: '', at: 0 };
+  const TAIL_MS = 600;
   const sentenceKey = (sentence, text) => (sentence.dataset.sequence || '') + '|' + text;
   const typedPart = (l, text, sentence) => profileOn('page.rowsAsTyped') && l && wholeRow !== sentenceKey(sentence, text) && l === page.lines[page.lines.length - 1] && l.rects.length && l.text.length < text.length && text.startsWith(l.text) ? [...l.text].length : 0;
   /* characters of each row on screen, whichever copy of it drew them (reader sentence or plain row) */
@@ -1294,7 +1295,8 @@
          rest of the row stood there plain): what stands there stays, the typing goes on after it */
       const revealing = asTyped ? cur.id + '|' + sentenceKey(sentence, readerText) : cur.id;
       if (reveal.id !== revealing) reveal = { id: revealing, n: asTyped ? Math.max(0, (onScreen.get(cur.id) || 0) - at, shownBefore(sentence, readerText, cur.rects.slice(at, at + have))) : 0, t: nowT };
-      if (reveal.n > have) reveal.n = have;
+      /* page.rowsAsTyped: the places come as the game draws them, so one that is there is drawn: nothing lags behind the game's wait mark */
+      if (reveal.n > have || asTyped) reveal.n = have;
       else if (reveal.n < have && nowT - reveal.t >= 8) { reveal.n = Math.min(have, reveal.n + Math.max(1, (have - reveal.n) * (nowT - reveal.t) / 100)); reveal.t = nowT; }
       if (reveal.n < have) schedule(); else reveal.t = nowT;
       const visible = Math.floor(reveal.n);
@@ -1342,7 +1344,14 @@
     {
       const all = page.lines.flatMap(l => l.rects).map(map).filter(Boolean), last = cur && cur.rects.length ? map(cur.rects[cur.rects.length - 1]) : null;
       let ahead = document.getElementById('megulit-page-ahead'), boxes = [];
-      if (cur && last && all.length && (cur.rects.length < [...cur.text].length || typedOf)) {
+      /* a row the game types before the reader has its sentence (nothing says how long it gets): the same, while characters keep coming */
+      const tail = asTyped && page.lines[page.lines.length - 1], tailKey = tail ? tail.id + ':' + tail.rects.length : '', nowT = performance.now();
+      if (tailRow.key !== tailKey) { tailRow = { key: tailKey, at: nowT }; if (tail) setTimeout(schedule, TAIL_MS + 20); }
+      const tailLast = tail && tail !== cur && !tail.vertical && tail.rects.length && nowT - tailRow.at < TAIL_MS ? map(tail.rects[tail.rects.length - 1]) : null;
+      if (tailLast && all.length) {
+        const x0 = Math.min(...all.map(r => r[0])), x1 = Math.max(Math.max(...all.map(r => r[0] + r[2])), x0 + tailLast[3] * 20), h = tailLast[3], pitch = h * 1.3;
+        boxes = [[tailLast[0] + tailLast[2], tailLast[1] - h * .5, Math.max(0, x1 - tailLast[0] - tailLast[2]), h * 1.6], [x0, tailLast[1] + pitch - h * .5, x1 - x0, h * 1.6]];
+      } else if (cur && last && all.length && (cur.rects.length < [...cur.text].length || typedOf)) {
         const x0 = Math.min(...all.map(r => r[0])), x1 = Math.max(Math.max(...all.map(r => r[0] + r[2])), x0 + last[3] * 20), h = last[3], pitch = h * 1.3;
         /* a vertical line goes on down its column, then in the next column on the left */
         if (cur.vertical) { const y0 = Math.min(...all.map(r => r[1])), y1 = Math.max(Math.max(...all.map(r => r[1] + r[3])), y0 + last[2] * 20), w = last[2]; boxes = [[last[0] - w * .3, last[1] + last[3], w * 1.6, Math.max(0, y1 - last[1] - last[3])], [last[0] - w * 1.6, y0, w * 1.6, y1 - y0]]; }
