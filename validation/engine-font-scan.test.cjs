@@ -89,6 +89,9 @@ test('CatSystem2: the first face of the game\'s own list that this PC has, and t
  assert.equal(scan('arial').face,'ＭＳ ゴシック','none of them: the engine\'s own default');
  const r=scan('msgothic');assert.equal(r.listed,true);assert.deepEqual(r.files,[]);
  assert.ok(ef.rank({scanned:true,listed:r.listed})<=ef.rank({probe:true}),'a font the player picks in the game wins');
+ /* a font file in the game's own folder is one this game has, installed or not */
+ if(JP){const data=jpFace(),name=scanner.candidate(data,'').family;fs.mkdirSync(path.join(game,'font'));fs.writeFileSync(path.join(game,'font','own.ttf'),data);write(name,'Arial');
+  const own=scan('arial');assert.equal(own.face,name);assert.equal(own.files.length,1);assert.deepEqual(fs.readFileSync(own.files[0]),data,'and the reader gets the file');fs.rmSync(path.join(game,'font'),{recursive:true});}
  write('MS Mincho','MS Mincho');assert.equal(scanner.scan(game,dir,{installed:()=>{throw new Error('asked');}}).face,'MS Mincho','one face: nothing to look up');
  // the real files are Shift-JIS
  fs.writeFileSync(path.join(game,'config','startup.xml'),Buffer.concat([Buffer.from('<FONT><face><f00>'),Buffer.from([0x82,0x6c,0x82,0x72,0x20,0x96,0xbe,0x92,0xa9]),Buffer.from('</f00></face></FONT>')]));

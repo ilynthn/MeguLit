@@ -150,7 +150,7 @@ test('the hook: armed from Yuris.cpp, built with the DLL, quiet register streams
  assert.equal((src.match(/YurisMessage::Owns\(\)/g)||[]).length,2,'YU-RIS6 and EmbedYURIS6 stay quiet');
  assert.match(hook,/yurisMessage=1/);assert.match(hook,/"EmbedYURISMessage"/);assert.match(hook,/if \(Roles & Body\) buffer->from\(c\.text, \*c\.length\);/,'only a dialogue grant exposes the message stream');
  assert.match(hook,/if \(!On \|\| \(Roles & Keep\) \|\| !\(Roles & Body\) \|\| !Append/,'a secondary role or keep request cannot blank dialogue');
- assert.match(read('native/megulithook/texthook.cc'),/else if \(hp\.embed_fun && MeguLitEmbedRefused\)\s+MeguLitEmbedRefused\(&hp\);/,'a line the bridge does not answer goes back to a hook that hid it ahead (behaviour: selftest/yurismessage.cpp)');
+ assert.match(read('native/megulithook/texthook.cc'),/else if \(hp\.embed_fun && MeguLitEmbedRefused\)\s+MeguLitEmbedRefused\(&hp, MeguLitEmbedLate\);/,'a line the bridge does not take goes back to a hook that hid it ahead (behaviour: selftest/yurismessage.cpp)');
  assert.match(read('native/megulithook/build-x86.cmd'),/YurisMessage\.h YurisMessageSig\.h YurisMessageHide\.h/);
  assert.match(read('native/megulithook/selftest/run.cmd'),/yurismessage\.cpp/);
 });

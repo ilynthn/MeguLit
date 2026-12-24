@@ -12,8 +12,10 @@ int MeguLitEmbedArm(HookParam &hp, TextBuffer &buff, const ThreadParam &tp);
 void ObserveNaninovelDrop(hook_context *context, const HookParam &hp, const ThreadParam &tp, const TextBuffer &buffer);
 ThreadParam MeguLitEmbedTp{};
 bool (*MeguLitKeepText)(const ThreadParam &tp, const char *answer, size_t size) = nullptr; /* ArtemisBody.h: the engine keeps its words, the layer that holds them is not drawn */
-/* MeguLit (YurisMessage.h): a hook that hid its line ahead of the answer; called when the bridge gives this line no answer */
-void (*MeguLitEmbedRefused)(HookParam *) = nullptr;
+/* MeguLit (YurisMessage.h, CS2Plane.h): a hook that hid its line ahead of the answer; called when the bridge gives this line no blank.
+   late: it did not say no, its answer did not come in time (embed_util.cc) */
+void (*MeguLitEmbedRefused)(HookParam *, bool late) = nullptr;
+extern thread_local bool MeguLitEmbedLate;
 void (*MeguLitVmMessage)(const char *text, size_t size) = nullptr; // AliceDraw.h: the message AliceSoft's script machine hands over, on the game's thread
 volatile LONG MeguLitVmHooked = 0; // AliceDraw.h: that hook is in
 extern WinMutex viewMutex;
@@ -495,10 +497,10 @@ void TextHook::Send(hook_context *context)
 				}
 			}
 			else if (hp.embed_fun && MeguLitEmbedRefused)
-				MeguLitEmbedRefused(&hp);
+				MeguLitEmbedRefused(&hp, MeguLitEmbedLate);
 		}
 		else if (hp.embed_fun && MeguLitEmbedRefused && check_embed_able(tp)) /* too long or unreadable: the bridge was not asked */
-			MeguLitEmbedRefused(&hp);
+			MeguLitEmbedRefused(&hp, false);
 	}
 	__except (EXCEPTION_EXECUTE_HANDLER)
 	{

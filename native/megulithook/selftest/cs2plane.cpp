@@ -25,7 +25,7 @@ struct HookParam {
 };
 enum { USING_STRING = 1, NO_CONTEXT = 2, EMBED_ABLE = 4, EMBED_DYNA_SJIS = 8, CODEC_UTF8 = 16, F_GetGlyphOutlineA = 32 };
 static bool NewHook(HookParam, const char *) { return true; }
-static void (*MeguLitEmbedRefused)(HookParam *) = nullptr;
+static void (*MeguLitEmbedRefused)(HookParam *, bool late) = nullptr;
 #include "../CS2Plane.h"
 #include "cs2plane-snippets.h"
 
@@ -98,7 +98,7 @@ static void Text() {
 #ifdef _M_IX86
 // ---- a plane of the first kind, as the engine drives it ----
 enum { First = 0x1b0, Setup = First, AddText = First + 2, Clear = First + 3, ShowAll = First + 5, Draw = First + 7, Disp = 0x2c };
-enum Answer { Hides, Silent, Rejects }; // the host: writes blanks, has not taken the stream, does not take the line
+enum Answer { Hides, Silent, Rejects, Late }; // the host: writes blanks, has not taken the stream, does not take the line, answers too late
 struct Window { uintptr_t *vtable; std::string shown; int all; uintptr_t pause; };
 static DWORD Slow = 0; // a replay takes the engine this long to set
 static Answer Host = Silent; static std::string Heard; static HookParam Hook; static int Heards = 0;
@@ -108,7 +108,7 @@ static int __fastcall Take(Window *w, void *, uintptr_t id, unsigned message, ui
   if (b.size) {
     Heard.assign((char *)room, b.size); Heards++;
     if (Host == Hides) { std::string blank = CS2Plane::Blank(Heard, false); TextBuffer r = {room, 0}; r.from(blank.c_str(), blank.size()); Hook.embed_fun(&c, r, &Hook); }
-    if (Host == Rejects) MeguLitEmbedRefused(&Hook);
+    if (Host == Rejects || Host == Late) MeguLitEmbedRefused(&Hook, Host == Late);
   }
   l = c.stack[4];
   if (Slow && CS2Plane::Replaying) Sleep(Slow);
@@ -177,6 +177,7 @@ static void Layer() {
   On = 0; Draws(w); Check(w.shown == LINE1, "the layer switched off: back at the next frame"); On = 1; Draws(w);
   Host = Rejects; Send(w, Clear); Send(w, AddText, LINE2); Draws(w);
   Check(w.shown == LINE2, "a line the host does not take is the game's own");
+  Host = Late; Send(w, Clear); Send(w, AddText, LINE2); Draws(w); Check(w.shown == BLANK2, "a line the host is only late for stays hidden: the reader draws it");
   Host = Hides; Send(w, Clear); Send(w, AddText, LINE1); Check(w.shown == BLANK1, "only that one");
   Host = Rejects; Send(w, AddText, LINE2); Check(w.shown == BLANK1 LINE2, "a second piece the host does not take"); Draws(w);
   Check(w.shown == LINE1 LINE2, "brings the first one back too");
