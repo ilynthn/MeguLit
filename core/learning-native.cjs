@@ -38,12 +38,14 @@ function causativeRoot(base,listed){
 /* Several words in kana are looked up as one word only where the dictionary means those words. The particles and auxiliaries among them
    show it: they are written in its spelling too (すぐ and に in 直ぐに, なに and か in 何か), or the entry is a phrase of them (のに, かもしれない).
    Otherwise it only sounds alike: は and どう of 俺はどうすれば is not 波動, さん and が not 山河, な, の and か not 七日. */
-const CLOSED=new Set(['助詞','助動詞']),PHRASE=/^(?:expressions|conjunction|particle|auxiliary|copula)/,PHRASES=new Set(['つつある','でもある','じゃーね','あっての']);
+const CLOSED=new Set(['助詞','助動詞']),PHRASE=/^(?:expressions|conjunction|particle|auxiliary|copula)/,PHRASES=new Set(['つつある','つつも','ともすれば','でもある','じゃーね','あっての']);
 const closedWord=t=>CLOSED.has(t.pos)||t.grammar?.[1]==='助動詞語幹';
 /* those also written in kanji: これだけ 此れ丈, それほど 其れ程 */
-const SMALL_KANJI={だけ:'丈',ほど:'程',ぐらい:'位',くらい:'位',まで:'迄',よう:'様',ばかり:'許り',きり:'切り'};
+const SMALL_KANJI={だけ:'丈',ほど:'程',ぐらい:'位',くらい:'位',まで:'迄',よう:'様',ばかり:'許り',きり:'切り',っきり:'っ切り',そう:'然う',どう:'如何'};
 function meansWords(entry,key,run){
- const pos=entry?.pos||[],small=run.filter(closedWord);
+ const pos=entry?.pos||[],small=run.filter(t=>closedWord(t)||t.pos==='副詞'&&/^[そこど]う$/.test(t.surface));
+ if(run[0].pos==='代名詞'&&pos.some(p=>/^(?:auxiliary|copula)/.test(p)))return false; // なんだ is 何だ, not なのだ
+ if(key.includes('ー')&&pos.some(p=>p.startsWith('adjective')))return true; // ひでー, はえー
  if(!small.length||pos.some(p=>PHRASE.test(p))||PHRASES.has(key))return true;
  const written=(entry.spellings||[]).map(kana);
  if(written.length)return written.some(s=>small.every(t=>[t.surface,t.base_form,SMALL_KANJI[t.surface]].some(k=>k&&s.includes(kana(k)))));
