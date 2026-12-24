@@ -466,7 +466,7 @@ class HookNative{
     is a settings page's preview or a title, not a line. `ran`: the script went on for a second without a character on the message path; a
     game that draws its story another way spoke in that second, and those lines are taken now. A line already up is not touched */
  scriptState(stopped,ran){this.scriptStopped=stopped;const kept=this.stoppedLines||[];this.stoppedLines=[];if(stopped)return;if(ran)for(const x of kept)if(this.now()-x.at<=1300)this.source(x.m,x.name);}
- dialogState(visible){this.engineDialog=visible;this.engineDialogAt=this.now();if(visible&&this.boxBlink){const b=this.boxBlink;this.boxBlink=null;clearTimeout(b.timer);this.trace('line kept as dialogue: the text window was hidden only for a moment');for(const x of b.lines)this.source(x.m,x.name);}}
+ dialogState(visible){if(visible&&this.engineDialog!==true)this.engineOpenedAt=this.now();this.engineDialog=visible;this.engineDialogAt=this.now();if(visible&&this.boxBlink){const b=this.boxBlink;this.boxBlink=null;clearTimeout(b.timer);this.trace('line kept as dialogue: the text window was hidden only for a moment');for(const x of b.lines)this.source(x.m,x.name);}}
  // Keep learned page layout across a transport loss, but never join new text
  // to an unconfirmed line, or suppress a fresh redraw as an old duplicate.
  retireLine(){
@@ -1675,8 +1675,13 @@ class HookNative{
       line over the page). While an engine says its backlog page is up and no close is pending, a line read before, or earlier lines glued
       together, is that page's text: not read, and the sentence window stays away. A line never read means the story went on (a close the
       engine never said, the game back by another way): the backlog is taken as closed and the line is read */
+   /* 2026-12-24 (an AliceSoft backlog, cloud run): the picture says so too (page.coveredByPage, core/gal-native.cjs) where no engine does */
+   if(this.pageOver===true&&(m?.origin||'live')==='live'&&key&&(L.seen.has(key)||HookNative.gluedLines(key,recent))){this.trace('earlier line while a page of the game is over the line: not read '+JSON.stringify(text.slice(0,24)));return;}
    if(this.engineLog?.open&&!this.engineLog.timer&&(m?.origin||'live')==='live'&&key){
     if(L.seen.has(key)||HookNative.gluedLines(key,recent)){this.trace('earlier line while the engine backlog page is open: not read '+JSON.stringify(text.slice(0,24)));return;}
+    /* 2026-12-24 (KiriKiri cloud runs: names and rows of the page became the line once it closed): an engine whose own drawing is the line
+       (source.drawnPieces) draws the next one when the story goes on; what the stream says meanwhile is the page */
+    if(this.krkrChars?.n>0&&this.krkrChars.pid===this.gamePid()&&DrawnPieces.of(this,ENGINE_DRAW)){this.trace('text while the engine backlog page is open: the engine has not drawn it, not read');return;}
     this.trace('new line while the engine backlog page is open: the backlog is taken as closed');require('./engine-log.cjs').reset(this);
    }
    const lastRead=recent.length?recent[recent.length-1]:'',quiet=L.active||now-(progressWas||0)>=2000||!!lastRead&&!key.includes(lastRead)&&!lastRead.includes(key);
@@ -2299,6 +2304,7 @@ class HookNative{
   this.drawnProof?.release();
   if(!engine&&!nativeLine&&(origin||'live')==='live'&&selectedHook(authority)&&this.krkrChars?.n>0&&this.krkrChars.pid===this.gamePid()&&
      DrawnPieces.of(this,ENGINE_DRAW)?.stream(text,origin,authority))return;
+  if(!engine&&!nativeLine&&origin==='history'&&DrawnPieces.of(this,ENGINE_DRAW)?.history())return;
   const now=this.now(),live=!engine&&!nativeLine&&(origin||'live')==='live',S=this.skipBurst||(this.skipBurst={last:0,held:null,settle:null,cap:null,count:0});
   if(!live||this.stashFlush){if(this.stashFlush)S.last=now;this.emitSource(text,origin,engine,nativeLine,authority);return;}
   if(!authority?.higurashiLine){const last=this.lastOfMerged(text);if(last!==text){this.trace('merged skip text: kept the last line of '+text.length+' chars');text=last;/* 2026-11-19 (素晴らしき日々: 「それか、…とか言ってるヤツだ。」 untranslated) the script translation was looked up for the merged text; the kept line is looked up itself */try{this.originalTextFor(text,authority);}catch{}}}
@@ -2818,6 +2824,8 @@ class HookNative{
  /* CatSystem2's text plane says when its window opens and closes, the player closing it too (native/megulithook/CS2Plane.h). A picture in
     which only the text box changed is then the hide itself or a box coming back from the backlog, not a closed window. A whole scene that
     changed (a menu over it) is still asked of the picture */
+ /* the window opened after the input the picture's comparison starts from (ms): what changed since is the backlog or the menu going away */
+ textBoxOpenedSince(input){return this.textBoxKnown&&input>0&&this.engineOpenedAt>=input;}
  get textBoxKnown(){return this.profile?.draw?.cs2Plane===true&&this.engineDialog===true;}
  get engineOwnsText(){return this.nitroplusOwnsText||this.n2systemOwnsText||this.aliceOwnsText;}
  get kemcoOwnsText(){return this.textPath?.kemco?.present===true;}

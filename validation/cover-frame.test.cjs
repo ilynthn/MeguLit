@@ -1341,3 +1341,20 @@ test('悬浮框 where nothing tells the box: a line wider than the frame lies in
  assert.ok(line.right>1280*.4+20,'the line runs past the set width '+JSON.stringify(line));
  assert.ok(v.box.left<=line.left&&v.box.left+v.box.width>=line.right&&v.visible,"the frame holds it "+JSON.stringify([v.box,line]));
 });
+
+/* 2026-12-24 live test (装甲悪鬼村正 (装甲恶鬼村正)): the readings of the first column stood on the frame's edge, and after a page of narration
+   the frame of a spoken line lay over the name plate the columns begin under */
+test('悬浮框 on vertical text: the readings beside the first column lie in the frame, and a line under a name plate leaves the plate free',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const {page,show}=await placedPage(t),game={left:300,top:80,width:800,height:600};
+ const columns=(text,top,id)=>({lines:[{id,text,vertical:true,rects:[...text].map((c,i)=>[560-Math.floor(i/18)*30,top+(i%18)*20,20,20])}]});
+ await show(JP,[],game,columns(JP,60,1));
+ await prefs(page,{coverFrame:true,coverFrameLook:'panel',furigana:true});
+ const read=()=>page.evaluate(()=>{const r=[...document.querySelectorAll('.megulit-hook-reader .sentence-text:not(.megulit-old-line) .char-token')].map(e=>e.getBoundingClientRect());return {right:Math.max(...r.map(x=>x.right)),top:Math.min(...r.map(x=>x.top)),em:r[0].width,vertical:!!document.querySelector('.megulit-hook-reader .megulit-vertical')};});
+ let v=await seen(page),l=await read();
+ assert.equal(l.vertical,true);assert.equal(v.visible,true);
+ assert.ok(v.hit.right-l.right>=l.em*.7,'room for a reading beside the first column '+JSON.stringify([v.hit,l]));
+ const spoken='「'+JP.slice(0,12)+'」';
+ await show(spoken,[],game,columns(spoken,160,2));
+ v=await seen(page);l=await read();
+ assert.ok(v.hit.top>=game.top+160-l.em*1.5&&v.hit.top<=l.top,'the frame begins at the columns, not at the page before '+JSON.stringify([v.hit,l]));
+});

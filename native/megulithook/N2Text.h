@@ -33,7 +33,8 @@
 // breaks, voices, the backlog and saves work on it, and with hide off the next composed frame shows it again. Any other
 // text (options, names of places on a map, the captions of the save screen) is reported but always stays the game's.
 // MeguLit gone (its pipe closed, whether it ended or was killed) or the control file taken away: the hide goes first, and the
-// observer goes on asking for the frames until every block was composed with its text again; only then it lets go of them.
+// observer goes on asking for the frames until every block was composed with its text again; only then it stops talking. It still
+// follows the pages, and tells the one on the screen to the next session (n2systemReader).
 // Everything of the engine is read, and its dirty box widened, on the engine's own threads, inside the hooked routines. The
 // observer's thread reads the control file and sets the switches; it never touches the game's memory.
 // Opt-in: a program with .npa archives gets one thread that reads this process's control file
@@ -73,14 +74,17 @@ static volatile LONG Drawing[MaxBlocks];
 static unsigned NextId = 0, NextLine = 0;
 template <class T> static T Rd(uintptr_t at) { return *(const T *)at; }
 static Block *Of(uintptr_t layout) { for (Block &b : Blocks) if (b.layout == layout) return &b; return nullptr; }
+// what the engine keeps is followed as long as the hooks stand, so that a MeguLit that comes later (learning mode switched on again,
+// MeguLit started again) finds the page it left; it is told only while somebody listens
+template <class... A> static void Say(const char *format, A... args) { if (On) Msg::Log(format, args...); }
 static void Drop(Block &b, const char *why) {
   if (!b.layout) return;
-  Msg::Log("ToMe_DRAWRUN engine=n2system %s id=%u", why, b.id);
+  Say("ToMe_DRAWRUN engine=n2system %s id=%u", why, b.id);
   InterlockedExchangePointer((void **)&Objects[&b - Blocks], nullptr);
   b = {};
 }
 static void Place(const Block &b) {
-  Msg::Log("ToMe_DRAWRUN engine=n2system xf id=%u v=%d a=%d log=%d talk=%d run=%d img=%dx%d pos=%ld,%ld scr=%ux%u q=%d,%d,%d,%d,%d,%d,%d,%d", b.id, b.vertical, b.alpha, b.log, b.talk ? 1 : 0, b.run, b.iw, b.ih, b.px, b.py, (unsigned)S.screenW, (unsigned)S.screenH, b.q[0], b.q[1], b.q[2], b.q[3], b.q[4], b.q[5], b.q[6], b.q[7]);
+  Say("ToMe_DRAWRUN engine=n2system xf id=%u v=%d a=%d log=%d talk=%d run=%d img=%dx%d pos=%ld,%ld scr=%ux%u q=%d,%d,%d,%d,%d,%d,%d,%d", b.id, b.vertical, b.alpha, b.log, b.talk ? 1 : 0, b.run, b.iw, b.ih, b.px, b.py, (unsigned)S.screenW, (unsigned)S.screenH, b.q[0], b.q[1], b.q[2], b.q[3], b.q[4], b.q[5], b.q[6], b.q[7]);
 }
 // the engine's own question before it draws the object
 static bool Shown(uintptr_t object, uintptr_t sprite) {
@@ -138,7 +142,7 @@ static void Paragraph(Block &b, const Par &p) {
       c += (size_t)sprintf_s(cells + c, sizeof cells - c, "%s%ld,%ld,%ld,%ld", k > f ? ";" : "", x, y, Rd<long>(rec + 4 * RecAdvance), Rd<long>(rec + 4 * RecHeight));
       r += (size_t)sprintf_s(raw + r, sizeof raw - r, "%06x", (unsigned)Rd<DWORD>(rec + 4 * RecCode) & 0xffffff);
     }
-    Msg::Log("ToMe_DRAWRUN engine=n2system par id=%u line=%u at=%d n=%d hid=%d cells=%s raw=%s", b.id, p.line, f, n, hid, cells, raw);
+    Say("ToMe_DRAWRUN engine=n2system par id=%u line=%u at=%d n=%d hid=%d cells=%s raw=%s", b.id, p.line, f, n, hid, cells, raw);
   }
   for (int f = 0; f < n; f++) {
     const int k = at[f];
@@ -146,16 +150,16 @@ static void Paragraph(Block &b, const Par &p) {
     if (start < 0 || count <= 0 || count > 40 || base <= 0 || start + count > (long)S.capacity) continue;
     char raw[40 * 6 + 1]; size_t r = 0;
     for (long i = 0; i < count; i++) r += (size_t)sprintf_s(raw + r, sizeof raw - r, "%06x", (unsigned)Rd<DWORD>(L + S.rubyChars + (uintptr_t)(start + i) * S.stride) & 0xffffff);
-    Msg::Log("ToMe_DRAWRUN engine=n2system ruby id=%u line=%u at=%d n=%ld raw=%s", b.id, p.line, f, base, raw);
+    Say("ToMe_DRAWRUN engine=n2system ruby id=%u line=%u at=%d n=%ld raw=%s", b.id, p.line, f, base, raw);
   }
   // the font object of the layout: the sides, the colour of the glyphs, the colour of the sides
-  if (S.sides) Msg::Log("ToMe_DRAWRUN engine=n2system look id=%u line=%u sides=%04x fill=%06x side=%06x", b.id, p.line, (unsigned)Rd<DWORD>(L + S.sides) & 0xffff, (unsigned)Rd<DWORD>(L + S.sides + 4) & 0xffffff, (unsigned)Rd<DWORD>(L + S.sides + 8) & 0xffffff);
-  Msg::Log("ToMe_DRAWRUN engine=n2system end id=%u line=%u", b.id, p.line);
+  if (S.sides) Say("ToMe_DRAWRUN engine=n2system look id=%u line=%u sides=%04x fill=%06x side=%06x", b.id, p.line, (unsigned)Rd<DWORD>(L + S.sides) & 0xffff, (unsigned)Rd<DWORD>(L + S.sides + 4) & 0xffffff, (unsigned)Rd<DWORD>(L + S.sides + 8) & 0xffffff);
+  Say("ToMe_DRAWRUN engine=n2system end id=%u line=%u", b.id, p.line);
 }
 static void ClearUnsafe(uintptr_t layout) {
   Block *b = Of(layout); if (!b) return;
   b->nPars = 0;
-  Msg::Log("ToMe_DRAWRUN engine=n2system clear id=%u", b->id);
+  Say("ToMe_DRAWRUN engine=n2system clear id=%u", b->id);
 }
 // the engine of 2008 wipes the image inside its step: where the layout asks for it, or where the current record has a page break. It takes
 // the request back as it does so; the page break's mark stays when it types that very character next (reveal: this call precedes the copy)
@@ -167,7 +171,7 @@ static void Wiped(Block &b, long cur, bool reveal) {
 }
 // before the typewriter copies the glyph of [layout+cur]: a character outside the paragraphs on the page starts the next one
 static void RevealUnsafe(uintptr_t object) {
-  if (!On || !object) return;
+  if (!Installed || !object) return;
   const uintptr_t L = Rd<uintptr_t>(object + S.objLayout), sprite = Rd<uintptr_t>(object + S.objSprite);
   if (!L || !sprite) return;
   const long cur = Rd<long>(L + S.cur); if (cur < 0 || cur >= (long)S.capacity) return;
@@ -197,7 +201,7 @@ static void Dirty(uintptr_t sprite) { const std::uint32_t fn = S.dirty; __asm { 
 // the engine's turn for a text object, every frame while it types or waits for the click: the place the script gave it, and
 // after the hide switch turned its quad goes into the frame's dirty box until the engine has composed it the new way
 static uintptr_t StepUnsafe(uintptr_t object) {
-  const uintptr_t L = object ? Rd<uintptr_t>(object + S.objLayout) : 0; Block *b = On && L ? Of(L) : nullptr; if (!b) return 0;
+  const uintptr_t L = object ? Rd<uintptr_t>(object + S.objLayout) : 0; Block *b = Installed && L ? Of(L) : nullptr; if (!b) return 0;
   if (b->object != object || b->sprite != Rd<uintptr_t>(object + S.objSprite)) { Drop(*b, "gone"); return 0; }
   const long cur = Rd<long>(L + S.cur); const bool in = cur >= 0 && cur < (long)S.capacity;
   b->stepped = GetTickCount(); b->waiting = in && Rd<long>(L + S.wait + 4 * (uintptr_t)cur);
@@ -218,7 +222,7 @@ static int __cdecl OnBlock(LONG_PTR object) {
 }
 // the block has been composed: where it stands now, and whether it was left out. When that changed, its paragraphs are reported again
 static void BlockDoneUnsafe(int i, bool left) {
-  Block &b = Blocks[i]; if (!On || !b.layout || Rd<uintptr_t>(b.object + S.objLayout) != b.layout || Rd<uintptr_t>(b.object + S.objSprite) != b.sprite) return;
+  Block &b = Blocks[i]; if (!Installed || !b.layout || Rd<uintptr_t>(b.object + S.objLayout) != b.layout || Rd<uintptr_t>(b.object + S.objSprite) != b.sprite) return;
   Transform(b);
   if (b.hid == left && !b.again) return;
   b.hid = left; b.again = false; for (int k = 0; k < b.nPars; k++) Paragraph(b, b.pars[k]);
@@ -432,14 +436,20 @@ static bool Install() {
   Msg::Log("ToMe_DRAWRUN engine=n2system on: reveal=%x step=%x draw=%x clear=%x destroy=%x", (unsigned)(S.reveal - Base), (unsigned)(S.step - Base), (unsigned)(S.block - Base), (unsigned)(S.clear ? S.clear - Base : 0), (unsigned)(S.destroy - Base));
   return true;
 }
-// first line "#cfg ... n2systemText=1 [n2systemHide=1] ..."
+// first line "#cfg ... [n2systemReader=<n>] n2systemText=1 [n2systemHide=1] ..."
+static int Reader = 0; // the session that listens (n2systemReader=<n>)
 static bool Token(const char *l, size_t n, const char *token) {
   const size_t t = strlen(token);
   for (size_t i = 4; i + t <= n; i++) if ((l[i - 1] == ' ' || l[i - 1] == '\t') && !memcmp(l + i, token, t) && (i + t == n || l[i + t] == ' ' || l[i + t] == '\t')) return true;
   return false;
 }
-static void ReadControl(bool &on, bool &hide) {
-  on = hide = false;
+static int Number(const char *l, size_t n, const char *key) {
+  const size_t t = strlen(key); int v = 0;
+  for (size_t i = 4; i + t <= n; i++) if (l[i - 1] == ' ' && !memcmp(l + i, key, t)) { for (i += t; i < n && l[i] >= '0' && l[i] <= '9' && v < 100000; i++) v = v * 10 + l[i] - '0'; return v; }
+  return 0;
+}
+static void ReadControl(bool &on, bool &hide, int &reader) {
+  on = hide = false; reader = 0;
   wchar_t tmp[MAX_PATH], file[MAX_PATH + 64]; DWORD n = GetTempPathW(MAX_PATH, tmp); if (!n || n >= MAX_PATH) return;
   swprintf_s(file, L"%sMeguLit\\draw\\%lu.txt", tmp, GetCurrentProcessId());
   HANDLE h = CreateFileW(file, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr); if (h == INVALID_HANDLE_VALUE) return;
@@ -451,19 +461,26 @@ static void ReadControl(bool &on, bool &hide) {
   if (end == len) return; // the first line is not complete yet
   if (end && text[end - 1] == '\r') end--;
   if (end < 5 || memcmp(text, "#cfg", 4) || (text[4] != ' ' && text[4] != '\t')) return;
-  on = Token(text, end, "n2systemText=1"); hide = on && Token(text, end, "n2systemHide=1");
+  on = Token(text, end, "n2systemText=1"); hide = on && Token(text, end, "n2systemHide=1"); reader = Number(text, end, "n2systemReader=");
 }
-// the control file's switches as they are meant now. Off: what is hidden is shown first (the engine's turn asks for the frame), then the blocks go
-static void Switch(bool on, bool hide) {
+// the whole page is told from the start: a new session has heard nothing of it. Its paragraphs are new lines there
+static void Again() {
+  for (Block &b : Blocks) if (b.layout) { b.sent = false; b.again = true; for (int k = 0; k < b.nPars; k++) b.pars[k].line = ++NextLine; }
+}
+static void Gone() { for (Block &b : Blocks) if (b.layout) Say("ToMe_DRAWRUN engine=n2system gone id=%u", b.id); }
+// the control file's switches as they are meant now. Off: what is hidden is shown first (the engine's turn asks for the frame), then
+// nothing is said any more. On again, or another session: the engine's next turn tells the page that stands there, and composes it
+static void Switch(bool on, bool hide, int reader) {
   EnterCriticalSection(&Lock);
   if (on) {
-    // on again before the last block was let go: whoever listens now has not heard of them
-    if (Leaving) for (Block &b : Blocks) if (b.layout) { b.sent = false; b.again = true; }
-    Leaving = false; InterlockedExchange(&On, 1); InterlockedExchange(&Hide, hide);
+    const bool other = reader != Reader;
+    if (On && other) Gone();
+    if (!On || Leaving || other) Again();
+    Reader = reader; Leaving = false; InterlockedExchange(&On, 1); InterlockedExchange(&Hide, hide);
   } else if (On) {
     bool left = false; InterlockedExchange(&Hide, 0); Leaving = true;
     for (Block &b : Blocks) if (b.layout && b.hid) left = true;
-    if (!left) { for (Block &b : Blocks) Drop(b, "gone"); InterlockedExchange(&On, 0); Leaving = false; }
+    if (!left) { Gone(); InterlockedExchange(&On, 0); Leaving = false; }
   }
   LeaveCriticalSection(&Lock);
 }
@@ -472,11 +489,11 @@ static bool Behind() { const HWND w = Front(); DWORD pid = 0; if (!w) return fal
 // the control file's switches, and the blocks the script has stopped at a click wait
 static void Refresh(bool control) {
   if (control) {
-    bool on, hide; ReadControl(on, hide);
+    bool on, hide; int reader; ReadControl(on, hide, reader);
     if (!host_connected) on = hide = false;
     if (on && !Install()) on = false;
     if (!Installed) return;
-    Switch(on, hide);
+    Switch(on, hide, reader);
   }
   if (!On) return;
   const bool behind = Behind();

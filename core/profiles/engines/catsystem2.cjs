@@ -9,7 +9,7 @@ module.exports={
  splitSpeaker(text,stream){
   if(stream==='EmbedToMeCS2_DrawPreserve')return require('../../island-source.js').split(text);
  },
- windowFiles:dir=>['config/startup.xml','config.int','fes.int',...require('node:fs').readdirSync(dir).filter(n=>/^(?:image\d*\.int|.+\.exe)$/i.test(n)).sort()],
+ windowFiles:dir=>['config/startup.xml','config.int','fes.int',...require('node:fs').readdirSync(dir).filter(n=>/^(?:image\w*\.int|.+\.exe)$/i.test(n)).sort()],
  messageWindow:dir=>require('../../../services/original-engines/catsystem2-window.cjs')(dir),
  settings:{
   source:{scriptSemantics:true},
