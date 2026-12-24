@@ -99,3 +99,70 @@ test('a folder under the name of an original is reported and does not stop the r
  assert.equal(fs.readFileSync(path.join(g.game,'update1.ypf'),'utf8'),'patch-cn');
  fs.rmdirSync(path.join(g.game,'pac','ysbin.ypf'));assert.deepEqual(jio.restore(g.game).skipped,[]);assert.deepEqual(tree(g.game),g.before);
 });
+
+const busy=()=>Object.assign(Error('EBUSY'),{code:'EBUSY'});
+const imported=async t=>{const g=finished();t.after(()=>fs.rmSync(g.base,{recursive:true,force:true}));await jio.apply(g.game,g.jp,'');return g;};
+const YSBIN=path.join('pac','ysbin.ypf'),VOICE=path.join('pac','voice.ypf');
+test('the whole folder of an import was deleted: the undo makes it again and puts every original back',async t=>{
+ const g=await imported(t);fs.rmSync(path.join(g.game,'pac'),{recursive:true});
+ assert.deepEqual(jio.restore(g.game).skipped,[]);assert.deepEqual(tree(g.game),g.before);
+});
+test('a file under the name of that folder is reported and does not stop the rest of the undo',async t=>{
+ const g=await imported(t),pac=path.join(g.game,'pac');fs.rmSync(pac,{recursive:true});fs.writeFileSync(pac,'mine');
+ assert.deepEqual(jio.restore(g.game).skipped,[YSBIN]);
+ assert.equal(fs.readFileSync(path.join(g.game,'update1.ypf'),'utf8'),'patch-cn');assert.equal(fs.readFileSync(pac,'utf8'),'mine');
+ fs.rmSync(pac);assert.deepEqual(jio.restore(g.game).skipped,[]);assert.deepEqual(tree(g.game),g.before);
+});
+/* the first undo stops at a file another program holds */
+const stopped=(t,g)=>{const real=fs.renameSync,held=t.mock.method(fs,'renameSync',(from,to)=>{if(path.basename(to)==='update1.ypf')throw busy();return real(from,to);});
+ assert.throws(()=>jio.restore(g.game),/EBUSY/);held.mock.restore();const seen=ji.detect(g.game,path.join(g.game,'game.exe'));assert.deepEqual([seen.undoing,seen.unfinished],[true,undefined],'the page says the undo did not finish');};
+test('an undo tried again still reports a new file the player changed, and keeps its record',async t=>{
+ const g=await imported(t);fs.writeFileSync(path.join(g.game,VOICE),'changed by the player');stopped(t,g);
+ assert.deepEqual(jio.restore(g.game).skipped,[VOICE]);assert.equal(fs.readFileSync(path.join(g.game,VOICE),'utf8'),'changed by the player');
+ const left=jio.readManifest(g.game);assert.deepEqual([left.state,left.files.map(e=>e.file)],[undefined,[VOICE]]);
+ fs.rmSync(path.join(g.game,VOICE));assert.deepEqual(jio.restore(g.game).skipped,[]);assert.deepEqual(tree(g.game),g.before);
+});
+test('an undo tried again reports an original that is missing from the backup (a record without hashes)',async t=>{
+ const g=await imported(t),file=path.join(g.game,jio.BACKUP_DIR,'manifest.json'),m=JSON.parse(fs.readFileSync(file,'utf8'));
+ for(const e of m.files)delete e.originalSha256;fs.writeFileSync(file,JSON.stringify(m));
+ fs.rmSync(path.join(g.game,jio.BACKUP_DIR,'files',YSBIN));stopped(t,g);
+ assert.deepEqual(jio.restore(g.game).skipped,[YSBIN]);assert.deepEqual(jio.readManifest(g.game).files.map(e=>e.file),[YSBIN]);
+ assert.equal(fs.readFileSync(path.join(g.game,'update1.ypf'),'utf8'),'patch-cn');
+});
+test('a full disk does not stop the undo of a finished import',async t=>{
+ const g=await imported(t),full=t.mock.method(fs,'writeFileSync',()=>{throw Object.assign(Error('ENOSPC'),{code:'ENOSPC'});});
+ const r=jio.restore(g.game);full.mock.restore();assert.deepEqual(r.skipped,[]);assert.deepEqual(tree(g.game),g.before);
+});
+test('a folder under the name of an original does not stop the undo of an import that was cut off',async t=>{
+ const g=finished(),real=fsp.copyFile;t.after(()=>fs.rmSync(g.base,{recursive:true,force:true}));
+ const held=t.mock.method(fsp,'copyFile',async(from,to)=>{if(path.basename(from)==='voice.ypf')throw busy();return real(from,to);});
+ const back=t.mock.method(fs,'renameSync',(from,to)=>{if(!String(to).endsWith('manifest.json'))throw busy();return fs.copyFileSync(from,to);});
+ await assert.rejects(jio.apply(g.game,g.jp,''),/IMPORT_ROLLBACK_INCOMPLETE/);held.mock.restore();back.mock.restore();
+ const ysbin=path.join(g.game,YSBIN);fs.rmSync(ysbin,{force:true});fs.mkdirSync(ysbin);
+ assert.deepEqual(jio.restore(g.game).skipped,[YSBIN]);assert.equal(fs.readFileSync(path.join(g.game,'update1.ypf'),'utf8'),'patch-cn');
+ fs.rmdirSync(ysbin);assert.deepEqual(jio.restore(g.game).skipped,[]);assert.deepEqual(tree(g.game),g.before);
+});
+test('a script port that fails leaves no copy beside script.npk',async t=>{
+ for(const name of ['copyFile','rename']){
+  const g=saya(),real=fsp[name];let n=0;t.after(()=>fs.rmSync(g.base,{recursive:true,force:true}));
+  const held=t.mock.method(fsp,name,async(...a)=>{if(String(a[1]).endsWith(name==='copyFile'?'.check':path.join(path.basename(g.game),'script.npk'))&&++n===1)throw busy();return real(...a);});
+  await assert.rejects(jio.apply(g.game,g.jp,''),/EBUSY/,name);held.mock.restore();assert.equal(n,name==='rename'?2:1,name);
+  assert.deepEqual(tree(g.game),g.before,name);assert.equal(jio.readManifest(g.game),null,name);
+ }
+});
+test('a Nitroplus import that fails at its last write takes everything back out',t=>{
+ const g=nitroplus(),real=fs.renameSync;t.after(()=>fs.rmSync(g.base,{recursive:true,force:true}));let records=0;
+ const held=t.mock.method(fs,'renameSync',(from,to)=>{if(path.basename(to)==='manifest.json'&&++records===2)throw busy();return real(from,to);});
+ assert.throws(()=>ji.apply(g.game,g.exe,g.source),/EBUSY/);held.mock.restore();
+ assert.deepEqual(tree(g.game),g.before);assert.ok(!fs.existsSync(path.join(g.game,ji.BACKUP_DIR)));
+});
+test('a Nitroplus file that cannot be written leaves no temporary file',t=>{
+ const g=nitroplus(),real=fs.renameSync;t.after(()=>fs.rmSync(g.base,{recursive:true,force:true}));
+ const held=t.mock.method(fs,'renameSync',(from,to)=>{if(path.basename(to)==='system.npa')throw busy();return real(from,to);});
+ assert.throws(()=>ji.apply(g.game,g.exe,g.source),/EBUSY/);held.mock.restore();assert.deepEqual(tree(g.game),g.before);
+});
+test('a Nitroplus script the player deleted after the import is put back',t=>{
+ const g=nitroplus();t.after(()=>fs.rmSync(g.base,{recursive:true,force:true}));ji.apply(g.game,g.exe,g.source);
+ const nss=path.join(g.game,'nss.npa');fs.rmSync(nss);fs.mkdirSync(nss);assert.deepEqual(ji.restore(g.game).skipped,['nss.npa']);
+ fs.rmdirSync(nss);assert.deepEqual(ji.restore(g.game).skipped,[]);assert.deepEqual(tree(g.game),g.before);
+});

@@ -34,7 +34,7 @@ function translatedOnly(dir,exe){
 function detect(dir,exe){
  dir=path.resolve(String(dir||''));
  const manifest=readManifest(dir);
- if(manifest)return {state:'imported',adapter:manifest.adapter,files:manifest.files.length,exe:manifest.exe,...(manifest.state==='writing'?{unfinished:true}:{})};
+ if(manifest)return {state:'imported',adapter:manifest.adapter,files:manifest.files.length,exe:manifest.exe,...(manifest.state==='writing'?{unfinished:true}:manifest.state==='undoing'?{undoing:true}:{})};
  if(!translatedOnly(dir,exe))return null;
  const adapter=adapterOf(dir);
  if(!adapter)return {state:'translated-only'};
@@ -111,6 +111,7 @@ function restore(dir){
  for(const e of manifest.files){
   const target=path.join(dir,e.file),keep=path.join(backup,e.file),now=isFile(target)?sha(fs.readFileSync(target)):'';
   if(now===e.originalSha256){restored++;continue;}
+  if(!fs.existsSync(target)&&isFile(keep)){writeAtomic(target,fs.readFileSync(keep));restored++;continue;} // the player deleted ours
   if(now!==e.importedSha256){skipped.push(e.file);continue;}
   if(e.originalSha256){if(!isFile(keep)){skipped.push(e.file);continue;}writeAtomic(target,fs.readFileSync(keep));}
   else fs.rmSync(target,{force:true});
