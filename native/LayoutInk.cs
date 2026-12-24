@@ -103,7 +103,7 @@ public static class LayoutInk {
         int tc = -1, bc = -1; for (int c = c0; c < c1; c++) if (across[c - c0] >= 2) { if (tc < 0) tc = c; bc = c; }
         if (tc < 0) return null;
         int start = Math.Max(0, from - PadAlong), end = Math.Min(limA, to + 1 + PadAlong); var cols = new StringBuilder(end - start); for (int a = start; a < end; a++) cols.Append(on[a] ? '1' : '0');
-        return new Row { Box = box, Ink = vertical ? Rectangle.FromLTRB(tc, from, bc + 1, to + 1) : Rectangle.FromLTRB(from, tc, to + 1, bc + 1), From = start, Cols = cols.ToString() };
+        return new Row { Box = box, Ink = vertical ? Rectangle.FromLTRB(tc, from, bc + 1, to + 1) : Rectangle.FromLTRB(from, tc, to + 1, bc + 1), From = start, Cols = cols.ToString(), Colour = centre };
     }
     static int At(int a, int c, bool vertical, int W) { return vertical ? (a * W + c) * 4 : (c * W + a) * 4; }
     // The ink that is the glyphs' fill: of two colours among the ink, the one that leaves more separate runs along the row.
@@ -158,10 +158,10 @@ public static class LayoutInk {
         return full >= 8 && moved * 8 <= full;
     }
     static double Distance(byte[] colour, int i, double[] centre) { return Math.Abs(colour[i * 3] - centre[0]) + Math.Abs(colour[i * 3 + 1] - centre[1]) + Math.Abs(colour[i * 3 + 2] - centre[2]); }
-    // The rows as the reader's host gets them: [{"box":[x,y,w,h],"ink":[x,y,w,h],"from":n,"cols":"0110…","other":"0111…"|null,"light":bool,"cores":[{"ink","from","cols"}]}]
+    // The rows as the reader's host gets them: [{"box":[x,y,w,h],"ink":[x,y,w,h],"from":n,"cols":"0110…","other":"0111…"|null,"light":bool,"cores":[{"ink","from","cols","colour":[r,g,b]}]}]
     public static List<object> Message(List<Row> rows) {
         var list = new List<object>();
-        foreach (var r in rows) list.Add(new { box = new[] { r.Box.X, r.Box.Y, r.Box.Width, r.Box.Height }, ink = new[] { r.Ink.X, r.Ink.Y, r.Ink.Width, r.Ink.Height }, from = r.From, cols = r.Cols, other = r.Other, light = r.Bright, cores = r.Cores.ConvertAll(c => c == null ? null : (object)new { ink = new[] { c.Ink.X, c.Ink.Y, c.Ink.Width, c.Ink.Height }, from = c.From, cols = c.Cols }) });
+        foreach (var r in rows) list.Add(new { box = new[] { r.Box.X, r.Box.Y, r.Box.Width, r.Box.Height }, ink = new[] { r.Ink.X, r.Ink.Y, r.Ink.Width, r.Ink.Height }, from = r.From, cols = r.Cols, other = r.Other, light = r.Bright, cores = r.Cores.ConvertAll(c => c == null ? null : (object)new { ink = new[] { c.Ink.X, c.Ink.Y, c.Ink.Width, c.Ink.Height }, from = c.From, cols = c.Cols, colour = c.Colour == null ? null : new[] { (int)c.Colour[2], (int)c.Colour[1], (int)c.Colour[0] } }) });
         return list;
     }
 }

@@ -1650,7 +1650,7 @@ class HookNative{
       sentence again in one frame (redraw, base/reading variant, whole run repeated) is one sentence; readings go to the ruby */
    if(typeof drawn==='string'){const once=LineOnce.collapse(drawn,{min:this.doubles?.drawsTwice?.(stream)?0:3});if(once.doubled)this.doubles?.noteDoubled?.(stream);if(once.collapsed){this.trace('source repeat collapsed chars='+drawn.length+'->'+once.text.length);drawn=once.text;for(const pair of once.ruby)if(!ruby.some(q=>q[0]===pair[0]))ruby.push(pair);}}
   }
-  /* 2026-11-19 (素晴らしき日々: 「やっぱり……いい女には、」「たばこと」「屋上と」… one sentence the game adds to its box piece by piece) a piece of an open quotation grows the line (core/sentence-pieces.cjs) */if(!semanticBody&&!this.filterHookRedraws()&&typeof drawn==='string'&&drawn.trim()){const grown=(this.sentencePieces||(this.sentencePieces=new SentencePieces(()=>this.now()))).take(this.sourceStream||'',drawn,this.speaker&&this.now()-this.speaker.at<2500?this.speaker.text:'',this.speaker?.at??Infinity,require('./engine-body.cjs').fresh(this,drawn));if(grown!==drawn){this.trace('sentence piece joined chars='+drawn.length+'->'+grown.length);drawn=grown;}}
+  /* 2026-11-19 (素晴らしき日々: 「やっぱり……いい女には、」「たばこと」「屋上と」… one sentence the game adds to its box piece by piece) a piece of an open quotation grows the line (core/sentence-pieces.cjs) */if(!semanticBody&&!this.filterHookRedraws()&&typeof drawn==='string'&&drawn.trim()){const grown=(this.sentencePieces||(this.sentencePieces=new SentencePieces(()=>this.now()))).take(this.sourceStream||'',drawn,this.speaker&&this.now()-this.speaker.at<2500?this.speaker.text:'',this.speaker?.at??Infinity,require('./engine-body.cjs').fresh(this,drawn),/^\x05/.test(String(m.text||''))&&!!this.layoutFor());this.pageGrown=grown!==drawn&&/^\x05/.test(String(m.text||''))?HookNative.flat(grown):'';if(grown!==drawn){this.trace('sentence piece joined chars='+drawn.length+'->'+grown.length);drawn=grown;}}
   const matched=this.profile?.placement?.scriptLayout?{}:null;
   let text=String(this.originalTextFor(String(drawn??'').replace(/\n+$/,''),m,matched)??'').replace(/\n+$/,'');
   if(matched?.layout)m={...m,[MATCHED_WINDOW]:{text,layout:matched.layout}};
@@ -2244,10 +2244,12 @@ class HookNative{
  /* hookGameDraws: the line on screen is the game's own; the reader does not draw it over that (the floating box, which covers it, does) */
  /* hookTranslationApart: nobody knows where that line stands (learning its place, or given up), so its translation is shown alone, at the
     edge of the picture the game's text is not at (web/reader/modules/apart-translation.js); '' while the first hidden lines are checked */
- layoutHold(on){
-  const back=this.handedBack?.run===this.identity?this.handedBack:null;if(back){back.hold=on;on=false;}
-  const learn=this.layoutLearn,apart=on&&learn&&!learn.held&&!learn.giving?learn.textSide:'',was=this.state?.hookTranslationApart||'';
-  if((this.state?.hookGameDraws===true)!==on||was!==apart)this.notify({hookGameDraws:on,hookTranslationApart:apart});
+ /* hookGameLinePlaced: that line's own characters have known places (a game given up on after its layout was read): the reader lays its copy on
+    them unpainted, for lookups, readings and the translation (web/reader/modules/gal.js), and the Japanese on screen is the game's alone */
+ layoutHold(on,over=on&&this.state?.hookGameLinePlaced===true){
+  const back=this.handedBack?.run===this.identity?this.handedBack:null;if(back){back.hold=on;on=over=false;}
+  const learn=this.layoutLearn,apart=on&&!over&&learn&&!learn.held&&!learn.giving?learn.textSide:'',was=this.state?.hookTranslationApart||'';
+  if((this.state?.hookGameDraws===true)!==on||was!==apart||(this.state?.hookGameLinePlaced===true)!==over)this.notify({hookGameDraws:on,hookTranslationApart:apart,...(over||this.state?.hookGameLinePlaced===true?{hookGameLinePlaced:over}:{})});
  }
  /* 2026-12-25 (an old KiriKiri 2 game without KAG): the hide went off so that the game's lines could be read, the reader stepped aside in the
     same moment, and the hook that leaves the text out went on doing so: four lines were on nobody's screen. A hide that is switched off is no
@@ -2269,7 +2271,11 @@ class HookNative{
   let same=0;for(let i=0;i+1<read.length;i++)if(line.includes(read.slice(i,i+2)))same++;
   return same*2>=read.length-1;
  }
+ /* the bridge answered this very line with blanks, however the switch stands by now */
+ originalBlank(text){const r=this.writeback;return !!r&&r.serial===this.serial&&r.replaced===true&&r.text===cleanSource(text).replace(/\s+/g,'');}
  layoutPlaced(placed,client){
+  /* the colour the game's lines were read in (LayoutLearn.inkOf), for a line of which nothing is drawn to measure */
+  const ink=this.layoutLearn?.layout?.ink;if(ink){const edge=require('./game-style-sync.cjs').combine.outlineFor({textColor:ink});this.emit({type:'lineStyleSample',text:placed.text,style:{fill:ink,alpha:1,...(edge&&{edge,edgeAlpha:1})},origin:'layout'});}
   /* the place of a hidden line, as an engine reports one (core/overlay-placement.cjs hookCharRects): one cell per character, client px */
   this.emit({type:'hookCharRects',engine:'layout',line:this.state.hookSequence|0,text:placed.text,rects:placed.cells.map(c=>[c.x,c.y,c.w,c.h]),sw:client[0],sh:client[1],viewport:[0,0,0,0],hidden:true,...(placed.approx&&{approx:true}),at:this.now()});
  }
@@ -2303,16 +2309,20 @@ class HookNative{
   this.lineHidden=this.enabled===true&&!this.preflight;if(this.lineHidden)this.gameLine=false;
   this.placesDue(text);
   const learn=this.layoutFor(),client=this.layoutClient();if(!learn||!client){this.layoutHold(false);return;}
+  /* what the hide left undone on the line before is no matter of this one: it came while the hide was off, so the game draws it. Only a
+     hook that skips the game's own draws may go on skipping (KiriKiri 2 without KAG); there the reader waits until the game was seen drawing */
+  if(!this.lineHidden&&this.handedBack&&!this.originalBlank(text)&&!(this.state?.hookThreads||[]).some(t=>t&&t.selected===true&&Number(t.drawSkipped)>0)){this.handedBack=null;this.trace('layout: a line came with the hide off: the game draws it');}
   const before=learn.waits,placed=learn.line(text,{client,hidden:this.enabled===true&&!this.preflight});
   learn.gameDrew=!(this.enabled===true&&!this.preflight);
   if(learn.pending||learn.held)learn.reading=true;
   /* hookProfile is no choice of the player's: `read` is also what a stream that cannot be written back is given */
-  this.layoutHold(placed?.hold===true||before&&this.preferences?.hookHide!==false);
+  const over=!this.lineHidden&&!this.handedBack&&this.preferences?.hookHide!==false?learn.over(text,client):null;
+  this.layoutHold(placed?.hold===true||before&&this.preferences?.hookHide!==false,!!over);
   /* 2026-12-24 (LOOPERS: a picture takes 0.6 s there, and to see that a line is not on it took ten seconds; the player clicked on, and twelve
      lines were neither the game's nor the reader's): at any time one whole line is on the screen, so the wait for the picture has an end */
   clearTimeout(this.layoutHeldTimer);
   if(placed?.hold===true){const run=this.identity;this.layoutHeldTimer=setTimeout(()=>{if(this.identity===run&&this.layoutLearn===learn)this.layoutDraw(learn.overdue());},HELD_MS);this.layoutHeldTimer.unref?.();}
-  if(placed?.cells)this.layoutPlaced(placed,client);
+  if(placed?.cells||over)this.layoutPlaced(placed?.cells?placed:over,client);
   this.layoutSync(before);
  }
  /* a held line is drawn */
@@ -2544,7 +2554,8 @@ class HookNative{
     if(this.windowState?.bound&&!this.originalReplaced())engine='saya-script-read';
    }
   }
-  const paged=!higurashi&&!row&&!sideBody&&!nativeLine&&!scriptStep&&!this.flowPage&&!['saya-page-ocr','saya-script-read'].includes(engine);
+  const paged=!higurashi&&!row&&!sideBody&&!nativeLine&&!scriptStep&&!this.flowPage&&!['saya-page-ocr','saya-script-read'].includes(engine)&&
+   /* the engine said that this piece goes on the page of the last one: the page so far is the line, not only its new part */!(this.pageGrown&&this.pageGrown===HookNative.flat(text));
   if(paged){
    const P=this.pageText||(this.pageText=new PageText());
    // An engine can declare a text page without waiting for resends.

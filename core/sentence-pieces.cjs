@@ -17,12 +17,15 @@ function continues(piece){const t=String(piece||'').replace(/^\n+/,'');return !!
 class SentencePieces{
  constructor(now=()=>Date.now(),{within=60000,max=400}={}){this.now=now;this.within=within;this.max=max;this.last=null;}
  /* The line to deliver for this piece: the grown sentence, or the piece itself. speaker: the name the engine gave with it. fresh: the engine
-    says that it is a new message, so it is no redraw of the last piece even when it says the same (「…」 one click after 「…」). */
- take(stream,piece,speaker='',speakerAt=Infinity,fresh=false){const now=this.now(),L=this.last,p=String(piece??''),who=String(speaker||'');let out=p;
+    says that it is a new message, so it is no redraw of the last piece even when it says the same (「…」 one click after 「…」). page: the
+    engine puts it on the page of the piece before, on a row of its own (BGI \x05, sent as a message of its own 0.4 s later: サクラノ詩). */
+ take(stream,piece,speaker='',speakerAt=Infinity,fresh=false,page=false){const now=this.now(),L=this.last,p=String(piece??''),who=String(speaker||'');let out=p;
   /* 2026-11-19 (installed 1.4.17, 素晴らしき日々, pieces 1.8 s apart): the name of the previous piece came after that piece and was still
      recent, so it read as a new speaker and the line did not grow. Only a name that came after the previous piece is a new one. */
   const newName=who&&L&&speakerAt>L.at&&who!==L.speaker;
-  if(L&&L.stream===stream&&now-L.at<this.within&&!newName&&unfinished(L.text)&&continues(p)){const a=flat(L.text),b=flat(p);
+  if(page&&L&&L.stream===stream&&!newName&&flat(p)&&L.text.length+p.length<this.max){const a=flat(L.text),b=flat(p);
+   out=a.endsWith(b)&&!fresh?L.text:L.text.trimEnd()+'\n'+p.replace(/^\n+/,'');}
+  else if(L&&L.stream===stream&&now-L.at<this.within&&!newName&&unfinished(L.text)&&continues(p)){const a=flat(L.text),b=flat(p);
    if(b.startsWith(a))out=p; /* the engine sent the grown sentence itself */
    else if(!fresh&&a.endsWith(b))out=L.text; /* the last piece again (a redraw): nothing new */
    else if(L.text.length+p.length<=this.max)out=L.text+p;}

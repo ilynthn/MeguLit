@@ -125,3 +125,14 @@ test('a name that comes well after the previous piece (another speaker) still st
  t=1800;assert.equal(p.take('s','明日は','由岐',200),'「あのね、明日は','the late name of the same speaker');
  t=3600;assert.equal(p.take('s','雨だよ','希実香',3000),'雨だよ','a new name after the previous piece');
 });
+
+/* サクラノ詩 -櫻の森の上を舞う-（樱之诗）, a BGI game nobody calibrated: the page's second sentence comes 0.4 s after the first, as a message of its own with
+   the engine's \x05 before it. Hidden, the first one was gone from the screen before anybody could read it */
+test('a calibrating game: what the engine adds to the page (\\x05) goes on under the line before it; the next page is a new line',()=>{
+ const {h,shown,feed}=rig([],[]);const Profiles=require('../core/profiles/index.cjs');h.setProfile(Profiles.profileFor({engine:'bgi',exe:'BGI.exe'}));
+ assert.ok(h.layoutFor(),'its layout is read off the picture');
+ const laid=[];h.layoutLine=t=>laid.push(t);
+ for(const [t,gap] of [['　桜の花が静かに散っていた、',4000],['\x05ただ、それだけだった。',400],['　彼は窓の外を見ている。',4000],['\x05返事はなかった。',400],['　時計の音だけが響いていた。',4000]])feed(t,gap);
+ const want=['　桜の花が静かに散っていた、','　桜の花が静かに散っていた、\nただ、それだけだった。','　彼は窓の外を見ている。','　彼は窓の外を見ている。\n返事はなかった。','　時計の音だけが響いていた。'];
+ assert.deepEqual(shown,want);assert.deepEqual(laid,want);
+});

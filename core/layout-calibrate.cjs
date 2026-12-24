@@ -224,6 +224,8 @@ function fitLine(input) {
       if (!r.ok) { if (!fail || k < 0 && i === 0 && j === all.length && end === last) fail = r; continue; }
       /* the strokes' whole colour before the tone of their edges: that has blanks inside the letters too, and hits them by chance */
       r.worth = r.hit + (blanks(rows) <= CLEAN ? .1 : 0);
+      /* the colour these rows were read by: a core's own, never the tone of the edges (LayoutInk.Row.Colour) */
+      const ink = whole(k >= 0 ? rows[0].colour : fillOf(rows[0]), all[i]); if (ink) r.ink = ink;
       if (!best || r.worth > best.worth + .02) best = r;
       if (best.worth >= 1.07) return best;
     }
@@ -231,6 +233,28 @@ function fitLine(input) {
   return best || fail;
 }
 function blanks(rows) { let q = 0, n = 0; for (const r of rows) for (let k = r.cols.indexOf('1'); k <= r.cols.lastIndexOf('1'); k++) { n++; if (r.cols[k] === '0') q++; } return n ? q / n : 1; }
+/* the colour among the row's cores that has ink where the row has it and none in the gaps between the letters */
+function fillOf(row) {
+  const a = row.cols.indexOf('1'), b = row.cols.lastIndexOf('1'); let best = .8, ink = null;
+  for (const c of row.cores || []) {
+    if (!c || !Array.isArray(c.colour) || typeof c.cols !== 'string') continue;
+    const n = [0, 0], same = [0, 0]; for (let q = a; q <= b; q++) { const v = +row.cols[q]; n[v]++; if ((c.cols[row.from + q - c.from] === '1' ? 1 : 0) === v) same[v]++; }
+    const s = n[0] ? (same[0] / n[0] + same[1] / n[1]) / 2 : 0; if (s > best) { best = s; ink = c.colour; }
+  }
+  return ink;
+}
+/* thin strokes have more pixels of their edges, a mix of the letters' colour and the one behind them (the row's most frequent), than of
+   the letters' own: the farthest colour on the same line from the one behind */
+function whole(ink, row) {
+  const back = (row.cores || []).find(c => c && Array.isArray(c.colour))?.colour; if (!Array.isArray(ink) || !back) return Array.isArray(ink) ? ink : null;
+  const size = v => Math.hypot(...v), from = c => c.map((v, i) => v - back[i]); let best = ink, far = size(from(ink)); if (far < 30) return null;
+  const way = from(ink).map(v => v / far);
+  for (const c of row.cores) {
+    if (!c || !Array.isArray(c.colour)) continue; const v = from(c.colour), along = v.reduce((s, x, i) => s + x * way[i], 0);
+    if (along > far && size(v.map((x, i) => x - along * way[i])) <= along * .12) { far = along; best = c.colour; }
+  }
+  return best;
+}
 function worded(rows, input) {
   let runs = 0, length = 0, box = 0; for (const r of rows) { runs += (r.cols.match(/1+/g) || []).length; length += r.ink[input.vertical ? 3 : 2]; box += r.box[input.vertical ? 3 : 2]; }
   const n = [...String(input.text || '')].filter(c => !BLANK.test(c)).length; return length >= box * .5 && runs >= n * .5;
