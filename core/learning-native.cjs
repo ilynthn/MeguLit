@@ -42,8 +42,11 @@ const CLOSED=new Set(['助詞','助動詞']),PHRASE=/^(?:expressions|conjunction
 const closedWord=t=>CLOSED.has(t.pos)||t.grammar?.[1]==='助動詞語幹';
 /* those also written in kanji: これだけ 此れ丈, それほど 其れ程 */
 const SMALL_KANJI={だけ:'丈',ほど:'程',ぐらい:'位',くらい:'位',まで:'迄',よう:'様',ばかり:'許り',きり:'切り',っきり:'っ切り',そう:'然う',どう:'如何'};
+/* そう in そう言う is the adverb, not the そう of 嬉しそう; よって is 因る, not 夜 */
+const OPEN=new Set(['副詞','動詞','形容詞','接続詞','形状詞']);
 function meansWords(entry,key,run){
  const pos=entry?.pos||[],small=run.filter(t=>closedWord(t)||t.pos==='副詞'&&/^[そこど]う$/.test(t.surface));
+ if(run[0].surface==='そう'&&run[0].grammar?.[1]==='助動詞語幹'&&run.slice(1).every(closedWord))return false; // 降りそうだ is not そうだ, yes
  if(run[0].pos==='代名詞'&&pos.some(p=>/^(?:auxiliary|copula)/.test(p)))return false; // なんだ is 何だ, not なのだ
  if(key.includes('ー')&&pos.some(p=>p.startsWith('adjective')))return true; // ひでー, はえー
  if(!small.length||pos.some(p=>PHRASE.test(p))||PHRASES.has(key))return true;
@@ -447,7 +450,8 @@ class LocalLearning{
   if(!ids.length)for(const key of keys){ids=this.index.get(key)||[];if(ids.length)break;}
   else{const written=keys.find(k=>/^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u.test(k));if(written)homophones=sameKana(written).filter(id=>!ids.includes(id)&&!lemma.includes(id));}
   /* a particle or an auxiliary (で, でし, に) is never the noun that only sounds alike (出, 弟子, 荷): the entries of its own class lead */
-  const closed=['助詞','助動詞'].includes(token.pos),fits=e=>(token.run?meansWords(e,token.base_form,token.run):!closed||(e.pos||[]).some(p=>/particle|auxiliary|copula/.test(p)))?0:1;
+  const closed=['助詞','助動詞'].includes(token.pos),own=OPEN.has(token.pos)&&token.grammar?.[1]!=='助動詞語幹',
+   fits=e=>(token.run?meansWords(e,token.base_form,token.run):own?samePos(token.pos,e.pos):!closed||(e.pos||[]).some(p=>/particle|auxiliary|copula/.test(p)))?0:1;
   /* an inflected word is read as its dictionary form is: 回転を止めた (とめ) headed the card with 止める やめる, 鈍く (にぶく) with 遅い */
   const read=new Set([kana(token.reading||''),baseReading(token)]),order=list=>[...list].sort((a,b)=>{
    const left=this.byId.get(a),right=this.byId.get(b),match=e=>e.readings.some(r=>read.has(kana(r)))?0:1;
