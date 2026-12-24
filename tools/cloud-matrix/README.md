@@ -22,6 +22,7 @@
 |---|---|
 | `no-text` | 到时限没读到台词 |
 | `not-drawn` / `original-visible` | 没画字 / 隐掉阅读层后原文还在 |
+| `line-blank` | 有台词有译文，画面上却一个字都没有（两句以上） |
 | `offset` / `outside` / `ghost` | 位置和原文对不上 / 字出窗口 / 上一句残留 |
 | `word-dead` / `choice-dead` / `hotkey-dead` | 点词没反应 / 选项点不动 / Alt+H 没反应 |
 | `not-restored` / `exit` | 关掉 MeguLit 后，画面更像藏着原文那张，不像 Alt+H 后的原画面 / MeguLit 没退掉，或游戏跟着没了（结果里的 `exit` 记着进程、窗口和系统的崩溃记录） |

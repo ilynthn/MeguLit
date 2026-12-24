@@ -294,7 +294,7 @@ async function inspect(i, prev, again = 0) {
 }
 async function learningOff(p) { // Alt+H: the game's own picture, then MeguLit's again
   const g = await game(), o = await origin(); await front(g); await desk('key', VK.h, 'alt'); await sleep(1500); await desk('grab', 'off'); await shot('learning-off', { box: g.client, frame: 'off' });
-  const q = await probe(); R.off = { ink: median(await ink('off', p.rects, o)), diff: await desk('diff', 'on', 'off', ...g.client), cls: q.cls, showed: p.ruby > 0 || TRANSLATED(p.cn) }; // without either, the two pictures are meant to be the same
+  const q = await probe(); R.off = { ink: median(await ink('off', p.rects, o)), on: median(await ink('on', p.rects, o)), diff: await desk('diff', 'on', 'off', ...g.client), cls: q.cls, showed: p.ruby > 0 || TRANSLATED(p.cn) }; // without either, the two pictures are meant to be the same
   await desk('key', VK.h, 'alt'); await sleep(1800); await desk('grab', 'again'); R.off.diff = Math.max(R.off.diff, await desk('diff', 'off', 'again', ...g.client)); await shot('learning-on-again', { box: g.client, frame: 'again' }); /* the translation may have come only after the first picture */ const b = await probe(); R.off.back = b.text === p.text;
   if (!R.off.back && !regrown.off && b.text.startsWith(p.text)) { regrown.off = 1; R.off = null; log('the line grew meanwhile: once more on the next one'); }
 }
@@ -415,22 +415,22 @@ function processes() { try { return cp.execFileSync('powershell', ['-NoProfile',
 function crashes() { try { return cp.execFileSync('powershell', ['-NoProfile', '-Command', "Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='Application Error','Windows Error Reporting','Application Hang';StartTime=(Get-Date).AddMinutes(-3)} -ErrorAction SilentlyContinue | Select-Object -First 4 | ForEach-Object { ($_.TimeCreated.ToString('HH:mm:ss') + ' ' + $_.Message) -replace '\\s+',' ' }"], { encoding: 'utf8' }).split(/\r?\n/).filter(Boolean).map(x => x.slice(0, 500)); } catch { return []; } }
 /* Closed on the line on screen. "Came back" is judged by two pictures of that very line: the game's own after Alt+H, and the one with the original hidden */
 async function leaveMeguLit(p) {
-  const g = await game(); if (!g) throw new Stop('game-exited', 'before closing MeguLit'); await front(g);
+  const g = await game(), o = await origin(); if (!g) throw new Stop('game-exited', 'before closing MeguLit'); await front(g);
   await readerVisible(false); await sleep(350); await desk('grab', 'hidden'); await readerVisible(true); await desk('key', VK.h, 'alt'); await sleep(1500); await desk('grab', 'own'); await shot('before-close-alt-h', { box: g.client, frame: 'own' }); await desk('key', VK.h, 'alt'); await sleep(1500); await shot('before-close', { box: g.client });
   const X = R.exit = { altH: await desk('diff', 'own', 'hidden', ...g.client), noLine: !(await lineUp(p)), before: processes(), trace: [] }, t0 = Date.now(); await cdp('main', 'window.__TAURI_INTERNALS__.invoke("window_action",{action:"exit"})', 5000).catch(() => 0);
   let up = true, seen = ''; for (let t = 0; t < 40 && (up || t < 8); t++) { const w = await desk('wins'); up = w.some(w => /\\MeguLit\.exe$/i.test(w.path)); const s = JSON.stringify([up ? 'MeguLit' : '', w.filter(w => inside(w.path)).map(w => [w.title, w.cls, w.min])]); if (s !== seen) { X.trace.push([Date.now() - t0, s]); seen = s; } await sleep(500); }
   await sleep(1500); const h = await game(); X.megulitGone = !up; X.gameAlive = !!h; X.after = processes(); if (!h) { X.crash = crashes(); await shot('megulit-closed-no-game'); log('exit', X); return; }
-  await desk('grab', 'left'); await shot('megulit-closed', { box: h.client, frame: 'left' }); X.toOwn = await desk('diff', 'left', 'own', ...h.client); X.toHidden = await desk('diff', 'left', 'hidden', ...h.client);
+  await desk('grab', 'left'); await shot('megulit-closed', { box: h.client, frame: 'left' }); /* where the line stands: a person or a sky that moves behind it says nothing */ const q = p.rects.filter(r => r[2] > 0 && r[3] > 0), l = Math.min(...q.map(r => r[0])), t = Math.min(...q.map(r => r[1])), at_ = q.length ? [l + o[0], t + o[1], Math.max(...q.map(r => r[0] + r[2])) - l, Math.max(...q.map(r => r[1] + r[3])) - t].map(Math.round) : h.client; X.toOwn = await desk('diff', 'left', 'own', ...at_); X.toHidden = await desk('diff', 'left', 'hidden', ...at_);
   for (let i = 0; i < 2; i++) { if (S.advance && S.advance !== 'click') { await front(h); await desk('key', VK[S.advance]); } else await at(h, ...(S.at || [.5, .35])); await sleep(2200); await shot('megulit-closed-next', { box: h.client }); }
   for (const s of S.afterClose || []) await step(s); // the same clicks without MeguLit: whose fault it was that nothing happened
 }
 function judge() {
   const L = R.lines.filter(l => l.text), part = (f, k) => L.filter(f).length > L.length * k;
   if (!L.length) return why('no-text'); if (R.lines.length > L.length) why('lost-line', R.lines.length - L.length);
-  if (part(l => l.on < .03, .3)) why('not-drawn'); if (part(l => l.on >= .03 && l.bare > l.on * .4, .3)) why('original-visible');
+  if (part(l => l.on < .03, .3)) why('not-drawn'); else { const gone = L.filter(l => l.on < .005 && TRANSLATED(l.cn)); if (gone.length > 1) why('line-blank', gone.map(l => l.i).join(' ')); } if (part(l => l.on >= .03 && l.bare > l.on * .4, .3)) why('original-visible');
   if (part(l => !TRANSLATED(l.cn), .3)) why('no-translation', L.filter(l => !TRANSLATED(l.cn)).length + '/' + L.length);
   if (part(l => l.outside, 0)) why('outside'); if (part(l => l.stale.length, 0)) why('ghost', L.find(l => l.stale.length).stale[0]);
-  if (R.off) { if (R.off.diff < .001 && R.off.showed) why('hotkey-dead'); else if (R.off.ink < .03 || R.off.ink < median(L.map(l => l.on)) * .3) why('offset', R.off.ink); if (!R.off.back) why('not-back-after-off'); }
+  if (R.off) { if (R.off.diff < .001 && R.off.showed) why('hotkey-dead'); else if (R.off.ink < .03 || R.off.ink < (R.off.on >= .03 ? R.off.on : median(L.map(l => l.on))) * .3) why('offset', R.off.ink); /* against the same line: one of dots has little ink */ if (!R.off.back) why('not-back-after-off'); }
   if (R.backlog && R.backlog.back === false) why('log-open', R.backlog.left); if (R.backlog && (R.backlog.reader === false || R.backlog.after && !R.backlog.after.includes(true))) why('lost-after-log', R.backlog.after.includes(true) ? 'back on a later line' : 'nor on the next lines');
   { const all = R.choices.flatMap(c => c.options || []), bare = all.filter(q => !TRANSLATED(q.cn) || /[一-龠々]/.test(q.t) && !q.ruby), press = all.filter(q => q.press > 2);
     if (bare.length) why('option-bare', bare.slice(0, 3).map(q => `${q.t.slice(0, 10)}: ${[TRANSLATED(q.cn) ? '' : 'no translation', /[一-龠々]/.test(q.t) && !q.ruby ? 'no reading' : ''].filter(Boolean).join(', ')}`).join('; ')); if (press.length) why('option-press', press.slice(0, 3).map(q => `${q.t.slice(0, 10)} ${q.press} px`).join('; ')); }
