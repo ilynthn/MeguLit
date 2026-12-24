@@ -68,12 +68,12 @@ inline void Split(const std::vector<Glyph> &all, std::vector<Glyph> *base, std::
   }
 }
 struct Page { int w, h, size; unsigned color; };
-template <class Out> void Rows(const char *engine, unsigned message, const Page &page, const std::vector<Glyph> &base, const std::vector<Reading> &readings, Out out) {
-  for (const Reading &r : readings) {
+template <class Out> void Rows(const char *engine, unsigned message, const Page &page, const std::vector<Glyph> &base, const std::vector<Reading> &readings, Out out, size_t from = 0) { // from: the characters said already
+  for (const Reading &r : readings) if (r.at >= from) {
     char head[176]; sprintf_s(head, "ToMe_DRAWRUN engine=%s ruby=%u at=%u n=%u text=", engine, message, (unsigned)r.at, (unsigned)r.n); out(head + r.text);
   }
   char color[12]; sprintf_s(color, "%08x", page.color);
-  Records(engine, "body", message, base, 0, base.size(), page.w, page.h, page.size, color, out);
+  Records(engine, "body", message, base, from, base.size(), page.w, page.h, page.size, color, out);
 }
 inline std::string TextOf(const std::vector<Glyph> &base) { std::string s; for (const Glyph &g : base) s += g.ch; return s; }
 }

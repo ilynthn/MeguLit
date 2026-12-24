@@ -101,6 +101,9 @@ class OverlayPlacement {
       return;
     }
     if (!this.on) return;
+    /* the engine's observer gave the game its text back (draw.engineBody): the rows of the page in hand are no longer hidden either, and as
+       long as the reader has a page it goes by that, not by the note below (a Chinese-only game: every line stood there twice) */
+    if (require('./profiles/index.cjs').get(this.profile, 'draw.engineBody', false) === true) { this.rowPage = []; this.rowsUnpage(); this.clear(); }
     this.shownSent = this.shownLine;
     this.shownHiding = this.hiding;
     this.why('source:' + this.shownLine + '|' + this.hiding, 'game draws the current line itself (the hide was not on when it came)');
