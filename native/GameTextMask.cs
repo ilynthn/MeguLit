@@ -691,6 +691,8 @@ public sealed class GameTextMask : IDisposable {
     const int LayoutWaits=15,LayoutBlindWaits=15;const double LayoutBlindShare=.03;
     /* the text that stands is much shorter than the line: the game pauses while it types (after a 。), the rest is waited for this long */
     const int LayoutRestWaits=12;const double LayoutWhole=.7;
+    /* a line the hide took away: that nothing new appears is the answer looked for, not a line still to come */
+    const int LayoutHiddenWaits=3;volatile bool LayoutHidden;
     byte[] LayoutWaitLast;LayoutInk.Tone LayoutWaitTone;int LayoutWaitFor=-1,LayoutWaitReads,LayoutRest,LayoutSame;bool LayoutStood;
     bool LayoutWaiting(byte[] px,int w,int h,int epoch){
         if(LayoutWaitFor!=epoch){LayoutWaitFor=epoch;LayoutWaitReads=LayoutRest=LayoutSame=0;LayoutWaitLast=null;LayoutWaitTone=null;LayoutStood=false;}
@@ -705,14 +707,14 @@ public sealed class GameTextMask : IDisposable {
         /* on the whole picture a 、 is too small a change to see: one more picture has to agree */
         LayoutSame=still?LayoutSame+1:0;
         if(LayoutSame>=(known?1:2)){LayoutStood=true;return false;}
-        return ++LayoutWaitReads<(known?LayoutWaits:LayoutBlindWaits);
+        return ++LayoutWaitReads<(LayoutHidden?LayoutHiddenWaits:known?LayoutWaits:LayoutBlindWaits);
     }
     public void Calibrate(bool on){
         if(on==LayoutOn)return;LayoutOn=on;LayoutEpoch++;LayoutPrev=null;LayoutPrevLines=null;LayoutShown=null;LayoutStill.Reset();
         LayoutPending=false;LayoutSource="";
         if(on)CoverWarm(LastWidth,LastHeight);else if(!(CoverOn&&(CoverLocate||CoverInPlace)))TextDetect.Release(DetectWanted);
     }
-    public void CalibrateLine(string text){if(!LayoutOn||String.IsNullOrWhiteSpace(text))return;LayoutSource=text;LayoutEpoch++;LayoutStill.Reset();LayoutPending=true;LayoutTries=0;LayoutDue=DateTime.UtcNow.AddMilliseconds(250);}
+    public void CalibrateLine(string text,bool hidden=false){if(!LayoutOn||String.IsNullOrWhiteSpace(text))return;LayoutHidden=hidden;LayoutSource=text;LayoutEpoch++;LayoutStill.Reset();LayoutPending=true;LayoutTries=0;LayoutDue=DateTime.UtcNow.AddMilliseconds(250);}
     /* the frames of one line's reading: Settle compares pictures of the same page, which gives every other reader one frame */
     CaptureSchedule.FrameGroup LayoutFrames;int LayoutFramesFor;
     CaptureSchedule.FrameGroup LayoutGroup(IntPtr target,int epoch){

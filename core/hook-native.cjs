@@ -61,7 +61,7 @@ const targetOf=t=>t?runOf(t.pid,t.started):'';
 /* what a run has learned about its game (HookNative runFact): engine, the engine the hook named; hash, the exe hash step's result
    ('' when it failed) */
 /* placesDue: lines, and how long after the last of them */
-const NO_PLACES=3,PLACES_LATE_MS=1200;
+const NO_PLACES=3,PLACES_LATE_MS=1200,HELD_MS=1200;
 const factsOf=(hook,run)=>hook.runFacts?.get(run)||{};
 const readyMissing=(p,f)=>{if(!f.ready||p?.engine!==f.ready||!Profiles.loadEngine(f.ready)?.uncalibratedReady)return false;const on=String(p.layers||'').split('+');return on.includes('engine-uncalibrated')&&!on.includes('engine-uncalibrated-ready');};
 /* settled: the bound game's profile, its engine known (the library's, or the one the hook named), and its exe hash step done: the
@@ -2187,7 +2187,7 @@ class HookNative{
   const old=this.layoutLearn&&this.layoutLearn.identity===this.identity?this.layoutLearn:null;
   if(old&&(old.store||!store||old.layout||old.state!=='learning')){old.serial=this.serial;return old;}
   const {LayoutLearn}=require('./layout-learn.cjs');let stored=null;try{stored=store?.load?.()||null;}catch{}
-  const learn=this.layoutLearn=new LayoutLearn({stored,counts:old?.counts||null,save:l=>{try{const now=this.layoutStorage?.run===HookNative.runOf(this.pid,this.started)?this.layoutStorage:null;now?.save?.(l);}catch{}},read:t=>{try{this.layoutRead?.(t);}catch{}},trace:t=>this.trace(t),
+  const learn=this.layoutLearn=new LayoutLearn({stored,counts:old?.counts||null,save:l=>{try{const now=this.layoutStorage?.run===HookNative.runOf(this.pid,this.started)?this.layoutStorage:null;now?.save?.(l);}catch{}},read:t=>{try{this.layoutRead?.(t,!!(this.layoutLearn?.held||this.layoutLearn?.giving));}catch{}},trace:t=>this.trace(t),
    /* said once in the reader (hookNotice) and kept in the settings panel (hookMessage); the display mode stays the player's choice */
    hint:code=>{const text=code==='layoutKept'?'这部游戏的原文藏不住，照常显示；可以在设置里改用悬浮框':'这部游戏认不出文字位置，原文照常显示；可以在设置里改用悬浮框';this.notify({hookMessage:text,hookNotice:text,hookNoticeAt:this.now()});}});
   learn.serial=this.serial;learn.identity=this.identity;learn.store=!!store;if(old?.font)learn.fontIs(...old.font.split('|'));return learn;
@@ -2253,19 +2253,25 @@ class HookNative{
   if(learn.pending||learn.held)learn.reading=true;
   /* hookProfile is no choice of the player's: `read` is also what a stream that cannot be written back is given */
   this.layoutHold(placed?.hold===true||before&&this.preferences?.hookHide!==false);
+  /* 2026-12-24 (LOOPERS: a picture takes 0.6 s there, and to see that a line is not on it took ten seconds; the player clicked on, and twelve
+     lines were neither the game's nor the reader's): at any time one whole line is on the screen, so the wait for the picture has an end */
+  clearTimeout(this.layoutHeldTimer);
+  if(placed?.hold===true){const run=this.identity;this.layoutHeldTimer=setTimeout(()=>{if(this.identity===run&&this.layoutLearn===learn)this.layoutDraw(learn.overdue());},HELD_MS);this.layoutHeldTimer.unref?.();}
   if(placed?.cells)this.layoutPlaced(placed,client);
   this.layoutSync(before);
  }
+ /* a held line is drawn */
+ layoutDraw(r){if(!r)return;this.layoutHold(false);const client=this.layoutClient();if(r.place&&client)this.layoutPlaced(r.place,client);}
  /* the window bridge's reading of the line the game drew (native/GameTextMask.cs Calibrate) */
  layoutRows(m){
   const learn=this.layoutLearn;if(!learn||learn.serial!==this.serial)return;
   const before=learn.waits;
   const r=learn.rows(m,{font:Number(this.state?.hookGlyphFont?.size)||0});
   /* a held line: no text of the game in its place, so it is drawn; else it stays the game's */
-  if(r&&'place' in r){this.layoutHold(false);const client=this.layoutClient();if(r.place&&client)this.layoutPlaced(r.place,client);}
-  if(r?.kept)learn.gameDrew=true;
+  if(r&&'place' in r)this.layoutDraw(r);
+  if(r?.kept){learn.gameDrew=true;this.layoutHold(true);}
   /* the hide goes off first, then the picture is read: is the line the game's again */
-  if(r?.giveBack){this.layoutSync(before);learn.reading=true;try{this.layoutRead?.(r.giveBack);}catch{}return;}
+  if(r?.giveBack){this.layoutSync(before);learn.reading=true;try{this.layoutRead?.(r.giveBack,true);}catch{}return;}
   /* a line that fits is a line the game is drawing (source.drawnOnly, core/drawn-proof.cjs) */
   if(r?.seen)this.drawnSeen?.(r.seen,'layout');
   if(this.state?.hookGameDraws===true)this.layoutHold(true);

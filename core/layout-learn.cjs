@@ -120,6 +120,8 @@ class LayoutLearn {
     if (off) { this.state = 'off'; this.hint('layoutKept'); } else this.through = true;
     return {kept: true};
   }
+  /* the picture has not answered yet, and nobody's text is on the screen: the line is drawn after all, and the answer still counts when it comes */
+  overdue() { const h = this.held || this.giving; return h ? this.placeOf(h) : null; }
   placeOf(h) { return {place: h.cells ? {cells: h.cells, text: h.text, em: h.layout.em} : h.rough ? {cells: h.rough, text: h.text, em: h.layout.em, approx: true} : null}; }
   /* the reading of a hidden line after the hide went off: is it the game's again? */
   returned(m) {

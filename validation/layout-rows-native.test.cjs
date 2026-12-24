@@ -97,3 +97,8 @@ test('a line on a game window that stands still is read, and the next one too', 
   assert.equal(lines.length, 2);
   for (const c of lines) { assert.ok(c.sent?.rows, c.text + ': ' + JSON.stringify(c.sent)); fitted(c); }
 });
+
+test('a hidden line is seen to be gone soon, also where each picture takes long', { skip: !windows, timeout: 400000 }, t => {
+  const { sent } = replay(t).GONE;
+  assert.equal(sent?.reason, 'no text', JSON.stringify(sent)); assert.ok(sent.waited < 7000, sent.waited + ' ms');
+});

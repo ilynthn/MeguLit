@@ -103,7 +103,12 @@ static class LayoutRowsReplay {
    Dictionary<string,object> sent=null;var mask=new GameTextMask(o=>{var m=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(o));if("layoutRows".Equals(m["type"]))sent=m;});
    mask.Calibrate(true);mask.CalibrateLine(d.Text);
    for(var end=DateTime.UtcNow.AddSeconds(15);sent==null&&DateTime.UtcNow<end;Thread.Sleep(16)){mask.Tick(form.Handle,0,0,W,H,true,0,0);Application.DoEvents();}
-   Print("FLIP",sent,d);}
+   Print("FLIP",sent,d);
+   /* GONE: the next line was hidden: the box is empty, and that is said soon */
+   boxes.Clear();using(var empty=Scene(false))empty.Save(Beside("flip.png"),ImageFormat.Png);sent=null;var asked=DateTime.UtcNow;
+   CaptureSchedule.For(form.Handle).Next();mask.CalibrateLine("「次の台詞は隠されていて画面には何も出てこない」",true);
+   for(var end=asked.AddSeconds(20);sent==null&&DateTime.UtcNow<end;Thread.Sleep(16)){mask.Tick(form.Handle,0,0,W,H,true,0,0);Application.DoEvents();}
+   if(sent!=null)sent["waited"]=(DateTime.UtcNow-asked).TotalMilliseconds;Print("GONE",sent,null);}
  }
  [STAThread] static int Main(string[] args){
   if(Array.IndexOf(args,"--hwnd")>=0)return Helper(args);

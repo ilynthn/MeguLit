@@ -483,3 +483,15 @@ test('a hidden line that cannot be laid out for certain is still sent to be draw
   const sent = [], place = new OverlayPlacement({send: m => sent.push(m)}); place.wanted = () => true; place.configure({}, {bound: true, clientWidth: GAME.client[0], clientHeight: GAME.client[1]}); place.hook(placed);
   assert.deepEqual([sent.at(-1).text, sent.at(-1).approx], [text, true]);
 });
+
+/* LOOPERS: a picture took 0.6 s, the player clicked on before one was read, and twelve lines were neither the game's nor the reader's */
+test('a hidden line nobody has read off the picture yet is drawn after a moment, and stays the game\'s when the picture still shows it', t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const r = rig(); r.game(LINES[0]); r.game(LINES[1]);
+  for (const [k, text] of [LINES[2], LINES[3], LINES[4]].entries()) {
+    r.hook.state = {...r.hook.state, hookSequence: 9 + k}; r.hook.layoutLine(text); assert.equal(r.aside(), true);
+    t.mock.timers.tick(1500);
+    assert.equal(r.aside(), false, 'one whole line is on the screen'); assert.equal(r.placed().at(-1)?.text, text);
+  }
+  r.hook.layoutRows(reading(LINES[4])); assert.equal(r.aside(), true, 'the hide did not reach it: the game\'s line alone');
+});
