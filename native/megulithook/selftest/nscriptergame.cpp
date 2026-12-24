@@ -274,7 +274,14 @@ int main()
   Check(Spoke("window=") == "window=0\nwindow=1\n", "a new piece brings the reader back before its first character");
   Records.clear(); Turned(); Turned();
   Check(Spoke("window=").empty(), "the game has not put its window up for that piece yet: not away again");
-  window = 1; Turned(); W = {};
+  // the built-in backlog puts the window up again for the old page it draws
+  int lookback = 0; W.lookback = at(lookback);
+  window = 1; Turned(); Records.clear(); lookback = 1; Turned();
+  Check(Spoke("window=") == "window=0\n" && Spoke("cleared=").empty(), "the backlog runs with the window up: the line leaves at once, its page stands");
+  Check(!GiveBack(true), "and is not painted over the backlog when the hide goes off meanwhile");
+  Turned(); lookback = 0; window = 0; Turned(); window = 1; Turned(); Turned();
+  Check(Spoke("window=") == "window=0\nwindow=1\n", "back with the window once the backlog is left, without a blink between the two");
+  Turned(); W = {};
 
   // whatever the reader cannot place or draw stays on screen, drawn by the game
   Clear(); Tate = 1; Fresh(); Play("\x82\xa0\x82\xa2\\");

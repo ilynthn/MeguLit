@@ -101,19 +101,24 @@ namespace NScripterText
     __except (EXCEPTION_EXECUTE_HANDLER) { return true; }
   }
   // the game took its text window away: a menu, its backlog, save and load, a picture effect, the player hiding it
+  inline bool Lookback()
+  {
+    __try { return W.lookback && Int(W.lookback); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+  }
   inline bool Away()
   {
-    __try { return (W.shown && !Int(W.shown)) || (W.hidden && Int(W.hidden)); }
+    __try { return Lookback() || (W.shown && !Int(W.shown)) || (W.hidden && Int(W.hidden)); }
     __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
   }
   // The page MeguLit draws leaves with the window and comes back with it (ToMe_DRAWRUN window=0|1, core/engine-body.cjs). Away is said
   // for a page the reader has, whose window stood, and on the second look: the game takes the window down and puts it up again within
-  // one picture change.
+  // one picture change. The built-in backlog says itself that it runs: the page leaves at the first look.
   inline bool Stood = false, WindowSaid = true; inline int Looks = 0; // under PageLock
   inline void Follow(bool away)
   {
     if (!away) { Stood = true; Looks = 0; }
-    const bool say = away ? WindowSaid && Stood && (Told || InterlockedCompareExchange(&Offered, 0, 0)) && ++Looks > 1 : !WindowSaid;
+    const bool say = away ? WindowSaid && Stood && (Told || InterlockedCompareExchange(&Offered, 0, 0)) && (++Looks > 1 || Lookback()) : !WindowSaid;
     if (!say) return;
     WindowSaid = !away;
     Say(away ? "ToMe_DRAWRUN engine=nscripter window=0" : "ToMe_DRAWRUN engine=nscripter window=1");
@@ -784,7 +789,7 @@ namespace NScripterText
     else Msg::Log("ToMe_NSCRIPTER choices off: %s", ChoiceWhy);
     if (F.pen.pitchX) Msg::Log("ToMe_NSCRIPTER pen: col=%x row=%x pitch=%x,%x origin=%x,%x canvas=%x,%x font=%x vertical=%x", F.pen.col - Base, F.pen.row - Base, F.pen.pitchX - Base, F.pen.pitchY - Base, F.pen.originX - Base, F.pen.originY - Base, F.pen.canvasW - Base, F.pen.canvasH - Base, F.pen.fontH - Base, Rva(F.pen.tate));
     else Msg::Log("ToMe_NSCRIPTER pen: not found (lines are read and hidden without their place)");
-    Msg::Log(W.shown ? "ToMe_NSCRIPTER window: shown=%x hidden=%x" : "ToMe_NSCRIPTER window: not found (the page stays over menus)", W.shown - Base, Rva(W.hidden));
+    Msg::Log(W.shown ? "ToMe_NSCRIPTER window: shown=%x hidden=%x lookback=%x" : "ToMe_NSCRIPTER window: not found (the page stays over menus)", W.shown - Base, Rva(W.hidden), Rva(W.lookback));
     Start();
   }
 #endif
