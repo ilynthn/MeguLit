@@ -436,4 +436,18 @@ namespace AliceDrawSig
     }
     return false;
   }
+  // A row of dashes that the script has the library draw as one line, by its size and not by its text (S49: "――" at the start of
+  // a sentence): how many bytes of dashes a message goes on with, where it stopped or, for the last one, from its start again
+  inline int Dashes(const Queue &Q)
+  {
+    const auto run = [](const Piece &p, int cur)
+    {
+      while (cur < p.len) { const int c = CharLen(p.text + cur, p.len - cur); if (!Blank(p.text + cur, c)) break; cur += c; }
+      int n = 0;
+      while (n < 16 && p.len - cur - n >= 2 && p.text[cur + n] == 0x81 && p.text[cur + n + 1] == 0x5c) n += 2;
+      return n;
+    };
+    for (int i = 0; i < Q.n; i++) if (const int n = run(Q.q[i], Q.q[i].cur)) return n;
+    return Q.n ? run(Q.q[Q.n - 1], 0) : 0;
+  }
 }

@@ -545,6 +545,8 @@ namespace AliceDraw
     static F1 Rate = nullptr, Delete = nullptr, PosX = nullptr, PosY = nullptr, Width = nullptr, Height = nullptr;
     static F2 SetRate = nullptr;
     static FT SetText = nullptr;
+    typedef int(__cdecl *F3)(int, int, int);
+    static F3 SetDash = nullptr;
     static volatile LONG Ready = 0;
     static int Tries = 0;
     // the parts library's routine, with the roles as its function numbers
@@ -616,6 +618,22 @@ namespace AliceDraw
       const AliceDraw::Part *p = VmProven ? nullptr : Find(sp);
       if (p) VmProve(p->m);
       if (Find(sp)) Unloose(sp);
+      return r;
+    }
+    // several dashes in a row are one sprite, a line of a width and a height: the text it stands for is the message's
+    struct Line { virtual const char *Get() { return text; } char text[20]; };
+    static int __cdecl OnSetDash(int sp, int width, int height)
+    {
+      const int r = SetDash(sp, width, height);
+      Unloose(sp);
+      if (!On) return r;
+      Line line = {}; const int n = Dashes(Q);
+      for (int i = 0; i < n; i += 2) { line.text[i] = (char)0x81; line.text[i + 1] = 0x5c; }
+      void *argv[4] = {(void *)(intptr_t)sp, &line, nullptr, nullptr};
+      int unused = r;
+      AfterSafe(K_PARTS, R_TEXT, argv, &unused);
+      const AliceDraw::Part *p = VmProven ? nullptr : Find(sp);
+      if (p) VmProve(p->m);
       return r;
     }
     static int __cdecl OnSetRate(int sp, int rate)
@@ -694,6 +712,9 @@ namespace AliceDraw
         H[K_PARTS].orig = Named;
         RemoveHook((uintptr_t)GetProcAddress(m, "SP_SetTextSprite"), 0);
         for (const auto &h : hooks) { void *at = (void *)GetProcAddress(m, h.name); ok = ok && MH_CreateHook(at, h.gate, h.orig) == MH_OK && MH_EnableHook(at) == MH_OK; }
+        // an older library may not have it
+        void *dash = (void *)GetProcAddress(m, "SP_SetDashTextSprite");
+        if (dash) ok = ok && MH_CreateHook(dash, (void *)&OnSetDash, (void **)&SetDash) == MH_OK && MH_EnableHook(dash) == MH_OK;
       }
       if (!ok) { Failed = true; State("ToMe_DRAWRUN engine=alicesoft off: %s does not export the sprite calls", file); return false; }
       Covers::Load(m);
