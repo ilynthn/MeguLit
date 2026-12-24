@@ -165,6 +165,9 @@ const RECOGNISED=0.9;
 function cs2Faces(root){try{const file=path.join(root,'config','startup.xml');if(fs.statSync(file).size>8<<20)return null;const raw=fs.readFileSync(file);let text;try{text=new TextDecoder('utf-8',{fatal:true}).decode(raw);}catch{text=new TextDecoder('shift_jis').decode(raw);}
  const list=/<FONT>[^]*?<face>([^]*?)<\/face>/i.exec(text.replace(/<!--[^]*?-->/g,''))?.[1];if(!list)return null;
  return [...list.matchAll(/<f0([0-7])>([^<]+)<\/f0\1>/gi)].sort((a,b)=>a[1]-b[1]).map(m=>m[2].trim()).filter(Boolean);}catch{return null;}}
+/* a window script that sets its line in a font file ("str layout fontind") does not go by that list; the file is one the game brings along */
+function cs2WindowFont(root,loose){try{const base=f=>path.basename(f).toLowerCase();
+ for(const name of require('../services/original-engines/catsystem2-window.cjs').windowFonts(root)){const c=loose.find(c=>base(c.source)===name.toLowerCase());if(c)return c;}}catch{}return null;}
 /* family names of this PC's fonts, English and Japanese */
 function installedFaces(){try{const ps=path.join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
  const out=require('node:child_process').execFileSync(ps,['-NoProfile','-NonInteractive','-Command','[Console]::OutputEncoding=[Text.Encoding]::UTF8;Add-Type -AssemblyName System.Drawing;(New-Object Drawing.Text.InstalledFontCollection).Families|%{$_.GetName(1033);$_.GetName(1041)}'],{encoding:'utf8',windowsHide:true,timeout:30000});
@@ -181,7 +184,9 @@ const safe=s=>String(s||'font').replace(/[^\p{L}\p{N}_ -]/gu,'').trim().slice(0,
 function save(dir,c,tag){fs.mkdirSync(dir,{recursive:true});const id=crypto.createHash('sha256').update(c.data).digest('hex').slice(0,10);const file=path.join(dir,tag+'-'+safe(c.family)+'-'+id+(c.score===null?'.zh':'.jp')+(c.data.readUInt32BE(0)===0x4f54544f?'.otf':'.ttf'));if(!fs.existsSync(file))fs.writeFileSync(file,c.data);return file;}
 /* Scan one game folder. Returns {engine, face, family?, files:[font files to import], reason, candidates} or null. */
 function scan(root,cacheDir,{matcher,installed=installedFaces}={}){const engine=engineOf(root);if(!engine)return null;const dir=path.join(cacheDir,crypto.createHash('sha256').update(root.toLowerCase()).digest('hex').slice(0,12));
- if(engine==='catsystem2'){const faces=cs2Faces(root),loose=looseFonts(root),own=f=>loose.find(c=>[c.family,...c.names].some(n=>faceKey(n)===faceKey(f))),have=new Set(faces.map(faceKey)).size>1?installed():null,
+ if(engine==='catsystem2'){const faces=cs2Faces(root),loose=looseFonts(root),set=cs2WindowFont(root,loose);
+  if(set)return {engine,face:set.family,files:[save(dir,set,'cs2')],listed:true,reason:'the message window sets '+set.source};
+  const own=f=>loose.find(c=>[c.family,...c.names].some(n=>faceKey(n)===faceKey(f))),have=new Set(faces.map(faceKey)).size>1?installed():null,
    face=have?faces.find(f=>have.has(faceKey(f))||own(f))||'ＭＳ ゴシック':faces[0],file=own(face);
   return {engine,face:file?file.family:face,files:file?[save(dir,file,'cs2')]:[],listed:true,reason:'startup.xml '+faces.join(' / ')};}
  if(engine==='unity'){const {found,sdf}=unity(root,unityData(root));const seen=new Set(),list=found.filter(c=>{const k=c.data.length+':'+c.family;if(seen.has(k))return false;seen.add(k);return true;});

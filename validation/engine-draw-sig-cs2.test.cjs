@@ -52,19 +52,20 @@ test('アマカノ2+: a byte pair that reads as a jump into the middle of a hook
  for(const into of [1,2,3,4,5,6]){const d=Buffer.from(b);d[at-0x20]=0xeb;d[at-0x1f]=0x20-2+into;assert.equal(C.find(d,va).length,into===3?0:1,'a jump shape pointing at +'+into);}
 });
 
-test('which composers a build is read through: 1 to 4 origin, at most one direct, one record layout',()=>{
+test('which composers a build is read through: 1 to 4 origin, at most two direct, one record layout',()=>{
  const island=[...hitsOf('island-direct'),...hitsOf('island-origin')],amakano=[...hitsOf('amakano2plus-direct'),...hitsOf('amakano2plus-origin-a'),...hitsOf('amakano2plus-origin-b')];
- const a=C.pick(island);assert.deepEqual([a.ok,a.origin.length,!!a.direct],[true,1,true],'ISLAND: one of each');
- const b=C.pick(amakano);assert.deepEqual([b.ok,b.origin.length,!!b.direct],[true,2,true],'アマカノ2+: both message-window composers are read');
+ const a=C.pick(island);assert.deepEqual([a.ok,a.origin.length,a.direct.length],[true,1,1],'ISLAND: one of each');
+ const b=C.pick(amakano);assert.deepEqual([b.ok,b.origin.length,b.direct.length],[true,2,1],'アマカノ2+: both message-window composers are read');
  const origin=hitsOf('island-origin')[0],direct=hitsOf('island-direct')[0];
  assert.equal(C.pick([origin]).ok,true,'no direct composer is fine');
  assert.equal(C.pick([direct]).ok,false,'no message-window composer: nothing to read');
  assert.equal(C.pick([]).ok,false);
  assert.equal(C.pick([origin,origin,origin,origin]).ok,true);
  assert.equal(C.pick([origin,origin,origin,origin,origin]).ok,false,'more origin composers than the hook has gates');
- assert.equal(C.pick([origin,direct,direct]).ok,false,'two direct composers');
+ assert.equal(C.pick([origin,direct,direct]).direct.length,2,'two direct composers, one per encoding (2017)');
+ assert.equal(C.pick([origin,direct,direct,direct]).ok,false,'three direct composers');
  const other=C.pick([origin,{...origin,char:6}]);assert.equal(other.ok,false,'composers that read different record layouts');assert.match(other.why,/record layouts differ/);
- assert.deepEqual([other.origin,other.direct],[[],null],'a build that is not read gets no hook at all');
+ assert.deepEqual([other.origin,other.direct],[[],[]],'a build that is not read gets no hook at all');
 });
 
 test('a run\'s code units: Shift-JIS characters or UTF-16 code units',()=>{

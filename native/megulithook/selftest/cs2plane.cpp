@@ -87,6 +87,8 @@ static void Text() {
   Check(Blank(A "\xff", false) == SP "\xff" && Clean(A "\xff" I, false) == A I && Clean("\xff", false).empty() && OnlyBlank(SP "\xff", false), "0xff is a mark: kept for the engine, no character of the line");
   Check(Blank("\xff\xe3\x81\x82", true) == "\xff\xe3\x80\x80" && Clean("\xff\xe3\x81\x82", true) == "\xe3\x81\x82", "in UTF-8 it does not take the character after it");
   Check(Sentence(A MARU, false) && !Sentence(A I, false), "a name is not a sentence");
+  Check(LatinSentence("\"Welcome!\"") && !LatinSentence("Chocola") && !LatinSentence("mpl 2 amove1 40 @-70 @") && !LatinSentence(A MARU), "a line in Latin letters is a sentence, a name or a command is not");
+  Check(Recoded(A MARU, false) == "\xe3\x81\x82\xe3\x80\x82" && Recoded(Recoded(A MARU, false), true) == A MARU, "from one encoding to the other and back");
   Check(OnlyBlank(SP " \n" SP, false) && !OnlyBlank(SP A, false), "a blank answer is told from text");
   auto line = [](const char *t) { std::vector<unsigned char> r; for (; *t; t++) { r.push_back((unsigned char)*t); r.push_back(0); } r.push_back('\n'); r.push_back(0); return r; };
   bool keep = false; auto on = line("#cfg faceExact=0 cs2Plane=1"), kept = line("#cfg cs2Plane=1 cs2Keep=1"), other = line("#cfg cs2Plane=10"), row = line("cs2Plane=1");
@@ -189,7 +191,7 @@ static void Layer() {
       Check(rows.back().shown == LINE1 && Of((uintptr_t)&w), "however many rows it has, and the window is not forgotten"); }
     Send(w, Setup); Send(w, AddText, LINE1); Check(w.shown == BLANK1, "the window made again with the same line is still hidden");
     Window next = {Table, "", 0, 0}; w.vtable = nullptr; Send(next, Setup); Send(next, AddText, LINE1); Check(next.shown == BLANK1, "and so is one that takes the place of a window that is gone");
-    w.vtable = Table; Send(w, Setup); Scenario("\x82\xa0\x82\xa0\x82\xa0" MARU, true, false); Send(w, AddText, "\x82\xa0\x82\xa0\x82\xa0" MARU); Check(Speaker == (uintptr_t)&w, "a line no window has had makes a plane the window"); }
+    w.vtable = Table; Draws(next); Send(w, Setup); Scenario("\x82\xa0\x82\xa0\x82\xa0" MARU, true, false); Send(w, AddText, "\x82\xa0\x82\xa0\x82\xa0" MARU); Check(Speaker == (uintptr_t)&w, "a line no window has had makes a plane the window"); }
   Send(w, Clear); Draws(w); Check(!Logged("ToMe_DIALOG engine=cs2 visible=0"), "between two lines the window is not gone");
   Logs.clear(); Sleep(320); Draws(w); Check(Logged("ToMe_DIALOG engine=cs2 visible=0"), "a window that stays empty is told");
   Send(w, AddText, LINE1); Check(Logged("ToMe_DIALOG engine=cs2 visible=1"), "and told again when a line comes");
@@ -214,6 +216,20 @@ static void Layer() {
   Check(title.shown == LINE1, "a line refused when its window opens is the game's own at the next frame");
   BeforeDetach();
 
+  // a game in several languages: one window, a plane for each language, both given their line every time
+  Fresh(); Window ja = {Table, "", 0, 0}, en = {Table, "", 0, 0}; Host = Hides;
+  Scenario("\xe3\x81\x82\xe3\x81\x84\xe3\x80\x82", true, true); Scenario("Oh, yes.", false, false);
+  Send(ja, Setup); Send(en, Setup); Send(ja, AddText, A I MARU); Send(en, AddText, "Oh, yes."); Shows(en, 0); Shows(ja, 1);
+  Check(ja.shown == SP SP SP && Heards == 1 && Heard == A I MARU, "the script in the other encoding is known for the window's line");
+  Check(en.shown == "        " && Speaker == (uintptr_t)&ja, "the second language beside it goes with it, is not read and does not take the window over");
+  { Window row = {Table, "", 0, 0}; Draws(ja); Send(row, Setup); Send(row, AddText, "Oh, yes."); Check(row.shown == "Oh, yes." && Heards == 1, "its line in the backlog is the game's own"); }
+  Keep = 1; Draws(ja); Draws(en); Check(en.shown == "Oh, yes." && ja.shown == A I MARU, "hide switched off: both are back"); Keep = 0; Draws(ja); Draws(en);
+  Logs.clear(); Draws(ja); Draws(en); Sleep(320); Draws(ja); Draws(en); Check(!Logged("ToMe_DIALOG engine=cs2 visible=0"), "nor closes it for the reader");
+  BeforeDetach();
+  Fresh(); en.shown.clear(); Host = Silent; Scenario("Oh, yes.", false, false); Send(en, Setup); Send(en, AddText, "Oh, yes.");
+  Check(en.shown == "        " && Heard == "Oh, yes.", "a game set to English: its window is read, not the script's Japanese");
+  BeforeDetach();
+
   Fresh(); Window later = {Table, "", 0, 0};
   Scenario(LINE2, true, false); Host = Hides; Send(later, Setup); Send(later, AddText, LINE1);
   Check(later.shown == LINE1 && !Heards, "a sentence the script has not given is left (a tutorial, the backlog)");
@@ -226,7 +242,7 @@ static void Layer() {
 
 int main() {
   for (const auto &s : CS2PlaneSnippets) Signature(s);
-  Check(CS2PlaneSnippets.size() == 8 && CS2PlaneTables.size() == 6, "four programs, eight planes; the first table of three of them");
+  Check(CS2PlaneSnippets.size() == 10 && CS2PlaneTables.size() == 8, "five programs, ten planes; the first table of eight");
   Text();
 #ifdef _M_IX86
   Layer();
