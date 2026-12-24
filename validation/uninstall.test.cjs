@@ -217,8 +217,8 @@ test('uninstalling undoes an import that was cut off, and never deletes original
  const undo=dir=>U.execute({games:[U._internal.gamePlan(base,{dir,ids:new Set(),title:''})].filter(Boolean),registry:[],shortcuts:[],external:[],root:{path:base,remove:[]},keepData:true},{leaveRoot:true,registry:fakeRegistry()});
  try{
   const cut=path.join(base,'cut');w(path.join(cut,'a.xp3'),'half');w(path.join(cut,B,'files','a.xp3'),'original');
-  w(path.join(cut,B,'manifest.json'),JSON.stringify({version:1,adapter:'original-files',state:'writing',previousExe:'',files:[]}));
-  w(path.join(cut,B,'files.jsonl'),JSON.stringify({file:'a.xp3',kind:'replace',originalSha256:sha('original')})+'\n');
+  w(path.join(cut,B,'manifest.json'),JSON.stringify({version:1,adapter:'original-files',state:'writing',previousExe:'',files:[{file:'a.xp3',kind:'replace'}]}));
+  w(path.join(cut,B,'files.jsonl'),JSON.stringify({file:'a.xp3',kind:'replace',originalSha256:sha('original'),size:4,patchedSha256:sha('half')})+'\n');
   undo(cut);assert.equal(r(path.join(cut,'a.xp3')),'original');assert.equal(has(path.join(cut,B)),false);
   const old=path.join(base,'old');w(path.join(old,B,'files','a.xp3'),'original');
   undo(old);assert.equal(r(path.join(old,B,'files','a.xp3')),'original','an older cut-off import has no manifest; this is the only copy');

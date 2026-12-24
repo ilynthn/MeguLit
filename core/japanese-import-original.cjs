@@ -27,17 +27,18 @@ const OVERRIDE=n=>/^patch\d*\.xp3$/i.test(n)||/^update\d*\.ypf$/i.test(n)||(DATA
 const MAX_FILES=40000,MAX_ADDED=4*1024**3;
 
 const manifestPath=dir=>path.join(dir,BACKUP_DIR,'manifest.json');
-/* #2190: the manifest is there from before the first file moves (state 'writing'), and each file is noted in a journal beside it
-   before it moves and again once its new version is in place. An import that was cut off (MeguLit closed, a rollback that could
-   not finish) therefore still says what to put back. The journal is appended to, not rewritten: an import can have thousands of files. */
+/* #2190: the manifest is there, with every file the import is going to touch, before the first one moves (state 'writing'). An import that
+   stops halfway (MeguLit closed during a long copy, a rollback that could not finish) therefore still says what to put back. The hashes
+   follow in a journal beside it, appended to because an import can have thousands of files; a line it lost only leaves a file unproven. */
 const journalPath=dir=>path.join(dir,BACKUP_DIR,'files.jsonl');
 const note=(dir,entry)=>fs.appendFileSync(journalPath(dir),JSON.stringify(entry)+'\n');
-function readJournal(dir){
- const files=new Map();let text='';try{text=fs.readFileSync(journalPath(dir),'utf8');}catch{}
- for(const line of text.split('\n')){let e;try{e=JSON.parse(line);}catch{continue;}if(e?.file)files.set(e.file,{...files.get(e.file),...e});}
- return [...files.values()];}
+function withJournal(dir,files){
+ const notes=new Map();let text='';try{text=fs.readFileSync(journalPath(dir),'utf8');}catch{}
+ for(const line of text.split('\n')){try{const e=JSON.parse(line);notes.set(e.file,e);}catch{}}
+ return files.map(e=>({...e,...notes.get(e.file)}));
+}
 function writeManifest(dir,manifest){const file=manifestPath(dir),tmp=file+'.megulit-tmp';fs.writeFileSync(tmp,JSON.stringify(manifest,null,1));fs.renameSync(tmp,file);}
-function readManifest(dir){try{const m=JSON.parse(fs.readFileSync(manifestPath(dir),'utf8'));return m?.state==='writing'?{...m,files:readJournal(dir)}:m;}catch{return null;}}
+function readManifest(dir){try{const m=JSON.parse(fs.readFileSync(manifestPath(dir),'utf8'));return m?.state==='writing'?{...m,files:withJournal(dir,m.files)}:m;}catch{return null;}}
 const stat=f=>{try{return fs.statSync(f);}catch{return null;}};
 
 // All files under root as relative paths (save folders and MeguLit's own folders skipped).
@@ -223,7 +224,7 @@ async function apply(gameDir,source,previousExe='',{archiveToken,beforeWrite,dat
   targetFile(p.gameDir,r.file);targetFile(p.gameDir,path.join(BACKUP_DIR,'files',r.file));
  }
  await space(p.gameDir,changes.reduce((sum,r)=>sum+r.size,0));
- const backup=path.join(p.gameDir,BACKUP_DIR,'files'),done=[];
+ const backup=path.join(p.gameDir,BACKUP_DIR,'files'),part=path.join(p.gameDir,BACKUP_DIR,'part'),done=[];
  /* real work for the progress bar: each file in use is hashed before it moves aside, each new file is copied and hashed */
  const work=r=>(r.kind!=='add'?stat(path.join(p.gameDir,r.file))?.size||0:0)+(r.kind!=='remove'?2*(r.size||0):0);
  const todo=[['replace',p.replace],['remove',p.remove],['add',p.add]].flatMap(([kind,list])=>list.map(r=>({...r,kind})));
@@ -236,7 +237,7 @@ async function apply(gameDir,source,previousExe='',{archiveToken,beforeWrite,dat
  const manifest={version:1,adapter:ADAPTER,at:new Date().toISOString(),exe:p.exe,previousExe:path.basename(String(previousExe||''))};
  try{
   await fsp.mkdir(backup);
-  writeManifest(p.gameDir,{...manifest,state:'writing',files:[]});
+  writeManifest(p.gameDir,{...manifest,state:'writing',files:todo.map(({file,kind})=>({file,kind}))});
   for(const [kind,rows] of [['replace',p.replace],['remove',p.remove],['add',p.add]]){
    for(const r of rows){
     const target=path.join(p.gameDir,r.file),keep=path.join(backup,r.file),entry={file:r.file,kind};
@@ -244,24 +245,26 @@ async function apply(gameDir,source,previousExe='',{archiveToken,beforeWrite,dat
      await fsp.mkdir(path.dirname(keep),{recursive:true});
      entry.originalSha256=await hashFile(target,counted);
     }
-    note(p.gameDir,entry);
-    if(kind!=='add')await fsp.rename(target,keep);
     done.push(entry);
     if(kind!=='remove'){
-     await place(r.from,target,r.staged??p.staged);counted(r.size||0);
-     const current=await fsp.stat(target);
-     Object.assign(entry,{size:current.size,mtime:current.mtimeMs,patchedSha256:await hashFile(target,counted)});
-     note(p.gameDir,entry);
+     /* made ready beside the backup, so the game folder never holds a half copied file */
+     await place(r.from,part,r.staged??p.staged);counted(r.size||0);
+     const current=await fsp.stat(part);
+     Object.assign(entry,{size:current.size,mtime:current.mtimeMs,patchedSha256:await hashFile(part,counted)});
     }
+    note(p.gameDir,entry);
+    if(kind!=='add'){await fsp.rename(target,keep);entry.moved=true;}
+    if(kind!=='remove'){entry.placed=!stat(target);await place(part,target,true);}
     files++;tell();
    }
   }
-  writeManifest(p.gameDir,{...manifest,files:done});
+  await fsp.rm(part,{force:true});
+  writeManifest(p.gameDir,{...manifest,files:done.map(({moved,placed,...e})=>e)});
  }catch(error){
   // Undo what was already done so a failed import never leaves the game half replaced. What cannot be put back now stays in the
-  // journal, so restore() can finish it later.
+  // manifest, so restore() can finish it later.
   let failed=false;
-  for(const e of done.reverse()){const target=path.join(p.gameDir,e.file),keep=path.join(backup,e.file);try{if(e.kind==='add')fs.rmSync(target,{force:true});else{if(e.kind==='replace')fs.rmSync(target,{force:true});fs.renameSync(keep,target);}}catch{failed=true;}}
+  for(const e of done.reverse()){const target=path.join(p.gameDir,e.file),keep=path.join(backup,e.file);try{if(e.placed&&stat(target))fs.rmSync(target);if(e.moved)fs.renameSync(keep,target);}catch{failed=true;}}
   if(failed)throw Error('IMPORT_ROLLBACK_INCOMPLETE');
   fs.rmSync(path.join(p.gameDir,BACKUP_DIR),{recursive:true,force:true});throw error;}
  await fsp.rm(path.join(p.gameDir,STAGING_DIR),{recursive:true,force:true});
@@ -294,24 +297,26 @@ function restore(gameDir){
  for(const e of m.files){
   if(!e.originalSha256||protectedPath(e.file))continue;
   const keep=targetFile(gameDir,path.join(BACKUP_DIR,'files',e.file));
-  if(m.state&&!stat(keep))continue; // cut off before this file moved, or already put back
+  if(m.state&&!stat(keep))continue; // never moved, or already put back
   if(!stat(keep)||hash(keep)!==e.originalSha256)throw Error('RESTORE_HASH_MISMATCH');
  }
  for(const e of [...m.files].reverse()){
   if(protectedPath(e.file)){skipped.push(e.file);continue;}
   const target=targetFile(gameDir,e.file),keep=targetFile(gameDir,path.join(BACKUP_DIR,'files',e.file)),s=stat(target);
   if(m.state){
-   /* cut off: the original may never have moved, the new file may be missing or half copied (no patchedSha256 yet) */
-   if(e.kind==='add'?!s:!stat(keep)&&s&&hash(target)===e.originalSha256)continue;
-   if(e.kind!=='add'&&stat(keep)&&!s){fs.renameSync(keep,target);restored++;continue;}
+   /* cut off: the file may never have moved, or have moved with nothing in its place yet */
+   if(e.kind==='add'?!s:!stat(keep))continue;
+   if(!s){fs.renameSync(keep,target);restored++;continue;}
   }
-  const ours=m.state&&!e.patchedSha256&&e.kind!=='remove'?!!s:e.kind==='remove'?!s:s&&s.size===e.size&&(e.patchedSha256?hash(target)===e.patchedSha256:Math.abs(s.mtimeMs-e.mtime)<2);
+  const ours=e.kind==='remove'?!s:s&&s.size===e.size&&(e.patchedSha256?hash(target)===e.patchedSha256:Math.abs(s.mtimeMs-e.mtime)<2);
   if(!ours||(e.kind!=='add'&&!stat(keep))){skipped.push(e.file);continue;}
   if(e.kind!=='remove')fs.rmSync(target,{force:true});
   if(e.kind!=='add')fs.renameSync(keep,target);
   /* E409: a file whose original hash was recorded must come back byte for byte */
   if(e.originalSha256&&hash(target)!==e.originalSha256)throw Error('RESTORE_HASH_MISMATCH');
   restored++;}
+ /* whatever the list says, an original that is still in the backup is not deleted */
+ if(m.state&&!skipped.length)skipped.push(...walk(path.join(gameDir,BACKUP_DIR,'files')));
  if(!skipped.length){fs.rmSync(path.join(gameDir,BACKUP_DIR),{recursive:true,force:true});if(m.state)cleanup(gameDir);}
  else if(restored)fs.writeFileSync(manifestPath(gameDir),JSON.stringify({...m,files:m.files.filter(e=>skipped.includes(e.file))},null,1));
  return {restored,skipped,exe:m.previousExe?path.join(gameDir,m.previousExe):''};}

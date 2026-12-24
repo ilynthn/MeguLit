@@ -194,3 +194,13 @@ test('2026-12-19 a launcher per language (ファタモルガーナの館) says w
   assert.equal(await page.locator('dialog[open] [data-jr-apply]').isVisible(), true);
   assert.deepEqual(errors, []);
 });
+
+test('#2190: an import that did not finish says so and offers the undo, a finished one is called imported', async () => {
+  for (const [unfinished, text] of [[true, /上次导入没有做完.*点「还原」/], [false, /^已从日文原版导入剧本$/]]) {
+    await open({ detect: { state: 'imported', files: 3, exe: '', ...(unfinished ? { unfinished } : {}) } });
+    await page.waitForFunction(() => document.querySelector('dialog[open] [data-jr-status]')?.dataset.state === 'imported', null, { timeout: 5000 }).catch(() => {});
+    assert.match(await status(), text);
+    assert.equal(await visible('[data-jr-undo]'), true);
+    assert.deepEqual(errors, []);
+  }
+});
