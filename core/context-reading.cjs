@@ -262,11 +262,28 @@ function nowadays(prev, next, after, tokens, i) {
   if (/^(?:おけ|於け)$/.test(a)) return then === 'る';
   return /^(?:至る|いたる)$/.test(after?.base_form) && LONG_AGO.test(text);
 }
+/* 分別 is ふんべつ, good sense, only where a word beside it is about judgement: whose it is (分別のある大人, 分別のつく年), what is told apart (善悪の分別) or a
+   verb said of nothing else (分別をわきまえる, 分別に欠ける). A line about sorting rubbish need not name it (うちの町は分別がない), so 分別がある, 分別もない and
+   分別する stay ぶんべつ, as SudachiDict reads them, and so does a line that names rubbish (分別のない人の袋は残される). */
+const SENSIBLE = /^(?:人|大人|人間|男|女|子|子供|若者|者|年頃|歳)$/, JUDGED = /^(?:善悪|是非|理非|物事|後先)$/;
+function goodSense(prev, next, after, tokens, i) {
+  if (/ゴミ|ごみ|袋|回収/.test(tokens.map(surf).join(''))) return false;
+  if (surf(prev) === 'の' && JUDGED.test(surf(tokens[i - 2]))) return true;
+  if (surf(prev) === 'の') return false; // 缶の分別のない人
+  const n = surf(next), a = after?.base_form, noun = surf(tokens[i + 3]);
+  if (n === 'を') return /^(?:わきまえる|弁える|失う)$/.test(a);
+  if (n === 'に') return a === '欠ける';
+  if (n !== 'の') return /^(?:ある|ない)$/.test(next?.base_form) && SENSIBLE.test(surf(after));
+  if (!/^(?:ある|有る|ない|無い|つく|付く)$/.test(a)) return false;
+  return SENSIBLE.test(noun) || noun === '年' && /く$/.test(a) || /^(?:こと|事)$/.test(noun) && /[無な]い$/.test(a) && surf(tokens[i + 4]) === 'を' && /^(?:言う|いう|する)$/.test(tokens[i + 5]?.base_form);
+}
+
 const RULES = [
   /* 今日は止めにする; not 止めに入る, 止めになる, ピン止めにする */
   { surface: '止め', from: 'とめ', to: 'やめ', alone: true, when: (prev, next, after) =>
     surf(next) === 'に' && ['する', '致す', 'いたす', 'なさる'].includes(after?.base_form) && (!prev || is(prev, '助詞', '助動詞', '接頭辞', '補助記号') || surf(prev) === 'もう') && !/^[をの]$/.test(surf(prev)) },
   { surface: '身体', from: 'しんたい', to: 'からだ', pitch: [0], alone: true, when: ownBody },
+  { surface: '分別', from: 'ぶんべつ', to: 'ふんべつ', alone: true, when: goodSense },
   { surface: '空', from: 'そら', to: 'から', alone: true, when: empty },
   { surface: '表', from: 'ひょう', to: 'おもて', pitch: [3], alone: true, when: outside },
   { surface: '側', from: 'がわ', to: 'そば', alone: true, when: closeBy },
