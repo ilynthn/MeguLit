@@ -83,7 +83,7 @@ public:
   return TJS_E_MEMBERNOTFOUND;
  }
  tjs_error TJS_INTF_METHOD PropSet(tjs_uint32, const tjs_char *member, tjs_uint32 *, const tTJSVariant *param, iTJSDispatch2 *) {
-  if (member && !wcscmp(member, L"__megulitKrkrReport") && param->Type() == tvtObject) {
+  if (member && !wcscmp(member, L"__megulitKrkrReport") && const_cast<tTJSVariant *>(param)->Type() == tvtObject) {
    iTJSDispatch2 *o = param->AsObjectNoAddRef(); if (o != Report) { if (Report) Report->Release(); Report = o; o->AddRef(); }
    return TJS_S_OK;
   }
