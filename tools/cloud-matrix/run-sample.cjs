@@ -45,7 +45,12 @@ const MENU = /Ren'Py|Unity/.test(S.engine); // a right click opens the save menu
 
 /* ---- MeguLit ---- */
 const [PROBE, STEADY] = ['probe.js', 'steady.js'].map(f => fs.readFileSync(path.join(__dirname, 'guest', f), 'utf8'));
-async function probe() { try { const v = await cdp('/reader/', PROBE, 8000); const p = JSON.parse(v); if (Array.isArray(p.rects)) return p; } catch { } return { text: '', rects: [], extras: [], own: [], shut: [], cls: 'NO READER', popup: false }; }
+async function probe() { try { const v = await cdp('/reader/', PROBE, 8000); const p = JSON.parse(v); if (Array.isArray(p.rects)) return p; } catch { } return { text: '', rects: [], extras: [], over: [], own: [], shut: [], cls: 'NO READER', popup: false }; }
+/* MeguLit's own texts on top of each other: seen twice, so that a line just coming or going does not count */
+async function overlaps(where) {
+  if (!(await probe()).over.length) return; await sleep(700); const o = (await probe()).over; if (!o.length || (R.over ||= []).length > 5) return;
+  R.over.push({ where, pairs: o }); log('texts overlap', where, o); const g = await game(); if (g) await shot('overlap', { box: g.client });
+}
 const read = new Set(); // the lines so far, so that one shown in a log is not taken for a new one
 const body = p => p.rects.length >= 3 && /[ぁ-んァ-ヶ一-龠]/.test(p.text);
 const isChoice = p => /choices-up/.test(p.cls) || p.extras.some(e => /choice/.test(e.c));
@@ -278,7 +283,7 @@ async function inspect(i, prev, again = 0) {
   if (!p.text) { L.bad = 'no line'; await shot(`line${i}-none`, { box: g.client }); return p; }
   await desk('move', g.client[0] + g.client[2] - 6, g.client[1] + 6); await sleep(250);
   for (let t = 0, q = p; ; t++) { L.cn = q.cn; if (TRANSLATED(q.cn) || t > 9) break; await sleep(600); q = await probe(); if (q.text !== p.text) break; } // the translation comes from the network
-  await desk('grab', 'on'); await readerVisible(false); await sleep(350); await desk('grab', 'bare'); await readerVisible(true);
+  await overlaps('line' + i); await desk('grab', 'on'); await readerVisible(false); await sleep(350); await desk('grab', 'bare'); await readerVisible(true);
   await shot(`line${i}-on`, { box: g.client, frame: 'on' }); await shot(`line${i}-reader-hidden`, { box: g.client, frame: 'bare' });
   const [on, bare] = [await ink('on', p.rects, o), await ink('bare', p.rects, o)]; L.on = median(on); L.bare = median(bare);
   L.outside = p.rects.filter(r => r[2] <= 0 || r[0] + o[0] < g.client[0] - 4 || r[1] + o[1] < g.client[1] - 4 || r[0] + r[2] + o[0] > g.client[0] + g.client[2] + 4 || r[1] + r[3] + o[1] > g.client[1] + g.client[3] + 4).length;
@@ -317,7 +322,7 @@ async function logAtChoice(p) {
 }
 async function choice(p) {
   if (S.choiceLog && !R.choiceLog) { await logAtChoice(p); p = await probe(); }
-  const g = await game(), o = await origin(), c = p.extras.filter(e => /choice/.test(e.c) && e.r.length); await shot('choice', { box: g.client });
+  const g = await game(), o = await origin(), c = p.extras.filter(e => /choice/.test(e.c) && e.r.length); await sleep(2000); /* the options' translations come later */ await overlaps('choice'); await shot('choice', { box: g.client });
   await readerVisible(false); await sleep(350); await shot('choice-reader-hidden', { box: g.client }); await readerVisible(true);
   const C = { items: c.map(e => e.t), cls: p.cls, cn: p.cn }; R.choices.push(C); if (!c.length) return;
   const r = c[0].r[c[0].r.length >> 1]; await desk('click', r[0] + o[0] + (r[2] >> 1), r[1] + o[1] + (r[3] >> 1)); await sleep(1800); const q = await probe(); C.taken = !isChoice(q); await shot('choice-after', { box: g.client });
@@ -350,6 +355,7 @@ async function backlog(p) {
   for (let k = 0; k < 3; k++) { await desk('wheel', 1); await sleep(300); } let d, dTop; for (let k = 0; k < 14; k++) { await sleep(900); await desk('grab', 'log'); d = await differ('nolog', 'log'); dTop = await differ('nolog', 'log', top); if (d >= calm * 1.5 + .003 || dTop >= calmTop * 1.5 + .01) { await sleep(900); await desk('grab', 'log'); d = await differ('nolog', 'log'); dTop = await differ('nolog', 'log', top); break; } } const q = await probe(); // some fade in, some load for seconds
   await shot('backlog', { box: g.client, frame: 'log' });
   const L = R.backlog = { changed: d, changedTop: dTop, calm, calmTop, text: q.text.slice(0, 40), chars: q.rects.length }; if (d < calm * 1.5 + .003 && dTop < calmTop * 1.5 + .01) return; /* no log on the wheel: nothing to leave, and a right click would open the menu */
+  await overlaps('backlog');
   if (q.rects.length) { // MeguLit's line still drawn although the log's own text now stands in the same place
     await readerVisible(false); await sleep(350); await desk('grab', 'logbare'); await readerVisible(true); await sleep(350);
     const [b0, b1] = [await ink('nologbare', q.rects, o), await ink('logbare', q.rects, o)], [xs, ye] = [q.rects.map(r => r[0] + o[0]), q.rects.map(r => r[1] + o[1])], all = [Math.min(...xs), Math.min(...ye), Math.max(...q.rects.map(r => r[0] + r[2] + o[0])) - Math.min(...xs), Math.max(...q.rects.map(r => r[1] + r[3] + o[1])) - Math.min(...ye)];
@@ -406,6 +412,7 @@ function judge() {
   if (part(l => l.outside, 0)) why('outside'); if (part(l => l.stale.length, 0)) why('ghost', L.find(l => l.stale.length).stale[0]);
   if (R.off) { if (R.off.diff < .001 && R.off.showed) why('hotkey-dead'); else if (R.off.ink < .03 || R.off.ink < median(L.map(l => l.on)) * .3) why('offset', R.off.ink); if (!R.off.back) why('not-back-after-off'); }
   if (R.backlog && R.backlog.back === false) why('log-open', R.backlog.left); if (R.backlog && (R.backlog.reader === false || R.backlog.after && !R.backlog.after.includes(true))) why('lost-after-log', R.backlog.after.includes(true) ? 'back on a later line' : 'nor on the next lines');
+  if (R.over) why('text-overlap', R.over.map(o => `${o.where}: ${o.pairs[0][0]} / ${o.pairs[0][2]}`).join('; '));
   if (R.backlog?.over?.drawn > .01 && R.backlog.over.share >= .3) why('log-overlap', JSON.stringify(R.backlog.over));
   if (R.backlog?.line) { const b = R.backlog.line; if (b.ruby[0] && !b.ruby[1] || b.cn[0] && !b.cn[1]) why('log-line-bare', JSON.stringify(b)); }
   if (R.steady) { const s = R.steady; if (s.retyped.length) why('twitch-retyped', `${s.retyped.length} in ${s.lines} lines, ${s.retyped[0].gap} ms`); if (!s.sizes.length && s.across?.length) why('twitch-size', `${s.across.length}: ${s.across[0].from} > ${s.across[0].to} (readings of like lines)`); if (s.sizes.length) why('twitch-size', `${s.sizes.length}: ${s.sizes[0].c} ${s.sizes[0].from} > ${s.sizes[0].to}${s.sizes[0].reading ? ' (reading)' : ''}`); }
