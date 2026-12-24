@@ -1099,6 +1099,17 @@
     return performance.now() - newest.at < UNMATCHED_MS;
   }
   const joined = new Map(); let newest = null;
+  /* page.engineRowsFit: how wide the game's text box is, from the widest row a sentence of this page or an earlier one was broken at (the
+     same left edge, the same size); 0 = no sentence was broken yet. Without it a translation got 34 characters of room, and ran out of a
+     box that takes 28 */
+  let wrapped = null;
+  function wrapWidth(boxes, x0, size) {
+    if (!profileOn('page.engineRowsFit')) return 0;
+    if (wrapped && (Math.abs(wrapped.x0 - x0) > size * 1.5 || Math.abs(wrapped.size - size) > size * .06)) wrapped = null;
+    const last = Math.max(...boxes.map(r => r[1])), above = boxes.filter(r => r[1] < last - size * .6);
+    if (above.length) { const width = Math.max(...above.map(r => r[0] + r[2])) - x0 + size / 2; if (width >= size * 12 && !(wrapped?.width >= width)) wrapped = { x0, size, width }; }
+    return wrapped?.width || 0;
+  }
   /* page.oldLineRuby: a line that left the reader before its readings came (the game's next paragraph follows at once) has none on its
      kept copy. They are asked for once for each copy on the page and kept the moment they are there: the readings of the reader's own
      line, often of the same answer, take every reading of the window away, and the next pass makes the copy again from what is kept */
@@ -1207,7 +1218,7 @@
         const own = userRowLayout(b.galPreferences?.() || {}), [L, T, R, B] = map.bounds;
         const free = Math.max(1, R - x0 - 8);
         const width = own.width > 0 ? userRowWidth(own, x0, L, R, size) :
-          page.retainedBitmap ? free : Math.max(pageRight - x0, x1 - x0, size * 34);
+          page.retainedBitmap ? free : Math.max(pageRight - x0, x1 - x0, wrapWidth(all, x0, size) || size * 34);
         set(row, 'width', Math.min(free, width) + 'px');
         if (own.lineHeight) set(row, 'line-height', String(Math.max(.9, 1.25 + own.lineHeight))); else row.style.removeProperty('line-height');
         const userCn = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--megulit-gal-cn-size'));

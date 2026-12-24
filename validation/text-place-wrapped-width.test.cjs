@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 2026-12-24 没校准过的游戏：对话框一行放 28 个字，译文却按 34 个字的宽度排，长译文冲出对话框右边。断言用户看到的：游戏在某处换过行以后，
+   同一个对话框里的译文（这一句，以及后面只有一行的句子）不超过那个宽度。 */
+const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
+let chromium;
+try { ({ chromium } = require('./helpers/playwright.cjs')); } catch {}
+const code = fs.readFileSync(path.join(__dirname, '..', 'web', 'reader', 'modules', 'text-place.js'), 'utf8');
+const html = `<!doctype html><html><head><meta charset="utf-8"><style>
+.sentence-window{position:fixed;left:100px;bottom:20px;width:800px;height:150px}
+.megulit-cn-row{display:block;position:fixed}</style></head><body>
+<main><div class="sentence-window megulit-hook-reader"><div class="sentence-text"></div><div class="megulit-cn-row"><span class="megulit-cn-output"></span></div></div></main></body></html>`;
+const SIZE = 25, X = 273, CELLS = 28;
+async function right(page, id, text) {
+  await page.evaluate(([id, text, size, x, cells]) => {
+    document.querySelector('.sentence-text').innerHTML = [...text].map(c => `<span class="char-token">${c}</span>`).join('');
+    document.querySelector('.megulit-cn-output').textContent = '我没有告诉身边的任何人这件事情不过众所周知我们从小一起长大'.repeat(3);
+    window.__megulitChinese.textPlacePage({ awake: true, armed: true, engineRows: true, client: [1280, 720],
+      lines: [{ id, text, rects: [...text].map((c, i) => [x + (i % cells) * size, 149 + Math.floor(i / cells) * 36, size, size]) }] });
+  }, [id, text, SIZE, X, CELLS]);
+  await page.waitForTimeout(500);
+  return page.evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('.megulit-cn-output')); return Math.max(...[...r.getClientRects()].map(b => b.right)); });
+}
+test('译文不超过游戏自己换行的宽度', { skip: !chromium && 'no playwright-core', timeout: 60000 }, async () => {
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  try {
+    for (const on of [true, false]) {
+      const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+      await page.setContent(html);
+      await page.evaluate(on => { window.MeguLitProfile = { get: (k, d) => k === 'page.engineRowsFit' ? on : d }; const b = window.__megulitChinese = {}; b.galPreferences = () => ({}); b.galLayoutInfo = () => ({ clientX: 0, clientY: 0, clientWidth: 1280, clientHeight: 720 }); }, on);
+      await page.addScriptTag({ content: code });
+      await page.evaluate(() => { const b = window.__megulitChinese; b.textPlaceMode({ on: true }); b.textPlaceAnchor(true); });
+      const edge = X + CELLS * SIZE + SIZE, long = await right(page, 'u:1', 'あ'.repeat(40)), short = await right(page, 'u:2', 'い'.repeat(9));
+      if (on) { assert.ok(long <= edge, '换了行的那一句 ' + long); assert.ok(short <= edge, '后面只有一行的句子 ' + short); }
+      else assert.ok(long > edge, '有种子的游戏照旧 ' + long);
+      await page.close();
+    }
+  } finally { await browser.close(); }
+});
