@@ -50,8 +50,9 @@ module.exports={
   hide:{awayWithoutLine:true},
   page:{engineRows:true,reportClear:true,rowContinues:true,newestWaits:true,engineRowsFit:true,pageVerdict:true},
   source:{labelRecheck:true,joinWraps:true}},
- /* only once the engine side found this build's text layout (core/profiles/index.cjs) */
- uncalibratedReady:{hide:{preflight:false,drawsHidden:true,glyphTrial:false}},
+ /* only once the engine side found this build's text layout (core/profiles/index.cjs). engineAlone: the engine keeps every glyph it drew. The
+    font layer blanked the line's characters as the backlog asked for them in its own size, and the backlog went without them (2026-12-24) */
+ uncalibratedReady:{hide:{preflight:false,drawsHidden:true,glyphTrial:false,engineAlone:true}},
  // EmbedBGI can restore a cached picture on BACK without redrawing any
  // text. Compare only the top of the game frame, outside the dialogue box.
  backlogObserver(gal){

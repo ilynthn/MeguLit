@@ -27,6 +27,14 @@ test('认出这一版以后，逐字的 BGI 钩子和走系统转码函数的字
  for(const name of ['MeguLitBody','EmbedBGI'])assert.equal(skip(true).test(name),false,name);
 });
 
+/* 2026-12-24 一部没有种子的 BGI 游戏，回想里，当前句用到的字全是空白：字体层把它们抠掉，引擎又把空白字形留着用 */
+test('认出这一版以后字体层不再抠字：引擎留着自己画过的字形，抠掉一次回想里就一直缺字',()=>{
+ const {HookNative}=require('../core/hook-native.cjs');
+ const alone=input=>{const h=Object.create(HookNative.prototype);h.profile=Profiles.profileFor(input);h.profileInput={};h.state={};return h.bridgeProfile().engineAlone===true;};
+ assert.equal(alone({engine:'bgi',exe:'BGI.exe',layoutReady:'bgi'}),true);
+ assert.equal(alone({engine:'bgi',exe:'BGI.exe'}),false,'没认出之前照旧');
+});
+
 test('有种子的 素晴らしき日々～不連続存在～（美好的每一天）和 穢翼のユースティア（秽翼的尤斯蒂娅）与原来一字不差',()=>{
  for(const input of [{title:'素晴らしき日々',exeSha256:'f52f44c9a30cf061c286b6a16f4560802e307309c9610e08169f29ce9da94bf1'},{title:'穢翼のユースティア'}]){
   const p=Profiles.profileFor({engine:'bgi',exe:'BGI.exe',...input});
