@@ -21,6 +21,12 @@ function chinesePos(tag){
  const extra={"'ku' adjective (archaic)":'ク活用形容词（古语）',"'shiku' adjective (archaic)":'シク活用形容词（古语）',"'taru' adjective":'タリ形容动词','adjective (keiyoushi) - yoi/ii class':'い形容词（良い／いい特殊型）','adverb taking the \'to\' particle':'副词（可接と）','archaic/formal form of na-adjective':'な形容词（古语／正式形式）','auxiliary adjective':'补助形容词','copula':'断定助动词','irregular nu verb':'ナ变动词（古语）','irregular ru verb, plain form ends with -ri':'ラ变动词（古语）','noun or participle which takes the aux. verb suru':'名词／サ变动词','noun or verb acting prenominally':'连体用名词／动词','noun, used as a prefix':'名词（接头用法）',"nouns which may take the genitive case particle 'no'":'名词（可接の）','numeric':'数词','su verb - precursor to the modern suru':'サ变动词（す，古语）','verb unspecified':'动词（类别未指定）'};
  return extra[tag]||tag;
 }
+/* The dictionary-form reading of an inflected token, from its own reading: 止め とめ + 止める is とめる, 潜っ もぐっ + 潜る is もぐる */
+const OKURIGANA=/[ぁ-ゖ]*$/u;
+function baseReading(token){
+ const said=kana(token.reading||''),surface=kana((token.parts?.[0]||token).surface||''),base=kana(token.base_form||''),tail=surface.match(OKURIGANA)[0];
+ return said.slice(0,said.length-tail.length)+base.match(OKURIGANA)[0];
+}
 class LocalLearning{
  constructor(folder,onStatus=()=>{}){this.folder=folder;this.onStatus=onStatus;this.pending=new Map();this.serial=0;this.cache=new Map();this.readings=defaultReadingResolver();this.names=new Map();this.progress={stage:this.installed()?'ready':'idle',percent:this.installed()?100:null};}
  python(){const layout=require('./layout.cjs');if(process.platform==='darwin')return require('./macos-reading.cjs').python(layout.root);return fs.existsSync(layout.python)?layout.python:'python.exe';}
@@ -417,8 +423,9 @@ class LocalLearning{
   else{const written=keys.find(k=>/^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u.test(k));if(written)homophones=sameKana(written).filter(id=>!ids.includes(id)&&!lemma.includes(id));}
   /* a particle or an auxiliary (で, でし, に) is never the noun that only sounds alike (出, 弟子, 荷): the entries of its own class lead */
   const closed=['助詞','助動詞'].includes(token.pos),fits=e=>!closed||(e.pos||[]).some(p=>/particle|auxiliary|copula/.test(p))?0:1;
-  const reading=kana(token.reading||''),order=list=>[...list].sort((a,b)=>{
-   const left=this.byId.get(a),right=this.byId.get(b),match=e=>e.readings.some(r=>kana(r)===reading)?0:1;
+  /* an inflected word is read as its dictionary form is: 回転を止めた (とめ) headed the card with 止める やめる, 鈍く (にぶく) with 遅い */
+  const read=new Set([kana(token.reading||''),baseReading(token)]),order=list=>[...list].sort((a,b)=>{
+   const left=this.byId.get(a),right=this.byId.get(b),match=e=>e.readings.some(r=>read.has(kana(r)))?0:1;
    return fits(left)-fits(right)||match(left)-match(right)||(left.freq_rank||999999)-(right.freq_rank||999999);
   });
   const reached=new Set(homophones);ids=[...order(ids),...order(lemma),...order(homophones)];
