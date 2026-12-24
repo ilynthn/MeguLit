@@ -42,6 +42,25 @@ static void Pages() {
   Check(Logged("body=", "size=24") && Logged("at=2", "size=30 color=ffff0000"), "a record has one size and one colour");
 }
 
+// a game that shows its log in the window of its dialogue
+static BodyPage::Frame Rows(std::vector<const char *> rows) {
+  BodyPage::Frame all; long y = 200; for (const char *r : rows) { BodyPage::Frame f = Line(r, 40, y); f.glyphs.insert(f.glyphs.begin(), all.glyphs.begin(), all.glyphs.end()); all = f; y += 30; } return all;
+}
+static void Log() {
+  BodyPage::Page p("test", Speak); p.setHide(true); unsigned long t = 1000;
+  const auto say = [&](const BodyPage::Frame &f) { const bool log = p.replays(f); if (!log) p.show(f, t); p.tick(t += 700); return log; };
+  const char *a = "きのうのあめはすごかった", *b = "かさをもっていなかったよ", *c = "きょうははれてよかったね", *d = "またあしたもはれるかな";
+  bool any = say(Rows({a})); any |= say(Rows({a, b})); any |= say(Rows({c})); any |= say(Rows({d}));
+  Check(!any && Said.size() == 4, "lines that come one after the other are the dialogue");
+  Reset(); p.show(BodyPage::Frame(), t); Reset();
+  Check(say(Rows({b, c})) && Logs.empty() && Said.empty(), "lines of two earlier pages at once are the log: left to the game, not read, nothing drawn");
+  Check(say(Rows({a, b})) && say(Rows({b})) && Logs.empty(), "still the log while it is turned");
+  Check(!say(Rows({d})) && Logged("body=", "text=また") && Said.empty(), "back on the line: the reader has it again and it is not read twice");
+  Check(!say(Rows({a, b})), "one earlier page back whole (a menu closed, a choice undone) is dialogue");
+  say(Rows({d})); Reset(); Check(say(Rows({a, b, c})) && Logged("cleared="), "the log over a page that still stood: the reader's line goes");
+  Check(!say(Rows({"あたらしいひとがきたみたい"})) && Said.size() == 1, "a new line ends it");
+}
+
 static void Painted() {
   std::vector<PaintedText::Letter> all; long x = 40;
   for (int pass = 0; pass < 2; pass++) { x = 40 + (pass ? 0 : 2); for (const std::string &c : Letters("春風")) { PaintedText::Add(all, {x, pass ? 300 : 302, 24, c}, 24, pass ? 0xffffff : 0); x += 24; } }
@@ -88,4 +107,4 @@ static void Lanes() {
   Check(held && back == std::string("こんにちは").substr(0, held * 3), "a character that is drawn only once is handed back, in order");
   Check(single.once && !later && !single.known, "and the game is left alone from then on");
 }
-int main() { Pages(); Reset(); Painted(); Reset(); Lanes(); return Result(); }
+int main() { Pages(); Reset(); Log(); Reset(); Painted(); Reset(); Lanes(); return Result(); }
