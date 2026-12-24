@@ -3,8 +3,8 @@
    No picture shows this, a frame or two is enough for a person to see it twitch. Off again with window.__cloudSteady.stop() */
 (()=>{window.__cloudSteady?.stop();const out={frames:0,lines:0,retyped:[],sizes:[],moves:0,away:0};let run=true,peak=null,drop=null;const usual=new Map();
 const px=v=>Math.round(v*10)/10,one=(a,b)=>a.length>1&&b.length>1&&(a.startsWith(b)||b.startsWith(a)),keep=(l,v)=>{if(l.length<40)l.push(v)};
-/* the readings of a whole line, against the lines before it in the same letters: one reading may be squeezed, the middle one not */
-const across=l=>{const v=[...l.now.values()].filter(q=>q.r);if(v.length<2)return;const r=v.map(q=>q.r).sort((a,b)=>a-b)[v.length>>1],k=Math.round(v[0].f),was=usual.get(k);if(was===undefined)usual.set(k,r);else if(Math.abs(was-r)>.6){keep(out.sizes,{line:out.lines,c:v[0].c,reading:true,across:true,from:px(was),to:px(r)});usual.set(k,r)}};
+/* the readings of a whole line, against the lines before it in the same letters: a long reading over one letter is squeezed, the largest of several is not */
+const across=l=>{const v=[...l.now.values()].filter(q=>q.r);if(v.length<3)return;const r=Math.max(...v.map(q=>q.r)),k=Math.round(v[0].f),was=usual.get(k);if(was===undefined)usual.set(k,r);else if(Math.abs(was-r)>.6){keep(out.sizes,{line:out.lines,c:v[0].c,text:l.text.slice(0,16),reading:true,across:true,from:px(was),to:px(r)});usual.set(k,r)}};
 const look=()=>{if(!run)return;requestAnimationFrame(look);out.frames++;const at=performance.now(),toks=[...document.querySelectorAll('.sentence-window .sentence-text:not(.megulit-old-line) .char-token')].filter(e=>e.textContent.trim()),text=toks.map(e=>e.textContent).join(''),now=new Map();
  toks.forEach((e,i)=>{const r=e.getBoundingClientRect();if(!r.width||!e.checkVisibility({opacityProperty:true,visibilityProperty:true}))return;const b=e.closest('.megulit-ruby-base[data-megulit-reading]'),s=b&&b.querySelector('.char-token')===e?getComputedStyle(b,'::before'):null;
   now.set(i,{c:e.textContent,f:parseFloat(getComputedStyle(e).fontSize),x:r.left,y:r.top,r:s&&s.visibility==='visible'&&s.content!=='none'?parseFloat(s.fontSize):0})});

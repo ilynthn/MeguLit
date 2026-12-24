@@ -76,7 +76,7 @@ function freePoint(g, p, o) {
 }
 /* RPG Maker: between two talks somebody has to walk. Straight on until something is in the way, speak to it, then another way */
 const WALK = /RPG/.test(S.engine); let way = 'down';
-async function walk(prev) {
+async function roam(prev) {
   const turn = () => { way = ['up', 'down', 'left', 'right'].filter(d => d !== way)[Math.floor(Math.random() * 3)]; }; let p = await probe(), blocked = false; log('walk');
   for (let k = 0; k < 45 && left() > 3 * 60000; k++) {
     const g = await game(); if (!g) return p; await shutOwn(); await front(g); await desk('key', VK.enter); await sleep(900); p = await probe();
@@ -85,7 +85,7 @@ async function walk(prev) {
   }
   R.lost = true; return p;
 }
-const nextLine = async (prev, ms) => { const p = await settle(prev, ms); return WALK && !isChoice(p) && (!body(p) || p.text === prev) ? walk(prev) : p; };
+const nextLine = async (prev, ms) => { const p = await settle(prev, ms); return WALK && !isChoice(p) && (!body(p) || p.text === prev) ? roam(prev) : p; };
 let missed = 0; const free = []; // the clicks meant for the game, to see at the end which of them MeguLit kept
 async function advance(p) { if (await shutOwn()) p = await probe(); const g = await game(); if (!g) return false; if (S.advance && S.advance !== 'click') { await front(g); await desk('key', VK[S.advance]); } else { const f = freePoint(g, p, await origin()); free.push([Date.now(), g.client[0] + g.client[2] * f[0], g.client[1] + g.client[3] * f[1], p.text.slice(0, 16)]); await at(g, ...f); } return true; }
 const clicks = () => { try { return fs.readFileSync(path.join(APP, 'logs', 'reader-host.log'), 'utf8').split('\n').filter(l => /"pointer":"down"/.test(l)).map(l => { try { return JSON.parse(l); } catch { return {}; } }); } catch { return []; } };
@@ -450,7 +450,7 @@ function finish() {
     for (let i = 0; i < (S.pages || 40) && left() > 2.5 * 60000; i++) {
       p = await nextLine(prev, 3500); if (R.lost) break; read.add(p.text); if (isChoice(p)) { await choice(p); if (R.choices.length >= 3) break; prev = ''; stuck = 0; continue; }
       if (p.text === prev || !p.text) { missed++; if (++stuck === 2) { const g = await game(); if (g) { await front(g); if (S.whenStuck) for (const s of S.whenStuck) await step(s); else await desk('key', VK.enter); } } if (stuck === 3) { // maybe options MeguLit did not see as options: the player's way, point at one and click
-        await shot('stuck'); scans = 0; tried.length = 0; const g = await game(), was = p.text; if (g && S.options) { if (!p.extras.some(e => /choice/.test(e.c) && e.r.length)) why('choice-unread'); await shot('options', { box: g.client }); await at(g, ...S.options); p = await settle(was, 4000); R.choices.push({ items: [], unread: true, taken: p.text !== was }); stuck = 0; prev = ''; delete S.options; continue; } if (g && await pressButton(g)) { p = await settle(was, 4000); const taken = !!p.text && p.text !== was; const options = asOptions(lit); R.choices.push({ items: [], unread: options, taken, lit }); await shot('stuck-clicked', { box: g.client }); if (taken) { if (options) why('choice-unread'); stuck = 0; prev = ''; continue; } }
+        await shot('stuck'); scans = 0; tried.length = 0; const g = await game(), was = p.text; if (g && S.options) { const q = await probe(); log('options', q.cls, q.cn, q.extras.map(e => [e.c, e.t])); if (!q.extras.some(e => e.r.length && /[一-龠]/.test(e.t))) why('choice-unread'); await shot('options', { box: g.client }); await at(g, ...S.options); p = await settle(was, 4000); R.choices.push({ items: [], unread: true, taken: p.text !== was }); stuck = 0; prev = ''; delete S.options; continue; } if (g && await pressButton(g)) { p = await settle(was, 4000); const taken = !!p.text && p.text !== was; const options = asOptions(lit); R.choices.push({ items: [], unread: options, taken, lit }); await shot('stuck-clicked', { box: g.client }); if (taken) { if (options) why('choice-unread'); stuck = 0; prev = ''; continue; } }
       } if (stuck > 5) { R.stuck = true; break; } } else stuck = missed = 0;
       if (S.buttons?.length && rows(p) >= 3) { await pressOwn(p); p = await probe(); }
       if (i % 10 === 5) p = await inspect(100 + i, prev); prev = p.text; const gone = !(await advance(p)); if (gone) throw new Stop('game-exited', 'while turning pages'); await sleep(500);
