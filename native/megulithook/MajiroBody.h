@@ -10,7 +10,7 @@
 //     (OnCopy / OnChange): the shown page gets its own picture back and the copied one is kept, so it can return pixel for pixel;
 //   - a message of before in another place is a row of the backlog, and so is what `proc` draws in the same breath: the game's;
 //   - a message drawn on a page that is not shown yet, or not in its place yet (the first line of a scene, the line drawn anew when the
-//     player leaves the backlog), is the game's until the page has settled, and is taken over there (Settle);
+//     player leaves the backlog), is the game's until the page has settled, and is taken over there with the others of that page (Settle);
 //   - from the first hide on the page is followed while the game draws it too, so the line standing there is left out at once when the hide
 //     comes back (EngineBodyStanding.h);
 //   - a surface with room for one row only is the speaker's plate, the game's too.
@@ -124,8 +124,10 @@ static void Add(Patch &&n, std::vector<Patch> &all = Copied) {
 }
 /* A message whose place is not known while it is drawn: its pieces with their pictures, and the copies of them (LateCopies). `Later`: this
    message is such a one; `Doubt`: it may be a row of the backlog, so only the place of the dialogue proves it is not */
-struct Late { std::uintptr_t surface; int px, py, size, half, ink; std::string piece; std::vector<int> widths; int wide; Patch patch; };
+struct Late { std::uintptr_t surface; int px, py, size, half, ink; std::string piece; std::vector<int> widths; int wide; Patch patch; std::string text; unsigned message; };
 static std::vector<Late> Waiting; static std::vector<Patch> LateCopies; static bool Later = false, Doubt = false, HalfLate = false, GoingLate = false;
+// Carry: the message before this one still waits; Joining: a page taken over late stands there as the game drew it, until TakeBack leaves all of it out
+static bool Carry = false, Joining = false;
 static volatile LONG Due = 0; static int LateX = -1, LateY = -1, Looks = 0;
 static Box Place(const Late &l) { return {l.px, l.py, l.wide, l.size}; }
 static bool Pixels(std::uintptr_t page, EngineBody::Plane *to) {
@@ -142,7 +144,7 @@ static bool Look(std::uintptr_t page, EngineBody::Surface *to) {
 }
 static bool SameSize(std::uintptr_t page, int w, int h) { __try { const int *p = (const int *)page; return p[0] == w && p[1] == h; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
 static bool Follows() { if (Hide) InterlockedExchange(&Follow, 1); return Hide || EngineBody::Waits || Follow && MajiroLayers::Known.alpha; }
-static void Forget() { Left.clear(); Copied.clear(); Told.rows.clear(); Going = Halved = Skipped = false; Tries = 0; InterlockedExchange(&Owed, 0); InterlockedExchange(&Shows, 0); InterlockedExchange(&Repeat, 0); }
+static void Forget() { Left.clear(); Copied.clear(); Told.rows.clear(); Going = Halved = Skipped = Joining = false; Tries = 0; InterlockedExchange(&Owed, 0); InterlockedExchange(&Shows, 0); InterlockedExchange(&Repeat, 0); }
 static bool Start(Patch *p, std::uintptr_t page, const Box &at) {
   EngineBody::Surface s; *p = Patch{}; if (!Look(page, &s)) return false;
   p->page = page; p->w = s.plane[0].w; p->h = s.plane[0].h; p->at = at; if (!EngineBody::Read(s, at, p->under)) return false;
@@ -155,7 +157,7 @@ static void Drop() {
   if (!Doubt) for (const Late &l : Waiting) if (Own.size() < 300) Own.push_back({l.surface, Place(l)}); // it stays the game's
   if (HalfLate) Halved = HalfLate = false;
   if (GoingLate) Going = GoingLate = false;
-  Waiting.clear(); LateCopies.clear(); Later = Doubt = false; Looks = 0; LateX = LateY = -1; InterlockedExchange(&Due, 0);
+  Waiting.clear(); LateCopies.clear(); Later = Doubt = Carry = false; Looks = 0; LateX = LateY = -1; InterlockedExchange(&Due, 0);
 }
 static void Finish() {
   if (Halved && End(&Half)) { if (!HalfLate) Add(std::move(Half)); else if (!Waiting.empty()) Waiting.back().patch = std::move(Half); }
@@ -199,7 +201,7 @@ static void __cdecl GiveBack() {
   std::vector<Kept> page; std::vector<Box> changed; bool any = false; unsigned upto = 0;
   AcquireSRWLockExclusive(&Lock);
   if (Owed && !(Hide && host_connected)) {
-    page.swap(Left); InterlockedExchange(&Owed, 0); InterlockedExchange(&Shows, 1); InterlockedExchange(&Repeat, 0); Hidden = false; Tries = 0; upto = Serial; for (Cell &c : Page) c.hidden = false;
+    page.swap(Left); InterlockedExchange(&Owed, 0); InterlockedExchange(&Shows, 1); InterlockedExchange(&Repeat, 0); Hidden = Joining = false; Tries = 0; upto = Serial; for (Cell &c : Page) c.hidden = false;
     Returning = true;
     for (Patch &c : Copied) if (EngineBody::PutOn(c, Look)) { any = true; Changed(c); }
     for (Kept &k : page) {
@@ -240,6 +242,7 @@ static void __cdecl TakeBack() {
         Returning = true; for (const Patch &p : Copied) Changed(p); Returning = false;
       }
     }
+    if (!Shows) Joining = false;
   }
   ReleaseSRWLockExclusive(&Lock);
   if (taken) EnumThreadWindows(Thread, Refresh, 0);
@@ -259,8 +262,10 @@ static void Message(const char *text) {
   AcquireSRWLockExclusive(&Lock);
   int w, h; const size_t n = std::strlen(text);
   if (ByRow && n && n < Text.size() && Cursor < Text.size() && n <= Text.size() - Cursor && !Text.compare(Text.size() - n, n, text)) { Cursor = Text.size() - n; ReleaseSRWLockExclusive(&Lock); return; }
-  Drop(); Text = text; NameEnd = NameOf(Text); Cursor = Count = 0; Serial++; Begun = false;
-  Known = Follows() && Root && Whole(Text) && Screen(&w, &h); Hidden = Known && Hide;
+  bool more = !Waiting.empty() && Waiting.size() < 24; for (const Late &l : Waiting) more &= l.text != text; // else the page is drawn anew
+  if (more) Carry = true; else Drop();
+  Text = text; NameEnd = NameOf(Text); Cursor = Count = 0; Serial++; Begun = false;
+  Known = Follows() && Root && Whole(Text) && Screen(&w, &h); Hidden = Known && Hide && !(Joining && Shows);
   ReleaseSRWLockExclusive(&Lock);
 }
 // where in the message this piece stands: after the last one. An option or a log row that repeats some of its words comes when the
@@ -357,40 +362,60 @@ static bool Wait(const std::uintptr_t *stack, const char *piece, size_t n, int w
   Cursor = at + n; if (Cursor <= NameEnd) return false;
   if (p.size < 8 || p.size > 200 || Waiting.size() >= 200 || !Start(&Half, stack[2], Around(stack[2], px, py, wide, p.size))) { Drop(); return false; }
   const Box mine{px, py, wide, p.size}; for (size_t i = Own.size(); i-- > 0;) if (Own[i].surface == stack[2] && Meet(Own[i].at, mine)) Own.erase(Own.begin() + i);
-  Waiting.push_back({stack[2], px, py, p.size, p.half, p.ink, piece, std::vector<int>(Widths, Widths + n), wide, {}}); Halved = HalfLate = true; Looks = 0; Thread = GetCurrentThreadId(); InterlockedExchange(&Due, 1); return true;
+  Waiting.push_back({stack[2], px, py, p.size, p.half, p.ink, piece, std::vector<int>(Widths, Widths + n), wide, {}, Text, Serial}); Halved = HalfLate = true; Looks = 0; Thread = GetCurrentThreadId(); InterlockedExchange(&Due, 1); return true;
 }
-/* Where the page stands now: at the place of the last line at once, elsewhere when it stayed there from one look to the next. The line is
-   then one the game drew itself, and TakeBack leaves it out. */
+// one of the last lines stood here
+static bool Home(const Pen &p) { for (size_t i = Said.size(); i-- > 0 && i + 4 >= Said.size();) if (Said[i].x == p.x && Said[i].y == p.y) return true; return false; }
+/* Where the page stands now: at the place of the last lines at once, elsewhere (not `now`) when it stayed there from one look to the next. Its
+   messages are then ones the game drew itself, and TakeBack leaves them out. false = not yet. The lock is held */
+static bool Settled(bool now) {
+  Finish(); std::vector<Pen> pens; std::vector<const MajiroLayers::Copy *> copies;
+  for (const Late &l : Waiting) {
+    std::uintptr_t stack[3] = {0, 0, l.surface}; const MajiroLayers::Copy *by; int w, h; Pen p{l.px, l.py, l.size, l.half, l.ink, 0, 0}; if (Screen(&w, &h) && SameSize(l.surface, w, h)) { p.w = w; p.h = h; }
+    if (!OnScreen(stack, &p, &by)) break;
+    copies.push_back(by); pens.push_back(p);
+  }
+  const bool shown = !pens.empty() && pens.size() == Waiting.size(), home = shown && Home(pens[0]);
+  if (now && !home) return false;
+  const bool stays = home || shown && pens[0].x == LateX && pens[0].y == LateY;
+  LateX = shown ? pens[0].x : -1; LateY = shown ? pens[0].y : -1;
+  if (++Looks > 40) { Msg::Log("ToMe_DRAWRUN engine=majiro body late: its page never settled"); Drop(); return true; }
+  if (!stays) return false;
+  std::vector<Late> page; page.swap(Waiting); std::vector<Patch> shownBy; shownBy.swap(LateCopies); const bool doubt = Doubt; const DWORD log = LogAt; Drop();
+  const std::string text = Text; const unsigned serial = Serial; const bool begun = Begun; std::vector<bool> mine; bool any = false;
+  for (size_t i = 0; i < page.size(); i++) {
+    if (i && page[i].message == page[i - 1].message) { mine.push_back(mine[i - 1]); continue; }
+    Text = page[i].text; mine.push_back((home || !doubt) && !Logged(pens[i])); any |= mine[i];
+  }
+  Msg::Log("ToMe_DRAWRUN engine=majiro body late: %s at %d,%d%s copies=%u", any ? "the dialogue" : "a row of the backlog", pens[0].x, pens[0].y, copies[0] ? " copied" : "", (unsigned)shownBy.size());
+  if (any) {
+    for (size_t i = 0; i < pens.size(); i++) if (mine[i] && Taken(pens[i])) { Leave(); break; }
+    const bool known = Known; Known = true; Hidden = false;
+    for (size_t i = 0; i < page.size(); i++) if (mine[i]) {
+      Late &l = page[i]; if (!i || l.message != page[i - 1].message) Count = 0;
+      Serial = l.message; Say(l.piece.c_str(), l.widths.data(), pens[i], l.surface, l.px, l.py, copies[i]); if (!copies[i] && l.patch.page) Add(std::move(l.patch));
+    }
+    if (page.back().message != serial) { Known = known; Count = 0; } // the message on its way has nothing on the page yet
+    for (Patch &p : shownBy) for (const MajiroLayers::Copy *by : copies) if (by && by->to == p.page) { Add(std::move(p)); break; }
+    Joining = true;
+  }
+  if (page.back().message != serial) Begun = begun;
+  Text = text; Serial = serial; LogAt = log;
+  return true;
+}
 static void __cdecl Settle() {
   AcquireSRWLockExclusive(&Lock);
-  if (Due && Hide && host_connected) {
-    Finish(); std::vector<Pen> pens; std::vector<const MajiroLayers::Copy *> copies;
-    for (const Late &l : Waiting) {
-      std::uintptr_t stack[3] = {0, 0, l.surface}; const MajiroLayers::Copy *by; int w, h; Pen p{l.px, l.py, l.size, l.half, l.ink, 0, 0}; if (Screen(&w, &h) && SameSize(l.surface, w, h)) { p.w = w; p.h = h; }
-      if (!OnScreen(stack, &p, &by)) break;
-      copies.push_back(by); pens.push_back(p);
-    }
-    const bool shown = !pens.empty() && pens.size() == Waiting.size(), home = shown && !Said.empty() && pens[0].x == Said.back().x && pens[0].y == Said.back().y;
-    const bool stays = home || shown && pens[0].x == LateX && pens[0].y == LateY;
-    LateX = shown ? pens[0].x : -1; LateY = shown ? pens[0].y : -1;
-    if (++Looks > 40) { Msg::Log("ToMe_DRAWRUN engine=majiro body late: its page never settled"); Drop(); }
-    else if (stays) {
-      std::vector<Late> page; page.swap(Waiting); std::vector<Patch> shownBy; shownBy.swap(LateCopies); const bool doubt = Doubt; const DWORD log = LogAt; Drop();
-      const bool mine = (home || !doubt) && !Logged(pens[0]);
-      Msg::Log("ToMe_DRAWRUN engine=majiro body late: %s at %d,%d%s copies=%u", mine ? "the dialogue" : "a row of the backlog", pens[0].x, pens[0].y, copies[0] ? " copied" : "", (unsigned)shownBy.size());
-      if (mine) {
-        for (const Pen &p : pens) if (Taken(p)) { Leave(); break; }
-        Known = true; Hidden = false;
-        for (size_t i = 0; i < page.size(); i++) {
-          Late &l = page[i];
-          Say(l.piece.c_str(), l.widths.data(), pens[i], l.surface, l.px, l.py, copies[i]); if (!copies[i] && l.patch.page) Add(std::move(l.patch));
-        }
-        for (Patch &p : shownBy) for (const MajiroLayers::Copy *by : copies) if (by && by->to == p.page) { Add(std::move(p)); break; }
-      }
-      LogAt = log;
-    }
-  }
+  if (Due && Hide && host_connected) Settled(false);
   ReleaseSRWLockExclusive(&Lock);
+}
+/* The first piece of a message whose page still waits with the one before it (one page, two messages: the first drawn before the page shows, the
+   second as it does). The page may stand in its place by now; else both wait. A piece on another page, or in the place of a waiting one, is a new page */
+static void Joined(std::uintptr_t surface, int px, int py, bool screen) {
+  Carry = false; bool same = !Waiting.empty() && Hide && host_connected; for (const Late &l : Waiting) same &= l.surface == surface && !(l.px == px && l.py == py);
+  const unsigned count = Count;
+  if (same && Settled(true)) { Hidden = false; Count = count; }
+  else if (same && !screen && !Doubt) { Known = Hidden = false; Later = true; }
+  else Drop();
 }
 // one call of the string draw, its stack as the hook sees it; `own` = the call inside proc. true = the piece is not drawn
 static bool Take(std::uintptr_t *stack, bool own) {
@@ -401,7 +426,7 @@ static bool Take(std::uintptr_t *stack, bool own) {
   if (!own && n < 2) return false;
   const int wide = Spread((const void *)stack[1], piece, p);
   const int sw = p.w, sh = p.h; const MajiroLayers::Copy *copied = nullptr; bool taken = false; const bool plate = Plate(p), screen = !plate && OnScreen(stack, &p, &copied);
-  AcquireSRWLockExclusive(&Lock); Finish();
+  AcquireSRWLockExclusive(&Lock); Finish(); if (Carry && own && !plate) Joined(stack[2], px, py, screen);
   if (Known && screen && !plate && !Begun && (own || Where(piece, n) != std::string::npos) && !Again(piece, p) && Logged(p)) { Known = Hidden = false; Later = Doubt = true; }
   const bool again = Known && Again(piece, p);
   size_t at = Known && !again ? Where(piece, n) : std::string::npos;

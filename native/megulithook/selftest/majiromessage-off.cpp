@@ -187,6 +187,19 @@ static void Copying(int *sprite, int *shownBy) {
   std::fill(late.begin(), late.end(), 7u); place(page, 0, 0); MajiroBody::Message(full); MajiroBody::Message(part); game(part, 30, 10); Check(!body(), "back from it, the page not in its place yet");
   place(page, 0, 600); look(); Check(body() == 1 && lines(7) == 1024 * 100 && Lines.back().find("pen=30,610,24") != std::string::npos, "back in the dialogue the line is taken back where it stands");
   InterlockedExchange(&MajiroBody::Hide, 0); MajiroBody::GiveBack(); Check(lines(2) == 72 * 24, "and given back when the hide goes off");
+  // a page of two messages: the first is drawn before the page shows, the second as it does (back from the backlog of an older game), or both before
+  MajiroBody::ByRow = false; const char *one = "\x8f\x48\x82\xcc\x8a\x43", *two = "\x82\xf0\x8c\xa9\x82\xe9\x81\x42";
+  MajiroBody::LogAt = 0;
+  for (int pass = 0; pass < 3; pass++) {
+   MajiroBody::Clear(); std::fill(late.begin(), late.end(), 7u); InterlockedExchange(&MajiroBody::Hide, 1); Lines.clear(); place(pass ? nullptr : page, 0, 600);
+   MajiroBody::Message(one); const bool first = game(one, 30, 10); if (pass == 1) place(page, 0, 600);
+   MajiroBody::Message(two); const bool second = game(two, 30, 40); if (!pass) { Check(first && second && body() == 2, "both left out as they are drawn"); continue; }
+   place(page, 0, 600); look(); look(); size_t a = 0, b = 0;
+   for (size_t i = 0; i < Lines.size(); i++) { if (Lines[i].find("body=") == std::string::npos) continue; if (Lines[i].find("pen=30,610,") != std::string::npos) a = i + 1; if (Lines[i].find("pen=30,640,") != std::string::npos) b = i + 1; }
+   Check(a && b > a && body() == 2 && lines(7) == 1024 * 100, pass == 1 ? "the second comes as the page shows: both are taken over, in order" : "both wait for the page and are taken over together");
+   InterlockedExchange(&MajiroBody::Hide, 0); MajiroBody::GiveBack(); Check(lines(2) == (72 + 96) * 24, "and both are given back");
+  }
+  MajiroBody::ByRow = true;
   // the same with a page that is copied onto the shown one (Closed GAME): drawn before any copy, typed in two copies, drawn twice
   MajiroBody::Clear(); Fresh(); Lines.clear(); InterlockedExchange(&MajiroBody::Hide, 1); sprite[0] = (int)shown; sprite[3] = 400; sprite[6] = 200; sprite[7] = 600;
   for (auto &c : MajiroLayers::Copies) c = {};
