@@ -294,9 +294,12 @@ async function backlog(p) {
   for (let k = 0; k < 3; k++) { await desk('wheel', 1); await sleep(300); } await sleep(900); await desk('grab', 'log'); const d = await desk('diff', 'nolog', 'log', ...g.client), q = await probe(); await shot('backlog', { box: g.client, frame: 'log' });
   const L = R.backlog = { changed: d, calm, text: q.text.slice(0, 40), chars: q.rects.length }; if (d < calm * 1.5 + .01) return; /* no log on the wheel: nothing to leave, and a right click would open the menu */
   await shutOwn(); // MeguLit's own log may be the one that came
-  const back = async () => { await desk('grab', 'after'); return L.left = await desk('diff', 'nolog', 'after', ...g.client), L.back = L.left < calm * 1.5 + .006 && L.left < d * .5; };
+  const top = [g.client[0], g.client[1], g.client[2], g.client[3] >> 1], back = async () => { await desk('grab', 'after'); return L.left = await desk('diff', 'nolog', 'after', ...g.client), L.back = L.left < calm * 1.5 + .006 && L.left < d * .5; };
   // down the wheel first, one turn at a time (some logs go back line by line in the text box itself and end there); a log of its own page closes on a right click
-  await back(); for (let k = 0; k < 6 && !L.back; k++) { await desk('wheel', -1); await sleep(900); await back(); }
+  await back(); for (let k = 0; k < 6 && !L.back; k++) { await desk('grab', 'turn'); await desk('wheel', -1); await sleep(900); if (await back()) break;
+    // the scene is the one from before and the wheel has nothing left to turn: out of the log, though the line itself did not come back as it was
+    if (await desk('diff', 'nolog', 'after', ...top) < calm * 1.5 + .003 && await desk('diff', 'turn', 'after', ...g.client) < calm * 1.5 + .001) { L.back = true; const t = (await probe()).text; if (!t || t === p.text) L.lost = L.left; }
+  }
   for (let k = 0; k < 2 && !MENU && !L.back; k++) { await at(g, .5, .35, 'right'); await sleep(1500); await back(); }
   await shot('backlog-closed', { box: g.client, frame: 'after' });
 }
@@ -320,7 +323,7 @@ function judge() {
   if (part(l => !TRANSLATED(l.cn), .3)) why('no-translation', L.filter(l => !TRANSLATED(l.cn)).length + '/' + L.length);
   if (part(l => l.outside, 0)) why('outside'); if (part(l => l.stale.length, 0)) why('ghost', L.find(l => l.stale.length).stale[0]);
   if (R.off) { if (R.off.diff < .001) why('hotkey-dead'); else if (R.off.ink < .03 || R.off.ink < median(L.map(l => l.on)) * .3) why('offset', R.off.ink); if (!R.off.back) why('not-back-after-off'); }
-  if (R.backlog && R.backlog.back === false) why('log-open', R.backlog.left);
+  if (R.backlog && R.backlog.back === false) why('log-open', R.backlog.left); if (R.backlog && R.backlog.lost) why('lost-after-log', R.backlog.lost);
   if (R.word && !R.word.popup) why('word-dead'); if (R.word && !R.word.sameLine) why('word-click-advanced'); if (R.stuck) why('stuck');
   if (R.choices.some(c => c.items.length && !c.taken)) why('choice-dead');
   if (R.exit && (!R.exit.megulitGone || !R.exit.gameAlive)) why('exit', JSON.stringify({ megulitGone: R.exit.megulitGone, gameAlive: R.exit.gameAlive, after: R.exit.after }));

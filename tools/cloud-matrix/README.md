@@ -32,6 +32,7 @@
 | `megulit-panel-open` | MeguLit 的菜单或对话记录开着，脚本点关闭也没关掉 |
 | `card-open` | 点词卡片点了 × 还没关掉 |
 | `log-open` | 游戏自己的回想没退回正文，按 Alt+H 和关掉后的恢复没法判，这两项不下结论 |
+| `lost-after-log` | 从游戏的回想退回正文后，当前句和进去之前不一样：没画回来，或缺字 |
 | `stuck` / `lost-line` | 推不动了 / 有几句没画 |
 | `download` `unpack` `no-program` `no-window` `game-exited` `dialog` | 样本自己没跑起来。结果里的 `alone` 是同一个程序不带 MeguLit 单独启动的情况，用来分清是机器缺东西还是 MeguLit 的问题 |
 | （结果里的 `firstStart`） | 有的游戏在新机器上第一次启动会自己退出，不开 MeguLit 也一样，第二次正常。这时再启动一次，结论按第二次算，第一次的原因和崩溃记录记在这里 |
