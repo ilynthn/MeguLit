@@ -45,7 +45,16 @@ static void Fill(Box &b, const std::vector<int> &codes, size_t shown, int linked
 static std::string Spoken; static void __cdecl Keep(const char *s) { Spoken = s; }
 static bool Listen() { void *was; return MH_CreateHook((void *)&BodyStream::Speak, (void *)Keep, &was) == MH_OK && MH_EnableHook((void *)&BodyStream::Speak) == MH_OK; }
 static size_t Drawn(Box &b) { Seen.clear(); Paint(&b); return Seen.size(); }
+// the parts of the routine that measures a character, as two builds have them: they hold the style in another register
+static bool Measured(std::vector<unsigned char> code) {
+  code.resize(0x200); LiveMakerBodySig::Hit h; const unsigned at = P(code.data());
+  return LiveMakerBodySig::Measure({code.data(), at, 0x200, at, 0x200}, &h) && h.size == 0x14 && h.baseSize == 4 && h.border == 0x28 && h.shadow == 0x2c && h.baseBorder == 0x90 && h.baseShadow == 0x94;
+}
 int main() {
+  Check(Measured({0x85, 0xdb, 0x74, 8, 0x8b, 0x43, 0x14, 0x89, 0x47, 4, 0xeb, 5, 0x33, 0xc0, 0x89, 0x47, 4, 0x83, 0x7f, 4, 0, 0x75, 9, 0x8b, 0x46, 0x10, 0x8b, 0x40, 4, 0x89, 0x47, 4,
+      0x83, 0x7b, 0x28, 0, 0x7d, 0x1d, 0x8b, 0x46, 0x10, 0x8b, 0x80, 0x90, 0, 0, 0, 3, 0xc0, 1, 7, 0x83, 0x7b, 0x2c, 0, 0x7d, 0x19, 0x8b, 0x46, 0x10, 0x8b, 0x80, 0x94, 0, 0, 0, 1, 7}), "the size, outline and shadow are read out of the measuring routine");
+  Check(Measured({0x85, 0xf6, 0x74, 8, 0x8b, 0x46, 0x14, 0x89, 0x47, 4, 0xeb, 5, 0x33, 0xc0, 0x89, 0x47, 4, 0x83, 0x7f, 4, 0, 0x75, 9, 0x8b, 0x43, 0x10, 0x8b, 0x40, 4, 0x89, 0x47, 4,
+      0x83, 0x7e, 0x28, 0, 0x7d, 0x1d, 0x8b, 0x43, 0x10, 0x8b, 0x80, 0x90, 0, 0, 0, 3, 0xc0, 1, 7, 0x83, 0x7e, 0x2c, 0, 0x7d, 0x19, 0x8b, 0x43, 0x10, 0x8b, 0x80, 0x94, 0, 0, 0, 1, 7}), "also in the build that swapped the registers");
   ListClass[2] = P(&Count); ListClass[3] = P(&Item); CanvasClass[0x34 / 4] = 0; BoxClass[0] = 0;
   GlyphClass[0x10 / 4] = P(&W); GlyphClass[0x14 / 4] = P(&H); GlyphClass[0x30 / 4] = P(&Ink); GlyphClass[0x58 / 4] = P(&Code); GlyphClass[0x78 / 4] = P(&X); GlyphClass[0x7c / 4] = P(&Y);
   GlyphClass[OpacitySlot / 4] = P(&Opacity); GlyphClass[DrawSlot / 4] = P(&DrawStub);
