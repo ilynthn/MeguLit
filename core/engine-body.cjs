@@ -56,24 +56,28 @@ function typing(h,m){
  const t=s.typing;
  if(!t||t.key!==m.typing||t.cells.length!==m.at||m.at+m.cells.length>MAX_CELLS)return;
  t.cells.push(...m.cells);
- const em=knownEm(s,t.cells);/* the size the whole line will have: 21 px boxes of a 22 px font were typed at 21 and grew when the line was whole */
+ const em=knownEm(s,t.cells,exactSize(h));/* the size the whole line will have: 21 px boxes of a 22 px font were typed at 21 and grew when the line was whole */
  const row={type:'hookCharRects',engine:m.engine,...(em?{em}:{}),line:s.message?.key===m.typing?s.message.line:s.line+1,hidden:true,typing:true,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:t.cells.map(c=>c.rect),color:m.color,look:m.look,text:t.cells.map(c=>c.ch).join('')};
  h.lineOnPage?.(row);h.emit(row);
 }
 /* the same font size, and the letters of a proportional font moved the middle width (a Majiro game nobody calibrated, cloud run: 31, two characters
    more and 32, and the whole line changed its size): the size first seen for boxes as high stays */
 const SAME_EM=.15;
+/* engine layer sizeIsEm: the size in the record is the font's own, and a proportional font (「うっせぇぇ」 18 px wide, 24 px font) says nothing else about it */
+const exactSize=h=>Profiles.loadEngine(h.profile?.engine)?.sizeIsEm===true;
 /* the font size of a row with no full-width character (「>>8」 on 素晴らしき日々's message boards): its boxes are half as wide and higher than
    the font, so the size is the one the last row with boxes as high was set in; 0: the boxes say it themselves, or nothing is known */
 const WIDE=/[\u3000-\u30ff\u3400-\u9fff\uff01-\uff60]/,middle=v=>v.sort((a,b)=>a-b)[v.length>>1];
-function emOf(s,cells){
- const high=middle(cells.map(c=>c.rect[3])),wide=cells.filter(c=>WIDE.test(c.ch)).map(c=>c.rect[2]);
+function emOf(s,cells,exact=false){
+ const high=middle(cells.map(c=>c.rect[3]));if(exact)return high;
+ const wide=cells.filter(c=>WIDE.test(c.ch)).map(c=>c.rect[2]);
  if(wide.length){const em=middle(wide),was=(s.ems??=new Map()).get(high);if(was&&was!==em&&Math.abs(em-was)<=was*SAME_EM)return was;s.ems.set(high,em);if(s.ems.size>32)s.ems.delete(s.ems.keys().next().value);
   return wide.filter(w=>w!==em).length*3>wide.length?em:0;}/* told for every row of such a font: a sentence over two messages has one size */
  return s.ems?.get(high)||0;
 }
 /* the same size for a row of which only the first characters are there: too few to say a new size, so nothing is noted */
-function knownEm(s,cells){
+function knownEm(s,cells,exact=false){
+ if(exact)return middle(cells.map(c=>c.rect[3]));
  const was=s.ems?.get(middle(cells.map(c=>c.rect[3])))||0,wide=cells.filter(c=>WIDE.test(c.ch)).map(c=>c.rect[2]);
  return was&&(!wide.length||Math.abs(middle(wide)-was)<=was*SAME_EM)?was:0;
 }
@@ -95,7 +99,7 @@ function typed(s,m){
 function publish(h){
  const s=state(h),m=s.message,cells=typed(s,m),text=cells.map(c=>c.ch).join('');
  if(!text.trim())return;
- const em=emOf(s,cells),line={engine:h.profile.engine,line:m.line,hidden:true,...(em?{em}:{}),sw:m.canvas[0],sh:m.canvas[1],rects:cells.map(c=>c.rect),color:m.color,look:m.look,text};
+ const em=emOf(s,cells,exactSize(h)),line={engine:h.profile.engine,line:m.line,hidden:true,...(em?{em}:{}),sw:m.canvas[0],sh:m.canvas[1],rects:cells.map(c=>c.rect),color:m.color,look:m.look,text};
  let record;
  try{record=formatChars({...line,ruby:m.ruby});}catch{record=formatChars(line);}/* a reading the record cannot carry: the line goes without */
  if(m.sent===record)return;
@@ -166,6 +170,20 @@ function current(h,text){
  const s=h.engineBody;if(!s||!allowed(h))return null;
  const m=s.message&&!(s.typing?.key>s.message.key)?s.message:s.typing,bare=t=>String(t||'').replace(/[\s\u3000]+/g,'');
  return m&&bare(m.cells.map(c=>c.ch).join(''))===bare(text)?m:null;
+}
+/* the hook folds a text of one character repeated (「…………」) to that character before it is handed over: the message the engine has just put on
+   the page says how many there were */
+function unfolded(h,text){
+ const m=allowed(h)&&h.engineBody?.message,line=m?m.cells.map(c=>c.ch).join('').replace(/[\s\u3000]+/g,''):'',chars=[...new Set(String(text||'').replace(/[\s\u3000]+/g,''))];
+ return chars.length===1&&line.length>[...text].length&&[...line].every(c=>c===chars[0])?line:text;
+}
+/* a piece of the line the game is still typing, from a stream that has no whole lines (the system's text conversion: 「幸福が永遠に続けと、」, each
+   character twice from the glyph calls): the sentence is not said yet, so nothing else knows that it is one, and it was looked for as an option */
+function piece(h,text){
+ const s=h.engineBody,t=s?.typing;if(!t||!allowed(h)||s.message?.key>=t.key)return false;
+ const line=t.cells.map(c=>c.ch).filter(c=>c.trim()).join(''),want=[...String(text||'').replace(/\s+/g,'')];
+ const once=want.length%2===0&&want.every((c,i)=>i%2?c===want[i-1]:true)?want.filter((c,i)=>i%2===0).join(''):'';
+ return !!want.length&&(line.includes(want.join(''))||!!once&&line.includes(once));
 }
 /* A fast skip can end on a line the text stream never hands over (素晴らしき日々: the last lines before a choice). The engine's own record says
    which message is on the page: once the skip key is up and it has stood there without its line, it is delivered from the record */
@@ -270,4 +288,4 @@ function receive(h,line){
 }
 /* a line this module placed is on the game's page now */
 const standing=h=>!!h&&allowed(h)&&!!h.engineBody?.shown;
-module.exports={whole,grown,putBack,stands,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,current,turned,unsaid,reset};
+module.exports={whole,grown,putBack,stands,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,current,piece,unfolded,turned,unsaid,reset};

@@ -23,7 +23,7 @@ static OutlineFn RealA = nullptr, RealW = nullptr;
 enum : unsigned long { Quiet = 250, Rest = 600 };
 enum : size_t { Tries = 400 };        // characters after which a text without a pen is left alone
 struct Lane {                          // the characters of one call, one depth, one size
-  uintptr_t back, sp; double cell, rise, tall; unsigned long last = 0; size_t total = 0, tried = 0; bool dead = false;
+  uintptr_t back, sp; double cell, rise, tall; unsigned long last = 0; size_t total = 0, tried = 0; bool dead = false; int missed = 0;
   std::vector<int> bases; std::vector<Shot> shots; std::vector<Pen> pens;
 };
 struct Letter { long x, y, w, size; std::string text; unsigned run; };
@@ -152,9 +152,19 @@ static bool Take(const Call &c, Lane &l) {
   Now.glyphs.push_back({{x, y, (std::max)(1L, (long)c.gm->gmCellIncX / pen.scale), Utf8(c.ch)}, size, Where.rgb});
   Readings(); Page.show(Now, c.now); return Active;
 }
+// one reading seen in the picture is enough where all that fitted it say the same place now; else a second one decides
+static bool Agree(const unsigned *stack) {
+  double x = 0, y = 0, a, b;
+  for (size_t i = 0; i < Pairs.size(); i++) {
+    if (!Value(stack, SmallBases, Pairs[i].x, &a) || !Value(stack, SmallBases, Pairs[i].y, &b)) return false;
+    if (!i) { x = a; y = b; } else if (a != x || b != y || Pairs[i].down != Pairs[0].down) return false;
+  }
+  return !Pairs.empty();
+}
 // small characters while the dialogue is written: its readings
 static bool TakeSmall(const Call &c, Lane &l) {
   const double em = l.cell / l.pens[0].scale; if (!AfterSmall) { Runs++; AfterSmall = true; }
+  if (Confirmed == 1 && Agree(c.stack)) Confirmed = 2;
   if (Confirmed >= 2) {
     double x, y; if (!Value(c.stack, SmallBases, Pairs[0].x, &x) || !Value(c.stack, SmallBases, Pairs[0].y, &y) || y > Last.y - em * 0.2 || y < Last.y - em * 1.8 || !Fresh) return false;
     const long size = std::lround(c.cell / l.pens[0].scale);
@@ -214,19 +224,21 @@ static void Search(unsigned long now) {
     if (r.page != page || !(Look ? Look(&p) : Grab(&p))) continue;
     std::vector<GlyphPen::Pair> left = GlyphPen::Small(p, r.shots, r.over, Pairs.empty() ? nullptr : &Pairs); double x = 0;
     if (left.empty() || !GlyphPen::Read(r.shots[0].words, left[0].x, &x)) continue;
-    Alone([&] { if (!Confirmed || x != PairX) { Pairs = left; PairX = x; if (++Confirmed == 2) Msg::Log("ToMe_DRAWRUN engine=gdi readings placed"); } return 0; });
+    Alone([&] { if (!Confirmed || x != PairX) { Pairs = left; PairX = x; Confirmed++; Msg::Log("ToMe_DRAWRUN engine=gdi readings placed (%d)", (int)left.size()); } return 0; });
   }
   if (at < 0) return;
   std::vector<Pen> pens = GlyphPen::Solve(l.shots); if (pens.empty()) return;
-  GlyphPen::Place best; Pen pen = pens[0]; const bool seen = Look ? Look(&p) : Grab(&p);
+  GlyphPen::Place best; Pen pen = pens[0]; const bool seen = Look ? Look(&p) : Grab(&p); bool tried = false;
   if (seen) for (const Pen &q : pens) {
     const double em = l.cell / q.scale; size_t from = 0; bool rows = false; for (size_t i = 1; i < q.at.size(); i++) if (GlyphPen::Turns(q.at[i - 1], q.at[i], em)) from = i;
     for (size_t i = from + 1; i < q.at.size(); i++) rows |= q.at[i].y > q.at[i - 1].y + em / 2;
     if (!rows || q.at.size() - from < 8) continue; // one row says nothing about the step to the next
-    const GlyphPen::Place w = GlyphPen::Locate(p, l.shots, q, from); if (w.found && w.score > best.score + 0.02) { best = w; pen = q; }
+    tried = true; const GlyphPen::Place w = GlyphPen::Locate(p, l.shots, q, from); if (w.found && w.score > best.score + 0.02) { best = w; pen = q; }
   }
   Alone([&] {
     Lane &x = Lanes[at]; if (x.total != x.tried) return 0; // it went on meanwhile: the picture may be of the next page
+    // pages of one row each have more numbers that look like a pen: the picture decides. Only a text whose picture cannot be had is taken for its words alone
+    if (!best.found && Mine < 0 && (!tried || ++x.missed < 4)) return 0;
     if (Mine < 0) { x.pens = {pen}; Any = false; Mine = at; InterlockedExchange(&FoundOne, 1); Msg::Log("ToMe_DRAWRUN engine=gdi body: text at %x size %d/%d", (unsigned)x.back, (int)x.cell, pen.scale); }
     if (!best.found) return 0;
     x.pens = {pen}; Where = best; Width = p.w; Height = p.h; Placed = true; Fresh = false; Said.clear();

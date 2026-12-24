@@ -144,3 +144,40 @@ test('认得的引擎不会被它换掉：引擎的差分和流照旧',()=>{
  const before=JSON.stringify(h.bridgeProfile());h.learnEngine('gdi');
  assert.equal(h.profile.engine,'kirikiri');assert.equal(JSON.stringify(h.bridgeProfile()),before);
 });
+
+test('比例字体的一行：字号用引擎侧说的，不按字宽猜小',()=>{
+ const p=Profiles.profileFor({engine:'gdi',exe:'game.exe',layoutReady:'gdi'}),out=[];
+ const h=bridge(p,{hidingWanted:true,gamePid:()=>7,charRects:r=>out.push(r),emit:r=>out.push(r),trace(){},deliverBody(){}});
+ B.receive(h,'ToMe_DRAWRUN engine=gdi typing=1 at=0 canvas=800,600 size=24 color=ffffffff pen=80,470,18;98,470,17;115,470,18;133,470,18 text=うっせぇ');
+ B.receive(h,'ToMe_DRAWRUN engine=gdi body=1 at=0 canvas=800,600 size=24 color=ffffffff pen=80,470,18;98,470,17;115,470,18;133,470,18 text=うっせぇ');
+ B.reset(h);
+ assert.equal(out.find(r=>r.typing).em,24);
+ assert.match(out.find(r=>typeof r==='string'),/ em=24 /);
+});
+
+/* 2026-12-25 同一部：「…………」被当成画了两遍折成「……」，又被当成菜单帮助文字丢掉、换去转码流，画面上空了 6 秒，旧句子还画了回来 */
+test('只有省略号的一句也是台词：引擎记录里就在画面上，不折半，不当菜单丢掉，也不换流',t=>{
+ const g=live(t,Profiles.profileFor({engine:'gdi',exe:'game.exe',layoutReady:'gdi'}),{client:[800,600]}),h=g.hook,notes=[],picked=[];let at=1e6;h.now=()=>at;
+ h.trace=s=>notes.push(s);h.select=id=>picked.push(id);h.process={};h.flowPage=true;
+ h.state.hookThreads=[{id:'own',name:'MeguLitBody',selected:true,sample:'…………'},{id:'conv',name:'MultiByteToWideChar',sample:'出るまで鳴り続ける。'}];
+ const line=(key,text)=>{at+=4000;B.receive(h,body('gdi',key,0,[...text].length,80,470,text));h.source({text:'…'/* the hook folds a text of one repeated character */,sourceName:'MeguLitBody',origin:'live'},'MeguLitBody');};
+ line(1,'……');line(2,'…………');
+ assert.equal(h.lastSource,'…………',notes.join('\n'));
+ h.flowStreamCheck();
+ assert.deepEqual(picked,[]);
+});
+test('正在打的一句被别的流切成碎片，不会当成选项去找；真的选项照收',t=>{
+ const g=live(t,Profiles.profileFor({engine:'gdi',exe:'game.exe',layoutReady:'gdi'}),{client:[800,600]}),h=g.hook,tried=[];
+ h.newChoiceCapture=()=>({add:text=>{tried.push(text);return [text];}});
+ [...'この幸福が永遠に続けと、'].forEach((c,i)=>B.receive(h,`ToMe_DRAWRUN engine=gdi typing=5 at=${i} canvas=800,600 size=24 color=ffffffff pen=${80+i*24},470,24 text=${c}`));
+ for(const [text,sourceName] of [['幸福が永遠に続けと、','MultiByteToWideChar'],['永永遠遠にに','GetGlyphOutlineA'],['家に帰る','MultiByteToWideChar']])h.auxText({text,sourceName});
+ assert.deepEqual(tried,['家に帰る']);
+});
+test('停在一句上慢慢读：别的流冒出来的字体名、文件名不算离开对话，这一句不会消失',t=>{
+ const g=live(t,Profiles.profileFor({engine:'gdi',exe:'game.exe',layoutReady:'gdi'}),{client:[800,600]}),h=g.hook;let at=1e6;h.now=()=>at;
+ B.receive(h,body('gdi',1,0,6,80,470,'おっきした？'));h.source({text:'おっきした？',sourceName:'MeguLitBody',origin:'live'},'MeguLitBody');
+ assert.equal(h.lastSource,'おっきした？');
+ h.state.hookThreads=['MENU','ole32.dll','ＭＳ ゴシック'].map((sample,i)=>({id:'s'+i,name:'WideCharToMultiByte',sample}));
+ at+=26000;assert.equal(h.leaveCheck(),false);
+ assert.equal(h.lastSource,'おっきした？');
+});

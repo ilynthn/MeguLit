@@ -50,5 +50,5 @@ test('只按名字认得、程序是另一版的（重装、再版）：引擎�
 test('观察器编进 32 位钩子，在识别引擎时启动',()=>{
  assert.match(read('native/megulithook/build-x86.cmd'),/RugpBody\.h RugpBodySig\.h/);
  assert.match(read('native/megulithook/enginecontrol.cpp'),/^ {4}RugpBody::Arm\(\);/m);
- assert.match(read('native/HookBridge.cs'),/ToMe_DRAWRUN engine=\([a-z|]*\|rugp\) \(\?:body\|shown\|typing/,'桥要放行它的记录');
+ assert.match(read('native/HookBridge.cs'),/ToMe_DRAWRUN engine=\([a-z|]*\|rugp[a-z|]*\) \(\?:body\|shown\|typing/,'桥要放行它的记录');
 });

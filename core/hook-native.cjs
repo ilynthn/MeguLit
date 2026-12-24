@@ -1292,6 +1292,7 @@ class HookNative{
      (「りかこ」 and a piece of the line) were located as a two-option choice */
   if(this.kemcoOwnsText)return;
   if(EngineLines.past(this,m.text)){this.trace('choice aux skipped: a sentence that was read');return;}
+  if(require('./engine-body.cjs').piece(this,m.text)){this.trace('choice aux skipped: a piece of the line being typed');return;}
   this.lastAuxText={text:String(m.text),at:this.now()};if(this.scriptOptionsAfterLine(m.text))return;
   /* 2026-11-15 (死に逝く君、館に芽吹く憎悪: the side stream's 「X　X　」 frame came 4-25 ms before the dialogue stream's line, was located
      as art text and drawn translated next to the subtitle): a side-stream text waits until the dialogue line of that moment
@@ -1619,6 +1620,7 @@ class HookNative{
      script's text: delivered, hidden, redrawn in place and translated like every other line. Only replacement characters
      and code-page mojibake stay unreadable there. */
   /* user: 「按照剧本来上遮罩防止误杀」 - a line the game's own script holds exactly is its text, whatever it looks like */
+  if(m.sourceName===require('./engine-body.cjs').OWN_STREAM&&typeof m.text==='string')m={...m,text:require('./engine-body.cjs').unfolded(this,m.text)};
   let scripted=false;if(typeof m.text==='string'&&this.originalText){try{const r=this.resolveSource(String(m.text).trim());scripted=!!r&&r.status==='exact';}catch{}}
   const pageParts=this.filterHookRedraws()?this.pageScriptParts(m.text):[];
   const authored=semanticBody||pageParts.length===1||pageParts.length>1&&this.pageNvl();
@@ -1639,7 +1641,10 @@ class HookNative{
   const frame=authored?m.text:require('./language-tracks.cjs').japaneseTrack(LineOnce.stripStageNotes(scriptSource(cleanSource(m.text,name,String(m.sourceCode||''))),this.captionOptions()));
   const stream=String(m.sourceCode||m.sourceName||name||'');this.sourceStream=stream;
   let drawn=frame;
-  if(!authored){
+  /* the engine's own record of its page holds this very text: 「…………」 is four characters, not two drawn twice, and no menu's help either
+     (a game without a known engine: every line of dots was dropped, and the stream given up for one without whole lines) */
+  const onPage=!!require('./engine-body.cjs').current(this,m.text);
+  if(!authored&&!onPage){
    drawn=this.repeats.normalize(stream,frame);
    const rc=require('./ruby-copies.cjs').collapse(drawn);if(rc){this.trace('source ruby copies folded ('+rc.copies+')');/* the readings of the folded copies go to the furigana */for(const pair of LineOnce.collapse(drawn).ruby)if(!ruby.some(q=>q[0]===pair[0]))ruby.push(pair);drawn=rc.text;}
   /* E408 one frame holding the line twice (redraw), collapsed only on same-stream evidence.
@@ -1662,7 +1667,7 @@ class HookNative{
      and was read as a story line, and one line once arrived twice in one piece. Text without any Japanese is menu/help text here, and a line made of
      the same sentence twice is that sentence. */
   /* 2026-11-19 (ファタモルガーナの館 live: 「館がある」 read from the picture went back to the art path and was shown nowhere with artText off) a line the art scan read is already a card: it is shown as it is */
-  if(this.flowPage&&m.origin!=='ocr'){if(!this.flowStory(text)){
+  if(this.flowPage&&m.origin!=='ocr'&&!onPage){if(!this.flowStory(text)){
     /* E532 (user: ファタモルガーナの館 opening 「館がある」「聖なるかな」 stayed Japanese only): a short Japanese card with no sentence stop is
        opening/title-card text, not menu help. It goes to the art path (located on the picture, translated in the original's style)
        and the selected stream stays: switching on every card made the streams flip every 2 s and resend the story line. */
@@ -2100,7 +2105,7 @@ class HookNative{
      Latin with katakana ruby) falls through to the layout test instead of being dropped. The hint test sees the indent. */
   try{const r=this.originalText?this.resolveSource(t):null;if(r&&(r.status&&r.status!=='none'||r.method==='untranslated'))return true;}catch{}
   return /^[\u3000「『“（(]/.test(String(text||''))||/[。！？!?…」』”）)―]$/.test(t);}
- flowStreamCheck(now=false){if(!this.flowPage||!this.process)return false;const threads=this.state.hookThreads||[],cur=threads.find(t=>t.selected);if(!cur||!now&&(!cur.sample||this.flowStory(cur.sample)))return false;
+ flowStreamCheck(now=false){if(!this.flowPage||!this.process)return false;const threads=this.state.hookThreads||[],cur=threads.find(t=>t.selected);if(!cur||cur.name===require('./engine-body.cjs').OWN_STREAM||!now&&(!cur.sample||this.flowStory(cur.sample)))return false;
   const next=threads.filter(t=>t.id!==cur.id&&t.sample&&this.flowStory(t.sample)).sort((a,b)=>(b.embeddable===true)-(a.embeddable===true))[0];if(!next)return false;
   if(this.flowSwitchAt&&this.now()-this.flowSwitchAt<2000)return false;this.flowSwitchAt=this.now();this.trace('flow page: selected stream carries menu/help text, switching to '+next.id);this.select(next.id);return true;}
  /* E350 (user, WoH: hovering the top control bar filled the page with its tooltips, run together). Control hints are short

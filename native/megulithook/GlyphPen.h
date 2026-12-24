@@ -122,13 +122,19 @@ inline Place Locate(const Picture &p, const std::vector<Shot> &shots, const Pen 
   size_t ink = 0; for (const Dot &d : dots) ink += d.ink; if (ink < 24 || right - left > p.w || low - top > p.h) return best;
   // the first dots tried are from all over the text, not from one character
   std::vector<Dot> spread; for (size_t s = 0; s < 7; s++) for (size_t i = s; i < ink; i += 7) spread.push_back(dots[i]);
-  const size_t may = ink / 4;
+  // and beside each a place without ink: on a plain ground the first few of them end the search at once
+  std::vector<Dot> plain(dots.begin() + ink, dots.end()); if (plain.size() < 8) return best;
+  std::vector<Dot> bare; for (size_t s = 0; s < 7; s++) for (size_t i = s; i < plain.size(); i += 7) bare.push_back(plain[i]);
+  const size_t may = ink / 4, mayPlain = bare.size() * 3 / 10;
   for (int dy = -top; dy <= p.h - low; dy++) for (int dx = -left; dx <= p.w - right; dx++) {
     size_t good = 0;
     for (int first = 0; first < 3; first++) {
-      const unsigned c = p.get(spread[first].x + dx, spread[first].y + dy); size_t miss = 0;
-      for (const Dot &d : spread) if (Apart(p.get(d.x + dx, d.y + dy), c) > 40 && ++miss > may) break;
-      if (miss <= may) { good = ink - miss; break; }
+      const unsigned c = p.get(spread[first].x + dx, spread[first].y + dy); size_t miss = 0, same = 0;
+      for (size_t i = 0; i < (std::max)(ink, bare.size()) && miss <= may && same <= mayPlain; i++) {
+        if (i < bare.size() && Apart(p.get(bare[i].x + dx, bare[i].y + dy), c) <= 40) same++;
+        if (i < ink && Apart(p.get(spread[i].x + dx, spread[i].y + dy), c) > 40) miss++;
+      }
+      if (miss <= may && same <= mayPlain) { good = ink - miss; break; }
     }
     if (!good) continue;
     double sum = 0; int count = 0, low9 = 0; for (size_t i = 0; i < inks.size(); i++) if (inks[i].w) { const double a = std::fabs(Agrees(p, inks[i], (int)at[i].x + inks[i].x + dx, (int)at[i].y + inks[i].y + dy)); sum += a; count++; if (a < 0.4) low9++; }

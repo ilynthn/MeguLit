@@ -55,6 +55,9 @@ int main() {
   Check(Install(), "the program's own import of GetGlyphOutlineA is watched");
   Type(L"「履歴の一行目はいつもこうして\n　一度に全部出てくるのです」", 0); Wait(false, 400);
   Check(!Logged("engine=gdi"), "text that stands there all at once is not known to be the dialogue");
+  // pages of one row, and a number beside the pen that grows from page to page like a row does
+  for (int i = 0; i < 3; i++) { Message.other[0] = 100 + i * 30; Type(L"一行だけの短い台詞です。", 12); Wait(false, 350); }
+  Check(!Logged("engine=gdi"), "a number that only looks like the rows' place is not taken for it");
   Label(Plate, L"束さん", 200, 10);
   Type(L"深いまどろみを打ち消すように、\n携帯のアラームが鳴りました。", 12); const size_t first = InkOf(Paper); Wait(false, 500);
   Check(first > 500 && Logged("engine=gdi found"), "the typed text is found while the game still shows it");
@@ -70,7 +73,7 @@ int main() {
   Label(Plate, L"はい、行きます", 10, 60); Check(InkOf(Plate, 60, 100) > 200, "options stay the game's");
   // readings
   Type(L"この束/たば/はとても\nおぼつかない手つき", 12); Wait(true, 900); Check(InkOf(Paper, 0, 20) > 5, "a reading seen for the first time is still the game's");
-  Type(L"それでも昨日/きのう/は\n晴れていましたから。", 12); Wait(true, 900); Check(Logged("readings placed"), "the place of the readings is known after two of them");
+  Type(L"それでも昨日/きのう/は\n晴れていましたから。", 12); Wait(true, 900); Check(Logged("readings placed"), "the place of the readings is known from the picture");
   Logs.clear(); Type(L"では明日/あす/また\n同じ場所で会おうね。", 12); Wait(true, 900);
   Check(InkOf(Paper) == 0, "then they go with the line"); Check(Logged("ruby=", "text=あす"), "and the reader is told which characters they read");
   Logs.clear(); Wait(false, 60); Check(Logged("cleared="), "the hide goes off: the reader's line goes"); Type(L"次の行はゲームが描きます。", 12); Check(InkOf(Paper) > 300, "the next line is the game's again");
