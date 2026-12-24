@@ -106,3 +106,7 @@ test('库里写的引擎名都认得出来',()=>{
  for(const [name,id] of [['Wolf RPG','wolf'],['Wolf RPG Editor','wolf'],['LiveMaker','livemaker'],['DxLib','dxlib'],['DDSystem','ddsystem'],['Bootup','ddsystem'],['Light.vn','lightvn'],['LightVN','lightvn'],['QLIE','qlie'],['Luca System','luca'],['MED','med'],['HorkEye','horkeye']])
   assert.equal(unseeded(name).engine,id,name);
 });
+/* 哥哥と一緒！: the reading and the translation drawn over an option made of a picture kept the click, and the option could not be picked */
+test('LiveMaker without a seed: a press on what is drawn over an option goes to the game',()=>{
+ for(const ready of [false,true])assert.equal(Profiles.get(unseeded('livemaker',ready),'input.choicesToGame',false),true,'layout found: '+ready);
+});
