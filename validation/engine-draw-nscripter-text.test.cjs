@@ -219,7 +219,7 @@ test('原生：控制文件没要之前不装钩子；只在显示这一段时�
  /* the ruby routine is shared with the lookback: hidden only when the text routine called it */
  assert.match(src,/from >= F\.show && from < F\.end/);
  assert.match(src,/const bool body = want && installed && \(roles & NScripterTextSig::Body\);/);
- assert.match(src,/if \(!body \|\| !hide\) \{ InterlockedExchange\(&Hidden, 0\); InterlockedExchange\(&RubyHidden, 0\); \}/,'switched off: everything is drawn again');
+ assert.match(src,/if \(\(!body \|\| !hide\) && !Placed\) \{ InterlockedExchange\(&Hidden, 0\); InterlockedExchange\(&RubyHidden, 0\); \}/,'switched off: drawn again, but for a piece on its way whose characters are kept and given back');
  for(const b of ['build-x86.cmd','build-x64.cmd'])assert.match(read('native/megulithook/'+b),/\((?=[^)]*X86Flow\.h)[^)]*NScripterText\.h NScripterTextSig\.h/);
 });
 

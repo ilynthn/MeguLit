@@ -141,6 +141,12 @@ int main()
     Check(same, "cell and select routines, their convention and the grid's globals");
     Check(c.pitchX == f.pen.pitchX && c.originX == f.pen.originX && c.pitchY == f.pen.pitchY && c.originY == f.pen.originY && c.canvasW == f.pen.canvasW && c.screenH == f.pen.canvasH, "the options stand on the text's own grid");
     auto without = [&](int skip) { Window bw[5]; int m = 0; for (int k = 0; k < n; k++) if (k != skip) bw[m++] = w[k]; Choice x; return !FindChoice(bw, m, &x, &why); };
+    {
+      const auto script = Bytes(build.script), menu = Bytes(build.menu);
+      Check(ScriptCall(script.data() + script.size(), f.pen) && !ScriptCall(menu.data() + menu.size(), f.pen), "a choice of the script is told from the right-click menu by its call of select");
+      auto bad = script; bad[bad.size() - 5] = 0xff;
+      Check(!ScriptCall(bad.data() + bad.size(), f.pen), "not a direct call: not a choice of the script");
+    }
     Check(without(cell), "no grid conversion, no cell routine");
     Check(without(select), "no caller of cell, no select");
     {
@@ -295,7 +301,7 @@ int main()
     HFONT big = CreateFontA(-72, 36, 0, 0, FW_BOLD, 0, 0, 0, SHIFTJIS_CHARSET, 0, 0, ANTIALIASED_QUALITY, FIXED_PITCH, "");
     HGDIOBJ stock = SelectObject(dc, big); page.Font(dc); SelectObject(dc, stock); DeleteObject(big);
     const char bar[] = "\x81\xa1"; // a filled square
-    page.Add(bar, 2, 100, 200, RGB(255, 0, 0)); page.Add(bar, 2, 100, 200, RGB(255, 0, 0)); page.Add(bar, 2, 126, 200, RGB(0, 255, 0)); page.Add(bar, 2, 60, 300, RGB(255, 255, 255), 1);
+    page.Add(bar, 2, 100, 200, RGB(255, 0, 0)); page.Add(bar, 2, 100, 200, RGB(255, 0, 0)); page.Add(bar, 2, 126, 200, RGB(0, 255, 0)); page.Add(bar, 2, 60, 300, RGB(255, 255, 255), 1, 7);
     Check(page.count == 3 && page.font.lfHeight == -72, "the second, bold draw of a character is the same mark; the font is the game's");
     auto box = [&](int x0, int y0, int x1, int y1, COLORREF c) { GdiFlush(); int k = 0; for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) k += GetPixel(dc, x, y) == c; return k; };
     NScripterGive::Pen pen;
@@ -308,9 +314,10 @@ int main()
     Check(seen.n == 3 && kept && NScripterGive::Gone(dc, seen), "the game painting over it is noticed");
     NScripterGive::Draw(page, page.count, dc, 1280, 960, pen);
     Check(box(200, 400, 252, 452, RGB(255, 0, 0)) > 240, "a client twice the canvas: twice the place and the size");
-    page.Drop(true); const bool noMenu = page.count == 2 && !page.marks[0].id;
-    page.Drop(false);
-    Check(noMenu && !page.count, "a closed menu leaves the dialogue; a turned page leaves nothing");
+    page.DropMenu(8); const bool other = page.count == 3;
+    page.DropMenu(7); const bool noMenu = page.count == 2 && !page.marks[0].id;
+    page.Drop();
+    Check(other && noMenu && !page.count, "a closed menu leaves the dialogue; a turned page leaves nothing");
     SelectObject(dc, was); DeleteObject(bmp); DeleteDC(dc);
   }
   printf("NScripter text: %d failure(s)\n", Failures);

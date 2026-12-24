@@ -10,7 +10,7 @@
 #include <cstring>
 namespace NScripterGive
 {
-  struct Mark { char text[3]; int x, y, id; COLORREF ink; }; // id: 0 the dialogue, 1.. an option of a menu
+  struct Mark { char text[3]; int x, y, id; COLORREF ink; long menu; }; // id: 0 the dialogue, 1.. an option of `menu`
   constexpr int MaxMarks = 2048, MaxProbes = 32;
   struct Page
   {
@@ -23,19 +23,26 @@ namespace NScripterGive
       count = p.count; w = p.w; h = p.h; cell = p.cell; font = p.font; hasFont = p.hasFont;
     }
     // the glyph is drawn enlarged and once more for bold: the same character at the same place is one mark
-    void Add(const char *s, int bytes, int x, int y, COLORREF ink, int id = 0)
+    void Add(const char *s, int bytes, int x, int y, COLORREF ink, int id = 0, long menu = 0)
     {
       if (bytes < 1 || bytes > 2 || count >= MaxMarks) return;
-      for (int i = count - 1; i >= 0 && i >= count - 4; i--) if (marks[i].x == x && marks[i].y == y && marks[i].id == id) return;
+      for (int i = count - 1; i >= 0 && i >= count - 4; i--) if (marks[i].x == x && marks[i].y == y && marks[i].id == id && marks[i].menu == menu) return;
       Mark &m = marks[count++];
       m = {};
       memcpy(m.text, s, bytes);
-      m.x = x; m.y = y; m.id = id; m.ink = ink;
+      m.x = x; m.y = y; m.id = id; m.menu = menu; m.ink = ink;
     }
-    void Drop(bool menu)
+    // the page turned: the options of a choice still up stay
+    void Drop()
     {
       int n = 0;
-      for (int i = 0; i < count; i++) if ((marks[i].id != 0) != menu) marks[n++] = marks[i];
+      for (int i = 0; i < count; i++) if (marks[i].id) marks[n++] = marks[i];
+      count = n;
+    }
+    void DropMenu(long menu)
+    {
+      int n = 0;
+      for (int i = 0; i < count; i++) if (!marks[i].id || marks[i].menu != menu) marks[n++] = marks[i];
       count = n;
     }
     void Font(HDC dc)
