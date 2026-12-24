@@ -75,3 +75,31 @@ test('no verdict from lines the game showed itself, from one line said again, or
  const own=game(t,{engine:'fvp',exe:'Game.exe',official:{placement:{insideClient:true}},officialRev:1});
  for(const l of LINES)own.line(l,none(own));assert.deepEqual(own.said(),[]);
 });
+
+/* 2026-12-25, an old KiriKiri 2 game without KAG: after the lines nobody could place the hide went off, the hook that leaves its text out
+   (MeguLitDrawSkip.h) went on doing so, and the reader had already stepped aside: the box was empty from the fifth line to the eighth */
+test('the hide goes off after a line it hid: the reader keeps the lines until something saw the game draw one, then steps aside',t=>{
+ for(const [name,seen] of [['the hide\'s own hook',g=>g.h.hideHookDrew()],['the picture',g=>g.h.layoutRows({type:'layoutRows',source:LINES[6],cw:1280,ch:720,rows:null,reason:'no text'})],
+   ['the glyph layer',(g,seq)=>g.dots(seq,LINES[6])],['the engine side',(g,seq)=>g.h.charRects(formatChars({engine:'krkr',line:seq,hidden:false,sw:1280,sh:720,rects:[...LINES[6]].map((_,i)=>[100+28*i,560,28,28]),text:LINES[6]}))]]){
+  const g=game(t,{engine:'kirikiri',exe:'Game.exe'}),h=g.h,draws=()=>h.state.hookGameDraws===true;
+  h.state={...h.state,hookThreads:[{id:'52c3a7:0:1c',name:'KiriKiri2',selected:true,hideOnly:true,drawSkipped:40}]};
+  for(const l of LINES.slice(0,3))g.line(l);
+  assert.equal(g.shown(),true,name+': the hide is off');assert.equal(h.profile.placement.calibrateThenHide,true);
+  let n=3;for(const l of LINES.slice(3,6)){g.line(l);n++;assert.equal(draws(),false,name+', line '+n+': nobody has seen the game draw, the reader has the line');
+   assert.equal(h.drawSkipping(),true,'and it is no line the game draws itself');}
+  h.layoutLine(LINES[6]);assert.equal(draws(),false);seen(g,n+1);
+  if(name==='the picture'){assert.equal(draws(),false,'a picture without the line is no proof');h.gameDrewAgain('picture');}
+  assert.equal(draws(),true,name+': the game draws again, one text on screen');
+  if(name==='the engine side')continue;/* it says where the characters are too: the hide comes on again, the reader draws in their place */
+  g.line(LINES[7]);assert.equal(draws(),true,name+': and on the lines after');assert.equal(h.drawSkipping(),false);
+ }
+});
+
+test('Alt+H and back: the line the game drew meanwhile is not drawn over, the next one is the reader\'s',t=>{
+ const g=game(t,{engine:'kirikiri',exe:'Game.exe',official:{placement:{insideClient:true}},officialRev:1}),h=g.h,draws=()=>h.state.hookGameDraws===true;
+ const cover=on=>h.configure(h.preferences,{...h.windowState,coverEnabled:on});
+ g.line(LINES[0]);cover(false);assert.equal(h.enabled,false);cover(true);assert.equal(h.enabled,true);
+ assert.equal(draws(),false,'nothing was drawn by the game: the reader has the line again');
+ cover(false);h.hideHookDrew();cover(true);assert.equal(draws(),true,'the game\'s line stands there');
+ g.line(LINES[1]);assert.equal(draws(),false);
+});

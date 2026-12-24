@@ -85,6 +85,71 @@ static int KrkrDrawEmpty(hook_context *, uintptr_t *stack)
   stack[9] = (uintptr_t)&KrkrEmptyText;
   return n;
 }
+// The same call made again once the hide is off (MeguLitDrawSkip.h GiveBack). DrawText starts with `cmp dword ptr [ebx+main], 0`, ebx
+// the layer: a layer without its main image throws. That offset also tells a layer that is still there (same class, same image) from
+// one the script has thrown away since: per-character layers live for one page.
+static uintptr_t KrkrDrawAt = 0, KrkrMainImage = 0;
+static bool KrkrDrawOffsets(uintptr_t addr)
+{
+  auto code = (const BYTE *)addr;
+  for (int i = 0; i < 0x60; i++)
+    if (code[i] == 0x83 && code[i + 1] == 0xbb && !code[i + 4] && !code[i + 5] && !code[i + 6] && code[i + 7] == 0x75)
+    {
+      KrkrDrawAt = addr;
+      KrkrMainImage = *(DWORD *)(code + i + 2);
+      return true;
+    }
+  return false;
+}
+static bool KrkrDrawKeep(hook_context *context, uintptr_t *stack, MeguLitDrawSkip::Kept *kept)
+{
+  auto text = (kirikiri::ttstr *)stack[9];
+  if (!text || text == &KrkrEmptyText || !text->Ptr)
+    return false;
+  const int n = text->Ptr->Length;
+  if (n <= 0 || n >= (int)ARRAYSIZE(kept->text))
+    return false;
+  memcpy(kept->text, text->Ptr->LongString ? text->Ptr->LongString : text->Ptr->ShortString, n * sizeof(wchar_t));
+  kept->text[n] = 0;
+  kept->length = n;
+  kept->x = (int)context->edx;
+  kept->y = (int)context->ecx;
+  memcpy(kept->words, stack + 1, 8 * sizeof(uintptr_t));
+  kept->words[8] = *(uintptr_t *)context->eax;
+  kept->words[9] = *(uintptr_t *)(context->eax + KrkrMainImage);
+  return true;
+}
+static __declspec(noinline) void KrkrDrawCall(uintptr_t draw, uintptr_t layer, int x, int y, const uintptr_t *words, const void *text)
+{
+  __asm {
+    push text
+    mov esi, words
+    mov edi, 7
+  next:
+    push dword ptr [esi + edi * 4]
+    dec edi
+    jns next
+    mov ebx, draw
+    mov eax, layer
+    mov edx, x
+    mov ecx, y
+    call ebx
+  }
+}
+static bool KrkrDrawAgain(const MeguLitDrawSkip::Kept *kept)
+{
+  if (!KrkrDrawAt || !kept->words[9] || *(uintptr_t *)kept->self != kept->words[8] || *(uintptr_t *)(kept->self + KrkrMainImage) != kept->words[9])
+    return false;
+  // a string of our own, held once more than the engine lets go of it
+  kirikiri::tTJSVariantString held = {};
+  held.RefCount = 0x10000;
+  held.LongString = const_cast<wchar_t *>(kept->text);
+  held.Length = kept->length;
+  kirikiri::ttstr text = {};
+  text.Ptr = &held;
+  KrkrDrawCall(KrkrDrawAt, kept->self, kept->x, kept->y, kept->words, &text);
+  return true;
+}
 bool FindKiriKiriHook(DWORD fun, DWORD size, DWORD pt, DWORD flag) // jichi 10/20/2014: change return value to bool
 {
   enum : DWORD
@@ -225,6 +290,8 @@ bool FindKiriKiriHook(DWORD fun, DWORD size, DWORD pt, DWORD flag) // jichi 10/2
                         };
                         if (NewHook(hp, "tTVPNativeBaseBitmap::DrawText"))
                           MeguLitDrawSkip::Register(addr, KrkrDrawSelf, KrkrDrawEmpty);
+                        if (KrkrDrawOffsets(addr))
+                          MeguLitDrawSkip::Redraws(addr, KrkrDrawKeep, KrkrDrawAgain);
                         return true;
                       }
                     }

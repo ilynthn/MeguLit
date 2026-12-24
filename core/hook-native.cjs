@@ -438,7 +438,7 @@ class HookNative{
    // Every engine toggles hiding in place (E215): the bridge only flips its replacement switch. Detaching and
    // re-injecting the same game process on each mode change (calibration, preflight) made the overlay flicker and
    // crashed CLANNAD HD (Siglus) without an error; it also dropped the first line after calibration.
-   if(route!==this.route)this.trace('render mode switched in place '+this.route+' -> '+route);else this.trace('replacement '+(enabled?'resumed':'paused')+(this.preflight?' for baseline':''));this.enabled=enabled;this.route=route;this.verified=false;this.notify({hookSpeakerPlate:this.speakerPlate(this.state.hookSpeaker)});if(enabled){this.layoutHideOn();this.send({type:'enable'});}else this.send({type:'disable',reason:preferences.hookProfile==='read'?'reader-profile':layoutWaits?'layout-calibration':this.preflight?'reader-preflight':state.bound!==true?'reader-unbound':'cover-disabled'});
+   if(route!==this.route)this.trace('render mode switched in place '+this.route+' -> '+route);else this.trace('replacement '+(enabled?'resumed':'paused')+(this.preflight?' for baseline':''));this.enabled=enabled;this.route=route;this.verified=false;this.notify({hookSpeakerPlate:this.speakerPlate(this.state.hookSpeaker)});if(enabled){this.handedBack=null;this.layoutHideOn();if(this.gameLine)this.layoutHold(true);this.send({type:'enable'});}else{if(layoutWaits)this.handBack();this.send({type:'disable',reason:preferences.hookProfile==='read'?'reader-profile':layoutWaits?'layout-calibration':this.preflight?'reader-preflight':state.bound!==true?'reader-unbound':'cover-disabled'});}
    }
   const needsRenderer=this.profile?.engine==='nscripter'||(this.profile?.engine==='majiro'&&Profiles.loadEngine('majiro').roleMask(this.profile.draw)>0)||
    (this.profile?.engine==='cmvs'&&this.profile.draw?.cmvsBacklog===true);
@@ -660,6 +660,8 @@ class HookNative{
    /* 2026-11-15 layer 4 glyph trace: where the GetGlyphOutline glyphs of the line were drawn (core/gpu-glyph-pos.cjs fills the
       positions of ① records whose space is "-"); the latest is kept in state without a UI broadcast. */
    if(m.type==='hookGlyphPos'&&typeof m.line==='string'&&m.line.length<=40000){const p=parseGlyphPos(m.line);if(p){const dots=this.state.hookGlyphDots;/* ① records without a position (GetGlyphOutline engines) get the traced places; the overlay reads state.hookGlyphDots directly */this.state={...this.state,hookGlyphPos:p,...(dots?{hookGlyphDots:fillPlaces(dots,p)}:{})};this.emit({type:'hookGlyphPos',...p});}return;}
+   /* the hide's own hook: with the hide off, the game's draw call put characters on the screen again (MeguLit_DRAWSKIP drawn) */
+   if(m.type==='hookGameDrew'){this.hideHookDrew();return;}
    if(m.type==='hookRender'){this.notify({hookDrawCount:Number(m.count)||0,hookDrawAt:Number(m.at)||0});return;}
    if(m.type==='waitMarkerDrawn'){this.emit({type:'waitMarkerDrawn'});return;}
    if(m.type==='waitMarkerStatus'){this.notify({waitMarkerMessage:String(m.message||'').slice(0,300),waitMarkerHookActive:m.active===true});return;}
@@ -799,6 +801,7 @@ class HookNative{
   this.state={...this.state,hookGlyphDots:this.state.hookGlyphPos?fillPlaces(next,this.state.hookGlyphPos):next};
   /* the game rasterised characters of the line it was pushed (source.drawnOnly) */
   if(this.profile?.source?.drawnOnly===true&&next.text&&require('./drawn-proof.cjs').glyphsDraw(next.text,next.dots.filter(d=>/^[dcb]$/.test(d.k)).map(d=>d.i)))this.drawnSeen(next.text,'glyph');
+  if(this.handedBack&&next.seq!==this.handedBack.glyphs&&next.text&&require('./drawn-proof.cjs').glyphsDraw(next.text,next.dots.filter(d=>/^[dcb]$/.test(d.k)).map(d=>d.i)))this.gameDrewAgain('glyph');
   this.emit(m);}
  magesDraw(line){require('./mages-draw.cjs').receive(this,line);}
  clearNativeRuby(){const own=this.nativeRuby;if(own)for(const key of own.keys)if(this.sourceRuby?.get(key)===own.pairs)this.sourceRuby.delete(key);this.nativeRuby=null;}
@@ -838,7 +841,7 @@ class HookNative{
    if(plate!==this.state.hookSpeakerPlate)this.notify({hookSpeakerPlate:plate});
   }
  }
- charRects(raw){const tp=require('./text-paths.cjs'),rec=tp.parseChars(raw);if(!rec)return;this.drawLog(raw);if(require('./engine-draw.cjs').routeOf(rec)!=='ui'){if(rec.text)this.drawnSeen(rec.text,rec.engine==='gpu'?'gpu':'engine',rec);else this.drawnProof?.cleared(rec.engine,rec.line);}/* engine-draw (docs/engine-draw-protocol.md): a UI item (name, choice, button, menu, system) is annotated beside its box, never hidden or replaced; a dialogue line may ask for its in-game replacement */if(require('./engine-draw.cjs').routeOf(rec)==='ui'){/* a web name / choice the engine layer hid with the line (draw.webUiHide): drawn in place by the reader (core/web-ui-text.cjs) *//* page.lineWithoutWait without draw.roles: the options are the game's own text; the page keeps its translations off them, and each whole one gets its translation beside it */if(rec.engine==='krkr'&&rec.role==='choice'&&Profiles.get(this.profile,'page.lineWithoutWait',false)===true&&Profiles.get(this.profile,'draw.roles',false)!==true){const id=String(rec.id||'').replace(/\.$/,'');this.emit({...rec,id,type:'hookOptionRow'});if(id===String(rec.id||''))this.emit({...rec,type:'hookDrawUi',beside:true});return;}if(!require('./web-ui-text.cjs').receive(this,rec))this.emit({...rec,type:'hookDrawUi'});return;}/* a dialogue line with its boxes; a name plate or a choice says nothing about where the text is */if(rec.rects?.length)this.layoutNotNeeded(rec.engine==='gpu'?'gpu':'engine');if(rec.engine==='krkr')this.krkrLine(rec);this.nativeLineRuby(rec);this.engineDrawLine(rec);const gate=this.charGates||(this.charGates=new Map());if(!gate.has(rec.engine))gate.set(rec.engine,new tp.HiddenGate());rec.hidden=gate.get(rec.engine).report(rec)&&rec.hidden;rec.at=this.now();if(!this.textPathActive&&(rec.engine==='unity'||rec.engine==='web')){this.textPathActive=true;this.syncGlyphMode?.();}this.emit(rec);
+ charRects(raw){const tp=require('./text-paths.cjs'),rec=tp.parseChars(raw);if(!rec)return;this.drawLog(raw);if(require('./engine-draw.cjs').routeOf(rec)!=='ui'){if(rec.text){this.drawnSeen(rec.text,rec.engine==='gpu'?'gpu':'engine',rec);if(rec.hidden!==true)this.gameDrewAgain(rec.engine);}else this.drawnProof?.cleared(rec.engine,rec.line);}/* engine-draw (docs/engine-draw-protocol.md): a UI item (name, choice, button, menu, system) is annotated beside its box, never hidden or replaced; a dialogue line may ask for its in-game replacement */if(require('./engine-draw.cjs').routeOf(rec)==='ui'){/* a web name / choice the engine layer hid with the line (draw.webUiHide): drawn in place by the reader (core/web-ui-text.cjs) *//* page.lineWithoutWait without draw.roles: the options are the game's own text; the page keeps its translations off them, and each whole one gets its translation beside it */if(rec.engine==='krkr'&&rec.role==='choice'&&Profiles.get(this.profile,'page.lineWithoutWait',false)===true&&Profiles.get(this.profile,'draw.roles',false)!==true){const id=String(rec.id||'').replace(/\.$/,'');this.emit({...rec,id,type:'hookOptionRow'});if(id===String(rec.id||''))this.emit({...rec,type:'hookDrawUi',beside:true});return;}if(!require('./web-ui-text.cjs').receive(this,rec))this.emit({...rec,type:'hookDrawUi'});return;}/* a dialogue line with its boxes; a name plate or a choice says nothing about where the text is */if(rec.rects?.length)this.layoutNotNeeded(rec.engine==='gpu'?'gpu':'engine');if(rec.engine==='krkr')this.krkrLine(rec);this.nativeLineRuby(rec);this.engineDrawLine(rec);const gate=this.charGates||(this.charGates=new Map());if(!gate.has(rec.engine))gate.set(rec.engine,new tp.HiddenGate());rec.hidden=gate.get(rec.engine).report(rec)&&rec.hidden;rec.at=this.now();if(!this.textPathActive&&(rec.engine==='unity'||rec.engine==='web')){this.textPathActive=true;this.syncGlyphMode?.();}this.emit(rec);
   /* page.lineAhead: the game types its next sentence hidden: the reader is up for it before its text arrives as a source (core/immersion.cjs
      lineDrawn) */
   if(rec.hidden&&rec.text&&Profiles.get(this.profile,'page.lineAhead',false)===true)this.emit({type:'hookPageLine'});
@@ -2051,7 +2054,7 @@ class HookNative{
   return this.hidingWanted!==true&&!(this.sourceHideWanted()>0);
  }
  /* 2026-11-26 (オルフレール, KiriKiri without KAG): the bridge skips the game's own DrawText of the dialogue at the source (MeguLit_DRAWSKIP, drawSkipped on the selected stream), so a line the glyph layer never saw hidden is not drawn by the game either */
- drawSkipping(){return this.enabled===true&&this.preferences?.hookHide!==false&&(this.state?.hookThreads||[]).some(t=>t&&t.selected===true&&Number(t.drawSkipped)>0);}
+ drawSkipping(){return (this.enabled===true||!!this.handedBack&&this.handedBack.run===this.identity)&&this.preferences?.hookHide!==false&&(this.state?.hookThreads||[]).some(t=>t&&t.selected===true&&Number(t.drawSkipped)>0);}
  originalReplaced(text=this.lastSource){
   if(!this.enabled||this.preferences?.hookHide===false)return false;
   const reply=this.writeback;
@@ -2226,8 +2229,21 @@ class HookNative{
  /* hookTranslationApart: nobody knows where that line stands (learning its place, or given up), so its translation is shown alone, at the
     edge of the picture the game's text is not at (web/reader/modules/apart-translation.js); '' while the first hidden lines are checked */
  layoutHold(on){
+  const back=this.handedBack?.run===this.identity?this.handedBack:null;if(back){back.hold=on;on=false;}
   const learn=this.layoutLearn,apart=on&&learn&&!learn.held&&!learn.giving?learn.textSide:'',was=this.state?.hookTranslationApart||'';
   if((this.state?.hookGameDraws===true)!==on||was!==apart)this.notify({hookGameDraws:on,hookTranslationApart:apart});
+ }
+ /* 2026-12-25 (an old KiriKiri 2 game without KAG): the hide went off so that the game's lines could be read, the reader stepped aside in the
+    same moment, and the hook that leaves the text out went on doing so: four lines were on nobody's screen. A hide that is switched off is no
+    text drawn. From there until a layer has seen the game draw (the hide's own hook, an engine side, the glyph layer, the picture), the
+    reader keeps the line. Not for a line the game drew all along, nor where this game was seen to have its line back at once (layout.returns). */
+ handBack(){this.handedBack=this.lineHidden!==true||this.layoutLearn?.layout?.returns===true?null:{run:this.identity,glyphs:this.state?.hookGlyphDots?.seq,hold:false};}
+ /* gameLine: the line on screen is the game's, drawn while the hide was off (Alt+H). The hide comes on for the lines after it: until then the
+    reader does not draw over it, as in a calibrated game (layoutHideOn) */
+ hideHookDrew(){if(this.enabled!==true)this.gameLine=true;this.gameDrewAgain('hide hook');}
+ gameDrewAgain(layer){
+  const back=this.handedBack;if(!back)return;this.handedBack=null;if(back.run!==this.identity)return;
+  this.trace('layout: the game draws its text again ('+layer+'); the reader steps aside');if(back.hold)this.layoutHold(true);
  }
  /* text read off the picture that is the line the game is drawing, or part of it, however the recognition slipped */
  gameDrawsText(text){
@@ -2268,6 +2284,7 @@ class HookNative{
   this.runFact(w.run,'advice',false);this.runFact(w.run,'noPlaces',true);this.reapplyConfig();
  }
  layoutLine(text){
+  this.lineHidden=this.enabled===true&&!this.preflight;if(this.lineHidden)this.gameLine=false;
   this.placesDue(text);
   const learn=this.layoutFor(),client=this.layoutClient();if(!learn||!client){this.layoutHold(false);return;}
   const before=learn.waits,placed=learn.line(text,{client,hidden:this.enabled===true&&!this.preflight});
@@ -2291,11 +2308,11 @@ class HookNative{
   const r=learn.rows(m,{font:Number(this.state?.hookGlyphFont?.size)||0});
   /* a held line: no text of the game in its place, so it is drawn; else it stays the game's */
   if(r&&'place' in r)this.layoutDraw(r);
-  if(r?.kept){learn.gameDrew=true;this.layoutHold(true);}
+  if(r?.kept){learn.gameDrew=true;this.lineHidden=false;this.layoutHold(true);}
   /* the hide goes off first, then the picture is read: is the line the game's again */
   if(r?.giveBack){this.layoutSync(before);learn.reading=true;try{this.layoutRead?.(r.giveBack,true);}catch{}return;}
   /* a line that fits is a line the game is drawing (source.drawnOnly, core/drawn-proof.cjs) */
-  if(r?.seen)this.drawnSeen?.(r.seen,'layout');
+  if(r?.seen){this.drawnSeen?.(r.seen,'layout');this.gameDrewAgain('picture');}
   if(this.state?.hookGameDraws===true)this.layoutHold(true);
   this.layoutSync(before);
  }
