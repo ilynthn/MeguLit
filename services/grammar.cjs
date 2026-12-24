@@ -226,7 +226,7 @@ async function levels(){if(!levelsMod){try{levelsMod=await import(require('url')
    clause after a word it can attach to. Each match gets a confidence; below MIN it is not an example (one line fewer
    beats a wrong one). Without the tokenizer only long, clearly bounded forms pass. Results are kept per line in
    grammar_level_lines so each line is tokenized once. */
-const MATCH_V=4,MIN_CONF=0.6;
+const MATCH_V=5,MIN_CONF=0.6;
 const CONTENT=new Set(['名詞','代名詞','感動詞','副詞','接続詞','連体詞','形状詞']);
 const ATTACH=new Set(['名詞','代名詞','動詞','形容詞','形状詞','助動詞','接尾辞']);
 const FINAL_GROUPS=new Set(['ending']);
@@ -254,21 +254,30 @@ const POINT_RULES={
   /* must: after a verb or an adjective, not 時間がないと (without) */
   'n4-nakereba':({prev,P})=>!!prev&&['動詞','助動詞','形容詞'].includes(P(prev)),
   /* うちに: while. うちに来て is my house, 遅刻のうちに入らない counts as */
-  'n3-uchini':({prev,next,T,P})=>!!prev&&!(/^入/.test(next?.surface||'')&&(prev.surface==='た'||prev.surface==='の'&&T[T.indexOf(prev)-1]?.surface!=='今'))&&(['動詞','助動詞','形容詞'].includes(P(prev))||['な','みるみる','見る見る','その'].includes(prev.surface)||prev.surface==='の'&&P(T[T.indexOf(prev)-1]||{})!=='代名詞'),
+  'n3-uchini':({prev,next,T,P})=>!!prev&&!/^仮定形/.test(form(prev))&&!(/^入/.test(next?.surface||'')&&(prev.surface==='た'||prev.surface==='の'&&T[T.indexOf(prev)-1]?.surface!=='今'))&&(['動詞','助動詞','形容詞'].includes(P(prev))||['な','みるみる','見る見る','その'].includes(prev.surface)||prev.surface==='の'&&P(T[T.indexOf(prev)-1]||{})!=='代名詞'),
   /* 気にしては, 口にしては (to mind, to say); 病気にしては is the point */
   'n2-nishitewa':({prev})=>!['気','口'].includes(prev?.surface),
   /* 取るに足らない, not 絶対に足りない (not enough) */
   'n1-nitaru':({prev,after,P})=>!!prev&&(P(prev)==='動詞'||after?.surface==='足る'),
   /* めちゃ is a word of its own, not the end of あきらめちゃ */
   'n0-meccha':({core,first})=>core===first,
-  /* そう (looks like / I hear) after a stem or a plain form, not the adverb そう (そうだそうだ, そりゃそうだ) */
-  'n4-sou':({prev,P})=>!!prev&&['動詞','形容詞','形状詞','助動詞'].includes(P(prev)),
+  /* そう (looks like) after a stem, not the hearsay そう after a plain form (行くそうだ) nor the adverb (そうだそうだ, そりゃそうだ, 君が言うならそうだ).
+     The た of 言いたそう and the な of 申し訳なそう are tagged as plain forms; そうに, たそうな＋noun and た after 言い say otherwise */
+  'n4-sou':({prev,next,T,P})=>{
+    if(!['動詞','形容詞','形状詞','助動詞'].includes(P(prev||{}))||P(prev)==='助動詞'&&/^仮定形/.test(form(prev)))return false;
+    if(!/^(?:終止形|連体形)/.test(form(prev)))return true;
+    const then=T[T.indexOf(next)+1],stem=T[T.indexOf(prev)-1];
+    return next?.surface==='に'||prev.surface==='た'&&(next?.surface==='な'&&/^(?:代?名詞|動詞|形容詞|形状詞|連体詞)$/.test(P(then||{}))||
+      form(stem)==='連用形-一般'&&/^五段-(?!サ)/.test(stem.grammar[4]));
+  },
 };
 /* The same letters in another word or another use, seen from the text before (l) and after (r) the form, with or without the
    tokenizer: 選【んだんだ】 is not the Tohoku んだんだ, でしゃばる is not しゃば, 言わなく【てはいけない】 says must, not must not. */
 const CLOSES=/^(?:[。、！!？?…―ー〜～」』）)♡\s]|$)/,OPENS=/(?:^|[。、！!？?…―ー〜～「『（(♡\s])$/;
+/* やだったら、やだ！, ダメだったらダメ！: the same word again says no for good; 嫌だったら嫌だと言って is a condition */
+const insists=(l,r)=>{const no=l.match(/(嫌|いや|イヤ|や|ヤ|駄目|だめ|ダメ|無理)だっ$/)?.[1],rest=r.replace(/^[、…]+/,'');return !!no&&rest.startsWith(no)&&/^(?:だ(?!、?[とっ]|な|から)|なの(?!って)|[。！!…」]|$)/.test(rest.slice(no.length));};
 const WORDING={
-  'n4-tara':(l,r)=>!/^し(?:[いく]|かっ)/.test(r), // 危うかったらしい
+  'n4-tara':(l,r)=>!/^し(?:[いく]|かっ)/.test(r)&&!insists(l,r), // 危うかったらしい; やだったら、やだ！
   'n4-ba':(l,r)=>!/[っん]て$/.test(l)&&!/^れ/.test(r), // 言ってるってば, 藤林さんてば, いずればれる
   'n4-tewaikenai':l=>!/なく$/.test(l),
   /* ないと, なきゃ, なくちゃ: the clause ends there or goes on with いけない, not ないと思う, ないという or みさきがいないと、つまらない (if … not) */
