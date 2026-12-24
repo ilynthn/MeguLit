@@ -27,6 +27,17 @@ function baseReading(token){
  const said=kana(token.reading||''),surface=kana((token.parts?.[0]||token).surface||''),base=kana(token.derived_from||token.base_form||''),tail=surface.match(OKURIGANA)[0];
  return said.slice(0,said.length-tail.length)+base.match(OKURIGANA)[0];
 }
+/* An Anki card is headed by the dictionary form, so its reading is that form's: 大きく is 大きい おおきい, 気に入った 気に入る きにいる. The tokenizer's own lexeme
+   says it (弾けない ひけない: 弾ける ひける, whatever entry heads the card), else the reading of an entry spelled so that the word was said with, up to its kana ending
+   (開いた あいた: あく, not ひらく; 息を吐いた いきをはいた: いきをはく, not the いきをつく of the first entry). '' when neither does. */
+const ownLexeme=(lexeme,base)=>lexeme?.base===base?kana(lexeme.reading):lexeme&&lexeme.base+'する'===base?kana(lexeme.reading)+'する':'';
+function dictionaryReading(base,said,entries,lexeme){
+ if(/^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u.test(base))return base;
+ const own=ownLexeme(lexeme,base);if(own)return own;
+ const start=kana(said).replace(/^[^ぁ-ゖ]+/u,''),ending=/(?<!出)来る$/.test(base)?'くる':base.match(OKURIGANA)[0]; // 迎えに来て is むかえにきて
+ const read=entries.flatMap(e=>e.readings.map(r=>kana(r)+(e.spellings.includes(base)?'':'する'))).filter(r=>r.endsWith(ending)&&start.startsWith(r.slice(0,r.length-ending.length)));
+ return read.sort((a,b)=>b.length-a.length)[0]||''; // 裾を摘んだ is つまむ, not つむ
+}
 /* 持たす → 持つ, 行かす → 行く, 食べさす → 食べる; listed(key, class) says whether JMdict has key as a verb of that class */
 const A_ROW={'わ':'う','か':'く','が':'ぐ','さ':'す','た':'つ','な':'ぬ','ば':'ぶ','ま':'む','ら':'る'};
 const GODAN_ROW={'う':'ワア行','く':'カ行','ぐ':'ガ行','す':'サ行','つ':'タ行','ぬ':'ナ行','ぶ':'バ行','む':'マ行','る':'ラ行'};
@@ -548,7 +559,17 @@ class LocalLearning{
      the card keeps the selected word. */
   const number=!token&&tokens.find(t=>(t.readingSource==='number'||t.readingSource==='name'||t.readingSource==='game')&&t.start<=args.start&&args.end<=t.end);
   const spoken=number?{surface:number.surface,reading:number.reading,pitch:[],ambiguous:false,...(number.parts?{parts:number.parts}:{})}:null;
-  return {...(spoken?{spoken}:{}),...(chosen?.parts?{parts:chosen.parts}:{}),surface,clickedSurface:result.surface,base:m.base||result.surface,reading,pitch:chosen?.pitch||[],pitchSource:chosen?.pitch_source||(phrase?'词组 · 音调由语音引擎估计':'UniDic 未匹配 · 音调由语音引擎估计'),pronunciationForm,ambiguous,pos:m.wordClass||entry?.pos?.join('、')||'',meaning:entry?.definition_groups?.map(g=>g.text).join('\n')||entry?.definitions?.join('\n')||'',sentence:args.text};
+  const base=m.base||result.surface,lexeme=head?.lexeme,baseReading=base!==surface?dictionaryReading(base,reading,this.spelled(base),lexeme):'';
+  return {...(spoken?{spoken}:{}),...(chosen?.parts?{parts:chosen.parts}:{}),surface,clickedSurface:result.surface,base,reading,...(baseReading?{baseReading,basePitched:!!chosen?.pitch?.length&&!!ownLexeme(lexeme,base)}:{}),pitch:chosen?.pitch||[],pitchSource:chosen?.pitch_source||(phrase?'词组 · 音调由语音引擎估计':'UniDic 未匹配 · 音调由语音引擎估计'),pronunciationForm,ambiguous,pos:m.wordClass||entry?.pos?.join('、')||'',meaning:entry?.definition_groups?.map(g=>g.text).join('\n')||entry?.definitions?.join('\n')||'',sentence:args.text};
+ }
+ /* the entries spelled as base, or as base without する */
+ spelled(base){this.load();return [base,...(base.endsWith('する')?[base.slice(0,-2)]:[])].flatMap(k=>this.index.get(k)||[]).map(id=>this.byId.get(id));}
+ /* What a card is made of: its Word is the dictionary form, so the reading, the pitch and the voice are that form's too, not those of the form in the
+    line (大きい おおきい, not おおきく; 勝つ ①, not 勝てる ②). saidReading finds the card made before that. */
+ async card(word){
+  let pitch=word.pitch;
+  if(!word.basePitched){const [first,...rest]=await this.tokenize(word.base).catch(()=>[]),ending=rest.map(t=>t.surface).join('');pitch=first&&/^(?:する)?$/.test(ending)&&kana(first.reading)+ending===word.baseReading?first.pitch||[]:[];} // 気になる has not the pitch of 気
+  return {...word,surface:word.base,reading:word.baseReading,pitch,saidReading:word.reading};
  }
 
  async request(command,args,language='zh',options){
