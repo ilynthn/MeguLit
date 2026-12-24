@@ -130,3 +130,104 @@ test('month-count counters (1ヶ月1日, 三か月一日) keep 1日 as いちに
  const emptySubtokens=[{...tok('4月','しがつ',NUM,0,2),readingSource:'number',subtokens:[]},tok('1','イチ',NUM,2,3),tok('日','ニチ',COUNT,3,4)];
  assert.deepEqual(numberTokens(emptySubtokens).map(t=>[t.surface,t.reading]),[['4月','しがつ'],['1日','ついたち']]);
 });
+
+/* 2026-12-23: the counters below were read token by token on 308,573 real game lines: 一回 いちかい, 0時 ぜろじ, 9時半 きゅうじはん, 10分間 じゅうふんかん,
+   2人組 ににんぐみ, 何匹 なんひき, 第一話 だいいちはなし. The tokens are SudachiDict Full 20261015 output. */
+test('counters read after the JMdict words: half hours, minutes and years long, places, volumes',()=>{
+ const cases={'0時':'れいじ','0点':'れいてん','0度':'れいど','10点':'じゅってん','四時半':'よじはん','7時半':'しちじはん','9時半':'くじはん','2時半':'にじはん','0時半':'れいじはん',
+  '1分間':'いっぷんかん','三分間':'さんぷんかん','4分間':'よんぷんかん','5分間':'ごふんかん','十分間':'じゅっぷんかん','30分間':'さんじゅっぷんかん','四年間':'よねんかん','4年生':'よねんせい',
+  '1ヵ月':'いっかげつ','一ヶ所':'いっかしょ','16カ所':'じゅうろっかしょ','2人組':'ふたりぐみ','四人組':'よにんぐみ','1回戦':'いっかいせん','31巻':'さんじゅういっかん','8巻':'はちかん',
+  '一曲目':'いっきょくめ','三曲目':'さんきょくめ','一球':'いっきゅう','1級':'いっきゅう','1章':'いっしょう','1席':'いっせき','6席':'ろくせき','20食':'にじゅっしょく','20体':'にじゅったい','50周':'ごじゅっしゅう',
+  '1着':'いっちゃく','一種類':'いっしゅるい','三羽':'さんわ','1票':'いっぴょう','3票':'さんびょう'};
+ for(const [text,reading] of Object.entries(cases)){
+  const [,number,counter]=text.match(/^([0-9一二三四十]+)(.+)$/);
+  assert.equal(counterReading(number,counter),reading,text);
+ }
+});
+
+const spread=(...list)=>{let pos=0;return list.map(([s,r,g])=>{const start=pos;pos+=[...s].length;return tok(s,r,g,start,pos);});};
+const late=(...list)=>numberTokens(numberTokens(spread(...list)),true).map(t=>t.surface+':'+t.reading).join(' ');
+const PRON='代名詞,*,*',HOW='名詞,数詞,*',N='名詞,普通名詞,一般',P='助詞,係助詞,*';
+test('the late counters join only where the two readings after each other are wrong',()=>{
+ assert.equal(late(['9','キュウ',NUM],['時半','ジハン',N]),'9時半:くじはん');
+ assert.equal(late(['四','ヨン',NUM],['時半','ジハン',N]),'四時半:よじはん');
+ assert.equal(late(['10','イチレイ',NUM],['分間','フンカン',N]),'10分間:じゅっぷんかん');
+ assert.equal(late(['二','ニ',NUM],['時半','ジハン',N]),'二:ニ 時半:ジハン');
+ assert.equal(late(['三','サン',NUM],['種類','シュルイ',COUNT]),'三:サン 種類:シュルイ');
+ assert.equal(late(['十','ジュウ',NUM],['分間','フンカン',N],['の','ノ','助詞,格助詞,*']),'十分間:じゅっぷんかん の:ノ');
+ assert.equal(late(['十','ジュウ',NUM],['分間','フンカン',N],['違い','チガイ',N]),'十:ジュウ 分間:フンカン 違い:チガイ','十分 間違い');
+ assert.equal(late(['四','ヨン',NUM],['時半','ジハン',N],['に','ニ',P]),'四時半:よじはん に:ニ');
+ assert.equal(late(['十','ジュウ',NUM],['分間','フンカン',N],['に','ニ','助詞,格助詞,*'],['合う','アウ','動詞,一般,*']),'十:ジュウ 分間:フンカン に:ニ 合う:アウ','十分 間に合う is enough time');
+ assert.equal(numberTokens(spread(['一','イチ',NUM],['章','ショウ',COUNT])).map(t=>t.surface).join(' '),'一 章','left for JMdict (第一章) in the first run');
+});
+
+test('一回, an episode number and 何 before a counter take the sound of the counter',()=>{
+ assert.equal(late(['一回','イチカイ',N],['目','メ','接尾辞,名詞的,*']),'一回:いっかい 目:メ');
+ assert.equal(late(['第一','ダイイチ','副詞,*,*'],['話','ハナシ',N]),'第一:ダイイチ 話:わ');
+ assert.equal(late(['唯一','ユイイツ','副詞,*,*'],['話','ハナシ',N]),'唯一:ユイイツ 話:ハナシ');
+ assert.equal(late(['何','ナン',HOW],['匹','ヒキ',COUNT],['も','モ',P]),'何匹:なんびき も:モ');
+ assert.equal(late(['何','ナン',PRON],['発','ハツ',COUNT],['も','モ',P]),'何発:なんぱつ も:モ');
+ assert.equal(late(['何','ナン',PRON],['軒','ケン',COUNT],['も','モ',P]),'何軒:なんげん も:モ');
+ assert.equal(late(['何','ナン',HOW],['足','ソク',COUNT],['か','カ',P]),'何足:なんぞく か:カ');
+ assert.equal(late(['何','ナン',HOW],['杯','バイ',COUNT]),'何:ナン 杯:バイ','already right');
+ assert.equal(late(['何','ナン',HOW],['台','ダイ',COUNT]),'何:ナン 台:ダイ');
+});
+
+test('何 before every counter with a sound change',()=>{
+ for(const [c,said,want] of [['本','ホン','ぼん'],['杯','ハイ','ばい'],['泊','ハク','ぱく'],['歩','ホ','ぽ'],['階','カイ','がい'],['票','ヒョウ','びょう']])
+  assert.equal(late(['何','ナン',HOW],[c,said,COUNT]),`何${c}:なん${want}`);
+ for(const place of ['ヶ所','ヵ所','か所','カ所','ケ所','箇所'])assert.equal(counterReading('一',place),'いっかしょ',place);
+ assert.equal(counterReading('1','曲'),'いっきょく');
+});
+
+test('a reading the game or a name gives, and words apart from each other, are left alone',()=>{
+ const at=(list,edit)=>{const t=spread(...list);edit(t);return numberTokens(t,true).map(k=>k.surface+':'+k.reading).join(' ');};
+ assert.equal(at([['一回','イチカイ',N]],t=>{t[0].readingSource='game';}),'一回:イチカイ');
+ assert.equal(at([['何','ナン',HOW],['匹','ヒキ',COUNT]],t=>{t[1].readingSource='game';}),'何:ナン 匹:ヒキ');
+ assert.equal(at([['何','ナン',HOW],['匹','ヒキ',COUNT]],t=>{t[1].start++;t[1].end++;}),'何:ナン 匹:ヒキ');
+ assert.equal(at([['第一','ダイイチ','副詞,*,*'],['話','ハナシ',N]],t=>{t[1].start++;t[1].end++;}),'第一:ダイイチ 話:ハナシ');
+ const once=numberTokens(spread(['3','サン',NUM],['本','ホン',COUNT],['半','ハン',N]));assert.deepEqual(numberTokens(once,true),once,'a joined word passes through the late run');
+ assert.deepEqual(numberTokens([null],true),[null]);
+});
+
+test('第一話 is an episode, 第一話が違う is 第一 + 話, 第三者話 no number',()=>{
+ const G='助詞,格助詞,*',FIRST=['第一','ダイイチ','副詞,*,*'],TALK=['話','ハナシ',N];
+ assert.equal(late(FIRST,TALK,['が','ガ',G],['始まる','ハジマル','動詞,一般,*']),'第一:ダイイチ 話:わ が:ガ 始まる:ハジマル');
+ assert.equal(late(FIRST,TALK,['が','ガ',G],['違う','チガウ','動詞,一般,*']),'第一:ダイイチ 話:ハナシ が:ガ 違う:チガウ');
+ assert.equal(late(FIRST,TALK,['に','ニ',G],['なら','ナラ','動詞,非自立可能,*']),'第一:ダイイチ 話:ハナシ に:ニ なら:ナラ');
+ assert.equal(late(['第三者','ダイサンシャ',N],TALK),'第三者:ダイサンシャ 話:ハナシ');
+});
+
+test('何分 is なんぷん as minutes, stays なにぶん as anyhow and ぶん in a fraction',()=>{
+ const V='動詞,一般,*',MARK='補助記号,読点,*',END='補助記号,句点,*',G='助詞,格助詞,*',W=['何分','ナニブン',N],WHAT=['何','ナン',PRON],PART=['分','ブン',N];
+ const first=(...list)=>late(...list).split(' ')[0];
+ const verb=(s,r,base)=>{const t=spread(W,[s,r,V]);t[1].base_form=base;return numberTokens(t,true)[0].reading;};
+ assert.equal(verb('耐え','タエ','耐える'),'なんぷん');assert.equal(verb('待っ','マッ','待つ'),'なんぷん');
+ assert.equal(verb('急い','イソイ','急ぐ'),'ナニブン','何分急いでいたもので');assert.equal(verb('知ら','シラ','知る'),'ナニブン');
+ for(const next of [['だ','ダ','助動詞,*,*'],['も','モ',P],['くらい','クライ','助詞,副助詞,*'],['後','ゴ','接尾辞,名詞的,*'],['前','マエ',N],['間','カン',N],['何','ナン',HOW],['？','？',END],['。','。',END]])
+  for(const said of [[W],[WHAT,PART],[['何','ナン',HOW],['分','フン',COUNT]]])assert.equal(first(...said,next),'何分:なんぷん','何分'+next[0]);
+ assert.equal(first(W),'何分:なんぷん','何分 alone');
+ assert.equal(late(['あと','アト',N],W,['…','…',MARK]),'あと:アト 何分:なんぷん …:…');
+ assert.equal(late(['後','アト',N],W,['…','…',MARK]),'後:アト 何分:なんぷん …:…');
+ assert.equal(late(W,['、','、',MARK],['急','キュウ',N]),'何分:ナニブン 、:、 急:キュウ');
+ assert.equal(late(W,['に','ニ',G],['も','モ',P]),'何分:ナニブン に:ニ も:モ');
+ assert.equal(late(W,['後ろ盾','ウシロダテ',N]),'何分:ナニブン 後ろ盾:ウシロダテ');
+ assert.equal(late(WHAT,PART,['、','、',MARK]),'何:ナン 分:ブン 、:、');
+ assert.equal(late(WHAT,PART,['の','ノ',G],['一','イチ',NUM]),'何:ナン 分:ブン の:ノ 一:イチ','何分の一');
+ assert.equal(first(WHAT,PART,['の','ノ',G],['遅れ','オクレ',N]),'何分:なんぷん');
+});
+
+test('resolve reads the late counters too, for tokens that did not come through tokenize',()=>{
+ assert.equal(resolver().resolve(spread(['9','キュウ',NUM],['時半','ジハン',N]))[0].reading,'くじはん');
+});
+
+test('tokenize joins the JMdict words first: もう一回 and 一球入魂 stay one word, 9時半 is read as a time',async()=>{
+ LINES['もう一回']=spread(['もう','モウ','副詞,*,*'],['一回','イチカイ',N]);
+ LINES['9時半だ']=spread(['9','キュウ',NUM],['時半','ジハン',N],['だ','ダ','助動詞,*,*']);
+ LINES['一球入魂']=spread(['一','イチ',NUM],['球','キュウ',COUNT],['入魂','ニュウコン',N]);
+ ENTRIES.push({id:6,spellings:['もう一回'],readings:['もういっかい'],pos:['expressions (phrases, clauses, etc.)'],definitions:['once more']},{id:7,spellings:['一球入魂'],readings:['いっきゅうにゅうこん'],pos:['noun (common) (futsuumeishi)'],definitions:['putting your heart into each ball']});
+ const L=stubbed(),read=async t=>(await L.tokenize(t)).map(k=>k.surface+':'+k.reading).join(' ');
+ assert.equal(await read('もう一回'),'もう一回:もういっかい');
+ assert.equal(await read('一球入魂'),'一球入魂:いっきゅうにゅうこん');
+ assert.equal(await read('9時半だ'),'9時半:くじはん だ:ダ');
+});
