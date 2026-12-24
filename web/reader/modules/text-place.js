@@ -1204,11 +1204,13 @@
       const row = win.querySelector('.megulit-cn-row');
       // Anchor and size a native row's translation from its report, including the still-unrevealed glyphs.
       const all = page.engineRows ? boxes.filter(Boolean) : [...revealed.place.values()];
+      /* the game went on typing after a wait inside the sentence: the reader's text ends at the wait, the rows below it are the game's already */
+      const under = asTyped && !cur.vertical ? all.concat(cur.rects.slice(at + n).map(map).filter(Boolean)) : all;
       if (row && row.classList.contains('megulit-vertical-row') !== (cur.vertical === true)) clearVerticalRow(row, cur.vertical === true);
       if (row && all.length && cur.vertical) verticalRow(row, all, page.lines.flatMap(l => l.rects).map(map).filter(Boolean), map.bounds, page.engineRows ? glyphSize(revealed.shown, boxes, cur.emBox) : revealed.size);
       else if (row && all.length) {
         const size = page.engineRows ? glyphSize(revealed.shown, boxes, cur.emBox) : revealed.size;
-        const x0 = Math.min(...all.map(r => r[0])), y0 = Math.min(...all.map(r => r[1])), x1 = Math.max(...all.map(r => r[0] + r[2])), y1 = Math.max(...all.map(r => r[1] + r[3]));
+        const x0 = Math.min(...all.map(r => r[0])), y0 = Math.min(...all.map(r => r[1])), x1 = Math.max(...all.map(r => r[0] + r[2])), y1 = Math.max(...under.map(r => r[1] + r[3]));
         const only = body.classList.contains('megulit-gal-zh-only');
         const scrollTop = resetClip(row), gap = size * .25;
         row.style.removeProperty('max-width');
@@ -1228,7 +1230,7 @@
            .megulit-cn-output rule (!important) kept its own line height, so a spacing set here only moved the outer row */
         for (const o of row.querySelectorAll('*')) { set(o, 'font-size', 'inherit'); if (own.lineHeight) set(o, 'line-height', 'inherit'); else o.style.removeProperty('line-height'); }
         clipAt(row, [L, T, R, b.translationLimit(B, size)], scrollTop, {
-          gap, shrink: only ? [] : [row], others: neighbours(cur, map), line: only ? undefined : lastRow(all), upper: y0, alone: alone(cur, at, n)
+          gap, shrink: only ? [] : [row], others: neighbours(cur, map), line: only ? undefined : lastRow(under), upper: y0, alone: alone(cur, at, n)
         });
       }
       const copy = copyLine(sentence); copy.__megulitText = readerText; copy.__megulitAt = at; clones.set(cur.id, copy);

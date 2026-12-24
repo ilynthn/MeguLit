@@ -37,3 +37,26 @@ test('译文不超过游戏自己换行的宽度', { skip: !chromium && 'no play
     }
   } finally { await browser.close(); }
 });
+
+test('一句话中间停过一次、又接着打下一行：译文排在已经打出来的最后一行下面，不压在字上', { skip: !chromium && 'no playwright-core', timeout: 60000 }, async () => {
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    await page.setContent(html);
+    await page.evaluate(() => { window.MeguLitProfile = { get: (k, d) => k === 'page.rowsAsTyped' || k === 'page.engineRowsFit' ? true : d }; const b = window.__megulitChinese = {}; b.galPreferences = () => ({}); b.galLayoutInfo = () => ({ clientX: 0, clientY: 0, clientWidth: 1280, clientHeight: 720 }); });
+    await page.addScriptTag({ content: code });
+    await page.evaluate(() => {
+      const b = window.__megulitChinese; b.textPlaceMode({ on: true }); b.textPlaceAnchor(true);
+      document.querySelector('.sentence-text').innerHTML = [...'ん……？'].map(c => `<span class="char-token">${c}</span>`).join('');
+      document.querySelector('.megulit-cn-output').textContent = '嗯……？';
+    });
+    const top = async typed => {
+      await page.evaluate(typed => window.__megulitChinese.textPlacePage({ awake: true, armed: true, engineRows: true, client: [1280, 720],
+        lines: [{ id: 'r:1', text: 'ん……？' + typed, rects: [...'ん……？'].map((c, i) => [200 + i * 26, 500, 26, 26]).concat([...typed].map((c, i) => [200 + i * 26, 536, 26, 26])) }] }), typed);
+      await page.waitForTimeout(400);
+      return page.evaluate(() => document.querySelector('.megulit-cn-output').getBoundingClientRect().top);
+    };
+    assert.ok(await top('') < 540, '停着的时候在第一行下面');
+    const later = await top('ミミちゃん、ど'); assert.ok(later >= 562, '第二行打出来以后：' + later);
+  } finally { await browser.close(); }
+});
