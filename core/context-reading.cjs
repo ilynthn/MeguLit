@@ -153,11 +153,39 @@ function empty(prev, next, after, tokens, i) {
 }
 const LISTED = /(?:データ|結果|数値|数字|(?<!価)値|項目|一覧|集計|合計|金額|成績|エクセル|Excel)$/;
 const FRONT = /^(?:顔|道|看板|張り紙|貼り紙|扉|ドア|戸|門|入口|入り口|世界|社会|舞台|稼業)$/;
+/* the front of what has two sides: 封筒の表に住所を書く, コインの表が出た (封筒の表に住所を入力する may be a table) */
+function faced(tokens, i) {
+  const what = surf(tokens[i - 2]), p = surf(tokens[i + 1]), then = tokens[i + 2], verb = tokens[i + 4]?.base_form;
+  if (surf(tokens[i - 1]) !== 'の') return false;
+  if (/^(?:コイン|硬貨)$/.test(what)) return p === 'が' && then?.base_form === '出る' && !named(tokens, i + 2);
+  if (!/^(?:封筒|便箋|葉書|ハガキ|はがき|絵葉書|手紙|名刺)$/.test(what) || p !== 'に') return false;
+  return then?.base_form === '書く' && /^(?:れ|て)$/.test(surf(tokens[i + 3])) || /^(?:住所|宛名|宛先|差出人|名前|切手)$/.test(surf(then)) && surf(tokens[i + 3]) === 'を' && /^(?:書く|貼る)$/.test(verb);
+}
+/* the street before the house: 表を歩く, 表が騒がしい, 表で物音がする. Not 表は雨、グラフは…, 表に車を停めていた時間を書く */
+const STREET = new Map([['が', /^(?:騒がしい|騒々しい)$/], ['を', /^(?:歩く|掃く)$/], ['から', /^(?:入る|回る)$/], ['で', /^(?:遊ぶ|騒ぐ)$/]]);
+/* the verb at k, with its た and ている, says which: 停めていた時間, 騒いだ回数 */
+function named(tokens, k) {
+  do k++; while (is(tokens[k], '助動詞') || /^[てで]$/.test(surf(tokens[k])) || /^(?:いる|ある)$/.test(tokens[k]?.base_form));
+  return is(tokens[k], '名詞');
+}
+const ends = t => !t || /^(?!なら|など|より)[。！？!?…」』よねなぞわ]/.test(surf(t));
+function street(tokens, i) {
+  const n = surf(tokens[i + 1]), after = tokens[i + 2], a = after?.base_form, then = tokens[i + 3], last = tokens[i + 4]?.base_form;
+  if (surf(tokens[i - 1]) === 'の') return false;
+  if (STREET.get(n)?.test(a)) return !named(tokens, i + 2);
+  if (n === 'は') return /^(?:寒い|暑い)$/.test(a) && ends(then);
+  if (/^(?:で|から)$/.test(n) && /^(?:声|物音)$/.test(a)) return /^(?:する|聞こえる)$/.test(last) && !named(tokens, i + 4);
+  if (n === 'を') return surf(tokens[i - 1]) === 'から' && surf(tokens[i - 2]) === '窓' && /^(?:見る|眺める|覗く)$/.test(a);
+  if (n !== 'に' || named(tokens, i + 4)) return false;
+  if (/^[誰何]$/.test(surf(after)) && surf(then) === 'か') return last === 'いる' && ends(tokens[i + 5]);
+  return /^(?:車|バイク|自転車|タクシー|トラック)$/.test(surf(after)) && surf(then) === 'を' && /^(?:止める|停める)$/.test(last);
+}
 function outside(prev, next, after, tokens, i) {
   const n = surf(next), a = after?.base_form || '', p = surf(prev), before = surf(tokens[i - 2]), then = surf(tokens[i + 3]);
   if (is(prev, '名詞', '接尾辞') || is(prev, '動詞') && surf(prev) !== prev.base_form) return false; // シフト表, 読み取り表
   if (surf(after) === '裏' && /^[とかもやに]$/.test(n) || before === '裏' && /^[とかもや]$/.test(p)) return true;
   if (n !== 'の' && /^(?:この|その|どの)$/.test(p) || p === 'の' && /^(?:次|下|上|左|右|以下|下記|上記|別紙)$/.test(before) || /^[をがはの]$/.test(p) && LISTED.test(before)) return false;
+  if (faced(tokens, i) || street(tokens, i)) return true;
   if (n === 'に' || n === 'へ') return /^(?:出る|でる|出す|出せる|出かける|出掛ける|飛び出す|飛び出る|回る|まわる|連れ出す)$/.test(a);
   if (n === 'の' && surf(after) === '通り') return /^(?:[をがはへも]|から|まで)$/.test(then) || then === 'で' && is(tokens[i + 3], '助詞') && is(tokens[i + 4], '名詞', '代名詞', '動詞') || then === 'に' && /^(?:出る|面する)$/.test(tokens[i + 4]?.base_form || ''); // 表の通りです: as the table says
   return n === 'の' ? FRONT.test(surf(after)) : n === 'で' && a === '待つ';
