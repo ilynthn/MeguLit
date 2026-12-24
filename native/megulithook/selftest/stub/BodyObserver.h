@@ -10,11 +10,7 @@
 static std::vector<std::string> Logs;
 namespace Msg { static void Log(const char *f, ...) { char b[1200]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); Logs.push_back(b); } }
 static bool host_connected = true;
-struct hook_context { uintptr_t stack[8], rcx; };
-struct TextBuffer { std::string text; void from(const std::string &s) { text = s; } };
-struct HookParam { uintptr_t address = 0; unsigned type = 0; void (*text_fun)(hook_context *, HookParam *, TextBuffer *, uintptr_t *) = nullptr; };
-enum { USING_STRING = 1, CODEC_UTF8 = 2, NO_CONTEXT = 4 };
-static bool NewHook(const HookParam &, const char *) { return true; }
+#include "TextHook.h"
 static int Failures = 0, Checks = 0;
 static void Check(bool ok, const char *s) { Checks++; printf("%s %s\n", ok ? "PASS" : "FAIL", s); if (!ok) Failures++; }
 static bool Logged(const char *a, const char *b = "") { for (const std::string &l : Logs) if (l.find(a) != std::string::npos && l.find(b) != std::string::npos) return true; return false; }
