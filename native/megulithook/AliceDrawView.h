@@ -24,6 +24,9 @@
     static Page Pages[MaxPages]; static int NPages = 0, NextId = 0;   // under Guard
     // inside one draw of a message's text, on the thread that draws
     static Page *Now = nullptr; static int At = 0; static DWORD Thread = 0;
+    // inside one draw of any other text that is a caption of a choice: the box its glyphs fill
+    static struct { bool on; int n; long l, t, r, b; } Pick = {};
+    static float Unit = 0;   // of the last message window
 
     static const uint8_t *Ptr(const uint8_t *p, size_t at) { return *(const uint8_t *const *)(p + at); }
     static int Int(const uint8_t *p, size_t at) { return *(const int *)(p + at); }
@@ -130,31 +133,62 @@
         if (e.len) Put(e);
       }
     }
+    // a text of one row, whole; 0: anything else
+    static int ReadRow(const uint8_t *sprite, char *out, int room)
+    {
+      __try
+      {
+        int n = 0;
+        const uint8_t *const *run = (const uint8_t *const *)Ptr(sprite, 0x9c), *const *end = (const uint8_t *const *)Ptr(sprite, 0xa0);
+        if (end <= run || end - run > 64) return 0;
+        for (; run != end; run++)
+        {
+          const uint8_t *r = *run; const int len = Int(r, 0x14); const uint8_t *s = Int(r, 0x18) >= 0x10 ? Ptr(r, 4) : r + 4;
+          if (len < 0 || len > room - n || (len == 1 && *s == '\n')) return 0;
+          memcpy(out + n, s, (size_t)len); n += len;
+        }
+        return n;
+      }
+      __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    }
+    // where one glyph comes to stand on the picture
+    static bool Place(const uint8_t *glyph, const uint8_t *param, float x, float y, float unit, long *left, long *top, long *wide, long *high)
+    {
+      const uint8_t *image = Ptr(glyph, 0);
+      if (!image) return false;
+      long w = Int(glyph, 0x2c), h = Int(glyph, 0x30);
+      if (!glyph[0x16])
+      {
+        const uint8_t *size = Ptr(image, 0x118); if (!size) return false;
+        typedef int(__thiscall *Get)(const void *);
+        w = ((Get)(*(void *const *const *)size)[4])(size); h = ((Get)(*(void *const *const *)size)[5])(size);
+      }
+      const float *m = (const float *)(param + 8);
+      const float sx = m[0], sy = m[5];
+      *left = (long)floorf(x * sx - y * m[4] + m[12] * unit + 0.5f); *top = (long)floorf(y * sy - x * m[1] - m[13] * unit + 0.5f);
+      *wide = w = (long)(w * sx + 0.5f); *high = h = (long)(h * sy + 0.5f);
+      return w >= 1 && h >= 1 && w <= 2000 && h <= 2000 && labs(*left) <= 20000 && labs(*top) <= 20000;
+    }
     // one glyph on its way to the screen (its pen position, the draw call's own matrix)
     static void __cdecl Note(const uint8_t *glyph, const uint8_t *param, float x, float y)
     {
-      if (!Now || GetCurrentThreadId() != Thread) return;
+      if ((!Now && !Pick.on) || GetCurrentThreadId() != Thread) return;
       __try
       {
+        long left, top, w, h;
+        if (Pick.on)
+        {
+          if (!Place(glyph, param, x, y, Unit, &left, &top, &w, &h)) return;
+          if (!Pick.n++) { Pick.l = left; Pick.t = top; Pick.r = left + w; Pick.b = top + h; return; }
+          if (left < Pick.l) Pick.l = left; if (top < Pick.t) Pick.t = top; if (left + w > Pick.r) Pick.r = left + w; if (top + h > Pick.b) Pick.b = top + h;
+          return;
+        }
         int i = At;
         while (i < Now->n && Now->c[i].glyph != glyph) i++;   // ruby, blanks: not a character of the line
         if (i == Now->n) return;
         At = i + 1;
         Cell &c = Now->c[i];
-        const uint8_t *image = Ptr(glyph, 0);
-        if (!image) return;
-        long w = Int(glyph, 0x2c), h = Int(glyph, 0x30);
-        if (!glyph[0x16])
-        {
-          const uint8_t *size = Ptr(image, 0x118); if (!size) return;
-          typedef int(__thiscall *Get)(const void *);
-          w = ((Get)(*(void *const *const *)size)[4])(size); h = ((Get)(*(void *const *const *)size)[5])(size);
-        }
-        const float *m = (const float *)(param + 8);
-        const float sx = m[0], sy = m[5];
-        const long left = (long)floorf(x * sx - y * m[4] + m[12] * Now->unit + 0.5f), top = (long)floorf(y * sy - x * m[1] - m[13] * Now->unit + 0.5f);
-        w = (long)(w * sx + 0.5f); h = (long)(h * sy + 0.5f);
-        if (w < 1 || h < 1 || w > 2000 || h > 2000 || labs(left) > 20000 || labs(top) > 20000) return;
+        if (!Place(glyph, param, x, y, Now->unit, &left, &top, &w, &h)) return;
         const bool same = c.placed && c.x == left && c.y == top && c.w == w && c.h == h;
         c.x = left; c.y = top; c.w = w; c.h = h; c.placed = true;
         if (!same) c.told = false;
@@ -217,7 +251,16 @@
       EnterCriticalSection(&Guard);
       Page *p = PageOf(sprite);
       int result;
-      if (!p || !p->n || !param) result = Draw(sprite, edx, param);
+      if (!p && param && Unit > 0)
+      {
+        char text[MaxCaption]; const int len = ReadRow(sprite, text, MaxCaption);
+        Pick = {}; Pick.on = len > 0 && IsCaption(text, len) && *(const int *)(param + 0xa4) >= 128; Thread = GetCurrentThreadId();
+        result = Draw(sprite, edx, param);
+        Options::Opt *o = Pick.on && Pick.n ? Options::Add((uintptr_t)sprite, 0, text, len) : nullptr;
+        if (o) { o->x = Pick.l; o->y = Pick.t; o->w = Pick.r - Pick.l; o->h = Pick.b - Pick.t; o->seen = GetTickCount(); o->up = true; }
+        Pick.on = false;
+      }
+      else if (!p || !p->n || !param) result = Draw(sprite, edx, param);
       else
       {
         const DWORD now = GetTickCount();
@@ -240,6 +283,7 @@
       long w = 0, h = 0;
       const float unit = UnitOf(window, &w, &h);
       const uint8_t *sprite = unit > 0 ? SpriteOf(window) : nullptr;
+      if (sprite) Unit = unit;
       if (!sprite && !Led)
       {
         // the known window leads to its text from its first frame on. One that does not is another build: the text streams are
@@ -264,11 +308,13 @@
       if (!Ready) return;
       EnterCriticalSection(&Guard);
       const DWORD now = GetTickCount();
+      for (int i = Options::N - 1; i >= 0; i--) if (now - Options::O[i].seen > 300) Options::Drop(Options::O[i].id);   // not drawn any more
       if (!On) { if (NPages) { Forget(); PutSimple('r'); } }
       else
         for (int i = 0; i < NPages; i++)
           if (Pages[i].n && now - Pages[i].drawn > 500)
             for (int k = 0; k < Pages[i].n; k++) { Cell &c = Pages[i].c[k]; if (c.told) PutSimple('x', c.id); c.told = c.placed = false; }
+      if (On && Options::Due()) Options::Tell();
       LeaveCriticalSection(&Guard);
     }
     static bool Install(const Control &)

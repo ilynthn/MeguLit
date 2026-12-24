@@ -12,6 +12,7 @@ html body.megulit-fullscreen-menu .sentence-window{display:none!important}
 .megulit-art-item.is-shown{opacity:1}
 .megulit-art .megulit-art-row{position:absolute;white-space:pre;line-height:1;pointer-events:none;margin:0;padding:0;font-family:var(--mg-menu-jp-font,var(--megulit-gal-jp-font,"MS Mincho",serif));transform:var(--megulit-gal-jp-outlines,none)}
 .megulit-art-reading{position:absolute;bottom:calc(100% + var(--art-reading-rise));transform:translateX(-50%);font-size:var(--art-reading-size);line-height:1;letter-spacing:normal;color:var(--megulit-gal-color,#fffaf2);text-shadow:var(--megulit-gal-shadow,0 0 2px #000)}
+.megulit-art-row.is-tight .megulit-art-reading{visibility:hidden}
 [data-catalog-facing-pages] .megulit-art-reading{transform:translateX(-50%) scaleX(var(--art-ruby-scale,1));font:normal var(--art-reading-size)/1 var(--mg-menu-jp-font,var(--megulit-ruby-font,sans-serif))}
 .megulit-art-cn{position:absolute;white-space:pre-wrap;text-align:center;pointer-events:none;font-family:var(--mg-menu-cn-font,var(--megulit-gal-cn-font,"Microsoft YaHei",sans-serif));color:#fff;text-shadow:0 0 3px rgba(0,0,0,.9),0 0 8px rgba(0,0,0,.6);line-height:1.35}
 .megulit-art-block{position:absolute;display:flex;box-sizing:border-box;padding:.55em .8em;border-radius:.4em;pointer-events:none;white-space:pre-wrap;overflow-wrap:anywhere;text-align:left;line-height:1.3;font-family:var(--mg-menu-cn-font,var(--megulit-gal-cn-font,"Microsoft YaHei",sans-serif))}
@@ -91,6 +92,10 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
    for(const prev of above.reverse()){
     if(bottom-size<prev.box.bottom&&bottom>prev.readingTop)bottom=prev.readingTop;
    }
+   /* 2026-12-24 (戦国ランス（战国兰斯）, 24 px rows 26 px apart: the reading of the second row stood over the first) the rows of what a
+      character says: a reading without room over its own words is left out */
+   row.classList.toggle('is-tight',row.parentElement.dataset.speech!==undefined&&gap<box.height*.25);
+   if(row.classList.contains('is-tight'))bottom=box.top;
    row.style.setProperty('--art-reading-size',size+'px');
    row.style.setProperty('--art-reading-rise',(box.top-bottom)+'px');
    line.readingTop=bottom-size;
@@ -285,7 +290,7 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
   rubyEnabled=enabled;rubyRevision++;
   for(const row of layer.querySelectorAll('[data-menu-text]'))annotateMenuRow(row);
  };
- function remove(id,immediate){const it=items.get(id);if(!it)return;items.delete(id);if(it.pageKey)lockPage(it);if(immediate||it.dataset.controlLabel!==undefined){it.remove();return;}if(it.dataset.artId.startsWith('menu:')){it.remove();fitReadings();return;}it.classList.remove('is-shown');setTimeout(()=>{it.remove();if(it.querySelector('[data-menu-text]'))fitReadings();},500);}
+ function remove(id,immediate){const it=items.get(id);if(!it)return;items.delete(id);if(it.pageKey)lockPage(it);if(immediate||it.dataset.controlLabel!==undefined){it.remove();return;}if(it.dataset.artId.startsWith('menu:')||it.dataset.speech!==undefined){it.remove();fitReadings();return;}it.classList.remove('is-shown');setTimeout(()=>{it.remove();if(it.querySelector('[data-menu-text]'))fitReadings();},500);}
  function placePageTranslation(item, rows, layout, g, ink, shadow) {
   const font = layout.fontSize*g.k*look().scale;
   function block(text, x, y, width) {
@@ -323,7 +328,7 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
   const old=items.get(m.id),hadCn=!!old?.querySelector('.megulit-art-cn');if(old){items.delete(m.id);old.remove();}
   const rows=Array.isArray(m.rows)?m.rows.filter(r=>r&&typeof r.text==='string'&&r.text.trim()&&Number.isFinite(r.x)&&Number.isFinite(r.y)):[];
   if(!rows.length)return;
-  const g=geo(m),item=document.createElement('div');item.className='megulit-art-item';item.dataset.artId=String(m.id);item.artMessage=m;
+  const g=geo(m),item=document.createElement('div');item.className='megulit-art-item';item.dataset.artId=String(m.id);item.artMessage=m;if(m.speech===true)item.dataset.speech='';
   const l=look();
   if(m.controlLabel){showControlLabel(m,rows[0],g,item);return;}
   const menu=m.source==='engine'&&m.role==='menu';

@@ -486,6 +486,9 @@
      its boxes. textPlace {gone} (core/overlay-placement.cjs, from an engine that reports its cleared line): that line, the lines
      waiting and the orphans of the page are gone with it; the line stays the anchor for the next one */
   let goneText = '';
+  /* the reader's sentence once the game has moved past it. A game that skips places and clears lines faster than their text comes;
+     each of those going must not bring the sentence before them back */
+  let retiredLine = '';
   function pageCleared(text) { goneText = [...String(text || '')].filter(c => !blank(c)).join(''); retireBand(goneText); waits.clear(); orphanWait = null; if (orphans.length) { orphans = []; extraKey = ''; } schedule(); }
   let orphans = [], orphanWait = null;
   /* 2026-11-21 (owner, ファタモルガーナの館 r30: the choice screen showed its frames and nothing in them): the game draws its options one right
@@ -1768,7 +1771,10 @@
     if (page) {
       if (page.engineRows && !page.lines.length && goneText) {
         const reader = readerLine();
-        if (goneText.includes(reader)) page.retiredReader = reader;
+        if (goneText.includes(reader) || reader && reader === retiredLine) page.retiredReader = retiredLine = reader;
+      } else if (page.engineRows && page.lines.length) {
+        const reader = readerLine(), shown = page.lines.map(l => [...l.text].filter(c => !blank(c)).join('')).join('');
+        retiredLine = reader && !shown.includes(reader) && !reader.includes(shown) ? reader : '';
       }
       /* a space draws nothing and the reader's sentence is matched without it: it goes with its box */
       if (profileOn('page.rowsAsTyped')) page.lines = page.lines.map(l => { const t = [...l.text]; if (t.length !== l.rects.length || !t.some(blank)) return l;

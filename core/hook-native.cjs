@@ -2575,7 +2575,9 @@ class HookNative{
    this.speaker=null;
    (this.choice||(this.choice=this.newChoiceCapture())).noteDialogue(text,speaker);
    // Panel events can arrive before the buffered dialogue that precedes the buttons.
-   if(!this.naninovelOptions&&!this.engineOptions&&text.replace(/\s+/g,'')!==String(this.lastSource||'').replace(/\s+/g,''))this.clearChoices('new dialogue line',400,text);
+   /* an engine that places its options says itself when they leave the screen (engineOptions, AliceSoft's observer): the sentence before
+      them may be told after them */
+   if(!this.naninovelOptions&&!this.engineOptions&&!this.aliceNow?.choices&&text.replace(/\s+/g,'')!==String(this.lastSource||'').replace(/\s+/g,''))this.clearChoices('new dialogue line',400,text);
   }
   const speakerColors=this.profile?.source?.speakerColors===true;
   let spans=row?(row.colors||[]):spansForLine(authority?.colorSource,text);
@@ -2886,7 +2888,7 @@ class HookNative{
  }
  /* AliceSoft (core/alice-draw.cjs): what the observer is asked for rides on the draw profile, read once a game; aliceReady: the reader
     has its first whole line, so the game's own characters may go (never a hidden sentence with nothing drawn for it) */
- aliceProfile(p){const exe=String(this.profileInput?.exe||'');if(this.aliceCalls?.exe!==exe)this.aliceCalls={exe,lines:require('./alice-draw.cjs').controlLines(exe)};
+ aliceProfile(p){const exe=String(this.profileInput?.exe||'');if(this.aliceCalls?.exe!==exe){const D=require('./alice-draw.cjs'),lines=D.controlLines(exe),captions=lines.length?[...D.choicesOf(exe),...D.talkOf(exe).flat()]:[];this.aliceCalls={exe,lines:[...lines,...D.choiceLines(captions)]};}
   const now=this.aliceNow;return {...p,aliceCalls:[...this.aliceCalls.lines,...(now?.windows||[])],aliceReady:now?.ready===true};}
  /* what is known of the observer in the game process that runs now: {pid,on,off,ready,windows} */
  get aliceNow(){const pid=this.gamePid?.()||0;return pid&&this.aliceState?.pid===pid?this.aliceState:null;}
@@ -2895,11 +2897,13 @@ class HookNative{
  get aliceOwnsText(){const now=this.aliceNow;return now?.on===true&&!now.off&&Profiles.get(this.profile,'draw.aliceText',false)===true;}
  aliceDraw(line){
   const pid=this.gamePid?.()||0;
-  if(this.aliceState?.pid!==pid){this.aliceState?.reader.reset();this.aliceState=null;const D=require('./alice-draw.cjs'),exe=String(this.profileInput?.exe||''),now={pid,on:false,off:false,ready:false,windows:[]};
+  if(this.aliceState?.pid!==pid){this.aliceState?.reader.reset();this.aliceState=null;const D=require('./alice-draw.cjs'),exe=String(this.profileInput?.exe||''),now={pid,on:false,off:false,ready:false,windows:[],choices:null};
    const off=()=>{if(now.off)return;now.off=true;this.trace('alicesoft observer off, text streams take over');this.aliceSync();};
    now.reader=new D.AliceReader({
+    captions:()=>D.choicesOf(exe),talk:()=>D.talkOf(exe),
     view:()=>D.viewOf(exe)||[Math.round(Number(this.windowState?.clientWidth)||0),Math.round(Number(this.windowState?.clientHeight)||0)],
     emit:rec=>{if(!now.ready&&/ n=[1-9]/.test(rec)&&!/ role=/.test(rec)){now.ready=true;this.drawSync();}this.charRects(rec);},
+    choices:menu=>{now.choices=menu;this.notify({hookChoices:menu&&{...menu,at:this.now()}});},
     say:text=>this.emitSource(this.originalTextFor(text),'live','alicesoft',0),
     script:()=>D.scriptOf(require('node:path').dirname(exe)),none:off,
     windows:lines=>{now.windows=lines;this.drawSync();}});

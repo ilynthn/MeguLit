@@ -4,17 +4,18 @@
 
 代码：`native/megulithook/AliceDraw.h`（观察器）、`AliceDrawView.h`（2018 年起那一代）、`AliceDrawSig.h`（不依赖进程的部分）、`core/alice-draw.cjs`（控制行和把记录拼成行）、`services/original-engines/system4-hll.cjs`（读 .ain 的库表）。
 
-## 五种画字方式
+## 六种画字方式
 
 | 年代 | 例 | 对白怎么画 | 观察器怎么取 |
 |---|---|---|---|
 | System 3.x | Rance 1–4.2、鬼畜王ランス（SYSTEM35.EXE）、Rance5D（System39.exe） | 每个字一次 GDI `TextOutA`，画进游戏自己的屏幕位图，再 `BitBlt` / `StretchBlt` 到窗口 | 改写游戏模块导入表里的这三个函数 |
 | System4，库是 DLL（2004–2006） | Rance VI、戦国ランス | 脚本调 `SACT2.SP_TextDraw` 把字画进精灵，画之前把这段文字交给 `MsgLogManager.AddString` | 挂这两个 DLL 按名导出的函数 |
 | System4，一个字一个精灵的 DLL（2007–2010） | 带 `DLL\StoatSpriteEngine.dll` 的作品 | 脚本自己排版，一个字一个精灵（`SP_SetTextSprite`），引擎把每个字的图缓存起来，重复的字不再经过 GDI | 挂这个 DLL 按名导出的函数；没有回想库，对白文字取自脚本虚拟机的消息指令（LunaHook 的 System42 钩子，在游戏线程上） |
+| System4，一个字一个精灵、库在 exe 里（2010–2012） | ランス・クエスト | 脚本先问每个字多宽（`SP_GetFontWidth`），再给每个字一个精灵（`CharSprite_SetChar` / `SetPos`），画之前把这段文字交给 `ADVLogList_AddText` | exe 按名字查库函数，照名字找到每个函数各自挂上；同名函数取离本库最近的 |
 | System4，库在 exe 里（2011 年起） | Rance 01、Rance IX、Rance 03 | 脚本自己排版，一个字一个部件（`Parts_SetText`），画之前把这段文字交给 `ADVLogList_AddText` | 按库名在 exe 里找到库的分发函数，函数序号取自这部游戏自己的 .ain |
 | System4，引擎排版（2018 年起，D3D11） | ランスX | 脚本把整段文字交给 `PartsEngine.SetMessageWindowText`，引擎自己排版，每帧重画 | 按 exe 里自带的类名（RTTI）找到对白窗口 `CGUIMessageWindowView` 和文字精灵 `CTextSprite`，挂窗口的更新、文字精灵的绘制和每个字都要经过的画字函数 |
 
-哪一种由游戏文件决定：游戏目录有 `*SA.ALD`（System 3.x 的剧本档）走第一种；否则读 .ain 的库表（HLL0），带部件库和回想库的走第三种，带 SACT 库和 `DLL\<库名>.dll` 的走第二种，库里有 `SP_SetTextSprite` 且 `DLL` 下有它和 `Sys42VM.dll` 的走「一个字一个精灵」，部件库里有 `SetMessageWindowText` 的走最后一种。都不是就不请求观察器，照旧走通用文字钩子。
+哪一种由游戏文件决定：游戏目录有 `*SA.ALD`（System 3.x 的剧本档）走第一种；否则读 .ain 的库表（HLL0），带部件库和回想库的走第三种，带 SACT 库和 `DLL\<库名>.dll` 的走第二种，库里有 `SP_SetTextSprite` 且 `DLL` 下有它和 `Sys42VM.dll` 的走「一个字一个精灵」，有 `CharSprite_*` 的走「库在 exe 里的一字一精灵」，部件库里有 `SetMessageWindowText` 的走最后一种。都不是就不请求观察器，照旧走通用文字钩子。
 
 ## 控制文件
 
@@ -28,6 +29,7 @@
 #alice gdi <任意名> n=1
 #alice view <库名> n=<函数个数> text=<序号>
 #alice sprite <库名> n=<函数个数>
+#alice chars <库名> n=<函数个数>
 #alice window x= y= w= h= site=<8 位十六进制>
 ```
 
@@ -64,6 +66,11 @@ System4 的脚本把一句话按行交出来，一段文字是一行。窗口里
 - 库是 DLL 的 System4：`SP_TextDraw` 画对白时，交给它的字串换成等长空格（库会留着画过的字形，出现过的字不再经过 GDI，所以换字串，不换 GDI 调用）。已经画进精灵的字收不回，所以从第一句的第一段起就扣住不画，记下这次调用的参数和笔位（`aliceHold=1`）。阅读层收到这一句就一直扣着；1.5 秒内没收到，或者用户关掉隐藏，就在游戏画下一帧时按记下的参数把字补画回精灵。两份真 `SACT2.dll`（ランスVI、戦国ランス）的 `SP_TextDraw` 只向字串对象要字节、向字体对象要 0x00–0x30 的 13 个值，记下的东西够用；别的版本要得更多时，第一次扣住就会发现（那一次已经用记下的副本去画），当场改用游戏自己的调用画出来，这个进程里不再扣也不再藏。重新打开隐藏从下一段文字起生效。
 - 引擎排版的 System4：文字精灵绘制的那一次调用里把绘制参数的透明度改成 0，画完还原。打字、等待和滚动照常，开关下一帧生效。字的位置是引擎给画字函数的笔位经绘制矩阵换算到游戏画面的位置；注音不算对白的字。
 - System 3.x：游戏的位图不改。每个字记下画之前和画之后的像素；显示位图的那一次 `BitBlt` 期间把画之前的像素放回去，拷完立刻还原。像素和画完时不一样了，就是游戏把字清掉了。开关即时生效。
+
+- `CharSprite` 那一代：库不回答字的位置，所以记下脚本给的位置。字体报的是行高，字身的高取全角字的宽，底边按字体的下伸量（`SP_GetFontDescent`）定；精灵四周的描边不算进字格。脚本放掉一个字有三条路：`CharSprite_Release`、`CharSpriteManager_ReleaseHandle`、`CharSpriteManager_Clear`。
+- 部件库那一代的字色取自 `Parts_SetFont` / `Parts_SetPartsFontColor`（控制行的 `font=`、`ink=`），只认按钮没被指着时的状态 1。
+- 游戏写存档时先把藏着的字的透明度还回去，写完再藏，存档里不会留下看不见的字。
+- MeguLit 被直接结束时控制文件还留在磁盘上，所以还要看主机连接（`host_connected`）：断了就当没有请求，下一帧还给游戏。
 
 ## 自检和测试
 

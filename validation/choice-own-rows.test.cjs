@@ -58,6 +58,42 @@ test('every option\'s translation stays on its own row, at the player\'s size, i
 const KEMCO=[['１．このゲームは？',582.75,91.5],['２．独特な機能は？',582.75,251.5],['３．その他の機能は？',558.75,411.5],['４．動画やシェアについて',510.75,571.5],['５．もう大丈夫（本編へＧＯ！）',438.75,731.5]];
 const kemcoRecords=k=>KEMCO.map(([text,x,y],i)=>'ToMe_CHARS engine=unity line=1000001 hidden=1 sw='+1600*k+' sh='+900*k+' vx=0 vy=0 vw='+1600*k+' vh='+900*k+' n='+[...text].length+' rects='+[...text].map((_,j)=>[x+j*48,y,48,67].map(v=>+(v*k).toFixed(1)).join(',')).join(';')+' role=choice id=Kchoice:'+i+' box='+[254,y-40.5,1092,148].map(v=>+(v*k).toFixed(1)).join(',')+' text='+text);
 const READINGS={'独特':'どくとく','機能':'きのう','他':'た','動画':'どうが','大丈夫':'だいじょうぶ','本編':'ほんぺん'};
+/* ランスX（兰斯10）, 1920×1080, the engine's own records: 25 px glyphs in 36 px text parts, on buttons 70 px high whose bottom edges are at
+   572 and 662 (measured on the screen). The readings lay on the glyphs' upper strokes and the translations across the buttons' edges. */
+async function aliceOptions(view,options,readings,translations){
+ const {AliceLive}=require('../core/alice-draw.cjs');let menu=null;
+ const live=new AliceLive({view,captions:()=>options.map(o=>o[0]),emit(){},choices:m=>menu=m});
+ options.forEach(([text,...at],i)=>live.feed('ToMe_DRAWRUN engine=alicesoft ev=opt i='+i+' n='+options.length+' at='+at.join(':')+' text='+text));
+ const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
+ try{
+  const page=await browser.newPage({viewport:{width:view[0],height:view[1]}});
+  await page.setContent('<!doctype html><meta charset="utf-8"><body style="margin:0"></body>');
+  await page.evaluate(([[w,h],readings])=>{window.__sent=[];window.__megulitTranslateRequest=s=>__sent.push(JSON.parse(s));window.MeguLitProfile={get:(k,d)=>k==='draw.placedRubyFit'?true:d};
+   window.__megulitChinese={galLayoutInfo:()=>({clientX:0,clientY:0,clientWidth:w,clientHeight:h}),galPreferences:()=>({}),rubyAnnotations:t=>readings[t]||[]};},[view,readings]);
+  await page.addScriptTag({content:fs.readFileSync(path.join(__dirname,'..','web','reader','modules','choice-overlay.js'),'utf8')});
+  return await page.evaluate(async([menu,rows])=>{const b=window.__megulitChinese;b.choiceOverlay.accept(menu);const ask=__sent.filter(m=>m.type==='choiceTranslations').at(-1);
+   b.deliverChoiceTranslations(ask.request,{rows:rows.map(text=>({text}))});await new Promise(r=>setTimeout(r,200));
+   return [...document.querySelectorAll('.megulit-choice')].map(n=>{const c=n.querySelector('.megulit-choice-cn'),cn=c.getBoundingClientRect(),rt=n.querySelector('rt'),r=rt.getBoundingClientRect(),size=parseFloat(getComputedStyle(rt).fontSize);
+    return {cn:[cn.top,cn.bottom,parseFloat(getComputedStyle(c).fontSize)],left:cn.left,right:cn.right,ruby:(r.top+r.bottom+size)/2,rubyTop:(r.top+r.bottom-size)/2,x:r.left,shown:getComputedStyle(rt).visibility};});},[menu,translations]);
+ }finally{await browser.close();}
+}
+test('options AliceSoft draws: readings clear of the glyphs, translations inside the buttons',{skip:!chromium&&'playwright-core unavailable',timeout:60000},async()=>{
+ const koe=[{start:0,end:1,reading:'こえ'}];
+ const out=await aliceOptions([1920,1080],[['声をかける',896,518,126,36],['声をかけない',884,608,151,36]],{'声をかける':koe,'声をかけない':koe},['与之交谈','不与他说话']),seen=JSON.stringify(out);
+ [[526,572],[616,662]].forEach(([glyphs,edge],i)=>{const o=out[i];
+  assert.ok(o.ruby<=glyphs+1,'the reading ends where the glyphs begin '+seen);
+  assert.ok(o.cn[1]<=edge&&o.cn[0]>=glyphs+22,'the translation is under the option, on its button '+seen);assert.ok(o.cn[2]>=14,seen);});
+ assert.ok(Math.abs(out[0].x-896)<2&&Math.abs(out[1].x-884)<2,seen);
+});
+/* 戦国ランス（战国兰斯）, 800×600: the engine's own records. 14 px between two options: a translation there lay under the next one's reading */
+test('options AliceSoft draws close together: the translations follow them on their rows, off every reading and option',{skip:!chromium&&'playwright-core unavailable',timeout:60000},async()=>{
+ const opts=[['一揆が発生しています',230,268,200,20],['武力で鎮圧する',337,305,126,18],['放置する',364,337,72,18]];
+ const out=await aliceOptions([800,600],opts,{'一揆が発生しています':[{start:0,end:2,reading:'いっき'}],'武力で鎮圧する':[{start:0,end:2,reading:'ぶりょく'}],'放置する':[{start:0,end:2,reading:'ほうち'}]},['发生了起义','以武力镇压','放着不管']),seen=JSON.stringify(out);
+ out.forEach((o,i)=>{const [,x,y,w,h]=opts[i];
+  assert.ok(o.left>=x+w&&o.right<=800,'after the option '+seen);assert.ok(o.cn[0]>=y-3&&o.cn[1]<=y+h+3,'on its row '+seen);
+  assert.equal(o.shown,'visible');assert.ok(o.ruby<=y+3,'the reading is over its option '+seen);
+  if(i)assert.ok(o.rubyTop>=opts[i-1][2]+opts[i-1][4]-3,'and under the one above '+seen);});
+});
 for(const k of [1,1.2])test('every translation stands under its option inside the button and no reading touches the option, '+1600*k+' px wide',{skip:!chromium&&'playwright-core unavailable',timeout:60000},async()=>{
  const client=[1600*k,900*k],boxes=choices(kemcoRecords(k),'unity',client,{kemcoSprites:true}),browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
  assert.equal(boxes.items.length,5);

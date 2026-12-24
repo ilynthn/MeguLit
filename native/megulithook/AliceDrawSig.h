@@ -9,6 +9,7 @@
 // own .ain (services/original-engines/system4-hll.cjs), written into the control file by core/alice-draw.cjs:
 //     #alice parts <library> n=<functions> text=<i> alpha=<i> getalpha=<i> release=<i> x=<i>[f] y=<i>[f] w=<i>[f] h=<i>[f]
 //     #alice log <library> n=<functions> add=<i>
+// (`show=<i> parent=<i>` as well where the library can say whether a part is on the screen)
 // (an `f` after a number: the function returns a float). Nothing here is an address of one build.
 // The games before that (2004 to 2006) carry each library as a DLL that exports its functions by name; there the two lines
 // only name the DLLs:
@@ -23,6 +24,9 @@
 //     #alice view <library> n=<functions> text=<i>
 // The games of 2007 to 2010 give every character a sprite of its own, through functions a DLL exports by name:
 //     #alice sprite <library> n=<functions>
+// Every game but System 3.x: the captions of its choices, out of its scenario, as 16-bit hashes of 4 hex digits each. A text the
+// game draws that is one of them is told with its place, and stays the game's:
+//     #alice choices <hashes>
 #pragma once
 #include <cstdint>
 #include <cstdlib>
@@ -30,9 +34,9 @@
 namespace AliceDrawSig
 {
   struct Seg { uint32_t va; const uint8_t *b; uint32_t n; };
-  enum Role { R_TEXT, R_ALPHA, R_GETALPHA, R_RELEASE, R_X, R_Y, R_W, R_H, R_ADD, R_COUNT };
-  inline const char *const RoleName[R_COUNT] = {"text", "alpha", "getalpha", "release", "x", "y", "w", "h", "add"};
-  enum Kind { K_PARTS, K_LOG, K_SACT, K_SACTLOG, K_GDI, K_VIEW, K_SPRITE, K_COUNT };
+  enum Role { R_TEXT, R_ALPHA, R_GETALPHA, R_RELEASE, R_X, R_Y, R_W, R_H, R_ADD, R_SHOW, R_PARENT, R_SAVE, R_SAVEPART, R_FONT, R_INK, R_COUNT };
+  inline const char *const RoleName[R_COUNT] = {"text", "alpha", "getalpha", "release", "x", "y", "w", "h", "add", "show", "parent", "save", "savepart", "font", "ink"};
+  enum Kind { K_PARTS, K_LOG, K_SACT, K_SACTLOG, K_GDI, K_VIEW, K_SPRITE, K_CHARS, K_COUNT };
   struct Lib { bool set; char name[40]; int count; int fn[R_COUNT]; bool real[R_COUNT]; };
   struct Win { int x, y, w, h; uint32_t site; };
   enum { MaxWins = 8 };
@@ -55,7 +59,7 @@ namespace AliceDrawSig
   inline bool Complete(const Lib &l, Kind k)
   {
     if (!l.set || l.count < 1) return false;
-    static const int need[K_COUNT][R_COUNT] = {{R_TEXT, R_ALPHA, R_GETALPHA, R_RELEASE, R_X, R_Y, R_W, R_H, -1}, {R_ADD, -1}, {-1}, {-1}, {-1}, {R_TEXT, -1}, {-1}};
+    static const int need[K_COUNT][R_COUNT] = {{R_TEXT, R_ALPHA, R_GETALPHA, R_RELEASE, R_X, R_Y, R_W, R_H, -1}, {R_ADD, -1}, {-1}, {-1}, {-1}, {R_TEXT, -1}, {-1}, {-1}};
     for (int i = 0; i < R_COUNT && need[k][i] >= 0; i++)
       if (l.fn[need[k][i]] < 0 || l.fn[need[k][i]] >= l.count) return false;
     return true;
@@ -72,6 +76,7 @@ namespace AliceDrawSig
     else if (Word(p, end, "#alice gdi ", &q)) k = K_GDI;
     else if (Word(p, end, "#alice view ", &q)) k = K_VIEW;
     else if (Word(p, end, "#alice sprite ", &q)) k = K_SPRITE;
+    else if (Word(p, end, "#alice chars ", &q)) k = K_CHARS;
     else return;
     Lib l = {};
     for (int i = 0; i < R_COUNT; i++) l.fn[i] = -1;
@@ -122,6 +127,37 @@ namespace AliceDrawSig
     }
     c.win[c.wins++] = {v[0], v[1], v[2], v[3], site};
   }
+  // ---- the captions of the game's choices ----
+  // the bits are only ever set: a process is one game, and the game's thread reads while the watcher parses
+  static uint8_t Captions[8192];
+  enum { MaxCaption = 120 };
+  inline uint32_t CaptionHash(const uint8_t *s, int n)
+  {
+    uint32_t h = 0x811c9dc5;
+    for (int i = 0; i < n; i++) h = (h ^ s[i]) * 0x01000193;
+    return ((h >> 16) ^ h) & 0xffff;
+  }
+  inline void CaptionLine(const char *q, const char *end)
+  {
+    for (; end - q >= 4; q += 4)
+    {
+      uint32_t v = 0;
+      for (int i = 0; i < 4; i++) { const int d = q[i] >= '0' && q[i] <= '9' ? q[i] - '0' : q[i] >= 'a' && q[i] <= 'f' ? q[i] - 'a' + 10 : -1; if (d < 0) return; v = v << 4 | (uint32_t)d; }
+      Captions[v >> 3] |= (uint8_t)(1 << (v & 7));
+    }
+  }
+  // whether a drawn text may be a caption (MeguLit has them whole); blanks around it are the game's own indent
+  inline bool IsCaption(const char *text, int n)
+  {
+    const uint8_t *s = (const uint8_t *)text, *e = s + n;
+    if (n < 1 || n > MaxCaption) return false;
+    for (;;) { if (s < e && *s == ' ') s++; else if (e - s >= 2 && s[0] == 0x81 && s[1] == 0x40) s += 2; else break; }
+    int last = 0;
+    for (int i = 0; s + i < e;) { const int c = s[i] >= 0x81 && (s[i] < 0xa0 || s[i] >= 0xe0) && s + i + 1 < e ? 2 : 1; if (!(c == 1 && s[i] == ' ') && !(c == 2 && s[i] == 0x81 && s[i + 1] == 0x40)) last = i + c; i += c; }
+    if (!last) return false;
+    const uint32_t h = CaptionHash(s, last);
+    return Captions[h >> 3] >> (h & 7) & 1;
+  }
   // the control file's text as ASCII (anything else is '?'); false when there is no #cfg line
   inline bool ParseControl(const char *text, size_t len, Control &c)
   {
@@ -148,6 +184,7 @@ namespace AliceDrawSig
         }
       }
       else if (Word(p, e, "#alice window ", &q)) WinLine(q, e, c);
+      else if (Word(p, e, "#alice choices ", &q)) CaptionLine(q, e);
       else LibLine(p, e, c);
       p = e;
       while (p < end && (*p == '\r' || *p == '\n')) p++;
@@ -213,6 +250,36 @@ namespace AliceDrawSig
             if (!IsCall(code, ncode, target, count)) continue;
             if (found && found != target) return 0;
             found = target;
+            break;
+          }
+        }
+    }
+    return found;
+  }
+
+  // The exes of 2010 to 2012 look every library function up by its name: mov r32, offset name ; ... ; mov eax, offset routine ;
+  // pop... ; ret. The routine of `name`; of a name several libraries have, the one looked up nearest to `beside` (0: the name must
+  // lead to one routine only). `*where`: the place it is looked up at. 0 when there is none
+  inline uint32_t FindNamed(const Seg *code, int ncode, const Seg &image, const char *name, uint32_t beside, uint32_t *where = nullptr)
+  {
+    const uint32_t len = (uint32_t)strlen(name);
+    uint32_t found = 0, best = 0xffffffff;
+    for (uint32_t at = 1; at + len < image.n; at++)
+    {
+      if (image.b[at] != (uint8_t)name[0] || image.b[at - 1] || image.b[at + len] || memcmp(image.b + at, name, len)) continue;
+      for (int s = 0; s < ncode; s++)
+        for (uint32_t i = 1; i + 4 + 48 <= code[s].n; i++)
+        {
+          const uint8_t *p = code[s].b + i;
+          if (U32(p) != image.va + at || p[-1] < 0xb8 || p[-1] > 0xbf) continue;
+          for (int k = 4; k + 5 <= 44; k++)
+          {
+            if (p[k] != 0xb8 || !At(code, ncode, U32(p + k + 1), 16)) continue;
+            int r = k + 5; while (r < k + 9 && p[r] >= 0x58 && p[r] <= 0x5f) r++;
+            if (p[r] != 0xc3 && p[r] != 0xc2) continue;
+            const uint32_t here = code[s].va + i, away = beside ? (here > beside ? here - beside : beside - here) : 0;
+            if (!beside && found && found != U32(p + k + 1)) return 0;
+            if (beside ? away < best && away < 0x4000 : true) { best = away; found = U32(p + k + 1); if (where) *where = here; }
             break;
           }
         }
@@ -352,7 +419,8 @@ namespace AliceDrawSig
   }
   // text `s` drawn now: true when it is the next of a message (seq, index of its first character among the message's drawn ones).
   // where: what the caller knows the place by (the sprite and the font's size), 0 when it has nothing that stays the same
-  inline bool Take(Queue &Q, const uint8_t *s, int n, unsigned *seq, int *index, unsigned where = 0)
+  // standing: a caller without one says whether the message's own characters still stand elsewhere: then this is a copy of them
+  inline bool Take(Queue &Q, const uint8_t *s, int n, unsigned *seq, int *index, unsigned where = 0, bool (*standing)(unsigned seq) = nullptr)
   {
     if (n <= 0 || Blank(s, n)) return false;
     int chars = 0;
@@ -361,7 +429,7 @@ namespace AliceDrawSig
     {
       Piece &p = Q.q[i];
       // where it stopped, else from its start again (the window redraws a page it already drew: a load, a setting)
-      if (!Continues(p, s, n, p.cur, where) && !(i == Q.n - 1 && Continues(p, s, n, 0, where))) continue;
+      if (!Continues(p, s, n, p.cur, where) && !(i == Q.n - 1 && !(standing && p.first && standing(p.seq)) && Continues(p, s, n, 0, where))) continue;
       *seq = p.seq; *index = p.index; p.index += chars;
       if (i) { memmove(Q.q, Q.q + i, sizeof(Piece) * (size_t)(Q.n - i)); Q.n -= i; } // an older piece was never drawn (skipped)
       return true;

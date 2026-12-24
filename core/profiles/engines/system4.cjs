@@ -7,7 +7,9 @@
    Every character comes with its box, so the line keeps the engine's rows (page.engineRows), as on the KiriKiri layer: without
    them only the first character was the game's, and a two-row line in a low box was pushed up out of it (ランス03（兰斯03）: 29 px).
    translationButtonRows: the message window reaches down to the window's edge; with the usual strip kept free there the translation
-   of a two-row line found no room below it and ran out of the window to the right. */
-const OBSERVED={placement:{calibrateThenHide:false,translationButtonRows:.2},page:{engineRows:true,engineRowsFit:true,pageVerdict:true},draw:{aliceText:true,placedRubyFit:true,inkIsText:true}};
+   of a two-row line found no room below it and ran out of the window to the right.
+   choicesToGame: the options stay the game's; what is drawn over them takes no press (戦国ランス（战国兰斯）: a click on an option's text
+   did nothing, one on the bare part of its button worked). */
+const OBSERVED={input:{choicesToGame:true},placement:{calibrateThenHide:false,translationButtonRows:.2},page:{engineRows:true,engineRowsFit:true,pageVerdict:true},draw:{aliceText:true,placedRubyFit:true,inkIsText:true}};
 module.exports={engine:'system4',OBSERVED,
  uncalibrated:input=>!input?.exe||require('../../alice-draw.cjs').controlLines(String(input.exe)).length?OBSERVED:null};

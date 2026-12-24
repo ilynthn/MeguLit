@@ -40,6 +40,8 @@
 extern void (*MeguLitVmMessage)(const char *text, size_t size);   // texthook.cc
 extern volatile LONG MeguLitVmHooked;                          // texthook.cc
 void RemoveHook(uint64_t addr, int maxOffset);                 // main.cc
+extern bool host_connected;   // main.cc: the host's pipe is open
+
 namespace AliceDraw
 {
   using namespace AliceDrawSig;
@@ -53,12 +55,20 @@ namespace AliceDraw
 
   // ---- the records ----
   struct Ev { char kind; bool hid; unsigned m; /* 'c': the drawing routine */ int id, index, chars; long x, y, w, h; int color; /* 'g': 0x1rrggbb, 0 not known */ int len; uint8_t text[MaxPiece]; };
-  enum { MaxEv = 192 };
-  static Ev Evs[MaxEv]; static int NEv = 0; static LONG Lost = 0; // under Lock
+  enum { MaxEv = 512 };
+  static Ev Evs[MaxEv]; static int NEv = 0; // under Lock
+  // A game that skips draws and clears many pages between two rounds of the watcher. A character that went before it was told
+  // is not told at all, so what waits stays about one page. Should it fill up all the same, everything starts over from here:
+  // dropping the newest would lose the word that an older character is gone, and MeguLit would show it for good
+  static uint8_t ToldIds[8192]; // a bit an id (its low 16 bits): MeguLit has been told of such a character
+  static bool IsTold(int id) { return ToldIds[(id & 0xffff) >> 3] >> (id & 7) & 1; }
   static void Put(const Ev &e)
   {
     EnterCriticalSection(&Lock);
-    if (NEv < MaxEv) Evs[NEv++] = e; else InterlockedIncrement(&Lost);
+    if (e.kind == 'x') for (int i = NEv - 1; i >= 0; i--) if ((Evs[i].kind == 'g' || Evs[i].kind == 'c') && Evs[i].id == e.id)
+      memmove(Evs + i, Evs + i + 1, sizeof(Ev) * (size_t)(--NEv - i));
+    if (NEv == MaxEv) { NEv = 0; Evs[NEv++].kind = 'r'; }
+    if (e.kind != 'x' || IsTold(e.id)) Evs[NEv++] = e;
     LeaveCriticalSection(&Lock);
   }
   // whether the observer reads this game: said once, and again to every MeguLit that comes later (learning mode switched on again,
@@ -86,9 +96,8 @@ namespace AliceDraw
     EnterCriticalSection(&Lock);
     const int n = NEv;
     memcpy(Out, Evs, sizeof(Ev) * (size_t)n); NEv = 0;
+    for (int i = 0; i < n; i++) if (Out[i].kind == 'g' || Out[i].kind == 'c') ToldIds[(Out[i].id & 0xffff) >> 3] |= (uint8_t)(1 << (Out[i].id & 7));
     LeaveCriticalSection(&Lock);
-    const LONG lost = InterlockedExchange(&Lost, 0);
-    if (lost) Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=reset lost=%ld", lost);
     char text[MaxPiece * 3 + 8];
     for (int i = 0; i < n;)
     {
@@ -132,6 +141,16 @@ namespace AliceDraw
         Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=c hid=%d s=%08x sw=%d sh=%d g=%s text=%s", e.hid ? 1 : 0, e.m, e.index, e.chars, cells, text);
         i = k;
       }
+      else if (e.kind == 'q')
+      {
+        if (!e.index) Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=opt i=0 n=0");
+        else
+        {
+          char color[12] = ""; if (e.color) sprintf_s(color, " c=%06x", e.color & 0xffffff);
+          Utf8(e.text, e.len, text, sizeof text); Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=opt i=%d n=%d at=%ld:%ld:%ld:%ld%s text=%s", e.id, e.index, e.x, e.y, e.w, e.h, color, text);
+        }
+        i++;
+      }
       else if (e.kind == 'h') { Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=hid v=%d", e.id); i++; }
       else if (e.kind == 'o') { State("ToMe_DRAWRUN engine=alicesoft on: the script machine's message"); i++; }
       else if (e.kind == 'v') { Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=view w=%ld h=%ld", e.w, e.h); i++; }
@@ -147,8 +166,66 @@ namespace AliceDraw
     }
   }
 
+  // ---- the game's choices ----
+  // A drawn text that is a caption of the game's script stays the game's and is told with its place for as long as it is on the
+  // screen, all of them at once: MeguLit adds readings and the translation beside it, and the mouse stays with the game
+  namespace Options
+  {
+    struct Opt { uintptr_t id; int state; bool up; DWORD seen; long dx, dy, x, y, w, h; int color /* as Ev */, len; char text[MaxCaption]; };
+    enum { MaxOpts = 64, MaxTold = 24 };
+    static Opt O[MaxOpts]; static int N = 0;
+    static uint32_t Last = 0, Told = 0; static DWORD At = 0;
+    static bool Due() { if ((!N && !Told) || GetTickCount() - At < 100) return false; At = GetTickCount(); return true; }
+    static void Drop(uintptr_t id) { for (int i = N - 1; i >= 0; i--) if (O[i].id == id) O[i] = O[--N]; }
+    static void Drop(uintptr_t id, long dy) { for (int i = N - 1; i >= 0; i--) if (O[i].id == id && O[i].dy == dy) O[i] = O[--N]; }
+    // a text at `dy` in `id`: the one that stood there is replaced
+    static Opt *Add(uintptr_t id, long dy, const char *text, int len)
+    {
+      int i = 0;
+      while (i < N && !(O[i].id == id && O[i].dy == dy)) i++;
+      if (i == MaxOpts) return nullptr;
+      if (i == N) N++;
+      Opt &o = O[i]; o = Opt{}; o.id = id; o.dy = dy; o.len = len; memcpy(o.text, text, (size_t)len);
+      return &o;
+    }
+    // the texts of `from` are now in `to` as well, in place of what stood there
+    static void Copy(uintptr_t to, uintptr_t from)
+    {
+      if (to == from) return;
+      Drop(to);
+      for (int i = 0, n = N; i < n && N < MaxOpts; i++) if (O[i].id == from) { O[N] = O[i]; O[N++].id = to; }
+    }
+    // what is up now, once two looks agree (a menu that slides or fades in is told where it comes to rest)
+    static void Tell()
+    {
+      const Opt *up[MaxTold]; int n = 0; uint32_t sum = 0;
+      for (int i = 0; i < N && n < MaxTold; i++)
+      {
+        const Opt &o = O[i];
+        if (!o.up || o.w <= 0 || o.h <= 0) continue;
+        bool twice = false;   // a text and its shadow, or the same one for each state of a button
+        for (int k = 0; k < n && !twice; k++) twice = up[k]->len == o.len && !memcmp(up[k]->text, o.text, (size_t)o.len) && labs(up[k]->x - o.x) <= 6 && labs(up[k]->y - o.y) <= 6;
+        if (twice) continue;
+        const long at[4] = {o.x, o.y, o.w, o.h};
+        sum = (sum * 31 + CaptionHash((const uint8_t *)o.text, o.len)) * 31 + CaptionHash((const uint8_t *)at, sizeof at);
+        up[n++] = &o;
+      }
+      if (n && !sum) sum = 1;
+      const bool rest = sum == Last; Last = sum;
+      if (!rest || sum == Told) return;
+      Told = sum;
+      if (!n) { PutSimple('q'); return; }
+      for (int i = 0; i < n; i++)
+      {
+        Ev e = {}; e.kind = 'q'; e.id = i; e.index = n; e.x = up[i]->x; e.y = up[i]->y; e.w = up[i]->w; e.h = up[i]->h; e.color = up[i]->color; e.len = up[i]->len; memcpy(e.text, up[i]->text, (size_t)e.len);
+        Put(e);
+      }
+    }
+    static void Again() { Told = 0; }   // a new reader has heard of none
+  }
+
   // ---- the game's thread ----
-  struct Part { int id, state, index, chars, want; unsigned m; long x, y, w, h; bool seen, reported, hidden, shown, covered; int len; uint8_t text[16]; };
+  struct Part { int id, state, index, chars, want, color; unsigned m; long x, y, w, h; bool seen, reported, hidden, shown, covered; int len; uint8_t text[16]; };
   enum { MaxParts = 512 };
   static Part P[MaxParts]; static int NP = 0;
   static Queue Q = {};
@@ -177,10 +254,29 @@ namespace AliceDraw
     int r = 0;
     h.orig(h.lib.fn[R_ALPHA], argv, &r);
   }
+  // the colour the script gave a part's text: with the whole font (part, type, size, r, g, b, ...) or by itself (part, r, g, b);
+  // the last argument is the state of a button, 1 is the one at rest
+  struct PartInk { int id, color; };
+  static PartInk Inks[4096];
+  static int InkOf(int id) { const PartInk &k = Inks[id & 4095]; return k.id == id ? k.color : 0; }
+  static void NoteInk(int fn, void **argv)
+  {
+    __try
+    {
+      const Lib &l = H[K_PARTS].lib;
+      const bool font = fn == l.fn[R_FONT]; if (!font && fn != l.fn[R_INK]) return;
+      const int id = (int)(intptr_t)argv[0], from = font ? 3 : 1; if ((int)(intptr_t)argv[font ? 11 : 4] != 1) return;
+      const int color = 1 << 24 | ((int)(intptr_t)argv[from] & 255) << 16 | ((int)(intptr_t)argv[from + 1] & 255) << 8 | ((int)(intptr_t)argv[from + 2] & 255);
+      if (InkOf(id) == color) return;
+      Inks[id & 4095] = PartInk{id, color};
+      if (Part *p = Find(id)) { p->color = color; p->reported = false; }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) {}
+  }
   static void Report(const Part &p)
   {
     Ev e = {}; e.kind = 'g'; e.hid = p.hidden; e.m = p.m; e.id = p.id; e.index = p.index; e.chars = p.chars;
-    e.x = p.x; e.y = p.y; e.w = p.w; e.h = p.h; e.len = p.len; memcpy(e.text, p.text, (size_t)p.len);
+    e.x = p.x; e.y = p.y; e.w = p.w; e.h = p.h; e.color = p.color; e.len = p.len; memcpy(e.text, p.text, (size_t)p.len);
     Put(e);
   }
   // where the engine has the part now; a part is reported once two looks a clock tick apart agree (the script sets the text
@@ -193,11 +289,54 @@ namespace AliceDraw
     if (same && !p.reported && w > 0 && h > 0) { p.reported = true; Report(p); }
     else if (!same && p.reported) p.reported = false;
   }
+  // The game writes its parts into a saved game: with the alpha the script asked for, or the line would stay out of sight when that
+  // save is loaded without MeguLit
+  static void Lift(bool on) { for (int i = 0; i < NP; i++) if (P[i].hidden) SetAlpha(P[i].id, on ? P[i].want : 0); }
   static void GiveBack()
   {
     for (int i = 0; i < NP; i++) if (P[i].hidden) SetAlpha(P[i].id, P[i].want);
     NP = 0; Q = Queue{}; Applied = 0;
     PutSimple('r');
+  }
+  // a part is on the screen while it and every part it hangs on are shown and not faded out
+  static bool OnScreen(int id)
+  {
+    const int *fn = H[K_PARTS].lib.fn;
+    for (int depth = 0; id > 0 && depth < 8; depth++)
+    {
+      if (AskInt(R_GETALPHA, id, 0) < 128 || (fn[R_SHOW] >= 0 && !AskInt(R_SHOW, id, 0))) return false;
+      if (fn[R_PARENT] < 0) break;
+      id = AskInt(R_PARENT, id, 0);
+    }
+    return true;
+  }
+  static void (*LookLoose)() = nullptr;   // a game with a sprite a character finds its choices itself (Stoat below)
+  static void LookOptions()
+  {
+    if (LookLoose) { LookLoose(); return; }
+    if (!Options::Due()) return;
+    for (int i = 0; i < Options::N; i++)
+    {
+      Options::Opt &o = Options::O[i]; const int id = (int)o.id;
+      o.up = OnScreen(id); o.color = InkOf(id);
+      if (o.up) { o.x = AskInt(R_X, id, o.state); o.y = AskInt(R_Y, id, o.state); o.w = AskInt(R_W, id, o.state); o.h = AskInt(R_H, id, o.state); }
+    }
+    Options::Tell();
+  }
+  // every text the parts get, also while nobody reads: a choice that is up when learning mode is switched on is told then
+  static void NoteOption(int fn, void **argv)
+  {
+    __try
+    {
+      const Lib &l = H[K_PARTS].lib; const int id = (int)(intptr_t)argv[0];
+      if (fn == l.fn[R_RELEASE]) { Options::Drop((uintptr_t)id); return; }
+      if (fn != l.fn[R_TEXT]) return;
+      const char *s = Str(argv[1]); const int len = s ? (int)strnlen(s, MaxCaption + 1) : 0, state = (int)(intptr_t)argv[2];
+      for (int i = 0; i < Options::N; i++) if (Options::O[i].id == (uintptr_t)id && Options::O[i].state != state) return;
+      if (!IsCaption(s, len)) { Options::Drop((uintptr_t)id); return; }
+      if (Options::Opt *o = Options::Add((uintptr_t)id, 0, s, len)) o->state = state;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) {}
   }
   static void Tick()
   {
@@ -215,6 +354,7 @@ namespace AliceDraw
     const bool all = now - Looked >= 250;
     if (all) Looked = now;
     for (int i = 0; i < NP; i++) if (!P[i].covered && (all || !P[i].reported)) Look(P[i]);
+    LookOptions();
   }
   // before the library's own routine; true: the call is answered here and the routine is not run
   static bool Before(int kind, int fn, void **argv)
@@ -246,6 +386,11 @@ namespace AliceDraw
     }
     return false;
   }
+  // The log of a game with a sprite a character (cloud sample S49) opened over the message: its first character that was the last
+  // row's too was taken for the message begun again, one character too many, and the line lost its place at the next Alt+H.
+  // The message's own first sprite still stands, so that is the log's
+  static int Setting = 0;   // the sprite whose text is set now
+  static bool Standing(unsigned m) { for (int i = 0; i < NP; i++) if (P[i].m == m && !P[i].index && P[i].id != Setting) return true; return false; }
   static void After(int kind, int fn, void **argv, void *ret)
   {
     if (kind != K_PARTS) return;
@@ -262,7 +407,8 @@ namespace AliceDraw
     const int len = s ? (int)strnlen(s, 17) : 0;
     Part *p = Find(id);
     unsigned m = 0; int index = 0;
-    const bool mine = len > 0 && len <= 16 && Take(Q, (const uint8_t *)s, len, &m, &index);
+    Setting = id;
+    const bool mine = len > 0 && len <= 16 && Take(Q, (const uint8_t *)s, len, &m, &index, 0, LookLoose ? Standing : nullptr);
     if (Trace && len)
     {
       Ev e = {}; e.kind = 't'; e.id = id; e.index = (int)(intptr_t)argv[2]; e.chars = mine; e.len = len > 16 ? 16 : len; memcpy(e.text, s, (size_t)e.len);
@@ -274,10 +420,11 @@ namespace AliceDraw
       if (p) { if (p->hidden) SetAlpha(id, p->want); PutSimple('x', id); Drop(p); }
       return;
     }
+    Options::Drop((uintptr_t)id);   // a character of the message that is a caption too
     if (!p)
     {
       if (NP == MaxParts) return;
-      p = &P[NP++]; *p = Part{}; p->id = id; p->want = AskInt(R_GETALPHA, id, 0);
+      p = &P[NP++]; *p = Part{}; p->id = id; p->want = AskInt(R_GETALPHA, id, 0); p->color = InkOf(id);
     }
     p->state = (int)(intptr_t)argv[2]; p->m = m; p->index = index; p->len = len; memcpy(p->text, s, (size_t)len);
     p->chars = 0;
@@ -300,13 +447,18 @@ namespace AliceDraw
   template <int K> static bool __cdecl Gate(int fn, void **argv, void *ret)
   {
     const Call orig = H[K].orig;
+    if (K == K_PARTS) { NoteOption(fn, argv); NoteInk(fn, argv); }
     if (!On)
     {
       if (K == K_PARTS && (NP || Applied)) GiveBackSafe();
       return orig(fn, argv, ret);
     }
     if (BeforeSafe(K, fn, argv)) return true;
+    const Lib &l = H[K].lib;
+    const bool saves = K == K_PARTS && Applied && (fn == l.fn[R_SAVE] || fn == l.fn[R_SAVEPART]);
+    if (saves) Lift(true);
     const bool r = orig(fn, argv, ret);
+    if (saves) Lift(false);
     AfterSafe(K, fn, argv, ret);
     return r;
   }
@@ -412,15 +564,58 @@ namespace AliceDraw
       *(int *)ret = r;
       return true;
     }
+    // the characters that are not the message's, in the order the game set them: a caption is a row of them, whole. Where they
+    // stand is set after the text, so the rows are put together when they are looked at
+    struct Loose { int sp, len; char text[4]; };
+    enum { MaxLoose = 384 };
+    static Loose L[MaxLoose]; static int NL = 0;
+    static void Unloose(int sp) { for (int i = 0; i < NL; i++) if (L[i].sp == sp) { memmove(L + i, L + i + 1, sizeof(Loose) * (size_t)(--NL - i)); return; } }
+    static void Loosen(int sp, void *text)
+    {
+      __try
+      {
+        Unloose(sp);
+        const char *s = Str(text); const int len = s ? (int)strnlen(s, 5) : 0;
+        if (len < 1 || len > 4) return;
+        if (NL == MaxLoose) memmove(L, L + 1, sizeof(Loose) * (size_t)--NL);
+        L[NL].sp = sp; L[NL].len = len; memcpy(L[NL++].text, s, (size_t)len);
+      }
+      __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
+    static void LookRows()
+    {
+      if ((!NL && !Options::Told) || GetTickCount() - Options::At < 100) return;
+      Options::At = GetTickCount(); Options::N = 0;
+      for (int i = 0; i < NL;)
+      {
+        const int first = L[i].sp; char row[MaxCaption]; int n = 0;
+        const long x = PosX(first), y = PosY(first), h = Height(first); long right = x;
+        for (; i < NL && n + L[i].len <= MaxCaption; i++)
+        {
+          const long at = PosX(L[i].sp);
+          if (labs(PosY(L[i].sp) - y) > 2 || at + 2 < right || at - right > h) break;
+          memcpy(row + n, L[i].text, (size_t)L[i].len); n += L[i].len; right = at + Width(L[i].sp);
+        }
+        if (!n) { i++; continue; }
+        if (!IsCaption(row, n)) continue;
+        Options::Opt *o = Options::Add((uintptr_t)first, 0, row, n); if (!o) return;
+        bool shown = true;
+        o->x = x; o->y = y; o->w = right - x; o->h = h;
+        o->up = Rate(first) >= 128 && (!Covers::Count || !Covers::Hidden(first, x + Width(first) / 2, y + h / 2, shown));
+      }
+      Options::Tell();
+    }
     static int __cdecl OnSetText(int sp, void *text)
     {
       const int r = SetText(sp, text);
+      Loosen(sp, text);
       if (!On) return r;
       void *argv[4] = {(void *)(intptr_t)sp, text, nullptr, nullptr};
       int unused = r;
       AfterSafe(K_PARTS, R_TEXT, argv, &unused);
       const AliceDraw::Part *p = VmProven ? nullptr : Find(sp);
       if (p) VmProve(p->m);
+      if (Find(sp)) Unloose(sp);
       return r;
     }
     static int __cdecl OnSetRate(int sp, int rate)
@@ -439,19 +634,21 @@ namespace AliceDraw
     {
       void *argv[4] = {(void *)(intptr_t)sp, nullptr, nullptr, nullptr};
       if (On) BeforeSafe(K_PARTS, R_RELEASE, argv);
+      Unloose(sp);
       return Delete(sp);
     }
     static int __cdecl OnDeleteAll()
     {
       for (int i = 0; i < NP; i++) PutSimple('x', P[i].id);
-      NP = 0;
+      NP = 0; NL = 0;
       return DeleteAll();
     }
     static void CoverUp()
     {
-      if (!NP || !Covers::Due()) return;
+      if ((!NP && !Options::N) || !Covers::Due()) return;
       int low = 0x7fffffff;
       for (int i = 0; i < NP; i++) { const int z = Covers::Z(P[i].id); if (z < low) low = z; }
+      for (int i = 0; i < Options::N; i++) { const int z = Covers::Z((int)Options::O[i].id); if (z < low) low = z; }
       Covers::Collect(low, [](int sp) { return Find(sp) != nullptr; });
       for (int i = 0; i < NP; i++)
       {
@@ -500,6 +697,7 @@ namespace AliceDraw
       }
       if (!ok) { Failed = true; State("ToMe_DRAWRUN engine=alicesoft off: %s does not export the sprite calls", file); return false; }
       Covers::Load(m);
+      LookLoose = LookRows;
       MeguLitVmMessage = VmSaid;
       InterlockedExchange(&Ready, 1);
       InterlockedExchange(&Installed, 1);
@@ -595,6 +793,7 @@ namespace AliceDraw
     struct Said1 { void **calls; const char *text; const char *__thiscall Text() { return text; } };
     struct Font1 { void **calls; int *values; int *__thiscall Values(int) { return values; } };
     static int *FontValues(void *font) { typedef int *(__thiscall *Get)(void *, int); return ((Get)(*(void ***)font)[3])(font, 0); }
+    static int Ink(const int *v) { return 0x1000000 | (v[0] & 255) << 16 | (v[1] & 255) << 8 | (v[2] & 255); }
     static bool Keep(int sp, void *text, void *font, Held &h)
     {
       __try
@@ -670,9 +869,10 @@ namespace AliceDraw
     }
     static void CoverUp()
     {
-      if (!NG || !Covers::Due()) return;
+      if ((!NG && !Options::N) || !Covers::Due()) return;
       int low = 0x7fffffff;
       for (int i = 0; i < NG; i++) if (!i || G[i].sp != G[i - 1].sp) { const int z = Covers::Z(G[i].sp); if (z < low) low = z; }
+      for (int i = 0; i < Options::N; i++) { const int z = Covers::Z((int)Options::O[i].id); if (z < low) low = z; }
       Covers::Collect(low, [](int sp) { for (int i = 0; i < NBound; i++) if (Bound[i].sp == sp) return true; return false; });
       for (int i = 0; i < NG; i++)
       {
@@ -686,7 +886,46 @@ namespace AliceDraw
         Put(e);
       }
     }
-    static void CoverUpSafe() { __try { CoverUp(); } __except (EXCEPTION_EXECUTE_HANDLER) { Covers::Count = nullptr; } }
+    static void LookOptions()
+    {
+      if (!Options::Due()) return;
+      for (int i = 0; i < Options::N; i++)
+      {
+        Options::Opt &o = Options::O[i]; const int sp = (int)o.id; bool shown = true;
+        o.x = PosX(sp) + o.dx; o.y = PosY(sp) + o.dy;
+        o.up = !Covers::Count || (Covers::Using(sp) && Covers::Rate(sp) >= 128 && !Covers::Hidden(sp, o.x + o.w / 2, o.y + o.h / 2, shown));
+      }
+      Options::Tell();
+    }
+    // a text that is not the message's; the scripts of 戦国ランス（战国兰斯） draw theirs a character at a time, so what stands in
+    // a row so far is the text
+    struct Row { int sp, len; long x, y, end; char text[MaxCaption + 2]; };
+    static Row R = {-1};
+    static int DrawOther(int sp, void *text, void *font)
+    {
+      Options::Opt *o = nullptr;
+      __try
+      {
+        const char *s = Str(text); const int len = s ? (int)strnlen(s, MaxCaption + 1) : 0; const int *v = FontValues(font);
+        if (v && len && len <= MaxCaption)
+        {
+          const long x = TextPosX(sp), y = TextPosY(sp);
+          const bool goesOn = len <= 2 && R.sp == sp && R.y == y && labs(x - R.end) <= v[3] / 2 && R.len + len <= MaxCaption;
+          if (!goesOn) { R.sp = sp; R.x = x; R.y = y; R.len = 0; }
+          else Options::Drop((uintptr_t)sp, y);   // the row so far was a caption itself
+          memcpy(R.text + R.len, s, (size_t)len); R.len += len;
+          if (IsCaption(R.text, R.len) && (o = Options::Add((uintptr_t)sp, y, R.text, R.len)) != nullptr) { o->dx = R.x; o->h = v[3]; o->color = Ink(v); }
+        }
+        else R.sp = -1;
+      }
+      __except (EXCEPTION_EXECUTE_HANDLER) { o = nullptr; }
+      SetForeign(sp, true);
+      const int result = TextDraw(sp, text, font);
+      if (R.sp == sp) R.end = TextPosX(sp);
+      if (o) o->w = TextPosX(sp) - o->dx;
+      return result;
+    }
+    static void CoverUpSafe() { __try { CoverUp(); LookOptions(); } __except (EXCEPTION_EXECUTE_HANDLER) { Covers::Count = nullptr; } }
     // the game draws a frame: held strings MeguLit did not take, or the user wants to see, go into their sprites now
     static int __cdecl OnFrame()
     {
@@ -705,7 +944,7 @@ namespace AliceDraw
       int at = 0;
       while (at < NBound && Bound[at].sp != sp) at++;
       const int *v = FontValues(font); r.size = v ? v[3] : 0;   // sact_text_metrics_t of the games: red, green, blue, size, weight, face, ...
-      r.color = v ? 0x1000000 | (v[0] & 255) << 16 | (v[1] & 255) << 8 | (v[2] & 255) : 0;
+      r.color = v ? Ink(v) : 0;
       r.report = Take(Q, (const uint8_t *)s, len, &r.m, &r.index, (unsigned)sp * 1000u + (unsigned)r.size);
       // anything else drawn into a sprite that holds the message (its ruby) is hidden with it, and not reported
       r.mine = r.report || at < NBound;
@@ -742,9 +981,9 @@ namespace AliceDraw
     static Run Now;
     static int __cdecl OnTextDraw(int sp, void *text, void *tm)
     {
-      if (!On) { LetGo(); SetForeign(sp, true); return TextDraw(sp, text, tm); }
+      if (!On) { LetGo(); return DrawOther(sp, text, tm); }
       Now.mine = Now.report = false;
-      if (!BeginSafe(sp, text, tm, Now)) { SetForeign(sp, true); return TextDraw(sp, text, tm); }
+      if (!BeginSafe(sp, text, tm, Now)) return DrawOther(sp, text, tm);
       if (FromVm && !VmProven && Now.report) VmProve(Now.m);
       if (Hide) Late = false;
       const bool kept = !Broken && NBack < MaxHeld && Keep(sp, text, tm, Back[NBack]);
@@ -764,8 +1003,11 @@ namespace AliceDraw
       EndSafe(sp, Now, hide);
       return result;
     }
-    static int __cdecl OnTextClear(int sp) { if (NG || NBound || NBack) Forget(sp, false); SetForeign(sp, false); return TextClear(sp); }
-    static int __cdecl OnDelete(int sp) { if (NG || NBound || NBack) Forget(sp, false); SetForeign(sp, false); return Delete(sp); }
+    static int __cdecl OnTextClear(int sp) { if (NG || NBound || NBack) Forget(sp, false); Options::Drop((uintptr_t)sp); if (R.sp == sp) R.sp = -1; SetForeign(sp, false); return TextClear(sp); }
+    // 戦国ランス（战国兰斯）: a button is drawn once, copied to the sprite that is shown, and the first one deleted
+    static int(__cdecl *TextCopy)(int, int) = nullptr;
+    static int __cdecl OnTextCopy(int to, int from) { Options::Copy((uintptr_t)to, (uintptr_t)from); return TextCopy(to, from); }
+    static int __cdecl OnDelete(int sp) { if (NG || NBound || NBack) Forget(sp, false); Options::Drop((uintptr_t)sp); SetForeign(sp, false); return Delete(sp); }
     static void Said(void *text, int type)
     {
       const char *s = Str(text);
@@ -808,6 +1050,7 @@ namespace AliceDraw
       if (!Hook(sact, "SP_TextClear", (void *)&OnTextClear, (void **)&TextClear) || !Hook(sact, "SP_Delete", (void *)&OnDelete, (void **)&Delete) ||
           !Hook(sact, "Update", (void *)&OnFrame, (void **)&FrameUpdate) || (!FromVm && !Hook(log, "AddString", (void *)&OnAddString, (void **)&AddString)) || !Hook(sact, "SP_TextDraw", (void *)&OnTextDraw, (void **)&TextDraw))
       { Failed = true; State("ToMe_DRAWRUN engine=alicesoft off: hook failed in %s.dll", c.lib[K_SACT].name); return false; }
+      if (GetProcAddress(sact, "SP_TextCopy")) Hook(sact, "SP_TextCopy", (void *)&OnTextCopy, (void **)&TextCopy);
       Covers::Load(sact);
       InterlockedExchange(&Ready, 1);
       InterlockedExchange(&Installed, 1);
@@ -1130,6 +1373,195 @@ namespace AliceDraw
   }
 #include "AliceDrawView.h"
 
+  // ---- the games of 2010 to 2012 (ランス・クエスト（兰斯任务）): a sprite a character again, through the CharSprite functions of the exe's
+  // own sprite library. The script gives each character its text and font, then its place; the library does not tell the place
+  // back, so it is kept here ----
+  namespace Chars
+  {
+    typedef void(__cdecl *FChar)(int, void *, void *);
+    typedef void(__cdecl *F3)(int, int, int);
+    typedef void(__cdecl *F2)(int, int);
+    typedef int(__cdecl *F1)(int);
+    typedef int(__cdecl *F0)();
+    typedef void(__cdecl *FText)(void *);
+    typedef int(__cdecl *FWidth)(void *, int *);
+    typedef int(__cdecl *FDescent)(int *);
+    static FChar SetChar = nullptr; static F3 SetPos = nullptr; static F2 SetRate = nullptr, SetShow = nullptr;
+    static F1 Rate = nullptr, Delete = nullptr, Drop = nullptr, Save = nullptr; static F0 Frame = nullptr, Clear = nullptr; static FText AddText = nullptr; static FWidth Width = nullptr; static FDescent Descent = nullptr;
+    struct Place { long x, y, w, h; int left, top, color; };
+    enum { MaxHandle = 4096 };
+    static Place At[MaxHandle];
+    static Place *Of(int id) { return id >= 0 && id < MaxHandle ? &At[id] : nullptr; }
+    static bool __cdecl Named(int role, void **argv, void *ret)
+    {
+      const int id = (int)(intptr_t)argv[0]; const Place *p = Of(id);
+      switch (role)
+      {
+      case R_ALPHA: SetRate(id, (int)(intptr_t)argv[1]); break;
+      case R_GETALPHA: *(int *)ret = Rate(id); break;
+      case R_X: *(int *)ret = p ? p->x + p->left : 0; break;
+      case R_Y: *(int *)ret = p ? p->y + p->top : 0; break;
+      case R_W: *(int *)ret = p ? p->w : 0; break;
+      case R_H: *(int *)ret = p ? p->h : 0; break;
+      }
+      return true;
+    }
+    // The script asks how wide each character comes out before it places it. A font of the game's file is told by the height of
+    // its line, the space above and below the characters included; the characters themselves are as high as a full-width one is wide, and
+    // stand on the line the font's descent tells, asked while that font is the current one
+    static uint8_t Wide[65536], Below[65536], Em[256];
+    static uint16_t KeyOf(const uint8_t *s) { return (uint16_t)(CharLen(s, 2) == 2 ? s[0] << 8 | s[1] : s[0]); }
+    static int __cdecl OnWidth(void *text, int *width)
+    {
+      const int r = Width(text, width);
+      __try
+      {
+        const char *s = Str(text);
+        if (s && *s && s[CharLen((const uint8_t *)s, 2)] == 0 && *width > 0 && *width < 256)
+        {
+          const uint16_t key = KeyOf((const uint8_t *)s); int below = 0; Descent(&below);
+          Wide[key] = (uint8_t)*width; Below[key] = below > 0 && below < 128 ? (uint8_t)below : 0;
+        }
+      }
+      __except (EXCEPTION_EXECUTE_HANDLER) {}
+      return r;
+    }
+    // the font: the type, the size, the colour (an object of its own), the weight, the edge's width. The sprite is the character's
+    // cell with the wider of the last two around it; what is told is the cell
+    static void Measure(int id, void *text, void *font)
+    {
+      __try
+      {
+        Place *p = Of(id); const char *s = Str(text); if (!p || !s) return;
+        typedef void *(__thiscall *Get)(void *, int);
+        const Get member = ((Get)(*(void ***)font)[3]);
+        const int size = *(int *)member(font, 1); void *ink = member(font, 2);
+        const float bold = *(float *)member(font, 3), edge = *(float *)member(font, 4), wide = bold > edge ? bold : edge;
+        const int around = wide > 0 && wide < 64 ? (int)ceilf(wide) : 0; if (size <= 0 || size > 255) return;
+        const bool full = CharLen((const uint8_t *)s, 2) == 2; const int told = Wide[KeyOf((const uint8_t *)s)];
+        if (full) Em[size] = (uint8_t)(told && told <= size ? told : size);
+        const int em = Em[size] ? Em[size] : size;
+        p->w = full ? em : told && told <= em ? told : em / 2; p->h = em; p->left = around;
+        // a full-width character's square reaches an eighth of itself below the line it stands on
+        const int below = Below[KeyOf((const uint8_t *)s)];
+        p->top = around + size - em + (below ? em / 8 - below : 0);
+        const Get part = ((Get)(*(void ***)ink)[3]);
+        const int v[3] = {*(int *)part(ink, 0), *(int *)part(ink, 1), *(int *)part(ink, 2)};
+        p->color = Sact::Ink(v);
+      }
+      __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
+    static void __cdecl OnSetChar(int id, void *text, void *font)
+    {
+      SetChar(id, text, font);
+      Measure(id, text, font);
+      if (!On) return;
+      void *argv[4] = {(void *)(intptr_t)id, text, nullptr, nullptr}; int unused = 0;
+      AfterSafe(K_PARTS, R_TEXT, argv, &unused);
+      if (AliceDraw::Part *p = Find(id)) if (const Place *at = Of(id)) p->color = at->color;
+    }
+    static void __cdecl OnSetPos(int id, int x, int y) { if (Place *p = Of(id)) { p->x = x; p->y = y; } SetPos(id, x, y); }
+    static void __cdecl OnSetRate(int id, int rate)
+    {
+      void *argv[4] = {(void *)(intptr_t)id, (void *)(intptr_t)rate, nullptr, nullptr};
+      if (!On || !BeforeSafe(K_PARTS, R_ALPHA, argv)) SetRate(id, rate);
+    }
+    // the player puts the message window away, or a page of the game's does
+    static void __cdecl OnSetShow(int id, int show)
+    {
+      if (AliceDraw::Part *p = On ? Find(id) : nullptr)
+        if (p->covered != !(show & 255)) { p->covered = !(show & 255); if (p->reported) PutSimple('x', id); p->seen = p->reported = false; }
+      SetShow(id, show);
+    }
+    static int __cdecl OnRate(int id)
+    {
+      int r = Rate(id);
+      void *argv[4] = {(void *)(intptr_t)id, nullptr, nullptr, nullptr};
+      if (On) AfterSafe(K_PARTS, R_GETALPHA, argv, &r);
+      return r;
+    }
+    static int __cdecl OnDelete(int id)
+    {
+      void *argv[4] = {(void *)(intptr_t)id, nullptr, nullptr, nullptr};
+      if (On) BeforeSafe(K_PARTS, R_RELEASE, argv);
+      return Delete(id);
+    }
+    // the script's object of the character goes: a message shorter than the last leaves the rest of its sprites this way
+    static int __cdecl OnDrop(int id)
+    {
+      void *argv[4] = {(void *)(intptr_t)id, nullptr, nullptr, nullptr};
+      if (On) BeforeSafe(K_PARTS, R_RELEASE, argv);
+      return Drop(id);
+    }
+    static int __cdecl OnClear()
+    {
+      for (int i = 0; i < NP; i++) PutSimple('x', P[i].id);
+      NP = 0;
+      return Clear();
+    }
+    static int __cdecl OnSave(int data)
+    {
+      Lift(true);
+      const int r = Save(data);
+      Lift(false);
+      return r;
+    }
+    static void __cdecl OnAddText(void *text)
+    {
+      void *argv[4] = {text, nullptr, nullptr, nullptr};
+      if (On) { const int fn = H[K_LOG].lib.fn[R_ADD]; BeforeSafe(K_LOG, fn, argv); }
+      AddText(text);
+    }
+    static int __cdecl OnFrame()
+    {
+      void *argv[4] = {};
+      if (On) BeforeSafe(K_PARTS, -1, argv); else if (NP || Applied) GiveBackSafe();
+      return Frame();
+    }
+    static uint32_t Look(const Seg *code, int n, const Seg *all, int na, const char *name, uint32_t beside, uint32_t *where)
+    {
+      for (int i = 0; i < na; i++) if (const uint32_t at = FindNamed(code, n, all[i], name, beside, where)) return at;
+      return 0;
+    }
+    static bool Install(const Control &c)
+    {
+      if (Installed) return true;
+      if (Failed) return false;
+      const struct { const char *name; void *gate; void **orig; } hooks[] = {
+        {"CharSprite_SetChar", (void *)&OnSetChar, (void **)&SetChar}, {"CharSprite_SetPos", (void *)&OnSetPos, (void **)&SetPos},
+        {"CharSprite_SetAlphaRate", (void *)&OnSetRate, (void **)&SetRate}, {"CharSprite_GetAlphaRate", (void *)&OnRate, (void **)&Rate},
+        {"CharSprite_SetShow", (void *)&OnSetShow, (void **)&SetShow}, {"CharSprite_Release", (void *)&OnDelete, (void **)&Delete},
+        {"CharSpriteManager_ReleaseHandle", (void *)&OnDrop, (void **)&Drop},
+        {"SP_GetFontWidth", (void *)&OnWidth, (void **)&Width},
+        {"CharSpriteManager_Clear", (void *)&OnClear, (void **)&Clear}, {"CharSpriteManager_Save", (void *)&OnSave, (void **)&Save},
+        {"Update", (void *)&OnFrame, (void **)&Frame}, {"ADVLogList_AddText", (void *)&OnAddText, (void **)&AddText}};
+      enum { Count = sizeof hooks / sizeof *hooks };
+      uint32_t at[Count] = {}, first = 0; const char *missing = nullptr;
+      __try
+      {
+        Seg code[8], all[16]; int n = 0, na = 0; Segments(code, 8, &n, all, 16, &na);
+        for (int i = 0; i < Count && !missing; i++)
+        {
+          const bool own = i && i + 1 < Count;   // the last one is the log library's
+          at[i] = Look(code, n, all, na, hooks[i].name, own ? first : 0, i ? nullptr : &first);
+          if (!at[i]) missing = hooks[i].name;
+        }
+        if (!missing) Descent = (FDescent)(uintptr_t)Look(code, n, all, na, "SP_GetFontDescent", first, nullptr);
+      }
+      __except (EXCEPTION_EXECUTE_HANDLER) { missing = "image"; }
+      if (!missing && !Descent) missing = "SP_GetFontDescent";
+      for (int r = 0; r < R_COUNT; r++) H[K_PARTS].lib.fn[r] = H[K_LOG].lib.fn[r] = r;
+      H[K_PARTS].orig = Named;
+      for (int i = 0; i < Count && !missing; i++) if (MH_CreateHook((LPVOID)(uintptr_t)at[i], hooks[i].gate, hooks[i].orig) != MH_OK) missing = hooks[i].name;
+      for (int i = 0; i < Count && !missing; i++) if (MH_EnableHook((LPVOID)(uintptr_t)at[i]) != MH_OK) missing = hooks[i].name;
+      if (missing) { Failed = true; State("ToMe_DRAWRUN engine=alicesoft off: %s of %s was not found", missing, c.lib[K_CHARS].name); return false; }
+      InterlockedExchange(&Installed, 1);
+      State("ToMe_DRAWRUN engine=alicesoft on: chars=%s", c.lib[K_CHARS].name);
+      return true;
+    }
+  }
+
+
   // ---- the watcher thread ----
   static bool Find(const Control &c, const char **why)
   {
@@ -1181,8 +1613,8 @@ namespace AliceDraw
     wchar_t tmp[MAX_PATH], file[MAX_PATH + 64]; const DWORD n = GetTempPathW(MAX_PATH, tmp); if (!n || n >= MAX_PATH) return false;
     swprintf_s(file, L"%sMeguLit\\draw\\%lu.txt", tmp, GetCurrentProcessId());
     HANDLE h = CreateFileW(file, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr); if (h == INVALID_HANDLE_VALUE) return false;
-    static uint8_t bytes[16384]; DWORD got = 0; const BOOL ok = ReadFile(h, bytes, sizeof bytes, &got, nullptr); CloseHandle(h); if (!ok) return false;
-    static char text[16384]; size_t len = 0;
+    static uint8_t bytes[131072]; DWORD got = 0; const BOOL ok = ReadFile(h, bytes, sizeof bytes, &got, nullptr); CloseHandle(h); if (!ok) return false;
+    static char text[131072]; size_t len = 0;
     if (got >= 2 && bytes[0] == 0xff && bytes[1] == 0xfe) { for (DWORD i = 2; i + 1 < got; i += 2) text[len++] = bytes[i + 1] || bytes[i] > 0x7e ? '?' : (char)bytes[i]; }
     else { DWORD i = got >= 3 && bytes[0] == 0xef && bytes[1] == 0xbb && bytes[2] == 0xbf ? 3 : 0; for (; i < got; i++) text[len++] = bytes[i] > 0x7e ? '?' : (char)bytes[i]; }
     return ParseControl(text, len, c);
@@ -1196,9 +1628,11 @@ namespace AliceDraw
     if (On) return false;
     Reader = c.reader;
     if (Answer[0]) Msg::Log("%s", Answer);
-    View::Again();
+    View::Again(); Options::Again();
     return true;
   }
+  // MeguLit ended from outside leaves its file behind: without the host the characters are the game's again
+  static bool Asked(Control &c) { return host_connected && LoadControl(c) && c.on && Welcome(c); }
   static DWORD WINAPI Watch(void *)
   {
     DWORD last = GetTickCount() - 250;
@@ -1209,8 +1643,8 @@ namespace AliceDraw
       {
         last = now;
         Control c;
-        const bool asked = LoadControl(c) && c.on && Welcome(c);
-        const bool on = asked && (c.lib[K_PARTS].set && c.lib[K_LOG].set ? Install(c) : c.lib[K_SACT].set ? Sact::Install(c) : c.lib[K_VIEW].set ? View::Install(c) : c.lib[K_SPRITE].set ? Stoat::Install(c) : c.lib[K_GDI].set && Gdi::Install(c));
+        const bool asked = Asked(c);
+        const bool on = asked && (c.lib[K_PARTS].set && c.lib[K_LOG].set ? Install(c) : c.lib[K_SACT].set ? Sact::Install(c) : c.lib[K_CHARS].set ? Chars::Install(c) : c.lib[K_VIEW].set ? View::Install(c) : c.lib[K_SPRITE].set ? Stoat::Install(c) : c.lib[K_GDI].set && Gdi::Install(c));
         InterlockedExchange(&Trace, on && c.trace);
         InterlockedExchange(&Hold, on && c.hold);
         InterlockedExchange(&Hide, on && c.hide);

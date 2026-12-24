@@ -19,6 +19,7 @@ call "%~dp0..\..\vsx86.cmd" >nul || exit /b 1
 cl %FLAGS% /Fo"%OUT%\host32.obj" host.cpp /Fe:"%OUT%\host32.exe" /link d3d9.lib d3d11.lib d3dcompiler.lib opengl32.lib user32.lib gdi32.lib >nul || exit /b 1
 cl %FLAGS% /std:c++17 /Fo"%OUT%\replay32.obj" replay.cpp /Fe:"%OUT%\replay32.exe" >nul || exit /b 1
 cl %FLAGS% /Fo"%OUT%\fontdots32.obj" fontdotshost.cpp /Fe:"%OUT%\fontdots32.exe" >nul || exit /b 1
+cl %FLAGS% /Fo"%OUT%\unload.obj" unload.cpp /Fe:"%OUT%\unload.exe" >nul || exit /b 1
 cl %FLAGS% /I%MH%\include /Fo"%OUT%\freeze32\\" %FREEZE% /Fe:"%OUT%\freeze32.exe" >nul || exit /b 1
 endlocal
 setlocal
@@ -54,6 +55,7 @@ findstr /b /c:"ToMe_CHARS engine=gpu line=2 hidden=1" "%REPLAY_OUT%" >nul || set
 if exist "%REPLAY_TAPE%" del /q "%REPLAY_TAPE%"
 del /q "%REPLAY_OUT%"
 "%OUT%\redraw.exe" || set FAIL=1
+"%OUT%\unload.exe" "%DLLS%\MeguLitGpu32.dll" || set FAIL=1
 "%OUT%\fontdots32.exe" "%DLLS%\MeguLitGpu32.dll" || set FAIL=1
 "%OUT%\fontdots64.exe" "%DLLS%\MeguLitGpu64.dll" || set FAIL=1
 findstr /c:"MeguLitGpu version=1" "%DLLS%\MeguLitGpu32.dll" >nul || (echo FAIL MeguLitGpu32.dll has no version marker & set FAIL=1)
