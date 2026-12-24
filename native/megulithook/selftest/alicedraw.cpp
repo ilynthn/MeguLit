@@ -140,6 +140,7 @@ static int __cdecl TextHookGate(int sp, void *t) { TextHookSaw++; return TextHoo
 void RemoveHook(uint64_t addr, int) { if (TextHookAt && addr == (uintptr_t)TextHookAt) { MH_DisableHook((void *)TextHookAt); MH_RemoveHook((void *)TextHookAt); TextHookAt = nullptr; } }
 static int Role2(int fn, int a, int b = 0) { void *argv[4] = {(void *)(intptr_t)a, (void *)(intptr_t)b, nullptr, nullptr}; union { int i; float f; } r; r.i = 0; FakeParts(fn, argv, &r); return fn == 90 || fn == 91 ? (int)r.f : r.i; }
 static int S7Text(int sp, void *t) { return Role2(409, sp, (int)(intptr_t)t); }
+static int S7Dash(int sp, int, int) { if (!Alpha.count(sp)) Alpha[sp] = 255; return 1; }
 static int S7SetRate(int sp, int v) { Role2(106, sp, v); return 1; }
 static int S7Rate(int sp) { return Role2(107, sp); }
 static int S7Delete(int sp) { Role2(0, sp); return 1; }
@@ -697,6 +698,14 @@ int main()
     Layers[5000].show = Layers[5001].show = true; frames(10); CoverCalls(false); S::Rate = S7Rate;
     Logs.clear(); S::OnDelete(5000); S::OnDeleteAll(); AliceDraw::Drain();
     Check(Logged("ev=gone ids=5000,5001") && AliceDraw::NP == 0, "sprites that are deleted are gone");
+    // two dashes in a row are one sprite, set by its size: they are the message's, and what follows them is still found
+    InterlockedExchange(&AliceDraw::Hide, 1); S::SetDash = S7Dash; Logs.clear();
+    AliceDraw::VmSaid("\x81\x69\x81\x5c\x81\x5c\x82\xa0\x81\x5c\x81\x5c\x81\x42", 14);
+    text(5000, "\x81\x69"); S::OnSetDash(5001, 56, 30); text(5002, a); S::OnSetDash(5003, 56, 30); text(5004, "\x81\x42"); frames(3);
+    Check(Alpha[5000] == 0 && Alpha[5001] == 0 && Alpha[5002] == 0 && Alpha[5003] == 0 && Alpha[5004] == 0, "a line drawn for dashes does not end the sentence: all of it is hidden");
+    Check(Logged("5001:1:2:") && Logged("5002:3:1:") && Logged("5003:4:2:") && Logged("5004:6:1:"), "and told, the dashes as the two characters they stand for");
+    S::OnSetDash(5300, 56, 30); frames(2); Check(Alpha[5300] == 255, "a line drawn elsewhere stays the game's");
+    S::OnDeleteAll(); AliceDraw::Drain();
     Logs.clear(); InterlockedExchange(&AliceDraw::Hide, 1); AliceDraw::VmSaid(a, 2); text(5000, a); InterlockedExchange(&AliceDraw::On, 0); S::OnFrame();
     Check(Alpha[5000] == 255 && AliceDraw::NP == 0, "MeguLit is gone: the sprites are given back with the next frame");
     AliceDraw::Hide = 0;
