@@ -34,6 +34,17 @@ test('每一句都画在引擎报的位置，点得到每个字；清页时一�
  feed('cleared=1');assert.deepEqual(g.page().lines,[]);
 });
 
+test('选项由引擎报字和位置：阅读层在原位画，译文和注音用的框也拿得到；选完就收走',t=>{
+ const g=live(t,unseeded(true),{client}),rows=require('../core/engine-text-rows.cjs'),T='ToMe_ENGINE_TEXT engine=cmvs ';
+ const emit=g.hook.emit;g.hook.emit=m=>{emit(m);if(m.type==='hookGlyphExtra')g.place.extras(g.hook.state.hookGlyphExtras);};/* as core/gal-native.cjs */
+ const last=type=>g.sent.filter(m=>m.type===type).at(-1)?.items||[],drawn=()=>last('textPlaceExtra').filter(i=>i.kind==='o').map(i=>[i.text,i.rects[0].map(Math.round)]);
+ rows.receive(g.hook,T+'ev=text role=choice id=o1.0 x=500 y=300 size=26 canvas=1280x720 hidden=1 text=はい');
+ rows.receive(g.hook,T+'ev=text role=choice id=o1.1 x=500 y=360 size=26 canvas=1280x720 hidden=1 text=いいえ');
+ assert.deepEqual(drawn(),[['はい',[500,300,26,26]],['いいえ',[500,360,26,26]]]);assert.deepEqual(last('placeChoiceBoxes').map(i=>i.text),['はい','いいえ']);
+ for(const id of ['o1.0','o1.1'])rows.receive(g.hook,T+'ev=gone id='+id);
+ assert.deepEqual(drawn(),[]);assert.deepEqual(last('placeChoiceBoxes'),[]);
+});
+
 test('桥转发的 ready 和正文走到同一条路，第一句就画在引擎报的位置',async t=>{
  assert.deepEqual(await throughBridge(t,unseeded(true),[P+'ready stream=own',P+`body=1 at=0 ${at}${row(2,200,600)} text=夜。`]),['夜。']);
 });

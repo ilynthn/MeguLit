@@ -10,6 +10,13 @@
 // that draws at once; which script command asked for the string says what the string is (CmvsMessageSig.h: 2152h the line, 2154h the
 // speaker's name). `tick` is an object's turn in the frame: it shows what is due. A sprite is painted while its field `flag` is set, and
 // after its appearance nobody sets it again: a character is hidden by clearing it, and given back by setting it.
+//
+// Two more things, each only where the program is recognised (its fields are 0 otherwise):
+//   - `level`, a field of the script machine: how deep the running script is. The story runs at one level; the system pages and the backlog
+//     are scripts of their own, called over it. A row a script draws on a text object of its own (command 210Bh, its handler is `option`)
+//     at the level the lines come from (2152h, `line`) is an option; `release` is the handler that takes such an object away (2101h);
+//   - `restored`, the third function that calls `append`: it makes the characters of a saved game again, for every text object. `window` is
+//     the constructor of a message window, which is given the text object it writes on: that one holds the page.
 #pragma once
 #include "CodePattern.h"
 #include "CmvsMessageSig.h"
@@ -25,6 +32,9 @@ static const char Fields_[] = "c7 40 30 00 00 00 00 0f 10 01 0f 11 40 08 0f 10 4
 static const char Look[] = "8b 46 7c 89 85 b4 fd ff ff 8b 46 70 89 85 a8 fd ff ff 8b 46 74 89 85 ac fd ff ff 8b 46 1c 89 85 a4 fd ff ff";
 static const char Pen[] = "8b 8e 98 00 00 00 8b 86 9c 00 00 00 89 8d 9c fd ff ff 89 85 a0 fd ff ff";
 static const char Code[] = "66 89 8d 92 fd ff ff";
+
+static const char Level[] = "8b 8e {level} 81 e2 ff ff ff 3f 03 94 8e ?? ?? ?? ?? 8b c2 5e 5d c2 04 00";
+static const char Window[] = "8b 45 0c 89 86 ?? ?? ?? ?? 8b 45 08 89 06 33 c0";
 
 struct Result { bool ok = false; const char *why = ""; unsigned va = 0; Fields f; CmvsMessageSig::Map roles{}; };
 inline Result FindAll(const Image &m) {
@@ -47,6 +57,15 @@ inline Result FindAll(const Image &m) {
     n++; r.roles = map; r.f.set("typed", m.va + typed); r.f.set("atOnce", m.va + at_once);
   }
   if (n != 1) return no("the script commands of the line and the name");
+  Fields own;
+  if (Find(m, Level, &own, &where) && r.f.set("level", own.get("level"))) {
+    auto handler = [&](const char *name, unsigned command) { const unsigned h = v.CallAt(v.Word(r.roles.table + (command - 0x2000) * 4) - m.va); r.f.set(name, m.va + h); };
+    handler("line", CmvsMessageSig::BodyCommand); handler("option", CmvsMessageSig::ObjectAtOnce); handler("release", 0x2101);
+  }
+  if (writers.size() == 3 && Find(m, Window, &own, &where)) {
+    r.f.set("window", Owner(calls, where));
+    for (unsigned w : writers) if (m.va + w != r.f.get("typed") && m.va + w != r.f.get("atOnce")) r.f.set("restored", m.va + w);
+  }
   r.ok = true; return r;
 }
 }
