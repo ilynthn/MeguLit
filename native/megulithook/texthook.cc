@@ -231,8 +231,11 @@ static uintptr_t jitgetaddr(hook_context *context, HookParam *hp, bool offset)
 		return 0;
 	}
 }
+volatile bool MeguLitAskPairs = false; /* MeguLit (ArtemisBody.h): the bracket or full stop of a Shift-JIS game laid out alone is two bytes and belongs to the line */
 bool checklengthembedable(const HookParam &hp, size_t size)
 {
+	if (MeguLitAskPairs && size == 2 && !(hp.type & (CODEC_UTF16 | CODEC_UTF32 | CODEC_UTF8)))
+		return true;
 	size_t len;
 	if (hp.type & CODEC_UTF16)
 		len = 2;
