@@ -759,8 +759,10 @@
      3. above a line that is alone on the screen (upper: its top edge), clear of the speaker's name;
      4. one row on a plate, right above the line (b.translationRowOver): on a page of several paragraphs it covers one
         already read, never the line itself. The strip of the game's buttons stays free throughout.
-     placement.translationAboveFirst, for a line alone on the screen: 1, then 3, then 2 only for a translation that shows whole there, then 4.
-     There 1 counts the characters of its rows: the blank leading over the first and under the last takes no room from them.
+     placement.translationAboveFirst, for a line alone on the screen: 1 where it shows the whole translation, then 2 where it does, then 1
+     with the whole rows it holds (the wheel brings the rest), then 3 only where 1 holds not even one row, then 4. There 1 counts the
+     characters of its rows: the blank leading over the first and under the last takes no room from them. (2026-12-25, TyranoScript, a
+     line on two rows: one row of its translation under it took the place before the whole of it right of the last row, or above it.)
      In each place 译文自动缩小 may take the size down to .8 if that shows all of it; otherwise the user's size stands, the
      whole rows that fit are shown and the wheel brings the rest. */
   function clipAt(row, bounds, scrollTop, { gap = 4, shrink = [], others = [], align, line, upper = bounds[1], alone = false } = {}) {
@@ -832,7 +834,8 @@
       return got && { ...got, y: got.hi - got.height };
     };
     const plate = () => { const height = Math.min(rb.height, b.translationRow(row)); return { y: b.translationRowOver(ceiling(), first, last, height), height, whole: height === rb.height, plate: true }; };
-    const band = fitted(under) || (aboveFirst ? fitted(over) || line && fitted(beside) : null) || !aboveFirst && (line?.beside && fitted(beside) || alone && fitted(over) || line && !line.beside && fitted(beside)) || fitted(plate);
+    const whole = find => { const got = fitted(find); return got?.whole ? got : null; };
+    const band = (aboveFirst ? whole(under) || line && fitted(beside) || fitted(under) || fitted(over) : fitted(under)) || !aboveFirst && (line?.beside && fitted(beside) || alone && fitted(over) || line && !line.beside && fitted(beside)) || fitted(plate);
     if (band.plate) row.classList.add('megulit-cn-plate');
     const dx = band.x !== undefined ? band.x - rb.left : Math.min(edge - rb.right, Math.max(0, Math.max(0, left) - rb.left));
     if (!band.whole) {
@@ -1207,6 +1210,16 @@
   const typedPart = (l, text, sentence) => profileOn('page.rowsAsTyped') && l && wholeRow !== sentenceKey(sentence, text) && l === page.lines[page.lines.length - 1] && l.rects.length && l.text.length < text.length && text.startsWith(l.text) ? [...l.text].length : 0;
   /* characters of each row on screen, whichever copy of it drew them (reader sentence or plain row) */
   const onScreen = new Map();
+  /* page.rowsAsTyped: the reader's characters the last placed row showed, on their places in the game's pixels. TyranoScript clears a
+     row at [l] and sends the next one 1 ms later, the same first characters on the same places; a frame between the two takes the
+     reader off the page, so the screen no longer says how far it was. The same sentence on the same places goes on from there. */
+  let lastShown = null;
+  function shownBefore(sentence, text, rects) {
+    const s = lastShown; if (!s || s.seq !== (sentence.dataset.sequence || '') && !text.startsWith(s.text)) return 0;
+    const chars = [...text]; let n = 0;
+    while (n < s.n && n < rects.length && s.chars[n] === chars[n] && Math.abs(s.rects[n][0] - rects[n][0]) <= rects[n][3] * .2 && Math.abs(s.rects[n][1] - rects[n][1]) <= rects[n][3] * .2) n++;
+    return n;
+  }
   function applyPage() {
     const body = document.body, win = target(), sentence = win?.querySelector('.sentence-text:not(.megulit-old-line)');
     /* E610 (DDLC Plus live: the layer never armed for a Unity write-back stream, said awake=0, and the reader was hidden for good) only an armed layer's "no page" hides the reader */const asleep = on && page.armed === true && page.awake === false, live = on && page.awake && page.armed && page.lines.length > 0;
@@ -1263,13 +1276,13 @@
       /* the row was drawn plain until the sentence arrived, or the sentence arrived in pieces (the reader had its first characters, the
          rest of the row stood there plain): what stands there stays, the typing goes on after it */
       const revealing = asTyped ? cur.id + '|' + sentenceKey(sentence, readerText) : cur.id;
-      if (reveal.id !== revealing) reveal = { id: revealing, n: asTyped ? Math.max(0, (onScreen.get(cur.id) || 0) - at) : 0, t: nowT };
+      if (reveal.id !== revealing) reveal = { id: revealing, n: asTyped ? Math.max(0, (onScreen.get(cur.id) || 0) - at, shownBefore(sentence, readerText, cur.rects.slice(at, at + have))) : 0, t: nowT };
       if (reveal.n > have) reveal.n = have;
       else if (reveal.n < have && nowT - reveal.t >= 8) { reveal.n = Math.min(have, reveal.n + Math.max(1, (have - reveal.n) * (nowT - reveal.t) / 100)); reveal.t = nowT; }
       if (reveal.n < have) schedule(); else reveal.t = nowT;
       const visible = Math.floor(reveal.n);
       growing = have < n;
-      if (asTyped) { onScreen.set(cur.id, cur.rects.length > at + n ? cur.rects.length /* the rest of the row, drawn plain below */ : at + visible); if (!growing) wholeRow = sentenceKey(sentence, readerText); }
+      if (asTyped) { onScreen.set(cur.id, cur.rects.length > at + n ? cur.rects.length /* the rest of the row, drawn plain below */ : at + visible); if (!growing) wholeRow = sentenceKey(sentence, readerText); lastShown = { seq: sentence.dataset.sequence || '', text: readerText, chars: [...readerText], rects: cur.rects.slice(at, at + visible), n: visible }; }
       const boxes = cur.rects.slice(at, at + (page.engineRows ? have : visible)).map(map);
       const revealed = layout(sentence, boxes, geom, visible, cur.nativeCells?.slice(at), cur.vertical === true, cur.emBox);
       const row = win.querySelector('.megulit-cn-row');
