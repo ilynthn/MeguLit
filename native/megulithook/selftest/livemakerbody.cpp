@@ -94,5 +94,22 @@ int main() {
   Check(Logged("body=", "size=20 color=ffff0000 pen=41,361,10;65,361,20;89,361,10"), "every letter has the size of its font, and stands on the row, not in the room for the reading");
   Check(Spoken.find('\n') == std::string::npos, "it is one row");
   Check(LiveMakerBody::OnScreen((const BYTE *)&box), "the box is on the screen"); box.at[0x30 / 4] = 0; Check(!LiveMakerBody::OnScreen((const BYTE *)&box), "put away it is not");
+  // a choice made of pictures: the window's own buttons (another menu of the same kind) are up while a line is typed, the choice comes after it
+  struct Part { DWORD at[0x20] = {}; DWORD list[3] = {}, kids[4] = {}; void in(Part &p) { p.at[0x3c / 4] = P(p.list); p.list[1] = P(p.kids); p.kids[p.list[2]++] = P(this); at[0x34 / 4] = P(&p); } };
+  static DWORD PlainClass[4], MenuClass[4], ButtonClass[0x40]; ButtonClass[LiveMakerBodySig::Left / 4] = P(&X); ButtonClass[LiveMakerBodySig::Top / 4] = P(&Y);
+  h.menu = P(MenuClass); h.button = P(ButtonClass); h.kids = 0x3c; h.width = 0x20; h.height = 0x24;
+  static Part root, window, controls, choice, button[4]; root.at[0] = window.at[0] = P(PlainClass); controls.at[0] = choice.at[0] = P(MenuClass);
+  for (Part *p : {&root, &window, &controls}) p->at[0x30 / 4] = 1;
+  for (int i = 0; i < 4; i++) { DWORD *b = button[i].at; b[0] = P(ButtonClass); b[0x30 / 4] = 1; b[0x20 / 4] = i < 2 ? 60 : 800; b[0x24 / 4] = 33; b[0x70 / 4] = i < 2 ? 10 : 0; b[0x74 / 4] = i < 2 ? 400 + 40 * i : 200 + 104 * (i - 2); button[i].in(i < 2 ? controls : choice); }
+  window.in(root); controls.in(window); choice.in(root); box.at[0x34 / 4] = P(&window); box.at[0x30 / 4] = 1;
+  const auto look = [] { for (int i = 0; i < 3; i++) { LiveMakerBody::Pictures(); if (EngineBody::Work) EngineBody::TakeWork(); } };
+  static DWORD game = 0; const HANDLE up = CreateEventW(nullptr, 1, 0, nullptr);
+  CloseHandle(CreateThread(nullptr, 0, [](void *e) -> DWORD { MSG m; PeekMessageW(&m, nullptr, 0, 0, 0); game = GetCurrentThreadId(); SetEvent(e); while (GetMessageW(&m, nullptr, 0, 0) > 0) DispatchMessageW(&m); return 0; }, up, 0, nullptr)); WaitForSingleObject(up, 5000);
+  Sleep(110); Fill(box, {0x82a0, 0x82a2, 0x82a4}, 1); box.at[0x34 / 4] = P(&window); Drawn(box); LiveMakerBody::Thread = game; Logs.clear(); look();
+  Check(!Logged("ev=picture"), "the buttons beside a line being typed are no choice");
+  choice.at[0x30 / 4] = 1; look();
+  Check(Logged("ev=picture id=p0 box=0,200,800,33 canvas=640x480") && Logged("ev=picture id=p1 box=0,304,800,33"), "the pictures of a choice are told with their places");
+  Logs.clear(); look(); Check(Logs.empty(), "once"); choice.at[0x30 / 4] = 0; look(); Check(Logged("ev=gone id=p0") && Logged("ev=gone id=p1"), "picked: they are gone");
+  choice.at[0x30 / 4] = 1; button[3].at[0x74 / 4] = 210; Logs.clear(); look(); Check(Logs.empty(), "pictures that are not one under the other are no choice");
   return Result();
 }

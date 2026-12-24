@@ -28,8 +28,11 @@ struct Hit {
   unsigned decor = 0, ruby = 0, link = 0, linkText = 0;            // in a character: its style, the reading in it; its link, the text in that
   unsigned size = 0, border = 0, shadow = 0;                       // in a style: the letter's height, its outline, its shadow
   unsigned baseSize = 0, baseBorder = 0, baseShadow = 0;           // the same in what all characters share, for a style that says nothing
+  unsigned menu = 0, button = 0;                                   // the class tables of a menu of pictures and of a picture in it; 0: not known
+  unsigned kids = 0, width = 0, height = 0;                        // in every component: what stands in it, its size
   const char *why = "no TLiveMes / TWdChar";
 };
+enum { Left = 0xdc, Top = 0xe0 };                                  // slots: where a component stands on the canvas (the same in every build seen)
 inline unsigned Slot(const Image &m, unsigned table, unsigned slot) { return m.has(table + slot, 4) ? U32(m.at(table + slot)) : 0; }
 inline bool Is(const Image &m, unsigned at, const char *pattern, Fields *f) { return m.code(at) && At(m.at(at), m.at(m.text) + m.textSize, pattern, f, at); }
 inline unsigned Byte(const Image &m, unsigned at) { return *m.at(at); }
@@ -41,6 +44,14 @@ inline bool Measure(const Image &m, Hit *h) {
   if (!Find(m, "83????00 7d?? 8b??10 8b80???????? 03c0 01??", &none, &border) || !Find(m, "83????00 7d?? 8b??10 8b80???????? 01??", &none, &shadow)) return false;
   h->size = Byte(m, size + 6); h->baseSize = Byte(m, size + 0x1c); h->border = Byte(m, border + 2); h->shadow = Byte(m, shadow + 2);
   h->baseBorder = U32(m.at(border + 11)); h->baseShadow = U32(m.at(shadow + 11)); return true;
+}
+// a menu of pictures (TLivePrevMenu) and its buttons. A build without them keeps everything else
+inline void Pictures(const Image &m, Hit *h) {
+  const unsigned menu = Class(m, "TLivePrevMenu"), button = Class(m, "TLivePrevImages"); Fields none; if (!menu || !button) return;
+  const unsigned width = Slot(m, button, 0xbc), height = Slot(m, button, 0xc4), kids = Slot(m, menu, 0x34);
+  if (!Is(m, width, "8b40??c3", &none) || !Is(m, height, "8b40??c3", &none) || !Is(m, kids, "8b50?? 85d2 74?? 8b4208 c3", &none)) return;
+  for (unsigned s : {(unsigned)Left, (unsigned)Top}) if (!Is(m, Slot(m, button, s), "53 56 57 55 83c4dc 8bd8 8bc3 8b10", &none)) return;
+  h->width = Byte(m, width + 2); h->height = Byte(m, height + 2); h->kids = Byte(m, kids + 2); h->menu = menu; h->button = button;
 }
 inline Hit Find(const Image &m) {
   Hit h; h.page = Class(m, "TLiveMes"); h.glyph = Class(m, "TWdChar"); if (!h.page || !h.glyph) return h;
@@ -77,6 +88,7 @@ inline Hit Find(const Image &m) {
   else if (Is(m, link, "53 56 8bf2 8bd8 8bc6 8b53?? e8", &none)) { h.link = Byte(m, link + 10); h.linkText = 0; }
   else return h;
   h.why = "no character size"; if (!Measure(m, &h)) return h;
+  Pictures(m, &h);
   h.why = ""; return h;
 }
 }
