@@ -72,6 +72,18 @@ test('the games of 2018 on: the message window lays its text out inside the engi
  assert.match(ED.krkrControlText(ED.settings({...p,aliceCalls:calls})),/ aliceText=1\r\n(?:.*\n)*#alice view PartsEngine n=5 text=4/);
 });
 
+test('the games of 2010 to 2012: a sprite a character through the CharSprite functions of the exe, one line asks for it',t=>{
+ /* ランス・クエスト（兰斯任务）: nothing asked for them, the generic text streams took over and the title showed made-up lines */
+ const lib=['ChipmunkSpriteEngine',[['Update',47,[]],['SP_GetFontDescent',47,[18]],['SP_GetFontWidth',47,[12,18]],['CharSpriteManager_ReleaseHandle',0,[10]],['CharSpriteManager_Clear',0,[]],
+  ['CharSpriteManager_Save',47,[21]],['CharSprite_Release',0,[10]],['CharSprite_SetChar',0,[10,20,21]],['CharSprite_SetPos',0,[10,10,10]],['CharSprite_SetAlphaRate',0,[10,10]],
+  ['CharSprite_GetAlphaRate',10,[10]],['CharSprite_SetShow',0,[10,47]]]],log=['AnteaterADVEngine',[['ADVLogList_AddText',0,[20]]]];
+ const calls=A.controlLines(game(t,'Quest',packed(sections(6,[lib,log]))));
+ assert.deepEqual(calls,['#alice chars ChipmunkSpriteEngine n=12']);
+ assert.match(ED.krkrControlText(ED.settings({...Profiles.profileFor({engine:'system4'}),aliceCalls:calls})),/ aliceText=1\r\n(?:.*\n)*#alice chars ChipmunkSpriteEngine n=12/);
+ assert.deepEqual(A.controlLines(game(t,'NoLog',packed(sections(6,[lib])))),[],'nothing would say what the message is');
+ assert.deepEqual(A.controlLines(game(t,'Part',packed(sections(6,[['ChipmunkSpriteEngine',lib[1].slice(1)],log])))),[],'a library without every function is not taken');
+});
+
 test('the games of 2007 to 2010: a sprite a character, asked for with the DLL and the script machine beside the game',t=>{
  /* cloud sample S49: characters the engine had kept from before never went through GDI again, so the generic hide left them
     standing and MeguLit's line lay over half a sentence */

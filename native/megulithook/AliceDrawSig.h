@@ -34,9 +34,9 @@
 namespace AliceDrawSig
 {
   struct Seg { uint32_t va; const uint8_t *b; uint32_t n; };
-  enum Role { R_TEXT, R_ALPHA, R_GETALPHA, R_RELEASE, R_X, R_Y, R_W, R_H, R_ADD, R_SHOW, R_PARENT, R_COUNT };
-  inline const char *const RoleName[R_COUNT] = {"text", "alpha", "getalpha", "release", "x", "y", "w", "h", "add", "show", "parent"};
-  enum Kind { K_PARTS, K_LOG, K_SACT, K_SACTLOG, K_GDI, K_VIEW, K_SPRITE, K_COUNT };
+  enum Role { R_TEXT, R_ALPHA, R_GETALPHA, R_RELEASE, R_X, R_Y, R_W, R_H, R_ADD, R_SHOW, R_PARENT, R_SAVE, R_SAVEPART, R_COUNT };
+  inline const char *const RoleName[R_COUNT] = {"text", "alpha", "getalpha", "release", "x", "y", "w", "h", "add", "show", "parent", "save", "savepart"};
+  enum Kind { K_PARTS, K_LOG, K_SACT, K_SACTLOG, K_GDI, K_VIEW, K_SPRITE, K_CHARS, K_COUNT };
   struct Lib { bool set; char name[40]; int count; int fn[R_COUNT]; bool real[R_COUNT]; };
   struct Win { int x, y, w, h; uint32_t site; };
   enum { MaxWins = 8 };
@@ -59,7 +59,7 @@ namespace AliceDrawSig
   inline bool Complete(const Lib &l, Kind k)
   {
     if (!l.set || l.count < 1) return false;
-    static const int need[K_COUNT][R_COUNT] = {{R_TEXT, R_ALPHA, R_GETALPHA, R_RELEASE, R_X, R_Y, R_W, R_H, -1}, {R_ADD, -1}, {-1}, {-1}, {-1}, {R_TEXT, -1}, {-1}};
+    static const int need[K_COUNT][R_COUNT] = {{R_TEXT, R_ALPHA, R_GETALPHA, R_RELEASE, R_X, R_Y, R_W, R_H, -1}, {R_ADD, -1}, {-1}, {-1}, {-1}, {R_TEXT, -1}, {-1}, {-1}};
     for (int i = 0; i < R_COUNT && need[k][i] >= 0; i++)
       if (l.fn[need[k][i]] < 0 || l.fn[need[k][i]] >= l.count) return false;
     return true;
@@ -76,6 +76,7 @@ namespace AliceDrawSig
     else if (Word(p, end, "#alice gdi ", &q)) k = K_GDI;
     else if (Word(p, end, "#alice view ", &q)) k = K_VIEW;
     else if (Word(p, end, "#alice sprite ", &q)) k = K_SPRITE;
+    else if (Word(p, end, "#alice chars ", &q)) k = K_CHARS;
     else return;
     Lib l = {};
     for (int i = 0; i < R_COUNT; i++) l.fn[i] = -1;
@@ -249,6 +250,36 @@ namespace AliceDrawSig
             if (!IsCall(code, ncode, target, count)) continue;
             if (found && found != target) return 0;
             found = target;
+            break;
+          }
+        }
+    }
+    return found;
+  }
+
+  // The exes of 2010 to 2012 look every library function up by its name: mov r32, offset name ; ... ; mov eax, offset routine ;
+  // pop... ; ret. The routine of `name`; of a name several libraries have, the one looked up nearest to `beside` (0: the name must
+  // lead to one routine only). `*where`: the place it is looked up at. 0 when there is none
+  inline uint32_t FindNamed(const Seg *code, int ncode, const Seg &image, const char *name, uint32_t beside, uint32_t *where = nullptr)
+  {
+    const uint32_t len = (uint32_t)strlen(name);
+    uint32_t found = 0, best = 0xffffffff;
+    for (uint32_t at = 1; at + len < image.n; at++)
+    {
+      if (image.b[at] != (uint8_t)name[0] || image.b[at - 1] || image.b[at + len] || memcmp(image.b + at, name, len)) continue;
+      for (int s = 0; s < ncode; s++)
+        for (uint32_t i = 1; i + 4 + 48 <= code[s].n; i++)
+        {
+          const uint8_t *p = code[s].b + i;
+          if (U32(p) != image.va + at || p[-1] < 0xb8 || p[-1] > 0xbf) continue;
+          for (int k = 4; k + 5 <= 44; k++)
+          {
+            if (p[k] != 0xb8 || !At(code, ncode, U32(p + k + 1), 16)) continue;
+            int r = k + 5; while (r < k + 9 && p[r] >= 0x58 && p[r] <= 0x5f) r++;
+            if (p[r] != 0xc3 && p[r] != 0xc2) continue;
+            const uint32_t here = code[s].va + i, away = beside ? (here > beside ? here - beside : beside - here) : 0;
+            if (!beside && found && found != U32(p + k + 1)) return 0;
+            if (beside ? away < best && away < 0x4000 : true) { best = away; found = U32(p + k + 1); if (where) *where = here; }
             break;
           }
         }

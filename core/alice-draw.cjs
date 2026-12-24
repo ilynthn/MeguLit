@@ -22,11 +22,23 @@ const PARTS=[
  ['x',['Parts_GetPartsUpperLeftPosX'],null],['y',['Parts_GetPartsUpperLeftPosY'],null],
  ['w',['Parts_GetPartsWidth'],null],['h',['Parts_GetPartsHeight'],null],
 ];
-/* where the library says it: whether a part is on the screen (its choices are followed by it) */
-const SEEN=[['show',['Parts_GetPartsShow'],f=>f.args.length===1&&whole(f.args[0])],['parent',['Parts_GetParentPartsNumber'],f=>f.args.length===1&&whole(f.args[0])&&whole(f.ret)]];
+/* where the library says it: whether a part is on the screen (its choices are followed by it), and what writes the parts into a saved game */
+const SEEN=[['show',['Parts_GetPartsShow'],f=>f.args.length===1&&whole(f.args[0])],['parent',['Parts_GetParentPartsNumber'],f=>f.args.length===1&&whole(f.args[0])&&whole(f.ret)],
+ ['save',['Save'],f=>f.args.length===1],['savepart',['SaveWithoutHideParts'],f=>f.args.length===1]];
 const LOG=[['add',['ADVLogList_AddText'],f=>f.args.length===2&&string(f.args[0])&&whole(f.args[1])]];
 /* the games of 2018 on: the engine lays the message window's text out itself (native/megulithook/AliceDrawView.h) */
 const VIEW=[['text',['SetMessageWindowText'],f=>f.args.length>1&&whole(f.args[0])&&string(f.args[1])]];
+/* the games of 2010 to 2012: a sprite a character through the CharSprite functions of the exe's own sprite library, looked up by name
+   (native/megulithook/AliceDraw.h, namespace Chars); the log library takes the text alone */
+const CHARSPRITE=[['CharSprite_SetChar',f=>f.args.length===3&&whole(f.args[0])&&string(f.args[1])],['CharSprite_SetPos',f=>f.args.length===3],['CharSprite_SetAlphaRate',f=>f.args.length===2],
+ ['CharSprite_GetAlphaRate',f=>f.args.length===1],['CharSprite_SetShow',f=>f.args.length===2],['CharSprite_Release',f=>f.args.length===1],['CharSpriteManager_ReleaseHandle',f=>f.args.length===1],
+ ['SP_GetFontWidth',f=>f.args.length===2&&string(f.args[0])],['SP_GetFontDescent',f=>f.args.length===1],
+ ['CharSpriteManager_Clear',f=>f.args.length===0],['CharSpriteManager_Save',f=>f.args.length===1],['Update',f=>f.args.length===0]];
+function charsOf(libs){
+ if(![...libs.values()].some(fns=>fns.some(f=>f.name==='ADVLogList_AddText'&&f.args.length===1&&string(f.args[0]))))return '';
+ for(const [name,fns] of libs)if(/^[A-Za-z0-9_]{1,39}$/.test(name)&&CHARSPRITE.every(([fn,fits])=>fns.some(f=>f.name===fn&&fits(f))))return '#alice chars '+name+' n='+fns.length;
+ return '';
+}
 const measure=f=>f.args.length===2&&whole(f.args[0])&&whole(f.args[1])&&(whole(f.ret)||f.ret===FLOAT);
 function lineOf(kind,libs,wanted,also=[]){
  for(const [name,fns] of libs){
@@ -73,6 +85,7 @@ function controlLines(exe){
  if(!libs)return [];
  const parts=lineOf('parts',libs,PARTS,SEEN),log=lineOf('log',libs,LOG);
  if(parts&&log)return [parts,log];
+ const chars=charsOf(libs);if(chars)return [chars];
  const sact=dllOf('sact',libs,SACT,path.dirname(exe)),said=dllOf('sactlog',libs,SACTLOG,path.dirname(exe));
  if(sact&&said)return [sact,said];
  const sprite=dllOf('sprite',libs,SPRITE,path.dirname(exe));

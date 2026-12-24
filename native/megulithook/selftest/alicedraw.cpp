@@ -12,6 +12,8 @@
       is drawn into its sprite as the game asked when no line comes or the user wants the game's text;
    6. a stand-in message window of the 2018 generation: the class tables by name, a character where the draw call's matrix puts
       it, ruby passed over, the draw call's alpha 0 only while hidden, a page that grows, a new page, a window drawn no more.
+   7. a stand-in sprite library of 2007 to 2010; 8. the CharSprite functions of the exes of 2010 to 2012: found by name, the
+      character's own square out of the font's line, a sprite the script lets go; MeguLit ended from outside, its file left behind.
    In 4 to 6 also a choice: a text the script names as one is told with its place while it is on the screen, and never touched.
    Exit code = failures. */
 #include <windows.h>
@@ -23,6 +25,7 @@
 static std::vector<std::string> Logs;
 namespace Msg { void Log(const char *f, ...) { char b[1400]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); Logs.push_back(b); } }
 namespace Util { bool CheckFile(const wchar_t *) { return true; } }
+bool host_connected = true;
 #include "../AliceDraw.h"
 using namespace AliceDrawSig;
 
@@ -215,6 +218,20 @@ static int __fastcall EngineDraw(uint8_t *, void *, uint8_t *param)
   return 1;
 }
 static int __fastcall EngineUpdate(uint8_t *, void *, int, int, int, int) { return 1; }
+
+// ---- 8. the CharSprite functions of 2010 to 2012 (section 4's sprites) ----
+struct Values { virtual int A() { return 0; } virtual int B() { return 0; } virtual int C() { return 0; } virtual void *Get(int i) { return p[i]; } void *p[5]; };
+static int C8Descent(int *v) { *v = 6; return 1; }
+static int C8Width(void *t, int *v) { const char *s = ((Text *)t)->Get(); *v = s[1] ? 33 : 15; return 1; }
+static void C8Char(int id, void *t, void *) { Role2(409, id, (int)(intptr_t)t); }
+static void C8Pos(int, int, int) {}
+static void C8Rate(int id, int v) { Role2(106, id, v); }
+static std::map<int, int> C8Up;
+static void C8Show(int id, int v) { C8Up[id] = v; }
+static int C8Clear() { return 1; }
+static int C8Saved = -1;
+static int C8Save(int) { C8Saved = Alpha[1]; return 1; }
+static void C8Add(void *) {}
 
 int main()
 {
@@ -699,6 +716,53 @@ int main()
       Check(Logged("on: the script machine") && Logged("ev=msg"), "a character the game sets is seen through the library's own export");
       InterlockedExchange(&AliceDraw::On, 0);
     }
+  }
+  {
+    // ---- 8 ----
+    namespace C = AliceDraw::Chars;
+    Image m; m.code.assign(0x9000, 0x90); m.data.assign(0x400, 0);
+    const uint32_t show = Name(m, 0x10, "SetShow"), only = Name(m, 0x40, "SP_Only");
+    Resolver(m, 0x1000, show, 0x403000); Resolver(m, 0x6000, show, 0x404000); Resolver(m, 0x6100, only, 0x405000);
+    const Seg code = {m.codeVa, m.code.data(), (uint32_t)m.code.size()}, data = {m.dataVa, m.data.data(), (uint32_t)m.data.size()};
+    uint32_t where = 0;
+    Check(FindNamed(&code, 1, data, "SP_Only", 0, &where) == 0x405000 && where, "a function is found by its name");
+    Check(FindNamed(&code, 1, data, "SetShow", 0) == 0, "a name two libraries have is refused without a neighbour");
+    Check(FindNamed(&code, 1, data, "SetShow", where) == 0x404000, "of two, the one beside its own library's others");
+
+    Alpha.clear(); Shown.clear(); Released.clear(); AliceDraw::NP = 0; AliceDraw::Q = Queue{}; AliceDraw::Applied = 0; AliceDraw::LookLoose = nullptr;
+    for (int r = 0; r < R_COUNT; r++) AliceDraw::H[K_PARTS].lib.fn[r] = AliceDraw::H[K_LOG].lib.fn[r] = r;
+    AliceDraw::H[K_PARTS].orig = C::Named;
+    C::SetChar = C8Char; C::SetPos = C8Pos; C::SetRate = C8Rate; C::Rate = S7Rate; C::SetShow = C8Show; C::Delete = S7Delete; C::Drop = S7Delete;
+    C::Clear = C8Clear; C::Save = C8Save; C::Frame = S7Frame; C::AddText = C8Add; C::Width = C8Width; C::Descent = C8Descent;
+    int size = 40, type = 0, rgb[3] = {255, 128, 0}; float bold = 0, edge = 1.5f;
+    Values ink; for (int i = 0; i < 3; i++) ink.p[i] = &rgb[i];
+    Values font; font.p[0] = &type; font.p[1] = &size; font.p[2] = &ink; font.p[3] = &bold; font.p[4] = &edge;
+    auto put = [&](int id, const char *s, int x) { Text t; t.p = s; int w = 0; C::OnWidth(&t, &w); C::OnSetChar(id, &t, &font); C::OnSetPos(id, x, 586); C::OnSetRate(id, 255); };
+    auto frames = [&](int n) { for (int i = 0; i < n; i++) { Sleep(20); C::OnFrame(); } AliceDraw::Drain(); };
+    InterlockedExchange(&AliceDraw::Hide, 1); InterlockedExchange(&AliceDraw::On, 1);
+    Text line; line.p = "\x82\xcd\x82\xa2"; C::OnAddText(&line);
+    Logs.clear(); put(1, "\x82\xcd", 100); put(2, "\x82\xa2", 133); frames(20);
+    // the line is 40 high, the character 33 wide: 2 of edge around it. It stands on 586+2+40-6, and its square of 33 reaches 4 below that
+    Check(Logged(":102:593:33:33") && Logged(":135:593:33:33"), "a character's square is told without the font's line spacing and its edge");
+    Check(Logged("c=ff8000"), "with the colour of the font");
+    Check(Alpha[1] == 0 && C::OnRate(1) == 255, "it is out of sight and the script is answered its own alpha");
+    C::OnSave(0); Check(C8Saved == 255 && Alpha[1] == 0, "a saved game holds the character as the script shows it");
+    Logs.clear(); C::OnSetShow(1, 0); C::OnSetShow(2, 0); frames(2); Check(Logged("ev=gone ids=1,2"), "a window put away takes its line along");
+    Logs.clear(); C::OnSetShow(1, 1); C::OnSetShow(2, 1); frames(20); Check(Logged(":102:593:33:33"), "and it is told again when it comes back");
+    Logs.clear(); C::OnDrop(2); frames(2); Check(Logged("ev=gone ids=2") && AliceDraw::NP == 1, "a sprite the script lets go is gone");
+
+    // MeguLit ended from outside: the file still asks for hiding, nobody is there
+    char dir[MAX_PATH], was[MAX_PATH] = "", path[MAX_PATH + 64]; GetTempPathA(MAX_PATH, dir); GetEnvironmentVariableA("TMP", was, MAX_PATH);
+    strcat_s(dir, "megulit-alicedraw\\t"); CreateDirectoryA(dir, nullptr); SetEnvironmentVariableA("TMP", dir);
+    sprintf_s(path, "%s\\MeguLit", dir); CreateDirectoryA(path, nullptr); strcat_s(path, "\\draw"); CreateDirectoryA(path, nullptr);
+    sprintf_s(path, "%s\\MeguLit\\draw\\%lu.txt", dir, GetCurrentProcessId());
+    FILE *file = nullptr; fopen_s(&file, path, "wb"); if (file) { fputs("#cfg roles=0 aliceText=1 aliceHide=1\r\n#alice chars ChipmunkSpriteEngine n=123\r\n", file); fclose(file); }
+    Control c; AliceDraw::On = 0; AliceDraw::Asked(c);
+    Check(AliceDraw::Asked(c), "the file asks and MeguLit is there");
+    host_connected = false; Check(!AliceDraw::Asked(c), "MeguLit is gone, its file is not: nothing is asked for"); host_connected = true;
+    DeleteFileA(path); SetEnvironmentVariableA("TMP", was);
+    C::OnFrame(); Check(Alpha[1] == 255 && AliceDraw::NP == 0, "and the characters are given back with the next frame");
+    AliceDraw::Hide = 0;
   }
   printf("%d checks, %d failures\n", Checks, Failures);
   return Failures;
