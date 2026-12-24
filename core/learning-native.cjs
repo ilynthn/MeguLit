@@ -5,6 +5,7 @@ const {kana,contextual}=require('./furigana.js');
 const {numberTokens}=require('./counter-reading.cjs');
 const {nameTokens}=require('./name-reading.cjs');
 const {contextReadings,dayAndWa}=require('./context-reading.cjs');
+const {withSense,senseFirst}=require('./particle-sense.cjs');
 const {modernTokens}=require('./old-kana.cjs');
 const {readingsIn,gameTokens,unknownNames}=require('./game-reading.cjs');
 const {InstallProgress}=require('./install-progress.cjs');
@@ -457,8 +458,8 @@ class LocalLearning{
   if(fs.existsSync(backup))for(const entry of JSON.parse(fs.readFileSync(backup,'utf8')))english.set(entry.id,entry);
   return this.english=english;
  }
- adapt(entry,language){
-  this.load();const selected=language==='en'?(this.englishEntries().get(entry.id)||entry):(this.byId.get(entry.id)||entry);
+ adapt(entry,language,sense){
+  this.load();const selected=senseFirst(language==='en'?(this.englishEntries().get(entry.id)||entry):(this.byId.get(entry.id)||entry),sense,language);
   return {...selected,pos:language==='en'?selected.pos:selected.pos.map(chinesePos),definition_groups:definitionGroups(selected,language)};
  }
  adaptResult(result,language){if(Array.isArray(result))return result.map(r=>this.adaptResult(r,language));if(!result)return result;return {...result,entries:(result.entries||[]).map(e=>this.adapt(e,language)),related_entries:(result.related_entries||[]).map(e=>this.adapt(e,language))};}
@@ -496,7 +497,7 @@ class LocalLearning{
   return ids.slice(0,20).map(id=>{if(reached.has(id))return {...this.entryFor(id,token,language),match:'reading'};return this.entryFor(id,token,language);});
  }
  entryFor(id,token,language){
-  const entry=this.adapt(this.byId.get(id),language),conjugation=token.grammar?.[4]||'';
+  const entry=this.adapt(this.byId.get(id),language,token.sense),conjugation=token.grammar?.[4]||'';
   if(language==='zh'&&token.derived_from){ // the token's class is that of 勝てる or 持たす; 勝つ and 持つ have their own
    const row=GODAN_ROW[[...token.derived_from].at(-1)];return {...entry,pos:entry.pos.map(p=>/五段动词/.test(p)?'五段动词（一类动词 · '+row+'）':p)};
   }
@@ -606,6 +607,7 @@ class LocalLearning{
     const words=run.slice();if(!this.index.get(key).some(id=>meansWords(this.byId.get(id),key,words)&&!saidOtherwise(this.byId.get(id),key,words,before,key!==surface)))continue;
     const readings=[...new Set(this.index.get(key).flatMap(id=>this.byId.get(id).readings))];best={...groups[a],derived_from:undefined,derivation:undefined,start:groups[a].start,end:t.end,surface,base_form:key,normalized:key,reading:readings.length===1?readings[0]:parts.map(p=>p.reading||'').join(''),parts:parts.slice(),aux:[],run:words};}}group=best;}
   if(command==='lookup_at_position'&&Number(args.skip)>0)return null;
+  if(group){const next=groups.findIndex(t=>t.start>=group.end),at=groups.findIndex(t=>t.start===group.start);group=withSense(group,groups.slice(0,at),next<0?[]:groups.slice(next,next+12));}
   if(command==='lookup_at_position'&&group){const found=make(group);if(found.entries.length)return found;
    /* the clicked word and what follows it up to punctuation or a blank (舐め｜ん｜な｜し): the longest reading that covers the click */
    const chars=[...text];let end=group.start;while(end<chars.length&&end-group.start<24&&!/[\s　、。，．！？!?…‥「」『』（）()〔〕【】―─～〜・]/u.test(chars[end]))end++;
