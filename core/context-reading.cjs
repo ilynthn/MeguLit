@@ -299,6 +299,10 @@ const RULES = [
   /* SudachiDict reads 今日一日, 今日最後の試合 こんにち, nowadays: that is 今日市場では, 今日人情として */
   { surface: '今日', from: 'こんにち', to: 'きょう', pitch: [1], alone: true, when: (prev, next) => !/^(?!(?!一[般流種])[一二三四五六七八九十何最0-9０-９]|学校(?!教育|制度)|学園|部活|授業|日直|当番|台本|仕事|試験|試合).*\p{Script=Han}.*(?<![式祭])$/u.test(surf(next)) },
   { surface: '今日', from: 'きょう', to: 'こんにち', pitch: [1], alone: true, when: nowadays },
+  /* 寒気がする, 寒気が走る, 寒気を覚える: a chill in the body; not 寒気がするすると南へ下りる, 寒気がさせる業, 寒気が走り抜ける, cold air */
+  { surface: '寒気', from: 'かんき', to: 'さむけ', pitch: [3], alone: true, when: (prev, next, after, tokens, i) =>
+    /^[がはもの]$/.test(surf(next)) && after?.base_form === 'する' && !/^(?:する|せる)$/.test(tokens[i + 3]?.base_form) ||
+    surf(next) === 'が' && /^[走奔]る$/.test(after?.base_form) || surf(next) === 'を' && /^(?:覚える|憶える|催す)$/.test(after?.base_form) },
   { surface: '中', from: 'ちゅう', to: 'じゅう', alone: true, when: (prev, next, after, tokens, i) => allOver(prev, next, tokens, i) },
   { surface: '身体中', from: 'しんたいじゅう', to: 'からだじゅう', alone: true, when: () => true },
   { surface: '家中', from: 'かちゅう', to: 'うちじゅう', alone: true, when: (...at) => !retainers(...at) },
