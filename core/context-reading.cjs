@@ -180,15 +180,15 @@ const BRUSHED = /(?:髪|汗|埃|ほこり|雪|塵|砂|泥|露|手|血|注意|犠
 const spendsMoney = (t, k, tokens) => is(t, '名詞', '動詞', '接尾辞') && MONEY.test(surf(t)) && !(/払/.test(surf(t)) && BRUSHED.test(surf(tokens[k - 2])));
 function forehead(prev, next, after, tokens, i) {
   const n = surf(next), p = surf(prev), then = after?.base_form || '';
-  if (/^[のな]$/.test(p) && FRAMED.test(surf(tokens[i - 2]))) return false;
+  if (/^[のな]$/.test(p) && FRAMED.test(surf(tokens[i - 2])) && kanaOf(tokens[i - 2].reading) !== 'じ') return false;
   /* 北辰という額, なんという額: not 痛いという額 */
-  const quote = p === 'いう' && surf(tokens[i - 2]) === 'と' ? i - 3 : -1, called = is(tokens[quote], '名詞', '代名詞') || /^[」』”]$/.test(surf(tokens[quote]));
+  const called = p === 'いう' && (is(tokens[i - 3], '名詞', '代名詞') || /^[」』”]$/.test(surf(tokens[i - 3])));
   let before = '';
   for (let k = i - 1; k >= 0 && touches(tokens[k], tokens[k + 1]) && !is(tokens[k], '補助記号'); k--) before = surf(tokens[k]) + before;
-  if (called || SUM.test(before) || prev?.pos === '連体詞' && !/^(?:[こそあ]の|我が|わが|大きな|小さな)$/.test(p)) return false; // 同じ額, そんな額
+  if (SUM.test(before) || prev?.pos === '連体詞' && !/^(?:[こそあ]の|我が|わが|大きな|小さな)$/.test(p)) return false; // 同じ額, そんな額
   if (/^(?:目標|希望|落札)$/.test(p) || p === '大きな' && EITHER.test(then)) return false;
   if (/^[にをへの]$/.test(n) && BROW.test(then) && !(EITHER.test(then) && tokens.some(spendsMoney))) return true;
-  if (is(prev, '名詞', '接尾辞', '接頭辞') || p === 'が' && surf(tokens[i - 2]) === '額') return false; // 請求額, 額が額だ: what a sum
+  if (called || is(prev, '名詞', '接尾辞', '接頭辞') || p === 'が' && surf(tokens[i - 2]) === '額') return false; // 請求額, 額が額だ: what a sum
   if (/^(?:大きな|小さな)$/.test(p) || /壁[にの].*(?:掛|懸|かか|かけ)/.test(before)) return false;
   if (/^(?:なら|ならば|だけ|だと|なの|分)$/.test(n) || /^[がはもでをに]$/.test(n) && /^(?:額|違う|大きい|多い|少ない|高い|低い|高|大き|足りる|合う|増える|減る|増やす|減らす|上げる|下げる|問う|数える|跳ね上がる|変わる|決まる|決める|掛かる|かかる|懸かる|飾る|掛ける|懸ける|かける|入れる|入る|はいる|収める|収まる|納める|はめる|嵌める|のぼる|上る|昇る|達する|なる|よる|応ずる|応じる|見合う|見合った|外す|はずす|仰ぐ|見上げる|聞く|訊く|確認|計算|用意|払う|支払う|提示|請求|書く|言う)$/.test(then)) return false;
   if (n === 'の' && /^(?:絵|写真|小遣い|中|字|文字|裏|うら|ガラス|大小|問題)$/.test(surf(after))) return false;
@@ -207,11 +207,11 @@ const properNoun = t => t?.grammar?.[1] === '固有名詞';
 const quite = (prev, next, after, tokens, i) => !!next && !is(next, '助詞', '接尾辞') && !properNoun(next) && !/^(?:[県市駅産弁港]|空港|方面|出身|生まれ|育ち|名物|名産|土産|旅行|出張|大学|高校|中学|医大|市民|中央|新聞|川|グルメ|帰り|支店|支社|本社|工場|自動車道|ローカル|[。」』）)・！？!?].*)$/.test(surf(next))
   && !(/^[、,]$/.test(surf(next)) && properNoun(after)) && !(/^[、,]$/.test(surf(prev)) && properNoun(tokens[i - 2]));
 
-/* the men who serve a lord: 御家中, 島津家中, 尾張藩の家中, 島津の家中じゃ (but 岡崎の家中を探す), 家中一同, 家中の侍 */
+/* the men who serve a lord: 御家中, 島津家中, 尾張藩の家中, 島津の家中じゃ (but 岡崎の家中じゃなくて), 家中一同, 家中の侍 */
 function retainers(prev, next, after, tokens, i) {
   if (/^[御ご]$/.test(surf(prev)) || prev?.grammar?.[1] === '固有名詞') return true;
   const lord = surf(prev) === 'の' ? tokens[i - 2] : null;
-  if (/藩$/.test(surf(lord)) || lord?.grammar?.[1] === '固有名詞' && surf(next) === 'じゃ') return true;
+  if (/藩$/.test(surf(lord)) || lord?.grammar?.[1] === '固有名詞' && surf(next) === 'じゃ' && /^終止形/.test(next.grammar?.[5])) return true;
   return /^(?:一同|一統|一般|屈指|随一)$/.test(surf(next)) || surf(next) === 'の' && /^(?:[者侍士]|武士|家臣|家老|若侍|方々|武芸|重臣|面々)/.test(surf(after));
 }
 const RULES = [
