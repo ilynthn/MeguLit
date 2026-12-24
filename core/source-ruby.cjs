@@ -36,4 +36,6 @@ function extractSourceRuby(value,positioned=false,stripTags=false){
  }
  return {text,ruby};
 }
-module.exports={extractSourceRuby};
+/* source.bracketRuby: [漢字*よみ], a word with its reading in the text of some engines; written as the ｜漢字《よみ》 read above, or as the word alone */
+const bracketRuby=(text,as='｜$1《$2》')=>typeof text==='string'&&text.includes('*')?text.replace(/\[([^\[\]*]{1,16})\*([ぁ-ヿ]{1,32})\]/g,as):text;
+module.exports={extractSourceRuby,bracketRuby};
