@@ -21,7 +21,7 @@
      ToMe_DRAWRUN engine=<e> ready [stream=own]         the text layout of this build was found, said once a connection; own: its line comes
                                                         from the observer's stream too */
 const {formatChars}=require('./text-paths.cjs'),Profiles=require('./profiles/index.cjs');
-const ENGINES=new Set(['siglus','bgi','majiro','mages','reallive','softpal','advhd','fvp','malie','nexas','nscripter','wolf','livemaker','dxlib','cmvs','ddsystem','lightvn','horkeye','med','qlie','luca','silky','rugp']);
+const ENGINES=new Set(['siglus','bgi','majiro','mages','reallive','softpal','advhd','fvp','malie','nexas','nscripter','wolf','livemaker','dxlib','cmvs','ddsystem','lightvn','horkeye','med','qlie','luca','silky','rugp','keptglyphs']);
 /* the observers that read the message window themselves (native/megulithook/WolfBody.h, LiveMakerBody.h, DxLibBody.h, DDSystemBody.h, MalieBody.h, NexasBody.h, CmvsBody.h, RugpBody.h) and the stream they
    write its text to (BodyStream.h): with it there, the engine's other text hooks only repeat or cut up the same line. An engine whose
    builds differ in this (RealLive: RealliveMaxBody.h) says so when it is ready, `ready stream=own` */
@@ -224,6 +224,7 @@ function reset(h){if(h.engineBodyAway!==undefined)textWindow(h,h.engineBodyAway,
    with: those say it again (no engine) when they have it */
 const PLACES={siglus:h=>require('./siglus-draw.cjs').canPlace(h),mages:h=>require('./mages-draw.cjs').confirmed(h)};
 function ready(h,engine,own=false){
+ if(engine==='keptglyphs'&&h.profile?.engine!==engine)return;/* a game with an engine file of its own stays that engine's: KeptGlyphs.h knows no engine */
  const pid=h.gamePid?.()||0;
  if(engine)h.engineLayout={pid,engine,own};
  const e=h.engineLayout?.pid===pid?h.engineLayout.engine:'';
