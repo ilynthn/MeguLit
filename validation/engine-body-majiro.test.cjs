@@ -83,7 +83,7 @@ test('文字流从一条消息的半截开始：阅读层拿到的是整条消�
  assert.equal(said().length,3);assert.equal(said().at(-1),'次だ。');
 });
 
-test('一句话被剧本拆成两条消息、点一下接在下一行：连成一句；短的发信人行、说完的句子、隔开的段落不连',async t=>{
+test('一句话被剧本拆成两条消息、停一下接在下一行：连成一句；短的发信人行、说完的句子、隔开的段落不连',async t=>{
  const said=async(a,b,y=640)=>{const g=live(t,UNSEEDED,{client:[1024,768]});g.hook.enabled=true;
   feed(g,body(1,0,[...a].length,100,600,a));g.hook.deliverSource(a,'live');await new Promise(r=>setTimeout(r,1000));
   feed(g,body(2,0,[...b].length,100,y,b));g.hook.deliverSource(b,'live');await new Promise(r=>setTimeout(r,1000));return g.events.map(m=>m.hookSource).filter(Boolean);};
@@ -93,4 +93,17 @@ test('一句话被剧本拆成两条消息、点一下接在下一行：连成�
  assert.deepEqual(await said('心臓の音が高く鳴り続ける。',b),['心臓の音が高く鳴り続ける。',b]);
  assert.deepEqual(await said(a,b,720),[a,b]);
  assert.deepEqual(await said(a,'「誰だ。」'),[a,'「誰だ。」']);
+});
+
+/* 2026-12-24 旧版 Majiro 云端实测：回想刚打开时它的整页文字被读成一句，退回正文时引擎把当前句重新放上页面，画面判断还没说回想已收起，这句被当成旧句丢掉 */
+test('从回想退回正文：引擎重新放上页面的当前句马上接回；回想自己的旧句照样不读',async t=>{
+ const g=live(t,UNSEEDED,{client:[1024,768]});g.hook.enabled=true;const said=()=>g.events.map(m=>m.hookSource).filter(Boolean),wait=ms=>new Promise(r=>setTimeout(r,ms));
+ const read=text=>g.hook.source({text,origin:'live'},'Majiro'),old='昔の夢を見ていた気がする。',now='波の音はもう聞こえない。';
+ feed(g,body(1,0,13,100,600,old));read(old);await wait(1000);
+ feed(g,'cleared=1',body(2,0,12,100,600,now));read(now);await wait(1000);
+ feed(g,'cleared=2');read(now+'次の頁の文字です。');await wait(2200);
+ g.hook.pageOver=true;const n0=said().length;read(old);await wait(600);
+ assert.equal(said().length,n0);
+ feed(g,body(9,0,12,100,600,now));read(now);await wait(1000);
+ assert.equal(said().length,n0+1);assert.equal(said().at(-1),now);
 });

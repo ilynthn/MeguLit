@@ -74,7 +74,7 @@ function publish(h){
  let record;
  try{record=formatChars({...line,ruby:m.ruby});}catch{record=formatChars(line);}/* a reading the record cannot carry: the line goes without */
  if(m.sent===record)return;
- m.sent=record;{h.emptiedAt=0;const page=s.page??=[],row=page.find(p=>p.key===m.key&&p.from===m.from);const box=c=>c.rect,at={top:box(m.cells[0]),low:box(m.cells.at(-1))};if(row)Object.assign(row,at,{text});else page.push({key:m.key,from:m.from,text,given:false,...at});if(page.length>64)page.shift();}
+ m.sent=record;{h.emptiedAt=0;const page=s.page??=[],row=page.find(p=>p.key===m.key&&p.from===m.from);const box=c=>c.rect,at={top:box(m.cells[0]),low:box(m.cells.at(-1))};if(row)Object.assign(row,at,{text});else page.push({key:m.key,from:m.from,text,given:false,over:h.pageOver===true,...at});if(page.length>64)page.shift();}
  s.shown={engine:line.engine,line:m.line,hidden:false,sw:line.sw,sh:line.sh,rects:[],text:''};h.charRects(record);
 }
 /* a message the game draws itself (nothing is hidden now): the reader leaves the Japanese to it, and takes its readings and translation
@@ -101,7 +101,7 @@ function before(h,text){
 /* the text stream cuts by its own pauses, and a piece of it can begin in the middle of a message and run on into the next one (a Majiro game
    nobody calibrated, cloud run: 「俺の仕事場は…さら」, then 「されている場所にあった。」 over two messages; the second was read as a line of its own, and its
    translation lay on the first row). A message is one line: -> the text from the beginning of the message it starts in.
-   Some scripts also end a message in the middle of a sentence and set the rest on the next row, one click later (「…タイヤが鳴らす甲高い」「音。…」): the
+   Some scripts also end a message in the middle of a sentence and set the rest on the next row, a pause later (「…タイヤが鳴らす甲高い」「音。…」): the
    message above goes with it when it is long enough to be no name, has no mark that ends a sentence, and stands on the row right above */
 const OPEN_MIN=10,JOIN_MAX=200;
 function runsOn(a,b){
@@ -152,6 +152,12 @@ function turned(h,line){
  const s=h.engineBody;if(!s||s.page===undefined||!allowed(h))return false;
  const bare=t=>String(t||'').replace(/[\s\u3000]+/g,''),want=bare(line);
  return !!want&&!bare((s.page||[]).map(p=>p.text).join('')).includes(want);
+}
+/* the engine put this line on its page while the picture still said that a page of the game (its backlog) is over the line: the backlog is closed,
+   its rows never come this way (a Majiro game nobody calibrated, cloud run: back from the backlog, the line stood there without readings and translation) */
+function putBack(h,text){
+ const bare=t=>String(t||'').replace(/[\s\u3000]+/g,''),want=bare(text);
+ return !!want&&allowed(h)&&bare((h.engineBody?.page||[]).filter(p=>p.over).map(p=>p.text).join('')).includes(want);
 }
 /* the engine cleared the page */
 function clear(h){
@@ -217,4 +223,4 @@ function receive(h,line){
 }
 /* a line this module placed is on the game's page now */
 const standing=h=>!!h&&allowed(h)&&!!h.engineBody?.shown;
-module.exports={whole,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,turned,unsaid,reset};
+module.exports={whole,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,turned,unsaid,reset};
