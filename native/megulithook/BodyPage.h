@@ -3,7 +3,8 @@
 // painting hands over the characters now standing in the window; the page works out what is new and says it (EngineBodyRows.h).
 //   - characters added to the ones already standing go on with the page; anything else in their place is a new page;
 //   - while the text grows it is said as `typing`; once it rests it is a message: said as `body`, and its text goes to the stream;
-//   - what is added after that (a click wait inside a page) is the next message of the same page.
+//   - what is added after that (a click wait inside a page) is the next message of the same page;
+//   - lines of more than one earlier page, there all at once, are the game's own log in the window of its dialogue (replays()).
 // No Windows call and no clock in here: the observers bring the time (validation of the rules: selftest/bodypage.cpp).
 #pragma once
 #include <cstdlib>
@@ -24,6 +25,9 @@ struct Page {
   Frame page; std::vector<size_t> starts; size_t told = 0, typed = 0; // characters of finished messages; characters said as typing
   unsigned serial = 0; unsigned long grown = 0; bool open = false, shown = false, hide = false;
   std::string put; bool away = false;                                 // the whole page when its window went away; the next one may be the same page back
+  struct Message { unsigned page; std::string text; };
+  enum : size_t { Kept = 64, Long = 18 };                            // messages remembered for replays(); bytes: a short one ("yes") stands in any text
+  std::vector<Message> past; unsigned pages = 0; std::string last; bool log = false;
 
   Page(const char *e, void (*s)(const char *)) : engine(e), speak(s) {}
   size_t size() const { return page.glyphs.size(); }
@@ -53,6 +57,27 @@ struct Page {
     }
     return s;
   }
+  static std::string Plain(const Frame &f, size_t from, size_t to) { std::string s; for (size_t i = from; i < to; i++) s += f.glyphs[i].at.text; return s; }
+  // did one page say both
+  bool together(const Message &a, const Message &b) const {
+    for (const Message &m : past) if ((m.page == a.page && m.text == b.text) || (m.page == b.page && m.text == a.text)) return true;
+    return false;
+  }
+  // The game shows its log with the component that shows its dialogue: the page that comes holds messages of two earlier pages. The text
+  // stays the game's; the observer leaves the page alone and shows it to nobody. While the log is turned, one earlier message is enough
+  bool replays(const Frame &f) {
+    if (f.glyphs.empty() || (size() && follows(f))) return log = false;
+    const std::string whole = Plain(f, 0, f.glyphs.size());
+    if (whole == last) return log = false; // the page from before the log is back
+    bool found = false;
+    for (size_t i = 0; i < past.size() && !found; i++) {
+      const Message &a = past[i]; const size_t at = whole.find(a.text); if (at == std::string::npos) continue;
+      found = log;
+      for (size_t k = 0; k < past.size() && !found; k++) found = past[k].page != a.page && whole.find(past[k].text, at + a.text.size()) != std::string::npos && !together(a, past[k]);
+    }
+    if (found) { leave(); put = last; away = true; }
+    return log = found;
+  }
   // one record has one size and one colour
   void say(const char *kind, size_t from, size_t to, size_t at) const {
     std::vector<EngineBody::Cell> cells; for (size_t i = from; i < to; i++) cells.push_back(page.glyphs[i].at);
@@ -76,12 +101,14 @@ struct Page {
     open = false; const size_t from = told, to = size();
     stands(from, to);
     starts.push_back(from); told = typed = to;
-    const std::string line = text(from, to); if (!away || line != put) speak(line.c_str()); // a window put away and brought back says nothing new
+    const std::string line = text(from, to), plain = Plain(page, from, to);
+    if (!away || (line != put && plain != put)) speak(line.c_str()); // a window put away and brought back says nothing new
     away = false;
+    if (plain.size() >= Long) { past.push_back({pages, plain}); if (past.size() > Kept) past.erase(past.begin()); }
   }
   void cleared() { if (shown) EngineBody::Cleared(engine, serial); shown = false; }
   // the window is empty, closed, or shows something else
-  void leave() { finish(); cleared(); page = Frame(); starts.clear(); told = typed = 0; }
+  void leave() { finish(); cleared(); if (size()) { last = Plain(page, 0, size()); pages++; } page = Frame(); starts.clear(); told = typed = 0; }
   // the window went away: a menu lies over it, or the scene is over
   void gone() { if (!size()) return; finish(); put = text(0, size()); leave(); away = true; }
   void typing() { if (hide && open && typed < size()) { say("typing", told, size(), typed); typed = size(); } }

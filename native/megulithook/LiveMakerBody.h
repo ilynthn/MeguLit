@@ -106,6 +106,7 @@ static void ReadPage() {
   if (!PageOf(Painting, &t)) { if (Painting == Box) Page.setHide(false); return; }
   if (t.typing) Box = Painting;
   if (Painting != Box) return;
+  if (Page.replays(t.frame)) return; // the log, shown in the box of the dialogue
   Skip = Hide && host_connected && !t.odd;
   Page.setHide(Skip); Page.show(t.frame, GetTickCount());
 }

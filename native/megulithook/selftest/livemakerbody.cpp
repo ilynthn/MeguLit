@@ -21,7 +21,7 @@ enum { DrawSlot = 0x108, OpacitySlot = 0xe0 };
 static DWORD GlyphClass[0x80], ListClass[8], CanvasClass[0x20], BoxClass[8], Shared[0x20], Canvas[4];
 struct Glyph { DWORD at[0x20]; };
 struct Row { DWORD table = P(ListClass), n = 0, item[16] = {}; };
-struct Box { DWORD at[0x40] = {}; Row page, row; DWORD list[1] = {}, pages[3] = {}; Glyph glyph[8] = {}; };
+struct Box { DWORD at[0x40] = {}; Row page, row; DWORD list[1] = {}, pages[3] = {}; Glyph glyph[16] = {}; };
 static void __cdecl PaintC(Box *b) {
   for (DWORD i = 0; i < b->row.n; i++) if (b->glyph[i].at[0x78 / 4]) LiveMakerBody::Virtual((const BYTE *)&b->glyph[i], DrawSlot, 0);
 }
@@ -73,6 +73,14 @@ int main() {
   LiveMakerBody::Hide = 1; host_connected = false; Check(Drawn(box) == 3, "MeguLit went away: the game draws its text"); host_connected = true;
   Fill(box, {0x82a0, 0x82a2, 0x82a4}, 3, 2); Check(Drawn(box) == 1 && Seen[0] == box.glyph[2].at, "a character with a link (a choice) stays the game's");
   Fill(box, {0x82a0, 0xf040}, 2); Check(Drawn(box) == 2, "a page with a character the reader does not have stays the game's");
+  // the log of the game, shown in the same box: two earlier lines at once
+  const std::vector<int> one = {0x82a0, 0x82a2, 0x82a4, 0x82a6, 0x82a8, 0x82a9}, two = {0x82ab, 0x82ad, 0x82af, 0x82b1, 0x82b3, 0x82b5}, now = {0x82b7, 0x82b9, 0x82bb};
+  for (const std::vector<int> &line : {one, two, now}) { Fill(box, line, 1); Drawn(box); Fill(box, line, line.size()); Drawn(box); LiveMakerBody::Page.tick(GetTickCount() + 150); }
+  std::vector<int> both = one; both.insert(both.end(), two.begin(), two.end());
+  Logs.clear(); Spoken.clear(); Fill(box, both, both.size());
+  Check(Drawn(box) == both.size() && !Logged("typing=") && !Logged("body=") && Spoken.empty(), "the log in the box of the dialogue stays the game's, from its first painting");
+  Fill(box, now, now.size()); Check(Drawn(box) == 0, "back on the line it is hidden again"); LiveMakerBody::Page.tick(GetTickCount() + 150);
+  Check(Logged("body=", "text=すせそ") && Spoken.empty(), "and drawn by the reader, not read a second time");
   // a proportional font with an outline: a name in brackets, its kanji with a reading, so its box begins higher
   Shared[0x54 / 4] = 1; static DWORD style[0x10] = {}; style[0x14 / 4] = 20; style[0x28 / 4] = 1; style[0x2c / 4] = (DWORD)-1; style[0x10 / 4] = P("\x82\xa9");
   static DWORD plain[0x10] = {}; plain[0x14 / 4] = 20; plain[0x28 / 4] = 1; plain[0x2c / 4] = (DWORD)-1;
