@@ -76,6 +76,7 @@ function receive(hooks, record) {
     if (!away) { recolor(hooks, record); return; }
     const colors = colored(hooks, record);
     const state = hooks.engineLineRun;
+    if (hooks.state?.receivedText === false) hooks.notify({ receivedText: true });
     if (!away.choices && hooks.state?.hookChoices) hooks.clearChoices('the line is back on the screen');
     /* what a stream said meanwhile (the hint of a button on the settings page) is not the line; the last sentence of the page is */
     drop(state); state.back = record;
@@ -97,6 +98,13 @@ function receive(hooks, record) {
 
 /* the hook that follows the game's text component has the line on the screen, and says itself when it goes */
 function standing(hooks) { const state = run(hooks); return !!state && state.watched === true && !state.away && !state.lost && state.said.size > 0; }
+
+/* the engine gives this game's lines, from its first sentence until its reader loses them: what the bridge says of its own idle streams
+   in the meantime is no word about the line */
+function speaks(hooks) { const state = run(hooks); return !!state && !state.lost && !state.quiet && state.said.size > 0; }
+
+/* the game took its sentence off the screen (a menu, the log): a line is not there until the engine tells one again */
+function away(hooks) { const state = run(hooks); return !!state?.away; }
 
 /* the engine reader gave a sentence up ('line') or follows this game's screens no longer ('run'): from here on the streams are read */
 function lost(hooks, what) {
@@ -146,4 +154,4 @@ function shouldBlock(hooks, message, origin) {
 }
 
 const own = message => message?.[OWN] === true;
-module.exports = { standing, note, past, own, spoken, receive, lost, shouldBlock, enabled, active, HOLD_MS };
+module.exports = { standing, speaks, away, note, past, own, spoken, receive, lost, shouldBlock, enabled, active, HOLD_MS };
