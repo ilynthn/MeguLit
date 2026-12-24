@@ -27,9 +27,9 @@ function cellsOf(field) {
   const cells = [];
   for (const part of field.split(';')) {
     if (!part) continue;
-    const m = /^(-?\d+),(-?\d+),(\d+),(\d+),([0-9a-f]{1,4})(r?)$/.exec(part);
+    const m = /^(-?\d+),(-?\d+),(\d+),(\d+),([0-9a-f]{1,4})(r?)(?:,([0-9a-f]{6}))?$/.exec(part);
     if (!m) return null;
-    cells.push({ rect: m.slice(1, 5).map(Number), ch: String.fromCharCode(parseInt(m[5], 16)), reading: m[6] === 'r' });
+    cells.push({ rect: m.slice(1, 5).map(Number), ch: String.fromCharCode(parseInt(m[5], 16)), reading: m[6] === 'r', ...(m[7] && { color: '#' + m[7] }) });
   }
   return cells;
 }
@@ -65,7 +65,7 @@ function layout(cells) {
     if (c.ch === '\n') { row++; continue; }
     const last = chars.at(-1);
     if (last && /^[\ud800-\udbff]$/.test(last.ch) && /^[\udc00-\udfff]$/.test(c.ch)) { last.ch += c.ch; continue; }
-    chars.push({ ch: c.ch, rect: c.rect, row });
+    chars.push({ ch: c.ch, rect: c.rect, row, ...(c.color && { color: c.color }) });
   }
   /* the mark a game blinks behind its text while it waits for a click */
   while (chars.length > 1 && /^[▼▽▾▿▶▷►]$/.test(chars.at(-1).ch)) chars.pop();
@@ -126,11 +126,26 @@ function sentences(state, report, chars) {
   return pieces;
 }
 
+/* the words the game draws in another colour than the line, as ranges of the text (rich-text.cjs richTextColors) */
+function colorsOf(own) {
+  const spans = [];
+  let at = 0;
+  own.forEach((c, i) => {
+    if (i && c.row > own[i - 1].row) at++;
+    const last = spans.at(-1), start = at;
+    at += c.ch.length;
+    if (!c.color) return;
+    if (last?.color === c.color && last.end === start) last.end = at; else spans.push({ start, end: at, color: c.color });
+  });
+  return spans;
+}
+
 function record(report, chars, ruby, piece) {
   const own = chars.slice(piece.start, piece.end);
   const text = own.map((c, i) => (i && c.row > own[i - 1].row ? '\n' : '') + c.ch).join('');
   const spans = ruby.filter(([s, n]) => s >= piece.start && s + n <= piece.end).map(([s, n, r]) => [s - piece.start, n, r]);
-  return { engine: 'unity', line: piece.line, hidden: report.hidden, sw: report.sw, sh: report.sh, em: report.em, color: report.color,
+  const colors = colorsOf(own);
+  return { engine: 'unity', line: piece.line, hidden: report.hidden, ...(colors.length && { colors }), sw: report.sw, sh: report.sh, em: report.em, color: report.color,
     rects: own.map(c => c.rect), text, ...(TP.validRuby(spans, text, own.length) ? { ruby: spans } : {}) };
 }
 const cleared = (line, more = {}) => ({ engine: 'unity', line, hidden: false, sw: 1, sh: 1, rects: [], text: '', ...more });
@@ -188,6 +203,7 @@ function receive(hooks, raw) {
       if (r.sw === 1 && r.rects.length) [r.sw, r.sh] = canvas || hooks.layoutClient() || [r.sw, r.sh];
       if (r.role !== 'name' && r.rects.length) { hooks.layoutNotNeeded('artemis'); hooks.layoutFound('artemis'); }
     }
+    hooks.unityLines.colors = { text: r.text, spans: r.colors || [] }; // read by engine-lines.cjs with this record
     hooks.charRects(TP.formatChars(r));
   }
 }

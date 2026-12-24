@@ -17,7 +17,8 @@
 //
 // Wire (Msg::Log, below LunaHost's 499 characters; core/unity-lines.cjs puts it together):
 //   ToMe_UNITYLINE on | off
-//   ToMe_UNITYLINE cells <TAB> role <TAB> page <TAB> hidden <TAB> sw <TAB> sh <TAB> em <TAB> rrggbb <TAB> at <TAB> count <TAB> x,y,w,h,code[r];...
+//   ToMe_UNITYLINE cells <TAB> role <TAB> page <TAB> hidden <TAB> sw <TAB> sh <TAB> em <TAB> rrggbb <TAB> at <TAB> count <TAB> x,y,w,h,code[r][,rrggbb];...
+//                                               (a colour of its own only where a character differs from the line's)
 //   ToMe_UNITYLINE gone <TAB> role <TAB> page
 //   ToMe_UNITYLINE who <TAB> code;code;...      the speaker, before the first cells of a page (UTF-16, hex)
 //   ToMe_UNITYLINE lost                         the dialogue on screen cannot be placed
@@ -48,7 +49,7 @@ namespace Il2cppUiHide
      bridge moves on to another stream (a game with an ADV and an NVL window). words: what it said when last set, without the tags;
      order goes up with new words only, so a component that is given the same text every frame (a typewriter that recolours it) is not
      the newest for ever. set: the order of the last set_text looked at. */
-  struct Body { void *component; uintptr_t handle; UnityLineCells::Pace pace; int sentences; unsigned order; std::wstring words; unsigned set; std::wstring name; };
+  struct Body { void *component; uintptr_t handle; UnityLineCells::Pace pace; int sentences; unsigned order; std::wstring words; unsigned set; std::wstring name; UnityLineCells::TintPace tints; };
   static std::vector<Body> Bodies;
   static std::vector<Hidden> LineMesh, LineText; // what is undrawn for the line and its name: the renderer, the TextMeshPro alpha
   static UnityLineCells::Pace NamePace;
@@ -136,7 +137,7 @@ namespace Il2cppUiHide
       const float points = *(float *)(ch + size), em = points * scale, line = *(float *)(ch + base);
       const float x0 = *(float *)(ch + origin), x1 = *(float *)(ch + advance);
       const bool kana = c >= 0x3040 && c <= 0x30ff;
-      out.cells.push_back({x0, line - em * .12f, x1 > x0 ? x1 : x0 + em, line + em * .88f, c, kana && points <= largest * .62f});
+      out.cells.push_back({x0, line - em * .12f, x1 > x0 ? x1 : x0 + em, line + em * .88f, c, kana && points <= largest * .62f, colour >= 0 ? UnityLineCells::Colour((unsigned char *)(ch + colour)) : -1});
       if (colour >= 0) out.Colour((unsigned char *)(ch + colour));
     }
     return !out.cells.empty();
@@ -181,7 +182,7 @@ namespace Il2cppUiHide
         char *q = ArrayData(items) + (size_t)quads[i] * 4 * stride;
         ink.drawn = Quad(q, stride, 1 / pixels, ink);
         if (ink.drawn && !UnityLineCells::Narrow(text[i]) && !UnityLineCells::Aside(text[i])) faces.push_back((std::max)(ink.x1 - ink.x0, ink.y1 - ink.y0));
-        if (ink.drawn && colour >= 0) out.Colour((unsigned char *)(q + colour));
+        if (ink.drawn && colour >= 0) { out.Colour((unsigned char *)(q + colour)); ink.colour = UnityLineCells::Colour((unsigned char *)(q + colour)); }
       }
       inks.push_back(ink);
     }
@@ -214,7 +215,11 @@ namespace Il2cppUiHide
       {
         ink.drawn = Quad(ArrayData(verts), stride, 1, ink);
         const int colour = Inside(element, "color");
-        if (ink.drawn && !reading && colour >= 0) out.Colour((unsigned char *)(ArrayData(verts) + colour));
+        if (ink.drawn && !reading && colour >= 0)
+        {
+          out.Colour((unsigned char *)(ArrayData(verts) + colour));
+          ink.colour = UnityLineCells::Colour((unsigned char *)(ArrayData(verts) + colour));
+        }
       }
       inks.push_back(ink);
     }
@@ -694,7 +699,18 @@ namespace Il2cppUiHide
     else if (!body->pace.Hides()) Gone(L"line", ToldLine); // more of the page is being typed: the game shows all of it
     if (ready) Remember(shown);
     if (ready && body->pace.page != WhoPage) { WhoPage = body->pace.page; Who(body->component); }
-    if (ready) Tell(L"line", ToldLine, body->pace.page, hidden, sw, sh, em, layout.colour, cells);
+    if (ready)
+    {
+      const auto &tints = body->tints.Look(shown, UnityLineCells::Tints(layout.cells, layout.colour), now);
+      for (size_t i = 0; i < cells.size() && i + 1 < tints.size(); i++)
+      {
+        wchar_t own[10];
+        if (tints[i + 1] < 0) continue;
+        swprintf_s(own, L",%06x;", tints[i + 1]);
+        cells[i].replace(cells[i].size() - 1, 1, own);
+      }
+      Tell(L"line", ToldLine, body->pace.page, hidden, sw, sh, em, tints[0], cells);
+    }
     NamePlates(body->component, sw, sh, kept);
     Uncover(kept);
   }

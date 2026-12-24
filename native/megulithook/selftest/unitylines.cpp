@@ -338,6 +338,27 @@ int main()
     Check(Now(L"line").page == second && line->renderer->alpha == 0, "words that do not lie on the line: it stays");
     row->active = false; Frames();
   }
+  {
+    /* 2026-12-24 (live): the words of a hint stand in a colour of their own */
+    const std::wstring words = L"こちらに鍵がございます。";
+    auto dye = [&](size_t from, size_t to, unsigned char green) {
+      auto c = (CharInfo *)Data((Array *)((TextInfo *)line->m_textInfo)->characterInfo);
+      for (size_t i = from; i < to; i++) c[i].color[0] = 0xff, c[i].color[1] = green, c[i].color[2] = 0;
+    };
+    auto coloured = [&] { std::wstring all; for (auto &l : wire) if (l.rfind(L"ToMe_UNITYLINE cells\tline", 0) == 0) all += l; return all; };
+    LayTmp(line, words); dye(4, 5, 0xcc); Set(line, say); wire.clear(); Frames();
+    std::wstring all = coloured();
+    Check(all.find(L",9375,ffcc00;") != std::wstring::npos && all.find(L",3053;") != std::wstring::npos && all.find(L"\t123456\t") != std::wstring::npos, "a word in another colour carries it, the rest is the line's");
+    wire.clear(); dye(5, 6, 0xcc); Frames(30); all = coloured();
+    Check(all.find(L",304c,ffcc00;") != std::wstring::npos, "a colour that comes after the words is told as well");
+    wire.clear(); for (int i = 0; i < 40; i++) { dye(4, 6, (unsigned char)(i * 5)); Frames(1); }
+    Check(coloured().empty(), "a word that glows is not told on every frame");
+    wire.clear(); LayTmp(line, words); dye(0, words.size(), 0xcc); Frames(30);
+    LayTmp(line, L"ひとつの色だけの台詞。"); dye(0, 11, 0xcc); Set(line, say); wire.clear(); Frames(); all = coloured();
+    Check(!all.empty() && all.find(L"\tffcc00\t") != std::wstring::npos && all.find(L",ffcc00;") == std::wstring::npos, "a line of one colour is told as before");
+    LayTmp(line, L"二行目の台詞は長いので折り返して表示する。"); Set(line, say); Frames();
+  }
+  const unsigned third = Now(L"line").page;
   line->renderer->inherited = 0; Frames();
   Check(Now(L"line").text.empty(), "faded out with its canvas group: gone as well");
   line->renderer->inherited = 1; Frames();
@@ -351,14 +372,14 @@ int main()
     Frames();
     Check(Now(L"line").text.empty(), "faded out by a group further up, no call for the whole fade: gone");
     own->alone = true; Frames();
-    Check(Now(L"line").page == second, "a group that ignores the ones above it: the line is there");
+    Check(Now(L"line").page == third, "a group that ignores the ones above it: the line is there");
     own->alone = false; above->alpha = 1; Frames();
-    Check(Now(L"line").page == second && line->renderer->alpha == 0, "the menu closed: the same line again, still hidden");
+    Check(Now(L"line").page == third && line->renderer->alpha == 0, "the menu closed: the same line again, still hidden");
     stripFade = false; GroupClass = nullptr; window->parent = nullptr; window->group = nullptr;
     canvas->shown = false; Frames();
     const bool away = Now(L"line").text.empty();
     canvas->shown = true; Frames();
-    Check(away && Now(L"line").page == second, "its canvas switched off and on: gone and back");
+    Check(away && Now(L"line").page == third, "its canvas switched off and on: gone and back");
   }
 
   // 4. the player shows the game's text

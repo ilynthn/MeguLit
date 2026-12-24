@@ -20,11 +20,11 @@ const seeds = Profiles.games().filter(g => g.seed && Profiles.engineId(g.engine)
   .map(g => Profiles.profileFor({ engine: g.engine, exe: 'D:/g/' + g.match.exe?.[0], exeSha256: g.match.exeSha256?.[0] }));
 
 /* the hook's messages for a text of rows: every character 24 px wide, rows 40 px apart; readings = [row, x, y offset, text] */
-function cells(role, page, rows, { x = 160, y = 500, hidden = 1, readings = [], split = 12 } = {}) {
+function cells(role, page, rows, { x = 160, y = 500, hidden = 1, readings = [], colors = {}, split = 12 } = {}) {
   const out = [];
   rows.forEach((row, i) => {
     if (i) out.push('0,0,0,0,a;');
-    [...row].forEach((ch, j) => out.push([x + j * 24, y + i * 40, 24, 24, ch.charCodeAt(0).toString(16)].join(',') + ';'));
+    [...row].forEach((ch, j) => out.push([x + j * 24, y + i * 40, 24, 24, ch.charCodeAt(0).toString(16)].join(',') + (colors[ch] ? ',' + colors[ch] : '') + ';'));
     for (const [at, rx, text] of readings) if (at === i) [...text].forEach((ch, j) => out.push([rx + j * 12, y + i * 40 - 12, 12, 12, ch.charCodeAt(0).toString(16)].join(',') + 'r;'));
   });
   const messages = [];
@@ -217,6 +217,21 @@ test('a line that stands is not taken for a screen that was left; one gone with 
   r.tell(cells('line', 1, [line]));
   await null;
   assert.deepEqual([r.hook.state.hookSource, r.page()], [line, [line]]);
+});
+
+/* 2026-12-24 (live): the coloured words of the game are its hints, and MeguLit drew the whole line white */
+test('a word the game draws in another colour keeps it in the reader; a line of one colour carries none', t => {
+  const r = reader(t, bare), colors = { 鍵: 'ffcc00', 扉: '44dd88' };
+  const words = () => (r.hook.state.hookSourceColors || []).map(s => [r.hook.state.hookSource.slice(s.start, s.end), s.color]);
+  r.tell(cells('line', 1, ['こちらに鍵がございます。', '鍵は扉に合います。'], { colors }));
+  assert.deepEqual(words(), [['鍵', '#ffcc00'], ['鍵', '#ffcc00'], ['扉', '#44dd88']]);
+  r.tell(gone('line', 1), cells('line', 2, ['そうだね。']));
+  assert.deepEqual(words(), []);
+  const count = r.said().length;
+  r.tell(gone('line', 2), cells('line', 3, ['鍵を開けた。']));
+  assert.deepEqual(words(), []);
+  r.tell(cells('line', 3, ['鍵を開けた。'], { colors }));
+  assert.deepEqual([words(), r.said().length], [[['鍵', '#ffcc00']], count + 1], 'the colour comes after the words: the same line, not read again');
 });
 
 test('the name plate the game draws itself is told to the page as a place to keep clear of, not as a name to draw', t => {
