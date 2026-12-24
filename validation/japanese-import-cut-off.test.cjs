@@ -166,3 +166,20 @@ test('a Nitroplus script the player deleted after the import is put back',t=>{
  const nss=path.join(g.game,'nss.npa');fs.rmSync(nss);fs.mkdirSync(nss);assert.deepEqual(ji.restore(g.game).skipped,['nss.npa']);
  fs.rmdirSync(nss);assert.deepEqual(ji.restore(g.game).skipped,[]);assert.deepEqual(tree(g.game),g.before);
 });
+test('a patch the player deletes after a stopped undo put it back does not keep the record for ever',async t=>{
+ const g=await imported(t),real=fs.renameSync,held=t.mock.method(fs,'renameSync',(from,to)=>{if(path.basename(to)==='ysbin.ypf')throw busy();return real(from,to);});
+ assert.throws(()=>jio.restore(g.game),/EBUSY/);held.mock.restore();
+ const patch=path.join(g.game,'update1.ypf');assert.equal(fs.readFileSync(patch,'utf8'),'patch-cn');fs.rmSync(patch);
+ assert.deepEqual(jio.restore(g.game).skipped,[]);assert.equal(jio.readManifest(g.game),null);assert.equal(fs.readFileSync(path.join(g.game,YSBIN),'utf8'),'script-cn');
+});
+test('a first undo reports a changed file whose original is missing from the backup (a record without hashes)',async t=>{
+ const g=await imported(t),file=path.join(g.game,jio.BACKUP_DIR,'manifest.json'),m=JSON.parse(fs.readFileSync(file,'utf8'));
+ for(const e of m.files)delete e.originalSha256;fs.writeFileSync(file,JSON.stringify(m));
+ fs.rmSync(path.join(g.game,jio.BACKUP_DIR,'files',YSBIN));fs.writeFileSync(path.join(g.game,YSBIN),'an update of the game');
+ assert.deepEqual(jio.restore(g.game).skipped,[YSBIN]);assert.equal(fs.readFileSync(path.join(g.game,YSBIN),'utf8'),'an update of the game');
+});
+test('a damaged Nitroplus backup is not put back in place of a deleted script',t=>{
+ const g=nitroplus();t.after(()=>fs.rmSync(g.base,{recursive:true,force:true}));ji.apply(g.game,g.exe,g.source);
+ fs.rmSync(path.join(g.game,'nss.npa'));fs.writeFileSync(path.join(g.game,ji.BACKUP_DIR,'nss.npa'),'chin');
+ assert.deepEqual(ji.restore(g.game).skipped,['nss.npa']);assert.ok(!fs.existsSync(path.join(g.game,'nss.npa')));assert.ok(fs.existsSync(path.join(g.game,ji.BACKUP_DIR,'nss.npa')),'the record stays');
+});

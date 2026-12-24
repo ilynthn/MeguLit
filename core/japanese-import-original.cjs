@@ -323,7 +323,7 @@ function restore(gameDir){
   if(s&&!s.isFile()){skipped.push(e.file);continue;} // a folder of the player's has that name now
   const ours=e.kind==='remove'?!s:s&&s.size===e.size&&(e.patchedSha256?hash(target)===e.patchedSha256:Math.abs(s.mtimeMs-e.mtime)<2);
   if(e.kind==='add'&&!s)continue; // already gone
-  if(e.kind!=='add'&&m.state&&!stat(keep)){if(!cut&&ours)skipped.push(e.file);continue;} // cut off before it moved, or already put back; ours without a backup is neither
+  if(e.kind!=='add'&&m.state&&!stat(keep)){if(ours&&!e.originalSha256)skipped.push(e.file);continue;} // cut off before it moved, or already put back; without a hash the backup was never checked, and ours is still there
   if(!s&&stat(keep)){ // nothing in its place: cut off there, or the player deleted ours, maybe with its folder
    try{fs.mkdirSync(path.dirname(target),{recursive:true});}catch{skipped.push(e.file);continue;} // a file has the folder's name now
    fs.renameSync(keep,target);restored++;continue;}
