@@ -23,6 +23,17 @@ for(const immersion of [true,false])test('游戏收走文字窗口时当前句�
  assert.equal(reader.visible,true);assert.deepEqual(shown.slice(-2),[false,true],'只收一次、只回来一次');
  assert.deepEqual(g.page().lines.map(l=>l.text),['朝だ。'],'还是那一页，不用等下一句');
 });
+/* 2026-12-25 云端实测 S54：停在选项时打开自带回想。原生侧先收选项再收窗口、先放回窗口再放回选项（selftest/nscriptergame.cpp），
+   以前退出后只有选项回来，上面那句一直不见 */
+for(const immersion of [true,false])test('停在选项时打开回想：当前句和选项一起收走，退出后一起回来（沉浸'+(immersion?'开':'关')+'）',t=>{
+ const g=live(t,UNSEEDED,{client:[800,600]});let now=1e6,line=true;
+ const reader=new Immersion(m=>{if(typeof m.dialogVisible==='boolean')line=m.dialogVisible&&m.choiceOnly!==true;},()=>now);
+ reader.configure({immersion,dialogDetection:'marker'});reader.awayWithoutLine=()=>true;reader.source('朝だ。','nscripter','live');now+=5000;
+ const feed=s=>{const n=g.events.length;B.receive(g.hook,s);for(const m of g.events.slice(n))if(m.type==='hookDialog')reader.engine(m.visible,m.engine,m.settled===true);};
+ feed(BODY);reader.choices(true);assert.equal(line,true);
+ reader.choices(false);feed(P+'window=0');assert.equal(line,false,'回想页上没有当前句');now+=5000;reader.tick();assert.equal(line,false);
+ feed(P+'window=1');reader.choices(true);now+=1000;reader.tick();assert.equal(line,true,'退出后当前句和选项都在');
+});
 test('换了一个游戏进程时，收走的当前句不会一直收着',t=>{
  const g=live(t,UNSEEDED);B.receive(g.hook,P+'window=0');B.reset(g.hook);
  assert.deepEqual(g.events.filter(m=>m.type==='hookDialog').map(m=>m.visible),[false,true]);
