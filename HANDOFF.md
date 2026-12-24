@@ -45,6 +45,7 @@
 |---|---|---|---|---|---|
 | RRFZ | 注音：明後日、素性、無性に、身近 等读音固定的词 · core/context-reading.cjs、core/reading.cjs | — | rrfz/fixed-readings | 12-24 | 在做 |
 | RRFZ | 注音：今日は 后面还有话时读きょうは，今日一日 读きょう · core/context-reading.cjs | — | rrfz/today-reading | 12-24 | 在做 |
+| RRFZ | 查词：点假名词不再出来同音的别的词（どう→波動、なのか→七日） · core/learning-native.cjs | — | rrfz/particle-lookup | 12-24 | 在做 |
 | 魚魚棟 · Claude | 没有种子的游戏通用层：屏幕上游戏没在画的字不显示也不翻译、阅读层不画出游戏窗口、渐变字风格下破折号画成两条、第一句缺失与选错流、TyranoScript 新句闪原文、RPG Maker 关开显示后原文不重新藏、自动校准自己降成读模式 | — | t3/generic-onscreen-rules | 12-23 | 已合并 PR #2686 |
 | 魚魚棟 · Claude | 没有种子的网页类引擎（TyranoScript、RPG Maker MV / MZ）：逐句开头原文闪现、逐字途中隐藏中断、多进程窗口差一个标题栏高、选项文字点不动 | — | t3/web-engines-live、t3/typing-leftover | 12-23 | 已合并 PR #2707；打字途中的剩余问题和 RPG Maker MV 旧运行时的连接并入 #2720，塩味の夢の中、Trace Tag、ふるえ 待实测 |
 | 魚魚棟 · Claude | 没有种子的 YU-RIS 和 CatSystem2 游戏原位显示：位置取自引擎自己的画字调用和游戏数据里的窗口矩形，不再靠字形打点 | — | t3/uncalibrated-yuris-cs2 | 12-23 | 草稿 PR #2692 |
