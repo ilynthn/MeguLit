@@ -40,6 +40,11 @@ function seedFor({executable,title,engine,exeSha256,vndb}={}){
   return hit?.game?.seed?hit.game:null;}catch{return null;}
 }
 const seedTitle=input=>seedName(seedFor(input));
+/* 2026-12-24 (two free games listed as other works): a program or folder is often named with one plain word (ssd.exe). A work whose
+   name merely begins with that word is another work; only a subtitle after it, set off by a mark (ATRI -My Dear Moments-), is the same. */
+const spelled=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/\s+/g,' ').trim();
+const oneWord=title=>/^[\x21-\x7e]+$/.test(spelled(title));
+function beginsAnother(title,name){const t=spelled(title),n=spelled(name);return oneWord(t)&&n.startsWith(t)&&n!==t&&!/^ ?[:\-‐-―~〜～([「『【<!?.♪☆★]/u.test(n.slice(t.length));}
 /* VNDB's name in the original script, else its main title */
 const vndbTitle=vn=>String(vn?.alttitle||vn?.title||'').trim();
 /* the work name, or '' when neither the seed nor VNDB knows it */
@@ -58,4 +63,4 @@ function upgrade({title,executable,original={}},work,source='work'){
  const aliases=[...new Set([...(Array.isArray(original.titleAliases)?original.titleAliases:[]),title].filter(t=>t&&t!==next))].slice(-12);
  return {title:next,original:{...original,titleSource:source,titleAliases:aliases}};
 }
-module.exports={fallbackNames,isFallback,sourceOf,scanned,seedName,seedFor,seedTitle,vndbTitle,workTitle,upgrade,RANK};
+module.exports={fallbackNames,isFallback,sourceOf,scanned,seedName,seedFor,seedTitle,beginsAnother,oneWord,vndbTitle,workTitle,upgrade,RANK};
