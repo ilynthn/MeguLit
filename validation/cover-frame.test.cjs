@@ -1259,10 +1259,11 @@ test('悬浮框 drag: a hover the system reports in the middle of it does not en
 test('悬浮框 where nothing tells the box: a line wider than the frame lies in it from end to end',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
  const page=await reader(t);
  await page.evaluate(css=>{document.head.append(Object.assign(document.createElement('style'),{textContent:css}));},'body.megulit-gal-bound .megulit-hook-reader .sentence-text{white-space:pre!important;width:max-content!important;max-width:none!important}');
+ await page.evaluate(()=>window.__megulitChinese.galStatus({processAttached:true,hookProfile:'embed',hookCheckState:'checking',hookHide:true}));
  await prefs(page,{coverFrame:true,coverFrameLook:'panel',x:10,width:30});
  await page.evaluate(c=>window.__megulitChinese.galLayout({readerX:c.width*.1,readerY:c.height*.7,readerWidth:c.width*.3,readerHeight:c.height*.27,clientX:0,clientY:0,clientWidth:c.width,clientHeight:c.height}),CLIENT);
  await settle(page);await settle(page);
  const v=await seen(page),line=await textBox(page);
  assert.ok(line.right>1280*.4+20,'the line runs past the set width '+JSON.stringify(line));
- assert.ok(v.hit.left<=line.left&&v.hit.right>=line.right,'the frame holds it '+JSON.stringify([v.hit,line]));
+ assert.ok(v.box.left<=line.left&&v.box.left+v.box.width>=line.right&&v.visible,"the frame holds it "+JSON.stringify([v.box,line]));
 });
