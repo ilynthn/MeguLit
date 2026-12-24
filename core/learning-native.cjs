@@ -137,14 +137,32 @@ const APART=new Set(['それは','それを','をして']);
    nothing that follows. */
 const describes=t=>!!t&&!/(?:^に|[てで])$/.test(t.surface)&&!(t.pos==='形容詞'&&t.surface.endsWith('く'))&&(['動詞','形容詞','連体詞','助動詞'].includes(t.pos)||t.pos==='接尾辞'&&t.surface.endsWith('い'));
 const PLAIN=new Set(['ことに','ことなく','時に','ときに','時には','ときには','所で','ところで','ところが','ところを','ものを']);
-function literally(key,before,after,clause,rest){
- if(APART.has(key))return true;
+/* と言った, と言う, と言って and と言い written with 言: 「いい」と言った。 is what someone said, two words. Written alike, といった (such as) and という (called) describe the
+   noun that follows, 美人と言われる and それを『愛』と言う are what one is called, といって (even so) opens its clause or stands after これ, and といい goes in pairs. */
+const SAID_LAST=/^(?:$|(?![、\p{Ps}\p{Pi}\p{Pd}])\p{P}|\p{Pd}+(?:$|[」』])|ように|ない|けど|から|まで|んだ|んです|んじゃ|の(?:だ|です|か|に|なら|\p{P}))/u,SAID_THEN=/(?:(?<!まし)て|で|たら|なら|ば|おう)$/;
+/* what is said is what something is called: 馬鹿と言う, 『桜』と言う, それを浮いてると言う, 状況を『イった』と言う, 理沙、と言います */
+function calls(before,prev,said){
+ const noun=t=>/^(?:名詞|接尾辞)$/.test(t?.pos);
+ if(noun(before))return !/二度$/.test(said);
+ if(/^[」』”、]$/.test(before?.surface)&&noun(prev.at(-2)))return true;
+ return /を[「『“].*[」』”]$/.test(said)||/(?:[そこあ]れ|いうの)を[^。！？!?]*$/.test(said);
+}
+function saysSo(key,surface,before,after,rest,prev,said){
+ if(/^(?:する|ない|何だ|なんだ|か|うん)と$/.test(key))return /^言/.test(rest); // 違うとする｜と言う
+ if(key==='と言い')return /^(?:つつ|ながら|出し|続け)/.test(rest);
+ if(!/^と言(?:った|って|う)$/.test(key)||/^(?:代名詞|連体詞)$/.test(before?.pos)||/^(?:か|から|そう|こう|ああ|どう)$/.test(before?.surface))return false;
+ if(key==='と言って')return !!before&&!/^[、。！？!?…]$/.test(before.surface);
+ if(key==='と言う'&&(calls(before,prev,said)||/^と言われ/.test(surface)&&/^[」』”]$/.test(before?.surface)))return false;
+ return SAID_THEN.test(surface)||SAID_LAST.test(rest)||after?.pos==='助詞'&&/^[がしねよわなぞ]/.test(rest)||key==='と言った'&&rest[0]==='か';
+}
+function literally(key,surface,before,after,rest,prev,said){
+ if(APART.has(key)||saysSo(key,surface,before,after,rest,prev,said))return true;
  if(!PLAIN.has(key)||!describes(before)&&!(before?.pos==='助詞'&&(/^(?:の|って)$/.test(before.surface)||before.surface==='なんて'&&!/^(?:時|とき)/.test(key))))return false;
  if(key==='ところで'||key==='所で')return !/[ただ]$/.test(before.surface); // 言ったところで: even if
  if(key==='ところを')return !/^[\s、…]*(?:本当に|大変|誠に|まことに|わざわざ)?(?:すみま|すいま|済みま|申し訳|申しわけ|失礼|ごめ|恐れ入)/.test(rest); // お忙しいところをすみません: although
  if(key!=='ものを'||after&&!/^[、。」』！？…]/.test(after.surface))return true;
  /* 言えばいいものを、 早く来たものを。 although; 大切なものを、 お好きなものを」 things */
- return !/ば(?!か)|なら|たら/.test(clause)&&(after?.surface==='、'||/^[なの]$/.test(before.surface));
+ return !/ば(?!か)|なら|たら/.test(said.split(/[、。」』！？…]/).at(-1))&&(after?.surface==='、'||/^[なの]$/.test(before.surface));
 }
 /* 外に (そとに), 誰が (だれが) and 神様に are not 外に ほかに, 誰が たが and 様に ように, written alike */
 const MISREAD=new Set(['素で','如何に','有体に','直に','愛しの','徒に','何時まで','今日は']); // the tokenizer reads 直に ちょくに and 愛しの あいしの; dayAndWa() tells 今日は apart
@@ -430,7 +448,7 @@ class LocalLearning{
     const particle=t=>['助詞','助動詞'].includes(t.grammar?.[0]||t.pos),words=part.filter(t=>!particle(t)&&!/^[っッー～]+$/u.test(t.surface)).length;if(!words)continue;
     const said=kana(part.map(t=>t.reading||'').join(''));
     const [reading,base]=this.idiomReading(part,surface,said,{single:words<2,particles:part.some(particle),verbForm:part.find((t,k)=>['動詞','形容詞'].includes(t.grammar?.[0])&&t.base_form!==t.surface&&part.slice(k+1).every(particle))?.grammar||null,endsAux:part.some(t=>t.grammar?.[0]==='助動詞'&&['ず','ぬ'].includes(t.surface)),noun:part.at(-1).grammar?.[0]==='動詞'&&part.at(-1).base_form!=='する'&&/^連用形-一般/.test(part.at(-1).grammar?.[5]||''),standalone:lead[i]&&(!tokens[j+1]||/^[。！？!?」』]/u.test(tokens[j+1].surface||''))});
-    if(!reading||said===reading)continue;
+    if(!reading||said===reading||surface==='と言う')continue; // 言う is read ゆう at the end of a clause; contextReadings settles it, and the words stay two
     best={...tokens[i],surface,base_form:base,normalized:base,end:tokens[j].end,reading,reading_source:'JMdict 词语读音',readingSource:'dictionary',pitch:[],lexeme:null,reading_ambiguous:false,subtokens:part};stop=j;}
    out.push(best||tokens[i]);i=stop;}
   return out;
@@ -678,7 +696,7 @@ class LocalLearning{
     if(z<index||surface.length<=best.surface.length||dayAndWa(surface,groups[z+1]))continue;let key=this.index.has(surface)?surface:run.length>1&&this.index.has(lemmaOf(run))?lemmaOf(run):'';if(!key)continue;
     /* the game's own line break may stand after 俺の, 好きな or そんな, which end no sentence as なんなの and あの do */
     const last=groups[a-1],before=last&&(last.end===groups[a].start||last.surface==='の'&&last.grammar?.[1]==='格助詞'||last.surface==='な'||last.pos==='連体詞'&&last.surface!=='あの')?last:null,after=groups[z+1]?.start===t.end?groups[z+1]:null;
-    if(run.length>1&&literally(key,before,after,[...text].slice(0,groups[a].start).join('').split(/[、。」』！？…]/).at(-1),[...text].slice(t.end).join('')))continue;
+    if(run.length>1&&literally(key,surface,before,after,[...text].slice(t.end).join(''),groups.slice(0,a),[...text].slice(0,groups[a].start).join('')))continue;
     if(/^(?:わけない|訳ない|訳無い)$/.test(key)&&describes(before))key=key[0]==='訳'?'訳がない':'わけがない'; // そんなわけない: impossible, not easy
     const words=run.slice();if(!this.index.get(key).some(id=>meansWords(this.byId.get(id),key,words)&&!saidOtherwise(this.byId.get(id),key,words,before,key!==surface)))continue;
     const readings=[...new Set(this.index.get(key).flatMap(id=>this.byId.get(id).readings))];best={...groups[a],listed:undefined,plain:undefined,derived_from:undefined,derivation:undefined,start:groups[a].start,end:t.end,surface,base_form:key,normalized:key,reading:readings.length===1?readings[0]:parts.map(p=>p.reading||'').join(''),parts:parts.slice(),aux:[],run:words};}}group=best;}
