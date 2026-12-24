@@ -295,6 +295,12 @@ test('the table and the canvas are read from the game, and a game whose data doe
  assert.deepEqual(withLabels('own',['ES.LOG.INIT','MAIN']),{cg:0,cgX:1,cgY:2,canvas:[800,600]});
  const line=ED.tableLine({engine:'yuris',...withLabels('line',['ES.LOG.INIT','ES.LOG.END'])});
  assert.match(line,/logOpen=ES\.LOG\.INIT logClose=ES\.LOG\.END/);
+ /* the library's other pages over the dialogue (2026-12-25, YU-RIS 0.495 sample: the line stayed over the settings page): a mode with
+    its .LOOP and .END is named, one without its .END is not; the settings mode has no .INIT */
+ const pages=withLabels('pages',['ES.LOG.INIT','ES.LOG.END','ES.CONFIG.LOOP','ES.CONFIG.INITIALIZE','ES.CONFIG.END','ES.SAVE.INIT','ES.SAVE.LOOP','ES.SAVE.END','ES.LOAD.LOOP']);
+ assert.deepEqual(pages.pages,['ES.CONFIG','ES.SAVE']);
+ assert.match(ED.tableLine({engine:'yuris',...pages}),/ pages=ES\.CONFIG,ES\.SAVE( |$)/);
+ assert.equal(withLabels('nopages',['ES.LOG.INIT','ES.LOG.END']).pages,undefined);
  const noCg=game('no-cg');
  fs.writeFileSync(path.join(noCg,'ysbin.ypf'),ypf([['ysbin\\ysc.ybn',yscm([['IF',[]],['WORD',[]]])],['ysbin\\yscfg.ybn',yscf(800,600)],['ysbin\\yst00100.ybn',Buffer.alloc(64)]]));
  assert.equal(yuris.drawTable(noCg),null);

@@ -92,6 +92,17 @@ static void Lanes() {
   for (int i = 0; i < 10; i++, t += 33) lane.settle(true, t);
   Reset(); all = true; for (const char *s : grow) { all &= lane.draw(Piece(s, 40, 360), true, t); lane.settle(true, t); t += 33; }
   Check(all, "the next typed message is the dialogue again");
+  // a reading, drawn just before the characters it reads with a smaller font of its own, goes with the dialogue and is told as such
+  for (int i = 0; i < 30; i++, t += 33) { lane.draw(Piece("こんにちは", 40, 360), true, t); lane.settle(true, t); }
+  for (int i = 0; i < 10; i++, t += 33) lane.settle(true, t);
+  // (centred over all three characters from the first one typed: its end stands over one that is not there yet)
+  Reset(); bool read = true; const char *word[] = {"紫", "紫陽", "紫陽花"};
+  for (int i = 0; i < 40; i++, t += 33) {
+    DxTextLane::Piece r = Piece("あじさい", 52, 347, 2); r.size = 12; for (size_t k = 0; k < r.cells.size(); k++) { r.cells[k].x = 52 + (long)k * 12; r.cells[k].w = 12; }
+    read &= lane.draw(r, true, t); lane.draw(Piece(word[i < 2 ? i : 2], 40, 360), true, t); lane.settle(true, t);
+  }
+  Check(read, "a reading over the dialogue is not drawn by the game");
+  Check(Said.size() == 1 && Said[0] == "紫陽花" && Logged("ruby=", "at=0 n=3 text=あじさい"), "it is no character of the message: the reader is told which ones it reads");
   BodyPage::Page other("test", Speak); DxTextLane::Lane still(other); int held = 0;
   for (int i = 0; i < 60; i++, t += 33) { held += still.draw(Piece("も", 100, 100), true, t); still.settle(true, t); }
   Check(held > 0 && held <= 8 && !still.known, "a single character that does not grow is given back at once and for good");

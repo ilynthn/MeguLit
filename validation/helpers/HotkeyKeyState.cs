@@ -43,9 +43,9 @@ static class HotkeyKeyState {
         MethodInfo keyHook=t.GetMethod("UpdateKeyHook",BindingFlags.Public|BindingFlags.Static);
         if(keyHook!=null)keyHook.Invoke(null,new object[]{false});
         try{
-            hotkeys=0;int fired=0,f;while(BridgeHotkeys.Fired.TryDequeue(out f)){}
+            hotkeys=0;int fired=0;BridgeHotkeys.Press f;while(BridgeHotkeys.Fired.TryDequeue(out f)){}
             bool leaked=Press();
-            while(BridgeHotkeys.Fired.TryDequeue(out f))if(f==0)fired++;
+            while(BridgeHotkeys.Fired.TryDequeue(out f))if(f.Slot==0)fired++;
             int actions=hotkeys+fired;
             Console.WriteLine("{\"leaked\":"+(leaked?"true":"false")+",\"actions\":"+actions+",\"keyHook\":"+(keyHook!=null?"true":"false")+"}");
             return !leaked&&actions==1?0:1;

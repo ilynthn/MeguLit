@@ -33,6 +33,8 @@ echo [64-bit]
 for %%D in (MeguLitHook32.dll MeguLitHook64.dll) do (
  findstr /m /c:"MeguLit_GDIHIDE armed version=2" "%~dp0..\%%D" >nul && (echo PASS %%D carries MeguLit_GDIHIDE armed version=2) || (echo FAIL %%D lacks the GDI hide version marker & exit /b 1)
 )
+rem hooks inserted by two threads at once: a slot and a stub of their own (main.cc, texthook.cc), 32- and 64-bit
+call "%~dp0run-hookslots.cmd" || exit /b 1
 rem source no-draw (MeguLitDrawSkip.h): the KiriKiri layer DrawText shape, locked message layer, other layers untouched, 32- and 64-bit
 call "%~dp0run-drawskip.cmd" || exit /b 1
 rem uGUI hide (Il2cppUiHide.h): a line set before its stream is switched on is hidden once the stream is on, 32- and 64-bit

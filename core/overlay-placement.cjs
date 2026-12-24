@@ -68,6 +68,8 @@ class OverlayPlacement {
     }
     /* another game: the rows in hand are the last game's, and so is a history page still drawn with the placement off */
     if (!sameGame) {
+      if (this.buttons) this.gameButtons({ ...this.buttons, rects: [] });
+      this.buttons = null;
       this.extraRows = null;
       if (this.readerHistory) { this.readerHistory = false; this.extraKey = ''; this.send({ type: 'textPlaceExtra', items: [] }); }
     }
@@ -77,6 +79,7 @@ class OverlayPlacement {
     this.shownLine = '';
     this.shownSent = '';
     this.send(game ? { type: 'textPlaceMode', on, game } : { type: 'textPlaceMode', on });
+    if (on && this.buttons) this.gameButtons(this.buttons);
     /* The placement went off while the game's backlog page is open: stop() cleared its rows with the placement's own, and the
        engine sends them again only when the page is redrawn. The rows in hand are still on screen, so they are given again
        (the window still bound: without one there is no page to draw them on). */
@@ -106,7 +109,14 @@ class OverlayPlacement {
   /* 2026-11-19 (千恋＊万花 maximised, krkr drawing its text invisible, the reader still in its style box): why a reported line
      was or was not placed, once per line, so a live log says which step stopped it */
   why(key, text) { if (this.whyKey === key) return; this.whyKey = key; this.trace('placement ' + text); }
+  /* the buttons the game shows beside its message (AliceSoft, the sprites its script watches the pointer on): the reader's translation
+     keeps off them, so that a press on one is the game's. {sw, sh, rects} in the game's pixels; kept while the placement is off */
+  gameButtons(m) {
+    this.buttons = m;
+    if (this.on) this.send({ type: 'textPlaceButtons', rects: rectsToClient(m, this.client[0], this.client[1]), client: this.client.slice() });
+  }
   hook(m) {
+    if (m?.type === 'hookButtons') return this.gameButtons(m);
     if (m && m.type === 'hookCharRects' && !this.on) this.why('off:' + m.line, 'off: line ' + (Number(m.line) || 0) + ' not placed (文字显示 is not 画进游戏画面, or no window bound)');
     if (!this.on || !m) return;
     /* engine position hooks (hookTextPos: line box in game-screen px) anchor lines that come without device positions */
@@ -124,9 +134,9 @@ class OverlayPlacement {
         // Some engines know the whole sentence before its last glyph is
         // printed. An active page owns the reader even between two lines.
         // Let it reveal just the reported cells, without claiming a new source.
-        // One that knows only what it has typed so far (draw.engineBody) grows its row of the page the same way.
+        // One that knows only what it has typed so far (draw.engineBody, KiriKiri's #typed) grows its row of the page the same way.
         if (this.hiding && m.hidden === true && rects.length && this.profile?.page?.engineRows === true &&
-            (rects.length < flat.length || rects.length === flat.length && this.profile.draw?.engineBody === true)) {
+            (rects.length < flat.length || rects.length === flat.length && (this.profile.draw?.engineBody === true || m.engine === 'krkr'))) {
           const cells = OverlayPlacement.sane(rects, this.client);
           if (cells && cells.every(Boolean)) this.rows({ id, text, rects: cells, canvas: m.reproject && m });
           return;
@@ -239,8 +249,11 @@ class OverlayPlacement {
       if (m.engine === 'gpu') this.gpuHiding = Date.now();
       else if (m.engine !== 'layout') this.engineHidden = true;
       /* 2026-12-23 source.engineLines: the engine follows its sentences on screen, so one it reports hidden again after it was gone is back
-         (the player closed the game menu) and is placed anew, also on exactly the same boxes */
-      if (id === this.goneId && this.profile?.source?.engineLines === true) { this.goneId = ''; this.lastKey = ''; }
+         (the player closed the game menu) and is placed anew, also on exactly the same boxes.
+         2026-12-25 every engine (cloud runs of RPG Maker MV, Unity: a page of the game's own over the line, closed, then another one): a line the
+         game cleared and reports hidden again with its boxes is on its page again. Kept as gone, it was not placed again after the first page,
+         and the next clear (a save page opening) was taken for one already done: MeguLit's line stayed over that page */
+      if (id === this.goneId) { this.goneId = ''; this.lastKey = ''; }
       this.visibleKey = ''; this.why('placed:' + id + ':' + rects.length, 'placed: line ' + (Number(m.line) || 0) + ', ' + rects.length + ' characters, first box ' + (rects[0] ? [].concat(rects[0]).map(v => Math.round(Number(v) || 0)).join(',') : '-') + ' in client ' + this.client.join('x'));
       this.emitLine({ id, engine: m.engine, text, rects, client: this.client.slice(), ...(m.currentOnly === true && { currentOnly: true }), ...(m.approx === true && { approx: true }), ...style });
       if (m.nameRow && Array.isArray(m.nameRow.rects))

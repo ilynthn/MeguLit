@@ -275,10 +275,12 @@ static void RoleCallUnsafe() {
       Page.Call({types, values, (const std::int64_t *)(uintptr_t)Call.intTable, limit}, Call.params, values[label], (Roles & HideLog) != 0);
     return;
   }
+  bool open = e == YurisBacklog::Open || e == YurisBacklog::PageUp;
+  // another page's .LOOP runs every frame: said when the state changes
+  if ((e == YurisBacklog::PageUp || e == YurisBacklog::PageDown) && (LogOpen != 0) == open) return;
   Page.Close();
   if (On && e == YurisBacklog::Open && (Roles & HideLog) && Call.intTable && CgHooked && CgOperation == Log.cg && DrawInstalled && *DrawInstalled)
     Page.Open(Log, Codepage ? Codepage : 932); // Yuris::codepagechecker returns 0 for a Japanese build
-  bool open = e == YurisBacklog::Open;
   if ((InterlockedExchange(&LogOpen, open ? 1 : 0) != 0) != open) {
     // The backdrop retains its original CGs. Resume the same rows when ERIS uncovers it.
     if (Placed && !PlateRow.empty()) Msg::Log("%s", open ? YurisNamePlate::Gone : PlateRow.c_str());
@@ -289,7 +291,7 @@ static void RoleCallUnsafe() {
 static void ChoiceText(hook_context *, HookParam *, TextBuffer *buffer, uintptr_t *split) {
   YurisRedraw::Sync(); // between two instructions of the script: a hide switched meanwhile takes effect here too
   if (!On && !Choices.Active()) return;
-  if (Log.on || Log.choices || Choices.Active()) { __try { RoleCallUnsafe(); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+  if (Log.on || Log.pages || Log.choices || Choices.Active()) { __try { RoleCallUnsafe(); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
   if (!On || !(Roles & Body) || LogOpen) return;
   static char options[0x1800]; size_t n = 0;
   __try { n = ChoiceUnsafe(options, sizeof options); } __except (EXCEPTION_EXECUTE_HANDLER) { n = 0; }

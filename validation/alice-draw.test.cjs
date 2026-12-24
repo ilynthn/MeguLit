@@ -126,6 +126,8 @@ test('a SACT game without a log library: the script machine says the message, so
  const calls=A.controlLines(exe);
  assert.deepEqual(calls,['#alice sact SACTDX n=7']);
  assert.match(ED.krkrControlText(ED.settings({...Profiles.profileFor({engine:'system4'}),aliceCalls:calls})),/ aliceText=1\r\n(?:.*\n)*#alice sact SACTDX n=7/);
+ fs.writeFileSync(path.join(path.dirname(exe),'System40.ini'),'ViewWidth = 800\r\nViewHeight = 600\r\n');
+ assert.match(ED.krkrControlText(ED.settings({...Profiles.profileFor({engine:'system4'}),aliceCalls:[...calls,...A.screenLine(exe,calls)]})),/\n#alice screen w=800 h=600\r?\n/,'the observer knows what is outside the picture');
  const [silent,beside]=make(0);fs.writeFileSync(path.join(beside,'Sys42VM.dll'),'');
  assert.deepEqual(A.controlLines(silent),[],'a scenario without message texts passes them some other way');
 });
@@ -656,6 +658,38 @@ test('a two-row line stands on the game\'s own characters, in System4 and System
   /* the message window reaches the window's edge: the row under the line is the translation's, not the picture right of the box */
   assert.ok(zh[0]<60&&zh[2]<660&&zh[1]>=700&&zh[3]<=768,engine+': the translation stands at '+zh.map(Math.round));
  }
+});
+/* cloud sample S49: the translation of a three-row line lay over BACK, and MeguLit took the press. The places are the game's own */
+test('the translation keeps off the buttons the game has beside its message',{timeout:90000},async t=>{
+ let chromium=null;try{({chromium}=require('./helpers/playwright.cjs'));}catch{return t.skip('playwright-core unavailable');}
+ const {OverlayPlacement}=require('../core/overlay-placement.cjs');
+ const ROWS=['そこまで緊張する式でもないはずなのに、','集まっている人達の真剣な表情、そして軽く、','しかし厳かに流れている音楽がさらに緊張を強くさせる。'],LINE=ROWS.join('');
+ const BUTTONS=[[630,582,44,18],[692,582,40,18],[750,582,42,18]],profile=Profiles.profileFor({engine:'system4'}),sent=[];
+ const placement=new OverlayPlacement({send:m=>sent.push(m)});
+ placement.profile=profile;placement.configure({},{bound:true,clientWidth:800,clientHeight:600});
+ const reader=new A.AliceLive({view:()=>[800,600],emit(){},buttons:m=>placement.hook({type:'hookButtons',...m})});
+ BUTTONS.forEach((r,i)=>reader.feed('ToMe_DRAWRUN engine=alicesoft ev=btn i='+i+' n=3 at='+r.join(':')));
+ placement.hook({type:'hookCharRects',engine:'alicesoft',line:7,hidden:true,sw:800,sh:600,viewport:[0,0,0,0],rects:ROWS.flatMap((row,y)=>[...row].map((c,i)=>[215+i*22,492+y*28,24,24])),text:ROWS.join('\n')});
+ const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
+ t.after(()=>browser.close());
+ const page=await readerPage(browser);
+ const got=await page.evaluate(async({LINE,profile,sent})=>{const b=window.__megulitChinese,send=window.readerEvent;
+  b.localTokenize=async text=>[...text].map(c=>({surface:c,reading:'',pos:'名詞',source:'SudachiDict Full'}));
+  window.__megulitMode.set('translation');send({bound:true});send({gameProfile:profile});
+  b.galLayout({clientX:0,clientY:0,clientWidth:800,clientHeight:600,readerX:20,readerY:470,readerWidth:760,readerHeight:120});
+  b.galStatus?.({bound:true,interfaceMode:'translation',dialogVisible:true,hookActive:true});
+  b.applyGalPreferences({furigana:true,japaneseSize:24,typewriterSpeed:0},{persist:false});
+  send({hookActive:true,hookSource:LINE,hookSequence:7,hookSourceOrigin:'web',hookSourceEngine:'alicesoft',hookSourceLine:7});
+  await new Promise(r=>setTimeout(r,300));
+  for(const m of sent)send(m);
+  b.deliverBackfill(LINE,'明明不是那么令人紧张的仪式，但聚集在一起的人们严肃的表情和轻快而庄严的音乐却让气氛变得更加紧张。','better',{source:'machine',target:'zh'});
+  await new Promise(r=>setTimeout(r,1200));
+  const row=document.querySelector('.megulit-hook-reader .megulit-cn-row'),box=[row,...row.querySelectorAll('*')].map(n=>n.getBoundingClientRect()).filter(r=>r.width&&r.height);
+  const at=(x,y)=>document.elementsFromPoint(x,y).some(n=>n.closest('.megulit-cn-row'));
+  return {row:row.getBoundingClientRect().toJSON(),hit:[[652,591],[634,585],[712,591],[771,591]].map(p=>at(...p)),scroll:row.scrollHeight>row.clientHeight,boxes:box.length};
+ },{LINE,profile,sent});
+ assert.deepEqual(got.hit,[false,false,false,false],'a press on BACK, SKIP or AUTO is the game\'s: '+JSON.stringify(got));
+ assert.ok(got.row.height>=12&&got.row.bottom<=602&&got.row.top>=560,'a whole row of the translation stays under the line: '+JSON.stringify(got));
 });
 /* 戦国ランス（战国兰斯）: Ctrl held through the opening, let go in the first battle: 上午5：00 of the first line stood over it */
 test('lines the game skips over do not bring back the one before them',{timeout:90000},async t=>{
