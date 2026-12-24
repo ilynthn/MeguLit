@@ -84,14 +84,14 @@ function find(code,va){
  return out.sort((a,b)=>a.hook-b.hook);
 }
 /* which composers a build is read through (native/megulithook/CS2DrawSig.h Assign, the same rule): 1 to 4 origin composers
-   (the message windows; a build with *UTF8 string classes has one per string-class family) and at most one direct one, all
-   reading the same record layout. {ok, origin:[hit…], direct:hit|null, why} */
-const ORIGIN_MAX=4;
+   (the message windows; a build with *UTF8 string classes has one per string-class family) and at most two direct ones (one per family
+   too), all reading the same record layout. {ok, origin:[hit…], direct:[hit…], why} */
+const ORIGIN_MAX=4,DIRECT_MAX=2;
 function pick(hits){
  const origin=hits.filter(h=>h.shape==='origin'),direct=hits.filter(h=>h.shape==='direct');
  const same=hits.every(h=>['x','y','char','size','colour'].every(k=>h[k]===hits[0][k]));
- const ok=origin.length>=1&&origin.length<=ORIGIN_MAX&&direct.length<=1&&same;
- return {ok,origin:ok?origin:[],direct:ok?direct[0]||null:null,why:ok?'':origin.length+' origin / '+direct.length+' direct composers'+(same?'':', record layouts differ')};
+ const ok=origin.length>=1&&origin.length<=ORIGIN_MAX&&direct.length<=DIRECT_MAX&&same;
+ return {ok,origin:ok?origin:[],direct:ok?direct:[],why:ok?'':origin.length+' origin / '+direct.length+' direct composers'+(same?'':', record layouts differ')};
 }
 /* a run's code units are UTF-16 when one of them cannot be a Shift-JIS character, or when every unit could be either and the
    run's owner is an *UTF8 class (CS2DrawSig.h WideRun) */

@@ -10,10 +10,11 @@
      data/config/account/profile.json   email, accountId, sessionId, deviceId, kinds, cursors, lastSyncAt, lastError
      data/config/account/secrets.dpapi  the session token, sealed with Windows DPAPI (core/secrets.cjs, KeyVault.exe)
      SQLite account_sync(kind,key,hash,updated_at,pending)  what was last synced; pending=1 rows are the offline queue
+     SQLite account_word_status(key,status)  the level each word had in the cloud when this PC last saw it
 
    A sync per kind: scan (diff local records against account_sync; changes get updated_at=now and pending=1, records
    that vanished become tombstones) → pull since the cursor (last writer wins on updated_at; words union their
-   examples so two PCs never drop each other's sentences) → push pending in chunks. Failures leave pending rows for
+   examples, so two PCs never drop each other's sentences, and keep a level only one PC has changed) → push pending in chunks. Failures leave pending rows for
    the next sync. */
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const relay=require('./relay-config.cjs');
@@ -122,6 +123,7 @@ const parse=text=>{try{const v=JSON.parse(text||'{}');return v&&typeof v==='obje
 const wordKey=(spelling,reading)=>String(spelling||reading)+'\t'+String(reading);
 const legacyWordKey=(kind,key)=>kind==='words'&&/^ *\t.+/.test(key);
 function fitExamples(data,cap){while(data.examples.length&&bytes(data)>cap)data.examples.pop();if(bytes(data)>cap)delete data.entry;return data;}
+const level=data=>Math.max(0,Math.min(4,Number(data?.status)||0));
 const exampleKey=(text,game)=>JSON.stringify([text,cleanTitle(game).toLowerCase()]);
 function unionExamples(a=[],b=[]){const seen=new Map();for(const e of [...a,...b])if(e&&typeof e.text==='string'){const key=exampleKey(e.text,e.game);if(!seen.has(key))seen.set(key,e);}return [...seen.values()].sort((x,y)=>(y.created_at||0)-(x.created_at||0)).slice(0,20);}
 
@@ -191,7 +193,11 @@ const kinds={
    }
    return out;
   },
-  merge(local,remote,localWins){const base=localWins?local:remote;return fitExamples({...base,examples:unionExamples(base.examples,localWins?remote.examples:local.examples)},RECORD_CAP.words);},
+  /* cloud: the level the word had in the cloud when this PC last saw it. Saving a sentence also makes the record newer, so a level only
+     one side has changed since then wins whichever record is newer. */
+  merge(local,remote,localWins,cloud){const base=localWins?local:remote,mine=level(local),theirs=level(remote);
+   const status=cloud===undefined||(mine!==cloud&&theirs!==cloud)?level(base):mine!==cloud?mine:theirs;
+   return fitExamples({...base,status,examples:unionExamples(base.examples,localWins?remote.examples:local.examples)},RECORD_CAP.words);},
   apply(db,key,record,root,ctx){
    const [written='',reading='']=key.split('\t');
    /* A tombstone for the obsolete blank key must never delete the canonical word. */
@@ -205,7 +211,7 @@ const kinds={
      db.prepare('DELETE FROM examples WHERE word_id=?').run(word.id);db.prepare('DELETE FROM vocabulary WHERE id=?').run(word.id);}
     db.exec('DELETE FROM word_trash WHERE id NOT IN (SELECT id FROM word_trash ORDER BY deleted_at DESC,id DESC LIMIT 30)');return;
    }
-   const d=record.data,status=Math.max(0,Math.min(4,Number(d.status)||0)),definitions=typeof d.definitions==='string'?d.definitions:JSON.stringify(d.definitions??[]);
+   const d=record.data,status=level(d),definitions=typeof d.definitions==='string'?d.definitions:JSON.stringify(d.definitions??[]);
    let id=rows[0]?.id;
    if(id==null){
     const free=Number.isSafeInteger(d.entryId)&&d.entryId>0&&!db.prepare('SELECT 1 FROM vocabulary WHERE id=?').get(d.entryId);
@@ -318,7 +324,12 @@ const kinds={
 };
 
 /* ---- sync state in SQLite ---------------------------------------------------------------------------------------- */
-function ensureState(db){db.exec('CREATE TABLE IF NOT EXISTS account_sync (kind TEXT NOT NULL, key TEXT NOT NULL, hash TEXT NOT NULL, updated_at INTEGER NOT NULL, pending INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(kind,key))');}
+function ensureState(db){db.exec('CREATE TABLE IF NOT EXISTS account_sync (kind TEXT NOT NULL, key TEXT NOT NULL, hash TEXT NOT NULL, updated_at INTEGER NOT NULL, pending INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(kind,key));CREATE TABLE IF NOT EXISTS account_word_status (key TEXT PRIMARY KEY, status INTEGER NOT NULL)');}
+const cloudLevels=(db,kind)=>new Map(kind==='words'?db.prepare('SELECT key,status FROM account_word_status').all().map(r=>[r.key,r.status]):[]);
+function sawInCloud(db,kind,key,data){
+ if(kind!=='words')return;
+ if(data)db.prepare('INSERT OR REPLACE INTO account_word_status VALUES(?,?)').run(key,level(data));else db.prepare('DELETE FROM account_word_status WHERE key=?').run(key);
+}
 function stateMap(db,kind){return new Map(db.prepare('SELECT key,hash,updated_at,pending FROM account_sync WHERE kind=?').all(kind).map(r=>[r.key,r]));}
 function setState(db,kind,key,hash,updatedAt,pending){db.prepare('INSERT INTO account_sync(kind,key,hash,updated_at,pending) VALUES(?,?,?,?,?) ON CONFLICT(kind,key) DO UPDATE SET hash=excluded.hash,updated_at=excluded.updated_at,pending=excluded.pending').run(kind,key,hash,Math.trunc(updatedAt),pending?1:0);}
 
@@ -327,23 +338,26 @@ const EPOCH=Date.UTC(2020,0,2);
 function scan(db,kind,local,now,times){
  /* File mtimes can have fractional milliseconds. Repair existing queued timestamps before comparing or uploading them. */
  db.prepare("UPDATE account_sync SET updated_at=CAST(updated_at AS INTEGER) WHERE kind=? AND pending=1 AND typeof(updated_at)='real'").run(kind);
- const state=stateMap(db,kind);let changed=0;
+ const state=stateMap(db,kind),cloud=cloudLevels(db,kind);let changed=0;
  for(const[key,data]of local){const h=hashData(data),st=state.get(key);if(!st||st.hash!==h){
   /* a kind that knows when a record was saved (settings: savedAt) uses that, so an old local copy never beats a newer cloud one */
   const known=Number(times?.get(key)),base=Number.isFinite(known)&&known>0?Math.min(now,Math.max(EPOCH,known)):now;
-  setState(db,kind,key,h,st?Math.max(base,st.updated_at+1):base,true);changed++;}}
+  setState(db,kind,key,h,st?Math.max(base,st.updated_at+1):base,true);changed++;}
+  /* nothing to send: this is the level of the last sync. Not kept yet by an older version, or higher than in the cloud because
+     two words with this spelling and reading are one record */
+  else if(!st.pending&&cloud.get(key)!==level(data))sawInCloud(db,kind,key,data);}
  for(const[key,st]of state){
   /* Old clients still address their Anki-linked word by this spelling.
      Retire it here without sending a deletion or advancing its remote time. */
   if(legacyWordKey(kind,key)){
    if(st.hash||st.pending)setState(db,kind,key,'',st.updated_at,false);
-  }else if(st.hash!==''&&!local.has(key)){setState(db,kind,key,'',Math.max(now,st.updated_at+1),true);changed++;}
+  }else if(st.hash!==''&&!local.has(key)){setState(db,kind,key,'',Math.max(now,st.updated_at+1),true);sawInCloud(db,kind,key,null);changed++;}
  }
  return changed;
 }
 /* apply remote records (already newest-first resolved per key by the server) with last-writer-wins against local state */
 function applyRemote(db,root,kind,records,ctx,{force=false}={}){
- const spec=kinds[kind],state=stateMap(db,kind),local=spec.collect(db,root,ctx),touched=new Map();let applied=0;
+ const spec=kinds[kind],state=stateMap(db,kind),local=spec.collect(db,root,ctx),touched=new Map(),cloud=cloudLevels(db,kind);let applied=0;
  db.exec('BEGIN IMMEDIATE');
  try{
   /* Apply the canonical word first, then merge progress from its old spelling. */
@@ -352,11 +366,12 @@ function applyRemote(db,root,kind,records,ctx,{force=false}={}){
   for(const r of incoming){
    if(!r||typeof r.key!=='string'||!Number.isSafeInteger(r.updated_at)||spec.skip?.(r,ctx))continue;
    if(!r.deleted&&(!r.data||typeof r.data!=='object'))continue;
+   sawInCloud(db,kind,r.key,r.deleted?null:r.data);
    const st=state.get(r.key),mine=local.get(r.key),localRecord=st?{updated_at:st.updated_at,deleted:!mine,data:mine??null}:null;
    const remoteWins=force||!localRecord||newerRecord(localRecord,{updated_at:r.updated_at,deleted:!!r.deleted,data:r.data})!==localRecord;
    if(!remoteWins){
     /* ours is newer: words still pick up the other device's example sentences, and push the union */
-    if(spec.merge&&mine&&!r.deleted){const merged=spec.merge(mine,r.data,true);if(hashData(merged)!==hashData(mine)){spec.apply(db,r.key,{key:r.key,updated_at:st.updated_at,data:merged},root,ctx);touched.set(r.key,{updated_at:Math.max(ctx.now(),st.updated_at+1),pending:true});applied++;}}
+    if(spec.merge&&mine&&!r.deleted){const merged=spec.merge(mine,r.data,true,cloud.get(r.key));if(hashData(merged)!==hashData(mine)){spec.apply(db,r.key,{key:r.key,updated_at:st.updated_at,data:merged},root,ctx);touched.set(r.key,{updated_at:Math.max(ctx.now(),st.updated_at+1),pending:true});applied++;}}
     continue;
    }
    if(st&&!force&&st.updated_at===r.updated_at&&!st.pending)continue;
@@ -372,7 +387,7 @@ function applyRemote(db,root,kind,records,ctx,{force=false}={}){
     touched.set(canonical,{updated_at:time,pending:true});
     continue;
    }
-   const data=!r.deleted&&spec.merge&&mine?spec.merge(mine,r.data,false):r.data;
+   const data=!r.deleted&&spec.merge&&mine?spec.merge(mine,r.data,false,cloud.get(r.key)):r.data;
    spec.apply(db,r.key,{key:r.key,updated_at:r.updated_at,deleted:!!r.deleted,data},root,ctx);applied++;
    const extra=!r.deleted&&spec.merge&&mine&&hashData(data)!==hashData(r.data);
    touched.set(r.key,{updated_at:extra?Math.max(ctx.now(),r.updated_at+1):r.updated_at,pending:extra,deleted:r.deleted});
@@ -423,7 +438,7 @@ class Account{
   return data;
  }
  /* local logout: token, sync state and cursors go; deviceId and kind choices stay */
- forget(){try{this.setToken('');}catch{}const p=this.profile();atomic(path.join(this.folder,'profile.json'),{deviceId:p.deviceId,kinds:p.kinds,...(p.webSync===false?{webSync:false}:{})});try{const db=this.openDb();try{ensureState(db);db.exec('DELETE FROM account_sync');}finally{db.close();}}catch{}}
+ forget(){try{this.setToken('');}catch{}const p=this.profile();atomic(path.join(this.folder,'profile.json'),{deviceId:p.deviceId,kinds:p.kinds,...(p.webSync===false?{webSync:false}:{})});try{const db=this.openDb();try{ensureState(db);db.exec('DELETE FROM account_sync;DELETE FROM account_word_status');}finally{db.close();}}catch{}}
 
  status(){
   const p=this.profile(),loggedIn=!!(p.email&&this.token()),base=this.base();let pending={};
@@ -490,7 +505,7 @@ class Account{
   try{await this.running;}catch{}
   await this.call('DELETE','/api/sync');
   const p=this.profile();atomic(path.join(this.folder,'profile.json'),{...p,cursors:{},lastSyncAt:0,lastError:''});
-  const db=this.openDb();try{ensureState(db);db.exec('DELETE FROM account_sync');}finally{db.close();}
+  const db=this.openDb();try{ensureState(db);db.exec('DELETE FROM account_sync;DELETE FROM account_word_status');}finally{db.close();}
   return this.status();
  }
  setKinds(choice){this.saveProfile({kinds:cleanKinds({...this.kinds(),...choice})});return this.status();}
@@ -551,11 +566,18 @@ class Account{
      oversized=true;return false;
     });
     for(const part of chunks(sendable)){
-     const data=await this.call('PUT',`/api/sync/${kind}`,{records:part});
-     if(data?.ok!==true||data.kind!==kind||!Array.isArray(data.newer)||!Number.isSafeInteger(data.accepted)||
-        data.accepted<0||data.accepted+data.newer.length>part.length)throw Error('SYNC_RESPONSE_INVALID');
+     let data;
+     try{
+      data=await this.call('PUT',`/api/sync/${kind}`,{records:part});
+      if(data?.ok!==true||data.kind!==kind||!Array.isArray(data.newer)||!Number.isSafeInteger(data.accepted)||
+         data.accepted<0||data.accepted+data.newer.length>part.length)throw Error('SYNC_RESPONSE_INVALID');
+     }catch(e){
+      /* unless it was refused, the cloud may have it already */
+      if(!(e.status<500))try{db.exec('BEGIN IMMEDIATE');for(const r of part)sawInCloud(db,kind,r.key,null);db.exec('COMMIT');}catch{try{db.exec('ROLLBACK');}catch{}}
+      throw e;
+     }
      const lost=new Set((data.newer||[]).map(r=>r.key)),done=db.prepare('UPDATE account_sync SET pending=0 WHERE kind=? AND key=? AND updated_at=?');
-     for(const r of part)if(!lost.has(r.key))done.run(kind,r.key,r.updated_at);
+     db.exec('BEGIN IMMEDIATE');try{for(const r of part)if(!lost.has(r.key)){done.run(kind,r.key,r.updated_at);sawInCloud(db,kind,r.key,r.data);}db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}
      if(data.newer?.length)applyRemote(db,this.root,kind,data.newer,ctx,{force:true});
      s.pushed+=data.accepted||0;
     }

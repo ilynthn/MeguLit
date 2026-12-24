@@ -9,7 +9,12 @@ static const char *const Name = "MeguLitBody"; // also of a hook on the engine's
 static const char *volatile Said = nullptr;
 static __declspec(noinline) void __cdecl Speak(const char *text) { Said = text; }
 static void Read(hook_context *s, HookParam *, TextBuffer *buffer, uintptr_t *) {
-  if (const char *text = (const char *)s->stack[1]) buffer->from(std::string(text));
+#ifdef _WIN64
+  const char *text = (const char *)s->rcx;
+#else
+  const char *text = (const char *)s->stack[1];
+#endif
+  if (text) buffer->from(std::string(text));
 }
 // a new bridge has none of the old one's text hooks: called again for each
 static bool Open() {
@@ -17,5 +22,5 @@ static bool Open() {
   return NewHook(hp, Name);
 }
 // the game leaves this stream's lines undrawn, so nothing is written back for them (native/HookBridge.cs SourceHideHit)
-static void Undrawn(const char *engine, uintptr_t hook = (uintptr_t)&Speak) { Msg::Log("MeguLit_SRCHIDE hit engine=%s stream=%x:0:0 n=1", engine, (unsigned)hook); }
+static void Undrawn(const char *engine, uintptr_t hook = (uintptr_t)&Speak) { Msg::Log("MeguLit_SRCHIDE hit engine=%s stream=%llx:0:0 n=1", engine, (unsigned long long)hook); }
 }

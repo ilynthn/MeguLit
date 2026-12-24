@@ -641,8 +641,13 @@ namespace
       {
         // static std::unordered_set<uint64_t> hashes_;
         auto text = (LPSTR)s->eax; // arg1
-        if (!text || !*text || all_ascii(text))
+        if (!text || !*text)
           return;
+        if (all_ascii(text))
+        { /* no line of this stream, but a window in English shows it (CS2Plane.h) */
+          CS2Plane::Scenario(text, false, (hp->type & CODEC_UTF8) != 0);
+          return;
+        }
         // Alternatively, if do not skip ascii chars, edx is always 0x4ef74 for Japanese texts
         // if (s->edx != 0x4ef74)
         //  return true;

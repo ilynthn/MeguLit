@@ -29,6 +29,7 @@ html body.megulit-fullscreen-menu .sentence-window{display:none!important}
 .megulit-form-label.is-side .megulit-form-translation{top:50%;left:calc(100% + .3em);transform:translateY(-50%)}
 .megulit-form-label.is-side.is-side-left .megulit-form-translation{left:auto;right:calc(100% + .3em)}
 .megulit-art.is-moved :is(.megulit-art-cn,.megulit-form-translation,.megulit-art-block){translate:var(--mg-menu-cn-x,0px) var(--mg-menu-cn-y,0px)}
+.megulit-art-column-reading{position:absolute;writing-mode:vertical-rl;white-space:nowrap;line-height:1;pointer-events:none;transform:translateY(-50%);paint-order:stroke fill;font-family:var(--mg-menu-jp-font,var(--megulit-ruby-font,sans-serif))}
 body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
  document.head.append(style);
  const layer=document.createElement('div');layer.className='megulit-art';layer.setAttribute('aria-live','off');document.body.append(layer);
@@ -263,6 +264,22 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
    }
   }).catch(()=>{});
  }
+ /* the readings of a row that is a column stand beside its words, on the right as in a book; the translation has the left */
+ function columnReadings(item,rows,g,ink){
+  item.refreshReading=enabled=>{
+   item.querySelectorAll('.megulit-art-column-reading').forEach(n=>n.remove());
+   if(enabled)for(const r of rows)Promise.resolve(b.rubyAnnotations?.(r.text)).then(notes=>{
+    if(!item.isConnected||b.galPreferences?.().furigana===false||item.querySelector('.megulit-art-column-reading[data-row="'+rows.indexOf(r)+'"]'))return;
+    const n=[...r.text].length,size=r.w*g.k*.45;
+    for(const {start,end,reading} of notes||[]){
+     const note=document.createElement('span');note.className='megulit-art-column-reading';note.dataset.row=rows.indexOf(r);note.textContent=reading;note.dataset.noI18n='';
+     Object.assign(note.style,{fontSize:size+'px',left:(g.left+(r.x+r.w)*g.k)+'px',top:(g.top+(r.y+r.h*(start+end)/2/n)*g.k)+'px',color:ink,webkitTextStroke:(size*.25).toFixed(1)+'px rgba(0,0,0,.85)'});
+     item.append(note);
+    }
+   }).catch(()=>{});
+  };
+  queueMicrotask(()=>item.refreshReading(b.galPreferences?.().furigana!==false));
+ }
  b.refreshArtRuby=enabled=>{
   if(rubyEnabled===enabled)return;
   rubyEnabled=enabled;rubyRevision++;
@@ -405,6 +422,7 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
      its left, from the same height down; what does not fit in the game's height goes on in the next column to the left. It crosses
      the plate's edge, and the plate under the pointer lights up nearly white: a drawn outline, not the soft shadow, keeps it readable */
   if(rows.every(r=>r.vertical===true)){
+   columnReadings(item,rows,g,cnInk);
    if(document.body.classList.contains('megulit-ui-translation')!==false)rows.forEach((r,i)=>{
     const tr=String((Array.isArray(m.rowTranslations)&&m.rowTranslations.length===rows.length?m.rowTranslations[i]:rows.length===1?translation:'')||'').trim();if(!tr)return;
     const size=Math.max(12,r.w*g.k*.7)*l.scale,y=g.top+r.y*g.k,cn=document.createElement('div');cn.className='megulit-art-cn megulit-art-cn-column';cn.textContent=tr;

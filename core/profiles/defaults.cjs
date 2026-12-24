@@ -228,6 +228,8 @@ module.exports={
      The layout is kept on this PC beside the calibration (data/config/auto-profiles/<exe key>.layout.json), never uploaded.
      false = the kernel: the hide is on from the first line and the reader places the line as before */
   calibrateThenHide:false,
+  /* a line the engine gave no places for is drawn at the size of the lines that had them (web/reader/modules/text-place.js); false = the reader's own size */
+  unplacedKeepsSize:false,
  },
  page:{
   // Paint a complete source box in one frame when the game already delivered the whole sentence.
@@ -236,6 +238,10 @@ module.exports={
   probeDialogRecovery:false,
   // Verify a return from a hidden scene against the original content area.
   sceneAspectReturn:false,
+  // The game's own page the player opened over the line (backlog, settings) is seen on the picture after the input that opens one, and the
+  // line goes away under it, for engines that do not say when their pages are up. false = only a whole new scene or a hidden text window
+  // after a click hides the line.
+  coveredByPage:false,
   // Let the engine recognize backlog pages replayed on a secondary text stream.
   sideBacklog:false,
   // With the BGI side-stream observer, retire a stale dialogue after a script-confirmed native skip.

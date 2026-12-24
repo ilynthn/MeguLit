@@ -24,6 +24,11 @@
      rasterise them anew: the line would have holes until the game is restarted. So blanking is not tried and taken back: while
      the game draws its lines the layer only counts what is rasterised for them (glyphs()), and it blanks only for an engine
      seen to rasterise a character again every time (glyphUse). For any other engine the other layers have to do it.
+     A line that is hidden has to be the game's again the moment the hide goes off (Alt+H, learning mode off, MeguLit closed). A line
+     written back blank before the engine laid it out once, or drawn with blank glyphs, does not come back: the player would sit in
+     front of an empty box. What a hide does with this game is seen once, on the first line it hid: the hide goes off for a moment
+     (giving) and the picture is read. The line is there: the hide stays in use, and that is kept with the layout (returns). It is
+     not: the reader draws this one line, and the game keeps its text from the next line on, also on the next start.
    Nothing here changes the reading mode or the display mode; those are the player's. */
 const L = require('./layout-calibrate.cjs');
 const NEED = 2, ROWS_ENOUGH = 6, GIVE_UP = 12, UNPLACED = 3, FONTS = 8, PROOF = 2, HIDE_FAILS = 2, HOLD_READS = 2, FAILED_READS = 4, REPEATS = 10;
@@ -44,10 +49,10 @@ class LayoutLearn {
   constructor({stored = null, counts = null, save = () => {}, read = () => {}, trace = () => {}, hint = () => {}} = {}) {
     this.save = save; this.read = read; this.trace = trace; this.hint = hint;
     this.layout = stored && stored.em > 0 ? stored : null; this.fresh = !this.layout;
-    this.state = usable(this.layout) ? 'ready' : 'learning';
+    this.state = this.layout?.returns === false ? 'off' : usable(this.layout) ? 'ready' : 'learning';
     /* a stored layout is used from the first line: it is this exe's (an updated game is another key), and the font it was read in
        is stored with it, so a font changed in the game's settings is noticed */
-    this.held = null; this.proof = 0; this.hideFails = 0;
+    this.held = null; this.giving = null; this.untold = 0; this.resume = false; this.proof = 0; this.hideFails = 0;
     this.counts = counts || {repeat: 0, kept: 0}; this.blank = this.layout?.redraws === true;
     this.through = false; this.pending = null; this.misses = 0; this.streak = 0; this.unread = 0; this.doubt = false; this.unplaced = 0; this.patience = UNPLACED;
     this.fonts = Array.isArray(this.layout?.fonts) ? this.layout.fonts.slice(-FONTS) : []; this.font = '';
@@ -55,7 +60,7 @@ class LayoutLearn {
   }
   describe() { const l = this.layout; return l ? 'origin ' + l.origin.map(v => Math.round(v)).join(',') + (l.indent ? ' indent ' + Math.round(l.indent) : '') + ' em ' + l.em + ' spacing ' + (+l.spacing).toFixed(1) + ' pitch ' + (l.linePitch == null ? '-' : Math.round(l.linePitch)) + ' width ' + Math.round(l.width[0]) + '..' + (l.width[1] == null ? '?' : Math.round(l.width[1])) + ' client ' + l.client.join('x') + ' seen ' + l.seen : 'none'; }
   /* true: the game draws the coming line itself (every layer that hides its text gives way) */
-  get waits() { return this.state !== 'ready' || this.through; }
+  get waits() { return this.state !== 'ready' || this.through || !!this.giving; }
   /* what the glyph layer does: 'watch' counts, 'blank' blanks, 'keep' leaves the glyphs alone */
   get glyphUse() { return this.state === 'learning' ? 'watch' : this.state === 'ready' && this.blank ? 'blank' : 'keep'; }
   /* a line the game drew: {repeat: its characters earlier lines had, kept: those the engine did not rasterise again} */
@@ -63,14 +68,14 @@ class LayoutLearn {
   /* the engine rasterises a character again every time; null: not seen often enough to tell */
   get redraws() { const c = this.counts; return c.kept * 10 > Math.max(c.repeat, REPEATS) ? false : c.repeat < REPEATS ? null : c.kept * 10 <= c.repeat; }
   /* the hide came on (again): whether it reaches the game's text is seen on the next lines */
-  hideOn() { this.proof = 0; }
+  hideOn() { if (this.resume) this.resume = false; else this.proof = 0; }
   /* the picture is still needed: the next hidden line is checked */
   get proving() { return this.state === 'ready' && this.proof < PROOF; }
   /* A line arrives. context: {client:[w,h], hidden: the hide was on when the game got this line}.
      Returns {cells:[{x,y,w,h}], text, approx?} for a line to draw in place, {hold: true} for one not to be drawn before rows() says so, else null. */
   line(raw, context = {}) {
     if (this.state === 'off') return null;
-    const s = shape(raw), client = context.client; this.held = null;
+    const s = shape(raw), client = context.client; this.held = this.giving = null;
     if (!s.text.trim()) return null;
     if (!context.hidden) {
       /* the game drew it: read it */
@@ -88,14 +93,14 @@ class LayoutLearn {
       this.trace('layout: line not laid out (' + placed.reason + ') chars=' + s.text.length + (check ? '; the next line is left to the game and read' : ''));
       /* where its rows break is a guess, where it starts is not: it is drawn from there (approx), or a hidden line would be on nobody's screen */
       const rough = L.place(layout, s.text, L.estimateAdvances(s.text, layout.em), s.forced, true).cells;
-      return this.hold(s.text, null, layout, rough) || (rough ? {cells: rough, text: s.text, em: layout.em, approx: true} : null);
+      return this.hold(s, null, layout, rough) || (rough ? {cells: rough, text: s.text, em: layout.em, approx: true} : null);
     }
     this.unplaced = 0;
-    return this.hold(s.text, placed.cells, layout) || {cells: placed.cells, text: s.text, em: layout.em};
+    return this.hold(s, placed.cells, layout) || {cells: placed.cells, text: s.text, em: layout.em};
   }
-  hold(text, cells, layout, rough = null) {
+  hold({text, forced}, cells, layout, rough = null) {
     if (this.proof >= PROOF) return null;
-    this.held = {key: flat(text), text, cells, rough, layout, reads: 0, failed: 0}; this.read(text);
+    this.held = {key: flat(text), text, forced, cells, rough, layout, reads: 0, failed: 0}; this.read(text);
     return {hold: true};
   }
   /* the reading of a held line: {place} draws it there, {place: null} draws it as a line without a place, {kept: true} is the game's */
@@ -107,17 +112,33 @@ class LayoutLearn {
     if (none ? m.reason === 'no text' : !L.stillShown(h.layout, h.text, h.cells, m.rows, m.vertical === true)) {
       if (++this.proof === PROOF) this.trace('layout: the hide reaches the game\'s text (' + PROOF + ' lines seen without it)');
       this.hideFails = 0;
-      return {place: h.cells ? {cells: h.cells, text: h.text, em: h.layout.em} : h.rough ? {cells: h.rough, text: h.text, em: h.layout.em, approx: true} : null};
+      if (this.layout?.returns === undefined && !this.doubt) { this.giving = {...h, reads: 0, failed: 0}; return {hold: true, giveBack: h.text}; }
+      return this.placeOf(h);
     }
     this.proof = 0; const off = ++this.hideFails >= HIDE_FAILS;
     this.trace('layout: the game\'s text is still there with the hide on (' + (m.reason || 'rows ' + m.rows.length) + ') chars=' + h.text.length + (off ? '; this game keeps its own text for this run' : '; the next line is left to the game'));
     if (off) { this.state = 'off'; this.hint('layoutKept'); } else this.through = true;
     return {kept: true};
   }
+  placeOf(h) { return {place: h.cells ? {cells: h.cells, text: h.text, em: h.layout.em} : h.rough ? {cells: h.rough, text: h.text, em: h.layout.em, approx: true} : null}; }
+  /* the reading of a hidden line after the hide went off: is it the game's again? */
+  returned(m) {
+    const h = this.giving, none = !Array.isArray(m.rows), blind = none && (unseen(m) || m.reason === 'moving');
+    const back = !none && (L.stillShown(h.layout, h.text, h.cells, m.rows, m.vertical === true) || L.fitLine({text: h.text, rows: m.rows, vertical: m.vertical === true, forced: h.forced}).ok);
+    if (!back && (blind ? ++h.failed < FAILED_READS : ++h.reads < HOLD_READS)) { this.read(h.text); return null; }
+    this.giving = null;
+    if (back) { this.resume = true; this.layout.returns = true; this.save(this.layout); this.trace('layout: with the hide off the line is the game\'s again at once; the hide stays in use'); }
+    else if (!blind || ++this.untold >= HIDE_FAILS) {
+      this.state = 'off'; if (!blind) { this.layout.returns = false; this.save(this.layout); }
+      this.trace('layout: with the hide off the line did not come back (' + (m.reason || 'rows ' + m.rows.length) + '); this game keeps its own text'); this.hint('layoutKept');
+    }
+    return this.placeOf(h);
+  }
   /* the bridge's reading of a line the game drew: {source, rows|null, reason, cw, ch, vertical}. context: {font, glyphs: the glyph layer counts}.
      Returns {seen: text} when the reading is proof that the game is drawing this line. */
   rows(m, context = {}) {
     if (this.held && m && flat(m.source) === this.held.key) return this.checked(m);
+    if (this.giving && m && flat(m.source) === flat(this.giving.text)) return this.returned(m);
     /* a reading that comes when the next line is up already is still one of a line the game drew: it is learned from */
     let p = this.pending; const late = !!m && flat(m.source) !== p?.key;
     if (late) p = this.state === 'learning' && Array.isArray(m.rows) ? (this.shown || []).find(s => s.key === flat(m.source)) : null;
@@ -170,7 +191,7 @@ class LayoutLearn {
     if (this.state === 'learning' && reason !== 'short' && ++this.misses >= GIVE_UP) { this.state = 'off'; this.trace('layout: ' + GIVE_UP + ' lines in a row did not fit; this game keeps its own text for this run'); this.hint('layoutOff'); return {off: true}; }
     return null;
   }
-  forget() { this.held = null; this.hideFails = 0; this.layout = null; this.state = 'learning'; this.through = this.doubt = false; this.unread = 0; this.streak = 0; this.misses = 0; this.unplaced = 0; this.patience = UNPLACED; this.fonts = this.font ? [this.font] : []; this.save(null); }
+  forget() { this.held = this.giving = null; this.hideFails = 0; this.layout = null; this.state = 'learning'; this.through = this.doubt = false; this.unread = 0; this.streak = 0; this.misses = 0; this.unplaced = 0; this.patience = UNPLACED; this.fonts = this.font ? [this.font] : []; this.save(null); }
   /* 重新校准: a layout in use is compared on the next line; a game that was given up on is learned again */
   recheck() { if (this.state === 'ready') this.through = this.doubt = true; else if (this.state === 'off') this.forget(); }
   /* the fonts the layout was read in, stored with it */

@@ -226,7 +226,7 @@ async function levels(){if(!levelsMod){try{levelsMod=await import(require('url')
    clause after a word it can attach to. Each match gets a confidence; below MIN it is not an example (one line fewer
    beats a wrong one). Without the tokenizer only long, clearly bounded forms pass. Results are kept per line in
    grammar_level_lines so each line is tokenized once. */
-const MATCH_V=2,MIN_CONF=0.6;
+const MATCH_V=3,MIN_CONF=0.6;
 const CONTENT=new Set(['名詞','代名詞','感動詞','副詞','接続詞','連体詞','形状詞']);
 const ATTACH=new Set(['名詞','代名詞','動詞','形容詞','形状詞','助動詞','接尾辞']);
 const FINAL_GROUPS=new Set(['ending']);
@@ -236,8 +236,8 @@ const BENDS=new Set(['動詞','形容詞','助動詞']);
 const LONE=new Set(['副詞','代名詞','感動詞','接続詞','連体詞']);
 /* lessons with their own conditions on top of the general ones */
 const form=t=>Array.isArray(t?.grammar)?t.grammar[5]||'':'';
-/* lessons that open a sentence on their own (てか、…) */
-const START_OK=new Set(['n0-teka']);
+/* lessons that open a sentence on their own (てか、…, んだんだ) */
+const START_OK=new Set(['n0-teka','n0-dtohoku-9lf9k0']);
 const POINT_RULES={
   /* じゃん／やん: a sentence particle or auxiliary after a word it can follow, not 救ってやんねー (やる) or a moan */
   'n0-jan':({core,prev,P})=>(P(core)==='助詞'||P(core)==='助動詞')&&!!prev&&ATTACH.has(P(prev)),
@@ -249,8 +249,62 @@ const POINT_RULES={
   'n4-node':({core,after,next,P})=>(core.surface==='ので'||['の','ん'].includes(core.surface)&&P(core)!=='動詞'&&after?.surface==='で'&&P(after)==='助動詞')&&
     /* のである／のであれば／のではない／のでもいい: の + で…, not the reason ので (2026-11-15, 証なのであろうか) */
     !(next&&/^(あ|は|も|しょ|す|ござ)/.test(next.surface)),
+  /* てもいい after a verb; それだけでもいい is "even that will do" */
+  'n4-temoii':({core,g})=>/^[てで]/.test(core.surface)&&g(core)[1]==='接続助詞',
+  /* must: after a verb or an adjective, not 時間がないと (without) */
+  'n4-nakereba':({prev,P})=>!!prev&&['動詞','助動詞','形容詞'].includes(P(prev)),
+  /* うちに: while. うちに来て is my house, 遅刻のうちに入らない counts as */
+  'n3-uchini':({prev,next,T,P})=>!!prev&&!(/^入/.test(next?.surface||'')&&(prev.surface==='た'||prev.surface==='の'&&T[T.indexOf(prev)-1]?.surface!=='今'))&&(['動詞','助動詞','形容詞'].includes(P(prev))||['な','みるみる','見る見る','その'].includes(prev.surface)||prev.surface==='の'&&P(T[T.indexOf(prev)-1]||{})!=='代名詞'),
+  /* 気にしては, 口にしては (to mind, to say); 病気にしては is the point */
+  'n2-nishitewa':({prev})=>!['気','口'].includes(prev?.surface),
+  /* 取るに足らない, not 絶対に足りない (not enough) */
+  'n1-nitaru':({prev,after,P})=>!!prev&&(P(prev)==='動詞'||after?.surface==='足る'),
+  /* めちゃ is a word of its own, not the end of あきらめちゃ */
+  'n0-meccha':({core,first})=>core===first,
   /* そう (looks like / I hear) after a stem or a plain form, not the adverb そう (そうだそうだ, そりゃそうだ) */
   'n4-sou':({prev,P})=>!!prev&&['動詞','形容詞','形状詞','助動詞'].includes(P(prev)),
+};
+/* The same letters in another word or another use, seen from the text before (l) and after (r) the form, with or without the
+   tokenizer: 選【んだんだ】 is not the Tohoku んだんだ, でしゃばる is not しゃば, 言わなく【てはいけない】 says must, not must not. */
+const CLOSES=/^(?:[。、！!？?…―ー〜～」』）)♡\s]|$)/,OPENS=/(?:^|[。、！!？?…―ー〜～「『（(♡\s])$/;
+const WORDING={
+  'n4-tara':(l,r)=>!/^し(?:[いく]|かっ)/.test(r), // 危うかったらしい
+  'n4-ba':(l,r)=>!/[っん]て$/.test(l)&&!/^れ/.test(r), // 言ってるってば, 藤林さんてば, いずればれる
+  'n4-tewaikenai':l=>!/なく$/.test(l),
+  /* ないと: the clause ends there or goes on with いけない, not ないと思う, ないという or みさきがいないと、つまらない (if … not) */
+  'n4-nakereba':(l,r,h)=>h!=='ないと'||!/じゃ$/.test(l)&&(/^(?:[。！!？?…―ー〜～」』）)♡]|$)/.test(r)||/^、?(?:いけ|いか|だめ|ダメ|駄目|なら|まず|マズ|困|やば|ヤバ|間に合)/.test(r)||/^(?:です|だ[なねよし]|な[ぁあ]|ね[ぇえっ]|[なねさ](?:[。、！!？?…―ー〜～」』]|$))/.test(r)),
+  'n4-teoku':(l,r,h)=>h!=='とく'||!/ご$/.test(l)&&!/^っつ/.test(r), // ごとく, ぴったりとくっついて
+  /* on or after something, sitting down, falling asleep; not 自分自身について, その後について */
+  'n2-nitsuite':(l,r)=>!/(?:^|[のを、。])[手身目床]$|(?:^|[^欠出主首座議空客同])席$|[^そこあ]の後$|(?:後ろ|眠り|帰路|ポジション)$/.test(l)&&!/^(?:い(?:[るた]|ない|ます|け|こう|く(?![つら])|っ[たて])|行(?!わ)|こ(?:い|ない(?!だ))|しま|き[たて]|くる)/.test(r), // 手についている, 眠りについてしまった, 授業についていけない
+  'n2-nishitewa':(l,r,h)=>!/^(?:だめ|ダメ|駄目|いけ|いられ|なら|どう(?!し)|いかが)/.test(r)&&(h!=='にしちゃ'||!/^(?:う(?!ま)|っ|え|お(?:う|[。、！!…]|$)|い[まそ])/.test(r)), // 女の子にしちゃだめ, 台無しにしちゃった
+  'n2-gachi':(l,r)=>!/っち$/.test(l)&&!/^(?:[げ●]|っ[^た]|ら[つり])/.test(r), // がっちがち, 意味がちげーよ, 影がちらつく
+  'n2-monoda':l=>!/その$/.test(l), // そのもの
+  'n1-womotte':(l,r)=>!/^(?:い[るたなま]|く[れる]|き[たてま]|来|帰)/.test(r), // 興味をもっている
+  'n1-dearou':(l,r,h)=>h==='であれ'?!/^(?:だけ|ほど|た)/.test(r):!/^(?:し|する|努|思|」)/.test(r), // ことであれだけ, 良い子であろうとしてた
+  'n0-teka':(l,r,h)=>h!=='てか'||OPENS.test(l), // どうしてか
+  'n0-toka':l=>!/(?:なん|何)$/.test(l), // なんとか
+  'n0-meccha':(l,r,h,tokenized)=>tokenized||h!=='めちゃ'||!/[㐀-鿿]$/.test(l), // 止めちゃ
+  'n0-ssho':l=>!/ん$/.test(l), // んっしょ
+  /* net words whose plain meaning is far more common in a story */
+  'n0-kusa':(l,r,h)=>h==='www'||h==='草'&&(/^(?:生え|不可避|[wｗ])/.test(r)||/それは?$/.test(l)&&CLOSES.test(r)),
+  'n0-numa':(l,r,h)=>h!=='沼'||/^(?:落ち|に?ハマ|に?はま)/.test(r)&&!/の$/.test(l),
+  'n0-oshi':(l,r,h)=>h!=='推し'||!/^(?:て|量|進|出|通|切|付|つけ)/.test(r),
+  'n0-kami':(l,r,h)=>h!=='神。'||/(?:マジ|まじ|ガチ|ほんと|本当|は|も|が)$/.test(l),
+  'n0-toutoi':(l,r,h)=>h!=='尊い'||/^(?:[。！!…ー〜～」』♡]|$|わ|よ)/.test(r),
+  'n0-otsu':(l,r,h)=>h==='乙'?!/^[類女]/.test(r):CLOSES.test(r)||/^(?:です|でした)/.test(r), // おつかれ, 乙類
+  'n0-sorena':(l,r,h)=>h!=='それな'||OPENS.test(l)&&CLOSES.test(r), // それなのに
+  'n0-shabai':l=>!/[で出]$/.test(l),
+  'n0-e20-n64tqg':l=>!/の$/.test(l), // この界隈
+  'n0-e20-pnurd9':(l,r)=>!/^[すし]/.test(r), // 自認する
+  /* dialects */
+  'n0-dkansai-9j69jf9lf':l=>!/(?:らち|ラチ|埒)が$/.test(l), // らちがあかん
+  'n0-dkansai-9k19kz9ja':(l,r)=>!/^しょ/.test(r)&&!/[しれけせてりいっえめべじび]$/.test(l), // 失敗しちゃうでしょ
+  'n0-dshikoku-9jz9ku9l79jf':l=>!/[てで]$/.test(l), // 負けてたまるか
+  'n0-dshikoku-9kr9ja9l4':l=>OPENS.test(l), // あなたのほうよ
+  'n0-dokinawa-9i49jp9oc':(l,r,h)=>h!=='るさー'||!/う$/.test(l), // うるさーい
+  'n0-dtohoku-9lf9k0':(l,r,h)=>h!=='んだんだ'||OPENS.test(l),
+  'n0-dtohoku-9i49kp':(l,r,h)=>h!=='だべ'||!/^[っらりるろん]/.test(r), // ダベる
+  'n0-dhokkaido-9jr9jz9k39jl':l=>OPENS.test(l), // 何でしたっけ
 };
 /* lines whose explicit wording should not open a lesson (they can still be examples further down) */
 const EXPLICIT=/[●○〇◯]{1,}|ちんぽ|チンポ|おちんちん|オチンチン|まんこ|マンコ|精液|ザーメン|膣|子宮|クリトリス|乳首|おっぱい|フェラ|射精|中出し|勃起|ペニス|♡/;
@@ -258,6 +312,7 @@ const isExplicit=t=>EXPLICIT.test(String(t||''));
 const MOAN=/^[っッー〜~…・！!♡❤]*[…♡❤]|^っ[！!]/;
 function confirmHit(point,text,hit,tokens){
   const chars=[...String(text||'')],before=chars.slice(0,hit.start).join(''),after=chars.slice(hit.end).join('');
+  const wording=WORDING[point.id];if(wording&&!wording(before,after,chars.slice(hit.start,hit.end).join(''),!!tokens?.length))return 0;
   const final=FINAL_GROUPS.has(point.group)||point.final===true;
   if(!Array.isArray(tokens)||!tokens.length){
     /* no tokenizer: the form must follow a word and, for an ending, close the clause; a lone short ending (やん, わ, ぞ)
@@ -279,7 +334,7 @@ function confirmHit(point,text,hit,tokens){
   const core=cov.find(t=>t.start>=hit.start)||first;
   if(first.start<hit.start){if(!BENDS.has(P(first))||!WORD_GROUPS.has(point.group)&&!(P(core)==='助動詞'||P(core)==='助詞'&&['終助詞','副助詞'].includes(g(core)[1])))return 0;conf-=0.15;}
   if(last.end>hit.end){if(!BENDS.has(P(last))||WORD_GROUPS.has(point.group)&&cov.length>1)return 0;conf-=0.15;}
-  const rule=POINT_RULES[point.id];if(rule&&!rule({core,after:T[T.indexOf(core)+1],prev:T[T.indexOf(core)-1],next:T[T.indexOf(last)+1],P,g}))return 0;
+  const rule=POINT_RULES[point.id];if(rule&&!rule({core,first,after:T[T.indexOf(core)+1],prev:T[T.indexOf(core)-1],next:T[T.indexOf(last)+1],P,g,T}))return 0;
   if(cov.every(t=>P(t)==='補助記号'))return 0;
   const prev=T[T.indexOf(core)-1],next=T[T.indexOf(last)+1];
   if(MOAN.test(after)&&cov.some(t=>!ATTACH.has(P(t))&&P(t)!=='助詞'))return 0;

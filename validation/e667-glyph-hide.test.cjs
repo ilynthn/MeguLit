@@ -46,9 +46,9 @@ test('DLL: every covered path asks the matcher only while a line is pushed, and 
 
 test('HookBridge: pushes only for a selected stream that cannot write back, with replacement on or while the reader probes (E578)',()=>{
  const b=read('native/HookBridge.cs');
- assert.ok(b.includes('static bool GlyphWanted(){lock(Gate){Candidate c;return !GlyphRests&&!EngineAlone()&&!GpuSact2Ready&&!HookTarget.ChineseText&&!GlyphCached&&Enabled&&(ReplacementEnabled||ProbeWanted)&&Selected!=""&&Candidates.TryGetValue(Selected,out c)&&(c.gdiProbe||GlyphAll||RememberedHide(c));}}'));
+ assert.ok(b.includes('static bool GlyphWanted(){lock(Gate){Candidate c;return !GlyphRests&&!GpuSact2Ready&&!HookTarget.ChineseText&&!GlyphCached&&Enabled&&(ReplacementEnabled||ProbeWanted)&&Selected!=""&&Candidates.TryGetValue(Selected,out c)&&!EngineAlone(c)&&(c.gdiProbe||GlyphAll||RememberedHide(c));}}'));
  /* hide.engineAlone (KiriKiri, a game nobody calibrated): off unless the profile asks, so every other game pushes as before */
- assert.ok(b.includes('static volatile bool ProfileEngineAlone;')&&b.includes('static bool EngineAlone(){return ProfileEngineAlone&&Volatile.Read(ref EngineHideOn)>0&&!EngineTrialFailed;}'),'only on request, only while the engine side hides and its proof stands');
+ assert.ok(b.includes('static volatile bool ProfileEngineAlone;')&&b.includes('static bool EngineAlone(Candidate c){return ProfileEngineAlone&&(c!=null&&c.sourceHide||Volatile.Read(ref EngineHideOn)>0&&!EngineTrialFailed);}'),'only on request, only while the engine side hides and its proof stands');
  assert.ok(b.includes('ProfileEngineAlone=d!=null&&d.TryGetValue("engineAlone",out av)&&true.Equals(av);'),'left out of the profile = off');
  assert.ok(b.includes('Diagnostic("source id="+tp.Key()+" chars="+text.Length);GlyphLine(text);'),'pushed before the reader gets the line');
  assert.ok(b.includes('static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&'),'never when an engine-specific embed hook exists');

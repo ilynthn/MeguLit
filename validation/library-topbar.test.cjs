@@ -113,7 +113,9 @@ test('顶栏：管理视图里只有一个「库」，旧库入口进库的「�
   await until(`!document.querySelector('.tab-ink').getAnimations({subtree:true}).length`, '下划线落定');
   assert.deepEqual(await edge.evaluate(mark), {star:false,glow:false,line:'2px',width:true}, '主导航当前项只有一条和文字同宽的细线');
   await edge.evaluate("document.querySelector('.top-tabs-util [data-route=settings]').click();1");
-  await until(`window.__megulitRoute().route==='settings' && !document.querySelector('.tab-ink').getAnimations({subtree:true}).length`, '打开设置');
+  /* 细线在换页后的下一帧才动（grimoire.js moveTabInk），动画没开始时也没有动画在跑：等它动过来，再等它停 */
+  await until(`window.__megulitRoute().route==='settings' && (tab=>{const cs=getComputedStyle(tab),want=tab.getBoundingClientRect().width-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);
+    return Math.abs(parseFloat(document.querySelector('.tab-ink').style.getPropertyValue('--ink-w'))-want)<.5;})(document.querySelector('.top-tab[aria-current=page]')) && !document.querySelector('.tab-ink').getAnimations({subtree:true}).length`, '打开设置');
   assert.deepEqual(await edge.evaluate(mark), {star:false,glow:false,line:'2px',width:true}, '第一行「设置」当前项和主导航同一个样子');
   await edge.evaluate("document.querySelector('.top-tab[data-route=\"library\"]').click();1");
   await until(libraryCurrent, '回到库');

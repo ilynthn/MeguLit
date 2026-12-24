@@ -24,7 +24,7 @@ module.exports={
  settings:{hide:{gpuBodyRecheck:true},source:{firstGlyphSiblings:true,scriptSemantics:true}},
  bodyStream:'MeguLitBody',/* the message window's own text object; the name, options and the backlog are never in it */
  /* no seed and no calibration, and the engine side knows this build's text objects (native/megulithook/CmvsBody.h, 32-bit,
-    docs/engine-cmvs-embed.md): the line and the name stay unpainted and the engine says where each character stands. Any other build
+    docs/engine-cmvs-embed.md): the line, the name and the options stay unpainted and the engine says where each character stands. Any other build
     keeps what it had. engineAlone: as in malie.cjs */
  uncalibratedReady:{draw:{sourceHide:3,sourceHideProbe:true,engineBody:true,placedRubyFit:true},
   input:{choicesToGame:true},

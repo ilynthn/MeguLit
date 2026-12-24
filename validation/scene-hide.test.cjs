@@ -83,3 +83,21 @@ test('引擎说台词还在页上时，菜单和回想盖住它只停别的截�
  const cap=read('native/CaptureSchedule.cs');
  assert.match(cap,/mode==6&&use!=Use\.BoxReturn\)return true;/);
 });
+
+/* 2026-12-24 cloud runs (Siglus, BGI, Artemis, N2System, AliceSoft, an engine of its own): the wheel opened the game's backlog and
+   MeguLit's line stayed on it. The picture was only looked at after a click, and only for a new scene. The self-test above plays the page
+   (GameSceneProbe.SelfTest, a page the player opened); this is what asks for it and what its answer does. */
+test('page.coveredByPage: asked for in a game nobody calibrated only, and an engine that knows its text window does not overrule the page',()=>{
+ const {GalNative}=require('../core/gal-native.cjs'),{profileFor}=require('../core/profiles/index.cjs');
+ const asked=profile=>{const sent=[],gal={hooks:{profile},send:m=>sent.push(m)};GalNative.prototype.visualEvent.call(gal,{gameProfile:profile});return sent.find(m=>m.type==='captureProfile').coveredByPage;};
+ for(const engine of ['kirikiri','siglus','bgi','artemis','unknown'])assert.equal(asked(profileFor({engine,exe:'Z:/no/game.exe'})),true,engine);
+ assert.equal(asked(profileFor({engine:'siglus',user:{page:{coveredByPage:false}}})),undefined);
+ assert.equal(asked(require('./helpers/kirikiri-seeded.cjs').seeded()),undefined);
+ const gal=Object.assign(Object.create(GalNative.prototype),{hooks:{windowKnown:true}});
+ assert.equal(gal.staleScene({type:'dialogScene',visible:false,box:true}),true);
+ for(const visible of [false,true])assert.equal(gal.staleScene({type:'dialogScene',visible,box:true,page:true}),false);
+ const bridge=read('native/GalWindowBridge.cs'),gate=read('native/ReaderPointerGate.cs');
+ assert.match(gate,/seen\(under,/,'the wheel over the game reaches the probe');
+ assert.match(bridge,/ReaderPointerGate\.WheelSeen=ScenePages\?GameWheel:/);
+ assert.match(bridge,/SceneInput\(DateTime\.UtcNow,wheel==1\|\|keyed\)/);
+});
