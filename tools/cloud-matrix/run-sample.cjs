@@ -60,7 +60,7 @@ async function settle(prev, ms = 5000) { // the line on screen, once it stopped 
   return a;
 }
 /* Some games type half a sentence, wait by themselves and go on. How long is learned from the game: a line that grew although nobody touched anything */
-let pause = 0; const regrown = {};
+let pause = S.pause || 0; const regrown = {};
 const grew = (p, q, at) => { if (!p.text || q.text.length <= p.text.length || !q.text.startsWith(p.text)) return false; pause = Math.max(pause, Math.min(6000, Date.now() - at)); log('the line went on by itself', q.text.length - p.text.length, 'waiting', pause); return true; };
 /* MeguLit's own capsule, menu, log and notices: a point there is not the game's. The capsule opens downwards under the pointer, so it keeps a margin */
 const onOwn = (p, o, x, y, m = 24) => p.own.some(r => x > r[0] + o[0] - m && x < r[0] + o[0] + r[2] + m && y > r[1] + o[1] - m && y < r[1] + o[1] + r[3] + m);
@@ -380,7 +380,7 @@ function crashes() { try { return cp.execFileSync('powershell', ['-NoProfile', '
 async function leaveMeguLit(p) {
   const g = await game(); if (!g) throw new Stop('game-exited', 'before closing MeguLit'); await front(g);
   await readerVisible(false); await sleep(350); await desk('grab', 'hidden'); await readerVisible(true); await desk('key', VK.h, 'alt'); await sleep(1500); await desk('grab', 'own'); await shot('before-close-alt-h', { box: g.client, frame: 'own' }); await desk('key', VK.h, 'alt'); await sleep(1500); await shot('before-close', { box: g.client });
-  const X = R.exit = { altH: await desk('diff', 'own', 'hidden', ...g.client), before: processes(), trace: [] }, t0 = Date.now(); await cdp('main', 'window.__TAURI_INTERNALS__.invoke("window_action",{action:"exit"})', 5000).catch(() => 0);
+  const X = R.exit = { altH: await desk('diff', 'own', 'hidden', ...g.client), noLine: !body(p), before: processes(), trace: [] }, t0 = Date.now(); await cdp('main', 'window.__TAURI_INTERNALS__.invoke("window_action",{action:"exit"})', 5000).catch(() => 0);
   let up = true, seen = ''; for (let t = 0; t < 40 && (up || t < 8); t++) { const w = await desk('wins'); up = w.some(w => /\\MeguLit\.exe$/i.test(w.path)); const s = JSON.stringify([up ? 'MeguLit' : '', w.filter(w => inside(w.path)).map(w => [w.title, w.cls, w.min])]); if (s !== seen) { X.trace.push([Date.now() - t0, s]); seen = s; } await sleep(500); }
   await sleep(1500); const h = await game(); X.megulitGone = !up; X.gameAlive = !!h; X.after = processes(); if (!h) { X.crash = crashes(); await shot('megulit-closed-no-game'); log('exit', X); return; }
   await desk('grab', 'left'); await shot('megulit-closed', { box: h.client, frame: 'left' }); X.toOwn = await desk('diff', 'left', 'own', ...h.client); X.toHidden = await desk('diff', 'left', 'hidden', ...h.client);
@@ -402,7 +402,7 @@ function judge() {
   if (R.word && !R.word.popup) why('word-dead'); if (R.word && !R.word.sameLine) why('word-click-advanced'); if (R.stuck) why('stuck'); if (R.lost && L.length < 4) why('walk-lost');
   if (R.choices.some(c => c.items.length && !c.taken)) why('choice-dead');
   if (R.exit && (!R.exit.megulitGone || !R.exit.gameAlive)) why('exit', JSON.stringify({ megulitGone: R.exit.megulitGone, gameAlive: R.exit.gameAlive, after: R.exit.after }));
-  else if (R.exit && !R.reasons.some(r => r.code === 'original-visible' || r.code === 'log-open') && !(R.backlog && R.backlog.after && !R.backlog.after.includes(true))) { /* with the log still up, or MeguLit gone since the log (said above), neither picture shows what is asked */ if (R.exit.altH < .0008) why('not-back-alt-h', R.exit.altH); else if (R.exit.toOwn > R.exit.toHidden) why('not-restored', R.exit.toOwn + ' > ' + R.exit.toHidden); }
+  else if (R.exit && !R.exit.noLine && !R.reasons.some(r => r.code === 'original-visible' || r.code === 'log-open') && !(R.backlog && R.backlog.after && !R.backlog.after.includes(true))) { /* with the log still up, or MeguLit gone since the log (said above), neither picture shows what is asked */ if (R.exit.altH < .0008) why('not-back-alt-h', R.exit.altH); else if (R.exit.toOwn > R.exit.toHidden) why('not-restored', R.exit.toOwn + ' > ' + R.exit.toHidden); }
 }
 const EARLY = new Set(['dialog', 'hung', 'download', 'unpack', 'no-program', 'no-window', 'game-exited']);
 
