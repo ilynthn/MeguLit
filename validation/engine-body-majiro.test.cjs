@@ -72,3 +72,13 @@ test('文字流没给出正文：按引擎记录补交的那句一定给阅读�
  await new Promise(r=>setTimeout(r,900));
  assert.deepEqual(g.events.map(m=>m.hookSource).filter(Boolean),['退屈なのはいやよ？']);
 });
+
+/* 2026-12-24 同一部游戏：一条消息分两行出，文字流在行中间断开，后半截还连着下一条消息；后半截被当成新的一句，译文盖在第一行上 */
+test('文字流从一条消息的半截开始：阅读层拿到的是整条消息；整页文字里从头开始的那句不往前连',async t=>{
+ const g=live(t,UNSEEDED,{client:[1024,768]});g.hook.enabled=true;const said=()=>g.events.map(m=>m.hookSource).filter(Boolean),wait=()=>new Promise(r=>setTimeout(r,1000));
+ feed(g,body(1,0,10,100,600,'仕事場は風にいつもさ'));g.hook.deliverSource('仕事場は風にいつもさ','live');await wait();
+ feed(g,body(1,10,6,100,640,'らされている'),body(2,0,7,100,680,'場所にあった。'));g.hook.deliverSource('らされている場所にあった。','live');await wait();
+ assert.deepEqual(said(),['仕事場は風にいつもさ','仕事場は風にいつもさらされている場所にあった。']);
+ feed(g,body(3,0,3,100,720,'次だ。'));g.hook.deliverSource('次だ。','live');await wait();
+ assert.equal(said().length,3);assert.equal(said().at(-1),'次だ。');
+});

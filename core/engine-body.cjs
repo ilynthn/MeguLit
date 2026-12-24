@@ -98,6 +98,18 @@ function before(h,text){
  for(const p of page.slice(0,at+1))p.given=true;
  return out;
 }
+/* the text stream cuts by its own pauses, and a piece of it can begin in the middle of a message and run on into the next one (a Majiro game
+   nobody calibrated, cloud run: 「俺の仕事場は…さら」, then 「されている場所にあった。」 over two messages; the second was read as a line of its own, and its
+   translation lay on the first row). A message is one line: -> the text from the beginning of the message it starts in */
+function whole(h,text){
+ const page=h.engineBody?.page;if(!page?.length||!allowed(h))return text;
+ const bare=t=>String(t||'').replace(/[\s\u3000]+/g,''),want=bare(text);if(!want)return text;
+ let at=page.length,tail='';
+ while(at-->0&&tail.length<want.length)tail=bare(page[at].text)+tail;
+ if(tail.length<=want.length||!tail.endsWith(want))return text;
+ const rows=page.slice(at+1);for(const p of rows)p.given=true;
+ return rows.map(p=>p.text).join('');
+}
 /* the text is a message the engine has just put on the page and nobody read yet, whatever it says: 「…」 after 「…」 is the next piece of the
    sentence, not the last one drawn again (core/sentence-pieces.cjs) */
 function fresh(h,text){
@@ -195,4 +207,4 @@ function receive(h,line){
 }
 /* a line this module placed is on the game's page now */
 const standing=h=>!!h&&allowed(h)&&!!h.engineBody?.shown;
-module.exports={OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,turned,unsaid,reset};
+module.exports={whole,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,turned,unsaid,reset};
