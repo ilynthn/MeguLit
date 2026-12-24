@@ -50,14 +50,15 @@ static bool Measured(std::vector<unsigned char> code) {
   code.resize(0x200); LiveMakerBodySig::Hit h; const unsigned at = P(code.data());
   return LiveMakerBodySig::Measure({code.data(), at, 0x200, at, 0x200}, &h) && h.size == 0x14 && h.baseSize == 4 && h.border == 0x28 && h.shadow == 0x2c && h.baseBorder == 0x90 && h.baseShadow == 0x94;
 }
-// a wait of the engine's: its own two messages are taken, nothing else (PeekMessageA(window, 0x8ffe, 0x8fff), then Sleep)
-static volatile LONG Asked = 0, Over = 0; static DWORD AskedOn = 0;
+// the game's window on one thread; an animated picture on another, which paints the box once and then waits for its next frame
+static volatile LONG Asked = 0; static DWORD AskedOn = 0; static HANDLE Frame;
 static void Ask() { AskedOn = GetCurrentThreadId(); InterlockedIncrement(&Asked); }
-static DWORD WINAPI OwnWait(void *) {
-  HWND window = CreateWindowA("STATIC", "", WS_POPUP, 0, 0, 8, 8, nullptr, nullptr, nullptr, nullptr); MSG m;
-  while (!Over) { while (PeekMessageA(&m, window, 0x8ffe, 0x8fff, PM_REMOVE)) DispatchMessageA(&m); Sleep(1); }
+static DWORD WINAPI Window(void *) {
+  HWND window = CreateWindowA("STATIC", "", WS_POPUP | WS_VISIBLE | WS_DISABLED, -4000, -4000, 640, 480, nullptr, nullptr, nullptr, nullptr); MSG m;
+  while (GetMessageA(&m, nullptr, 0, 0) > 0) DispatchMessageA(&m);
   DestroyWindow(window); return 0;
 }
+static DWORD WINAPI Picture(void *box) { MSG m; PeekMessageA(&m, nullptr, 0, 0, PM_NOREMOVE); Drawn(*(Box *)box); SetEvent(Frame); Sleep(3000); return 0; }
 int main() {
   Check(Measured({0x85, 0xdb, 0x74, 8, 0x8b, 0x43, 0x14, 0x89, 0x47, 4, 0xeb, 5, 0x33, 0xc0, 0x89, 0x47, 4, 0x83, 0x7f, 4, 0, 0x75, 9, 0x8b, 0x46, 0x10, 0x8b, 0x40, 4, 0x89, 0x47, 4,
       0x83, 0x7b, 0x28, 0, 0x7d, 0x1d, 0x8b, 0x46, 0x10, 0x8b, 0x80, 0x90, 0, 0, 0, 3, 0xc0, 1, 7, 0x83, 0x7b, 0x2c, 0, 0x7d, 0x19, 0x8b, 0x46, 0x10, 0x8b, 0x80, 0x94, 0, 0, 0, 1, 7}), "the size, outline and shadow are read out of the measuring routine");
@@ -102,9 +103,11 @@ int main() {
   Check(Logged("body=", "size=20 color=ffff0000 pen=41,361,10;65,361,20;89,361,10"), "every letter has the size of its font, and stands on the row, not in the room for the reading");
   Check(Spoken.find('\n') == std::string::npos, "it is one row");
   Check(LiveMakerBody::OnScreen((const BYTE *)&box), "the box is on the screen"); box.at[0x30 / 4] = 0; Check(!LiveMakerBody::OnScreen((const BYTE *)&box), "put away it is not");
-  // Alt+H while the game waits like that: its line stood nowhere for 1 to 3 seconds
-  DWORD id = 0; HANDLE t = CreateThread(nullptr, 0, OwnWait, nullptr, 0, &id); Sleep(100);
-  Check(EngineBody::OnGameThread(id, Ask, true) && Asked == 1 && AskedOn == id, "the line is asked for again in a wait for the engine's own messages too, on its thread, once");
-  Over = 1; WaitForSingleObject(t, 2000);
+  // Alt+H after an animated picture painted the box: its line stood nowhere for 1 to 3 seconds
+  Fill(box, now, now.size()); LiveMakerBody::Box = (BYTE *)&box; LiveMakerBody::Hit.invalidate = P(&Ask); Frame = CreateEventA(nullptr, FALSE, FALSE, nullptr);
+  DWORD window = 0; HANDLE w = CreateThread(nullptr, 0, Window, nullptr, 0, &window); Sleep(200);
+  HANDLE t = CreateThread(nullptr, 0, Picture, &box, 0, nullptr); WaitForSingleObject(Frame, 2000);
+  Check(LiveMakerBody::AskAgain() && Asked == 1 && AskedOn == window, "the line is asked for again on the thread of the game's window, whoever painted it last");
+  PostThreadMessageA(window, WM_QUIT, 0, 0); WaitForSingleObject(w, 2000); WaitForSingleObject(t, 4000);
   return Result();
 }
