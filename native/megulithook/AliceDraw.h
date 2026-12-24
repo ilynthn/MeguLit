@@ -498,12 +498,17 @@ namespace AliceDraw
     static Glyph G[MaxGlyphs]; static int NG = 0, NextId = 0;
     static struct { int sp; unsigned m; } Bound[MaxBound]; static int NBound = 0;
 
-    // ---- strings held back, in the order the game drew them (the game's thread) ----
+    // ---- the message's strings as the game drew them, in its order (the game's thread). One that is held back or hidden went
+    // in as blanks; one that is `shown` is on the game's screen, and is kept so that it can be taken off it again ----
     enum { Metrics = 13, MaxHeld = 512, HeldFor = 1500 };
-    struct Held { int sp; long x, y; int len; int tm[Metrics]; char text[MaxPiece + 1]; };
+    struct Held { int sp; bool shown; long x, y; int len; int tm[Metrics]; char text[MaxPiece + 1]; };
     static Held Back[MaxHeld]; static int NBack = 0;
     static DWORD HeldAt = 0; static bool Late = false;   // Late: MeguLit did not take a line in time, nothing is held until it does
     static bool Broken = false;                          // the library did not take a kept string: nothing is held or hidden any more
+    static uint8_t Foreign[8192];                        // a bit a sprite: it has text in it that is not among the kept strings
+    static bool HasForeign(int sp) { return Foreign[(sp & 0xffff) >> 3] >> (sp & 7) & 1; }
+    static void SetForeign(int sp, bool on) { uint8_t &b = Foreign[(sp & 0xffff) >> 3]; const uint8_t bit = (uint8_t)(1 << (sp & 7)); b = on ? b | bit : b & ~bit; }
+    static bool Any(bool shown) { for (int i = 0; i < NBack; i++) if (Back[i].shown == shown) return true; return false; }
     static void Forget(int sp, bool all)
     {
       for (int i = NG - 1; i >= 0; i--) if (all || G[i].sp == sp) { PutSimple('x', G[i].id); G[i] = G[--NG]; }
@@ -561,15 +566,42 @@ namespace AliceDraw
     }
     static void GiveBackHeld()
     {
-      for (int i = 0; i < NBack; i++) if (!Redraw(Back[i]) && !Broken) Break();
-      NBack = 0;
+      for (int i = 0; i < NBack; i++) if (!Back[i].shown) { if (!Redraw(Back[i]) && !Broken) Break(); Back[i].shown = true; }
       PutSimple('h', 0);
+    }
+    // MeguLit has the line while the game's text is on the screen (the user hides it again, or the line was drawn before
+    // MeguLit had it): the text surfaces are emptied and the pens put back. Text that could not be brought back is not taken away
+    static bool Empty(int sp)
+    {
+      __try { const int x = TextPosX(sp), y = TextPosY(sp); TextClear(sp); SetTextPos(sp, (void *)(intptr_t)x, (void *)(intptr_t)y); return true; }
+      __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    }
+    static void HideShown()
+    {
+      for (int i = 0; i < NBound; i++) if (HasForeign(Bound[i].sp)) return;
+      for (int i = 0; i < NBack; i++) if (HasForeign(Back[i].sp)) return;
+      for (int i = 0; i < NBack; i++)
+      {
+        if (!Back[i].shown) continue;
+        if (!Empty(Back[i].sp)) { Break(); return; }
+        for (int j = i; j < NBack; j++) if (Back[j].sp == Back[i].sp) Back[j].shown = false;
+      }
+      PutSimple('h', 1);
+    }
+    // MeguLit is gone: the game gets its text back, and a next session starts from the next message
+    static void LetGo()
+    {
+      if (Any(false)) GiveBackHeld();
+      if (!NG && !NBound && !NBack) return;
+      for (int i = 0; i < NBack; i++) SetForeign(Back[i].sp, true);
+      Forget(0, true); Q = Queue{}; PutSimple('r');
     }
     // the game draws a frame: held strings MeguLit did not take, or the user wants to see, go into their sprites now
     static int __cdecl OnFrame()
     {
-      if (Hide) Late = false;
-      else if (NBack && (!On || !Hold || GetTickCount() - HeldAt >= HeldFor)) { Late = On && Hold; GiveBackHeld(); }
+      if (!On) LetGo();
+      else if (Hide) { Late = false; if (!Broken && Any(true)) HideShown(); }
+      else if (Any(false) && (!Hold || GetTickCount() - HeldAt >= HeldFor)) { Late = Hold != 0; GiveBackHeld(); }
       return FrameUpdate();
     }
     struct Run { bool mine, report; unsigned m; int index, len, color; long x0, y0, size; uint8_t text[MaxPiece]; };
@@ -614,12 +646,13 @@ namespace AliceDraw
     static Run Now;
     static int __cdecl OnTextDraw(int sp, void *text, void *tm)
     {
-      if (!On) { if (NBack) GiveBackHeld(); if (NG || NBound) { Forget(0, true); Q = Queue{}; PutSimple('r'); } return TextDraw(sp, text, tm); }
+      if (!On) { LetGo(); SetForeign(sp, true); return TextDraw(sp, text, tm); }
       Now.mine = Now.report = false;
-      if (!BeginSafe(sp, text, tm, Now)) return TextDraw(sp, text, tm);
+      if (!BeginSafe(sp, text, tm, Now)) { SetForeign(sp, true); return TextDraw(sp, text, tm); }
       if (FromVm && !VmProven && Now.report) VmProve(Now.m);
       if (Hide) Late = false;
-      bool hide = !Broken && (Hide || (Hold && !Late)) && NBack < MaxHeld && Keep(sp, text, tm, Back[NBack]);
+      const bool kept = !Broken && NBack < MaxHeld && Keep(sp, text, tm, Back[NBack]);
+      bool hide = kept && (Hide || (Hold && !Late));
       int result = 0;
       if (hide)
       {
@@ -629,12 +662,14 @@ namespace AliceDraw
         if (!hide) { SetTextPos(sp, (void *)(intptr_t)Back[NBack].x, (void *)(intptr_t)Back[NBack].y); Break(); }
       }
       if (!hide) result = TextDraw(sp, text, tm);
-      else { NBack++; HeldAt = GetTickCount(); }
+      else HeldAt = GetTickCount();
+      if (kept && !Broken) Back[NBack++].shown = !hide;
+      else SetForeign(sp, true);
       EndSafe(sp, Now, hide);
       return result;
     }
-    static int __cdecl OnTextClear(int sp) { if (On && (NG || NBound)) Forget(sp, false); return TextClear(sp); }
-    static int __cdecl OnDelete(int sp) { if (On && (NG || NBound)) Forget(sp, false); return Delete(sp); }
+    static int __cdecl OnTextClear(int sp) { if (NG || NBound || NBack) Forget(sp, false); SetForeign(sp, false); return TextClear(sp); }
+    static int __cdecl OnDelete(int sp) { if (NG || NBound || NBack) Forget(sp, false); SetForeign(sp, false); return Delete(sp); }
     static void Said(void *text, int type)
     {
       const char *s = Str(text);

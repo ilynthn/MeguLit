@@ -463,14 +463,29 @@ int main()
     Check(Sprites[9].ink == second, "a string that is not the message's is drawn as ever");
     S::OnTextClear(7); mode(1, 0); say(first, 7); say(second, 7); AliceDraw::Drain(); Logs.clear();
     AsksMore = 2; mode(0, 0); Sprites[7].ink.clear(); S::OnFrame(); AsksMore = 0; AliceDraw::Drain();
-    Check(Sprites[7].x == 96 && S::NBack == 0 && Logged("could not be drawn"), "drawing back fails halfway: the pen is where the game left it");
+    Check(Sprites[7].x == 96 && !S::Any(false) && Logged("could not be drawn"), "drawing back fails halfway: the pen is where the game left it");
     mode(1, 0); S::OnTextClear(7); say(first, 7);
     Check(Sprites[7].ink == first, "after a failure the game's text is not held any more");
     S::Broken = false; S::OnTextClear(7); mode(0, 1); AsksMore = 1; AliceDraw::Drain(); Logs.clear();
     say(first, 7); say(second, 7); AsksMore = 0; AliceDraw::Drain();
-    Check(Sprites[7].ink == first + second && Sprites[7].x == 96 && S::NBack == 0, "a library that asks for more than was kept: the first string is drawn by the game's own call, never missing");
+    Check(Sprites[7].ink == first + second && Sprites[7].x == 96 && !S::Any(false), "a library that asks for more than was kept: the first string is drawn by the game's own call, never missing");
     Check(Logged("hid=0") && !Logged("hid=1") && Logged("could not be drawn"), "and it is told as shown");
     S::Broken = false;
+    // the user shows the game's text and hides it again, over and over
+    S::OnTextClear(7); mode(1, 0); say(first, 7); say(second, 7); mode(0, 0); S::OnFrame(); AliceDraw::Drain(); Logs.clear();
+    mode(1, 0); S::OnFrame(); AliceDraw::Drain();
+    Check(Sprites[7].ink.empty() && Sprites[7].x == 96 && Logged("ev=hid v=1"), "hidden again: the line that was brought back is taken off the screen, the pen stays");
+    mode(0, 0); S::OnFrame();
+    Check(Sprites[7].ink == first + second && Sprites[7].x == 96, "and shown again: whole, each character once");
+    S::OnTextClear(7); say(first, 7); AliceDraw::Drain(); Logs.clear(); mode(1, 0); S::OnFrame(); AliceDraw::Drain();
+    Check(Sprites[7].ink.empty() && Logged("ev=hid v=1"), "a line drawn before MeguLit had it is hidden once it has");
+    mode(0, 0); S::OnFrame(); Check(Sprites[7].ink == first, "and comes back");
+    S::OnTextClear(7); S::OnTextDraw(7, &button, &font); say(first, 7); AliceDraw::Drain(); Logs.clear(); mode(1, 0); S::OnFrame(); AliceDraw::Drain();
+    Check(Sprites[7].ink == second + first && !Logged("ev=hid v=1"), "a sprite with other text of the game in it is not emptied");
+    S::OnTextClear(7); say(first, 7); InterlockedExchange(&AliceDraw::On, 0); S::OnFrame();
+    Check(Sprites[7].ink == blank + first && !S::NBack, "MeguLit is closed: the game has its text, nothing is kept");
+    InterlockedExchange(&AliceDraw::On, 1); mode(1, 0); S::OnFrame(); say(second, 7); mode(0, 0); S::OnFrame(); mode(1, 0); S::OnFrame();
+    Check(Sprites[7].ink == blank + first + blank + second, "opened again: a text it does not know is never emptied");
     // a message drawn one character a call, then a caption drawn the same way elsewhere that has the message's first character in it
     S::OnTextClear(7); S::OnTextClear(9); mode(1, 0); AliceDraw::Drain(); Logs.clear();
     auto draw = [&](const char *c, int sp) { Text t; t.p = c; S::OnTextDraw(sp, &t, &font); };
