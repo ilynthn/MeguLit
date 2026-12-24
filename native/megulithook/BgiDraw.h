@@ -155,7 +155,7 @@ static bool FindInImage(uintptr_t base) {
   if (!links && !BgiBody::Found) {
     sec = IMAGE_FIRST_SECTION(nt);
     for (int i = 0; i < nt->FileHeader.NumberOfSections && !BgiBody::Found; i++, sec++) if (sec->Characteristics & IMAGE_SCN_MEM_EXECUTE) BgiBody::FindOther((const unsigned char *)(base + sec->VirtualAddress), sec->Misc.VirtualSize);
-    if (BgiBody::Found) { Msg::Log("ToMe_DRAWRUN engine=bgi another build: link %p next=%x", (void *)(BgiBody::Text + BgiBody::Build.link), BgiBody::Build.next); return true; }
+    if (BgiBody::Found) { FreeAt = BgiBody::Text + BgiBody::Build.free; Msg::Log("ToMe_DRAWRUN engine=bgi another build: link %p next=%x", (void *)(BgiBody::Text + BgiBody::Build.link), BgiBody::Build.next); return true; }
   }
   if (links != 1) { Msg::Log("ToMe_DRAWRUN engine=bgi off: %d glyph link matches (want 1)", links); return false; }
   Site = link; LinkAt = link.call; FreeAt = frees == 1 ? freeAt : 0;
@@ -214,7 +214,7 @@ static bool ReadControl(){
  LeaveCriticalSection(&Lock);return allowed;
 }
 static void RefreshControl(){
- const bool found=BgiBody::Found&&(FreeAt||BgiBody::Own);EngineBody::Ready("bgi",found);
+ const bool found=BgiBody::Found&&FreeAt;EngineBody::Ready("bgi",found);
  const bool body=found&&EngineBody::Control();
  InterlockedExchange(&BgiBody::Hide,body&&Install()&&BgiBody::Install()?1:0);BgiBody::Return();
  if(!BgiBody::Own&&ReadControl()&&Install()){EnterCriticalSection(&Lock);if(Permitted)InterlockedExchange(&Observing,1);LeaveCriticalSection(&Lock);}
