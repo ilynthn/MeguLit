@@ -92,6 +92,7 @@ test('the first lines stay the game\'s and are read; then the hide comes on and 
 });
 
 test('while nobody knows where the game\'s text stands its translation is shown alone, at the edge the text is not at', () => {
+  assert.ok(JSON.parse(fs.readFileSync(path.join(__dirname, '../web/reader/modules.json'), 'utf8')).includes('apart-translation'), 'the reader loads what draws it');
   const r = rig(), apart = () => r.hook.state.hookTranslationApart || '';
   r.game(LINES[0], null, GAME, {type: 'layoutRows', source: LINES[0], rows: null, reason: 'no picture'});
   assert.deepEqual([r.aside(), apart()], [true, 'top'], 'no picture of the line: the original is the game\'s, the translation is there');
