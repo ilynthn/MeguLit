@@ -356,9 +356,33 @@ function modified(tokens, i) {
   }
   return '';
 }
+/* held in the heart only as what is held (不平を抱く, 計画を抱く); beside the verb they say something else: 抱いた感じ, 今夜抱く計画 */
+const HELD = /^(?:感じ|不平|不服|不快|盲信|過信|迷信|精神|説|信条|計画|目標|秘策|戦慄|殺気|あこがれ|うらみ|怨み|鬱憤|憤慨|郷愁|共鳴|畏敬|畏怖|屈辱|錯覚|ジレンマ|矛盾|悔い|疑|恐|懼)$/;
+/* held as by arms that are not there: 大自然に抱かれる, 自然の懐に抱かれる */
+const AROUND = /^(?:大自然|大海原|静寂|闇|宇宙|山々)$/;
+/* 計画を理由に抱く, 不快を承知で抱かれる: somebody is held, for or in spite of it */
+function heldAtHeart(tokens, i, before) {
+  const k = before.findIndex(t => surf(t) === 'を');
+  return HELD.test(objectOf(before)) && !before.slice(0, k).some((t, j) => ['に', 'で'].includes(surf(t)) && is(before[j + 1], '名詞') && (surf(before[j + 1]) !== '胸' || /^れ/.test(surf(tokens[i + 1]))));
+}
+function wrapped(tokens, i, before) {
+  if (!/^れ/.test(surf(tokens[i + 1])) || surf(before[0]) !== 'に') return false;
+  if (AROUND.test(surf(before[1]))) return true;
+  const whose = surf(before[2]) === 'の' ? surf(before[3]) : '';
+  return /^大?自然$/.test(whose) && surf(before[1]) === '胸' || /^(?:懐|中)$/.test(surf(before[1])) && (AROUND.test(whose) || /^(?:自然|大地|海|山|森)$/.test(whose)); // 大地の胸 may be a boy's
+}
+/* 疑問を拭えず、抱いたまま: the doubt of the clause before is what is held */
+function keptDoubt(tokens, i) {
+  if (surf(tokens[i + 1]) !== 'た' || surf(tokens[i + 2]) !== 'まま') return false;
+  let j = i - 1;
+  if (surf(tokens[j]) === '、') j--;
+  if (surf(tokens[j]) === 'に') j--;
+  return surf(tokens[j]) === 'ず' && /^(?:拭|晴ら)/.test(surf(tokens[j - 1])) && /^(?:疑問|疑念|疑い|疑惑)$/.test(objectOf(clauseBefore(tokens, j).filter(t => !is(t, '動詞'))));
+}
 function holdsFeeling(tokens, i) {
   const before = clauseBefore(tokens, i), object = objectOf(before), felt = k => FEELING.test(nounAt(before, k)) || WRAP.test(surf(before[k])) && before.slice(k + 1).some(t => FEELING.test(surf(t)));
-  if (object && object !== '両方') return FEELING.test(object) || WRAP.test(object) && before.some(t => FEELING.test(surf(t)));
+  if (wrapped(tokens, i, before) || keptDoubt(tokens, i)) return true;
+  if (object && object !== '両方') return FEELING.test(object) || heldAtHeart(tokens, i, before) || WRAP.test(object) && before.some(t => FEELING.test(surf(t)));
   /* the particle after it, nearest the verb: 疑問も, 疑問とか, 畏敬の念でも */
   const topic = k => TOPIC.has(k ? surf(before[k - 1]) : '') || ['とか', 'でも'].includes(surf(before[k - 1]) + surf(before[k - 2]));
   if (before.some((t, k) => felt(k) && !QUOTED.test(surf(t)) && topic(k))) return true;
