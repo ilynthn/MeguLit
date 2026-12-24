@@ -5,7 +5,10 @@
      shown   1 while the text window stands. The routine that takes it away (textoff, the right-click menu, the built-in backlog,
              save and load, a picture effect with erasetextwindow 1) begins with a test of it for 1 and writes 0.
      hidden  1 between the script's texthide and textshow: the window's text alone is away. Not in the oldest builds.
-   code, data: [{va,bytes}] -> {shown,hidden}, addresses; 0 = not found. */
+     lookback 1 while the built-in backlog (lookback) runs. It is a loop of its own that puts the text window up again for the old
+             page it draws, so `shown` alone says the line is still there. The loop is the routine that reads the colour lookbackcolor
+             sets; it writes 1 when it starts and 0 at each way out. The other routines read that global, or put 0 there for a new game.
+   code, data: [{va,bytes}] -> {shown,hidden,lookback}, addresses; 0 = not found. */
 const absolute=(b,q)=>b[q]===0xa3?b.readUInt32LE(q+1):b[q]===0x89&&(b[q+1]&0xc7)===5||b[q]===0xc7&&b[q+1]===5&&b.readUInt32LE(q+6)<=1?b.readUInt32LE(q+2):0;
 function shownIn(code){
  const hits=[];
@@ -30,8 +33,37 @@ function commandAt(code,data,name){
  return at.length===1?at[0]:null;
 }
 function firstStore(hit){if(hit)for(let q=hit.i;q+10<=hit.w.bytes.length&&q<hit.i+0x100;q++){const g=absolute(hit.w.bytes,q);if(g)return g;}return 0;}
+/* where the routine around `at` starts and the next one does: an address some call names, after the padding or the end of another one */
+function routineAt(starts,at,size){let from=0,to=size;for(const s of starts)if(s<=at)from=Math.max(from,s);else to=Math.min(to,s);return [from,to];}
+function lookbackIn(code,colour){
+ const found=new Set();
+ if(colour)for(const w of code){const b=w.bytes,starts=new Set(),reads=[],done=new Set();
+  for(let i=1;i+5<=b.length;i++){
+   if(b[i-1]===0xe8){const t=i+4+b.readInt32LE(i);if(t>0&&t<b.length&&[0x90,0xcc,0xc3].includes(b[t-1]))starts.add(t);}
+   if(b.readUInt32LE(i)===colour&&!storeOf(b,i)&&!(b[i-2]===0xc7&&b[i-1]===5))reads.push(i);}
+  for(const at of reads){const [from,to]=routineAt(starts,at,b.length);if(done.has(from))continue;done.add(from);
+   for(let i=from+2;i+8<=to;i++)if(storeOf(b,i)){const g=b.readUInt32LE(i);if(!found.has(g)&&onlyIn(code,w,from,to,g))found.add(g);}}}
+ return found.size===1?[...found][0]:0;
+}
+const storeOf=(b,i)=>i>=2&&(b[i-1]===0xa3||b[i-2]===0x89&&(b[i-1]&0xc7)===5||b[i-2]===0xc7&&b[i-1]===5&&i+8<=b.length&&b.readUInt32LE(i+4)<=1);
+/* written three times or more in this routine and never read there; read by another one, which writes nothing but 0 */
+function onlyIn(code,w,from,to,g){
+ let writes=0,reads=0;
+ for(const c of code)for(let i=2;i+4<=c.bytes.length;i++){if(c.bytes.readUInt32LE(i)!==g)continue;
+  const inside=c===w&&i>=from&&i<to,store=storeOf(c.bytes,i);
+  if(inside?!store:store&&(c.bytes[i-2]!==0xc7||c.bytes.readUInt32LE(i+4)))return false;
+  if(inside)writes++;else if(!store)reads++;}
+ return writes>=3&&reads>0;
+}
+/* the first global a command writes without having read it: an older build keeps its place in the script in one it reads and writes on the way */
+function ownStore(hit){
+ if(hit)for(let q=hit.i+4;q+10<=hit.w.bytes.length&&q<hit.i+0x100;q++){const b=hit.w.bytes,g=absolute(b,q);if(!g)continue;
+  let read=false;for(let k=hit.i+4;k<q&&!read;k++)read=b.readUInt32LE(k)===g;
+  if(!read)return g;}
+ return 0;
+}
 function find(code,data){
  const g=new Set(shownIn(code).map(h=>h.g)),off=firstStore(commandAt(code,data,'texthide'));
- return {shown:g.size===1?[...g][0]:0,hidden:off&&off===firstStore(commandAt(code,data,'textshow'))?off:0};
+ return {shown:g.size===1?[...g][0]:0,hidden:off&&off===firstStore(commandAt(code,data,'textshow'))?off:0,lookback:lookbackIn(code,ownStore(commandAt(code,data,'lookbackcolor')))};
 }
-module.exports={find,shownIn,commandAt};
+module.exports={find,shownIn,commandAt,ownStore,lookbackIn,routineAt};

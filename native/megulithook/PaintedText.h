@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The characters of a message window put together from the pieces it was drawn with in one frame (WolfBody.h, DxLibBody.h):
 //   - an outline or a shadow is the same character drawn before, a step beside: only the last one counts;
-//   - small characters over a row are the reading of the characters under them.
+//   - small characters over a row are the reading of the characters under them (or known to be one: reading, DxTextLane.h).
 #pragma once
 #include <cstdlib>
 #include <string>
 #include <vector>
 #include "BodyPage.h"
 namespace PaintedText {
-struct Letter { EngineBody::Cell at; long size; unsigned rgb; };
+struct Letter { EngineBody::Cell at; long size; unsigned rgb; bool reading = false; }; // reading: the caller knows it is one
 inline void Add(std::vector<Letter> &all, const EngineBody::Cell &c, long size, unsigned rgb) {
   const long near_ = size / 10 > 2 ? size / 10 : 2;
   for (Letter &l : all)
@@ -20,7 +20,7 @@ inline BodyPage::Frame Frame(const std::vector<Letter> &all, int width, int heig
   BodyPage::Frame f; f.width = width; f.height = height;
   std::vector<bool> reads(all.size(), false);
   for (size_t i = 0; i < all.size(); i++) {
-    const Letter &r = all[i];
+    const Letter &r = all[i]; if (r.reading) { reads[i] = true; continue; } // over characters still to be typed, too
     for (const Letter &b : all) // a bigger character just below it, not further to the side than its own width
       if (r.size * 10 <= b.size * 7 && b.at.y >= r.at.y + r.size / 2 && b.at.y - r.at.y <= r.size * 2 && r.at.x + r.at.w > b.at.x - b.at.w && r.at.x < b.at.x + b.at.w * 2) { reads[i] = true; break; }
   }

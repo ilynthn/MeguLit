@@ -71,6 +71,12 @@ test('a line of a game whose window DC is black (flip model) is read from the wi
   assert.equal(c.sent?.rows?.length, 2, JSON.stringify(c.sent)); fitted(c);
 });
 
+test('a calibration of such a game takes its pictures through one capture session, closed when the calibration ends', { skip: !windows, timeout: 400000 }, t => {
+  const c = replay(t).HELPER;
+  assert.deepEqual(c.during, ['start'], 'two lines, one helper: a helper for every picture took a processor core for the start of every line');
+  assert.deepEqual(c.after, ['start', 'end']);
+});
+
 test('on a page the line before stays on screen: only the new line\'s rows are sent', { skip: !windows, timeout: 400000 }, t => {
   const c = replay(t).PAGE;
   assert.equal(c.sent.rows.length, 1, JSON.stringify(c.sent));

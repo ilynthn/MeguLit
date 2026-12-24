@@ -7,7 +7,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const Profiles=require('../core/profiles/index.cjs'),ED=require('../core/engine-draw.cjs'),B=require('../core/engine-body.cjs');
 const {HookNative}=require('../core/hook-native.cjs');
 const {live,throughBridge}=require('./helpers/engine-body-live.cjs');
-const ENGINES=['wolf','livemaker','dxlib','ddsystem','lightvn','horkeye','med','qlie','luca','rugp','malie','nexas'];
+const ENGINES=['wolf','livemaker','dxlib','ddsystem','lightvn','horkeye','med','qlie','luca','silky','rugp','malie','nexas'];
 const row=(n,x,y)=>Array.from({length:n},(_,i)=>`${x+i*24},${y},24`).join(';');
 const body=(e,m,at,n,x,y,text)=>`ToMe_DRAWRUN engine=${e} body=${m} at=${at} canvas=640,480 size=24 color=ffffffff pen=${row(n,x,y)} text=${text}`;
 const unseeded=(engine,ready)=>Profiles.profileFor({engine,exe:'game.exe',...(ready&&{layoutReady:engine})});
@@ -27,6 +27,21 @@ for(const engine of ENGINES){
   const skip=new RegExp(q.autoSelectSkip.join('|'));
   assert.equal(skip.test('MeguLitBody'),false);
   for(const other of ['Wolf RPG','LiveMaker','GetGlyphOutlineA','TextOutA','Malie5','malie_6','NeXAS5'])assert.equal(skip.test(other),true,other);
+ });
+
+ test(`${engine}：别的钩子先交出同一句、又能写回，也不抢着用它：等引擎侧自己的那条`,()=>{
+  const {HookControl}=require('../core/hook-control.cjs'),picked=[];
+  const run=(layout,threads)=>{
+   const hooks=bridge(unseeded(engine,layout),{state:{hookThreads:threads},gamePid:()=>1,configure(){},select:id=>picked.push(id)});
+   const state={bound:true,coverEnabled:true,processName:'game',hookThreads:threads};
+   const control=new HookControl({state,hooks,preferences:{hookAutoStart:true,hookHide:true,hookProfile:'read'},send(){},notify(){},save(p){this.preferences=p;}});
+   control.running=true;control.apply();return hooks.preferredThread;
+  };
+  const other={id:'1:2:0',code:'ENHQ4@1000:game.exe',name:'EmbedOther',embeddable:true,sample:'朝が来た。'};
+  const own={id:'9:0:0',code:'HVXN0@2000:hook.dll',name:'MeguLitBody',embeddable:true,hideOnly:true,sample:'朝が来た。'};
+  assert.equal(run(true,[other]),undefined);
+  assert.equal(run(true,[other,own]),own.id);
+  assert.equal(run(false,[other]),other.id);
  });
 
  test(`${engine}：有种子的游戏照旧用原来的文本流，不会自动换到引擎侧自己的那条`,()=>{
@@ -105,4 +120,7 @@ for(const engine of ENGINES){
 test('库里写的引擎名都认得出来',()=>{
  for(const [name,id] of [['Wolf RPG','wolf'],['Wolf RPG Editor','wolf'],['LiveMaker','livemaker'],['DxLib','dxlib'],['DDSystem','ddsystem'],['Bootup','ddsystem'],['Light.vn','lightvn'],['LightVN','lightvn'],['QLIE','qlie'],['Luca System','luca'],['MED','med'],['HorkEye','horkeye'],['rUGP (AGES 7.0)','rugp'],['rUGP (age)','rugp']])
   assert.equal(unseeded(name).engine,id,name);
+ /* a family of programs: only the ones whose text the engine side finds become `silky` */
+ for(const name of ["Silky's",'AI6WIN'])assert.notEqual(unseeded(name).engine,'silky',name);
+ assert.equal(unseeded('silky').engine,'silky');
 });

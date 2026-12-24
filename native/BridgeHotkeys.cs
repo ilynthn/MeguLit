@@ -89,8 +89,9 @@ public static class BridgeHotkeys {
     [DllImport("user32.dll")] static extern bool PostThreadMessage(uint thread,uint msg,UIntPtr w,IntPtr l);
     [StructLayout(LayoutKind.Sequential)] struct HookMsg{public IntPtr hwnd;public uint message;public UIntPtr wParam;public IntPtr lParam;public uint time;public int x,y;}
     [StructLayout(LayoutKind.Sequential)] struct MouseInfo{public int X,Y;public uint mouseData,flags,time;public UIntPtr extra;}
-    /* slots whose mouse button fired, read by the bridge's main loop */
-    public static readonly ConcurrentQueue<int> Fired=new ConcurrentQueue<int>();
+    /* slots whose key or mouse button fired and when it went down (the hook's time, GetTickCount as Msg.time), read by the bridge's main loop */
+    public struct Press{public int Slot;public uint Time;}
+    public static readonly ConcurrentQueue<Press> Fired=new ConcurrentQueue<Press>();
     /* set by the bridge: the bound game (or MeguLit's own layer) is the window in front */
     public static Func<bool> InFront=delegate{return false;};
     static readonly LowLevelProc Proc=HookProc;
@@ -117,7 +118,7 @@ public static class BridgeHotkeys {
                     if(button!=0){
                         /* the release of a press MeguLit took is taken too, wherever the pointer is now */
                         if(!down&&Swallowed[button]){Swallowed[button]=false;return (IntPtr)1;}
-                        if(down&&!Paused){int slot=MouseSlot(button,ModsNow());if(slot>=0&&InFront()){Swallowed[button]=true;Fired.Enqueue(slot);return (IntPtr)1;}}
+                        if(down&&!Paused){int slot=MouseSlot(button,ModsNow());if(slot>=0&&InFront()){Swallowed[button]=true;Fired.Enqueue(new Press{Slot=slot,Time=info.time});return (IntPtr)1;}}
                     }
                 }
             }
@@ -171,7 +172,7 @@ public static class BridgeHotkeys {
             if(code>=0){
                 var info=(KeyInfo)Marshal.PtrToStructure(l,typeof(KeyInfo));int slot;
                 int d=KeyDecision((uint)w.ToInt64(),info.vkCode,ModsNow(),KeyState,KeyLive,InFront(),Paused,out slot);
-                if(d==2)Fired.Enqueue(slot);
+                if(d==2)Fired.Enqueue(new Press{Slot=slot,Time=info.time});
                 if(d!=0)return (IntPtr)1;
                 if(TypeIntoReader((uint)w.ToInt64(),info.vkCode,info.scanCode))return (IntPtr)1;
             }

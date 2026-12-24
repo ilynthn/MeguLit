@@ -110,6 +110,12 @@ int main() {
   Clear(); Write(Box, L"設定", Role::Other, 0, 0); Frame_(); Check(Painted() == 2, "so is what another command writes into the window");
   Clear(); Write(Box, L"一", Role::Body, 0, 0); Frame_(); Check(Painted() == 0, "the next line is ours again"); Write(Box, L"\uE000", Role::Body, 26, 0); Frame_(); Check(Painted() == 2, "a character the reader does not have: the whole page is the game's");
   Clear(); Write(Box, L"二", Role::Body, 0, 0); Frame_(); Clear(Other); Write(Other, L"三", Role::Body, 0, 0); Frame_(); Frame_(Other); Check(Painted() == 1 && Painted(Other) == 0, "another window speaks: the first is given back");
+  // more objects than slots: the one pushed out had its character left unpainted; at its next turn the game paints it again
+  { static Text_ More[MaxObjects]; for (Text_ &t : More) Setup(t);
+    for (int i = 0; i < MaxObjects - 2; i++) Write(More[i], L"名", Role::Name, 0, 0);
+    Slot(Other.object, false)->used = 1; Write(More[MaxObjects - 2], L"名", Role::Name, 0, 0); Check(!Slot(Other.object, false), "a window not heard from for longest loses its slot");
+    Frame_(Other); Check(Painted(Other) == 1, "pushed out with its character unpainted: the game paints it at its next turn");
+    for (Text_ &t : More) { Clear(t); } }
   Logs.clear(); host_connected = false; Frame_(Other); Check(Painted(Other) == 1, "MeguLit is gone: the game draws");
   printf("%d checks, %d failures\n", Checks, Failures);
   return Failures;

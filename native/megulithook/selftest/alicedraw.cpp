@@ -594,6 +594,13 @@ int main()
     Check(Sprites[9].ink == second && Logs.empty(), "the title's menu is the game's: drawn, and nothing is told");
     AliceDraw::VmSaid(first.c_str(), first.size()); { Text t; t.p = first.c_str(); S::OnTextDraw(7, &t, &font); } AliceDraw::Drain();
     Check(Sprites[7].ink == blank && Logged("on: the script machine") && Logged("ev=msg m=1") && Logged("ev=g m=1 hid=1"), "the first message is told with its text and place, and held");
+    // S48: the numbers of a card that still waits under the picture, then the sentence
+    S::OnTextClear(7); AliceDraw::Drain(); Logs.clear(); S::ScreenW = 800; S::ScreenH = 300; mode(1, 0);
+    AliceDraw::VmSaid(second.c_str(), second.size()); AliceDraw::VmSaid(first.c_str(), first.size());
+    Sprites[14] = Sprite(); S::OnTextDraw(14, &button, &font); S::ScreenH = 600; { Text t; t.p = first.c_str(); S::OnTextDraw(7, &t, &font); } AliceDraw::Drain();
+    Check(Sprites[14].ink == second && !Logged("ev=g m=2 "), "what is drawn outside the picture is not the message's: the game keeps it, and it is not read into the sentence");
+    Check(Logged("ev=g m=3 hid=1"), "the sentence after it is");
+    S::OnTextClear(14); S::ScreenW = S::ScreenH = 0;
     S::FromVm = false; AliceDraw::VmProven = false;
     InterlockedExchange(&AliceDraw::On, 0); mode(0, 0); S::Forget(0, true);
     DeleteDC(PenDc);
@@ -696,6 +703,14 @@ int main()
     Logs.clear(); Layers.erase(9000); frames(10); Check(Logged("5000:0:1:") && Logged("5001:1:1:") && !Logged("ev=gone"), "the page is closed: they are back");
     Logs.clear(); Layers[5000].show = Layers[5001].show = false; frames(8); Check(Logged("ev=gone ids=5000,5001"), "the window is hidden: gone");
     Layers[5000].show = Layers[5001].show = true; frames(10); CoverCalls(false); S::Rate = S7Rate;
+    // the buttons beside the message are the sprites the script asks about the pointer
+    CoverCalls(true); S::PtIn = S::PtInRect = [](int, int, int) { return 0; };
+    Layers = {{5000, {50, true, true, 0}}, {5001, {50, true, true, 0}}, {5030, {60, true, true, 0}}, {5031, {60, false, true, 0}}, {9000, {40, true, false, 0}}};
+    Logs.clear(); for (int sp : {5030, 5031, 9000}) S::OnPtIn(sp, 0, 0); frames(16);
+    { char want[80]; sprintf_s(want, "ev=btn i=0 n=1 at=%d:%d:%d:%d", S7PageX(5030), S7PageY(5030), S7PageW(5030), S7PageH(5030));
+      Check(Logged(want), "a button the script watches is told with its place; a hidden one and the message's own window are not"); }
+    Logs.clear(); Layers[5030].show = false; frames(16); Check(Logged("ev=btn i=0 n=0"), "the button is put away: told");
+    CoverCalls(false);
     Logs.clear(); S::OnDelete(5000); S::OnDeleteAll(); AliceDraw::Drain();
     Check(Logged("ev=gone ids=5000,5001") && AliceDraw::NP == 0, "sprites that are deleted are gone");
     // two dashes in a row are one sprite, set by its size: they are the message's, and what follows them is still found

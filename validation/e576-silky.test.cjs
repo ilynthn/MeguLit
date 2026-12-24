@@ -88,3 +88,20 @@ test('AI5WIN TEXT and SYSTEM_TEXT stay separate through expressions and string o
  const v0=ai5Mes(ai5Code([[1,{s:'風です'}],[2,{c:[1]}],[0]]),0);
  assert.deepEqual(semantic(t,v0).map(r=>r.text),['風です']);
 });
+test('the later programs: an index of its own form, the text in tables beside the script, known by the folder and by the first bytes',t=>{
+ const indexed=files=>{const names=Object.keys(files),packed=names.map(n=>F.lzssLiterals(files[n])),length=names.reduce((n,x)=>n+13+x.length,0),idx=[];let off=4+length;
+  names.forEach((n,i)=>{const nb=Buffer.from(n,'latin1');for(let j=0;j<nb.length;j++)nb[j]=(nb[j]-(nb.length-j))&255;idx.push(Buffer.from([nb.length]),nb,u32be(packed[i].length),u32be(files[n].length),u32be(off));off+=packed[i].length;});
+  return Buffer.concat([u32(length),...idx,...packed]);};
+ const map=lines=>{const ids=Object.keys(lines),head=[u32(ids.length)],text=[];let off=4+ids.length*8;for(const id of ids){const b=Buffer.from(lines[id]+'\0','utf16le');head.push(u32(+id),u32(off));text.push(b);off+=b.length;}return Buffer.concat([...head,...text]);};
+ const script=mes([[0x33,'bg01.akb'],[0x00]],{hdr:'silky'}),table=map({0:'夜の庭だ。',1:'静かな\\r にわ \\r庭で、\\n犬が鳴く。',7:'\\iおやすみ\\i'});
+ const d=tmp(t);F.writeTree(d,{'script.arc':indexed({'S01_01.MES':script}),'data.arc':indexed({'S01_01_J.MAP':table,'S01_01_E.MAP':map({0:'A garden.'}),'NAME_J.MAP':map({0:'犬'})}),'game.exe':'MZ'});
+ const a=silky.listAny(path.join(d,'script.arc'));assert.equal(a.kind,'indexed');assert.deepEqual(a.list.map(e=>e.name),['S01_01.MES']);
+ assert.equal(silky.readEntry(path.join(d,'script.arc'),a.kind,a.list[0]).toString('hex'),script.toString('hex'));
+ assert.equal(library.engineOf(d)?.name,"Silky's");
+ assert.deepEqual(silky.engine.scenes(d).flatMap(s=>silky.parse(s.read()).lines),['夜の庭だ。','静かな庭で、\n犬が鳴く。','おやすみ'],'the Japanese table alone, without the readings');
+ const {archiveInfo,fingerprint}=require('../services/engine-fingerprint.cjs'),magic=n=>fs.readFileSync(path.join(d,n)).subarray(0,16).toString('hex');
+ assert.equal(archiveInfo('data.arc',magic('data.arc')).engine,'silkys');assert.equal(fingerprint({archives:[{name:'script.arc',magic:magic('script.arc')}]})?.engine,'silkys');
+ assert.equal(archiveInfo('data.arc','05000000'+'41'.repeat(12)).engine,null);
+ /* another engine's script.arc says nothing */
+ const other=tmp(t);F.writeTree(other,{'script.arc':Buffer.alloc(400,7),'data.arc':Buffer.alloc(400,7),'game.exe':'MZ'});assert.notEqual(library.engineOf(other)?.name,"Silky's");
+});

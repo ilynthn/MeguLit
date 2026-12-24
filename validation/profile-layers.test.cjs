@@ -36,6 +36,16 @@ test('a game without a library engine takes the engine diff from its first engin
  h.learnEngine('cs2');assert.equal(h.profile.engine,'kirikiri','a known engine is never replaced');
 });
 
+/* 2026-12-25 徒花異譚 opened a second time: the exe hash was known at once, so nothing made the profile again after the engine side named
+   the engine; the family name of the library ("Silky's") has no engine file and stood in the way. Nothing was hidden for the whole session. */
+test('a library engine name without an engine file gives way to the engine the hook named, also when the exe hash was known first',()=>{
+ const {h}=hook();const input={exe:'D:/g/GSIWin.exe',title:'x',engine:"silkys",exeSha256:'12'.repeat(32)};h.setProfile(Profiles.profileFor(input),input);
+ assert.equal(h.profile.layers,'core+engine-uncalibrated');
+ h.learnEngine('silky');h.layoutFound('silky');
+ assert.equal(h.profile.engine,'silky');assert.equal(h.profile.layers,'core+engine+engine-uncalibrated+engine-uncalibrated-ready');
+ assert.equal(h.bridgeProfile().engineAlone,true,'the original is hidden from the first line');
+});
+
 test('page/hide knobs: null keeps the kernel rule, a diff value wins for that game only',()=>{
  const {h}=hook();const base=Profiles.profileFor({});const withP=(k,v)=>Object.freeze({...base,[k]:Object.freeze({...base[k],...v})});
  h.enabled=true;h.pageMode={mode:'adv',engine:'krkr'};assert.equal(h.drawsHidden,true);

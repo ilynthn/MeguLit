@@ -118,6 +118,8 @@ function choiceLines(captions){
  for(let i=0;i<all.length;i+=64)out.push('#alice choices '+all.slice(i,i+64).join(''));
  return out;
 }
+/* the size of the picture, for the observer of a game that draws its strings into sprites: what is drawn beyond it is no message */
+function screenLine(exe,lines){const v=lines.some(l=>l.startsWith('#alice sact '))?viewOf(exe):null;return v?['#alice screen w='+v[0]+' h='+v[1]]:[];}
 function viewOf(exe){
  try{return require('../services/original-engines/system4-hll.cjs').viewOf(path.dirname(exe));}catch{return null;}
 }
@@ -127,6 +129,7 @@ const GLYPHS=/^g m=(\d{1,10}) hid=([01]) g=([\d:,-]{1,360})(?: c=([0-9a-f]{6}))?
 const GONE=/^gone ids=([\d,]{1,400})$/;
 const MSG=/^msg m=(\d{1,10}) win=(-?\d{1,6}) text=([^\u0000-\u001f]{0,400})$/u;
 const OPTION=/^opt i=(\d{1,2}) n=(\d{1,2})(?: at=(-?\d{1,5}):(-?\d{1,5}):(\d{1,5}):(\d{1,5})(?: c=([0-9a-f]{6}))? text=([^\u0000-\u001f]{1,120}))?$/u;
+const BUTTON=/^btn i=(\d{1,2}) n=(\d{1,2})(?: at=(-?\d{1,5}):(-?\d{1,5}):(\d{1,5}):(\d{1,5}))?$/;
 const blank=ch=>/^[\s　]$/u.test(ch);
 /* a quoted line is whole when its bracket is closed */
 const closed=t=>/^[「『（(].*[」』）)]$/u.test(t);
@@ -141,14 +144,14 @@ const menuOf=([sw,sh],list)=>list.length?{items:list.map(({text,box:[x,y,w,h]})=
    say(text) gets the page's sentence once: at once when its quote is closed, else when the window has been still for `quiet` ms
    (the script hands the next row over only after the row before it) */
 class AliceLive{
- constructor({view,emit,choices=()=>{},say=()=>{},captions=()=>[],talk=()=>[],quiet=250,timers={set:setTimeout,clear:clearTimeout}}){
+ constructor({view,emit,choices=()=>{},buttons=()=>{},say=()=>{},captions=()=>[],talk=()=>[],quiet=250,timers={set:setTimeout,clear:clearTimeout}}){
   this.viewed=typeof view==='function'?view:()=>view;this.view=null;
   this.emit=emit;this.say=say;this.quiet=quiet;this.timers=timers;
   this.parts=new Map();   // part -> {m,index,chars,x,y,w,h,text,hid}
   this.pieces=new Map();  // piece -> how many characters it has to show
   this.page=null;         // what is in the window now: {first,line,sent,said}
   this.line=0;this.timer=null;this.telling=null;
-  this.offer=choices;this.captions=captions;this.known=null;this.options=[];this.menu='';this.speaker='';
+  this.offer=choices;this.captions=captions;this.known=null;this.options=[];this.pressed=buttons;this.keys=[];this.menu='';this.speaker='';
   this.battle=talk;this.openings=null;this.shouts='[]';this.shout=0;
  }
  feed(raw){
@@ -166,6 +169,14 @@ class AliceLive{
    if(!i)this.options=[];
    if(m[8])this.options.push({text:m[8],box:[m[3],m[4],m[5],m[6]].map(Number),...(m[7]?{color:m[7]}:{})});
    if(!n||i===n-1)this.choices();
+   return;
+  }
+  /* the buttons the game has on the screen beside its message, all of them at once */
+  if((m=BUTTON.exec(body))){
+   const i=Number(m[1]),n=Number(m[2]);
+   if(!i)this.keys=[];
+   if(m[3])this.keys.push(m.slice(3,7).map(Number));
+   if((!n||i===n-1)&&this.sized())this.pressed({sw:this.view[0],sh:this.view[1],rects:this.keys});
    return;
   }
   if((m=GLYPHS.exec(body))){
@@ -433,4 +444,4 @@ class AliceReader{
  feed(raw){this.live.feed(raw);this.page.feed(raw);}
  reset(){this.live.reset();this.page.reset();}
 }
-module.exports={controlLines,choicesOf,talkOf,choiceLines,viewOf,scriptOf,AliceLive,AlicePage,AliceReader};
+module.exports={controlLines,screenLine,choicesOf,talkOf,choiceLines,viewOf,scriptOf,AliceLive,AlicePage,AliceReader};

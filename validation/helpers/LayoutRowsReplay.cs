@@ -91,10 +91,19 @@ static class LayoutRowsReplay {
     answers.Add(new{sent,text=d.Text,advances=d.Advances,truth=new{pens=d.Pens,cross=d.Cross,breaks=d.Breaks}});}
    Console.WriteLine("WINDOW "+Json.Serialize(new{lines=answers}));}
  }
- /* FLIP: a window whose DC and print are black, as a flip-model game's are; its picture comes from the WGC helper alone, 600 ms each.
+ /* FLIP: a window whose DC and print are black, as a flip-model game's are; its picture comes from the WGC helper alone, which takes 600 ms to start.
     This program, copied beside itself under the helper's name, stands in for it. */
  static string Beside(string name){return System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory,name);}
- static int Helper(string[] args){Thread.Sleep(600);System.IO.File.Copy(Beside("flip.png"),args[Array.IndexOf(args,"--out")+1],true);return 0;}
+ static void Note(string what){System.IO.File.AppendAllText(Beside("helper.log"),what+"\n");}
+ static int Helper(string[] args){Note("start");
+  if(Array.IndexOf(args,"--session")>=0){Thread.Sleep(600);
+   using(var input=new System.IO.BinaryReader(Console.OpenStandardInput()))using(var output=new System.IO.BinaryWriter(Console.OpenStandardOutput())){
+    try{for(;;){input.ReadInt64();int w=input.ReadInt32(),h=input.ReadInt32();
+     using(var shot=new Bitmap(Beside("flip.png"))){var data=shot.LockBits(new Rectangle(0,0,w,h),ImageLockMode.ReadOnly,PixelFormat.Format32bppRgb);var px=new byte[w*h*4];
+      System.Runtime.InteropServices.Marshal.Copy(data.Scan0,px,0,px.Length);shot.UnlockBits(data);output.Write(1L);output.Write(w);output.Write(h);output.Write(px);output.Flush();}}}
+    catch(System.IO.EndOfStreamException){}}
+   Note("end");return 0;}
+  Thread.Sleep(600);System.IO.File.Copy(Beside("flip.png"),args[Array.IndexOf(args,"--out")+1],true);return 0;}
  static void Flip(string[] line){
   System.IO.File.Copy(System.Reflection.Assembly.GetExecutingAssembly().Location,Beside("MeguLitWgcShot.exe"),true);
   using(var picture=Scene(false))using(var form=new Quiet{ClientSize=new Size(W,H),FormBorderStyle=FormBorderStyle.None,ShowInTaskbar=false,BackColor=Color.Black}){
@@ -108,7 +117,10 @@ static class LayoutRowsReplay {
    boxes.Clear();using(var empty=Scene(false))empty.Save(Beside("flip.png"),ImageFormat.Png);sent=null;var asked=DateTime.UtcNow;
    CaptureSchedule.For(form.Handle).Next();mask.CalibrateLine("「次の台詞は隠されていて画面には何も出てこない」",true);
    for(var end=asked.AddSeconds(20);sent==null&&DateTime.UtcNow<end;Thread.Sleep(16)){mask.Tick(form.Handle,0,0,W,H,true,0,0);Application.DoEvents();}
-   if(sent!=null)sent["waited"]=(DateTime.UtcNow-asked).TotalMilliseconds;Print("GONE",sent,null);}
+   if(sent!=null)sent["waited"]=(DateTime.UtcNow-asked).TotalMilliseconds;Print("GONE",sent,null);
+   string log=System.IO.File.ReadAllText(Beside("helper.log"));mask.Calibrate(false);
+   for(var end=DateTime.UtcNow.AddSeconds(5);DateTime.UtcNow<end&&!System.IO.File.ReadAllText(Beside("helper.log")).Contains("end");)Thread.Sleep(50);
+   Console.WriteLine("HELPER "+Json.Serialize(new{during=log.Trim().Split('\n'),after=System.IO.File.ReadAllText(Beside("helper.log")).Trim().Split('\n')}));}
  }
  [STAThread] static int Main(string[] args){
   if(Array.IndexOf(args,"--hwnd")>=0)return Helper(args);

@@ -14,7 +14,7 @@
 // v0.13 (https://github.com/Blinue/Magpie, GPL-3.0; see THIRD-PARTY.md).
 //
 // Usage: MeguLitWgcShot.exe (--hwnd <n|0xhex> | --pid <n>) --out <file.png> [--method auto|wgc|print] [--timeout-ms 3000] [--stages <file>]
-//        MeguLitWgcShot.exe --session --hwnd <n> --pid <n> (binary stdin/stdout for the style probe)
+//        MeguLitWgcShot.exe --session --hwnd <n> --pid <n> (binary stdin/stdout for the style probe and a layout calibration)
 //        MeguLitWgcShot.exe --selftest [--onscreen]
 // stdout: one JSON line {"ok":..,"method":"wgc"|"printwindow","fallback":null|"<why>","w":..,"h":..,"blank":..,"mean":[b,g,r]}
 // Exit: 0 picture written, 1 no picture, 2 bad arguments, 3 self-test failed.
@@ -131,6 +131,7 @@ struct Wgc {
   com_ptr<ID3D11Texture2D> staging;
   UINT stagingW = 0, stagingH = 0;
   unsigned starts = 0;
+  bool software = false; // no GPU (Microsoft Basic Render Driver)
   // Every arriving frame is copied to a texture of this process on the GPU and handed straight back to the pool, as the
   // one-shot path always did. A frame kept checked out stopped all further WGC frames on a machine without a GPU
   // (windows-2025 CI image: this session got no second frame and no other session got its first). Only a request copies
@@ -171,12 +172,20 @@ struct Wgc {
   // WS_EX_APPWINDOW added for CreateForWindow stays until the first read ends, as in the one-shot path.
   struct WindowStyle { HWND hwnd; LONG_PTR previous; ~WindowStyle() { SetWindowLongPtrW(hwnd, GWL_EXSTYLE, previous); } };
   std::unique_ptr<WindowStyle> style;
-  ~Wgc() {
+  ~Wgc() { Close(); }
+  void Close() {
     try {
       if (pool) pool.FrameArrived(subscription);
       if (session) session.Close();
       if (pool) { pool.Close(); Stage("closed"); }
     } catch (const winrt::hresult_error &) {}
+    pool = nullptr; session = nullptr; item = nullptr;
+  }
+  // Without a GPU DWM gives a session its first frames and none for what the window draws later (the self-test says so): the next
+  // picture needs a session of its own there. The process and its device stay.
+  void Renew() {
+    if (!software || !session) return;
+    Close(); frames = std::make_shared<Frames>(); frames->dev = dev; frames->ctx = ctx;
   }
   bool Device(std::string &err) {
     const D3D_FEATURE_LEVEL levels[] = { D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0 };
@@ -187,6 +196,8 @@ struct Wgc {
     com_ptr<IDXGIDevice> dxgi = dev.as<IDXGIDevice>(); com_ptr<::IInspectable> insp;
     if (FAILED(CreateDirect3D11DeviceFromDXGIDevice(dxgi.get(), insp.put()))) { err = "no WinRT D3D device"; return false; }
     wdev = insp.as<wd3d::IDirect3DDevice>();
+    com_ptr<IDXGIAdapter> adapter; DXGI_ADAPTER_DESC desc{};
+    software = SUCCEEDED(dxgi->GetAdapter(adapter.put())) && SUCCEEDED(adapter->GetDesc(&desc)) && desc.VendorId == 0x1414 && desc.DeviceId == 0x8c;
     { std::lock_guard guard(frames->lock); frames->dev = dev; frames->ctx = ctx; }
     return true;
   }
@@ -339,7 +350,8 @@ static int Serve(HWND window, DWORD pid, DWORD timeout) {
       int64_t stamp = 0;
       // Only startup waits for a frame. Later reads inspect the current buffer and release the shared
       // capture budget immediately if the game hasn't painted the new sentence or size yet.
-      const bool startup = !capture.starts;
+      capture.Renew();
+      const bool startup = !capture.session;
       if (capture.Shot(window, startup ? timeout : 0, picture, why, nullptr, request.time, &stamp)
           && picture.w == request.width && picture.h == request.height)
         response = {stamp, picture.w, picture.h};
@@ -555,7 +567,12 @@ static int SelfTest(bool onscreen) {
       std::printf("{\"selftest\":\"session-repaint\",\"starts\":%u,\"first\":%s,\"repainted\":%s,\"staleRejected\":%s,\"asserted\":%s,\"counts\":\"%s\"}\n",
                   session.starts, firstColor ? "true" : "false", repainted ? "true" : "false", rejected ? "true" : "false", gpu ? "true" : "false", session.Counts(repaint).c_str());
       // without a GPU (see above) no session gets a frame after its first ones, however the window is drawn: reported there
-      if (!firstColor || session.starts != 1 || gpu && (!repainted || after <= before || !rejected)) { verdict += "; fail: one session did not read the repainted window"; code = 3; }
+      if (!gpu && firstColor) { // what a request to --session does there
+        session.Renew(); const bool renewed = session.Shot(repaint, 3000, pic, error, PumpOnly, 0, &after); if (renewed) Stats(pic, blank, color);
+        const bool current = renewed && session.starts == 2 && Near(color, 20, 170, 160);
+        std::printf("{\"selftest\":\"session-renewed\",\"ok\":%s}\n", current ? "true" : "false");
+        if (!current) { verdict += "; fail: a renewed session did not read the repainted window"; code = 3; }
+      } else if (!firstColor || session.starts != 1 || gpu && (!repainted || after <= before || !rejected)) { verdict += "; fail: one session did not read the repainted window"; code = 3; }
       }
       DestroyWindow(repaint);
     }
