@@ -283,12 +283,20 @@
   }
   /* placement.unplacedKeepsSize (2026-12-24, a line of a KiriKiri game drawn at 51 px between lines of 36): the characters of a sentence that
      stood on the game's own places say how large this game's text is; a line without places is drawn at that size, not at the reader's
-     general one. Kept as a share of the client, so a resized game keeps it too. A size the player chose stays the player's. */
-  let placedEm = 0;
+     general one. Kept as a share of the client, so a resized game keeps it too. A size the player chose stays the player's.
+     Before any sentence stood on its places, the size the engine reported its rows at (reportedEm): the first one is no larger. */
+  let placedEm = 0, reportedEm = 0;
+  function sizeReported() {
+    if (placedEm > 0 || !(page?.client[0] > 0)) return;
+    const l = page.lines.findLast(l => !l.vertical && !isName(l) && l.rects.some(Boolean)); if (!l) return;
+    const chars = [...l.text].map(c => ({ textContent: c }));
+    reportedEm = glyphSize(chars, l.rects, l.emBox) / page.client[0];
+  }
   const clientWide = () => { const i = b.galLayoutInfo?.(); return i?.clientWidth ? i.clientWidth / (devicePixelRatio || 1) : innerWidth; };
   function keepSize() {
     const w = target(); if (!w || w === measuredWindow) return; // measuredSize below has this game's size from its picture
-    if (on && placedEm > 0 && profileOn('placement.unplacedKeepsSize') && b.galPreferences?.()?.sizeSource !== 'user') set(w, '--megulit-gal-jp-size', Math.round(placedEm * clientWide() * 100) / 100 + 'px');
+    const em = placedEm || reportedEm;
+    if (on && em > 0 && profileOn('placement.unplacedKeepsSize') && b.galPreferences?.()?.sizeSource !== 'user') set(w, '--megulit-gal-jp-size', Math.round(em * clientWide() * 100) / 100 + 'px');
     else w.style.removeProperty('--megulit-gal-jp-size');
   }
   function release(fallback = false, repin = true) {
@@ -724,13 +732,16 @@
   /* What the game says is a name (its name plate drawn in place, or a row of the page that is one): no text of the story */
   const isName = l => String(l.id).endsWith('.name');
   /* Where a translation above the line may end (placement.translationAboveFirst): over the readings of the line's first row, and over a
-     name that stands in its way, never on it. */
-  function clearAbove(row, edge, upper, gap, rb) {
+     name that stands in its way, never on it. A speaker the engine told only the lower edge of (over) has its row above that edge; one
+     nobody told of (2026-12-24, a KiriKiri game that draws its names itself) is allowed for over a spoken line. */
+  function clearAbove(row, edge, upper, gap, rb, tall) {
     const sentence = row.closest('.sentence-window')?.querySelector('.sentence-text:not(.megulit-old-line)');
     const read = [...sentence?.querySelectorAll('.megulit-ruby-base[data-megulit-reading]') || []].find(n => { const r = n.getBoundingClientRect(); return r.height && r.top < upper + r.height / 2; });
     if (read) edge = Math.min(edge, upper - gap - parseFloat(getComputedStyle(read, '::before').fontSize));
     const names = extras.items.filter(i => i.kind === 'n').flatMap(i => i.rects.map(mapper(i.client || extras.client)))
       .concat(page ? page.lines.filter(isName).flatMap(l => l.rects).map(pageMap()) : []).filter(Boolean).sort((a, z) => z[1] - a[1]);
+    const said = page?.lines.findLast(l => l.over > 0), low = said && pageMap()([0, said.over - 1, 1, 1]), foot = low ? low[1] + low[3] : upper;
+    if (!names.length && (low || /^\s*[「『（(“"]/.test(readerLine()))) names.push([rb.left, foot - tall * 1.4, 1, tall * 1.4]);
     for (const n of names) if (n[0] < rb.right && n[0] + n[2] > rb.left && n[1] < edge && n[1] + n[3] > edge - rb.height) edge = Math.min(edge, n[1] - gap);
     return edge;
   }
@@ -742,6 +753,7 @@
      4. one row on a plate, right above the line (b.translationRowOver): on a page of several paragraphs it covers one
         already read, never the line itself. The strip of the game's buttons stays free throughout.
      placement.translationAboveFirst, for a line alone on the screen: 1, then 3, then 2 only for a translation that shows whole there, then 4.
+     There 1 counts the characters of its rows: the blank leading over the first and under the last takes no room from them.
      In each place 译文自动缩小 may take the size down to .8 if that shows all of it; otherwise the user's size stands, the
      whole rows that fit are shown and the wheel brings the rest. */
   function clipAt(row, bounds, scrollTop, { gap = 4, shrink = [], others = [], align, line, upper = bounds[1], alone = false } = {}) {
@@ -766,8 +778,14 @@
       shrink.forEach((n, i) => before[i] ? set(n, 'font-size', before[i]) : n.style.removeProperty('font-size'));
       return measured(find);
     };
+    // The blank leading over (and under) the characters of a row.
+    const leading = () => Math.max(0, b.translationRow(row) - (parseFloat(getComputedStyle(row.querySelector('.megulit-cn-output') || row).fontSize) || base)) / 2;
     const under = () => {
       const got = freeBand(row, Math.max(first, rb.top), last, others, gap);
+      if (aboveFirst && line && !got?.whole) {
+        const lead = leading(), more = freeBand(row, Math.max(first, line.y + line.h - lead), Math.min(innerHeight, last + lead), others, gap);
+        if (more && more.height > (got?.height || 0)) return { ...more, y: more.hi - more.height };
+      }
       if (got || !line || line.y + line.h >= rb.top) return got;
       const near = freeBand(row, Math.max(first, line.y + line.h), last, others, gap);
       return near && { ...near, y: near.hi - near.height };
@@ -782,7 +800,7 @@
       rb = row.getBoundingClientRect();
       const end = Math.min(Math.max(last, line.y + line.h), ...others.filter(o => o[1] > line.y + 1 && o[0] < x + room && o[0] + o[2] > x).map(o => o[1]));
       // The blank leading of its rows may reach past the Japanese row; its characters stay beside it.
-      const lead = Math.max(0, b.translationRow(row) - (parseFloat(getComputedStyle(row.querySelector('.megulit-cn-output') || row).fontSize) || base)) / 2;
+      const lead = leading();
       const got = freeBand(row, line.y - lead, Math.max(line.y, end) + lead, [], gap);
       if (got && (got.whole || !aboveFirst)) return { ...got, x, y: Math.max(first, line.y + Math.max(-lead, (line.h - got.height) / 2)) };
       row.classList.remove('megulit-cn-tail');
@@ -791,7 +809,7 @@
     };
     const ceiling = () => {
       const edge = b.translationUpperEdge(Math.min(last, upper - gap), rb, gap);
-      return aboveFirst ? clearAbove(row, edge, upper, gap, rb) : edge;
+      return aboveFirst ? clearAbove(row, edge, upper, gap, rb, line?.h || base) : edge;
     };
     const over = () => {
       const got = freeBand(row, first, ceiling(), [], gap);
@@ -1115,13 +1133,21 @@
   const joined = new Map(); let newest = null;
   /* page.engineRowsFit: how wide the game's text box is, from the widest row a sentence of this page or an earlier one was broken at (the
      same left edge, the same size); 0 = no sentence was broken yet. Without it a translation got 34 characters of room, and ran out of a
-     box that takes 28 */
+     box that takes 28. A row that ends in a punctuation mark was most likely ended by the script, well before the box's edge (13
+     characters of an AliceSoft box that takes 38): it says nothing about the box */
+  const ROW_ENDS = /[\p{P}\s～〜♪♥☆]/u;
   let wrapped = null;
-  function wrapWidth(boxes, x0, size) {
+  function wrapWidth(cells, chars, x0, size) {
     if (!profileOn('page.engineRowsFit')) return 0;
     if (wrapped && (Math.abs(wrapped.x0 - x0) > size * 1.5 || Math.abs(wrapped.size - size) > size * .06)) wrapped = null;
-    const last = Math.max(...boxes.map(r => r[1])), above = boxes.filter(r => r[1] < last - size * .6);
-    if (above.length) { const width = Math.max(...above.map(r => r[0] + r[2])) - x0 + size / 2; if (width >= size * 12 && !(wrapped?.width >= width)) wrapped = { x0, size, width }; }
+    const last = Math.max(...cells.filter(Boolean).map(r => r[1])), ends = [];
+    cells.forEach((r, i) => {
+      if (!r || r[1] >= last - size * .6) return;
+      const row = ends.find(e => Math.abs(e.r[1] - r[1]) < size * .6);
+      if (!row) ends.push({ r, c: chars[i] }); else if (r[0] > row.r[0]) { row.r = r; row.c = chars[i]; }
+    });
+    const broken = ends.filter(e => !ROW_ENDS.test(e.c || ''));
+    if (broken.length) { const width = Math.max(...broken.map(({ r }) => r[0] + r[2])) - x0 + size / 2; if (width >= size * 12 && !(wrapped?.width >= width)) wrapped = { x0, size, width }; }
     return wrapped?.width || 0;
   }
   /* page.oldLineRuby: a line that left the reader before its readings came (the game's next paragraph follows at once) has none on its
@@ -1234,7 +1260,7 @@
         const own = userRowLayout(b.galPreferences?.() || {}), [L, T, R, B] = map.bounds;
         const free = Math.max(1, R - x0 - 8);
         const width = own.width > 0 ? userRowWidth(own, x0, L, R, size) :
-          page.retainedBitmap ? free : Math.max(pageRight - x0, x1 - x0, wrapWidth(all, x0, size) || size * 34);
+          page.retainedBitmap ? free : Math.max(pageRight - x0, x1 - x0, wrapWidth(boxes, [...readerText], x0, size) || size * 34);
         set(row, 'width', Math.min(free, width) + 'px');
         if (own.lineHeight) set(row, 'line-height', String(Math.max(.9, 1.25 + own.lineHeight))); else row.style.removeProperty('line-height');
         const userCn = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--megulit-gal-cn-size'));
@@ -1748,12 +1774,13 @@
       if (profileOn('page.rowsAsTyped')) page.lines = page.lines.map(l => { const t = [...l.text]; if (t.length !== l.rects.length || !t.some(blank)) return l;
         const ink = (v, i) => !blank(t[i]); return { ...l, text: t.filter(ink).join(''), rects: l.rects.filter(ink), ...(Array.isArray(l.nativeCells) ? { nativeCells: l.nativeCells.filter(ink) } : {}) }; });
       line = null; drawnByGame = '';
+      sizeReported();
     } else if (had) pageGone();
     schedule();
   };
   b.textPlaceExtra = m => { extras = { items: Array.isArray(m?.items) ? m.items.filter(i => i && typeof i.text === 'string' && Array.isArray(i.rects)) : [], client: Array.isArray(m?.client) ? m.client : null }; schedule(); };
   let modeGame = null;
-  b.textPlaceMode = m => { on = m?.on === true; if (!on) placedEm = 0; document.body.classList.toggle('megulit-anchor-mode', on && anchorMode); if (on) bindAdvance(); if (!on) stale.clear(); if (!on) waits.clear(); if (!on) { orphans = []; orphanWait = null; } const g = m && 'game' in m ? String(m.game || '') : modeGame; if (!on || g !== modeGame) { typePreview(null); measuredSize(null, []); anchor = null; anchorLine = ''; } modeGame = g; if (!on) { document.body.classList.remove('megulit-place-gone'); if (pageOwn) { pageOwn = false; briefSync(false); } line = null; drawnByGame = ''; if (page) { page = null; pageGone(); } } schedule(); };
+  b.textPlaceMode = m => { on = m?.on === true; if (!on) placedEm = reportedEm = 0; document.body.classList.toggle('megulit-anchor-mode', on && anchorMode); if (on) bindAdvance(); if (!on) stale.clear(); if (!on) waits.clear(); if (!on) { orphans = []; orphanWait = null; } const g = m && 'game' in m ? String(m.game || '') : modeGame; if (!on || g !== modeGame) { typePreview(null); measuredSize(null, []); anchor = null; anchorLine = ''; } modeGame = g; if (!on) { document.body.classList.remove('megulit-place-gone'); if (pageOwn) { pageOwn = false; briefSync(false); } line = null; drawnByGame = ''; if (page) { page = null; pageGone(); } } schedule(); };
   /* 2026-11-21 (owner's recording 08:28, 千恋＊万花): game-fit.js measured the reader on its own place in the gap between two lines and cut the
      next line's translation; while this module anchors lines on the game's place it owns their layout, gaps included */
   b.textPlaceOwns = () => on && anchorMode && (!!anchor || !!bandWindow);

@@ -126,6 +126,14 @@ test('RPG Maker: the original shown again in mid-sentence, and a scene left in m
  g.c.SceneManager._scene={children:[]};g.c.timers.at(-1)();assert.equal(last().text,'','gone with the scene');
 });
 
+/* 2026-12-24 learning mode off and on again (core/text-paths-web.cjs rest / wake) */
+test('RPG Maker: a sentence that stands on the page is told again to the reader that opened since',()=>{
+ const g=game('MZ',{roles:true,line:true});g.start('待て！');for(let n=0;n<4;n++)g.frame();
+ assert.equal(JSON.parse(g.take().at(-1)).text,'待て！');
+ g.c.__megulitRpgm.hide(false);g.take();
+ g.c.__megulitRpgm.again();assert.equal(JSON.parse(g.take().at(-1)).text,'待て！');
+});
+
 test('RPG Maker with a seed of its own: told at its pause, as before',()=>{
  const g=game('MZ',{roles:true});g.start('待て！');for(let n=0;n<3;n++)g.frame();
  assert.equal(g.take().filter(s=>JSON.parse(s).rects).length,0);
