@@ -45,7 +45,7 @@ const MENU = /Ren'Py|Unity/.test(S.engine); // a right click opens the save menu
 
 /* ---- MeguLit ---- */
 const [PROBE, STEADY] = ['probe.js', 'steady.js'].map(f => fs.readFileSync(path.join(__dirname, 'guest', f), 'utf8'));
-async function probe() { try { const v = await cdp('/reader/', PROBE, 8000); const p = JSON.parse(v); if (Array.isArray(p.rects)) return p; } catch { } return { text: '', rects: [], extras: [], over: [], own: [], shut: [], cls: 'NO READER', popup: false }; }
+async function probe() { try { const v = await cdp('/reader/', PROBE, 8000); const p = JSON.parse(v); if (Array.isArray(p.rects)) return p; } catch { } return { text: '', rects: [], extras: [], options: [], over: [], own: [], shut: [], cls: 'NO READER', popup: false }; }
 /* MeguLit's own texts on top of each other: seen twice, so that a line just coming or going does not count */
 async function overlaps(where) {
   if (!(await probe()).over.length) return; await sleep(700); const o = (await probe()).over; if (!o.length || (R.over ||= []).length > 5) return;
@@ -53,7 +53,9 @@ async function overlaps(where) {
 }
 const read = new Set(); // the lines so far, so that one shown in a log is not taken for a new one
 const body = p => p.rects.length >= 3 && /[ぁ-んァ-ヶ一-龠]/.test(p.text);
-const isChoice = p => /choices-up/.test(p.cls) || p.extras.some(e => /choice/.test(e.c));
+const isChoice = p => /choices-up/.test(p.cls) || p.extras.some(e => /choice/.test(e.c)) || p.options.length > 0;
+/* the options to press: MeguLit's own, or the game's with something set beside them */
+const optionsOf = p => { const c = p.extras.filter(e => /choice/.test(e.c) && e.r.length); return c.length ? c.map(e => ({ t: e.t, r: e.r })) : p.options.map(o => ({ t: o.t, r: [[o.r[0], o.r[1], o.r[2] - o.r[0], o.r[3] - o.r[1]]] })); };
 async function origin() { const w = (await desk('wins')).find(x => x.title === 'MeguLit tools'); return w ? w.client : [0, 0, 0, 0]; }
 const median = a => a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : 0;
 async function ink(frame, rects, o) { return rects.length ? desk('ink', frame, ...rects.flatMap(r => [r[0] + o[0], r[1] + o[1], r[2], r[3]])) : []; }
@@ -312,7 +314,7 @@ async function clickWord(p) {
 }
 /* The log opened while options are up: out of it again, the line above them and the options both have to be back */
 async function logAtChoice(p) {
-  const g = await game(), look = q => ({ text: q.text, cn: TRANSLATED(q.cn), items: q.extras.filter(e => /choice/.test(e.c) && e.r.length).map(e => e.t) }), rest = () => desk('move', g.client[0] + g.client[2] - 6, g.client[1] + g.client[3] - 6), same = (m, n) => desk('diff', m, n, ...g.client);
+  const g = await game(), look = q => ({ text: q.text, cn: TRANSLATED(q.cn), items: optionsOf(q).map(e => e.t) }), rest = () => desk('move', g.client[0] + g.client[2] - 6, g.client[1] + g.client[3] - 6), same = (m, n) => desk('diff', m, n, ...g.client);
   for (let k = 0; k < 8 && !TRANSLATED(p.cn); k++) { await sleep(700); p = await probe(); } await rest(); await sleep(600); await desk('grab', 'c0'); const C = R.choiceLog = { before: look(p) }; await shot('choice-before-log', { box: g.client, frame: 'c0' });
   for (let k = 0; k < 3; k++) { await desk('wheel', 1); await sleep(300); } for (let k = 0; k < 8; k++) { await sleep(900); await desk('grab', 'c1'); C.opened = await same('c0', 'c1'); if (C.opened > .004) break; } if (C.opened <= .004) return;
   await sleep(900); await shot('choice-log', { box: g.client }); const near = Math.max(.002, C.opened * .15), back = async () => { await rest(); await sleep(1300); await desk('grab', 'c1'); C.left = await same('c0', 'c1'); return C.left <= near; }; let ok = false;
@@ -322,9 +324,9 @@ async function logAtChoice(p) {
 }
 async function choice(p) {
   if (S.choiceLog && !R.choiceLog) { await logAtChoice(p); p = await probe(); }
-  const g = await game(), o = await origin(), c = p.extras.filter(e => /choice/.test(e.c) && e.r.length); await sleep(2000); /* the options' translations come later */ await overlaps('choice'); await shot('choice', { box: g.client });
+  const g = await game(), o = await origin(); let s = await probe(); for (let k = 0; k < 10 && !(s.options.length && s.options.every(q => TRANSLATED(q.cn))); k++) { await sleep(600); s = await probe(); } /* the options' translations come later */ if (isChoice(s)) p = s; const c = optionsOf(p); await overlaps('choice'); await shot('choice', { box: g.client });
   await readerVisible(false); await sleep(350); await shot('choice-reader-hidden', { box: g.client }); await readerVisible(true);
-  const C = { items: c.map(e => e.t), cls: p.cls, cn: p.cn }; R.choices.push(C); if (!c.length) return;
+  const C = { items: c.map(e => e.t), options: p.options, cls: p.cls, cn: p.cn }; log('options', p.options); R.choices.push(C); if (!c.length) return;
   const r = c[0].r[c[0].r.length >> 1]; await desk('click', r[0] + o[0] + (r[2] >> 1), r[1] + o[1] + (r[3] >> 1)); await sleep(1800); const q = await probe(); C.taken = !isChoice(q); await shot('choice-after', { box: g.client });
 }
 /* Ten lines in a row turned like a player does, with every frame of the reader page watched */
@@ -412,6 +414,8 @@ function judge() {
   if (part(l => l.outside, 0)) why('outside'); if (part(l => l.stale.length, 0)) why('ghost', L.find(l => l.stale.length).stale[0]);
   if (R.off) { if (R.off.diff < .001 && R.off.showed) why('hotkey-dead'); else if (R.off.ink < .03 || R.off.ink < median(L.map(l => l.on)) * .3) why('offset', R.off.ink); if (!R.off.back) why('not-back-after-off'); }
   if (R.backlog && R.backlog.back === false) why('log-open', R.backlog.left); if (R.backlog && (R.backlog.reader === false || R.backlog.after && !R.backlog.after.includes(true))) why('lost-after-log', R.backlog.after.includes(true) ? 'back on a later line' : 'nor on the next lines');
+  { const all = R.choices.flatMap(c => c.options || []), bare = all.filter(q => !TRANSLATED(q.cn) || /[一-龠々]/.test(q.t) && !q.ruby), press = all.filter(q => q.press > 2);
+    if (bare.length) why('option-bare', bare.slice(0, 3).map(q => `${q.t.slice(0, 10)}: ${[TRANSLATED(q.cn) ? '' : 'no translation', /[一-龠々]/.test(q.t) && !q.ruby ? 'no reading' : ''].filter(Boolean).join(', ')}`).join('; ')); if (press.length) why('option-press', press.slice(0, 3).map(q => `${q.t.slice(0, 10)} ${q.press} px`).join('; ')); }
   if (R.over) why('text-overlap', R.over.map(o => `${o.where}: ${o.pairs[0][0]} / ${o.pairs[0][2]}`).join('; '));
   if (R.backlog?.over?.drawn > .01 && R.backlog.over.share >= .3) why('log-overlap', JSON.stringify(R.backlog.over));
   if (R.backlog?.line) { const b = R.backlog.line; if (b.ruby[0] && !b.ruby[1] || b.cn[0] && !b.cn[1]) why('log-line-bare', JSON.stringify(b)); }
@@ -472,7 +476,7 @@ function finish() {
     for (let i = 0; i < (S.pages || 40) && left() > 2.5 * 60000; i++) {
       p = await nextLine(prev, 3500); if (R.lost) break; read.add(p.text); if (isChoice(p)) { await choice(p); if (R.choices.length >= 3) break; prev = ''; stuck = 0; continue; }
       if (p.text === prev || !p.text) { missed++; if (++stuck === 2) { const g = await game(); if (g) { await front(g); if (S.whenStuck) for (const s of S.whenStuck) await step(s); else await desk('key', VK.enter); } } if (stuck === 3) { // maybe options MeguLit did not see as options: the player's way, point at one and click
-        await shot('stuck'); scans = 0; tried.length = 0; const g = await game(), was = p.text; if (g && S.options) { const q = await probe(); log('options', q.cls, q.cn, q.extras.map(e => [e.c, e.t])); if (!q.extras.some(e => e.r.length && /[一-龠]/.test(e.t))) why('choice-unread'); await shot('options', { box: g.client }); await at(g, ...S.options); p = await settle(was, 4000); R.choices.push({ items: [], unread: true, taken: p.text !== was }); stuck = 0; prev = ''; delete S.options; continue; } if (g && await pressButton(g)) { p = await settle(was, 4000); const taken = !!p.text && p.text !== was; const options = asOptions(lit); R.choices.push({ items: [], unread: options, taken, lit }); await shot('stuck-clicked', { box: g.client }); if (taken) { if (options) why('choice-unread'); stuck = 0; prev = ''; continue; } }
+        await shot('stuck'); scans = 0; tried.length = 0; const g = await game(), was = p.text; if (g && S.options) { const q = await probe(); log('options', q.cls, q.cn, q.extras.map(e => [e.c, e.t])); if (!optionsOf(q).length) why('choice-unread'); await shot('options', { box: g.client }); await at(g, ...S.options); p = await settle(was, 4000); R.choices.push({ items: [], unread: true, taken: p.text !== was }); stuck = 0; prev = ''; delete S.options; continue; } if (g && await pressButton(g)) { p = await settle(was, 4000); const taken = !!p.text && p.text !== was; const options = asOptions(lit); R.choices.push({ items: [], unread: options, taken, lit }); await shot('stuck-clicked', { box: g.client }); if (taken) { if (options) why('choice-unread'); stuck = 0; prev = ''; continue; } }
       } if (stuck > 5) { R.stuck = true; break; } } else stuck = missed = 0;
       if (S.buttons?.length && rows(p) >= 3) { await pressOwn(p); p = await probe(); }
       if (i % 10 === 5) p = await inspect(100 + i, prev); prev = p.text; const gone = !(await advance(p)); if (gone) throw new Stop('game-exited', 'while turning pages'); await sleep(500);

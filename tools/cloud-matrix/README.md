@@ -37,6 +37,8 @@
 | `log-line-bare` | 从回想退回后，当前句的注音或译文没了 |
 | `log-overlap` | 回想页开着，MeguLit 的当前句还画在回想页的字上面 |
 | `text-overlap` | MeguLit 自己画的两段文字叠在一起（当前句、译文、选项、选项译文互相比），隔 0.7 秒看两次都叠才算 |
+| `option-bare` | 选项没有译文，或者有汉字却没有注音（MeguLit 画的选项和游戏自己画的选项都查） |
+| `option-press` | 选项的注音或译文压进选项原字超过 2 像素 |
 | `choice-after-log` | 停在选项时开一次回想，退出后选项上面的当前句或选项没一起回来 |
 | `walk-lost` | RPG Maker：在地图上走了 45 步也没碰到下一段对话，读到的不到 4 句 |
 | `button-dead` | 对话框写满三行时点游戏自己的按钮，被 MeguLit 接走了 |
