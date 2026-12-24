@@ -339,6 +339,7 @@ namespace
         TagHook(ruby, [](hook_context *context, HookParam *, TextBuffer *, uintptr_t *)
                 { char text[64]; if (PlacesOn && ArtemisTags::Attr(TagOf(context), "text", text, sizeof(text))) ArtemisLines::Ruby(text); }, "ArtemisTagRuby");
       ArtemisLines::Shown = LayerShown;
+      ArtemisBody::MatrixOf = ArtemisLines::MatrixIn;
       ArtemisBody::LinesDue = ArtemisLines::Due;
       ArtemisBody::Lines = ArtemisLines::Frame;
       const char alpha[] = "\0alpha";

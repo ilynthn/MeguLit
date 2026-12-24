@@ -16,11 +16,12 @@
 // message of its own (Look).
 //
 // 2026-12-24 an older build (Shift-JIS scripts, [chgmsg layered=] with 0 as its default) keeps its message layers outside the tree
-// [lyprop] looks an id up in, and the one the dialogue stands in has the empty id: nothing the scripts could say reaches it. There
-// the alpha is set where [lyprop] itself sets it in the end, the display object's own SetAlpha(byte): a virtual method of the text
-// layer the layout hook runs on. Its slot is the one the engine calls after it has read the attribute "alpha", and it is taken only
-// when its code is that setter to the byte (Field); every other build keeps the way through [lyprop]. Such a layer is known here
-// by its object, "@<address>".
+// [lyprop] looks an id up in, and the one the dialogue stands in has the empty id: nothing the scripts could say reaches it. The
+// method [lyprop] hands the number to in the end (Field) says which build it is, but it only notes a byte that nobody carries over to
+// such a layer. What is drawn is the display part of the object: its alpha (a float, multiplied into everything below it) stands
+// behind its place, a fixed way before its matrix, which is known by its class (MatrixOf, ArtemisLines.h). That alpha is set as the
+// engine's own setter does it, with the mark "alpha changed". Every other build keeps the way through [lyprop]. Such a layer is known
+// here by its object, "@<address>".
 #pragma once
 #include "ArtemisTags.h"
 #ifndef ARTEMISBODY_ACTIVE // the bridge hides this stream now (the self-test has its own)
@@ -50,12 +51,13 @@ struct Alpha { char id[24], value[8]; } Alphas[32]; // what the game itself last
 unsigned AlphaCount = 0, AlphaNext = 0;
 unsigned Slots[8], SlotCount = 0; // where the engine calls a method of the object it has read an "alpha" for
 char HeldId[24] = "", LaidId[24] = ""; // the scripts' id of a layer held by its object, when it has one
-unsigned char Was = 255;               // its alpha before it was hidden
+float Was = 1;                         // its alpha before it was hidden, 0 to 1
 char Held[24] = "", Refused[24] = "", Never[24] = ""; // the hidden layer; one left alone until its next page; one the game fades
 volatile bool ByLines = false, LinesHide = false;     // the layer is held for ArtemisLines.h, which asks for the hide itself; the reader hides the text
 void (*Lines)() = nullptr;                            // ArtemisLines.h: one look at the text layers
 bool (*LinesDue)(bool often) = nullptr;
-ULONGLONG TweenUntil = 0; unsigned char TweenTo = 255; // the game fades the layer ArtemisLines.h holds: where that ends
+uintptr_t (*MatrixOf)(uintptr_t object) = nullptr;    // ArtemisLines.h: where the object keeps its matrix, 0: it has none. On the thread of the scripts
+ULONGLONG TweenUntil = 0; float TweenTo = 1; // the game fades the layer ArtemisLines.h holds: where that ends
 volatile LONG Posted = 0;
 volatile bool Hidden = false, Open = false;            // Open: a piece was laid out in Held and the bridge has not answered for it
 
@@ -90,25 +92,29 @@ static unsigned Field(uintptr_t object, uintptr_t &method) {
   return 0;
 }
 static uintptr_t Object(const char *layer) { return layer[0] == '@' ? (uintptr_t)strtoull(layer + 1, nullptr, 16) : 0; }
-static bool Drawn(const char *layer, unsigned char &alpha) { uintptr_t object = Object(layer), method; unsigned at = Field(object, method); return at && ArtemisTags::Peek(object + at, &alpha, 1); }
+// The display part, 32-bit: x, y, alpha from +8 on, what has changed at +2ch, the matrix at +3ch.
+static float *AlphaIn(uintptr_t object) {
+  uintptr_t matrix = MatrixOf ? MatrixOf(object) : 0; float alpha;
+  return matrix && ArtemisTags::Peek(matrix - 0x3c + 0x10, &alpha, sizeof(alpha)) && alpha >= 0 && alpha <= 1 ? (float *)(matrix - 0x3c + 0x10) : nullptr;
+}
+static float *HeldAlpha = nullptr; // of the layer in Held, for the watch thread
+static bool Drawn(const char *layer, float &alpha) { uintptr_t method; return HeldAlpha && Field(Object(layer), method) && ArtemisTags::Peek((uintptr_t)HeldAlpha, &alpha, sizeof(alpha)); }
 // How the layer a text is laid out in is called here: by its object where the engine has the method, by the scripts' id elsewhere.
 static void Name(char (&out)[24], const char *id, uintptr_t object) {
   uintptr_t method; strcpy_s(LaidId, id);
   if (!Thread) Thread = GetCurrentThreadId();
-  if (Asked && Field(object, method)) _snprintf_s(out, sizeof(out), _TRUNCATE, "@%llx", (unsigned long long)object); else strcpy_s(out, id);
+  if (Asked && Field(object, method) && AlphaIn(object)) _snprintf_s(out, sizeof(out), _TRUNCATE, "@%llx", (unsigned long long)object); else strcpy_s(out, id);
 }
-#ifndef _WIN64
-static bool CallObject(uintptr_t method, uintptr_t object, int alpha) { __try { ((void(__thiscall *)(uintptr_t, int))method)(object, alpha); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
-#else
-static bool CallObject(uintptr_t, uintptr_t, int) { return false; }
-#endif
+static bool Put(float *alpha, float value) { __try { *alpha = value; ((unsigned *)alpha)[(0x2c - 0x10) / 4] |= 2; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
 static bool Call(uintptr_t tag) { __try { Lyprop(Self, tag, 1); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
 static bool Set(const char *id, const char *alpha) {
   if (uintptr_t object = Object(id)) {
-    uintptr_t method; unsigned at = GetCurrentThreadId() == Thread ? Field(object, method) : 0; unsigned char now = 0;
+    uintptr_t method; float *at = GetCurrentThreadId() == Thread && Field(object, method) ? AlphaIn(object) : nullptr;
     if (!at) return false; // the engine is done with that object
-    if (!strcmp(alpha, "0") && ArtemisTags::Peek(object + at, &now, 1) && now) Was = GetTickCount64() < TweenUntil ? TweenTo : now;
-    return CallObject(method, object, atoi(alpha));
+    if (strcmp(alpha, "0")) return Put(at, Was);
+    if (*at > 0) Was = GetTickCount64() < TweenUntil ? TweenTo : *at;
+    HeldAlpha = at;
+    return Put(at, 0);
   }
   static Tag tag;
   if (!Lyprop || !Self || GetCurrentThreadId() != Thread || !tag.Make(id, alpha)) return false;
@@ -116,7 +122,7 @@ static bool Set(const char *id, const char *alpha) {
   if (!ok) Lyprop = nullptr; // not the handler this file knows
   return ok;
 }
-static const char *AlphaOf(const char *id) { static char was[4]; if (id[0] == '@') { sprintf_s(was, "%u", Was); return was; } for (unsigned i = 0; i < AlphaCount; i++) if (!strcmp(Alphas[i].id, id)) return Alphas[i].value; return "255"; }
+static const char *AlphaOf(const char *id) { if (id[0] == '@') return "Was"; for (unsigned i = 0; i < AlphaCount; i++) if (!strcmp(Alphas[i].id, id)) return Alphas[i].value; return "255"; }
 static void Release() { if (Held[0] && Hidden) Set(Held, AlphaOf(Held)); Hidden = Open = ByLines = false; TweenUntil = 0; Held[0] = 0; }
 // this layer, and no other, is not drawn from here on
 static bool Hold(const char *layer, bool lines) {
@@ -153,7 +159,7 @@ static void Tick() {
   Ran = true; Posted = 0; Settle();
   if (Lines) Lines();
   if (!Held[0]) return;
-  bool want = Wanted(); unsigned char now;
+  bool want = Wanted(); float now;
   if (Held[0] == '@') {
     if (!Drawn(Held, now)) { Held[0] = 0; Hidden = Open = ByLines = false; return; }
     if (Hidden && now) Hidden = false; // the game set an alpha of its own: that is what it gets back
@@ -174,7 +180,7 @@ static void Look(bool often = true) {
   if (!IsWindow(Window)) { Window = nullptr; EnumThreadWindows(Thread, Visible, (LPARAM)&Window); }
   if (!Window) return;
   if (!Pump) Pump = SetWindowsHookExW(WH_GETMESSAGE, OnMessage, nullptr, Thread);
-  unsigned char now;
+  float now;
   const bool lines = LinesDue && LinesDue(often) && !InterlockedExchange(&Posted, 1); // one at a time: a game that takes no messages is not sent a heap of them
   if (Pump && (lines || (!Ran || Open || Held[0] && (Wanted() != Hidden || Held[0] == '@' && Hidden && (!Drawn(Held, now) || now) || ByLines && GetTickCount64() < TweenUntil)))) PostMessageW(Window, WM_NULL, Magic, 0);
 }
@@ -196,7 +202,7 @@ static void Tween(uintptr_t tag) {
   char id[24], param[12], to[8];
   if (Asked && ArtemisTags::Attr(tag, "id", id, sizeof(id)) && ArtemisTags::Attr(tag, "param", param, sizeof(param)) && !strcmp(param, "alpha") && ArtemisTags::Attr(tag, "to", to, sizeof(to))) {
     Keep(id, to); // where the fade ends is what the game asked for
-    if (ByLines && (!strcmp(id, Held) || HeldId[0] && !strcmp(id, HeldId))) { TweenTo = Was = (unsigned char)atoi(to); TweenUntil = GetTickCount64() + 3000; return; } // the layer stays hidden all the while
+    if (ByLines && (!strcmp(id, Held) || HeldId[0] && !strcmp(id, HeldId))) { TweenTo = Was = (unsigned char)atoi(to) / 255.f; TweenUntil = GetTickCount64() + 3000; return; } // the layer stays hidden all the while
   }
   if (ArtemisTags::Attr(tag, "id", id, sizeof(id)) && ArtemisTags::Attr(tag, "param", param, sizeof(param)) && !strcmp(param, "alpha") && (!strcmp(id, Held) || Held[0] && !strcmp(id, HeldId))) { strcpy_s(Never, Held); Release(); }
 }

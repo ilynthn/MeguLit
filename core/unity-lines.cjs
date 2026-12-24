@@ -173,7 +173,8 @@ function receive(hooks, raw) {
   for (const r of feed(hooks.unityLines, raw)) {
     if (artemis) {
       r.engine = 'artemis';
-      if (canvas && r.rects.length) [r.sw, r.sh] = canvas;
+      /* 1x1: places in the picture the engine composes. Any other size is the window's, which the engine had already fitted them to */
+      if (r.sw === 1 && r.rects.length) [r.sw, r.sh] = canvas || hooks.layoutClient() || [r.sw, r.sh];
       if (r.role !== 'name' && r.rects.length) hooks.layoutNotNeeded('artemis');
     }
     hooks.charRects(TP.formatChars(r));

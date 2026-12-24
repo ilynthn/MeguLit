@@ -116,6 +116,7 @@ static void LineTests()
   std::wstring said = Told(L"ToMe_UNITYLINE cells\tline");
   Check(said.find(L"\t1\t1\t") != std::wstring::npos && said.find(L"\t30\tffffff\t0\t") != std::wstring::npos && said.find(L"\t100,500,30,30,300c;130,500,30,30,4eca;") != std::wstring::npos, "the line with the place of each character, in the size it stands in");
   Check(said.find(L"0,0,0,0,a;100,540,30,30,6563;") != std::wstring::npos && said.find(L"100,526,12,12,3055r;112,526,12,12,3093r;124,526,12,12,307dr;") != std::wstring::npos, "the second row where the engine broke it, and the game's reading above its word");
+  Check(said.find(L"\t1\t1\t1\t1\t30\t") != std::wstring::npos, "places in the canvas: no size of the window goes with them");
   Check(layers["5.1"] == "0", "told, and hidden");
   Check(ArtemisLines::Keeps((uintptr_t)&line), "the write-back's blanks are not put into it");
   LinesHide = false; ArtemisLines::Asked = 1; Frames();
@@ -205,9 +206,13 @@ int main()
     for (auto &m : table) m = (uintptr_t)exec + 0x100;
     for (auto &m : other) m = (uintptr_t)exec + 0x100;
     table[0x58 / 4] = (uintptr_t)exec;
-    struct Object { uintptr_t *table; unsigned char body[0x200]; } line = {table}, name = {table}, strange = {other};
-    auto drawn = [](Object &o) -> unsigned char & { return ((unsigned char *)&o)[0xc4]; };
-    drawn(line) = drawn(name) = drawn(strange) = 255;
+    struct Object { uintptr_t *table; unsigned char body[0x200]; } line = {table}, name = {table}, strange = {other}, bare = {table};
+    // the display part stands behind the first word pair, its matrix 3ch further on
+    auto drawn = [](Object &o) -> float & { return *(float *)((char *)&o + 8 + 0x10); };
+    auto marks = [](Object &o) -> unsigned & { return *(unsigned *)((char *)&o + 8 + 0x2c); };
+    for (Object *o : {&line, &name, &strange}) *(uintptr_t *)((char *)o + 8 + 0x3c) = MatrixClass.Methods();
+    drawn(line) = drawn(name) = drawn(strange) = 1;
+    MatrixOf = ArtemisLines::MatrixIn;
     unsigned char engine[0x400] = {};
     engine[0x10] = 0x68; memcpy(engine + 0x11, &alpha, 4); engine[0x60] = 0xff; engine[0x61] = 0x56; engine[0x62] = 0x58; // push "alpha" … call [esi+58h]
     engine[0x200] = 0x68; memcpy(engine + 0x201, &alpha, 4); engine[0x240] = 0xff; engine[0x241] = 0x50; engine[0x242] = 0xe8;
@@ -218,22 +223,25 @@ int main()
     Check(SlotCount == 1 && Slots[0] == 0x58, "the method the engine hands an alpha to");
     Name(key, "", (uintptr_t)&strange);
     Check(!key[0], "an object whose method is another one is left alone");
+    Name(key, "", (uintptr_t)&strange); { Object &o = bare; uintptr_t own[0x40]; memcpy(own, table, sizeof(own)); o.table = own; Name(key, "", (uintptr_t)&o); }
+    Check(!key[0], "an object without a display part is left alone");
     auto piece = [&](Object &o, const char *id, const char *answer) { Name(key, id, (uintptr_t)&o); return Piece(key, answer); };
     Frames();
     Check(piece(line, "", "\x81\x40") && piece(line, "", "\x81\x40\x81\x40") && !drawn(line), "Shift-JIS blanks for the bracket and the words: the nameless layer is not drawn");
+    Check(marks(line) == 2, "and the engine is told that its alpha changed");
     on = false; Frames();
-    Check(drawn(line) == 255, "Alt+H: the sentence is drawn again at once");
+    Check(drawn(line) == 1, "Alt+H: the sentence is drawn again at once");
     on = true; Frames();
-    drawn(line) = 200; Frames();
+    drawn(line) = .75f; Frames();
     Check(!drawn(line), "the game sets an alpha of its own: hidden again");
     on = false; Frames();
-    Check(drawn(line) == 200, "what the game set in between is what it gets back");
+    Check(drawn(line) == .75f, "what the game set in between is what it gets back");
     on = true; Frames();
-    Check(!piece(name, "name", nullptr) && drawn(name) == 255 && !drawn(line), "the name in a layer of its own is drawn, the sentence stays hidden");
-    drawn(name) = 255; Frames();
-    Check(piece(name, "name", Blanks) && !drawn(name) && drawn(line) == 200, "the line moves to a layer with an id: hidden there");
+    Check(!piece(name, "name", nullptr) && drawn(name) == 1 && !drawn(line), "the name in a layer of its own is drawn, the sentence stays hidden");
+    drawn(name) = 1; Frames();
+    Check(piece(name, "name", Blanks) && !drawn(name) && drawn(line) == .75f, "the line moves to a layer with an id: hidden there");
     Tween("name");
-    Check(drawn(name) == 255 && !piece(name, "name", Blanks), "and left to the blanks once the game fades it");
+    Check(drawn(name) == 1 && !piece(name, "name", Blanks), "and left to the blanks once the game fades it");
     Check(piece(line, "", Blanks) && !drawn(line), "back in the first layer");
     line.table = other; Frames();
     Check(!Held[0], "the engine put another object there: nothing is written to it");

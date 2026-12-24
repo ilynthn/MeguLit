@@ -12,8 +12,9 @@
 //
 // Everything runs on the thread the scripts and the window run on: the layout call (Piece), and a message of our own between two
 // frames (Frame, ArtemisBody.h). The layer is hidden as a layer (ArtemisBody.h). A layer that cannot be read is left to the
-// write-back and the text streams ("lost"). What is said: UnityLines.h, one and the same wire; the size of the screen that goes with
-// it is the window's, and core/unity-lines.cjs puts the game's canvas there.
+// write-back and the text streams ("lost"). What is said: LineReport.h, one and the same wire. The matrix of
+// a layer carries the scale of the whole picture in a build that fits it to the window itself: the places are the window's then, and its
+// size goes with them. Without a scale they are the canvas's; 1x1 says so, and core/unity-lines.cjs, which knows the canvas, puts it there.
 #pragma once
 #include "ArtemisBody.h"
 #include "UnityLineCells.h"
@@ -89,6 +90,8 @@ static unsigned Where(uintptr_t object, Kind kind, unsigned size) {
   }
   return 0;
 }
+// for ArtemisBody::MatrixOf
+static uintptr_t MatrixIn(uintptr_t object) { const unsigned at = Where(object, Matrix, 0x200); return at ? object + at : 0; }
 static bool Children(uintptr_t object, Kind kind, std::vector<uintptr_t> &out, unsigned skip = 0) {
   const unsigned at = Where(object, kind, kind == Row ? 0xc00 : 0x200);
   out.clear();
@@ -114,12 +117,13 @@ static bool Place(uintptr_t object, Display &d) {
 }
 enum Read { Good, Later, Never };
 // The characters of the page with their places in the picture the engine composes. Later: the engine has not placed them yet
-static Read Measure(Page &page, std::vector<std::wstring> &cells, float &em, std::wstring &signature) {
+static Read Measure(Page &page, std::vector<std::wstring> &cells, float &em, std::wstring &signature, bool &scaled) {
   using namespace UnityLineCells;
   const unsigned at = Where(page.object, Matrix, 0x200);
   float m[6]; // a b x / c d y
   if (!at || !Peek(page.object + at + W, m, sizeof(m))) return Never;
   if (!(m[0] > .05f && m[0] < 20) || !(m[4] > .05f && m[4] < 20) || std::fabs(m[1]) > .01f || std::fabs(m[3]) > .01f || !(std::fabs(m[2]) < 20000) || !(std::fabs(m[5]) < 20000)) return Later;
+  scaled = std::fabs(m[0] - 1) > .002f || std::fabs(m[4] - 1) > .002f;
   std::vector<uintptr_t> rows, blocks, chars, above;
   std::vector<Ink> inks; std::vector<Cell> readings; std::vector<float> steps, faces;
   if (!Children(page.object, Row, rows)) return Never;
@@ -255,8 +259,8 @@ static void Look(ULONGLONG now) {
   }
   if (!body) { Gone(L"line", ToldLine); Uncover(); return; }
   if (body->broken || body->lost) { GiveUp(body->broken ? "layer" : "text"); return; }
-  std::vector<std::wstring> cells; std::wstring signature; float em = 0; RECT client = {};
-  const Read read = Measure(*body, cells, em, signature);
+  std::vector<std::wstring> cells; std::wstring signature; float em = 0; RECT client = {}; bool scaled = false;
+  const Read read = Measure(*body, cells, em, signature, scaled);
   if (read != Good) {
     if (now - body->since > 1000) { body->broken = true; GiveUp(read == Later ? "places" : "layout"); }
     return;
@@ -275,8 +279,8 @@ static void Look(ULONGLONG now) {
   if (!ready) return;
   Lost = false; Remember(body->text);
   GetClientRect(ArtemisBody::Window, &client);
-  if (!Placed) { Placed = true; Msg::Log(L"ToMe_ENGINE_TEXT engine=artemis lines client=%dx%d em=%d first=%ls", (int)client.right, (int)client.bottom, (int)em, cells[0].c_str()); }
-  if (client.right > 0 && client.bottom > 0) Tell(L"line", ToldLine, body->pace.page, hidden, client.right, client.bottom, (int)std::lround(em), -1, cells);
+  if (!Placed) { Placed = true; Msg::Log(L"ToMe_ENGINE_TEXT engine=artemis lines client=%dx%d scaled=%d em=%d first=%ls", (int)client.right, (int)client.bottom, scaled, (int)em, cells[0].c_str()); }
+  if (client.right > 0 && client.bottom > 0) Tell(L"line", ToldLine, body->pace.page, hidden, scaled ? client.right : 1, scaled ? client.bottom : 1, (int)std::lround(em), -1, cells);
 }
 static void Forget() { Uncover(); LineReport::Gone(L"line", ToldLine); Pages.clear(); NextReading.clear(); }
 // ArtemisBody::Tick, on the thread of the scripts
