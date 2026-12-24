@@ -24,6 +24,7 @@ static SRWLOCK Lock = SRWLOCK_INIT;
 static BodyPage::Page Page("livemaker", BodyStream::Speak);
 static volatile LONG Hide = 0; static bool Installed = false;
 static BYTE *Box = nullptr;             // the component whose pages are typed
+static BYTE *Journal = nullptr;         // the component that shows the game's log: the box of the dialogue, or one of its own
 static BYTE *Painting = nullptr; static bool Read = false, Skip = false;
 static DWORD Thread = 0;
 template <class F> static int Alone(F f) { AcquireSRWLockExclusive(&Lock); int r = 0; __try { r = f(); } __except (EXCEPTION_EXECUTE_HANDLER) {} ReleaseSRWLockExclusive(&Lock); return r; }
@@ -104,9 +105,9 @@ static bool PageOf(const BYTE *box, Text *t) {
 static void ReadPage() {
   Read = true; Text t; Skip = false;
   if (!PageOf(Painting, &t)) { if (Painting == Box) Page.setHide(false); return; }
-  if (t.typing) Box = Painting;
-  if (Painting != Box) return;
-  if (Page.replays(t.frame)) return; // the log, shown in the box of the dialogue
+  if (Painting != Box && !t.typing) return;
+  if (Page.replays(t.frame)) { Journal = Painting; return; } // it holds characters that are not shown yet, as a line being typed does
+  Box = Painting;
   Skip = Hide && host_connected && !t.odd;
   Page.setHide(Skip); Page.show(t.frame, GetTickCount());
 }
@@ -183,6 +184,7 @@ static DWORD WINAPI Watch(void *) {
     if (!Installed) continue;
     EngineBody::Ready("livemaker", true);
     if (InterlockedExchange(&Hide, asked) != (LONG)asked) { owed = true; if (asked) BodyStream::Undrawn("livemaker"); }
+    Alone([&] { if (Journal && !OnScreen(Journal)) { Journal = nullptr; owed = true; } return 0; }); // the log is closed: the line under it is painted again
     if (owed && (!Box || EngineBody::OnGameThread(Thread, Again))) owed = false;
     Alone([] { if (!Hide) Page.setHide(false); if (Page.size() && !OnScreen(Box)) Page.gone(); Page.tick(GetTickCount()); return 0; });
   }

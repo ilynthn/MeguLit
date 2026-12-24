@@ -81,6 +81,11 @@ int main() {
   Check(Drawn(box) == both.size() && !Logged("typing=") && !Logged("body=") && Spoken.empty(), "the log in the box of the dialogue stays the game's, from its first painting");
   Fill(box, now, now.size()); Check(Drawn(box) == 0, "back on the line it is hidden again"); LiveMakerBody::Page.tick(GetTickCount() + 150);
   Check(Logged("body=", "text=すせそ") && Spoken.empty(), "and drawn by the reader, not read a second time");
+  // the log in a component of its own, with characters that are not shown yet
+  static Box journal; both.push_back(0x82bd); Fill(journal, both, both.size() - 1); Logs.clear();
+  Check(Drawn(journal) == both.size() - 1 && !Logged("typing="), "a log of its own component stays the game's too");
+  Logs.clear(); Check(Drawn(box) == 0, "the box of the dialogue is still known when the log is closed"); LiveMakerBody::Page.tick(GetTickCount() + 150);
+  Check(Logged("body=", "text=すせそ"), "and the reader has its line again");
   // a proportional font with an outline: a name in brackets, its kanji with a reading, so its box begins higher
   Shared[0x54 / 4] = 1; static DWORD style[0x10] = {}; style[0x14 / 4] = 20; style[0x28 / 4] = 1; style[0x2c / 4] = (DWORD)-1; style[0x10 / 4] = P("\x82\xa9");
   static DWORD plain[0x10] = {}; plain[0x14 / 4] = 20; plain[0x28 / 4] = 1; plain[0x2c / 4] = (DWORD)-1;
