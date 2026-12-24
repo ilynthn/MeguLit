@@ -621,7 +621,7 @@ class HookNative{
    if(m.type==='hookEngineDraw'&&m.engine==='spikechunsoft'){require('./spike-draw.cjs').receive(this,m.line);return;}
    if(m.type==='hookEngineDraw'&&m.engine==='reallive'&&!require('./engine-body.cjs').asked(this.profile)){require('./reallive-draw.cjs').receive(this,m.line);return;}
    /* draw.engineBody (native/megulithook/*Body.h): the hidden dialogue's characters at the engine's own places (core/engine-body.cjs) */
-   if(m.type==='hookEngineDraw'&&['bgi','majiro','malie','nexas','reallive','softpal','advhd','fvp','nscripter','wolf','livemaker','dxlib','cmvs','ddsystem','lightvn','horkeye','med','qlie','luca','silky'].includes(m.engine)){require('./engine-body.cjs').receive(this,m.line);return;}
+   if(m.type==='hookEngineDraw'&&['bgi','majiro','malie','nexas','reallive','softpal','advhd','fvp','nscripter','wolf','livemaker','dxlib','cmvs','ddsystem','lightvn','horkeye','med','qlie','luca','silky','rugp'].includes(m.engine)){require('./engine-body.cjs').receive(this,m.line);return;}
    /* engine-draw YU-RIS (native/megulithook/YurisBody.h): the hidden message's characters at the engine's own pens (core/yuris-draw.cjs) */
    if(m.type==='hookEngineDraw'&&m.engine==='cs2'){require('./cs2-plane.cjs').receive(this,m.line);return;}
    if(m.type==='hookEngineDraw'&&m.engine==='yuris'){require('./yuris-draw.cjs').receive(this,m.line);return;}
@@ -2568,7 +2568,7 @@ class HookNative{
    P.declared=Profiles.get(this.profile,'page.textPages',null)===true;
    if(!authored){
     const advance=EngineLines.own(authority)||require('./engine-body.cjs').putBack(this,text)?()=>true:!preview&&this.profile?.page?.recoverScriptAdvance===true?()=>this.confirmedScriptAdvance(text,origin,authority):null;
-    const r=P.take(text,this.now(),advance);
+    const r=P.take(text,this.now(),()=>!!advance?.()||!!require('./engine-body.cjs').current(this,text));
     /* the engine's line comes back while the reader stands empty (cleared as a left screen while the game's menu lay over it): shown again */
     if(r.drop&&!(EngineLines.own(authority)&&!this.lastSource)){this.noteRedraw(text);this.trace('page text: '+r.drop+' '+JSON.stringify(String(text).slice(0,40)));return;}
     if(r.page){this.trace('page text: new part after '+r.page+' shown lines');text=r.text;}

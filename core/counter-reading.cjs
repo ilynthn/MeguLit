@@ -205,11 +205,34 @@ function roughCount(token, counter) {
   const number = '四' + unit, plain = readNumber(parseNumber(number)), counted = counterReading(number, counter);
   return counted && reading.slice(0, -1) + counted.slice(plain.length - 1);
 }
+/* 一月 to 十月 as a number of months: 一月ばかり, 三月ほど辛抱した, 一月の余, 二月に一度. Only where the words beside it can say nothing else; the
+   month of the year is far more common (三月になる, もう二月だ, 三月も半ば). 一月や二月, 一月でも二月でも count together. */
+const MONTHS = { 一: 'ひとつき', 二: 'ふたつき', 三: 'みつき', 四: 'よつき', 五: 'いつつき', 六: 'むつき', 七: 'ななつき', 八: 'やつき', 九: 'ここのつき', 十: 'とつき' };
+const LASTED = /^(?:ばかり|許り|ほど(?!ほど)|程|あまり|余(?!寒)|くらい|ぐらい|足らず|たらず|以上|以内|かかっ|掛かっ|ぶり|振り|ごと|の(?:余|後|のち)|(?:に|の内に|のうちに)[一二三四五六七八九十幾数](?:度|回|遍|ぺん)|も(?:経|たっ|たつ|たた|会わ|逢わ|居|いた|考え|前|続|待)|を?経[てたち、っ]|(?:た[っつ](?:[てたと、]|うち)|たたない|たたぬ)|と(?:経た|たた)|(?:前|後)(?:に|から|まで|の|、))/;
+/* a spell of a few months, not the summer: 三月の間, but 八月の間 */
+const SPELL = /^(?:[のも](?:間|あいだ)|を過ご?し)/;
+const YEAR = /(?:年の?|[年今昨翌来去同]年の?|の年の|旧暦?の?|陰暦の?|新暦の?|太陽暦の?|から|月|、)$/;
+function monthCount(tokens, i) {
+  const text = (a, b) => tokens.slice(Math.max(0, a), b).map(t => t?.surface || '').join('');
+  const number = /^([一二三四五六七八九十])月$/.exec(tokens[i]?.surface || '')?.[1];
+  if (!number || /[一二三四五六七八九十百〇]$/.test(text(i - 1, i))) return '';
+  const few = k => /^[一二三四]/.test(tokens[k].surface) && SPELL.test(text(k + 1, k + 6));
+  const lasted = k => (LASTED.test(text(k + 1, k + 6)) || few(k)) && !(/^(?:前|後|以[上内]|の?(?:間|あいだ|後|のち))/.test(text(k + 1, k + 3)) && YEAR.test(text(k - 3, k)));
+  if (lasted(i)) return MONTHS[number];
+  /* 一月や二月で, 一月でも二月でも */
+  const month = k => /^[一二三四五六七八九十]月$/.test(tokens[k]?.surface || ''), joint = k => text(k, k + 2) === 'でも' ? 2 : /^(?:や|でも)$/.test(tokens[k]?.surface || '') ? 1 : 0;
+  const both = (a, b) => month(a) && month(b) && (text(a + 1, b) === 'でも' || text(a + 1, b) === 'や') && (lasted(b) || /^で/.test(text(b + 1, b + 2)));
+  const next = i + 1 + joint(i + 1), before = joint(i - 2) === 2 ? i - 3 : i - 2;
+  if (joint(i + 1) && both(i, next) || both(before, i)) return MONTHS[number];
+  return '';
+}
 /* Counts that are no numeral token + counter, as [reading, tokens it takes]. SudachiDict has 一回 as one word read いちかい, which is
    always いっかい, and reads the counter 話 of an episode number (第一話 だいいちわ) as the noun はなし (第一話が違う is 第一 + 話). */
 function wholeCount(tokens, i) {
   const at = k => tokens[k] && tokens[k - 1] && (!Number.isInteger(tokens[k - 1].end) || tokens[k - 1].end === tokens[k].start) ? tokens[k] : null;
   const token = tokens[i], prev = at(i) && tokens[i - 1], next = at(i + 1), after = next && at(i + 2);
+  const months = monthCount(tokens, i);
+  if (months) return [months, 1];
   if (token?.surface === '十分' && (!token.readingSource || token.readingSource === 'dictionary')) return tenMinutes(prev && at(i - 1) && tokens[i - 2], prev, next, after, tokens, i) ? ['じゅっぷん', 1] : null;
   /* SudachiDict cuts 二十分待つ as 二 + 十分, enough; not FF7十分面白い, 選択肢二十分な */
   if (next?.surface === '十分' && !(after?.surface === 'な' && !/^[のん]/.test(at(i + 3)?.surface || '')) && isNumeral(token) && !/[0-9０-９]/.test(token.surface)) {

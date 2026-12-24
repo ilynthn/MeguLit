@@ -57,9 +57,9 @@ inline std::vector<Call> Calls(const Image &m) {
   return out;
 }
 #ifdef _WINDOWS_
-// the running program; text = 0: nothing to look at
-inline Image Loaded() {
-  const uintptr_t base = (uintptr_t)GetModuleHandleW(nullptr); auto nt = (IMAGE_NT_HEADERS *)(base + ((IMAGE_DOS_HEADER *)base)->e_lfanew); auto s = IMAGE_FIRST_SECTION(nt);
+// the running program, or a module of it; text = 0: nothing to look at
+inline Image Loaded(HMODULE module = nullptr) {
+  const uintptr_t base = (uintptr_t)(module ? module : GetModuleHandleW(nullptr)); auto nt = (IMAGE_NT_HEADERS *)(base + ((IMAGE_DOS_HEADER *)base)->e_lfanew); auto s = IMAGE_FIRST_SECTION(nt);
   Image m{(const unsigned char *)base, (unsigned)base, 0, 0, 0};
   // up to the end of the last section with data in it: resources and relocations say nothing here
   for (int i = 0; i < nt->FileHeader.NumberOfSections; i++) { if (s[i].Characteristics & IMAGE_SCN_MEM_EXECUTE) { if (!m.text) { m.text = m.va + s[i].VirtualAddress; m.textSize = s[i].Misc.VirtualSize; } } if (std::strncmp((const char *)s[i].Name, ".rsrc", 5) && std::strncmp((const char *)s[i].Name, ".reloc", 6) && s[i].VirtualAddress + s[i].Misc.VirtualSize > m.size) m.size = s[i].VirtualAddress + s[i].Misc.VirtualSize; }
