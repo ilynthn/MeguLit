@@ -61,7 +61,7 @@ const LISTED=new Map(Object.entries({1295060:'すみません 済みません �
  1211340:'たまらない 堪らない たまんない たまりません 堪りません',2829689:'たまらん 堪らん',1866610:'かまわない 構わない かまわん 構わん',1279670:'かまいません 構いません',2827068:'信じられない 信じられません 信じられん 信じらんない',1384940:'きれない きれません',
  1625780:'はじめまして',1184270:'ください 下さい くださいませ 下さいませ くださいまし 下さいまし',1000930:'いらっしゃいませ',1928670:'だろう だろ',1008420:'でしょう でしょ',1009470:'なら ならば',1007400:'だったら',2840820:'でしたら',
  2272830:'すごく 凄く',2725230:'すっごく',1218370:'危うく あやうく',1309460:'思わず',
- 2059630:'ついてくる ついて来る',1495580:'ついていく ついて行く',1012790:'やってくる やって来る',1005600:'しまった',1302050:'まいった 参った',2016840:'やった やったー やったぁ'}).flatMap(([id,forms])=>forms.split(' ').map(form=>[form,Number(id)])));
+ 2059630:'ついてくる ついて来る',1495580:'ついていく ついて行く',1012790:'やってくる やって来る',1005600:'しまった',1302050:'まいった 参った',2016840:'やった やったー やったぁ',2002810:'う うぅ うう ううう ううっ'}).flatMap(([id,forms])=>forms.split(' ').map(form=>[form,Number(id)]))); // う……, a groan, is listed as うっ
 const FOLLOWED=/(?:さん|ちゃん|くん|君|様|たち|達|先輩|先生|後|あと|後ろ|みんな)$/;
 const HERE=/^(?:[こそど]こ|あそこ|こっち|こちら|町|街|村|家|部屋|店|学校|学園|教室|島|駅)$/,FAR=/^(?:どこ|遠く|町|街|村|国|海|山)$/;
 const CLOGGED=/^(?:掃除|鼻|喉|のど|息|胸|血管|排水|パイプ|トイレ|差|ゴミ|ごみ|許可|判決|命令|罰|熱|腹|山)$/; // what is blocked (詰まる) or comes down (下る)
@@ -115,6 +115,19 @@ function listedAs(form,{prev,rest}){
  if(/^なら/.test(form))return then!=='に';
  return true;
 }
+/* An interjection said by itself, as いえ in いえ、違います. Inside a sentence the tokenizer calls other words so (あれ以上, おそっ, ああ見えて, ふぅちゃん), and
+   なんだ、あれ？ or 見て、あれ！ points at something: only あれ？ that opens the line is surprise.
+   それ、は…… goes on with the particle, and お、お姉ちゃん stammers. */
+function saidAlone(t,{prev,next}){
+ const free=x=>!x||/^(?:補助記号|感動詞)$/.test(x.pos),join=list=>list.map(x=>x.surface).join('');
+ if(t.surface==='あれ')return /(?:^|[「『（(。]|(?:え|ん)[っーぇ]*[？?])$/.test(join(prev))&&/^[…‥]*[？?]/.test(join(next));
+ const word=x=>!/^[、…‥―]$/.test(x.surface);
+ const quoted=/^[「『“]$/.test(prev.at(-1)?.surface)&&/^[」』”]$/.test(next[0]?.surface); // 俺『は』
+ if(t.surface==='は'&&!free(prev.slice(0,quoted?-1:undefined).findLast(word)))return false;
+ const then=next.find(x=>word(x)&&!(/^お+$/.test(x.surface)&&x.pos==='感動詞'));
+ if(t.surface==='お'&&/^(?:お|にい|ねえ|かあ|とう|じい|ばあ)/.test(kana(then?.reading))&&!(then.pos==='感動詞'&&/^お(?:[いうぅおぉっー]|や$)/.test(then.surface)))return false;
+ return free(prev.at(-1))&&(free(next[0])||/^(?:もう|そう)$/.test(next[0].surface));
+}
 const ROOT=/(?:ない|ません|来る|くる|行く|いく)$/; // what goes on to be inflected
 const CLASS=[['形容詞',/adjective \(/],['副詞',/adverb/],['接続詞',/conjunction/],['連体詞',/prenominally/],['動詞',/ verb /],['感動詞',/interjection/]];
 /* the token as the listed word: いけなかった is いけない in the past, not 行ける */
@@ -122,7 +135,7 @@ function listed(t,{prev,next},byId){
  const {parts}=t;
  for(let k=parts.length;k;k--){
   const last=parts[k-1],stem=parts.slice(0,k-1).map(p=>p.surface).join(''),root=/^ね[えぇー]$/.test(last.surface)?'ない':last.base_form,form=[stem+last.surface,ROOT.test(root)&&stem+root].find(x=>LISTED.has(x)),id=LISTED.get(form);
-  if(!byId.has(id)||k<parts.length&&!ROOT.test(form)||!listedAs(form,{prev,rest:[...parts.slice(k),...next]}))continue;
+  if(!byId.has(id)||t.within||k<parts.length&&!ROOT.test(form)||!listedAs(form,{prev,rest:[...parts.slice(k),...next]}))continue;
   const cut=form==='すみませ'?'ん':'',word=form+cut; // すみませーん
   const head={...last,surface:stem+last.surface,base_form:word,normalized:word,reading:parts.slice(0,k).map(p=>p.reading).join('')+cut,start:parts[0].start,pos:k===1&&last.pos==='助動詞'?last.pos:form.endsWith('ない')?'形容詞':(CLASS.find(([,p])=>p.test(byId.get(id).pos))||[parts[0].pos])[0]};
   return {...t,base_form:word,normalized:word,derived_from:undefined,derivation:undefined,lookup_from:undefined,parts:[head,...parts.slice(k)],listed:id,plain:t};
@@ -130,7 +143,7 @@ function listed(t,{prev,next},byId){
  return t;
 }
 /* そう in そう言う is the adverb, not the そう of 嬉しそう; おいた is 置く, not 奥 */
-const OPEN=new Set(['副詞','動詞','形容詞','接続詞','形状詞']);
+const OPEN=new Set(['副詞','動詞','形容詞','接続詞','形状詞','感動詞']);
 /* それは is それ and は wherever a line says it, not the adverb (very); をして is not the old causative */
 const APART=new Set(['それは','それを','をして']);
 /* 着地の時に, できることに, 胸のところで: after what describes it the noun is a noun, not the adverb 時に (by the way) or 殊に. 優しく, 優しくて and 簡単に describe
@@ -552,7 +565,7 @@ class LocalLearning{
      otherwise; that lemma heads the card only when it is read as the word is. Otherwise the entries read exactly as the kana word keep
      the head, and the word itself is never listed as its own homophone. */
   /* RRFZ #1289 review 2 (イイ→イイ Iran-Iraq, ちょ→著, よー→嘿, いふ→畏怖, こひ→虎皮): the word's own entry is looked up in hiragana too
-     (メッチャ, ヤッパリ) and must be the same part of speech as the token; a noun, interjection or old-spelling noun read alike stays a
+     (メッチャ, ヤッパリ) and must be the same part of speech as the token (ありがと is ありがと, not 有難う); a noun or old-spelling noun read alike stays a
      homophone and the lemma keeps the head. The lemma follows the word's own entry rather than disappearing (イイ keeps 良い). */
   const sameKana=key=>[...new Set([...(this.index.get(key)||[]),...(this.index.get(kana(key))||[])])];
   if(hit&&hit===token.normalized&&hit!==token.base_form&&/^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u.test(token.base_form||'')){
@@ -562,7 +575,7 @@ class LocalLearning{
   if(!ids.length)for(const key of keys){ids=this.index.get(key)||[];if(ids.length)break;}
   else{const written=keys.find(k=>/^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u.test(k));if(written)homophones=sameKana(written).filter(id=>!ids.includes(id)&&!lemma.includes(id));}
   /* a particle or an auxiliary (で, でし, に) is never the noun that only sounds alike (出, 弟子, 荷): the entries of its own class lead */
-  const closed=['助詞','助動詞'].includes(token.pos),own=OPEN.has(token.pos)&&!['助動詞語幹','タリ'].includes(token.grammar?.[1]), // 点々と is an adverb in JMdict
+  const closed=['助詞','助動詞'].includes(token.pos),own=OPEN.has(token.pos)&&!token.within&&!['助動詞語幹','タリ'].includes(token.grammar?.[1]), // 点々と is an adverb in JMdict
    fits=e=>(token.run?meansWords(e,token.base_form,token.run):own?samePos(token.pos,e.pos):!closed||(e.pos||[]).some(p=>/particle|auxiliary|copula/.test(p)))?0:1;
   /* an inflected word is read as its dictionary form is: 回転を止めた (とめ) headed the card with 止める やめる, 鈍く (にぶく) with 遅い */
   const read=new Set([kana(token.reading||''),baseReading(token)]),order=list=>[...list].sort((a,b)=>{
@@ -655,7 +668,8 @@ class LocalLearning{
   this.load();const groups=this.groups(tokens).flatMap(t=>{
     const found=[t.base_form,t.normalized,t.surface].some(k=>this.index.has(k));
     return !found&&t.subtokens?.length>1?this.groups(t.subtokens):[t];
-  }).map((t,i,all)=>listed(t,{prev:all.slice(Math.max(0,i-8),i),next:all.slice(i+1,i+13)},this.byId));
+  }).map((t,i,all)=>{const near={prev:all.slice(Math.max(0,i-8),i),next:all.slice(i+1,i+13)};
+   return listed(t.pos==='感動詞'&&!saidAlone(t,near)?{...t,within:true}:t,near,this.byId);});
   const make=t=>{const morphology=conjugation(t,language);return {start:t.start,end:t.end,surface:t.surface,entries:this.entries(t,language),related_entries:[],morphology,deconjugated_from:morphology.forms.length?[morphology.forms.join(' · '),morphology.rules.join('；')].filter(Boolean).join('｜'):null};};
   /* QQ group (舐めんなし, わかんねえ, ええやん: the card stayed empty): when neither SudachiDict nor JMdict knows the word, it is read
      colloquially (core/colloquial.cjs: dialect ending cut, contractions written out, deinflected), else its longest prefix that is
@@ -743,10 +757,10 @@ function validReadings(entry,spelling){
  return [...new Set((entry.readings||[]).filter((r,k)=>!entry.re_nokanji?.[k]&&!(entry.re_restr?.[k]?.length&&!entry.re_restr[k].includes(spelling))&&!(entry.re_inf?.[k]||[]).some(x=>['ik','ok','sk','rk'].includes(x))).map(kana))];
 }
 /* The reading a selection has by itself (see word()): kana as written, or the one dictionary reading of an entry spelled so. */
-/* Sudachi part of speech -> the JMdict tags an entry needs to be the same word class; a class not listed here (nouns, interjections)
+/* Sudachi part of speech -> the JMdict tags an entry needs to be the same word class; a class not listed here (nouns)
    never takes a kana word's own entry over its lemma. A token without a part of speech accepts any entry that is not only a noun or
    an interjection. */
-const posClasses={'形容詞':/adjective \(keiyoushi\)|'(ku|shiku)' adjective/,'副詞':/^adverb/,'動詞':/(Godan|Ichidan|Nidan|Yodan|Kuru) verb|suru verb|su verb|irregular (ru|nu) verb/,'形状詞':/keiyodoshi|'taru' adjective|na-adjective/,'連体詞':/pre-noun adjectival/,'助動詞':/auxiliary|copula/,'接続詞':/conjunction/};
+const posClasses={'形容詞':/adjective \(keiyoushi\)|'(ku|shiku)' adjective/,'副詞':/^adverb/,'動詞':/(Godan|Ichidan|Nidan|Yodan|Kuru) verb|suru verb|su verb|irregular (ru|nu) verb/,'形状詞':/keiyodoshi|'taru' adjective|na-adjective/,'連体詞':/pre-noun adjectival/,'助動詞':/auxiliary|copula/,'接続詞':/conjunction/,'感動詞':/interjection/};
 function samePos(tokenPos,entryPos){const tags=entryPos||[];if(!tokenPos)return !tags.length||tags.some(p=>!/noun|interjection|expressions|suffix|prefix|counter|numeric|unclassified/.test(p));const want=posClasses[tokenPos];return !!want&&tags.some(p=>want.test(p));}
 function selectedReading(text,entry){const t=String(text||'').trim();if(!t)return null;if(/^[\p{Script=Hiragana}\p{Script=Katakana}ー～〜]+$/u.test(t))return {reading:t,form:'kana'};
  const readings=[...new Set((entry?.readings||[]).map(kana).filter(Boolean))];return entry?.spellings?.includes(t)&&readings.length===1?{reading:readings[0],form:'dictionary'}:null;}
