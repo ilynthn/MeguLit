@@ -19,3 +19,9 @@ for(const [order,...args] of [['hide',false],['want','こんにちは'],['drawCo
  assert.equal(r.status,0,'the service ended: '+String(r.stderr).split('\n').find(l=>/Error/.test(l)));
  assert.deepEqual(JSON.parse(r.stdout),{alive:true,said:['web control failed: CDP_CLOSED'],told:1});
 });
+/* a page that is still there and refuses (it is loading another scene) is told to whoever waits; the kernel does not wait, and goes on */
+test('a page that refuses an order of the kernel does not end the service',()=>{
+ const r=spawnSync(process.execPath,['-e',`const {HookNative}=require('./core/hook-native.cjs'),h=Object.create(HookNative.prototype);let asked=0;
+  h.textPath={hide(){asked++;return Promise.reject(Error('CDP_SCRIPT_REJECTED'));}};h.send({type:'disable'});h.send({type:'enable'});setTimeout(()=>console.log('alive '+asked),60);`],{cwd:path.join(__dirname,'..'),encoding:'utf8',windowsHide:true,timeout:20000});
+ assert.equal(r.status,0,String(r.stderr).split('\n').find(l=>/Error/.test(l)));assert.match(r.stdout,/alive 2/);
+});

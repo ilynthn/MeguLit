@@ -366,8 +366,9 @@ class WebTextPath{
  async want(text){this.wanted=String(text||'');await this.tell();}
  /* 2026-12-25 (RPG Maker MZ: the game was closed, and the next one started was never read) the kernel gives these orders without waiting
     for them. The one that shows the original again goes out as the game closes: its page went away before the answer, nobody took the
-    refusal, and Node ended the whole service with it. A page that is gone has nothing left to show; evaluate() has said why already. */
- async tell(){await Promise.all([...this.pages.values()].map(c=>this.sync(c).catch(()=>{})));}
+    refusal, and Node ended the whole service with it. A page that is gone has nothing left to show; evaluate() has said why already.
+    A page that is still there and refuses is the caller's to know (stop cannot claim it showed the original again). */
+ async tell(){await Promise.all([...this.pages.values()].map(c=>this.sync(c).catch(e=>{if(e?.message!=='CDP_CLOSED')throw e;})));}
  /* placement.webPageBottom (2026-12-23, 旧夜今宵譚 -Trace tag-, RPG Maker MZ on NW.js: every line stood 31 px too high, on the message
     window's upper edge). NW.js draws the title bar itself, inside its window's client area: the client was 816x655, the page
     816x624. The page's pixels start below what the browser draws, at the client's bottom. A client of another width, or one the
