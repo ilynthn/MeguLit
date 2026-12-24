@@ -354,6 +354,16 @@ namespace NScripterTextSig
     *out = found;
     return true;
   }
+  // Who called select, from the code before the return address `back`. The commands of the script (select, selgosub, selnum) hand it the
+  // text cursor, both globals loaded right before the call; the right-click menu hands it 0, 0 and its own list.
+  constexpr int CallSpan = 0x1d; // the call itself and the 24 bytes before it
+  inline bool ScriptCall(const uint8_t *back, const Found::Pen &pen)
+  {
+    if (back[-5] != 0xe8) return false;
+    bool col = false, row = false;
+    for (const uint8_t *p = back - CallSpan; p + 4 <= back - 5; p++) { col = col || U32(p) == pen.col; row = row || U32(p) == pen.row; }
+    return col && row;
+  }
   // one option on the game's canvas: the cell (or pixel, when negative) the routine was given, and its length in bytes
   struct Box { int x, y, w, h; };
   // Some windowed builds clip the bottom by one menu bar without scaling
