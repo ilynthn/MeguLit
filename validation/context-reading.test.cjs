@@ -164,3 +164,35 @@ test('other kanji spellings: SudachiDict reads them right, these four are fixed'
  for(const [w,r] of [['兎に角','トニカク'],['矢張り','ヤハリ'],['流石','サスガ'],['勿論','モチロン'],['成程','ナルホド'],['暫く','シバラク'],['一体','イッタイ'],['何故','ナゼ'],['此処','ココ'],['其処','ソコ']])
   assert.equal(read(line(`${w}/${r}/${ADV}`)),`${w}:${r}`);
 });
+
+/* tokens as SudachiDict gives them; the verb under test is written surface/READING/base */
+function clause(before,verb,after=''){
+ const G='助詞,格助詞,*',KINDS={を:G,に:G,で:G,が:G,の:G,と:'助詞,格助詞,*',も:'助詞,係助詞,*',は:'助詞,係助詞,*',すら:'助詞,副助詞,*',さえ:'助詞,係助詞,*',でも:'助詞,副助詞,*',など:'助詞,副助詞,*',しか:'助詞,副助詞,*',て:'助詞,接続助詞,*',
+  た:'助動詞,*,*',ない:'助動詞,*,*',れ:'助動詞,*,*',いる:'動詞,非自立可能,*',い:'動詞,非自立可能,*',もらう:'動詞,非自立可能,*','。':'補助記号,句点,*','”':'補助記号,括弧閉,*','“':'補助記号,括弧開,*'};
+ const words=s=>s?s.split(' ').map(w=>`${w}/x/${KINDS[w]||'名詞,普通名詞,一般'}`):[],[surface,reading,base]=verb.split('/');
+ const at=words(before).length,tokens=line([...words(before),`${surface}/${reading}/動詞,一般,*`,...words(after)].join(' '));
+ tokens[at].base_form=base;return {tokens,at};
+}
+const verb=(before,word,after)=>{const {tokens,at}=clause(before,word,after);return contextReadings(tokens)[at].reading;};
+test('抱く is だく for a person or a thing, いだく for a feeling or a thought',()=>{
+ for(const [before,word,after] of [['','抱い/イダイ/抱く','て もらう'],['胸 に','抱く/イダク/抱く','彼女'],['女 を','抱く/イダク/抱く','の'],['俺 に','抱か/イダカ/抱く','れ た'],['疑問 。 猫 を','抱い/イダイ/抱く','て'],['不安 の 中 妹 を','抱い/イダイ/抱く','た'],['誰 も','抱か/イダカ/抱く','ない']])
+  assert.equal(verb(before,word,after),word.split('/')[1].replace('イダ','だ').replace('イ','い').replace('ク','く').replace('カ','か'),before+word);
+ for(const before of ['疑問 を','恋心 を','罪悪感 を','違和感 を','好意 を','愛情 を','願望 を','思い を','気持ち を','尊さ を','嬉しさ を','不審 を','イメージ を','“ 情 ” を','感情 すら','疑問 も','恨み さえ','念 でも','不安 など','興味 しか','期待 は','憧れ が','違和感'])
+  assert.equal(verb(before,'抱い/イダイ/抱く','て'),'イダイ',before);
+ for(const after of ['た 感想','て い た 疑問','て いる 罪悪 感'])assert.equal(verb('彼 が','抱い/イダイ/抱く',after),'イダイ',after);
+ assert.equal(verb('彼 が','抱い/イダイ/抱く','て いる 猫'),'だい');
+ const {tokens}=clause('猫 を','抱い/イダイ/抱く','て');tokens[2].readingSource='game';assert.equal(contextReadings(tokens)[2].reading,'イダイ','a reading the game gives stays');
+});
+test('弾く is はじく where something is flicked or thrown off, ひく on an instrument',()=>{
+ for(const before of ['指 で','指先 で','雨 を','乳首 を','身体 を'])assert.equal(verb(before,'弾い/ヒイ/弾く','た'),'はじい',before);
+ assert.equal(verb('後ろ に','弾か/ヒカ/弾く','れ た'),'はじか');
+ for(const [before,word,after] of [['ピアノ を','弾い/ヒイ/弾く','て'],['ギター を 指 で','弾い/ヒイ/弾く','て'],['曲 が','弾か/ヒカ/弾く','れ'],['淡々 と','弾い/ヒイ/弾く','て'],['あまり','弾か/ヒカ/弾く','ない']])assert.equal(verb(before,word,after),word.split('/')[1],before+word);
+});
+test('瞬く is またたく, 摘む is つまむ between the fingers',()=>{
+ assert.equal(verb('星 が','瞬い/シバタタイ/瞬く','て'),'またたい');assert.equal(verb('光 を','瞬か/シバタタカ/瞬く',''),'またたか');
+ assert.equal(verb('目 を','瞬か/シバタタカ/瞬く',''),'シバタタカ');
+ for(const before of ['指 で','裾 を','米粒 を 指 で','ピンセット で'])assert.equal(verb(before,'摘ん/ツン/摘む','だ'),'つまん',before);
+ for(const before of ['花 を','芽 を','可能性 を',''])assert.equal(verb(before,'摘ん/ツン/摘む','だ'),'ツン',before);
+ assert.equal(verb('指 で','摘ま/ツマ/摘む','れ'),'ツマ','already つまむ');
+ assert.equal(verb('猫 を','抱い/ウダイ/抱く','て'),'ウダイ','another reading is left alone');
+});
