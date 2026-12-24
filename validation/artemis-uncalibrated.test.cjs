@@ -162,7 +162,7 @@ test('a line whose characters the engine placed gets no window of its own from t
 test('while the engine reports the line, a picture in which the text box changed is no closed window',async t=>{
  const g=await game(t);g.h.windowState={bound:true,gameProcessId:4242,clientWidth:1920,clientHeight:1080};
  const {GalNative}=require('../core/gal-native.cjs'),{receive}=require('../core/unity-lines.cjs');
- const stale=box=>GalNative.prototype.staleScene.call({hooks:g.h},{type:'dialogScene',visible:false,box});
+ const stale=box=>Object.assign(Object.create(GalNative.prototype),{hooks:g.h}).staleScene({type:'dialogScene',visible:false,box});
  assert.equal(stale(true),false);
  receive(g.h,laid(1,['「今日は晴れだから、散歩に行こう。」']));
  assert.equal(stale(true),true);assert.equal(stale(false),false,'a whole scene that changed is still asked of the picture');
