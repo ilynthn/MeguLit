@@ -78,12 +78,31 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
  let formRuby=true;
  b.refreshFormRuby=enabled=>{if(formRuby===enabled)return;formRuby=enabled;for(const item of items.values())item.refreshReading?.(enabled);};
  let rubyEnabled=b.galPreferences?.().furigana!==false,rubyRevision=0;
+ /* 2026-12-25 (a KAG page nobody calibrated: two [link] options of 24 px on rows 30 px apart, left on the game's screen, had their
+    translations and no reading) the options of a list get theirs at one size, in the room the game left between the ink of one and
+    the ink of the next (a row's box has a little room over and under it); under 6 px none gets one. As choice-overlay rubyRows. */
+ const INK=.06;
+ function optionReadings(rows){
+  const options=rows.filter(({row})=>row.parentElement.dataset.option!==undefined);
+  const size=Math.min(...options.map(({box})=>{
+   const above=rows.filter(p=>p.box.top<box.top&&p.box.left<box.right&&box.left<p.box.right).map(p=>p.box.bottom-p.box.height*INK);
+   return Math.min(box.height*.5,box.top+box.height*INK-Math.max(...above)-1);
+  }));
+  return size>=6?size:0;
+ }
  function fitReadings(){
   const rows=[...layer.querySelectorAll('[data-menu-text]')].map(row=>({row,box:row.getBoundingClientRect()}));
   rows.sort((a,b)=>a.box.top-b.box.top);
-  const placed=[];
+  const placed=[],options=optionReadings(rows);
   for(const line of rows){
    const {row,box}=line;
+   if(row.parentElement.dataset.option!==undefined){
+    row.classList.toggle('is-tight',!options);
+    row.style.setProperty('--art-reading-size',options+'px');
+    row.style.setProperty('--art-reading-rise',-box.height*INK+'px');
+    line.readingTop=options?box.top+box.height*INK-options:box.top;
+    placed.push(line);continue;
+   }
    const above=placed.filter(p=>p.box.top<box.top&&p.box.left<box.right&&box.left<p.box.right);
    const gap=box.top-Math.max(...above.map(p=>p.box.bottom));
    const size=Math.max(box.height*.3,Math.min(box.height*.5,gap));
@@ -332,11 +351,14 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
   const l=look();
   if(m.controlLabel){showControlLabel(m,rows[0],g,item);return;}
   const menu=m.source==='engine'&&m.role==='menu';
+  /* an option the game draws itself: its readings over the game's glyphs, as a menu's rows get them */
+  const option=m.source==='engine'&&m.role==='choice'&&m.originalHidden!==true&&m.boxOnly!==true&&!rows.some(r=>r.vertical===true);
+  if(option)item.dataset.option='';
   const facingPages=menu&&String(m.id).startsWith('menu:')&&b.gameProfile?.draw?.catalogFacingPages===true;
   if(facingPages)item.dataset.catalogFacingPages='';
   let top=Infinity,bottom=0,left=Infinity,right=0;
   for(const r of rows){
-   if(menu){
+   if(menu||option){
     const row=document.createElement('div');row.className='megulit-art-row';row.dataset.noI18n='';row.dataset.menuText=r.text;
     row.style.left=(g.left+r.x*g.k)+'px';row.style.top=(g.top+r.y*g.k)+'px';
     row.style.width=r.w*g.k+'px';row.style.height=row.style.fontSize=r.h*g.k+'px';
@@ -519,7 +541,7 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
     set(heading,'left',Math.max(pageLeft+4,Math.min((left+right-width)/2,pageRight-width-4))+'px');
    }
    fitReadings();
-  }
+  }else if(option)fitReadings();
  }
  /* settings already in force when the reader starts */b.refreshArtLook();
  b.artText=m=>{try{if(typeof m?.menuOpen==='boolean'){document.body.classList.toggle('megulit-fullscreen-menu',m.menuOpen);return;}if(m?.clear===true){document.body.classList.remove('megulit-fullscreen-menu');items.clear();pageStates.clear();layer.replaceChildren();return;}if(!m||m.id==null)return;if(m.visible===true)show(m);else remove(m.id,m.source==='image');}catch{}};

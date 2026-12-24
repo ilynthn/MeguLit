@@ -198,13 +198,6 @@ function putBack(h,text){
  const bare=t=>String(t||'').replace(/[\s\u3000]+/g,''),want=bare(text);
  return !!want&&allowed(h)&&bare((h.engineBody?.page||[]).filter(p=>p.over).map(p=>p.text).join('')).includes(want);
 }
-/* the line is on a page the engine has not cleared, of an engine whose observer reports every clear (engine layer bodyClears): the game has not left it,
-   whatever other text it handles meanwhile */
-function stands(h,text){
- if(!allowed(h)||Profiles.loadEngine(h.profile.engine).bodyClears!==true)return false;
- const bare=t=>String(t||'').replace(/[\s\u3000]+/g,''),want=bare(text);
- return !!want&&bare((h.engineBody?.page||[]).map(p=>p.text).join('')).includes(want);
-}
 /* the engine cleared the page */
 function clear(h){
  const s=h.engineBody;if(!s)return;
@@ -270,4 +263,4 @@ function receive(h,line){
 }
 /* a line this module placed is on the game's page now */
 const standing=h=>!!h&&allowed(h)&&!!h.engineBody?.shown;
-module.exports={whole,grown,putBack,stands,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,current,turned,unsaid,reset};
+module.exports={whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,current,turned,unsaid,reset};

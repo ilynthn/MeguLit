@@ -56,6 +56,8 @@ test('KiriKiri：一句打字打 1.4 秒，打到哪引擎就报到哪，阅读�
  s.kag.inSleep=true;s.tick(1);feed();
  const whole=g.events.filter(m=>m.type==='hookCharRects'&&!m.typing);assert.deepEqual(whole.map(m=>[m.text,m.hidden]),[[FIRST+REST,true]]);
  assert.equal(g.page().lines.length,1,'同一行长成整句，不多出一行');
+ /* 2026-12-25：半句按格子高画、整句按字体画，同一句的字从 19 px 跳到 24 px */
+ assert.deepEqual([...new Set(g.events.filter(m=>m.type==='hookCharRects').map(m=>m.em))],[28],'半句和整句报同一个字号');
 });
 
 test('边打边报只给没校准过的 KiriKiri；游戏自己画的字不报；记录能写能读',()=>{
