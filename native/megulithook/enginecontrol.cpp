@@ -92,6 +92,11 @@ bool safeattach(ENGINE *m, const char *enginename)
 #include "WolfBody.h" /* draw.engineBody: the message window of a Wolf RPG Editor game nobody calibrated */
 #include "DxLibBody.h" /* draw.engineBody: the typed text of a game on DxLib alone nobody calibrated */
 #include "LiveMakerBody.h" /* draw.engineBody: the message box of a LiveMaker game nobody calibrated */
+#include "DDSystemBody.h" /* draw.engineBody: the message window of a DDSystem game nobody calibrated */
+#include "HorkEyeBody.h" /* draw.engineBody: the message of a HorkEye game nobody calibrated */
+#include "MedBody.h" /* draw.engineBody: the message of a MED game nobody calibrated */
+#include "QlieBody.h" /* draw.engineBody: the dialogue of a QLIE game nobody calibrated */
+#include "LightVnBody.h" /* draw.engineBody: the dialogue box of a Light.vn game nobody calibrated */
 #include "NitroDraw.h" /* Nitroplus system.dll glyph routine: run records and the dialogue left undrawn, opt-in (draw.roles / draw.sourceHide) */
 #include "N2Text.h" /* Nitroplus N2System text blocks: paragraph records and the block left out of the frame, opt-in (draw.n2systemText) */
 #include "AliceDraw.h" /* AliceSoft System4 library calls: the message window's characters placed and kept unseen, opt-in (draw.aliceText) */
@@ -113,6 +118,11 @@ bool checkengine()
     AliceDraw::Arm();
     WolfBody::Arm();
     LiveMakerBody::Arm();
+    DDSystemBody::Arm();
+    LightVnBody::Arm();
+    HorkEyeBody::Arm();
+    MedBody::Arm();
+    QlieBody::Arm();
 
     auto engines = check_engines();
     std::vector<const char *> infomations = {
