@@ -60,14 +60,19 @@ int main() {
   // an outline drawn as a whole line first
   Line(box, {{0, 0, 26, "夜"}, {26, 0, 26, "の"}, {52, 0, 26, "海"}, {1, 1, 26, "夜"}, {27, 1, 26, "の"}, {53, 1, 26, "海"}}); Check(Logs.size() == 1 && Said("ToMe_DRAWRUN engine=softpal body=4 at=0" ROW "200,520,26;226,520,26;252,520,26 text=夜の海"), "the line is said once");
   Logs.clear(); Line(box, {{0, 0, 26, "あ"}, {26, 0, 26, "あ"}}); Check(Said("ToMe_DRAWRUN engine=softpal body=5 at=0" ROW "200,520,26;226,520,26 text=ああ"), "the same character twice is two characters");
+  // the engine's picture codes
+  Logs.clear(); Line(box, {{0, 0, 26, "あ"}, {26, 0, 26, "%0"}, {52, 0, 26, "ん"}}); Check(Said("ToMe_DRAWRUN engine=softpal body=6 at=0" ROW "200,520,26;252,520,26 text=あん"), "a heart between two characters is not a character of the line");
+  Check(box.px[5] == 0x01020304 && box.px[30] != 0x01020304 && box.px[60] == 0x01020304, "it stays where the game drew it, the characters are gone");
+  Logs.clear(); P.enable(false); P.repaint(box.px.data(), Sprite::W, Sprite::H); Check(box.px[5] != 0x01020304 && box.px[30] != 0x01020304 && box.px[60] != 0x01020304, "the hide goes off: the whole line is back"); P.enable(true);
+  Line(box, {{0, 0, 26, "%0"}}); Check(box.text(), "a line of nothing but a heart is the game's"); Logs.clear();
   // what is not understood
-  Logs.clear(); Line(box, {{0, 14, 26, "夜"}, {26, 14, 0, "。"}}); Check(box.text() && Said("ToMe_DRAWRUN engine=softpal cleared=5") && Logs.size() == 1, "a glyph of unknown size: the whole line is the game's");
+  Logs.clear(); Line(box, {{0, 14, 26, "夜"}, {26, 14, 0, "。"}}); Check(box.text() && Logs.empty(), "a glyph of unknown size: the whole line is the game's");
   Logs.clear(); Line(box, {{0, 14, 26, "夜"}, {26, 14, 26, ""}}); Check(box.text() && Logs.empty(), "a glyph of unknown text: the same");
   Line(box, {{0, 14, 26, "夜"}}, {}, 200); Check(box.text() && Logs.empty(), "a picture that changes where no glyph stands is another kind of picture: left alone");
   // a sprite the game has not put anywhere yet
   box.known = false; Line(box, {{0, 14, 26, "夜"}}); Check(box.text() && Logs.empty(), "no place yet: nothing is hidden, nothing said at 0,0");
-  menu.place(1, 1); Check(Logs.empty(), "another sprite's place is not its place"); box.place(200, 520); Check(!box.text() && Said("ToMe_DRAWRUN engine=softpal body=6 at=0" ROW "200,534,26 text=夜"), "it is the reader's when the game puts it on the screen");
-  Logs.clear(); P.line({1, &Stack[4], Stack[4]}, {}); Check(Said("ToMe_DRAWRUN engine=softpal cleared=6"), "the next line takes the last one off the page");
+  menu.place(1, 1); Check(Logs.empty(), "another sprite's place is not its place"); box.place(200, 520); Check(!box.text() && Said("ToMe_DRAWRUN engine=softpal body=7 at=0" ROW "200,534,26 text=夜"), "it is the reader's when the game puts it on the screen");
+  Logs.clear(); P.line({1, &Stack[4], Stack[4]}, {}); Check(Said("ToMe_DRAWRUN engine=softpal cleared=7"), "the next line takes the last one off the page");
   // MeguLit went away without a word
   { Logs.clear(); host_connected = false; EngineBody::Ready("softpal", true); Check(Logs.empty() && !EngineBody::Mask(), "nobody listens: nothing is said, nothing is asked for, whatever the file still says");
     host_connected = true; EngineBody::Ready("softpal", false); Check(Logs.empty(), "a build whose layout was not found is never ready");

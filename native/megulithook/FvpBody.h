@@ -21,7 +21,7 @@ using namespace FvpBodySig;
 typedef std::vector<WORD> Text;
 enum { MaxChars = 1500, Unseen = 150, Settled = 3 };
 template <class T> static T Read(uintptr_t at) { return *(const T *)at; }
-struct Offsets { unsigned app, slots, words, wordsEnd, styles, stylesEnd, queue, queueEnd, width, height, penX, penY, originX, originY; };
+struct Offsets { unsigned app, slots, words, wordsEnd, styles, stylesEnd, queue, queueEnd, width, height, penX, penY, originX, originY, waiting, skip; };
 static std::string Utf8(WORD c) {
   const char s[2] = {(char)(c >> 8), (char)c}; wchar_t w[4]; char out[16]; const int skip = c > 0xff ? 0 : 1;
   const int n = MultiByteToWideChar(932, MB_ERR_INVALID_CHARS, s + skip, 2 - skip, w, 4); if (n <= 0 || w[0] < 0x20) return "";
@@ -41,7 +41,7 @@ struct Page {
   Text armed, line;                         // the text just put into the backlog; the dialogue on screen
   std::set<Text> taken; std::set<uintptr_t> logs; bool logOpen = false; DWORD logTick = 0, lastTick = 0;
   uintptr_t body = 0, laying = 0; DWORD tick = 0;
-  bool hidden = false, refused = false, up = false, shut = false, look = false; // look: the hide just went on, is the slot on the screen?
+  bool hidden = false, refused = false, owed = false, up = false, shut = false, look = false; // look: the hide just went on, is the slot on the screen? owed: laid out without points and not handed over
   struct Item { std::string text; bool above; }; std::vector<Item> items;
   struct Pen { long x, y, w; bool above; }; std::vector<Pen> pens;
   struct Over { int first, n; std::string text; }; std::vector<Over> readings;
@@ -50,7 +50,10 @@ struct Page {
   Text words(uintptr_t slot) const { const uintptr_t a = Read<DWORD>(slot + o.words), b = Read<DWORD>(slot + o.wordsEnd); return !a || b < a || (b - a) / 2 > 4 * MaxChars ? Text() : Text((const WORD *)a, (const WORD *)b); }
   // what one print wrote: its style mark, the text, the end of the row
   static Text printed(const Text &w) { if (w.size() < 3 || w.front() != 1 || w.back() != 0x7e) return Text(); Text t(w.begin() + 1, w.end() - 1); for (WORD c : t) if (c == 1) return Text(); return t; }
-  bool typing(uintptr_t slot) const { return Read<DWORD>(slot + o.queue) != Read<DWORD>(slot + o.queueEnd); }
+  bool typing(uintptr_t slot) const { return Read<BYTE>(slot + o.waiting) || Read<DWORD>(slot + o.queue) != Read<DWORD>(slot + o.queueEnd); }
+  // Drawing a slot again drops what is still to be typed and the mark that the script waits for it, but does not let the script go on:
+  // the game would answer to nothing any more. So the rest is shown first, the way a click has it shown. -> the slot can be drawn again
+  bool typed(uintptr_t slot) const { if (!typing(slot)) return true; *(BYTE *)(slot + o.skip) = 1; return false; }
 
   void put(const char *s) { armed = Split(s); }
   void read(const char *s) { if (!s || !*s) return; if (taken.size() > 200) taken.clear(); taken.insert(Split(s)); }
@@ -59,7 +62,7 @@ struct Page {
   void dialog(bool visible) { if (shut == !visible) return; shut = !visible; Msg::Log("ToMe_DIALOG engine=fvp visible=%d", visible ? 1 : 0); }
   void log(bool open) { if (logOpen == open) return; logOpen = open; Msg::Log("ToMe_ENGINE_LOG engine=fvp ev=%s", open ? "open" : "close"); }
   void configure(int now) { if (now == mask) return; mask = now; look = now & 1; if (!look) { dialog(true); log(false); cleared(true); } }
-  void leave() { cleared(); hidden = refused = false; line.clear(); }
+  void leave() { cleared(); hidden = refused = owed = false; line.clear(); }
   void clear(uintptr_t slot) { logs.erase(slot); if (slot == body) leave(); }
 
   // the characters the layout is going to draw, and the readings over them -> false: something in it has no character to say
@@ -89,7 +92,7 @@ struct Page {
   }
   // a slot is laid out from its first word -> its characters are to be left undrawn
   bool begin(uintptr_t slot) {
-    laying = 0; const Text t = printed(words(slot));
+    laying = 0; if (slot == body) owed = false; const Text t = printed(words(slot));
     if (!t.empty() && t == armed) { armed.clear(); leave(); body = slot; line = t; logs.erase(slot); }
     else if (slot != body || t.empty() || t != line) { if (slot == body) leave(); if (!t.empty() && slot != body && taken.count(t)) logs.insert(slot); else logs.erase(slot); return false; }
     cleared(); hidden = false; const auto spot = spots.find(slot);
@@ -102,11 +105,11 @@ struct Page {
     pens.push_back({Read<short>(slot + o.penX), y, 0, above});
   }
   void after(uintptr_t slot, int width) { const long w = Read<short>(slot + o.penX) - pens.back().x; pens.back().w = w > 0 ? w : width; }
-  // -> false: not every character came by, so none was handed over; the game has to draw the slot itself
-  bool end(uintptr_t slot) {
+  // not every character came by: none is handed over, the game has to draw the slot itself (node)
+  void end(uintptr_t slot) {
     laying = 0; bool same = pens.size() == items.size(); for (size_t i = 0; same && i < pens.size(); i++) same = pens[i].above == items[i].above;
-    if (!same) { refused = true; return false; }
-    hidden = true; say(); return true;
+    if (!same) { refused = owed = true; return; }
+    hidden = true; say();
   }
   void say() {
     const Spot &at = spots[body]; std::vector<EngineBody::Cell> cells;
@@ -127,11 +130,12 @@ struct Page {
     if (slot != body || line.empty() || !seen) return false; // under a menu or put away: what it shows is settled when it comes back
     tick = now; up = true; dialog(true);
     if (hidden) {
-      if (!(mask & 1) || !ok) { cleared(); return true; }
+      if (!(mask & 1) || !ok) { cleared(); return typed(slot); }
       if (!told) say();
       if (told && (x != toldX || y != toldY) && s.still >= Settled) { cleared(); say(); }
       return false;
     }
+    if (owed) return typed(slot);
     return mask & 1 && ok && !refused && s.still >= 1 && !typing(slot);
   }
   // some picture was drawn: what has not been for a while is off the screen (unless nothing at all was drawn meanwhile)
@@ -157,13 +161,13 @@ static LogSetter SetLog = nullptr; static LogGetter GetLog = nullptr; static Lay
 static void Armed(const char *s) { __try { State.put(s); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
 static void Taken(const char *s) { __try { State.read(s); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
 static bool Begin(uintptr_t slot) { __try { State.configure(Want); return State.begin(slot); } __except (EXCEPTION_EXECUTE_HANDLER) { State.laying = 0; State.refused = true; return false; } }
-static bool End(uintptr_t slot) { __try { return State.end(slot); } __except (EXCEPTION_EXECUTE_HANDLER) { State.refused = true; return false; } }
+static void End(uintptr_t slot) { __try { State.end(slot); } __except (EXCEPTION_EXECUTE_HANDLER) { State.refused = State.owed = true; } }
 static void Again_(uintptr_t slot) { ((Slotter)(uintptr_t)Sig.f.get("again"))(slot, nullptr); }
 static void __fastcall OnLogSet(uintptr_t entry, void *edx, const char *s) { Armed(s); SetLog(entry, edx, s); }
 static const char *__fastcall OnLogGet(uintptr_t log, void *edx, int n) { const char *s = GetLog(log, edx, n); Taken(s); return s; }
 static int __fastcall OnLayout(uintptr_t slot, void *edx, int from, int style, int now) {
   const bool ours = from == 0 && Begin(slot); const int r = Layout(slot, edx, from, style, now);
-  if (ours && !End(slot)) Again_(slot);
+  if (ours) End(slot);
   return r;
 }
 static void __fastcall OnPut(uintptr_t slot, void *edx, uintptr_t style, const BYTE *glyph, DWORD above) {
@@ -192,7 +196,7 @@ static bool Locate() {
 static bool LocateSeh() { __try { return Locate(); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
 static bool Install() {
   auto f = [&](const char *n) { return Sig.f.get(n); };
-  State.o = {f("app"), f("slots"), f("words"), f("wordsEnd"), f("styles"), f("stylesEnd"), f("queue"), f("queueEnd"), f("width"), f("height"), f("penX"), f("penY"), f("originX"), f("originY")};
+  State.o = {f("app"), f("slots"), f("words"), f("wordsEnd"), f("styles"), f("stylesEnd"), f("queue"), f("queueEnd"), f("width"), f("height"), f("penX"), f("penY"), f("originX"), f("originY"), f("waiting"), f("skip")};
   const struct { const char *at; void *to; void **was; } hooks[] = {{"logSet", (void *)&OnLogSet, (void **)&SetLog}, {"logGet", (void *)&OnLogGet, (void **)&GetLog}, {"layout", (void *)&OnLayout, (void **)&Layout}, {"put", (void *)&OnPut, (void **)&Put_}, {"clear", (void *)&OnClear, (void **)&Clear_}, {"sprite", (void *)&OnSprite, (void **)&Sprite_}};
   for (const auto &h : hooks) if (MH_CreateHook((void *)(uintptr_t)f(h.at), h.to, h.was) != MH_OK) return false;
   for (const auto &h : hooks) if (MH_EnableHook((void *)(uintptr_t)f(h.at)) != MH_OK) { for (const auto &u : hooks) MH_DisableHook((void *)(uintptr_t)f(u.at)); return false; }

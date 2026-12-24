@@ -207,6 +207,7 @@ class HookNative{
   /* 2026-12-22 the bridge's own switches for a game nobody calibrated (core/profiles/defaults.cjs): off unless the profile turns them on */
   if(this.profile?.hide?.engineResync===true)profile.engineResync=true;
   if(this.profile?.source?.labelRecheck===true)profile.labelRecheck=true;
+  if(this.profile?.source?.typedStream===true)profile.typedStream=true;
   if(this.profile?.draw?.krkrAnyPackage===true)profile.krkrAnyPackage=true;
   if(this.profile?.draw?.krkrStdcall===true)profile.krkrStdcall=true;
   if(this.profile?.draw?.rgssLines===true)profile.rgssLines=true;
