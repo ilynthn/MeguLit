@@ -14,18 +14,23 @@ const SW=1600,SH=900,W=54,H=75.4,X=256.2,Y=607.5,BAR=870;
 const cells=ROWS.flatMap((row,r)=>[...row].map((c,k)=>({c,box:[X+k*W,Y+r*H,W,H]}))).filter(cell=>cell.c!=='　');
 const NAME={id:7,kind:'n',text:'りかこ',rects:[0,1,2].map(i=>[266+i*37,538,37,50])};
 
-async function place(page,way,on,name){
- return page.evaluate(async({way,on,name,cells,rows,zh,profile,client})=>{
+/* 2026-12-24, a KiriKiri game that draws its names itself: the translation of two rows went over them, on
+   the speaker's name, with room for a row of it under them. */
+const ROOM=(n,name)=>{const rows=['「あー、ダメじゃん！','　そこ、先生が触っちゃいけませんって言ってたよ！」','　もう帰らなくちゃね」'].slice(0,n),y=878;
+ return {rows,cells:rows.flatMap((row,r)=>[...row].map((c,k)=>({c,box:[445+k*36,y+r*51,36,36]}))).filter(cell=>cell.c!=='　'),client:[1920,1080],size:46,...(name&&{over:name})};};
+async function place(page,way,on,name,scene={}){
+ const {over,...own}=scene;
+ return page.evaluate(async({way,on,name,cells,rows,zh,profile,client,size,over})=>{
   const b=window.__megulitChinese,send=window.readerEvent,wait=ms=>new Promise(r=>setTimeout(r,ms)),text=cells.map(c=>c.c).join(''),rects=cells.map(c=>c.box);
   profile.placement.translationAboveFirst=on;profile.page.engineRows=way==='page';/* the pinned line stays on the game's rows */profile.placement.translationGrowsDown=way==='anchor';
   window.__megulitMode.set('translation');send({bound:true});send({gameProfile:profile});
   b.localTokenize=async t=>[...t].map(c=>({surface:c,reading:{声:'コエ',絶:'ゼツ',叫:'キョウ',響:'ヒビ'}[c]||c,pos:'名詞',source:'SudachiDict Full'}));
   b.galLayout({clientX:0,clientY:0,clientWidth:client[0],clientHeight:client[1],readerX:64,readerY:630,readerWidth:1472,readerHeight:243});
   b.galStatus({bound:true,interfaceMode:'translation',dialogVisible:true,hookActive:true});
-  b.applyGalPreferences({furigana:true,japaneseSize:54,translationSize:36,rubyScale:.45,typewriter:false,translationAutoShrink:true},{persist:false});
+  b.applyGalPreferences({furigana:true,japaneseSize:54,translationSize:size,rubyScale:.45,typewriter:false,translationAutoShrink:true},{persist:false});
   b.textPlaceMode({on:true,game:'1'});b.textPlaceAnchor(way==='anchor');
   if(name)b.textPlaceExtra({client,items:[name]});
-  if(way==='page')b.textPlacePage({awake:true,armed:true,engineRows:true,client,lines:[{id:1,text,rects}]});
+  if(way==='page')b.textPlacePage({awake:true,armed:true,engineRows:true,client,lines:[{id:1,text,rects,...(over&&{over})}]});
   else b.textPlace({text,engine:'engine',client,rects});
   send({hookActive:true,hookSource:rows.join('\n'),hookSequence:5,hookSourceOrigin:'live',hookSourceEngine:'unity',hookSourceLine:1});
   for(let i=0;i<200&&!document.querySelector('.megulit-hook-reader .char-token');i++)await wait(20);
@@ -36,7 +41,7 @@ async function place(page,way,on,name){
   const jp=[...document.querySelectorAll('.megulit-hook-reader .sentence-text .char-token')].map(n=>n.getBoundingClientRect()).filter(q=>q.width);
   return {shown:cn.textContent===zh,left:r.left,top:r.top,right:r.right,bottom:r.bottom,height:r.height,ink:[ink.left,ink.top,ink.right,ink.bottom],
    scrolls:row.hasAttribute('data-scroll'),jpTop:Math.min(...jp.map(q=>q.top)),lastTop:Math.max(...jp.map(q=>q.top)),jpRight:Math.max(...jp.filter(q=>q.top>=Math.max(...jp.map(p=>p.top))-2).map(q=>q.right)),read:Math.min(...read)};
- },{way,on,name,cells,rows:ROWS,zh:ZH,profile:structuredClone(Profiles.profileFor({engine:'unity'})),client:[SW,SH]});
+ },{way,on,name,cells,rows:ROWS,zh:ZH,profile:structuredClone(Profiles.profileFor({engine:'unity'})),client:[SW,SH],size:36,...own,over});
 }
 
 test('a line alone on the screen with no room under it',{skip:!chromium&&'playwright-core unavailable',timeout:180000},async t=>{
@@ -56,6 +61,17 @@ test('a line alone on the screen with no room under it',{skip:!chromium&&'playwr
     assert.ok(m.top>=0&&m.left>=0&&m.right<=SW,'inside the game '+at);
     assert.ok(m.ink[3]<=(name?NAME.rects[0][1]:Math.min(m.jpTop,m.read))+1,'over the name, or over the line and its readings '+at);
    }finally{await page.close();}
+  });
+  const at1080=async(way,scene)=>{const page=await open();try{await page.setViewportSize({width:1920,height:1080});return await place(page,way,true,null,scene);}finally{await page.close();}};
+  for(const way of ['page','glyph'])await t.test(way+': a whole row under two rows of Japanese stays there and scrolls',async t=>{
+   const m=await at1080(way,ROOM(2)),at=JSON.stringify(m);t.diagnostic(at);
+   assert.ok(m.shown&&m.scrolls,'the wheel brings the rest '+at);
+   const middle=(m.top+m.bottom)/2;/* one row: its 46 px characters stand in the middle of it */
+   assert.ok(m.height<92&&middle-23>=m.lastTop+36&&middle+23<=1080-36*1.5,'its characters under the line and over the strip of the buttons '+at);
+  });
+  for(const [what,over] of [['nobody told of the name',0],['the engine told its lower edge',866]])await t.test('no row under three: over the line, clear of the name, '+what,async t=>{
+   const m=await at1080('page',ROOM(3,over)),at=JSON.stringify(m);t.diagnostic(at);
+   assert.ok(m.shown&&m.top>=0&&m.bottom<=830,'over the name drawn from 830 to 865 '+at);
   });
   await t.test('off: as before, right of the last row',async t=>{
    const page=await open();try{
