@@ -32,10 +32,14 @@ module.exports={
     how wide the window is no tag says: the first lines are left to the game, and size, rows and place are read off its own picture
     (placement.calibrateThenHide). The brackets around a line, and a line without kana, are texts of their own on every writable
     build: all of the dialogue layer goes blank, not only what reads like a sentence. Each layer is a stream there, so a name on a
-    layer of its own is not touched */
+    layer of its own is not touched.
+    2026-12-24 the hook also reads the characters the engine laid out and where each stands (draw.artemisLines): once it said a line,
+    that is the line, and the game's picture is not needed any more (core/unity-lines.cjs). Reading the picture stays for a build
+    whose layers cannot be read */
  uncalibrated:{
-  source:{labelRecheck:true,embedGlyphPieces:['^(?:Artemis2|EmbedArtemis|Artemis64x)$']},
+  source:{engineLines:true,joinWraps:true,labelRecheck:true,embedGlyphPieces:['^(?:Artemis2|EmbedArtemis|Artemis64x)$']},
   placement:{engineBody:true,calibrateThenHide:true},
-  draw:{layerRoles:['auto-name','auto-choice'],artemisLayerHide:true,placedRubyFit:true},
+  page:{engineRows:true,reportClear:true,engineRowsFit:true,pageVerdict:true},
+  draw:{layerRoles:['auto-name','auto-choice'],artemisLayerHide:true,artemisLines:true,placedRubyFit:true,inkIsText:true},
  },
 };

@@ -118,3 +118,32 @@ test('the dialogue layer is hidden as a layer, so the line on screen can come ba
  assert.ok(text(Profiles.profileFor({engine:'artemis'})).includes('#layerhide'));
  assert.equal(text(seededFor('artemis')).includes('#layerhide'),false);assert.equal(Profiles.DEFAULTS.draw.artemisLayerHide,false);
 });
+
+/* 2026-12-24 the characters the engine laid out (native/megulithook/ArtemisLines.h, run by selftest/run-artemisbody.cmd) */
+const rowCells=(rows,x=160,y=500)=>rows.map((row,i)=>(i?'0,0,0,0,a;':'')+[...row].map((ch,j)=>[x+j*24,y+i*40,24,24,ch.charCodeAt(0).toString(16)].join(',')+';').join('')).join('');
+const laid=(page,rows)=>['ToMe_UNITYLINE cells','line',page,1,1920,1080,24,'ffffff',0,rows.join('\n').length,rowCells(rows)].join('\t');
+test('a line the engine laid out is the line, in the rows and places it has on the game\'s canvas; the picture is not waited for, the streams are not read',async t=>{
+ const g=await game(t);g.h.windowState={bound:true,gameProcessId:4242,clientWidth:1920,clientHeight:1080};
+ const rects=()=>g.events.filter(e=>e.type==='hookCharRects'&&e.rects?.length).at(-1);
+ const lines=()=>[...new Map(g.events.filter(e=>e.type==='hook'&&e.hookSource).map(e=>[e.hookSequence,e.hookSource])).values()];
+ const {receive}=require('../core/unity-lines.cjs');
+ assert.equal(g.h.layoutWaits,true,'until then the game draws its text');
+ receive(g.h,laid(1,['「今日は晴れだから、','散歩に行こう。」']));
+ assert.equal(g.h.layoutWaits,false);
+ assert.deepEqual(lines().map(s=>s.replace(/\n/g,'')),['「今日は晴れだから、散歩に行こう。」']);
+ assert.deepEqual([rects().engine,rects().sw,rects().sh,rects().hidden,rects().rects[0],rects().rects.at(-1)],['artemis',1280,720,true,[160,500,24,24],[328,540,24,24]]);
+ /* the layout call's own stream brings the same words in pieces */
+ g.h.sourcePage({sourceName:'Artemis2',sourceCode:'HS8@0:game.exe',origin:'live',text:'散歩に行こう。'},'game');
+ receive(g.h,laid(2,['え？']));await new Promise(r=>setTimeout(r,800));
+ assert.deepEqual(lines().map(s=>s.replace(/\n/g,'')),['「今日は晴れだから、散歩に行こう。」','え？']);
+});
+
+test('the hook is asked for the characters, and to hide the layer only while MeguLit draws; a seeded game is not asked',()=>{
+ const sent=[],draw=p=>new ED.EngineDraw({profile:p,transport:{write:c=>sent.push(ED.krkrControlText(c).split('\r\n')),stop(){}}});
+ const d=draw(bare);assert.ok(sent.at(-1).includes('#layerlines'));
+ d.setHiding(true);assert.ok(sent.at(-1).includes('#layerlines hide'));
+ d.setHiding(false);assert.ok(sent.at(-1).includes('#layerlines'));
+ assert.equal(ED.krkrControlText(ED.settings(seededFor('artemis'))).includes('#layerlines'),false);assert.equal(Profiles.DEFAULTS.draw.artemisLines,false);
+ const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
+ for(const b of ['build-x86.cmd','build-x64.cmd'])for(const f of ['ArtemisLines.h','LineReport.h'])assert.ok(read('native/megulithook/'+b).includes(f),b+' '+f);
+});

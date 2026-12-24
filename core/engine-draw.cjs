@@ -78,6 +78,7 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...(Profiles.get(profile,'draw.unityLines',false)===true?{unityLines:true}:{}),
  ...(Profiles.get(profile,'draw.rgssLines',false)===true?{rgssLines:true}:{}),
  ...(Profiles.get(profile,'draw.artemisLayerHide',false)===true?{artemisLayerHide:true}:{}),
+ ...(Profiles.get(profile,'draw.artemisLines',false)===true&&Profiles.get(profile,'draw.artemisLayerHide',false)===true?{artemisLines:true}:{}),
  ...(Profiles.get(profile,'draw.unityBacklog',false)===true?{unityBacklog:true}:{}),
  ...unityComponents(Profiles.get(profile,'draw.unityComponents',[])),
  ...(Profiles.get(profile,'draw.unityChoiceHide',false)===true?{unityChoiceHide:true}:{}),
@@ -184,6 +185,7 @@ function krkrControlText(cfg){
     # lines at the first one they do not know */
  for(const r of cfg.layerRoles||[])lines.push('#layer '+r);
  if(cfg.artemisLayerHide===true)lines.push('#layerhide');
+ if(cfg.artemisLines===true)lines.push('#layerlines'+(cfg.artemisLinesHide===true?' hide':''));
  if(cfg.names===true&&!cfg.cmvsChoiceOnly)lines.push('#names');
  /* yuzu/Eden alone reads these (YuzuGuestText.h); last, so no reader that stops at an unknown # line misses its own */
  if(cfg.yuzuUnity===true)lines.push('#yuzuunity');
@@ -240,6 +242,7 @@ class EngineDraw{
     line of a process, before the bridge has selected any stream; off again at once when the user shows the game's text */
  make(profile){this.profile=profile;const c=settings(profile);if(!this.hiding)delete c.unityBacklog;
   if(c.unityLines===true&&this.hiding)c.unityLinesHide=true;
+  if(c.artemisLines===true&&this.hiding)c.artemisLinesHide=true;
   if(c.unityChoiceHide&&!this.hiding){delete c.unityChoiceHide;c.unityChoiceBoxes=true;}
   if(!this.hiding&&(c.yurisMessage||c.yurisName||c.yurisChoice))c.yurisKeep=true;
   if(!this.hiding&&c.cs2Plane)c.cs2Keep=true;

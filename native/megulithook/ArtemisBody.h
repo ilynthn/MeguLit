@@ -27,6 +27,7 @@
 extern bool host_connected;
 extern bool check_embed_able(const ThreadParam &tp);
 #define ARTEMISBODY_ACTIVE(tp) (host_connected && check_embed_able(tp))
+#define ARTEMISBODY_HOST host_connected
 #endif
 extern volatile bool MeguLitAskPairs;                                                 // texthook.cc: a piece of one Shift-JIS character is asked for too
 extern bool (*MeguLitKeepText)(const ThreadParam &tp, const char *answer, size_t size); // texthook.cc
@@ -51,6 +52,11 @@ unsigned Slots[8], SlotCount = 0; // where the engine calls a method of the obje
 char HeldId[24] = "", LaidId[24] = ""; // the scripts' id of a layer held by its object, when it has one
 unsigned char Was = 255;               // its alpha before it was hidden
 char Held[24] = "", Refused[24] = "", Never[24] = ""; // the hidden layer; one left alone until its next page; one the game fades
+volatile bool ByLines = false, LinesHide = false;     // the layer is held for ArtemisLines.h, which asks for the hide itself; the reader hides the text
+void (*Lines)() = nullptr;                            // ArtemisLines.h: one look at the text layers
+bool (*LinesDue)(bool often) = nullptr;
+ULONGLONG TweenUntil = 0; unsigned char TweenTo = 255; // the game fades the layer ArtemisLines.h holds: where that ends
+volatile LONG Posted = 0;
 volatile bool Hidden = false, Open = false;            // Open: a piece was laid out in Held and the bridge has not answered for it
 
 // A tag as the handler reads it: nothing but the attribute map (ArtemisTags.h), here "alpha" with "id" to its right.
@@ -101,7 +107,7 @@ static bool Set(const char *id, const char *alpha) {
   if (uintptr_t object = Object(id)) {
     uintptr_t method; unsigned at = GetCurrentThreadId() == Thread ? Field(object, method) : 0; unsigned char now = 0;
     if (!at) return false; // the engine is done with that object
-    if (!strcmp(alpha, "0") && ArtemisTags::Peek(object + at, &now, 1) && now) Was = now;
+    if (!strcmp(alpha, "0") && ArtemisTags::Peek(object + at, &now, 1) && now) Was = GetTickCount64() < TweenUntil ? TweenTo : now;
     return CallObject(method, object, atoi(alpha));
   }
   static Tag tag;
@@ -111,7 +117,14 @@ static bool Set(const char *id, const char *alpha) {
   return ok;
 }
 static const char *AlphaOf(const char *id) { static char was[4]; if (id[0] == '@') { sprintf_s(was, "%u", Was); return was; } for (unsigned i = 0; i < AlphaCount; i++) if (!strcmp(Alphas[i].id, id)) return Alphas[i].value; return "255"; }
-static void Release() { if (Held[0] && Hidden) Set(Held, AlphaOf(Held)); Hidden = Open = false; Held[0] = 0; }
+static void Release() { if (Held[0] && Hidden) Set(Held, AlphaOf(Held)); Hidden = Open = ByLines = false; TweenUntil = 0; Held[0] = 0; }
+// this layer, and no other, is not drawn from here on
+static bool Hold(const char *layer, bool lines) {
+  if (strcmp(Held, layer)) { Release(); if (!Set(layer, "0")) return false; strcpy_s(Held, layer); strcpy_s(HeldId, layer[0] == '@' ? LaidId : ""); Hidden = true; }
+  else if (!Hidden) { if (!Set(layer, "0")) return false; Hidden = true; }
+  ByLines = lines; Open = false;
+  return true;
+}
 // a piece went out without the bridge's blanks: the layer holds words the reader was not given
 static void Settle() { if (!Open) return; char id[24]; strcpy_s(id, Held); Release(); strcpy_s(Refused, id); }
 // a piece is about to be laid out in this layer (every layout call, before the bridge is asked)
@@ -129,22 +142,23 @@ static bool Blank(const char *text, size_t size) {
 // The bridge answered with blanks for the piece being laid out in `layer`: true when the layer is hidden and the engine may keep its words.
 static bool Take(const char *layer, const ThreadParam &tp, const char *answer, size_t size) {
   if (!Asked || !Ran || Stopping || !layer[0] || !Blank(answer, size) || !strcmp(layer, Refused) || !strcmp(layer, Never)) return false;
-  if (strcmp(Held, layer)) { Release(); if (!Set(layer, "0")) return false; strcpy_s(Held, layer); strcpy_s(HeldId, layer[0] == '@' ? LaidId : ""); Hidden = true; }
-  else if (!Hidden) { if (!Set(layer, "0")) return false; Hidden = true; }
-  Open = false; Stream = tp;
+  if (!Hold(layer, false)) return false;
+  Stream = tp;
   return true;
 }
 static void Page(const char *layer) { if (!strcmp(Refused, layer) || Refused[0] == '@') Refused[0] = 0; } // [rp]
-static bool Wanted() { return Asked && !Stopping && ARTEMISBODY_ACTIVE(Stream); }
+static bool Wanted() { return Asked && !Stopping && (ByLines ? LinesHide && ARTEMISBODY_HOST : ARTEMISBODY_ACTIVE(Stream)); }
 // on the tag thread, between two frames
 static void Tick() {
-  Ran = true; Settle();
+  Ran = true; Posted = 0; Settle();
+  if (Lines) Lines();
   if (!Held[0]) return;
   bool want = Wanted(); unsigned char now;
   if (Held[0] == '@') {
-    if (!Drawn(Held, now)) { Held[0] = 0; Hidden = Open = false; return; }
+    if (!Drawn(Held, now)) { Held[0] = 0; Hidden = Open = ByLines = false; return; }
     if (Hidden && now) Hidden = false; // the game set an alpha of its own: that is what it gets back
   }
+  else if (Hidden && GetTickCount64() < TweenUntil) Hidden = false; // nothing says what the fade has made of it
   if (want != Hidden) Hidden = Set(Held, want ? "0" : AlphaOf(Held)) ? want : false;
 }
 static LRESULT CALLBACK OnMessage(int code, WPARAM removed, LPARAM message) {
@@ -153,38 +167,46 @@ static LRESULT CALLBACK OnMessage(int code, WPARAM removed, LPARAM message) {
   return CallNextHookEx(nullptr, code, removed, message);
 }
 static BOOL CALLBACK Visible(HWND window, LPARAM out) { if (!IsWindowVisible(window)) return TRUE; *(HWND *)out = window; return FALSE; }
-// ten times a second, from the watch thread
-static void Look() {
+// from the watch thread, `often` ten times a second
+static void Look(bool often = true) {
   if (!Asked && !Held[0]) return;
   if (!Thread || !Lyprop && !SlotCount) return;
   if (!IsWindow(Window)) { Window = nullptr; EnumThreadWindows(Thread, Visible, (LPARAM)&Window); }
   if (!Window) return;
   if (!Pump) Pump = SetWindowsHookExW(WH_GETMESSAGE, OnMessage, nullptr, Thread);
   unsigned char now;
-  if (Pump && (!Ran || Open || Held[0] && (Wanted() != Hidden || Held[0] == '@' && Hidden && (!Drawn(Held, now) || now)))) PostMessageW(Window, WM_NULL, Magic, 0);
+  const bool lines = LinesDue && LinesDue(often) && !InterlockedExchange(&Posted, 1); // one at a time: a game that takes no messages is not sent a heap of them
+  if (Pump && (lines || (!Ran || Open || Held[0] && (Wanted() != Hidden || Held[0] == '@' && Hidden && (!Drawn(Held, now) || now) || ByLines && GetTickCount64() < TweenUntil)))) PostMessageW(Window, WM_NULL, Magic, 0);
+}
+static void Keep(const char *id, const char *value) {
+  Alpha *known = nullptr;
+  for (unsigned i = 0; i < AlphaCount; i++) if (!strcmp(Alphas[i].id, id)) known = &Alphas[i];
+  if (!known) { known = &Alphas[AlphaCount < 32 ? AlphaCount++ : AlphaNext++ % 32]; strcpy_s(known->id, id); }
+  strcpy_s(known->value, value);
 }
 // [lyprop] of the game, before its handler runs
 static void Prop(uintptr_t self, uintptr_t tag) {
   Self = self; Thread = GetCurrentThreadId();
   char id[24], value[8];
   if (!ArtemisTags::Attr(tag, "id", id, sizeof(id)) || !ArtemisTags::Attr(tag, "alpha", value, sizeof(value))) return;
-  Alpha *known = nullptr;
-  for (unsigned i = 0; i < AlphaCount; i++) if (!strcmp(Alphas[i].id, id)) known = &Alphas[i];
-  if (!known) { known = &Alphas[AlphaCount < 32 ? AlphaCount++ : AlphaNext++ % 32]; strcpy_s(known->id, id); }
-  strcpy_s(known->value, value);
+  Keep(id, value);
   if (!strcmp(Held, id)) Hidden = false; // the next Tick or piece hides it again
 }
 static void Tween(uintptr_t tag) {
-  char id[24], param[12];
+  char id[24], param[12], to[8];
+  if (Asked && ArtemisTags::Attr(tag, "id", id, sizeof(id)) && ArtemisTags::Attr(tag, "param", param, sizeof(param)) && !strcmp(param, "alpha") && ArtemisTags::Attr(tag, "to", to, sizeof(to))) {
+    Keep(id, to); // where the fade ends is what the game asked for
+    if (ByLines && (!strcmp(id, Held) || HeldId[0] && !strcmp(id, HeldId))) { TweenTo = Was = (unsigned char)atoi(to); TweenUntil = GetTickCount64() + 3000; return; } // the layer stays hidden all the while
+  }
   if (ArtemisTags::Attr(tag, "id", id, sizeof(id)) && ArtemisTags::Attr(tag, "param", param, sizeof(param)) && !strcmp(param, "alpha") && (!strcmp(id, Held) || Held[0] && !strcmp(id, HeldId))) { strcpy_s(Never, Held); Release(); }
 }
 static void Gone(uintptr_t tag) {
   char id[24]; if (!ArtemisTags::Attr(tag, "id", id, sizeof(id)) || !*id) return;
   for (unsigned i = 0; i < AlphaCount;) if (ArtemisTags::Places::Under(Alphas[i].id, id)) Alphas[i] = Alphas[--AlphaCount]; else i++;
-  if (ArtemisTags::Places::Under(Held, id) || ArtemisTags::Places::Under(HeldId, id)) { Held[0] = 0; Hidden = Open = false; }
+  if (ArtemisTags::Places::Under(Held, id) || ArtemisTags::Places::Under(HeldId, id)) { Held[0] = 0; Hidden = Open = ByLines = false; }
   if (ArtemisTags::Places::Under(Refused, id)) Refused[0] = 0;
 }
-static void Forget() { Held[0] = Refused[0] = 0; Hidden = Open = false; AlphaCount = AlphaNext = 0; }
+static void Forget() { Held[0] = Refused[0] = 0; Hidden = Open = ByLines = false; AlphaCount = AlphaNext = 0; }
 // The handler reads (tag, byte) and compares the byte with 0 where it would record the tag, and it reads an attribute "alpha".
 static bool Known(const unsigned char *code, size_t size, uintptr_t alpha) {
   bool named = false, recorded = false;
