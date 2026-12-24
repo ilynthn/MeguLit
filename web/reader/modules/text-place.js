@@ -49,6 +49,8 @@
     '.megulit-anchor-window.megulit-page-fresh .megulit-page-lines{display:none!important}',
     '.megulit-anchor-window.megulit-page-fresh:not(.megulit-anchor-center) .megulit-page-lines{display:none!important}',
     '.megulit-anchor-window.megulit-game-rows .sentence-text{white-space:nowrap!important}' +
+    /* 2026-12-25: the line's own newline does not break a second time where the game's row break stands (gal.js keeps newlines with a stronger rule): two rows stood three apart, the first above the text box */
+    'body.megulit-gal-bound .sentence-window.megulit-anchor-window.megulit-game-rows:not(.megulit-rows-predicted) .sentence-text[data-megulit-native-breaks]{white-space:nowrap!important}' +
     '.megulit-anchor-window.megulit-rows-predicted .sentence-text{white-space:normal!important;max-width:var(--megulit-centre-width)!important;margin-left:auto!important;margin-right:auto!important}', /* a line on the game's rows breaks where the game broke it, nowhere else */ /* dialogue lines never carry the dimmed page above them (2026-11-20 user: the old lines covered the screen) */
     'body.megulit-placed .megulit-place-window .megulit-ruby-base{position:absolute!important;display:block!important;margin:0!important;padding:0!important}',
     'body.megulit-placed .megulit-place-window .megulit-ruby-base:not(:has(.char-token:not(.megulit-unplaced)))::before{visibility:hidden}',
