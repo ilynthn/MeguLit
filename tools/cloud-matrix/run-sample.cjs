@@ -8,6 +8,7 @@
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), cp = require('node:child_process'), crypto = require('node:crypto'), readline = require('node:readline');
 const { cdp, svc } = require('./guest/mrig.cjs');
+const installshield = require('./installshield.cjs');
 const [id, appArg, outArg] = process.argv.slice(2), APP = path.resolve(appArg), OUT = path.resolve(outArg), GAMES = path.resolve(APP, '..', 'games', id);
 const S = require('./samples.cjs').samples().find(s => s.id === id);
 for (const k of Object.keys(process.env)) if (/^CLOUD_MATRIX_/.test(k)) delete process.env[k]; // nothing started from here inherits them
@@ -119,7 +120,8 @@ function unpack(file) {
   let files = walk(GAMES);
   if (S.inner) { // an archive or installer inside the archive
     const x = find(files, S.inner); if (!x) throw new Stop('unpack', 'inner ' + S.inner);
-    if (S.install) { if (!install(x.f, path.join(GAMES, 'installed'))) throw new Stop('unpack', 'installer'); }
+    if (installshield.installer(x.f)) log('installshield', installshield.unpack(x.f, path.join(GAMES, 'installed'))); // its files, without running it
+    else if (S.install) { if (!install(x.f, path.join(GAMES, 'installed'))) throw new Stop('unpack', 'installer'); }
     else if (!extract(x.f, path.join(GAMES, 'installed'))) throw new Stop('unpack', 'inner');
     files = walk(GAMES).filter(y => y.f !== x.f);
   }
@@ -165,8 +167,9 @@ async function wizard(file) {
   const old = new Set((await desk('wins')).map(w => w.hwnd)), s = S.wizard === true ? { f: file } : find(walk(GAMES), S.wizard); if (!s) throw new Stop('unpack', 'no ' + S.wizard);
   const name = path.basename(S.exe), look = (d, depth) => { try { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isFile() && wild(name).test(e.name)) return path.join(d, e.name); if (e.isDirectory() && depth && !/^(Windows|\$.*|ProgramData|hostedtoolcache|Microsoft.*|a)$/i.test(e.name)) { const f = look(path.join(d, e.name), depth - 1); if (f) return f; } } } catch { } return null; };
   const [run, args, cwd] = S.wizardJapanese ? japaneseStart(s.f) : [s.f, [], path.dirname(s.f)]; cp.spawn(run, args, { cwd, stdio: 'ignore', detached: true }).on('exit', c => log('setup exit', c)).on('error', e => log('setup error', e.message)).unref(); let quiet = 0, seen = false, last = '';
+  const ran = new Set(); // it may go on from a copy of itself in another folder
   for (let i = 0, k = 0; i < 100 && quiet < (seen ? 5 : 20); i++) {
-    await sleep(3000); const w = (await desk('wins')).filter(w => !old.has(w.hwnd) && !w.min && w.client[2] > 120 && w.client[3] > 40 && !/\\(explorer|MeguLit|msedgewebview2)\.exe$/i.test(w.path)); if (!w.length) { if (!quiet++) log('setup: no window', (await desk('wins')).filter(w => !old.has(w.hwnd)).map(w => [w.title, w.cls, w.client, w.min, w.path])); continue; } quiet = 0; seen = true;
+    await sleep(3000); const w = (await desk('wins')).filter(w => !old.has(w.hwnd) && !w.min && w.client[2] > 120 && w.client[3] > 40 && !/\\(explorer|MeguLit|msedgewebview2)\.exe$/i.test(w.path)); if (!w.length) { if (!quiet++) log('setup: no window', (await desk('wins')).filter(w => !old.has(w.hwnd)).map(w => [w.title, w.cls, w.client, w.min, w.path])); continue; } quiet = 0; seen = true; for (const x of w) ran.add(x.path);
     const g = w.find(x => x.cls === '#32770') || w[0], key = g.hwnd + g.title; await desk('front', g.hwnd); await desk('grab', 'setup');
     const same = key === last && await desk('diff', 'setup', 'setup-old', ...g.client) < .003; await desk('grab', 'setup-old'); last = key; if (!same) { k = 0; if (i < 60) await shot('setup', { box: g.rect, max: 700, frame: 'setup' }); }
     const step = (S.wizardSteps || [])[0]; if (step) { S.wizardSteps.shift(); log('setup step', step); const [c, a, b] = step.split(' '); if (c === 'c') await desk('click', Math.round(g.client[0] + g.client[2] * a), Math.round(g.client[1] + g.client[3] * b)); else if (c === 'k') await desk('key', VK[a]); else if (c === 'w') await sleep(a * 1000); continue; }
@@ -175,7 +178,7 @@ async function wizard(file) {
   }
   const x = ['C:\\', 'D:\\'].map(d => look(d, 5)).find(Boolean); log('installed', x || 'nothing'); if (!x) throw new Stop('unpack', 'setup'); roots.push(path.dirname(x));
   // some engines run once at a time and their setup program counts: it goes before the game starts
-  cp.spawnSync('powershell', ['-NoProfile', '-Command', `Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($env:SETUP_AT, 'OrdinalIgnoreCase') } | Stop-Process -Force`], { env: { ...process.env, SETUP_AT: cwd + path.sep } }); return x;
+  cp.spawnSync('powershell', ['-NoProfile', '-Command', `Get-Process | Where-Object { $_.Path -and ($_.Path.StartsWith($env:SETUP_AT, 'OrdinalIgnoreCase') -or $env:SETUP_IS.Split('|') -contains $_.Path) } | Stop-Process -Force`], { env: { ...process.env, SETUP_AT: cwd + path.sep, SETUP_IS: [...ran].join('|') } }); return x;
 }
 
 const x86 = f => { const b = Buffer.alloc(4096), d = fs.openSync(f, 'r'); fs.readSync(d, b, 0, 4096, 0); fs.closeSync(d); const p = b.readUInt32LE(60); return p < 4090 && b.readUInt16LE(p + 4) === 0x14C; };
@@ -355,7 +358,7 @@ function finish() {
     say('pages'); let stuck = 0;
     for (let i = 0; i < 40 && left() > 2.5 * 60000; i++) {
       p = await settle(prev, 3500); if (isChoice(p)) { await choice(p); if (R.choices.length >= 3) break; prev = ''; stuck = 0; continue; }
-      if (p.text === prev || !p.text) { if (++stuck === 2) { const g = await game(); if (g) { await front(g); await desk('key', VK.enter); } } if (stuck === 3) { // maybe options MeguLit did not see as options: the player's way, point at one and click
+      if (p.text === prev || !p.text) { if (++stuck === 2) { const g = await game(); if (g) { await front(g); if (S.whenStuck) for (const s of S.whenStuck) await step(s); else await desk('key', VK.enter); } } if (stuck === 3) { // maybe options MeguLit did not see as options: the player's way, point at one and click
         await shot('stuck'); scans = 0; tried.length = 0; const g = await game(), was = p.text; if (g && await pressButton(g)) { p = await settle(was, 4000); const taken = !!p.text && p.text !== was; R.choices.push({ items: [], unread: true, taken }); await shot('stuck-clicked', { box: g.client }); if (taken) { why('choice-unread'); stuck = 0; prev = ''; continue; } }
       } if (stuck > 5) { R.stuck = true; break; } } else stuck = 0;
       if (i % 10 === 5) p = await inspect(100 + i, prev); prev = p.text; const gone = !(await advance(p)); if (gone) throw new Stop('game-exited', 'while turning pages'); await sleep(500);
