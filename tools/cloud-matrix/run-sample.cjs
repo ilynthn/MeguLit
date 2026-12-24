@@ -292,15 +292,15 @@ async function choice(p) {
 async function backlog(p) {
   const g = await game(); if (!g) return; await front(g); await desk('move', g.client[0] + (g.client[2] >> 1), g.client[1] + (g.client[3] >> 1)); await sleep(300); await desk('grab', 'nolog0'); await sleep(1800); await desk('grab', 'nolog'); const calm = await desk('diff', 'nolog0', 'nolog', ...g.client); // how much the scene moves by itself
   for (let k = 0; k < 3; k++) { await desk('wheel', 1); await sleep(300); } await sleep(900); await desk('grab', 'log'); const d = await desk('diff', 'nolog', 'log', ...g.client), q = await probe(); await shot('backlog', { box: g.client, frame: 'log' });
-  const L = R.backlog = { changed: d, calm, text: q.text.slice(0, 40), chars: q.rects.length }; if (d < calm * 1.5 + .01) return; /* no log on the wheel: nothing to leave, and a right click would open the menu */
+  const L = R.backlog = { changed: d, calm, text: q.text.slice(0, 40), chars: q.rects.length }; if (d < calm * 1.5 + .003) return; /* no log on the wheel: nothing to leave, and a right click would open the menu */
   await shutOwn(); // MeguLit's own log may be the one that came
   const top = [g.client[0], g.client[1], g.client[2], g.client[3] >> 1], back = async () => { await desk('grab', 'after'); return L.left = await desk('diff', 'nolog', 'after', ...g.client), L.back = L.left < calm * 1.5 + .006 && L.left < d * .5; };
-  // down the wheel first, one turn at a time (some logs go back line by line in the text box itself and end there); a log of its own page closes on a right click
+  // down the wheel first, one turn at a time (some logs go back line by line in the text box itself and end there); a log of its own page closes on a right click, which without such a page would open the menu
   await back(); for (let k = 0; k < 6 && !L.back; k++) { await desk('grab', 'turn'); await desk('wheel', -1); await sleep(900); if (await back()) break;
     // the scene is the one from before and the wheel has nothing left to turn: out of the log, though the line itself did not come back as it was
     if (await desk('diff', 'nolog', 'after', ...top) < calm * 1.5 + .003 && await desk('diff', 'turn', 'after', ...g.client) < calm * 1.5 + .001) { L.back = true; const t = (await probe()).text; if (!t || t === p.text) L.lost = L.left; }
   }
-  for (let k = 0; k < 2 && !MENU && !L.back; k++) { await at(g, .5, .35, 'right'); await sleep(1500); await back(); }
+  for (let k = 0; k < 2 && !MENU && d >= .05 && !L.back; k++) { await at(g, .5, .35, 'right'); await sleep(1500); await back(); }
   await shot('backlog-closed', { box: g.client, frame: 'after' });
 }
 /* What is left of a game after MeguLit went: its processes and windows, and what Windows wrote down about a crash */
