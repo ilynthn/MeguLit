@@ -3,7 +3,7 @@
 /* Engine layer of the RPG Maker MV / MZ web text path.
    The game draws everything on one canvas, so the reading happens in its own JavaScript (rpg_windows.js / rmmz_windows.js):
      - Window_Message: every glyph it draws goes through Bitmap.drawText on its contents; the sentence's characters and
-       their boxes are reported at the pause (engine=rpgm, role line).
+       their boxes are reported at the pause (engine=rpgm, role line); with source.textPath also while it types hidden.
      - every other open window of the scene (draw.roles): Window_NameBox -> name, Window_ChoiceList -> choice, title /
        menu / options / save windows and other selectables -> menu, other command windows -> button, Window_Help ->
        system; each item's rect (itemLineRect / itemRectForText / itemRect) mapped to client pixels; one snapshot per
@@ -95,12 +95,18 @@ const RPGM_SCRIPT=String.raw`(function(){
    prev=end;}
  }
  function publish(c){var hidden=c.hidden&&c.ink.length>0,s=scr(),rs=c.rects.map(function(r){return rectOut(c.w,r[0],r[1],r[2],r[3]);}),sig=JSON.stringify([hidden,s,rs.map(function(r){return r.map(Math.round);})]);
-  if(c.sent&&!c.cleared&&c.sig===sig)return;if(!c.sent)c.line=++S.line;c.sent=true;c.cleared=false;c.sig=sig;send({line:c.line,hidden:hidden,sw:s[0],sh:s[1],rects:rs,text:c.text});}
+  if(c.sent&&!c.cleared&&c.sig===sig)return;if(!c.sent&&!c.line)c.line=++S.line;c.sent=true;c.cleared=false;c.sig=sig;send({line:c.line,hidden:hidden,sw:s[0],sh:s[1],rects:rs,text:c.text});}
+ /* cfg.line (source.textPath, 2026-12-23): a message the engine types out was told only at its pause, and is hidden from its first
+    glyph: until then nobody drew it. What stands so far is told while it types (done:false: drawn in place, no line to read yet). */
+ function typing(w){var c=S.cur;if(!S.cfg.line||!messageActive()||!c||c.sent||c.w!==w||!c.rects.length||!sceneContains(SceneManager._scene,w,0))return;
+  var hidden=c.hidden&&c.ink.length>0;if(hidden?c.told===c.rects.length:!c.told||c.told===-1)return;/* the original shown again in mid-sentence is told once */
+  var s=scr(),rs=c.rects.map(function(r){return rectOut(c.w,r[0],r[1],r[2],r[3]);});if(!c.line)c.line=++S.line;c.told=hidden?c.rects.length:-1;c.cleared=false;
+  send({line:c.line,hidden:hidden,sw:s[0],sh:s[1],rects:rs,text:c.text,done:false});}
  function flush(w){var c=S.cur;if(!active()||!c||c.sent||c.w!==w||!c.rects.length)return;publish(c);}
- function clearLine(){var c=S.cur;if(!c||!c.sent||c.cleared)return;var s=scr();send({line:c.line,hidden:false,sw:s[0],sh:s[1],rects:[],text:''});c.cleared=true;}
+ function clearLine(){var c=S.cur;if(!c||!c.sent&&!c.told||c.cleared)return;var s=scr();send({line:c.line,hidden:false,sw:s[0],sh:s[1],rects:[],text:''});c.cleared=true;}
  function rendered(node){if(node.renderable!==false)return true;return !isMZ()&&window.PIXI&&/^v?2[.]/.test(String(PIXI.VERSION||''))&&typeof PIXI.DisplayObjectContainer==='function'&&node instanceof PIXI.DisplayObjectContainer;}
  function sceneContains(node,w,d){if(!node||d>8||node.visible===false||!rendered(node)||node.alpha===0)return false;if(node===w)return typeof w.isOpen!=='function'||w.isOpen();return (node.children||[]).some(function(c){return sceneContains(c,w,d+1);});}
- function syncLine(){var c=S.cur;if(!active()||!c||!c.sent)return;if(!sceneContains(SceneManager._scene,c.w,0)||c.w.contentsOpacity===0)clearLine();else publish(c);}
+ function syncLine(){var c=S.cur;if(!active()||!c||!c.sent&&!c.told)return;if(!sceneContains(SceneManager._scene,c.w,0)||c.w.contentsOpacity===0)clearLine();else if(c.sent)publish(c);}
  var OD=null;
  function patch(){
   if(S.patched)return true;
@@ -123,6 +129,7 @@ const RPGM_SCRIPT=String.raw`(function(){
   var oSM=WM.startMessage;WM.startMessage=function(){if(!messageActive())return oSM.apply(this,arguments);observe(function(){clearLine();S.cur=null;});var r=oSM.apply(this,arguments);
    S.msg=this;newCur(this);
    return r;};
+  var oUM=WM.updateMessage;WM.updateMessage=function(){var r=oUM.apply(this,arguments),self=this;if(S.cfg.line)observe(function(){typing(self);});return r;};
   var oNP=WM.newPage;if(oNP)WM.newPage=function(){var r=oNP.apply(this,arguments),self=this;observe(function(){var c=S.cur;if(active()&&c&&c.w===self){flush(self);clearLine();newCur(self);}});return r;};
   var oSP=WM.startPause;WM.startPause=function(){var r=oSP.apply(this,arguments),self=this;observe(function(){flush(self);});return r;};
   /* 2026-12-22 (Tokyo Pandora Gate: a question asked with choices was hidden and never said) a message that asks (choices, a number,
@@ -239,7 +246,7 @@ const RPGM_SCRIPT=String.raw`(function(){
   for(var k in S.wins)if(!seen[k]){send({ui:true,line:++S.ui,hidden:false,sw:s[0],sh:s[1],role:S.wins[k].role,id:'W'+k+':',box:[0,0,0,0],rects:[],text:''});delete S.wins[k];}
  }
  window.__megulitRpgm={
-  config:function(c){c=c||{};var next={roles:c.roles===true,uiHide:c.uiHide===true,names:c.names===true,rpgmLog:c.rpgmLog===true,uiOnly:c.uiOnly===true,windows:c.windows!==false,rehide:c.rehide===true,uiSize:c.uiSize===true};
+  config:function(c){c=c||{};var next={roles:c.roles===true,uiHide:c.uiHide===true,names:c.names===true,rpgmLog:c.rpgmLog===true,uiOnly:c.uiOnly===true,windows:c.windows!==false,rehide:c.rehide===true,line:c.line===true,uiSize:c.uiSize===true};
    if(!next.roles||next.uiOnly&&messageActive()){restore(S.cur);observe(function(){clearUi();clearLine();S.cur=null;S.msg=null;if(t){clearInterval(t);t=0;}});}
    var redraw=next.roles&&['uiHide','names','rpgmLog'].some(function(k){return next[k]&&!(S.cfg.roles&&S.cfg[k]);});
    S.cfg=next;observe(uiRestore);if(active())startInstaller();if(redraw&&S.patched)observe(uiRedraw);return S.cfg;},

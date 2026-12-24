@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 'use strict';
-/* The web text path's own line (core/text-paths-web.cjs): RPG Maker MV/MZ's Window_Message reports a sentence at its pause; a
+/* The web text path's own line (core/text-paths-web.cjs): RPG Maker MV/MZ's Window_Message reports a sentence at its pause (while it types: done:false); a
    TyranoScript message layer reports while it types and says when it is done (done:true). One finished sentence per page line
    number becomes the reader's source; an empty record of that line clears it. Who may deliver: the owner-test grant (RPG Maker), or
    source.textPath (a game nobody calibrated, core/profiles/engines/<engine>.cjs `uncalibrated`). */
@@ -9,7 +9,7 @@ class RpgmSource{
  constructor(engine='rpgm'){this.engine=engine;this.line=0;this.text='';this.cleared=true;this.owner=Object.freeze({});}
  feed(rec){if(rec.engine!==this.engine||rec.role||!Number.isSafeInteger(rec.line)||rec.line<1)return null;
   if(!rec.text){if(rec.line!==this.line||this.cleared)return null;this.cleared=true;return {engine:this.engine,clear:true,line:rec.line,owner:this.owner};}
-  if(this.engine==='web'&&rec.done!==true)return null;
+  if(this.engine==='web'&&rec.done!==true||rec.done===false)return null;
   if(!rec.rects?.length||rec.line<this.line||rec.line===this.line&&rec.text===this.text&&!this.cleared)return null;
   this.line=rec.line;this.text=rec.text;this.cleared=false;return {engine:this.engine,text:rec.text,line:rec.line,owner:this.owner};
  }

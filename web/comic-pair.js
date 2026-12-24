@@ -18,13 +18,13 @@ const ALT_ITEMS = 8;
 
 const strings = {
   zh: { section: '日中对照', ja: '日文', zh: '汉化', switch: '切换日文 / 汉化', version: '对照版本', auto: '自动匹配', none: '不对照',
-    autoFound: '自动找到：{title}', autoMissing: '书库里没找到这本的另一个语言版本，可以在上面手动指定', manual: '手动指定：{title}',
+    autoFound: '自动找到：{title}', autoMissing: '库里没找到这本的另一个语言版本，可以在上面手动指定', manual: '手动指定：{title}',
     mode: '切换方式', hold: '按住显示', toggle: '点按切换', key: '快捷键', press: '请按一个键…', conflict: '{key} 已用于翻页或关闭，换一个键',
     translated: '默认显示汉化', matching: '正在逐页匹配 {done}/{total}', matched: '已匹配 {count}/{total} 页', failed: '匹配失败：{reason}',
     waiting: '正在匹配…', missing: '这一页没有对应的{other}页', pages: '{count} 页', tagJa: '日文', tagZh: '中文',
-    loadFailed: '对照页读取失败：{reason}', remote: '有一本在远程书库：匹配要把两本每页各读一遍，点「开始匹配」后才读取', start: '开始匹配',
-    remoteWaiting: '远程书库的书，在菜单里点「开始匹配」后对照', reasons: { gone: '这本书已不在书库里', unreadable: '有页面读不出来（文件损坏或格式不支持）',
-      remoteFailed: '连不上远程书库', generic: '读取或比对页面时出错' } },
+    loadFailed: '对照页读取失败：{reason}', remote: '有一本在 NAS 或网盘上：匹配要把两本每页各读一遍，点「开始匹配」后才读取', start: '开始匹配',
+    remoteWaiting: 'NAS 或网盘上的漫画，在菜单里点「开始匹配」后对照', reasons: { gone: '这本已不在库里', unreadable: '有页面读不出来（文件损坏或格式不支持）',
+      remoteFailed: '连不上 NAS 或网盘', generic: '读取或比对页面时出错' } },
   ja: { section: '日中対照', ja: '日本語', zh: '中国語', switch: '日本語版 / 中国語版を切り替え', version: '対照する版', auto: '自動で探す', none: '対照しない',
     autoFound: '自動で見つかりました：{title}', autoMissing: 'ライブラリに別言語版が見つかりません。上で手動で指定できます', manual: '手動で指定：{title}',
     mode: '切り替え方', hold: '押している間だけ', toggle: '押すたびに切り替え', key: 'ショートカット', press: 'キーを押してください…', conflict: '{key} はページ送りや終了に使われています。別のキーを選んでください',

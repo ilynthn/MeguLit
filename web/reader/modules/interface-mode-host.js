@@ -117,7 +117,8 @@
   /* A window on the game's own text (.megulit-anchor-window) fades in where it is, without the scale: text-place measures it to put
      each character on the game's glyph box, and under this scale the first line landed up to a few px off the game's text and
      stayed there. Opacity does not move anything, so the fade stays. */
-  html.megulit-mode-in-translation .sentence-window:not(.megulit-anchor-window) { transform-origin:50% 100%; animation:megulit-box-in .3s cubic-bezier(.16,1,.3,1) both; }
+  /* A page (.megulit-island-page) stands on the game's own rows: it is there at once. Scaled, the whole page shrank and spread out again. */
+  html.megulit-mode-in-translation .sentence-window:not(.megulit-anchor-window):not(.megulit-island-page) { transform-origin:50% 100%; animation:megulit-box-in .3s cubic-bezier(.16,1,.3,1) both; }
   html.megulit-mode-in-translation .sentence-window.megulit-anchor-window { animation:megulit-box-fade-in .3s cubic-bezier(.16,1,.3,1) both; }
   @keyframes megulit-box-in { from { opacity:0; scale:1 .82; translate:0 6px; } to { opacity:1; scale:1 1; translate:0 0; } }
   @keyframes megulit-box-fade-in { from { opacity:0; } to { opacity:1; } }

@@ -43,7 +43,9 @@ async function open(t, url, surface) {
   t.after(async () => { try { await cdp.stop(); } finally { server.close(); await sleep(300); fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 }); } });
   const base = `http://127.0.0.1:${server.address().port}`;
   /* 先在同源下存好外观设置（面板的外观存在 localStorage，书架和游戏共用这一份），再打开页面 */
-  await cdp.send('Page.navigate', { url: base + '/reader/scrollbar.css' }); await sleep(300);
+  await cdp.send('Page.navigate', { url: base + '/reader/scrollbar.css' });
+  /* 刚启动的 Edge 可能还没换到这一页，忙的时候要好几秒 */
+  for (let i = 0; i < 600 && !(await cdp.evaluate(`location.origin===${JSON.stringify(base)}&&document.readyState==='complete'`).catch(() => false)); i++) await sleep(50);
   await cdp.evaluate(LOOK(surface) + `;localStorage.setItem('megulit-menu-tab-library','voice');localStorage.setItem('megulit-menu-tab','voice');1`);
   if (url === '/page.html') {
     await openReaderFixture(cdp, base + url);
@@ -61,6 +63,18 @@ const LOOKS = sel => inside(`const p=document.querySelector(${JSON.stringify(sel
  return {own:alpha(c.backgroundColor),layer:layer?getComputedStyle(layer).display:'none',layerOpacity:layer?Number(getComputedStyle(layer).opacity):0,layerBase:layer?alpha(getComputedStyle(layer).backgroundColor):1,
   rect:[r.left,r.top,r.width,r.height].map(Math.round),plates};`);
 
+/* 垫片跟着面板的上报来，机器忙时会晚几帧：等它到位再断言，一直不来才算没有 */
+async function plated(cdp, sel) {
+  let look, plate;
+  for (let i = 0; i < 100; i++) {
+    look = await cdp.evaluate(LOOKS(sel));
+    plate = look?.plates.find(p => p.rect.every((v, k) => Math.abs(v - look.rect[k]) <= 2));
+    if (plate) break;
+    await sleep(100);
+  }
+  return { look, plate };
+}
+
 test('库里的 Alt+T 面板跟外观设置走：纯色 45% 时透出书页，不是不透明的实色', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
   const cdp = await open(t, '/page.html', 'plain');
   await cdp.evaluate(inside(`window.__megulitChinese.toggleGalMenu();return 1`)); await sleep(1500);
@@ -74,11 +88,10 @@ test('库里的 Alt+T 面板跟外观设置走：纯色 45% 时透出书页，�
 test('库里选了毛玻璃：Alt+T 面板背后的书页被模糊，面板不再是黑底', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
   const cdp = await open(t, '/page.html', 'glass');
   await cdp.evaluate(inside(`window.__megulitChinese.toggleGalMenu();return 1`)); await sleep(1500);
-  const menu = await cdp.evaluate(LOOKS('.megulit-cn-dialog[open]'));
+  const { look: menu, plate } = await plated(cdp, '.megulit-cn-dialog[open]');
   assert.ok(menu, '面板打开了');
   assert.equal(menu.own, 0);
   assert.equal(menu.layerBase, 0, '背景层不垫实色（游戏里那层实色是给游戏画面打底的）');
-  const plate = menu.plates.find(p => p.rect.every((v, i) => Math.abs(v - menu.rect[i]) <= 2));
   assert.ok(plate, `书页上在面板正下方垫了一块模糊（面板 ${menu.rect}，垫片 ${JSON.stringify(menu.plates)}）`);
   assert.match(plate.filter, /blur\(/);
   /* 收起面板，垫片跟着撤掉 */
@@ -104,6 +117,22 @@ test('库里拖动毛玻璃的 Alt+T 面板：拖动中模糊垫片跟着面板�
   assert.ok(during.rect[0] - before.rect[0] > 100, `面板被拖动了（${before.rect} → ${during.rect}）`);
   const plate = during.plates.find(p => p.rect.every((v, i) => Math.abs(v - during.rect[i]) <= 3));
   assert.ok(plate, `拖动中垫片在面板正下方（面板 ${during.rect}，垫片 ${JSON.stringify(during.plates.map(p => p.rect))}）`);
+});
+
+/* 2026-12-23：浅色书页上的点读框底色只有八九成不透明，正文的大字清楚地透进卡片，压在释义下面。不选毛玻璃也要把底下的书页模糊掉。
+   「句中：」一行把原文的片假名写成平假名（ラグビー部 → らぐびーぶ），和词条读音 ラグビーぶ 看着像两个读音 */
+test('库里的点读框总是模糊掉底下的书页；片假名照原文写', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
+  const cdp = await open(t, '/page.html', 'plain');
+  const card = (word, base, reading, entry) => cdp.evaluate(inside(`const b=window.__megulitChinese;b.closeLocalSelection?.();
+    b.localLookup=async()=>(${JSON.stringify({ surface: word, morphology: { surface: word, base, reading, wordClass: '名词' }, entries: [{ id: 1, spellings: [base], readings: [entry], pos: ['名词'], definitions: ['释义'] }] })});
+    const s=document.createElement('span');s.textContent=${JSON.stringify(word)};s.style.cssText='position:fixed;left:300px;top:200px';document.body.append(s);
+    b.openLocalSelection({text:${JSON.stringify(word)},start:0,end:${[...word].length}},s);await new Promise(r=>setTimeout(r,1500));
+    return document.querySelector('.megulit-selection-card .megulit-word-reading')?.textContent`));
+  assert.equal(await card('ラグビー部', 'ラグビー部', 'らぐびーぶ', 'ラグビーぶ'), 'ラグビーぶ', '两个读音一样，不再多写一行');
+  const { look, plate } = await plated(cdp, '.megulit-selection-card');
+  assert.ok(plate, `点读框正下方垫着模糊（卡片 ${look.rect}，垫片 ${JSON.stringify(look.plates)}）`);
+  assert.match(plate.filter, /blur\(1[2-9]px\)/);
+  assert.match(await card('ジャム瓶', 'ジャム瓶', 'じゃむびん', 'ジャムびん・ジャムかめ'), /句中：ジャムびん/);
 });
 
 /* 音量、语速滑条的长度和它所在设置页内容区的宽度 */
