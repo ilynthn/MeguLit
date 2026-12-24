@@ -75,7 +75,14 @@ template <class F> static void Menus(const BYTE *c, F found, int depth = 0) {
     if (U32(k) == Hit.menu) found(k); else Menus(k, found, depth + 1);
   }
 }
-static bool Known() { return Hit.menu && Root && U32(Root) == RootClass && Root[Hit.shown]; }
+// the screen the player sees: the one the line was typed on, or the other of the two when the game has turned to it since (a choice often stands there)
+static const BYTE *Screen() {
+  if (!Hit.menu || !Root || U32(Root) != RootClass) return nullptr;
+  const BYTE *owner = At(U32(Root + 4)); if (!owner) return nullptr;
+  const BYTE *const bases = owner + Hit.bases, *one = At(U32(bases)), *two = At(U32(bases + 4)); const DWORD front = U32(owner + Hit.front);
+  const BYTE *seen = (one != Root && two != Root) || front > 1 ? Root : front ? two : one;
+  return seen && U32(seen) == RootClass && seen[Hit.shown] ? seen : nullptr;
+}
 // a line is being typed: what stands on the screen now is no choice
 static void Beside(BYTE *box) {
   static DWORD last = 0; if (!Hit.menu || GetTickCount() - last < 100) return; last = GetTickCount();
@@ -85,8 +92,8 @@ static void Beside(BYTE *box) {
 }
 // the pictures of the choice on the screen, one under the other. absolute: asked on the game's thread, for their places on the canvas
 static Pick Choice(bool absolute) {
-  Pick p; if (!Known()) return p;
-  Menus(Root, [&](const BYTE *k) {
+  Pick p; const BYTE *screen = Screen(); if (!screen) return p;
+  Menus(screen, [&](const BYTE *k) {
     for (const BYTE *c : Controls) if (c == k) return;
     Pick q; q.menu = k; const BYTE *list = At(U32(k + Hit.kids)); const DWORD n = list ? U32(list + 8) : 0; if (n > 64) return;
     for (DWORD i = 0; i < n; i++) {

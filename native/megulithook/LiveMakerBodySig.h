@@ -30,6 +30,7 @@ struct Hit {
   unsigned baseSize = 0, baseBorder = 0, baseShadow = 0;           // the same in what all characters share, for a style that says nothing
   unsigned menu = 0, button = 0;                                   // the class tables of a menu of pictures and of a picture in it; 0: not known
   unsigned kids = 0, width = 0, height = 0;                        // in every component: what stands in it, its size
+  unsigned bases = 0, front = 0;                                   // in what owns every component: its two screens, the number of the one shown
   const char *why = "no TLiveMes / TWdChar";
 };
 enum { Left = 0xdc, Top = 0xe0 };                                  // slots: where a component stands on the canvas (the same in every build seen)
@@ -51,6 +52,9 @@ inline void Pictures(const Image &m, Hit *h) {
   const unsigned width = Slot(m, button, 0xbc), height = Slot(m, button, 0xc4), kids = Slot(m, menu, 0x34);
   if (!Is(m, width, "8b40??c3", &none) || !Is(m, height, "8b40??c3", &none) || !Is(m, kids, "8b50?? 85d2 74?? 8b4208 c3", &none)) return;
   for (unsigned s : {(unsigned)Left, (unsigned)Top}) if (!Is(m, Slot(m, button, s), "53 56 57 55 83c4dc 8bd8 8bc3 8b10", &none)) return;
+  // the game builds the next scene on a second screen and turns to it: "the other one" is asked for by name
+  unsigned other = 0; if (!Find(m, "8b43?? 83f001 8b4483?? 8945fc e9", &none, &other)) return;
+  h->front = Byte(m, other + 2); h->bases = Byte(m, other + 9);
   h->width = Byte(m, width + 2); h->height = Byte(m, height + 2); h->kids = Byte(m, kids + 2); h->menu = menu; h->button = button;
 }
 inline Hit Find(const Image &m) {

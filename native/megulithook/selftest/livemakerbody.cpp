@@ -97,10 +97,11 @@ int main() {
   // a choice made of pictures: the window's own buttons (another menu of the same kind) are up while a line is typed, the choice comes after it
   struct Part { DWORD at[0x20] = {}; DWORD list[3] = {}, kids[4] = {}; void in(Part &p) { p.at[0x3c / 4] = P(p.list); p.list[1] = P(p.kids); p.kids[p.list[2]++] = P(this); at[0x34 / 4] = P(&p); } };
   static DWORD PlainClass[4], MenuClass[4], ButtonClass[0x40]; ButtonClass[LiveMakerBodySig::Left / 4] = P(&X); ButtonClass[LiveMakerBodySig::Top / 4] = P(&Y);
-  h.menu = P(MenuClass); h.button = P(ButtonClass); h.kids = 0x3c; h.width = 0x20; h.height = 0x24;
-  static Part root, window, controls, choice, button[4]; root.at[0] = window.at[0] = P(PlainClass); controls.at[0] = choice.at[0] = P(MenuClass);
+  h.menu = P(MenuClass); h.button = P(ButtonClass); h.kids = 0x3c; h.width = 0x20; h.height = 0x24; h.bases = 0x18; h.front = 0x44;
+  static DWORD owner[0x14]; static Part other, root, window, controls, choice, button[4]; root.at[0] = window.at[0] = P(PlainClass); controls.at[0] = choice.at[0] = P(MenuClass);
   for (Part *p : {&root, &window, &controls}) p->at[0x30 / 4] = 1;
   for (int i = 0; i < 4; i++) { DWORD *b = button[i].at; b[0] = P(ButtonClass); b[0x30 / 4] = 1; b[0x20 / 4] = i < 2 ? 60 : 800; b[0x24 / 4] = 33; b[0x70 / 4] = i < 2 ? 10 : 0; b[0x74 / 4] = i < 2 ? 400 + 40 * i : 200 + 104 * (i - 2); button[i].in(i < 2 ? controls : choice); }
+  other.at[0] = P(PlainClass); other.at[0x30 / 4] = 1; root.at[1] = other.at[1] = P(owner); owner[0x18 / 4] = P(&root); owner[0x1c / 4] = P(&other);
   window.in(root); controls.in(window); choice.in(root); box.at[0x34 / 4] = P(&window); box.at[0x30 / 4] = 1;
   const auto look = [] { for (int i = 0; i < 3; i++) { LiveMakerBody::Pictures(); if (EngineBody::Work) EngineBody::TakeWork(); } };
   static DWORD game = 0; const HANDLE up = CreateEventW(nullptr, 1, 0, nullptr);
@@ -111,5 +112,9 @@ int main() {
   Check(Logged("ev=picture id=p0 box=0,200,800,33 canvas=640x480") && Logged("ev=picture id=p1 box=0,304,800,33"), "the pictures of a choice are told with their places");
   Logs.clear(); look(); Check(Logs.empty(), "once"); choice.at[0x30 / 4] = 0; look(); Check(Logged("ev=gone id=p0") && Logged("ev=gone id=p1"), "picked: they are gone");
   choice.at[0x30 / 4] = 1; button[3].at[0x74 / 4] = 210; Logs.clear(); look(); Check(Logs.empty(), "pictures that are not one under the other are no choice");
+  // the game turns to its second screen and puts the choice there; the one the line stood on is left empty
+  button[3].at[0x74 / 4] = 304; choice.at[0x30 / 4] = 0; look(); root.list[2] = 0; choice.in(other); choice.at[0x30 / 4] = 1; Logs.clear(); look();
+  Check(!Logged("ev=picture"), "a choice on the screen that is not shown is not told");
+  owner[0x44 / 4] = 1; look(); Check(Logged("ev=picture id=p0 box=0,200,800,33") && Logged("ev=picture id=p1 box=0,304,800,33"), "a choice on the game's second screen is told");
   return Result();
 }
