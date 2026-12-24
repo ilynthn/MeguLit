@@ -9,6 +9,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const Profiles=require('../core/profiles/index.cjs'),{replay}=require('./helpers/hook-replay.cjs'),{seededInput}=require('./helpers/kirikiri-seeded.cjs');
 const {covers,glyphsDraw,flat}=require('../core/drawn-proof.cjs');
+const {formatChars}=require('../core/text-paths.cjs');
 
 const LOADED='ysr003\n==\nysr001\nysr007\nysr008\nysr031\nプレートラント王国\n白炎\n死霊使い\n炎の女神\n闇の神\nヴァラディス帝国\n「アナタの名字を入力してください」';
 const game={engine:'yuris',exe:'D:/g/MonochromeEmpire.exe'};
@@ -76,6 +77,16 @@ test('the page moved on to a line nobody saw drawn: the line before it leaves th
  const r=play([readOnly,pushed(1,a),rasterised(1,a),line(a),line(LOADED),pushed(3,c),rasterised(3,c),line(c)]);
  assert.deepEqual(r.shown,[a,c]);
  assert.deepEqual(r.aside,[true,false],'the reader steps aside for the unseen line and comes back with the next');
+});
+
+/* 2026-12-24 a Majiro game nobody calibrated, cloud run: the backlog hands over earlier lines glued together, the reader steps aside for
+   them, and when the backlog closes the engine draws the same line again without its text coming a second time */
+test('back from the backlog on the same line: the reader is there again once the engine draws it, without a new text',()=>{
+ const a='死を意識した時の記憶。',drew=(n,text)=>({type:'hookChars',line:formatChars({engine:'majiro',line:n,hidden:true,sw:1280,sh:720,text,rects:[...text].map((_,i)=>[315+i*26,603,26,26])})});
+ const profile=Profiles.profileFor({engine:'majiro',exe:'D:/g/Unknown.exe'}),open=[readOnly,drew(1,a),line(a),line(LOADED)];
+ assert.deepEqual(play([...open,drew(2,'まったく別の行。')],profile).aside,[true],'another line on the page says nothing about this one');
+ const r=play([...open,drew(2,a)],profile);
+ assert.deepEqual(r.shown,[a]);assert.deepEqual(r.aside,[true,false]);
 });
 
 /* 2026-12-23 review of #2686: BGI, Siglus, CatSystem2 or an unknown engine with a read-only stream, in read mode, with the floating

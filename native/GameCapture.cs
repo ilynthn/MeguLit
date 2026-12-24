@@ -294,11 +294,23 @@ public static class GameCapture{
  /* The window's own picture for one read. userRead (a calibration the user starts, for a game whose profile sets capture.manualWindowPicture 'wgc'): Windows.Graphics.Capture first; without the
     helper, or when it gives no picture (no WGC on this Windows, the window minimised or on a hidden desktop, a blank frame), and for
     every other read, the window DC as before (Into, no screen fallback). Returns which read gave the picture, null when none did. */
- public static string WindowPicture(IntPtr hwnd,Bitmap image,bool userRead){
+ /* manual: any calibration the user starts; a window the DC read has no picture of (a flip-model game, 2026-12-24) is read with WGC then. */
+ public static string WindowPicture(IntPtr hwnd,Bitmap image,bool userRead,bool manual=false){
   string wgc=userRead?WgcInto(hwnd,image):null;
   if(userRead&&wgc==null&&!Blank(image))return "wgc";
-  if(!Into(hwnd,image,3,false))return null;
+  if(!Into(hwnd,image,3,false))return manual&&!userRead&&WgcInto(hwnd,image)==null&&!Blank(image)?"wgc (window-dc: no picture)":null;
   return userRead?"window-dc (wgc: "+(wgc??"blank")+")":"window-dc";
+ }
+ /* 2026-12-24 (LOOPERS, D3D11 flip model: BitBlt gives black for the whole run, and PrintWindow is one picture every PrintGapMs for
+    all readers together): not one of 21 lines was read, "no picture of a line", and three misses made the next wait 30 s. A calibration
+    read needs several pictures of one line. Windows.Graphics.Capture gives them from the window's own surface, without a repaint of
+    the game and without MeguLit's layer. No picture this moment is a cancelled turn, not a failure that starts a cooldown. */
+ public static bool LayoutFrame(IntPtr hwnd,Bitmap image){
+  if(BltOnly(hwnd,image))return true;
+  if(!Busy(hwnd)&&WgcInto(hwnd,image)==null&&!Blank(image)){Skipped=false;return true;}
+  if(Into(hwnd,image,3,false))return true;
+  if(Skipped)throw new OperationCanceledException();
+  return false;
  }
  // Calibration only: after the renderer acknowledges its reader/menu are hidden, prefer what the user actually sees.
  public static bool ScreenInto(IntPtr hwnd,Bitmap image){

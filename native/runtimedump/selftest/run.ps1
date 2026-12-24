@@ -17,5 +17,8 @@ foreach($bit in '32','64'){
  Push-Location $game;try{& .\host.exe (Join-Path $PSScriptRoot "..\..\MeguLitDump$bit.dll") $out;$code=$LASTEXITCODE}finally{Pop-Location}
  Get-ChildItem $out -Recurse -Filter dump.log | Get-Content | ForEach-Object {"  [$bit] $_"}
  if($code){throw "x$bit self-test failed ($code)"}
+ $out=Join-Path $work "exit$bit";New-Item -ItemType Directory $out | Out-Null
+ Push-Location $game;try{& .\host.exe (Join-Path $PSScriptRoot "..\..\MeguLitDump$bit.dll") $out exit;$code=$LASTEXITCODE}finally{Pop-Location}
+ if($code){throw ("x$bit game crashed while closing (0x{0:X8})" -f $code)}
 }
 'runtime-dump self-test passed'

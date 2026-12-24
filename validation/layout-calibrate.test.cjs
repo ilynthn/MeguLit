@@ -155,3 +155,21 @@ test('without advances: monospace lines are fitted to within 2 px, a proportiona
   }
   for (const name of ['rpgm-2lines-proportional', 'syn-proportional-spacing3', 'web-a', 'syn-adv-3lines-busy-shadow']) assert.equal(L.fitLine({text: by(name).text, rows: by(name).rows, vertical: by(name).vertical}).ok, false, name);
 });
+
+/* five lines one after the other in one window (LOOPERS): the 「 is half as wide as its cell, the blank after a ？ a third of a character,
+   the first of two rows is spread to the box's edge, and the scene shows through beside the text */
+test('a font with narrow brackets and blanks, rows spread to the edge: every line is fitted and agrees with the layout of the first', () => {
+  const lines = require('./fixtures/layout-calibrate/half-bracket.json'), client = [1920, 1080]; let layout = null;
+  for (const l of lines) {
+    let r = layout && L.fitLine({text: l.text, rows: l.rows, vertical: false, em: layout.em, spacing: layout.spacing, blank: layout.blank});
+    if (!r?.ok || !L.agrees(layout, r, 0, l.text)) r = L.fitLine({text: l.text, rows: l.rows, vertical: false});
+    assert.equal(r.ok, true, l.text + ': ' + r.reason);
+    if (layout) assert.equal(L.agrees(layout, r, 0, l.text), true, l.text);
+    layout = L.observe(layout, r, {text: l.text, advances: r.advances, client});
+  }
+  const start = text => L.place(layout, text, L.estimateAdvances(text, layout.em, layout.blank), [], true).cells;
+  /* the ink of a line begins at 480: narration stands there, a spoken line's bracket cell half a character further left, its second row under the narration */
+  const told = start('入院中の母親のお見舞いに来ていた少年は暇を持て余し'), said = start(lines[1].text), second = said.findIndex((c, i) => i && c.y > said[0].y);
+  assert.ok(Math.abs(told[0].x - 477) <= 4, 'narration starts at ' + told[0].x); assert.ok(Math.abs(said[0].x - 454) <= 4, 'a spoken line at ' + said[0].x);
+  assert.ok(Math.abs(said[second].x - 477) <= 4, 'its second row at ' + said[second].x);
+});

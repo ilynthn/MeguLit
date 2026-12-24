@@ -11,5 +11,8 @@ namespace MeguLitGdiHide
   // SingleCharWindow after the hook delivered the line and came out. On: a single character drawn later is still hidden
   // when it continues the line in order (the next character, the same one drawn again for its shadow, or the line
   // drawn again from its start).
+  // an engine layer leaves the line undrawn itself and needs the game's own glyphs: nothing is taken from the GDI calls meanwhile
+  // (Majiro keeps every glyph it drew, a blank one stays blank for the rest of the game)
+  inline std::atomic<bool> EngineHides = false;
   inline std::atomic<bool> CharsInOrder = false;
 }

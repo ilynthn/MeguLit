@@ -20,11 +20,11 @@ const seeds = Profiles.games().filter(g => g.seed && Profiles.engineId(g.engine)
   .map(g => Profiles.profileFor({ engine: g.engine, exe: 'D:/g/' + g.match.exe?.[0], exeSha256: g.match.exeSha256?.[0] }));
 
 /* the hook's messages for a text of rows: every character 24 px wide, rows 40 px apart; readings = [row, x, y offset, text] */
-function cells(role, page, rows, { x = 160, y = 500, hidden = 1, readings = [], split = 12 } = {}) {
+function cells(role, page, rows, { x = 160, y = 500, hidden = 1, readings = [], colors = {}, split = 12 } = {}) {
   const out = [];
   rows.forEach((row, i) => {
     if (i) out.push('0,0,0,0,a;');
-    [...row].forEach((ch, j) => out.push([x + j * 24, y + i * 40, 24, 24, ch.charCodeAt(0).toString(16)].join(',') + ';'));
+    [...row].forEach((ch, j) => out.push([x + j * 24, y + i * 40, 24, 24, ch.charCodeAt(0).toString(16)].join(',') + (colors[ch] ? ',' + colors[ch] : '') + ';'));
     for (const [at, rx, text] of readings) if (at === i) [...text].forEach((ch, j) => out.push([rx + j * 12, y + i * 40 - 12, 12, 12, ch.charCodeAt(0).toString(16)].join(',') + 'r;'));
   });
   const messages = [];
@@ -38,14 +38,15 @@ function reader(t, profile) {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1e12 });
   const dir = fs.mkdtempSync(path.join(process.env.MEGULIT_TEST_TMP || os.tmpdir(), 'megulit-unity-uncalibrated-'));
   const said = [], names = new Map();
-  let page = [];
+  let page = [], extras = [];
   const tracker = new ED.UiTracker(), shown = list => { for (const m of list) if (m.visible) names.set(m.id, m); else names.delete(m.id); };
   const placement = new OverlayPlacement({
     root: dir, hidden: line => hook.placedHidden(line.text, line),
-    send: message => { if (message.type === 'textPlacePage') page = message.lines || []; },
+    send: message => { if (message.type === 'textPlacePage') page = message.lines || []; if (message.type === 'textPlaceExtra') extras = message.items; },
   });
   const hook = new HookNative({ native: dir, hook: dir, config: dir, logs: dir }, message => {
     placement.hook(message);
+    if (message.type === 'hookGlyphExtra') placement.extras(hook.state.hookGlyphExtras); // as core/gal-native.cjs
     if (message.type === 'hookDrawUi') tracker.feed(message, shown).forEach(m => shown([m])); // as services/reader.cjs
     if (message.type === 'hook' && message.hookSource && message.hookSequence !== said.at(-1)?.[0]) said.push([message.hookSequence, message.hookSource]);
   }, () => { throw new Error('Native helper started in replay'); });
@@ -58,13 +59,14 @@ function reader(t, profile) {
     hook, names,
     said: () => said.map(([, text]) => text.replace(/\n/g, '')),
     page: () => page.map(l => l.text),
+    extras: () => extras,
     boxes: () => page.map(l => l.rects[0].slice(0, 2).map(Math.round)),
     tell(...messages) {
       for (const line of messages.flat()) receive(hook, line);
       t.mock.timers.tick(1500);
     },
-    stream(text) {
-      hook.sourcePage({ sourceName: 'Text.set_text', sourceCode: 'EXHMXF2@UnityEngine.UI:UnityEngine.UI:Text:set_text:1:JIT:UNITY', origin: 'live', text }, 'game');
+    stream(text, sourceName = 'Text.set_text') {
+      hook.sourcePage({ sourceName, sourceCode: 'EXHMXF2@UnityEngine.UI:UnityEngine.UI:Text:set_text:1:JIT:UNITY', origin: 'live', text }, 'game');
       t.mock.timers.tick(1000);
     },
   };
@@ -190,6 +192,55 @@ test('a hidden name plate is drawn in its place, without a second plate, and lea
   assert.equal(r.names.size, 0);
   r.hook.enabled = true; r.hook.preferences = { hookHideNames: true };
   assert.equal(r.hook.speakerPlate('美咲'), false);
+});
+
+/* 2026-12-24 (live, TextMeshPro): 「資料が更新された。」 opens beside the line and is set by the same call; it was read as the next line */
+test('what the text setters say beside the followed component is no line, until the hook loses it', t => {
+  const r = reader(t, bare), notice = '「案内人」の資料が更新された。';
+  r.tell(cells('line', 1, ['こちらのメニューでは記録を見られる。']));
+  r.stream(notice, 'TMP_Text:set_text');
+  assert.deepEqual([r.said(), r.page()], [['こちらのメニューでは記録を見られる。'], ['こちらのメニューでは記録を見られる。']]);
+  r.tell(gone('line', 1), 'ToMe_UNITYLINE lost');
+  r.stream('影の付いた文字です。', 'TMP_Text:set_text');
+  assert.equal(r.said().at(-1), '影の付いた文字です。');
+});
+
+/* 2026-12-24 (live): the game's script commands ("ui.menu", "flg") passed for the labels of another screen, and a line read for 12 s went */
+test('a line that stands is not taken for a screen that was left; one gone with the menu is back whole after it', async t => {
+  const r = reader(t, bare), line = 'こちらのメニューでは記録を見られる。';
+  const menu = n => { r.hook.state = { ...r.hook.state, hookThreads: ['ui.menu', 'flg', 'ui.oat', 'タイトル'].map((s, i) => ({ id: 'x' + i, sample: s + n })) }; return r.hook.leaveCheck(); };
+  r.tell(cells('line', 1, [line]));
+  menu('a'); t.mock.timers.tick(15000);
+  assert.deepEqual([menu('b'), r.hook.state.hookSource], [false, line]);
+  r.tell(gone('line', 1));
+  menu('c'); t.mock.timers.tick(15000); menu('d');
+  r.tell(cells('line', 1, [line]));
+  await null;
+  assert.deepEqual([r.hook.state.hookSource, r.page()], [line, [line]]);
+});
+
+/* 2026-12-24 (live): the coloured words of the game are its hints, and MeguLit drew the whole line white */
+test('a word the game draws in another colour keeps it in the reader; a line of one colour carries none', t => {
+  const r = reader(t, bare), colors = { 鍵: 'ffcc00', 扉: '44dd88' };
+  const words = () => (r.hook.state.hookSourceColors || []).map(s => [r.hook.state.hookSource.slice(s.start, s.end), s.color]);
+  r.tell(cells('line', 1, ['こちらに鍵がございます。', '鍵は扉に合います。'], { colors }));
+  assert.deepEqual(words(), [['鍵', '#ffcc00'], ['鍵', '#ffcc00'], ['扉', '#44dd88']]);
+  r.tell(gone('line', 1), cells('line', 2, ['そうだね。']));
+  assert.deepEqual(words(), []);
+  const count = r.said().length;
+  r.tell(gone('line', 2), cells('line', 3, ['鍵を開けた。']));
+  assert.deepEqual(words(), []);
+  r.tell(cells('line', 3, ['鍵を開けた。'], { colors }));
+  assert.deepEqual([words(), r.said().length], [[['鍵', '#ffcc00']], count + 1], 'the colour comes after the words: the same line, not read again');
+});
+
+test('the name plate the game draws itself is told to the page as a place to keep clear of, not as a name to draw', t => {
+  const r = reader(t, bare);
+  r.tell(cells('line', 1, ['そうだね。']), cells('name', 1, ['美咲'], { x: 120, y: 440, hidden: 0 }));
+  assert.deepEqual(r.extras().map(i => [i.kind, i.text, i.game, i.rects[0].slice(0, 2).map(Math.round)]), [['n', '美咲', true, [120, 440]]]);
+  assert.deepEqual([r.names.size, r.hook.namePlaced()], [0, false]);
+  r.tell(gone('name', 1));
+  assert.deepEqual(r.extras(), []);
 });
 
 test('a calibration left by the version before: the line is hidden by one hand and drawn once, never blank', t => {

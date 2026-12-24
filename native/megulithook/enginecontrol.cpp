@@ -88,6 +88,7 @@ bool safeattach(ENGINE *m, const char *enginename)
 #endif
 #include "FvpDraw.h" /* pinned raw append input, diagnostics only */
 #include "NScripterText.h" /* NScripter text routine: the dialogue stream and its source no-draw, opt-in (draw.nscripterText) */
+#include "PonscripterBody.h" /* draw.engineBody: the message of a PONScripter game (NScripter family) nobody calibrated */
 #include "RgssLines.h" /* RPG Maker XP / VX / VX Ace: the message window followed by a script in the game's own Ruby, opt-in (draw.rgssLines) */
 #include "WolfBody.h" /* draw.engineBody: the message window of a Wolf RPG Editor game nobody calibrated */
 #include "DxLibBody.h" /* draw.engineBody: the typed text of a game on DxLib alone nobody calibrated */
@@ -96,6 +97,7 @@ bool safeattach(ENGINE *m, const char *enginename)
 #include "HorkEyeBody.h" /* draw.engineBody: the message of a HorkEye game nobody calibrated */
 #include "MedBody.h" /* draw.engineBody: the message of a MED game nobody calibrated */
 #include "QlieBody.h" /* draw.engineBody: the dialogue of a QLIE game nobody calibrated */
+#include "LucaBody.h" /* draw.engineBody: the message of a Luca System game nobody calibrated */
 #include "LightVnBody.h" /* draw.engineBody: the dialogue box of a Light.vn game nobody calibrated */
 #include "NitroDraw.h" /* Nitroplus system.dll glyph routine: run records and the dialogue left undrawn, opt-in (draw.roles / draw.sourceHide) */
 #include "N2Text.h" /* Nitroplus N2System text blocks: paragraph records and the block left out of the frame, opt-in (draw.n2systemText) */
@@ -112,6 +114,7 @@ bool checkengine()
     FvpDraw::Arm();
     MinoriInput::Arm();
     NScripterText::Arm();
+    PonscripterBody::Arm();
     NitroDraw::Arm();
     RgssLines::Arm();
     N2Text::Arm();
@@ -120,6 +123,7 @@ bool checkengine()
     LiveMakerBody::Arm();
     DDSystemBody::Arm();
     LightVnBody::Arm();
+    LucaBody::Arm();
     HorkEyeBody::Arm();
     MedBody::Arm();
     QlieBody::Arm();

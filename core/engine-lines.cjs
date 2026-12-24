@@ -9,10 +9,13 @@
    screens at all, ToMe_RENPY lost / miss), or a stream's words went unreported (a scene whose text stands somewhere else).
    RPG Maker XP, VX and VX Ace (RGSS) are the exception to that last rule: the script in the game reports every message, and what else
    the streams carry there is one letter drawn five times over (a shadow, the 国 the engine measures a row with) and the names of
-   fonts. 2026-12-24 such a string took the place of the sentence on the screen in two games. */
+   fonts. 2026-12-24 such a string took the place of the sentence on the screen in two games.
+   Unity's own text components are watched one by one (native/megulithook/UnityLines.h): the hook follows the one that speaks, and what
+   the same setters say beside it is a notice, a menu or a page of the log (live 2026-12-24, a file's 「資料が更新されました」 read as a line). */
 const Profiles = require('./profiles/index.cjs');
+const { spansForLine } = require('./source-color-spans.cjs');
 const OWN = Symbol('a sentence the engine laid out'), WAITED = Symbol('the engine had its time to report these words');
-const SOLE = 'rgss';
+const SOLE = 'rgss', WATCHED = /^(?:TMP_Text|TextMeshPro(?:UGUI)?|Text):/;
 const KEPT = 64, RECENT = 8, HOLD_MS = 400;
 const flat = text => String(text || '').replace(/[\s\u200b\ufeff]/gu, '');
 /* the words of a stream's text without its tags, the readings Ren'Py sets over a word ({rt}, {art}) and the places a script fills in */
@@ -44,6 +47,16 @@ function note(hooks, text) {
 }
 const past = (hooks, text) => enabled(hooks) && hooks.enginePast?.pid === hooks.gamePid?.() && hooks.enginePast?.texts.has(flat(text)) === true;
 
+/* the colours of single words, in the form the streams' colour tags have (hook-native.cjs spansForLine) */
+const colored = (hooks, record) => record.engine === 'unity' && hooks.unityLines?.colors?.spans.length ? { colorSource: hooks.unityLines.colors } : {};
+/* the line that is read got its colours after its words (a text revealed by recolouring it) */
+function recolor(hooks, record) {
+  if (record.engine !== 'unity' || !hooks.unityLines?.colors || flat(hooks.state?.hookSource) !== flat(record.text)) return;
+  const spans = spansForLine(hooks.unityLines.colors, hooks.state.hookSource);
+  if (JSON.stringify(spans) === JSON.stringify(hooks.state.hookSourceColors || [])) return;
+  hooks.notify({ hookColorSequence: hooks.state.hookSequence, hookSourceColors: spans });
+}
+
 /* A parsed record. The same sentence is reported again when it moves, is hidden or comes back after a menu: it is read once,
    and once more when it grew (a click wait inside the sentence). */
 function receive(hooks, record) {
@@ -56,11 +69,12 @@ function receive(hooks, record) {
   }
   if (hooks.engineLineRun?.pid !== pid) hooks.engineLineRun = { pid, said: new Map() };
   const { said } = hooks.engineLineRun, key = record.engine + ':' + record.line, before = said.get(key);
-  hooks.engineLineRun.quiet = false; hooks.engineLineRun.sole = record.engine === SOLE;
+  hooks.engineLineRun.quiet = false; hooks.engineLineRun.sole = record.engine === SOLE; hooks.engineLineRun.watched = record.engine === 'unity';
   if (hooks.engineLineRun.lost !== 'run') hooks.engineLineRun.lost = '';
   const away = hooks.engineLineRun.away; hooks.engineLineRun.away = null;
   if (before === record.text) {
-    if (!away) return;
+    if (!away) { recolor(hooks, record); return; }
+    const colors = colored(hooks, record);
     const state = hooks.engineLineRun;
     if (!away.choices && hooks.state?.hookChoices) hooks.clearChoices('the line is back on the screen');
     /* what a stream said meanwhile (the hint of a button on the settings page) is not the line; the last sentence of the page is */
@@ -68,7 +82,7 @@ function receive(hooks, record) {
     queueMicrotask(() => {
       if (state.back !== record || hooks.engineLineRun !== state) return;
       state.back = null;
-      if (flat(hooks.lastSource) !== flat(record.text)) hooks.deliverSource(hooks.originalTextFor(record.text), 'live', '', 0, { [OWN]: true });
+      if (flat(hooks.lastSource) !== flat(record.text)) hooks.deliverSource(hooks.originalTextFor(record.text), 'live', '', 0, { [OWN]: true, ...colors });
     });
     return;
   }
@@ -78,8 +92,11 @@ function receive(hooks, record) {
   const { held } = hooks.engineLineRun;
   if (held && repeats(held.message.text, record.text)) drop(hooks.engineLineRun);
   const grew = before && record.text.startsWith(before) ? before.length : 0;
-  hooks.deliverSource(hooks.originalTextFor(record.text), 'live', '', 0, { [OWN]: true, ...(grew ? { continues: grew } : {}) });
+  hooks.deliverSource(hooks.originalTextFor(record.text), 'live', '', 0, { [OWN]: true, ...colored(hooks, record), ...(grew ? { continues: grew } : {}) });
 }
+
+/* the hook that follows the game's text component has the line on the screen, and says itself when it goes */
+function standing(hooks) { const state = run(hooks); return !!state && state.watched === true && !state.away && !state.lost && state.said.size > 0; }
 
 /* the engine reader gave a sentence up ('line') or follows this game's screens no longer ('run'): from here on the streams are read */
 function lost(hooks, what) {
@@ -114,7 +131,7 @@ function shouldBlock(hooks, message, origin) {
   const state = run(hooks);
   if (!state || typeof message?.text !== 'string') return false;
   if ([...state.said.values()].slice(-RECENT).some(sentence => repeats(message.text, sentence))) return true;
-  if (state.sole && !state.lost) return true;
+  if ((state.sole || state.watched && WATCHED.test(message.sourceName || message.name || '')) && !state.lost) return true;
   if (origin || message[WAITED] || state.lost || state.quiet) return false;
   drop(state);
   const held = state.held = { message, timer: null };
@@ -129,4 +146,4 @@ function shouldBlock(hooks, message, origin) {
 }
 
 const own = message => message?.[OWN] === true;
-module.exports = { note, past, own, spoken, receive, lost, shouldBlock, enabled, active, HOLD_MS };
+module.exports = { standing, note, past, own, spoken, receive, lost, shouldBlock, enabled, active, HOLD_MS };

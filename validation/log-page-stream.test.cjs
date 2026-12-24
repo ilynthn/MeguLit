@@ -35,6 +35,21 @@ test('dialogue that moved to a new context, paced like reading, is still followe
  assert.ok(replay(STORY.slice(0,2),'　週の終わり、だからこそもっとも忙しい昼。')>=2);
 });
 
+/* 2026-12-24 (a KiriKiri game without a seed, times from its log): the dialogue context was quiet since 08:31:49, the name plate's own
+   context drew every speaker twice, 「児童１児童１」 and 3 s later 「児童２児童２」, and the follow took it for the dialogue: the reader showed
+   the name as the sentence. With source.labelRecheck a label does not count. */
+test('a name plate drawn at the pace of the sentences is not followed; the sentences are',()=>{
+ const rule=/static bool SameHookLine\(string text\)\{return System\.Text\.RegularExpressions\.Regex\.Matches\(text,"(.*?)"\)\.Count>=4&&!\(ProfileLabelRecheck&&UnshownLabel\(text\)\);\}/.exec(cs);
+ const counts=/TotalSeconds>8&&SameHookLine\(text\)\)\{/.test(cs)&&rule;
+ const policy=fs.readFileSync(path.join(__dirname,'../native/EmbedTextPolicy.cs'),'utf8'),stop=/Sentence = new Regex\(@"(.*?)"\);/.exec(policy)[1].replaceAll('""','"');
+ const label=t=>t.length<=12&&!new RegExp(stop,'u').test(t);
+ const follow=(recheck,lines)=>{let hits=0,last=null;for(const [t,text] of lines){if((text.match(/[\u3040-\u30ff\u4e00-\u9fff]/g)||[]).length<4||counts&&recheck&&label(text))continue;hits=pace(hits,last===null?Infinity:at(t)-last,text);last=at(t);if(hits>=2)return text;}return null;};
+ const names=[['08:32:46.918','児童１児童１'],['08:32:49.957','児童２児童２']];
+ assert.equal(follow(true,names),null,'the name is not the sentence');
+ assert.equal(follow(false,names),'児童２児童２','a game whose profile does not ask: as before');
+ assert.equal(follow(true,[['08:32:47.622','「あ、下校時間１０分前だ」'],['08:32:50.358','「ほんとだ。もう帰らなくちゃね」']]),'「ほんとだ。もう帰らなくちゃね」');
+});
+
 test('the context left keeps its write-back, and the native self-test covers the rule',()=>{
  const follow=/hits>=2\)\{SameHookHits\.Clear\(\);SelectedTextAt=DateTime\.UtcNow;Candidate was=Candidates\[Selected\];c\.embed=was\.embed;c\.hideOnly=was\.hideOnly;c\.sourceHide=was\.sourceHide;c\.gdiProbe=was\.gdiProbe;c\.glyphHide=was\.glyphHide;(.{0,400}?)Diagnostic\("follow "/s.exec(cs);
  assert.ok(follow,'follow block');assert.doesNotMatch(follow[1],/was\.embed=false|was\.hideOnly=false/,'the dialogue context is not made read-only');

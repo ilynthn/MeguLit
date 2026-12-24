@@ -22,11 +22,27 @@ const PARTS=[
  ['x',['Parts_GetPartsUpperLeftPosX'],null],['y',['Parts_GetPartsUpperLeftPosY'],null],
  ['w',['Parts_GetPartsWidth'],null],['h',['Parts_GetPartsHeight'],null],
 ];
+/* where the library says it: whether a part is on the screen (its choices are followed by it), and what writes the parts into a saved game */
+const SEEN=[['show',['Parts_GetPartsShow'],f=>f.args.length===1&&whole(f.args[0])],['parent',['Parts_GetParentPartsNumber'],f=>f.args.length===1&&whole(f.args[0])&&whole(f.ret)],
+ ['save',['Save'],f=>f.args.length===1],['savepart',['SaveWithoutHideParts'],f=>f.args.length===1],
+ /* the colour of a part's text: with the whole font, or by itself */
+ ['font',['Parts_SetFont'],f=>f.args.length===12&&f.args.slice(0,6).every(whole)],['ink',['Parts_SetPartsFontColor'],f=>f.args.length===5&&f.args.every(whole)]];
 const LOG=[['add',['ADVLogList_AddText'],f=>f.args.length===2&&string(f.args[0])&&whole(f.args[1])]];
 /* the games of 2018 on: the engine lays the message window's text out itself (native/megulithook/AliceDrawView.h) */
 const VIEW=[['text',['SetMessageWindowText'],f=>f.args.length>1&&whole(f.args[0])&&string(f.args[1])]];
+/* the games of 2010 to 2012: a sprite a character through the CharSprite functions of the exe's own sprite library, looked up by name
+   (native/megulithook/AliceDraw.h, namespace Chars); the log library takes the text alone */
+const CHARSPRITE=[['CharSprite_SetChar',f=>f.args.length===3&&whole(f.args[0])&&string(f.args[1])],['CharSprite_SetPos',f=>f.args.length===3],['CharSprite_SetAlphaRate',f=>f.args.length===2],
+ ['CharSprite_GetAlphaRate',f=>f.args.length===1],['CharSprite_SetShow',f=>f.args.length===2],['CharSprite_Release',f=>f.args.length===1],['CharSpriteManager_ReleaseHandle',f=>f.args.length===1],
+ ['SP_GetFontWidth',f=>f.args.length===2&&string(f.args[0])],['SP_GetFontDescent',f=>f.args.length===1],
+ ['CharSpriteManager_Clear',f=>f.args.length===0],['CharSpriteManager_Save',f=>f.args.length===1],['Update',f=>f.args.length===0]];
+function charsOf(libs){
+ if(![...libs.values()].some(fns=>fns.some(f=>f.name==='ADVLogList_AddText'&&f.args.length===1&&string(f.args[0]))))return '';
+ for(const [name,fns] of libs)if(/^[A-Za-z0-9_]{1,39}$/.test(name)&&CHARSPRITE.every(([fn,fits])=>fns.some(f=>f.name===fn&&fits(f))))return '#alice chars '+name+' n='+fns.length;
+ return '';
+}
 const measure=f=>f.args.length===2&&whole(f.args[0])&&whole(f.args[1])&&(whole(f.ret)||f.ret===FLOAT);
-function lineOf(kind,libs,wanted){
+function lineOf(kind,libs,wanted,also=[]){
  for(const [name,fns] of libs){
   if(!/^[A-Za-z0-9_]{1,39}$/.test(name)||fns.length>99999)continue;
   const parts=[];
@@ -35,7 +51,8 @@ function lineOf(kind,libs,wanted){
    if(at<0)break;
    parts.push(role+'='+at+(fns[at].ret===FLOAT?'f':''));
   }
-  if(parts.length===wanted.length)return '#alice '+kind+' '+name+' n='+fns.length+' '+parts.join(' ');
+  if(parts.length===wanted.length)for(const [role,names,fits] of also){const at=fns.findIndex(f=>names.includes(f.name)&&fits(f));if(at>=0)parts.push(role+'='+at);}
+  if(parts.length>=wanted.length)return '#alice '+kind+' '+name+' n='+fns.length+' '+parts.join(' ');
  }
  return '';
 }
@@ -68,8 +85,9 @@ function controlLines(exe){
  let libs=null;
  try{libs=require('../services/original-engines/system4-hll.cjs').librariesOf(path.dirname(exe));}catch{}
  if(!libs)return [];
- const parts=lineOf('parts',libs,PARTS),log=lineOf('log',libs,LOG);
+ const parts=lineOf('parts',libs,PARTS,SEEN),log=lineOf('log',libs,LOG);
  if(parts&&log)return [parts,log];
+ const chars=charsOf(libs);if(chars)return [chars];
  const sact=dllOf('sact',libs,SACT,path.dirname(exe)),said=dllOf('sactlog',libs,SACTLOG,path.dirname(exe));
  if(sact&&said)return [sact,said];
  const sprite=dllOf('sprite',libs,SPRITE,path.dirname(exe));
@@ -80,6 +98,26 @@ function controlLines(exe){
  const view=lineOf('view',libs,VIEW);
  return view?[view]:[];
 }
+/* The captions of the game's choices, as the observer looks for them among the texts the game draws: two bytes of a hash each, so
+   it reports only what may be one (feed() below knows them whole). A System 3.x game has its menus from the script itself. */
+const hash=bytes=>{let h=0x811c9dc5;for(const b of bytes)h=Math.imul(h^b,0x01000193)>>>0;return ((h>>>16)^h)&0xffff;};
+const MOST_CHOICES=1536,MOST_ROWS=4608;
+function choicesOf(exe){
+ if(typeof exe!=='string'||!exe||system3(path.dirname(exe)))return [];
+ try{return require('../services/original-engines/system4-hll.cjs').choicesOf(path.dirname(exe)).slice(0,MOST_CHOICES);}catch{return [];}
+}
+/* what the characters say in a battle, each line as its rows */
+function talkOf(exe){
+ if(typeof exe!=='string'||!exe||system3(path.dirname(exe)))return [];
+ const out=[];let rows=0;
+ try{for(const line of require('../services/original-engines/system4-hll.cjs').talkOf(path.dirname(exe))){if((rows+=line.length)>MOST_ROWS)break;out.push(line);}}catch{}
+ return out;
+}
+function choiceLines(captions){
+ const {sjis}=require('../services/original-engines/system4-hll.cjs'),out=[],all=[...new Set(captions.map(t=>hash(sjis(t)).toString(16).padStart(4,'0')))];
+ for(let i=0;i<all.length;i+=64)out.push('#alice choices '+all.slice(i,i+64).join(''));
+ return out;
+}
 function viewOf(exe){
  try{return require('../services/original-engines/system4-hll.cjs').viewOf(path.dirname(exe));}catch{return null;}
 }
@@ -88,30 +126,46 @@ const HEAD='ToMe_DRAWRUN engine=alicesoft ev=';
 const GLYPHS=/^g m=(\d{1,10}) hid=([01]) g=([\d:,-]{1,360})(?: c=([0-9a-f]{6}))? text=([^\u0000-\u001f]{1,200})$/u;
 const GONE=/^gone ids=([\d,]{1,400})$/;
 const MSG=/^msg m=(\d{1,10}) win=(-?\d{1,6}) text=([^\u0000-\u001f]{0,400})$/u;
+const OPTION=/^opt i=(\d{1,2}) n=(\d{1,2})(?: at=(-?\d{1,5}):(-?\d{1,5}):(\d{1,5}):(\d{1,5})(?: c=([0-9a-f]{6}))? text=([^\u0000-\u001f]{1,120}))?$/u;
 const blank=ch=>/^[\s　]$/u.test(ch);
 /* a quoted line is whole when its bracket is closed */
 const closed=t=>/^[「『（(].*[」』）)]$/u.test(t);
+/* the options on the screen as the reader's choice overlay takes them (hookChoices), null when there are none. The engine's box is the
+   whole text part, taller than its characters (ランスX（兰斯10）: 36 px for 25 px glyphs); the option is its characters, in the middle of it */
+const menuOf=([sw,sh],list)=>list.length?{items:list.map(({text,box:[x,y,w,h]})=>{
+ const cell=Math.min(h,Math.round(w/[...text].reduce((n,ch)=>n+(/[ -~｡-ﾟ]/.test(ch)?.5:1),0))),top=y+Math.round((h-cell)/2);
+ return {text,x0:x,y0:top,x1:x+w,y1:top+cell};}),drawn:true,sw,sh}:null;
 /* One game process. A piece is one row; the pieces in the window together are the page, and the page is one line of the
    protocol. emit(record) gets its ToMe_CHARS line once every piece the script announced has all its characters, or when the
    window stopped adding characters for `quiet` ms (a piece the record could not carry whole, a character the font left out).
    say(text) gets the page's sentence once: at once when its quote is closed, else when the window has been still for `quiet` ms
    (the script hands the next row over only after the row before it) */
 class AliceLive{
- constructor({view,emit,say=()=>{},quiet=250,timers={set:setTimeout,clear:clearTimeout}}){
+ constructor({view,emit,choices=()=>{},say=()=>{},captions=()=>[],talk=()=>[],quiet=250,timers={set:setTimeout,clear:clearTimeout}}){
   this.viewed=typeof view==='function'?view:()=>view;this.view=null;
   this.emit=emit;this.say=say;this.quiet=quiet;this.timers=timers;
   this.parts=new Map();   // part -> {m,index,chars,x,y,w,h,text,hid}
   this.pieces=new Map();  // piece -> how many characters it has to show
   this.page=null;         // what is in the window now: {first,line,sent,said}
   this.line=0;this.timer=null;this.telling=null;
+  this.offer=choices;this.captions=captions;this.known=null;this.options=[];this.menu='';this.speaker='';
+  this.battle=talk;this.openings=null;this.shouts='[]';this.shout=0;
  }
  feed(raw){
   if(typeof raw!=='string'||raw.length>1000||!raw.startsWith(HEAD))return;
   const body=raw.slice(HEAD.length);
   let m;
   if((m=MSG.exec(body))){
+   const who=/^【(.+)】$/u.exec(m[3].trim());if(who)this.speaker=who[1].trim();
    this.pieces.set(Number(m[1]),[...m[3]].filter(ch=>!blank(ch)).length);
    if(this.pieces.size>64)this.pieces.delete(this.pieces.keys().next().value);
+   return;
+  }
+  if((m=OPTION.exec(body))){
+   const i=Number(m[1]),n=Number(m[2]);
+   if(!i)this.options=[];
+   if(m[8])this.options.push({text:m[8],box:[m[3],m[4],m[5],m[6]].map(Number),...(m[7]?{color:m[7]}:{})});
+   if(!n||i===n-1)this.choices();
    return;
   }
   if((m=GLYPHS.exec(body))){
@@ -141,6 +195,44 @@ class AliceLive{
   if((m=/^view w=(\d{3,4}) h=(\d{3,4})$/.exec(body))){this.view=[Number(m[1]),Number(m[2])];return this.changed();}
   if(body.startsWith('reset'))this.reset();
  }
+ /* The choices on the screen, all at once, as the game draws them: its own text stays, the reader adds readings and translations */
+ choices(){
+  if(!this.known)this.known=new Set(this.captions());
+  const bare=o=>o.text.replace(/^[\s\u3000]+|[\s\u3000]+$/gu,''),spoken=this.spoken(bare),found=this.options.filter(o=>!spoken.has(o)&&this.known.has(bare(o)));
+  /* a single character alone is more likely a piece of another text (a skill's name in a battle) than a menu of one */
+  const alone=found.length===1?bare(found[0]):'';   /* and the name of who speaks is on the name plate (戦国ランス（战国兰斯）) */
+  const list=(alone&&([...alone].length===1||alone===this.speaker)?[]:found).sort((a,b)=>a.box[1]-b.box[1]||a.box[0]-b.box[0]),key=JSON.stringify(list);
+  if(!this.sized()||key===(this.menu||'[]'))return;
+  this.menu=key;
+  this.offer(menuOf(this.view,list));
+ }
+ /* The lines of a battle among them: the game keeps them drawn, two seconds each in a box of its own, and the reader puts the
+    readings and the translation of the whole line beside its rows (a `menu` record, core/engine-draw.cjs UiTracker) */
+ spoken(bare){
+  if(!this.openings){this.openings=new Map();for(const line of this.battle()){const first=line[0];if(!this.openings.has(first))this.openings.set(first,[]);this.openings.get(first).push(line);}
+   for(const list of this.openings.values())list.sort((a,b)=>b.length-a.length);}
+  const taken=new Set(),said=[];
+  for(const o of [...this.options].sort((a,b)=>a.box[1]-b.box[1])){
+   if(taken.has(o)||this.known.has(bare(o)))continue;
+   for(const line of this.openings.get(bare(o))||[]){
+    const rows=[o];
+    for(const text of line.slice(1)){const last=rows.at(-1).box,next=this.options.find(p=>!taken.has(p)&&bare(p)===text&&p.box[1]>last[1]&&p.box[1]<last[1]+last[3]*2.5&&Math.abs(p.box[0]-o.box[0])<=last[3]*2);if(!next)break;rows.push(next);}
+    if(rows.length!==line.length)continue;
+    rows.forEach(r=>taken.add(r));said.push(rows.map(r=>({...r,text:bare(r)})));break;
+   }
+  }
+  const key=JSON.stringify(said);
+  if(key!==this.shouts&&this.sized()){
+   this.shouts=key;this.shout++;const [sw,sh]=this.view,at=(id,rects,text,color='')=>this.emit(formatChars({engine:'alicesoft',line:this.shout,sw,sh,hidden:false,role:'menu',id:'talk:'+this.shout%10000+'.'+id,rects,text,color}));
+   said.forEach((rows,i)=>at(i,rows.flatMap(({text,box:[x,y,w,h]})=>{const n=[...text].length;return Array.from({length:n},(_,k)=>[Math.round(x+w*k/n),y,Math.round(w/n),h]);}),rows.map(r=>r.text).join('\n'),rows[0].color));
+   if(!said.length)at(0,[],'');
+  }
+  return taken;
+ }
+ sized(){
+  if(!this.view){const v=this.viewed();if(!Array.isArray(v)||v.length!==2||!v.every(n=>Number.isInteger(n)&&n>=320&&n<=8192))return false;this.view=v;}
+  return true;
+ }
  /* the pieces that have characters in the window, in the order the script gave them: one piece is one row of the sentence */
  rows(){
   const by=new Map();
@@ -158,7 +250,7 @@ class AliceLive{
  }
  send(){
   this.timers.clear(this.timer);this.timer=null;
-  if(!this.view){const v=this.viewed();if(!Array.isArray(v)||v.length!==2||!v.every(n=>Number.isInteger(n)&&n>=320&&n<=8192))return;this.view=v;}
+  if(!this.sized())return;
   const rows=this.rows(),[sw,sh]=this.view;
   const empty=line=>this.emit(formatChars({engine:'alicesoft',line,sw,sh,hidden:false,rects:[],text:''}));
   if(!rows.length||this.page&&this.page.first!==rows[0].m){if(this.page?.sent)empty(this.page.line);this.page=null;this.timers.clear(this.telling);this.telling=null;}
@@ -183,7 +275,7 @@ class AliceLive{
   this.telling=this.timers.set(tell,this.quiet);
   this.telling?.unref?.();
  }
- reset(){this.parts.clear();this.pieces.clear();this.send();}
+ reset(){this.parts.clear();this.pieces.clear();this.send();this.options=[];this.choices();}
 }
 const CHARS=/^c hid=([01]) s=([0-9a-f]{8}) sw=(\d{3,4}) sh=(\d{3,4}) g=([\d:,-]{1,360}) text=([^\u0000-\u001f]{1,40})$/u;
 /* What the script of a System 3.x game says: the text its message commands print, and the captions of its $label…$ menus.
@@ -217,12 +309,12 @@ const MOST=48;
    windows(lines), hidden by the observer. A block whose rows are captions of the script's menus is reported as choices, left as
    the game drew them. Anything else is neither hidden nor told. */
 class AlicePage{
- constructor({emit,say=()=>{},script=()=>null,windows=()=>{},none=()=>{},quiet=150,timers={set:setTimeout,clear:clearTimeout}}){
+ constructor({emit,choices=()=>{},say=()=>{},script=()=>null,windows=()=>{},none=()=>{},quiet=150,timers={set:setTimeout,clear:clearTimeout}}){
   this.emit=emit;this.say=say;this.quiet=quiet;this.timers=timers;
   this.glyphs=new Map();  // id -> {id,x,y,w,h,ch,hid}
   this.blocks=new Map();  // first character's id -> {line,sent,said}
   this.view=null;this.line=0;this.timer=null;
-  this.load=script;this.script=undefined;this.none=none;
+  this.offer=choices;this.load=script;this.script=undefined;this.none=none;
   this.told=windows;this.windows=[];   // {x,y,w,h,site,cell}
   this.mixed=new Set();                // routines that also draw menus in the dialogue's window
   this.menu=null;                      // {line,key,ids}
@@ -328,13 +420,10 @@ class AlicePage{
  }
  tell(){this.told(this.windows.map(w=>'#alice window x='+w.x+' y='+w.y+' w='+w.w+' h='+w.h+' site='+w.site));}
  choices(rows){
-  const [sw,sh]=this.view,key=rows.map(g=>g.map(x=>x.ch+x.x+','+x.y).join('')).join('|');
+  const key=rows.map(g=>g.map(x=>x.ch+x.x+','+x.y).join('')).join('|');
   if(key===(this.menu?.key||''))return;
-  const out=(line,id,g)=>this.emit(formatChars({engine:'alicesoft',line,sw,sh,hidden:false,role:'choice',id,rects:g.map(x=>[x.x,x.y,x.w,x.h]),text:g.map(x=>x.ch).join(''),
-   box:g.length?[g[0].x,g[0].y,g.at(-1).x+g.at(-1).w-g[0].x,Math.max(...g.map(x=>x.h))]:[0,0,0,0]}));
-  if(!rows.length){out(++this.line,'menu:',[]);this.menu=null;return;}
-  this.menu={line:++this.line,key};
-  rows.forEach((g,i)=>out(this.menu.line,'menu:'+i,g));
+  this.menu=rows.length?{key}:null;
+  this.offer(menuOf(this.view,rows.map(g=>({text:g.map(x=>x.ch).join(''),box:[g[0].x,g[0].y,g.at(-1).x+g.at(-1).w-g[0].x,Math.max(...g.map(x=>x.h))]}))));
  }
  reset(){this.glyphs.clear();this.flush();}
 }
@@ -344,4 +433,4 @@ class AliceReader{
  feed(raw){this.live.feed(raw);this.page.feed(raw);}
  reset(){this.live.reset();this.page.reset();}
 }
-module.exports={controlLines,viewOf,scriptOf,AliceLive,AlicePage,AliceReader};
+module.exports={controlLines,choicesOf,talkOf,choiceLines,viewOf,scriptOf,AliceLive,AlicePage,AliceReader};

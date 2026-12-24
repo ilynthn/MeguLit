@@ -55,7 +55,8 @@ test('invariant self-test: hidden windows through random style / activation / z-
   assert.equal(run.status,0,run.stdout+run.stderr);
   assert.match(run.stdout,/guarded_window_never_has_a_frame_and_never_paints_one \.\.\. ok/);
   assert.match(run.stdout,/without_the_guard_the_same_sequences_leave_a_frame \.\.\. ok/);
-  assert.match(run.stdout,/test result: ok\. 3 passed/);
+  assert.match(run.stdout,/a_window_being_destroyed_no_longer_reaches_the_webview \.\.\. ok/);
+  assert.match(run.stdout,/test result: ok\. 4 passed/);
  }finally{try{fs.rmSync(temp,{recursive:true,force:true});}catch{}}
 });
 

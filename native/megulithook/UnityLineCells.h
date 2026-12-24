@@ -14,8 +14,46 @@
 
 namespace UnityLineCells
 {
-  struct Cell { float x0, y0, x1, y1; wchar_t c; bool reading; };
-  struct Ink { float x0, y0, x1, y1; wchar_t c; bool reading; bool drawn; };
+  struct Cell { float x0, y0, x1, y1; wchar_t c; bool reading; int colour = -1; }; // colour: seven bits of alpha over rrggbb, -1 unknown
+  struct Ink { float x0, y0, x1, y1; wchar_t c; bool reading; bool drawn; int colour = -1; };
+  // a vertex colour as r, g, b, a
+  inline int Colour(const unsigned char *c) { return (c[3] >> 1) << 24 | c[0] << 16 | c[1] << 8 | c[2]; }
+
+  /* The colour of a line and of its characters that differ from it: first the line's, then one per cell, -1 where the line's holds.
+     A character that is not shown yet, in a line that has shown ones, has none. */
+  inline std::vector<int> Tints(const std::vector<Cell> &cells, int first)
+  {
+    std::vector<int> out{first};
+    std::map<int, int> count;
+    bool shown = false;
+    for (auto &c : cells) if (c.colour >= 0 && !c.reading && c.colour >> 24 >= 0x40) shown = true;
+    for (auto &c : cells)
+    {
+      const bool own = c.colour >= 0 && !c.reading && c.c != L'\n' && !(shown && c.colour >> 24 < 0x40);
+      out.push_back(own ? c.colour & 0xffffff : -1);
+      if (own) count[out.back()]++;
+    }
+    if (count.size() < 2) { for (size_t i = 1; i < out.size(); i++) out[i] = -1; return out; }
+    int most = 0;
+    for (auto &c : count) if (c.second > most) { most = c.second; out[0] = c.first; }
+    for (size_t i = 1; i < out.size(); i++) if (out[i] == out[0]) out[i] = -1;
+    return out;
+  }
+  /* The colours that are told. A game that reveals its text by recolouring it, or a word that glows, changes them on every frame:
+     a change counts once it has stood for a moment. */
+  struct TintPace
+  {
+    std::wstring text;
+    std::vector<int> last, told;
+    unsigned long long since = 0;
+    const std::vector<int> &Look(const std::wstring &shown, const std::vector<int> &now, unsigned long long at)
+    {
+      if (shown != text || now.size() != told.size()) { text = shown; last = told = now; since = at; }
+      else if (now != last) { last = now; since = at; }
+      else if (at - since >= 120) told = last;
+      return told;
+    }
+  };
 
   // Characters whose ink does not sit in the middle of their cell
   inline bool Aside(wchar_t c)
@@ -103,7 +141,7 @@ namespace UnityLineCells
       for (size_t i = 0; i < row.size(); i++)
       {
         const Ink &k = inks[at + i];
-        row[i] = {0, y - em / 2, 0, y + em / 2, k.c, k.reading};
+        row[i] = {0, y - em / 2, 0, y + em / 2, k.c, k.reading, k.colour};
         if (!k.drawn || (Aside(k.c) && !Narrow(k.c))) continue;
         const float x = (k.x0 + k.x1) / 2;
         row[i].x0 = Narrow(k.c) ? k.x0 : x - em / 2;
@@ -146,6 +184,22 @@ namespace UnityLineCells
       bool known = false;
       for (auto n : names) if (!_wcsicmp(n, name.c_str())) known = true;
       if (!known) continue;
+      for (size_t k = i; k <= close; k++) tag[k] = true;
+      i = close;
+    }
+    return tag;
+  }
+
+  // TextMeshPro rich text: every tag it knows begins with a letter, a slash or a colour's # and holds no other <
+  inline std::vector<bool> TmpTags(const std::wstring &text)
+  {
+    std::vector<bool> tag(text.size(), false);
+    for (size_t i = 0; i + 1 < text.size(); i++)
+    {
+      const wchar_t c = text[i + 1];
+      if (text[i] != L'<' || !((c >= L'a' && c <= L'z') || (c >= L'A' && c <= L'Z') || c == L'/' || c == L'#')) continue;
+      const size_t close = text.find_first_of(L"<>", i + 1);
+      if (close == std::wstring::npos || text[close] != L'>' || close - i > 128) continue;
       for (size_t k = i; k <= close; k++) tag[k] = true;
       i = close;
     }

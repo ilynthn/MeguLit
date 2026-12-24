@@ -36,6 +36,10 @@ function createReadingResolver(file){
     /* the entries are parsed once for this index and core/learning-native.cjs's lookup index (core/jmdict-file.cjs) */
     try{index=readingIndex(require('./jmdict-file.cjs').entries(file));}catch{}
   }
+  const touches=(a,b)=>!Number.isInteger(a?.end)||!Number.isInteger(b?.start)||a.end===b.start;
+  const same=(a,b)=>pronunciation(a).replace(/ぢ/g,'じ').replace(/づ/g,'ず')===pronunciation(b).replace(/ぢ/g,'じ').replace(/づ/g,'ず');
+  /* The tokenizer read it as part of the word it makes with the next one: 無性 むしょう in 無性に, not 無性 むせい; 姐 ねえ in 姐さん. */
+  const partOf=(token,next)=>!!next&&touches(token,next)&&!!index.get(token.surface+next.surface)?.some(r=>same(r,token.reading+next.reading));
   function choose(surface,expected,strict=false){
     const list=index.get(surface);if(!list?.length)return '';
     const target=pronunciation(expected),hit=list.find(r=>pronunciation(r)===target);
@@ -66,6 +70,8 @@ function createReadingResolver(file){
       if(token.readingSource==='number'||token.readingSource==='name'||token.readingSource==='context'){result.push(token);continue;}
       if(!hasKanji(surface)){result.push(token);continue;}
       let reading=choose(surface,expected);
+      /* no long mark over kanji; はた of 傍から stays: the word's own reading makes the same dictionary word */
+      if(reading&&expected&&!expected.includes('ー')&&!same(reading,expected)&&partOf(token,tokens[i+1])&&!(index.get(surface)?.headed?.has(reading)&&partOf({...token,reading},tokens[i+1])))reading=kana(expected);
       if(!reading&&typeof token.base_form==='string'){
         const base=token.base_form;let prefix=0;
         while(prefix<base.length&&prefix<surface.length&&base[prefix]===surface[prefix])prefix++;
@@ -88,14 +94,13 @@ function createReadingResolver(file){
   function settle(tokens){
     load();if(!Array.isArray(tokens))return tokens;
     const kanjiAt=(t,end)=>!!t&&hasKanji(end?String(t.surface||'').slice(-1):String(t.surface||'').slice(0,1));
-    const touches=(a,b)=>!Number.isInteger(a?.end)||!Number.isInteger(b?.start)||a.end===b.start;
-    const same=(a,b)=>pronunciation(a).replace(/ぢ/g,'じ').replace(/づ/g,'ず')===pronunciation(b).replace(/ぢ/g,'じ').replace(/づ/g,'ず');
     return tokens.map((token,i)=>{
       if(!token||typeof token.surface!=='string'||token.readingSource==='number'||token.readingSource==='name'||token.readingSource==='context'||token.readingSource==='game'||!hasKanji(token.surface)||!token.reading)return token;
       const g=Array.isArray(token.grammar)?token.grammar:[];
       if(token.base_form!==token.surface||g[1]==='固有名詞'||['接頭辞','接尾辞'].includes(g[0]))return token;
       if((kanjiAt(tokens[i-1],true)&&touches(tokens[i-1],token))||(kanjiAt(tokens[i+1],false)&&touches(token,tokens[i+1])))return token;
       const list=index.get(token.surface);if(!list||list.length!==1||list.some(r=>same(r,token.reading)))return token;
+      if(partOf(token,tokens[i+1]))return token;
       // The UniDic accent belonged to the old reading; speech estimates the accent of the new one.
       return {...token,reading:list[0],readingSource:'dictionary',pitch:[]};
     });

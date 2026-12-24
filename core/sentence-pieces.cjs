@@ -16,14 +16,15 @@ function unfinished(text){const t=String(text||'').trimEnd();if(!t||/[。．！�
 function continues(piece){const t=String(piece||'').replace(/^\n+/,'');return !!t.trim()&&!NEW_LINE.test(t)&&!NAMED_QUOTE.test(t);}
 class SentencePieces{
  constructor(now=()=>Date.now(),{within=60000,max=400}={}){this.now=now;this.within=within;this.max=max;this.last=null;}
- /* The line to deliver for this piece: the grown sentence, or the piece itself. speaker: the name the engine gave with it. */
- take(stream,piece,speaker='',speakerAt=Infinity){const now=this.now(),L=this.last,p=String(piece??''),who=String(speaker||'');let out=p;
+ /* The line to deliver for this piece: the grown sentence, or the piece itself. speaker: the name the engine gave with it. fresh: the engine
+    says that it is a new message, so it is no redraw of the last piece even when it says the same (「…」 one click after 「…」). */
+ take(stream,piece,speaker='',speakerAt=Infinity,fresh=false){const now=this.now(),L=this.last,p=String(piece??''),who=String(speaker||'');let out=p;
   /* 2026-11-19 (installed 1.4.17, 素晴らしき日々, pieces 1.8 s apart): the name of the previous piece came after that piece and was still
      recent, so it read as a new speaker and the line did not grow. Only a name that came after the previous piece is a new one. */
   const newName=who&&L&&speakerAt>L.at&&who!==L.speaker;
   if(L&&L.stream===stream&&now-L.at<this.within&&!newName&&unfinished(L.text)&&continues(p)){const a=flat(L.text),b=flat(p);
    if(b.startsWith(a))out=p; /* the engine sent the grown sentence itself */
-   else if(a.endsWith(b))out=L.text; /* the last piece again (a redraw): nothing new */
+   else if(!fresh&&a.endsWith(b))out=L.text; /* the last piece again (a redraw): nothing new */
    else if(L.text.length+p.length<=this.max)out=L.text+p;}
   const grew=out!==p&&!!L;this.last={stream,text:out,at:now,speaker:grew?L.speaker||who:who,pieces:grew?(out===L.text?L.pieces:[...L.pieces,p]):[p]};return out;}
  /* The pieces the current grown line was made of (for a translation pieced together when the whole line has none), or null. */

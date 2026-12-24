@@ -21,6 +21,7 @@
 #include <deque>
 #include <memory>
 #include "dump_api.h"
+#include "modules.h"
 #include "../threadflag.h"
 #include "../../shared/minhook/include/MinHook.h" // MH_Initialize only; hooks go through DumpHook
 
@@ -322,6 +323,8 @@ bool StartUp(const wchar_t *out) {
   return s == MH_OK || s == MH_ERROR_ALREADY_INITIALIZED;
  } catch (...) { return false; }
 }
+// Process exit: DLLs that detach after this one still open and read files, and Names, Reads and Recent are destroyed by then.
+void StandDown() { InterlockedExchange(&On, 0); }
 } // namespace voicefile
 
 // For modules/Voice.cpp: the voice file a sound starting at `start` (unix ms) was read from, if unambiguous.
@@ -333,6 +336,7 @@ bool VoiceFileNameFor(ULONGLONG start, std::wstring &name) {
 void VoiceFileStart(const wchar_t *out) {
  using namespace voicefile;
  if (!StartUp(out)) return;
+ DumpOnStop("VoiceFile", StandDown);
  On = 1;
  HookBusy.Raise();
  SafeStep();

@@ -382,7 +382,7 @@ namespace MeguLitGdiHide
   // True when the string drawn now belongs to the selected dialogue line and must not be drawn.
   inline bool Skip(HDC hdc, const wchar_t *s, int n, const char *fn)
   {
-    if (!Attached || !s || n <= 0)
+    if (!Attached || EngineHides || !s || n <= 0)
       return false;
     int b = 0, e = n;
     while (b < e && Blank(s[b]))

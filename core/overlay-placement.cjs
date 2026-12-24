@@ -312,9 +312,10 @@ class OverlayPlacement {
   rowsUnpage() { if (!this.rowsPaged) return; this.rowsPaged = false; this.pageKey = ''; this.send({ type: 'textPlacePage', lines: null }); }
   engineAlone() { return require('./profiles/index.cjs').get(this.profile, 'hide.engineAlone', false) === true; }
   /* what the engine itself says about the line's place (core/immersion.cjs): true = it stands on the page, false = the engine cleared it,
-     null = this engine does not say */
+     null = this engine does not say. draw.engineBody: the observer that leaves the line undrawn says when its page is cleared (クダンノフォークロア, cloud run
+     2026-12-24: the wait mark is a turning diamond, lost whenever it is seen from its side; the reader went away and nobody drew the line) */
   enginePage() {
-    if (!this.current || this.current.engine === 'gpu' || !this.engineSeen || !this.engineAlone() ||
+    if (!this.current || this.current.engine === 'gpu' || !this.engineSeen || !this.engineAlone() && !require('./engine-body.cjs').asked(this.profile) ||
       require('./profiles/index.cjs').get(this.profile, 'page.reportClear', false) !== true) return null;
     return this.current.id !== this.goneId;
   }
@@ -504,7 +505,7 @@ class OverlayPlacement {
       /* a text the engine placed on its own canvas (hook-native glyphExtra 'placed'): the canvas keeps its shape inside the client */
       const { rects } = Array.isArray(t.rects) ? { rects: OverlayPlacement.fromCanvas(t.rects, t.canvas, this.client, t.center) } : this.rectsOf(t, [t.kind]);
       const ok = rects.length > 0 && rects.every(Boolean) && OverlayPlacement.sane(rects, this.client);
-      if (ok && ok.every(Boolean)) items.push({ id: t.id, kind: t.kind, text: t.text, rects: ok, ...(t.cropTop ? { cropTop: t.cropTop } : {}), ...(t.accent ? { accent: t.accent } : {}), ...(t.emBox > 0 ? { emBox: t.emBox } : {}), ...(OverlayPlacement.ownRow(t, this.client) || {}) });
+      if (ok && ok.every(Boolean)) items.push({ id: t.id, kind: t.kind, text: t.text, rects: ok, ...(t.game === true && { game: true }), ...(t.cropTop ? { cropTop: t.cropTop } : {}), ...(t.accent ? { accent: t.accent } : {}), ...(t.emBox > 0 ? { emBox: t.emBox } : {}), ...(OverlayPlacement.ownRow(t, this.client) || {}) });
     }
     const key = this.centeredRows ? JSON.stringify([this.client, items]) : JSON.stringify(items);
     if (key === this.extraKey) return; this.extraKey = key;

@@ -10,7 +10,7 @@
 static std::vector<std::string> Logs;
 namespace Msg { static void Log(const char *f, ...) { char b[1200]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); Logs.push_back(b); } }
 static bool host_connected = true;
-struct hook_context { uintptr_t stack[8]; };
+struct hook_context { uintptr_t stack[8], rcx; };
 struct TextBuffer { std::string text; void from(const std::string &s) { text = s; } };
 struct HookParam { uintptr_t address = 0; unsigned type = 0; void (*text_fun)(hook_context *, HookParam *, TextBuffer *, uintptr_t *) = nullptr; };
 enum { USING_STRING = 1, CODEC_UTF8 = 2, NO_CONTEXT = 4 };

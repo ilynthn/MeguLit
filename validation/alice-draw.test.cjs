@@ -72,6 +72,31 @@ test('the games of 2018 on: the message window lays its text out inside the engi
  assert.match(ED.krkrControlText(ED.settings({...p,aliceCalls:calls})),/ aliceText=1\r\n(?:.*\n)*#alice view PartsEngine n=5 text=4/);
 });
 
+test('the games of 2010 to 2012: a sprite a character through the CharSprite functions of the exe, one line asks for it',t=>{
+ /* ランス・クエスト（兰斯任务）: nothing asked for them, the generic text streams took over and the title showed made-up lines */
+ const lib=['ChipmunkSpriteEngine',[['Update',47,[]],['SP_GetFontDescent',47,[18]],['SP_GetFontWidth',47,[12,18]],['CharSpriteManager_ReleaseHandle',0,[10]],['CharSpriteManager_Clear',0,[]],
+  ['CharSpriteManager_Save',47,[21]],['CharSprite_Release',0,[10]],['CharSprite_SetChar',0,[10,20,21]],['CharSprite_SetPos',0,[10,10,10]],['CharSprite_SetAlphaRate',0,[10,10]],
+  ['CharSprite_GetAlphaRate',10,[10]],['CharSprite_SetShow',0,[10,47]]]],log=['AnteaterADVEngine',[['ADVLogList_AddText',0,[20]]]];
+ const calls=A.controlLines(game(t,'Quest',packed(sections(6,[lib,log]))));
+ assert.deepEqual(calls,['#alice chars ChipmunkSpriteEngine n=12']);
+ assert.match(ED.krkrControlText(ED.settings({...Profiles.profileFor({engine:'system4'}),aliceCalls:calls})),/ aliceText=1\r\n(?:.*\n)*#alice chars ChipmunkSpriteEngine n=12/);
+ assert.deepEqual(A.controlLines(game(t,'NoLog',packed(sections(6,[lib])))),[],'nothing would say what the message is');
+ assert.deepEqual(A.controlLines(game(t,'Part',packed(sections(6,[['ChipmunkSpriteEngine',lib[1].slice(1)],log])))),[],'a library without every function is not taken');
+});
+
+test('the colour of a balloon\'s text is asked for where the library has it: brown on cream, not white',t=>{
+ const lib=['PartsEngine',[...PARTS03[1],['Parts_SetFont',47,[10,10,10,10,10,10,11,10,10,10,11,10]],['Parts_SetPartsFontColor',47,[10,10,10,10,10]],
+  ['Parts_GetPartsShow',47,[10]],['Parts_GetParentPartsNumber',10,[10]],['Save',47,[21]],['SaveWithoutHideParts',47,[21]]]];
+ const calls=A.controlLines(game(t,'Rance9',packed(sections(6,[lib,LOG]))));
+ assert.match(calls[0],/ save=14 savepart=15 font=10 ink=11$/);
+ assert.match(ED.krkrControlText(ED.settings({...Profiles.profileFor({engine:'system4'}),aliceCalls:calls})),/ font=10 ink=11\r\n/);
+});
+
+/* ランスIX（兰斯9）: the caption stands before the other arguments of 選択_項目追加 */
+test('a caption with other arguments behind it is one of the game\'s choices, the note under it is not',t=>{
+ assert.deepEqual(A.choicesOf(game(t,'Rance9',itemScript([['立ち去る',''],['ロードする','続きから@始めます']]))),['立ち去る','ロードする']);
+});
+
 test('the games of 2007 to 2010: a sprite a character, asked for with the DLL and the script machine beside the game',t=>{
  /* cloud sample S49: characters the engine had kept from before never went through GDI again, so the generic hide left them
     standing and MeguLit's line lay over half a sentence */
@@ -156,6 +181,45 @@ test('every other game keeps the kernel: the key is off',()=>{
  }
  const off=Profiles.apply(Profiles.profileFor({engine:'system4'}),{draw:{aliceText:false}},'test');
  assert.equal(Profiles.get(off,'draw.aliceText',null),false,'a later diff that turns the reader off wins');
+});
+
+/* a scenario that hands はい and いいえ to the function that registers a choice, and another text to another function */
+function choiceScript(name='選択肢',said=['はい','いいえ']){
+ const sjis=HLL.sjis,op=(code,...args)=>{const b=Buffer.alloc(2);b.writeUInt16LE(code);return Buffer.concat([b,...args.map(i32)]);};
+ const texts=[...said,'ログ'].map(t=>Buffer.concat([sjis(t),Buffer.from([0])]));
+ const code=Buffer.concat([op(97,1),op(97,2),op(0,1),op(65,0),op(48,1),op(0,2),op(65,1),op(48,1),op(65,2),op(48,2)]);
+ const fn=(at,name)=>Buffer.concat([i32(at),sjis(name),Buffer.from([0])]);
+ const section=(tag,body)=>Buffer.concat([Buffer.from(tag),i32(body.length),body]);
+ return packed(Buffer.concat([sections(6,[PARTS03,LOG]),section('CODE',code),Buffer.from('FUNC'),fn(6,name),fn(12,'記録'),Buffer.from('STR0'),i32(texts.length),...texts]));
+}
+/* the same through 選択_項目追加(値, 見出し, 数, 数, 数, 補助, 数) */
+function itemScript(rows){
+ const sjis=HLL.sjis,op=(code,...args)=>{const b=Buffer.alloc(2);b.writeUInt16LE(code);return Buffer.concat([b,...args.map(i32)]);};
+ const texts=rows.flat().map(t=>Buffer.concat([sjis(t),Buffer.from([0])]));
+ const code=Buffer.concat([op(97,1),...rows.flatMap((_,i)=>[op(0,i),op(65,2*i),op(0,-1),op(0,-1),op(0,-1),op(65,2*i+1),op(0,-1),op(48,1)])]);
+ const section=(tag,body)=>Buffer.concat([Buffer.from(tag),i32(body.length),body]);
+ return packed(Buffer.concat([sections(6,[PARTS03,LOG]),section('CODE',code),Buffer.from('FUNC'),i32(6),sjis('選択_項目追加'),Buffer.from([0]),Buffer.from('STR0'),i32(texts.length),...texts]));
+}
+test('the choices of the scenario: the observer is told what to look for, the reader gets each one with its place and leaves the game its own',t=>{
+ const exe=game(t,'Rance03',choiceScript());
+ assert.deepEqual(A.choicesOf(exe),['はい','いいえ']);
+ const lines=A.choiceLines(A.choicesOf(exe));
+ assert.match(lines.join(),/^#alice choices [0-9a-f]{8}$/);
+ assert.deepEqual(ED.settings({engine:'alicesoft',draw:{aliceText:true},aliceCalls:[...A.controlLines(exe),...lines]}).aliceCalls.slice(2),lines);
+ const out=[],l=new A.AliceLive({view:[800,600],captions:()=>A.choicesOf(exe),emit(){},choices:m=>out.push(m)});
+ l.feed(R+'opt i=0 n=3 at=120:300:72:24 text=いいえ');l.feed(R+'opt i=1 n=3 at=120:260:48:24 text=はい');
+ assert.equal(out.length,0,'told whole');
+ l.feed(R+'opt i=2 n=3 at=10:10:40:20 text=装備');
+ assert.deepEqual(out,[{items:[{text:'はい',x0:120,y0:260,x1:168,y1:284},{text:'いいえ',x0:120,y0:300,x1:192,y1:324}],drawn:true,sw:800,sh:600}],
+  'from the top down; a text that only shares the hash is not one');
+ l.feed(R+'opt i=0 n=0');
+ assert.deepEqual(out.slice(1),[null]);
+ /* 戦国ランス（战国兰斯）: a skill's name in a battle has 腕 in it, which is a choice elsewhere */
+ const alone=[],b=new A.AliceLive({view:[800,600],captions:()=>['腕','頭'],emit(){},choices:m=>alone.push(...m.items.map(o=>o.text))});
+ b.feed(R+'opt i=0 n=1 at=233:269:24:24 text=腕');
+ assert.deepEqual(alone,[]);
+ b.feed(R+'opt i=0 n=2 at=233:269:24:24 text=腕');b.feed(R+'opt i=1 n=2 at=233:299:24:24 text=頭');
+ assert.deepEqual(alone,['腕','頭']);
 });
 
 /* the observer's records for 「あい」 drawn one character at a time, then cleared */
@@ -283,6 +347,55 @@ function hooked(t,engine,files,name){
 const ON='ToMe_DRAWRUN engine=alicesoft on: parts=PartsEngine@1 log=AnteaterADVEngine@2';
 const AIN=()=>packed(sections(6,[PARTS03,LOG]));
 const draw=(h,send,line)=>send({type:'hookEngineDraw',engine:'alicesoft',line});
+/* ランスX（兰斯10） live: the game closes its text window when the options come up; the reader left with it, and they had neither readings
+   nor translations. hookChoices is what keeps the reader up (services/reader.cjs) and gives the options both (choice-overlay.js) */
+test('the options are choices on screen for the reader until the observer says they are gone',async t=>{
+ const {h,events,send,settle}=hooked(t,'system4',{'Game.ain':choiceScript(),'AliceStart.ini':'CodeName = "Game.ain"\r\n'},'Game.exe');
+ await settle();draw(h,send,ON);await settle();
+ const shown=()=>events.filter(m=>'hookChoices' in m).at(-1)?.hookChoices;
+ draw(h,send,R+'opt i=0 n=2 at=300:200:32:16 text=はい');draw(h,send,R+'opt i=1 n=2 at=300:240:48:16 text=いいえ');
+ await settle();
+ assert.deepEqual(shown()?.items,[{text:'はい',x0:300,y0:200,x1:332,y1:216},{text:'いいえ',x0:300,y0:240,x1:348,y1:256}]);
+ assert.deepEqual([shown().sw,shown().sh],[640,480]);
+ /* the sentence before them is told once its window is still, after them */
+ h.emitSource('「どうする？」','live','alicesoft',0);await settle();
+ assert.equal(shown()?.items.length,2,'a sentence told late does not take them away');
+ draw(h,send,R+'opt i=0 n=0');await settle();
+ assert.equal(shown(),null);
+});
+/* ランス01（兰斯01） and ランス03（兰斯03） register theirs with 制御／選択肢: 11 of 118 captions were found */
+test('the choices of a game whose function has a longer name',t=>{
+ assert.deepEqual(A.choicesOf(game(t,'Rance01',choiceScript('制御／選択肢'))),['はい','いいえ']);
+ assert.deepEqual(A.choicesOf(game(t,'Other',choiceScript('選択肢を消す'))),[],'only a name that ends so');
+});
+/* 戦国ランス（战国兰斯）: what the characters shout in a battle is in a box of its own; it had neither readings nor a translation */
+test('a line said in a battle: the reader gets the whole line beside its rows, and nothing once it is gone',async t=>{
+ const exe=game(t,'Sengoku',choiceScript('Ｐ合戦会話',['負けるつもりは@ないんだから！','参る！']));
+ assert.deepEqual(A.talkOf(exe),[['負けるつもりは','ないんだから！'],['参る！']]);assert.deepEqual(A.choicesOf(exe),[]);
+ const {h,events,send,settle}=hooked(t,'system4',{'Game.ain':choiceScript('Ｐ合戦会話',['負けるつもりは@ないんだから！','参る！']),'AliceStart.ini':'CodeName = "Game.ain"\r\n'},'Game.exe');
+ await settle();draw(h,send,ON);await settle();
+ const shown=()=>events.filter(m=>m.type==='hookDrawUi').at(-1),gone=[],ui=new ED.UiTracker({defer:fn=>fn()});
+ draw(h,send,R+'opt i=0 n=2 at=60:90:168:24 c=201008 text=負けるつもりは');draw(h,send,R+'opt i=1 n=2 at=60:120:168:24 c=201008 text=ないんだから！');await settle();
+ const [art]=ui.feed(shown());
+ assert.equal(art.text,'負けるつもりはないんだから！','translated as one line');assert.equal(art.role,'menu');assert.ok(!art.originalHidden,'the game keeps drawing it');
+ assert.deepEqual(art.rows,[{text:'負けるつもりは',x:60,y:90,w:168,h:24,color:'#201008'},{text:'ないんだから！',x:60,y:120,w:168,h:24,color:'#201008'}]);
+ assert.equal(events.some(m=>m.hookChoices),false,'not options');
+ draw(h,send,R+'opt i=0 n=1 at=60:90:80:24 c=201008 text=参る！');await settle();
+ const next=ui.feed(shown(),list=>gone.push(...list));
+ assert.deepEqual(gone,[{type:'artText',id:art.id,visible:false}],'the line before is taken down without waiting for the next translation');assert.notEqual(next[0].id,art.id);
+ assert.ok([art,next[0]].every(m=>m.speech===true));
+ draw(h,send,R+'opt i=0 n=0');await settle();
+ assert.equal(shown().text,'');
+});
+/* 戦国ランス（战国兰斯）: a speaker whose name is an option elsewhere got a translation on the name plate; and a click on an option's text did nothing */
+test('the name of who speaks is not an option, and a press on an option goes to the game',()=>{
+ let menu=null;const live=new A.AliceLive({view:[800,600],captions:()=>['ランス','謙信'],emit(){},choices:m=>menu=m});
+ live.feed(R+'msg m=1 win=1001 text=【ランス】');live.feed(R+'opt i=0 n=1 at=20:345:48:16 text=ランス');
+ assert.equal(menu?.items?.length||0,0);
+ live.feed(R+'opt i=0 n=2 at=300:200:48:16 text=ランス');live.feed(R+'opt i=1 n=2 at=300:240:32:16 text=謙信');
+ assert.equal(menu.items.length,2);
+ for(const engine of ['system4','system3'])assert.equal(Profiles.get(Profiles.profileFor({engine}),'input.choicesToGame',false),true,engine);
+});
 /* review of #2691: with no picture size in the ini (or no ini at all) the game's text was hidden and the reader got nothing */
 for(const [what,files] of [['an ini without the picture size',{'AliceStart.ini':'CodeName = "Game.ain"\r\n'}],['no ini at all',{}]])
 test('System4 with '+what+': the streams stay until the observer is at work, the window gives the size, hiding waits for the first line',async t=>{
@@ -440,9 +553,9 @@ const PAGE=[sjis('あいうえ、おはなす。'),Buffer.from([0x41]),sjis('ね
 function drawn(next,site,x,y,text,hid=0){const ids=[],cells=[...text].map((ch,i)=>{const id=next.id++;ids.push(id);return id+':'+(x+16*i)+':'+y+':16:16';});return {ids,line:R+'c hid='+hid+' s='+site+' sw=640 sh=480 g='+cells.join(',')+' text='+text};}
 function screen(t){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-alice3-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));scenario(dir,PAGE);
- const out=[],said=[],told=[];let fire=null;
- const p=new A.AlicePage({emit:r=>out.push(parseChars(r)),say:x=>said.push(x),windows:l=>told.push(l),script:()=>A.scriptOf(dir),timers:{set:f=>(fire=f,1),clear(){fire=null;}}});
- return {p,out,said,told,fire(){const f=fire;fire=null;f?.();},get waiting(){return !!fire;}};
+ const menus=[],out=[],said=[],told=[];let fire=null;
+ const p=new A.AlicePage({emit:r=>out.push(parseChars(r)),choices:m=>menus.push(m),say:x=>said.push(x),windows:l=>told.push(l),script:()=>A.scriptOf(dir),timers:{set:f=>(fire=f,1),clear(){fire=null;}}});
+ return {p,out,menus,said,told,fire(){const f=fire;fire=null;f?.();},get waiting(){return !!fire;}};
 }
 /* review of #2691: a menu, the choices and the status line were hidden and told as sentences like the dialogue; the last block on
    screen (HP) became the current sentence */
@@ -455,9 +568,9 @@ test('System 3.x: only what the script prints as a message is dialogue; a menu a
  assert.equal(S.out.length,0,'nothing is given out while the game is still drawing');
  S.fire();
  assert.deepEqual(S.said,['あいうえ、\nおはなす。'],'one sentence');
- const lines=S.out.filter(r=>!r.role||r.role==='line'),choices=S.out.filter(r=>r.role==='choice');
+ const lines=S.out;
  assert.deepEqual(lines.map(r=>[r.text,r.rects.length,r.rects[0],r.rects[5]]),[['あいうえ、\nおはなす。',10,[16,400,16,16],[16,418,16,16]]]);
- assert.deepEqual(choices.map(r=>[r.text,r.hidden,r.box]),[['はなす',false,[440,20,48,16]],['にげる',false,[440,38,48,16]]]);
+ assert.deepEqual(S.menus.at(-1).items,[{text:'はなす',x0:440,y0:20,x1:488,y1:36},{text:'にげる',x0:440,y0:38,x1:488,y1:54}]);
  assert.ok(!S.out.some(r=>/ＨＰ/.test(r.text)),'a block nobody can name is not reported at all');
  /* the observer hears of the message window only */
  assert.deepEqual(S.told.at(-1),['#alice window x=16 y=400 w=80 h=34 site='+MSG]);
@@ -497,9 +610,19 @@ test('System 3.x without a scenario that can be read gives up, and the text stre
 /* 2026-12-23 ランス03（兰斯03）, the second line of the prologue, 1024×768: the reader stood 29 px above the game's rows, over the name
    plate, and its characters 27 px apart against the game's 25: only the first character's place was the game's, and a two-row line in
    a low message box was pushed up to leave room under it. The boxes below are the engine's own records of that line. */
+/* the reading layer's own page, bound to nothing */
+async function readerPage(browser){
+ const root=path.join(__dirname,'..');
+ const page=await browser.newPage({viewport:{width:1024,height:768}});
+ await page.route('http://reader.test/**',route=>{const asset=path.join(root,'web',new URL(route.request().url()).pathname);return fs.existsSync(asset)?route.fulfill({path:asset}):route.fulfill({status:404});});
+ await page.addInitScript(()=>{let handler;window.__TAURI_INTERNALS__={transformCallback(fn){handler=fn;return 1;},async invoke(cmd,args){if(args?.event==='reader-event'){const l=handler;window.readerEvent=m=>l({payload:m});}
+  switch(args?.request?.action){case 'home':return {preferences:{language:'zh',themeMode:'dark'},games:[]};case 'reader_bootstrap':return {engines:[],native:{}};case 'reader_message':return {replies:[]};default:return {};}}};});
+ await require('./helpers/edge-page-ready.cjs').openAppPage(page,'reader','http://reader.test/reader/index.html');
+ return page;
+}
 test('a two-row line stands on the game\'s own characters, in System4 and System 3.x alike',{timeout:90000},async t=>{
  let chromium=null;try{({chromium}=require('./helpers/playwright.cjs'));}catch{return t.skip('playwright-core unavailable');}
- const {OverlayPlacement}=require('../core/overlay-placement.cjs'),root=path.join(__dirname,'..');
+ const {OverlayPlacement}=require('../core/overlay-placement.cjs');
  const ROWS=['「……リア様。駄目です、','城内はもう、ヘルマン兵で……」'],LINE=ROWS.join('');
  const rects=[...ROWS[0]].map((c,i)=>[27+i*25,630,26,36]).concat([...ROWS[1]].map((c,i)=>[52+i*25,671,26,36]));
  const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
@@ -509,11 +632,7 @@ test('a two-row line stands on the game\'s own characters, in System4 and System
   const placement=new OverlayPlacement({send:m=>sent.push(m)});
   placement.profile=profile;placement.configure({},{bound:true,clientWidth:1024,clientHeight:768});
   placement.hook({type:'hookCharRects',engine:'alicesoft',line:2,hidden:true,sw:1024,sh:768,viewport:[0,0,0,0],rects,text:ROWS.join('\n')});
-  const page=await browser.newPage({viewport:{width:1024,height:768}});
-  await page.route('http://reader.test/**',route=>{const asset=path.join(root,'web',new URL(route.request().url()).pathname);return fs.existsSync(asset)?route.fulfill({path:asset}):route.fulfill({status:404});});
-  await page.addInitScript(()=>{let handler;window.__TAURI_INTERNALS__={transformCallback(fn){handler=fn;return 1;},async invoke(cmd,args){if(args?.event==='reader-event'){const l=handler;window.readerEvent=m=>l({payload:m});}
-   switch(args?.request?.action){case 'home':return {preferences:{language:'zh',themeMode:'dark'},games:[]};case 'reader_bootstrap':return {engines:[],native:{}};case 'reader_message':return {replies:[]};default:return {};}}};});
-  await require('./helpers/edge-page-ready.cjs').openAppPage(page,'reader','http://reader.test/reader/index.html');
+  const page=await readerPage(browser);
   const {boxes,zh}=await page.evaluate(async({LINE,profile,sent})=>{const b=window.__megulitChinese,send=window.readerEvent;
    b.localTokenize=async text=>[...text].map(c=>({surface:c,reading:'',pos:'名詞',source:'SudachiDict Full'}));
    window.__megulitMode.set('translation');send({bound:true});send({gameProfile:profile});
@@ -537,4 +656,35 @@ test('a two-row line stands on the game\'s own characters, in System4 and System
   /* the message window reaches the window's edge: the row under the line is the translation's, not the picture right of the box */
   assert.ok(zh[0]<60&&zh[2]<660&&zh[1]>=700&&zh[3]<=768,engine+': the translation stands at '+zh.map(Math.round));
  }
+});
+/* 戦国ランス（战国兰斯）: Ctrl held through the opening, let go in the first battle: 上午5：00 of the first line stood over it */
+test('lines the game skips over do not bring back the one before them',{timeout:90000},async t=>{
+ let chromium=null;try{({chromium}=require('./helpers/playwright.cjs'));}catch{return t.skip('playwright-core unavailable');}
+ const {OverlayPlacement}=require('../core/overlay-placement.cjs');
+ const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
+ t.after(()=>browser.close());
+ const profile=Profiles.profileFor({engine:'system4'}),steps=[];
+ const placement=new OverlayPlacement({send:m=>{if(/^textPlace/.test(m.type))steps.at(-1).push(m);}});
+ steps.push([]);placement.profile=profile;placement.configure({},{bound:true,clientWidth:1024,clientHeight:768});
+ const line=(n,text)=>{steps.push([]);placement.hook({type:'hookCharRects',engine:'alicesoft',line:n,hidden:!!text,sw:1024,sh:768,viewport:[0,0,0,0],rects:[...text].map((c,i)=>[300+i*25,600,24,24]),text});};
+ line(1,'午前５時');line(1,'');line(2,'負けた時はどうしようかねぇ。');line(2,'');line(3,'もう、兄上！');line(3,'');
+ const page=await readerPage(browser);
+ const seen=await page.evaluate(async({profile,steps})=>{const b=window.__megulitChinese,send=window.readerEvent,wait=ms=>new Promise(r=>setTimeout(r,ms));
+  b.localTokenize=async text=>[...text].map(c=>({surface:c,reading:'',pos:'名詞',source:'SudachiDict Full'}));
+  window.__megulitMode.set('translation');send({bound:true});send({gameProfile:profile});
+  b.galLayout({clientX:0,clientY:0,clientWidth:1024,clientHeight:768,readerX:20,readerY:570,readerWidth:980,readerHeight:180});
+  b.galStatus?.({bound:true,interfaceMode:'translation',dialogVisible:true,hookActive:true});b.textPlaceMode({on:true,game:'1'});
+  const shown=()=>{const n=document.querySelector('.megulit-hook-reader .megulit-cn-output');if(!n||!n.textContent.trim())return '';for(let e=n;e;e=e.parentElement){const s=getComputedStyle(e);if(s.visibility==='hidden'||s.display==='none'||Number(s.opacity)<.05)return '';}return n.textContent.trim();};
+  const out=[];
+  for(const [i,step] of steps.entries()){for(const m of step)send(m);
+   if(i===1){send({hookActive:true,hookSource:'午前５時',hookSequence:1,hookSourceOrigin:'web',hookSourceEngine:'alicesoft',hookSourceLine:1});await wait(300);b.deliverBackfill('午前５時','上午5：00','better',{source:'machine',target:'zh'});await wait(700);}
+   else await wait(120);
+   out.push(shown());}
+  return out;
+ },{profile,steps});
+ await page.close();
+ assert.equal(seen[1],'上午5：00');
+ assert.equal(seen[2],'','its line is cleared');
+ assert.equal(seen[4],'','a line that came and went without its text');
+ assert.equal(seen[6],'','and another');
 });

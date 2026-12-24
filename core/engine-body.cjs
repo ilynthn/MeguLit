@@ -20,7 +20,7 @@
      ToMe_DRAWRUN engine=<e> ready [stream=own]         the text layout of this build was found, said once a connection; own: its line comes
                                                         from the observer's stream too */
 const {formatChars}=require('./text-paths.cjs'),Profiles=require('./profiles/index.cjs');
-const ENGINES=new Set(['siglus','bgi','majiro','mages','reallive','softpal','advhd','fvp','malie','nexas','nscripter','wolf','livemaker','dxlib','cmvs','ddsystem','lightvn','horkeye','med','qlie']);
+const ENGINES=new Set(['siglus','bgi','majiro','mages','reallive','softpal','advhd','fvp','malie','nexas','nscripter','wolf','livemaker','dxlib','cmvs','ddsystem','lightvn','horkeye','med','qlie','luca']);
 /* the observers that read the message window themselves (native/megulithook/WolfBody.h, LiveMakerBody.h, DxLibBody.h, DDSystemBody.h, MalieBody.h, NexasBody.h, CmvsBody.h) and the stream they
    write its text to (BodyStream.h): with it there, the engine's other text hooks only repeat or cut up the same line. An engine whose
    builds differ in this (RealLive: RealliveMaxBody.h) says so when it is ready, `ready stream=own` */
@@ -93,9 +93,18 @@ function before(h,text){
  const bare=t=>String(t||'').replace(/[\s\u3000]+/g,''),want=bare(text);if(!want)return [];
  let at=page.length;while(at-->0&&bare(page[at].text)!==want);
  if(at<0)return [];
- const out=page.slice(0,at).filter(p=>!p.given&&/[\p{L}\p{N}]/u.test(p.text)).map(p=>p.text);
+ const read=h.engineBody.read||[];/* the page said again after the hide was off for a moment */
+ const out=page.slice(0,at).filter(p=>!p.given&&!read.includes(p.text)&&/[\p{L}\p{N}]/u.test(p.text)).map(p=>p.text);
  for(const p of page.slice(0,at+1))p.given=true;
  return out;
+}
+/* the text is a message the engine has just put on the page and nobody read yet, whatever it says: 「…」 after 「…」 is the next piece of the
+   sentence, not the last one drawn again (core/sentence-pieces.cjs) */
+function fresh(h,text){
+ const s=h.engineBody;if(!s||!allowed(h))return false;
+ const m=s.message&&!(s.typing?.key>s.message.key)?s.message:s.typing,bare=t=>String(t||'').replace(/[\s\u3000]+/g,'');
+ if(!m||m.key===s.heard||bare(m.cells.map(c=>c.ch).join(''))!==bare(text))return false;
+ s.heard=m.key;return true;
 }
 /* A fast skip can end on a line the text stream never hands over (素晴らしき日々: the last lines before a choice). The engine's own record says
    which message is on the page: once the skip key is up and it has stood there without its line, it is delivered from the record */
@@ -113,16 +122,26 @@ function unsaid(h){
   h.deliverBody(text);
  },UNSAID_MS);s.owed.unref?.();
 }
+/* the engine turned the page since this line was shown: it says when a page is cleared and what stands on it, and the line is not there.
+   (a BGI game nobody calibrated, cloud run: 「…だが、」, a click, 「目も眩むような…」 on a page of its own. The comma made one sentence of the two, longer
+   than the page, and the line stood there without its readings and translation) */
+function turned(h,line){
+ if((h.pageClearedAt||0)>(h.lastSourceAt||0))return true;/* said also while the game draws the line itself */
+ const s=h.engineBody;if(!s||s.page===undefined||!allowed(h))return false;
+ const bare=t=>String(t||'').replace(/[\s\u3000]+/g,''),want=bare(line);
+ return !!want&&!bare((s.page||[]).map(p=>p.text).join('')).includes(want);
+}
 /* the engine cleared the page */
 function clear(h){
  const s=h.engineBody;if(!s)return;
  if(s.game){const line=s.game.line;s.game=null;h.emit({type:'hookCharRects',engine:h.profile.engine,line,hidden:false,rects:[],text:'',gameDrawn:true});}
- const shown=s.shown;s.message=null;s.shown=null;s.page=null;s.last=null;clearTimeout(s.owed);
+ const shown=s.shown;s.message=null;s.shown=null;s.page=null;s.read=null;s.last=null;clearTimeout(s.owed);
  if(shown)h.charRects(formatChars(shown));
 }
 /* the engine painted the page it had left out: the reader keeps to its translation, as for any line the game shows itself */
 function restored(h){
- const s=h.engineBody,m=s?.message;clear(h);if(!m)return;
+ const s=h.engineBody,m=s?.message,read=s?.page?.map(p=>p.text);clear(h);if(!m)return;
+ s.read=read;s.page=undefined;/* the page still stands, only not told: turned() has no answer */
  const line={engine:h.profile.engine,line:++s.line,hidden:false,sw:m.canvas[0],sh:m.canvas[1],rects:m.cells.map(c=>c.rect),color:m.color,look:m.look,text:m.cells.map(c=>c.ch).join('')};
  s.shown={...line,rects:[],text:''};h.charRects(formatChars(line));
 }
@@ -161,7 +180,7 @@ function parse(line){
 }
 function receive(h,line){
  const m=parse(line);if(!m||m.engine!==h.profile?.engine||m.ready)return;
- if(m.cleared!==undefined){clear(h);h.pageEmptied();return;}
+ if(m.cleared!==undefined){clear(h);h.pageClearedAt=h.now?.()||0;h.pageEmptied();return;}
  if(m.restored!==undefined){restored(h);return;}
  if(m.shown!==undefined){shown(h,m);return;}
  if(m.window!==undefined){textWindow(h,m.engine,m.window===1);return;}
@@ -176,4 +195,4 @@ function receive(h,line){
 }
 /* a line this module placed is on the game's page now */
 const standing=h=>!!h&&allowed(h)&&!!h.engineBody?.shown;
-module.exports={OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,unsaid,reset};
+module.exports={OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,turned,unsaid,reset};

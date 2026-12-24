@@ -125,7 +125,10 @@ function create(fetcher) {
       const full = same ? Math.min(Math.floor(known.length / per), pages) : 1;
       const rest = [];
       for (let page = full + 1; page <= pages; page++) rest.push(get(`${ORIGIN}/${ncode}/?p=${page}`, TTL.toc).then(({ body }) => parseToc(body, ncode).chapters));
-      const chapters = [...(same ? known.slice(0, full * per) : first.chapters), ...(await Promise.all(rest)).flat()];
+      /* 章名只印在它开头的那一页，后面几页接着的话要沿用前面的 */
+      let volume = '';
+      const chapters = [...(same ? known.slice(0, full * per) : first.chapters), ...(await Promise.all(rest)).flat()]
+        .map(chapter => ({ ...chapter, volume: volume = chapter.volume || volume }));
       return { source: 'syosetu', id: ncode, title: first.title, author: first.author, chapters,
         truncatedToc: first.last > MAX_TOC_PAGES, ...(pages < all ? { partial: true } : {}), url: `${ORIGIN}/${ncode}/` };
     },

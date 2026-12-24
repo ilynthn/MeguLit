@@ -160,6 +160,13 @@ static void DrawOwed() {
   typedef void(__cdecl *Repaint)(int, int, int, int); // the surface alone is not the screen
   ((Repaint)(uintptr_t)Window.repaint)(0, 0, *(const int *)(uintptr_t)Window.width, *(const int *)(uintptr_t)Window.height);
 }
+// the hide came on again over a page the game drew: its characters are taken off the engine's surfaces, and the page is ours at once
+static void Wipe() {
+  EnterCriticalSection(&Lock); const bool any = Body.blank; __try { if (any) Body.wipe(); } __finally { LeaveCriticalSection(&Lock); }
+  typedef void(__cdecl *Repaint)(int, int, int, int);
+  if (any) ((Repaint)(uintptr_t)Window.repaint)(0, 0, *(const int *)(uintptr_t)Window.width, *(const int *)(uintptr_t)Window.height);
+}
+static void WipeSeh() { __try { Wipe(); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
 static void DrawOwedSeh() { __try { DrawOwed(); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
 static bool FindInImage(uintptr_t base) {
   auto dos = (IMAGE_DOS_HEADER *)base; auto nt = (IMAGE_NT_HEADERS *)(base + dos->e_lfanew); auto sec = IMAGE_FIRST_SECTION(nt);
@@ -264,7 +271,7 @@ static void RefreshControl() {
     Page.configure(rows ? &c.layout : nullptr, hide, c.log);
     InterlockedExchange(&Placing, rows ? 1 : 0);
     Body.configure(body ? hide : 0);
-    InterlockedExchange(&Bodying, body ? 1 : 0);
+    InterlockedExchange(&Bodying, body || (Bodying && !hide && !rows) ? 1 : 0); // off for now: the page is still followed
     InterlockedExchange(&HideMask, hide);
     LeaveCriticalSection(&Lock);
   } else {
@@ -275,7 +282,6 @@ static void RefreshControl() {
       InterlockedExchange(&Placing, 0);
       Page.configure(nullptr, 0, false);
       Body.configure(0);
-      InterlockedExchange(&Bodying, 0);
       ResetRun();
       LeaveCriticalSection(&Lock);
     }
@@ -292,7 +298,7 @@ static void FlushIdle() {
 static DWORD WINAPI Watch(void *stop) {
   DWORD last = GetTickCount() - 2000;
   for (;;) {
-    DWORD now = GetTickCount(); if (now - last >= (DWORD)(Installed || Window.ok ? 250 : 2000)) { EngineBody::Ready("reallive", Window.ok); RefreshControl(); last = now; if (!Body.owed.empty() && !EngineBody::OnGameThread(BodyThread, DrawOwedSeh)) { EnterCriticalSection(&Lock); Body.owed.clear(); LeaveCriticalSection(&Lock); } }
+    DWORD now = GetTickCount(); if (now - last >= (DWORD)(Installed || Window.ok ? 250 : 2000)) { EngineBody::Ready("reallive", Window.ok); RefreshControl(); last = now; if (Body.blank) EngineBody::OnGameThread(BodyThread, WipeSeh); if (!Body.owed.empty() && !EngineBody::OnGameThread(BodyThread, DrawOwedSeh)) { EnterCriticalSection(&Lock); Body.owed.clear(); LeaveCriticalSection(&Lock); } }
     if (Observing || Placing || Bodying) FlushIdle();
     DWORD delay = Placing || Bodying ? 16 : Observing ? 50 : Installed || Window.ok ? 250 : 2000; if (stop) { if (WaitForSingleObject((HANDLE)stop, delay) == WAIT_OBJECT_0) return 0; } else Sleep(delay);
   }

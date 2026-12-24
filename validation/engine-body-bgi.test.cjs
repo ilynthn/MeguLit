@@ -17,7 +17,22 @@ test('没有种子的 BGI 游戏：控制文件只要求藏正文并上报位置
  assert.match(UNSEEDED.layers,/engine-uncalibrated/);
  assert.match(ED.krkrControlText(ED.settings(UNSEEDED)),/^#cfg roles=0 embed=0 zh=1 srcHide=1 body=1\r\n/);
  const {HookNative}=require('../core/hook-native.cjs'),h=Object.create(HookNative.prototype);h.profile=UNSEEDED;h.profileInput={};h.state={};
- assert.equal(h.bridgeProfile().bodyStream,'EmbedBGI:1');
+ assert.equal(h.bridgeProfile().bodyStream,'EmbedBGI:1|MeguLitBody');
+});
+
+test('认出这一版以后，逐字的 BGI 钩子和走系统转码函数的字体名不再当台词；没认出之前照旧可选',()=>{
+ const {HookNative}=require('../core/hook-native.cjs');
+ const skip=engineReady=>{const h=Object.create(HookNative.prototype);h.profile=Profiles.profileFor({engine:'bgi',exe:'BGI.exe',...(engineReady&&{layoutReady:'bgi'})});h.profileInput={};h.state={};return new RegExp((h.bridgeProfile().autoSelectSkip||['^$']).join('|'));};
+ for(const name of ['BGI','MultiByteToWideChar','WideCharToMultiByte']){assert.equal(skip(true).test(name),true,name);assert.equal(skip(false).test(name),false,name);}
+ for(const name of ['MeguLitBody','EmbedBGI'])assert.equal(skip(true).test(name),false,name);
+});
+
+/* 2026-12-24 一部没有种子的 BGI 游戏，回想里，当前句用到的字全是空白：字体层把它们抠掉，引擎又把空白字形留着用 */
+test('认出这一版以后字体层不再抠字：引擎留着自己画过的字形，抠掉一次回想里就一直缺字',()=>{
+ const {HookNative}=require('../core/hook-native.cjs');
+ const alone=input=>{const h=Object.create(HookNative.prototype);h.profile=Profiles.profileFor(input);h.profileInput={};h.state={};return h.bridgeProfile().engineAlone===true;};
+ assert.equal(alone({engine:'bgi',exe:'BGI.exe',layoutReady:'bgi'}),true);
+ assert.equal(alone({engine:'bgi',exe:'BGI.exe'}),false,'没认出之前照旧');
 });
 
 test('有种子的 素晴らしき日々～不連続存在～（美好的每一天）和 穢翼のユースティア（秽翼的尤斯蒂娅）与原来一字不差',()=>{
@@ -142,6 +157,14 @@ test('选项是图片、每项都带条件，选完又跳回同一组（素晴�
  g.hook.skipHeld(false);t.mock.timers.tick(1000);assert.deepEqual(asked,[[labels,false]],'快进停在选项上，松开就找');
 });
 
+/* 2026-12-24 一部没有种子的 BGI 游戏云端实测：上一句以「、」结尾，点一下引擎清了页，后半句自己占一页；两句被拼成一句，比页上的字长，注音和译文都没了 */
+test('上一句以「、」结尾、引擎已经清页：新的一页只读新的一句；没清页接着往下写的照旧连成一句',async t=>{
+ const a='両手をあげた。だが、',b='目も眩むような闇だった。',drawn=(n,y,text)=>`body=${n} at=0 canvas=1280,720 size=24 color=ffffffff pen=${row([...text].length,100,y)} text=${text}`;
+ const wait=()=>new Promise(r=>setTimeout(r,1000)),said=async(...between)=>{const g=live(t,UNSEEDED);g.hook.enabled=true;feed(g,drawn(1,80,a));g.hook.deliverSource(a,'live');await wait();feed(g,...between);g.hook.deliverSource(b,'live');await wait();return g.events.map(m=>m.hookSource).filter(Boolean);};
+ assert.deepEqual(await said('cleared=1',drawn(2,80,b)),[a,b]);
+ assert.deepEqual(await said('cleared=1'),[a,b],'文字流比引擎的记录先到');
+ assert.deepEqual(await said(drawn(2,120,b)),[a,a+b]);
+});
 test('快进停下时文字流丢了屏幕上那一句：按引擎记录补交，只交一次；文字流给过的不重复',async t=>{
  const g=live(t,UNSEEDED);g.hook.enabled=true;const said=()=>g.events.map(m=>m.hookSource).filter(Boolean),wait=()=>new Promise(r=>setTimeout(r,800));
  const drawn=(n,text)=>`shown=${n} at=0 canvas=1280,720 size=24 color=ffffffff pen=${row([...text].length,100,80)} text=${text}`;

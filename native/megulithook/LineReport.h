@@ -66,14 +66,24 @@ namespace LineReport
     s.erase(std::remove_if(s.begin(), s.end(), [](wchar_t c) { return c == L'\n' || c == L'\r' || c == L' ' || c == L'　'; }), s.end());
     return s;
   }
+  /* 「…してください」, not the polite past of a character's line (「お越しくださいました」) */
+  static bool Asks(const std::wstring &s)
+  {
+    for (size_t at = s.find(L"ください"); at != std::wstring::npos; at = s.find(L"ください", at + 1)) if (s.compare(at + 4, 2, L"まし") && s.compare(at + 4, 2, L"ます")) return true;
+    return false;
+  }
   /* A question of the game's own windows (「セーブしますか？」), or its log (a text with a sentence in it that was just read): neither is
      the dialogue. Asked only of a component that is not known as one: a character's question is said where the lines are. */
+  static bool Logged(const std::wstring &s)
+  {
+    for (auto &read : Read16) if (read.size() >= 6 && s.find(read) != std::wstring::npos) return true;
+    return false;
+  }
   static bool SystemText(const std::wstring &shown)
   {
     const std::wstring s = Flat(shown);
-    if (s.empty() || s.back() == L'？' || s.back() == L'?' || s.find(L"ください") != std::wstring::npos) return true;
-    for (auto &read : Read16) if (read.size() >= 6 && s.find(read) != std::wstring::npos) return true;
-    return false;
+    if (s.empty() || s.back() == L'？' || s.back() == L'?' || Asks(s)) return true;
+    return Logged(s);
   }
   static void Remember(const std::wstring &shown)
   {

@@ -105,7 +105,7 @@ static void Begin(void *box, bool typing) {
 }
 static void End() {
   const DWORD now = GetTickCount(); void *box = Now; Now = nullptr; int view[4] = {}; Get(0x0ba2, view);
-  Boxes.drawn(box, Ink.size(), Typing, now);
+  Boxes.drawn(box, Ink.size(), Typing, now, Ink.empty() ? nullptr : &Ink.front());
   if (box != Boxes.dialogue) {
     if (Ink.empty() || Placed.empty()) return;
     const BodyPage::Reading r = LightVnText::Over(Ink, Placed); if (!r.n) return;

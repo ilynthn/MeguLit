@@ -233,11 +233,15 @@
    layer.style.removeProperty('--mg-choice-ruby-px');layer.classList.remove('megulit-choice-ruby-none');
    /* one text size for every option, from the lowest row (OCR boxes differ by a few pixels; CLANNAD drew one option larger) */const low=Math.min(...current.items.map(it=>mapBox(it,current.sw,current.sh,info,dpr).height));
    coverLine(current.items.map(it=>mapBox(it,current.sw,current.sh,info,dpr)));
+   /* 2026-12-24 (戦国ランス（战国兰斯）: 18 px options 32 px apart) options the engine places, with no room between them for a translation and
+      the next one's reading: all the translations follow their options on the row */
+   const boxesNow=current.drawn?current.items.map(it=>mapBox(it,current.sw,current.sh,info,dpr)):[],lowSize=Math.max(10,low*.86);
+   const crowded=boxesNow.some((a,i)=>boxesNow.some((c,j)=>j!==i&&c.y>a.y+a.height/2&&c.x<a.x+a.width&&c.x+c.width>a.x&&c.y-a.y-a.height<Math.max(12,lowSize*.8)*cnScale(p)*1.25+lowSize*.5));
    current.items.forEach((item,i)=>{
     let node=nodes[i];if(!node){node=d.createElement('div');node.className='megulit-choice';node.innerHTML='<div class="megulit-choice-jp"></div><div class="megulit-choice-cn"></div>';layer.append(node);}
     const box=mapBox(item,current.sw,current.sh,info,dpr),size=Math.max(10,low*.86);
     node.style.cssText='left:'+box.x+'px;top:'+box.y+'px;width:'+box.width+'px;height:'+box.height+'px;font-size:'+size+'px;font-family:'+(p.japaneseFont?'"'+String(p.japaneseFont).replace(/"/g,'')+'",':'')+'sans-serif';
-    const next=current.items.slice(i+1).find(o=>o.y0>item.y0),gap=next?mapBox(next,current.sw,current.sh,info,dpr).y-(box.y+box.height):Infinity;/* an option OCR could not box may sit right under: then the translation stays on the row */node.classList.toggle('megulit-choice-side',gap<size*.8*1.25*.5||current.unboxed>0&&!next);const prev=current.items.slice(0,i).reverse().find(o=>o.y0<item.y0),before=prev?box.y-(mapBox(prev,current.sw,current.sh,info,dpr).y+mapBox(prev,current.sw,current.sh,info,dpr).height):Infinity;node.classList.toggle('megulit-choice-tight',Math.min(gap,before)<size*.3);
+    const next=current.items.slice(i+1).find(o=>o.y0>item.y0),gap=next?mapBox(next,current.sw,current.sh,info,dpr).y-(box.y+box.height):Infinity;/* an option OCR could not box may sit right under: then the translation stays on the row */node.classList.toggle('megulit-choice-side',crowded||gap<size*.8*1.25*.5||current.unboxed>0&&!next);const prev=current.items.slice(0,i).reverse().find(o=>o.y0<item.y0),before=prev?box.y-(mapBox(prev,current.sw,current.sh,info,dpr).y+mapBox(prev,current.sw,current.sh,info,dpr).height):Infinity;node.classList.toggle('megulit-choice-tight',Math.min(gap,before)<size*.3);
     const original=!current.studyMenu&&!!item.displayText&&item.displayText!==item.text;node.classList.toggle('megulit-choice-original',original);
     const jp=node.querySelector('.megulit-choice-jp');
     if(current.studyMenu){delete jp.dataset.text;jp.innerHTML=rubyHtml(item.displayText||item.text,rubyOn()?translations[i]?.displayRuby:[]);}
@@ -272,11 +276,12 @@
      reading of half that size was printed over the option above and over its own glyphs, 「に」 showed under the first option) options
      that come with their own rows are drawn on the game's glyph places, so a reading takes the room the game left: from the ink of the
      option above to the ink of its own glyphs (a glyph's box has a little room over and under its ink), at one size for the whole
-     list; under 6 px no option gets one. draw.placedRubyFit, as for the rows of a line (gal.js). */
+     list; under 6 px no option gets one. draw.placedRubyFit, as for the rows of a line (gal.js).
+     `drawn`: the engine said where the option's glyphs are, not OCR (AliceSoft, core/alice-draw.cjs): the same, without a row. */
   function rubyRows(info,dpr,p){
    const nodes=[...layer.children].slice(0,current.items.length),jps=nodes.map(n=>n.querySelector('.megulit-choice-jp'));
    for(const jp of jps)jp?.style.removeProperty('--mg-choice-ruby-fit-y');
-   if(w.MeguLitProfile?.get?.('draw.placedRubyFit',false)!==true||!current.items.every(i=>Array.isArray(i.row)))return;
+   if(w.MeguLitProfile?.get?.('draw.placedRubyFit',false)!==true||!current.drawn&&!current.items.every(i=>Array.isArray(i.row)))return;
    const boxes=current.items.map(it=>mapBox(it,current.sw,current.sh,info,dpr)),own=num(p.choiceRubyY,0);
    let size=Infinity;
    const bands=jps.map((jp,i)=>{const rts=jp?[...jp.querySelectorAll('rt')]:[];if(!rts.length)return null;
@@ -327,9 +332,9 @@
    const buttonGeometry=value?.buttonGeometry===true;
    if(!Array.isArray(value?.items)||(!geometryPending&&!buttonGeometry&&!(value.sw>0&&value.sh>0))){clear();return;}
    const items=value.items.filter(i=>typeof i?.text==='string'&&i.text&&(buttonGeometry||geometryPending||i.x1>i.x0&&i.y1>i.y0)).slice(0,12);if(!items.length){clear();return;}
-   const {studyMenu,languages}=value;
+   const {studyMenu,languages}=value,drawn=value.drawn===true;
    const nextKey=JSON.stringify([translationOn(),studyMenu?languages:b.translationTarget?.(),studyMenu,rubyOn(),...items.map(i=>[i.text,i.displayText,i.choiceGroup,i.target])]);
-   const next={items,studyMenu,languages,geometryPending,buttonGeometry,sw:value.sw,sh:value.sh,unboxed:Number(value.unboxed)||0};
+   const next={items,studyMenu,languages,geometryPending,buttonGeometry,drawn,sw:value.sw,sh:value.sh,unboxed:Number(value.unboxed)||0};
    const geometry=JSON.stringify(next);
    if(!refresh&&nextKey===key&&geometry===layoutKey)return;
    layoutKey=geometry;current=next;

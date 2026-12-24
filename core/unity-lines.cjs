@@ -18,6 +18,7 @@
 const TP = require('./text-paths.cjs');
 
 const ROLES = new Set(['line', 'name']);
+const PLATE = 910001; // the game's own name plate among the reader's extra rows
 const MAX_CELLS = 4000;
 const CLOSED = /[。！？!?」』）)♪】〉》…―—]\s*$/u;
 const KANJI = /[㐀-鿿々〆ヶ]/u;
@@ -26,9 +27,9 @@ function cellsOf(field) {
   const cells = [];
   for (const part of field.split(';')) {
     if (!part) continue;
-    const m = /^(-?\d+),(-?\d+),(\d+),(\d+),([0-9a-f]{1,4})(r?)$/.exec(part);
+    const m = /^(-?\d+),(-?\d+),(\d+),(\d+),([0-9a-f]{1,4})(r?)(?:,([0-9a-f]{6}))?$/.exec(part);
     if (!m) return null;
-    cells.push({ rect: m.slice(1, 5).map(Number), ch: String.fromCharCode(parseInt(m[5], 16)), reading: m[6] === 'r' });
+    cells.push({ rect: m.slice(1, 5).map(Number), ch: String.fromCharCode(parseInt(m[5], 16)), reading: m[6] === 'r', ...(m[7] && { color: '#' + m[7] }) });
   }
   return cells;
 }
@@ -64,7 +65,7 @@ function layout(cells) {
     if (c.ch === '\n') { row++; continue; }
     const last = chars.at(-1);
     if (last && /^[\ud800-\udbff]$/.test(last.ch) && /^[\udc00-\udfff]$/.test(c.ch)) { last.ch += c.ch; continue; }
-    chars.push({ ch: c.ch, rect: c.rect, row });
+    chars.push({ ch: c.ch, rect: c.rect, row, ...(c.color && { color: c.color }) });
   }
   /* the mark a game blinks behind its text while it waits for a click */
   while (chars.length > 1 && /^[▼▽▾▿▶▷►]$/.test(chars.at(-1).ch)) chars.pop();
@@ -125,11 +126,26 @@ function sentences(state, report, chars) {
   return pieces;
 }
 
+/* the words the game draws in another colour than the line, as ranges of the text (rich-text.cjs richTextColors) */
+function colorsOf(own) {
+  const spans = [];
+  let at = 0;
+  own.forEach((c, i) => {
+    if (i && c.row > own[i - 1].row) at++;
+    const last = spans.at(-1), start = at;
+    at += c.ch.length;
+    if (!c.color) return;
+    if (last?.color === c.color && last.end === start) last.end = at; else spans.push({ start, end: at, color: c.color });
+  });
+  return spans;
+}
+
 function record(report, chars, ruby, piece) {
   const own = chars.slice(piece.start, piece.end);
   const text = own.map((c, i) => (i && c.row > own[i - 1].row ? '\n' : '') + c.ch).join('');
   const spans = ruby.filter(([s, n]) => s >= piece.start && s + n <= piece.end).map(([s, n, r]) => [s - piece.start, n, r]);
-  return { engine: 'unity', line: piece.line, hidden: report.hidden, sw: report.sw, sh: report.sh, em: report.em, color: report.color,
+  const colors = colorsOf(own);
+  return { engine: 'unity', line: piece.line, hidden: report.hidden, ...(colors.length && { colors }), sw: report.sw, sh: report.sh, em: report.em, color: report.color,
     rects: own.map(c => c.rect), text, ...(TP.validRuby(spans, text, own.length) ? { ruby: spans } : {}) };
 }
 const cleared = (line, more = {}) => ({ engine: 'unity', line, hidden: false, sw: 1, sh: 1, rects: [], text: '', ...more });
@@ -171,12 +187,23 @@ function receive(hooks, raw) {
   if (hooks.unityLines?.pid !== pid) hooks.unityLines = { pid };
   const artemis = hooks.profile?.engine === 'artemis', canvas = artemis ? require('./engine-text-rows.cjs').canvasOf(hooks, 'artemis') : null;
   for (const r of feed(hooks.unityLines, raw)) {
+    /* the name plate the game goes on drawing itself: only its place counts, a translation above the line keeps off it */
+    if (r.role === 'name' && !artemis) {
+      const plate = hooks.unityLines.plate;
+      if (r.rects.length && !r.hidden) {
+        hooks.unityLines.plate = true;
+        hooks.glyphExtra({ type: 'hookGlyphExtra', state: 'placed', kind: 'n', id: PLATE, game: true, text: r.text.replace(/\n/g, ''), rects: r.rects, canvas: [r.sw, r.sh] });
+        continue;
+      }
+      if (plate) { hooks.unityLines.plate = false; hooks.glyphExtra({ type: 'hookGlyphExtra', state: 'gone', id: PLATE }); }
+    }
     if (artemis) {
       r.engine = 'artemis';
       /* 1x1: places in the picture the engine composes. Any other size is the window's, which the engine had already fitted them to */
       if (r.sw === 1 && r.rects.length) [r.sw, r.sh] = canvas || hooks.layoutClient() || [r.sw, r.sh];
       if (r.role !== 'name' && r.rects.length) { hooks.layoutNotNeeded('artemis'); hooks.layoutFound('artemis'); }
     }
+    hooks.unityLines.colors = { text: r.text, spans: r.colors || [] }; // read by engine-lines.cjs with this record
     hooks.charRects(TP.formatChars(r));
   }
 }
