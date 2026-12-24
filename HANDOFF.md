@@ -45,7 +45,6 @@
 |---|---|---|---|---|---|
 | RRFZ | 账号同步：一台标的掌握程度被另一台的旧状态盖掉 | — | rrfz/sync-keep-word-status | 12-24 | 在做 |
 | RRFZ | 文库：EPUB 里写在 svg 里的插图导入后不见 | — | rrfz/epub-svg-images | 12-24 | 在做 |
-| RRFZ | 文库：UTF-8 的 TXT 坏一个字节就整本乱码 | — | rrfz/txt-damaged-utf8 | 12-24 | 在做 |
 | RRFZ | 文库：TXT 开头的目录变成一串空章节 | — | rrfz/txt-contents-chapters | 12-24 | 在做 |
 | RRFZ | 注音：「金を払え」读 かね，「側にいて」读 そば | — | rrfz/kane-reading | 12-24 | 在做 |
 | 魚魚棟 · Claude | 没有种子的游戏通用层：屏幕上游戏没在画的字不显示也不翻译、阅读层不画出游戏窗口、渐变字风格下破折号画成两条、第一句缺失与选错流、TyranoScript 新句闪原文、RPG Maker 关开显示后原文不重新藏、自动校准自己降成读模式 | — | t3/generic-onscreen-rules | 12-23 | 已合并 PR #2686 |
