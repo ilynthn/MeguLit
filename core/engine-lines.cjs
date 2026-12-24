@@ -6,9 +6,13 @@
    a sentence of another component, or one the engine reader lost, still reaches the reader through its stream. Streams run ahead
    of the screen, so other words wait HOLD_MS for the engine to report them. Until the engine reported its first sentence the
    streams are read as before, and again from the moment it stops: its reader says it cannot follow a sentence (or the game's
-   screens at all, ToMe_RENPY lost / miss), or a stream's words went unreported (a scene whose text stands somewhere else). */
+   screens at all, ToMe_RENPY lost / miss), or a stream's words went unreported (a scene whose text stands somewhere else).
+   RPG Maker XP, VX and VX Ace (RGSS) are the exception to that last rule: the script in the game reports every message, and what else
+   the streams carry there is one letter drawn five times over (a shadow, the 国 the engine measures a row with) and the names of
+   fonts. 2026-12-24 such a string took the place of the sentence on the screen in two games. */
 const Profiles = require('./profiles/index.cjs');
 const OWN = Symbol('a sentence the engine laid out'), WAITED = Symbol('the engine had its time to report these words');
+const SOLE = 'rgss';
 const KEPT = 64, RECENT = 8, HOLD_MS = 400;
 const flat = text => String(text || '').replace(/[\s\u200b\ufeff]/gu, '');
 /* the words of a stream's text without its tags, the readings Ren'Py sets over a word ({rt}, {art}) and the places a script fills in */
@@ -28,16 +32,47 @@ function run(hooks) {
   return pid > 0 && enabled(hooks) && hooks.engineLineRun?.pid === pid ? hooks.engineLineRun : null;
 }
 
+/* 2026-12-24 (Artemis live): the game's log lays every sentence out in a text layer of its own. Three of them were taken for the options of a
+   choice, and drawn over the game after the log was closed, in the line's place. A sentence that was read is no option (past), and options
+   that were found while the line was away belong to the page that is closed when the line comes back (receive). */
+const PAST = 4096;
+function note(hooks, text) {
+  if (!enabled(hooks)) return;
+  const pid = hooks.gamePid?.(), past = hooks.enginePast?.pid === pid ? hooks.enginePast : hooks.enginePast = { pid, texts: new Set() };
+  past.texts.add(flat(text));
+  if (past.texts.size > PAST) past.texts.delete(past.texts.values().next().value);
+}
+const past = (hooks, text) => enabled(hooks) && hooks.enginePast?.pid === hooks.gamePid?.() && hooks.enginePast?.texts.has(flat(text)) === true;
+
 /* A parsed record. The same sentence is reported again when it moves, is hidden or comes back after a menu: it is read once,
    and once more when it grew (a click wait inside the sentence). */
 function receive(hooks, record) {
   const pid = hooks.gamePid?.();
-  if (!(pid > 0) || !enabled(hooks) || record.engine === 'gpu' || !record.rects?.length || !record.text?.trim()) return;
+  if (!(pid > 0) || !enabled(hooks) || record.engine === 'gpu') return;
+  if (!record.rects?.length || !record.text?.trim()) {
+    const state = hooks.engineLineRun;
+    if (state?.pid === pid && record.role !== 'name') state.away = { choices: !!hooks.state?.hookChoices };
+    return;
+  }
   if (hooks.engineLineRun?.pid !== pid) hooks.engineLineRun = { pid, said: new Map() };
   const { said } = hooks.engineLineRun, key = record.engine + ':' + record.line, before = said.get(key);
-  hooks.engineLineRun.quiet = false;
+  hooks.engineLineRun.quiet = false; hooks.engineLineRun.sole = record.engine === SOLE;
   if (hooks.engineLineRun.lost !== 'run') hooks.engineLineRun.lost = '';
-  if (before === record.text) return;
+  const away = hooks.engineLineRun.away; hooks.engineLineRun.away = null;
+  if (before === record.text) {
+    if (!away) return;
+    const state = hooks.engineLineRun;
+    if (!away.choices && hooks.state?.hookChoices) hooks.clearChoices('the line is back on the screen');
+    /* what a stream said meanwhile (the hint of a button on the settings page) is not the line; the last sentence of the page is */
+    drop(state); state.back = record;
+    queueMicrotask(() => {
+      if (state.back !== record || hooks.engineLineRun !== state) return;
+      state.back = null;
+      if (flat(hooks.lastSource) !== flat(record.text)) hooks.deliverSource(hooks.originalTextFor(record.text), 'live', '', 0, { [OWN]: true });
+    });
+    return;
+  }
+  hooks.engineLineRun.back = null;
   said.delete(key); said.set(key, record.text);
   if (said.size > KEPT) said.delete(said.keys().next().value);
   const { held } = hooks.engineLineRun;
@@ -79,6 +114,7 @@ function shouldBlock(hooks, message, origin) {
   const state = run(hooks);
   if (!state || typeof message?.text !== 'string') return false;
   if ([...state.said.values()].slice(-RECENT).some(sentence => repeats(message.text, sentence))) return true;
+  if (state.sole && !state.lost) return true;
   if (origin || message[WAITED] || state.lost || state.quiet) return false;
   drop(state);
   const held = state.held = { message, timer: null };
@@ -92,4 +128,5 @@ function shouldBlock(hooks, message, origin) {
   return true;
 }
 
-module.exports = { spoken, receive, lost, shouldBlock, enabled, active, HOLD_MS };
+const own = message => message?.[OWN] === true;
+module.exports = { note, past, own, spoken, receive, lost, shouldBlock, enabled, active, HOLD_MS };

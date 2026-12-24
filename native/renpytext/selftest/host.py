@@ -440,7 +440,7 @@ def follow(fakes, ctl, control, out):
             n = node.pop()
             drawn += [d for d in n.render_of]
             node.extend(e[0] for e in reversed(n.children))
-        steps.append([name, out[:], [d.text_parameter for d in drawn if d not in cache or cache[d].alpha != 0.0]])
+        steps.append([name, out[:], [d.text_parameter[:1] if getattr(d, 'slow', False) else d.text_parameter for d in drawn if d not in cache or cache[d].alpha != 0.0]])
         del out[:]
 
     def say(name, who, what, texts, show=say_show):
@@ -500,6 +500,7 @@ def follow(fakes, ctl, control, out):
         say('nvl %d' % (i + 1), None, rows[i].text_parameter, [(t, (60, 100 + 40 * k)) for k, t in enumerate(rows[:i + 1])], nvl_show_core)
     store.nvl_list = [('n', t.text_parameter, {}) for t in rows]
     say('nvl scrolled', None, rows[3].text_parameter, [(t, (60, 100 + 40 * k)) for k, t in enumerate(rows[1:])], nvl_show_core)
+    rows[3].slow = True  # the game is still typing its newest sentence
     hide[0] = False
     frame('hide off')
     hide[0] = True

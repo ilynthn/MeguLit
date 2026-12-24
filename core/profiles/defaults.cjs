@@ -706,6 +706,10 @@ module.exports={
      ArtemisBody.h, control line '#layerhide'), so the engine keeps its words and the sentence on screen comes back at once when the
      hide ends. false = the kernel: the layout call gets blanks and the line comes back with the next one */
   artemisLayerHide:false,
+  /* 2026-12-24 (Artemis, a game nobody calibrated; needs artemisLayerHide): the characters of the dialogue layer and their places are
+     read off the engine's own rows and reported, and the layer is hidden as soon as they were (native/megulithook/ArtemisLines.h,
+     control line '#layerlines'). false = the kernel: the text streams are the line */
+  artemisLines:false,
  },
  /* 2026-11-21 (owner: 英文学习模式 + 多语言译文) settings that depend on the language of the game's text, one block per BCP 47 tag
     ('ja', 'en', 'zh-Hans'): {annotation:'ruby'|'ipa'|'pinyin'|'none', pairing:'script'|'patch'|'machine'|'none', dictionary:<id>,
