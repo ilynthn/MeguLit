@@ -68,7 +68,7 @@ test('real engine profiles keep the legacy live bindings and never opt in by eng
  fs.writeFileSync(path.join(dir,'game','scene','start.txt'),'葵:今日はいい天気だね;');
  const live=JSON.stringify({live:true});
  const expected=[
-  ['KiriKiri','kirikiri'],['Artemis','artemis',live],['BGI','bgi'],
+  ['KiriKiri','kirikiri'],['Artemis','artemis',live],['BGI','bgi',JSON.stringify({exe})],
   ['SiglusEngine','siglus-pck',live],['YU-RIS','yuris',live],['CatSystem2','catsystem2',live],
   ['Will ARCG',null],['DDSystem',null],['Wolf RPG',null],['Unity (Yarn Spinner)',null],['WebGAL',null]
  ];

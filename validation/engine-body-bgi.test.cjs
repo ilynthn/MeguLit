@@ -120,3 +120,28 @@ test('一次点击出两条（掲示板的投稿者行和正文），文字流�
  await new Promise(r=>setTimeout(r,800));
  assert.deepEqual(lines(),['名無しの生徒','予言って。'],'之后不再回头补交前一条');
 });
+
+test('选项是图片、剧本选完又跳回同一组选项（共通の教室選択）：画面上认出剧本的选项就给出整组，读错一两个字也算',t=>{
+ const {ScriptLineSync}=require('../core/script-line-sync.cjs');
+ const labels=['自分の教室へ','体育館へ','高島の教室へ','屋上へ'];
+ const rows=['何かあったのかな？','教室に来てみたが、誰もいなかった……。'].map((text,index)=>({text,index,kind:'narration'}));
+ const choice={id:'room',after:0,options:labels.map(text=>({text}))};
+ const seen=lines=>lines.map((text,i)=>({text,x:100,y:300+i*120,w:300,h:40}));
+ const at=(others=[])=>{const g=live(t,UNSEEDED);g.hook.enabled=true;
+  g.hook.scriptSync=new ScriptLineSync([{records:rows,choices:[choice,...others]}]);
+  g.hook.scriptSync.observe(rows[1].text);const shown=[];g.hook.showScriptChoice=x=>shown.push(x.options.map(o=>o.text));
+  return {g,shown,ocr:lines=>{g.hook.ocrLine({source:'ocr',id:lines.join(),visible:true,once:true,text:lines.join('\n'),rows:seen(lines),sw:1280,sh:960,others:3});g.hook.ocrFlush();}};};
+ const read=['自ラ分=の。。。,教ラ室ーへ','体育館へ','局島の教室へ'];
+ const a=at();a.g.hook.pageEmptied();assert.deepEqual(a.shown,[],'只凭清页不猜选项');
+ a.ocr(read);assert.deepEqual(a.shown,[labels]);
+ const b=at();b.ocr(read);assert.deepEqual(b.shown,[],'台词还在画面上时不认');
+ const c=at();c.g.hook.pageEmptied();c.ocr(['体育館へ','設定','終了']);assert.deepEqual(c.shown,[],'只对上一项不算');
+ const d=at([{id:'other',after:0,options:['体育館へ','高島の教室へ','校門へ'].map(text=>({text}))}]);
+ d.g.hook.pageEmptied();d.ocr(read);assert.deepEqual(d.shown,[],'两组不同的选项都对得上就不猜');
+});
+
+test('快进松开时最后一句已经先给出来过：停下后照样查它后面的选项',t=>{
+ const g=live(t,UNSEEDED);let asked=0;g.hook.choiceAfterPage=()=>asked++;
+ const S={held:null,count:0,last:1};g.hook.emptiedAt=2;g.hook.state.hookSourcePreview=true;
+ g.hook.flushSkipBurst(S,false);assert.equal(asked,1);
+});

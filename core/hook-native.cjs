@@ -1071,6 +1071,7 @@ class HookNative{
   for(const [id,it] of O.shown)if((O.done.has(id)&&(!notice||it.once))||now-(it.seenAt||0)>OCR_LINE_STALE_MS)O.shown.delete(id);
   const visible=[...O.shown.values()];
   const confirmed=this.ocrConfirmedNotice(visible,now);
+  if(this.choiceOnPicture(visible))return;
   const items=visible.filter(it=>!O.done.has(it.id)&&(!confirmed||it.once));
   if(items.length>=OCR_LINE_MAX_BLOCKS){this.trace('ocr lines skipped: '+items.length+' text groups at once (menu or settings page)');for(const it of items)if(it.once){O.done.add(it.id);O.shown.delete(it.id);}return;}
   let wait=0;const take=[];
@@ -1335,9 +1336,18 @@ class HookNative{
     (素晴らしき日々: pictures, no text of theirs is ever drawn). The labels are the script's; where they stand is still looked for */
  pageEmptied(){this.emptiedAt=this.now();if(!this.skipBurst?.held)this.choiceAfterPage();/* a skipped line: once it is delivered (flushSkipBurst) */}
  choiceAfterPage(){
-  const group=this.scriptSync?.choiceAfterLine();if(!group)return;
+  const group=this.scriptSync?.choiceAfterLine();if(group)this.showScriptChoice(group,'choice after the page');
+ }
+ showScriptChoice(group,why){
   const options=group.options.map(o=>o.text);
-  this.trace('choice after the page '+JSON.stringify(options));this.requestChoices(0,false,null,{options,display:options,group});
+  this.trace(why+' '+JSON.stringify(options));this.requestChoices(0,false,null,{options,display:options,group});
+ }
+ /* the engine drew the page away and the picture holds the script's own option labels */
+ choiceOnPicture(items){
+  if(!this.emptiedAt||this.state.hookChoices?.items?.length||items.some(it=>it.dialogSeen))return false;
+  const rows=items.flatMap(it=>it.rows.length?it.rows:[{text:it.text}]).sort((a,b)=>(+a.y||0)-(+b.y||0)).map(r=>String(r.text||''));
+  const group=this.scriptSync?.choiceOnPicture?.(rows);if(!group)return false;
+  this.showScriptChoice(group,'choice read on the picture');return true;
  }
  requestChoices(round,resetButtons=false,buttons=null,scriptPanel=null){if(this.state.hookChoices?.buttonGeometry&&!resetButtons)return;
   const options=scriptPanel?.display||this.naninovelOptions||this.choiceFilter(round>0&&this.choiceOptions?this.choiceOptions:this.choice?.options());
@@ -2290,8 +2300,9 @@ class HookNative{
   if(held&&held.sequence===this.state.hookSequence){
    this.trace('skip burst settled; skipped='+(count-1)+(preview?' (preview)':''));
    this.emitSource(held.text,held.origin,'',0,held.authority,preview);
-   if(!preview&&this.emptiedAt>=S.last)this.choiceAfterPage();
   }
+  /* the line may have been shown already as the preview */
+  if(!preview&&(held||this.state.hookSourcePreview)&&this.emptiedAt>=S.last)this.choiceAfterPage();
   if(!preview&&this.state.hookSourcePreview)this.notify({hookSourcePreview:false});
  }
  /* E270 (user, ATRI: one line was often typed out twice): games re-send the shown line when the voice ends or the

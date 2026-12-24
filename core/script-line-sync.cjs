@@ -2,6 +2,16 @@
 'use strict';
 const {isDeepStrictEqual} = require('node:util');
 const key = text => String(text || '').normalize('NFC').replace(/\s+/gu,'');
+/* how many single-character edits turn one label into the other */
+const edits = (a,b) => {
+  let row = Array.from({length:b.length+1},(_,i)=>i);
+  for (let i=1;i<=a.length;i++) {
+    const next=[i];
+    for (let j=1;j<=b.length;j++) next[j]=Math.min(row[j]+1,next[j-1]+1,row[j-1]+(a[i-1]===b[j-1]?0:1));
+    row=next;
+  }
+  return row[b.length];
+};
 const labels = option => [option.text,...Object.values(option.langs || {})];
 const isBody = row => row?.kind === 'dialogue' || row?.kind === 'narration' || row?.kind === 'monologue' ||
   (row?.kind === 'unknown' && row.role === 'body');
@@ -538,6 +548,33 @@ class ScriptLineSync {
     if (after.length !== 1 || after[0].partial) return null;
     const options = after[0].options.filter(o=>!o.conditional);
     return options.length>=2 ? {...after[0],options} : null;
+  }
+  /* the choice group whose labels the picture shows, read by the OCR (素晴らしき日々: the options are pictures, and the script comes back
+     to the same choice after each of them, so no line stands right before it): at least two rows, and half of the options, are its
+     labels in the script's order, one of them read exactly. Groups with the same labels are one screen to the reader; two different
+     ones are no answer. */
+  choiceOnPicture(rows) {
+    const letters = t => [...key(t).replace(/[^\p{L}\p{N}]/gu,'')];
+    const seen = rows.map(letters).filter(k=>k.length>1), hits = [];
+    for (const g of this.groups) {
+      const options = g.partial ? [] : g.options.filter(o=>!o.conditional);
+      if (options.length<2) continue;
+      const names = options.map(o=>labels(o).map(letters).filter(n=>n.length));
+      let last=-1, found=0, exact=false, ordered=true;
+      for (const k of seen) {
+        /* a row is the option it is nearest to: 「局島の教室へ」 is 高島の教室へ, not 自分の教室へ */
+        const far = names.map(list=>Math.min(...list.map(n=>{const d=edits(n,k);return d<=Math.floor(n.length/3)?d:Infinity;})));
+        const best = Math.min(...far), at = far.indexOf(best);
+        if (best===Infinity || far.lastIndexOf(best)!==at) continue;
+        if (at<=last) ordered=false;
+        last=at; found++;
+        if (!best && k.length>2) exact=true;
+      }
+      if (ordered && exact && found>1 && found*2>=options.length) hits.push({...g,options});
+    }
+    const unit = g => g.options.map(o=>key(o.text)).join('\n');
+    if (!hits.length || hits.some(g=>unit(g)!==unit(hits[0]))) return null;
+    return hits.find(g=>g.after===this.position) || hits[0];
   }
   /* the choice group the script puts right after the current line, when `text` (a side copy of the page) holds every one of its
      option labels after that line's own text (ライムライト・レモネードジャム: 「…どちらとも、余裕はなさそうだけど……。陽見さん莉々子陽見さん莉々子」);
