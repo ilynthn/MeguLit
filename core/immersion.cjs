@@ -119,7 +119,8 @@ class Immersion{
     screen, and the layer showed before the game drew a single character. While the layer is auto-hidden, a new line
     shows it only once something proves it is on screen (wait marker, dialog box, engine signal, scene) or after
     0.7 s at the latest, so games without those signals still show it. */
- showWhenDrawn(){if(!this.enabled||this.visible){this.set(true,'','line');return;}this.showAt=this.now()+700;}
+ /* engineDrew (reader service, draw.engineBody): the engine has already said where the line it left undrawn stands on its page */
+ showWhenDrawn(){if(!this.enabled||this.visible||!this.sceneHidden&&this.skipAt==null&&this.engineDrew?.()===true){this.set(true,'','line');return;}this.showAt=this.now()+700;}
  /* 2026-12-23 (塩味の夢の中（在咸味的梦中）, TyranoScript: the reader's text went away in the middle of every sentence) a page that reports its line
     while it types (page.lineAhead) clears it and types the next one at once, while its text arrives as a source only when it is typed out. The
     clear alone hid the reader 350 ms into the typing, and the game's text is hidden: nobody drew the sentence. The page drawing a

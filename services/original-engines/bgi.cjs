@@ -137,10 +137,12 @@ function gapAlign(a,b,v,pa,pb,na,nb,res,added,rewritten=[]){const n=na-pa-1,m=nb
   const w=dp(zs,js,.3);for(const [x,y] of w)put(zs[x],js[y]);zs.forEach((i,x)=>{if(!w.some(p=>p[0]===x))(w.length===js.length?added:rewritten).push(pa+1+i);});};
  const js=[];for(let j=0;j<m;j++)js.push(j);fill(zi,js);}
 const bridge=require('./rust-reader.cjs');
+/* an archive of pictures or sound kept in a folder beside the game (a backup of the originals) does not make its scripts doubtful */
+function holdsScripts(file){try{return (arcIndex(file)||[]).some(e=>isScript(kit.readAt(file,e.offset,Math.min(e.size,32))));}catch{return true;}}
 function sources(dir,options){
- const arcs=arcFiles(dir), patches=require('../original-text.cjs').collect(dir);
+ const arcs=arcFiles(dir), patches=require('../original-text.cjs').collect(dir,3,options?.exe);
  const loose=[...patches.files.values()].filter(f=>!path.extname(f.name));
- const extra=patches.dirs.flatMap(d=>arcFiles(d)).filter(f=>!arcs.includes(f));
+ const extra=patches.dirs.flatMap(d=>arcFiles(d)).filter(f=>!arcs.includes(f)&&(!options?.exe||holdsScripts(f)));
  const programs=[];
  if(options?.fields){
   for(const d of new Set([dir,...arcs.map(f=>path.dirname(f))]))programs.push(...kit.files(d,{name:/^sysprg\.arc$/i}));

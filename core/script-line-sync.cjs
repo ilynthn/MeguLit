@@ -530,6 +530,15 @@ class ScriptLineSync {
       }
     }
   }
+  /* the one choice group right after the current line, its conditional options left out; null when the script says anything else */
+  choiceAfterLine() {
+    const row = this.currentRow || this.rows[this.position];
+    if (!isBody(row)) return null;
+    const after = this.groups.filter(g=>g.after===this.position);
+    if (after.length !== 1 || after[0].partial) return null;
+    const options = after[0].options.filter(o=>!o.conditional);
+    return options.length>=2 ? {...after[0],options} : null;
+  }
   /* the choice group the script puts right after the current line, when `text` (a side copy of the page) holds every one of its
      option labels after that line's own text (ライムライト・レモネードジャム: 「…どちらとも、余裕はなさそうだけど……。陽見さん莉々子陽見さん莉々子」);
      the line's own words never count (「陽見さんに伝えるか、莉々子に伝えるか」 names both options one line earlier) */

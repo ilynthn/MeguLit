@@ -1331,6 +1331,14 @@ class HookNative{
   }
   /* a side text gives its choice once: the line after the player picked must not bring it back */if(this.lastAuxText?.text===text)this.lastAuxText=null;
   this.trace('choice options after the script line '+JSON.stringify(options));this.requestChoices(0,false,null,{options,display:options,group});return true;}
+ /* the engine emptied the window of a line its script puts a choice right after: the choice is up, whether its options are text or pictures
+    (素晴らしき日々: pictures, no text of theirs is ever drawn). The labels are the script's; where they stand is still looked for */
+ pageEmptied(){this.emptiedAt=this.now();if(!this.skipBurst?.held)this.choiceAfterPage();/* a skipped line: once it is delivered (flushSkipBurst) */}
+ choiceAfterPage(){
+  const group=this.scriptSync?.choiceAfterLine();if(!group)return;
+  const options=group.options.map(o=>o.text);
+  this.trace('choice after the page '+JSON.stringify(options));this.requestChoices(0,false,null,{options,display:options,group});
+ }
  requestChoices(round,resetButtons=false,buttons=null,scriptPanel=null){if(this.state.hookChoices?.buttonGeometry&&!resetButtons)return;
   const options=scriptPanel?.display||this.naninovelOptions||this.choiceFilter(round>0&&this.choiceOptions?this.choiceOptions:this.choice?.options());
   if(!options){this.trace('choice candidates too few n='+(this.choice?.items.length||0));return;}
@@ -2282,6 +2290,7 @@ class HookNative{
   if(held&&held.sequence===this.state.hookSequence){
    this.trace('skip burst settled; skipped='+(count-1)+(preview?' (preview)':''));
    this.emitSource(held.text,held.origin,'',0,held.authority,preview);
+   if(!preview&&this.emptiedAt>=S.last)this.choiceAfterPage();
   }
   if(!preview&&this.state.hookSourcePreview)this.notify({hookSourcePreview:false});
  }
@@ -2363,7 +2372,8 @@ class HookNative{
  emitSource(text,origin,engine='',nativeLine=0,authority,preview=false){if(require('./source-gates.cjs').blocks(this,authority,origin,require))return;
   if(engine!=='nitroplus'&&this.nitroplusOwnsText||engine!=='n2system'&&this.n2systemOwnsText)return;
   if(engine!=='alicesoft'&&this.aliceOwnsText)return;
-  if(this.semanticPending){this.semanticHeld=[text,origin,engine,nativeLine,authority,preview];return;}
+  /* a line the engine left undrawn is on no side of the screen until it is delivered: it does not wait for the script to be read */
+  if(this.semanticPending&&!require('./engine-body.cjs').standing(this)){this.semanticHeld=[text,origin,engine,nativeLine,authority,preview];return;}
   const selected=selectedHook(authority);
   const reading=this.scriptSync&&this.profile?.source?.scriptReading===true;
   // Check after any pending model has loaded. A debate setter identifies

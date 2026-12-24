@@ -530,14 +530,19 @@ class GalNative {
     // A dialogue-only game has no art scan to run. Keep it paused, but
     // leave the scheduled scene comparison available on explicit opt-in.
     const skip=!!(flags.skip||flags.burst||(flags.dialogScene&&!flags.fullscreenMenu&&!pictureScene&&!this.backlogObserver?.probeWhileHidden));
+    /* 2026-12-24 (素晴らしき日々: the menu, the backlog out of it, then back: the line never returned, and the game leaves its own text out).
+       While the engine says the line still stands on its page (core/engine-body.cjs) a changed picture is something over it, so what the
+       player does next may bring it back: the scene probe looks after each input. Everything else stays paused as for any scene */
+    const lineStands=skip&&!flags.skip&&!flags.burst&&require('./engine-body.cjs').standing(this.hooks);
     const hiddenBox=!skip&&!!(flags.hookDialog||flags.dialogBox||flags.fullscreenMenu);
-    if(paused!==!!this.visualPaused||skip!==!!this.visualSkip||hiddenBox!==!!this.visualHiddenBox||pictureScene!==!!this.visualPictureScene||readScene!==!!this.visualReadScene){
+    if(paused!==!!this.visualPaused||skip!==!!this.visualSkip||lineStands!==!!this.visualLineStands||hiddenBox!==!!this.visualHiddenBox||pictureScene!==!!this.visualPictureScene||readScene!==!!this.visualReadScene){
       this.visualPictureScene=pictureScene;
       this.visualReadScene=readScene;
       this.visualHiddenBox=hiddenBox;
       this.visualSkip=skip;
+      this.visualLineStands=lineStands;
       this.visualPaused=paused;
-      this.send({type:'visualActivity',paused,skip,...(pictureScene&&{pictureScene:true}),...(readScene&&{readScene:true}),...(hiddenBox&&{hiddenBox:true})});
+      this.send({type:'visualActivity',paused,skip,...(pictureScene&&{pictureScene:true}),...(readScene&&{readScene:true}),...(hiddenBox&&{hiddenBox:true}),...(lineStands&&{lineStands:true})});
       clearTimeout(this.artScanTimer);
       if(!paused)boundary=true;
     }

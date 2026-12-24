@@ -84,6 +84,12 @@ int main(){
   Check(Logs.size()==2&&Logs[0]=="ToMe_DRAWRUN engine=bgi ruby=1 at=0 n=1 text=\xe3\x81\xaa\xe3\x81\xa4","the reading comes first, over its own character");
   Check(Logs.size()==2&&Logs[1]=="ToMe_DRAWRUN engine=bgi body=1 at=0 canvas=1280,720 size=24 color=ffffffff pen=140,530,24;164,530,24;140,570,24 text=\xe5\xa4\x8f\xe3\x81\x8c\xe3\x80\x82","each character has its place on the screen");
   m.Type(1);Check(AllHidden()&&Logs.size()==2,"every glyph of the message stays invisible and nothing is said twice");m.Free();}
+ {// white text with a dark outline in the same picture: the reader is told the outline too; bare text has none to tell
+  auto paint=[](Chain &m,bool edge){for(int i=0;i<m.count;i++){unsigned char *p=Pixels[i];memset(p,0,24*24*4);for(int y=4;y<20;y++)for(int x=4;x<20;x++){
+   const bool core=y>=7&&y<17&&x>=7&&x<17;if(!core&&!edge)continue;unsigned char *c=p+(y*24+x)*4;c[0]=c[1]=c[2]=core?255:16;c[3]=core?255:0xb0;}}};
+  Logs.clear();Drew.clear();{Chain m;m.Add(0x82a0,0,0);m.Add(0x82a2,24,0);paint(m,true);m.Type();Check(Count(" color=ffffffff edge=101010 pen=")==1,"the outline in the glyph pictures is said with the colour");m.Free();}
+  Logs.clear();{Chain m;m.Add(0x82a0,0,0);paint(m,false);m.Type();Check(Count(" color=ffffffff pen=")==1,"glyphs without an outline: nothing is said about one");m.Free();}
+  ClearWindow(Window);BgiBody::Serial=1;}
  {// a page that keeps its paragraphs: the next message goes below, the clear is one for both
   Logs.clear();Drew.clear();Chain m;m.Add(0x8ae7,0,90);m.Type();Check(Count("body=2 ")==1&&!Count("cleared=")&&AllHidden(),"the next paragraph of the page is said without a clear in between");m.Free();
   ClearWindow(0x123456);Check(!Count("cleared="),"another window's clear is not the page's");int before=Cleared;ClearWindow(Window);
@@ -115,6 +121,8 @@ int main(){
    host_connected=true;InterlockedExchange(&BgiBody::Hide,1);}
   {Chain a;a.Add(0x82a0,0,0);a.Type();a.Free();}ClearWindow(Window);Drew.clear();Switch(false);Check(Drew.empty(),"a page the engine emptied does not come back");InterlockedExchange(&BgiBody::Hide,1);
   {Chain a;a.Add(0x82a0,0,0);a.Type();a.Free();}WindowObject[0x194/4]=0x6000;Drew.clear();Switch(false);Check(Drew.empty(),"nor one whose window has another layer now");WindowObject[0x194/4]=0x5000;InterlockedExchange(&BgiBody::Hide,1);}
+ {// the player holds the skip key: the game's own page, and it stops at a choice with the window emptied
+  Switch(false);Logs.clear();{Chain a;a.Add(0x82a0,0,0);a.Free();}ClearWindow(Window);Check(Count("cleared=")==1,"the end of a page the game drew itself is said too");ClearWindow(Window);Check(Count("cleared=")==1,"once");InterlockedExchange(&BgiBody::Hide,1);}
  {Logs.clear();Drew.clear();Global=0;Chain m;m.Add(0x82a0,0,0);m.Type();Check(NoneHidden()&&Logs.empty(),"without the screen's size nothing is hidden");m.Free();Global=(DWORD)Display;}
  {Logs.clear();Drew.clear();DrawFails=1;Chain m;m.Add(0x82a0,0,0);m.Add(0x82a2,24,0);m.Type(0,1);bool quiet=Logs.empty();DrawFails=0;m.Type(1);Check(quiet&&Count("body=")==1&&Count("pen=140,520,24;164,520,24")==1,"the place is taken from the first glyph the engine could draw");m.Free();}
  {Logs.clear();Drew.clear();Chain m;m.Add(0x82a0,0,0);m.Add(0xf040,24,0);m.Type();Check(NoneHidden()&&Logs.empty(),"a message with a character only the game's font has stays the game's");m.Free();
