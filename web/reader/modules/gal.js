@@ -228,7 +228,7 @@
     .megulit-choice-jp rt { opacity:var(--mg-choiceRubyOpacity,1); }
     .megulit-choice-cn:not(.megulit-choice-summary *), .megulit-choice-target { opacity:var(--mg-choiceCnOpacity,1); }
     .megulit-art-ja .char-token, .megulit-art-block-head.is-source { opacity:var(--mg-menuJpOpacity,1); }
-    .megulit-art-ja .megulit-ruby-base::before, .megulit-art-reading, .megulit-form-reading, .megulit-picture-reading { opacity:var(--mg-menuRubyOpacity,1); }
+    .megulit-art-ja .megulit-ruby-base::before, .megulit-art-reading, .megulit-art-column-reading, .megulit-form-reading, .megulit-picture-reading { opacity:var(--mg-menuRubyOpacity,1); }
     .megulit-art-cn, .megulit-form-translation, .megulit-art-block-part>div:not(.is-source) { opacity:var(--mg-menuCnOpacity,1); }
     /* 2026-12-14 (WHITE ALBUM2, owner: 「假名注音是闪现出来的 不是跟着打字机效果一起加载出来的」): a reading fades in from the moment its first kanji is typed, over the
        Alt+T fade (rubyFade, ms) plus the time the rest of its kanji take to type (--megulit-ruby-chars x --megulit-ruby-step); with the typewriter off
@@ -845,6 +845,9 @@
        draw the outlines. A skew of a thousandth (half a pixel over a whole screen) is enough for the browser to draw the outlines too;
        from 23 px on it changes nothing */
     root.setProperty('--megulit-gal-jp-outlines',/"(?:MS|ＭＳ)[ 　]/.test(root.getPropertyValue('--megulit-gal-jp-font'))?'matrix(1,0,.001,1,0,0)':'none');
+    /* a character that fades in is painted on its own, without the skew: it came in as the thin bitmap and turned bold when the fade ended (the cloud
+       pictures of CHAOS;HEAD (混沌之脑)). In these fonts a character is there at once, as the game shows it */
+    root.setProperty('--megulit-reveal-fade',/^\s*"(?:MS|ＭＳ)[ 　]/.test(root.getPropertyValue('--megulit-gal-jp-font'))?'0s':'70ms');
     root.setProperty('--megulit-gal-cn-font',appearance.chineseFonts[preferences.chineseFont]);
     root.setProperty('--megulit-ruby-font',appearance.japaneseFonts[preferences.rubyFont]|| (preferences.rubyFont==='round'?'Meiryo,\"Yu Gothic UI\",sans-serif':preferences.rubyFont==='inherit'?appearance.japaneseFonts[preferences.japaneseFont]:appearance.japaneseFonts[preferences.rubyFont==='mincho'?'originalMincho':'originalGothic']));
     document.body.classList.toggle('megulit-game-style', preferences.interfaceMode==='translation' && preferences.style !== 'custom');
