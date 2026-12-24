@@ -119,8 +119,9 @@ static bool Glyph(uintptr_t L, int k) { return k < (int)S.capacity && Rd<uintptr
 // the script waits for a click somewhere in the text: the engine marks the records of the whole block when it lays it out
 static bool Waits(uintptr_t L) { for (std::uint32_t k = 0; k < S.capacity; k++) if (Rd<long>(L + S.wait + 4 * k)) return true; return false; }
 // a voiced prologue goes on by itself, by script between its characters: no click wait, but the engine logs it and the player's
-// key for the text window takes it off with the window (the script's Request Hideable). The captions of a menu belong to no text window
-static bool Dialogue(uintptr_t object, uintptr_t L) { return Waits(L) || (Rd<long>(L + S.log) && Rd<long>(object + S.objWindow)); }
+// key for the text window takes it off with the window (the script's Request Hideable). The captions of a menu belong to no text window.
+// 2026-12-25 (CHAOS;HEAD): nor do the rows of a chat log on the screen; an empty line after one gives it a click wait too, and it is in no backlog
+static bool Dialogue(uintptr_t object, uintptr_t L) { const bool log = Rd<long>(L + S.log) != 0, window = Rd<long>(object + S.objWindow) != 0; return Waits(L) ? log || window : log && window; }
 // a click wait or a page break stands at the record
 static bool Stops(uintptr_t L, int k) { return k >= (int)S.capacity || Rd<long>(L + S.wait + 4 * (uintptr_t)k) || Rd<long>(L + S.pageBreak + 4 * (uintptr_t)k); }
 // the character as Shift_JIS; two bytes in the two halves (core/n2system-draw.cjs glyphs) are a pair, or two single ones: the second

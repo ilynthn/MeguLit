@@ -167,6 +167,9 @@ int main() {
   // 2026-12-23 (its script says @text NoLog for some sixty paragraphs): body text the backlog does not keep still waits for the click
   { Fake c; c.Char(0, 0x82a0, 0, 0); c.Wait(1, 1); Fake::W(Fake::P(c.object) + S.objBlit, own); OnReveal(Fake::P(c.object)); Draw(c);
     Check(Last("xf ").find(" log=0 talk=1 ") != std::string::npos && Last("par ").find("hid=1") != std::string::npos && SlotSeen == (uintptr_t)NoBlit, "a paragraph the engine does not log is dialogue all the same"); c.Free(); }
+  // 2026-12-25: a row of a chat log on the screen, a click wait after it, no backlog, no text window: it was hidden and took the line's place
+  { Fake c; c.Char(0, 0x82a0, 0, 0); c.Wait(1, 1); Fake::W<long>(Fake::P(c.object) + S.objWindow, 0); Fake::W(Fake::P(c.object) + S.objBlit, own); OnReveal(Fake::P(c.object)); Draw(c);
+    Check(Last("xf ").find(" log=0 talk=0 ") != std::string::npos && Last("par ").find("hid=0") != std::string::npos && SlotSeen == own, "a chat row with a click wait stays the game's own"); c.Free(); }
   // 2026-12-23: a voiced prologue that goes on by itself was left to the game
   { Fake c; c.Char(0, 0x82a0, 0, 0); Fake::W<long>(Fake::P(c.layout) + S.log, 1); Fake::W(Fake::P(c.object) + S.objBlit, own); OnReveal(Fake::P(c.object)); Draw(c);
     Check(Last("xf ").find(" log=1 talk=1 ") != std::string::npos && Last("par ").find("hid=1") != std::string::npos && SlotSeen == (uintptr_t)NoBlit, "logged text of the text window is dialogue without a click wait"); c.Free(); }
