@@ -2,7 +2,7 @@
 import {performanceDiagnostic} from './performance-diagnostic.js';
 import {installPermissionCard} from './permission-card.js';
 import {modules} from './module-list.js';
-import {persisted,stateKey,withOldNames} from './storage-names.js';
+import {persisted,stateKey,sendable,withOldNames} from './storage-names.js';
 import {hostRegionMessage,installHostRegions} from './host-regions.js';
 import {installHostTransport} from './host-transport.js';
 import {installLearningNotice} from './learning-notice.js';
@@ -25,7 +25,7 @@ async function restorePreferences(){
  if(request===restoring){restoring=null;deliver(result);}
  else deliver({replies:result?.replies?.filter(r=>r.method!=='galStatus')});
 }
-function snapshot(){const values={...uiState};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(stateKey(key))values[key]=localStorage.getItem(key);}return withOldNames(values);}
+function snapshot(){const values={...uiState};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i),value=localStorage.getItem(key);if(sendable(key,value))values[key]=value;}return withOldNames(values);}
 /* 2026-12-24 (ハロルドの冒険第1話: a short sentence was typed out, went, and was typed again): every message is a service call of its own on
    a thread of its own, and a typing line reports its region at each character. Calls overtake each other, so an older, shorter region
    could be put on the window after the whole line's. The reports of this page are numbered; the service drops one that comes late. */

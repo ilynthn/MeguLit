@@ -45,6 +45,13 @@ test('首页重载后仍能显示，日报图片缓存留在浏览器，界面�
       return localStorage.getItem('megulit-home-daily-v1').length;
     })()`);
     assert.ok(cacheLength > 512 * 1024);
+    // A long reading history (Alt+L, up to 2000 lines) is kept by the browser alone; it must not stop the home page either.
+    const history = await edge.evaluate(`(() => {
+      const lines = Array.from({ length: 2000 }, (_, i) => ({ src: i + 'も、もう！緊張感がありません、兄上！'.repeat(12), tr: '译文'.repeat(20) }));
+      localStorage.setItem('megulit-backlog-session', JSON.stringify(lines));
+      return localStorage.getItem('megulit-backlog-session').length;
+    })()`);
+    assert.ok(history > 512 * 1024);
 
     for (const migrated of [false, true]) {
       if (migrated) saved['megulit-storage-v2'] = '1';
@@ -55,6 +62,8 @@ test('首页重载后仍能显示，日报图片缓存留在浏览器，界面�
       assert.equal(saved['megulit-ui-language'], 'zh');
       if (migrated) assert.equal(saved['tome-ui-language'], 'zh');
       assert.equal(await edge.evaluate("localStorage.getItem('megulit-home-daily-v1').length"), cacheLength);
+      assert.equal(await edge.evaluate("JSON.parse(localStorage.getItem('megulit-backlog-session')).length"), 2000, '历史一条不少');
+      assert.ok(!oversized);
     }
   } finally {
     await edge?.stop();
