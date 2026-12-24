@@ -463,7 +463,13 @@
            34 px boxes left 5 px between the boxes and 12 px between the text) */
         const cur = rows[rowIndex], fill = cur?.height > 0 && cur.em > 0 ? Math.min(1, cur.em / cur.height) : 1;
         const own = previous ? previous.bottom : -Infinity, above = Math.max(own, placed ? bridge.placedRowAbove?.(glyph.top, glyph.height, fill) ?? -Infinity : -Infinity);
-        const slack = glyph.height * .04, low = above - slack + Math.max(1, strokeGap), high = glyph.top + glyph.height * (1 - fill) / 2 + slack;
+        const slack = glyph.height * .04, high = glyph.top + glyph.height * (1 - fill) / 2 + slack;
+        let low = above - slack + Math.max(1, strokeGap);
+        /* 2026-12-25 (NScripter, 20 px text on 28 px rows): measured on boxes that stand on whole pixels, the same room came out 1 or 2 px apart
+           from row to row, and the readings of a page were 8.8, 10 and 10.8 px and changed as sentences were added. On rows the engine spaces
+           evenly the room is its own spacing, the same for all of them */
+        const even = placed && Number.isFinite(above) ? bridge.placedRowRoom?.(fill) : null, room = even > 0 ? even + 2 * slack - Math.max(1, strokeGap) : 0;
+        if (room > 0 && Math.abs(high - low - room) <= Math.max(2, glyph.height * .1)) low = high - room;
         if (Number.isFinite(above) && boxTop - (lift + font) * scaleY < low) {
           /* never the whole room (2026-12-24, 22 px text on 35 px rows: a 12 px reading in 13 px read as part of the row above): a
              fifth of it stays free, most of that under the row above, so the reading belongs to its own characters */
