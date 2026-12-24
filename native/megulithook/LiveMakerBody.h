@@ -5,7 +5,8 @@
 // The message component (TLiveMes) lays a page out as a whole and then lets the characters appear one after the other. When it paints
 // itself, the page is read from it: every character with its place, its opacity, its reading and its link. A page whose characters
 // appear that way is the dialogue, in this component from then on; a component that never types (a name plate, a list) is left alone.
-// Characters with a link are the player's choices: they stay the game's. The game only paints what changed, so when the hide goes on
+// Characters with a link are the player's choices: they stay the game's. So does a choice made of pictures (TLivePrevMenu): its words are
+// painted into them, so only the place of each picture is told, and MeguLit reads the words there. The game only paints what changed, so when the hide goes on
 // or off the component is asked to paint itself again.
 #pragma once
 #ifndef _WIN64
@@ -60,6 +61,81 @@ static std::string Utf8(const char *sjis, int n) {
   for (int i = 0; i < k; i++) if (w[i] < 0x20 || (w[i] >= 0xe000 && w[i] < 0xf900)) return "";
   const int m = WideCharToMultiByte(CP_UTF8, 0, w, k, u, sizeof u, nullptr, nullptr); return std::string(u, m > 0 ? m : 0);
 }
+
+// The thread of the game's window: it always takes messages. An animated picture has a thread of its own; when its frame lies under the
+// text it paints the box as well and then waits, for seconds, where no message reaches it. Asked there, the line stood nowhere
+static BOOL CALLBACK Widest(HWND window, LPARAM best) {
+  DWORD pid = 0; const DWORD thread = GetWindowThreadProcessId(window, &pid); RECT r; DWORD *b = (DWORD *)best;
+  if (pid != GetCurrentProcessId() || !IsWindowVisible(window) || !GetClientRect(window, &r) || r.right < 320 || (DWORD)r.right <= b[1]) return TRUE;
+  b[0] = thread; b[1] = r.right; return TRUE;
+}
+static DWORD WindowThread() { DWORD best[2] = {Thread, 0}; EnumWindows(Widest, (LPARAM)best); return best[0]; }
+
+// ---- a choice made of pictures
+static BYTE *Root = nullptr; static DWORD RootClass = 0; static long CanvasW = 0, CanvasH = 0; // everything on the screen stands in it
+static const BYTE *Controls[8];                                                                // menus up while a line is typed: the message window's own buttons
+struct Pick { const BYTE *menu = nullptr; std::vector<RECT> at; };
+static Pick Said;
+static const BYTE *At(DWORD p) { return (const BYTE *)(uintptr_t)p; }
+template <class F> static void Menus(const BYTE *c, F found, int depth = 0) {
+  const BYTE *list = At(U32(c + Hit.kids)); const DWORD n = list ? U32(list + 8) : 0; if (n > 2000 || depth > 12) return;
+  for (DWORD i = 0; i < n; i++) {
+    const BYTE *k = At(U32(At(U32(list + 4)) + i * 4)); if (!k || !k[Hit.shown]) continue;
+    if (U32(k) == Hit.menu) found(k); else Menus(k, found, depth + 1);
+  }
+}
+// the screen the player sees: the one the line was typed on, or the other of the two when the game has turned to it since (a choice often stands there)
+static const BYTE *Screen() {
+  if (!Hit.menu || !Root || U32(Root) != RootClass) return nullptr;
+  const BYTE *owner = At(U32(Root + 4)); if (!owner) return nullptr;
+  const BYTE *const bases = owner + Hit.bases, *one = At(U32(bases)), *two = At(U32(bases + 4)); const DWORD front = U32(owner + Hit.front);
+  const BYTE *seen = (one != Root && two != Root) || front > 1 ? Root : front ? two : one;
+  return seen && U32(seen) == RootClass && seen[Hit.shown] ? seen : nullptr;
+}
+// a line is being typed: what stands on the screen now is no choice
+static void Beside(BYTE *box) {
+  static DWORD last = 0; if (!Hit.menu || GetTickCount() - last < 100) return; last = GetTickCount();
+  Root = box; for (int i = 0; i < 16 && U32(Root + Hit.parent); i++) Root = (BYTE *)At(U32(Root + Hit.parent)); RootClass = U32(Root);
+  size_t n = 0; for (const BYTE *&c : Controls) c = nullptr;
+  Menus(Root, [&](const BYTE *k) { if (n < _countof(Controls)) Controls[n++] = k; });
+}
+// the pictures of the choice on the screen, one under the other. absolute: asked on the game's thread, for their places on the canvas
+static Pick Choice(bool absolute) {
+  Pick p; const BYTE *screen = Screen(); if (!screen) return p;
+  Menus(screen, [&](const BYTE *k) {
+    for (const BYTE *c : Controls) if (c == k) return;
+    Pick q; q.menu = k; const BYTE *list = At(U32(k + Hit.kids)); const DWORD n = list ? U32(list + 8) : 0; if (n > 64) return;
+    for (DWORD i = 0; i < n; i++) {
+      const BYTE *b = At(U32(At(U32(list + 4)) + i * 4)); if (!b || U32(b) != Hit.button || !b[Hit.shown]) continue;
+      const long w = (long)U32(b + Hit.width), h = (long)U32(b + Hit.height); if (w < 16 || h < 8 || w > 8192 || h > 2048) continue;
+      const long x = absolute ? Virtual(b, LiveMakerBodySig::Left, 0) : 0, y = absolute ? Virtual(b, LiveMakerBodySig::Top, 0) : 0; q.at.push_back({x, y, x + w, y + h});
+    }
+    if (q.at.size() < 2 || q.at.size() > 8) return;
+    for (size_t i = 1; absolute && i < q.at.size(); i++) for (size_t j = 0; j < i; j++) if (q.at[i].top < q.at[j].bottom && q.at[j].top < q.at[i].bottom) return;
+    p = q;
+  });
+  return p;
+}
+static void Unsay() {
+  for (size_t i = 0; i < Said.at.size(); i++) Msg::Log("ToMe_ENGINE_TEXT engine=livemaker ev=gone id=p%u", (unsigned)i);
+  Said = Pick();
+}
+static void Say() {
+  Alone([] {
+    Pick now = Choice(true); now.menu = Choice(false).menu; Unsay(); Said = now; if (CanvasW < 320 || CanvasH < 240) Said.at.clear(); // a menu that is no choice is not asked again
+    for (size_t i = 0; i < Said.at.size(); i++) { const RECT &r = Said.at[i];
+      Msg::Log("ToMe_ENGINE_TEXT engine=livemaker ev=picture id=p%u box=%ld,%ld,%ld,%ld canvas=%ldx%ld", (unsigned)i, r.left, r.top, r.right - r.left, r.bottom - r.top, CanvasW, CanvasH); }
+    return 0;
+  });
+}
+// every 100 ms, from the observer's thread: a menu is told once it was there twice in a row
+static void Pictures() {
+  static const BYTE *was = nullptr; const BYTE *menu = nullptr;
+  Alone([&] { if (Hide && host_connected) menu = Choice(false).menu; if (Said.menu && Said.menu != menu) Unsay(); return 0; });
+  if (menu && menu == was && menu != Said.menu && !EngineBody::OnGameThread(WindowThread(), Say)) menu = nullptr;
+  was = menu;
+}
+
 struct Text { BodyPage::Frame frame; bool typing = false, odd = false; };
 // the page the component shows. Its characters say where they stand on the canvas only while it paints itself
 static bool PageOf(const BYTE *box, Text *t) {
@@ -99,6 +175,7 @@ static bool PageOf(const BYTE *box, Text *t) {
   if (!shared) return true;
   const BYTE *canvas = (const BYTE *)(uintptr_t)U32(shared + 0x34); if (!canvas) return false;
   t->frame.width = Virtual(canvas, 0x34, 0); t->frame.height = Virtual(canvas, 0x30, 0);
+  CanvasW = t->frame.width; CanvasH = t->frame.height;
   return t->frame.width >= 320 && t->frame.width <= 8192 && t->frame.height >= 240 && t->frame.height <= 8192;
 }
 // the component is painting and has told its page where it stands: once a painting, before its first character
@@ -107,7 +184,7 @@ static void ReadPage() {
   if (!PageOf(Painting, &t)) { if (Painting == Box) Page.setHide(false); return; }
   if (Painting != Box && !t.typing) return;
   if (Page.replays(t.frame)) { Journal = Painting; return; } // it holds characters that are not shown yet, as a line being typed does
-  Box = Painting;
+  Box = Painting; if (t.typing) Beside(Box);
   Skip = Hide && host_connected && !t.odd;
   Page.setHide(Skip); Page.show(t.frame, GetTickCount());
 }
@@ -161,14 +238,6 @@ static bool OnScreen(const BYTE *box) {
 static __declspec(naked) void __cdecl Repaint(DWORD, const BYTE *) { __asm { mov eax, [esp + 8]
   jmp dword ptr [esp + 4] } }
 static void Again() { __try { if (Box && U32(Box) == Hit.page) Repaint(Hit.invalidate, Box); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
-// The thread of the game's window: it always takes messages. An animated picture has a thread of its own; when its frame lies under the
-// text it paints the box as well and then waits, for seconds, where no message reaches it. Asked there, the line stood nowhere
-static BOOL CALLBACK Widest(HWND window, LPARAM best) {
-  DWORD pid = 0; const DWORD thread = GetWindowThreadProcessId(window, &pid); RECT r; DWORD *b = (DWORD *)best;
-  if (pid != GetCurrentProcessId() || !IsWindowVisible(window) || !GetClientRect(window, &r) || r.right < 320 || (DWORD)r.right <= b[1]) return TRUE;
-  b[0] = thread; b[1] = r.right; return TRUE;
-}
-static DWORD WindowThread() { DWORD best[2] = {Thread, 0}; EnumWindows(Widest, (LPARAM)best); return best[0]; }
 static bool AskAgain() { return EngineBody::OnGameThread(WindowThread(), Again); }
 
 static bool Locate() {
@@ -196,11 +265,12 @@ static DWORD WINAPI Watch(void *) {
     Alone([&] { if (Journal && !OnScreen(Journal)) { Journal = nullptr; owed = true; } return 0; }); // the log is closed: the line under it is painted again
     if (owed && (!Box || AskAgain())) owed = false;
     Alone([] { if (!Hide) Page.setHide(false); if (Page.size() && !OnScreen(Box)) Page.gone(); Page.tick(GetTickCount()); return 0; });
+    Pictures();
   }
 }
 static void Arm() {
   static volatile LONG once = 0;
-  if (InterlockedExchange(&once, 1)) { EngineBody::Renew(); if (Installed) BodyStream::Open(); return; }
+  if (InterlockedExchange(&once, 1)) { EngineBody::Renew(); Alone([] { Said = Pick(); return 0; }); if (Installed) BodyStream::Open(); return; }
   if (!LocateSafe()) return;
   if (HANDLE t = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr)) CloseHandle(t);
 }

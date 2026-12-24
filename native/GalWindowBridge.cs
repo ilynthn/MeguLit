@@ -754,6 +754,14 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             if(Schedule!=null)Schedule.Recovery(Bool(d,"recovery"));
         }
         else if(type=="hookVerify"){if(HookVerifier!=null)HookVerifier.Request(Target,d);}
+        else if(type=="choicePictures"){
+            var boxes=new List<System.Drawing.Rectangle>();object list;
+            foreach(var one in (d.TryGetValue("boxes",out list)?list as System.Collections.IList:null)??new object[0]){
+                var v=one as System.Collections.IList;if(v==null||v.Count!=4)return;
+                boxes.Add(new System.Drawing.Rectangle(Convert.ToInt32(v[0]),Convert.ToInt32(v[1]),Convert.ToInt32(v[2]),Convert.ToInt32(v[3])));
+            }
+            if(PageLocate!=null&&Target!=IntPtr.Zero)PageLocate.RequestPictures(Target,boxes,(int)Num(d,"cw",0),(int)Num(d,"ch",0));
+        }
         else if(type=="choiceLocate"){object list;var options=ChoiceCaptions(d.TryGetValue("options",out list)?list as System.Collections.ArrayList:null);if(PageLocate!=null&&Target!=IntPtr.Zero)PageLocate.RequestChoices(Target,options,Bool(d,"loose"));}
         else if(type=="menuVisibility"){
             if(Bool(d,"open")){if(Schedule!=null)Schedule.Search(false);if(PageLocate!=null)PageLocate.RelocateMenu(Target);}
@@ -1415,6 +1423,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             }
         }
         if(args.Length>=1&&args[0]=="--page-locator-ocr-test"){string r=PageLocator.OcrSelfTest(args.Length>1?args[1]:null);Console.WriteLine(r=="0"?"PASS page locator OCR: three drawn paragraphs found, wrapped where they were drawn, boxes at the drawn margin":(r.StartsWith("skip")?"SKIP "+r:"FAIL page locator OCR: "+r));return r=="0"||r.StartsWith("skip")?0:13;}
+        if(args.Length==4&&args[0]=="--picture-choices"){Console.OutputEncoding=Encoding.UTF8;Console.Write(PageLocator.PictureFile(args[1],args[2],args[3]));return 0;}
         if((args.Length==3||args.Length==4&&args[3]=="--loose")&&args[0]=="--choice-file"){Console.OutputEncoding=Encoding.UTF8;Console.Write(PageLocator.ChoiceFile(args[1],args[2],args.Length==4));return 0;}
 if(args.Length==2&&args[0]=="--art-scan-file"){Console.OutputEncoding=Encoding.UTF8;Console.Write(PageLocator.ScanFile(args[1]));return 0;}
         if(args.Length>=1&&args[0]=="--art-scan-mask-test"){string r=PageLocator.ScanMaskSelfTest(args.Length>1?args[1]:null);Console.WriteLine(r=="0"?"PASS art scan mask: MeguLit's menu over a corner painted out, only the game's quote read":r.StartsWith("skip")?"SKIP "+r:"FAIL art scan mask: "+r);return r=="0"||r.StartsWith("skip")?0:1;}
