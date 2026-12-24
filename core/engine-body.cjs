@@ -68,10 +68,9 @@ const SAME_EM=.15;
 /* the font size of a row with no full-width character (「>>8」 on 素晴らしき日々's message boards): its boxes are half as wide and higher than
    the font, so the size is the one the last row with boxes as high was set in; 0: the boxes say it themselves, or nothing is known */
 const WIDE=/[\u3000-\u30ff\u3400-\u9fff\uff01-\uff60]/,middle=v=>v.sort((a,b)=>a-b)[v.length>>1];
-/* grid: every character of the engine has the same cell (engine layer fixedCells). A cell as wide as another page's is that page's setting, no measure of this one's font */
-function emOf(s,cells,grid=false){
+function emOf(s,cells){
  const high=middle(cells.map(c=>c.rect[3])),wide=cells.filter(c=>WIDE.test(c.ch)).map(c=>c.rect[2]);
- if(wide.length){const em=middle(wide),was=(s.ems??=new Map()).get(high);if(!grid&&was&&was!==em&&Math.abs(em-was)<=was*SAME_EM)return was;s.ems.set(high,em);if(s.ems.size>32)s.ems.delete(s.ems.keys().next().value);
+ if(wide.length){const em=middle(wide),was=(s.ems??=new Map()).get(high);if(was&&was!==em&&Math.abs(em-was)<=was*SAME_EM)return was;s.ems.set(high,em);if(s.ems.size>32)s.ems.delete(s.ems.keys().next().value);
   return wide.filter(w=>w!==em).length*3>wide.length?em:0;}/* told for every row of such a font: a sentence over two messages has one size */
  return s.ems?.get(high)||0;
 }
@@ -87,7 +86,7 @@ function said(h,m){
 function publish(h){
  const s=state(h),m=s.message,text=m.cells.map(c=>c.ch).join('');
  if(!text.trim())return;
- const em=emOf(s,m.cells,Profiles.loadEngine(h.profile.engine).fixedCells===true),line={engine:h.profile.engine,line:m.line,hidden:true,...(em?{em}:{}),sw:m.canvas[0],sh:m.canvas[1],rects:m.cells.map(c=>c.rect),color:m.color,look:m.look,text};
+ const em=emOf(s,m.cells),line={engine:h.profile.engine,line:m.line,hidden:true,...(em?{em}:{}),sw:m.canvas[0],sh:m.canvas[1],rects:m.cells.map(c=>c.rect),color:m.color,look:m.look,text};
  let record;
  try{record=formatChars({...line,ruby:m.ruby});}catch{record=formatChars(line);}/* a reading the record cannot carry: the line goes without */
  if(m.sent===record)return;

@@ -1105,11 +1105,19 @@
     move.bounds = map.bounds;
     return move;
   }
+  /* the distance the game keeps between two rows of glyphs as high as this one (0: no two rows seen yet), as a share of their height */
+  let rowPitch = 0;
+  b.placedRowPitch = height => {
+    const tops = [...new Set((page?.lines || []).filter(l => !l.vertical).flatMap(l => l.rects).filter(Boolean).map(r => r[1]))].sort((x, y) => x - y);
+    const high = median((page?.lines || []).flatMap(l => l.rects).filter(Boolean).map(r => r[3])), gaps = tops.slice(1).map((t, i) => t - tops[i]).filter(g => g >= high);
+    if (gaps.length) rowPitch = Math.min(...gaps) / high;
+    return rowPitch * height;
+  };
   /* bottom of the game's row right above a glyph on a page, or null: gal.js fits a reading between the two rows; fill: the part of
      a box its font takes (a box taller than its font leaves room the reading can take) */
   b.placedRowAbove = (top, height, fill = 1) => {
     if (!page?.lines?.length) return null;
-    const map = mapper(page.client);
+    const map = pageMap();
     let bottom = null;
     /* over: the lower edge of the row the game draws itself right above the line (a name on a layer of its own) */
     for (const l of page.lines) {
@@ -1121,15 +1129,6 @@
       if (m && m[3] >= height * .7 && m[1] + m[3] / 2 < top && (bottom === null || m[1] + m[3] * (1 + fill) / 2 > bottom)) bottom = m[1] + m[3] * (1 + fill) / 2;
     }
     return bottom;
-  };
-  /* the room the engine leaves between two rows of the page, not rounded to pixels: from the closest two rows (gal.js placedRubyFit) */
-  b.placedRowRoom = (fill = 1) => {
-    const all = (page?.lines || []).flatMap(l => l.rects).filter(r => Array.isArray(r) && r[3] > 0), tall = median(all.map(r => r[3]));
-    if (!(tall > 0)) return null;
-    const mids = all.filter(r => r[3] >= tall * .7).map(r => r[1] + r[3] / 2).sort((a, c) => a - c);
-    let pitch = Infinity; for (let i = 1; i < mids.length; i++) if (mids[i] - mids[i - 1] > tall * .5) pitch = Math.min(pitch, mids[i] - mids[i - 1]);
-    const one = mapper(page.client)([0, 0, 1, 1]);
-    return Number.isFinite(pitch) && one ? (pitch - tall * fill) * one[3] : null;
   };
   /* the engine gives a place to every character, the blanks too; the reader's line and its tokens are matched without them: a line that
      starts with an ideographic space stood one cell to the left until its source came (素晴らしき日々, 2026-12-23), and one with a space
