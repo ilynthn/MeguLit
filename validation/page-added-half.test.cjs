@@ -14,6 +14,8 @@ for(const [name,settle] of [['前半句已经全部显示',1800],['前半句还�
   return Number.isSafeInteger(m.id)&&typeof m.text==='string'?new Promise(r=>setTimeout(()=>r({replies:[{method:'deliver',args:[m.id,'译文'+m.text.replace(/\s/g,'').length,false,'',{target:'zh',source:'mt'}]}]}),150)):{replies:[]};});
  if(!reader)return;
  const {page,send,errors}=reader,profile=Profiles.profileFor({engine:'bgi',exe:'BGI.exe'}),g=live(t,profile,{client:[1088,640]});
+ /* 剧本里有的句子不带行首空格，接出来的整句剧本里没有 */
+ const script=g.hook.originalTextFor.bind(g.hook);g.hook.originalTextFor=(text,...rest)=>text===A?A.trimStart():script(text,...rest);
  g.hook.enabled=true;g.hook.pid=424243;g.hook.layoutNotNeeded('bgi');
  await page.evaluate(({gameProfile,READ})=>{
   const b=window.__megulitChinese;window.playLine({gameProfile});b.textPlaceMode({on:true});
@@ -26,8 +28,7 @@ for(const [name,settle] of [['前半句已经全部显示',1800],['前半句还�
  await send({bound:true,hookActive:true,interfaceMode:'translation'});
  body(FIRST,118,586);await flush();source(FIRST);await flush();await wait(1500);
  B.receive(g.hook,'ToMe_DRAWRUN engine=bgi cleared='+n);await flush();await wait(200);
- body(A,90,586);await flush();source(A);await flush();await wait(settle);
- body(HALF,118,628);await flush();
+ body(A,90,586);await flush();await wait(25);source(A);await flush();await wait(settle);
  await page.evaluate(()=>{
   const seen=n=>{for(let e=n;e&&e.nodeType===1;e=e.parentElement){const s=getComputedStyle(e);if(s.display==='none'||s.visibility==='hidden'||e===n&&Number(s.opacity)<.05)return false;}const r=n.getBoundingClientRect();return r.width>0&&r.height>0;};
   const look=()=>{
@@ -47,13 +48,13 @@ for(const [name,settle] of [['前半句已经全部显示',1800],['前半句还�
  });
  /* 引擎隔半秒接上；页面上等得久一点，好让前半句的注音和译文先到 */
  const at=g.hook.lastSourceAt+500;g.hook.now=()=>at;
- source('\x05'+HALF);await flush();await wait(2700);
- const w=await page.evaluate(()=>window.__watch),half=[...A].length+1;
+ body(HALF,118,628);await flush();await wait(45);source('\x05'+HALF);await flush();await wait(2700);
+ const w=await page.evaluate(()=>window.__watch),half=[...A].length;/* 去掉行首空格，加一个换行 */
  assert.deepEqual(errors,[]);
  assert.ok(Object.keys(w.before.chars).length>=(settle>1000?12:1),'前半句在屏上：'+JSON.stringify(w.before));
  if(settle>1000)assert.deepEqual([Object.keys(w.before.ruby).length,!!w.before.tr],[5,true]);
  assert.deepEqual([...new Set(w.late)].slice(0,12),[],'前半句断了（'+w.frames+' 帧）');
  for(let i=0;i<[...HALF].length;i++)assert.ok(w.last.chars[half+i],'后半句第 '+i+' 个字');
- assert.equal(w.last.chars[half][1]>w.before.chars[1][1]+20,true,'后半句在下一行');
+ assert.equal(w.last.chars[half][1]>w.before.chars[0][1]+20,true,'后半句在下一行');
  assert.equal(w.last.ruby[half],'きばこ');assert.notEqual(w.last.tr,w.before.tr,'整句的译文换上');
 });
