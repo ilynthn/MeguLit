@@ -122,7 +122,7 @@ static int SprDraw(int sp, void *text, void *font)
   const char *s = AliceDraw::Str(text); const int *v = AliceDraw::Sact::FontValues(font);
   Drawing = &Sprites[sp]; Drawing->font.assign(v, v + 13);
   if (AsksMore == 1) ((FontValues *)font)->B();
-  for (int n = 0; *s; s += 2) { if (AsksMore == 2 && n++) RaiseException(0xE0000001, 0, 0, nullptr); Drawing->ink.append(s, 2); Drawing->x += v[1]; }   // glyphs kept from before: no GDI call to be seen
+  for (int n = 0; *s; s += 2) { if (AsksMore == 2 && n++) RaiseException(0xE0000001, 0, 0, nullptr); Drawing->ink.append(s, 2); Drawing->x += v[3]; }   // glyphs kept from before: no GDI call to be seen
   return 1;
 }
 
@@ -425,7 +425,7 @@ int main()
     InterlockedExchange(&AliceDraw::On, 1); AliceDraw::Q = Queue{}; AliceDraw::Drain(); Logs.clear();
     mode(0, 1);
     say(first, 7); S::OnFrame(); AliceDraw::Drain();
-    Check(Sprites[7].ink == blank && Logged("ev=g m=1 hid=1 g=1:0:1:40:300:24"), "held: the first string is not drawn, and is told with its place");
+    Check(Sprites[7].ink == blank && Logged("ev=g m=1 hid=1 g=1:0:1:40:300:24:24,"), "held: the first string is not drawn, and is told with its place");
     mode(1, 0); Sleep(1600); S::OnFrame();
     Check(Sprites[7].ink == blank, "MeguLit has the line: it stays held");
     Sprites[7].ink.clear(); mode(0, 0); S::OnFrame(); AliceDraw::Drain();
