@@ -45,6 +45,7 @@
 |---|---|---|---|---|---|
 | RRFZ | 换成日文：Nitroplus 导入、『沙耶の唄（沙耶之歌）』剧本移植、还原到一半，中途停了也能还原（叠在 #2726 上） | — | rrfz/import-undo-gaps | 12-23 | 在做 |
 | RRFZ | 查词：点变形的词（止めた、鈍く），卡片第一条是同写法的别的词 | — | rrfz/lookup-inflected-reading | 12-23 | 在做 |
+| RRFZ | 查词：点词典里没有的人名（岡崎、春原），卡片显示的是另一个词 | — | rrfz/lookup-name-prefix | 12-23 | 在做 |
 | 魚魚棟 · Claude | 没有种子的游戏通用层：屏幕上游戏没在画的字不显示也不翻译、阅读层不画出游戏窗口、渐变字风格下破折号画成两条、第一句缺失与选错流、TyranoScript 新句闪原文、RPG Maker 关开显示后原文不重新藏、自动校准自己降成读模式 | — | t3/generic-onscreen-rules | 12-23 | 已合并 PR #2686 |
 | 魚魚棟 · Claude | 没有种子的网页类引擎（TyranoScript、RPG Maker MV / MZ）：逐句开头原文闪现、逐字途中隐藏中断、多进程窗口差一个标题栏高、选项文字点不动 | — | t3/web-engines-live、t3/typing-leftover | 12-23 | 已合并 PR #2707；打字途中的剩余问题和 RPG Maker MV 旧运行时的连接并入 #2720，塩味の夢の中、Trace Tag、ふるえ 待实测 |
 | 魚魚棟 · Claude | 没有种子的 YU-RIS 和 CatSystem2 游戏原位显示：位置取自引擎自己的画字调用和游戏数据里的窗口矩形，不再靠字形打点 | — | t3/uncalibrated-yuris-cs2 | 12-23 | 草稿 PR #2692 |
