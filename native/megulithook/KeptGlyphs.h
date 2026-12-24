@@ -6,7 +6,8 @@
 //   2. characters come up again without a TextOut (MeguLitGdiHide LineOver): those callers are watched (Gate). The one that changes a DIB of
 //      the game without a TextOut inside is the paste; where it was changed says which arguments are the place (Solve);
 //   3. the pastes that follow the text of the stream being read are the dialogue. The paste runs as ever, then what it changed is taken off
-//      the DIB again (Sheet). The kept pictures are never touched, names, options, the backlog and menus stay the game's;
+//      the DIB again (Sheet). The kept pictures are never touched, names, options and menus stay the game's. A
+//      backlog drawn from the same text is known by the lines it shows again somewhere else (Again), and is given back to the game;
 //   4. the hide goes off (Alt+H, learning mode, MeguLit closed or crashed): what was taken off is put back at once, on the game's thread.
 // core/profiles/engines/keptglyphs.cjs, docs/engine-kept-glyphs-embed.md, selftest/keptglyphs.cpp
 #pragma once
@@ -21,6 +22,7 @@
 #include "MeguLitGdiHide.h"
 #include "EngineBodyControl.h"
 #include "EngineBodyThread.h"
+#include "DirectMouse.h"
 namespace KeptGlyphs {
 enum { Args = 8, Kinds = 5, Gates = 10, Nested = 12 };
 static const char *const Name = "keptglyphs";
@@ -159,10 +161,35 @@ static Sheet Paper; static BodyPage::Page Page(Name, Silent); static std::vector
 static std::wstring Want; static size_t Next = 0; static DWORD FedAt = 0, PastedAt = 0; static bool Whole = false; static ThreadParam Tp{};
 static volatile LONG Hide = 0; static bool New = false; static DWORD Thread = 0; static bool Late = false; // Late: the paste was found in the middle of a line, which stays the game's
 
+// The backlog comes through the same text and the same paste. What tells it from dialogue: a line that was read already, drawn again within one
+// go, at another place than it had then (an engine's page that comes back stands where it stood). Such a page is the game's: all of it is put
+// back, and the rest of that text is left alone. Where it began is remembered, so the next page of the log is known by its first character
+struct Read_ { std::wstring text; POINT at; };
+static std::vector<Read_> Past; static std::vector<POINT> Logs_; static std::wstring Said; static size_t Burst = 0; static DWORD BurstAt = 0; static bool Loose = false, Over = false; // Over: the reader was told that the game's text window is away
+enum { Told_ = 64, Long_ = 6, Go = 1000 };
+static bool Close(POINT a, POINT b) { return std::labs(a.x - b.x) <= Place.size * 2 && std::labs(a.y - b.y) <= Place.size / 2; }
+static void Remember() {
+  if (Loose || Burst >= Cells.size() || Said.size() - Burst < Long_) return;
+  Read_ r = {Said.substr(Burst), {Cells[Burst].at.x, Cells[Burst].at.y}}; if (!Past.empty() && Past.back().text == r.text) Past.pop_back();
+  Past.push_back(r); if (Past.size() > Told_) Past.erase(Past.begin());
+}
+static bool Again(DWORD now) {
+  const POINT from = {Cells[Burst].at.x, Cells[Burst].at.y};
+  if (Cells.size() == Burst + 1) { BurstAt = now; return std::any_of(Logs_.begin(), Logs_.end(), [&](POINT p) { return Close(p, from); }); }
+  if (now - BurstAt > Go) return false;
+  for (const Read_ &r : Past) {
+    const size_t n = r.text.size(); if (Said.size() - Burst < n || Said.compare(Said.size() - n, n, r.text)) continue;
+    const BodyPage::Glyph &g = Cells[Said.size() - n]; if (Close(r.at, {g.at.x, g.at.y})) continue;
+    if (std::none_of(Past.begin(), Past.end(), [&](const Read_ &p) { return Close(p.at, from); })) Logs_.push_back(from);
+    return true;
+  }
+  return false;
+}
+
 // the stream the reader follows, a character or a sentence at a time, before the game draws it
 static bool Follows(const ThreadParam &tp) { return Paste && Tp == tp; }
 static void Line(const ThreadParam &tp, const std::wstring &text) {
-  Held lock; const DWORD now = GetTickCount(); if (!(Tp == tp) || now - FedAt > 400 || Next >= Want.size()) { if (now - FedAt > 400) Late = false; Want.clear(); Next = 0; }
+  Held lock; const DWORD now = GetTickCount(); if (!(Tp == tp) || now - FedAt > 400 || Next >= Want.size()) { if (now - FedAt > 400) { Remember(); Late = Loose = false; Burst = Cells.size(); } Want.clear(); Next = 0; }
   Tp = tp; FedAt = now; Whole = text.size() > 1; Want += text; if (Want.size() > 2048) { Want.erase(0, Want.size() - 2048); Next = 0; }
 }
 // the paste draws the next character of the text; a few the game shows otherwise (a reading, a mark) are passed over
@@ -175,9 +202,11 @@ static bool Expected(wchar_t c, wchar_t *as) {
   }
   return false;
 }
-static void Clear() { Page.leave(); Cells.clear(); Paper.drop(); Away = 0; }
+static void Clear() { Page.leave(); Cells.clear(); Said.clear(); Burst = 0; Paper.drop(); Away = 0; }
 static void Told(DWORD now) {
-  BodyPage::Frame f; f.glyphs = Cells; f.width = Paper.on.w; f.height = Paper.on.h; f.rest = Whole && Next >= Want.size() ? 100 : 600; Page.setHide(Paper.off); Page.show(f, now);
+  BodyPage::Frame f; f.glyphs = Cells; New = now - PastedAt < 20 && Cells.size() > Page.size() + 1;
+  if (New) f.glyphs.pop_back(); // perhaps only its shadow is there yet, in the shadow's colour
+  f.width = Paper.on.w; f.height = Paper.on.h; f.rest = Whole && Next >= Want.size() ? 100 : 600; Page.setHide(Paper.off); Page.show(f, now);
 }
 
 // ---- the watched calls: in, and out again
@@ -212,6 +241,7 @@ static bool Enter(int index, DWORD *slot, DWORD self) {
     const long x = (long)k.a[Place.x], y = (long)k.a[Place.y], size = Place.size, slack = (std::max)(2l, size / 3); const DWORD now = GetTickCount(); wchar_t as = 0;
     if (!DibOf(Value(k.a, g.dibs[g.dib % g.dibs.size()]), &k.on) || x < -size || y < -size || x >= k.on.w || y >= k.on.h) return false;
     auto near_ = [&](const BodyPage::Glyph &g, long by) { return std::labs(g.at.x - x) <= by && std::labs(g.at.y - y) <= by; };
+    if (Loose) return false;
     const size_t was = Next;
     if (!Cells.empty() && Next && Next <= Want.size() && Fold(Want[Next - 1]) == Fold(c) && near_(Cells.back(), slack)) { k.cell = (int)Cells.size() - 1; Cells.back().at.x = x; Cells.back().at.y = y; } // its outline or shadow came first
     else if (Expected(c, &as)) {
@@ -219,9 +249,10 @@ static bool Enter(int index, DWORD *slot, DWORD self) {
       if (!Cells.empty() && (over || Paper.on.bits != k.on.bits || (now - PastedAt > 100 && !Stands(Paper)))) Clear();
       if (Cells.size() >= 1500) { Next = was; return false; }
       char u[8]; const int n = WideCharToMultiByte(CP_UTF8, 0, &as, 1, u, sizeof u, nullptr, nullptr); if (n <= 0) return false;
-      Cells.push_back({{x, y, as < 0x100 ? size / 2 : size, std::string(u, n)}, size, 0xffffff}); k.cell = (int)Cells.size() - 1;
+      Cells.push_back({{x, y, as < 0x100 ? size / 2 : size, std::string(u, n)}, size, 0xffffff}); k.cell = (int)Cells.size() - 1; Said += Fold(as);
     } else return false;
     Paper.on = k.on; PastedAt = now; Paper.show();
+    if (k.cell == (int)Cells.size() - 1 && Again(now)) { Clear(); Loose = true; if (!Over) Msg::Log("ToMe_DRAWRUN engine=%s window=0", Name); Over = true; return false; }
     const long m = (std::max)(8l, size / 2), top = Place.flip ? k.on.h - y - size : y;
     k.part = {(std::max)(0l, x - m), (std::max)(0l, top - m), (std::min)((long)k.on.w, x + size + m), (std::min)((long)k.on.h, top + size + m)};
     if (k.part.right <= k.part.left || k.part.bottom <= k.part.top) return false;
@@ -237,6 +268,8 @@ static void Learn(const Call &k) {
   g.samples.push_back(s); if (!Solve(&g, k.on.h)) return;
   Paste = &g; Late = true; Msg::Log("ToMe_DRAWRUN engine=%s body on: paste %x canvas %dx%dx%d x=%d y=%d size=%d", Name, g.at, k.on.w, k.on.h, k.on.unit * 8, Place.x, Place.y, Place.size);
 }
+// a thin letter has no pixel of the full colour: it is the colour of the one before it
+static bool Alike(DWORD a, DWORD b) { for (int i = 0; i < 24; i += 8) if (std::abs((long)(a >> i & 255) - (long)(b >> i & 255)) > 16) return false; return true; }
 static void Leave(Call &k) {
   if (k.learn) { if (!Paste) Learn(k); return; }
   const size_t from = Paper.dots.size(); long best = 0; Dot tip = {}; const bool first = k.cell == (int)Paper.tips.size();
@@ -246,7 +279,7 @@ static void Leave(Call &k) {
   });
   if (best) {
     if (first) { Paper.tips.push_back(tip); Paper.mark(from); } else if (k.cell >= 0 && k.cell < (int)Paper.tips.size()) Paper.tips[k.cell] = tip;
-    if (k.on.unit >= 3 && k.cell >= 0) Cells[k.cell].rgb = tip.now & 0xffffff;
+    if (k.on.unit >= 3 && k.cell >= 0) Cells[k.cell].rgb = k.cell && Alike(tip.now, Cells[k.cell - 1].rgb) ? Cells[k.cell - 1].rgb : tip.now & 0xffffff;
   }
   if (Hide) Paper.hide();
   New = true; // said by the next Tick: its outline may come before the letter itself, in another colour
@@ -335,15 +368,18 @@ static void Rest() { for (int i = 0; i < Count; i++) if (&Gated[i] != Paste) MH_
 static void Flip() { __try { if (Paper.off && !Hide) Paper.show(); else if (!Paper.off && Hide) Paper.hide(); } __except (EXCEPTION_EXECUTE_HANDLER) { Failed("canvas gone"); } }
 static BOOL CALLBACK Largest(HWND w, LPARAM to) { RECT a, b; HWND &best = *(HWND *)to; if (IsWindowVisible(w) && GetClientRect(w, &a) && (!best || (GetClientRect(best, &b) && a.right * a.bottom > b.right * b.bottom))) best = w; return TRUE; }
 static void Turn() {
-  { Held lock; if (!Calls.empty() || Cells.empty()) return; GdiFlush(); Flip(); New = false; Told(GetTickCount()); }
+  { Held lock; if (!Calls.empty() || Cells.empty()) return; GdiFlush(); Flip(); Told(GetTickCount()); }
   HWND w = nullptr; EnumThreadWindows(GetCurrentThreadId(), Largest, (LPARAM)&w); if (w) RedrawWindow(w, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW | RDW_NOERASE);
 }
 static bool Tick(DWORD now) { // true: the page is to be turned
   Held lock; if (!Calls.empty()) return false;
   if (Cells.empty()) { Page.setHide(Hide != 0); return false; }
   if (!Stands(Paper)) { if (++Away == 3) Page.gone(); return false; } // the window was emptied, or something lies over it
+  // text that begins where no line ever began, still being pasted: it may be the backlog, which only a line further down tells
+  if (New && !Past.empty() && now - PastedAt < 150 && now - BurstAt < Go && Burst < Cells.size() && std::none_of(Past.begin(), Past.end(), [&](const Read_ &p) { return Close(p.at, {Cells[Burst].at.x, Cells[Burst].at.y}); })) return false;
+  if (Over) { Over = false; Msg::Log("ToMe_DRAWRUN engine=%s window=1", Name); }
   if (New || Away >= 3) Told(now);
-  New = false; Away = 0; Page.tick(now); return Paper.off != (Hide != 0);
+  Away = 0; Page.tick(now); return Paper.off != (Hide != 0);
 }
 static volatile LONG Named = 0;
 static DWORD WINAPI Watch(void *) {
@@ -351,6 +387,9 @@ static DWORD WINAPI Watch(void *) {
   for (;; Sleep(Paste ? 15 : 100)) {
     if (Closed) { if (Paper.off && !Cells.empty()) { __try { Turn(); } __except (EXCEPTION_EXECUTE_HANDLER) {} } return 0; }
     if (!Learns && Repeated && !EngineBody::ReadySaid) Install(); // an engine whose own layer has the text needs none of this
+#ifdef DIRECT_MOUSE_HOOK
+    if (Learns) DirectMouse::Arm(); // games of these years read the mouse through DirectInput: a click on a word turned the page as well
+#endif
     if (!Paste) continue;
     static bool rested = false; if (!rested) { rested = true; Rest(); }
     if (host_connected && !InterlockedExchange(&Named, 1)) Msg::Log("ToMe_DRAWRUN engine=%s found", Name);

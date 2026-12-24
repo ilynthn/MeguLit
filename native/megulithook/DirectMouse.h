@@ -28,29 +28,36 @@ static bool Covered() {
 }
 #ifdef DIRECT_MOUSE_HOOK
 typedef HRESULT(WINAPI *StateFn)(void *device, DWORD bytes, void *state);
-static StateFn Original = nullptr; static Presses Now; static bool Armed = false;
-static HRESULT WINAPI State(void *device, DWORD bytes, void *state) {
-  const HRESULT result = Original(device, bytes, state);
+enum { Eight, Seven, Versions }; // dinput8.dll; dinput.dll, the DirectInput of the years before it
+static StateFn Original[Versions] = {}; static Presses Now[Versions]; static bool Armed[Versions] = {};
+template <int V> static HRESULT WINAPI State(void *device, DWORD bytes, void *state) {
+  const HRESULT result = Original[V](device, bytes, state);
   // DIMOUSESTATE and DIMOUSESTATE2: three axes, then four or eight buttons; a keyboard is 256 bytes, a pad 80 or more
-  if (SUCCEEDED(result) && state && (bytes == 16 || bytes == 20)) Now.Apply((unsigned char *)state + 12, (int)bytes - 12, host_connected && Covered());
+  if (SUCCEEDED(result) && state && (bytes == 16 || bytes == 20)) Now[V].Apply((unsigned char *)state + 12, (int)bytes - 12, host_connected && Covered());
   return result;
 }
-// from the engine's own watching thread, again until the game has loaded DirectInput
-static void Arm() {
-  if (Armed) return;
-  const HMODULE module = GetModuleHandleW(L"dinput8.dll"); if (!module) return;
-  Armed = true;
-  static const GUID input8 = {0xbf798031, 0x483a, 0x4da2, {0xaa, 0x99, 0x5d, 0x64, 0xed, 0x36, 0x97, 0x00}}, mouse = {0x6f1d2b60, 0xd5a0, 0x11cf, {0xbf, 0xc7, 0x44, 0x45, 0x53, 0x54, 0x00, 0x00}};
+template <int V> static void Watch(const wchar_t *library, const char *entry, DWORD version, const GUID &interfaceId) {
+  if (Armed[V]) return;
+  const HMODULE module = GetModuleHandleW(library); if (!module) return;
+  Armed[V] = true;
+  static const GUID mouse = {0x6f1d2b60, 0xd5a0, 0x11cf, {0xbf, 0xc7, 0x44, 0x45, 0x53, 0x54, 0x00, 0x00}};
   typedef HRESULT(WINAPI *CreateFn)(HINSTANCE, DWORD, REFIID, void **, IUnknown *);
   typedef HRESULT(WINAPI *DeviceFn)(void *, REFGUID, void **, IUnknown *);
-  const auto create = (CreateFn)GetProcAddress(module, "DirectInput8Create"); IUnknown *input = nullptr, *device = nullptr;
-  if (!create || FAILED(create(GetModuleHandleW(nullptr), 0x0800, input8, (void **)&input, nullptr)) || !input) return;
+  const auto create = (CreateFn)GetProcAddress(module, entry); IUnknown *input = nullptr, *device = nullptr;
+  if (!create || FAILED(create(GetModuleHandleW(nullptr), version, interfaceId, (void **)&input, nullptr)) || !input) return;
   if (SUCCEEDED((*(DeviceFn **)input)[3](input, mouse, (void **)&device, nullptr)) && device) {
-    void *state = (*(void ***)device)[9]; // IDirectInputDevice8::GetDeviceState, one for every device
-    if (MH_CreateHook(state, (void *)&State, (void **)&Original) == MH_OK) MH_EnableHook(state);
+    void *state = (*(void ***)device)[9]; // GetDeviceState, one for every device
+    if (MH_CreateHook(state, (void *)&State<V>, (void **)&Original[V]) == MH_OK) MH_EnableHook(state);
     device->Release();
   }
   input->Release();
+}
+// from the engine's own watching thread, again until the game has loaded DirectInput
+static void Arm() {
+  static const GUID input8 = {0xbf798031, 0x483a, 0x4da2, {0xaa, 0x99, 0x5d, 0x64, 0xed, 0x36, 0x97, 0x00}}; // IDirectInput8W
+  static const GUID input7 = {0x9a4cb684, 0x236d, 0x11d3, {0x8e, 0x9d, 0x00, 0xc0, 0x4f, 0x68, 0x44, 0xae}}; // IDirectInput7A
+  Watch<Eight>(L"dinput8.dll", "DirectInput8Create", 0x0800, input8);
+  Watch<Seven>(L"dinput.dll", "DirectInputCreateEx", 0x0700, input7);
 }
 #endif
 }

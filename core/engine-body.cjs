@@ -58,7 +58,16 @@ function typing(h,m){
  t.cells.push(...m.cells);
  const em=knownEm(s,t.cells);/* the size the whole line will have: 21 px boxes of a 22 px font were typed at 21 and grew when the line was whole */
  const row={type:'hookCharRects',engine:m.engine,...(em?{em}:{}),line:s.message?.key===m.typing?s.message.line:s.line+1,hidden:true,typing:true,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:t.cells.map(c=>c.rect),color:m.color,look:m.look,text:t.cells.map(c=>c.ch).join('')};
- h.lineOnPage?.(row);h.emit(row);
+ h.lineOnPage?.(row);h.emit(row);returned(h,row.text,true);
+}
+/* The page the engine cleared last is being put on the screen again: its backlog or a menu was over it and is closed. The scene probe, which hid
+   the layer for that picture, stopped looking when the page was cleared, so it is told (Dark Blue, a game that empties its window for the
+   backlog: back from it, the game's text stayed hidden and nobody drew the line) */
+function returned(h,text,typed=false){
+ const s=state(h),left=s.left,t=text.trim();if(!left||!t)return;
+ if(!left.startsWith(t)){if(!typed)s.left='';return;}/* the backlog may have been taken for a page being typed for a moment */
+ if(t.length<4&&t!==left)return;
+ s.left='';h.emit({type:'dialogScene',visible:true,box:false,reason:'page put back'});
 }
 /* the same font size, and the letters of a proportional font moved the middle width (a Majiro game nobody calibrated, cloud run: 31, two characters
    more and 32, and the whole line changed its size): the size first seen for boxes as high stays */
@@ -99,8 +108,8 @@ function publish(h){
  let record;
  try{record=formatChars({...line,ruby:m.ruby});}catch{record=formatChars(line);}/* a reading the record cannot carry: the line goes without */
  if(m.sent===record)return;
- m.sent=record;{h.emptiedAt=0;const page=s.page??=[],row=page.find(p=>p.key===m.key&&p.from===m.from);const box=c=>c.rect,at={top:box(cells[0]),low:box(cells.at(-1))};if(row)Object.assign(row,at,{text});else page.push({key:m.key,from:m.from,text,given:false,over:h.pageOver===true,...at});if(page.length>64)page.shift();}
- s.shown={engine:line.engine,line:m.line,hidden:false,sw:line.sw,sh:line.sh,rects:[],text:''};h.charRects(record);
+ m.sent=record;{h.emptiedAt=0;const page=s.page??=[],row=page.find(p=>p.key===m.key&&p.from===m.from);const box=c=>c.rect,at={top:box(cells[0]),low:box(cells.at(-1))};if(row)Object.assign(row,at,{text});else{const typed=!m.from&&s.typing?.key===m.key&&!s.typing.gone?s.typing.row:null;page.push(Object.assign(typed||{key:m.key,from:m.from,given:false},{text,over:h.pageOver===true,...at}));}if(page.length>64)page.shift();}
+ s.shown={engine:line.engine,line:m.line,hidden:false,sw:line.sw,sh:line.sh,rects:[],text:''};h.charRects(record);returned(h,text);
 }
 /* a message the game draws itself (nothing is hidden now): the reader leaves the Japanese to it, and takes its readings and translation
    away with it when the page is cleared (clear) */
@@ -129,13 +138,23 @@ function before(h,text){
    Some scripts also end a message in the middle of a sentence and set the rest on the next row, a pause later (「…タイヤが鳴らす甲高い」「音。…」): the
    message above goes with it when it is long enough to be no name, has no mark that ends a sentence, and stands on the row right above */
 const OPEN_MIN=10,JOIN_MAX=200;
+/* the messages on the page, and the one being typed on it: the stream's pieces can be there before the message has come to rest (Dark Blue:
+   the first time a character is used the game stops to draw its picture, and the stream took the pause for the end of the line; the first
+   half lost its readings, and only the second was translated) */
+function written(s){
+ const t=s?.typing,page=s?.page;if(!t?.cells.length||t.gone||page?.some(p=>p.key===t.key))return page;
+ Object.assign(t.row??={key:t.key,from:0,given:false},{text:t.cells.map(c=>c.ch).join(''),top:t.cells[0].rect,low:t.cells.at(-1).rect});
+ return [...page||[],t.row];
+}
 function runsOn(a,b){
  const {continues}=require('./sentence-pieces.cjs'),t=a.text.trimEnd();
  return [...t].length>=OPEN_MIN&&!/[。．！？!?…―—─」』）)】\]♪☆★～~]$/.test(t)&&continues(b.text)&&!!a.low&&!!b.top&&b.top[1]>a.low[1]&&b.top[1]-a.low[1]<=a.low[3]*2.2;
 }
 function whole(h,text){
- const page=h.engineBody?.page;if(!page?.length||!allowed(h))return text;
+ const page=written(h.engineBody);if(!page?.length||!allowed(h))return text;
  const bare=t=>String(t||'').replace(/[\s\u3000]+/g,''),want=bare(text);if(!want)return text;
+ const open=page.at(-1),t=h.engineBody.typing;
+ if(open===t?.row&&want.length>1&&bare(open.text).startsWith(want)&&bare(open.text)!==want){open.given=true;return open.text;}
  let at=page.length,tail='';
  while(at-->0&&tail.length<want.length)tail=bare(page[at].text)+tail;
  if(!tail.endsWith(want))return text;
@@ -148,7 +167,7 @@ function whole(h,text){
 /* the line that goes to the reader now begins with the very row the last one began with, and says more: that line went on (a Majiro game nobody
    calibrated, cloud run: the script sets the second half a pause later, and the reader took the whole for a new line, emptied it and typed it again) */
 function grown(h,text){
- const s=h.engineBody,page=s?.page;if(!page?.length||!allowed(h))return false;
+ const s=h.engineBody,page=written(s);if(!page?.length||!allowed(h))return false;
  const bare=t=>String(t||'').replace(/[\s\u3000]+/g,''),want=bare(text);let at=page.length,tail='';
  while(at-->0&&tail.length<want.length)tail=bare(page[at].text)+tail;
  const was=s.said;s.said=want&&tail===want?{row:page[at+1],text:want}:null;
@@ -202,7 +221,7 @@ function putBack(h,text){
 function clear(h){
  const s=h.engineBody;if(!s)return;
  if(s.game){const line=s.game.line;s.game=null;h.emit({type:'hookCharRects',engine:h.profile.engine,line,hidden:false,rects:[],text:'',gameDrawn:true});}
- const shown=s.shown;s.message=null;s.shown=null;s.page=null;s.read=null;s.last=null;clearTimeout(s.owed);
+ const shown=s.shown;if(s.page?.length)s.left=s.page.map(p=>p.text).join('').trim();s.message=null;s.shown=null;s.page=null;if(s.typing)s.typing.gone=true;s.read=null;s.last=null;clearTimeout(s.owed);
  if(shown)h.charRects(formatChars(shown));
 }
 /* the engine painted the page it had left out: the reader keeps to its translation, as for any line the game shows itself */

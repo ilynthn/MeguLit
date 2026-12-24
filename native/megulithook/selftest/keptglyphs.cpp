@@ -55,7 +55,7 @@ static void Feed(const wchar_t *text) { const std::string s = Sjis(text); HookPa
 static void Settle() { MeguLitGdiHide::LastFeed -= 1000; MeguLitGdiHide::LineAt -= 1000; for (auto &d : MeguLitGdiHide::DrawnAt) d.second -= 1000; KeptGlyphs::FedAt -= 1000; }
 static bool Even(int y0, int y1) { std::vector<DWORD> now(Screen.bits + y0 * 800, Screen.bits + y1 * 800); Ground(y0, y1); int off = 0; for (size_t i = 0; i < now.size(); i++) off += ((now[i] ^ Screen.bits[y0 * 800 + i]) & ~1u) != 0; memcpy(Screen.bits + y0 * 800, now.data(), now.size() * 4); return !off; }
 static std::vector<DWORD> Part(int y0, int y1) { return std::vector<DWORD>(Screen.bits + y0 * 800, Screen.bits + y1 * 800); }
-static void Say(const wchar_t *text, int x = 40, int y = 480) { Settle(); Ground(470, 560); Feed(text); Window w{x, y}; DrawText_(&w, Sjis(text).c_str()); KeptGlyphs::Tick(GetTickCount()); }
+static void Say(const wchar_t *text, int x = 40, int y = 480) { Settle(); Ground(470, 560); Feed(text); Window w{x, y}; DrawText_(&w, Sjis(text).c_str()); Sleep(40); KeptGlyphs::Tick(GetTickCount()); }
 static void Quiet() { Sleep(120); KeptGlyphs::Tick(GetTickCount()); }
 
 static HDC Picture(int w, int h, DWORD **bits) {
@@ -81,7 +81,7 @@ int main(int argc, char **argv) {
   Say(Lines[0]); Say(Lines[1]);
   Check(MeguLitGdiHide::Kept > 0 && Learns, "characters came up again without being rasterised: their callers are watched");
   Check(Paste && Paste->at == (DWORD)(uintptr_t)&PasteAt && Place.x == 1 && Place.y == 2 && Place.size >= 19 && Place.size <= 24, "the paste, its place and its size are found by what they do to the picture");
-  Rest();
+  Rest(); Gate *const paste = Paste;
   if (!Paste) return printf("%d failure(s)\n", Failures), Failures;
   Logs.clear(); Say(Lines[2]); Quiet(); Check(!Even(470, 560) && Logged("shown=", "pen=40,480,") && !Logged("typing="), "nothing is hidden yet: the game draws its line, and its places are known");
   const std::vector<DWORD> seen = Part(470, 560); const int rastered = Rastered;
@@ -97,6 +97,13 @@ int main(int argc, char **argv) {
   Hide = 1; Say(Lines[3]); Quiet(); Logs.clear(); const std::vector<DWORD> gone = Part(470, 560); Ground(470, 560); for (int i = 0; i < 4; i++) Tick(GetTickCount());
   Check(Logged("cleared="), "the game empties its window: the reader's line goes"); Hide = 0; Check(!Tick(GetTickCount()) && Even(470, 560), "and a hide that goes off then puts nothing on the empty window");
   Hide = 1; Logs.clear(); memcpy(Screen.bits + 470 * 800, gone.data(), gone.size() * 4); Tick(GetTickCount()); Tick(GetTickCount()); Quiet(); Check(Logged("body=") || Logged("typing="), "the window comes back from under a menu: so does the line");
+  // the backlog: the same text, the same paste, elsewhere, with lines read before
+  Say(Lines[0]); Quiet(); Say(Lines[3]); Quiet(); const std::vector<DWORD> talk = Part(470, 560);
+  auto log = [&](const std::wstring &text) { Settle(); Ground(); const std::vector<DWORD> bare = Part(0, 200); Feed(text.c_str()); Window w{32, 13}; DrawText_(&w, Sjis(text.c_str()).c_str()); const std::vector<DWORD> is = Part(0, 200);
+    Hide = 0; KeptGlyphs::Clear(); Ground(); Paste = nullptr; Closed = true; w = {32, 13}; DrawText_(&w, Sjis(text.c_str()).c_str()); Closed = false; Paste = paste; Hide = 1; return is != bare && is == Part(0, 200); };
+  Check(Even(470, 560) && log(std::wstring(Lines[0]) + L"\r\n\r\n" + Lines[3]), "the game's backlog is the game's: every character of it is on the picture"); Check(Logged("window=0"), "the reader is told that the dialogue is away");
+  Check(log(L"「言葉の意味を考えながら」"), "so is the next page of it, whatever it says");
+  Logs.clear(); Ground(); Say(Lines[3]); Quiet(); Check(Even(470, 560) && talk == Part(470, 560) && Logged("window=1") && Logged("body=", "pen=40,480,"), "back from it, the line is hidden and said again");
   if (Failures) for (const std::string &l : Logs) printf("  log %s\n", l.c_str());
   printf("%d failure(s)\n", Failures); return Failures;
 }

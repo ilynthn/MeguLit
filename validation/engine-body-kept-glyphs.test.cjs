@@ -43,3 +43,21 @@ test('观察器编进两个钩子，接在 GDI 藏字上，桥放行它的记录
  assert.match(read('native/HookBridge.cs'),/ToMe_DRAWRUN engine=\([a-z|]*\|keptglyphs\) \(\?:body\|shown\|typing/);
  assert.match(read('native/HookBridge.cs'),/engine=keptglyphs found"\)return new\{type="hookEnginePackage",engine="keptglyphs"\}/);
 });
+test('看完回想回来：画面判断把阅读层收走以后，同一页又贴上来就放它回来；换成别的句子不算',t=>{
+ const g=running(t);found(g);g.hook.hidingWanted=true;const out=[],emit=g.hook.emit.bind(g.hook);g.hook.emit=m=>{out.push(m);emit(m);};
+ const back=()=>out.filter(m=>m.type==='dialogScene'&&m.visible===true).length,text='「そのことを覚えておきたまえ」';
+ B.receive(g.hook,record('body',1,text,40,490));B.receive(g.hook,'ToMe_DRAWRUN engine=keptglyphs cleared=1');assert.equal(back(),0);
+ B.receive(g.hook,record('typing',9,'【？？？】「私も、最後に君に伝えておこう」',32,13));B.receive(g.hook,'ToMe_DRAWRUN engine=keptglyphs cleared=9');assert.equal(back(),0,'回想一开始被当成正在打字的一页');
+ B.receive(g.hook,record('typing',2,text,40,490));assert.equal(back(),1,'还在打字就回来');
+ B.receive(g.hook,record('body',2,text,40,490));assert.equal(back(),1);
+ B.receive(g.hook,'ToMe_DRAWRUN engine=keptglyphs cleared=2');B.receive(g.hook,record('typing',3,'そう言って、男は煙草を口に運んだ。',61,490));assert.equal(back(),1);
+});
+test('字第一次用到时游戏停下来画字图，文本流在那里断成两截：两截都认成正在贴的那一整句，注音和译文不丢前半句',t=>{
+ const g=running(t);found(g);g.hook.hidingWanted=true;const text='木々の隙間から見える空は青く澄んでいて、見上げていると眠気が忍び寄ってきた。',h=g.hook;
+ B.receive(h,record('typing',5,text.slice(0,16),61,490));
+ assert.equal(B.whole(h,'　木々の隙間から見える空は青く澄'),text.slice(0,16));assert.equal(B.grown(h,text.slice(0,16)),false);
+ B.receive(h,record('typing',5,text.slice(16),61,490).replace('at=0','at=16'));
+ assert.equal(B.whole(h,'んでいて、見上げていると眠気が忍び寄ってきた。'),text,'后半截');assert.equal(B.grown(h,text),true,'接着上一截，不当成新的一句');
+ B.receive(h,record('body',5,text,61,490));assert.equal(B.whole(h,text),text);assert.deepEqual(B.before(h,text),[]);
+ B.receive(h,'ToMe_DRAWRUN engine=keptglyphs cleared=5');assert.equal(B.whole(h,'見上げていると'),'見上げていると','清页以后不再算');
+});
