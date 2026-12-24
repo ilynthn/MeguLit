@@ -35,6 +35,31 @@ test('人気 is ひとけ before のない, にんき otherwise',()=>{
  assert.equal(read(line('人気/ニンキ の/ノ/助詞,格助詞,* 店/ミセ')).split(' ')[0],'人気:ニンキ');
 });
 
+test('中 is じゅう all over a place, a body or a season, ちゅう during something',()=>{
+ const CHUU='中/チュウ/接尾辞,名詞的,副詞可能',NI='に/ニ/助詞,格助詞,*',ACT='名詞,普通名詞,サ変可能';
+ const naka=(word,reading,grammar)=>read(line(`${word}/${reading}${grammar?'/'+grammar:''} ${CHUU} ${NI}`)).split(' ')[1];
+ for(const [word,reading] of [['教室','キョウシツ'],['部屋','ヘヤ'],['クラス','クラス'],['学園','ガクエン'],['屋敷','ヤシキ'],['校舎','コウシャ'],['校内','コウナイ'],['廊下','ロウカ'],['店','ミセ'],['隠れ里','カクレザト'],['周り','マワリ'],['夏','ナツ','名詞,普通名詞,副詞可能'],['喫茶店','キッサテン'],['寮','リョウ'],['頭','アタマ'],['ホール','ホール'],['保健室','ホケンシツ'],['広場','ヒロバ']])
+  assert.equal(naka(word,reading),'中:じゅう',word);
+ for(const [word,reading,grammar] of [['授業','ジュギョウ',ACT],['登校','トウコウ',ACT],['ゲーム','ゲーム',ACT],['祭り','マツリ'],['ご飯','ゴハン'],['夏休み','ナツヤスミ'],['入り','イリ','動詞,一般,*'],['市','シ'],['館','カン'],['会議','カイギ',ACT],['閉店','ヘイテン',ACT],['入店','ニュウテン'],['退店','タイテン'],['オーバーホール','オーバーホール'],['満室','マンシツ'],['空室','クウシツ'],['周り','マワリ','接尾辞,名詞的,一般'],['全店','ゼンテン'],['出店','シュッテン'],['入寮','ニュウリョウ',ACT],['没頭','ボットウ',ACT],['三頭','さんとう','名詞,数詞,*'],['見まわり','ミマワリ'],['見回り','ミマワリ'],['夜周り','ヨマワリ'],['在室','ザイシツ',ACT],['室','シツ','接尾辞,名詞的,一般'],['開室','かいしつ','動詞,一般,*'],['閉室','へいしつ','動詞,一般,*']])
+  assert.equal(naka(word,reading,grammar),'中:チュウ',word);
+ assert.equal(read(line(`五/ゴ/名詞,数詞,* クラス/クラス ${CHUU} 四位/しい/名詞,数詞,*`)).split(' ')[2],'中:チュウ','fourth of five');
+ assert.equal(read(line(`全/ゼン/接頭辞,*,* 部屋/ヘヤ ${CHUU} で/デ/助動詞,*,*`)).split(' ')[2],'中:チュウ');
+ assert.equal(read(line(`在/ザイ/接頭辞,*,* 寮/リョウ ${CHUU} の/ノ/助詞,格助詞,*`)).split(' ')[2],'中:チュウ');
+ assert.equal(read(line(`この/コノ/連体詞,*,* 部屋/ヘヤ ${CHUU} で/デ/助動詞,*,*`)).split(' ')[2],'中:じゅう');
+ for(const hodo of ['程','ほど'])assert.equal(read(line(`廊下/ロウカ ${CHUU} ${hodo}/ホド/助詞,副助詞,*`)).split(' ')[1],'中:チュウ','なかほど, not じゅう');
+ assert.equal(read(line('教室/キョウシツ の/ノ/助詞,格助詞,* 中/ナカ/名詞,普通名詞,副詞可能')).split(' ')[2],'中:ナカ');
+ assert.equal(read([{...line('教室/キョウシツ')[0]},{...line(CHUU)[0],start:3,end:4}]).split(' ')[1],'中:チュウ','not written together');
+});
+
+test('身体中 is からだじゅう, 家中 うちじゅう except the men of a clan',()=>{
+ assert.equal(read(line('身体中/しんたいじゅう が/ガ/助詞,格助詞,*')).split(' ')[0],'身体中:からだじゅう');
+ assert.equal(read(line('家中/カチュウ の/ノ/助詞,格助詞,* どこ/ドコ/代名詞,*,*')).split(' ')[0],'家中:うちじゅう');
+ assert.equal(read(line('家中/カチュウ を/ヲ/助詞,格助詞,*')).split(' ')[0],'家中:うちじゅう');
+ for(const [word,reading] of [['者','モノ'],['侍','サムライ'],['武士','ブシ'],['家臣','カシン'],['家老','カロウ'],['若侍','ワカザムライ'],['方々','カタガタ']])assert.equal(read(line(`家中/カチュウ の/ノ/助詞,格助詞,* ${word}/${reading}`)).split(' ')[0],'家中:カチュウ',word);
+ assert.equal(read(line('家中/カチュウ の/ノ/助詞,格助詞,* 家具/カグ')).split(' ')[0],'家中:うちじゅう');
+ for(const house of ['御/ゴ/接頭辞,*,*','ご/ゴ/接頭辞,*,*','上杉/ウエスギ/名詞,固有名詞,人名'])assert.equal(read(line(`${house} 家中/カチュウ に/ニ/助詞,格助詞,*`)).split(' ')[1],'家中:カチュウ',house);
+});
+
 test('the first of a month is ついたち, a day on its own いちにち',()=>{
  const NUM='名詞,数詞,*',CTR='接尾辞,名詞的,助数詞';
  const date=numberTokens(line(`四/ヨン/${NUM} 月/ガツ/${CTR} 一/イチ/${NUM} 日/ニチ/${CTR} に/ニ/助詞,格助詞,*`));
