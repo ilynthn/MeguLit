@@ -1670,6 +1670,8 @@ class HookNative{
       line over the page). While an engine says its backlog page is up and no close is pending, a line read before, or earlier lines glued
       together, is that page's text: not read, and the sentence window stays away. A line never read means the story went on (a close the
       engine never said, the game back by another way): the backlog is taken as closed and the line is read */
+   /* 2026-12-24 (an AliceSoft backlog, cloud run): the picture says so too (page.coveredByPage, core/gal-native.cjs) where no engine does */
+   if(this.pageOver===true&&(m?.origin||'live')==='live'&&key&&(L.seen.has(key)||HookNative.gluedLines(key,recent))){this.trace('earlier line while a page of the game is over the line: not read '+JSON.stringify(text.slice(0,24)));return;}
    if(this.engineLog?.open&&!this.engineLog.timer&&(m?.origin||'live')==='live'&&key){
     if(L.seen.has(key)||HookNative.gluedLines(key,recent)){this.trace('earlier line while the engine backlog page is open: not read '+JSON.stringify(text.slice(0,24)));return;}
     /* 2026-12-24 (KiriKiri cloud runs: names and rows of the page became the line once it closed): an engine whose own drawing is the line

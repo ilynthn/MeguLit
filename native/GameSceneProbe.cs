@@ -43,8 +43,10 @@ public sealed class GameSceneProbe : IDisposable {
  // page.coveredByPage: the input was one a player opens the game's own pages with (wheel up, Page Up, right click, Escape), never one that
  // completes a line. Such a page is often see-through (the backlog over the darkened scene), so each cell changes less than for a new scene;
  // it hides the line like the text window going away, and the band under the line looking as it did is the return.
+ // A dark page over an already dark text window changes few of the band's cells (25% in one backlog); a window that stays changes none.
+ const double PageBox=.2;
  const int PageMs=300;
- bool look;
+ bool look,asked;
  DateTime pageAt;
  public bool Page;
  public bool Looking { get { return look&&!hidden&&baseline!=null; } }
@@ -75,7 +77,11 @@ public sealed class GameSceneProbe : IDisposable {
 
  public void Reset(){ReferenceAspect=0;last=null;baseline=null;lastBox=null;baseBox=null;linePicture=lineBox=null;changed=returned=0;hidden=boxHidden=look=Page=false;pageAt=DateTime.MinValue;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
  // the game's next line, or nothing
- public void Line(){linePicture=lineBox=null;Settle();}
+ // The input that opens a page never brings the next line, so text the hook reads before the player's next click is the page drawing lines
+ // again (a backlog's newest entry is the line itself): the comparison goes on.
+ public void Line(){if(asked&&look&&!hidden)return;linePicture=lineBox=null;Settle();}
+ // Whatever else hid the line (the engine names its backlog itself) shows it again: the page looked for has been and gone.
+ public void Uncovered(){if(look&&!hidden)Settle();}
  // the comparison is over, the line is still the same
  void Settle(){baseline=null;baseBox=null;changed=returned=seen=0;hidden=boxHidden=look=false;pageAt=DateTime.MinValue;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
  public void Input(){Input(DateTime.UtcNow);}
@@ -86,6 +92,7 @@ public sealed class GameSceneProbe : IDisposable {
  }
  public void Input(DateTime at){Input(at,false);}
  public void Input(DateTime at,bool page){
+  asked=page;
   if(page&&!hidden&&baseline!=null){look=true;inputAt=at;seen=0;return;}
   if(hidden||baseline!=null||last==null)return;
   look=page;pageAt=DateTime.MinValue;
@@ -166,7 +173,7 @@ public sealed class GameSceneProbe : IDisposable {
    double bandDelta=Difference(baseBox,box,BandCell);
    if(look){
     // the page that was up before this input is closed: the line's own picture is no page
-    bool page=bandDelta>=BoxGone&&Difference(baseline,pixels,BandCell)>=Changed&&
+    bool page=bandDelta>=PageBox&&Difference(baseline,pixels,BandCell)>=Changed&&
      !(Difference(linePicture,pixels)<=Returned&&Difference(lineBox,box,BandCell)<=Returned);
     if(page){
      if(pageAt==DateTime.MinValue)pageAt=now;
@@ -288,6 +295,15 @@ public sealed class GameSceneProbe : IDisposable {
      p.Line();run(day,170);p.Input(t);if(p.Looking||run(log,2600)==false)return false;
      p.Line();run(day,170);p.Input(t,true);if(run(night,2600)==false)return false;}
     p.Line();run(day,170);p.Input(t);run(menu2,170);p.Settle();run(menu2,170);p.Input(t,true);if(run(day,2600)==false)return false;}
+   // the page draws the line again while it opens and the hook reads that as a line: still found. After a click it is the next line.
+   // A line the engine hid under its own backlog and showed again is not hidden by the page left behind. A page nearly as dark as the
+   // text window (a quarter of the band changes) is one too.
+   using(var log2=pic(Color.FromArgb(95,155,185),Color.FromArgb(55,70,85)))using(var dark=pic(Color.FromArgb(40,60,70),Color.FromArgb(30,30,60))){
+    using(var g=Graphics.FromImage(dark))g.FillRectangle(Brushes.Gray,64,252,140,108);
+    p.Line();run(day,170);p.Input(t,true);run(log2,170);p.Line();if(run(log2,500)!=false||!p.Page||run(day,600)!=true)return false;
+    p.Line();run(day,170);p.Input(t,true);p.Input(t);p.Line();if(p.Looking)return false;
+    p.Line();run(day,170);p.Input(t,true);run(log2,170);p.Input(t,true);p.Uncovered();if(run(log2,700)==false||run(day,700)==false)return false;
+    p.Line();run(day,170);p.Input(t,true);if(run(dark,700)!=false||run(dark,2000)==true||run(day,600)!=true)return false;}
    // E578: with immersion off (Full=false) a scene change is left alone, the text window is still followed.
    using(var bare2=pic(Color.SkyBlue,Color.SkyBlue)){p.Full=false;p.Line();run(day,170);p.Input();if(run(cg,2000)==false)return false;p.Line();run(day,170);p.Input();if(run(bare2,1000)!=false||!p.Box)return false;if(run(day,600)!=true)return false;p.Full=true;}
   }

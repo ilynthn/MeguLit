@@ -111,3 +111,18 @@ test('backlog open, the engine draws its own lines: what the stream says meanwhi
  pieces.split=true;pieces.pid=r.h.gamePid();pieces.stream('「嫌い」女性教師「そんな乱暴な人、嫌いよね？」','live');clearTimeout(pieces.timer);pieces.release();
  assert.equal(r.read().length,n);
 });
+
+/* 2026-12-24 cloud run of a game nobody calibrated: the wheel opened the backlog, the page drew its rows again (one read a
+   moment before), and MeguLit's line came back over the page and stayed away once it closed. The picture says the page is up. */
+test('a page the player opened over the line, seen in the picture: a line it draws again is not read until the page goes or the player clicks on',async t=>{
+ const {GalNative}=require('../core/gal-native.cjs');
+ for(const back of [{type:'dialogScene',visible:true,box:true,page:true},{type:'readerInput',complete:true}]){
+  const r=await rig(t);await story(r);const n=r.read().length;
+  const gal={hooks:r.h,send(){},artScan(){}},see=m=>GalNative.prototype.visualEvent.call(gal,m);
+  see({type:'dialogScene',visible:false,box:true,page:true});
+  r.clock.now+=1200;r.line(STORY.at(-3));await r.settle(20);
+  assert.equal(r.read().length,n,'drawn by the page');
+  see(back);r.clock.now+=300;r.line(STORY.at(-3));await r.settle(20);
+  assert.equal(r.read().at(-1),STORY.at(-3),'the game says it again itself');
+ }
+});

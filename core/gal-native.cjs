@@ -484,7 +484,7 @@ class GalNative {
       if(this.recoverHiddenScene&&client?.[0]>0&&client[1]>0)this.sceneOptions.sceneAspect=client[0]/client[1];
       this.send({type:'captureProfile',recovery:this.sceneRecovery,...this.sceneOptions});
     }
-    if(m.bound===false||m.type==='gameClosed'){this.backlogObserver=null;this.recoverHiddenScene=false;}
+    if(m.bound===false||m.type==='gameClosed'){this.hooks.pageOver=false;this.backlogObserver=null;this.recoverHiddenScene=false;}
     if(m.type==='bound'||m.bound===false){
       clearTimeout(this.artScanTimer);
       this.visualFlags={};this.visualPaused=false;this.visualPage=null;
@@ -503,6 +503,7 @@ class GalNative {
     const flags=this.visualFlags||(this.visualFlags={});
     if(m.type==='readerInput'){
       if(typeof m.skipHeld==='boolean')flags.skip=m.skipHeld;
+      if(m.complete===true)this.hooks.pageOver=false;
       // A click may only finish the typewriter. An engine page/scene event is
       // authoritative; use advance input only on a picture-only page.
       boundary=m.complete===true&&!this.hooks.lastSource;
@@ -511,6 +512,8 @@ class GalNative {
       if(typeof m.visible==='boolean'){
         boundary=m.visible&&(flags[m.type]===true||m.type==='dialogScene'&&flags.dialogBox);
         flags[m.type]=!m.visible;
+        /* a page the player opened stands over the line (page.coveredByPage): the lines it draws again are not read (core/hook-native.cjs) */
+        if(m.type==='dialogScene')this.hooks.pageOver=m.page===true&&!m.visible;
         if(m.type==='dialogScene'){flags.dialogBox=!m.visible&&m.box===true;flags.dialogScene=!m.visible&&!flags.dialogBox;}
       }
     }
