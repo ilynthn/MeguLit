@@ -96,6 +96,10 @@ static void Gates() {
   Front = &Scene; Check(Frame() == 0, "the menu closed: hidden again"); Sleep(120); Frame(); Check(Logged("engine=luca body="), "and told again");
   LucaBody::Hide = 0; Check(Frame() == 1, "hide off: the next frame has the line");
   LucaBody::Hide = 1; Check(Frame() == 0, "hide on again"); host_connected = false; Check(Frame() == 1, "MeguLit gone: the next frame has the line"); host_connected = true;
+  Check(BodyAway::InstallPump(LucaBody::Turn), "the main loop is followed");
+  auto pump = [] { MSG m; PeekMessageW(&m, nullptr, 0, 0, PM_NOREMOVE); };
+  pump(); Frame(); Logs.clear(); Sleep(300); LucaBody::Tick(GetTickCount()); pump(); Frame(); Check(!Logged("cleared="), "the game stands still for a moment, its main loop too: the line stays");
+  for (int i = 0; i < 16; i++) { pump(); Sleep(20); } LucaBody::Tick(GetTickCount()); Check(Logged("cleared="), "the main loop goes on without the message: the line goes");
   Frame(); l.g[0x12] = 2; Frame(); Check(Frame() == 1, "a page with a picture in it is the game's");
 }
-int main() { Shapes(); Rows(); Gates(); return Result(); }
+int main() { MH_Initialize(); Shapes(); Rows(); Gates(); return Result(); }

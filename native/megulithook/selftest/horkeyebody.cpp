@@ -41,7 +41,10 @@ int main() {
   frame(); Sleep(100); Tick(GetTickCount()); Check(Logged("body=", "canvas=1280,720 size=24") && Logged("body=", "100,500,24;126,500,24;150,500,28;178,500,24"), "each character is said with its place, the space too");
   Check(Logged("ruby=", "at=0 n=2 text=\xE3\x81\x88\xE3\x81\x97"), "the reading is said over its kanji");
   Hide = 0; frame(); Check(Drew == 2 && Logged("cleared="), "the hide goes off: the same line is back in the next frame");
-  Hide = 1; frame(); Logs.clear(); Drawn -= 200; Tick(GetTickCount()); Check(Logged("cleared="), "the window is put away: the reader's line goes too");
+  Hide = 1; frame(); Logs.clear(); Gone.drawn -= 200; Tick(GetTickCount()); Check(Logged("cleared="), "the window is put away: the reader's line goes too");
+  auto pump = [] { MSG m; PeekMessageW(&m, nullptr, 0, 0, PM_NOREMOVE); };
+  pump(); frame(); Logs.clear(); Sleep(300); Tick(GetTickCount()); pump(); frame(); Check(!Logged("cleared="), "the game stands still for a moment, its main loop too: the line stays");
+  for (int i = 0; i < 16; i++) { pump(); Sleep(20); } Tick(GetTickCount()); Check(Logged("cleared="), "the main loop goes on without the message: the line goes");
   line.put(0xf040, 204, 500); frame(); Check(Drew >= 1, "a character the reader does not have: the line stays the game's");
   return Result();
 }
