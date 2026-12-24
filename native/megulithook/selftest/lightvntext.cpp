@@ -20,6 +20,15 @@ static void WhichBox() {
   Boxes same; same.drawn(&line, 48, true, 1000); same.drawn(&line, 2, true, 9000); same.drawn(&other, 5, true, 9100);
   Check(same.dialogue == &line, "five letters are not told from a name yet"); same.drawn(&line, 2, false, 9300); same.drawn(&other, 20, true, 9400);
   Check(same.dialogue == &other, "a name plate at the address of the old dialogue does not stay it");
+  // the first line of a new scene is short: its box begins where the dialogue did; the plate stands above it, small letters over it
+  const Ink was = At(0x6c17, 139, 600, 28, 28, 30), open = At(0x300c, 141, 603, 13, 25, 30), plate = At(0x5e97, 160, 536, 28, 28, 30), tiny = At(0x304d, 139, 588, 10, 10, 14);
+  Boxes brief; brief.drawn(&line, 17, true, 1000, &was); brief.drawn(&line, 17, false, 1500, &was);
+  brief.drawn(&other, 3, true, 1600, &was); Check(brief.dialogue == &line, "while the dialogue stands, no other box is it");
+  brief.drawn(&name, 7, true, 5000, &plate); Check(brief.dialogue == &line, "a plate above the rows is not the dialogue");
+  brief.drawn(&menu, 5, true, 5000, &tiny); Check(brief.dialogue == &line, "nor are the small letters of a reading");
+  brief.drawn(&other, 1, true, 5000, &open); Check(brief.dialogue == &other, "a short line where the dialogue was is the dialogue, from its first letter");
+  Boxes taken; taken.drawn(&line, 17, true, 1000, &was); taken.drawn(&line, 2, true, 5000, &plate); taken.drawn(&other, 1, true, 5010, &open);
+  Check(taken.dialogue == &other, "also when a plate has the old box's address");
   Boxes alone; alone.drawn(&line, 2, true, 100); alone.drawn(&line, 2, false, 1000); Check(!alone.dialogue, "a short text waits"); alone.drawn(&line, 2, false, 2100); Check(alone.dialogue == &line, "the only box that types is the dialogue, however short");
 }
 static void Cells() {

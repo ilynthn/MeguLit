@@ -3,10 +3,12 @@
 // without the engine (selftest/lightvntext.cpp).
 //   - every text box is drawn anew each frame, character by character; only the scenario's own boxes are typed out. The one that has
 //     held the longest text is the dialogue: a name plate is typed too, and stays short. A new scene brings new boxes, some at the
-//     address of an old one: what a box held before it was away counts no more;
+//     address of an old one: what a box held before it was away counts no more. The box whose text begins where the dialogue's did, in
+//     letters of its size, is the dialogue again, however short its first line;
 //   - a box of small letters over the rows of the dialogue is a reading of it; every other box stays the game's.
 #pragma once
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <string>
 #include <vector>
@@ -24,8 +26,17 @@ inline double Median(std::vector<double> v) { if (v.empty()) return 0; std::sort
 struct Boxes {
   struct Box { size_t most = 0; unsigned long typed = 0, drawn = 0; bool back = false; };
   std::map<const void *, Box> all; const void *dialogue = nullptr;
-  // a box was drawn: n characters, still being typed or whole
-  void drawn(const void *box, size_t n, bool typing, unsigned long now) {
+  Ink rows{}; // the first letter of the dialogue, where it was last
+  bool begins(const Ink &i) const { // there too: a bracket's ink stands half a cell to the right of a letter's, a plate over a row away
+    return rows.em > 0 && std::abs(i.em - rows.em) * 8 <= rows.em && std::abs(i.left - rows.left) < rows.em && std::abs(Middle(i.top, i.bottom) - Middle(rows.top, rows.bottom)) * 4 < rows.em * 3;
+  }
+  // a box was drawn: n characters, still being typed or whole; the first of them
+  void drawn(const void *box, size_t n, bool typing, unsigned long now, const Ink *first = nullptr) {
+    follow(box, n, typing, now, first);
+    if (!first || box != dialogue) return;
+    const Box &d = all[box]; if (!d.back || d.most >= Long || begins(*first)) rows = *first; // or a plate at the old dialogue's address
+  }
+  void follow(const void *box, size_t n, bool typing, unsigned long now, const Ink *first) {
     auto known = all.find(box); if (known == all.end()) { if (!typing || !n) return; if (all.size() > 256) all.clear(); known = all.emplace(box, Box()).first; known->second.typed = now; }
     Box &b = known->second; if (b.drawn && now - b.drawn >= Away) { b.most = 0; b.back = true; }
     b.drawn = now; b.most = (std::max)(b.most, n);
@@ -34,6 +45,7 @@ struct Boxes {
     if (!typing) return;
     auto held = all.find(dialogue); if (held == all.end()) { dialogue = box; return; }
     const Box &d = held->second; const bool away = now - d.drawn >= Gone;
+    if (first && (away || (d.back && d.most < Long)) && begins(*first)) { dialogue = box; return; }
     if (away ? b.most >= Long : b.most * 2 > d.most * 3 && (!d.back || b.most >= Long)) dialogue = box;
   }
 };
