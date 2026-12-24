@@ -426,10 +426,26 @@ function givesUp(tokens, i) {
   if (tokens.slice(Math.max(0, i - 5), i).some(t => surf(t) === '誰') || surf(tokens[i - 1]) === 'で' && surf(tokens[i - 2]) === 'ない') return false;
   return plea || next === 'て' && (PLEA.test(after) || after === 'くれ' && /^(?:[よ。！!」っ]|$)/.test(surf(tokens[i + 3])));
 }
+/* 吐く: つく lets out a sigh or tells a lie (ため息を吐く, 嘘は吐かない, 肩で息を吐く); はく is anything else that comes out (血を吐く, 弱音を吐く). */
+const LET_OUT = /^(?:溜め?息|ため息|[嘆歎太]息|一息|大?嘘|ウソ|うそ|嘘八百|悪態|悪体)$/;
+/* what may stand between it and the verb; not に, で, と: 煙を一息に吐く */
+const STILL = /^(?:[はもがの]|なんて|なんか|など|とか|ばっかり|ばかり|しか|だけ|すら|さえ|くらい|ぐらい)*(?:(?:一つ|ひとつ|一度|二度|絶対|決して)[もにと]?)*$/;
+const SAID_OUT = { from: 'は', to: 'つ', when: (tokens, i) => {
+  if (/^(?:捨て|棄て|すて)る$/.test(surf(tokens[i + 2]))) return false; // 掃いて捨てるほど
+  const before = clauseBefore(tokens, i), clause = before.map(surf).reverse().join(''), object = objectOf(before);
+  if (LET_OUT.test(object) || /肩で(?:大きく|荒く|荒い)?息を$/.test(clause)) return true;
+  if (surf(before[0]) === 'も' && surf(before[1]) === '息' && !is(before[2], '形容詞', '助動詞', '動詞') && surf(before[2]) !== 'の') return /^[ずせ]/.test(surf(tokens[i + 1])); // 息も吐かせぬ
+  const k = before.findIndex(t => LET_OUT.test(surf(t)));
+  if (k >= 0 && STILL.test(before.slice(0, k).map(surf).reverse().join(''))) return true;
+  let j = i + 1;
+  while (is(tokens[j], '助動詞')) j++;
+  return /^(?:た|てる)$/.test(surf(tokens[j - 1])) && !object && /^(?:嘘|ウソ|うそ|溜め?息|ため息)$/.test(surf(tokens[j])) && !/^(?:みたい|よう)$/.test(surf(tokens[j + 1])) && surf(tokens[j + 2]) !== 'よう'; // 俺が吐いた嘘
+} };
 const HOLD = { from: 'いだ', to: 'だ', when: (tokens, i) => !holdsFeeling(tokens, i) };
 const VERBS = {
   '間近い': { from: 'まじか', to: 'まぢか', when: () => true },
   '抱く': HOLD, '抱ける': HOLD,
+  '吐く': SAID_OUT, '吐ける': SAID_OUT,
   '弾く': { from: 'ひ', to: 'はじ', when: (tokens, i) => {
     if (PLAYED.test(tokens.map(surf).join(''))) return false;
     const before = clauseBefore(tokens, i), thrown = surf(tokens[i]) === '弾か' && /^れ/.test(surf(tokens[i + 1]));
