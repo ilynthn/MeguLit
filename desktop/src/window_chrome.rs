@@ -35,7 +35,13 @@ pub const WS_EX_APPWINDOW: u32 = 0x0004_0000;
 const GWL_STYLE: i32 = -16;
 const GWL_EXSTYLE: i32 = -20;
 const GWLP_WNDPROC: i32 = -4;
+const WM_DESTROY: u32 = 0x0002;
+const WM_MOVE: u32 = 0x0003;
+const WM_SIZE: u32 = 0x0005;
+const WM_SETFOCUS: u32 = 0x0007;
 const WM_NCDESTROY: u32 = 0x0082;
+const WM_MOVING: u32 = 0x0216;
+const WM_ENTERSIZEMOVE: u32 = 0x0231;
 const WM_STYLECHANGING: u32 = 0x007C;
 const WM_NCCALCSIZE: u32 = 0x0083;
 const WM_NCPAINT: u32 = 0x0085;
@@ -71,6 +77,7 @@ extern "system" {
   fn GetClientRect(hwnd: HWND, rect: *mut RECT) -> i32;
   fn ClientToScreen(hwnd: HWND, point: *mut POINT) -> i32;
   fn IsWindow(hwnd: HWND) -> i32;
+  fn DefWindowProcW(hwnd: HWND, message: u32, wparam: usize, lparam: isize) -> isize;
   fn RedrawWindow(hwnd: HWND, rect: *const RECT, region: *mut c_void, flags: u32) -> i32;
 }
 #[cfg(windows)]
@@ -92,6 +99,17 @@ const PROP: [u16; 21] = {
   while i < 21 { out[i] = text[i] as u16; i += 1; } out
 };
 
+/* On the window from WM_DESTROY to WM_NCDESTROY. wry 0.55's handler on the window releases its WebView2 controller at
+   WM_DESTROY, stays installed with a null pointer and uses it for the next move, size or focus; the release itself sends
+   such messages. A crash there ends a program with 0xC000041D, the code seen when learning mode, which opens and closes the
+   reader window, was switched quickly (no dump was kept, so this is the likely cause, not a proven one). wry 0.56.1
+   takes its handler off first (tauri-apps/wry#1795); it comes with tauri 2.12, and then this part can go. */
+#[cfg(windows)]
+const CLOSING: [u16; 23] = {
+  let text = b"MeguLitChromeClosingV1\0"; let mut out = [0u16; 23]; let mut i = 0;
+  while i < 23 { out[i] = text[i] as u16; i += 1; } out
+};
+
 #[cfg(windows)]
 unsafe extern "system" fn guard_proc(hwnd: HWND, message: u32, wparam: usize, lparam: isize) -> isize {
   let previous = GetPropW(hwnd, PROP.as_ptr()) as isize;
@@ -107,7 +125,15 @@ unsafe extern "system" fn guard_proc(hwnd: HWND, message: u32, wparam: usize, lp
     WM_NCPAINT | WM_NCUAHDRAWCAPTION | WM_NCUAHDRAWFRAME => 0,
     /* tao still hears the activation; -1 tells DefWindowProc not to repaint a caption */
     WM_NCACTIVATE => { CallWindowProcW(previous, hwnd, message, wparam, -1); 1 }
+    WM_DESTROY => {
+      SetPropW(hwnd, CLOSING.as_ptr(), 1 as *mut c_void);
+      CallWindowProcW(previous, hwnd, message, wparam, lparam)
+    }
+    /* the page is gone: nothing under this guard has a use for these any more */
+    WM_MOVE | WM_SIZE | WM_SETFOCUS | WM_ENTERSIZEMOVE | WM_MOVING if !GetPropW(hwnd, CLOSING.as_ptr()).is_null() =>
+      DefWindowProcW(hwnd, message, wparam, lparam),
     WM_NCDESTROY => {
+      RemovePropW(hwnd, CLOSING.as_ptr());
       if get_proc(hwnd) == guard_proc as *const () as usize as isize { set_proc(hwnd, previous); }
       RemovePropW(hwnd, PROP.as_ptr());
       CallWindowProcW(previous, hwnd, message, wparam, lparam)
@@ -164,7 +190,6 @@ mod tests {
   extern "system" {
     fn RegisterClassW(class: *const WNDCLASSW) -> u16;
     fn CreateWindowExW(ex: u32, class: *const u16, title: *const u16, style: u32, x: i32, y: i32, w: i32, h: i32, parent: HWND, menu: *mut c_void, instance: *mut c_void, param: *mut c_void) -> HWND;
-    fn DefWindowProcW(hwnd: HWND, message: u32, wparam: usize, lparam: isize) -> isize;
     fn DestroyWindow(hwnd: HWND) -> i32;
     fn SendMessageW(hwnd: HWND, message: u32, wparam: usize, lparam: isize) -> isize;
     fn IsWindowVisible(hwnd: HWND) -> i32;
@@ -257,6 +282,43 @@ mod tests {
       assert!(activations > 500, "activations still reach the window's own procedure (tao needs them for focus events)");
       assert_eq!(SendMessageW(hwnd, WM_NCACTIVATE, 0, 0), 1, "deactivation is always allowed");
       DestroyWindow(hwnd);
+    }
+  }
+
+  /* The WebView2 layer's handler on this window (wry 0.55): it gives its controller back at WM_DESTROY and still uses it for a
+     move, a size or a focus that arrives after. Giving it back sends such messages itself. A use of the released controller
+     is counted here; in the app it reads a null pointer. */
+  static CONTROLLER: AtomicUsize = AtomicUsize::new(1);
+  static USED_AFTER_FREE: AtomicUsize = AtomicUsize::new(0);
+  static USED: AtomicUsize = AtomicUsize::new(0);
+  static CLOSED: AtomicUsize = AtomicUsize::new(0);
+  unsafe extern "system" fn webview_like_proc(hwnd: HWND, message: u32, wparam: usize, lparam: isize) -> isize {
+    match message {
+      WM_MOVE | WM_SIZE | WM_SETFOCUS | WM_ENTERSIZEMOVE | WM_MOVING => {
+        if CONTROLLER.load(Ordering::SeqCst) == 0 { USED_AFTER_FREE.fetch_add(1, Ordering::SeqCst); } else { USED.fetch_add(1, Ordering::SeqCst); }
+      }
+      WM_DESTROY => {
+        CONTROLLER.store(0, Ordering::SeqCst);
+        for message in [WM_SETFOCUS, WM_ENTERSIZEMOVE, WM_MOVE, WM_SIZE] { SendMessageW(hwnd, message, 0, 0); }
+      }
+      WM_NCDESTROY => { CLOSED.fetch_add(1, Ordering::SeqCst); }
+      _ => {}
+    }
+    DefWindowProcW(hwnd, message, wparam, lparam)
+  }
+
+  #[test]
+  fn a_window_being_destroyed_no_longer_reaches_the_webview() {
+    unsafe {
+      let hwnd = tao_like("MeguLitChromeGuardTestClosing", webview_like_proc);
+      assert!(!hwnd.is_null());
+      assert!(install(hwnd));
+      USED.store(0, Ordering::SeqCst);
+      SetWindowPos(hwnd, std::ptr::null_mut(), -30000, -30000, 700, 500, 0x0004 | 0x0010);
+      assert_eq!(USED.load(Ordering::SeqCst), 2, "while it is open, moves and sizes reach the WebView");
+      DestroyWindow(hwnd);
+      assert_eq!(USED_AFTER_FREE.load(Ordering::SeqCst), 0, "a message sent while the window closes used the released controller");
+      assert_eq!(CLOSED.load(Ordering::SeqCst), 1, "the window's own procedure still sees the end and frees its data");
     }
   }
 
