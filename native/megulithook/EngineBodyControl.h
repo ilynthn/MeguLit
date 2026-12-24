@@ -15,8 +15,12 @@ inline bool Readable(const char *sjis, int bytes) {
   for (int i = 0; i < n; i++) if (w[i] >= 0xe000 && w[i] < 0xf900) return false;
   return n > 0;
 }
+// body=0: the engine's layer has the dialogue, but the hide stands aside just now (the skip key is held). A blank answer to a text
+// stream is not written then either: the game draws the line itself until the hide is on again
+inline volatile LONG Waits = 0;
 // first: the line itself, for an engine that reads more of it (MagesDraw.h)
 inline int AskedMask(const unsigned char *raw, size_t bytes, std::string *first = nullptr) {
+  InterlockedExchange(&Waits, 0);
   if (bytes < 2 || raw[0] != 0xff || raw[1] != 0xfe) return 0;
   std::string line; bool whole = false;
   for (size_t at = 2; at + 2 <= bytes && line.size() < 255; at += 2) {
@@ -25,7 +29,7 @@ inline int AskedMask(const unsigned char *raw, size_t bytes, std::string *first 
     line += (char)raw[at];
   }
   if (!whole || line.compare(0, 5, "#cfg ")) return 0;
-  line += ' ';
+  line += ' '; if (line.find(" body=0 ") != std::string::npos) InterlockedExchange(&Waits, 1);
   size_t at = line.find(" srcHide=");
   if (at == std::string::npos || line.find(" body=1 ") == std::string::npos) return 0;
   int mask = 0, digits = 0;
@@ -35,20 +39,21 @@ inline int AskedMask(const unsigned char *raw, size_t bytes, std::string *first 
 }
 inline bool Asked(const unsigned char *raw, size_t bytes, std::string *first = nullptr) { return AskedMask(raw, bytes, first) != 0; }
 // `ToMe_DRAWRUN engine=<e> ready`: this build's text layout was found, so the reader measures nothing before the hide. Said once a
-// connection: engine detection runs again for a new bridge and calls the engine's Arm(), which renews it
+// connection: engine detection runs again for a new bridge and calls the engine's Arm(), which renews it. own: in this build the line comes
+// from the observer's stream (BodyStream.h), while other builds of the engine keep the text hook they have
 inline volatile LONG ReadySaid = 0;
 inline void Renew() { InterlockedExchange(&ReadySaid, 0); }
-inline void Ready(const char *engine, bool found) {
+inline void Ready(const char *engine, bool found, bool own = false) {
   if (!host_connected) { Renew(); return; }
-  if (found && !InterlockedExchange(&ReadySaid, 1)) Msg::Log("ToMe_DRAWRUN engine=%s ready", engine);
+  if (found && !InterlockedExchange(&ReadySaid, 1)) Msg::Log("ToMe_DRAWRUN engine=%s ready%s", engine, own ? " stream=own" : "");
 }
 // nobody listens (MeguLit was closed, or crashed and left its file behind): nothing is asked for, the game draws its own text
 inline int Mask(std::string *first = nullptr) {
-  if (!host_connected) return 0;
+  if (!host_connected) { InterlockedExchange(&Waits, 0); return 0; }
   wchar_t tmp[MAX_PATH], file[MAX_PATH + 64]; DWORD n = GetTempPathW(MAX_PATH, tmp); if (!n || n >= MAX_PATH) return 0;
   swprintf_s(file, L"%sMeguLit\\draw\\%lu.txt", tmp, GetCurrentProcessId());
   HANDLE h = CreateFileW(file, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
-  if (h == INVALID_HANDLE_VALUE) return 0;
+  if (h == INVALID_HANDLE_VALUE) { InterlockedExchange(&Waits, 0); return 0; }
   unsigned char raw[512]; DWORD got = 0; BOOL ok = ReadFile(h, raw, sizeof raw, &got, nullptr); CloseHandle(h);
   return ok ? AskedMask(raw, got, first) : 0;
 }
@@ -57,7 +62,8 @@ inline bool Control(std::string *first = nullptr) { return Mask(first) != 0; }
 // the text as written to lay it out. One for the whole hook; set by the engine's layer, read by texthook.cc.
 inline const char *volatile KeepText = nullptr;
 inline bool Is(const char *stream, const char *start) { return start && stream && !std::strncmp(stream, start, std::strlen(start)); }
-inline bool Keeps(const char *stream) { return Is(stream, KeepText); }
+inline const char *volatile Kept = nullptr; // KeepText as it last was, for the time the hide stands aside
+inline bool Keeps(const char *stream) { if (const char *now = KeepText) { Kept = now; return Is(stream, now); } return Waits && Is(stream, Kept); }
 // what the string of a stream is whose name starts with KindOf (1 dialogue, 2 name, 3 anything else), for an engine whose one print
 // call writes them all; routine: the hooked address, stack: its return address and arguments (32-bit). It stands from the moment the
 // engine's layer is in, whether or not the text is hidden just now: the reader has chosen the marked stream, and goes on reading it in

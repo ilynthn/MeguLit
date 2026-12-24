@@ -146,7 +146,7 @@ test('桥接：MeguLit_SRCHIDE hit 点名的是上游文本流本身；不开键
  /* Reallive.cpp 只多两行：引入 RealliveDraw.h、attach 时先读镜像；"RealLive" 钩子的参数和上游一样，不加 text_fun、不改 split / 上下文 */
  const cpp=read('native/megulithook/Reallive.cpp');
  assert.equal((cpp.match(/RealliveDraw/g)||[]).length,2);
- assert.match(cpp,/RealliveDraw::Arm\(processStartAddress\);/);
+ assert.match(cpp,/if \(!RealliveDraw::Arm\(processStartAddress\)\) RealliveMaxBody::Arm\(\);/);
  assert.match(cpp,/hp\.address = j;\s*hp\.offset = stackoffset\(5\);\s*hp\.split = regoffset\(esp\);\s*hp\.type = CODEC_ANSI_BE \| USING_SPLIT;\s*\/\/ GROWL_DWORD\(hp\.address\);\s*return NewHook\(hp, "RealLive"\);/);
  assert.doesNotMatch(cpp.slice(cpp.indexOf('static bool InsertRealliveDynamicHook'),cpp.indexOf('void InsertRealliveHook')),/NO_CONTEXT|StreamOf|text_fun/);
  assert.match(read('native/megulithook/build-x86.cmd'),/Reallive\.cpp RealliveDraw\.h RealliveDrawSig\.h/);

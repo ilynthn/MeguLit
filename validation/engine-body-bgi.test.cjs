@@ -93,3 +93,76 @@ test('字的描边跟引擎的字形图走；没有描边的不加',t=>{
  feed(g,'cleared=1',`body=2 at=0 canvas=1280,720 size=24 color=ff000000 pen=${row(3,100,80)} text=夜だ。`);
  assert.equal(drawn().text,'夜だ。');assert.equal(drawn().look,undefined);
 });
+
+test('只有半角字的一行（掲示板的 >>8）：字号跟同样高的全角行一样，不按框高放大',t=>{
+ const g=live(t,UNSEEDED);
+ feed(g,`body=1 at=0 canvas=1280,720 size=24 color=ffffffff pen=${[0,1,2].map(i=>`${100+i*20},80,20`).join(';')} text=朝だ。`,
+  `body=2 at=0 canvas=1280,720 size=24 color=ffffffff pen=100,120,10;110,120,10;120,120,10 text=>>8`);
+ const [wide,narrow]=g.page().lines,high=narrow.rects[0][3];
+ assert.equal(wide.emBox,undefined);assert.equal(Math.round(narrow.emBox*high),20);
+});
+
+test('按住快进时控制文件写 body=0：松开后的第一句引擎还没读到新状态也不写成空白，由游戏自己画',t=>{
+ const g=live(t,UNSEEDED);g.hook.enabled=true;
+ const first=()=>ED.krkrControlText(ED.settings(g.hook.hookDrawProfile())).split('\r\n')[0];
+ assert.match(first(),/ srcHide=1 body=1$/);
+ g.hook.skipKey=true;assert.match(first(),/ body=0$/);assert.doesNotMatch(first(),/srcHide/);
+ g.hook.skipKey=false;assert.match(first(),/ srcHide=1 body=1$/);
+});
+
+test('一次点击出两条（掲示板的投稿者行和正文），文字流只给最后一条：先交前一条，最后停在正文上',async t=>{
+ const g=live(t,UNSEEDED);g.hook.enabled=true;
+ feed(g,`body=1 at=0 canvas=1280,720 size=24 color=ffffffff pen=${row(6,100,80)} text=名無しの生徒`,
+  `body=2 at=0 canvas=1280,720 size=24 color=ffffffff pen=${row(5,100,120)} text=予言って。`);
+ g.hook.deliverSource('予言って。','live');
+ const lines=()=>g.events.map(m=>m.hookSource).filter(Boolean);
+ assert.deepEqual(lines(),['名無しの生徒','予言って。']);
+ await new Promise(r=>setTimeout(r,800));
+ assert.deepEqual(lines(),['名無しの生徒','予言って。'],'之后不再回头补交前一条');
+});
+
+test('选项是图片、每项都带条件，选完又跳回同一组（素晴らしき日々 的教室选择）：清页后没有下一句就在画面上找剧本的选项，只画找到的',t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const {ScriptLineSync}=require('../core/script-line-sync.cjs');
+ const labels=['自分の教室へ','体育館へ','高島の教室へ','屋上へ'];
+ const rows=['何かあったのかな？','教室に来てみたが、誰もいなかった……。'].map((text,index)=>({text,index,kind:'narration'}));
+ const g=live(t,UNSEEDED),asked=[];g.hook.enabled=true;g.hook.locateChoices=(o,sure)=>asked.push([o,sure]);
+ g.hook.scriptSync=new ScriptLineSync([{records:rows,choices:[{id:'room',after:0,options:labels.map(text=>({text,conditional:true}))}]}]);
+ const line=n=>`body=${n} at=0 canvas=1280,720 size=24 color=ffffffff pen=${row(9,100,80)} text=何かあったのかな？`;
+ for(const said of rows){
+  asked.length=0;g.hook.state.hookChoices=null;g.hook.scriptSync.observe(said.text);
+  g.hook.pageEmptied();t.mock.timers.tick(1000);assert.deepEqual(asked,[[labels,false]],said.text);
+ }
+ g.hook.choiceBoxes({status:'miss',items:[],missed:labels,sw:1280,sh:960});t.mock.timers.tick(2100);assert.equal(asked.length,2,'还在淡入：再看一次');
+ g.hook.choiceBoxes({status:'found',items:[labels[1],labels[2]].map((text,i)=>({text,x0:100,y0:200+i*100,x1:400,y1:240+i*100})),missed:[labels[0],labels[3]],sw:1280,sh:960});
+ assert.deepEqual(g.hook.state.hookChoices.items.map(i=>i.text),[labels[1],labels[2]],'去过的不再给出，就不画');
+ asked.length=0;g.hook.state.hookChoices=null;g.hook.pageEmptied();feed(g,line(1));t.mock.timers.tick(9000);assert.deepEqual(asked,[],'下一句马上来了就不找');
+ g.hook.pageEmptied();feed(g,line(2).replace('body=','shown='));t.mock.timers.tick(9000);assert.deepEqual(asked,[],'游戏自己画的下一句也一样');
+ g.hook.skipHeld(true);g.hook.pageEmptied();t.mock.timers.tick(9000);assert.deepEqual(asked,[],'快进中不看画面');
+ g.hook.skipHeld(false);t.mock.timers.tick(1000);assert.deepEqual(asked,[[labels,false]],'快进停在选项上，松开就找');
+});
+
+test('快进停下时文字流丢了屏幕上那一句：按引擎记录补交，只交一次；文字流给过的不重复',async t=>{
+ const g=live(t,UNSEEDED);g.hook.enabled=true;const said=()=>g.events.map(m=>m.hookSource).filter(Boolean),wait=()=>new Promise(r=>setTimeout(r,800));
+ const drawn=(n,text)=>`shown=${n} at=0 canvas=1280,720 size=24 color=ffffffff pen=${row([...text].length,100,80)} text=${text}`;
+ g.hook.skipHeld(true);feed(g,drawn(1,'なるほど……掲示板。'));g.hook.deliverSource('管理人は誰だろう。','live');await wait();
+ assert.deepEqual(said(),['管理人は誰だろう。'],'还按着快进');
+ g.hook.skipHeld(false);await wait();assert.deepEqual(said(),['管理人は誰だろう。','なるほど……掲示板。']);
+ feed(g,'cleared=1',drawn(2,'次の行。'));g.hook.deliverSource('次の行。','live');await wait();
+ assert.deepEqual(said().slice(2),['次の行。']);
+ feed(g,'cleared=2',drawn(3,'消えた行。'),'cleared=3');await wait();assert.equal(said().length,3,'已经清掉的不补');
+});
+
+test('快进停下的那一句由游戏自己画：阅读层知道它在哪，译文跟在它下面，日文不重画；清页时一起收走',t=>{
+ const g=live(t,UNSEEDED);
+ feed(g,`shown=1 at=0 canvas=1280,720 size=24 color=ffffffff pen=${row(5,100,80)} text=なるほど。`);
+ const l=g.page()?.lines;assert.equal(l?.length,1);assert.equal(l[0].text,'なるほど。');assert.ok(l[0].nativeCells.every(Boolean),'日文是游戏的');
+ assert.deepEqual(l[0].rects[0].slice(0,2),[100,80]);
+ feed(g,'cleared=1');assert.deepEqual(g.page().lines,[]);
+});
+
+test('快进松开时最后一句已经先给出来过：停下后照样查它后面的选项',t=>{
+ const g=live(t,UNSEEDED);let asked=0;g.hook.choiceAfterPage=()=>asked++;
+ const S={held:null,count:0,last:1};g.hook.emptiedAt=2;g.hook.state.hookSourcePreview=true;
+ g.hook.flushSkipBurst(S,false);assert.equal(asked,1);
+});

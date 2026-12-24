@@ -11,6 +11,7 @@
 //   ToMe_DRAWRUN engine=bgi ruby=<message> at=<first character> n=<characters> text=<reading, UTF-8>
 //   ToMe_DRAWRUN engine=bgi body=<message> at=<characters before this record> canvas=<w>,<h> size=<glyph height> color=<aarrggbb>
 //     [edge=<rrggbb>: the outline its glyph pictures carry] pen=<x,y,w;...> text=<UTF-8, one character a pen>
+//   ToMe_DRAWRUN engine=bgi shown=<message> at= ... the same for a message the game draws itself while the reader waits (the skip key)
 //   ToMe_DRAWRUN engine=bgi restored=<message>    the page up to that message is the game's own again
 //   ToMe_DRAWRUN engine=bgi cleared=<message>     the engine emptied the text layer; the page may have been the game's own (a skip, the hide off)
 #pragma once
@@ -155,7 +156,7 @@ static void Say(const std::vector<Cell> &cells, long dx, long dy, int w, int h) 
     if (!text.empty() && text.size() <= 300) Msg::Log("ToMe_DRAWRUN engine=bgi ruby=%u at=%u n=%u text=%s", Serial, (unsigned)i, (unsigned)n, text.c_str());
   }
   for (size_t i = 0; i < cells.size();) {
-    char head[160]; sprintf_s(head, "ToMe_DRAWRUN engine=bgi body=%u at=%u canvas=%d,%d size=%ld color=%08x%s pen=", Serial, (unsigned)i, w, h, size, OpenColor, edge);
+    char head[160]; sprintf_s(head, "ToMe_DRAWRUN engine=bgi %s=%u at=%u canvas=%d,%d size=%ld color=%08x%s pen=", Hidden ? "body" : "shown", Serial, (unsigned)i, w, h, size, OpenColor, edge);
     std::string pens, text;
     for (int k = 0; k < 16 && i < cells.size(); k++, i++) {
       char pen[48]; sprintf_s(pen, "%s%ld,%ld,%ld", k ? ";" : "", cells[i].x + dx, cells[i].y + dy, Wide(cells, i));
@@ -172,8 +173,9 @@ static bool Before(std::uintptr_t window, std::uintptr_t image) {
   if (!ours) {
     std::vector<Cell> cells;
     if (!Take(node, &cells)) return false;
-    Hidden = Hide && host_connected && Whole(cells) && ScreenSafe(&Width, &Height); // the whole message is hidden, or none of it
-    if (Hidden) { Serial++; Waiting.swap(cells); } else Waiting.clear();
+    const bool known = (Hide || EngineBody::Waits) && host_connected && Whole(cells) && ScreenSafe(&Width, &Height);
+    Hidden = Hide && known; // the whole message is hidden, or none of it
+    if (known) { Serial++; Waiting.swap(cells); } else Waiting.clear();
     Window = window;
   }
   return Hidden;
@@ -233,7 +235,7 @@ static int __stdcall DrawHook(std::uintptr_t window, long *out, long x, long y, 
   const bool hidden = Typewriter((std::uintptr_t)_ReturnAddress()) && BeforeSafe(window, image);
   if (hidden && mode == 1) KeepSafe(window, x, y, image);
   const int r = ((DrawFn)DrawOriginal)(window, out, x, y, image, mode, hidden && mode == 1 ? 0x100 : fade);
-  if (hidden && !r) AfterSafe(out, x, y);
+  if (!Waiting.empty() && !r) AfterSafe(out, x, y);
   return r;
 }
 static void OnClear(std::uintptr_t window) {
@@ -280,7 +282,7 @@ static bool Install() {
   return true;
 }
 // the dialogue goes to the engine as the script wrote it: a blank answer in its place would lay out nothing
-static bool Keeps() { return Installed && Hide; }
+static bool Keeps() { return Installed && (Hide || EngineBody::Waits); }
 // a CP932 answer with nothing to read in it (spaces of either width, line ends)
 static bool Blank(const std::string &s) {
   for (size_t i = 0; i < s.size(); i++) {

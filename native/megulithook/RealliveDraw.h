@@ -155,7 +155,10 @@ static __declspec(naked) void DrawGate() {
 static void DrawOwed() {
   std::vector<RealliveBody::Call> all; EnterCriticalSection(&Lock); all.swap(Body.owed); LeaveCriticalSection(&Lock);
   typedef void(__cdecl *Drawer)(DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD); const Drawer draw = (Drawer)(uintptr_t)Sig.draw;
+  if (all.empty()) return;
   for (const auto &c : all) draw(c.a[0], c.a[1], c.a[2], c.a[3], c.a[4], c.a[5], c.a[6], c.a[7], c.a[8], c.a[9], c.a[10], c.a[11]);
+  typedef void(__cdecl *Repaint)(int, int, int, int); // the surface alone is not the screen
+  ((Repaint)(uintptr_t)Window.repaint)(0, 0, *(const int *)(uintptr_t)Window.width, *(const int *)(uintptr_t)Window.height);
 }
 static void DrawOwedSeh() { __try { DrawOwed(); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
 static bool FindInImage(uintptr_t base) {
@@ -294,15 +297,16 @@ static DWORD WINAPI Watch(void *stop) {
     DWORD delay = Placing || Bodying ? 16 : Observing ? 50 : Installed || Window.ok ? 250 : 2000; if (stop) { if (WaitForSingleObject((HANDLE)stop, delay) == WAIT_OBJECT_0) return 0; } else Sleep(delay);
   }
 }
-// Reallive::attach_function calls this; never fails the engine. The image is read here, before LunaHook's own hook goes
+// Reallive::attach_function calls this; never fails the engine. false: the routine is not in this build (RealliveMaxBody.h looks next). The image is read here, before LunaHook's own hook goes
 // on the routine's first instruction (it is inserted later, at the first GetGlyphOutlineA).
-static void Arm(uintptr_t imageBase) {
-  if (InterlockedExchange(&Armed, 1)) { EngineBody::Renew(); return; } // the next MeguLit in the same game
+static bool Arm(uintptr_t imageBase) {
+  if (InterlockedExchange(&Armed, 1)) { EngineBody::Renew(); return Prepared != 0; } // the next MeguLit in the same game
   ImageBase = imageBase;
-  __try { if (!FindInImage(imageBase)) return; } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
+  __try { if (!FindInImage(imageBase)) return false; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
   InterlockedExchange(&Prepared, 1);
   InitializeCriticalSection(&Lock);
   HANDLE t = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr); if (t) CloseHandle(t);
+  return true;
 }
 }
 #endif

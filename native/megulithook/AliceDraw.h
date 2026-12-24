@@ -148,7 +148,7 @@ namespace AliceDraw
   }
 
   // ---- the game's thread ----
-  struct Part { int id, state, index, chars, want; unsigned m; long x, y, w, h; bool seen, reported, hidden; int len; uint8_t text[16]; };
+  struct Part { int id, state, index, chars, want; unsigned m; long x, y, w, h; bool seen, reported, hidden, shown, covered; int len; uint8_t text[16]; };
   enum { MaxParts = 512 };
   static Part P[MaxParts]; static int NP = 0;
   static Queue Q = {};
@@ -214,7 +214,7 @@ namespace AliceDraw
     }
     const bool all = now - Looked >= 250;
     if (all) Looked = now;
-    for (int i = 0; i < NP; i++) if (all || !P[i].reported) Look(P[i]);
+    for (int i = 0; i < NP; i++) if (!P[i].covered && (all || !P[i].reported)) Look(P[i]);
   }
   // before the library's own routine; true: the call is answered here and the routine is not run
   static bool Before(int kind, int fn, void **argv)
@@ -312,6 +312,59 @@ namespace AliceDraw
   }
 
   // ---- the games of 2007 to 2010: a sprite a character, through functions StoatSpriteEngine.dll exports ----
+  // ---- what stands in front of the message (the sprite libraries that are DLLs) ----
+  // A page the game opens over its message (its settings) leaves the message's sprites as they are and draws an opaque sprite
+  // over them; a window the player hides has its sprites switched off. The library knows both. A library that does not
+  // export all of this is not asked, and its message counts as visible
+  namespace Covers
+  {
+    static int(__cdecl *Count)() = nullptr;
+    static int(__cdecl *Using)(int) = nullptr, (__cdecl *Show)(int) = nullptr, (__cdecl *Z)(int) = nullptr, (__cdecl *Rate)(int) = nullptr, (__cdecl *Method)(int) = nullptr, (__cdecl *ExistAlpha)(int) = nullptr;
+    static int(__cdecl *X)(int) = nullptr, (__cdecl *Y)(int) = nullptr, (__cdecl *W)(int) = nullptr, (__cdecl *H)(int) = nullptr;
+    static int(__cdecl *AlphaAt)(int, int, int) = nullptr;
+    struct Cover { int sp, z; long x, y, w, h; bool alpha; };
+    static Cover Over[32]; static int N = 0;
+    static DWORD At = 0;
+    static void Load(HMODULE m)
+    {
+      const struct { const char *name; void **to; } calls[] = {
+        {"SP_IsUsing", (void **)&Using}, {"SP_GetShow", (void **)&Show}, {"SP_GetZ", (void **)&Z}, {"SP_GetBlendRate", (void **)&Rate},
+        {"SP_GetDrawMethod", (void **)&Method}, {"SP_ExistAlpha", (void **)&ExistAlpha}, {"SP_GetPosX", (void **)&X}, {"SP_GetPosY", (void **)&Y},
+        {"SP_GetWidth", (void **)&W}, {"SP_GetHeight", (void **)&H}, {"SP_GetAMapValue", (void **)&AlphaAt}};
+      bool all = true;
+      for (const auto &c : calls) all = (*c.to = (void *)GetProcAddress(m, c.name)) != nullptr && all;
+      Count = all ? (int(__cdecl *)())GetProcAddress(m, "SP_Count") : nullptr;
+    }
+    static bool Due() { if (!Count || GetTickCount() - At < 100) return false; At = GetTickCount(); return true; }
+    // the opaque sprites above `low` that are not the message's own
+    template <typename Own> static void Collect(int low, Own own)
+    {
+      N = 0;
+      for (int sp = 0, left = Count(); sp < 0x10000 && left > 0 && N < 32; sp++)
+      {
+        if (!Using(sp)) continue;
+        left--;
+        const int z = Z(sp);
+        if (z <= low || own(sp) || !Show(sp) || Rate(sp) < 255 || Method(sp)) continue;
+        Over[N++] = Cover{sp, z, X(sp), Y(sp), W(sp), H(sp), ExistAlpha(sp) != 0};
+      }
+    }
+    // whether the point of the message's sprite is not on the screen; `shown`: the sprite was on it before (a script may draw
+    // the text first and show the sprite after)
+    static bool Hidden(int sp, long x, long y, bool &shown)
+    {
+      const bool show = Show(sp) != 0; shown = shown || show;
+      if (shown && !show) return true;
+      const int z = Z(sp);
+      for (int k = 0; k < N; k++)
+      {
+        const Cover &c = Over[k]; const long dx = x - c.x, dy = y - c.y;
+        if (c.z > z && dx >= 0 && dy >= 0 && dx < c.w && dy < c.h && (!c.alpha || AlphaAt(c.sp, dx, dy) >= 255)) return true;
+      }
+      return false;
+    }
+  }
+
   // ---- games without a log library: the message is what the script machine hands over ----
   static bool VmProven = false;   // a character of such a message was drawn by the calls that are watched: `on:` is told with it
   static void VmTell(const Piece &p)
@@ -394,9 +447,27 @@ namespace AliceDraw
       NP = 0;
       return DeleteAll();
     }
+    static void CoverUp()
+    {
+      if (!NP || !Covers::Due()) return;
+      int low = 0x7fffffff;
+      for (int i = 0; i < NP; i++) { const int z = Covers::Z(P[i].id); if (z < low) low = z; }
+      Covers::Collect(low, [](int sp) { return Find(sp) != nullptr; });
+      for (int i = 0; i < NP; i++)
+      {
+        AliceDraw::Part &p = P[i];
+        const bool covered = Covers::Hidden(p.id, PosX(p.id) + Width(p.id) / 2, PosY(p.id) + Height(p.id) / 2, p.shown);
+        if (covered == p.covered) continue;
+        p.covered = covered;
+        if (p.reported) PutSimple('x', p.id);
+        p.seen = p.reported = false;
+      }
+    }
+    static void CoverUpSafe() { __try { CoverUp(); } __except (EXCEPTION_EXECUTE_HANDLER) { Covers::Count = nullptr; } }
     static int __cdecl OnFrame()
     {
       void *argv[4] = {};
+      if (On) CoverUpSafe();
       if (On) BeforeSafe(K_PARTS, -1, argv); else if (NP || Applied) GiveBackSafe();
       return Frame();
     }
@@ -428,6 +499,7 @@ namespace AliceDraw
         for (const auto &h : hooks) { void *at = (void *)GetProcAddress(m, h.name); ok = ok && MH_CreateHook(at, h.gate, h.orig) == MH_OK && MH_EnableHook(at) == MH_OK; }
       }
       if (!ok) { Failed = true; State("ToMe_DRAWRUN engine=alicesoft off: %s does not export the sprite calls", file); return false; }
+      Covers::Load(m);
       MeguLitVmMessage = VmSaid;
       InterlockedExchange(&Ready, 1);
       InterlockedExchange(&Installed, 1);
@@ -493,20 +565,25 @@ namespace AliceDraw
     static volatile LONG Ready = 0;
     static bool FromVm = false;   // no log library: VmSaid has the messages
     static int Tries = 0;
-    struct Glyph { int sp, id; };
+    struct Glyph { int sp, id; bool shown, covered; unsigned m; int index, color, len; long x, y, w, h; uint8_t text[4]; };
     enum { MaxGlyphs = 1024, MaxBound = 16 };
     static Glyph G[MaxGlyphs]; static int NG = 0, NextId = 0;
     static struct { int sp; unsigned m; } Bound[MaxBound]; static int NBound = 0;
 
-    // ---- strings held back, in the order the game drew them (the game's thread) ----
+    // ---- the message's strings as the game drew them, in its order (the game's thread). One that is held back or hidden went
+    // in as blanks; one that is `shown` is on the game's screen, and is kept so that it can be taken off it again ----
     enum { Metrics = 13, MaxHeld = 512, HeldFor = 1500 };
-    struct Held { int sp; long x, y; int len; int tm[Metrics]; char text[MaxPiece + 1]; };
+    struct Held { int sp; bool shown; long x, y; int len; int tm[Metrics]; char text[MaxPiece + 1]; };
     static Held Back[MaxHeld]; static int NBack = 0;
     static DWORD HeldAt = 0; static bool Late = false;   // Late: MeguLit did not take a line in time, nothing is held until it does
     static bool Broken = false;                          // the library did not take a kept string: nothing is held or hidden any more
+    static uint8_t Foreign[8192];                        // a bit a sprite: it has text in it that is not among the kept strings
+    static bool HasForeign(int sp) { return Foreign[(sp & 0xffff) >> 3] >> (sp & 7) & 1; }
+    static void SetForeign(int sp, bool on) { uint8_t &b = Foreign[(sp & 0xffff) >> 3]; const uint8_t bit = (uint8_t)(1 << (sp & 7)); b = on ? b | bit : b & ~bit; }
+    static bool Any(bool shown) { for (int i = 0; i < NBack; i++) if (Back[i].shown == shown) return true; return false; }
     static void Forget(int sp, bool all)
     {
-      for (int i = NG - 1; i >= 0; i--) if (all || G[i].sp == sp) { PutSimple('x', G[i].id); G[i] = G[--NG]; }
+      for (int i = NG - 1; i >= 0; i--) if (all || G[i].sp == sp) { if (!G[i].covered) PutSimple('x', G[i].id); G[i] = G[--NG]; }
       for (int i = NBound - 1; i >= 0; i--) if (all || Bound[i].sp == sp) Bound[i] = Bound[--NBound];
       int kept = 0;
       for (int i = 0; i < NBack; i++) if (!all && Back[i].sp != sp) { if (kept != i) Back[kept] = Back[i]; kept++; }
@@ -561,15 +638,62 @@ namespace AliceDraw
     }
     static void GiveBackHeld()
     {
-      for (int i = 0; i < NBack; i++) if (!Redraw(Back[i]) && !Broken) Break();
-      NBack = 0;
+      for (int i = 0; i < NBack; i++) if (!Back[i].shown) { if (!Redraw(Back[i]) && !Broken) Break(); Back[i].shown = true; }
       PutSimple('h', 0);
     }
+    // MeguLit has the line while the game's text is on the screen (the user hides it again, or the line was drawn before
+    // MeguLit had it): the text surfaces are emptied and the pens put back. Text that could not be brought back is not taken away
+    static bool Empty(int sp)
+    {
+      __try { const int x = TextPosX(sp), y = TextPosY(sp); TextClear(sp); SetTextPos(sp, (void *)(intptr_t)x, (void *)(intptr_t)y); return true; }
+      __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    }
+    static void HideShown()
+    {
+      for (int i = 0; i < NBound; i++) if (HasForeign(Bound[i].sp)) return;
+      for (int i = 0; i < NBack; i++) if (HasForeign(Back[i].sp)) return;
+      for (int i = 0; i < NBack; i++)
+      {
+        if (!Back[i].shown) continue;
+        if (!Empty(Back[i].sp)) { Break(); return; }
+        for (int j = i; j < NBack; j++) if (Back[j].sp == Back[i].sp) Back[j].shown = false;
+      }
+      PutSimple('h', 1);
+    }
+    // MeguLit is gone: the game gets its text back, and a next session starts from the next message
+    static void LetGo()
+    {
+      if (Any(false)) GiveBackHeld();
+      if (!NG && !NBound && !NBack) return;
+      for (int i = 0; i < NBack; i++) SetForeign(Back[i].sp, true);
+      Forget(0, true); Q = Queue{}; PutSimple('r');
+    }
+    static void CoverUp()
+    {
+      if (!NG || !Covers::Due()) return;
+      int low = 0x7fffffff;
+      for (int i = 0; i < NG; i++) if (!i || G[i].sp != G[i - 1].sp) { const int z = Covers::Z(G[i].sp); if (z < low) low = z; }
+      Covers::Collect(low, [](int sp) { for (int i = 0; i < NBound; i++) if (Bound[i].sp == sp) return true; return false; });
+      for (int i = 0; i < NG; i++)
+      {
+        Glyph &g = G[i];
+        const bool covered = Covers::Hidden(g.sp, g.x + g.w / 2, g.y + g.h / 2, g.shown);
+        if (covered == g.covered) continue;
+        g.covered = covered;
+        if (covered) { PutSimple('x', g.id); continue; }
+        Ev e = {}; e.kind = 'g'; e.hid = NBack && !Any(true); e.m = g.m; e.id = g.id; e.index = g.index; e.chars = 1; e.color = g.color;
+        e.x = g.x; e.y = g.y; e.w = g.w; e.h = g.h; e.len = g.len; memcpy(e.text, g.text, (size_t)g.len);
+        Put(e);
+      }
+    }
+    static void CoverUpSafe() { __try { CoverUp(); } __except (EXCEPTION_EXECUTE_HANDLER) { Covers::Count = nullptr; } }
     // the game draws a frame: held strings MeguLit did not take, or the user wants to see, go into their sprites now
     static int __cdecl OnFrame()
     {
-      if (Hide) Late = false;
-      else if (NBack && (!On || !Hold || GetTickCount() - HeldAt >= HeldFor)) { Late = On && Hold; GiveBackHeld(); }
+      if (!On) LetGo();
+      else if (Hide) { Late = false; if (!Broken && Any(true)) HideShown(); }
+      else if (Any(false) && (!Hold || GetTickCount() - HeldAt >= HeldFor)) { Late = Hold != 0; GiveBackHeld(); }
+      if (On) CoverUpSafe();
       return FrameUpdate();
     }
     struct Run { bool mine, report; unsigned m; int index, len, color; long x0, y0, size; uint8_t text[MaxPiece]; };
@@ -605,7 +729,11 @@ namespace AliceDraw
         if (NG == MaxGlyphs) break;
         Ev e = {}; e.kind = 'g'; e.hid = hidden; e.m = r.m; e.id = ++NextId; e.index = r.index + i; e.chars = 1; e.color = r.color;
         e.x = left + xs[i]; e.y = top + r.y0; e.w = ws[i]; e.h = height; e.len = c; memcpy(e.text, r.text + at, (size_t)c);
-        if (!Blank(r.text + at, c)) { G[NG].sp = sp; G[NG++].id = e.id; Put(e); }
+        if (!Blank(r.text + at, c))
+        {
+          Glyph &g = G[NG++]; g = Glyph{sp, e.id, false, false, e.m, e.index, e.color, c, e.x, e.y, e.w, e.h};
+          memcpy(g.text, e.text, (size_t)c); Put(e);
+        }
         at += c;
       }
     }
@@ -614,12 +742,13 @@ namespace AliceDraw
     static Run Now;
     static int __cdecl OnTextDraw(int sp, void *text, void *tm)
     {
-      if (!On) { if (NBack) GiveBackHeld(); if (NG || NBound) { Forget(0, true); Q = Queue{}; PutSimple('r'); } return TextDraw(sp, text, tm); }
+      if (!On) { LetGo(); SetForeign(sp, true); return TextDraw(sp, text, tm); }
       Now.mine = Now.report = false;
-      if (!BeginSafe(sp, text, tm, Now)) return TextDraw(sp, text, tm);
+      if (!BeginSafe(sp, text, tm, Now)) { SetForeign(sp, true); return TextDraw(sp, text, tm); }
       if (FromVm && !VmProven && Now.report) VmProve(Now.m);
       if (Hide) Late = false;
-      bool hide = !Broken && (Hide || (Hold && !Late)) && NBack < MaxHeld && Keep(sp, text, tm, Back[NBack]);
+      const bool kept = !Broken && NBack < MaxHeld && Keep(sp, text, tm, Back[NBack]);
+      bool hide = kept && (Hide || (Hold && !Late));
       int result = 0;
       if (hide)
       {
@@ -629,12 +758,14 @@ namespace AliceDraw
         if (!hide) { SetTextPos(sp, (void *)(intptr_t)Back[NBack].x, (void *)(intptr_t)Back[NBack].y); Break(); }
       }
       if (!hide) result = TextDraw(sp, text, tm);
-      else { NBack++; HeldAt = GetTickCount(); }
+      else HeldAt = GetTickCount();
+      if (kept && !Broken) Back[NBack++].shown = !hide;
+      else SetForeign(sp, true);
       EndSafe(sp, Now, hide);
       return result;
     }
-    static int __cdecl OnTextClear(int sp) { if (On && (NG || NBound)) Forget(sp, false); return TextClear(sp); }
-    static int __cdecl OnDelete(int sp) { if (On && (NG || NBound)) Forget(sp, false); return Delete(sp); }
+    static int __cdecl OnTextClear(int sp) { if (NG || NBound || NBack) Forget(sp, false); SetForeign(sp, false); return TextClear(sp); }
+    static int __cdecl OnDelete(int sp) { if (NG || NBound || NBack) Forget(sp, false); SetForeign(sp, false); return Delete(sp); }
     static void Said(void *text, int type)
     {
       const char *s = Str(text);
@@ -677,6 +808,7 @@ namespace AliceDraw
       if (!Hook(sact, "SP_TextClear", (void *)&OnTextClear, (void **)&TextClear) || !Hook(sact, "SP_Delete", (void *)&OnDelete, (void **)&Delete) ||
           !Hook(sact, "Update", (void *)&OnFrame, (void **)&FrameUpdate) || (!FromVm && !Hook(log, "AddString", (void *)&OnAddString, (void **)&AddString)) || !Hook(sact, "SP_TextDraw", (void *)&OnTextDraw, (void **)&TextDraw))
       { Failed = true; State("ToMe_DRAWRUN engine=alicesoft off: hook failed in %s.dll", c.lib[K_SACT].name); return false; }
+      Covers::Load(sact);
       InterlockedExchange(&Ready, 1);
       InterlockedExchange(&Installed, 1);
       if (FromVm)
