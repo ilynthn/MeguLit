@@ -28,9 +28,9 @@ const quarter=(id,x,y,w,h,a=1,{log=1,run=1,talk=log}={})=>`xf id=${id} v=1 a=${a
 const flat=(id,x,y,w,h)=>`xf id=${id} v=0 a=1 log=1 talk=1 run=1 img=${w}x${h} pos=${x},${y} scr=1280x720 q=${[x,y,x+w,y,x+w,y+h,x,y+h].join(',')}`;
 const cells=(n,x0,y,pitch=20,size=20)=>Array.from({length:n},(_,i)=>[x0+i*pitch,y,pitch,size].join(',')).join(';');
 function hook(profile={draw:{n2systemText:true}}){
- const out={chars:[],sources:[],syncs:0,windows:[]};
+ const out={chars:[],sources:[],looks:[],syncs:0,windows:[]};
  const h={profile,gamePid:()=>7,charRects:l=>out.chars.push(TP.parseChars(l)),emitSource:(text,origin,engine,line)=>out.sources.push({text,origin,engine,line}),
-  drawSync(){out.syncs++;},reapplyConfig(){},trace(){},emit:m=>out.windows.push([m.type,m.engine,m.visible,m.settled])};
+  drawSync(){out.syncs++;},reapplyConfig(){},trace(){},emit:m=>m.type==='lineStyleSample'?out.looks.push([m,out.sources.length]):out.windows.push([m.type,m.engine,m.visible,m.settled])};
  return {h,out,feed:(...lines)=>{for(const l of lines)D.receive(h,P+l);}};
 }
 function folder(t,...names){
@@ -44,7 +44,7 @@ test('配置键默认关，只有带 nss.npa 且没人校准过的游戏由引�
  assert.equal(Profiles.get(Profiles.profileFor({}),'draw.n2systemText',null),false);
  const n2=folder(t,'nss.npa','system.npa','Game.exe'),pak=folder(t,'sound.pak','system.dll','Game.exe');
  const on=Profiles.profileFor({engine:'Nitroplus (NPA)',exe:path.join(n2,'Game.exe'),folder:n2});
- assert.match(on.layers,/engine-uncalibrated/);assert.equal(on.draw.n2systemText,true);assert.equal(on.page.engineRows,true);
+ assert.match(on.layers,/engine-uncalibrated/);assert.equal(on.draw.n2systemText,true);assert.equal(on.draw.ownFill,true);assert.equal(on.page.engineRows,true);
  /* the folder is found from the program's path too */
  assert.equal(Profiles.profileFor({engine:'Nitroplus (NPA)',exe:path.join(n2,'Game.exe')}).draw.n2systemText,true);
  for(const input of [{engine:'Nitroplus (NPA)',exe:path.join(pak,'Game.exe'),folder:pak},{engine:'Nitroplus (NPA)',exe:'Game.exe'},{engine:'nitropak',exe:path.join(pak,'Game.exe'),folder:pak}]){
@@ -115,12 +115,13 @@ test('长段分片到齐才出字；显示开关切换时同一句只换隐藏�
  assert.equal(out.chars[0].text,text);assert.equal(out.chars[0].rects.length,20);assert.deepEqual(out.chars[0].rects[19],[555,435,20,20]);
  /* Alt+H: the observer reports the paragraph again, shown by the game now */
  feed(`par id=3 line=9 at=0 n=20 hid=0 cells=${cells(12,0,0)} raw=${raw.slice(0,72)}`,`par id=3 line=9 at=12 n=20 hid=0 cells=${cells(8,240,0)} raw=${raw.slice(72)}`,'end id=3 line=9');
- assert.equal(out.chars[1].hidden,false);assert.equal(out.chars[1].text,text);
+ assert.equal(out.chars.at(-1).hidden,false);assert.equal(out.chars.at(-1).text,text);
  assert.equal(out.sources.length,1,'one sentence');
+ const told=out.chars.length;
  /* a piece out of order, a broken cell list and a line of another engine are not taken */
  feed(`par id=3 line=10 at=12 n=20 hid=1 cells=${cells(8,240,0)} raw=${raw.slice(72)}`,'end id=3 line=10',
   `par id=3 line=11 at=0 n=2 hid=1 cells=0,0,20;20,0,20,20 raw=${sjis('あい')}`,'end id=3 line=11');
- assert.equal(out.chars.length,2);
+ assert.equal(out.chars.length,told);
 });
 
 test('文字块不在画面上时不显示；块移动后字跟着走；块释放后清掉',()=>{
@@ -136,6 +137,27 @@ test('文字块不在画面上时不显示；块移动后字跟着走；块释�
  feed('gone id=1');
  assert.deepEqual([out.chars[3].line,out.chars[3].rects.length],[out.chars[2].line,0]);
  assert.equal(h.n2system.blocks.size,0);assert.equal(out.sources.length,1);
+});
+
+test('字的样子由引擎说：颜色和字下面垫的几份都来自脚本设的字体，比正文先到；没开键或旧观察器不报',()=>{
+ const par=(id,line)=>[`par id=${id} line=${line} at=0 n=2 hid=1 cells=${cells(2,0,10)} raw=${sjis('善悪')}`];
+ const look=(sides,on=true)=>{const {out,feed}=hook({draw:{n2systemText:true,ownFill:on}});feed(quarter(1,575,55,504,127),...par(1,1),...(sides===null?[]:[`look id=1 line=1 sides=${sides} fill=fff0e0 side=222222`]),'end id=1 line=1');return out;};
+ const right=look('0110');
+ assert.deepEqual(right.looks,[[{type:'lineStyleSample',text:'善悪',origin:'draw-n2system',style:{fill:'#fff0e0',alpha:1,own:true,copies:{color:'#222222',at:[[.1,0],[0,.1],[.1,.1]]}}},0]],'RIGHTDOWN: right, down, the corner; 2 px of a 20 px font');
+ assert.equal(right.sources.length,1);
+ assert.equal(look('1111').looks[0][0].style.copies.at.length,8,'all sides: an outline');
+ assert.deepEqual(look('0000').looks[0][0].style.copies.at,[],'bare glyphs');
+ for(const out of [look(null),look('0110',false)]){assert.equal(out.looks.length,0);assert.equal(out.sources.length,1);}
+});
+
+/* 2026-12-24: the pairs were kept as [start, length, reading]; two of them in one line stopped the tokenizer, and the line had no reading at all */
+test('脚本给的注音交给分词的是「词、读音」，一行有两处也照样有注音',()=>{
+ const {h,feed}=hook();
+ feed(quarter(1,575,55,504,127),`par id=1 line=1 at=0 n=6 hid=1 cells=${cells(6,0,10)} raw=${sjis('自分は善悪。')}`,
+  'ruby id=1 line=1 at=0 n=2 raw='+sjis('じぶん'),'ruby id=1 line=1 at=3 n=2 raw='+sjis('ぶん'),'end id=1 line=1');
+ const line=h.sourceRuby.get('自分は善悪。');
+ assert.deepEqual(line,[['自分','じぶん',0],['善悪','ぶん',3]]);
+ assert.deepEqual(require('../core/game-reading.cjs').readingsIn('自分は善悪。',{line}),[['自分','じぶん','line'],['善悪','ぶん','line']]);
 });
 
 test('横排文字块走同一套换算',()=>{
@@ -373,8 +395,8 @@ test('原文只在 MeguLit 原位画字时藏：阅读窗口、悬浮框不藏�
  const hides=(prefs={},state={})=>{h.configure({hookAutoStart:true,hookHide:true,bindEnabled:true,...prefs},{bound:true,gameProcessId:42,gameHwnd:'7',processName:'Game',gameStarted:'1',...state});return / n2systemText=1 n2systemHide=1/.test(line);};
  for(const hookProfile of ['read','embed']){
   assert.equal(hides({hookProfile}),true,hookProfile);
-  assert.equal(hides({hookProfile,coverFrame:true}),false,hookProfile+' with the frame over the text');
-  placed=false;assert.equal(hides({hookProfile}),false,hookProfile+' in the reader window');placed=true;
+  assert.equal(hides({hookProfile,coverFrame:true}),false,hookProfile+' with the frame over the text');assert.equal(h.n2systemFramed,true);
+  placed=false;assert.equal(hides({hookProfile}),false,hookProfile+' in the reader window');assert.equal(h.n2systemFramed,false);placed=true;
   assert.equal(hides({hookProfile,hookHide:false}),false,'隐藏游戏原文 off');
   assert.equal(hides({hookProfile},{coverEnabled:false}),false,'Alt+H');
   assert.equal(hides({hookProfile}),true);
@@ -385,4 +407,34 @@ test('原文只在 MeguLit 原位画字时藏：阅读窗口、悬浮框不藏�
   h.skipHeld(false);assert.match(line,/n2systemHide=1/);
  }
  h.engineDraw.stop();
+});
+
+/* 2026-12-23 (装甲悪鬼村正 live, 悬浮框 on): the frame lay empty and the reader's Japanese was nowhere: the paragraphs were reported as the
+   game's own, and the reader leaves such a line to the game. Under the frame the game's text is covered, so the line is the reader's */
+test('悬浮框：游戏原文不藏，框里的日文由阅读层画；中途打开当场换过来',t=>{
+ const n2=folder(t,'nss.npa','Game.exe'),{h,out,feed,page}=screen(Profiles.profileFor({engine:'Nitroplus (NPA)',exe:path.join(n2,'Game.exe'),folder:n2}));
+ const shown=PAGE.map(l=>l.replace('hid=1','hid=0')),own=()=>page().lines.map(l=>l.text);
+ feed(...shown);assert.equal(page().armed,false,'the game draws them');
+ h.n2systemFramed=true;D.framed(h);
+ assert.deepEqual([page().awake,page().armed,own()],[true,true,['善悪。','自分']]);
+ assert.equal(out.sources.length,2,'no new sentence');
+});
+
+/* 2026-12-24 (装甲悪鬼村正 live): 隐藏游戏原文 switched off, the game drew its text again and MeguLit's Japanese stayed on top of it */
+test('关掉「隐藏游戏原文」：这一页还给游戏，阅读层的日文撤下，不叠两份；再打开原位回来，不当成新句',t=>{
+ const n2=folder(t,'nss.npa','Game.exe'),{out,feed,page,sent}=screen(Profiles.profileFor({engine:'Nitroplus (NPA)',exe:path.join(n2,'Game.exe'),folder:n2}));
+ const shown=PAGE.slice(1).map(l=>l.replace('hid=1','hid=0'));
+ feed(...PAGE);
+ const up=page().lines.map(({id,...l})=>l);assert.equal(up.length,2);
+ for(let i=0;i<2;i++){
+  const from=sent.length;
+  feed(...shown);
+  assert.equal(page().armed,false,'nothing of the reader over the game\'s text');
+  assert.deepEqual(page().lines.map(l=>[l.text,l.vertical,l.nativeCells.every(Boolean)]),[['善悪。',true,true],['自分',true,true]],'its columns are told, for the translation beside them');
+  assert.ok(sent.slice(from).some(m=>m.type==='textPlace'&&m.visible&&m.text==='自分'),'the sentence is the game\'s own on the screen');
+  feed(...PAGE.slice(1));
+  assert.deepEqual(page().lines.map(({id,...l})=>l),up);
+ }
+ assert.equal(out.sources.length,2);
+ feed(...shown,'clear id=1');assert.deepEqual(page().lines,[],'the game turned the page');
 });

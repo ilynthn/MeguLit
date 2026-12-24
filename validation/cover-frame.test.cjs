@@ -1196,6 +1196,25 @@ test('悬浮框 in exclusive full screen: the main window is told only while the
  assert.equal(said.length,1);assert.match(said[0],/Alt\+Enter/);
 });
 
+/* 2026-12-23 (装甲悪鬼村正（装甲恶鬼村正） live): the game's text stands in a column in the middle of the window, the engine told the place of
+   every character and the reader drew them there, and the frame lay empty at the bottom, on the reader's text box: no box of the
+   game's is known, and while the hide is asked for the bridge is not sent to look for one */
+test('悬浮框 with the reader\'s line on the places the game gave: the frame lies under the line, not on the empty text box',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t);
+ await page.evaluate(()=>window.__megulitChinese.galStatus({processAttached:true,hookProfile:'embed',hookCheckState:'checking',hookHide:true}));
+ await prefs(page,{coverFrame:true,coverFrameLook:'panel'});
+ const put=(x,y,step)=>page.evaluate(([text,x,y,step,c])=>{const b=window.__megulitChinese;b.textPlaceMode({on:true});
+  b.textPlacePage({awake:true,armed:true,engineRows:true,client:[c.width,c.height],lines:[{id:'n2:1',text,vertical:true,rects:[...text].map((_,i)=>[x-Math.floor(i/14)*40,y+i%14*step,step,step])}]});},[JP,x,y,step,CLIENT]).then(()=>settle(page));
+ await put(700,90,26);
+ const state=()=>page.evaluate(()=>{const f=document.querySelector('.megulit-cover-frame'),r=f.getBoundingClientRect(),t=[...document.querySelectorAll('.megulit-hook-reader .sentence-text .char-token')].map(e=>e.getBoundingClientRect());
+  return {placed:document.body.classList.contains('megulit-placed'),shown:!f.hidden,frame:[r.left,r.top,r.right,r.bottom],text:[Math.min(...t.map(x=>x.left)),Math.min(...t.map(x=>x.top)),Math.max(...t.map(x=>x.right)),Math.max(...t.map(x=>x.bottom))],corner:parseFloat(getComputedStyle(f).borderTopLeftRadius)};});
+ const v=await state();
+ assert.deepEqual([v.placed,v.shown],[true,true],JSON.stringify(v));
+ assert.ok(v.frame[0]<=v.text[0]&&v.frame[1]<=v.text[1]&&v.frame[2]>=v.text[2]&&v.frame[3]>=v.text[3],'the whole line is on the frame '+JSON.stringify(v));
+ assert.ok(v.frame[2]-v.frame[0]<CLIENT.width*.4,'no wider than the column needs '+JSON.stringify(v));
+ assert.ok(v.corner<=(v.frame[2]-v.frame[0])*.25+1,'a narrow frame is a rounded panel, not a pill '+JSON.stringify(v));
+});
+
 test('a line the game draws itself (a game being calibrated): nothing of the reader over it; the floating box, which covers it, still shows; the next hidden line is the reader\'s',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
  const page=await reader(t),host=m=>page.evaluate(m=>window.__host(m),m).then(()=>settle(page));
  assert.equal((await seen(page)).lineVisible,true);

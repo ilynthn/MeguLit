@@ -11,6 +11,16 @@ function message(text){
  const m=/^(?:【([^【】\r\n]{1,12})】|([^\\\s、。！？「」『』…【】]{1,12}))(「.*」)$/u.exec(text);
  return m?{name:m[1]||m[2],text:m[3]}:null;
 }
+/* the text goes on outside its brackets: another pair right behind the first (「…」（…）) is still what the name says */
+function quotes(text){
+ let depth=0;
+ for(const c of text){
+  if('「『（'.includes(c))depth++;
+  else if('」』）'.includes(c))depth=Math.max(0,depth-1);
+  else if(!depth&&/\S/.test(c))return true;
+ }
+ return false;
+}
 module.exports={
  engine:'yuris',message,
  combinedMessage(draw,stream){
@@ -23,8 +33,8 @@ module.exports={
    // RETURNCODE delivers the original ERIS message. NameOf in YurisNamePlate.h
    // uses its first name mark, including the thought mark.
    const m=/^([^\x00-\x1f「『（【】]{1,16})([「『（][\s\S]*)$/u.exec(text);
-   // 「…」 closed before the end is a quotation inside a narration line (私は「はい」と答えた。), not what the name in front says
-   if(m&&m[1].trim()&&!(/[」』）]/.test(m[2])&&!/[」』）][\s　]*$/.test(m[2])))return {name:m[1].trim(),text:m[2]};
+   // 「…」 closed before the end is a quotation inside a narration line (私は「はい」と答えた。 『昼』と『夜』), not what the name in front says
+   if(m&&m[1].trim()&&!quotes(m[2]))return {name:m[1].trim(),text:m[2]};
   }
   if(/^(?:EmbedYURIS6|YU-RIS6|EmbedEuphoria474_DrawHide)/.test(stream||''))return message(text);
  },
@@ -60,11 +70,13 @@ module.exports={
     (draw.yurisBody). Nothing is shown first to be checked, and no line is passed back unchanged to try the font layer: the
     engine itself draws the line blank. A build whose handlers or whose CG arguments are not found keeps the kernel's behaviour */
  uncalibrated:{
-  draw:{yurisMessage:true,yurisBody:true,placedRubyFit:true},
+  /* the glyph loop is called with the text's own colour (native/megulithook/YurisBody.h): dark text stays dark, without an outline */
+  draw:{yurisMessage:true,yurisBody:true,placedRubyFit:true,inkIsText:true},
   /* nothing is read off the picture first; a build the hook cannot place says so and runs without this block (core/yuris-draw.cjs left) */
   placement:{calibrateThenHide:false},
   /* the glyph loop names every character's cell: the reader keeps the engine's rows and pitch, not its own font's */
-  page:{engineRows:true,engineRowsFit:true},
+  /* a message is all its box holds, the part behind a click wait too (core/yuris-draw.cjs): the next one is never the rest of it */
+  page:{engineRows:true,engineRowsFit:true,textPages:false},
   hide:{preflight:false,drawsHidden:true,glyphTrial:false,awayWithoutLine:true},
  },
  settings:{

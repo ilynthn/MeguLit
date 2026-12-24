@@ -318,6 +318,7 @@
     body.megulit-game-style .sentence-text,body.megulit-gal-bound .sentence-text,body.megulit-game-style .sentence-text .char-token,body.megulit-gal-bound .sentence-text .char-token { -webkit-text-stroke:var(--megulit-gal-jp-stroke,var(--megulit-jp-stroke,0px)) var(--megulit-jp-stroke-color,#fff)!important; paint-order:stroke fill!important; text-shadow:var(--megulit-gal-text-shadow,none)!important; -webkit-font-smoothing:antialiased; text-rendering:geometricPrecision; }
     body.megulit-game-style .megulit-cn-output,body.megulit-gal-bound .megulit-cn-output { -webkit-text-stroke:var(--megulit-gal-cn-stroke,var(--megulit-cn-stroke,0px)) var(--megulit-cn-stroke-color,#fff)!important; paint-order:stroke fill!important; text-shadow:var(--megulit-gal-text-shadow,none)!important; -webkit-font-smoothing:antialiased; text-rendering:geometricPrecision; }
     .sentence-text .megulit-ruby-base[data-megulit-reading]::before { -webkit-text-stroke:var(--megulit-ruby-stroke,0px) var(--megulit-ruby-stroke-color,#fff)!important; paint-order:stroke fill!important; text-shadow:none!important; }
+    body.megulit-line-copies .sentence-window:not(.megulit-island-page) .sentence-text,body.megulit-line-copies .sentence-window:not(.megulit-island-page) .sentence-text .char-token:not([data-inline-edge],.megulit-dash),body.megulit-line-copies .sentence-window:not(.megulit-island-page) .sentence-text .megulit-ruby-base[data-megulit-reading]::before { -webkit-text-stroke-width:0!important; text-shadow:var(--megulit-gal-line-copies)!important; } /* text-position.js paintLine */
     .megulit-slider-value { color:var(--megulit-picture-reading,#dfc9a7); font-variant-numeric:tabular-nums; float:right; }
     .megulit-cn-dialog [data-gal-line-spacing-value] { display:inline-flex; float:right; align-items:center; justify-content:flex-end; gap:5px; white-space:nowrap; }
     .megulit-cn-dialog [data-gal-line-spacing-default] { color:var(--theme-textSecondary,#aaa); font-size:10px; }
@@ -460,8 +461,10 @@
         const own = previous ? previous.bottom : -Infinity, above = Math.max(own, placed ? bridge.placedRowAbove?.(glyph.top, glyph.height, fill) ?? -Infinity : -Infinity);
         const slack = glyph.height * .04, low = above - slack + Math.max(1, strokeGap), high = glyph.top + glyph.height * (1 - fill) / 2 + slack;
         if (Number.isFinite(above) && boxTop - (lift + font) * scaleY < low) {
-          font = Math.max(6, Math.min(font, (high - low) / scaleY));
-          lift = (boxTop - Math.min(high, low + font * scaleY)) / scaleY;
+          /* never the whole room (2026-12-24, 22 px text on 35 px rows: a 12 px reading in 13 px read as part of the row above): a
+             fifth of it stays free, most of that under the row above, so the reading belongs to its own characters */
+          font = Math.max(6, Math.min(font, (high - low) * .8 / scaleY));
+          lift = (boxTop - high + Math.max(0, high - low - font * scaleY) * .25) / scaleY;
         }
       }
       /* E396 (群友: 按行微调 X) this row's own horizontal offset, added to the global X */

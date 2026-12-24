@@ -21,6 +21,8 @@ const BLANK = /[\s　​﻿]/;
 /* where a glyph's ink ends short of its cell, or starts late in it (the classes of punctuation a line starts or ends with) */
 const END_SHORT = {'。': .42, '、': .40, '，': .40, '．': .40, '」': .50, '』': .50, '）': .50, '】': .50, '…': .95, '！': .62, '？': .80};
 const START_LATE = {'「': .50, '『': .50, '（': .50, '【': .50};
+/* a line that opens with one of these: some games set its later rows in, under the first character after the bracket */
+const OPEN = new Set(Object.keys(START_LATE));
 /* characters a fitted boundary is not taken from: their ink is not centred in the cell */
 const LOOSE = new Set([...' 　、。，．…‥「」『』（）()―─ー・！？!?,.〜～ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮ：；【】']);
 /* 行頭禁則: characters a row does not start with */
@@ -128,7 +130,12 @@ function calibrate(input) {
     if (d < -em * .8 || d > em * (k === rows.length - 1 ? 2.2 : .8)) return {ok: false, reason: 'width'};
     /* a row too short to fit on its own starts where the rows before it start (rows of one block share their start) */
     let origin = f.origin, spacing = f.spacing;
-    if (count < 4 && lines.length) { origin = lines[0].origin; spacing = lines[0].spacing; }
+    if (count < 4 && lines.length) {
+      origin = lines[0].origin; spacing = lines[0].spacing;
+      /* unless its ink starts well to the right: the rows after a 「 are set in by a character in some games */
+      const inset = (vertical ? r.ink[1] : r.ink[0]) - inkExtent(chars, adv, i0, i1, spacing).lead - origin;
+      if (OPEN.has(chars[0]) && inset > em * .6 && inset < em * 2) origin += Math.round(inset / em * 2) / 2 * em;
+    }
     const across = vertical ? [r.ink[0], r.ink[0] + r.ink[2]] : [r.ink[1], r.ink[1] + r.ink[3]];
     lines.push({start: i0, end: i1, origin, spacing, hit: f.hit, gaps: f.gaps, across});
     for (let j = i0, at = origin; j < i1; j++) {
@@ -154,7 +161,7 @@ function hangOf(layout, text) { return START_LATE[[...String(text || '')][0]] ==
 function edges(layout, result, text) {
   const later = result.lines.slice(1).find(l => l.end - l.start >= 4), bracket = START_LATE[[...String(text || '')][0]] !== undefined, step = result.em + result.spacing;
   let hang = layout && layout.hang || 0;
-  if (bracket && later) { const d = later.origin - result.lines[0].origin; if (Math.abs(d - step) <= 3) hang = d; if (hang) return {left: result.lines[0].origin, indent: layout && layout.indent || 0, hang}; }
+  if (bracket && result.lines.length > 1) { const d = result.lines[1].origin - result.lines[0].origin; if (Math.abs(d - step) <= 3) hang = d; if (hang) return {left: result.lines[0].origin, indent: layout && layout.indent || 0, hang}; }
   return Object.assign(edgeOf(layout, result, text, later), {hang});
 }
 function edgeOf(layout, result, text, later) {
@@ -229,9 +236,11 @@ function fitRows(input) {
   const rows = input.rows, text = String(input.text || ''), forced = new Set(input.forced || []);
   const guess = median(rows.map(r => input.vertical ? r.ink[2] : r.ink[3])) / .92;
   const tries = input.em > 0 ? [input.em] : []; if (!tries.length) for (let em = Math.max(8, Math.round(guess * .9)); em <= Math.round(guess * 1.3); em++) tries.push(em);
+  /* two colours among the ink (native/LayoutInk.cs): the bridge's choice row by row, then the light one and the dark one in every row */
+  const views = [rows]; if (rows.some(r => typeof r.other === 'string')) for (const light of [true, false]) views.push(rows.map(r => typeof r.other === 'string' && r.light !== light ? Object.assign({}, r, {cols: r.other}) : r));
   let best = null, fail = null;
-  for (const em of tries) {
-    const advances = estimateAdvances(text, em), r = calibrate({text, advances, rows, vertical: input.vertical});
+  for (const view of views) for (const em of tries) {
+    const advances = estimateAdvances(text, em), r = calibrate({text, advances, rows: view, vertical: input.vertical});
     if (!r.ok) { fail = fail || r; continue; }
     /* a row of a few characters before a long one is somebody's name, unless the script breaks there */
     const runs = r.lines.map(l => reach(advances, l.start, l.end, l.spacing)), longest = Math.max(...runs);
@@ -297,15 +306,18 @@ function place(layout, text, advances, forced, guess) {
   const chars = [...String(text || '')], adv = (advances || []).map(Number);
   if (!chars.length || adv.length !== chars.length) return {cells: null, reason: 'advances'};
   const s = layout.spacing || 0, [fits, over] = layout.width || [0, null], must = new Set(forced || []);
+  /* what a row holds is counted in characters: the letter spacing of one row is not that of the next to a tenth of a pixel, and over
+     a full row that is more than half a pixel (27 characters seen to fit were "between" 27 and 28) */
+  const slack = Math.max(.5, layout.em * .2);
   const lead = indentOf(layout, text), hang = hangOf(layout, text), breaks = [0]; let start = 0, w = lead, sure = true;
   /* guess: how it most likely breaks, for a line that has to be drawn somewhere; `sure` says whether it was one */
   const unsure = reason => guess ? (sure = false, null) : {cells: null, reason};
   for (let i = 0; i < chars.length; i++) {
     const add = (i > start ? s : 0) + adv[i];
     if (must.has(i) && i > start) { breaks.push(i); start = i; w = hang + adv[i]; continue; }
-    if (w + add <= fits + .5) { w += add; continue; }           /* seen to fit */
+    if (w + add <= fits + slack) { w += add; continue; }           /* seen to fit */
     if (over === null) { const no = unsure('width unknown'); if (no) return no; if (layout.origin[0] + w + add <= layout.client[layout.vertical ? 1 : 0] - layout.origin[0]) { w += add; continue; } }   /* longer than any row seen, and no row seen to break */
-    if (over !== null && w + add < over - .5) { const no = unsure('width between'); if (no) return no; } /* between the widest that fit and the narrowest that broke */
+    if (over !== null && w + add < over - slack) { const no = unsure('width between'); if (no) return no; } /* between the widest that fit and the narrowest that broke */
     /* the character does not fit: it starts a row, unless a row may not start with it */
     if (NO_START.has(chars[i])) {
       if (layout.startRule === 'hang') { w += add; continue; }

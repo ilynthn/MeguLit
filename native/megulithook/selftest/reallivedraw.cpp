@@ -115,7 +115,7 @@ static void BodyTest() {
     RealliveDraw::Sig.draw = (DWORD)(uintptr_t)&Routine::Draw; RealliveDraw::DrawOwed(); RealliveDraw::Sig = d;
     Check(again.size() == 12 && again[0] == 0x7000000 && again[1] == 0x82a2 && again[2] == 0 && again[4] == 0x82a4 && again[10] == 0x82a9 && again[11] == 22, n + ": the game's own routine draws the page it has on the screen again");
     RealliveDraw::DrawOwed(); Check(again.size() == 12, n + ": once");
-    Check(saw("cleared=") && body.drawn.empty() && draw(K_TYPE, 25, 0, 0x82a2) == 0x82a2, n + ": the user turns hiding off: the game draws");
+    Check(saw("restored=") && body.drawn.empty() && draw(K_TYPE, 25, 0, 0x82a2) == 0x82a2, n + ": the user turns hiding off: the game draws");
     RealliveDraw::Bodying = 0;
   }
   RealliveDraw::Control c; const char *t = "#cfg roles=0 srcHide=3 body=1\n";

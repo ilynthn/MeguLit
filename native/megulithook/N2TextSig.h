@@ -62,6 +62,9 @@ struct Result {
   bool flat = false; std::uint32_t asked = 0;
   // the address of the engine's own flag: the player has erased the text window (space, right click)
   std::uint32_t erased = 0;
+  // what the script's font draws around its glyphs, in the layout's own font: the sides (bits), behind it the glyphs' colour and
+  // the sides' colour. 0 = the build was not understood there; the observer then leaves the look out and works as before
+  std::uint32_t sides = 0;
 };
 static const char REVEAL[] = "55 8b 6c 24 08 56 8b b5 ?? ?? ?? ?? 8b 46 ?? 8b c8 6b c9 ?? 83 bc 86 ?? ?? ?? ?? 00 57 8d bc 31 ?? ?? ?? ?? 7d 06 83 7e ?? 00 7c 10 "
                              "8b 96 ?? ?? ?? ?? 52 55 e8 ?? ?? ?? ?? 83 c4 08 8b 4e ?? 8b 94 8e ?? ?? ?? ?? 8b 47 ?? 8b 48 ?? 53 52 8b 50 ?? 51 8b 8e ?? ?? ?? ?? 52 "
@@ -70,6 +73,8 @@ static const char DRAW[] = "8b 44 24 04 83 ec ?? 80 78 ?? 00 75 06 33 c0 83 c4 ?
 static const char BLOCK[] = "83 be ?? ?? ?? ?? 00 0f 85 ?? ?? ?? ?? 83 be ?? ?? ?? ?? 00 75 ?? 8b 86 ?? ?? ?? ?? 8b 96 ?? ?? ?? ?? 50 8b 86 ?? ?? ?? ?? 8d 8e ?? ?? ?? ?? 51 8b 8e ?? ?? ?? ?? 52 50 ff d1";
 static const char OBJECTHEAD[] = "83 3d ?? ?? ?? ?? 00 56 8b 74 24 08 74 0d 83 be ?? ?? ?? ?? 00 0f 85 ?? ?? ?? ?? 83 be ?? ?? ?? ?? 00 0f 84 ?? ?? ?? ??";
 static const char BLOCKHEAD[] = "55 8b ec 83 e4 f8 83 ec ?? 56 8b f0 8b 86";
+// behind it: mov ecx,[eax+..]; mov [esp+..],ecx; mov ecx,[esi+OL]; cmp [ecx+SIDES],0: the copies under the glyphs, one a side
+static const char BLOCKSIDES[] = "8b 48 ?? 89 4c 24 ?? 8b 8e ?? ?? ?? ?? 83 b9 ?? ?? ?? ?? 00";
 static const char DIRTY[] = "83 ec ?? 85 c9 0f 84 ?? ?? ?? ?? 8b 41 ?? 8b 50 04 53 8b 18 55 8b 68 08 8b 40 0c 03 c2 89 54 24 ?? 8b 51 ?? 8b 49 ?? 56 0f b7 b1 ?? ?? ?? ?? 57 "
                             "66 8b ba ?? ?? ?? ?? 66 8b 92";
 static const char SCREEN[] = "81 fa ?? ?? ?? ?? a3 ?? ?? ?? ?? 7e 05 ba ?? ?? ?? ?? 81 ff ?? ?? ?? ?? 89 15 ?? ?? ?? ?? b8 ?? ?? ?? ?? 7f 02 8b c7 a3";
@@ -219,7 +224,9 @@ inline Result Find(const Seg *s, int ns) {
     if (!t || t[0] != 0x8b || t[1] != 0xc6 || t[2] != 0xe8 || t[7] != 0xb8 || U32(t + 8) != 1) { r.why = "no text block call in the object draw routine"; return r; }
     r.block = to + 7 + U32(t + 3);
     const unsigned char *b = At(s, ns, r.block, 18);
-    if (!b || !Match(b, 18, BLOCKHEAD) || U32(b + 14) != r.objSprite) { r.why = "text block routine has another shape"; return r; } }
+    if (!b || !Match(b, 18, BLOCKHEAD) || U32(b + 14) != r.objSprite) { r.why = "text block routine has another shape"; return r; }
+    const unsigned char *o = At(s, ns, r.block + 18, 20);
+    if (o && Match(o, 20, BLOCKSIDES) && U32(o + 9) == r.objLayout) r.sides = U32(o + 15); }
   h = One(s, ns, CLEAR, va, n);
   if (!h) { r.why = n ? "several page clear routines" : "no page clear routine"; return r; }
   if (U32(h + 2) != r.image) { r.why = "page clear routine wipes another image"; return r; }

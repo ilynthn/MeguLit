@@ -44,7 +44,7 @@ function steps() {
 function reader(t, profile) {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1e12 });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-renpy-uncalibrated-'));
-  const said = [];
+  const said = [], windows = [];
   let page = [];
   const placement = new OverlayPlacement({
     root: dir, hidden: line => hook.placedHidden(line.text, line),
@@ -52,6 +52,7 @@ function reader(t, profile) {
   });
   const hook = new HookNative({ native: dir, hook: dir, config: dir, logs: dir }, message => {
     placement.hook(message);
+    if (message.type === 'hook' && message.hookSource) windows.push(message.hookSourceLayout || null);
     if (message.type === 'hook' && message.hookSource && message.hookSequence !== said.at(-1)?.[0]) said.push([message.hookSequence, message.hookSource]);
   }, () => { throw new Error('Native helper started in replay'); });
   hook.setProfile(profile);
@@ -61,6 +62,7 @@ function reader(t, profile) {
   t.after(async () => { placement.stop(); await hook.stop(); fs.rmSync(dir, { recursive: true, force: true }); });
   const native = message => (message.type === 'hookName' ? hook.recordSpeaker(message.text) : EngineLines.lost(hook, message.what));
   return {
+    hook, windows,
     speaker: () => hook.state.hookSpeaker,
     said: () => said.map(([, text]) => text.replace(/\n/g, '')),
     page: () => page.map(l => l.text),
@@ -84,7 +86,7 @@ function reader(t, profile) {
 
 test('only a Ren\'Py game nobody calibrated gets the advice, and its keys keep the kernel as it was', () => {
   assert.match(bare.layers, /engine-uncalibrated/);
-  for (const key of ['source.engineLines', 'hide.engineOnly', 'page.reportClear', 'page.engineRows', 'draw.renpyBacklog', 'draw.renpyChoiceHide'])
+  for (const key of ['source.engineLines', 'hide.engineOnly', 'page.reportClear', 'page.engineRows', 'draw.renpyChoiceHide'])
     assert.equal(Profiles.get(bare, key), true, key);
   for (const key of ['source.engineLines', 'hide.engineOnly']) assert.equal(Profiles.get(Profiles.DEFAULTS, key), false, key);
   const seeds = Profiles.games().filter(g => g.seed && Profiles.engineId(g.engine) === 'renpy');
@@ -126,6 +128,40 @@ test('each sentence is read once, stands where the game put it, and leaves with 
   assert.deepEqual([r.said(), r.page()], [[FIRST, 'はい。いいえ。'], ['はい。いいえ。']], 'a click wait inside a sentence: read (and translated) once, whole');
   r.step('no glyphs');
   assert.deepEqual(r.page(), []);
+});
+
+test('a glyph that stands for two characters: the sentence is whole, every character has its place, and the stream with the script\'s tags stays out', { skip }, t => {
+  const whole = '……あ——浮く——。', r = reader(t, bare), rec = TP.parseChars(steps().get('ligatures').lines.find(l => /text=…/.test(l)));
+  assert.equal(rec?.text, whole);
+  assert.deepEqual(rec.rects.map(b => b[0]), [...whole].map((_, i) => 160 + 24 * i));
+  assert.ok(rec.rects.every(b => b[2] === 24));
+  r.step('ligatures'); r.stream('……あ——{rb}浮{/rb}{rt}う{/rt}く——。'); r.wait(1500);
+  assert.deepEqual([r.said(), r.page()], [[whole], [whole]]);
+  r.step('left on its own');
+  assert.deepEqual(r.page(), [], 'the scene goes on without the window: the sentence left with it');
+  r.step('no glyphs'); r.stream('{size=30}{rb}読{/rb}{rt}よ{/rt}めない行{/size}、{{かっこ{w=0.5}'); r.wait(1500);
+  assert.equal(r.said().at(-1), '読めない行、{かっこ', 'a sentence only the stream has: its words, without the tags');
+  assert.ok(!steps().get('left on its own').lines.some(l => /lost/.test(l)), 'it was read; it is not a sentence nobody can place');
+});
+
+test('the history screen stays the game\'s, row for row, and the reader\'s line goes away while it is up', { skip }, () => {
+  const OLD = '昔の台詞', log = name => steps().get(name).lines.filter(l => l.startsWith('ToMe_ENGINE_LOG '));
+  const rows = name => steps().get(name).lines.map(l => TP.parseChars(l)).filter(r => r?.text && (r.role || r.rects[0][0] >= 400));
+  assert.deepEqual(steps().get('history over the line').drawn, [FIRST, OLD, FIRST]);
+  assert.deepEqual(log('history over the line'), ['ToMe_ENGINE_LOG engine=renpy ev=open']);
+  assert.deepEqual(steps().get('history').drawn, [OLD, FIRST], 'the row of the sentence on screen is not that sentence');
+  assert.deepEqual([rows('history over the line'), rows('history')], [[], []], 'no row is told to the reader');
+  assert.deepEqual(steps().get('history closed').drawn, [SAVE], 'the sentence is the reader\'s again');
+  assert.deepEqual(log('history closed'), ['ToMe_ENGINE_LOG engine=renpy ev=close']);
+});
+
+test('the sentence stands on the characters the game drew, not in the window its script files describe', { skip }, t => {
+  const layout = { x: 454, y: 732, w: 1250, h: 260, size: 30, client: [1920, 1080] };
+  const ready = reader(t, Profiles.profileFor({ engine: 'renpy', exe: 'D:/g/Unknown.exe', layoutReady: 'renpy' }));
+  ready.hook.setScriptModel([{ records: [{ text: FIRST, index: 0, kind: 'dialogue', layout }] }]);
+  ready.step('line');
+  assert.deepEqual([ready.said(), ready.page()], [[FIRST], [FIRST]]);
+  assert.deepEqual([...new Set(ready.windows)], [null]);
 });
 
 test('a script that sets readings over its words: the stream says the same sentence with its tags, it is not read a second time', { skip }, t => {

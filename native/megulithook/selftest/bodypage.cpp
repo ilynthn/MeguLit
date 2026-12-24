@@ -30,9 +30,11 @@ static void Pages() {
   Check(Logged("cleared=2") && Logged("typing=3 at=0", "text=か"), "other text in its place is a new page");
   p.tick(4700); Reset(); p.gone(); Check(Logged("cleared=3"), "the window went away: the reader's line goes too");
   p.show(Line("か"), 6000); p.tick(6700); Check(Said.empty() && Logged("body=4", "text=か"), "the same page back is drawn again and not read twice");
-  Reset(); p.setHide(false); Check(Logged("cleared=4"), "hide off: the game draws, the reader stops");
-  Reset(); p.show(Line("かき"), 7000); p.tick(7700); Check(Logs.empty() && Said.size() == 1, "shown by the game the text is still read, without places");
-  Reset(); p.setHide(true); Check(Logged("text=か") && Logged("text=き"), "hide on in the middle of a page: all of the page is told");
+  Reset(); p.setHide(false); Check(Logged("cleared=4") && Logged("shown=5 at=0", "text=か") && !Logged("body="), "hide off: the game draws, the reader stops and is told which message stands there");
+  Reset(); p.show(Line("かき"), 7000); p.tick(7700); Check(Logged("shown=6 at=0", "text=き") && !Logged("body=") && !Logged("typing=") && Said.size() == 1, "shown by the game the text is still read, and nothing is to be drawn for it");
+  Reset(); p.show(BodyPage::Frame(), 7800); Check(Logged("cleared=6") && Said.empty(), "a page the game drew itself is emptied: the reader's readings and translation go too");
+  p.show(Line("かき"), 7900); p.tick(8600); Reset();
+  Reset(); p.setHide(true); Check(Logged("body=8", "text=かき"), "hide on while a page stands: all of the page is told");
   Reset(); p.leave(); p.show(Line("さ"), 8000); BodyPage::Frame two = Line("さ"); two.glyphs.push_back({{40, 332, 24, "し"}, 24, 0xffffff}); two.glyphs.push_back({{64, 332, 30, "す"}, 30, 0xff0000});
   p.show(two, 8030); p.tick(8700); Check(Said.size() == 1 && Said[0] == "さ\nしす", "rows are parted by a line break");
   BodyPage::Frame mixed; mixed.width = 640; mixed.height = 480; mixed.glyphs = {{{40, 300, 25, "大"}, 25, 0}, {{65, 311, 14, "小"}, 14, 0}, {{79, 308, 17, "中"}, 17, 0}, {{40, 330, 14, "次"}, 14, 0}};

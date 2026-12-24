@@ -130,4 +130,11 @@ static void NexasChecks() {
   t.At<int>(0x9c) = 77; Check(!t.Seen() && Count(" text=昼") == 1, "a line being typed (its characters fade in one by one) is hidden from its first draw");
   Words odd(1); odd.Put("絵", 200, 680)->raw[0xf4] = 1; current = (std::uintptr_t)odd.raw; Check(odd.Seen(), "a line with one of the game's own pictures stays the game's");
 }
-int main() { SetConsoleOutputCP(CP_UTF8); Matchers(); MalieChecks(); NexasChecks(); printf("%d checks, %d failed\n", Checks, Failures); return Failures; }
+// ---- a press on MeguLit's window, for a game that reads the mouse through DirectInput ----
+static void MouseChecks() {
+  DirectMouse::Presses p; const auto poll = [&](bool down, bool covered) { unsigned char b[4] = {(unsigned char)(down ? 0x80 : 0)}; p.Apply(b, 4, covered); return b[0] != 0; };
+  Check(!poll(false, true) && !poll(true, true) && !poll(true, true) && !poll(false, true), "a press that starts on MeguLit's window never reaches the game");
+  Check(poll(true, false) && poll(true, true) && !poll(false, true), "a press that started on the game goes on over MeguLit's window");
+  Check(!poll(true, true) && !poll(true, false) && !poll(false, false) && poll(true, false), "one that started on MeguLit's window stays kept until it is up, the next is the game's");
+}
+int main() { SetConsoleOutputCP(CP_UTF8); Matchers(); MalieChecks(); NexasChecks(); MouseChecks(); printf("%d checks, %d failed\n", Checks, Failures); return Failures; }

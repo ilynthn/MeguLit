@@ -461,6 +461,18 @@ def follow(fakes, ctl, control, out):
     frame('game menu')
     screen((b, (60, 460)), (save, (900, 600)))
     frame('back')
+    # the game's own history screen, once over the say window and once alone (a menu); its last row is the sentence on screen
+    old = u'\u6614\u306e\u53f0\u8a5e'
+    store._history_list = [types.SimpleNamespace(who=None, what=old), types.SimpleNamespace(who=u'\u6625\u9999', what=first)]
+    state['history_screen'] = object()
+    past = [(text(old), (300, 100)), (text(first), (300, 140))]
+    screen((b, (60, 460)), *past)
+    frame('history over the line', 3)
+    screen(*past)
+    frame('history', 3)
+    state['history_screen'] = None
+    screen((b, (60, 460)), (save, (900, 600)))
+    frame('history closed', 2)
     # {w}: Ren'Py lays the whole sentence out at once, the glyphs after the click wait with time -1 (text.py update, {_end})
     c = text(u'\u306f\u3044\u3002{w}\u3044\u3044\u3048\u3002', u'\u306f\u3044\u3002\u3044\u3044\u3048\u3002')
     for g in c._layout.lines[0].glyphs[3:]:
@@ -473,6 +485,15 @@ def follow(fakes, ctl, control, out):
     d._layout = None
     say('no glyphs', None, d.text_parameter, [(d, (60, 500)), (save, (900, 600))])
     frame('still no glyphs', 3)
+    # a font with one glyph for \u2026\u2026 and for \u2014\u2014 (Ren'Py 8 shapes with HarfBuzz; the glyph names its first character), beside ruby tags
+    e = text(u'\u2026\u2026\u3042\u2014\u2014{rb}\u6d6e{/rb}{rt}\u3046{/rt}\u304f\u2014\u2014\u3002', u'\u2026\u3042\u2014\u6d6e\u304f\u2014\u3002')
+    at = 0
+    for g in e._layout.lines[0].glyphs[:7]:
+        g.x, g.advance = at, 96 if g.character in (0x2026, 0x2014) else 48
+        at += g.advance
+    say('ligatures', None, e.text_parameter, [(e, (60, 600)), (save, (900, 600))])
+    screen((save, (900, 600)))
+    frame('left on its own', 260)
     rows = [text(ch * 3) for ch in u'\u4e00\u4e8c\u4e09\u56db']
     for i in range(3):
         store.nvl_list = [('n', t.text_parameter, {}) for t in rows[:i + 1]]

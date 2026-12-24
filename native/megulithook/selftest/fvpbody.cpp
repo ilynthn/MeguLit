@@ -35,7 +35,7 @@ static std::string Sjis(const wchar_t *s) { char b[400]; WideCharToMultiByte(932
 // the program's own object and the pointer to it
 static BYTE App[0x400]; static DWORD AppAt = (DWORD)(uintptr_t)App;
 struct Slot {
-  FvpBody::Offsets o; std::vector<BYTE> mem, style, node; std::vector<WORD> words; bool drawn = false, short_ = false; int again = 0;
+  FvpBody::Offsets o; std::vector<BYTE> mem, style, node; std::vector<WORD> words; bool drawn = false, short_ = false, stuck = false; int again = 0;
   Slot(const FvpBody::Offsets &at, int x, int y) : o(at), mem(0x700), style(StyleBytes), node(0x34) {
     style[2] = 27; style[4] = 13; style[0x14] = 1; style[0x15] = 2; style[0x16] = 2; const DWORD ink = 0xffffeedd; memcpy(&style[8], &ink, 4); half(style, 0x18, 1);
     node[4] = 5; node[7] = 255; half(node, 0x14, x); half(node, 0x16, y); half(node, 0x26, 1000); half(node, 0x28, 1000); sync();
@@ -54,11 +54,14 @@ struct Slot {
       if (words[i] == '[') { for (i++; words[i] != '|'; i++) if (style[0x14] == 2) one(words[i], true); x = 0; for (i++; words[i] != ']'; i++) one(words[i], false); continue; }
       one(words[i], false);
     }
-    if (ours && !P.end(at())) { again++; layout(); }
+    if (ours) P.end(at());
   }
   void print(const std::string &s) { words = {1}; for (WORD c : FvpBody::Split(s.c_str())) words.push_back(c); words.push_back(0x7e); sync(); layout(); }
   void clear() { P.clear(at()); words.clear(); sync(); }
-  void frame() { Now += 16; P.alive(Now); if (P.node(at(), 0, 0, (uintptr_t)node.data(), Now)) { again++; layout(); } }
+  // the script prints and waits: rows to be typed, which a click (skip) has shown in the typewriter's next turn, and only that lets it go on
+  void type() { put(o.queueEnd, 12); mem[o.waiting] = 1; mem[o.skip] = 0; }
+  void redraw() { again++; if (mem[o.waiting]) stuck = true; mem[o.waiting] = mem[o.skip] = 0; put(o.queueEnd, 0); layout(); }
+  void frame() { Now += 16; if (mem[o.waiting] && mem[o.skip]) { put(o.queueEnd, 0); mem[o.waiting] = 0; } P.alive(Now); if (P.node(at(), 0, 0, (uintptr_t)node.data(), Now)) redraw(); }
 };
 #define ROW "canvas=800,600 size=27 color=ffffeedd pen="
 
@@ -69,8 +72,8 @@ int main() {
     bool same = r.ok; for (int i = 0; same && i < (int)(sizeof g.f / 4); i++) same = r.f.get(FvpFields[i]) == g.f[i];
     Check(same, "the fields and the routines are the reference tool's");
     auto f = [&](const char *n) { return r.f.get(n); };
-    o = {0, f("slots"), f("words"), f("wordsEnd"), f("styles"), f("stylesEnd"), f("queue"), f("queueEnd"), f("width"), f("height"), f("penX"), f("penY"), f("originX"), f("originY")};
-    for (const char *part : {LogSet, LogGet, AppendEnd, WordList, Reading, Pause, Picture, Row, PutReading, Put, Point, Step, Again, ClearOf, Clear, Queue, Node, Sprite, Scale, Middle, Place, Screen, Charset}) {
+    o = {0, f("slots"), f("words"), f("wordsEnd"), f("styles"), f("stylesEnd"), f("queue"), f("queueEnd"), f("width"), f("height"), f("penX"), f("penY"), f("originX"), f("originY"), f("waiting"), f("skip")};
+    for (const char *part : {LogSet, LogGet, AppendEnd, WordList, Reading, Pause, Picture, Row, PutReading, Put, Point, Step, Again, ClearOf, Clear, Queue, Tick, Skip, Node, Sprite, Scale, Middle, Place, Screen, Charset}) {
       Fields own; unsigned at = 0; Copy broken(g); for (unsigned i = 0; !at && i < g.textSize; i++) if (At(broken.m.at(g.text + i), broken.m.at(g.text) + g.textSize, part, &own, g.text + i)) at = g.text + i;
       if (!at) { Check(false, part); continue; }
       broken.mem[at - g.va + 1] ^= 1; Check(!FindAll(broken.m).ok, "a part changed: nothing is found");
@@ -112,14 +115,19 @@ int main() {
   Slot::half(box.node, 0x24, 0); box.put(o.queueEnd, 12); for (int i = 0; i < 4; i++) box.frame(); Check(box.drawn && !box.again, "still typing: not taken over halfway");
   box.put(o.queueEnd, 0); box.frame(); Check(!box.drawn && box.again == 1 && Logs.size() == 1, "typed out and upright: the reader's");
   Slot::half(box.node, 0x28, 500); Logs.clear(); box.frame(); Check(box.drawn && Said("ToMe_DRAWRUN engine=fvp cleared=5"), "scaled down: back to the game at once"); Slot::half(box.node, 0x28, 1000); for (int i = 0; i < 3; i++) box.frame();
-  Logs.clear(); P.configure(0); box.frame(); Check(box.drawn && Said("ToMe_DRAWRUN engine=fvp cleared=6"), "the hide goes off: the page goes, the game draws the line on screen again");
+  Logs.clear(); P.configure(0); box.frame(); Check(box.drawn && Said("ToMe_DRAWRUN engine=fvp restored=6"), "the hide goes off: the page goes, the game draws the line on screen again");
+  // the original is asked for while the line is still being typed
+  P.configure(1); P.put(night.c_str()); box.clear(); box.print(night); box.type(); for (int i = 0; i < 3; i++) box.frame(); Check(!box.drawn && box.mem[o.waiting], "typed without a point: the game goes on typing"); Logs.clear();
+  P.configure(0); for (int i = 0; i < 3; i++) box.frame(); Check(box.drawn && !box.stuck && !box.mem[o.waiting] && Said("ToMe_DRAWRUN engine=fvp restored=7"), "the hide goes off halfway: the rest is shown as by a click, then drawn by the game, and the script goes on");
+  P.configure(1); box.short_ = true; P.put(morning.c_str()); box.clear(); box.print(morning); box.type(); for (int i = 0; i < 4; i++) box.frame(); box.short_ = false;
+  Check(box.drawn && !box.stuck, "a line that did not fit its slot while it is typed: the script goes on too");
   Logs.clear(); P.configure(1); box.clear(); box.print(Sjis(L"はじめから")); Check(box.drawn && Logs.empty(), "the same slot with a text that is no dialogue: the game's");
   // the original is shown and hidden again while a menu stands over the line
-  P.put(morning.c_str()); box.clear(); box.print(morning); for (int i = 0; i < 4; i++) box.frame(); Check(!box.drawn && Said("ToMe_DRAWRUN engine=fvp body=7 at=0 " ROW "180,496,28;208,496,28 text=朝。"), "a line before the menu"); Logs.clear();
+  P.put(morning.c_str()); box.clear(); box.print(morning); for (int i = 0; i < 4; i++) box.frame(); Check(!box.drawn && Said("ToMe_DRAWRUN engine=fvp body=8 at=0 " ROW "180,496,28;208,496,28 text=朝。"), "a line before the menu"); Logs.clear();
   box.node[7] = 0; for (int i = 0; i < 12; i++) box.frame(); Check(Logs.size() == 1 && Said("ToMe_DIALOG engine=fvp visible=0"), "the menu is open: the line is not shown"); Logs.clear();
   P.configure(0); for (int i = 0; i < 3; i++) box.frame(); P.configure(1); for (int i = 0; i < 12; i++) box.frame();
-  Check(Logs.size() == 3 && Said("ToMe_DIALOG engine=fvp visible=1") && Said("ToMe_DRAWRUN engine=fvp cleared=7") && Logs.back() == "ToMe_DIALOG engine=fvp visible=0", "the hide off and on under the menu: nothing is said over it"); Logs.clear();
-  box.node[7] = 255; for (int i = 0; i < 4; i++) box.frame(); Check(!box.drawn && Said("ToMe_DIALOG engine=fvp visible=1") && Said("ToMe_DRAWRUN engine=fvp body=8 at=0 " ROW "180,496,28;208,496,28 text=朝。"), "the menu closes: the line is the reader's again");
+  Check(Logs.size() == 3 && Said("ToMe_DIALOG engine=fvp visible=1") && Said("ToMe_DRAWRUN engine=fvp restored=8") && Logs.back() == "ToMe_DIALOG engine=fvp visible=0", "the hide off and on under the menu: nothing is said over it"); Logs.clear();
+  box.node[7] = 255; for (int i = 0; i < 4; i++) box.frame(); Check(!box.drawn && Said("ToMe_DIALOG engine=fvp visible=1") && Said("ToMe_DRAWRUN engine=fvp body=9 at=0 " ROW "180,496,28;208,496,28 text=朝。"), "the menu closes: the line is the reader's again");
   { static uintptr_t (*marks)(uintptr_t, const char *, const uintptr_t *) = [](uintptr_t, const char *, const uintptr_t *) -> uintptr_t { return 1; }; EngineBody::KindOf = "EmbedFVP"; EngineBody::Kind = marks; EngineBody::KeepText = nullptr;
     Check(EngineBody::Marks("EmbedFVP") && !EngineBody::Marks("FVP") && !EngineBody::Keeps("EmbedFVP"), "read mode, the original shown: the dialogue's stream stays marked, its text is not held back"); }
   EngineBody::KeepText = "EmbedFVP"; Check(EngineBody::Keeps("EmbedFVP") && !EngineBody::Keeps("FVP"), "only this engine's own stream keeps its text");

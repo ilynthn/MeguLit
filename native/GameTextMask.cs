@@ -681,7 +681,7 @@ public sealed class GameTextMask : IDisposable {
     readonly TextErase.Settle LayoutStill=new TextErase.Settle();
     /* what was found on this line's last picture and how it looked there: a next picture that is the same is not searched again
        (without a graphics card one search takes seconds, longer than the line may stay) */
-    class LayoutLook{public int Epoch;public Size Size;public TextDetect.Found Found;public List<Rectangle> Lines;public string Reader;public Rectangle Area;public byte[] Signature;}
+    class LayoutLook{public int Epoch;public Size Size;public TextDetect.Found Found;public List<Rectangle> Lines;public string Reader;public Rectangle Area;public byte[] Signature;public double[] Colour;public LayoutInk.Tone Tone;}
     LayoutLook LayoutLast;
     /* Before the first search of a line: the pictures are only compared, on the area the line before was found in (the whole picture
        until one was), till the new text is there and stands. A search on a processor alone takes one to three seconds (a cloud run,
@@ -689,14 +689,17 @@ public sealed class GameTextMask : IDisposable {
     const int LayoutWaits=15,LayoutBlindWaits=15;const double LayoutBlindShare=.03;
     /* the text that stands is much shorter than the line: the game pauses while it types (after a 。), the rest is waited for this long */
     const int LayoutRestWaits=12;const double LayoutWhole=.7;
-    byte[] LayoutWaitLast;int LayoutWaitFor=-1,LayoutWaitReads,LayoutRest,LayoutSame;bool LayoutStood;
+    byte[] LayoutWaitLast;LayoutInk.Tone LayoutWaitTone;int LayoutWaitFor=-1,LayoutWaitReads,LayoutRest,LayoutSame;bool LayoutStood;
     bool LayoutWaiting(byte[] px,int w,int h,int epoch){
-        if(LayoutWaitFor!=epoch){LayoutWaitFor=epoch;LayoutWaitReads=LayoutRest=LayoutSame=0;LayoutWaitLast=null;LayoutStood=false;}
+        if(LayoutWaitFor!=epoch){LayoutWaitFor=epoch;LayoutWaitReads=LayoutRest=LayoutSame=0;LayoutWaitLast=null;LayoutWaitTone=null;LayoutStood=false;}
         else if(LayoutStood){LayoutStood=false;LayoutWaitReads=LayoutSame=0;LayoutWaitLast=null;}
         var size=new Size(w,h);var look=LayoutLast;bool known=look!=null&&look.Size==size;var area=known?look.Area:new Rectangle(0,0,w,h);
         var now=TextErase.Signature(px,w,h,area);var last=LayoutWaitLast;LayoutWaitLast=now;double share=known?TextErase.Settle.StillShare:LayoutBlindShare;
         bool still=last!=null&&last.Length==now.Length&&TextErase.Changed(last,now)<=share;
         if(still&&known&&LayoutPrev!=null&&LayoutPrevSize==size&&TextErase.Changed(TextErase.Signature(LayoutPrev,w,h,area),now)<=share)still=false;
+        /* the picture behind the text moves (a box one can see through): the text itself, in the colour of the line before, stands */
+        if(known&&look.Colour!=null){var tone=LayoutInk.Of(px,w,h,area,look.Colour);var before=LayoutWaitTone;LayoutWaitTone=tone;
+            if(!still&&before!=null&&LayoutInk.Stands(before,tone,look.Found.Size)&&(look.Epoch==epoch||!LayoutInk.Stands(look.Tone,tone,look.Found.Size)))still=true;}
         /* on the whole picture a 、 is too small a change to see: one more picture has to agree */
         LayoutSame=still?LayoutSame+1:0;
         if(LayoutSame>=(known?1:2)){LayoutStood=true;return false;}
@@ -733,7 +736,8 @@ public sealed class GameTextMask : IDisposable {
     object LayoutRows(Bitmap capture,string source,int chars,int epoch){
         int w=capture.Width,h=capture.Height;byte[] px=Bytes(capture);var size=capture.Size;
         string reader="model";var clock=System.Diagnostics.Stopwatch.StartNew();
-        var look=LayoutLast;bool again=look!=null&&look.Epoch==epoch&&look.Size==size&&TextErase.Changed(look.Signature,TextErase.Signature(px,w,h,look.Area))<=TextErase.Settle.StillShare;
+        var look=LayoutLast;bool again=look!=null&&look.Epoch==epoch&&look.Size==size&&(TextErase.Changed(look.Signature,TextErase.Signature(px,w,h,look.Area))<=TextErase.Settle.StillShare||
+            /* the picture behind the text moves (a box one can see through): the text itself stands */look.Colour!=null&&LayoutInk.Stands(look.Tone,LayoutInk.Of(px,w,h,look.Area,look.Colour),look.Found.Size));
         if(!again&&LayoutWaiting(px,w,h,epoch)){
             if(epoch==LayoutEpoch&&source==LayoutSource){LayoutDue=DateTime.UtcNow.AddMilliseconds(TextErase.Settle.StepMs);LayoutPending=true;}
             return null;
@@ -750,6 +754,8 @@ public sealed class GameTextMask : IDisposable {
             /* wide enough for the next characters of a line still being typed: to the right, or the start of the row below */
             var wide=Rectangle.Intersect(new Rectangle(0,0,w,h),Rectangle.Inflate(area,found.Size,found.Size));
             LayoutLast=new LayoutLook{Epoch=epoch,Size=size,Found=found,Lines=lines,Reader=reader,Area=wide,Signature=TextErase.Signature(px,w,h,wide)};
+            var longest=rows[0];foreach(var r in rows)if((long)r.Width*r.Height>(long)longest.Width*longest.Height)longest=r;
+            var tone=LayoutInk.Read(px,w,h,longest,found.Vertical);if(tone!=null){LayoutLast.Colour=tone.Colour;LayoutLast.Tone=LayoutInk.Of(px,w,h,wide,tone.Colour);}
         }
         if(!again&&!stood&&!LayoutStill.Still(px,w,h,area,epoch+"\n"+source)){
             if(epoch==LayoutEpoch&&source==LayoutSource){LayoutDue=DateTime.UtcNow.AddMilliseconds(TextErase.Settle.StepMs);LayoutPending=true;}

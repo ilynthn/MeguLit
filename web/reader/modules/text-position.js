@@ -14,7 +14,7 @@
  const unit=v=>Number.isFinite(v)&&Math.abs(v)<=20000;
  const plausibleMap=v=>!!v&&[v.s,v.bx,v.by,v.dx,v.dy].every(Number.isFinite)&&v.s>.1&&v.s<10&&Math.abs(v.bx)<=20000&&Math.abs(v.by)<=20000&&Math.abs(v.dx)<=20000&&Math.abs(v.dy)<=20000&&v.cw>0&&v.ch>0;
  const api={
-  resetSession(nextIdentity){stateStyle.clear();readState='';endAlpha=1;scriptBox=measuredBox=map=last=cal=null;lastAt=0;following=false;applied='';baseWidth=setWidth=dropped=null;if(nextIdentity!==undefined)identity=String(nextIdentity);b.lineColorReset?.();repaint();},
+  resetSession(nextIdentity){stateStyle.clear();ownStyle=null;readState='';endAlpha=1;scriptBox=measuredBox=map=last=cal=null;lastAt=0;following=false;applied='';baseWidth=setWidth=dropped=null;if(nextIdentity!==undefined)identity=String(nextIdentity);b.lineColorReset?.();repaint();},
   dialogueArea(text){return scriptBox && (text===undefined || text===scriptText) ? scriptBox : measuredBox;},
   refresh(){if(last)b.textPosition(last,true);},
   mapExtent(m){if(!plausibleMap(map)||map.engine!==m.engine)return null;const l=b.galLayoutInfo?.(),kx=(l?.clientWidth||map.cw)/map.cw,ky=(l?.clientHeight||map.ch)/map.ch;return {x:(map.s*m.x0+map.bx)*kx,y:(map.s*m.y0+map.by)*ky,width:map.s*(m.x1-m.x0+m.size)*kx,size:map.s*m.size*ky};},
@@ -113,7 +113,7 @@
  /* Read styles: every sentence is painted from its own evidence (the engine's draw call, else the game's pixels: fill, opacity,
     outline). A sentence with none takes the last reliable sample of the same engine-reported read state, never the other state's
     and never a guess; with no state or no sample the saved colours apply. Furigana reads the same variables. */
- const stateStyle=new Map();let readState='',pixelPaint=null,endAlpha=1,lineSpeaker='',inlineColorSpeaker='',lineScript='',useSpeakerColors=false,lineInk=null;
+ const stateStyle=new Map();let readState='',pixelPaint=null,endAlpha=1,lineSpeaker='',inlineColorSpeaker='',lineScript='',useSpeakerColors=false,lineInk=null,ownStyle=null;
  /* 2026-12-01 制服カノジョ3（制服女友3）: an engine that colours its lines by speaker (hookUseSpeakerColors: Utage's character table) sends
     the speaker's colour as one inline span over the line (the same span hook-reader.js paints on the glyphs, with the outline the
     contrast check gave it); the 70% rule is core game-style-sync observe's for a line's ink */
@@ -129,8 +129,12 @@
      for that state, or the read colour the user saved (read yellow, never the script's grey) */
   const readFirst=!!readState&&(stateStyle.has(readState)||readState==='read'&&!!p.readTextColor);
   const fromScript=!color&&!style&&!!text&&!!lineScript&&!readFirst;if(fromScript)color=lineScript;
+  /* draw.ownFill (2026-12-24, black text on a white box, now and then a sentence in the reader's own white): what the engine's draw call
+     said stays until it says something else. A sentence it has not told of yet (its text came first, or it grew on the same page) is
+     painted in the colour of the engine's last draw; nothing is learned from it */
+  const carried=!color&&!style&&!!text&&ownStyle?.state===readState&&!readFirst;if(carried)style=ownStyle.style;
   let paint=gs?.linePaint?gs.linePaint(game,text||'',color,style||null):null;if(!gs?.linePaint&&gs?.lineColor){const c=gs.lineColor(game,text||'',color);paint=c?{color:c,edge:'',sampled:!!color}:null;}
-  if(paint?.sampled&&readState&&!fromScript)stateStyle.set(readState,paint);
+  if(paint?.sampled&&readState&&!fromScript&&!carried)stateStyle.set(readState,paint);
   else if(!color&&!style&&text&&readState&&p.autoGameStyle!==false&&stateStyle.has(readState))paint=stateStyle.get(readState);
   const seen=paint;if(mineAll)paint=null;
   /* 2026-11-28 per-speaker colours (speaker-colors.js): the colour the game drew this speaker's line with is learned for the work's
@@ -145,7 +149,7 @@
   if(who){
    /* the speaker's colour the line itself carries is the game's own colour for that speaker (分角色) */
    if(useSpeakerColors&&lineInk)b.speakerColorsLearn?.(who,lineInk.color);
-   else if(seen?.sampled&&seen.color&&!fromScript&&(!useSpeakerColors||color||style))b.speakerColorsLearn?.(who,seen.color);
+   else if(seen?.sampled&&seen.color&&!fromScript&&!carried&&(!useSpeakerColors||color||style))b.speakerColorsLearn?.(who,seen.color);
    const remembered=useSpeakerColors&&!mineAll&&!readFirst&&!color&&!style&&!lineInk&&b.speakerColorsSeen?.(who);
    if(remembered)paint=gs?.linePaint?.(p,text,remembered);
    const mine=b.speakerColorsOverride?.(who);
@@ -156,7 +160,8 @@
   const readSpeaker=readState==='read'&&(readFirst||fromScript)&&useSpeakerColors&&lineInk&&lineInk.start===0&&lineInk.end===String(text||'').length;
   document.body.classList.toggle('megulit-inline-off',mineAll||speakerOverride||readSpeaker||p.autoGameStyle===false);
   const on=!!paint?.color,bare=on&&paint.bare===true,lineEdge=bare?'transparent':on&&paint.edge||'',edge=!!lineEdge;document.body.classList.toggle('megulit-line-color',on);document.body.classList.toggle('megulit-line-edge',edge);
-  const shadow=bare?'none':on&&typeof paint.shadow==='string'?paint.shadow:'';document.body.classList.toggle('megulit-line-shadow',!!shadow);if(shadow)root.setProperty('--megulit-gal-line-shadow',shadow);else root.removeProperty('--megulit-gal-line-shadow');
+  const shadow=on&&typeof paint.glow==='string'?paint.glow:bare?'none':on&&typeof paint.shadow==='string'?paint.shadow:'';document.body.classList.toggle('megulit-line-shadow',!!shadow);if(shadow)root.setProperty('--megulit-gal-line-shadow',shadow);else root.removeProperty('--megulit-gal-line-shadow');
+  /* the engine told every copy under its glyphs: the line and its readings look like the game's own text, without the reader's stroke */const copies=on&&paint.copies||'';document.body.classList.toggle('megulit-line-copies',!!copies);if(copies)root.setProperty('--megulit-gal-line-copies',copies);else root.removeProperty('--megulit-gal-line-copies');
   if(on)root.setProperty('--megulit-gal-line-color',paint.color);else root.removeProperty('--megulit-gal-line-color');
   if(edge)root.setProperty('--megulit-gal-line-edge',lineEdge);else root.removeProperty('--megulit-gal-line-edge');};
  api.lineStyleState=()=>({readState,states:Object.fromEntries(stateStyle),pixel:pixelPaint});
@@ -176,10 +181,12 @@
  /* a sample that is not the current sentence's is either late (dropped at the next source) or early (its source comes next): it waits
     beside the current one and never replaces it */
  const pixelSeen=(sample)=>{if(retired(sample))return;if(matchesSample(sample,colorSource)||!pixelFor(colorSource))pixelPaint=sample;else pixelEarly=sample;const own=pixelFor(colorSource);claimPlacement(own);if(own&&!(colorDraw?.claimed&&(colorDraw.color||colorDraw.style)))paintLine(own.color,colorSource,own.style);};
- b.lineColorDrawn=(text,color,draw)=>{if(!/^#[0-9a-f]{6}$/i.test(String(color)))return;pixelSeen({text:String(text||''),token:draw?sourceToken(text):null,draw,color,style:null});};
+ /* look (core/text-paths.cjs): the engine's own outline and shadows of these letters */
+ const lookStyle=(color,look)=>typeof look==='string'&&look?{fill:color,look}:null;
+ b.lineColorDrawn=(text,color,draw,look)=>{if(!/^#[0-9a-f]{6}$/i.test(String(color)))return;pixelSeen({text:String(text||''),token:draw?sourceToken(text):null,draw,color,style:lookStyle(color,look)});};
  /* page.lineAhead: the page draws its sentence before the text arrives as a source: with no sentence of the reader's own up, the row
     on the page already has the colour the sentence will have (the user's own colour still wins, paintLine) */
- b.lineColorAhead=(text,color)=>{if(!colorSource&&text&&/^#[0-9a-f]{6}$/i.test(String(color)))paintLine(color,String(text),null);};
+ b.lineColorAhead=(text,color,look)=>{if(!colorSource&&text&&/^#[0-9a-f]{6}$/i.test(String(color)))paintLine(color,String(text),lookStyle(color,look));};
  b.lineStyleSample=m=>{const style=m.style&&typeof m.style==='object'&&/^#[0-9a-f]{6}$/i.test(m.style.fill||'')?m.style:null,byText=typeof m.text==='string'&&!!m.text.trim();if(!style||!Number.isSafeInteger(m.sourceToken)&&!byText)return;
   pixelSeen(Number.isSafeInteger(m.sourceToken)?{text:'',token:m.sourceToken,color:style.fill,style}:{text:m.text,token:null,color:style.fill,style});}; /* by text: the draw colour of a blank-glyph / GPU-hidden line (core/hook-native.cjs glyphColor) */
  /* The game's own read flag for a line (ToMe_CHARS read=, KAG getCurrentRead): which of the game's two looks the sentence has, also
@@ -227,7 +234,7 @@
    /* Rule (engine side decides, native/krkrtext/script.inc st.fade): an opacity below 1 marked animated is not the sentence's yet and
       is painted opaque; unmarked it is the game's dimming and applies at once, at a begin as well. One exception keeps a dimmed run
       steady: an animated opacity equal to the last settled one is taken as the same dimming. */
-   const a=Number(m.style.alpha),dim=a<.98,settled=m.style.animated!==true;if(settled)endAlpha=Number.isFinite(a)?a:1;colorDraw.style=dim&&!settled&&!(Math.abs(a-endAlpha)<.03)?{...m.style,alpha:1}:{...m.style,animated:false};} /* the engine side sends the end again when the opacity rises after it */
+   const a=Number(m.style.alpha),dim=a<.98,settled=m.style.animated!==true;if(settled)endAlpha=Number.isFinite(a)?a:1;colorDraw.style=dim&&!settled&&!(Math.abs(a-endAlpha)<.03)?{...m.style,alpha:1}:{...m.style,animated:false};} if(m.style?.own===true)ownStyle={style:colorDraw.style,state:readState}; /* the engine side sends the end again when the opacity rises after it */
   if(Number.isSafeInteger(m.sourceToken)){colorDraw.sourceToken=m.sourceToken;colorDraw.claimed=matches;}
   if(colorDraw.claimed){const own=colorDraw.color||colorDraw.style?null:pixelFor(colorSource);paintLine(colorDraw.color||own?.color||'',colorSource,colorDraw.style||own?.style);}
  };

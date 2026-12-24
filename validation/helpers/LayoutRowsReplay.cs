@@ -22,8 +22,8 @@ using System.Windows.Forms;
 // the way the bridge reads a game: picture after picture of one page until the line stands still.
 //  WINDOW  two lines after each other on a game that stands still, asked for as the host asks (CalibrateLine), read on the bridge's tick
 //  SHOT  one line of a window that does not change; TYPED  the game stops in the middle of the line for a while; TYPING  it types
-//  character after character. searched: how often the text
-//  detector ran
+//  character after character; MOVING, MOVINGTYPED  the first two over a picture that moves behind the text. searched: how often the
+//  text detector ran
 static class LayoutRowsReplay {
  const BindingFlags Flags=BindingFlags.NonPublic|BindingFlags.Instance|BindingFlags.Static|BindingFlags.Public;
  const int W=1280,H=720,Em=28;
@@ -58,17 +58,21 @@ static class LayoutRowsReplay {
  static void Print(string name,Dictionary<string,object> sent,Drawn d){
   Console.WriteLine(name+" "+Json.Serialize(new{sent=sent,text=d==null?"":d.Text,advances=d==null?null:d.Advances,truth=d==null?null:new{pens=d.Pens,cross=d.Cross,breaks=d.Breaks}}));
  }
- class Quiet:Form{protected override bool ShowWithoutActivation{get{return true;}}}
- static void Shot(string name,string[] line,string[] start,bool steady=false){
+ class Quiet:Form{public Quiet(){DoubleBuffered=true;}protected override bool ShowWithoutActivation{get{return true;}}}
+ /* the picture behind the text moves from frame to frame, as the sea does behind a box one can see through */
+ static void Sea(Bitmap picture,int step){using(var g=Graphics.FromImage(picture)){using(var b=new SolidBrush(Color.FromArgb(22,70,120)))g.FillRectangle(b,90,500,1100,200);using(var b=new SolidBrush(Color.FromArgb(45,95,147)))for(int i=0;i<40;i++)g.FillEllipse(b,90+(i*137+step*29)%1060,500+(i*61+step*17)%185,44,12);}}
+ static void Shot(string name,string[] line,string[] start,bool moving=false,bool steady=false){
   using(var picture=Scene(false))using(var form=new Quiet{ClientSize=new Size(W,H),FormBorderStyle=FormBorderStyle.None,ShowInTaskbar=false}){
-   int searched=0;GameTextMask.Locator=delegate(Bitmap shot){searched++;return new List<Rectangle>(boxes);};
-   int step=1,all=String.Concat(line).Length;boxes.Clear();var d=Draw(picture,steady?new[]{line[0].Substring(0,1)}:start??line,170,545,44);form.Paint+=delegate(object s,PaintEventArgs e){e.Graphics.DrawImageUnscaled(picture,0,0);};
+   int searched=0,step=0,count=1,all=String.Concat(line).Length;var turn=DateTime.MinValue;var shown=new List<Rectangle>();GameTextMask.Locator=delegate(Bitmap shot){searched++;return shown;};
+   boxes.Clear();var d=Draw(picture,steady?new[]{line[0].Substring(0,1)}:start??line,170,545,44);shown=new List<Rectangle>(boxes);form.Paint+=delegate(object s,PaintEventArgs e){e.Graphics.DrawImageUnscaled(picture,0,0);};
    form.Show();form.Update();for(int i=0;i<10;i++){Application.DoEvents();Thread.Sleep(20);}
    CaptureSchedule.For(form.Handle).Bind();
    Dictionary<string,object> sent=null;var mask=new GameTextMask(o=>{var m=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(o));if("layoutRows".Equals(m["type"]))sent=m;});
-   mask.Calibrate(true);mask.CalibrateLine(String.Concat(line));var typed=DateTime.UtcNow.AddMilliseconds(start==null?1e6:420);
-   for(var end=DateTime.UtcNow.AddSeconds(15);sent==null&&DateTime.UtcNow<end;Thread.Sleep(16)){if(steady&&step<all){step=Math.Min(all,step+4);boxes.Clear();using(var clean=Scene(false))using(var g=Graphics.FromImage(picture))g.DrawImageUnscaled(clean,0,0);d=Draw(picture,step<=line[0].Length?new[]{line[0].Substring(0,step)}:new[]{line[0],line[1].Substring(0,step-line[0].Length)},170,545,44);form.Refresh();Thread.Sleep(20);}
-    if(DateTime.UtcNow>=typed){typed=DateTime.MaxValue;boxes.Clear();d=Draw(picture,line,170,545,44);form.Refresh();}mask.Tick(form.Handle,0,0,W,H,true,0,0);Application.DoEvents();}
+   mask.Calibrate(true);mask.CalibrateLine(String.Concat(line));var typed=DateTime.UtcNow.AddMilliseconds(start==null?1e6:300);
+   for(var end=DateTime.UtcNow.AddSeconds(15);sent==null&&DateTime.UtcNow<end;Thread.Sleep(16)){if(DateTime.UtcNow>=typed){typed=DateTime.MaxValue;boxes.Clear();d=Draw(picture,line,170,545,44);shown=new List<Rectangle>(boxes);form.Refresh();}
+    if(steady&&count<all){count=Math.Min(all,count+4);boxes.Clear();using(var clean=Scene(false))using(var g=Graphics.FromImage(picture))g.DrawImageUnscaled(clean,0,0);d=Draw(picture,count<=line[0].Length?new[]{line[0].Substring(0,count)}:new[]{line[0],line[1].Substring(0,count-line[0].Length)},170,545,44);shown=new List<Rectangle>(boxes);form.Refresh();Thread.Sleep(20);}
+    if(moving&&DateTime.UtcNow>=turn){turn=DateTime.UtcNow.AddMilliseconds(60);var now=typed==DateTime.MaxValue||start==null?line:start;Sea(picture,++step);boxes.Clear();d=Draw(picture,now,170,545,44);shown=new List<Rectangle>(boxes);form.Refresh();}
+    mask.Tick(form.Handle,0,0,W,H,true,0,0);Application.DoEvents();}
    if(sent!=null)sent["searched"]=searched;Print(name,sent,d);}
  }
  /* a window the size of the game that shows the picture */
@@ -91,7 +95,7 @@ static class LayoutRowsReplay {
   try{
    GameTextMask.Locator=delegate(Bitmap shot){return new List<Rectangle>(boxes);};
    string[] one={"「昨日の夜、駅前の本屋で偶然先生に会ったんだけ","ど、なんだか様子がおかしくて声をかけたんだ」"};
-   if(args.Length>0&&args[0]=="--capture"){Window();Shot("SHOT",one,null);Shot("TYPED",one,new[]{one[0]});Shot("TYPING",one,null,true);return 0;}
+  if(args.Length>0&&args[0]=="--capture"){Window();Shot("SHOT",one,null);Shot("TYPED",one,new[]{one[0]});Shot("MOVING",one,null,true);Shot("MOVINGTYPED",one,new[]{one[0]},true);Shot("TYPING",one,null,false,true);return 0;}
    {var mask=new GameTextMask(o=>{});boxes.Clear();using(var picture=Scene(false)){var d=Draw(picture,one,170,545,44);Print("LINE",Read(mask,picture,d.Text),d);}}
    {var mask=new GameTextMask(o=>{});boxes.Clear();
     using(var picture=Scene(true)){

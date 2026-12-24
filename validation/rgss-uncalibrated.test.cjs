@@ -81,6 +81,12 @@ m.pause=false;m.contents.clear;put(m,'次');step('next')
   assert.deepEqual([texts(step.next), step.next.shown], [[''], ['次']], 'the page is gone from the reader and the next one is the game\'s until it stands');
 });
 
+test('VX Ace: a letter is as large as the game draws it, not as high as the row of its font', { skip }, () => {
+  const { step } = play(VX, 'class Bitmap;def text_size(t);Rect.new(0,0,t.length*15,20);end;end\n', script, WINDOW, OPEN, "put(m,'今日は。',0,0);m.pause=true;step('page')\n");
+  assert.equal(step.page.records[0].em, 15);
+  assert.deepEqual(step.page.records[0].rects[0].slice(1), [308.5, 15, 15]);
+});
+
 test('hide off, MeguLit gone: the original is back in that very frame, also with what was drawn meanwhile', { skip }, () => {
   const { step, bitmaps } = play(VX, script, WINDOW, OPEN, String.raw`
 put(m,'今日は晴れ。');m.pause=true;step('hidden')

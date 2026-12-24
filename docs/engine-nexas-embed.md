@@ -29,4 +29,8 @@ NeXAS（GIGA、Entergram 等，32 位）的消息窗怎么画字、没有种子�
 
 文字流 `MeguLitBody` 给出这一句的整句文字，认出这一版以后不再自动选 LunaHook 原来的 NeXAS 流；有种子的游戏照旧用。
 
+## 点词时游戏也翻页（2026-12-24）
+
+这些游戏用 DirectInput 读鼠标。DirectInput 读的是原始输入，Windows 先把它交给游戏，再轮到鼠标钩子，所以 `native/ReaderPointerGate.cs` 收下的那一下，游戏照样看得见。`native/megulithook/DirectMouse.h` 在游戏里补这一段：按下的那一刻指针在别的程序的窗口上，这一下就不给游戏，直到松开。阅读层画在选项上、应当交还游戏的地方（`input.choicesToGame`），由 `GalWindowBridge.cs` 在阅读层窗口上挂 `MeguLitPassed` 说明，照旧给游戏。只在正文藏着、宿主还连着时起作用；别的用 DirectInput 的引擎要用，在自己的 Watch 里调 `DirectMouse::Arm()`。
+
 测试：`validation/engine-body-malie-nexas.test.cjs`（阅读层看到什么）、`validation/engine-sig-nexas-body.test.cjs`（签名）、`native/megulithook/selftest/enginebody.cpp`（哪一次游戏还画、哪一次不画）。
