@@ -24,7 +24,8 @@ async function linkedStudyStats(db,anki,config,linked){
  }
  return rows;
 }
-function schema(db){db.exec(`CREATE TABLE IF NOT EXISTS anki_links(word_id INTEGER PRIMARY KEY,note_id INTEGER NOT NULL UNIQUE);CREATE TABLE IF NOT EXISTS anki_synced_reviews(review_id INTEGER PRIMARY KEY,word_id INTEGER NOT NULL);`);
+function schema(db){db.exec(`CREATE TABLE IF NOT EXISTS anki_links(word_id INTEGER PRIMARY KEY,note_id INTEGER NOT NULL UNIQUE);CREATE TABLE IF NOT EXISTS anki_synced_reviews(review_id INTEGER PRIMARY KEY,word_id INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS anki_word_status(word_id INTEGER PRIMARY KEY,word_created INTEGER,note_id INTEGER,status INTEGER NOT NULL);`);
  if(!db.prepare("SELECT value FROM meta WHERE key='anki-links-imported-v1'").get()){
   for(const row of db.prepare("SELECT payload FROM preserved_records WHERE collection='tome_anki_links'").all()){const link=JSON.parse(row.payload);if(Number.isSafeInteger(link.word_id)&&Number.isSafeInteger(link.note_id))db.prepare('INSERT OR IGNORE INTO anki_links VALUES(?,?)').run(link.word_id,link.note_id);}
   for(const row of db.prepare("SELECT payload FROM preserved_records WHERE collection='tome_anki_reviews'").all()){const review=JSON.parse(row.payload);if(Number.isSafeInteger(review.word_id)&&Number.isSafeInteger(review.review_id))db.prepare('INSERT OR IGNORE INTO anki_synced_reviews VALUES(?,?)').run(review.review_id,review.word_id);}
@@ -32,6 +33,19 @@ function schema(db){db.exec(`CREATE TABLE IF NOT EXISTS anki_links(word_id INTEG
  }
 }
 function link(db,wordId,noteId){schema(db);if(Number.isSafeInteger(wordId)&&Number.isSafeInteger(noteId))db.prepare('INSERT OR REPLACE INTO anki_links VALUES(?,?)').run(wordId,noteId);}
+/* The user sets a word's status too (单词 page, JLPT list), so Anki's level goes to the word only when it is not the one Anki had at the last
+   sync. Copying it every time put a word marked as known back to new a few minutes later. A level of 0 on a note not seen
+   before (a card not studied yet) says nothing about the word. word_created: a word deleted and saved again is another word. */
+function statusWriter(db){
+ const seen=db.prepare('SELECT s.status,s.note_id FROM anki_word_status s JOIN vocabulary v ON v.id=s.word_id AND v.created_at IS s.word_created WHERE s.word_id=?'),
+  save=db.prepare('INSERT OR REPLACE INTO anki_word_status SELECT id,created_at,?,? FROM vocabulary WHERE id=?'),update=db.prepare('UPDATE vocabulary SET status=? WHERE id=? AND status!=?');
+ return (wordId,status,noteId)=>{
+  const last=seen.get(wordId);if(last&&!status&&last.note_id!==noteId)return 0;
+  if(last?.status===status){if(last.note_id!==noteId)save.run(noteId,status,wordId);return 0;}
+  const changed=!last&&!status?0:Number(update.run(status,wordId,status).changes);
+  save.run(noteId,status,wordId);return changed;
+ };
+}
 const KANJI=/[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff々〆ヶ]/;
 const hira=s=>String(s||'').trim().replace(/[\u30a1-\u30f6]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60));
 const RESOLVED_READING=Symbol('resolvedReading');
@@ -112,7 +126,7 @@ class AnkiSync{
    studyKey:this.db.prepare('SELECT '+matchStudy+' AS key FROM vocabulary WHERE id=?'),
    word:this.db.prepare('SELECT id FROM vocabulary WHERE id=?'),trashed:this.db.prepare('SELECT 1 FROM word_trash WHERE word_id=?'),
    add:this.db.prepare('INSERT INTO vocabulary(id,spelling,reading,definitions,status,created_at,original) VALUES(?,?,?,?,0,?,?)'),
-   link:this.db.prepare('INSERT OR REPLACE INTO anki_links VALUES(?,?)'),status:this.db.prepare('UPDATE vocabulary SET status=? WHERE id=? AND status!=?'),
+   link:this.db.prepare('INSERT OR REPLACE INTO anki_links VALUES(?,?)'),status:statusWriter(this.db),
    synced:this.db.prepare('INSERT OR IGNORE INTO anki_synced_reviews VALUES(?,?)'),review:this.db.prepare('INSERT INTO review_events(word_id,reviewed_at) VALUES(?,?)')};
   for(let i=0;i<notes.length;i++){
    const index=(start+i)%notes.length,note=notes[index];if(!Number.isSafeInteger(note.noteId))continue;
@@ -132,16 +146,18 @@ class AnkiSync{
    }
    if(Number.isSafeInteger(wordId))matches[index]={note,wordId,entry,linked:!!linked};
   }
-  const resolved=matches.filter(Boolean);
+  const resolved=matches.filter(Boolean),levels=new Map();
   const result={linked:0,imported:0,reviews:0,status:0,skipped:notes.length-resolved.length};this.db.exec('BEGIN IMMEDIATE');
   try{for(const{note,wordId,entry,linked}of resolved){let word=q.word.get(wordId);
     // A user deletion has priority over importing an Anki note again.
     if(!word&&(linked||q.trashed.get(wordId))){result.skipped++;continue;}
     if(!word&&entry){q.add.run(wordId,entry.spellings?.[0]||entry.readings?.[0]||note.word,entry.readings?.[0]||note.reading||'',JSON.stringify(entry.definitions||[]),Math.floor(note.noteId/1000),JSON.stringify({entry,noteId:note.noteId,origin:'anki'}));result.imported++;word={id:wordId};}
     if(!word)continue;q.link.run(wordId,note.noteId);result.linked++;
-    const status=Number(note.status);if(Number.isInteger(status)&&status>=0&&status<=4)result.status+=Number(q.status.run(status,wordId,status).changes);
+    /* a word can have two notes (分かる, わかる): the last one counts, compared once per sync */
+    const status=Number(note.status);if(Number.isInteger(status)&&status>=0&&status<=4)levels.set(wordId,[status,note.noteId]);
     for(const id of note.reviews||[]){if(!Number.isSafeInteger(id)||id<0)continue;const inserted=q.synced.run(id,wordId);if(inserted.changes){q.review.run(wordId,Math.floor(id/1000));result.reviews++;}}
    }
+   for(const [wordId,[status,noteId]] of levels)result.status+=q.status(wordId,status,noteId);
    if((more||saved)&&progress.get(key)?.value===saved){
     if(more)this.db.prepare('INSERT OR REPLACE INTO meta(key,value) VALUES(?,?)').run(key,String(lastAttempt));
     else this.db.prepare('DELETE FROM meta WHERE key=?').run(key);
@@ -150,4 +166,4 @@ class AnkiSync{
   }catch(error){this.db.exec('ROLLBACK');throw error;}
  }
 }
-module.exports={AnkiSync,link,schema,pickEntry,matchesReading,studyLanguages,linkedStudyStats};
+module.exports={AnkiSync,link,schema,statusWriter,pickEntry,matchesReading,studyLanguages,linkedStudyStats};

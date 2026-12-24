@@ -284,14 +284,21 @@ async function applyPort(gameDir,port,previousExe){
  const original=fs.readFileSync(port.steam),originalSha=crypto.createHash('sha256').update(original).digest('hex');
  const built=require('./saya-script-port.cjs').build(original,fs.readFileSync(port.pak));
  const file=path.relative(gameDir,port.steam),backup=path.join(gameDir,BACKUP_DIR,'files'),keep=path.join(backup,file),tmp=port.steam+'.megulit-new';
- await fsp.mkdir(path.dirname(keep),{recursive:true});await fsp.writeFile(tmp,built.buffer);
+ await fsp.mkdir(path.dirname(keep),{recursive:true});
  /* the backup must hold the exact original before the game file is touched */
- await fsp.copyFile(port.steam,keep+'.check');try{if(await hashFile(keep+'.check')!==originalSha)throw Error('IMPORT_BACKUP_MISMATCH');}finally{await fsp.rm(keep+'.check',{force:true});}
- try{await fsp.rename(port.steam,keep);try{await fsp.rename(tmp,port.steam);}catch(error){await fsp.rename(keep,port.steam);throw error;}}
- catch(error){await fsp.rm(tmp,{force:true});await fsp.rm(path.join(gameDir,BACKUP_DIR),{recursive:true,force:true});throw error;}
+ try{await fsp.writeFile(tmp,built.buffer);await fsp.copyFile(port.steam,keep+'.check');try{if(await hashFile(keep+'.check')!==originalSha)throw Error('IMPORT_BACKUP_MISMATCH');}finally{await fsp.rm(keep+'.check',{force:true});}}
+ catch(error){await fsp.rm(tmp,{force:true});throw error;}
+ const manifest={version:1,adapter:ADAPTER,kind:'saya-port',at:new Date().toISOString(),exe:'',previousExe:path.basename(String(previousExe||''))};
+ const entry={file,kind:'replace',size:built.buffer.length,originalSha256:originalSha,patchedSha256:crypto.createHash('sha256').update(built.buffer).digest('hex')};
+ let away=false;
+ try{writeManifest(gameDir,{...manifest,state:'writing',files:[entry]});
+  await fsp.rename(port.steam,keep);away=true;try{await fsp.rename(tmp,port.steam);}catch(error){await fsp.rename(keep,port.steam);away=false;throw error;}}
+ catch(error){
+  if(away)throw Error('IMPORT_ROLLBACK_INCOMPLETE'); // the backup holds the only original: restore() puts it back
+  await fsp.rm(tmp,{force:true});await fsp.rm(path.join(gameDir,BACKUP_DIR),{recursive:true,force:true});throw error;}
  const s=stat(port.steam),{unmatched,originalUnused,...summary}=built.report;
  fs.writeFileSync(path.join(gameDir,BACKUP_DIR,'saya-port-report.json'),JSON.stringify({...summary,unmatched,originalUnused},null,1));
- fs.writeFileSync(manifestPath(gameDir),JSON.stringify({version:1,adapter:ADAPTER,kind:'saya-port',at:new Date().toISOString(),exe:'',previousExe:path.basename(String(previousExe||'')),files:[{file,kind:'replace',size:s.size,mtime:s.mtimeMs,originalSha256:originalSha}]},null,1));
+ writeManifest(gameDir,{...manifest,files:[{...entry,mtime:s.mtimeMs}]});
  await fsp.rm(path.join(gameDir,STAGING_DIR),{recursive:true,force:true});
  return {port:true,imported:1,replaced:1,added:0,removed:0,exe:'',rate:summary.rate,textLines:summary.textLines,matched:summary.matched,cut:originalUnused.length};}
 
@@ -299,7 +306,7 @@ async function applyPort(gameDir,port,previousExe){
 function restore(gameDir){
  gameDir=path.resolve(String(gameDir||''));const m=readManifest(gameDir);if(!m||m.adapter!==ADAPTER)throw Error('NOT_APPLIED');
  if(m.kind==='single-npa'){const resolved=fs.realpathSync(gameDir);return {...npa().restore(resolved,path.join(resolved,BACKUP_DIR),m),archive:true};}
- const skipped=[];let restored=0;
+ const skipped=[],cut=m.state==='writing';let restored=0; // cut: the import itself never finished, so its list may name files it did not reach
  const hash=hashSync;
  // Check every backup before moving any files, so a damaged backup leaves the installation intact.
  for(const e of m.files){
@@ -308,16 +315,19 @@ function restore(gameDir){
   if(m.state&&!stat(keep))continue; // never moved, or already put back
   if(!stat(keep)||hash(keep)!==e.originalSha256)throw Error('RESTORE_HASH_MISMATCH');
  }
+ if(!m.state)try{writeManifest(gameDir,{...m,state:'undoing'});}catch{} // an undo that is cut off can be finished as well; a full disk does not stop it
+ if(m.kind==='saya-port')for(const e of m.files)fs.rmSync(targetFile(gameDir,e.file+'.megulit-new'),{force:true});
  for(const e of [...m.files].reverse()){
   if(protectedPath(e.file)){skipped.push(e.file);continue;}
   const target=targetFile(gameDir,e.file),keep=targetFile(gameDir,path.join(BACKUP_DIR,'files',e.file)),s=stat(target);
-  if(m.state){
-   /* cut off: the file may never have moved, or have moved with nothing in its place yet */
-   if(e.kind==='add'?!s:!stat(keep))continue;
-   if(!s){fs.renameSync(keep,target);restored++;continue;}
-   if(e.originalSha256&&hash(target)===e.originalSha256){if(e.kind!=='add')fs.rmSync(keep);restored++;continue;} // the player put it back
-  }
+  if(s&&!s.isFile()){skipped.push(e.file);continue;} // a folder of the player's has that name now
   const ours=e.kind==='remove'?!s:s&&s.size===e.size&&(e.patchedSha256?hash(target)===e.patchedSha256:Math.abs(s.mtimeMs-e.mtime)<2);
+  if(e.kind==='add'&&!s)continue; // already gone
+  if(e.kind!=='add'&&m.state&&!stat(keep)){if(ours&&!e.originalSha256)skipped.push(e.file);continue;} // cut off before it moved, or already put back; without a hash the backup was never checked, and ours is still there
+  if(!s&&stat(keep)){ // nothing in its place: cut off there, or the player deleted ours, maybe with its folder
+   try{fs.mkdirSync(path.dirname(target),{recursive:true});}catch{skipped.push(e.file);continue;} // a file has the folder's name now
+   fs.renameSync(keep,target);restored++;continue;}
+  if(m.state&&e.originalSha256&&hash(target)===e.originalSha256){if(e.kind!=='add')fs.rmSync(keep);restored++;continue;} // the player put it back
   if(!ours||(e.kind!=='add'&&!stat(keep))){skipped.push(e.file);continue;}
   if(e.kind!=='remove')fs.rmSync(target,{force:true});
   if(e.kind!=='add')fs.renameSync(keep,target);
@@ -325,9 +335,9 @@ function restore(gameDir){
   if(e.originalSha256&&hash(target)!==e.originalSha256)throw Error('RESTORE_HASH_MISMATCH');
   restored++;}
  /* cut off: done when the backup holds no original, whatever the list says; a new file that is not known as ours stays in the game */
- if(m.state){const left=originals(gameDir);skipped.splice(0,skipped.length,...left.length?new Set([...skipped,...left]):[]);}
- if(!skipped.length){fs.rmSync(path.join(gameDir,BACKUP_DIR),{recursive:true,force:true});if(m.state)cleanup(gameDir);}
- else if(restored)writeManifest(gameDir,{...m,files:m.files.filter(e=>skipped.includes(e.file))});
+ if(cut){const left=originals(gameDir);skipped.splice(0,skipped.length,...left.length?new Set([...skipped,...left]):[]);}
+ if(!skipped.length){fs.rmSync(path.join(gameDir,BACKUP_DIR),{recursive:true,force:true});if(cut)cleanup(gameDir);}
+ else if(restored||!cut)writeManifest(gameDir,{...m,...(cut?{}:{state:undefined}),files:m.files.filter(e=>skipped.includes(e.file))});
  return {restored,skipped,exe:m.previousExe?path.join(gameDir,m.previousExe):''};}
 
 function cleanup(gameDir){fs.rmSync(path.join(path.resolve(String(gameDir||'')),STAGING_DIR),{recursive:true,force:true});}

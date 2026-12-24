@@ -2,8 +2,9 @@
 'use strict';
 /* 本地 TXT：编码探测 → 规范化 → 分章。
    只吃 Node 内置的 TextDecoder（utf-8 / gb18030 / shift_jis），不引任何依赖。
-   判定顺序：BOM → UTF-8 严格解码成功即 UTF-8 → 否则同时用 GB18030 与 Shift_JIS 解一遍，按文本可信度打分取高的。 */
+   判定顺序：BOM → UTF-8 严格解码成功，或者只坏了几个字节，即 UTF-8 → 否则同时用 GB18030 与 Shift_JIS 解一遍，按文本可信度打分取高的。 */
 const utf8Strict = new TextDecoder('utf-8', { fatal: true });
+const utf8 = new TextDecoder('utf-8');
 const gb18030 = new TextDecoder('gb18030');
 const shiftJis = new TextDecoder('shift_jis');
 
@@ -27,6 +28,19 @@ function score(text) {
   return s;
 }
 
+/* UTF-8 文件里坏了几个字节（下载不全、末尾截在半个字上）：认得出的字远多于坏掉的。
+   GB18030 和 Shift_JIS 的正文按 UTF-8 读，整篇来看坏掉的多得多；只有几个字时说不准，照旧往下猜。 */
+function damagedUtf8(text) {
+  let good = 0;
+  let bad = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c === 0xfffd) bad++;
+    else if (c > 0x7e) good++;
+  }
+  return good >= 20 && good > bad * 4;
+}
+
 function decode(buffer) {
   const bytes = buffer instanceof Uint8Array ? buffer : Buffer.from(buffer || []);
   if (!bytes.length) return { encoding: 'utf-8', text: '' };
@@ -45,7 +59,10 @@ function decode(buffer) {
     const text = stripBom(utf8Strict.decode(bytes));
     /* UTF-8 严格通过也可能是纯 ASCII，此时无需再猜 */
     if (!/[\u0080-\u00ff]/.test(text) || score(text) > -200) return { encoding: 'utf-8', text };
-  } catch { /* 不是 UTF-8，继续猜 */ }
+  } catch {
+    const text = stripBom(utf8.decode(bytes));
+    if (damagedUtf8(text)) return { encoding: 'utf-8', text };
+  }
   const candidates = [
     { encoding: 'gb18030', text: stripBom(gb18030.decode(bytes)) },
     { encoding: 'shift_jis', text: stripBom(shiftJis.decode(bytes)) }
@@ -120,6 +137,9 @@ function frontMatter(raw) {
   return out;
 }
 
+/* 目录里的一行和正文里的章名：空格不同，或者目录里带着「……12」这样的页码，也算同一个 */
+const titleKey = title => title.replace(/\s+/g, '').replace(/[.．…・‥]{2,}[0-9０-９]*$/, '');
+
 /* 返回 [{title, text}]。三级回退：标题行切分 → 目录式切分（已在标题行规则里覆盖）→ 等比切分。 */
 function splitChapters(raw, { size = 8000 } = {}) {
   const text = normalize(raw);
@@ -146,7 +166,20 @@ function splitChapters(raw, { size = 8000 } = {}) {
     previousBlank = !line.trim() ? true : false;
   }
   flush();
-  const cleaned = chapters.filter(ch => ch.text.length || ch.title);
+  /* 开头的目录也是一行行章名，底下没有正文。连着的一串空章名，加上后面第一个有正文的，
+     第一个章名在里面又出现了，它之前的就是目录。隔着正文再出现的不算：各部都从「第一章」重新数。
+     夹在中间、后面不再出现的不是目录：正文开头的卷名 */
+  const keys = chapters.map(ch => titleKey(ch.title));
+  const last = new Map(keys.map((key, index) => [key, index]));
+  const contents = new Set();
+  for (let i = 0; i < chapters.length; i++) {
+    let end = i;
+    while (end < chapters.length - 1 && !chapters[end].text.length) end++;
+    const again = keys.lastIndexOf(keys[i], end);
+    for (let k = i; k < again; k++) if (last.get(keys[k]) > k) contents.add(k);
+    i = end;
+  }
+  const cleaned = chapters.filter((ch, index) => (ch.text.length || ch.title) && !contents.has(index));
   /* 第一个标题之前的书名/作者/简介不是一章：短的整块丢掉（元信息另外解析），长的留成"前言" */
   while (cleaned.length > 1 && !cleaned[0].title) {
     if (cleaned[0].text.length <= 400) cleaned.shift();
