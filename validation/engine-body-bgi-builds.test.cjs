@@ -46,3 +46,6 @@ test('BGI, the early generation: a message window laid out by a function of its 
 test('BGI, the other generations: nothing is written back into the text while the layer hides the picture of it',()=>{
  assert.match(fs.readFileSync(path.join(root,'native/megulithook/BgiDraw.h'),'utf8'),/if\(BgiBody::Own\)EngineBody::KeepText=BgiBody::Hide\?"BGI":nullptr;/,'blanks written into the text would be laid out as the line: one glyph, and blanks when the text is given back');
 });
+test('BGI, the other generations: the GDI hide stands down too, the backlog is made of the same glyphs',()=>{
+ assert.match(fs.readFileSync(path.join(root,'native/megulithook/BgiDraw.h'),'utf8'),/if\(BgiBody::Own\)MeguLitGdiHide::EngineHides=BgiBody::Hide!=0;/,'characters of the lines are missing in the backlog otherwise');
+});

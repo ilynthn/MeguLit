@@ -27,6 +27,7 @@
 #include "MinHook.h"
 #include "BgiDrawSig.h"
 #include "BgiBody.h"
+#include "MeguLitGdiHideFlags.h"
 namespace BgiDraw {
 static void *LinkOriginal = nullptr, *FreeOriginal = nullptr;
 static uintptr_t Image = 0, ImageEnd = 0, LinkAt = 0, FreeAt = 0;
@@ -217,6 +218,7 @@ static void RefreshControl(){
  const bool found=BgiBody::Found&&FreeAt;EngineBody::Ready("bgi",found);
  const bool body=found&&EngineBody::Control();
  InterlockedExchange(&BgiBody::Hide,body&&Install()&&BgiBody::Install()?1:0);BgiBody::Return();
+ if(BgiBody::Own)MeguLitGdiHide::EngineHides=BgiBody::Hide!=0; // the backlog is made of the same glyphs
  if(BgiBody::Own)EngineBody::KeepText=BgiBody::Hide?"BGI":nullptr; // the later builds' stream can write back: blanks there would be laid out in the text's place
  if(!BgiBody::Own&&ReadControl()&&Install()){EnterCriticalSection(&Lock);if(Permitted)InterlockedExchange(&Observing,1);LeaveCriticalSection(&Lock);}
 }

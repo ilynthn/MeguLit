@@ -198,10 +198,11 @@ static bool Capture(const std::uintptr_t *stack, Pen *p, char (&piece)[384]) {
   } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 // the pen as a point of the screen. A build whose sprites are not known has only the surface of the screen's size
+static bool Plate(const Pen &p) { int w, h; return MajiroLayers::Known.list && p.h * 2 < p.size * 5 && !(Screen(&w, &h) && p.w == w && p.h == h); }
 static bool OnScreen(const std::uintptr_t *stack, Pen *p, bool *copied) {
   int w, h; *copied = false; if (!Screen(&w, &h)) return false;
   bool placed = p->w == w && p->h == h;
-  __try { if (MajiroLayers::Known.list) placed = (placed || p->h * 2 >= p->size * 5) && MajiroLayers::Place(stack[2], *(const std::uintptr_t *)Root, &p->x, &p->y, copied); }
+  __try { if (MajiroLayers::Known.list) placed = MajiroLayers::Place(stack[2], *(const std::uintptr_t *)Root, &p->x, &p->y, copied); }
   __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
   if (!placed || p->x < 0 || p->y < 0 || p->x >= w || p->y >= h) return false;
   p->w = w; p->h = h; return true;
@@ -246,7 +247,7 @@ static bool Take(std::uintptr_t *stack, bool own) {
   const size_t n = std::strlen(piece); const int px = p.x, py = p.y;
   if (!(Hide || EngineBody::Waits)) { if (own && MajiroLayers::ClipOriginal) { AcquireSRWLockExclusive(&Lock); Other(stack[2], px, py, p, n); ReleaseSRWLockExclusive(&Lock); } return false; }
   if (!own && n < 2) return false;
-  const int sw = p.w, sh = p.h; bool copied, taken = false; const bool screen = OnScreen(stack, &p, &copied);
+  const int sw = p.w, sh = p.h; bool copied = false, taken = false; const bool plate = Plate(p), screen = !plate && OnScreen(stack, &p, &copied);
   AcquireSRWLockExclusive(&Lock);
   const bool again = Known && Again(piece, p);
   size_t at = Known && !again ? Where(piece, n) : std::string::npos;
@@ -254,7 +255,7 @@ static bool Take(std::uintptr_t *stack, bool own) {
   if (again || at != std::string::npos) {
     if (!again) Cursor = at + n;
     char *blank = Blanks[NextBlank % 16];
-    if (!screen && !Odd) { Odd = true; Msg::Log("ToMe_DRAWRUN engine=majiro body off: the message is drawn on a %dx%d surface", sw, sh); }
+    if (!screen && !plate && !Odd) { Odd = true; Msg::Log("ToMe_DRAWRUN engine=majiro body off: the message is drawn on a %dx%d surface", sw, sh); }
     if ((again || at + n > NameEnd) && screen && p.size >= 8 && p.size <= 200 && Page.size() + n < 2000 && MajiroMessageSig::Blank(piece, blank, sizeof Blanks[0])) {
       if (!again) {
         if (Taken(p)) Leave();
@@ -264,7 +265,7 @@ static bool Take(std::uintptr_t *stack, bool own) {
       if (copied) taken = Hidden;
       else if (Hidden) { if (!again) Keep(stack, piece); NextBlank++; stack[3] = (std::uintptr_t)blank; taken = true; }
     }
-    else { Other(stack[2], px, py, p, n); if (!screen) Known = Hidden = false; } // a message is left out as a whole or not at all
+    else { Other(stack[2], px, py, p, n); if (!screen && !plate) Known = Hidden = false; } // a line is left out as a whole or not at all; the speaker on a plate says nothing about it
   }
   ReleaseSRWLockExclusive(&Lock);
   return taken;

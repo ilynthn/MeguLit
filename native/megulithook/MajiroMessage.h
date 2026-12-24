@@ -172,7 +172,7 @@ namespace MajiroMessage
     if (body && LaterDraw && !InterlockedCompareExchange(&LaterHooked, 1, 0) && !LaterDraw()) InterlockedExchange(&LaterHooked, 0), body = false;
     body = body && MajiroRows::WatchEvents(); // without the script's own word on a cleared page a hidden one would stay up
     if (body && MajiroLayers::Watch()) { MajiroLayers::OnCopy = MajiroBody::OnCopy; MajiroLayers::OnChange = MajiroBody::OnChange; }
-    MeguLitGdiHide::EngineHides = body; // the string draw keeps its glyphs: one the GDI hide left out would be missing from then on
+    if (body) MeguLitGdiHide::EngineHides = true; // for good: the string draw keeps its glyphs, one the GDI hide left out would be missing from then on
     if (InterlockedExchange(&MajiroBody::Hide, body ? 1 : 0) != (body ? 1 : 0))
       Msg::Log("ToMe_DRAWRUN engine=majiro body %s", body ? "on" : "stopped");
     MajiroBody::Return();

@@ -157,6 +157,8 @@ static void Layers() {
  InterlockedExchange(&MajiroBody::Hide, 1);
  MajiroBody::Message(line); Check(Draw(line, 40, 20, box) && said("canvas=1024,768 size=24 color=ffddeeff pen=100,560,24"), "a page as large as the text window has its place too");
  MajiroBody::Message(line); Check(!Draw(line, 10, 10, plate), "the speaker's plate stays the game's");
+ const char *said2 = "\x8f\x74\x81\x42\x89\xc4\x81\x42"; MajiroBody::Clear(); MajiroBody::Message(said2);
+ Check(!Draw("\x8f\x74\x81\x42", 10, 10, plate) && Draw(line, 40, 20, box) && said("body=") && said("pen=100,560,24"), "and the line that follows the speaker on the plate is still left out");
  text[0x18 / 4] = text[0x1c / 4] = 100000; text[0x4c / 4] = 5; text[0x58 / 4] = 400; text[2] = 10; MajiroBody::Message(line);
  Check(Draw(line, 100, 60, page) && said("pen=105,450,24"), "a sprite not shown yet: where the script puts it, from its own corner of the page");
  text[0x3ac / 4] = 1; MajiroBody::Message(line); Check(!Draw(line, 100, 60, page), "a turned or scaled one: its places are not known, the game draws");
