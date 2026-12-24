@@ -46,6 +46,7 @@ const MENU = /Ren'Py|Unity/.test(S.engine); // a right click opens the save menu
 /* ---- MeguLit ---- */
 const PROBE = fs.readFileSync(path.join(__dirname, 'guest', 'probe.js'), 'utf8');
 async function probe() { try { const v = await cdp('/reader/', PROBE, 8000); const p = JSON.parse(v); if (Array.isArray(p.rects)) return p; } catch { } return { text: '', rects: [], extras: [], own: [], shut: [], cls: 'NO READER', popup: false }; }
+const read = new Set(); // the lines so far, so that one shown in a log is not taken for a new one
 const body = p => p.rects.length >= 3 && /[ぁ-んァ-ヶ一-龠]/.test(p.text);
 const isChoice = p => /choices-up/.test(p.cls) || p.extras.some(e => /choice/.test(e.c));
 async function origin() { const w = (await desk('wins')).find(x => x.title === 'MeguLit tools'); return w ? w.client : [0, 0, 0, 0]; }
@@ -252,7 +253,7 @@ async function reachText() {
 }
 const TRANSLATED = s => !!s && !/翻译暂不可用|暂时无法翻译|翻译中/.test(s);
 async function inspect(i, prev) {
-  const p = await settle(prev), g = await game(), o = await origin(), L = { i, text: p.text, n: p.rects.length, cls: p.cls }; R.lines.push(L);
+  const p = await settle(prev), g = await game(), o = await origin(), L = { i, text: p.text, n: p.rects.length, cls: p.cls }; R.lines.push(L); read.add(p.text);
   if (!g) throw new Stop('game-exited');
   if (!p.text) { L.bad = 'no line'; await shot(`line${i}-none`, { box: g.client }); return p; }
   await desk('move', g.client[0] + g.client[2] - 6, g.client[1] + 6); await sleep(250);
@@ -288,20 +289,41 @@ async function choice(p) {
   const C = { items: c.map(e => e.t), cls: p.cls, cn: p.cn }; R.choices.push(C); if (!c.length) return;
   const r = c[0].r[c[0].r.length >> 1]; await desk('click', r[0] + o[0] + (r[2] >> 1), r[1] + o[1] + (r[3] >> 1)); await sleep(1800); const q = await probe(); C.taken = !isChoice(q); await shot('choice-after', { box: g.client });
 }
-/* The game's own log: wheel up over the window, then back */
+/* The game's own log: wheel up over the window, then back. "Back" is decided by the pictures of the line taken before: MeguLit's, and the game's own after Alt+H */
 async function backlog(p) {
-  const g = await game(); if (!g) return; await front(g); await desk('move', g.client[0] + (g.client[2] >> 1), g.client[1] + (g.client[3] >> 1)); await sleep(300); await desk('grab', 'nolog0'); await sleep(1800); await desk('grab', 'nolog'); const calm = await desk('diff', 'nolog0', 'nolog', ...g.client); // how much the scene moves by itself
-  for (let k = 0; k < 3; k++) { await desk('wheel', 1); await sleep(300); } await sleep(900); await desk('grab', 'log'); const d = await desk('diff', 'nolog', 'log', ...g.client), q = await probe(); await shot('backlog', { box: g.client, frame: 'log' });
-  const L = R.backlog = { changed: d, calm, text: q.text.slice(0, 40), chars: q.rects.length }; if (d < calm * 1.5 + .003) return; /* no log on the wheel: nothing to leave, and a right click would open the menu */
+  const g = await game(); if (!g) return; await front(g); const o = await origin(), [X, Y, W, H] = g.client, middle = [X + (W >> 1), Y + (H >> 1)], ys = p.rects.map(r => r[1] + o[1]);
+  const y0 = Math.max(Y, (ys.length ? Math.min(...ys) : Y) - 60), y1 = Math.min(Y + H, ys.length ? Math.max(...p.rects.map(r => r[1] + r[3] + o[1])) + 90 : Y + H), band = [X, y0, W, Math.max(1, y1 - y0)], top = [X, Y, W, H >> 1];
+  const rest = () => desk('move', ...middle), differ = (m, n, box = band) => desk('diff', m, n, ...box);
+  await desk('key', VK.h, 'alt'); await rest(); await sleep(1800); await desk('grab', 'log-own'); await desk('key', VK.h, 'alt'); await sleep(1800);
+  await desk('grab', 'nolog0'); await sleep(1800); await desk('grab', 'nolog'); const calm = await differ('nolog0', 'nolog'), calmTop = await differ('nolog0', 'nolog', top); // how much the scene moves by itself
+  for (let k = 0; k < 3; k++) { await desk('wheel', 1); await sleep(300); } await sleep(900); await desk('grab', 'log'); const d = await differ('nolog', 'log'), dTop = await differ('nolog', 'log', top), q = await probe(); await shot('backlog', { box: g.client, frame: 'log' });
+  const L = R.backlog = { changed: d, changedTop: dTop, calm, calmTop, text: q.text.slice(0, 40), chars: q.rects.length }; if (d < calm * 1.5 + .003 && dTop < calmTop * 1.5 + .01) return; /* no log on the wheel: nothing to leave, and a right click would open the menu */
   await shutOwn(); // MeguLit's own log may be the one that came
-  const top = [g.client[0], g.client[1], g.client[2], g.client[3] >> 1], back = async () => { await desk('grab', 'after'); return L.left = await desk('diff', 'nolog', 'after', ...g.client), L.back = L.left < calm * 1.5 + .006 && L.left < d * .5; };
-  // down the wheel first, one turn at a time (some logs go back line by line in the text box itself and end there); a log of its own page closes on a right click, which without such a page would open the menu
-  await back(); for (let k = 0; k < 6 && !L.back; k++) { await desk('grab', 'turn'); await desk('wheel', -1); await sleep(900); if (await back()) break;
-    // the scene is the one from before and the wheel has nothing left to turn: out of the log, though the line itself did not come back as it was
-    if (await desk('diff', 'nolog', 'after', ...top) < calm * 1.5 + .003 && await desk('diff', 'turn', 'after', ...g.client) < calm * 1.5 + .001) { L.back = true; const t = (await probe()).text; if (!t || t === p.text) L.lost = L.left; }
+  L.way = []; const page = dTop > calmTop * 1.5 + .03, near = Math.min(calm * 1.5 + .004, Math.max(d * .5, .002)); // page: the log covers the scene; else it goes back inside the text box
+  const ownIsText = await differ('log-own', 'nolog') > near;
+  /* 'reader' MeguLit's line is back as it was | 'own' the game shows the line itself | 'next' already turned to the line after it | '' still in the log */
+  const where = async () => {
+    await rest(); await desk('grab', 'after'); L.left = await differ('nolog', 'after'); if (L.left <= near && await differ('nolog', 'after', top) <= calmTop * 1.5 + .01) return 'reader';
+    const n = await probe(); if (body(n) && n.text !== p.text && n.text !== q.text && !read.has(n.text)) { const s = await settle('', 2500); if (s.text !== p.text && !read.has(s.text)) { L.next = s.text.slice(0, 40); await rest(); await desk('grab', 'after'); return 'next'; } }
+    L.toOwn = ownIsText ? await differ('log-own', 'after') : 1; return ''; // a log's last page may be this very line in another colour, so the game's own picture alone does not prove it: a click does
+  };
+  const act = async (name, f) => { await desk('grab', 'turn'); await f(); await sleep(1100); let w = await where(); if (!w && name !== 'wheel') { await sleep(1800); w = await where(); } L.way.push(name + (w ? ':' + w : '')); return w; };
+  let at_ = await where(), clicked = '';
+  for (let k = 0; k < 12 && !at_; k++) { at_ = await act('wheel', () => desk('wheel', -1)); if (!at_ && await differ('turn', 'after') < calm * 1.5 + .001) break; } // nothing left to turn
+  if (!at_) await shot('log-end', { box: g.client, frame: 'after' });
+  for (let k = 0; k < 2 && !at_ && page && !MENU; k++) at_ = await act('right', () => at(g, .5, .35, 'right'));
+  if (!at_ && S.logClose) at_ = await act('button', () => at(g, ...S.logClose));
+  for (let k = 0; k < 3 && !at_ && !page; k++) { // inside the text box a click ends it, on the same line; the next click turns the page
+    const own = L.toOwn; at_ = await act('click', async () => at(g, ...freePoint(g, p, o)));
+    if (at_ === 'next' && (clicked || own <= calm * 1.5 + .0006)) L.lost = true; // the line stood there without MeguLit's before this click
+    if (!at_) { if (L.toOwn <= calm * 1.5 + .0006 || await differ('turn', 'after') > calm * 1.5 + .001) clicked = 'changed'; await shot('log-click', { box: g.client, frame: 'after' }); }
   }
-  for (let k = 0; k < 2 && !MENU && d >= .05 && !L.back; k++) { await at(g, .5, .35, 'right'); await sleep(1500); await back(); }
-  await shot('backlog-closed', { box: g.client, frame: 'after' });
+  if (!at_ && clicked) { at_ = 'own'; L.lost = true; }
+  L.back = !!at_; L.where = at_; await shot('after-log', { box: g.client, frame: 'after' });
+  if (at_ === 'next') { // did MeguLit take up the line the game is on now
+    const s = await probe(); await readerVisible(false); await sleep(350); await desk('grab', 'next-bare'); await readerVisible(true); await sleep(350); if (!s.rects.length || await differ('after', 'next-bare') < calm * 1.5 + .001) L.lost = true;
+  }
+  L.reader = L.back && !L.lost;
 }
 /* What is left of a game after MeguLit went: its processes and windows, and what Windows wrote down about a crash */
 function processes() { try { return cp.execFileSync('powershell', ['-NoProfile', '-Command', "Get-Process | Where-Object Path | ForEach-Object { \"$($_.Id)|$($_.Path)\" }"], { encoding: 'utf8' }).split(/\r?\n/).filter(x => inside(x.split('|')[1])).map(x => x.split('|')[0] + ' ' + path.basename(x)); } catch { return ['?']; } }
@@ -323,7 +345,7 @@ function judge() {
   if (part(l => !TRANSLATED(l.cn), .3)) why('no-translation', L.filter(l => !TRANSLATED(l.cn)).length + '/' + L.length);
   if (part(l => l.outside, 0)) why('outside'); if (part(l => l.stale.length, 0)) why('ghost', L.find(l => l.stale.length).stale[0]);
   if (R.off) { if (R.off.diff < .001) why('hotkey-dead'); else if (R.off.ink < .03 || R.off.ink < median(L.map(l => l.on)) * .3) why('offset', R.off.ink); if (!R.off.back) why('not-back-after-off'); }
-  if (R.backlog && R.backlog.back === false) why('log-open', R.backlog.left); if (R.backlog && R.backlog.lost) why('lost-after-log', R.backlog.lost);
+  if (R.backlog && R.backlog.back === false) why('log-open', R.backlog.left); if (R.backlog && R.backlog.lost) why('lost-after-log', R.backlog.where);
   if (R.word && !R.word.popup) why('word-dead'); if (R.word && !R.word.sameLine) why('word-click-advanced'); if (R.stuck) why('stuck');
   if (R.choices.some(c => c.items.length && !c.taken)) why('choice-dead');
   if (R.exit && (!R.exit.megulitGone || !R.exit.gameAlive)) why('exit', JSON.stringify({ megulitGone: R.exit.megulitGone, gameAlive: R.exit.gameAlive, after: R.exit.after }));
@@ -333,7 +355,7 @@ const EARLY = new Set(['dialog', 'hung', 'download', 'unpack', 'no-program', 'no
 
 function finish() {
   if (R.lines.length) judge();
-  R.verdict = !R.reasons.length ? 'pass' : R.lines.some(l => l.text) ? 'partial' : R.early ? 'not-run' : 'fail'; R.seconds = Math.round((Date.now() - started) / 1000); save();
+  R.verdict = !R.reasons.length ? 'pass' : R.reasons.every(r => r.code === 'log-open') ? 'unjudged' : R.lines.some(l => l.text) ? 'partial' : R.early ? 'not-run' : 'fail'; R.seconds = Math.round((Date.now() - started) / 1000); save();
   for (const [from, to] of [['logs', 'logs'], ['data/config', 'config'], ['data/text-paths', 'text-paths']]) try { copy(path.join(APP, from), path.join(OUT, to), 3e7); } catch (e) { log('copy', from, e.message); }
   console.log(id, 'verdict', R.verdict, R.reasons.map(r => r.code).join(' ')); logFile.end(() => process.exit(0));
 }
@@ -374,7 +396,7 @@ function finish() {
     }
     say('pages'); let stuck = 0;
     for (let i = 0; i < 40 && left() > 2.5 * 60000; i++) {
-      p = await settle(prev, 3500); if (isChoice(p)) { await choice(p); if (R.choices.length >= 3) break; prev = ''; stuck = 0; continue; }
+      p = await settle(prev, 3500); read.add(p.text); if (isChoice(p)) { await choice(p); if (R.choices.length >= 3) break; prev = ''; stuck = 0; continue; }
       if (p.text === prev || !p.text) { if (++stuck === 2) { const g = await game(); if (g) { await front(g); if (S.whenStuck) for (const s of S.whenStuck) await step(s); else await desk('key', VK.enter); } } if (stuck === 3) { // maybe options MeguLit did not see as options: the player's way, point at one and click
         await shot('stuck'); scans = 0; tried.length = 0; const g = await game(), was = p.text; if (g && await pressButton(g)) { p = await settle(was, 4000); const taken = !!p.text && p.text !== was; R.choices.push({ items: [], unread: true, taken }); await shot('stuck-clicked', { box: g.client }); if (taken) { why('choice-unread'); stuck = 0; prev = ''; continue; } }
       } if (stuck > 5) { R.stuck = true; break; } } else stuck = 0;

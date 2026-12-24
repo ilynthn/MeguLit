@@ -31,7 +31,7 @@
 | `choice-unread` | 选项能点，但 MeguLit 没认出来是选项 |
 | `megulit-panel-open` | MeguLit 的菜单或对话记录开着，脚本点关闭也没关掉 |
 | `card-open` | 点词卡片点了 × 还没关掉 |
-| `log-open` | 游戏自己的回想没退回正文，按 Alt+H 和关掉后的恢复没法判，这两项不下结论 |
+| `log-open` | 脚本没退出游戏自己的回想，按 Alt+H 和关掉后的恢复不下结论。只有这一条时结论是「没判完」（`unjudged`），不算 MeguLit 的问题，也不算通过 |
 | `lost-after-log` | 从游戏的回想退回正文后，当前句和进去之前不一样：没画回来，或缺字 |
 | `stuck` / `lost-line` | 推不动了 / 有几句没画 |
 | `download` `unpack` `no-program` `no-window` `game-exited` `dialog` | 样本自己没跑起来。结果里的 `alone` 是同一个程序不带 MeguLit 单独启动的情况，用来分清是机器缺东西还是 MeguLit 的问题 |
