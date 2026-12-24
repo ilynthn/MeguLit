@@ -59,6 +59,16 @@ test('同一页点一下再出一句：上一句留在原位；翻页后上一�
  assert.deepEqual(g.page().lines.map(l=>l.text),['夜']);
 });
 
+/* 2026-12-24: the page stands again as soon as the hide is back, under new numbers (native/megulithook/selftest/reallivedraw.cpp) */
+test('连按两次 Alt+H：同一页的两句当场都回到原位，读过的句子不再进一次历史',t=>{
+ const g=live(t,UNSEEDED,{client}),texts=()=>g.page().lines.map(l=>l.text);
+ feed(g,`body=1 at=0 ${at}${row(3,64,484)} text=朝だ。`);assert.deepEqual(B.before(g.hook,'朝だ。'),[]);
+ g.hook.hidingWanted=false;feed(g,'restored=1');assert.deepEqual(texts(),[]);
+ g.hook.hidingWanted=true;feed(g,`body=2 at=0 ${at}${row(3,64,484)} text=朝だ。`);assert.deepEqual(texts(),['朝だ。']);
+ feed(g,`body=3 at=0 ${at}${row(3,64,513)} text=空が。`);assert.deepEqual(texts(),['朝だ。','空が。']);
+ assert.deepEqual(B.before(g.hook,'空が。'),[]);
+});
+
 test('中间丢了一条打字记录：不拼出错位的字',t=>{
  const g=live(t,UNSEEDED,{client});
  feed(g,`typing=1 at=0 ${at}${row(1,64,484)} text=朝`,`typing=1 at=2 ${at}${row(1,114,484)} text=。`);

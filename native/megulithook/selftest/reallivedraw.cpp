@@ -48,6 +48,26 @@ static unsigned Draw(unsigned ret, unsigned ch, int frame = 0) {
   RealliveDraw::HandleUnsafe(esp);
   return *(unsigned *)(esp + RealliveDrawSig::ChAtHook);
 }
+/* a game that runs: its text surfaces, its character routine on them, its thread taking messages, the observer's own thread beside it and
+   the control file MeguLit writes. A character is a square of its size */
+namespace Live {
+  enum { TextW = 683, TextH = 92, NameW = 151, NameH = 28 };
+  static std::vector<DWORD> Text(TextW * TextH), Name(NameW * NameH); static int Repaints = 0;
+  static void Square(DWORD *s, int w, int h, int x, int y, int size) { for (int r = y; r < y + size && r < h; r++) for (int c = x; c < x + size && c < w; c++) s[r * w + c] = 0xffffffff; }
+  static void __cdecl Paint(DWORD dst, DWORD, DWORD w, DWORD h, DWORD ch, DWORD x, DWORD y, DWORD, DWORD, DWORD, DWORD, DWORD) { if (ch != 0x8140) Square((DWORD *)(uintptr_t)dst, (int)w, (int)h, (int)x, (int)y, 20); }
+  static void __cdecl Repaint(int, int, int, int) { Repaints++; }
+  static int Ink(const std::vector<DWORD> &s) { int n = 0; for (DWORD p : s) n += p != 0; return n; }
+  static std::wstring File;
+  static void Hide(int mask) {
+    if (File.empty()) {
+      wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); std::wstring d = std::wstring(t) + L"megulit-reallive-live"; CreateDirectoryW(d.c_str(), nullptr); SetEnvironmentVariableW(L"TMP", d.c_str());
+      d += L"\\MeguLit"; CreateDirectoryW(d.c_str(), nullptr); d += L"\\draw"; CreateDirectoryW(d.c_str(), nullptr); File = d + L"\\" + std::to_wstring(GetCurrentProcessId()) + L".txt";
+    }
+    const std::string s = mask ? "#cfg roles=0 srcHide=" + std::to_string(mask) + " body=1\n" : "#cfg roles=0 srcHide=0\n"; DWORD n = 0;
+    const HANDLE f = CreateFileW(File.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, 0, nullptr); WriteFile(f, s.data(), (DWORD)s.size(), &n, nullptr); CloseHandle(f);
+  }
+  static void Run(int ms) { const DWORD t = GetTickCount(); MSG m; while (GetTickCount() - t < (DWORD)ms) { while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&m); Sleep(5); } }
+}
 static int Hits() { int n = 0; for (auto &l : Logs) n += l.rfind("MeguLit_SRCHIDE hit ", 0) == 0; return n; }
 
 static void BodyTest() {
@@ -77,10 +97,10 @@ static void BodyTest() {
     int site[6]; for (int k = 0; k < 6; k++) { site[k] = 0; for (int i = 0; i < d.nSites; i++) if (d.siteKind[i] == k) { site[k] = (int)d.site[i]; break; } }
     RealliveDraw::Sig = d; RealliveDraw::Window = r; RealliveDraw::Body.sig = &RealliveDraw::Window; RealliveDraw::Placing = 0; RealliveDraw::NRoles = 0; RealliveDraw::HideMask = 3;
     auto &body = RealliveDraw::Body; body.message = 0; body.configure(3); RealliveDraw::Bodying = 1;
-    alignas(4) static unsigned char frame[0x200];
+    alignas(4) static unsigned char frame[0x200]; DWORD face = 0x7000000, plateFace = 0x7100000;
     auto draw = [&](int kind, int x, int y, unsigned ch, unsigned char *color = ink, unsigned char *owner = win) {
       unsigned char *esp = frame + 0x40; memset(frame, 0, sizeof frame); const bool plate = kind == K_NAME || kind == K_PGNAME;
-      *(DWORD *)(esp + RetAtHook) = site[kind] + 5; *(DWORD *)(esp + DstAtHook) = plate ? 0x7100000 : 0x7000000; *(int *)(esp + WidthAtHook) = plate ? 151 : 683; *(int *)(esp + HeightAtHook) = plate ? 28 : 92;
+      *(DWORD *)(esp + RetAtHook) = site[kind] + 5; *(DWORD *)(esp + DstAtHook) = plate ? plateFace : face; *(int *)(esp + WidthAtHook) = plate ? 151 : 683; *(int *)(esp + HeightAtHook) = plate ? 28 : 92;
       *(DWORD *)(esp + ChAtHook) = ch; *(int *)(esp + XAtHook) = x; *(int *)(esp + YAtHook) = y; *(DWORD *)(esp + InkAtHook) = (DWORD)(uintptr_t)color;
       *(DWORD *)(esp - 32) = (DWORD)(uintptr_t)owner; *(DWORD *)(esp - 20) = (DWORD)(uintptr_t)state; if (plate) *(DWORD *)(esp + 0x54) = (DWORD)(uintptr_t)entry;
       RealliveDraw::HandleUnsafe(esp); return *(DWORD *)(esp + ChAtHook);
@@ -119,8 +139,29 @@ static void BodyTest() {
     Check(again.size() == 12 && again[0] == 0x7000100 && again[1] == 0x82a2 && again[2] == 0 && again[4] == 0x82a4 && again[10] == 0x82a9 && again[11] == 22, n + ": the game's own routine draws the page it has on the screen again");
     Check(painted == 12, n + ": and the engine is told to put it on the screen");
     RealliveDraw::DrawOwed(); Check(again.size() == 12, n + ": once");
-    Check(saw("restored=") && body.drawn.empty() && draw(K_TYPE, 25, 0, 0x82a2) == 0x82a2, n + ": the user turns hiding off: the game draws");
-    RealliveDraw::Bodying = 0;
+    Check(saw("restored=") && draw(K_TYPE, 25, 0, 0x82a2) == 0x82a2, n + ": the user turns hiding off: the game draws");
+    // Alt+H twice on one line. The first gives it back to the game; with the second it is the reader's again at once, not from the next line on
+    face = (DWORD)(uintptr_t)Live::Text.data(); plateFace = (DWORD)(uintptr_t)Live::Name.data(); put(win, S::Surface, (int)face); put(win, S::NameSurface, (int)plateFace);
+    RealliveDraw::Window.repaint = (DWORD)(uintptr_t)&Live::Repaint; RealliveDraw::Sig.draw = (DWORD)(uintptr_t)&Live::Paint; RealliveDraw::Installed = 1;
+    auto type = [&](int kind, int x, int y, unsigned ch, unsigned char *color = ink) { const DWORD left = draw(kind, x, y, ch, color); const bool plate = kind == K_NAME || kind == K_PGNAME; Live::Paint(plate ? plateFace : face, 0, plate ? 151 : 683, plate ? 28 : 92, left, x, y, 0, 0, 0, 0, 0); };
+    auto page = [&] { std::fill(Live::Text.begin(), Live::Text.end(), 0); }; // the engine makes a new surface for every page
+    auto text = [&] { return Live::Ink(Live::Text); }; auto plate = [&] { return Live::Ink(Live::Name); };
+    body.newPage(); page(); std::fill(Live::Name.begin(), Live::Name.end(), 0); Live::Hide(3); const HANDLE stop = CreateEventW(nullptr, TRUE, FALSE, nullptr), watch = CreateThread(nullptr, 0, RealliveDraw::Watch, stop, 0, nullptr); Live::Run(300);
+    type(K_NAME, 6, 6, 0x92a9); type(K_TYPE, 0, 29, 0x8abf); type(K_STRING, 2, 17, 0x82a9); type(K_TYPE, 25, 29, 0x8e9a); Live::Run(500); type(K_TYPE, 0, 58, 0x82a0); Live::Run(200);
+    Check(!text() && !plate(), n + ": two messages of one page and the name are the reader's");
+    Logs.clear(); Live::Hide(0); Live::Run(600); const int whole = text();
+    Check(whole && plate() && saw("restored="), n + ": Alt+H: the game's text is back");
+    Logs.clear(); Live::Repaints = 0; Live::Hide(3); Live::Run(600);
+    Check(!text() && !plate() && Live::Repaints, n + ": Alt+H again: nothing of the game's line is left on the screen");
+    Check(saw("64,513,25;89,513,25 text=漢字") && saw(" n=1 text=か") && saw("64,542,25 text=あ") && saw("role=name id=name"), n + ": and the reader has the whole page and the name, without a new line");
+    Live::Hide(0); Live::Run(600); Check(text() == whole && plate(), n + ": and the game's text comes back whole once more");
+    page(); type(K_TYPE, 0, 0, 0x82a2); Live::Run(100); Check(text() == 400, n + ": the next line, typed by the game");
+    Logs.clear(); Live::Hide(3); Live::Run(600); Check(!text() && saw("64,484,25 text=い") && !saw("漢字"), n + ": is the reader's as soon as the hide is on, and only that line");
+    Live::Hide(0); Live::Run(600); page(); type(K_PAGE, 0, 0, 0x82a4, gray); const int log = text(); Logs.clear(); Live::Hide(3); Live::Run(600);
+    Check(log && text() == log && !saw("body="), n + ": on in the backlog: its page stays the game's");
+    page(); type(K_PAGE, 0, 0, 0x82a2); Live::Run(100); Check(!text() && saw("64,484,25 text=い"), n + ": and the line is the reader's when the backlog is left");
+    Live::Hide(0); Live::Run(600); SetEvent(stop); WaitForSingleObject(watch, INFINITE); CloseHandle(watch); CloseHandle(stop); DeleteFileW(Live::File.c_str());
+    body.newPage(); body.name.clear(); RealliveDraw::Installed = 0; RealliveDraw::Sig = d; RealliveDraw::Bodying = 0;
   }
   RealliveDraw::Control c; const char *t = "#cfg roles=0 srcHide=3 body=1\n";
   Check(RealliveDraw::ParseControl(t, strlen(t), c) && c.body && c.hide == 3, "body=1 asks for it");

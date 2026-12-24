@@ -93,7 +93,8 @@ function before(h,text){
  const bare=t=>String(t||'').replace(/[\s\u3000]+/g,''),want=bare(text);if(!want)return [];
  let at=page.length;while(at-->0&&bare(page[at].text)!==want);
  if(at<0)return [];
- const out=page.slice(0,at).filter(p=>!p.given&&/[\p{L}\p{N}]/u.test(p.text)).map(p=>p.text);
+ const read=h.engineBody.read||[];/* the page said again after the hide was off for a moment */
+ const out=page.slice(0,at).filter(p=>!p.given&&!read.includes(p.text)&&/[\p{L}\p{N}]/u.test(p.text)).map(p=>p.text);
  for(const p of page.slice(0,at+1))p.given=true;
  return out;
 }
@@ -117,12 +118,13 @@ function unsaid(h){
 function clear(h){
  const s=h.engineBody;if(!s)return;
  if(s.game){const line=s.game.line;s.game=null;h.emit({type:'hookCharRects',engine:h.profile.engine,line,hidden:false,rects:[],text:'',gameDrawn:true});}
- const shown=s.shown;s.message=null;s.shown=null;s.page=null;s.last=null;clearTimeout(s.owed);
+ const shown=s.shown;s.message=null;s.shown=null;s.page=null;s.read=null;s.last=null;clearTimeout(s.owed);
  if(shown)h.charRects(formatChars(shown));
 }
 /* the engine painted the page it had left out: the reader keeps to its translation, as for any line the game shows itself */
 function restored(h){
- const s=h.engineBody,m=s?.message;clear(h);if(!m)return;
+ const s=h.engineBody,m=s?.message,read=s?.page?.map(p=>p.text);clear(h);if(!m)return;
+ s.read=read;
  const line={engine:h.profile.engine,line:++s.line,hidden:false,sw:m.canvas[0],sh:m.canvas[1],rects:m.cells.map(c=>c.rect),color:m.color,look:m.look,text:m.cells.map(c=>c.ch).join('')};
  s.shown={...line,rects:[],text:''};h.charRects(formatChars(line));
 }
