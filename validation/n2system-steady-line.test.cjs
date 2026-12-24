@@ -221,8 +221,8 @@ test('N2System：画面上的聊天记录，译文不盖住别的行，放不下
    shape without the text, and that came after the sentence. While the page is empty the shape keeps the room of its text, as the game's own
    place (a press there reaches the game). */
 for(const vertical of [false,true])test('N2System：换页清空的那一下，窗口给下一句留着位置，不缺一帧'+(vertical?'（竖排）':''),{skip:!chromium&&'playwright-core unavailable',timeout:90000},async t=>{
- const profile=profileIn(t),steps=sentences(profile,vertical).slice(0,2);
- const out=await readerPage(profile,async({profile,steps})=>{const b=window.__megulitChinese,send=window.readerEvent,wait=ms=>new Promise(r=>setTimeout(r,ms));
+ const profile=profileIn(t),all=sentences(profile,vertical),steps=all.slice(0,2),next=all[2];
+ const out=await readerPage(profile,async({profile,steps,next})=>{const b=window.__megulitChinese,send=window.readerEvent,wait=ms=>new Promise(r=>setTimeout(r,ms));
   b.localTokenize=async text=>[...text].map(c=>({surface:c,reading:'',pos:'助詞',source:'SudachiDict Full'}));
   window.__megulitMode.set('translation');send({bound:true});send({gameProfile:profile});
   b.galLayout({clientX:0,clientY:0,clientWidth:800,clientHeight:600,readerX:60,readerY:240,readerWidth:680,readerHeight:200});
@@ -233,9 +233,14 @@ for(const vertical of [false,true])test('N2System：换页清空的那一下，�
   const page=steps[1].findLast(m=>m.type==='textPlacePage'&&m.lines?.length);
   send({...page,lines:[]});await wait(120);
   const empty=inside(),drawn=[...document.querySelectorAll('.sentence-window .char-token')].filter(n=>n.getBoundingClientRect().width&&n.checkVisibility({visibilityProperty:true})).length;
+  /* the next page is typed character by character: the shape has the room of all of it from its first character on */
+  const least=[],spots=next.findLast(m=>m.type==='textPlacePage'&&m.lines?.length).lines.flatMap(l=>l.rects).map(r=>[r[0]+r[2]/2,r[1]+r[3]/2]);
+  const look=()=>{if([...document.querySelectorAll('.sentence-window .char-token')].some(n=>n.getBoundingClientRect().width&&!n.classList.contains('megulit-typewriter-pending')&&n.checkVisibility({visibilityProperty:true})))
+   least.push(spots.filter(([x,y])=>window.__regions.some(r=>x>=r.x&&x<r.x+r.width&&y>=r.y&&y<r.y+r.height)).length-spots.length);};
+  for(const m of next)send(m);for(let n=0;n<40;n++){await new Promise(r=>requestAnimationFrame(()=>setTimeout(r)));look();}
   send({...page,armed:false,lines:[]});await wait(120);
-  return {chars:at.length,drawn,kept:empty.filter(r=>r.length).length,game:empty.every(r=>r.every(q=>q.pass&&q.toGame)),given:inside().filter(r=>r.length).length};
- },{steps});
+  return {chars:at.length,drawn,kept:empty.filter(r=>r.length).length,game:empty.every(r=>r.every(q=>q.pass&&q.toGame)),frames:least.length>5,typing:Math.min(...least),given:inside().filter(r=>r.length).length};
+ },{steps,next});
  const n=ROWS.join('').length+LAST.length;
- assert.deepEqual(out,{chars:n,drawn:0,kept:n,game:true,given:0});
+ assert.deepEqual(out,{chars:n,drawn:0,kept:n,game:true,frames:true,typing:0,given:0});
 });
