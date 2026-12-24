@@ -6,9 +6,13 @@
    a sentence of another component, or one the engine reader lost, still reaches the reader through its stream. Streams run ahead
    of the screen, so other words wait HOLD_MS for the engine to report them. Until the engine reported its first sentence the
    streams are read as before, and again from the moment it stops: its reader says it cannot follow a sentence (or the game's
-   screens at all, ToMe_RENPY lost / miss), or a stream's words went unreported (a scene whose text stands somewhere else). */
+   screens at all, ToMe_RENPY lost / miss), or a stream's words went unreported (a scene whose text stands somewhere else).
+   RPG Maker XP, VX and VX Ace (RGSS) are the exception to that last rule: the script in the game reports every message, and what else
+   the streams carry there is one letter drawn five times over (a shadow, the 国 the engine measures a row with) and the names of
+   fonts. 2026-12-24 such a string took the place of the sentence on the screen in two games. */
 const Profiles = require('./profiles/index.cjs');
 const OWN = Symbol('a sentence the engine laid out'), WAITED = Symbol('the engine had its time to report these words');
+const SOLE = 'rgss';
 const KEPT = 64, RECENT = 8, HOLD_MS = 400;
 const flat = text => String(text || '').replace(/[\s\u200b\ufeff]/gu, '');
 /* the words of a stream's text without its tags, the readings Ren'Py sets over a word ({rt}, {art}) and the places a script fills in */
@@ -35,7 +39,7 @@ function receive(hooks, record) {
   if (!(pid > 0) || !enabled(hooks) || record.engine === 'gpu' || !record.rects?.length || !record.text?.trim()) return;
   if (hooks.engineLineRun?.pid !== pid) hooks.engineLineRun = { pid, said: new Map() };
   const { said } = hooks.engineLineRun, key = record.engine + ':' + record.line, before = said.get(key);
-  hooks.engineLineRun.quiet = false;
+  hooks.engineLineRun.quiet = false; hooks.engineLineRun.sole = record.engine === SOLE;
   if (hooks.engineLineRun.lost !== 'run') hooks.engineLineRun.lost = '';
   if (before === record.text) return;
   said.delete(key); said.set(key, record.text);
@@ -79,6 +83,7 @@ function shouldBlock(hooks, message, origin) {
   const state = run(hooks);
   if (!state || typeof message?.text !== 'string') return false;
   if ([...state.said.values()].slice(-RECENT).some(sentence => repeats(message.text, sentence))) return true;
+  if (state.sole && !state.lost) return true;
   if (origin || message[WAITED] || state.lost || state.quiet) return false;
   drop(state);
   const held = state.held = { message, timer: null };
