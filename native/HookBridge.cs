@@ -31,7 +31,7 @@ public static partial class HookBridge {
  [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void DLuna_DetachProcess(uint pid); static DLuna_DetachProcess _Luna_DetachProcess; static void Luna_DetachProcess(uint pid){_Luna_DetachProcess(pid);} [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void DLuna_InsertHookCode(uint pid,[MarshalAs(UnmanagedType.LPWStr)]string code); static DLuna_InsertHookCode _Luna_InsertHookCode;
  [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void DLuna_UseEmbed(ThreadParam tp,[MarshalAs(UnmanagedType.I1)]bool use); static DLuna_UseEmbed _Luna_UseEmbed;
  /* #696 review: single owner deciding whether stream `key` should have native embed enabled right now. Caller holds Gate. */
- static bool WantEmbed(string key,out ThreadParam tp){tp=default(ThreadParam);Candidate c;if(String.IsNullOrEmpty(key)||!Candidates.TryGetValue(key,out c))return false;tp=c.tp;if(!Connected||!Enabled||SeparateTmpTarget)return false;
+ static bool WantEmbed(string key,out ThreadParam tp){tp=default(ThreadParam);Candidate c;if(String.IsNullOrEmpty(key)||!Candidates.TryGetValue(key,out c))return false;tp=c.tp;if(!Connected||!Enabled||SeparateTmpTarget||ScriptStringsOnly)return false;
   if(c.guestSite!=null){
    Candidate body;
    return c.guestWriter&&c.embed&&!c.hideOnly&&ReplacementEnabled&&GuestAllowed(c.guestSite)&&
@@ -1169,7 +1169,7 @@ static volatile bool SkipHeld;static int BurstRun;const int BurstSkipLines=8;sta
  /* askedState: AnswerState() when the line was asked; an answer is remembered only if nothing changed since. line: the first answer set the selected line (LastEmbedText), covered: what it set LastEmbedCovered to */
  static void RememberAnswer(ThreadParam tp,string text,string reply,string askedState,bool line,bool covered){if(String.IsNullOrEmpty(reply))return;lock(Gate){if(tp.Key()!=Selected)return;string now=AnswerState();if(now==null||now!=askedState)return;if(MemoState!=now||MemoAnswers.Count>=4096){MemoAnswers.Clear();MemoState=now;}MemoAnswers[text]=new MemoAnswer{reply=reply,line=line,covered=covered};}}
  static bool AnswerFromMemo(ThreadParam tp,string text){lock(Gate){MemoAnswer m;if(tp.Key()!=Selected||MemoState!=AnswerState()||!MemoAnswers.TryGetValue(text,out m))return false;Luna_EmbedCallback(tp,text,m.reply);if(m.line){LastEmbedAt=DateTime.UtcNow;LastEmbedText=text;LastEmbedCovered=m.covered;}return true;}}
- static string EmbedStateKey(){lock(Gate){Candidate c=null;if(Selected!="")Candidates.TryGetValue(Selected,out c);return Selected+"|"+Enabled+"|"+Connected+"|"+SeparateTmpTarget+"|"+ReplacementEnabled+"|"+MarksMode+"|"+MarksPaused+"|"+GlyphAll+"|"+SkipHeld+"|"+EngineDialogHidden+"|"+HookTarget.ChineseText+"|"+(c==null?"-":c.embed+"|"+c.hideOnly+"|"+c.glyphHide+"|"+c.gdiProbe);}}
+ static string EmbedStateKey(){lock(Gate){Candidate c=null;if(Selected!="")Candidates.TryGetValue(Selected,out c);return Selected+"|"+Enabled+"|"+Connected+"|"+SeparateTmpTarget+"|"+ScriptStringsOnly+"|"+ReplacementEnabled+"|"+MarksMode+"|"+MarksPaused+"|"+GlyphAll+"|"+SkipHeld+"|"+EngineDialogHidden+"|"+HookTarget.ChineseText+"|"+(c==null?"-":c.embed+"|"+c.hideOnly+"|"+c.glyphHide+"|"+c.gdiProbe);}}
  static void SyncEmbedGeneration(){if(!Connected)return;string key;try{key=EmbedStateKey();}catch{return;}lock(EmbedGenGate){if(key==EmbedState)return;try{if(EmbedView==null){EmbedMem=System.IO.MemoryMappedFiles.MemoryMappedFile.OpenExisting("EMBED_SHARED_MEM"+Pid);EmbedView=EmbedMem.CreateViewAccessor(16,8);}EmbedView.Write(0,++EmbedGen);EmbedState=key;}catch(Exception e){EmbedView=null;if(!EmbedGenNoted){EmbedGenNoted=true;Diagnostic("embed generation unavailable "+e.Message);}}}}
  /* 2026-11-20 how long the bridge takes to answer a line the game thread waits for (OnEmbed), reported every 30 s with the slowest line: the game-side histogram ("MeguLit embed waits") says the game waited, this one says whether the bridge was the slow part */
  static readonly long[] EmbedAnswerBuckets=new long[6];static long EmbedAnswerWorstTicks;static DateTime EmbedAnswerReported=DateTime.UtcNow;static readonly object EmbedAnswerGate=new object();
@@ -1207,7 +1207,7 @@ static volatile bool SkipHeld;static int BurstRun;const int BurstSkipLines=8;sta
    }
   }
   // An in-flight request from before a profile change must also preserve the original TMP string.
-  if(SeparateTmpTarget){Luna_EmbedCallback(tp,text,"");return;}
+  if(SeparateTmpTarget||ScriptStringsOnly){Luna_EmbedCallback(tp,text,"");return;}
   // An indexed IET page has a Japanese counterpart even when the selected game language is Chinese.
   // Only this selected printer's verified body pieces may be hidden. The other streams keep their language policy.
   if(ArtemisPages!=null)lock(Gate){
@@ -1636,6 +1636,9 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
  }
  static bool TmpTextTarget(Candidate c){return c.embed&&UnitySetter(c.code)&&c.code.Contains(":TMPro:");}
  static bool SeparateTmpTarget;
+ /* textTarget "alicesoft": the engine's observer hides the sentence itself. The only writable stream of these games is the script
+    machine's string copy, so a blank written there also reaches the names the script looks its objects up by */
+ static volatile bool ScriptStringsOnly;
  static volatile bool NitroplusDrawTarget;
  static uint ScriptGeneration;
  static bool ScriptBox(string frame,uint generation){
@@ -2733,6 +2736,15 @@ static bool KeepStreamSelfTest(){var saved=ProfileKeepStream;try{ProfileKeepStre
    OnCreate(S,SN,a,false);
    OnOutput(S,SN,a,"「最初の台詞です」");
    if(Selected!="")return fail("the AliceSoft observer profile discards generic input before selection");
+   /* ランス03: the stream remembered from the last launch is the script machine's own copy routine, and a key written back blank named no object */
+   ApplyProfile(new Dictionary<string,object>());OnCreate(S,SN,a,true);lock(Gate)Selected=a.Key();
+   {bool replacing=ReplacementEnabled,connected=Connected;string answer=null;ThreadParam asked;var callback=_Luna_EmbedCallback;_Luna_EmbedCallback=(t,text,reply)=>answer=reply;
+    ReplacementEnabled=true;Connected=true;const string key="「最初の台詞です、長い一行。」";
+    OnEmbedAnswer(key,a);if(String.IsNullOrEmpty(answer))return fail("a selected writable stream is written back while no observer owns the text");
+    answer=null;ApplyProfile(new Dictionary<string,object>{{"textTarget","alicesoft"}});OnEmbedAnswer(key,a);
+    bool wanted;lock(Gate)wanted=WantEmbed(a.Key(),out asked);
+    if(answer!=""||wanted)return fail("nothing is written into the script's strings while the AliceSoft observer owns the text");
+    _Luna_EmbedCallback=callback;ReplacementEnabled=replacing;Connected=connected;lock(Gate){Selected="";Candidates.Clear();}}
    ApplyProfile(new Dictionary<string,object>());
    /* the WARNING screen: one stream so far, the profile not there yet */
    OnCreate(S,SN,a,false);OnOutput(S,SN,a,"0.330.111.51.50.330.331.51.50.10.11.401298E-45");if(Selected!=a.Key())return fail("the lone stream is taken while no list is known");
@@ -2909,8 +2921,9 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
   string target=d!=null&&d.TryGetValue("textTarget",out av)?Convert.ToString(av):"";
   NitroplusDrawTarget=target=="nitroplus"||target=="alicesoft";
   bool rendererOnly=target=="unityTmp";
-  if(rendererOnly!=SeparateTmpTarget){
-   lock(Gate){SeparateTmpTarget=rendererOnly;MarkAllEmbedDirty();}
+  bool scriptStrings=target=="alicesoft";
+  if(rendererOnly!=SeparateTmpTarget||scriptStrings!=ScriptStringsOnly){
+   lock(Gate){SeparateTmpTarget=rendererOnly;ScriptStringsOnly=scriptStrings;MarkAllEmbedDirty();}
    SyncEmbedGeneration();ScheduleEmbedSync();
   }
   ProfileStripCodes=d!=null&&d.TryGetValue("stripCodes",out av)?AutoSelectSkipFrom(av):new System.Text.RegularExpressions.Regex[0];{bool was=ProfileRawBlank;ProfileRawBlank=d!=null&&d.TryGetValue("rawBlank",out av)&&av is bool&&(bool)av;if(was!=ProfileRawBlank)Diagnostic("profile rawBlank "+ProfileRawBlank);}{string was=ProfileGlyphFontBlank;object fv;ProfileGlyphFontBlank=d!=null&&d.TryGetValue("glyphFontBlank",out fv)?GlyphFontBlankFont(fv):"";if(was!=ProfileGlyphFontBlank)Diagnostic("profile glyphFontBlank "+(ProfileGlyphFontBlank==""?"off":ProfileGlyphFontBlank));}{bool was=ProfileGlyphAfterLine;ProfileGlyphAfterLine=d!=null&&d.TryGetValue("glyphAfterLine",out av)&&av is bool&&(bool)av;if(was!=ProfileGlyphAfterLine){GlyphSend(ProfileGlyphAfterLine?"AFTERLINE on":"AFTERLINE off");Diagnostic("profile glyphAfterLine "+ProfileGlyphAfterLine);}}{bool was=ProfileFirstGlyphSiblings;ProfileFirstGlyphSiblings=d!=null&&d.TryGetValue("firstGlyphSiblings",out av)&&av is bool&&(bool)av;if(was!=ProfileFirstGlyphSiblings)Diagnostic("profile firstGlyphSiblings "+ProfileFirstGlyphSiblings);}{bool was=ProfileFirstSentence;ProfileFirstSentence=d!=null&&d.TryGetValue("firstSentence",out av)&&av is bool&&(bool)av;if(was!=ProfileFirstSentence)Diagnostic("profile firstSentence "+ProfileFirstSentence);}SadisticTrialLayout=d!=null&&d.TryGetValue("sadisticTrialLayout",out av)&&av is bool&&(bool)av;ProfileArtemisQuoteSpans=d!=null&&d.TryGetValue("artemisQuoteSpans",out av)&&av is bool&&(bool)av;ProfileAutoSelectSkip=d!=null&&d.TryGetValue("autoSelectSkip",out av)?AutoSelectSkipFrom(av):new System.Text.RegularExpressions.Regex[0];DropSkippedSelection();ProfileLogLines=d!=null&&d.TryGetValue("logStreamLines",out av)?AutoSelectSkipFrom(av):new System.Text.RegularExpressions.Regex[0];if(ProfileLogLines.Length>0)Diagnostic("profile logStreamLines "+ProfileLogLines.Length);ProfileKeepStream=d!=null&&d.TryGetValue("keepStream",out av)?AutoSelectSkipFrom(av):new System.Text.RegularExpressions.Regex[0];ProfileGlyphPieces=d!=null&&d.TryGetValue("embedGlyphPieces",out av)?AutoSelectSkipFrom(av):new System.Text.RegularExpressions.Regex[0];if(ProfileGlyphPieces.Length>0)Diagnostic("profile embedGlyphPieces "+ProfileGlyphPieces.Length);ProfileSkipHidden=d!=null&&d.TryGetValue("skipHidden",out av)?AutoSelectSkipFrom(av):new System.Text.RegularExpressions.Regex[0];if(ProfileSkipHidden.Length>0)Diagnostic("profile skipHidden "+ProfileSkipHidden.Length);if(ProfileAutoSelectSkip.Length>0)Diagnostic("profile autoSelectSkip "+ProfileAutoSelectSkip.Length);object t;var e=d!=null&&d.TryGetValue("engineTrial",out t)?t as Dictionary<string,object>:null;int trial=-1,un=2,ms=EngineBatchMs;bool aside=true;
