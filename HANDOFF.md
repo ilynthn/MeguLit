@@ -43,7 +43,6 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| RRFZ | 查词：卡片上的变形说明写错（飲みたい 标成过去形、言われて 写成 う→っ＋て） | — | rrfz/conjugation-rules | 12-24 | 在做 |
 | RRFZ | Anki：手动标的单词状态被 Anki 同步改回去 | — | rrfz/anki-keep-word-status | 12-24 | 在做 |
 | RRFZ | 单词本：回收站里的词还原不了（之后又存过别的词） | — | rrfz/restore-deleted-word | 12-24 | 在做 |
 | RRFZ | 账号同步：一台标的掌握程度被另一台的旧状态盖掉 | — | rrfz/sync-keep-word-status | 12-24 | 在做 |
