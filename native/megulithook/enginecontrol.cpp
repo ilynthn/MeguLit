@@ -94,6 +94,7 @@ bool safeattach(ENGINE *m, const char *enginename)
 #include "DxLibBody.h" /* draw.engineBody: the typed text of a game on DxLib alone nobody calibrated */
 #include "LiveMakerBody.h" /* draw.engineBody: the message box of a LiveMaker game nobody calibrated */
 #include "DDSystemBody.h" /* draw.engineBody: the message window of a DDSystem game nobody calibrated */
+#include "RugpBody.h" /* draw.engineBody: the message box of a rUGP game nobody calibrated */
 #include "HorkEyeBody.h" /* draw.engineBody: the message of a HorkEye game nobody calibrated */
 #include "MedBody.h" /* draw.engineBody: the message of a MED game nobody calibrated */
 #include "QlieBody.h" /* draw.engineBody: the dialogue of a QLIE game nobody calibrated */
@@ -124,6 +125,7 @@ bool checkengine()
     DDSystemBody::Arm();
     LightVnBody::Arm();
     LucaBody::Arm();
+    RugpBody::Arm();
     HorkEyeBody::Arm();
     MedBody::Arm();
     QlieBody::Arm();

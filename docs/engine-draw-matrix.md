@@ -177,7 +177,7 @@ CMVS 本机版本同样确认字形、度量与节点缓存会绕过旧点；双
 | Malie | 无 | 自绘字库，类似 MAGES |
 | CIRCUS | 无 | MES VM，GDI 字形点 |
 | EntisGLS（Entis） | 无 | |
-| SystemNNN、ExHIBIT、Ikura GDL、rUGP（âge）、AGE System | 无 | |
+| SystemNNN、ExHIBIT、Ikura GDL、AGE System | 无 | |
 | RealLive / AVG32 新版（Air） | 有（Air） | 已做（07c599da）：air_cn.exe 是 UPX 压缩，不是绕 IAT；解压副本上原有 avg32 签名正好命中一次，运行时按值找 IAT 槽 |
 | Leaf（WHITE ALBUM2）、Spike Chunsoft（ダンガンロンパ 1 / 2 / V3）、みにくいモジカの子 | 有 | 静态做不出，实机采集方案见 engine-draw-native.md |
 | Unity Naninovel（夏色四叶草）、Unity（デスマッチラブコメ！） | 有 | 归 Unity 组件路线（unitytext），不是原生画字 |
