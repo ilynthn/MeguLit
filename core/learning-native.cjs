@@ -52,9 +52,9 @@ const describes=t=>!!t&&!/(?:^に|[てで])$/.test(t.surface)&&!(t.pos==='形容
 const PLAIN=new Set(['ことに','ことなく','時に','ときに','時には','ときには','所で','ところで','ところが','ところを','ものを']);
 function literally(key,before,after,clause,rest){
  if(APART.has(key))return true;
- if(!PLAIN.has(key)||!describes(before)&&!(before?.pos==='助詞'&&(/^(?:の|って)$/.test(before.surface)||before.surface==='なんて'&&key.startsWith('こと'))))return false;
+ if(!PLAIN.has(key)||!describes(before)&&!(before?.pos==='助詞'&&(/^(?:の|って)$/.test(before.surface)||before.surface==='なんて'&&!/^(?:時|とき)/.test(key))))return false;
  if(key==='ところで'||key==='所で')return !/[ただ]$/.test(before.surface); // 言ったところで: even if
- if(key==='ところを')return !/^[、…]*(?:本当に|大変|誠に|まことに)?(?:すみ|すい|済|申し訳|申しわけ|失礼|ごめ|恐れ入)/.test(rest); // お忙しいところをすみません: although
+ if(key==='ところを')return !/^[\s、…]*(?:本当に|大変|誠に|まことに|わざわざ)?(?:すみま|すいま|済みま|申し訳|申しわけ|失礼|ごめ|恐れ入)/.test(rest); // お忙しいところをすみません: although
  if(key!=='ものを'||after&&!/^[、。」』！？…]/.test(after.surface))return true;
  /* 言えばいいものを、 早く来たものを。 although; 大切なものを、 お好きなものを」 things */
  return !/ば(?!か)|なら|たら/.test(clause)&&(after?.surface==='、'||/^[なの]$/.test(before.surface));
