@@ -158,9 +158,9 @@ inline bool Find(const unsigned char *b, size_t n, Hit *out) {
     for (std::ptrdiff_t c : g.call) if (h.calls < 32) h.call[h.calls++] = c;
   }
   if (!any || (h.layer = LayerOf(b, n, h.draw)) < 0) return false;
-  for (size_t i = 0; i + 13 < n; i++) {
+  for (int colour = 0xd2; colour; colour = colour == 0xd2 && !h.clears ? 0xc9 : 0) for (size_t i = 0; i + 13 < n; i++) { // Fill's colour: edx, in the 2015 build ecx
     if (b[i] != 0x8d || (b[i + 1] >> 6) != 2 || (b[i + 1] & 7) == 4 || (std::int32_t)U32(b + i + 2) != h.layer) continue;
-    if ((b[i + 6] != 0x33 && b[i + 6] != 0x31) || b[i + 7] != 0xd2 || b[i + 8] != 0xe8) continue;
+    if ((b[i + 6] != 0x33 && b[i + 6] != 0x31) || b[i + 7] != colour || b[i + 8] != 0xe8) continue;
     if (h.clears < 4) h.clear[h.clears] = (std::ptrdiff_t)i;
     h.clears++;
   }
