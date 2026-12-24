@@ -6,10 +6,13 @@
 //   - hidden = the object draws itself with its place moved off the picture, for that one call; nothing in the game is changed, and
 //     without this hook (MeguLit gone, the bridge gone) the next frame shows the text again;
 //   - a text with something the reader cannot draw (a picture of the game's own) stays the game's as a whole;
+//   - a window that shakes or slides by a little keeps its page where it was said until it rests somewhere else, as in BodyPage.h: said
+//     anew at every step, the page came and went with every frame of a shake;
 //   - the engine updates the object each frame, drawn or not: a text updated for some frames and not drawn is not on the screen any more.
 #pragma once
 #include <windows.h>
 #include <cstdint>
+#include <cstdlib>
 #include <string>
 #include <vector>
 #include "NexasBodySig.h"
@@ -18,11 +21,12 @@
 #include "BodyStream.h"
 #include "DirectMouse.h"
 namespace NexasBody {
-struct Text { std::uintptr_t self; unsigned serial; bool whole, said, gone; int missed, dx, dy; LONGLONG updated; std::vector<EngineBody::Glyph> all; EngineBody::Page page; };
+struct Text { std::uintptr_t self; unsigned serial; bool whole, said, gone; int missed, dx, dy; int px, py; DWORD since; LONGLONG updated; std::vector<EngineBody::Glyph> all; EngineBody::Page page; };
 static NexasBodySig::Hit Sig; static bool Found = false, Watching = false;
 static volatile LONG Hide = 0, Fresh = 0;
 static std::vector<Text> Texts; static unsigned Serial = 0; // the game's own thread only
-static const int Away = 100000;
+static const int Away = 100000, Shake = 40; // px off the picture; px a window trembles by
+enum : DWORD { Rest = 300 };                 // ms at one place after which the window is not shaking any more
 
 template <class T> static T At(std::uintptr_t p, int off) { return *(const T *)(p + off); }
 static bool Char(std::uintptr_t c, char (&ch)[5], int *n, int *box, std::uintptr_t *before, unsigned *color, bool *picture) {
@@ -91,11 +95,19 @@ static bool Covers(const Text &a, const Text &b) {
     if (p.x + a.dx < q.x + b.dx + q.w && q.x + b.dx < p.x + a.dx + p.w && p.y + a.dy < q.y + b.dy + b.page.size && q.y + b.dy < p.y + a.dy + a.page.size) return true;
   return false;
 }
-static void Say(Text &t) {
+static void Say(Text &t, bool moved = false) { // moved: the reader has the message with its readings and only moves it
   std::vector<EngineBody::Glyph> base; std::vector<EngineBody::Reading> readings;
-  EngineBody::Split(t.all, &base, &readings);
+  EngineBody::Split(t.all, &base, &readings); if (moved) readings.clear();
   for (auto &g : base) { g.x += t.dx; g.y += t.dy; }
   EngineBody::Rows("nexas", t.serial, t.page, base, readings, Out); t.said = true;
+}
+// a text on the reader's page is drawn somewhere else than where it was said
+static void Moved(Text &t, int dx, int dy, DWORD now) {
+  const bool step = std::abs(dx - t.dx) <= Shake && std::abs(dy - t.dy) <= Shake; size_t page = 0; const Text *first = nullptr;
+  for (const Text &k : Texts) if (k.said) { page++; if (!first || k.serial < first->serial) first = &k; }
+  if (step && now - t.since < (first == &t ? Rest : 2 * Rest)) return; // the page moves as one: its first paragraph is asked first
+  if (!step || page > 1) { Leave(); return; }
+  t.dx = dx; t.dy = dy; Say(t, true);
 }
 static void Forget() { Texts.clear(); }
 // a draw of any text. true = it goes off the picture; `line` = its words, the first time it is seen
@@ -110,11 +122,11 @@ static bool Draw(std::uintptr_t self, std::uintptr_t graphics, int dx, int dy, s
     Texts.push_back({self, ++Serial}); t = &Texts.back(); Read(t); t->dx = dx; t->dy = dy;
     for (const auto &g : t->all) if (!g.reading) *line += g.ch;
   }
-  t->missed = 0;
+  t->missed = 0; const DWORD now = GetTickCount(); if (dx != t->px || dy != t->py || !t->since) { t->px = dx; t->py = dy; t->since = now ? now : 1; }
   if (!Hide || !host_connected) { for (Text &k : Texts) k.said = false; return false; }
   if (!t->whole) return false;
   if (t->gone) return true;
-  if (t->said && (t->dx != dx || t->dy != dy)) Leave();
+  if (t->said && (t->dx != dx || t->dy != dy)) Moved(*t, dx, dy, now);
   if (!t->said) {
     // hiding began halfway through this frame, an earlier paragraph of the page is drawn already: the page begins with the next frame
     for (const Text &k : Texts) if (k.serial < t->serial && k.whole && !k.said && !k.gone && !k.missed) return false;

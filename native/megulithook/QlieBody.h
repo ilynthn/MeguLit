@@ -59,7 +59,7 @@ static int Laid(const float *corner, const BYTE *texture, bool camera) {
   t.shown(); Boxes.drawn(texture, t.all.size(), t.typed, now); if (texture != Boxes.dialogue) return 0;
   Drawn = now; BodyPage::Frame f; std::vector<BodyPage::Glyph> tiny; QlieText::Quad q; int w = 0, h = 0; const int *screen = *(const int *const *)(uintptr_t)Hit.screen;
   f.width = screen[0]; f.height = screen[1];
-  const bool flat = QlieText::Corners(corner, &q), known = Size(texture, &w, &h);
+  const bool flat = QlieText::Corners(corner, f.width, f.height, &q), known = Size(texture, &w, &h);
   if (Told < 6 && t.all.size() > 3) { Told++; Msg::Log("ToMe_DRAWRUN engine=qlie picture=%d,%d on=%d,%d,%d,%d camera=%d screen=%d,%d first=%d,%d,%d", w, h, (int)corner[0], (int)corner[1], (int)corner[12], (int)corner[13], camera, f.width, f.height, t.all[0].x, t.all[0].y, t.all[0].size); }
   bool mine = flat && known && !camera && !t.odd && f.width >= 320 && f.width <= 8192 && f.height >= 240 && f.height <= 8192;
   if (mine) { std::vector<BodyPage::Glyph> line; QlieText::Place(t, q, w, h, &line, &tiny); for (const BodyPage::Glyph &g : line) HorkEyeText::Add(&f.glyphs, g); mine = HorkEyeText::Readings(tiny, f.glyphs, &f.readings); }

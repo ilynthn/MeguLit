@@ -132,6 +132,10 @@ static void NexasChecks() {
   frames(1, 0); b.Seen(); c.Seen(); Logs.clear(); frames(60, 0); Check(Logs.empty() && !b.Seen() && !c.Seen() && Logs.empty(), "a late game updates many times in a row before it draws: the page stays");
   frames(6, 8); Check(Count("cleared=") == 1, "updated and not drawn (the window is off): the page leaves the reader");
   Logs.clear(); Check(!b.Seen() && !c.Seen() && Count(" body=2 ") == 1 && Count(" body=3 ") == 1, "and comes back with it");
+  // 2026-12-25: the window shakes (a cry, a blow), another place every other frame; the page was taken away and said again at each of them
+  b.Delete(); c.Delete(); Words s(1); s.Put("い", 227, 560, 27, s.Put("痛", 200, 560)); current = (std::uintptr_t)s.raw; s.Seen(9, -4); Logs.clear();
+  bool hid = true; for (int i = 0; i < 30; i++) { hid = !s.Seen(i * 7 % 23 - 11, i * 5 % 19 - 9) && hid; Sleep(8); } Check(hid && Logs.empty(), "the window shakes: the line stays on the reader's page, hidden in the game, and is not said again");
+  for (int i = 0; i < 50; i++) { s.Seen(); Sleep(8); } Check(!Count("cleared=") && Count(" at=0 canvas=1280,720 size=27 color=ffffffff pen=200,560,27;227,560,27 text=痛い") == 1, "it rests: the line is said once more where it stands now, without being taken away");
   Words t(1); t.Put("昼", 200, 560); t.At<int>(0x10c) = 6; t.At<int>(0x11c) = 0x100; current = (std::uintptr_t)t.raw; Logs.clear(); t.Seen(); Check(Logs.empty(), "a text not faded in yet is left as it is");
   t.At<int>(0x9c) = 77; Check(!t.Seen() && Count(" text=昼") == 1, "a line being typed (its characters fade in one by one) is hidden from its first draw");
   Words odd(1); odd.Put("絵", 200, 680)->raw[0xf4] = 1; current = (std::uintptr_t)odd.raw; Check(odd.Seen(), "a line with one of the game's own pictures stays the game's");
