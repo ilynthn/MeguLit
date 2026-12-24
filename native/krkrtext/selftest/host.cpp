@@ -167,7 +167,7 @@ int wmain(int argc, wchar_t **argv) {
  Table["tTJSVariant::~ tTJSVariant()"] = (void *)&V_Free;
  Table["void tTJSVariant::Clear()"] = (void *)&V_Free;
  Table["tTJSVariantType tTJSVariant::Type()"] = (void *)&V_Type;
- Table["tTJSVariantType tTJSVariant::Type() const"] = (void *)&V_Type;
+ // no "Type() const": KiriKiri 2.28.2 has none, and the DLL has to do without it
  Table["iTJSDispatch2 * tTJSVariant::AsObjectNoAddRef() const"] = (void *)&V_AsObj;
  Table["tTJSVariantString * tTJSVariant::AsStringNoAddRef() const"] = (void *)&V_AsStr;
  Table["tTJSVariant & tTJSVariant::operator =(const tTJSVariant &)"] = (void *)&V_Assign;
