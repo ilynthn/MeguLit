@@ -520,6 +520,7 @@ static volatile bool ProfileEmulatorGuestWrite;
  /* source.historyAfterLive of the game profile: false = the rule above; left out = the kernel (the history is sent as before) */
  static volatile bool ProfileHistoryAfterLive=true;
  static bool HistoryCurrent(DateTime lastLive,DateTime now){return (now-lastLive).TotalMilliseconds>=EngineBatchMs;}
+ static bool ScriptWindowSelfTest(){bool kept=ProfileScriptWindow,stood=EngineScriptStopped;try{ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{\"scriptWindow\":true}"));EngineScriptStopped=true;ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{\"scriptWindow\":true}"));if(!EngineScriptStopped)return false;ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{}"));return !EngineScriptStopped;}finally{ProfileScriptWindow=kept;EngineScriptStopped=stood;}}
  /// <summary>HookBridge --self-test: a stream's history is taken when no live line came in this click, not right after one.</summary>
  static bool HistoryCurrentSelfTest(){DateTime now=DateTime.UtcNow;bool kept=ProfileHistoryAfterLive;try{ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{\"historyAfterLive\":false}"));if(ProfileHistoryAfterLive)return false;ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{}"));if(!ProfileHistoryAfterLive)return false;}finally{ProfileHistoryAfterLive=kept;}return HistoryCurrent(DateTime.MinValue,now)&&HistoryCurrent(now.AddMilliseconds(-EngineBatchMs),now)&&!HistoryCurrent(now.AddMilliseconds(-16),now)&&!HistoryCurrent(now,now);}
  /* 2026-11-15 (user group, 1.4.9, 時計仕掛けのレイライン: the reader stayed on old lines with names glued on, "満琉憂緒鍔姫", while the game showed the next line; log: the backlog was opened, its pages came through the same hook's role-0 context, three of them "left the dialogue-less stream" and that context was remembered). The stream the engine itself marks as the displayed dialogue (role 1) is never left for an unmarked context of the same hook. */static bool EngineDialogueSibling(Candidate cur,Candidate sib){return cur!=null&&sib!=null&&cur.role==1&&sib.role==0&&cur.code!=null&&cur.code==sib.code&&cur.tp.addr==sib.tp.addr;}
@@ -2972,6 +2973,8 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
   {bool was=ProfileRgssLines;ProfileRgssLines=d!=null&&d.TryGetValue("rgssLines",out av)&&true.Equals(av);if(was!=ProfileRgssLines)Diagnostic("profile rgssLines "+ProfileRgssLines);if(RgssReady)RgssText();}
   {bool was=ProfileOpenLine;ProfileOpenLine=d!=null&&d.TryGetValue("engineOpenLine",out av)&&true.Equals(av);if(was!=ProfileOpenLine)Diagnostic("profile engineOpenLine "+ProfileOpenLine);}
   {bool was=ProfileScriptWindow;ProfileScriptWindow=d!=null&&d.TryGetValue("scriptWindow",out av)&&true.Equals(av);if(was!=ProfileScriptWindow)Diagnostic("profile scriptWindow "+ProfileScriptWindow);}
+  /* #window gone in the run (advice turned off, the exe hash met a seed): a stop the plugin said before is not the script's any more; kept, it held the stream choice and every write-back for the rest of the run */
+  if(!ProfileScriptWindow&&EngineScriptStopped){EngineScriptStopped=false;Diagnostic("script stop dropped: the profile no longer asks for #window");}
   {bool was=ProfileSettled;lock(KrkrWait)ProfileSettled=d!=null&&d.TryGetValue("profileSettled",out av)&&true.Equals(av);if(was!=ProfileSettled)Diagnostic("profile settled "+ProfileSettled);if(ProfileSettled)KrkrSettled();}
   {bool was=ProfileGlyphTrial;ProfileGlyphTrial=!(d!=null&&d.TryGetValue("glyphTrial",out av)&&false.Equals(av));if(was!=ProfileGlyphTrial)Diagnostic("profile glyphTrial "+ProfileGlyphTrial);}
   string target=d!=null&&d.TryGetValue("textTarget",out av)?Convert.ToString(av):"";
@@ -3531,6 +3534,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
   if(args.Length==1&&args[0]=="--self-test"){
    const string loadFailed="Game could not load LunaHook DLL";
    if(InjectorFailure(loadFailed)==null)return 3;
+   if(!ScriptWindowSelfTest()){Console.Error.WriteLine("FAIL a script stop kept after the profile dropped #window");return 3;}
    Connected=true;
    try{
     if(InjectorFailure(loadFailed)!=null){Console.Error.WriteLine("FAIL late loader result drops an established game connection");return 3;}
