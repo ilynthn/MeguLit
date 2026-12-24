@@ -145,6 +145,7 @@ test('options that are pictures: their words are read at the places the engine s
  read([one]);assert.ok(!r.h.state.hookChoices,'one of them is still fading in: nothing yet');
  read([one,two]);
  assert.deepEqual(r.h.state.hookChoices?.items.map(i=>[i.text,i.x0,i.y0,i.x1,i.y1]),[[one.text,290,203,512,232],[two.text,314,307,487,337]]);
+ assert.equal(r.h.state.hookChoices.drawn,true,'the reading goes over the letters, not on them');
  assert.deepEqual(r.drawn(),[],'the pictures stay the game\'s: no Japanese is drawn over them');
  await r.say(P+'ev=gone id=p0',P+'ev=gone id=p1');assert.equal(r.h.state.hookChoices,null);
 });

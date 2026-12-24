@@ -94,7 +94,7 @@ function picturesRead(h,m){
  if(!n||items.length!==n)return;
  clearTimeout(S.pictureTimer);
  h.engineOptions=h.choiceOptions=h.choiceDisplayOptions=items.map(i=>String(i.text));h.choiceScriptItems=null;h.choice??=h.newChoiceCapture?.();
- h.choiceBoxes(m);
+ h.choiceBoxes({...m,drawn:true});/* the boxes are the letters the player sees: a reading stays off them (choice-overlay.js rubyRows) */
 }
 /* the row is removed: its text leaves the screen and its id is free */
 function drop(h,S,key){
