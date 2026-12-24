@@ -541,15 +541,26 @@ function restoreWord(db,id) {
   // Native Final snapshots use canonical fields; legacy trash remains preserved
   // until its fuller word/tag/review snapshot adapter is migrated.
   if(!snapshot.word?.original)throw Error('LEGACY_TRASH_ADAPTER_PENDING');
-  const w=snapshot.word;
+  const w=snapshot.word;let wordId=w.id;
   db.exec('BEGIN IMMEDIATE');
   try {
-    db.prepare('INSERT INTO vocabulary VALUES (?,?,?,?,?,?,?,?)').run(w.id,w.spelling,w.reading,w.definitions,w.status,w.created_at,w.image,w.original);
-    const add=db.prepare('INSERT INTO examples VALUES (?,?,?,?,?,?,?,?,?)');
-    for(const e of snapshot.examples || [])add.run(e.id,e.word_id,e.game_id,e.text,e.translation,e.highlight_start,e.highlight_end,e.created_at,e.original);
+    /* Saved again since: the word in the list stays and gets back its level and its other examples. */
+    const now=db.prepare('SELECT spelling,reading FROM vocabulary WHERE id=?').get(w.id),again=now?.spelling===w.spelling&&now.reading===w.reading;
+    /* SQLite gives the id of a deleted last row to the next one saved, so the id can belong to something else: then it gets a new one. */
+    if(!again)wordId=Number(db.prepare('INSERT INTO vocabulary VALUES (?,?,?,?,?,?,?,?)').run(now?null:w.id,w.spelling,w.reading,w.definitions,w.status,w.created_at,w.image,w.original).lastInsertRowid);
+    else db.prepare('UPDATE vocabulary SET status=max(status,?),image=COALESCE(image,?) WHERE id=?').run(w.status,w.image,wordId);
+    const add=db.prepare('INSERT INTO examples VALUES ((SELECT ?1 WHERE NOT EXISTS(SELECT 1 FROM examples WHERE id=?1)),?,?,?,?,?,?,?,?)');
+    /* the same line of the same game or book; a synced example keeps the title of a game this PC does not have */
+    const key=e=>{let o={};try{o=JSON.parse(e.original)||{};}catch{}return JSON.stringify([e.text,e.game_id||'',e.game_id?'':o.game||'',o.bookId||'']);};
+    const have=new Map(db.prepare('SELECT * FROM examples WHERE word_id=?').all(wordId).map(e=>[key(e),e])),fill=db.prepare('UPDATE examples SET translation=?,original=? WHERE id=?');
+    for(const e of snapshot.examples || []){
+      const same=have.get(key(e));
+      if(!same)add.run(e.id,wordId,e.game_id,e.text,e.translation,e.highlight_start,e.highlight_end,e.created_at,e.original);
+      else if(!same.translation&&e.translation)fill.run(e.translation,e.original,same.id);
+    }
     db.prepare('DELETE FROM word_trash WHERE id=?').run(id);db.exec('COMMIT');
   }catch(error){db.exec('ROLLBACK');throw error;}
-  return {restored:w.id};
+  return {restored:wordId};
 }
 /* The JMdict entry for a word met in reading: its dictionary form first, then the normalized form. */
 // E457 lookup_exact entries as dictionary-page rows: first spelling, all readings, one definition per line.
