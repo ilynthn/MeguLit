@@ -463,7 +463,7 @@ class HookNative{
     is a settings page's preview or a title, not a line. `ran`: the script went on for a second without a character on the message path; a
     game that draws its story another way spoke in that second, and those lines are taken now. A line already up is not touched */
  scriptState(stopped,ran){this.scriptStopped=stopped;const kept=this.stoppedLines||[];this.stoppedLines=[];if(stopped)return;if(ran)for(const x of kept)if(this.now()-x.at<=1300)this.source(x.m,x.name);}
- dialogState(visible){this.engineDialog=visible;this.engineDialogAt=this.now();if(visible&&this.boxBlink){const b=this.boxBlink;this.boxBlink=null;clearTimeout(b.timer);this.trace('line kept as dialogue: the text window was hidden only for a moment');for(const x of b.lines)this.source(x.m,x.name);}}
+ dialogState(visible){if(visible&&this.engineDialog!==true)this.engineOpenedAt=this.now();this.engineDialog=visible;this.engineDialogAt=this.now();if(visible&&this.boxBlink){const b=this.boxBlink;this.boxBlink=null;clearTimeout(b.timer);this.trace('line kept as dialogue: the text window was hidden only for a moment');for(const x of b.lines)this.source(x.m,x.name);}}
  // Keep learned page layout across a transport loss, but never join new text
  // to an unconfirmed line, or suppress a fresh redraw as an old duplicate.
  retireLine(){
@@ -2809,6 +2809,8 @@ class HookNative{
  /* CatSystem2's text plane says when its window opens and closes, the player closing it too (native/megulithook/CS2Plane.h). A picture in
     which only the text box changed is then the hide itself or a box coming back from the backlog, not a closed window. A whole scene that
     changed (a menu over it) is still asked of the picture */
+ /* the window opened after the input the picture's comparison starts from (ms): what changed since is the backlog or the menu going away */
+ textBoxOpenedSince(input){return this.textBoxKnown&&input>0&&this.engineOpenedAt>=input;}
  get textBoxKnown(){return this.profile?.draw?.cs2Plane===true&&this.engineDialog===true;}
  get engineOwnsText(){return this.nitroplusOwnsText||this.n2systemOwnsText||this.aliceOwnsText;}
  get kemcoOwnsText(){return this.textPath?.kemco?.present===true;}

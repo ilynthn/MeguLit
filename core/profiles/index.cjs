@@ -187,7 +187,7 @@ function messageWindow(engine,folder){
   let window;try{window=eng.messageWindow(dir);}catch{}
   const fits=r=>r&&Array.isArray(r.client)&&r.client.length===2&&r.client.every(n=>Number.isInteger(n)&&n>0&&n<=16384)&&
    [r.x,r.y,r.w,r.h].every(Number.isInteger)&&r.x>=0&&r.y>=0&&r.w>=40&&r.h>=12&&r.x+r.w<=r.client[0]&&r.y+r.h<=r.client[1];
-  const value=fits(window?.dialogueArea)&&fits(window.speakerArea)?window:null;
+  const value=fits(window?.dialogueArea)&&(window.noSpeaker===true||fits(window.speakerArea))?window:null; // noSpeaker: this window has no text for the name (a picture)
   windowMemo.set(key,{stamp,value});if(windowMemo.size>64)windowMemo.delete(windowMemo.keys().next().value);
   return value&&clone(value);
  }catch{return null;}
@@ -268,7 +268,7 @@ function profileFor(input={}){input=input||{};const hit=findGame(input);const ga
   const window=messageWindow(engine,input.folder);
   if(window){
    s.placement.dialogueArea=window.dialogueArea;
-   s.placement.speakerArea=window.speakerArea;
+   s.placement.speakerArea=window.speakerArea||null;
    if(!owners.has('hide.glyphTrial')&&s.hide.glyphTrial===null)s.hide.glyphTrial=false;
   }
  }

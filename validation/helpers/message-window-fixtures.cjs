@@ -49,4 +49,18 @@ function legacy(dir,x=140){
  const entry=Buffer.concat([u(data.length),u(0),Buffer.from('LegacyGame.lua\0','utf16le')]);
  fs.writeFileSync(path.join(dir,'Script.arc'),Buffer.concat([u(1),u(entry.length),entry,data]));
 }
-module.exports={cs2,legacy};
+// A window as a game in several languages has it: another order of columns, two text objects under one header, the frames in the
+// second picture of the window and in a pack named after what is in it, a counter kept before the position is chosen.
+function cs2Languages(dir,layout=[]){
+ cs2(dir);fs.rmSync(path.join(dir,'image01.int'));
+ archive(dir,'config','meswnd01.xml',Buffer.from('<document><default><mes><script>window.fes</script><img00>base.hg3</img00><img01>parts.hg3</img01></mes></default></document>'));
+ const lines=['#MACRO','PX 0','PY 460','#DEFINE','PLANE pl','STRING8 str','STRING8 strsub',
+  '#OBJECT SIZE2 VRAM POS2 DISP PRI','pl $str901:0 0,0 $str901:0 0 60000',
+  '#OBJECT SIZE2 VRAM POS2 DISP PRI PARENT','str $str901:10 0,5768 $str901:10 0 60300 pl','strsub $str901:10 0,5968 $str901:10 0 60500 pl',
+  '#STRLAYOUT',...layout,'str reset',
+  '#MES_SHIFT','\\130 = \\0','if (\\0==0)','\\94 = PX','\\95 = PY','else','\\94 = PX','\\95 = \\2','endif','pl pos \\94 \\95'];
+ const script=Buffer.from(lines.join('\r\n')),pack=zlib.deflateSync(script);
+ archive(dir,'fes','window.fes',Buffer.concat([Buffer.from('FES\0'),u(pack.length),u(script.length),u(0),pack]));
+ archive(dir,'image_sys','parts.hg3',Buffer.concat([Buffer.from('HG-3'),u(12),u(768),u(0),u(10),Buffer.from('stdinfo\0'),u(0),u(40),u(780),u(110),u(32),u(250),u(120),u(1600),u(350),u(1),u(0),u(0)]));
+}
+module.exports={cs2,cs2Languages,legacy};

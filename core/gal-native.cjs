@@ -90,7 +90,7 @@ class GalNative {
       if(message.type==='bound'&&message.gameExecutable){const key=require('./game-handoff.cjs').recordHash(this.layout.root,message.gameExecutable);if(key)message.gameStyleKey=key;}
       /* Cardinal's tape: the session's bridge records, in memory, for the replay after the session (core/cardinal/tape.cjs) */
       cardinalTape.record('gwb',message);
-      if(this.staleScene(message))return;
+      if(this.staleScene(message)){if(this.openedScene(message))this.send({type:'dialogSceneLine'});/* the probe looks at the picture afresh, so a menu over it is still seen */return;}
       this.visualEvent(message);
       if(message.type==='sceneBack')return;
       if(message.type==='hookVisual'){this.controller.visual(message);return;}
@@ -199,7 +199,8 @@ class GalNative {
   /* what the picture says about the dialogue window, not taken: the engine says it itself (core/hook-native.cjs windowKnown; it knows its
      window, not a page the player opened over it: message.page), or an engine's own
      observer has a newer word (core/profiles/engines/nitroplus.cjs) */
-  staleScene(message){return message.type==='dialogScene'&&(this.hooks?.windowKnown===true&&message.page!==true||message.visible===false&&message.box===true&&this.hooks?.textBoxKnown===true||this.backlogObserver?.staleScene?.(message)===true);}
+  openedScene(message){return message.type==='dialogScene'&&message.visible===false&&this.hooks?.textBoxOpenedSince?.(message.inputAt)===true;}
+  staleScene(message){return message.type==='dialogScene'&&(this.hooks?.windowKnown===true&&message.page!==true||message.visible===false&&message.box===true&&this.hooks?.textBoxKnown===true||this.openedScene(message)||this.backlogObserver?.staleScene?.(message)===true);}
   preview(value) { if(this.stopped)return; /* 2026-11-16 Alt+T (user video, 死に逝く君、館に芽吹く憎悪): the route (hookProfile) belongs to HookControl; a page snapshot taken before the embed was restored sent 'read' back and switched embedding off */this.previewPreferences=cleanGal({...value,...this.hookPrefs(),hookProfile:this.preferences.hookProfile,hookHideNames:this.preferences.hookHideNames===true});this.send({type:'configure',...this.previewPreferences});this.hooks.configure(this.previewPreferences,this.state);this.compositor?.configure(this.previewPreferences,this.state);this.placement?.configure(this.previewPreferences,this.state);this.styleSync.configure(this.previewPreferences,this.state); }
   /* the Alt+T menu closed: its unsaved values are dropped, the saved preferences (the host's own state) apply again */
   endPreview() { if(this.stopped)return; if(!this.previewPreferences)return;this.previewPreferences=null;this.send({type:'configure',...this.preferences});this.hooks.configure(this.preferences,this.state);this.compositor?.configure(this.preferences,this.state);this.placement?.configure(this.preferences,this.state);this.styleSync.configure(this.preferences,this.state); }
