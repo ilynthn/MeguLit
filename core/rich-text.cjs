@@ -4,11 +4,12 @@
    Rich-text markup the game's text renderer reads (TextMeshPro, uGUI, Unity IMGUI) is layout, never script: it is taken out
    before any line reaches the reader, the translator or the dedup keys, whatever engine the stream came from. Only tags of
    that markup are touched (a known tag name, or TMP's <#rrggbb> colour), so 「<3」, 「a < b」 or 「<<…>>」 stay as they are.
+   <speed=0.18> is a typewriter component's own tag for how fast the letters come, written into the same string.
    <br> is a line break, <sprite…> an inline picture (no text), <noparse>…</noparse> keeps what it holds literally. */
 const TAGS = [
   'align', 'allcaps', 'alpha', 'b', 'br', 'color', 'colour', 'cspace', 'font', 'font-weight', 'gradient', 'i', 'indent',
   'line-height', 'line-indent', 'link', 'lowercase', 'margin', 'margin-left', 'margin-right', 'mark', 'material', 'mspace',
-  'nobr', 'page', 'pos', 'quad', 'rotate', 's', 'size', 'smallcaps', 'space', 'sprite', 'strikethrough', 'style', 'sub', 'sup',
+  'nobr', 'page', 'pos', 'quad', 'rotate', 's', 'size', 'smallcaps', 'space', 'speed', 'sprite', 'strikethrough', 'style', 'sub', 'sup',
   'u', 'underline', 'uppercase', 'voffset', 'width',
 ];
 const TAG = new RegExp('</?(?:' + TAGS.map(t => t.replace(/-/g, '\\-')).join('|') + ')(?:\\s*=\\s*[^<>\\r\\n]*|\\s+[^<>\\r\\n]*)?\\s*/?>|</?#[0-9A-Fa-f]{3,8}>', 'gi');
