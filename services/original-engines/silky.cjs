@@ -12,6 +12,8 @@
                    offset}; packed entries LZSS
      AI5WIN .arc   i32 count, count × {name[n] XOR k, u32 size ^ a, u32 offset ^ b}; n is 0x14 / 0x1E / 0x20 / 0x100 and
                    k / a / b are recovered from the first two entries (GARbro GuessSchemes); .mes entries LZSS
+     indexed .arc  the programs with Unicode scripts (E701): u32 index length, entries with names of their own length, see
+                   indexedList; packed entries LZSS
      .mes          Silky: u32 n1, u32 n2, (n1 + n2) offsets, then code; AI6WIN: u32 n, n offsets, then code. One-byte
                    opcodes; 0x0A / 0x0B carry the text as C strings (Silky's 0x0A packs hiragana: a byte below 0x81 is the
                    Shift-JIS code 0x829E + byte), 0x33 pushes a string (choices, names and file names).
@@ -37,6 +39,13 @@ function ai6List(file){const size=kit.size(file),h=kit.head(file,4);if(h.length<
   const sz=idx.readUInt32BE(p+0x104),unpacked=idx.readUInt32BE(p+0x108),offset=idx.readUInt32BE(p+0x10c);if(offset<4+count*0x110||offset+sz>size)return null;
   out.push({name:kit.SJIS.decode(raw.subarray(0,n)),offset,size:sz,unpacked,packed:sz!==unpacked});}
  return out;}
+/* the later programs: u32le length of the index, entries {u8 n, name[n] (byte j minus (n - j)), u32be size, u32be unpacked, u32be offset} */
+function indexedList(file){const size=kit.size(file),h=kit.head(file,5);if(h.length<5)return null;const length=h.readUInt32LE(0);if(length<14||length>0x4000000||4+length>size||!h[4])return null;
+ const idx=kit.readAt(file,4,length),out=[];
+ for(let p=0;p<length;){const n=idx[p++];if(!n||p+n+12>length)return null;const raw=Buffer.from(idx.subarray(p,p+n));for(let j=0;j<n;j++){raw[j]=(raw[j]+n-j)&255;if(raw[j]<0x20)return null;}p+=n;
+  const sz=idx.readUInt32BE(p),unpacked=idx.readUInt32BE(p+4),offset=idx.readUInt32BE(p+8);p+=12;if(offset<4+length||offset+sz>size)return null;
+  out.push({name:kit.SJIS.decode(raw),offset,size:sz,unpacked,packed:sz!==unpacked});}
+ return out;}
 function ai5List(file){const size=kit.size(file),h=kit.head(file,4);if(h.length<4)return null;const count=h.readInt32LE(0);if(count<2||count>100000)return null;
  for(const nl of [0x14,0x1e,0x20,0x100]){const dataAt=(nl+8)*count+4;if(dataAt>size)continue;const idx=kit.readAt(file,4,dataAt-4);
   const nameKey=idx[nl-1],firstSize=idx.readUInt32LE(nl),firstOff=idx.readUInt32LE(nl+4),offKey=(dataAt^firstOff)>>>0;if(nl+8+nl+8>idx.length)continue;
@@ -53,11 +62,11 @@ function ai5DatList(file){const size=kit.size(file),h=kit.head(file,0x24);if(h.l
 /* every archive kind of the family, tried in order: [{kind, list}] */
 function listAny(file){const head=kit.head(file,4).toString('latin1');
  if(head==='IFLS'){const l=kit.table(file,IFL);return l?{kind:'ifl',list:l}:null;}
- for(const [kind,fn] of [['ai6',ai6List],['silky',f=>kit.table(f,SILKY_ARC)],['ai5',ai5List],['ai5',ai5DatList]]){let l=null;try{l=fn(file);}catch{l=null;}if(l&&l.length)return {kind,list:l};}
+ for(const [kind,fn] of [['ai6',ai6List],['indexed',indexedList],['silky',f=>kit.table(f,SILKY_ARC)],['ai5',ai5List],['ai5',ai5DatList]]){let l=null;try{l=fn(file);}catch{l=null;}if(l&&l.length)return {kind,list:l};}
  return null;}
 function readEntry(file,kind,e){const b=kit.readAt(file,e.offset,e.size);
  if(kind==='ifl'){if(b.length>12&&b.toString('latin1',0,4)==='CMP_'&&!/\.grd$/i.test(e.name))return kit.lzss(b.subarray(12),b.readUInt32LE(4),{fill:0x20});return b;}
- if(kind==='ai6')return e.packed?kit.lzss(b,e.unpacked):b;
+ if(kind==='ai6'||kind==='indexed')return e.packed?kit.lzss(b,e.unpacked):b;
  if(kind==='ai5')return e.packed?kit.lzss(b):b;
  return b;}
 
@@ -142,13 +151,21 @@ function ai5Parse(b){
 function mesStrings(w){
  return w.strs.map(x=>({...x,bytes:w.name==='silky'&&x.op===0x0a?unpackHiragana(x.bytes):x.bytes}));
 }
-function parse(buf){const b=Buffer.isBuffer(buf)?buf:Buffer.from(buf),w=walk(b);
+/* the text of a program with Unicode scripts stands beside the script, a table per scene and language (<scene>_J.MAP): u32 count,
+   count × {u32 id, u32 offset}, UTF-16 strings that end in 0. "\\n" breaks the line, "\\r" stands on both sides of a reading, "\\i" turns italics on and off */
+function mapLines(b){if(b.length<12)return null;const n=b.readUInt32LE(0),from=4+n*8;if(!n||n>100000||from+2>b.length||b.readUInt32LE(8)!==from)return null;
+ const out=[];for(let i=0;i<n;i++){const at=b.readUInt32LE(8+i*8);let end=at;if(at<from||at>=b.length||at&1)return null;while(end+1<b.length&&b.readUInt16LE(end))end+=2;
+  const line=b.toString('utf16le',at,end).replace(/\\r.*?\\r/g,'').replace(/\\n/g,'\n').replace(/\\i/g,'').trim();if(line)out.push(line);}
+ return out;}
+function parse(buf){const b=Buffer.isBuffer(buf)?buf:Buffer.from(buf),told=mapLines(b);if(told)return {lines:told,anchors:[]};
+ const w=walk(b);
  if(!w){const a=ai5Parse(b);return a?{lines:a.lines,anchors:a.anchors}:{lines:kit.decodeRuns(b),anchors:[]};}/* AI5WIN, then unknown versions: the generic scan */
  const strs=mesStrings(w),dec=kit.decoder(strs.map(x=>x.bytes)),lines=[],anchors=[];
  for(const x of strs){if(!x.bytes.length)continue;if(!x.bytes.some(c=>c>=0x80)){anchors.push(x.bytes.toString('latin1'));continue;}const s=kit.trimBoth(dec.decode(x.bytes));if(s)lines.push(s);}
  return {lines,anchors};}
 
 function mesScene(b,name){
+ if(mapLines(b))return null;/* a table of texts: who speaks and what follows is in the script, by number */
  const {add}=require('./semantic-rows.cjs'),model={name,records:[],choices:[]};
  const w=walk(b,true),script=w?{raw:w.strs,text:mesStrings(w),actions:w.actions}:ai5Strings(b,true);
  if(!script)return null;
@@ -193,7 +210,7 @@ function mesScene(b,name){
 }
 
 /* ---- engine ----------------------------------------------------------------------------------------------------- */
-const MES=/\.mes$/i;
+const MES=/\.mes$|^(?!name_|font_).+_j\.map$/i;
 function archives(dir){return kit.files(dir,{name:/\.(arc|ifl|dat)$/i}).filter(f=>{const a=listAny(f);return a&&a.list.some(e=>MES.test(e.name));});}
 function scenes(dir){const out=new Map();
  for(const a of archives(dir)){const {kind,list}=listAny(a);for(const e of list)if(MES.test(e.name)){const n=path.posix.basename(e.name.replace(/\\/g,'/'));out.set(n.toLowerCase(),{name:n,read:()=>readEntry(a,kind,e)});}}
@@ -202,5 +219,7 @@ function scenes(dir){const out=new Map();
 function archiveEntries(file){const a=listAny(file);if(!a)return null;const out=[];
  for(const e of a.list)if(MES.test(e.name))out.push({name:path.posix.basename(e.name.replace(/\\/g,'/')),read:()=>readEntry(file,a.kind,e)});
  return out.length?out:null;}
+/* a folder of the programs with Unicode scripts (services/original-engines/registry.cjs) */
+const indexed=dir=>kit.files(dir,{name:/^script\.arc$/i}).some(f=>{try{return !!indexedList(f)?.some(e=>/\.mes$/i.test(e.name));}catch{return false;}});
 const engine={id:'silky',hint:'mes.arc（*.mes）',scenes,archiveEntries,archives:scenes,sources:dir=>[...archives(dir),...kit.files(dir,{name:MES,subs:['','mes'],max:20000})],parse,test:n=>MES.test(n)};
-module.exports={...require('./scenario-events.cjs').semanticReader(engine,mesScene),engine,parse,listAny,readEntry,walk,unpackHiragana,TABLES,ai5Walk,ai5Parse,ai5DatList,AI5};
+module.exports={...require('./scenario-events.cjs').semanticReader(engine,mesScene),engine,parse,listAny,readEntry,walk,unpackHiragana,TABLES,ai5Walk,ai5Parse,ai5DatList,indexedList,indexed,mapLines,AI5};

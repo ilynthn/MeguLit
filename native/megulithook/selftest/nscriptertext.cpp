@@ -33,16 +33,26 @@ static void WindowFlags()
 {
   for (const auto &build : NScripterWindowBuilds)
   {
-    std::vector<uint8_t> bytes[8]; Window code[5], data[4]; int n = 0, m = 0;
-    for (int k = 0; k < 4; k++)
+    std::vector<uint8_t> bytes[4], names[6], loop(build.loopSize); Window code[6], data[6]; int n = 0, m = 0;
+    for (int k = 0; k < 6; k++)
     {
-      if (build.code[k].hex) { bytes[k] = Bytes(build.code[k].hex); code[n++] = {build.code[k].va, bytes[k].data(), bytes[k].size()}; }
-      if (build.data[k].hex) { bytes[4 + k] = Bytes(build.data[k].hex); data[m++] = {build.data[k].va, bytes[4 + k].data(), bytes[4 + k].size()}; }
+      if (k < 4 && build.code[k].hex) { bytes[k] = Bytes(build.code[k].hex); code[n++] = {build.code[k].va, bytes[k].data(), bytes[k].size()}; }
+      if (build.data[k].hex) { names[k] = Bytes(build.data[k].hex); data[m++] = {build.data[k].va, names[k].data(), names[k].size()}; }
     }
+    for (const auto &p : build.parts) if (p.hex) { auto b = Bytes(p.hex); memcpy(&loop[p.va], b.data(), b.size()); }
     auto f = NScripterWindow::Find(code, n, data, m);
     printf("[%s] window\n", build.name);
     Check(f.shown == build.base + build.shown && f.hidden == (build.hidden ? build.base + build.hidden : 0), "the globals of the text window and of its text");
     Check(!NScripterWindow::Find(code, n, data, 0).hidden && !NScripterWindow::Find(nullptr, 0, data, m).shown, "neither is guessed");
+    if (build.lookback)
+    {
+      Window all[6] = {code[0], code[1], code[2], code[3], {build.loop, loop.data(), loop.size()}}; const int at = n;
+      all[at] = {build.loop, loop.data(), loop.size()};
+      f = NScripterWindow::Find(all, at + 1, data, m);
+      Check(f.shown == build.base + build.shown && f.lookback == build.base + build.lookback, "the global of the built-in backlog");
+      for (size_t i = 2; i + 8 <= loop.size(); i++) if (U32(&loop[i]) == f.lookback && loop[i - 2] == 0xc7 && !U32(&loop[i + 4])) { loop[i + 4] = 1; break; }
+      Check(!NScripterWindow::Find(all, at + 1, data, m).lookback, "another routine that sets it: unknown");
+    }
     auto other = bytes[0]; const uint32_t g = f.shown + 4;
     for (size_t i = 0; i + 4 <= other.size(); i++) if (U32(&other[i]) == f.shown) memcpy(&other[i], &g, 4);
     code[n] = {1, other.data(), other.size()};
@@ -141,6 +151,12 @@ int main()
     Check(same, "cell and select routines, their convention and the grid's globals");
     Check(c.pitchX == f.pen.pitchX && c.originX == f.pen.originX && c.pitchY == f.pen.pitchY && c.originY == f.pen.originY && c.canvasW == f.pen.canvasW && c.screenH == f.pen.canvasH, "the options stand on the text's own grid");
     auto without = [&](int skip) { Window bw[5]; int m = 0; for (int k = 0; k < n; k++) if (k != skip) bw[m++] = w[k]; Choice x; return !FindChoice(bw, m, &x, &why); };
+    {
+      const auto script = Bytes(build.script), menu = Bytes(build.menu);
+      Check(ScriptCall(script.data() + script.size(), f.pen) && !ScriptCall(menu.data() + menu.size(), f.pen), "a choice of the script is told from the right-click menu by its call of select");
+      auto bad = script; bad[bad.size() - 5] = 0xff;
+      Check(!ScriptCall(bad.data() + bad.size(), f.pen), "not a direct call: not a choice of the script");
+    }
     Check(without(cell), "no grid conversion, no cell routine");
     Check(without(select), "no caller of cell, no select");
     {
@@ -295,7 +311,7 @@ int main()
     HFONT big = CreateFontA(-72, 36, 0, 0, FW_BOLD, 0, 0, 0, SHIFTJIS_CHARSET, 0, 0, ANTIALIASED_QUALITY, FIXED_PITCH, "");
     HGDIOBJ stock = SelectObject(dc, big); page.Font(dc); SelectObject(dc, stock); DeleteObject(big);
     const char bar[] = "\x81\xa1"; // a filled square
-    page.Add(bar, 2, 100, 200, RGB(255, 0, 0)); page.Add(bar, 2, 100, 200, RGB(255, 0, 0)); page.Add(bar, 2, 126, 200, RGB(0, 255, 0)); page.Add(bar, 2, 60, 300, RGB(255, 255, 255), 1);
+    page.Add(bar, 2, 100, 200, RGB(255, 0, 0)); page.Add(bar, 2, 100, 200, RGB(255, 0, 0)); page.Add(bar, 2, 126, 200, RGB(0, 255, 0)); page.Add(bar, 2, 60, 300, RGB(255, 255, 255), 1, 7);
     Check(page.count == 3 && page.font.lfHeight == -72, "the second, bold draw of a character is the same mark; the font is the game's");
     auto box = [&](int x0, int y0, int x1, int y1, COLORREF c) { GdiFlush(); int k = 0; for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) k += GetPixel(dc, x, y) == c; return k; };
     NScripterGive::Pen pen;
@@ -308,9 +324,10 @@ int main()
     Check(seen.n == 3 && kept && NScripterGive::Gone(dc, seen), "the game painting over it is noticed");
     NScripterGive::Draw(page, page.count, dc, 1280, 960, pen);
     Check(box(200, 400, 252, 452, RGB(255, 0, 0)) > 240, "a client twice the canvas: twice the place and the size");
-    page.Drop(true); const bool noMenu = page.count == 2 && !page.marks[0].id;
-    page.Drop(false);
-    Check(noMenu && !page.count, "a closed menu leaves the dialogue; a turned page leaves nothing");
+    page.DropMenu(8); const bool other = page.count == 3;
+    page.DropMenu(7); const bool noMenu = page.count == 2 && !page.marks[0].id;
+    page.Drop();
+    Check(other && noMenu && !page.count, "a closed menu leaves the dialogue; a turned page leaves nothing");
     SelectObject(dc, was); DeleteObject(bmp); DeleteDC(dc);
   }
   printf("NScripter text: %d failure(s)\n", Failures);

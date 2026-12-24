@@ -39,10 +39,11 @@ function stage(profile){
  return {st:h.st,kag:h.kag,L,drawn,reports:h.reports,say,
   /* KAG3: [r] goes to the next row; beginHyperLink sets inLink to 0 for every link, endHyperLink puts it back to -1 and counts the link in numLinks */
   option(i,text){L.lineLayerPos=0;L.lineLayerOriginY=ll.top=44*(i+1);L.inLink=0;L.numLinks=i;say(text);L.inLink=-1;L.numLinks=i+1;},
-  chars:()=>h.reports.filter(r=>r.startsWith('ToMe_CHARS ')),tick:n=>{for(let i=0;i<n;i++)h.st.vis();}};
+  /* sentences told whole; what is told while one is typed (#typed) is hidden-line-on-page.test.cjs's */
+  chars:()=>h.reports.filter(r=>r.startsWith('ToMe_CHARS ')&&!r.includes(' typing=1 ')),tick:n=>{for(let i=0;i<n;i++)h.st.vis();}};
 }
 /* the options page as the script runs it: question, options, [s] */
-function optionsPage(profile){const s=stage(profile);s.say(QUESTION);OPTIONS.forEach((o,i)=>s.option(i,o));s.kag.inSleep=true;s.tick(4);return s;}
+function optionsPage(profile,options=OPTIONS){const s=stage(profile);s.say(QUESTION);options.forEach((o,i)=>s.option(i,o));s.kag.inSleep=true;s.tick(4);return s;}
 
 test('the key: on for a KiriKiri game nobody calibrated, off for a seeded one and every other engine; it reaches the plug-in as #linenowait',()=>{
  assert.equal(Profiles.get(uncalibrated(),'page.lineWithoutWait',null),true);
@@ -103,6 +104,30 @@ test('on the window: the question is drawn in its place and 翻译暂不可用 l
   /* the options, as the game drew them: rows of 28 px glyphs */
   const options=s.chars().map(TP.parseChars).filter(r=>r.role==='choice').map(r=>[Math.min(...r.rects.map(q=>q[0])),Math.min(...r.rects.map(q=>q[1])),Math.max(...r.rects.map(q=>q[0]+q[2])),Math.max(...r.rects.map(q=>q[1]+q[3]))]);
   for(const o of options)assert.ok(out.row[2]<=o[0]||out.row[0]>=o[2]||out.row[3]<=o[1]||out.row[1]>=o[3],'the row lies on an option '+JSON.stringify(o)+' '+seen);
+ }finally{await browser.close();}
+});
+
+/* 2026-12-25: the options fill the box down to its edge, and the translation is longer than what is left of the question's row: it went on
+   over the first options, where their own translations stand */
+test('on the window: a long translation of the question takes no option\'s row; it stays by the question and scrolls',{skip:!chromium&&'playwright-core unavailable',timeout:60000},async()=>{
+ const profile=uncalibrated(),options=[...OPTIONS,'川へ行く','町へ行く','家へ帰ろうか'],s=optionsPage(profile,options),{page:sent}=pages(s.chars(),profile);
+ const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
+ try{
+  const page=await browser.newPage({viewport:{width:1280,height:720}});
+  await page.setContent('<body class="megulit-gal-bound megulit-ui-translation"><div class="sentence-window"></div></body>');
+  await page.evaluate(keys=>{window.MeguLitProfile={get:(k,d)=>k in keys?keys[k]:d};
+   window.__megulitChinese={galStatus(){},galLayoutInfo:()=>({clientX:0,clientY:0,clientWidth:1280,clientHeight:720,workBottom:720})};},
+   Object.fromEntries(['page.engineRows','page.engineRowsFit','page.pageVerdict','page.rowContinues','placement.translationAboveFirst'].map(k=>[k,Profiles.get(profile,k,false)])));
+  for(const f of ['island-page.js','hook-reader.js','text-place.js'])await page.addScriptTag({path:path.join(root,'web','reader','modules',f)});
+  const out=await page.evaluate(({sent,QUESTION})=>{const b=window.__megulitChinese;
+   b.textPlaceMode({on:true,game:'1'});b.galStatus({hookActive:true,hookSource:QUESTION,hookSourceEngine:'krkr',hookSourceLine:1,hookSequence:1});
+   const row=document.createElement('div');row.className='megulit-cn-row';row.textContent='往哪边走好呢？这条路通向海边，那条路通向山里，天快黑了，得赶紧决定才行。'.repeat(4);document.querySelector('.megulit-hook-reader').append(row);
+   b.textPlacePage(sent);
+   return new Promise(r=>setTimeout(()=>{const q=row.getBoundingClientRect();r({row:[q.left,q.top,q.right,q.bottom],scroll:row.hasAttribute('data-scroll'),all:row.scrollHeight>row.clientHeight});},800));},{sent,QUESTION});
+  const seen=JSON.stringify(out),tops=s.chars().map(TP.parseChars).filter(r=>r.role==='choice').map(r=>Math.min(...r.rects.map(q=>q[1])));
+  assert.equal(new Set(tops).size,options.length);
+  assert.ok(out.row[3]>out.row[1],seen);assert.ok(out.row[3]<=Math.min(...tops)+1,'it reaches the rows of the options '+Math.min(...tops)+' '+seen);
+  assert.ok(out.scroll&&out.all,'the rest comes with the wheel '+seen);
  }finally{await browser.close();}
 });
 

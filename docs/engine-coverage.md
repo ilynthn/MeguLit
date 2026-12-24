@@ -65,7 +65,7 @@ MeguLit 对一款游戏的支持分三层：
 | Tmr-Hiro ADV | 40 | 39 | 29 | 🆕（.pac 索引自洽即认） | 🆕 tmrhiro.cjs：.pac（v1/v2）+ srp 指令流（半字节互换、“姓名,正文”、选项） | ⚪ | .pac 无魔数；TextScript（无扩展名）无可靠识别特征未做 |
 | FVP (FAVORITE) | 36 | 36 | 22 | 🆕 | ✅ <名>.hcb | ✅ | 原来有读取器但库里是未知引擎 |
 | Godot | 61 | 35 | 35 | 🆕 | ❌ | ⚪（LunaHook64 有 Godot2_x64） |  |
-| rUGP (âge) | 34 | 33 | 7 | 🆕 | ❌ | ⚪ |  |
+| rUGP (âge) | 34 | 33 | 7 | 🆕 | ❌ | ◎ | 没校准过的游戏由 `RugpBody.h` 藏原文、报每个字的位置（只对过 rUGP 5.7），见 [engine-rugp-embed.md](engine-rugp-embed.md) |
 | Interheart FPK | 33 | 33 | 0 | 🆕（.fpk 索引自洽即认） | 🟡 interheart.cjs：.fpk 三种索引 + FPK 2.00 + ZLC2 按规格做实，剧本语法无公开资料 → 通用文本扫描 | ⚪ | 需实物确认剧本语法 |
 | SakanaGL | 32 | 32 | 32 | 🆕（sakanagl.dll） | ❌ | ✅（LunaHook 有 sakanagl hook） | 2016 后 32 |
 | Diesel Engine | 31 | 31 | 27 | ❌（Nitro+ NPK 条目可能已认出） | ❌ 需实物（E666） | ⚪ |  |

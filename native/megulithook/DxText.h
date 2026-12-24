@@ -9,6 +9,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "BodyAway.h"
 #include "MinHook.h"
 #include "DxTextSig.h"
 #include "EngineBodyRows.h"
@@ -153,15 +154,7 @@ static bool Install(bool (*take)(const Piece &)) {
   return MH_CreateHook(at, (void *)Gate, &Original) == MH_OK && MH_EnableHook(at) == MH_OK;
 }
 
-// the main loop of every DxLib game looks for window messages once a frame
-static void (*Pump)() = nullptr; static decltype(&PeekMessageA) PeekA = nullptr; static decltype(&PeekMessageW) PeekW = nullptr;
-static BOOL WINAPI OnPeekA(LPMSG m, HWND w, UINT a, UINT b, UINT f) { if (Pump) Pump(); return PeekA(m, w, a, b, f); }
-static BOOL WINAPI OnPeekW(LPMSG m, HWND w, UINT a, UINT b, UINT f) { if (Pump) Pump(); return PeekW(m, w, a, b, f); }
-static bool InstallPump(void (*pump)()) {
-  Pump = pump;
-  return MH_CreateHook((void *)&PeekMessageA, (void *)OnPeekA, (void **)&PeekA) == MH_OK && MH_CreateHook((void *)&PeekMessageW, (void *)OnPeekW, (void **)&PeekW) == MH_OK &&
-    MH_EnableHook((void *)&PeekMessageA) == MH_OK && MH_EnableHook((void *)&PeekMessageW) == MH_OK;
-}
+using BodyAway::Pump; using BodyAway::InstallPump; // the main loop of every DxLib game looks for window messages once a frame
 static bool Foreground() { DWORD pid = 0; GetWindowThreadProcessId(GetForegroundWindow(), &pid); return pid == GetCurrentProcessId(); }
 }
 #endif

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // NeXAS (the UTF-8 builds, 2024 on), x86: the class every text on the screen is made of. The program keeps its C++ class names, so the
 // class is found by its name and checked by what its code reads; the message window's current text is the global its own code asks for
-// "already read". Five programs of 2024 and 2025 have the same layout (tools/engine-sigs/nexas-body.cjs reads the same bytes).
+// "already read". Six programs of 2024 and 2025 have the same layout (tools/engine-sigs/nexas-body.cjs reads the same bytes).
 //   CString  [0] end  [1] update  [2] draw(graphics, dx, dy), thiscall
 //     +4 picture  +28 x  +2c y  +9c what it is doing  +a0 +a4 characters (CChar *)  +10c +110 +118 +11c fade  +154 kind  +1bc +1c0 font  +1fd +206 not drawn
 //   CChar    +28 x  +2c y  +40 w  +44 h  +a4 the character before it (0 = the first of a row of readings, or of the text)
@@ -42,7 +42,7 @@ inline bool Find(const Image &m, Hit *hit) {
   for (size_t i = 0; i < 0x280; i++) {
     if (Flag(d + i, 0x1fd) && d[i + 7] == 0x0f && Flag(d + i + 13, 0x206)) off = true;
     if (d[i] == 0x8b && (d[i + 1] & 0xc0) == 0x80 && U32(d + i + 2) == 0xa0) list = true;
-    if (d[i] == 0x03 && (d[i + 1] & 0xc0) == 0x80 && U32(d + i + 2) == 0x1b0) place = true;
+    if ((d[i] == 0x03 || d[i] == 0x8b) && (d[i + 1] & 0xc0) == 0x80 && U32(d + i + 2) == 0x1b0) place = true; // added from memory, or loaded first and added then
     if (d[i] == 0x81 && (d[i + 1] & 0xf8) == 0xb8 && U32(d + i + 2) == 0x9c && Code(m, U32(d + i + 6))) typing = U32(d + i + 6);
   }
   if (!off || !list || !place || !typing) return false;

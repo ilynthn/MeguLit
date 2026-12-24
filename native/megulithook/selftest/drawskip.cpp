@@ -37,6 +37,9 @@ namespace Msg
     Logs++;
   }
 }
+// embed_util.cc: the host has a stream of this hook address switched on
+static bool Host = true;
+bool MeguLitHostHides(uintptr_t) { return Host; }
 #include "../MeguLitDrawSkip.h"
 
 struct VariantString
@@ -65,6 +68,31 @@ static int Empty(hook_context *, uintptr_t *stack)
   int n = text->Ptr->Length;
   stack[9] = (uintptr_t)&EmptyText;
   return n;
+}
+
+// The engine file's side of a call made again: what the "engine" drew, in order; an object the script threw away draws nothing.
+static std::wstring Screen;
+static uintptr_t Gone = 0;
+static bool KeepCall(hook_context *c, uintptr_t *stack, MeguLitDrawSkip::Kept *k)
+{
+  auto text = (Ttstr *)stack[9];
+  if (!text || !text->Ptr || text->Ptr->Length <= 0)
+    return false;
+  k->length = text->Ptr->Length;
+  wcscpy_s(k->text, text->Ptr->LongString ? text->Ptr->LongString : text->Ptr->ShortString);
+#ifndef _WIN64
+  k->x = (int)c->edx, k->y = (int)c->ecx;
+#else
+  k->x = (int)c->rdx, k->y = (int)c->rcx;
+#endif
+  return true;
+}
+static bool AgainCall(const MeguLitDrawSkip::Kept *k)
+{
+  if (k->self == Gone || !MeguLitDrawSkip::Again())
+    return false;
+  Screen += k->text;
+  return true;
 }
 
 static int failures = 0;
@@ -100,6 +128,40 @@ static bool Call(uintptr_t layer, Ttstr *text, bool on, uintptr_t address = Draw
   f.head.stack[9] = (uintptr_t)text;
   MeguLitDrawSkip::Run(address, &f.head, on);
   return f.head.stack[9] == (uintptr_t)&EmptyText;
+}
+
+// One call of a draw that can be made again, at x, y; what the game draws itself lands on the screen too.
+static const uintptr_t KeptAt = 0x5a0000;
+static void Type(uintptr_t layer, int x, int y, const wchar_t *text, bool on)
+{
+  static Frame f;
+  static VariantString s;
+  static Ttstr t;
+  memset(&f, 0, sizeof f);
+  memset(&s, 0, sizeof s);
+  wcscpy_s(s.ShortString, text);
+  s.Length = (int)wcslen(text);
+  t.Ptr = &s;
+#ifndef _WIN64
+  f.head.eax = layer, f.head.edx = x, f.head.ecx = y;
+  f.head.esp = (uintptr_t)&f.head.eflags;
+#else
+  f.head.rax = layer, f.head.rdx = x, f.head.rcx = y;
+  f.head.rsp = (uintptr_t)&f.head.eflags;
+#endif
+  f.head.stack[9] = (uintptr_t)&t;
+  MeguLitDrawSkip::Run(KeptAt, &f.head, on);
+  if (f.head.stack[9] == (uintptr_t)&t)
+    Screen += text;
+}
+// The hide goes off: what the watching thread asks of the game's thread, here at once.
+static std::wstring Off()
+{
+  Screen.clear();
+  Host = false;
+  MeguLitDrawSkip::GiveBack();
+  Host = true;
+  return Screen;
 }
 
 int main()
@@ -145,6 +207,56 @@ int main()
 #endif
     Check(MeguLitDrawSkip::RealStack(&f.head) == &f.head.retaddr, "an inline hook context is the stack itself");
   }
+  // 2026-12-25: the hide goes off. The lock used to go on for LockFor, and no line at all was drawn
+  Host = false;
+  LastLog.clear();
+  Check(!Call(MessageLayer, &TextLine, false), "the host switched the hide off: the next line of the message layer is drawn at once");
+  Host = true;
+  Check(Call(MessageLayer, &TextChar, true), "and is left out again when the hide is on again");
+
+  MeguLitDrawSkip::Register(KeptAt, Self, Empty);
+  MeguLitDrawSkip::Redraws(KeptAt, KeepCall, AgainCall);
+  Type(MessageLayer, 0, 0, L"前", true), Type(MessageLayer, 24, 0, L"の", true), Type(MessageLayer, 0, 30, L"頁", true);
+  Type(MessageLayer, 0, 0, L"今", true), Type(MessageLayer, 24, 0, L"の", true), Type(MessageLayer, 0, 30, L"頁", false);
+  LastLog.clear();
+  Check(Off() == L"今の頁", "the line that was left out is drawn when the hide goes off, and nothing of the page before");
+  Check(LastLog == "MeguLit_DRAWSKIP drawn n=3", "the host is told that the game's text is drawn again");
+  Check(Off().empty(), "once");
+
+  Type(MessageLayer, 0, 0, L"逐", true), Type(NameLayer, 0, 0, L"字", true);
+  Gone = NameLayer;
+  Check(Off() == L"逐", "a layer the script has thrown away since is left alone");
+  Gone = 0;
+
+  Type(MessageLayer, 1, 0, L"縁", true), Type(MessageLayer, 0, 1, L"縁", true), Type(MessageLayer, 0, 0, L"縁", true), Type(MessageLayer, 24, 0, L"取", true);
+  Check(Off() == L"縁縁縁取", "a character drawn several times for its outline is one place of one page");
+  Type(MessageLayer, 0, 0, L"あ", true), Type(MessageLayer, 0, 0, L"あい", true), Type(MessageLayer, 0, 0, L"あいう", true);
+  Check(Off() == L"あいう", "a line drawn whole again for every character is drawn as it stands now");
+  Type(MessageLayer, 300, 0, L"縦", true), Type(MessageLayer, 300, 30, L"書", true), Type(MessageLayer, 260, 0, L"き", true);
+  Check(Off() == L"縦書き", "the next column of vertical text is no new page");
+
+  // the game types on after the hide went off in the middle of a line, before the watching thread came round
+  Type(MessageLayer, 0, 0, L"途", true), Type(MessageLayer, 24, 0, L"中", true);
+  Screen.clear(), LastLog.clear(), Host = false;
+  Type(MenuLayer, 500, 400, L"札", false);
+  Check(Screen == L"途中札", "what was left out comes first");
+  Type(MessageLayer, 48, 0, L"で", false);
+  Check(Screen == L"途中札で", "and the game draws the rest itself");
+  Screen.clear();
+  Type(MessageLayer, 0, 0, L"次", false);
+  Check(Screen == L"次", "the line after is the game's alone");
+  Host = true;
+  Type(MessageLayer, 0, 0, L"古", true);
+  Screen.clear(), LastLog.clear(), Host = false;
+  Type(MessageLayer, 0, 0, L"新", false);
+  Check(Screen == L"新", "a page the game begins itself is not drawn over with the one before");
+  Check(LastLog.find("MeguLit_DRAWSKIP drawn n=") == 0, "drawing by the game itself is reported as well");
+  Host = true;
+  Type(MessageLayer, 0, 200, L"台", true);
+  Gone = MessageLayer, Host = false, LastLog.clear();
+  Type(MenuLayer, 500, 400, L"札", false);
+  Check(LastLog.empty(), "a menu drawn after the hide went off says nothing about the dialogue");
+  Gone = 0, Host = true;
   printf("%d failure(s)\n", failures);
   return failures;
 }

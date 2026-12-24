@@ -63,11 +63,12 @@ test('a two-row translation under a sentence of two rows',{skip:!chromium&&'play
  try{
   await scene('the box has room for both rows: both are shown under the Japanese',[550,705],(m,at)=>{
    assert.ok(m.top>=m.jpBottom-12&&m.rows===2&&!m.scrolls,at);});
-  await scene('room for one row: it stays under the Japanese, the wheel and the hint bring the other',[584,705],(m,at)=>{
-   assert.ok(m.top>=m.jpBottom-12&&m.rows===1&&m.scrolls&&m.more,at);});
+  /* row 16 of 2026-12-25: a place that shows the whole translation (right of the last row) comes before one row of it under the line */
+  await scene('room for one row under it, for all of it right of the last row: all of it there, no wheel',[584,705],(m,at)=>{
+   assert.ok(m.rows===2&&!m.scrolls,at);});
   await scene('no whole row under it: over the line',[625,715],(m,at)=>{
    assert.ok(m.bottom<=m.jpTop&&m.rows===2&&!m.scrolls,at);});
   await scene('a button the engine keeps under the message stays free',[550,705,684],(m,at)=>{
-   assert.ok(m.top>=m.jpBottom-12&&m.bottom<=684+12,at);});
+   assert.ok(m.bottom<=684+12&&!m.scrolls,at);});
  }finally{await browser.close();}
 });

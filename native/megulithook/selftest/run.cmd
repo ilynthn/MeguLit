@@ -30,9 +30,14 @@ echo [32-bit]
 "%TEMP%\megulit-gdihide32\host.exe" || exit /b 1
 echo [64-bit]
 "%TEMP%\megulit-gdihide64\host.exe" || exit /b 1
+rem the kept-picture verdict (LineOver): strings and undrawn lines are no kept picture, a real keeper still is
+cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 gdihide-verdict.cpp /Fe:"%TEMP%\megulit-gdihide32\verdict.exe" /Fo"%TEMP%\megulit-gdihide32\\" /link gdi32.lib user32.lib >nul" || exit /b 1
+"%TEMP%\megulit-gdihide32\verdict.exe" || exit /b 1
 for %%D in (MeguLitHook32.dll MeguLitHook64.dll) do (
  findstr /m /c:"MeguLit_GDIHIDE armed version=2" "%~dp0..\%%D" >nul && (echo PASS %%D carries MeguLit_GDIHIDE armed version=2) || (echo FAIL %%D lacks the GDI hide version marker & exit /b 1)
 )
+rem hooks inserted by two threads at once: a slot and a stub of their own (main.cc, texthook.cc), 32- and 64-bit
+call "%~dp0run-hookslots.cmd" || exit /b 1
 rem source no-draw (MeguLitDrawSkip.h): the KiriKiri layer DrawText shape, locked message layer, other layers untouched, 32- and 64-bit
 call "%~dp0run-drawskip.cmd" || exit /b 1
 rem uGUI hide (Il2cppUiHide.h): a line set before its stream is switched on is hidden once the stream is on, 32- and 64-bit

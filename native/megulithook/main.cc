@@ -31,7 +31,7 @@ namespace
 	AutoHandle<> mappedFile = INVALID_HANDLE_VALUE,
 				 mappedFile3 = INVALID_HANDLE_VALUE;
 	TextHook (*hooks)[MAX_HOOK];
-	int currentHook = 0;
+	volatile LONG currentHook = 0;
 }
 
 namespace Msg
@@ -394,7 +394,11 @@ void jitaddraddr(uint32_t em_addr, uintptr_t jitaddr, JITTYPE jittype)
 }
 bool NewHook_1(HookParam &hp, LPCSTR lpname, bool silentlyfail = false)
 {
-	if (++currentHook >= MAX_HOOK)
+	/* MeguLit 2026-12-25: hooks are inserted from several threads at once (the engine's own, the pipe's, a hide's watcher). The slot is
+	   this call's alone: with the shared counter read again below, two inserts took one slot, one of them freed the text buffer the
+	   other's live hook went on writing to, and the game ended with a corrupted heap (0xc0000374) */
+	const LONG slot = InterlockedIncrement(&currentHook);
+	if (slot >= MAX_HOOK)
 	{
 		Msg::Log(TR[TOO_MANY_HOOKS]);
 		return false;
@@ -403,11 +407,11 @@ bool NewHook_1(HookParam &hp, LPCSTR lpname, bool silentlyfail = false)
 		strncpy_s(hp.name, lpname, HOOK_NAME_SIZE - 1);
 
 	wcscpy_s(hp.hookcode, HOOKCODE_LEN, HookCode::Generate(hp, GetCurrentProcessId()).c_str());
-	if (!(*hooks)[currentHook].Insert(hp))
+	if (!(*hooks)[slot].Insert(hp))
 	{
 		if (!silentlyfail)
 			Msg::Log(TR[InsertHookFailed], WideStringToString(hp.hookcode).c_str());
-		(*hooks)[currentHook].Clear();
+		(*hooks)[slot].Clear();
 		return false;
 	}
 	else

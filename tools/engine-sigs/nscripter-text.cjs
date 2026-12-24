@@ -178,6 +178,11 @@ function findChoice(image){
  if(hits.length!==1)return {ok:false,reason:hits.length?hits.length+' select routines':cells?'no select routine':'no cell routine'};
  const {canvasH,...hit}=hits[0];return {ok:true,...hit,screenH:canvasH};
 }
+/* who called select, from the bytes up to the return address: the script's commands hand it the text cursor (column and row, loaded
+   right before the call), the right-click menu 0, 0 and its own list */
+const CALL_SPAN=0x1d;
+function scriptCall(bytes,pen){const b=bytes.subarray(-CALL_SPAN);if(b.length<CALL_SPAN||b[b.length-5]!==0xe8)return false;
+ const has=v=>{for(let k=0;k+4<=b.length-5;k++)if(b.readUInt32LE(k)===v)return true;return false;};return has(pen.col)&&has(pen.row);}
 const MAX_DRAWS=8;
 const CHOICE_KEYS=['cell','select','selectEnd','pitchX','originX','pitchY','originY','canvasW','screenH'];
 const rvaChoice=(image,f)=>({registers:f.registers,...Object.fromEntries(CHOICE_KEYS.map(k=>[k,f[k]-image.base]))});
@@ -210,5 +215,5 @@ function tokens(piece,controls=CONTROLS){
 /* the text of the piece: its characters without commands and without ruby readings (Shift-JIS bytes) */
 function textOf(piece,controls=CONTROLS){return Buffer.concat(tokens(piece,controls).filter(t=>t.t==='c'&&!t.reading).map(t=>piece.subarray(t.at,t.at+t.n)));}
 
-module.exports={CONTROLS,CORE,TABLE,RUBY_SPAN,CELL_SPAN,PEN_KEYS,CHOICE_KEYS,findChoice,rvaChoice,find,imageOf,windowsImage,scanFile,rva,tokens,textOf};
+module.exports={CALL_SPAN,scriptCall,CONTROLS,CORE,TABLE,RUBY_SPAN,CELL_SPAN,PEN_KEYS,CHOICE_KEYS,findChoice,rvaChoice,find,imageOf,windowsImage,scanFile,rva,tokens,textOf};
 if(require.main===module)for(const f of process.argv.slice(2))console.log(JSON.stringify({file:f,...scanFile(f)}));

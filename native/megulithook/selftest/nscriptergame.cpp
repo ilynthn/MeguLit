@@ -3,6 +3,7 @@
 // breaking, the page cleared by putting column and row back to 0. What the player sees is the interpreter's picture (nothing of a
 // piece MeguLit took, all of a piece it did not) and the places the reader is given. x86: the hooks of these builds are 32-bit.
 #include <windows.h>
+#include <csetjmp>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
@@ -54,6 +55,7 @@ static int Col, Row, PitchX = 26, PitchY = 30, OriginX = 24, OriginY = 24, Canva
 static HDC Screen;
 static bool LeavesSpaces = false;
 static int RubyRoom = 0, TallRows = 0; // the script's rubyon: characters at the bottom of their rows
+static void (*Before)(int) = nullptr; // called before each character
 // `bridge`: the answer for the piece; empty = blanks (hide it)
 static void Play(const char *piece, const char *bridge = "")
 {
@@ -64,10 +66,11 @@ static void Play(const char *piece, const char *bridge = "")
   if (RubyRoom) Raise(nullptr, nullptr, nullptr, nullptr); // where the routine takes the font's height off the row's
   NScripterTextSig::Tok t[256];
   const int n = NScripterTextSig::Tokens((const uint8_t *)piece, strlen(piece), t, 256);
-  for (int i = 0; i < n; i++)
+  for (int i = 0, typed = 0; i < n; i++)
   {
     if (t[i].kind != NScripterTextSig::Char) continue;
     const char *c = piece + t[i].at;
+    if (Before) Before(typed++);
     hook_context g = {}; g.esi = (uintptr_t)&TextOutA;
     Glyph<0>(&g, nullptr, nullptr, nullptr);
     auto draw = (decltype(&TextOutA))g.esi;
@@ -100,6 +103,109 @@ static void Control(const wchar_t *dir, const std::string &tokens) // what core/
   DWORD wrote = 0; WriteFile(f, text.data(), (DWORD)text.size() * 2, &wrote, nullptr); CloseHandle(f);
 }
 static void Fresh() { Records.clear(); Wipe(); }
+
+// ---- the choice routine, run on the real stack with the entry hook's real change of its return address ----
+// One routine for the script's select and for the right-click menu, which its waiting loop opens. Two conventions: 3.07 has `this` in
+// ecx and returns with ret 10h; the 2015 and 2018 builds have it on the stack and return with ret 14h. The two callers have frames of
+// different sizes with a value at the top that is checked before they return, as the /GS cookie of the game's own routines is.
+static const char *Options2[] = {"\x82\xcd\x82\xa2", "\x82\xa2\x82\xa2\x82\xa6"}; // はい, いいえ
+static const char *System3[] = {"\x83\x5a\x81\x5b\x83\x75", "\x83\x8d\x81\x5b\x83\x68", "\x8f\x49\x97\xb9"}; // セーブ, ロード, 終了
+static const uint32_t Cookie = 0x5a17c3e9;
+static int (*Waiting)(int, const char **) = nullptr; // the routine's waiting loop: what the player does, and what he chooses
+static jmp_buf Crash;
+static void Smashed() { longjmp(Crash, 1); }
+static void __cdecl EnterHook(hook_context *s) { SelectEnter(s, nullptr, nullptr, nullptr); }
+static void Cell(const char *text, int x, int y) // the routine draws one option
+{
+  hook_context s = {}; s.stack[0] = C.select + 1; s.stack[1] = (uintptr_t)text; s.stack[2] = (uintptr_t)&x;
+  if (C.registers) s.ecx = (uintptr_t)&y; else s.stack[3] = (uintptr_t)&y;
+  CellEnter(&s, nullptr, nullptr, nullptr);
+  const char *drawn = (const char *)s.stack[1];
+  ::TextOutA(Screen, x * PitchX + OriginX, y * PitchY + OriginY, drawn, (int)strlen(drawn));
+}
+static void Cells(int n, const char **texts) { const int top = texts == Options2 ? 3 : 8; for (int i = 0; i < n; i++) Cell(texts[i], 1, top + i); }
+static int __cdecl Selecting(int n, const char **texts) { Cells(n, texts); return Waiting(n, texts); }
+#define ENTRY __asm pushfd __asm pushad __asm pushfd __asm mov eax, esp __asm push eax __asm call EnterHook __asm add esp, 4 __asm popfd __asm popad __asm popfd
+static __declspec(naked) void Select307() { ENTRY __asm { push dword ptr [esp + 16] } __asm { push dword ptr [esp + 8] } __asm { call Selecting } __asm { add esp, 8 } __asm { ret 10h } }
+static __declspec(naked) void Select2018() { ENTRY __asm { push dword ptr [esp + 20] } __asm { push dword ptr [esp + 12] } __asm { call Selecting } __asm { add esp, 8 } __asm { ret 14h } }
+#define FRAME(size) __asm push ebx __asm push esi __asm push edi __asm sub esp, size __asm mov eax, Cookie __asm xor eax, esp __asm mov [esp + size - 4], eax
+#define LEAVE(size) __asm mov ecx, [esp + size - 4] __asm xor ecx, esp __asm cmp ecx, Cookie __asm jne bad __asm add esp, size __asm pop edi __asm pop esi __asm pop ebx __asm ret __asm bad: __asm jmp Smashed
+static __declspec(naked) int __cdecl Script307() { FRAME(0x40) __asm { mov edx, Row } __asm { mov eax, Col } __asm { push offset Options2 } __asm { push edx } __asm { push eax } __asm { push 2 } __asm { call Select307 } LEAVE(0x40) }
+static __declspec(naked) int __cdecl Script2018() { FRAME(0x40) __asm { mov edx, Row } __asm { mov eax, Col } __asm { push offset Options2 } __asm { push edx } __asm { push eax } __asm { push 2 } __asm { push edi } __asm { call Select2018 } LEAVE(0x40) }
+static __declspec(naked) int __cdecl Menu307() { FRAME(0x70) __asm { push offset System3 } __asm { push 0 } __asm { push 0 } __asm { push 3 } __asm { call Select307 } LEAVE(0x70) }
+static __declspec(naked) int __cdecl Menu2018() { FRAME(0x70) __asm { push offset System3 } __asm { push 0 } __asm { push 0 } __asm { push 3 } __asm { push edi } __asm { call Select2018 } LEAVE(0x70) }
+static int (__cdecl *ScriptSelect)(), (__cdecl *SystemMenu)();
+static int LitMenu, LitOptions, Kept, Entry;
+static const int MenuTop = 8 * 30 + 24, OptionTop = 3 * 30 + 24;
+static int CountOptions() { int k = 0; for (int i = 0; i < Page.count; i++) k += Page.marks[i].id != 0; return k; }
+static int Player(int, const char **texts) // right click on the choice, back out of the menu, the pointer over an option, a click on the second
+{
+  if (texts == System3) { LitMenu = Lit(0, MenuTop, 640, 480); return 2; }
+  Entry = SystemMenu();
+  RECT r = {0, MenuTop, 640, 480}; FillRect(Screen, &r, (HBRUSH)GetStockObject(BLACK_BRUSH));
+  Kept = CountOptions();
+  Cell(Options2[1], 1, 4);
+  LitOptions = Lit(0, OptionTop, 640, MenuTop);
+  return 1;
+}
+static int Abandon(int, const char **) { longjmp(Crash, 2); }
+static int JustChoose(int, const char **) { return 1; }
+static int Chose; // -1: the caller found its frame broken
+static int Ran(int (__cdecl *call)())
+{
+  Chose = -1;
+  const int how = setjmp(Crash);
+  if (!how) Chose = call(); else if (how == 2) Chose = -2;
+  return Chose;
+}
+static void Choices()
+{
+  C.pitchX = F.pen.pitchX; C.originX = F.pen.originX; C.pitchY = F.pen.pitchY; C.originY = F.pen.originY; C.canvasW = F.pen.canvasW; C.screenH = F.pen.canvasH;
+  const auto was = C;
+  struct Layout { const char *name; bool registers; void (*select)(); int (__cdecl *script)(), (__cdecl *menu)(); };
+  for (const Layout &l : {Layout{"2015", true, Select2018, Script2018, Menu2018}, Layout{"2018", true, Select2018, Script2018, Menu2018}, Layout{"3.07", false, Select307, Script307, Menu307}})
+  {
+    printf("[%s] a choice and the right-click menu\n", l.name);
+    C.registers = l.registers; C.select = (uint32_t)(uintptr_t)l.select; C.selectEnd = C.select + 0x100;
+    ScriptSelect = l.script; SystemMenu = l.menu;
+    ChoiceOn = 1; SourceHide = 1; On = 1; Clear(); Fresh();
+    Waiting = JustChoose;
+    Check(Ran(ScriptSelect) == 1 && !Lit() && Spoke("ev=gone").size() > 20, "a choice: the reader's while it stands, gone when the player chose");
+    Fresh();
+    Ran(SystemMenu);
+    Check(Chose == 1 && Lit(0, MenuTop, 640, 480) > 200 && Spoke("ev=text").empty(), "the right-click menu over a line: the game draws its entries, none is an option of the script");
+    Fresh(); LitMenu = LitOptions = Kept = Entry = 0; Waiting = Player;
+    Ran(ScriptSelect);
+    Check(LitMenu > 200, "a choice, then the right-click menu: its entries are on screen");
+    Check(Kept == 5 && !LitOptions, "back at the choice: both options are still kept, to be given back when the hide goes off, and still left out");
+    const std::string rows = Spoke("ev=text"); int said = 0; for (char c : rows) said += c == '\n';
+    Check(said == 2, "the reader heard of the two options, once, and of nothing of the menu");
+    Check(Entry == 2 && Chose == 1, "the menu returned to the menu's caller and the choice to the script, each with its own frame");
+    Check(!CountOptions(), "the choice made: nothing of it is left");
+    Fresh(); Waiting = Abandon; Ran(ScriptSelect); Waiting = Player; Ran(ScriptSelect);
+    Check(Chose == 1 && Entry == 2 && !CountOptions(), "a choice the game threw its way out of does not stand in the way of the next");
+  }
+  // the reader has no line on this page, only the options: they leave with the window all the same
+  int window = 1; W.shown = (uint32_t)(uintptr_t)&window;
+  static int *shown; shown = &window;
+  Clear(); Fresh(); Turned();
+  Waiting = [](int, const char **) { Records.clear(); Turned(); *shown = 0; Turned(); Turned(); *shown = 1; Turned(); return 1; };
+  Ran(ScriptSelect);
+  Check(Spoke("window=") == "window=0\nwindow=1\n", "options without a line above them: away while the menu has the screen, then back");
+  // the built-in backlog over a choice that has no text window up: the options leave with it and come back
+  static int lookback; lookback = 0; W.lookback = (uint32_t)(uintptr_t)&lookback; window = 0;
+  Waiting = [](int, const char **) { Records.clear(); Turned(); Turned(); lookback = 1; Turned(); Turned(); lookback = 0; Turned(); Turned(); return 1; };
+  Ran(ScriptSelect);
+  const std::string moved = Spoke("ev=show"); const size_t off = moved.find("value=0"), on = moved.find("value=1"); int turns = 0; for (char c : moved) turns += c == '\n';
+  Check(turns == 4 && off < on && moved.find("value=0", on) == std::string::npos, "the backlog over a choice: both options leave the screen, then both come back, once");
+  // with the text window up the line above the options goes too: after them, and back before them
+  *shown = 1; lookback = 0; Turned(); Turned();
+  Waiting = [](int, const char **) { Records.clear(); Turned(); Turned(); lookback = 1; Turned(); Turned(); lookback = 0; Turned(); Turned(); return 1; };
+  Ran(ScriptSelect);
+  std::string order; for (auto &r : Records) if (r.find("window=") != std::string::npos) order += r.back() == '0' ? 'w' : 'W'; else if (r.find("ev=show") != std::string::npos) order += r.back() == '0' ? 'o' : 'O';
+  Check(order == "oowWOO", "the backlog over a choice with its line: the options leave, then the line; the line comes back, then the options");
+  W = {}; C = was; ChoiceOn = 0;
+}
 
 int main()
 {
@@ -180,7 +286,14 @@ int main()
   Check(Spoke("window=") == "window=0\nwindow=1\n", "a new piece brings the reader back before its first character");
   Records.clear(); Turned(); Turned();
   Check(Spoke("window=").empty(), "the game has not put its window up for that piece yet: not away again");
-  window = 1; Turned(); W = {};
+  // the built-in backlog puts the window up again for the old page it draws
+  int lookback = 0; W.lookback = at(lookback);
+  window = 1; Turned(); Records.clear(); lookback = 1; Turned();
+  Check(Spoke("window=") == "window=0\n" && Spoke("cleared=").empty(), "the backlog runs with the window up: the line leaves at once, its page stands");
+  Check(!GiveBack(true), "and is not painted over the backlog when the hide goes off meanwhile");
+  Turned(); lookback = 0; window = 0; Turned(); window = 1; Turned(); Turned();
+  Check(Spoke("window=") == "window=0\nwindow=1\n", "back with the window once the backlog is left, without a blink between the two");
+  Turned(); W = {};
 
   // whatever the reader cannot place or draw stays on screen, drawn by the game
   Clear(); Tate = 1; Fresh(); Play("\x82\xa0\x82\xa2\\");
@@ -233,6 +346,9 @@ int main()
   }
   else printf("SKIP the page given back in a window: CI only\n");
 
+  Clear(); Turned();
+  Choices();
+
   // ---- the drawing of the page given back stands still in GDI (a font used for the first time) ----
   wchar_t temp[MAX_PATH]; GetTempPathW(MAX_PATH, temp);
   const std::wstring dir = std::wstring(temp) + L"megulit-nscripter-" + std::to_wstring(GetCurrentProcessId());
@@ -251,6 +367,24 @@ int main()
   ReleaseSRWLockExclusive(&PageLock);
   Clear(); Wipe(); Play("\x82\xa0\x82\xa2\\");
   Check(original && reached && !Lit(), "hidden again while the page given back is still being drawn: the next line is not the game's");
+
+  // ---- Alt+H twice while a long line is being typed ----
+  static const std::wstring *folder; folder = &dir;
+  static int keptWhileShown; keptWhileShown = 0;
+  Clear(); Turned(); Fresh();
+  Before = [](int i)
+  {
+    if (i == 2) { Control(folder->c_str(), "nscripterRoles=3 nscripterPlaced=1"); Sleep(700); }
+    if (i == 5) { keptWhileShown = Page.count; Control(folder->c_str(), "nscripterRoles=3 nscripterPlaced=1 nscripterHide=1"); Sleep(700); }
+  };
+  Play("\x82\xa0\x82\xa2\x82\xa4\x82\xa6\x82\xa8\x82\xa9\x82\xab\\");
+  Before = nullptr;
+  Check(keptWhileShown == 5, "typed while the original is shown: kept with the rest, so it is given back with the rest");
+  Check(!Lit(), "hidden again: nothing of the line is left in the game's picture");
+  Control(dir.c_str(), "nscripterRoles=3 nscripterPlaced=1"); Sleep(600);
+  Clear(); Wipe(); Play("\x82\xa0\x82\xa2\\");
+  Check(Lit() > 60, "the next line, with the original shown: the game's own");
+  Control(dir.c_str(), "nscripterRoles=3 nscripterPlaced=1 nscripterHide=1"); Sleep(600);
 
   // ---- the same first use of a font, now with a page the player asks to see (Alt+H) ----
   HWND hidden = CreateWindowExA(WS_EX_NOACTIVATE, "STATIC", "", WS_POPUP, 0, 0, 640, 480, nullptr, nullptr, nullptr, nullptr);

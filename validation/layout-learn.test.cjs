@@ -306,7 +306,7 @@ test('glyphs drawn on the frame are a screen position: the picture is not calibr
 const started = input => Profiles.profileFor({exe: 'C:/x/none.exe', ...input}).placement;
 const OWN_PLACES = ['kirikiri', 'rpgmaker', 'tyrano', 'unity', 'utage', 'naninovel', 'yuris', 'catsystem2'];
 /* the engine side says when it found this build's own text layout (input.layoutReady); a build it does not know is calibrated like any other */
-const SAYS_READY = ['nscripter', 'renpy', 'rgss', 'reallive', 'siglus', 'bgi', 'majiro', 'mages', 'softpal', 'advhd', 'fvp', 'malie', 'nexas', 'wolf', 'livemaker', 'dxlib', 'cmvs', 'ddsystem', 'lightvn','horkeye','med','qlie','luca'];
+const SAYS_READY = ['nscripter', 'renpy', 'rgss', 'reallive', 'siglus', 'bgi', 'majiro', 'mages', 'softpal', 'advhd', 'fvp', 'malie', 'nexas', 'wolf', 'livemaker', 'dxlib', 'cmvs', 'ddsystem', 'lightvn','horkeye','med','qlie','luca','silky','rugp'];
 test('a game nobody calibrated starts with it, unless its engine reports where a line is; a calibrated game is as before', () => {
   for (const engine of ['qlie', 'nitroplus', undefined]) assert.equal(started({engine}).calibrateThenHide, true, engine || 'an unknown engine');
   for (const engine of OWN_PLACES) assert.equal(started({engine}).calibrateThenHide, false, engine);

@@ -47,10 +47,10 @@ struct Page {
 
   void clear(bool restored = false) { if (shown) (restored ? EngineBody::Restored : EngineBody::Cleared)("softpal", message); shown = false; }
   void forget() { clear(); call = Call(); drawing = waiting = sure = hidden = false; sprite = 0; glyphs.clear(); empty.clear(); full.clear(); }
-  // -> the picture on the screen is not the one asked for: repaint() on the game's thread
+  // -> the picture on the screen is not the one asked for: repaint() on the game's thread. Asked at every look, not only when the hide
+  // flips: a repaint the game's thread did not take (a load, a transition) is still owed at the next one
   bool enable(bool value) {
-    if (on == value) return false;
-    on = value; if (!on) { clear(true); call = Call(); drawing = false; }
+    if (on != value) { on = value; if (!on) { clear(true); call = Call(); drawing = false; } }
     return sure && sprite && !waiting && hidden != on;
   }
   // the routine is called for the dialogue; -> the write-back stands aside

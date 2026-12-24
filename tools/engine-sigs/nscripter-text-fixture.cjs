@@ -12,6 +12,9 @@ const ROOT=path.join(__dirname,'..','..'),JSON_FILE=path.join(ROOT,'validation',
 const CELL=0x400,MAX_DRAWS=8;
 
 function callOf(image,va){for(const c of image.code)for(let k=0;k+5<=c.bytes.length;k++)if(c.bytes[k]===0xe8&&((c.va+k+5+c.bytes.readInt32LE(k+1))>>>0)===va)return c.va+k;throw Error('no call of '+va.toString(16));}
+/* the calls of select up to their return addresses: the right-click menu's comes first in every build, the three commands of the script after it */
+function callsOf(image,va){const at=[];for(const c of image.code)for(let k=T.CALL_SPAN;k+5<=c.bytes.length;k++)if(c.bytes[k]===0xe8&&((c.va+k+5+c.bytes.readInt32LE(k+1))>>>0)===va)at.push(c.bytes.subarray(k+5-T.CALL_SPAN,k+5).toString('hex'));
+ if(at.length!==4)throw Error(at.length+' calls of select');return {menu:at[0],script:at.slice(1)};}
 function entry(name,file){
  const buf=fs.readFileSync(file),image=T.imageOf(buf),f=T.find(image);
  if(!f.ok)throw Error(name+': '+f.reason);
@@ -19,7 +22,7 @@ function entry(name,file){
  const cut=(kind,va,n)=>({kind,va,hex:image.read(va,n).toString('hex')}),end=va=>{const w=image.code.find(c=>va>=c.va&&va<c.va+c.bytes.length);return w.va+X.routineEnd(w.bytes,w.va,va-w.va,T.RUBY_SPAN);};
  return {name,sha256:crypto.createHash('sha256').update(buf).digest('hex'),size:buf.length,base:image.base,slots:image.slots,
   windows:[cut('show',f.show,f.classes+f.range-f.show),...(f.ruby?[cut('ruby',f.ruby.va,end(f.ruby.va)-f.ruby.va+4)]:[]),cut('cell',c.cell,CELL),cut('select',c.select,c.selectEnd+8-c.select),cut('call',callOf(image,c.select),5)],
-  expect:T.rva(image,f),choice:T.rvaChoice(image,c)};
+  expect:T.rva(image,f),choice:T.rvaChoice(image,c),calls:callsOf(image,c.select)};
 }
 function header(files){
  const x=v=>'0x'+v.toString(16),hex=h=>(h.match(/.{1,16000}/g)||['']).map(p=>'"'+p+'"').join('\n   ');
@@ -27,11 +30,11 @@ function header(files){
   '// the NScripter text routine (with its jump and class tables), ruby, cell and select routines, no script text. Do not edit.','#pragma once','#include <cstdint>',
   '#include "../NScripterTextSig.h"',
   '// windows: the text routine, ruby (hex null: a build without), the start of cell, select, one call of select; offsets from base',
-  'struct NScripterTextBuild { const char *name; uint32_t base, slot, show, end, ruby, rubyGlyph; bool pieceInEcx; const char *controls; int draws; NScripterTextSig::Draw draw['+MAX_DRAWS+']; uint32_t pen['+T.PEN_KEYS.length+'], raise, grow; bool registers; uint32_t choice['+T.CHOICE_KEYS.length+']; struct { uint32_t va; const char *hex; } windows[5]; };',
+  'struct NScripterTextBuild { const char *name; uint32_t base, slot, show, end, ruby, rubyGlyph; bool pieceInEcx; const char *controls; int draws; NScripterTextSig::Draw draw['+MAX_DRAWS+']; uint32_t pen['+T.PEN_KEYS.length+'], raise, grow; bool registers; uint32_t choice['+T.CHOICE_KEYS.length+']; struct { uint32_t va; const char *hex; } windows[5]; const char *menu, *script; };',
   'static const NScripterTextBuild NScripterTextBuilds[] = {'];
  for(const f of files){const e=f.expect;
   lines.push(' {"'+f.name+'", '+[f.base,f.slots[0],e.show,e.end,e.ruby,e.rubyGlyph].map(x).join(', ')+', '+e.pieceInEcx+', "'+e.controls+'", '+e.draws.length+', {'+e.draws.map(([at,reg])=>'{'+x(at)+', '+reg+'}').join(', ')+'}, {'+T.PEN_KEYS.map(k=>x((e.pen||{})[k]||0)).join(', ')+'}, '+x(e.raise||0)+', '+x(e.grow||0)+', '+f.choice.registers+', {'+T.CHOICE_KEYS.map(k=>x(f.choice[k])).join(', ')+'}, {');
-  ['show','ruby','cell','select','call'].forEach((kind,i)=>{const w=f.windows.find(w=>w.kind===kind);lines.push('  {'+(w?x(w.va)+',\n   '+hex(w.hex):'0, nullptr')+'}'+(i<4?',':'}},'));});}
+  ['show','ruby','cell','select','call'].forEach((kind,i)=>{const w=f.windows.find(w=>w.kind===kind);lines.push('  {'+(w?x(w.va)+',\n   '+hex(w.hex):'0, nullptr')+'}'+(i<4?',':'}, "'+f.calls.menu+'", "'+f.calls.script[0]+'"},'));});}
  lines.push('};','');return lines.join('\n');
 }
 if(require.main===module){

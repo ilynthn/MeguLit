@@ -24,7 +24,8 @@
 //    characters, so they stay) and each option is reported with its place on the game's canvas as a row of the engine-neutral
 //    channel, "ToMe_ENGINE_TEXT engine=nscripter ev=text role=choice id=s<menu>.<index> x= y= size= canvas=WxH hidden= text=",
 //    and "ev=gone" for each when the routine returns (core/engine-text-rows.cjs draws them). An option the game drew itself is
-//    reported hidden=0 and never drawn a second time.
+//    reported hidden=0 and never drawn a second time. The right-click menu runs the same routine, also from within a choice: its
+//    entries are the game's own, and each run is kept by itself until it returns.
 // Switched off again (key gone, control file gone), the hooks stay and pass everything through. What was left out of the page on
 // screen is given back within a quarter second (NScripterGive.h), in every game whose pen is found. The host gone removes every
 // hook (main.cc): the page is given back the same way, the next host gets the hooks again, and what it never heard of stays given
@@ -47,7 +48,7 @@ namespace NScripterText
   inline uint32_t Base = 0;
   inline uint32_t Rva(uint32_t va) { return va ? va - Base : 0; } // 0 stays 0: this build has no such routine or flag
   inline volatile LONG Started = 0, On = 0, LogRead = 0, ChoiceOn = 0, Hidden = 0, RubyHidden = 0, SourceHide = 0, PlacedOnly = 0;
-  inline bool Placed = false; // this piece's place was reported
+  inline volatile bool Placed = false; // this piece's place was reported
   inline long NotDrawn = 0;
   inline DWORD Said = 0;
   inline NScripterTextSig::Choice C;
@@ -60,8 +61,12 @@ namespace NScripterText
     const char *texts[MaxOptions]; char blank[MaxOptions][MaxOption + 2];
     struct Row { bool shown, blanked; NScripterTextSig::Box box; int w, h; } rows[MaxOptions];
   };
-  inline Menu M = {};
-  inline uintptr_t SelectReturn = 0;
+  // The routine runs again inside itself: a right click on a choice opens the game's menu from its waiting loop. Every run has its own
+  // options and its own return address, found again by where that address stood on the stack
+  struct Run { uintptr_t slot, back; Menu menu; };
+  constexpr int MaxRuns = 8;
+  inline Run Runs[MaxRuns]; inline int RunCount = 0; // the game's thread only
+  inline volatile LONG Offered = 0;    // options the reader draws
   inline long MenuSeq = 0;
   inline const char *ChoiceWhy = "";
 
@@ -96,22 +101,44 @@ namespace NScripterText
     __except (EXCEPTION_EXECUTE_HANDLER) { return true; }
   }
   // the game took its text window away: a menu, its backlog, save and load, a picture effect, the player hiding it
+  inline bool Lookback()
+  {
+    __try { return W.lookback && Int(W.lookback); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+  }
   inline bool Away()
   {
-    __try { return (W.shown && !Int(W.shown)) || (W.hidden && Int(W.hidden)); }
+    __try { return Lookback() || (W.shown && !Int(W.shown)) || (W.hidden && Int(W.hidden)); }
     __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
   }
   // The page MeguLit draws leaves with the window and comes back with it (ToMe_DRAWRUN window=0|1, core/engine-body.cjs). Away is said
   // for a page the reader has, whose window stood, and on the second look: the game takes the window down and puts it up again within
-  // one picture change.
+  // one picture change. The built-in backlog says itself that it runs: the page leaves at the first look.
   inline bool Stood = false, WindowSaid = true; inline int Looks = 0; // under PageLock
   inline void Follow(bool away)
   {
     if (!away) { Stood = true; Looks = 0; }
-    const bool say = away ? WindowSaid && Stood && Told && ++Looks > 1 : !WindowSaid;
+    const bool say = away ? WindowSaid && Stood && (Told || InterlockedCompareExchange(&Offered, 0, 0)) && (++Looks > 1 || Lookback()) : !WindowSaid;
     if (!say) return;
     WindowSaid = !away;
     Say(away ? "ToMe_DRAWRUN engine=nscripter window=0" : "ToMe_DRAWRUN engine=nscripter window=1");
+  }
+  // The options on screen leave for the built-in backlog too, and come back with its end. Not with the window: on many choices the game
+  // has none up. (The game's thread stands in the backlog's loop meanwhile, so the options are kept here for the watcher.)
+  inline long OptionsOf = 0; inline unsigned OptionRows = 0; inline bool OptionsAway = false; // under PageLock: a menu and its rows (bits)
+  inline void FollowOptions(bool away)
+  {
+    if (!OptionRows || away == OptionsAway) return;
+    OptionsAway = away;
+    for (int i = 0; i < MaxOptions; i++)
+      if (OptionRows >> i & 1) { char s[80]; sprintf_s(s, "ToMe_ENGINE_TEXT engine=nscripter ev=show id=s%ld.%d value=%d", OptionsOf % 100000, i, away ? 0 : 1); Say(s); }
+  }
+  inline void OptionShown(long menu, int i, bool shown)
+  {
+    AcquireSRWLockExclusive(&PageLock);
+    if (OptionsOf != menu && shown) { OptionsOf = menu; OptionRows = 0; OptionsAway = false; }
+    if (OptionsOf == menu) OptionRows = shown ? OptionRows | 1u << i : OptionRows & ~(1u << i);
+    ReleaseSRWLockExclusive(&PageLock);
   }
   // under PageLock: the piece in full, for the reader
   inline void TellWhole() { if (InterlockedCompareExchange(&PlacedOnly, 0, 0) && Line.Whole(Say)) Told = Line.id; }
@@ -121,7 +148,7 @@ namespace NScripterText
     TellWhole();
     if (Told) { char s[64]; sprintf_s(s, "ToMe_DRAWRUN engine=nscripter cleared=%ld", Told); Say(s); }
     Told = 0; Orphans = 0; Line.next = 0;
-    Page.Drop(false);
+    Page.Drop();
   }
   // one character of a hidden piece the game would have drawn now, at the pen
   inline void Keep(HDC dc, LPCSTR text, int n)
@@ -152,7 +179,12 @@ namespace NScripterText
     if (last < 0 || !F.pen.pitchX || !PageStart() || !Place(&x, &y)) still = 0;
     else if (Page.marks[last].x != x || Page.marks[last].y != y || (still && (int)(GetTickCount() - still) > 250)) { still = 0; PageGone(); }
     else if (!still) still = GetTickCount() | 1;
+    // Going away the options leave first, coming back the page does: while options stand the reader keeps its window up for them, and it
+    // puts the line back up when they go. A choice under the backlog left its line over the backlog's page.
+    const bool lookback = Lookback();
+    if (lookback) FollowOptions(true);
     if (F.pen.pitchX) Follow(Away());
+    if (!lookback) FollowOptions(false);
     ReleaseSRWLockExclusive(&PageLock);
   }
 
@@ -274,7 +306,7 @@ namespace NScripterText
   // at a direct `call [TextOutA]`: [esp] hdc, x, y, string, length
   template <int I> inline void Glyph(hook_context *s, HookParam *, TextBuffer *, uintptr_t *)
   {
-    if (!InterlockedCompareExchange(&Hidden, 0, 0) || !InterlockedCompareExchange(&On, 0, 0)) return;
+    if (!InterlockedCompareExchange(&Hidden, 0, 0)) return;
     const uintptr_t stub = (uintptr_t)&NoTextOut;
     switch (F.draw[I].reg)
     {
@@ -292,7 +324,7 @@ namespace NScripterText
   inline void Ruby(hook_context *s, HookParam *, TextBuffer *, uintptr_t *)
   {
     const uintptr_t from = s->stack[0];
-    InterlockedExchange(&RubyHidden, InterlockedCompareExchange(&Hidden, 0, 0) && InterlockedCompareExchange(&On, 0, 0) && from >= F.show && from < F.end);
+    InterlockedExchange(&RubyHidden, InterlockedCompareExchange(&Hidden, 0, 0) && from >= F.show && from < F.end);
   }
   // at the ruby routine's `call [TextOutA]`: [esp] hdc, x, y, string, length
   inline void RubyGlyph(hook_context *s, HookParam *, TextBuffer *, uintptr_t *)
@@ -394,32 +426,61 @@ namespace NScripterText
     }
     __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
   }
-  // entry of select(this, count, x, y, texts): [esp] return address, [esp+4] count, [esp+16] the options; a link-time
-  // optimized build has this on the stack too, before them
-  inline void SelectEnter(hook_context *s, HookParam *, TextBuffer *, uintptr_t *)
+  // whether select was called for a choice of the script (NScripterTextSig::ScriptCall) and not for the right-click menu
+  inline bool ForScript(uintptr_t back)
   {
-    M.open = false;
-    if (!InterlockedCompareExchange(&ChoiceOn, 0, 0)) return;
+    if (!F.pen.pitchX) return !RunCount; // this build's cursor is not known: a menu inside a choice is still told apart
+    __try { return NScripterTextSig::ScriptCall((const uint8_t *)back, F.pen); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+  }
+  // the options of one run leave the screen
+  inline void EndRun(const Menu &m)
+  {
+    if (!m.open) return;
+    for (int i = 0; i < m.n; i++) if (m.rows[i].shown) Msg::Log("ToMe_ENGINE_TEXT engine=nscripter ev=gone id=s%ld.%d", m.id % 100000, i);
+    InterlockedExchange(&Offered, 0);
+    AcquireSRWLockExclusive(&PageLock);
+    Page.DropMenu(m.id);
+    if (OptionsOf == m.id) OptionRows = 0;
+    ReleaseSRWLockExclusive(&PageLock);
+  }
+  // false: these options are left to the game
+  inline bool Options(hook_context *s, Menu &m)
+  {
+    m = {};
+    if (!InterlockedCompareExchange(&ChoiceOn, 0, 0) || !ForScript(s->stack[0])) return false;
     const int own = C.registers ? 1 : 0;
     const int n = (int)s->stack[1 + own];
     auto texts = (const char **)s->stack[4 + own];
-    if (n < 1 || n > MaxOptions || !texts) return;
-    Menu m = {};
+    if (n < 1 || n > MaxOptions || !texts) return false;
     for (int i = 0; i < n; i++)
     {
       const char *text = nullptr; size_t len = 0;
-      if (!OptionAt(texts, i, &text, &len)) return;
-      if (!len || len > MaxOption || (len & 1)) return; // an option is two-byte characters; anything else is left to the game
-      if (!NScripterTextSig::WholeCells(text, len)) return;
+      if (!OptionAt(texts, i, &text, &len)) return false;
+      if (!len || len > MaxOption || (len & 1)) return false; // an option is two-byte characters; anything else is left to the game
+      if (!NScripterTextSig::WholeCells(text, len)) return false;
       m.texts[i] = text;
       for (size_t k = 0; k < len; k += 2) { m.blank[i][k] = (char)0x81; m.blank[i][k + 1] = (char)0x40; }
       m.blank[i][len] = 0;
     }
-    m.open = true;
     m.n = n;
     m.id = ++MenuSeq;
-    M = m;
-    SelectReturn = s->stack[0];
+    return m.open = true;
+  }
+  // entry of select(this, count, x, y, texts): [esp] return address, [esp+4] count, [esp+16] the options; a link-time
+  // optimized build has this on the stack too, before them
+  inline void SelectEnter(hook_context *s, HookParam *, TextBuffer *, uintptr_t *)
+  {
+    const uintptr_t slot = (uintptr_t)&s->stack[0];
+    // a run whose place on the stack is free again never returned (the game threw its way out)
+    while (RunCount && Runs[RunCount - 1].slot <= slot) EndRun(Runs[--RunCount].menu);
+    if (RunCount == MaxRuns) return;
+    Run &run = Runs[RunCount];
+    // the game's own menu inside a choice is followed too, so that its cells are not looked for among the options of that choice
+    if (!Options(s, run.menu) && !RunCount) return;
+    run.slot = slot;
+    run.back = s->stack[0];
+    RunCount++;
     s->stack[0] = (uintptr_t)&SelectLeave;
   }
   inline bool CellOf(hook_context *s, int *x, int *y)
@@ -432,20 +493,21 @@ namespace NScripterText
     }
     __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
   }
-  inline void KeepOption(int i, const char *text, int bytes, const NScripterTextSig::Box &b, int w)
+  inline void KeepOption(long menu, int i, const char *text, int bytes, const NScripterTextSig::Box &b, int w)
   {
     HWND window = NScripterGive::WindowOfThread();
     AcquireSRWLockExclusive(&PageLock);
     if (!Page.w && F.pen.fontH) { Page.w = w; Page.h = Int(C.screenH); Page.cell = Int(F.pen.fontH); PageWindow = window; } // a menu before any text
     bool has = false;
-    for (int k = 0; k < Page.count && !has; k++) has = Page.marks[k].id == i + 1;
-    if (!has) for (int k = 0; k + 1 < bytes; k += 2) Page.Add(text + k, 2, b.x + b.w * k / bytes, b.y, RGB(255, 255, 255), i + 1);
+    for (int k = 0; k < Page.count && !has; k++) has = Page.marks[k].id == i + 1 && Page.marks[k].menu == menu;
+    if (!has) for (int k = 0; k + 1 < bytes; k += 2) Page.Add(text + k, 2, b.x + b.w * k / bytes, b.y, RGB(255, 255, 255), i + 1, menu);
     ReleaseSRWLockExclusive(&PageLock);
   }
   // entry of cell(this, text, int *x, int *y, colour), called by select for an option (first draw and every highlight)
   inline void CellEnter(hook_context *s, HookParam *, TextBuffer *, uintptr_t *)
   {
-    if (!M.open) return;
+    if (!RunCount || !Runs[RunCount - 1].menu.open) return;
+    Menu &M = Runs[RunCount - 1].menu;
     const uintptr_t from = s->stack[0];
     if (from < C.select || from >= C.selectEnd) return;
     const char *text = (const char *)s->stack[1];
@@ -465,6 +527,7 @@ namespace NScripterText
     {
       if (row.shown) Msg::Log("ToMe_ENGINE_TEXT engine=nscripter ev=gone id=s%ld.%d", M.id % 100000, i);
       row = {};
+      OptionShown(M.id, i, false);
       return;
     }
     if (!row.shown || row.blanked != hide || row.w != w || row.h != h ||
@@ -475,27 +538,32 @@ namespace NScripterText
       row = {true, hide, b, w, h};
       // one character a cell: the row's size is the grid's horizontal pitch, so the reader's boxes cover the option's cells
       Msg::Log("ToMe_ENGINE_TEXT engine=nscripter ev=text role=choice id=s%ld.%d x=%d y=%d size=%d canvas=%dx%d hidden=%d text=%s", M.id % 100000, i, b.x, b.y, b.w / (bytes / 2), w, h, hide ? 1 : 0, label.c_str());
+      OptionShown(M.id, i, true);
     }
-    if (hide) { KeepOption(i, text, bytes, b, w); s->stack[1] = (uintptr_t)M.blank[i]; }
+    if (hide) { InterlockedExchange(&Offered, 1); KeepOption(M.id, i, text, bytes, b, w); s->stack[1] = (uintptr_t)M.blank[i]; }
   }
-  // select returned (through SelectLeave): the options are gone
-  inline void __cdecl SelectLeft()
+  // select returned (through SelectLeave) and took its arguments off the stack, which is at `top` now. -> where its caller goes on.
+  // It is the outermost run below `top`; one inside it that never returned ends with it
+  inline uintptr_t __cdecl SelectLeft(uintptr_t top)
   {
-    if (M.open) for (int i = 0; i < M.n; i++) if (M.rows[i].shown) Msg::Log("ToMe_ENGINE_TEXT engine=nscripter ev=gone id=s%ld.%d", M.id % 100000, i);
-    M.open = false;
-    AcquireSRWLockExclusive(&PageLock);
-    Page.Drop(true);
-    ReleaseSRWLockExclusive(&PageLock);
+    uintptr_t back = 0;
+    while (RunCount && Runs[RunCount - 1].slot < top) { back = Runs[--RunCount].back; EndRun(Runs[RunCount].menu); }
+    return back;
   }
   static __declspec(naked) void SelectLeave()
   {
     __asm {
+      push eax // room for the address
       pushfd
       pushad
+      lea eax, [esp + 40]
+      push eax
       call SelectLeft
+      add esp, 4
+      mov [esp + 36], eax
       popad
       popfd
-      jmp dword ptr [SelectReturn]
+      ret
     }
   }
 
@@ -671,7 +739,9 @@ namespace NScripterText
       InterlockedExchange(&On, body);
       InterlockedExchange(&ChoiceOn, want && installed && (roles & NScripterTextSig::Options));
       InterlockedExchange(&SourceHide, want && installed && hide);
-      if (!body || !hide) { InterlockedExchange(&Hidden, 0); InterlockedExchange(&RubyHidden, 0); }
+      // A piece already on its way whose characters are kept stays the reader's to its end: they are given back one by one. Drawn by
+      // the game from here on, the rest of it would stand in the game's picture until the page turns, also when the hide is on again
+      if ((!body || !hide) && !Placed) { InterlockedExchange(&Hidden, 0); InterlockedExchange(&RubyHidden, 0); }
       InterlockedExchange(&Back, !(want && installed && hide));
       Sleep(250);
     }
@@ -744,7 +814,7 @@ namespace NScripterText
     else Msg::Log("ToMe_NSCRIPTER choices off: %s", ChoiceWhy);
     if (F.pen.pitchX) Msg::Log("ToMe_NSCRIPTER pen: col=%x row=%x pitch=%x,%x origin=%x,%x canvas=%x,%x font=%x vertical=%x", F.pen.col - Base, F.pen.row - Base, F.pen.pitchX - Base, F.pen.pitchY - Base, F.pen.originX - Base, F.pen.originY - Base, F.pen.canvasW - Base, F.pen.canvasH - Base, F.pen.fontH - Base, Rva(F.pen.tate));
     else Msg::Log("ToMe_NSCRIPTER pen: not found (lines are read and hidden without their place)");
-    Msg::Log(W.shown ? "ToMe_NSCRIPTER window: shown=%x hidden=%x" : "ToMe_NSCRIPTER window: not found (the page stays over menus)", W.shown - Base, Rva(W.hidden));
+    Msg::Log(W.shown ? "ToMe_NSCRIPTER window: shown=%x hidden=%x lookback=%x" : "ToMe_NSCRIPTER window: not found (the page stays over menus)", W.shown - Base, Rva(W.hidden), Rva(W.lookback));
     Start();
   }
 #endif

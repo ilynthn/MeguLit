@@ -260,6 +260,16 @@ bool check_is_thread_selected(const ThreadParam &tp)
   }
   return false;
 }
+/* MeguLit (MeguLitDrawSkip.h): the host is there and hides through this hook address, whichever of its streams is asked about */
+bool MeguLitHostHides(uintptr_t address)
+{
+  for (int i = 0; host_connected && i < ARRAYSIZE(commonsharedmem->embedtps); i++)
+  {
+    if (commonsharedmem->embedtps[i].use && commonsharedmem->embedtps[i].tp.addr == address)
+      return true;
+  }
+  return false;
+}
 bool check_embed_able(const ThreadParam &tp)
 {
   return host_connected && check_is_thread_selected(tp) && ((isPauseKeyPressed() == false) ? true : !commonsharedmem->fastskipignore);
