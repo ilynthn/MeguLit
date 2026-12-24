@@ -143,6 +143,20 @@ static int S7Y(int sp) { return Role2(91, sp); }
 static int S7W(int sp) { return Role2(100, sp); }
 static int S7H(int sp) { return Role2(101, sp); }
 static int S7Frame() { return 1; }
+struct Layer { int z; bool show, alpha; int at; };   // `at`: what its alpha map says everywhere
+static std::map<int, Layer> Layers;
+static int S7Count() { return (int)Layers.size(); }
+static int S7Using(int sp) { return Layers.count(sp) != 0; }
+static int S7Show(int sp) { return Layers[sp].show; }
+static int S7Z(int sp) { return Layers[sp].z; }
+static int S7Method(int) { return 0; }
+static int S7HasAlpha(int sp) { return Layers[sp].alpha; }
+static int S7AlphaAt(int sp, int, int) { return Layers[sp].at; }
+static int S7PageX(int sp) { return sp == 9000 ? 0 : S7X(sp); }
+static int S7PageY(int sp) { return sp == 9000 ? 0 : S7Y(sp); }
+static int S7PageW(int sp) { return sp == 9000 ? 800 : S7W(sp); }
+static int S7PageH(int sp) { return sp == 9000 ? 600 : S7H(sp); }
+static int S7PageRate(int sp) { return sp == 9000 ? 255 : S7Rate(sp); }
 
 // ---- 6. a stand-in message window of the 2018 generation ----
 struct Raw { uint8_t b[0x220] = {}; void Set(size_t at, const void *p) { memcpy(b + at, &p, 4); } void Int(size_t at, int v) { memcpy(b + at, &v, 4); } };
@@ -573,6 +587,16 @@ int main()
     Check(S::OnSetRate(5000, 128) == 1 && Alpha[5000] == 0 && S::OnRate(5000) == 128, "the script is answered what it set");
     InterlockedExchange(&AliceDraw::Hide, 0); frames(2);
     Check(Alpha[5000] == 128 && Alpha[5001] == 255, "shown again as the script wants them");
+    // the game opens a page over its message, closes it, and the player hides the window
+    S::PosX = S7PageX; S::PosY = S7PageY; S::Width = S7PageW; S::Height = S7PageH; S::Rate = S7PageRate;
+    S::Count = S7Count; S::Using = S7Using; S::Show = S7Show; S::Z = S7Z; S::Method = S7Method; S::ExistAlpha = S7HasAlpha; S::AlphaAt = S7AlphaAt;
+    Layers = {{5000, {50, true, true, 0}}, {5001, {50, true, true, 0}}, {9000, {40, true, false, 0}}};
+    Logs.clear(); frames(8); Check(!Logged("ev=gone"), "the window behind the message covers nothing");
+    Layers[9000] = {10000, true, true, 90}; frames(8); Check(!Logged("ev=gone"), "nor does a sprite in front that can be seen through");
+    Layers[9000] = {10000, true, false, 0}; frames(8); Check(Logged("ev=gone ids=5000,5001"), "a settings page in front of the message: its characters are not on the screen");
+    Logs.clear(); Layers.erase(9000); frames(10); Check(Logged("5000:0:1:") && Logged("5001:1:1:") && !Logged("ev=gone"), "the page is closed: they are back");
+    Logs.clear(); Layers[5000].show = Layers[5001].show = false; frames(8); Check(Logged("ev=gone ids=5000,5001"), "the window is hidden: gone");
+    Layers[5000].show = Layers[5001].show = true; frames(10); S::Count = nullptr; S::Rate = S7Rate;
     Logs.clear(); S::OnDelete(5000); S::OnDeleteAll(); AliceDraw::Drain();
     Check(Logged("ev=gone ids=5000,5001") && AliceDraw::NP == 0, "sprites that are deleted are gone");
     Logs.clear(); InterlockedExchange(&AliceDraw::Hide, 1); AliceDraw::VmSaid(a, 2); text(5000, a); InterlockedExchange(&AliceDraw::On, 0); S::OnFrame();

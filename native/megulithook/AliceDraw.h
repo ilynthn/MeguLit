@@ -148,7 +148,7 @@ namespace AliceDraw
   }
 
   // ---- the game's thread ----
-  struct Part { int id, state, index, chars, want; unsigned m; long x, y, w, h; bool seen, reported, hidden; int len; uint8_t text[16]; };
+  struct Part { int id, state, index, chars, want; unsigned m; long x, y, w, h; bool seen, reported, hidden, shown, covered; int len; uint8_t text[16]; };
   enum { MaxParts = 512 };
   static Part P[MaxParts]; static int NP = 0;
   static Queue Q = {};
@@ -214,7 +214,7 @@ namespace AliceDraw
     }
     const bool all = now - Looked >= 250;
     if (all) Looked = now;
-    for (int i = 0; i < NP; i++) if (all || !P[i].reported) Look(P[i]);
+    for (int i = 0; i < NP; i++) if (!P[i].covered && (all || !P[i].reported)) Look(P[i]);
   }
   // before the library's own routine; true: the call is answered here and the routine is not run
   static bool Before(int kind, int fn, void **argv)
@@ -394,9 +394,51 @@ namespace AliceDraw
       NP = 0;
       return DeleteAll();
     }
+    // A page the game opens over its message (its settings) leaves the message's sprites as they are and draws an opaque sprite
+    // over them; a window the player hides has its sprites switched off. The library knows both. What it says of a sprite:
+    // null in a library that does not export them all, and then neither is looked for
+    static F0 Count = nullptr;
+    static F1 Using = nullptr, Show = nullptr, Z = nullptr, Method = nullptr, ExistAlpha = nullptr;
+    static int(__cdecl *AlphaAt)(int, int, int) = nullptr;
+    struct Cover { int sp, z; long x, y, w, h; bool alpha; };
+    static DWORD Covered = 0;
+    static void CoverUp()
+    {
+      if (!Count || !NP || GetTickCount() - Covered < 100) return;
+      Covered = GetTickCount();
+      int low = 0x7fffffff;
+      for (int i = 0; i < NP; i++) { const int z = Z(P[i].id); if (z < low) low = z; }
+      Cover over[32]; int n = 0;
+      for (int sp = 0, left = Count(); sp < 0x10000 && left > 0 && n < 32; sp++)
+      {
+        if (!Using(sp)) continue;
+        left--;
+        const int z = Z(sp);
+        if (z <= low || !Show(sp) || Rate(sp) < 255 || Method(sp) || Find(sp)) continue;
+        over[n++] = Cover{sp, z, PosX(sp), PosY(sp), Width(sp), Height(sp), ExistAlpha(sp) != 0};
+      }
+      for (int i = 0; i < NP; i++)
+      {
+        AliceDraw::Part &p = P[i];
+        const bool show = Show(p.id) != 0; p.shown = p.shown || show;
+        bool covered = p.shown && !show;
+        const int z = Z(p.id); const long x = PosX(p.id) + Width(p.id) / 2, y = PosY(p.id) + Height(p.id) / 2;
+        for (int k = 0; k < n && !covered; k++)
+        {
+          const Cover &c = over[k]; const long dx = x - c.x, dy = y - c.y;
+          covered = c.z > z && dx >= 0 && dy >= 0 && dx < c.w && dy < c.h && (!c.alpha || AlphaAt(c.sp, dx, dy) >= 255);
+        }
+        if (covered == p.covered) continue;
+        p.covered = covered;
+        if (p.reported) PutSimple('x', p.id);
+        p.seen = p.reported = false;
+      }
+    }
+    static void CoverUpSafe() { __try { CoverUp(); } __except (EXCEPTION_EXECUTE_HANDLER) { Count = nullptr; } }
     static int __cdecl OnFrame()
     {
       void *argv[4] = {};
+      if (On) CoverUpSafe();
       if (On) BeforeSafe(K_PARTS, -1, argv); else if (NP || Applied) GiveBackSafe();
       return Frame();
     }
@@ -428,6 +470,10 @@ namespace AliceDraw
         for (const auto &h : hooks) { void *at = (void *)GetProcAddress(m, h.name); ok = ok && MH_CreateHook(at, h.gate, h.orig) == MH_OK && MH_EnableHook(at) == MH_OK; }
       }
       if (!ok) { Failed = true; State("ToMe_DRAWRUN engine=alicesoft off: %s does not export the sprite calls", file); return false; }
+      Using = (F1)GetProcAddress(m, "SP_IsUsing"); Show = (F1)GetProcAddress(m, "SP_GetShow"); Z = (F1)GetProcAddress(m, "SP_GetZ");
+      Method = (F1)GetProcAddress(m, "SP_GetDrawMethod"); ExistAlpha = (F1)GetProcAddress(m, "SP_ExistAlpha");
+      AlphaAt = (int(__cdecl *)(int, int, int))GetProcAddress(m, "SP_GetAMapValue");
+      Count = Using && Show && Z && Method && ExistAlpha && AlphaAt ? (F0)GetProcAddress(m, "SP_Count") : nullptr;
       MeguLitVmMessage = VmSaid;
       InterlockedExchange(&Ready, 1);
       InterlockedExchange(&Installed, 1);
