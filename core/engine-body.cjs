@@ -98,6 +98,14 @@ function before(h,text){
  for(const p of page.slice(0,at+1))p.given=true;
  return out;
 }
+/* the text is a message the engine has just put on the page and nobody read yet, whatever it says: 「…」 after 「…」 is the next piece of the
+   sentence, not the last one drawn again (core/sentence-pieces.cjs) */
+function fresh(h,text){
+ const s=h.engineBody;if(!s||!allowed(h))return false;
+ const m=s.message&&!(s.typing?.key>s.message.key)?s.message:s.typing,bare=t=>String(t||'').replace(/[\s\u3000]+/g,'');
+ if(!m||m.key===s.heard||bare(m.cells.map(c=>c.ch).join(''))!==bare(text))return false;
+ s.heard=m.key;return true;
+}
 /* A fast skip can end on a line the text stream never hands over (素晴らしき日々: the last lines before a choice). The engine's own record says
    which message is on the page: once the skip key is up and it has stood there without its line, it is delivered from the record */
 const UNSAID_MS=700,letters=t=>String(t||'').replace(/[^\p{L}\p{N}]/gu,'');
@@ -178,4 +186,4 @@ function receive(h,line){
 }
 /* a line this module placed is on the game's page now */
 const standing=h=>!!h&&allowed(h)&&!!h.engineBody?.shown;
-module.exports={OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,unsaid,reset};
+module.exports={OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,unsaid,reset};
