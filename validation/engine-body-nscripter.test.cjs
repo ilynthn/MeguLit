@@ -46,6 +46,21 @@ test('打字时的字号就是整句的字号，不等打完再变',t=>{
  feed(g,`body=2 at=0 ${HEAD}${wide([21,21,21],54)} text=夢だ。`);
  assert.deepEqual([first,next].map(Math.round),[22,22]);assert.equal(Math.round(size()),22);
 });
+/* 云端 S03：打完的一句按每批十个字报整句，头一批把后面已经打出的字顶掉，闪一下再出来 */
+for(const engine of ['nscripter','cmvs'])test(engine+' 整句分几批报来：已经打出的字留着，只往后长',t=>{
+ const g=live(t,Profiles.profileFor({engine,exe:'game.exe',layoutReady:engine}),{client:[640,461]}),say=(kind,at,text)=>B.receive(g.hook,`ToMe_DRAWRUN engine=${engine} ${kind}=1 at=${at} ${HEAD}${row(text.length,24+at*26,24)} text=${text}`);
+ const seen=()=>g.sent.filter(m=>m.type==='textPlacePage').map(m=>m.lines[0]?.text.length??0);
+ [...'朝だ、雨だ'].forEach((c,i)=>say('typing',i,c));
+ say('body',0,'朝だ');say('body',2,'、雨');say('body',4,'だ');
+ const n=seen();assert.ok(n.length>=5,JSON.stringify(n));assert.deepEqual(n,[...n].sort((a,b)=>a-b),'字数只增不减：'+n);
+ assert.equal(g.page().lines[0].text,'朝だ、雨だ');
+ const lines=g.events.filter(m=>m.type==='hookCharRects'&&!m.typing);assert.equal(new Set(lines.map(m=>m.line)).size,1);assert.equal(lines.at(-1).text,'朝だ、雨だ');
+});
+test('打出来的字和整句对不上时以整句为准',t=>{
+ const g=live(t,UNSEEDED,{client:[640,461]});
+ feed(g,`typing=1 at=0 ${HEAD}${row(3,24,24)} text=夜は長`,`body=1 at=0 ${HEAD}${row(2,24,24)} text=朝だ`);
+ assert.equal(g.page().lines[0].text,'朝だ');
+});
 test('记录经过桥真的走到阅读层',async t=>{
  assert.deepEqual(await throughBridge(t,UNSEEDED,[P+`body=1 at=0 ${HEAD}${row(2,24,24)} text=夜。`]),['夜。']);
 });
@@ -62,4 +77,12 @@ test('认出这个版本的画字位置之后才免校准；没认出的照旧�
  assert.notEqual(UNSEEDED.hide.preflight,false);
  const ready=Profiles.profileFor({engine:'nscripter',exe:'nscr.exe',layoutReady:'nscripter'});
  assert.match(ready.layers,/engine-uncalibrated-ready/);assert.equal(ready.hide.preflight,false);assert.equal(ready.hide.drawsHidden,true);
+});
+/* 2026-12-25 云端实测 S04：整段分几条记录来，第一条只有前十个字，已经打出 30 个字的一句退回 10 个字，二三十毫秒后又补全 */
+test('打完字后整段分几条到：已经显示的字不会退回去再补',t=>{
+ const g=live(t,UNSEEDED,{client:[640,461]}),text='可愛い。だがやると怒られ',pens=row(12,24,24).split(';');
+ [...text].forEach((c,i)=>feed(g,`typing=1 at=${i} ${HEAD}${pens[i]} text=${c}`));
+ const n=g.events.length;
+ feed(g,`body=1 at=0 ${HEAD}${pens.slice(0,10).join(';')} text=${text.slice(0,10)}`,`body=1 at=10 ${HEAD}${pens.slice(10).join(';')} text=${text.slice(10)}`);
+ assert.deepEqual(g.events.slice(n).filter(m=>m.type==='hookCharRects').map(m=>m.text),[text]);assert.deepEqual(g.page().lines.map(l=>l.text),[text]);
 });

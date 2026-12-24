@@ -1574,7 +1574,7 @@ class HookNative{
   /* 2026-11-19 (ISLAND with its own hook, rig2 live: 「…………はぁ」 arrived 7 ms after the window reported hidden for a sprite change
      and 0.3 s before it was shown again; taken as art text, the line was never shown) a line in the first 0.6 s of a hidden text
      window waits: the window back within that time makes it dialogue, otherwise it is art text as before */
-  if(!picture&&!m[OCR_NOTICE]&&this.scriptStopped===true&&typeof m.text==='string'&&m.text.trim()){(this.stoppedLines||(this.stoppedLines=[])).push({m,name,at:this.now()});if(this.stoppedLines.length>8)this.stoppedLines.shift();this.trace('not a line (the script stands) '+JSON.stringify(m.text.slice(0,40)));return;}
+  if(!picture&&!m[OCR_NOTICE]&&this.scriptStopped===true&&this.profile?.page?.scriptWindow===true&&typeof m.text==='string'&&m.text.trim()){(this.stoppedLines||(this.stoppedLines=[])).push({m,name,at:this.now()});if(this.stoppedLines.length>8)this.stoppedLines.shift();this.trace('not a line (the script stands) '+JSON.stringify(m.text.slice(0,40)));return;}
   if(!picture&&!m[OCR_NOTICE]&&this.engineDialog===false&&typeof m.text==='string'&&m.text.trim()&&this.now()-(this.engineDialogAt||0)<600&&!m.boxBlinkTimedOut){const b=this.boxBlink||(this.boxBlink={lines:[],timer:null});if(!b.lines.some(x=>x.m.text===m.text))b.lines.push({m,name});if(!b.timer){const wait=Math.max(1,600-(this.now()-(this.engineDialogAt||0)));b.timer=setTimeout(()=>{if(this.boxBlink!==b)return;this.boxBlink=null;for(const x of b.lines)this.source({...x.m,boxBlinkTimedOut:true},x.name);},wait);b.timer.unref?.();}return;}
   if(!picture&&!m[OCR_NOTICE]&&this.engineDialog===false&&typeof m.text==='string'&&m.text.trim()){const text=this.stripHookAnnotations(m.text);this.trace('art text (text window hidden) '+JSON.stringify(text.slice(0,40)));this.artSeen?.delete(HookNative.flat(text.trim()));this.artCandidate(text);return;}
   // The game's own ruby readings ride after the line as \x1d base \x1c reading pairs (ISLAND hook): split them off
@@ -2253,7 +2253,11 @@ class HookNative{
     same moment, and the hook that leaves the text out went on doing so: four lines were on nobody's screen. A hide that is switched off is no
     text drawn. From there until a layer has seen the game draw (the hide's own hook, an engine side, the glyph layer, the picture), the
     reader keeps the line. Not for a line the game drew all along, nor where this game was seen to have its line back at once (layout.returns). */
- handBack(){this.handedBack=this.lineHidden!==true||this.layoutLearn?.layout?.returns===true?null:{run:this.identity,glyphs:this.state?.hookGlyphDots?.seq,hold:false};}
+ handBack(){this.handedBack=this.lineHidden!==true||this.layoutLearn?.layout?.returns===true||!this.skippedAtSource()?null:{run:this.identity,glyphs:this.state?.hookGlyphDots?.seq,hold:false};}
+ /* the wait above is for a hook that leaves the game's own drawing out at the source (KiriKiri 2 without KAG, MeguLit_DRAWSKIP: drawSkipped on the
+    selected stream). Any other hide gives the line back as soon as it goes off, and a game no layer is seen drawing again would keep the
+    reader in front of its own text for the whole run (PR 2720 review: two copies of the Japanese on screen) */
+ skippedAtSource(){return (this.state?.hookThreads||[]).some(t=>t&&t.selected===true&&Number(t.drawSkipped)>0);}
  /* gameLine: the line on screen is the game's, drawn while the hide was off (Alt+H). The hide comes on for the lines after it: until then the
     reader does not draw over it, as in a calibrated game (layoutHideOn) */
  hideHookDrew(){if(this.enabled!==true)this.gameLine=true;this.gameDrewAgain('hide hook');}
@@ -2322,6 +2326,8 @@ class HookNative{
   const learn=this.layoutLearn;if(!learn||learn.serial!==this.serial)return;
   const before=learn.waits;
   const r=learn.rows(m,{font:Number(this.state?.hookGlyphFont?.size)||0});
+  /* the learner gave up (no reading fits): no reading will ever say that the game draws again, so nothing is waited for */
+  if(learn.state==='off')this.handedBack=null;
   /* a held line: no text of the game in its place, so it is drawn; else it stays the game's */
   if(r&&'place' in r)this.layoutDraw(r);
   if(r?.kept){learn.gameDrew=true;this.lineHidden=false;this.layoutHold(true);}
@@ -2432,6 +2438,9 @@ class HookNative{
      menu strings the game's other TextMeshes carry). KEMCO's message component reports the page it shows every 100 ms
      (core/unity-kemco-source.cjs), and says it is gone while the game's menu lies over it: 12 s in the menu took the line for good.
      While the component speaks, nothing is inferred. The same for a Unity text component the hook follows (core/engine-lines.cjs) */if(EngineLines.standing(this)||this.textPath?.kemco?.speaks===true){L.labels.clear();return false;}
+  /* 2026-12-25 (NScripter, cloud run: 13 s on one line with the backlog opened in between, and its translation was gone): the font names
+     and paths of its code page calls passed for menu labels. The engine says itself when it clears the page */
+  if(require('./engine-body.cjs').stands(this,this.lastSource)){L.labels.clear();return false;}
   if(!this.lastSource||!this.lastSourceAt||now-this.lastSourceAt<12000||L.labels.size<3)return false;/* 2026-11-13 (Summer Pockets: the choice screen is silent too, its menu labels changed): a choice screen OCR still finds is not leaving */if(this.choice?.active)return false;
   this.trace('left dialogue screen: stream silent '+Math.round((now-this.lastSourceAt)/1000)+'s, labels='+JSON.stringify([...L.labels].slice(0,5)));
   this.lastSource='';this.lastSourceAt=0;this.sentencePieces?.reset();L.labels.clear();this.clearChoices('left dialogue screen');

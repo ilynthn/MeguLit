@@ -658,7 +658,9 @@ LR"MGLT((function(){
     return out!=''?' ruby='+out:'';
    } incontextof st;
 )MGLT", LR"MGLT(
-   st.ctlOff=function(){this.cfg=%['roles'=>0];} incontextof st;
+   /* #window gone (the profile changed in the run, or MeguLit stopped asking): a stop already said is taken back, or the kernel and the
+      bridge go on taking every line for a page of a standing script (nothing reports stopped=0 without #window) */
+   st.ctlOff=function(){this.cfg=%['roles'=>0];if(this.stopped) this.stopSay(0,0);} incontextof st;
    st.ctl=function(){
     var p=global.__megulitKrkrCtlPath;if(typeof p!='String' || p=='') {this.ctlOff();return;}
     var a;try {a=[].load(p);} catch(e) {this.ctlRaw='';this.ctlOff();return;}
@@ -696,7 +698,7 @@ LR"MGLT((function(){
       continue;
      }
     }
-    this.cfg=c;
+    this.cfg=c;if(this.stopped && !c.window) this.stopSay(0,0);
    } incontextof st;
    /* ---- roles: [link] text ---- */
    st.linkCh=function(rec,L,id,ch,cx,cy,size,sw,sh){

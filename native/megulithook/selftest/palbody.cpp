@@ -73,6 +73,11 @@ int main() {
   box.known = false; Line(box, {{0, 14, 26, "夜"}}); Check(box.text() && Logs.empty(), "no place yet: nothing is hidden, nothing said at 0,0");
   menu.place(1, 1); Check(Logs.empty(), "another sprite's place is not its place"); box.place(200, 520); Check(!box.text() && Said("ToMe_DRAWRUN engine=softpal body=7 at=0" ROW "200,534,26 text=夜"), "it is the reader's when the game puts it on the screen");
   Logs.clear(); P.line({1, &Stack[4], Stack[4]}, {}); Check(Said("ToMe_DRAWRUN engine=softpal cleared=7"), "the next line takes the last one off the page");
+  // the hide goes off while the game takes no message (a load, a transition): the repaint stays owed at the next look until its thread does it
+  box.known = true; Logs.clear(); Line(box, {{0, 14, 26, "宇"}}); Check(!box.text(), "a line of the reader's");
+  Check(P.enable(false) && P.enable(false), "off, and the game took no message: the next look still asks for the repaint");
+  P.repaint(box.px.data(), Sprite::W, Sprite::H); Check(box.text() && !P.enable(false), "done once its thread takes it, and not asked for again");
+  P.enable(true); P.repaint(box.px.data(), Sprite::W, Sprite::H); P.enable(false); P.repaint(nullptr, 0, 0); Check(!P.enable(false), "a sprite that cannot be opened is not asked for again"); P.enable(true);
   // MeguLit went away without a word
   { Logs.clear(); host_connected = false; EngineBody::Ready("softpal", true); Check(Logs.empty() && !EngineBody::Mask(), "nobody listens: nothing is said, nothing is asked for, whatever the file still says");
     host_connected = true; EngineBody::Ready("softpal", false); Check(Logs.empty(), "a build whose layout was not found is never ready");

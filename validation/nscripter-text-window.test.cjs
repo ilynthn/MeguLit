@@ -23,6 +23,26 @@ for(const immersion of [true,false])test('游戏收走文字窗口时当前句�
  assert.equal(reader.visible,true);assert.deepEqual(shown.slice(-2),[false,true],'只收一次、只回来一次');
  assert.deepEqual(g.page().lines.map(l=>l.text),['朝だ。'],'还是那一页，不用等下一句');
 });
+/* 2026-12-25 云端实测 S54：停在选项时打开自带回想。原生侧先收选项再收窗口、先放回窗口再放回选项（selftest/nscriptergame.cpp），
+   以前退出后只有选项回来，上面那句一直不见 */
+for(const immersion of [true,false])test('停在选项时打开回想：当前句和选项一起收走，退出后一起回来（沉浸'+(immersion?'开':'关')+'）',t=>{
+ const g=live(t,UNSEEDED,{client:[800,600]});let now=1e6,line=true;
+ const reader=new Immersion(m=>{if(typeof m.dialogVisible==='boolean')line=m.dialogVisible&&m.choiceOnly!==true;},()=>now);
+ reader.configure({immersion,dialogDetection:'marker'});reader.awayWithoutLine=()=>true;reader.source('朝だ。','nscripter','live');now+=5000;
+ const feed=s=>{const n=g.events.length;B.receive(g.hook,s);for(const m of g.events.slice(n))if(m.type==='hookDialog')reader.engine(m.visible,m.engine,m.settled===true);};
+ feed(BODY);reader.choices(true);assert.equal(line,true);
+ reader.choices(false);feed(P+'window=0');assert.equal(line,false,'回想页上没有当前句');now+=5000;reader.tick();assert.equal(line,false);
+ feed(P+'window=1');reader.choices(true);now+=1000;reader.tick();assert.equal(line,true,'退出后当前句和选项都在');
+});
+/* 2026-12-25 云端实测 S51：一句停了 13 秒，中间看过回想，转码调用里的字体名、路径凑够三个就被当成「回到了菜单」，译文没了 */
+test('一句停得久、别的调用冒出几个短字串：引擎没清页，这一句就还在；清了页照旧判断',t=>{
+ const g=live(t,UNSEEDED,{client:[800,600]}),h=g.hook;let now=1e6;h.now=()=>now;
+ const left=()=>g.events.some(m=>m.hookSource===''&&m.hookSourceOrigin==='leave');
+ const look=()=>['ＭＳ ゴシック','セーブ','ロード','Config'].forEach(sample=>{now+=4000;h.state.hookThreads=[{id:'a',selected:true,sample:'朝だ。'},{id:'b',sample}];h.leaveCheck();});
+ B.receive(h,BODY);h.lastSource='朝だ。';h.lastSourceAt=now;look();
+ assert.equal(left(),false);assert.equal(h.lastSource,'朝だ。');
+ B.receive(h,P+'cleared=1');h.lastSource='朝だ。';h.lastSourceAt=now;look();assert.equal(left(),true,'回标题：清了页，和以前一样收走');
+});
 test('换了一个游戏进程时，收走的当前句不会一直收着',t=>{
  const g=live(t,UNSEEDED);B.receive(g.hook,P+'window=0');B.reset(g.hook);
  assert.deepEqual(g.events.filter(m=>m.type==='hookDialog').map(m=>m.visible),[false,true]);
@@ -38,9 +58,20 @@ test('2001 到 3.07 的九个构建都找得到文字窗口的全局量；对不
   const code=parts(f.code),data=parts(f.data),r=W.find(code,data);
   assert.deepEqual([r.shown-f.base,r.hidden&&r.hidden-f.base],[f.shown,f.hidden],f.name);
   assert.equal(!!f.hidden,!['build-2001','build-2002'].includes(f.name),f.name+' texthide');
-  assert.deepEqual(W.find(code,[]),{shown:r.shown,hidden:0});assert.deepEqual(W.find([],data),{shown:0,hidden:0});
+  assert.deepEqual(W.find(code,[]),{shown:r.shown,hidden:0,lookback:0});assert.deepEqual(W.find([],data),{shown:0,hidden:0,lookback:0});
  }
  assert.equal(fs.readFileSync(F.HEADER,'utf8').replace(/\r/g,''),F.header(files));
+});
+/* 2026-12-25 自带的回想（点击等待时滚轮上翻）自己把文字窗口又放上去，再画以前的句子：只看窗口在不在，当前句就叠在回想页上（实测样本
+   S03 S51 S53 S54）。回想是一个自己的循环，进去写 1、出来写 0。 */
+test('自带回想开着没有：2002 到 3.07 都找得到它自己的全局量，别的例程也写它就当没有',()=>{
+ for(const f of JSON.parse(fs.readFileSync(F.JSON_FILE,'utf8')).files){
+  assert.equal(!!f.lookback,f.name!=='build-2001',f.name);if(!f.lookback)continue;
+  const parts=l=>l.map(w=>({va:w.va,bytes:Buffer.from(w.hex,'hex')})),loop=F.loopSection(f.loop),code=[...parts(f.code),loop],data=parts(f.data),r=W.find(code,data);
+  assert.deepEqual([r.shown-f.base,r.lookback-f.base],[f.shown,f.lookback],f.name);assert.notEqual(r.lookback,r.shown);
+  const b=loop.bytes;let at=0;for(let i=2;i+8<=b.length&&!at;i++)if(b.readUInt32LE(i)===r.lookback&&b[i-2]===0xc7&&!b.readUInt32LE(i+4))at=i;
+  b.writeUInt32LE(1,at+4);assert.equal(W.find(code,data).lookback,0,f.name);
+ }
 });
 test('NScripterText.h 用到的每个头文件都会被复制进钩子的构建目录',()=>{
  const dir=path.join(__dirname,'../native/megulithook'),build=fs.readFileSync(path.join(dir,'build-x86.cmd'),'utf8');

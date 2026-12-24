@@ -88,7 +88,7 @@ struct Page {
   static DWORD held(uintptr_t w, int surface) { __try { return w ? Read<DWORD>(w + surface) : 0; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }
   void oweTo(DWORD surface, const std::vector<Call> &v) { if (surface) for (Call c : v) { c.a[0] = surface; owed.push_back(c); } }
   void owe() { owed.clear(); if (blank) return; if (seen && !away) oweTo(held(win, RealliveBodySig::Surface), undrawn); if (nameSaid || namePending) oweTo(held(nameWin, RealliveBodySig::NameSurface), nameUndrawn); }
-  void forget() { undrawn.clear(); drawn.clear(); cells.clear(); readings.clear(); earlier.clear(); typed = told = readTold = 0; unsaid = false; }
+  void forget() { undrawn.clear(); owed.clear(); drawn.clear(); cells.clear(); readings.clear(); earlier.clear(); typed = told = readTold = 0; unsaid = false; } // what was owed is of the page that goes
   void newPage() { clear(); forget(); cursor = 0; restoring = false; seen = shut = false; backlog(false); }
   void stop() { owe(); clear(true); dropName(); if (shut) dialog(true); shut = false; if (away) sayLog(false); blank = unsaid = false; roles = 0; }
   void start(int mask) { roles = mask; owed.clear(); blank = !drawn.empty() || !name.empty(); if (away) sayLog(true); }

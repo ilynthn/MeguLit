@@ -113,18 +113,18 @@ namespace PalPos
     AcquireSRWLockShared(&Lock);
     uintptr_t sprite = Body.plan(&now, &next) ? Body.sprite : 0;
     ReleaseSRWLockShared(&Lock);
-    if (!lock || !unlock || !sprite || Repainting)
+    if (!sprite || Repainting)
       return;
     Repainting = true;
     int w = 0, h = 0;
-    if (uintptr_t pixels = CallLock(lock, sprite, &w, &h))
-    {
-      AcquireSRWLockExclusive(&Lock);
-      if (Body.sprite == sprite)
-        Body.repaint((PalBody::Pixel *)pixels, w, h);
-      ReleaseSRWLockExclusive(&Lock);
+    uintptr_t pixels = lock && unlock ? CallLock(lock, sprite, &w, &h) : 0;
+    // a sprite that cannot be opened is no line of ours any more (repaint gives it up): it is not asked for again at the next look
+    AcquireSRWLockExclusive(&Lock);
+    if (Body.sprite == sprite)
+      Body.repaint((PalBody::Pixel *)pixels, w, h);
+    ReleaseSRWLockExclusive(&Lock);
+    if (pixels)
       CallUnlock(unlock, sprite);
-    }
     Repainting = false;
   }
   static void Placing(hook_context *s, HookParam *, TextBuffer *, uintptr_t *)

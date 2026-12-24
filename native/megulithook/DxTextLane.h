@@ -7,7 +7,8 @@
 //   - a game that draws each character once, on a picture it keeps, never shows a held one by itself: what is not drawn again is handed back
 //     to be drawn for it (lost), and such a game is left alone from then on (once): nothing in it says when its page is cleared;
 //   - text that stands in the window all at once (options, a page set to instant) is not known to be dialogue: it stays the game's. The
-//     same page coming back (the window was put away for a moment) is;
+//     same page coming back (the window was put away for a moment) is. So do rows that come all at once under a page that was said, or
+//     that does not go on where it stopped (options under their question): the game's, while the page stays;
 //   - a reading (ruby) is drawn with a font of its own, smaller, just over a row of the window: it goes with the dialogue, and
 //     PaintedText.h tells the reader which characters it reads.
 // No Windows call and no clock in here (selftest/bodypage.cpp).
@@ -32,10 +33,14 @@ struct Lane {
   bool known = false, fresh = false, instant = false, odd = false; unsigned font = 0; long x = 0, y = 0, size = 0, bottom = 0; size_t step = 1; int without = 0; unsigned long away = 0;
   std::string last;                             // all the text of the page before, to know it again
   std::vector<long> lines;                      // the rows of the window in the frame before (its first row while there were none)
+  struct Standing { long y; std::string text; };
+  std::vector<Standing> standing;               // rows of the window that came all at once under the page: the game's while they stay as they are
   bool once = false; std::vector<Piece> held, holding, lost; unsigned long heldAt = 0; Piece given{}; // given: the last one handed back
   explicit Lane(BodyPage::Page &p) : page(p) {}
 
   bool inWindow(unsigned f, long px, long py, long s) const { return known && f == font && s == size && py >= y - 1 && py <= bottom + size * 5 / 2 && px >= x - size * 2; }
+  bool stands(long py, const std::string &s) const { for (const Standing &r : standing) if (std::labs(r.y - py) <= 1 && r.text.find(s) != std::string::npos) return true; return false; }
+  static std::string Text(const Piece &p) { std::string s; for (const EngineBody::Cell &c : p.cells) s += c.text; return s; }
   // small characters just over a row of the window: its reading (the same rule as PaintedText::Frame)
   bool over(long px, long py, long s) const {
     if (!known || s * 10 > size * 7 || px < x - size * 2) return false;
@@ -57,6 +62,7 @@ struct Lane {
   bool draw(const Piece &p, bool hide, unsigned long t) {
     if (now.size() < 4000) now.push_back(p);
     if (!hide || odd || once) return false;
+    if (!p.cells.empty() && inWindow(p.font, p.x, p.y, p.size) && stands(p.cells[0].y, Text(p))) return false;
     if (inWindow(p.font, p.x, p.y, p.size) || (!p.cells.empty() && over(p.cells[0].x, p.cells[0].y, p.size))) return !instant;
     if (!given.cells.empty() && goesOn(given, p)) { once = true; return false; }
     if (!holds(p, t)) return false;
@@ -115,19 +121,37 @@ struct Lane {
   void window(const std::vector<Row> &all, int width, int height, bool hide, unsigned long t) {
     std::vector<PaintedText::Letter> letters; long low = y; std::string text; bool strange = false;
     std::vector<long> rows;
-    for (const Row &r : all)
-      if (inWindow(r.font, r.x, r.y, r.size)) { letters.insert(letters.end(), r.letters.begin(), r.letters.end()); text += r.text; if (r.y > low) low = r.y; rows.push_back(r.y); }
-      else if (over(r.x, r.y, r.size)) { for (PaintedText::Letter l : r.letters) { l.reading = true; letters.push_back(l); } text += r.text; }
+    const auto gather = [&] {
+      letters.clear(); low = y; text.clear(); rows.clear();
+      for (const Row &r : all)
+        if (inWindow(r.font, r.x, r.y, r.size) && stands(r.y, r.text)) continue;
+        else if (inWindow(r.font, r.x, r.y, r.size)) { letters.insert(letters.end(), r.letters.begin(), r.letters.end()); text += r.text; if (r.y > low) low = r.y; rows.push_back(r.y); }
+        else if (over(r.x, r.y, r.size)) { for (PaintedText::Letter l : r.letters) { l.reading = true; letters.push_back(l); } text += r.text; }
+    };
+    gather();
+    if (!standing.empty() && !letters.empty() && (!page.size() || !page.follows(PaintedText::Frame(letters, width, height)))) { standing.clear(); gather(); }
     lines.swap(rows);
     for (const Piece &p : now) if (p.odd && inWindow(p.font, p.x, p.y, p.size)) strange = true;
     odd = strange;
     if (letters.empty()) {
       if (!without++) away = t;
-      if (without > 2 && t - away >= 60) { page.gone(); instant = false; bottom = y; }
+      if (without > 2 && t - away >= 60) { page.gone(); instant = false; bottom = y; standing.clear(); }
       return;
     }
     without = 0;
-    const BodyPage::Frame f = PaintedText::Frame(letters, width, height);
+    BodyPage::Frame f = PaintedText::Frame(letters, width, height);
+    if (page.size() && page.follows(f) && f.glyphs.size() > page.size() + step * 2) { // more than typing brings in a frame
+      // typing goes on where the page stopped, by a step or so; what comes besides on rows of their own, all at once, is not typed
+      const BodyPage::Glyph &end = page.page.glyphs.back(); size_t on = page.size();
+      while (on < f.glyphs.size() && BodyPage::Page::Beside(end, f.glyphs[on]) && f.glyphs[on].at.x >= end.at.x) on++;
+      if (!page.open || (on - page.size() <= step && f.glyphs.size() - on > step * 2)) {
+        for (const Row &r : all) {
+          bool said = false; for (const BodyPage::Glyph &g : page.page.glyphs) said |= std::labs(g.at.y - r.y) <= 1;
+          if (!said && inWindow(r.font, r.x, r.y, r.size) && !stands(r.y, r.text)) standing.push_back({r.y, r.text});
+        }
+        if (!standing.empty()) { gather(); lines.swap(rows); f = PaintedText::Frame(letters, width, height); }
+      }
+    }
     if (!fresh && !(page.size() && page.follows(f)) && text != last && f.glyphs.size() > step * 2 + 4) { if (page.size()) page.leave(); instant = true; bottom = low; return; }
     instant = fresh = false; bottom = low; last = text;
     page.setHide(hide && !odd); page.show(f, t);
