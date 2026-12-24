@@ -8,6 +8,8 @@ const QUIET_MS = 1500;
 const flat = v => String(v || '').replace(/[\s　]/gu, '');
 /* a game that draws its shadow first hands every character over twice */
 const single = v => { const c = [...v]; return c.length % 2 || c.some((x, i) => x !== c[i ^ 1]) ? v : c.filter((_, i) => i % 2).join(''); };
+/* a stream that breaks a typed sentence up also loses characters between its pieces (「あー、そこ、先生が…」 came as 「生が…」) */
+const within = (part, whole) => { let i = 0; const c = [...part]; for (const x of whole) if (x === c[i]) i++; return i === c.length; };
 
 class DrawnPieces {
   constructor(hooks, draw) {
@@ -38,7 +40,7 @@ class DrawnPieces {
     if (!held || this.beganAt > this.endedAt || this.beganAt >= held.at - 300) return;
     /* the engine says its backlog page is up: the row is that page being laid out */
     if (this.h.engineLog?.open) { this.h.trace?.('drawn pieces: a row of the backlog page is not the line'); return; }
-    if (held.at - this.endedAt < QUIET_MS && this.said.includes(single(flat(held.text)))) return;
+    if (held.at - this.endedAt < QUIET_MS && within(single(flat(held.text)), this.said)) return;
     this.h.trace?.('drawn pieces: nothing drawn for the stream row, delivered as it is');
     this.h.emitSource(held.text, held.origin, '', 0, held.authority);
   }
@@ -56,6 +58,10 @@ class DrawnPieces {
     else if (this.row && key.length > this.row.length && key.includes(this.row)) {
       /* the stream hands over the sentence as it is typed, a few characters at a time */
       if (!this.split) { this.split = true; h.trace?.('drawn pieces: the stream breaks the sentence up'); }
+      this.row = '';
+    } else if (key.length > 1 && this.row.length > key.length && this.row.includes(key)) {
+      /* the row carries what is no part of the sentence: a ruby reading, the speaker's name */
+      if (!this.split) { this.split = true; h.trace?.('drawn pieces: the stream row holds more than the sentence'); }
       this.row = '';
     }
     else if (!this.split) return false;

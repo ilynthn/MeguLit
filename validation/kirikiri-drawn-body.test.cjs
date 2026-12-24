@@ -57,3 +57,19 @@ test('a late piece of the drawn sentence with every character twice is not a lin
  tick(2000);pieces.stream('別の行。','live');tick(2000);
  assert.deepEqual(shown,['別の行。'],'a row the engine never drew still comes');
 });
+
+/* 2026-12-24 cloud runs of two KiriKiri games: the drawn sentence was replaced 1.5 s later by a piece of itself with characters missing in
+   between, and a ruby reading in the stream's row (ツッコミ over 悪いかよ) stayed the line's text, its characters placed nowhere. */
+test('a late piece with characters missing between its parts is the drawn sentence, not a line of its own',t=>{
+ const {pieces,shown,tick}=drawn(t);
+ pieces.stream('静かだ。次だ。','live');pieces.begin();tick(100);pieces.end('静かだ。');tick(5000);shown.length=0;
+ pieces.begin();tick(1200);pieces.end('「あー、だめ！そこ、先生が言ってたよ！」');pieces.stream('「生が言ってたよ！」','live');tick(2000);
+ assert.deepEqual(shown,['「あー、だめ！そこ、先生が言ってたよ！」']);
+});
+test('a stream row holding a reading or a name besides the drawn sentence: the sentence is the line',t=>{
+ for(const [row,said] of [['ツッコミ悪いかよ！！！」','悪いかよ！！！」'],['児童２児童２「ほんとだ。」','「ほんとだ。」']]){
+  const {pieces,shown,tick}=drawn(t);
+  pieces.begin();assert.equal(pieces.stream(row,'live'),false,'shown at once, nothing is known yet');tick(100);
+  assert.equal(pieces.end(said),true);assert.deepEqual(shown,[said]);t.mock.timers.reset();
+ }
+});
