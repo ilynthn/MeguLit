@@ -60,6 +60,7 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  clear:Profiles.get(profile,'page.reportClear',false)===true,
  ...(profile?.engine==='kirikiri'&&Profiles.get(profile,'hide.giveBack',false)===true?{giveBack:true}:{}),
  ...(profile?.engine==='kirikiri'&&Profiles.get(profile,'page.lineWithoutWait',false)===true?{lineWithoutWait:true}:{}),
+ ...(profile?.engine==='kirikiri'&&Profiles.get(profile,'page.rowsAsTyped',false)===true?{typedRows:true}:{}),
  ...(profile?.engine==='kirikiri'&&Profiles.get(profile,'draw.krkrStrings',false)===true?{stringDraws:true}:{}),
  ...(profile?.engine==='kirikiri'&&Profiles.get(profile,'draw.krkrNameLayers',false)===true?{nameLayers:true}:{}),
  ...(profile?.engine==='kirikiri'&&Profiles.get(profile,'page.scriptWindow',false)===true?{scriptWindow:true}:{}),
@@ -174,6 +175,7 @@ function krkrControlText(cfg){
  if(cfg.hideNames===true)lines.push('#hidename');
  if(cfg.giveBack===true)lines.push('#giveback');
  if(cfg.lineWithoutWait===true)lines.push('#linenowait');
+ if(cfg.typedRows===true)lines.push('#typed');
  if(cfg.stringDraws===true)lines.push('#strings');
  if(cfg.nameLayers===true)lines.push('#namelayer');
  if(cfg.scriptWindow===true)lines.push('#window');

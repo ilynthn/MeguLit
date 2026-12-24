@@ -129,7 +129,9 @@ class Immersion{
     while it types (page.lineAhead) clears it and types the next one at once, while its text arrives as a source only when it is typed out. The
     clear alone hid the reader 350 ms into the typing, and the game's text is hidden: nobody drew the sentence. The page drawing a
     new sentence takes that hide back, and one that was only inferred from the picture; the text window or scene gone, or a skip, stays. */
- lineDrawn(){if(this.pending?.source==='hook')this.pending=null;if(!this.visible&&/^(?:hook|marker|visual|auto)$/.test(this.reason)&&!this.sceneHidden&&!this.windowHidden&&this.skipAt==null)this.set(true,'','line');else this.drawn();}
+ /* 2026-12-25: so does one whose text was withdrawn (leave) while the engine has it on its page. The mark that has gone was the last line's: it says
+    nothing about this one. */
+ lineDrawn(){if(/^(?:hook|leave)$/.test(this.pending?.source))this.pending=null;this.markerSeen=false;this.markerGoneAt=0;if(!this.visible&&/^(?:hook|leave|marker|visual|auto)$/.test(this.reason)&&!this.sceneHidden&&!this.windowHidden&&this.skipAt==null)this.set(true,'','line');else this.drawn();}
  drawn(){if(this.showAt&&!this.sceneHidden&&this.skipAt==null)this.set(true,'','line');}
  reveal(text,typing){if(text!==this.currentText||typeof typing!=='boolean')return;this.typing=typing;if(typing){this.markerSeen=false;this.markerGoneAt=0;this.drawnAt=0;}else this.lineReadyAt=Math.min(this.lineReadyAt,this.now());}
  /* E411 (user, WoH: the layer kept hiding by itself). A full-screen page has no dialogue box to see: the visual box edge
