@@ -1014,7 +1014,12 @@
     return rows.concat(options.concat(page.lines.filter(isOption).flatMap(l => l.rects).map(map)).map(rowOf)).filter(Boolean).sort((a, b) => a[1] - b[1]);
   }
   // The page shows nothing besides this stretch of the line: what is above it is the game's picture.
-  const alone = (cur, at, count) => page.lines.filter(l => !(isName(l) && profileOn('placement.translationAboveFirst'))).reduce((n, l) => n + l.rects.filter(Boolean).length, 0) <= cur.rects.slice(at, at + count).filter(Boolean).length;
+  // The speaker's name is no text of the page either: a line of its own, or in brackets at the head of the row (rUGP: 【武】「…」).
+  const headName = (cur, at) => /^[【［\[〔][^【】［］[\]〔〕]{1,16}[】］\]〕]$/.test([...cur.text].slice(0, at).join('')) ? at : 0;
+  const alone = (cur, at, count) => {
+    const names = profileOn('placement.translationAboveFirst'), from = names && headName(cur, at) ? 0 : at;
+    return page.lines.filter(l => !(isName(l) && names)).reduce((n, l) => n + l.rects.filter(Boolean).length, 0) <= cur.rects.slice(from, at + count).filter(Boolean).length;
+  };
   function underGameLine(win, sentence) {
     const text = readerLine(), row = win?.querySelector('.megulit-cn-row'); if (!text || !row || !page) return;
     let cur = null; for (let i = page.lines.length - 1; i >= 0; i--) if (page.lines[i].text.includes(text) && page.lines[i].rects.length) { cur = page.lines[i]; break; }

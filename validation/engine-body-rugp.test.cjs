@@ -24,6 +24,16 @@ test('有种子的两部照旧：不向引擎侧要求藏正文',()=>{
   assert.doesNotMatch(ED.krkrControlText(ED.settings(p)),/body=1/);
  }
 });
+test('一问一答里同一个人又说了一遍「…………」：是新的一句，不是上上句重画，原文已经藏了就得画出来',async t=>{
+ const g=live(t,unseeded(),{client:[1024,600]}),said=['【純夏】「…………」','【武】「わかってるな？」','【純夏】「…………」'];
+ for(const [i,text] of said.entries()){
+  if(i)B.receive(g.hook,`ToMe_DRAWRUN engine=rugp cleared=${i}`);
+  B.receive(g.hook,body(i+1,400,544,text));g.hook.deliverSource(text,'live');await new Promise(r=>setTimeout(r,1000));
+ }
+ const read=g.events.map(m=>m.hookSource).filter(Boolean);
+ assert.equal(read.length,3,JSON.stringify(read));assert.match(read[2],/…………/);
+ g.hook.deliverSource(said[1],'live');assert.equal(g.events.map(m=>m.hookSource).filter(Boolean).length,3,'真是上一句重画的照旧不算');
+});
 test('只按名字认得、程序是另一版的（重装、再版）：引擎侧说找到了版面就照没校准过的走，它要在被要求之前先说',t=>{
  const game={engine:'rugp',vndbId:'v92',title:'マブラヴ',exe:'D:/g/Other.exe',exeSha256:'7'.repeat(64)};
  assert.doesNotMatch(ED.krkrControlText(ED.settings(Profiles.profileFor(game))),/body=1/);
