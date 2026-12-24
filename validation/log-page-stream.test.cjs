@@ -36,7 +36,7 @@ test('dialogue that moved to a new context, paced like reading, is still followe
 });
 
 test('the context left keeps its write-back, and the native self-test covers the rule',()=>{
- const follow=/hits>=2\)\{SameHookHits\.Clear\(\);SelectedTextAt=DateTime\.UtcNow;Candidate was=Candidates\[Selected\];c\.embed=was\.embed;c\.hideOnly=was\.hideOnly;c\.gdiProbe=was\.gdiProbe;c\.glyphHide=was\.glyphHide;(.{0,400}?)Diagnostic\("follow "/s.exec(cs);
+ const follow=/hits>=2\)\{SameHookHits\.Clear\(\);SelectedTextAt=DateTime\.UtcNow;Candidate was=Candidates\[Selected\];c\.embed=was\.embed;c\.hideOnly=was\.hideOnly;c\.sourceHide=was\.sourceHide;c\.gdiProbe=was\.gdiProbe;c\.glyphHide=was\.glyphHide;(.{0,400}?)Diagnostic\("follow "/s.exec(cs);
  assert.ok(follow,'follow block');assert.doesNotMatch(follow[1],/was\.embed=false|was\.hideOnly=false/,'the dialogue context is not made read-only');
  assert.match(cs,/hits=SameHookPace\(hits,since,text\);SameHookHits\[tp\.Key\(\)\]=hits;/);assert.match(cs,/public static int SameHookPace\(int hits,double sinceLast,string text\)\{return PageDump\(text\)\?0:sinceLast>=0\.35\?hits\+1:0;\}/,'the test mirrors the native rule');
  assert.match(cs,/if\(!SameHookSelfTest\(\)\)\{Console\.Error\.WriteLine\("FAIL same-hook follow/);
