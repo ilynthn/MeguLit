@@ -34,6 +34,15 @@ for(const immersion of [true,false])test('停在选项时打开回想：当前�
  reader.choices(false);feed(P+'window=0');assert.equal(line,false,'回想页上没有当前句');now+=5000;reader.tick();assert.equal(line,false);
  feed(P+'window=1');reader.choices(true);now+=1000;reader.tick();assert.equal(line,true,'退出后当前句和选项都在');
 });
+/* 2026-12-25 云端实测 S51：一句停了 13 秒，中间看过回想，转码调用里的字体名、路径凑够三个就被当成「回到了菜单」，译文没了 */
+test('一句停得久、别的调用冒出几个短字串：引擎没清页，这一句就还在；清了页照旧判断',t=>{
+ const g=live(t,UNSEEDED,{client:[800,600]}),h=g.hook;let now=1e6;h.now=()=>now;
+ const left=()=>g.events.some(m=>m.hookSource===''&&m.hookSourceOrigin==='leave');
+ const look=()=>['ＭＳ ゴシック','セーブ','ロード','Config'].forEach(sample=>{now+=4000;h.state.hookThreads=[{id:'a',selected:true,sample:'朝だ。'},{id:'b',sample}];h.leaveCheck();});
+ B.receive(h,BODY);h.lastSource='朝だ。';h.lastSourceAt=now;look();
+ assert.equal(left(),false);assert.equal(h.lastSource,'朝だ。');
+ B.receive(h,P+'cleared=1');h.lastSource='朝だ。';h.lastSourceAt=now;look();assert.equal(left(),true,'回标题：清了页，和以前一样收走');
+});
 test('换了一个游戏进程时，收走的当前句不会一直收着',t=>{
  const g=live(t,UNSEEDED);B.receive(g.hook,P+'window=0');B.reset(g.hook);
  assert.deepEqual(g.events.filter(m=>m.type==='hookDialog').map(m=>m.visible),[false,true]);
