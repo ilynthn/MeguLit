@@ -55,7 +55,8 @@ function typing(h,m){
  const t=s.typing;
  if(!t||t.key!==m.typing||t.cells.length!==m.at||m.at+m.cells.length>MAX_CELLS)return;
  t.cells.push(...m.cells);
- h.emit({type:'hookCharRects',engine:m.engine,line:s.message?.key===m.typing?s.message.line:s.line+1,hidden:true,typing:true,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:t.cells.map(c=>c.rect),color:m.color,look:m.look,text:t.cells.map(c=>c.ch).join('')});
+ const row={type:'hookCharRects',engine:m.engine,line:s.message?.key===m.typing?s.message.line:s.line+1,hidden:true,typing:true,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:t.cells.map(c=>c.rect),color:m.color,look:m.look,text:t.cells.map(c=>c.ch).join('')};
+ h.lineOnPage?.(row);h.emit(row);
 }
 /* the same font size, and the letters of a proportional font moved the middle width (a Majiro game nobody calibrated, cloud run: 31, two characters
    more and 32, and the whole line changed its size): the size first seen for boxes as high stays */
