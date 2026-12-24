@@ -110,8 +110,9 @@ static std::string RunAt(const unsigned char *ch) {
 }
 // The game's own text comes back for this message: it was hidden ahead of the host's answer and the host does not take it.
 static void GiveBack() { InterlockedExchange(&Hiding, 0); InterlockedExchange(&Covered, 0); InterlockedExchange(&Followed, 0); }
-// The host was asked for this line and gave no blank for it (a line it filters, a label, no answer in time): texthook.cc
-static void Refused(HookParam *hp) { if (hp && hp->embed_fun == Embed) GiveBack(); }
+// The host was asked for this line and gave no blank for it (a line it filters, a label): texthook.cc. An answer that is only late takes
+// nothing back: the host still draws the line at the places reported here, and the game's own characters would stand under it
+static void Refused(HookParam *hp, bool late) { if (hp && hp->embed_fun == Embed && !late) GiveBack(); }
 // This build does not keep the positions where they are read: none are reported and nothing is hidden for the rest of the process.
 // The host takes the game off this layer (core/yuris-draw.cjs).
 static void LeaveBody(const char *why) {

@@ -169,6 +169,11 @@ function cs2Faces(root){try{const file=path.join(root,'config','startup.xml');if
 function installedFaces(){try{const ps=path.join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
  const out=require('node:child_process').execFileSync(ps,['-NoProfile','-NonInteractive','-Command','[Console]::OutputEncoding=[Text.Encoding]::UTF8;Add-Type -AssemblyName System.Drawing;(New-Object Drawing.Text.InstalledFontCollection).Families|%{$_.GetName(1033);$_.GetName(1041)}'],{encoding:'utf8',windowsHide:true,timeout:30000});
  return new Set(out.split(/\r?\n/).map(faceKey).filter(Boolean));}catch{return new Set();}}
+/* font files the game brings along, in its folder or one below */
+function looseFonts(root){const out=[],list=d=>{try{return fs.readdirSync(d,{withFileTypes:true});}catch{return [];}};
+ for(const e of list(root))for(const [rel,f] of e.isDirectory()?list(path.join(root,e.name)).map(x=>[path.join(e.name,x.name),x]):[[e.name,e]]){if(!f.isFile()||!/\.(ttf|otf|ttc)$/i.test(rel))continue;
+  try{const file=path.join(root,rel);if(fs.statSync(file).size<=40<<20){const data=fs.readFileSync(file);for(const d of /c$/i.test(rel)?require('./game-fonts.cjs').collectionFaces(data):[data])out.push(candidate(d,rel));}}catch{}}
+ return out;}
 const faceKey=s=>String(s||'').normalize('NFKC').replace(/\s/g,'').toLowerCase();
 /* --- entry --- */
 function engineOf(root){if(unityData(root))return 'unity';if(krkrArchives(root).length)return 'kirikiri';if(cs2Faces(root)?.length)return 'catsystem2';if(garbroArchives(root).length)return 'archive';if(['','USRDIR'].some(d=>fs.existsSync(path.join(root,d,'system.mpk'))))return 'mages';if(fs.existsSync(path.join(root,'game'))&&(fs.existsSync(path.join(root,'renpy'))||walk(path.join(root,'game'),n=>/\.(rpa|rpyc)$/i.test(n),1).length))return 'renpy';return '';}
@@ -176,8 +181,9 @@ const safe=s=>String(s||'font').replace(/[^\p{L}\p{N}_ -]/gu,'').trim().slice(0,
 function save(dir,c,tag){fs.mkdirSync(dir,{recursive:true});const id=crypto.createHash('sha256').update(c.data).digest('hex').slice(0,10);const file=path.join(dir,tag+'-'+safe(c.family)+'-'+id+(c.score===null?'.zh':'.jp')+(c.data.readUInt32BE(0)===0x4f54544f?'.otf':'.ttf'));if(!fs.existsSync(file))fs.writeFileSync(file,c.data);return file;}
 /* Scan one game folder. Returns {engine, face, family?, files:[font files to import], reason, candidates} or null. */
 function scan(root,cacheDir,{matcher,installed=installedFaces}={}){const engine=engineOf(root);if(!engine)return null;const dir=path.join(cacheDir,crypto.createHash('sha256').update(root.toLowerCase()).digest('hex').slice(0,12));
- if(engine==='catsystem2'){const faces=cs2Faces(root),have=new Set(faces.map(faceKey)).size>1?installed():null,face=have?faces.find(f=>have.has(faceKey(f)))||'ＭＳ ゴシック':faces[0];
-  return {engine,face,files:[],listed:true,reason:'startup.xml '+faces.join(' / ')};}
+ if(engine==='catsystem2'){const faces=cs2Faces(root),loose=looseFonts(root),own=f=>loose.find(c=>[c.family,...c.names].some(n=>faceKey(n)===faceKey(f))),have=new Set(faces.map(faceKey)).size>1?installed():null,
+   face=have?faces.find(f=>have.has(faceKey(f))||own(f))||'ＭＳ ゴシック':faces[0],file=own(face);
+  return {engine,face:file?file.family:face,files:file?[save(dir,file,'cs2')]:[],listed:true,reason:'startup.xml '+faces.join(' / ')};}
  if(engine==='unity'){const {found,sdf}=unity(root,unityData(root));const seen=new Set(),list=found.filter(c=>{const k=c.data.length+':'+c.family;if(seen.has(k))return false;seen.add(k);return true;});
   const ranked=list.filter(c=>c.score!==null).sort((a,b)=>b.score-a.score);const candidates=list.map(c=>({family:c.family,source:c.source,kana:c.kana,kanji:c.kanji,score:c.score}));
   if(ranked.length){const best=ranked[0];return {engine,face:best.family,files:[save(dir,best,'unity')],reason:'embedded '+best.source,candidates};}
@@ -223,4 +229,4 @@ function cached(root,cacheDir,force=false){const file=path.join(cacheDir,'engine
 /* run in a worker thread so the reader service keeps answering while hundreds of MB are read */
 function inWorker(root,cacheDir,force=false){return new Promise(resolve=>{try{const {Worker}=require('node:worker_threads');const w=new Worker(__filename,{workerData:{engineFontScan:{root,cacheDir,force}}});let done=false;const end=v=>{if(!done){done=true;resolve(v);}};w.once('message',end);w.once('error',()=>end(null));w.once('exit',()=>end(null));}catch{resolve(null);}});}
 {const wt=require('node:worker_threads');if(!wt.isMainThread&&wt.workerData&&wt.workerData.engineFontScan){const {root,cacheDir,force}=wt.workerData.engineFontScan;let r=null;try{r=cached(root,cacheDir,force);}catch{}wt.parentPort.postMessage(r);}}
-module.exports={inWorker,scan,cached,engineOf,kirikiri,krkrText,RECOGNISED,sfntEnd,fontsIn,score,strokeStats,atlasFamily,png,unpickle,fontsInScript,fontsInRpyc,sdfNames};
+module.exports={inWorker,scan,cached,engineOf,candidate,kirikiri,krkrText,RECOGNISED,sfntEnd,fontsIn,score,strokeStats,atlasFamily,png,unpickle,fontsInScript,fontsInRpyc,sdfNames};

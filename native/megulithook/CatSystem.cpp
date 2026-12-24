@@ -1,5 +1,5 @@
 #include "CatSystem.h"
-extern void (*MeguLitEmbedRefused)(HookParam *); /* texthook.cc */
+extern void (*MeguLitEmbedRefused)(HookParam *, bool late); /* texthook.cc */
 #include "CS2Plane.h" /* the line where the message window's text plane is given it (opt-in, draw.cs2Plane, docs/engine-catsystem2-embed.md) */
 #include "CS2Draw.h" /* engine-draw 2026-11-21: every CatSystem2 build's per-glyph composer (opt-in, docs/engine-draw-native.md) */
 // jichi 5/10/2014

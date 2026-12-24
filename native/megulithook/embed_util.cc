@@ -269,6 +269,9 @@ bool check_embed_able(const ThreadParam &tp)
    30 s (milliseconds: <5 <20 <50 <100 <500 >=500, and how many ran out); measures the stutter an embed stream costs */
 static volatile LONG MeguLitWaitBuckets[7];
 static volatile LONG MeguLitWaitReported;
+/* the last question of this thread: the bridge was still asked for this stream and had not answered when the time ran out. That is not
+   an answer: a hook that hid its line ahead keeps it hidden (texthook.cc MeguLitEmbedRefused) */
+thread_local bool MeguLitEmbedLate = false;
 bool waitforevent(UINT32 timems, const ThreadParam &tp, const std::wstring &origin)
 {
   LARGE_INTEGER f, t0, t1;
@@ -407,6 +410,7 @@ static std::wstring MeguLitMergeRaw(HookParam &hp, const std::wstring &shown, co
 }
 bool TextHook::waitfornotify(TextBuffer *buff, ThreadParam tp)
 {
+  MeguLitEmbedLate = false;
   auto hostcodepage = hp.codepage ? hp.codepage : (commonsharedmem->codepage ? commonsharedmem->codepage : hp.detectedCodepage);
   if (hp.isAscii() && !hostcodepage)
   {
@@ -437,7 +441,10 @@ bool TextHook::waitfornotify(TextBuffer *buff, ThreadParam tp)
   if (hit == MeguLitEmbed::Miss)
   {
     if (waitforevent(commonsharedmem->waittime, tp, origin) == false)
+    {
+      MeguLitEmbedLate = check_embed_able(tp);
       return false;
+    }
     translate = commonsharedmem->text;
     /* an empty answer is cached too; every answer for MeguLitEmbed::AnswerTtlMs */
     translatecache.Put(key, generation, GetTickCount64(), translate);
