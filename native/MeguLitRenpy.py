@@ -267,13 +267,17 @@ def _megulit_renpy_main():
                 u['u_renpy_over'] = alpha
 
         def unhide(self):
-            # MeguLit stopped asking (or went away): every Render drawn invisible is visible again, at once
+            # MeguLit stopped asking (or went away): every Render drawn invisible is visible again, at once. The
+            # reader had shown the sentence to its end, so the game does not type the rest of it (as after a click).
+            whole = self.cfg.get('clear') and not self.want and not self.lost
             items, self.hidden = self.hidden, []
             for d, r in items:
                 try:
                     self.cached_alpha(r, 1.0)
                 except Exception:
                     pass
+                if whole and getattr(d, 'slow', None):
+                    d.slow = False
                 self.redraw(d)
             self.veiled = []
 
