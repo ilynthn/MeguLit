@@ -30,6 +30,10 @@
 #define GL_TEXTURE_COORD_ARRAY_BUFFER_BINDING 0x889A
 #define GL_CLIENT_ACTIVE_TEXTURE 0x84E1
 #endif
+#define MEGULIT_GL_DRAW_FRAMEBUFFER 0x8CA9
+#define MEGULIT_GL_COLOR_ATTACHMENT0 0x8CE0
+#define MEGULIT_GL_ATTACHMENT_TYPE 0x8CD0
+#define MEGULIT_GL_ATTACHMENT_NAME 0x8CD1
 // GL 1.1 entry points from the game's own opengl32.dll (never imported: a Direct3D game must not load OpenGL).
 static void(WINAPI *pglGetIntegerv)(GLenum, GLint *); static GLboolean(WINAPI *pglIsEnabled)(GLenum); static void(WINAPI *pglGetPointerv)(GLenum, void **);
 static void(WINAPI *pglGetFloatv)(GLenum, GLfloat *); static void(WINAPI *pglGetTexLevelParameteriv)(GLenum, GLint, GLenum, GLint *);
@@ -52,6 +56,7 @@ typedef void(WINAPI *PFGetVertexAttribPointerv)(GLuint, GLenum, void **);
 typedef void(WINAPI *PFGetBufferParameteriv)(GLenum, GLenum, GLint *);
 static PFGetActiveAttrib GlGetActiveAttrib; static PFGetAttribLocation GlGetAttribLocation; static PFGetProgramiv GlGetProgramiv;
 static PFGetVertexAttribiv GlGetVertexAttribiv; static PFGetVertexAttribPointerv GlGetVertexAttribPointerv; static PFGetBufferParameteriv GlGetBufferParameteriv;
+typedef void(WINAPI *PFGetAttachment)(GLenum, GLenum, GLenum, GLint *); static PFGetAttachment GlGetAttachment;
 static volatile LONG GlResolved; static unsigned GlBackW, GlBackH;
 struct GlProg { int pos = -1, uv = -1; };
 static std::map<GLuint, GlProg> GlProgs;
@@ -81,6 +86,7 @@ static void GlResolve() {
  GlGetActiveAttrib = (PFGetActiveAttrib)get("glGetActiveAttrib", "glGetActiveAttribARB"); GlGetAttribLocation = (PFGetAttribLocation)get("glGetAttribLocation", "glGetAttribLocationARB");
  GlGetProgramiv = (PFGetProgramiv)get("glGetProgramiv", NULL); GlGetVertexAttribiv = (PFGetVertexAttribiv)get("glGetVertexAttribiv", "glGetVertexAttribivARB");
  GlGetVertexAttribPointerv = (PFGetVertexAttribPointerv)get("glGetVertexAttribPointerv", "glGetVertexAttribPointervARB"); GlGetBufferParameteriv = (PFGetBufferParameteriv)get("glGetBufferParameteriv", "glGetBufferParameterivARB");
+ GlGetAttachment = (PFGetAttachment)get("glGetFramebufferAttachmentParameteriv", "glGetFramebufferAttachmentParameterivEXT");
  Hook<801>(get("glBufferData", NULL), HBufferData); Hook<801>(get("glBufferDataARB", NULL), HBufferData);
  Hook<802>(get("glBufferSubData", NULL), HBufferSubData); Hook<802>(get("glBufferSubDataARB", NULL), HBufferSubData);
  Hook<803>(get("glMapBuffer", NULL), HMapBuffer); Hook<803>(get("glMapBufferARB", NULL), HMapBuffer); Hook<804>(get("glMapBufferRange", NULL), HMapBufferRange);
@@ -134,6 +140,7 @@ template <class F> static bool QuadsGL(GLenum mode, GLsizei count, F idx, std::v
  if (haveM || ndc) { float fh = fbo ? (float)vp[3] + vp[1] : (float)GlBackH; for (GLsizei i = 0; i < count; i++) { float sx = vp[0] + (c[i * 4] + 1) * 0.5f * vp[2], sy = vp[1] + (c[i * 4 + 1] + 1) * 0.5f * vp[3]; c[i * 4] = sx; c[i * 4 + 1] = fh - sy; } }
  for (GLsizei q = 0; q < count; q += per) { Quad x; x.x0 = x.y0 = x.u0 = x.v0 = 1e30f; x.x1 = x.y1 = x.u1 = x.v1 = -1e30f; x.first = (unsigned)(q / per);
   for (GLsizei i = q; i < q + (GLsizei)per; i++) { x.x0 = (std::min)(x.x0, c[i * 4]); x.y0 = (std::min)(x.y0, c[i * 4 + 1]); x.x1 = (std::max)(x.x1, c[i * 4]); x.y1 = (std::max)(x.y1, c[i * 4 + 1]); x.u0 = (std::min)(x.u0, c[i * 4 + 2]); x.v0 = (std::min)(x.v0, c[i * 4 + 3]); x.u1 = (std::max)(x.u1, c[i * 4 + 2]); x.v1 = (std::max)(x.v1, c[i * 4 + 3]); }
+  float lean = 0; for (GLsizei i = q; i < q + (GLsizei)per; i++) lean += (c[i * 4 + 1] - (x.y0 + x.y1) / 2) * (c[i * 4 + 3] - (x.v0 + x.v1) / 2); x.vUp = lean < 0;
   out.push_back(x); }
  return true;
 }
@@ -147,13 +154,31 @@ static void GlUnread(const char *kind, GLenum mode, GLsizei count) {
   char one[160]; sprintf_s(one, " %s:%x@%d(on=%d n=%d t=%x st=%d buf=%d kept=%d)", name, type, loc, v[0], v[1], v[2], v[3], v[4], v[4] && Buffers.count(GlKey((GLuint)v[4])) ? 1 : 0); at += one; }
  Log("F%u unread %s mode=%x n=%d prog=%d vao=%d fbo=%d tex=%d%s", Frame, kind, mode, (int)count, p, vao, fbo, t, at.c_str());
 }
+/* OPT targetMap: OpenGL names what is drawn into (a framebuffer) and what is drawn from (a texture) apart; the framebuffer's colour texture
+   tells which picture a draw takes its pixels from. Read only, in the game's own draw. A picture nothing was drawn into for two frames is
+   forgotten: its number may be another texture's by then. */
+struct GlTarget { void *rt; unsigned height, frame; };
+static std::map<void *, GlTarget> GlTargets; static volatile bool GlTargetMap;
+static void *GlTargetTexture(void *rt) {
+ if (!GlTargetMap || !rt || !GlGetAttachment) return NULL; GLint type = 0, name = 0; GlGetAttachment(MEGULIT_GL_DRAW_FRAMEBUFFER, MEGULIT_GL_COLOR_ATTACHMENT0, MEGULIT_GL_ATTACHMENT_TYPE, &type); if (type != GL_TEXTURE) return NULL;
+ GlGetAttachment(MEGULIT_GL_DRAW_FRAMEBUFFER, MEGULIT_GL_COLOR_ATTACHMENT0, MEGULIT_GL_ATTACHMENT_NAME, &name); return name ? (void *)(size_t)(0x54000000u | (GLuint)name) : NULL;
+}
+static void GlFollow(void *target, void *tex, unsigned tw, unsigned th, void *rt, unsigned rh, const std::vector<Quad> &q) {
+ if (target) { if (GlTargets.size() > 1024) GlTargets.clear(); GlTargets[target] = GlTarget{ rt, rh, Frame }; }
+ auto it = GlTargets.find(tex); if (it == GlTargets.end() || it->second.rt == rt || Frame - it->second.frame > 2 || q.empty()) return;
+ Quad b = q[0]; for (auto &x : q) { if (x.vUp != b.vUp) return; b.x0 = (std::min)(b.x0, x.x0); b.y0 = (std::min)(b.y0, x.y0); b.x1 = (std::max)(b.x1, x.x1); b.y1 = (std::max)(b.y1, x.y1); b.u0 = (std::min)(b.u0, x.u0); b.v0 = (std::min)(b.v0, x.v0); b.u1 = (std::max)(b.u1, x.u1); b.v1 = (std::max)(b.v1, x.v1); }
+ const PictureHop hop{ rt, b.u0 * tw, (b.vUp ? b.v1 : b.v0) * th, b.u1 * tw, (b.vUp ? b.v0 : b.v1) * th, b.x0, b.y0, b.x1, b.y1, rh };
+ RecordGpu([&](GpuReplay::Tape &t) { return t.Way(it->second.rt, hop); });
+ Learner.AddHop(it->second.rt, hop);
+}
 static std::vector<int> DecideGL(std::vector<Quad> &q, void *tex, unsigned tw, unsigned th, void *rt, unsigned rw, unsigned rh, const char *kind, GLsizei count) {
- std::vector<int> drop; Guard g;
+ std::vector<int> drop; void *target = GlTargetTexture(rt); Guard g;
  if (Diag) { int gl = 0; for (auto &x : q) if (GlyphLike(x, tw, th)) gl++; if (Frame % 300 == 0 || (gl && Frame % 10 == 0)) Log("F%u %s rt=%p(%ux%u) tex=%p(%ux%u) n=%d q=%u g=%d [%.0f,%.0f %.0fx%.0f uv %.3f,%.3f %.3fx%.3f]", Frame, kind, rt, rw, rh, tex, tw, th, (int)count, (unsigned)q.size(), gl, q.empty() ? 0 : q[0].x0, q.empty() ? 0 : q[0].y0, q.empty() ? 0 : q[0].x1 - q[0].x0, q.empty() ? 0 : q[0].y1 - q[0].y0, q.empty() ? 0 : q[0].u0, q.empty() ? 0 : q[0].v0, q.empty() ? 0 : q[0].u1 - q[0].u0, q.empty() ? 0 : q[0].v1 - q[0].v0); }
  if (!tex || !tw) return drop;
  { auto it = Textures.find(tex); if (it != Textures.end() && it->second.rt) Learner.Sampled(tex, rt); }
  if (!rt) { auto it = Textures.find(tex); if (it != Textures.end() && it->second.rt) { LearnComposite(tex, q); return drop; } }
  if (rt) { TexInfo ti = { rw, rh, D3DFMT_UNKNOWN, true }; Textures[rt] = ti; }
+ if (GlTargetMap) GlFollow(target, tex, tw, th, rt, rh, q);
  return LearnDraw(tex, tw, th, rt, rw, rh, GlBackW, GlBackH, q, GetTickCount());
 }
 typedef void(WINAPI *DrawArraysF)(GLenum, GLint, GLsizei);

@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* A game that draws its whole page again on every frame, each new sentence at its end (native/gpuhide/GlyphPageAdds.h; the matching itself
+   is tested by native/gpuhide/selftest/redraw.cpp): the GPU layer tells which sentences stand on one page, and the reader draws all of
+   them on their own places, in a game whose profile says nothing about rows. */
+const test = require('node:test'), assert = require('node:assert/strict'), path = require('node:path');
+const { OverlayPlacement } = require('../core/overlay-placement.cjs');
+const { parseChars, formatChars } = require('../core/text-paths.cjs');
+
+const row = (line, y, text, extra = '') => 'ToMe_CHARS engine=gpu line=' + line + ' hidden=1 sw=800 sh=600 vx=0 vy=0 vw=800 vh=600 n=' + text.length +
+  ' rects=' + [...text].map((c, i) => [100 + i * 30, y, 30, 30].join()).join(';') + ' em=28.0' + extra + ' text=' + text;
+
+test('the record says which page a sentence stands on', () => {
+  const r = parseChars(row(2, 100, 'それは。', ' page=3 old=1'));
+  assert.equal(r.page, 3); assert.equal(r.old, true); assert.equal(r.text, 'それは。');
+  assert.equal(parseChars(row(2, 100, 'それは。', ' page=3')).old, undefined);
+  assert.equal(parseChars(row(2, 100, 'それは。', ' page=3').replace('engine=gpu', 'engine=krkr')).page, undefined, 'only the GPU layer says so');
+  assert.deepEqual(parseChars(formatChars(r)), r);
+});
+
+const reader = () => {
+  const sent = [], placement = new OverlayPlacement({ send: m => sent.push(m) });
+  placement.on = true; placement.hiding = true; placement.client = [800, 600];
+  return { sent, placement, say: (...a) => placement.hook(parseChars(row(...a))), page: () => sent.filter(m => m.type === 'textPlacePage').at(-1) };
+};
+test('every sentence of the page keeps its place, only the newest is the line, a new page drops them', () => {
+  const { sent, say, page } = reader();
+  say(1, 100, 'それは。'); assert.equal(page(), undefined, 'one sentence alone is no page');
+  say(1, 100, 'それは。', ' page=1 old=1'); say(2, 140, '心臓を。', ' page=1');
+  assert.deepEqual(page().lines.map(l => l.text), ['それは。', '心臓を。']); assert.equal(page().ownRows, true);
+  assert.deepEqual(page().lines[1].rects[0], [100, 140, 30, 30]);
+  assert.equal(sent.filter(m => m.type === 'textPlace' && m.rects).at(-1).text, '心臓を。');
+  const lines = sent.filter(m => m.type === 'textPlace').length; say(1, 100, 'それは。', ' page=1 old=1');
+  assert.equal(sent.filter(m => m.type === 'textPlace').length, lines, 'the sentence above never becomes the line again');
+  // the second part of a sentence goes on in the same row; it stays on the page
+  say(3, 140, '躱す。', ' page=1'); assert.equal(page().lines.length, 3);
+  say(4, 100, '次の頁', ' page=2'); assert.deepEqual(page().lines.map(l => l.text), ['次の頁']);
+  say(5, 300, '台詞だけ'); assert.equal(page().lines === null || page().lines.length === 0, true, 'a line without a page ends it');
+});
+
+let chromium; try { ({ chromium } = require('./helpers/playwright.cjs')); } catch {}
+test('the reader draws the sentences above on their places and keeps the translation off them', { skip: !chromium }, async () => {
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
+    await page.setContent('<meta charset="utf-8"><style>.sentence-window{position:fixed;width:800px;height:600px}.char-token{position:absolute}</style><main><div class="sentence-window megulit-hook-reader"><div class="sentence-text">' +
+      [...'心臓を。'].map(c => '<span class="char-token">' + c + '</span>').join('') + '</div><div class="megulit-cn-row">心脏</div></div></main>');
+    await page.evaluate(() => { window.__megulitChinese = {}; });
+    await page.addScriptTag({ path: path.join(__dirname, '../web/reader/modules/text-place.js') });
+    const { say, page: told } = reader(); say(1, 100, 'それは。', ' page=1 old=1'); say(2, 140, '心臓を。', ' page=1');
+    const seen = await page.evaluate(async m => {
+      const b = window.__megulitChinese; b.textPlaceMode({ on: true }); const before = b.textPlaceEngineRowsActive(); b.textPlacePage(m);
+      await new Promise(r => setTimeout(r, 500));
+      const box = n => { const r = n.getBoundingClientRect(); return [r.left, r.top].map(Math.round); };
+      return { before, rows: b.textPlaceEngineRowsActive(), old: [...document.querySelectorAll('.megulit-old-line .char-token')].map(n => n.textContent + box(n)), now: [...document.querySelectorAll('.sentence-text:not(.megulit-old-line) .char-token')].map(n => n.textContent + box(n)) };
+    }, told());
+    assert.equal(seen.before, false); assert.equal(seen.rows, true);
+    assert.deepEqual(seen.old, ['そ100,100', 'れ130,100', 'は160,100', '。190,100']);
+    assert.deepEqual(seen.now, ['心100,140', '臓130,140', 'を160,140', '。190,140']);
+  } finally { await browser.close(); }
+});

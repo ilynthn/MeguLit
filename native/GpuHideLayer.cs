@@ -12,7 +12,7 @@ using System.IO;
 using System.Threading;
 public static partial class HookBridge {
  static readonly object GpuGate=new object();static StreamWriter GpuCtlPipe;static bool GpuSent,GpuLoaded;static string GpuApis="";static string GpuStream="";
- static bool GpuBodyRecheck,GpuIndexRead,GpuDrawBatches,GpuFollowText;
+ static bool GpuBodyRecheck,GpuIndexRead,GpuDrawBatches,GpuFollowText,GpuPageAdds,GpuTargetMap;
  /* Interface for the hide orchestrator (feat/hide-orchestrator). */
  /// <summary>APIs the layer hooked in this game ("d3d9", "gdi"); empty until the DLL reported in.</summary>
  public static string[] GpuCapabilities(){lock(GpuGate){return GpuLoaded&&GpuApis.Length>0?GpuApis.Split(','):new string[0];}}
@@ -53,6 +53,8 @@ public static partial class HookBridge {
    if(GpuIndexRead)GpuSend("OPT indexRead 1");
    if(GpuDrawBatches)GpuSend("OPT drawBatches 1");
    if(GpuFollowText)GpuSend("OPT followText 1");
+   if(GpuPageAdds)GpuSend("OPT pageAdds 1");
+   if(GpuTargetMap)GpuSend("OPT targetMap 1");
   }
  }
  static bool GpuBodyRecheckSelfTest(){
@@ -71,11 +73,11 @@ public static partial class HookBridge {
     GpuControlConnected(writer);
     ApplyProfile(Json.Deserialize<Dictionary<string,object>>(enabled));
     ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{\"gpuBodyRecheck\":\"true\"}"));
-    ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{\"gpuIndexRead\":true,\"gpuDrawBatches\":true,\"gpuFollowText\":true}"));
+    ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{\"gpuIndexRead\":true,\"gpuDrawBatches\":true,\"gpuFollowText\":true,\"gpuPageAdds\":true,\"gpuTargetMap\":true}"));
     GpuControlConnected(writer);
     ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{\"gpuIndexRead\":\"true\"}"));
     return System.Text.Encoding.UTF8.GetString(commands.ToArray())==
-     "OPT bodyRecheck 1\nOPT bodyRecheck 1\nOPT bodyRecheck 0\nOPT bodyRecheck 1\nOPT bodyRecheck 0\nOPT indexRead 1\nOPT drawBatches 1\nOPT followText 1\nOPT indexRead 1\nOPT drawBatches 1\nOPT followText 1\nOPT indexRead 0\nOPT drawBatches 0\nOPT followText 0\n";
+     "OPT bodyRecheck 1\nOPT bodyRecheck 1\nOPT bodyRecheck 0\nOPT bodyRecheck 1\nOPT bodyRecheck 0\nOPT indexRead 1\nOPT drawBatches 1\nOPT followText 1\nOPT pageAdds 1\nOPT targetMap 1\nOPT indexRead 1\nOPT drawBatches 1\nOPT followText 1\nOPT pageAdds 1\nOPT targetMap 1\nOPT indexRead 0\nOPT drawBatches 0\nOPT followText 0\nOPT pageAdds 0\nOPT targetMap 0\n";
    }finally{
     lock(GpuGate){GpuCtlPipe=null;}
     ApplyProfile(null);

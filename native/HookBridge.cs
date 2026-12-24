@@ -3013,6 +3013,8 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
   ProfileBoxLineWave=d!=null&&d.TryGetValue("boxLineWave",out av)&&true.Equals(av);
   ProfileBracketRuby=d!=null&&d.TryGetValue("bracketRuby",out av)&&true.Equals(av);
   SetGpuOption(ref GpuFollowText,"followText",d!=null&&d.TryGetValue("gpuFollowText",out av)&&true.Equals(av));
+  SetGpuOption(ref GpuPageAdds,"pageAdds",d!=null&&d.TryGetValue("gpuPageAdds",out av)&&true.Equals(av));
+  SetGpuOption(ref GpuTargetMap,"targetMap",d!=null&&d.TryGetValue("gpuTargetMap",out av)&&true.Equals(av));
   ProfileGpuHold=d!=null&&d.TryGetValue("gpuHoldLine",out av)&&true.Equals(av);
   SetGpuBodyRecheck(d!=null&&d.TryGetValue("gpuBodyRecheck",out av)&&av is bool&&(bool)av);
   SetNameBrackets(d!=null&&d.TryGetValue("nameBrackets",out av)?av as string:null);

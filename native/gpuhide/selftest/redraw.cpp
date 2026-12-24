@@ -92,5 +92,50 @@ int main() {
     G.Line(L"もう大丈夫だよ…", now); frames(100, 8, 0, true, 0); frames(60, 0, 0, false, 0); first.clear();
     G.Line(L"♪～～♪～♪～♪～～～…", now); frames(120, 12, 10, true, 20);
     ok(first.find(" n=12 rects=340,550,32,32") != std::string::npos && last.find(" n=12 rects=340,550,32,32") != std::string::npos && !left, "as many quads in the key help that comes back first are not the line"); }
+  /* a page drawn whole on every frame, one draw call for all its sentences and thirty-four of them for the outline, the quads as tall as
+     the ink, into a picture that reaches the window by two more pictures (OPT pageAdds + the way of OPT targetMap) */
+  for (bool on : { false, true }) {
+    struct Told { std::string head, rects, tail; int n; }; std::map<std::string, Told> told; std::vector<std::string> order, box; GlyphLearner G; G.drawBatches = G.followText = true; G.SetPageAdds(on);
+    auto utf = [](const std::wstring &w) { return GlyphLearner::Utf8(w); };
+    G.emit = [&](const std::string &s) { if (s.find("ToMe_GPUHIDE box ") == 0) box.push_back(s.substr(17)); if (s.find("ToMe_CHARS")) return; const size_t r = s.find(" rects="), e = s.find(' ', r + 1), x = s.find(" text="); Told t{ s.substr(0, r), s.substr(r + 7, e - r - 7), s.substr(e, x - e), 0 }; t.n = 1 + (int)std::count(t.rects.begin(), t.rects.end(), ';'); told[s.substr(x + 6)] = t; order.push_back(s.substr(x + 6)); };
+    unsigned now = 5000; void *sheet = (void *)9, *text = (void *)3, *scene = (void *)1, *last = (void *)5; std::map<wchar_t, int> cells;
+    int shown = 0, chars = 0, flash = 0; // of the page's newest frame: ink left on the screen, ink there was; the most ever left in a frame
+    // rows of 20 letters 52 px apart, 63 px from row to row; ^ = the letter before it carries two small readings
+    auto page = [&](const std::vector<std::wstring> &rows, float x0, float y0) { std::vector<Quad> v; float x = x0, y = y0; int col = 0; Quad q{}; q.x0 = q.x1 = x0; q.y0 = q.y1 = y0; v.push_back(q);
+      auto put = [&](wchar_t c, float l, float t, float w, float h) { const int k = cells.emplace(c, (int)cells.size()).first->second; Quad a{}; a.x0 = l; a.y0 = t; a.x1 = l + w; a.y1 = t + h; a.u0 = (k % 18) * 56 / 1024.f; a.v0 = (k / 18) * 56 / 1024.f; a.u1 = a.u0 + w / 1024.f; a.v1 = a.v0 + h / 1024.f; a.first = (unsigned)v.size(); v.push_back(a); };
+      for (auto &r : rows) { for (wchar_t c : r) { if (c == L'\n') { x = x0; y += 63; col = 0; continue; } if (c == L'^') { put(L'\x1', x - 50, y - 17, 20, 18); put(L'\x2', x - 26, y - 17, 20, 18); continue; }
+          if (col == 20) { x = x0; y += 63; col = 0; } if (c == L'\x3000') { x += 52; col++; continue; }
+          if (c == L'\x3001') put(c, x + 3, y + 36, 13, 15); else if (c == L'\x3002') put(c, x + 3, y + 34, 17, 17); else if (c == L'\x3063') put(c, x + 9, y + 20, 33, 29); else if (c == L'\x2015') put(c, x, y + 24, 52, 4); else if (c == L'\x2026') put(c, x + 4, y + 23, 44, 7); else put(c, x + 1, y + (float)((int)c % 3), 48, 47 + (float)((int)c % 4));
+          x += 52; col++; } } return v; };
+    auto frames = [&](int count, const std::vector<Quad> &q) { for (int f = 0; f < count; f++, now += 16) { int left = 0;
+        if (q.size() > 1) for (int k = 0; k < 34; k++) { auto o = q; const float dx = k == 33 ? 0.f : (float)(k % 5) - 2, dy = k == 33 ? 0.f : (float)(k / 7) - 2; for (auto &a : o) { a.x0 += dx; a.x1 += dx; a.y0 += dy; a.y1 += dy; } left = (int)o.size() - 1 - (int)G.Draw(sheet, 1024, 1024, text, 1920, 1080, 1920, 1061, o, now).size(); }
+        G.AddHop(text, PictureHop{ scene, 0, 1080, 1920, 0, 0, 0, 1920, 1080, 1080 }); G.AddHop(scene, PictureHop{ last, 0, 1080, 1920, 0, 0, 0, 1920, 1080, 1080 }); G.AddHop(last, PictureHop{ nullptr, 0, 1080, 1920, 0, 17, 0, 1903, 1061, 1061 });
+        G.Frame(now, 1920, 1061); shown = left; chars = (int)q.size() - 1; flash = (std::max)(flash, left); } };
+    auto at = [&](const wchar_t *t) { return told[utf(t)]; };
+    const std::wstring a = L"\x3000それは、稲妻のような切っ先だった。\n", b = L"\x3000心臓を串刺しにせんと繰り出される槍の穂先。\n", c = L"\x3000躱そうとする試みは^、無意味だろう。\n", d = L"\x3000それが稲妻である以上、", e = L"人の目では捉えられない。\n", f = L"\x3000だが。\n", g = L"――――……。\n";
+    auto line = [&](std::wstring t) { t.erase(std::remove(t.begin(), t.end(), L'^'), t.end()); G.Line(t, now); };
+    frames(20, {}); line(a); frames(40, page({ a }, 358, 210));
+    if (on) ok(at(L"それは、稲妻のような切っ先だった。").n == 17 && !shown, "page adds: the first sentence is placed, its commas and small letters are left out too"); else ok(shown == 4, "without page adds the small letters stay on the screen (the kernel)");
+    flash = 0; frames(3, page({ a, b }, 358, 210)); line(b); frames(40, page({ a, b }, 358, 210));
+    if (!on) { ok(!told.count(utf(L"心臓を串刺しにせんと繰り出される槍の穂先。")), "without page adds the second sentence of the page has no place (the kernel)"); continue; }
+    ok(at(L"心臓を串刺しにせんと繰り出される槍の穂先。").n == 21 && !shown, "page adds: the sentence at the page's end is placed on its own characters");
+    ok(at(L"それは、稲妻のような切っ先だった。").tail.find(" old=1") != std::string::npos && at(L"心臓を串刺しにせんと繰り出される槍の穂先。").tail.find(" old") == std::string::npos, "page adds: the sentence above is told as an older one of the page");
+    ok(at(L"心臓を串刺しにせんと繰り出される槍の穂先。").rects.find("419,268,51,51;470,268,51,51") == 0, "page adds: through two pictures into the window, a cell as wide as the letters stand apart");
+    flash = 0; line(c); frames(40, page({ a, b, c }, 358, 210)); ok(at(L"躱そうとする試みは、無意味だろう。").n == 17 && !shown && !flash, "page adds: the readings over a word are no letters of the sentence and go with it, no frame shows a new one");
+    line(d); frames(2, page({ a, b, c, d + e }, 358, 210)); frames(35, page({ a, b, c, d + e }, 358, 210)); line(e); frames(40, page({ a, b, c, d + e }, 358, 210));
+    ok(at(L"それが稲妻である以上、").n == 11 && at(L"人の目では捉えられない。").n == 12 && !shown, "page adds: a sentence handed over in two parts is placed in two parts");
+    frames(60, page({ a, b, c, d + e, f }, 358, 210)); ok(shown == 3, "page adds: what no sentence fits stays on the screen");
+    line(g); frames(40, page({ a, b, c, d + e, f, g }, 358, 210)); ok(at(L"――――……。").n == 7 && shown == 3, "page adds: the next one is found behind it, a row of dashes and dots");
+    G.readOnly = true; frames(5, page({ a, b, c, d + e, f, g }, 358, 210)); ok(shown == chars, "page adds: the original shown again is whole"); G.readOnly = false; order.clear(); frames(5, page({ a, b, c, d + e, f, g }, 358, 210)); ok(shown == 3 && order.size() == 6, "page adds: hidden again, every sentence is told again");
+    const auto log = page({ b, c, d + e, a, a }, 200, 120); frames(60, log); ok(shown == chars, "page adds: a log from the same sheet is the game's own"); order.clear(); frames(2, page({ a, b, c, d + e, f, g }, 358, 210)); ok(shown == 3 && order.size() == 6, "page adds: the page back from behind it is hidden and told again");
+    flash = 0; frames(3, page({ c }, 358, 210)); line(c); frames(40, page({ c }, 358, 210)); ok(!flash && at(L"躱そうとする試みは、無意味だろう。").rects.find("419,206,51,51") == 0 && at(L"躱そうとする試みは、無意味だろう。").tail != at(L"――――……。").tail, "page adds: a new page starts from its first character");
+    G.Off(); frames(3, page({ c }, 358, 210)); ok(shown == chars, "page adds: OFF gives the page back"); order.clear(); line(c); frames(3, page({ c }, 358, 210)); ok(!shown && order.size() == 1, "page adds: the same sentence armed again is hidden and told again");
+  }
+  /* the way into the window: upside down pictures, a picture nobody drew lately, one that comes back to itself */
+  { GlyphLearner G; void *a = (void *)1, *b = (void *)2; auto to = [&](GlyphLearner::Rect r, bool &found) { found = G.ToScreen(a, 1000, 500, r); return r; }; bool found = false; G.bbW = 1280; G.bbH = 720;
+    G.AddHop(a, PictureHop{ b, 0, 0, 1000, 500, 0, 0, 1000, 500, 500 }); to({ 100, 50, 200, 100 }, found); ok(!found, "target map: a picture that never reaches the window has no place in it");
+    G.AddHop(b, PictureHop{ a, 0, 500, 1000, 0, 0, 0, 1000, 500, 500 }); to({ 100, 50, 200, 100 }, found); ok(!found, "target map: two pictures drawn into each other end");
+    G.AddHop(b, PictureHop{ nullptr, 0, 0, 1000, 500, 0, 0, 2000, 1000, 1000 }); const auto r = to({ 100, 50, 200, 100 }, found); ok(found && r.x0 == 200 && r.y0 == 100 && r.x1 == 400 && r.y1 == 200, "target map: turned over twice is upright");
+    for (int i = 0; i < 6; i++) G.Frame(1000 + i * 16, 1280, 720); to({ 100, 50, 200, 100 }, found); ok(!found, "target map: a picture not drawn for some frames is forgotten"); }
   return fail ? 1 : 0;
 }

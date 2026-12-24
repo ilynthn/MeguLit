@@ -154,8 +154,11 @@
   /* the game's place is in use for this game (placement on, anchored mode): stable while lines come and go, unlike the body class */
   b.textPlaceAnchorActive = () => on && anchorMode;
   /* a profile switch of this game (core/profiles/defaults.cjs), off when the reader has no profile */
-  const profileOn = key => window.MeguLitProfile?.get?.(key, false) === true;
-  b.textPlaceEngineRowsActive = () => on && window.MeguLitProfile?.get?.('page.engineRows', false) === true;
+  /* a page whose layer itself says which sentences stand on it together (ownRows, core/overlay-placement.cjs rows()) is a page of engine rows
+     in every respect, in a game whose profile says nothing about rows */
+  const OWN_ROWS = new Set(['page.engineRows', 'page.engineRowsFit', 'page.rowContinues', 'page.pageVerdict']);
+  const profileOn = key => window.MeguLitProfile?.get?.(key, false) === true || page?.ownRows === true && OWN_ROWS.has(key);
+  b.textPlaceEngineRowsActive = () => on && profileOn('page.engineRows');
   b.textPlaceAnchor = v => { anchorMode = v !== false; document.body.classList.toggle('megulit-anchor-mode', on && anchorMode); anchor = null; anchorLine = ''; schedule?.(); };
   /* the user's own translation wrap width (% of the game box, 0 = nothing set) and line spacing (em offset) for rows a game's glyphs lock;
      the default width (75) and a zero offset are "not set", so a game nobody touched keeps the size that follows its text */
@@ -1831,7 +1834,7 @@
       schedule(); return;
     }
     page = Array.isArray(m?.lines) ? {
-      awake: m.awake === true, armed: m.armed === true, engineRows: m.engineRows === true, retainedBitmap: m.retainedBitmap === true,
+      awake: m.awake === true, armed: m.armed === true, engineRows: m.engineRows === true, ownRows: m.ownRows === true, retainedBitmap: m.retainedBitmap === true,
       lines: m.lines.filter(l => l && typeof l.text === 'string' && Array.isArray(l.rects)).map(solid),
       client: Array.isArray(m.client) ? m.client : [innerWidth, innerHeight]
     } : null;
