@@ -7,5 +7,5 @@ module.exports={engine:'tyrano',settings:{source:{scriptSemantics:true},placemen
     the window's side is not redrawn wider than the window, and the readings take the room between the rows (draw.placedRubyFit).
     The options drawn in place hand their clicks to the game's hidden buttons (input.choicesToGame) */
  uncalibrated:{/* the engine layer reports the places */placement:{calibrateThenHide:false},source:{textPath:true,ocrDialogue:false},page:{engineRows:true,engineRowsFit:true,lineAhead:true},input:{choicesToGame:true},
-  draw:{webChoiceHide:true,webNameHide:true,placedRubyFit:true}},
+  draw:{webChoiceHide:true,webNameHide:true,placedRubyFit:true,webLook:true}},
 };

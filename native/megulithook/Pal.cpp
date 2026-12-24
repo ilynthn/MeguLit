@@ -207,12 +207,23 @@ namespace PalPos
         break;
       }
   }
+  /* the text routine of the later generation (redcheris below) writes back by itself: it stands aside while the dialogue is taken out of the sprite */
+  static bool ByRegister = false;
+  static volatile LONG Unmeasured = 0; // this process was asked for its places once: nobody calibrated the game
+  static uintptr_t Kind(uintptr_t routine, const char *text, const uintptr_t *stack);
   static DWORD WINAPI WatchBody(void *)
   {
     for (;; Sleep(250))
     {
       EngineBody::Ready("softpal", true);
       bool on = EngineBody::Control();
+      if (on && ByRegister && !InterlockedExchange(&Unmeasured, 1))
+      {
+        EngineBody::Kind = Kind;
+        EngineBody::KindOf = "Pal";
+      }
+      if (ByRegister)
+        EngineBody::KeepText = on ? "Pal" : nullptr;
       AcquireSRWLockExclusive(&Lock);
       bool owed = Body.enable(on);
       DWORD thread = Body.thread;
@@ -261,9 +272,29 @@ namespace PalPos
     ReleaseSRWLockExclusive(&Lock);
     return ours;
   }
-  static void BodyReady()
+  /* what the routine is about to draw, for a hook without a text function (EngineBodyControl.h): 1 the dialogue, 2 the name, 3 anything else */
+  static uintptr_t Kind(uintptr_t routine, const char *text, const uintptr_t *stack)
+  {
+    if (routine != PalMessage::Routine)
+      return 0;
+    auto s = CONTAINING_RECORD(stack, hook_context, stack);
+    size_t bytes = 0;
+    __try
+    {
+      bytes = text ? strnlen(text, 4096) : 0;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+      return 3;
+    }
+    PalMessage::Row(s, &s->edx);
+    BodyLine(s, text, bytes);
+    return PalMessage::IsLine(s) ? Engine::ScenarioRole : PalMessage::IsName(stack) ? Engine::NameRole : 3;
+  }
+  static void BodyReady(bool byRegister = false)
   {
     long w = 0, h = 0;
+    ByRegister = byRegister;
     if (!PalMessage::Ready || !PalMessage::Canvas(&w, &h))
       return;
     EngineBody::Renew();
@@ -411,7 +442,7 @@ namespace
     buffer->from(Pending.bytes + Pending.slice.prefix, (int)Pending.slice.body);
     /* MeguLit 2026-12-08 (PalMessage.h): the host has the text; the speaker's name row is handed to the routine as blanks while
        the line is hidden (off unless draw.softpalMessage is on and the build is recognised) */
-    PalMessage::Row(s);
+    PalMessage::Row(s, &s->stack[2]);
     /* PalBody.h: the text stays as the game wrote it; its picture is taken out of the sprite */
     KeepText = PalPos::BodyLine(s, Pending.bytes + Pending.slice.prefix, Pending.slice.body);
   }
@@ -524,9 +555,17 @@ namespace
     hp.lineSeparator = L"<br>";
     hp.filter_fun = [](TextBuffer *buffer, HookParam *hp)
     {
-      buffer->from(rubyRemove(buffer->strA()));
+      auto text = rubyRemove(buffer->strA());
+      /* the engine's own codes (%0, %12) are not drawn; services/original-engines/softpal.cjs drops the same ones. Only for a game nobody
+         calibrated: the text a calibrated one was measured with stays as it is */
+      buffer->from(PalPos::Unmeasured ? re::sub(text, "%[0-9]+", "") : text);
     };
-    return NewHook(hp, "Pal");
+    if (!NewHook(hp, "Pal"))
+      return false;
+    PalMessage::WithCaller = true;
+    PalMessage::Arm(addr);
+    PalPos::BodyReady(true);
+    return true;
   }
 }
 

@@ -68,6 +68,35 @@ for(const engine of ENGINES){
   assert.equal(g.place.hiding,true);
  });
 
+ test(`${engine}：通用的「先校准再藏」还在等时照样向引擎侧要求藏正文，引擎侧认出排版后就不再校准`,t=>{
+  const g=live(t,unseeded(engine),{client:[640,480],hiding:false}),h=g.hook;
+  Object.assign(h,{pid:424243,started:'1',identity:'424243|1',ownTextFn:()=>true,compositedFn:()=>false,process:{kill(){}},send(){}});
+  const state={bound:true,gameProcessId:424243,gameStarted:'1',gameHwnd:'1',coverEnabled:true,layout:{clientWidth:640,clientHeight:480}};
+  const set=more=>h.configure({hookProfile:'read',hookHide:true,hookAutoStart:true,bindEnabled:true,...more},state);
+  set();
+  assert.equal(h.layoutWaits,true);assert.equal(h.enabled,false);
+  assert.equal(h.sourceHideSent,1,'游戏画第一句之前引擎侧就收到了要求');
+  set({hookHide:false});assert.equal(h.sourceHideWanted(),0,'关了隐藏游戏原文就不要求');
+  set();B.ready(h,engine);
+  assert.equal(h.layoutWaits,false);assert.equal(h.sourceHideWanted(),1);
+ });
+
+ test(`${engine}：没在藏的时候原文是游戏自己画的，对话框一清空（切到选项），这句的注音和译文也一起收走；同一句回来再放出`,t=>{
+  const g=live(t,unseeded(engine,true),{client:[640,480]}),h=g.hook,place=()=>g.sent.filter(m=>m.type==='textPlace').at(-1);
+  const shown=(m,at,text)=>B.receive(h,body(engine,m,at,[...text].length,40+at*24,360,text).replace('body=','shown='));
+  /* a hidden line first: its empty page of rows must not outlive it */
+  B.receive(h,body(engine,1,0,2,40,360,'朝。'));B.receive(h,`ToMe_DRAWRUN engine=${engine} cleared=1`);
+  h.hidingWanted=false;h.sourceHideSent=0;
+  shown(2,0,'そう、');shown(2,3,'最近。');
+  assert.equal(place().visible,true);assert.equal(place().text,'そう、最近。');
+  B.receive(h,`ToMe_DRAWRUN engine=${engine} cleared=2`);
+  assert.equal(place().clearedFallback,true);assert.equal(place().text,'そう、最近。');
+  assert.equal(g.page().lines,null,'空的行页不留着，阅读层才认得这句已经没了');
+  const n=g.sent.length;B.receive(h,`ToMe_DRAWRUN engine=${engine} cleared=2`);assert.equal(g.sent.length,n);
+  shown(3,0,'そう、最近。');
+  assert.equal(place().visible,true);assert.equal(place().text,'そう、最近。');
+ });
+
  test(`${engine}：桥转发的记录真的走到阅读层`,async t=>{
   assert.deepEqual(await throughBridge(t,unseeded(engine,true),[body(engine,1,0,2,40,360,'朝。')]),['朝。']);
  });

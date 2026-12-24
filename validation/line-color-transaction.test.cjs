@@ -23,7 +23,7 @@ function fixture(t,prefs={}){
  const hook=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-color-fixture-log'},route,()=>{},()=>now);
  hook.trace=()=>{};hook.send=()=>{};t.after(()=>hook.stop());
  const box={nvl:false,same:false,x0:120,y0:540,x1:1000,y1:540,size:28,sw:1280,sh:720,count:0};
- return {b,hook,window,preferences,events,classes,
+ return {b,hook,window,preferences,events,classes,vars,
   source(text){now+=1000;hook.source({text,sourceName:'KiriKiriZ',origin:'live'},'');},
   draw(line,color,phase='begin',engine='krkr',text=''){hook.pageLine({type:'hookEngineLine',engine,line,phase,...box,...(color?{color}:{}),text});},
   status:m=>b.galStatus(m),color:()=>vars.get('--megulit-gal-line-color'),edge:()=>f_(classes,'megulit-line-edge',vars.get('--megulit-gal-line-edge')),glow:()=>f_(classes,'megulit-line-shadow',vars.get('--megulit-gal-line-shadow')),profile:p=>{ctx.MeguLitProfile={get:(k,d)=>k in p?p[k]:d};},
@@ -41,6 +41,18 @@ test('real hook source / draw route changes read yellow to unread white within o
  assert.equal(f.classes.has('megulit-line-read'),true,'a stale read marker cannot override the fresh draw');
  assert.ok(f.events.some(m=>m.hookSource==='まだ読んでいない日本語の台詞です。'));
  f.status({hookSourceRead:false});assert.equal(f.color(),'#ffffff');
+});
+
+/* 2026-12-24 装甲悪鬼村正（装甲恶鬼村正）: the game draws white glyphs with a grey copy to the right and below; the reader put its own black
+   outline around them, so the replaced line stood out against the game's */
+test('an engine that told the whole look of its glyphs gets no outline of the reader; the next line and the user\'s own colour do not inherit it',t=>{
+ const f=fixture(t),copies=()=>f.vars.get('--megulit-gal-line-copies'),on=()=>f.classes.has('megulit-line-copies');
+ const send=(text,at)=>f.b.lineStyleSample({text,style:{fill:'#ffffff',alpha:1,own:true,copies:{color:'#222222',at}}});
+ send('右下に影のある白い文字です。',[[.1,0],[0,.1],[.1,.1]]);f.source('右下に影のある白い文字です。');
+ assert.equal(on(),true);assert.equal(copies(),'0.1em 0em 0 #222222,0em 0.1em 0 #222222,0.1em 0.1em 0 #222222');assert.equal(f.color(),'#ffffff');
+ f.source('何も分からない次の文章ですよ。');assert.equal(on(),false);assert.equal(copies(),undefined);
+ send('縁も影もない文字だけの行です。',[]);f.source('縁も影もない文字だけの行です。');assert.equal(copies(),'none');
+ f.preferences.colorSource='user';f.preferences.textColor='#ff8800';f.b.lineColorRepaint();assert.equal(on(),false,'the user picked the look');
 });
 
 test('dark text the engine drew without an outline gets neither the reader\'s outline nor its glow; light text and other engines keep them',t=>{
@@ -178,4 +190,17 @@ test('TextRender fallback samples stay with the recorded draw across repeated or
  f.b.lineColorDrawn(text,'#eedefe','krkr:100001');assert.equal(f.color(),'#ffffff');
  assert.equal(f.classes.has('megulit-line-read'),false);
  f.status({hookSource:'『お客さんってば』',hookSequence:3});assert.equal(f.color(),undefined);
+});
+
+/* 2026-12-24 (a KiriKiri game nobody calibrated: black text on a white box). A sentence that grew on the same page, or whose text came
+   before its draw, was painted in the reader's own white and could not be read on the box */
+test('draw.ownFill: a sentence the engine has not told the colour of yet keeps the last one it told, never the reader\'s own white',t=>{
+ const f=fixture(t);f.hook.profile=require('../core/profiles/index.cjs').profileFor({engine:'kirikiri'});
+ const ink=(line,fill,phase='begin',text='')=>f.hook.pageLine({type:'hookEngineLine',engine:'krkr',line,phase,nvl:false,same:false,x0:120,y0:540,x1:1000,y1:540,size:23,sw:800,sh:600,count:0,color:fill,paint:'f:'+fill.slice(1)+'ff',text});
+ f.source('「ああそうだよ悪いか！！」');ink(1,'#000000');assert.equal(f.color(),'#000000');
+ f.source('「ああそうだよ悪いか！！悪いかよ！！！」');assert.equal(f.color(),'#000000','the sentence grew: still black');
+ ink(1,'#000000','end','「ああそうだよ悪いか！！悪いかよ！！！」');assert.equal(f.color(),'#000000');
+ f.source('「別に良いだろ、彼氏がいる」');assert.equal(f.color(),'#000000','its text came before its draw');
+ ink(2,'#7a0000');assert.equal(f.color(),'#7a0000','what the engine says of this sentence wins');
+ f.window.__megulitTextPosition.resetSession('next');f.source('「次のゲームの最初の台詞」');assert.equal(f.color(),undefined,'another game starts without it');
 });

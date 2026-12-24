@@ -90,3 +90,10 @@ test('AVG32（RealLive 之前的引擎）：从代码认出消息窗、打字和
  }
  assert.equal(fs.readFileSync(A.HEADER,'utf8').replace(/\r\n/g,'\n'),A.header(fx).replace(/\r\n/g,'\n'));
 });
+
+/* 2026-12-24: the engine types the line a character at a time; read after the short wait it came as 「てい」「空が、目の」「た。」 */
+test('逐字送出的文本流：等整句打完再读，没校准的才这样',t=>{
+ assert.equal(live(t,UNSEEDED,{client}).hook.bridgeProfile().typedStream,true);
+ const measured=Profiles.profileFor({engine:'reallive',exe:'RealLive.exe',exeSha256:'0075c027058b0c2f68d486e730fb5fe7948f979452518cc13d28b2b860364f9a'});
+ assert.equal(live(t,measured,{client}).hook.bridgeProfile().typedStream,undefined);
+});
