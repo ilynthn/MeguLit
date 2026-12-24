@@ -50,6 +50,15 @@ test('Unity TMP setter: the reader never shows <space=…>', () => {
   assert.deepEqual(out, [BARE]);
 });
 
+test('a typewriter speed around the line is no part of it: the reader shows the sentence alone', () => {
+  const code = 'EXHMXF2@UnityEngine.UI:UnityEngine.UI:Text:set_text:1:JIT:UNITY';
+  const out = shown([
+    { t: 1000, m: { type: 'hookSource', text: '<speed=0.18>……今日も、いい天気だった。</speed>', sourceName: 'Text:set_text', sourceCode: code } },
+    { t: 4000, m: { type: 'hookSource', text: '<speed=0.18>…………え？</speed>', sourceName: 'Text:set_text', sourceCode: code } },
+  ]);
+  assert.deepEqual(out, ['……今日も、いい天気だった。', '…………え？']);
+});
+
 test('other engines: tags on a LunaHook stream are stripped as well', () => {
   const out = shown([
     { t: 1000, m: { type: 'hookSource', text: '<color=#ffffff>「<voffset=2>大丈夫</voffset>だよ」</color>', sourceName: 'Text', sourceCode: 'HQ-14@0:GameAssembly.dll' } },

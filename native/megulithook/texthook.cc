@@ -25,7 +25,7 @@ extern WinMutex viewMutex;
 namespace
 { // unnamed
 #ifndef _WIN64
-	BYTE common_hook[] = {
+	const BYTE common_hook[] = {
 		0x9c,					// pushfd
 		0x60,					// pushad
 		0x9c,					// pushfd ; Artikash 11/4/2018: not sure why pushfd happens twice. Anyway, after this a total of 0x28 bytes are pushed
@@ -42,7 +42,7 @@ namespace
 	};
 	int this_offset = 9, send_offset = 14, original_offset = 24;
 #else
-	BYTE common_hook[] = {
+	const BYTE common_hook[] = {
 		0x9c,		// push rflags
 		0x50,		// push rax
 		0x53,		// push rbx
@@ -556,10 +556,12 @@ bool TextHook::InsertHookCode()
 		else
 			return Msg::Log(MH_StatusToString(error)), false;
 
-	*(TextHook **)(common_hook + this_offset) = this;
-	*(void(TextHook::**)(uintptr_t))(common_hook + send_offset) = &TextHook::Send;
-	*(void **)(common_hook + original_offset) = original;
+	/* MeguLit 2026-12-25: filled in this hook's own copy. Filled in the shared template first, two threads inserting at once gave a hook
+	   the other one's object or original function */
 	memcpy(trampoline, common_hook, sizeof(common_hook));
+	*(TextHook **)(trampoline + this_offset) = this;
+	*(void(TextHook::**)(uintptr_t))(trampoline + send_offset) = &TextHook::Send;
+	*(void **)(trampoline + original_offset) = original;
 	return MH_EnableHook(location) == MH_OK;
 }
 bool SafeFilterFun(HookParam &hp, TextBuffer &buff)
