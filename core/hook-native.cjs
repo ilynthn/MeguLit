@@ -84,6 +84,9 @@ function scriptSource(text){
  /* ライムライト・レモネードジャム（聚光灯下的青柠恋曲）: 「……うっふ～ん……%f$ハート$;#00ffadd6;♥%r」 was cut at $ハート, the font name of a
     TextRender inline command; those commands only style the text and go first (core/language-tracks.cjs inlineCommands) */
  if(typeof text==='string'&&/[%#]/.test(text))text=require('./language-tracks.cjs').inlineCommands(text);
+ /* 2026-12-24 (LOOPERS, Luca System: 「$A0「そうして魔法の力で…」 came to nothing, and the reader kept the line before): a display command in front
+    of the line's own text, not a variable the text ends at */
+ if(typeof text==='string')text=text.replace(/^(\s*(?:【[^【】]{1,20}】)?)\$[A-Z]\d{1,2}(?=[^\u0000-\u024f])/,'$1');
  // Script VM syntax left in a hooked string (variable references, ％Ａ/＊Ｂ commands); "50％OFF" is ordinary text (E215).
  /* 2026-11-15 (沙耶の唄 「青海$ｰャン」 was cut at the $): a $ before half-width katakana is the line's own text, not a variable */
  const marker=/[【《\[][\$＄]|[%％*＊][A-ZＡ-Ｚ](?![A-Za-zＡ-Ｚａ-ｚ])|[\$＄](?![\uff61-\uff9f])[\p{L}_＿]/u.exec(text);

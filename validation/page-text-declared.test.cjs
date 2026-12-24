@@ -62,3 +62,11 @@ test('a sentence left open with a comma goes on with the next line only while it
  assert.equal(run(false),'これは、いつもの朝の様子を、さっぱりと描いた物語である。');
  assert.equal(run(true),'さっぱりと描いた物語である。','the box was emptied: the first half would be written where the game shows nothing');
 });
+
+test('a display command in front of a line (Luca System $A0) is taken off, and the line is shown',()=>{
+ const clock={now:1e6},shown=[];
+ const h=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},m=>{if(typeof m.hookSource==='string'&&m.hookSource)shown.push(m.hookSource);},()=>{},()=>clock.now);
+ h.trace=()=>{};h.send=()=>{};h.state={...h.state,hookActive:true,receivedText:true};h.setProfile(Profiles.profileFor({}));
+ for(const text of ['「けれど、気をつけなくてはなりません」','$A0「そうして魔法の力で満たされたとき、宝物は」']){clock.now+=9000;h.sourcePage({type:'hookSource',sourceName:'Luca',sourceCode:'HQ@0:Game.exe',origin:'live',text},'Luca');}
+ assert.equal(shown.at(-1),'「そうして魔法の力で満たされたとき、宝物は」');
+});
