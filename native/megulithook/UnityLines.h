@@ -370,6 +370,17 @@ namespace Il2cppUiHide
     return covered;
   }
 
+  static bool Dash(wchar_t c) { return c == 0x2014 || c == 0x2015 || c == 0x2500; }
+  /* 「――ま――き―」: a voice drawn out or cut off. The same dashes on both ends and none between them only frame a caption. */
+  static bool Drawn(const std::wstring &s)
+  {
+    size_t from = 0, to = s.size();
+    while (from < to && Dash(s[from])) from++;
+    while (to > from && Dash(s[to - 1])) to--;
+    const size_t before = from, after = s.size() - to;
+    for (size_t i = from; i < to; i++) if (Dash(s[i])) return true;
+    return before != after && before + after >= 2;
+  }
   static bool Dialogue(const std::wstring &s)
   {
     bool kana = false, sentence = false;
@@ -381,7 +392,7 @@ namespace Il2cppUiHide
       if (k || (c >= 0x3400 && c <= 0x9fff)) letters++;
       if (wcschr(L"。、！？…「『（", c)) sentence = true;
     }
-    return kana && (sentence || letters >= 10);
+    return kana && (sentence || letters >= 10 || Drawn(s));
   }
   static std::wstring ObjectName(void *component) { return NameOf(Call(component, "get_gameObject")); }
   /* One of several like it in the same place: a row of the backlog or of a list, all made from one template */

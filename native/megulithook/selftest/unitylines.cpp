@@ -416,6 +416,9 @@ int main()
     LayTmp(shadow, L"そして夜が来た。"); Set(shadow, say); Frames();
     Check(shadow->alpha == 0 && line->alpha == 0, "a shadow made of a second component goes with the line");
     shadow->active = false; Frames();
+    on = {say}; LinesForget(); wire.clear(); LayTmp(line, L"――――ま――き―"); Set(line, say); Frames();
+    Check(line->alpha == 0 && Now(L"line").text == L"――――ま――き―", "a first line of two kana among dashes is a line");
+    Check(!Dialogue(L"―― メニュー ――") && !Dialogue(L"――――"), "a caption framed in dashes, or dashes alone, is none");
     UnityLineCells::Pace pace; unsigned pages = 0; bool told = false;
     for (int i = 0; i < 40; i++) told = pace.Look(L"揺れる窓の台詞。", std::to_wstring(i), 5000 + i * 17, pages) || told;
     Check(told && pages == 1, "a line in a window that never stands still is told all the same");
