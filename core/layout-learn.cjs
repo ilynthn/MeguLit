@@ -52,7 +52,7 @@ class LayoutLearn {
     this.state = this.layout?.returns === false ? 'off' : usable(this.layout) ? 'ready' : 'learning';
     /* a stored layout is used from the first line: it is this exe's (an updated game is another key), and the font it was read in
        is stored with it, so a font changed in the game's settings is noticed */
-    this.held = null; this.giving = null; this.untold = 0; this.resume = false; this.proof = 0; this.hideFails = 0;
+    this.held = null; this.giving = null; this.untold = 0; this.resume = false; /* the edge the game's text is not at */ this.textSide = 'top'; this.proof = 0; this.hideFails = 0;
     this.counts = counts || {repeat: 0, kept: 0}; this.blank = this.layout?.redraws === true;
     this.through = false; this.pending = null; this.misses = 0; this.streak = 0; this.unread = 0; this.doubt = false; this.unplaced = 0; this.patience = UNPLACED;
     this.fonts = Array.isArray(this.layout?.fonts) ? this.layout.fonts.slice(-FONTS) : []; this.font = '';
@@ -137,6 +137,8 @@ class LayoutLearn {
   /* the bridge's reading of a line the game drew: {source, rows|null, reason, cw, ch, vertical}. context: {font, glyphs: the glyph layer counts}.
      Returns {seen: text} when the reading is proof that the game is drawing this line. */
   rows(m, context = {}) {
+    const tops = Array.isArray(m?.rows) && m.ch > 0 ? m.rows.map(r => r.box?.[1]).filter(Number.isFinite) : [];
+    if (tops.length) this.textSide = Math.min(...tops) < m.ch * .25 ? 'bottom' : 'top';
     if (this.held && m && flat(m.source) === this.held.key) return this.checked(m);
     if (this.giving && m && flat(m.source) === flat(this.giving.text)) return this.returned(m);
     /* a reading that comes when the next line is up already is still one of a line the game drew: it is learned from */

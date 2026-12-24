@@ -167,7 +167,7 @@ public sealed class GameTextMask : IDisposable {
         if(width<1||height<1||width>7680||height>4320)throw new InvalidOperationException("游戏画面尺寸暂不支持局部遮字");
         using(var client=new Bitmap(width,height,PixelFormat.Format24bppRgb)){
             {
-                bool ok=verify?EvidenceCapture.Read(hwnd,client):CaptureSchedule.For(hwnd).Run(use,()=>GameCapture.ScheduledBlt(hwnd,client)||use==CaptureSchedule.Use.Layout&&GameCapture.Into(hwnd,client,3,false),group:group);
+                bool ok=verify?EvidenceCapture.Read(hwnd,client):CaptureSchedule.For(hwnd).Run(use,()=>use==CaptureSchedule.Use.Layout?GameCapture.LayoutFrame(hwnd,client):GameCapture.ScheduledBlt(hwnd,client),group:group);
                 if(!ok&&verify)return null;
                 if(!ok)throw new OperationCanceledException();
             }
@@ -734,7 +734,7 @@ public sealed class GameTextMask : IDisposable {
             finally{LayoutBusy=false;}
         }){IsBackground=true,Priority=System.Threading.ThreadPriority.BelowNormal}.Start();
     }
-    // a window BitBlt gives no picture of (a flip-model D3D game) is printed instead: a few pictures per line, only while calibrating
+    // a window BitBlt gives no picture of (a flip-model D3D game): GameCapture.LayoutFrame; a few pictures per line, only while calibrating
     object LayoutRows(Bitmap capture,string source,int chars,int epoch){
         int w=capture.Width,h=capture.Height;byte[] px=Bytes(capture);var size=capture.Size;
         string reader="model";var clock=System.Diagnostics.Stopwatch.StartNew();

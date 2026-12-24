@@ -1227,6 +1227,20 @@ test('a line the game draws itself (a game being calibrated): nothing of the rea
  assert.equal((await seen(page)).lineVisible,true);
 });
 
+test('a game whose text nobody can place yet: the translation alone stands at the edge, the original is not drawn, and presses go to the game',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t),host=m=>page.evaluate(m=>window.__host(m),m).then(()=>settle(page));
+ const jp='彼女は静かに笑った。',zh='她静静地笑了。';
+ await host({type:'hookStatus',hookGameDraws:true,hookTranslationApart:'top'});
+ await host({hookSource:jp,hookSequence:31,hookSourceOrigin:'live',hookActive:true});
+ await page.evaluate(([jp,zh])=>window.__megulitChinese.deliverBackfill(jp,zh,'better',{source:'machine',target:'zh'}),[jp,zh]);await settle(page);
+ const at=()=>page.evaluate(()=>{const e=document.querySelector('.megulit-apart'),r=e?.getBoundingClientRect();return {text:e&&e.checkVisibility()?e.textContent:'',bottom:r?.bottom,press:e?getComputedStyle(e).pointerEvents:''};});
+ let v=await at();assert.equal(v.text,zh);assert.ok(v.bottom<CLIENT.height*.25,JSON.stringify(v));assert.equal(v.press,'none');
+ assert.equal((await seen(page)).lineVisible,false,'the original is the game\'s alone');
+ const region=(await page.evaluate(()=>window.__sent.filter(m=>m.type==='galHitRegions').at(-1)))?.regions.find(r=>r.y<v.bottom);
+ assert.equal(region?.pass,true,'painted, and a press on it goes to the game');
+ await host({type:'hookStatus',hookGameDraws:false,hookTranslationApart:''});assert.equal((await at()).text,'','placed: gone');
+});
+
 test('a calibrated game, line by line as the core sends it: while the game draws a line nothing of ours is seen, the translation neither; the first hidden line stands on its place',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
  const page=await reader(t),send=m=>page.evaluate(m=>window.__host(m),m).then(()=>settle(page)),cn=(jp,zh)=>page.evaluate(([jp,zh])=>window.__megulitChinese.deliverBackfill(jp,zh,'better',{source:'machine',target:'zh'}),[jp,zh]).then(()=>settle(page));
  await prefs(page,{x:20,y:76,width:60,height:24});

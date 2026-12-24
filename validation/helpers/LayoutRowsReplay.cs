@@ -90,12 +90,27 @@ static class LayoutRowsReplay {
     answers.Add(new{sent,text=d.Text,advances=d.Advances,truth=new{pens=d.Pens,cross=d.Cross,breaks=d.Breaks}});}
    Console.WriteLine("WINDOW "+Json.Serialize(new{lines=answers}));}
  }
+ /* FLIP: a window whose DC and print are black, as a flip-model game's are; its picture comes from the WGC helper alone, 600 ms each.
+    This program, copied beside itself under the helper's name, stands in for it. */
+ static string Beside(string name){return System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory,name);}
+ static int Helper(string[] args){Thread.Sleep(600);System.IO.File.Copy(Beside("flip.png"),args[Array.IndexOf(args,"--out")+1],true);return 0;}
+ static void Flip(string[] line){
+  System.IO.File.Copy(System.Reflection.Assembly.GetExecutingAssembly().Location,Beside("MeguLitWgcShot.exe"),true);
+  using(var picture=Scene(false))using(var form=new Quiet{ClientSize=new Size(W,H),FormBorderStyle=FormBorderStyle.None,ShowInTaskbar=false,BackColor=Color.Black}){
+   boxes.Clear();var d=Draw(picture,line,170,545,44);picture.Save(Beside("flip.png"),ImageFormat.Png);
+   form.Show();form.Update();CaptureSchedule.For(form.Handle).Bind();
+   Dictionary<string,object> sent=null;var mask=new GameTextMask(o=>{var m=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(o));if("layoutRows".Equals(m["type"]))sent=m;});
+   mask.Calibrate(true);mask.CalibrateLine(d.Text);
+   for(var end=DateTime.UtcNow.AddSeconds(15);sent==null&&DateTime.UtcNow<end;Thread.Sleep(16)){mask.Tick(form.Handle,0,0,W,H,true,0,0);Application.DoEvents();}
+   Print("FLIP",sent,d);}
+ }
  [STAThread] static int Main(string[] args){
+  if(Array.IndexOf(args,"--hwnd")>=0)return Helper(args);
   Console.OutputEncoding=new System.Text.UTF8Encoding(false);
   try{
    GameTextMask.Locator=delegate(Bitmap shot){return new List<Rectangle>(boxes);};
    string[] one={"「昨日の夜、駅前の本屋で偶然先生に会ったんだけ","ど、なんだか様子がおかしくて声をかけたんだ」"};
-  if(args.Length>0&&args[0]=="--capture"){Window();Shot("SHOT",one,null);Shot("TYPED",one,new[]{one[0]});Shot("MOVING",one,null,true);Shot("MOVINGTYPED",one,new[]{one[0]},true);Shot("TYPING",one,null,false,true);return 0;}
+  if(args.Length>0&&args[0]=="--capture"){Window();Shot("SHOT",one,null);Shot("TYPED",one,new[]{one[0]});Shot("MOVING",one,null,true);Shot("MOVINGTYPED",one,new[]{one[0]},true);Shot("TYPING",one,null,false,true);Flip(one);return 0;}
    {var mask=new GameTextMask(o=>{});boxes.Clear();using(var picture=Scene(false)){var d=Draw(picture,one,170,545,44);Print("LINE",Read(mask,picture,d.Text),d);}}
    {var mask=new GameTextMask(o=>{});boxes.Clear();
     using(var picture=Scene(true)){

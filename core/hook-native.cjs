@@ -2198,7 +2198,12 @@ class HookNative{
     reader does not draw it over that */
  layoutHideOn(){const learn=this.layoutLearn;if(!learn||learn.identity!==this.identity)return;learn.hideOn();if(learn.gameDrew===true)this.layoutHold(true);}
  /* hookGameDraws: the line on screen is the game's own; the reader does not draw it over that (the floating box, which covers it, does) */
- layoutHold(on){if((this.state?.hookGameDraws===true)!==on)this.notify({hookGameDraws:on});}
+ /* hookTranslationApart: nobody knows where that line stands (learning its place, or given up), so its translation is shown alone, at the
+    edge of the picture the game's text is not at (web/reader/modules/apart-translation.js); '' while the first hidden lines are checked */
+ layoutHold(on){
+  const learn=this.layoutLearn,apart=on&&learn&&!learn.held&&!learn.giving?learn.textSide:'',was=this.state?.hookTranslationApart||'';
+  if((this.state?.hookGameDraws===true)!==on||was!==apart)this.notify({hookGameDraws:on,hookTranslationApart:apart});
+ }
  /* text read off the picture that is the line the game is drawing, or part of it, however the recognition slipped */
  gameDrawsText(text){
   if(this.state?.hookGameDraws!==true)return false;
@@ -2260,6 +2265,7 @@ class HookNative{
   if(r?.giveBack){this.layoutSync(before);learn.reading=true;try{this.layoutRead?.(r.giveBack);}catch{}return;}
   /* a line that fits is a line the game is drawing (source.drawnOnly, core/drawn-proof.cjs) */
   if(r?.seen)this.drawnSeen?.(r.seen,'layout');
+  if(this.state?.hookGameDraws===true)this.layoutHold(true);
   this.layoutSync(before);
  }
  layoutNotNeeded(layer){

@@ -91,6 +91,17 @@ test('the first lines stay the game\'s and are read; then the hide comes on and 
   }
 });
 
+test('while nobody knows where the game\'s text stands its translation is shown alone, at the edge the text is not at', () => {
+  const r = rig(), apart = () => r.hook.state.hookTranslationApart || '';
+  r.game(LINES[0], null, GAME, {type: 'layoutRows', source: LINES[0], rows: null, reason: 'no picture'});
+  assert.deepEqual([r.aside(), apart()], [true, 'top'], 'no picture of the line: the original is the game\'s, the translation is there');
+  r.game(LINES[0]); assert.equal(apart(), 'top', 'text at the bottom, translation at the top');
+  r.game(LINES[1]); assert.equal(apart(), 'top', 'the line that settles it is still the game\'s');
+  r.game(LINES[2]); assert.deepEqual([r.aside(), apart()], [false, ''], 'the first line on its own place');
+  const high = rig(), g = {...GAME, y0: 60};
+  high.game(LINES[0], undefined, g); assert.equal(high.hook.state.hookTranslationApart, 'bottom', 'a page that starts at the top');
+});
+
 test('lines whose row breaks are not certain are not laid out; after several in a row the next line is left to the game and read', () => {
   const r = rig();
   /* six one-row lines: no line has wrapped, so how wide a row may get is not known */
