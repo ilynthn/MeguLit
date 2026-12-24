@@ -54,10 +54,14 @@ function parseTermBank(json){
  return rows;
 }
 function splitDelimited(text,sep){
- const out=[];let row=[],cell='',quoted=false;
- for(let i=0;i<text.length;i++){const c=text[i];
-  if(quoted){if(c==='"'){if(text[i+1]==='"'){cell+='"';i++;}else quoted=false;}else cell+=c;continue;}
-  if(c==='"'&&cell==='')quoted=true;
+ const out=[];let row=[],cell='';
+ /* the quoted cell that starts at i and where it ends; null when its closing quote does not end a cell */
+ const quotedCell=i=>{let end=i+1;while((end=text.indexOf('"',end))>=0&&text[end+1]==='"')end+=2;
+  if(end<0)return null;let next=end+1;while(text[next]!==sep&&/[^\S\r\n]/.test(text[next]||''))next++;
+  return next>=text.length||text[next]===sep||text[next]==='\r'||text[next]==='\n'?{value:text.slice(i+1,end).replaceAll('""','"'),next}:null;};
+ for(let i=0;i<text.length;i++){const c=text[i],quoted=c==='"'&&cell===''?quotedCell(i):null;
+  /* any other " belongs to the text: a meaning can begin with a quotation, and its " may have no partner */
+  if(quoted){cell=quoted.value;i=quoted.next-1;}
   else if(c===sep){row.push(cell);cell='';}
   else if(c==='\n'||c==='\r'){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cell);out.push(row);row=[];cell='';}
   else cell+=c;}

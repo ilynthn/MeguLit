@@ -40,7 +40,7 @@ function request(root,command,args={},{sentenceTranslation}={}){
    return execute('INSERT INTO examples(word_id,text,translation,highlight_start,highlight_end,game_id,created_at,original) VALUES(?,?,?,?,?,?,?,?)',[Number(v[0]),String(v[1]),t.translation||null,Number(v[2]),Number(v[3]),game?.id||null,Number(v[5])||Math.floor(Date.now()/1000),JSON.stringify({...(t.translationSource?{translationSource:t.translationSource}:{}),readAt:Math.floor(Date.now()/1000)})]);
   }
   if(/^INSERT OR REPLACE INTO tome_anki_links /i.test(q))return execute('INSERT OR REPLACE INTO anki_links(word_id,note_id) VALUES(?,?)',[Number(v[0]),Number(v[1])]);
-  if(/^UPDATE words SET status = \$1, status_updated_at = unixepoch\(\) WHERE id = \$2 AND status != \$1$/i.test(q))return execute('UPDATE vocabulary SET status=? WHERE id=? AND status!=?',[Number(v[0]),Number(v[1]),Number(v[0])]);
+  if(/^UPDATE words SET status = \$1, status_updated_at = unixepoch\(\) WHERE id = \$2 AND status != \$1$/i.test(q))return {rowsAffected:require('./anki-sync.cjs').statusWriter(db)(Number(v[1]),Number(v[0]),Number(v[2])),lastInsertId:0};
   if(/^INSERT OR IGNORE INTO tome_anki_reviews /i.test(q))return execute('INSERT OR IGNORE INTO anki_synced_reviews(review_id,word_id) VALUES(?,?)',[Number(v[0]),Number(v[1])]);
   if(/^INSERT INTO review_log /i.test(q))return execute('INSERT INTO review_events(word_id,reviewed_at) VALUES(?,?)',[Number(v[0]),Number(v[1])]);
   throw Error('LEGACY_SQL_NOT_SUPPORTED');

@@ -159,16 +159,46 @@ function minutes(prev, next, after) {
   if (kind === '助詞') return !(next.surface === 'の' && after?.grammar?.[1] === '数詞') && !(next.surface === 'に' && after?.surface === 'も');
   return kind === '助動詞' || (kind === '動詞' && LASTS.has(next.base_form));
 }
+/* 十分 is one word read じゅうぶん (enough). It is ten minutes, じゅっぷん, before a word that measures time (十分前, 十分後, 十分くらい) and in
+   あと十分, but not in このあと十分気をつけて. */
+function tenMinutes(before, prev, next, after) {
+  const n = next?.surface || '';
+  // 十分強そう is strong enough (強 a suffix in 十分強で着く), もう十分前を向いてる looks ahead
+  if (/^(?:弱|強)$/.test(n)) return next.grammar?.[0] === '接尾辞';
+  if (/^(?:前|後|以内|おき|ごと|毎|くらい|ぐらい|ほど|程|刻み)$/.test(n)) return !/^[をへ]$/.test(after?.surface || '');
+  return prev?.surface === 'あと' && !/^[こそあ]の$/.test(before?.surface || '') &&
+    (!next || /^[。、！？!?…―」』]/.test(next.surface) || ['助詞', '助動詞'].includes(next.grammar?.[0]) && !/^[にな]$/.test(next.surface));
+}
+// SudachiDict has 数百 as スーヒャク.
+const roughNumber = token => kana(token.reading).replace(/^すー/, 'すう');
+/* 数十, 何百 and the like before a counter take the sound change of the unit: 数十分 すうじゅっぷん, 数百本 すうひゃっぽん. */
+function roughCount(token, counter) {
+  const unit = /^[数何幾]([十百千])$/.exec(token.surface)?.[1], reading = roughNumber(token);
+  if (!unit) return '';
+  const number = '四' + unit, plain = readNumber(parseNumber(number)), counted = counterReading(number, counter);
+  return counted && reading.slice(0, -1) + counted.slice(plain.length - 1);
+}
 /* Counts that are no numeral token + counter, as [reading, tokens it takes]. SudachiDict has 一回 as one word read いちかい, which is
    always いっかい, and reads the counter 話 of an episode number (第一話 だいいちわ) as the noun はなし (第一話が違う is 第一 + 話). */
 function wholeCount(tokens, i) {
   const at = k => tokens[k] && tokens[k - 1] && (!Number.isInteger(tokens[k - 1].end) || tokens[k - 1].end === tokens[k].start) ? tokens[k] : null;
   const token = tokens[i], prev = at(i) && tokens[i - 1], next = at(i + 1), after = next && at(i + 2);
+  if (token?.surface === '十分' && (!token.readingSource || token.readingSource === 'dictionary')) return tenMinutes(prev && at(i - 1) && tokens[i - 2], prev, next, after) ? ['じゅっぷん', 1] : null;
   if (!token || token.readingSource) return null;
   if (token.surface === '一回') return ['いっかい', 1];
+  // SudachiDict has 三軒 and 四軒 only as the names みのき and しけん. 四軒茶屋 is しけん, 三軒茶屋 さんげん.
+  if (/^[三四]軒$/.test(token.surface)) return /^(?:さん|くん|ちゃん|君|様|氏|先輩|先生|屋)$/.test(next?.surface || '') || token.surface === '四軒' && /^茶/.test(next?.surface || '') ? null : [counterReading(token.surface[0], '軒'), 1];
+  // 数十分の一 is a fraction, ぶん
+  if (next && !next.readingSource && !(next.surface === '分' && after?.surface === 'の' && at(i + 3)?.grammar?.[1] === '数詞')) {
+    const rough = roughCount(token, next.surface);
+    if (rough && rough !== roughNumber(token) + kana(next.reading)) return [rough, 2];
+  }
+  if (token.surface === '数百' && roughNumber(token) !== kana(token.reading)) return [roughNumber(token), 1];
   if (token.surface === '話') return /^第[一二三四五六七八九十]+$/.test(prev?.surface || '') && !/^(?:が[違合通]|にな)/.test((next?.surface || '') + (after?.surface || '')) ? ['わ', 1] : null;
   if (token.surface === '何分') return minutes(prev, next, after) ? ['なんぷん', 1] : null;
   if (token.surface !== '何' || !next || next.readingSource) return null;
+  // the episode of a series; 何話 is otherwise what they are talking about (何話してるの)
+  if (next.surface === '話') return prev?.surface === '第' || /^(?:まで|から|目|も|ある|分)$/.test(after?.surface || '') ? ['なんわ', 2] : null;
   if (next.surface === '分') return minutes(prev, after, after && at(i + 3)) ? ['なんぷん', 2] : null;
   const form = HOW_MANY[next.surface];
   return form && form !== kana(next.reading) ? ['なん' + form, 2] : null;
@@ -194,6 +224,8 @@ function numberTokens(tokens, late = false) {
     const token = tokens[i], next = tokens[i + 1];
     // A score or a match-up: SudachiDict reads ０対２ and 5対5 with 対 as the pair counter ツイ (一対の).
     if (token?.surface === '対' && (isNumeral(tokens[i - 1]) || zero(tokens[i - 1])) && (isNumeral(next) || zero(next))) { out.push({ ...token, reading: 'たい', pitch: [], lexeme: null, readingSource: 'number' }); continue; }
+    // 一対一 is 一対 (いっつい, a pair) + 一 there.
+    if (token?.surface === '一対' && (!token.readingSource || token.readingSource === 'dictionary') && (isNumeral(next) || zero(next))) { out.push({ ...token, reading: 'いったい', pitch: [], lexeme: null, readingSource: 'number' }); continue; }
     const joins = typeof next?.surface === 'string' && next.readingSource !== 'game' && (!Number.isInteger(token?.end) || token.end === next.start);
     const whole = late && wholeCount(tokens, i);
     if (whole) {
@@ -210,7 +242,10 @@ function numberTokens(tokens, late = false) {
     const firstOfMonth = joins && next.surface === '日' && value === 1 && isMonth && (!Number.isInteger(last.end) || last.end === token.start);
     let joined = firstOfMonth ? 'ついたち' : tenth ? readNumber(value) + tenth : joins ? counterReading(plain ? token.surface : String(value), next.surface) : '';
     /* 十分間に合う and 十分間違い are じゅうぶん + 間 (SudachiDict splits them 十 + 分間 + に, 違い). */
-    if (joined && COUNTERS[next.surface]?.late && (!late || joined === kana(token.reading) + kana(next.reading) || (token.surface + next.surface === '十分間' && /^[に違合]/.test(after?.surface || '')))) joined = '';
+    if (joins && token.surface + next.surface === '十分間' && (/^[違合]/.test(after?.surface || '') || after?.surface === 'に' && /^[合あ]/.test(tokens[i + 3]?.surface || '') && tokens[i + 3].grammar?.[0] === '動詞' && !/^(?:[こそあ]?の|わずか|たった)$/.test(last?.surface || ''))) {
+      out.push({ ...token, reading: 'じゅう', readingSource: 'number' }, { ...next, reading: 'ぶんま', pitch: [], lexeme: null, readingSource: 'number' }); i++; continue;
+    }
+    if (joined && COUNTERS[next.surface]?.late && (!late || joined === kana(token.reading) + kana(next.reading))) joined = '';
     if (!joined && !(plain && /[0-9０-９〇零]/.test(token.surface))) { out.push(token); continue; }
     if (joined) {
       out.push(join(token, next, joined)); i++; continue;
