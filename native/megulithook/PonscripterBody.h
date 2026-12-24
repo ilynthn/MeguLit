@@ -169,6 +169,9 @@ static bool Look(unsigned long now) {
     return Left != Wanted() && Current() == Buffer && (Letters.size() || Stale) && Get<int>(Buffer + 0x10) > 0;
   });
 }
+// after a repaint was asked for. MeguLit gone: no hook is left to say the page is drawn, so one the game's thread took is done. One it did
+// not take (a load, a transition) is asked for again at the next look, as while MeguLit is there
+static void Asked(bool taken) { Held held; if (!host_connected && taken) { Left = false; Stale = false; } }
 static DWORD WINAPI Watch(void *) {
   DWORD looked = 0; bool failed = false, asked = false;
   for (;; Sleep(15)) {
@@ -183,8 +186,7 @@ static DWORD WINAPI Watch(void *) {
       if (InterlockedExchange(&Hide, want) != want) { if (want) BodyStream::Undrawn("nscripter"); }
     }
     if (!Look(now)) continue;
-    EngineBody::OnGameThread(Thread, Repaint);
-    Held held; if (!host_connected) { Left = false; Stale = false; } // no hook is left to say it
+    Asked(EngineBody::OnGameThread(Thread, Repaint));
   }
 }
 static bool Locate() { __try { return PonscripterBodySig::Find(CodePattern::Loaded(), &Hit); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
