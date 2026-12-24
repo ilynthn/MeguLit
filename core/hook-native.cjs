@@ -618,7 +618,7 @@ class HookNative{
    if(m.type==='hookEngineDraw'&&m.engine==='spikechunsoft'){require('./spike-draw.cjs').receive(this,m.line);return;}
    if(m.type==='hookEngineDraw'&&m.engine==='reallive'&&!require('./engine-body.cjs').asked(this.profile)){require('./reallive-draw.cjs').receive(this,m.line);return;}
    /* draw.engineBody (native/megulithook/*Body.h): the hidden dialogue's characters at the engine's own places (core/engine-body.cjs) */
-   if(m.type==='hookEngineDraw'&&['bgi','majiro','malie','nexas','reallive','softpal','advhd','fvp','nscripter','wolf','livemaker','dxlib','cmvs','ddsystem','lightvn','horkeye','med','qlie','luca','silky'].includes(m.engine)){require('./engine-body.cjs').receive(this,m.line);return;}
+   if(m.type==='hookEngineDraw'&&['bgi','majiro','malie','nexas','reallive','softpal','advhd','fvp','nscripter','wolf','livemaker','dxlib','cmvs','ddsystem','lightvn','horkeye','med','qlie','luca','silky','rugp'].includes(m.engine)){require('./engine-body.cjs').receive(this,m.line);return;}
    /* engine-draw YU-RIS (native/megulithook/YurisBody.h): the hidden message's characters at the engine's own pens (core/yuris-draw.cjs) */
    if(m.type==='hookEngineDraw'&&m.engine==='cs2'){require('./cs2-plane.cjs').receive(this,m.line);return;}
    if(m.type==='hookEngineDraw'&&m.engine==='yuris'){require('./yuris-draw.cjs').receive(this,m.line);return;}
@@ -2455,6 +2455,9 @@ class HookNative{
      menu strings the game's other TextMeshes carry). KEMCO's message component reports the page it shows every 100 ms
      (core/unity-kemco-source.cjs), and says it is gone while the game's menu lies over it: 12 s in the menu took the line for good.
      While the component speaks, nothing is inferred. The same for a Unity text component the hook follows (core/engine-lines.cjs) */if(EngineLines.standing(this)||this.textPath?.kemco?.speaks===true){L.labels.clear();return false;}
+  /* 2026-12-25 (NScripter, cloud run: 13 s on one line with the backlog opened in between, and its translation was gone): the font names
+     and paths of its code page calls passed for menu labels. The engine says itself when it clears the page */
+  if(require('./engine-body.cjs').stands(this,this.lastSource)){L.labels.clear();return false;}
   if(!this.lastSource||!this.lastSourceAt||now-this.lastSourceAt<12000||L.labels.size<3)return false;/* 2026-11-13 (Summer Pockets: the choice screen is silent too, its menu labels changed): a choice screen OCR still finds is not leaving */if(this.choice?.active)return false;
   this.trace('left dialogue screen: stream silent '+Math.round((now-this.lastSourceAt)/1000)+'s, labels='+JSON.stringify([...L.labels].slice(0,5)));
   this.lastSource='';this.lastSourceAt=0;this.sentencePieces?.reset();L.labels.clear();this.clearChoices('left dialogue screen');
@@ -2575,7 +2578,7 @@ class HookNative{
    P.declared=Profiles.get(this.profile,'page.textPages',null)===true;
    if(!authored){
     const advance=EngineLines.own(authority)||require('./engine-body.cjs').putBack(this,text)?()=>true:!preview&&this.profile?.page?.recoverScriptAdvance===true?()=>this.confirmedScriptAdvance(text,origin,authority):null;
-    const r=P.take(text,this.now(),advance);
+    const r=P.take(text,this.now(),()=>!!advance?.()||!!require('./engine-body.cjs').current(this,text));
     /* the engine's line comes back while the reader stands empty (cleared as a left screen while the game's menu lay over it): shown again */
     if(r.drop&&!(EngineLines.own(authority)&&!this.lastSource)){this.noteRedraw(text);this.trace('page text: '+r.drop+' '+JSON.stringify(String(text).slice(0,40)));return;}
     if(r.page){this.trace('page text: new part after '+r.page+' shown lines');text=r.text;}

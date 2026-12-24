@@ -56,6 +56,7 @@
   - DxLib（没有引擎、直接画字的游戏）：[engine-dxlib-embed.md](engine-dxlib-embed.md) 靠「一个字一个字打出来」认正文
   - Light.vn：[engine-lightvn-embed.md](engine-lightvn-embed.md) 每帧重画的 64 位引擎，靠打字过程认正文框，画单字时跳过
   - HorkEye：[engine-horkeye-embed.md](engine-horkeye-embed.md) 正文是每帧重画的字符串对象，不画它就藏住了
+  - rUGP（âge）：[engine-rugp-embed.md](engine-rugp-embed.md) 字形早在引擎自己的缓存里，消息框画字时换成空的裁剪框就藏住了
   - MED：[engine-med-embed.md](engine-med-embed.md) 正文是每帧重画的字表，用全透明画就藏住了
   - QLIE：[engine-qlie-embed.md](engine-qlie-embed.md) 正文写在一张图上，不把图贴到画面就藏住了；按程序自带的类名找函数
   - Luca System：[engine-luca-embed.md](engine-luca-embed.md) 64 位，每帧重画的行，消息窗里最后画的那段是正文，跳过不画

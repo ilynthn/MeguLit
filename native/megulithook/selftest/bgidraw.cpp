@@ -30,12 +30,13 @@ int main() {
     /* the x store gone */
     auto c = b; for (size_t i = 0x900 - 0x30; i < 0x900; i++) if (c[i] == 0x89 && c[i + 2] == 0x10 && (c[i + 1] & 7) == s.node) c[i + 2] = 0x11;
     Check(BgiDrawSig::FindLinks(c.data(), c.size(), l, 4) == 0, std::string(s.name) + ": no x store, no match");
-    /* a second push before the call (mov ecx,[esp+1c] -> push ebx; nop x3) */
-    auto d = b; bool put = false; for (size_t i = 0x900 - 0x10; i < 0x900 && !put; i++) if (d[i] == 0x8b && d[i + 1] == 0x4c && d[i + 2] == 0x24 && d[i + 3] == 0x1c) { d[i] = 0x53; d[i + 1] = d[i + 2] = d[i + 3] = 0x90; put = true; }
+    /* a second push before the call (mov ecx,[esp+..] -> push ebx; nop x3) */
+    auto d = b; bool put = false; for (size_t i = 0x900 - 0x10; i < 0x900 && !put; i++) if (d[i] == 0x8b && d[i + 1] == 0x4c && d[i + 2] == 0x24) { d[i] = 0x53; d[i + 1] = d[i + 2] = d[i + 3] = 0x90; put = true; }
     Check(put && BgiDrawSig::FindLinks(d.data(), d.size(), l, 4) == 0, std::string(s.name) + ": two pushes, no match");
     /* no full-width space compare in reach */
-    auto e = b; for (size_t i = 0; i + 8 < 0x900; i++) if (e[i] == 0x81 && e[i + 1] == 0x7c && e[i + 4] == 0x40 && e[i + 5] == 0x81) e[i + 5] = 0x82;
-    Check(BgiDrawSig::FindLinks(e.data(), e.size(), l, 4) == 0, std::string(s.name) + ": no 0x8140 compare, no match");
+    auto e = b; for (size_t i = 0; i + 8 < 0x900; i++) if (e[i] == 0x8b && e[i + 1] == 0x5c && e[i + 2] == 0x24 && e[i + 4] == 0x8b && e[i + 5] == 0xf0) e[i + 5] = 0xf8; // the 2015 build reads it its own way
+      else if (e[i] == 0x81 && e[i + 1] == 0x7c && e[i + 4] == 0x40 && e[i + 5] == 0x81) e[i + 5] = 0x82;
+    Check(BgiDrawSig::FindLinks(e.data(), e.size(), l, 4) == 0, std::string(s.name) + ": no character slot, no match");
   }
   unsigned char o[2];
   Check(BgiDrawSig::CharBytes(0x41, o) == 1 && o[0] == 0x41 && BgiDrawSig::CharBytes(0x82a0, o) == 2 && o[0] == 0x82 && o[1] == 0xa0, "character codes");
