@@ -215,3 +215,27 @@ test('N2System：画面上的聊天记录，译文不盖住别的行，放不下
  assert.deepEqual(out.filter(m=>m.visible===false).length,4,'the menu came in front of them '+JSON.stringify(out));assert.ok(!out.some(m=>m.visible));
  out.length=0;for(let i=0;i<4;i++)send(xf(i,1));assert.equal(out.filter(m=>m.visible).length,4,'and they are back after it');
 });
+
+/* 2026-12-25 CHAOS;HEAD（混沌之脑）, its text window cleared and the next sentence there 20 ms later: the sentence was on the screen for a frame, gone
+   for one, there again. The reader is seen only inside the shape of its window, which follows a frame or two late: the clear had asked for a
+   shape without the text, and that came after the sentence. While the page is empty the shape keeps the room of its text, as the game's own
+   place (a press there reaches the game). */
+for(const vertical of [false,true])test('N2System：换页清空的那一下，窗口给下一句留着位置，不缺一帧'+(vertical?'（竖排）':''),{skip:!chromium&&'playwright-core unavailable',timeout:90000},async t=>{
+ const profile=profileIn(t),steps=sentences(profile,vertical).slice(0,2);
+ const out=await readerPage(profile,async({profile,steps})=>{const b=window.__megulitChinese,send=window.readerEvent,wait=ms=>new Promise(r=>setTimeout(r,ms));
+  b.localTokenize=async text=>[...text].map(c=>({surface:c,reading:'',pos:'助詞',source:'SudachiDict Full'}));
+  window.__megulitMode.set('translation');send({bound:true});send({gameProfile:profile});
+  b.galLayout({clientX:0,clientY:0,clientWidth:800,clientHeight:600,readerX:60,readerY:240,readerWidth:680,readerHeight:200});
+  b.galStatus?.({bound:true,interfaceMode:'translation',dialogVisible:true,hookActive:true});b.applyGalPreferences({typewriterSpeed:0},{persist:false});b.textPlaceMode({on:true,game:'1'});
+  for(const s of steps){for(const m of s)send(m);await wait(700);}
+  const at=[...document.querySelectorAll('.sentence-window .char-token')].map(n=>n.getBoundingClientRect()).filter(r=>r.width).map(r=>[(r.left+r.right)/2,(r.top+r.bottom)/2]);
+  const inside=()=>at.map(([x,y])=>window.__regions.filter(r=>x>=r.x&&x<r.x+r.width&&y>=r.y&&y<r.y+r.height));
+  const page=steps[1].findLast(m=>m.type==='textPlacePage'&&m.lines?.length);
+  send({...page,lines:[]});await wait(120);
+  const empty=inside(),drawn=[...document.querySelectorAll('.sentence-window .char-token')].filter(n=>n.getBoundingClientRect().width&&n.checkVisibility({visibilityProperty:true})).length;
+  send({...page,armed:false,lines:[]});await wait(120);
+  return {chars:at.length,drawn,kept:empty.filter(r=>r.length).length,game:empty.every(r=>r.every(q=>q.pass&&q.toGame)),given:inside().filter(r=>r.length).length};
+ },{steps});
+ const n=ROWS.join('').length+LAST.length;
+ assert.deepEqual(out,{chars:n,drawn:0,kept:n,game:true,given:0});
+});

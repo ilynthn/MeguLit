@@ -1246,11 +1246,22 @@
     while (n < s.n && n < rects.length && s.chars[n] === chars[n] && Math.abs(s.rects[n][0] - rects[n][0]) <= rects[n][3] * .2 && Math.abs(s.rects[n][1] - rects[n][1]) <= rects[n][3] * .2) n++;
     return n;
   }
+  /* rooms: places the reader window paints although nothing is there yet; the pointer passes to the game (interaction.js).
+     pageRoom: where the last page's text stood. 2026-12-25 (CHAOS;HEAD（混沌之脑）, 60 frames a second): the page was cleared, the next sentence was
+     drawn 20 ms later, and the smaller window the clear had asked for came after it: the sentence was there, gone for a frame, there again.
+     A page the engine cleared keeps the room of its text for the next one. */
+  let pageRoom = [];
+  function rooms(boxes) {
+    let ahead = document.getElementById('megulit-page-ahead');
+    const key = boxes.map(r => r.map(Math.round).join(',')).join(';');
+    if (!ahead && boxes.length) { ahead = document.createElement('div'); ahead.id = 'megulit-page-ahead'; ahead.setAttribute('aria-hidden', 'true'); document.body.append(ahead); }
+    if (ahead && ahead.__megulitKey !== key) { ahead.__megulitKey = key; ahead.replaceChildren(...boxes.map(r => { const i = document.createElement('i'); i.style.cssText = 'left:' + r[0] + 'px;top:' + r[1] + 'px;width:' + r[2] + 'px;height:' + r[3] + 'px'; return i; })); window.__megulitHitRegionsRefresh?.(true); }
+  }
   function applyPage() {
     const body = document.body, win = target(), sentence = win?.querySelector('.sentence-text:not(.megulit-old-line)');
     /* E610 (DDLC Plus live: the layer never armed for a Unity write-back stream, said awake=0, and the reader was hidden for good) only an armed layer's "no page" hides the reader */const asleep = on && page.armed === true && page.awake === false, live = on && page.awake && page.armed && page.lines.length > 0;
     if (body.classList.contains('megulit-place-asleep') !== asleep) { body.classList.toggle('megulit-place-asleep', asleep); window.__megulitHitRegionsRefresh?.(true); }
-    if (!live || !sentence) { document.getElementById('megulit-page-ahead')?.replaceChildren(); dropOld(null); clones.clear(); const p = page; page = null; release(); page = p; body.classList.remove('megulit-placed'); /* a page the layer does not hide (not armed, or no line has places yet): the game's own text is on screen, the reader's Japanese is never drawn at its own place over it; the translation stays */ const own = on && page.awake; if (body.classList.contains('megulit-place-game-drawn') !== own) { body.classList.toggle('megulit-place-game-drawn', own); window.__megulitHitRegionsRefresh?.(true); } /* only where the reader's line follows the game's place (anchor mode): in its own box elsewhere it stays, Japanese on top */ pageOwn = own === true && anchorMode === true; briefSync(false); /* page.pageVerdict: a page that is not awake says nothing about this line: the engine's own report does (it drew the line itself) */ if (!own && profileOn('page.pageVerdict')) gameDrawn(); if (own && sentence) underGameLine(win, sentence); return; }
+    if (!live || !sentence) { rooms(on && page.awake && page.armed && !page.lines.length && profileOn('page.rowsAsTyped') ? pageRoom : []); dropOld(null); clones.clear(); const p = page; page = null; release(); page = p; body.classList.remove('megulit-placed'); /* a page the layer does not hide (not armed, or no line has places yet): the game's own text is on screen, the reader's Japanese is never drawn at its own place over it; the translation stays */ const own = on && page.awake; if (body.classList.contains('megulit-place-game-drawn') !== own) { body.classList.toggle('megulit-place-game-drawn', own); window.__megulitHitRegionsRefresh?.(true); } /* only where the reader's line follows the game's place (anchor mode): in its own box elsewhere it stays, Japanese on top */ pageOwn = own === true && anchorMode === true; briefSync(false); /* page.pageVerdict: a page that is not awake says nothing about this line: the engine's own report does (it drew the line itself) */ if (!own && profileOn('page.pageVerdict')) gameDrawn(); if (own && sentence) underGameLine(win, sentence); return; }
     if (pageOwn) { pageOwn = false; briefSync(false); }
     /* page.pageVerdict: the page has places of its own, a verdict on the line model's broken copy ends here (Alt+H off, a line, Alt+H on left the reader blank) */
     if (profileOn('page.pageVerdict')) body.classList.remove('megulit-place-garbled');
@@ -1352,7 +1363,7 @@
        rest of its row and the next row are regions ahead of time (painted, the pointer passes to the game). */
     {
       const all = page.lines.flatMap(l => l.rects).map(map).filter(Boolean), last = cur && cur.rects.length ? map(cur.rects[cur.rects.length - 1]) : null;
-      let ahead = document.getElementById('megulit-page-ahead'), boxes = [];
+      let boxes = [];
       if (cur && last && all.length && (cur.rects.length < [...cur.text].length || typedOf)) {
         const x0 = Math.min(...all.map(r => r[0])), x1 = Math.max(Math.max(...all.map(r => r[0] + r[2])), x0 + last[3] * 20), h = last[3], pitch = h * 1.3;
         /* a vertical line goes on down its column, then in the next column on the left */
@@ -1361,9 +1372,8 @@
       }
       /* the translation streams in the same way: its row (three lines of room) is a region before the text is there */
       { const row = cur && win.querySelector('.megulit-cn-row'), rb = row && row.style.left ? row.getBoundingClientRect() : null; if (rb && rb.width > 0) { const fs = parseFloat(getComputedStyle(row).fontSize) || 16; boxes.push([rb.left - 6, rb.top - 4, rb.width + 12, Math.max(rb.height, fs * 1.6 * 3) + 8]); } }
-      const key = boxes.map(r => r.map(Math.round).join(',')).join(';');
-      if (!ahead && boxes.length) { ahead = document.createElement('div'); ahead.id = 'megulit-page-ahead'; ahead.setAttribute('aria-hidden', 'true'); document.body.append(ahead); }
-      if (ahead && ahead.__megulitKey !== key) { ahead.__megulitKey = key; ahead.replaceChildren(...boxes.map(r => { const i = document.createElement('i'); i.style.cssText = 'left:' + r[0] + 'px;top:' + r[1] + 'px;width:' + r[2] + 'px;height:' + r[3] + 'px'; return i; })); window.__megulitHitRegionsRefresh?.(true); }
+      rooms(boxes);
+      if (all.length) { const h = median(all.map(r => Math.min(r[2], r[3]))); pageRoom = [[Math.min(...all.map(r => r[0])) - h, Math.min(...all.map(r => r[1])) - h, Math.max(...all.map(r => r[0] + r[2])) + h, Math.max(...all.map(r => r[1] + r[3])) + h]].map(([x, y, r, b]) => [x, y, r - x, b - y]); }
     }
     const keep = new Set();
     /* characters of a line that the reader's own text lacks (its source was shortened on the way: a repeated syllable
