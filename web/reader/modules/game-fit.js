@@ -77,7 +77,7 @@
   // Keep the body of the last line legible, even when only one line fits.
   // A tall scrolling surface should fade only the edge of its last line, too.
   const fade='linear-gradient(to bottom,var(--megulit-fade-top,#000),#000 min(20%,.2lh),#000 max(80%,calc(100% - .2lh)),var(--megulit-fade-bottom,#000))';
-  const scroller='html body.megulit-gal-bound :is(.megulit-cn-output,.megulit-cn-row,.sentence-window.megulit-ocr-notice)';
+  const scroller='html body.megulit-gal-bound :is(.megulit-art-cn,.megulit-cn-output,.megulit-cn-row,.sentence-window.megulit-ocr-notice)';
   css.textContent+=scroller+'{scrollbar-width:none}'+scroller+'::-webkit-scrollbar{display:none}'+
    scroller+'[data-scroll]{pointer-events:auto;box-sizing:border-box!important;overscroll-behavior:contain;'+
     'padding-right:1.1em!important;mask-image:'+fade+',linear-gradient(#000,#000);'+
@@ -97,7 +97,7 @@
    '@media (prefers-reduced-motion:reduce){'+scroller+'[data-scroll][data-more]::after{animation:none;opacity:.85}}';
   (d.head||d.documentElement).append(css);
   const flag=(n,k,on)=>{if(on!==n.hasAttribute(k))n.toggleAttribute(k,on);};
-  const more=n=>{if(!n?.matches?.('.megulit-cn-output,.megulit-cn-row,.sentence-window.megulit-ocr-notice'))return;const s=w.getComputedStyle(n),scroll=(s.overflowY==='auto'||s.overflowY==='scroll')&&n.scrollHeight>n.clientHeight+1;
+  const more=n=>{if(!n?.matches?.('.megulit-art-cn,.megulit-cn-output,.megulit-cn-row,.sentence-window.megulit-ocr-notice'))return;const s=w.getComputedStyle(n),scroll=(s.overflowY==='auto'||s.overflowY==='scroll')&&n.scrollHeight>n.clientHeight+1;
    const across=n.hasAttribute('data-vscroll'),at=across?-n.scrollLeft:n.scrollTop,rest=across?n.scrollWidth-n.clientWidth-at:n.scrollHeight-n.clientHeight-at;
    flag(n,'data-scroll',scroll);flag(n,'data-fade-top',(scroll||across)&&at>1);flag(n,'data-more',(scroll||across)&&rest>(across?parseFloat(s.lineHeight)/2||2:2));};
   d.addEventListener?.('scroll',e=>more(e.target),true);

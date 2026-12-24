@@ -310,12 +310,14 @@ class EngineDraw{
    plus its translation beside it; nothing takes the pointer, a click always reaches the game). One snapshot of a group
    (role + the id's part before ':', e.g. choice:L0) shares one line number; a newer snapshot replaces the older one, and an
    empty one (text '', box 0,0,0,0) clears the group. */
+/* where a text the engine broke itself goes on in its next row: further left, and lower by more than half a character */
+function broken(rs,vertical){const at=[0];if(!vertical)for(let i=1;i<rs.length;i++)if(rs[i][0]<rs[i-1][0]&&rs[i][1]>rs[i-1][1]+rs[i-1][3]*.6)at.push(i);return at;}
 function rowsOf(rec){
  const text=String(rec.text||''),rows=[];
  if(rec.rects&&rec.rects.length){let i=0;
-  for(const part of text.split('\n')){const n=[...part].length;if(!n)continue;const rs=rec.rects.slice(i,i+n);i+=n;if(!rs.length)continue;
-   const x=Math.min(...rs.map(r=>r[0])),y=Math.min(...rs.map(r=>r[1])),x1=Math.max(...rs.map(r=>r[0]+r[2])),y1=Math.max(...rs.map(r=>r[1]+r[3]));
-   rows.push({text:part,x,y,w:x1-x,h:y1-y});}
+  for(const part of text.split('\n')){const cs=[...part],all=rec.rects.slice(i,i+cs.length);i+=cs.length;if(!all.length)continue;const at=broken(all,rec.vertical===true);
+   at.forEach((from,k)=>{const rs=all.slice(from,at[k+1]),x=Math.min(...rs.map(r=>r[0])),y=Math.min(...rs.map(r=>r[1])),x1=Math.max(...rs.map(r=>r[0]+r[2])),y1=Math.max(...rs.map(r=>r[1]+r[3]));
+    rows.push({text:cs.slice(from,at[k+1]).join(''),x,y,w:x1-x,h:y1-y});});}
   return rows;}
  if(rec.box&&rec.box[2]>0&&rec.box[3]>0&&text.trim()){const [x,y,w,h]=rec.box,lines=text.split('\n').filter(Boolean),lh=Math.min(h/lines.length,h);
   lines.forEach((t,j)=>rows.push({text:t,x,y:y+j*lh,w,h:lh}));}

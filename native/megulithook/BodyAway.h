@@ -5,7 +5,7 @@
 // counts: from one sign of life to the next, and never more than Step for one of them.
 //   - the sign of life is whatever the observer sees once a frame: any picture or layer drawn (AdvHD, FVP, QLIE), or the main loop (InstallPump);
 //   - a game that gave no sign yet is judged by the clock alone; and no line stays longer than Still.
-// Used by AdvhdBody.h, FvpBody.h, HorkEyeBody.h, LucaBody.h, MedBody.h, QlieBody.h; the pump also by DxText.h.
+// Used by AdvhdBody.h, FvpBody.h, HorkEyeBody.h, LucaBody.h, MedBody.h, N2Text.h, QlieBody.h; the pump also by DxText.h.
 #pragma once
 #include <windows.h>
 #include "MinHook.h"

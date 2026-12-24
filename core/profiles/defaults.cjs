@@ -300,6 +300,10 @@ module.exports={
      before the row was typed out or after, its own typewriter stays out, and the translation comes when the last row is there.
      false = the kernel: a row that is only part of the reader's sentence is not taken for it, and the reader types the sentence itself */
   rowsAsTyped:false,
+  /* 2026-12-25 with rowsAsTyped, rows that come under the reader's sentence before their text does. true = the engine adds the second half
+     of the same sentence by itself (BGI: サクラノ詩（樱之诗）, about half a second later): the translation stays on the screen, under the new
+     row, until the whole sentence's comes. false = they are the next sentence (N2System): the translation on screen leaves at once */
+  halfAddedBelow:false,
   /* 2026-12-22 (TRUE REMEMBRANCE: Alt+H off, a line, Alt+H on left the reader blank) a page that is not up leaves the line to what the
      engine reported for it (web/reader/modules/text-place.js gameDrawn), and a page with places of its own ends the line model's
      "broken copy" verdict; a line that is on such a page is not drawn from its placement as well (Alt+H off and on drew it twice).

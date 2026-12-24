@@ -31,7 +31,7 @@
  const sideways=(n,s=getComputedStyle(n))=>n.matches('.megulit-vertical-row')&&(s.overflowX==='auto'||s.overflowX==='scroll')&&n.scrollWidth>n.clientWidth+1;
  const scrolling=n=>{const s=getComputedStyle(n);return ((s.overflowY==='auto'||s.overflowY==='scroll')&&n.scrollHeight>n.clientHeight+1||sideways(n,s))&&s.visibility==='visible';};
  /* 2026-12-15 (#2349 review): an OCR notice page scrolls as a whole window (game-fit.js fitNotice) and owns the wheel the same way */
- const scrollingTranslations=()=>[...document.querySelectorAll('.sentence-window .megulit-cn-output,.sentence-window .megulit-cn-row,.sentence-window.megulit-ocr-notice')].filter(scrolling);
+ const scrollingTranslations=()=>[...document.querySelectorAll('.sentence-window .megulit-cn-output,.sentence-window .megulit-cn-row,.sentence-window.megulit-ocr-notice,.megulit-art-cn[data-scroll]')].filter(scrolling);
  function movedTranslationScroll(x,y) {
   for(const n of scrollingTranslations()){const r=n.getBoundingClientRect();if(x>=r.left&&x<r.right&&y>=r.top&&y<r.bottom)return n;}
   return null;
@@ -68,7 +68,7 @@
    const count=e.deltaMode===2?Math.floor(columns.clientWidth/pitch):Math.round(Math.abs(e.deltaY)/(e.deltaMode===1?3:120));
    e.preventDefault();e.stopImmediatePropagation();columns.scrollLeft=-(at+Math.sign(e.deltaY)*Math.max(1,count))*pitch;return;}
   const box=e.target?.closest?.('[data-scroll]');
-  if(!box?.matches('.megulit-cn-output,.megulit-cn-row,.megulit-ocr-notice')||!scrolling(box)||e.deltaY<0&&box.scrollTop<=0)return;
+  if(!box?.matches('.megulit-cn-output,.megulit-cn-row,.megulit-ocr-notice,.megulit-art-cn')||!scrolling(box)||e.deltaY<0&&box.scrollTop<=0)return;
   const output=box.querySelector('.megulit-cn-output')||box;
   const pitch=parseFloat(getComputedStyle(output).lineHeight);
   if(!(pitch>0))return;
