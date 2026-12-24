@@ -102,10 +102,10 @@ test('untested in-place options start off and can be enabled per game',async t=>
 test('KAG log and Artemis auto roles can be toggled separately without granting other text',async t=>{
  const {root,games}=library();t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  const game={engine:'artemis',executable:path.join(root,'Lua.exe')};fs.writeFileSync(game.executable,'Lua');
- /* nobody calibrated it: options and history start on, and what the player switches off stays off */
+ /* nobody calibrated it: options start on, the history stays the game's own; what the player switches stays as switched */
  {const own={engine:'artemis',executable:path.join(root,'Bare.exe')};fs.writeFileSync(own.executable,'Bare');
-  const at=Object.fromEntries((await options.save(root,own,{choice:false})).options.map(o=>[o.id,o.on]));assert.equal(at.choice,false);assert.equal(at.log,true);
-  const off=Object.fromEntries((await options.save(root,own,{log:false})).options.map(o=>[o.id,o.on]));assert.equal(off.choice,false);assert.equal(off.log,false);}
+  const at=Object.fromEntries((await options.save(root,own,{choice:false})).options.map(o=>[o.id,o.on]));assert.equal(at.choice,false);assert.equal(at.log,false);
+  const then=Object.fromEntries((await options.save(root,own,{log:true})).options.map(o=>[o.id,o.on]));assert.equal(then.choice,false);assert.equal(then.log,true);}
  require('./helpers/kirikiri-seeded.cjs').asSeeded(t,'artemis');
  const state=async(g,v)=>Object.fromEntries((await options.save(root,g,v)).options.map(o=>[o.id,o.on]));
  assert.deepEqual(await state(game,{name:true,choice:true}),{name:true,choice:true,log:false});
@@ -362,8 +362,8 @@ test('web and RenPy engines keep old combined grants and independently store spe
   const game={engine,executable},key=await auto.exeKey(root,executable);
   const flags=async()=>Object.fromEntries((await options.read(root,game)).options.map(o=>[o.id,o.on]));
   /* 2026-12-22 a web game nobody calibrated starts with its speaker and choices drawn in place (the engine's `uncalibrated` advice) */
-  /* 2026-12-23 a Ren'Py game nobody calibrated: its history screen too */
-  assert.deepEqual(await flags(),{name:true,choice:true,log:engine==='renpy'});
+  /* the history screen of such a game stays the game's own, Ren'Py's too */
+  assert.deepEqual(await flags(),{name:true,choice:true,log:false});
   fs.mkdirSync(options.dir(root),{recursive:true});
   const draw=engine==='renpy'?{embedAll:true}:{roles:true,webUiHide:true};
   fs.writeFileSync(path.join(options.dir(root),key+'.json'),JSON.stringify({schema:1,engine,settings:{draw}}));
