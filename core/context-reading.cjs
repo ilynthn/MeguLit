@@ -210,23 +210,29 @@ function holdsFeeling(tokens, i) {
 const byFinger = (before, tool) => before.some((t, k) => surf(t) === 'で' && tool.test(surf(before[k + 1])));
 /* 止める: とめる brings something to a halt (足を止める, 誰か止めて); やめる gives up what one does or was about to do. Only the clear cases are やめる:
    a thing that is done (考えるのを止めた, 冗談は止めろ), 止めておく, and a plea with nothing to halt (もう止めて！). */
-const HALTED = /(?:[手足腰指息血口涙車船音声曲火水湯雨計]|バス|動き|時間|呼吸|機械|列車|電車|エンジン|ボール|心臓|アラーム|タイマー|目覚まし|テレビ|ビデオ|カメラ|録画|動画|音楽|シャワー|エアコン|冷房|暖房|ガス|出血|バイク|タクシー|洗濯機|点滴)$/;
+const HALTED = /(?:[手足腰指息血口涙車船音声曲火水湯雨計]|バス|動き|時間|呼吸|機械|列車|電車|エンジン|ボール|心臓|アラーム|タイマー|目覚まし|テレビ|ビデオ|カメラ|録画|動画|音楽|シャワー|エアコン|冷房|暖房|ガス|出血|バイク|タクシー|洗濯機|点滴|暴走|侵攻|進行|敵|戦い)$/;
+/* who tells or keeps somebody from it, beside the people isPerson knows: みんなは止めろと言う */
+const OTHERS = /^(?:みんな|皆|両?親|家族|周り|まわり|周囲|[先後]輩|店長|部長|会長|医者|警察)$/;
 const PLEA = /^(?:くだ|下さ|[よ。！!」っ]|$)/;
 function givesUp(tokens, i) {
   const before = clauseBefore(tokens, i), said = surf(tokens[i]), next = surf(tokens[i + 1]), after = surf(tokens[i + 2]), then = tokens[i + 2]?.base_form;
   const k = ['を', 'は', 'も', 'なんて', 'なんか'].includes(surf(before[0])) ? 1 : 0, noun = surf(before[k]);
-  /* doing it, by the one who stops: not 俺が退出するのを止めた, 突っかかっていくのを止めずに, 殴ろうとするのを止めた, 飛び降りるのを止めてくれた, 喧嘩するのを止めに入った */
+  /* 止めてくれた, 止めてくれなかった tells of somebody who held one back; 止めてくれ asks */
+  const told = next === 'て' && ['くれる', 'もらう', 'くださる'].includes(then) && /^(?:た|て|なかっ|ず|なけれ)/.test(surf(tokens[i + 3]));
+  /* doing it, by the one who stops: not 俺が退出するのを止めた, 突っかかっていくのを止めずに, 殴ろうとしているのを止めた, 飛び降りるのを止めてくれた, 喧嘩するのを止めに入った */
   if (/^(?:の|こと|事)$/.test(noun) && is(before[k + 1], '動詞')) {
-    const others = ['いく', '行く', 'くる', '来る', 'かかる', 'なる'].some(v => before[k + 1].base_form.endsWith(v)) || surf(before[k + 2]) === 'と' || before.slice(k + 1).some(t => surf(t) === 'が');
-    return !others && !/^られ|^に$/.test(next) && !(next === 'て' && ['くれる', 'もらう', 'くださる'].includes(then));
+    const verb = before[k + 1].base_form, to = i - k - 1; // to: the の
+    const others = ['いく', 'くる', 'なる'].includes(verb) || ['行く', '来る'].includes(verb) && /^[てで]$/.test(surf(tokens[to - 2])) || verb.endsWith('かかる') || before.some((t, n) => n > k && surf(t) === 'が')
+      || /うと(?:する|して(?:い|く).*)$/.test(tokens.slice(Math.max(0, to - 5), to).map(surf).join(''));
+    return !others && !/^られ|^に$/.test(next) && !told && !(next === 'て' && then === 'あげる');
   }
   const keep = next === 'て' && /^[おと置]/.test(after) || /^と[いくけこ]/.test(next);
   /* 止めようと手を伸ばす is stopping somebody */
   const plea = said === '止めろ' || said === '止めよう' && (next !== 'と' || ['いう', '言う', '決める'].includes(then)) || said === '止め' && (/^(?:なさい|ましょ)/.test(next) || next === 'な' && is(tokens[i + 1], '助詞') || keep);
   if (surf(before[0]) === 'は' || surf(before[0]) === 'なんて')
-    return (plea || next === 'て' && (PLEA.test(after) || /^(?:くれ|ほし|欲し|ちょうだい)/.test(after))) && !isPerson(before[k]) && !HALTED.test(noun) && !/(?:時|とき)$/.test(noun);
-  /* 早く止めろ, 必ず止めろ: there is something to halt */
-  if (before.some(t => is(t, '名詞', '代名詞') || is(t, '助詞') && t.grammar[1] !== '終助詞' || /^(?:早く|必ず)$/.test(surf(t))) || /^(?:なら|たら)$/.test(surf(tokens[i - 1]) === '、' ? surf(tokens[i - 2]) : surf(tokens[i - 1]))) return false;
+    return !told && (plea || next === 'て' && (PLEA.test(after) || /^(?:くれ|ほし|欲し|ちょうだい)/.test(after))) && !isPerson(before[k]) && !OTHERS.test(noun) && !HALTED.test(noun) && !/(?:時|とき)$/.test(noun);
+  /* 早く止めろ, しっかり止めておけ: there is something to halt or to fasten */
+  if (before.some(t => is(t, '名詞', '代名詞') || is(t, '助詞') && t.grammar[1] !== '終助詞' || /^(?:早く|必ず|しっかり|きちんと)$/.test(surf(t))) || /^(?:なら|たら)$/.test(surf(tokens[i - 1]) === '、' ? surf(tokens[i - 2]) : surf(tokens[i - 1]))) return false;
   return plea || next === 'て' && (PLEA.test(after) || after === 'くれ' && /^(?:[よ。！!」っ]|$)/.test(surf(tokens[i + 3])));
 }
 const HOLD = { from: 'いだ', to: 'だ', when: (tokens, i) => !holdsFeeling(tokens, i) };
