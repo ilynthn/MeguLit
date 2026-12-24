@@ -31,6 +31,7 @@
 namespace BgiBody {
 struct Cell { std::uintptr_t node; long x, y; unsigned code; };
 static const size_t MaxCells = 2000, MaxNodes = 6000;
+static BgiBodySig::Other Build; static bool Own = false; // another generation of the engine: its text drawing is a method of the window
 static BgiBodySig::Hit Sig; static std::uintptr_t Text = 0; // the code section
 static bool Found = false; static volatile LONG Installed = 0, Hide = 0;
 static void *DrawOriginal = nullptr; void *ClearOriginal = nullptr;
@@ -38,7 +39,7 @@ static std::vector<Cell> Open; static unsigned OpenColor = 0; static bool Over =
 static std::vector<std::uintptr_t> Shown;                       // every node of the message being typed, readings included
 static bool Hidden = false; static unsigned Serial = 0; static std::uintptr_t Window = 0; static bool Typed = false; // the window's page has text on it, hidden or not
 
-static std::uintptr_t Next(std::uintptr_t node) { return *(const std::uintptr_t *)(node + 0x44); }
+static std::uintptr_t Next(std::uintptr_t node) { return *(const std::uintptr_t *)(node + (Own ? Build.next : 0x44)); }
 static std::string Utf8(const char *sjis, int bytes) {
   wchar_t w[256]; char u[768]; int n = MultiByteToWideChar(932, 0, sjis, bytes, w, 256); if (n <= 0) return std::string();
   int m = WideCharToMultiByte(CP_UTF8, 0, w, n, u, sizeof u, nullptr, nullptr); return m > 0 ? std::string(u, m) : std::string();
@@ -79,6 +80,7 @@ static bool Take(std::uintptr_t node, std::vector<Cell> *cells) {
   bool mine = false; std::vector<std::uintptr_t> all; std::uintptr_t at = Open.front().node;
   for (size_t i = 0; i < MaxNodes && at; i++) { all.push_back(at); if (at == node) mine = true; at = Next(at); }
   if (!mine) return false;
+  for (Cell &c : Open) { c.x = *(const long *)(c.node + 0x10); c.y = *(const long *)(c.node + 0x14); } // a centred row is moved after it is laid out
   Shown.swap(all); cells->swap(Open); Open.clear(); return true;
 }
 // everything the reader needs to draw the message is there: every character can be read, its picture has a size, none was left out
@@ -116,11 +118,31 @@ static long Wide(const std::vector<Cell> &cells, size_t i) {
 // the reading the engine sets over a node and how wide its base is; a build that keeps it elsewhere loses the reading, not the line
 static int ReadingOf(std::uintptr_t node, char *to, int room, long *wide) {
   __try {
-    const char *from = *(const char *const *)(node + 0x38); *wide = *(const long *)(node + 0x3c); int n = 0;
+    const int at = Own ? Build.reading : 0x38; const char *from = *(const char *const *)(node + at); *wide = *(const long *)(node + at + 4); int n = 0;
     if (!from || *wide <= 0 || *wide > 4096) return 0;
     while (n < room && from[n]) { to[n] = from[n]; n++; }
     return n && n < room && MultiByteToWideChar(932, MB_ERR_INVALID_CHARS, to, n, nullptr, 0) > 0 ? n : 0;
   } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+/* A build that does not say the text's colour: it is in the pictures. Of the two solid colours most of the ink has, the outline is the one
+   that stands beside clear pixels more often */
+static unsigned InkOf(const std::vector<Cell> &cells) {
+  __try {
+    static struct { unsigned n, rim, r, g, b; } bin[512]; memset(bin, 0, sizeof bin);
+    for (size_t i = 0; i < cells.size() && i < 12; i++) {
+      const DWORD *p = (const DWORD *)(cells[i].node + 0x20);
+      if (!p[0] || p[5] != 4 || p[2] < 3 || p[3] < 3 || p[2] > 400 || p[3] > 400 || p[1] < p[2] * 4 || p[1] > 16000) continue;
+      for (DWORD y = 1; y + 1 < p[3]; y++) for (DWORD x = 1; x + 1 < p[2]; x++) {
+        const unsigned char *c = (const unsigned char *)p[0] + y * p[1] + x * 4; if (c[3] < 0xe0) continue;
+        auto &t = bin[(c[2] >> 5) << 6 | (c[1] >> 5) << 3 | c[0] >> 5]; t.n++; t.r += c[2]; t.g += c[1]; t.b += c[0];
+        t.rim += c[-1] < 0x80 || c[7] < 0x80 || c[3 - (int)p[1]] < 0x80 || c[3 + p[1]] < 0x80;
+      }
+    }
+    int a = 0, b = -1; for (int k = 1; k < 512; k++) if (bin[k].n > bin[a].n) a = k;
+    for (int k = 0; k < 512; k++) if (k != a && bin[k].n * 5 > bin[a].n && (b < 0 || bin[k].n > bin[b].n)) b = k;
+    if (b >= 0 && (unsigned long long)bin[b].rim * bin[a].n < (unsigned long long)bin[a].rim * bin[b].n) a = b;
+    const auto &t = bin[a]; return t.n ? 0xff000000u | (t.r / t.n) << 16 | (t.g / t.n) << 8 | t.b / t.n : 0xffffffffu;
+  } __except (EXCEPTION_EXECUTE_HANDLER) { return 0xffffffffu; }
 }
 /* The outline is part of a glyph's picture (32 bits a pixel, blue first): the solid pixels that are clearly not the text colour, when one
    colour of them makes up a fair part of the message's ink. -1: no outline, or pictures of another format */
@@ -145,7 +167,7 @@ static long EdgeOf(const std::vector<Cell> &cells) {
   } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
 }
 static void Say(const std::vector<Cell> &cells, long dx, long dy, int w, int h) {
-  long size = 0; Learn(cells);
+  long size = 0; Learn(cells); if (Own && Build.late) OpenColor = InkOf(cells);
   char edge[16] = ""; { const long c = EdgeOf(cells); if (c >= 0) sprintf_s(edge, " edge=%06lx", c); }
   for (size_t i = 0; i < cells.size(); i++) {
     const long high = *(const long *)(cells[i].node + 0x2c); if (high > size) size = high;
@@ -166,6 +188,10 @@ static void Say(const std::vector<Cell> &cells, long dx, long dy, int w, int h) 
   }
 }
 typedef int(__stdcall *DrawFn)(std::uintptr_t window, long *out, long x, long y, std::uintptr_t image, int mode, int fade);
+typedef int(__fastcall *OwnDrawFn)(std::uintptr_t window, int, long *out, long x, long y, std::uintptr_t image, int mode, int fade);
+static int CallDraw(std::uintptr_t window, long *out, long x, long y, std::uintptr_t image, int mode, int fade) {
+  return Own ? ((OwnDrawFn)DrawOriginal)(window, 0, out, x, y, image, mode, fade) : ((DrawFn)DrawOriginal)(window, out, x, y, image, mode, fade);
+}
 static std::vector<Cell> Waiting; static int Width = 0, Height = 0; // the message whose place is not known yet
 static bool Before(std::uintptr_t window, std::uintptr_t image) {
   const std::uintptr_t node = image - 0x20; bool ours = false;
@@ -203,6 +229,18 @@ static void Keep(std::uintptr_t window, long x, long y, std::uintptr_t image) {
 }
 static void KeepSafe(std::uintptr_t window, long x, long y, std::uintptr_t image) { __try { Keep(window, x, y, image); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
 static void Report(std::uintptr_t window, const long *changed) {
+  if (Own) { // window->method(rect) ; display->update(what it says)
+    const DWORD what = ((DWORD(__fastcall *)(std::uintptr_t, int, const long *))*(const std::uintptr_t *)(Vtable + Sig.plane))(window, 0, changed);
+    const std::uintptr_t to = *(const std::uintptr_t *)(std::uintptr_t)Sig.display, update = Text + Sig.update;
+    __asm {
+      mov esi, esp
+      mov ecx, to
+      push what
+      call update
+      mov esp, esi
+    }
+    return;
+  }
   const DWORD plane = ((DWORD(__fastcall *)(std::uintptr_t, int))*(const std::uintptr_t *)(Vtable + Sig.plane))(window, 0);
   const DWORD display = *(const DWORD *)(std::uintptr_t)Sig.display; const std::uintptr_t update = Text + Sig.update;
   __asm {
@@ -217,7 +255,7 @@ static void GiveBack() {
   long all[4] = {LONG_MAX, LONG_MAX, LONG_MIN, LONG_MIN}; bool any = false;
   if (SameWindow(Window)) for (Kept &k : Page) {
     long out[4] = {}; k.picture[0] = (DWORD)k.bits.data();
-    if (((DrawFn)DrawOriginal)(Window, out, k.x, k.y, (std::uintptr_t)k.picture, 1, 0)) continue;
+    if (CallDraw(Window, out, k.x, k.y, (std::uintptr_t)k.picture, 1, 0)) continue;
     any = true; all[0] = min(all[0], out[0]); all[1] = min(all[1], out[1]); all[2] = max(all[2], out[2]); all[3] = max(all[3], out[3]);
   }
   Forget(); Hidden = false;
@@ -231,13 +269,15 @@ static bool BeforeSafe(std::uintptr_t window, std::uintptr_t image) { __try { re
 static void AfterSafe(const long *out, long x, long y) { __try { After(out, x, y); } __except (EXCEPTION_EXECUTE_HANDLER) { Hidden = false; } } // not said: the rest stays the game's
 // only the typewriters type a message; whatever else draws a glyph (a name, an option, the backlog) keeps it
 static bool Typewriter(std::uintptr_t ret) { for (int i = 0; i < Sig.calls; i++) if (ret == Text + Sig.call[i] + 5) return true; return false; }
-static int __stdcall DrawHook(std::uintptr_t window, long *out, long x, long y, std::uintptr_t image, int mode, int fade) {
-  const bool hidden = Typewriter((std::uintptr_t)_ReturnAddress()) && BeforeSafe(window, image);
+static int Drawn(std::uintptr_t ret, std::uintptr_t window, long *out, long x, long y, std::uintptr_t image, int mode, int fade) {
+  const bool hidden = Typewriter(ret) && BeforeSafe(window, image);
   if (hidden && mode == 1) KeepSafe(window, x, y, image);
-  const int r = ((DrawFn)DrawOriginal)(window, out, x, y, image, mode, hidden && mode == 1 ? 0x100 : fade);
+  const int r = CallDraw(window, out, x, y, image, mode, hidden && mode == 1 ? 0x100 : fade);
   if (!Waiting.empty() && !r) AfterSafe(out, x, y);
   return r;
 }
+static int __stdcall DrawHook(std::uintptr_t window, long *out, long x, long y, std::uintptr_t image, int mode, int fade) { return Drawn((std::uintptr_t)_ReturnAddress(), window, out, x, y, image, mode, fade); }
+static int __fastcall OwnDrawHook(std::uintptr_t window, int, long *out, long x, long y, std::uintptr_t image, int mode, int fade) { return Drawn((std::uintptr_t)_ReturnAddress(), window, out, x, y, image, mode, fade); }
 static void OnClear(std::uintptr_t window) {
   if (window != Window) return;
   Forget();
@@ -268,13 +308,62 @@ static __declspec(naked) void ClearGate() {
     jmp dword ptr [ClearOriginal]
   }
 }
+/* The other generations: the instruction that links a node after the last one, and the function that frees a chain. Early: esi = node,
+   edx = last, the character and the colour in stack slots. Late: edi = node, eax = last, the character stands in UTF-16 where a slot of the
+   frame points (told as CP932, the text of these games; one that has no code there keeps the message the game's) */
+static void *LinkOriginal = nullptr, *FreeOriginal = nullptr;
+static void __cdecl LinkHit(const DWORD *regs) {
+  __try {
+    const unsigned char *esp = (const unsigned char *)regs + 36; unsigned code; const std::uintptr_t node = regs[Build.late ? 0 : 1];
+    if (Build.late) {
+      const wchar_t c = **(const wchar_t *const *)(regs[2] + Build.ch); unsigned char b[2] = {}; BOOL lost = FALSE;
+      const int n = WideCharToMultiByte(932, WC_NO_BEST_FIT_CHARS, &c, 1, (char *)b, 2, nullptr, &lost);
+      code = lost || n < 1 ? 0xffffu : n == 1 ? b[0] : (unsigned)b[0] << 8 | b[1];
+    } else code = *(const unsigned *)(esp + Build.ch);
+    OnLink(node, regs[Build.late ? 7 : 5], code, Build.late ? 0xffffffu : *(const unsigned *)(esp + Build.color), *(const long *)(node + 0x10), *(const long *)(node + 0x14));
+  } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+static __declspec(naked) void LinkGate() {
+  __asm {
+    pushfd
+    pushad
+    mov ebx,esp
+    sub esp,527
+    and esp,0xfffffff0
+    fxsave [esp]
+    fninit
+    ldmxcsr PlainMxcsr
+    cld
+    push ebx
+    call LinkHit
+    add esp,4
+    fxrstor [esp]
+    mov esp,ebx
+    popad
+    popfd
+    jmp dword ptr [LinkOriginal]
+  }
+}
+static void FreeSafe(std::uintptr_t head) { __try { OnFree(head); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+static void __cdecl EarlyFree(std::uintptr_t head) { FreeSafe(head); ((void(__cdecl *)(std::uintptr_t))FreeOriginal)(head); }
+static void __fastcall LateFree(std::uintptr_t head, int) { FreeSafe(head); ((void(__fastcall *)(std::uintptr_t, int))FreeOriginal)(head, 0); }
+static bool InstallOther() {
+  static bool in = false; if (in) return true;
+  void *link = (void *)(Text + Build.link), *free = (void *)(Text + Build.free);
+  if (MH_CreateHook(link, (void *)LinkGate, &LinkOriginal) != MH_OK || MH_CreateHook(free, Build.late ? (void *)LateFree : (void *)EarlyFree, &FreeOriginal) != MH_OK ||
+      MH_EnableHook(free) != MH_OK || MH_EnableHook(link) != MH_OK) {
+    MH_RemoveHook(link); MH_RemoveHook(free); Found = false; Msg::Log("ToMe_DRAWRUN engine=bgi body off: hook failed"); return false;
+  }
+  return in = true;
+}
+static bool FindOther(const unsigned char *code, size_t size) { Text = (std::uintptr_t)code; Own = BgiBodySig::FindOther(code, size, &Sig, &Build); return Found = Own; }
 static bool FindIn(const unsigned char *code, size_t size) { Text = (std::uintptr_t)code; Found = BgiBodySig::Find(code, size, &Sig) && Sig.clears == 1; return Found; }
 static bool Install() {
   if (Installed) return true;
-  if (!Found) return false;
+  if (!Found || (Own && !InstallOther())) return false;
   void *draw = (void *)(Text + Sig.draw), *clear = (void *)(Text + Sig.clear[0]);
   ClearRegister = ((const unsigned char *)clear)[1] & 7;
-  if (MH_CreateHook(draw, (void *)DrawHook, &DrawOriginal) != MH_OK || MH_CreateHook(clear, (void *)ClearGate, &ClearOriginal) != MH_OK ||
+  if (MH_CreateHook(draw, Own ? (void *)OwnDrawHook : (void *)DrawHook, &DrawOriginal) != MH_OK || MH_CreateHook(clear, (void *)ClearGate, &ClearOriginal) != MH_OK ||
       MH_EnableHook(clear) != MH_OK || MH_EnableHook(draw) != MH_OK) {
     MH_RemoveHook(draw); MH_RemoveHook(clear); Found = false; Msg::Log("ToMe_DRAWRUN engine=bgi body off: hook failed"); return false;
   }

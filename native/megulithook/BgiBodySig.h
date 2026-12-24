@@ -58,6 +58,89 @@ inline int LayerOf(const unsigned char *b, size_t n, std::ptrdiff_t at) {
   }
   return -1;
 }
+/* Two other generations of the engine, told by whole pieces of their code (Early: 2007, frames on ESP; Late: 2019, text in UTF-16).
+   The node, the picture in it and the screen are the ones above; the text drawing is a method (this, rect, x, y, picture, mode, fade ;
+   ret 18h), the changed rectangle goes through the window's own method, and the link to the next node is `next`. */
+struct Other { std::ptrdiff_t link = -1, free = -1; int next = 0, reading = 0, ch = 0, color = 0; bool late = false; };
+static const char EARLY_NODE[] = "6a 48 e8 ?? ?? ?? ?? 8b 54 24 ?? 8b f0 33 c0 57 89 56 04 89 06 89 46 08 8b 0d ?? ?? ?? ?? 8d 54 24 ?? 89 4e 0c 52 89 46 38 89 46 3c 89 46 44 e8"; // new node ; its character is read into the slot
+static const char EARLY_INK[] = "8b 8c 24 ?? ?? ?? ?? 8b 94 24 ?? ?? ?? ?? 8b 44 24 ?? 51 52 8d 8c 24 ?? ?? ?? ?? 50"; // the glyph renderer's colour, face, character
+static const char EARLY_LINK[] = "8b 54 24 ?? 89 74 24 ?? 89 72 44 a1";                              // last->next = node
+static const char EARLY_FREE[] = "56 57 8b 7c 24 0c 8b 77 44 85 f6 74 ?? 53 8b de 8b 76 44 8b 43 38";
+static const char LATE_CHAR[] = "89 85 ?? ?? ff ff 89 8d ?? ?? ff ff 0f b7 00 83 f8 0e";            // where the character being laid out stands
+static const char LATE_LINK[] = "8b 85 ?? ?? ff ff 89 bd ?? ?? ff ff 89 78 5c 8b 85";
+static const char LATE_FREE[] = "53 8b d9 57 8b 7b 5c 85 ff 74 ?? 56";
+static const char CLEAR_PUSH[] = "6a 00 8d ?? ?? ?? 00 00 ?? e8", CLEAR_EDX[] = "33 d2 8d ?? ?? ?? 00 00 e8"; // the whole layer is emptied
+static const char SHOW[] = "50 8b ?? ff ?? ?? 8b 0d ?? ?? ?? ?? 50 e8";                             // window->method(rect) ; display->update(it)
+inline int Hex(char c) { return c <= '9' ? c - '0' : c - 'a' + 10; }
+inline bool Like(const unsigned char *b, size_t n, size_t at, const char *p) {
+  for (; *p; p += p[2] ? 3 : 2, at++) if (at >= n || (*p != '?' && b[at] != (Hex(p[0]) << 4 | Hex(p[1])))) return false;
+  return true;
+}
+// the one place that looks like it, -1 when there is none or more than one
+inline std::ptrdiff_t Only(const unsigned char *b, size_t n, const char *p) {
+  const unsigned char first = (unsigned char)(Hex(p[0]) << 4 | Hex(p[1])); std::ptrdiff_t found = -1;
+  for (size_t i = 0; i < n; i++) if (b[i] == first && Like(b, n, i, p)) { if (found >= 0) return -1; found = (std::ptrdiff_t)i; }
+  return found;
+}
+inline std::ptrdiff_t Target(const unsigned char *b, size_t n, size_t at) {
+  if (at + 5 > n || b[at] != 0xe8) return -1;
+  const std::ptrdiff_t t = (std::ptrdiff_t)at + 5 + (std::int32_t)U32(b + at + 1); return t >= 0 && (size_t)t + 0x200 < n ? t : -1;
+}
+inline int OtherLayer(const unsigned char *b, std::ptrdiff_t at) {
+  bool ret = false; for (std::ptrdiff_t i = at; i < at + 0x180; i++) if (b[i] == 0xc2 && b[i + 1] == 0x18 && !b[i + 2]) ret = true;
+  for (std::ptrdiff_t i = at; ret && i < at + 0x30; i++) {
+    const unsigned char *p = b[i] == 0x0f && b[i + 1] == 0x10 ? b + i + 2 : b[i] == 0x8d ? b + i + 1 : nullptr; // movups xmm,[this+LAYER] or lea r,[this+LAYER]
+    if (p && (*p >> 6) == 2 && (*p & 7) != 4) { const std::uint32_t layer = U32(p + 1); if (layer >= 0x40 && layer < 0x1000 && !(layer & 3)) return (int)layer; }
+  }
+  return -1;
+}
+inline bool FindOther(const unsigned char *b, size_t n, Hit *out, Other *other) {
+  Hit h; Other o;
+  const std::ptrdiff_t late = Only(b, n, LATE_LINK), early = Only(b, n, EARLY_LINK);
+  if ((late < 0) == (early < 0)) return false;
+  if (late >= 0) {
+    const std::ptrdiff_t ch = Only(b, n, LATE_CHAR);
+    if (ch < 0 || U32(b + late + 2) != U32(b + late + 8)) return false;
+    o.late = true; o.link = late + 12; o.next = 0x5c; o.reading = 0x50; o.ch = (int)U32(b + ch + 2); o.free = Only(b, n, LATE_FREE);
+  } else {
+    const std::ptrdiff_t node = Only(b, n, EARLY_NODE); std::ptrdiff_t ink = -1;
+    if (node < 0 || node > early || early - node > 0x800) return false;
+    o.ch = b[node + 33] - 8;                                                  // two pushes stand on the stack there, six before the renderer's
+    for (std::ptrdiff_t i = node; i < node + 0x100; i++) if (Like(b, n, i, EARLY_INK) && b[i + 17] == o.ch + 0x18) { ink = i; break; }
+    if (ink < 0) return false;
+    o.link = early + 8; o.next = 0x44; o.reading = 0x38; o.color = (int)U32(b + ink + 3) - 0x18; o.free = Only(b, n, EARLY_FREE);
+  }
+  if (o.free < 0) return false;
+  // the typewriter: the fade step of a node, counter * 256 / steps, and the text drawing around it
+  for (size_t i = 0x40; i + 0xc0 < n; i++) {
+    if (b[i] != 0xc1 || b[i + 1] != 0xe0 || b[i + 2] != 8) continue;
+    bool div = false; for (size_t k = i + 3; k < i + 0x10; k++) div |= b[k] == 0xf7 && (b[k + 1] & 0xf8) == 0x70 && b[k + 2] == 0x0c;
+    if (!div) continue;
+    for (size_t k = i + 3; k < i + 0x40; k++) {
+      const std::ptrdiff_t draw = Target(b, n, k); if (draw < 0 || OtherLayer(b, draw) < 0) continue;
+      if (h.draw >= 0 && h.draw != draw) return false;
+      h.draw = draw; break;
+    }
+    if (h.draw < 0) continue;
+    for (size_t k = i - 0x40; k < i + 0xa8; k++) {
+      if (Target(b, n, k) == h.draw) { bool have = false; for (int c = 0; c < h.calls; c++) have |= h.call[c] == (std::ptrdiff_t)k; if (!have && h.calls < 32) h.call[h.calls++] = (std::ptrdiff_t)k; }
+      if (!Like(b, n, k, SHOW)) continue;
+      const std::uint32_t display = U32(b + k + 8); const std::ptrdiff_t update = Target(b, n, k + 13);
+      if (update < 0 || (h.display && (h.display != display || h.update != update || h.plane != b[k + 5]))) return false;
+      h.display = display; h.update = update; h.plane = b[k + 5];
+    }
+  }
+  if (h.draw < 0 || !h.display) return false;
+  h.layer = OtherLayer(b, h.draw);
+  for (size_t i = 0; i + 16 < n; i++) {
+    if (!Like(b, n, i, CLEAR_PUSH) && !Like(b, n, i, CLEAR_EDX)) continue;
+    if ((b[i + 3] >> 6) != 2 || (b[i + 3] & 7) == 4 || (int)U32(b + i + 4) != h.layer) continue;
+    if (h.clears < 4) h.clear[h.clears] = (std::ptrdiff_t)i + 2;
+    h.clears++;
+  }
+  if (h.clears != 1) return false;
+  *out = h; *other = o; return true;
+}
 // offsets in b; false unless one Draw serves every typewriter
 inline bool Find(const unsigned char *b, size_t n, Hit *out) {
   Hit h; bool any = false;
