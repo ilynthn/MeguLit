@@ -70,11 +70,40 @@ public static partial class HookBridge {
    }
   }
  }
+ /// <summary>hide.gpuByConvertedText: the line of a read-only conversion stream arms the GPU layer while the original is to be hidden, the
+ /// stream itself is never switched on for blanking, and the layer lets go when the hide goes off.</summary>
+ static bool ConvertedGpuSelfTest(){
+  string previous=Selected;bool enabled=Enabled,requested=ReplacementRequested,probe=ProbeWanted,chinese=HookTarget.ChineseText,ready=GpuSact2Ready;
+  const string line="\u305d\u308c\u306f\u3001\u7a32\u59bb\u306e\u3088\u3046\u3060\u3063\u305f\u3002",on="{\"gpuByConvertedText\":true}";
+  var c=new Candidate{name="WideCharToMultiByte",code="HQ8@0:kernel32.dll:WideCharToMultiByte",tp=new ThreadParam{processId=77,addr=1,ctx=2,ctx2=0}};
+  string id=c.tp.Key();
+  using(var commands=new MemoryStream())
+  using(var writer=new StreamWriter(commands,new System.Text.UTF8Encoding(false)){AutoFlush=true,NewLine="\n"}){
+   Func<string,bool> sent=want=>{string got=System.Text.Encoding.UTF8.GetString(commands.ToArray()).Trim();commands.SetLength(0);commands.Position=0;if(got==want)return true;Console.Error.WriteLine("converted text: expected ["+want+"], got ["+got+"]");return false;};
+   try{
+    ApplyProfile(new Dictionary<string,object>());
+    lock(GpuGate){GpuCtlPipe=writer;GpuSent=false;}
+    Candidates.Add(id,c);Selected=id;Enabled=true;ReplacementEnabled=false;ProbeWanted=true;HookTarget.ChineseText=false;GpuSact2Ready=false;
+    GpuLine(line);if(!sent(""))return false; /* the key off: as before */
+    ApplyProfile(Json.Deserialize<Dictionary<string,object>>(on));
+    GpuLine(line);if(!sent("LINE "+line))return false;
+    if(c.gdiProbe||Armed(c)||GdiProbeable(c)||RememberedHide(c))return false; /* read-only: nothing blanks its text */
+    GpuReport("ToMe_GPUHIDE hit seq=1 quads=11 chars=11");if(c.embed||c.hideOnly)return false;
+    ProbeWanted=false;ConvertedOff();if(!sent("OFF"))return false;
+    GpuLine(line);if(!sent(""))return false; /* the original is shown: the game draws its lines */
+    ReplacementEnabled=true;GpuLine(line);if(!sent("LINE "+line))return false;
+    c.role=2;GpuLine(line);return sent("OFF");
+   }finally{
+    lock(GpuGate){GpuCtlPipe=null;GpuSent=false;}
+    ApplyProfile(null);Candidates.Remove(id);Selected=previous;Enabled=enabled;ReplacementRequested=requested;ProbeWanted=probe;HookTarget.ChineseText=chinese;GpuSact2Ready=ready;
+   }
+  }
+ }
  // The same streams the glyph hide (E667) serves: the selected stream without write-back, with replacement on or probing.
- static bool GpuWanted(){lock(Gate){Candidate c;bool blank=GlyphMode=="blank";return !GpuSact2Ready&&!HookTarget.ChineseText&&Enabled&&(ReplacementEnabled||ProbeWanted||blank)&&Selected!=""&&Candidates.TryGetValue(Selected,out c)&&(c.gdiProbe||RememberedHide(c)||blank&&GdiProbeable(c)||GlyphMode=="dot"&&GlyphAll);}} /* 2026-11-15 (沙耶の唄 with in-place drawing on: nothing was hidden): 文字显示 in place sends glyph mode blank, which means the line must vanish;
+ static bool GpuWanted(){lock(Gate){Candidate c;bool blank=GlyphMode=="blank";return !GpuSact2Ready&&!HookTarget.ChineseText&&Enabled&&(ReplacementEnabled||ProbeWanted||blank)&&Selected!=""&&Candidates.TryGetValue(Selected,out c)&&(c.gdiProbe||RememberedHide(c)||blank&&GdiProbeable(c)||ConvertedLine(c)||GlyphMode=="dot"&&GlyphAll);}} /* 2026-11-15 (沙耶の唄 with in-place drawing on: nothing was hidden): 文字显示 in place sends glyph mode blank, which means the line must vanish;
     a game whose glyphs the font layer cannot blank (rasterised once and reused) is hidden here instead, also without replacement or probe. */ /* text-arch: in ①'s dot mode (compositor) the GDI probe is never switched on, the stream is still the dialogue */
  static int GpuWantLog=-1;static string GpuPageLog="";static volatile bool GpuPageOn;
- static void GpuLine(string text){bool w=GpuWanted();if((w?1:0)!=GpuWantLog){GpuWantLog=w?1:0;string why;lock(Gate){Candidate c;Candidates.TryGetValue(Selected??"",out c);why="enabled="+Enabled+" replace="+ReplacementEnabled+" probe="+ProbeWanted+" mode="+GlyphMode+" gdiProbe="+(c!=null&&c.gdiProbe)+" embed="+(c!=null&&c.embed)+" probeable="+(c!=null&&GdiProbeable(c));}Diagnostic("gpu hide wanted="+w+" ("+why+")");}if(w){string s;lock(Gate){s=Selected;}GpuArm(s,text);}else GpuDisarm();}
+ static void GpuLine(string text){bool w=GpuWanted();if((w?1:0)!=GpuWantLog){GpuWantLog=w?1:0;string why;lock(Gate){Candidate c;Candidates.TryGetValue(Selected??"",out c);why="enabled="+Enabled+" replace="+ReplacementEnabled+" probe="+ProbeWanted+" mode="+GlyphMode+" gdiProbe="+(c!=null&&c.gdiProbe)+" embed="+(c!=null&&c.embed)+" probeable="+(c!=null&&GdiProbeable(c))+" converted="+ConvertedLine(c);}Diagnostic("gpu hide wanted="+w+" ("+why+")");}if(w){string s;lock(Gate){s=Selected;}GpuArm(s,text);}else GpuDisarm();}
  /* 2026-11-15 (user: 保存了设置的游戏从开游戏开始就绑定，第一句就替换): the glyph height and target size a run learned are kept per game
     (cache/gpu-hide/<exe hash>.txt) and handed to the DLL at connect, so the next run hides from its first line. */
  static string GpuCalibrationFile(){string exe=HookTarget.ExePath??"";if(exe=="")return "";uint h=2166136261;foreach(char ch in exe.ToLowerInvariant()){h^=ch;h*=16777619;}return Under("cache","gpu-hide",h.ToString("x8")+".txt");}

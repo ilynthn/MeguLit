@@ -35,6 +35,7 @@ const DOMAINS={
  'hide.webMarkStays':{bool:true,layer:'game'},
  'hide.webRehide':{bool:true,layer:'game'},
  'hide.engineResync':{bool:true,layer:'game'},
+ 'hide.gpuByConvertedText':{bool:true,layer:'game'},
  'source.labelRecheck':{bool:true,layer:'game'},
  'source.joinWraps':{bool:true,layer:'game'},
  'source.typedStream':{bool:true,layer:'game'},

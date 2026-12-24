@@ -384,6 +384,10 @@ module.exports={
      wants at every sample, so a give-way switched off and on inside one sample does not leave the game drawing its own text.
      false = the kernel: the event is set or cleared only when the wanted state changes */
   engineResync:false,
+  /* 2026-12-25 (an OpenGL game whose lines are read where it converts them, WideCharToMultiByte): the stream is never written back, but its
+     line tells the GPU layer what to look for among the game's draws (native/GpuHideLayer.cs). false = the kernel: a line read from a
+     string conversion leaves the game's own text on the screen */
+  gpuByConvertedText:false,
   // A dedicated script reader can leave dialogue rendering to the existing Unity TMP setter.
   textTarget:null,
   legacyUnityDialogue:false,

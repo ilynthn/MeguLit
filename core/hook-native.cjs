@@ -213,6 +213,7 @@ class HookNative{
   if(this.profile?.hide?.engineOnly===true)profile.engineOnly=true;
   /* 2026-12-22 the bridge's own switches for a game nobody calibrated (core/profiles/defaults.cjs): off unless the profile turns them on */
   if(this.profile?.hide?.engineResync===true)profile.engineResync=true;
+  if(this.profile?.hide?.gpuByConvertedText===true)profile.gpuByConvertedText=true;
   if(this.profile?.source?.labelRecheck===true)profile.labelRecheck=true;
   if(this.profile?.source?.typedStream===true)profile.typedStream=true;
   if(this.profile?.draw?.krkrAnyPackage===true)profile.krkrAnyPackage=true;
@@ -850,8 +851,9 @@ class HookNative{
     page.lineAhead / page.rowsAsTyped: the profiles whose page is drawn from what the engine reports */
  lineOnPage(rec){
   if(!rec.hidden||!rec.text)return;
-  const own=rec.engine!=='gpu'&&Profiles.get(this.profile,'page.rowsAsTyped',false)===true;
-  if(own&&this.state?.hookGameDraws===true)this.layoutHold(false);
+  const left=Profiles.get(this.profile,'page.rowsAsTyped',false)===true,own=left&&rec.engine!=='gpu';
+  /* also for the GPU layer: it hides the line it learned the page from, and that line came while the game drew its own */
+  if(left&&this.state?.hookGameDraws===true)this.layoutHold(false);
   if(own||Profiles.get(this.profile,'page.lineAhead',false)===true)this.emit({type:'hookPageLine'});
  }
  charRects(raw){const tp=require('./text-paths.cjs'),rec=tp.parseChars(raw);if(!rec)return;

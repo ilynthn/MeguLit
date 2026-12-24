@@ -137,6 +137,16 @@ template <class F> static bool QuadsGL(GLenum mode, GLsizei count, F idx, std::v
   out.push_back(x); }
  return true;
 }
+// Diagnostics only (MeguLitGpu.diag): a draw whose quads could not be read, once per program / mode / size class.
+static void GlUnread(const char *kind, GLenum mode, GLsizei count) {
+ if (!Diag) return; GLint p = 0, t = 0, fbo = 0, vao = 0; glGetIntegerv(GL_CURRENT_PROGRAM, &p); glGetIntegerv(GL_TEXTURE_BINDING_2D, &t); glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fbo); glGetIntegerv(0x85B5 /* VERTEX_ARRAY_BINDING */, &vao);
+ static std::set<std::string> said; char key[64]; sprintf_s(key, "%s %d %x %d", kind, p, mode, count > 64 ? -(int)(count % 6) : (int)count); Guard g; if (said.size() > 200 || !said.insert(key).second) return;
+ std::string at; GLint n = 0; if (p && GlGetProgramiv && GlGetActiveAttrib) GlGetProgramiv((GLuint)p, GL_ACTIVE_ATTRIBUTES, &n);
+ for (GLint i = 0; i < n && i < 16; i++) { char name[64] = {}; GLsizei len = 0; GLint size = 0; GLenum type = 0; GlGetActiveAttrib((GLuint)p, (GLuint)i, sizeof name - 1, &len, &size, &type, name); GLint loc = GlGetAttribLocation ? GlGetAttribLocation((GLuint)p, name) : -1, v[5] = {};
+  if (loc >= 0 && GlGetVertexAttribiv) { const GLenum q[5] = { GL_VERTEX_ATTRIB_ARRAY_ENABLED, GL_VERTEX_ATTRIB_ARRAY_SIZE, GL_VERTEX_ATTRIB_ARRAY_TYPE, GL_VERTEX_ATTRIB_ARRAY_STRIDE, GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING }; for (int k = 0; k < 5; k++) GlGetVertexAttribiv((GLuint)loc, q[k], &v[k]); }
+  char one[160]; sprintf_s(one, " %s:%x@%d(on=%d n=%d t=%x st=%d buf=%d kept=%d)", name, type, loc, v[0], v[1], v[2], v[3], v[4], v[4] && Buffers.count(GlKey((GLuint)v[4])) ? 1 : 0); at += one; }
+ Log("F%u unread %s mode=%x n=%d prog=%d vao=%d fbo=%d tex=%d%s", Frame, kind, mode, (int)count, p, vao, fbo, t, at.c_str());
+}
 static std::vector<int> DecideGL(std::vector<Quad> &q, void *tex, unsigned tw, unsigned th, void *rt, unsigned rw, unsigned rh, const char *kind, GLsizei count) {
  std::vector<int> drop; Guard g;
  if (Diag) { int gl = 0; for (auto &x : q) if (GlyphLike(x, tw, th)) gl++; if (Frame % 300 == 0 || (gl && Frame % 10 == 0)) Log("F%u %s rt=%p(%ux%u) tex=%p(%ux%u) n=%d q=%u g=%d [%.0f,%.0f %.0fx%.0f uv %.3f,%.3f %.3fx%.3f]", Frame, kind, rt, rw, rh, tex, tw, th, (int)count, (unsigned)q.size(), gl, q.empty() ? 0 : q[0].x0, q.empty() ? 0 : q[0].y0, q.empty() ? 0 : q[0].x1 - q[0].x0, q.empty() ? 0 : q[0].y1 - q[0].y0, q.empty() ? 0 : q[0].u0, q.empty() ? 0 : q[0].v0, q.empty() ? 0 : q[0].u1 - q[0].u0, q.empty() ? 0 : q[0].v1 - q[0].v0); }
@@ -150,7 +160,7 @@ typedef void(WINAPI *DrawElementsF)(GLenum, GLsizei, GLenum, const void *);
 static DrawArraysF OglDrawArrays; static DrawElementsF OglDrawElements;
 static void WINAPI HglDrawArrays(GLenum mode, GLint first, GLsizei count) {
  GlResolve(); std::vector<Quad> q; void *tex, *rt; unsigned tw = 0, th = 0, rw = 0, rh = 0; std::vector<int> drop;
- if (QuadsGL(mode, count, [&](GLsizei i) -> size_t { return (size_t)(first + i); }, q, tex, tw, th, rt, rw, rh)) drop = DecideGL(q, tex, tw, th, rt, rw, rh, "GLA", count);
+ if (QuadsGL(mode, count, [&](GLsizei i) -> size_t { return (size_t)(first + i); }, q, tex, tw, th, rt, rw, rh)) drop = DecideGL(q, tex, tw, th, rt, rw, rh, "GLA", count); else GlUnread("GLA", mode, count);
  if (drop.empty()) { OglDrawArrays(mode, first, count); return; }
  if (count == 4 && mode != GL_QUADS) return; GLsizei per = mode == GL_QUADS ? 4 : 6; size_t k = 0; GLsizei qn = (GLsizei)q.size(), i = 0;
  while (i < qn) { if (k < drop.size() && drop[k] == i) { k++; i++; continue; } GLsizei j = i; while (j < qn && !(k < drop.size() && drop[k] == j)) j++; OglDrawArrays(mode, first + i * per, (j - i) * per); i = j; }
@@ -161,7 +171,8 @@ static void WINAPI HglDrawElements(GLenum mode, GLsizei count, GLenum type, cons
   { Guard g; if (eb) { auto it = Buffers.find(GlKey((GLuint)eb)); size_t off = (size_t)ind; if (it != Buffers.end() && off + (size_t)count * isz <= it->second.data.size()) ib.assign(it->second.data.begin() + off, it->second.data.begin() + off + (size_t)count * isz); } }
   if (!eb && ind) { ib.resize((size_t)count * isz); if (!SafeCopy(ib.data(), ind, ib.size())) ib.clear(); }
   if (!ib.empty()) { auto at = [&](GLsizei i) -> size_t { const unsigned char *p = &ib[(size_t)i * isz]; return isz == 4 ? *(const unsigned *)p : isz == 2 ? *(const unsigned short *)p : *p; };
-   if (QuadsGL(mode, count, at, q, tex, tw, th, rt, rw, rh)) drop = DecideGL(q, tex, tw, th, rt, rw, rh, "GLE", count); } }
+   if (QuadsGL(mode, count, at, q, tex, tw, th, rt, rw, rh)) drop = DecideGL(q, tex, tw, th, rt, rw, rh, "GLE", count); else GlUnread("GLE", mode, count); }
+  else GlUnread("GLE-index", mode, count); }
  if (drop.empty()) { OglDrawElements(mode, count, type, ind); return; }
  if (count == 4 && mode != GL_QUADS) return; GLsizei per = mode == GL_QUADS ? 4 : 6; size_t k = 0; GLsizei qn = (GLsizei)q.size(), i = 0;
  while (i < qn) { if (k < drop.size() && drop[k] == i) { k++; i++; continue; } GLsizei j = i; while (j < qn && !(k < drop.size() && drop[k] == j)) j++; OglDrawElements(mode, (j - i) * per, type, (const unsigned char *)ind + (size_t)i * per * isz); i = j; }
