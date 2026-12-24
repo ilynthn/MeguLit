@@ -305,7 +305,18 @@ async function clickWord(p) {
   await sleep(1200); await shot('word'); R.word = { at: i, char: chars[i], popup: !!q.popup, sameLine: q.text === p.text };
   await shutCard(); if (!R.word.sameLine && !regrown.word && q.text.startsWith(p.text)) { regrown.word = 1; R.word = null; log('the line grew meanwhile: once more on the next one'); }
 }
+/* The log opened while options are up: out of it again, the line above them and the options both have to be back */
+async function logAtChoice(p) {
+  const g = await game(), look = q => ({ text: q.text, cn: TRANSLATED(q.cn), items: q.extras.filter(e => /choice/.test(e.c) && e.r.length).map(e => e.t) }), rest = () => desk('move', g.client[0] + g.client[2] - 6, g.client[1] + g.client[3] - 6), same = (m, n) => desk('diff', m, n, ...g.client);
+  for (let k = 0; k < 8 && !TRANSLATED(p.cn); k++) { await sleep(700); p = await probe(); } await rest(); await sleep(600); await desk('grab', 'c0'); const C = R.choiceLog = { before: look(p) }; await shot('choice-before-log', { box: g.client, frame: 'c0' });
+  for (let k = 0; k < 3; k++) { await desk('wheel', 1); await sleep(300); } for (let k = 0; k < 8; k++) { await sleep(900); await desk('grab', 'c1'); C.opened = await same('c0', 'c1'); if (C.opened > .004) break; } if (C.opened <= .004) return;
+  await sleep(900); await shot('choice-log', { box: g.client }); const near = Math.max(.002, C.opened * .15), back = async () => { await rest(); await sleep(1300); await desk('grab', 'c1'); C.left = await same('c0', 'c1'); return C.left <= near; }; let ok = false;
+  for (let k = 0; k < 6 && !ok; k++) { await desk('grab', 'c2'); await desk('wheel', -1); ok = await back(); if (!ok && await same('c2', 'c1') < .001) break; }
+  if (!ok) { await at(g, .5, .9, 'right'); for (let k = 0; k < 3 && !ok; k++) ok = await back(); }
+  await shot('choice-after-log', { box: g.client }); C.after = look(await probe()); log('choice log', C);
+}
 async function choice(p) {
+  if (S.choiceLog && !R.choiceLog) { await logAtChoice(p); p = await probe(); }
   const g = await game(), o = await origin(), c = p.extras.filter(e => /choice/.test(e.c) && e.r.length); await shot('choice', { box: g.client });
   await readerVisible(false); await sleep(350); await shot('choice-reader-hidden', { box: g.client }); await readerVisible(true);
   const C = { items: c.map(e => e.t), cls: p.cls, cn: p.cn }; R.choices.push(C); if (!c.length) return;
@@ -401,6 +412,7 @@ function judge() {
   if (R.buttons?.some(b => b.kept)) why('button-dead', R.buttons.filter(b => b.kept).map(b => b.name).join(' '));
   if (R.word && !R.word.popup) why('word-dead'); if (R.word && !R.word.sameLine) why('word-click-advanced'); if (R.stuck) why('stuck'); if (R.lost && L.length < 4) why('walk-lost');
   if (R.choices.some(c => c.items.length && !c.taken)) why('choice-dead');
+  if (R.choiceLog?.after) { const { before: b, after: a } = R.choiceLog; if (a.text !== b.text || a.items.length < b.items.length || b.cn && !a.cn) why('choice-after-log', `${a.text === b.text ? '' : 'line '}${a.items.length}/${b.items.length} options`); }
   if (R.exit && (!R.exit.megulitGone || !R.exit.gameAlive)) why('exit', JSON.stringify({ megulitGone: R.exit.megulitGone, gameAlive: R.exit.gameAlive, after: R.exit.after }));
   else if (R.exit && !R.exit.noLine && !R.reasons.some(r => r.code === 'original-visible' || r.code === 'log-open') && !(R.backlog && R.backlog.after && !R.backlog.after.includes(true))) { /* with the log still up, or MeguLit gone since the log (said above), neither picture shows what is asked */ if (R.exit.altH < .0008) why('not-back-alt-h', R.exit.altH); else if (R.exit.toOwn > R.exit.toHidden) why('not-restored', R.exit.toOwn + ' > ' + R.exit.toHidden); }
 }

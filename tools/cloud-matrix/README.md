@@ -36,6 +36,7 @@
 | `twitch-retyped` / `twitch-size` | 连续推进 10 句时逐帧看阅读页：已经出来的字一秒内整段没了又重来 / 字号或注音中途变了大小 |
 | `log-line-bare` | 从回想退回后，当前句的注音或译文没了 |
 | `log-overlap` | 回想页开着，MeguLit 的当前句还画在回想页的字上面 |
+| `choice-after-log` | 停在选项时开一次回想，退出后选项上面的当前句或选项没一起回来 |
 | `walk-lost` | RPG Maker：在地图上走了 45 步也没碰到下一段对话，读到的不到 4 句 |
 | `button-dead` | 对话框写满三行时点游戏自己的按钮，被 MeguLit 接走了 |
 | `stuck` / `lost-line` | 推不动了 / 有几句没画 |
