@@ -769,7 +769,9 @@ static void Emit(const std::string &s) { Send(s); }
 // The system copy of a DLL only. A game may ship its own d3d9.dll (a wrapper next to the program that keeps the game's
 // device in globals); creating throwaway devices through it corrupted that state (WHITE ALBUM2 crashed at the first
 // scene). The wrapper ends in the system DLL, so hooking the system functions still sees every draw.
-static HMODULE SystemModule(const wchar_t *name) { wchar_t path[MAX_PATH]; UINT n = GetSystemDirectoryW(path, MAX_PATH); if (!n || n > MAX_PATH - 20) return NULL; swprintf_s(path + n, MAX_PATH - n, L"\\%s", name); return GetModuleHandleW(path); }
+static HMODULE SystemModule(const wchar_t *name) { wchar_t path[MAX_PATH]; UINT n = GetSystemDirectoryW(path, MAX_PATH); if (!n || n > MAX_PATH - 20) return NULL; swprintf_s(path + n, MAX_PATH - n, L"\\%s", name);
+ // kept loaded: a game may try a graphics DLL and let it go at start (戦国ランス（战国兰斯）), and the hooks below run in it on another thread
+ HMODULE m = NULL; return GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN, path, &m) ? m : NULL; }
 #include "FontDots.h"
 
 static DWORD WINAPI Start(void *module) {
