@@ -46,14 +46,17 @@ const SMALL_KANJI={だけ:'丈',ほど:'程',ぐらい:'位',くらい:'位',ま
 const OPEN=new Set(['副詞','動詞','形容詞','接続詞','形状詞']);
 /* それは is それ and は wherever a line says it, not the adverb (very); をして is not the old causative */
 const APART=new Set(['それは','それを','をして']);
-/* 着地の時に, できることに, 胸のところで: after what describes it the noun is a noun, not the adverb 時に (by the way) or 殊に */
-const describes=t=>['動詞','形容詞','連体詞','助動詞'].includes(t?.pos)||t?.pos==='助詞'&&t.surface==='の';
-function literally(key,before,after){
+/* 着地の時に, できることに, 胸のところで: after what describes it the noun is a noun, not the adverb 時に (by the way) or 殊に. 優しくて and 簡単に describe
+   nothing that follows. */
+const describes=t=>!!t&&!/(?:^に|[てで])$/.test(t.surface)&&(['動詞','形容詞','連体詞','助動詞'].includes(t.pos)||t.pos==='接尾辞'&&t.surface.endsWith('い'));
+const PLAIN=new Set(['ことに','ことなく','時に','ときに','時には','ときには','所で','ところで','ところが','ところを','ものを']);
+function literally(key,before,after,clause){
  if(APART.has(key))return true;
- if(!describes(before))return false;
- if(key==='ところで')return !/[ただ]$/.test(before.surface); // 言ったところで: even if
- if(key==='ものを')return before.surface!=='いい'&&!!after&&!/^[。」』！？…]/.test(after.surface); // 言えばいいものを、 although
- return ['ことに','時に','ときに'].includes(key);
+ if(!PLAIN.has(key)||!describes(before)&&!(before?.pos==='助詞'&&/^(?:の|って|なんて)$/.test(before.surface)))return false;
+ if(key==='ところで'||key==='所で')return !/[ただ]$/.test(before.surface); // 言ったところで: even if
+ if(key!=='ものを'||after&&!/^[、。」』！？…]/.test(after.surface))return true;
+ /* 言えばいいものを、 早く来たものを。 although; 大切なものを、 お好きなものを」 things */
+ return !/ば(?!か)|なら|たら/.test(clause)&&(after?.surface==='、'||/^[なの]$/.test(before.surface));
 }
 function meansWords(entry,key,run){
  const pos=entry?.pos||[],small=run.filter(t=>closedWord(t)||t.pos==='副詞'&&/^[そこど]う$/.test(t.surface));
@@ -502,7 +505,7 @@ class LocalLearning{
  /* #1131 (user 2026-11-24: the speech button, the furigana and the lookup card each said another reading): the line is read
     as furigana and lookup read it, without the game's line breaks (tokenizeWhole), so a word the game wrapped is one word here too. */
  async word(args,entryId,options){
-  const result=await this.request('lookup_exact',args,'zh',options),tokens=await this.tokenizeWhole(args.text,options),token=tokens.find(t=>t.start===args.start&&t.end===args.end),head=tokens.find(t=>t.start===args.start),entry=result.entries?.find(e=>e.id===entryId)||result.entries?.[0],m=result.morphology||{};
+  const result=await this.request('lookup_exact',args,'zh',options),tokens=await this.tokenizeWhole(args.text,options),token=tokens.find(t=>t.start===args.start&&t.end===args.end),head=tokens.find(t=>t.start===args.start),entry=result.entries?.find(e=>e.id===entryId)||this.byId.has(entryId)&&this.adapt(this.byId.get(entryId),'zh')||result.entries?.[0],m=result.morphology||{};
   let chosen=token,reading=token?.reading||m.reading||'',surface=result.surface,pronunciationForm='surface';
   if(!chosen&&head?.lexeme?.base===m.base&&entry?.readings?.some(r=>kana(r)===kana(head.lexeme.reading))){chosen=head;reading=head.lexeme.reading;surface=m.base;pronunciationForm='lemma';}
   /* 2026-11-19 (user, 千恋＊万花: うたたね could not be mined, 「当前词没有确定读音」): Sudachi cut the line うたた｜ねし, so a selection
@@ -565,9 +568,10 @@ class LocalLearning{
   const lemmaOf=(run)=>{const last=run[run.length-1],base=last.base_form||last.surface;return run.slice(0,-1).map(t=>t.surface).join('')+base;};
   if(command==='lookup_at_position'&&group){const index=groups.indexOf(group);let best=group;for(let a=Math.max(0,index-5);a<=index;a++){if(blankGroup(groups[a]))continue;let surface='',parts=[],run=[];for(let z=a;z<Math.min(groups.length,a+8);z++){const t=groups[z];if(z>a&&groups[z-1].end!==t.start&&[...text].slice(groups[z-1].end,t.start).join('').trim()||t.pos==='補助記号')break;if(blankGroup(t))continue;surface+=t.surface;run.push(t);parts.push(...(t.parts||[t]));if(surface.length>60)break;
     if(z<index||surface.length<=best.surface.length||dayAndWa(surface,groups[z+1]))continue;let key=this.index.has(surface)?surface:run.length>1&&this.index.has(lemmaOf(run))?lemmaOf(run):'';if(!key)continue;
-    const before=a&&groups[a-1].end===groups[a].start?groups[a-1]:null,after=groups[z+1]?.start===t.end?groups[z+1]:null;
-    if(run.length>1&&literally(key,before,after))continue;
-    if(key==='わけない'&&describes(before))key='わけがない'; // そんなわけない: impossible, not easy
+    /* the game's own line break may stand after の, な or そんな, which end no sentence */
+    const last=groups[a-1],before=last&&(last.end===groups[a].start||/^(?:の|な)$/.test(last.surface)||last.pos==='連体詞')?last:null,after=groups[z+1]?.start===t.end?groups[z+1]:null;
+    if(run.length>1&&literally(key,before,after,[...text].slice(0,groups[a].start).join('').split(/[、。」』！？…]/).at(-1)))continue;
+    if(/^(?:わけない|訳ない|訳無い)$/.test(key)&&describes(before))key='わけがない'; // そんなわけない: impossible, not easy
     const words=run.slice();if(!this.index.get(key).some(id=>meansWords(this.byId.get(id),key,words)))continue;
     const readings=[...new Set(this.index.get(key).flatMap(id=>this.byId.get(id).readings))];best={...groups[a],derived_from:undefined,derivation:undefined,start:groups[a].start,end:t.end,surface,base_form:key,normalized:key,reading:readings.length===1?readings[0]:parts.map(p=>p.reading||'').join(''),parts:parts.slice(),aux:[],run:words};}}group=best;}
   if(command==='lookup_at_position'&&Number(args.skip)>0)return null;
