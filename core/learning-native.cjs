@@ -11,6 +11,7 @@ const {readingsIn,gameTokens,unknownNames}=require('./game-reading.cjs');
 const {InstallProgress}=require('./install-progress.cjs');
 const {conjugation}=require('./morphology.cjs');
 const {definitionGroups}=require('./definitions.cjs');
+const {writtenForms}=require('./written-forms.cjs');
 const Colloquial=require('./colloquial.cjs');
 const tags={ 'Ichidan verb':'一段动词（二类动词）','transitive verb':'他动词','intransitive verb':'自动词','noun (common) (futsuumeishi)':'名词','pronoun':'代词','particle':'助词','auxiliary verb':'助动词','auxiliary':'助动词','adverb (fukushi)':'副词','adjective (keiyoushi)':'い形容词','adjectival nouns or quasi-adjectives (keiyodoshi)':'な形容词／形容动词','expressions (phrases, clauses, etc.)':'惯用表达／短语','pre-noun adjectival (rentaishi)':'连体词','conjunction':'接续词','interjection (kandoushi)':'感叹词','suffix':'接尾词','prefix':'接头词','counter':'量词','noun, used as a suffix':'名词（接尾用法）','unclassified':'未分类'};
 function chinesePos(tag){
@@ -368,7 +369,7 @@ class LocalLearning{
      button, lookup and cards all read these tokens, so the contextual readings (私 わたし, 10分 じゅっぷん) are settled here
      once instead of in the reader page only. Numbers first: JMdict would otherwise join the counter with what follows
      (10分だけ as 10 + 分だけ ぶんだけ, 3本の as 3 + 本の ほんの). */
-  const plain=await this.strayAffixes(tokens);
+  const plain=writtenForms(await this.strayAffixes(tokens),key=>this.listing(key));
   /* RRFZ #1192: read after the last await, like the names: a game switched meanwhile (useGameReadings) never gets the old game's
      readings, and the result is kept under the key of the readings it was made with */
   const game=found();
@@ -466,6 +467,8 @@ class LocalLearning{
    out.push(best||tokens[i]);i=stop;}
   return out;
  }
+ /* the JMdict entries that list a spelling */
+ listing(key){this.load();return (this.index.get(key)||[]).map(id=>this.byId.get(id)).filter(e=>e?.spellings?.includes(key));}
  /* The JMdict reading of joined tokens, and the dictionary form it was found under. An idiom ending in a verb or an
     adjective is listed in its dictionary form: 性に合わない is 性に合う しょうにあう, which SudachiDict read せいにあわ
     (user, 2026-11-23). The inflected tail replaces the dictionary-form tail (あう → あわ) under a kanji stem that keeps its
