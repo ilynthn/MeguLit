@@ -228,6 +228,8 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
     found:exe=>{gameProcessExe=exe;try{require('../core/game-handoff.cjs').remember(root,exe,game.executable);}catch(error){trace('handoff-not-kept',{error:error.message});}
      if(!playOnly&&currentLaunch()){runtime?.prepareGame(exe,{enter:true});preparedGeneration=runtime?.bindGeneration;}}});
   const bindReady=state=>{
+   /* switching learning mode on while the game runs binds it (launch-options.cjs reconnect), however it was started */
+   if(runtime&&!privateLaunchPolicy&&Number(state?.pid)>0)runtime.playing={id,executable:gameProcessExe,pid:Number(state.pid),started:state.started};
    if(playOnly||!currentLaunch())return;
    runtime?.prepareGame(gameProcessExe);
    preparedGeneration=runtime?.bindGeneration;

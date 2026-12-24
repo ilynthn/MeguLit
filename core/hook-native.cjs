@@ -2226,7 +2226,8 @@ class HookNative{
   const before=learn.waits,placed=learn.line(text,{client,hidden:this.enabled===true&&!this.preflight});
   learn.gameDrew=!(this.enabled===true&&!this.preflight);
   if(learn.pending||learn.held)learn.reading=true;
-  this.layoutHold(placed?.hold===true||before&&this.preferences?.hookHide!==false&&this.preferences?.hookProfile!=='read');
+  /* hookProfile is no choice of the player's: `read` is also what a stream that cannot be written back is given */
+  this.layoutHold(placed?.hold===true||before&&this.preferences?.hookHide!==false);
   if(placed?.cells)this.layoutPlaced(placed,client);
   this.layoutSync(before);
  }
@@ -2837,7 +2838,9 @@ class HookNative{
    now.stop=off;this.aliceState=now;}
   const now=this.aliceState;
   if(line.startsWith('ToMe_DRAWRUN engine=alicesoft off:'))return now.stop();
-  if(!now.on){now.on=true;this.aliceSync();}
+  if(!now.on){now.on=true;this.aliceSync();
+   /* what a stream gave in the moment before (ランスX: the title's buttons) is not the game's sentence; left there it covers them */
+   if(this.state.hookSource)this.notify({hookSource:'',hookSpeaker:'',hookSourceOrigin:'leave',hookSequence:(this.state.hookSequence||0)+1});}
   if(!now.off)now.reader.feed(line);
  }
  aliceSync(){this.drawSync();this.reapplyConfig();}

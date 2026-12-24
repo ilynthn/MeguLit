@@ -36,7 +36,7 @@ namespace AliceDrawSig
   struct Lib { bool set; char name[40]; int count; int fn[R_COUNT]; bool real[R_COUNT]; };
   struct Win { int x, y, w, h; uint32_t site; };
   enum { MaxWins = 8 };
-  struct Control { bool on, hide, hold, trace; Lib lib[K_COUNT]; Win win[MaxWins]; int wins; };
+  struct Control { bool on, hide, hold, trace; int reader; /* which MeguLit session wrote it, 0 not told */ Lib lib[K_COUNT]; Win win[MaxWins]; int wins; };
 
   inline bool Word(const char *p, const char *end, const char *word, const char **after)
   {
@@ -144,6 +144,7 @@ namespace AliceDrawSig
           if (Word(t, e, " aliceHide=1", &a) && (a == e || *a == ' ')) c.hide = true;
           if (Word(t, e, " aliceHold=1", &a) && (a == e || *a == ' ')) c.hold = true;
           if (Word(t, e, " aliceTrace=1", &a) && (a == e || *a == ' ')) c.trace = true;
+          if (Word(t, e, " aliceReader=", &a)) { const int n = Number(a, e); if (n > 0 && (a == e || *a == ' ')) c.reader = n; }
         }
       }
       else if (Word(p, e, "#alice window ", &q)) WinLine(q, e, c);
