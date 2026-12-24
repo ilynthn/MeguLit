@@ -125,3 +125,36 @@ test('a name that comes well after the previous piece (another speaker) still st
  t=1800;assert.equal(p.take('s','明日は','由岐',200),'「あのね、明日は','the late name of the same speaker');
  t=3600;assert.equal(p.take('s','雨だよ','希実香',3000),'雨だよ','a new name after the previous piece');
 });
+
+/* サクラノ詩 -櫻の森の上を舞う-（樱之诗）, a BGI game nobody calibrated: the page's second sentence comes 0.4 s after the first, as a message of its own with
+   the engine's \x05 before it. Hidden, the first one was gone from the screen before anybody could read it */
+test('a calibrating game: what the engine adds to the page (\\x05) goes on under the line before it; the next page is a new line',()=>{
+ const {h,shown,feed}=rig([],[]);const Profiles=require('../core/profiles/index.cjs');h.setProfile(Profiles.profileFor({engine:'bgi',exe:'BGI.exe'}));
+ assert.ok(h.layoutFor(),'its layout is read off the picture');
+ const laid=[];h.layoutLine=t=>laid.push(t);
+ for(const [t,gap] of [['　桜の花が静かに散っていた、',4000],['\x05ただ、それだけだった。',400],['　彼は窓の外を見ている。',4000],['\x05返事はなかった。',400],['　時計の音だけが響いていた。',4000]])feed(t,gap);
+ const want=['　桜の花が静かに散っていた、','　桜の花が静かに散っていた、\nただ、それだけだった。','　彼は窓の外を見ている。','　彼は窓の外を見ている。\n返事はなかった。','　時計の音だけが響いていた。'];
+ assert.deepEqual(shown,want);assert.deepEqual(laid,want);
+});
+/* live 2026-12-25: with the game's script loaded, the lines it holds whole never reached the page's memory; the addition went under a line three pages back */
+test('a calibrating game with its script loaded: an addition to the page goes under the line it follows, not under an earlier one',()=>{
+ const {ScriptLineSync}=require('../core/script-line-sync.cjs'),Profiles=require('../core/profiles/index.cjs');
+ const {h,shown,feed}=rig([],[]);h.setProfile(Profiles.profileFor({engine:'bgi',exe:'BGI.exe'}));h.layoutLine=()=>{};
+ const script=['　雨の音が、昨日よりも近くに聞こえた。','　彼は窓の外を見ている。','返事はなかった。','　時計の音だけが響いていた。'];
+ h.scriptSync=new ScriptLineSync([{records:script.map((text,index)=>({index,kind:'narration',text})),choices:[]}]);
+ for(const [t,gap] of [['　風の匂いも変わっていて、俺には',4000],[script[0],4000],[script[1],4000],['\x05'+script[2],400],[script[3],4000],['\x05針は動かない。',400]])feed(t,gap);
+ assert.deepEqual(shown.map(flat),['　風の匂いも変わっていて、俺には',script[0],script[1],script[1]+script[2],script[3],script[3]+'針は動かない。'].map(flat));
+});
+
+test('a game that does not draw the blank before a paragraph: the hidden line starts where the game starts it',()=>{
+ const Profiles=require('../core/profiles/index.cjs'),{h,shown,feed}=rig([],[]);h.setProfile(Profiles.profileFor({engine:'bgi',exe:'BGI.exe'}));
+ const laid=[];h.layoutLine=t=>laid.push(t);feed('　風が止んだ。',4000);h.layoutFor().layout={flush:true};feed('　桜の花が静かに散っていた、',4000);feed('\x05ただ、それだけだった。',400);
+ assert.deepEqual(shown,['　風が止んだ。','桜の花が静かに散っていた、','桜の花が静かに散っていた、\nただ、それだけだった。']);assert.deepEqual(laid,shown);
+});
+
+test('a line the script holds is handed on without its blank: the picture is read knowing that it came with one',()=>{
+ const Profiles=require('../core/profiles/index.cjs'),{ScriptLineSync}=require('../core/script-line-sync.cjs'),{h,feed}=rig([],[]);h.setProfile(Profiles.profileFor({engine:'bgi',exe:'BGI.exe'}));
+ const text='　彼は窓の外を見ている。';h.scriptSync=new ScriptLineSync([{records:[{index:0,kind:'narration',text:text.trim()}],choices:[]}]);h.originalText=null;
+ h.layoutClient=()=>[1280,720];const seen=[],learn=h.layoutFor(),line=learn.line.bind(learn);learn.line=(t,c)=>{seen.push([t,c.bare]);return line(t,c);};feed(text,4000);
+ assert.deepEqual(seen,[[text.trim(),true]]);
+});

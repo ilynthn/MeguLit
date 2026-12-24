@@ -38,6 +38,9 @@ function fitted(c) {
   assert.deepEqual(r.cuts.slice(1), c.truth.breaks);
   const off = r.cells.map((cell, i) => Math.abs(cell.x - c.truth.pens[i]));
   assert.ok(Math.max(...off) <= 2, `largest offset ${Math.max(...off).toFixed(2)} px`);
+  /* and in which colour the game writes: the reader writes the hidden lines in it */
+  const ink = L.fitLine({ text: c.text, rows: c.sent.rows, vertical: c.sent.vertical, em: 0 }).ink;
+  assert.ok(ink && [250, 250, 246].every((v, i) => Math.abs(ink[i] - v) <= 16), 'colour ' + ink);
 }
 
 test('a line the game draws is sent as its rows, and every character is found within 2 px', { skip: !windows, timeout: 400000 }, t => {

@@ -161,6 +161,15 @@ static bool OnScreen(const BYTE *box) {
 static __declspec(naked) void __cdecl Repaint(DWORD, const BYTE *) { __asm { mov eax, [esp + 8]
   jmp dword ptr [esp + 4] } }
 static void Again() { __try { if (Box && U32(Box) == Hit.page) Repaint(Hit.invalidate, Box); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+// The thread of the game's window: it always takes messages. An animated picture has a thread of its own; when its frame lies under the
+// text it paints the box as well and then waits, for seconds, where no message reaches it. Asked there, the line stood nowhere
+static BOOL CALLBACK Widest(HWND window, LPARAM best) {
+  DWORD pid = 0; const DWORD thread = GetWindowThreadProcessId(window, &pid); RECT r; DWORD *b = (DWORD *)best;
+  if (pid != GetCurrentProcessId() || !IsWindowVisible(window) || !GetClientRect(window, &r) || r.right < 320 || (DWORD)r.right <= b[1]) return TRUE;
+  b[0] = thread; b[1] = r.right; return TRUE;
+}
+static DWORD WindowThread() { DWORD best[2] = {Thread, 0}; EnumWindows(Widest, (LPARAM)best); return best[0]; }
+static bool AskAgain() { return EngineBody::OnGameThread(WindowThread(), Again); }
 
 static bool Locate() {
   const CodePattern::Image m = CodePattern::Loaded(); if (!m.text) return false;
@@ -185,7 +194,7 @@ static DWORD WINAPI Watch(void *) {
     EngineBody::Ready("livemaker", true);
     if (InterlockedExchange(&Hide, asked) != (LONG)asked) { owed = true; if (asked) BodyStream::Undrawn("livemaker"); }
     Alone([&] { if (Journal && !OnScreen(Journal)) { Journal = nullptr; owed = true; } return 0; }); // the log is closed: the line under it is painted again
-    if (owed && (!Box || EngineBody::OnGameThread(Thread, Again))) owed = false;
+    if (owed && (!Box || AskAgain())) owed = false;
     Alone([] { if (!Hide) Page.setHide(false); if (Page.size() && !OnScreen(Box)) Page.gone(); Page.tick(GetTickCount()); return 0; });
   }
 }

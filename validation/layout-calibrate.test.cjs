@@ -173,3 +173,13 @@ test('a font with narrow brackets and blanks, rows spread to the edge: every lin
   assert.ok(Math.abs(told[0].x - 477) <= 4, 'narration starts at ' + told[0].x); assert.ok(Math.abs(said[0].x - 454) <= 4, 'a spoken line at ' + said[0].x);
   assert.ok(Math.abs(said[second].x - 477) <= 4, 'its second row at ' + said[second].x);
 });
+
+/* サクラノ詩 -櫻の森の上を舞う-（樱之诗）, live 2026-12-25: black letters on a see-through box over grass and paving. The grey of their edges was taken
+   for the letters' colour of one line, the lines then seemed to have two colours, and the hidden ones were written in white */
+test('the letters\' own colour, not the grey of their edges, behind a box whose colour changes along the row', () => {
+  const s = samples.find(x => !REJECTED[x.name] && !x.vertical && x.rows.length === 1), inv = c => [...c].map(v => v === '1' ? '0' : '1').join('');
+  const core = (row, colour, cols) => ({ink: row.ink, from: row.from, cols, colour});
+  const rows = s.rows.map(r => ({...r, cores: [core(r, [184, 205, 169], inv(r.cols)), core(r, [141, 143, 139], r.cols), core(r, [48, 49, 47], r.cols), core(r, [3, 3, 3], r.cols)]}));
+  const r = L.fitLine({text: s.text, advances: s.advances, rows, vertical: false});
+  assert.equal(r.ok, true, r.reason); assert.deepEqual(r.ink, [3, 3, 3]);
+});
