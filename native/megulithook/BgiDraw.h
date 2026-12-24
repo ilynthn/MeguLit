@@ -162,7 +162,7 @@ static bool FindInImage(uintptr_t base) {
   return true;
 }
 static bool Install() {
-  if (Installed) return true;
+  if (Installed || BgiBody::Own) return true; // another generation of the engine has its own hooks (BgiBody.h)
   if (MH_CreateHook((void *)LinkAt, (void *)LinkGate, &LinkOriginal) != MH_OK || MH_EnableHook((void *)LinkAt) != MH_OK) { Msg::Log("ToMe_DRAWRUN engine=bgi off: hook failed at %p", (void *)LinkAt); return false; }
   // without the free hook a text ends when the next one starts (one text late); the record says so
   bool freeOk = FreeAt && MH_CreateHook((void *)FreeAt, (void *)FreeHook, &FreeOriginal) == MH_OK && MH_EnableHook((void *)FreeAt) == MH_OK;
@@ -216,7 +216,7 @@ static bool ReadControl(){
 static void RefreshControl(){
  const bool found=BgiBody::Found&&(FreeAt||BgiBody::Own);EngineBody::Ready("bgi",found);
  const bool body=found&&EngineBody::Control();
- InterlockedExchange(&BgiBody::Hide,body&&(BgiBody::Own||Install())&&BgiBody::Install()?1:0);BgiBody::Return();
+ InterlockedExchange(&BgiBody::Hide,body&&Install()&&BgiBody::Install()?1:0);BgiBody::Return();
  if(!BgiBody::Own&&ReadControl()&&Install()){EnterCriticalSection(&Lock);if(Permitted)InterlockedExchange(&Observing,1);LeaveCriticalSection(&Lock);}
 }
 static DWORD WINAPI Watch(void *stop){for(;;){RefreshControl();const DWORD wait=BgiBody::Installed?100:2000;if(stop){if(WaitForSingleObject((HANDLE)stop,wait)==WAIT_OBJECT_0)return 0;}else Sleep(wait);}}
