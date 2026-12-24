@@ -38,6 +38,7 @@ namespace
      it one, every layer is a stream of its own, and a text laid out at size 0 (a name put there for the game's backlog only) is no
      text on the screen. */
   bool Whole = false, Mute = false;
+  char Body[24] = ""; // the layer of the last piece as ArtemisBody knows it
   void Resolve()
   {
     if (!Whole)
@@ -70,25 +71,28 @@ namespace
     buffer->from(text);
     if (!PlacesOn || !*text)
       return;
-    ArtemisBody::Laid(Places.message);
+    ArtemisBody::Name(Body, Places.message, Self(context));
+    ArtemisBody::Laid(Body);
     AcquireSRWLockShared(&LayerRolesLock);
     char role = Places.Role(LayerRoles);
     ReleaseSRWLockShared(&LayerRolesLock);
-    if (!role || (role == 'b' && !Places.CanAppend(text)))
+    char said[512];
+    bool ansi;
+    if (!role || !ArtemisTags::Wire(text, said, sizeof(said), ansi) || (role == 'b' && !Places.CanAppend(said)))
       return;
     if (role == 'p')
     {
-      Places.Piece(role, text, false, SayLine); // a probed layer: said, never blanked
+      Places.Piece(role, said, false, SayLine); // a probed layer: said, never blanked
       return;
     }
     char *blank = BlankRing[BlankNext % 64];
-    bool hidden = ArtemisTags::Places::Blank(text, blank, sizeof(BlankRing[0]));
+    bool hidden = ansi ? ArtemisTags::Places::BlankAnsi(text, blank, sizeof(BlankRing[0])) : ArtemisTags::Places::Blank(text, blank, sizeof(BlankRing[0]));
     if (hidden)
     {
       BlankNext++;
       *LayoutArg(context) = (uintptr_t)blank;
     }
-    Places.Piece(role, text, hidden, SayLine);
+    Places.Piece(role, said, hidden, SayLine);
   }
 }
 
@@ -197,7 +201,7 @@ namespace
         CloseHandle(h);
       }
     }
-    ArtemisBody::Asked = body;
+    ArtemisBody::Asked = MeguLitAskPairs = body;
     AcquireSRWLockExclusive(&LayerRolesLock);
     bool changed = memcmp(&roles, &LayerRoles, sizeof(roles)) != 0;
     LayerRoles = roles;
@@ -307,8 +311,10 @@ namespace
       uintptr_t name = MemDbg::findBytes(alpha, sizeof(alpha), processStartAddress, processStopAddress);
       ArtemisBody::Init(lyprop, processStopAddress - lyprop, name ? name + 1 : 0);
       MeguLitKeepText = [](const ThreadParam &tp, const char *answer, size_t size)
-      { return ArtemisBody::Take(Places.message, tp, answer, size); };
-      Msg::Log("ToMe_ENGINE_TEXT engine=artemis layerhide %s", ArtemisBody::Lyprop ? "ready" : "off");
+      { return ArtemisBody::Take(Body, tp, answer, size); };
+      if (name)
+        ArtemisBody::Find((const unsigned char *)processStartAddress, processStopAddress - processStartAddress, name + 1);
+      Msg::Log("ToMe_ENGINE_TEXT engine=artemis layerhide %s slots=%u", ArtemisBody::Lyprop ? "ready" : "off", ArtemisBody::SlotCount);
       InterlockedExchange(&PlacesOn, 1);
       if (HANDLE watch = CreateThread(nullptr, 0, WatchLayerRoles, nullptr, 0, nullptr))
         CloseHandle(watch);

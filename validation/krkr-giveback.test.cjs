@@ -16,7 +16,7 @@ const slice=(from,to)=>{const a=script.indexOf(from);assert.ok(a>0,'script has '
 const js=src=>toJs(src).replace(/\(a\*\)/g,'(...a)').replace(/\(d\*\)/g,'(...d)').replace(/\(\.\.\.\)/g,'(...arguments)');
 
 /* a KAG3 message window drawing on its own line layer; hide: what MeguLit asks of the engine layer */
-function stage(ctl,{textLayer=false}={}){
+function stage(ctl,{textLayer=false,stroke=null}={}){
  const h=harness({ctl});const S=h.sandbox;let hide=true;
  S.__megulitKrkrHide=()=>hide?1:0;S.__megulitKrkrState=h.st;
  S.__io=(o,k)=>k==='ButtonLayer'?o instanceof h.ButtonLayer:k==='Layer'?o instanceof h.Layer&&!o.isMessage:!!o.isMessage;
@@ -28,12 +28,12 @@ function stage(ctl,{textLayer=false}={}){
   slice('st.install=function','   st.lb=function'),slice('st.shown=function','   /* Text architecture')])vm.runInContext(js(part),S);
  const drawn=[],images=[];
  /* the game's own Layer.drawText (what the give-back calls) and assignImages (the picture kept and put back) */
- h.Layer.drawText=function(x,y,text,color,op){drawn.push({on:this.name,text,op:op===undefined?255:op,again:true});};
+ h.Layer.drawText=stroke||function(x,y,text,color,op){drawn.push({on:this.name,text,op:op===undefined?255:op,again:true});};
  h.Layer.prototype.assignImages=function(src){images.push([this.name||'copy',src.name||'copy']);};
  const L=new h.Layer();Object.assign(L,{name:'message0',isMessage:true,vertical:false,marginR:0,parent:h.base,lineLayerPos:0,lineLayerOriginY:0,lineLayerBase:30,fontSize:24,left:40,top:500,width:1200,height:200,chColor:0xffffff});
  L.font.height=24;const ll=new h.Layer();ll.name='message0.line';ll.parent=L;ll.font.height=24;
- ll.drawText=function(x,y,text,color,op){drawn.push({on:this.name,text,op:op===undefined?255:op});};L.lineLayer=ll;L.children=[ll];
- L.processCh=function(ch){this.lineLayer.drawText(this.lineLayerPos,0,ch,this.chColor,255,true);this.lineLayerPos+=24;return false;};
+ ll.drawText=stroke||function(x,y,text,color,op){drawn.push({on:this.name,text,op:op===undefined?255:op});};L.lineLayer=ll;L.children=[ll];
+ L.processCh=function(ch){this.lineLayer.drawText(this.lineLayerPos,0,ch,this.chColor,255,true,...(stroke?[2048,0,4,0,0]:[]));this.lineLayerPos+=24;return false;};
  if(textLayer){const tl=new h.Layer();Object.assign(tl,{name:'message0.text',parent:L,width:1200,height:200});ll.parent=tl;L.children=[tl];tl.children=[ll];}
  L.clearLayer=function(){this.lineLayerPos=0;};L.clear=function(){this.clearLayer();};
  h.base.children=[L];h.kag.fore.messages=[L];h.kag.back={messages:[]};
@@ -69,6 +69,15 @@ test('with #giveback: the hidden draws come back when MeguLit stops hiding, and 
  s.hide(true);s.st.giveTick();
  assert.deepEqual(s.images.at(-1),['message0.line','copy'],'hiding again puts the empty picture back');
  assert.equal(s.st.given,undefined);
+});
+
+/* 2026-12-24, a game of the cloud run: every character with a black stroke of 4 (level 2048), and an engine that paints it whatever the
+   opacity and the level say; the hidden line stayed on screen as black shapes under MeguLit's */
+test('with #giveback: a stroke the engine paints at any opacity is not in the picture either, and comes back with the text',()=>{
+ const seen=[],stroke=(x,y,text,color,op,aa,level,shade,width)=>{if(width>0&&x+24>0)seen.push([x,text]);},s=stage(CFG+'#giveback\r\n',{stroke});
+ s.say('街は');assert.deepEqual(seen,[],'nothing of the hidden line on its layer');
+ s.hide(false);s.st.giveTick();
+ assert.deepEqual(seen,[[0,'街'],[24,'は']],'drawn where the game drew it, stroke and all');
 });
 
 test('with #giveback: a line the game drew itself in between stays, and is reported once more as drawn by the game',()=>{

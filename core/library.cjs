@@ -207,10 +207,11 @@ function requestDeadline(ms,signal){
  return signal?AbortSignal.any([signal,timeout]):timeout;
 }
 async function vndb(title,strict,signal,fetcher=fetch){
- try{const r=await fetcher('https://api.vndb.org/kana/vn',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filters:['search','=',title],fields:'title,alttitle,titles.title,image.url,image.sexual',sort:'searchrank',results:20}),signal:requestDeadline(8000,signal)});
+ if(require('./own-title.cjs').meaningless(title))return null;const {beginsAnother}=require('./library-title.cjs');
+ try{const r=await fetcher('https://api.vndb.org/kana/vn',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filters:['search','=',title],fields:'title,alttitle,titles.title,aliases,image.url,image.sexual',sort:'searchrank',results:20}),signal:requestDeadline(8000,signal)});
   if(!r.ok)return undefined;const data=await r.json();const want=norm(title);if(!want)return null;
-  for(const vn of data.results||[]){const names=[vn.title,vn.alttitle,...(vn.titles||[]).map(t=>t.title)].map(norm).filter(Boolean);
-   if(names.some(n=>n===want||(!strict&&want.length>=4&&(n.startsWith(want)||want.startsWith(n))&&Math.min(n.length,want.length)/Math.max(n.length,want.length)>=.5)))return {id:vn.id,title:vn.alttitle||vn.title,cover:vn.image?.url||''};}
+  for(const vn of data.results||[]){const names=[vn.title,vn.alttitle,...(vn.titles||[]).map(t=>t.title)].filter(Boolean);
+   if(names.some(name=>{const n=norm(name);return n&&(n===want||(!strict&&!beginsAnother(title,name)&&want.length>=4&&(n.startsWith(want)||want.startsWith(n))&&Math.min(n.length,want.length)/Math.max(n.length,want.length)>=.5));}))return {id:vn.id,title:vn.alttitle||vn.title,cover:vn.image?.url||'',names:[...names,...(vn.aliases||[])]};}
   return null;}catch{return undefined;}
 }
 async function vndbSteam(appid,signal){
@@ -227,7 +228,7 @@ class Lookups{
  get(key,ask){const e=this.all[key];if(e&&Date.now()-e.at<(e.v?LOOKUP_HIT:LOOKUP_MISS))return Promise.resolve(e.v);
   if(this.running.has(key))return this.running.get(key);
   const job=ask().then(v=>{if(v!==undefined){this.all[key]={at:Date.now(),v};this.dirty=true;}return v;}).finally(()=>this.running.delete(key));this.running.set(key,job);return job;}
- vn(title,strict){return this.get('vn:'+(strict?1:0)+':'+title,()=>vndb(title,strict,this.signal));}
+ vn(title,strict){return this.get('vn2:'+(strict?1:0)+':'+title,()=>vndb(title,strict,this.signal));}
  steam(appid){return this.get('steam:'+appid,()=>vndbSteam(appid,this.signal));}
  save(){if(!this.dirty)return;try{const now=Date.now();for(const [k,e] of Object.entries(this.all))if(!e||now-e.at>LOOKUP_HIT)delete this.all[k];
   fs.mkdirSync(path.dirname(this.file),{recursive:true});fs.writeFileSync(this.file+'.tmp',JSON.stringify(this.all));fs.renameSync(this.file+'.tmp',this.file);this.dirty=false;}catch{}}
@@ -235,6 +236,8 @@ class Lookups{
 /* runs job over the items, `limit` at a time */
 async function pool(items,limit,job,signal){let next=0;await Promise.all(Array.from({length:Math.min(limit,items.length)},async()=>{while(!signal?.aborted&&next<items.length){const item=items[next++];try{await job(item);}catch{}}}));}
 /* the names a folder game is looked up by on VNDB, in the order the scan asks them (it stops at the first match) */
+const {ownTitles,better,contradicts}=require('./own-title.cjs');
+const anotherWork=(own,hit,names,exe)=>contradicts(own,{titles:(hit.names||[]).map(title=>({title}))},[...names,path.basename(exe,path.extname(exe))]);
 function lookupQueries(names){return [...new Set(names.flatMap(n=>[n,n.replace(/\s*[（(][^）)]*[）)]/g,'').trim(),...searchNames(n),...[...n.matchAll(/[（(]([^）)]+)[）)]/g)].map(m=>m[1])]).filter(Boolean))].slice(0,8);}
 const LOOKUPS_AT_ONCE=3;
 async function download(url,file,signal){try{const r=await fetch(url,{signal:requestDeadline(15000,signal)});if(!r.ok)return false;fs.writeFileSync(file,Buffer.from(await r.arrayBuffer()));return true;}catch{return false;}}
@@ -301,7 +304,7 @@ class Library{
     const appid=c.appid||steamAppidFor(g.exe);
     if(appid)asks.push(()=>lookups.steam(appid));
     else if(!g.engine||g.engine.hook===null||c.source==='folder'){const names=[...new Set([c.source==='folder'&&g.dir!==c.root?label(g.dir):'',c.title].filter(Boolean))];
-     asks.push(async()=>{for(const n of lookupQueries(names))if(await lookups.vn(n,false))break;});}}
+     asks.push(async()=>{const own=c.source==='folder'?ownTitles(g.exe):{engine:[],program:[]};for(const n of new Set([...lookupQueries(names),...own.engine,...own.program])){const hit=await lookups.vn(n,false);if(hit&&!anotherWork(own,hit,names,g.exe))break;}});}}
    await pool(asks,LOOKUPS_AT_ONCE,ask=>ask(),signal);
    if(signal?.aborted)return;}
   for(const c of found){if(i)await nextTurn();if(signal?.aborted)return;
@@ -330,10 +333,12 @@ class Library{
     }
    // A folder game is named after its game folder when that is deeper (E:GAL素晴日素晴らしき日々HD版 -> 素晴らしき日々).
    const names=[...new Set([c.source==='folder'&&g.dir!==c.root?label(g.dir):'',c.title].filter(Boolean))];
-   let vn=null,lookupFailed=false;const queries=lookupQueries(names);
+   let vn=null,lookupFailed=false;const refused=new Set(),own=c.source==='folder'?ownTitles(g.exe):{engine:[],program:[]},queries=[...new Set([...lookupQueries(names),...own.engine,...own.program])];
    if(!network){this.lookups++;lookupFailed=true;}
    else{if(c.source==='steam'){const hit=await lookups.steam(c.appid);if(hit===undefined)lookupFailed=true;else if(hit)vn=hit;}
-    if(c.source!=='steam'&&!vn&&(!g.engine||g.engine.hook===null||c.source==='folder'))for(const n of queries){const result=await lookups.vn(n,false);if(result===undefined)lookupFailed=true;else if(result){vn=result;break;}}}
+    if(c.source!=='steam'&&!vn&&(!g.engine||g.engine.hook===null||c.source==='folder'))for(const n of queries){const result=await lookups.vn(n,false);if(result===undefined)lookupFailed=true;else if(result&&anotherWork(own,result,names,g.exe))refused.add(result.id);else if(result){vn=result;break;}}}
+   /* a match an earlier scan made and the game's own title speaks against is not kept */
+   const past=known.get(g.dir.toLowerCase());if(!vn&&past&&refused.has(past.vndbId))known.set(g.dir.toLowerCase(),{...past,vndbId:null,cover:''});
    if(c.source==='folder'&&vn?.id)this.confirmedFolderMatches.add(g.dir);
    if(!vn&&lookupFailed&&c.source==='steam'&&previous?.appid===c.appid&&previous.vndbSteamAppid===c.appid&&previous.vndbId)vn={id:previous.vndbId,title:previous.names?.[1]||previous.title};
    // Steam also installs software. An AppID link or a specific visual-novel engine confirms an automatic entry.
@@ -357,7 +362,7 @@ class Library{
    if(!cover){const target=path.join(this.coverDir,'megulit-'+key+'.jpg');
     if(c.cover){try{fs.copyFileSync(c.cover,target);cover=target;}catch{}}
     else if(vn?.cover){cover=target;covers.push({url:vn.cover,target,key});}}
-   games.push({key,source:old.source==='manual'?'manual':c.source,appid:c.appid||null,...(network?{}:{pendingLookup:true}),title:c.source==='steam'?c.title:(vn?.title||names[0]),names:[...new Set([...names,vn?.title].filter(Boolean))],dir:g.dir,exe:g.exe,engine:g.engine?.name||'',
+   games.push({key,source:old.source==='manual'?'manual':c.source,appid:c.appid||null,...(network?{}:{pendingLookup:true}),title:c.source==='steam'?c.title:(vn?.title||(better(own,names[0])||names[0])),names:[...new Set([...names,vn?.title].filter(Boolean))],dir:g.dir,exe:g.exe,engine:g.engine?.name||'',
     hook:old.hook==='verified'?'verified':hookState(g.engine),vndbId:vn?.id||(c.source==='steam'?null:old.vndbId)||null,cover,mediaId:old.mediaId||null,
     ...(c.source==='steam'?{vndbSteamAppid:!lookupFailed||vn?c.appid:null,steamRejected:false}:{}),
     variants:c.source==='folder'?findVariants(c.root):c.source==='steam'?steamParts(g.dir,g.exe,c.title):[],...(g.translated?{contentLanguage:g.translated}:{})});
@@ -502,4 +507,4 @@ class Synopses{
   return out;
  }
 }
-module.exports={steamArtFiles,_moegirlText:moegirlText,norm,searchNames,machine,restoreTool,Library,libraryScanFields,Synopses,engineOf,findGame,steamGames,steamAppidFor,folderGames,findSteam,registryString,findVariants,steamParts,isTranslated,playableGame};
+module.exports={steamArtFiles,_vndb:vndb,_moegirlText:moegirlText,norm,searchNames,machine,restoreTool,Library,libraryScanFields,Synopses,engineOf,findGame,steamGames,steamAppidFor,folderGames,findSteam,registryString,findVariants,steamParts,isTranslated,playableGame};

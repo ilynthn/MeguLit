@@ -7,13 +7,14 @@
         VNDB's original-script name (alttitle)
      3. the name a scan found (Steam's name, a VNDB match  titleSource 'scan'
         the scanner made)
-     4. the folder or program name                         titleSource 'folder'
+     4. the title the game states itself (own-title.cjs)   titleSource 'own'
+     5. the folder or program name                         titleSource 'folder'
    The title source is kept in games.original.titleSource. A game saved before this existed has none: its title counts as a
    folder name when it equals one (Ozmafia-ozmafia-joki for OZMAFIA!!), and as the user's otherwise, so nothing a user typed
    is lost. A replaced title is kept in games.original.titleAliases, which the library search reads like other aliases. */
 const path=require('node:path');
 const {gameTitle}=require('./game-title.cjs');
-const RANK={folder:0,scan:1,work:2,user:3};
+const RANK={folder:0,own:1,scan:2,work:3,user:4};
 const fold=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu,'');
 /* the folder and program names a title may have been taken from: the program without .exe, its folder and the folder above
    (a scan names a work by its install folder, which can hold the program one level down), each also without the edition
@@ -40,6 +41,11 @@ function seedFor({executable,title,engine,exeSha256,vndb}={}){
   return hit?.game?.seed?hit.game:null;}catch{return null;}
 }
 const seedTitle=input=>seedName(seedFor(input));
+/* 2026-12-24 (two free games listed as other works): a program or folder is often named with one plain word (ssd.exe). A work whose
+   name merely begins with that word is another work; only a subtitle after it, set off by a mark (ATRI -My Dear Moments-), is the same. */
+const spelled=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/\s+/g,' ').trim();
+const oneWord=title=>/^[\x21-\x7e]+$/.test(spelled(title));
+function beginsAnother(title,name){const t=spelled(title),n=spelled(name);return oneWord(t)&&n.startsWith(t)&&n!==t&&!/^ ?[:\-‐-―~〜～([「『【<!?.♪☆★]/u.test(n.slice(t.length));}
 /* VNDB's name in the original script, else its main title */
 const vndbTitle=vn=>String(vn?.alttitle||vn?.title||'').trim();
 /* the work name, or '' when neither the seed nor VNDB knows it */
@@ -58,4 +64,4 @@ function upgrade({title,executable,original={}},work,source='work'){
  const aliases=[...new Set([...(Array.isArray(original.titleAliases)?original.titleAliases:[]),title].filter(t=>t&&t!==next))].slice(-12);
  return {title:next,original:{...original,titleSource:source,titleAliases:aliases}};
 }
-module.exports={fallbackNames,isFallback,sourceOf,scanned,seedName,seedFor,seedTitle,vndbTitle,workTitle,upgrade,RANK};
+module.exports={fallbackNames,isFallback,sourceOf,scanned,seedName,seedFor,seedTitle,beginsAnother,oneWord,vndbTitle,workTitle,upgrade,RANK};

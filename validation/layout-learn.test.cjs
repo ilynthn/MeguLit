@@ -97,7 +97,7 @@ test('lines whose row breaks are not certain are not laid out; after several in 
   assert.equal(r.switches().at(-1).type, 'enable');
   const before = r.placed().length;
   for (let i = 0; i < UNPLACED; i++) assert.equal(r.game(LINES[4]).hidden, true, 'one such line does not bring the game\'s text back');
-  assert.equal(r.placed().length, before, 'not drawn at a guessed place');
+  assert.deepEqual(r.placed().slice(before).map(p => p.approx), Array(UNPLACED).fill(true), 'only sent as a guess: where it starts');
   assert.deepEqual(r.switches().at(-1), {type: 'disable', reason: 'layout-calibration'});
   assert.equal(r.game(LINES[0]).hidden, false, 'the game draws the next line, and it is read');
   assert.equal(r.switches().at(-1).type, 'enable');
@@ -371,6 +371,20 @@ test('an engine that starts reporting while a line is held: the reader is let ba
   r.hook.charRects(record()); assert.equal(r.aside(), false);
 });
 
+test('while the game draws the line, what the picture scan reads of it is not translated over it; other text on the picture still is', () => {
+  const {GalNative} = require('../core/gal-native.cjs');
+  const r = rig(), shown = [], gal = Object.create(GalNative.prototype);
+  Object.assign(gal, {state: {gameProcessId: 123}, preferences: {artText: true}, hooks: r.hook, onEvent: m => shown.push(m)});
+  r.hook.sayaOcrGroup = () => false; r.hook.ocrLine = () => {};
+  const line = LINES[1]; r.hook.state = {...r.hook.state, hookSource: line}; r.game(line);
+  assert.equal(r.aside(), true);
+  const read = text => { shown.length = 0; gal.pictureText({type: 'artText', source: 'ocr', id: 'a1', visible: true, text, rows: []}); return shown.some(m => m.type === 'artText' && m.visible === true); };
+  assert.equal(read(line), false, 'the whole line'); assert.equal(read(line.slice(0, 15)), false, 'its first row');
+  assert.equal(read(line.replace('遠', '速').replace('雨', '南')), false, 'read with slips');
+  assert.equal(read('第一章　始まりの朝'), true, 'a title card');
+  r.hook.layoutHold(false); assert.equal(read(line), true, 'the rule holds only while the game draws the line');
+});
+
 test('the screen locator taking the line for its own does not end the calibration; a picture that could not be taken is asked for again', () => {
   const r = rig(), failed = {type: 'layoutRows', source: LINES[0], rows: null, reason: 'read failed'};
   r.hook.state = {...r.hook.state, hookSequence: 1}; r.hook.layoutLine(LINES[0]);
@@ -380,4 +394,44 @@ test('the screen locator taking the line for its own does not end the calibratio
   r.hook.layoutRows(failed); r.hook.layoutRows(failed); r.hook.layoutRows(reading(LINES[0]));
   r.game(LINES[1]); const g = r.game(LINES[2]);
   assert.equal(g.hidden, true); assert.equal(g.placed.text, LINES[2]);
+});
+
+test('the indent of a paragraph that is missing from some lines (あやかしびと（妖人） trial): every character still stands where the game draws it, and rows break where the game breaks them', () => {
+  const narration = LINES.filter(l => l[0] !== '「'), r = rig(), whole = l => '　' + l;
+  /* the game draws every paragraph with its indent; the line that comes in has lost it */
+  for (const l of narration) r.game(l, [0, 0], GAME, {...reading(whole(l)), source: l});
+  r.game('そして朝になっても、誰ひとりとして部屋から出てくる者はいなかった。', [0, 0]); /* settles the two lines watched after the hide came on */
+  const next = '彼を含む十数名の警備員は、監視カメラの映像を何度も見返していたが、手がかりは見つからなかった。';
+  for (const text of [next, whole(next)]) {
+    for (let i = 0; i < 2; i++) r.game('問う' + 'かどうか'.repeat(i + 1), [0, 0]);
+    const {placed} = r.game(text), drawn = cellsOf(whole(next)).slice(text === next ? 1 : 0);
+    assert.equal(placed?.text, text, r.traces.join('\n'));
+    placed.rects.forEach((c, i) => assert.ok(Math.abs(c[0] - drawn[i][0]) <= 2 && Math.abs(c[1] - drawn[i][1]) <= 3, [text[i], c, drawn[i]].join(' ')));
+  }
+  /* a spoken line opens at the edge of the box */
+  assert.ok(Math.abs(r.game('「問う」').placed.rects[0][0] - GAME.x0) <= 2);
+});
+
+test('a reading that comes when the player is a line further is learned from: a machine without a graphics card needs seconds for one', () => {
+  const r = rig();
+  for (let i = 0; i < 4; i++) {
+    r.hook.state = {...r.hook.state, hookSequence: i + 1}; r.hook.layoutLine(LINES[i]);
+    if (i) r.hook.layoutRows(reading(LINES[i - 1]));
+  }
+  const g = r.game(LINES[4]);
+  assert.equal(g.hidden, true, r.traces.join('\n')); assert.equal(g.placed.text, LINES[4]);
+  const drawn = cellsOf(LINES[4]); g.placed.rects.forEach((c, i) => assert.ok(Math.abs(c[0] - drawn[i][0]) <= 2, [i, c, drawn[i]].join(' ')));
+});
+
+test('a hidden line that cannot be laid out for certain is still sent to be drawn from where lines start', () => {
+  const r = rig(); r.game(LINES[0]); r.game(LINES[1]);
+  /* a row that would end one character past the longest one seen, and may or may not wrap there */
+  r.hook.layoutLearn.layout.width = [GAME.em * 21, GAME.em * 24]; r.hook.layoutLearn.layout.startRule = null;
+  const text = '彼女はしばらく黙ったまま、手元の本の表紙を指でなぞっていたが、やがて口を開いた';
+  for (let i = 0; i < 2; i++) r.game('問うかどうか');
+  const {hidden, placed} = r.game(text);
+  assert.equal(hidden, true); assert.equal(placed.text, text); assert.equal(placed.approx, true);
+  assert.ok(Math.abs(placed.rects[0][0] - GAME.x0) <= 2 && Math.abs(placed.rects[0][1] - GAME.y0) <= 2, String(placed.rects[0]));
+  const sent = [], place = new OverlayPlacement({send: m => sent.push(m)}); place.wanted = () => true; place.configure({}, {bound: true, clientWidth: GAME.client[0], clientHeight: GAME.client[1]}); place.hook(placed);
+  assert.deepEqual([sent.at(-1).text, sent.at(-1).approx], [text, true]);
 });

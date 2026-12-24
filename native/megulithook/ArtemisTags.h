@@ -167,6 +167,14 @@ struct Roles {
  }
  char Of(const char* id)const{for(unsigned i=0;i<count;i++)if(Match(rules[i].ids,id))return rules[i].role=='n'&&!names?0:rules[i].role;return 0;}
 };
+static bool Lead(unsigned char c){return c>=0x81&&c<=0x9f||c>=0xe0&&c<=0xfc;} // the first byte of a two-byte Shift-JIS character
+// What the wire carries of a piece: UTF-8. A piece that is no UTF-8 is Shift-JIS; false when it is neither or does not fit.
+static bool Wire(const char* piece,char* out,int cap,bool& ansi){
+ wchar_t wide[256];ansi=false;
+ int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,piece,-1,wide,256);
+ if(!n){if(GetLastError()!=ERROR_NO_UNICODE_TRANSLATION)return false;ansi=true;n=MultiByteToWideChar(932,MB_ERR_INVALID_CHARS,piece,-1,wide,256);}
+ return n&&WideCharToMultiByte(CP_UTF8,0,wide,-1,out,cap,nullptr,nullptr);
+}
 struct Places {
  typedef void(*Say)(const char* line);
  struct Layer{char id[24];int left,top;bool placed,off;unsigned char warp;int fontLeft,fontTop,fontSize;unsigned stamp;}; // warp: bit per xscale, yscale, zoom, rotate that is not at rest
@@ -329,6 +337,17 @@ struct Places {
   SayText(*text,say);
   if(shown!=text->shown){text->shown=shown;char line[96];_snprintf_s(line,sizeof(line),_TRUNCATE,"ToMe_ENGINE_TEXT engine=artemis ev=show id=%s value=%d",text->id,shown?1:0);say(line);}
   SyncLog(say);
+ }
+ // The same for a game whose scripts are Shift-JIS (charset of its system.ini): one blank of the same width per character.
+ static bool BlankAnsi(const char* piece,char* out,size_t cap){
+  size_t used=0;
+  for(const unsigned char* p=(const unsigned char*)piece;*p;p++){
+   if(used+3>cap)return false;
+   if(!Lead(*p)){out[used++]=*p<0x20?(char)*p:' ';continue;}
+   if(!*++p)return false;
+   out[used++]='\x81';out[used++]='\x40';
+  }
+  out[used]=0;return true;
  }
  // The blanks the engine lays out in place of a piece: one ideographic space per character wider than ASCII, one space per
  // ASCII character, so the layer keeps its width (a button its size, a centred name its place). False when it does not fit.

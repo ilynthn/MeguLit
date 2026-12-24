@@ -149,7 +149,7 @@ function krkrControlText(cfg){
   +(cfg.n2systemText===true?' n2systemText=1'+(cfg.n2systemHide===true?' n2systemHide=1':''):'')
   +(cfg.nscripterText===true&&cfg.nscripterPlaced===true?' nscripterPlaced=1':'')
   +(cfg.softpalMessage===true?' softpalMessage=1':'')
-  +(cfg.aliceText===true?' aliceText=1'+(cfg.aliceHide===true?' aliceHide=1':cfg.aliceHold===true?' aliceHold=1':'')+(cfg.aliceTrace===true?' aliceTrace=1':''):'')
+  +(cfg.aliceText===true?(cfg.aliceReader>0?' aliceReader='+cfg.aliceReader:'')+' aliceText=1'+(cfg.aliceHide===true?' aliceHide=1':cfg.aliceHold===true?' aliceHold=1':'')+(cfg.aliceTrace===true?' aliceTrace=1':''):'')
   +(cfg.embedAll===true?' embedAll=1':'')
   +RENPY_ROLES.filter(k=>cfg[k]===true).map(k=>' '+k+'=1').join('')
   +(cfg.yurisMessage===true?' yurisMessage=1':'')
@@ -233,7 +233,10 @@ class KrkrTransport{
 
 /* One game process. `transport` = {write(cfg), stop()} */
 class EngineDraw{
- constructor({profile,transport,hiding=false,nscripterBodyOnly=false,textPlaced=false}){this.textPlaced=textPlaced===true;this.hiding=hiding===true;this.nscripterBodyOnly=nscripterBodyOnly;this.cfg=this.make(profile);this.transport=transport;this.sync();}
+ constructor({profile,transport,hiding=false,nscripterBodyOnly=false,textPlaced=false}){
+  /* tells the observer in the game that this is another session: it says again what it told the one before (AliceDraw.h Welcome) */
+  this.reader=1+Math.floor(Math.random()*99999);
+  this.textPlaced=textPlaced===true;this.hiding=hiding===true;this.nscripterBodyOnly=nscripterBodyOnly;this.cfg=this.make(profile);this.transport=transport;this.sync();}
  /* the reader's hiding state rides along for an engine DLL that leaves the line undrawn at its source (NScripter): from the first
     line of a process, before the bridge has selected any stream; off again at once when the user shows the game's text */
  make(profile){this.profile=profile;const c=settings(profile);if(!this.hiding)delete c.unityBacklog;
@@ -244,6 +247,7 @@ class EngineDraw{
   if(c.yurisBacklog===true&&this.hiding)c.yurisLogHide=true;
   if(c.majiroRows&&this.hiding)c.majiroHide=true;
   if(c.aliceText===true&&this.hiding)c[profile?.aliceReady===true?'aliceHide':'aliceHold']=true;
+  if(c.aliceText===true)c.aliceReader=this.reader;
   if(c.aliceText===true&&process.env.MEGULIT_ALICE_TRACE==='1')c.aliceTrace=true;
   if((c.majiroRows&1)&&!this.hiding)delete c.majiroMessage;
   if(c.cmvsBacklog===true&&this.hiding)c.cmvsLogHide=true;
@@ -284,11 +288,13 @@ class EngineDraw{
   ||this.cfg.backlogSignal===true
   ||this.cfg.embedAll===true||RENPY_ROLES.some(k=>this.cfg[k]===true)
   ||this.cfg.realliveBacklog===true||this.cfg.sourceHide>0||this.cfg.engineBodyWaits===true
+  /* Nitroplus: once hidden in this process, the rows keep coming with the hide off, so a page read past is known to be gone (core/nitroplus-draw.cjs) */
+  ||this.hidOnce===true&&/^#table nitroplus /.test(this.cfg.table||'')
   ||(this.cfg.layerRoles||[]).length>0
   ||(this.cfg.choiceFrames||[]).length>0
   ||this.cfg.yuzuUnity===true
   ||(this.cfg.yuzuMethods||[]).length>0);}
- sync(){if(this.closed)return;if(this.active)this.transport.write(this.cfg);else this.transport.stop();}
+ sync(){if(this.closed)return;if(this.cfg.sourceHide>0)this.hidOnce=true;if(this.active)this.transport.write(this.cfg);else this.transport.stop();}
  stop(){this.closed=true;return this.transport.stop({terminal:true});}
 }
 

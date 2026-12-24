@@ -34,7 +34,7 @@ struct HookParam {
 enum { USING_STRING = 1, NO_CONTEXT = 2, EMBED_ABLE = 4, EMBED_DYNA_SJIS = 8, F_TextOutA = 16, USING_SPLIT = 32 };
 static HookParam Inserted; static std::string InsertedName;
 static bool NewHook(HookParam hp, const char *name) { Inserted = hp; InsertedName = name; return true; }
-static void (*MeguLitEmbedRefused)(HookParam *) = nullptr;
+static void (*MeguLitEmbedRefused)(HookParam *, bool late) = nullptr;
 #include "../YurisMessage.h"
 #include "yurismessage-snippets.h"
 
@@ -243,8 +243,10 @@ static void Replay(const YurisMessageSnippet &s, const YurisMessageSig::Hit &fou
     Check(drawn(line) == blankLine && Logs.size() == 1 && Logs[0].find(" pen=62,484;") != std::string::npos, n + ": positions: the line is blank before any answer, its place is layer + pen");
     next(); YurisMessage::Embed(nullptr, TextBuffer{(unsigned char *)message.data(), message.size()}, nullptr);
     Check(YurisMessage::Hiding == 0 && drawn(line) == line && drawn(name) == name && Logs.empty(), n + ": positions: the host answers the original, the game draws it");
-    next(); YurisMessage::Refused(&self);
-    Check(YurisMessage::Hiding == 0 && drawn(line) == line && Logs.empty(), n + ": positions: the host gives no answer, the game draws the line");
+    next(); YurisMessage::Refused(&self, false);
+    Check(YurisMessage::Hiding == 0 && drawn(line) == line && Logs.empty(), n + ": positions: the host does not take the line, the game draws it");
+    next(); YurisMessage::Refused(&self, true);
+    Check(drawn(line) == blankLine && Logs.size() == 1 && Logs[0].find(" pen=62,484;") != std::string::npos, n + ": positions: an answer that is only late, the line stays hidden and is placed");
     next(); YurisMessage::Embed(nullptr, hide, nullptr);
     Check(drawn(line) == blankLine, n + ": positions: a blank answer keeps the line hidden");
     // what this build does not have where it is read: the game's text stays, the host hears it once, no later message is hidden ahead

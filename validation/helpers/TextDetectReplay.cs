@@ -105,6 +105,20 @@ static class TextDetectReplay {
  static void Warmed(GameTextMask mask){var t=typeof(GameTextMask).GetField("CoverWarming",Flags);var thread=t==null?null:(System.Threading.Thread)t.GetValue(mask);if(thread!=null)thread.Join();}
  static GameTextMask Sized(){var mask=new GameTextMask(o=>{});
   typeof(GameTextMask).GetField("LastWidth",Flags).SetValue(mask,1280);typeof(GameTextMask).GetField("LastHeight",Flags).SetValue(mask,720);return mask;}
+ static void LetGo(){for(int i=0;i<100&&TextDetect.Device!="";i++)System.Threading.Thread.Sleep(50);}
+ // The model is being warmed when cover mode is turned off: the bridge's thread, which turns it off, does not wait for the warm-up;
+ // when the warm-up is done the model is let go.
+ static int ReleaseBusy(string dir){
+  TextDetect.Open(Path.Combine(dir,"none.onnx"),false);bool there=TextDetect.Available;
+  var entered=new System.Threading.ManualResetEvent(false);var hold=new System.Threading.ManualResetEvent(false);
+  var warm=new System.Threading.Thread(delegate(){TextDetect.Warm(1280,720,delegate{entered.Set();hold.WaitOne();return false;});}){IsBackground=true};
+  var mask=Sized();typeof(GameTextMask).GetField("CoverOn",Flags).SetValue(mask,true);typeof(GameTextMask).GetField("CoverLocate",Flags).SetValue(mask,true);
+  warm.Start();entered.WaitOne();
+  var off=new System.Threading.Thread(delegate(){mask.Cover(false,0,0,0,0,false,false);}){IsBackground=true};off.Start();
+  bool prompt=off.Join(3000);string during=TextDetect.Device;hold.Set();off.Join();warm.Join();LetGo();
+  bool ok=!there&&prompt&&during=="missing"&&TextDetect.Device=="";
+  Console.WriteLine("RELEASEBUSY "+Json.Serialize(new{ok,prompt,during,after=TextDetect.Device}));return ok?0:1;
+ }
  static int Prewarm(string dir,string model){
   var report=new Dictionary<string,object>();
   TextDetect.Open(Path.Combine(dir,"none.onnx"),false);
@@ -112,7 +126,7 @@ static class TextDetectReplay {
   mask.Cover(true,80,500,1120,200,false,false);Warmed(mask);report["boxGiven"]=TextDetect.Device;
   mask.Cover(false,0,0,0,0,false,false);
   mask.Cover(true,80,500,1120,200,false,true);Warmed(mask);report["locate"]=TextDetect.Device;
-  mask.Cover(false,0,0,0,0,false,false);Warmed(mask);report["off"]=TextDetect.Device;
+  mask.Cover(false,0,0,0,0,false,false);Warmed(mask);LetGo();report["off"]=TextDetect.Device;
   bool ok=(string)report["boxGiven"]==""&&(string)report["locate"]=="missing"&&(string)report["off"]=="";
   if(model!=null){
    TextDetect.Open(model,false);var find=typeof(GameTextMask).GetMethod("CoverFind",Flags);
@@ -286,6 +300,7 @@ static class TextDetectReplay {
   if(args.Length==2&&args[0]=="--fallback")return Fallback(args[1]);
   if(args.Length==3&&args[0]=="--samples")return Samples(args[1],args[2]);
   if(args.Length==1&&args[0]=="--relocate")return Relocate();
+  if(args.Length==2&&args[0]=="--release-busy")return ReleaseBusy(args[1]);
   if(args.Length>=1&&args[0]=="--vertical")return Vertical(args.Length>1?args[1]:null);
   if(args.Length>=2&&args[0]=="--prewarm")return Prewarm(args[1],args.Length>2?args[2]:null);
   Console.Error.WriteLine("usage: --fallback <dir> | --samples <model> <dir> | --relocate | --vertical [model] | --prewarm <dir> [model]");return 2;

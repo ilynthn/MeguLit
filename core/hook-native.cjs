@@ -689,7 +689,9 @@ class HookNative{
       hook says of its own stream stays as it says it, so the diagnostics tell who gives the line (review of #2684) */
    if(['hookStatus','hookHeartbeat'].includes(m.type)&&m.processAttached===true&&
      /* 2026-12-23 (レイジングループ: each line went within two seconds) KEMCO's component gives the line, no generic stream is selected */
-     (require('./rpgm-source.cjs').owns(this,this.textPath)||this.kemcoOwnsText)){
+     (require('./rpgm-source.cjs').owns(this,this.textPath)||this.kemcoOwnsText||
+      /* 2026-12-24 (戦国ランス) the same with AliceSoft's observer: it gives the line, LunaHook's streams are left unselected */
+      this.aliceOwnsText)){
     m={...m,hookActive:true};delete m.receivedText;}
    if(['hookStatus','hookError','hookHeartbeat'].includes(m.type)){const value={};for(const k of ['processAttached','streamSelected','receivedText'])if(typeof m[k]==='boolean')value[k]=m[k];if(value.processAttached===true&&this.state.hookBlockedNotice)value.hookBlockedNotice=null;if(this.streamProbe||this.state.hookRecovering)value.receivedText=false;if(typeof m.replacementState==='string')value.replacementState=this.verified&&this.enabled?'user-verified':m.replacementState;if(typeof m.hookActive==='boolean')value.hookActive=m.hookActive;if(m.hookMessage)value.hookMessage=String(m.hookMessage).slice(0,400);if(m.type!=='hookError'&&(value.receivedText??this.state.receivedText)&&(value.processAttached??this.state.processAttached)&&(value.streamSelected??this.state.streamSelected))value.hookMessage='已收到真实游戏台词；'+((value.replacementState||this.state.replacementState)==='user-verified'?'原文隐藏已由用户确认':'原文替换状态请见分阶段诊断');this.notify(value);if(m.type==='hookError')this.retryAt=this.now()+1000;this.syncMarker();}
   });this.notify({hookActive:false,processAttached:false,streamSelected:false,receivedText:false,replacementState:'unverified',hookSource:null,hookRecovering:this.state.hookRecovering===true,hookFramework:this.state.hookFramework||null,hookMessage:'正在连接 LunaHook；等待实际文本流'});
@@ -2195,9 +2197,17 @@ class HookNative{
  layoutHideOn(){const learn=this.layoutLearn;if(!learn||learn.identity!==this.identity)return;learn.hideOn();if(learn.gameDrew===true)this.layoutHold(true);}
  /* hookGameDraws: the line on screen is the game's own; the reader does not draw it over that (the floating box, which covers it, does) */
  layoutHold(on){if((this.state?.hookGameDraws===true)!==on)this.notify({hookGameDraws:on});}
+ /* text read off the picture that is the line the game is drawing, or part of it, however the recognition slipped */
+ gameDrawsText(text){
+  if(this.state?.hookGameDraws!==true)return false;
+  const read=HookNative.flat(text),line=HookNative.flat(this.state.hookSource);if(read.length<2||!line)return false;
+  if(line.includes(read)||read.includes(line))return true;
+  let same=0;for(let i=0;i+1<read.length;i++)if(line.includes(read.slice(i,i+2)))same++;
+  return same*2>=read.length-1;
+ }
  layoutPlaced(placed,client){
   /* the place of a hidden line, as an engine reports one (core/overlay-placement.cjs hookCharRects): one cell per character, client px */
-  this.emit({type:'hookCharRects',engine:'layout',line:this.state.hookSequence|0,text:placed.text,rects:placed.cells.map(c=>[c.x,c.y,c.w,c.h]),sw:client[0],sh:client[1],viewport:[0,0,0,0],hidden:true,at:this.now()});
+  this.emit({type:'hookCharRects',engine:'layout',line:this.state.hookSequence|0,text:placed.text,rects:placed.cells.map(c=>[c.x,c.y,c.w,c.h]),sw:client[0],sh:client[1],viewport:[0,0,0,0],hidden:true,...(placed.approx&&{approx:true}),at:this.now()});
  }
  /* 2026-12-24 (an FVP game in the cloud run: its text layout said `ready`, its original was hidden, and not one of 29 lines came with a
     place, so the reader drew them all in its default box). What an engine side or an engine file promises is not a place. NO_PLACES lines
@@ -2231,7 +2241,8 @@ class HookNative{
   const before=learn.waits,placed=learn.line(text,{client,hidden:this.enabled===true&&!this.preflight});
   learn.gameDrew=!(this.enabled===true&&!this.preflight);
   if(learn.pending||learn.held)learn.reading=true;
-  this.layoutHold(placed?.hold===true||before&&this.preferences?.hookHide!==false&&this.preferences?.hookProfile!=='read');
+  /* hookProfile is no choice of the player's: `read` is also what a stream that cannot be written back is given */
+  this.layoutHold(placed?.hold===true||before&&this.preferences?.hookHide!==false);
   if(placed?.cells)this.layoutPlaced(placed,client);
   this.layoutSync(before);
  }
@@ -2850,7 +2861,9 @@ class HookNative{
    now.stop=off;this.aliceState=now;}
   const now=this.aliceState;
   if(line.startsWith('ToMe_DRAWRUN engine=alicesoft off:'))return now.stop();
-  if(!now.on){now.on=true;this.aliceSync();}
+  if(!now.on){now.on=true;this.aliceSync();
+   /* what a stream gave in the moment before (ランスX: the title's buttons) is not the game's sentence; left there it covers them */
+   if(this.state.hookSource)this.notify({hookSource:'',hookSpeaker:'',hookSourceOrigin:'leave',hookSequence:(this.state.hookSequence||0)+1});}
   if(!now.off)now.reader.feed(line);
  }
  aliceSync(){this.drawSync();this.reapplyConfig();}

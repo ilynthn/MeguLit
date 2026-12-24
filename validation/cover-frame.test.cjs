@@ -1226,3 +1226,103 @@ test('a line the game draws itself (a game being calibrated): nothing of the rea
  await host({type:'hookStatus',hookGameDraws:false});
  assert.equal((await seen(page)).lineVisible,true);
 });
+
+test('a calibrated game, line by line as the core sends it: while the game draws a line nothing of ours is seen, the translation neither; the first hidden line stands on its place',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t),send=m=>page.evaluate(m=>window.__host(m),m).then(()=>settle(page)),cn=(jp,zh)=>page.evaluate(([jp,zh])=>window.__megulitChinese.deliverBackfill(jp,zh,'better',{source:'machine',target:'zh'}),[jp,zh]).then(()=>settle(page));
+ await prefs(page,{x:20,y:76,width:60,height:24});
+ const at=()=>page.evaluate(()=>{const show=q=>{const e=[...document.querySelectorAll('.megulit-hook-reader '+q)].find(n=>n.getBoundingClientRect().width);return !!e&&e.checkVisibility({visibilityProperty:true,opacityProperty:true});},r=[...document.querySelectorAll('.megulit-hook-reader .char-token')].find(n=>n.getBoundingClientRect().width)?.getBoundingClientRect();
+  return {jp:show('.char-token'),cn:show('.megulit-cn-output'),x:r&&Math.round(r.x),y:r&&Math.round(r.y),cls:document.body.className,win:document.querySelector('.megulit-hook-reader').getAttribute('style')};});
+ const drawn='昨日の豪雨が嘘のように晴れ渡り、',hidden='最初の尋問対象は、警備員だった。';
+ await send({type:'textPlaceMode',on:true,game:'test'});
+ await send({type:'hookStatus',hookGameDraws:true});
+ await send({hookSource:drawn,hookSequence:21,hookSourceOrigin:'live',hookActive:true});
+ await send({type:'textPlace',visible:true,text:drawn,hiding:true});await cn(drawn,'昨天的暴雨像假的一样放晴了，');
+ let v=await at();assert.deepEqual([v.jp,v.cn],[false,false],'the original alone');
+ await send({hookSource:hidden,hookSequence:22,hookSourceOrigin:'live',hookActive:true});
+ await send({type:'hookStatus',hookGameDraws:false});
+ await send({type:'textPlace',id:'layout:22',engine:'layout',text:hidden,client:[1280,720],rects:[...hidden].map((c,i)=>[80+i*24,447,24,24])});await cn(hidden,'第一个讯问的对象是警卫。');
+ v=await at();assert.equal(v.jp,true);assert.ok(Math.abs(v.x-80)<=2&&Math.abs(v.y-447)<=8,JSON.stringify(v));
+ /* a paragraph that opens with a blank: the blank is not drawn, and the line stood in the reader's own box (its first character had no width) */
+ const indented='　彼を含む十数名の警備員は、映像を見返していた。';
+ await send({hookSource:indented,hookSequence:23,hookSourceOrigin:'live',hookActive:true});
+ await send({type:'textPlace',id:'layout:23',engine:'layout',text:indented,client:[1280,720],rects:[...indented].map((c,i)=>[80+i*24,447,24,24])});await cn(indented,'包括他在内的十几名警卫反复查看了录像。');
+ v=await at();assert.equal(v.jp,true);assert.ok(Math.abs(v.x-80)<=2&&Math.abs(v.y-447)<=8,JSON.stringify(v));
+ /* a line whose rows are only guessed (approx) still starts there. Left unplaced, it was taken for a broken copy of the line before and hidden: nobody showed it */
+ const long='監視カメラの映像を見る限り、男性患者はそのまま船着場までぼんやりと見守り続けていたのだという。';
+ await send({hookSource:long,hookSequence:24,hookSourceOrigin:'live',hookActive:true});
+ await send({type:'textPlace',id:'layout:24',engine:'layout',approx:true,text:long,client:[1280,720],rects:[...long].map((c,i)=>[80+i%26*24,447+32*Math.floor(i/26),24,24])});await cn(long,'从监控录像来看。');
+ v=await at();assert.equal(v.jp,true);assert.ok(Math.abs(v.x-80)<=2&&Math.abs(v.y-447)<=8,JSON.stringify(v));
+});
+
+/* 2026-12-23 live test (沙耶の唄 (沙耶之歌), a full page of text the reader lays on the engine's own places, the game's hidden): the frame
+   lay empty over the reader's default box while the text was elsewhere, a click on its glass did not reach the game, and after full
+   screen and back it lay over the wrong corner. */
+async function placedPage(t){
+ const page=await reader(t);
+ const show=(text,rows,client,more={})=>page.evaluate(([text,rows,client,more,seq])=>{const b=window.__megulitChinese;
+  b.galLayout({readerX:client.left,readerY:client.top,readerWidth:client.width,readerHeight:client.height,clientX:client.left,clientY:client.top,clientWidth:client.width,clientHeight:client.height});
+  b.textPlaceAnchor?.(false);b.textPlaceMode({on:true});
+  const lay=(text,row)=>[...text].map((c,i)=>[60+(i%30)*22,66+(row+Math.floor(i/30))*36,22,24]);
+  const lines=rows.map(([text,row],i)=>({id:i+1,text,rects:lay(text,row)}));
+  if(b.current!==text)b.galStatus({hookActive:true,dialogVisible:true,hookSequence:seq,hookSourceOrigin:'live',hookSource:text});
+  b.textPlacePage({awake:true,armed:true,client:[800,600],lines,...more});},[text,rows,client,more,++placedPage.n]).then(()=>page.waitForFunction(t=>window.__megulitChinese.current===t,text)).then(()=>page.evaluate(([jp,zh])=>window.__megulitChinese.deliverBackfill(jp,zh,'better',{source:'machine',target:'zh'}),[text,'目送马车远去。'])).then(()=>settle(page)).then(()=>settle(page));
+ const text=()=>page.evaluate(()=>{const r=[...document.querySelectorAll('.megulit-hook-reader .sentence-text:not(.megulit-old-line) .char-token')].map(e=>e.getBoundingClientRect());
+  return {left:Math.min(...r.map(x=>x.left)),top:Math.min(...r.map(x=>x.top)),right:Math.max(...r.map(x=>x.right)),bottom:Math.max(...r.map(x=>x.bottom))};});
+ return {page,show,text};
+}
+placedPage.n=50;
+const around=(h,r)=>h.left<=r.left+1&&h.top<=r.top+1&&h.right>=r.right-1&&h.bottom>=r.bottom-1;
+test('悬浮框 on a page laid on the engine\'s places: the frame is about the text, says it follows it, its glass passes a click on, and it keeps its place through full screen and back',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const {page,show,text}=await placedPage(t),windowed={left:300,top:80,width:800,height:600},full={left:0,top:0,width:800,height:600};
+ const one=JP.slice(0,14),two=JP.slice(14);
+ await show(one,[[one,0]],windowed);
+ await prefs(page,{coverFrame:true,coverFrameLook:'panel'});
+ let v=await seen(page),at1=await text();
+ assert.equal(v.visible,true,'shown '+JSON.stringify(v.rect));assert.ok(around(v.hit,at1),'about the text '+JSON.stringify([v.hit,at1]));
+ assert.ok(v.hit.bottom<windowed.top+300,'not over the picture below it '+JSON.stringify(v.hit));
+ const a=await asked(page);assert.ok(!a||a.locate!==true,'the bridge is not asked to find a box from hidden text');
+ const free={x:v.hit.right-6,y:(v.hit.top+v.hit.bottom)/2};
+ assert.ok(v.regions.some(r=>r.pass&&r.toGame&&at(r,free.x,free.y)),'a click on the glass beside the text goes to the game '+JSON.stringify(v.regions));
+ await show(two,[[one,0],[two,3]],windowed);
+ const page2=await seen(page);assert.ok(around(page2.hit,at1)&&around(page2.hit,await text()),'the next line of the page: one frame about both '+JSON.stringify(page2.hit));
+ /* the line on its way to the next place is drawn by the game for a moment: the frame stays */
+ await page.evaluate(()=>window.__megulitChinese.textPlacePage({awake:true,armed:true,client:[800,600],lines:[]}));await settle(page);
+ assert.deepEqual((await seen(page)).hit,page2.hit,'no jump to a default box between two lines');
+ await show(two,[[one,0],[two,3]],full);
+ const wide=await seen(page);
+ assert.deepEqual([wide.hit.left,wide.hit.top,wide.hit.right,wide.hit.bottom].map(Math.round),[page2.hit.left-300,page2.hit.top-80,page2.hit.right-300,page2.hit.bottom-80].map(Math.round),'full screen: the same frame on the game\'s new place');
+ await show(two,[[one,0],[two,3]],windowed);
+ const back=await seen(page);assert.deepEqual([back.hit.left,back.hit.top,back.hit.right,back.hit.bottom].map(Math.round),[page2.hit.left,page2.hit.top,page2.hit.right,page2.hit.bottom].map(Math.round),'and back');
+ await openOnMask(page);
+ const card=await page.evaluate(()=>{const c=document.querySelector('.megulit-cn-dialog[open] [data-cover-frame-card]');return {move:c.querySelector('[data-cover-move]').hidden,says:c.querySelector('[data-cover-frame-state]').textContent};});
+ assert.equal(card.move,true,'no place to set where the text says it');assert.match(card.says,/悬浮框跟着字走/);
+});
+test('悬浮框 drag: a hover the system reports in the middle of it does not end it, and Alt+T closed ends it for good',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t);
+ await profile(page,{coverFrameArea:{client:[1280,720],x:228,y:540,w:796,h:130}});
+ await prefs(page,{coverFrame:true,coverFrameLook:'panel'});await openOnMask(page);
+ const start=await seen(page),from={x:start.hit.left+40,y:start.hit.bottom-16},left=()=>page.evaluate(()=>document.querySelector('.megulit-cover-frame').getBoundingClientRect().left);
+ const mouse=(type,dx,buttons)=>page.c.send('Input.dispatchMouseEvent',{type,x:from.x+dx,y:from.y,button:type==='mouseMoved'&&!buttons?'none':'left',buttons,clickCount:type==='mouseMoved'?0:1});
+ await mouse('mouseMoved',0,0);await mouse('mousePressed',0,1);await mouse('mouseMoved',20,1);
+ /* the bridge relays the press; the system's own hover, no button down, comes in between and the page loses the pointer's capture */
+ await page.evaluate(({x,y})=>{const n=document.elementFromPoint(x,y);for(const type of ['lostpointercapture','pointermove'])n.dispatchEvent(new PointerEvent(type,{pointerId:1,bubbles:true,clientX:x,clientY:y,buttons:0}));},{x:from.x+20,y:from.y});
+ await mouse('mouseMoved',80,1);await settle(page);
+ assert.ok(await left()-start.box.left>60,'the frame still follows '+await left());
+ await page.evaluate(()=>window.__megulitChinese.toggleGalMenu());await settle(page);
+ const closed=await left();await mouse('mouseMoved',140,1);await settle(page);
+ assert.ok(Math.abs(await left()-closed)<=1,'closed: nothing goes on moving it');
+ await mouse('mouseReleased',140,0);
+});
+
+/* 2026-12-24 live test (WHITE ALBUM2 (白色相簿2)): a row the game breaks itself is not wrapped by the reader and ran out of the frame's side */
+test('悬浮框 where nothing tells the box: a line wider than the frame lies in it from end to end',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t);
+ await page.evaluate(css=>{document.head.append(Object.assign(document.createElement('style'),{textContent:css}));},'body.megulit-gal-bound .megulit-hook-reader .sentence-text{white-space:pre!important;width:max-content!important;max-width:none!important}');
+ await page.evaluate(()=>window.__megulitChinese.galStatus({processAttached:true,hookProfile:'embed',hookCheckState:'checking',hookHide:true}));
+ await prefs(page,{coverFrame:true,coverFrameLook:'panel',x:10,width:30});
+ await page.evaluate(c=>window.__megulitChinese.galLayout({readerX:c.width*.1,readerY:c.height*.7,readerWidth:c.width*.3,readerHeight:c.height*.27,clientX:0,clientY:0,clientWidth:c.width,clientHeight:c.height}),CLIENT);
+ await settle(page);await settle(page);
+ const v=await seen(page),line=await textBox(page);
+ assert.ok(line.right>1280*.4+20,'the line runs past the set width '+JSON.stringify(line));
+ assert.ok(v.box.left<=line.left&&v.box.left+v.box.width>=line.right&&v.visible,"the frame holds it "+JSON.stringify([v.box,line]));
+});

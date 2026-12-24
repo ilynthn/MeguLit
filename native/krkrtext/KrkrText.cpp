@@ -197,10 +197,7 @@ const char *const Needed[] = {
  "tTJSVariant::~ tTJSVariant()",
  "void tTJSVariant::Clear()",
  "tTJSVariantType tTJSVariant::Type()",
-#ifndef MEGULIT_KRKR_STDCALL
- // The const overload came with a later engine; nothing here calls it on a const value.
- "tTJSVariantType tTJSVariant::Type() const",
-#endif
+ // Not "Type() const": that overload came later than the cdecl interface itself (2.28.2 has none), and nothing here calls it.
  "iTJSDispatch2 * tTJSVariant::AsObjectNoAddRef() const",
  "tTJSString::tTJSString(const tTJSVariant &)",
  "const tjs_char * tTJSString::c_str() const",
@@ -267,7 +264,7 @@ void *FindExporter(std::string &why) {
   for (const char *name : Needed) {
    int r = Probe(e, name);
    if (r < 0) { why = OtherInterface; return NULL; }
-   if (r == 0) { all = false; missing = name; break; }
+   if (r == 0) { if (all) missing.clear(); else missing += "; "; all = false; missing += name; } // every one, so one log names them all
   }
   if (all) {
    HasTryBlock = Probe(e, TryBlock) == 1;

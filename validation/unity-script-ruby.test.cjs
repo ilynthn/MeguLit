@@ -37,5 +37,6 @@ test('a previously learned quoted kana reading is usable on the next unmarked li
   const learned = new GameRuby(root).dict(key);
   assert.deepEqual(withGameRuby('桜羽エマ', [], learned), [{start:0, end:2, reading:'さくらば', game:true}]);
   assert.equal(learned.山田, 'やまだ');
-  assert.equal(learned.合言葉, '"open sesame"');
+  /* a gloss without kana belongs to its own line (core/game-reading.cjs): it is not kept as the word's reading */
+  assert.equal(learned.合言葉, undefined);
 });

@@ -56,6 +56,9 @@ test('a line in a window is read once it stands still: one page may take the pic
   const typed = replay(t).TYPED;
   assert.equal(typed.sent.rows?.length, 2, 'a line still being typed is read when all of it is there: ' + JSON.stringify(typed.sent));
   fitted(typed);
+  const typing = replay(t).TYPING;
+  fitted(typing);
+  assert.equal(typing.sent.searched, 1, 'the search starts when the line stands: on a machine without a graphics card one takes seconds');
 });
 
 test('a line in a box one can see a moving picture through is read too, and only when all of it is there', { skip: !windows, timeout: 400000 }, t => {
@@ -67,6 +70,16 @@ test('on a page the line before stays on screen: only the new line\'s rows are s
   const c = replay(t).PAGE;
   assert.equal(c.sent.rows.length, 1, JSON.stringify(c.sent));
   fitted(c);
+});
+
+test('a name plate above the line and a wait mark after it are not the line; a row the detector cut at a space is read whole', { skip: !windows, timeout: 400000 }, t => {
+  for (const c of [replay(t).PLATE, replay(t).CUT]) {
+    const r = L.fitLine({ text: c.text, rows: c.sent.rows, vertical: false, em: 0 });
+    assert.equal(r.ok, true, c.text + ': ' + r.reason);
+    const off = r.cells.map((cell, i) => Math.abs(cell.x - c.truth.pens[i]));
+    assert.ok(Math.max(...off) <= 2, c.text + ': largest offset ' + Math.max(...off).toFixed(2) + ' px');
+    assert.deepEqual(r.cuts.slice(1), c.truth.breaks);
+  }
 });
 
 test('a picture without text says so, and nothing is calibrated from it', { skip: !windows, timeout: 400000 }, t => {

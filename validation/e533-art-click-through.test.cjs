@@ -17,7 +17,7 @@ test('art translations are painted through pass regions that the pointer gate ig
  assert.ok(start>=0&&end>start,'the pass-region loop over the art translations');
  const loop=interaction.slice(start,end+'pass:true});}'.length),selectors=loop.match(/^document\.querySelectorAll\('([^']*)'\)/)[1].split(',');
  assert.ok(selectors.includes('.megulit-art-item .megulit-art-cn'),selectors.join(','));
- assert.match(loop,/regions\.push\(\{[^}]*pass:true\}\);\}$/);
+ assert.match(loop,/regions\.push\(\{(?:[^{}]|\{[^{}]*\})*pass:true\}\);\}$/);
  assert.match(bridge,/class HitRegion\{public Rect Bounds;public bool Pass;(?:public bool \w+;)*\}/);
  assert.match(bridge,/Pass=Bool\(rect,"pass"\)/);
  const gates=bridge.match(/new ReaderPointerGate\.Context\([^;]*;/g)||[];

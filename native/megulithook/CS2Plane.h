@@ -216,7 +216,7 @@ static void Message(hook_context *c, HookParam *hp, TextBuffer *buffer, uintptr_
   ReleaseSRWLockExclusive(&Lock);
   if (!page.empty()) buffer->from(page.c_str(), page.size());
 }
-// The host does not take this line (a line it filters, no answer in time): the plane gets the original, and what is already blank on
+// The host does not take this line (a line it filters): the plane gets the original, and what is already blank on
 // this page comes back at the next frame
 static void GiveBack() {
   AcquireSRWLockExclusive(&Lock);
@@ -231,7 +231,8 @@ static void Embed(hook_context *, TextBuffer buffer, HookParam *hp) {
   if (k < 0 || !buffer.size || !OnlyBlank(std::string((const char *)buffer.data, buffer.size), Classes[k].wide)) GiveBack();
   Now = nullptr;
 }
-static void Refused(HookParam *hp) { if (!Shows() && hp && hp->embed_fun == Embed) GiveBack(); }
+// late: the host did not answer in time. It draws the line all the same, so what is blank stays blank
+static void Refused(HookParam *hp, bool late) { if (!Shows() && hp && hp->embed_fun == Embed) { if (late) Now = nullptr; else GiveBack(); } }
 
 typedef int(__thiscall *Routine)(void *, std::uintptr_t, std::uint32_t, std::uintptr_t, std::uintptr_t, std::uintptr_t, std::uintptr_t);
 typedef int(__thiscall *Frame)(void *, std::uintptr_t, std::uintptr_t);
