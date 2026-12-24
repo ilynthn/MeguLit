@@ -203,7 +203,8 @@ test('同一页自动接上的后半句：和前半句读成一句，两行各�
  };
  for(const [a,b] of [['　彼は窓の外を見ている。','返事はなかった。'],['　桜の花が静かに散る中で、','ただ、それだけだった。']]){
   const rows=[[a,90,586],[b,118,628]];
-  assert.deepEqual(await page(500,a,b),{read:[a,a+'\n'+b],rows,colors:['#000000']});
+  /* 100：机器慢的时候两条消息挤在一起到，不能当成快进扣下 */
+  for(const gap of [500,100])assert.deepEqual(await page(gap,a,b),{read:[a,a+'\n'+b],rows,colors:['#000000']});
   const later=await page(5000,'　彼は窓の外を見ている。','返事はなかった。');
   assert.deepEqual(later.read,['　彼は窓の外を見ている。','返事はなかった。']);assert.equal(later.rows.length,2);
  }

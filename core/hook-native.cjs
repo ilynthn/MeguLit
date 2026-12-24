@@ -2393,7 +2393,10 @@ class HookNative{
   if(!live||this.stashFlush){if(this.stashFlush)S.last=now;this.emitSource(text,origin,engine,nativeLine,authority);return;}
   if(!authority?.higurashiLine){const last=this.lastOfMerged(text);if(last!==text){this.trace('merged skip text: kept the last line of '+text.length+' chars');text=last;/* 2026-11-19 (素晴らしき日々: 「それか、…とか言ってるヤツだ。」 untranslated) the script translation was looked up for the merged text; the kept line is looked up itself */try{this.originalTextFor(text,authority);}catch{}}}
   const gap=now-S.last;S.last=now;
-  if(gap>=SKIP_BURST_GAP_MS&&!this.skipKey){
+  /* the rest of a page the engine adds to by itself (addsToPage) is no line skipped to: held, its row on the page was taken for a line nobody read
+     and went out alone, and the first half lost its readings and translation (サクラノ詩, a slow machine) */
+  const added=!!this.pageGrown&&!S.held&&this.pageGrown===HookNative.flat(text);
+  if((added||gap>=SKIP_BURST_GAP_MS)&&!this.skipKey){
    if(S.held||this.state.hookSourcePreview)this.captureBurst?.(false);
    if(S.held)this.trace('skip burst settled; skipped='+S.count+' (normal pace)');
    clearTimeout(S.cap);clearTimeout(S.settle);S.cap=S.settle=S.held=null;S.count=0;
