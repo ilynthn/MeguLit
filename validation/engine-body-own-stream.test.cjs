@@ -7,7 +7,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const Profiles=require('../core/profiles/index.cjs'),ED=require('../core/engine-draw.cjs'),B=require('../core/engine-body.cjs');
 const {HookNative}=require('../core/hook-native.cjs');
 const {live,throughBridge}=require('./helpers/engine-body-live.cjs');
-const ENGINES=['wolf','livemaker','dxlib','ddsystem','lightvn','malie','nexas'];
+const ENGINES=['wolf','livemaker','dxlib','ddsystem','lightvn','horkeye','med','malie','nexas'];
 const row=(n,x,y)=>Array.from({length:n},(_,i)=>`${x+i*24},${y},24`).join(';');
 const body=(e,m,at,n,x,y,text)=>`ToMe_DRAWRUN engine=${e} body=${m} at=${at} canvas=640,480 size=24 color=ffffffff pen=${row(n,x,y)} text=${text}`;
 const unseeded=(engine,ready)=>Profiles.profileFor({engine,exe:'game.exe',...(ready&&{layoutReady:engine})});
@@ -103,6 +103,6 @@ for(const engine of ENGINES){
 }
 
 test('库里写的引擎名都认得出来',()=>{
- for(const [name,id] of [['Wolf RPG','wolf'],['Wolf RPG Editor','wolf'],['LiveMaker','livemaker'],['DxLib','dxlib'],['DDSystem','ddsystem'],['Bootup','ddsystem'],['Light.vn','lightvn'],['LightVN','lightvn']])
+ for(const [name,id] of [['Wolf RPG','wolf'],['Wolf RPG Editor','wolf'],['LiveMaker','livemaker'],['DxLib','dxlib'],['DDSystem','ddsystem'],['Bootup','ddsystem'],['Light.vn','lightvn'],['LightVN','lightvn'],['MED','med'],['HorkEye','horkeye']])
   assert.equal(unseeded(name).engine,id,name);
 });
