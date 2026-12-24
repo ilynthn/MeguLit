@@ -82,3 +82,15 @@ test('文字流从一条消息的半截开始：阅读层拿到的是整条消�
  feed(g,body(3,0,3,100,720,'次だ。'));g.hook.deliverSource('次だ。','live');await wait();
  assert.equal(said().length,3);assert.equal(said().at(-1),'次だ。');
 });
+
+test('一句话被剧本拆成两条消息、点一下接在下一行：连成一句；短的发信人行、说完的句子、隔开的段落不连',async t=>{
+ const said=async(a,b,y=640)=>{const g=live(t,UNSEEDED,{client:[1024,768]});g.hook.enabled=true;
+  feed(g,body(1,0,[...a].length,100,600,a));g.hook.deliverSource(a,'live');await new Promise(r=>setTimeout(r,1000));
+  feed(g,body(2,0,[...b].length,100,y,b));g.hook.deliverSource(b,'live');await new Promise(r=>setTimeout(r,1000));return g.events.map(m=>m.hookSource).filter(Boolean);};
+ const a='心臓の音、タイヤが鳴らす甲高い',b='音。俺は走る。';
+ assert.deepEqual(await said(a,b),[a,a+b]);
+ assert.deepEqual(await said('名無しの生徒',b),['名無しの生徒',b]);
+ assert.deepEqual(await said('心臓の音が高く鳴り続ける。',b),['心臓の音が高く鳴り続ける。',b]);
+ assert.deepEqual(await said(a,b,720),[a,b]);
+ assert.deepEqual(await said(a,'「誰だ。」'),[a,'「誰だ。」']);
+});

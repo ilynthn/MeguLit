@@ -74,7 +74,7 @@ function publish(h){
  let record;
  try{record=formatChars({...line,ruby:m.ruby});}catch{record=formatChars(line);}/* a reading the record cannot carry: the line goes without */
  if(m.sent===record)return;
- m.sent=record;{h.emptiedAt=0;const page=s.page??=[],row=page.find(p=>p.key===m.key&&p.from===m.from);if(row)row.text=text;else page.push({key:m.key,from:m.from,text,given:false});if(page.length>64)page.shift();}
+ m.sent=record;{h.emptiedAt=0;const page=s.page??=[],row=page.find(p=>p.key===m.key&&p.from===m.from);const box=c=>c.rect,at={top:box(m.cells[0]),low:box(m.cells.at(-1))};if(row)Object.assign(row,at,{text});else page.push({key:m.key,from:m.from,text,given:false,...at});if(page.length>64)page.shift();}
  s.shown={engine:line.engine,line:m.line,hidden:false,sw:line.sw,sh:line.sh,rects:[],text:''};h.charRects(record);
 }
 /* a message the game draws itself (nothing is hidden now): the reader leaves the Japanese to it, and takes its readings and translation
@@ -100,14 +100,24 @@ function before(h,text){
 }
 /* the text stream cuts by its own pauses, and a piece of it can begin in the middle of a message and run on into the next one (a Majiro game
    nobody calibrated, cloud run: 「俺の仕事場は…さら」, then 「されている場所にあった。」 over two messages; the second was read as a line of its own, and its
-   translation lay on the first row). A message is one line: -> the text from the beginning of the message it starts in */
+   translation lay on the first row). A message is one line: -> the text from the beginning of the message it starts in.
+   Some scripts also end a message in the middle of a sentence and set the rest on the next row, one click later (「…タイヤが鳴らす甲高い」「音。…」): the
+   message above goes with it when it is long enough to be no name, has no mark that ends a sentence, and stands on the row right above */
+const OPEN_MIN=10,JOIN_MAX=200;
+function runsOn(a,b){
+ const {continues}=require('./sentence-pieces.cjs'),t=a.text.trimEnd();
+ return [...t].length>=OPEN_MIN&&!/[。．！？!?…―—─」』）)】\]♪☆★～~]$/.test(t)&&continues(b.text)&&!!a.low&&!!b.top&&b.top[1]>a.low[1]&&b.top[1]-a.low[1]<=a.low[3]*2.2;
+}
 function whole(h,text){
  const page=h.engineBody?.page;if(!page?.length||!allowed(h))return text;
  const bare=t=>String(t||'').replace(/[\s\u3000]+/g,''),want=bare(text);if(!want)return text;
  let at=page.length,tail='';
  while(at-->0&&tail.length<want.length)tail=bare(page[at].text)+tail;
- if(tail.length<=want.length||!tail.endsWith(want))return text;
- const rows=page.slice(at+1);for(const p of rows)p.given=true;
+ if(!tail.endsWith(want))return text;
+ const own=tail.length===want.length;let from=at+1,n=tail.length;
+ while(from>0&&runsOn(page[from-1],page[from])&&(n+=page[from-1].text.length)<=JOIN_MAX)from--;
+ if(own&&from===at+1)return text;
+ const rows=page.slice(from);for(const p of rows)p.given=true;
  return rows.map(p=>p.text).join('');
 }
 /* the text is a message the engine has just put on the page and nobody read yet, whatever it says: 「…」 after 「…」 is the next piece of the
