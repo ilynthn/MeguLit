@@ -966,17 +966,27 @@
      centred on the word's part in its first column. A reading longer than its word may reach half a reading character past an
      end where no other reading stands; past that it is squeezed along the column, never dropped. gal.js hands a vertical
      sentence's readings here. */
+  /* the distance the game keeps between two columns, as a share of a character's width (0: no two columns seen yet). The first column of a
+     page has nothing on its right: with all the room it wants, its readings stood larger than those of the columns after it */
+  let columnPitch = 0;
+  function columnRoom(boxes, width) {
+    const wide = median(boxes.map(r => r[2])), at = [...new Set(boxes.filter(r => r[2] >= wide * .7).map(r => Math.round(r[0])))].sort((x, y) => x - y);
+    const gaps = at.slice(1).map((x, i) => x - at[i]).filter(g => g >= wide);
+    if (gaps.length) columnPitch = Math.min(...gaps) / wide;
+    return columnPitch ? columnPitch * width - width : Infinity;
+  }
   function verticalRuby(sentence, size, boxes) {
     const scale = parseFloat(getComputedStyle(sentence).getPropertyValue('--megulit-ruby-scale')) || .5;
     /* the columns of the page's other lines stand beside this line's words too */
     if (page?.lines?.some(l => l.vertical)) { const map = pageMap(); boxes = page.lines.flatMap(l => l.rects).map(map).filter(Boolean); }
     const bases = [...sentence.querySelectorAll('.megulit-ruby-base')].filter(x => (x.__megulitReading || x.dataset.megulitReading) && x.__megulitOrigin);
+    const usual = columnRoom(boxes, size);
     const span = x => [x.__megulitOrigin[0], x.__megulitOrigin[1], x.__megulitOrigin[1] + (parseFloat(x.style.height) || size)];
     for (const base of bases) {
       const reading = base.__megulitReading || base.dataset.megulitReading, o = base.__megulitOrigin;
       const w = parseFloat(base.style.width) || size, h = parseFloat(base.style.height) || size, right = o[0] + w;
       /* the column on the right whose characters stand beside this word */
-      let room = Infinity;
+      let room = usual;
       for (const r of boxes) if (r[0] >= right - 1 && r[1] < o[1] + h && r[1] + r[3] > o[1]) room = Math.min(room, r[0] - right);
       const want = Math.max(6, Math.round(size * scale)), font = Number.isFinite(room) ? Math.max(6, Math.min(want, Math.floor(room))) : want;
       const beside = edge => bases.some(x => { if (x === base) return false; const [x0, y0, y1] = span(x); return Math.abs(x0 - o[0]) < w / 2 && (Math.abs(y1 - edge) < 2 || Math.abs(y0 - edge) < 2); });
