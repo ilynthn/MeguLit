@@ -58,7 +58,10 @@ struct Fake {
   void Erase(bool on) { W<long>(S.erased, on); }
   void At(long k) { W<long>(P(layout) + S.cur, k); }
 };
-static long Erased, Mode;
+static long Erased, Mode, Blitted, Box[4] = {-1, -1, -1, -1};
+static __declspec(naked) void EngineFrame() { __asm { ret } }
+// a frame over a part of the screen goes to the screen
+static void Frame(long l, long t, long r, long b) { Box[0] = l; Box[1] = t; Box[2] = r; Box[3] = b; Blitted = 1; __asm { call FrameGate } Box[0] = Box[1] = Box[2] = Box[3] = -1; Blitted = 0; }
 static HWND Mine; static bool Away;
 static HWND WINAPI InFront() { return Away ? GetDesktopWindow() : Mine; }
 static Fake *Now;
@@ -84,7 +87,7 @@ static __declspec(naked) void EngineReveal() { __asm { push eax } __asm { call N
 static uintptr_t Reveal(uintptr_t object) { uintptr_t r; __asm { mov eax,object } __asm { call FlatRevealGate } __asm { mov r,eax } return r; }
 static void Flat() {
   S = Offsets(N2TextFlatBuilds[0]); Check(S.ok && S.flat, "the engine of 2008"); if (!S.ok) return;
-  BlitSlot = S.objBlit; OrigBlock = (void *)EngineObject; OrigReveal = (void *)EngineReveal; S.dirty = (std::uint32_t)(uintptr_t)EngineDirty; S.erased = (std::uint32_t)(uintptr_t)&Erased; S.mode = (std::uint32_t)(uintptr_t)&Mode; Erased = 0;
+  BlitSlot = S.objBlit; OrigBlock = (void *)EngineObject; OrigReveal = (void *)EngineReveal; S.dirty = (std::uint32_t)(uintptr_t)EngineDirty; S.erased = (std::uint32_t)(uintptr_t)&Erased; S.mode = (std::uint32_t)(uintptr_t)&Mode; S.box = (std::uint32_t)(uintptr_t)Box; S.blitted = (std::uint32_t)(uintptr_t)&Blitted; Erased = 0;
   On = 1; Hide = 1; Leaving = false; Move = Throw = false; Lines.clear();
   const uintptr_t own = (uintptr_t)EngineBlit; Fake f; Now = &f; Fake::W(Fake::P(f.object) + S.objBlit, own); const uintptr_t o = Fake::P(f.object), L = Fake::P(f.layout);
   for (int k = 0; k < 4; k++) f.Char(k, 0x82a0 + 2 * k, 20 * k, 10); f.Wait(2, 1); Fake::W<long>(L + S.pageBreak + 4 * 2, 1);
@@ -92,6 +95,13 @@ static void Flat() {
   Check(Count("par ") == 1 && Last("par ").find(" n=2 ") != std::string::npos && Last("xf ").find(" v=0 ") != std::string::npos && Last("xf ").find(" talk=1 ") != std::string::npos && Last("xf ").find("scr=800x600") != std::string::npos, "2008: the sentence up to the click wait, horizontal, on its own screen");
   Check(DrawObject(o) == 7 && SlotSeen == (uintptr_t)NoBlit && Rd<uintptr_t>(o + S.objBlit) == own, "2008: a hidden block is drawn through the empty routine and gets its own back");
   { Fake pic; Fake::W(Fake::P(pic.object) + S.objBlit, own); Check(DrawObject(Fake::P(pic.object)) == 7 && SlotSeen == own, "2008: an object that is not a reported block is drawn as ever"); }
+  // CHAOS;HEAD, the end of every sentence: the objects are switched off, the scene is composed for the save slot's picture, and they are on again.
+  // MeguLit took its text off the screen and typed the sentence a second time (the maintainer, 2026-12-24: it twitches with every line)
+  { const size_t n = Count("xf "); Fake::W<long>(o + S.objShown, 0); OnStep(o); DrawObject(o); OnStep(o); Check(Count("xf ") == n, "2008: switched off for a picture of the scene: the text stands");
+    Frame(0, 0, 40, 40); Check(Count("xf ") == n, "2008: a frame somewhere else leaves it on the screen");
+    Fake::W<long>(o + S.objShown, 1); OnStep(o); DrawObject(o); Frame(0, 0, 800, 600); Check(Count("xf ") == n, "2008: and nothing is said when it is on again");
+    Fake::W<long>(o + S.objShown, 0); Frame(0, 0, 800, 600); Check(Last("xf ").find(" a=0 ") != std::string::npos, "2008: a frame over its place without it: gone");
+    Fake::W<long>(o + S.objShown, 1); OnStep(o); Check(Last("xf ").find(" a=1 ") != std::string::npos, "2008: and it is back"); }
   // the click: the step wipes the image and takes the page break's mark back
   f.At(2); OnStep(o); OnStep(o); Check(!Count("clear "), "2008: the page stands while the script waits for the click");
   f.Wait(2, 0); Fake::W<long>(L + S.pageBreak + 4 * 2, 0); OnStep(o); Check(Count("clear ") == 1, "2008: the page is gone after the click");
@@ -112,7 +122,7 @@ static void Flat() {
 int main() {
   S = Offsets(); if (!S.ok) { printf("FAIL offsets: %s\n", S.why); return 1; }
   InitializeCriticalSection(&Lock); BlitSlot = S.objBlit; OrigBlock = (void *)EngineBlock; S.dirty = (std::uint32_t)(uintptr_t)EngineDirty; Installed = On = 1;
-  S.erased = (std::uint32_t)(uintptr_t)&Erased; S.mode = (std::uint32_t)(uintptr_t)&Mode; Mine = CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr); Front = InFront;
+  S.erased = (std::uint32_t)(uintptr_t)&Erased; S.mode = (std::uint32_t)(uintptr_t)&Mode; S.box = (std::uint32_t)(uintptr_t)Box; S.blitted = (std::uint32_t)(uintptr_t)&Blitted; OrigFrame = (void *)EngineFrame; Mine = CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr); Front = InFront;
   const uintptr_t own = (uintptr_t)EngineBlit;
   Fake f; Now = &f; Fake::W(Fake::P(f.object) + S.objBlit, own);
   f.Char(0, 0x82a0, 0, 10); f.Char(1, 0x82a2, 20, 10); f.Wait(2, 1);
@@ -164,7 +174,7 @@ int main() {
   { Fake c; c.Char(0, 0x82a0, 0, 0); Fake::W<long>(Fake::P(c.object) + S.objWindow, 0); Fake::W<long>(Fake::P(c.layout) + S.log, 1); Fake::W(Fake::P(c.object) + S.objBlit, own); OnReveal(Fake::P(c.object)); Draw(c);
     Check(Last("xf ").find(" log=1 talk=0 ") != std::string::npos && Last("par ").find("hid=0") != std::string::npos && SlotSeen == own, "a caption of the save screen stays the game's own"); c.Free(); }
   // the player erases the text window (space) and brings it back
-  { OnStep(Fake::P(f.object)); f.Erase(true); OnStep(Fake::P(f.object)); Check(Last("xf ").find(" a=0 ") != std::string::npos, "the text window erased by the player: the block is not on the screen");
+  { OnStep(Fake::P(f.object)); f.Erase(true); OnStep(Fake::P(f.object)); Frame(0, 0, 1024, 576); Check(Last("xf ").find(" a=0 ") != std::string::npos, "the text window erased by the player: the block is not on the screen");
     f.Erase(false); OnStep(Fake::P(f.object)); Check(Last("xf ").find(" a=1 ") != std::string::npos, "and it is back"); }
   // the game in the background may pause its loop
   { Away = true; Refresh(false); Sleep(StoppedMs + 60); const size_t n = Count("xf "); Refresh(false); Away = false; Refresh(false); Check(Count("xf ") == n, "a game in the background keeps its page");

@@ -55,7 +55,7 @@ static volatile LONG Armed = 0, Installed = 0, On = 0, Hide = 0;
 static bool Tried = false, Leaving = false; // Leaving: switched off, the last hidden blocks not composed yet
 static HWND(WINAPI *Front)() = GetForegroundWindow;
 static CRITICAL_SECTION Lock;
-static void *OrigReveal = nullptr, *OrigBlock = nullptr, *OrigClear = nullptr, *OrigDestroy = nullptr, *OrigStep = nullptr;
+static void *OrigReveal = nullptr, *OrigBlock = nullptr, *OrigClear = nullptr, *OrigDestroy = nullptr, *OrigStep = nullptr, *OrigFrame = nullptr;
 enum { Out = 0x10000 }; // OnBlock's token: leave the block out
 enum { MaxBlocks = 256, MaxPars = 32, Piece = 12, MaxChars = 600, StoppedMs = 300, MenuMode = 0x190 };
 // record fields (ints): the character, the glyph's offset from the pen and from the row's top, its advance, the font's height
@@ -93,15 +93,24 @@ static bool Menu() { return Rd<long>(S.mode) == MenuMode; }
 static bool Shown(uintptr_t object, uintptr_t sprite) {
   return Rd<unsigned char>(sprite + S.alpha) && Rd<long>(object + S.objShown) && !(Rd<long>(S.erased) && Rd<long>(object + S.objWindow));
 }
-// the sprite's place and quad, reported when it is new or has changed
-static void Transform(Block &b) {
+// at the end of a frame: it has composed the place where the block stands on the screen
+static bool Covered(const Block &b) {
+  const long *box = (const long *)(uintptr_t)S.box;
+  long l = b.q[0], t = b.q[1], r = l, d = t; for (int i = 1; i < 4; i++) { l = min(l, (long)b.q[2 * i]); r = max(r, (long)b.q[2 * i]); t = min(t, (long)b.q[2 * i + 1]); d = max(d, (long)b.q[2 * i + 1]); }
+  return box[0] < r && box[2] > l && box[1] < d && box[3] > t;
+}
+// the sprite's place and quad, reported when it is new or has changed. composed: a frame that goes to the screen now has gone over the block
+static void Transform(Block &b, bool composed = false) {
   const LONG drawing = Drawing[&b - Blocks]; if (drawing & 1) return;
   const uintptr_t sp = b.sprite, xf = Rd<uintptr_t>(sp + S.xform), img = Rd<uintptr_t>(b.layout + S.image);
   if (!xf || !img) return;
   short q[8]; for (int i = 0; i < 4; i++) { q[2 * i] = Rd<short>(xf + S.cornerX + 2 * i); q[2 * i + 1] = Rd<short>(xf + S.cornerY + 2 * i); }
   const long px = Rd<long>(sp + S.spriteX), py = Rd<long>(sp + S.spriteY);
-  const int alpha = Shown(b.object, sp) ? 1 : 0, vertical = !S.flat && Rd<long>(b.layout + S.vertical) ? 1 : 0, log = Rd<long>(b.layout + S.log) ? 1 : 0, iw = Rd<long>(img + S.imageW), ih = Rd<long>(img + S.imageH);
+  int alpha = Shown(b.object, sp) ? 1 : 0; const int vertical = !S.flat && Rd<long>(b.layout + S.vertical) ? 1 : 0, log = Rd<long>(b.layout + S.log) ? 1 : 0, iw = Rd<long>(img + S.imageW), ih = Rd<long>(img + S.imageH);
   if (Drawing[&b - Blocks] != drawing) return; // read across a draw: the next look reads it whole
+  // off by the engine's own flags is not off the screen: CHAOS;HEAD switches its objects off at the end of every sentence, takes a picture of
+  // the scene for the save slot and switches them on again. The text has left when a frame without it goes to the screen
+  if (!alpha && b.alpha && !composed) alpha = 1;
   if (b.sent && !memcmp(q, b.q, sizeof q) && px == b.px && py == b.py && alpha == b.alpha && vertical == b.vertical && log == b.log && iw == b.iw && ih == b.ih) return;
   memcpy(b.q, q, sizeof q); b.px = px; b.py = py; b.alpha = alpha; b.vertical = vertical; b.log = log; b.iw = iw; b.ih = ih; b.sent = true;
   Place(b);
@@ -198,6 +207,8 @@ static void RevealUnsafe(uintptr_t object) {
 }
 static void DestroyUnsafe(uintptr_t slot) { if (!slot) return; const uintptr_t L = Rd<uintptr_t>(slot); if (!L) return; if (Block *b = Of(L)) Drop(*b, "gone"); }
 static void __cdecl OnReveal(uintptr_t object) { EnterCriticalSection(&Lock); __try { RevealUnsafe(object); } __except (EXCEPTION_EXECUTE_HANDLER) {} LeaveCriticalSection(&Lock); }
+static void FrameUnsafe() { if (Installed && Rd<long>(S.blitted)) for (Block &b : Blocks) if (b.layout && b.alpha && Rd<uintptr_t>(b.object + S.objLayout) == b.layout && Rd<uintptr_t>(b.object + S.objSprite) == b.sprite && Covered(b)) Transform(b, true); }
+static void __cdecl OnFrame() { EnterCriticalSection(&Lock); __try { FrameUnsafe(); } __except (EXCEPTION_EXECUTE_HANDLER) {} LeaveCriticalSection(&Lock); }
 static void __cdecl OnClear(uintptr_t layout) { EnterCriticalSection(&Lock); __try { ClearUnsafe(layout); } __except (EXCEPTION_EXECUTE_HANDLER) {} LeaveCriticalSection(&Lock); }
 static void __cdecl OnDestroy(uintptr_t slot) { EnterCriticalSection(&Lock); __try { DestroyUnsafe(slot); } __except (EXCEPTION_EXECUTE_HANDLER) {} LeaveCriticalSection(&Lock); }
 static void Dirty(uintptr_t sprite) { const std::uint32_t fn = S.dirty; __asm { mov ecx,sprite } __asm { call fn } }
@@ -340,6 +351,25 @@ static __declspec(naked) void ClearGate() {
     jmp dword ptr [OrigClear]
   }
 }
+static __declspec(naked) void FrameGate() {
+  __asm {
+    pushfd
+    pushad
+    mov ebx,esp
+    sub esp,527
+    and esp,0xfffffff0
+    fxsave [esp]
+    fninit
+    ldmxcsr Mxcsr
+    cld
+    call OnFrame
+    fxrstor [esp]
+    mov esp,ebx
+    popad
+    popfd
+    jmp dword ptr [OrigFrame]
+  }
+}
 // the engine of 2008: the object in eax, pushad keeps it at the top
 static __declspec(naked) void FlatRevealGate() {
   __asm {
@@ -426,7 +456,7 @@ static bool Install() {
   if (Installed) return true; if (Tried) return false; Tried = true;
   if (!Scan()) { Msg::Log("ToMe_DRAWRUN engine=n2system off: %s", S.why); return false; }
   BlitSlot = S.objBlit;
-  struct { std::uint32_t at; void *gate; void **orig; } hooks[] = {{S.reveal, S.flat ? (void *)FlatRevealGate : (void *)RevealGate, &OrigReveal}, {S.step, (void *)StepGate, &OrigStep}, {S.block, S.flat ? (void *)ObjectGate : (void *)BlockGate, &OrigBlock}, {S.clear, (void *)ClearGate, &OrigClear}, {S.destroy, (void *)DestroyGate, &OrigDestroy}};
+  struct { std::uint32_t at; void *gate; void **orig; } hooks[] = {{S.reveal, S.flat ? (void *)FlatRevealGate : (void *)RevealGate, &OrigReveal}, {S.step, (void *)StepGate, &OrigStep}, {S.block, S.flat ? (void *)ObjectGate : (void *)BlockGate, &OrigBlock}, {S.clear, (void *)ClearGate, &OrigClear}, {S.destroy, (void *)DestroyGate, &OrigDestroy}, {S.frame, (void *)FrameGate, &OrigFrame}};
   for (auto &h : hooks) if (h.at) if (!N2Image::Executable(h.at) || MH_CreateHook((void *)(uintptr_t)h.at, h.gate, h.orig) != MH_OK) { Msg::Log("ToMe_DRAWRUN engine=n2system off: hook failed at %x", (unsigned)(h.at - Base)); return false; }
   for (auto &h : hooks) if (h.at) if (MH_EnableHook((void *)(uintptr_t)h.at) != MH_OK) { Msg::Log("ToMe_DRAWRUN engine=n2system off: hook failed at %x", (unsigned)(h.at - Base)); return false; }
   InterlockedExchange(&Installed, 1);
