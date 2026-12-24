@@ -102,6 +102,19 @@
    const overlap=rects.some(r=>r.width>0&&boxes.some(q=>q.x<r.right&&q.x+q.width>r.left&&q.y<r.bottom&&q.y+q.height>r.top));
    d.body.classList.toggle('megulit-choice-covers-line',!!overlap);
   }
+  /* 2026-12-25 (NScripter: a question on y 16, its options on 44 and 72; the last option's translation stood on the question's) a placed
+     line with its options right under it has its translation below the last of them, with nothing kept free for theirs (text-place.js
+     neighbours): theirs follow the options on their rows. Judged by the game's own rows, whichever translation comes first. */
+  function underLine(boxes){
+   const win=d.querySelector('.sentence-window:not(.megulit-island-page)');
+   if(!win||!boxes.length||!d.body.matches('.megulit-placed,.megulit-anchored'))return null;
+   const top=Math.min(...boxes.map(q=>q.y)),first=boxes.filter(q=>q.y<top+q.height/2),tall=Math.min(...boxes.map(q=>q.height));
+   const over=[...win.querySelectorAll('.sentence-text .char-token')].map(n=>n.getBoundingClientRect()).filter(r=>r.width>0&&r.height>0&&(r.top+r.bottom)/2<top&&first.some(q=>q.x<r.right&&q.x+q.width>r.left));
+   if(!over.length)return null;
+   const own=win.querySelector('.megulit-cn-row')?.getBoundingClientRect().height||0;
+   const last=over.reduce((a,r)=>r.bottom>a.bottom?r:a);
+   return top-last.bottom<Math.max(own,tall)+tall*.5?{x:last.left,y:last.top,width:last.width,height:last.height}:null;
+  }
   // The choice scale is relative to the game's caption, not the dialogue font.
   // Keep that size when fitting is off, wrapping or moving the label inside the client.
   function keepSize(cn,game,box,side){
@@ -243,7 +256,7 @@
    /* 2026-12-24 (戦国ランス（战国兰斯）: 18 px options 32 px apart) options the engine places, with no room between them for a translation and
       the next one's reading: all the translations follow their options on the row */
    const boxesNow=current.drawn?current.items.map(it=>mapBox(it,current.sw,current.sh,info,dpr)):[],lowSize=Math.max(10,low*.86);
-   const crowded=boxesNow.some((a,i)=>boxesNow.some((c,j)=>j!==i&&c.y>a.y+a.height/2&&c.x<a.x+a.width&&c.x+c.width>a.x&&c.y-a.y-a.height<Math.max(12,lowSize*.8)*cnScale(p)*1.25+lowSize*.5));
+   const question=underLine(current.items.map(it=>mapBox(it,current.sw,current.sh,info,dpr))),crowded=!!question||boxesNow.some((a,i)=>boxesNow.some((c,j)=>j!==i&&c.y>a.y+a.height/2&&c.x<a.x+a.width&&c.x+c.width>a.x&&c.y-a.y-a.height<Math.max(12,lowSize*.8)*cnScale(p)*1.25+lowSize*.5));
    current.items.forEach((item,i)=>{
     let node=nodes[i];if(!node){node=d.createElement('div');node.className='megulit-choice';node.innerHTML='<div class="megulit-choice-jp"></div><div class="megulit-choice-cn"></div>';layer.append(node);}
     const box=mapBox(item,current.sw,current.sh,info,dpr),size=Math.max(10,low*.86);
@@ -270,7 +283,7 @@
     }
    });
    ownRows(info,dpr,p);
-   rubyRows(info,dpr,p);
+   rubyRows(info,dpr,p,question);
    for(const extra of nodes.slice(current.items.length))extra.remove();
    w.__megulitHitRegionsRefresh?.();
   }
@@ -283,25 +296,27 @@
      reading of half that size was printed over the option above and over its own glyphs, 「に」 showed under the first option) options
      that come with their own rows are drawn on the game's glyph places, so a reading takes the room the game left: from the ink of the
      option above to the ink of its own glyphs (a glyph's box has a little room over and under its ink), at one size for the whole
-     list; under 6 px no option gets one. draw.placedRubyFit, as for the rows of a line (gal.js).
+     list; under 6 px no option gets one, but right under their line (question) 4 px will do: 6 px, half a pixel over either edge. draw.placedRubyFit, as for the rows of a line (gal.js).
+     question: the row of the line right above the first option, for options that follow their line (underLine).
      `drawn`: the engine said where the option's glyphs are, not OCR (AliceSoft, core/alice-draw.cjs): the same, without a row. */
-  function rubyRows(info,dpr,p){
+  function rubyRows(info,dpr,p,question){
    const nodes=[...layer.children].slice(0,current.items.length),jps=nodes.map(n=>n.querySelector('.megulit-choice-jp'));
    for(const jp of jps)jp?.style.removeProperty('--mg-choice-ruby-fit-y');
-   if(w.MeguLitProfile?.get?.('draw.placedRubyFit',false)!==true||!current.drawn&&!current.items.every(i=>Array.isArray(i.row)))return;
+   if(w.MeguLitProfile?.get?.('draw.placedRubyFit',false)!==true||!current.drawn&&!question&&!current.items.every(i=>Array.isArray(i.row)))return;
    const boxes=current.items.map(it=>mapBox(it,current.sw,current.sh,info,dpr)),own=num(p.choiceRubyY,0);
-   let size=Infinity;
+   let size=Infinity,room=Infinity;
    const bands=jps.map((jp,i)=>{const rts=jp?[...jp.querySelectorAll('rt')]:[];if(!rts.length)return null;
     const box=boxes[i],ink=box.height*.06,low=box.y+ink;
-    let above=-Infinity;boxes.forEach((q,j)=>{if(j!==i&&q.y+q.height<=box.y+box.height/2&&q.x<box.x+box.width&&q.x+q.width>box.x)above=Math.max(above,q.y+q.height-ink);});
-    size=Math.min(size,...rts.map(rt=>parseFloat(getComputedStyle(rt).fontSize)||Infinity),low-above-1);
+    let above=question?question.y+question.height*.94:-Infinity;boxes.forEach((q,j)=>{if(j!==i&&q.y+q.height<=box.y+box.height/2&&q.x<box.x+box.width&&q.x+q.width>box.x)above=Math.max(above,q.y+q.height-ink);});
+    size=Math.min(size,...rts.map(rt=>parseFloat(getComputedStyle(rt).fontSize)||Infinity));room=Math.min(room,low-above-1);
     return {jp,rts,low};});
    if(!bands.some(Boolean))return;
+   const over=question&&room<6&&room>=4&&size>=6?(5-room)/2:0;size=over?6:Math.min(size,room);
    if(size<6){layer.classList.add('megulit-choice-ruby-none');return;}
    layer.style.setProperty('--mg-choice-ruby-px',size+'px');
    /* a reading's row box is taller than its font: the font's own box is in the middle of it */
-   for(const band of bands)if(band){const bottom=Math.max(...band.rts.map(rt=>{const r=rt.getBoundingClientRect();return (r.top+r.bottom+size)/2;}))-own;
-    if(bottom>band.low)band.jp.style.setProperty('--mg-choice-ruby-fit-y',(band.low-bottom)+'px');}
+   for(const band of bands)if(band){const bottom=Math.max(...band.rts.map(rt=>{const r=rt.getBoundingClientRect();return (r.top+r.bottom+size)/2;}))-own,low=band.low+over;
+    if(bottom>low)band.jp.style.setProperty('--mg-choice-ruby-fit-y',(low-bottom)+'px');}
   }
   function ownRows(info,dpr,p){
    const nodes=[...layer.children].slice(0,current.items.length);
