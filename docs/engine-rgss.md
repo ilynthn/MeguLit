@@ -11,14 +11,15 @@
 - 装入（`native/megulithook/RgssLines.h`，32 位）：找导出 `RGSSEval` 的模块（RGSS 1、2、3 都有，文件名不限），从 `draw_text` 这个方法名的登记指令找到它的函数。对不上、或者找到两个不同的函数，就不装。游戏第一次画字时在游戏自己的线程上执行脚本，执行完撤掉钩子
 - 只包内置方法：`Bitmap` 的 `draw_text`、`clear`、`blt`、`stretch_blt`、`fill_rect`、`gradient_fill_rect`、`clear_rect`、`set_pixel`，`Window#contents=`，`Graphics.update`。游戏的脚本和插件怎样改写 `Window_Message` 的内部都不影响，不认插件名，不按游戏写特例
 - 对话窗：`Window_Message` 和 VX Ace 的 `Window_ChoiceList`，子类也算。逐字坐标取自 `draw_text` 的参数、窗口坐标、`contents` 的滚动、内边距和 viewport
+- 剧情窗：别的窗口（VX Ace 的「显示滚动文字」`Window_ScrollText`、游戏脚本换上的、不继承 `Window_Message` 的对话窗）连续画出 8 个字（不足 8 个字就是整条）正好是事件此刻的消息（XP `$game_temp.message_text`，VX、VX Ace `$game_message.texts`，去掉控制符和空白），就照样报给阅读层；这类窗口不隐藏，滚动不重报，清空后重新判断。带光标（`index` 大于等于 0）的窗口不算，菜单、物品、商店、金钱窗口画的不是消息，也不算
 - 隐藏：文字停下来（等按键、出选项、整句一次画完、或 75 帧没有新字）才报给阅读层，同一帧把 `contents` 换成没有字的那一份。打字期间是游戏自己的字。立绘框、背景、按键提示都是另外的精灵，不动
 - 恢复：关「隐藏游戏原文」、Alt+H、关阅读层、管道断开，下一次 `Graphics.update` 就换回有字的那一份
 - 名字行（`【名】`，或「前面不超过 12 个字）留给游戏显示，另报说话人；小字按注音上报；同一处画两遍的影子只算一次；选项只报位置，不隐藏；菜单、商店、战斗窗口不报
 - 脚本装好后报 `ToMe_DRAWRUN engine=rgss ready`，内核这时才加 `uncalibratedReady`；没有这一句，照通用钩子和校准走。一页字量不出位置时报 `ToMe_RGSS lost what=line`，那一页留给游戏显示，文字从通用钩子来
 
-已知限制：游戏窗口不在前台时 RGSS 停止 `Graphics.update`，恢复原文要等它回到前台的第一帧；一页里的多种颜色按第一种报；自己画对话、不用 `Window_Message` 的游戏跟不到，走通用路径
+已知限制：游戏窗口不在前台时 RGSS 停止 `Graphics.update`，恢复原文要等它回到前台的第一帧；一页里的多种颜色按第一种报；不用窗口、直接往精灵上画对话的游戏跟不到，走通用路径；剧情窗只报不藏
 
-测试：`validation/rgss-uncalibrated.test.cjs` 在标准 Ruby 里跑正式脚本（`validation/helpers/rgss-lines-standin.rb` 模拟三代的内置类）；`native/megulithook/selftest/rgsslines.cpp` 测装入。随游戏发行的 Ruby 1.8、1.9 没有实机跑过
+测试：`validation/rgss-uncalibrated.test.cjs`、`validation/rgss-story-windows.test.cjs` 在标准 Ruby 里跑正式脚本（`validation/helpers/rgss-lines-standin.rb` 模拟三代的内置类）；`native/megulithook/selftest/rgsslines.cpp` 测装入。随游戏发行的 Ruby 1.8、1.9 没有实机跑过
 
 ## 版本与加载路径
 

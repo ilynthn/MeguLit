@@ -9,13 +9,14 @@
 #include "MedText.h"
 #include "HorkEyeText.h"
 #include "BodyStream.h"
+#include "BodyAway.h"
 #include "EngineBodyControl.h"
 namespace MedBody {
 static MedText::Hit Hit; static void *Draw = nullptr, *Add = nullptr, *Sized = nullptr;
 static WORD Codes[MedText::Most] = {}; static bool Other[MedText::Most] = {}; // of each entry: its character; not written by the scenario
-static bool Installed = false, Known = false; static volatile LONG Hide = 0, Named = 0; static DWORD Drawn = 0;
+static bool Installed = false, Known = false; static volatile LONG Hide = 0, Named = 0; static BodyAway::Absence Gone;
 static SRWLOCK Lock = SRWLOCK_INIT; static BodyPage::Page Page("med", BodyStream::Speak);
-enum : DWORD { Away = 150 }; // ms without the message being drawn: another screen, or the window was put away
+enum : DWORD { Away = 150 }; // ms the game goes on without the message being drawn: another screen, or the window was put away
 template <class F> static int Alone(F f, int otherwise) { AcquireSRWLockExclusive(&Lock); int r = otherwise; __try { r = f(); } __except (EXCEPTION_EXECUTE_HANDLER) {} ReleaseSRWLockExclusive(&Lock); return r; }
 static int At(unsigned a, int i = 0) { return ((const int *)(uintptr_t)a)[i]; }
 static bool Glyphs(const std::vector<MedText::Char> &from, bool spaced, std::vector<BodyPage::Glyph> *out) {
@@ -30,7 +31,7 @@ static bool Glyphs(const std::vector<MedText::Char> &from, bool spaced, std::vec
 }
 // true: not to be seen
 static int Frame() {
-  const DWORD now = GetTickCount(); Drawn = now; const int count = At(Hit.count), start = At(Hit.start);
+  const DWORD now = GetTickCount(); Gone.here(now); const int count = At(Hit.count), start = At(Hit.start);
   std::vector<MedText::Entry> all;
   if (count >= 0 && count <= MedText::Most && start >= 0)
     for (int i = start; i < count; i++) all.push_back({At(Hit.kind, i), At(Hit.fade, i), At(Hit.x, i), At(Hit.y, i), At(Hit.rows, i), At(Hit.color, i), At(Hit.size, i), Codes[i], Other[i]});
@@ -83,8 +84,9 @@ static __declspec(naked) void SizedGate() { __asm {
   jmp dword ptr [Sized]
 } }
 static bool Hook(unsigned at, void *gate, void **real) { void *p = (void *)(uintptr_t)at; return MH_CreateHook(p, gate, real) == MH_OK && MH_EnableHook(p) == MH_OK; }
-static bool Install() { return Hook(Hit.add, (void *)AddGate, &Add) && Hook(Hit.sized, (void *)SizedGate, &Sized) && Hook(Hit.draw, (void *)DrawGate, &Draw); }
-static void Tick(DWORD now) { Alone([&] { if (Page.size() && now - Drawn > Away) Page.gone(); else Page.tick(now); return 0; }, 0); }
+static void Turn() { Alone([] { Gone.turn(GetTickCount()); return 0; }, 0); }
+static bool Install() { BodyAway::InstallPump(Turn); return Hook(Hit.add, (void *)AddGate, &Add) && Hook(Hit.sized, (void *)SizedGate, &Sized) && Hook(Hit.draw, (void *)DrawGate, &Draw); }
+static void Tick(DWORD now) { Alone([&] { if (Page.size() && Gone.gone(now, Away)) Page.gone(); else Page.tick(now); return 0; }, 0); }
 static bool Locate() { __try { Hit = MedText::Find(CodePattern::Loaded()); } __except (EXCEPTION_EXECUTE_HANDLER) { Hit.draw = 0; } return Hit.draw != 0; }
 static DWORD WINAPI Watch(void *) {
   for (;; Sleep(Installed ? 30 : 100)) {

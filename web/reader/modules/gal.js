@@ -296,9 +296,10 @@
     body.megulit-game-style .megulit-cn-output,body.megulit-gal-bound .megulit-cn-output { filter:var(--megulit-gal-cn-filter,none)!important;background-size:100% calc((1.65 + var(--megulit-translation-line-offset,0)) * 1em)!important;background-repeat:repeat-y!important; }
     .sentence-text .megulit-ruby-base[data-megulit-reading]::before { -webkit-text-fill-color:var(--megulit-gal-color,#fffaf2)!important;background-image:none!important; }
     /* E578 (live beta38, ダストマニア: the game's line and MeguLit's copy a few px apart looked doubled and smeared): where the hook cannot hide the game's
-       text (megulit-readonly-hook) the Japanese line stays laid out on the game's own text for lookups and ruby, but its glyphs are not painted. */
-    body.megulit-gal-bound.megulit-readonly-hook .sentence-window:not(.megulit-island-page) .sentence-text .char-token { -webkit-text-fill-color:transparent!important;background-image:none!important;filter:none!important;-webkit-text-stroke:0!important;text-shadow:none!important; }
-    body.megulit-gal-bound.megulit-readonly-hook .sentence-window:not(.megulit-island-page) .sentence-text .char-token.megulit-dash::after { background:none!important; }
+       text (megulit-readonly-hook) the Japanese line stays laid out on the game's own text for lookups and ruby, but its glyphs are not painted.
+       The same for a game that keeps its text although its layout is known (megulit-game-line-placed, core/hook-native.cjs layoutHold). */
+    body.megulit-gal-bound.megulit-game-line-placed .sentence-window:not(.megulit-island-page) .sentence-text .char-token,body.megulit-gal-bound.megulit-readonly-hook .sentence-window:not(.megulit-island-page) .sentence-text .char-token { -webkit-text-fill-color:transparent!important;background-image:none!important;filter:none!important;-webkit-text-stroke:0!important;text-shadow:none!important; }
+    body.megulit-gal-bound.megulit-game-line-placed .sentence-window:not(.megulit-island-page) .sentence-text .char-token.megulit-dash::after,body.megulit-gal-bound.megulit-readonly-hook .sentence-window:not(.megulit-island-page) .sentence-text .char-token.megulit-dash::after { background:none!important; }
     .megulit-gal-fields { border:1px solid #505465; border-radius:8px; padding:10px 12px; margin:14px 0; }
     .megulit-gal-fields legend { padding:0 5px; }
     .megulit-gal-fields button { background:#343847; color:var(--megulit-picture-text,#eef1fa); border:1px solid #505465; border-radius:5px; padding:5px 8px; margin:6px 6px 0 0; cursor:pointer; }
@@ -426,7 +427,12 @@
        is typed the later characters have no box yet, but their words already stand on the game's places. They are measured there, so the one
        reading size is that of the whole sentence from its first character on */
     const standing=placed&&chars.find(c=>!c.classList.contains('megulit-unplaced'));
+    /* 2026-12-25 (NScripter, a row typed character by character: 9.4 px, then 10.1 when the second word came): a word the game has given no
+       place yet stands in the text flow, where its room says nothing. Until all of them are placed the line counts on the distance this
+       game keeps between two rows, and it stays at the size it began with */
+    const fitted=placed&&window.MeguLitProfile?.get?.('draw.placedRubyFit',false)===true;let waiting=false;
     for(const node of bases){
+      if(fitted&&standing&&!node.__megulitOrigin){waiting=true;continue;}
       const first=node.firstElementChild,waits=standing&&node.offsetWidth>0&&first.classList.contains('megulit-unplaced'),style=getComputedStyle(waits?standing:first),rect=node.getBoundingClientRect(),glyph=waits?rect:first.getBoundingClientRect();
       const baseFont=parseFloat(style.fontSize)||16;
       const trailing=parseFloat(style.letterSpacing)||0,scale=rect.width/(node.offsetWidth||1)||1;
@@ -458,11 +464,13 @@
          game's own places the rows cannot move, so a reading takes the room the game left between the two rows. The row above
          can belong to an earlier sentence of the page. draw.placedRubyFit: only for a game whose profile asks for it. */
       /* 2026-12-23: a page line stands on the game's rows too (island-page.js settle); there the readings always take that room */
-      if (placed && window.MeguLitProfile?.get?.('draw.placedRubyFit', false) === true || !placed && sentence.closest('.megulit-island-rows')) {
+      if (fitted || !placed && sentence.closest('.megulit-island-rows')) {
         /* the room is measured between the rows' font boxes: a box can be taller than its font (2026-12-22 TyranoScript: 27 px text on
            34 px boxes left 5 px between the boxes and 12 px between the text) */
         const cur = rows[rowIndex], fill = cur?.height > 0 && cur.em > 0 ? Math.min(1, cur.em / cur.height) : 1;
-        const own = previous ? previous.bottom : -Infinity, above = Math.max(own, placed ? bridge.placedRowAbove?.(glyph.top, glyph.height, fill) ?? -Infinity : -Infinity);
+        /* 2026-12-25 (640x480, 20 px boxes on 33 px rows: 10.1 px readings became 9.7 px when the row above them was typed):
+           the game's own places say where the row above ends. The characters on the screen are asked only without them */
+        const drawn = placed ? bridge.placedRowAbove?.(glyph.top, glyph.height, fill) : null, above = drawn ?? (previous ? previous.bottom : -Infinity);
         const slack = glyph.height * .04, low = above - slack + Math.max(1, strokeGap), high = glyph.top + glyph.height * (1 - fill) / 2 + slack;
         if (Number.isFinite(above) && boxTop - (lift + font) * scaleY < low) {
           /* never the whole room (2026-12-24, 22 px text on 35 px rows: a 12 px reading in 13 px read as part of the row above): a
@@ -477,11 +485,21 @@
       node.style.setProperty('--megulit-ruby-lift',lift+'px');
       canvas.font=font+'px '+family;
       items.push({node,reading,left:rect.left+(offset+rowX)*scale,right:rect.right+(offset+rowX-trailing)*scale,
-        top:glyph.top,font,width:(canvas.measureText(reading).width+([...reading].length-1)*spacing*font)*scale,
+        top:glyph.top,height:glyph.height,scaleY,font,width:(canvas.measureText(reading).width+([...reading].length-1)*spacing*font)*scale,
         limitLeft,limitRight,priority:node.childElementCount});
     }
     // One reading size for the whole sentence (user: 一样大最好): the smallest that fits any of its rows.
-    const common=Math.min(...items.map(i=>i.font));for(const i of items){i.width*=common/i.font;i.font=common;}
+    let common=Math.min(...items.map(i=>i.font));
+    if(fitted&&items.length){
+      const pitch=bridge.placedRowPitch?.(items[0].height)||0,row=rows[0],key=[sentence.textContent,parseFloat(getComputedStyle(standing||items[0].node.firstElementChild).fontSize),preferences.rubyScale].join('|'),held=sentence.__megulitRubyHeld;
+      if(held?.key===key)common=Math.min(common,held.font);
+      else if(waiting){
+        const fill=row?.height>0&&row.em>0?Math.min(1,row.em/row.height):1;
+        if(pitch)common=Math.max(6,Math.min(common,(pitch-items[0].height*(fill-.08)-Math.max(1,strokeGap))*.8/items[0].scaleY));
+      }
+      sentence.__megulitRubyHeld=waiting||held?.key===key?{key,font:common}:null;
+    }
+    for(const i of items){i.width*=common/i.font;i.font=common;}
     {const n=Math.min(16,rows.length);if(n&&n!==window.__megulitRubyRows){window.__megulitRubyRows=n;dispatchEvent(new Event('megulit-ruby-rows'));}} /* E270: the rows of the current sentence, not the most ever seen */
     if (placed) {
       // The game fixes every word's centre. Keep the requested height and fit only readings that

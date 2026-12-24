@@ -19,7 +19,7 @@ const ALIASES={'bgi':'bgi','ethornell':'bgi','bgi/ethornell':'bgi','yuris':'yuri
 /* 2026-12-10 seed engine folders the adapter names apart from the library's engine names (tools/megulit-adapter/engines.cjs ALIAS):
    The Seed/nitropak/ is the library's "Nitroplus (NPA)" */
 ALIASES.nitropak='nitroplus';
-Object.assign(ALIASES,{wolf:'wolf',wolfrpg:'wolf',wolfrpgeditor:'wolf',dxlib:'dxlib',ddsystem:'ddsystem',bootup:'ddsystem',lightvn:'lightvn','light.vn':'lightvn',horkeye:'horkeye',med:'med',luca:'luca',lucasystem:'luca'});/* the library's names (services/original-engines/registry.cjs) */
+Object.assign(ALIASES,{wolf:'wolf',wolfrpg:'wolf',wolfrpgeditor:'wolf',dxlib:'dxlib',ddsystem:'ddsystem',bootup:'ddsystem',lightvn:'lightvn','light.vn':'lightvn',horkeye:'horkeye',med:'med',luca:'luca',lucasystem:'luca',rugp:'rugp',ages:'rugp',silky:'silky'/* only what the engine side says (native/megulithook/SilkyBody.h): the library's "Silky's" is a family, and its older programs stay as they are */});/* the library's names (services/original-engines/registry.cjs) */
 Object.assign(ALIASES,{rgss:'rgss',rgss1:'rgss',rgss2:'rgss',rgss3:'rgss',rgss13:'rgss',rpgmakerxp:'rgss',rpgmakervx:'rgss',rpgmakervxace:'rgss',rpgmakervxxp:'rgss'});
 /* program names many unrelated games share: they count as a weak sign only */
 const GENERIC_EXE=new Set(['game.exe','bgi.exe','siglusengine.exe','advhd.exe','malie.exe','cs2.exe','start.exe','launcher.exe','system.exe','reallive.exe','krkr.exe','krkrz.exe','tvpwin32.exe','nscripter.exe','nscr.exe','gamepro.exe','main.exe','play.exe','run.exe','setup.exe','config.exe','avg32.exe','avg3216d.exe','avg3217d.exe','sys4.exe','system4.exe','livemaker.exe','windows.exe','nw.exe','ruby.exe','soft.exe','pal.exe','renpy.exe','python.exe','cmvs32.exe','cmvs64.exe','cmvs.exe','siglusengine_steam.exe']);
@@ -194,8 +194,10 @@ function messageWindow(engine,folder){
 }
 /* a profile whose places are to come from an engine, glyph or GPU layer, and that gives way when none does (input.noPlaces) */
 const placesGivenUp=p=>String(p?.layers||'').split('+').includes('no-places');
+/* 2026-12-25 not for a game this PC's calibration hides (auto or verified-local, calibrate.hideMethod 'hide': the gate saw it hidden): it
+   was hidden from its first line before this check, as it is now */
 const placesExpected=p=>{const on=String(p?.layers||'').split('+');return p?.placement?.calibrateThenHide!==true&&!p?.placement?.dialogueArea&&
- (on.includes('engine-uncalibrated')||on.includes('seed-skeleton')&&!on.some(l=>/^(shared|auto|official|verified|seed$|seed-game|seed-version)/.test(l)));};
+ (on.includes('engine-uncalibrated')&&!(on.some(l=>/^(auto|verified-local)$/.test(l))&&p?.calibrate?.hideMethod==='hide')||on.includes('seed-skeleton')&&!on.some(l=>/^(shared|auto|official|verified|seed$|seed-game|seed-version)/.test(l)));};
 const OUTSIDE=[['sharedGame','shared-game'],['shared','shared'],['auto','auto'],['officialGame','official-game'],['official','official'],['verifiedLocal','verified-local'],['user','user'],['stepDown','stepdown']];
 function profileFor(input={}){input=input||{};const hit=findGame(input);const game=hit?.game||null;const {clean}=require('./domains.cjs');
  const engine=engineId(input.engine)||engineId(game?.engine)||(input.folder?lunaEngine(input.folder):'');const eng=loadEngine(engine);
@@ -219,15 +221,23 @@ function profileFor(input={}){input=input||{};const hit=findGame(input);const ga
     engine with no block, and a running program whose engine nobody knows (input.exe), get that part alone. */
  /* a skeleton seed that knows this game by its name only, while the running exe is none of the builds it was measured with (a trial, a
     new release): once the engine side says it found this build's own text layout (input.layoutReady), nothing measured on the other
-    build decides, and the seed's values go in under the advice. */
+    build decides, and the seed's values go in under the advice.
+    2026-12-25: not where an archive or script print says this copy holds the data the seed was made from (only its program is another file). */
  const named=game?.seed&&!seedVersion&&(game.settings?.source?.versionMatch??s.source.versionMatch)==='prints'?require('./seed.cjs').versionFor({exeSha256:input.exeSha256,gameKey:game.key,prints:input.versionPrints||copyPrints(input),fallback:true}):null;
- const otherBuild=game?.seed&&game.status==='skeleton'&&!seedVersion&&!named&&!!eng?.uncalibratedReady&&input.layoutReady===engine&&input.advice!==false&&/^[0-9a-f]{64}$/.test(String(input.exeSha256||''))&&!game.match.exeSha256.includes(input.exeSha256);
+ const layoutDecides=!!game?.seed&&game.status==='skeleton'&&!seedVersion&&!named&&!!eng?.uncalibratedReady&&input.advice!==false&&/^[0-9a-f]{64}$/.test(String(input.exeSha256||''))&&!game.match.exeSha256.includes(input.exeSha256)&&
+  !hit.why.some(w=>w==='script'||w==='pack'),
+  otherBuild=layoutDecides&&input.layoutReady===engine;
  if(otherBuild){s=merge(s,clone(game.settings||{}));layers.push('seed-other-build');}
  const uncalibrated=(!game||otherBuild)&&!seedVersion&&!relayDiff,advice=uncalibrated&&(eng||input.exe)?[require('./uncalibrated.cjs'),input.advice!==false&&(typeof eng?.uncalibrated==='function'?eng.uncalibrated(input):eng?.uncalibrated)].filter(part=>plain(part)&&Object.keys(part).length):[];
  if(advice.length){for(const part of advice)s=merge(s,clone(part));layers.push('engine-uncalibrated');if(input.advice===false)layers.push('advice-off');}
   /* what holds only while the engine's own text layout hides the dialogue (hide.preflight, drawsHidden, glyphTrial): a build whose layout
      was not found is measured and calibrated like any other game. input.layoutReady: the engine that said it found it (HookNative layoutFound) */
   if(advice.length&&input.advice!==false&&eng?.uncalibratedReady&&input.layoutReady===engine){s=merge(merge(s,{placement:{calibrateThenHide:false}}),clone(eng.uncalibratedReady));layers.push('engine-uncalibrated-ready');}
+  /* this PC's own calibration (auto, or verified over this advice) that hides the game (calibrate.hideMethod 'hide') and was measured
+     without calibrate-then-hide (on a build before it, or over an engine block that says false): it hid the game from its first line,
+     and still does. input.localThenHide: it was measured with it on (core/auto-profile.cjs record thenHide) */
+  const hidesHere=c=>plain(c?.calibrate)&&c.calibrate.hideMethod==='hide';
+  if(advice.length&&input.localThenHide!==true&&(hidesHere(input.auto)||overAdvice('verifiedLocal')&&hidesHere(input.verifiedLocal)))s=merge(s,{placement:{calibrateThenHide:false}});
  if(uncalibrated&&input.advice!==false&&(!engine||engine==='unity')&&input.exe){const id=unityComponent(input.exe);if(id){s=merge(s,clone(loadEngine(id).uncalibrated));layers.push('engine-'+id+'-uncalibrated');}}
  const family=eng?.families?.find(f=>f.matches(game?.key,exeName(input.exe)));
  if(family){s=merge(s,clone(family.settings));layers.push('engine-'+family.id);}
@@ -280,7 +290,7 @@ function profileFor(input={}){input=input||{};const hit=findGame(input);const ga
  /* how the game was recognised, most exact first (docs/diff-layers.md): input.match is the relay's ('exe' | 'bin' | 'game:<basis>');
     else the repo game file's ('exe' when it lists this exe hash, game:<why> otherwise); else 'engine' or 'none' */
  const match=/^(exe|head|pe|game:[a-z~(),]{2,40})$/.test(String(input.match||''))?String(input.match):hit?(hit.why.includes('sha256')?'exe':'game:'+hit.why.filter(w=>w!=='sha256').map(w=>/^exe/.test(w)?'name':w.replace('~','')).join(',')):eng?'engine':'none';
- return freeze({application,versionMatch:seedVersion?'exe':candidate?candidate.match:'',vndbLayout:exe&&input.vndbLayoutKey===exe&&['adv','nvl','mixed'].includes(input.vndbLayout)?input.vndbLayout:null,gameKey:game?game.key:autoKey(input),seedStatus:game?.seed?game.status:'',sourceLangs:game?.sourceLangs||['ja'],engine:engine||'unknown',exeSha256:exe,match,layers:layers.join('+'),matched:hit?hit.why.join(','):'',rejected:rejected.join('; '),...s});}
+ return freeze({application,versionMatch:seedVersion?'exe':candidate?candidate.match:'',vndbLayout:exe&&input.vndbLayoutKey===exe&&['adv','nvl','mixed'].includes(input.vndbLayout)?input.vndbLayout:null,gameKey:game?game.key:autoKey(input),seedStatus:game?.seed?game.status:'',sourceLangs:game?.sourceLangs||['ja'],engine:engine||'unknown',exeSha256:exe,match,layers:layers.join('+'),matched:hit?hit.why.join(','):'',rejected:rejected.join('; '),...(layoutDecides&&!otherBuild&&{layoutDecides:true}/* the engine's `ready` makes it again (core/hook-native.cjs readyMissing) */),...s});}
 /* the trace line every run writes once (hook-events.log), so the owner's log tells which layers this game ran with */
 const traceLine=p=>'profile '+p.gameKey+' match='+(p.match||'none')+' exe='+(p.exeSha256?p.exeSha256.slice(0,8):'-')+' layers='+p.layers+' engine='+p.engine+(p.rejected?' rejected='+p.rejected:'');
 /* a dotted key of a profile, with the fallback when the profile or the key is missing */

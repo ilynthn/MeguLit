@@ -29,6 +29,8 @@ test('at start only the window bridge runs; Alt+T asks for the reader window onc
  const status=await runtime.call({action:'reader_status'});
  assert.equal(status.ready,true,'in-game features are ready: keys held, no page needed yet');
  assert.equal(status.phase,'standby');
+ /* the log is written behind the answer (core/log-sink.cjs) */
+ await require('../core/log-sink.cjs').settled(path.join(root,'logs','reader-startup.log'));
  assert.match(fs.readFileSync(path.join(root,'logs','reader-startup.log'),'utf8'),/ standby\s*$/m);
  assert.equal(events.filter(e=>e.event==='reader-wanted').length,0,'nothing asks for the window while nothing needs it');
 

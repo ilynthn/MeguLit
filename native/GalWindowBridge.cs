@@ -1001,11 +1001,14 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
        handed to the game. */
     [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern bool SetProp(IntPtr window,string name,IntPtr value);
     [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern IntPtr RemoveProp(IntPtr window,string name);
-    static bool PassedShown;
+    static IntPtr PassedWindow; // the reader's window that has the property now: a new window starts without it
     static void ShowPassed(){
         var gate=PointerGate.Current;Point p;bool on=gate!=null&&Overlay!=IntPtr.Zero&&GetCursorPos(out p)&&ClientPoint(ref p)&&gate.PassedOn(p.X,p.Y);
-        if(on==PassedShown||Overlay==IntPtr.Zero)return;
-        PassedShown=on;if(on)SetProp(Overlay,"MeguLitPassed",new IntPtr(1));else RemoveProp(Overlay,"MeguLitPassed");
+        MarkPassed(on?Overlay:IntPtr.Zero);
+    }
+    static void MarkPassed(IntPtr window){
+        if(window==PassedWindow)return;
+        if(PassedWindow!=IntPtr.Zero)RemoveProp(PassedWindow,"MeguLitPassed");if(window!=IntPtr.Zero)SetProp(window,"MeguLitPassed",new IntPtr(1));PassedWindow=window;
     }
     static bool ClientPoint(ref Point p){var o=new Point();if(!ClientToScreen(Overlay,ref o))return false;p.X-=o.X;p.Y-=o.Y;return true;}
     static void RefreshReaderPointer(){
@@ -1499,7 +1502,7 @@ if(args.Length==2&&args[0]=="--art-scan-file"){Console.OutputEncoding=Encoding.U
         Emit(new{type="ready",hotkey=hotkey,coverHotkey=coverHotkey,modeHotkey=modeHotkey,coverEnabled=true,interfaceMode="normal"});
         DateTime nextHotkeyTry=DateTime.UtcNow.AddSeconds(2);
         var input=new Thread(delegate(){string line;while((line=Console.ReadLine())!=null){try{var command=Json.Deserialize<Dictionary<string,object>>(line);if(Str(command,"type")=="glass"){GlassCommand(command);continue;}Commands.Enqueue(command);}catch{}}Running=false;});input.IsBackground=true;input.Start();
-        try{while(Running){Dictionary<string,object> command;while(Commands.TryDequeue(out command)){try{Command(command);}catch(Exception error){Emit(new{type="error",message=error.Message});}}Msg message;while(PeekMessage(out message,IntPtr.Zero,0,0,1)){if(message.message==0x0312)MaskAltRelease();if(message.message==0x0312){HotkeyAction(message.wParam.ToUInt64(),message.time);}else{TranslateMessage(ref message);DispatchMessage(ref message);}}int fired;while(BridgeHotkeys.Fired.TryDequeue(out fired)){MaskAltRelease();HotkeyAction((ulong)BridgeHotkeys.Ids[fired],unchecked((uint)Environment.TickCount));};object typed;while(BridgeHotkeys.Typed.TryDequeue(out typed))Emit(typed);
+        try{while(Running){Dictionary<string,object> command;while(Commands.TryDequeue(out command)){try{Command(command);}catch(Exception error){Emit(new{type="error",message=error.Message});}}Msg message;while(PeekMessage(out message,IntPtr.Zero,0,0,1)){if(message.message==0x0312)MaskAltRelease();if(message.message==0x0312){HotkeyAction(message.wParam.ToUInt64(),message.time);}else{TranslateMessage(ref message);DispatchMessage(ref message);}}BridgeHotkeys.Press fired;while(BridgeHotkeys.Fired.TryDequeue(out fired)){MaskAltRelease();HotkeyAction((ulong)BridgeHotkeys.Ids[fired.Slot],fired.Time);};object typed;while(BridgeHotkeys.Typed.TryDequeue(out typed))Emit(typed);
           if(HotkeysDirty||BridgeHotkeys.PauseChanged()){HotkeysDirty=false;HotkeysApplied(noHotkeys,ref hotkey,ref coverHotkey,ref modeHotkey);BridgeHotkeys.UpdateMouseHook(noHotkeys);BridgeHotkeys.UpdateKeyHook(noHotkeys);}try{ModeRequestTick();PickTick();Tick();}catch{}try{BacklogHotkeyTick(noHotkeys);}catch{}try{HotkeyTakenTick(noHotkeys);}catch{}try{FollowKeyHold.Tick(!noHotkeys&&GameKeyInFront()&&!BridgeHotkeys.Paused);}catch{}
           /* E476: keys another program held are taken as soon as it lets go, so "not ready" heals by itself */
           if(!noHotkeys&&(!hotkey||!coverHotkey||!modeHotkey)&&DateTime.UtcNow>=nextHotkeyTry){nextHotkeyTry=DateTime.UtcNow.AddSeconds(2);HotkeysApplied(noHotkeys,ref hotkey,ref coverHotkey,ref modeHotkey);}

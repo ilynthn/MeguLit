@@ -66,11 +66,13 @@ inline size_t Find(std::string_view text, std::string_view run, bool utf8) {
   return std::string::npos;
 }
 // A run the engine is about to rasterize is part of the message: a piece of what the script draws of it (the name at its start,
-// a line of the body) or one of its ruby readings. One half-width character alone is not taken (a cursor, a page number).
+// a line of the body) or a piece of one of its ruby readings. A build may hand its glyph loop the whole reading as one run or one
+// character at a time, each from its own buffer, right after the base it stands over (YU-RIS 0.495 does), so a reading is matched
+// by its pieces as the body is. One half-width character alone is not taken (a cursor, a page number).
 inline bool Belongs(const std::string &run, const std::string &shown, const std::vector<std::string> &readings, bool utf8) {
   if (run.size() < 2) return false;
   if (Find(shown, run, utf8) != std::string::npos) return true;
-  for (const auto &r : readings) if (r == run) return true;
+  for (const auto &r : readings) if (Find(r, run, utf8) != std::string::npos) return true;
   return false;
 }
 // Blanking preserves whitespace. In UTF-8 the host can also return Unicode layout spaces.

@@ -39,7 +39,8 @@ function stage(profile){
  return {st:h.st,kag:h.kag,L,drawn,reports:h.reports,say,
   /* KAG3: [r] goes to the next row; beginHyperLink sets inLink to 0 for every link, endHyperLink puts it back to -1 and counts the link in numLinks */
   option(i,text){L.lineLayerPos=0;L.lineLayerOriginY=ll.top=44*(i+1);L.inLink=0;L.numLinks=i;say(text);L.inLink=-1;L.numLinks=i+1;},
-  chars:()=>h.reports.filter(r=>r.startsWith('ToMe_CHARS ')),tick:n=>{for(let i=0;i<n;i++)h.st.vis();}};
+  /* sentences told whole; what is told while one is typed (#typed) is hidden-line-on-page.test.cjs's */
+  chars:()=>h.reports.filter(r=>r.startsWith('ToMe_CHARS ')&&!r.includes(' typing=1 ')),tick:n=>{for(let i=0;i<n;i++)h.st.vis();}};
 }
 /* the options page as the script runs it: question, options, [s] */
 function optionsPage(profile,options=OPTIONS){const s=stage(profile);s.say(QUESTION);options.forEach((o,i)=>s.option(i,o));s.kag.inSleep=true;s.tick(4);return s;}

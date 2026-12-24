@@ -178,6 +178,11 @@ int main(){
   for(auto &p:Subahibi)for(size_t i=0;p.hex[2*i];i++){unsigned v=0;sscanf_s(p.hex+2*i,"%2x",&v);code[p.va-base+i]=(unsigned char)v;}
   BgiBodySig::Hit h;Check(BgiBodySig::Find(code.data(),code.size(),&h)&&h.draw+base==0x431b60&&h.layer==0x194&&h.display==0x5722bc&&h.clears==1&&h.update+base==0x4495e0&&h.plane==0x1c&&h.clear[0]+base==0x431f63&&h.calls>=2&&code[h.call[0]]==0xe8&&code[h.call[1]]==0xe8,"the message window of a real build is found where the reference finds it");
   code[0x431b60-base]=0x90;Check(!BgiBodySig::Find(code.data(),code.size(),&h),"a call that goes to no function is not it");}
+ {// サクラノ詩 (2015): the layer is emptied with the colour in ecx
+  const unsigned base=0x429000;std::vector<unsigned char> code(0x19000,0xcc);
+  for(auto &p:Sakuranouta)for(size_t i=0;p.hex[2*i];i++){unsigned v=0;sscanf_s(p.hex+2*i,"%2x",&v);code[p.va-base+i]=(unsigned char)v;}
+  BgiBodySig::Hit h;Check(BgiBodySig::Find(code.data(),code.size(),&h)&&h.draw+base==0x429c80&&h.layer==0x184&&h.display==0x55149c&&h.clears==1&&h.update+base==0x441750&&h.plane==0x1c&&h.clear[0]+base==0x42a083&&h.calls==8,"the 2015 build: its message window and the place that empties the page");
+  BgiBody::Text=(std::uintptr_t)code.data();BgiBody::Sig=h;Check(BgiBody::ComposeAt()==(std::uintptr_t)code.data()+0x42b0c0-base,"and what puts the window's picture together after it");}
  MH_DisableHook(MH_ALL_HOOKS);MH_Uninitialize();
  printf("BGI body: %d checks, %d failures\n",Checks,Failures);return Failures;
 }

@@ -40,6 +40,13 @@ test('near misses never match',()=>{
  assert.equal(B.find(noLink,va).links.length,0,'no link after the call');
 });
 
+test('サクラノ詩 (2015): the first line is laid out by the engine, with its own character slot and colour',()=>{
+ const s=fx.snippets['sakuranouta-2015'],b=Buffer.from(s.hex,'hex'),va=parseInt(s.va,16);
+ const [l]=B.find(b,va).links;assert.deepEqual([l?.ch,l?.prev,l?.color],[0x3c,0x8c,0x2c]);
+ const noRead=Buffer.from(b);noRead[noRead.indexOf(Buffer.from('8b5c24388bf08bc3','hex'))+5]=0xf8;assert.equal(B.find(noRead,va).links.length,0,'the character is read into another place');
+ const noInk=Buffer.from(b);noInk[noInk.indexOf(Buffer.from('8b752c8b51305652','hex'))+6]=0x57;assert.equal(B.find(noInk,va).links.length,0,'the colour does not go to the glyph renderer');
+});
+
 test('character codes: one byte below 0x100, else the SJIS pair',()=>{
  assert.deepEqual([...B.charBytes(0x41)],[0x41]);assert.deepEqual([...B.charBytes(0x82a0)],[0x82,0xa0]);
  assert.equal(new TextDecoder('shift_jis').decode(Buffer.concat([0x8366,0x8362,0x834e].map(B.charBytes))),'デック');

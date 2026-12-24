@@ -133,7 +133,19 @@ struct Page {
     if (on == hide) return;
     hide = on;
     if (!on) cleared();
-    for (size_t i = 0; i < starts.size(); i++) { serial++; stands(starts[i], i + 1 < starts.size() ? starts[i + 1] : told); }
+    again();
+  }
+  // the page went somewhere else for good (the box scrolled its text): the reader's goes with it. What is above `top` now is out of the box
+  void move(long dx, long dy, long top) {
+    if (!dx && !dy) return;
+    for (Glyph &g : page.glyphs) { g.at.x += dx; g.at.y += dy; }
+    cleared(); again(top);
+  }
+  void again(long top = -100000) {
+    for (size_t i = 0; i < starts.size(); i++) {
+      const size_t to = i + 1 < starts.size() ? starts[i + 1] : told; if (to && page.glyphs[to - 1].at.y + page.glyphs[to - 1].size / 2 < top) continue;
+      serial++; stands(starts[i], to);
+    }
     if (open) { serial++; typed = told; typing(); }
   }
 };

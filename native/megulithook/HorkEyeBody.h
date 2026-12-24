@@ -8,14 +8,15 @@
 #include <d3d9.h>
 #include "MinHook.h"
 #include "HorkEyeText.h"
+#include "BodyAway.h"
 #include "BodyStream.h"
 #include "EngineBodyControl.h"
 namespace HorkEyeBody {
 typedef void (__fastcall *Draw)(BYTE *, void *);
 static HorkEyeText::Hit Hit; static Draw Original = nullptr; static bool Installed = false; static volatile LONG Hide = 0, Named = 0;
 static SRWLOCK Lock = SRWLOCK_INIT; static BodyPage::Page Page("horkeye", BodyStream::Speak);
-static std::vector<BodyPage::Reading> Readings; static bool Known = false; static DWORD Drawn = 0;
-enum : DWORD { Away = 150 }; // ms without the message being drawn: the window was put away
+static std::vector<BodyPage::Reading> Readings; static bool Known = false; static BodyAway::Absence Gone;
+enum : DWORD { Away = 150 }; // ms the game goes on without the message being drawn: the window was put away
 template <class F> static bool Alone(F f) { AcquireSRWLockExclusive(&Lock); bool r = false; __try { r = f(); } __except (EXCEPTION_EXECUTE_HANDLER) {} ReleaseSRWLockExclusive(&Lock); return r; }
 // the corners are pixels of what is drawn to now: the game's own picture, stretched to the window or the screen only afterwards
 static bool Canvas(int *w, int *h) {
@@ -42,7 +43,7 @@ static bool Read(const BYTE *count, bool spaced, std::vector<BodyPage::Glyph> *o
 }
 // true: not drawn
 static bool Line(const BYTE *count) {
-  const DWORD now = GetTickCount(); Drawn = now; BodyPage::Frame f;
+  const DWORD now = GetTickCount(); Gone.here(now); BodyPage::Frame f;
   const bool whole = Read(count, true, &f.glyphs) && Canvas(&f.width, &f.height), leave = whole && Hide && host_connected;
   Page.setHide(leave);
   if (!whole || f.glyphs.empty()) { Readings.clear(); Page.leave(); return leave; }
@@ -60,8 +61,9 @@ static void __fastcall Gate(BYTE *self, void *edx) {
   if (at == Hit.line ? Alone([&] { return Line(self + Hit.count); }) : at == Hit.ruby && Alone([&] { return Ruby(self + Hit.count); })) return;
   Original(self, edx);
 }
-static bool Install() { void *p = (void *)(uintptr_t)Hit.draw; return MH_CreateHook(p, (void *)Gate, (void **)&Original) == MH_OK && MH_EnableHook(p) == MH_OK; }
-static void Tick(DWORD now) { Alone([&] { if (Page.size() && now - Drawn > Away) { Page.gone(); Readings.clear(); } else Page.tick(now); return false; }); }
+static void Turn() { Alone([] { Gone.turn(GetTickCount()); return false; }); }
+static bool Install() { BodyAway::InstallPump(Turn); void *p = (void *)(uintptr_t)Hit.draw; return MH_CreateHook(p, (void *)Gate, (void **)&Original) == MH_OK && MH_EnableHook(p) == MH_OK; }
+static void Tick(DWORD now) { Alone([&] { if (Page.size() && Gone.gone(now, Away)) { Page.gone(); Readings.clear(); } else Page.tick(now); return false; }); }
 static bool Locate() { __try { Hit = HorkEyeText::Find(CodePattern::Loaded()); } __except (EXCEPTION_EXECUTE_HANDLER) { Hit.draw = 0; } return Hit.draw != 0; }
 static DWORD WINAPI Watch(void *) {
   for (;; Sleep(Installed ? 30 : 100)) {

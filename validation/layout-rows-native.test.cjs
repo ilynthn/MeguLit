@@ -38,6 +38,9 @@ function fitted(c) {
   assert.deepEqual(r.cuts.slice(1), c.truth.breaks);
   const off = r.cells.map((cell, i) => Math.abs(cell.x - c.truth.pens[i]));
   assert.ok(Math.max(...off) <= 2, `largest offset ${Math.max(...off).toFixed(2)} px`);
+  /* and in which colour the game writes: the reader writes the hidden lines in it */
+  const ink = L.fitLine({ text: c.text, rows: c.sent.rows, vertical: c.sent.vertical, em: 0 }).ink;
+  assert.ok(ink && [250, 250, 246].every((v, i) => Math.abs(ink[i] - v) <= 16), 'colour ' + ink);
 }
 
 test('a line the game draws is sent as its rows, and every character is found within 2 px', { skip: !windows, timeout: 400000 }, t => {
@@ -69,6 +72,12 @@ test('a line in a box one can see a moving picture through is read too, and only
 test('a line of a game whose window DC is black (flip model) is read from the window\'s own surface', { skip: !windows, timeout: 400000 }, t => {
   const c = replay(t).FLIP;
   assert.equal(c.sent?.rows?.length, 2, JSON.stringify(c.sent)); fitted(c);
+});
+
+test('a calibration of such a game takes its pictures through one capture session, closed when the calibration ends', { skip: !windows, timeout: 400000 }, t => {
+  const c = replay(t).HELPER;
+  assert.deepEqual(c.during, ['start'], 'two lines, one helper: a helper for every picture took a processor core for the start of every line');
+  assert.deepEqual(c.after, ['start', 'end']);
 });
 
 test('on a page the line before stays on screen: only the new line\'s rows are sent', { skip: !windows, timeout: 400000 }, t => {

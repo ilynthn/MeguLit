@@ -36,7 +36,7 @@ function anchored({ center = false, grows = false, y = 560, jpHeight = 40, speak
     b: { galPreferences: () => ({}), gameArea: () => ({left: 0, top: 0, width: 1280, height: 720}),
       galLayoutInfo: () => ({ clientX: 0, clientY: 0, clientWidth: 1280, clientHeight: 720, workBottom: 720 }) },
     document: { body: { classList: classes } }, devicePixelRatio: 1, innerWidth: 1280, innerHeight: 720,
-    anchor, page: null, anchorLine: 'synthetic', cnBelow: { key: null, below: false },
+    anchor, page: null, buttons: { rects: [], client: null }, anchorLine: 'synthetic', cnBelow: { key: null, below: false },
     window: { MeguLitProfile: { get: (key, fallback) => key === 'placement.speakerArea' ? speakerArea : key === 'placement.translationGrowsDown' ? grows : fallback } },
     getComputedStyle: n => ({ fontSize: n.style.getPropertyValue('font-size') || '24px', lineHeight: '32px', marginTop: '0px', getPropertyValue: () => '' })
   });

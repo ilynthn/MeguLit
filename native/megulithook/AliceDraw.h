@@ -151,6 +151,12 @@ namespace AliceDraw
         }
         i++;
       }
+      else if (e.kind == 'k')
+      {
+        if (!e.index) Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=btn i=0 n=0");
+        else Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=btn i=%d n=%d at=%ld:%ld:%ld:%ld", e.id, e.index, e.x, e.y, e.w, e.h);
+        i++;
+      }
       else if (e.kind == 'h') { Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=hid v=%d", e.id); i++; }
       else if (e.kind == 'o') { State("ToMe_DRAWRUN engine=alicesoft on: the script machine's message"); i++; }
       else if (e.kind == 'v') { Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=view w=%ld h=%ld", e.w, e.h); i++; }
@@ -710,6 +716,47 @@ namespace AliceDraw
       if (Find(sp)) { Unloose(sp); NotePage(sp); }
       return r;
     }
+    // ---- the buttons beside the message ----
+    // The script asks the library, for every button that is up, whether the pointer is in it. A sprite it asks that of is a
+    // button for as long as it is shown; one with the message's characters in it is the window they stand in
+    static F3 PtIn = nullptr, PtInRect = nullptr;
+    namespace Keys
+    {
+      enum { MaxKeys = 32 };
+      static int K[MaxKeys]; static int N = 0;
+      static uint32_t Last = 0, Told = 0; static DWORD At = 0;
+      static void Note(int sp) { for (int i = 0; i < N; i++) if (K[i] == sp) return; if (N < MaxKeys) K[N++] = sp; }
+      static void Drop(int sp) { for (int i = 0; i < N; i++) if (K[i] == sp) { K[i] = K[--N]; return; } }
+      static bool Up(int sp, long *at)
+      {
+        if (!Covers::Count || !Covers::Using(sp) || !Covers::Show(sp)) return false;
+        at[0] = PosX(sp); at[1] = PosY(sp); at[2] = Width(sp); at[3] = Height(sp);
+        if (at[2] <= 0 || at[3] <= 0) return false;
+        for (int i = 0; i < NP; i++)
+        {
+          const long x = PosX(P[i].id) + Width(P[i].id) / 2 - at[0], y = PosY(P[i].id) + Height(P[i].id) / 2 - at[1];
+          if (x >= 0 && y >= 0 && x < at[2] && y < at[3]) return false;
+        }
+        return true;
+      }
+      // told while a message is up, once two looks agree
+      static void Look()
+      {
+        if (!NP || (!N && !Told) || GetTickCount() - At < 100) return;
+        At = GetTickCount();
+        long at[MaxKeys][4]; int n = 0; uint32_t sum = 0;
+        for (int i = 0; i < N; i++) if (Up(K[i], at[n])) { sum += CaptionHash((const uint8_t *)at[n], sizeof at[n]) * 31 + 1; n++; }
+        const bool rest = sum == Last; Last = sum;
+        if (!rest || sum == Told) return;
+        Told = sum;
+        if (!n) { PutSimple('k'); return; }
+        for (int i = 0; i < n; i++) { Ev e = {}; e.kind = 'k'; e.id = i; e.index = n; e.x = at[i][0]; e.y = at[i][1]; e.w = at[i][2]; e.h = at[i][3]; Put(e); }
+      }
+      static void LookSafe() { __try { Look(); } __except (EXCEPTION_EXECUTE_HANDLER) { N = 0; } }
+      static void Again() { Told = 0; }   // a new reader has heard of none
+    }
+    static int __cdecl OnPtIn(int sp, int x, int y) { Keys::Note(sp); return PtIn(sp, x, y); }
+    static int __cdecl OnPtInRect(int sp, int x, int y) { Keys::Note(sp); return PtInRect(sp, x, y); }
     static int __cdecl OnSetRate(int sp, int rate)
     {
       void *argv[4] = {(void *)(intptr_t)sp, (void *)(intptr_t)rate, nullptr, nullptr};
@@ -726,13 +773,13 @@ namespace AliceDraw
     {
       void *argv[4] = {(void *)(intptr_t)sp, nullptr, nullptr, nullptr};
       if (On) BeforeSafe(K_PARTS, R_RELEASE, argv);
-      Unloose(sp);
+      Unloose(sp); Keys::Drop(sp);
       return Delete(sp);
     }
     static int __cdecl OnDeleteAll()
     {
       for (int i = 0; i < NP; i++) PutSimple('x', P[i].id);
-      NP = 0; NL = 0;
+      NP = 0; NL = 0; Keys::N = 0;
       return DeleteAll();
     }
     static void CoverUp()
@@ -758,6 +805,7 @@ namespace AliceDraw
       void *argv[4] = {};
       if (On) LookPageSafe();
       if (On) CoverUpSafe();
+      if (On) Keys::LookSafe();
       if (On) BeforeSafe(K_PARTS, -1, argv); else if (NP || Applied) GiveBackSafe();
       return Frame();
     }
@@ -790,6 +838,9 @@ namespace AliceDraw
         // an older library may not have it
         void *dash = (void *)GetProcAddress(m, "SP_SetDashTextSprite");
         if (dash) ok = ok && MH_CreateHook(dash, (void *)&OnSetDash, (void **)&SetDash) == MH_OK && MH_EnableHook(dash) == MH_OK;
+        // without these the buttons are not known, and the message is read all the same
+        const struct { const char *name; void *gate; void **orig; } asks[] = {{"SP_IsPtIn", (void *)&OnPtIn, (void **)&PtIn}, {"SP_IsPtInRect", (void *)&OnPtInRect, (void **)&PtInRect}};
+        for (const auto &h : asks) { void *at = (void *)GetProcAddress(m, h.name); if (at && MH_CreateHook(at, h.gate, h.orig) == MH_OK) MH_EnableHook(at); }
       }
       if (!ok) { Failed = true; State("ToMe_DRAWRUN engine=alicesoft off: %s does not export the sprite calls", file); return false; }
       Covers::Load(m);
@@ -1031,6 +1082,15 @@ namespace AliceDraw
       if (On) CoverUpSafe();
       return FrameUpdate();
     }
+    static int ScreenW = 0, ScreenH = 0;   // the game's picture, 0 not known
+    // S48: the numbers on a character's card are drawn while the card still waits outside the picture. The script machine hands
+    // them over like a message, but the message window is never there
+    static bool Outside(int sp, int len, long size)
+    {
+      if (!ScreenW || !ScreenH) return false;
+      const long x = PosX(sp) + TextPosX(sp), y = PosY(sp) + TextPosY(sp);
+      return x >= ScreenW || y >= ScreenH || x + len * size / 2 <= 0 || y + size <= 0;
+    }
     struct Run { bool mine, report; unsigned m; int index, len, color; long x0, y0, size; uint8_t text[MaxPiece]; };
     static void Begin(int sp, void *text, void *font, Run &r)
     {
@@ -1041,7 +1101,7 @@ namespace AliceDraw
       while (at < NBound && Bound[at].sp != sp) at++;
       const int *v = FontValues(font); r.size = v ? v[3] : 0;   // sact_text_metrics_t of the games: red, green, blue, size, weight, face, ...
       r.color = v ? Ink(v) : 0;
-      r.report = Take(Q, (const uint8_t *)s, len, &r.m, &r.index, (unsigned)sp * 1000u + (unsigned)r.size);
+      r.report = !Outside(sp, len, r.size) && Take(Q, (const uint8_t *)s, len, &r.m, &r.index, (unsigned)sp * 1000u + (unsigned)r.size);
       // anything else drawn into a sprite that holds the message (its ruby) is hidden with it, and not reported
       r.mine = r.report || at < NBound;
       if (!r.mine) return;
@@ -1724,7 +1784,7 @@ namespace AliceDraw
     if (On) return false;
     Reader = c.reader;
     if (Answer[0]) Msg::Log("%s", Answer);
-    View::Again(); Options::Again();
+    View::Again(); Options::Again(); Stoat::Keys::Again();
     return true;
   }
   // MeguLit ended from outside leaves its file behind: without the host the characters are the game's again
@@ -1742,6 +1802,7 @@ namespace AliceDraw
         const bool asked = Asked(c);
         const bool on = asked && (c.lib[K_PARTS].set && c.lib[K_LOG].set ? Install(c) : c.lib[K_SACT].set ? Sact::Install(c) : c.lib[K_CHARS].set ? Chars::Install(c) : c.lib[K_VIEW].set ? View::Install(c) : c.lib[K_SPRITE].set ? Stoat::Install(c) : c.lib[K_GDI].set && Gdi::Install(c));
         InterlockedExchange(&Trace, on && c.trace);
+        Sact::ScreenW = c.sw; Sact::ScreenH = c.sh;
         InterlockedExchange(&Hold, on && c.hold);
         InterlockedExchange(&Hide, on && c.hide);
         InterlockedExchange(&On, on);

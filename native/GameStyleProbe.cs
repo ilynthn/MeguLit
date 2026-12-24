@@ -190,7 +190,7 @@ public static class GameStyleProbe{
  static string CaptureReport;
  /* which read gave the picture of the last window-mode request (the manual calibration trace prints it) */
  static string CaptureUsed;
- static readonly WgcStyleFrames WindowFrames=new WgcStyleFrames(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"MeguLitWgcShot.exe"));
+ static readonly WgcFrames WindowFrames=new WgcFrames(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"MeguLitWgcShot.exe"));
  static CaptureSchedule.FrameGroup windowBudget;
  static long budgetLine;
  public static object Probe(Dictionary<string,object>d){
@@ -212,7 +212,7 @@ public static class GameStyleProbe{
    if(d.ContainsKey("automatic")&&true.Equals(d["automatic"])){
     bool wgc=d.ContainsKey("windowPicture")&&Equals(d["windowPicture"],"wgc");
     var schedule=CaptureSchedule.For(target);
-    long generation=(long)N(d,"lineGeneration",0),cutoff=WgcStyleFrames.ObservedAt(N(d,"lineAgeMs",0));
+    long generation=(long)N(d,"lineGeneration",0),cutoff=WgcFrames.ObservedAt(N(d,"lineAgeMs",0));
     if(wgc&&(windowBudget==null||budgetLine!=generation||windowBudget.Epoch!=schedule.Epoch)){
      windowBudget=new CaptureSchedule.FrameGroup(schedule.Epoch,2);budgetLine=generation; // text may still be typing on the first read
     }
@@ -421,73 +421,5 @@ public static class GameStyleProbe{
    }
   }finally{WindowFrames.Dispose();}
   return 0;
- }
-}
-
-// The probe already owns the lifetime of a game's measurement. Its WGC child shares a single capture
-// session across dialogue requests and reads only the currently bound window.
-internal sealed class WgcStyleFrames : IDisposable {
- readonly string helper;
- Process process;
- BinaryReader input;
- BinaryWriter output;
- IntPtr window;
- int pid;
- string started;
- long line=-1,cutoff;
- byte[] pixels;
- public WgcStyleFrames(string helper){this.helper=helper;}
- public static long ObservedAt(double ageMs){
-  long now=(long)((decimal)Stopwatch.GetTimestamp()*TimeSpan.TicksPerSecond/Stopwatch.Frequency);
-  return (long)Math.Max(1,now-ageMs*TimeSpan.TicksPerMillisecond);
- }
- public bool Read(IntPtr target,int targetPid,string targetStarted,long generation,long observedAt,Bitmap frame){
-  if(process!=null&&(process.HasExited||window!=target||pid!=targetPid||started!=targetStarted))Dispose();
-  if(process==null){
-   if(!File.Exists(helper))return false;
-   var start=new ProcessStartInfo(helper,"--session --hwnd "+target.ToInt64()+" --pid "+targetPid+" --timeout-ms 1800"){
-    UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true};
-   process=Process.Start(start);
-   input=new BinaryReader(process.StandardOutput.BaseStream);output=new BinaryWriter(process.StandardInput.BaseStream);
-   window=target;pid=targetPid;started=targetStarted;
-  }
-  if(generation!=line){
-   // Only an elapsed duration crosses the JS/native boundary. Both the cutoff and WGC frame stamps use system QPC.
-   cutoff=observedAt;
-   line=generation;
-  }
-  var child=process;int waiting=1;
-  using(var watchdog=new Timer(delegate{
-   if(Interlocked.Exchange(ref waiting,0)!=0)try{child.Kill();}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
-  },null,4500,Timeout.Infinite)){
-   try{
-    output.Write(cutoff);output.Write(frame.Width);output.Write(frame.Height);output.Flush();
-    long stamp=input.ReadInt64();int width=input.ReadInt32(),height=input.ReadInt32();
-    if(stamp==0&&width==0&&height==0)return false;
-    if(stamp<cutoff||width!=frame.Width||height!=frame.Height)throw new IOException("unexpected WGC frame");
-    int length=checked(width*height*4);
-    if(pixels==null||pixels.Length!=length)pixels=new byte[length];
-    for(int offset=0;offset<length;){
-     int count=input.Read(pixels,offset,length-offset);
-     if(count==0)throw new EndOfStreamException();
-     offset+=count;
-    }
-    var data=frame.LockBits(new Rectangle(0,0,width,height),ImageLockMode.WriteOnly,PixelFormat.Format32bppRgb);
-    try{
-     if(data.Stride==width*4)Marshal.Copy(pixels,0,data.Scan0,length);
-     else for(int y=0;y<height;y++)Marshal.Copy(pixels,y*width*4,IntPtr.Add(data.Scan0,y*data.Stride),width*4);
-    }finally{frame.UnlockBits(data);}
-    return true;
-   }catch(IOException){Dispose();return false;}
-   finally{Interlocked.Exchange(ref waiting,0);}
-  }
- }
- public void Dispose(){
-  var child=process;process=null;line=-1;pixels=null;
-  if(child==null)return;
-  try{
-   try{if(output!=null)output.Close();}catch(IOException){}
-   if(!child.WaitForExit(500)){try{child.Kill();child.WaitForExit(500);}catch(InvalidOperationException){}}
-  }finally{if(input!=null)input.Close();child.Dispose();input=null;output=null;}
  }
 }

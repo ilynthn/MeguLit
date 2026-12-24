@@ -38,6 +38,18 @@ test('options set in columns: the reading stands on the right of its word, the t
  await page.evaluate(()=>window.__megulitChinese.applyGalPreferences({furigana:false},{persist:false}));
  assert.equal((await boxes())['megulit-art-column-reading'].length,0);
 });
+/* 2026-12-25 KAG on a game nobody calibrated: 24 px options on rows 30 px apart, still drawn by the game, had translations and no reading */
+test('options the game draws itself: each has its reading over its own words, clear of the option above',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t),OPTIONS=['海を見に行く','山を見に行く'];
+ const show=pitch=>page.evaluate(([texts,pitch])=>{const b=window.__megulitChinese;b.artText({clear:true});b.rubyAnnotations=async t=>[{start:0,end:1,reading:t[0]==='海'?'うみ':'やま'},{start:2,end:3,reading:'み'}];
+  texts.forEach((text,i)=>b.artText({id:'ui:choice:L0:'+i,visible:true,source:'engine',role:'choice',text,translation:'去看',sw:1024,sh:576,rows:[{text,x:24,y:60+i*pitch,w:127,h:24}]}));},[OPTIONS,pitch]);
+ const readings=async()=>{await new Promise(r=>setTimeout(r,300));return page.evaluate(()=>[...document.querySelectorAll('.megulit-art-reading')].filter(e=>getComputedStyle(e).visibility==='visible').map(e=>{const r=e.getBoundingClientRect();return {t:e.textContent,x:(r.left+r.right)/2,top:r.top,bottom:r.bottom};}));};
+ await show(30);const v=await readings(),seen=JSON.stringify(v);
+ assert.deepEqual(v.map(r=>r.t),['うみ','み','やま','み'],seen);
+ v.forEach((r,i)=>{const y=60+(i>>1)*30;assert.ok(r.bottom<=y+3&&r.bottom>=y-1,'right over its option '+seen);assert.ok(r.bottom-r.top>=6,seen);if(i>1)assert.ok(r.top>=84-3,'under the option above '+seen);});
+ assert.ok(v[0].x>24&&v[0].x<49&&v[1].x>60&&v[1].x<95,'over its word '+seen);
+ await show(25);assert.deepEqual(await readings(),[],'no room between the rows: none');
+});
 test('MS Gothic: a character is there at once and never as its thin bitmap; another font still fades in',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
  const page=await reader(t);
  /* a line typed once: the typewriter's own style is on the page */

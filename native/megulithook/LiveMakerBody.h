@@ -62,6 +62,15 @@ static std::string Utf8(const char *sjis, int n) {
   const int m = WideCharToMultiByte(CP_UTF8, 0, w, k, u, sizeof u, nullptr, nullptr); return std::string(u, m > 0 ? m : 0);
 }
 
+// The thread of the game's window: it always takes messages. An animated picture has a thread of its own; when its frame lies under the
+// text it paints the box as well and then waits, for seconds, where no message reaches it. Asked there, the line stood nowhere
+static BOOL CALLBACK Widest(HWND window, LPARAM best) {
+  DWORD pid = 0; const DWORD thread = GetWindowThreadProcessId(window, &pid); RECT r; DWORD *b = (DWORD *)best;
+  if (pid != GetCurrentProcessId() || !IsWindowVisible(window) || !GetClientRect(window, &r) || r.right < 320 || (DWORD)r.right <= b[1]) return TRUE;
+  b[0] = thread; b[1] = r.right; return TRUE;
+}
+static DWORD WindowThread() { DWORD best[2] = {Thread, 0}; EnumWindows(Widest, (LPARAM)best); return best[0]; }
+
 // ---- a choice made of pictures
 static BYTE *Root = nullptr; static DWORD RootClass = 0; static long CanvasW = 0, CanvasH = 0; // everything on the screen stands in it
 static const BYTE *Controls[8];                                                                // menus up while a line is typed: the message window's own buttons
@@ -123,7 +132,7 @@ static void Say() {
 static void Pictures() {
   static const BYTE *was = nullptr; const BYTE *menu = nullptr;
   Alone([&] { if (Hide && host_connected) menu = Choice(false).menu; if (Said.menu && Said.menu != menu) Unsay(); return 0; });
-  if (menu && menu == was && menu != Said.menu && !EngineBody::OnGameThread(Thread, Say)) menu = nullptr;
+  if (menu && menu == was && menu != Said.menu && !EngineBody::OnGameThread(WindowThread(), Say)) menu = nullptr;
   was = menu;
 }
 
@@ -229,6 +238,7 @@ static bool OnScreen(const BYTE *box) {
 static __declspec(naked) void __cdecl Repaint(DWORD, const BYTE *) { __asm { mov eax, [esp + 8]
   jmp dword ptr [esp + 4] } }
 static void Again() { __try { if (Box && U32(Box) == Hit.page) Repaint(Hit.invalidate, Box); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+static bool AskAgain() { return EngineBody::OnGameThread(WindowThread(), Again); }
 
 static bool Locate() {
   const CodePattern::Image m = CodePattern::Loaded(); if (!m.text) return false;
@@ -253,7 +263,7 @@ static DWORD WINAPI Watch(void *) {
     EngineBody::Ready("livemaker", true);
     if (InterlockedExchange(&Hide, asked) != (LONG)asked) { owed = true; if (asked) BodyStream::Undrawn("livemaker"); }
     Alone([&] { if (Journal && !OnScreen(Journal)) { Journal = nullptr; owed = true; } return 0; }); // the log is closed: the line under it is painted again
-    if (owed && (!Box || EngineBody::OnGameThread(Thread, Again))) owed = false;
+    if (owed && (!Box || AskAgain())) owed = false;
     Alone([] { if (!Hide) Page.setHide(false); if (Page.size() && !OnScreen(Box)) Page.gone(); Page.tick(GetTickCount()); return 0; });
     Pictures();
   }

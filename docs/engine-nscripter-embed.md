@@ -87,7 +87,7 @@ NScripter（高橋直樹的 nscr.exe，各作品把它改名后随游戏发行�
 | 选项（select / selgosub / selnum） | select 入口：`[esp+4]` 项数、`[esp+16]` 各项字符串的指针数组（链接时优化的构建各往后一格）；它每画一项调一次 cell（`[esp+4]` 字串、`[esp+8]` / `[esp+12]` 指向格子坐标，负数是像素） | 获得选项权限且阅读层在隐藏时（`nscripterHide=1`）：cell 收到的字串换成等长全角空白（select 的命中区按字数算，不变），每一项按格子换算出画布位置后报一行不分引擎的 `ToMe_ENGINE_TEXT engine=nscripter ev=text role=choice id=s<菜单>.<序号> x= y= size= canvas=WxH hidden=1 text=`（#2072，`core/engine-text-rows.cjs`），阅读层经 `hookGlyphExtra placed`（#2065）在原位画。没在隐藏时照报 `hidden=0`，阅读层不画第二遍。菜单含单字节或损坏的标签、超过 16 项或每项 120 字节时不动。单项越出画布时该项交回游戏，高亮重画时复核权限和位置 | select 返回时每一项报 `ev=gone`（入口处把返回地址换成一小段转发） | 见下节 |
 | 选项（csel） | 剧本用文字精灵自己画，每部作品不同 | 未做 | — | 未做 |
 | 脚本回想 | 2009-05 构建的样本用 `getlog` 取记录、`logsp` 画到精灵。版本表指定 `logSprite` | 只对能完整定位的整页向绘制例程传等格空白副本，原记录不改。阅读层按 `role=log` 逐行画 | 同一精灵重画时先撤销旧行。`vsp` 负责显隐，`csp` 删除单个或全部时撤销 | 见下节 |
-| 内置回想 | `systemcall lookback` 的模态循环 | 保留原字，当前句跟着文字窗口收走 | — | 列表里的字**未做** |
+| 内置回想 | `systemcall lookback` 的模态循环 | 保留原字。循环开着时有自己的全局量（进去写 1、出来写 0），当前句看它收走、回来；2001 年的构建没有，只看文字窗口。停在选项时打开，选项也收起（`ev=show value=0`）、退出后回来 | — | 列表里的字**未做** |
 
 第一轮实机（12-08）看到海猫的第一段原文漏出：这一段建出了桥里的 `NScripter` 流，桥只等已选中的流，所以没人答它，照常画了。现在由 `nscripterHide` 决定，不再依赖选流（`validation/engine-draw-nscripter-text.test.cjs`「第一段也不画」）。
 
@@ -112,7 +112,7 @@ ToMe_NSCRIPTER off: <原因>                                                    
 ToMe_NSCRIPTER pen: col=1c34b8 row=1dbc80 …                                      笔位全局量也找到了（否则 pen: not found，没有种子的游戏就不藏）
 ToMe_NSCRIPTER_POS line=3 x0=26 y0=50 x1=390 y1=76 size=24 n=14 canvas=640x480  下一段从哪里开始画
 ToMe_DRAWRUN engine=nscripter body=3 at=0 canvas=640,480 size=26 color=ffffffff pen=24,54,26;… text=…   这一段每个字画在哪
-ToMe_NSCRIPTER window: shown=1b9dc0 hidden=3a9768                                文字窗口在不在的全局量（not found：菜单和回想打开时整页不收）
+ToMe_NSCRIPTER window: shown=1b9dc0 hidden=3a9768 lookback=3a755c                                文字窗口在不在的全局量（not found：菜单和回想打开时整页不收）
 ToMe_DRAWRUN engine=nscripter window=0                                           游戏收走了文字窗口（window=1 回来了）
 ToMe_NSCRIPTER hidden pieces: about N characters not drawn                       隐藏在生效
 ToMe_NSCRIPTER choices found: cell=22610 select=28740-29295                      选项例程也找到了（否则 choices off: <原因>，只做正文）

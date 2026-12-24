@@ -16,6 +16,7 @@
 // Text architecture ③ (docs/text-architecture.md): every sentence also ends with one record holding the box of each
 // character it drew (x, y, the drawing font's width of the character, the font size), in game-screen pixels:
 //   ToMe_CHARS engine=krkr line=N hidden=0|1 sw= sh= vx=0 vy=0 vw=0 vh=0 n= rects=x,y,w,h;... text=...
+// (with #typed also while it is typed, typing=1 before text=: the characters drawn so far)
 // hidden=1 only when the sentence's glyphs really went through the opacity-0 drawing below (st.hid grew) and it is still on.
 LR"MGLT((function(){
  try {
@@ -108,7 +109,7 @@ LR"MGLT((function(){
      if(role=='line' && this.cfg.hideName) for(var ni=0;ni<this.recs.count;ni++) {var nr=this.recs[ni];if(nr!==rec && nr.n>0 && nr.role=='name') this.flush(nr);}
      /* #namelayer: the row another message layer got right above this sentence, with no click wait in between, is its name plate */
      if(role=='line' && this.cfg.nameRows && !choice) this.plateSeen(rec,cy);
-     rec.role=role;rec.rb=[];rec.nh=0;
+     rec.role=role;rec.rb=[];rec.nh=0;rec.tn=0;
      rec.line=++this.line;this.active=rec;rec.x0=cx;rec.y0=cy;rec.x1=cx;rec.y1=cy;rec.size=size;rec.text='';rec.sw=sw;rec.sh=sh;
      rec.nvl=L.height>=sh*0.45?1:0;rec.same=rec.cleared?0:1;rec.cleared=false;rec.rs='';rec.cn=0;rec.hc=0;
      rec.color=-1;rec.paint=''; /* never the previous draw's */
@@ -135,15 +136,17 @@ LR"MGLT((function(){
     if(cy<rec.y0) rec.y0=cy;
     if(cy>rec.y1) rec.y1=cy;
    } incontextof st;
-   st.chars=function(rec){
+   st.chars=function(rec,typing){
     if(!(rec.cn>0)) return;
     /* the glyphs stay as drawn: a sentence is hidden when every one of its characters went through the opacity-0 draw */
-    var h=(rec.role!='name' && rec.hc>=rec.cn)?1:0;this.charsSent++;
+    var h=(rec.role!='name' && rec.hc>=rec.cn)?1:0;if(!typing) this.charsSent++;
     if(rec.role=='name' && rec.nh>=rec.cn) h=1; /* draw.hideNames: every glyph of the plate went through the opacity-0 draw */
     var t='',row='',c;
     for(var j=0;j<rec.text.length;j++) {c=rec.text.charAt(j);if(c=="\n") {if(row!='') t+=(t!=''?"\n":'')+row;row='';} else if(c!=' ' && c!='　' && c!="\t") row+=c;}
     if(row!='') t+=(t!=''?"\n":'')+row;
     var head='ToMe_CHARS engine=krkr line='+rec.line+' hidden='+h+' sw='+int(rec.sw)+' sh='+int(rec.sh)+' vx=0 vy=0 vw=0 vh=0 n='+rec.cn+' rects='+rec.rs;
+    /* the font size goes with the part too: without it the reader sized the part by its boxes and the whole sentence by its font */
+    if(typing) {if(h) this.report(head+((this.cfg.strings || this.cfg.nameRows)?this.sizeWire(rec):'')+' typing=1 text='+t);return;}
     var prefix=head+(rec.role=='name'?((h && rec.color>=0)?' color='+this.hex(rec.color,6):'')+' role=name':'');var rubyField=this.rubyWire(rec.rb);
     if((prefix+rubyField+' text='+t).length>=28000) rubyField='';
     if(rec.role!='name' && (this.cfg.strings || this.cfg.nameRows)) rubyField+=this.sizeWire(rec);
@@ -152,6 +155,13 @@ LR"MGLT((function(){
     if(rec.role!='name') rec.sentLine=rec.line; else if(this.cfg.hideName) {rec.nameSent=1;rec.nameOff=0;rec.nameTail=prefix.substring(prefix.indexOf(' hidden='))+' text='+t;}
    } incontextof st;
 )MGLT", LR"MGLT(
+   /* #typed (page.rowsAsTyped, 2026-12-25: a sentence of two parts took 1.4 s to type out, drawn at opacity 0, and its place was told only at
+      its end: the box stood empty that long): the part of the sentence drawn so far, with its boxes, at every tick that added to it. The
+      record of the whole sentence still comes at its end, under the same number */
+   st.typed=function(){
+    var a=this.active;if(!this.cfg.typed || a===void || a===null || a.role!='line' || !(a.cn>0) || a.tn==a.cn) return;
+    a.tn=a.cn;this.chars(a,1);
+   } incontextof st;
    /* draw.hideNames (owner 2026-12-08: nothing of the game's own text in the dialogue box): the name plate's text is drawn at opacity 0 like
       the dialogue and reported hidden=1 with its colour, so the reader draws the name at its place. The reader's name must leave with the
       game's: an empty name snapshot when the plate is cleared or its layer is no longer shown, the record again when it is back */
@@ -649,7 +659,9 @@ LR"MGLT((function(){
     return out!=''?' ruby='+out:'';
    } incontextof st;
 )MGLT", LR"MGLT(
-   st.ctlOff=function(){this.cfg=%['roles'=>0];} incontextof st;
+   /* #window gone (the profile changed in the run, or MeguLit stopped asking): a stop already said is taken back, or the kernel and the
+      bridge go on taking every line for a page of a standing script (nothing reports stopped=0 without #window) */
+   st.ctlOff=function(){this.cfg=%['roles'=>0];if(this.stopped) this.stopSay(0,0);} incontextof st;
    st.ctl=function(){
     var p=global.__megulitKrkrCtlPath;if(typeof p!='String' || p=='') {this.ctlOff();return;}
     var a;try {a=[].load(p);} catch(e) {this.ctlRaw='';this.ctlOff();return;}
@@ -675,6 +687,7 @@ LR"MGLT((function(){
       if(t=='#clearline') c.clear=1;
       else if(t=='#giveback') c.giveBack=1;
       else if(t=='#linenowait') c.lineNoWait=1;
+      else if(t=='#typed') c.typed=1;
       else if(t=='#strings') c.strings=1;
       else if(t=='#namelayer') c.nameRows=1;
       else if(t=='#window') c.window=1;
@@ -686,7 +699,7 @@ LR"MGLT((function(){
       continue;
      }
     }
-    this.cfg=c;
+    this.cfg=c;if(this.stopped && !c.window) this.stopSay(0,0);
    } incontextof st;
    /* ---- roles: [link] text ---- */
    st.linkCh=function(rec,L,id,ch,cx,cy,size,sw,sh){
@@ -1024,6 +1037,7 @@ LR"MGLT((function(){
     /* #linenowait: the script has stopped ([s], KAGWindow.inSleep): what the message layer holds is the whole sentence. So it is when the
        game drew its page again by itself and stands at the click wait it was at (KAGWindow.inStable; back from a settings page) */
     try {if(this.cfg.lineNoWait && (this.kag.inSleep || typeof this.kag.inStable!='undefined' && this.kag.inStable)) {var q=this.active;if(q!==void && q!==null && q.n>0) this.flush(q);}} catch(e) {}
+    try {this.typed();} catch(e) {this.charsErr=e.message;}
     try {if(this.cfg.window) this.stopTick();} catch(e) {}
     try {this.trHide();} catch(e) {}
     try {this.giveTick();} catch(e) {this.kept=[];this.given=void;this.charsErr='give '+e.message;}

@@ -48,8 +48,9 @@ function alice(profile){
  const gdi=lines.length===1&&lines[0].startsWith('#alice gdi ');
  /* System 3.x: the windows the reader found the dialogue in (core/alice-draw.cjs AlicePage); only what stands in one is hidden */
  const windows=gdi?profile.aliceCalls.filter(l=>typeof l==='string'&&/^#alice window x=\d{1,4} y=\d{1,4} w=\d{1,4} h=\d{1,4} site=[0-9a-f]{8}$/.test(l)).slice(0,8):[];
+ const screen=gdi?[]:(profile?.aliceCalls||[]).filter(l=>typeof l==='string'&&/^#alice screen w=\d{3,4} h=\d{3,4}$/.test(l)).slice(0,1);
  const choices=gdi?[]:(profile?.aliceCalls||[]).filter(l=>typeof l==='string'&&/^#alice choices (?:[0-9a-f]{4}){1,64}$/.test(l)).slice(0,96);
- return Profiles.get(profile,'draw.aliceText',false)===true&&(lines.length===2||gdi||lines.length===1&&/^#alice (?:view|sprite|sact|chars) /.test(lines[0]))?{aliceText:true,aliceCalls:[...lines,...windows,...choices]}:{};
+ return Profiles.get(profile,'draw.aliceText',false)===true&&(lines.length===2||gdi||lines.length===1&&/^#alice (?:view|sprite|sact|chars) /.test(lines[0]))?{aliceText:true,aliceCalls:[...lines,...windows,...screen,...choices]}:{};
 }
 function majiroRows(profile){
  const mask=profile?.engine==='majiro'&&Profiles.loadEngine('majiro').roleMask(profile.draw);
@@ -60,6 +61,7 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  clear:Profiles.get(profile,'page.reportClear',false)===true,
  ...(profile?.engine==='kirikiri'&&Profiles.get(profile,'hide.giveBack',false)===true?{giveBack:true}:{}),
  ...(profile?.engine==='kirikiri'&&Profiles.get(profile,'page.lineWithoutWait',false)===true?{lineWithoutWait:true}:{}),
+ ...(profile?.engine==='kirikiri'&&Profiles.get(profile,'page.rowsAsTyped',false)===true?{typedRows:true}:{}),
  ...(profile?.engine==='kirikiri'&&Profiles.get(profile,'draw.krkrStrings',false)===true?{stringDraws:true}:{}),
  ...(profile?.engine==='kirikiri'&&Profiles.get(profile,'draw.krkrNameLayers',false)===true?{nameLayers:true}:{}),
  ...(profile?.engine==='kirikiri'&&Profiles.get(profile,'page.scriptWindow',false)===true?{scriptWindow:true}:{}),
@@ -174,6 +176,7 @@ function krkrControlText(cfg){
  if(cfg.hideNames===true)lines.push('#hidename');
  if(cfg.giveBack===true)lines.push('#giveback');
  if(cfg.lineWithoutWait===true)lines.push('#linenowait');
+ if(cfg.typedRows===true)lines.push('#typed');
  if(cfg.stringDraws===true)lines.push('#strings');
  if(cfg.nameLayers===true)lines.push('#namelayer');
  if(cfg.scriptWindow===true)lines.push('#window');
@@ -333,6 +336,7 @@ class UiTracker{
    const hidden=rec.hidden===true,speech=group==='menu:talk',shown=(hidden||speech)&&/^#[0-9a-f]{6}$/i.test(rec.color||'')?rows.map(r=>({...r,color:rec.color})):rows;
    const sig=JSON.stringify([rec.text,shown,rec.localizationKey,hidden,rec.emb||0]);if(this.items.get(key)===sig)return out;this.items.set(key,sig);
    out.push({type:'artText',id:key,visible:true,source:'engine',role,text:String(rec.text||'').replace(/\n/g,''),rows:shown,sw:rec.sw,sh:rec.sh,...(hidden?{originalHidden:true}:{}),
+    /* the engine told the item's box, not its glyphs: no reading can be set over a word of it */...(role==='choice'&&!rec.rects?.length?{boxOnly:true}:{}),
     ...(rec.localizationKey&&{localizationKey:rec.localizationKey}),...(typeof rec.sel==='boolean'?{selected:rec.sel}:{}),...(rec.beside===true?{beside:true}:{}),
     /* what a character says, in rows the game keeps drawn (core/alice-draw.cjs): one text, gone with the game's */...(speech?{speech:true}:{}),
     /* emb: the game drew MeguLit's text there, the reader keeps only its look-up copy */...(rec.emb?{embedded:true}:{})});

@@ -5,6 +5,7 @@
 没有种子、没人校准过的 FVP 游戏走引擎层的 `uncalibrated` 块（`core/profiles/engines/fvp.cjs`）。有种子的游戏行为不变。
 
 - 认版本：`native/megulithook/FvpBodySig.h` 从脚本命令名（`HistorySet`、`HistoryGet`、`TextPrint`、`TextClear`）找到各自的处理函数，再按代码形状找排版、画字、清空和上屏，字段偏移全从代码里读，不写死地址。`tools/engine-sigs/fvp-body.cjs scan <exe>` 是同一套规则的核对工具。认出后每次连上 MeguLit 说一声 `ready`，这时才免去先看游戏自己的画面、试藏一句（引擎文件的 `uncalibratedReady` 块）；认不出就不挂钩、不藏，隐藏沿用原来的路。
+- 片名对得上种子、程序却不是种子量过的那一份（体验版、另一版）：引擎说出 `ready` 时，这一场的配置当场重新生成，换成引擎藏正文、报位置（`core/hook-native.cjs` 的 `readyMissing`，`core/profiles/index.cjs` 的 `layoutDecides`）。种子量过的那一份照旧用种子
 - 哪个文字槽是正文：剧本先把一句放进回想，再把同一句印到槽里。印的正好是刚放进回想的那一句，这个槽就是正文。名字、选项、菜单印的是别的字；印的是从回想里读出来的句子，那是回想页。这些都由游戏自己画。
 - 文字流：`TextPrint` 上的 LunaHook 钩子 `EmbedFVP` 把所有印字都报上来。开始藏之后，正文标成角色 1，其他标成 3，阅读层只收正文。挂钩之前已经选中的无角色流，在正文第一次带角色出现时让位（`HookBridge.cs` 的 `NoteBodyStream`）。
 - 藏：排版照旧，画每个字时把字形换成空的，字宽保留。打字速度、点击等待都照旧。`EmbedFVP` 这时不写回，否则引擎排的就是空白。
