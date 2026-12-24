@@ -169,11 +169,12 @@ static long EdgeOf(const std::vector<Cell> &cells) {
     return (long)((t.r / t.n) << 16 | (t.g / t.n) << 8 | t.b / t.n);
   } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
 }
-/* How tall a character stands. The late build's pictures are half as tall again as its font (42 for 28), the character at the top and clear
+/* How tall a character stands. The 2015 build's pictures are half as tall again as its font (42 for 28), the character at the top and clear
    pixels below it: the height told is the font's, which is the step of a full-width character, with the outline above and below it */
+static bool Tops = false; // this build is that one
 static long Tall(const std::vector<Cell> &cells, long high, bool edged) {
   long step = 0;
-  if (Own && Build.late) for (size_t i = 0; i < cells.size(); i++) if ((cells[i].code & 0xffff) > 0xff) step = max(step, Wide(cells, i));
+  if (Tops) for (size_t i = 0; i < cells.size(); i++) if ((cells[i].code & 0xffff) > 0xff) step = max(step, Wide(cells, i));
   const long tall = step + (edged ? 2 : 0); return step > 0 && tall < high ? tall : high;
 }
 static EngineBody::Records Told{"bgi"};
@@ -482,7 +483,7 @@ static bool Install() {
   if (Installed) return true;
   if (!Found || (Own && !InstallOther())) return false;
   void *draw = (void *)(Text + Sig.draw), *clear = (void *)(Text + Sig.clear[0]);
-  ClearRegister = ((const unsigned char *)clear)[1] & 7; ComposeFn = ComposeAt();
+  Tops = !Own && BgiBodySig::ColorInEcx((const unsigned char *)clear); ClearRegister = ((const unsigned char *)clear)[1] & 7; ComposeFn = ComposeAt();
   if (MH_CreateHook(draw, Own ? (void *)OwnDrawHook : (void *)DrawHook, &DrawOriginal) != MH_OK || MH_CreateHook(clear, (void *)ClearGate, &ClearOriginal) != MH_OK ||
       MH_EnableHook(clear) != MH_OK || MH_EnableHook(draw) != MH_OK) {
     MH_RemoveHook(draw); MH_RemoveHook(clear); Found = false; Msg::Log("ToMe_DRAWRUN engine=bgi body off: hook failed"); return false;
