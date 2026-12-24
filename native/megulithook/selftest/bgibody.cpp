@@ -141,6 +141,10 @@ int main(){
   EngineBody::Ready("bgi",true);EngineBody::Ready("bgi",true);Check(Logs.size()==1&&Logs[0]=="ToMe_DRAWRUN engine=bgi ready","ready is said once");
   host_connected=false;EngineBody::Ready("bgi",true);host_connected=true;EngineBody::Ready("bgi",true);Check(Logs.size()==2,"and again to the next connection");
   EngineBody::Renew();EngineBody::Ready("bgi",true);Check(Logs.size()==3,"also when the break was too short to be seen");}
+ {const LONG was=BgiBody::Hide;const wchar_t file[]=L"\xfeff#cfg roles=0 embed=0 zh=1 body=0\r\n";BgiBody::Hide=0;const bool off=BgiBody::Keeps();EngineBody::AskedMask((const unsigned char *)file,sizeof file-2);
+  Check(!off&&BgiBody::Keeps(),"while the hide stands aside for the skip key a blank answer is not written either");
+  {Logs.clear();Drew.clear();Chain m;m.Add(0x82a0,0,0);m.Type();Check(NoneHidden()&&Count("shown=")==1&&!Count("body=")&&Count("pen=140,520,24")==1,"the message the game draws then is said with its place, as the game's own");m.Free();}
+  EngineBody::AskedMask((const unsigned char *)L"\xfeff#cfg roles=0\r\n",24);Check(!BgiBody::Keeps(),"without the layer it is");BgiBody::Hide=was;}
  Check(BgiBody::Keeps()&&BgiBody::Blank("\x81\x40\r\n ")&&BgiBody::Blank("")&&!BgiBody::Blank("\x82\xa0"),"a blank answer is told from a text");
  {unsigned char none[0x400];memset(none,0x90,sizeof none);BgiBodySig::Hit h;Check(!BgiBodySig::Find(none,sizeof none,&h),"no typewriter in the code: nothing is found");}
  {// the real bytes of 素晴らしき日々 HD, each piece at its own address

@@ -232,7 +232,9 @@ class OverlayPlacement {
       if (m.hidden !== true) { this.why('shown:' + id, 'not placed: line ' + (Number(m.line) || 0) + ' is drawn by the game itself (hidden=0)'); if (this.current?.id === id) this.clear(); const vis = flat.join(''); this.gameLine = vis ? { id, text: vis } : null; const vkey = vis + (m.emb ? '|emb' + m.emb : ''); if (vis && vkey !== this.visibleKey) { this.visibleKey = vkey; this.send({ type: 'textPlace', visible: true, text: vis, ...(this.hiding === true ? { hiding: true } : {}), ...(m.emb === 1 || m.emb === 2 ? { embedded: m.emb } : {}) }); }
         /* 2026-12-24 (装甲悪鬼村正, 隐藏游戏原文 off): a page of columns the game draws itself. The reader's own box lay across the columns with its
            translation; told where they stand, it sets the translation in a column beside them, as beside a bitmap the game keeps (littlecheese) */
-        if (m.vertical === true) this.rows({ id, text, rects: OverlayPlacement.sane(rects, this.client), nativeCells: flat.map(() => true), canvas: m, vertical: true }, true);
+        /* the same for one line the game keeps while the rest is hidden (素晴らしき日々 after the skip key): from the reader's own box the translation
+           lay across the game's buttons */
+        if (m.vertical === true || m.beside === true) this.rows({ id, text, rects: OverlayPlacement.sane(rects, this.client), nativeCells: flat.map(() => true), canvas: m, ...(m.vertical === true && { vertical: true }) }, true);
         return; }
       if (m.engine === 'gpu') this.gpuHiding = Date.now();
       else if (m.engine !== 'layout') this.engineHidden = true;

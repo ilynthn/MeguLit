@@ -91,3 +91,12 @@ test('游戏自己画的正文、没在隐藏原文、读不到画面尺寸：�
  const b=live(t,UNSEEDED,{hiding:false});b.feed('origin id=9 ox=300 oy=500',hidden);assert.deepEqual(b.sent,[]);
  const c=live(t,UNSEEDED,{canvas:null});c.feed('origin id=9 ox=300 oy=500',hidden);assert.deepEqual(c.sent,[]);
 });
+
+test('关掉隐藏后引擎把当前句还给游戏：阅读层收走自己的字，再打开也不叠上去，下一句照常画',t=>{
+ const g=live(t,UNSEEDED),run=(n,msg,text)=>`run=${n} role=line id=print:9 n=2 x0=0 y0=0 x1=52 y1=26 size=26 color=0 msg=${msg} hid=1 gw=26x1 text=${text}`;
+ g.feed('origin id=9 ox=300 oy=500',run(1,1,'雪。'));assert.equal(g.page().lines.length,1);
+ g.hook.hidingWanted=false;g.feed('restored id=9');g.hook.hidingWanted=true;
+ assert.deepEqual(g.page().lines||[],[]);
+ g.feed('origin id=9 ox=300 oy=520');assert.deepEqual(g.page().lines||[],[],'窗口再挪动也不把还给游戏的字画回来');
+ g.feed('clear id=9',run(2,2,'空。'));assert.deepEqual(g.page().lines.map(l=>l.text),['空。']);
+});

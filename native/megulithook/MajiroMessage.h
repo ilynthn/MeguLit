@@ -109,6 +109,9 @@ namespace MajiroMessage
       Msg::Log("MeguLit_GDIHIDE hit fn=majiromessage size=0 n=1");
     }
   }
+  // the later builds: their string draw becomes the stream of the old one (Majiro.cpp), only once the layer is asked for
+  static bool (*LaterDraw)() = nullptr;
+  static volatile LONG LaterHooked = 0;
   // The first complete line of the control file: `#cfg ... majiroMessage=1`, UTF-16LE with an optional BOM.
   static void ReadControl()
   {
@@ -165,9 +168,11 @@ namespace MajiroMessage
       if (!NewHook(hp, "MajiroProc"))
         on = false, body = false, InterlockedExchange(&ProcHooked, 0);
     }
+    if (body && LaterDraw && !InterlockedCompareExchange(&LaterHooked, 1, 0) && !LaterDraw()) InterlockedExchange(&LaterHooked, 0), body = false;
     body = body && MajiroRows::WatchEvents(); // without the script's own word on a cleared page a hidden one would stay up
     if (InterlockedExchange(&MajiroBody::Hide, body ? 1 : 0) != (body ? 1 : 0))
       Msg::Log("ToMe_DRAWRUN engine=majiro body %s", body ? "on" : "stopped");
+    MajiroBody::Return();
     if (InterlockedExchange(&On, on ? 1 : 0) != (on ? 1 : 0))
       Msg::Log("ToMe_MAJIRO_MESSAGE %s", on ? "on" : "off");
   }
@@ -179,8 +184,8 @@ namespace MajiroMessage
       Sleep(ProcHooked && MajiroBody::Root ? 250 : 1000);
     }
   }
-  // draw: the old string draw the engine's hook sits on
-  static void Arm(uintptr_t draw)
+  // draw: the old string draw the engine's hook sits on; of a later build (`hook` given) the function under it, `hook` puts the hook on its caller
+  static void Arm(uintptr_t draw, bool (*hook)() = nullptr)
   {
     if (!draw)
       return;
@@ -196,6 +201,7 @@ namespace MajiroMessage
       MajiroRows::Renew();
       EngineBody::Renew();
       InterlockedExchange(&ProcHooked, 0);
+      InterlockedExchange(&LaterHooked, 0);
       return;
     }
     Image = processStartAddress;
@@ -209,11 +215,30 @@ namespace MajiroMessage
         lo = section[i].VirtualAddress;
         hi = lo + section[i].Misc.VirtualSize;
       }
+    if (hook)
+    {
+      MajiroMessageSig::Later later{};
+      const bool found = hi && MajiroMessageSig::BuildLater((const unsigned char *)Image, nt->OptionalHeader.SizeOfImage, (std::uint32_t)Image, lo, hi, (std::uint32_t)(draw - Image), &later);
+      Msg::Log("ToMe_MAJIRO_MESSAGE later proc %s proc=%x draw=%x ret=%x slot=%x events=%x", found ? "found" : "not found", later.proc, later.draw, later.ret, later.slot, later.events);
+      if (!found)
+        return;
+      Message.proc = later.proc; Message.ret = later.ret; Message.slot = later.slot;
+      MajiroRows::site.events = Image + later.events;
+      MajiroBody::Draw = Image + later.draw;
+      MajiroBody::ByRow = true;
+      MajiroBody::Root = MajiroBody::FindRoot((const unsigned char *)Image, Image, lo, hi, nt->OptionalHeader.SizeOfImage);
+      LaterDraw = hook;
+      InterlockedExchange(&Ready, 1);
+      if (HANDLE watch = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr))
+        CloseHandle(watch);
+      return;
+    }
     bool ok = hi && MajiroMessageSig::Build((const unsigned char *)Image, nt->OptionalHeader.SizeOfImage, (std::uint32_t)Image, lo, hi, (std::uint32_t)(draw - Image), &Message);
     Msg::Log("ToMe_MAJIRO_MESSAGE proc %s table=%x proc=%x text=%x draw=%x site=%x slot=%x", ok ? "found" : "not found", Message.table, Message.proc, Message.text, (unsigned)(draw - Image), Message.site, Message.slot);
     if (!ok)
       return;
     InterlockedExchange(&Ready, 1);
+    MajiroBody::Draw = draw;
     MajiroRows::site = MajiroRows::Find((const unsigned char *)Image, nt->OptionalHeader.SizeOfImage, Image, lo, hi);
     MajiroBody::Root = MajiroBody::FindRoot((const unsigned char *)Image, Image, lo, hi, nt->OptionalHeader.SizeOfImage);
     if (MajiroRows::site.events) MajiroRows::releaseSite = MajiroRows::FindRelease((const unsigned char *)Image, Image, lo, hi);
@@ -224,6 +249,6 @@ namespace MajiroMessage
 #else
 namespace MajiroMessage
 {
-  static void Arm(uintptr_t) {}
+  static void Arm(uintptr_t, bool (*)() = nullptr) {}
 }
 #endif
