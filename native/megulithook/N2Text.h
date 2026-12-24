@@ -47,6 +47,7 @@
 #include <cstring>
 #include "MinHook.h"
 #include "N2TextSig.h"
+#include "N2Image.h"
 namespace N2Text {
 static N2TextSig::Result S;
 static uintptr_t Base = 0;
@@ -413,14 +414,8 @@ static __declspec(naked) void ObjectGate() {
 }
 static bool Scan() {
   __try {
-    const uintptr_t base = (uintptr_t)processStartAddress; auto dos = (IMAGE_DOS_HEADER *)base;
-    if (dos->e_magic != IMAGE_DOS_SIGNATURE) return false;
-    auto nt = (IMAGE_NT_HEADERS32 *)(base + dos->e_lfanew); auto sec = IMAGE_FIRST_SECTION(nt);
-    N2TextSig::Seg segs[8]; int ns = 0;
-    for (int i = 0; i < nt->FileHeader.NumberOfSections && ns < 8; i++, sec++) {
-      if (!(sec->Characteristics & IMAGE_SCN_MEM_EXECUTE) || !sec->Misc.VirtualSize) continue;
-      segs[ns].va = (std::uint32_t)(base + sec->VirtualAddress); segs[ns].b = (const unsigned char *)(base + sec->VirtualAddress); segs[ns].n = sec->Misc.VirtualSize; ns++;
-    }
+    const uintptr_t base = (uintptr_t)processStartAddress;
+    N2TextSig::Seg segs[8]; const int ns = N2Image::Code(base, segs, 8); if (!ns) return false;
     Base = base; S = N2TextSig::Find(segs, ns);
   } __except (EXCEPTION_EXECUTE_HANDLER) { S = {}; S.why = "image unreadable"; }
   return S.ok;
@@ -430,7 +425,7 @@ static bool Install() {
   if (!Scan()) { Msg::Log("ToMe_DRAWRUN engine=n2system off: %s", S.why); return false; }
   BlitSlot = S.objBlit;
   struct { std::uint32_t at; void *gate; void **orig; } hooks[] = {{S.reveal, S.flat ? (void *)FlatRevealGate : (void *)RevealGate, &OrigReveal}, {S.step, (void *)StepGate, &OrigStep}, {S.block, S.flat ? (void *)ObjectGate : (void *)BlockGate, &OrigBlock}, {S.clear, (void *)ClearGate, &OrigClear}, {S.destroy, (void *)DestroyGate, &OrigDestroy}};
-  for (auto &h : hooks) if (h.at) if (MH_CreateHook((void *)(uintptr_t)h.at, h.gate, h.orig) != MH_OK) { Msg::Log("ToMe_DRAWRUN engine=n2system off: hook failed at %x", (unsigned)(h.at - Base)); return false; }
+  for (auto &h : hooks) if (h.at) if (!N2Image::Executable(h.at) || MH_CreateHook((void *)(uintptr_t)h.at, h.gate, h.orig) != MH_OK) { Msg::Log("ToMe_DRAWRUN engine=n2system off: hook failed at %x", (unsigned)(h.at - Base)); return false; }
   for (auto &h : hooks) if (h.at) if (MH_EnableHook((void *)(uintptr_t)h.at) != MH_OK) { Msg::Log("ToMe_DRAWRUN engine=n2system off: hook failed at %x", (unsigned)(h.at - Base)); return false; }
   InterlockedExchange(&Installed, 1);
   Msg::Log("ToMe_DRAWRUN engine=n2system on: reveal=%x step=%x draw=%x clear=%x destroy=%x", (unsigned)(S.reveal - Base), (unsigned)(S.step - Base), (unsigned)(S.block - Base), (unsigned)(S.clear ? S.clear - Base : 0), (unsigned)(S.destroy - Base));
