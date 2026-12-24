@@ -18,6 +18,8 @@ namespace Msg { void Log(const char *f, ...) { char b[700]; va_list a; va_start(
 static int Failures = 0, Checks = 0;
 static void Check(bool ok, const char *what) { Checks++; if (!ok) { Failures++; printf("FAIL %s\n", what); for (auto &l : Logs) printf("  %s\n", l.c_str()); } }
 static bool Said(const char *line) { for (auto &l : Logs) if (l == line) return true; return false; }
+// the same record from a program that says its outline too
+static bool SaidIn(bool edged, std::string line) { const size_t at = line.find("color=ffffffff "); if (edged && at != std::string::npos) line.insert(at + 14, " edge=ffffff"); return Said(line.c_str()); }
 static int Digit(char c) { return c <= '9' ? c - '0' : c - 'a' + 10; }
 
 struct Copy {
@@ -31,6 +33,7 @@ struct Copy {
 // one text layer and its lines, laid out by hand: 24 px characters, 26 px a step, rows 40 px apart, 2 px of room for the outline; the
 // later builds draw it 1.5 times as large
 static float Larger = 1.5f;
+static bool Dark = false; // the characters' own colour, inside the white outline of the later builds
 struct Vec { DWORD a, b; };
 struct Scene {
   AdvhdBody::Offsets o; std::vector<std::vector<unsigned char>> keep; std::vector<unsigned char> layer; std::vector<DWORD> lines;
@@ -60,6 +63,7 @@ struct Scene {
     const int one = 1, gap = 6, high = 20, below = 8, tall = 40; const float times = .5f, all = 1, top = (y + 24 * .88f) * Larger - (ruby ? 10 : 6) - tall + below;
     memcpy(l + AdvhdBody::LineRows, &one, 4); memcpy(l + o.gap, &gap, 4); memcpy(l + o.rubyHigh, &high, 4); memcpy(l + o.rubyTimes, &times, 4); memcpy(l + o.rowTimes, &all, 4); memcpy(l + o.top, &top, 4);
     unsigned char *h = room(8), *d = room(8); memcpy(h, &tall, 4); memcpy(d, &below, 4); vec(l + o.rowHigh, h, 4); vec(l + o.below, d, 4);
+    const float brown[4] = {.2f, .1f, 0, 1}, white[4] = {1, 1, 1, 1}; memcpy(l + o.edge, white, 16); if (Dark) memcpy(l + o.ink, brown, 16);
     const short size = 18; for (int i = 0; i < n; i++) { memcpy(c + 28 * i + 8, &size, 2); const float box[4] = {26 * i * Larger - 3, y * Larger + 7, 26 * Larger, 11}; memcpy(b + 16 * i, box, 16); }
     unsigned char *list = room(8); memcpy(list, &list, 4); memcpy(list + 4, &list, 4); memcpy(l + o.fade, &list, 4);
   }
@@ -115,11 +119,11 @@ static void Run(AdvhdBody::Offsets o) {
   p.writes(box.at(), Body); box.line(L"夜。", 0);
   Check(!Frame(box) && Logs.empty(), "the hide is off: the game draws");
   p.configure(3);
-  Check(Frame(box) && Logs.size() == 1 && Said("ToMe_DRAWRUN engine=advhd body=1 at=0 canvas=1280,720 size=24 color=ffffffff pen=100,500,26;126,500,26 text=夜。"), "the message goes undrawn and is said at the engine's places");
+  Check(Frame(box) && Logs.size() == 1 && SaidIn(o.late(), "ToMe_DRAWRUN engine=advhd body=1 at=0 canvas=1280,720 size=24 color=ffffffff pen=100,500,26;126,500,26 text=夜。"), "the message goes undrawn and is said at the engine's places");
   Check(box.typing(0) == 0, "the typewriter's own state is put back");
   Logs.clear(); Frame(box); Check(Logs.empty(), "drawn again it is not said again");
   p.writes(box.at(), Body); box.line(L"宇宙の声", 40, L"そら", 0, 2); Frame(box);
-  Check(Logs.size() == 2 && Said("ToMe_DRAWRUN engine=advhd ruby=2 at=0 n=2 text=そら") && Said("ToMe_DRAWRUN engine=advhd body=2 at=0 canvas=1280,720 size=24 color=ffffffff pen=100,540,26;126,540,26;152,540,26;178,540,26 text=宇宙の声"), "the next line of the page is the next message, with its reading");
+  Check(Logs.size() == 2 && Said("ToMe_DRAWRUN engine=advhd ruby=2 at=0 n=2 text=そら") && SaidIn(o.late(), "ToMe_DRAWRUN engine=advhd body=2 at=0 canvas=1280,720 size=24 color=ffffffff pen=100,540,26;126,540,26;152,540,26;178,540,26 text=宇宙の声"), "the next line of the page is the next message, with its reading");
   // the name and what is neither
   Logs.clear(); p.writes(name.at(), Name); name.line(L"沙希", -60); Check(Frame(name) && Said("ToMe_ENGINE_TEXT engine=advhd ev=text role=name id=name x=100 y=440 size=24 canvas=1280x720 hidden=1 text=沙希"), "the name goes out as a name");
   Logs.clear(); p.writes(menu.at(), None); menu.line(L"はい", 0); Check(!Frame(menu) && Logs.empty(), "an option or a menu stays the game's");
@@ -130,15 +134,15 @@ static void Run(AdvhdBody::Offsets o) {
   Logs.clear(); for (int i = 0; i < 6; i++) { Away(1, 200); Frame(box); } Check(Logs.empty(), "a game that draws a picture every 200 ms: the window is there");
   Away(6, 200); Check(Logs.size() == 1 && Said("ToMe_DIALOG engine=advhd visible=0"), "and away when it draws on without it"); Frame(box);
   Logs.clear(); box.empty(); p.writes(box.at(), Body); box.line(L"朝。", 0); Frame(box);
-  Check(Logs.size() == 2 && Said("ToMe_DRAWRUN engine=advhd cleared=2") && Said("ToMe_DRAWRUN engine=advhd body=3 at=0 canvas=1280,720 size=24 color=ffffffff pen=100,500,26;126,500,26 text=朝。"), "a new page takes the last one off");
+  Check(Logs.size() == 2 && Said("ToMe_DRAWRUN engine=advhd cleared=2") && SaidIn(o.late(), "ToMe_DRAWRUN engine=advhd body=3 at=0 canvas=1280,720 size=24 color=ffffffff pen=100,500,26;126,500,26 text=朝。"), "a new page takes the last one off");
   Logs.clear(); box.empty(); Away(); Check(Said("ToMe_DRAWRUN engine=advhd cleared=3"), "an emptied window ends the page");
   // the engine writes on in a line it has, or fills the same line anew
   Logs.clear(); p.writes(box.at(), Body); box.line(L"夜", 0); Frame(box); box.retext(0, L"夜の海", 0); Frame(box);
-  Check(Logs.size() == 2 && Said("ToMe_DRAWRUN engine=advhd body=5 at=0 canvas=1280,720 size=24 color=ffffffff pen=126,500,26;152,500,26 text=の海"), "a line written on: what was added is the next message");
-  Logs.clear(); box.retext(0, L"別の夜", 0); Frame(box); Check(Logs.size() == 2 && Said("ToMe_DRAWRUN engine=advhd cleared=5") && Said("ToMe_DRAWRUN engine=advhd body=6 at=0 canvas=1280,720 size=24 color=ffffffff pen=100,500,26;126,500,26;152,500,26 text=別の夜"), "another text in as many lines: a new page");
+  Check(Logs.size() == 2 && SaidIn(o.late(), "ToMe_DRAWRUN engine=advhd body=5 at=0 canvas=1280,720 size=24 color=ffffffff pen=126,500,26;152,500,26 text=の海"), "a line written on: what was added is the next message");
+  Logs.clear(); box.retext(0, L"別の夜", 0); Frame(box); Check(Logs.size() == 2 && Said("ToMe_DRAWRUN engine=advhd cleared=5") && SaidIn(o.late(), "ToMe_DRAWRUN engine=advhd body=6 at=0 canvas=1280,720 size=24 color=ffffffff pen=100,500,26;126,500,26;152,500,26 text=別の夜"), "another text in as many lines: a new page");
   Logs.clear(); box.empty(); Away();
   p.writes(box.at(), Body); box.line(L"夜。", o.late() ? -4 * .88f : 0); box.points(0, 15); Frame(box);
-  Check(Said("ToMe_DRAWRUN engine=advhd body=7 at=0 canvas=1280,720 size=20 color=ffffffff pen=100,500,26;126,500,26 text=夜。"), "characters set wider apart than their font is tall: the size is the font's");
+  Check(SaidIn(o.late(), "ToMe_DRAWRUN engine=advhd body=7 at=0 canvas=1280,720 size=20 color=ffffffff pen=100,500,26;126,500,26 text=夜。"), "characters set wider apart than their font is tall: the size is the font's");
   Logs.clear(); box.empty(); Away();
   // what cannot be said is drawn by the game
   Logs.clear(); p.writes(box.at(), Body); box.line(L"夜。", 0); box.real(0xc, 90000); Frame(box);
@@ -155,7 +159,9 @@ static void Run(AdvhdBody::Offsets o) {
     unsigned char *l = (unsigned char *)(uintptr_t)two.lines[0], *c = *(unsigned char **)(l + o.cells), *b = *(unsigned char **)(l + o.boxes); const int rows = 2, tall[2] = {40, 40}, below[2] = {8, 8}; const float top = 40 - 6 - 40 + 8;
     for (int i = 2; i < 4; i++) { const short row = 1; memcpy(c + 28 * i, &row, 2); memcpy(b + 16 * i, b + 16 * (i - 2), 4); } memcpy(l + AdvhdBody::LineRows, &rows, 4); memcpy(l + o.top, &top, 4);
     unsigned char *h = two.room(8), *d = two.room(8); memcpy(h, tall, 8); memcpy(d, below, 8); Scene::vec(l + o.rowHigh, h, 8); Scene::vec(l + o.below, d, 8);
-    Frame(two); Check(Said("ToMe_DRAWRUN engine=advhd body=1 at=0 canvas=1280,720 size=24 color=ffffffff pen=100,506,26;126,506,26;100,539,26;126,539,26 text=宇宙の声"), "two rows: the second stands lower by the first and by the room its reading takes");
+    Frame(two); Check(SaidIn(o.late(), "ToMe_DRAWRUN engine=advhd body=1 at=0 canvas=1280,720 size=24 color=ffffffff pen=100,506,26;126,506,26;100,539,26;126,539,26 text=宇宙の声"), "two rows: the second stands lower by the first and by the room its reading takes");
+    Dark = true; two.empty(); q.writes(two.at(), Body); two.line(L"夜。", 0); Logs.clear(); Frame(two); Dark = false;
+    Check(Said("ToMe_DRAWRUN engine=advhd body=2 at=0 canvas=1280,720 size=24 color=ff331a00 edge=ffffff pen=100,500,26;126,500,26 text=夜。"), "dark characters in a white outline: both colours are said"); l = (unsigned char *)(uintptr_t)two.lines[0];
     two.put(o.first, 1); Check(!Frame(two), "a layer that scrolled stays the game's"); two.put(o.first, 0);
     *(int *)(l + o.vertical) = 1; Check(!Frame(two), "vertical text stays the game's"); *(int *)(l + o.vertical) = 0; Check(Frame(two), "and the same layer is the reader's without them"); P = nullptr;
   }

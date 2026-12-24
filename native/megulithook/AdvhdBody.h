@@ -22,10 +22,10 @@ namespace AdvhdBody {
 using namespace AdvhdBodySig;
 enum { MaxLines = 64, MaxChars = 1500, Unseen = 150 };
 template <class T> static T Read(uintptr_t at) { return *(const T *)at; }
-struct Line { uintptr_t at; std::vector<EngineBody::Cell> cells; struct Reading { int first, n; std::string text; }; std::vector<Reading> readings; std::wstring text; std::vector<int> index; int size; unsigned rgb; }; // index: the cell of each character
+struct Line { uintptr_t at; std::vector<EngineBody::Cell> cells; struct Reading { int first, n; std::string text; }; std::vector<Reading> readings; std::wstring text; std::vector<int> index; int size; unsigned rgb, edge; }; // index: the cell of each character
 struct Offsets {
   unsigned lines, linesEnd, typing, shown, cells, cellsEnd, boxes, boxesEnd, pad, ink, middleX, middleY, projection, changed;
-  unsigned scale, vertical, top, gap, rubyHigh, rubyTimes, rowHigh, rowTimes, below, fade, first; // the later builds only; scale: an address
+  unsigned scale, vertical, top, gap, rubyHigh, rubyTimes, rowHigh, rowTimes, below, fade, first, edge; // the later builds only; scale: an address
   bool late() const { return scale != 0; }
   // where the two generations keep what no code names: a string's characters, length and room, a line's readings, a layer's view matrix
   int chars() const { return late() ? 0 : 4; }
@@ -109,7 +109,8 @@ struct Page {
       const uintptr_t cells = Read<DWORD>(l + o.cells), boxes = Read<DWORD>(l + o.boxes);
       if (!s || Read<DWORD>(l + o.cellsEnd) - cells != (DWORD)n * CellBytes || Read<DWORD>(l + o.boxesEnd) - boxes != (DWORD)n * 16) return false;
       line.text.assign(s, n); const int room = Read<int>(l + o.pad); const float pad = (float)(room + (int)(room * (scale - 1))); std::vector<float> base; if (o.late() && !rows(l, n, &base)) return false; int em = 0; unsigned rgb = 0; std::vector<int> &index = line.index; index.assign(n + 1, 0);
-      { const float *c = (const float *)(l + o.ink); for (int i = 0; i < 3; i++) rgb = rgb << 8 | (unsigned)((c[i] < 0 ? 0 : c[i] > 1 ? 1 : c[i]) * 255 + .5f); }
+      auto hex = [](const float *c) { unsigned v = 0; for (int i = 0; i < 3; i++) v = v << 8 | (unsigned)((c[i] < 0 ? 0 : c[i] > 1 ? 1 : c[i]) * 255 + .5f); return v; };
+      rgb = hex((const float *)(l + o.ink)); line.edge = o.late() && room > 0 && Read<float>(l + o.edge + 12) > 0 ? hex((const float *)(l + o.edge)) : (unsigned)EngineBody::NoColor;
       for (int i = 0; i < n; i++) {
         index[i] = (int)line.cells.size();
         const uintptr_t c = cells + CellBytes * i; if (Read<unsigned char>(c + CellSkip) || s[i] < 0x20) continue;
@@ -157,13 +158,13 @@ struct Page {
     size_t from = had.size(); int part = 0; if (from && all[from - 1].text.size() > had[from - 1].size()) part = all[--from].index[had[from].size()];
     if (from >= all.size()) return;
     // what was written since the layer was last drawn is one message
-    std::vector<EngineBody::Cell> cells; std::vector<Line::Reading> readings; int size = 0; unsigned rgb = 0xffffff;
-    for (size_t i = from; i < all.size(); i++, part = 0) { if (cells.empty()) rgb = all[i].rgb; for (auto r : all[i].readings) if (r.first >= part) { r.first += (int)cells.size() - part; readings.push_back(r); } cells.insert(cells.end(), all[i].cells.begin() + part, all[i].cells.end()); if (all[i].size > size) size = all[i].size; }
+    std::vector<EngineBody::Cell> cells; std::vector<Line::Reading> readings; int size = 0; unsigned rgb = 0xffffff, edge = EngineBody::NoColor;
+    for (size_t i = from; i < all.size(); i++, part = 0) { if (cells.empty()) rgb = all[i].rgb, edge = all[i].edge; for (auto r : all[i].readings) if (r.first >= part) { r.first += (int)cells.size() - part; readings.push_back(r); } cells.insert(cells.end(), all[i].cells.begin() + part, all[i].cells.end()); if (all[i].size > size) size = all[i].size; }
     had.clear(); for (const Line &l : all) had.push_back(l.text); if (cells.empty()) return;
     if (!size) size = (int)cells[0].w * 2;
     message++;
     for (const auto &r : readings) if (r.n < 100) Msg::Log("ToMe_DRAWRUN engine=advhd ruby=%u at=%d n=%d text=%s", message, r.first, r.n, r.text.c_str());
-    EngineBody::Say("advhd", "body", message, cells, 0, w, h, size, rgb);
+    EngineBody::Say("advhd", "body", message, cells, 0, w, h, size, rgb, (size_t)-1, edge);
   }
   // some layer was drawn: ours, when the game goes on without it, is off the screen, however slowly the game draws (BodyAway.h)
   void alive(DWORD now) {
@@ -245,7 +246,7 @@ static bool LocateSeh() { __try { return Locate(); } __except (EXCEPTION_EXECUTE
 static bool Install() {
   auto f = [&](const char *n) { return Sig.f.get(n); };
   State.o = {f("lines"), f("linesEnd"), f("typing"), f("shown"), f("cells"), f("cellsEnd"), f("boxes"), f("boxesEnd"), f("pad"), f("ink"), f("middleX"), f("middleY"), f("projection"), f("changed"),
-             f("scale"), f("vertical"), f("top"), f("gap"), f("rubyHigh"), f("rubyTimes"), f("rowHigh"), f("rowTimes"), f("below"), f("fade"), f("first")}; State.vtable = Sig.vtable;
+             f("scale"), f("vertical"), f("top"), f("gap"), f("rubyHigh"), f("rubyTimes"), f("rowHigh"), f("rowTimes"), f("below"), f("fade"), f("first"), f("edge")}; State.vtable = Sig.vtable;
   const struct { unsigned at; void *to; void **was; } hooks[] = {{Sig.add, Sig.late ? (void *)&OnLateAdd : (void *)&OnAdd, &AddLine}, {Sig.base, Sig.late ? (void *)&OnLateLayer : (void *)&OnLayer, Sig.late ? (void **)&LateLayer : (void **)&DrawLayer}, {Sig.draw, Sig.late ? (void *)&OnLateText : (void *)&OnText, Sig.late ? (void **)&LateText_ : (void **)&DrawText_}};
   for (const auto &h : hooks) if (MH_CreateHook((void *)(uintptr_t)h.at, h.to, h.was) != MH_OK) return false;
   for (const auto &h : hooks) if (MH_EnableHook((void *)(uintptr_t)h.at) != MH_OK) { for (const auto &u : hooks) MH_DisableHook((void *)(uintptr_t)u.at); return false; }

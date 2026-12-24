@@ -35,8 +35,8 @@ template <class C, class Out> void Records(const char *engine, const char *kind,
     out(head + pens + " text=" + text);
   }
 }
-inline void Say(const char *engine, const char *kind, unsigned message, const std::vector<Cell> &cells, size_t from, int width, int height, long size, unsigned rgb, size_t to = (size_t)-1) {
-  char color[12] = "-"; if (rgb != NoColor) sprintf_s(color, "ff%06x", rgb & 0xffffff);
+inline void Say(const char *engine, const char *kind, unsigned message, const std::vector<Cell> &cells, size_t from, int width, int height, long size, unsigned rgb, size_t to = (size_t)-1, unsigned edge = NoColor) { // edge: the colour of the outline round them
+  char color[32] = "-"; if (rgb != NoColor) sprintf_s(color, edge == NoColor ? "ff%06x" : "ff%06x edge=%06x", rgb & 0xffffff, edge & 0xffffff);
   Records(engine, kind, message, cells, from, to, width, height, size, color, [](const std::string &record) { Msg::Log("%s", record.c_str()); });
 }
 inline void Cleared(const char *engine, unsigned message) { Msg::Log("ToMe_DRAWRUN engine=%s cleared=%u", engine, message); }

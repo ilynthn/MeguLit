@@ -38,6 +38,15 @@ test('一句两行：每个字画在引擎排的位置，读音跟着自己的�
  feed(g,`body=3 at=0 ${at}${row(2,140,596)} text=朝。`);assert.deepEqual(g.page().lines.map(l=>l.text),['朝。']);
 });
 
+test('深色字白描边的游戏：阅读层照游戏的字色和描边画，不换成自己的白字黑边',t=>{
+ const g=live(t,UNSEEDED);
+ feed(g,`body=1 at=0 canvas=1280,720 size=24 color=ff36100e edge=ffffff pen=${row(2,140,596)} text=夜。`);
+ const line=g.sent.find(m=>m.type==='textPlace'),G=require('../web/reader/modules/game-style.js');
+ globalThis.MeguLitProfile={get:(k,d)=>k.split('.').reduce((o,n)=>o?.[n],UNSEEDED)??d};t.after(()=>{delete globalThis.MeguLitProfile;});
+ const paint=G.linePaint(G.clean({}),line.text,line.color,{fill:line.color,look:line.look});
+ assert.equal(paint?.color,'#36100e');assert.match(paint.edge,/^#ffffff/);
+});
+
 test('桥转发的记录走到阅读层',async t=>{
  assert.deepEqual(await throughBridge(t,UNSEEDED,[P+`body=1 at=0 ${at}${row(2,140,596)} text=夜。`]),['夜。']);
 });

@@ -65,7 +65,7 @@ function load(buf){
 const image=g=>{const va=g.va,mem=Buffer.alloc(g.size);for(const [a,hex] of g.segments)Buffer.from(hex,'hex').copy(mem,a-va);return {va,mem,text:g.text,textSize:g.textSize};};
 const read=()=>fs.existsSync(JSON_FILE)?JSON.parse(fs.readFileSync(JSON_FILE,'utf8')):{note:'AdvHD text layer (tools/engine-sigs/advhd-body.cjs): the ranges that decide, static, read only',games:{}};
 function header(fx=read()){
- const id=n=>n.replace(/-/g,'_'),FIELDS=['lines','linesEnd','typing','shown','cells','cellsEnd','boxes','boxesEnd','pad','ink','middleX','middleY','projection','changed',/* the later builds' only: 0 */'scale','vertical','top','gap','rubyHigh','rubyTimes','rowHigh','rowTimes','below','fade','first'];
+ const id=n=>n.replace(/-/g,'_'),FIELDS=['lines','linesEnd','typing','shown','cells','cellsEnd','boxes','boxesEnd','pad','ink','middleX','middleY','projection','changed',/* the later builds' only: 0 */'scale','vertical','top','gap','rubyHigh','rubyTimes','rowHigh','rowTimes','below','fade','first','edge'];
  const out=['// generated from validation/fixtures/engine-sigs/advhd-body.json (tools/engine-sigs/advhd-body.cjs header)','#pragma once','struct AdvhdWindow{unsigned va;const char*hex;};'];
  for(const [n,g] of Object.entries(fx.games)){out.push('static const AdvhdWindow AdvhdBody_'+id(n)+'[]={',g.segments.map(s=>' {'+s[0]+',"'+s[1]+'"}').join(',\n')+'};','static const unsigned AdvhdSites_'+id(n)+'[][2]={'+g.expect.sites.map(s=>'{'+s+'}').join(',')+'};');}
  out.push('static const char *const AdvhdFields[]={'+FIELDS.map(f=>'"'+f+'"').join(',')+'};');

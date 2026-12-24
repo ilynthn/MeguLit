@@ -93,8 +93,8 @@ static const AdvhdWindow AdvhdBody_advhd_late[]={
  {6172895,"002e3f41564c6179657242617365404000"},
  {6172951,"002e3f415643546578744c61796572404000"}};
 static const unsigned AdvhdSites_advhd_late[][2]={{4925578,0},{4830569,0},{4830569,0},{4852096,0},{4837529,0},{4622226,0},{4851614,0},{4925003,0},{4925003,0},{4925003,0},{4553926,1},{4555584,1},{4557701,2},{4671768,4},{4673032,2},{4675623,1},{4705431,4},{4959513,0}};
-static const char *const AdvhdFields[]={"lines","linesEnd","typing","shown","cells","cellsEnd","boxes","boxesEnd","pad","ink","middleX","middleY","projection","changed","scale","vertical","top","gap","rubyHigh","rubyTimes","rowHigh","rowTimes","below","fade","first"};
-struct AdvhdBodyGame{const char*name;unsigned va,size,text,textSize;const AdvhdWindow*w;int n;unsigned vtable,draw,base,add;const unsigned(*sites)[2];int ns;unsigned f[25];};
+static const char *const AdvhdFields[]={"lines","linesEnd","typing","shown","cells","cellsEnd","boxes","boxesEnd","pad","ink","middleX","middleY","projection","changed","scale","vertical","top","gap","rubyHigh","rubyTimes","rowHigh","rowTimes","below","fade","first","edge"};
+struct AdvhdBodyGame{const char*name;unsigned va,size,text,textSize;const AdvhdWindow*w;int n;unsigned vtable,draw,base,add;const unsigned(*sites)[2];int ns;unsigned f[26];};
 static const AdvhdBodyGame AdvhdBodyGames[]={
- {"natsuiro-recipe",4194304,1421256,4198400,1208506,AdvhdBody_natsuiro_recipe,37,5488884,5034496,4765424,5036848,AdvhdSites_natsuiro_recipe,11,{812,816,380,384,528,532,552,556,320,272,248,252,180,824,0,0,0,0,0,0,0,0,0,0,0}},
- {"advhd-late",4194304,1985860,4198400,1715477,AdvhdBody_advhd_late,51,6033484,5142176,4784960,5144336,AdvhdSites_advhd_late,18,{696,700,332,336,412,416,424,428,272,216,252,256,184,708,6152396,128,364,184,188,268,400,264,388,352,712}}};
+ {"natsuiro-recipe",4194304,1421256,4198400,1208506,AdvhdBody_natsuiro_recipe,37,5488884,5034496,4765424,5036848,AdvhdSites_natsuiro_recipe,11,{812,816,380,384,528,532,552,556,320,272,248,252,180,824,0,0,0,0,0,0,0,0,0,0,0,0}},
+ {"advhd-late",4194304,1985860,4198400,1715477,AdvhdBody_advhd_late,51,6033484,5142176,4784960,5144336,AdvhdSites_advhd_late,18,{696,700,332,336,412,416,424,428,272,216,252,256,184,708,6152396,128,364,184,188,268,400,264,388,352,712,280}}};
