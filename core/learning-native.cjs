@@ -197,7 +197,7 @@ class LocalLearning{
      readings, and the result is kept under the key of the readings it was made with */
   const game=found();
   const own=names?unknownNames(this.withNames(gameTokens(plain,game))):plain;
-  const corrected=this.withRuby(contextual(text,this.readings.settle(contextReadings(this.dictionaryWords(numberTokens(own))))));this.keepTokens(keyOf(game),corrected);return corrected;
+  const corrected=this.withRuby(contextual(text,this.readings.settle(contextReadings(numberTokens(this.dictionaryWords(numberTokens(own)),true)))));this.keepTokens(keyOf(game),corrected);return corrected;
  }
  /* SudachiDict tokens for a text as the worker gives them. */
  raw(text,{batch=false}={}){return new Promise((resolve,reject)=>{

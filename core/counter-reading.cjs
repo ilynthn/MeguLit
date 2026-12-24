@@ -64,8 +64,10 @@ function readNumber(n) { const p = numberParts(n); return p.head + p.tail; }
 
 /* gem: last-element kinds that become a small っ before the counter, with the counter's form after it.
    nasal: the counter's form after さん / せん / まん (三本 さんぼん); four: whether よん takes it too (四分 よんぷん).
-   numbers: the forms 4, 7 and 9 take before this counter. exact: whole-number readings. */
-const H = '1,6,8,10,100', K = '1,6,8,10,100', ST = '1,8,10';
+   numbers: the forms 4, 7 and 9 take before this counter. exact: whole-number readings (0時 is れいじ). late: read
+   after JMdict has joined its own words (第一章, 一球入魂), and joined with the number only when the reading is not simply the two
+   after each other (一種類 いっしゅるい, but 三種類 stays 三 + 種類). */
+const H = '1,6,8,10,100', K = '1,6,8,10,100', ST = '1,8,10', KS = '1,6,10,100';
 const COUNTERS = {
   '分': { base: 'ふん', gem: [H, 'ぷん'], nasal: 'ぷん', four: true },
   '本': { base: 'ほん', gem: [H, 'ぽん'], nasal: 'ぼん' },
@@ -80,29 +82,42 @@ const COUNTERS = {
   '階': { base: 'かい', gem: [K, 'かい'], nasal: 'がい' },
   '軒': { base: 'けん', gem: [K, 'けん'], nasal: 'げん' },
   '件': { base: 'けん', gem: [K, 'けん'] },
-  'ヶ月': { base: 'かげつ', gem: [K, 'かげつ'] }, 'か月': { base: 'かげつ', gem: [K, 'かげつ'] },
+  'ヶ月': { base: 'かげつ', gem: [K, 'かげつ'] }, 'ヵ月': { base: 'かげつ', gem: [K, 'かげつ'] }, 'か月': { base: 'かげつ', gem: [K, 'かげつ'] },
   'カ月': { base: 'かげつ', gem: [K, 'かげつ'] }, 'ケ月': { base: 'かげつ', gem: [K, 'かげつ'] }, '箇月': { base: 'かげつ', gem: [K, 'かげつ'] },
   '歳': { base: 'さい', gem: [ST, 'さい'], exact: { 20: 'はたち' } },
   '才': { base: 'さい', gem: [ST, 'さい'] },
   '冊': { base: 'さつ', gem: [ST, 'さつ'] },
   '足': { base: 'そく', gem: [ST, 'そく'], nasal: 'ぞく' },
-  '点': { base: 'てん', gem: [ST, 'てん'] },
+  '点': { base: 'てん', gem: [ST, 'てん'], exact: { 0: 'れいてん' } },
   '頭': { base: 'とう', gem: [ST, 'とう'] },
   '通': { base: 'つう', gem: [ST, 'つう'] },
-  '秒': { base: 'びょう' }, '枚': { base: 'まい' }, '台': { base: 'だい' }, '度': { base: 'ど' }, '番': { base: 'ばん' },
+  '秒': { base: 'びょう' }, '枚': { base: 'まい' }, '台': { base: 'だい' }, '度': { base: 'ど', exact: { 0: 'れいど' } }, '番': { base: 'ばん' },
   '倍': { base: 'ばい' }, '名': { base: 'めい' }, '割': { base: 'わり' }, '話': { base: 'わ' },
   '週間': { base: 'しゅうかん', gem: [ST, 'しゅうかん'] },
   '円': { base: 'えん', numbers: { 4: 'よ' } },
   '年': { base: 'ねん', numbers: { 4: 'よ' } },
   '人': { base: 'にん', numbers: { 4: 'よ' }, exact: { 1: 'ひとり', 2: 'ふたり' } },
-  '時': { base: 'じ', numbers: { 4: 'よ', 7: 'しち', 9: 'く' } },
+  '時': { base: 'じ', numbers: { 4: 'よ', 7: 'しち', 9: 'く' }, exact: { 0: 'れいじ' } },
+  '時半': { base: 'じはん', numbers: { 4: 'よ', 7: 'しち', 9: 'く' }, exact: { 0: 'れいじはん' }, late: true },
+  '分間': { base: 'ふんかん', gem: [H, 'ぷんかん'], nasal: 'ぷんかん', four: true, late: true },
   '時間': { base: 'じかん', numbers: { 4: 'よ', 7: 'しち', 9: 'く' } },
   '月': { base: 'がつ', numbers: { 4: 'し', 7: 'しち', 9: 'く' }, only: n => n >= 1 && n <= 12 },
+  '年間': { base: 'ねんかん', numbers: { 4: 'よ' }, late: true }, '年生': { base: 'ねんせい', numbers: { 4: 'よ' }, late: true },
+  '人組': { base: 'にんぐみ', numbers: { 4: 'よ' }, exact: { 1: 'ひとりぐみ', 2: 'ふたりぐみ' }, late: true },
+  '回戦': { base: 'かいせん', gem: [KS, 'かいせん'], late: true }, '巻': { base: 'かん', gem: [KS, 'かん'], late: true },
+  '曲': { base: 'きょく', gem: [KS, 'きょく'], late: true }, '曲目': { base: 'きょくめ', gem: [KS, 'きょくめ'], late: true },
+  '球': { base: 'きゅう', gem: [KS, 'きゅう'], late: true }, '級': { base: 'きゅう', gem: [KS, 'きゅう'], late: true },
+  '章': { base: 'しょう', gem: [ST, 'しょう'], late: true }, '席': { base: 'せき', gem: [ST, 'せき'], late: true },
+  '食': { base: 'しょく', gem: [ST, 'しょく'], late: true }, '体': { base: 'たい', gem: [ST, 'たい'], late: true },
+  '周': { base: 'しゅう', gem: [ST, 'しゅう'], late: true }, '着': { base: 'ちゃく', gem: [ST, 'ちゃく'], late: true },
+  '種類': { base: 'しゅるい', gem: [ST, 'しゅるい'], late: true }, '羽': { base: 'わ', late: true },
+  '票': { base: 'ひょう', gem: [H, 'ぴょう'], nasal: 'びょう', late: true },
   // The native count: SudachiDict reads 六つ むいつ.
   'つ': { base: 'つ', only: n => n >= 1 && n <= 9, exact: { 1: 'ひとつ', 2: 'ふたつ', 3: 'みっつ', 4: 'よっつ', 5: 'いつつ', 6: 'むっつ', 7: 'ななつ', 8: 'やっつ', 9: 'ここのつ' } },
   /* 一日 is いちにち or ついたち by meaning: ついたち only right after a month (numberTokens). */
   '日': { base: 'にち', numbers: { 7: 'しち', 9: 'く' }, lastFour: 'よっか', exact: { 2: 'ふつか', 3: 'みっか', 4: 'よっか', 5: 'いつか', 6: 'むいか', 7: 'なのか', 8: 'ようか', 9: 'ここのか', 10: 'とおか', 20: 'はつか' } },
 };
+for (const place of ['ヶ所', 'ヵ所', 'か所', 'カ所', 'ケ所', '箇所']) COUNTERS[place] = { base: 'かしょ', gem: [K, 'かしょ'], late: true };
 /* The last element with a small っ: いち いっ, ろく ろっ, はち はっ, (に)じゅう (に)じゅっ, (さんび)ゃく (さんび)ゃっ. */
 function geminated(tail, kind) {
   if (kind === '10') return tail.replace(/じゅう$/, 'じゅっ');
@@ -130,13 +145,48 @@ function counterReading(numberText, counter) {
   return head + tail + rule.base;
 }
 
+const kana = text => String(text || '').replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
+/* 何 before a counter that takes the sound change of さん and まん: 何匹 なんびき, 何軒 なんげん. */
+const HOW_MANY = { '匹': 'びき', '本': 'ぼん', '杯': 'ばい', '発': 'ぱつ', '泊': 'ぱく', '歩': 'ぽ', '階': 'がい', '軒': 'げん', '足': 'ぞく', '票': 'びょう' };
+/* 何分 is なんぷん (minutes), なにぶん (anyhow: 何分、急な話で, 何分慣れないもので) or なんぶん (何分の一). It is minutes only where the words
+   around say so: あと何分, 何分 at the end of the sentence, before a particle or だ, 何分後, or a verb that takes a length of time. */
+const LASTS = new Set(['経つ', 'たつ', '立つ', '待つ', 'かかる', '掛かる', '過ぎる', '耐える', '持つ', 'もつ', '遅れる', '続く', '残る', '寝る', '眠る', '休む', '走る', '歩く', '潜る', '煮る', '茹でる']);
+function minutes(prev, next, after) {
+  if (prev?.surface === 'あと' || prev?.surface === '後') return true;
+  if (!next || /^[。！？!?」』]/.test(next.surface)) return true;
+  if (['後', '前', '間', '何'].includes(next.surface)) return true;
+  const [kind] = next.grammar || [];
+  if (kind === '助詞') return !(next.surface === 'の' && after?.grammar?.[1] === '数詞') && !(next.surface === 'に' && after?.surface === 'も');
+  return kind === '助動詞' || (kind === '動詞' && LASTS.has(next.base_form));
+}
+/* Counts that are no numeral token + counter, as [reading, tokens it takes]. SudachiDict has 一回 as one word read いちかい, which is
+   always いっかい, and reads the counter 話 of an episode number (第一話 だいいちわ) as the noun はなし (第一話が違う is 第一 + 話). */
+function wholeCount(tokens, i) {
+  const at = k => tokens[k] && tokens[k - 1] && (!Number.isInteger(tokens[k - 1].end) || tokens[k - 1].end === tokens[k].start) ? tokens[k] : null;
+  const token = tokens[i], prev = at(i) && tokens[i - 1], next = at(i + 1), after = next && at(i + 2);
+  if (!token || token.readingSource) return null;
+  if (token.surface === '一回') return ['いっかい', 1];
+  if (token.surface === '話') return /^第[一二三四五六七八九十]+$/.test(prev?.surface || '') && !/^(?:が[違合通]|にな)/.test((next?.surface || '') + (after?.surface || '')) ? ['わ', 1] : null;
+  if (token.surface === '何分') return minutes(prev, next, after) ? ['なんぷん', 1] : null;
+  if (token.surface !== '何' || !next || next.readingSource) return null;
+  if (next.surface === '分') return minutes(prev, after, after && at(i + 3)) ? ['なんぷん', 2] : null;
+  const form = HOW_MANY[next.surface];
+  return form && form !== kana(next.reading) ? ['なん' + form, 2] : null;
+}
+
 /* Tokens with numbers read by value and a number + counter joined into one word (readingSource 'number'), so furigana,
    the speech button and cards share one reading. The pieces stay as subtokens for dictionary lookup; the UniDic accent of
    the pieces does not fit the word, so speech estimates it. A numeral is a 数詞 token, or plain digits without part of
    speech. Tokens already read here pass through unchanged. A kanji numeral without a counter keeps the tokenizer's
    reading, which knows the native counts (六つ むっつ, 三日月 みかづき). */
 const isNumeral = t => typeof t?.surface === 'string' && t.readingSource !== 'name' && t.readingSource !== 'game' && (Array.isArray(t.grammar) ? t.grammar[1] === '数詞' : /^[0-9０-９,，]+$/.test(t.surface)) && parseNumber(t.surface) !== null;
-function numberTokens(tokens) {
+function join(token, next, reading) {
+  const word = token.surface + next.surface;
+  return { ...token, surface: word, reading, base_form: word, normalized: word, end: Number.isInteger(next.end) ? next.end : token.end,
+    pitch: [], lexeme: null, reading_ambiguous: false, subtokens: [token, next], readingSource: 'number' };
+}
+/* Run twice (LocalLearning.tokenize): before the JMdict words are joined, and with late for the rest after it. */
+function numberTokens(tokens, late = false) {
   if (!Array.isArray(tokens)) return tokens;
   const out = [];
   const zero = t => /^[〇零]$/.test(t?.surface || '') && t?.grammar?.[1] === '数詞';
@@ -144,21 +194,26 @@ function numberTokens(tokens) {
     const token = tokens[i], next = tokens[i + 1];
     // A score or a match-up: SudachiDict reads ０対２ and 5対5 with 対 as the pair counter ツイ (一対の).
     if (token?.surface === '対' && (isNumeral(tokens[i - 1]) || zero(tokens[i - 1])) && (isNumeral(next) || zero(next))) { out.push({ ...token, reading: 'たい', pitch: [], lexeme: null, readingSource: 'number' }); continue; }
+    const joins = typeof next?.surface === 'string' && next.readingSource !== 'game' && (!Number.isInteger(token?.end) || token.end === next.start);
+    const whole = late && wholeCount(tokens, i);
+    if (whole) {
+      if (whole[1] === 2) out.push(join(token, tokens[++i], whole[0]));
+      else out.push({ ...token, reading: whole[0], pitch: [], lexeme: null, readingSource: 'number' });
+      continue;
+    }
     const plain = isNumeral(token), value = plain ? parseNumber(token.surface) : token?.grammar?.[1] === '数詞' ? placed(token.surface) : null;
-    if (value === null || token.readingSource === 'number') { out.push(token); continue; }
-    const touching = typeof next?.surface === 'string' && next.readingSource !== 'game' && (!Number.isInteger(token.end) || token.end === next.start);
+    if (value === null || (token.readingSource === 'number' && (!late || token.subtokens))) { out.push(token); continue; }
     /* 分 of a fraction or a tenth is ぶ: 3分の1 さんぶんのいち, 八分咲き はちぶざき. */
-    const after = tokens[i + 2], tenth = touching && next.surface === '分' && (after?.surface === 'の' && isNumeral(tokens[i + 3]) ? 'ぶん' : /^咲/.test(after?.surface || '') ? 'ぶ' : '');
+    const after = tokens[i + 2], tenth = joins && next.surface === '分' && (after?.surface === 'の' && isNumeral(tokens[i + 3]) ? 'ぶん' : /^咲/.test(after?.surface || '') ? 'ぶ' : '');
     /* The first of a month (四月一日, 4月1日) is ついたち; 一日 on its own or after a month-count (1ヶ月1日) stays いちにち. */
     const last = out[out.length - 1], isMonth = last?.readingSource === 'number' && (Array.isArray(last.subtokens) && last.subtokens.length > 1 ? last.subtokens[1]?.surface === '月' : /月$/.test(last.surface || '') && !/[ヶヵかカケ箇個]月$/.test(last.surface || ''));
-    const firstOfMonth = touching && next.surface === '日' && value === 1 && isMonth && (!Number.isInteger(last.end) || last.end === token.start);
-    const joined = firstOfMonth ? 'ついたち' : tenth ? readNumber(value) + tenth : touching ? counterReading(plain ? token.surface : String(value), next.surface) : '';
+    const firstOfMonth = joins && next.surface === '日' && value === 1 && isMonth && (!Number.isInteger(last.end) || last.end === token.start);
+    let joined = firstOfMonth ? 'ついたち' : tenth ? readNumber(value) + tenth : joins ? counterReading(plain ? token.surface : String(value), next.surface) : '';
+    /* 十分間に合う and 十分間違い are じゅうぶん + 間 (SudachiDict splits them 十 + 分間 + に, 違い). */
+    if (joined && COUNTERS[next.surface]?.late && (!late || joined === kana(token.reading) + kana(next.reading) || (token.surface + next.surface === '十分間' && /^[に違合]/.test(after?.surface || '')))) joined = '';
     if (!joined && !(plain && /[0-9０-９〇零]/.test(token.surface))) { out.push(token); continue; }
     if (joined) {
-      const word = token.surface + next.surface;
-      out.push({ ...token, surface: word, reading: joined, base_form: word, normalized: word, end: Number.isInteger(next.end) ? next.end : token.end,
-        pitch: [], lexeme: null, reading_ambiguous: false, subtokens: [token, next], readingSource: 'number' });
-      i++; continue;
+      out.push(join(token, next, joined)); i++; continue;
     }
     out.push({ ...token, reading: readNumber(value), pitch: [], lexeme: null, readingSource: 'number' });
   }
