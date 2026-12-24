@@ -58,8 +58,8 @@ test('a short causative is looked up as the verb it is made from',async()=>{
   const r=await click(text),m=r.morphology;
   assert.deepEqual([r.surface,r.entries[0]?.id,m.base,m.forms,m.rules[0],m.wordClass,m.ambiguity],[text,id,base,forms,rule,wordClass,''],text);
  }
- assert.deepEqual((await click('持たされて')).morphology.rules,['つ→た＋す→さ＋れる','去る＋て'],'て follows れる');
- assert.equal((await click('持たされない')).morphology.rules[1],'去る＋ない');
+ assert.deepEqual((await click('持たされて')).morphology.rules,['つ→た＋す→さ＋れる','れる→れ＋て'],'て follows れる');
+ assert.equal((await click('持たされない')).morphology.rules[1],'れる→れ＋ない');
  assert.deepEqual((await click('笑わそう')).morphology.forms,['使役形','意志形']);
  assert.equal((await click('行かして')).morphology.rules[1],'す→し＋て','行かす is conjugated as a verb in す, without the exception of 行く');
  assert.equal((await click('食べさす','en')).morphology.wordClass,'Ichidan verb (class 2)');
