@@ -29,6 +29,21 @@ for(const engine of ENGINES){
   for(const other of ['Wolf RPG','LiveMaker','GetGlyphOutlineA','TextOutA','Malie5','malie_6','NeXAS5'])assert.equal(skip.test(other),true,other);
  });
 
+ test(`${engine}：别的钩子先交出同一句、又能写回，也不抢着用它：等引擎侧自己的那条`,()=>{
+  const {HookControl}=require('../core/hook-control.cjs'),picked=[];
+  const run=(layout,threads)=>{
+   const hooks=bridge(unseeded(engine,layout),{state:{hookThreads:threads},gamePid:()=>1,configure(){},select:id=>picked.push(id)});
+   const state={bound:true,coverEnabled:true,processName:'game',hookThreads:threads};
+   const control=new HookControl({state,hooks,preferences:{hookAutoStart:true,hookHide:true,hookProfile:'read'},send(){},notify(){},save(p){this.preferences=p;}});
+   control.running=true;control.apply();return hooks.preferredThread;
+  };
+  const other={id:'1:2:0',code:'ENHQ4@1000:game.exe',name:'EmbedOther',embeddable:true,sample:'朝が来た。'};
+  const own={id:'9:0:0',code:'HVXN0@2000:hook.dll',name:'MeguLitBody',embeddable:true,hideOnly:true,sample:'朝が来た。'};
+  assert.equal(run(true,[other]),undefined);
+  assert.equal(run(true,[other,own]),own.id);
+  assert.equal(run(false,[other]),other.id);
+ });
+
  test(`${engine}：有种子的游戏照旧用原来的文本流，不会自动换到引擎侧自己的那条`,()=>{
   const seeded=Profiles.profileFor({engine,exe:'D:/g/Known.exe',officialGame:{source:{scriptReading:true}}});
   assert.doesNotMatch(seeded.layers,/engine-uncalibrated/);
