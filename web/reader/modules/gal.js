@@ -462,7 +462,9 @@
         /* the room is measured between the rows' font boxes: a box can be taller than its font (2026-12-22 TyranoScript: 27 px text on
            34 px boxes left 5 px between the boxes and 12 px between the text) */
         const cur = rows[rowIndex], fill = cur?.height > 0 && cur.em > 0 ? Math.min(1, cur.em / cur.height) : 1;
-        const own = previous ? previous.bottom : -Infinity, above = Math.max(own, placed ? bridge.placedRowAbove?.(glyph.top, glyph.height, fill) ?? -Infinity : -Infinity);
+        /* 2026-12-25 (640x480, 20 px boxes on 33 px rows: 10.1 px readings became 9.7 px when the row above them was typed):
+           the game's own places say where the row above ends. The characters on the screen are asked only without them */
+        const drawn = placed ? bridge.placedRowAbove?.(glyph.top, glyph.height, fill) : null, above = drawn ?? (previous ? previous.bottom : -Infinity);
         const slack = glyph.height * .04, low = above - slack + Math.max(1, strokeGap), high = glyph.top + glyph.height * (1 - fill) / 2 + slack;
         if (Number.isFinite(above) && boxTop - (lift + font) * scaleY < low) {
           /* never the whole room (2026-12-24, 22 px text on 35 px rows: a 12 px reading in 13 px read as part of the row above): a

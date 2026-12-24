@@ -1109,7 +1109,7 @@
      a box its font takes (a box taller than its font leaves room the reading can take) */
   b.placedRowAbove = (top, height, fill = 1) => {
     if (!page?.lines?.length) return null;
-    const map = mapper(page.client);
+    const map = pageMap();
     let bottom = null;
     /* over: the lower edge of the row the game draws itself right above the line (a name on a layer of its own) */
     for (const l of page.lines) {
