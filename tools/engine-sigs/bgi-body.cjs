@@ -57,11 +57,12 @@ function layerOf(b,at){
  }
  return -1;
 }
-/* the places that empty a whole text layer: lea r,[window+LAYER] ; xor edx,edx ; call -> offsets of the lea */
+/* the places that empty a whole text layer: lea r,[window+LAYER] ; xor edx,edx (xor ecx,ecx in the 2015 build) ; call -> offsets of the lea */
 function clears(b,layer){
- const out=[];
- for(let i=0;i+13<b.length;i++)if(b[i]===0x8d&&(b[i+1]>>6)===2&&(b[i+1]&7)!==4&&b.readInt32LE(i+2)===layer&&(b[i+6]===0x33||b[i+6]===0x31)&&b[i+7]===0xd2&&b[i+8]===0xe8)out.push(i);
- return out;
+ const by=colour=>{const out=[];
+  for(let i=0;i+13<b.length;i++)if(b[i]===0x8d&&(b[i+1]>>6)===2&&(b[i+1]&7)!==4&&b.readInt32LE(i+2)===layer&&(b[i+6]===0x33||b[i+6]===0x31)&&b[i+7]===colour&&b[i+8]===0xe8)out.push(i);
+  return out;};
+ const edx=by(0xd2);return edx.length?edx:by(0xc9);
 }
 /* code: Buffer of the code section, va: its address -> {draw, layer, display, clears:[va], calls:[va] of the typewriters' calls of Draw, update, plane}; null unless one Draw serves every typewriter */
 function find(code,va){
