@@ -35,6 +35,21 @@ function causativeRoot(base,listed){
  const head=chars.slice(0,-2).join('');if(listed(head+end,'Godan verb'))return head+end;
  return chars.at(-2)==='さ'&&listed(head+'る','Ichidan verb')?head+'る':'';
 }
+/* Several words in kana are looked up as one word only where the dictionary means those words. The particles and auxiliaries among them
+   show it: they are written in its spelling too (すぐ and に in 直ぐに, なに and か in 何か), or the entry is a phrase of them (のに, かもしれない).
+   Otherwise it only sounds alike: は and どう of 俺はどうすれば is not 波動, さん and が not 山河, な, の and か not 七日. */
+const CLOSED=new Set(['助詞','助動詞']),PHRASE=/^(?:expressions|conjunction|particle|auxiliary|copula)/,PHRASES=new Set(['つつある','でもある','じゃーね','あっての']);
+const closedWord=t=>CLOSED.has(t.pos)||t.grammar?.[1]==='助動詞語幹';
+/* those also written in kanji: これだけ 此れ丈, それほど 其れ程 */
+const SMALL_KANJI={だけ:'丈',ほど:'程',ぐらい:'位',くらい:'位',まで:'迄',よう:'様',ばかり:'許り',きり:'切り'};
+function meansWords(entry,key,run){
+ const pos=entry?.pos||[],small=run.filter(closedWord);
+ if(!small.length||pos.some(p=>PHRASE.test(p))||PHRASES.has(key))return true;
+ const written=(entry.spellings||[]).map(kana);
+ if(written.length)return written.some(s=>small.every(t=>[t.surface,t.base_form,SMALL_KANJI[t.surface]].some(k=>k&&s.includes(kana(k)))));
+ /* an entry in kana only: どちらか, そんなん, えっと, but not もんじゃ, the dish, of もん and じゃ */
+ return !closedWord(run[0])&&(['代名詞','連体詞'].includes(run[0].pos)||!pos.every(p=>/^(?:noun|suffix)/.test(p)));
+}
 class LocalLearning{
  constructor(folder,onStatus=()=>{}){this.folder=folder;this.onStatus=onStatus;this.pending=new Map();this.serial=0;this.cache=new Map();this.readings=defaultReadingResolver();this.names=new Map();this.progress={stage:this.installed()?'ready':'idle',percent:this.installed()?100:null};}
  python(){const layout=require('./layout.cjs');if(process.platform==='darwin')return require('./macos-reading.cjs').python(layout.root);return fs.existsSync(layout.python)?layout.python:'python.exe';}
@@ -430,7 +445,7 @@ class LocalLearning{
   if(!ids.length)for(const key of keys){ids=this.index.get(key)||[];if(ids.length)break;}
   else{const written=keys.find(k=>/^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u.test(k));if(written)homophones=sameKana(written).filter(id=>!ids.includes(id)&&!lemma.includes(id));}
   /* a particle or an auxiliary (で, でし, に) is never the noun that only sounds alike (出, 弟子, 荷): the entries of its own class lead */
-  const closed=['助詞','助動詞'].includes(token.pos),fits=e=>!closed||(e.pos||[]).some(p=>/particle|auxiliary|copula/.test(p))?0:1;
+  const closed=['助詞','助動詞'].includes(token.pos),fits=e=>(token.run?meansWords(e,token.base_form,token.run):!closed||(e.pos||[]).some(p=>/particle|auxiliary|copula/.test(p)))?0:1;
   /* an inflected word is read as its dictionary form is: 回転を止めた (とめ) headed the card with 止める やめる, 鈍く (にぶく) with 遅い */
   const read=new Set([kana(token.reading||''),baseReading(token)]),order=list=>[...list].sort((a,b)=>{
    const left=this.byId.get(a),right=this.byId.get(b),match=e=>e.readings.some(r=>read.has(kana(r)))?0:1;
@@ -533,7 +548,8 @@ class LocalLearning{
   const lemmaOf=(run)=>{const last=run[run.length-1],base=last.base_form||last.surface;return run.slice(0,-1).map(t=>t.surface).join('')+base;};
   if(command==='lookup_at_position'&&group){const index=groups.indexOf(group);let best=group;for(let a=Math.max(0,index-5);a<=index;a++){if(blankGroup(groups[a]))continue;let surface='',parts=[],run=[];for(let z=a;z<Math.min(groups.length,a+8);z++){const t=groups[z];if(z>a&&groups[z-1].end!==t.start&&[...text].slice(groups[z-1].end,t.start).join('').trim()||t.pos==='補助記号')break;if(blankGroup(t))continue;surface+=t.surface;run.push(t);parts.push(...(t.parts||[t]));if(surface.length>60)break;
     if(z<index||surface.length<=best.surface.length||dayAndWa(surface,groups[z+1]))continue;const key=this.index.has(surface)?surface:run.length>1&&this.index.has(lemmaOf(run))?lemmaOf(run):'';if(!key)continue;
-    const readings=[...new Set(this.index.get(key).flatMap(id=>this.byId.get(id).readings))];best={...groups[a],derived_from:undefined,derivation:undefined,start:groups[a].start,end:t.end,surface,base_form:key,normalized:key,reading:readings.length===1?readings[0]:parts.map(p=>p.reading||'').join(''),parts:parts.slice(),aux:[]};}}group=best;}
+    const words=run.slice();if(!this.index.get(key).some(id=>meansWords(this.byId.get(id),key,words)))continue;
+    const readings=[...new Set(this.index.get(key).flatMap(id=>this.byId.get(id).readings))];best={...groups[a],derived_from:undefined,derivation:undefined,start:groups[a].start,end:t.end,surface,base_form:key,normalized:key,reading:readings.length===1?readings[0]:parts.map(p=>p.reading||'').join(''),parts:parts.slice(),aux:[],run:words};}}group=best;}
   if(command==='lookup_at_position'&&Number(args.skip)>0)return null;
   if(command==='lookup_at_position'&&group){const found=make(group);if(found.entries.length)return found;
    /* the clicked word and what follows it up to punctuation or a blank (舐め｜ん｜な｜し): the longest reading that covers the click */
