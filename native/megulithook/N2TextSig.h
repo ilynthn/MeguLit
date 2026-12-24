@@ -40,6 +40,10 @@
 //       imul edx,[eax+H]; mov eax,[eax+BITS]; push edx; push eax; call wipe; mov ecx,[esp+..]; mov ecx,[ecx+OS]; add esp,8; call dirty
 //   no draw of its own for a text block: the object draw routine (cdecl, 0x444fb0) sends every object to its blit routine
 //   no vertical text
+//
+// A frame ends the same way in both, 0x48ab40 and 0x472400 (jumped to): shown when something was blitted, then the dirty box is empty again:
+//       cmp [BLT],0; je +6; call [present]; or eax,-1; mov [BOTTOM],eax; mov [RIGHT],eax; mov [TOP],eax; mov [LEFT],eax; mov [BLT],0; jmp
+//   A picture the script takes of the screen (a save thumbnail) is composed too, but nobody shows it and it does not end here.
 // Nothing is an absolute address. A build whose routines have another shape matches nothing and the observer stays off.
 #pragma once
 #include <cstdint>
@@ -60,6 +64,8 @@ struct Result {
   // the engine of 2008: reveal takes the object in eax, block is the draw of every object (cdecl), there is no clear and no vertical;
   // asked: the layout's own request for a page clear, not negative while it stands
   bool flat = false; std::uint32_t asked = 0;
+  // the end of a frame; the addresses of its "something was blitted" and of its dirty box (left, top, right, bottom), the only part of the screen it changes
+  std::uint32_t frame = 0, blitted = 0, box = 0;
   // the address of the engine's own flag: the player has erased the text window (space, right click)
   std::uint32_t erased = 0;
   // the address of the engine's own state: 190h while a menu, the backlog or a dialog of the game has the screen and the script waits
@@ -89,6 +95,7 @@ static const char STEP2[] = "83 ec ?? 53 55 56 8b 74 24 ?? 8b 9e ?? ?? ?? ?? 33 
 static const char LOGGED2[] = "39 6b ?? 0f 85 ?? ?? ?? ?? 39 6b ?? 0f 84 ?? ?? ?? ?? 81 3d ?? ?? ?? ?? 90 01 00 00";
 static const char FLATREVEAL[] = "53 56 57 8b f8 8b b7 ?? ?? ?? ?? 8b 46 ?? 8b c8 6b c9 ?? 83 bc 86 ?? ?? ?? ?? 00 8d 9c 31 ?? ?? ?? ?? 7c ?? 8b 96 ?? ?? ?? ?? 52 e8 ?? ?? ?? ?? 83 c4 04 "
                                  "8b 43 ?? 8b 48 ?? 8b 50 ?? 8b 40 ?? 55 51 8b 8e ?? ?? ?? ?? 52 8b 96 ?? ?? ?? ?? 50 51 ff d2 8b 43 ?? 8b 48 ?? 8b 69 ?? 8b 49 ?? 8b 97";
+static const char FRAME[] = "83 3d ?? ?? ?? ?? 00 74 06 ff 15 ?? ?? ?? ?? 83 c8 ff a3 ?? ?? ?? ?? a3 ?? ?? ?? ?? a3 ?? ?? ?? ?? a3 ?? ?? ?? ?? c7 05 ?? ?? ?? ?? 00 00 00 00 e9";
 static const char FLATDRAW[] = "8b 44 24 04 80 78 ?? 00 75 03 33 c0 c3 8b 4c 24";
 static const char FLATOBJECT[] = "83 3d ?? ?? ?? ?? 00 56 8b 74 24 08 74 09 83 be ?? ?? ?? ?? 00 75 ?? 83 be ?? ?? ?? ?? 00 74 ?? 8b 86 ?? ?? ?? ?? 8b 96 ?? ?? ?? ?? 50 "
                                  "8b 86 ?? ?? ?? ?? 8d 8e ?? ?? ?? ?? 51 8b 8e ?? ?? ?? ?? 52 50 ff d1 83 c4 10 85 c0 75 06 89 86";
@@ -142,6 +149,13 @@ inline bool Destructor(const Seg *s, int ns, Result &r) {
   if (U32(h + 37) != r.chars + r.recSprite) { r.why = "layout destructor frees other records"; return false; }
   r.destroy = va; return true;
 }
+inline bool FrameEnd(const Seg *s, int ns, Result &r) {
+  int n = 0; std::uint32_t va = 0; const unsigned char *h = One(s, ns, FRAME, va, n);
+  if (!h) { r.why = n ? "several ends of a frame" : "no end of a frame"; return false; }
+  r.blitted = U32(h + 2); r.box = U32(h + 34);
+  if (U32(h + 40) != r.blitted || U32(h + 29) != r.box + 4 || U32(h + 24) != r.box + 8 || U32(h + 19) != r.box + 12) { r.why = "end of a frame has another shape"; return false; }
+  r.frame = va; return true;
+}
 // the engine of 2008; h: its reveal routine
 inline Result FindFlat(const Seg *s, int ns, const unsigned char *h, std::uint32_t reveal) {
   Result r; int n = 0; std::uint32_t va = 0; r.flat = true;
@@ -181,7 +195,7 @@ inline Result FindFlat(const Seg *s, int ns, const unsigned char *h, std::uint32
   if (U32(h + 47) != r.objSprite) { r.why = "object draw routine reads another object"; return r; }
   if (23 + h[22] != 32 + h[31]) { r.why = "object draw routine has another head"; return r; } // both ways out lead to the same place
   r.block = va; r.erased = U32(h + 2); r.objWindow = U32(h + 16); r.objShown = U32(h + 25); r.objBlit = U32(h + 60);
-  if (!Destructor(s, ns, r)) return r;
+  if (!Destructor(s, ns, r) || !FrameEnd(s, ns, r)) return r;
   r.ok = true; return r;
 }
 inline Result Find(const Seg *s, int ns) {
@@ -233,7 +247,7 @@ inline Result Find(const Seg *s, int ns) {
   if (!h) { r.why = n ? "several page clear routines" : "no page clear routine"; return r; }
   if (U32(h + 2) != r.image) { r.why = "page clear routine wipes another image"; return r; }
   r.clear = va; r.imageW = h[9]; r.imageH = h[17]; r.imageBits = h[20];
-  if (!Destructor(s, ns, r)) return r;
+  if (!Destructor(s, ns, r) || !FrameEnd(s, ns, r)) return r;
   // the page break table: cmp [layout+cur*4+PB],reg; jne +5; cmp [layout+..],reg; jl; mov edi,layout; call clear
   int breaks = 0; std::uint32_t first = 0;
   for (int k = 0; k < ns; k++) for (size_t i = 16; i + 5 <= s[k].n; i++) {

@@ -422,8 +422,12 @@
     /* cover mode: the frame lies under the text, so a reading may reach to the frame's edges instead */
     const frame=bridge.coverFrameBounds?.(),client=!frame&&sentence.closest('.megulit-dialogue-band')&&bridge.gameArea?.(),limitLeft=frame?frame.left:client?Math.max(0,client.left):0;
     const limitRight=frame?frame.right:client?Math.min(window.innerWidth,client.left+client.width):window.innerWidth;
+    /* 2026-12-24 (CHAOS;HEAD: 11 px readings shrank to 6 px in the middle of a sentence, when its second row began to show): while the line
+       is typed the later characters have no box yet, but their words already stand on the game's places. They are measured there, so the one
+       reading size is that of the whole sentence from its first character on */
+    const standing=placed&&chars.find(c=>!c.classList.contains('megulit-unplaced'));
     for(const node of bases){
-      const first=node.firstElementChild,style=getComputedStyle(first),rect=node.getBoundingClientRect(),glyph=first.getBoundingClientRect();
+      const first=node.firstElementChild,waits=standing&&node.offsetWidth>0&&first.classList.contains('megulit-unplaced'),style=getComputedStyle(waits?standing:first),rect=node.getBoundingClientRect(),glyph=waits?rect:first.getBoundingClientRect();
       const baseFont=parseFloat(style.fontSize)||16;
       const trailing=parseFloat(style.letterSpacing)||0,scale=rect.width/(node.offsetWidth||1)||1;
       const spacing=Math.max(-.08,trailing/baseFont),reading=node.__megulitReading || node.dataset.megulitReading;

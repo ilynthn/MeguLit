@@ -25,11 +25,11 @@ static Image Load(const N2TextBuild &build, bool withCaller = true) {
   std::vector<unsigned char> caller(hi - lo, 0x90);
   for (const auto &w : build.caller) if (w.hex) { auto b = Bytes(w.hex); memcpy(caller.data() + (w.va - lo), b.data(), b.size()); }
   if (withCaller) m.data.push_back(caller);
-  for (size_t i = 0; i < m.data.size(); i++) m.segs.push_back({i < 10 ? build.windows[i].va : lo, m.data[i].data(), m.data[i].size()});
+  for (size_t i = 0; i < m.data.size(); i++) m.segs.push_back({i < 11 ? build.windows[i].va : lo, m.data[i].data(), m.data[i].size()});
   return m;
 }
-static int Index(const N2TextBuild &build, unsigned rva) { for (int i = 0; i < 10; i++) if (build.windows[i].va == build.base + rva) return i; return -1; }
-static int Holding(const N2TextBuild &build, unsigned rva) { for (int i = 0; i < 10; i++) if (build.windows[i].hex && build.windows[i].va <= build.base + rva && build.base + rva < build.windows[i].va + strlen(build.windows[i].hex) / 2) return i; return -1; }
+static int Index(const N2TextBuild &build, unsigned rva) { for (int i = 0; i < 11; i++) if (build.windows[i].va == build.base + rva) return i; return -1; }
+static int Holding(const N2TextBuild &build, unsigned rva) { for (int i = 0; i < 11; i++) if (build.windows[i].hex && build.windows[i].va <= build.base + rva && build.base + rva < build.windows[i].va + strlen(build.windows[i].hex) / 2) return i; return -1; }
 int main() {
   for (const auto &build : N2TextBuilds) {
     const bool trial = &build != N2TextBuilds; const unsigned d = trial ? 4 : 0; // the trial's layout has one word less before its records
@@ -40,6 +40,7 @@ int main() {
     Check(r.ok && r.dirty - build.base == build.dirty && r.clear - build.base == build.clear && r.destroy - build.base == build.destroy, "dirty, page clear and destructor");
     Check(r.ok && r.block - build.base == build.block && r.objBlit == 0x126c, "text block draw routine and the object's blit routine");
     Check(r.ok && r.sides == 0x2088 - d, "the font's copies under the glyphs");
+    Check(r.ok && r.frame && r.box == (trial ? 0x5cd9ecu : 0x5dcaf4u) && r.blitted == (trial ? 0x5cd9d8u : 0x5dcae0u), "the end of a frame and its dirty box");
     Check(r.ok && r.erased == (trial ? 0x5c4f68u : 0x5d4068u) && r.objWindow == 0x994 && r.objShown == 0x988, "the erased text window and whether an object is shown");
     Check(r.ok && r.objLayout == 0x1204 && r.objSprite == 0x1200 && r.cur == 0x2c && r.vertical == 0x24, "object and layout fields");
     Check(r.ok && r.stride == 0x54 && r.chars == 0x412c - d && r.capacity == 0x800 && r.rubyChars == 0x2e12c - d, "character records and their capacity");
@@ -105,6 +106,7 @@ int main() {
     Check(r.ok && r.imageW == 8 && r.imageH == 0xc && r.imageBits == 0x28 && r.screenW == 800 && r.screenH == 600, "2008: images and the screen");
     Check(r.ok && !r.sides, "2008: the look is not read");
     Check(r.ok && r.mode == 0x566bb8, "2008: the engine's state");
+    Check(r.ok && r.frame && r.box == 0x56f40c && r.blitted == 0x56f3f8, "2008: the end of a frame and its dirty box");
     auto refused = [&](unsigned rva, int at, unsigned char with, const char *why, const char *what) { Image x = Load(build); int i = Index(build, rva); x.data[i][at] = with; x.segs[i].b = x.data[i].data();
       Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, why), what); };
     refused(build.reveal, 0, 0x90, "no typewriter routine", "2008: another typewriter is refused");
