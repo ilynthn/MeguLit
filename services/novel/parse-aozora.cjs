@@ -72,6 +72,7 @@ function parse(raw, fallbackTitle = '') {
 
   const chapters = [];
   let current = { title: '', paragraphs: [], ruby: [] };
+  let part = '';
   const push = () => {
     if (current.paragraphs.length) chapters.push(current);
   };
@@ -82,7 +83,12 @@ function parse(raw, fallbackTitle = '') {
     if (!line) continue;
     if (heading) {
       push();
-      current = { title: rubyLine(line).text.replace(/（[^）]*）/g, ''), paragraphs: [], ruby: [] };
+      const name = rubyLine(line).text.replace(/（[^）]*）/g, '');
+      /* 大見出し 是部名，底下的 中見出し 才是章：『こころ』的「上　先生と私」下面是 一、二、三……，每部都从 一 数起，章名前带上部名。
+         有的书把书名也写成大見出し，那个不带 */
+      if (heading[0].includes('大見出し')) part = name === title ? '' : name;
+      const inside = part && part !== name;
+      current = { title: inside ? part + '　' + name : name, paragraphs: [], ruby: [] };
       continue;
     }
     const { text, spans } = rubyLine(line);
