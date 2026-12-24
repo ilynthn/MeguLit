@@ -45,6 +45,19 @@ test('选项由引擎报字和位置：阅读层在原位画，译文和注音�
  assert.deepEqual(drawn(),[]);assert.deepEqual(last('placeChoiceBoxes'),[]);
 });
 
+/* 2026-12-24 云端实测 クナド国記（久那土国记）体验版：只有一个选项「はい」，原位画上了，下面没有译文 */
+test('只有一个选项也给译文：阅读层的选项层打开；别的文本流再送一遍、问句晚到，都不收走，引擎说没了才收',t=>{
+ const g=live(t,unseeded(true),{client}),rows=require('../core/engine-text-rows.cjs'),T='ToMe_ENGINE_TEXT engine=cmvs ',emit=g.hook.emit,looked=[];
+ g.hook.locateChoices=o=>looked.push(o);
+ g.hook.emit=m=>{emit(m);if(m.type==='hookGlyphExtra'){const n=g.sent.length;g.place.extras(g.hook.state.hookGlyphExtras);for(const s of g.sent.slice(n))if(s.type==='placeChoiceBoxes')g.hook.choiceBoxes({...s,status:'placed'});}};/* as core/gal-native.cjs */
+ const up=()=>g.hook.state.hookChoices?.items.map(i=>[i.text,i.x0,i.y0,i.x1,i.y1]);
+ rows.receive(g.hook,T+'ev=text role=choice id=o1.0 x=608 y=298 size=32 canvas=1280x720 hidden=1 text=はい');
+ assert.deepEqual(up(),[['はい',608,298,672,330]]);
+ g.hook.auxText({type:'hookAuxText',sourceName:'EmbedCMVS',role:0,text:'はい'});g.hook.requestChoices(0);g.hook.emitSource('準備はいいですか？','live');
+ assert.deepEqual(up(),[['はい',608,298,672,330]]);assert.deepEqual(looked,[]);
+ rows.receive(g.hook,T+'ev=gone id=o1.0');assert.equal(up(),undefined);assert.equal(g.hook.state.hookChoices,null);
+});
+
 test('桥转发的 ready 和正文走到同一条路，第一句就画在引擎报的位置',async t=>{
  assert.deepEqual(await throughBridge(t,unseeded(true),[P+'ready stream=own',P+`body=1 at=0 ${at}${row(2,200,600)} text=夜。`]),['夜。']);
 });
