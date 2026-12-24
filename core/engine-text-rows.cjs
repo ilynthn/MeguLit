@@ -85,7 +85,7 @@ const TRIES=3,AGAIN=2500;
 function readPictures(h,S,tries=TRIES){
  clearTimeout(S.pictureTimer);const all=[...S.pictures.values()];
  if(!all.length||!tries||!require('./engine-body.cjs').asked(h.profile))return;
- S.pictureTimer=setTimeout(()=>{h.readChoicePictures?.(all.map(p=>p.box),all[0].canvas);S.pictureTimer=setTimeout(()=>readPictures(h,S,tries-1),AGAIN);S.pictureTimer.unref?.();},tries===TRIES?60:0);
+ S.pictureTimer=setTimeout(()=>{h.trace?.('choice pictures asked '+JSON.stringify(all.map(p=>p.box)));h.readChoicePictures?.(all.map(p=>p.box),all[0].canvas);S.pictureTimer=setTimeout(()=>readPictures(h,S,tries-1),AGAIN);S.pictureTimer.unref?.();},tries===TRIES?60:0);
  S.pictureTimer.unref?.();
 }
 function picturesRead(h,m){
