@@ -258,6 +258,8 @@ class HookNative{
   if(require('./engine-body.cjs').asked(this.profile)){
    const B=require('./engine-body.cjs'),own=B.ownStream(this.profile,this),stream=own?B.OWN_STREAM:Profiles.loadEngine(this.profile.engine).bodyStream;
    if(stream)profile.bodyStream=stream;
+   const skip=this.profile.hide?.drawsHidden===true&&Profiles.loadEngine(this.profile.engine).bodySkip;
+   if(skip)include('autoSelectSkip',skip,16);
    if(own)delete profile.typedStream;/* whole lines */
    if(own)include('autoSelectSkip','^(?!'+stream+'$)',16);
   }
@@ -2176,6 +2178,9 @@ class HookNative{
   if(this.profile?.source?.drawnOnly!==true||typeof text!=='string'||!text)return;
   const P=this.drawnProof||(this.drawnProof=new (require('./drawn-proof.cjs').DrawnProof)());
   P.saw(text,layer,this.now(),rec?.engine,rec?.line);
+  /* 2026-12-24 (a Majiro game nobody calibrated, cloud run): the lines of its backlog were held and the reader stepped aside for them (undrawn). Back on the line, the
+     engine drew that line again and its text did not come a second time: neither the game nor the reader showed it */
+  if(layer==='engine'&&this.lineUnreadable&&this.state?.hookSource&&require('./drawn-proof.cjs').covers(HookNative.flat(text),HookNative.flat(this.state.hookSource))){this.lineUnreadable=false;this.trace('the engine draws the line read last again: the reader is back');this.notify({hookLineUnreadable:false});}
   const h=P.take(text);if(!h||h.serial!==this.serial)return;
   this.trace('source drawn ('+layer+'): the held line is shown chars='+h.text.length);
   this.deliverSource(h.text,h.origin,'',0,{...h.authority,drawnBy:layer});
@@ -2551,7 +2556,7 @@ class HookNative{
   /* 2026-11-20 core/page-text.cjs: the rest of a sentence that the last line left open with a comma is shown with it, as one sentence */
   const part=text;
   let continues=row?.continuesFrom && row.continuesFrom===this.state.hookScriptId ? this.lastSource.length : authority?.continues&&text.startsWith(this.lastSource) ? this.lastSource.length : 0;
-  /* not when the engine named a new speaker after the last line, nor for an engine whose box holds one sentence (page.textPages false: the box was cleared, the earlier half is gone from the game too), nor when the engine said it cleared the box since (core/engine-body.cjs) */if(paged&&!((this.pageClearedAt||0)>(this.lastSourceAt||0))&&Profiles.get(this.profile,'page.textPages',true)!==false&&!this.filterHookRedraws()&&!(this.speaker&&this.speaker.at>(this.lastSourceAt||0))){const c=this.pageText.continuation(text,this.now());if(c){this.trace('sentence continues the shown line ('+c.continues+' chars before)');text=c.text;continues=c.continues;}}
+  /* not when the engine named a new speaker after the last line, nor for an engine whose box holds one sentence (page.textPages false: the box was cleared, the earlier half is gone from the game too), nor when the engine turned the page since (core/engine-body.cjs) */if(paged&&Profiles.get(this.profile,'page.textPages',true)!==false&&!this.filterHookRedraws()&&!(this.speaker&&this.speaker.at>(this.lastSourceAt||0))&&!require('./engine-body.cjs').turned(this,this.lastSource)){const c=this.pageText.continuation(text,this.now());if(c){this.trace('sentence continues the shown line ('+c.continues+' chars before)');text=c.text;continues=c.continues;}}
   if(higurashi){
    const before=HookNative.flat(this.lastSource),next=HookNative.flat(text);
    if(higurashi.previous&&before&&HookNative.flat(higurashi.previous).startsWith(before)&&next.startsWith(before)&&next.length>before.length)continues=[...before].length;

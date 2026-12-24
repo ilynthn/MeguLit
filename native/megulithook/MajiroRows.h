@@ -317,7 +317,7 @@ namespace MajiroRows
   static void Event(hook_context *ctx, HookParam *, TextBuffer *, uintptr_t *)
   {
     uint32_t code = (uint32_t)ctx->stack[1];
-    if (MajiroBody::Hide && (code==ConsoleClear || code==ConsoleOff || code==PictureBack || code==Reset)) MajiroBody::Clear();
+    if ((MajiroBody::Hide || !MajiroBody::Own.empty()) && (code==ConsoleClear || code==ConsoleOff || code==PictureBack || code==Reset)) MajiroBody::Clear();
     if (!InterlockedCompareExchange(&enabled,0,0)) return;
     int x=0,y=0;
     switch (code)

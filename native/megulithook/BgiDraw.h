@@ -27,6 +27,8 @@
 #include "MinHook.h"
 #include "BgiDrawSig.h"
 #include "BgiBody.h"
+#include "MeguLitGdiHideFlags.h"
+#include "BodyStream.h"
 namespace BgiDraw {
 static void *LinkOriginal = nullptr, *FreeOriginal = nullptr;
 static uintptr_t Image = 0, ImageEnd = 0, LinkAt = 0, FreeAt = 0;
@@ -152,12 +154,17 @@ static bool FindInImage(uintptr_t base) {
     frees += d;
     if (!BgiBody::Found) BgiBody::FindIn(p, n);
   }
+  if (!links && !BgiBody::Found) {
+    sec = IMAGE_FIRST_SECTION(nt);
+    for (int i = 0; i < nt->FileHeader.NumberOfSections && !BgiBody::Found; i++, sec++) if (sec->Characteristics & IMAGE_SCN_MEM_EXECUTE) BgiBody::FindOther((const unsigned char *)(base + sec->VirtualAddress), sec->Misc.VirtualSize);
+    if (BgiBody::Found) { FreeAt = BgiBody::Text + BgiBody::Build.free; Msg::Log("ToMe_DRAWRUN engine=bgi another build: link %p next=%x", (void *)(BgiBody::Text + BgiBody::Build.link), BgiBody::Build.next); return true; }
+  }
   if (links != 1) { Msg::Log("ToMe_DRAWRUN engine=bgi off: %d glyph link matches (want 1)", links); return false; }
   Site = link; LinkAt = link.call; FreeAt = frees == 1 ? freeAt : 0;
   return true;
 }
 static bool Install() {
-  if (Installed) return true;
+  if (Installed || BgiBody::Own) return true; // another generation of the engine has its own hooks (BgiBody.h)
   if (MH_CreateHook((void *)LinkAt, (void *)LinkGate, &LinkOriginal) != MH_OK || MH_EnableHook((void *)LinkAt) != MH_OK) { Msg::Log("ToMe_DRAWRUN engine=bgi off: hook failed at %p", (void *)LinkAt); return false; }
   // without the free hook a text ends when the next one starts (one text late); the record says so
   bool freeOk = FreeAt && MH_CreateHook((void *)FreeAt, (void *)FreeHook, &FreeOriginal) == MH_OK && MH_EnableHook((void *)FreeAt) == MH_OK;
@@ -208,16 +215,21 @@ static bool ReadControl(){
  else{if(!Permitted||RoleCount!=count||std::memcmp(Roles,maps,sizeof Roles)){Epoch++;ResetPending();}std::memcpy(Roles,maps,sizeof Roles);RoleCount=count;Permitted=true;}
  LeaveCriticalSection(&Lock);return allowed;
 }
+static volatile LONG Spoken=0;
 static void RefreshControl(){
  const bool found=BgiBody::Found&&FreeAt;EngineBody::Ready("bgi",found);
  const bool body=found&&EngineBody::Control();
- InterlockedExchange(&BgiBody::Hide,body&&Install()&&BgiBody::Install()?1:0);BgiBody::Return();
- if(ReadControl()&&Install()){EnterCriticalSection(&Lock);if(Permitted)InterlockedExchange(&Observing,1);LeaveCriticalSection(&Lock);}
+ const LONG was=BgiBody::Hide;
+ InterlockedExchange(&BgiBody::Hide,body&&Install()&&BgiBody::Install()?1:0);if(BgiBody::Own&&!was&&BgiBody::Hide)BodyStream::Undrawn("bgi");BgiBody::Return();
+ if(BgiBody::Installed&&BgiBody::Own&&!InterlockedExchange(&Spoken,1)){BgiBody::Voice=BodyStream::Speak;BodyStream::Open();}
+ if(BgiBody::Own&&BgiBody::Hide)MeguLitGdiHide::EngineHides=true; // for good: the backlog is made of the same glyphs, one left blank in the moment the hide goes off or on would be missing from then on
+ if(BgiBody::Own)EngineBody::KeepText=BgiBody::Hide?"BGI":nullptr; // the later builds' stream can write back: blanks there would be laid out in the text's place
+ if(!BgiBody::Own&&ReadControl()&&Install()){EnterCriticalSection(&Lock);if(Permitted)InterlockedExchange(&Observing,1);LeaveCriticalSection(&Lock);}
 }
 static DWORD WINAPI Watch(void *stop){for(;;){RefreshControl();const DWORD wait=BgiBody::Installed?100:2000;if(stop){if(WaitForSingleObject((HANDLE)stop,wait)==WAIT_OBJECT_0)return 0;}else Sleep(wait);}}
 // called from BGI::attach_function; never fails the engine
 static void Arm(uintptr_t imageBase) {
-  EngineBody::Renew();
+  EngineBody::Renew(); InterlockedExchange(&Spoken, 0); InterlockedExchange(&BgiBody::Repeat, 1); // the page that is left out is told to a new bridge
   if (InterlockedExchange(&Armed, 1)) return;
   InitializeCriticalSection(&Lock);
   __try { if (!FindInImage(imageBase)) return; } __except (EXCEPTION_EXECUTE_HANDLER) { return; }

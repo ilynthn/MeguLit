@@ -41,15 +41,18 @@ function skipped(h,line,m){
 module.exports={
  engine:'bgi',
  settings:{source:{scriptSemantics:true}},
- bodyStream:'EmbedBGI:1',/* the message window; the names, options and menus of the same hook are role 0 */
+ bodyStream:'EmbedBGI:1|MeguLitBody',/* the message window; the names, options and menus of the same hook are role 0. The builds of 2007 and 2019 have the layer's own */
+ bodySkip:'^(?:BGI|MultiByteToWideChar|WideCharToMultiByte)$',/* with the message window known, not the dialogue: the glyph hook of 2007 blanks the glyphs the backlog and the
+  restored line are made of, and a font's name went through the conversions last (2026-12-24) */
  /* no seed and no calibration: the message window's glyphs stay undrawn (names, options and the backlog are drawn another way and stay
     the game's) and the engine says where each one goes (native/megulithook/BgiBody.h); a build it does not know is left alone */
  uncalibrated:{draw:{sourceHide:1,engineBody:true,placedRubyFit:true,inkIsText:true},
   hide:{awayWithoutLine:true},
   page:{engineRows:true,reportClear:true,rowContinues:true,newestWaits:true,engineRowsFit:true,pageVerdict:true},
   source:{labelRecheck:true,joinWraps:true}},
- /* only once the engine side found this build's text layout (core/profiles/index.cjs) */
- uncalibratedReady:{hide:{preflight:false,drawsHidden:true,glyphTrial:false}},
+ /* only once the engine side found this build's text layout (core/profiles/index.cjs). engineAlone: the engine keeps every glyph it drew. The
+    font layer blanked the line's characters as the backlog asked for them in its own size, and the backlog went without them (2026-12-24) */
+ uncalibratedReady:{hide:{preflight:false,drawsHidden:true,glyphTrial:false,engineAlone:true}},
  // EmbedBGI can restore a cached picture on BACK without redrawing any
  // text. Compare only the top of the game frame, outside the dialogue box.
  backlogObserver(gal){
