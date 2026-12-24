@@ -190,6 +190,18 @@ test('an engine that rasterises every line again: its glyphs are blanked once th
   const f = first.line(LINES[2]); assert.match(f.visible, /^_+$/, 'the next start hides the first line'); assert.equal(f.placed.text, LINES[2]);
 });
 
+/* 2026-12-24 樟屋敷の物語（樟屋敷物语）, blind test: the bridge tried the hide while the places were still being read. The GDI hide of the hook DLL
+   (MeguLitGdiHide.h Mode) then left characters out that the engine draws once and keeps, and the core believed the game drew its lines. */
+test('the bridge is told whose line it is: the GDI hide leaves nothing out while the game draws, nor after the game was given up on', () => {
+  const r = rig({threads: [{id: 'a', name: 'stream', selected: true, embeddable: false}]}), game = sheet(r, true);
+  const said = () => r.sent.filter(m => m.type === 'glyphUse').at(-1);
+  assert.equal(said().waits, true, 'before the first line');
+  let hidden = 0;
+  for (let k = 0; k < 3; k++) for (const l of LINES) { const waits = r.hook.layoutWaits; assert.equal(said().waits, waits); if (!waits) hidden++; game.line(l); }
+  assert.ok(hidden > 0, 'the hide was tried');
+  assert.equal(r.hook.layoutLearn.state, 'off'); assert.equal(said().waits, true, 'the game keeps its own text for this run');
+});
+
 test('a game that is not calibrated keeps its glyph layer as it was', () => {
   const r = rig({profile: {placement: {}}}); r.game(LINES[0]);
   assert.deepEqual(r.sent.filter(m => m.type === 'glyphUse'), []);
@@ -280,7 +292,7 @@ test('glyphs drawn on the frame are a screen position: the picture is not calibr
 const started = input => Profiles.profileFor({exe: 'C:/x/none.exe', ...input}).placement;
 const OWN_PLACES = ['kirikiri', 'rpgmaker', 'tyrano', 'unity', 'utage', 'naninovel', 'yuris', 'catsystem2'];
 /* the engine side says when it found this build's own text layout (input.layoutReady); a build it does not know is calibrated like any other */
-const SAYS_READY = ['nscripter', 'renpy', 'rgss', 'reallive', 'siglus', 'bgi', 'majiro', 'mages', 'softpal', 'advhd', 'fvp', 'malie', 'nexas', 'wolf', 'livemaker', 'dxlib'];
+const SAYS_READY = ['nscripter', 'renpy', 'rgss', 'reallive', 'siglus', 'bgi', 'majiro', 'mages', 'softpal', 'advhd', 'fvp', 'malie', 'nexas', 'wolf', 'livemaker', 'dxlib', 'ddsystem'];
 test('a game nobody calibrated starts with it, unless its engine reports where a line is; a calibrated game is as before', () => {
   for (const engine of ['qlie', 'nitroplus', undefined]) assert.equal(started({engine}).calibrateThenHide, true, engine || 'an unknown engine');
   for (const engine of OWN_PLACES) assert.equal(started({engine}).calibrateThenHide, false, engine);
