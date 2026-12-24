@@ -231,8 +231,8 @@ const EARLY = new Set(['download', 'unpack', 'no-program', 'no-window', 'game-ex
         if (name === 'with') { const t0 = Date.now(), q = await probe(); slow = Math.max(slow, Date.now() - t0); if (q.text && q.text !== last) { lines++; last = q.text; } if (isChoice(q) && k % 4 === 0) { const c = q.extras.find(e => /choice/.test(e.c) && e.r.length), o = await origin(); if (c) { const v = c.r[c.r.length >> 1]; await desk('click', v[0] + o[0] + (v[2] >> 1), v[1] + o[1] + (v[3] >> 1)); } } else await advance(q); }
         else await at(g, ...(S.at || [.5, .35]));
         if (++k % 60 === 0) { log(name, 'clicks', k, 'lines', lines, 'slowest probe ms', slow); slow = 0; await shot(name, { box: g.client, max: 800 }); } if (k % 25 === 0) { await front(g); await desk('key', VK.enter); } await sleep(1600); } log(name, 'clicks', k, 'lines', lines); };
-    await clicks('with', 24);
-    p = await settle('', 2500); say('close MeguLit'); await leaveMeguLit(p); await sleep(65000); await clicks('without', 12);
+    await clicks('with', 3);
+    p = await settle('', 2500); say('close MeguLit'); await leaveMeguLit(p); await sleep(65000); await clicks('without', 24);
   } catch (e) { if (!(e instanceof Stop)) log(e.stack); why(e.code && e instanceof Stop ? e.code : 'harness', e.detail || e.message); await shot('stopped').catch(() => 0); R.early = EARLY.has(e.code) || /^megulit/.test(e.code) || !(e instanceof Stop); }
   if (R.lines.length) judge();
   R.verdict = !R.reasons.length ? 'pass' : R.lines.some(l => l.text) ? 'partial' : R.early ? 'not-run' : 'fail'; R.seconds = Math.round((Date.now() - started) / 1000); save();
