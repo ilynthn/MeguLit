@@ -756,7 +756,7 @@ class HookNative{
      the text back. The table and its consumers are the ones the font layer's names and options already use. */
   /* kind b (2026-12-08, docs/hide-layers.md "Backlog channel"): a row of the game's backlog page the engine left undrawn; up to 80 rows, kept apart from the names and options */
   else if(m.state==='placed'&&m.kind==='b'&&typeof m.text==='string'&&Array.isArray(m.rects)&&Array.isArray(m.canvas)){all[m.id]={id:m.id,kind:'b',text:m.text.slice(0,200),dots:[],rects:m.rects.slice(0,200),canvas:m.canvas.slice(0,2),...(Number.isFinite(m.cropTop)&&m.cropTop>0&&m.cropTop<1?{cropTop:m.cropTop}:{})};const rows=Object.values(all).filter(v=>v.kind==='b').map(v=>v.id).sort((a,b)=>a-b);while(rows.length>80)delete all[rows.shift()];}
-  else if(m.state==='placed'&&(m.kind==='n'||m.kind==='o')&&typeof m.text==='string'&&Array.isArray(m.rects)&&Array.isArray(m.canvas)){if(m.kind==='n')for(const[k,v]of Object.entries(all))if(v.kind==='n')delete all[k];all[m.id]={id:m.id,kind:m.kind,text:m.text.slice(0,200),dots:[],rects:m.rects.slice(0,200),canvas:m.canvas.slice(0,2),...(m.kind==='o'&&/^#[0-9a-f]{6}$/.test(m.accent)?{accent:m.accent}:{})};const ids=Object.values(all).filter(v=>v.kind!=='b').map(v=>v.id).sort((a,b)=>a-b);while(ids.length>16)delete all[ids.shift()];}
+  else if(m.state==='placed'&&(m.kind==='n'||m.kind==='o')&&typeof m.text==='string'&&Array.isArray(m.rects)&&Array.isArray(m.canvas)){if(m.kind==='n')for(const[k,v]of Object.entries(all))if(v.kind==='n')delete all[k];all[m.id]={id:m.id,kind:m.kind,text:m.text.slice(0,200),dots:[],rects:m.rects.slice(0,200),canvas:m.canvas.slice(0,2),...(m.game===true&&{game:true}),...(m.kind==='o'&&/^#[0-9a-f]{6}$/.test(m.accent)?{accent:m.accent}:{})};const ids=Object.values(all).filter(v=>v.kind!=='b').map(v=>v.id).sort((a,b)=>a-b);while(ids.length>16)delete all[ids.shift()];}
   else if(m.state==='gone'){if(!all[m.id])return;delete all[m.id];}
   else if(m.state==='dots'&&Array.isArray(m.dots)&&all[m.id]){const t={...all[m.id],dots:[...all[m.id].dots]};for(const d of m.dots.slice(0,256))if(d&&Number.isInteger(d.i)&&d.i>=0&&typeof d.ch==='string'&&d.k===t.kind&&!t.dots.some(o=>o.i===d.i))t.dots.push({i:d.i,ch:d.ch.slice(0,2),h:d.h|0,b:d.b|0,a:d.a|0,x:d.x|0,y:d.y|0,s:d.s|0,k:d.k,path:String(m.path||'').slice(0,8),...(d.at&&typeof d.at.space==='string'&&/^(c|g|[mt]\d{1,5}x\d{1,5})$/.test(d.at.space)?{at:{x:d.at.x|0,y:d.at.y|0,space:d.at.space}}:{})});all[m.id]=t;}
   else return;
@@ -2395,7 +2395,7 @@ class HookNative{
   /* 2026-12-23 (レイジングループ, learning mode: the line went after 12 s; "stream silent 12s, labels=["チュートリアル","デバッグ実行",...]",
      menu strings the game's other TextMeshes carry). KEMCO's message component reports the page it shows every 100 ms
      (core/unity-kemco-source.cjs), and says it is gone while the game's menu lies over it: 12 s in the menu took the line for good.
-     While the component speaks, nothing is inferred */if(this.textPath?.kemco?.speaks===true){L.labels.clear();return false;}
+     While the component speaks, nothing is inferred. The same for a Unity text component the hook follows (core/engine-lines.cjs) */if(EngineLines.standing(this)||this.textPath?.kemco?.speaks===true){L.labels.clear();return false;}
   if(!this.lastSource||!this.lastSourceAt||now-this.lastSourceAt<12000||L.labels.size<3)return false;/* 2026-11-13 (Summer Pockets: the choice screen is silent too, its menu labels changed): a choice screen OCR still finds is not leaving */if(this.choice?.active)return false;
   this.trace('left dialogue screen: stream silent '+Math.round((now-this.lastSourceAt)/1000)+'s, labels='+JSON.stringify([...L.labels].slice(0,5)));
   this.lastSource='';this.lastSourceAt=0;this.sentencePieces?.reset();L.labels.clear();this.clearChoices('left dialogue screen');
@@ -2516,7 +2516,8 @@ class HookNative{
    if(!authored){
     const advance=EngineLines.own(authority)?()=>true:!preview&&this.profile?.page?.recoverScriptAdvance===true?()=>this.confirmedScriptAdvance(text,origin,authority):null;
     const r=P.take(text,this.now(),advance);
-    if(r.drop){this.noteRedraw(text);this.trace('page text: '+r.drop+' '+JSON.stringify(String(text).slice(0,40)));return;}
+    /* the engine's line comes back while the reader stands empty (cleared as a left screen while the game's menu lay over it): shown again */
+    if(r.drop&&!(EngineLines.own(authority)&&!this.lastSource)){this.noteRedraw(text);this.trace('page text: '+r.drop+' '+JSON.stringify(String(text).slice(0,40)));return;}
     if(r.page){this.trace('page text: new part after '+r.page+' shown lines');text=r.text;}
    }
   }
@@ -2663,7 +2664,7 @@ class HookNative{
  /* the engine layer really leaves the game's name undrawn: the name bit of draw.sourceHide as it reaches the engine, i.e. only while the user's
     名字牌也换成 MeguLit 的字 is on (core/name-plate.cjs clears the bit otherwise and the game draws its own name: no second name from the reader) */
  sourceHidesName(){return (Profiles.get(this.profile,'draw.sourceHide',0)&2)!==0&&this.namePlateHideWanted()===true;}
- namePlaced(){return Object.values(this.state?.hookGlyphExtras||{}).some(v=>v&&v.kind==='n'&&Array.isArray(v.rects));}
+ namePlaced(){return Object.values(this.state?.hookGlyphExtras||{}).some(v=>v&&v.kind==='n'&&v.game!==true&&Array.isArray(v.rects));}
  /* A recognized inline channel keeps its own name even on the replacement route. */
  static keepsName(profile){const h=profile?.hide;return h?.nameChannel==='inline'&&typeof h.nameBrackets==='string'&&h.nameBrackets.length===2;}
  auxNameBefore(now){const best=HookNative.pickAuxName((this.auxNames||[]).filter(x=>now-x.at<2000&&!x.late));return best?{text:best.text,at:best.at}:null;}

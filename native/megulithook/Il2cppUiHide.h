@@ -57,8 +57,9 @@ namespace Il2cppUiHide
   /* tp, known: the stream this component's last text went out on (Sent). late: that text was set while the stream was not switched on,
      so the bridge was never asked about it. hidden: the bridge had it hidden (Hide). order: newest text has the highest.
      epoch: the hook session the text was set in (Epoch); a detach ends the session, and what was set before it is never hidden late.
-     owner: the framework component that holds this text in a field (UnityRoles.h), nullptr when no framework row knows it. */
-  struct Plate { void *component; bool name; ThreadParam tp; bool known; bool late; bool hidden; unsigned order; LONG epoch; void *owner; };
+     owner: the framework component that holds this text in a field (UnityRoles.h), nullptr when no framework row knows it.
+     weak: a handle without a target once the runtime took the component's memory back (0: a runtime without such handles). */
+  struct Plate { void *component; bool name; ThreadParam tp; bool known; bool late; bool hidden; unsigned order; LONG epoch; void *owner; uintptr_t weak; };
   /* line: the dialogue component a name plate was hidden with. way: 0 the CanvasRenderer (alpha or cull), 1 the TextMeshPro alpha,
      2 the alpha of the TextMeshPro colour (a build that stripped TMP_Text.alpha). */
   struct Hidden { void *component; void *renderer; uintptr_t handle; float saved; bool name; void *line; int way; };
@@ -725,6 +726,12 @@ namespace Il2cppUiHide
     __except (EXCEPTION_EXECUTE_HANDLER) {}
   }
 
+  static uintptr_t WatchOf(void *component)
+  {
+    const uintptr_t h = UnityRoles::Ready() ? UnityRoles::M.weak(component, 0) : 0;
+    return UnityRoles::M.narrow ? (uint32_t)h : h;
+  }
+  static void Unwatch(Plate &p) { if (p.weak) UnityRoles::M.release(p.weak); p.weak = 0; }
   // set_text of a uGUI Text or a TextMeshPro text (main thread): remember the component, and let a new name plate of the hidden
   // window join it. shows: the text set has something to see. A write-back game sets the bridge's own replacement again from
   // inside its setter (a blank or veiled text): that is no new line of the game, and the line stays counted as hidden.
@@ -738,15 +745,16 @@ namespace Il2cppUiHide
       for (auto &p : Seen) if (p.component == component)
       {
         p.order = ++Order; p.late = false; p.epoch = Epoch;
+        if (p.weak && UnityRoles::M.target(p.weak) != component) { Unwatch(p); p.weak = WatchOf(component); } // a new one in the memory of an old one
         if (On || shows) p.hidden = false;
         auto found = UnityRoles::RoleOf(component); // the owner may have been met after this component's first text
         if (found.role != UnityRoles::None) { p.name = found.role == UnityRoles::Name; p.owner = found.owner; }
         goto known;
       }
-      if (Seen.size() >= 256) Seen.erase(Seen.begin());
+      if (Seen.size() >= 256) { Unwatch(Seen.front()); Seen.erase(Seen.begin()); }
       {
         bool name = IsName(component, owner);
-        Seen.push_back({component, name, ThreadParam{}, false, false, false, ++Order, Epoch, owner});
+        Seen.push_back({component, name, ThreadParam{}, false, false, false, ++Order, Epoch, owner, WatchOf(component)});
       }
     known:
       if (!NameOn) return;
@@ -808,8 +816,8 @@ namespace Il2cppUiHide
       // a framework's own setter (Naninovel RevealableText.SetTextValue) is no TextMeshPro / uGUI setter: its component was not seen
       void *owner = nullptr;
       bool name = IsName(component, owner);
-      if (Seen.size() >= 256) Seen.erase(Seen.begin());
-      Seen.push_back({component, name, tp, true, false, false, ++Order, Epoch, owner});
+      if (Seen.size() >= 256) { Unwatch(Seen.front()); Seen.erase(Seen.begin()); }
+      Seen.push_back({component, name, tp, true, false, false, ++Order, Epoch, owner, WatchOf(component)});
       line = &Seen.back();
     }
     if (line->name)

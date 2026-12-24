@@ -505,7 +505,7 @@ class OverlayPlacement {
       /* a text the engine placed on its own canvas (hook-native glyphExtra 'placed'): the canvas keeps its shape inside the client */
       const { rects } = Array.isArray(t.rects) ? { rects: OverlayPlacement.fromCanvas(t.rects, t.canvas, this.client, t.center) } : this.rectsOf(t, [t.kind]);
       const ok = rects.length > 0 && rects.every(Boolean) && OverlayPlacement.sane(rects, this.client);
-      if (ok && ok.every(Boolean)) items.push({ id: t.id, kind: t.kind, text: t.text, rects: ok, ...(t.cropTop ? { cropTop: t.cropTop } : {}), ...(t.accent ? { accent: t.accent } : {}), ...(t.emBox > 0 ? { emBox: t.emBox } : {}), ...(OverlayPlacement.ownRow(t, this.client) || {}) });
+      if (ok && ok.every(Boolean)) items.push({ id: t.id, kind: t.kind, text: t.text, rects: ok, ...(t.game === true && { game: true }), ...(t.cropTop ? { cropTop: t.cropTop } : {}), ...(t.accent ? { accent: t.accent } : {}), ...(t.emBox > 0 ? { emBox: t.emBox } : {}), ...(OverlayPlacement.ownRow(t, this.client) || {}) });
     }
     const key = this.centeredRows ? JSON.stringify([this.client, items]) : JSON.stringify(items);
     if (key === this.extraKey) return; this.extraKey = key;
