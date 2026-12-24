@@ -60,6 +60,8 @@ static class Desk {
     uint d; uint t = GetWindowThreadProcessId(GetForegroundWindow(), out d), me = GetCurrentThreadId(); bool at = t != 0 && t != me && AttachThreadInput(me, t, true);
     try { if (IsIconic(w)) ShowWindow(w, 9); BringWindowToTop(w); SetForegroundWindow(w); } finally { if (at) AttachThreadInput(me, t, false); }
   }
+  [DllImport("user32.dll")] static extern bool GetClipCursor(out RECT r);
+  [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
   static void Mouse(uint flags, uint data) { var i = new INPUT(); i.u.m.flags = flags; i.u.m.data = data; SendInput(1, new[] { i }, Marshal.SizeOf(typeof(INPUT))); }
   static void Key(int vk, bool up) { var i = new INPUT { type = 1 }; i.u.k.vk = (ushort)vk; i.u.k.scan = (ushort)MapVirtualKey((uint)vk, 0); i.u.k.flags = (uint)((up ? 2 : 0) | (vk >= 0x21 && vk <= 0x2E ? 1 : 0)); SendInput(1, new[] { i }, Marshal.SizeOf(typeof(INPUT))); }
   static Bitmap Screen() { int w = GetSystemMetrics(0), h = GetSystemMetrics(1); var b = new Bitmap(w, h, PixelFormat.Format24bppRgb); using (var g = Graphics.FromImage(b)) g.CopyFromScreen(0, 0, 0, 0, b.Size); return b; }
@@ -80,6 +82,7 @@ static class Desk {
         Thread.Sleep(120); return GetForegroundWindow().ToInt64();
       case "click": { bool right = a.Length > 3 && a[3] == "right"; SetCursorPos(n(1), n(2)); Thread.Sleep(120); Mouse(right ? 8u : 2u, 0); Thread.Sleep(a.Length > 4 ? n(4) : 70); Mouse(right ? 16u : 4u, 0); return true; }
       case "move": return SetCursorPos(n(1), n(2));
+      case "pointer": { RECT c; POINT q; GetClipCursor(out c); GetCursorPos(out q); return new[] { q.X, q.Y, c.L, c.T, c.R, c.B }; }
       case "wheel": Mouse(0x800, unchecked((uint)(n(1) * 120))); return true;
       case "key": { int mod = a.Length > 2 ? (a[2] == "alt" ? 0x12 : a[2] == "ctrl" ? 0x11 : 0) : 0; if (mod != 0) { Key(mod, false); Thread.Sleep(40); } Key(n(1), false); Thread.Sleep(70); Key(n(1), true); if (mod != 0) { Thread.Sleep(40); Key(mod, true); } return true; }
       case "hold": Key(n(1), false); Thread.Sleep(n(2)); Key(n(1), true); return true;

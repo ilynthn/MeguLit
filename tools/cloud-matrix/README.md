@@ -36,7 +36,7 @@
 | `twitch-retyped` / `twitch-size` | 连续推进 10 句时逐帧看阅读页：已经出来的字一秒内整段没了又重来 / 字号或注音中途变了大小 |
 | `log-line-bare` | 从回想退回后，当前句的注音或译文没了 |
 | `log-overlap` | 回想页开着，MeguLit 的当前句还画在回想页的字上面 |
-| `walk-lost` | RPG Maker：在地图上走了 45 步也没碰到下一段对话，后面没测 |
+| `walk-lost` | RPG Maker：在地图上走了 45 步也没碰到下一段对话，读到的不到 4 句 |
 | `button-dead` | 对话框写满三行时点游戏自己的按钮，被 MeguLit 接走了 |
 | `stuck` / `lost-line` | 推不动了 / 有几句没画 |
 | `download` `unpack` `no-program` `no-window` `game-exited` `dialog` | 样本自己没跑起来。结果里的 `alone` 是同一个程序不带 MeguLit 单独启动的情况，用来分清是机器缺东西还是 MeguLit 的问题 |
