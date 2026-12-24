@@ -48,8 +48,9 @@ function alice(profile){
  const gdi=lines.length===1&&lines[0].startsWith('#alice gdi ');
  /* System 3.x: the windows the reader found the dialogue in (core/alice-draw.cjs AlicePage); only what stands in one is hidden */
  const windows=gdi?profile.aliceCalls.filter(l=>typeof l==='string'&&/^#alice window x=\d{1,4} y=\d{1,4} w=\d{1,4} h=\d{1,4} site=[0-9a-f]{8}$/.test(l)).slice(0,8):[];
+ const screen=gdi?[]:(profile?.aliceCalls||[]).filter(l=>typeof l==='string'&&/^#alice screen w=\d{3,4} h=\d{3,4}$/.test(l)).slice(0,1);
  const choices=gdi?[]:(profile?.aliceCalls||[]).filter(l=>typeof l==='string'&&/^#alice choices (?:[0-9a-f]{4}){1,64}$/.test(l)).slice(0,96);
- return Profiles.get(profile,'draw.aliceText',false)===true&&(lines.length===2||gdi||lines.length===1&&/^#alice (?:view|sprite|sact|chars) /.test(lines[0]))?{aliceText:true,aliceCalls:[...lines,...windows,...choices]}:{};
+ return Profiles.get(profile,'draw.aliceText',false)===true&&(lines.length===2||gdi||lines.length===1&&/^#alice (?:view|sprite|sact|chars) /.test(lines[0]))?{aliceText:true,aliceCalls:[...lines,...windows,...screen,...choices]}:{};
 }
 function majiroRows(profile){
  const mask=profile?.engine==='majiro'&&Profiles.loadEngine('majiro').roleMask(profile.draw);
