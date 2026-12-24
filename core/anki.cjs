@@ -123,15 +123,15 @@ class Anki{
  }
  async save(word,c,audio,id,extra={}){const {available,owned}=await this.prepareModel(c);await this.call(c,'createDeck',{deck:c.ankiDeck});
   const quote=noteQuote,tag='megulit::'+id;
-  let found=await this.findScopedNotes(word,c,id);
+  let found=await this.findScopedNotes(word,c,id),renamed=false;
   const rawWord=String(word.base||word.surface||'').trim();
   if(!found.length&&!word.cardKey){
-   const rawReading=String(word.reading||''),trimmed=rawReading.trim();
-   for(const altReading of new Set([trimmed,hiragana(trimmed),katakana(trimmed)])){
+   const rawReading=String(word.reading||''),trimmed=rawReading.trim(),said=String(word.saidReading||'').trim();
+   for(const altReading of new Set([trimmed,hiragana(trimmed),katakana(trimmed),said,hiragana(said),katakana(said)])){
     if(!altReading||altReading===rawReading)continue;
     const altId=createHash('sha256').update(JSON.stringify([rawWord,altReading])).digest('hex');
     const altFound=await this.call(c,'findNotes',{query:tagQuery(altId)+' deck:'+quote(c.ankiDeck)+' note:'+quote(c.ankiModel)});
-    if(altFound.length){found=altFound;break;}
+    if(altFound.length){found=altFound;renamed=true;break;}
    }
   }
   if(found.length>1)throw Error('找到多个同步词条，请先在 Anki 中消除重复笔记');
@@ -169,7 +169,7 @@ class Anki{
   // E215.6 (user): the answer shows the word's reading under the word, as common decks do.
   if(available.includes('WordReading'))values.WordReading=word.noReading?'':html(answerReading(word.base||word.surface,word.reading));
   await this.storeMedia(c,id,audio,extra,available,owned,values);
-  if(found.length){if(!audio)delete values.Audio;
+  if(found.length){if(!audio)delete values.Audio;if(!values.Pitch)delete values.Pitch;
    /* The sentence's voice, picture, translation and game belong to that sentence: they are kept only while the card keeps it.
       Mining the same word from another line used to show the new sentence with the old line's voice and screenshot. */
    let same=true;try{
@@ -179,7 +179,9 @@ class Anki{
     if(game&&values.Game&&game.trim()!==values.Game.trim())same=false;
    }catch{}
    if(same){if(!extra.sentenceAudio&&!extra.clearSentenceAudio)delete values.SentenceAudio;if(!extra.screenshot)delete values.Screenshot;if(!extra.translation){delete values.SentenceTranslation;delete values.TranslationSource;}if(!extra.gameTitle)delete values.Game;}
-   else for(const k of ['SentenceAudio','Screenshot','SentenceTranslation','TranslationSource','Game'])if(available.includes(k)&&!(k in values))values[k]='';await this.call(c,'updateNoteFields',{note:{id:found[0],fields:values}});return {id:found[0],updated:true,screenshotAttached:!!extra.screenshot&&available.includes('Screenshot')};}
+   else for(const k of ['SentenceAudio','Screenshot','SentenceTranslation','TranslationSource','Game'])if(available.includes(k)&&!(k in values))values[k]='';await this.call(c,'updateNoteFields',{note:{id:found[0],fields:values}});
+   if(renamed)await this.call(c,'addTags',{notes:found,tags:tag}).catch(()=>{}); // found under the reading it used to have; the card itself is saved
+   return {id:found[0],updated:true,screenshotAttached:!!extra.screenshot&&available.includes('Screenshot')};}
   const tags=word.cardKey?['megulit_megumin',tag,'megulit::cardkey']:['megulit_megumin',tag];
   const note=await this.call(c,'addNote',{note:{deckName:c.ankiDeck,modelName:c.ankiModel,fields:values,options:{allowDuplicate},tags}});if(!note)throw Error('Anki 未创建笔记');return {id:note,updated:false,screenshotAttached:!!extra.screenshot&&available.includes('Screenshot')};
  }
