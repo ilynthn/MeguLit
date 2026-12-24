@@ -29,7 +29,7 @@ test('换了一个游戏进程时，收走的当前句不会一直收着',t=>{
 });
 test('只认 0 和 1；桥把这条记录转过来',()=>{
  assert.deepEqual(B.parse(P+'window=0'),{engine:'nscripter',window:0});assert.equal(B.parse(P+'window=2'),null);assert.equal(B.parse(P+'window=1 x'),null);
- assert.match(fs.readFileSync(path.join(__dirname,'../native/HookBridge.cs'),'utf8'),/\(\?:body\|typing\|ruby\|cleared\|restored\|window\)=\[0-9\]/);
+ assert.match(fs.readFileSync(path.join(__dirname,'../native/HookBridge.cs'),'utf8'),/engine=\([a-z|]*\bnscripter\b[a-z|]*\) \(\?:[a-z|]*\|window\)=\[0-9\]/);
 });
 test('2001 到 3.07 的九个构建都找得到文字窗口的全局量；对不上就当没有，不猜',()=>{
  const files=JSON.parse(fs.readFileSync(F.JSON_FILE,'utf8')).files,parts=l=>l.map(w=>({va:w.va,bytes:Buffer.from(w.hex,'hex')}));
