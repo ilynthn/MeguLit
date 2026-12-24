@@ -18,7 +18,7 @@
 namespace RealliveMaxBody {
 using namespace RealliveMaxBodySig; using PaintedText::Letter;
 struct Program { unsigned records, count, name, open, opacity; const BYTE *colours; const int *hidden, *covered, *width, *height; const BYTE *away; const BYTE *windows; unsigned windowBytes; };
-enum : int { TextList = 0x20, NameList = 0x48, RecordBytes = 0x20, NameModeAt = 0x48, MaxText = 1500 };
+enum : int { TextList = 0x20, NameList = 0x48, RecordBytes = 0x20, NameModeAt = 0x48, MaxText = 1500, SlideStep = 8 };
 static Program G{}; static Result Found;
 static SRWLOCK Lock = SRWLOCK_INIT; static const DWORD PlainMxcsr = 0x1f80;
 static BodyPage::Page Page("reallive", BodyStream::Speak);
@@ -26,6 +26,8 @@ static volatile LONG Mask = 0; static bool Installed = false;
 struct Window { int count = 0; bool log = false, asks = false, typed = false, taken = false, plate = false; }; // asks: options were printed into its page
 static Window Windows[MaxWindows]; static int Current = -1; static bool Backlog = false;
 static size_t Before = 0; static DWORD Grown = 0, Pace = 0;
+static std::vector<unsigned> Seen; static long SeenX = 0, SeenY = 0; static int Rests = 0; // the page of the frame before; frames it stood still
+static bool Sliding = false; // the window is carried in or out with its page: nothing to read there until it stands
 static std::string NameSaid;
 template <class T> static T Read(const BYTE *p, int at) { return *(const T *)(p + at); }
 // the lock is let go of here also after a fault inside
@@ -76,7 +78,17 @@ static void SayName(long x, long y, long size, const std::string &text) {
 }
 static void LogOpen(bool open) { if (Backlog != open) Msg::Log("ToMe_ENGINE_LOG engine=reallive ev=%s", open ? "open" : "close"); Backlog = open; }
 static bool Shown(const BYTE *window) { return Read<int>(window, G.open) && window[G.opacity] && !*G.hidden && !*G.covered && !*G.away; }
-static void Leave() { Page.leave(); NameGone(); Before = 0; Pace = 0; }
+static void Leave() { Page.leave(); NameGone(); Before = 0; Pace = 0; Sliding = false; Seen.clear(); }
+// the same characters somewhere else than the frame before, further than a window trembles; over once they stand, on the screen, for some frames
+static bool Slides(const Text &t) {
+  const long x = t.letters[0].at.x, y = t.letters[0].at.y; const bool same = t.codes == Seen, moved = same && (x != SeenX || y != SeenY);
+  if (!same) Sliding = false;
+  else if (moved && (std::labs(x - SeenX) > SlideStep || std::labs(y - SeenY) > SlideStep)) Sliding = true;
+  Rests = moved ? 0 : Rests + 1; Seen = t.codes; SeenX = x; SeenY = y;
+  if (Sliding && Rests >= 3) Sliding = false;
+  for (const Letter &l : t.letters) if (l.at.x + l.size > 0 && l.at.x < *G.width && l.at.y + l.size > 0 && l.at.y < *G.height) return Sliding;
+  return true;
+}
 
 // a window's turn is over: its nodes have this frame's place and opacity
 static void Look(int index, BYTE *window, const BYTE *settings) {
@@ -91,7 +103,12 @@ static void Look(int index, BYTE *window, const BYTE *settings) {
   const int mask = host_connected ? Mask : 0;
   LogOpen(w.log);
   if (w.log || !Shown(window)) { Page.gone(); NameGone(); Before = 0; game(); return; }
-  Text t = Letters(window); const bool ours = t.whole && !w.asks;
+  Text t = Letters(window); const bool ours = t.whole && !w.asks && *G.width > 0 && *G.height > 0;
+  if (!t.letters.empty() && *G.width > 0 && Slides(t)) {
+    Page.gone(); NameGone(); Before = 0;
+    if (!ours || !(mask & 1)) { game(); return; }
+    opacity(TextList, w.taken, [](int) { return true; }); w.taken = true; return;
+  }
   // the name: of the name window, or in front of the line
   const std::vector<unsigned> name = Codes(Read<const char *>(window, G.name)); const bool plate = Read<int>(window, NameList + 0x10) > 0;
   size_t front = 0;

@@ -38,7 +38,7 @@ struct Copy {
 // two windows of the program, 24 px characters, the text at 135,470 of an 800 x 600 screen
 enum : int { WindowBytes = 0x3920, Records_ = 0x3864, Count_ = 0x3868, Name_ = 0x3874, Open_ = 0xa8, Opacity_ = 0xa4, NodeBytes = 0x64 };
 static BYTE Memory[MaxWindows * WindowBytes], Records[2][100 * 0x20], Body[2][100 * NodeBytes], Plate[2][20 * NodeBytes], Palette_[256 * 4], Settings[0x1d4], AwayByte = 0;
-static int Hidden = 0, Covered = 0, Width = 800, Height = 600;
+static int Carried = 0, Hidden = 0, Covered = 0, Width = 800, Height = 600;
 static BYTE *Window_(int i) { return Memory + i * WindowBytes; }
 static int &Int(BYTE *p, int at) { return *(int *)(p + at); }
 static std::string Sjis(const wchar_t *s) { char b[400]; WideCharToMultiByte(932, 0, s, -1, b, sizeof b, nullptr, nullptr); return b; }
@@ -58,7 +58,7 @@ static void Put(int i, int x, int y, unsigned ch, int size = 24, int kind = 0) {
 // the program's turn of a window: place and opacity of its nodes; then ours
 static void Frame_(int i = 0) {
   BYTE *w = Window_(i);
-  for (int list : {(int)TextList, (int)NameList}) for (int k = 0; k < Int(w, list + 0x10); k++) { BYTE *n = *(BYTE **)(w + list + 0xc) + k * NodeBytes; Int(n, 0x24) = 135 + Int(n, 0xc); Int(n, 0x28) = (list == TextList ? 470 : 430) + Int(n, 0x10); n[0x30] = w[Opacity_]; }
+  for (int list : {(int)TextList, (int)NameList}) for (int k = 0; k < Int(w, list + 0x10); k++) { BYTE *n = *(BYTE **)(w + list + 0xc) + k * NodeBytes; Int(n, 0x24) = Carried + 135 + Int(n, 0xc); Int(n, 0x28) = (list == TextList ? 470 : 430) + Int(n, 0x10); n[0x30] = w[Opacity_]; }
   Look(i, w, Settings); Page.tick(Now); Now += 16;
 }
 static void Type_(int i, const wchar_t *s, int x = 0, int y = 0, bool script = true) {
@@ -107,6 +107,12 @@ int main() {
   Put(0, 24, 0, 0xf040); Printing(0, true); Frame_(); Check(Painted(0) == 2, "a character the reader does not have: the whole page is the game's");
   Clear(); Type_(0, L"絵"); Put(0, 24, 0, 1, 24, 1); Frame_(); Check(Painted(0) == 2, "so with a picture in the line");
   Clear(); Type_(0, L"一"); Type_(1, L"二"); Frame_(0); Check(Painted(0) == 1 && Painted(1) == 0, "another window speaks: the first is given back");
+  Clear(1); Line.clear(); Type_(1, L"行く"); Rest(1); Logs.clear(); const std::string read = Line; Line.clear();
+  for (int k = 0; k < 12; k++) { Carried -= 56; Frame_(1); Check(Painted(1) == 0, "the window is carried off with its line: the line does not come up again"); }
+  Rest(1); int pages = 0; for (auto &l : Logs) pages += l.find(" body=") != std::string::npos || l.find(" typing=") != std::string::npos || l.find(" shown=") != std::string::npos;
+  Check(read == "行く" && pages == 0 && Line.empty() && Logs.size() == 1 && Logs[0].find(" cleared=") != std::string::npos, "and is no new line in each place it passes");
+  Carried = 0; Frame_(1); Rest(1); Check(Painted(1) == 0 && Line.empty() && Said(("ToMe_DRAWRUN engine=reallive body=" + std::to_string(RealliveMaxBody::Page.serial) + " at=0 " ROW "135,470,24;159,470,24 text=行く").c_str()), "brought back it stands where it was, read already");
+  Width = 0; Clear(1); Type_(1, L"無"); Check(Painted(1) == 1, "a screen without a size: nowhere to draw, so the game does"); Width = 800; Clear(1); Type_(1, L"二");
   host_connected = false; Frame_(1); Check(Painted(1) == 1, "MeguLit is gone: the game draws");
   printf("%d checks, %d failures\n", Checks, Failures);
   return Failures;

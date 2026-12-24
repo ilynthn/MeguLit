@@ -27,8 +27,8 @@ static const char Changed[] = "8d 56 44 52 8d 46 24 50 e8 {>same} 03 36 83 c7 01
 static const char Same[] = "55 8b ec 51 53 56 57 c7 45 fc 00 00 00 00 fc 8b 75 0c 8b 7d 08 b9 20 00 00 00";
 static const char Paint[] = "80 7e 20 00 0f 84 ?? ?? ?? ?? 8b 46 1c 0f b6 56 30 8d 4c 30 64 8b 46 2c 85 c0 75 ?? a1 ?? ?? ?? ?? 52 8b 15 ?? ?? ?? ?? 50 a1 ?? ?? ?? ?? 52 8b 15 ?? ?? ?? ?? 50 8b 46 28 52 8b 56 08 50 8b 46 04 6a 01 6a 00 6a 00 52 8b 15 {width} 50 a1 {target} 51 8b 0d {height} 51 52 50 8b 46 24 e8 {>blit}";
 static const char Blit[] = "83 7c 24 10 00 55 8b 6c 24 2c 56 8b f0 0f 84 ?? ?? ?? ?? 83 7c 24 0c 00 0f 84 ?? ?? ?? ?? 80 7c 24 44 00 0f 84";
-// the screen as a target of the drawing
-static const char Screen[] = "8b 0d {screen} 8b 15 {screenWidth} 89 0d {target} 8b 0d {screenHeight} 89 0d {height} 89 15 {width}";
+// what the drawing goes to, by number: the first is the screen; the others (a layer, a picture somebody asked for) may have no size at all
+static const char Screen[] = "ff 24 8d ?? ?? ?? ?? 8b 15 {screen} 8b 0d {screenWidth} 89 15 {target} 8b 15 {screenHeight} 89 0d {width} 89 15 {height} eb";
 // a window drawn anew: its own page, or one of the backlog; the text is laid out from the records in edx
 static const char Live[] = "0f b6 8e ?? ?? ?? ?? 8b 86 {name} 51 8b 8e {count} 50 8b 86 {records} 51 8b 4c 24 38 50 51 53 52 8b 54 24 40 52 8d 86 ?? ?? ?? ?? 8b de 8b d5 e8 {>page}";
 static const char PageText[] = "57 53 55 56 50 8b 44 24 38 51 e8 {>layout} 83 c4 18 5e 5d 59 c3";
