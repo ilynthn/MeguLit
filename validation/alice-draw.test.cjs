@@ -84,6 +84,19 @@ test('the games of 2010 to 2012: a sprite a character through the CharSprite fun
  assert.deepEqual(A.controlLines(game(t,'Part',packed(sections(6,[['ChipmunkSpriteEngine',lib[1].slice(1)],log])))),[],'a library without every function is not taken');
 });
 
+test('the colour of a balloon\'s text is asked for where the library has it: brown on cream, not white',t=>{
+ const lib=['PartsEngine',[...PARTS03[1],['Parts_SetFont',47,[10,10,10,10,10,10,11,10,10,10,11,10]],['Parts_SetPartsFontColor',47,[10,10,10,10,10]],
+  ['Parts_GetPartsShow',47,[10]],['Parts_GetParentPartsNumber',10,[10]],['Save',47,[21]],['SaveWithoutHideParts',47,[21]]]];
+ const calls=A.controlLines(game(t,'Rance9',packed(sections(6,[lib,LOG]))));
+ assert.match(calls[0],/ save=14 savepart=15 font=10 ink=11$/);
+ assert.match(ED.krkrControlText(ED.settings({...Profiles.profileFor({engine:'system4'}),aliceCalls:calls})),/ font=10 ink=11\r\n/);
+});
+
+/* ランスIX（兰斯9）: the caption stands before the other arguments of 選択_項目追加 */
+test('a caption with other arguments behind it is one of the game\'s choices, the note under it is not',t=>{
+ assert.deepEqual(A.choicesOf(game(t,'Rance9',itemScript([['立ち去る',''],['ロードする','続きから@始めます']]))),['立ち去る','ロードする']);
+});
+
 test('the games of 2007 to 2010: a sprite a character, asked for with the DLL and the script machine beside the game',t=>{
  /* cloud sample S49: characters the engine had kept from before never went through GDI again, so the generic hide left them
     standing and MeguLit's line lay over half a sentence */
@@ -178,6 +191,14 @@ function choiceScript(name='選択肢',said=['はい','いいえ']){
  const fn=(at,name)=>Buffer.concat([i32(at),sjis(name),Buffer.from([0])]);
  const section=(tag,body)=>Buffer.concat([Buffer.from(tag),i32(body.length),body]);
  return packed(Buffer.concat([sections(6,[PARTS03,LOG]),section('CODE',code),Buffer.from('FUNC'),fn(6,name),fn(12,'記録'),Buffer.from('STR0'),i32(texts.length),...texts]));
+}
+/* the same through 選択_項目追加(値, 見出し, 数, 数, 数, 補助, 数) */
+function itemScript(rows){
+ const sjis=HLL.sjis,op=(code,...args)=>{const b=Buffer.alloc(2);b.writeUInt16LE(code);return Buffer.concat([b,...args.map(i32)]);};
+ const texts=rows.flat().map(t=>Buffer.concat([sjis(t),Buffer.from([0])]));
+ const code=Buffer.concat([op(97,1),...rows.flatMap((_,i)=>[op(0,i),op(65,2*i),op(0,-1),op(0,-1),op(0,-1),op(65,2*i+1),op(0,-1),op(48,1)])]);
+ const section=(tag,body)=>Buffer.concat([Buffer.from(tag),i32(body.length),body]);
+ return packed(Buffer.concat([sections(6,[PARTS03,LOG]),section('CODE',code),Buffer.from('FUNC'),i32(6),sjis('選択_項目追加'),Buffer.from([0]),Buffer.from('STR0'),i32(texts.length),...texts]));
 }
 test('the choices of the scenario: the observer is told what to look for, the reader gets each one with its place and leaves the game its own',t=>{
  const exe=game(t,'Rance03',choiceScript());

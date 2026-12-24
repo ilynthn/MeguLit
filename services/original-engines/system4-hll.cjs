@@ -110,6 +110,8 @@ function messages(buf){
    any name that ends so. A caption the scenario puts together while it runs is not among them. A caption with line breaks counts row
    by row, as it is drawn. */
 const CHOICE=['選択肢','選択肢登録'];
+/* ランスIX（兰斯9） and ランス・クエスト（兰斯任务）: 選択_項目追加(値, 見出し, 数, 数, 数, 補助, 数), the caption with other arguments behind it */
+const ITEM=['選択_項目追加','選択_拡張項目追加'],ITEM_ARGS=8;
 /* What the characters say in a battle: not messages, a box of its own that goes after two seconds. 戦国ランス（战国兰斯） hands them to
    Ｐ合戦会話 with `@` between the rows, ランス・クエスト（兰斯任务） to セリフ登録 and 敵台詞登録 with `r`. */
 const TALK=['合戦会話','合戦会話２','セリフ登録','敵台詞登録'],ROW_END=/[@r\n]|\\n/;
@@ -120,7 +122,7 @@ const sjis=(()=>{let table=null;return text=>{
  if(!table){table=new Map();const d=new TextDecoder('shift_jis');for(let hi=0x81;hi<0xfd;hi++)if(hi<0xa0||hi>=0xe0)for(let lo=0x40;lo<0xfd;lo++){const c=d.decode(Uint8Array.of(hi,lo));if(c.length===1&&c!=='\ufffd'&&!table.has(c))table.set(c,[hi,lo]);}}
  return Buffer.from([...text].flatMap(c=>table.get(c)||[c.charCodeAt(0)&255]));};})();
 /* the texts the script hands as constants to the functions whose name ends in one of `names` */
-function handed(b,names){
+function handed(b,names,all=false){
  const code=section(b,'CODE',0),strings=code&&section(b,'STR0',code.at+code.n);if(!strings)return [];
  const op=at=>b.readUInt16LE(code.at+at),arg=at=>b.readInt32LE(code.at+at+2);
  const starts=[];let p=strings.at;for(let i=0;i<strings.n;i++){const e=b.indexOf(0,p);if(e<0)return [];starts.push(p);p=e+1;}
@@ -132,6 +134,16 @@ function handed(b,names){
  for(const index of wanted){const call=Buffer.alloc(6);call.writeUInt16LE(OP.callfunc);call.writeInt32LE(index,2);
   for(let k=b.indexOf(call,code.at);k>=0&&k<code.at+code.n;k=b.indexOf(call,k+1)){const at=k-code.at;
    /* the caption is the last argument, or the one before a number; a reference is turned into a value in between */
+   if(all){
+    /* every constant among the arguments, as far back as nothing but constants is handed over */
+    for(let back=6,k=0;k<ITEM_ARGS&&at>=back;back+=6,k++){
+     if(op(at-back)===OP.push)continue;
+     if(op(at-back)!==OP.string)break;
+     const s=starts[arg(at-back)];if(s===undefined)break;
+     const text=decode.decode(b.subarray(s,b.indexOf(0,s)));if(text&&!text.includes('@'))found.add(text);   // with `@` between its rows: the note under the choices
+    }
+    continue;
+   }
    for(const [back,ok] of [[6,true],[12,at>=6&&op(at-6)===OP.push],[8,at>=2&&op(at-2)===OP.aref]])if(ok&&at>=back&&op(at-back)===OP.string){
     const s=starts[arg(at-back)];if(s===undefined)break;
     found.add(decode.decode(b.subarray(s,b.indexOf(0,s))));
@@ -140,7 +152,7 @@ function handed(b,names){
  return [...found];
 }
 const rowsOf=(text,end)=>text.split(end).map(r=>r.replace(/^[ \u3000]+|[ \u3000]+$/g,'')).filter(Boolean);
-function choices(buf){const b=plain(buf);return b?[...new Set(handed(b,CHOICE).flatMap(t=>rowsOf(t,/\\n|\n/)))]:[];}
+function choices(buf){const b=plain(buf);return b?[...new Set([...handed(b,CHOICE),...handed(b,ITEM,true)].flatMap(t=>rowsOf(t,/\\n|\n/)))]:[];}
 /* the battle lines, each as its rows */
 function talk(buf){const b=plain(buf);return b?handed(b,TALK).map(t=>rowsOf(t,ROW_END)).filter(r=>r.length&&r.length<=4&&/[\u3041-\u30ff\u4e00-\u9fff]/.test(r.join(''))):[];}
 const memo=new Map();

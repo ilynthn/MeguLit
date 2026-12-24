@@ -254,6 +254,25 @@ namespace AliceDraw
     int r = 0;
     h.orig(h.lib.fn[R_ALPHA], argv, &r);
   }
+  // the colour the script gave a part's text: with the whole font (part, type, size, r, g, b, ...) or by itself (part, r, g, b);
+  // the last argument is the state of a button, 1 is the one at rest
+  struct PartInk { int id, color; };
+  static PartInk Inks[4096];
+  static int InkOf(int id) { const PartInk &k = Inks[id & 4095]; return k.id == id ? k.color : 0; }
+  static void NoteInk(int fn, void **argv)
+  {
+    __try
+    {
+      const Lib &l = H[K_PARTS].lib;
+      const bool font = fn == l.fn[R_FONT]; if (!font && fn != l.fn[R_INK]) return;
+      const int id = (int)(intptr_t)argv[0], from = font ? 3 : 1; if ((int)(intptr_t)argv[font ? 11 : 4] != 1) return;
+      const int color = 1 << 24 | ((int)(intptr_t)argv[from] & 255) << 16 | ((int)(intptr_t)argv[from + 1] & 255) << 8 | ((int)(intptr_t)argv[from + 2] & 255);
+      if (InkOf(id) == color) return;
+      Inks[id & 4095] = PartInk{id, color};
+      if (Part *p = Find(id)) { p->color = color; p->reported = false; }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) {}
+  }
   static void Report(const Part &p)
   {
     Ev e = {}; e.kind = 'g'; e.hid = p.hidden; e.m = p.m; e.id = p.id; e.index = p.index; e.chars = p.chars;
@@ -299,7 +318,7 @@ namespace AliceDraw
     for (int i = 0; i < Options::N; i++)
     {
       Options::Opt &o = Options::O[i]; const int id = (int)o.id;
-      o.up = OnScreen(id);
+      o.up = OnScreen(id); o.color = InkOf(id);
       if (o.up) { o.x = AskInt(R_X, id, o.state); o.y = AskInt(R_Y, id, o.state); o.w = AskInt(R_W, id, o.state); o.h = AskInt(R_H, id, o.state); }
     }
     Options::Tell();
@@ -405,7 +424,7 @@ namespace AliceDraw
     if (!p)
     {
       if (NP == MaxParts) return;
-      p = &P[NP++]; *p = Part{}; p->id = id; p->want = AskInt(R_GETALPHA, id, 0);
+      p = &P[NP++]; *p = Part{}; p->id = id; p->want = AskInt(R_GETALPHA, id, 0); p->color = InkOf(id);
     }
     p->state = (int)(intptr_t)argv[2]; p->m = m; p->index = index; p->len = len; memcpy(p->text, s, (size_t)len);
     p->chars = 0;
@@ -428,7 +447,7 @@ namespace AliceDraw
   template <int K> static bool __cdecl Gate(int fn, void **argv, void *ret)
   {
     const Call orig = H[K].orig;
-    if (K == K_PARTS) NoteOption(fn, argv);
+    if (K == K_PARTS) { NoteOption(fn, argv); NoteInk(fn, argv); }
     if (!On)
     {
       if (K == K_PARTS && (NP || Applied)) GiveBackSafe();

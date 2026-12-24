@@ -68,6 +68,7 @@ System4 的脚本把一句话按行交出来，一段文字是一行。窗口里
 - System 3.x：游戏的位图不改。每个字记下画之前和画之后的像素；显示位图的那一次 `BitBlt` 期间把画之前的像素放回去，拷完立刻还原。像素和画完时不一样了，就是游戏把字清掉了。开关即时生效。
 
 - `CharSprite` 那一代：库不回答字的位置，所以记下脚本给的位置。字体报的是行高，字身的高取全角字的宽，底边按字体的下伸量（`SP_GetFontDescent`）定；精灵四周的描边不算进字格。脚本放掉一个字有三条路：`CharSprite_Release`、`CharSpriteManager_ReleaseHandle`、`CharSpriteManager_Clear`。
+- 部件库那一代的字色取自 `Parts_SetFont` / `Parts_SetPartsFontColor`（控制行的 `font=`、`ink=`），只认按钮没被指着时的状态 1。
 - 游戏写存档时先把藏着的字的透明度还回去，写完再藏，存档里不会留下看不见的字。
 - MeguLit 被直接结束时控制文件还留在磁盘上，所以还要看主机连接（`host_connected`）：断了就当没有请求，下一帧还给游戏。
 

@@ -300,7 +300,7 @@ int main()
   {
     InitializeCriticalSection(&AliceDraw::Lock);
     Control c;
-    const char *full = "#cfg aliceText=1\r\n#alice parts PartsEngine n=563 text=409 alpha=106 getalpha=107 release=0 x=90f y=91f w=100 h=101\r\n#alice log AnteaterADVEngine n=20 add=1\r\n";
+    const char *full = "#cfg aliceText=1\r\n#alice parts PartsEngine n=563 text=409 alpha=106 getalpha=107 release=0 x=90f y=91f w=100 h=101 font=276 ink=279\r\n#alice log AnteaterADVEngine n=20 add=1\r\n";
     ParseControl(full, strlen(full), c);
     AliceDraw::H[K_PARTS].lib = c.lib[K_PARTS]; AliceDraw::H[K_PARTS].orig = FakeParts;
     AliceDraw::H[K_LOG].lib = c.lib[K_LOG]; AliceDraw::H[K_LOG].orig = FakeLog;
@@ -328,12 +328,16 @@ int main()
 
     // on, the game's text shown
     InterlockedExchange(&AliceDraw::On, 1);
+    auto call = [](int fn, std::vector<int> a) { void *argv[12] = {}; for (size_t i = 0; i < a.size(); i++) argv[i] = (void *)(intptr_t)a[i]; int r = 0; AliceDraw::Gate<K_PARTS>(fn, argv, &r); };
+    call(276, {5000, 0, 30, 80, 24, 20, 0, 0, 0, 0, 0, 1}); call(276, {5000, 0, 30, 9, 9, 9, 0, 0, 0, 0, 0, 2});   // at rest, under the cursor
     Say("\x82\xa0\x82\xa2"); // あい
     Draw(5000, "\x82\xa0"); Draw(5001, "\x82\xa2"); Draw(7000, "OK");
+    call(279, {5001, 80, 24, 20, 1});
     Check(AliceDraw::NP == 2 && Alpha[5000] == 255 && Alpha[7000] == 255, "two message characters are known; nothing is hidden while the game's text is shown");
     Frames(3); AliceDraw::Drain();
+    Check(Logged("c=501814 text=\xe3\x81\x82\xe3\x81\x84"), "both characters are told in the colour the script set, before the text or after it");
     Check(Logged("ev=msg m=1 win=0 text=\xe3\x81\x82\xe3\x81\x84"), "the piece is reported");
-    Check(Logged("ev=g m=1 hid=0 g=5000:0:1:100:560:28:30,5001:1:1:128:560:28:30 text=\xe3\x81\x82\xe3\x81\x84"), "both characters with the boxes the engine gave them");
+    Check(Logged("ev=g m=1 hid=0 g=5000:0:1:100:560:28:30,5001:1:1:128:560:28:30 c=501814 text=\xe3\x81\x82\xe3\x81\x84"), "both characters with the boxes the engine gave them");
     Check(!Logged("7000"), "the button's part is never reported");
 
     // a choice
