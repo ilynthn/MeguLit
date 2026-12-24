@@ -11,7 +11,10 @@
    code = hex UTF-16 character, a (newline) between two rows; r = a character of a reading the game sets above its words. A long
    text comes in several messages (at = the first cell of this one). This module turns them into ToMe_CHARS records, one line per
    sentence of the page. A component that keeps its text and goes on in a new row (a whole-page text) starts a new sentence there;
-   a click wait inside a sentence makes the sentence longer. */
+   a click wait inside a sentence makes the sentence longer.
+
+   The text layers of an Artemis game are said the same way (draw.artemisLines, native/megulithook/ArtemisLines.h). Their places are
+   those of the picture the engine composes, so the size that goes with them is the game's canvas, not the window's. */
 const TP = require('./text-paths.cjs');
 
 const ROLES = new Set(['line', 'name']);
@@ -166,7 +169,16 @@ function receive(hooks, raw) {
   const who = /^ToMe_UNITYLINE who\t((?:[0-9a-f]{1,4};){1,32})$/.exec(raw);
   if (who) { hooks.recordSpeaker(String.fromCharCode(...who[1].split(';').slice(0, -1).map(c => parseInt(c, 16)))); return; }
   if (hooks.unityLines?.pid !== pid) hooks.unityLines = { pid };
-  for (const r of feed(hooks.unityLines, raw)) hooks.charRects(TP.formatChars(r));
+  const artemis = hooks.profile?.engine === 'artemis', canvas = artemis ? require('./engine-text-rows.cjs').canvasOf(hooks, 'artemis') : null;
+  for (const r of feed(hooks.unityLines, raw)) {
+    if (artemis) {
+      r.engine = 'artemis';
+      /* 1x1: places in the picture the engine composes. Any other size is the window's, which the engine had already fitted them to */
+      if (r.sw === 1 && r.rects.length) [r.sw, r.sh] = canvas || hooks.layoutClient() || [r.sw, r.sh];
+      if (r.role !== 'name' && r.rects.length) { hooks.layoutNotNeeded('artemis'); hooks.layoutFound('artemis'); }
+    }
+    hooks.charRects(TP.formatChars(r));
+  }
 }
 
 module.exports = { receive, feed };

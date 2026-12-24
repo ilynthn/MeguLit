@@ -382,7 +382,7 @@ static uintptr_t Handler(const unsigned char* push,size_t available,uintptr_t lo
 // The 64-bit builds:
 //   lea rdx,[rip+"lyprop"] / lea rcx,[rbp+name] / call std::string(const char*) / nop / lea <register>,[rip+handler] / ...
 // Given the address of the first lea, the handler: the first lea <register>,[rip+disp32] after the call that points into the module at
-// the start of a function: one the unwind table names, or (a function without unwind data) on 16 bytes after int3, ret or nop.
+// the start of a function (0x14 bytes on, or 0x2a where two flags are handed over before it; the next tag is 0x60 bytes on): one the unwind table names, or (a function without unwind data) on 16 bytes after int3, ret or nop.
 static bool Starts(uintptr_t target){
  unsigned char before;if(target&15)return false;
  if(Peek(target-1,&before,1)&&(before==0xCC||before==0xC3||before==0x90))return true;
@@ -394,10 +394,10 @@ static bool Starts(uintptr_t target){
 #endif
 }
 static uintptr_t Handler64(const unsigned char* lea,size_t available,uintptr_t lower,uintptr_t upper){
- if(available<0x28||lea[0]!=0x48||lea[1]!=0x8D||lea[2]!=0x15||lea[7]!=0x48||lea[8]!=0x8D)return 0;
+ if(available<0x34||lea[0]!=0x48||lea[1]!=0x8D||lea[2]!=0x15||lea[7]!=0x48||lea[8]!=0x8D)return 0;
  size_t call=lea[9]==0x8D?14:lea[9]==0x4D?11:0;
  if(!call||lea[call]!=0xE8)return 0;
- for(size_t i=call+5;i+7<=0x28;i++){
+ for(size_t i=call+5;i+7<=0x34;i++){
   if((lea[i]&0xFB)!=0x48||lea[i+1]!=0x8D||(lea[i+2]&0xC7)!=0x05)continue;
   int rel;memcpy(&rel,lea+i+3,4);uintptr_t target=(uintptr_t)lea+i+7+(intptr_t)rel;
   if(target>lower&&target<upper&&Starts(target))return target;

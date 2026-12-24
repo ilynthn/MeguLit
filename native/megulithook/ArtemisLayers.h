@@ -5,6 +5,7 @@
 #pragma once
 #include "ArtemisTags.h"
 #include "ArtemisBody.h"
+#include "ArtemisLines.h"
 
 namespace
 {
@@ -39,6 +40,7 @@ namespace
      text on the screen. */
   bool Whole = false, Mute = false;
   char Body[24] = ""; // the layer of the last piece as ArtemisBody knows it
+  uintptr_t BodyObject = 0;
   void Resolve()
   {
     if (!Whole)
@@ -52,6 +54,21 @@ namespace
     for (; *id; id++)
       key = (key ^ (unsigned char)*id) * 16777619u;
     return key;
+  }
+  bool LayerShown(const char *id) // neither the layer nor one it stands in was switched off or faded out by the scripts
+  {
+    char path[24];
+    strcpy_s(path, id);
+    for (;;)
+    {
+      auto layer = Places.Find(path);
+      if (layer && layer->off || path[0] && !strcmp(ArtemisBody::AlphaOf(path), "0"))
+        return false;
+      char *dot = strrchr(path, '.');
+      if (!dot)
+        return true;
+      *dot = 0;
+    }
   }
   void LayoutText(hook_context *context, HookParam *hp, TextBuffer *buffer, uintptr_t *split, bool byLayer)
   {
@@ -67,15 +84,21 @@ namespace
         return; // nothing is seen of it: the engine keeps it, the reader is not given it
       if (Whole && !byLayer && Places.message[0])
         *split = LayerKey(Places.message);
+      if (*text && ArtemisLines::Hint(Self(context), Places.message, text))
+        return; // what a button says while the line stands: the game's own
     }
     buffer->from(text);
     if (!PlacesOn || !*text)
       return;
     ArtemisBody::Name(Body, Places.message, Self(context));
-    ArtemisBody::Laid(Body);
+    BodyObject = Self(context);
     AcquireSRWLockShared(&LayerRolesLock);
     char role = Places.Role(LayerRoles);
     ReleaseSRWLockShared(&LayerRolesLock);
+    if (!role || role == 'p')
+      ArtemisLines::Piece(BodyObject, Places.message, Body, text);
+    if (!ArtemisLines::Keeps(BodyObject))
+      ArtemisBody::Laid(Body);
     char said[512];
     bool ansi;
     if (!role || !ArtemisTags::Wire(text, said, sizeof(said), ansi) || (role == 'b' && !Places.CanAppend(said)))
@@ -163,6 +186,7 @@ namespace
   {
     ArtemisTags::Roles roles{};
     bool body = false;
+    int lines = 0;
     wchar_t tmp[MAX_PATH], file[MAX_PATH + 64];
     DWORD n = GetTempPathW(MAX_PATH, tmp);
     if (n && n < MAX_PATH)
@@ -188,6 +212,7 @@ namespace
               {
                 roles.Line(line);
                 body = body || !strcmp(line, "#layerhide");
+                lines = !strcmp(line, "#layerlines hide") ? 2 : !strcmp(line, "#layerlines") ? 1 : lines;
               }
               used = 0;
               plain = true;
@@ -202,6 +227,8 @@ namespace
       }
     }
     ArtemisBody::Asked = MeguLitAskPairs = body;
+    ArtemisLines::Asked = body ? lines : 0;
+    ArtemisBody::LinesHide = body && lines == 2;
     AcquireSRWLockExclusive(&LayerRolesLock);
     bool changed = memcmp(&roles, &LayerRoles, sizeof(roles)) != 0;
     LayerRoles = roles;
@@ -214,10 +241,12 @@ namespace
     for (;;)
     {
       ReadLayerRoles();
-      for (int i = 0; i < 10; i++)
+      for (int i = 0; i < 66; i++)
       {
-        ArtemisBody::Look(); // the player's switch, MeguLit gone: the body layer follows within a tenth of a second
-        Sleep(100);
+        ArtemisBody::Look(i % 7 == 0); // the player's switch, MeguLit gone: the body layer follows within a tenth of a second
+        Sleep(15);
+        if (ArtemisLines::Asked && i % 13 == 12)
+          ReadLayerRoles(); // the sentence on screen comes back with the switch, not with the next second
       }
     }
   }
@@ -270,6 +299,7 @@ namespace
                     char line[80];
                     TagFilter.Boot(line, sizeof(line));
                     Msg::Log("%s", line);
+                    ArtemisLines::Forget();
                     ArtemisBody::Forget();
                     Mute = false;
                     if (PlacesOn)
@@ -307,11 +337,18 @@ namespace
       if (uintptr_t page = TagHandler("rp")) // only a probed text needs it: without it that text grows until its layer is chosen again
         TagHook(page, [](hook_context *, HookParam *, TextBuffer *, uintptr_t *)
                 { if (PlacesOn) { Resolve(); ArtemisBody::Page(Places.message); Places.Page(); } }, "ArtemisTagRp");
+      if (uintptr_t ruby = TagHandler("ruby")) // without it a word keeps no reading of the game's
+        TagHook(ruby, [](hook_context *context, HookParam *, TextBuffer *, uintptr_t *)
+                { char text[64]; if (PlacesOn && ArtemisTags::Attr(TagOf(context), "text", text, sizeof(text))) ArtemisLines::Ruby(text); }, "ArtemisTagRuby");
+      ArtemisLines::Shown = LayerShown;
+      ArtemisBody::MatrixOf = ArtemisLines::MatrixIn;
+      ArtemisBody::LinesDue = ArtemisLines::Due;
+      ArtemisBody::Lines = ArtemisLines::Frame;
       const char alpha[] = "\0alpha";
       uintptr_t name = MemDbg::findBytes(alpha, sizeof(alpha), processStartAddress, processStopAddress);
       ArtemisBody::Init(lyprop, processStopAddress - lyprop, name ? name + 1 : 0);
       MeguLitKeepText = [](const ThreadParam &tp, const char *answer, size_t size)
-      { return ArtemisBody::Take(Body, tp, answer, size); };
+      { return ArtemisLines::Keeps(BodyObject) || ArtemisBody::Take(Body, tp, answer, size); };
       if (name)
         ArtemisBody::Find((const unsigned char *)processStartAddress, processStopAddress - processStartAddress, name + 1);
       Msg::Log("ToMe_ENGINE_TEXT engine=artemis layerhide %s slots=%u", ArtemisBody::Lyprop ? "ready" : "off", ArtemisBody::SlotCount);
