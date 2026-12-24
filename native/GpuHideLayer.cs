@@ -12,7 +12,7 @@ using System.IO;
 using System.Threading;
 public static partial class HookBridge {
  static readonly object GpuGate=new object();static StreamWriter GpuCtlPipe;static bool GpuSent,GpuLoaded;static string GpuApis="";static string GpuStream="";
- static bool GpuBodyRecheck,GpuIndexRead,GpuDrawBatches;
+ static bool GpuBodyRecheck,GpuIndexRead,GpuDrawBatches,GpuFollowText;
  /* Interface for the hide orchestrator (feat/hide-orchestrator). */
  /// <summary>APIs the layer hooked in this game ("d3d9", "gdi"); empty until the DLL reported in.</summary>
  public static string[] GpuCapabilities(){lock(GpuGate){return GpuLoaded&&GpuApis.Length>0?GpuApis.Split(','):new string[0];}}
@@ -43,13 +43,16 @@ public static partial class HookBridge {
  /* hide.gpuHoldLine: the DLL lets go of a line 60 s after the last push (its guard against a MeguLit that stopped answering). While the line
     is still armed here it is pushed again every 30 s, so a line read for longer than a minute stays hidden. */
  static volatile bool ProfileGpuHold;static string GpuArmedLine="";static DateTime GpuArmedAt;
- static void GpuHold(DateTime now){lock(GpuGate){if(ProfileGpuHold&&GpuSent&&GpuArmedLine!=""&&(now-GpuArmedAt).TotalSeconds>=30){GpuArmedAt=now;GpuSend(GpuArmedLine);}}}
+ /* the line on screen, armed again as soon as the original is to be hidden again (Alt+H back): the game sends no new line for it */
+ static volatile string GpuLastText="";
+ static void GpuHold(DateTime now){string last=GpuLastText;if(ProfileGpuHold&&!GpuSent&&!SkipHeld&&!String.IsNullOrEmpty(last)&&GpuWanted())GpuLine(last);lock(GpuGate){if(ProfileGpuHold&&GpuSent&&GpuArmedLine!=""&&(now-GpuArmedAt).TotalSeconds>=30){GpuArmedAt=now;GpuSend(GpuArmedLine);}}}
  static void GpuControlConnected(StreamWriter writer){
   lock(GpuGate){
    GpuCtlPipe=writer;GpuSent=false;GpuLittlecheeseMode=-1;GpuSact2Mode=null;
    if(GpuBodyRecheck)GpuSend("OPT bodyRecheck 1");
    if(GpuIndexRead)GpuSend("OPT indexRead 1");
    if(GpuDrawBatches)GpuSend("OPT drawBatches 1");
+   if(GpuFollowText)GpuSend("OPT followText 1");
   }
  }
  static bool GpuBodyRecheckSelfTest(){
@@ -68,11 +71,11 @@ public static partial class HookBridge {
     GpuControlConnected(writer);
     ApplyProfile(Json.Deserialize<Dictionary<string,object>>(enabled));
     ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{\"gpuBodyRecheck\":\"true\"}"));
-    ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{\"gpuIndexRead\":true,\"gpuDrawBatches\":true}"));
+    ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{\"gpuIndexRead\":true,\"gpuDrawBatches\":true,\"gpuFollowText\":true}"));
     GpuControlConnected(writer);
     ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{\"gpuIndexRead\":\"true\"}"));
     return System.Text.Encoding.UTF8.GetString(commands.ToArray())==
-     "OPT bodyRecheck 1\nOPT bodyRecheck 1\nOPT bodyRecheck 0\nOPT bodyRecheck 1\nOPT bodyRecheck 0\nOPT indexRead 1\nOPT drawBatches 1\nOPT indexRead 1\nOPT drawBatches 1\nOPT indexRead 0\nOPT drawBatches 0\n";
+     "OPT bodyRecheck 1\nOPT bodyRecheck 1\nOPT bodyRecheck 0\nOPT bodyRecheck 1\nOPT bodyRecheck 0\nOPT indexRead 1\nOPT drawBatches 1\nOPT followText 1\nOPT indexRead 1\nOPT drawBatches 1\nOPT followText 1\nOPT indexRead 0\nOPT drawBatches 0\nOPT followText 0\n";
    }finally{
     lock(GpuGate){GpuCtlPipe=null;}
     ApplyProfile(null);
@@ -97,6 +100,9 @@ public static partial class HookBridge {
     GpuLine(line);if(!sent(""))return false; /* the key off: as before */
     ApplyProfile(Json.Deserialize<Dictionary<string,object>>(on));
     GpuLine(line);if(!sent("LINE "+line))return false;
+    if(BracketRubyBase("[\u8eb0*\u30ab\u30e9\u30c0]\u30ac")!="[\u8eb0*\u30ab\u30e9\u30c0]\u30ac")return false;
+    ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{\"gpuByConvertedText\":true,\"bracketRuby\":true,\"boxLineWave\":true}"));if(BracketRubyBase("[\u8eb0*\u30ab\u30e9\u30c0]\u30ac[1*2]")!="\u8eb0\u30ac[1*2]"||BoxLineWave("\u266a\u2514\u2500\u2510\u2514\u2510\u2500")!="\u266a\uff5e\uff5e\uff5e\uff5e\uff5e\u2500")return false;
+    ApplyProfile(Json.Deserialize<Dictionary<string,object>>(on));
     if(c.gdiProbe||Armed(c)||GdiProbeable(c)||RememberedHide(c))return false; /* read-only: nothing blanks its text */
     GpuReport("ToMe_GPUHIDE hit seq=1 quads=11 chars=11");if(c.embed||c.hideOnly)return false;
     ProbeWanted=false;ConvertedOff();if(!sent("OFF"))return false;
@@ -115,7 +121,7 @@ public static partial class HookBridge {
  static bool GpuWanted(){lock(Gate){Candidate c;bool blank=GlyphMode=="blank";return !GpuSact2Ready&&!HookTarget.ChineseText&&Enabled&&(ReplacementEnabled||ProbeWanted||blank)&&Selected!=""&&Candidates.TryGetValue(Selected,out c)&&(c.gdiProbe||RememberedHide(c)||blank&&GdiProbeable(c)||ConvertedLine(c)||GlyphMode=="dot"&&GlyphAll);}} /* 2026-11-15 (沙耶の唄 with in-place drawing on: nothing was hidden): 文字显示 in place sends glyph mode blank, which means the line must vanish;
     a game whose glyphs the font layer cannot blank (rasterised once and reused) is hidden here instead, also without replacement or probe. */ /* text-arch: in ①'s dot mode (compositor) the GDI probe is never switched on, the stream is still the dialogue */
  static int GpuWantLog=-1;static string GpuPageLog="";static volatile bool GpuPageOn;
- static void GpuLine(string text){bool w=GpuWanted();if((w?1:0)!=GpuWantLog){GpuWantLog=w?1:0;string why;lock(Gate){Candidate c;Candidates.TryGetValue(Selected??"",out c);why="enabled="+Enabled+" replace="+ReplacementEnabled+" probe="+ProbeWanted+" mode="+GlyphMode+" gdiProbe="+(c!=null&&c.gdiProbe)+" embed="+(c!=null&&c.embed)+" probeable="+(c!=null&&GdiProbeable(c))+" converted="+ConvertedLine(c);}Diagnostic("gpu hide wanted="+w+" ("+why+")");}if(w){string s;lock(Gate){s=Selected;}GpuArm(s,text);}else GpuDisarm();}
+ static void GpuLine(string text){GpuLastText=text??"";bool w=GpuWanted();if((w?1:0)!=GpuWantLog){GpuWantLog=w?1:0;string why;lock(Gate){Candidate c;Candidates.TryGetValue(Selected??"",out c);why="enabled="+Enabled+" replace="+ReplacementEnabled+" probe="+ProbeWanted+" mode="+GlyphMode+" gdiProbe="+(c!=null&&c.gdiProbe)+" embed="+(c!=null&&c.embed)+" probeable="+(c!=null&&GdiProbeable(c))+" converted="+ConvertedLine(c);}Diagnostic("gpu hide wanted="+w+" ("+why+")");}if(w){string s;lock(Gate){s=Selected;}GpuArm(s,text);}else GpuDisarm();}
  /* 2026-11-15 (user: 保存了设置的游戏从开游戏开始就绑定，第一句就替换): the glyph height and target size a run learned are kept per game
     (cache/gpu-hide/<exe hash>.txt) and handed to the DLL at connect, so the next run hides from its first line. */
  static string GpuCalibrationFile(){string exe=HookTarget.ExePath??"";if(exe=="")return "";uint h=2166136261;foreach(char ch in exe.ToLowerInvariant()){h^=ch;h*=16777619;}return Under("cache","gpu-hide",h.ToString("x8")+".txt");}
@@ -396,6 +402,7 @@ public static partial class HookBridge {
    return;
   }
   Diagnostic("gpu hide "+s);
+  if(s=="box 0"||s=="box 1"){Emit(new{type="hookGpuBox",visible=s=="box 1"});return;} /* OPT followText: the text box the line stands on was put away / is back */
   /* page model: this engine draws a glyph for every blank; kept with the calibration so the next run knows from its first line */
   if(s=="status littlecheese dialogue"){lock(Gate){GpuLittlecheeseReady=true;}SyncGpuLittlecheese();return;}
   if(s=="status sact2 dialogue"){

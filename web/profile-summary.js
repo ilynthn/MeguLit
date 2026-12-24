@@ -170,9 +170,12 @@ const settingNames = {
  'hide.gpuIndexRead':'显卡层补读游戏启动时就填好的索引缓冲',
  'hide.gpuDrawBatches':'显卡层按绘制批次区分名牌和台词',
  'hide.gpuHoldLine':'同一句停留再久也一直隐藏原文',
+ 'hide.gpuFollowText':'游戏收起对话框或打开菜单时，阅读层一起收起',
  'source.labelRecheck':'历史和刚选中的文本流也过滤菜单和文件名',
  'source.joinWraps':'送去翻译前合并对话框自动换行',
  'source.typedStream':'文本流逐字送出时，等整句打完再读',
+ 'source.bracketRuby':'把 [漢字*よみ] 读成带注音的词',
+ 'source.boxLineWave':'把 └─┐ 拼成的波浪线读成 ～',
  'source.drawnOnly':'只读文本流的句子要等游戏画出来才显示和翻译',
  'placement.webPageBottom':'网页游戏的画面贴着窗口底部时，按画面所在的位置对齐',
  'placement.insideClient':'过长的句子留在游戏窗口内原位滚动',
@@ -264,12 +267,15 @@ const settingNames = {
 /* the same names for the English and Japanese receipts (first-player.js): key -> [English, Japanese]. A key added to settingNames is added
    here too; validation/profile-setting-names.test.cjs holds the list of old keys that still have none */
 export const foreignNames = {
+ 'source.boxLineWave':['Read a wave dash drawn from └─┐ as ～','└─┐ で描かれた波線を ～ として読む'],
+ 'source.bracketRuby':['Read [漢字*よみ] as a word with its reading','[漢字*よみ] をルビ付きの語として読む'],
  'source.typedStream':['The text stream sends each character as it is typed: read the line once it is complete','一文字ずつ届くテキストストリームは、文が表示し終わってから読み取る'],
  'draw.yurisBody':['YU-RIS: draw each character where the game itself would put it','YU-RIS：本文の各文字をゲームが描く位置に表示する'],
  'draw.cs2Plane':['CatSystem2: read and hide the message text where the message window receives it','CatSystem2：メッセージウィンドウが受け取る本文を読み取り、原文を隠す'],
  'draw.aliceText':['AliceSoft (System 3.x, System4): take the place of each dialogue character from the engine, and do not show the original while it is hidden','AliceSoft（System 3.x、System4）：本文の一文字ずつの位置をエンジンから取得し、非表示中は原文を出さない'],
  'hide.gpuDrawBatches':['Graphics layer tells the name plate from the text by draw call','描画レイヤーで、名前欄と台詞を描画単位ごとに区別する'],
  'hide.gpuHoldLine':['Keep the original hidden however long a line stays on screen','同じ台詞が長く表示されていても原文を隠し続ける'],
+ 'hide.gpuFollowText':['Reader line hides with the text box and under menus','文字枠が消えたときやメニューが開いたとき、リーダーの文も隠す'],
  'hide.gpuIndexRead':['Graphics layer also reads index buffers the game filled at start','描画レイヤーで、ゲームが起動時に用意したインデックスバッファも読み取る'],
  'hide.gpuByConvertedText':['When the lines are read from a text conversion, hide the original at the graphics layer','文字コード変換から読み取った台詞は、描画レイヤーで原文を隠す'],
  'hide.engineOpenLine':['Text that arrives while a line is still being drawn belongs to that line','描画中の文に続いて届くテキストは同じ文として扱う'],

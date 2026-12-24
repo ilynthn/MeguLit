@@ -110,6 +110,12 @@ module.exports={
      so the bridge waits its usual rest for the whole line, also where it would cut that short (native/HookBridge.cs ReaderFlushDelay).
      false = the kernel */
   typedStream:false,
+  /* 2026-12-25: [漢字*よみ] in the hook text is a word with its reading, not five characters of the line (core/source-ruby.cjs, HookBridge
+     BracketRubyBase). false = the kernel: the text stays as it came */
+  bracketRuby:false,
+  /* 2026-12-25: └┐ and └──┐ inside a line are the pieces some fonts draw a long wave dash from; read as that many ～ (never a table in
+     a game's dialogue). false = the kernel */
+  boxLineWave:false,
   /* 2026-12-06 (#1872 WHITE ALBUM2（白色相簿2）: the opening monologue is eight cards inside the video mv01, no script line carries
      them) subtitle tracks of videos whose text is part of the picture: [{cue, skip?, lines:[{start, end, ja, zh?}]}]. cue = the
      script string that plays the video, as the hook reports it; start / end = milliseconds from the video's first frame; ja = the
@@ -398,6 +404,9 @@ module.exports={
   /* 2026-12-25 (a line left standing for over a minute showed the game's text again under MeguLit's): the bridge pushes the line on the
      screen again while it is still to be hidden. false = the kernel: the GPU layer lets go 60 s after the line came */
   gpuHoldLine:false,
+  /* 2026-12-25: the reader's line goes while the game's text box is away: its glyphs, drawn every frame so far, are not drawn any more,
+     or the game blurs its own picture with the text in it under a menu (native/gpuhide/GlyphQuads.h, followText). false = the kernel */
+  gpuFollowText:false,
   // A dedicated script reader can leave dialogue rendering to the existing Unity TMP setter.
   textTarget:null,
   legacyUnityDialogue:false,

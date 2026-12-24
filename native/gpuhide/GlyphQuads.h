@@ -64,8 +64,9 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
  // the one draw call of several quads that holds exactly the line (the lowest one when a name is as long as the line)
  bool OneBatch(const std::vector<Rect> &live, std::vector<Rect> &out) const {
   std::map<unsigned, std::vector<Rect>> by; for (auto &r : live) by[r.batch].push_back(r);
-  bool found = false;
-  for (auto &b : by) { if (b.second.size() < 2 && n > 1) continue; std::vector<Rect> keep, c = Chars(b.second); const std::vector<Rect> *hit = Match(c, {}, keep); if (hit && (!found || (*hit)[0].y0 > out[0].y0)) { out = *hit; found = true; } }
+  bool found = false, foundIn = false;
+  for (auto &b : by) { if (b.second.size() < 2 && n > 1) continue; std::vector<Rect> keep, c = Chars(b.second); const std::vector<Rect> *hit = Match(c, {}, keep); if (!hit) continue;
+   const bool in = learned && BodyInBand((*hit)[0]); if (!found || (in && !foundIn) || (in == foundIn && (*hit)[0].y0 > out[0].y0)) { out = *hit; found = true; foundIn = in; } }
   return found;
  }
  static bool SeveralBatches(const std::vector<Rect> &live) {
@@ -74,6 +75,47 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
   if (!drawBatches || !batched || !learned) return false; bool any = false;
   for (auto &x : q) { if (!GlyphLike(x, tw, th)) continue; if (x.y0 >= batchTop - glyphH * 0.5f || x.y1 > batchTop + glyphH * 0.5f) return false; if (std::fabs((x.y1 - x.y0) - glyphH) <= glyphH * 0.35f) any = true; }
   return any; }
+ /* OPT followText (2026-12-25): the reader draws its line on the game's text box, so it has to go when the box goes. Two things
+    say so without knowing the engine: the line's glyphs, drawn every frame so far, are no longer drawn (the box was put away, a
+    scene change), and the picture that holds them is taken as a source and painted back over itself after they were drawn (the
+    game blurs or dims its own picture under a menu). A game that does the latter from the line's first frame on always does it.
+    A third: the box shows other text than the line's for half a second and no line came for it (a log that pages through old lines
+    in the same box): that text is left to the game. The cells of the sheet the line was drawn from tell the two apart. */
+ bool followText = false, boxAway = false, boxNext = false, postAtFirst = false;
+ bool otherText = false; std::set<long long> drawnCells, lineCells, lastCells; unsigned cellsAt = 0;
+ unsigned textFrame = 0, postFrame = 0, boxSeq = 0, boxFrames = 0, boxSince = 0, boxAt = 0; std::set<void *> tookText;
+ void Sampled(void *tex, void *rt) {
+  if (!followText || !learned || textFrame != frameNo || tex == rt) return;
+  if (tex == areaRt) tookText.insert(rt); else if (rt == areaRt && tookText.count(tex)) postFrame = frameNo;
+ }
+ void SayBox(bool away) { boxAway = boxNext = away; if (emit) emit(std::string("ToMe_GPUHIDE box ") + (away ? "0" : "1")); }
+ void FollowText(unsigned now) {
+  tookText.clear(); if (!followText) return;
+  const bool drawn = textFrame && textFrame == frameNo - 1, post = postFrame && postFrame == frameNo - 1;
+  if (boxSeq != seq) { boxSeq = seq; boxFrames = 0; boxNext = otherText = false; lineCells.clear(); lastCells.clear(); cellsAt = now; if (boxAway) SayBox(false); }
+  bool strange = false;
+  if (drawn) {
+   if (drawnCells != lastCells) { lastCells = drawnCells; cellsAt = now; }
+   const bool still = now - cellsAt >= 500; if (lineCells.empty() && still) lineCells = drawnCells;
+   if (!lineCells.empty()) { size_t same = 0; for (long long c : drawnCells) same += lineCells.count(c); if (same == lineCells.size()) lineCells = drawnCells; /* typed on after a pause */ else strange = same * 2 < drawnCells.size(); }
+   otherText = strange && (still || otherText);
+  }
+  if (!boxFrames) { if (!drawn) return; postAtFirst = post; boxSince = now; }
+  if (drawn && boxFrames < 1000) boxFrames++;
+  const bool away = (!drawn && boxFrames >= 20 && now - boxSince >= 500) || (post && !postAtFirst) || otherText || (boxAway && strange);
+  if (away != boxNext) { boxNext = away; boxAt = now; }
+  if (away != boxAway && (!away || now - boxAt >= 100)) SayBox(away);
+ }
+ // with draw batches the ruby of a line being typed is known from the body glyph under it in its own draw call, not only once the line is placed
+ bool RubyInDraw(const Quad &x, const std::vector<Quad> &q) const {
+  if (!drawBatches) return false; const float cy = (x.y0 + x.y1) / 2; if (cy < area.y0 || cy > area.y1) return false;
+  for (auto &b : q) { const float bh = b.y1 - b.y0, gap = b.y0 - x.y1; if (BodyInBand(Rect{ b.x0, b.y0, b.x1, b.y1 }) && x.x1 > b.x0 - bh * 0.25f && x.x0 < b.x1 + bh * 0.25f && gap >= -bh * 0.3f && gap <= bh * 0.7f) return true; }
+  return false; }
+ /* a line of one character, or a run of the same one that reached the hook as a single character: placed on the first glyph of the text
+    once it has stood still, so the first character of the line after it is never taken for it */
+ bool Single(const std::vector<Rect> &live, unsigned now, unsigned newest, std::vector<Rect> &out) const {
+  out.clear(); if (now - lineAt < StillMs || now - newest < StillMs) return false; std::vector<Rect> in; for (auto &r : live) if (!learned || BodyInBand(r)) in.push_back(r);
+  in = Chars(in); if (in.empty() || (!learned && in.size() > 1)) return false; out.push_back(in[0]); return true; }
  using BodyStrategy = CmvsBodyStrategy<OrderedGlyphLearner>;
  BodyStrategy cmvs;
 
@@ -363,11 +405,12 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
    bool sameAtlas = rtW == areaW && rtH == areaH && LearnedAtlas(tex), sheet = freshTex && LineSized(tw, th) && rtW == areaW && rtH == areaH && std::fabs((x.y1 - x.y0) - glyphH) <= glyphH * 0.25f;
    // glyph height only: a wait cursor or icon drawn from the same sheet inside the area stays
    bool glyphSize = BodyHeight(r);
-   if (!glyphSize && RubySized(x.y1 - x.y0) && RubyOver(Rect{ x.x0, x.y0, x.x1, x.y1 })) glyphSize = true; /* the line's ruby goes with it */
+   if (!glyphSize && RubySized(x.y1 - x.y0) && (RubyOver(Rect{ x.x0, x.y0, x.x1, x.y1 }) || RubyInDraw(x, q))) glyphSize = true; /* the line's ruby goes with it */
    bool redraw = (int)(redrawUntil - now) > 0 && rtW == areaW && rtH == areaH;
+   if ((followText || drawBatches) && learned && sameAtlas && rt == areaRt && BodyInBand(r)) { if (textFrame != frameNo) drawnCells.clear(); textFrame = frameNo; if (followText) drawnCells.insert(((long long)(int)(x.u0 * 4096) << 20) | (long long)(int)(x.v0 * 4096)); }
    const float cx = (x.x0 + x.x1) / 2, cy = (x.y0 + x.y1) / 2;
    const bool hide = startup ? BodyStrategy::MaskStartup(*g, frameNo, k, r, fixedCell, !readOnly) :
-    learned && armed && !readOnly && glyphSize && (sameAtlas || sheet || redraw) &&
+    learned && armed && !readOnly && !otherText && glyphSize && (sameAtlas || sheet || redraw) &&
     cx >= area.x0 && cx <= area.x1 && cy >= area.y0 && cy <= area.y1;
    if (hide) {
     drop.push_back((int)i);
@@ -476,7 +519,7 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
   return Relocated(live, fresh, n, area, glyphH);
  }
  void Frame(unsigned now, unsigned backW, unsigned backH) {
-  bbW = backW; bbH = backH; frameNow = now; PageFrame(now); frameNo++; if (pageOn) return; if (!Armed(now)) return;
+  bbW = backW; bbH = backH; frameNow = now; PageFrame(now); frameNo++; if (pageOn) return; FollowText(now); if (!Armed(now)) return;
   /* the earlier lines are on screen while most of their glyphs are still drawn: a text box that replaces its line (most ADV
      games) drops them at once, and its new glyphs on the old places are the new line's again */
   if (!earlierKeys.empty()) { size_t on = 0; for (auto &e : earlierKeys) { auto g = groups.find(e.first); if (g == groups.end()) continue; auto it = g->second.keys.find(e.second); if (it != g->second.keys.end() && frameNo - it->second.lastFrame <= 2) on++; } if (on * 2 < earlierKeys.size()) { earlierKeys.clear(); earlierRects.clear(); } }
@@ -536,11 +579,14 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
    if (settled) continue;
    if (checkBand && !freshBand) for (const Rect &r : g.frame) if (BodyInBand(r)) bandDrawn.push_back(r);
    const std::vector<Rect> &last = currentFrame ? g.frame : g.prev; for (auto &r : last) if (earlierRects.empty() || !Earlier(r)) live.push_back(r);
+   if (drawBatches && learned && fromAtlas && !recover) { /* ruby, and the game's small labels on the same sheet, are no characters of the line */
+    auto other = [&](const Rect &r) { return !BodyHeight(r); }; live.erase(std::remove_if(live.begin(), live.end(), other), live.end()); fresh.erase(std::remove_if(fresh.begin(), fresh.end(), other), fresh.end()); }
    std::vector<Rect> a = Chars(Cluster(Chars(live))), b = Chars(Cluster(Chars(fresh)));
    if (log && (now / 500) != ((now - 17) / 500)) log("frame %u group rt=%p %ux%u live=%u fresh=%u n=%u", frameNo, g.rt, g.tw, g.th, (unsigned)a.size(), (unsigned)b.size(), n);
    std::vector<Rect> keep; const std::vector<Rect> *hit = Match(a, b, keep);
    bool one = false;
-   if (drawBatches && SeveralBatches(live)) {
+   if (drawBatches && n == 1) hit = Single(live, now, newest, keep) ? &keep : nullptr;
+   else if (drawBatches && SeveralBatches(live)) {
     if (OneBatch(live, keep)) { hit = &keep; one = true; }
     else if (now - newest < StillMs) hit = nullptr;
    } else if (drawBatches && hit == &a && a.size() > 1) one = std::all_of(a.begin(), a.end(), [&](const Rect &r) { return r.batch == a[0].batch; });
@@ -559,6 +605,7 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
     if (confirmed.size() == lastRects.size() && !confirmed.empty() &&
         std::equal(confirmed.begin(), confirmed.end(), lastRects.begin(), SamePlace)) hit = &lastRects;
    }
+   if (drawBatches && learned && fromAtlas && hit && textFrame == frameNo - 1 && !BodyInBand((*hit)[0])) hit = nullptr; // the text box still shows text: as many characters elsewhere are not the line
    if (!hit) continue;
    if (learned && !fromAtlas) {
     if (moved && movedGroup) ambiguousMove = true;
