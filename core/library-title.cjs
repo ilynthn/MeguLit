@@ -7,13 +7,14 @@
         VNDB's original-script name (alttitle)
      3. the name a scan found (Steam's name, a VNDB match  titleSource 'scan'
         the scanner made)
-     4. the folder or program name                         titleSource 'folder'
+     4. the title the game states itself (own-title.cjs)   titleSource 'own'
+     5. the folder or program name                         titleSource 'folder'
    The title source is kept in games.original.titleSource. A game saved before this existed has none: its title counts as a
    folder name when it equals one (Ozmafia-ozmafia-joki for OZMAFIA!!), and as the user's otherwise, so nothing a user typed
    is lost. A replaced title is kept in games.original.titleAliases, which the library search reads like other aliases. */
 const path=require('node:path');
 const {gameTitle}=require('./game-title.cjs');
-const RANK={folder:0,scan:1,work:2,user:3};
+const RANK={folder:0,own:1,scan:2,work:3,user:4};
 const fold=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu,'');
 /* the folder and program names a title may have been taken from: the program without .exe, its folder and the folder above
    (a scan names a work by its install folder, which can hold the program one level down), each also without the edition
