@@ -433,7 +433,7 @@ function finish() {
   console.log(id, 'verdict', R.verdict, R.reasons.map(r => r.code).join(' ')); logFile.end(() => process.exit(0));
 }
 (async () => {
-  let exe; deskStart(); await desk('minimize');
+  let exe; const cpu = cp.spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'guest', 'cpu.ps1'), path.join(OUT, 'cpu.txt')], { stdio: 'ignore', windowsHide: true }); cpu.unref(); process.on('exit', () => cpu.kill()); deskStart(); await desk('minimize');
   try {
     say('download'); const file = fetchSample(); say('unpack'); runtimes(); let setup = file; if (S.wizard === true) { setup = path.join(GAMES, 'setup.exe'); fs.mkdirSync(GAMES, { recursive: true }); fs.renameSync(file, setup); } else { exe = unpack(file); fs.rmSync(file, { force: true }); }
     if (S.wizard) { say('setup'); exe = await wizard(setup); } softwareDrawing(exe);
