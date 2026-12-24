@@ -55,3 +55,22 @@ for (const engine of ['rgss', 'renpy']) test(`${engine}: the idle streams' heart
   await beat();
   assert.equal(h.state.hookActive, false, 'from here on the streams speak for themselves');
 });
+
+/* the same cloud run: the picture said the text window was gone 3 ms before the next sentence stood in it. The reader waited out 0.7 s for a
+   proof that the sentence is on the screen, although the script in the game had just put it there, and drew it a second time */
+test('a sentence the RPG Maker script placed brings the reader back at once; one the engine only laid out waits as before', () => {
+  const { Immersion } = require('../core/immersion.cjs'), EngineLines = require('../core/engine-lines.cjs'), TP = require('../core/text-paths.cjs');
+  for (const [engine, hidden, at] of [['rgss', 1, 0], ['rgss', 0, 700], ['renpy', 1, 700]]) {
+    let now = 1000; const shown = [];
+    const hooks = { profile: Profiles.profileFor({ engine, exe: 'D:/g/Game.exe' }), gamePid: () => 42, state: {}, trace() {}, notify() {}, originalTextFor: t => t, deliverSource: t => im.source(t, engine) };
+    const im = new Immersion(m => { if (typeof m.dialogVisible === 'boolean') shown.push([now, m.dialogVisible]); }, () => now);
+    im.engineDrew = () => EngineLines.placed(hooks);
+    im.configure({ immersion: true, dialogDetection: 'hook' });
+    im.source('前の文。', engine); im.window(false, 'text window hidden: box 100%, picture 6%');
+    shown.length = 0;
+    const start = now;
+    EngineLines.receive(hooks, TP.parseChars(chars(engine, TEXT).replace('hidden=1', 'hidden=' + hidden)));
+    for (; now < start + 1500; now += 100) im.tick();
+    assert.deepEqual(shown.map(([t, v]) => [t - start, v]), [[at, true]], engine + ' hidden=' + hidden);
+  }
+});

@@ -69,7 +69,7 @@ function receive(hooks, record) {
   }
   if (hooks.engineLineRun?.pid !== pid) hooks.engineLineRun = { pid, said: new Map() };
   const { said } = hooks.engineLineRun, key = record.engine + ':' + record.line, before = said.get(key);
-  hooks.engineLineRun.quiet = false; hooks.engineLineRun.sole = record.engine === SOLE; hooks.engineLineRun.watched = record.engine === 'unity';
+  hooks.engineLineRun.quiet = false; hooks.engineLineRun.sole = record.engine === SOLE; hooks.engineLineRun.watched = record.engine === 'unity'; hooks.engineLineRun.undrawn = record.hidden === true;
   if (hooks.engineLineRun.lost !== 'run') hooks.engineLineRun.lost = '';
   const away = hooks.engineLineRun.away; hooks.engineLineRun.away = null;
   if (before === record.text) {
@@ -105,6 +105,10 @@ function speaks(hooks) { const state = run(hooks); return !!state && !state.lost
 
 /* the game took its sentence off the screen (a menu, the log): a line is not there until the engine tells one again */
 function away(hooks) { const state = run(hooks); return !!state?.away; }
+
+/* the script in an RPG Maker game tells a sentence as its window puts it up: left undrawn there, it is the reader's from that moment
+   (core/immersion.cjs showWhenDrawn). The other engines lay a sentence out before its box is on the screen */
+function placed(hooks) { const state = run(hooks); return speaks(hooks) && state.sole === true && state.undrawn === true && !state.away; }
 
 /* the engine reader gave a sentence up ('line') or follows this game's screens no longer ('run'): from here on the streams are read */
 function lost(hooks, what) {
@@ -154,4 +158,4 @@ function shouldBlock(hooks, message, origin) {
 }
 
 const own = message => message?.[OWN] === true;
-module.exports = { standing, speaks, away, note, past, own, spoken, receive, lost, shouldBlock, enabled, active, HOLD_MS };
+module.exports = { standing, speaks, away, placed, note, past, own, spoken, receive, lost, shouldBlock, enabled, active, HOLD_MS };
