@@ -92,5 +92,5 @@ test('a click on 今日 finds today where more is said, the greeting where it is
  assert.equal(await clicked(TODAY+' ！//補助記号-句点'),'今日は 2');
  assert.equal(await clicked(TODAY),'今日は 2');
  assert.equal(await clicked('今日は/コンニチハ/感動詞-一般 」//補助記号-括弧閉'),'今日は 2');
- assert.equal(await clicked('今//名詞-普通名詞-副詞可能 で//助詞-格助詞 は//助詞-係助詞 有名//形状詞-一般'),'今では 5');
+ assert.equal(await clicked('今/イマ/名詞-普通名詞-副詞可能 で/デ/助詞-格助詞 は/ハ/助詞-係助詞 有名//形状詞-一般'),'今では 5');
 });

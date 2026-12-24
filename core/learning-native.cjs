@@ -59,6 +59,15 @@ function literally(key,before,after,clause,rest){
  /* 言えばいいものを、 早く来たものを。 although; 大切なものを、 お好きなものを」 things */
  return !/ば(?!か)|なら|たら/.test(clause)&&(after?.surface==='、'||/^[なの]$/.test(before.surface));
 }
+/* 外に (そとに), 誰が (だれが) and 神様に are not 外に ほかに, 誰が たが and 様に ように, written alike */
+const MISREAD=new Set(['素で','如何に','有体に','直に','愛しの','徒に','何時まで','今日は']); // the tokenizer reads 直に ちょくに and 愛しの あいしの; dayAndWa() tells 今日は apart
+function saidOtherwise(entry,key,run,before,inflected){
+ const last=run.at(-1);
+ if(last.pos==='助詞'?/^(?:ちゃ|い|ばかり)$/.test(last.surface):!['だ','です'].includes(last.base_form))return false; // 守護る is まもる
+ if(MISREAD.has(key)||/^[時後]に$/.test(key)&&!(before&&(['名詞','接尾辞'].includes(before.pos)||/[ただの]$/.test(before.surface))))return false; // 時に強い, それが後に: not ランチ時に, 食べた後に
+ const read=t=>(t.parts||[t]).map(p=>p.reading||p.surface).join(''),said=kana(run.slice(0,-1).map(read).join('')+(inflected?last.base_form:read(last)));
+ return !/\p{Script=Han}/u.test(said)&&!entry.readings.some(r=>kana(r)===said); // a word nobody read decides nothing
+}
 function meansWords(entry,key,run){
  const pos=entry?.pos||[],small=run.filter(t=>closedWord(t)||t.pos==='副詞'&&/^[そこど]う$/.test(t.surface));
  if(run[0].surface==='そう'&&run[0].grammar?.[1]==='助動詞語幹'&&run.slice(1).every(closedWord)&&!(run[0].pos==='名詞'&&/^そう(?:だ|です)$/.test(key)))return false; // 降りそうだ is not そうだ, yes; 降るそうだ is its 'I heard'
@@ -573,7 +582,7 @@ class LocalLearning{
     const last=groups[a-1],before=last&&(last.end===groups[a].start||last.surface==='の'&&last.grammar?.[1]==='格助詞'||last.surface==='な'||last.pos==='連体詞'&&last.surface!=='あの')?last:null,after=groups[z+1]?.start===t.end?groups[z+1]:null;
     if(run.length>1&&literally(key,before,after,[...text].slice(0,groups[a].start).join('').split(/[、。」』！？…]/).at(-1),[...text].slice(t.end).join('')))continue;
     if(/^(?:わけない|訳ない|訳無い)$/.test(key)&&describes(before))key=key[0]==='訳'?'訳がない':'わけがない'; // そんなわけない: impossible, not easy
-    const words=run.slice();if(!this.index.get(key).some(id=>meansWords(this.byId.get(id),key,words)))continue;
+    const words=run.slice();if(!this.index.get(key).some(id=>meansWords(this.byId.get(id),key,words)&&!saidOtherwise(this.byId.get(id),key,words,before,key!==surface)))continue;
     const readings=[...new Set(this.index.get(key).flatMap(id=>this.byId.get(id).readings))];best={...groups[a],derived_from:undefined,derivation:undefined,start:groups[a].start,end:t.end,surface,base_form:key,normalized:key,reading:readings.length===1?readings[0]:parts.map(p=>p.reading||'').join(''),parts:parts.slice(),aux:[],run:words};}}group=best;}
   if(command==='lookup_at_position'&&Number(args.skip)>0)return null;
   if(command==='lookup_at_position'&&group){const found=make(group);if(found.entries.length)return found;
