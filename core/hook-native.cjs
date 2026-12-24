@@ -2253,7 +2253,11 @@ class HookNative{
     same moment, and the hook that leaves the text out went on doing so: four lines were on nobody's screen. A hide that is switched off is no
     text drawn. From there until a layer has seen the game draw (the hide's own hook, an engine side, the glyph layer, the picture), the
     reader keeps the line. Not for a line the game drew all along, nor where this game was seen to have its line back at once (layout.returns). */
- handBack(){this.handedBack=this.lineHidden!==true||this.layoutLearn?.layout?.returns===true?null:{run:this.identity,glyphs:this.state?.hookGlyphDots?.seq,hold:false};}
+ handBack(){this.handedBack=this.lineHidden!==true||this.layoutLearn?.layout?.returns===true||!this.skippedAtSource()?null:{run:this.identity,glyphs:this.state?.hookGlyphDots?.seq,hold:false};}
+ /* the wait above is for a hook that leaves the game's own drawing out at the source (KiriKiri 2 without KAG, MeguLit_DRAWSKIP: drawSkipped on the
+    selected stream). Any other hide gives the line back as soon as it goes off, and a game no layer is seen drawing again would keep the
+    reader in front of its own text for the whole run (PR 2720 review: two copies of the Japanese on screen) */
+ skippedAtSource(){return (this.state?.hookThreads||[]).some(t=>t&&t.selected===true&&Number(t.drawSkipped)>0);}
  /* gameLine: the line on screen is the game's, drawn while the hide was off (Alt+H). The hide comes on for the lines after it: until then the
     reader does not draw over it, as in a calibrated game (layoutHideOn) */
  hideHookDrew(){if(this.enabled!==true)this.gameLine=true;this.gameDrewAgain('hide hook');}
@@ -2322,6 +2326,8 @@ class HookNative{
   const learn=this.layoutLearn;if(!learn||learn.serial!==this.serial)return;
   const before=learn.waits;
   const r=learn.rows(m,{font:Number(this.state?.hookGlyphFont?.size)||0});
+  /* the learner gave up (no reading fits): no reading will ever say that the game draws again, so nothing is waited for */
+  if(learn.state==='off')this.handedBack=null;
   /* a held line: no text of the game in its place, so it is drawn; else it stays the game's */
   if(r&&'place' in r)this.layoutDraw(r);
   if(r?.kept){learn.gameDrew=true;this.lineHidden=false;this.layoutHold(true);}

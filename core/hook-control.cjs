@@ -195,6 +195,10 @@ class HookControl{
      is not taken, however early it speaks; its blanks would be all the engine side gets to read */
   const own=ownStream(h.hooks.profile,h.hooks)?OWN_STREAM:null;
   const left=h.hooks.leftCodes||new Set(),foreignPicked=h.hooks.foreignPicked&&targets.find(x=>x.id===h.hooks.foreignPicked&&x.embeddable&&!left.has(x.code));/* E610: a hook the bridge left for carrying no dialogue is never ranked back */const t=foreignPicked||targets.filter(x=>x.embeddable&&(!own||x.name===own)&&!left.has(x.code)&&(!/DrawHide/.test(x.name)||h.state.hookExact474===true)&&(!naninovel||naninovelStream(x))).sort((a,b)=>streamRank(b)-streamRank(a))[0];
+  /* E578 probe: its one job is to make the selected read-only stream hide-only. Once an embeddable stream is there, the replacement switch
+     decides when the game's text is left out; a probe left on went on leaving it out while that switch waited for the layout calibration
+     (KiriKiri 2 without KAG, 1225 row 14: the game drew nothing and the reader stepped aside for it, so no Japanese was on screen) */
+  if(t)h.hooks.probeHide?.(false);
   // Naninovel's shared TMP setters also carry menus, names and backlog entries. Its printer is the dialogue source.
   if(naninovel&&!t){this.ocr(false);this.status({hookCheckState:'waiting',hookCheckMessage:'已识别 Naninovel，等待剧情台词流；推进一句后自动内嵌'});return;}
   // A hiding plan carried over from another game (the plan is saved) stays only while this game offers a stream

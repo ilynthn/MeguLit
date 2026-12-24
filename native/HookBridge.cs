@@ -1449,8 +1449,14 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
    foreach(var kv in new List<KeyValuePair<string,string>>(DrawPieces)){if(!DrawBodyMatch(DrawBodyText,kv.Value))continue;lock(DrawBody){added|=DrawBody.Add(kv.Key);}DrawPieces.Remove(kv.Key);MarkEmbedDirty(kv.Key);Diagnostic("draw skip: dialogue context locked "+kv.Key);}
    if(added)MarkEmbedDirty(key);return added;}
   if(!DrawSkippable(c))return false;lock(DrawBody){if(DrawBody.Contains(key))return false;}
-  if(DrawBodyMatch(DrawBodyText,text)){lock(DrawBody){DrawBody.Add(key);}DrawPieces.Remove(key);MarkEmbedDirty(key);Diagnostic("draw skip: dialogue context locked "+key);return true;}
-  string p=DrawPiece(text);if(p.Length>=DrawBodyMin){string was;DrawPieces.TryGetValue(key,out was);p=(was??"")+p;if(p.Length>200)p=p.Substring(p.Length-200);DrawPieces[key]=p;}return false;}
+  string was;DrawPieces.TryGetValue(key,out was);string run=DrawPieceRun(was,text);
+  if(DrawBodyMatch(DrawBodyText,text)||DrawBodyMatch(DrawBodyText,run)){lock(DrawBody){DrawBody.Add(key);}DrawPieces.Remove(key);MarkEmbedDirty(key);Diagnostic("draw skip: dialogue context locked "+key);return true;}
+  DrawPieces[key]=run;return false;}
+ /* 1225 row 14: a game that types its line one character a call sends this stream one or two characters at a time (30 ms reads, 70 ms a
+    character), and a piece under DrawBodyMin was dropped, so the dialogue layer was never locked and nothing was ever left out. The pieces
+    of one sentence are kept together and compared as one; a sentence that ended starts the next one afresh, so an earlier line that never
+    matched does not stand in front of the next one */
+ internal static string DrawPieceRun(string was,string text){string p=DrawPiece(text);if(was==null||SentenceEnd(was))was="";string run=was+p;return run.Length>200?run.Substring(run.Length-200):run;}
  static void DrawSkipReady(string line){ulong a=DrawSkipReadyAddr(line);if(a==0)return;lock(DrawSkipAddrs){DrawSkipAddrs.Add(a);}Diagnostic("draw skip ready at "+a.ToString("x"));}
  static void DrawSkipHit(string line){long n=DrawSkipHitCount(line);if(n<0)return;bool first=false;string name="",code="";
   lock(Gate){Interlocked.Exchange(ref DrawSkipped,n);Candidate c;if(!DrawSkipConfirmed&&Selected!=""&&Candidates.TryGetValue(Selected,out c)){DrawSkipConfirmed=true;first=true;name=c.name;code=c.code;if(!c.embed){c.embed=true;c.hideOnly=true;}}List();}
@@ -1488,6 +1494,31 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
   try{lock(Gate){Enabled=ReplacementEnabled=GlyphAll=true;GlyphCached=false;GlyphUse="";Selected=key;if(HookTarget.ChineseText||GpuSact2Ready||EngineHideOn>0)return true;
     Candidates[key]=read;ProfileEngineAlone=false;if(!GlyphWanted())return false;ProfileEngineAlone=true;if(GlyphWanted())return false;Candidates[key]=new Candidate();return GlyphWanted();}}
   finally{lock(Gate){Candidates.Remove(key);ProfileEngineAlone=alone;Enabled=on;GlyphAll=all;ReplacementEnabled=hides;GlyphCached=cached;Selected=sel;GlyphUse=use;}}}
+ /* 1225 row 14: a game that types its line one character a call. The dialogue layer's stream is locked from its one-character pieces,
+    whichever of the two streams sends a character first, and a sentence of it that the selected stream never had does not stand in the
+    way of the next one */
+ static bool DrawBodyTypedSelfTest(){
+  long keep=KrkrWaitKagAt;bool seen=KrkrKagSeen;string sel=Selected,body=DrawBodyText;var pieces=new Dictionary<string,string>(DrawPieces);
+  var s=new Candidate{tp=new ThreadParam{processId=1,addr=0xdead5eedUL,ctx=0,ctx2=0x21}};var a=new Candidate{tp=new ThreadParam{processId=1,addr=0xdead5ef0UL,ctx=0,ctx2=0x14}};var b=new Candidate{tp=new ThreadParam{processId=1,addr=0xdead5ef0UL,ctx=0,ctx2=0x42}};
+  string sk=s.tp.Key(),ak=a.tp.Key(),bk=b.tp.Key();
+  Func<string,bool> locked=k=>{lock(DrawBody){return DrawBody.Contains(k);}};
+  try{lock(Gate){
+   lock(DrawSkipAddrs){DrawSkipAddrs.Add(0xdead5ef0UL);}KrkrWaitKagAt=DateTime.UtcNow.AddSeconds(-30).Ticks;KrkrKagSeen=false;
+   Candidates[sk]=s;Candidates[ak]=a;Candidates[bk]=b;Selected=sk;DrawBodyText="";DrawPieces.Clear();
+   /* the layer's piece first, then the selected stream's, one character each */
+   foreach(char ch in "電車はいつもより混んでいた。"){DrawBodySeen(ak,ch.ToString());DrawBodySeen(sk,ch.ToString());}
+   if(!locked(ak))return false;
+   /* a sentence on the other row the selected stream never sent (a menu caption), then the next line typed there, selected stream first */
+   foreach(char ch in "設定を開く。")DrawBodySeen(bk,ch.ToString());
+   if(locked(bk))return false;
+   foreach(char ch in "「今日はどこへ行こうか」"){DrawBodySeen(sk,ch.ToString());DrawBodySeen(bk,ch.ToString());}
+   if(!locked(bk))return false;
+   /* pieces of one sentence are kept together; an ended sentence starts the next run afresh */
+   if(DrawPieceRun(null,"電")!="電"||DrawPieceRun("電車","は")!="電車は"||DrawPieceRun("設定を開く。","「今")!="「今")return false;}
+  }finally{lock(Gate){Candidates.Remove(sk);Candidates.Remove(ak);Candidates.Remove(bk);Selected=sel;DrawBodyText=body;DrawPieces.Clear();foreach(var kv in pieces)DrawPieces[kv.Key]=kv.Value;}
+   lock(DrawBody){DrawBody.Remove(ak);DrawBody.Remove(bk);DrawBody.Remove(sk);}lock(DrawSkipAddrs){DrawSkipAddrs.Remove(0xdead5ef0UL);}KrkrWaitKagAt=keep;KrkrKagSeen=seen;
+   lock(EmbedSyncGate){foreach(var k in new[]{ak,bk,sk})EmbedSyncPending.Remove(k);var rest=new List<string>(EmbedSyncQueue);EmbedSyncQueue.Clear();foreach(var k in rest)if(k!=ak&&k!=bk&&k!=sk)EmbedSyncQueue.Enqueue(k);}}
+  return true;}
  static bool DrawSkipSelfTest(){
   if(DrawSkipReadyAddr("MeguLit_DRAWSKIP ready addr=538f14")!=0x538f14UL||DrawSkipReadyAddr("MeguLit_DRAWSKIP ready addr=")!=0||DrawSkipReadyAddr("MeguLit_GDIHIDE hit fn=x")!=0)return false;
   if(DrawSkipHitCount("MeguLit_DRAWSKIP hit n=128 self=1a2b on=1")!=128||DrawSkipHitCount("MeguLit_DRAWSKIP hit n=x")!=-1||DrawSkipHitCount("MeguLit_DRAWSKIP ready addr=1")!=-1)return false;
@@ -1502,7 +1533,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
    if(GlyphWitness(probe,true,true,false)||GlyphWitness(probe,true,false,true)||!GlyphWitness(probe,false,true,false)||GlyphWitness(new Candidate{tp=probe.tp,embed=true,hideOnly=true},false,true,false)||GlyphWitness(null,false,true,false))return false;
    KrkrKagSeen=true;if(!GlyphWitness(probe,true,true,false))return false;if(DrawSkippable(probe))return false;KrkrKagSeen=false;probe.tp.addr=0xdead5eeeUL;if(DrawSkippable(probe))return false;
   }finally{lock(DrawSkipAddrs){DrawSkipAddrs.Remove(0xdead5eedUL);}KrkrWaitKagAt=keep;KrkrKagSeen=seen;}
-  return true;}
+  return DrawBodyTypedSelfTest();}
  /* every character twice in a row ("私私もも" -> "私も"); anything else unchanged */
  /* a typewriter that draws every glyph twice, completed by a click: the doubled prefix once, the rest as it is ("昇昇りり始始め
     めたた感感じ、ゆっくり" -> "昇り始めた感じ、ゆっくり"). One stray character between pairs is kept (a dash drawn three times). Needs two
