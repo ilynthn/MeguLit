@@ -10,7 +10,7 @@
 
 const RULE = /^-{20,}$/;
 const NOTE = /［＃[^］]*］/g;
-const KANJI = '\\p{Script=Han}々〆〇ヶヵ仝〓\\u{f0000}-\\u{fffff}';
+const KANJI = '\\p{Script=Han}々〆〇ヶヵ仝〓\\u{f0000}-\\u{10ffff}';
 const RUBY = new RegExp(`｜([^｜《》]+)《([^《》]+)》|([${KANJI}]+)《([^《》]+)》`, 'gu');
 
 function detect(text) {
@@ -31,8 +31,8 @@ function character(plane, row, cell) {
 }
 /* 还原出来不是汉字的（ℵ、Ⅰ、‼，还有作品里真写着的《》｜［］＃）先挪到私用区，拆完注音和注记再挪回来：
    《》＃ 不会被当成记号，后面的《注音》也认得它——青空文庫的转换器把外字一律当汉字，ℵ《アレフ》的注音属于 ℵ */
-const hold = text => text.replace(/[^\p{Script=Han}]/gu, char => String.fromCodePoint(0xf0000 + char.codePointAt(0)));
-const release = text => text.replace(/[\u{f0000}-\u{fffff}]/gu, char => String.fromCodePoint(char.codePointAt(0) - 0xf0000));
+const hold = text => text.replace(/[^\p{Script=Han}\u{20000}-\u{10ffff}]/gu, char => String.fromCodePoint(0xf0000 + char.codePointAt(0)));
+const release = text => text.replace(/[\u{f0000}-\u{10ffff}]/gu, char => String.fromCodePoint(char.codePointAt(0) - 0xf0000));
 
 /* 外字注记：查不到是哪个字的写成〓，读者看得出这里缺一个字 */
 function gaiji(line) {
@@ -57,7 +57,7 @@ function rubyLine(line) {
     text += before;
     length += [...before].length;
     const base = release(match[1] ?? match[3]);
-    const reading = release(match[2] ?? match[4]);
+    const reading = plain(match[2] ?? match[4]);
     const inline = base + '（' + reading + '）';
     const end = length + [...base].length;
     const through = length + [...inline].length;
