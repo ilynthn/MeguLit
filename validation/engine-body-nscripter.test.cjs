@@ -37,6 +37,15 @@ test('游戏逐字打字时跟着出字，但打了一半的字不进台词记�
  const lines=g.events.filter(m=>m.type==='hookCharRects');
  assert.equal(new Set(lines.map(m=>m.line)).size,1,'打字时和整段是同一句');assert.notEqual(lines.at(-1).typing,true);
 });
+/* 云端 S03：格子宽 21、字号 22 的字体，打字时按 21 画，整句一到又变成 22，注音跟着变 */
+test('打字时的字号就是整句的字号，不等打完再变',t=>{
+ const g=live(t,UNSEEDED,{client:[640,461]}),wide=(w,y)=>w.map((x,i)=>`${24+i*22},${y},${x}`).join(';'),size=()=>{const l=g.page().lines.at(-1);return l.emBox?l.emBox*l.rects[0][3]:l.rects.map(r=>r[2]).sort((a,b)=>a-b)[l.rects.length>>1];};
+ feed(g,`body=1 at=0 ${HEAD}${wide([22,22,22],24)} text=朝だ。`);
+ feed(g,`typing=2 at=0 ${HEAD}${wide([21],54)} text=夢`);const first=size();
+ feed(g,`typing=2 at=1 ${HEAD}46,54,21 text=だ`);const next=size();
+ feed(g,`body=2 at=0 ${HEAD}${wide([21,21,21],54)} text=夢だ。`);
+ assert.deepEqual([first,next].map(Math.round),[22,22]);assert.equal(Math.round(size()),22);
+});
 test('记录经过桥真的走到阅读层',async t=>{
  assert.deepEqual(await throughBridge(t,UNSEEDED,[P+`body=1 at=0 ${HEAD}${row(2,24,24)} text=夜。`]),['夜。']);
 });

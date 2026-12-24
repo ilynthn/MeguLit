@@ -59,7 +59,8 @@ function typing(h,m){
  const t=s.typing;
  if(!t||t.key!==m.typing||t.cells.length!==m.at||m.at+m.cells.length>MAX_CELLS)return;
  t.cells.push(...m.cells);
- const row={type:'hookCharRects',engine:m.engine,line:s.message?.key===m.typing?s.message.line:s.line+1,hidden:true,typing:true,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:t.cells.map(c=>c.rect),color:m.color,look:m.look,text:t.cells.map(c=>c.ch).join('')};
+ const em=knownEm(s,t.cells);/* the size the whole line will have: 21 px boxes of a 22 px font were typed at 21 and grew when the line was whole */
+ const row={type:'hookCharRects',engine:m.engine,...(em?{em}:{}),line:s.message?.key===m.typing?s.message.line:s.line+1,hidden:true,typing:true,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:t.cells.map(c=>c.rect),color:m.color,look:m.look,text:t.cells.map(c=>c.ch).join('')};
  h.lineOnPage?.(row);h.emit(row);
 }
 /* the same font size, and the letters of a proportional font moved the middle width (a Majiro game nobody calibrated, cloud run: 31, two characters
@@ -73,6 +74,11 @@ function emOf(s,cells){
  if(wide.length){const em=middle(wide),was=(s.ems??=new Map()).get(high);if(was&&was!==em&&Math.abs(em-was)<=was*SAME_EM)return was;s.ems.set(high,em);if(s.ems.size>32)s.ems.delete(s.ems.keys().next().value);
   return wide.filter(w=>w!==em).length*3>wide.length?em:0;}/* told for every row of such a font: a sentence over two messages has one size */
  return s.ems?.get(high)||0;
+}
+/* the same size for a row of which only the first characters are there: too few to say a new size, so nothing is noted */
+function knownEm(s,cells){
+ const was=s.ems?.get(middle(cells.map(c=>c.rect[3])))||0,wide=cells.filter(c=>WIDE.test(c.ch)).map(c=>c.rect[2]);
+ return was&&(!wide.length||Math.abs(middle(wide)-was)<=was*SAME_EM)?was:0;
 }
 /* the message's places are said again (its text window moved) */
 function move(h,cells){const m=h.engineBody?.message;if(!m||!allowed(h)||cells.length!==m.from+m.cells.length)return;m.cells=cells.slice(m.from);publish(h);}
