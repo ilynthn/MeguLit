@@ -311,9 +311,12 @@ async function backlog(p) {
   if (!at_) await shot('log-end', { box: g.client, frame: 'after' });
   for (let k = 0; k < 2 && !at_ && page && !MENU; k++) at_ = await act('right', () => at(g, .5, .35, 'right'));
   if (!at_ && S.logClose) at_ = await act('button', () => at(g, ...S.logClose));
+  await desk('grab', 'last'); // the log's last page: the line itself, in the log's colours
   for (let k = 0; k < 3 && !at_ && !page; k++) { // inside the text box a click ends it, on the same line; the next click would turn the page
     at_ = await act('click', async () => at(g, ...freePoint(g, p, o)));
-    if (!at_ && await differ('turn', 'after') > calm * 1.5 + .001) { await sleep(2500); at_ = await where() || 'own'; } // out, and given time: the line is there without MeguLit's
+    if (at_ || await differ('turn', 'after') <= calm * 1.5 + .0003) continue; // the sign to go on is all that may come up
+    await sleep(2500); at_ = await where(); L.moved = await differ('last', 'after'); // out, and given time, and still nothing of MeguLit's: on the same line, or already on the one after it
+    at_ = at_ || (L.moved > calm * 1.5 + .006 ? 'next' : 'own');
   }
   L.back = !!at_; L.where = at_; await shot('after-log', { box: g.client, frame: 'after' });
   // a click from the log's last page may have ended it and turned the page at once: then nothing is known about that line, only about the one after it
