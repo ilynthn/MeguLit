@@ -18,7 +18,7 @@ test('hook DLL: the selected stream that cannot write back feeds the GDI hide, n
  assert.match(t,/TextOutput\(tp, hp, buffer, buff\.size\);[\s\S]{0,600}if \(!\(hp\.type & EMBED_ABLE\) && check_embed_able\(tp\)\)\s*\{?\s*MeguLitGdiHide::Feed\(tp, hp, buff\);/);
  const h=read('native/megulithook/MeguLitGdiHide.h');
  assert.match(h,/attachFunction\(F_TextOutA \| F_TextOutW \| F_ExtTextOutA \| F_ExtTextOutW \| F_DrawTextA \| F_DrawTextW \| F_DrawTextExA \| F_DrawTextExW\)/);
- assert.match(h,/if \(!armed \|\| !\(hit \|\| ruby\) \|\| !check_embed_able\(tp\)\)\s*return false;/,'never hides once the host switches the stream off');
+ assert.match(h,/if \(leave \|\| !armed \|\| !\(hit \|\| ruby\) \|\| !check_embed_able\(tp\)\)\s*return false;/,'never hides once the host switches the stream off');
  assert.match(h,/Msg::Log\("MeguLit_GDIHIDE hit fn=%s size=%ld n=%d"/);
  assert.doesNotMatch(h,/bruns|libscr|gameplay/i,'no engine or game names');});
 test('hook DLL: GDI functions skip only matched dialogue and otherwise pass through untouched',()=>{

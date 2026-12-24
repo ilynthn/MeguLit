@@ -1374,6 +1374,22 @@
     if (rects.length && Math.max(...rects.map(r => r.right)) - Math.min(...rects.map(r => r.left)) > clientWidth) { win.classList.remove('megulit-game-rows'); return false; }
     return true;
   }
+  /* 2026-12-24 (a game calibrated from its picture: its letters measured 33 px, the reader's own drawn at 49 px, a long line past the
+     text box and its translation cut): the size measured there is the game's letter size, and the hidden line is drawn at it, the
+     translation in the user's own proportion to the Japanese. A size the user set, or the game's style not followed, stays theirs. */
+  let measuredWindow = null;
+  function measuredSize(win, boxes) {
+    const prefs = b.galPreferences?.() || {}, em = line?.engine === 'layout' ? median(boxes.filter(Boolean).map(r => r[3])) : 0;
+    const follow = em > 4 && prefs.sizeSource !== 'user' && prefs.autoGameStyle !== false;
+    if (measuredWindow && (!follow || measuredWindow !== win)) {
+      for (const p of ['--megulit-gal-jp-size', '--megulit-gal-cn-size']) measuredWindow.style.removeProperty(p);
+      measuredWindow = null;
+    }
+    if (!follow) return;
+    const ratio = Number(prefs.translationSize) / Number(prefs.japaneseSize);
+    set(win, '--megulit-gal-jp-size', em.toFixed(2) + 'px'); set(win, '--megulit-gal-cn-size', (em * (ratio > 0 ? ratio : .9)).toFixed(2) + 'px');
+    measuredWindow = win;
+  }
   function anchorFrom(got, size, map, lineKey, center = null, projected = false) {
     const top = Math.min(...got.map(b => b[1]));
     let a = [Number.isFinite(center) ? center : Math.min(...got.filter(b => b[1] < top + size * .5).map(b => b[0])), top];
@@ -1460,7 +1476,8 @@
     // A blank-stream placement supplies geometry only for its matching source. The reader may already be one line ahead.
     if (!idx && line.fallback) { release(true); return; }
     // Estimated glyph rows describe the host's guess. Use their origin with the reader's own wrap width.
-    if (anchorMode && line.approx) {
+    // The rows of a calibrated layout are laid out in the width measured on the game's own rows: they keep the text inside its box.
+    if (anchorMode && line.approx && line.engine !== 'layout') {
       const map = mapper(line.client), first = map(line.rects[0]);
       if (first && idx) {
         if (document.body.classList.contains('megulit-place-game-drawn')) {
@@ -1520,6 +1537,7 @@
       /* the page's earlier lines stay above only when the game drew this line under them; a line that starts at or above
          where the last one ended is a new page (a title card, a cleared box), whatever the text stream said */
       { const k = String(line.text || ''), first = rows.rows[0], seq = Number(sentence.dataset.sequence) || 0; if (k !== rowsLine) { /* only the line placed just before counts (lines skipped through were never placed) */ rowsFresh = !(rowsPrev && rowsSeq && seq - rowsSeq <= 1 && first && first.t >= rowsPrev - size * .3 && Number.isFinite(rows.center) === rowsCentred); /* a centred page and a text box are never one page */ rowsCentred = Number.isFinite(rows.center); rowsPrev = rows.rows.length ? rows.rows[rows.rows.length - 1].t + size : null; rowsLine = k; rowsSeq = seq; } }
+      measuredSize(win, boxes);
       release(true, false); /* pinned once below, after the row breaks: a pin from the unbroken layout here decided the translation's place from a different block every other frame */
       win.classList.toggle('megulit-page-fresh', rowsFresh); if (rowsFresh) b.hookPageReset?.();
       const oneRow = rowBreaks(win, shown, rows, map.bounds[2] - map.bounds[0]);
@@ -1708,7 +1726,7 @@
   };
   b.textPlaceExtra = m => { extras = { items: Array.isArray(m?.items) ? m.items.filter(i => i && typeof i.text === 'string' && Array.isArray(i.rects)) : [], client: Array.isArray(m?.client) ? m.client : null }; schedule(); };
   let modeGame = null;
-  b.textPlaceMode = m => { on = m?.on === true; document.body.classList.toggle('megulit-anchor-mode', on && anchorMode); if (on) bindAdvance(); if (!on) stale.clear(); if (!on) waits.clear(); if (!on) { orphans = []; orphanWait = null; } const g = m && 'game' in m ? String(m.game || '') : modeGame; if (!on || g !== modeGame) { typePreview(null); anchor = null; anchorLine = ''; } modeGame = g; if (!on) { document.body.classList.remove('megulit-place-gone'); if (pageOwn) { pageOwn = false; briefSync(false); } line = null; drawnByGame = ''; if (page) { page = null; pageGone(); } } schedule(); };
+  b.textPlaceMode = m => { on = m?.on === true; document.body.classList.toggle('megulit-anchor-mode', on && anchorMode); if (on) bindAdvance(); if (!on) stale.clear(); if (!on) waits.clear(); if (!on) { orphans = []; orphanWait = null; } const g = m && 'game' in m ? String(m.game || '') : modeGame; if (!on || g !== modeGame) { typePreview(null); measuredSize(null, []); anchor = null; anchorLine = ''; } modeGame = g; if (!on) { document.body.classList.remove('megulit-place-gone'); if (pageOwn) { pageOwn = false; briefSync(false); } line = null; drawnByGame = ''; if (page) { page = null; pageGone(); } } schedule(); };
   /* 2026-11-21 (owner's recording 08:28, 千恋＊万花): game-fit.js measured the reader on its own place in the gap between two lines and cut the
      next line's translation; while this module anchors lines on the game's place it owns their layout, gaps included */
   b.textPlaceOwns = () => on && anchorMode && (!!anchor || !!bandWindow);
