@@ -188,6 +188,7 @@ namespace
     /* the choice labels' place needs the screen size (UnityEngine.Screen; one module in newer Unity, UnityEngine.dll before) */
     Il2cppUiHide::ScreenClass = g_monoil2cpp->get_class_pointer("UnityEngine.CoreModule", "UnityEngine", "Screen", false);
     Il2cppUiHide::CameraClass = g_monoil2cpp->get_class_pointer("UnityEngine.CoreModule", "UnityEngine", "Camera", false);
+    Il2cppUiHide::GroupClass = g_monoil2cpp->get_class_pointer("UnityEngine.UIModule", "UnityEngine", "CanvasGroup", false);
     Msg::Log("ToMe_UIHIDE framework owners: %d site hooks", made);
   }
 

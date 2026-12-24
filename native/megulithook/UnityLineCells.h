@@ -152,6 +152,22 @@ namespace UnityLineCells
     return tag;
   }
 
+  // TextMeshPro rich text: every tag it knows begins with a letter, a slash or a colour's # and holds no other <
+  inline std::vector<bool> TmpTags(const std::wstring &text)
+  {
+    std::vector<bool> tag(text.size(), false);
+    for (size_t i = 0; i + 1 < text.size(); i++)
+    {
+      const wchar_t c = text[i + 1];
+      if (text[i] != L'<' || !((c >= L'a' && c <= L'z') || (c >= L'A' && c <= L'Z') || c == L'/' || c == L'#')) continue;
+      const size_t close = text.find_first_of(L"<>", i + 1);
+      if (close == std::wstring::npos || text[close] != L'>' || close - i > 128) continue;
+      for (size_t k = i; k <= close; k++) tag[k] = true;
+      i = close;
+    }
+    return tag;
+  }
+
   // Which quad of a uGUI mesh belongs to which character. Unity up to 2018 makes one quad per character of the text, tags and
   // blanks included, and one more at the end; later versions only for what is drawn. -1: this character has no quad.
   // An empty result: the count fits none of them (the text was cut off, or an effect added quads).

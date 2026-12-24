@@ -645,7 +645,7 @@
     document.body.classList.toggle('megulit-typing', !!preview);
     // A hidden backlog page (kind b) is drawn even with the placement off: a paged engine lays its dialogue out elsewhere.
     const all = !on ? extras.items.filter(item => item.kind === 'b') :
-      preview ? extras.items.concat(preview) : extras.items.concat(orphanItems());
+      (preview ? extras.items.concat(preview) : extras.items.concat(orphanItems())).filter(item => !item.game); // game: a name plate the game draws, only kept clear of
     /* what is drawn, not what is known: an orphan the reader has taken over since leaves the layer */
     const key = on || all.length ? String(on) + JSON.stringify(extras) + JSON.stringify(all) + (preview ? JSON.stringify(preview) : '') + innerWidth + 'x' + innerHeight + JSON.stringify(b.galLayoutInfo?.() || null) : '';
     if (key === extraKey) return; extraKey = key;

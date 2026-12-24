@@ -55,7 +55,8 @@ static char *Data(Array *a) { return (char *)a + 4 * sizeof(void *); }
 static Klass ListClass{"System.Collections.Generic", "List`1", nullptr, {{"_items", (int)offsetof(List, items)}, {"_size", (int)offsetof(List, size)}}};
 static List *MakeList(Array *items, int size) { auto l = Block<List>(&ListClass); l->items = items; l->size = size; return l; }
 
-struct Transform : Head { float matrix[16]; Transform *parent; MonoString name; };
+struct Group : Head { float alpha; bool alone; struct Transform *at; };
+struct Transform : Head { float matrix[16]; Transform *parent; int place; MonoString name; Group *group; };
 struct Renderer : Head { float alpha, inherited; };
 struct Canvas : Head { int mode; bool shown; };
 struct Text : Head {
@@ -102,17 +103,19 @@ static void *Target(uintptr_t h) { return (void *)h; }
 static void Release(uintptr_t) {}
 static void *Element(void *k) { return ((Klass *)k)->element; }
 static int SizeOf(void *k, uint32_t *) { return ((Klass *)k)->size; }
-static bool stripGlyphs = false;
+static bool stripGlyphs = false, stripFade = false; // stripFade: the build has no CanvasRenderer.GetInheritedAlpha
 static void *Method(void *k, const char *name, int)
 {
   const std::string cls = ((Klass *)k)->name, n = name;
   static const std::map<std::string, std::vector<std::string>> has = {
     {"Text", {"get_canvasRenderer", "get_transform", "get_canvas", "get_isActiveAndEnabled", "get_fontSize", "get_text", "get_gameObject", "get_pixelsPerUnit", "SetVerticesDirty"}},
     {"TMP_Text", {"get_canvasRenderer", "get_transform", "get_canvas", "get_isActiveAndEnabled", "get_text", "get_gameObject", "get_alpha", "set_alpha"}},
-    {"Transform", {"get_parent", "get_localToWorldMatrix", "get_gameObject", "get_name"}},
+    {"Transform", {"get_parent", "get_localToWorldMatrix", "get_gameObject", "get_name", "GetSiblingIndex", "GetComponentInParent"}},
+    {"CanvasGroup", {"get_alpha", "get_ignoreParentGroups", "get_transform"}},
     {"Canvas", {"get_rootCanvas", "get_renderMode", "get_isActiveAndEnabled"}},
     {"CanvasRenderer", {"GetAlpha", "SetAlpha", "GetInheritedAlpha"}},
     {"Screen", {"get_width", "get_height"}}};
+  if (stripFade && n == "GetInheritedAlpha") return nullptr;
   auto it = has.find(cls);
   if (it != has.end()) for (auto &m : it->second) if (m == n) return (void *)m.c_str();
   return nullptr;
@@ -124,6 +127,14 @@ static void *Invoke(const void *method, void *obj, void **args, void **exc)
   static float f; static bool b; static int n;
   const std::string m = (const char *)method;
   auto t = (Text *)obj; auto tr = (Transform *)obj; auto r = (Renderer *)obj; auto c = (Canvas *)obj;
+  if (t && t->klass->name == std::string("CanvasGroup"))
+  {
+    auto g = (Group *)obj;
+    if (m == "get_alpha") { f = g->alpha; return &f; }
+    if (m == "get_ignoreParentGroups") { b = g->alone; return &b; }
+    return g->at;
+  }
+  if (m == "GetComponentInParent") { for (; tr; tr = tr->parent) if (tr->group) return tr->group; return nullptr; }
   if (m == "get_width") return &screen[0];
   if (m == "get_height") return &screen[1];
   if (m == "get_canvasRenderer") return t->renderer;
@@ -139,6 +150,7 @@ static void *Invoke(const void *method, void *obj, void **args, void **exc)
   if (m == "get_parent") return tr->parent;
   if (m == "get_localToWorldMatrix") return tr->matrix;
   if (m == "get_name") return &tr->name;
+  if (m == "GetSiblingIndex") return &tr->place;
   if (m == "get_rootCanvas") return c;
   if (m == "get_renderMode") { n = c->mode; return &n; }
   if (m == "GetAlpha") { f = r->alpha; return &f; }
@@ -308,6 +320,25 @@ int main()
   line->renderer->inherited = 0; Frames();
   Check(Now(L"line").text.empty(), "faded out with its canvas group: gone as well");
   line->renderer->inherited = 1; Frames();
+  {
+    /* 2026-12-24 (live): the menu fades the message window out with a canvas group, in a build without GetInheritedAlpha */
+    static Klass GroupKlass{"UnityEngine", "CanvasGroup"};
+    auto own = Block<Group>(&GroupKlass), above = Block<Group>(&GroupKlass);
+    own->alpha = 1; own->at = window; window->group = own;
+    auto top = Node(L"Top", nullptr); window->parent = top; above->alpha = 0; above->at = top; top->group = above;
+    stripFade = true; GroupClass = &GroupKlass; LM.type = [](void *k) { return k; }; LM.object = [](void *k) { return k; };
+    Frames();
+    Check(Now(L"line").text.empty(), "faded out by a group further up, no call for the whole fade: gone");
+    own->alone = true; Frames();
+    Check(Now(L"line").page == second, "a group that ignores the ones above it: the line is there");
+    own->alone = false; above->alpha = 1; Frames();
+    Check(Now(L"line").page == second && line->renderer->alpha == 0, "the menu closed: the same line again, still hidden");
+    stripFade = false; GroupClass = nullptr; window->parent = nullptr; window->group = nullptr;
+    canvas->shown = false; Frames();
+    const bool away = Now(L"line").text.empty();
+    canvas->shown = true; Frames();
+    Check(away && Now(L"line").page == second, "its canvas switched off and on: gone and back");
+  }
 
   // 4. the player shows the game's text
   LinesHide = 0; Frames();
@@ -352,12 +383,12 @@ int main()
   // 7. the name plate, only when the player wants names replaced
   auto name = Label(&TmpClass, L"NameText", window, 100, 300);
   LayTmp(name, L"芹香"); Set(name, ui); LayTmp(line, L"衣装おっけー！　ぴったりでよかった～"); Set(line, say); Frames();
-  Check(name->alpha == 1 && Now(L"name").text.empty(), "names off: the game keeps its plate");
+  Check(name->alpha == 1 && Now(L"name").hidden == 0 && !Now(L"name").text.empty(), "names off: the game keeps its plate and its place is told");
   Check(std::find(wire.begin(), wire.end(), L"ToMe_UNITYLINE who\t82b9;9999;") != wire.end(), "the speaker is said all the same");
   NameOn = 1; Frames();
   Check(name->alpha == 0 && Now(L"name").text == L"芹香" && Now(L"name").hidden == 1, "names on: hidden and told on its place");
   NameOn = 0; Frames();
-  Check(name->alpha == 1 && Now(L"name").text.empty(), "names off again: the plate is back");
+  Check(name->alpha == 1 && Now(L"name").hidden == 0, "names off again: the plate is back");
 
   // 8. a backlog made of rows from one template
   auto log = Node(L"Content", nullptr);
@@ -415,6 +446,52 @@ int main()
     auto shadow = Label(&TmpClass, L"Shadow", window, 102, 198);
     LayTmp(shadow, L"そして夜が来た。"); Set(shadow, say); Frames();
     Check(shadow->alpha == 0 && line->alpha == 0, "a shadow made of a second component goes with the line");
+    {
+      /* 2026-12-24 (live): a game that reveals its text by recolouring every character sets the string of its text and of the black copy
+         behind it on every frame. The two took turns as the newest, so neither ever stood long enough to be told */
+      auto paint = [&](Text *t, const std::wstring &shown, const std::wstring &raw, unsigned char tone) {
+        LayTmp(t, shown); auto i = (TextInfo *)t->m_textInfo; auto c = (CharInfo *)Data((Array *)i->characterInfo);
+        for (int k = 0; k < i->characterCount; k++) c[k].color[0] = c[k].color[1] = c[k].color[2] = tone;
+        Put(t, raw);
+      };
+      line->transform->place = 1; shadow->transform->place = 0;
+      const std::wstring words = L"鐘が鳴り終わるまで待つ。";
+      for (int k = 1; k <= 12; k++)
+      {
+        const std::wstring part = words.substr(0, k), rest = words.substr(k);
+        paint(line, words, L"<line-height=1.6em><#ffffffff>" + part + L"<alpha=#00>" + rest, 0xf0); Set(line, say);
+        paint(shadow, words, L"<line-height=1.6em><color=#000000>" + part + L"<alpha=#00>" + rest, 0); Set(shadow, say);
+        Frames(1);
+      }
+      Frames();
+      auto told = Now(L"line");
+      int colour = -1;
+      for (auto &l : wire) if (l.rfind(L"ToMe_UNITYLINE cells\tline\t" + std::to_wstring(told.page) + L"\t", 0) == 0) { size_t at = 0; for (int f = 0; f < 7; f++) at = l.find(L'\t', at) + 1; colour = (int)wcstol(l.c_str() + at, nullptr, 16); }
+      Check(told.text == words && told.hidden == 1 && line->alpha == 0 && shadow->alpha == 0, "a text and its shadow, both set anew on every frame: told once and both undrawn");
+      Check(colour == 0xf0f0f0, "of the two the one drawn on top gives the colour");
+      {
+        /* a notice of the game opens beside the line and is set by the same call */
+        auto notice = Label(&TmpClass, L"Notice", menu, 500, 60);
+        LayTmp(notice, L"「案内人」の資料が更新された。"); Set(notice, say); Frames();
+        Check(Now(L"line").text == words && notice->alpha == 1, "a notice beside the line is no line");
+        notice->active = false;
+        const size_t before = wire.size();
+        LayTmp(line, L""); Set(line, say); LayTmp(shadow, L""); Set(shadow, say); Frames();
+        bool lost = false; for (size_t i = before; i < wire.size(); i++) if (wire[i] == L"ToMe_UNITYLINE lost") lost = true;
+        Check(!lost && Now(L"line").text.empty(), "an emptied box is between two lines: gone, not lost");
+        auto anew = Label(&TmpClass, L"Text", window, 100, 200);
+        LayTmp(anew, L"画面の右上にご注目ください。"); Set(anew, say); Frames();
+        Check(Now(L"line").text == L"画面の右上にご注目ください。" && anew->alpha == 0, "a window built anew for the line: a request in it is the character's");
+        anew->active = false; Frames();
+        auto again = Label(&TmpClass, L"Text", window, 100, 200);
+        LayTmp(again, L"画面の右上にご注目ください。"); Set(again, say); Frames();
+        Check(Now(L"line").text == L"画面の右上にご注目ください。" && again->alpha == 0, "back from the log with the window built anew: the same line is the dialogue again");
+        again->active = false; Frames();
+        Check(!SystemText(L"ようこそお越しくださいました。") && SystemText(L"保護者の同意を得てからご利用ください。"), "a character's polite past is no request of the game");
+      }
+      line->transform->place = 0;
+      LayTmp(line, L"そして夜が来た。"); Set(line, say); LayTmp(shadow, L"そして夜が来た。"); Set(shadow, say); Frames();
+    }
     shadow->active = false; Frames();
     on = {say}; LinesForget(); wire.clear(); LayTmp(line, L"――――ま――き―"); Set(line, say); Frames();
     Check(line->alpha == 0 && Now(L"line").text == L"――――ま――き―", "a first line of two kana among dashes is a line");
