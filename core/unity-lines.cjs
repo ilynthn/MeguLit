@@ -175,7 +175,7 @@ function receive(hooks, raw) {
       r.engine = 'artemis';
       /* 1x1: places in the picture the engine composes. Any other size is the window's, which the engine had already fitted them to */
       if (r.sw === 1 && r.rects.length) [r.sw, r.sh] = canvas || hooks.layoutClient() || [r.sw, r.sh];
-      if (r.role !== 'name' && r.rects.length) hooks.layoutNotNeeded('artemis');
+      if (r.role !== 'name' && r.rects.length) { hooks.layoutNotNeeded('artemis'); hooks.layoutFound('artemis'); }
     }
     hooks.charRects(TP.formatChars(r));
   }

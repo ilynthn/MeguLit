@@ -22,7 +22,7 @@ async function game(t,profile=bare,files={}){
  const h=new HookNative({native,hook,logs},e=>events.push(e),()=>child,()=>clock);
  clearInterval(h.timer);
  h.start({pid:process.pid,hwnd:'1',name:'game.exe',started:'1234567890123'});h.process=child;h.send=()=>{};h.trace=()=>{};
- h.setProfile(profile,{folder:dir});
+ h.setProfile(profile,{folder:dir,engine:'artemis',exe:'D:/g/Unknown.exe'},h.identity||HookNative.runOf(process.pid,'1234567890123'));
  t.after(()=>{clearInterval(h.timer);clearTimeout(h.engineBodyRows?.timer);for(const d of [dir,native,hook,logs])fs.rmSync(d,{recursive:true,force:true});});
  return {h,events,
   async tell(...lines){for(const line of lines)out.write(JSON.stringify({type:'hookEngineText',line})+'\n');for(let i=0;i<3;i++)await new Promise(r=>setImmediate(r));},
@@ -130,6 +130,7 @@ test('a line the engine laid out is the line, in the rows and places it has on t
  assert.equal(g.h.layoutWaits,true,'until then the game draws its text');
  receive(g.h,laid(1,['「今日は晴れだから、','散歩に行こう。」']));
  assert.equal(g.h.layoutWaits,false);
+ assert.equal(g.h.profile.hide.engineAlone,true,'the engine says when the line leaves, not the wait marker of the picture');
  assert.deepEqual(lines().map(s=>s.replace(/\n/g,'')),['「今日は晴れだから、散歩に行こう。」']);
  assert.deepEqual([rects().engine,rects().sw,rects().sh,rects().hidden,rects().rects[0],rects().rects.at(-1)],['artemis',1280,720,true,[160,500,24,24],[328,540,24,24]]);
  /* a layer the engine had already fitted to the window: its places are the window's */

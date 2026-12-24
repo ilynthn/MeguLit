@@ -42,4 +42,8 @@ module.exports={
   page:{engineRows:true,reportClear:true,engineRowsFit:true,pageVerdict:true},
   draw:{layerRoles:['auto-name','auto-choice'],artemisLayerHide:true,artemisLines:true,placedRubyFit:true,inkIsText:true},
  },
+ /* only once the hook said a line with its places (core/unity-lines.cjs): from then on it says when a line leaves as well. An older
+    game's wait marker stands behind the last character, never twice in one place, and its absence took the reader off a line in full
+    view (hide.engineAlone, core/immersion.cjs) */
+ uncalibratedReady:{hide:{engineAlone:true,awayWithoutLine:true,engineResync:true}},
 };
