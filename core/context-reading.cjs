@@ -250,6 +250,18 @@ function unpopular(tokens, i) {
   while (is(tokens[k], '名詞') && is(tokens[k + 1], '名詞', '接尾辞')) noun += surf(tokens[++k]);
   return LIKED.test(noun) && /^(?:[がはをと、。！？!?」』]|だ|です|なら|って|)$/.test(surf(tokens[k + 1]));
 }
+/* 今日 is きょう, this day; こんにち, the present age, only where the line says so: 江戸時代から今日に至るまで, 今日における, 今日の国際社会.
+   What may be either stays: 昨日から今日に至るまで, 今日に至るまで目を覚まさない, 今日の世界情勢, 今日では, 今日の日本. */
+const LONG_AGO = /(?:昔|古く|古来|太古|創業|創立|建国|開国|時代|世紀|明治|大正|昭和|戦前|戦後|(?:千[一二三四五六七八九十百]*|[1１][0-9０-９]{3})年)から$/;
+const OTHER_DAY = /昨日|きのう|おととい|先週|明日|あした/;
+function nowadays(prev, next, after, tokens, i) {
+  const n = surf(next), a = surf(after), then = surf(tokens[i + 3]), text = tokens.slice(0, i).map(surf).join('');
+  if (n === 'の') return /^(?:隆盛|繁栄|国際社会|日本社会)[はがをにもでと]/.test(tokens.slice(i + 2, i + 5).map(surf).join(''));
+  if (n !== 'に') return false;
+  if (/^(?:おい|於い)$/.test(a)) return /^[はも]$/.test(surf(tokens[i + 4])) && !OTHER_DAY.test(tokens.map(surf).join(''));
+  if (/^(?:おけ|於け)$/.test(a)) return then === 'る';
+  return /^(?:至る|いたる)$/.test(after?.base_form) && LONG_AGO.test(text);
+}
 const RULES = [
   /* 今日は止めにする; not 止めに入る, 止めになる, ピン止めにする */
   { surface: '止め', from: 'とめ', to: 'やめ', alone: true, when: (prev, next, after) =>
@@ -286,6 +298,7 @@ const RULES = [
   { surface: '何', from: 'なん', to: 'なに', pitch: [1], alone: true, when: (prev, next, after, tokens, i) => tokens[i].grammar?.[0] === '代名詞' && !saidNan(tokens, i) },
   /* SudachiDict reads 今日一日, 今日最後の試合 こんにち, nowadays: that is 今日市場では, 今日人情として */
   { surface: '今日', from: 'こんにち', to: 'きょう', pitch: [1], alone: true, when: (prev, next) => !/^(?!(?!一[般流種])[一二三四五六七八九十何最0-9０-９]|学校(?!教育|制度)|学園|部活|授業|日直|当番|台本|仕事|試験|試合).*\p{Script=Han}.*(?<![式祭])$/u.test(surf(next)) },
+  { surface: '今日', from: 'きょう', to: 'こんにち', pitch: [1], alone: true, when: nowadays },
   { surface: '中', from: 'ちゅう', to: 'じゅう', alone: true, when: (prev, next, after, tokens, i) => allOver(prev, next, tokens, i) },
   { surface: '身体中', from: 'しんたいじゅう', to: 'からだじゅう', alone: true, when: () => true },
   { surface: '家中', from: 'かちゅう', to: 'うちじゅう', alone: true, when: (...at) => !retainers(...at) },
