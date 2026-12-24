@@ -81,6 +81,15 @@ test('an engine that reports its cleared line: a lost marker hides nothing while
   stands = null; run(100); assert.equal(im.visible, false, 'an engine that does not say: the marker decides as before'); assert.equal(im.awayByDialog(), false);
   stands = false; assert.equal(im.awayByDialog(), true, 'cleared by the engine: the hide stays for the next line');
 });
+test('an engine observer leaves the line undrawn: a wait mark that turns out of sight hides nothing while the page stands (クダンノフォークロア)', () => {
+  const { OverlayPlacement } = require('../core/overlay-placement.cjs'), { profileFor } = require('../core/profiles/index.cjs');
+  const ask = (profile, goneId) => OverlayPlacement.prototype.enginePage.call({ profile, current: { id: 'e:1', engine: profile.engine }, engineSeen: true, goneId, engineAlone: OverlayPlacement.prototype.engineAlone });
+  for (const engine of ['bgi', 'majiro', 'siglus']) {
+    const profile = profileFor({ engine, exe: 'game.exe' });
+    assert.equal(ask(profile, ''), true, engine + ': the line stands'); assert.equal(ask(profile, 'e:1'), false, engine + ': cleared');
+  }
+  assert.equal(ask(profileFor({ engine: 'majiro', exe: 'starless.exe', title: 'STARLESS' }), ''), null, 'a game with a seed: the marker decides as before');
+});
 test('the front end tells the bridge, and the bridge keeps the hide for those samples only', () => {
   const svc = read('services/reader.cjs'), hb = read('native/HookBridge.cs');
   assert.ok(svc.includes("this.immersion.awayWithoutLine=()=>require('../core/profiles/index.cjs').get(this.gal?.hooks?.profile,'hide.awayWithoutLine',false)===true;"), 'the game profile switch reaches the immersion');

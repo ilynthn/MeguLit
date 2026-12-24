@@ -84,12 +84,13 @@ inline void Lift(const Plane &p, const Box &b, const char *under, const char *te
 }
 /* Every patch off its surface. false, and nothing was touched: something else stands there now (a menu, another page), it is the game's */
 inline bool TakeOff(std::vector<Patch> &all, LookFn look) {
-  size_t ink = 0, known = 0;
+  size_t ink = 0, known = 0; std::vector<Box> skip; // a pixel under a newer patch says nothing about the older one
   for (int take = 0; take < 2; take++) {
     for (size_t n = all.size(); n-- > 0;) {
       Patch &p = all[n]; Surface s{}; if (!look(p.page, &s) || s.plane[0].w != p.w || s.plane[0].h != p.h) return false;
+      skip = p.keep; if (!take) for (size_t k = n + 1; k < all.size(); k++) if (all[k].page == p.page && Meet(all[k].at, p.at)) skip.push_back(all[k].at);
       for (int i = 0; i < 2; i++) if (Fits(s.plane[i], p.at) && p.text[i].size() == p.under[i].size() && p.text[i].size() == (size_t)p.at.w * p.at.h * s.plane[i].unit)
-        Lift(s.plane[i], p.at, p.under[i].data(), p.text[i].data(), p.keep.data(), p.keep.size(), take != 0, &ink, &known);
+        Lift(s.plane[i], p.at, p.under[i].data(), p.text[i].data(), skip.data(), skip.size(), take != 0, &ink, &known);
       if (take) p.left = true, p.also.clear();
     }
     if (!take && (!ink || known * 4 < ink * 3)) return false;

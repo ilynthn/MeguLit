@@ -312,9 +312,10 @@ class OverlayPlacement {
   rowsUnpage() { if (!this.rowsPaged) return; this.rowsPaged = false; this.pageKey = ''; this.send({ type: 'textPlacePage', lines: null }); }
   engineAlone() { return require('./profiles/index.cjs').get(this.profile, 'hide.engineAlone', false) === true; }
   /* what the engine itself says about the line's place (core/immersion.cjs): true = it stands on the page, false = the engine cleared it,
-     null = this engine does not say */
+     null = this engine does not say. draw.engineBody: the observer that leaves the line undrawn says when its page is cleared (クダンノフォークロア, cloud run
+     2026-12-24: the wait mark is a turning diamond, lost whenever it is seen from its side; the reader went away and nobody drew the line) */
   enginePage() {
-    if (!this.current || this.current.engine === 'gpu' || !this.engineSeen || !this.engineAlone() ||
+    if (!this.current || this.current.engine === 'gpu' || !this.engineSeen || !this.engineAlone() && !require('./engine-body.cjs').asked(this.profile) ||
       require('./profiles/index.cjs').get(this.profile, 'page.reportClear', false) !== true) return null;
     return this.current.id !== this.goneId;
   }

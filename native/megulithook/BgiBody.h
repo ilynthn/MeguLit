@@ -240,19 +240,41 @@ static bool Look(std::uintptr_t window, EngineBody::Surface *to) {
   } __except (EXCEPTION_EXECUTE_HANDLER) { *to = {}; return false; }
 }
 static EngineBody::Patch *Under(std::uintptr_t window, long x, long y, const DWORD *picture, std::uintptr_t image) {
-  for (size_t i = Drew.size(); i-- > 0 && i + 8 > Drew.size();) if (Drew[i].key == image && Drew[i].screen[0] == x && Drew[i].screen[1] == y) return &Drew[i]; // the next step of its fade
+  for (size_t i = Drew.size(); i-- > 0;) if (Drew[i].key == image && Drew[i].screen[0] == x && Drew[i].screen[1] == y) return &Drew[i]; // the next step of its fade
   EngineBody::Surface s; EngineBody::Patch p{};
   if (Drew.size() < 2000 && Look(window, &s) && picture[2] < 1000 && picture[3] < 1000) {
     p.page = window; p.w = s.plane[0].w; p.h = s.plane[0].h; p.key = image; p.screen[0] = x; p.screen[1] = y; p.at = EngineBody::Clip(s.plane[0], {(int)x, (int)y, (int)picture[2], (int)picture[3]});
+    if (p.at.w <= 0 || p.at.h <= 0) return nullptr; // nothing of it is on the layer
     if (EngineBody::Read(s, p.at, p.under)) { EngineBody::Clean(Drew, &p); Drew.push_back(std::move(p)); return &Drew.back(); }
   }
   Missed = true; return nullptr;
+}
+/* the window's own picture is made of its frame and the text layer: a glyph's drawing puts its part together again, and so does the clear for
+   all of it, right after it has emptied the layer:  [add esp,8] ; [mov ecx,esi] ; [pop esi] ; call or jmp COMPOSE, the window in esi and ecx */
+static std::uintptr_t ComposeAt() {
+  __try {
+    const unsigned char *b = (const unsigned char *)(Text + Sig.clear[0]); int i = 5; while (i < 16 && b[i] != 0xe8) i++;
+    if (i == 16) return 0;
+    i += 5; if (b[i] == 0x83 && b[i + 1] == 0xc4) i += 3; if (b[i] == 0x8b && b[i + 1] == 0xce) i += 2; if (b[i] == 0x5e) i++;
+    return b[i] == 0xe8 || b[i] == 0xe9 ? (std::uintptr_t)(b + i + 5) + *(const std::int32_t *)(b + i + 1) : 0;
+  } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+static std::uintptr_t ComposeFn = 0;                            // read before the clear is hooked
+static void Compose(std::uintptr_t window) {
+  const std::uintptr_t compose = ComposeFn;
+  __asm {
+    push esi
+    mov esi, window
+    mov ecx, esi
+    call compose
+    pop esi
+  }
 }
 static long OffX = 0, OffY = 0;                                 // from the layer to the screen
 static void After(EngineBody::Patch *p, const long *out, long x, long y) { EngineBody::Surface s; OffX = out[0] - x; OffY = out[1] - y; if (p && !(Look(p->page, &s) && EngineBody::Read(s, p->at, p->text))) Missed = true; }
 static bool SameWindow(std::uintptr_t window) { __try { return *(const std::uintptr_t *)window == Vtable && *(const std::uintptr_t *)(window + Sig.layer) == Layer; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
 static void Keep(std::uintptr_t window, long x, long y, std::uintptr_t image) {
-  for (size_t i = Page.size(); i-- > 0 && i + 8 > Page.size();) if (Page[i].image == image && Page[i].x == x && Page[i].y == y) return; // the next step of its fade
+  for (size_t i = Page.size(); i-- > 0;) if (Page[i].image == image && Page[i].x == x && Page[i].y == y) return; // the next step of its fade: a whole message can fade in at once
   const DWORD *p = (const DWORD *)image; const DWORD bytes = p[1] * p[3];
   if (Page.size() >= MaxPage || !p[0] || !p[3] || p[3] > 1000 || p[1] > 16000) return;
   Vtable = *(const std::uintptr_t *)window; Layer = *(const std::uintptr_t *)(window + Sig.layer); Thread = GetCurrentThreadId();
@@ -283,16 +305,16 @@ static void Report(std::uintptr_t window, const long *changed) {
     call update
   }
 }
-static void Refresh(const long *all) { __try { Report(Window, all); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+static void Refresh(const long *all, bool compose) { __try { if (compose) Compose(Window); Report(Window, all); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
 static void Widen(long *all, long left, long top, long right, long bottom) { all[0] = min(all[0], left); all[1] = min(all[1], top); all[2] = max(all[2], right); all[3] = max(all[3], bottom); }
 static void Widen(long *all, const EngineBody::Patch &p) { Widen(all, p.at.x + OffX, p.at.y + OffY, p.at.x + p.at.w + OffX, p.at.y + p.at.h + OffY); }
 static int DrawSafe(long *out, const Kept &k) { __try { return CallDraw(Window, out, k.x, k.y, (std::uintptr_t)k.picture, 1, 0); } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; } }
 static void __cdecl GiveBack() {
   if (!Owed || Hide && host_connected) return;
-  long all[4] = {LONG_MAX, LONG_MAX, LONG_MIN, LONG_MIN}; bool any = false; std::vector<Kept> page; page.swap(Page);
+  long all[4] = {LONG_MAX, LONG_MAX, LONG_MIN, LONG_MIN}; bool any = false, back = false; std::vector<Kept> page; page.swap(Page);
   InterlockedExchange(&Owed, 0); InterlockedExchange(&Repeat, 0); Hidden = false;
   if (SameWindow(Window)) {
-    for (EngineBody::Patch &p : Drew) if (EngineBody::PutOn(p, Look)) { any = true; Widen(all, p); }
+    for (EngineBody::Patch &p : Drew) if (EngineBody::PutOn(p, Look)) { any = back = true; Widen(all, p); }
     for (Kept &k : page) {
       long out[4] = {}; k.picture[0] = (DWORD)k.bits.data(); EngineBody::Patch *p = Under(Window, k.x, k.y, k.picture, k.image);
       if (DrawSafe(out, k)) { Missed = true; continue; }
@@ -300,16 +322,17 @@ static void __cdecl GiveBack() {
     }
     InterlockedExchange(&Shows, 1);
   } else Forget();
-  if (any) Refresh(all);
+  if (any) Refresh(all, back);
   Msg::Log("ToMe_DRAWRUN engine=bgi restored=%u", Serial);
 }
 // the hide is on again and the game's own line stands there: it is left out now, not from the next one on
 static void __cdecl TakeBack() {
   if (!Shows || !(Hide && host_connected)) return;
   InterlockedExchange(&Shows, 0);
-  if (Missed || Skipped || Drew.empty() || !Waiting.empty() || !SameWindow(Window) || !EngineBody::TakeOff(Drew, Look)) return;
+  const char *why = !ComposeFn ? "no compose" : Missed ? "a glyph is not known" : Skipped ? "" : Drew.empty() ? "" : !Waiting.empty() || !SameWindow(Window) ? "another window" : EngineBody::TakeOff(Drew, Look) ? nullptr : "another picture";
+  if (why) { if (*why) Msg::Log("ToMe_DRAWRUN engine=bgi body kept: %s", why); return; } // the line stays the game's, the next one is left out
   long all[4] = {LONG_MAX, LONG_MAX, LONG_MIN, LONG_MIN}; for (const EngineBody::Patch &p : Drew) Widen(all, p);
-  Hidden = Known; InterlockedExchange(&Owed, 1); InterlockedExchange(&Repeat, 0); Refresh(all); Told.again();
+  Hidden = Known; InterlockedExchange(&Owed, 1); InterlockedExchange(&Repeat, 0); Refresh(all, true); Told.again();
 }
 // from the thread that reads the control file
 static void SayAgain() { if (Owed && Hide) Told.again(); }
@@ -447,7 +470,7 @@ static bool Install() {
   if (Installed) return true;
   if (!Found || (Own && !InstallOther())) return false;
   void *draw = (void *)(Text + Sig.draw), *clear = (void *)(Text + Sig.clear[0]);
-  ClearRegister = ((const unsigned char *)clear)[1] & 7;
+  ClearRegister = ((const unsigned char *)clear)[1] & 7; ComposeFn = ComposeAt();
   if (MH_CreateHook(draw, Own ? (void *)OwnDrawHook : (void *)DrawHook, &DrawOriginal) != MH_OK || MH_CreateHook(clear, (void *)ClearGate, &ClearOriginal) != MH_OK ||
       MH_EnableHook(clear) != MH_OK || MH_EnableHook(draw) != MH_OK) {
     MH_RemoveHook(draw); MH_RemoveHook(clear); Found = false; Msg::Log("ToMe_DRAWRUN engine=bgi body off: hook failed"); return false;
